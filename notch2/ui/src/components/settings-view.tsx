@@ -16,7 +16,7 @@ const SIZES: { id: NotchSize; label: string }[] = [
 ]
 const DISPLAYS: { id: NotchDisplay; label: string; detail: string }[] = [
   { id: 'fixed', label: 'Fixo', detail: 'Fixo: o notch fica sempre visível.' },
-  { id: 'dynamic', label: 'Dinâmico', detail: 'Dinâmico: vira um tracinho com o Claude parado e volta ao passar o mouse (só no topo).' },
+  { id: 'dynamic', label: 'Dinâmico', detail: 'Dinâmico: com o Claude parado, sobra só o mascote pendurado no topo; pare o mouse nele para abrir.' },
 ]
 const FOCUS: { id: `${FocusMinutes}`; label: string }[] = [
   { id: '25', label: '25 min' },

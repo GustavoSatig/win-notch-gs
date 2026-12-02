@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { motion } from 'motion/react'
 import { MOODS, type Mood } from '../lib/moods'
 
 interface MascotProps {
@@ -174,4 +175,20 @@ function Face({ mood, color, animated, blinking }: FaceProps) {
         </g>
       )
   }
+}
+
+// Exibição dinâmica sem nada acontecendo: mascote pequenininho pendurado de cabeça para baixo, espiando do topo da tela
+// Entra descendo com um balanço curto (só na entrada: parado não gera quadros)
+export function HangingMascot({ mood }: { mood: Mood }) {
+  return (
+    <motion.div
+      className="absolute top-0 left-1/2 -ml-[13px]"
+      style={{ transformOrigin: '50% 0%' }}
+      initial={{ y: -20, rotate: 16 }}
+      animate={{ y: 0, rotate: 0 }}
+      transition={{ type: 'spring', stiffness: 240, damping: 8, mass: 0.6 }}
+    >
+      <Mascot mood={mood} size={26} animated={false} className="-mt-[5px] block rotate-180" />
+    </motion.div>
+  )
 }

@@ -85,3 +85,6 @@
 - Notch 2.0: revisão de layout (Ajustes em linhas alinhadas e sem passar do fundo do painel, explicação do Fixo/Dinâmico sem corte, listas que rolam terminam em degradê) e atalho **Notch** no Menu Iniciar para reabrir depois de fechar pelo ⏻ (`scripts/iniciar-com-windows.ps1`)
   → desfazer: `scripts/iniciar-com-windows.ps1 -Remover` (tira os dois atalhos) ou voltar `notch2/` para o commit anterior
 - `scripts/fps-permissao.ps1` corrigido: o PowerShell 5.1 não aceitava o SID como membro do grupo (passa o SID em texto), e o script agora só diz "adicionado"/"ponto criado" quando deu certo
+- Notch 2.0: no modo Dinâmico, com o Claude parado, o tracinho virou o mascote pequenininho pendurado de cabeça para baixo; só ele recebe o mouse (o resto do topo fica livre para clicar) e abre com o mouse parado ~0,3 s em cima (só `notch2/`)
+- Modo Jogo: opção "Pausar FPS com anti-cheat" (`modoJogo.pausarFpsComAnticheat` no `notch-config.json`, desligada por padrão): com FACEIT AC (`faceitclient`/`faceitservice`) ou Gamers Club AC (`GCAC`) aberto, o notch não abre a sessão de FPS. `GCAC` entrou na lista de apps nunca fechados
+  → desfazer: desligar a opção na config do Modo Jogo ou voltar `notch2/` para o commit anterior

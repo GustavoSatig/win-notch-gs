@@ -5,6 +5,7 @@ import { ClaudeCard } from './claude-card'
 import { ClockCard, MascotCard } from './side-cards'
 import { MediaCard } from './media-card'
 import { ClosedPill } from './closed-pill'
+import { HangingMascot } from './mascot'
 import { SettingsView } from './settings-view'
 import type { DeviceActions } from './device-panel'
 import { NoteTab } from './note-tab'
@@ -39,7 +40,7 @@ const TABS: { id: Tab; label: string }[] = [
 
 // Tamanhos em px de CSS (o host converte para pixels físicos com a escala de DPI)
 const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
-  hidden: { w: 84, h: 6, r: 3 }, // tracinho no topo (exibição dinâmica, nada acontecendo)
+  hidden: { w: 30, h: 22, r: 0 }, // mascote pendurado no topo (exibição dinâmica, nada acontecendo)
   closed: { w: 148, h: 34, r: 15 },
   permission: { w: 660, h: 62, r: 24 },
   question: { w: 680, h: 140, r: 26 }, // altura real vem de questionPeekHeight
@@ -58,6 +59,8 @@ const DRAG_THRESHOLD = 6 // px que o cursor anda com o botão apertado até vira
 // Onde apertar não começa arrasto (controles do painel)
 const NO_DRAG = 'button, a, input, select, textarea, [role="slider"], [role="switch"], [data-no-drag]'
 const OPEN_DELAY_MS = 140
+const HIDDEN_WAKE_MS = 320 // mascote pendurado: o mouse precisa parar um pouco em cima (passar rápido não abre)
+const HIDDEN_TIGHT_MS = 450 // depois da animação, a área clicável encolhe para só o mascote
 const CLOSE_DELAY_MS = 320
 const DONE_PEEK_MS = 7000
 const DONE_NEXT_PEEK_MS = 20000 // com prompt na fila o aviso fica mais tempo
@@ -79,10 +82,10 @@ function notchCenter(dx: number, w: number) {
 }
 
 // Avisa o host qual retângulo da janela é do notch: fora dele os cliques atravessam
-// (ilha abrindo para cima: o notch fica no pé da janela)
-function reportBounds(w: number, h: number, dx: number, floating: boolean, up: boolean) {
-  const fullW = w + 2 * (SHOULDER + GLOW_MARGIN)
-  const fullH = h + (floating ? 2 : 1) * GLOW_MARGIN
+// (ilha abrindo para cima: o notch fica no pé da janela; tight: só o notch, sem a margem do brilho)
+function reportBounds(w: number, h: number, dx: number, floating: boolean, up: boolean, tight = false) {
+  const fullW = tight ? w : w + 2 * (SHOULDER + GLOW_MARGIN)
+  const fullH = tight ? h : h + (floating ? 2 : 1) * GLOW_MARGIN
   send({
     type: 'bounds',
     x: Math.round(notchCenter(dx, w) - fullW / 2),
@@ -167,7 +170,7 @@ export function Notch() {
   // Modo Jogo: nenhum aviso aparece sozinho (o hook manda os pedidos para o terminal)
   const asking = requests[0]?.questions
   // Pedido/pergunta do Claude tem prioridade sobre o menu (dá para responder sem fechar nada)
-  // Exibição dinâmica: sem nada acontecendo (Claude parado, sem limite, fora do Modo Jogo) o notch vira um tracinho
+  // Exibição dinâmica: sem nada acontecendo (Claude parado, sem limite, fora do Modo Jogo) o notch vira só o mascote pendurado
   const busy = game || Boolean(limit) || Boolean(focus) || sessions.some((s) => s.state === 'working' || s.state === 'waiting')
   const idleMode: Mode = settings.display === 'dynamic' && !busy && !floating && !dragging ? 'hidden' : 'closed'
   const mode: Mode =
@@ -223,7 +226,11 @@ export function Notch() {
     const prev = lastSize.current
     reportBounds(Math.max(prev.w, size.w), Math.max(prev.h, size.h), dx, floating, up)
     lastSize.current = size
-  }, [size, dx, floating, up, settings.size])
+    // Mascote pendurado: só ele recebe o mouse (o resto do topo fica livre para clicar no que estiver embaixo)
+    if (mode !== 'hidden') return
+    const timer = window.setTimeout(() => reportBounds(size.w, size.h, dx, floating, up, true), HIDDEN_TIGHT_MS)
+    return () => window.clearTimeout(timer)
+  }, [size, dx, floating, up, settings.size, mode])
 
   // Arrastar: passou do limite com o botão apertado -> host segue o cursor até soltar
   useEffect(() => {
@@ -313,7 +320,7 @@ export function Notch() {
     // Com pedido de permissão ou pergunta na tela, passar o mouse não abre o painel (dá para clicar nos botões)
     // Avisos com botão também não: "terminou" com prompt na fila, foco acabou, resumo da partida
     if (mode === 'permission' || mode === 'question' || mode === 'menu' || mode === 'focus' || mode === 'summary' || (mode === 'done' && nextPrompt)) return
-    openTimer.current = window.setTimeout(openPanel, OPEN_DELAY_MS)
+    openTimer.current = window.setTimeout(openPanel, mode === 'hidden' ? HIDDEN_WAKE_MS : OPEN_DELAY_MS)
   }
   const handleLeave = () => {
     window.clearTimeout(openTimer.current)
@@ -390,7 +397,7 @@ export function Notch() {
           borderTopRightRadius: floating ? size.r : 0,
         }}
         transition={spring}
-        onAnimationComplete={() => reportBounds(lastSize.current.w, lastSize.current.h, dx, floating, up)}
+        onAnimationComplete={() => reportBounds(lastSize.current.w, lastSize.current.h, dx, floating, up, mode === 'hidden')}
       >
         <div className="notch-glow" />
         <div className="notch-shoulder notch-shoulder-left" style={{ width: SHOULDER, height: SHOULDER, left: -SHOULDER }} />
@@ -411,6 +418,7 @@ export function Notch() {
                 ease: 'easeOut',
               }}
             >
+              {mode === 'hidden' && <HangingMascot mood={mood} />}
               {mode === 'closed' && (
                 <ClosedPill
                   items={settings.closed}

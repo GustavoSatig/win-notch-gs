@@ -41,6 +41,8 @@ export interface GameSettings {
   killApps: string[]
   stopWsl: boolean
   avellTurbo: boolean
+  /** não mede FPS com o FACEIT AC ou o Gamers Club AC aberto */
+  anticheatPause: boolean
 }
 
 export interface GameConfig extends GameSettings {

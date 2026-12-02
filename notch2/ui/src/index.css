@@ -92,12 +92,13 @@ body.preview {
   transition: opacity 200ms ease;
 }
 
-/* Escondido (exibição dinâmica): tracinho sem as curvas e com brilho fraco */
-.notch[data-hidden='true'] .notch-shoulder {
-  opacity: 0;
+/* Escondido (exibição dinâmica): sem fundo, curvas, borda nem brilho; sobra só o mascote pendurado */
+.notch-surface,
+.notch-border {
+  transition: opacity 200ms ease;
 }
-.notch[data-hidden='true'] .notch-glow {
-  opacity: 0.25;
+.notch[data-hidden='true'] :is(.notch-shoulder, .notch-surface, .notch-border, .notch-glow) {
+  opacity: 0;
 }
 /* Ilha flutuante (arrastada para longe do topo): sem as curvas e com a borda visível em volta toda */
 .notch[data-floating='true'] .notch-shoulder {

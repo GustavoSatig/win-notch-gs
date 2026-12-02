@@ -833,7 +833,7 @@ $CONFIG_FILE = Join-Path (Split-Path $ROOT -Parent) 'notch-config.json'
 
 # Nunca fechados no Modo Jogo (regra do Gustavo): jogo, plataformas, anti-cheats, música, periféricos, Avell, Windows, terminais
 $PROTECTED = @(
-    'steam*', 'cs2', 'discord*', '*faceit*', '*gamersclub*', 'vgc*', 'EasyAntiCheat*', 'BEService*', 'Spotify*',
+    'steam*', 'cs2', 'discord*', '*faceit*', '*gamersclub*', 'GCAC*', 'vgc*', 'EasyAntiCheat*', 'BEService*', 'Spotify*',
     'Razer*', 'nvidia*', 'NVDisplay*', 'ControlCenter*', 'explorer', 'WindowsTerminal', 'OpenConsole', 'powershell',
     'pwsh', 'cmd', 'conhost', 'ApplicationFrameHost', 'TextInputHost', 'ShellExperienceHost', 'StartMenuExperienceHost',
     'SearchHost', 'LockApp', 'SystemSettings', 'msedgewebview2'
@@ -915,6 +915,7 @@ function Send-GameConfig {
         killApps   = $kill
         stopWsl    = [bool]$cfg.desligarWSL
         avellTurbo = [bool]$cfg.avellTurbo
+        anticheatPause = [bool]$cfg.pausarFpsComAnticheat
         apps       = @($apps.Values)
     }
 }
@@ -930,7 +931,10 @@ function Save-GameConfig($msg) {
         encerrarSegundoPlano = @(& $clean $msg.killApps)
         desligarWSL          = [bool]$msg.stopWsl
         avellTurbo           = [bool]$msg.avellTurbo
+        pausarFpsComAnticheat = [bool]$msg.anticheatPause
     })
+    $script:anticheatPause = [bool]$msg.anticheatPause
+    Update-FpsNeed
 }
 
 # ---------- AJUSTES DO NOTCH ----------
@@ -1168,6 +1172,15 @@ $script:fpsMeter = $null
 $script:fpsDenied = $false   # sem permissão: não tenta de novo até reiniciar o host
 $script:fpsRun = $null       # partida em tela cheia sendo medida
 $script:fpsSent = -1
+# Anti-cheats (processos que só rodam com o anti-cheat ativo): FACEIT AC e Gamers Club AC
+$ANTICHEATS = 'faceitclient', 'faceitservice', 'GCAC'
+$script:anticheatPause = [bool](Read-NoteConfig).modoJogo.pausarFpsComAnticheat   # Modo Jogo: "Pausar FPS com anti-cheat"
+$script:fpsTicks = 0
+
+# Opção ligada e algum anti-cheat aberto: o notch não abre sessão de eventos (nenhuma leitura de FPS)
+function Test-AnticheatBlock {
+    $script:anticheatPause -and [bool](Get-Process -Name $ANTICHEATS -ErrorAction SilentlyContinue)
+}
 
 # Abre a sessão de eventos (devolve $true se está aberta)
 function Start-FpsMeter {
@@ -1191,7 +1204,7 @@ function Stop-FpsMeter {
 
 # Liga/desliga o FPS ao vivo e fecha a sessão quando ninguém usa
 function Update-FpsNeed {
-    $live = $script:gameOn -and $script:notchSettings.fechado.fps -and -not $script:fullscreen
+    $live = $script:gameOn -and $script:notchSettings.fechado.fps -and -not $script:fullscreen -and -not (Test-AnticheatBlock)
     if ($live -and (Start-FpsMeter)) { $fpsTimer.Start() }
     else {
         $fpsTimer.Stop()
@@ -1205,6 +1218,8 @@ $fpsTimer = New-Object System.Windows.Threading.DispatcherTimer
 $fpsTimer.Interval = [TimeSpan]::FromSeconds(1)
 $fpsTimer.Add_Tick({
     try {
+        # a cada 5 s confere se um anti-cheat abriu (com a opção ligada, desliga o FPS ao vivo)
+        if ((++$script:fpsTicks % 5) -eq 0 -and (Test-AnticheatBlock)) { Write-NotchLog 'FPS: anti-cheat aberto, pausado'; Update-FpsNeed; return }
         $fg = [Notch2.FpsMeter]::ForegroundPid()
         $fps = 0
         if ($fg -ne $script:fpsMeter.TargetPid) { $script:fpsMeter.TargetPid = $fg } else { $fps = $script:fpsMeter.LiveFps() }
@@ -1230,6 +1245,7 @@ function Start-GameRun {
         $gamePid = [Notch2.FpsMeter]::ForegroundPid()
         $proc = Get-Process -Id $gamePid -ErrorAction SilentlyContinue
         if (-not $proc -or $proc.ProcessName -in $NOT_GAMES) { return }
+        if (Test-AnticheatBlock) { Write-NotchLog "FPS: anti-cheat aberto, sem medir $($proc.ProcessName)"; return }
         if (-not (Start-FpsMeter)) { return }
         $title = $proc.ProcessName
         try { if ($proc.MainModule.FileVersionInfo.FileDescription) { $title = $proc.MainModule.FileVersionInfo.FileDescription } } catch {}

@@ -1,14 +1,14 @@
-import { AppWindow, ChevronLeft, Cog, LoaderCircle, ShieldCheck, Terminal, Zap } from 'lucide-react'
+import { AppWindow, ChevronLeft, Cog, Gauge, LoaderCircle, ShieldCheck, Terminal, Zap } from 'lucide-react'
 import { OptionRow, Switch } from './option-row'
 import { useGameConfig } from '../hooks/use-game'
 import type { GameApp, GameSettings } from '../lib/device'
 
-// Tela de config do Modo Jogo: apps para fechar ao jogar + Turbo + WSL (salva no notch-config.json)
+// Tela de config do Modo Jogo: apps para fechar ao jogar + Turbo + WSL + FPS com anti-cheat (salva no notch-config.json)
 export function GameConfigView({ images, onBack }: { images: ReadonlyMap<string, string>; onBack: () => void }) {
   const { config, save } = useGameConfig()
 
   const settings: GameSettings | null = config
-    ? { closeApps: config.closeApps, killApps: config.killApps, stopWsl: config.stopWsl, avellTurbo: config.avellTurbo }
+    ? { closeApps: config.closeApps, killApps: config.killApps, stopWsl: config.stopWsl, avellTurbo: config.avellTurbo, anticheatPause: config.anticheatPause }
     : null
   const listOf = (app: GameApp) => (app.kind === 'window' ? 'closeApps' : 'killApps')
   const marked = (app: GameApp) => Boolean(settings?.[listOf(app)].includes(app.process))
@@ -53,7 +53,7 @@ export function GameConfigView({ images, onBack }: { images: ReadonlyMap<string,
           </div>
         </section>
 
-        <section className="card flex min-w-0 flex-col gap-1.5 py-3">
+        <section className="card flex min-h-0 min-w-0 flex-col gap-1 py-3">
           <OptionRow
             icon={<Zap size={15} />}
             label="Avell em Turbo"
@@ -70,9 +70,17 @@ export function GameConfigView({ images, onBack }: { images: ReadonlyMap<string,
             disabled={!settings}
             onToggle={() => settings && save({ ...settings, stopWsl: !settings.stopWsl })}
           />
+          <OptionRow
+            icon={<Gauge size={15} />}
+            label="Pausar FPS com anti-cheat"
+            detail="Com FACEIT ou GC aberto"
+            on={Boolean(settings?.anticheatPause)}
+            disabled={!settings}
+            onToggle={() => settings && save({ ...settings, anticheatPause: !settings.anticheatPause })}
+          />
           <p className="mt-auto flex gap-1.5 px-1 text-[10.5px] leading-snug text-white/35">
             <ShieldCheck size={13} className="mt-px shrink-0" />
-            Steam, Discord, FACEIT, Gamers Club, Spotify, Razer, NVIDIA, Avell e terminais nunca são fechados.
+            Steam, Discord, FACEIT, GC, Spotify, Razer, NVIDIA, Avell e terminais nunca fecham.
           </p>
         </section>
       </div>

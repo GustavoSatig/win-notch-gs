@@ -363,6 +363,7 @@ $mediaSoon.Add_Tick({ $mediaSoon.Stop(); Update-Media })
 $CLAUDE     = Join-Path $DATA 'claude'
 $REQUESTS   = Join-Path $CLAUDE 'pedidos'
 $ANSWERS    = Join-Path $CLAUDE 'respostas'
+$LIMIT      = Join-Path $DATA 'claude-limite.json'   # limite de uso do Claude atingido (gravado pelo hook no StopFailure)
 $HEARTBEAT  = Join-Path $DATA 'notch2.vivo'   # o hook só espera clique no notch se este arquivo estiver recente
 $SESSION_MAX_AGE_H = 6                        # sessão sem atualização há mais que isso = esquecida (apaga)
 $REQUEST_MAX_AGE_M = 15                       # pedido órfão (hook morreu) = apaga
@@ -370,7 +371,7 @@ New-Item -ItemType Directory -Force -Path $REQUESTS, $ANSWERS | Out-Null
 
 # Assinatura da pasta: nomes + horário de gravação. Só lê os arquivos quando ela muda
 function Get-ClaudeSignature {
-    $files = @([IO.Directory]::GetFiles($CLAUDE, '*.json')) + @([IO.Directory]::GetFiles($REQUESTS, '*.json'))
+    $files = @([IO.Directory]::GetFiles($CLAUDE, '*.json')) + @([IO.Directory]::GetFiles($REQUESTS, '*.json')) + @(if ([IO.File]::Exists($LIMIT)) { $LIMIT })
     ($files | ForEach-Object { "$_|$([IO.File]::GetLastWriteTimeUtc($_).Ticks)" }) -join ';'
 }
 
@@ -394,9 +395,12 @@ function Update-Claude([switch]$Force) {
         if (-not $Force -and $sig -eq $script:claudeSignature) { return }
         $script:claudeSignature = $sig
         $sessions = @(Read-JsonFiles $CLAUDE $SESSION_MAX_AGE_H)
-        $requests = @(Read-JsonFiles $REQUESTS ($REQUEST_MAX_AGE_M / 60))
+        $requestList = @(Read-JsonFiles $REQUESTS ($REQUEST_MAX_AGE_M / 60))
         # JSON montado com o texto cru dos arquivos (ConvertTo-Json do PS 5.1 estraga listas de 1 item)
-        $json = '{"type":"claude","sessions":[' + ($sessions -join ',') + '],"requests":[' + ($requests -join ',') + ']}'
+        # (PowerShell não diferencia maiúsculas: não usar $limit aqui, é o mesmo que $LIMIT)
+        $limitJson = 'null'
+        try { if ([IO.File]::Exists($LIMIT)) { $t = [IO.File]::ReadAllText($LIMIT); $null = $t | ConvertFrom-Json; $limitJson = $t } } catch {}
+        $json = '{"type":"claude","sessions":[' + ($sessions -join ',') + '],"requests":[' + ($requestList -join ',') + '],"limit":' + $limitJson + '}'
         if ($script:core) { $script:core.PostWebMessageAsJson($json) }
     } catch { Write-NotchLog "Claude: $_" }
 }
@@ -770,8 +774,8 @@ function Save-GameConfig($msg) {
         param($list)
         @($list | Where-Object { $_ -is [string] -and $_ -match '^[\w .\-]{1,64}$' -and -not (Test-Protected $_) } | Select-Object -Unique -First 50)
     }
-    $root = Read-NoteConfig
-    if (-not $root) { $root = New-Object PSObject }
+    $configRoot = Read-NoteConfig
+    if (-not $configRoot) { $configRoot = New-Object PSObject }
     $game = [ordered]@{
         fecharApps           = @(& $clean $msg.closeApps)
         encerrarSegundoPlano = @(& $clean $msg.killApps)
@@ -790,7 +794,7 @@ function Save-GameConfig($msg) {
         '  }'
     )
     # Outras seções do arquivo continuam lá (numa linha só)
-    $others = @($root.PSObject.Properties | Where-Object { $_.Name -ne 'modoJogo' } | ForEach-Object { "  $(ConvertTo-Json $_.Name): $($_.Value | ConvertTo-Json -Compress -Depth 6)" })
+    $others = @($configRoot.PSObject.Properties | Where-Object { $_.Name -ne 'modoJogo' } | ForEach-Object { "  $(ConvertTo-Json $_.Name): $($_.Value | ConvertTo-Json -Compress -Depth 6)" })
     $json = "{`n" + ((@(($lines -join "`n")) + $others) -join ",`n") + "`n}`n"
     try {
         [IO.File]::WriteAllText($CONFIG_FILE, $json, (New-Object System.Text.UTF8Encoding $false))

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Gamepad2, Power } from 'lucide-react'
+import { Gamepad2, Hourglass, Power } from 'lucide-react'
 import { Mascot } from './mascot'
 import { ClaudeCard } from './claude-card'
 import { ClockCard, MascotCard } from './side-cards'
@@ -10,7 +10,7 @@ import { NoteTab } from './note-tab'
 import { DonePeek, PermissionPeek } from './peeks'
 import type { PermissionDecision } from './permission-actions'
 import { MOODS } from '../lib/moods'
-import { moodFor, type PermissionRequest } from '../lib/claude'
+import { formatLimitUntil, moodFor, type PermissionRequest } from '../lib/claude'
 import { onHostMessage, send } from '../lib/bridge'
 import { useClock } from '../hooks/use-clock'
 import { useClaude } from '../hooks/use-claude'
@@ -22,7 +22,6 @@ import type { MediaAction } from '../lib/media'
 
 // Modos do notch: fechado | pedido de permissão | aviso de "terminou" | painel aberto
 type Mode = 'closed' | 'permission' | 'done' | 'open'
-type SizeKey = Mode | 'closedMedia'
 // Abas do painel aberto: Agora (Claude, mídia, relógio) | Note (controles e sistema)
 type Tab = 'now' | 'device'
 const TABS: { id: Tab; label: string }[] = [
@@ -31,13 +30,15 @@ const TABS: { id: Tab; label: string }[] = [
 ]
 
 // Tamanhos em px de CSS (o host converte para pixels físicos com a escala de DPI)
-const SIZES: Record<SizeKey, { w: number; h: number; r: number }> = {
+const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   closed: { w: 148, h: 34, r: 15 },
-  closedMedia: { w: 176, h: 34, r: 15 }, // fechado com música tocando (capinha ao lado da hora)
   permission: { w: 660, h: 62, r: 24 },
   done: { w: 460, h: 54, r: 22 },
   open: { w: 760, h: 310, r: 30 },
 }
+// Fechado cresce para caber: capinha da música e o aviso de limite (ampulheta + horário)
+const MEDIA_EXTRA_W = 28
+const limitExtraW = (label: string) => 34 + label.length * 6.6
 const SHOULDER = 10 // curva invertida que "derrete" o notch na borda de cima da tela
 const GLOW_MARGIN = 30 // espaço do brilho em volta: entra na área clicável da janela
 const OPEN_DELAY_MS = 140
@@ -79,10 +80,11 @@ export function Notch() {
     doneTimer.current = window.setTimeout(() => setDonePeek(null), DONE_PEEK_MS)
   }, [])
 
-  const { sessions, requests: allRequests, tick } = useClaude(showDone)
+  const { sessions, requests: allRequests, limit, tick } = useClaude(showDone)
   const requests = allRequests.filter((r) => !answered.has(r.id))
   const doneSession = donePeek ? sessions.find((s) => s.id === donePeek && s.state === 'done') : undefined
-  const mood = moodFor(sessions, requests, tick)
+  const mood = moodFor(sessions, requests, tick, limit)
+  const limitLabel = limit ? formatLimitUntil(limit, tick) || 'limite' : ''
   const clock = useClock()
   const { sessions: media, images } = useMedia()
   const playing = media.find((m) => m.playing)
@@ -93,7 +95,8 @@ export function Notch() {
 
   // Modo Jogo: nenhum aviso aparece sozinho (o hook manda os pedidos para o terminal)
   const mode: Mode = open ? 'open' : !game && requests.length ? 'permission' : !game && doneSession ? 'done' : 'closed'
-  const size = SIZES[mode === 'closed' && playing ? 'closedMedia' : mode]
+  const closedExtra = (playing ? MEDIA_EXTRA_W : 0) + (limitLabel ? Math.round(limitExtraW(limitLabel)) : 0)
+  const size = useMemo(() => (mode === 'closed' ? { ...SIZES.closed, w: SIZES.closed.w + closedExtra } : SIZES[mode]), [mode, closedExtra])
 
   useEffect(() => {
     send({ type: 'ready' })
@@ -238,6 +241,15 @@ export function Notch() {
                     <Mascot mood={mood} size={24} animated={false} />
                   )}
                   <div className="flex items-center gap-2">
+                    {limitLabel && (
+                      <span
+                        className="flex items-center gap-1 rounded-full bg-red-400/15 px-1.5 py-[3px] text-[11px] font-semibold text-red-300 tabular-nums"
+                        title={limit?.detail || 'Limite de uso do Claude acabou'}
+                      >
+                        <Hourglass size={11} />
+                        {limitLabel}
+                      </span>
+                    )}
                     {playing && <MediaArt media={playing} images={images} size={20} radius={6} />}
                     <span className="text-[13px] font-semibold tracking-wide text-white/90 tabular-nums">{time}</span>
                   </div>
@@ -275,7 +287,7 @@ export function Notch() {
                     <NoteTab controls={controls} system={system} actions={deviceActions} images={images} />
                   ) : (
                     <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] gap-3">
-                      <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onFocus={focusProject} />
+                      <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onFocus={focusProject} limit={limit} />
                       <div className="flex min-h-0 min-w-0 flex-col gap-3">
                         <div className="grid min-h-0 flex-1">
                           <MediaCard sessions={media} images={images} now={now} onAction={mediaAction} onFocus={focusMedia} />

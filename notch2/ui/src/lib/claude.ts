@@ -36,6 +36,23 @@ export interface RawRequest {
   criado: string
 }
 
+// Limite de uso atingido (claude-limite.json, gravado pelo hook no StopFailure com rate_limit)
+export interface RawLimit {
+  desde: string
+  volta: string | null
+  voltaTexto?: string
+  detalhe?: string
+}
+
+export interface ClaudeLimit {
+  since: number
+  /** quando o limite volta (ms); undefined se o aviso não trouxe horário */
+  until?: number
+  /** horário em outro formato (ex.: "Aug 8") */
+  untilText: string
+  detail: string
+}
+
 export type SessionState = 'working' | 'waiting' | 'done'
 
 export interface Diff {
@@ -130,9 +147,29 @@ export function parseRequests(raw: RawRequest[]): PermissionRequest[] {
     .sort((a, b) => a.createdAt - b.createdAt)
 }
 
-// Humor do mascote a partir das sessões (pedido de permissão > trabalhando > acabou de terminar > parado)
-export function moodFor(sessions: ClaudeSession[], requests: PermissionRequest[], now = Date.now()): Mood {
+const LIMIT_NO_TIME_MS = 5 * 60 * 60_000 // aviso sem horário: some depois de 5 h (janela do limite)
+
+// Limite ainda valendo? Some quando passa do horário de volta (ou 5 h sem horário)
+export function parseLimit(raw: RawLimit | null | undefined, now = Date.now()): ClaudeLimit | null {
+  if (!raw) return null
+  const since = time(raw.desde) ?? now
+  const until = time(raw.volta)
+  if (until !== undefined ? until <= now : now - since > LIMIT_NO_TIME_MS) return null
+  return { since, until, untilText: raw.voltaTexto ?? '', detail: raw.detalhe ?? '' }
+}
+
+// Horário curto de volta: "17h", "17:30", "amanhã 9h", "Aug 8"; vazio se não tem horário
+export function formatLimitUntil(limit: ClaudeLimit, now = Date.now()) {
+  if (limit.until === undefined) return limit.untilText
+  const d = new Date(limit.until)
+  const hour = d.getMinutes() ? `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` : `${d.getHours()}h`
+  return d.toDateString() === new Date(now).toDateString() ? hour : `amanhã ${hour}`
+}
+
+// Humor do mascote a partir das sessões (pedido de permissão > sem limite > trabalhando > acabou de terminar > parado)
+export function moodFor(sessions: ClaudeSession[], requests: PermissionRequest[], now = Date.now(), limit: ClaudeLimit | null = null): Mood {
   if (requests.length || sessions.some((s) => s.state === 'waiting')) return 'waiting'
+  if (limit) return 'limit'
   if (sessions.some((s) => s.state === 'working')) return 'working'
   if (sessions.some((s) => s.state === 'done' && now - (s.finishedAt ?? s.updatedAt) < DONE_MOOD_MS)) return 'done'
   const hour = new Date(now).getHours()

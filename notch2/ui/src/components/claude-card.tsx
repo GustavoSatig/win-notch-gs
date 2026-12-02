@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight, CircleCheck, Hand, Loader } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleCheck, Hand, Hourglass, Loader } from 'lucide-react'
 import { DiffView } from './diff-view'
 import { PermissionActions, type PermissionDecision } from './permission-actions'
-import { formatAgo, formatDuration, type ClaudeSession, type PermissionRequest, type SessionState } from '../lib/claude'
+import { formatAgo, formatDuration, formatLimitUntil, type ClaudeLimit, type ClaudeSession, type PermissionRequest, type SessionState } from '../lib/claude'
 
 interface ClaudeCardProps {
   sessions: ClaudeSession[]
@@ -10,17 +10,30 @@ interface ClaudeCardProps {
   now: number
   onDecide: (request: PermissionRequest, decision: PermissionDecision) => void
   onFocus: (project: string) => void
+  limit?: ClaudeLimit | null
 }
 
 const STATE_COLOR: Record<SessionState, string> = { working: '#F5A524', waiting: '#38BDF8', done: '#34D399' }
 
 // Card grande do Claude Code: uma sessão por vez (setas quando há mais de uma)
-export function ClaudeCard({ sessions, requests, now, onDecide, onFocus }: ClaudeCardProps) {
+// Faixa vermelha: acabou o limite de uso (vale para todas as sessões)
+function LimitBanner({ limit, now }: { limit: ClaudeLimit; now: number }) {
+  const until = formatLimitUntil(limit, now)
+  return (
+    <div className="flex items-center gap-2 rounded-lg bg-red-400/10 px-2.5 py-1.5 text-[11.5px] font-medium text-red-300" title={limit.detail || undefined}>
+      <Hourglass size={13} className="shrink-0" />
+      <span className="truncate">Limite de uso acabou{until ? ` · volta ${limit.until !== undefined && !until.startsWith('amanhã') ? 'às ' : ''}${until}` : ''}</span>
+    </div>
+  )
+}
+
+export function ClaudeCard({ sessions, requests, now, onDecide, onFocus, limit }: ClaudeCardProps) {
   const [index, setIndex] = useState(0)
 
   if (!sessions.length && !requests.length) {
     return (
       <section className="card flex flex-col items-center justify-center gap-1 text-center">
+        {limit && <LimitBanner limit={limit} now={now} />}
         <p className="text-[13px] font-semibold text-white/80">Nenhuma sessão do Claude Code</p>
         <p className="max-w-56 text-[11.5px] text-white/40">Quando o Claude estiver trabalhando, aparece aqui o que ele está fazendo.</p>
       </section>
@@ -60,6 +73,8 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onFocus }: Claud
           </div>
         )}
       </header>
+
+      {limit && <LimitBanner limit={limit} now={now} />}
 
       <StatusLine session={current} request={request} now={now} />
 

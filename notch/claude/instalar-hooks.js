@@ -20,6 +20,7 @@ const EVENTOS = {
   PermissionRequest: { matcher: '*', timeout: 600 },  // pede permissão: espera Permitir/Negar no Notch 2.0
   Notification: {},                                   // esperando você
   Stop: {},                                           // terminou a resposta
+  StopFailure: {},                                    // turno acabou por erro da API (rate_limit = acabou o limite)
   SessionEnd: {}                                      // sessão fechada (apaga do notch)
 };
 

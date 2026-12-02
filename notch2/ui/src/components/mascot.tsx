@@ -40,7 +40,7 @@ export function Mascot({ mood, size = 64, className, animated = true }: MascotPr
 
   const motionClass = !animated
     ? ''
-    : mood === 'done' ? 'mascot-hop' : mood === 'waiting' ? 'mascot-tilt' : mood === 'sleepy' ? 'mascot-breathe' : 'mascot-float'
+    : mood === 'done' ? 'mascot-hop' : mood === 'waiting' ? 'mascot-tilt' : mood === 'sleepy' || mood === 'limit' ? 'mascot-breathe' : 'mascot-float'
 
   return (
     <svg
@@ -162,6 +162,15 @@ function Face({ mood, color, animated, blinking }: FaceProps) {
         <g fill="none" stroke={color} strokeLinecap="round" strokeWidth="2.6">
           <path d="M19.5 37 Q23.5 40.5 27.5 37" />
           <path d="M36.5 37 Q40.5 40.5 44.5 37" />
+        </g>
+      )
+    case 'limit':
+      // Cansado (sem limite): olhos meio fechados e boquinha triste
+      return (
+        <g fill="none" stroke={color} strokeLinecap="round">
+          <path d="M19.5 37.5 L27.5 37.5" strokeWidth="2.8" />
+          <path d="M36.5 37.5 L44.5 37.5" strokeWidth="2.8" />
+          <path d="M28.5 47 Q32 44 35.5 47" strokeWidth="2.2" />
         </g>
       )
   }

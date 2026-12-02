@@ -23,6 +23,7 @@ O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.
   - `Add-Type -TypeDefinition` com interop COM (Core Audio) também passa no SAC (compila em memória).
   - `PerformanceCounter` de CPU leva ~5 s para iniciar: no host, usar `GetSystemTimes` (instantâneo).
   - Todo `.ps1` com acento precisa de **BOM UTF-8** (o PowerShell 5.1 lê UTF-8 sem BOM como ANSI).
+  - Variáveis do PowerShell **não diferenciam maiúsculas**: `$limit` dentro de função esconde o `$LIMIT` global. Constantes globais em MAIÚSCULAS e locais com nome diferente.
 - O Notch 2.0 inicia com o Windows pelo atalho `Notch.lnk` em `shell:startup` (`scripts/iniciar-com-windows.ps1`). O v0.6 (`notch/notch.ps1`) não inicia mais.
   - Sempre conferir com `Get-AuthenticodeSignature` antes de depender de qualquer DLL/exe novo.
 - Avell: `scripts/avell-modo.ps1 -Modo Office|Balance|Turbo` funciona (UI Automation + clique no quadradinho). "Balance" = "Game Mode" no app. App abre na última tela visitada.

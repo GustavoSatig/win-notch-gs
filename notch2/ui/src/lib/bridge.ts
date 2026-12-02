@@ -1,5 +1,5 @@
 // Ponte com o host (PowerShell + WebView2): mensagens JSON nos dois sentidos
-import type { RawRequest, RawSession } from './claude'
+import type { RawLimit, RawRequest, RawSession } from './claude'
 import type { MediaAction, MediaSession } from './media'
 import type { AvellMode, DeviceControls, GameConfig, GameSettings, LaunchTarget, RadioKind, SystemStats } from './device'
 
@@ -10,7 +10,7 @@ export type HostMessage =
   | { type: 'hello'; version: string; webview: string; dpi: number }
   | { type: 'pong'; id: number }
   | { type: 'stats'; hostMb: number; webviewMb: number }
-  | { type: 'claude'; sessions: RawSession[]; requests: RawRequest[] }
+  | { type: 'claude'; sessions: RawSession[]; requests: RawRequest[]; limit: RawLimit | null }
   | { type: 'pointer'; inside: boolean }
   | { type: 'media'; sessions: MediaSession[] }
   | { type: 'image'; key: string; data: string }

@@ -20,13 +20,14 @@ const MOOD_TEXT: Record<Mood, string> = {
   waiting: 'Claude precisa de você',
   done: 'Claude terminou',
   sleepy: 'Vai dormir também',
+  limit: 'Limite acabou',
 }
 
 // Mascote com o humor atual
 export function MascotCard({ mood }: { mood: Mood }) {
   return (
-    <section className="card flex items-center gap-2.5 py-3">
-      <Mascot mood={mood} size={40} className="shrink-0" />
+    <section className="card flex items-center gap-2 px-3 py-3">
+      <Mascot mood={mood} size={36} className="shrink-0" />
       <div className="min-w-0">
         <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-white">
           <span className="size-1.5 shrink-0 rounded-full" style={{ background: MOODS[mood].color, boxShadow: `0 0 8px ${MOODS[mood].color}` }} />

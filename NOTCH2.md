@@ -94,6 +94,14 @@ Limites: visual travado (WPF em PowerShell), código num arquivo só de ~700 lin
 - **Inicia com o Windows:** `scripts/iniciar-com-windows.ps1` agora cria o atalho `Notch.lnk` (pasta Inicializar) para o Notch 2.0; `-Remover` desfaz
 - Scripts do host com BOM UTF-8 (o PowerShell 5.1 lê UTF-8 sem BOM como ANSI e estraga os acentos)
 
+## Status (02/12/2026) — Limite do Claude no notch ✅ (falta acontecer de verdade para confirmar o texto)
+- Hook novo **`StopFailure`** (o Claude Code dispara no lugar do `Stop` quando um erro da API encerra o turno)
+  - `error: "rate_limit"` → grava `%LOCALAPPDATA%\gustavo-notch\claude-limite.json` com o horário de volta tirado do aviso ("resets 5pm" → 17:00; "resets Aug 8" fica como texto)
+  - Outros erros (overloaded, server_error…) só fecham o turno da sessão com "Erro da API (…)" (antes ela ficava "trabalhando" até sumir)
+  - O arquivo some sozinho quando a API volta a responder (`PostToolUse` / `Stop` de qualquer sessão) ou quando passa do horário (sem horário: 5 h)
+- Notch fechado: mascote **Cansado** (vermelho) + chip ⏳ com o horário de volta ("17h", "amanhã 9h"); painel: faixa "Limite de uso acabou · volta às 17h" no card do Claude
+- Prompt mostrado no card sem as tags que o Claude Code põe (ex.: `<pasted_content>`)
+
 ## Como rodar
 ```powershell
 cd notch2\ui; npm install; npm run build                                   # interface -> ui\dist

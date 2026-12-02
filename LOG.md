@@ -48,3 +48,5 @@
   - `notch/claude/hook.js`: com Modo Jogo ativo não espera clique no notch (testado com LOCALAPPDATA falso antes)
   - Config do Modo Jogo editável pelo notch (grava `notch-config.json`)
   - Notch some quando um app está em tela cheia e volta quando sai
+- **Notch 2.0 — limite do Claude**: hook `StopFailure` adicionado em `~/.claude/settings.json` por `instalar-hooks.js`
+  → backup: `~/.claude/settings.json.bak-2026-12-02T16-34-38-907Z` | desfazer só os hooks: `node notch/claude/instalar-hooks.js --remover`

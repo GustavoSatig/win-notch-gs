@@ -3,7 +3,9 @@
 // Uso (no ~/.claude/settings.json): node hook.js <Evento>   (o evento também vem no stdin: hook_event_name)
 // Entrada: JSON do Claude Code pelo stdin (session_id, cwd, tool_name, tool_input, message, last_assistant_message...)
 // Saída: %LOCALAPPDATA%\gustavo-notch\claude\<session_id>.json
-//   estado: trabalhando | esperando | pronto   (SessionEnd apaga o arquivo)
+//   estado: trabalhando | esperando | pronto   (SessionEnd apaga o arquivo); erro: tipo do erro da API (StopFailure)
+// Limite de uso: StopFailure com error=rate_limit grava %LOCALAPPDATA%\gustavo-notch\claude-limite.json
+//   { desde, volta (ISO ou null), voltaTexto, detalhe }; apagado quando a API volta a responder (PostToolUse / Stop)
 //   projeto, mensagem, resumo, atualizado      (também lidos pelo notch v0.6)
 //   prompt, inicio, fim, ferramentas, atividade { tipo, texto, arquivo, comando, diff { removido[], adicionado[] } }
 // Permissão: grava claude\pedidos\<id>.json e espera claude\respostas\<id>.json ({ decisao: permitir | negar | terminal })
@@ -21,6 +23,7 @@ const PEDIDOS = path.join(PASTA, 'pedidos');
 const RESPOSTAS = path.join(PASTA, 'respostas');
 const VIVO = path.join(BASE, 'notch2.vivo');      // o Notch 2.0 atualiza a cada 5 s
 const JOGO = path.join(BASE, 'modo-jogo.ativo');   // existe enquanto o Modo Jogo está ativo (avisos ficam no terminal)
+const LIMITE = path.join(BASE, 'claude-limite.json'); // limite de uso da conta atingido (vale para todas as sessões)
 const ESPERA_MAX_MS = 5 * 60 * 1000;               // tempo máximo esperando o clique no notch
 const LEGADO = { trabalhando: 'UserPromptSubmit', esperando: 'Notification', pronto: 'Stop', fim: 'SessionEnd' }; // argumentos antigos
 
@@ -79,7 +82,32 @@ function ultimaResposta(arquivo) {
   return '';
 }
 
+// Quando o limite volta, pelo texto do aviso: "resets 5pm" / "resets at 17:30" -> horário (hoje ou amanhã);
+// outro formato ("resets Aug 8") vai como texto
+function horarioDeVolta(texto, agora = new Date()) {
+  const t = String(texto || '');
+  const hora = t.match(/resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i);
+  if (hora) {
+    let h = Number(hora[1]);
+    const min = Number(hora[2] || 0);
+    const ampm = (hora[3] || '').toLowerCase();
+    if (ampm === 'pm' && h < 12) h += 12;
+    if (ampm === 'am' && h === 12) h = 0;
+    if (h <= 23 && min <= 59) {
+      const d = new Date(agora);
+      d.setHours(h, min, 0, 0);
+      if (d <= agora) d.setDate(d.getDate() + 1);
+      return { volta: d.toISOString(), voltaTexto: '' };
+    }
+  }
+  const outro = t.match(/resets?\s+([^·\n.(]{1,24})/i);
+  return { volta: null, voltaTexto: outro ? outro[1].trim() : '' };
+}
+
 const nomeArquivo = (p) => (p ? path.basename(String(p)) : '');
+
+// Tags que o Claude Code põe no prompt (ex.: <pasted_content id="...">): somem do texto mostrado no notch
+const TAGS = /<\/?[a-z][\w-]*(?:\s[^>]*)?>/gi;
 
 // O que a ferramenta está fazendo, em português, para o card do notch
 function atividade(ferramenta, e) {
@@ -202,13 +230,14 @@ function processar(dados) {
       Object.assign(s, { estado: 'pronto', mensagem: '', resumo: '', prompt: '', ferramentas: 0, atividade: null });
       break;
     case 'UserPromptSubmit':
-      Object.assign(s, { estado: 'trabalhando', prompt: corta(dados.prompt, 160), inicio: agora, fim: null, ferramentas: 0, mensagem: '', resumo: '', atividade: { tipo: 'pensar', texto: 'Pensando…' } });
+      Object.assign(s, { estado: 'trabalhando', prompt: corta(String(dados.prompt ?? '').replace(TAGS, ' '), 160), inicio: agora, fim: null, ferramentas: 0, mensagem: '', resumo: '', erro: null, atividade: { tipo: 'pensar', texto: 'Pensando…' } });
       break;
     case 'PreToolUse':
       Object.assign(s, { estado: 'trabalhando', mensagem: '', ferramentas: (atual.ferramentas || 0) + 1, atividade: atividade(dados.tool_name, dados.tool_input || {}) });
       break;
     case 'PostToolUse':
       Object.assign(s, { estado: 'trabalhando', mensagem: '' });
+      fs.rmSync(LIMITE, { force: true });   // a API respondeu: limite não está mais valendo
       break;
     case 'Notification': {
       // Só os avisos em que o Claude espera você; idle_prompt (parado há 60 s) e afins não mudam nada
@@ -224,9 +253,22 @@ function processar(dados) {
     case 'Stop':
       Object.assign(s, {
         estado: 'pronto', mensagem: '', fim: agora, atividade: null,
-        resumo: corta(dados.last_assistant_message || (dados.transcript_path ? ultimaResposta(dados.transcript_path) : ''), 220)
+        resumo: corta(dados.last_assistant_message || (dados.transcript_path ? ultimaResposta(dados.transcript_path) : ''), 220), erro: null
       });
+      fs.rmSync(LIMITE, { force: true });
       break;
+    case 'StopFailure': {
+      // Turno acabou por erro da API (no lugar do Stop). rate_limit = acabou o limite de uso
+      const erro = String(dados.error || 'unknown');
+      const texto = [dados.error_details, dados.last_assistant_message].filter(Boolean).join(' ');
+      const limite = erro === 'rate_limit';
+      Object.assign(s, {
+        estado: 'pronto', mensagem: '', fim: agora, atividade: null, erro,
+        resumo: corta(limite ? `Limite de uso atingido. ${texto}` : `Erro da API (${erro}). ${texto}`, 220)
+      });
+      if (limite) gravarJson(LIMITE, { desde: agora, ...horarioDeVolta(texto), detalhe: corta(texto, 200) });
+      break;
+    }
     default:
       return;
   }

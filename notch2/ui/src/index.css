@@ -127,6 +127,11 @@ body.preview {
     box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
   }
 
+  /* Listas que rolam: o fim some num degradê em vez de cortar o item no meio; o respiro no fim deixa o último item sair do degradê */
+  .notch-scroll {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+    padding-bottom: 14px;
+  }
   /* Barra de rolagem fina e discreta (listas dentro do painel) */
   .notch-scroll::-webkit-scrollbar {
     width: 5px;

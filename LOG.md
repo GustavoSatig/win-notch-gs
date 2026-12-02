@@ -82,3 +82,6 @@
   → desfazer: voltar `notch2/` para o commit anterior
 - Permissão do FPS: `scripts/fps-permissao.ps1` (admin) coloca o usuário no grupo "Usuários de log de desempenho" (S-1-5-32-559) e cria ponto de restauração; vale depois de sair e entrar no Windows
   → desfazer: `scripts/fps-permissao.ps1 -Desfazer` (admin)
+- Notch 2.0: revisão de layout (Ajustes em linhas alinhadas e sem passar do fundo do painel, explicação do Fixo/Dinâmico sem corte, listas que rolam terminam em degradê) e atalho **Notch** no Menu Iniciar para reabrir depois de fechar pelo ⏻ (`scripts/iniciar-com-windows.ps1`)
+  → desfazer: `scripts/iniciar-com-windows.ps1 -Remover` (tira os dois atalhos) ou voltar `notch2/` para o commit anterior
+- `scripts/fps-permissao.ps1` corrigido: o PowerShell 5.1 não aceitava o SID como membro do grupo (passa o SID em texto), e o script agora só diz "adicionado"/"ponto criado" quando deu certo

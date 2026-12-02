@@ -1,4 +1,4 @@
-import { Bell, ChevronLeft, Clock, Cpu, Gauge, Hourglass, ListOrdered, Music, Smile, Timer } from 'lucide-react'
+import { Bell, ChevronLeft, Clock, Cpu, Eye, Gauge, Hourglass, ListOrdered, Maximize2, Music, Smile, Timer, TimerReset } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { OptionRow } from './option-row'
 import type { ClosedItems, FocusMinutes, NotchDisplay, NotchSettings, NotchSize } from '../lib/settings'
@@ -15,8 +15,8 @@ const SIZES: { id: NotchSize; label: string }[] = [
   { id: 'G', label: 'Grande' },
 ]
 const DISPLAYS: { id: NotchDisplay; label: string; detail: string }[] = [
-  { id: 'fixed', label: 'Fixo', detail: 'Sempre visível.' },
-  { id: 'dynamic', label: 'Dinâmico', detail: 'Tracinho com o Claude parado; volta ao passar o mouse (só no topo).' },
+  { id: 'fixed', label: 'Fixo', detail: 'Fixo: o notch fica sempre visível.' },
+  { id: 'dynamic', label: 'Dinâmico', detail: 'Dinâmico: vira um tracinho com o Claude parado e volta ao passar o mouse (só no topo).' },
 ]
 const FOCUS: { id: `${FocusMinutes}`; label: string }[] = [
   { id: '25', label: '25 min' },
@@ -53,14 +53,14 @@ export function SettingsView({ settings, onChange, onBack }: SettingsViewProps) 
       </div>
 
       <div className="grid min-h-0 flex-1 grid-cols-[1fr_1.3fr] gap-3">
-        <section className="card flex min-w-0 flex-col gap-2 py-2.5">
-          <Field label="Tamanho">
+        <section className="card flex min-w-0 flex-col justify-between py-2.5">
+          <Field icon={<Maximize2 size={15} />} label="Tamanho">
             <Segmented options={SIZES} value={settings.size} onChange={(size) => onChange({ ...settings, size })} />
           </Field>
-          <Field label="Exibição" hint={display.detail}>
+          <Field icon={<Eye size={15} />} label="Exibição">
             <Segmented options={DISPLAYS} value={settings.display} onChange={(d) => onChange({ ...settings, display: d })} />
           </Field>
-          <Field label="Timer de foco">
+          <Field icon={<TimerReset size={15} />} label="Foco">
             <Segmented options={FOCUS} value={`${settings.focusMinutes}`} onChange={(m) => onChange({ ...settings, focusMinutes: Number(m) as FocusMinutes })} />
           </Field>
           <OptionRow
@@ -72,11 +72,12 @@ export function SettingsView({ settings, onChange, onBack }: SettingsViewProps) 
             disabled={false}
             onToggle={() => onChange({ ...settings, sound: !settings.sound })}
           />
+          <p className="px-1.5 text-[10.5px] leading-snug text-white/35">{display.detail}</p>
         </section>
 
-        <section className="card flex min-h-0 min-w-0 flex-col py-2.5">
-          <p className="mb-0.5 px-1 text-[11.5px] font-semibold text-white/60">Notch fechado mostra</p>
-          <div className="grid min-h-0 flex-1 grid-flow-col grid-cols-2 grid-rows-4 content-start gap-x-2">
+        <section className="card flex min-h-0 min-w-0 flex-col gap-1 py-2.5">
+          <p className="px-1.5 text-[11.5px] font-semibold text-white/60">Notch fechado mostra</p>
+          <div className="grid min-h-0 flex-1 grid-flow-col grid-cols-2 grid-rows-4 content-around gap-x-2">
             {CLOSED.map(({ id, label, detail, icon: Icon }) => (
               <OptionRow
                 key={id}
@@ -96,18 +97,16 @@ export function SettingsView({ settings, onChange, onBack }: SettingsViewProps) 
   )
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+// Linha de ajuste: ícone e nome à esquerda, opções à direita (mesmo alinhamento das chaves)
+function Field({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (
-    <div>
-      <p className="mb-1 truncate px-1 text-[11.5px] font-semibold text-white/60" title={hint}>
-        {label}
-        {hint && <span className="ml-1.5 font-normal text-white/35">{hint}</span>}
-      </p>
-      {children}
+    <div className="flex items-center gap-2.5 px-1.5">
+      <span className="grid size-[22px] shrink-0 place-items-center text-white/55">{icon}</span>
+      <span className="w-[58px] shrink-0 truncate text-[12.5px] font-medium text-white/90">{label}</span>
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   )
 }
-
 function Segmented<T extends string>({ options, value, onChange }: { options: { id: T; label: string }[]; value: T; onChange: (id: T) => void }) {
   return (
     <div className="flex gap-1 rounded-full bg-white/[0.05] p-0.5">

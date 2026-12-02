@@ -1,4 +1,4 @@
-import { ChevronLeft, Clock, Cpu, Hourglass, Music, Smile } from 'lucide-react'
+import { ChevronLeft, Clock, Cpu, Hourglass, Music, Smile, Timer } from 'lucide-react'
 import { OptionRow } from './option-row'
 import type { ClosedItems, NotchDisplay, NotchSettings, NotchSize } from '../lib/settings'
 
@@ -15,11 +15,12 @@ const SIZES: { id: NotchSize; label: string }[] = [
 ]
 const DISPLAYS: { id: NotchDisplay; label: string; detail: string }[] = [
   { id: 'fixed', label: 'Fixo', detail: 'Sempre visível no topo da tela.' },
-  { id: 'dynamic', label: 'Dinâmico', detail: 'Vira um tracinho quando não tem nada acontecendo; volta ao passar o mouse ou quando o Claude precisa de você.' },
+  { id: 'dynamic', label: 'Dinâmico', detail: 'Vira um tracinho quando não tem nada acontecendo; volta ao passar o mouse ou quando o Claude precisa de você. Só no topo (a ilha flutuante fica sempre visível).' },
 ]
 const CLOSED: { id: keyof ClosedItems; label: string; detail: string; icon: typeof Smile }[] = [
   { id: 'mascot', label: 'Mascote', detail: 'Humor do Claude (Modo Jogo mostra o controle)', icon: Smile },
   { id: 'time', label: 'Hora', detail: 'Relógio do lado direito', icon: Clock },
+  { id: 'seconds', label: 'Segundos na hora', detail: 'Mostra 14:48:07 em vez de 14:48', icon: Timer },
   { id: 'media', label: 'Capa da música', detail: 'Quando tem algo tocando', icon: Music },
   { id: 'limit', label: 'Aviso de limite', detail: 'Ampulheta quando o limite do Claude acaba', icon: Hourglass },
   { id: 'system', label: 'CPU e RAM', detail: 'Uso atual, atualizado a cada 3 s', icon: Cpu },
@@ -61,7 +62,7 @@ export function SettingsView({ settings, onChange, onBack }: SettingsViewProps) 
           <p className="mb-0.5 px-1 text-[11.5px] font-semibold text-white/60">Notch fechado mostra</p>
           <div className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
             {CLOSED.map(({ id, label, detail, icon: Icon }) => (
-              <OptionRow key={id} compact icon={<Icon size={15} />} label={label} detail={detail} on={settings.closed[id]} disabled={false} onToggle={() => toggleClosed(id)} />
+              <OptionRow key={id} compact icon={<Icon size={15} />} label={label} detail={detail} on={settings.closed[id]} disabled={id === 'seconds' && !settings.closed.time} onToggle={() => toggleClosed(id)} />
             ))}
           </div>
         </section>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
-import { DEFAULT_SETTINGS, type MiniSystem, type NotchSettings } from '../lib/settings'
+import { DEFAULT_PLACEMENT, DEFAULT_SETTINGS, type MiniSystem, type NotchSettings, type Placement } from '../lib/settings'
 
 // Ajustes do notch: o host manda ao iniciar; cada mudança salva na hora (sem botão "salvar")
 export function useNotchSettings() {
@@ -21,6 +21,19 @@ export function useNotchSettings() {
   }, [])
 
   return { settings, save }
+}
+
+// Onde o notch está (topo ou ilha) e se está sendo arrastado; quem move a janela é o host
+export function usePlacement() {
+  const [placement, setPlacement] = useState<Placement>(DEFAULT_PLACEMENT)
+  useEffect(
+    () =>
+      onHostMessage((message) => {
+        if (message.type === 'placement') setPlacement({ dx: message.dx, floating: message.floating, dragging: message.dragging, moved: message.moved })
+      }),
+    [],
+  )
+  return placement
 }
 
 // CPU e RAM para o chip do notch fechado (o host só manda com o item "sistema" ligado)

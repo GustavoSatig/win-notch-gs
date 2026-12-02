@@ -99,6 +99,18 @@ body.preview {
 .notch[data-hidden='true'] .notch-glow {
   opacity: 0.25;
 }
+/* Ilha flutuante (arrastada para longe do topo): sem as curvas e com a borda visível em volta toda */
+.notch[data-floating='true'] .notch-shoulder {
+  opacity: 0;
+}
+.notch[data-floating='true'] .notch-border {
+  background: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.13) 0%,
+    rgb(255 255 255 / 0.06) 45%,
+    color-mix(in oklab, var(--mood) 75%, transparent) 100%
+  );
+}
 .notch-shoulder-left {
   background: radial-gradient(circle at 0 100%, transparent calc(100% - 0.5px), #060609 100%);
 }

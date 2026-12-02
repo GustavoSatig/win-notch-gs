@@ -91,6 +91,27 @@ public static bool FocusWindow(IntPtr h) {
 [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
 [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT r);
+[DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
+[DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
+
+// Posição do cursor em pixels físicos
+public static int[] Cursor() {
+    POINT p;
+    GetCursorPos(out p);
+    return new int[] { p.X, p.Y };
+}
+
+// Botão principal do mouse/touchpad apertado? (com os botões trocados, o principal é o direito físico)
+public static bool PrimaryButtonDown() {
+    int key = GetSystemMetrics(23) != 0 ? 0x02 : 0x01;   // 23 = SM_SWAPBUTTON; 0x01 = esquerdo, 0x02 = direito
+    return (GetAsyncKeyState(key) & 0x8000) != 0;
+}
+
+// Move a janela (pixels físicos) sem mudar tamanho, ordem nem foco
+public static void MoveTo(IntPtr hwnd, int x, int y) {
+    SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010);   // NOSIZE | NOZORDER | NOACTIVATE
+}
 
 // Devolve ao Windows a memória que o processo não está usando (working set; volta sob demanda)
 [DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
@@ -914,7 +935,8 @@ function Save-GameConfig($msg) {
 # ---------- AJUSTES DO NOTCH ----------
 # Seção "notch" do notch-config.json: tamanho (P/M/G), exibição (fixo/dinamico) e o que aparece no notch fechado
 $ZOOM = @{ P = 0.85; M = 1.0; G = 1.15 }
-$CLOSED_ITEMS = 'mascote', 'hora', 'musica', 'limite', 'sistema'
+$CLOSED_ITEMS = 'mascote', 'hora', 'segundos', 'musica', 'limite', 'sistema'
+$CLOSED_UI = @{ mascote = 'mascot'; hora = 'time'; segundos = 'seconds'; musica = 'media'; limite = 'limit'; sistema = 'system' }
 $script:notchSettings = $null
 
 # Lê a seção (com padrões para o que faltar)
@@ -927,7 +949,13 @@ function Get-NotchSettings {
         $v = $cfg.fechado.$k
         $closed[$k] = if ($null -eq $v) { $k -ne 'sistema' } else { [bool]$v }   # padrão: tudo ligado menos o sistema
     }
-    [ordered]@{ tamanho = $size; exibicao = $display; fechado = $closed }
+    $s = [ordered]@{ tamanho = $size; exibicao = $display; fechado = $closed }
+    # posicao: centro x e topo (DIPs) e se é ilha flutuante; sem ela = centralizado no topo
+    $p = $cfg.posicao
+    if ($p -and $p.x -is [ValueType] -and $p.y -is [ValueType]) {
+        $s.posicao = [ordered]@{ x = [int]$p.x; y = [int]$p.y; flutuante = [bool]$p.flutuante }
+    }
+    $s
 }
 
 # Manda para a interface (nomes em inglês do lado dela)
@@ -938,19 +966,109 @@ function Send-NotchSettings {
         type    = 'notchConfig'
         size    = $s.tamanho
         display = $(if ($s.exibicao -eq 'dinamico') { 'dynamic' } else { 'fixed' })
-        closed  = @{ mascot = $c.mascote; time = $c.hora; media = $c.musica; limit = $c.limite; system = $c.sistema }
+        closed  = $(
+            $ui = @{}
+            foreach ($k in $CLOSED_ITEMS) { $ui[$CLOSED_UI[$k]] = $c[$k] }
+            $ui
+        )
     }
 }
 
-# Tamanho: zoom do WebView2 e janela proporcional (o painel aberto continua cabendo), centralizada no topo
+# Tamanho: zoom do WebView2 e janela proporcional (o painel aberto continua cabendo), no lugar salvo
 function Set-NotchZoom([string]$size) {
     $z = $ZOOM[$size]
     if (-not $z) { $z = 1.0 }
     $script:zoomFactor = $z
     $win.Width = $WINDOW_W * $z
     $win.Height = $WINDOW_H * $z
-    $win.Left = ([System.Windows.SystemParameters]::PrimaryScreenWidth - $win.Width) / 2
+    Restore-NotchPlace
     try { $wv.ZoomFactor = $z } catch { Write-NotchLog "Zoom: $_" }
+}
+
+# ---------- POSIÇÃO (arrastar) ----------
+# O notch pode deslizar no topo ou virar uma ilha flutuante. A janela anda junto; perto da borda da tela ela para
+# e o notch anda dentro dela (dx, em px de CSS, que a interface usa para desenhar fora do centro)
+$SNAP_Y = 60         # notch solto a menos disso do topo (DIPs) gruda no topo
+$CENTER_SNAP = 24    # no topo, a menos disso do centro (DIPs) volta a ser "centralizado"
+$EDGE_MARGIN = 90    # o centro do notch fica a pelo menos isso da borda (DIPs, antes do zoom)
+$ISLAND_TOP = 30     # na ilha, o notch fica 30 px de CSS abaixo do topo da janela (espaço do brilho; igual ao GLOW_MARGIN da interface)
+$PILL_HALF_H = 17    # metade da altura do notch fechado (px de CSS): o cursor fica no meio dele ao arrastar
+$script:place = @{ x = $null; y = 0; floating = $false }   # x = $null: centralizado
+$script:dragging = $false
+$script:placeSent = ''
+
+# Põe o notch com o centro em $cx e o topo em $top (DIPs da tela principal)
+function Move-NotchTo([double]$cx, [double]$top, [bool]$floating) {
+    $z = $script:zoomFactor
+    $screenW = [System.Windows.SystemParameters]::PrimaryScreenWidth
+    $bottom = [System.Windows.SystemParameters]::WorkArea.Bottom
+    $margin = $EDGE_MARGIN * $z
+    $cx = [math]::Max($margin, [math]::Min($screenW - $margin, $cx))
+    $left = [math]::Max(0, [math]::Min($screenW - $win.Width, $cx - $win.Width / 2))
+    $winTop = 0
+    if ($floating) { $winTop = [math]::Max(0, [math]::Min($bottom - $win.Height, $top - $ISLAND_TOP * $z)) }
+    if ($script:hwnd -eq [IntPtr]::Zero) { $win.Left = $left; $win.Top = $winTop }
+    else { [Notch2.Native]::MoveTo($script:hwnd, [int]($left * $script:scale), [int]($winTop * $script:scale)) }
+    $script:place = @{ x = $cx; y = $(if ($floating) { $winTop + $ISLAND_TOP * $z } else { 0 }); floating = $floating }
+    $script:placeDx = [math]::Round(($cx - ($left + $win.Width / 2)) / $z)
+    Send-Placement
+}
+
+# Conta para a interface onde o notch está (só quando muda)
+function Send-Placement([switch]$Force) {
+    $p = $script:notchSettings.posicao
+    $msg = @{ type = 'placement'; dx = [int]$script:placeDx; floating = [bool]$script:place.floating; dragging = $script:dragging; moved = [bool]$p }
+    $key = "$($msg.dx)|$($msg.floating)|$($msg.dragging)|$($msg.moved)"
+    if ($Force -or $key -ne $script:placeSent) { $script:placeSent = $key; Send-ToUi $msg }
+}
+
+# Volta para o lugar salvo (ou centro do topo)
+function Restore-NotchPlace {
+    $p = $script:notchSettings.posicao
+    if ($p) { Move-NotchTo $p.x $p.y $p.flutuante }
+    else { Move-NotchTo ([System.Windows.SystemParameters]::PrimaryScreenWidth / 2) 0 $false }
+}
+
+# Arrastar: a interface avisa o começo; daqui em diante o host segue o cursor até soltar o botão
+$dragTimer = New-Object System.Windows.Threading.DispatcherTimer
+$dragTimer.Interval = [TimeSpan]::FromMilliseconds(15)
+$dragTimer.Add_Tick({
+    try {
+        $c = [Notch2.Native]::Cursor()
+        $x = $c[0] / $script:scale
+        $top = $c[1] / $script:scale - $PILL_HALF_H * $script:zoomFactor
+        Move-NotchTo $x $top ($top -ge $SNAP_Y)
+        if (-not [Notch2.Native]::PrimaryButtonDown()) { Stop-NotchDrag }
+    } catch { Write-NotchLog "Arrastar: $_"; Stop-NotchDrag }
+})
+
+function Start-NotchDrag {
+    if ($script:dragging) { return }
+    $script:dragging = $true
+    Send-Placement
+    $dragTimer.Start()
+}
+
+# Soltou: perto do centro do topo volta a "centralizado"; grava a posição
+function Stop-NotchDrag {
+    if (-not $script:dragging) { return }
+    $dragTimer.Stop()
+    $script:dragging = $false
+    $p = $script:place
+    $center = [System.Windows.SystemParameters]::PrimaryScreenWidth / 2
+    if (-not $p.floating -and [math]::Abs($p.x - $center) -lt $CENTER_SNAP) { $script:notchSettings.Remove('posicao') }
+    else { $script:notchSettings.posicao = [ordered]@{ x = [int]$p.x; y = [int]$p.y; flutuante = $p.floating } }
+    Save-NoteConfigSection 'notch' $script:notchSettings
+    Restore-NotchPlace
+    Send-Placement -Force
+}
+
+# Menu "Voltar pro centro"
+function Reset-NotchPlace {
+    $script:notchSettings.Remove('posicao')
+    Save-NoteConfigSection 'notch' $script:notchSettings
+    Restore-NotchPlace
+    Send-Placement -Force
 }
 
 # Aplica tudo: zoom e o leitor de CPU/RAM para o notch fechado
@@ -962,13 +1080,14 @@ function Use-NotchSettings {
 # Salva o que veio da interface (só valores conhecidos)
 function Save-NotchSettings($msg) {
     $closed = [ordered]@{}
-    $map = @{ mascote = 'mascot'; hora = 'time'; musica = 'media'; limite = 'limit'; sistema = 'system' }
-    foreach ($k in $CLOSED_ITEMS) { $closed[$k] = [bool]$msg.closed.($map[$k]) }
+    foreach ($k in $CLOSED_ITEMS) { $closed[$k] = [bool]$msg.closed.($CLOSED_UI[$k]) }
+    $place = $script:notchSettings.posicao   # a posição não vem da interface: mantém a salva
     $script:notchSettings = [ordered]@{
         tamanho  = $(if ([string]$msg.size -in $ZOOM.Keys) { [string]$msg.size } else { 'M' })
         exibicao = $(if ($msg.display -eq 'dynamic') { 'dinamico' } else { 'fixo' })
         fechado  = $closed
     }
+    if ($place) { $script:notchSettings.posicao = $place }
     Save-NoteConfigSection 'notch' $script:notchSettings
     Use-NotchSettings
     Send-NotchSettings
@@ -1008,11 +1127,11 @@ function Update-ScreenState {
 
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
 #                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | launch
-#                                gameConfig | gameConfigSave | notchConfig | notchConfigSave
+#                                gameConfig | gameConfigSave | notchConfig | notchConfigSave | dragStart | dragEnd | resetPlace
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
-        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
+        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
@@ -1026,6 +1145,9 @@ function Invoke-UiMessage($json) {
         'gameConfigSave' { Save-GameConfig $msg; Send-GameConfig }
         'notchConfig'     { Send-NotchSettings }
         'notchConfigSave' { Save-NotchSettings $msg }
+        'dragStart'  { Start-NotchDrag }
+        'dragEnd'    { Stop-NotchDrag }
+        'resetPlace' { Reset-NotchPlace }
         { $_ -in 'brightness', 'volume', 'mute', 'radio', 'gameMode', 'avell', 'launch' } { Invoke-DeviceAction $msg }
         'quit'       { $win.Close() }
     }
@@ -1077,7 +1199,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop()
+    $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop()
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }
     Remove-Item $HEARTBEAT -ErrorAction SilentlyContinue   # hook para de esperar clique e volta ao terminal

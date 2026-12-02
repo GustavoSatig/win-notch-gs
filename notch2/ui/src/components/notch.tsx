@@ -20,8 +20,7 @@ import { useNow } from '../hooks/use-now'
 import { useMedia } from '../hooks/use-media'
 import { useDevice } from '../hooks/use-device'
 import { useGameMode } from '../hooks/use-game'
-import { useMiniSystem, useNotchSettings } from '../hooks/use-notch-settings'
-import { closedWidth } from '../lib/settings'
+import { useMiniSystem, useNotchSettings, usePlacement } from '../hooks/use-notch-settings'
 import type { MediaAction } from '../lib/media'
 
 // Modos do notch: escondido (exibição dinâmica) | fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" |
@@ -41,11 +40,16 @@ const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   permission: { w: 660, h: 62, r: 24 },
   question: { w: 680, h: 140, r: 26 }, // altura real vem de questionPeekHeight
   done: { w: 460, h: 54, r: 22 },
-  menu: { w: 610, h: 54, r: 22 },
+  menu: { w: 610, h: 54, r: 22 }, // com "Voltar pro centro": MENU_MOVED_W
   open: { w: 760, h: 310, r: 30 },
 }
+const MENU_MOVED_W = 780
+const CLOSED_MIN_W = 64
 const SHOULDER = 10 // curva invertida que "derrete" o notch na borda de cima da tela
-const GLOW_MARGIN = 30 // espaço do brilho em volta: entra na área clicável da janela
+const GLOW_MARGIN = 30 // espaço do brilho em volta: entra na área clicável da janela (na ilha, também em cima)
+const DRAG_THRESHOLD = 6 // px que o cursor anda com o botão apertado até virar arrasto (menos que isso é clique)
+// Onde apertar não começa arrasto (controles do painel)
+const NO_DRAG = 'button, a, input, select, textarea, [role="slider"], [role="switch"], [data-no-drag]'
 const OPEN_DELAY_MS = 140
 const CLOSE_DELAY_MS = 320
 const DONE_PEEK_MS = 7000
@@ -57,15 +61,21 @@ const spring = {
   mass: 0.9,
 } as const
 
+// Centro do notch na janela: meio + dx (host), sem deixar um notch largo sair pela lateral
+function notchCenter(dx: number, w: number) {
+  const half = w / 2 + SHOULDER
+  return Math.min(Math.max(window.innerWidth / 2 + dx, half), window.innerWidth - half)
+}
+
 // Avisa o host qual retângulo da janela é do notch: fora dele os cliques atravessam
-function reportBounds(w: number, h: number) {
+function reportBounds(w: number, h: number, dx: number, floating: boolean) {
   const fullW = w + 2 * (SHOULDER + GLOW_MARGIN)
   send({
     type: 'bounds',
-    x: Math.round((window.innerWidth - fullW) / 2),
+    x: Math.round(notchCenter(dx, w) - fullW / 2),
     y: 0,
     w: Math.round(fullW),
-    h: Math.round(h + GLOW_MARGIN),
+    h: Math.round(h + (floating ? 2 : 1) * GLOW_MARGIN),
   })
 }
 
@@ -80,6 +90,10 @@ export function Notch() {
   const closeTimer = useRef<number | undefined>(undefined)
   const doneTimer = useRef<number | undefined>(undefined)
   const lastSize = useRef(SIZES.closed)
+  const [pillW, setPillW] = useState(SIZES.closed.w)
+  // Arrasto: onde apertou e se já virou arrasto; depois de soltar, o clique que sobra é ignorado
+  const drag = useRef<{ x: number; y: number; started: boolean } | null>(null)
+  const swallowClick = useRef(false)
 
   const showDone = useCallback((sessionId: string) => {
     window.clearTimeout(doneTimer.current)
@@ -108,44 +122,79 @@ export function Notch() {
   const game = useGameMode()
   const { settings, save: saveSettings } = useNotchSettings()
   const miniSystem = useMiniSystem()
+  const placement = usePlacement()
+  const { dx, floating, dragging } = placement
 
   // Modo Jogo: nenhum aviso aparece sozinho (o hook manda os pedidos para o terminal)
   const asking = requests[0]?.questions
   // Pedido/pergunta do Claude tem prioridade sobre o menu (dá para responder sem fechar nada)
   // Exibição dinâmica: sem nada acontecendo (Claude parado, sem limite, fora do Modo Jogo) o notch vira um tracinho
   const busy = game || Boolean(limit) || sessions.some((s) => s.state === 'working' || s.state === 'waiting')
-  const idleMode: Mode = settings.display === 'dynamic' && !busy ? 'hidden' : 'closed'
+  const idleMode: Mode = settings.display === 'dynamic' && !busy && !floating && !dragging ? 'hidden' : 'closed'
   const mode: Mode =
     menu && !requests.length ? 'menu' : open ? 'open' : !game && requests.length ? (asking ? 'question' : 'permission') : !game && doneSession ? 'done' : idleMode
-  const closedW = closedWidth(settings.closed, {
-    mascot: game || settings.closed.mascot,
-    media: settings.closed.media && Boolean(playing),
-    limitLabel: settings.closed.limit ? limitLabel : '',
-    system: settings.closed.system && Boolean(miniSystem),
-  })
+  const closedW = Math.max(CLOSED_MIN_W, pillW)
   const questionH = asking ? questionPeekHeight(asking) : 0
+  const menuW = placement.moved ? MENU_MOVED_W : SIZES.menu.w
   const size = useMemo(() => {
     if (mode === 'closed') return { ...SIZES.closed, w: closedW }
     if (mode === 'question') return { ...SIZES.question, h: questionH }
+    if (mode === 'menu') return { ...SIZES.menu, w: menuW }
     return SIZES[mode]
-  }, [mode, closedW, questionH])
+  }, [mode, closedW, questionH, menuW])
+  const center = notchCenter(dx, size.w)
 
   useEffect(() => {
     send({ type: 'ready' })
-    reportBounds(SIZES.closed.w, SIZES.closed.h)
+    reportBounds(SIZES.closed.w, SIZES.closed.h, 0, false)
   }, [])
 
   // Área clicável: cresce antes da animação; encolhe no fim (onAnimationComplete)
+  // Também é refeita quando o notch muda de lugar ou de tamanho (P/M/G: o host trocou o zoom)
   useEffect(() => {
     const prev = lastSize.current
-    reportBounds(Math.max(prev.w, size.w), Math.max(prev.h, size.h))
+    reportBounds(Math.max(prev.w, size.w), Math.max(prev.h, size.h), dx, floating)
     lastSize.current = size
-  }, [size])
+  }, [size, dx, floating, settings.size])
 
-  // Tamanho (P/M/G) mudou: o host trocou o zoom; manda a área clicável de novo
+  // Arrastar: passou do limite com o botão apertado -> host segue o cursor até soltar
   useEffect(() => {
-    reportBounds(lastSize.current.w, lastSize.current.h)
-  }, [settings.size])
+    const onMove = (event: PointerEvent) => {
+      const d = drag.current
+      if (!d || d.started || Math.hypot(event.screenX - d.x, event.screenY - d.y) < DRAG_THRESHOLD) return
+      d.started = true
+      window.clearTimeout(openTimer.current)
+      window.clearTimeout(closeTimer.current)
+      closePanel()
+      send({ type: 'dragStart' })
+    }
+    const onUp = () => {
+      if (drag.current?.started) {
+        send({ type: 'dragEnd' })
+        swallowClick.current = true
+        window.setTimeout(() => (swallowClick.current = false), 0)
+      }
+      drag.current = null
+    }
+    const onClick = (event: MouseEvent) => {
+      if (!swallowClick.current) return
+      event.stopPropagation()
+      event.preventDefault()
+    }
+    const stopHost = onHostMessage((message) => {
+      // Host soltou (botão levantado fora da janela, onde o pointerup não chega)
+      if (message.type === 'placement' && !message.dragging) drag.current = null
+    })
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('click', onClick, true)
+    return () => {
+      stopHost()
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('click', onClick, true)
+    }
+  }, [closePanel])
 
   // Host ajusta a memória do WebView2 (economia com o notch fechado)
   useEffect(() => {
@@ -188,6 +237,7 @@ export function Notch() {
 
   const handleEnter = () => {
     window.clearTimeout(closeTimer.current)
+    if (dragging || drag.current?.started) return
     // Com pedido de permissão ou pergunta na tela, passar o mouse não abre o painel (dá para clicar nos botões)
     if (mode === 'permission' || mode === 'question' || mode === 'menu') return
     openTimer.current = window.setTimeout(openPanel, OPEN_DELAY_MS)
@@ -227,15 +277,17 @@ export function Notch() {
     [patch],
   )
 
-  const time = clock.toLocaleTimeString('pt-BR', {
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-
   return (
-    <div
-      className="fixed top-0 left-1/2 -translate-x-1/2 select-none"
+    <motion.div
+      className="fixed -translate-x-1/2 select-none"
       style={{ paddingInline: SHOULDER }}
+      initial={false}
+      animate={{ left: center, top: floating ? GLOW_MARGIN : 0 }}
+      transition={dragging ? { duration: 0 } : spring}
+      onPointerDown={(event) => {
+        if (event.button !== 0 || (event.target as Element).closest(NO_DRAG)) return
+        drag.current = { x: event.screenX, y: event.screenY, started: false }
+      }}
       onPointerEnter={handleEnter}
       onPointerLeave={handleLeave}
       onContextMenu={(event) => {
@@ -252,6 +304,7 @@ export function Notch() {
         className="notch relative"
         data-open={open}
         data-hidden={mode === 'hidden'}
+        data-floating={floating}
         style={{ '--mood': MOODS[mood].color } as CSSProperties}
         initial={false}
         animate={{
@@ -259,9 +312,11 @@ export function Notch() {
           height: size.h,
           borderBottomLeftRadius: size.r,
           borderBottomRightRadius: size.r,
+          borderTopLeftRadius: floating ? size.r : 0,
+          borderTopRightRadius: floating ? size.r : 0,
         }}
         transition={spring}
-        onAnimationComplete={() => reportBounds(lastSize.current.w, lastSize.current.h)}
+        onAnimationComplete={() => reportBounds(lastSize.current.w, lastSize.current.h, dx, floating)}
       >
         <div className="notch-glow" />
         <div className="notch-shoulder notch-shoulder-left" style={{ width: SHOULDER, height: SHOULDER, left: -SHOULDER }} />
@@ -287,12 +342,12 @@ export function Notch() {
                   items={settings.closed}
                   mood={mood}
                   game={game}
-                  time={time}
                   limit={limit}
                   limitLabel={limitLabel}
                   playing={playing}
                   images={images}
                   system={miniSystem}
+                  onWidth={setPillW}
                 />
               )}
               {mode === 'permission' && <PermissionPeek request={requests[0]} onDecide={(d) => decide(requests[0], d)} onOpen={openNow} />}
@@ -314,6 +369,14 @@ export function Notch() {
                     setSettingsOpen(true)
                     openPanel()
                   }}
+                  onCenter={
+                    placement.moved
+                      ? () => {
+                          setMenu(false)
+                          send({ type: 'resetPlace' })
+                        }
+                      : undefined
+                  }
                   onReload={() => window.location.reload()}
                   onQuit={() => send({ type: 'quit' })}
                 />
@@ -372,6 +435,6 @@ export function Notch() {
           </AnimatePresence>
         </div>
       </motion.div>
-    </div>
+    </motion.div>
   )
 }

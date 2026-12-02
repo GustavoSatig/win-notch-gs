@@ -74,3 +74,5 @@
   → desfazer: voltar `notch2/host/notch2.ps1` para o commit anterior
 - Notch 2.0: tela de **Ajustes** (tamanho, fixo/dinâmico, ícones do notch fechado), salva na seção `notch` do `notch-config.json` (só `notch2/`)
   → desfazer: apagar a seção `notch` do `notch-config.json` (volta ao padrão) ou voltar `notch2/` para o commit anterior
+- Notch 2.0: arrastar o notch (desliza no topo ou vira ilha flutuante), hora com segundos e notch fechado sem vão; posição salva em `notch.posicao` do `notch-config.json` (só `notch2/`)
+  → desfazer: botão direito → Voltar pro centro (ou apagar `posicao`), ou voltar `notch2/` para o commit anterior

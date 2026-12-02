@@ -5,6 +5,8 @@ export type NotchDisplay = 'fixed' | 'dynamic'
 export interface ClosedItems {
   mascot: boolean
   time: boolean
+  /** hora com segundos (só vale com a hora ligada) */
+  seconds: boolean
   media: boolean
   limit: boolean
   /** chip com CPU e RAM */
@@ -13,7 +15,7 @@ export interface ClosedItems {
 
 export interface NotchSettings {
   size: NotchSize
-  /** fixed: sempre visível; dynamic: vira um tracinho quando não tem nada acontecendo */
+  /** fixed: sempre visível; dynamic: vira um tracinho quando não tem nada acontecendo (só no topo) */
   display: NotchDisplay
   closed: ClosedItems
 }
@@ -21,18 +23,7 @@ export interface NotchSettings {
 export const DEFAULT_SETTINGS: NotchSettings = {
   size: 'M',
   display: 'fixed',
-  closed: { mascot: true, time: true, media: true, limit: true, system: false },
-}
-
-// Largura (px) do notch fechado: base com mascote + hora, menos o que estiver desligado, mais os chips que aparecem
-const CLOSED_BASE_W = 148
-const CLOSED_MIN_W = 96
-export function closedWidth(items: ClosedItems, show: { mascot: boolean; media: boolean; limitLabel: string; system: boolean }) {
-  let w = CLOSED_BASE_W - (show.mascot ? 0 : 24) - (items.time ? 0 : 40)
-  if (show.media) w += 28
-  if (show.limitLabel) w += Math.round(34 + show.limitLabel.length * 6.6)
-  if (show.system) w += 80
-  return Math.max(CLOSED_MIN_W, w)
+  closed: { mascot: true, time: true, seconds: true, media: true, limit: true, system: false },
 }
 
 /** CPU (%) e RAM (% usada) para o chip do notch fechado */
@@ -40,3 +31,14 @@ export interface MiniSystem {
   cpu: number
   ram: number
 }
+
+/** Onde o notch está: dx = deslocamento (px) do centro da janela; floating = ilha solta da borda de cima */
+export interface Placement {
+  dx: number
+  floating: boolean
+  dragging: boolean
+  /** saiu do centro do topo (mostra "Voltar pro centro" no menu) */
+  moved: boolean
+}
+
+export const DEFAULT_PLACEMENT: Placement = { dx: 0, floating: false, dragging: false, moved: false }

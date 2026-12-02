@@ -141,7 +141,15 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - **Exibição**: Fixo (sempre visível) ou Dinâmico (vira um tracinho quando o Claude está parado, sem Modo Jogo e sem limite; volta ao passar o mouse)
 - **Notch fechado mostra**: mascote, hora, capa da música, aviso de limite e chip de CPU/RAM (leitura a cada 3 s, só quando ligado). A largura do notch fechado acompanha o que está ligado
 
+## Status (02/12/2026) — C. Mover e arrastar ✅
+- Apertar e arrastar o notch (em qualquer parte que não seja botão/controle; menos de 6 px é clique): o host segue o cursor até soltar o botão
+- Perto do topo (< 60 DIPs) desliza grudado na borda; mais para baixo vira **ilha flutuante** (cantos redondos em volta, sem as curvas do topo)
+- Solto no topo perto do centro volta a ser "centralizado"; senão a posição fica em `notch.posicao` do `notch-config.json`
+- Botão direito → **Voltar pro centro** (só aparece quando o notch saiu do centro)
+- Perto da borda da tela a janela para e o notch anda dentro dela: o painel aberto continua inteiro na tela
+- Limite: a ilha vai até onde o painel aberto ainda cabe embaixo (~60% da altura da tela)
+- Junto: hora com **segundos** (item "Segundos na hora"; só o relógio redesenha a cada segundo) e notch fechado do tamanho exato do conteúdo (sem o vão no meio)
+
 ## Próximos passos (combinado em 02/12)
-- **C. Mover e arrastar**: desliza no topo; solto longe do topo vira ilha flutuante; volta e gruda no topo
 - **D. Fila de prompts**: anota prompts no notch; quando o Claude termina, mostra o próximo e copia com um clique
 - Extras vistos na TwoCode: som/notificação do Windows quando termina, timer de foco

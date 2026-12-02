@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Gamepad2, Hourglass, Power } from 'lucide-react'
-import { Mascot } from './mascot'
+import { Power } from 'lucide-react'
 import { ClaudeCard } from './claude-card'
 import { ClockCard, MascotCard } from './side-cards'
-import { MediaArt, MediaCard } from './media-card'
+import { MediaCard } from './media-card'
+import { ClosedPill } from './closed-pill'
+import { SettingsView } from './settings-view'
 import type { DeviceActions } from './device-panel'
 import { NoteTab } from './note-tab'
 import { DonePeek, PermissionPeek, QuestionPeek } from './peeks'
@@ -19,10 +20,13 @@ import { useNow } from '../hooks/use-now'
 import { useMedia } from '../hooks/use-media'
 import { useDevice } from '../hooks/use-device'
 import { useGameMode } from '../hooks/use-game'
+import { useMiniSystem, useNotchSettings } from '../hooks/use-notch-settings'
+import { closedWidth } from '../lib/settings'
 import type { MediaAction } from '../lib/media'
 
-// Modos do notch: fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" | menu do botão direito | painel aberto
-type Mode = 'closed' | 'permission' | 'question' | 'done' | 'menu' | 'open'
+// Modos do notch: escondido (exibição dinâmica) | fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" |
+// menu do botão direito | painel aberto
+type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'menu' | 'open'
 // Abas do painel aberto: Agora (Claude, mídia, relógio) | Note (controles e sistema)
 type Tab = 'now' | 'device'
 const TABS: { id: Tab; label: string }[] = [
@@ -32,16 +36,14 @@ const TABS: { id: Tab; label: string }[] = [
 
 // Tamanhos em px de CSS (o host converte para pixels físicos com a escala de DPI)
 const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
+  hidden: { w: 84, h: 6, r: 3 }, // tracinho no topo (exibição dinâmica, nada acontecendo)
   closed: { w: 148, h: 34, r: 15 },
   permission: { w: 660, h: 62, r: 24 },
   question: { w: 680, h: 140, r: 26 }, // altura real vem de questionPeekHeight
   done: { w: 460, h: 54, r: 22 },
-  menu: { w: 500, h: 54, r: 22 },
+  menu: { w: 610, h: 54, r: 22 },
   open: { w: 760, h: 310, r: 30 },
 }
-// Fechado cresce para caber: capinha da música e o aviso de limite (ampulheta + horário)
-const MEDIA_EXTRA_W = 28
-const limitExtraW = (label: string) => 34 + label.length * 6.6
 const SHOULDER = 10 // curva invertida que "derrete" o notch na borda de cima da tela
 const GLOW_MARGIN = 30 // espaço do brilho em volta: entra na área clicável da janela
 const OPEN_DELAY_MS = 140
@@ -70,6 +72,7 @@ function reportBounds(w: number, h: number) {
 export function Notch() {
   const [open, setOpen] = useState(false)
   const [menu, setMenu] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('now')
   const [donePeek, setDonePeek] = useState<string | null>(null)
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
@@ -84,6 +87,13 @@ export function Notch() {
     doneTimer.current = window.setTimeout(() => setDonePeek(null), DONE_PEEK_MS)
   }, [])
 
+  // Fecha painel, menu e Ajustes juntos
+  const closePanel = useCallback(() => {
+    setOpen(false)
+    setMenu(false)
+    setSettingsOpen(false)
+  }, [])
+
   const { sessions, requests: allRequests, limit, tick } = useClaude(showDone)
   const requests = allRequests.filter((r) => !answered.has(r.id))
   const doneSession = donePeek ? sessions.find((s) => s.id === donePeek && s.state === 'done') : undefined
@@ -96,18 +106,29 @@ export function Notch() {
   const now = Math.max(liveNow, tick)
   const { controls, system, patch } = useDevice(open && tab === 'device')
   const game = useGameMode()
+  const { settings, save: saveSettings } = useNotchSettings()
+  const miniSystem = useMiniSystem()
 
   // Modo Jogo: nenhum aviso aparece sozinho (o hook manda os pedidos para o terminal)
   const asking = requests[0]?.questions
   // Pedido/pergunta do Claude tem prioridade sobre o menu (dá para responder sem fechar nada)
-  const mode: Mode = menu && !requests.length ? 'menu' : open ? 'open' : !game && requests.length ? (asking ? 'question' : 'permission') : !game && doneSession ? 'done' : 'closed'
-  const closedExtra = (playing ? MEDIA_EXTRA_W : 0) + (limitLabel ? Math.round(limitExtraW(limitLabel)) : 0)
+  // Exibição dinâmica: sem nada acontecendo (Claude parado, sem limite, fora do Modo Jogo) o notch vira um tracinho
+  const busy = game || Boolean(limit) || sessions.some((s) => s.state === 'working' || s.state === 'waiting')
+  const idleMode: Mode = settings.display === 'dynamic' && !busy ? 'hidden' : 'closed'
+  const mode: Mode =
+    menu && !requests.length ? 'menu' : open ? 'open' : !game && requests.length ? (asking ? 'question' : 'permission') : !game && doneSession ? 'done' : idleMode
+  const closedW = closedWidth(settings.closed, {
+    mascot: game || settings.closed.mascot,
+    media: settings.closed.media && Boolean(playing),
+    limitLabel: settings.closed.limit ? limitLabel : '',
+    system: settings.closed.system && Boolean(miniSystem),
+  })
   const questionH = asking ? questionPeekHeight(asking) : 0
   const size = useMemo(() => {
-    if (mode === 'closed') return { ...SIZES.closed, w: SIZES.closed.w + closedExtra }
+    if (mode === 'closed') return { ...SIZES.closed, w: closedW }
     if (mode === 'question') return { ...SIZES.question, h: questionH }
     return SIZES[mode]
-  }, [mode, closedExtra, questionH])
+  }, [mode, closedW, questionH])
 
   useEffect(() => {
     send({ type: 'ready' })
@@ -121,6 +142,11 @@ export function Notch() {
     lastSize.current = size
   }, [size])
 
+  // Tamanho (P/M/G) mudou: o host trocou o zoom; manda a área clicável de novo
+  useEffect(() => {
+    reportBounds(lastSize.current.w, lastSize.current.h)
+  }, [settings.size])
+
   // Host ajusta a memória do WebView2 (economia com o notch fechado)
   useEffect(() => {
     send({ type: 'panel', open })
@@ -133,24 +159,20 @@ export function Notch() {
         if (message.type !== 'pointer' || message.inside) return
         window.clearTimeout(openTimer.current)
         window.clearTimeout(closeTimer.current)
-        closeTimer.current = window.setTimeout(() => {
-          setOpen(false)
-          setMenu(false)
-        }, CLOSE_DELAY_MS)
+        closeTimer.current = window.setTimeout(closePanel, CLOSE_DELAY_MS)
       }),
-    [],
+    [closePanel],
   )
 
   // Esc recolhe o notch (e fecha o menu)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      setOpen(false)
-      setMenu(false)
+      closePanel()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [closePanel])
 
   const openPanel = useCallback(() => {
     window.clearTimeout(closeTimer.current)
@@ -172,10 +194,7 @@ export function Notch() {
   }
   const handleLeave = () => {
     window.clearTimeout(openTimer.current)
-    closeTimer.current = window.setTimeout(() => {
-      setOpen(false)
-      setMenu(false)
-    }, CLOSE_DELAY_MS)
+    closeTimer.current = window.setTimeout(closePanel, CLOSE_DELAY_MS)
   }
 
   const decide = useCallback((request: PermissionRequest, decision: PermissionDecision) => {
@@ -225,12 +244,14 @@ export function Notch() {
         window.clearTimeout(openTimer.current)
         window.clearTimeout(closeTimer.current)
         setOpen(false)
+        setSettingsOpen(false)
         setMenu((m) => !m)
       }}
     >
       <motion.div
         className="notch relative"
         data-open={open}
+        data-hidden={mode === 'hidden'}
         style={{ '--mood': MOODS[mood].color } as CSSProperties}
         initial={false}
         animate={{
@@ -262,28 +283,17 @@ export function Notch() {
               }}
             >
               {mode === 'closed' && (
-                <div className="flex h-full items-center justify-between pr-3.5 pl-2.5">
-                  {game ? (
-                    <span className="grid size-6 place-items-center text-emerald-400" title="Modo Jogo ativo">
-                      <Gamepad2 size={18} />
-                    </span>
-                  ) : (
-                    <Mascot mood={mood} size={24} animated={false} />
-                  )}
-                  <div className="flex items-center gap-2">
-                    {limitLabel && (
-                      <span
-                        className="flex items-center gap-1 rounded-full bg-red-400/15 px-1.5 py-[3px] text-[11px] font-semibold text-red-300 tabular-nums"
-                        title={limit?.detail || 'Limite de uso do Claude acabou'}
-                      >
-                        <Hourglass size={11} />
-                        {limitLabel}
-                      </span>
-                    )}
-                    {playing && <MediaArt media={playing} images={images} size={20} radius={6} />}
-                    <span className="text-[13px] font-semibold tracking-wide text-white/90 tabular-nums">{time}</span>
-                  </div>
-                </div>
+                <ClosedPill
+                  items={settings.closed}
+                  mood={mood}
+                  game={game}
+                  time={time}
+                  limit={limit}
+                  limitLabel={limitLabel}
+                  playing={playing}
+                  images={images}
+                  system={miniSystem}
+                />
               )}
               {mode === 'permission' && <PermissionPeek request={requests[0]} onDecide={(d) => decide(requests[0], d)} onOpen={openNow} />}
               {mode === 'question' && (
@@ -300,6 +310,10 @@ export function Notch() {
                     setTab('device')
                     openPanel()
                   }}
+                  onSettings={() => {
+                    setSettingsOpen(true)
+                    openPanel()
+                  }}
                   onReload={() => window.location.reload()}
                   onQuit={() => send({ type: 'quit' })}
                 />
@@ -313,9 +327,12 @@ export function Notch() {
                         <button
                           key={t.id}
                           type="button"
-                          onClick={() => setTab(t.id)}
+                          onClick={() => {
+                            setTab(t.id)
+                            setSettingsOpen(false)
+                          }}
                           className={`h-6 rounded-full px-3 text-[12px] font-semibold transition ${
-                            tab === t.id ? 'bg-white/[0.14] text-white' : 'text-white/45 hover:text-white/80'
+                            tab === t.id && !settingsOpen ? 'bg-white/[0.14] text-white' : 'text-white/45 hover:text-white/80'
                           }`}
                         >
                           {t.label}
@@ -331,7 +348,9 @@ export function Notch() {
                       <Power size={15} />
                     </button>
                   </header>
-                  {tab === 'device' ? (
+                  {settingsOpen ? (
+                    <SettingsView settings={settings} onChange={saveSettings} onBack={() => setSettingsOpen(false)} />
+                  ) : tab === 'device' ? (
                     <NoteTab controls={controls} system={system} actions={deviceActions} images={images} />
                   ) : (
                     <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] gap-3">

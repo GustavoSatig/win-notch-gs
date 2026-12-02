@@ -72,3 +72,5 @@
     → desfazer: `scripts/celular-comandos.ps1 -Remover`
 - **Notch 2.0 — performance**: vigias em C# no lugar dos timers do PowerShell, mídia mais lenta fechado, limpeza de memória do host, WebView2 sem serviços de fundo. RAM ~430 → ~234 MB, CPU do host 0,73 → 0,26% de 1 núcleo (só `notch2/host/notch2.ps1`)
   → desfazer: voltar `notch2/host/notch2.ps1` para o commit anterior
+- Notch 2.0: tela de **Ajustes** (tamanho, fixo/dinâmico, ícones do notch fechado), salva na seção `notch` do `notch-config.json` (só `notch2/`)
+  → desfazer: apagar a seção `notch` do `notch-config.json` (volta ao padrão) ou voltar `notch2/` para o commit anterior

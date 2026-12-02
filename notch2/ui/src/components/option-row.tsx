@@ -1,0 +1,43 @@
+import type { ReactNode } from 'react'
+
+interface OptionRowProps {
+  icon: ReactNode
+  label: string
+  detail: string
+  on: boolean
+  disabled: boolean
+  onToggle: () => void
+  /** compacta: uma linha só, explicação no tooltip (listas que precisam caber sem rolar) */
+  compact?: boolean
+}
+
+// Linha de opção com chave liga/desliga (a linha inteira é clicável)
+export function OptionRow({ icon, label, detail, on, disabled, onToggle, compact = false }: OptionRowProps) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      disabled={disabled}
+      onClick={onToggle}
+      title={compact ? detail : undefined}
+      className={`flex w-full items-center gap-2.5 rounded-xl px-1.5 text-left transition enabled:hover:bg-white/[0.05] disabled:opacity-45 ${compact ? 'py-[5px]' : 'py-1.5'}`}
+    >
+      <span className="grid size-[22px] shrink-0 place-items-center text-white/55">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[12.5px] font-medium text-white/90">{label}</span>
+        {!compact && <span className="block truncate text-[10.5px] text-white/35">{detail}</span>}
+      </span>
+      <Switch on={on} />
+    </button>
+  )
+}
+
+// Chave liga/desliga (só visual: o clique é da linha inteira)
+export function Switch({ on }: { on: boolean }) {
+  return (
+    <span className={`relative h-[18px] w-8 shrink-0 rounded-full transition-colors ${on ? 'bg-emerald-400' : 'bg-white/15'}`}>
+      <span className={`absolute top-0.5 size-3.5 rounded-full bg-white shadow transition-[left] ${on ? 'left-[16px]' : 'left-0.5'}`} />
+    </span>
+  )
+}

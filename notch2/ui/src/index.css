@@ -89,6 +89,15 @@ body.preview {
 .notch-shoulder {
   position: absolute;
   top: 0;
+  transition: opacity 200ms ease;
+}
+
+/* Escondido (exibição dinâmica): tracinho sem as curvas e com brilho fraco */
+.notch[data-hidden='true'] .notch-shoulder {
+  opacity: 0;
+}
+.notch[data-hidden='true'] .notch-glow {
+  opacity: 0.25;
 }
 .notch-shoulder-left {
   background: radial-gradient(circle at 0 100%, transparent calc(100% - 0.5px), #060609 100%);

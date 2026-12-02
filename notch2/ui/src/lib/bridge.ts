@@ -1,6 +1,7 @@
 // Ponte com o host (PowerShell + WebView2): mensagens JSON nos dois sentidos
 import type { QuestionAnswers, RawLimit, RawRequest, RawSession } from './claude'
 import type { MediaAction, MediaSession } from './media'
+import type { NotchSettings } from './settings'
 import type { AvellMode, DeviceControls, GameConfig, GameSettings, LaunchTarget, RadioKind, SystemStats } from './device'
 
 // UI -> host: window.chrome.webview.postMessage(obj)
@@ -18,6 +19,8 @@ export type HostMessage =
   | ({ type: 'system' } & SystemStats)
   | { type: 'game'; on: boolean }
   | ({ type: 'gameConfig' } & GameConfig)
+  | ({ type: 'notchConfig' } & NotchSettings)
+  | { type: 'miniSystem'; cpu: number; ram: number }
 
 export type UiMessage =
   | { type: 'ready' }
@@ -40,6 +43,8 @@ export type UiMessage =
   | { type: 'launch'; target: LaunchTarget }
   | { type: 'gameConfig' }
   | ({ type: 'gameConfigSave' } & GameSettings)
+  | { type: 'notchConfig' }
+  | ({ type: 'notchConfigSave' } & NotchSettings)
   | { type: 'quit' }
 
 interface WebViewBridge {

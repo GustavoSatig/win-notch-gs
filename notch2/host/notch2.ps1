@@ -2,7 +2,8 @@
 # Rodar:   powershell -NoProfile -ExecutionPolicy Bypass -File notch2\host\notch2.ps1
 # Opções:  -Dev       carrega do servidor do Vite (http://127.0.0.1:5173) em vez de ui\dist (rode "npm run dev" em notch2\ui)
 #          -DevTools  abre o DevTools do WebView2 e libera o menu do botão direito
-# Fechar:  botão direito no notch (ou o botão de desligar no painel aberto)
+# Fechar:  botão direito no notch -> Fechar notch (ou o botão de desligar no painel aberto)
+# Ajustes: botão direito -> Ajustes (seção "notch" do notch-config.json)
 # Log:     %LOCALAPPDATA%\gustavo-notch\notch2.log
 # Precisa: host\lib com as DLLs do WebView2 (rode host\baixar-webview2.ps1 uma vez)
 param([switch]$Dev, [switch]$DevTools)
@@ -126,6 +127,7 @@ $win.Top = 0
 $script:hwnd = [IntPtr]::Zero
 $script:hitRect = @(0, 0, 1, 1)   # área clicável atual (pixels físicos, relativa à janela)
 $script:scale = 1.0   # escala de DPI (1.25 = 125%)
+$script:zoomFactor = 1.0   # tamanho do notch (Ajustes: P 0.85 | M 1 | G 1.15); não chamar de $zoom: é o mesmo nome que a tabela $ZOOM
 
 $win.Add_SourceInitialized({
     try {
@@ -151,10 +153,10 @@ $win.Add_SourceInitialized({
     } catch { Write-NotchLog "SourceInitialized: $_" }
 })
 
-# Área clicável em px de CSS (= DIPs) -> pixels físicos
+# Área clicável em px de CSS -> pixels físicos (CSS x zoom = DIPs; DIPs x escala de DPI = pixels)
 function Set-HitRegion([double]$x, [double]$y, [double]$w, [double]$h) {
     if ($script:hwnd -eq [IntPtr]::Zero) { return }
-    $s = $script:scale
+    $s = $script:scale * $script:zoomFactor
     $script:hitRect = @([int]($x * $s), [int]($y * $s), [int](($x + $w) * $s), [int](($y + $h) * $s))
     $rgn = [Notch2.Native]::CreateRectRgn($script:hitRect[0], $script:hitRect[1], $script:hitRect[2], $script:hitRect[3])
     [void][Notch2.Native]::SetWindowRgn($script:hwnd, $rgn, $true)   # o Windows passa a ser dono da região
@@ -829,6 +831,36 @@ function Read-NoteConfig {
     try { Get-Content $CONFIG_FILE -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json } catch { $null }
 }
 
+# JSON com indentação de 2 espaços e listas simples numa linha (o ConvertTo-Json do PS 5.1 indenta torto e suja o diff)
+function ConvertTo-NoteJson($value, [int]$level = 0) {
+    $pad = '  ' * ($level + 1)
+    if ($null -eq $value) { return 'null' }
+    if ($value -is [bool]) { return $(if ($value) { 'true' } else { 'false' }) }
+    if ($value -is [string]) { return (ConvertTo-Json $value) }
+    if ($value -is [ValueType]) { return ([Convert]::ToString($value, [Globalization.CultureInfo]::InvariantCulture)) }
+    if ($value -is [System.Collections.IDictionary] -or $value -is [PSCustomObject]) {
+        $pairs = if ($value -is [System.Collections.IDictionary]) { $value.GetEnumerator() | ForEach-Object { , @($_.Key, $_.Value) } }
+                 else { $value.PSObject.Properties | ForEach-Object { , @($_.Name, $_.Value) } }
+        $items = @($pairs | ForEach-Object { "$pad$(ConvertTo-Json ([string]$_[0])): $(ConvertTo-NoteJson $_[1] ($level + 1))" })
+        if (-not $items.Count) { return '{}' }
+        return "{`n" + ($items -join ",`n") + "`n" + ('  ' * $level) + '}'
+    }
+    if ($value -is [System.Collections.IEnumerable]) {
+        return '[' + (@($value | ForEach-Object { ConvertTo-NoteJson $_ ($level + 1) }) -join ', ') + ']'
+    }
+    ConvertTo-Json ([string]$value)
+}
+
+# Troca uma seção do notch-config.json e mantém as outras
+function Save-NoteConfigSection([string]$name, $section) {
+    $configRoot = [ordered]@{}
+    $current = Read-NoteConfig
+    if ($current) { foreach ($p in $current.PSObject.Properties) { $configRoot[$p.Name] = $p.Value } }
+    $configRoot[$name] = $section
+    try { [IO.File]::WriteAllText($CONFIG_FILE, (ConvertTo-NoteJson $configRoot) + "`n", (New-Object System.Text.UTF8Encoding $false)) }
+    catch { Write-NotchLog "Config ($name): $_" }
+}
+
 # Manda a config + apps para marcar: abertos com janela, de segundo plano rodando e os já marcados (mesmo fechados)
 function Send-GameConfig {
     $cfg = (Read-NoteConfig).modoJogo
@@ -871,32 +903,87 @@ function Save-GameConfig($msg) {
         param($list)
         @($list | Where-Object { $_ -is [string] -and $_ -match '^[\w .\-]{1,64}$' -and -not (Test-Protected $_) } | Select-Object -Unique -First 50)
     }
-    $configRoot = Read-NoteConfig
-    if (-not $configRoot) { $configRoot = New-Object PSObject }
-    $game = [ordered]@{
+    Save-NoteConfigSection 'modoJogo' ([ordered]@{
         fecharApps           = @(& $clean $msg.closeApps)
         encerrarSegundoPlano = @(& $clean $msg.killApps)
         desligarWSL          = [bool]$msg.stopWsl
         avellTurbo           = [bool]$msg.avellTurbo
-    }
-    # JSON com indentação de 2 espaços (o ConvertTo-Json do PS 5.1 indenta torto e suja o diff no git)
-    $list = { param($items) '[' + (@($items | ForEach-Object { ConvertTo-Json ([string]$_) }) -join ', ') + ']' }
-    $bool = { param($v) if ($v) { 'true' } else { 'false' } }
-    $lines = @(
-        '  "modoJogo": {'
-        "    `"fecharApps`": $(& $list $game.fecharApps),"
-        "    `"encerrarSegundoPlano`": $(& $list $game.encerrarSegundoPlano),"
-        "    `"desligarWSL`": $(& $bool $game.desligarWSL),"
-        "    `"avellTurbo`": $(& $bool $game.avellTurbo)"
-        '  }'
-    )
-    # Outras seções do arquivo continuam lá (numa linha só)
-    $others = @($configRoot.PSObject.Properties | Where-Object { $_.Name -ne 'modoJogo' } | ForEach-Object { "  $(ConvertTo-Json $_.Name): $($_.Value | ConvertTo-Json -Compress -Depth 6)" })
-    $json = "{`n" + ((@(($lines -join "`n")) + $others) -join ",`n") + "`n}`n"
-    try {
-        [IO.File]::WriteAllText($CONFIG_FILE, $json, (New-Object System.Text.UTF8Encoding $false))
-    } catch { Write-NotchLog "Config do Modo Jogo: $_" }
+    })
 }
+
+# ---------- AJUSTES DO NOTCH ----------
+# Seção "notch" do notch-config.json: tamanho (P/M/G), exibição (fixo/dinamico) e o que aparece no notch fechado
+$ZOOM = @{ P = 0.85; M = 1.0; G = 1.15 }
+$CLOSED_ITEMS = 'mascote', 'hora', 'musica', 'limite', 'sistema'
+$script:notchSettings = $null
+
+# Lê a seção (com padrões para o que faltar)
+function Get-NotchSettings {
+    $cfg = (Read-NoteConfig).notch
+    $size = if ($cfg.tamanho -in $ZOOM.Keys) { [string]$cfg.tamanho } else { 'M' }
+    $display = if ($cfg.exibicao -eq 'dinamico') { 'dinamico' } else { 'fixo' }
+    $closed = [ordered]@{}
+    foreach ($k in $CLOSED_ITEMS) {
+        $v = $cfg.fechado.$k
+        $closed[$k] = if ($null -eq $v) { $k -ne 'sistema' } else { [bool]$v }   # padrão: tudo ligado menos o sistema
+    }
+    [ordered]@{ tamanho = $size; exibicao = $display; fechado = $closed }
+}
+
+# Manda para a interface (nomes em inglês do lado dela)
+function Send-NotchSettings {
+    $s = $script:notchSettings
+    $c = $s.fechado
+    Send-ToUi @{
+        type    = 'notchConfig'
+        size    = $s.tamanho
+        display = $(if ($s.exibicao -eq 'dinamico') { 'dynamic' } else { 'fixed' })
+        closed  = @{ mascot = $c.mascote; time = $c.hora; media = $c.musica; limit = $c.limite; system = $c.sistema }
+    }
+}
+
+# Tamanho: zoom do WebView2 e janela proporcional (o painel aberto continua cabendo), centralizada no topo
+function Set-NotchZoom([string]$size) {
+    $z = $ZOOM[$size]
+    if (-not $z) { $z = 1.0 }
+    $script:zoomFactor = $z
+    $win.Width = $WINDOW_W * $z
+    $win.Height = $WINDOW_H * $z
+    $win.Left = ([System.Windows.SystemParameters]::PrimaryScreenWidth - $win.Width) / 2
+    try { $wv.ZoomFactor = $z } catch { Write-NotchLog "Zoom: $_" }
+}
+
+# Aplica tudo: zoom e o leitor de CPU/RAM para o notch fechado
+function Use-NotchSettings {
+    Set-NotchZoom $script:notchSettings.tamanho
+    if ($script:notchSettings.fechado.sistema) { [void][Notch2.Sys]::CpuPercent(); $miniSystemTimer.Start() } else { $miniSystemTimer.Stop() }
+}
+
+# Salva o que veio da interface (só valores conhecidos)
+function Save-NotchSettings($msg) {
+    $closed = [ordered]@{}
+    $map = @{ mascote = 'mascot'; hora = 'time'; musica = 'media'; limite = 'limit'; sistema = 'system' }
+    foreach ($k in $CLOSED_ITEMS) { $closed[$k] = [bool]$msg.closed.($map[$k]) }
+    $script:notchSettings = [ordered]@{
+        tamanho  = $(if ([string]$msg.size -in $ZOOM.Keys) { [string]$msg.size } else { 'M' })
+        exibicao = $(if ($msg.display -eq 'dynamic') { 'dinamico' } else { 'fixo' })
+        fechado  = $closed
+    }
+    Save-NoteConfigSection 'notch' $script:notchSettings
+    Use-NotchSettings
+    Send-NotchSettings
+}
+
+# CPU e RAM para o chip do notch fechado (a cada 3 s; só se o item "sistema" estiver ligado)
+$miniSystemTimer = New-Object System.Windows.Threading.DispatcherTimer
+$miniSystemTimer.Interval = [TimeSpan]::FromSeconds(3)
+function Send-MiniSystem {
+    try {
+        $mem = [Notch2.Sys]::Memory()
+        Send-ToUi @{ type = 'miniSystem'; cpu = [Notch2.Sys]::CpuPercent(); ram = [math]::Round(100 * $mem[0] / $mem[1]) }
+    } catch { Write-NotchLog "Mini sistema: $_" }
+}
+$miniSystemTimer.Add_Tick({ Send-MiniSystem })
 
 # Modo Jogo ligou/desligou? App em tela cheia na frente? (chamado pelo StateWatch só quando muda)
 $script:gameOn = $null
@@ -921,11 +1008,11 @@ function Update-ScreenState {
 
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
 #                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | launch
-#                                gameConfig | gameConfigSave
+#                                gameConfig | gameConfigSave | notchConfig | notchConfigSave
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
-        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState } }
+        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
@@ -937,6 +1024,8 @@ function Invoke-UiMessage($json) {
         'deviceWatch' { Set-DeviceWatch ([bool]$msg.on) }
         'gameConfig'  { Send-GameConfig }
         'gameConfigSave' { Save-GameConfig $msg; Send-GameConfig }
+        'notchConfig'     { Send-NotchSettings }
+        'notchConfigSave' { Save-NotchSettings $msg }
         { $_ -in 'brightness', 'volume', 'mute', 'radio', 'gameMode', 'avell', 'launch' } { Invoke-DeviceAction $msg }
         'quit'       { $win.Close() }
     }
@@ -983,8 +1072,12 @@ $win.Add_Loaded({
     $claudeTimer.Start()
     $mediaTimer.Start()
 })
+
+# Ajustes do notch aplicados antes de a janela aparecer (tamanho certo desde o início)
+$script:notchSettings = Get-NotchSettings
+Use-NotchSettings
 $win.Add_Closed({
-    $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop()
+    $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop()
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }
     Remove-Item $HEARTBEAT -ErrorAction SilentlyContinue   # hook para de esperar clique e volta ao terminal

@@ -135,8 +135,13 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Host devolve memória ao Windows (GC + `SetProcessWorkingSetSize`) 3 s depois de fechar o painel
 - WebView2 sem atualização de componentes, rede de fundo, sync, extensões, tradutor e autofill
 
+## Status (02/12/2026) — B. Ajustes ✅
+- Botão direito → **Ajustes**: cada mudança salva na hora na seção `notch` do `notch-config.json` (sem a seção = padrão: Médio, Fixo, tudo ligado menos CPU/RAM)
+- **Tamanho** Pequeno/Médio/Grande (85/100/115%): zoom do WebView2 + janela e área clicável escaladas junto
+- **Exibição**: Fixo (sempre visível) ou Dinâmico (vira um tracinho quando o Claude está parado, sem Modo Jogo e sem limite; volta ao passar o mouse)
+- **Notch fechado mostra**: mascote, hora, capa da música, aviso de limite e chip de CPU/RAM (leitura a cada 3 s, só quando ligado). A largura do notch fechado acompanha o que está ligado
+
 ## Próximos passos (combinado em 02/12)
-- **B. Ajustes** (menu do botão direito → Ajustes, salvo no `notch-config.json`): tamanho P/M/G, ícones do notch fechado, fixo ou dinâmico
 - **C. Mover e arrastar**: desliza no topo; solto longe do topo vira ilha flutuante; volta e gruda no topo
 - **D. Fila de prompts**: anota prompts no notch; quando o Claude termina, mostra o próximo e copia com um clique
 - Extras vistos na TwoCode: som/notificação do Windows quando termina, timer de foco

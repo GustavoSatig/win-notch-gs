@@ -1,0 +1,90 @@
+import { ChevronLeft, Clock, Cpu, Hourglass, Music, Smile } from 'lucide-react'
+import { OptionRow } from './option-row'
+import type { ClosedItems, NotchDisplay, NotchSettings, NotchSize } from '../lib/settings'
+
+interface SettingsViewProps {
+  settings: NotchSettings
+  onChange: (next: NotchSettings) => void
+  onBack: () => void
+}
+
+const SIZES: { id: NotchSize; label: string }[] = [
+  { id: 'P', label: 'Pequeno' },
+  { id: 'M', label: 'Médio' },
+  { id: 'G', label: 'Grande' },
+]
+const DISPLAYS: { id: NotchDisplay; label: string; detail: string }[] = [
+  { id: 'fixed', label: 'Fixo', detail: 'Sempre visível no topo da tela.' },
+  { id: 'dynamic', label: 'Dinâmico', detail: 'Vira um tracinho quando não tem nada acontecendo; volta ao passar o mouse ou quando o Claude precisa de você.' },
+]
+const CLOSED: { id: keyof ClosedItems; label: string; detail: string; icon: typeof Smile }[] = [
+  { id: 'mascot', label: 'Mascote', detail: 'Humor do Claude (Modo Jogo mostra o controle)', icon: Smile },
+  { id: 'time', label: 'Hora', detail: 'Relógio do lado direito', icon: Clock },
+  { id: 'media', label: 'Capa da música', detail: 'Quando tem algo tocando', icon: Music },
+  { id: 'limit', label: 'Aviso de limite', detail: 'Ampulheta quando o limite do Claude acaba', icon: Hourglass },
+  { id: 'system', label: 'CPU e RAM', detail: 'Uso atual, atualizado a cada 3 s', icon: Cpu },
+]
+
+// Tela de Ajustes do notch (aberta pelo menu do botão direito); cada mudança salva na hora
+export function SettingsView({ settings, onChange, onBack }: SettingsViewProps) {
+  const toggleClosed = (id: keyof ClosedItems) => onChange({ ...settings, closed: { ...settings.closed, [id]: !settings.closed[id] } })
+  const display = DISPLAYS.find((d) => d.id === settings.display) ?? DISPLAYS[0]
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onBack}
+          className="flex h-6 items-center gap-0.5 rounded-full pr-2.5 pl-1 text-[12px] font-semibold text-white/80 transition hover:bg-white/10 hover:text-white"
+        >
+          <ChevronLeft size={15} />
+          Ajustes
+        </button>
+        <span className="text-[11.5px] text-white/40">salvo na hora</span>
+      </div>
+
+      <div className="grid min-h-0 flex-1 grid-cols-[1fr_1.15fr] gap-3">
+        <section className="card flex min-w-0 flex-col gap-3 py-3">
+          <div>
+            <p className="mb-1.5 px-1 text-[11.5px] font-semibold text-white/60">Tamanho</p>
+            <Segmented options={SIZES} value={settings.size} onChange={(size) => onChange({ ...settings, size })} />
+          </div>
+          <div>
+            <p className="mb-1.5 px-1 text-[11.5px] font-semibold text-white/60">Exibição</p>
+            <Segmented options={DISPLAYS} value={settings.display} onChange={(d) => onChange({ ...settings, display: d })} />
+            <p className="mt-1.5 px-1 text-[10.5px] leading-snug text-white/40">{display.detail}</p>
+          </div>
+        </section>
+
+        <section className="card flex min-h-0 min-w-0 flex-col py-2.5">
+          <p className="mb-0.5 px-1 text-[11.5px] font-semibold text-white/60">Notch fechado mostra</p>
+          <div className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
+            {CLOSED.map(({ id, label, detail, icon: Icon }) => (
+              <OptionRow key={id} compact icon={<Icon size={15} />} label={label} detail={detail} on={settings.closed[id]} disabled={false} onToggle={() => toggleClosed(id)} />
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function Segmented<T extends string>({ options, value, onChange }: { options: { id: T; label: string }[]; value: T; onChange: (id: T) => void }) {
+  return (
+    <div className="flex gap-1 rounded-full bg-white/[0.05] p-0.5">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          onClick={() => onChange(o.id)}
+          className={`h-7 flex-1 rounded-full text-[12px] font-semibold transition ${
+            value === o.id ? 'bg-white/[0.16] text-white' : 'text-white/45 hover:text-white/80'
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}

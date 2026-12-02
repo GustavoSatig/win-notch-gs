@@ -11,6 +11,10 @@ export interface ClosedItems {
   limit: boolean
   /** chip com CPU e RAM */
   system: boolean
+  /** quantos prompts tem na fila */
+  queue: boolean
+  /** FPS ao vivo no Modo Jogo (jogo em janela) */
+  fps: boolean
 }
 
 export interface NotchSettings {
@@ -18,12 +22,20 @@ export interface NotchSettings {
   /** fixed: sempre visível; dynamic: vira um tracinho quando não tem nada acontecendo (só no topo) */
   display: NotchDisplay
   closed: ClosedItems
+  /** som quando o Claude termina, pede algo ou o foco acaba */
+  sound: boolean
+  /** duração do timer de foco */
+  focusMinutes: FocusMinutes
 }
+
+export type FocusMinutes = 25 | 50
 
 export const DEFAULT_SETTINGS: NotchSettings = {
   size: 'M',
   display: 'fixed',
-  closed: { mascot: true, time: true, seconds: true, media: true, limit: true, system: false },
+  closed: { mascot: true, time: true, seconds: true, media: true, limit: true, system: false, queue: true, fps: true },
+  sound: true,
+  focusMinutes: 25,
 }
 
 /** CPU (%) e RAM (% usada) para o chip do notch fechado */
@@ -36,9 +48,21 @@ export interface MiniSystem {
 export interface Placement {
   dx: number
   floating: boolean
+  /** ilha na metade de baixo da tela: o painel abre para cima */
+  up: boolean
   dragging: boolean
   /** saiu do centro do topo (mostra "Voltar pro centro" no menu) */
   moved: boolean
 }
 
-export const DEFAULT_PLACEMENT: Placement = { dx: 0, floating: false, dragging: false, moved: false }
+export const DEFAULT_PLACEMENT: Placement = { dx: 0, floating: false, up: false, dragging: false, moved: false }
+
+/** Resumo de uma partida em tela cheia (mandado pelo host ao sair) */
+export interface GameSummary {
+  app: string
+  seconds: number
+  avg: number
+  /** FPS do 1% de quadros mais lentos */
+  low: number
+  gpuMax: number | null
+}

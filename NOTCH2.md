@@ -147,7 +147,7 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Solto no topo perto do centro volta a ser "centralizado"; senão a posição fica em `notch.posicao` do `notch-config.json`
 - Botão direito → **Voltar pro centro** (só aparece quando o notch saiu do centro)
 - Perto da borda da tela a janela para e o notch anda dentro dela: o painel aberto continua inteiro na tela
-- Limite: a ilha vai até onde o painel aberto ainda cabe embaixo (~60% da altura da tela)
+- Ilha na metade de baixo da tela abre o painel **para cima** (notch no pé da janela): dá para pôr a ilha em qualquer altura
 - Junto: hora com **segundos** (item "Segundos na hora"; só o relógio redesenha a cada segundo) e notch fechado do tamanho exato do conteúdo (sem o vão no meio)
 
 ## Status (02/12/2026) — D. Fila de prompts ✅
@@ -157,6 +157,18 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Fila salva só nesta máquina: `%LOCALAPPDATA%\gustavo-notch\fila.json` (fora do repositório)
 - Teclado: a janela do notch só pega o foco enquanto o campo está ativo (tira o NOACTIVATE e volta ao sair); Esc fecha e devolve o foco ao app de antes; digitando, o painel não fecha quando o mouse sai
 
-## Próximos passos (combinado em 02/12)
-- **E. FPS no Modo Jogo** (testar em casa, no cabo): ler os quadros pelo ETW (como o PresentMon) — precisa de admin ou do grupo "Usuários de log de desempenho"; o notch hoje some em tela cheia, então mostraria só o FPS durante o Modo Jogo
-- Extras vistos na TwoCode: som/notificação do Windows quando termina, timer de foco
+## Status (02/12/2026) — E. FPS ✅ (falta a partida real de CS2, em casa)
+- `notch2/host/fps.cs`: medidor por eventos do Windows (ETW, sessão `GustavoNotchFps`), compilado em memória; conta os `Present` do DXGI (DirectX 10/11/12) e do D3D9 do processo alvo. Jogo em Vulkan/OpenGL puro não aparece
+- Permissão: `scripts/fps-permissao.ps1` (admin, uma vez) põe o usuário no grupo "Usuários de log de desempenho"; vale depois de sair e entrar no Windows. Sem ela o host só registra "FPS: sem permissão" no log
+- **Resumo da partida**: entrou em tela cheia com um app que não é navegador/player → mede; ao sair (partida ≥ 60 s) o notch mostra média, 1% low e temperatura máxima da GPU (nvidia-smi a cada 10 s)
+- **FPS ao vivo** no notch fechado só no Modo Jogo com o jogo em janela (item "FPS" dos Ajustes). Em tela cheia o notch continua escondido: nada por cima do jogo (não atrapalha o independent flip)
+- A sessão de eventos só fica aberta quando precisa (tela cheia ou Modo Jogo com FPS ligado)
+
+## Status (02/12/2026) — Extras ✅
+- **Som do Claude** (Ajustes): som do Windows quando o Claude termina, pede permissão/pergunta ou o foco acaba; mudo no Modo Jogo
+- **Fila no notch fechado**: número de prompts na fila (item "Fila")
+- **Timer de foco**: botão direito → Foco 25/50 min (duração nos Ajustes); contagem em amarelo no notch fechado; ao acabar, aviso com "+5 min" e som. Sobrevive a "Recarregar"
+- Menu do botão direito: Recarregar e Fechar viraram só ícone; avisos com botão (foco, resumo, "Copiar e ir") não abrem o painel ao passar o mouse
+
+## Próximos passos
+- Testar o FPS numa partida real de CS2 (em casa, no cabo) e conferir que o resumo aparece ao sair

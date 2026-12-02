@@ -9,7 +9,7 @@ import { SettingsView } from './settings-view'
 import type { DeviceActions } from './device-panel'
 import { NoteTab } from './note-tab'
 import { QueueTab } from './queue-tab'
-import { DonePeek, PermissionPeek, QuestionPeek } from './peeks'
+import { DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, QuestionPeek } from './peeks'
 import { QuickMenu } from './quick-menu'
 import type { PermissionDecision } from './permission-actions'
 import { MOODS } from '../lib/moods'
@@ -21,13 +21,14 @@ import { useNow } from '../hooks/use-now'
 import { useMedia } from '../hooks/use-media'
 import { useDevice } from '../hooks/use-device'
 import { useGameMode } from '../hooks/use-game'
-import { useMiniSystem, useNotchSettings, usePlacement } from '../hooks/use-notch-settings'
+import { useFps, useGameSummary, useMiniSystem, useNotchSettings, usePlacement } from '../hooks/use-notch-settings'
+import { useFocusTimer } from '../hooks/use-focus'
 import { useQueue } from '../hooks/use-queue'
 import type { MediaAction } from '../lib/media'
 
 // Modos do notch: escondido (exibição dinâmica) | fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" |
-// menu do botão direito | painel aberto
-type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'menu' | 'open'
+// foco acabou | resumo da partida | menu do botão direito | painel aberto
+type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'focus' | 'summary' | 'menu' | 'open'
 // Abas do painel aberto: Agora (Claude, mídia, relógio) | Fila (prompts para depois) | Note (controles e sistema)
 type Tab = 'now' | 'queue' | 'device'
 const TABS: { id: Tab; label: string }[] = [
@@ -43,10 +44,12 @@ const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   permission: { w: 660, h: 62, r: 24 },
   question: { w: 680, h: 140, r: 26 }, // altura real vem de questionPeekHeight
   done: { w: 460, h: 54, r: 22 }, // com prompt na fila: DONE_NEXT_W
-  menu: { w: 610, h: 54, r: 22 }, // com "Voltar pro centro": MENU_MOVED_W
+  focus: { w: 400, h: 54, r: 22 },
+  summary: { w: 540, h: 58, r: 22 },
+  menu: { w: 560, h: 54, r: 22 }, // com "Voltar pro centro": MENU_MOVED_W
   open: { w: 760, h: 310, r: 30 },
 }
-const MENU_MOVED_W = 780
+const MENU_MOVED_W = 720
 const DONE_NEXT_W = 640
 const CLOSED_MIN_W = 64
 const SHOULDER = 10 // curva invertida que "derrete" o notch na borda de cima da tela
@@ -58,6 +61,9 @@ const OPEN_DELAY_MS = 140
 const CLOSE_DELAY_MS = 320
 const DONE_PEEK_MS = 7000
 const DONE_NEXT_PEEK_MS = 20000 // com prompt na fila o aviso fica mais tempo
+const FOCUS_PEEK_MS = 15000
+const SUMMARY_PEEK_MS = 30000
+const FOCUS_MORE_MIN = 5
 
 const spring = {
   type: 'spring',
@@ -73,14 +79,16 @@ function notchCenter(dx: number, w: number) {
 }
 
 // Avisa o host qual retângulo da janela é do notch: fora dele os cliques atravessam
-function reportBounds(w: number, h: number, dx: number, floating: boolean) {
+// (ilha abrindo para cima: o notch fica no pé da janela)
+function reportBounds(w: number, h: number, dx: number, floating: boolean, up: boolean) {
   const fullW = w + 2 * (SHOULDER + GLOW_MARGIN)
+  const fullH = h + (floating ? 2 : 1) * GLOW_MARGIN
   send({
     type: 'bounds',
     x: Math.round(notchCenter(dx, w) - fullW / 2),
-    y: 0,
+    y: up ? Math.round(window.innerHeight - fullH) : 0,
     w: Math.round(fullW),
-    h: Math.round(h + (floating ? 2 : 1) * GLOW_MARGIN),
+    h: Math.round(fullH),
   })
 }
 
@@ -109,9 +117,21 @@ export function Notch() {
 
   const showDone = useCallback((sessionId: string) => {
     window.clearTimeout(doneTimer.current)
+    send({ type: 'sound', kind: 'done' })
     setDonePeek(sessionId)
     doneTimer.current = window.setTimeout(() => setDonePeek(null), queueSize.current ? DONE_NEXT_PEEK_MS : DONE_PEEK_MS)
   }, [])
+
+  // Foco acabou: aviso por alguns segundos + som
+  const [focusDone, setFocusDone] = useState<number | null>(null)
+  const focusDoneTimer = useRef<number | undefined>(undefined)
+  const onFocusDone = useCallback((minutes: number) => {
+    window.clearTimeout(focusDoneTimer.current)
+    send({ type: 'sound', kind: 'focus' })
+    setFocusDone(minutes)
+    focusDoneTimer.current = window.setTimeout(() => setFocusDone(null), FOCUS_PEEK_MS)
+  }, [])
+  const { focus, start: startFocus, stop: stopFocus } = useFocusTimer(onFocusDone)
 
   // Fecha painel, menu e Ajustes juntos
   const closePanel = useCallback(() => {
@@ -135,7 +155,10 @@ export function Notch() {
   const { settings, save: saveSettings } = useNotchSettings()
   const miniSystem = useMiniSystem()
   const placement = usePlacement()
-  const { dx, floating, dragging } = placement
+  const { dx, floating, up, dragging } = placement
+  const fps = useFps()
+  const { summary, clear: clearSummary } = useGameSummary()
+  const lastAsk = useRef<string | undefined>(undefined)
   const { items: queue, actions: queueActions } = useQueue()
   const nextPrompt = queue[0]
   // Projeto da sessão mais recente: "usar" um prompt da fila foca o VS Code dele
@@ -145,10 +168,24 @@ export function Notch() {
   const asking = requests[0]?.questions
   // Pedido/pergunta do Claude tem prioridade sobre o menu (dá para responder sem fechar nada)
   // Exibição dinâmica: sem nada acontecendo (Claude parado, sem limite, fora do Modo Jogo) o notch vira um tracinho
-  const busy = game || Boolean(limit) || sessions.some((s) => s.state === 'working' || s.state === 'waiting')
+  const busy = game || Boolean(limit) || Boolean(focus) || sessions.some((s) => s.state === 'working' || s.state === 'waiting')
   const idleMode: Mode = settings.display === 'dynamic' && !busy && !floating && !dragging ? 'hidden' : 'closed'
   const mode: Mode =
-    menu && !requests.length ? 'menu' : open ? 'open' : !game && requests.length ? (asking ? 'question' : 'permission') : !game && doneSession ? 'done' : idleMode
+    menu && !requests.length
+      ? 'menu'
+      : open
+        ? 'open'
+        : !game && requests.length
+          ? asking
+            ? 'question'
+            : 'permission'
+          : !game && doneSession
+            ? 'done'
+            : focusDone
+              ? 'focus'
+              : summary
+                ? 'summary'
+                : idleMode
   const closedW = Math.max(CLOSED_MIN_W, pillW)
   const questionH = asking ? questionPeekHeight(asking) : 0
   const menuW = placement.moved ? MENU_MOVED_W : SIZES.menu.w
@@ -163,16 +200,30 @@ export function Notch() {
 
   useEffect(() => {
     send({ type: 'ready' })
-    reportBounds(SIZES.closed.w, SIZES.closed.h, 0, false)
+    reportBounds(SIZES.closed.w, SIZES.closed.h, 0, false, false)
   }, [])
+
+  // Pedido ou pergunta nova do Claude: som (o host só toca com "som" ligado e fora do Modo Jogo)
+  const askId = requests[0]?.id
+  useEffect(() => {
+    if (askId && askId !== lastAsk.current) send({ type: 'sound', kind: 'attention' })
+    lastAsk.current = askId
+  }, [askId])
+
+  // Resumo da partida some sozinho depois de um tempo
+  useEffect(() => {
+    if (!summary) return
+    const timer = window.setTimeout(clearSummary, SUMMARY_PEEK_MS)
+    return () => window.clearTimeout(timer)
+  }, [summary, clearSummary])
 
   // Área clicável: cresce antes da animação; encolhe no fim (onAnimationComplete)
   // Também é refeita quando o notch muda de lugar ou de tamanho (P/M/G: o host trocou o zoom)
   useEffect(() => {
     const prev = lastSize.current
-    reportBounds(Math.max(prev.w, size.w), Math.max(prev.h, size.h), dx, floating)
+    reportBounds(Math.max(prev.w, size.w), Math.max(prev.h, size.h), dx, floating, up)
     lastSize.current = size
-  }, [size, dx, floating, settings.size])
+  }, [size, dx, floating, up, settings.size])
 
   // Arrastar: passou do limite com o botão apertado -> host segue o cursor até soltar
   useEffect(() => {
@@ -260,8 +311,8 @@ export function Notch() {
     window.clearTimeout(closeTimer.current)
     if (dragging || drag.current?.started) return
     // Com pedido de permissão ou pergunta na tela, passar o mouse não abre o painel (dá para clicar nos botões)
-    // Aviso de "terminou" com prompt na fila também não (dá para clicar em "Copiar e ir")
-    if (mode === 'permission' || mode === 'question' || mode === 'menu' || (mode === 'done' && nextPrompt)) return
+    // Avisos com botão também não: "terminou" com prompt na fila, foco acabou, resumo da partida
+    if (mode === 'permission' || mode === 'question' || mode === 'menu' || mode === 'focus' || mode === 'summary' || (mode === 'done' && nextPrompt)) return
     openTimer.current = window.setTimeout(openPanel, OPEN_DELAY_MS)
   }
   const handleLeave = () => {
@@ -303,9 +354,9 @@ export function Notch() {
   return (
     <motion.div
       className="fixed -translate-x-1/2 select-none"
-      style={{ paddingInline: SHOULDER }}
+      style={{ paddingInline: SHOULDER, ...(up ? { bottom: GLOW_MARGIN } : { top: floating ? GLOW_MARGIN : 0 }) }}
       initial={false}
-      animate={{ left: center, top: floating ? GLOW_MARGIN : 0 }}
+      animate={{ left: center }}
       transition={dragging ? { duration: 0 } : spring}
       onPointerDown={(event) => {
         if (event.button !== 0 || (event.target as Element).closest(NO_DRAG)) return
@@ -339,7 +390,7 @@ export function Notch() {
           borderTopRightRadius: floating ? size.r : 0,
         }}
         transition={spring}
-        onAnimationComplete={() => reportBounds(lastSize.current.w, lastSize.current.h, dx, floating)}
+        onAnimationComplete={() => reportBounds(lastSize.current.w, lastSize.current.h, dx, floating, up)}
       >
         <div className="notch-glow" />
         <div className="notch-shoulder notch-shoulder-left" style={{ width: SHOULDER, height: SHOULDER, left: -SHOULDER }} />
@@ -370,6 +421,9 @@ export function Notch() {
                   playing={playing}
                   images={images}
                   system={miniSystem}
+                  fps={fps}
+                  queueCount={queue.length}
+                  focus={focus}
                   onWidth={setPillW}
                 />
               )}
@@ -380,6 +434,13 @@ export function Notch() {
               {mode === 'menu' && (
                 <QuickMenu
                   game={game}
+                  focusRunning={Boolean(focus)}
+                  focusMinutes={settings.focusMinutes}
+                  onFocus={() => {
+                    setMenu(false)
+                    if (focus) stopFocus()
+                    else startFocus(settings.focusMinutes)
+                  }}
                   onGame={() => {
                     setMenu(false)
                     send({ type: 'gameMode', on: !game })
@@ -415,6 +476,17 @@ export function Notch() {
                   }}
                 />
               )}
+              {mode === 'focus' && focusDone && (
+                <FocusDonePeek
+                  minutes={focusDone}
+                  onMore={() => {
+                    setFocusDone(null)
+                    startFocus(FOCUS_MORE_MIN)
+                  }}
+                  onClose={() => setFocusDone(null)}
+                />
+              )}
+              {mode === 'summary' && summary && <GameSummaryPeek summary={summary} onClose={clearSummary} />}
               {mode === 'open' && (
                 <div className="flex h-full flex-col px-5 pt-3 pb-4">
                   <header className="mb-3 flex items-center justify-between">

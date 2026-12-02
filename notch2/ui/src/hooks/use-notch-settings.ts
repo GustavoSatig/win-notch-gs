@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
-import { DEFAULT_PLACEMENT, DEFAULT_SETTINGS, type MiniSystem, type NotchSettings, type Placement } from '../lib/settings'
+import { DEFAULT_PLACEMENT, DEFAULT_SETTINGS, type GameSummary, type MiniSystem, type NotchSettings, type Placement } from '../lib/settings'
 
 // Ajustes do notch: o host manda ao iniciar; cada mudança salva na hora (sem botão "salvar")
 export function useNotchSettings() {
@@ -9,7 +9,7 @@ export function useNotchSettings() {
   useEffect(
     () =>
       onHostMessage((message) => {
-        if (message.type === 'notchConfig') setSettings({ size: message.size, display: message.display, closed: message.closed })
+        if (message.type === 'notchConfig') setSettings({ size: message.size, display: message.display, closed: message.closed, sound: message.sound, focusMinutes: message.focusMinutes })
       }),
     [],
   )
@@ -29,7 +29,7 @@ export function usePlacement() {
   useEffect(
     () =>
       onHostMessage((message) => {
-        if (message.type === 'placement') setPlacement({ dx: message.dx, floating: message.floating, dragging: message.dragging, moved: message.moved })
+        if (message.type === 'placement') setPlacement({ dx: message.dx, floating: message.floating, up: message.up, dragging: message.dragging, moved: message.moved })
       }),
     [],
   )
@@ -47,4 +47,31 @@ export function useMiniSystem() {
     [],
   )
   return stats
+}
+
+// FPS ao vivo (Modo Jogo, jogo em janela); null = nada medindo
+export function useFps() {
+  const [fps, setFps] = useState<number | null>(null)
+  useEffect(
+    () =>
+      onHostMessage((message) => {
+        if (message.type === 'fps') setFps(message.fps)
+      }),
+    [],
+  )
+  return fps
+}
+
+// Resumo da última partida em tela cheia (chega quando sai do jogo); clear = dispensar
+export function useGameSummary() {
+  const [summary, setSummary] = useState<GameSummary | null>(null)
+  useEffect(
+    () =>
+      onHostMessage((message) => {
+        if (message.type === 'gameSummary') setSummary({ app: message.app, seconds: message.seconds, avg: message.avg, low: message.low, gpuMax: message.gpuMax })
+      }),
+    [],
+  )
+  const clear = useCallback(() => setSummary(null), [])
+  return { summary, clear }
 }

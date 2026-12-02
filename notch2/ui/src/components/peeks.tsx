@@ -1,6 +1,7 @@
-import { ClipboardCopy } from 'lucide-react'
+import { ClipboardCopy, Gamepad2, Timer } from 'lucide-react'
 import { Mascot } from './mascot'
 import type { QueueItem } from '../lib/queue'
+import type { GameSummary } from '../lib/settings'
 import { PermissionActions, type PermissionDecision } from './permission-actions'
 import { QuestionForm } from './question-form'
 import type { ClaudeSession, PermissionRequest, QuestionAnswers } from '../lib/claude'
@@ -68,6 +69,56 @@ export function DonePeek({ session, next, onOpen, onUseNext }: { session: Claude
           Copiar e ir
         </button>
       )}
+    </div>
+  )
+}
+
+// Resumo da partida (ao sair do jogo em tela cheia); clicar dispensa
+export function GameSummaryPeek({ summary, onClose }: { summary: GameSummary; onClose: () => void }) {
+  const minutes = Math.max(1, Math.round(summary.seconds / 60))
+  return (
+    <div className="flex h-full cursor-pointer items-center gap-3 pr-5 pl-4" onClick={onClose} title="Fechar">
+      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-emerald-400/15 text-emerald-300">
+        <Gamepad2 size={17} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[12.5px] font-semibold text-white">
+          {summary.app} <span className="font-normal text-white/50">· {minutes} min</span>
+        </p>
+        <p className="truncate text-[11.5px] text-white/60 tabular-nums">
+          média <b className="font-semibold text-emerald-300">{summary.avg} FPS</b> · 1% low <b className="font-semibold text-white/85">{summary.low}</b>
+          {summary.gpuMax !== null && (
+            <>
+              {' '}
+              · GPU máx <b className="font-semibold text-white/85">{summary.gpuMax}°C</b>
+            </>
+          )}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+// Foco acabou: dá para emendar mais 5 min; clicar no resto dispensa
+export function FocusDonePeek({ minutes, onMore, onClose }: { minutes: number; onMore: () => void; onClose: () => void }) {
+  return (
+    <div className="flex h-full cursor-pointer items-center gap-3 pr-3 pl-4" onClick={onClose} title="Fechar">
+      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-amber-400/15 text-amber-300">
+        <Timer size={17} />
+      </span>
+      <p className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-white">
+        Foco de {minutes} min <span className="font-normal text-amber-300">acabou</span>
+      </p>
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation()
+          onMore()
+        }}
+        className="flex h-8 shrink-0 items-center rounded-full bg-white/[0.1] px-3 text-[12px] font-semibold text-white/90 transition hover:bg-white/[0.18] active:scale-95"
+      >
+        +5 min
+      </button>
     </div>
   )
 }

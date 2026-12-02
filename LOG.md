@@ -78,3 +78,7 @@
   → desfazer: botão direito → Voltar pro centro (ou apagar `posicao`), ou voltar `notch2/` para o commit anterior
 - Notch 2.0: fila de prompts (aba Fila + "Copiar e ir" no aviso de terminou); fila em `%LOCALAPPDATA%\gustavo-notch\fila.json` (fora do repo; só `notch2/`)
   → desfazer: apagar `fila.json` ou voltar `notch2/` para o commit anterior
+- Notch 2.0: FPS por ETW (`notch2/host/fps.cs`, resumo da partida e FPS ao vivo no Modo Jogo), som do Claude, timer de foco, fila no notch fechado e ilha abrindo para cima (só `notch2/`)
+  → desfazer: voltar `notch2/` para o commit anterior
+- Permissão do FPS: `scripts/fps-permissao.ps1` (admin) coloca o usuário no grupo "Usuários de log de desempenho" (S-1-5-32-559) e cria ponto de restauração; vale depois de sair e entrar no Windows
+  → desfazer: `scripts/fps-permissao.ps1 -Desfazer` (admin)

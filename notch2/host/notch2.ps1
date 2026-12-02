@@ -936,8 +936,9 @@ function Save-GameConfig($msg) {
 # ---------- AJUSTES DO NOTCH ----------
 # Seção "notch" do notch-config.json: tamanho (P/M/G), exibição (fixo/dinamico) e o que aparece no notch fechado
 $ZOOM = @{ P = 0.85; M = 1.0; G = 1.15 }
-$CLOSED_ITEMS = 'mascote', 'hora', 'segundos', 'musica', 'limite', 'sistema'
-$CLOSED_UI = @{ mascote = 'mascot'; hora = 'time'; segundos = 'seconds'; musica = 'media'; limite = 'limit'; sistema = 'system' }
+$CLOSED_ITEMS = 'mascote', 'hora', 'segundos', 'musica', 'limite', 'sistema', 'fila', 'fps'
+$CLOSED_UI = @{ mascote = 'mascot'; hora = 'time'; segundos = 'seconds'; musica = 'media'; limite = 'limit'; sistema = 'system'; fila = 'queue'; fps = 'fps' }
+$FOCUS_MINUTES = 25, 50   # durações do timer de foco
 $script:notchSettings = $null
 
 # Lê a seção (com padrões para o que faltar)
@@ -950,7 +951,13 @@ function Get-NotchSettings {
         $v = $cfg.fechado.$k
         $closed[$k] = if ($null -eq $v) { $k -ne 'sistema' } else { [bool]$v }   # padrão: tudo ligado menos o sistema
     }
-    $s = [ordered]@{ tamanho = $size; exibicao = $display; fechado = $closed }
+    $s = [ordered]@{
+        tamanho  = $size
+        exibicao = $display
+        fechado  = $closed
+        som      = $(if ($null -eq $cfg.som) { $true } else { [bool]$cfg.som })   # som quando o Claude termina ou pede algo
+        foco     = $(if ([int]$cfg.foco -in $FOCUS_MINUTES) { [int]$cfg.foco } else { 25 })   # minutos do timer de foco
+    }
     # posicao: centro x e topo (DIPs) e se é ilha flutuante; sem ela = centralizado no topo
     $p = $cfg.posicao
     if ($p -and $p.x -is [ValueType] -and $p.y -is [ValueType]) {
@@ -972,6 +979,8 @@ function Send-NotchSettings {
             foreach ($k in $CLOSED_ITEMS) { $ui[$CLOSED_UI[$k]] = $c[$k] }
             $ui
         )
+        sound        = [bool]$s.som
+        focusMinutes = [int]$s.foco
     }
 }
 
@@ -1007,10 +1016,24 @@ function Move-NotchTo([double]$cx, [double]$top, [bool]$floating) {
     $cx = [math]::Max($margin, [math]::Min($screenW - $margin, $cx))
     $left = [math]::Max(0, [math]::Min($screenW - $win.Width, $cx - $win.Width / 2))
     $winTop = 0
-    if ($floating) { $winTop = [math]::Max(0, [math]::Min($bottom - $win.Height, $top - $ISLAND_TOP * $z)) }
+    $up = $false
+    $y = 0
+    if ($floating) {
+        # Metade de baixo da tela: o painel abre para cima (notch no pé da janela)
+        $pillH = 2 * $PILL_HALF_H * $z
+        $up = ($top + $pillH / 2) -gt ($bottom / 2)
+        if ($up) {
+            $top = [math]::Min($top, $bottom - $pillH - $ISLAND_TOP * $z)
+            $winTop = [math]::Max(0, $top + $pillH + $ISLAND_TOP * $z - $win.Height)
+            $y = $winTop + $win.Height - $pillH - $ISLAND_TOP * $z
+        } else {
+            $winTop = [math]::Max(0, [math]::Min($bottom - $win.Height, $top - $ISLAND_TOP * $z))
+            $y = $winTop + $ISLAND_TOP * $z
+        }
+    }
     if ($script:hwnd -eq [IntPtr]::Zero) { $win.Left = $left; $win.Top = $winTop }
     else { [Notch2.Native]::MoveTo($script:hwnd, [int]($left * $script:scale), [int]($winTop * $script:scale)) }
-    $script:place = @{ x = $cx; y = $(if ($floating) { $winTop + $ISLAND_TOP * $z } else { 0 }); floating = $floating }
+    $script:place = @{ x = $cx; y = $y; floating = $floating; up = $up }
     $script:placeDx = [math]::Round(($cx - ($left + $win.Width / 2)) / $z)
     Send-Placement
 }
@@ -1018,8 +1041,8 @@ function Move-NotchTo([double]$cx, [double]$top, [bool]$floating) {
 # Conta para a interface onde o notch está (só quando muda)
 function Send-Placement([switch]$Force) {
     $p = $script:notchSettings.posicao
-    $msg = @{ type = 'placement'; dx = [int]$script:placeDx; floating = [bool]$script:place.floating; dragging = $script:dragging; moved = [bool]$p }
-    $key = "$($msg.dx)|$($msg.floating)|$($msg.dragging)|$($msg.moved)"
+    $msg = @{ type = 'placement'; dx = [int]$script:placeDx; floating = [bool]$script:place.floating; up = [bool]$script:place.up; dragging = $script:dragging; moved = [bool]$p }
+    $key = "$($msg.dx)|$($msg.floating)|$($msg.up)|$($msg.dragging)|$($msg.moved)"
     if ($Force -or $key -ne $script:placeSent) { $script:placeSent = $key; Send-ToUi $msg }
 }
 
@@ -1076,6 +1099,7 @@ function Reset-NotchPlace {
 function Use-NotchSettings {
     Set-NotchZoom $script:notchSettings.tamanho
     if ($script:notchSettings.fechado.sistema) { [void][Notch2.Sys]::CpuPercent(); $miniSystemTimer.Start() } else { $miniSystemTimer.Stop() }
+    Update-FpsNeed
 }
 
 # Salva o que veio da interface (só valores conhecidos)
@@ -1087,6 +1111,8 @@ function Save-NotchSettings($msg) {
         tamanho  = $(if ([string]$msg.size -in $ZOOM.Keys) { [string]$msg.size } else { 'M' })
         exibicao = $(if ($msg.display -eq 'dynamic') { 'dinamico' } else { 'fixo' })
         fechado  = $closed
+        som      = [bool]$msg.sound
+        foco     = $(if ([int]$msg.focusMinutes -in $FOCUS_MINUTES) { [int]$msg.focusMinutes } else { 25 })
     }
     if ($place) { $script:notchSettings.posicao = $place }
     Save-NoteConfigSection 'notch' $script:notchSettings
@@ -1111,19 +1137,139 @@ $script:fullscreen = $false
 function Update-ScreenState {
     try {
         $on = $script:stateWatch.GameOn
-        if ($on -ne $script:gameOn) { $script:gameOn = $on; Send-ToUi @{ type = 'game'; on = $on } }
+        if ($on -ne $script:gameOn) { $script:gameOn = $on; Send-ToUi @{ type = 'game'; on = $on }; Update-FpsNeed }
         $fs = $script:stateWatch.Fullscreen
         if ($fs -ne $script:fullscreen) {
             $script:fullscreen = $fs
             if ($fs) {
                 Send-ToUi @{ type = 'pointer'; inside = $false }               # recolhe o painel se estiver aberto
                 [void][Notch2.Native]::ShowWindow($script:hwnd, 0)            # 0 = esconde
+                Update-FpsNeed
+                Start-GameRun                                                 # mede o FPS do app em tela cheia (resumo ao sair)
             } else {
                 [void][Notch2.Native]::ShowWindow($script:hwnd, 4)            # 4 = mostra sem roubar o foco
+                Stop-GameRun
             }
             Write-NotchLog "Tela cheia: $fs"
         }
     } catch { Write-NotchLog "Modo Jogo / tela cheia: $_" }
+}
+
+# ---------- FPS ----------
+# Medidor por eventos do Windows (fps.cs). Só fica ligado quando precisa:
+# - jogo em tela cheia (resumo ao sair: FPS médio, 1% low, temperatura máxima da GPU)
+# - Modo Jogo com o jogo em janela (FPS ao vivo no notch fechado, item "fps" dos Ajustes)
+try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'fps.cs'))) } catch { Write-NotchLog "FPS (compilar): $_" }
+# Apps que ficam em tela cheia mas não são jogo (sem resumo)
+$NOT_GAMES = 'opera', 'chrome', 'msedge', 'firefox', 'brave', 'vivaldi', 'vlc', 'mpc-hc64', 'mpc-be64', 'PotPlayerMini64', 'wmplayer',
+    'Video.UI', 'Microsoft.Media.Player', 'Spotify', 'Discord', 'Code', 'explorer', 'ApplicationFrameHost', 'msedgewebview2', 'POWERPNT', 'Notion'
+$SUMMARY_MIN_S = 60     # partida mais curta que isso não gera resumo
+$script:fpsMeter = $null
+$script:fpsDenied = $false   # sem permissão: não tenta de novo até reiniciar o host
+$script:fpsRun = $null       # partida em tela cheia sendo medida
+$script:fpsSent = -1
+
+# Abre a sessão de eventos (devolve $true se está aberta)
+function Start-FpsMeter {
+    if ($script:fpsMeter) { return $true }
+    if ($script:fpsDenied -or -not ('Notch2.FpsMeter' -as [type])) { return $false }
+    try { $script:fpsMeter = New-Object Notch2.FpsMeter; return $true }
+    catch {
+        if ($_.Exception.InnerException.NativeErrorCode -eq 5) {
+            $script:fpsDenied = $true
+            Write-NotchLog 'FPS: sem permissão (rode scripts\fps-permissao.ps1 como admin e saia/entre no Windows)'
+        } else { Write-NotchLog "FPS: $_" }
+        return $false
+    }
+}
+
+function Stop-FpsMeter {
+    if (-not $script:fpsMeter) { return }
+    try { $script:fpsMeter.Dispose() } catch { Write-NotchLog "FPS (fechar): $_" }
+    $script:fpsMeter = $null
+}
+
+# Liga/desliga o FPS ao vivo e fecha a sessão quando ninguém usa
+function Update-FpsNeed {
+    $live = $script:gameOn -and $script:notchSettings.fechado.fps -and -not $script:fullscreen
+    if ($live -and (Start-FpsMeter)) { $fpsTimer.Start() }
+    else {
+        $fpsTimer.Stop()
+        if ($script:fpsSent -ne -1) { $script:fpsSent = -1; Send-ToUi @{ type = 'fps'; fps = $null } }
+    }
+    if (-not $live -and -not $script:fpsRun) { Stop-FpsMeter }
+}
+
+# FPS ao vivo do app em primeiro plano (a cada 1 s; manda só quando muda)
+$fpsTimer = New-Object System.Windows.Threading.DispatcherTimer
+$fpsTimer.Interval = [TimeSpan]::FromSeconds(1)
+$fpsTimer.Add_Tick({
+    try {
+        $fg = [Notch2.FpsMeter]::ForegroundPid()
+        $fps = 0
+        if ($fg -ne $script:fpsMeter.TargetPid) { $script:fpsMeter.TargetPid = $fg } else { $fps = $script:fpsMeter.LiveFps() }
+        if ($fps -ne $script:fpsSent) {
+            $script:fpsSent = $fps
+            Send-ToUi @{ type = 'fps'; fps = $(if ($fps -gt 0) { $fps } else { $null }) }
+        }
+    } catch { Write-NotchLog "FPS ao vivo: $_" }
+})
+
+# Temperatura máxima da GPU durante a partida (nvidia-smi a cada 10 s)
+$gameGpuTimer = New-Object System.Windows.Threading.DispatcherTimer
+$gameGpuTimer.Interval = [TimeSpan]::FromSeconds(10)
+$gameGpuTimer.Add_Tick({
+    Update-Gpu
+    $temp = $script:gpu.temp
+    if ($script:fpsRun -and $null -ne $temp -and ($null -eq $script:fpsRun.gpuMax -or $temp -gt $script:fpsRun.gpuMax)) { $script:fpsRun.gpuMax = $temp }
+})
+
+# Entrou em tela cheia: começa a medir o app da frente (se for jogo)
+function Start-GameRun {
+    try {
+        $gamePid = [Notch2.FpsMeter]::ForegroundPid()
+        $proc = Get-Process -Id $gamePid -ErrorAction SilentlyContinue
+        if (-not $proc -or $proc.ProcessName -in $NOT_GAMES) { return }
+        if (-not (Start-FpsMeter)) { return }
+        $title = $proc.ProcessName
+        try { if ($proc.MainModule.FileVersionInfo.FileDescription) { $title = $proc.MainModule.FileVersionInfo.FileDescription } } catch {}
+        $script:fpsMeter.TargetPid = 0           # zera mesmo se já media este processo
+        $script:fpsMeter.TargetPid = $gamePid
+        $script:fpsRun = @{ app = $title; gpuMax = $null }
+        $gameGpuTimer.Start()
+        Write-NotchLog "FPS: medindo $title ($gamePid)"
+    } catch { Write-NotchLog "FPS (início): $_" }
+}
+
+# Saiu da tela cheia: manda o resumo (se durou o suficiente)
+function Stop-GameRun {
+    $run = $script:fpsRun
+    if ($run) {
+        $gameGpuTimer.Stop()
+        $script:fpsRun = $null
+        try {
+            $s = $script:fpsMeter.Summary()
+            Write-NotchLog ("FPS: {0} {1:N0} s, média {2:N0}, 1% low {3:N0}" -f $run.app, $s[1], $s[2], $s[3])
+            if ($s[1] -ge $SUMMARY_MIN_S) {
+                Send-ToUi @{ type = 'gameSummary'; app = $run.app; seconds = [int]$s[1]; avg = [int][math]::Round($s[2]); low = [int][math]::Round($s[3]); gpuMax = $run.gpuMax }
+            }
+        } catch { Write-NotchLog "FPS (resumo): $_" }
+    }
+    Update-FpsNeed
+}
+
+# ---------- SOM ----------
+# Sons do próprio Windows: Claude terminou, Claude pede algo, foco acabou (só com "som" ligado nos Ajustes e fora do Modo Jogo)
+$SOUNDS = @{
+    done      = Join-Path $env:WINDIR 'Media\Windows Notify System Generic.wav'
+    attention = Join-Path $env:WINDIR 'Media\Windows Notify Messaging.wav'
+    focus     = Join-Path $env:WINDIR 'Media\Windows Proximity Notification.wav'
+}
+function Invoke-NotchSound([string]$kind) {
+    if (-not $script:notchSettings.som -or $script:gameOn) { return }
+    $file = $SOUNDS[$kind]
+    if (-not $file -or -not (Test-Path $file)) { return }
+    try { $script:soundPlayer = New-Object System.Media.SoundPlayer $file; $script:soundPlayer.Play() } catch { Write-NotchLog "Som: $_" }   # guardado: tocando em segundo plano
 }
 
 # ---------- TECLADO ----------
@@ -1212,7 +1358,7 @@ function Add-PromptQueueFromClipboard {
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
 #                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | launch
 #                                gameConfig | gameConfigSave | notchConfig | notchConfigSave | dragStart | dragEnd | resetPlace
-#                                keyboard | queue | queueAdd | queuePaste | queueRemove | queueUp | queueUse
+#                                keyboard | queue | queueAdd | queuePaste | queueRemove | queueUp | queueUse | sound
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
@@ -1240,6 +1386,7 @@ function Invoke-UiMessage($json) {
         'queueRemove' { Remove-PromptQueue ([string]$msg.id); Send-PromptQueue }
         'queueUp'     { Move-PromptQueueUp ([string]$msg.id); Send-PromptQueue }
         'queueUse'    { Use-PromptQueue ([string]$msg.id) ([string]$msg.project); Send-PromptQueue }
+        'sound'       { Invoke-NotchSound ([string]$msg.kind) }
         { $_ -in 'brightness', 'volume', 'mute', 'radio', 'gameMode', 'avell', 'launch' } { Invoke-DeviceAction $msg }
         'quit'       { $win.Close() }
     }
@@ -1291,7 +1438,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop()
+    $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }
     Remove-Item $HEARTBEAT -ErrorAction SilentlyContinue   # hook para de esperar clique e volta ao terminal

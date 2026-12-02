@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import { Cpu, Gamepad2, Hourglass, MemoryStick } from 'lucide-react'
+import { Cpu, Gamepad2, Gauge, Hourglass, ListOrdered, MemoryStick, Timer } from 'lucide-react'
 import { Mascot } from './mascot'
 import { MediaArt } from './media-card'
 import { useClock } from '../hooks/use-clock'
@@ -7,6 +7,7 @@ import type { Mood } from '../lib/moods'
 import type { ClaudeLimit } from '../lib/claude'
 import type { MediaSession } from '../lib/media'
 import type { ClosedItems, MiniSystem } from '../lib/settings'
+import type { FocusTimer } from '../hooks/use-focus'
 
 interface ClosedPillProps {
   items: ClosedItems
@@ -17,12 +18,16 @@ interface ClosedPillProps {
   playing?: MediaSession
   images: ReadonlyMap<string, string>
   system: MiniSystem | null
+  /** FPS ao vivo (Modo Jogo, jogo em janela) */
+  fps: number | null
+  queueCount: number
+  focus: FocusTimer | null
   /** largura (px) do conteúdo: o notch fechado fica do tamanho exato do que mostra */
   onWidth: (width: number) => void
 }
 
 // Notch fechado: mascote (ou controle no Modo Jogo), chips e hora lado a lado, conforme os Ajustes
-export function ClosedPill({ items, mood, game, limit, limitLabel, playing, images, system, onWidth }: ClosedPillProps) {
+export function ClosedPill({ items, mood, game, limit, limitLabel, playing, images, system, fps, queueCount, focus, onWidth }: ClosedPillProps) {
   const contentRef = useRef<HTMLDivElement>(null)
 
   // Mede o conteúdo sempre que ele muda de tamanho (chip aparece, música começa...)
@@ -43,6 +48,19 @@ export function ClosedPill({ items, mood, game, limit, limitLabel, playing, imag
           </span>
         ) : (
           items.mascot && <Mascot mood={mood} size={24} animated={false} />
+        )}
+        {items.fps && fps !== null && (
+          <span className="flex items-center gap-1 text-[11.5px] font-semibold text-emerald-300 tabular-nums" title="FPS do jogo">
+            <Gauge size={12} className="text-emerald-300/60" />
+            {fps}
+          </span>
+        )}
+        {focus && <FocusCountdown focus={focus} />}
+        {items.queue && queueCount > 0 && (
+          <span className="flex items-center gap-1 text-[11px] font-semibold text-white/70 tabular-nums" title="Prompts na fila">
+            <ListOrdered size={12} className="text-white/40" />
+            {queueCount}
+          </span>
         )}
         {items.system && system && (
           <span className="flex items-center gap-1.5 text-[11px] font-semibold text-white/70 tabular-nums" title="CPU e RAM em uso">
@@ -77,4 +95,17 @@ function ClosedClock({ seconds }: { seconds: boolean }) {
   const now = useClock(seconds ? 1000 : 60_000)
   const text = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: seconds ? '2-digit' : undefined })
   return <span className="text-[13px] font-semibold tracking-wide text-white/90 tabular-nums">{text}</span>
+}
+
+// Tempo restante do foco (só ele redesenha a cada segundo)
+function FocusCountdown({ focus }: { focus: FocusTimer }) {
+  const now = useClock(1000)
+  const left = Math.max(0, Math.round((focus.end - now.getTime()) / 1000))
+  const text = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+  return (
+    <span className="flex items-center gap-1 text-[11.5px] font-semibold text-amber-300 tabular-nums" title={`Foco de ${focus.minutes} min`}>
+      <Timer size={12} className="text-amber-300/70" />
+      {text}
+    </span>
+  )
 }

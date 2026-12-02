@@ -1,0 +1,32 @@
+// Controles do note e números do sistema, como o host manda (só com a aba "Note" na tela)
+
+export type AvellMode = 'Office' | 'Balance' | 'Turbo'
+export type RadioKind = 'wifi' | 'bluetooth'
+export type LaunchTarget = 'avell' | 'settings' | 'taskmgr' | 'snip' | 'lock'
+
+export interface DeviceControls {
+  /** 0–100; null quando a tela não aceita (ex.: monitor externo) */
+  brightness: number | null
+  /** 0–100; null sem saída de áudio */
+  volume: number | null
+  muted: boolean
+  wifi: { available: boolean; on: boolean; name: string | null }
+  bluetooth: { available: boolean; on: boolean }
+  gameMode: { on: boolean; busy: boolean }
+  avell: { mode: AvellMode | null; busy: boolean }
+}
+
+export interface SystemStats {
+  cpu: number
+  /** GB */
+  ramUsed: number
+  ramTotal: number
+  /** NVIDIA (nvidia-smi); memória em MB, temperatura em °C */
+  gpu: { use: number; temp: number; memUsed: number; memTotal: number } | null
+  battery: { pct: number; plugged: boolean; charging: boolean } | null
+}
+
+// Cor da barra pelo uso: verde, amarelo, vermelho
+export function usageColor(pct: number) {
+  return pct < 60 ? '#34D399' : pct < 85 ? '#FBBF24' : '#F87171'
+}

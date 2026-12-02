@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Power } from 'lucide-react'
 import { Mascot } from './mascot'
 import { ClaudeCard } from './claude-card'
 import { ClockCard, MascotCard } from './side-cards'
 import { MediaArt, MediaCard } from './media-card'
+import { DevicePanel, type DeviceActions } from './device-panel'
 import { DonePeek, PermissionPeek } from './peeks'
 import type { PermissionDecision } from './permission-actions'
 import { MOODS } from '../lib/moods'
@@ -14,11 +15,18 @@ import { useClock } from '../hooks/use-clock'
 import { useClaude } from '../hooks/use-claude'
 import { useNow } from '../hooks/use-now'
 import { useMedia } from '../hooks/use-media'
+import { useDevice } from '../hooks/use-device'
 import type { MediaAction } from '../lib/media'
 
 // Modos do notch: fechado | pedido de permissão | aviso de "terminou" | painel aberto
 type Mode = 'closed' | 'permission' | 'done' | 'open'
 type SizeKey = Mode | 'closedMedia'
+// Abas do painel aberto: Agora (Claude, mídia, relógio) | Note (controles e sistema)
+type Tab = 'now' | 'device'
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'now', label: 'Agora' },
+  { id: 'device', label: 'Note' },
+]
 
 // Tamanhos em px de CSS (o host converte para pixels físicos com a escala de DPI)
 const SIZES: Record<SizeKey, { w: number; h: number; r: number }> = {
@@ -34,16 +42,28 @@ const OPEN_DELAY_MS = 140
 const CLOSE_DELAY_MS = 320
 const DONE_PEEK_MS = 7000
 
-const spring = { type: 'spring', stiffness: 420, damping: 36, mass: 0.9 } as const
+const spring = {
+  type: 'spring',
+  stiffness: 420,
+  damping: 36,
+  mass: 0.9,
+} as const
 
 // Avisa o host qual retângulo da janela é do notch: fora dele os cliques atravessam
 function reportBounds(w: number, h: number) {
   const fullW = w + 2 * (SHOULDER + GLOW_MARGIN)
-  send({ type: 'bounds', x: Math.round((window.innerWidth - fullW) / 2), y: 0, w: Math.round(fullW), h: Math.round(h + GLOW_MARGIN) })
+  send({
+    type: 'bounds',
+    x: Math.round((window.innerWidth - fullW) / 2),
+    y: 0,
+    w: Math.round(fullW),
+    h: Math.round(h + GLOW_MARGIN),
+  })
 }
 
 export function Notch() {
   const [open, setOpen] = useState(false)
+  const [tab, setTab] = useState<Tab>('now')
   const [donePeek, setDonePeek] = useState<string | null>(null)
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
   const openTimer = useRef<number | undefined>(undefined)
@@ -66,6 +86,7 @@ export function Notch() {
   const playing = media.find((m) => m.playing)
   const liveNow = useNow(1000, open && (sessions.some((s) => s.state === 'working') || Boolean(playing)))
   const now = Math.max(liveNow, tick)
+  const { controls, system, patch } = useDevice(open && tab === 'device')
 
   const mode: Mode = open ? 'open' : requests.length ? 'permission' : doneSession ? 'done' : 'closed'
   const size = SIZES[mode === 'closed' && playing ? 'closedMedia' : mode]
@@ -111,6 +132,11 @@ export function Notch() {
     setDonePeek(null)
     setOpen(true)
   }, [])
+  // Aberto por um aviso do Claude (permissão / terminou): vai direto para a aba Agora
+  const openNow = useCallback(() => {
+    setTab('now')
+    openPanel()
+  }, [openPanel])
 
   const handleEnter = () => {
     window.clearTimeout(closeTimer.current)
@@ -131,8 +157,28 @@ export function Notch() {
   const focusProject = useCallback((project: string) => send({ type: 'focus', project }), [])
   const mediaAction = useCallback((id: string, action: MediaAction) => send({ type: 'media', id, action }), [])
   const focusMedia = useCallback((id: string) => send({ type: 'mediaFocus', id }), [])
+  const deviceActions = useMemo<DeviceActions>(
+    () => ({
+      brightness: (value) => send({ type: 'brightness', value }),
+      volume: (value) => send({ type: 'volume', value }),
+      mute: (on) => {
+        patch({ muted: on })
+        send({ type: 'mute', on })
+      },
+      radio: (kind, on) => {
+        send({ type: 'radio', kind, on })
+      },
+      gameMode: (on) => send({ type: 'gameMode', on }),
+      avell: (mode) => send({ type: 'avell', mode }),
+      launch: (target) => send({ type: 'launch', target }),
+    }),
+    [patch],
+  )
 
-  const time = clock.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  const time = clock.toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 
   return (
     <div
@@ -150,7 +196,12 @@ export function Notch() {
         data-open={open}
         style={{ '--mood': MOODS[mood].color } as CSSProperties}
         initial={false}
-        animate={{ width: size.w, height: size.h, borderBottomLeftRadius: size.r, borderBottomRightRadius: size.r }}
+        animate={{
+          width: size.w,
+          height: size.h,
+          borderBottomLeftRadius: size.r,
+          borderBottomRightRadius: size.r,
+        }}
         transition={spring}
         onAnimationComplete={() => reportBounds(lastSize.current.w, lastSize.current.h)}
       >
@@ -168,7 +219,10 @@ export function Notch() {
               initial={{ opacity: 0, filter: 'blur(6px)', scale: 0.97 }}
               animate={{ opacity: 1, filter: 'blur(0px)', scale: 1 }}
               exit={{ opacity: 0, filter: 'blur(6px)', scale: 0.97 }}
-              transition={{ duration: mode === 'closed' ? 0.16 : 0.22, ease: 'easeOut' }}
+              transition={{
+                duration: mode === 'closed' ? 0.16 : 0.22,
+                ease: 'easeOut',
+              }}
             >
               {mode === 'closed' && (
                 <div className="flex h-full items-center justify-between pr-3.5 pl-2.5">
@@ -179,14 +233,25 @@ export function Notch() {
                   </div>
                 </div>
               )}
-              {mode === 'permission' && (
-                <PermissionPeek request={requests[0]} onDecide={(d) => decide(requests[0], d)} onOpen={openPanel} />
-              )}
-              {mode === 'done' && doneSession && <DonePeek session={doneSession} onOpen={openPanel} />}
+              {mode === 'permission' && <PermissionPeek request={requests[0]} onDecide={(d) => decide(requests[0], d)} onOpen={openNow} />}
+              {mode === 'done' && doneSession && <DonePeek session={doneSession} onOpen={openNow} />}
               {mode === 'open' && (
                 <div className="flex h-full flex-col px-5 pt-3 pb-4">
                   <header className="mb-3 flex items-center justify-between">
-                    <span className="text-[13px] font-semibold text-white/90">Notch</span>
+                    <nav className="flex gap-1 rounded-full bg-white/[0.05] p-0.5">
+                      {TABS.map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setTab(t.id)}
+                          className={`h-6 rounded-full px-3 text-[12px] font-semibold transition ${
+                            tab === t.id ? 'bg-white/[0.14] text-white' : 'text-white/45 hover:text-white/80'
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </nav>
                     <button
                       type="button"
                       title="Fechar o notch"
@@ -196,18 +261,22 @@ export function Notch() {
                       <Power size={15} />
                     </button>
                   </header>
-                  <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] gap-3">
-                    <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onFocus={focusProject} />
-                    <div className="flex min-h-0 min-w-0 flex-col gap-3">
-                      <div className="grid min-h-0 flex-1">
-                        <MediaCard sessions={media} images={images} now={now} onAction={mediaAction} onFocus={focusMedia} />
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <ClockCard now={clock} />
-                        <MascotCard mood={mood} />
+                  {tab === 'device' ? (
+                    <DevicePanel controls={controls} system={system} actions={deviceActions} />
+                  ) : (
+                    <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] gap-3">
+                      <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onFocus={focusProject} />
+                      <div className="flex min-h-0 min-w-0 flex-col gap-3">
+                        <div className="grid min-h-0 flex-1">
+                          <MediaCard sessions={media} images={images} now={now} onAction={mediaAction} onFocus={focusMedia} />
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <ClockCard now={clock} />
+                          <MascotCard mood={mood} />
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  )}
                 </div>
               )}
             </motion.div>

@@ -7,7 +7,7 @@
 # Precisa: host\lib com as DLLs do WebView2 (rode host\baixar-webview2.ps1 uma vez)
 param([switch]$Dev, [switch]$DevTools)
 
-$VERSION  = '0.2.0'
+$VERSION  = '0.3.0'
 $ROOT     = Split-Path $PSScriptRoot -Parent          # pasta notch2
 $LIB      = Join-Path $PSScriptRoot 'lib'              # DLLs do WebView2 SDK
 $DIST     = Join-Path $ROOT 'ui\dist'                  # interface buildada (npm run build)
@@ -191,7 +191,7 @@ $pointerTimer.Add_Tick({
 
 # Painel aberto: memória normal; fechado: pede ao WebView2 para liberar memória
 function Set-PanelOpen([bool]$open) {
-    if ($open) { $script:pointerInside = $true; $pointerTimer.Start() } else { $pointerTimer.Stop() }
+    if ($open) { $script:pointerInside = $true; $pointerTimer.Start() } else { $pointerTimer.Stop(); $deviceTimer.Stop() }
     try {
         $script:core.MemoryUsageTargetLevel = if ($open) { [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Normal } else { [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Low }
     } catch { Write-NotchLog "Nível de memória: $_" }
@@ -424,7 +424,273 @@ $heartbeatTimer = New-Object System.Windows.Threading.DispatcherTimer
 $heartbeatTimer.Interval = [TimeSpan]::FromSeconds(5)
 $heartbeatTimer.Add_Tick({ try { [IO.File]::WriteAllText($HEARTBEAT, (Get-Date -Format o)) } catch {} })
 
+# ---------- CONTROLES DO NOTE E SISTEMA ----------
+# Só lê enquanto a aba "Note" está na tela (mensagem deviceWatch); fechado não custa nada
+# Volume (Core Audio), CPU (GetSystemTimes), RAM (GlobalMemoryStatusEx) e bateria (GetSystemPowerStatus): chamadas diretas, sem WMI
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace Notch2 {
+    [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioEndpointVolume {
+        int RegisterControlChangeNotify(IntPtr p); int UnregisterControlChangeNotify(IntPtr p); int GetChannelCount(out int c);
+        int SetMasterVolumeLevel(float db, ref Guid ctx); int SetMasterVolumeLevelScalar(float level, ref Guid ctx);
+        int GetMasterVolumeLevel(out float db); int GetMasterVolumeLevelScalar(out float level);
+        int SetChannelVolumeLevel(uint ch, float db, ref Guid ctx); int SetChannelVolumeLevelScalar(uint ch, float level, ref Guid ctx);
+        int GetChannelVolumeLevel(uint ch, out float db); int GetChannelVolumeLevelScalar(uint ch, out float level);
+        int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid ctx); int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+    }
+    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDevice { int Activate(ref Guid iid, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDeviceEnumerator { int NotImpl1(); int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice dev); }
+    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumerator { }
+
+    // Volume da saída de áudio padrão (pega o dispositivo a cada chamada: fone/caixa podem trocar)
+    public static class Audio {
+        static IAudioEndpointVolume Endpoint() {
+            var en = (IMMDeviceEnumerator)new MMDeviceEnumerator();
+            IMMDevice dev;
+            Marshal.ThrowExceptionForHR(en.GetDefaultAudioEndpoint(0, 1, out dev));   // 0 = saída, 1 = multimídia
+            var iid = typeof(IAudioEndpointVolume).GUID;
+            object o;
+            Marshal.ThrowExceptionForHR(dev.Activate(ref iid, 23, IntPtr.Zero, out o));
+            return (IAudioEndpointVolume)o;
+        }
+        public static int GetVolume() { float v; Endpoint().GetMasterVolumeLevelScalar(out v); return (int)Math.Round(v * 100); }
+        public static bool GetMute() { bool m; Endpoint().GetMute(out m); return m; }
+        public static void SetVolume(int pct) { var g = Guid.Empty; Endpoint().SetMasterVolumeLevelScalar(Math.Max(0, Math.Min(100, pct)) / 100f, ref g); }
+        public static void SetMute(bool mute) { var g = Guid.Empty; Endpoint().SetMute(mute, ref g); }
+    }
+
+    public static class Sys {
+        [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+        static long lastIdle, lastTotal;
+        // Uso de CPU (%) desde a chamada anterior (kernel já inclui o tempo ocioso)
+        public static int CpuPercent() {
+            long idle, kernel, user;
+            if (!GetSystemTimes(out idle, out kernel, out user)) return -1;
+            long total = kernel + user, dIdle = idle - lastIdle, dTotal = total - lastTotal;
+            lastIdle = idle; lastTotal = total;
+            if (dTotal <= 0) return 0;
+            return (int)Math.Round(Math.Max(0, Math.Min(100, (dTotal - dIdle) * 100.0 / dTotal)));
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct MEMORYSTATUSEX { public uint dwLength, dwMemoryLoad; public ulong ullTotalPhys, ullAvailPhys, ullTotalPageFile, ullAvailPageFile, ullTotalVirtual, ullAvailVirtual, ullAvailExtendedVirtual; }
+        [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX m);
+        // [usada, total] em bytes
+        public static ulong[] Memory() {
+            var m = new MEMORYSTATUSEX();
+            m.dwLength = (uint)Marshal.SizeOf(m);
+            GlobalMemoryStatusEx(ref m);
+            return new ulong[] { m.ullTotalPhys - m.ullAvailPhys, m.ullTotalPhys };
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct SYSTEM_POWER_STATUS { public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag; public int BatteryLifeTime, BatteryFullLifeTime; }
+        [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS s);
+        // [% (255 = sem bateria), na tomada (1/0), carregando (1/0)]
+        public static int[] Power() {
+            SYSTEM_POWER_STATUS s;
+            GetSystemPowerStatus(out s);
+            return new int[] { s.BatteryLifePercent, s.ACLineStatus == 1 ? 1 : 0, (s.BatteryFlag & 8) != 0 ? 1 : 0 };
+        }
+    }
+}
+'@
+
+$SCRIPTS      = Join-Path (Split-Path $ROOT -Parent) 'scripts'   # scripts do note (modo Avell, Modo Jogo)
+$GAME_FLAG    = Join-Path $DATA 'modo-jogo.ativo'                # existe enquanto o Modo Jogo está ativo
+$AVELL_FILE   = Join-Path $DATA 'avell-modo.txt'                 # último modo aplicado pelo avell-modo.ps1
+$DEVICE_MS    = 2000                                             # leitura com a aba "Note" na tela
+$SLOW_EVERY   = 3                                                # brilho e nome do Wi-Fi: a cada 3 leituras (são mais lentos)
+$NVIDIA_SMI   = (Get-Command nvidia-smi -ErrorAction SilentlyContinue).Source
+
+# Atalhos permitidos (a interface só manda o nome; nada de comando livre)
+$LAUNCH = @{
+    avell    = 'shell:AppsFolder\ControlCenter3_h329z55cwnj8g!App'
+    settings = 'ms-settings:'
+    taskmgr  = 'taskmgr.exe'
+    snip     = 'ms-screenclip:'
+}
+
+$script:radios     = $null   # Kind ('WiFi'/'Bluetooth') -> rádio do Windows
+$script:brightness = $null
+$script:wifiName   = $null
+$script:gpu        = $null   # última leitura do nvidia-smi
+$script:gpuProc    = $null   # nvidia-smi rodando (lido na próxima volta, sem travar a janela)
+$script:avellProc  = $null   # avell-modo.ps1 rodando
+$script:gameProc   = $null   # modo-jogo.ps1 / modo-normal.ps1 rodando
+$script:deviceTick = 0
+
+function Initialize-Radios {
+    if ($null -ne $script:radios) { return }
+    $script:radios = @{}
+    try {
+        $null = [Windows.Devices.Radios.Radio, Windows.System.Devices, ContentType = WindowsRuntime]
+        [void](Wait-WinRt ([Windows.Devices.Radios.Radio]::RequestAccessAsync()) ([Windows.Devices.Radios.RadioAccessStatus]))
+        $all = Wait-WinRt ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]])
+        foreach ($r in $all) { $k = "$($r.Kind)"; if (-not $script:radios.ContainsKey($k)) { $script:radios[$k] = $r } }
+    } catch { Write-NotchLog "Rádios: $_" }
+}
+
+function Get-Brightness {
+    try { [int](Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness -ErrorAction Stop | Select-Object -First 1).CurrentBrightness } catch { $null }
+}
+function Set-Brightness([int]$pct) {
+    $pct = [math]::Max(0, [math]::Min(100, $pct))
+    try {
+        Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop |
+            Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{ Timeout = 1; Brightness = [byte]$pct } | Out-Null
+        $script:brightness = $pct
+    } catch { Write-NotchLog "Brilho: $_" }
+}
+
+# Nome da rede Wi-Fi conectada ($null se não estiver conectado)
+function Get-WifiName {
+    try {
+        $line = (netsh wlan show interfaces) | Select-String '^\s+SSID\s+:' | Select-Object -First 1
+        if ($line) { $line.ToString().Split(':', 2)[1].Trim() }
+    } catch { $null }
+}
+
+# GPU NVIDIA: lê a saída do nvidia-smi anterior (se terminou) e dispara o próximo
+function Update-Gpu {
+    $p = $script:gpuProc
+    if ($p) {
+        if (-not $p.HasExited) { return }
+        try {
+            $v = ($p.StandardOutput.ReadToEnd().Trim() -split "`n")[0] -split ',\s*'
+            $inv = [Globalization.CultureInfo]::InvariantCulture
+            if ($v.Count -ge 4) {
+                $script:gpu = @{ use = [int]$v[0]; temp = [math]::Round([double]::Parse($v[1], $inv)); memUsed = [int]$v[2]; memTotal = [int]$v[3] }
+            }
+        } catch { $script:gpu = $null }
+        $p.Dispose(); $script:gpuProc = $null
+    }
+    if (-not $NVIDIA_SMI) { return }
+    try {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo $NVIDIA_SMI, '--query-gpu=utilization.gpu,temperature.gpu,memory.used,memory.total --format=csv,noheader,nounits'
+        $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.CreateNoWindow = $true
+        $script:gpuProc = [System.Diagnostics.Process]::Start($psi)
+    } catch { Write-NotchLog "nvidia-smi: $_" }
+}
+
+function Test-Running($proc) { $proc -and -not $proc.HasExited }
+
+function Send-Controls([switch]$Full) {
+    if ($Full) { $script:brightness = Get-Brightness; $script:wifiName = Get-WifiName }
+    $volume = $null; $muted = $false
+    try { $volume = [Notch2.Audio]::GetVolume(); $muted = [Notch2.Audio]::GetMute() } catch {}
+    $wifi = if ($script:radios) { $script:radios['WiFi'] }
+    $bt   = if ($script:radios) { $script:radios['Bluetooth'] }
+    $wifiOn = [bool]($wifi -and "$($wifi.State)" -eq 'On')
+    $avellMode = if (Test-Path $AVELL_FILE) { (Get-Content $AVELL_FILE -TotalCount 1 -ErrorAction SilentlyContinue).Trim() }
+    Send-ToUi @{
+        type       = 'controls'
+        brightness = $script:brightness
+        volume     = $volume
+        muted      = $muted
+        wifi       = @{ available = [bool]$wifi; on = $wifiOn; name = $(if ($wifiOn) { $script:wifiName }) }
+        bluetooth  = @{ available = [bool]$bt; on = [bool]($bt -and "$($bt.State)" -eq 'On') }
+        gameMode   = @{ on = (Test-Path $GAME_FLAG); busy = (Test-Running $script:gameProc) }
+        avell      = @{ mode = $avellMode; busy = (Test-Running $script:avellProc) }
+    }
+}
+
+function Send-System {
+    $mem = [Notch2.Sys]::Memory()
+    $pow = [Notch2.Sys]::Power()
+    Send-ToUi @{
+        type     = 'system'
+        cpu      = [Notch2.Sys]::CpuPercent()
+        ramUsed  = [math]::Round($mem[0] / 1GB, 1)
+        ramTotal = [math]::Round($mem[1] / 1GB, 1)
+        gpu      = $script:gpu
+        battery  = $(if ($pow[0] -le 100) { @{ pct = $pow[0]; plugged = [bool]$pow[1]; charging = [bool]$pow[2] } })
+    }
+}
+
+$deviceTimer = New-Object System.Windows.Threading.DispatcherTimer
+$deviceTimer.Interval = [TimeSpan]::FromMilliseconds($DEVICE_MS)
+$deviceTimer.Add_Tick({
+    try {
+        $script:deviceTick++
+        Update-Gpu
+        Send-System
+        Send-Controls -Full:($script:deviceTick % $SLOW_EVERY -eq 0)
+    } catch { Write-NotchLog "Controles: $_" }
+})
+
+# Pouco depois de uma ação (rádio, script): relê para a interface mostrar o estado real
+$deviceSoon = New-Object System.Windows.Threading.DispatcherTimer
+$deviceSoon.Interval = [TimeSpan]::FromMilliseconds(700)
+$deviceSoon.Add_Tick({ $deviceSoon.Stop(); try { Send-Controls -Full } catch {} })
+
+# Scripts rodando (modo Avell / Modo Jogo): avisa a interface quando terminam
+$scriptWatch = New-Object System.Windows.Threading.DispatcherTimer
+$scriptWatch.Interval = [TimeSpan]::FromMilliseconds(500)
+$scriptWatch.Add_Tick({
+    if ((Test-Running $script:avellProc) -or (Test-Running $script:gameProc)) { return }
+    $scriptWatch.Stop()
+    $script:avellProc = $null; $script:gameProc = $null
+    try { Send-Controls } catch {}
+})
+
+function Set-DeviceWatch([bool]$on) {
+    if (-not $on) { $deviceTimer.Stop(); return }
+    Initialize-Radios
+    [void][Notch2.Sys]::CpuPercent()   # marca o ponto de partida do uso de CPU
+    Update-Gpu
+    Send-Controls -Full
+    Send-System
+    $script:deviceTick = 0
+    $deviceTimer.Start()
+}
+
+function Start-NoteScript($file, [string[]]$arguments = @()) {
+    $path = Join-Path $SCRIPTS $file
+    if (-not (Test-Path $path)) { Write-NotchLog "Script não encontrado: $path"; return $null }
+    $proc = Start-Process powershell -WindowStyle Hidden -PassThru -ArgumentList (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$path`"") + $arguments)
+    $scriptWatch.Start()
+    $proc
+}
+
+# Ações dos controles (valores conferidos aqui; a interface não manda comando livre)
+function Invoke-DeviceAction($msg) {
+    switch ($msg.type) {
+        'brightness' { Set-Brightness ([int]$msg.value) }
+        'volume'     { try { [Notch2.Audio]::SetVolume([int]$msg.value); if ([Notch2.Audio]::GetMute()) { [Notch2.Audio]::SetMute($false) } } catch { Write-NotchLog "Volume: $_" } }
+        'mute'       { try { [Notch2.Audio]::SetMute([bool]$msg.on) } catch { Write-NotchLog "Mudo: $_" }; Send-Controls }
+        'radio' {
+            $r = if ($script:radios) { $script:radios[$(if ($msg.kind -eq 'bluetooth') { 'Bluetooth' } else { 'WiFi' })] }
+            if ($r) {
+                $state = if ($msg.on) { [Windows.Devices.Radios.RadioState]::On } else { [Windows.Devices.Radios.RadioState]::Off }
+                try { [void]$r.SetStateAsync($state) } catch { Write-NotchLog "Rádio $($msg.kind): $_" }
+                $deviceSoon.Stop(); $deviceSoon.Start()
+            }
+        }
+        'gameMode' {
+            if (Test-Running $script:gameProc) { return }
+            $script:gameProc = Start-NoteScript $(if ($msg.on) { 'modo-jogo.ps1' } else { 'modo-normal.ps1' })
+            Send-Controls
+        }
+        'avell' {
+            if ((Test-Running $script:avellProc) -or $msg.mode -notin @('Office', 'Balance', 'Turbo')) { return }
+            $script:avellProc = Start-NoteScript 'avell-modo.ps1' @('-Modo', $msg.mode)
+            Send-Controls
+        }
+        'launch' {
+            if ($msg.target -eq 'lock') { Start-Process rundll32.exe 'user32.dll,LockWorkStation'; return }
+            $target = $LAUNCH[[string]$msg.target]
+            if ($target) { try { Start-Process $target } catch { Write-NotchLog "Abrir $($msg.target): $_" } }
+        }
+    }
+}
+
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
+#                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | launch
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
@@ -437,6 +703,8 @@ function Invoke-UiMessage($json) {
         'focus'      { Set-ProjectFocus $msg.project }
         'media'      { Invoke-MediaAction $msg.id $msg.action }
         'mediaFocus' { Set-MediaFocus $msg.id }
+        'deviceWatch' { Set-DeviceWatch ([bool]$msg.on) }
+        { $_ -in 'brightness', 'volume', 'mute', 'radio', 'gameMode', 'avell', 'launch' } { Invoke-DeviceAction $msg }
         'quit'       { $win.Close() }
     }
 }
@@ -477,7 +745,8 @@ $win.Add_Loaded({
     $mediaTimer.Start()
 })
 $win.Add_Closed({
-    $claudeTimer.Stop(); $heartbeatTimer.Stop(); $mediaTimer.Stop()
+    $claudeTimer.Stop(); $heartbeatTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $scriptWatch.Stop()
+    if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }
     Remove-Item $HEARTBEAT -ErrorAction SilentlyContinue   # hook para de esperar clique e volta ao terminal
     try { $wv.Dispose() } catch {}
     $mutex.ReleaseMutex()

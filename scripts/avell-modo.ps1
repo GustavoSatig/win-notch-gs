@@ -140,6 +140,10 @@ $texto = Achar $NOME_MODO[$Modo]
 if (-not $texto) { Log "Nao achei '$($NOME_MODO[$Modo])'. Rode com -Listar para diagnostico."; Fechar-App; exit 1 }
 $caixa = $WALKER.GetPreviousSibling($texto)
 if (-not $caixa -or $caixa.Current.ControlType.ProgrammaticName -ne 'ControlType.Image') { $caixa = $texto }   # sem imagem: clica no proprio texto
-if (Clicar $caixa) { Log "Avell: $($NOME_MODO[$Modo]) ativado." } else { Log "Nao consegui clicar em '$($NOME_MODO[$Modo])'." }
+if (Clicar $caixa) {
+    Log "Avell: $($NOME_MODO[$Modo]) ativado."
+    # Guarda o modo atual (o notch le esse arquivo para mostrar qual esta ativo)
+    Set-Content -Path (Join-Path $PASTA 'avell-modo.txt') -Value $Modo -Encoding ascii
+} else { Log "Nao consegui clicar em '$($NOME_MODO[$Modo])'." }
 Start-Sleep -Milliseconds 700
 Fechar-App

@@ -38,3 +38,7 @@
 - **Notch 2.0 — Fase 3 (mídia)**: card de mídia no painel e mini capa no notch fechado
   - Só leitura do WinRT de mídia (mesmas chamadas do v0.6) + botões tocar/pausar/próxima/anterior; nada instalado, nada no sistema
   → desfazer: voltar `notch2/` para a versão anterior
+- **Notch 2.0 — Fase 4 (controles + sistema)**: aba "Note" com brilho, volume, Wi-Fi, Bluetooth, Modo Jogo, modo Avell, CPU/RAM/GPU/bateria e atalhos
+  - `scripts/avell-modo.ps1` passa a gravar o modo aplicado em `%LOCALAPPDATA%\gustavo-notch\avell-modo.txt` (só leitura pelo notch)
+  - Nada instalado, nada no registro; as ações usam as mesmas chamadas do Windows que o v0.6
+  → desfazer: voltar `notch2/` e `scripts/avell-modo.ps1` para o commit anterior e apagar `avell-modo.txt`

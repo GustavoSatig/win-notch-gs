@@ -1,0 +1,240 @@
+import type { ReactNode } from 'react'
+import {
+  Activity,
+  Battery,
+  BatteryCharging,
+  Bluetooth,
+  BluetoothOff,
+  Cpu,
+  Gamepad2,
+  Gauge,
+  Layers,
+  Leaf,
+  LoaderCircle,
+  Lock,
+  MemoryStick,
+  Plug,
+  Scissors,
+  Settings,
+  Sun,
+  Volume1,
+  Volume2,
+  VolumeX,
+  Wifi,
+  WifiOff,
+  Zap,
+} from 'lucide-react'
+import { Slider } from './slider'
+import { usageColor, type AvellMode, type DeviceControls, type LaunchTarget, type RadioKind, type SystemStats } from '../lib/device'
+
+export interface DeviceActions {
+  brightness: (value: number) => void
+  volume: (value: number) => void
+  mute: (on: boolean) => void
+  radio: (kind: RadioKind, on: boolean) => void
+  gameMode: (on: boolean) => void
+  avell: (mode: AvellMode) => void
+  launch: (target: LaunchTarget) => void
+}
+
+// Aba "Note": controles à esquerda, números do sistema e atalhos à direita
+export function DevicePanel({ controls, system, actions }: { controls: DeviceControls | null; system: SystemStats | null; actions: DeviceActions }) {
+  return (
+    <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] gap-3">
+      <ControlsCard controls={controls} actions={actions} />
+      <SystemCard system={system} onLaunch={actions.launch} />
+    </div>
+  )
+}
+
+function ControlsCard({ controls, actions }: { controls: DeviceControls | null; actions: DeviceActions }) {
+  const c = controls
+  const volume = c?.volume ?? null
+  const VolumeIcon = c?.muted ? VolumeX : volume !== null && volume < 50 ? Volume1 : Volume2
+
+  return (
+    <section className="card flex min-w-0 flex-col justify-between gap-2.5 py-3">
+      <div className="flex flex-col gap-1.5">
+        <Slider value={c?.brightness ?? null} label="Brilho" icon={<Sun size={16} />} iconTitle="Brilho da tela" onChange={actions.brightness} />
+        <Slider
+          value={volume}
+          label={c?.muted ? 'Mudo' : 'Volume'}
+          icon={<VolumeIcon size={16} />}
+          iconTitle={c?.muted ? 'Tirar do mudo' : 'Mudo'}
+          onIconClick={() => actions.mute(!c?.muted)}
+          onChange={actions.volume}
+          dimmed={c?.muted}
+        />
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        <Tile
+          on={Boolean(c?.wifi.on)}
+          disabled={!c?.wifi.available}
+          icon={c?.wifi.on ? <Wifi size={16} /> : <WifiOff size={16} />}
+          label="Wi-Fi"
+          detail={c?.wifi.on ? (c.wifi.name ?? 'Ligado') : 'Desligado'}
+          onClick={() => c && actions.radio('wifi', !c.wifi.on)}
+        />
+        <Tile
+          on={Boolean(c?.bluetooth.on)}
+          disabled={!c?.bluetooth.available}
+          icon={c?.bluetooth.on ? <Bluetooth size={16} /> : <BluetoothOff size={16} />}
+          label="Bluetooth"
+          detail={c?.bluetooth.on ? 'Ligado' : 'Desligado'}
+          onClick={() => c && actions.radio('bluetooth', !c.bluetooth.on)}
+        />
+        <Tile
+          on={Boolean(c?.gameMode.on)}
+          disabled={!c || c.gameMode.busy}
+          busy={c?.gameMode.busy}
+          icon={<Gamepad2 size={16} />}
+          label="Modo Jogo"
+          detail={c?.gameMode.busy ? 'Trocando…' : c?.gameMode.on ? 'Ativo' : 'Desligado'}
+          onClick={() => c && actions.gameMode(!c.gameMode.on)}
+        />
+      </div>
+
+      <AvellModes mode={c?.avell.mode ?? null} busy={Boolean(c?.avell.busy || c?.gameMode.busy)} onPick={actions.avell} disabled={!c} />
+    </section>
+  )
+}
+
+interface TileProps {
+  on: boolean
+  disabled?: boolean
+  busy?: boolean
+  icon: ReactNode
+  label: string
+  detail: string
+  onClick: () => void
+}
+
+// Botão liga/desliga: aceso (branco) quando ligado
+function Tile({ on, disabled, busy, icon, label, detail, onClick }: TileProps) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      title={`${label}: ${detail}`}
+      className={`flex h-[50px] min-w-0 items-center gap-2 rounded-2xl px-2.5 text-left transition disabled:cursor-default disabled:opacity-45 ${
+        on ? 'bg-white/90 text-black enabled:hover:bg-white' : 'bg-white/[0.06] text-white/85 enabled:hover:bg-white/[0.11]'
+      }`}
+    >
+      <span className="shrink-0">{busy ? <LoaderCircle size={16} className="animate-spin" /> : icon}</span>
+      <span className="min-w-0">
+        <span className="block truncate text-[12px] leading-tight font-semibold">{label}</span>
+        <span className={`block truncate text-[10.5px] leading-tight ${on ? 'text-black/55' : 'text-white/40'}`}>{detail}</span>
+      </span>
+    </button>
+  )
+}
+
+const AVELL: { mode: AvellMode; label: string; icon: ReactNode }[] = [
+  { mode: 'Office', label: 'Office', icon: <Leaf size={13} /> },
+  { mode: 'Balance', label: 'Balance', icon: <Gauge size={13} /> },
+  { mode: 'Turbo', label: 'Turbo', icon: <Zap size={13} /> },
+]
+
+// Modo de desempenho da Avell (o script abre o app da Avell por uns segundos para trocar)
+function AvellModes({ mode, busy, disabled, onPick }: { mode: AvellMode | null; busy: boolean; disabled: boolean; onPick: (mode: AvellMode) => void }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className="w-[62px] shrink-0 text-[11px] leading-tight text-white/45">{busy ? 'Trocando…' : 'Modo Avell'}</span>
+      <div className="flex flex-1 gap-1 rounded-full bg-white/[0.06] p-1" title={busy ? 'O app da Avell abre rapidinho para trocar o modo' : undefined}>
+        {AVELL.map((a) => {
+          const active = a.mode === mode
+          return (
+            <button
+              key={a.mode}
+              type="button"
+              disabled={disabled || busy}
+              onClick={() => onPick(a.mode)}
+              className={`flex h-7 flex-1 items-center justify-center gap-1.5 rounded-full text-[11.5px] font-semibold transition disabled:cursor-default ${
+                active ? 'bg-white/90 text-black' : 'text-white/60 enabled:hover:bg-white/10 enabled:hover:text-white'
+              } ${busy && !active ? 'opacity-50' : ''}`}
+            >
+              {a.icon}
+              {a.label}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+const SHORTCUTS: { target: LaunchTarget; title: string; icon: ReactNode }[] = [
+  { target: 'avell', title: 'Avell Custom Control', icon: <Zap size={15} /> },
+  { target: 'settings', title: 'Configurações', icon: <Settings size={15} /> },
+  { target: 'taskmgr', title: 'Gerenciador de Tarefas', icon: <Activity size={15} /> },
+  { target: 'snip', title: 'Captura de tela', icon: <Scissors size={15} /> },
+  { target: 'lock', title: 'Bloquear o note', icon: <Lock size={15} /> },
+]
+
+function SystemCard({ system, onLaunch }: { system: SystemStats | null; onLaunch: (target: LaunchTarget) => void }) {
+  const s = system
+  const gpu = s?.gpu
+  const bat = s?.battery
+  const BatIcon = bat?.charging ? BatteryCharging : bat?.plugged ? Plug : Battery
+
+  return (
+    <section className="card flex min-w-0 flex-col gap-2.5 py-3">
+      <div className="flex flex-1 flex-col justify-around">
+        <Stat icon={<Cpu size={13} />} label="CPU" pct={s?.cpu} value={s ? `${s.cpu}%` : '–'} />
+        <Stat
+          icon={<MemoryStick size={13} />}
+          label="RAM"
+          pct={s ? (s.ramUsed / s.ramTotal) * 100 : undefined}
+          value={s ? `${s.ramUsed.toFixed(1)} / ${Math.round(s.ramTotal)} GB` : '–'}
+        />
+        <Stat icon={<Gauge size={13} />} label="GPU" pct={gpu?.use} value={gpu ? `${gpu.use}% · ${gpu.temp}°C` : s ? 'n/d' : '–'} />
+        <Stat
+          icon={<Layers size={13} />}
+          label="VRAM"
+          pct={gpu ? (gpu.memUsed / gpu.memTotal) * 100 : undefined}
+          value={gpu ? `${(gpu.memUsed / 1024).toFixed(1)} / ${Math.round(gpu.memTotal / 1024)} GB` : s ? 'n/d' : '–'}
+        />
+        <Stat
+          icon={<BatIcon size={13} />}
+          label="Bateria"
+          pct={bat?.pct}
+          color={bat ? (bat.pct < 20 ? '#F87171' : '#34D399') : undefined}
+          value={bat ? `${bat.pct}%${bat.charging ? ' · carregando' : bat.plugged ? ' · na tomada' : ''}` : s ? 'sem bateria' : '–'}
+        />
+      </div>
+      <div className="flex justify-between gap-1">
+        {SHORTCUTS.map((sc) => (
+          <button
+            key={sc.target}
+            type="button"
+            title={sc.title}
+            onClick={() => onLaunch(sc.target)}
+            className="grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white"
+          >
+            {sc.icon}
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+// Linha do sistema: ícone, nome, barra fina colorida pelo uso e valor
+function Stat({ icon, label, pct, value, color }: { icon: ReactNode; label: string; pct?: number; value: string; color?: string }) {
+  const width = pct === undefined ? 0 : Math.max(2, Math.min(100, pct))
+  return (
+    <div className="grid grid-cols-[14px_52px_1fr_auto] items-center gap-2 text-[11.5px]">
+      <span className="text-white/45">{icon}</span>
+      <span className="font-medium text-white/70">{label}</span>
+      <div className="h-1 overflow-hidden rounded-full bg-white/10">
+        <div
+          className="h-full rounded-full transition-[width] duration-700 ease-out"
+          style={{ width: `${width}%`, background: color ?? (pct === undefined ? 'transparent' : usageColor(pct)) }}
+        />
+      </div>
+      <span className="min-w-[78px] text-right font-medium text-white/80 tabular-nums">{value}</span>
+    </div>
+  )
+}

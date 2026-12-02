@@ -1,6 +1,7 @@
 // Ponte com o host (PowerShell + WebView2): mensagens JSON nos dois sentidos
 import type { RawRequest, RawSession } from './claude'
 import type { MediaAction, MediaSession } from './media'
+import type { AvellMode, DeviceControls, LaunchTarget, RadioKind, SystemStats } from './device'
 
 // UI -> host: window.chrome.webview.postMessage(obj)
 // host -> UI: CoreWebView2.PostWebMessageAsJson(json) -> evento 'message' com o objeto em event.data
@@ -13,6 +14,8 @@ export type HostMessage =
   | { type: 'pointer'; inside: boolean }
   | { type: 'media'; sessions: MediaSession[] }
   | { type: 'image'; key: string; data: string }
+  | ({ type: 'controls' } & DeviceControls)
+  | ({ type: 'system' } & SystemStats)
 
 export type UiMessage =
   | { type: 'ready' }
@@ -24,6 +27,14 @@ export type UiMessage =
   | { type: 'focus'; project: string }
   | { type: 'media'; id: string; action: MediaAction }
   | { type: 'mediaFocus'; id: string }
+  | { type: 'deviceWatch'; on: boolean }
+  | { type: 'brightness'; value: number }
+  | { type: 'volume'; value: number }
+  | { type: 'mute'; on: boolean }
+  | { type: 'radio'; kind: RadioKind; on: boolean }
+  | { type: 'gameMode'; on: boolean }
+  | { type: 'avell'; mode: AvellMode }
+  | { type: 'launch'; target: LaunchTarget }
   | { type: 'quit' }
 
 interface WebViewBridge {

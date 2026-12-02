@@ -60,7 +60,7 @@ Limites: visual travado (WPF em PowerShell), código num arquivo só de ~700 lin
 - Parado: CPU **0,02%**; leitura dos arquivos dos hooks a cada 400 ms só compara nome + data (lê só quando muda)
 - ⚠️ A doc não diz se o diálogo do terminal aparece enquanto o hook `PermissionRequest` espera → confirmar no teste real
 
-## Status (02/12/2026) — Fase 3 (mídia) ✅ (falta o Gustavo testar)
+## Status (02/12/2026) — Fase 3 (mídia) ✅ (testado pelo Gustavo)
 - Host lê as sessões de mídia do Windows (WinRT) a cada 1,5 s e só manda para a interface quando algo muda (até 3 sessões, tocando primeiro)
 - Capa: lida por reflexão (`AsStreamForRead`), porque no PowerShell 5.1 o stream chega como `__ComObject` cru (era o bug de capa do v0.6)
 - Sem capa → ícone do app (extraído do exe em 256 px); sem nenhum dos dois → ícone de música. Imagens vão uma vez só, por chave
@@ -69,6 +69,18 @@ Limites: visual travado (WPF em PowerShell), código num arquivo só de ~700 lin
 - Fechado com algo tocando: mini capa/ícone ao lado da hora (pílula 176 px)
 - Parado: CPU **0,04%** com live do Opera GX tocando
 - Medir CPU: esperar uns 30 s depois de abrir/passar o mouse (senão entra a inicialização/animação na conta); para ver o que o renderer faz, `--remote-debugging-port` só em localhost + `Performance.getMetrics` via CDP
+
+## Status (02/12/2026) — Fase 4 (controles + sistema) ✅ (falta o Gustavo testar)
+- Painel aberto com abas: **Agora** (Claude, mídia, relógio, mascote) | **Note** (controles e sistema). Avisos do Claude sempre abrem na aba Agora
+- Controles: brilho e volume em barras de arrastar (clique, arrasto, rodinha ou setas; ícone do volume = mudo), Wi-Fi (mostra a rede), Bluetooth, Modo Jogo, modo Avell (Office / Balance / Turbo)
+- Sistema: CPU, RAM, GPU (uso + temperatura), VRAM, bateria (na tomada / carregando) + atalhos (Avell, Configurações, Gerenciador de Tarefas, Captura, Bloquear)
+- Host só lê com a aba Note na tela (mensagem `deviceWatch`), a cada 2 s; brilho e nome do Wi-Fi a cada 6 s (são lentos: ~150 ms)
+- Volume pelo **Core Audio** (Add-Type em memória): valor real e mudo, sem o aviso do Windows na tela (o v0.6 usava teclas de mídia)
+- CPU por `GetSystemTimes` (o contador de desempenho do v0.6 leva **5,4 s** para iniciar e travaria a janela); RAM e bateria também por P/Invoke
+- `nvidia-smi` roda sem travar: dispara numa leitura e lê o resultado na seguinte
+- Modo Avell e Modo Jogo rodam os scripts de `scripts/` (o app da Avell abre por uns segundos para trocar); `avell-modo.ps1` agora grava o modo atual em `%LOCALAPPDATA%\gustavo-notch\avell-modo.txt`
+- Atalhos e scripts: a interface só manda nomes; o host confere numa lista fixa (nada de comando livre)
+- Parado (fechado): CPU **0,01%**, nenhum `nvidia-smi` sobrando
 
 ## Como rodar
 ```powershell
@@ -79,6 +91,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File notch2\h
 Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-Dev` (e `-DevTools` para inspecionar).
 
 ## Próximos passos
-1. Controles do note (modos Avell, brilho, volume, Wi-Fi, Bluetooth, Modo Jogo) e Sistema (CPU, RAM, GPU, bateria)
-2. Iniciar com o Windows no lugar do v0.6 e Modo Jogo pausando tudo (sem avisos durante o jogo)
-3. Extras vistos na TwoCode: som/notificação do Windows quando termina, timer de foco
+1. Iniciar com o Windows no lugar do v0.6 e Modo Jogo pausando tudo (sem avisos durante o jogo)
+2. Extras vistos na TwoCode: som/notificação do Windows quando termina, timer de foco

@@ -1,0 +1,12 @@
+// Humores do mascote: cada um tem cor própria, usada também no brilho da borda do notch
+export type Mood = 'idle' | 'working' | 'waiting' | 'done' | 'sleepy'
+
+export const MOODS: Record<Mood, { label: string; color: string }> = {
+  idle: { label: 'De boa', color: '#8B7CFF' },
+  working: { label: 'Focado', color: '#F5A524' },
+  waiting: { label: 'Curioso', color: '#38BDF8' },
+  done: { label: 'Feliz', color: '#34D399' },
+  sleepy: { label: 'Com sono', color: '#7C8AA5' },
+}
+
+export const MOOD_ORDER: Mood[] = ['idle', 'working', 'waiting', 'done', 'sleepy']

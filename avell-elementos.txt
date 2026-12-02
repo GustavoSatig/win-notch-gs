@@ -1,0 +1,43 @@
+﻿Window                       | Avell Custom Control
+MenuBar                      | System
+MenuItem                     | System
+Button                       | Minimize Avell Custom Control
+Button                       | Restore Avell Custom Control
+Button                       | Close Avell Custom Control
+Window                       | Avell Custom Control
+Image                        | 
+Pane                         | 
+Window                       | 
+Image                        | 
+Text                         | Home
+Text                         | Performance
+List                         | 
+ListItem                     | Mode Selecting
+Image                        | 
+Custom                       | Fan Settings
+ListItem                     | SPC Settings
+Image                        | 
+Custom                       | Gaming Profiles Binding
+Custom                       | Liquid Cooling System Control
+Text                         | Mode Selecting
+Text                         | 
+Pane                         | 
+Image                        | 
+Text                         | Office Mode
+Text                         | Quiet and comfortable environment
+Image                        | 
+Text                         | Game Mode
+Text                         | The system will automatically manage the fan speeds to properly cool your computer.  This mode is recommended. Fan speed is not allow adjustable.
+Image                        | 
+Text                         | Turbo Mode
+Text                         | Choose the best performance for our gaming scenario.
+Image                        | 
+Image                        | 
+Image                        | 
+Image                        | 
+Text                         | Custom mode setting
+Text                         | Customize the best performance for your gaming scenario.
+ComboBox                     | 
+Edit                         | Customize
+Button                       | OK
+Pane                         | 

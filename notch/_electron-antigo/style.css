@@ -1,0 +1,59 @@
+/* Visual do notch: pilula preta no topo, estilo Dynamic Island */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: transparent;
+  font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
+  color: #f2f2f2;
+  display: flex;
+  justify-content: center;
+  user-select: none;
+  overflow: hidden;
+}
+
+/* Pilula fechada: pequena e colada no topo */
+#pilula {
+  margin-top: 6px;
+  width: 190px;
+  height: 34px;
+  background: #000;
+  border-radius: 20px;
+  overflow: hidden;
+  transition: width .25s ease, height .25s ease, border-radius .25s ease;
+  box-shadow: 0 4px 18px rgba(0,0,0,.35);
+}
+
+/* Pilula aberta: maior, mostra os detalhes */
+#pilula.aberta {
+  width: 420px;
+  height: 140px;
+  border-radius: 26px;
+}
+
+.compacto {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.sep { width: 4px; height: 4px; border-radius: 50%; background: #555; }
+
+.expandido { padding: 6px 22px; opacity: 0; transition: opacity .2s; }
+#pilula.aberta .expandido { opacity: 1; }
+
+.linha {
+  display: grid;
+  grid-template-columns: 40px 1fr 70px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  margin: 10px 0;
+}
+.linha b { text-align: right; }
+
+/* Barra de uso: fundo cinza, preenchimento verde -> vermelho conforme o uso */
+.barra { height: 6px; background: #222; border-radius: 3px; overflow: hidden; }
+.barra i { display: block; height: 100%; width: 0; background: #34d399; transition: width .4s, background .4s; }

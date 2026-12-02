@@ -1,0 +1,46 @@
+# CLAUDE.md — note-setup
+
+Projeto para deixar o notebook do Gustavo redondo: notch de dados, touchpad, controle pelo celular, performance e (depois) taskbar.
+O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.0** → `NOTCH2.md`. O histórico do que já foi feito fica em `LOG.md`.
+
+## A máquina
+- **Avell A65 ION** (chassi Uniwill) — i9-12900HX, RTX 4060 Laptop, Intel UHD, 32 GB RAM, SSD 512 GB (~110 GB livres)
+- **Windows 11 Pro, build 26300 (Insider Experimental)** — usuário `Gustavo Satig`, conta Microsoft, único admin
+- Touchpad **Precision** (I2C HID) — gestos nativos e apps de 3 dedos funcionam
+- Wi-Fi Intel AX201 (driver 24.80.0.2), Ethernet Realtek 2.5GbE
+- Painel do fabricante: **Avell Custom Control** (perfis de energia, ventoinha, Win Key Lock, limite de carga)
+- Bateria com ~66% de saúde — note vive na tomada
+- Stack dev instalada: Node 24, OpenJDK 17, Docker Desktop, WSL, Android Studio, Git, GitHub CLI, VS Code
+- Apps do dia a dia: Opera GX, Discord, Steam, CS2 (FACEIT / Gamers Club), Spotify, Razer Synapse, Notion
+
+## Lições aprendidas (importante)
+- **Smart App Control está LIGADO e vai continuar.** Ele bloqueia exe/dll **sem assinatura** (inclusive módulos nativos `.node` do npm).
+  - ❌ Electron: bloqueado (ffmpeg.dll, vk_swiftshader.dll, extract-zip nativo). Dynamic Island (Tauri, sem assinatura): bloqueado.
+  - ✅ Funciona: PowerShell (scripts .ps1), WPF, WinRT pelo PowerShell, UI Automation, Node.js (exe assinado) rodando JS puro, `Add-Type` com P/Invoke (compila em memória).
+  - ✅ WebView2 **confirmado** (02/12): host PowerShell + WPF + DLLs do SDK assinadas → Notch 2.0 em `notch2/`.
+  - ✅ Vite 8 (rolldown) e Tailwind 4 (oxide) rodam: os binários nativos deles passaram no SAC.
+  - WinRT (mídia etc.) só no **Windows PowerShell 5.1** (`powershell.exe`); no pwsh 7 os tipos WinRT não carregam. Capa de mídia: stream vem como `__ComObject` → chamar `AsStreamForRead` por reflexão.
+  - Sempre conferir com `Get-AuthenticodeSignature` antes de depender de qualquer DLL/exe novo.
+- Avell: `scripts/avell-modo.ps1 -Modo Office|Balance|Turbo` funciona (UI Automation + clique no quadradinho). "Balance" = "Game Mode" no app. App abre na última tela visitada.
+- Hooks do Claude Code instalados via `notch/claude/instalar-hooks.js` → `notch/claude/hook.js` grava estado em `%LOCALAPPDATA%\gustavo-notch\claude\<sessao>.json`. Testado e funcionando (aviso "terminou" com resumo).
+- Rede do apto atual é compartilhada do prédio: perfil Público, nada de abrir porta.
+- Tela do note é **2560x1600 a 240 Hz, escala 150%**. Animação CSS em loop = 240 quadros/s → notch fechado não anima em loop.
+- Print de tela para conferir UI: `CopyFromScreen` em bitmap **24 bits** (em 32 bits vem alfa lixo e aparecem "contornos brancos" falsos).
+- Build Insider: encostar o mouse no topo central da tela abre um seletor de janelas do Windows (não é do notch).
+- Processos abertos pelo terminal do Claude morrem quando o Gustavo fecha os terminais. Para deixar o notch rodando: `Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '...' }`.
+- `notch/claude/hook.js` roda em **toda** sessão do Claude Code (inclusive esta): mudou o hook → testar antes com eventos simulados numa pasta temporária (`LOCALAPPDATA` trocado).
+
+## Regras
+1. **Não desinstalar nada sem perguntar.** O Gustavo pediu explicitamente para não remover apps. Prefira desligar/desativar.
+2. **Tudo reversível.** Antes de mexer em sistema: `Checkpoint-Computer`. Anote em `LOG.md` o que mudou e como desfazer.
+3. **Instalar só via `winget install --id <id> -e`.** Confirme o id com `winget search` antes. Nada de instalador baixado de site aleatório.
+4. **Firewall:** o note às vezes fica em rede compartilhada de prédio (perfil Público). **Nunca liberar porta de entrada no perfil Public.** Regras novas: perfil Private, ou restritas à interface do Tailscale.
+5. **Comandos de admin:** avise antes, um bloco por vez, e explique em 1 linha o que faz.
+6. **Comentários em scripts/configs:** objetivos, diretos e simples, em português — o que faz, o que significa, variáveis usadas. Sem histórico, sem "de onde veio".
+7. Performance de jogo (CS2) só se testa **em casa, no cabo**. Fora de casa, não mexa em nada de rede para jogo.
+8. Ao terminar cada fase: marque no `PLAN.md`, registre no `LOG.md` e peça para o Gustavo testar.
+
+## Como executar
+Siga `PLAN.md` fase por fase, na ordem. Antes de cada fase, mostre o que vai fazer e espere o ok.
+Scripts prontos ficam em `scripts/`, configs em `configs/`.
+Rodar script: `powershell -ExecutionPolicy Bypass -File .\scripts\<nome>.ps1`

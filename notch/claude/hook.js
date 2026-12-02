@@ -1,0 +1,240 @@
+// Hook do Claude Code para o notch: grava o estado de cada sessão num .json
+// e, no PermissionRequest, espera a resposta dada no Notch 2.0 (Permitir / Negar / Terminal)
+// Uso (no ~/.claude/settings.json): node hook.js <Evento>   (o evento também vem no stdin: hook_event_name)
+// Entrada: JSON do Claude Code pelo stdin (session_id, cwd, tool_name, tool_input, message, last_assistant_message...)
+// Saída: %LOCALAPPDATA%\gustavo-notch\claude\<session_id>.json
+//   estado: trabalhando | esperando | pronto   (SessionEnd apaga o arquivo)
+//   projeto, mensagem, resumo, atualizado      (também lidos pelo notch v0.6)
+//   prompt, inicio, fim, ferramentas, atividade { tipo, texto, arquivo, comando, diff { removido[], adicionado[] } }
+// Permissão: grava claude\pedidos\<id>.json e espera claude\respostas\<id>.json ({ decisao: permitir | negar | terminal })
+//   só espera se o Notch 2.0 estiver aberto (notch2.vivo atualizado nos últimos 15 s); sem resposta = pergunta no terminal
+// Regra: nunca atrapalhar o Claude Code — qualquer erro é engolido
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+
+const INICIO = Date.now();
+const BASE = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'gustavo-notch');
+const PASTA = path.join(BASE, 'claude');
+const PEDIDOS = path.join(PASTA, 'pedidos');
+const RESPOSTAS = path.join(PASTA, 'respostas');
+const VIVO = path.join(BASE, 'notch2.vivo');      // o Notch 2.0 atualiza a cada 5 s
+const ESPERA_MAX_MS = 5 * 60 * 1000;               // tempo máximo esperando o clique no notch
+const LEGADO = { trabalhando: 'UserPromptSubmit', esperando: 'Notification', pronto: 'Stop', fim: 'SessionEnd' }; // argumentos antigos
+
+// Espera sem gastar CPU (o hook é um processo curto, pode bloquear)
+function dormir(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
+
+function corta(texto, max) {
+  const t = String(texto ?? '').replace(/\s+/g, ' ').trim();
+  return t.length > max ? t.slice(0, max - 1) + '…' : t;
+}
+
+// Primeiras linhas de um trecho de código, sem a indentação em comum (para o diff do notch)
+function linhas(texto, max, largura = 110) {
+  const todas = String(texto ?? '').replace(/\t/g, '  ').split(/\r?\n/);
+  const usadas = todas.filter((l) => l.trim()).slice(0, max);
+  const recuo = Math.min(...usadas.map((l) => l.match(/^ */)[0].length), 99);
+  return usadas.map((l) => {
+    const s = l.slice(recuo).trimEnd();
+    return s.length > largura ? s.slice(0, largura - 1) + '…' : s;
+  });
+}
+
+function lerJson(arquivo) {
+  try { return JSON.parse(fs.readFileSync(arquivo, 'utf8')); } catch { return null; }
+}
+
+// Grava num .tmp e renomeia: quem lê nunca pega o arquivo pela metade
+function gravarJson(arquivo, obj) {
+  const tmp = `${arquivo}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(obj));
+  for (let i = 0; i < 6; i++) {
+    try { fs.renameSync(tmp, arquivo); return; } catch { dormir(25); }
+  }
+  fs.rmSync(tmp, { force: true });
+  fs.writeFileSync(arquivo, JSON.stringify(obj));
+}
+
+// Último texto do Claude no transcript (.jsonl), para quando o Stop não traz last_assistant_message
+function ultimaResposta(arquivo) {
+  try {
+    const tamanho = fs.statSync(arquivo).size;
+    const ler = Math.min(tamanho, 200000);
+    const buf = Buffer.alloc(ler);
+    const fd = fs.openSync(arquivo, 'r');
+    fs.readSync(fd, buf, 0, ler, tamanho - ler);
+    fs.closeSync(fd);
+    for (const l of buf.toString('utf8').split('\n').reverse()) {
+      let item;
+      try { item = JSON.parse(l); } catch { continue; }
+      if (item.type !== 'assistant') continue;
+      const partes = (item.message && item.message.content) || [];
+      const texto = (Array.isArray(partes) ? partes : [partes]).filter((p) => p && p.type === 'text').map((p) => p.text).join(' ');
+      if (texto.trim()) return texto;
+    }
+  } catch { /* sem transcript: sem resumo */ }
+  return '';
+}
+
+const nomeArquivo = (p) => (p ? path.basename(String(p)) : '');
+
+// O que a ferramenta está fazendo, em português, para o card do notch
+function atividade(ferramenta, e) {
+  switch (ferramenta) {
+    case 'Edit':
+      return { tipo: 'editar', texto: `Editando ${nomeArquivo(e.file_path)}`, arquivo: nomeArquivo(e.file_path), diff: { removido: linhas(e.old_string, 4), adicionado: linhas(e.new_string, 4) } };
+    case 'MultiEdit': {
+      const primeira = (e.edits || [])[0] || {};
+      return { tipo: 'editar', texto: `Editando ${nomeArquivo(e.file_path)}`, arquivo: nomeArquivo(e.file_path), diff: { removido: linhas(primeira.old_string, 4), adicionado: linhas(primeira.new_string, 4) } };
+    }
+    case 'Write':
+      return { tipo: 'escrever', texto: `Criando ${nomeArquivo(e.file_path)}`, arquivo: nomeArquivo(e.file_path), diff: { removido: [], adicionado: linhas(e.content, 6) } };
+    case 'NotebookEdit':
+      return { tipo: 'editar', texto: `Editando ${nomeArquivo(e.notebook_path)}`, arquivo: nomeArquivo(e.notebook_path) };
+    case 'Bash':
+    case 'PowerShell':
+      return { tipo: 'comando', texto: e.description ? corta(e.description, 80) : 'Rodando comando', comando: corta(e.command, 220) };
+    case 'Read':
+      return { tipo: 'ler', texto: `Lendo ${nomeArquivo(e.file_path)}`, arquivo: nomeArquivo(e.file_path) };
+    case 'Grep':
+    case 'Glob':
+      return { tipo: 'buscar', texto: `Procurando ${corta(e.pattern, 50)}` };
+    case 'WebFetch': {
+      let site = '';
+      try { site = new URL(e.url).hostname; } catch { site = corta(e.url, 50); }
+      return { tipo: 'web', texto: `Abrindo ${site}` };
+    }
+    case 'WebSearch':
+      return { tipo: 'web', texto: `Pesquisando ${corta(e.query, 50)}` };
+    case 'Agent':
+    case 'Task':
+      return { tipo: 'agente', texto: `Agente: ${corta(e.description, 60)}` };
+    case 'TodoWrite':
+      return { tipo: 'planejar', texto: 'Atualizando a lista de tarefas' };
+    default:
+      return { tipo: 'outro', texto: `Usando ${String(ferramenta || '').startsWith('mcp__') ? String(ferramenta).split('__')[1] : ferramenta}` };
+  }
+}
+
+// Texto do pedido de permissão (o que o Claude quer fazer)
+function descreverPedido(ferramenta, e) {
+  const a = atividade(ferramenta, e);
+  if (a.comando) return { titulo: a.texto, alvo: a.comando, tipo: a.tipo };
+  if (a.arquivo) return { titulo: a.texto, alvo: a.arquivo, tipo: a.tipo, diff: a.diff };
+  if (ferramenta === 'WebFetch') return { titulo: a.texto, alvo: corta(e.url, 200), tipo: a.tipo };
+  return { titulo: a.texto, alvo: corta(JSON.stringify(e), 200), tipo: a.tipo };
+}
+
+function notchAberto() {
+  try { return Date.now() - fs.statSync(VIVO).mtimeMs < 15000; } catch { return false; }
+}
+
+// PermissionRequest: cria o pedido e espera o clique no notch
+function pedirPermissao(dados, arquivoSessao, sessao) {
+  if (!notchAberto()) return;
+  const id = `${sessao.id.slice(0, 8)}-${Date.now().toString(36)}`;
+  const pedido = path.join(PEDIDOS, `${id}.json`);
+  const resposta = path.join(RESPOSTAS, `${id}.json`);
+  fs.mkdirSync(PEDIDOS, { recursive: true });
+  fs.mkdirSync(RESPOSTAS, { recursive: true });
+  gravarJson(pedido, {
+    id, sessao: sessao.id, projeto: sessao.projeto, ferramenta: dados.tool_name,
+    ...descreverPedido(dados.tool_name, dados.tool_input || {}), criado: new Date().toISOString()
+  });
+
+  let decisao = '';
+  try {
+    const limite = Date.now() + ESPERA_MAX_MS;
+    while (Date.now() < limite) {
+      const r = lerJson(resposta);
+      if (r) { decisao = r.decisao; break; }
+      if (!notchAberto()) break;
+      // Respondido por fora (terminal): a sessão saiu do "esperando"
+      const atual = lerJson(arquivoSessao);
+      if (atual && atual.estado !== 'esperando') break;
+      dormir(250);
+    }
+  } finally {
+    fs.rmSync(pedido, { force: true });
+    fs.rmSync(resposta, { force: true });
+  }
+
+  if (decisao === 'permitir' || decisao === 'negar') {
+    gravarJson(arquivoSessao, { ...sessao, estado: 'trabalhando', mensagem: '', atualizado: new Date().toISOString() });
+    const decision = decisao === 'permitir'
+      ? { behavior: 'allow' }
+      : { behavior: 'deny', message: 'O Gustavo negou pelo notch.' };
+    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } }));
+  }
+  // "terminal" ou sem resposta: sem saída -> o Claude Code pergunta normalmente
+}
+
+function processar(dados) {
+  const evento = dados.hook_event_name || LEGADO[process.argv[2]] || process.argv[2] || 'Stop';
+  const id = String(dados.session_id || 'sem-id').replace(/[^\w-]/g, '');
+  const arquivo = path.join(PASTA, `${id}.json`);
+  fs.mkdirSync(PASTA, { recursive: true });
+
+  if (evento === 'SessionEnd') { fs.rmSync(arquivo, { force: true }); return; }
+
+  const atual = lerJson(arquivo) || {};
+  // PreToolUse roda em segundo plano: se chegou atrasado, não sobrescreve algo mais novo
+  if (evento === 'PreToolUse' && atual.atualizado && Date.parse(atual.atualizado) > INICIO) return;
+
+  const agora = new Date().toISOString();
+  const s = {
+    estado: 'pronto', mensagem: '', resumo: '', prompt: '', ferramentas: 0, atividade: null,
+    ...atual,
+    id,
+    projeto: dados.cwd ? path.basename(dados.cwd) : atual.projeto || '',
+    cwd: dados.cwd || atual.cwd || '',
+    atualizado: agora
+  };
+
+  switch (evento) {
+    case 'SessionStart':
+      if (dados.source === 'compact') return;   // compactação no meio do trabalho: não muda o estado
+      Object.assign(s, { estado: 'pronto', mensagem: '', resumo: '', prompt: '', ferramentas: 0, atividade: null });
+      break;
+    case 'UserPromptSubmit':
+      Object.assign(s, { estado: 'trabalhando', prompt: corta(dados.prompt, 160), inicio: agora, fim: null, ferramentas: 0, mensagem: '', resumo: '', atividade: { tipo: 'pensar', texto: 'Pensando…' } });
+      break;
+    case 'PreToolUse':
+      Object.assign(s, { estado: 'trabalhando', mensagem: '', ferramentas: (atual.ferramentas || 0) + 1, atividade: atividade(dados.tool_name, dados.tool_input || {}) });
+      break;
+    case 'PostToolUse':
+      Object.assign(s, { estado: 'trabalhando', mensagem: '' });
+      break;
+    case 'Notification': {
+      // Só os avisos em que o Claude espera você; idle_prompt (parado há 60 s) e afins não mudam nada
+      const tipo = dados.notification_type || '';
+      const esperando = ['', 'permission_prompt', 'elicitation_dialog', 'elicitation_url_dialog', 'agent_needs_input'];
+      if (!esperando.includes(tipo)) return;
+      Object.assign(s, { estado: 'esperando', mensagem: corta(dados.message, 160) });
+      break;
+    }
+    case 'PermissionRequest':
+      Object.assign(s, { estado: 'esperando', mensagem: `Quer permissão: ${descreverPedido(dados.tool_name, dados.tool_input || {}).titulo}` });
+      break;
+    case 'Stop':
+      Object.assign(s, {
+        estado: 'pronto', mensagem: '', fim: agora, atividade: null,
+        resumo: corta(dados.last_assistant_message || (dados.transcript_path ? ultimaResposta(dados.transcript_path) : ''), 220)
+      });
+      break;
+    default:
+      return;
+  }
+
+  gravarJson(arquivo, s);
+  if (evento === 'PermissionRequest') pedirPermissao(dados, arquivo, s);
+}
+
+let entrada = '';
+process.stdin.on('data', (parte) => (entrada += parte));
+process.stdin.on('end', () => {
+  let dados = {};
+  try { dados = JSON.parse(entrada || '{}'); } catch { /* entrada inválida */ }
+  try { processar(dados); } catch { /* nunca atrapalha o Claude Code */ }
+});

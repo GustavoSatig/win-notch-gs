@@ -1,0 +1,84 @@
+# NOTCH2.md — especificação do Notch 2.0
+
+## Objetivo
+Um notch estilo Dynamic Island no topo da tela, **moderno, fluido e bonito**, que funciona como **central de controle do note**
+e mostra o que importa: Claude Code, música, sistema, jogos. Leve o bastante para nunca atrapalhar FPS.
+
+## Notch antigo (v0.6, `notch/notch.ps1`)
+PowerShell + WPF. Funciona: pílula no topo, abas Agora/Controles/Sistema, mídia (várias sessões), sessões do Claude Code via hooks,
+mini agente (aviso quando Claude termina/pede algo), brilho, volume, Wi-Fi, Bluetooth, modos da Avell, Modo Jogo, CPU/RAM/GPU/bateria.
+Limites: visual travado (WPF em PowerShell), código num arquivo só de ~700 linhas, capa de álbum não carrega (ver notch.log).
+**Usar como referência de funcionalidade e das chamadas de sistema que já funcionam** (WinRT de mídia, rádios, brilho, nvidia-smi, Avell).
+
+## Arquitetura proposta
+- **Janela:** PowerShell + WPF host transparente, sempre no topo, sem foco, cliques atravessam áreas vazias
+- **Interface:** **WebView2** (SDK `Microsoft.Web.WebView2` do NuGet — conferir assinatura das DLLs) carregando um app **React + Vite** buildado (arquivos estáticos)
+  - fundo transparente no WebView2 (`DefaultBackgroundColor` transparente)
+  - animações (ex.: framer-motion), blur/vidro, gradientes
+- **Ponte sistema ↔ interface:** PowerShell expõe ações (mídia, brilho, Avell, Claude, etc.) via `postMessage`/`WebMessageReceived` em JSON
+- **Módulos (plugins):** cada integração numa pasta, com `manifest` + código; liga/desliga na tela de configurações
+- **Configuração:** `notch-config.json` (já existe com `modoJogo`) + aba de configurações no próprio notch
+- **Leveza:** meta < 1% CPU parado, < 200 MB RAM; nada atualiza com o notch fechado além do necessário; pausa total no Modo Jogo
+
+## Módulos desejados (prioridade)
+1. **Claude Code** — sessões, estado, resumo, aviso (mini agente), idealmente aprovar/negar permissão pelo notch
+2. **Mídia** — Spotify + navegador (Kick/YouTube), capa, controles; ícone do app quando não há capa (nada de letra)
+3. **Controles do note** — modos Avell (Office/Game/Turbo), brilho, volume, Wi-Fi, Bluetooth, Modo Jogo
+4. **Sistema** — CPU, RAM, GPU, temperatura, bateria
+5. **Configurações** — o que fechar no Modo Jogo, módulos ligados, aparência
+6. Futuro: GitHub (`gh`), FACEIT/CS2, Discord, agenda, timer/pomodoro, clipboard, notas rápidas, celular (KDE Connect)
+
+## Visual
+- Gustavo quer: "pica e moderno", cor **não tão preta**, **borda bonita**, notch **pequeno e calmo** fechado, status rápido (música, Claude)
+- **Referência principal: TwoCode** (twocode.nl, vídeo em `Downloads\robo-demo.mp4`), "Dynamic Island" para Windows com mascote:
+  - Fechado: pílula preta mínima colada no topo, só o mascote; **brilho da borda na cor do estado** (laranja trabalhando, verde pronto, azul parado)
+  - Pedido de permissão: a pílula vira barra larga `Allow: git push origin main?` com botões Allow/Deny
+  - Aberto: barra de ícones + grade de cards: card grande do Claude (projeto, ação atual, **diff ao vivo**, "Done" + resumo, 1/2 sessões), cards de Spotify, timer de foco, relógio, configurações
+  - Mascote com humores (feliz, curioso, focado, piscando, sono, tonto) que reage ao estado
+  - ⚠️ O mascote deles (Robo) é personagem deles → o nosso é **próprio** (bichinho escuro com orelhas, olhos e contorno na cor do humor)
+- Também citado: NotchiDex (gato em pixel art no notch) — "notchpixel" não foi achado, confirmar link com o Gustavo
+
+## Status (02/12/2026) — Fase 1 (prova de conceito) ✅
+`notch2/`: host `host/notch2.ps1` (PowerShell + WPF + WebView2) + interface `ui/` (React 19 + Vite 8 + Tailwind 4 + Motion).
+- SAC deixou rodar: DLLs do WebView2 SDK assinadas pela Microsoft; binários nativos do Vite 8 (rolldown) e Tailwind 4 (oxide) também
+- Transparência por pixel: `DwmEnableBlurBehindWindow` com região vazia + `AllowsTransparency=False` (AllowsTransparency quebra o WebView2)
+- Cliques atravessam: `SetWindowRgn` com o retângulo que a interface informa (`bounds`); cresce antes de abrir, encolhe no fim da animação
+- Ponte JSON: `ready/hello`, `ping/pong` (~25 ms), `stats`, `panel` (memória Low com o notch fechado), `quit`
+- Medido parado (fechado): **CPU 0,12%** do note; RAM ~160 MB host + ~280 MB WebView2 (working set). Meta de 200 MB não é realista com WebView2 → rever meta
+- Tela é **240 Hz**: animação em loop = 240 quadros/s. Regra: fechado não anima em loop (piscada do mascote é JS, ~150 ms)
+
+## Status (02/12/2026) — Fase 2 (módulo Claude Code) ✅ (falta o Gustavo testar com sessão real)
+- `notch/claude/hook.js` reescrito (compatível com o v0.6): grava atividade atual (arquivo, comando, **diff do Edit/Write**), prompt, início/fim do turno; escrita atômica (.tmp + rename)
+- Hooks instalados por `instalar-hooks.js`: SessionStart, UserPromptSubmit, **PreToolUse (async)**, PostToolUse, **PermissionRequest (timeout 600 s)**, Notification (ignora `idle_prompt`), Stop (usa `last_assistant_message`), SessionEnd
+- **Permitir/Negar pelo notch:** hook grava `claude/pedidos/<id>.json` e espera `claude/respostas/<id>.json` (até 5 min)
+  - Só espera se o Notch 2.0 estiver aberto (`%LOCALAPPDATA%\gustavo-notch\notch2.vivo`, batimento a cada 5 s); senão segue o fluxo normal
+  - Botão "terminal" ou sessão andando por fora (respondeu no terminal) = hook sai sem decidir → Claude pergunta normalmente
+  - Testado de ponta a ponta: clique → host → hook → `{"decision":{"behavior":"allow"}}`
+- Interface: fechado (mascote + hora, brilho na cor do estado) | **barra de permissão** (aparece sozinha) | **aviso "terminou"** (7 s, com resumo) | painel aberto (card do Claude com diff ao vivo, várias sessões 1/2, relógio, mascote)
+- Clique no card do Claude = traz a janela do VS Code do projeto para frente
+- WebView2 às vezes perde o "mouse saiu" quando o cursor sai rápido → host confere o cursor a cada 150 ms com o painel aberto
+- Parado: CPU **0,02%**; leitura dos arquivos dos hooks a cada 400 ms só compara nome + data (lê só quando muda)
+- ⚠️ A doc não diz se o diálogo do terminal aparece enquanto o hook `PermissionRequest` espera → confirmar no teste real
+
+## Status (02/12/2026) — Fase 3 (mídia) ✅ (falta o Gustavo testar)
+- Host lê as sessões de mídia do Windows (WinRT) a cada 1,5 s e só manda para a interface quando algo muda (até 3 sessões, tocando primeiro)
+- Capa: lida por reflexão (`AsStreamForRead`), porque no PowerShell 5.1 o stream chega como `__ComObject` cru (era o bug de capa do v0.6)
+- Sem capa → ícone do app (extraído do exe em 256 px); sem nenhum dos dois → ícone de música. Imagens vão uma vez só, por chave
+- Painel: card de mídia com capa inteira (sem cortar), título em até 2 linhas, artista · app, barra de progresso (ou "Ao vivo / sem tempo"), anterior/tocar/próxima, "1/2" para trocar de mídia
+- Clique no card = traz o app para frente (Spotify na bandeja abre pelo `spotify:`)
+- Fechado com algo tocando: mini capa/ícone ao lado da hora (pílula 176 px)
+- Parado: CPU **0,04%** com live do Opera GX tocando
+- Medir CPU: esperar uns 30 s depois de abrir/passar o mouse (senão entra a inicialização/animação na conta); para ver o que o renderer faz, `--remote-debugging-port` só em localhost + `Performance.getMetrics` via CDP
+
+## Como rodar
+```powershell
+cd notch2\ui; npm install; npm run build                                   # interface -> ui\dist
+powershell -ExecutionPolicy Bypass -File notch2\host\baixar-webview2.ps1    # só na 1ª vez (DLLs -> host\lib)
+powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File notch2\host\notch2.ps1
+```
+Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-Dev` (e `-DevTools` para inspecionar).
+
+## Próximos passos
+1. Controles do note (modos Avell, brilho, volume, Wi-Fi, Bluetooth, Modo Jogo) e Sistema (CPU, RAM, GPU, bateria)
+2. Iniciar com o Windows no lugar do v0.6 e Modo Jogo pausando tudo (sem avisos durante o jogo)
+3. Extras vistos na TwoCode: som/notificação do Windows quando termina, timer de foco

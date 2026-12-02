@@ -1,0 +1,49 @@
+// Ponte com o host (PowerShell + WebView2): mensagens JSON nos dois sentidos
+import type { RawRequest, RawSession } from './claude'
+import type { MediaAction, MediaSession } from './media'
+
+// UI -> host: window.chrome.webview.postMessage(obj)
+// host -> UI: CoreWebView2.PostWebMessageAsJson(json) -> evento 'message' com o objeto em event.data
+
+export type HostMessage =
+  | { type: 'hello'; version: string; webview: string; dpi: number }
+  | { type: 'pong'; id: number }
+  | { type: 'stats'; hostMb: number; webviewMb: number }
+  | { type: 'claude'; sessions: RawSession[]; requests: RawRequest[] }
+  | { type: 'pointer'; inside: boolean }
+  | { type: 'media'; sessions: MediaSession[] }
+  | { type: 'image'; key: string; data: string }
+
+export type UiMessage =
+  | { type: 'ready' }
+  | { type: 'bounds'; x: number; y: number; w: number; h: number }
+  | { type: 'ping'; id: number }
+  | { type: 'stats' }
+  | { type: 'panel'; open: boolean }
+  | { type: 'permission'; id: string; decision: 'permitir' | 'negar' | 'terminal' }
+  | { type: 'focus'; project: string }
+  | { type: 'media'; id: string; action: MediaAction }
+  | { type: 'mediaFocus'; id: string }
+  | { type: 'quit' }
+
+interface WebViewBridge {
+  postMessage(message: unknown): void
+  addEventListener(type: 'message', listener: (event: MessageEvent) => void): void
+  removeEventListener(type: 'message', listener: (event: MessageEvent) => void): void
+}
+
+const webview = (window as unknown as { chrome?: { webview?: WebViewBridge } }).chrome?.webview
+
+// true quando roda dentro do host; false no navegador (npm run dev)
+export const isHosted = Boolean(webview)
+
+export function send(message: UiMessage) {
+  if (webview) webview.postMessage(message)
+  else if (import.meta.env.DEV) console.debug('[bridge] ->', message)
+}
+
+export function onHostMessage(listener: (message: HostMessage) => void) {
+  const handler = (event: MessageEvent) => listener(event.data as HostMessage)
+  webview?.addEventListener('message', handler)
+  return () => webview?.removeEventListener('message', handler)
+}

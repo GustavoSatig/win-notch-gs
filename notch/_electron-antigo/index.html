@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Pilula do notch: compacta por padrao, expande com o mouse em cima -->
+  <div id="pilula">
+    <div class="compacto">
+      <span id="hora">--:--</span>
+      <span class="sep"></span>
+      <span>CPU <b id="cpu">--</b>%</span>
+    </div>
+    <div class="expandido">
+      <div class="linha"><span>CPU</span><div class="barra"><i id="barra-cpu"></i></div><b id="cpu2">--%</b></div>
+      <div class="linha"><span>RAM</span><div class="barra"><i id="barra-ram"></i></div><b id="ram">-- GB</b></div>
+    </div>
+  </div>
+  <script src="renderer.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+# Dependências e builds
+node_modules/
+dist/
+
+# DLLs do WebView2 SDK (baixadas por notch2/host/baixar-webview2.ps1)
+notch2/host/lib/
+
+# Logs e temporários
+*.log
+*.tmp
+
+# Segredos e configs locais
+.env
+.env.*
+.claude/settings.local.json

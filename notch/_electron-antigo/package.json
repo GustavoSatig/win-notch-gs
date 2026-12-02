@@ -1,0 +1,13 @@
+{
+  "name": "gustavo-notch",
+  "version": "0.1.0",
+  "description": "Notch de dados do note: sistema, musica, Claude Code e Modo Jogo",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "latest"
+  }
+}

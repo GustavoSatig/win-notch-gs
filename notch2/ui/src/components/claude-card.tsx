@@ -1,0 +1,141 @@
+import { useState } from 'react'
+import { ChevronLeft, ChevronRight, CircleCheck, Hand, Loader } from 'lucide-react'
+import { DiffView } from './diff-view'
+import { PermissionActions, type PermissionDecision } from './permission-actions'
+import { formatAgo, formatDuration, type ClaudeSession, type PermissionRequest, type SessionState } from '../lib/claude'
+
+interface ClaudeCardProps {
+  sessions: ClaudeSession[]
+  requests: PermissionRequest[]
+  now: number
+  onDecide: (request: PermissionRequest, decision: PermissionDecision) => void
+  onFocus: (project: string) => void
+}
+
+const STATE_COLOR: Record<SessionState, string> = { working: '#F5A524', waiting: '#38BDF8', done: '#34D399' }
+
+// Card grande do Claude Code: uma sessão por vez (setas quando há mais de uma)
+export function ClaudeCard({ sessions, requests, now, onDecide, onFocus }: ClaudeCardProps) {
+  const [index, setIndex] = useState(0)
+
+  if (!sessions.length && !requests.length) {
+    return (
+      <section className="card flex flex-col items-center justify-center gap-1 text-center">
+        <p className="text-[13px] font-semibold text-white/80">Nenhuma sessão do Claude Code</p>
+        <p className="max-w-56 text-[11.5px] text-white/40">Quando o Claude estiver trabalhando, aparece aqui o que ele está fazendo.</p>
+      </section>
+    )
+  }
+
+  // Pedido de permissão sem sessão conhecida (raro): mostra uma sessão "fantasma" só com o pedido
+  const list: ClaudeSession[] = sessions.length
+    ? sessions
+    : [{ id: requests[0].sessionId, project: requests[0].project, state: 'waiting', message: '', summary: '', prompt: '', updatedAt: now, tools: 0 }]
+  const current = list[Math.min(index, list.length - 1)]
+  const request = requests.find((r) => r.sessionId === current.id) ?? (sessions.length ? undefined : requests[0])
+  const state: SessionState = request ? 'waiting' : current.state
+  const color = STATE_COLOR[state]
+
+  const step = (delta: number) => setIndex((i) => (Math.min(i, list.length - 1) + delta + list.length) % list.length)
+
+  return (
+    <section
+      className="card group flex min-w-0 cursor-pointer flex-col gap-2 transition hover:bg-white/[0.05]"
+      title={`Abrir ${current.project}`}
+      onClick={() => onFocus(current.project)}
+    >
+      <header className="flex items-center gap-2">
+        <span className="size-2 shrink-0 rounded-full" style={{ background: color, boxShadow: `0 0 8px ${color}` }} />
+        <span className="truncate text-[13.5px] font-semibold text-white">{current.project}</span>
+        <span className="shrink-0 text-[11.5px] text-white/35">Claude Code</span>
+        {list.length > 1 && (
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 text-[11px] text-white/45 tabular-nums" onClick={(e) => e.stopPropagation()}>
+            <button type="button" onClick={() => step(-1)} className="grid size-5 place-items-center rounded-full hover:bg-white/10 hover:text-white">
+              <ChevronLeft size={13} />
+            </button>
+            {Math.min(index, list.length - 1) + 1}/{list.length}
+            <button type="button" onClick={() => step(1)} className="grid size-5 place-items-center rounded-full hover:bg-white/10 hover:text-white">
+              <ChevronRight size={13} />
+            </button>
+          </div>
+        )}
+      </header>
+
+      <StatusLine session={current} request={request} now={now} />
+
+      <div className="min-h-0 flex-1 overflow-hidden rounded-xl bg-black/30 px-3 py-2.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.04)]">
+        <Body session={current} request={request} onDecide={onDecide} />
+      </div>
+
+      {current.prompt && (
+        <p className="truncate text-[11px] text-white/35">
+          <span className="mr-1 text-white/25">›</span>
+          {current.prompt}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function StatusLine({ session, request, now }: { session: ClaudeSession; request?: PermissionRequest; now: number }) {
+  if (request || session.state === 'waiting') {
+    return (
+      <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-sky-300">
+        <Hand size={14} />
+        Precisa de você
+      </p>
+    )
+  }
+  if (session.state === 'working') {
+    return (
+      <p className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-semibold text-amber-300">
+        <Loader size={14} className="shrink-0 animate-spin [animation-duration:1.6s]" />
+        <span className="truncate">{session.activity?.text ?? 'Trabalhando…'}</span>
+        {session.startedAt && <span className="ml-auto shrink-0 font-normal text-white/35 tabular-nums">{formatDuration(now - session.startedAt)}</span>}
+      </p>
+    )
+  }
+  const took = session.startedAt && session.finishedAt ? ` em ${formatDuration(session.finishedAt - session.startedAt)}` : ''
+  return (
+    <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-emerald-300">
+      <CircleCheck size={14} />
+      Pronto{took}
+      <span className="ml-auto font-normal text-white/35">{formatAgo(now - (session.finishedAt ?? session.updatedAt))}</span>
+    </p>
+  )
+}
+
+function Body({ session, request, onDecide }: { session: ClaudeSession; request?: PermissionRequest; onDecide: ClaudeCardProps['onDecide'] }) {
+  if (request) {
+    return (
+      <div className="flex h-full flex-col gap-2">
+        <p className="text-[12px] text-white/60">{request.title}</p>
+        {request.diff ? (
+          <DiffView file={request.target} diff={request.diff} />
+        ) : (
+          <p className="line-clamp-2 font-mono text-[12px] break-all text-white/90">{request.target}</p>
+        )}
+        <div className="mt-auto">
+          <PermissionActions size="sm" onDecide={(decision) => onDecide(request, decision)} />
+        </div>
+      </div>
+    )
+  }
+
+  if (session.state === 'working') {
+    const a = session.activity
+    if (a?.diff) return <DiffView file={a.file} diff={a.diff} />
+    if (a?.command)
+      return (
+        <p className="line-clamp-4 font-mono text-[12px] break-all text-white/85">
+          <span className="mr-1.5 text-amber-300/70 select-none">$</span>
+          {a.command}
+        </p>
+      )
+    return <p className="text-[12px] text-white/45">{session.tools ? `${session.tools} ferramentas usadas neste pedido` : 'Pensando na resposta…'}</p>
+  }
+
+  if (session.state === 'waiting') return <p className="text-[12.5px] text-white/80">{session.message || 'O Claude está esperando sua resposta.'}</p>
+
+  return <p className="line-clamp-5 text-[12.5px] leading-relaxed text-white/80">{session.summary || 'Resposta pronta.'}</p>
+}

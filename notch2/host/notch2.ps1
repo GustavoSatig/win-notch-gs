@@ -1,0 +1,486 @@
+# Notch 2.0 - host: janela transparente no topo da tela mostrando a interface React (ui\dist) num WebView2
+# Rodar:   powershell -NoProfile -ExecutionPolicy Bypass -File notch2\host\notch2.ps1
+# Opções:  -Dev       carrega do servidor do Vite (http://127.0.0.1:5173) em vez de ui\dist (rode "npm run dev" em notch2\ui)
+#          -DevTools  abre o DevTools do WebView2 e libera o menu do botão direito
+# Fechar:  botão direito no notch (ou o botão de desligar no painel aberto)
+# Log:     %LOCALAPPDATA%\gustavo-notch\notch2.log
+# Precisa: host\lib com as DLLs do WebView2 (rode host\baixar-webview2.ps1 uma vez)
+param([switch]$Dev, [switch]$DevTools)
+
+$VERSION  = '0.2.0'
+$ROOT     = Split-Path $PSScriptRoot -Parent          # pasta notch2
+$LIB      = Join-Path $PSScriptRoot 'lib'              # DLLs do WebView2 SDK
+$DIST     = Join-Path $ROOT 'ui\dist'                  # interface buildada (npm run build)
+$DATA     = Join-Path $env:LOCALAPPDATA 'gustavo-notch'
+$LOG      = Join-Path $DATA 'notch2.log'
+$WINDOW_W = 900   # largura máxima que o notch ocupa aberto (DIPs)
+$WINDOW_H = 420   # altura máxima (DIPs)
+
+New-Item -ItemType Directory -Force -Path $DATA | Out-Null
+function Write-NotchLog($msg) { try { "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $msg" | Add-Content -Path $LOG -Encoding UTF8 } catch {} }
+
+# Uma instância só
+$mutex = New-Object System.Threading.Mutex($false, 'Local\gustavo-notch2')
+if (-not $mutex.WaitOne(0)) { Write-Host 'O Notch 2.0 já está aberto.'; exit }
+
+if (-not (Test-Path (Join-Path $LIB 'Microsoft.Web.WebView2.Wpf.dll'))) {
+    Write-Host 'Faltam as DLLs do WebView2. Rode: notch2\host\baixar-webview2.ps1' -ForegroundColor Red; exit 1
+}
+if (-not $Dev -and -not (Test-Path (Join-Path $DIST 'index.html'))) {
+    Write-Host 'Interface não buildada. Rode: cd notch2\ui; npm run build' -ForegroundColor Red; exit 1
+}
+
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Drawing, System.Runtime.WindowsRuntime
+Add-Type -Path (Join-Path $LIB 'Microsoft.Web.WebView2.Core.dll')
+Add-Type -Path (Join-Path $LIB 'Microsoft.Web.WebView2.Wpf.dll')
+[Microsoft.Web.WebView2.Core.CoreWebView2Environment]::SetLoaderDllFolderPath($LIB)
+
+# Funções do Windows usadas pela janela (P/Invoke):
+# - DwmEnableBlurBehindWindow: deixa a janela transparente por pixel (alfa composto pelo DWM)
+# - DwmSetWindowAttribute: tira cantos arredondados e borda que o Windows 11 põe nas janelas
+# - Get/SetWindowLong: estilos "não rouba foco" e "fora do Alt+Tab"
+# - CreateRectRgn/SetWindowRgn: limita a área que recebe cliques (fora dela os cliques atravessam)
+# - CursorInside: posição do cursor (seguro para o "mouse saiu" que o WebView2 às vezes perde)
+# - SHDefExtractIcon: ícone grande (256 px) do .exe de um app, para mídia sem capa
+# - FindWindowContaining/FocusWindow: acha a janela pelo título (ex.: VS Code do projeto) e traz para frente
+Add-Type -Namespace Notch2 -Name Native -MemberDefinition @'
+public delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+[DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int max);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int cmd);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, int flags, IntPtr extra);
+[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SHDefExtractIcon(string file, int index, uint flags, out IntPtr large, out IntPtr small, uint size);
+[DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr icon);
+
+// Primeira janela visível cujo título contém "part"; prefere a que também contém "prefer"
+public static IntPtr FindWindowContaining(string part, string prefer) {
+    IntPtr best = IntPtr.Zero, fallback = IntPtr.Zero;
+    EnumWindows(delegate (IntPtr h, IntPtr l) {
+        if (!IsWindowVisible(h)) return true;
+        var sb = new System.Text.StringBuilder(512);
+        GetWindowText(h, sb, 512);
+        string t = sb.ToString();
+        if (t.IndexOf(part, StringComparison.OrdinalIgnoreCase) < 0) return true;
+        if (!string.IsNullOrEmpty(prefer) && t.IndexOf(prefer, StringComparison.OrdinalIgnoreCase) >= 0) { best = h; return false; }
+        if (fallback == IntPtr.Zero) fallback = h;
+        return true;
+    }, IntPtr.Zero);
+    return best != IntPtr.Zero ? best : fallback;
+}
+
+// Traz a janela para frente (o toque de Alt libera o SetForegroundWindow para um processo em segundo plano)
+public static bool FocusWindow(IntPtr h) {
+    if (h == IntPtr.Zero) return false;
+    if (IsIconic(h)) ShowWindow(h, 9);
+    keybd_event(0x12, 0, 0, IntPtr.Zero);
+    keybd_event(0x12, 0, 2, IntPtr.Zero);
+    return SetForegroundWindow(h);
+}
+[StructLayout(LayoutKind.Sequential)] public struct BLURBEHIND { public int Flags; public bool Enable; public IntPtr Region; public bool TransitionOnMaximized; }
+[DllImport("dwmapi.dll")] public static extern int DwmEnableBlurBehindWindow(IntPtr hwnd, ref BLURBEHIND bb);
+[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+[DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hwnd, int index);
+[DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr hwnd, int index, int value);
+[DllImport("gdi32.dll")] public static extern IntPtr CreateRectRgn(int x1, int y1, int x2, int y2);
+[DllImport("user32.dll")] public static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
+[StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+[StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+[DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT r);
+
+// Cursor dentro do retângulo (l,t,r,b) em pixels físicos relativos à janela?
+public static bool CursorInside(IntPtr hwnd, int l, int t, int r, int b) {
+    POINT p; RECT w;
+    if (!GetCursorPos(out p) || !GetWindowRect(hwnd, out w)) return true;
+    int x = p.X - w.Left, y = p.Y - w.Top;
+    return x >= l && x < r && y >= t && y < b;
+}
+'@
+
+# ---------- JANELA ----------
+$win = New-Object System.Windows.Window
+$win.Title = 'Notch 2.0'
+$win.WindowStyle = 'None'
+$win.ResizeMode = 'NoResize'
+$win.AllowsTransparency = $false              # transparência vem do DWM (AllowsTransparency quebra o WebView2)
+$win.Background = [System.Windows.Media.Brushes]::Transparent
+$win.Topmost = $true
+$win.ShowInTaskbar = $false
+$win.ShowActivated = $false
+$win.Width = $WINDOW_W
+$win.Height = $WINDOW_H
+$win.Left = ([System.Windows.SystemParameters]::PrimaryScreenWidth - $WINDOW_W) / 2
+$win.Top = 0
+
+$script:hwnd = [IntPtr]::Zero
+$script:hitRect = @(0, 0, 1, 1)   # área clicável atual (pixels físicos, relativa à janela)
+$script:scale = 1.0   # escala de DPI (1.25 = 125%)
+
+$win.Add_SourceInitialized({
+    try {
+        $script:hwnd = (New-Object System.Windows.Interop.WindowInteropHelper $win).Handle
+        $src = [System.Windows.Interop.HwndSource]::FromHwnd($script:hwnd)
+        $src.CompositionTarget.BackgroundColor = [System.Windows.Media.Colors]::Transparent
+        $script:scale = $src.CompositionTarget.TransformToDevice.M11
+
+        # Transparência por pixel: "blur behind" com região vazia = sem desfoque, só alfa
+        $bb = New-Object Notch2.Native+BLURBEHIND
+        $bb.Flags = 3   # ENABLE + BLURREGION
+        $bb.Enable = $true
+        $bb.Region = [Notch2.Native]::CreateRectRgn(0, 0, -1, -1)
+        [void][Notch2.Native]::DwmEnableBlurBehindWindow($script:hwnd, [ref]$bb)
+
+        $noRound = 1; [void][Notch2.Native]::DwmSetWindowAttribute($script:hwnd, 33, [ref]$noRound, 4)      # 33 = cantos: não arredondar
+        $noBorder = -2; [void][Notch2.Native]::DwmSetWindowAttribute($script:hwnd, 34, [ref]$noBorder, 4)   # 34 = cor da borda: nenhuma
+
+        $ex = [Notch2.Native]::GetWindowLong($script:hwnd, -20)                                           # -20 = estilos estendidos
+        [void][Notch2.Native]::SetWindowLong($script:hwnd, -20, ($ex -bor 0x08000000 -bor 0x80))         # NOACTIVATE + TOOLWINDOW
+
+        Set-HitRegion 0 0 1 1   # até a interface avisar o tamanho, quase nada recebe clique
+    } catch { Write-NotchLog "SourceInitialized: $_" }
+})
+
+# Área clicável em px de CSS (= DIPs) -> pixels físicos
+function Set-HitRegion([double]$x, [double]$y, [double]$w, [double]$h) {
+    if ($script:hwnd -eq [IntPtr]::Zero) { return }
+    $s = $script:scale
+    $script:hitRect = @([int]($x * $s), [int]($y * $s), [int](($x + $w) * $s), [int](($y + $h) * $s))
+    $rgn = [Notch2.Native]::CreateRectRgn($script:hitRect[0], $script:hitRect[1], $script:hitRect[2], $script:hitRect[3])
+    [void][Notch2.Native]::SetWindowRgn($script:hwnd, $rgn, $true)   # o Windows passa a ser dono da região
+}
+
+# ---------- WEBVIEW2 ----------
+$wv = New-Object Microsoft.Web.WebView2.Wpf.WebView2
+$wv.DefaultBackgroundColor = [System.Drawing.Color]::Transparent
+$props = New-Object Microsoft.Web.WebView2.Wpf.CoreWebView2CreationProperties
+$props.UserDataFolder = Join-Path $DATA 'webview2'
+$wv.CreationProperties = $props
+$win.Content = $wv
+
+$script:core = $null
+
+function Send-ToUi($obj) {
+    if ($script:core) { $script:core.PostWebMessageAsJson(($obj | ConvertTo-Json -Compress -Depth 5)) }
+}
+
+# RAM (MB) do próprio host e dos processos do WebView2 (navegador + filhos)
+function Get-MemoryStats {
+    $hostMb = [math]::Round((Get-Process -Id $PID).WorkingSet64 / 1MB)
+    $webMb = 0
+    try {
+        $browserId = $script:core.BrowserProcessId
+        $ids = @($browserId) + @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$browserId" | ForEach-Object ProcessId)
+        $webMb = [math]::Round((Get-Process -Id $ids -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB)
+    } catch { Write-NotchLog "Memória WebView2: $_" }
+    @{ hostMb = $hostMb; webviewMb = $webMb }
+}
+
+# Com o painel aberto, confere o cursor a cada 150 ms: se saiu da área e o WebView2 não percebeu, avisa a interface
+$pointerTimer = New-Object System.Windows.Threading.DispatcherTimer
+$pointerTimer.Interval = [TimeSpan]::FromMilliseconds(150)
+$script:pointerInside = $true
+$pointerTimer.Add_Tick({
+    $r = $script:hitRect
+    $inside = [Notch2.Native]::CursorInside($script:hwnd, $r[0], $r[1], $r[2], $r[3])
+    if ($script:pointerInside -and -not $inside) { Send-ToUi @{ type = 'pointer'; inside = $false } }   # só quando sai
+    $script:pointerInside = $inside
+})
+
+# Painel aberto: memória normal; fechado: pede ao WebView2 para liberar memória
+function Set-PanelOpen([bool]$open) {
+    if ($open) { $script:pointerInside = $true; $pointerTimer.Start() } else { $pointerTimer.Stop() }
+    try {
+        $script:core.MemoryUsageTargetLevel = if ($open) { [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Normal } else { [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Low }
+    } catch { Write-NotchLog "Nível de memória: $_" }
+}
+
+# ---------- MÍDIA ----------
+# Sessões de mídia do Windows (Spotify, navegador...): título, artista, capa, tocando/pausado, posição
+# Capas e ícones vão uma vez só para a interface (mensagem "image" com chave); a lista de mídias só leva as chaves
+$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+$null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
+$MEDIA_INTERVAL_MS = 1500   # leitura das sessões de mídia
+$MAX_MEDIA         = 3      # no máximo 3 mídias (tocando primeiro)
+
+$asTaskMethod = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+})[0]
+# O PS 5.1 recebe o stream da capa como __ComObject sem métodos: AsStreamForRead por reflexão resolve a interface
+$asStreamForRead = [System.IO.WindowsRuntimeStreamExtensions].GetMethod('AsStreamForRead', [Type[]]@([Windows.Storage.Streams.IInputStream]))
+
+# Espera uma operação assíncrona do Windows (máx. $ms) e devolve o resultado ($null se demorar)
+function Wait-WinRt($operation, [Type]$type, [int]$ms = 1500) {
+    $task = $asTaskMethod.MakeGenericMethod($type).Invoke($null, @($operation))
+    if ($task.Wait($ms)) { $task.Result }
+}
+
+$script:mediaManager = $null
+try {
+    $script:mediaManager = Wait-WinRt ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) `
+        ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]) 3000
+} catch { Write-NotchLog "Mídia indisponível: $_" }
+
+$script:mediaSessions = @{}   # id do app -> sessão (para os botões)
+$script:imageCache    = @{}   # chave -> $true (já mandada) | $false (sem imagem)
+$script:mediaSignature = ''
+
+# Nome amigável e nome do processo a partir do id do app (AUMID)
+function Get-MediaApp($aumid) {
+    switch -Regex ($aumid) {
+        'spotify'               { return @{ name = 'Spotify'; process = 'spotify' } }
+        'opera'                 { return @{ name = 'Opera GX'; process = 'opera' } }
+        'chrome'                { return @{ name = 'Chrome'; process = 'chrome' } }
+        'msedge|MicrosoftEdge'  { return @{ name = 'Edge'; process = 'msedge' } }
+        'firefox'               { return @{ name = 'Firefox'; process = 'firefox' } }
+        'brave'                 { return @{ name = 'Brave'; process = 'brave' } }
+        'discord'               { return @{ name = 'Discord'; process = 'discord' } }
+    }
+    $n = (($aumid -split '[\\!]')[-1]) -replace '\.exe$', ''
+    @{ name = $n; process = $n }
+}
+
+# Manda uma imagem (bytes) para a interface como data URL
+function Send-Image($key, [byte[]]$bytes) {
+    $mime = if ($bytes.Length -gt 3 -and $bytes[0] -eq 0x89 -and $bytes[1] -eq 0x50) { 'image/png' } else { 'image/jpeg' }
+    $json = '{"type":"image","key":' + ($key | ConvertTo-Json) + ',"data":"data:' + $mime + ';base64,' + [Convert]::ToBase64String($bytes) + '"}'
+    if ($script:core) { $script:core.PostWebMessageAsJson($json) }
+}
+
+# Capa do álbum/vídeo: lê uma vez por música; sem miniatura ainda = tenta de novo na próxima leitura
+function Get-CoverKey($props, $id) {
+    $key = "cover:$id|$($props.Title)|$($props.Artist)"
+    if ($script:imageCache.ContainsKey($key)) { return $(if ($script:imageCache[$key]) { $key }) }
+    if (-not $props.Thumbnail) { return $null }
+    try {
+        $stream = Wait-WinRt ($props.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
+        $mem = New-Object System.IO.MemoryStream
+        $asStreamForRead.Invoke($null, @($stream)).CopyTo($mem)
+        $bytes = $mem.ToArray()
+        if ($bytes.Length -gt 0) { Send-Image $key $bytes; $script:imageCache[$key] = $true; return $key }
+    } catch { Write-NotchLog "Capa ($id): $_" }
+    $script:imageCache[$key] = $false
+    $null
+}
+
+# Ícone grande (256 px) do app, para quando não há capa
+function Get-IconKey($processName) {
+    $key = "icon:$processName"
+    if ($script:imageCache.ContainsKey($key)) { return $(if ($script:imageCache[$key]) { $key }) }
+    $ok = $false
+    try {
+        $proc = Get-Process -Name $processName -ErrorAction SilentlyContinue | Where-Object Path | Select-Object -First 1
+        if ($proc) {
+            $large = [IntPtr]::Zero; $small = [IntPtr]::Zero
+            if ([Notch2.Native]::SHDefExtractIcon($proc.Path, 0, 0, [ref]$large, [ref]$small, (256 -bor (16 -shl 16))) -eq 0 -and $large -ne [IntPtr]::Zero) {
+                $src = [System.Windows.Interop.Imaging]::CreateBitmapSourceFromHIcon($large, [System.Windows.Int32Rect]::Empty, [System.Windows.Media.Imaging.BitmapSizeOptions]::FromEmptyOptions())
+                $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
+                $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($src))
+                $mem = New-Object System.IO.MemoryStream
+                $enc.Save($mem)
+                Send-Image $key $mem.ToArray()
+                $ok = $true
+                [void][Notch2.Native]::DestroyIcon($large)
+                if ($small -ne [IntPtr]::Zero) { [void][Notch2.Native]::DestroyIcon($small) }
+            }
+        }
+    } catch { Write-NotchLog "Ícone ($processName): $_" }
+    if ($ok -or $proc) { $script:imageCache[$key] = $ok }   # app fechado: tenta de novo depois
+    if ($ok) { $key }
+}
+
+# A interface recarregou: manda as imagens de novo
+function Reset-MediaCache { $script:imageCache.Clear(); $script:mediaSignature = '' }
+
+function Update-Media {
+    if (-not $script:mediaManager) { return }
+    try {
+        $list = @()
+        $script:mediaSessions = @{}
+        foreach ($s in $script:mediaManager.GetSessions()) {
+            $id = $s.SourceAppUserModelId
+            $props = Wait-WinRt ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+            if (-not $props -or -not $props.Title) { continue }
+            $pb = $s.GetPlaybackInfo()
+            $tl = $s.GetTimelineProperties()
+            $app = Get-MediaApp $id
+            $script:mediaSessions[$id] = $s
+            $list += [ordered]@{
+                id         = $id
+                app        = $app.name
+                title      = $props.Title
+                artist     = $props.Artist
+                playing    = ([int]$pb.PlaybackStatus -eq 4)   # 4 = tocando
+                canPrev    = [bool]$pb.Controls.IsPreviousEnabled
+                canNext    = [bool]$pb.Controls.IsNextEnabled
+                position   = [math]::Round($tl.Position.TotalSeconds, 1)
+                duration   = [math]::Round($tl.EndTime.TotalSeconds, 1)
+                positionAt = $tl.LastUpdatedTime.ToUnixTimeMilliseconds()
+                cover      = Get-CoverKey $props $id
+                icon       = Get-IconKey $app.process
+            }
+        }
+        $list = @($list | Sort-Object -Property @{ Expression = { $_.playing }; Descending = $true } | Select-Object -First $MAX_MEDIA)
+        $sig = ($list | ForEach-Object { "$($_.id)|$($_.title)|$($_.artist)|$($_.playing)|$($_.duration)|$($_.positionAt)|$($_.cover)|$($_.icon)|$($_.canPrev)|$($_.canNext)" }) -join ';'
+        if ($sig -eq $script:mediaSignature) { return }
+        $script:mediaSignature = $sig
+        Send-ToUi @{ type = 'media'; sessions = $list }
+    } catch { Write-NotchLog "Mídia: $_" }
+}
+
+# Botões: play/pause, próxima, anterior; relê logo depois para a interface responder rápido
+function Invoke-MediaAction($id, $action) {
+    $s = $script:mediaSessions[$id]
+    if (-not $s) { return }
+    switch ($action) {
+        'playpause' { [void]$s.TryTogglePlayPauseAsync() }
+        'next'      { [void]$s.TrySkipNextAsync() }
+        'prev'      { [void]$s.TrySkipPreviousAsync() }
+    }
+    $mediaSoon.Stop(); $mediaSoon.Start()
+}
+
+# Clique no card de mídia: traz o app para frente (Spotify escondido na bandeja abre pelo link spotify:)
+function Set-MediaFocus($id) {
+    $app = Get-MediaApp $id
+    $proc = Get-Process -Name $app.process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+    if ($proc) { [void][Notch2.Native]::FocusWindow($proc.MainWindowHandle) }
+    elseif ($app.process -eq 'spotify') { Start-Process 'spotify:' }
+}
+
+$mediaTimer = New-Object System.Windows.Threading.DispatcherTimer
+$mediaTimer.Interval = [TimeSpan]::FromMilliseconds($MEDIA_INTERVAL_MS)
+$mediaTimer.Add_Tick({ Update-Media })
+$mediaSoon = New-Object System.Windows.Threading.DispatcherTimer
+$mediaSoon.Interval = [TimeSpan]::FromMilliseconds(350)
+$mediaSoon.Add_Tick({ $mediaSoon.Stop(); Update-Media })
+
+# ---------- CLAUDE CODE ----------
+# notch\claude\hook.js grava: claude\<sessao>.json (estado da sessão) e claude\pedidos\<id>.json (pedido de permissão)
+# O host lê quando algo muda e manda tudo para a interface; a resposta do pedido vai para claude\respostas\<id>.json
+$CLAUDE     = Join-Path $DATA 'claude'
+$REQUESTS   = Join-Path $CLAUDE 'pedidos'
+$ANSWERS    = Join-Path $CLAUDE 'respostas'
+$HEARTBEAT  = Join-Path $DATA 'notch2.vivo'   # o hook só espera clique no notch se este arquivo estiver recente
+$SESSION_MAX_AGE_H = 6                        # sessão sem atualização há mais que isso = esquecida (apaga)
+$REQUEST_MAX_AGE_M = 15                       # pedido órfão (hook morreu) = apaga
+New-Item -ItemType Directory -Force -Path $REQUESTS, $ANSWERS | Out-Null
+
+# Assinatura da pasta: nomes + horário de gravação. Só lê os arquivos quando ela muda
+function Get-ClaudeSignature {
+    $files = @([IO.Directory]::GetFiles($CLAUDE, '*.json')) + @([IO.Directory]::GetFiles($REQUESTS, '*.json'))
+    ($files | ForEach-Object { "$_|$([IO.File]::GetLastWriteTimeUtc($_).Ticks)" }) -join ';'
+}
+
+# Lê os .json válidos de uma pasta (texto cru, já conferido); apaga os velhos demais
+function Read-JsonFiles($folder, [double]$maxAgeHours) {
+    $now = [DateTime]::UtcNow
+    foreach ($f in [IO.Directory]::GetFiles($folder, '*.json')) {
+        try {
+            if (($now - [IO.File]::GetLastWriteTimeUtc($f)).TotalHours -gt $maxAgeHours) { Remove-Item $f -ErrorAction SilentlyContinue; continue }
+            $text = [IO.File]::ReadAllText($f)
+            $null = $text | ConvertFrom-Json   # descarta JSON inválido
+            $text
+        } catch {}
+    }
+}
+
+$script:claudeSignature = ''
+function Update-Claude([switch]$Force) {
+    try {
+        $sig = Get-ClaudeSignature
+        if (-not $Force -and $sig -eq $script:claudeSignature) { return }
+        $script:claudeSignature = $sig
+        $sessions = @(Read-JsonFiles $CLAUDE $SESSION_MAX_AGE_H)
+        $requests = @(Read-JsonFiles $REQUESTS ($REQUEST_MAX_AGE_M / 60))
+        # JSON montado com o texto cru dos arquivos (ConvertTo-Json do PS 5.1 estraga listas de 1 item)
+        $json = '{"type":"claude","sessions":[' + ($sessions -join ',') + '],"requests":[' + ($requests -join ',') + ']}'
+        if ($script:core) { $script:core.PostWebMessageAsJson($json) }
+    } catch { Write-NotchLog "Claude: $_" }
+}
+
+# Resposta ao pedido de permissão: permitir | negar | terminal
+function Send-PermissionAnswer($id, $decision) {
+    if ($id -notmatch '^[\w-]+$' -or $decision -notin 'permitir', 'negar', 'terminal') { return }
+    try { [IO.File]::WriteAllText((Join-Path $ANSWERS "$id.json"), (@{ decisao = $decision } | ConvertTo-Json -Compress)) }
+    catch { Write-NotchLog "Resposta de permissão: $_" }
+}
+
+# Traz para frente a janela do projeto (VS Code primeiro)
+function Set-ProjectFocus($project) {
+    if (-not $project) { return }
+    $h = [Notch2.Native]::FindWindowContaining($project, 'Visual Studio Code')
+    if (-not [Notch2.Native]::FocusWindow($h)) { Write-NotchLog "Foco: janela de '$project' não encontrada" }
+}
+
+$claudeTimer = New-Object System.Windows.Threading.DispatcherTimer
+$claudeTimer.Interval = [TimeSpan]::FromMilliseconds(400)
+$claudeTimer.Add_Tick({ Update-Claude })
+
+# Batimento: avisa ao hook.js que o notch está aberto
+$heartbeatTimer = New-Object System.Windows.Threading.DispatcherTimer
+$heartbeatTimer.Interval = [TimeSpan]::FromSeconds(5)
+$heartbeatTimer.Add_Tick({ try { [IO.File]::WriteAllText($HEARTBEAT, (Get-Date -Format o)) } catch {} })
+
+# Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
+function Invoke-UiMessage($json) {
+    try { $msg = $json | ConvertFrom-Json } catch { return }
+    switch ($msg.type) {
+        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media }
+        'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h }
+        'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
+        'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
+        'panel'      { Set-PanelOpen ([bool]$msg.open) }
+        'permission' { Send-PermissionAnswer $msg.id $msg.decision; Update-Claude -Force }
+        'focus'      { Set-ProjectFocus $msg.project }
+        'media'      { Invoke-MediaAction $msg.id $msg.action }
+        'mediaFocus' { Set-MediaFocus $msg.id }
+        'quit'       { $win.Close() }
+    }
+}
+
+$wv.Add_CoreWebView2InitializationCompleted({
+    param($sender, $e)
+    try {
+        if (-not $e.IsSuccess) { Write-NotchLog "WebView2 não iniciou: $($e.InitializationException)"; $win.Close(); return }
+        $script:core = $wv.CoreWebView2
+        $st = $script:core.Settings
+        $st.AreDevToolsEnabled = [bool]$DevTools
+        $st.AreDefaultContextMenusEnabled = [bool]$DevTools
+        $st.IsStatusBarEnabled = $false
+        $st.IsZoomControlEnabled = $false
+        $st.AreBrowserAcceleratorKeysEnabled = [bool]$DevTools
+        $st.IsSwipeNavigationEnabled = $false
+
+        $script:core.add_WebMessageReceived({ param($s, $ev) Invoke-UiMessage $ev.WebMessageAsJson })
+        $script:core.add_ProcessFailed({ param($s, $ev) Write-NotchLog "Processo do WebView2 falhou: $($ev.ProcessFailedKind)" })
+
+        if ($Dev) {
+            $script:core.Navigate('http://127.0.0.1:5173/')
+        } else {
+            # Host virtual: serve ui\dist como https://notch.local (evita limitações de file://)
+            $script:core.SetVirtualHostNameToFolderMapping('notch.local', $DIST, [Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind]::Allow)
+            $script:core.Navigate('https://notch.local/index.html')
+        }
+        if ($DevTools) { $script:core.OpenDevToolsWindow() }
+        Write-NotchLog "Iniciado v$VERSION (WebView2 $($script:core.Environment.BrowserVersionString), escala $script:scale)"
+    } catch { Write-NotchLog "Init WebView2: $_" }
+})
+
+$win.Add_Loaded({
+    try { [void]$wv.EnsureCoreWebView2Async($null) } catch { Write-NotchLog "EnsureCoreWebView2Async: $_" }
+    try { [IO.File]::WriteAllText($HEARTBEAT, (Get-Date -Format o)) } catch {}
+    $heartbeatTimer.Start()
+    $claudeTimer.Start()
+    $mediaTimer.Start()
+})
+$win.Add_Closed({
+    $claudeTimer.Stop(); $heartbeatTimer.Stop(); $mediaTimer.Stop()
+    Remove-Item $HEARTBEAT -ErrorAction SilentlyContinue   # hook para de esperar clique e volta ao terminal
+    try { $wv.Dispose() } catch {}
+    $mutex.ReleaseMutex()
+})
+
+[void]$win.ShowDialog()

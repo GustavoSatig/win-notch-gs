@@ -1,0 +1,19 @@
+# Limites do WSL2 (vale também para o Docker Desktop, que roda em cima do WSL)
+# Copiar para %USERPROFILE%\.wslconfig e rodar "wsl --shutdown" para aplicar
+
+[wsl2]
+# RAM máxima que o WSL pode usar (o note tem 32 GB; sobra o resto pro Windows e jogos)
+memory=8GB
+
+# Núcleos de CPU que o WSL pode usar (o i9-12900HX tem 24 threads)
+processors=8
+
+# Arquivo de troca do WSL
+swap=4GB
+
+[experimental]
+# Devolve ao Windows a RAM que o WSL liberou, aos poucos
+autoMemoryReclaim=gradual
+
+# Disco virtual do WSL encolhe sozinho quando arquivos são apagados
+sparseVhd=true

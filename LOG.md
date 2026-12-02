@@ -1,0 +1,40 @@
+# LOG.md — o que já foi feito e como desfazer
+
+## 01/12/2026
+- Wi-Fi caía várias vezes (9 quedas em ~45 min). Causa: driver Intel AX201 antigo (23.150) + economia de energia.
+- Atualizado via Intel DSA: Wi-Fi 24.80.0.2, Bluetooth 24.80.0.2, Intel UHD 32.0.101.7092. Quedas pararam.
+
+## 02/12/2026
+- BitLocker: chave de recuperação confirmada na conta Microsoft (aka.ms/myrecoverykey).
+- Win Key Lock desligado no Avell Custom Control.
+- `ajustes-note.ps1` (ponto de restauração "Antes dos ajustes do Claude" criado antes):
+  - Inicialização desligada: Steam, Spotify, Notion, Epic, Docker, Teams, Edge, Opera GX Assistant
+    → desfazer: Gerenciador de Tarefas → Aplicativos de inicialização → Habilitar
+  - Serviços Intel desativados: Telemetry Agent, Collector, System Usage Report, Energy Server
+    → desfazer: `Set-Service <nome> -StartupType Automatic`
+  - Tarefas da conta antiga (SID …-1001) desativadas (OneDrive x3; SoftLanding falhou por permissão, inofensiva)
+  - Firewall: Node, OpenJDK, Docker, dartvm, adb, Opera, Spotify → só perfil Private
+    → desfazer: `Set-NetFirewallRule -DisplayName "<nome>" -Profile Any`
+  - Wi-Fi: economia de energia desligada (adaptador + plano de energia)
+- Bateria: 46.740 → 30.780 mWh (~66%). Valor parado desde jul/2026 → calibrar uma vez.
+- Avell: note estava em **Office Mode** (menu da bandeja → Mode Selecting). Turbo para jogar, na tomada.
+- Touchpad (Configurações): desliga com mouse; sem "tocar duas vezes e arrastar"; 3 dedos deslizar = Nada; 4 dedos = alternar apps/área de trabalho
+  → desfazer: Configurações → Touchpad → Reset
+- Notch próprio (PowerShell + WPF) em `notch/` — Electron descartado (SAC bloqueia DLLs). v0.6: abas, mídia, Claude, controles, mini agente
+- Hooks do Claude Code instalados (`notch/claude/instalar-hooks.js`); backup: `~/.claude/settings.json.bak-2026-12-02T12-56-51-797Z`
+  → desfazer: `node notch/claude/instalar-hooks.js --remover`
+- Avell: `scripts/avell-modo.ps1 -Modo Turbo` **funcionando** (UI Automation + clique no quadradinho; Add-Type com P/Invoke passou no SAC)
+  → app abre na última tela; "Balance" = "Game Mode" no app
+- **Notch 2.0 — Fase 1 (prova de conceito)** em `notch2/`: host PowerShell + WPF + WebView2, interface React + Vite + Tailwind
+  - DLLs do WebView2 SDK 1.0.4370.26 baixadas do NuGet por `notch2/host/baixar-webview2.ps1` (confere assinatura Microsoft) → `notch2/host/lib/`
+  - Dados do WebView2 em `%LOCALAPPDATA%\gustavo-notch\webview2`, log em `%LOCALAPPDATA%\gustavo-notch\notch2.log`
+  - Nada instalado no sistema, nada no registro, não inicia com o Windows
+  → desfazer: apagar `notch2/` e `%LOCALAPPDATA%\gustavo-notch\webview2`
+- **Notch 2.0 — Fase 2 (módulo Claude Code)**: card do Claude, barra de permissão, aviso de "terminou"
+  - `notch/claude/hook.js` reescrito (continua compatível com o v0.6) e hooks reinstalados com PreToolUse e PermissionRequest
+    → backup: `~/.claude/settings.json.bak-2026-12-02T14-27-39-499Z` | desfazer só os hooks: `node notch/claude/instalar-hooks.js --remover`
+  - Pedidos/respostas de permissão em `%LOCALAPPDATA%\gustavo-notch\claude\pedidos` e `\respostas`; batimento em `notch2.vivo`
+  - Notch fechando o terminal: rodar o host por WMI (`Invoke-CimMethod Win32_Process Create`) para não morrer junto
+- **Notch 2.0 — Fase 3 (mídia)**: card de mídia no painel e mini capa no notch fechado
+  - Só leitura do WinRT de mídia (mesmas chamadas do v0.6) + botões tocar/pausar/próxima/anterior; nada instalado, nada no sistema
+  → desfazer: voltar `notch2/` para a versão anterior

@@ -1,0 +1,225 @@
+@import 'tailwindcss';
+
+/* Cor do humor: registrada para poder fazer transição suave entre cores */
+@property --mood {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #8b7cff;
+}
+
+@theme {
+  --font-sans: 'Segoe UI Variable Display', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+}
+
+/* Fundo transparente: o WebView2 mostra a área de trabalho por trás */
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: white;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Só no navegador (npm run dev sem host): papel de parede falso para ver o notch */
+body.preview {
+  background:
+    radial-gradient(1200px 600px at 30% 110%, #1d4ed8 0%, transparent 60%),
+    radial-gradient(900px 500px at 85% 20%, #4338ca 0%, transparent 55%),
+    #0b1020;
+}
+
+/* ---------- Notch ---------- */
+.notch {
+  transition: --mood 600ms ease;
+}
+
+/* Superfície: preto em cima (some na borda da tela) clareando para baixo ("não tão preto") */
+.notch-surface {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(120% 90% at 50% 120%, color-mix(in oklab, var(--mood) 10%, transparent) 0%, transparent 60%),
+    linear-gradient(180deg, #060609 0%, #111118 45%, #191923 100%);
+}
+
+/* Borda fina em degradê: invisível no topo, cor do humor embaixo */
+.notch-border {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgb(255 255 255 / 0.07) 35%,
+    color-mix(in oklab, var(--mood) 75%, transparent) 100%
+  );
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+/* Brilho em volta na cor do humor, "respirando" devagar (só opacidade: roda na GPU) */
+.notch-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    0 12px 32px -12px var(--mood),
+    0 3px 16px -6px color-mix(in oklab, var(--mood) 70%, transparent);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* Fechado: brilho parado (nada em loop = zero quadros por segundo parado) */
+.notch[data-open='true'] .notch-glow {
+  animation: notch-breathe 5s ease-in-out infinite;
+}
+
+/* Curvas invertidas nos cantos de cima, ligando o notch à borda da tela */
+.notch-shoulder {
+  position: absolute;
+  top: 0;
+}
+.notch-shoulder-left {
+  background: radial-gradient(circle at 0 100%, transparent calc(100% - 0.5px), #060609 100%);
+}
+.notch-shoulder-right {
+  background: radial-gradient(circle at 100% 100%, transparent calc(100% - 0.5px), #060609 100%);
+}
+
+/* Cartões do painel (em components: classes utilitárias podem sobrescrever) */
+@layer components {
+  .card {
+    border-radius: 18px;
+    padding: 14px;
+    background: rgb(255 255 255 / 0.035);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  }
+}
+
+@keyframes notch-breathe {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+/* ---------- Mascote ---------- */
+.mascot-float,
+.mascot-hop,
+.mascot-tilt,
+.mascot-breathe,
+.mascot-eyes,
+.mascot-scan,
+.mascot-swap,
+.mascot-z {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.mascot-float {
+  animation: mascot-float 3.6s ease-in-out infinite;
+}
+.mascot-hop {
+  transform-origin: center bottom;
+  animation: mascot-hop 1.4s cubic-bezier(0.3, 0.7, 0.4, 1) infinite;
+}
+.mascot-tilt {
+  transform-origin: center bottom;
+  animation: mascot-tilt 2.8s ease-in-out infinite;
+}
+.mascot-breathe {
+  transform-origin: center bottom;
+  animation: mascot-breathe 3.2s ease-in-out infinite;
+}
+.mascot-eyes {
+  transition: transform 70ms ease-in-out;
+}
+.mascot-scan {
+  animation: mascot-scan 2.2s ease-in-out infinite;
+}
+.mascot-swap {
+  animation: mascot-swap 260ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.mascot-z {
+  animation: mascot-z 2.6s ease-out infinite;
+  opacity: 0;
+}
+.mascot-z-late {
+  animation-delay: 1.3s;
+}
+
+@keyframes mascot-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.6px); }
+}
+@keyframes mascot-hop {
+  0%, 55%, 100% { transform: translateY(0) scale(1, 1); }
+  10% { transform: translateY(0) scale(1.06, 0.92); }
+  28% { transform: translateY(-5px) scale(0.97, 1.04); }
+  45% { transform: translateY(0) scale(1.04, 0.96); }
+}
+@keyframes mascot-tilt {
+  0%, 100% { transform: rotate(0deg); }
+  30%, 60% { transform: rotate(-8deg); }
+}
+@keyframes mascot-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.025, 0.97); }
+}
+@keyframes mascot-scan {
+  0%, 100% { transform: translateX(-2.2px); }
+  50% { transform: translateX(2.2px); }
+}
+@keyframes mascot-swap {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes mascot-z {
+  0% { transform: translate(0, 4px) scale(0.6); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translate(4px, -6px) scale(1); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notch-glow,
+  [class^='mascot-'] {
+    animation: none !important;
+  }
+}
+
+/* Botões redondos da mídia (anterior / tocar / próxima) — em components para as classes utilitárias poderem sobrescrever */
+@layer components {
+  .media-btn {
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 9999px;
+    color: rgb(255 255 255 / 0.8);
+    transition: background-color 150ms, color 150ms, transform 100ms;
+  }
+  .media-btn:hover:not(:disabled) {
+    background-color: rgb(255 255 255 / 0.15);
+    color: white;
+  }
+  .media-btn:active:not(:disabled) {
+    transform: scale(0.92);
+  }
+  .media-btn:disabled {
+    opacity: 0.3;
+  }
+}

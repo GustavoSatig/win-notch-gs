@@ -1,0 +1,219 @@
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { Power } from 'lucide-react'
+import { Mascot } from './mascot'
+import { ClaudeCard } from './claude-card'
+import { ClockCard, MascotCard } from './side-cards'
+import { MediaArt, MediaCard } from './media-card'
+import { DonePeek, PermissionPeek } from './peeks'
+import type { PermissionDecision } from './permission-actions'
+import { MOODS } from '../lib/moods'
+import { moodFor, type PermissionRequest } from '../lib/claude'
+import { onHostMessage, send } from '../lib/bridge'
+import { useClock } from '../hooks/use-clock'
+import { useClaude } from '../hooks/use-claude'
+import { useNow } from '../hooks/use-now'
+import { useMedia } from '../hooks/use-media'
+import type { MediaAction } from '../lib/media'
+
+// Modos do notch: fechado | pedido de permissão | aviso de "terminou" | painel aberto
+type Mode = 'closed' | 'permission' | 'done' | 'open'
+type SizeKey = Mode | 'closedMedia'
+
+// Tamanhos em px de CSS (o host converte para pixels físicos com a escala de DPI)
+const SIZES: Record<SizeKey, { w: number; h: number; r: number }> = {
+  closed: { w: 148, h: 34, r: 15 },
+  closedMedia: { w: 176, h: 34, r: 15 }, // fechado com música tocando (capinha ao lado da hora)
+  permission: { w: 660, h: 62, r: 24 },
+  done: { w: 460, h: 54, r: 22 },
+  open: { w: 760, h: 310, r: 30 },
+}
+const SHOULDER = 10 // curva invertida que "derrete" o notch na borda de cima da tela
+const GLOW_MARGIN = 30 // espaço do brilho em volta: entra na área clicável da janela
+const OPEN_DELAY_MS = 140
+const CLOSE_DELAY_MS = 320
+const DONE_PEEK_MS = 7000
+
+const spring = { type: 'spring', stiffness: 420, damping: 36, mass: 0.9 } as const
+
+// Avisa o host qual retângulo da janela é do notch: fora dele os cliques atravessam
+function reportBounds(w: number, h: number) {
+  const fullW = w + 2 * (SHOULDER + GLOW_MARGIN)
+  send({ type: 'bounds', x: Math.round((window.innerWidth - fullW) / 2), y: 0, w: Math.round(fullW), h: Math.round(h + GLOW_MARGIN) })
+}
+
+export function Notch() {
+  const [open, setOpen] = useState(false)
+  const [donePeek, setDonePeek] = useState<string | null>(null)
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
+  const openTimer = useRef<number | undefined>(undefined)
+  const closeTimer = useRef<number | undefined>(undefined)
+  const doneTimer = useRef<number | undefined>(undefined)
+  const lastSize = useRef(SIZES.closed)
+
+  const showDone = useCallback((sessionId: string) => {
+    window.clearTimeout(doneTimer.current)
+    setDonePeek(sessionId)
+    doneTimer.current = window.setTimeout(() => setDonePeek(null), DONE_PEEK_MS)
+  }, [])
+
+  const { sessions, requests: allRequests, tick } = useClaude(showDone)
+  const requests = allRequests.filter((r) => !answered.has(r.id))
+  const doneSession = donePeek ? sessions.find((s) => s.id === donePeek && s.state === 'done') : undefined
+  const mood = moodFor(sessions, requests, tick)
+  const clock = useClock()
+  const { sessions: media, images } = useMedia()
+  const playing = media.find((m) => m.playing)
+  const liveNow = useNow(1000, open && (sessions.some((s) => s.state === 'working') || Boolean(playing)))
+  const now = Math.max(liveNow, tick)
+
+  const mode: Mode = open ? 'open' : requests.length ? 'permission' : doneSession ? 'done' : 'closed'
+  const size = SIZES[mode === 'closed' && playing ? 'closedMedia' : mode]
+
+  useEffect(() => {
+    send({ type: 'ready' })
+    reportBounds(SIZES.closed.w, SIZES.closed.h)
+  }, [])
+
+  // Área clicável: cresce antes da animação; encolhe no fim (onAnimationComplete)
+  useEffect(() => {
+    const prev = lastSize.current
+    reportBounds(Math.max(prev.w, size.w), Math.max(prev.h, size.h))
+    lastSize.current = size
+  }, [size])
+
+  // Host ajusta a memória do WebView2 (economia com o notch fechado)
+  useEffect(() => {
+    send({ type: 'panel', open })
+  }, [open])
+
+  // Host avisa que o cursor saiu (o WebView2 às vezes perde o pointerleave quando o mouse sai rápido)
+  useEffect(
+    () =>
+      onHostMessage((message) => {
+        if (message.type !== 'pointer' || message.inside) return
+        window.clearTimeout(openTimer.current)
+        window.clearTimeout(closeTimer.current)
+        closeTimer.current = window.setTimeout(() => setOpen(false), CLOSE_DELAY_MS)
+      }),
+    [],
+  )
+
+  // Esc recolhe o notch
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const openPanel = useCallback(() => {
+    window.clearTimeout(closeTimer.current)
+    setDonePeek(null)
+    setOpen(true)
+  }, [])
+
+  const handleEnter = () => {
+    window.clearTimeout(closeTimer.current)
+    // Com pedido de permissão na tela, passar o mouse não abre o painel (dá para clicar nos botões)
+    if (mode === 'permission') return
+    openTimer.current = window.setTimeout(openPanel, OPEN_DELAY_MS)
+  }
+  const handleLeave = () => {
+    window.clearTimeout(openTimer.current)
+    closeTimer.current = window.setTimeout(() => setOpen(false), CLOSE_DELAY_MS)
+  }
+
+  const decide = useCallback((request: PermissionRequest, decision: PermissionDecision) => {
+    send({ type: 'permission', id: request.id, decision })
+    setAnswered((prev) => new Set(prev).add(request.id))
+  }, [])
+
+  const focusProject = useCallback((project: string) => send({ type: 'focus', project }), [])
+  const mediaAction = useCallback((id: string, action: MediaAction) => send({ type: 'media', id, action }), [])
+  const focusMedia = useCallback((id: string) => send({ type: 'mediaFocus', id }), [])
+
+  const time = clock.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+
+  return (
+    <div
+      className="fixed top-0 left-1/2 -translate-x-1/2 select-none"
+      style={{ paddingInline: SHOULDER }}
+      onPointerEnter={handleEnter}
+      onPointerLeave={handleLeave}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        send({ type: 'quit' })
+      }}
+    >
+      <motion.div
+        className="notch relative"
+        data-open={open}
+        style={{ '--mood': MOODS[mood].color } as CSSProperties}
+        initial={false}
+        animate={{ width: size.w, height: size.h, borderBottomLeftRadius: size.r, borderBottomRightRadius: size.r }}
+        transition={spring}
+        onAnimationComplete={() => reportBounds(lastSize.current.w, lastSize.current.h)}
+      >
+        <div className="notch-glow" />
+        <div className="notch-shoulder notch-shoulder-left" style={{ width: SHOULDER, height: SHOULDER, left: -SHOULDER }} />
+        <div className="notch-shoulder notch-shoulder-right" style={{ width: SHOULDER, height: SHOULDER, right: -SHOULDER }} />
+        <div className="notch-surface" />
+        <div className="notch-border" />
+
+        <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: 'inherit' }}>
+          <AnimatePresence initial={false} mode="popLayout">
+            <motion.div
+              key={mode}
+              className="absolute inset-0"
+              initial={{ opacity: 0, filter: 'blur(6px)', scale: 0.97 }}
+              animate={{ opacity: 1, filter: 'blur(0px)', scale: 1 }}
+              exit={{ opacity: 0, filter: 'blur(6px)', scale: 0.97 }}
+              transition={{ duration: mode === 'closed' ? 0.16 : 0.22, ease: 'easeOut' }}
+            >
+              {mode === 'closed' && (
+                <div className="flex h-full items-center justify-between pr-3.5 pl-2.5">
+                  <Mascot mood={mood} size={24} animated={false} />
+                  <div className="flex items-center gap-2">
+                    {playing && <MediaArt media={playing} images={images} size={20} radius={6} />}
+                    <span className="text-[13px] font-semibold tracking-wide text-white/90 tabular-nums">{time}</span>
+                  </div>
+                </div>
+              )}
+              {mode === 'permission' && (
+                <PermissionPeek request={requests[0]} onDecide={(d) => decide(requests[0], d)} onOpen={openPanel} />
+              )}
+              {mode === 'done' && doneSession && <DonePeek session={doneSession} onOpen={openPanel} />}
+              {mode === 'open' && (
+                <div className="flex h-full flex-col px-5 pt-3 pb-4">
+                  <header className="mb-3 flex items-center justify-between">
+                    <span className="text-[13px] font-semibold text-white/90">Notch</span>
+                    <button
+                      type="button"
+                      title="Fechar o notch"
+                      onClick={() => send({ type: 'quit' })}
+                      className="grid size-7 place-items-center rounded-full text-white/50 transition hover:bg-white/10 hover:text-white"
+                    >
+                      <Power size={15} />
+                    </button>
+                  </header>
+                  <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] gap-3">
+                    <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onFocus={focusProject} />
+                    <div className="flex min-h-0 min-w-0 flex-col gap-3">
+                      <div className="grid min-h-0 flex-1">
+                        <MediaCard sessions={media} images={images} now={now} onAction={mediaAction} onFocus={focusMedia} />
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <ClockCard now={clock} />
+                        <MascotCard mood={mood} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </motion.div>
+    </div>
+  )
+}

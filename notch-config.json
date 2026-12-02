@@ -1,0 +1,8 @@
+{
+  "modoJogo": {
+    "fecharApps": [],
+    "encerrarSegundoPlano": [],
+    "desligarWSL": false,
+    "avellTurbo": true
+  }
+}

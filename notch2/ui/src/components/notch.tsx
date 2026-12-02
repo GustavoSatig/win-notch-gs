@@ -8,6 +8,7 @@ import { MediaArt, MediaCard } from './media-card'
 import type { DeviceActions } from './device-panel'
 import { NoteTab } from './note-tab'
 import { DonePeek, PermissionPeek, QuestionPeek } from './peeks'
+import { QuickMenu } from './quick-menu'
 import type { PermissionDecision } from './permission-actions'
 import { MOODS } from '../lib/moods'
 import { formatLimitUntil, moodFor, questionPeekHeight, type PermissionRequest, type QuestionAnswers } from '../lib/claude'
@@ -20,8 +21,8 @@ import { useDevice } from '../hooks/use-device'
 import { useGameMode } from '../hooks/use-game'
 import type { MediaAction } from '../lib/media'
 
-// Modos do notch: fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" | painel aberto
-type Mode = 'closed' | 'permission' | 'question' | 'done' | 'open'
+// Modos do notch: fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" | menu do botão direito | painel aberto
+type Mode = 'closed' | 'permission' | 'question' | 'done' | 'menu' | 'open'
 // Abas do painel aberto: Agora (Claude, mídia, relógio) | Note (controles e sistema)
 type Tab = 'now' | 'device'
 const TABS: { id: Tab; label: string }[] = [
@@ -35,6 +36,7 @@ const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   permission: { w: 660, h: 62, r: 24 },
   question: { w: 680, h: 140, r: 26 }, // altura real vem de questionPeekHeight
   done: { w: 460, h: 54, r: 22 },
+  menu: { w: 500, h: 54, r: 22 },
   open: { w: 760, h: 310, r: 30 },
 }
 // Fechado cresce para caber: capinha da música e o aviso de limite (ampulheta + horário)
@@ -67,6 +69,7 @@ function reportBounds(w: number, h: number) {
 
 export function Notch() {
   const [open, setOpen] = useState(false)
+  const [menu, setMenu] = useState(false)
   const [tab, setTab] = useState<Tab>('now')
   const [donePeek, setDonePeek] = useState<string | null>(null)
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
@@ -96,7 +99,8 @@ export function Notch() {
 
   // Modo Jogo: nenhum aviso aparece sozinho (o hook manda os pedidos para o terminal)
   const asking = requests[0]?.questions
-  const mode: Mode = open ? 'open' : !game && requests.length ? (asking ? 'question' : 'permission') : !game && doneSession ? 'done' : 'closed'
+  // Pedido/pergunta do Claude tem prioridade sobre o menu (dá para responder sem fechar nada)
+  const mode: Mode = menu && !requests.length ? 'menu' : open ? 'open' : !game && requests.length ? (asking ? 'question' : 'permission') : !game && doneSession ? 'done' : 'closed'
   const closedExtra = (playing ? MEDIA_EXTRA_W : 0) + (limitLabel ? Math.round(limitExtraW(limitLabel)) : 0)
   const questionH = asking ? questionPeekHeight(asking) : 0
   const size = useMemo(() => {
@@ -129,14 +133,21 @@ export function Notch() {
         if (message.type !== 'pointer' || message.inside) return
         window.clearTimeout(openTimer.current)
         window.clearTimeout(closeTimer.current)
-        closeTimer.current = window.setTimeout(() => setOpen(false), CLOSE_DELAY_MS)
+        closeTimer.current = window.setTimeout(() => {
+          setOpen(false)
+          setMenu(false)
+        }, CLOSE_DELAY_MS)
       }),
     [],
   )
 
-  // Esc recolhe o notch
+  // Esc recolhe o notch (e fecha o menu)
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false)
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setOpen(false)
+      setMenu(false)
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
@@ -144,6 +155,7 @@ export function Notch() {
   const openPanel = useCallback(() => {
     window.clearTimeout(closeTimer.current)
     setDonePeek(null)
+    setMenu(false)
     setOpen(true)
   }, [])
   // Aberto por um aviso do Claude (permissão / terminou): vai direto para a aba Agora
@@ -155,12 +167,15 @@ export function Notch() {
   const handleEnter = () => {
     window.clearTimeout(closeTimer.current)
     // Com pedido de permissão ou pergunta na tela, passar o mouse não abre o painel (dá para clicar nos botões)
-    if (mode === 'permission' || mode === 'question') return
+    if (mode === 'permission' || mode === 'question' || mode === 'menu') return
     openTimer.current = window.setTimeout(openPanel, OPEN_DELAY_MS)
   }
   const handleLeave = () => {
     window.clearTimeout(openTimer.current)
-    closeTimer.current = window.setTimeout(() => setOpen(false), CLOSE_DELAY_MS)
+    closeTimer.current = window.setTimeout(() => {
+      setOpen(false)
+      setMenu(false)
+    }, CLOSE_DELAY_MS)
   }
 
   const decide = useCallback((request: PermissionRequest, decision: PermissionDecision) => {
@@ -205,8 +220,12 @@ export function Notch() {
       onPointerEnter={handleEnter}
       onPointerLeave={handleLeave}
       onContextMenu={(event) => {
+        // Botão direito: menu rápido (não fecha mais o notch direto)
         event.preventDefault()
-        send({ type: 'quit' })
+        window.clearTimeout(openTimer.current)
+        window.clearTimeout(closeTimer.current)
+        setOpen(false)
+        setMenu((m) => !m)
       }}
     >
       <motion.div
@@ -269,6 +288,21 @@ export function Notch() {
               {mode === 'permission' && <PermissionPeek request={requests[0]} onDecide={(d) => decide(requests[0], d)} onOpen={openNow} />}
               {mode === 'question' && (
                 <QuestionPeek key={requests[0].id} request={requests[0]} onAnswer={(a) => answer(requests[0], a)} onTerminal={() => decide(requests[0], 'terminal')} />
+              )}
+              {mode === 'menu' && (
+                <QuickMenu
+                  game={game}
+                  onGame={() => {
+                    setMenu(false)
+                    send({ type: 'gameMode', on: !game })
+                  }}
+                  onNote={() => {
+                    setTab('device')
+                    openPanel()
+                  }}
+                  onReload={() => window.location.reload()}
+                  onQuit={() => send({ type: 'quit' })}
+                />
               )}
               {mode === 'done' && doneSession && <DonePeek session={doneSession} onOpen={openNow} />}
               {mode === 'open' && (

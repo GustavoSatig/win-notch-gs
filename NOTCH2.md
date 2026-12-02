@@ -111,6 +111,10 @@ Limites: visual travado (WPF em PowerShell), código num arquivo só de ~700 lin
 - Hooks estavam duplicados no `settings.json` (`c:/` e `C:/`): o instalador agora compara o caminho sem diferenciar maiúsculas
 - Log dos pedidos de permissão em `%LOCALAPPDATA%\gustavo-notch\hook.log` (recomeça ao passar de 100 KB)
 
+## Status (02/12/2026) — Menu do botão direito ✅
+- Botão direito (mouse ou touchpad) **não fecha mais** o notch: abre um menu rápido com Modo Jogo (liga/desliga), Note (painel na aba Note), Recarregar e Fechar notch
+- Menu some com Esc, saindo com o mouse ou com outro clique direito; pedido/pergunta do Claude tem prioridade sobre ele
+
 ## Como rodar
 ```powershell
 cd notch2\ui; npm install; npm run build                                   # interface -> ui\dist

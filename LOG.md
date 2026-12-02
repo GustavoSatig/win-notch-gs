@@ -55,3 +55,4 @@
   → desfazer: voltar `notch/claude/hook.js` e `notch2/` para o commit anterior
 - Hooks reinstalados para tirar a duplicata (`c:/` e `C:/` no `settings.json`); hook grava log dos pedidos em `%LOCALAPPDATA%\gustavo-notch\hook.log`
   → backup: `~/.claude/settings.json.bak-2026-12-02T16-51-38-975Z` | desfazer só os hooks: `node notch/claude/instalar-hooks.js --remover`
+- Notch 2.0: botão direito abre menu rápido em vez de fechar o notch (só `notch2/ui`)

@@ -123,5 +123,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File notch2\h
 ```
 Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-Dev` (e `-DevTools` para inspecionar).
 
-## Próximos passos
-1. Extras vistos na TwoCode: som/notificação do Windows quando termina, timer de foco
+## Status (02/12/2026) — A. Performance ✅
+| Parado, fechado | Antes | Depois |
+| :--- | :--- | :--- |
+| CPU (host + WebView2) | 0,83% de 1 núcleo (0,04% da CPU) | 0,47% de 1 núcleo (0,02% da CPU) |
+| CPU só do host | 0,73% | 0,26% |
+| RAM (working set) | ~430 MB (host 214 + WebView2 215) | ~234 MB (host 64 + WebView2 170) |
+- O custo do host era **acordar o PowerShell** (~1 ms por tique, ~5 tiques/s), não o trabalho em si
+- Vigias em C# (`Notch2.FolderWatch` e `Notch2.StateWatch`, compilados em memória): o Windows avisa quando `claude\` ou o aviso de limite mudam; uma thread de fundo confere tela cheia e Modo Jogo a cada 1 s e grava o batimento a cada 5 s. O PowerShell só é chamado quando algo muda (`Dispatcher.BeginInvoke`). Releitura de segurança do Claude a cada 15 s
+- Mídia a cada 3 s com o notch fechado (1,5 s aberto)
+- Host devolve memória ao Windows (GC + `SetProcessWorkingSetSize`) 3 s depois de fechar o painel
+- WebView2 sem atualização de componentes, rede de fundo, sync, extensões, tradutor e autofill
+
+## Próximos passos (combinado em 02/12)
+- **B. Ajustes** (menu do botão direito → Ajustes, salvo no `notch-config.json`): tamanho P/M/G, ícones do notch fechado, fixo ou dinâmico
+- **C. Mover e arrastar**: desliza no topo; solto longe do topo vira ilha flutuante; volta e gruda no topo
+- **D. Fila de prompts**: anota prompts no notch; quando o Claude termina, mostra o próximo e copia com um clique
+- Extras vistos na TwoCode: som/notificação do Windows quando termina, timer de foco

@@ -91,6 +91,14 @@ public static bool FocusWindow(IntPtr h) {
 [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT r);
 
+// Devolve ao Windows a memória que o processo não está usando (working set; volta sob demanda)
+[DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
+[DllImport("kernel32.dll")] public static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr min, IntPtr max);
+public static void TrimMemory() {
+    GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+    SetProcessWorkingSetSize(GetCurrentProcess(), (IntPtr)(-1), (IntPtr)(-1));
+}
+
 // Cursor dentro do retângulo (l,t,r,b) em pixels físicos relativos à janela?
 public static bool CursorInside(IntPtr hwnd, int l, int t, int r, int b) {
     POINT p; RECT w;
@@ -157,6 +165,8 @@ $wv = New-Object Microsoft.Web.WebView2.Wpf.WebView2
 $wv.DefaultBackgroundColor = [System.Drawing.Color]::Transparent
 $props = New-Object Microsoft.Web.WebView2.Wpf.CoreWebView2CreationProperties
 $props.UserDataFolder = Join-Path $DATA 'webview2'
+# Desliga o que um notch local não usa: atualização de componentes, rede em segundo plano, sync, extensões, tradutor
+$props.AdditionalBrowserArguments = '--disable-background-networking --disable-component-update --disable-sync --disable-extensions --no-pings --disable-features=Translate,msSmartScreenProtection,AutofillServerCommunication,MediaRouter,OptimizationHints'
 $wv.CreationProperties = $props
 $win.Content = $wv
 
@@ -189,9 +199,18 @@ $pointerTimer.Add_Tick({
     $script:pointerInside = $inside
 })
 
-# Painel aberto: memória normal; fechado: pede ao WebView2 para liberar memória
+# Limpeza de memória do host: 3 s depois de iniciar e de fechar o painel (se continuar fechado)
+$script:panelOpen = $false
+$trimTimer = New-Object System.Windows.Threading.DispatcherTimer
+$trimTimer.Interval = [TimeSpan]::FromSeconds(3)
+$trimTimer.Add_Tick({ $trimTimer.Stop(); if (-not $script:panelOpen) { try { [Notch2.Native]::TrimMemory() } catch {} } })
+
+# Painel aberto: memória normal e mídia a cada 1,5 s; fechado: WebView2 libera memória, mídia a cada 3 s, limpa o host
 function Set-PanelOpen([bool]$open) {
-    if ($open) { $script:pointerInside = $true; $pointerTimer.Start() } else { $pointerTimer.Stop(); $deviceTimer.Stop() }
+    $script:panelOpen = $open
+    $mediaTimer.Interval = [TimeSpan]::FromMilliseconds($(if ($open) { $MEDIA_INTERVAL_MS } else { $MEDIA_CLOSED_MS }))
+    if ($open) { $script:pointerInside = $true; $pointerTimer.Start(); $trimTimer.Stop() }
+    else { $pointerTimer.Stop(); $deviceTimer.Stop(); $trimTimer.Stop(); $trimTimer.Start() }
     try {
         $script:core.MemoryUsageTargetLevel = if ($open) { [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Normal } else { [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Low }
     } catch { Write-NotchLog "Nível de memória: $_" }
@@ -202,7 +221,8 @@ function Set-PanelOpen([bool]$open) {
 # Capas e ícones vão uma vez só para a interface (mensagem "image" com chave); a lista de mídias só leva as chaves
 $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
 $null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
-$MEDIA_INTERVAL_MS = 1500   # leitura das sessões de mídia
+$MEDIA_INTERVAL_MS = 1500   # leitura das sessões de mídia com o painel aberto
+$MEDIA_CLOSED_MS   = 3000   # com o notch fechado (só a capinha da música)
 $MAX_MEDIA         = 3      # no máximo 3 mídias (tocando primeiro)
 
 $asTaskMethod = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
@@ -351,7 +371,7 @@ function Set-MediaFocus($id) {
 }
 
 $mediaTimer = New-Object System.Windows.Threading.DispatcherTimer
-$mediaTimer.Interval = [TimeSpan]::FromMilliseconds($MEDIA_INTERVAL_MS)
+$mediaTimer.Interval = [TimeSpan]::FromMilliseconds($MEDIA_CLOSED_MS)
 $mediaTimer.Add_Tick({ Update-Media })
 $mediaSoon = New-Object System.Windows.Threading.DispatcherTimer
 $mediaSoon.Interval = [TimeSpan]::FromMilliseconds(350)
@@ -429,14 +449,89 @@ function Set-ProjectFocus($project) {
     if (-not [Notch2.Native]::FocusWindow($h)) { Write-NotchLog "Foco: janela de '$project' não encontrada" }
 }
 
+# Vigias em C# (custam microssegundos e não acordam o PowerShell à toa):
+# - FolderWatch: o Windows avisa quando um arquivo muda; chama o PowerShell uma vez (junta avisos seguidos)
+# - StateWatch: thread de fundo que confere tela cheia e o arquivo do Modo Jogo a cada 1 s e grava o batimento
+#   a cada 5 s; só chama o PowerShell quando tela cheia ou Modo Jogo mudam
+# Os avisos chegam em outra thread: Dispatcher.BeginInvoke leva a chamada para a thread da janela (onde o PowerShell roda)
+Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition @'
+using System;
+using System.IO;
+using System.Threading;
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+namespace Notch2 {
+    public class FolderWatch : IDisposable {
+        private readonly FileSystemWatcher watcher;
+        private readonly Dispatcher dispatcher;
+        private readonly Action onChange;
+        private int pending;
+        public FolderWatch(string path, string filter, bool subfolders, Dispatcher dispatcher, Action onChange) {
+            this.dispatcher = dispatcher;
+            this.onChange = onChange;
+            watcher = new FileSystemWatcher(path, filter);
+            watcher.IncludeSubdirectories = subfolders;
+            watcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite;
+            watcher.Created += (s, e) => Notify(); watcher.Changed += (s, e) => Notify(); watcher.Deleted += (s, e) => Notify();
+            watcher.Renamed += (s, e) => Notify();
+            watcher.Error += (s, e) => Notify();   // estourou o buffer: relê tudo
+            watcher.EnableRaisingEvents = true;
+        }
+        // Vários avisos seguidos (gravar .tmp + renomear) viram uma chamada só, ~80 ms depois do primeiro
+        private void Notify() {
+            if (Interlocked.Exchange(ref pending, 1) == 1) return;
+            ThreadPool.QueueUserWorkItem(_ => {
+                Thread.Sleep(80);
+                Interlocked.Exchange(ref pending, 0);
+                dispatcher.BeginInvoke(onChange);
+            });
+        }
+        public void Dispose() { watcher.Dispose(); }
+    }
+
+    public class StateWatch : IDisposable {
+        [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
+        private readonly Timer timer;
+        private readonly Dispatcher dispatcher;
+        private readonly Action onChange;
+        private readonly string gameFlag, heartbeat;
+        private int ticks;
+        public bool Fullscreen { get; private set; }
+        public bool GameOn { get; private set; }
+        public StateWatch(string gameFlag, string heartbeat, Dispatcher dispatcher, Action onChange) {
+            this.gameFlag = gameFlag; this.heartbeat = heartbeat; this.dispatcher = dispatcher; this.onChange = onChange;
+            GameOn = File.Exists(gameFlag);
+            Beat();
+            timer = new Timer(_ => Tick(), null, 1000, 1000);
+        }
+        private volatile bool stopped;
+        private void Beat() { if (stopped) return; try { File.WriteAllText(heartbeat, DateTime.Now.ToString("o")); } catch { } }
+        private void Tick() {
+            if (++ticks % 5 == 0) Beat();
+            int s;
+            // 2 = app em tela cheia, 3 = jogo Direct3D em tela cheia exclusiva, 4 = modo apresentação
+            bool fs = SHQueryUserNotificationState(out s) == 0 && (s == 2 || s == 3 || s == 4);
+            bool game = File.Exists(gameFlag);
+            if (fs == Fullscreen && game == GameOn) return;
+            Fullscreen = fs; GameOn = game;
+            dispatcher.BeginInvoke(onChange);
+        }
+        // Para o timer e espera a volta que estiver rodando (para o batimento não ser regravado depois de apagado)
+        public void Dispose() {
+            stopped = true;
+            using (var done = new ManualResetEvent(false)) { if (timer.Dispose(done)) done.WaitOne(500); }
+        }
+    }
+}
+'@
+
+# Relê ao mudar algo em claude\ (sessões, pedidos) ou no aviso de limite
+# A cada 15 s relê mesmo assim (apaga sessões e pedidos velhos, que somem sem gravar nada)
 $claudeTimer = New-Object System.Windows.Threading.DispatcherTimer
-$claudeTimer.Interval = [TimeSpan]::FromMilliseconds(400)
+$claudeTimer.Interval = [TimeSpan]::FromSeconds(15)
 $claudeTimer.Add_Tick({ Update-Claude })
 
-# Batimento: avisa ao hook.js que o notch está aberto
-$heartbeatTimer = New-Object System.Windows.Threading.DispatcherTimer
-$heartbeatTimer.Interval = [TimeSpan]::FromSeconds(5)
-$heartbeatTimer.Add_Tick({ try { [IO.File]::WriteAllText($HEARTBEAT, (Get-Date -Format o)) } catch {} })
+#   (o batimento que avisa ao hook.js que o notch está aberto é gravado pelo StateWatch a cada 5 s)
 
 # ---------- CONTROLES DO NOTE E SISTEMA ----------
 # Só lê enquanto a aba "Note" está na tela (mensagem deviceWatch); fechado não custa nada
@@ -511,14 +606,6 @@ namespace Notch2 {
             return new int[] { s.BatteryLifePercent, s.ACLineStatus == 1 ? 1 : 0, (s.BatteryFlag & 8) != 0 ? 1 : 0 };
         }
 
-        [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
-        // true quando um app em tela cheia (jogo, vídeo, apresentação) está na frente
-        // 2 = app em tela cheia, 3 = jogo Direct3D em tela cheia exclusiva, 4 = modo apresentação
-        public static bool FullscreenApp() {
-            int s;
-            if (SHQueryUserNotificationState(out s) != 0) return false;
-            return s == 2 || s == 3 || s == 4;
-        }
     }
 }
 '@
@@ -811,16 +898,14 @@ function Save-GameConfig($msg) {
     } catch { Write-NotchLog "Config do Modo Jogo: $_" }
 }
 
-# A cada 1 s: Modo Jogo ligou/desligou? App em tela cheia na frente?
+# Modo Jogo ligou/desligou? App em tela cheia na frente? (chamado pelo StateWatch só quando muda)
 $script:gameOn = $null
 $script:fullscreen = $false
-$gameTimer = New-Object System.Windows.Threading.DispatcherTimer
-$gameTimer.Interval = [TimeSpan]::FromSeconds(1)
-$gameTimer.Add_Tick({
+function Update-ScreenState {
     try {
-        $on = Test-Path $GAME_FLAG
+        $on = $script:stateWatch.GameOn
         if ($on -ne $script:gameOn) { $script:gameOn = $on; Send-ToUi @{ type = 'game'; on = $on } }
-        $fs = [Notch2.Sys]::FullscreenApp()
+        $fs = $script:stateWatch.Fullscreen
         if ($fs -ne $script:fullscreen) {
             $script:fullscreen = $fs
             if ($fs) {
@@ -832,7 +917,7 @@ $gameTimer.Add_Tick({
             Write-NotchLog "Tela cheia: $fs"
         }
     } catch { Write-NotchLog "Modo Jogo / tela cheia: $_" }
-})
+}
 
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
 #                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | launch
@@ -840,7 +925,7 @@ $gameTimer.Add_Tick({
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
-        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null }
+        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
@@ -869,6 +954,8 @@ $wv.Add_CoreWebView2InitializationCompleted({
         $st.IsZoomControlEnabled = $false
         $st.AreBrowserAcceleratorKeysEnabled = [bool]$DevTools
         $st.IsSwipeNavigationEnabled = $false
+        $st.IsPasswordAutosaveEnabled = $false
+        $st.IsGeneralAutofillEnabled = $false
 
         $script:core.add_WebMessageReceived({ param($s, $ev) Invoke-UiMessage $ev.WebMessageAsJson })
         $script:core.add_ProcessFailed({ param($s, $ev) Write-NotchLog "Processo do WebView2 falhou: $($ev.ProcessFailedKind)" })
@@ -887,14 +974,18 @@ $wv.Add_CoreWebView2InitializationCompleted({
 
 $win.Add_Loaded({
     try { [void]$wv.EnsureCoreWebView2Async($null) } catch { Write-NotchLog "EnsureCoreWebView2Async: $_" }
-    try { [IO.File]::WriteAllText($HEARTBEAT, (Get-Date -Format o)) } catch {}
-    $heartbeatTimer.Start()
+    # Vigias em C# (avisos entregues na thread da janela)
+    try {
+        $script:claudeWatch = New-Object Notch2.FolderWatch($CLAUDE, '*.json', $true, $win.Dispatcher, [Action]{ Update-Claude })
+        $script:limitWatch  = New-Object Notch2.FolderWatch($DATA, 'claude-limite.json', $false, $win.Dispatcher, [Action]{ Update-Claude })
+        $script:stateWatch  = New-Object Notch2.StateWatch($GAME_FLAG, $HEARTBEAT, $win.Dispatcher, [Action]{ Update-ScreenState })
+    } catch { Write-NotchLog "Vigias: $_" }
     $claudeTimer.Start()
     $mediaTimer.Start()
-    $gameTimer.Start()
 })
 $win.Add_Closed({
-    $claudeTimer.Stop(); $heartbeatTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $scriptWatch.Stop(); $gameTimer.Stop()
+    $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop()
+    foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }
     Remove-Item $HEARTBEAT -ErrorAction SilentlyContinue   # hook para de esperar clique e volta ao terminal
     try { $wv.Dispose() } catch {}

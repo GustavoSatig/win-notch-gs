@@ -70,3 +70,5 @@
   - KDE Connect pareado com o POCO X8 Pro pelo IP do Tailscale
   - Botões do celular: `scripts/celular-comandos.ps1` grava 11 comandos no plugin "Executar comandos" (todos chamam `scripts/celular.ps1 -Acao <ação>`, lista fechada; log em `%LOCALAPPDATA%\gustavo-notch\celular.log`)
     → desfazer: `scripts/celular-comandos.ps1 -Remover`
+- **Notch 2.0 — performance**: vigias em C# no lugar dos timers do PowerShell, mídia mais lenta fechado, limpeza de memória do host, WebView2 sem serviços de fundo. RAM ~430 → ~234 MB, CPU do host 0,73 → 0,26% de 1 núcleo (só `notch2/host/notch2.ps1`)
+  → desfazer: voltar `notch2/host/notch2.ps1` para o commit anterior

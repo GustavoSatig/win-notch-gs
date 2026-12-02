@@ -88,3 +88,9 @@
 - Notch 2.0: no modo Dinâmico, com o Claude parado, o tracinho virou o mascote pequenininho pendurado de cabeça para baixo; só ele recebe o mouse (o resto do topo fica livre para clicar) e abre com o mouse parado ~0,3 s em cima (só `notch2/`)
 - Modo Jogo: opção "Pausar FPS com anti-cheat" (`modoJogo.pausarFpsComAnticheat` no `notch-config.json`, desligada por padrão): com FACEIT AC (`faceitclient`/`faceitservice`) ou Gamers Club AC (`GCAC`) aberto, o notch não abre a sessão de FPS. `GCAC` entrou na lista de apps nunca fechados
   → desfazer: desligar a opção na config do Modo Jogo ou voltar `notch2/` para o commit anterior
+- Touchpad: "Tocar duas vezes e arrastar" **religado** (convive com o arrastar de 3 dedos do ThreeFingerDrag); aplicado ao vivo por `SystemParametersInfo` (SPI_SETTOUCHPADPARAMETERS) e no registro (`PrecisionTouchPad\TapAndDrag`)
+  → desfazer: Configurações → Bluetooth e dispositivos → Touchpad → Toques → desmarcar "Tocar duas vezes e arrastar"
+- Bandeja: ícones de Tailscale, KDE Connect, ThreeFingerDrag, NVIDIA e Avell movidos para a setinha ^ (continuam rodando; `IsPromoted = 0` em `HKCU\Control Panel\NotifyIconSettings`)
+  → desfazer: Configurações → Personalização → Barra de tarefas → Outros ícones da bandeja do sistema → ligar
+- `scripts/bandeja-intel.ps1` (admin): Intel Graphics Software fora da inicialização (`StartupApproved\Run32`) e serviços do Intel DSA em Manual; cria ponto de restauração
+  → desfazer: `scripts/bandeja-intel.ps1 -Desfazer` (admin)

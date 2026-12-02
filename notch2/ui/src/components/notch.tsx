@@ -7,10 +7,10 @@ import { ClockCard, MascotCard } from './side-cards'
 import { MediaArt, MediaCard } from './media-card'
 import type { DeviceActions } from './device-panel'
 import { NoteTab } from './note-tab'
-import { DonePeek, PermissionPeek } from './peeks'
+import { DonePeek, PermissionPeek, QuestionPeek } from './peeks'
 import type { PermissionDecision } from './permission-actions'
 import { MOODS } from '../lib/moods'
-import { formatLimitUntil, moodFor, type PermissionRequest } from '../lib/claude'
+import { formatLimitUntil, moodFor, questionPeekHeight, type PermissionRequest, type QuestionAnswers } from '../lib/claude'
 import { onHostMessage, send } from '../lib/bridge'
 import { useClock } from '../hooks/use-clock'
 import { useClaude } from '../hooks/use-claude'
@@ -20,8 +20,8 @@ import { useDevice } from '../hooks/use-device'
 import { useGameMode } from '../hooks/use-game'
 import type { MediaAction } from '../lib/media'
 
-// Modos do notch: fechado | pedido de permissão | aviso de "terminou" | painel aberto
-type Mode = 'closed' | 'permission' | 'done' | 'open'
+// Modos do notch: fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" | painel aberto
+type Mode = 'closed' | 'permission' | 'question' | 'done' | 'open'
 // Abas do painel aberto: Agora (Claude, mídia, relógio) | Note (controles e sistema)
 type Tab = 'now' | 'device'
 const TABS: { id: Tab; label: string }[] = [
@@ -33,6 +33,7 @@ const TABS: { id: Tab; label: string }[] = [
 const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   closed: { w: 148, h: 34, r: 15 },
   permission: { w: 660, h: 62, r: 24 },
+  question: { w: 680, h: 140, r: 26 }, // altura real vem de questionPeekHeight
   done: { w: 460, h: 54, r: 22 },
   open: { w: 760, h: 310, r: 30 },
 }
@@ -94,9 +95,15 @@ export function Notch() {
   const game = useGameMode()
 
   // Modo Jogo: nenhum aviso aparece sozinho (o hook manda os pedidos para o terminal)
-  const mode: Mode = open ? 'open' : !game && requests.length ? 'permission' : !game && doneSession ? 'done' : 'closed'
+  const asking = requests[0]?.questions
+  const mode: Mode = open ? 'open' : !game && requests.length ? (asking ? 'question' : 'permission') : !game && doneSession ? 'done' : 'closed'
   const closedExtra = (playing ? MEDIA_EXTRA_W : 0) + (limitLabel ? Math.round(limitExtraW(limitLabel)) : 0)
-  const size = useMemo(() => (mode === 'closed' ? { ...SIZES.closed, w: SIZES.closed.w + closedExtra } : SIZES[mode]), [mode, closedExtra])
+  const questionH = asking ? questionPeekHeight(asking) : 0
+  const size = useMemo(() => {
+    if (mode === 'closed') return { ...SIZES.closed, w: SIZES.closed.w + closedExtra }
+    if (mode === 'question') return { ...SIZES.question, h: questionH }
+    return SIZES[mode]
+  }, [mode, closedExtra, questionH])
 
   useEffect(() => {
     send({ type: 'ready' })
@@ -147,8 +154,8 @@ export function Notch() {
 
   const handleEnter = () => {
     window.clearTimeout(closeTimer.current)
-    // Com pedido de permissão na tela, passar o mouse não abre o painel (dá para clicar nos botões)
-    if (mode === 'permission') return
+    // Com pedido de permissão ou pergunta na tela, passar o mouse não abre o painel (dá para clicar nos botões)
+    if (mode === 'permission' || mode === 'question') return
     openTimer.current = window.setTimeout(openPanel, OPEN_DELAY_MS)
   }
   const handleLeave = () => {
@@ -158,6 +165,10 @@ export function Notch() {
 
   const decide = useCallback((request: PermissionRequest, decision: PermissionDecision) => {
     send({ type: 'permission', id: request.id, decision })
+    setAnswered((prev) => new Set(prev).add(request.id))
+  }, [])
+  const answer = useCallback((request: PermissionRequest, answers: QuestionAnswers) => {
+    send({ type: 'permission', id: request.id, decision: 'responder', answers })
     setAnswered((prev) => new Set(prev).add(request.id))
   }, [])
 
@@ -256,6 +267,9 @@ export function Notch() {
                 </div>
               )}
               {mode === 'permission' && <PermissionPeek request={requests[0]} onDecide={(d) => decide(requests[0], d)} onOpen={openNow} />}
+              {mode === 'question' && (
+                <QuestionPeek key={requests[0].id} request={requests[0]} onAnswer={(a) => answer(requests[0], a)} onTerminal={() => decide(requests[0], 'terminal')} />
+              )}
               {mode === 'done' && doneSession && <DonePeek session={doneSession} onOpen={openNow} />}
               {mode === 'open' && (
                 <div className="flex h-full flex-col px-5 pt-3 pb-4">
@@ -287,7 +301,7 @@ export function Notch() {
                     <NoteTab controls={controls} system={system} actions={deviceActions} images={images} />
                   ) : (
                     <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] gap-3">
-                      <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onFocus={focusProject} limit={limit} />
+                      <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onAnswer={answer} onFocus={focusProject} limit={limit} />
                       <div className="flex min-h-0 min-w-0 flex-col gap-3">
                         <div className="grid min-h-0 flex-1">
                           <MediaCard sessions={media} images={images} now={now} onAction={mediaAction} onFocus={focusMedia} />

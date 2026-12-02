@@ -405,10 +405,20 @@ function Update-Claude([switch]$Force) {
     } catch { Write-NotchLog "Claude: $_" }
 }
 
-# Resposta ao pedido de permissão: permitir | negar | terminal
-function Send-PermissionAnswer($id, $decision) {
-    if ($id -notmatch '^[\w-]+$' -or $decision -notin 'permitir', 'negar', 'terminal') { return }
-    try { [IO.File]::WriteAllText((Join-Path $ANSWERS "$id.json"), (@{ decisao = $decision } | ConvertTo-Json -Compress)) }
+# Resposta ao pedido de permissão: permitir | negar | terminal | responder (pergunta do Claude, com as opções escolhidas)
+# $choices: { "<pergunta>": "<rótulo>" }; o hook confere se batem com as opções do pedido
+# (não usar $answers aqui: é o mesmo nome que a constante $ANSWERS)
+function Send-PermissionAnswer($id, $decision, $choices) {
+    if ($id -notmatch '^[\w-]+$' -or $decision -notin 'permitir', 'negar', 'terminal', 'responder') { return }
+    $reply = @{ decisao = $decision }
+    if ($decision -eq 'responder') {
+        if (-not $choices) { return }
+        $map = @{}
+        foreach ($p in $choices.PSObject.Properties) { if ($p.Value -is [string]) { $map[$p.Name] = $p.Value } }
+        if (-not $map.Count) { return }
+        $reply.respostas = $map
+    }
+    try { [IO.File]::WriteAllText((Join-Path $ANSWERS "$id.json"), ($reply | ConvertTo-Json -Compress -Depth 3)) }
     catch { Write-NotchLog "Resposta de permissão: $_" }
 }
 
@@ -835,7 +845,7 @@ function Invoke-UiMessage($json) {
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
         'panel'      { Set-PanelOpen ([bool]$msg.open) }
-        'permission' { Send-PermissionAnswer $msg.id $msg.decision; Update-Claude -Force }
+        'permission' { Send-PermissionAnswer $msg.id $msg.decision $msg.answers; Update-Claude -Force }
         'focus'      { Set-ProjectFocus $msg.project }
         'media'      { Invoke-MediaAction $msg.id $msg.action }
         'mediaFocus' { Set-MediaFocus $msg.id }

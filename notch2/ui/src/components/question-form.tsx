@@ -1,0 +1,124 @@
+import { useState, type MouseEvent } from 'react'
+import { ArrowRight, Check, SquareTerminal } from 'lucide-react'
+import type { Question, QuestionAnswers } from '../lib/claude'
+
+interface QuestionFormProps {
+  questions: Question[]
+  onAnswer: (answers: QuestionAnswers) => void
+  onTerminal: () => void
+  /** compact: opções em chips (card do painel); normal: grade com descrição (aviso do notch) */
+  compact?: boolean
+  /** texto antes da pergunta (ex.: nome do projeto) */
+  label?: string
+}
+
+// Pergunta do Claude (AskUserQuestion) com as opções para clicar.
+// Uma pergunta por vez; escolha única responde na hora, múltipla tem botão de confirmar.
+export function QuestionForm({ questions, onAnswer, onTerminal, compact = false, label }: QuestionFormProps) {
+  const [step, setStep] = useState(0)
+  const [answers, setAnswers] = useState<QuestionAnswers>({})
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+
+  const question = questions[Math.min(step, questions.length - 1)]
+  const last = step >= questions.length - 1
+
+  const stop = (event: MouseEvent) => event.stopPropagation()
+
+  const commit = (value: string) => {
+    const next = { ...answers, [question.text]: value }
+    if (last) {
+      onAnswer(next)
+      return
+    }
+    setAnswers(next)
+    setPicked(new Set())
+    setStep(step + 1)
+  }
+
+  const choose = (option: string) => (event: MouseEvent) => {
+    stop(event)
+    if (!question.multi) return commit(option)
+    setPicked((prev) => {
+      const next = new Set(prev)
+      if (next.has(option)) next.delete(option)
+      else next.add(option)
+      return next
+    })
+  }
+
+  // Múltipla: rótulos na ordem das opções, separados por ", "
+  const confirmMulti = (event: MouseEvent) => {
+    stop(event)
+    if (!picked.size) return
+    commit(question.options.filter((o) => picked.has(o.label)).map((o) => o.label).join(', '))
+  }
+
+  return (
+    <div className="flex min-h-0 flex-col gap-2" onClick={stop}>
+      <div className="flex items-center gap-2">
+        <p className="min-w-0 flex-1 truncate text-[11.5px] text-white/50">
+          {label && <span className="font-semibold text-sky-300">{label} · </span>}
+          {question.header && <span className="mr-1.5 rounded-full bg-sky-400/15 px-1.5 py-px text-[10.5px] font-semibold text-sky-300">{question.header}</span>}
+          {questions.length > 1 && (
+            <span className="tabular-nums">
+              Pergunta {step + 1}/{questions.length}
+            </span>
+          )}
+          {question.multi && <span> · pode marcar mais de uma</span>}
+        </p>
+        {question.multi && (
+          <button
+            type="button"
+            disabled={!picked.size}
+            onClick={confirmMulti}
+            className="flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-emerald-400 px-3 text-[12px] font-semibold text-emerald-950 transition enabled:hover:bg-emerald-300 enabled:active:scale-95 disabled:opacity-35"
+          >
+            {last ? <Check size={13} strokeWidth={2.6} /> : <ArrowRight size={13} strokeWidth={2.6} />}
+            {last ? 'Enviar' : 'Próxima'}
+          </button>
+        )}
+        <button
+          type="button"
+          title="Responder no terminal"
+          onClick={(event) => {
+            stop(event)
+            onTerminal()
+          }}
+          className="grid size-7 shrink-0 place-items-center rounded-full text-white/45 transition hover:bg-white/10 hover:text-white active:scale-95"
+        >
+          <SquareTerminal size={15} />
+        </button>
+      </div>
+
+      <p className={`line-clamp-2 font-semibold text-white/95 ${compact ? 'text-[12.5px]' : 'text-[13.5px]'}`} title={question.text}>
+        {question.text}
+      </p>
+
+      <div className={compact ? 'flex flex-wrap gap-1.5 overflow-y-auto' : 'grid grid-cols-2 gap-1.5'}>
+        {question.options.map((option) => {
+          const on = picked.has(option.label)
+          return (
+            <button
+              key={option.label}
+              type="button"
+              title={option.description || option.label}
+              onClick={choose(option.label)}
+              className={`min-w-0 text-left transition active:scale-[0.98] ${
+                on ? 'bg-sky-400/25 shadow-[inset_0_0_0_1px_rgb(56_189_248/0.6)]' : 'bg-white/[0.07] hover:bg-white/[0.13]'
+              } ${compact ? 'h-7 max-w-full rounded-full px-3 text-[12px] font-semibold text-white/90' : 'rounded-xl px-3 py-1.5'}`}
+            >
+              {compact ? (
+                <span className="block truncate">{option.label}</span>
+              ) : (
+                <>
+                  <span className="block truncate text-[12.5px] font-semibold text-white">{option.label}</span>
+                  <span className="block truncate text-[11px] text-white/45">{option.description || ' '}</span>
+                </>
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}

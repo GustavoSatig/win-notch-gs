@@ -50,3 +50,6 @@
   - Notch some quando um app está em tela cheia e volta quando sai
 - **Notch 2.0 — limite do Claude**: hook `StopFailure` adicionado em `~/.claude/settings.json` por `instalar-hooks.js`
   → backup: `~/.claude/settings.json.bak-2026-12-02T16-34-38-907Z` | desfazer só os hooks: `node notch/claude/instalar-hooks.js --remover`
+- **Notch 2.0 — perguntas do Claude (AskUserQuestion)** respondidas no notch, com as opções clicáveis
+  - Só `notch/claude/hook.js` e `notch2/` mudaram; nenhum hook novo, `settings.json` intacto (testado antes com LOCALAPPDATA falso)
+  → desfazer: voltar `notch/claude/hook.js` e `notch2/` para o commit anterior

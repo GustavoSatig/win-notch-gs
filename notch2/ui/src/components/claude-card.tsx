@@ -2,13 +2,15 @@ import { useState } from 'react'
 import { ChevronLeft, ChevronRight, CircleCheck, Hand, Hourglass, Loader } from 'lucide-react'
 import { DiffView } from './diff-view'
 import { PermissionActions, type PermissionDecision } from './permission-actions'
-import { formatAgo, formatDuration, formatLimitUntil, type ClaudeLimit, type ClaudeSession, type PermissionRequest, type SessionState } from '../lib/claude'
+import { QuestionForm } from './question-form'
+import { formatAgo, formatDuration, formatLimitUntil, type ClaudeLimit, type ClaudeSession, type PermissionRequest, type QuestionAnswers, type SessionState } from '../lib/claude'
 
 interface ClaudeCardProps {
   sessions: ClaudeSession[]
   requests: PermissionRequest[]
   now: number
   onDecide: (request: PermissionRequest, decision: PermissionDecision) => void
+  onAnswer: (request: PermissionRequest, answers: QuestionAnswers) => void
   onFocus: (project: string) => void
   limit?: ClaudeLimit | null
 }
@@ -27,7 +29,7 @@ function LimitBanner({ limit, now }: { limit: ClaudeLimit; now: number }) {
   )
 }
 
-export function ClaudeCard({ sessions, requests, now, onDecide, onFocus, limit }: ClaudeCardProps) {
+export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocus, limit }: ClaudeCardProps) {
   const [index, setIndex] = useState(0)
 
   if (!sessions.length && !requests.length) {
@@ -79,7 +81,7 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onFocus, limit }
       <StatusLine session={current} request={request} now={now} />
 
       <div className="min-h-0 flex-1 overflow-hidden rounded-xl bg-black/30 px-3 py-2.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.04)]">
-        <Body session={current} request={request} onDecide={onDecide} />
+        <Body session={current} request={request} onDecide={onDecide} onAnswer={onAnswer} />
       </div>
 
       {current.prompt && (
@@ -120,7 +122,12 @@ function StatusLine({ session, request, now }: { session: ClaudeSession; request
   )
 }
 
-function Body({ session, request, onDecide }: { session: ClaudeSession; request?: PermissionRequest; onDecide: ClaudeCardProps['onDecide'] }) {
+function Body({ session, request, onDecide, onAnswer }: Pick<ClaudeCardProps, 'onDecide' | 'onAnswer'> & { session: ClaudeSession; request?: PermissionRequest }) {
+  if (request?.questions) {
+    return (
+      <QuestionForm key={request.id} compact questions={request.questions} onAnswer={(a) => onAnswer(request, a)} onTerminal={() => onDecide(request, 'terminal')} />
+    )
+  }
   if (request) {
     return (
       <div className="flex h-full flex-col gap-2">

@@ -102,6 +102,12 @@ Limites: visual travado (WPF em PowerShell), código num arquivo só de ~700 lin
 - Notch fechado: mascote **Cansado** (vermelho) + chip ⏳ com o horário de volta ("17h", "amanhã 9h"); painel: faixa "Limite de uso acabou · volta às 17h" no card do Claude
 - Prompt mostrado no card sem as tags que o Claude Code põe (ex.: `<pasted_content>`)
 
+## Status (02/12/2026) — Perguntas do Claude no notch ✅ (falta confirmar numa pergunta real)
+- Quando o Claude usa o **AskUserQuestion**, o notch mostra a pergunta com as opções para clicar (uma pergunta por vez; múltipla escolha tem "Enviar"). No painel aberto aparece no card do Claude, em chips
+- O hook manda `perguntas[]` no pedido; o notch responde `{ decisao: responder, respostas: { <pergunta>: <rótulo> } }` e o hook libera a ferramenta com `updatedInput.answers` (múltipla: rótulos separados por ", ")
+- Resposta que não bate com as opções do pedido é ignorada → a pergunta continua no terminal. Botão de terminal (⌨) devolve só aquela pergunta para o terminal
+- Em **modo auto** o Claude Code aprova as ferramentas sozinho: não chega pedido de permissão no notch (nada a ver com o botão de terminal)
+
 ## Como rodar
 ```powershell
 cd notch2\ui; npm install; npm run build                                   # interface -> ui\dist

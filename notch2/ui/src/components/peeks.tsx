@@ -1,6 +1,7 @@
 import { Mascot } from './mascot'
 import { PermissionActions, type PermissionDecision } from './permission-actions'
-import type { ClaudeSession, PermissionRequest } from '../lib/claude'
+import { QuestionForm } from './question-form'
+import type { ClaudeSession, PermissionRequest, QuestionAnswers } from '../lib/claude'
 
 // Avisos que o notch mostra sozinho, sem abrir o painel
 
@@ -18,6 +19,18 @@ export function PermissionPeek({ request, onDecide, onOpen }: { request: Permiss
         </p>
       </div>
       <PermissionActions onDecide={onDecide} />
+    </div>
+  )
+}
+
+// Pergunta do Claude (AskUserQuestion): opções para clicar; fica até responder
+export function QuestionPeek({ request, onAnswer, onTerminal }: { request: PermissionRequest; onAnswer: (answers: QuestionAnswers) => void; onTerminal: () => void }) {
+  return (
+    <div className="flex h-full gap-3 pt-3 pr-3 pb-3.5 pl-4">
+      <Mascot mood="waiting" size={34} animated={false} className="mt-0.5 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <QuestionForm questions={request.questions ?? []} onAnswer={onAnswer} onTerminal={onTerminal} label={request.project} />
+      </div>
     </div>
   )
 }

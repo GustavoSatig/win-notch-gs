@@ -9,6 +9,8 @@
 //   projeto, mensagem, resumo, atualizado      (também lidos pelo notch v0.6)
 //   prompt, inicio, fim, ferramentas, atividade { tipo, texto, arquivo, comando, diff { removido[], adicionado[] } }
 // Permissão: grava claude\pedidos\<id>.json e espera claude\respostas\<id>.json ({ decisao: permitir | negar | terminal })
+//   AskUserQuestion: o pedido leva perguntas[] { pergunta, cabecalho, multipla, opcoes[] { rotulo, descricao } }
+//   e a resposta { decisao: responder, respostas: { <pergunta>: <rótulo> } } libera a ferramenta já respondida
 //   só espera se o Notch 2.0 estiver aberto (notch2.vivo atualizado nos últimos 15 s) e fora do Modo Jogo;
 //   sem resposta = pergunta no terminal
 // Regra: nunca atrapalhar o Claude Code — qualquer erro é engolido
@@ -156,6 +158,30 @@ function descreverPedido(ferramenta, e) {
   return { titulo: a.texto, alvo: corta(JSON.stringify(e), 200), tipo: a.tipo };
 }
 
+// AskUserQuestion: perguntas e opções que o notch mostra para clicar
+// pergunta e rótulo vão sem cortar: são as chaves/valores exatos da resposta (answers)
+function lerPerguntas(e) {
+  if (!Array.isArray(e.questions) || !e.questions.length) return null;
+  const lista = e.questions.slice(0, 4).map((q) => ({
+    pergunta: String(q.question ?? ''),
+    cabecalho: corta(q.header, 40),
+    multipla: Boolean(q.multiSelect),
+    opcoes: (Array.isArray(q.options) ? q.options : []).map((o) => ({ rotulo: String(o.label ?? ''), descricao: corta(o.description, 200) }))
+  }));
+  return lista.every((p) => p.pergunta && p.opcoes.length) ? lista : null;
+}
+
+// Respostas vindas do notch: uma por pergunta, só com rótulos que existem (múltipla = rótulos separados por ", ")
+function respostasValidas(respostas, perguntas) {
+  if (!respostas || typeof respostas !== 'object') return false;
+  return perguntas.every((p) => {
+    const r = respostas[p.pergunta];
+    if (typeof r !== 'string' || !r) return false;
+    const rotulos = p.opcoes.map((o) => o.rotulo);
+    return (p.multipla ? r.split(', ') : [r]).every((x) => rotulos.includes(x));
+  });
+}
+
 function notchAberto() {
   try { return Date.now() - fs.statSync(VIVO).mtimeMs < 15000; } catch { return false; }
 }
@@ -170,17 +196,20 @@ function pedirPermissao(dados, arquivoSessao, sessao) {
   const resposta = path.join(RESPOSTAS, `${id}.json`);
   fs.mkdirSync(PEDIDOS, { recursive: true });
   fs.mkdirSync(RESPOSTAS, { recursive: true });
+  const entrada = dados.tool_input || {};
+  const perguntas = dados.tool_name === 'AskUserQuestion' ? lerPerguntas(entrada) : null;
   gravarJson(pedido, {
     id, sessao: sessao.id, projeto: sessao.projeto, ferramenta: dados.tool_name,
-    ...descreverPedido(dados.tool_name, dados.tool_input || {}), criado: new Date().toISOString()
+    ...descreverPedido(dados.tool_name, entrada), ...(perguntas ? { perguntas } : {}), criado: new Date().toISOString()
   });
 
   let decisao = '';
+  let respostas = null;
   try {
     const limite = Date.now() + ESPERA_MAX_MS;
     while (Date.now() < limite) {
       const r = lerJson(resposta);
-      if (r) { decisao = r.decisao; break; }
+      if (r) { decisao = r.decisao; respostas = r.respostas; break; }
       if (!notchAberto() || emJogo()) break;
       // Respondido por fora (terminal): a sessão saiu do "esperando"
       const atual = lerJson(arquivoSessao);
@@ -190,6 +219,14 @@ function pedirPermissao(dados, arquivoSessao, sessao) {
   } finally {
     fs.rmSync(pedido, { force: true });
     fs.rmSync(resposta, { force: true });
+  }
+
+  // Pergunta respondida no notch: libera a ferramenta já com as respostas (pergunta -> opção escolhida)
+  if (decisao === 'responder' && perguntas && respostasValidas(respostas, perguntas)) {
+    gravarJson(arquivoSessao, { ...sessao, estado: 'trabalhando', mensagem: '', atualizado: new Date().toISOString() });
+    const decision = { behavior: 'allow', updatedInput: { ...entrada, answers: respostas } };
+    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } }));
+    return;
   }
 
   if (decisao === 'permitir' || decisao === 'negar') {

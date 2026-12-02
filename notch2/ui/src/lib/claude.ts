@@ -33,8 +33,27 @@ export interface RawRequest {
   alvo: string
   tipo: string
   diff?: { removido: string[]; adicionado: string[] }
+  perguntas?: RawQuestion[]
   criado: string
 }
+
+// Pergunta do AskUserQuestion (só nos pedidos dessa ferramenta)
+interface RawQuestion {
+  pergunta: string
+  cabecalho?: string
+  multipla?: boolean
+  opcoes: { rotulo: string; descricao?: string }[]
+}
+
+export interface Question {
+  text: string
+  header: string
+  multi: boolean
+  options: { label: string; description: string }[]
+}
+
+/** Respostas do AskUserQuestion: texto da pergunta -> rótulo escolhido (múltipla: rótulos separados por ", ") */
+export type QuestionAnswers = Record<string, string>
 
 // Limite de uso atingido (claude-limite.json, gravado pelo hook no StopFailure com rate_limit)
 export interface RawLimit {
@@ -91,6 +110,8 @@ export interface PermissionRequest {
   target: string
   kind: string
   diff?: Diff
+  /** AskUserQuestion: perguntas com opções para responder no notch */
+  questions?: Question[]
   createdAt: number
 }
 
@@ -142,9 +163,23 @@ export function parseRequests(raw: RawRequest[]): PermissionRequest[] {
       target: r.alvo,
       kind: r.tipo,
       diff: diff(r.diff),
+      questions: r.perguntas?.length
+        ? r.perguntas.map((q) => ({
+            text: q.pergunta,
+            header: q.cabecalho ?? '',
+            multi: Boolean(q.multipla),
+            options: q.opcoes.map((o) => ({ label: o.rotulo, description: o.descricao ?? '' })),
+          }))
+        : undefined,
       createdAt: time(r.criado) ?? 0,
     }))
     .sort((a, b) => a.createdAt - b.createdAt)
+}
+
+// Altura (px) do aviso com a pergunta: cabe a pergunta com mais opções (2 por linha), sem mudar entre os passos
+export function questionPeekHeight(questions: Question[]) {
+  const rows = Math.ceil(Math.max(...questions.map((q) => q.options.length)) / 2)
+  return 98 + rows * 48
 }
 
 const LIMIT_NO_TIME_MS = 5 * 60 * 60_000 // aviso sem horário: some depois de 5 h (janela do limite)

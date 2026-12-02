@@ -89,22 +89,24 @@ Plano B sem terceiros: YASB + widget de mídia + widget custom lendo um arquivo 
 Objetivo: abrir apps, controlar mídia, mouse/teclado e mandar arquivos do celular — inclusive fora de casa — sem expor o note na rede do prédio.
 
 1. [x] Celular: **Android** → KDE Connect completo (app na Play Store / F-Droid)
-2. [ ] Instalar **Tailscale**: `winget install --id Tailscale.Tailscale -e` → (G) login no note e no celular com a mesma conta
-3. [ ] Instalar **KDE Connect**: confirmar id com `winget search "KDE Connect"` → instalar
-4. [ ] Firewall: liberar portas do KDE Connect (TCP/UDP 1714–1764) **só na interface do Tailscale**
+2. [x] Instalar **Tailscale**: `winget install --id Tailscale.Tailscale -e` → [x] (G) login no note e no celular com a mesma conta
+3. [x] Instalar **KDE Connect**: versão da Microsoft Store (`9N93MRMSXBF0`, assinada → passa no SAC)
+4. [x] Firewall: regras de entrada que a Store criou (Any) restritas à **interface do Tailscale** por `scripts/celular-firewall.ps1` (sem regra nova)
    ```powershell
    # Libera o KDE Connect apenas pela rede privada do Tailscale (vizinhos do prédio não alcançam)
    New-NetFirewallRule -DisplayName "KDE Connect (Tailscale)" -Direction Inbound -Protocol TCP -LocalPort 1714-1764 -InterfaceAlias "Tailscale" -Action Allow
    New-NetFirewallRule -DisplayName "KDE Connect (Tailscale) UDP" -Direction Inbound -Protocol UDP -LocalPort 1714-1764 -InterfaceAlias "Tailscale" -Action Allow
    ```
    Se o KDE Connect criar regras próprias no perfil Public durante a instalação → mudar para Private.
-5. [ ] Parear o celular pelo **IP do Tailscale** do note (100.x.x.x) em "Adicionar dispositivo por IP"
-6. [ ] Criar **comandos remotos** no KDE Connect (plugin "Executar comandos"):
+5. [x] Parear o celular pelo **IP do Tailscale** do note (100.122.179.65) em "Adicionar dispositivo por IP"
+6. [x] Criar **comandos remotos** no KDE Connect (plugin "Executar comandos") com `scripts/celular-comandos.ps1`, todos pelo `scripts/celular.ps1 -Acao <ação>` (lista fechada; log em `%LOCALAPPDATA%\gustavo-notch\celular.log`):
+   `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "C:\Projetos\Pessoal\note-setup\scripts\celular.ps1" -Acao <ação>`
+   ações: discord, opera, spotify, steam, code, bloquear, dormir, modo-jogo, modo-normal, desligar (60 s), cancelar-desligar
    - Abrir Discord, Opera GX, Spotify, Steam, VS Code
    - Bloquear tela: `rundll32.exe user32.dll,LockWorkStation`
    - Suspender / desligar (com confirmação)
    - Volume/mídia já vêm prontos no plugin de multimídia
-7. [ ] (G) Testar do celular no 4G (fora do Wi-Fi) para confirmar que funciona por fora
+7. [x] (G) Testar do celular no 4G (fora do Wi-Fi) para confirmar que funciona por fora — **funcionou (02/12)**
 
 ---
 

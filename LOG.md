@@ -56,3 +56,17 @@
 - Hooks reinstalados para tirar a duplicata (`c:/` e `C:/` no `settings.json`); hook grava log dos pedidos em `%LOCALAPPDATA%\gustavo-notch\hook.log`
   → backup: `~/.claude/settings.json.bak-2026-12-02T16-51-38-975Z` | desfazer só os hooks: `node notch/claude/instalar-hooks.js --remover`
 - Notch 2.0: botão direito abre menu rápido em vez de fechar o notch (só `notch2/ui`)
+- **Fase 3 (celular)** — instalados pelo winget (ponto de restauração do dia já existia):
+  - **Tailscale** 1.104.7 (`Tailscale.Tailscale`): serviço `Tailscale` automático + adaptador "Tailscale" (perfil Private). Binários assinados (Tailscale Inc. / WireGuard LLC)
+    → desfazer: `winget uninstall --id Tailscale.Tailscale -e`
+  - **KDE Connect** da Microsoft Store (`9N93MRMSXBF0`, assinado pela Store)
+    → desfazer: `winget uninstall --id 9N93MRMSXBF0 -e`
+  - Firewall: a Store criou regras "KDE Connect" de entrada TCP/UDP 1714–1764 com perfil Any → `scripts/celular-firewall.ps1` (admin) restringiu à **interface Tailscale**. Wi-Fi do prédio (Public) não alcança
+    → desfazer: `scripts/celular-firewall.ps1 -Desfazer` (testado). Atualização do KDE Connect pela Store pode recriar as regras: rodar o script de novo
+  - O Tailscale cria sozinho a regra `Tailscale-Process` (entrada do `tailscaled.exe`, perfil Any) e a recria a cada início do serviço
+    → **exceção aceita pelo Gustavo** à regra do perfil Public: é o WireGuard (criptografado, só aparelhos da conta dele). Alternativa, se mudar de ideia: regra de bloqueio do `tailscaled.exe` só no perfil Public (cai no relay do Tailscale)
+  - Tailscale do note: `satig-note` = 100.122.179.65 (mesma conta do celular `poco-x8-pro` e do `octoprint`)
+    → atenção: `tailscale login` com o note já logado **desloga** e pede login de novo
+  - KDE Connect pareado com o POCO X8 Pro pelo IP do Tailscale
+  - Botões do celular: `scripts/celular-comandos.ps1` grava 11 comandos no plugin "Executar comandos" (todos chamam `scripts/celular.ps1 -Acao <ação>`, lista fechada; log em `%LOCALAPPDATA%\gustavo-notch\celular.log`)
+    → desfazer: `scripts/celular-comandos.ps1 -Remover`

@@ -47,9 +47,9 @@ const TODOS = [...new Set([...Object.keys(EVENTOS), ...Object.keys(config.hooks)
 
 for (const evento of TODOS) {
   const opcoes = EVENTOS[evento];
-  // Remove entradas antigas do notch (identificadas pelo caminho do hook.js)
+  // Remove entradas antigas do notch (identificadas pelo caminho do hook.js; sem diferenciar maiúsculas: c:/ e C:/ são o mesmo)
   const grupos = (config.hooks[evento] || [])
-    .map((g) => ({ ...g, hooks: (g.hooks || []).filter((h) => !String(h.command || '').includes(HOOK)) }))
+    .map((g) => ({ ...g, hooks: (g.hooks || []).filter((h) => !String(h.command || '').toLowerCase().includes(HOOK.toLowerCase())) }))
     .filter((g) => g.hooks.length > 0);
 
   if (!REMOVER && opcoes) {

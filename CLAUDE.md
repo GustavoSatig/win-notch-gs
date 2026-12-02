@@ -34,7 +34,8 @@ O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.
 - Build Insider: encostar o mouse no topo central da tela abre um seletor de janelas do Windows (não é do notch).
 - Processos abertos pelo terminal do Claude morrem quando o Gustavo fecha os terminais. Para deixar o notch rodando: `Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '...' }`.
 - `notch/claude/hook.js` roda em **toda** sessão do Claude Code (inclusive esta): mudou o hook → testar antes com eventos simulados numa pasta temporária (`LOCALAPPDATA` trocado).
-- Sessão em **modo auto** não gera `PermissionRequest`: nenhum pedido de permissão chega no notch. AskUserQuestion se responde no notch pelo `updatedInput.answers` do PermissionRequest.
+- Em **modo auto**, ferramenta aprovada sozinha não gera `PermissionRequest` (não chega no notch); AskUserQuestion gera sempre e se responde pelo `updatedInput.answers`.
+- O hook de permissão **não pode** usar o estado da sessão para saber se já foi respondido: o `PreToolUse` (async) grava "trabalhando" depois. Usa o marcador `claude\<sessao>.passo`. Log dos pedidos: `%LOCALAPPDATA%\gustavo-notch\hook.log`.
 
 ## Regras
 1. **Não desinstalar nada sem perguntar.** O Gustavo pediu explicitamente para não remover apps. Prefira desligar/desativar.

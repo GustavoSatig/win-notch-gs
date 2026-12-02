@@ -188,9 +188,26 @@ function notchAberto() {
 
 function emJogo() { return fs.existsSync(JOGO); }
 
+// Marcador de que a sessão andou de verdade (ferramenta terminou, resposta acabou, prompt novo): claude<sessao>.passo
+// O pedido de permissão usa para saber que foi respondido no terminal (o estado da sessão não serve:
+// o PreToolUse roda em segundo plano e pode gravar "trabalhando" por cima depois do pedido)
+const passo = (id) => path.join(PASTA, `${id}.passo`);
+function marcarPasso(id) { try { fs.writeFileSync(passo(id), ''); } catch { /* sem marcador */ } }
+function andouDesde(id, desde) { try { return fs.statSync(passo(id)).mtimeMs > desde; } catch { return false; } }
+
+// Log curto dos pedidos de permissão (%LOCALAPPDATA%\gustavo-notch\hook.log), recomeça ao passar de 100 KB
+const LOG = path.join(BASE, 'hook.log');
+function registrar(texto) {
+  try {
+    if (fs.existsSync(LOG) && fs.statSync(LOG).size > 100_000) fs.rmSync(LOG, { force: true });
+    fs.appendFileSync(LOG, `${new Date().toISOString()} [${process.pid}] ${texto}\n`);
+  } catch { /* log nunca atrapalha */ }
+}
+
 // PermissionRequest: cria o pedido e espera o clique no notch
 function pedirPermissao(dados, arquivoSessao, sessao) {
-  if (!notchAberto() || emJogo()) return;
+  registrar(`PermissionRequest ${dados.tool_name} (modo ${dados.permission_mode || '?'})`);
+  if (!notchAberto() || emJogo()) { registrar(`  ignorado: ${emJogo() ? 'modo jogo' : 'notch fechado'}`); return; }
   const id = `${sessao.id.slice(0, 8)}-${Date.now().toString(36)}`;
   const pedido = path.join(PEDIDOS, `${id}.json`);
   const resposta = path.join(RESPOSTAS, `${id}.json`);
@@ -205,20 +222,23 @@ function pedirPermissao(dados, arquivoSessao, sessao) {
 
   let decisao = '';
   let respostas = null;
+  let motivo = 'tempo esgotado';
+  const desde = Date.now();
+  registrar(`  pedido ${id} criado${perguntas ? ` (${perguntas.length} pergunta(s))` : ''}`);
   try {
     const limite = Date.now() + ESPERA_MAX_MS;
     while (Date.now() < limite) {
       const r = lerJson(resposta);
-      if (r) { decisao = r.decisao; respostas = r.respostas; break; }
-      if (!notchAberto() || emJogo()) break;
-      // Respondido por fora (terminal): a sessão saiu do "esperando"
-      const atual = lerJson(arquivoSessao);
-      if (atual && atual.estado !== 'esperando') break;
+      if (r) { decisao = r.decisao; respostas = r.respostas; motivo = `notch: ${decisao}`; break; }
+      if (!notchAberto() || emJogo()) { motivo = 'notch fechou / modo jogo'; break; }
+      // Respondido por fora (terminal): a sessão andou depois do pedido
+      if (andouDesde(sessao.id, desde)) { motivo = 'respondido no terminal'; break; }
       dormir(250);
     }
   } finally {
     fs.rmSync(pedido, { force: true });
     fs.rmSync(resposta, { force: true });
+    registrar(`  pedido ${id} fim: ${motivo}`);
   }
 
   // Pergunta respondida no notch: libera a ferramenta já com as respostas (pergunta -> opção escolhida)
@@ -245,7 +265,8 @@ function processar(dados) {
   const arquivo = path.join(PASTA, `${id}.json`);
   fs.mkdirSync(PASTA, { recursive: true });
 
-  if (evento === 'SessionEnd') { fs.rmSync(arquivo, { force: true }); return; }
+  if (evento === 'SessionEnd') { fs.rmSync(arquivo, { force: true }); fs.rmSync(passo(id), { force: true }); return; }
+  if (['PostToolUse', 'Stop', 'StopFailure', 'UserPromptSubmit'].includes(evento)) marcarPasso(id);
 
   const atual = lerJson(arquivo) || {};
   // PreToolUse roda em segundo plano: se chegou atrasado, não sobrescreve algo mais novo

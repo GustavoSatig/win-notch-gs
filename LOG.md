@@ -53,3 +53,5 @@
 - **Notch 2.0 — perguntas do Claude (AskUserQuestion)** respondidas no notch, com as opções clicáveis
   - Só `notch/claude/hook.js` e `notch2/` mudaram; nenhum hook novo, `settings.json` intacto (testado antes com LOCALAPPDATA falso)
   → desfazer: voltar `notch/claude/hook.js` e `notch2/` para o commit anterior
+- Hooks reinstalados para tirar a duplicata (`c:/` e `C:/` no `settings.json`); hook grava log dos pedidos em `%LOCALAPPDATA%\gustavo-notch\hook.log`
+  → backup: `~/.claude/settings.json.bak-2026-12-02T16-51-38-975Z` | desfazer só os hooks: `node notch/claude/instalar-hooks.js --remover`

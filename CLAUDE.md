@@ -35,6 +35,7 @@ O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.
 - Processos abertos pelo terminal do Claude morrem quando o Gustavo fecha os terminais. Para deixar o notch rodando: `Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '...' }`.
 - `notch/claude/hook.js` roda em **toda** sessão do Claude Code (inclusive esta): mudou o hook → testar antes com eventos simulados numa pasta temporária (`LOCALAPPDATA` trocado).
 - Em **modo auto**, ferramenta aprovada sozinha não gera `PermissionRequest` (não chega no notch); AskUserQuestion gera sempre e se responde pelo `updatedInput.answers`.
+- Notch é NOACTIVATE (nunca pega foco). Para digitar nele: tirar o NOACTIVATE + `FocusWindow` + `$wv.Focus()` e, na interface, desligar o teclado só se o foco não voltar em ~200 ms (ativar a janela faz o campo perder e ganhar foco). Em teste com SendKeys, conferir antes que o foreground é a janela `Notch 2.0` (o título do VS Code também contém "Notch 2.0")
 - O hook de permissão **não pode** usar o estado da sessão para saber se já foi respondido: o `PreToolUse` (async) grava "trabalhando" depois. Usa o marcador `claude\<sessao>.passo`. Log dos pedidos: `%LOCALAPPDATA%\gustavo-notch\hook.log`.
 
 ## Regras

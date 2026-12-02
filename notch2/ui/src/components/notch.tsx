@@ -8,6 +8,7 @@ import { ClosedPill } from './closed-pill'
 import { SettingsView } from './settings-view'
 import type { DeviceActions } from './device-panel'
 import { NoteTab } from './note-tab'
+import { QueueTab } from './queue-tab'
 import { DonePeek, PermissionPeek, QuestionPeek } from './peeks'
 import { QuickMenu } from './quick-menu'
 import type { PermissionDecision } from './permission-actions'
@@ -21,15 +22,17 @@ import { useMedia } from '../hooks/use-media'
 import { useDevice } from '../hooks/use-device'
 import { useGameMode } from '../hooks/use-game'
 import { useMiniSystem, useNotchSettings, usePlacement } from '../hooks/use-notch-settings'
+import { useQueue } from '../hooks/use-queue'
 import type { MediaAction } from '../lib/media'
 
 // Modos do notch: escondido (exibição dinâmica) | fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" |
 // menu do botão direito | painel aberto
 type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'menu' | 'open'
-// Abas do painel aberto: Agora (Claude, mídia, relógio) | Note (controles e sistema)
-type Tab = 'now' | 'device'
+// Abas do painel aberto: Agora (Claude, mídia, relógio) | Fila (prompts para depois) | Note (controles e sistema)
+type Tab = 'now' | 'queue' | 'device'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'now', label: 'Agora' },
+  { id: 'queue', label: 'Fila' },
   { id: 'device', label: 'Note' },
 ]
 
@@ -39,11 +42,12 @@ const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   closed: { w: 148, h: 34, r: 15 },
   permission: { w: 660, h: 62, r: 24 },
   question: { w: 680, h: 140, r: 26 }, // altura real vem de questionPeekHeight
-  done: { w: 460, h: 54, r: 22 },
+  done: { w: 460, h: 54, r: 22 }, // com prompt na fila: DONE_NEXT_W
   menu: { w: 610, h: 54, r: 22 }, // com "Voltar pro centro": MENU_MOVED_W
   open: { w: 760, h: 310, r: 30 },
 }
 const MENU_MOVED_W = 780
+const DONE_NEXT_W = 640
 const CLOSED_MIN_W = 64
 const SHOULDER = 10 // curva invertida que "derrete" o notch na borda de cima da tela
 const GLOW_MARGIN = 30 // espaço do brilho em volta: entra na área clicável da janela (na ilha, também em cima)
@@ -53,6 +57,7 @@ const NO_DRAG = 'button, a, input, select, textarea, [role="slider"], [role="swi
 const OPEN_DELAY_MS = 140
 const CLOSE_DELAY_MS = 320
 const DONE_PEEK_MS = 7000
+const DONE_NEXT_PEEK_MS = 20000 // com prompt na fila o aviso fica mais tempo
 
 const spring = {
   type: 'spring',
@@ -95,10 +100,17 @@ export function Notch() {
   const drag = useRef<{ x: number; y: number; started: boolean } | null>(null)
   const swallowClick = useRef(false)
 
+  // Digitando na Fila: o notch não fecha quando o mouse sai
+  const typing = useRef(false)
+  const setTyping = useCallback((on: boolean) => {
+    typing.current = on
+  }, [])
+  const queueSize = useRef(0)
+
   const showDone = useCallback((sessionId: string) => {
     window.clearTimeout(doneTimer.current)
     setDonePeek(sessionId)
-    doneTimer.current = window.setTimeout(() => setDonePeek(null), DONE_PEEK_MS)
+    doneTimer.current = window.setTimeout(() => setDonePeek(null), queueSize.current ? DONE_NEXT_PEEK_MS : DONE_PEEK_MS)
   }, [])
 
   // Fecha painel, menu e Ajustes juntos
@@ -124,6 +136,10 @@ export function Notch() {
   const miniSystem = useMiniSystem()
   const placement = usePlacement()
   const { dx, floating, dragging } = placement
+  const { items: queue, actions: queueActions } = useQueue()
+  const nextPrompt = queue[0]
+  // Projeto da sessão mais recente: "usar" um prompt da fila foca o VS Code dele
+  const latestProject = sessions.reduce<{ project: string; at: number }>((best, s) => (s.updatedAt > best.at ? { project: s.project, at: s.updatedAt } : best), { project: '', at: 0 }).project
 
   // Modo Jogo: nenhum aviso aparece sozinho (o hook manda os pedidos para o terminal)
   const asking = requests[0]?.questions
@@ -140,8 +156,9 @@ export function Notch() {
     if (mode === 'closed') return { ...SIZES.closed, w: closedW }
     if (mode === 'question') return { ...SIZES.question, h: questionH }
     if (mode === 'menu') return { ...SIZES.menu, w: menuW }
+    if (mode === 'done' && nextPrompt) return { ...SIZES.done, w: DONE_NEXT_W }
     return SIZES[mode]
-  }, [mode, closedW, questionH, menuW])
+  }, [mode, closedW, questionH, menuW, nextPrompt])
   const center = notchCenter(dx, size.w)
 
   useEffect(() => {
@@ -196,6 +213,10 @@ export function Notch() {
     }
   }, [closePanel])
 
+  useEffect(() => {
+    queueSize.current = queue.length
+  }, [queue.length])
+
   // Host ajusta a memória do WebView2 (economia com o notch fechado)
   useEffect(() => {
     send({ type: 'panel', open })
@@ -205,7 +226,7 @@ export function Notch() {
   useEffect(
     () =>
       onHostMessage((message) => {
-        if (message.type !== 'pointer' || message.inside) return
+        if (message.type !== 'pointer' || message.inside || typing.current) return
         window.clearTimeout(openTimer.current)
         window.clearTimeout(closeTimer.current)
         closeTimer.current = window.setTimeout(closePanel, CLOSE_DELAY_MS)
@@ -239,11 +260,13 @@ export function Notch() {
     window.clearTimeout(closeTimer.current)
     if (dragging || drag.current?.started) return
     // Com pedido de permissão ou pergunta na tela, passar o mouse não abre o painel (dá para clicar nos botões)
-    if (mode === 'permission' || mode === 'question' || mode === 'menu') return
+    // Aviso de "terminou" com prompt na fila também não (dá para clicar em "Copiar e ir")
+    if (mode === 'permission' || mode === 'question' || mode === 'menu' || (mode === 'done' && nextPrompt)) return
     openTimer.current = window.setTimeout(openPanel, OPEN_DELAY_MS)
   }
   const handleLeave = () => {
     window.clearTimeout(openTimer.current)
+    if (typing.current) return
     closeTimer.current = window.setTimeout(closePanel, CLOSE_DELAY_MS)
   }
 
@@ -381,7 +404,17 @@ export function Notch() {
                   onQuit={() => send({ type: 'quit' })}
                 />
               )}
-              {mode === 'done' && doneSession && <DonePeek session={doneSession} onOpen={openNow} />}
+              {mode === 'done' && doneSession && (
+                <DonePeek
+                  session={doneSession}
+                  next={nextPrompt}
+                  onOpen={openNow}
+                  onUseNext={() => {
+                    if (nextPrompt) queueActions.use(nextPrompt.id, doneSession.project)
+                    setDonePeek(null)
+                  }}
+                />
+              )}
               {mode === 'open' && (
                 <div className="flex h-full flex-col px-5 pt-3 pb-4">
                   <header className="mb-3 flex items-center justify-between">
@@ -399,6 +432,7 @@ export function Notch() {
                           }`}
                         >
                           {t.label}
+                          {t.id === 'queue' && queue.length > 0 && <span className="ml-1 text-white/40 tabular-nums">{queue.length}</span>}
                         </button>
                       ))}
                     </nav>
@@ -413,6 +447,8 @@ export function Notch() {
                   </header>
                   {settingsOpen ? (
                     <SettingsView settings={settings} onChange={saveSettings} onBack={() => setSettingsOpen(false)} />
+                  ) : tab === 'queue' ? (
+                    <QueueTab items={queue} actions={queueActions} project={latestProject} onTyping={setTyping} />
                   ) : tab === 'device' ? (
                     <NoteTab controls={controls} system={system} actions={deviceActions} images={images} />
                   ) : (

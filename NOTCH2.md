@@ -150,6 +150,13 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Limite: a ilha vai até onde o painel aberto ainda cabe embaixo (~60% da altura da tela)
 - Junto: hora com **segundos** (item "Segundos na hora"; só o relógio redesenha a cada segundo) e notch fechado do tamanho exato do conteúdo (sem o vão no meio)
 
+## Status (02/12/2026) — D. Fila de prompts ✅
+- Aba **Fila** no painel: digita o prompt (Enter adiciona, Shift+Enter quebra linha) ou **Colar** o que estiver copiado; subir e tirar da fila
+- Clicar num item copia o texto, tira da fila e traz o VS Code da sessão mais recente para frente (é só Ctrl+V e Enter)
+- Quando o Claude termina e tem prompt na fila, o aviso mostra **Próximo: …** com o botão **Copiar e ir** (copia e foca o VS Code daquela sessão); o aviso fica 20 s e passar o mouse não abre o painel por cima dele
+- Fila salva só nesta máquina: `%LOCALAPPDATA%\gustavo-notch\fila.json` (fora do repositório)
+- Teclado: a janela do notch só pega o foco enquanto o campo está ativo (tira o NOACTIVATE e volta ao sair); Esc fecha e devolve o foco ao app de antes; digitando, o painel não fecha quando o mouse sai
+
 ## Próximos passos (combinado em 02/12)
-- **D. Fila de prompts**: anota prompts no notch; quando o Claude termina, mostra o próximo e copia com um clique
+- **E. FPS no Modo Jogo** (testar em casa, no cabo): ler os quadros pelo ETW (como o PresentMon) — precisa de admin ou do grupo "Usuários de log de desempenho"; o notch hoje some em tela cheia, então mostraria só o FPS durante o Modo Jogo
 - Extras vistos na TwoCode: som/notificação do Windows quando termina, timer de foco

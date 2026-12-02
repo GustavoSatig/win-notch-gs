@@ -2,6 +2,7 @@
 import type { QuestionAnswers, RawLimit, RawRequest, RawSession } from './claude'
 import type { MediaAction, MediaSession } from './media'
 import type { NotchSettings, Placement } from './settings'
+import type { QueueItem } from './queue'
 import type { AvellMode, DeviceControls, GameConfig, GameSettings, LaunchTarget, RadioKind, SystemStats } from './device'
 
 // UI -> host: window.chrome.webview.postMessage(obj)
@@ -22,6 +23,7 @@ export type HostMessage =
   | ({ type: 'notchConfig' } & NotchSettings)
   | { type: 'miniSystem'; cpu: number; ram: number }
   | ({ type: 'placement' } & Placement)
+  | { type: 'queue'; items: QueueItem[] }
 
 export type UiMessage =
   | { type: 'ready' }
@@ -49,6 +51,13 @@ export type UiMessage =
   | { type: 'dragStart' }
   | { type: 'dragEnd' }
   | { type: 'resetPlace' }
+  | { type: 'keyboard'; on: boolean }
+  | { type: 'queue' }
+  | { type: 'queueAdd'; text: string }
+  | { type: 'queuePaste' }
+  | { type: 'queueRemove'; id: string }
+  | { type: 'queueUp'; id: string }
+  | { type: 'queueUse'; id: string; project: string }
   | { type: 'quit' }
 
 interface WebViewBridge {

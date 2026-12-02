@@ -91,6 +91,7 @@ public static bool FocusWindow(IntPtr h) {
 [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
 [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT r);
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
 [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
 [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
@@ -233,7 +234,7 @@ function Set-PanelOpen([bool]$open) {
     $script:panelOpen = $open
     $mediaTimer.Interval = [TimeSpan]::FromMilliseconds($(if ($open) { $MEDIA_INTERVAL_MS } else { $MEDIA_CLOSED_MS }))
     if ($open) { $script:pointerInside = $true; $pointerTimer.Start(); $trimTimer.Stop() }
-    else { $pointerTimer.Stop(); $deviceTimer.Stop(); $trimTimer.Stop(); $trimTimer.Start() }
+    else { $pointerTimer.Stop(); $deviceTimer.Stop(); $trimTimer.Stop(); $trimTimer.Start(); Set-KeyboardMode $false }
     try {
         $script:core.MemoryUsageTargetLevel = if ($open) { [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Normal } else { [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Low }
     } catch { Write-NotchLog "Nível de memória: $_" }
@@ -1125,13 +1126,97 @@ function Update-ScreenState {
     } catch { Write-NotchLog "Modo Jogo / tela cheia: $_" }
 }
 
+# ---------- TECLADO ----------
+# A janela do notch nunca pega o foco (NOACTIVATE). Para digitar (fila de prompts), a interface liga o modo teclado:
+# a janela vira ativável e vem para frente; ao desligar, volta a não pegar foco e devolve o foco ao app de antes
+$script:keyboardOn = $false
+$script:prevForeground = [IntPtr]::Zero
+function Set-KeyboardMode([bool]$on, [switch]$NoRestore) {
+    if ($on -eq $script:keyboardOn -or $script:hwnd -eq [IntPtr]::Zero) { return }
+    $script:keyboardOn = $on
+    $style = [Notch2.Native]::GetWindowLong($script:hwnd, -20)   # -20 = estilos estendidos; 0x08000000 = NOACTIVATE
+    if ($on) {
+        $script:prevForeground = [Notch2.Native]::GetForegroundWindow()
+        [void][Notch2.Native]::SetWindowLong($script:hwnd, -20, ($style -band (-bnot 0x08000000)))
+        [void][Notch2.Native]::FocusWindow($script:hwnd)
+        [void]$win.Activate()
+        [void]$wv.Focus()
+    } else {
+        [void][Notch2.Native]::SetWindowLong($script:hwnd, -20, ($style -bor 0x08000000))
+        $mine = [Notch2.Native]::GetForegroundWindow() -eq $script:hwnd
+        if (-not $NoRestore -and $mine -and $script:prevForeground -ne [IntPtr]::Zero) { [void][Notch2.Native]::FocusWindow($script:prevForeground) }
+        $script:pointerInside = $true   # confere o cursor de novo: se saiu enquanto digitava, o painel fecha
+    }
+}
+
+# ---------- FILA DE PROMPTS ----------
+# Prompts anotados para mandar ao Claude depois. Ficam só nesta máquina (fila.json no LOCALAPPDATA, fora do repositório)
+$QUEUE_FILE = Join-Path $DATA 'fila.json'
+$QUEUE_MAX = 50          # itens no máximo
+$QUEUE_TEXT_MAX = 8000   # caracteres por prompt
+
+function Get-PromptQueue {
+    if (-not (Test-Path $QUEUE_FILE)) { return @() }
+    try { @(Get-Content $QUEUE_FILE -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.id -and $_.texto }) }
+    catch { Write-NotchLog "Fila: $_"; @() }
+}
+
+function Save-PromptQueue($entries) {
+    $clean = @($entries | ForEach-Object { [ordered]@{ id = [string]$_.id; texto = [string]$_.texto; criado = [string]$_.criado } })
+    [IO.File]::WriteAllText($QUEUE_FILE, (ConvertTo-Json -InputObject $clean -Depth 3), (New-Object Text.UTF8Encoding $false))
+}
+
+function Send-PromptQueue {
+    Send-ToUi @{ type = 'queue'; items = @(Get-PromptQueue | ForEach-Object { @{ id = $_.id; text = $_.texto } }) }
+}
+
+function Add-PromptQueue([string]$text) {
+    $text = $text.Trim()
+    if (-not $text) { return }
+    if ($text.Length -gt $QUEUE_TEXT_MAX) { $text = $text.Substring(0, $QUEUE_TEXT_MAX) }
+    $entry = [ordered]@{ id = [guid]::NewGuid().ToString('n').Substring(0, 12); texto = $text; criado = (Get-Date).ToString('s') }
+    Save-PromptQueue (@(Get-PromptQueue) + $entry | Select-Object -Last $QUEUE_MAX)
+}
+
+function Remove-PromptQueue([string]$id) {
+    Save-PromptQueue @(Get-PromptQueue | Where-Object { $_.id -ne $id })
+}
+
+# Sobe um item uma posição
+function Move-PromptQueueUp([string]$id) {
+    $entries = [System.Collections.ArrayList]@(Get-PromptQueue)
+    for ($i = 1; $i -lt $entries.Count; $i++) {
+        if ($entries[$i].id -eq $id) { $tmp = $entries[$i - 1]; $entries[$i - 1] = $entries[$i]; $entries[$i] = $tmp; break }
+    }
+    Save-PromptQueue $entries
+}
+
+# Usar: copia o prompt, tira da fila e traz o VS Code (do projeto, se souber qual) para frente
+function Use-PromptQueue([string]$id, [string]$project) {
+    $entry = Get-PromptQueue | Where-Object { $_.id -eq $id } | Select-Object -First 1
+    if (-not $entry) { return }
+    try { [System.Windows.Clipboard]::SetText([string]$entry.texto) } catch { Write-NotchLog "Fila (copiar): $_"; return }
+    Remove-PromptQueue $id
+    Set-KeyboardMode $false -NoRestore
+    $h = [IntPtr]::Zero
+    if ($project) { $h = [Notch2.Native]::FindWindowContaining($project, 'Visual Studio Code') }
+    if ($h -eq [IntPtr]::Zero) { $h = [Notch2.Native]::FindWindowContaining('Visual Studio Code', $null) }
+    if (-not [Notch2.Native]::FocusWindow($h)) { Write-NotchLog "Fila: VS Code não encontrado" }
+}
+
+# Colar: o que estiver copiado vira um item da fila
+function Add-PromptQueueFromClipboard {
+    try { Add-PromptQueue ([System.Windows.Clipboard]::GetText()) } catch { Write-NotchLog "Fila (colar): $_" }
+}
+
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
 #                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | launch
 #                                gameConfig | gameConfigSave | notchConfig | notchConfigSave | dragStart | dragEnd | resetPlace
+#                                keyboard | queue | queueAdd | queuePaste | queueRemove | queueUp | queueUse
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
-        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
+        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-PromptQueue; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
@@ -1148,6 +1233,13 @@ function Invoke-UiMessage($json) {
         'dragStart'  { Start-NotchDrag }
         'dragEnd'    { Stop-NotchDrag }
         'resetPlace' { Reset-NotchPlace }
+        'keyboard'    { Set-KeyboardMode ([bool]$msg.on) }
+        'queue'       { Send-PromptQueue }
+        'queueAdd'    { Add-PromptQueue ([string]$msg.text); Send-PromptQueue }
+        'queuePaste'  { Add-PromptQueueFromClipboard; Send-PromptQueue }
+        'queueRemove' { Remove-PromptQueue ([string]$msg.id); Send-PromptQueue }
+        'queueUp'     { Move-PromptQueueUp ([string]$msg.id); Send-PromptQueue }
+        'queueUse'    { Use-PromptQueue ([string]$msg.id) ([string]$msg.project); Send-PromptQueue }
         { $_ -in 'brightness', 'volume', 'mute', 'radio', 'gameMode', 'avell', 'launch' } { Invoke-DeviceAction $msg }
         'quit'       { $win.Close() }
     }

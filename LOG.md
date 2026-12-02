@@ -76,3 +76,5 @@
   → desfazer: apagar a seção `notch` do `notch-config.json` (volta ao padrão) ou voltar `notch2/` para o commit anterior
 - Notch 2.0: arrastar o notch (desliza no topo ou vira ilha flutuante), hora com segundos e notch fechado sem vão; posição salva em `notch.posicao` do `notch-config.json` (só `notch2/`)
   → desfazer: botão direito → Voltar pro centro (ou apagar `posicao`), ou voltar `notch2/` para o commit anterior
+- Notch 2.0: fila de prompts (aba Fila + "Copiar e ir" no aviso de terminou); fila em `%LOCALAPPDATA%\gustavo-notch\fila.json` (fora do repo; só `notch2/`)
+  → desfazer: apagar `fila.json` ou voltar `notch2/` para o commit anterior

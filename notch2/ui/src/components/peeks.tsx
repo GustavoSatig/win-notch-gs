@@ -1,4 +1,6 @@
+import { ClipboardCopy } from 'lucide-react'
 import { Mascot } from './mascot'
+import type { QueueItem } from '../lib/queue'
 import { PermissionActions, type PermissionDecision } from './permission-actions'
 import { QuestionForm } from './question-form'
 import type { ClaudeSession, PermissionRequest, QuestionAnswers } from '../lib/claude'
@@ -35,17 +37,37 @@ export function QuestionPeek({ request, onAnswer, onTerminal }: { request: Permi
   )
 }
 
-// Terminou: aparece por alguns segundos com o resumo da resposta
-export function DonePeek({ session, onOpen }: { session: ClaudeSession; onOpen: () => void }) {
+// Terminou: aparece por alguns segundos com o resumo da resposta; com prompt na fila, mostra o próximo
+export function DonePeek({ session, next, onOpen, onUseNext }: { session: ClaudeSession; next?: QueueItem; onOpen: () => void; onUseNext: () => void }) {
   return (
-    <div className="flex h-full cursor-pointer items-center gap-3 pr-5 pl-4" onClick={onOpen}>
+    <div className="flex h-full cursor-pointer items-center gap-3 pr-3 pl-4" onClick={onOpen}>
       <Mascot mood="done" size={32} animated={false} className="shrink-0" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[12.5px] font-semibold text-white">
           {session.project} <span className="font-normal text-emerald-300">terminou</span>
         </p>
-        <p className="truncate text-[11.5px] text-white/55">{session.summary || 'Resposta pronta.'}</p>
+        {next ? (
+          <p className="truncate text-[11.5px] text-white/55" title={next.text}>
+            <span className="font-semibold text-white/75">Próximo:</span> {next.text}
+          </p>
+        ) : (
+          <p className="truncate text-[11.5px] text-white/55">{session.summary || 'Resposta pronta.'}</p>
+        )}
       </div>
+      {next && (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation()
+            onUseNext()
+          }}
+          title="Copia o próximo prompt e abre o VS Code (é só colar e mandar)"
+          className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-emerald-400/20 px-3 text-[12px] font-semibold text-emerald-200 transition hover:bg-emerald-400/30 active:scale-95"
+        >
+          <ClipboardCopy size={14} />
+          Copiar e ir
+        </button>
+      )}
     </div>
   )
 }

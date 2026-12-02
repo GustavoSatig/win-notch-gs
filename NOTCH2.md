@@ -70,7 +70,7 @@ Limites: visual travado (WPF em PowerShell), código num arquivo só de ~700 lin
 - Parado: CPU **0,04%** com live do Opera GX tocando
 - Medir CPU: esperar uns 30 s depois de abrir/passar o mouse (senão entra a inicialização/animação na conta); para ver o que o renderer faz, `--remote-debugging-port` só em localhost + `Performance.getMetrics` via CDP
 
-## Status (02/12/2026) — Fase 4 (controles + sistema) ✅ (falta o Gustavo testar)
+## Status (02/12/2026) — Fase 4 (controles + sistema) ✅ (testado pelo Gustavo)
 - Painel aberto com abas: **Agora** (Claude, mídia, relógio, mascote) | **Note** (controles e sistema). Avisos do Claude sempre abrem na aba Agora
 - Controles: brilho e volume em barras de arrastar (clique, arrasto, rodinha ou setas; ícone do volume = mudo), Wi-Fi (mostra a rede), Bluetooth, Modo Jogo, modo Avell (Office / Balance / Turbo)
 - Sistema: CPU, RAM, GPU (uso + temperatura), VRAM, bateria (na tomada / carregando) + atalhos (Avell, Configurações, Gerenciador de Tarefas, Captura, Bloquear)
@@ -82,6 +82,18 @@ Limites: visual travado (WPF em PowerShell), código num arquivo só de ~700 lin
 - Atalhos e scripts: a interface só manda nomes; o host confere numa lista fixa (nada de comando livre)
 - Parado (fechado): CPU **0,01%**, nenhum `nvidia-smi` sobrando
 
+## Status (02/12/2026) — Fase 5 (Modo Jogo + iniciar com o Windows) ✅ (falta o Gustavo testar)
+- **Config do Modo Jogo no notch:** engrenagem no botão "Modo Jogo" (aba Note) → lista dos apps abertos com ícone e chave "fechar ao jogar"
+  - Apps com janela vão para `fecharApps` (fecha educadamente); Docker, OneDrive, Teams, Epic e Opera Assistant (sem janela) vão para `encerrarSegundoPlano`
+  - Apps já marcados aparecem mesmo fechados ("não está aberto"); chaves "Avell em Turbo" e "Desligar o WSL"
+  - Protegidos nem aparecem (Steam, CS2, Discord, FACEIT, Gamers Club, anti-cheats, Spotify, Razer, NVIDIA, Avell, Windows, terminais); o host confere os nomes antes de gravar
+  - Salva na hora em `notch-config.json` (indentação de 2 espaços, mantém outras seções)
+- **Durante o Modo Jogo:** sem barra de permissão e sem aviso de "terminou"; notch fechado mostra um controle verde no lugar do mascote
+  - `hook.js` não espera clique no notch com `modo-jogo.ativo` presente → o pedido fica no terminal
+- **Tela cheia (jogo, vídeo):** o notch some (`SHQueryUserNotificationState`, checado a cada 1 s) e volta quando sai da tela cheia
+- **Inicia com o Windows:** `scripts/iniciar-com-windows.ps1` agora cria o atalho `Notch.lnk` (pasta Inicializar) para o Notch 2.0; `-Remover` desfaz
+- Scripts do host com BOM UTF-8 (o PowerShell 5.1 lê UTF-8 sem BOM como ANSI e estraga os acentos)
+
 ## Como rodar
 ```powershell
 cd notch2\ui; npm install; npm run build                                   # interface -> ui\dist
@@ -91,5 +103,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File notch2\h
 Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-Dev` (e `-DevTools` para inspecionar).
 
 ## Próximos passos
-1. Iniciar com o Windows no lugar do v0.6 e Modo Jogo pausando tudo (sem avisos durante o jogo)
-2. Extras vistos na TwoCode: som/notificação do Windows quando termina, timer de foco
+1. Extras vistos na TwoCode: som/notificação do Windows quando termina, timer de foco

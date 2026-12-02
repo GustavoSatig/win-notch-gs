@@ -42,3 +42,9 @@
   - `scripts/avell-modo.ps1` passa a gravar o modo aplicado em `%LOCALAPPDATA%\gustavo-notch\avell-modo.txt` (só leitura pelo notch)
   - Nada instalado, nada no registro; as ações usam as mesmas chamadas do Windows que o v0.6
   → desfazer: voltar `notch2/` e `scripts/avell-modo.ps1` para o commit anterior e apagar `avell-modo.txt`
+- **Notch 2.0 — Fase 5 (Modo Jogo + iniciar com o Windows)**
+  - **Notch 2.0 abre com o Windows:** atalho `Notch.lnk` na pasta Inicializar do usuário (`shell:startup`), criado por `scripts/iniciar-com-windows.ps1` (sem admin, sem registro)
+    → desfazer: `powershell -ExecutionPolicy Bypass -File .\scripts\iniciar-com-windows.ps1 -Remover`
+  - `notch/claude/hook.js`: com Modo Jogo ativo não espera clique no notch (testado com LOCALAPPDATA falso antes)
+  - Config do Modo Jogo editável pelo notch (grava `notch-config.json`)
+  - Notch some quando um app está em tela cheia e volta quando sai

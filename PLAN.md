@@ -36,7 +36,7 @@ Objetivo: touchpad gostoso de usar quando estiver sem mouse.
 ---
 
 ## Fase 2 — Notch / barra de dados
-> **Atualização (02/12):** Notch 2.0 (WebView2 + React) em andamento em `notch2/` → ver `NOTCH2.md`. Fase 1 (prova de conceito) ✅, Fase 2 (Claude Code) ✅, Fase 3 (mídia) ✅, Fase 4 (controles + sistema) ✅.
+> **Atualização (02/12):** Notch 2.0 (WebView2 + React) em andamento em `notch2/` → ver `NOTCH2.md`. Fase 1 (prova de conceito) ✅, Fase 2 (Claude Code) ✅, Fase 3 (mídia) ✅, Fase 4 (controles + sistema) ✅, Fase 5 (Modo Jogo + iniciar com o Windows) ✅.
 > **Decisão (02/12):** Dynamic Island bloqueado pelo **Smart App Control** (ligado, Gustavo mantém). YASB descartado (ele quer notch, não barra).
 > **Caminho escolhido: notch próprio** em `notch/notch.ps1` — **PowerShell + WPF** (só componentes assinados pela Microsoft).
 > Electron testado e descartado: SAC bloqueia DLLs não assinadas dele (ffmpeg.dll, vk_swiftshader.dll, binding nativo do extract-zip). Código antigo em `notch/_electron-antigo/`.

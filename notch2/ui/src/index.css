@@ -105,6 +105,18 @@ body.preview {
     background: rgb(255 255 255 / 0.035);
     box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
   }
+
+  /* Barra de rolagem fina e discreta (listas dentro do painel) */
+  .notch-scroll::-webkit-scrollbar {
+    width: 5px;
+  }
+  .notch-scroll::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: rgb(255 255 255 / 0.14);
+  }
+  .notch-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
 }
 
 @keyframes notch-breathe {

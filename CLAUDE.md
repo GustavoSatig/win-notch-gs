@@ -22,6 +22,8 @@ O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.
   - WinRT (mídia etc.) só no **Windows PowerShell 5.1** (`powershell.exe`); no pwsh 7 os tipos WinRT não carregam. Capa de mídia: stream vem como `__ComObject` → chamar `AsStreamForRead` por reflexão.
   - `Add-Type -TypeDefinition` com interop COM (Core Audio) também passa no SAC (compila em memória).
   - `PerformanceCounter` de CPU leva ~5 s para iniciar: no host, usar `GetSystemTimes` (instantâneo).
+  - Todo `.ps1` com acento precisa de **BOM UTF-8** (o PowerShell 5.1 lê UTF-8 sem BOM como ANSI).
+- O Notch 2.0 inicia com o Windows pelo atalho `Notch.lnk` em `shell:startup` (`scripts/iniciar-com-windows.ps1`). O v0.6 (`notch/notch.ps1`) não inicia mais.
   - Sempre conferir com `Get-AuthenticodeSignature` antes de depender de qualquer DLL/exe novo.
 - Avell: `scripts/avell-modo.ps1 -Modo Office|Balance|Turbo` funciona (UI Automation + clique no quadradinho). "Balance" = "Game Mode" no app. App abre na última tela visitada.
 - Hooks do Claude Code instalados via `notch/claude/instalar-hooks.js` → `notch/claude/hook.js` grava estado em `%LOCALAPPDATA%\gustavo-notch\claude\<sessao>.json`. Testado e funcionando (aviso "terminou" com resumo).

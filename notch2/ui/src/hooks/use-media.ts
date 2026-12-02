@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { onHostMessage } from '../lib/bridge'
 import type { MediaSession } from '../lib/media'
 
-const MAX_IMAGES = 40 // capas guardadas na memória (as mais antigas saem)
+const MAX_IMAGES = 80 // capas e ícones guardados na memória (os mais antigos saem)
 
 // Mídias tocando no Windows + capas/ícones (data URL por chave)
 export function useMedia() {

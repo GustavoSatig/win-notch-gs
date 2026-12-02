@@ -1,4 +1,4 @@
-# Baixa o SDK do WebView2 (NuGet oficial da Microsoft) e copia as DLLs para host\lib
+﻿# Baixa o SDK do WebView2 (NuGet oficial da Microsoft) e copia as DLLs para host\lib
 # Confere a assinatura de cada DLL: só copia se for "Microsoft Corporation" e válida (Smart App Control)
 # Uso: powershell -ExecutionPolicy Bypass -File notch2\host\baixar-webview2.ps1 [-Versao 1.0.4370.26]
 param([string]$Versao = '')

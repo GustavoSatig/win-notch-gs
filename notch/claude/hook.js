@@ -7,7 +7,8 @@
 //   projeto, mensagem, resumo, atualizado      (também lidos pelo notch v0.6)
 //   prompt, inicio, fim, ferramentas, atividade { tipo, texto, arquivo, comando, diff { removido[], adicionado[] } }
 // Permissão: grava claude\pedidos\<id>.json e espera claude\respostas\<id>.json ({ decisao: permitir | negar | terminal })
-//   só espera se o Notch 2.0 estiver aberto (notch2.vivo atualizado nos últimos 15 s); sem resposta = pergunta no terminal
+//   só espera se o Notch 2.0 estiver aberto (notch2.vivo atualizado nos últimos 15 s) e fora do Modo Jogo;
+//   sem resposta = pergunta no terminal
 // Regra: nunca atrapalhar o Claude Code — qualquer erro é engolido
 const fs = require('fs');
 const path = require('path');
@@ -19,6 +20,7 @@ const PASTA = path.join(BASE, 'claude');
 const PEDIDOS = path.join(PASTA, 'pedidos');
 const RESPOSTAS = path.join(PASTA, 'respostas');
 const VIVO = path.join(BASE, 'notch2.vivo');      // o Notch 2.0 atualiza a cada 5 s
+const JOGO = path.join(BASE, 'modo-jogo.ativo');   // existe enquanto o Modo Jogo está ativo (avisos ficam no terminal)
 const ESPERA_MAX_MS = 5 * 60 * 1000;               // tempo máximo esperando o clique no notch
 const LEGADO = { trabalhando: 'UserPromptSubmit', esperando: 'Notification', pronto: 'Stop', fim: 'SessionEnd' }; // argumentos antigos
 
@@ -130,9 +132,11 @@ function notchAberto() {
   try { return Date.now() - fs.statSync(VIVO).mtimeMs < 15000; } catch { return false; }
 }
 
+function emJogo() { return fs.existsSync(JOGO); }
+
 // PermissionRequest: cria o pedido e espera o clique no notch
 function pedirPermissao(dados, arquivoSessao, sessao) {
-  if (!notchAberto()) return;
+  if (!notchAberto() || emJogo()) return;
   const id = `${sessao.id.slice(0, 8)}-${Date.now().toString(36)}`;
   const pedido = path.join(PEDIDOS, `${id}.json`);
   const resposta = path.join(RESPOSTAS, `${id}.json`);
@@ -149,7 +153,7 @@ function pedirPermissao(dados, arquivoSessao, sessao) {
     while (Date.now() < limite) {
       const r = lerJson(resposta);
       if (r) { decisao = r.decisao; break; }
-      if (!notchAberto()) break;
+      if (!notchAberto() || emJogo()) break;
       // Respondido por fora (terminal): a sessão saiu do "esperando"
       const atual = lerJson(arquivoSessao);
       if (atual && atual.estado !== 'esperando') break;

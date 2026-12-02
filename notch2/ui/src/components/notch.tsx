@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Power } from 'lucide-react'
+import { Gamepad2, Power } from 'lucide-react'
 import { Mascot } from './mascot'
 import { ClaudeCard } from './claude-card'
 import { ClockCard, MascotCard } from './side-cards'
 import { MediaArt, MediaCard } from './media-card'
-import { DevicePanel, type DeviceActions } from './device-panel'
+import type { DeviceActions } from './device-panel'
+import { NoteTab } from './note-tab'
 import { DonePeek, PermissionPeek } from './peeks'
 import type { PermissionDecision } from './permission-actions'
 import { MOODS } from '../lib/moods'
@@ -16,6 +17,7 @@ import { useClaude } from '../hooks/use-claude'
 import { useNow } from '../hooks/use-now'
 import { useMedia } from '../hooks/use-media'
 import { useDevice } from '../hooks/use-device'
+import { useGameMode } from '../hooks/use-game'
 import type { MediaAction } from '../lib/media'
 
 // Modos do notch: fechado | pedido de permissão | aviso de "terminou" | painel aberto
@@ -87,8 +89,10 @@ export function Notch() {
   const liveNow = useNow(1000, open && (sessions.some((s) => s.state === 'working') || Boolean(playing)))
   const now = Math.max(liveNow, tick)
   const { controls, system, patch } = useDevice(open && tab === 'device')
+  const game = useGameMode()
 
-  const mode: Mode = open ? 'open' : requests.length ? 'permission' : doneSession ? 'done' : 'closed'
+  // Modo Jogo: nenhum aviso aparece sozinho (o hook manda os pedidos para o terminal)
+  const mode: Mode = open ? 'open' : !game && requests.length ? 'permission' : !game && doneSession ? 'done' : 'closed'
   const size = SIZES[mode === 'closed' && playing ? 'closedMedia' : mode]
 
   useEffect(() => {
@@ -226,7 +230,13 @@ export function Notch() {
             >
               {mode === 'closed' && (
                 <div className="flex h-full items-center justify-between pr-3.5 pl-2.5">
-                  <Mascot mood={mood} size={24} animated={false} />
+                  {game ? (
+                    <span className="grid size-6 place-items-center text-emerald-400" title="Modo Jogo ativo">
+                      <Gamepad2 size={18} />
+                    </span>
+                  ) : (
+                    <Mascot mood={mood} size={24} animated={false} />
+                  )}
                   <div className="flex items-center gap-2">
                     {playing && <MediaArt media={playing} images={images} size={20} radius={6} />}
                     <span className="text-[13px] font-semibold tracking-wide text-white/90 tabular-nums">{time}</span>
@@ -262,7 +272,7 @@ export function Notch() {
                     </button>
                   </header>
                   {tab === 'device' ? (
-                    <DevicePanel controls={controls} system={system} actions={deviceActions} />
+                    <NoteTab controls={controls} system={system} actions={deviceActions} images={images} />
                   ) : (
                     <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] gap-3">
                       <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onFocus={focusProject} />

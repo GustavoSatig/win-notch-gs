@@ -16,6 +16,7 @@ import {
   Plug,
   Scissors,
   Settings,
+  Settings2,
   Sun,
   Volume1,
   Volume2,
@@ -38,16 +39,23 @@ export interface DeviceActions {
 }
 
 // Aba "Note": controles à esquerda, números do sistema e atalhos à direita
-export function DevicePanel({ controls, system, actions }: { controls: DeviceControls | null; system: SystemStats | null; actions: DeviceActions }) {
+interface DevicePanelProps {
+  controls: DeviceControls | null
+  system: SystemStats | null
+  actions: DeviceActions
+  onConfigureGame: () => void
+}
+
+export function DevicePanel({ controls, system, actions, onConfigureGame }: DevicePanelProps) {
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] gap-3">
-      <ControlsCard controls={controls} actions={actions} />
+      <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} />
       <SystemCard system={system} onLaunch={actions.launch} />
     </div>
   )
 }
 
-function ControlsCard({ controls, actions }: { controls: DeviceControls | null; actions: DeviceActions }) {
+function ControlsCard({ controls, actions, onConfigureGame }: { controls: DeviceControls | null; actions: DeviceActions; onConfigureGame: () => void }) {
   const c = controls
   const volume = c?.volume ?? null
   const VolumeIcon = c?.muted ? VolumeX : volume !== null && volume < 50 ? Volume1 : Volume2
@@ -84,15 +92,28 @@ function ControlsCard({ controls, actions }: { controls: DeviceControls | null; 
           detail={c?.bluetooth.on ? 'Ligado' : 'Desligado'}
           onClick={() => c && actions.radio('bluetooth', !c.bluetooth.on)}
         />
-        <Tile
-          on={Boolean(c?.gameMode.on)}
-          disabled={!c || c.gameMode.busy}
-          busy={c?.gameMode.busy}
-          icon={<Gamepad2 size={16} />}
-          label="Modo Jogo"
-          detail={c?.gameMode.busy ? 'Trocando…' : c?.gameMode.on ? 'Ativo' : 'Desligado'}
-          onClick={() => c && actions.gameMode(!c.gameMode.on)}
-        />
+        <div className="relative grid min-w-0">
+          <Tile
+            on={Boolean(c?.gameMode.on)}
+            disabled={!c || c.gameMode.busy}
+            busy={c?.gameMode.busy}
+            icon={<Gamepad2 size={16} />}
+            label="Modo Jogo"
+            detail={c?.gameMode.busy ? 'Trocando…' : c?.gameMode.on ? 'Ativo' : 'Desligado'}
+            onClick={() => c && actions.gameMode(!c.gameMode.on)}
+          />
+          {/* Engrenagem: abre a config do Modo Jogo (fica por cima do botão, não dentro dele) */}
+          <button
+            type="button"
+            title="Configurar o Modo Jogo"
+            onClick={onConfigureGame}
+            className={`absolute right-1 bottom-1 grid size-5 place-items-center rounded-full transition ${
+              c?.gameMode.on ? 'text-black/45 hover:bg-black/10 hover:text-black' : 'text-white/40 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <Settings2 size={12} />
+          </button>
+        </div>
       </div>
 
       <AvellModes mode={c?.avell.mode ?? null} busy={Boolean(c?.avell.busy || c?.gameMode.busy)} onPick={actions.avell} disabled={!c} />
@@ -108,17 +129,18 @@ interface TileProps {
   label: string
   detail: string
   onClick: () => void
+  className?: string
 }
 
 // Botão liga/desliga: aceso (branco) quando ligado
-function Tile({ on, disabled, busy, icon, label, detail, onClick }: TileProps) {
+function Tile({ on, disabled, busy, icon, label, detail, onClick, className = '' }: TileProps) {
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onClick}
       title={`${label}: ${detail}`}
-      className={`flex h-[50px] min-w-0 items-center gap-2 rounded-2xl px-2.5 text-left transition disabled:cursor-default disabled:opacity-45 ${
+      className={`flex h-[50px] min-w-0 items-center gap-2 rounded-2xl px-2.5 text-left transition disabled:cursor-default disabled:opacity-45 ${className} ${
         on ? 'bg-white/90 text-black enabled:hover:bg-white' : 'bg-white/[0.06] text-white/85 enabled:hover:bg-white/[0.11]'
       }`}
     >

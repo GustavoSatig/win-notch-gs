@@ -1,4 +1,4 @@
-# Notch 2.0 - host: janela transparente no topo da tela mostrando a interface React (ui\dist) num WebView2
+﻿# Notch 2.0 - host: janela transparente no topo da tela mostrando a interface React (ui\dist) num WebView2
 # Rodar:   powershell -NoProfile -ExecutionPolicy Bypass -File notch2\host\notch2.ps1
 # Opções:  -Dev       carrega do servidor do Vite (http://127.0.0.1:5173) em vez de ui\dist (rode "npm run dev" em notch2\ui)
 #          -DevTools  abre o DevTools do WebView2 e libera o menu do botão direito
@@ -7,7 +7,7 @@
 # Precisa: host\lib com as DLLs do WebView2 (rode host\baixar-webview2.ps1 uma vez)
 param([switch]$Dev, [switch]$DevTools)
 
-$VERSION  = '0.3.0'
+$VERSION  = '0.4.0'
 $ROOT     = Split-Path $PSScriptRoot -Parent          # pasta notch2
 $LIB      = Join-Path $PSScriptRoot 'lib'              # DLLs do WebView2 SDK
 $DIST     = Join-Path $ROOT 'ui\dist'                  # interface buildada (npm run build)
@@ -496,6 +496,15 @@ namespace Notch2 {
             GetSystemPowerStatus(out s);
             return new int[] { s.BatteryLifePercent, s.ACLineStatus == 1 ? 1 : 0, (s.BatteryFlag & 8) != 0 ? 1 : 0 };
         }
+
+        [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
+        // true quando um app em tela cheia (jogo, vídeo, apresentação) está na frente
+        // 2 = app em tela cheia, 3 = jogo Direct3D em tela cheia exclusiva, 4 = modo apresentação
+        public static bool FullscreenApp() {
+            int s;
+            if (SHQueryUserNotificationState(out s) != 0) return false;
+            return s == 2 || s == 3 || s == 4;
+        }
     }
 }
 '@
@@ -643,6 +652,8 @@ function Set-DeviceWatch([bool]$on) {
     Initialize-Radios
     [void][Notch2.Sys]::CpuPercent()   # marca o ponto de partida do uso de CPU
     Update-Gpu
+    # 1ª leitura da GPU: espera o nvidia-smi (~80 ms) para não mostrar "n/d" ao abrir
+    if (-not $script:gpu -and $script:gpuProc) { [void]$script:gpuProc.WaitForExit(400); Update-Gpu }
     Send-Controls -Full
     Send-System
     $script:deviceTick = 0
@@ -689,12 +700,133 @@ function Invoke-DeviceAction($msg) {
     }
 }
 
+# ---------- MODO JOGO E TELA CHEIA ----------
+# Config do Modo Jogo (notch-config.json, seção modoJogo) editada pela interface
+# Tela cheia (jogo, vídeo): o notch some e volta quando sai da tela cheia
+# Modo Jogo ativo: a interface não mostra avisos (o hook.js também não espera clique no notch)
+$CONFIG_FILE = Join-Path (Split-Path $ROOT -Parent) 'notch-config.json'
+
+# Nunca fechados no Modo Jogo (regra do Gustavo): jogo, plataformas, anti-cheats, música, periféricos, Avell, Windows, terminais
+$PROTECTED = @(
+    'steam*', 'cs2', 'discord*', '*faceit*', '*gamersclub*', 'vgc*', 'EasyAntiCheat*', 'BEService*', 'Spotify*',
+    'Razer*', 'nvidia*', 'NVDisplay*', 'ControlCenter*', 'explorer', 'WindowsTerminal', 'OpenConsole', 'powershell',
+    'pwsh', 'cmd', 'conhost', 'ApplicationFrameHost', 'TextInputHost', 'ShellExperienceHost', 'StartMenuExperienceHost',
+    'SearchHost', 'LockApp', 'SystemSettings', 'msedgewebview2'
+)
+# Apps de segundo plano (sem janela) que valem a pena encerrar para jogar: processo -> nome mostrado
+$BACKGROUND = [ordered]@{
+    'Docker Desktop'    = 'Docker Desktop'
+    'OneDrive'          = 'OneDrive'
+    'ms-teams'          = 'Microsoft Teams'
+    'EpicGamesLauncher' = 'Epic Games'
+    'browser_assistant' = 'Opera GX Assistant'
+}
+
+function Test-Protected([string]$name) { foreach ($p in $PROTECTED) { if ($name -like $p) { return $true } }; $false }
+
+function Read-NoteConfig {
+    try { Get-Content $CONFIG_FILE -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json } catch { $null }
+}
+
+# Manda a config + apps para marcar: abertos com janela, de segundo plano rodando e os já marcados (mesmo fechados)
+function Send-GameConfig {
+    $cfg = (Read-NoteConfig).modoJogo
+    $close = @($cfg.fecharApps | Where-Object { $_ })
+    $kill = @($cfg.encerrarSegundoPlano | Where-Object { $_ })
+    $apps = [ordered]@{}
+    foreach ($p in Get-Process | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle }) {
+        $n = $p.ProcessName
+        if ($apps.Contains($n) -or (Test-Protected $n) -or $p.Id -eq $PID) { continue }
+        # Nome: descrição do exe; sem ela (apps da Store), o título da janela se for curto; senão o processo
+        $label = $p.Description
+        if (-not $label -or $label -eq $n) { $label = if ($p.MainWindowTitle.Length -le 30) { $p.MainWindowTitle } else { $n } }
+        $apps[$n] = [ordered]@{ process = $n; name = $label; kind = 'window'; running = $true; icon = (Get-IconKey $n) }
+    }
+    foreach ($n in $BACKGROUND.Keys) {
+        if (-not $apps.Contains($n) -and (Get-Process -Name $n -ErrorAction SilentlyContinue)) {
+            $apps[$n] = [ordered]@{ process = $n; name = $BACKGROUND[$n]; kind = 'background'; running = $true; icon = (Get-IconKey $n) }
+        }
+    }
+    foreach ($n in $close) { if (-not $apps.Contains($n)) { $apps[$n] = [ordered]@{ process = $n; name = $n; kind = 'window'; running = $false; icon = $null } } }
+    foreach ($n in $kill) {
+        if (-not $apps.Contains($n)) {
+            $label = if ($BACKGROUND.Contains($n)) { $BACKGROUND[$n] } else { $n }
+            $apps[$n] = [ordered]@{ process = $n; name = $label; kind = 'background'; running = $false; icon = $null }
+        }
+    }
+    Send-ToUi @{
+        type       = 'gameConfig'
+        closeApps  = $close
+        killApps   = $kill
+        stopWsl    = [bool]$cfg.desligarWSL
+        avellTurbo = [bool]$cfg.avellTurbo
+        apps       = @($apps.Values)
+    }
+}
+
+# Grava a seção modoJogo (mantém o resto do arquivo); só nomes de processo válidos e nunca os protegidos
+function Save-GameConfig($msg) {
+    $clean = {
+        param($list)
+        @($list | Where-Object { $_ -is [string] -and $_ -match '^[\w .\-]{1,64}$' -and -not (Test-Protected $_) } | Select-Object -Unique -First 50)
+    }
+    $root = Read-NoteConfig
+    if (-not $root) { $root = New-Object PSObject }
+    $game = [ordered]@{
+        fecharApps           = @(& $clean $msg.closeApps)
+        encerrarSegundoPlano = @(& $clean $msg.killApps)
+        desligarWSL          = [bool]$msg.stopWsl
+        avellTurbo           = [bool]$msg.avellTurbo
+    }
+    # JSON com indentação de 2 espaços (o ConvertTo-Json do PS 5.1 indenta torto e suja o diff no git)
+    $list = { param($items) '[' + (@($items | ForEach-Object { ConvertTo-Json ([string]$_) }) -join ', ') + ']' }
+    $bool = { param($v) if ($v) { 'true' } else { 'false' } }
+    $lines = @(
+        '  "modoJogo": {'
+        "    `"fecharApps`": $(& $list $game.fecharApps),"
+        "    `"encerrarSegundoPlano`": $(& $list $game.encerrarSegundoPlano),"
+        "    `"desligarWSL`": $(& $bool $game.desligarWSL),"
+        "    `"avellTurbo`": $(& $bool $game.avellTurbo)"
+        '  }'
+    )
+    # Outras seções do arquivo continuam lá (numa linha só)
+    $others = @($root.PSObject.Properties | Where-Object { $_.Name -ne 'modoJogo' } | ForEach-Object { "  $(ConvertTo-Json $_.Name): $($_.Value | ConvertTo-Json -Compress -Depth 6)" })
+    $json = "{`n" + ((@(($lines -join "`n")) + $others) -join ",`n") + "`n}`n"
+    try {
+        [IO.File]::WriteAllText($CONFIG_FILE, $json, (New-Object System.Text.UTF8Encoding $false))
+    } catch { Write-NotchLog "Config do Modo Jogo: $_" }
+}
+
+# A cada 1 s: Modo Jogo ligou/desligou? App em tela cheia na frente?
+$script:gameOn = $null
+$script:fullscreen = $false
+$gameTimer = New-Object System.Windows.Threading.DispatcherTimer
+$gameTimer.Interval = [TimeSpan]::FromSeconds(1)
+$gameTimer.Add_Tick({
+    try {
+        $on = Test-Path $GAME_FLAG
+        if ($on -ne $script:gameOn) { $script:gameOn = $on; Send-ToUi @{ type = 'game'; on = $on } }
+        $fs = [Notch2.Sys]::FullscreenApp()
+        if ($fs -ne $script:fullscreen) {
+            $script:fullscreen = $fs
+            if ($fs) {
+                Send-ToUi @{ type = 'pointer'; inside = $false }               # recolhe o painel se estiver aberto
+                [void][Notch2.Native]::ShowWindow($script:hwnd, 0)            # 0 = esconde
+            } else {
+                [void][Notch2.Native]::ShowWindow($script:hwnd, 4)            # 4 = mostra sem roubar o foco
+            }
+            Write-NotchLog "Tela cheia: $fs"
+        }
+    } catch { Write-NotchLog "Modo Jogo / tela cheia: $_" }
+})
+
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
 #                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | launch
+#                                gameConfig | gameConfigSave
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
-        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media }
+        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
@@ -704,13 +836,15 @@ function Invoke-UiMessage($json) {
         'media'      { Invoke-MediaAction $msg.id $msg.action }
         'mediaFocus' { Set-MediaFocus $msg.id }
         'deviceWatch' { Set-DeviceWatch ([bool]$msg.on) }
+        'gameConfig'  { Send-GameConfig }
+        'gameConfigSave' { Save-GameConfig $msg; Send-GameConfig }
         { $_ -in 'brightness', 'volume', 'mute', 'radio', 'gameMode', 'avell', 'launch' } { Invoke-DeviceAction $msg }
         'quit'       { $win.Close() }
     }
 }
 
 $wv.Add_CoreWebView2InitializationCompleted({
-    param($sender, $e)
+    param($source, $e)
     try {
         if (-not $e.IsSuccess) { Write-NotchLog "WebView2 não iniciou: $($e.InitializationException)"; $win.Close(); return }
         $script:core = $wv.CoreWebView2
@@ -743,9 +877,10 @@ $win.Add_Loaded({
     $heartbeatTimer.Start()
     $claudeTimer.Start()
     $mediaTimer.Start()
+    $gameTimer.Start()
 })
 $win.Add_Closed({
-    $claudeTimer.Stop(); $heartbeatTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $scriptWatch.Stop()
+    $claudeTimer.Stop(); $heartbeatTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $scriptWatch.Stop(); $gameTimer.Stop()
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }
     Remove-Item $HEARTBEAT -ErrorAction SilentlyContinue   # hook para de esperar clique e volta ao terminal
     try { $wv.Dispose() } catch {}

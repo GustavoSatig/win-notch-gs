@@ -26,6 +26,27 @@ export interface SystemStats {
   battery: { pct: number; plugged: boolean; charging: boolean } | null
 }
 
+// App que dá para marcar no Modo Jogo: com janela (fecha educadamente) ou de segundo plano (encerra)
+export interface GameApp {
+  process: string
+  name: string
+  kind: 'window' | 'background'
+  running: boolean
+  icon: string | null
+}
+
+// O que o Modo Jogo faz (notch-config.json, seção modoJogo)
+export interface GameSettings {
+  closeApps: string[]
+  killApps: string[]
+  stopWsl: boolean
+  avellTurbo: boolean
+}
+
+export interface GameConfig extends GameSettings {
+  apps: GameApp[]
+}
+
 // Cor da barra pelo uso: verde, amarelo, vermelho
 export function usageColor(pct: number) {
   return pct < 60 ? '#34D399' : pct < 85 ? '#FBBF24' : '#F87171'

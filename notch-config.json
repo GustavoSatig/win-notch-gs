@@ -1,8 +1,0 @@
-{
-  "modoJogo": {
-    "fecharApps": ["Code", "WhatsApp.Root"],
-    "encerrarSegundoPlano": [],
-    "desligarWSL": true,
-    "avellTurbo": true
-  }
-}

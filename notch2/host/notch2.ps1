@@ -4,7 +4,7 @@
 #          -DevTools  abre o DevTools do WebView2 e libera o menu do botão direito
 #          -Reinicio  usado pelo próprio notch ao se reiniciar (espera a instância anterior fechar)
 # Fechar:  botão direito no notch -> Fechar notch (ou o botão de desligar no painel aberto)
-# Ajustes: botão direito -> Ajustes (seção "notch" do notch-config.json)
+# Ajustes: botão direito -> Ajustes (seção "notch" do config.json em %LOCALAPPDATA%\gustavo-notch)
 # Log:     %LOCALAPPDATA%\gustavo-notch\notch2.log
 # Precisa: host\lib com as DLLs do WebView2 (rode host\baixar-webview2.ps1 uma vez)
 param([switch]$Dev, [switch]$DevTools, [switch]$Reinicio)
@@ -694,14 +694,39 @@ $DEVICE_MS    = 2000                                             # leitura com a
 $SLOW_EVERY   = 3                                                # brilho e nome do Wi-Fi: a cada 3 leituras (são mais lentos)
 $NVIDIA_SMI   = (Get-Command nvidia-smi -ErrorAction SilentlyContinue).Source
 
+# O notch mostra só o que existe na máquina: Avell (app Avell Custom Control instalado) e GPU NVIDIA (nvidia-smi)
+$HAS_AVELL = Test-Path (Join-Path $env:LOCALAPPDATA 'Packages\ControlCenter3_h329z55cwnj8g')
+
+# Modo de energia do Windows (Configurações -> Energia): o mesmo controle em qualquer note; aparece no lugar dos modos da Avell
+Add-Type -Namespace Notch2 -Name Power -MemberDefinition @'
+[DllImport("powrprof.dll")] public static extern uint PowerGetEffectiveOverlayScheme(out Guid scheme);
+[DllImport("powrprof.dll")] public static extern uint PowerSetActiveOverlayScheme(Guid scheme);
+'@
+$POWER_MODES = [ordered]@{
+    efficiency  = [Guid]'961cc777-2547-4f9d-8174-7d86181b8a7a'   # Melhor eficiência de energia
+    balanced    = [Guid]::Empty                                  # Equilibrado
+    performance = [Guid]'ded574b5-45a0-4f42-8737-46345c09c238'   # Melhor desempenho
+}
+$POWER_SAVER = [Guid]'3af9b8d9-7c97-431d-ad78-34a8bfea439f'      # "Melhor bateria" (Windows 10): conta como eficiência
+
+function Get-PowerMode {
+    try {
+        $g = [Guid]::Empty
+        if ([Notch2.Power]::PowerGetEffectiveOverlayScheme([ref]$g) -ne 0) { return $null }
+        if ($g -eq $POWER_SAVER) { return 'efficiency' }
+        foreach ($k in $POWER_MODES.Keys) { if ($POWER_MODES[$k] -eq $g) { return $k } }
+        'custom'
+    } catch { $null }
+}
+
 # Atalhos permitidos (a interface só manda o nome; nada de comando livre)
 $LAUNCH = @{
-    avell    = 'shell:AppsFolder\ControlCenter3_h329z55cwnj8g!App'
     settings = 'ms-settings:'
     taskmgr  = 'taskmgr.exe'
     snip     = 'ms-screenclip:'
     wifi     = 'ms-availablenetworks:'   # lista de redes do Windows (rede nova, com senha)
 }
+if ($HAS_AVELL) { $LAUNCH.avell = 'shell:AppsFolder\ControlCenter3_h329z55cwnj8g!App' }
 
 $script:radios     = $null   # Kind ('WiFi'/'Bluetooth') -> rádio do Windows
 $script:brightness = $null
@@ -810,7 +835,8 @@ function Send-Controls([switch]$Full) {
         cable      = @{ connected = [bool]($script:cable -and $script:cable.connected); speed = $(if ($script:cable -and $script:cable.connected) { $script:cable.speed } else { $null }) }
         bluetooth  = @{ available = [bool]$bt; on = [bool]($bt -and "$($bt.State)" -eq 'On') }
         gameMode   = @{ on = (Test-Path $GAME_FLAG); busy = (Test-Running $script:gameProc) }
-        avell      = @{ mode = $avellMode; busy = (Test-Running $script:avellProc) }
+        avell      = $(if ($HAS_AVELL) { @{ mode = $avellMode; busy = (Test-Running $script:avellProc) } } else { $null })
+        powerMode  = $(if ($HAS_AVELL) { $null } else { Get-PowerMode })
         keyboard   = $(try { Get-KeyboardState } catch { $null })
     }
 }
@@ -824,6 +850,7 @@ function Send-System {
         ramUsed  = [math]::Round($mem[0] / 1GB, 1)
         ramTotal = [math]::Round($mem[1] / 1GB, 1)
         gpu      = $script:gpu
+        hasGpu   = [bool]$NVIDIA_SMI
         battery  = $(if ($pow[0] -le 100) { @{ pct = $pow[0]; plugged = [bool]$pow[1]; charging = [bool]$pow[2] } })
     }
 }
@@ -894,8 +921,14 @@ function Invoke-DeviceAction($msg) {
             $script:gameProc = Start-NoteScript $(if ($msg.on) { 'modo-jogo.ps1' } else { 'modo-normal.ps1' })
             Send-Controls
         }
+        'powerMode' {
+            $mode = [string]$msg.mode
+            if (-not $POWER_MODES.Contains($mode)) { return }
+            try { [void][Notch2.Power]::PowerSetActiveOverlayScheme($POWER_MODES[$mode]) } catch { Write-NotchLog "Modo de energia: $_" }
+            Send-Controls
+        }
         'avell' {
-            if ((Test-Running $script:avellProc) -or $msg.mode -notin @('Office', 'Balance', 'Turbo')) { return }
+            if (-not $HAS_AVELL -or (Test-Running $script:avellProc) -or $msg.mode -notin @('Office', 'Balance', 'Turbo')) { return }
             $script:avellProc = Start-NoteScript 'avell-modo.ps1' @('-Modo', $msg.mode)
             Send-Controls
         }
@@ -1479,10 +1512,15 @@ function Request-Battery {
 Start-BatteryRead
 
 # ---------- MODO JOGO E TELA CHEIA ----------
-# Config do Modo Jogo (notch-config.json, seção modoJogo) editada pela interface
+# Config do Modo Jogo (config.json, seção modoJogo) editada pela interface
 # Tela cheia (jogo, vídeo): o notch some e volta quando sai da tela cheia
 # Modo Jogo ativo: a interface não mostra avisos (o hook.js também não espera clique no notch)
-$CONFIG_FILE = Join-Path (Split-Path $ROOT -Parent) 'notch-config.json'
+# Config do notch (Ajustes e Modo Jogo): fica só nesta máquina, fora do repositório
+$CONFIG_FILE = Join-Path $DATA 'config.json'
+$OLD_CONFIG  = Join-Path (Split-Path $ROOT -Parent) 'notch-config.json'   # onde ficava antes (no repositório)
+if (-not (Test-Path $CONFIG_FILE) -and (Test-Path $OLD_CONFIG)) {
+    try { $null = New-Item -ItemType Directory -Force -Path $DATA; Copy-Item $OLD_CONFIG $CONFIG_FILE; Write-NotchLog 'Config copiada do repositório para o LOCALAPPDATA' } catch { Write-NotchLog "Config (copiar): $_" }
+}
 
 # Nunca fechados no Modo Jogo (regra do Gustavo): jogo, plataformas, anti-cheats, música, periféricos, Avell, Windows, terminais
 $PROTECTED = @(
@@ -1526,12 +1564,13 @@ function ConvertTo-NoteJson($value, [int]$level = 0) {
     ConvertTo-Json ([string]$value)
 }
 
-# Troca uma seção do notch-config.json e mantém as outras
+# Troca uma seção do config.json e mantém as outras
 function Save-NoteConfigSection([string]$name, $section) {
     $configRoot = [ordered]@{}
     $current = Read-NoteConfig
     if ($current) { foreach ($p in $current.PSObject.Properties) { $configRoot[$p.Name] = $p.Value } }
     $configRoot[$name] = $section
+    $null = New-Item -ItemType Directory -Force -Path $DATA
     try { [IO.File]::WriteAllText($CONFIG_FILE, (ConvertTo-NoteJson $configRoot) + "`n", (New-Object System.Text.UTF8Encoding $false)) }
     catch { Write-NotchLog "Config ($name): $_" }
 }
@@ -1568,6 +1607,7 @@ function Send-GameConfig {
         killApps   = $kill
         stopWsl    = [bool]$cfg.desligarWSL
         avellTurbo = [bool]$cfg.avellTurbo
+        hasAvell   = $HAS_AVELL
         anticheatPause = [bool]$cfg.pausarFpsComAnticheat
         apps       = @($apps.Values)
     }
@@ -1591,7 +1631,7 @@ function Save-GameConfig($msg) {
 }
 
 # ---------- AJUSTES DO NOTCH ----------
-# Seção "notch" do notch-config.json: tamanho (P/M/G), exibição (fixo/dinamico) e o que aparece no notch fechado
+# Seção "notch" do config.json: tamanho (P/M/G), exibição (fixo/dinamico) e o que aparece no notch fechado
 $ZOOM = @{ P = 0.85; M = 1.0; G = 1.15 }
 $CLOSED_ITEMS = 'mascote', 'hora', 'segundos', 'musica', 'limite', 'sistema', 'fila', 'fps'
 $CLOSED_UI = @{ mascote = 'mascot'; hora = 'time'; segundos = 'seconds'; musica = 'media'; limite = 'limit'; sistema = 'system'; fila = 'queue'; fps = 'fps' }
@@ -2051,7 +2091,7 @@ function Add-PromptQueueFromClipboard {
 }
 
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
-#                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | launch | kbLayout
+#                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | powerMode | launch | kbLayout
 #                                gameConfig | gameConfigSave | notchConfig | notchConfigSave | dragStart | dragEnd | resetPlace
 #                                keyboard | queue | queueAdd | queuePaste | queueRemove | queueUp | queueUse | sound
 #                                audioWatch | audioDefault | audioApp | micMute | soundTest | micTest | micRecord | netWatch | wifiConnect
@@ -2096,7 +2136,7 @@ function Invoke-UiMessage($json) {
         'queueUp'     { Move-PromptQueueUp ([string]$msg.id); Send-PromptQueue }
         'queueUse'    { Use-PromptQueue ([string]$msg.id) ([string]$msg.project); Send-PromptQueue }
         'sound'       { Invoke-NotchSound ([string]$msg.kind) }
-        { $_ -in 'brightness', 'volume', 'mute', 'radio', 'gameMode', 'avell', 'launch', 'kbLayout' } { Invoke-DeviceAction $msg }
+        { $_ -in 'brightness', 'volume', 'mute', 'radio', 'gameMode', 'avell', 'powerMode', 'launch', 'kbLayout' } { Invoke-DeviceAction $msg }
         'quit'       { $win.Close() }
     }
 }

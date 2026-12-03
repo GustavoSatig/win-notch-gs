@@ -3,6 +3,8 @@
 Projeto para deixar o notebook do Gustavo redondo: notch de dados, touchpad, controle pelo celular, performance e (depois) taskbar.
 O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.0** → `NOTCH2.md`. O histórico do que já foi feito fica em `LOG.md`.
 
+> **Não está no Avell A65 do Gustavo?** (ex.: ThinkPad do trabalho) Siga só o `notch2/INSTALAR.md`: instala o Notch 2.0 sem admin e sem mexer no sistema. As fases do `PLAN.md` e a seção "A máquina" abaixo são do Avell; não rode elas em outra máquina.
+
 ## A máquina
 - **Avell A65 ION** (chassi Uniwill) — i9-12900HX, RTX 4060 Laptop, Intel UHD, 32 GB RAM, SSD 512 GB (~110 GB livres)
 - **Windows 11 Pro, build 26300 (Insider Experimental)** — usuário `Gustavo Satig`, conta Microsoft, único admin

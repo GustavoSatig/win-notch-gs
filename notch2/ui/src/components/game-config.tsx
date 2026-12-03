@@ -3,7 +3,7 @@ import { OptionRow, Switch } from './option-row'
 import { useGameConfig } from '../hooks/use-game'
 import type { GameApp, GameSettings } from '../lib/device'
 
-// Tela de config do Modo Jogo: apps para fechar ao jogar + Turbo + WSL + FPS com anti-cheat (salva no notch-config.json)
+// Tela de config do Modo Jogo: apps para fechar ao jogar + Turbo + WSL + FPS com anti-cheat (salva no config.json do notch)
 export function GameConfigView({ images, onBack }: { images: ReadonlyMap<string, string>; onBack: () => void }) {
   const { config, save } = useGameConfig()
 
@@ -54,14 +54,16 @@ export function GameConfigView({ images, onBack }: { images: ReadonlyMap<string,
         </section>
 
         <section className="card flex min-h-0 min-w-0 flex-col gap-1 py-3">
-          <OptionRow
-            icon={<Zap size={15} />}
-            label="Avell em Turbo"
-            detail="Volta para Balance ao sair"
-            on={Boolean(settings?.avellTurbo)}
-            disabled={!settings}
-            onToggle={() => settings && save({ ...settings, avellTurbo: !settings.avellTurbo })}
-          />
+          {config?.hasAvell !== false && (
+            <OptionRow
+              icon={<Zap size={15} />}
+              label="Avell em Turbo"
+              detail="Volta para Balance ao sair"
+              on={Boolean(settings?.avellTurbo)}
+              disabled={!settings}
+              onToggle={() => settings && save({ ...settings, avellTurbo: !settings.avellTurbo })}
+            />
+          )}
           <OptionRow
             icon={<Terminal size={15} />}
             label="Desligar o WSL"
@@ -80,7 +82,7 @@ export function GameConfigView({ images, onBack }: { images: ReadonlyMap<string,
           />
           <p className="mt-auto flex gap-1.5 px-1 text-[10.5px] leading-snug text-white/35">
             <ShieldCheck size={13} className="mt-px shrink-0" />
-            Steam, Discord, FACEIT, GC, Spotify, Razer, NVIDIA, Avell e terminais nunca fecham.
+            Steam, Discord, FACEIT, GC, Spotify, Razer, NVIDIA{config?.hasAvell === false ? '' : ', Avell'} e terminais nunca fecham.
           </p>
         </section>
       </div>

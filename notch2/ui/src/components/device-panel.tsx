@@ -31,7 +31,7 @@ import {
 import { Slider } from './slider'
 import { AccessoryRow } from './accessories'
 import type { Accessory } from '../lib/accessories'
-import { usageColor, type AvellMode, type DeviceControls, type KeyboardState, type LaunchTarget, type RadioKind, type SystemStats } from '../lib/device'
+import { usageColor, type AvellMode, type DeviceControls, type KeyboardState, type LaunchTarget, type PowerMode, type RadioKind, type SystemStats } from '../lib/device'
 
 export interface DeviceActions {
   brightness: (value: number) => void
@@ -40,6 +40,7 @@ export interface DeviceActions {
   radio: (kind: RadioKind, on: boolean) => void
   gameMode: (on: boolean) => void
   avell: (mode: AvellMode) => void
+  powerMode: (mode: PowerMode) => void
   launch: (target: LaunchTarget) => void
   keyboardLayout: (id: string) => void
 }
@@ -59,7 +60,7 @@ export function DevicePanel({ controls, system, actions, onConfigureGame, onOpen
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] gap-3">
       <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} onOpenNetwork={onOpenNetwork} />
-      <SystemCard system={system} keyboard={controls?.keyboard ?? null} accessories={accessories} onLaunch={actions.launch} onKeyboard={actions.keyboardLayout} />
+      <SystemCard system={system} hasAvell={Boolean(controls?.avell)} keyboard={controls?.keyboard ?? null} accessories={accessories} onLaunch={actions.launch} onKeyboard={actions.keyboardLayout} />
     </div>
   )
 }
@@ -146,7 +147,19 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
         </div>
       </div>
 
-      <AvellModes mode={c?.avell.mode ?? null} busy={Boolean(c?.avell.busy || c?.gameMode.busy)} onPick={actions.avell} disabled={!c} />
+      {c && !c.avell ? (
+        <Segmented label="Energia" options={POWER} value={c.powerMode} busy={false} disabled={c.powerMode === null} onPick={actions.powerMode} />
+      ) : (
+        <Segmented
+          label="Modo Avell"
+          options={AVELL}
+          value={c?.avell?.mode ?? null}
+          busy={Boolean(c?.avell?.busy || c?.gameMode.busy)}
+          busyHint="O app da Avell abre rapidinho para trocar o modo"
+          onPick={actions.avell}
+          disabled={!c}
+        />
+      )}
     </section>
   )
 }
@@ -199,20 +212,44 @@ function Tile({ on, disabled, busy, icon, label, detail, onClick, className = ''
   )
 }
 
-const AVELL: { mode: AvellMode; label: string; icon: ReactNode }[] = [
+interface ModeOption<T extends string> {
+  mode: T
+  label: string
+  icon: ReactNode
+}
+
+// Modo de desempenho da Avell (o script abre o app da Avell por uns segundos para trocar)
+const AVELL: ModeOption<AvellMode>[] = [
   { mode: 'Office', label: 'Office', icon: <Leaf size={13} /> },
   { mode: 'Balance', label: 'Balance', icon: <Gauge size={13} /> },
   { mode: 'Turbo', label: 'Turbo', icon: <Zap size={13} /> },
 ]
 
-// Modo de desempenho da Avell (o script abre o app da Avell por uns segundos para trocar)
-function AvellModes({ mode, busy, disabled, onPick }: { mode: AvellMode | null; busy: boolean; disabled: boolean; onPick: (mode: AvellMode) => void }) {
+// Modo de energia do Windows: o mesmo controle em qualquer note sem a Avell
+const POWER: ModeOption<PowerMode>[] = [
+  { mode: 'efficiency', label: 'Eficiência', icon: <Leaf size={13} /> },
+  { mode: 'balanced', label: 'Equilíbrio', icon: <Gauge size={13} /> },
+  { mode: 'performance', label: 'Turbo', icon: <Zap size={13} /> },
+]
+
+interface SegmentedProps<T extends string> {
+  label: string
+  options: ModeOption<T>[]
+  value: T | 'custom' | null
+  busy: boolean
+  busyHint?: string
+  disabled: boolean
+  onPick: (mode: T) => void
+}
+
+// Fileira de modos (um aceso por vez)
+function Segmented<T extends string>({ label, options, value, busy, busyHint, disabled, onPick }: SegmentedProps<T>) {
   return (
     <div className="flex items-center gap-2.5">
-      <span className="w-[62px] shrink-0 text-[11px] leading-tight text-white/45">{busy ? 'Trocando…' : 'Modo Avell'}</span>
-      <div className="flex flex-1 gap-1 rounded-full bg-white/[0.06] p-1" title={busy ? 'O app da Avell abre rapidinho para trocar o modo' : undefined}>
-        {AVELL.map((a) => {
-          const active = a.mode === mode
+      <span className="w-[62px] shrink-0 text-[11px] leading-tight text-white/45">{busy ? 'Trocando…' : label}</span>
+      <div className="flex flex-1 gap-1 rounded-full bg-white/[0.06] p-1" title={busy ? busyHint : undefined}>
+        {options.map((a) => {
+          const active = a.mode === value
           return (
             <button
               key={a.mode}
@@ -243,15 +280,19 @@ const SHORTCUTS: { target: LaunchTarget; title: string; icon: ReactNode }[] = [
 
 interface SystemCardProps {
   system: SystemStats | null
+  /** app da Avell instalado (atalho para ele) */
+  hasAvell: boolean
   keyboard: KeyboardState | null
   accessories: Accessory[]
   onLaunch: (target: LaunchTarget) => void
   onKeyboard: (id: string) => void
 }
 
-function SystemCard({ system, keyboard, accessories, onLaunch, onKeyboard }: SystemCardProps) {
+function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeyboard }: SystemCardProps) {
   const s = system
   const gpu = s?.gpu
+  const showGpu = s?.hasGpu !== false
+  const shortcuts = hasAvell ? SHORTCUTS : SHORTCUTS.filter((x) => x.target !== 'avell')
   const bat = s?.battery
   const BatIcon = bat?.charging ? BatteryCharging : bat?.plugged ? Plug : Battery
 
@@ -265,13 +306,17 @@ function SystemCard({ system, keyboard, accessories, onLaunch, onKeyboard }: Sys
           pct={s ? (s.ramUsed / s.ramTotal) * 100 : undefined}
           value={s ? `${s.ramUsed.toFixed(1)} / ${Math.round(s.ramTotal)} GB` : '–'}
         />
-        <Stat icon={<Gauge size={13} />} label="GPU" pct={gpu?.use} value={gpu ? `${gpu.use}% · ${gpu.temp}°C` : s ? 'n/d' : '–'} />
-        <Stat
-          icon={<Layers size={13} />}
-          label="VRAM"
-          pct={gpu ? (gpu.memUsed / gpu.memTotal) * 100 : undefined}
-          value={gpu ? `${(gpu.memUsed / 1024).toFixed(1)} / ${Math.round(gpu.memTotal / 1024)} GB` : s ? 'n/d' : '–'}
-        />
+        {showGpu && (
+          <>
+            <Stat icon={<Gauge size={13} />} label="GPU" pct={gpu?.use} value={gpu ? `${gpu.use}% · ${gpu.temp}°C` : s ? 'n/d' : '–'} />
+            <Stat
+              icon={<Layers size={13} />}
+              label="VRAM"
+              pct={gpu ? (gpu.memUsed / gpu.memTotal) * 100 : undefined}
+              value={gpu ? `${(gpu.memUsed / 1024).toFixed(1)} / ${Math.round(gpu.memTotal / 1024)} GB` : s ? 'n/d' : '–'}
+            />
+          </>
+        )}
         <Stat
           icon={<BatIcon size={13} />}
           label="Bateria"
@@ -283,7 +328,7 @@ function SystemCard({ system, keyboard, accessories, onLaunch, onKeyboard }: Sys
       <AccessoryRow devices={accessories} />
       <div className="flex justify-between gap-1">
         <KeyboardChip keyboard={keyboard} onPick={onKeyboard} />
-        {SHORTCUTS.map((sc) => (
+        {shortcuts.map((sc) => (
           <button
             key={sc.target}
             type="button"

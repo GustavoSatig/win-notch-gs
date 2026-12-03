@@ -17,7 +17,7 @@ Limites: visual travado (WPF em PowerShell), código num arquivo só de ~700 lin
   - animações (ex.: framer-motion), blur/vidro, gradientes
 - **Ponte sistema ↔ interface:** PowerShell expõe ações (mídia, brilho, Avell, Claude, etc.) via `postMessage`/`WebMessageReceived` em JSON
 - **Módulos (plugins):** cada integração numa pasta, com `manifest` + código; liga/desliga na tela de configurações
-- **Configuração:** `notch-config.json` (já existe com `modoJogo`) + aba de configurações no próprio notch
+- **Configuração:** `%LOCALAPPDATA%\gustavo-notch\config.json` (antes `notch-config.json` na raiz) + aba de configurações no próprio notch
 - **Leveza:** meta < 1% CPU parado, < 200 MB RAM; nada atualiza com o notch fechado além do necessário; pausa total no Modo Jogo
 
 ## Módulos desejados (prioridade)
@@ -184,6 +184,11 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
   - GameSir Nova (receptor `1098`, cabo `100F`): report 00 01 01 na interface FF7A, byte 18 da resposta = nível (0xFF = carregando). Controle desligado: o receptor vira `2106` e sai da lista
 - Aparelho que falha uma leitura (mouse parado dormindo) fica com o último valor por mais uma; depois some
 
+## Status (02/12/2026) — G. Portável ✅ (falta instalar no ThinkPad)
+- `scripts/instalar-notch.ps1` instala tudo sem admin (com `-Verificar` só confere); guia em `notch2/INSTALAR.md`
+- O que não existe na máquina some: app da Avell → modo de energia do Windows; sem NVIDIA → sem GPU/VRAM; acessórios só aparecem se conectados
+- Config em `%LOCALAPPDATA%\gustavo-notch\config.json` (fora do repo); máquina nova começa limpa
+- Ideia (não feita): tela nos Ajustes para ligar/desligar módulos (Claude, agenda, apps, acessórios)
+
 ## Próximos passos
-- **G. Portável**: rodar o notch em outros notes (ex.: ThinkPad do trabalho, sem jogo, foco em performance para o Claude). Partes deste note (Avell, FPS/Modo Jogo, caminhos e nomes fixos) viram opcionais e somem quando não existem; conferir políticas da empresa (AppLocker, PowerShell em modo restrito, Smart App Control)
 - Testar o FPS numa partida real de CS2 (em casa, no cabo) e conferir que o resumo aparece ao sair

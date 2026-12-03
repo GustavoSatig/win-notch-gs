@@ -1,4 +1,4 @@
-// Ajustes do notch (seção "notch" do notch-config.json, traduzida pelo host)
+// Ajustes do notch (seção "notch" do config.json, traduzida pelo host)
 export type NotchSize = 'P' | 'M' | 'G'
 export type NotchDisplay = 'fixed' | 'dynamic'
 

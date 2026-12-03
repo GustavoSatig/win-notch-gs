@@ -376,6 +376,10 @@ export function Notch() {
       },
       gameMode: (on) => send({ type: 'gameMode', on }),
       avell: (mode) => send({ type: 'avell', mode }),
+      powerMode: (mode) => {
+        patch({ powerMode: mode })
+        send({ type: 'powerMode', mode })
+      },
       launch: (target) => send({ type: 'launch', target }),
       keyboardLayout: (id) => {
         patch((c) => ({ keyboard: c.keyboard ? { ...c.keyboard, current: id } : null }))

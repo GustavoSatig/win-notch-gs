@@ -3,6 +3,8 @@
 export type AvellMode = 'Office' | 'Balance' | 'Turbo'
 export type RadioKind = 'wifi' | 'bluetooth'
 export type LaunchTarget = 'avell' | 'settings' | 'taskmgr' | 'snip' | 'lock' | 'wifi'
+/** Modo de energia do Windows (Configurações > Energia); 'custom' = plano que não é nenhum dos três */
+export type PowerMode = 'efficiency' | 'balanced' | 'performance'
 
 export interface DeviceControls {
   /** 0–100; null quando a tela não aceita (ex.: monitor externo) */
@@ -15,7 +17,9 @@ export interface DeviceControls {
   cable: { connected: boolean; speed: number | null }
   bluetooth: { available: boolean; on: boolean }
   gameMode: { on: boolean; busy: boolean }
-  avell: { mode: AvellMode | null; busy: boolean }
+  /** null = máquina sem o app da Avell (aí aparece o modo de energia do Windows) */
+  avell: { mode: AvellMode | null; busy: boolean } | null
+  powerMode: PowerMode | 'custom' | null
   /** layouts do teclado instalados e o da janela em primeiro plano (id em hexadecimal) */
   keyboard: KeyboardState | null
 }
@@ -32,6 +36,8 @@ export interface SystemStats {
   ramTotal: number
   /** NVIDIA (nvidia-smi); memória em MB, temperatura em °C */
   gpu: { use: number; temp: number; memUsed: number; memTotal: number } | null
+  /** false = máquina sem nvidia-smi: some com as linhas de GPU/VRAM */
+  hasGpu?: boolean
   battery: { pct: number; plugged: boolean; charging: boolean } | null
 }
 
@@ -44,7 +50,7 @@ export interface GameApp {
   icon: string | null
 }
 
-// O que o Modo Jogo faz (notch-config.json, seção modoJogo)
+// O que o Modo Jogo faz (config.json no LOCALAPPDATA, seção modoJogo)
 export interface GameSettings {
   closeApps: string[]
   killApps: string[]
@@ -56,6 +62,8 @@ export interface GameSettings {
 
 export interface GameConfig extends GameSettings {
   apps: GameApp[]
+  /** app da Avell instalado (senão some a opção "Avell em Turbo") */
+  hasAvell?: boolean
 }
 
 // Cor da barra pelo uso: verde, amarelo, vermelho

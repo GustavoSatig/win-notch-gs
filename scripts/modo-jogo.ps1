@@ -1,4 +1,5 @@
-﻿# Modo Jogo: aplica o que estiver configurado em notch-config.json (secao "modoJogo")
+﻿# Modo Jogo: aplica o que estiver configurado no config.json do notch (secao "modoJogo")
+#   (%LOCALAPPDATA%\gustavo-notch\config.json; se nao existir, usa o notch-config.json antigo da raiz do repo)
 #   fecharApps           -> apps com janela para fechar educadamente (nome do processo, ex.: "opera", "Code")
 #   encerrarSegundoPlano -> processos para encerrar (ex.: "Docker Desktop", "Notion")
 #   desligarWSL          -> true/false
@@ -8,8 +9,10 @@
 param([switch]$Simular)
 
 $raiz   = Split-Path $PSScriptRoot -Parent
-$config = (Get-Content (Join-Path $raiz 'notch-config.json') -Raw | ConvertFrom-Json).modoJogo
 $PASTA  = Join-Path $env:LOCALAPPDATA 'gustavo-notch'
+$arquivo = @((Join-Path $PASTA 'config.json'), (Join-Path $raiz 'notch-config.json')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+$config = if ($arquivo) { (Get-Content $arquivo -Raw -Encoding UTF8 | ConvertFrom-Json).modoJogo } else { $null }
+$temAvell = Test-Path (Join-Path $env:LOCALAPPDATA 'Packages\ControlCenter3_h329z55cwnj8g')   # app Avell Custom Control instalado
 New-Item -ItemType Directory -Force -Path $PASTA | Out-Null
 $faria  = if ($Simular) { '[SIMULACAO] ' } else { '' }
 
@@ -37,8 +40,8 @@ if ($config.desligarWSL) { Write-Host " - ${faria}desligando o WSL"; if (-not $S
 # 4. Marca Modo Jogo ativo (o notch para de atualizar e mostra o icone de jogo)
 if (-not $Simular) { Set-Content -Path (Join-Path $PASTA 'modo-jogo.ativo') -Value (Get-Date -Format o) }
 
-# 5. Avell em Turbo
-if ($config.avellTurbo) {
+# 5. Avell em Turbo (so em note com o app da Avell)
+if ($config.avellTurbo -and $temAvell) {
     Write-Host " - ${faria}Avell em Turbo"
     if (-not $Simular) { & (Join-Path $PSScriptRoot 'avell-modo.ps1') -Modo Turbo }
 }

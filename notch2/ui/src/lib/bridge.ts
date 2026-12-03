@@ -3,7 +3,7 @@ import type { QuestionAnswers, RawLimit, RawRequest, RawSession } from './claude
 import type { MediaAction, MediaSession } from './media'
 import type { GameSummary, NotchSettings, Placement } from './settings'
 import type { QueueItem } from './queue'
-import type { AvellMode, DeviceControls, GameConfig, GameSettings, LaunchTarget, RadioKind, SystemStats } from './device'
+import type { AvellMode, DeviceControls, GameConfig, GameSettings, LaunchTarget, PowerMode, RadioKind, SystemStats } from './device'
 import type { AudioState, MicTestState } from './sound'
 import type { NetworkState } from './network'
 import type { AgendaState } from './ical'
@@ -57,6 +57,7 @@ export type UiMessage =
   | { type: 'radio'; kind: RadioKind; on: boolean }
   | { type: 'gameMode'; on: boolean }
   | { type: 'avell'; mode: AvellMode }
+  | { type: 'powerMode'; mode: PowerMode }
   | { type: 'launch'; target: LaunchTarget }
   | { type: 'kbLayout'; id: string }
   | { type: 'audioWatch'; on: boolean }

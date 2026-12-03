@@ -2,6 +2,8 @@
 // - Razer mouse/teclado: pedido de 90 bytes do protocolo Razer (classe 0x07: 0x80 = nível 0-255, 0x84 = carregando)
 // - Razer fone (Barracuda X 2.4, BlackShark V2 Pro): protocolo "PA" (report 0x02, 64 bytes: 0x21 = nível 0-100, 0x2A = carregando)
 // - GameSir Nova (receptor): consulta de informações do aparelho (report 0x00: 01 01; resposta byte 18 = nível, 0xFF = carregando)
+// - Bluetooth de qualquer marca (fone, mouse, teclado): o nível que o próprio Windows já guarda (o mesmo de Configurações → Bluetooth)
+// - Mouse USB que não informa bateria (receptor 2.4 GHz genérico, com fio): entra só como "conectado"
 // Aparelho desligado ou sem resposta não entra na lista. Compila no Add-Type do PowerShell 5.1 (C# 5).
 using System;
 using System.Collections.Generic;
@@ -19,6 +21,7 @@ namespace Notch2.Battery {
         public string Kind;      // mouse | keyboard | headset | controller
         public int Level;        // 0-100; -1 = carregando sem nível conhecido
         public bool Charging;
+        public bool NoBattery;   // só "conectado": aparelho que não informa bateria (mouse USB genérico)
     }
 
     public static class Reader {
@@ -58,8 +61,8 @@ namespace Notch2.Battery {
 
         class Col { public string Path, Product; public ushort Vid, Pid, Page, Usage, In, Out, Feat; }
 
-        // Coleções HID da Razer e da GameSir (as outras nem são abertas)
-        static List<Col> Collections() {
+        // Coleções HID cujo caminho passa no filtro (as outras nem são abertas)
+        static List<Col> Collections(Func<string, bool> want) {
             var list = new List<Col>();
             Guid g; HidD_GetHidGuid(out g);
             IntPtr set = SetupDiGetClassDevs(ref g, IntPtr.Zero, IntPtr.Zero, 0x12);   // PRESENT | DEVICEINTERFACE
@@ -73,7 +76,7 @@ namespace Notch2.Battery {
                         if (!SetupDiGetDeviceInterfaceDetail(set, ref d, buf, req, out req, IntPtr.Zero)) continue;
                         string path = Marshal.PtrToStringUni(new IntPtr(buf.ToInt64() + 4));
                         string low = path.ToLowerInvariant();
-                        if (low.IndexOf("vid_1532") < 0 && low.IndexOf("vid_3537") < 0) continue;
+                        if (!want(low)) continue;
                         using (var h = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero)) {
                             if (h.IsInvalid) continue;
                             var a = new ATTR(); a.Size = Marshal.SizeOf(a);
@@ -93,7 +96,7 @@ namespace Notch2.Battery {
         public static List<Device> ReadAll() {
             var result = new List<Device>();
             var seen = new HashSet<string>();
-            foreach (var c in Collections()) {
+            foreach (var c in Collections(low => low.IndexOf("vid_1532") >= 0 || low.IndexOf("vid_3537") >= 0)) {   // Razer e GameSir
                 Device dev = null;
                 try {
                     if (c.Vid == RAZER && c.Feat == 91 && c.Page == 1 && (c.Usage == 2 || c.Usage == 6)) dev = RazerFeature(c);
@@ -102,11 +105,13 @@ namespace Notch2.Battery {
                 } catch { dev = null; }
                 if (dev != null && seen.Add(dev.Id)) result.Add(dev);
             }
+            try { foreach (var dev in Bluetooth()) if (seen.Add(dev.Id)) result.Add(dev); } catch { }
+            try { foreach (var dev in UsbMice()) if (seen.Add(dev.Id)) result.Add(dev); } catch { }
             foreach (var d in result) { lastSeen[d.Id] = d; misses[d.Id] = 0; }
             foreach (var id in new List<string>(lastSeen.Keys)) {
                 if (seen.Contains(id)) continue;
                 misses[id] = misses[id] + 1;
-                if (misses[id] <= MISSES_ALLOWED) result.Add(lastSeen[id]);
+                if (misses[id] <= MISSES_ALLOWED && !lastSeen[id].NoBattery) result.Add(lastSeen[id]);   // "só conectado" que sumiu = desplugado
                 else { lastSeen.Remove(id); misses.Remove(id); }
             }
             return result;
@@ -248,6 +253,115 @@ namespace Notch2.Battery {
                 }
             }
             return null;
+        }
+
+        // ---------- Mouse USB sem leitura de bateria (receptor 2.4 GHz genérico, mouse com fio): só "conectado" ----------
+        // Só aparelho pendurado no USB: touchpad (I2C) e TrackPoint (PS/2) também são "mouse" para o Windows e ficam de fora.
+        // Receptor 2.4 GHz não diz se o mouse está ligado: "conectado" = receptor no USB.
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Locate_DevNodeW(out int devInst, string id, int flags);
+        [DllImport("cfgmgr32.dll")] static extern int CM_Get_Parent(out int parent, int devInst, int flags);
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Get_Device_IDW(int devInst, StringBuilder id, int len, int flags);
+
+        // Caminho "\\?\hid#vid_..&mi_02#8&..#{guid}" -> o pai do aparelho HID é USB?
+        static bool OnUsb(string path) {
+            int start = path.IndexOf("hid#", StringComparison.OrdinalIgnoreCase), end = path.LastIndexOf("#{");
+            if (start < 0 || end <= start) return false;
+            string id = path.Substring(start, end - start).Replace('#', '\\');
+            int node, parent;
+            if (CM_Locate_DevNodeW(out node, id, 0) != 0 || CM_Get_Parent(out parent, node, 0) != 0) return false;
+            var sb = new StringBuilder(400);
+            return CM_Get_Device_IDW(parent, sb, sb.Capacity, 0) == 0 && sb.ToString().StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static List<Device> UsbMice() {
+            var result = new List<Device>();
+            var ids = new HashSet<string>();
+            foreach (var c in Collections(low => low.IndexOf("hid#vid_") >= 0)) {
+                if (c.Page != 1 || c.Usage != 2) continue;             // 1/2 = mouse
+                if (c.Vid == RAZER || c.Vid == GAMESIR) continue;      // esses têm leitura própria
+                if (!OnUsb(c.Path)) continue;
+                string id = string.Format("usb:{0:x4}:{1:x4}:mouse", c.Vid, c.Pid);
+                if (!ids.Add(id)) continue;
+                string p = (c.Product ?? "").Trim(), low = p.ToLowerInvariant();
+                bool wireless = low.Contains("receiver") || low.Contains("dongle") || low.Contains("2.4g") || low.Contains("wireless");
+                string name = wireless ? "Mouse sem fio" : (p.Length > 0 ? p : "Mouse USB");
+                result.Add(new Device { Id = id, Name = name, Kind = "mouse", Level = -1, Charging = false, NoBattery = true });
+            }
+            return result;
+        }
+
+        // ---------- Bluetooth: nível guardado pelo Windows (só leitura de propriedade, nada vai ao aparelho) ----------
+        [DllImport("setupapi.dll", CharSet = CharSet.Unicode, EntryPoint = "SetupDiGetClassDevsW")] static extern IntPtr SetupDiGetClassDevsEnum(IntPtr g, string enumerator, IntPtr w, int f);
+        [DllImport("setupapi.dll")] static extern bool SetupDiEnumDeviceInfo(IntPtr s, int i, ref SP_DEVINFO d);
+        [DllImport("setupapi.dll", CharSet = CharSet.Unicode)] static extern bool SetupDiGetDeviceInstanceId(IntPtr s, ref SP_DEVINFO d, StringBuilder id, int size, out int req);
+        [DllImport("setupapi.dll", CharSet = CharSet.Unicode)] static extern bool SetupDiGetDevicePropertyW(IntPtr s, ref SP_DEVINFO d, ref DEVPROPKEY k, out uint type, byte[] buf, int size, out int req, int flags);
+        [StructLayout(LayoutKind.Sequential)] struct SP_DEVINFO { public int cbSize; public Guid Class; public int DevInst; public IntPtr Reserved; }
+        [StructLayout(LayoutKind.Sequential)] struct DEVPROPKEY { public Guid Fmt; public uint Pid; public DEVPROPKEY(string g, uint p) { Fmt = new Guid(g); Pid = p; } }
+
+        static readonly DEVPROPKEY KEY_BATTERY   = new DEVPROPKEY("104EA319-6EE2-4701-BD47-8DDBF425BBE5", 2);    // nível 0-100 (byte)
+        static readonly DEVPROPKEY KEY_CONNECTED = new DEVPROPKEY("83DA6326-97A6-4088-9453-A1923F573B29", 15);   // conectado agora (bool)
+        static readonly DEVPROPKEY KEY_NAME      = new DEVPROPKEY("A45C254E-DF1C-4EFD-8020-67D146A850E0", 14);   // nome amigável
+        static readonly DEVPROPKEY KEY_COD       = new DEVPROPKEY("2BD67D8B-8BEB-48D5-87E0-6CDA3428040A", 10);   // classe do aparelho (Bluetooth clássico)
+        static readonly DEVPROPKEY KEY_COD_OLD   = new DEVPROPKEY("2BD67D8B-8BEB-48D5-87E0-6CDA3428040A", 4);
+
+        class BtNode { public string Id; public SP_DEVINFO Info; public IntPtr Set; }
+
+        static byte[] Prop(BtNode n, DEVPROPKEY key) {
+            uint type; int req; var buf = new byte[512];
+            var info = n.Info;
+            if (!SetupDiGetDevicePropertyW(n.Set, ref info, ref key, out type, buf, buf.Length, out req, 0) || req <= 0) return null;
+            var r = new byte[req]; Array.Copy(buf, r, req); return r;
+        }
+
+        // Aparelho: BTHENUM\DEV_<mac> (clássico) ou BTHLE\DEV_<mac> (Bluetooth LE). O nível costuma ficar num filho (Hands-Free, serviço GATT)
+        static List<Device> Bluetooth() {
+            var result = new List<Device>();
+            var sets = new List<IntPtr>();
+            var nodes = new List<BtNode>();
+            try {
+                foreach (var en in new[] { "BTHENUM", "BTHLE", "BTHLEDEVICE" }) {
+                    IntPtr set = SetupDiGetClassDevsEnum(IntPtr.Zero, en, IntPtr.Zero, 0x6);   // PRESENT | ALLCLASSES
+                    if (set == IntPtr.Zero || set == new IntPtr(-1)) continue;
+                    sets.Add(set);
+                    var d = new SP_DEVINFO(); d.cbSize = Marshal.SizeOf(d);
+                    for (int i = 0; SetupDiEnumDeviceInfo(set, i, ref d); i++) {
+                        var sb = new StringBuilder(400); int req;
+                        if (SetupDiGetDeviceInstanceId(set, ref d, sb, sb.Capacity, out req)) nodes.Add(new BtNode { Id = sb.ToString().ToUpperInvariant(), Info = d, Set = set });
+                    }
+                }
+                foreach (var dev in nodes) {
+                    string mac = null;
+                    if (dev.Id.StartsWith(@"BTHENUM\DEV_")) mac = dev.Id.Substring(12, 12);
+                    else if (dev.Id.StartsWith(@"BTHLE\DEV_")) mac = dev.Id.Substring(10, 12);
+                    if (mac == null) continue;
+                    var con = Prop(dev, KEY_CONNECTED);
+                    if (con == null || con[0] == 0) continue;
+                    int level = -1; bool audio = false, hid = false;
+                    foreach (var n in nodes) {
+                        if (n.Id.IndexOf(mac) < 0) continue;
+                        if (level < 0) { var b = Prop(n, KEY_BATTERY); if (b != null && b[0] <= 100) level = b[0]; }
+                        if (n.Id.IndexOf("0000110B") >= 0 || n.Id.IndexOf("0000111E") >= 0 || n.Id.IndexOf("0000184E") >= 0) audio = true;   // A2DP, Hands-Free, áudio LE
+                        if (n.Id.IndexOf("00001124") >= 0 || n.Id.IndexOf("00001812") >= 0) hid = true;                                      // HID clássico, HID sobre GATT
+                    }
+                    if (level < 0) continue;   // aparelho que não informa bateria ao Windows
+                    var nb = Prop(dev, KEY_NAME);
+                    string name = nb != null ? Encoding.Unicode.GetString(nb).TrimEnd('\0') : "Bluetooth";
+                    var cod = Prop(dev, KEY_COD) ?? Prop(dev, KEY_COD_OLD);
+                    int major = -1, minor = 0;
+                    if (cod != null && cod.Length >= 4) { int v = BitConverter.ToInt32(cod, 0); major = (v >> 8) & 0x1F; minor = (v >> 6) & 0x3; }
+                    string low = name.ToLowerInvariant();
+                    string kind;
+                    if (major == 4 || audio) kind = "headset";
+                    else if (major == 5 && minor == 1) kind = "keyboard";
+                    else if (major == 5 && minor == 2) kind = "mouse";
+                    else if (low.Contains("keyboard") || low.Contains("teclado") || low.Contains("keys")) kind = "keyboard";
+                    else if (low.Contains("controller") || low.Contains("gamepad") || low.Contains("controle")) kind = "controller";
+                    else if (hid || low.Contains("mouse")) kind = "mouse";
+                    else kind = "headset";
+                    result.Add(new Device { Id = "bt:" + mac.ToLowerInvariant(), Name = name, Kind = kind, Level = level, Charging = false });
+                }
+            } finally { foreach (var s in sets) SetupDiDestroyDeviceInfoList(s); }
+            return result;
         }
     }
 }

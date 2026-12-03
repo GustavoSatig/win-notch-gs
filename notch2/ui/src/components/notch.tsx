@@ -438,12 +438,15 @@ export function Notch() {
 
         <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: 'inherit' }}>
           <AnimatePresence initial={false} mode="popLayout">
+            {/* Só opacidade e escala (a GPU compõe sem redesenhar; blur animado engasgava em GPU integrada).
+                Painel aberto já nasce no tamanho final, centrado: o layout dele não é refeito a cada quadro da expansão */}
             <motion.div
               key={mode}
-              className="absolute inset-0"
-              initial={{ opacity: 0, filter: 'blur(6px)', scale: 0.97 }}
-              animate={{ opacity: 1, filter: 'blur(0px)', scale: 1 }}
-              exit={{ opacity: 0, filter: 'blur(6px)', scale: 0.97 }}
+              className={mode === 'open' ? 'absolute left-1/2' : 'absolute inset-0'}
+              style={mode === 'open' ? { width: size.w, height: size.h, marginLeft: -size.w / 2, ...(up ? { bottom: 0 } : { top: 0 }) } : undefined}
+              initial={{ opacity: 0, scale: 0.97 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.97 }}
               transition={{
                 duration: mode === 'closed' ? 0.16 : 0.22,
                 ease: 'easeOut',

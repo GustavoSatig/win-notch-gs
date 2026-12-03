@@ -17,12 +17,13 @@ if ($Remover) {
     exit
 }
 
-# Atalho: powershell escondido rodando o host do Notch 2.0 (se já estiver aberto, o host não abre outro)
+# Atalho: host do Notch 2.0 sem janela nenhuma (se já estiver aberto, o host não abre outro)
+# conhost --headless: console sem janela. Só o -WindowStyle Hidden não basta com o Windows Terminal como terminal padrão (abre a janela dele)
 $shell = New-Object -ComObject WScript.Shell
 foreach ($caminho in $atalhos) {
     $lnk = $shell.CreateShortcut($caminho)
-    $lnk.TargetPath = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
-    $lnk.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$host2`""
+    $lnk.TargetPath = "$env:WINDIR\System32\conhost.exe"
+    $lnk.Arguments = "--headless `"$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$host2`""
     $lnk.WorkingDirectory = Split-Path $host2 -Parent
     $lnk.WindowStyle = 7          # 7 = minimizado (não pisca janela)
     $lnk.Description = 'Notch 2.0'

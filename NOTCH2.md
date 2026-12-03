@@ -43,7 +43,7 @@ Limites: visual travado (WPF em PowerShell), código num arquivo só de ~700 lin
 - SAC deixou rodar: DLLs do WebView2 SDK assinadas pela Microsoft; binários nativos do Vite 8 (rolldown) e Tailwind 4 (oxide) também
 - Transparência por pixel: `DwmEnableBlurBehindWindow` com região vazia + `AllowsTransparency=False` (AllowsTransparency quebra o WebView2)
 - Cliques atravessam: `SetWindowRgn` com o retângulo que a interface informa (`bounds`); cresce antes de abrir, encolhe no fim da animação
-- Ponte JSON: `ready/hello`, `ping/pong` (~25 ms), `stats`, `panel` (memória Low com o notch fechado), `quit`
+- Ponte JSON: `ready/hello`, `ping/pong` (~25 ms), `stats`, `panel`, `quit`
 - Medido parado (fechado): **CPU 0,12%** do note; RAM ~160 MB host + ~280 MB WebView2 (working set). Meta de 200 MB não é realista com WebView2 → rever meta
 - Tela é **240 Hz**: animação em loop = 240 quadros/s. Regra: fechado não anima em loop (piscada do mascote é JS, ~150 ms)
 
@@ -119,7 +119,7 @@ Limites: visual travado (WPF em PowerShell), código num arquivo só de ~700 lin
 ```powershell
 cd notch2\ui; npm install; npm run build                                   # interface -> ui\dist
 powershell -ExecutionPolicy Bypass -File notch2\host\baixar-webview2.ps1    # só na 1ª vez (DLLs -> host\lib)
-powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File notch2\host\notch2.ps1
+conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File notch2\host\notch2.ps1   # sem janela de terminal
 ```
 Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-Dev` (e `-DevTools` para inspecionar).
 
@@ -182,6 +182,8 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
   - Razer mouse/teclado: relatório de 90 bytes do OpenRazer (classe 0x07, 0x80 nível 0-255, 0x84 carregando)
   - Razer fone (Barracuda X 2.4 `0550`, BlackShark V2 Pro `0555/0556`): protocolo "PA" (report 0x02, 0xE1 acorda, 0x21 nível 0-100, 0x2A carregando)
   - GameSir Nova (receptor `1098`, cabo `100F`): report 00 01 01 na interface FF7A, byte 18 da resposta = nível (0xFF = carregando). Controle desligado: o receptor vira `2106` e sai da lista
+  - **Bluetooth (qualquer marca)**: nível que o Windows já guarda (propriedade `{104EA319-…} 2`, o mesmo de Configurações → Bluetooth), lido do aparelho conectado (`{83DA6326-…} 15`) ou de um filho dele (Hands-Free, serviço GATT). Nada é enviado ao aparelho. Tipo pela classe do aparelho (áudio = fone; periférico = mouse/teclado) ou pelos serviços. Sem "carregando" (o Windows não informa). Testado no ThinkPad com REDMI Buds 8 Lite
+  - **Mouse USB sem leitura de bateria** (receptor 2.4 GHz genérico, ex.: `3839:6856` "2.4G Wireless Receiver", ou mouse com fio): chip "conectado", sem barrinha (`hasBattery: false`). Só coleção mouse (1/2) com pai USB (`CM_Get_Parent`): touchpad I2C e TrackPoint ficam de fora. "Conectado" = receptor no USB (ele não diz se o mouse está ligado). Sumiu = some na hora (sem a leitura extra de folga)
 - Aparelho que falha uma leitura (mouse parado dormindo) fica com o último valor por mais uma; depois some
 
 ## Status (02/12/2026) — G. Portável ✅ (falta instalar no ThinkPad)
@@ -189,6 +191,15 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - O que não existe na máquina some: app da Avell → modo de energia do Windows; sem NVIDIA → sem GPU/VRAM; acessórios só aparecem se conectados
 - Config em `%LOCALAPPDATA%\gustavo-notch\config.json` (fora do repo); máquina nova começa limpa
 - Ideia (não feita): tela nos Ajustes para ligar/desligar módulos (Claude, agenda, apps, acessórios)
+
+## Status (03/12/2026) — Sem terminal e abertura mais leve ✅ (falta o Gustavo sentir no ThinkPad)
+- **Sem janela de terminal:** tudo que abre PowerShell (atalho de inicialização/Menu Iniciar, instalador, reinício por troca de monitor, scripts do Modo Jogo) passa pelo `conhost.exe --headless`. Com o Windows Terminal como terminal padrão, o `-WindowStyle Hidden` sozinho pode abrir a janela dele
+- **Abertura do painel** (medido no ThinkPad, Ryzen 7735HS com GPU integrada): host responde em 1–3 ms e a thread da interface fica em 60 qps; o custo era de desenho:
+  - WebView2 fica sempre em memória **Normal** (o nível Low com o notch fechado descartava o que já estava desenhado; a abertura seguinte redesenhava tudo)
+  - Conteúdo entra só com opacidade + escala (sem `filter: blur` animado, que a GPU integrada recalculava a cada quadro)
+  - Painel aberto nasce no tamanho final, centrado: a caixa cresce por cima dele sem refazer o layout dos cards a cada quadro
+  - Primeira abertura depois de iniciar ainda monta o painel (~40 ms); as seguintes ~10 ms
+- Bateria do mouse genérico 2.4 GHz (`3839:6856`): o layout de relatórios parece o do protocolo Sinowealth (libratbag), mas o comando de leitura `0x01` não teve eco → protocolo não confirmado, sem nível de bateria; aparece como "conectado" (seção H)
 
 ## Próximos passos
 - Testar o FPS numa partida real de CS2 (em casa, no cabo) e conferir que o resumo aparece ao sair

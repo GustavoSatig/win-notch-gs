@@ -17,6 +17,8 @@ $DATA     = Join-Path $env:LOCALAPPDATA 'gustavo-notch'
 $LOG      = Join-Path $DATA 'notch2.log'
 $WINDOW_W = 900   # largura máxima que o notch ocupa aberto (DIPs)
 $WINDOW_H = 420   # altura máxima (DIPs)
+$PS51     = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+$CONHOST  = "$env:WINDIR\System32\conhost.exe"         # "conhost --headless": roda PowerShell sem janela de terminal
 
 New-Item -ItemType Directory -Force -Path $DATA | Out-Null
 function Write-NotchLog($msg) { try { "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $msg" | Add-Content -Path $LOG -Encoding UTF8 } catch {} }
@@ -232,15 +234,13 @@ $trimTimer = New-Object System.Windows.Threading.DispatcherTimer
 $trimTimer.Interval = [TimeSpan]::FromSeconds(3)
 $trimTimer.Add_Tick({ $trimTimer.Stop(); if (-not $script:panelOpen) { try { [Notch2.Native]::TrimMemory() } catch {} } })
 
-# Painel aberto: memória normal e mídia a cada 1,5 s; fechado: WebView2 libera memória, mídia a cada 3 s, limpa o host
+# Painel aberto: mídia a cada 1,5 s; fechado: mídia a cada 3 s, limpa o host
+# O WebView2 fica sempre em memória Normal: no nível Low ele descarta o que já desenhou e a abertura seguinte engasga
 function Set-PanelOpen([bool]$open) {
     $script:panelOpen = $open
     $mediaTimer.Interval = [TimeSpan]::FromMilliseconds($(if ($open) { $MEDIA_INTERVAL_MS } else { $MEDIA_CLOSED_MS }))
     if ($open) { $script:pointerInside = $true; $pointerTimer.Start(); $trimTimer.Stop() }
     else { $pointerTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); Set-MicTest $false; $netTimer.Stop(); $trimTimer.Stop(); $trimTimer.Start(); Set-KeyboardMode $false }
-    try {
-        $script:core.MemoryUsageTargetLevel = if ($open) { [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Normal } else { [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Low }
-    } catch { Write-NotchLog "Nível de memória: $_" }
 }
 
 # ---------- MÍDIA ----------
@@ -897,7 +897,8 @@ function Set-DeviceWatch([bool]$on) {
 function Start-NoteScript($file, [string[]]$arguments = @()) {
     $path = Join-Path $SCRIPTS $file
     if (-not (Test-Path $path)) { Write-NotchLog "Script não encontrado: $path"; return $null }
-    $proc = Start-Process powershell -WindowStyle Hidden -PassThru -ArgumentList (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$path`"") + $arguments)
+    # conhost --headless: sem janela de terminal; o conhost termina junto com o script (o HasExited continua valendo)
+    $proc = Start-Process $CONHOST -WindowStyle Hidden -PassThru -ArgumentList (@('--headless', "`"$PS51`"", '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$path`"") + $arguments)
     $scriptWatch.Start()
     $proc
 }
@@ -1464,7 +1465,7 @@ function Invoke-AppsAction($msg) {
 }
 
 # ---------- BATERIA DOS ACESSÓRIOS ----------
-# Mouse, fone e controle sem fio (receptor USB): bateria lida pelo HID em segundo plano (battery.cs), só leitura
+# Mouse, fone e controle sem fio (receptor USB pelo HID; Bluetooth pelo nível que o Windows guarda): lido em segundo plano (battery.cs), só leitura
 try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'battery.cs'))) } catch { Write-NotchLog "Bateria (compilar): $_" }
 $BATTERY_EVERY_MIN = 2    # minutos entre leituras
 $BATTERY_FRESH_S   = 30   # aba Note aberta: lê de novo se a última leitura tem mais que isso
@@ -1493,7 +1494,7 @@ $batteryPoll.Add_Tick({
     if ($task.IsFaulted) { Write-NotchLog "Bateria: $($task.Exception.InnerException.Message)"; return }
     $script:batteryAt = Get-Date
     $script:batteryDevices = @(foreach ($d in $task.Result) {
-        @{ id = $d.Id; name = $d.Name; kind = $d.Kind; level = $(if ($d.Level -ge 0) { $d.Level } else { $null }); charging = $d.Charging }
+        @{ id = $d.Id; name = $d.Name; kind = $d.Kind; level = $(if ($d.Level -ge 0) { $d.Level } else { $null }); charging = $d.Charging; hasBattery = -not $d.NoBattery }
     })
     Send-Battery
 })
@@ -1848,7 +1849,7 @@ $displayTimer.Add_Tick({
     $displayTimer.Stop()
     Write-NotchLog "Telas mudaram ($($script:displayKey)): reiniciando"
     try {
-        $cmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Reinicio"
+        $cmd = "`"$CONHOST`" --headless `"$PS51`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Reinicio"
         [void](Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd })
         $win.Close()
     } catch { Write-NotchLog "Reinício: $_" }

@@ -9,6 +9,8 @@ export interface Accessory {
   /** 0-100; null = carregando sem nível conhecido */
   level: number | null
   charging: boolean
+  /** false = só "conectado" (mouse USB genérico, sem leitura de bateria) */
+  hasBattery: boolean
 }
 
 export const LOW_BATTERY = 15 // abaixo disso: aviso no notch (uma vez) e número em vermelho

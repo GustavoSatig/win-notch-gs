@@ -1,7 +1,7 @@
 ﻿# Instala o Notch 2.0 nesta máquina, sem admin:
 #   confere os requisitos, baixa as DLLs do WebView2, builda a interface, instala os hooks do Claude Code,
 #   faz o notch abrir com o Windows e abre o notch
-# O notch detecta sozinho o que a máquina tem: app da Avell (modos Office/Balance/Turbo), GPU NVIDIA, acessórios Razer/GameSir.
+# O notch detecta sozinho o que a máquina tem: app da Avell (modos Office/Balance/Turbo), GPU NVIDIA, acessórios Razer/GameSir e Bluetooth.
 # Sem Avell, a aba Note mostra o modo de energia do Windows (Eficiência / Equilíbrio / Turbo).
 # Uso: powershell -ExecutionPolicy Bypass -File .\scripts\instalar-notch.ps1 [-Verificar] [-SemClaude] [-SemIniciar]
 #   -Verificar   só confere os requisitos (não muda nada)
@@ -142,7 +142,8 @@ if ($aberto) {
     $aberto | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 1
 }
-$linha = "`"$PS51`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$HOST2`""
+# conhost --headless: sem janela de terminal (o Windows Terminal como padrão ignora o -WindowStyle Hidden)
+$linha = "`"$env:WINDIR\System32\conhost.exe`" --headless `"$PS51`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$HOST2`""
 $null = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $linha }
 Write-Host '> Notch aberto (topo da tela). Log: ' -NoNewline; Write-Host (Join-Path $DADOS 'notch2.log') -ForegroundColor DarkGray
 

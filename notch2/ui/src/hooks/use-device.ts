@@ -23,7 +23,12 @@ export function useDevice(watch: boolean) {
   }, [watch])
 
   // Mudança otimista: a interface responde na hora; a próxima leitura do host confirma
-  const patch = useCallback((change: Partial<DeviceControls>) => setControls((c) => (c ? { ...c, ...change } : c)), [])
+  // (mudança pode ser um objeto ou uma função do estado atual)
+  const patch = useCallback(
+    (change: Partial<DeviceControls> | ((c: DeviceControls) => Partial<DeviceControls>)) =>
+      setControls((c) => (c ? { ...c, ...(typeof change === 'function' ? change(c) : change) } : c)),
+    [],
+  )
 
   return { controls, system, patch }
 }

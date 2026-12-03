@@ -51,6 +51,7 @@ export type UiMessage =
   | { type: 'gameMode'; on: boolean }
   | { type: 'avell'; mode: AvellMode }
   | { type: 'launch'; target: LaunchTarget }
+  | { type: 'kbLayout'; id: string }
   | { type: 'audioWatch'; on: boolean }
   | { type: 'audioDefault'; id: string }
   | { type: 'audioApp'; pid: number; volume?: number; muted?: boolean }

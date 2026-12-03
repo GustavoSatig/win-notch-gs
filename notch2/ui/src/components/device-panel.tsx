@@ -9,6 +9,7 @@ import {
   Cpu,
   Gamepad2,
   Gauge,
+  Keyboard,
   Layers,
   Leaf,
   LoaderCircle,
@@ -28,7 +29,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { Slider } from './slider'
-import { usageColor, type AvellMode, type DeviceControls, type LaunchTarget, type RadioKind, type SystemStats } from '../lib/device'
+import { usageColor, type AvellMode, type DeviceControls, type KeyboardState, type LaunchTarget, type RadioKind, type SystemStats } from '../lib/device'
 
 export interface DeviceActions {
   brightness: (value: number) => void
@@ -38,6 +39,7 @@ export interface DeviceActions {
   gameMode: (on: boolean) => void
   avell: (mode: AvellMode) => void
   launch: (target: LaunchTarget) => void
+  keyboardLayout: (id: string) => void
 }
 
 // Aba "Note": controles à esquerda, números do sistema e atalhos à direita
@@ -54,7 +56,7 @@ export function DevicePanel({ controls, system, actions, onConfigureGame, onOpen
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] gap-3">
       <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} onOpenNetwork={onOpenNetwork} />
-      <SystemCard system={system} onLaunch={actions.launch} />
+      <SystemCard system={system} keyboard={controls?.keyboard ?? null} onLaunch={actions.launch} onKeyboard={actions.keyboardLayout} />
     </div>
   )
 }
@@ -236,7 +238,14 @@ const SHORTCUTS: { target: LaunchTarget; title: string; icon: ReactNode }[] = [
   { target: 'lock', title: 'Bloquear o note', icon: <Lock size={15} /> },
 ]
 
-function SystemCard({ system, onLaunch }: { system: SystemStats | null; onLaunch: (target: LaunchTarget) => void }) {
+interface SystemCardProps {
+  system: SystemStats | null
+  keyboard: KeyboardState | null
+  onLaunch: (target: LaunchTarget) => void
+  onKeyboard: (id: string) => void
+}
+
+function SystemCard({ system, keyboard, onLaunch, onKeyboard }: SystemCardProps) {
   const s = system
   const gpu = s?.gpu
   const bat = s?.battery
@@ -268,6 +277,7 @@ function SystemCard({ system, onLaunch }: { system: SystemStats | null; onLaunch
         />
       </div>
       <div className="flex justify-between gap-1">
+        <KeyboardChip keyboard={keyboard} onPick={onKeyboard} />
         {SHORTCUTS.map((sc) => (
           <button
             key={sc.target}
@@ -281,6 +291,26 @@ function SystemCard({ system, onLaunch }: { system: SystemStats | null; onLaunch
         ))}
       </div>
     </section>
+  )
+}
+
+// Idioma do teclado da janela em que você digita (US / ABNT); clique troca para o próximo (como o Win+Espaço)
+function KeyboardChip({ keyboard, onPick }: { keyboard: KeyboardState | null; onPick: (id: string) => void }) {
+  const layouts = keyboard?.layouts ?? []
+  const index = layouts.findIndex((l) => l.id === keyboard?.current)
+  const current = index >= 0 ? layouts[index] : null
+  const next = layouts.length > 1 ? layouts[(index + 1) % layouts.length] : null
+  return (
+    <button
+      type="button"
+      disabled={!next}
+      onClick={() => next && onPick(next.id)}
+      title={current ? `Teclado: ${current.label} (${current.name})${next ? ` · clique para ${next.label}` : ''}` : 'Teclado'}
+      className="flex h-8 flex-[1.3] items-center justify-center gap-1.5 rounded-xl bg-white/[0.06] text-white/65 transition enabled:hover:bg-white/[0.12] enabled:hover:text-white disabled:opacity-50"
+    >
+      <Keyboard size={14} />
+      <span className="text-[11px] font-bold tracking-wide">{current?.label ?? '–'}</span>
+    </button>
   )
 }
 

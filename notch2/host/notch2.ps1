@@ -643,6 +643,47 @@ namespace Notch2 {
         }
 
     }
+
+    // Idioma do teclado (US / ABNT): o da janela em primeiro plano (o notch nunca pega o foco, então é o app em que você digita)
+    public static class KeyboardLayouts {
+        [DllImport("user32.dll")] static extern int GetKeyboardLayoutList(int count, IntPtr[] list);
+        [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint threadId);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+        const uint WM_INPUTLANGCHANGEREQUEST = 0x50;
+
+        // Layouts instalados, um por idioma (o padrão do idioma primeiro: variantes que o Windows carrega sozinho ficam de fora)
+        public static long[] List() {
+            int n = GetKeyboardLayoutList(0, null);
+            var all = new IntPtr[n];
+            GetKeyboardLayoutList(n, all);
+            var byLang = new System.Collections.Generic.Dictionary<int, long>();
+            var order = new System.Collections.Generic.List<int>();
+            foreach (var h in all) {
+                long v = h.ToInt64();
+                int lang = (int)(v & 0xFFFF);
+                bool standard = ((v >> 16) & 0xFFFF) == lang;
+                if (!byLang.ContainsKey(lang)) { byLang[lang] = v; order.Add(lang); }
+                else if (standard) byLang[lang] = v;
+            }
+            var result = new long[order.Count];
+            for (int i = 0; i < order.Count; i++) result[i] = byLang[order[i]];
+            return result;
+        }
+
+        /// <summary>Layout da janela em primeiro plano</summary>
+        public static long Current() {
+            uint pid;
+            uint tid = GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+            return GetKeyboardLayout(tid).ToInt64();
+        }
+
+        /// <summary>Pede à janela em primeiro plano para trocar de layout (o mesmo que o Win+Espaço faz)</summary>
+        public static bool Switch(long layout) {
+            return PostMessage(GetForegroundWindow(), WM_INPUTLANGCHANGEREQUEST, IntPtr.Zero, new IntPtr(layout));
+        }
+    }
 }
 '@
 
@@ -727,6 +768,28 @@ function Update-Gpu {
 
 function Test-Running($proc) { $proc -and -not $proc.HasExited }
 
+# Nome curto do layout do teclado: US, ABNT ou a sigla do idioma
+function Get-LayoutLabel([long]$layout) {
+    $lang = [int]($layout -band 0xFFFF)
+    if ($lang -eq 0x0409) { return 'US' }
+    if ($lang -eq 0x0416) { return 'ABNT' }
+    try { ([Globalization.CultureInfo]::GetCultureInfo($lang)).TwoLetterISOLanguageName.ToUpper() } catch { '?' }
+}
+
+# Layouts instalados e o atual (da janela em primeiro plano); id em hexadecimal (o valor não cabe num número do JSON)
+function Get-KeyboardState {
+    $layouts = [Notch2.KeyboardLayouts]::List()
+    $lang = [Notch2.KeyboardLayouts]::Current() -band 0xFFFF
+    $current = $layouts | Where-Object { ($_ -band 0xFFFF) -eq $lang } | Select-Object -First 1
+    @{
+        current = $(if ($null -ne $current) { '{0:X}' -f $current } else { $null })
+        layouts = @($layouts | ForEach-Object {
+            $name = try { ([Globalization.CultureInfo]::GetCultureInfo([int]($_ -band 0xFFFF))).DisplayName } catch { '' }
+            @{ id = ('{0:X}' -f $_); label = (Get-LayoutLabel $_); name = $name }
+        })
+    }
+}
+
 function Send-Controls([switch]$Full) {
     if ($Full) {
         $script:brightness = Get-Brightness; $script:wifiName = Get-WifiName
@@ -748,6 +811,7 @@ function Send-Controls([switch]$Full) {
         bluetooth  = @{ available = [bool]$bt; on = [bool]($bt -and "$($bt.State)" -eq 'On') }
         gameMode   = @{ on = (Test-Path $GAME_FLAG); busy = (Test-Running $script:gameProc) }
         avell      = @{ mode = $avellMode; busy = (Test-Running $script:avellProc) }
+        keyboard   = $(try { Get-KeyboardState } catch { $null })
     }
 }
 
@@ -834,6 +898,12 @@ function Invoke-DeviceAction($msg) {
             if ((Test-Running $script:avellProc) -or $msg.mode -notin @('Office', 'Balance', 'Turbo')) { return }
             $script:avellProc = Start-NoteScript 'avell-modo.ps1' @('-Modo', $msg.mode)
             Send-Controls
+        }
+        'kbLayout' {
+            # Só um layout que está instalado (id conferido na lista)
+            $id = [string]$msg.id
+            $layout = [Notch2.KeyboardLayouts]::List() | Where-Object { ('{0:X}' -f $_) -eq $id } | Select-Object -First 1
+            if ($null -ne $layout) { [void][Notch2.KeyboardLayouts]::Switch($layout); $deviceSoon.Stop(); $deviceSoon.Start() }
         }
         'launch' {
             if ($msg.target -eq 'lock') { Start-Process rundll32.exe 'user32.dll,LockWorkStation'; return }
@@ -1663,7 +1733,7 @@ function Add-PromptQueueFromClipboard {
 }
 
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
-#                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | launch
+#                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | launch | kbLayout
 #                                gameConfig | gameConfigSave | notchConfig | notchConfigSave | dragStart | dragEnd | resetPlace
 #                                keyboard | queue | queueAdd | queuePaste | queueRemove | queueUp | queueUse | sound
 #                                audioWatch | audioDefault | audioApp | micMute | soundTest | micTest | micRecord | netWatch | wifiConnect
@@ -1699,7 +1769,7 @@ function Invoke-UiMessage($json) {
         'queueUp'     { Move-PromptQueueUp ([string]$msg.id); Send-PromptQueue }
         'queueUse'    { Use-PromptQueue ([string]$msg.id) ([string]$msg.project); Send-PromptQueue }
         'sound'       { Invoke-NotchSound ([string]$msg.kind) }
-        { $_ -in 'brightness', 'volume', 'mute', 'radio', 'gameMode', 'avell', 'launch' } { Invoke-DeviceAction $msg }
+        { $_ -in 'brightness', 'volume', 'mute', 'radio', 'gameMode', 'avell', 'launch', 'kbLayout' } { Invoke-DeviceAction $msg }
         'quit'       { $win.Close() }
     }
 }

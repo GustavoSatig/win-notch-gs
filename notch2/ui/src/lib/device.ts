@@ -16,6 +16,13 @@ export interface DeviceControls {
   bluetooth: { available: boolean; on: boolean }
   gameMode: { on: boolean; busy: boolean }
   avell: { mode: AvellMode | null; busy: boolean }
+  /** layouts do teclado instalados e o da janela em primeiro plano (id em hexadecimal) */
+  keyboard: KeyboardState | null
+}
+
+export interface KeyboardState {
+  current: string | null
+  layouts: { id: string; label: string; name: string }[]
 }
 
 export interface SystemStats {

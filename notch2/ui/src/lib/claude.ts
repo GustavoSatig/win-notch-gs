@@ -127,15 +127,19 @@ const time = (iso?: string | null) => (iso ? Date.parse(iso) || undefined : unde
 const diff = (d?: RawActivity['diff']): Diff | undefined =>
   d && (d.removido?.length || d.adicionado?.length) ? { removed: d.removido ?? [], added: d.adicionado ?? [] } : undefined
 
+// Tira ícones de fontes especiais (prompt do terminal colado: Nerd Font / oh-my-posh) que viram quadradinhos, e junta espaços
+const ICON_CHARS = /[\uE000-\uF8FF\uFFFD\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/gu
+export const cleanText = (text?: string) => (text ?? '').replace(ICON_CHARS, '').replace(/\s+/g, ' ').trim()
+
 export function parseSessions(raw: RawSession[], now = Date.now()): ClaudeSession[] {
   return raw
     .map((s): ClaudeSession => ({
       id: s.id,
       project: s.projeto || 'Claude Code',
       state: STATE[s.estado] ?? 'done',
-      message: s.mensagem ?? '',
-      summary: s.resumo ?? '',
-      prompt: s.prompt ?? '',
+      message: cleanText(s.mensagem),
+      summary: cleanText(s.resumo),
+      prompt: cleanText(s.prompt),
       startedAt: time(s.inicio),
       finishedAt: time(s.fim),
       updatedAt: time(s.atualizado) ?? now,

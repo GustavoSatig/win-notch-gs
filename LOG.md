@@ -94,3 +94,5 @@
   → desfazer: Configurações → Personalização → Barra de tarefas → Outros ícones da bandeja do sistema → ligar
 - `scripts/bandeja-intel.ps1` (admin): Intel Graphics Software fora da inicialização (`StartupApproved\Run32`) e serviços do Intel DSA em Manual; cria ponto de restauração
   → desfazer: `scripts/bandeja-intel.ps1 -Desfazer` (admin)
+- Notch 2.0: monitor externo. Ao mudar as telas (monitor ligado/desligado, arranjo, resolução) a janela do WebView2 parava de desenhar e a escala ficava velha; agora o host percebe (StateWatch) e se reinicia sozinho em ~3 s (`-Reinicio` espera a instância anterior fechar). Posição salva passou a ser fração da tela (vale em qualquer monitor; a antiga, em pixels, é ignorada e o notch volta ao centro). Também: card do Claude não passa mais do fundo com diff comprido, ícones de Nerd Font somem dos textos do Claude, limite acabado no Dinâmico mostra o mascote pendurado (cansado) e coluna dos Ajustes mais larga (só `notch2/`)
+  → desfazer: voltar `notch2/` para o commit anterior

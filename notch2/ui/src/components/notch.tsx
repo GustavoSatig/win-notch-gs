@@ -170,8 +170,8 @@ export function Notch() {
   // Modo Jogo: nenhum aviso aparece sozinho (o hook manda os pedidos para o terminal)
   const asking = requests[0]?.questions
   // Pedido/pergunta do Claude tem prioridade sobre o menu (dá para responder sem fechar nada)
-  // Exibição dinâmica: sem nada acontecendo (Claude parado, sem limite, fora do Modo Jogo) o notch vira só o mascote pendurado
-  const busy = game || Boolean(limit) || Boolean(focus) || sessions.some((s) => s.state === 'working' || s.state === 'waiting')
+  // Exibição dinâmica: sem nada acontecendo (Claude parado ou sem limite, fora do Modo Jogo) o notch vira só o mascote pendurado
+  const busy = game || Boolean(focus) || sessions.some((s) => s.state === 'working' || s.state === 'waiting')
   const idleMode: Mode = settings.display === 'dynamic' && !busy && !floating && !dragging ? 'hidden' : 'closed'
   const mode: Mode =
     menu && !requests.length
@@ -532,7 +532,7 @@ export function Notch() {
                   ) : tab === 'device' ? (
                     <NoteTab controls={controls} system={system} actions={deviceActions} images={images} />
                   ) : (
-                    <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] gap-3">
+                    <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] grid-rows-[minmax(0,1fr)] gap-3">
                       <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onAnswer={answer} onFocus={focusProject} limit={limit} />
                       <div className="flex min-h-0 min-w-0 flex-col gap-3">
                         <div className="grid min-h-0 flex-1">

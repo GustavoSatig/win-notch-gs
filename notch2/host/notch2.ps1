@@ -2,11 +2,12 @@
 # Rodar:   powershell -NoProfile -ExecutionPolicy Bypass -File notch2\host\notch2.ps1
 # Opções:  -Dev       carrega do servidor do Vite (http://127.0.0.1:5173) em vez de ui\dist (rode "npm run dev" em notch2\ui)
 #          -DevTools  abre o DevTools do WebView2 e libera o menu do botão direito
+#          -Reinicio  usado pelo próprio notch ao se reiniciar (espera a instância anterior fechar)
 # Fechar:  botão direito no notch -> Fechar notch (ou o botão de desligar no painel aberto)
 # Ajustes: botão direito -> Ajustes (seção "notch" do notch-config.json)
 # Log:     %LOCALAPPDATA%\gustavo-notch\notch2.log
 # Precisa: host\lib com as DLLs do WebView2 (rode host\baixar-webview2.ps1 uma vez)
-param([switch]$Dev, [switch]$DevTools)
+param([switch]$Dev, [switch]$DevTools, [switch]$Reinicio)
 
 $VERSION  = '0.4.0'
 $ROOT     = Split-Path $PSScriptRoot -Parent          # pasta notch2
@@ -21,8 +22,10 @@ New-Item -ItemType Directory -Force -Path $DATA | Out-Null
 function Write-NotchLog($msg) { try { "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $msg" | Add-Content -Path $LOG -Encoding UTF8 } catch {} }
 
 # Uma instância só
+# (reinício: espera até 15 s a anterior fechar; mutex abandonado = a anterior morreu, segue normal)
 $mutex = New-Object System.Threading.Mutex($false, 'Local\gustavo-notch2')
-if (-not $mutex.WaitOne(0)) { Write-Host 'O Notch 2.0 já está aberto.'; exit }
+try { $owned = $mutex.WaitOne($(if ($Reinicio) { 15000 } else { 0 })) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
+if (-not $owned) { Write-Host 'O Notch 2.0 já está aberto.'; exit }
 
 if (-not (Test-Path (Join-Path $LIB 'Microsoft.Web.WebView2.Wpf.dll'))) {
     Write-Host 'Faltam as DLLs do WebView2. Rode: notch2\host\baixar-webview2.ps1' -ForegroundColor Red; exit 1
@@ -522,9 +525,17 @@ namespace Notch2 {
         private int ticks;
         public bool Fullscreen { get; private set; }
         public bool GameOn { get; private set; }
+        /// <summary>Muda quando um monitor entra/sai, a resolução muda ou a tela principal troca</summary>
+        public string DisplayKey { get; private set; }
+        [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+        // 76-79 = área de todas as telas, 80 = quantos monitores, 0/1 = tamanho da principal
+        private static string ReadDisplayKey() {
+            return GetSystemMetrics(76) + "," + GetSystemMetrics(77) + "," + GetSystemMetrics(78) + "," + GetSystemMetrics(79) + "," + GetSystemMetrics(80) + "," + GetSystemMetrics(0) + "x" + GetSystemMetrics(1);
+        }
         public StateWatch(string gameFlag, string heartbeat, Dispatcher dispatcher, Action onChange) {
             this.gameFlag = gameFlag; this.heartbeat = heartbeat; this.dispatcher = dispatcher; this.onChange = onChange;
             GameOn = File.Exists(gameFlag);
+            DisplayKey = ReadDisplayKey();
             Beat();
             timer = new Timer(_ => Tick(), null, 1000, 1000);
         }
@@ -536,8 +547,9 @@ namespace Notch2 {
             // 2 = app em tela cheia, 3 = jogo Direct3D em tela cheia exclusiva, 4 = modo apresentação
             bool fs = SHQueryUserNotificationState(out s) == 0 && (s == 2 || s == 3 || s == 4);
             bool game = File.Exists(gameFlag);
-            if (fs == Fullscreen && game == GameOn) return;
-            Fullscreen = fs; GameOn = game;
+            string display = ReadDisplayKey();
+            if (fs == Fullscreen && game == GameOn && display == DisplayKey) return;
+            Fullscreen = fs; GameOn = game; DisplayKey = display;
             dispatcher.BeginInvoke(onChange);
         }
         // Para o timer e espera a volta que estiver rodando (para o batimento não ser regravado depois de apagado)
@@ -962,10 +974,10 @@ function Get-NotchSettings {
         som      = $(if ($null -eq $cfg.som) { $true } else { [bool]$cfg.som })   # som quando o Claude termina ou pede algo
         foco     = $(if ([int]$cfg.foco -in $FOCUS_MINUTES) { [int]$cfg.foco } else { 25 })   # minutos do timer de foco
     }
-    # posicao: centro x e topo (DIPs) e se é ilha flutuante; sem ela = centralizado no topo
+    # posicao: centro x e topo em fração da tela (0 a 1: vale em qualquer monitor) e se é ilha flutuante; sem ela = centralizado no topo
     $p = $cfg.posicao
-    if ($p -and $p.x -is [ValueType] -and $p.y -is [ValueType]) {
-        $s.posicao = [ordered]@{ x = [int]$p.x; y = [int]$p.y; flutuante = [bool]$p.flutuante }
+    if ($p -and $p.x -is [ValueType] -and $p.y -is [ValueType] -and [double]$p.x -le 1 -and [double]$p.y -le 1) {
+        $s.posicao = [ordered]@{ x = [double]$p.x; y = [double]$p.y; flutuante = [bool]$p.flutuante }
     }
     $s
 }
@@ -1053,8 +1065,9 @@ function Send-Placement([switch]$Force) {
 # Volta para o lugar salvo (ou centro do topo)
 function Restore-NotchPlace {
     $p = $script:notchSettings.posicao
-    if ($p) { Move-NotchTo $p.x $p.y $p.flutuante }
-    else { Move-NotchTo ([System.Windows.SystemParameters]::PrimaryScreenWidth / 2) 0 $false }
+    $screenW = [System.Windows.SystemParameters]::PrimaryScreenWidth
+    if ($p) { Move-NotchTo ($p.x * $screenW) ($p.y * [System.Windows.SystemParameters]::WorkArea.Bottom) $p.flutuante }
+    else { Move-NotchTo ($screenW / 2) 0 $false }
 }
 
 # Arrastar: a interface avisa o começo; daqui em diante o host segue o cursor até soltar o botão
@@ -1085,7 +1098,13 @@ function Stop-NotchDrag {
     $p = $script:place
     $center = [System.Windows.SystemParameters]::PrimaryScreenWidth / 2
     if (-not $p.floating -and [math]::Abs($p.x - $center) -lt $CENTER_SNAP) { $script:notchSettings.Remove('posicao') }
-    else { $script:notchSettings.posicao = [ordered]@{ x = [int]$p.x; y = [int]$p.y; flutuante = $p.floating } }
+    else {
+        $script:notchSettings.posicao = [ordered]@{
+            x = [math]::Round($p.x / [System.Windows.SystemParameters]::PrimaryScreenWidth, 4)
+            y = [math]::Round($p.y / [System.Windows.SystemParameters]::WorkArea.Bottom, 4)
+            flutuante = $p.floating
+        }
+    }
     Save-NoteConfigSection 'notch' $script:notchSettings
     Restore-NotchPlace
     Send-Placement -Force
@@ -1138,8 +1157,27 @@ $miniSystemTimer.Add_Tick({ Send-MiniSystem })
 # Modo Jogo ligou/desligou? App em tela cheia na frente? (chamado pelo StateWatch só quando muda)
 $script:gameOn = $null
 $script:fullscreen = $false
+$script:displayKey = $null
+
+# Telas mudaram (monitor ligado/desligado, arranjo, resolução): a janela do WebView2 não volta a desenhar e a escala fica velha.
+# Espera 3 s sem mudança e reinicia o notch (nova instância com -Reinicio; esta fecha)
+$displayTimer = New-Object System.Windows.Threading.DispatcherTimer
+$displayTimer.Interval = [TimeSpan]::FromSeconds(3)
+$displayTimer.Add_Tick({
+    $displayTimer.Stop()
+    Write-NotchLog "Telas mudaram ($($script:displayKey)): reiniciando"
+    try {
+        $cmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Reinicio"
+        [void](Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd })
+        $win.Close()
+    } catch { Write-NotchLog "Reinício: $_" }
+})
+
 function Update-ScreenState {
     try {
+        $display = $script:stateWatch.DisplayKey
+        if ($null -eq $script:displayKey) { $script:displayKey = $display }
+        elseif ($display -ne $script:displayKey) { $script:displayKey = $display; $displayTimer.Stop(); $displayTimer.Start() }
         $on = $script:stateWatch.GameOn
         if ($on -ne $script:gameOn) { $script:gameOn = $on; Send-ToUi @{ type = 'game'; on = $on }; Update-FpsNeed }
         $fs = $script:stateWatch.Fullscreen
@@ -1454,7 +1492,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter
+    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }
     Remove-Item $HEARTBEAT -ErrorAction SilentlyContinue   # hook para de esperar clique e volta ao terminal

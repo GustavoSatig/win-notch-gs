@@ -52,7 +52,7 @@ export function SettingsView({ settings, onChange, onBack }: SettingsViewProps) 
         <span className="text-[11.5px] text-white/40">salvo na hora</span>
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[1fr_1.3fr] gap-3">
+      <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1.2fr] gap-3">
         <section className="card flex min-w-0 flex-col justify-between py-2.5">
           <Field icon={<Maximize2 size={15} />} label="Tamanho">
             <Segmented options={SIZES} value={settings.size} onChange={(size) => onChange({ ...settings, size })} />

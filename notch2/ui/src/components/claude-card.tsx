@@ -55,7 +55,7 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocu
 
   return (
     <section
-      className="card group flex min-w-0 cursor-pointer flex-col gap-2 transition hover:bg-white/[0.05]"
+      className="card group flex min-h-0 min-w-0 cursor-pointer flex-col gap-2 overflow-hidden transition hover:bg-white/[0.05]"
       title={`Abrir ${current.project}`}
       onClick={() => onFocus(current.project)}
     >
@@ -80,7 +80,7 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocu
 
       <StatusLine session={current} request={request} now={now} />
 
-      <div className="min-h-0 flex-1 overflow-hidden rounded-xl bg-black/30 px-3 py-2.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.04)]">
+      <div className="fade-bottom min-h-0 flex-1 overflow-hidden rounded-xl bg-black/30 px-3 py-2.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.04)]">
         <Body session={current} request={request} onDecide={onDecide} onAnswer={onAnswer} />
       </div>
 

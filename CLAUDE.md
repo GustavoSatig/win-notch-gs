@@ -39,6 +39,7 @@ O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.
 - Notch é NOACTIVATE (nunca pega foco). Para digitar nele: tirar o NOACTIVATE + `FocusWindow` + `$wv.Focus()` e, na interface, desligar o teclado só se o foco não voltar em ~200 ms (ativar a janela faz o campo perder e ganhar foco). Em teste com SendKeys, conferir antes que o foreground é a janela `Notch 2.0` (o título do VS Code também contém "Notch 2.0")
 - Área clicável do notch = região da janela (`SetWindowRgn`), que também **recorta o desenho**: não dá para deixar algo visível e sem clique; para liberar o topo, encolher a região ao tamanho exato do que aparece (`reportBounds` com `tight`)
 - Anti-cheats instalados: FACEIT AC (driver `FACEIT_AC.sys` carrega no boot; processos `faceitclient`/`faceitservice` só com o AC ligado) e Gamers Club AC (`GCAC.exe`, drivers EMAC). Em tela cheia o notch já some (ShowWindow 0); o FPS é só leitura de eventos ETW, sem injetar nada no jogo
+- Monitor externo: quando as telas mudam com o notch aberto, a janela do WebView2 para de desenhar (processo vivo, janela "visível", nada na tela). O host reinicia sozinho (`StateWatch.DisplayKey` + `-Reinicio`). Posição do notch salva em fração da tela (0 a 1). Escala de DPI vem da tela principal (com o externo de principal: 1)
 - O hook de permissão **não pode** usar o estado da sessão para saber se já foi respondido: o `PreToolUse` (async) grava "trabalhando" depois. Usa o marcador `claude\<sessao>.passo`. Log dos pedidos: `%LOCALAPPDATA%\gustavo-notch\hook.log`.
 
 ## Regras

@@ -4,6 +4,7 @@ import type { MediaAction, MediaSession } from './media'
 import type { GameSummary, NotchSettings, Placement } from './settings'
 import type { QueueItem } from './queue'
 import type { AvellMode, DeviceControls, GameConfig, GameSettings, LaunchTarget, RadioKind, SystemStats } from './device'
+import type { AudioState } from './sound'
 
 // UI -> host: window.chrome.webview.postMessage(obj)
 // host -> UI: CoreWebView2.PostWebMessageAsJson(json) -> evento 'message' com o objeto em event.data
@@ -26,6 +27,7 @@ export type HostMessage =
   | { type: 'queue'; items: QueueItem[] }
   | { type: 'fps'; fps: number | null }
   | ({ type: 'gameSummary' } & GameSummary)
+  | ({ type: 'audio' } & AudioState)
 
 export type UiMessage =
   | { type: 'ready' }
@@ -46,6 +48,10 @@ export type UiMessage =
   | { type: 'gameMode'; on: boolean }
   | { type: 'avell'; mode: AvellMode }
   | { type: 'launch'; target: LaunchTarget }
+  | { type: 'audioWatch'; on: boolean }
+  | { type: 'audioDefault'; id: string }
+  | { type: 'audioApp'; pid: number; volume?: number; muted?: boolean }
+  | { type: 'micMute'; on: boolean }
   | { type: 'gameConfig' }
   | ({ type: 'gameConfigSave' } & GameSettings)
   | { type: 'notchConfig' }

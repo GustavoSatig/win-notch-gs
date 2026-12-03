@@ -11,12 +11,14 @@ interface SliderProps {
   onIconClick?: () => void
   onChange: (value: number) => void
   dimmed?: boolean
+  /** menor (lista de apps) */
+  compact?: boolean
 }
 
 const clamp = (v: number) => Math.max(0, Math.min(100, Math.round(v)))
 
 // Barra grossa (estilo central de controle): arrastar, clicar, rodinha do mouse ou setas
-export function Slider({ value, label, icon, iconTitle, onIconClick, onChange, dimmed }: SliderProps) {
+export function Slider({ value, label, icon, iconTitle, onIconClick, onChange, dimmed, compact = false }: SliderProps) {
   const [local, setLocal] = useState<number | null>(null)
   const track = useRef<HTMLDivElement>(null)
   const lastSent = useRef(0)
@@ -70,7 +72,7 @@ export function Slider({ value, label, icon, iconTitle, onIconClick, onChange, d
         title={iconTitle}
         disabled={!onIconClick || disabled}
         onClick={onIconClick}
-        className="grid size-8 shrink-0 place-items-center rounded-full text-white/70 transition enabled:hover:bg-white/10 enabled:hover:text-white disabled:cursor-default"
+        className={`grid ${compact ? 'size-7' : 'size-8'} shrink-0 place-items-center rounded-full text-white/70 transition enabled:hover:bg-white/10 enabled:hover:text-white disabled:cursor-default`}
       >
         {icon}
       </button>
@@ -83,7 +85,7 @@ export function Slider({ value, label, icon, iconTitle, onIconClick, onChange, d
         aria-valuenow={shown}
         aria-disabled={disabled}
         tabIndex={disabled ? -1 : 0}
-        className={`relative h-8 flex-1 overflow-hidden rounded-full bg-white/[0.07] outline-none focus-visible:ring-2 focus-visible:ring-white/30 ${disabled ? 'opacity-40' : 'cursor-pointer'}`}
+        className={`relative ${compact ? 'h-7' : 'h-8'} flex-1 overflow-hidden rounded-full bg-white/[0.07] outline-none focus-visible:ring-2 focus-visible:ring-white/30 ${disabled ? 'opacity-40' : 'cursor-pointer'}`}
         onPointerDown={(event) => {
           if (disabled) return
           event.currentTarget.setPointerCapture(event.pointerId)
@@ -104,7 +106,9 @@ export function Slider({ value, label, icon, iconTitle, onIconClick, onChange, d
           className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-100 ${dimmed ? 'bg-white/35' : 'bg-white/85'}`}
           style={{ width: `${shown}%` }}
         />
-        <span className="absolute inset-y-0 left-3 flex items-center text-[11.5px] font-semibold text-white mix-blend-difference">{label}</span>
+        <span className="absolute inset-y-0 left-3 flex max-w-[calc(100%-4.5rem)] items-center text-[11.5px] font-semibold text-white mix-blend-difference">
+          <span className="truncate">{label}</span>
+        </span>
         <span className="absolute inset-y-0 right-3 flex items-center text-[11.5px] font-semibold text-white tabular-nums mix-blend-difference">
           {disabled ? 'n/d' : `${shown}%`}
         </span>

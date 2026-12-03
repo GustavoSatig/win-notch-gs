@@ -237,7 +237,7 @@ function Set-PanelOpen([bool]$open) {
     $script:panelOpen = $open
     $mediaTimer.Interval = [TimeSpan]::FromMilliseconds($(if ($open) { $MEDIA_INTERVAL_MS } else { $MEDIA_CLOSED_MS }))
     if ($open) { $script:pointerInside = $true; $pointerTimer.Start(); $trimTimer.Stop() }
-    else { $pointerTimer.Stop(); $deviceTimer.Stop(); $trimTimer.Stop(); $trimTimer.Start(); Set-KeyboardMode $false }
+    else { $pointerTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $trimTimer.Stop(); $trimTimer.Start(); Set-KeyboardMode $false }
     try {
         $script:core.MemoryUsageTargetLevel = if ($open) { [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Normal } else { [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Low }
     } catch { Write-NotchLog "Nível de memória: $_" }
@@ -837,6 +837,76 @@ function Invoke-DeviceAction($msg) {
     }
 }
 
+# ---------- SOM ----------
+# Tela "Som" da aba Note (audio.cs): saídas e microfones, trocar o padrão, microfone mudo e volume por app
+# Só lê enquanto a tela está aberta (mensagem audioWatch)
+try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'audio.cs'))) } catch { Write-NotchLog "Som (compilar): $_" }
+$AUDIO_MS = 1500   # leitura com a tela "Som" aberta
+
+$script:audioApps = @{}   # pid -> @{ name; process } (nome e processo de cada app com som)
+$script:audioIds  = @()   # ids dos dispositivos listados (a interface só pode escolher um destes)
+
+# Nome amigável do app: o da sessão de áudio, ou a descrição do exe (ex.: "Spotify"), ou o nome do processo
+function Get-AudioApp([uint32]$appPid, [string]$sessionName) {
+    if ($script:audioApps.ContainsKey($appPid)) { return $script:audioApps[$appPid] }
+    $proc = Get-Process -Id $appPid -ErrorAction SilentlyContinue
+    if (-not $proc) { return $null }
+    $name = if ($appPid -eq $PID) { 'Notch' }   # os sons de aviso do próprio notch
+            elseif ($sessionName -and -not $sessionName.StartsWith('@')) { $sessionName }
+            elseif ($proc.Description) { $proc.Description } else { $proc.ProcessName }
+    $script:audioApps[$appPid] = @{ name = $name; process = $proc.ProcessName }
+    $script:audioApps[$appPid]
+}
+
+function Send-Audio {
+    $outputs = @([Notch2.Sound.Devices]::List($false))
+    $inputs  = @([Notch2.Sound.Devices]::List($true))
+    $script:audioIds = @($outputs + $inputs | ForEach-Object { $_.Id })
+    $mic = [Notch2.Sound.Devices]::Mic()
+    $apps = @(); $system = $null
+    foreach ($s in [Notch2.Sound.Devices]::Apps()) {
+        if ($s.System) { $system = @{ pid = 0; name = 'Sons do sistema'; volume = $s.Volume; muted = $s.Muted; system = $true; icon = $null }; continue }
+        $app = Get-AudioApp $s.Pid $s.Name
+        if ($app) { $apps += @{ pid = [int]$s.Pid; name = $app.name; volume = $s.Volume; muted = $s.Muted; system = $false; icon = (Get-IconKey $app.process) } }
+    }
+    if ($system) { $apps += $system }   # sons do sistema por último
+    $device = { param($d) @{ id = $d.Id; name = $d.Name; default = $d.IsDefault } }
+    Send-ToUi @{
+        type    = 'audio'
+        outputs = @($outputs | ForEach-Object { & $device $_ })
+        inputs  = @($inputs | ForEach-Object { & $device $_ })
+        mic     = $(if ($mic) { @{ volume = $mic[0]; muted = [bool]$mic[1] } })
+        apps    = $apps
+    }
+}
+
+$audioTimer = New-Object System.Windows.Threading.DispatcherTimer
+$audioTimer.Interval = [TimeSpan]::FromMilliseconds($AUDIO_MS)
+$audioTimer.Add_Tick({ try { Send-Audio } catch { Write-NotchLog "Som: $_" } })
+
+function Set-AudioWatch([bool]$on) {
+    if (-not $on) { $audioTimer.Stop(); return }
+    $script:audioApps = @{}   # pids podem ter sido reaproveitados
+    try { Send-Audio } catch { Write-NotchLog "Som: $_" }
+    $audioTimer.Start()
+}
+
+# Ações da tela "Som" (id do dispositivo conferido na lista; volume -1 / mudo -1 = não mexe)
+function Invoke-AudioAction($msg) {
+    try {
+        switch ($msg.type) {
+            'audioDefault' { $id = [string]$msg.id; if ($script:audioIds -contains $id) { [Notch2.Sound.Devices]::SetDefault($id) } }
+            'audioApp' {
+                $volume = if ($null -ne $msg.volume) { [int]$msg.volume } else { -1 }
+                $muted  = if ($null -ne $msg.muted) { [int][bool]$msg.muted } else { -1 }
+                [Notch2.Sound.Devices]::SetApp([uint32]$msg.pid, $volume, $muted)
+            }
+            'micMute' { [Notch2.Sound.Devices]::SetMicMute([bool]$msg.on) }
+        }
+        if ($msg.type -ne 'audioApp') { Send-Audio; Send-Controls }   # arrastar o volume do app manda muitos valores: a leitura normal confirma
+    } catch { Write-NotchLog "Som ($($msg.type)): $_" }
+}
+
 # ---------- MODO JOGO E TELA CHEIA ----------
 # Config do Modo Jogo (notch-config.json, seção modoJogo) editada pela interface
 # Tela cheia (jogo, vídeo): o notch some e volta quando sai da tela cheia
@@ -1413,6 +1483,7 @@ function Add-PromptQueueFromClipboard {
 #                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | launch
 #                                gameConfig | gameConfigSave | notchConfig | notchConfigSave | dragStart | dragEnd | resetPlace
 #                                keyboard | queue | queueAdd | queuePaste | queueRemove | queueUp | queueUse | sound
+#                                audioWatch | audioDefault | audioApp | micMute
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
@@ -1426,6 +1497,8 @@ function Invoke-UiMessage($json) {
         'media'      { Invoke-MediaAction $msg.id $msg.action }
         'mediaFocus' { Set-MediaFocus $msg.id }
         'deviceWatch' { Set-DeviceWatch ([bool]$msg.on) }
+        'audioWatch'  { Set-AudioWatch ([bool]$msg.on) }
+        { $_ -in 'audioDefault', 'audioApp', 'micMute' } { Invoke-AudioAction $msg }
         'gameConfig'  { Send-GameConfig }
         'gameConfigSave' { Save-GameConfig $msg; Send-GameConfig }
         'notchConfig'     { Send-NotchSettings }
@@ -1492,7 +1565,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter
+    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }
     Remove-Item $HEARTBEAT -ErrorAction SilentlyContinue   # hook para de esperar clique e volta ao terminal

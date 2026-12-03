@@ -17,6 +17,7 @@ import {
   Scissors,
   Settings,
   Settings2,
+  SlidersHorizontal,
   Sun,
   Volume1,
   Volume2,
@@ -44,18 +45,26 @@ interface DevicePanelProps {
   system: SystemStats | null
   actions: DeviceActions
   onConfigureGame: () => void
+  onOpenSound: () => void
 }
 
-export function DevicePanel({ controls, system, actions, onConfigureGame }: DevicePanelProps) {
+export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound }: DevicePanelProps) {
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] gap-3">
-      <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} />
+      <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} />
       <SystemCard system={system} onLaunch={actions.launch} />
     </div>
   )
 }
 
-function ControlsCard({ controls, actions, onConfigureGame }: { controls: DeviceControls | null; actions: DeviceActions; onConfigureGame: () => void }) {
+interface ControlsCardProps {
+  controls: DeviceControls | null
+  actions: DeviceActions
+  onConfigureGame: () => void
+  onOpenSound: () => void
+}
+
+function ControlsCard({ controls, actions, onConfigureGame, onOpenSound }: ControlsCardProps) {
   const c = controls
   const volume = c?.volume ?? null
   const VolumeIcon = c?.muted ? VolumeX : volume !== null && volume < 50 ? Volume1 : Volume2
@@ -64,15 +73,28 @@ function ControlsCard({ controls, actions, onConfigureGame }: { controls: Device
     <section className="card flex min-w-0 flex-col justify-between gap-2.5 py-3">
       <div className="flex flex-col gap-1.5">
         <Slider value={c?.brightness ?? null} label="Brilho" icon={<Sun size={16} />} iconTitle="Brilho da tela" onChange={actions.brightness} />
-        <Slider
-          value={volume}
-          label={c?.muted ? 'Mudo' : 'Volume'}
-          icon={<VolumeIcon size={16} />}
-          iconTitle={c?.muted ? 'Tirar do mudo' : 'Mudo'}
-          onIconClick={() => actions.mute(!c?.muted)}
-          onChange={actions.volume}
-          dimmed={c?.muted}
-        />
+        <div className="flex items-center gap-1">
+          <div className="min-w-0 flex-1">
+            <Slider
+              value={volume}
+              label={c?.muted ? 'Mudo' : 'Volume'}
+              icon={<VolumeIcon size={16} />}
+              iconTitle={c?.muted ? 'Tirar do mudo' : 'Mudo'}
+              onIconClick={() => actions.mute(!c?.muted)}
+              onChange={actions.volume}
+              dimmed={c?.muted}
+            />
+          </div>
+          {/* Abre a tela "Som": trocar saída/microfone e volume de cada app */}
+          <button
+            type="button"
+            title="Som: saída, microfone e apps"
+            onClick={onOpenSound}
+            className="grid size-8 shrink-0 place-items-center rounded-full bg-white/[0.07] text-white/65 transition hover:bg-white/[0.14] hover:text-white"
+          >
+            <SlidersHorizontal size={15} />
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2">

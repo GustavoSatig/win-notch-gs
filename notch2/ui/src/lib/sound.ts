@@ -1,0 +1,47 @@
+// Tela "Som" da aba Note, como o host manda (só com a tela aberta)
+
+export interface AudioDevice {
+  id: string
+  name: string
+  default: boolean
+}
+
+export interface AudioApp {
+  /** 0 = sons do sistema */
+  pid: number
+  name: string
+  /** 0–100 */
+  volume: number
+  muted: boolean
+  system: boolean
+  /** chave da imagem do ícone (mensagem "image") */
+  icon: string | null
+}
+
+export interface AudioState {
+  outputs: AudioDevice[]
+  inputs: AudioDevice[]
+  /** microfone padrão; null sem microfone */
+  mic: { volume: number; muted: boolean } | null
+  apps: AudioApp[]
+}
+
+export type DeviceKind = 'headset' | 'monitor' | 'speaker' | 'mic'
+
+// Tipo do dispositivo pelo nome (o Windows não diz de forma confiável): fone, monitor/TV ou caixa de som
+export function deviceKind(name: string, input: boolean): DeviceKind {
+  if (/\bfones? de ouvido|headset|headphone|earphone|buds|airpods|barracuda|kraken|hyperx|arctis|bluetooth|hands-free/i.test(name)) return 'headset'
+  if (input) return 'mic'
+  if (/nvidia high definition|hdmi|displayport|intel.*display|amd high definition|\btv\b/i.test(name)) return 'monitor'
+  return 'speaker'
+}
+
+// "Alto-falantes (Razer Barracuda X 2.4)" -> nome principal "Razer Barracuda X 2.4" e detalhe "Alto-falantes"
+export function splitDeviceName(name: string) {
+  const m = /^(.+?)\s*\((.+)\)$/.exec(name)
+  if (!m) return { title: name, detail: '' }
+  const [, outer, inner] = m
+  // "27G2G4 (NVIDIA High Definition Audio)": o de fora é o monitor
+  if (/^(alto-falantes|speakers|microfone|microphone|fones de ouvido|headphones|headset|linha|line)/i.test(outer)) return { title: inner, detail: outer }
+  return { title: outer, detail: inner }
+}

@@ -170,5 +170,11 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - **Timer de foco**: botão direito → Foco 25/50 min (duração nos Ajustes); contagem em amarelo no notch fechado; ao acabar, aviso com "+5 min" e som. Sobrevive a "Recarregar"
 - Menu do botão direito: Recarregar e Fechar viraram só ícone; avisos com botão (foco, resumo, "Copiar e ir") não abrem o painel ao passar o mouse
 
+## Status (02/12/2026) — F. Central do note (em andamento)
+- **F1 Som** ✅: aba Note → botão ao lado do volume. Saídas e microfones (padrão com ✓, clique troca para todos os usos), mudo do microfone, volume geral e volume/mudo por app com o ícone do app (sons do sistema por último). `notch2/host/audio.cs` (Core Audio + `IPolicyConfig`), leitura a cada 1,5 s só com a tela aberta
+- F2 Rede: Wi-Fi e cabo, IP, ping, Tailscale, redes salvas com um clique
+- F3 Teclado (US / ABNT) e calendário (Google Agenda pelo link iCal secreto, guardado em `%LOCALAPPDATA%`)
+- F4 Aba Apps: fixados, janelas abertas e busca com ícones
+
 ## Próximos passos
 - Testar o FPS numa partida real de CS2 (em casa, no cabo) e conferir que o resumo aparece ao sair

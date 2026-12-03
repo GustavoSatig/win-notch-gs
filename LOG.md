@@ -98,3 +98,4 @@
   → desfazer: voltar `notch2/` para o commit anterior
 - Notch 2.0: tela **Som** (aba Note → botão ao lado do volume). Troca a saída (fone, caixa, monitor) e o microfone padrão com um clique, mudo do microfone e volume/mudo de cada app com som. Core Audio direto em `notch2/host/audio.cs` (troca do padrão pela `IPolicyConfig`, a mesma que o Windows usa); só lê com a tela aberta (só `notch2/`)
   → desfazer: voltar `notch2/` para o commit anterior (trocar a saída pelo notch é o mesmo que trocar em Configurações → Som)
+- Notch 2.0: tela Som corrigida (ficava em "Lendo…": o `audio.cs` criava o enumerador de áudio pela classe COM e o host já tinha outra classe com o mesmo id; agora cria pelo CLSID)

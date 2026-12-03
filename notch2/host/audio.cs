@@ -38,7 +38,6 @@ namespace Notch2.Sound {
         int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice device);
         int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice device);
     }
-    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumerator { }
 
     [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IAudioEndpointVolume {
@@ -97,7 +96,6 @@ namespace Notch2.Sound {
         int GetPropertyValue(IntPtr a, IntPtr b, IntPtr c); int SetPropertyValue(IntPtr a, IntPtr b, IntPtr c);
         int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, int role);
     }
-    [ComImport, Guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9")] class PolicyConfigClient { }
 
     /// <summary>Saída ou entrada de áudio</summary>
     public class Endpoint {
@@ -116,7 +114,9 @@ namespace Notch2.Sound {
         static readonly Guid ENDPOINT_VOLUME = new Guid("5CDF2C82-841E-4546-9722-0CF74078229A");
         [DllImport("ole32.dll")] static extern int PropVariantClear(ref PropVariant pv);
 
-        static IMMDeviceEnumerator Enumerator() { return (IMMDeviceEnumerator)new MMDeviceEnumerator(); }
+        // Cria pelo CLSID (o host já tem outra classe COM com o mesmo id: "new" devolveria a dela e o cast falha)
+        static object Create(string clsid) { return Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid(clsid))); }
+        static IMMDeviceEnumerator Enumerator() { return (IMMDeviceEnumerator)Create("BCDE0395-E52F-467C-8E3D-C4579291692E"); }
 
         static string NameOf(IMMDevice device) {
             IPropertyStore store;
@@ -154,7 +154,7 @@ namespace Notch2.Sound {
 
         /// <summary>Vira o dispositivo padrão (para todos os usos: multimídia, comunicação e sons do sistema)</summary>
         public static void SetDefault(string id) {
-            var policy = (IPolicyConfig)new PolicyConfigClient();
+            var policy = (IPolicyConfig)Create("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9");   // PolicyConfigClient
             for (int role = 0; role < 3; role++) Marshal.ThrowExceptionForHR(policy.SetDefaultEndpoint(id, role));
         }
 

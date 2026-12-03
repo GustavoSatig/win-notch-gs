@@ -40,6 +40,7 @@ O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.
 - Área clicável do notch = região da janela (`SetWindowRgn`), que também **recorta o desenho**: não dá para deixar algo visível e sem clique; para liberar o topo, encolher a região ao tamanho exato do que aparece (`reportBounds` com `tight`)
 - Anti-cheats instalados: FACEIT AC (driver `FACEIT_AC.sys` carrega no boot; processos `faceitclient`/`faceitservice` só com o AC ligado) e Gamers Club AC (`GCAC.exe`, drivers EMAC). Em tela cheia o notch já some (ShowWindow 0); o FPS é só leitura de eventos ETW, sem injetar nada no jogo
 - Monitor externo: quando as telas mudam com o notch aberto, a janela do WebView2 para de desenhar (processo vivo, janela "visível", nada na tela). O host reinicia sozinho (`StateWatch.DisplayKey` + `-Reinicio`). Posição do notch salva em fração da tela (0 a 1). Escala de DPI vem da tela principal (com o externo de principal: 1)
+- C# novo no host (`Add-Type`): duas classes `[ComImport]` com o mesmo CLSID no mesmo processo quebram (`new` devolve a classe da outra e o cast falha). Criar pelo CLSID (`Activator.CreateInstance(Type.GetTypeFromCLSID(...))`) e **testar carregando antes os tipos do host**, não só o arquivo novo sozinho
 - O hook de permissão **não pode** usar o estado da sessão para saber se já foi respondido: o `PreToolUse` (async) grava "trabalhando" depois. Usa o marcador `claude\<sessao>.passo`. Log dos pedidos: `%LOCALAPPDATA%\gustavo-notch\hook.log`.
 
 ## Regras

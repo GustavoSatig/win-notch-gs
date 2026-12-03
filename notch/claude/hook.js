@@ -7,7 +7,7 @@
 // Limite de uso: StopFailure com error=rate_limit grava %LOCALAPPDATA%\gustavo-notch\claude-limite.json
 //   { desde, volta (ISO ou null), voltaTexto, detalhe }; apagado quando a API volta a responder (PostToolUse / Stop)
 //   projeto, mensagem, resumo, atualizado      (também lidos pelo notch v0.6)
-//   prompt, inicio, fim, ferramentas, atividade { tipo, texto, arquivo, comando, diff { removido[], adicionado[] } }
+//   titulo (título da conversa), prompt, inicio, fim, ferramentas, atividade { tipo, texto, arquivo, comando, diff { removido[], adicionado[] } }
 // Permissão: grava claude\pedidos\<id>.json e espera claude\respostas\<id>.json ({ decisao: permitir | negar | terminal })
 //   AskUserQuestion: o pedido leva perguntas[] { pergunta, cabecalho, multipla, opcoes[] { rotulo, descricao } }
 //   e a resposta { decisao: responder, respostas: { <pergunta>: <rótulo> } } libera a ferramenta já respondida
@@ -104,6 +104,36 @@ function horarioDeVolta(texto, agora = new Date()) {
   }
   const outro = t.match(/resets?\s+([^·\n.(]{1,24})/i);
   return { volta: null, voltaTexto: outro ? outro[1].trim() : '' };
+}
+
+// Pasta do projeto: onde o Claude Code foi aberto (a mesma do título da janela do VS Code); um cd no meio da sessão não muda.
+// Sem a variável CLAUDE_PROJECT_DIR: raiz do repositório git da pasta atual
+function pastaDoProjeto(cwd) {
+  if (process.env.CLAUDE_PROJECT_DIR) return process.env.CLAUDE_PROJECT_DIR;
+  for (let dir = cwd; dir; ) {
+    if (fs.existsSync(path.join(dir, '.git'))) return dir;
+    const acima = path.dirname(dir);
+    if (acima === dir) break;
+    dir = acima;
+  }
+  return cwd;
+}
+
+// Título da conversa, o mesmo da lista de conversas do Claude Code: o renomeado à mão ou o gerado (ai-title).
+// O Claude Code repete essas linhas ao longo do transcript, então o fim do arquivo basta
+function tituloDaConversa(arquivo) {
+  try {
+    const tamanho = fs.statSync(arquivo).size;
+    const ler = Math.min(tamanho, 300000);
+    const buf = Buffer.alloc(ler);
+    const fd = fs.openSync(arquivo, 'r');
+    fs.readSync(fd, buf, 0, ler, tamanho - ler);
+    fs.closeSync(fd);
+    const texto = buf.toString('utf8');
+    const ultimo = (re) => { let m, achado = ''; while ((m = re.exec(texto))) achado = m[1]; return achado; };
+    const titulo = ultimo(/"type":"custom-title","customTitle":"((?:[^"\\]|\\.)*)"/g) || ultimo(/"type":"ai-title","aiTitle":"((?:[^"\\]|\\.)*)"/g);
+    return titulo ? JSON.parse(`"${titulo}"`) : '';
+  } catch { return ''; }
 }
 
 const nomeArquivo = (p) => (p ? path.basename(String(p)) : '');
@@ -216,7 +246,7 @@ function pedirPermissao(dados, arquivoSessao, sessao) {
   const entrada = dados.tool_input || {};
   const perguntas = dados.tool_name === 'AskUserQuestion' ? lerPerguntas(entrada) : null;
   gravarJson(pedido, {
-    id, sessao: sessao.id, projeto: sessao.projeto, ferramenta: dados.tool_name,
+    id, sessao: sessao.id, projeto: sessao.projeto, conversa: sessao.titulo || '', ferramenta: dados.tool_name,
     ...descreverPedido(dados.tool_name, entrada), ...(perguntas ? { perguntas } : {}), criado: new Date().toISOString()
   });
 
@@ -277,10 +307,12 @@ function processar(dados) {
     estado: 'pronto', mensagem: '', resumo: '', prompt: '', ferramentas: 0, atividade: null,
     ...atual,
     id,
-    projeto: dados.cwd ? path.basename(dados.cwd) : atual.projeto || '',
+    projeto: dados.cwd ? path.basename(pastaDoProjeto(dados.cwd)) : atual.projeto || '',
     cwd: dados.cwd || atual.cwd || '',
     atualizado: agora
   };
+  // Título: relido quando o prompt chega ou a resposta acaba (o PreToolUse, que roda toda hora, só lê se ainda não tem)
+  if (dados.transcript_path && (evento !== 'PreToolUse' || !atual.titulo)) s.titulo = tituloDaConversa(dados.transcript_path) || atual.titulo || '';
 
   switch (evento) {
     case 'SessionStart':

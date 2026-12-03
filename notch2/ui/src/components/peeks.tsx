@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { ClipboardCopy, Gamepad2, Timer } from 'lucide-react'
 import { Mascot } from './mascot'
 import type { QueueItem } from '../lib/queue'
@@ -7,6 +8,8 @@ import { QuestionForm } from './question-form'
 import type { ClaudeSession, PermissionRequest, QuestionAnswers } from '../lib/claude'
 
 // Avisos que o notch mostra sozinho, sem abrir o painel
+
+const PEEK_PADDING_Y = 26 // pt-3 + pb-3.5 do aviso de pergunta
 
 // Pedido de permissão: fica até você responder (aqui, no painel ou no terminal)
 export function PermissionPeek({ request, onDecide, onOpen }: { request: PermissionRequest; onDecide: (d: PermissionDecision) => void; onOpen: () => void }) {
@@ -27,11 +30,30 @@ export function PermissionPeek({ request, onDecide, onOpen }: { request: Permiss
 }
 
 // Pergunta do Claude (AskUserQuestion): opções para clicar; fica até responder
-export function QuestionPeek({ request, onAnswer, onTerminal }: { request: PermissionRequest; onAnswer: (answers: QuestionAnswers) => void; onTerminal: () => void }) {
+// Mede a altura do conteúdo (pergunta inteira + opções) e avisa o notch, que cresce do tamanho certo
+interface QuestionPeekProps {
+  request: PermissionRequest
+  onAnswer: (answers: QuestionAnswers) => void
+  onTerminal: () => void
+  onHeight: (height: number) => void
+}
+
+export function QuestionPeek({ request, onAnswer, onTerminal, onHeight }: QuestionPeekProps) {
+  const content = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = content.current
+    if (!el) return
+    const report = () => onHeight(el.offsetHeight + PEEK_PADDING_Y)   // offsetHeight: sem efeito das animações de escala
+    report()
+    const observer = new ResizeObserver(report)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [onHeight])
+
   return (
-    <div className="flex h-full gap-3 pt-3 pr-3 pb-3.5 pl-4">
+    <div className="flex h-full items-start gap-3 pt-3 pr-3 pb-3.5 pl-4" title={request.topic || undefined}>
       <Mascot mood="waiting" size={34} animated={false} className="mt-0.5 shrink-0" />
-      <div className="min-w-0 flex-1">
+      <div ref={content} className="min-w-0 flex-1">
         <QuestionForm questions={request.questions ?? []} onAnswer={onAnswer} onTerminal={onTerminal} label={request.project} />
       </div>
     </div>
@@ -45,7 +67,7 @@ export function DonePeek({ session, next, onOpen, onUseNext }: { session: Claude
       <Mascot mood="done" size={32} animated={false} className="shrink-0" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[12.5px] font-semibold text-white">
-          {session.project} <span className="font-normal text-emerald-300">terminou</span>
+          {session.topic || session.project} <span className="font-normal text-emerald-300">terminou</span>
         </p>
         {next ? (
           <p className="truncate text-[11.5px] text-white/55" title={next.text}>

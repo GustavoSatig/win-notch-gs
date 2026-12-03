@@ -12,6 +12,9 @@ interface QuestionFormProps {
   label?: string
 }
 
+// Colunas das opções no aviso: 3 opções numa linha só; 4 em 2x2; 5 ou 6 em 3 colunas
+const OPTION_COLS: Record<number, string> = { 0: 'grid-cols-1', 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-2', 5: 'grid-cols-3', 6: 'grid-cols-3' }
+
 // Pergunta do Claude (AskUserQuestion) com as opções para clicar.
 // Uma pergunta por vez; escolha única responde na hora, múltipla tem botão de confirmar.
 export function QuestionForm({ questions, onAnswer, onTerminal, compact = false, label }: QuestionFormProps) {
@@ -90,11 +93,15 @@ export function QuestionForm({ questions, onAnswer, onTerminal, compact = false,
         </button>
       </div>
 
-      <p className={`line-clamp-2 font-semibold text-white/95 ${compact ? 'text-[12.5px]' : 'text-[13.5px]'}`} title={question.text}>
+      {/* Aviso do notch: a pergunta inteira (rola se for enorme); card do painel: 2 linhas */}
+      <p
+        className={`font-semibold text-white/95 ${compact ? 'line-clamp-2 text-[12.5px]' : 'max-h-[7.6em] overflow-y-auto text-[13.5px] leading-snug'}`}
+        title={compact ? question.text : undefined}
+      >
         {question.text}
       </p>
 
-      <div className={compact ? 'flex flex-wrap gap-1.5 overflow-y-auto' : 'grid grid-cols-2 gap-1.5'}>
+      <div className={compact ? 'flex flex-wrap gap-1.5 overflow-y-auto' : `grid gap-1.5 ${OPTION_COLS[Math.min(question.options.length, 6)]}`}>
         {question.options.map((option) => {
           const on = picked.has(option.label)
           return (
@@ -105,14 +112,14 @@ export function QuestionForm({ questions, onAnswer, onTerminal, compact = false,
               onClick={choose(option.label)}
               className={`min-w-0 text-left transition active:scale-[0.98] ${
                 on ? 'bg-sky-400/25 shadow-[inset_0_0_0_1px_rgb(56_189_248/0.6)]' : 'bg-white/[0.07] hover:bg-white/[0.13]'
-              } ${compact ? 'h-7 max-w-full rounded-full px-3 text-[12px] font-semibold text-white/90' : 'rounded-xl px-3 py-1.5'}`}
+              } ${compact ? 'h-7 max-w-full rounded-full px-3 text-[12px] font-semibold text-white/90' : 'self-stretch rounded-xl px-3 py-1.5'}`}
             >
               {compact ? (
                 <span className="block truncate">{option.label}</span>
               ) : (
                 <>
                   <span className="block truncate text-[12.5px] font-semibold text-white">{option.label}</span>
-                  <span className="block truncate text-[11px] text-white/45">{option.description || ' '}</span>
+                  {option.description && <span className="mt-px line-clamp-2 text-[11px] leading-snug text-white/45">{option.description}</span>}
                 </>
               )}
             </button>

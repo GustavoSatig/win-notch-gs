@@ -6,6 +6,8 @@ export interface RawSession {
   estado: 'trabalhando' | 'esperando' | 'pronto'
   projeto: string
   cwd?: string
+  /** título da conversa (o mesmo da lista do Claude Code) */
+  titulo?: string
   mensagem?: string
   resumo?: string
   prompt?: string
@@ -28,6 +30,8 @@ export interface RawRequest {
   id: string
   sessao: string
   projeto: string
+  /** título da conversa */
+  conversa?: string
   ferramenta: string
   titulo: string
   alvo: string
@@ -90,6 +94,8 @@ export interface Activity {
 export interface ClaudeSession {
   id: string
   project: string
+  /** título da conversa; vazio até o Claude Code gerar */
+  topic: string
   state: SessionState
   message: string
   summary: string
@@ -105,6 +111,7 @@ export interface PermissionRequest {
   id: string
   sessionId: string
   project: string
+  topic: string
   tool: string
   title: string
   target: string
@@ -136,6 +143,7 @@ export function parseSessions(raw: RawSession[], now = Date.now()): ClaudeSessio
     .map((s): ClaudeSession => ({
       id: s.id,
       project: s.projeto || 'Claude Code',
+      topic: cleanText(s.titulo),
       state: STATE[s.estado] ?? 'done',
       message: cleanText(s.mensagem),
       summary: cleanText(s.resumo),
@@ -162,6 +170,7 @@ export function parseRequests(raw: RawRequest[]): PermissionRequest[] {
       id: r.id,
       sessionId: r.sessao,
       project: r.projeto || 'Claude Code',
+      topic: cleanText(r.conversa),
       tool: r.ferramenta,
       title: r.titulo,
       target: r.alvo,

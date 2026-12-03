@@ -39,11 +39,12 @@ const TABS: { id: Tab; label: string }[] = [
 ]
 
 // Tamanhos em px de CSS (o host converte para pixels físicos com a escala de DPI)
+const QUESTION_MAX_H = 360 // teto do aviso de pergunta (a pergunta rola dentro dele)
 const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   hidden: { w: 30, h: 22, r: 0 }, // mascote pendurado no topo (exibição dinâmica, nada acontecendo)
   closed: { w: 148, h: 34, r: 15 },
   permission: { w: 660, h: 62, r: 24 },
-  question: { w: 680, h: 140, r: 26 }, // altura real vem de questionPeekHeight
+  question: { w: 680, h: 140, r: 26 }, // altura real: medida pelo próprio aviso (QuestionPeek)
   done: { w: 460, h: 54, r: 22 }, // com prompt na fila: DONE_NEXT_W
   focus: { w: 400, h: 54, r: 22 },
   summary: { w: 540, h: 58, r: 22 },
@@ -190,7 +191,9 @@ export function Notch() {
                 ? 'summary'
                 : idleMode
   const closedW = Math.max(CLOSED_MIN_W, pillW)
-  const questionH = asking ? questionPeekHeight(asking) : 0
+  // Altura do aviso de pergunta: a medida pelo próprio aviso (estimativa até medir), com teto
+  const [questionMeasured, setQuestionMeasured] = useState(0)
+  const questionH = asking ? Math.min(QUESTION_MAX_H, questionMeasured || questionPeekHeight(asking)) : 0
   const menuW = placement.moved ? MENU_MOVED_W : SIZES.menu.w
   const size = useMemo(() => {
     if (mode === 'closed') return { ...SIZES.closed, w: closedW }
@@ -437,7 +440,7 @@ export function Notch() {
               )}
               {mode === 'permission' && <PermissionPeek request={requests[0]} onDecide={(d) => decide(requests[0], d)} onOpen={openNow} />}
               {mode === 'question' && (
-                <QuestionPeek key={requests[0].id} request={requests[0]} onAnswer={(a) => answer(requests[0], a)} onTerminal={() => decide(requests[0], 'terminal')} />
+                <QuestionPeek key={requests[0].id} request={requests[0]} onAnswer={(a) => answer(requests[0], a)} onTerminal={() => decide(requests[0], 'terminal')} onHeight={setQuestionMeasured} />
               )}
               {mode === 'menu' && (
                 <QuickMenu

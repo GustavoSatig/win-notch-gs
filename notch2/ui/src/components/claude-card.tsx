@@ -45,7 +45,7 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocu
   // Pedido de permissão sem sessão conhecida (raro): mostra uma sessão "fantasma" só com o pedido
   const list: ClaudeSession[] = sessions.length
     ? sessions
-    : [{ id: requests[0].sessionId, project: requests[0].project, state: 'waiting', message: '', summary: '', prompt: '', updatedAt: now, tools: 0 }]
+    : [{ id: requests[0].sessionId, project: requests[0].project, topic: requests[0].topic, state: 'waiting', message: '', summary: '', prompt: '', updatedAt: now, tools: 0 }]
   const current = list[Math.min(index, list.length - 1)]
   const request = requests.find((r) => r.sessionId === current.id) ?? (sessions.length ? undefined : requests[0])
   const state: SessionState = request ? 'waiting' : current.state
@@ -61,8 +61,11 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocu
     >
       <header className="flex items-center gap-2">
         <span className="size-2 shrink-0 rounded-full" style={{ background: color, boxShadow: `0 0 8px ${color}` }} />
-        <span className="truncate text-[13.5px] font-semibold text-white">{current.project}</span>
-        <span className="shrink-0 text-[11.5px] text-white/35">Claude Code</span>
+        {/* Título da conversa (o mesmo da lista do Claude Code) e o projeto; sem título ainda: só o projeto */}
+        <span className="truncate text-[13.5px] font-semibold text-white" title={current.topic || current.project}>
+          {current.topic || current.project}
+        </span>
+        <span className="max-w-[40%] shrink-0 truncate text-[11.5px] text-white/35">{current.topic ? current.project : 'Claude Code'}</span>
         {list.length > 1 && (
           <div className="ml-auto flex shrink-0 items-center gap-0.5 text-[11px] text-white/45 tabular-nums" onClick={(e) => e.stopPropagation()}>
             <button type="button" onClick={() => step(-1)} className="grid size-5 place-items-center rounded-full hover:bg-white/10 hover:text-white">

@@ -45,3 +45,19 @@ export function splitDeviceName(name: string) {
   if (/^(alto-falantes|speakers|microfone|microphone|fones de ouvido|headphones|headset|linha|line)/i.test(outer)) return { title: inner, detail: outer }
   return { title: outer, detail: inner }
 }
+
+// Teste do microfone (mensagem micTest, ~12 por segundo enquanto o teste está aberto)
+export interface MicTestState {
+  /** microfone aberto */
+  on: boolean
+  /** 0–100 (escala de -60 dB a 0 dB) */
+  level: number
+  recording: boolean
+  /** tocando a gravação */
+  playing: boolean
+  /** "denied" = o Windows bloqueou o microfone para apps */
+  error: string | null
+}
+
+export const TONE_MS = 1250 // tom de teste: esquerda (0–550 ms), pausa, direita (700–1250 ms)
+export const RECORD_S = 3

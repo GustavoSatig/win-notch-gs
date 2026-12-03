@@ -101,3 +101,4 @@
 - Notch 2.0: tela Som corrigida (ficava em "Lendo…": o `audio.cs` criava o enumerador de áudio pela classe COM e o host já tinha outra classe com o mesmo id; agora cria pelo CLSID)
 - Notch 2.0: sessões do Claude com nome melhor: título da conversa (o mesmo da lista do Claude Code) + projeto = pasta onde o Claude foi aberto (não muda com `cd`; o clique no card volta a achar a janela do VS Code). Aviso de pergunta mostra a pergunta inteira, descrições em 2 linhas e mede a própria altura (`notch/claude/hook.js` e `notch2/`)
   → desfazer: voltar `notch/claude/hook.js` e `notch2/` para o commit anterior
+- Notch 2.0: **teste de som e microfone** na tela Som (botão "Testar som e microfone"): tom de teste na esquerda e depois na direita, medidor do microfone ao vivo e "Gravar 3 s e ouvir"; avisa se o som ou o microfone está mudo. O microfone só fica aberto com o teste na tela (no máximo 1 min) (`notch2/host/audio.cs`, `notch2/`)

@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
-import { AppWindow, Check, ChevronLeft, Headphones, LoaderCircle, Mic, MicOff, Monitor, Speaker, Volume1, Volume2, VolumeX } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { AppWindow, AudioLines, Check, ChevronLeft, Headphones, LoaderCircle, Mic, MicOff, Monitor, Speaker, Volume1, Volume2, VolumeX } from 'lucide-react'
 import { Slider } from './slider'
+import { SoundTest } from './sound-test'
 import { useSound } from '../hooks/use-sound'
 import { deviceKind, splitDeviceName, type AudioApp, type AudioDevice, type DeviceKind } from '../lib/sound'
 import type { DeviceControls } from '../lib/device'
@@ -23,6 +24,7 @@ interface SoundViewProps {
 // Tela "Som": trocar saída e microfone com um clique, mudo do microfone e volume de cada app
 export function SoundView({ controls, actions, images, onBack }: SoundViewProps) {
   const { state, setDefault, setApp, setMicMute } = useSound()
+  const [testing, setTesting] = useState(false)
   const volume = controls?.volume ?? null
   const VolumeIcon = controls?.muted ? VolumeX : volume !== null && volume < 50 ? Volume1 : Volume2
   const micMuted = Boolean(state?.mic?.muted)
@@ -38,18 +40,25 @@ export function SoundView({ controls, actions, images, onBack }: SoundViewProps)
           <ChevronLeft size={15} />
           Som
         </button>
-        <span className="text-[11.5px] text-white/40">saída, microfone e volume de cada app</span>
+        <span className="min-w-0 flex-1 truncate text-[11.5px] text-white/40">saída, microfone e volume de cada app</span>
+        <button
+          type="button"
+          onClick={() => setTesting(!testing)}
+          title="Tocar um som de teste e testar o microfone"
+          className={`flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-semibold transition ${
+            testing ? 'bg-white/90 text-black hover:bg-white' : 'bg-white/[0.07] text-white/70 hover:bg-white/[0.13] hover:text-white'
+          }`}
+        >
+          <AudioLines size={13} />
+          Testar som e microfone
+        </button>
       </div>
 
       <div className="grid min-h-0 flex-1 grid-cols-[1fr_1.2fr] gap-3">
         <section className="card flex min-h-0 min-w-0 flex-col py-3">
           <div className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
             <Heading>Saída</Heading>
-            {!state ? (
-              <Loading />
-            ) : (
-              state.outputs.map((d) => <DeviceRow key={d.id} device={d} input={false} onPick={() => setDefault(d.id, false)} />)
-            )}
+            {!state ? <Loading /> : state.outputs.map((d) => <DeviceRow key={d.id} device={d} input={false} onPick={() => setDefault(d.id, false)} />)}
             <Heading
               action={
                 state?.mic && (
@@ -79,34 +88,49 @@ export function SoundView({ controls, actions, images, onBack }: SoundViewProps)
         </section>
 
         <section className="card flex min-h-0 min-w-0 flex-col gap-1.5 py-3">
-          <Slider
-            compact
-            value={volume}
-            label={controls?.muted ? 'Mudo' : 'Volume geral'}
-            icon={<VolumeIcon size={16} />}
-            iconTitle={controls?.muted ? 'Tirar do mudo' : 'Mudo'}
-            onIconClick={() => actions.mute(!controls?.muted)}
-            onChange={actions.volume}
-            dimmed={controls?.muted}
-          />
-          <div className="mx-1 h-px shrink-0 bg-white/[0.07]" />
-          <div className="notch-scroll -mr-1.5 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1.5">
-            {!state ? (
-              <Loading />
-            ) : state.apps.length === 0 ? (
-              <p className="px-1 py-1 text-[11.5px] text-white/35">Nenhum app com som agora.</p>
-            ) : (
-              state.apps.map((app) => (
-                <AppVolume
-                  key={app.pid}
-                  app={app}
-                  image={app.icon ? images.get(app.icon) : undefined}
-                  onVolume={(v) => setApp(app.pid, app.muted ? { volume: v, muted: false } : { volume: v })}
-                  onMute={() => setApp(app.pid, { muted: !app.muted })}
-                />
-              ))
-            )}
-          </div>
+          {testing ? (
+            <SoundTest
+              state={state}
+              controls={controls}
+              onUnmute={() => {
+                if (controls?.muted) actions.mute(false)
+                else actions.volume(30)
+              }}
+              onMicUnmute={() => setMicMute(false)}
+              onClose={() => setTesting(false)}
+            />
+          ) : (
+            <>
+              <Slider
+                compact
+                value={volume}
+                label={controls?.muted ? 'Mudo' : 'Volume geral'}
+                icon={<VolumeIcon size={16} />}
+                iconTitle={controls?.muted ? 'Tirar do mudo' : 'Mudo'}
+                onIconClick={() => actions.mute(!controls?.muted)}
+                onChange={actions.volume}
+                dimmed={controls?.muted}
+              />
+              <div className="mx-1 h-px shrink-0 bg-white/[0.07]" />
+              <div className="notch-scroll -mr-1.5 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1.5">
+                {!state ? (
+                  <Loading />
+                ) : state.apps.length === 0 ? (
+                  <p className="px-1 py-1 text-[11.5px] text-white/35">Nenhum app com som agora.</p>
+                ) : (
+                  state.apps.map((app) => (
+                    <AppVolume
+                      key={app.pid}
+                      app={app}
+                      image={app.icon ? images.get(app.icon) : undefined}
+                      onVolume={(v) => setApp(app.pid, app.muted ? { volume: v, muted: false } : { volume: v })}
+                      onMute={() => setApp(app.pid, { muted: !app.muted })}
+                    />
+                  ))
+                )}
+              </div>
+            </>
+          )}
         </section>
       </div>
     </div>

@@ -237,7 +237,7 @@ function Set-PanelOpen([bool]$open) {
     $script:panelOpen = $open
     $mediaTimer.Interval = [TimeSpan]::FromMilliseconds($(if ($open) { $MEDIA_INTERVAL_MS } else { $MEDIA_CLOSED_MS }))
     if ($open) { $script:pointerInside = $true; $pointerTimer.Start(); $trimTimer.Stop() }
-    else { $pointerTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $trimTimer.Stop(); $trimTimer.Start(); Set-KeyboardMode $false }
+    else { $pointerTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); Set-MicTest $false; $trimTimer.Stop(); $trimTimer.Start(); Set-KeyboardMode $false }
     try {
         $script:core.MemoryUsageTargetLevel = if ($open) { [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Normal } else { [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Low }
     } catch { Write-NotchLog "Nível de memória: $_" }
@@ -884,8 +884,41 @@ $audioTimer = New-Object System.Windows.Threading.DispatcherTimer
 $audioTimer.Interval = [TimeSpan]::FromMilliseconds($AUDIO_MS)
 $audioTimer.Add_Tick({ try { Send-Audio } catch { Write-NotchLog "Som: $_" } })
 
+# Teste de microfone: medidor ao vivo (~12 leituras/s) enquanto o painel de teste está aberto; desliga sozinho
+$MIC_TEST_MS    = 80
+$MIC_TEST_MAX_S = 60   # microfone aberto no máximo 1 min por teste
+$MIC_RECORD_S   = 3    # "Gravar e ouvir"
+$script:micTestSince = $null
+$micTestTimer = New-Object System.Windows.Threading.DispatcherTimer
+$micTestTimer.Interval = [TimeSpan]::FromMilliseconds($MIC_TEST_MS)
+$micTestTimer.Add_Tick({
+    try {
+        $state = [Notch2.Sound.Tester]::MicState()
+        $failed = [Notch2.Sound.Tester]::MicError
+        Send-ToUi @{ type = 'micTest'; on = [bool]$state[3]; level = $state[0]; recording = [bool]$state[1]; playing = [bool]$state[2]; error = $failed }
+        if ($failed -or ((Get-Date) - $script:micTestSince).TotalSeconds -gt $MIC_TEST_MAX_S) { Set-MicTest $false }
+    } catch { Write-NotchLog "Teste do microfone: $_"; Set-MicTest $false }
+})
+
+function Set-MicTest([bool]$on) {
+    if ($on) {
+        try { [Notch2.Sound.Tester]::StartMic() } catch { Write-NotchLog "Teste do microfone: $_"; return }
+        $script:micTestSince = Get-Date
+        $micTestTimer.Start()
+        return
+    }
+    if (-not $micTestTimer.IsEnabled) { return }
+    $micTestTimer.Stop()
+    try {
+        [Notch2.Sound.Tester]::StopMic()
+        $failed = [Notch2.Sound.Tester]::MicError
+        if ($failed) { Write-NotchLog "Teste do microfone: $failed ($([Notch2.Sound.Tester]::Diagnostics))" }
+        Send-ToUi @{ type = 'micTest'; on = $false; level = 0; recording = $false; playing = $false; error = $failed }
+    } catch {}
+}
+
 function Set-AudioWatch([bool]$on) {
-    if (-not $on) { $audioTimer.Stop(); return }
+    if (-not $on) { $audioTimer.Stop(); Set-MicTest $false; return }
     $script:audioApps = @{}   # pids podem ter sido reaproveitados
     try { Send-Audio } catch { Write-NotchLog "Som: $_" }
     $audioTimer.Start()
@@ -901,7 +934,10 @@ function Invoke-AudioAction($msg) {
                 $muted  = if ($null -ne $msg.muted) { [int][bool]$msg.muted } else { -1 }
                 [Notch2.Sound.Devices]::SetApp([uint32]$msg.pid, $volume, $muted)
             }
-            'micMute' { [Notch2.Sound.Devices]::SetMicMute([bool]$msg.on) }
+            'micMute'   { [Notch2.Sound.Devices]::SetMicMute([bool]$msg.on) }
+            'soundTest' { [Notch2.Sound.Tester]::PlayTone(); return }
+            'micTest'   { Set-MicTest ([bool]$msg.on); return }
+            'micRecord' { [Notch2.Sound.Tester]::Record($MIC_RECORD_S); return }
         }
         if ($msg.type -ne 'audioApp') { Send-Audio; Send-Controls }   # arrastar o volume do app manda muitos valores: a leitura normal confirma
     } catch { Write-NotchLog "Som ($($msg.type)): $_" }
@@ -1483,7 +1519,7 @@ function Add-PromptQueueFromClipboard {
 #                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | launch
 #                                gameConfig | gameConfigSave | notchConfig | notchConfigSave | dragStart | dragEnd | resetPlace
 #                                keyboard | queue | queueAdd | queuePaste | queueRemove | queueUp | queueUse | sound
-#                                audioWatch | audioDefault | audioApp | micMute
+#                                audioWatch | audioDefault | audioApp | micMute | soundTest | micTest | micRecord
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
@@ -1498,7 +1534,7 @@ function Invoke-UiMessage($json) {
         'mediaFocus' { Set-MediaFocus $msg.id }
         'deviceWatch' { Set-DeviceWatch ([bool]$msg.on) }
         'audioWatch'  { Set-AudioWatch ([bool]$msg.on) }
-        { $_ -in 'audioDefault', 'audioApp', 'micMute' } { Invoke-AudioAction $msg }
+        { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
         'gameConfig'  { Send-GameConfig }
         'gameConfigSave' { Save-GameConfig $msg; Send-GameConfig }
         'notchConfig'     { Send-NotchSettings }
@@ -1565,7 +1601,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter
+    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }
     Remove-Item $HEARTBEAT -ErrorAction SilentlyContinue   # hook para de esperar clique e volta ao terminal

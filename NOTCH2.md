@@ -203,3 +203,13 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 
 ## Próximos passos
 - Testar o FPS numa partida real de CS2 (em casa, no cabo) e conferir que o resumo aparece ao sair
+
+### Pendentes do ThinkPad (03/12/2026)
+- **Bateria do mouse 2.4 GHz genérico** (receptor `3839:6856`, "2.4G Wireless Receiver", fabricante desconhecido): hoje só aparece "conectado"
+  - Falta: marca e modelo do mouse (etiqueta embaixo ou caixa) e se tem app do fabricante → procurar o protocolo dele
+  - Já testado: relatórios de leitura vêm zerados; feature `05` (6 bytes) + `06` (520 bytes) parece Sinowealth, mas o `0x01` (identificação) não teve eco
+  - Não mandar comandos sem documentação ao firmware (risco de estragar a config do mouse); nunca `0x75` (DFU) nem comandos de escrita
+- **Segundo monitor**: o notch fica só na tela principal do Windows (posição calculada com `PrimaryScreenWidth`)
+  - Hoje dá para mudar marcando o outro monitor como principal no Windows
+  - Ideia: arrastar o notch de uma tela para a outra (posição salva por tela, escala de DPI da tela onde está)
+- **Conferir no uso real** se a abertura do painel ficou fluida no ThinkPad (Ryzen com GPU integrada)

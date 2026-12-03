@@ -237,7 +237,7 @@ function Set-PanelOpen([bool]$open) {
     $script:panelOpen = $open
     $mediaTimer.Interval = [TimeSpan]::FromMilliseconds($(if ($open) { $MEDIA_INTERVAL_MS } else { $MEDIA_CLOSED_MS }))
     if ($open) { $script:pointerInside = $true; $pointerTimer.Start(); $trimTimer.Stop() }
-    else { $pointerTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); Set-MicTest $false; $trimTimer.Stop(); $trimTimer.Start(); Set-KeyboardMode $false }
+    else { $pointerTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); Set-MicTest $false; $netTimer.Stop(); $trimTimer.Stop(); $trimTimer.Start(); Set-KeyboardMode $false }
     try {
         $script:core.MemoryUsageTargetLevel = if ($open) { [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Normal } else { [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Low }
     } catch { Write-NotchLog "Nível de memória: $_" }
@@ -659,11 +659,13 @@ $LAUNCH = @{
     settings = 'ms-settings:'
     taskmgr  = 'taskmgr.exe'
     snip     = 'ms-screenclip:'
+    wifi     = 'ms-availablenetworks:'   # lista de redes do Windows (rede nova, com senha)
 }
 
 $script:radios     = $null   # Kind ('WiFi'/'Bluetooth') -> rádio do Windows
 $script:brightness = $null
 $script:wifiName   = $null
+$script:cable      = $null   # cabo de rede (Get-NetLinks), lido junto com o brilho
 $script:gpu        = $null   # última leitura do nvidia-smi
 $script:gpuProc    = $null   # nvidia-smi rodando (lido na próxima volta, sem travar a janela)
 $script:avellProc  = $null   # avell-modo.ps1 rodando
@@ -726,7 +728,10 @@ function Update-Gpu {
 function Test-Running($proc) { $proc -and -not $proc.HasExited }
 
 function Send-Controls([switch]$Full) {
-    if ($Full) { $script:brightness = Get-Brightness; $script:wifiName = Get-WifiName }
+    if ($Full) {
+        $script:brightness = Get-Brightness; $script:wifiName = Get-WifiName
+        try { $script:cable = (Get-NetLinks).cable } catch { $script:cable = $null }   # cabo: para o botão do Wi-Fi dizer "no cabo"
+    }
     $volume = $null; $muted = $false
     try { $volume = [Notch2.Audio]::GetVolume(); $muted = [Notch2.Audio]::GetMute() } catch {}
     $wifi = if ($script:radios) { $script:radios['WiFi'] }
@@ -739,6 +744,7 @@ function Send-Controls([switch]$Full) {
         volume     = $volume
         muted      = $muted
         wifi       = @{ available = [bool]$wifi; on = $wifiOn; name = $(if ($wifiOn) { $script:wifiName }) }
+        cable      = @{ connected = [bool]($script:cable -and $script:cable.connected); speed = $(if ($script:cable -and $script:cable.connected) { $script:cable.speed } else { $null }) }
         bluetooth  = @{ available = [bool]$bt; on = [bool]($bt -and "$($bt.State)" -eq 'On') }
         gameMode   = @{ on = (Test-Path $GAME_FLAG); busy = (Test-Running $script:gameProc) }
         avell      = @{ mode = $avellMode; busy = (Test-Running $script:avellProc) }
@@ -941,6 +947,147 @@ function Invoke-AudioAction($msg) {
         }
         if ($msg.type -ne 'audioApp') { Send-Audio; Send-Controls }   # arrastar o volume do app manda muitos valores: a leitura normal confirma
     } catch { Write-NotchLog "Som ($($msg.type)): $_" }
+}
+
+# ---------- REDE ----------
+# Tela "Rede" da aba Note: cabo, Wi-Fi, Tailscale, ping e redes Wi-Fi (só lê com a tela aberta: mensagem netWatch)
+# Placas pelo .NET (NetworkInterface): o Get-NetAdapter trava por minutos nesta máquina (Hyper-V)
+$NET_MS         = 3000        # leitura com a tela "Rede" aberta
+$NET_LIST_EVERY = 5           # redes Wi-Fi por perto e salvas: a cada 5 leituras (15 s)
+$PING_INTERNET  = '1.1.1.1'   # ping da internet (Cloudflare)
+$NOT_PHYSICAL   = 'Hyper-V|Virtual|Loopback|Npcap|TAP-|VPN|WSL|Tailscale|Bluetooth|Wi-Fi Direct'
+
+$script:netTick      = 0
+$script:wifiProfiles = @()                          # nomes das redes salvas (netsh)
+$script:wifiNearby   = @()                          # redes por perto: @{ ssid; signal }
+$script:pingJobs     = @{ internet = $null; router = $null }   # ping em andamento: @{ ping; task }
+$script:pingMs       = @{ internet = $null; router = $null }   # último resultado (ms; -1 = sem resposta)
+
+# Estado de uma placa: conectada, IPv4, roteador, velocidade do link (Mb/s) e nome
+function Get-LinkInfo($nic) {
+    if (-not $nic) { return $null }
+    $props = $nic.GetIPProperties()
+    $ip = ($props.UnicastAddresses | Where-Object { $_.Address.AddressFamily -eq 'InterNetwork' } | Select-Object -First 1).Address
+    $gw = ($props.GatewayAddresses | Where-Object { $_.Address.AddressFamily -eq 'InterNetwork' } | Select-Object -First 1).Address
+    $up = "$($nic.OperationalStatus)" -eq 'Up' -and $ip -and "$ip" -notlike '169.254.*'   # 169.254 = sem endereço de verdade
+    @{ connected = [bool]$up; ip = $(if ($up) { "$ip" } else { $null }); gateway = $(if ($up -and $gw) { "$gw" } else { $null }); speed = $(if ($up) { [int][math]::Round($nic.Speed / 1e6) } else { $null }); name = $nic.Description }
+}
+
+# Cabo, Wi-Fi e Tailscale (placas físicas primeiro; virtuais ficam de fora)
+function Get-NetLinks {
+    $all = [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()
+    $cable = $all | Where-Object { "$($_.NetworkInterfaceType)" -eq 'Ethernet' -and $_.Description -notmatch $NOT_PHYSICAL } |
+        Sort-Object { "$($_.OperationalStatus)" -ne 'Up' } | Select-Object -First 1
+    $wlan = $all | Where-Object { "$($_.NetworkInterfaceType)" -eq 'Wireless80211' -and $_.Description -notmatch $NOT_PHYSICAL } | Select-Object -First 1
+    $tail = $all | Where-Object { $_.Description -match 'Tailscale' } | Select-Object -First 1
+    @{ cable = (Get-LinkInfo $cable); wifi = (Get-LinkInfo $wlan); tailscale = (Get-LinkInfo $tail) }
+}
+
+# Wi-Fi conectado pelo netsh: nome, sinal (%) e faixa (2,4 / 5 / 6 GHz)
+function Get-WifiDetails {
+    $fields = @{}
+    foreach ($line in (netsh wlan show interfaces)) {
+        if ($line -match '^\s+(.+?)\s+:\s(.*)$' -and -not $fields.ContainsKey($matches[1].Trim())) { $fields[$matches[1].Trim()] = $matches[2].Trim() }
+    }
+    $signal = $fields.Values | Where-Object { $_ -match '^\d+%$' } | Select-Object -First 1   # "Sinal"/"Signal": acha pelo formato
+    $band   = $fields.Values | Where-Object { $_ -match '^\d+(\.\d+)? GHz$' } | Select-Object -First 1
+    @{ ssid = $fields['SSID']; signal = $(if ($signal) { [int]$signal.TrimEnd('%') } else { $null }); band = $band }
+}
+
+# Redes salvas no Windows (perfis do netsh)
+function Get-WifiProfiles {
+    @(netsh wlan show profiles | ForEach-Object { if ($_ -match '^\s{4}\S.*?\s+:\s(.+)$') { $matches[1].Trim() } })
+}
+
+# Redes por perto (última busca do Windows), com o melhor sinal de cada uma; redes ocultas ficam de fora
+function Get-WifiNearby {
+    $list = @(); $current = $null
+    foreach ($line in (netsh wlan show networks mode=bssid)) {
+        if ($line -match '^SSID \d+ : (.*)$') {
+            $current = @{ ssid = $matches[1].Trim(); signal = 0 }
+            if ($current.ssid) { $list += $current }
+        } elseif ($current -and $line -match ':\s(\d+)%\s*$') {
+            $current.signal = [math]::Max($current.signal, [int]$matches[1])
+        }
+    }
+    @($list | Sort-Object { -$_.signal })
+}
+
+# Ping sem travar a janela: lê o resultado do ping anterior (se terminou) e dispara o próximo
+function Update-Ping($router) {
+    foreach ($kind in @('internet', 'router')) {
+        $job = $script:pingJobs[$kind]
+        if ($job -and $job.task.IsCompleted) {
+            $ms = -1
+            try { $reply = $job.task.Result; if ("$($reply.Status)" -eq 'Success') { $ms = [int]$reply.RoundtripTime } } catch {}
+            $script:pingMs[$kind] = $ms
+            $job.ping.Dispose(); $job = $null; $script:pingJobs[$kind] = $null
+        }
+        if ($job) { continue }
+        $target = if ($kind -eq 'internet') { $PING_INTERNET } else { $router }
+        if (-not $target) { $script:pingMs[$kind] = $null; continue }
+        $pinger = New-Object System.Net.NetworkInformation.Ping
+        $script:pingJobs[$kind] = @{ ping = $pinger; task = $pinger.SendPingAsync($target, 1500) }
+    }
+}
+
+function Send-Network([switch]$Lists) {
+    $links = Get-NetLinks
+    $wifi = $links.wifi
+    $details = if ($wifi -and $wifi.connected) { Get-WifiDetails }
+    $router = if ($links.cable -and $links.cable.gateway) { $links.cable.gateway } elseif ($wifi) { $wifi.gateway }
+    Update-Ping $router
+    if ($Lists) { $script:wifiProfiles = Get-WifiProfiles; $script:wifiNearby = Get-WifiNearby }
+    $radio = if ($script:radios) { $script:radios['WiFi'] }
+    $ts = $links.tailscale
+    Send-ToUi @{
+        type      = 'network'
+        cable     = $(if ($links.cable) { @{ connected = $links.cable.connected; ip = $links.cable.ip; speed = $links.cable.speed; name = $links.cable.name } } else { $null })
+        wifi      = @{
+            available = [bool]$wifi
+            on        = [bool]($radio -and "$($radio.State)" -eq 'On')
+            connected = [bool]($wifi -and $wifi.connected)
+            ssid      = $(if ($details) { $details.ssid } else { $null })
+            signal    = $(if ($details) { $details.signal } else { $null })
+            band      = $(if ($details) { $details.band } else { $null })
+            ip        = $(if ($wifi) { $wifi.ip } else { $null })
+            speed     = $(if ($wifi) { $wifi.speed } else { $null })
+        }
+        tailscale = @{ installed = [bool]$ts; connected = [bool]($ts -and $ts.connected -and $ts.ip -like '100.*'); ip = $(if ($ts -and $ts.ip -like '100.*') { $ts.ip } else { $null }) }
+        ping      = @{ internet = $script:pingMs.internet; router = $script:pingMs.router }
+        nearby    = @($script:wifiNearby | ForEach-Object { @{ ssid = $_.ssid; signal = $_.signal; saved = ($script:wifiProfiles -contains $_.ssid) } })
+        saved     = @($script:wifiProfiles)
+    }
+}
+
+$netTimer = New-Object System.Windows.Threading.DispatcherTimer
+$netTimer.Interval = [TimeSpan]::FromMilliseconds($NET_MS)
+$netTimer.Add_Tick({
+    try { $script:netTick++; Send-Network -Lists:($script:netTick % $NET_LIST_EVERY -eq 0) } catch { Write-NotchLog "Rede: $_" }
+})
+
+# Logo depois de abrir ou de conectar: relê (o ping e o Wi-Fi novo chegam em menos de 1 s)
+$netSoon = New-Object System.Windows.Threading.DispatcherTimer
+$netSoon.Interval = [TimeSpan]::FromMilliseconds(900)
+$netSoon.Add_Tick({ $netSoon.Stop(); try { Send-Network } catch { Write-NotchLog "Rede: $_" } })
+
+function Set-NetWatch([bool]$on) {
+    if (-not $on) { $netTimer.Stop(); $netSoon.Stop(); return }
+    Initialize-Radios
+    try { Send-Network -Lists } catch { Write-NotchLog "Rede: $_" }
+    $script:netTick = 0
+    $netTimer.Start(); $netSoon.Start()
+}
+
+# Conectar numa rede salva (o nome tem que estar na lista do Windows; nada de comando livre)
+function Connect-Wifi([string]$name) {
+    if (-not ($script:wifiProfiles -contains $name) -or $name.Contains('"')) { return }
+    try {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo 'netsh.exe', "wlan connect name=`"$name`""
+        $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+        [void][System.Diagnostics.Process]::Start($psi)
+    } catch { Write-NotchLog "Wi-Fi ($name): $_" }
+    $netSoon.Interval = [TimeSpan]::FromSeconds(3); $netSoon.Stop(); $netSoon.Start()
 }
 
 # ---------- MODO JOGO E TELA CHEIA ----------
@@ -1519,7 +1666,7 @@ function Add-PromptQueueFromClipboard {
 #                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | launch
 #                                gameConfig | gameConfigSave | notchConfig | notchConfigSave | dragStart | dragEnd | resetPlace
 #                                keyboard | queue | queueAdd | queuePaste | queueRemove | queueUp | queueUse | sound
-#                                audioWatch | audioDefault | audioApp | micMute | soundTest | micTest | micRecord
+#                                audioWatch | audioDefault | audioApp | micMute | soundTest | micTest | micRecord | netWatch | wifiConnect
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
@@ -1534,6 +1681,8 @@ function Invoke-UiMessage($json) {
         'mediaFocus' { Set-MediaFocus $msg.id }
         'deviceWatch' { Set-DeviceWatch ([bool]$msg.on) }
         'audioWatch'  { Set-AudioWatch ([bool]$msg.on) }
+        'netWatch'    { Set-NetWatch ([bool]$msg.on) }
+        'wifiConnect' { Connect-Wifi ([string]$msg.name) }
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
         'gameConfig'  { Send-GameConfig }
         'gameConfigSave' { Save-GameConfig $msg; Send-GameConfig }
@@ -1601,7 +1750,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter
+    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }
     Remove-Item $HEARTBEAT -ErrorAction SilentlyContinue   # hook para de esperar clique e volta ao terminal

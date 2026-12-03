@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { DevicePanel, type DeviceActions } from './device-panel'
 import { GameConfigView } from './game-config'
 import { SoundView } from './sound-view'
+import { NetworkView } from './network-view'
 import type { DeviceControls, SystemStats } from '../lib/device'
 
 interface NoteTabProps {
@@ -11,13 +12,21 @@ interface NoteTabProps {
   images: ReadonlyMap<string, string>
 }
 
-// Aba "Note": controles + sistema, a tela de som ou a config do Modo Jogo (volta ao normal quando o painel fecha)
+// Aba "Note": controles + sistema, a tela de som, a de rede ou a config do Modo Jogo (volta ao normal quando o painel fecha)
 export function NoteTab({ controls, system, actions, images }: NoteTabProps) {
-  const [view, setView] = useState<'main' | 'game' | 'sound'>('main')
+  const [view, setView] = useState<'main' | 'game' | 'sound' | 'network'>('main')
   const back = () => setView('main')
   if (view === 'game') return <GameConfigView images={images} onBack={back} />
   if (view === 'sound') return <SoundView controls={controls} actions={actions} images={images} onBack={back} />
+  if (view === 'network') return <NetworkView actions={actions} onBack={back} />
   return (
-    <DevicePanel controls={controls} system={system} actions={actions} onConfigureGame={() => setView('game')} onOpenSound={() => setView('sound')} />
+    <DevicePanel
+      controls={controls}
+      system={system}
+      actions={actions}
+      onConfigureGame={() => setView('game')}
+      onOpenSound={() => setView('sound')}
+      onOpenNetwork={() => setView('network')}
+    />
   )
 }

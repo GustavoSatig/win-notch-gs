@@ -5,6 +5,7 @@ import type { GameSummary, NotchSettings, Placement } from './settings'
 import type { QueueItem } from './queue'
 import type { AvellMode, DeviceControls, GameConfig, GameSettings, LaunchTarget, RadioKind, SystemStats } from './device'
 import type { AudioState, MicTestState } from './sound'
+import type { NetworkState } from './network'
 
 // UI -> host: window.chrome.webview.postMessage(obj)
 // host -> UI: CoreWebView2.PostWebMessageAsJson(json) -> evento 'message' com o objeto em event.data
@@ -29,6 +30,7 @@ export type HostMessage =
   | ({ type: 'gameSummary' } & GameSummary)
   | ({ type: 'audio' } & AudioState)
   | ({ type: 'micTest' } & MicTestState)
+  | ({ type: 'network' } & NetworkState)
 
 export type UiMessage =
   | { type: 'ready' }
@@ -56,6 +58,8 @@ export type UiMessage =
   | { type: 'soundTest' }
   | { type: 'micTest'; on: boolean }
   | { type: 'micRecord' }
+  | { type: 'netWatch'; on: boolean }
+  | { type: 'wifiConnect'; name: string }
   | { type: 'gameConfig' }
   | ({ type: 'gameConfigSave' } & GameSettings)
   | { type: 'notchConfig' }

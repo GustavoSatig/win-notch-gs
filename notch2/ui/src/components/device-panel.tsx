@@ -4,6 +4,7 @@ import {
   Battery,
   BatteryCharging,
   Bluetooth,
+  ChevronRight,
   BluetoothOff,
   Cpu,
   Gamepad2,
@@ -46,12 +47,13 @@ interface DevicePanelProps {
   actions: DeviceActions
   onConfigureGame: () => void
   onOpenSound: () => void
+  onOpenNetwork: () => void
 }
 
-export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound }: DevicePanelProps) {
+export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork }: DevicePanelProps) {
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] gap-3">
-      <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} />
+      <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} onOpenNetwork={onOpenNetwork} />
       <SystemCard system={system} onLaunch={actions.launch} />
     </div>
   )
@@ -62,9 +64,10 @@ interface ControlsCardProps {
   actions: DeviceActions
   onConfigureGame: () => void
   onOpenSound: () => void
+  onOpenNetwork: () => void
 }
 
-function ControlsCard({ controls, actions, onConfigureGame, onOpenSound }: ControlsCardProps) {
+function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenNetwork }: ControlsCardProps) {
   const c = controls
   const volume = c?.volume ?? null
   const VolumeIcon = c?.muted ? VolumeX : volume !== null && volume < 50 ? Volume1 : Volume2
@@ -98,14 +101,21 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound }: Contr
       </div>
 
       <div className="grid grid-cols-3 gap-2">
-        <Tile
-          on={Boolean(c?.wifi.on)}
-          disabled={!c?.wifi.available}
-          icon={c?.wifi.on ? <Wifi size={16} /> : <WifiOff size={16} />}
-          label="Wi-Fi"
-          detail={c?.wifi.on ? (c.wifi.name ?? 'Ligado') : 'Desligado'}
-          onClick={() => c && actions.radio('wifi', !c.wifi.on)}
-        />
+        <div className="relative grid min-w-0">
+          <Tile
+            on={Boolean(c?.wifi.on)}
+            disabled={!c?.wifi.available}
+            icon={c?.wifi.on ? <Wifi size={16} /> : <WifiOff size={16} />}
+            label="Wi-Fi"
+            detail={c?.wifi.on ? (c.wifi.name ?? 'Ligado') : c?.cable?.connected ? 'Off · no cabo' : 'Desligado'}
+            onClick={() => c && actions.radio('wifi', !c.wifi.on)}
+            className="pr-6"
+          />
+          {/* Seta: abre a tela "Rede" (cabo, ping, Tailscale, trocar de Wi-Fi) */}
+          <CornerButton title="Rede: cabo, Wi-Fi, ping e Tailscale" on={Boolean(c?.wifi.on)} onClick={onOpenNetwork}>
+            <ChevronRight size={13} />
+          </CornerButton>
+        </div>
         <Tile
           on={Boolean(c?.bluetooth.on)}
           disabled={!c?.bluetooth.available}
@@ -125,21 +135,30 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound }: Contr
             onClick={() => c && actions.gameMode(!c.gameMode.on)}
           />
           {/* Engrenagem: abre a config do Modo Jogo (fica por cima do botão, não dentro dele) */}
-          <button
-            type="button"
-            title="Configurar o Modo Jogo"
-            onClick={onConfigureGame}
-            className={`absolute right-1 bottom-1 grid size-5 place-items-center rounded-full transition ${
-              c?.gameMode.on ? 'text-black/45 hover:bg-black/10 hover:text-black' : 'text-white/40 hover:bg-white/10 hover:text-white'
-            }`}
-          >
+          <CornerButton title="Configurar o Modo Jogo" on={Boolean(c?.gameMode.on)} onClick={onConfigureGame}>
             <Settings2 size={12} />
-          </button>
+          </CornerButton>
         </div>
       </div>
 
       <AvellModes mode={c?.avell.mode ?? null} busy={Boolean(c?.avell.busy || c?.gameMode.busy)} onPick={actions.avell} disabled={!c} />
     </section>
+  )
+}
+
+// Botãozinho no canto de um Tile (fica por cima do botão, não dentro dele)
+function CornerButton({ title, on, onClick, children }: { title: string; on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      title={title}
+      onClick={onClick}
+      className={`absolute right-1 bottom-1 grid size-5 place-items-center rounded-full transition ${
+        on ? 'text-black/45 hover:bg-black/10 hover:text-black' : 'text-white/40 hover:bg-white/10 hover:text-white'
+      }`}
+    >
+      {children}
+    </button>
   )
 }
 

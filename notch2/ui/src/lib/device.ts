@@ -2,7 +2,7 @@
 
 export type AvellMode = 'Office' | 'Balance' | 'Turbo'
 export type RadioKind = 'wifi' | 'bluetooth'
-export type LaunchTarget = 'avell' | 'settings' | 'taskmgr' | 'snip' | 'lock'
+export type LaunchTarget = 'avell' | 'settings' | 'taskmgr' | 'snip' | 'lock' | 'wifi'
 
 export interface DeviceControls {
   /** 0–100; null quando a tela não aceita (ex.: monitor externo) */
@@ -11,6 +11,8 @@ export interface DeviceControls {
   volume: number | null
   muted: boolean
   wifi: { available: boolean; on: boolean; name: string | null }
+  /** cabo de rede: conectado e velocidade do link (Mb/s) */
+  cable: { connected: boolean; speed: number | null }
   bluetooth: { available: boolean; on: boolean }
   gameMode: { on: boolean; busy: boolean }
   avell: { mode: AvellMode | null; busy: boolean }

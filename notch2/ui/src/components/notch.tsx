@@ -7,6 +7,7 @@ import { MediaCard } from './media-card'
 import { ClosedPill } from './closed-pill'
 import { HangingMascot } from './mascot'
 import { SettingsView } from './settings-view'
+import { CalendarView } from './calendar-view'
 import type { DeviceActions } from './device-panel'
 import { NoteTab } from './note-tab'
 import { QueueTab } from './queue-tab'
@@ -25,6 +26,8 @@ import { useGameMode } from '../hooks/use-game'
 import { useFps, useGameSummary, useMiniSystem, useNotchSettings, usePlacement } from '../hooks/use-notch-settings'
 import { useFocusTimer } from '../hooks/use-focus'
 import { useQueue } from '../hooks/use-queue'
+import { useAgenda } from '../hooks/use-agenda'
+import { nextToday } from '../lib/ical'
 import type { MediaAction } from '../lib/media'
 
 // Modos do notch: escondido (exibição dinâmica) | fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" |
@@ -100,6 +103,7 @@ export function Notch() {
   const [open, setOpen] = useState(false)
   const [menu, setMenu] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [calendarOpen, setCalendarOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('now')
   const [donePeek, setDonePeek] = useState<string | null>(null)
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
@@ -142,6 +146,7 @@ export function Notch() {
     setOpen(false)
     setMenu(false)
     setSettingsOpen(false)
+    setCalendarOpen(false)
   }, [])
 
   const { sessions, requests: allRequests, limit, tick } = useClaude(showDone)
@@ -150,6 +155,8 @@ export function Notch() {
   const mood = moodFor(sessions, requests, tick, limit)
   const limitLabel = limit ? formatLimitUntil(limit, tick) || 'limite' : ''
   const clock = useClock()
+  const { state: agenda, between: agendaBetween, actions: agendaActions } = useAgenda()
+  const nextEvent = useMemo(() => nextToday(agendaBetween, clock), [agendaBetween, clock])
   const { sessions: media, images } = useMedia()
   const playing = media.find((m) => m.playing)
   const liveNow = useNow(1000, open && (sessions.some((s) => s.state === 'working') || Boolean(playing)))
@@ -513,6 +520,7 @@ export function Notch() {
                           onClick={() => {
                             setTab(t.id)
                             setSettingsOpen(false)
+                            setCalendarOpen(false)
                           }}
                           className={`h-6 rounded-full px-3 text-[12px] font-semibold transition ${
                             tab === t.id && !settingsOpen ? 'bg-white/[0.14] text-white' : 'text-white/45 hover:text-white/80'
@@ -538,6 +546,8 @@ export function Notch() {
                     <QueueTab items={queue} actions={queueActions} project={latestProject} onTyping={setTyping} />
                   ) : tab === 'device' ? (
                     <NoteTab controls={controls} system={system} actions={deviceActions} images={images} />
+                  ) : calendarOpen ? (
+                    <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} />
                   ) : (
                     <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] grid-rows-[minmax(0,1fr)] gap-3">
                       <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onAnswer={answer} onFocus={focusProject} limit={limit} />
@@ -546,7 +556,7 @@ export function Notch() {
                           <MediaCard sessions={media} images={images} now={now} onAction={mediaAction} onFocus={focusMedia} />
                         </div>
                         <div className="grid grid-cols-2 gap-3">
-                          <ClockCard now={clock} />
+                          <ClockCard now={clock} next={nextEvent} onOpen={() => setCalendarOpen(true)} />
                           <MascotCard mood={mood} />
                         </div>
                       </div>

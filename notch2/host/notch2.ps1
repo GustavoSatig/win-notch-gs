@@ -1160,6 +1160,128 @@ function Connect-Wifi([string]$name) {
     $netSoon.Interval = [TimeSpan]::FromSeconds(3); $netSoon.Stop(); $netSoon.Start()
 }
 
+# ---------- AGENDA ----------
+# Google Agenda (ou outra) pelo link iCal secreto, só leitura. O link e a última cópia ficam só neste note,
+# em %LOCALAPPDATA%\gustavo-notch (fora do repositório); o link nunca vai para a interface nem para o log
+Add-Type -AssemblyName System.Net.Http
+$AGENDA_FILE   = Join-Path $DATA 'agenda.json'   # { url }
+$AGENDA_CACHE  = Join-Path $DATA 'agenda.ics'    # última cópia baixada (a agenda aparece mesmo sem internet)
+$AGENDA_EVERY  = 15                              # minutos entre downloads
+$AGENDA_STALE  = 5                               # abrir a agenda com cópia mais velha que isso: baixa de novo
+$AGENDA_MAX_MB = 10                              # arquivo maior que isso é recusado
+$AGENDA_YEARS  = 1                               # eventos sem repetição de mais de 1 ano atrás ficam de fora (arquivo menor)
+
+$script:agendaTask  = $null   # download em andamento
+$script:agendaError = $null   # 'invalid' (link colado não é iCal) | 'download' | 'format' | $null
+$script:agendaHttp  = $null
+
+function Get-AgendaUrl {
+    try { if (Test-Path $AGENDA_FILE) { [string](Get-Content $AGENDA_FILE -Raw -Encoding UTF8 | ConvertFrom-Json).url } } catch { $null }
+}
+
+# Link aceito: https (ou webcal) de agenda iCal, sem espaços
+function ConvertTo-AgendaUrl([string]$text) {
+    $url = "$text".Trim() -replace '^webcal://', 'https://'
+    if ($url -match '^https://\S+$' -and ($url -match '^https://calendar\.google\.com/calendar/ical/' -or $url -match '\.ics(\?\S*)?$')) { $url }
+}
+
+# Deixa só os eventos que importam: com repetição ou que começam a partir de 1 ano atrás
+function Optimize-Agenda([string]$ics) {
+    $minYear = (Get-Date).Year - $AGENDA_YEARS
+    $parts = $ics -split '(?=BEGIN:VEVENT)'
+    $kept = foreach ($p in $parts) {
+        if (-not $p.StartsWith('BEGIN:VEVENT')) { $p; continue }
+        if ($p -match '(?m)^RRULE' -or $p -notmatch '(?m)^DTSTART[^:\r\n]*:(\d{4})' -or [int]$matches[1] -ge $minYear) { $p }
+        elseif ($p -match 'END:VCALENDAR') { 'END:VCALENDAR' }   # o fim do calendário vem colado no último evento
+    }
+    -join $kept
+}
+
+function Send-Agenda {
+    $url = Get-AgendaUrl
+    $ics = $null; $at = $null
+    if ($url -and (Test-Path $AGENDA_CACHE)) {
+        $ics = [IO.File]::ReadAllText($AGENDA_CACHE, [Text.Encoding]::UTF8)
+        $at = (Get-Item $AGENDA_CACHE).LastWriteTime.ToUniversalTime().ToString('o')
+    }
+    Send-ToUi @{ type = 'agenda'; configured = [bool]$url; ics = $ics; fetchedAt = $at; loading = [bool]$script:agendaTask; error = $script:agendaError }
+}
+
+# Baixa a agenda sem travar a janela (o agendaPoll confere quando terminou)
+function Start-AgendaFetch {
+    if ($script:agendaTask) { return }
+    $url = Get-AgendaUrl
+    if (-not $url) { return }
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        if (-not $script:agendaHttp) {
+            $script:agendaHttp = New-Object System.Net.Http.HttpClient
+            $script:agendaHttp.Timeout = [TimeSpan]::FromSeconds(30)
+            $script:agendaHttp.MaxResponseContentBufferSize = $AGENDA_MAX_MB * 1MB
+        }
+        $script:agendaTask = $script:agendaHttp.GetByteArrayAsync($url)
+        $agendaPoll.Start()
+    } catch { $script:agendaError = 'download'; Write-NotchLog "Agenda: não deu para baixar ($($_.Exception.GetType().Name))" }
+}
+
+$agendaPoll = New-Object System.Windows.Threading.DispatcherTimer
+$agendaPoll.Interval = [TimeSpan]::FromMilliseconds(500)
+$agendaPoll.Add_Tick({
+    $task = $script:agendaTask
+    if (-not $task -or -not $task.IsCompleted) { return }
+    $agendaPoll.Stop()
+    $script:agendaTask = $null
+    try {
+        if ($task.IsFaulted -or $task.IsCanceled) { throw 'download' }
+        $text = [Text.Encoding]::UTF8.GetString($task.Result)
+        if ($text -notmatch 'BEGIN:VCALENDAR') { $script:agendaError = 'format'; Write-NotchLog 'Agenda: o link não devolveu um iCal' }
+        else {
+            [IO.File]::WriteAllText($AGENDA_CACHE, (Optimize-Agenda $text), (New-Object Text.UTF8Encoding $false))
+            $script:agendaError = $null
+        }
+    } catch {
+        $script:agendaError = 'download'
+        $reason = if ($task.Exception) { $task.Exception.InnerException.Message } else { "$_" }
+        Write-NotchLog "Agenda: falhou o download ($reason)"   # a mensagem do HttpClient não traz o link
+    }
+    Send-Agenda
+})
+
+$agendaTimer = New-Object System.Windows.Threading.DispatcherTimer
+$agendaTimer.Interval = [TimeSpan]::FromMinutes($AGENDA_EVERY)
+$agendaTimer.Add_Tick({ Start-AgendaFetch })
+$agendaTimer.Start()
+
+# Agenda aberta na interface: manda a cópia e baixa de novo se estiver velha
+function Request-Agenda {
+    Send-Agenda
+    $fresh = (Test-Path $AGENDA_CACHE) -and ((Get-Date) - (Get-Item $AGENDA_CACHE).LastWriteTime).TotalMinutes -lt $AGENDA_STALE
+    if (-not $fresh) { Start-AgendaFetch; Send-Agenda }
+}
+
+# Colar o link: o que estiver copiado, se for um link iCal
+function Set-AgendaFromClipboard {
+    $url = try { ConvertTo-AgendaUrl ([System.Windows.Clipboard]::GetText()) } catch { $null }
+    if (-not $url) { $script:agendaError = 'invalid'; Send-Agenda; return }
+    $null = New-Item -ItemType Directory -Force -Path $DATA
+    [IO.File]::WriteAllText($AGENDA_FILE, (@{ url = $url } | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false))
+    Remove-Item $AGENDA_CACHE -ErrorAction SilentlyContinue
+    $script:agendaError = $null
+    Write-NotchLog 'Agenda: link salvo'
+    Start-AgendaFetch
+    Send-Agenda
+}
+
+function Remove-Agenda {
+    Remove-Item $AGENDA_FILE, $AGENDA_CACHE -ErrorAction SilentlyContinue
+    $script:agendaError = $null
+    Write-NotchLog 'Agenda: link removido'
+    Send-Agenda
+}
+
+# Ao iniciar: baixa uma vez (se já tem link)
+Start-AgendaFetch
+
 # ---------- MODO JOGO E TELA CHEIA ----------
 # Config do Modo Jogo (notch-config.json, seção modoJogo) editada pela interface
 # Tela cheia (jogo, vídeo): o notch some e volta quando sai da tela cheia
@@ -1737,10 +1859,11 @@ function Add-PromptQueueFromClipboard {
 #                                gameConfig | gameConfigSave | notchConfig | notchConfigSave | dragStart | dragEnd | resetPlace
 #                                keyboard | queue | queueAdd | queuePaste | queueRemove | queueUp | queueUse | sound
 #                                audioWatch | audioDefault | audioApp | micMute | soundTest | micTest | micRecord | netWatch | wifiConnect
+#                                agenda | agendaPaste | agendaRemove | agendaRefresh
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
-        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-PromptQueue; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
+        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-PromptQueue; Send-Agenda; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
@@ -1753,6 +1876,10 @@ function Invoke-UiMessage($json) {
         'audioWatch'  { Set-AudioWatch ([bool]$msg.on) }
         'netWatch'    { Set-NetWatch ([bool]$msg.on) }
         'wifiConnect' { Connect-Wifi ([string]$msg.name) }
+        'agenda'        { Request-Agenda }
+        'agendaPaste'   { Set-AgendaFromClipboard }
+        'agendaRemove'  { Remove-Agenda }
+        'agendaRefresh' { Start-AgendaFetch; Send-Agenda }
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
         'gameConfig'  { Send-GameConfig }
         'gameConfigSave' { Save-GameConfig $msg; Send-GameConfig }
@@ -1820,7 +1947,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter
+    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }
     Remove-Item $HEARTBEAT -ErrorAction SilentlyContinue   # hook para de esperar clique e volta ao terminal

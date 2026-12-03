@@ -1,16 +1,24 @@
 import { Mascot } from './mascot'
 import { MOODS, type Mood } from '../lib/moods'
+import type { CalendarEvent } from '../lib/ical'
 
-// Relógio com a data
-export function ClockCard({ now }: { now: Date }) {
+// Relógio com a data e o próximo evento de hoje; clicar abre a agenda
+export function ClockCard({ now, next, onOpen }: { now: Date; next: CalendarEvent | null; onOpen: () => void }) {
   const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
   const raw = now.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '')
   const date = raw.charAt(0).toUpperCase() + raw.slice(1)
+  const live = next && next.start <= now
+  const nextTime = next ? (live ? 'agora' : next.start.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })) : ''
   return (
-    <section className="card flex flex-col justify-center py-3">
+    <button type="button" onClick={onOpen} title="Abrir a agenda" className="card flex min-w-0 flex-col justify-center py-3 text-left transition hover:bg-white/[0.06]">
       <p className="text-[24px] leading-none font-semibold tracking-tight text-white tabular-nums">{time}</p>
-      <p className="mt-1.5 truncate text-[11.5px] font-medium text-white/45">{date}</p>
-    </section>
+      <p className="mt-1.5 w-full truncate text-[11.5px] font-medium text-white/45">{date}</p>
+      {next && (
+        <p className="mt-0.5 w-full truncate text-[11px] font-medium text-white/70" title={next.title}>
+          <span className={live ? 'text-emerald-300' : 'text-sky-300'}>{nextTime}</span> · {next.title}
+        </p>
+      )}
+    </button>
   )
 }
 

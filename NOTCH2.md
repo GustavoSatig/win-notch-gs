@@ -170,11 +170,12 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - **Timer de foco**: botão direito → Foco 25/50 min (duração nos Ajustes); contagem em amarelo no notch fechado; ao acabar, aviso com "+5 min" e som. Sobrevive a "Recarregar"
 - Menu do botão direito: Recarregar e Fechar viraram só ícone; avisos com botão (foco, resumo, "Copiar e ir") não abrem o painel ao passar o mouse
 
-## Status (02/12/2026) — F. Central do note (em andamento)
+## Status (02/12/2026) — F. Central do note ✅ (F4 falta o Gustavo testar)
 - **F1 Som** ✅: aba Note → botão ao lado do volume. Saídas e microfones (padrão com ✓, clique troca para todos os usos), mudo do microfone, volume geral e volume/mudo por app com o ícone do app (sons do sistema por último). `notch2/host/audio.cs` (Core Audio + `IPolicyConfig`), leitura a cada 1,5 s só com a tela aberta
-- F2 Rede: Wi-Fi e cabo, IP, ping, Tailscale, redes salvas com um clique
-- F3 Teclado (US / ABNT) e calendário (Google Agenda pelo link iCal secreto, guardado em `%LOCALAPPDATA%`)
-- F4 Aba Apps: fixados, janelas abertas e busca com ícones
+- **F2 Rede** ✅: aba Note → seta no botão do Wi-Fi. Cabo (velocidade do link e aviso de link lento), Wi-Fi, Tailscale, ping da internet e do roteador, redes salvas com um clique (`netsh wlan connect`)
+- **F3 Teclado e Agenda** ✅: botão US/ABNT nos atalhos da aba Note; agenda ao clicar no relógio da aba Agora (Google Agenda pelo link iCal secreto em `%LOCALAPPDATA%`, feriados nacionais, próximo evento no relógio)
+- **F4 Aba Apps** ✅: busca nos apps do Menu Iniciar (`Get-StartApps`, Enter abre por `shell:AppsFolder`), fixados (`%LOCALAPPDATA%gustavo-notchapps.json`) e janelas abertas (clique traz para frente). Ícones reais pelo `IShellItemImageFactory` (`notch2/host/apps.cs`)
 
 ## Próximos passos
+- **G. Portável**: rodar o notch em outros notes (ex.: ThinkPad do trabalho, sem jogo, foco em performance para o Claude). Partes deste note (Avell, FPS/Modo Jogo, caminhos e nomes fixos) viram opcionais e somem quando não existem; conferir políticas da empresa (AppLocker, PowerShell em modo restrito, Smart App Control)
 - Testar o FPS numa partida real de CS2 (em casa, no cabo) e conferir que o resumo aparece ao sair

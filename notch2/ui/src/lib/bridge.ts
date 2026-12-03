@@ -7,6 +7,7 @@ import type { AvellMode, DeviceControls, GameConfig, GameSettings, LaunchTarget,
 import type { AudioState, MicTestState } from './sound'
 import type { NetworkState } from './network'
 import type { AgendaState } from './ical'
+import type { OpenWindow, PinnedApp, StartApp } from './apps'
 
 // UI -> host: window.chrome.webview.postMessage(obj)
 // host -> UI: CoreWebView2.PostWebMessageAsJson(json) -> evento 'message' com o objeto em event.data
@@ -33,6 +34,8 @@ export type HostMessage =
   | ({ type: 'micTest' } & MicTestState)
   | ({ type: 'network' } & NetworkState)
   | ({ type: 'agenda' } & AgendaState)
+  | { type: 'appList'; apps: StartApp[]; pinned: PinnedApp[] }
+  | { type: 'windows'; windows: OpenWindow[] }
 
 export type UiMessage =
   | { type: 'ready' }
@@ -67,6 +70,11 @@ export type UiMessage =
   | { type: 'agendaPaste' }
   | { type: 'agendaRemove' }
   | { type: 'agendaRefresh' }
+  | { type: 'appsWatch'; on: boolean }
+  | { type: 'appIcons'; keys: string[] }
+  | { type: 'appLaunch'; id: string }
+  | { type: 'windowFocus'; id: string }
+  | { type: 'appPin'; id: string; on: boolean }
   | { type: 'gameConfig' }
   | ({ type: 'gameConfigSave' } & GameSettings)
   | { type: 'notchConfig' }

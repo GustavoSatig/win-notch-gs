@@ -13,7 +13,7 @@ export function useMedia() {
     () =>
       onHostMessage((message) => {
         if (message.type === 'media') setSessions(message.sessions)
-        else if (message.type === 'image') {
+        else if (message.type === 'image' && !message.key.startsWith('app:')) {
           setImages((prev) => {
             const next = new Map(prev)
             next.delete(message.key)

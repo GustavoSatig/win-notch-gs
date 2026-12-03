@@ -1,0 +1,221 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AppWindow, CornerDownLeft, Pin, PinOff, Search, X } from 'lucide-react'
+import { send } from '../lib/bridge'
+import { searchApps, type StartApp } from '../lib/apps'
+import type { AppsState } from '../hooks/use-apps'
+
+interface AppsTabProps {
+  state: AppsState
+  /** digitando: o notch não fecha quando o mouse sai */
+  onTyping: (typing: boolean) => void
+  /** abriu um app ou trouxe uma janela: fecha o painel */
+  onDone: () => void
+}
+
+// Aba Apps: busca nos apps do Menu Iniciar (Enter abre), fixados e janelas abertas (clique traz para frente)
+export function AppsTab({ state, onTyping, onDone }: AppsTabProps) {
+  const { apps, pinned, windows, icons, actions } = state
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const keyboardOn = useRef(false)
+  const offTimer = useRef<number | undefined>(undefined)
+
+  const results = useMemo(() => searchApps(apps, query), [apps, query])
+  const pinnedIds = useMemo(() => new Set(pinned.map((p) => p.id)), [pinned])
+  const searching = query.trim().length > 0
+
+  // Lê as janelas só com a aba aberta
+  useEffect(() => {
+    actions.watch(true)
+    return () => actions.watch(false)
+  }, [actions])
+
+  // Ícones do que está na tela
+  useEffect(() => {
+    actions.icons(searching ? results.map((r) => r.icon) : [...pinned.map((p) => p.icon), ...windows.map((w) => w.icon)])
+  }, [actions, searching, results, pinned, windows])
+
+  // Teclado do notch: liga ao focar a busca; desliga só se o foco não voltar logo (ativar a janela tira e devolve o foco)
+  const keyboardOnFocus = () => {
+    window.clearTimeout(offTimer.current)
+    if (keyboardOn.current) return
+    keyboardOn.current = true
+    onTyping(true)
+    send({ type: 'keyboard', on: true })
+  }
+  const keyboardOnBlur = () => {
+    window.clearTimeout(offTimer.current)
+    offTimer.current = window.setTimeout(() => {
+      if (document.hasFocus() && document.activeElement === inputRef.current) return
+      keyboardOn.current = false
+      onTyping(false)
+      send({ type: 'keyboard', on: false })
+    }, 200)
+  }
+  useEffect(
+    () => () => {
+      window.clearTimeout(offTimer.current)
+      if (keyboardOn.current) {
+        onTyping(false)
+        send({ type: 'keyboard', on: false })
+      }
+    },
+    [onTyping],
+  )
+
+  const launch = (app: StartApp) => {
+    actions.launch(app.id)
+    setQuery('')
+    onDone()
+  }
+  const focusWindow = (id: string) => {
+    actions.focus(id)
+    onDone()
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2.5">
+      <label className="flex h-8 shrink-0 items-center gap-2 rounded-full bg-white/[0.06] px-3 ring-white/20 transition focus-within:bg-white/[0.09] focus-within:ring-1">
+        <Search size={14} className="shrink-0 text-white/45" />
+        <input
+          ref={inputRef}
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value)
+            setActive(0)
+          }}
+          onFocus={keyboardOnFocus}
+          onBlur={keyboardOnBlur}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault()
+              if (results.length) setActive((i) => (i + (event.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length)
+            } else if (event.key === 'Enter' && results[active]) {
+              event.preventDefault()
+              launch(results[active])
+            } else if (event.key === 'Escape' && query) {
+              event.stopPropagation() // Esc com texto limpa a busca; sem texto, fecha o notch
+              setQuery('')
+            }
+          }}
+          placeholder="Buscar app…"
+          spellCheck={false}
+          className="min-w-0 flex-1 bg-transparent text-[12.5px] text-white/90 outline-none placeholder:text-white/30"
+        />
+        {searching && (
+          <button type="button" title="Limpar a busca" onClick={() => setQuery('')} className="grid size-5 place-items-center rounded-full text-white/45 transition hover:bg-white/10 hover:text-white">
+            <X size={12} />
+          </button>
+        )}
+      </label>
+
+      {searching ? (
+        <section className="card flex min-h-0 flex-1 flex-col py-2">
+          <div className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
+            {results.length === 0 ? (
+              <p className="px-1.5 py-1 text-[11.5px] text-white/40">Nenhum app com esse nome.</p>
+            ) : (
+              results.map((app, i) => {
+                const isPinned = pinnedIds.has(app.id)
+                return (
+                  <div
+                    key={app.id}
+                    onMouseEnter={() => setActive(i)}
+                    className={`flex items-center gap-1 rounded-xl pr-1 transition ${i === active ? 'bg-white/[0.09]' : ''}`}
+                  >
+                    <button type="button" onClick={() => launch(app)} title={`Abrir ${app.name}`} className="flex min-w-0 flex-1 items-center gap-2.5 px-1.5 py-[5px] text-left">
+                      <AppIcon src={icons.get(app.icon)} name={app.name} size={22} />
+                      <span className="truncate text-[12.5px] font-medium text-white/90">{app.name}</span>
+                      {i === active && <CornerDownLeft size={12} className="ml-auto shrink-0 text-white/35" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => actions.pin(app.id, !isPinned)}
+                      title={isPinned ? 'Desafixar' : 'Fixar na aba Apps'}
+                      className={`grid size-6 shrink-0 place-items-center rounded-full transition hover:bg-white/10 ${isPinned ? 'text-sky-300' : 'text-white/35 hover:text-white'}`}
+                    >
+                      {isPinned ? <PinOff size={12.5} /> : <Pin size={12.5} />}
+                    </button>
+                  </div>
+                )
+              })
+            )}
+          </div>
+        </section>
+      ) : (
+        <div className="grid min-h-0 flex-1 grid-cols-[1fr_1.25fr] gap-3">
+          <section className="card flex min-h-0 min-w-0 flex-col py-3">
+            <p className="mb-1.5 px-1 text-[11.5px] font-semibold text-white/60">Fixados</p>
+            {pinned.length === 0 ? (
+              <p className="px-1 text-[11px] leading-snug text-white/35">Busque um app acima e clique no alfinete para fixar aqui.</p>
+            ) : (
+              <div className="notch-scroll -mr-1.5 grid min-h-0 flex-1 auto-rows-min grid-cols-4 gap-1 overflow-y-auto pr-1.5">
+                {pinned.map((p) => (
+                  <div key={p.id} className="group relative">
+                    <button
+                      type="button"
+                      disabled={p.missing}
+                      onClick={() => launch(p)}
+                      title={p.missing ? `${p.name}: não está mais instalado` : `Abrir ${p.name}`}
+                      className="flex w-full flex-col items-center gap-1 rounded-xl px-0.5 py-1.5 transition enabled:hover:bg-white/[0.07] disabled:opacity-35"
+                    >
+                      <AppIcon src={icons.get(p.icon)} name={p.name} size={30} />
+                      <span className="w-full truncate text-center text-[10.5px] text-white/70">{p.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => actions.pin(p.id, false)}
+                      title="Desafixar"
+                      className="absolute top-0.5 right-0.5 hidden size-4 place-items-center rounded-full bg-black/70 text-white/70 group-hover:grid hover:text-white"
+                    >
+                      <X size={10} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="card flex min-h-0 min-w-0 flex-col py-3">
+            <p className="mb-1 flex items-baseline gap-1.5 px-1 text-[11.5px] font-semibold text-white/60">
+              Janelas abertas
+              {windows.length > 0 && <span className="font-normal text-white/35 tabular-nums">{windows.length}</span>}
+            </p>
+            <div className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
+              {windows.length === 0 ? (
+                <p className="px-1 text-[11px] text-white/35">Nenhuma janela aberta.</p>
+              ) : (
+                windows.map((w) => (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => focusWindow(w.id)}
+                    title={w.title}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-[4px] text-left transition hover:bg-white/[0.06]"
+                  >
+                    <AppIcon src={w.icon ? icons.get(w.icon) : undefined} name={w.app || w.title} size={20} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12px] font-medium text-white/90">{w.title}</span>
+                      {w.app && <span className="block truncate text-[10.5px] text-white/40">{w.app}</span>}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// Ícone do app; enquanto não chega (ou sem ícone), um quadradinho com o ícone de janela
+function AppIcon({ src, name, size }: { src: string | undefined; name: string; size: number }) {
+  if (src) return <img src={src} alt="" width={size} height={size} className="shrink-0 object-contain" style={{ width: size, height: size }} />
+  return (
+    <span className="grid shrink-0 place-items-center rounded-md bg-white/[0.07] text-white/35" style={{ width: size, height: size }} title={name}>
+      <AppWindow size={Math.round(size * 0.55)} />
+    </span>
+  )
+}

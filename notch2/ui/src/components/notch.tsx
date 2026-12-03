@@ -11,6 +11,7 @@ import { CalendarView } from './calendar-view'
 import type { DeviceActions } from './device-panel'
 import { NoteTab } from './note-tab'
 import { QueueTab } from './queue-tab'
+import { AppsTab } from './apps-tab'
 import { DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, QuestionPeek } from './peeks'
 import { QuickMenu } from './quick-menu'
 import type { PermissionDecision } from './permission-actions'
@@ -27,18 +28,20 @@ import { useFps, useGameSummary, useMiniSystem, useNotchSettings, usePlacement }
 import { useFocusTimer } from '../hooks/use-focus'
 import { useQueue } from '../hooks/use-queue'
 import { useAgenda } from '../hooks/use-agenda'
+import { useApps } from '../hooks/use-apps'
 import { nextToday } from '../lib/ical'
 import type { MediaAction } from '../lib/media'
 
 // Modos do notch: escondido (exibição dinâmica) | fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" |
 // foco acabou | resumo da partida | menu do botão direito | painel aberto
 type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'focus' | 'summary' | 'menu' | 'open'
-// Abas do painel aberto: Agora (Claude, mídia, relógio) | Fila (prompts para depois) | Note (controles e sistema)
-type Tab = 'now' | 'queue' | 'device'
+// Abas do painel aberto: Agora (Claude, mídia, relógio) | Fila (prompts para depois) | Note (controles e sistema) | Apps (busca, fixados, janelas)
+type Tab = 'now' | 'queue' | 'device' | 'apps'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'now', label: 'Agora' },
   { id: 'queue', label: 'Fila' },
   { id: 'device', label: 'Note' },
+  { id: 'apps', label: 'Apps' },
 ]
 
 // Tamanhos em px de CSS (o host converte para pixels físicos com a escala de DPI)
@@ -171,6 +174,7 @@ export function Notch() {
   const { summary, clear: clearSummary } = useGameSummary()
   const lastAsk = useRef<string | undefined>(undefined)
   const { items: queue, actions: queueActions } = useQueue()
+  const appsState = useApps()
   const nextPrompt = queue[0]
   // Projeto da sessão mais recente: "usar" um prompt da fila foca o VS Code dele
   const latestProject = sessions.reduce<{ project: string; at: number }>((best, s) => (s.updatedAt > best.at ? { project: s.project, at: s.updatedAt } : best), { project: '', at: 0 }).project
@@ -544,6 +548,8 @@ export function Notch() {
                     <SettingsView settings={settings} onChange={saveSettings} onBack={() => setSettingsOpen(false)} />
                   ) : tab === 'queue' ? (
                     <QueueTab items={queue} actions={queueActions} project={latestProject} onTyping={setTyping} />
+                  ) : tab === 'apps' ? (
+                    <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} />
                   ) : tab === 'device' ? (
                     <NoteTab controls={controls} system={system} actions={deviceActions} images={images} />
                   ) : calendarOpen ? (

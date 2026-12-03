@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { ClipboardCopy, Gamepad2, Timer } from 'lucide-react'
+import { AccessoryIcon } from './accessories'
+import { KIND_LABEL, type Accessory } from '../lib/accessories'
 import { Mascot } from './mascot'
 import type { QueueItem } from '../lib/queue'
 import type { GameSummary } from '../lib/settings'
@@ -141,6 +143,20 @@ export function FocusDonePeek({ minutes, onMore, onClose }: { minutes: number; o
       >
         +5 min
       </button>
+    </div>
+  )
+}
+// Bateria baixa de um acessório (mouse, fone, controle); clique fecha
+export function BatteryPeek({ device, onClose }: { device: Accessory; onClose: () => void }) {
+  return (
+    <div className="flex h-full cursor-pointer items-center gap-3 pr-4 pl-4" onClick={onClose} title="Fechar">
+      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-rose-500/15 text-rose-300">
+        <AccessoryIcon kind={device.kind} size={16} />
+      </span>
+      <p className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-white">
+        {KIND_LABEL[device.kind]} com <span className="text-rose-300">{device.level}% de bateria</span>
+        <span className="font-normal text-white/45"> · {device.name}</span>
+      </p>
     </div>
   )
 }

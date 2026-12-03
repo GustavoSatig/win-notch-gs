@@ -176,6 +176,14 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - **F3 Teclado e Agenda** ✅: botão US/ABNT nos atalhos da aba Note; agenda ao clicar no relógio da aba Agora (Google Agenda pelo link iCal secreto em `%LOCALAPPDATA%`, feriados nacionais, próximo evento no relógio)
 - **F4 Aba Apps** ✅: busca nos apps do Menu Iniciar (`Get-StartApps`, Enter abre por `shell:AppsFolder`), fixados (`%LOCALAPPDATA%gustavo-notchapps.json`) e janelas abertas (clique traz para frente). Ícones reais pelo `IShellItemImageFactory` (`notch2/host/apps.cs`)
 
+## Status (02/12/2026) — H. Bateria dos acessórios ✅ (falta o Gustavo testar)
+- Aba Note: um chip por acessório sem fio ligado (ícone, barrinha, %, raio quando carrega; vermelho abaixo de 15%). Aviso no notch com som quando algum fica baixo
+- `notch2/host/battery.cs` lê pelo HID em segundo plano (a cada 2 min; aba Note aberta lê de novo se tiver mais de 30 s), só pedidos de leitura:
+  - Razer mouse/teclado: relatório de 90 bytes do OpenRazer (classe 0x07, 0x80 nível 0-255, 0x84 carregando)
+  - Razer fone (Barracuda X 2.4 `0550`, BlackShark V2 Pro `0555/0556`): protocolo "PA" (report 0x02, 0xE1 acorda, 0x21 nível 0-100, 0x2A carregando)
+  - GameSir Nova (receptor `1098`, cabo `100F`): report 00 01 01 na interface FF7A, byte 18 da resposta = nível (0xFF = carregando). Controle desligado: o receptor vira `2106` e sai da lista
+- Aparelho que falha uma leitura (mouse parado dormindo) fica com o último valor por mais uma; depois some
+
 ## Próximos passos
 - **G. Portável**: rodar o notch em outros notes (ex.: ThinkPad do trabalho, sem jogo, foco em performance para o Claude). Partes deste note (Avell, FPS/Modo Jogo, caminhos e nomes fixos) viram opcionais e somem quando não existem; conferir políticas da empresa (AppLocker, PowerShell em modo restrito, Smart App Control)
 - Testar o FPS numa partida real de CS2 (em casa, no cabo) e conferir que o resumo aparece ao sair

@@ -12,7 +12,7 @@ import type { DeviceActions } from './device-panel'
 import { NoteTab } from './note-tab'
 import { QueueTab } from './queue-tab'
 import { AppsTab } from './apps-tab'
-import { DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, QuestionPeek } from './peeks'
+import { BatteryPeek, DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, QuestionPeek } from './peeks'
 import { QuickMenu } from './quick-menu'
 import type { PermissionDecision } from './permission-actions'
 import { MOODS } from '../lib/moods'
@@ -29,12 +29,13 @@ import { useFocusTimer } from '../hooks/use-focus'
 import { useQueue } from '../hooks/use-queue'
 import { useAgenda } from '../hooks/use-agenda'
 import { useApps } from '../hooks/use-apps'
+import { useAccessories } from '../hooks/use-accessories'
 import { nextToday } from '../lib/ical'
 import type { MediaAction } from '../lib/media'
 
 // Modos do notch: escondido (exibição dinâmica) | fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" |
-// foco acabou | resumo da partida | menu do botão direito | painel aberto
-type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'focus' | 'summary' | 'menu' | 'open'
+// foco acabou | bateria baixa de um acessório | resumo da partida | menu do botão direito | painel aberto
+type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'focus' | 'battery' | 'summary' | 'menu' | 'open'
 // Abas do painel aberto: Agora (Claude, mídia, relógio) | Fila (prompts para depois) | Note (controles e sistema) | Apps (busca, fixados, janelas)
 type Tab = 'now' | 'queue' | 'device' | 'apps'
 const TABS: { id: Tab; label: string }[] = [
@@ -53,6 +54,7 @@ const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   question: { w: 680, h: 140, r: 26 }, // altura real: medida pelo próprio aviso (QuestionPeek)
   done: { w: 460, h: 54, r: 22 }, // com prompt na fila: DONE_NEXT_W
   focus: { w: 400, h: 54, r: 22 },
+  battery: { w: 470, h: 54, r: 22 },
   summary: { w: 540, h: 58, r: 22 },
   menu: { w: 560, h: 54, r: 22 }, // com "Voltar pro centro": MENU_MOVED_W
   open: { w: 760, h: 310, r: 30 },
@@ -165,6 +167,11 @@ export function Notch() {
   const liveNow = useNow(1000, open && (sessions.some((s) => s.state === 'working') || Boolean(playing)))
   const now = Math.max(liveNow, tick)
   const { controls, system, patch } = useDevice(open && tab === 'device')
+  const { devices: accessories, alert: batteryAlert, dismiss: dismissBattery, refresh: refreshBattery } = useAccessories()
+  // Aba Note aberta: bateria dos acessórios atualizada (o host só lê de novo se a última leitura estiver velha)
+  useEffect(() => {
+    if (open && tab === 'device') refreshBattery()
+  }, [open, tab, refreshBattery])
   const game = useGameMode()
   const { settings, save: saveSettings } = useNotchSettings()
   const miniSystem = useMiniSystem()
@@ -198,7 +205,9 @@ export function Notch() {
             ? 'done'
             : focusDone
               ? 'focus'
-              : summary
+              : batteryAlert
+                ? 'battery'
+                : summary
                 ? 'summary'
                 : idleMode
   const closedW = Math.max(CLOSED_MIN_W, pillW)
@@ -512,6 +521,7 @@ export function Notch() {
                   onClose={() => setFocusDone(null)}
                 />
               )}
+              {mode === 'battery' && batteryAlert && <BatteryPeek device={batteryAlert} onClose={dismissBattery} />}
               {mode === 'summary' && summary && <GameSummaryPeek summary={summary} onClose={clearSummary} />}
               {mode === 'open' && (
                 <div className="flex h-full flex-col px-5 pt-3 pb-4">
@@ -551,7 +561,7 @@ export function Notch() {
                   ) : tab === 'apps' ? (
                     <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} />
                   ) : tab === 'device' ? (
-                    <NoteTab controls={controls} system={system} actions={deviceActions} images={images} />
+                    <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} />
                   ) : calendarOpen ? (
                     <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} />
                   ) : (

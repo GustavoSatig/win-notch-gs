@@ -8,6 +8,7 @@ import type { AudioState, MicTestState } from './sound'
 import type { NetworkState } from './network'
 import type { AgendaState } from './ical'
 import type { OpenWindow, PinnedApp, StartApp } from './apps'
+import type { Accessory } from './accessories'
 
 // UI -> host: window.chrome.webview.postMessage(obj)
 // host -> UI: CoreWebView2.PostWebMessageAsJson(json) -> evento 'message' com o objeto em event.data
@@ -36,6 +37,7 @@ export type HostMessage =
   | ({ type: 'agenda' } & AgendaState)
   | { type: 'appList'; apps: StartApp[]; pinned: PinnedApp[] }
   | { type: 'windows'; windows: OpenWindow[] }
+  | { type: 'battery'; devices: Accessory[] }
 
 export type UiMessage =
   | { type: 'ready' }
@@ -75,6 +77,7 @@ export type UiMessage =
   | { type: 'appLaunch'; id: string }
   | { type: 'windowFocus'; id: string }
   | { type: 'appPin'; id: string; on: boolean }
+  | { type: 'battery' }
   | { type: 'gameConfig' }
   | ({ type: 'gameConfigSave' } & GameSettings)
   | { type: 'notchConfig' }

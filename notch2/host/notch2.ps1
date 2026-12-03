@@ -1430,6 +1430,54 @@ function Invoke-AppsAction($msg) {
     }
 }
 
+# ---------- BATERIA DOS ACESSÓRIOS ----------
+# Mouse, fone e controle sem fio (receptor USB): bateria lida pelo HID em segundo plano (battery.cs), só leitura
+try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'battery.cs'))) } catch { Write-NotchLog "Bateria (compilar): $_" }
+$BATTERY_EVERY_MIN = 2    # minutos entre leituras
+$BATTERY_FRESH_S   = 30   # aba Note aberta: lê de novo se a última leitura tem mais que isso
+
+$script:batteryTask    = $null
+$script:batteryDevices = @()
+$script:batteryAt      = [datetime]::MinValue
+
+function Send-Battery { Send-ToUi @{ type = 'battery'; devices = @($script:batteryDevices) } }
+
+function Start-BatteryRead {
+    if ($script:batteryTask) { return }
+    try {
+        $script:batteryTask = [Notch2.Battery.Reader]::ReadAsync()
+        $batteryPoll.Start()
+    } catch { Write-NotchLog "Bateria: $_" }
+}
+
+$batteryPoll = New-Object System.Windows.Threading.DispatcherTimer
+$batteryPoll.Interval = [TimeSpan]::FromMilliseconds(300)
+$batteryPoll.Add_Tick({
+    $task = $script:batteryTask
+    if (-not $task -or -not $task.IsCompleted) { return }
+    $batteryPoll.Stop()
+    $script:batteryTask = $null
+    if ($task.IsFaulted) { Write-NotchLog "Bateria: $($task.Exception.InnerException.Message)"; return }
+    $script:batteryAt = Get-Date
+    $script:batteryDevices = @(foreach ($d in $task.Result) {
+        @{ id = $d.Id; name = $d.Name; kind = $d.Kind; level = $(if ($d.Level -ge 0) { $d.Level } else { $null }); charging = $d.Charging }
+    })
+    Send-Battery
+})
+
+$batteryTimer = New-Object System.Windows.Threading.DispatcherTimer
+$batteryTimer.Interval = [TimeSpan]::FromMinutes($BATTERY_EVERY_MIN)
+$batteryTimer.Add_Tick({ Start-BatteryRead })
+$batteryTimer.Start()
+
+# Aba Note aberta: manda o que tem e lê de novo se estiver velho
+function Request-Battery {
+    Send-Battery
+    if (((Get-Date) - $script:batteryAt).TotalSeconds -gt $BATTERY_FRESH_S) { Start-BatteryRead }
+}
+
+Start-BatteryRead
+
 # ---------- MODO JOGO E TELA CHEIA ----------
 # Config do Modo Jogo (notch-config.json, seção modoJogo) editada pela interface
 # Tela cheia (jogo, vídeo): o notch some e volta quando sai da tela cheia
@@ -2008,10 +2056,11 @@ function Add-PromptQueueFromClipboard {
 #                                keyboard | queue | queueAdd | queuePaste | queueRemove | queueUp | queueUse | sound
 #                                audioWatch | audioDefault | audioApp | micMute | soundTest | micTest | micRecord | netWatch | wifiConnect
 #                                agenda | agendaPaste | agendaRemove | agendaRefresh | appsWatch | appIcons | appLaunch | windowFocus | appPin
+#                                battery
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
-        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-PromptQueue; Send-Agenda; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
+        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-PromptQueue; Send-Agenda; Send-Battery; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
@@ -2029,6 +2078,7 @@ function Invoke-UiMessage($json) {
         'agendaRemove'  { Remove-Agenda }
         'agendaRefresh' { Start-AgendaFetch; Send-Agenda }
         'appsWatch'     { Set-AppsWatch ([bool]$msg.on) }
+        'battery'       { Request-Battery }
         { $_ -in 'appIcons', 'appLaunch', 'windowFocus', 'appPin' } { Invoke-AppsAction $msg }
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
         'gameConfig'  { Send-GameConfig }
@@ -2097,7 +2147,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter
+    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }
     Remove-Item $HEARTBEAT -ErrorAction SilentlyContinue   # hook para de esperar clique e volta ao terminal

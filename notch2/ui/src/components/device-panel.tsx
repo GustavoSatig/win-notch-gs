@@ -29,6 +29,8 @@ import {
   Zap,
 } from 'lucide-react'
 import { Slider } from './slider'
+import { AccessoryRow } from './accessories'
+import type { Accessory } from '../lib/accessories'
 import { usageColor, type AvellMode, type DeviceControls, type KeyboardState, type LaunchTarget, type RadioKind, type SystemStats } from '../lib/device'
 
 export interface DeviceActions {
@@ -50,13 +52,14 @@ interface DevicePanelProps {
   onConfigureGame: () => void
   onOpenSound: () => void
   onOpenNetwork: () => void
+  accessories: Accessory[]
 }
 
-export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork }: DevicePanelProps) {
+export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, accessories }: DevicePanelProps) {
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] gap-3">
       <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} onOpenNetwork={onOpenNetwork} />
-      <SystemCard system={system} keyboard={controls?.keyboard ?? null} onLaunch={actions.launch} onKeyboard={actions.keyboardLayout} />
+      <SystemCard system={system} keyboard={controls?.keyboard ?? null} accessories={accessories} onLaunch={actions.launch} onKeyboard={actions.keyboardLayout} />
     </div>
   )
 }
@@ -241,11 +244,12 @@ const SHORTCUTS: { target: LaunchTarget; title: string; icon: ReactNode }[] = [
 interface SystemCardProps {
   system: SystemStats | null
   keyboard: KeyboardState | null
+  accessories: Accessory[]
   onLaunch: (target: LaunchTarget) => void
   onKeyboard: (id: string) => void
 }
 
-function SystemCard({ system, keyboard, onLaunch, onKeyboard }: SystemCardProps) {
+function SystemCard({ system, keyboard, accessories, onLaunch, onKeyboard }: SystemCardProps) {
   const s = system
   const gpu = s?.gpu
   const bat = s?.battery
@@ -276,6 +280,7 @@ function SystemCard({ system, keyboard, onLaunch, onKeyboard }: SystemCardProps)
           value={bat ? `${bat.pct}%${bat.charging ? ' · carregando' : bat.plugged ? ' · na tomada' : ''}` : s ? 'sem bateria' : '–'}
         />
       </div>
+      <AccessoryRow devices={accessories} />
       <div className="flex justify-between gap-1">
         <KeyboardChip keyboard={keyboard} onPick={onKeyboard} />
         {SHORTCUTS.map((sc) => (

@@ -201,7 +201,75 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
   - Primeira abertura depois de iniciar ainda monta o painel (~40 ms); as seguintes ~10 ms
 - Bateria do mouse genérico 2.4 GHz (`3839:6856`): o layout de relatórios parece o do protocolo Sinowealth (libratbag), mas o comando de leitura `0x01` não teve eco → protocolo não confirmado, sem nível de bateria; aparece como "conectado" (seção H)
 
+## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
+Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit.
+
+**I. Notch no lugar da barra de tarefas**
+- Barra do Windows some **só enquanto o notch está aberto** (fechou ou caiu, ela volta); devolve o espaço da tela aos apps; monitor externo junto
+- Posição "barra": ilha centralizada na base, alguns px acima da borda, abre para cima
+- Botões para Iniciar, notificações (Win+N) e configurações rápidas (Win+A)
+- Aceite: dá para trabalhar um dia sem a barra do Windows; fechar o notch traz a barra de volta na hora
+
+**J. Segundo plano e inicialização**
+- Lista do que abre com o Windows (Run do usuário, pasta Inicializar, apps da Store, serviços que não são da Microsoft) e do que está rodando, com RAM/CPU
+- Sem admin: ligar/desligar a inicialização e encerrar agora; o resto aparece só para leitura ("precisa de admin")
+- Investigar os ícones da bandeja (Tailscale, Discord...) pela acessibilidade da barra escondida
+- Aceite: tirar um app do boot pelo notch e conferir em Configurações → Apps → Inicialização
+
+**K. Perguntas do Claude que não chegam no notch**
+- Reproduzir no app desktop do Claude e ver no `hook.log` se os hooks rodam; se não, ler a pergunta e os botões pela acessibilidade da janela
+- Pergunta escrita como texto (sem AskUserQuestion): mostrar a partir do `Stop`
+- Aceite: a pergunta aparece no notch e responder por lá funciona sem focar a janela
+
+**L. Fila direcionada**
+- Cada item com sessão de destino (qualquer uma ou uma específica)
+- Quando a sessão vai parar, o hook `Stop` devolve o próximo item dela e o Claude continua sozinho; sessão já parada continua com "Copiar e ir"
+- Aceite: sessão A emenda o item dela; sessão B não é afetada
+
+**M. Mascote**
+- Nome (opções: Byte, Cache, Neko, Pixel, Kern)
+- Óculos trabalhando; fone com agente rodando + música; sombras = sessões em paralelo; cansado perto do limite e bravo quando acaba; mouse na mão quando um agente usa o computador (pelo nome da ferramenta no hook)
+- Conferir se a status line do Claude Code informa o % do limite
+
+**N. Bluetooth, Docker e ambientes do trabalho**
+- Bluetooth: pareados/conectados e bateria do Windows (também resolve mouse genérico com Bluetooth); conectar/desconectar se der sem admin
+- Docker: containers e imagens pelo `docker` (start/stop/restart, logs num terminal), só com a tela aberta
+- Ambientes do trabalho: configuração só na máquina (`%LOCALAPPDATA%`), nada no repositório
+- Bateria de mouse genérico 2.4 GHz: depende do modelo
+
+**O. Agenda dupla, alertas e central de avisos**
+- Várias agendas com nome e cor; agenda da empresa conforme o serviço (Google iCal, Outlook publicado ou Outlook instalado)
+- Aviso 10 e 2 min antes com "Entrar na call" (só links de Meet, Teams e Zoom)
+- Central de avisos única (origem, prioridade, ações), pronta para e-mails depois
+
+**P. Multi-monitor completo**
+- Notch em qualquer monitor e canto, salvo por monitor; escala de cada tela; bordas laterais (notch vertical) por último
+
+**Q. Base do chat de IA**
+- Espaço na interface + "contexto do dia" (agenda + avisos); chat depois, pelo `claude -p`
+
+## Orquestração multiagente (03/12/2026)
+A sessão principal é o **orquestrador**: divide as fases em ondas, solta um agente por fase num **worktree** próprio, junta o resultado na `main`, testa no notch real e pede o teste do Gustavo. Agentes **não** commitam, não reiniciam o notch real e não mexem no sistema.
+
+**Ondas** (fases da mesma onda mexem em partes diferentes e rodam juntas)
+| Onda | Fases | Por que juntas | Depende de |
+| :--- | :--- | :--- | :--- |
+| 1 | I (barra), J (segundo plano), L (fila direcionada), N1 (Bluetooth + Docker) | módulos novos, arquivos próprios | — |
+| 2 | M (mascote), P (multi-monitor) | M usa o hook da L; P usa a posição da I | onda 1 |
+| 3 | K (perguntas do Claude **desktop**), O (várias agendas, qualquer serviço) | respondido em 03/12 | — |
+| depois | N2 (ambientes do trabalho: o Workspace Manager é um app; Gustavo anota como funciona) | falta a descrição | Gustavo |
+| 4 | Q (base do chat) | usa a central de avisos da O | O |
+
+**Regras para cada agente**
+- Ler `CLAUDE.md` (lições: SAC, PowerShell 5.1, BOM UTF-8, C# 5, ComImport por CLSID, `Get-NetAdapter` trava) e este arquivo
+- Código novo em arquivo próprio: host em `notch2/host/<modulo>.cs` + `notch2/host/<modulo>.ps1` (carregado com `.` pelo `notch2.ps1`), interface em `components/`, `hooks/`, `lib/` novos. No `notch2.ps1`, `notch.tsx`, `bridge.ts` e `device.ts` só o mínimo (carregar o módulo, rotear mensagens, ligar no `ready`/`Closed`)
+- Não editar `LOG.md`, `NOTCH2.md`, `CLAUDE.md`, `README.md` (o orquestrador escreve na integração)
+- Testes no worktree: `npm ci` + `npm run build` + `npm run lint` em `notch2/ui`; sintaxe do host com o parser; C# novo testado num PowerShell 5.1 separado com os tipos do host carregados antes; preview headless com `NOTCH_DIST` e `PREVIEW_SLOT` próprios; `hook.js` testado com `LOCALAPPDATA` trocado
+- Nada que mexa na tela ou no sistema de verdade (esconder barra, inicialização, Bluetooth, containers): só leitura ou simulação; o teste real é do orquestrador depois de juntar
+- Entrega: lista de arquivos, o que testou e o que ficou para o teste real
+
 ## Próximos passos
+- **Bug Modo Jogo + CS2 (02/12, investigar por último):** no CS, o primeiro clique dentro do jogo fez ele sair (perder o foco/minimizar) e vieram problemas estranhos; fechar o notch normalizou. Suspeitas: janela do notch (ou aviso) pegando foco/ficando por cima da tela cheia
 - Testar o FPS numa partida real de CS2 (em casa, no cabo) e conferir que o resumo aparece ao sair
 
 ### Pendentes do ThinkPad (03/12/2026)

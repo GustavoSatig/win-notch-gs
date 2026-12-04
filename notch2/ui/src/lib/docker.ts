@@ -14,6 +14,8 @@ export interface DockerContainer {
   ports: string
   /** "2 weeks ago" */
   created: string
+  /** projeto do compose (rótulo com.docker.compose.project); null = container avulso */
+  project: string | null
 }
 
 export interface DockerImage {
@@ -133,3 +135,37 @@ export function stateColor(state: string) {
 // Rodando primeiro, depois pelo nome
 export const sortContainers = (list: DockerContainer[]) =>
   [...list].sort((a, b) => Number(b.state === 'running') - Number(a.state === 'running') || a.name.localeCompare(b.name))
+
+export interface ProjectGroup {
+  /** nome do projeto do compose; null = containers avulsos */
+  project: string | null
+  containers: DockerContainer[]
+  running: number
+}
+
+// Um grupo por projeto do compose (com algum rodando primeiro, depois pelo nome); os avulsos ficam no fim
+export function groupByProject(list: DockerContainer[]): ProjectGroup[] {
+  const byName = new Map<string | null, DockerContainer[]>()
+  for (const c of list) {
+    const key = c.project || null
+    byName.set(key, [...(byName.get(key) ?? []), c])
+  }
+  const groups = [...byName].map(([project, containers]) => ({ project, containers: sortContainers(containers), running: containers.filter((c) => c.state === 'running').length }))
+  return groups.sort((a, b) => Number(a.project === null) - Number(b.project === null) || Number(b.running > 0) - Number(a.running > 0) || (a.project ?? '').localeCompare(b.project ?? ''))
+}
+
+const PROJECT_ACTION_STATES: Record<ContainerAction, string[]> = {
+  start: ['exited', 'created'],
+  stop: ['running', 'restarting', 'paused'],
+  restart: ['running', 'restarting'],
+}
+
+// Containers do grupo que a ação atinge (o mesmo critério do host): iniciar = parados; parar = os de pé; reiniciar = os rodando
+export const projectTargets = (group: ProjectGroup, action: ContainerAction) => group.containers.filter((c) => PROJECT_ACTION_STATES[action].includes(c.state))
+
+// Nome curto dentro do grupo: "lectio-db-1" no projeto "lectio" vira "db-1"
+export function shortName(name: string, project: string | null) {
+  if (!project || name.length <= project.length + 1 || !name.startsWith(project)) return name
+  const separator = name[project.length]
+  return separator === '-' || separator === '_' ? name.slice(project.length + 1) : name
+}

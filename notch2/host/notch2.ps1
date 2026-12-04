@@ -1140,17 +1140,22 @@ function Get-WifiDetails {
     @{ ssid = $fields['SSID']; signal = $(if ($signal) { [int]$signal.TrimEnd('%') } else { $null }); band = $band }
 }
 
-# Redes salvas no Windows (perfis do netsh)
+# Redes salvas no Windows: pela API (wifi.ps1); o netsh fica de reserva
 function Get-WifiProfiles {
+    $names = Read-WifiProfiles
+    if ($null -ne $names) { return ,@($names) }
     @(netsh wlan show profiles | ForEach-Object { if ($_ -match '^\s{4}\S.*?\s+:\s(.+)$') { $matches[1].Trim() } })
 }
 
-# Redes por perto (última busca do Windows), com o melhor sinal de cada uma; redes ocultas ficam de fora
+# Redes por perto (última busca do Windows), com o melhor sinal e a segurança de cada uma; redes ocultas ficam de fora.
+# Pela API (wifi.ps1); o netsh fica de reserva (sem segurança: só as salvas conectam, as novas abrem a lista do Windows)
 function Get-WifiNearby {
+    $found = Read-WifiNearby
+    if ($null -ne $found) { return ,@($found) }
     $list = @(); $current = $null
     foreach ($line in (netsh wlan show networks mode=bssid)) {
         if ($line -match '^SSID \d+ : (.*)$') {
-            $current = @{ ssid = $matches[1].Trim(); signal = 0 }
+            $current = @{ ssid = $matches[1].Trim(); signal = 0; security = 'other'; connectable = $false; profile = $null }
             if ($current.ssid) { $list += $current }
         } elseif ($current -and $line -match ':\s(\d+)%\s*$') {
             $current.signal = [math]::Max($current.signal, [int]$matches[1])
@@ -1201,8 +1206,10 @@ function Send-Network([switch]$Lists) {
         }
         tailscale = @{ installed = [bool]$ts; connected = [bool]($ts -and $ts.connected -and $ts.ip -like '100.*'); ip = $(if ($ts -and $ts.ip -like '100.*') { $ts.ip } else { $null }) }
         ping      = @{ internet = $script:pingMs.internet; router = $script:pingMs.router }
-        nearby    = @($script:wifiNearby | ForEach-Object { @{ ssid = $_.ssid; signal = $_.signal; saved = ($script:wifiProfiles -contains $_.ssid) } })
+        nearby    = @($script:wifiNearby | ForEach-Object { @{ ssid = $_.ssid; signal = $_.signal; saved = [bool]($_.profile -or ($script:wifiProfiles -contains $_.ssid)); security = $_.security; connectable = [bool]$_.connectable } })
         saved     = @($script:wifiProfiles)
+        scanError = $script:wifiScanError
+        scanning  = [bool]$script:wifiScanning
     }
 }
 
@@ -1225,14 +1232,22 @@ function Set-NetWatch([bool]$on) {
     $netTimer.Start(); $netSoon.Start()
 }
 
-# Conectar numa rede salva (o nome tem que estar na lista do Windows; nada de comando livre)
+# Conectar numa rede salva (o nome tem que estar na lista do Windows; nada de comando livre).
+# Pela API (wifi.ps1); se ela recusar, o netsh tenta
 function Connect-Wifi([string]$name) {
-    if (-not ($script:wifiProfiles -contains $name) -or $name.Contains('"')) { return }
-    try {
-        $psi = New-Object System.Diagnostics.ProcessStartInfo 'netsh.exe', "wlan connect name=`"$name`""
-        $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
-        [void][System.Diagnostics.Process]::Start($psi)
-    } catch { Write-NotchLog "Wi-Fi ($name): $_" }
+    $saved = Resolve-WifiProfile $name
+    if (-not $saved) { return }
+    $done = $false
+    if (Test-WifiApi) {
+        try { $done = ([Notch2.Wifi.Wlan]::Connect($saved, $false) -eq 0) } catch { Write-NotchLog "Wi-Fi (conectar): $($_.Exception.GetType().Name)" }
+    }
+    if (-not $done -and -not $saved.Contains('"')) {
+        try {
+            $psi = New-Object System.Diagnostics.ProcessStartInfo 'netsh.exe', "wlan connect name=`"$saved`""
+            $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+            [void][System.Diagnostics.Process]::Start($psi)
+        } catch { Write-NotchLog "Wi-Fi ($saved): $_" }
+    }
     $netSoon.Interval = [TimeSpan]::FromSeconds(3); $netSoon.Stop(); $netSoon.Start()
 }
 

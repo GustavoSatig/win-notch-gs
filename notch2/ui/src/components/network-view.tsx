@@ -1,10 +1,15 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   Check,
   ChevronLeft,
   EthernetPort,
   ExternalLink,
+  EyeOff,
   LoaderCircle,
+  Lock,
+  MapPinOff,
+  RefreshCw,
+  Trash2,
   TriangleAlert,
   Waypoints,
   Wifi,
@@ -14,18 +19,36 @@ import {
   WifiZero,
 } from 'lucide-react'
 import { Switch } from './option-row'
+import { WifiJoinForm } from './wifi-join-form'
 import { useNetwork } from '../hooks/use-network'
-import { cableMaxSpeed, formatSpeed, pingColor, type NetworkState } from '../lib/network'
+import { cableMaxSpeed, formatSpeed, joinErrorText, pingColor, SECURITY_LABEL, type NearbyNetwork, type NetworkState } from '../lib/network'
 import type { DeviceActions } from './device-panel'
 
 interface NetworkViewProps {
   actions: DeviceActions
   onBack: () => void
+  /** campo de texto em uso: segura o painel aberto */
+  onTyping: (typing: boolean) => void
 }
 
-// Tela "Rede": cabo, Wi-Fi, Tailscale e ping à esquerda; redes Wi-Fi para trocar com um clique à direita
-export function NetworkView({ actions, onBack }: NetworkViewProps) {
-  const { state, connecting, connect } = useNetwork()
+// Lado direito: lista de redes, formulário de uma rede nova ou formulário de rede oculta
+type WifiMode = { kind: 'list' } | { kind: 'join'; ssid: string } | { kind: 'hidden' }
+
+// Tela "Rede": cabo, Wi-Fi, Tailscale e ping à esquerda; redes Wi-Fi (buscar, entrar com senha, oculta, esquecer) à direita
+export function NetworkView({ actions, onBack, onTyping }: NetworkViewProps) {
+  const { state, connecting, connect, scanning, scan, join, forget, joinResult, clearJoinResult } = useNetwork()
+  const [pickedMode, setMode] = useState<WifiMode>({ kind: 'list' })
+  const toList = () => {
+    clearJoinResult()
+    setMode({ kind: 'list' })
+  }
+
+  // Entrou na rede: o formulário fecha sozinho (o resultado some quando se abre outro formulário)
+  const mode: WifiMode = joinResult?.ok ? { kind: 'list' } : pickedMode
+
+  const joinTarget = mode.kind === 'join' ? (state?.nearby.find((n) => n.ssid === mode.ssid) ?? null) : null
+  const formBusy = Boolean(connecting) && (mode.kind === 'hidden' || connecting === (mode.kind === 'join' ? mode.ssid : null))
+  const formError = joinResult && !joinResult.ok && (mode.kind === 'hidden' || (mode.kind === 'join' && joinResult.ssid === mode.ssid)) ? joinErrorText(joinResult.reason) : null
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -47,39 +70,107 @@ export function NetworkView({ actions, onBack }: NetworkViewProps) {
         </section>
 
         <section className="card flex min-h-0 min-w-0 flex-col py-3">
-          <p className="mb-1 flex h-5 items-center justify-between px-1 text-[11.5px] font-semibold text-white/60">
-            Redes Wi-Fi
-            <button
-              type="button"
-              onClick={() => actions.launch('wifi')}
-              title="Abrir a lista de redes do Windows (rede nova, com senha)"
-              className="flex h-5 items-center gap-1 rounded-full px-2 text-[10.5px] font-semibold text-white/50 transition hover:bg-white/10 hover:text-white"
-            >
-              Windows
-              <ExternalLink size={11} />
-            </button>
-          </p>
-          <div className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
-            {!state ? (
-              <Loading />
-            ) : !state.wifi.on ? (
-              <div className="flex flex-col items-start gap-2 px-1.5 py-1">
-                <p className="text-[11.5px] text-white/40">O Wi-Fi está desligado.</p>
-                <button
-                  type="button"
-                  onClick={() => actions.radio('wifi', true)}
-                  className="flex h-7 items-center gap-1.5 rounded-full bg-white/90 px-3 text-[12px] font-semibold text-black transition hover:bg-white active:scale-95"
-                >
-                  <Wifi size={13} />
-                  Ligar o Wi-Fi
-                </button>
+          {mode.kind !== 'list' && state ? (
+            <WifiJoinForm
+              key={mode.kind === 'join' ? mode.ssid : 'hidden'}
+              network={mode.kind === 'join' ? joinTarget : null}
+              busy={formBusy}
+              error={formError}
+              onTyping={onTyping}
+              onSubmit={join}
+              onBack={toList}
+            />
+          ) : (
+            <>
+              <p className="mb-1 flex h-5 items-center justify-between gap-1 px-1 text-[11.5px] font-semibold text-white/60">
+                <span className="truncate">Redes Wi-Fi</span>
+                <span className="flex shrink-0 items-center gap-0.5">
+                  <HeaderButton title="Buscar redes agora" onClick={scan} disabled={scanning || !state?.wifi.on}>
+                    <RefreshCw size={11} className={scanning ? 'animate-spin' : ''} />
+                    Buscar
+                  </HeaderButton>
+                  <HeaderButton title="Entrar numa rede oculta (que não aparece na lista)" onClick={() => {
+                      clearJoinResult()
+                      setMode({ kind: 'hidden' })
+                    }} disabled={!state?.wifi.on}>
+                    <EyeOff size={11} />
+                    Oculta
+                  </HeaderButton>
+                  <HeaderButton title="Abrir a lista de redes do Windows (rede corporativa e outros casos)" onClick={() => actions.launch('wifi')}>
+                    Windows
+                    <ExternalLink size={11} />
+                  </HeaderButton>
+                </span>
+              </p>
+              <div className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
+                {!state ? (
+                  <Loading />
+                ) : !state.wifi.on ? (
+                  <div className="flex flex-col items-start gap-2 px-1.5 py-1">
+                    <p className="text-[11.5px] text-white/40">O Wi-Fi está desligado.</p>
+                    <button
+                      type="button"
+                      onClick={() => actions.radio('wifi', true)}
+                      className="flex h-7 items-center gap-1.5 rounded-full bg-white/90 px-3 text-[12px] font-semibold text-black transition hover:bg-white active:scale-95"
+                    >
+                      <Wifi size={13} />
+                      Ligar o Wi-Fi
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {state.scanError === 'location' && <LocationNotice onOpen={() => actions.launch('location')} />}
+                    <WifiList
+                      state={state}
+                      connecting={connecting}
+                      onConnect={connect}
+                      onJoin={(ssid) => {
+                        clearJoinResult()
+                        setMode({ kind: 'join', ssid })
+                      }}
+                      onForget={forget}
+                      onOpenWindows={() => actions.launch('wifi')}
+                    />
+                  </>
+                )}
               </div>
-            ) : (
-              <WifiList state={state} connecting={connecting} onConnect={connect} onOpenWindows={() => actions.launch('wifi')} />
-            )}
-          </div>
+            </>
+          )}
         </section>
       </div>
+    </div>
+  )
+}
+
+function HeaderButton({ title, onClick, disabled, children }: { title: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      title={title}
+      onClick={onClick}
+      disabled={disabled}
+      className="flex h-5 items-center gap-1 rounded-full px-1.5 text-[10.5px] font-semibold text-white/50 transition enabled:hover:bg-white/10 enabled:hover:text-white disabled:opacity-40"
+    >
+      {children}
+    </button>
+  )
+}
+
+// Windows com a Localização desligada não deixa nenhum app ver as redes
+function LocationNotice({ onOpen }: { onOpen: () => void }) {
+  return (
+    <div className="mb-1 flex flex-col items-start gap-1.5 rounded-xl bg-amber-300/[0.08] px-2 py-1.5">
+      <p className="flex gap-1.5 text-[11px] leading-snug text-amber-200/90">
+        <MapPinOff size={13} className="mt-px shrink-0" />O Windows está com a Localização desligada e por isso não deixa o notch ver as redes por perto.
+      </p>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex h-6 items-center gap-1.5 rounded-full bg-white/90 px-2.5 text-[11.5px] font-semibold text-black transition hover:bg-white active:scale-95"
+      >
+        Abrir ajustes de localização
+        <ExternalLink size={11} />
+      </button>
     </div>
   )
 }
@@ -213,55 +304,108 @@ function Ping({ label, ms }: { label: string; ms: number | null }) {
   )
 }
 
-// Redes por perto (salvas conectam com um clique; novas abrem a lista do Windows); sem busca recente: as salvas
+type Row = { ssid: string; signal: number | null; saved: boolean; security: NearbyNetwork['security'] | null; connectable: boolean }
+
+const FORGET_CONFIRM_MS = 4000
+
+// Redes por perto: salvas conectam com um clique; novas conectáveis abrem o formulário (senha); as demais abrem a lista do Windows.
+// Sem busca recente: as salvas
 function WifiList({
   state,
   connecting,
   onConnect,
+  onJoin,
+  onForget,
   onOpenWindows,
 }: {
   state: NetworkState
   connecting: string | null
   onConnect: (name: string) => void
+  onJoin: (ssid: string) => void
+  onForget: (ssid: string) => void
   onOpenWindows: () => void
 }) {
+  const [confirming, setConfirming] = useState<string | null>(null)
+  useEffect(() => {
+    if (!confirming) return
+    const timer = window.setTimeout(() => setConfirming(null), FORGET_CONFIRM_MS)
+    return () => window.clearTimeout(timer)
+  }, [confirming])
+
   const current = state.wifi.connected ? state.wifi.ssid : null
-  const list = state.nearby.length ? state.nearby : state.saved.map((ssid) => ({ ssid, signal: null as number | null, saved: true }))
-  if (!list.length) return <p className="px-1.5 py-1 text-[11.5px] text-white/40">Nenhuma rede por perto.</p>
+  const fallback = !state.nearby.length
+  const list: Row[] = fallback ? state.saved.map((ssid) => ({ ssid, signal: null, saved: true, security: null, connectable: false })) : state.nearby
+  if (!list.length) return <p className="px-1.5 py-1 text-[11.5px] text-white/40">{state.scanning ? 'Buscando redes…' : 'Nenhuma rede por perto.'}</p>
 
   return (
     <>
-      {!state.nearby.length && <p className="px-1.5 pb-1 text-[10.5px] text-white/35">Sem busca recente: mostrando as redes salvas.</p>}
+      {fallback && !state.scanError && <p className="px-1.5 pb-1 text-[10.5px] text-white/50">Sem busca recente: mostrando as redes salvas. Toque em Buscar.</p>}
       {list.map((n) => {
         const isCurrent = n.ssid === current
         const isConnecting = n.ssid === connecting
+        const locked = n.security !== null && n.security !== 'open'
+        const newAndConnectable = !n.saved && n.connectable
+        const title = isCurrent
+          ? 'Conectado'
+          : n.saved
+            ? `Conectar em ${n.ssid}`
+            : newAndConnectable
+              ? `${n.ssid}: rede nova (${n.security ? SECURITY_LABEL[n.security] : ''}), abre o formulário`
+              : `${n.ssid}: precisa da lista do Windows`
         return (
-          <button
-            key={n.ssid}
-            type="button"
-            disabled={isCurrent || Boolean(connecting)}
-            onClick={() => (n.saved ? onConnect(n.ssid) : onOpenWindows())}
-            title={isCurrent ? 'Conectado' : n.saved ? `Conectar em ${n.ssid}` : `${n.ssid}: rede nova, abre a lista do Windows para pôr a senha`}
-            className={`flex w-full items-center gap-2.5 rounded-xl px-1.5 py-[5px] text-left transition disabled:cursor-default ${
-              isCurrent ? 'bg-white/[0.09]' : 'enabled:hover:bg-white/[0.05]'
-            }`}
-          >
-            <span className={`grid size-5 shrink-0 place-items-center ${isCurrent ? 'text-white' : 'text-white/45'}`}>
-              <SignalIcon signal={n.signal} size={14} />
-            </span>
-            <span className={`min-w-0 flex-1 truncate text-[12px] font-medium ${isCurrent ? 'text-white' : 'text-white/75'}`}>{n.ssid}</span>
-            {isConnecting ? (
-              <span className="flex shrink-0 items-center gap-1 text-[10.5px] text-white/50">
-                <LoaderCircle size={12} className="animate-spin" /> Conectando…
+          <div key={n.ssid} className={`group flex items-center rounded-xl transition ${isCurrent ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]'}`}>
+            <button
+              type="button"
+              disabled={isCurrent || Boolean(connecting)}
+              onClick={() => (n.saved ? onConnect(n.ssid) : newAndConnectable ? onJoin(n.ssid) : onOpenWindows())}
+              title={title}
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1.5 py-[5px] text-left focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none disabled:cursor-default"
+            >
+              <span className={`grid size-5 shrink-0 place-items-center ${isCurrent ? 'text-white' : 'text-white/45'}`}>
+                <SignalIcon signal={n.signal} size={14} />
               </span>
-            ) : isCurrent ? (
-              <Check size={14} className="shrink-0 text-emerald-400" />
-            ) : n.saved ? (
-              <span className="shrink-0 text-[10.5px] text-white/30">{n.signal !== null ? `${n.signal}%` : 'salva'}</span>
-            ) : (
-              <ExternalLink size={12} className="shrink-0 text-white/30" />
-            )}
-          </button>
+              <span className={`min-w-0 flex-1 truncate text-[12px] font-medium ${isCurrent ? 'text-white' : 'text-white/75'}`}>{n.ssid}</span>
+              {locked && <Lock size={11} className="shrink-0 text-white/35" aria-label="Rede protegida" />}
+              {isConnecting ? (
+                <span className="flex shrink-0 items-center gap-1 text-[10.5px] text-white/50">
+                  <LoaderCircle size={12} className="animate-spin" /> Conectando…
+                </span>
+              ) : isCurrent ? (
+                <Check size={14} className="shrink-0 text-emerald-400" />
+              ) : n.saved ? (
+                <span className="shrink-0 text-[10.5px] text-white/40">{n.signal !== null ? `${n.signal}%` : 'salva'}</span>
+              ) : newAndConnectable ? (
+                <span className="shrink-0 text-[10.5px] text-white/40">{n.signal}%</span>
+              ) : (
+                <ExternalLink size={12} className="shrink-0 text-white/30" />
+              )}
+            </button>
+            {n.saved &&
+              !isConnecting &&
+              (confirming === n.ssid ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirming(null)
+                    onForget(n.ssid)
+                  }}
+                  title={`Apagar a rede ${n.ssid} do Windows (a senha salva some)`}
+                  className="mr-1 h-6 shrink-0 rounded-full bg-rose-500/20 px-2.5 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/30"
+                >
+                  Esquecer?
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirming(n.ssid)}
+                  title={`Esquecer ${n.ssid}`}
+                  aria-label={`Esquecer ${n.ssid}`}
+                  className="mr-1 grid size-6 shrink-0 place-items-center rounded-full text-white/30 transition hover:bg-white/10 hover:text-rose-200 focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none"
+                >
+                  <Trash2 size={12} />
+                </button>
+              ))}
+          </div>
         )
       })}
     </>

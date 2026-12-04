@@ -822,7 +822,7 @@ export function Notch() {
                   ) : activeTab === 'agents' ? (
                     <AgentsTab groups={agentGroups} sessions={sessions} now={now} onFocus={focusProject} />
                   ) : activeTab === 'device' ? (
-                    <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} />
+                    <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} onTyping={setTyping} />
                   ) : calendarOpen ? (
                     <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} onTyping={setTyping} />
                   ) : (

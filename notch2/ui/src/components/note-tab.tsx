@@ -10,22 +10,26 @@ import { useDockerInstalled } from '../hooks/use-docker'
 import type { DeviceControls, SystemStats } from '../lib/device'
 import type { Accessory } from '../lib/accessories'
 
+const noTyping = () => {}
+
 interface NoteTabProps {
   controls: DeviceControls | null
   system: SystemStats | null
   actions: DeviceActions
   images: ReadonlyMap<string, string>
   accessories: Accessory[]
+  /** campo de texto em uso (segura o painel aberto) */
+  onTyping?: (typing: boolean) => void
 }
 
 // Aba "Note": controles + sistema, as telas de som, rede, Bluetooth, Docker e segundo plano ou a config do Modo Jogo (volta ao normal quando o painel fecha)
-export function NoteTab({ controls, system, actions, images, accessories }: NoteTabProps) {
+export function NoteTab({ controls, system, actions, images, accessories, onTyping = noTyping }: NoteTabProps) {
   const [view, setView] = useState<'main' | 'game' | 'sound' | 'network' | 'bluetooth' | 'docker' | 'background'>('main')
   const hasDocker = useDockerInstalled()
   const back = () => setView('main')
   if (view === 'game') return <GameConfigView images={images} onBack={back} />
   if (view === 'sound') return <SoundView controls={controls} actions={actions} images={images} onBack={back} />
-  if (view === 'network') return <NetworkView actions={actions} onBack={back} />
+  if (view === 'network') return <NetworkView actions={actions} onBack={back} onTyping={onTyping} />
   if (view === 'background') return <BackgroundView onBack={back} />
   if (view === 'bluetooth') return <BluetoothView actions={actions} onBack={back} />
   if (view === 'docker') return <DockerView actions={actions} onBack={back} />

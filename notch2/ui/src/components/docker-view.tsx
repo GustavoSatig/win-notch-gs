@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { ChevronLeft, Container, ExternalLink, Globe, Layers, LoaderCircle, Play, RotateCw, ScrollText, Square } from 'lucide-react'
+import { Boxes, ChevronLeft, Container, ExternalLink, Globe, Layers, LoaderCircle, Play, RotateCw, ScrollText, Square } from 'lucide-react'
 import { useDocker } from '../hooks/use-docker'
-import { containerUrl, formatPorts, formatStatus, sortContainers, stateColor, translateAgo, type ContainerAction, type DockerContainer, type DockerState } from '../lib/docker'
+import { containerUrl, formatPorts, formatStatus, groupByProject, projectTargets, shortName, stateColor, translateAgo, type ContainerAction, type DockerContainer, type DockerState, type ProjectGroup } from '../lib/docker'
 import type { DeviceActions } from './device-panel'
 
 interface DockerViewProps {
@@ -9,10 +9,13 @@ interface DockerViewProps {
   onBack: () => void
 }
 
-// Tela "Docker": containers (iniciar, parar, reiniciar e logs num terminal) à esquerda e imagens à direita
+// Tela "Docker": containers agrupados por projeto do compose (iniciar, parar, reiniciar o projeto ou cada um, e logs num terminal) à esquerda e imagens à direita
 export function DockerView({ actions, onBack }: DockerViewProps) {
-  const { state, act, logs, open } = useDocker()
+  const { state, act, actProject, logs, open } = useDocker()
   const running = state?.containers.filter((c) => c.state === 'running').length ?? 0
+  const groups = groupByProject(state?.containers ?? [])
+  // Cabeçalho de grupo só quando existe algum projeto do compose (sem compose a lista fica como era)
+  const showHeaders = groups.some((g) => g.project !== null)
   const openDesktop = () => actions.launch('dockerDesktop')
 
   return (
@@ -74,8 +77,22 @@ export function DockerView({ actions, onBack }: DockerViewProps) {
               {state.containers.length === 0 ? (
                 <p className="px-1.5 py-1 text-[11.5px] text-white/40">Nenhum container.</p>
               ) : (
-                sortContainers(state.containers).map((c) => (
-                  <ContainerRow key={c.id} container={c} busy={state.busy.includes(c.id)} onAction={(a) => act(c.id, a)} onLogs={() => logs(c.id)} onOpen={(url) => open(c.id, url)} />
+                groups.map((group) => (
+                  <div key={group.project ?? '-'} className="mb-1 last:mb-0">
+                    {showHeaders && <ProjectHeader group={group} busy={group.containers.some((c) => state.busy.includes(c.id))} onAction={(a) => actProject(group, a)} />}
+                    {group.containers.map((c) => (
+                      <ContainerRow
+                        key={c.id}
+                        container={c}
+                        label={showHeaders ? shortName(c.name, group.project) : c.name}
+                        indent={showHeaders}
+                        busy={state.busy.includes(c.id)}
+                        onAction={(a) => act(c.id, a)}
+                        onLogs={() => logs(c.id)}
+                        onOpen={(url) => open(c.id, url)}
+                      />
+                    ))}
+                  </div>
                 ))
               )}
             </div>
@@ -142,8 +159,48 @@ function Notice({ title, text, detail, action }: { title: string; text: string; 
   )
 }
 
+const ACTION_LABEL: Record<ContainerAction, string> = { start: 'Iniciar', stop: 'Parar', restart: 'Reiniciar' }
+
+// Cabeçalho do projeto do compose: nome, "2/3 rodando" e iniciar / reiniciar / parar o projeto inteiro
+function ProjectHeader({ group, busy, onAction }: { group: ProjectGroup; busy: boolean; onAction: (a: ContainerAction) => void }) {
+  const name = group.project ?? 'Sem projeto'
+  const total = group.containers.length
+  const can = (a: ContainerAction) => group.project !== null && projectTargets(group, a).length > 0
+  return (
+    <div className="flex items-center gap-2 px-1.5 pt-1 pb-0.5" title={group.project ? `Projeto do compose: ${name}` : 'Containers que não são de um projeto do compose'}>
+      <span className="grid size-5 shrink-0 place-items-center text-white/40">
+        <Boxes size={13} />
+      </span>
+      <span className="min-w-0 truncate text-[11.5px] font-semibold text-white/70">{name}</span>
+      <span className={`shrink-0 text-[10.5px] tabular-nums ${group.running === total ? 'text-emerald-300/80' : 'text-white/40'}`}>
+        {group.running}/{total} rodando
+      </span>
+      <span className="flex-1" />
+      {group.project !== null &&
+        (busy ? (
+          <LoaderCircle size={13} className="mx-1.5 shrink-0 animate-spin text-white/50" />
+        ) : (
+          <span className="flex shrink-0 items-center gap-0.5">
+            {(['start', 'restart', 'stop'] as const).map(
+              (a) =>
+                can(a) && (
+                  <RowButton key={a} title={`${ACTION_LABEL[a]} o projeto ${name}`} onClick={() => onAction(a)}>
+                    {a === 'start' ? <Play size={12.5} /> : a === 'restart' ? <RotateCw size={12.5} /> : <Square size={11.5} />}
+                  </RowButton>
+                ),
+            )}
+          </span>
+        ))}
+    </div>
+  )
+}
+
 interface ContainerRowProps {
   container: DockerContainer
+  /** nome mostrado (dentro de um projeto, sem o prefixo dele) */
+  label: string
+  /** dentro de um grupo: entra um pouco */
+  indent: boolean
   busy: boolean
   onAction: (a: ContainerAction) => void
   onLogs: () => void
@@ -151,7 +208,7 @@ interface ContainerRowProps {
 }
 
 // Container: o card inteiro abre a URL no navegador (só com porta publicada no host); ícones para abrir, logs, iniciar, parar e reiniciar
-function ContainerRow({ container: c, busy, onAction, onLogs, onOpen }: ContainerRowProps) {
+function ContainerRow({ container: c, label, indent, busy, onAction, onLogs, onOpen }: ContainerRowProps) {
   const url = containerUrl(c.ports)
   const isRunning = c.state === 'running' || c.state === 'restarting' || c.state === 'paused'
   const ports = formatPorts(c.ports)
@@ -165,11 +222,11 @@ function ContainerRow({ container: c, busy, onAction, onLogs, onOpen }: Containe
         if (url && event.key === 'Enter') onOpen(url)
       }}
       title={url ? `${c.name}: clique para abrir ${url} no navegador` : c.name}
-      className={`group flex items-center gap-2.5 rounded-xl px-1.5 py-[5px] transition ${url ? 'cursor-pointer hover:bg-white/[0.05]' : ''}`}
+      className={`group flex items-center gap-2.5 rounded-xl py-[5px] pr-1.5 transition ${indent ? 'pl-4' : 'pl-1.5'} ${url ? 'cursor-pointer hover:bg-white/[0.05]' : ''}`}
     >
       <span className="size-2 shrink-0 rounded-full" style={{ background: stateColor(c.state), boxShadow: c.state === 'running' ? `0 0 6px ${stateColor(c.state)}` : undefined }} />
       <span className="min-w-0 flex-1">
-        <span className={`block truncate text-[12.5px] font-medium ${isRunning ? 'text-white' : 'text-white/60'}`}>{c.name}</span>
+        <span className={`block truncate text-[12.5px] font-medium ${isRunning ? 'text-white' : 'text-white/60'}`}>{label}</span>
         <span className="block truncate text-[10.5px] text-white/40" title={detail}>
           {detail}
         </span>

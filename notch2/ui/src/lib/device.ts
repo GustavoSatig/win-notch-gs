@@ -2,7 +2,7 @@
 
 export type AvellMode = 'Office' | 'Balance' | 'Turbo'
 export type RadioKind = 'wifi' | 'bluetooth'
-export type LaunchTarget = 'avell' | 'settings' | 'taskmgr' | 'snip' | 'lock' | 'wifi' | 'bluetooth' | 'dockerDesktop'
+export type LaunchTarget = 'avell' | 'settings' | 'taskmgr' | 'snip' | 'lock' | 'wifi' | 'bluetooth' | 'dockerDesktop' | 'location'
 /** Modo de energia do Windows (Configurações > Energia); 'custom' = plano que não é nenhum dos três */
 export type PowerMode = 'efficiency' | 'balanced' | 'performance'
 

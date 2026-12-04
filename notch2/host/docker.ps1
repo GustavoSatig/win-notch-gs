@@ -7,6 +7,7 @@ $DOCKER_MS           = 4000    # leitura com a tela aberta
 $DOCKER_IMAGES_EVERY = 4       # imagens: a cada 4 leituras (16 s)
 $DOCKER_TIMEOUT_MS   = 6000    # tempo máximo de cada comando de leitura
 $DOCKER_ACTION_MS    = 30000   # tempo máximo de start/stop/restart (stop espera o container sair)
+$DOCKER_PROJECT_MAX_MS = 90000  # tempo máximo de uma ação no projeto inteiro (um docker só, vários containers)
 $DOCKER_ACTIONS      = @('start', 'stop', 'restart')
 $DOCKER_DESKTOP      = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
 $WINDOWS_TERMINAL    = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\wt.exe'
@@ -22,7 +23,8 @@ $script:dockerImages  = @()
 $script:dockerPorts   = @{}     # id -> portas TCP publicadas no host (só elas podem ser abertas no navegador)
 $script:dockerVersion = $null
 $script:dockerBusy    = @{}     # id -> ação em andamento
-$script:dockerJobs    = @()     # ações em andamento: @{ id; task }
+$script:dockerJobs    = @()     # ações em andamento: @{ ids; action; name; task }
+$script:dockerList    = @()     # containers da última lista: @{ id; name; state; project } (base das ações do projeto)
 
 # docker.exe: pasta padrão do Docker Desktop ou o PATH
 function Find-Docker {
@@ -44,6 +46,32 @@ function Get-DockerHostPorts([string]$text) {
         if ($part.Trim() -match ':(\d+)(-\d+)?->\d+(-\d+)?/tcp$') { $port = [int]$matches[1]; if ($port -ge 1 -and $port -le 65535 -and $found -notcontains $port) { $found += $port } }
     }
     $found
+}
+
+# Projeto do compose de um container: rótulo com.docker.compose.project dentro de "Labels" ("a=1,b=2,..."); $null = fora do compose
+function Get-DockerProject([string]$labels) {
+    if ("$labels" -match '(?:^|,)com\.docker\.compose\.project=([^,]+)') { return $matches[1].Trim() }
+    $null
+}
+
+# Containers do "docker ps --format json" como a interface espera (inclui o projeto do compose)
+function ConvertFrom-DockerPs([string]$text) {
+    @(foreach ($c in (ConvertFrom-JsonLines $text)) {
+        $name = "$($c.Names)".Split(',')[0]
+        @{ id = "$($c.ID)"; name = $name; image = "$($c.Image)"; state = "$($c.State)"; status = "$($c.Status)"; ports = "$($c.Ports)"; created = "$($c.RunningFor)"; project = (Get-DockerProject "$($c.Labels)") }
+    })
+}
+
+# Ids de um projeto que a ação atinge: iniciar = parados; parar = os que estão de pé; reiniciar = os que estão rodando.
+# Só ids da lista (hexadecimais), nunca texto vindo da interface
+function Select-DockerProjectIds($containers, [string]$project, [string]$action) {
+    $states = switch ($action) {
+        'start'   { @('exited', 'created') }
+        'stop'    { @('running', 'restarting', 'paused') }
+        'restart' { @('running', 'restarting') }
+        default   { @() }
+    }
+    @($containers | Where-Object { $_.project -and $_.project -ceq $project -and $states -contains $_.state -and $_.id -match '^[0-9a-f]{12,64}$' } | ForEach-Object { $_.id } | Select-Object -Unique)
 }
 
 # Linhas JSON do docker (uma por item); linha que não é JSON fica de fora
@@ -87,14 +115,11 @@ function Complete-DockerRead {
     $r = $task.Result
     $ids = @{}
     $hostPorts = @{}
-    $containers = @(foreach ($c in (ConvertFrom-JsonLines $r.Containers)) {
-        $name = "$($c.Names)".Split(',')[0]
-        $ids["$($c.ID)"] = $name
-        $hostPorts["$($c.ID)"] = @(Get-DockerHostPorts "$($c.Ports)")
-        @{ id = "$($c.ID)"; name = $name; image = "$($c.Image)"; state = "$($c.State)"; status = "$($c.Status)"; ports = "$($c.Ports)"; created = "$($c.RunningFor)" }
-    })
+    $containers = @(ConvertFrom-DockerPs $r.Containers)
+    foreach ($c in $containers) { $ids[$c.id] = $c.name; $hostPorts[$c.id] = @(Get-DockerHostPorts $c.ports) }
     if ($r.Running) {
         $script:dockerIds = $ids
+        $script:dockerList = $containers
         $script:dockerPorts = $hostPorts
         if ($null -ne $r.Images) {
             $script:dockerImages = @(foreach ($i in (ConvertFrom-JsonLines $r.Images)) {
@@ -102,7 +127,7 @@ function Complete-DockerRead {
             })
         }
         if ($r.Version) { $script:dockerVersion = $r.Version }
-    } else { $script:dockerIds = @{}; $script:dockerPorts = @{}; $script:dockerImages = @() }
+    } else { $script:dockerIds = @{}; $script:dockerList = @(); $script:dockerPorts = @{}; $script:dockerImages = @() }
     $script:dockerState = @{ running = $r.Running; timedOut = $r.TimedOut; error = $(if ($r.Error) { $r.Error } else { $null }); containers = $containers }
     Send-Docker
 }
@@ -115,7 +140,7 @@ $dockerPoll.Add_Tick({
         $finished = $false
         foreach ($j in $script:dockerJobs) {
             if (-not $j.task.IsCompleted) { $pending += $j; continue }
-            $script:dockerBusy.Remove($j.id)
+            foreach ($jobId in $j.ids) { $script:dockerBusy.Remove($jobId) }
             $finished = $true
             $res = if ($j.task.IsFaulted) { $null } else { $j.task.Result }
             if (-not $res -or $res.TimedOut -or $res.Code -ne 0) { Write-NotchLog "Docker: '$($j.action)' em $($j.name) falhou ($(if ($res) { "$($res.Err)".Trim() } else { 'erro' }))" }
@@ -150,10 +175,25 @@ function Invoke-DockerContainer([string]$id, [string]$action) {
     if ($id -notmatch '^[0-9a-f]{12,64}$') { return }
     try {
         $task = [Notch2.Docker.Cli]::RunAsync($script:dockerExe, "$action $id", $DOCKER_ACTION_MS)
-        $script:dockerJobs += @{ id = $id; action = $action; name = $script:dockerIds[$id]; task = $task }
+        $script:dockerJobs += @{ ids = @($id); action = $action; name = $script:dockerIds[$id]; task = $task }
         $script:dockerBusy[$id] = $action
         $dockerPoll.Start()
     } catch { Write-NotchLog "Docker ($action): $_" }
+    Send-Docker
+}
+
+# start / stop / restart de um projeto do compose inteiro: um docker só com os ids da lista, com tempo máximo
+function Invoke-DockerProject([string]$project, [string]$action) {
+    if (-not $script:dockerExe -or $action -notin $DOCKER_ACTIONS -or -not $project) { return }
+    $ids = @(Select-DockerProjectIds $script:dockerList $project $action | Where-Object { $script:dockerIds.ContainsKey($_) -and -not $script:dockerBusy.ContainsKey($_) })
+    if (-not $ids.Count) { return }
+    try {
+        $timeout = [math]::Min($DOCKER_PROJECT_MAX_MS, $DOCKER_ACTION_MS + ($ids.Count - 1) * 10000)
+        $task = [Notch2.Docker.Cli]::RunAsync($script:dockerExe, "$action $($ids -join ' ')", $timeout)
+        $script:dockerJobs += @{ ids = $ids; action = $action; name = "projeto $project"; task = $task }
+        foreach ($id in $ids) { $script:dockerBusy[$id] = $action }
+        $dockerPoll.Start()
+    } catch { Write-NotchLog "Docker (projeto $action): $_" }
     Send-Docker
 }
 
@@ -183,6 +223,7 @@ function Invoke-DockerAction($msg) {
         'dockerCheck'  { Send-DockerInstalled }
         'dockerWatch'  { Set-DockerWatch ([bool]$msg.on) }
         'dockerAction' { Invoke-DockerContainer ([string]$msg.id) ([string]$msg.action) }
+        'dockerProject' { Invoke-DockerProject ([string]$msg.project) ([string]$msg.action) }
         'dockerLogs'   { Open-DockerLogs ([string]$msg.id) }
     }
 }

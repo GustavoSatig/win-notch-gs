@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
-import type { ContainerAction, DockerState } from '../lib/docker'
+import { projectTargets, type ContainerAction, type DockerState, type ProjectGroup } from '../lib/docker'
 
 // Docker instalado? (a entrada da aba Note só aparece se tiver docker.exe)
 export function useDockerInstalled() {
@@ -44,9 +44,16 @@ export function useDocker() {
     setState((s) => s && { ...s, busy: s.busy.includes(id) ? s.busy : [...s.busy, id] })
     send({ type: 'dockerAction', id, action })
   }, [])
+  // Projeto do compose inteiro: marca os containers que a ação atinge como ocupados; o host confirma
+  const actProject = useCallback((group: ProjectGroup, action: ContainerAction) => {
+    const ids = projectTargets(group, action).map((c) => c.id)
+    if (!group.project || !ids.length) return
+    setState((s) => s && { ...s, busy: [...new Set([...s.busy, ...ids])] })
+    send({ type: 'dockerProject', project: group.project, action })
+  }, [])
   const logs = useCallback((id: string) => send({ type: 'dockerLogs', id }), [])
   // Abre a URL do container no navegador (o host confere de novo: só localhost e porta publicada dele)
   const open = useCallback((id: string, url: string) => send({ type: 'dockerOpen', id, url }), [])
 
-  return { state, act, logs, open }
+  return { state, act, actProject, logs, open }
 }

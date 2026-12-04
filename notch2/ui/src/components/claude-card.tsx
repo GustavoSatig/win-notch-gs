@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight, CircleCheck, Hand, Hourglass, Loader } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleCheck, CornerDownRight, Hand, Hourglass, Loader } from 'lucide-react'
 import { DiffView } from './diff-view'
 import { PermissionActions, type PermissionDecision } from './permission-actions'
 import { QuestionForm } from './question-form'
 import { QueueAskActions } from './queue-ask'
+import { agentPrefix, effortLabel, modelColor, modelLabel, runningCount, type SessionAgents } from '../lib/agents'
 import { formatAgo, formatDuration, formatLimitUntil, type ClaudeLimit, type ClaudeSession, type PermissionRequest, type QuestionAnswers, type SessionState } from '../lib/claude'
 
 interface ClaudeCardProps {
@@ -14,6 +15,10 @@ interface ClaudeCardProps {
   onAnswer: (request: PermissionRequest, answers: QuestionAnswers) => void
   onFocus: (project: string) => void
   limit?: ClaudeLimit | null
+  /** subagentes por sessão: mostra "↳ 3 agentes · 2 rodando" na sessão atual */
+  agents?: SessionAgents[]
+  /** abre a aba Agentes */
+  onAgents?: () => void
 }
 
 const STATE_COLOR: Record<SessionState, string> = { working: '#F5A524', waiting: '#38BDF8', done: '#34D399' }
@@ -30,7 +35,7 @@ function LimitBanner({ limit, now }: { limit: ClaudeLimit; now: number }) {
   )
 }
 
-export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocus, limit }: ClaudeCardProps) {
+export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocus, limit, agents, onAgents }: ClaudeCardProps) {
   const [index, setIndex] = useState(0)
 
   if (!sessions.length && !requests.length) {
@@ -51,6 +56,7 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocu
   const request = requests.find((r) => r.sessionId === current.id) ?? (sessions.length ? undefined : requests[0])
   const state: SessionState = request ? 'waiting' : current.state
   const color = STATE_COLOR[state]
+  const group = agents?.find((g) => g.sessionId === current.id && g.agents.length > 0)
 
   const step = (delta: number) => setIndex((i) => (Math.min(i, list.length - 1) + delta + list.length) % list.length)
 
@@ -84,6 +90,8 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocu
 
       <StatusLine session={current} request={request} now={now} />
 
+      {group && <AgentsLine group={group} onOpen={onAgents} />}
+
       <div className="fade-bottom min-h-0 flex-1 overflow-hidden rounded-xl bg-black/30 px-3 py-2.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.04)]">
         <Body session={current} request={request} onDecide={onDecide} onAnswer={onAnswer} />
       </div>
@@ -95,6 +103,37 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocu
         </p>
       )}
     </section>
+  )
+}
+
+// Resumo dos subagentes da sessão: abre a aba Agentes; ao lado, o modelo e o esforço da sessão principal quando se sabe
+function AgentsLine({ group, onOpen }: { group: SessionAgents; onOpen?: () => void }) {
+  const total = group.agents.length
+  const running = runningCount(group)
+  const info = group.info
+  const model = info ? info.modelId || info.model : ''
+  const text = `${total} ${total === 1 ? 'agente' : 'agentes'}${running ? ` · ${running} rodando` : ''}`
+  const className = 'flex items-center gap-1.5 rounded-full bg-violet-400/10 px-2.5 py-0.5 text-[11.5px] font-semibold text-violet-300'
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      {onOpen ? (
+        <button type="button" title="Ver os agentes" onClick={(e) => { e.stopPropagation(); onOpen() }} className={`${className} transition hover:bg-violet-400/20`}>
+          <CornerDownRight size={12} />
+          {text}
+        </button>
+      ) : (
+        <span className={className}>
+          <CornerDownRight size={12} />
+          {text}
+        </span>
+      )}
+      {model && (
+        <span className="truncate text-[11px] font-semibold" style={{ color: modelColor(model) }} title="Modelo da sessão principal">
+          {modelLabel(model)}
+          {info?.effort && <span className="font-normal opacity-75"> · {effortLabel(info.effort)}</span>}
+        </span>
+      )}
+    </div>
   )
 }
 
@@ -146,7 +185,10 @@ function Body({ session, request, onDecide, onAnswer }: Pick<ClaudeCardProps, 'o
   if (request) {
     return (
       <div className="flex h-full flex-col gap-2">
-        <p className="text-[12px] text-white/60">{request.title}</p>
+        <p className="text-[12px] text-white/60">
+          {request.agent && <span className="font-semibold text-violet-300">{agentPrefix(request.agent)} · </span>}
+          {request.title}
+        </p>
         {request.diff ? (
           <DiffView file={request.target} diff={request.diff} />
         ) : (

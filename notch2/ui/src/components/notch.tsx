@@ -685,7 +685,7 @@ export function Notch() {
                     <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} onTyping={setTyping} />
                   ) : (
                     <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] grid-rows-[minmax(0,1fr)] gap-3">
-                      <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onAnswer={answer} onFocus={focusProject} limit={limit} />
+                      <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onAnswer={answer} onFocus={focusProject} limit={limit} agents={agentGroups} onAgents={() => setTab('agents')} />
                       <div className="flex min-h-0 min-w-0 flex-col gap-3">
                         <div className="grid min-h-0 flex-1">
                           <MediaCard sessions={media} images={images} now={now} onAction={mediaAction} onFocus={focusMedia} />

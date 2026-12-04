@@ -40,6 +40,8 @@ export interface RawRequest {
   tipo: string
   diff?: { removido: string[]; adicionado: string[] }
   perguntas?: RawQuestion[]
+  /** presente quando quem pede é um subagente */
+  agente?: { id: string; tipo?: string; descricao?: string }
   criado: string
 }
 
@@ -123,6 +125,8 @@ export interface PermissionRequest {
   questions?: Question[]
   /** fila: a sessão terminou e o hook pergunta se roda o próximo item (target = texto do item); Sim = permitir */
   queue: boolean
+  /** subagente que fez o pedido (a sessão principal não tem) */
+  agent?: { id: string; type: string; description: string }
   createdAt: number
 }
 
@@ -189,6 +193,7 @@ export function parseRequests(raw: RawRequest[]): PermissionRequest[] {
           }))
         : undefined,
       queue: r.tipo === 'fila',
+      agent: r.agente && r.agente.id ? { id: String(r.agente.id), type: cleanText(r.agente.tipo), description: cleanText(r.agente.descricao) } : undefined,
       createdAt: time(r.criado) ?? 0,
     }))
     .sort((a, b) => a.createdAt - b.createdAt)

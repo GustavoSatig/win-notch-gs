@@ -143,3 +143,5 @@
   → desfazer: voltar notch2/ para o commit anterior (as chaves novas no config.json são ignoradas)
 - Notch 2.0, **Fase T (Neko personalizado)**: Ajustes › Neko com brilho em volta do notch (geral), e por humor: ligar/desligar (De boa é sempre ligado; desligado, o Neko cai no próximo humor), cor da paleta de 10 e brilho Geral/Ligado/Desligado. Testado no notch real (cor rosa no Focado e volta ao padrão)
   → desfazer: Restaurar tudo na própria tela ou voltar notch2/ para o commit anterior
+- Notch 2.0, **Fase V (agentes no notch)**: aba Agentes com a árvore sessão → subagentes (descrição, tipo, 2º plano, modelo, esforço, atividade ou resumo, tempo, estado), chip no notch fechado com uma bolinha por agente na cor do modelo, linha "↳ N agentes" no card do Claude, prefixo do agente nos pedidos de permissão e avisos na central (agente falhou; todos terminaram). Host em notch2/host/agents.ps1 (vigia por evento, junta rajadas em 400 ms, limpa arquivos velhos). Testado no notch real com a própria onda de executores
+  → desfazer: desligar "Agentes" em Ajustes › Fechado ou voltar notch2/ para o commit anterior

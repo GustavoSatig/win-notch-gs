@@ -8,6 +8,7 @@ import type { GameSummary } from '../lib/settings'
 import { PermissionActions, type PermissionDecision } from './permission-actions'
 import { QuestionForm } from './question-form'
 import type { ClaudeSession, PermissionRequest, QuestionAnswers } from '../lib/claude'
+import { agentPrefix } from '../lib/agents'
 
 // Avisos que o notch mostra sozinho, sem abrir o painel
 
@@ -20,7 +21,8 @@ export function PermissionPeek({ request, onDecide, onOpen }: { request: Permiss
       <Mascot mood="waiting" size={34} animated={false} className="shrink-0" />
       <div className="min-w-0 flex-1 cursor-pointer">
         <p className="truncate text-[11.5px] text-white/50">
-          <span className="font-semibold text-sky-300">{request.project}</span> · {request.title}
+          <span className="font-semibold text-sky-300">{request.project}</span> · {request.agent && <span className="text-violet-300">{agentPrefix(request.agent)} · </span>}
+          {request.title}
         </p>
         <p className="truncate font-mono text-[12.5px] text-white/95" title={request.target}>
           {request.target}

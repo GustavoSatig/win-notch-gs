@@ -245,6 +245,11 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Testado: instância travada (força em 15 s, ~27 s até aparecer), instância normal (fecha na hora, ~10 s), notch fechado (só abre, ~8 s), atalho de inicialização com o notch aberto (não mexe)
 - Se voltar a sumir: anotar o horário e a tela; ver no `notch2.log` se houve "Telas mudaram" ou "Processo do WebView2 falhou" antes
 
+## Status (04/12/2026) — M. Mascote Neko ✅ (commitado sem o Gustavo testar)
+- Sem animação em loop: acessórios entram uma vez (260 ms), sombras deslizam (300 ms)
+- Limite acabou agora é "Bravo"; "Cansado" = perto do limite (status line com `rate_limits`, conta Pro/Max)
+- Teste: sessão trabalhando (óculos) → com Spotify (fone) → 2–3 sessões (sombras) → computer use (mouse) → `claude-uso.json` à mão com 85% (cansado) → `claude-limite.json` à mão (bravo)
+
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
 Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit.
 

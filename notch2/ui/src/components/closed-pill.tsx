@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef } from 'react'
 import { Cpu, Gamepad2, Gauge, Hourglass, ListOrdered, MemoryStick, Timer } from 'lucide-react'
-import { Mascot } from './mascot'
+import { Neko } from './neko'
 import { MediaArt } from './media-card'
 import { useClock } from '../hooks/use-clock'
-import type { Mood } from '../lib/moods'
+import { MOODS, type Mood } from '../lib/moods'
+import { NEKO_NAME, type NekoLook } from '../lib/neko'
 import type { ClaudeLimit } from '../lib/claude'
 import type { MediaSession } from '../lib/media'
 import type { ClosedItems, MiniSystem } from '../lib/settings'
@@ -12,6 +13,10 @@ import type { FocusTimer } from '../hooks/use-focus'
 interface ClosedPillProps {
   items: ClosedItems
   mood: Mood
+  /** acessórios e sombras do Neko */
+  look: NekoLook
+  /** o que o Neko está mostrando, para a dica (ex.: "2 sessões trabalhando · com música") */
+  nekoHint: string
   game: boolean
   limit: ClaudeLimit | null
   limitLabel: string
@@ -27,7 +32,7 @@ interface ClosedPillProps {
 }
 
 // Notch fechado: mascote (ou controle no Modo Jogo), chips e hora lado a lado, conforme os Ajustes
-export function ClosedPill({ items, mood, game, limit, limitLabel, playing, images, system, fps, queueCount, focus, onWidth }: ClosedPillProps) {
+export function ClosedPill({ items, mood, look, nekoHint, game, limit, limitLabel, playing, images, system, fps, queueCount, focus, onWidth }: ClosedPillProps) {
   const contentRef = useRef<HTMLDivElement>(null)
 
   // Mede o conteúdo sempre que ele muda de tamanho (chip aparece, música começa...)
@@ -47,7 +52,9 @@ export function ClosedPill({ items, mood, game, limit, limitLabel, playing, imag
             <Gamepad2 size={18} />
           </span>
         ) : (
-          items.mascot && <Mascot mood={mood} size={24} animated={false} />
+          items.mascot && (
+            <Neko mood={mood} look={look} size={24} animated={false} title={[NEKO_NAME, MOODS[mood].label, nekoHint].filter(Boolean).join(' · ')} />
+          )
         )}
         {items.fps && fps !== null && (
           <span className="flex items-center gap-1 text-[11.5px] font-semibold text-emerald-300 tabular-nums" title="FPS do jogo">

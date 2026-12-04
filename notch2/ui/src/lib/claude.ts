@@ -217,10 +217,11 @@ export function formatLimitUntil(limit: ClaudeLimit, now = Date.now()) {
   return d.toDateString() === new Date(now).toDateString() ? hour : `amanhã ${hour}`
 }
 
-// Humor do mascote a partir das sessões (pedido de permissão > sem limite > trabalhando > acabou de terminar > parado)
-export function moodFor(sessions: ClaudeSession[], requests: PermissionRequest[], now = Date.now(), limit: ClaudeLimit | null = null): Mood {
+// Humor do Neko a partir das sessões (pedido de permissão > sem limite > perto do limite > trabalhando > acabou de terminar > parado)
+export function moodFor(sessions: ClaudeSession[], requests: PermissionRequest[], now = Date.now(), limit: ClaudeLimit | null = null, nearLimit = false): Mood {
   if (requests.length || sessions.some((s) => s.state === 'waiting')) return 'waiting'
   if (limit) return 'limit'
+  if (nearLimit) return 'tired'
   if (sessions.some((s) => s.state === 'working')) return 'working'
   if (sessions.some((s) => s.state === 'done' && now - (s.finishedAt ?? s.updatedAt) < DONE_MOOD_MS)) return 'done'
   const hour = new Date(now).getHours()

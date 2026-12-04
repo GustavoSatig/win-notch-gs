@@ -1,5 +1,6 @@
-import { Mascot } from './mascot'
+import { Neko } from './neko'
 import { MOODS, type Mood } from '../lib/moods'
+import { NEKO_NAME, type NekoLook } from '../lib/neko'
 import type { CalendarEvent } from '../lib/ical'
 
 // Relógio com a data e o próximo evento de hoje; clicar abre a agenda
@@ -28,20 +29,21 @@ const MOOD_TEXT: Record<Mood, string> = {
   waiting: 'Claude precisa de você',
   done: 'Claude terminou',
   sleepy: 'Vai dormir também',
+  tired: 'Perto do limite do Claude',
   limit: 'Limite acabou',
 }
 
-// Mascote com o humor atual
-export function MascotCard({ mood }: { mood: Mood }) {
+// Neko com o humor atual; hint = acessórios em texto (dica completa), shortHint = versão curta mostrada no card
+export function MascotCard({ mood, look, hint, shortHint }: { mood: Mood; look: NekoLook; hint: string; shortHint: string }) {
   return (
-    <section className="card flex items-center gap-2 px-3 py-3">
-      <Mascot mood={mood} size={36} className="shrink-0" />
+    <section className="card flex items-center gap-2 px-3 py-3" title={[NEKO_NAME, MOODS[mood].label, hint].filter(Boolean).join(' · ')}>
+      <Neko mood={mood} look={look} size={34} shadowStep={0.12} bleed title="" />
       <div className="min-w-0">
         <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-white">
           <span className="size-1.5 shrink-0 rounded-full" style={{ background: MOODS[mood].color, boxShadow: `0 0 8px ${MOODS[mood].color}` }} />
           <span className="truncate">{MOODS[mood].label}</span>
         </p>
-        <p className="mt-0.5 line-clamp-2 text-[11px] leading-tight text-white/45">{MOOD_TEXT[mood]}</p>
+        <p className="mt-0.5 line-clamp-2 text-[11px] leading-tight text-white/45">{shortHint || MOOD_TEXT[mood]}</p>
       </div>
     </section>
   )

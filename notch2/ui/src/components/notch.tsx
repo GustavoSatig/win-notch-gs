@@ -38,6 +38,7 @@ import { useMeetingAlerts } from '../hooks/use-meeting-alerts'
 import { useNotices } from '../hooks/use-notices'
 import { useScreens } from '../hooks/use-screens'
 import { screenMenuLabel, screenMenuTitle } from '../lib/screens'
+import { describeLook, isNearLimit, nekoLook } from '../lib/neko'
 import { nextToday } from '../lib/ical'
 import { nextForSession } from '../lib/queue'
 import type { MediaAction } from '../lib/media'
@@ -170,16 +171,19 @@ export function Notch() {
     setNoticesOpen(false)
   }, [])
 
-  const { sessions, requests: allRequests, limit, tick } = useClaude(showDone)
+  const { sessions, requests: allRequests, limit, usage, tick } = useClaude(showDone)
   const requests = allRequests.filter((r) => !answered.has(r.id))
   const doneSession = donePeek ? sessions.find((s) => s.id === donePeek && s.state === 'done') : undefined
-  const mood = moodFor(sessions, requests, tick, limit)
+  const mood = moodFor(sessions, requests, tick, limit, isNearLimit(usage))
   const limitLabel = limit ? formatLimitUntil(limit, tick) || 'limite' : ''
   const clock = useClock()
   const { state: agenda, between: agendaBetween, actions: agendaActions } = useAgenda()
   const nextEvent = useMemo(() => nextToday(agendaBetween, clock), [agendaBetween, clock])
   const { sessions: media, images } = useMedia()
   const playing = media.find((m) => m.playing)
+  // Acessórios do Neko: óculos (trabalhando), fone (trabalhando + música), mouse (computer use), sombras (sessões em paralelo)
+  const look = nekoLook(sessions, Boolean(playing))
+  const nekoHint = describeLook(look, usage)
   const liveNow = useNow(1000, open && (sessions.some((s) => s.state === 'working') || Boolean(playing)))
   const now = Math.max(liveNow, tick)
   const { controls, system, patch } = useDevice(open && tab === 'device')
@@ -483,6 +487,8 @@ export function Notch() {
                 <ClosedPill
                   items={settings.closed}
                   mood={mood}
+                  look={look}
+                  nekoHint={nekoHint}
                   game={game}
                   limit={limit}
                   limitLabel={limitLabel}
@@ -649,7 +655,7 @@ export function Notch() {
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                           <ClockCard now={clock} next={nextEvent} onOpen={() => setCalendarOpen(true)} />
-                          <MascotCard mood={mood} />
+                          <MascotCard mood={mood} look={look} hint={nekoHint} shortHint={describeLook(look, usage, true)} />
                         </div>
                       </div>
                     </div>

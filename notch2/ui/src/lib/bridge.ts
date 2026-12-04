@@ -3,6 +3,7 @@ import type { QuestionAnswers, RawLimit, RawRequest, RawSession } from './claude
 import type { MediaAction, MediaSession } from './media'
 import type { GameSummary, NotchSettings, Placement } from './settings'
 import type { QueueItem } from './queue'
+import type { RawUsage } from './neko'
 import type { AvellMode, DeviceControls, GameConfig, GameSettings, LaunchTarget, PowerMode, RadioKind, SystemStats } from './device'
 import type { AudioState, MicTestState } from './sound'
 import type { NetworkState } from './network'
@@ -22,7 +23,7 @@ export type HostMessage =
   | { type: 'hello'; version: string; webview: string; dpi: number }
   | { type: 'pong'; id: number }
   | { type: 'stats'; hostMb: number; webviewMb: number }
-  | { type: 'claude'; sessions: RawSession[]; requests: RawRequest[]; limit: RawLimit | null }
+  | { type: 'claude'; sessions: RawSession[]; requests: RawRequest[]; limit: RawLimit | null; usage?: RawUsage | null }
   | { type: 'pointer'; inside: boolean }
   | { type: 'media'; sessions: MediaSession[] }
   | { type: 'image'; key: string; data: string }

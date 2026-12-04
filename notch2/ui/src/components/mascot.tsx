@@ -1,19 +1,27 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, type CSSProperties } from 'react'
 import { motion } from 'motion/react'
 import { MOODS, type Mood } from '../lib/moods'
+import { NEKO_NAME, NO_LOOK, type NekoLook } from '../lib/neko'
+import { AngerMark, Glasses, HandMouse, Headphones, SweatDrop } from './neko-gear'
 
 interface MascotProps {
   mood: Mood
+  /** acessórios (óculos, fone, mouse); as sombras ficam no componente Neko */
+  look?: NekoLook
   size?: number
   className?: string
+  style?: CSSProperties
   /** false = sem animação em loop (notch fechado): só pisca de vez em quando, para não gastar CPU/GPU */
   animated?: boolean
+  /** cópia esmaecida atrás do Neko (sessão em paralelo): sem brilho, sem piscar, sem sombra no chão */
+  ghost?: boolean
 }
 
 // Piscada controlada por JS: só gera quadros durante os ~150 ms da piscada
-function useBlink() {
+function useBlink(enabled: boolean) {
   const [blinking, setBlinking] = useState(false)
   useEffect(() => {
+    if (!enabled) return
     let timer: number
     const loop = () => {
       timer = window.setTimeout(() => {
@@ -26,20 +34,20 @@ function useBlink() {
     }
     loop()
     return () => window.clearTimeout(timer)
-  }, [])
+  }, [enabled])
   return blinking
 }
 
-// Mascote do notch: corpinho escuro com orelhas, contorno e olhos brilhando na cor do humor
+// Neko, o mascote do notch: corpinho escuro com orelhas, contorno e olhos brilhando na cor do humor
 // Animações em CSS (index.css): flutuar, varrer (focado), inclinar (curioso), pular (feliz), zzz (sono)
-export function Mascot({ mood, size = 64, className, animated = true }: MascotProps) {
-  const blinking = useBlink()
+export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, animated = true, ghost = false }: MascotProps) {
+  const blinking = useBlink(!ghost)
   const id = useId().replace(/:/g, '')
   const color = MOODS[mood].color
   const bodyGradient = `body-${id}`
   const glow = `glow-${id}`
 
-  const motionClass = !animated
+  const motionClass = !animated || ghost
     ? ''
     : mood === 'done' ? 'mascot-hop' : mood === 'waiting' ? 'mascot-tilt' : mood === 'sleepy' || mood === 'limit' ? 'mascot-breathe' : 'mascot-float'
 
@@ -49,9 +57,10 @@ export function Mascot({ mood, size = 64, className, animated = true }: MascotPr
       width={size}
       height={size}
       className={className}
-      style={{ overflow: 'visible' }}
-      aria-label={`Mascote: ${MOODS[mood].label}`}
-      role="img"
+      style={{ overflow: 'visible', ...style }}
+      aria-label={ghost ? undefined : `${NEKO_NAME}: ${MOODS[mood].label}`}
+      aria-hidden={ghost || undefined}
+      role={ghost ? undefined : 'img'}
     >
       <defs>
         <linearGradient id={bodyGradient} x1="0" y1="0" x2="0" y2="1">
@@ -68,9 +77,10 @@ export function Mascot({ mood, size = 64, className, animated = true }: MascotPr
       </defs>
 
       {/* sombra no chão */}
-      <ellipse cx="32" cy="60" rx="16" ry="2.4" fill="#000" opacity="0.35" className="mascot-shadow" />
+      {!ghost && <ellipse cx="32" cy="60" rx="16" ry="2.4" fill="#000" opacity="0.35" className="mascot-shadow" />}
 
       <g className={motionClass}>
+        {look.headphones && <Headphones color={color} />}
         {/* orelhas */}
         {[false, true].map((mirrored) => (
           <g key={String(mirrored)} transform={mirrored ? 'translate(64 0) scale(-1 1)' : undefined}>
@@ -99,9 +109,14 @@ export function Mascot({ mood, size = 64, className, animated = true }: MascotPr
         )}
 
         {/* rosto: troca com animação curta quando o humor muda */}
-        <g key={mood} className="mascot-swap" filter={`url(#${glow})`}>
-          <Face mood={mood} color={color} animated={animated} blinking={blinking} />
+        <g key={mood} className="mascot-swap" filter={ghost ? undefined : `url(#${glow})`}>
+          <Face mood={mood} color={color} animated={animated && !ghost} blinking={blinking} />
         </g>
+
+        {look.glasses && <Glasses />}
+        {look.mouse && !ghost && <HandMouse color={color} bodyFill={`url(#${bodyGradient})`} />}
+        {mood === 'limit' && !ghost && <AngerMark color={color} />}
+        {mood === 'tired' && !ghost && <SweatDrop />}
       </g>
 
       {mood === 'sleepy' && animated && (
@@ -165,14 +180,35 @@ function Face({ mood, color, animated, blinking }: FaceProps) {
           <path d="M36.5 37 Q40.5 40.5 44.5 37" />
         </g>
       )
-    case 'limit':
-      // Cansado (sem limite): olhos meio fechados e boquinha triste
+    case 'tired':
+      // Cansado (perto do limite): pálpebras caídas, olho pela metade e boca ondulada
       return (
-        <g fill="none" stroke={color} strokeLinecap="round">
-          <path d="M19.5 37.5 L27.5 37.5" strokeWidth="2.8" />
-          <path d="M36.5 37.5 L44.5 37.5" strokeWidth="2.8" />
-          <path d="M28.5 47 Q32 44 35.5 47" strokeWidth="2.2" />
-        </g>
+        <>
+          <g fill={color}>
+            <path d="M19.8 36.5 L27.2 36.5 Q27 41.5 23.5 41.5 Q20 41.5 19.8 36.5 Z" />
+            <path d="M36.8 36.5 L44.2 36.5 Q44 41.5 40.5 41.5 Q37 41.5 36.8 36.5 Z" />
+          </g>
+          <g fill="none" stroke={color} strokeLinecap="round">
+            <path d="M19 35.5 L28 36.5" strokeWidth="2.2" />
+            <path d="M45 35.5 L36 36.5" strokeWidth="2.2" />
+            <path d="M28 47 Q30 45.4 32 47 Q34 48.6 36 47" strokeWidth="2" />
+          </g>
+        </>
+      )
+    case 'limit':
+      // Bravo (limite acabou): sobrancelhas franzidas, olhos apertados e boca para baixo
+      return (
+        <>
+          <g fill="none" stroke={color} strokeLinecap="round" strokeWidth="2.6">
+            <path d="M18.5 30.5 L27.5 34" />
+            <path d="M45.5 30.5 L36.5 34" />
+            <path d="M27.5 48.5 Q32 43.5 36.5 48.5" strokeWidth="2.3" />
+          </g>
+          <g fill={color}>
+            <rect x="20.5" y="36" width="6.4" height="5.2" rx="2.6" />
+            <rect x="37.1" y="36" width="6.4" height="5.2" rx="2.6" />
+          </g>
+        </>
       )
   }
 }
@@ -180,6 +216,7 @@ function Face({ mood, color, animated, blinking }: FaceProps) {
 // Exibição dinâmica sem nada acontecendo: mascote pequenininho pendurado de cabeça para baixo, espiando do topo da tela
 // Entra descendo com um balanço curto (só na entrada: parado não gera quadros)
 export function HangingMascot({ mood }: { mood: Mood }) {
+  // (sem acessórios: só aparece com o Claude parado)
   return (
     <motion.div
       className="absolute top-0 left-1/2 -ml-[13px]"

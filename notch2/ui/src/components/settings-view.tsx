@@ -16,14 +16,14 @@ const SIZES: { id: NotchSize; label: string }[] = [
 ]
 const DISPLAYS: { id: NotchDisplay; label: string; detail: string }[] = [
   { id: 'fixed', label: 'Fixo', detail: 'Fixo: o notch fica sempre visível.' },
-  { id: 'dynamic', label: 'Dinâmico', detail: 'Dinâmico: com o Claude parado, sobra só o mascote pendurado no topo; pare o mouse nele para abrir.' },
+  { id: 'dynamic', label: 'Dinâmico', detail: 'Dinâmico: com o Claude parado, sobra só o Neko pendurado no topo; pare o mouse nele para abrir.' },
 ]
 const FOCUS: { id: `${FocusMinutes}`; label: string }[] = [
   { id: '25', label: '25 min' },
   { id: '50', label: '50 min' },
 ]
 const CLOSED: { id: keyof ClosedItems; label: string; detail: string; icon: typeof Smile }[] = [
-  { id: 'mascot', label: 'Mascote', detail: 'Humor do Claude (Modo Jogo mostra o controle)', icon: Smile },
+  { id: 'mascot', label: 'Neko', detail: 'Mascote com o humor do Claude: óculos, fone, mouse e sombras das sessões (Modo Jogo mostra o controle)', icon: Smile },
   { id: 'time', label: 'Hora', detail: 'Relógio', icon: Clock },
   { id: 'seconds', label: 'Segundos', detail: 'Mostra 14:48:07 em vez de 14:48', icon: Timer },
   { id: 'media', label: 'Música', detail: 'Capa do que está tocando', icon: Music },

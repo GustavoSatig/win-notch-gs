@@ -143,8 +143,16 @@ const nomeArquivo = (p) => (p ? path.basename(String(p)) : '');
 // Tags que o Claude Code põe no prompt (ex.: <pasted_content id="...">): somem do texto mostrado no notch
 const TAGS = /<\/?[a-z][\w-]*(?:\s[^>]*)?>/gi;
 
+// Ferramentas de computer use e de navegador (mcp__computer-use__*, mcp__remote-devices__computer_*, Claude_Browser, Claude in Chrome)
+// viram atividade "computador": o Neko aparece com o mouse na mão
+const USA_COMPUTADOR = /(^|__)computer(?=$|_|-use)|claude_browser|claude-in-chrome/i;
+const USA_NAVEGADOR = /claude_browser|claude-in-chrome/i;
+
 // O que a ferramenta está fazendo, em português, para o card do notch
 function atividade(ferramenta, e) {
+  if (USA_COMPUTADOR.test(String(ferramenta || ''))) {
+    return { tipo: 'computador', texto: USA_NAVEGADOR.test(String(ferramenta)) ? 'Usando o navegador' : 'Usando o computador' };
+  }
   switch (ferramenta) {
     case 'Edit':
       return { tipo: 'editar', texto: `Editando ${nomeArquivo(e.file_path)}`, arquivo: nomeArquivo(e.file_path), diff: { removido: linhas(e.old_string, 4), adicionado: linhas(e.new_string, 4) } };

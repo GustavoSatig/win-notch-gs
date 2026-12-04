@@ -28,6 +28,8 @@ export interface NotchSettings {
   focusMinutes: FocusMinutes
   /** esconde a barra do Windows enquanto o notch está aberto (fechou o notch, ela volta) */
   hideTaskbar: boolean
+  /** pergunta do app Claude Desktop respondida no notch: clica na opção dentro do app (senão só abre o app) */
+  desktopClick: boolean
 }
 
 export type FocusMinutes = 25 | 50
@@ -39,6 +41,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   sound: true,
   focusMinutes: 25,
   hideTaskbar: false,
+  desktopClick: false,
 }
 
 /** CPU (%) e RAM (% usada) para o chip do notch fechado */

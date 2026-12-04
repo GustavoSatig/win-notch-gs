@@ -569,6 +569,8 @@ $claudeTimer.Add_Tick({ Update-Claude })
 
 #   (o batimento que avisa ao hook.js que o notch está aberto é gravado pelo StateWatch a cada 5 s)
 
+. (Join-Path $PSScriptRoot 'claude-desktop.ps1')
+
 # ---------- CONTROLES DO NOTE E SISTEMA ----------
 # Só lê enquanto a aba "Note" está na tela (mensagem deviceWatch); fechado não custa nada
 # Volume (Core Audio), CPU (GetSystemTimes), RAM (GlobalMemoryStatusEx) e bateria (GetSystemPowerStatus): chamadas diretas, sem WMI
@@ -1662,6 +1664,7 @@ function Get-NotchSettings {
         som      = $(if ($null -eq $cfg.som) { $true } else { [bool]$cfg.som })   # som quando o Claude termina ou pede algo
         foco     = $(if ([int]$cfg.foco -in $FOCUS_MINUTES) { [int]$cfg.foco } else { 25 })   # minutos do timer de foco
         esconderBarra = [bool]$cfg.esconderBarra   # esconde a barra do Windows enquanto o notch está aberto (padrão: desligado)
+        desktopClique = [bool]$cfg.desktopClique   # responder a pergunta do Claude Desktop clicando no app (padrão: desligado)
     }
     # posicao: centro x e topo em fração da tela (0 a 1: vale em qualquer monitor) e se é ilha flutuante; sem ela = centralizado no topo
     $p = $cfg.posicao
@@ -1687,6 +1690,7 @@ function Send-NotchSettings {
         sound        = [bool]$s.som
         focusMinutes = [int]$s.foco
         hideTaskbar  = [bool]$s.esconderBarra
+        desktopClick = [bool]$s.desktopClique
     }
 }
 
@@ -1828,6 +1832,7 @@ function Save-NotchSettings($msg) {
         som      = [bool]$msg.sound
         foco     = $(if ([int]$msg.focusMinutes -in $FOCUS_MINUTES) { [int]$msg.focusMinutes } else { 25 })
         esconderBarra = [bool]$msg.hideTaskbar
+        desktopClique = [bool]$msg.desktopClick
     }
     if ($place) { $script:notchSettings.posicao = $place }
     Save-NoteConfigSection 'notch' $script:notchSettings
@@ -2117,12 +2122,12 @@ function Add-PromptQueueFromClipboard {
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
-        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-PromptQueue; Send-Agenda; Send-Battery; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
+        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Start-DesktopQuestions; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
         'panel'      { Set-PanelOpen ([bool]$msg.open) }
-        'permission' { Send-PermissionAnswer $msg.id $msg.decision $msg.answers; Update-Claude -Force }
+        'permission' { if (Test-DesktopRequest $msg.id) { Invoke-DesktopAnswer $msg } else { Send-PermissionAnswer $msg.id $msg.decision $msg.answers }; Update-Claude -Force }
         'focus'      { Set-ProjectFocus $msg.project }
         'media'      { Invoke-MediaAction $msg.id $msg.action }
         'mediaFocus' { Set-MediaFocus $msg.id }
@@ -2210,7 +2215,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch
+    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }

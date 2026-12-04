@@ -9,7 +9,7 @@ export function useNotchSettings() {
   useEffect(
     () =>
       onHostMessage((message) => {
-        if (message.type === 'notchConfig') setSettings({ size: message.size, display: message.display, closed: message.closed, sound: message.sound, focusMinutes: message.focusMinutes, hideTaskbar: Boolean(message.hideTaskbar) })
+        if (message.type === 'notchConfig') setSettings({ size: message.size, display: message.display, closed: message.closed, sound: message.sound, focusMinutes: message.focusMinutes, hideTaskbar: Boolean(message.hideTaskbar), desktopClick: Boolean(message.desktopClick) })
       }),
     [],
   )

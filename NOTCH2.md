@@ -218,6 +218,10 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Docker: `docker` CLI com tempo máximo (trava com o engine parado); URL só `localhost`/`127.0.0.1` com porta publicada pelo próprio container, validada de novo no host
 - Teste: ligar o Bluetooth → tela Bluetooth → conectar/desconectar um fone → abrir o Docker Desktop → tela Docker → abrir um container web e os logs
 
+## Status (04/12/2026) — K. Perguntas do Claude Desktop ✅ (commitado sem o Gustavo testar)
+- Leitura por UI Automation só com o app aberto; sem acesso à VM e sem mexer no app
+- Teste: no Claude Desktop, pedir algo que gere pergunta com opções → conferir o cartão no notch → responder com "Responder no app" desligado (abre o app) e ligado (clica a opção)
+
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
 Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit.
 

@@ -1,4 +1,4 @@
-import { Bell, ChevronLeft, Clock, Cpu, Eye, Gauge, Hourglass, ListOrdered, Maximize2, Music, PanelBottomClose, Smile, Timer, TimerReset } from 'lucide-react'
+import { Bell, ChevronLeft, Clock, Cpu, Eye, Gauge, Hourglass, ListOrdered, Maximize2, MousePointerClick, Music, PanelBottomClose, Smile, Timer, TimerReset } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { OptionRow } from './option-row'
 import type { ClosedItems, FocusMinutes, NotchDisplay, NotchSettings, NotchSize } from '../lib/settings'
@@ -80,6 +80,15 @@ export function SettingsView({ settings, onChange, onBack }: SettingsViewProps) 
             on={settings.hideTaskbar}
             disabled={false}
             onToggle={() => onChange({ ...settings, hideTaskbar: !settings.hideTaskbar })}
+          />
+          <OptionRow
+            compact
+            icon={<MousePointerClick size={15} />}
+            label="Responder no app"
+            detail="Pergunta do Claude Desktop: a opção escolhida no notch é clicada no app (desligado: só abre o app)"
+            on={settings.desktopClick}
+            disabled={false}
+            onToggle={() => onChange({ ...settings, desktopClick: !settings.desktopClick })}
           />
           <p className="px-1.5 text-[10.5px] leading-snug text-white/35">{display.detail}</p>
         </section>

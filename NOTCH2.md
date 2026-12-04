@@ -227,6 +227,11 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Avisos guardados no localStorage do WebView2 (sobrevivem ao reinício); formato pronto para e-mail depois
 - Teste: conferir que a agenda antiga migrou → adicionar uma segunda (Outlook ou outra Google) → criar evento com link do Meet daqui a 11 min → aviso aos 10 e aos 2 → "Entrar na call" → repetir no Modo Jogo (só o sino)
 
+## Status (04/12/2026) — L. Fila direcionada por sessão ✅ (commitado sem o Gustavo testar)
+- Pergunta pelo mesmo caminho do PermissionRequest (`pedidos`/`respostas`); item reservado com rename atômico, nunca oferecido duas vezes
+- Durante a pergunta o terminal daquela sessão fica parado até a resposta ou 90 s (`FILA_ESPERA_MS` no hook)
+- Teste: duas sessões A e B → itens nas seções → A termina → Sim (continua com o item) → Não no próximo (para) → deixar sem resposta (90 s) → fechar B (itens viram "qualquer" e vão para A) → Modo Jogo ou opção desligada (não pergunta)
+
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
 Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit.
 

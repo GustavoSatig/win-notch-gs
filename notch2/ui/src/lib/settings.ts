@@ -32,6 +32,8 @@ export interface NotchSettings {
   desktopClick: boolean
   /** aviso 10 e 2 min antes dos eventos da agenda */
   meetingAlerts: boolean
+  /** quando a sessão de destino termina, o notch pergunta se roda o próximo item dela da fila (hook Stop) */
+  autoQueue: boolean
 }
 
 export type FocusMinutes = 25 | 50
@@ -45,6 +47,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   hideTaskbar: false,
   desktopClick: false,
   meetingAlerts: true,
+  autoQueue: true,
 }
 
 /** CPU (%) e RAM (% usada) para o chip do notch fechado */

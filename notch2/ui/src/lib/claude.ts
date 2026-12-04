@@ -119,6 +119,8 @@ export interface PermissionRequest {
   diff?: Diff
   /** AskUserQuestion: perguntas com opções para responder no notch */
   questions?: Question[]
+  /** fila: a sessão terminou e o hook pergunta se roda o próximo item (target = texto do item); Sim = permitir */
+  queue: boolean
   createdAt: number
 }
 
@@ -184,6 +186,7 @@ export function parseRequests(raw: RawRequest[]): PermissionRequest[] {
             options: q.opcoes.map((o) => ({ label: o.rotulo, description: o.descricao ?? '' })),
           }))
         : undefined,
+      queue: r.tipo === 'fila',
       createdAt: time(r.criado) ?? 0,
     }))
     .sort((a, b) => a.createdAt - b.createdAt)

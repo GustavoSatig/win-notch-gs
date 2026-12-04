@@ -13,6 +13,8 @@
 //   e a resposta { decisao: responder, respostas: { <pergunta>: <rótulo> } } libera a ferramenta já respondida
 //   só espera se o Notch 2.0 estiver aberto (notch2.vivo atualizado nos últimos 15 s) e fora do Modo Jogo;
 //   sem resposta = pergunta no terminal
+// Fila direcionada: no Stop, se o notch deixou claude\<sessao>.proximo, pergunta no notch se roda o próximo item;
+//   Sim devolve { decision: block, reason: <prompt> } e o Claude continua com ele (veja proximoDaFila)
 // Regra: nunca atrapalhar o Claude Code — qualquer erro é engolido
 const fs = require('fs');
 const path = require('path');
@@ -289,6 +291,76 @@ function pedirPermissao(dados, arquivoSessao, sessao) {
   // "terminal" ou sem resposta: sem saída -> o Claude Code pergunta normalmente
 }
 
+// Fila direcionada: o Notch 2.0 (dono da fila) grava claude\<sessao>.proximo ({ id, texto }) com o próximo prompt da sessão.
+// No Stop, o hook reivindica com rename atômico (.proximo -> .perguntando), pergunta no notch
+// ("Rodar o próximo da fila agora?", pedido em claude\pedidos como o PermissionRequest) e espera até FILA_ESPERA_MS:
+//   Sim: .perguntando -> .enviado e devolve { decision: 'block', reason: <texto do item> } (o Claude continua com ele);
+//   Não, sem resposta, notch fechou ou Modo Jogo: .perguntando -> .proximo (o item continua na fila) e a sessão para normal.
+// O host vê o .enviado, tira o item da fila e prepara o próximo; se ele retirar o .perguntando (item usado/removido), não envia.
+// Não pergunta com o notch fechado ou no Modo Jogo. Cada parada pergunta uma vez só.
+// stop_hook_active (Claude já continuando por causa de um Stop hook): só emenda se a continuação foi da fila
+// (marcador claude\<sessao>.cadeia); continuação de outro Stop hook não é misturada com a fila
+const cadeia = (id) => path.join(PASTA, `${id}.cadeia`);
+// Tempo máximo esperando o Sim/Não (o timeout do Stop no Claude Code é 600 s; NOTCH_FILA_ESPERA_MS só para testes)
+const FILA_ESPERA_MS = Number(process.env.NOTCH_FILA_ESPERA_MS) || 90 * 1000;
+
+function proximoDaFila(dados, id, sessao, arquivoSessao) {
+  if (dados.stop_hook_active) {
+    if (!fs.existsSync(cadeia(id))) return null;
+  } else {
+    fs.rmSync(cadeia(id), { force: true });
+  }
+  const proximo = path.join(PASTA, `${id}.proximo`);
+  const perguntando = path.join(PASTA, `${id}.perguntando`);
+  if (!fs.existsSync(proximo) || !notchAberto() || emJogo() || fs.existsSync(perguntando)) return null;
+  try { fs.renameSync(proximo, perguntando); } catch { return null; }   // o host retirou ou outro Stop levou
+  try { const agora = new Date(); fs.utimesSync(perguntando, agora, agora); } catch { /* idade serve só para o host achar pergunta abandonada */ }
+  const item = lerJson(perguntando);
+  if (!item || typeof item.texto !== 'string' || !item.texto.trim()) {
+    fs.rmSync(perguntando, { force: true });   // inválido: o host grava de novo
+    return null;
+  }
+
+  // Pedido para o notch (mesma pasta e formato dos pedidos de permissão); resposta: permitir = Sim, negar = Não
+  const pedidoId = `${id.slice(0, 8)}-f${Date.now().toString(36)}`;
+  const pedido = path.join(PEDIDOS, `${pedidoId}.json`);
+  const resposta = path.join(RESPOSTAS, `${pedidoId}.json`);
+  fs.mkdirSync(PEDIDOS, { recursive: true });
+  fs.mkdirSync(RESPOSTAS, { recursive: true });
+  try { gravarJson(arquivoSessao, { ...sessao, estado: 'esperando', mensagem: 'Rodar o próximo da fila?', atividade: null }); } catch { /* estado é só para o notch */ }
+  gravarJson(pedido, {
+    id: pedidoId, sessao: id, projeto: sessao.projeto, conversa: sessao.titulo || '', ferramenta: 'Fila', tipo: 'fila',
+    titulo: 'Rodar o próximo da fila agora?', alvo: corta(item.texto, 600), criado: new Date().toISOString()
+  });
+
+  let sim = false;
+  let motivo = 'tempo esgotado';
+  try {
+    const limite = Date.now() + FILA_ESPERA_MS;
+    while (Date.now() < limite) {
+      const r = lerJson(resposta);
+      if (r) { sim = r.decisao === 'permitir'; motivo = sim ? 'sim' : 'não'; break; }
+      if (!notchAberto() || emJogo()) { motivo = 'notch fechou / modo jogo'; break; }
+      if (!fs.existsSync(perguntando)) { motivo = 'item retirado pelo notch'; break; }
+      dormir(250);
+    }
+  } finally {
+    fs.rmSync(pedido, { force: true });
+    fs.rmSync(resposta, { force: true });
+  }
+
+  if (sim) {
+    try { fs.renameSync(perguntando, path.join(PASTA, `${id}.enviado`)); } catch { sim = false; motivo = 'item retirado pelo notch'; }
+  } else if (fs.existsSync(perguntando)) {
+    // Volta para a fila; se o host já gravou outro .proximo, o dele vale
+    try { if (fs.existsSync(proximo)) fs.rmSync(perguntando, { force: true }); else fs.renameSync(perguntando, proximo); } catch { /* host refaz */ }
+  }
+  registrar(`Stop: fila ${item.id} para ${id.slice(0, 8)}: ${motivo}`);
+  if (!sim) return null;
+  try { fs.writeFileSync(cadeia(id), ''); } catch { /* sem marcador: não emenda o seguinte */ }
+  return item;
+}
+
 function processar(dados) {
   const evento = dados.hook_event_name || LEGADO[process.argv[2]] || process.argv[2] || 'Stop';
   const id = String(dados.session_id || 'sem-id').replace(/[^\w-]/g, '');
@@ -340,13 +412,27 @@ function processar(dados) {
     case 'PermissionRequest':
       Object.assign(s, { estado: 'esperando', mensagem: `Quer permissão: ${descreverPedido(dados.tool_name, dados.tool_input || {}).titulo}` });
       break;
-    case 'Stop':
+    case 'Stop': {
+      fs.rmSync(LIMITE, { force: true });
+      let item = null;
+      try { item = proximoDaFila(dados, id, s, arquivo); } catch { item = null; }
+      s.atualizado = new Date().toISOString();   // a pergunta pode ter levado até FILA_ESPERA_MS
+      if (item) {
+        // Bloqueia a parada primeiro (o prompt já saiu da fila); o estado da sessão vem depois
+        process.stdout.write(JSON.stringify({ decision: 'block', reason: item.texto }));
+        Object.assign(s, {
+          estado: 'trabalhando', mensagem: '', resumo: '', fim: null, inicio: s.atualizado, ferramentas: 0, erro: null,
+          prompt: corta(String(item.texto).replace(TAGS, ' '), 160), atividade: { tipo: 'pensar', texto: 'Pensando…' }
+        });
+        try { gravarJson(arquivo, s); } catch { /* estado é só para o notch */ }
+        return;
+      }
       Object.assign(s, {
-        estado: 'pronto', mensagem: '', fim: agora, atividade: null,
+        estado: 'pronto', mensagem: '', fim: s.atualizado, atividade: null,
         resumo: corta(dados.last_assistant_message || (dados.transcript_path ? ultimaResposta(dados.transcript_path) : ''), 220), erro: null
       });
-      fs.rmSync(LIMITE, { force: true });
       break;
+    }
     case 'StopFailure': {
       // Turno acabou por erro da API (no lugar do Stop). rate_limit = acabou o limite de uso
       const erro = String(dados.error || 'unknown');

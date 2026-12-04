@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, CircleCheck, Hand, Hourglass, Loader } from 
 import { DiffView } from './diff-view'
 import { PermissionActions, type PermissionDecision } from './permission-actions'
 import { QuestionForm } from './question-form'
+import { QueueAskActions } from './queue-ask'
 import { formatAgo, formatDuration, formatLimitUntil, type ClaudeLimit, type ClaudeSession, type PermissionRequest, type QuestionAnswers, type SessionState } from '../lib/claude'
 
 interface ClaudeCardProps {
@@ -129,6 +130,17 @@ function Body({ session, request, onDecide, onAnswer }: Pick<ClaudeCardProps, 'o
   if (request?.questions) {
     return (
       <QuestionForm key={request.id} compact questions={request.questions} onAnswer={(a) => onAnswer(request, a)} onTerminal={() => onDecide(request, 'terminal')} />
+    )
+  }
+  if (request?.queue) {
+    return (
+      <div className="flex h-full flex-col gap-2">
+        <p className="text-[12px] text-white/60">Terminou. {request.title}</p>
+        <p className="line-clamp-3 text-[12.5px] break-words text-white/90">{request.target}</p>
+        <div className="mt-auto">
+          <QueueAskActions size="sm" onAnswer={(yes) => onDecide(request, yes ? 'permitir' : 'negar')} />
+        </div>
+      </div>
     )
   }
   if (request) {

@@ -33,6 +33,7 @@ export type HostMessage =
   | { type: 'miniSystem'; cpu: number; ram: number }
   | ({ type: 'placement' } & Placement)
   | { type: 'queue'; items: QueueItem[] }
+  | { type: 'queueSent'; id: string; session: string; text: string }
   | { type: 'fps'; fps: number | null }
   | ({ type: 'gameSummary' } & GameSummary)
   | ({ type: 'audio' } & AudioState)
@@ -111,8 +112,9 @@ export type UiMessage =
   | { type: 'taskbarKey'; key: TaskbarKey }
   | { type: 'keyboard'; on: boolean }
   | { type: 'queue' }
-  | { type: 'queueAdd'; text: string }
-  | { type: 'queuePaste' }
+  | { type: 'queueAdd'; text: string; session: string }
+  | { type: 'queuePaste'; session: string }
+  | { type: 'queueTarget'; id: string; session: string }
   | { type: 'queueRemove'; id: string }
   | { type: 'queueUp'; id: string }
   | { type: 'queueUse'; id: string; project: string }

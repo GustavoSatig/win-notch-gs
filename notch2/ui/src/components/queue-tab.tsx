@@ -1,23 +1,38 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowUp, ClipboardPaste, CornerDownLeft, ListOrdered, Plus, Trash2 } from 'lucide-react'
-import type { QueueItem } from '../lib/queue'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowRightLeft, ArrowUp, ClipboardPaste, CornerDownLeft, ListOrdered, Plus, Shuffle, Trash2 } from 'lucide-react'
+import { groupQueue, targetLabel, type QueueItem, type QueueSection, type QueueTarget } from '../lib/queue'
 import type { QueueActions } from '../hooks/use-queue'
+import { TargetChip, TargetMenu } from './queue-target'
 
 interface QueueTabProps {
   items: QueueItem[]
+  /** sessões do Claude Code que podem receber itens */
+  targets: QueueTarget[]
   actions: QueueActions
   /** projeto da sessão mais recente do Claude (para focar o VS Code certo) */
   project: string
+  /** "Oferecer a fila quando a sessão termina" ligado nos Ajustes */
+  autoSend: boolean
   /** digitando: o notch não fecha quando o mouse sai */
   onTyping: (typing: boolean) => void
 }
 
-// Aba Fila: anota prompts para mandar ao Claude depois; clicar num item copia e traz o VS Code para frente
-export function QueueTab({ items, actions, project, onTyping }: QueueTabProps) {
+// Lista de destinos aberta: para o próximo item a adicionar ou para um item já na fila
+type Picker = { kind: 'new' } | { kind: 'item'; id: string } | null
+
+// Aba Fila: anota prompts para mandar ao Claude depois, agrupados por sessão de destino
+// Clicar num item copia e traz o VS Code para frente; com a opção ligada, o notch oferece o próximo quando a sessão termina
+export function QueueTab({ items, targets, actions, project, autoSend, onTyping }: QueueTabProps) {
   const [text, setText] = useState('')
+  const [target, setTarget] = useState('')
+  const [picker, setPicker] = useState<Picker>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const keyboardOn = useRef(false)
   const offTimer = useRef<number | undefined>(undefined)
+
+  // Sessão escolhida fechou: volta para "qualquer sessão"
+  const addTarget = targets.some((t) => t.id === target) ? target : ''
+  const sections = useMemo(() => groupQueue(items, targets), [items, targets])
 
   // Teclado do notch: liga ao focar o campo; desliga só se o foco não voltar logo
   // (ativar a janela faz o campo perder e ganhar o foco de novo)
@@ -52,13 +67,22 @@ export function QueueTab({ items, actions, project, onTyping }: QueueTabProps) {
 
   const add = () => {
     if (!text.trim()) return
-    actions.add(text)
+    actions.add(text, addTarget)
     setText('')
   }
+  // "+" da seção: o próximo item vai para ela
+  const addTo = (session: string) => {
+    setTarget(session)
+    inputRef.current?.focus()
+  }
+
+  const closePicker = useCallback(() => setPicker(null), [])
+  const pickedItem = picker?.kind === 'item' ? items.find((i) => i.id === picker.id) : undefined
+  const projectOf = (item: QueueItem) => targets.find((t) => t.id === item.session)?.project ?? project
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[1fr_1.25fr] gap-3">
-      <section className="card flex min-w-0 flex-col gap-2 py-3">
+      <section className="card relative flex min-w-0 flex-col gap-2 py-3">
         <textarea
           value={text}
           onChange={(event) => setText(event.target.value)}
@@ -74,6 +98,10 @@ export function QueueTab({ items, actions, project, onTyping }: QueueTabProps) {
           placeholder="Próximo prompt para o Claude… (Enter adiciona, Shift+Enter quebra linha)"
           className="notch-scroll min-h-0 flex-1 resize-none rounded-xl bg-white/[0.05] px-3 py-2 text-[12.5px] leading-snug text-white/90 outline-none placeholder:text-white/30 focus:bg-white/[0.08] focus:ring-1 focus:ring-white/20"
         />
+        <div className="flex min-w-0 items-center gap-1.5 px-1">
+          <span className="shrink-0 text-[10.5px] text-white/35">Para</span>
+          <TargetChip label={targetLabel(targets, addTarget)} any={!addTarget} title="Sessão que recebe o próximo item" onClick={() => setPicker({ kind: 'new' })} />
+        </div>
         <div className="flex gap-1.5">
           <button
             type="button"
@@ -86,7 +114,7 @@ export function QueueTab({ items, actions, project, onTyping }: QueueTabProps) {
           </button>
           <button
             type="button"
-            onClick={actions.paste}
+            onClick={() => actions.paste(addTarget)}
             title="Adiciona o que estiver copiado"
             className="flex h-7 items-center justify-center gap-1.5 rounded-full bg-white/[0.07] px-3 text-[12px] font-semibold text-white/80 transition hover:bg-white/[0.14] hover:text-white"
           >
@@ -94,49 +122,128 @@ export function QueueTab({ items, actions, project, onTyping }: QueueTabProps) {
             Colar
           </button>
         </div>
+        {picker?.kind === 'new' && (
+          <TargetMenu
+            targets={targets}
+            value={addTarget}
+            onPick={(session) => {
+              setTarget(session)
+              setPicker(null)
+            }}
+            onClose={closePicker}
+          />
+        )}
       </section>
 
-      <section className="card flex min-h-0 min-w-0 flex-col py-2.5">
+      <section className="card relative flex min-h-0 min-w-0 flex-col py-2.5">
         <p className="mb-1 flex items-center gap-1.5 px-1 text-[11.5px] font-semibold text-white/60">
           <ListOrdered size={13} />
           Na fila
           <span className="text-white/35">{items.length || ''}</span>
         </p>
-        {items.length === 0 ? (
+        {items.length === 0 && targets.length === 0 ? (
           <div className="grid flex-1 place-items-center px-4 text-center text-[11.5px] leading-snug text-white/40">
-            Anote aqui o que mandar depois. Quando o Claude terminar, o notch mostra o próximo e um clique copia e abre o VS Code.
+            {autoSend
+              ? 'Anote aqui o que mandar depois. Quando a sessão de destino terminar, o notch pergunta se roda o próximo dela; de qualquer sessão, um clique copia e abre o VS Code.'
+              : 'Anote aqui o que mandar depois. Quando o Claude terminar, o notch mostra o próximo e um clique copia e abre o VS Code.'}
           </div>
         ) : (
-          <ol className="notch-scroll -mr-1.5 min-h-0 flex-1 space-y-1 overflow-y-auto pr-1.5">
-            {items.map((item, index) => (
-              <li key={item.id}>
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => actions.use(item.id, project)}
-                  onKeyDown={(event) => event.key === 'Enter' && actions.use(item.id, project)}
-                  title="Copiar e abrir o VS Code"
-                  className="group flex w-full cursor-pointer items-start gap-2 rounded-xl px-2 py-1.5 text-left transition hover:bg-white/[0.06]"
-                >
-                  <span className="mt-px w-3.5 shrink-0 text-[11px] font-semibold text-white/35 tabular-nums">{index + 1}</span>
-                  <span className="line-clamp-2 min-w-0 flex-1 text-[12px] leading-snug break-words whitespace-pre-line text-white/85">{item.text}</span>
-                  <span className="flex shrink-0 items-center gap-0.5 opacity-60 transition group-hover:opacity-100">
-                    <CornerDownLeft size={13} className="mx-1 text-emerald-300" />
-                    {index > 0 && (
-                      <IconButton title="Subir" onClick={() => actions.up(item.id)}>
-                        <ArrowUp size={13} />
-                      </IconButton>
-                    )}
-                    <IconButton title="Tirar da fila" onClick={() => actions.remove(item.id)} danger>
-                      <Trash2 size={13} />
-                    </IconButton>
-                  </span>
-                </div>
-              </li>
+          <div className="notch-scroll -mr-1.5 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1.5">
+            {sections.map((section) => (
+              <SectionBlock
+                key={section.id || 'any'}
+                section={section}
+                selected={section.id === addTarget}
+                onAddHere={() => addTo(section.id)}
+                onUse={(item) => actions.use(item.id, projectOf(item))}
+                onMove={(item) => setPicker({ kind: 'item', id: item.id })}
+                onUp={(item) => actions.up(item.id)}
+                onRemove={(item) => actions.remove(item.id)}
+              />
             ))}
-          </ol>
+          </div>
+        )}
+        {pickedItem && (
+          <TargetMenu
+            targets={targets}
+            value={targets.some((t) => t.id === pickedItem.session) ? pickedItem.session : ''}
+            subject={pickedItem.text}
+            onPick={(session) => {
+              actions.target(pickedItem.id, session)
+              setPicker(null)
+            }}
+            onClose={closePicker}
+          />
         )}
       </section>
+    </div>
+  )
+}
+
+interface SectionBlockProps {
+  section: QueueSection
+  /** é o destino escolhido para o próximo item */
+  selected: boolean
+  onAddHere: () => void
+  onUse: (item: QueueItem) => void
+  onMove: (item: QueueItem) => void
+  onUp: (item: QueueItem) => void
+  onRemove: (item: QueueItem) => void
+}
+
+// Uma sessão (ou "qualquer sessão") com os itens dela; o cabeçalho inteiro escolhe a seção para o próximo item
+function SectionBlock({ section, selected, onAddHere, onUse, onMove, onUp, onRemove }: SectionBlockProps) {
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={onAddHere}
+        title="Adicionar nesta sessão"
+        className={`group/h flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left transition hover:bg-white/[0.05] ${selected ? 'bg-white/[0.04]' : ''}`}
+      >
+        <span className="grid size-4 shrink-0 place-items-center">
+          {section.id ? <span className={`size-2 rounded-full ${section.working ? 'bg-sky-400' : 'bg-white/25'}`} /> : <Shuffle size={12} className="text-white/45" />}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[12px]">
+          <span className="font-semibold text-white/85">{section.label}</span>
+          <span className="text-white/35"> · {section.detail}</span>
+        </span>
+        <span className="shrink-0 text-[11px] text-white/40 tabular-nums">{section.items.length || ''}</span>
+        <Plus size={13} className={`shrink-0 transition ${selected ? 'text-emerald-300' : 'text-white/35 group-hover/h:text-white/80'}`} />
+      </button>
+      {section.items.length > 0 && (
+        <ol className="mt-0.5 space-y-0.5 pl-3">
+          {section.items.map((item, index) => (
+            <li key={item.id}>
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => onUse(item)}
+                onKeyDown={(event) => event.key === 'Enter' && onUse(item)}
+                title="Copiar e abrir o VS Code"
+                className="group flex w-full cursor-pointer items-start gap-2 rounded-xl px-2 py-1 text-left transition hover:bg-white/[0.06]"
+              >
+                <span className="mt-px w-3.5 shrink-0 text-[11px] font-semibold text-white/35 tabular-nums">{index + 1}</span>
+                <span className="line-clamp-2 min-w-0 flex-1 text-[12px] leading-snug break-words whitespace-pre-line text-white/85">{item.text}</span>
+                <span className="flex shrink-0 items-center gap-0.5 opacity-60 transition group-hover:opacity-100">
+                  <CornerDownLeft size={13} className="mx-1 text-emerald-300" />
+                  <IconButton title="Mudar a sessão de destino" onClick={() => onMove(item)}>
+                    <ArrowRightLeft size={13} />
+                  </IconButton>
+                  {index > 0 && (
+                    <IconButton title="Subir" onClick={() => onUp(item)}>
+                      <ArrowUp size={13} />
+                    </IconButton>
+                  )}
+                  <IconButton title="Tirar da fila" onClick={() => onRemove(item)} danger>
+                    <Trash2 size={13} />
+                  </IconButton>
+                </span>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   )
 }

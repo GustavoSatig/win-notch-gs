@@ -11,6 +11,8 @@ import { CalendarView } from './calendar-view'
 import type { DeviceActions } from './device-panel'
 import { NoteTab } from './note-tab'
 import { QueueTab } from './queue-tab'
+import { QueueSentPeek } from './queue-sent-peek'
+import { QueueAskPeek } from './queue-ask'
 import { AppsTab } from './apps-tab'
 import { BatteryPeek, DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, QuestionPeek } from './peeks'
 import { QuickMenu } from './quick-menu'
@@ -35,11 +37,12 @@ import { useAccessories } from '../hooks/use-accessories'
 import { useMeetingAlerts } from '../hooks/use-meeting-alerts'
 import { useNotices } from '../hooks/use-notices'
 import { nextToday } from '../lib/ical'
+import { nextForSession } from '../lib/queue'
 import type { MediaAction } from '../lib/media'
 
 // Modos do notch: escondido (exibição dinâmica) | fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" |
-// reunião daqui a pouco | foco acabou | bateria baixa de um acessório | resumo da partida | menu do botão direito | painel aberto
-type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting' | 'focus' | 'battery' | 'summary' | 'menu' | 'open'
+// reunião daqui a pouco | item da fila mandado sozinho | foco acabou | bateria baixa de um acessório | resumo da partida | menu do botão direito | painel aberto
+type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'battery' | 'summary' | 'menu' | 'open'
 // Abas do painel aberto: Agora (Claude, mídia, relógio) | Fila (prompts para depois) | Note (controles e sistema) | Apps (busca, fixados, janelas)
 type Tab = 'now' | 'queue' | 'device' | 'apps'
 const TABS: { id: Tab; label: string }[] = [
@@ -58,6 +61,7 @@ const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   question: { w: 680, h: 140, r: 26 }, // altura real: medida pelo próprio aviso (QuestionPeek)
   done: { w: 460, h: 54, r: 22 }, // com prompt na fila: DONE_NEXT_W
   meeting: { w: 600, h: 58, r: 22 },
+  sent: { w: 520, h: 54, r: 22 },
   focus: { w: 400, h: 54, r: 22 },
   battery: { w: 470, h: 54, r: 22 },
   summary: { w: 540, h: 58, r: 22 },
@@ -190,9 +194,10 @@ export function Notch() {
   const fps = useFps()
   const { summary, clear: clearSummary } = useGameSummary()
   const lastAsk = useRef<string | undefined>(undefined)
-  const { items: queue, actions: queueActions } = useQueue()
+  const { items: queue, targets: queueTargetList, sent: queueSent, dismissSent, actions: queueActions } = useQueue()
   const appsState = useApps()
-  const nextPrompt = queue[0]
+  // Próximo da sessão que terminou: o primeiro dela ou de qualquer sessão (itens de outra sessão não aparecem)
+  const nextPrompt = doneSession ? nextForSession(queue, doneSession.id) : undefined
   // Projeto da sessão mais recente: "usar" um prompt da fila foca o VS Code dele
   const latestProject = sessions.reduce<{ project: string; at: number }>((best, s) => (s.updatedAt > best.at ? { project: s.project, at: s.updatedAt } : best), { project: '', at: 0 }).project
 
@@ -215,6 +220,8 @@ export function Notch() {
             ? 'done'
             : meetingAlert
               ? 'meeting'
+            : !game && queueSent
+              ? 'sent'
               : focusDone
               ? 'focus'
               : batteryAlert
@@ -481,7 +488,12 @@ export function Notch() {
                   onWidth={setPillW}
                 />
               )}
-              {mode === 'permission' && <PermissionPeek request={requests[0]} onDecide={(d) => decide(requests[0], d)} onOpen={openNow} />}
+              {mode === 'permission' &&
+                (requests[0].queue ? (
+                  <QueueAskPeek request={requests[0]} onAnswer={(yes) => decide(requests[0], yes ? 'permitir' : 'negar')} onOpen={openNow} />
+                ) : (
+                  <PermissionPeek request={requests[0]} onDecide={(d) => decide(requests[0], d)} onOpen={openNow} />
+                ))}
               {mode === 'question' && (
                 <QuestionPeek key={requests[0].id} request={requests[0]} onAnswer={(a) => answer(requests[0], a)} onTerminal={() => decide(requests[0], 'terminal')} onHeight={setQuestionMeasured} />
               )}
@@ -538,6 +550,7 @@ export function Notch() {
                   }}
                 />
               )}
+              {mode === 'sent' && queueSent && <QueueSentPeek sent={queueSent} label={queueTargetList.find((t) => t.id === queueSent.session)?.label ?? 'Claude Code'} onClose={dismissSent} />}
               {mode === 'focus' && focusDone && (
                 <FocusDonePeek
                   minutes={focusDone}
@@ -601,7 +614,7 @@ export function Notch() {
                   ) : settingsOpen ? (
                     <SettingsView settings={settings} onChange={saveSettings} onBack={() => setSettingsOpen(false)} />
                   ) : tab === 'queue' ? (
-                    <QueueTab items={queue} actions={queueActions} project={latestProject} onTyping={setTyping} />
+                    <QueueTab items={queue} targets={queueTargetList} actions={queueActions} project={latestProject} autoSend={settings.autoQueue} onTyping={setTyping} />
                   ) : tab === 'apps' ? (
                     <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} />
                   ) : tab === 'device' ? (

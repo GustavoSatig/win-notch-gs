@@ -1,4 +1,4 @@
-import { Bell, CalendarClock, ChevronLeft, Clock, Cpu, Eye, Gauge, Hourglass, ListOrdered, Maximize2, MousePointerClick, Music, PanelBottomClose, Smile, Timer, TimerReset } from 'lucide-react'
+import { Bell, CalendarClock, ChevronLeft, Clock, Cpu, Eye, Gauge, Hourglass, ListOrdered, Maximize2, MousePointerClick, Music, PanelBottomClose, SendHorizontal, Smile, Timer, TimerReset } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { OptionRow } from './option-row'
 import type { ClosedItems, FocusMinutes, NotchDisplay, NotchSettings, NotchSize } from '../lib/settings'
@@ -65,15 +65,6 @@ export function SettingsView({ settings, onChange, onBack }: SettingsViewProps) 
           </Field>
           <OptionRow
             compact
-            icon={<Bell size={15} />}
-            label="Som do Claude"
-            detail="Som do Windows quando o Claude termina, pede algo ou o foco acaba (mudo no Modo Jogo)"
-            on={settings.sound}
-            disabled={false}
-            onToggle={() => onChange({ ...settings, sound: !settings.sound })}
-          />
-          <OptionRow
-            compact
             icon={<PanelBottomClose size={15} />}
             label="Esconder a barra do Windows"
             detail="Com o notch aberto, a barra de tarefas some e o espaço volta para os apps; fechou o notch, ela volta como era"
@@ -83,12 +74,12 @@ export function SettingsView({ settings, onChange, onBack }: SettingsViewProps) 
           />
           <OptionRow
             compact
-            icon={<MousePointerClick size={15} />}
-            label="Responder no app"
-            detail="Pergunta do Claude Desktop: a opção escolhida no notch é clicada no app (desligado: só abre o app)"
-            on={settings.desktopClick}
+            icon={<Bell size={15} />}
+            label="Som do Claude"
+            detail="Som do Windows quando o Claude termina, pede algo ou o foco acaba (mudo no Modo Jogo)"
+            on={settings.sound}
             disabled={false}
-            onToggle={() => onChange({ ...settings, desktopClick: !settings.desktopClick })}
+            onToggle={() => onChange({ ...settings, sound: !settings.sound })}
           />
           <OptionRow
             compact
@@ -118,6 +109,25 @@ export function SettingsView({ settings, onChange, onBack }: SettingsViewProps) 
               />
             ))}
           </div>
+          <p className="mt-1 px-1.5 text-[11.5px] font-semibold text-white/60">Claude</p>
+          <OptionRow
+            compact
+            icon={<MousePointerClick size={15} />}
+            label="Responder no Claude Desktop"
+            detail="Pergunta do Claude Desktop: a opção escolhida no notch é clicada no app (desligado: só abre o app)"
+            on={settings.desktopClick}
+            disabled={false}
+            onToggle={() => onChange({ ...settings, desktopClick: !settings.desktopClick })}
+          />
+          <OptionRow
+            compact
+            icon={<SendHorizontal size={15} />}
+            label="Oferecer a fila quando a sessão termina"
+            detail="O notch pergunta se roda o próximo item da sessão que terminou (Sim continua o Claude; Não ou sem resposta em 90 s, ela para e o item fica na fila)"
+            on={settings.autoQueue}
+            disabled={false}
+            onToggle={() => onChange({ ...settings, autoQueue: !settings.autoQueue })}
+          />
         </section>
       </div>
     </div>

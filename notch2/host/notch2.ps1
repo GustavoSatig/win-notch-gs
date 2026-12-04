@@ -449,6 +449,7 @@ function Update-Claude([switch]$Force) {
         try { if ([IO.File]::Exists($LIMIT)) { $t = [IO.File]::ReadAllText($LIMIT); $null = $t | ConvertFrom-Json; $limitJson = $t } } catch {}
         $json = '{"type":"claude","sessions":[' + ($sessions -join ',') + '],"requests":[' + ($requestList -join ',') + '],"limit":' + $limitJson + '}'
         if ($script:core) { $script:core.PostWebMessageAsJson($json) }
+        Update-QueueDispatch -IfSessionsChanged   # sessão abriu/fechou: destinos da fila
     } catch { Write-NotchLog "Claude: $_" }
 }
 
@@ -565,7 +566,7 @@ namespace Notch2 {
 # A cada 15 s relê mesmo assim (apaga sessões e pedidos velhos, que somem sem gravar nada)
 $claudeTimer = New-Object System.Windows.Threading.DispatcherTimer
 $claudeTimer.Interval = [TimeSpan]::FromSeconds(15)
-$claudeTimer.Add_Tick({ Update-Claude })
+$claudeTimer.Add_Tick({ Update-Claude; Update-QueueDispatch })
 
 #   (o batimento que avisa ao hook.js que o notch está aberto é gravado pelo StateWatch a cada 5 s)
 
@@ -1548,6 +1549,7 @@ function Get-NotchSettings {
         esconderBarra = [bool]$cfg.esconderBarra   # esconde a barra do Windows enquanto o notch está aberto (padrão: desligado)
         desktopClique = [bool]$cfg.desktopClique   # responder a pergunta do Claude Desktop clicando no app (padrão: desligado)
         reunioes = $(if ($null -eq $cfg.reunioes) { $true } else { [bool]$cfg.reunioes })   # aviso 10 e 2 min antes dos eventos da agenda
+        filaAuto = $(if ($null -eq $cfg.filaAuto) { $true } else { [bool]$cfg.filaAuto })   # hook Stop pergunta se roda o próximo item da sessão
     }
     # posicao: centro x e topo em fração da tela (0 a 1: vale em qualquer monitor) e se é ilha flutuante; sem ela = centralizado no topo
     $p = $cfg.posicao
@@ -1575,6 +1577,7 @@ function Send-NotchSettings {
         hideTaskbar  = [bool]$s.esconderBarra
         desktopClick = [bool]$s.desktopClique
         meetingAlerts = [bool]$s.reunioes
+        autoQueue    = [bool]$s.filaAuto
     }
 }
 
@@ -1718,11 +1721,13 @@ function Save-NotchSettings($msg) {
         esconderBarra = [bool]$msg.hideTaskbar
         desktopClique = [bool]$msg.desktopClick
         reunioes = [bool]$msg.meetingAlerts
+        filaAuto = [bool]$msg.autoQueue
     }
     if ($place) { $script:notchSettings.posicao = $place }
     Save-NoteConfigSection 'notch' $script:notchSettings
     Use-NotchSettings
     Send-NotchSettings
+    Update-QueueDispatch   # oferecer a fila ligou/desligou
 }
 
 # CPU e RAM para o chip do notch fechado (a cada 3 s; só se o item "sistema" estiver ligado)
@@ -1948,19 +1953,21 @@ function Get-PromptQueue {
 }
 
 function Save-PromptQueue($entries) {
-    $clean = @($entries | ForEach-Object { [ordered]@{ id = [string]$_.id; texto = [string]$_.texto; criado = [string]$_.criado } })
+    # sessao: sessão de destino do Claude Code (vazio = qualquer uma; veja queue-dispatch.ps1)
+    $clean = @($entries | ForEach-Object { [ordered]@{ id = [string]$_.id; texto = [string]$_.texto; criado = [string]$_.criado; sessao = [string]$_.sessao } })
     [IO.File]::WriteAllText($QUEUE_FILE, (ConvertTo-Json -InputObject $clean -Depth 3), (New-Object Text.UTF8Encoding $false))
 }
 
 function Send-PromptQueue {
-    Send-ToUi @{ type = 'queue'; items = @(Get-PromptQueue | ForEach-Object { @{ id = $_.id; text = $_.texto } }) }
+    Send-ToUi @{ type = 'queue'; items = @(Get-PromptQueue | ForEach-Object { @{ id = $_.id; text = $_.texto; session = [string]$_.sessao } }) }
 }
 
-function Add-PromptQueue([string]$text) {
+function Add-PromptQueue([string]$text, [string]$session) {
     $text = $text.Trim()
     if (-not $text) { return }
     if ($text.Length -gt $QUEUE_TEXT_MAX) { $text = $text.Substring(0, $QUEUE_TEXT_MAX) }
-    $entry = [ordered]@{ id = [guid]::NewGuid().ToString('n').Substring(0, 12); texto = $text; criado = (Get-Date).ToString('s') }
+    if ($session -notmatch '^[\w-]+$') { $session = '' }
+    $entry = [ordered]@{ id = [guid]::NewGuid().ToString('n').Substring(0, 12); texto = $text; criado = (Get-Date).ToString('s'); sessao = $session }
     Save-PromptQueue (@(Get-PromptQueue) + $entry | Select-Object -Last $QUEUE_MAX)
 }
 
@@ -1968,11 +1975,15 @@ function Remove-PromptQueue([string]$id) {
     Save-PromptQueue @(Get-PromptQueue | Where-Object { $_.id -ne $id })
 }
 
-# Sobe um item uma posição
+# Sobe um item uma posição dentro da seção dele (troca com o item anterior do mesmo destino)
 function Move-PromptQueueUp([string]$id) {
     $entries = [System.Collections.ArrayList]@(Get-PromptQueue)
     for ($i = 1; $i -lt $entries.Count; $i++) {
-        if ($entries[$i].id -eq $id) { $tmp = $entries[$i - 1]; $entries[$i - 1] = $entries[$i]; $entries[$i] = $tmp; break }
+        if ($entries[$i].id -ne $id) { continue }
+        for ($j = $i - 1; $j -ge 0; $j--) {
+            if ([string]$entries[$j].sessao -ceq [string]$entries[$i].sessao) { $tmp = $entries[$j]; $entries[$j] = $entries[$i]; $entries[$i] = $tmp; break }
+        }
+        break
     }
     Save-PromptQueue $entries
 }
@@ -1991,14 +2002,17 @@ function Use-PromptQueue([string]$id, [string]$project) {
 }
 
 # Colar: o que estiver copiado vira um item da fila
-function Add-PromptQueueFromClipboard {
-    try { Add-PromptQueue ([System.Windows.Clipboard]::GetText()) } catch { Write-NotchLog "Fila (colar): $_" }
+function Add-PromptQueueFromClipboard([string]$session) {
+    try { Add-PromptQueue ([System.Windows.Clipboard]::GetText()) $session } catch { Write-NotchLog "Fila (colar): $_" }
 }
+
+# Destino por item e oferta do próximo item no hook Stop
+. (Join-Path $PSScriptRoot 'queue-dispatch.ps1')
 
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
 #                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | powerMode | launch | kbLayout
 #                                gameConfig | gameConfigSave | notchConfig | notchConfigSave | dragStart | dragEnd | resetPlace
-#                                keyboard | queue | queueAdd | queuePaste | queueRemove | queueUp | queueUse | sound
+#                                keyboard | queue | queueAdd | queuePaste | queueTarget | queueRemove | queueUp | queueUse | sound
 #                                audioWatch | audioDefault | audioApp | micMute | soundTest | micTest | micRecord | netWatch | wifiConnect
 #                                agenda | agendaAdd | agendaEdit | agendaRemove | agendaRefresh | meetingOpen | appsWatch | appIcons | appLaunch | windowFocus | appPin
 #                                battery | barPlace | taskbarKey
@@ -2045,11 +2059,12 @@ function Invoke-UiMessage($json) {
         'taskbarKey' { Invoke-TaskbarShortcut ([string]$msg.key) }
         'keyboard'    { Set-KeyboardMode ([bool]$msg.on) }
         'queue'       { Send-PromptQueue }
-        'queueAdd'    { Add-PromptQueue ([string]$msg.text); Send-PromptQueue }
-        'queuePaste'  { Add-PromptQueueFromClipboard; Send-PromptQueue }
-        'queueRemove' { Remove-PromptQueue ([string]$msg.id); Send-PromptQueue }
-        'queueUp'     { Move-PromptQueueUp ([string]$msg.id); Send-PromptQueue }
-        'queueUse'    { Use-PromptQueue ([string]$msg.id) ([string]$msg.project); Send-PromptQueue }
+        'queueAdd'    { Add-PromptQueue ([string]$msg.text) ([string]$msg.session); Send-PromptQueue; Update-QueueDispatch }
+        'queuePaste'  { Add-PromptQueueFromClipboard ([string]$msg.session); Send-PromptQueue; Update-QueueDispatch }
+        'queueTarget' { Set-PromptQueueTarget ([string]$msg.id) ([string]$msg.session); Send-PromptQueue; Update-QueueDispatch }
+        'queueRemove' { Remove-PromptQueue ([string]$msg.id); Send-PromptQueue; Update-QueueDispatch }
+        'queueUp'     { Move-PromptQueueUp ([string]$msg.id); Send-PromptQueue; Update-QueueDispatch }
+        'queueUse'    { Use-PromptQueue ([string]$msg.id) ([string]$msg.project); Send-PromptQueue; Update-QueueDispatch }
         'sound'       { Invoke-NotchSound ([string]$msg.kind) }
         { $_ -in 'brightness', 'volume', 'mute', 'radio', 'gameMode', 'avell', 'powerMode', 'launch', 'kbLayout' } { Invoke-DeviceAction $msg }
         'quit'       { $win.Close() }
@@ -2096,6 +2111,7 @@ $win.Add_Loaded({
     } catch { Write-NotchLog "Vigias: $_" }
     $claudeTimer.Start()
     $mediaTimer.Start()
+    Start-QueueDispatch
 })
 
 # Ajustes do notch aplicados antes de a janela aparecer (tamanho certo desde o início)
@@ -2105,6 +2121,7 @@ $win.Add_Closed({
     $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch) { if ($w) { try { $w.Dispose() } catch {} } }
+    Stop-QueueDispatch
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }
     Remove-Item $HEARTBEAT -ErrorAction SilentlyContinue   # hook para de esperar clique e volta ao terminal
     try { $wv.Dispose() } catch {}

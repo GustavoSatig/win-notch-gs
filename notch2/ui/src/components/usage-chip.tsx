@@ -1,4 +1,5 @@
-import type { UsageSource } from '../lib/usage'
+import { useNow } from '../hooks/use-now'
+import { levelColor, shortLabel, usageTooltip, worstWindow, type UsageSource } from '../lib/usage'
 
 interface UsageChipProps {
   sources: UsageSource[]
@@ -7,10 +8,59 @@ interface UsageChipProps {
   onClick?: () => void
 }
 
-// Chip com o uso da IA (barrinhas por janela e o % da pior). Encaixe da Fase R: a Fase S desenha
+const MAX_BARS = 2 // 5 h em cima, semana embaixo
+
+// Trilho com a parte usada colorida pelo nível (sem animação: o notch fechado não pode ficar redesenhando)
+export function UsageBar({ percent, width, className = '' }: { percent: number; width: number; className?: string }) {
+  return (
+    <span className={`block h-[3px] shrink-0 overflow-hidden rounded-full bg-white/12 ${className}`} style={{ width }}>
+      <span className="block h-full rounded-full" style={{ width: `${Math.min(100, percent)}%`, background: levelColor(percent) }} />
+    </span>
+  )
+}
+
+// Chip com o uso da IA. Fechado: uma barrinha por janela e o % da pior. Aberto (cabeçalho): "5h 42% · sem 18%" e clique abre Ajustes › Uso da IA
 export function UsageChip({ sources, variant, onClick }: UsageChipProps) {
-  void sources
-  void variant
-  void onClick
-  return null
+  const now = useNow(60_000, sources.length > 0)
+  const primary = sources.find((s) => !s.stale) ?? sources[0]
+  const worst = worstWindow(sources)
+  if (!primary || !worst) return null
+  const windows = primary.windows.slice(0, MAX_BARS)
+  const title = usageTooltip(sources, now)
+  const color = levelColor(worst.window.percent)
+  const faded = sources.every((s) => s.stale) ? 'opacity-45' : ''
+
+  if (variant === 'pill') {
+    return (
+      <span className={`flex items-center gap-1.5 ${faded}`} title={title}>
+        <span className="flex flex-col gap-[2px]">
+          {windows.map((w) => (
+            <UsageBar key={w.id} percent={w.percent} width={26} />
+          ))}
+        </span>
+        <span className="text-[11px] font-semibold tabular-nums" style={{ color }}>
+          {worst.window.percent}%
+        </span>
+      </span>
+    )
+  }
+
+  return (
+    <button
+      type="button"
+      title={`${title}\n\nClique para abrir os Ajustes`}
+      onClick={onClick}
+      className={`mr-1 flex h-7 items-center gap-3 rounded-full px-2.5 text-[11.5px] font-semibold transition hover:bg-white/10 ${faded}`}
+    >
+      {windows.map((w) => (
+        <span key={w.id} className="flex items-center gap-1.5 tabular-nums">
+          <span className="text-white/50">{shortLabel(w)}</span>
+          <UsageBar percent={w.percent} width={40} />
+          <span className="w-[26px] text-right" style={{ color: levelColor(w.percent) }}>
+            {w.percent}%
+          </span>
+        </span>
+      ))}
+    </button>
+  )
 }

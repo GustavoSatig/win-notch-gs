@@ -254,6 +254,12 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Host Per-Monitor V2: notch nítido nas duas telas; "Outra tela" ida e volta sem borda branca (ajusta a posição em menos de 1 s); barra escondida com o notch na tela do note: notch continua visível
 - Falta conferir no ThinkPad (LG 100% + note 125%), onde o notch sumia
 
+## Status (04/12/2026) — R a V: Ajustes em abas, Neko, uso da IA e agentes ✅ (orquestrador + planejador Opus + executores Sonnet)
+- R: Ajustes em abas (Geral · Fechado · Claude · Neko · Uso da IA). T: humores, cores e brilho do Neko (testado no notch real)
+- U + V: hook registra os subagentes (hooks novos instalados em 04/12) e a aba Agentes mostra a árvore; testado com a própria onda de executores
+- S: status line instalada; **no painel do VS Code ela não roda** (sem leitura). No painel o uso só chega com uma sessão no terminal. Sem outra fonte documentada (doc: statusline, vs-code, monitoring, hooks)
+- Plano completo e Linux (Tauri + WebKitGTK + layer-shell; FACEIT/Gamers Club não rodam no Linux): no relatório do planejador; sugestões pendentes: saúde da integração do Claude, alerta de contexto do orquestrador, portabilidade, resumo da onda
+
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
 Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit.
 

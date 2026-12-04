@@ -1,12 +1,154 @@
+import { Bell, Gauge } from 'lucide-react'
+import { OptionRow } from './option-row'
+import { UsageBar } from './usage-chip'
 import type { SettingsPageProps } from './settings-parts'
 import type { UsageApi } from '../hooks/use-usage'
+import { USAGE_LEVELS, type UsageLevel } from '../lib/settings'
+import { formatReturn, levelColor, type StatusLineState } from '../lib/usage'
 
-// Ajustes › Uso da IA: status line do Claude Code e avisos. Encaixe da Fase R: a Fase S desenha
+interface StateView {
+  title: string
+  detail: string
+  color: string
+}
+
+// Como a status line do Claude Code está, em palavras
+function describeState(status: StatusLineState | null): StateView {
+  switch (status?.state) {
+    case 'ours':
+      return { title: 'Instalada', detail: 'Lê o uso a cada resposta do Claude Code.', color: '#34D399' }
+    case 'chained':
+      return { title: 'Instalada, junto com a sua anterior', detail: 'Roda a sua de antes e lê o uso por ela.', color: '#34D399' }
+    case 'other':
+      return { title: 'Você já usa outra status line', detail: status.detail ?? '', color: '#FBBF24' }
+    case 'none':
+      return { title: 'Não instalada', detail: 'Sem ela o notch não lê o uso do limite.', color: '#A1A1AA' }
+    case 'error':
+      return { title: 'Não dá para instalar agora', detail: status.detail ?? 'Erro ao ler o settings.json', color: '#F87171' }
+    default:
+      return { title: 'Verificando…', detail: '', color: '#A1A1AA' }
+  }
+}
+
+// Ajustes › Uso da IA: status line do Claude Code (de onde vem a leitura) e avisos por nível
 export function SettingsUsage({ settings, onChange, usage }: SettingsPageProps & { usage: UsageApi }) {
-  void settings
-  void onChange
-  void usage
+  const { sources, status, install, now } = usage
+  const view = describeState(status)
+  const installed = status?.state === 'ours' || status?.state === 'chained'
+  const canInstall = status?.state === 'none' || status?.state === 'other'
+  const alerts = settings.usageAlerts
+
+  const toggleLevel = (level: UsageLevel) => {
+    const levels = alerts.levels.includes(level) ? alerts.levels.filter((l) => l !== level) : USAGE_LEVELS.filter((l) => l === level || alerts.levels.includes(l))
+    onChange({ ...settings, usageAlerts: { ...alerts, levels } })
+  }
+
   return (
-    <section className="card grid min-h-0 flex-1 place-items-center text-[11.5px] text-white/40">Uso da IA e avisos: em breve.</section>
+    <div className="grid min-h-0 flex-1 grid-cols-2 gap-3">
+      <section className="card flex min-h-0 min-w-0 flex-col gap-1.5 py-2.5">
+        <p className="px-1.5 text-[11.5px] font-semibold text-white/60">Status line do Claude Code</p>
+        <div className="flex items-center gap-2.5 px-1.5">
+          <span className="size-2 shrink-0 rounded-full" style={{ background: view.color }} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[12.5px] font-medium text-white/90">{view.title}</p>
+            {view.detail && (
+              <p className="truncate text-[10.5px] text-white/40" title={view.detail}>
+                {view.detail}
+              </p>
+            )}
+          </div>
+          {(installed || canInstall) && (
+            <button
+              type="button"
+              onClick={() => install(installed)}
+              className={`h-6.5 shrink-0 rounded-full px-3 text-[12px] font-semibold transition active:scale-95 ${
+                installed ? 'bg-white/[0.08] text-white/70 hover:bg-white/[0.14]' : 'bg-emerald-400/20 text-emerald-200 hover:bg-emerald-400/30'
+              }`}
+            >
+              {installed ? 'Remover' : 'Instalar'}
+            </button>
+          )}
+        </div>
+        <p className="px-1.5 text-[10.5px] leading-snug text-white/40">
+          O instalador guarda um backup do settings.json antes de mudar.
+          {status?.state === 'other' && ' A sua status line continua aparecendo.'}
+        </p>
+        <p className="px-1.5 text-[10.5px] leading-snug text-white/40">
+          No painel do VS Code não há outra fonte documentada do uso do limite: a leitura só chega se a status line rodar lá ou se alguma sessão no terminal
+          atualizar. Sem leitura nova há 2 h, o chip fica esmaecido.
+        </p>
+        <div className="mt-auto">
+          <OptionRow
+            compact
+            icon={<Gauge size={15} />}
+            label="Mostrar no notch fechado"
+            detail="Barrinhas com o % usado das janelas de 5 h e da semana"
+            on={settings.closed.usage}
+            disabled={false}
+            onToggle={() => onChange({ ...settings, closed: { ...settings.closed, usage: !settings.closed.usage } })}
+          />
+        </div>
+      </section>
+
+      <section className="card flex min-h-0 min-w-0 flex-col gap-1.5 py-2.5">
+        <p className="px-1.5 text-[11.5px] font-semibold text-white/60">Avisos</p>
+        <OptionRow
+          compact
+          icon={<Bell size={15} />}
+          label="Avisar quando o uso subir"
+          detail="Aviso na central e, a partir de 90%, também na tela com som (nada na tela no Modo Jogo)"
+          on={alerts.on}
+          disabled={false}
+          onToggle={() => onChange({ ...settings, usageAlerts: { ...alerts, on: !alerts.on } })}
+        />
+        <div className={`flex items-center gap-1 px-1.5 ${alerts.on ? '' : 'opacity-45'}`}>
+          <span className="mr-1 text-[11.5px] text-white/50">Níveis</span>
+          {USAGE_LEVELS.map((level) => {
+            const on = alerts.levels.includes(level)
+            return (
+              <button
+                key={level}
+                type="button"
+                disabled={!alerts.on}
+                aria-pressed={on}
+                onClick={() => toggleLevel(level)}
+                className={`h-6 rounded-full px-3 text-[12px] font-semibold tabular-nums transition enabled:active:scale-95 ${
+                  on ? 'bg-white/[0.16] text-white' : 'bg-white/[0.05] text-white/45 enabled:hover:text-white/80'
+                }`}
+              >
+                {level}%
+              </button>
+            )
+          })}
+        </div>
+        <p className="px-1.5 text-[10.5px] leading-snug text-white/40">50% e 75% só na central; 90% e 95% também na tela, com som.</p>
+
+        <p className="mt-1 px-1.5 text-[11.5px] font-semibold text-white/60">Leituras</p>
+        <div className="notch-scroll min-h-0 flex-1 space-y-1 overflow-y-auto px-1.5">
+          {sources.length === 0 && <p className="text-[11.5px] text-white/40">Sem leitura ainda. Precisa da status line e de conta Pro/Max.</p>}
+          {sources.map((s) => (
+            <div key={s.id} className={s.stale ? 'opacity-45' : ''}>
+              <p className="text-[11.5px] font-medium text-white/80">
+                {s.name}
+                {s.stale && <span className="font-normal text-white/50"> · leitura velha</span>}
+              </p>
+              {s.windows.map((w) => {
+                const back = formatReturn(w.resetsAt, now)
+                return (
+                  <div key={w.id} className="flex items-center gap-2 text-[11px] tabular-nums">
+                    <span className="w-14 shrink-0 text-white/55">{w.label}</span>
+                    <UsageBar percent={w.percent} width={70} />
+                    <span className="w-9 text-right font-semibold" style={{ color: levelColor(w.percent) }}>
+                      {w.percent}%
+                    </span>
+                    {back && <span className="truncate text-white/40">volta {back}</span>}
+                  </div>
+                )
+              })}
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
   )
 }

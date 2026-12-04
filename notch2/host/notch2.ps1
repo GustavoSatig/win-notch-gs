@@ -450,7 +450,6 @@ $CLAUDE     = Join-Path $DATA 'claude'
 $REQUESTS   = Join-Path $CLAUDE 'pedidos'
 $ANSWERS    = Join-Path $CLAUDE 'respostas'
 $LIMIT      = Join-Path $DATA 'claude-limite.json'   # limite de uso do Claude atingido (gravado pelo hook no StopFailure)
-$CLAUDE_USAGE = Join-Path $DATA 'claude-uso.json'   # % do limite (gravado pela status line notch\claude\statusline.js, se configurada)
 $HEARTBEAT  = Join-Path $DATA 'notch2.vivo'   # o hook só espera clique no notch se este arquivo estiver recente
 $SESSION_MAX_AGE_H = 6                        # sessão sem atualização há mais que isso = esquecida (apaga)
 $REQUEST_MAX_AGE_M = 15                       # pedido órfão (hook morreu) = apaga
@@ -458,7 +457,7 @@ New-Item -ItemType Directory -Force -Path $REQUESTS, $ANSWERS | Out-Null
 
 # Assinatura da pasta: nomes + horário de gravação. Só lê os arquivos quando ela muda
 function Get-ClaudeSignature {
-    $files = @([IO.Directory]::GetFiles($CLAUDE, '*.json')) + @([IO.Directory]::GetFiles($REQUESTS, '*.json')) + @(if ([IO.File]::Exists($LIMIT)) { $LIMIT }) + @(if ([IO.File]::Exists($CLAUDE_USAGE)) { $CLAUDE_USAGE })
+    $files = @([IO.Directory]::GetFiles($CLAUDE, '*.json')) + @([IO.Directory]::GetFiles($REQUESTS, '*.json')) + @(if ([IO.File]::Exists($LIMIT)) { $LIMIT })
     ($files | ForEach-Object { "$_|$([IO.File]::GetLastWriteTimeUtc($_).Ticks)" }) -join ';'
 }
 
@@ -487,9 +486,7 @@ function Update-Claude([switch]$Force) {
         # (PowerShell não diferencia maiúsculas: não usar $limit aqui, é o mesmo que $LIMIT)
         $limitJson = 'null'
         try { if ([IO.File]::Exists($LIMIT)) { $t = [IO.File]::ReadAllText($LIMIT); $null = $t | ConvertFrom-Json; $limitJson = $t } } catch {}
-        $usageJson = 'null'
-        try { if ([IO.File]::Exists($CLAUDE_USAGE)) { $t = [IO.File]::ReadAllText($CLAUDE_USAGE); $null = $t | ConvertFrom-Json; $usageJson = $t } } catch {}
-        $json = '{"type":"claude","sessions":[' + ($sessions -join ',') + '],"requests":[' + ($requestList -join ',') + '],"limit":' + $limitJson + ',"usage":' + $usageJson + '}'
+        $json = '{"type":"claude","sessions":[' + ($sessions -join ',') + '],"requests":[' + ($requestList -join ',') + '],"limit":' + $limitJson + '}'
         if ($script:core) { $script:core.PostWebMessageAsJson($json) }
         Update-QueueDispatch -IfSessionsChanged   # sessão abriu/fechou: destinos da fila
     } catch { Write-NotchLog "Claude: $_" }

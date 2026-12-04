@@ -1,4 +1,5 @@
 import type { ClaudeSession } from './claude'
+import type { UsageSource } from './usage'
 
 // Neko, o mascote do notch: acessórios que mostram o que os agentes (sessões do Claude) estão fazendo
 export const NEKO_NAME = 'Neko'
@@ -33,37 +34,25 @@ export function nekoLook(sessions: ClaudeSession[], musicPlaying: boolean): Neko
   }
 }
 
-// Uso do limite da conta (claude-uso.json, gravado pela status line notch\claude\statusline.js)
-export interface RawUsage {
-  atualizado?: string
-  cincoHoras?: { uso: number; volta?: string | null } | null
-  seteDias?: { uso: number; volta?: string | null } | null
-}
-
+// Uso do limite da conta, lido das fontes de uso (a status line do Claude Code grava uso/claude.json)
 export interface ClaudeUsage {
-  /** maior % usado entre as janelas que ainda valem (5 h e 7 dias) */
+  /** maior % usado entre as janelas do Claude que ainda valem (5 h, semana, gasto) */
   percent: number
-  /** janela do maior %: '5 h' ou '7 dias' */
+  /** janela do maior %: 'de 5 h', 'da semana' */
   window: string
 }
 
 const NEAR_LIMIT_PERCENT = 80 // a partir daqui o Neko fica cansado
-const USAGE_MAX_AGE_MS = 5 * 60 * 60_000 // leitura sem atualização há 5 h não vale mais
+const CLAUDE_SOURCE = 'claude'
+const WINDOW_TEXT: Record<string, string> = { '5h': 'de 5 h', semana: 'da semana', gasto: 'de gasto' }
 
-export function parseUsage(raw: RawUsage | null | undefined, now = Date.now()): ClaudeUsage | null {
-  if (!raw) return null
-  const updated = raw.atualizado ? Date.parse(raw.atualizado) : NaN
-  if (!Number.isFinite(updated) || now - updated > USAGE_MAX_AGE_MS) return null
-  const windows: [string, RawUsage['cincoHoras']][] = [
-    ['5 h', raw.cincoHoras],
-    ['7 dias', raw.seteDias],
-  ]
+// Leitura do Claude que vale agora: fonte recente (leitura velha não deixa o Neko cansado à toa) e janela que ainda não recomeçou
+export function claudeUsage(sources: UsageSource[]): ClaudeUsage | null {
+  const source = sources.find((s) => s.id === CLAUDE_SOURCE && !s.stale)
+  if (!source) return null
   let best: ClaudeUsage | null = null
-  for (const [name, w] of windows) {
-    if (!w || typeof w.uso !== 'number') continue
-    const reset = w.volta ? Date.parse(w.volta) : NaN
-    if (Number.isFinite(reset) && reset <= now) continue // janela já recomeçou
-    if (!best || w.uso > best.percent) best = { percent: Math.round(w.uso), window: name }
+  for (const w of source.windows) {
+    if (!best || w.percent > best.percent) best = { percent: w.percent, window: WINDOW_TEXT[w.id] ?? `de ${w.label}` }
   }
   return best
 }
@@ -76,6 +65,6 @@ export function describeLook(look: NekoLook, usage: ClaudeUsage | null, short = 
   if (look.working > 1) parts.push(short ? `${look.working} sessões` : `${look.working} sessões trabalhando`)
   if (look.mouse) parts.push(short ? 'computador' : 'usando o computador')
   if (look.headphones) parts.push(short ? 'música' : 'com música')
-  if (usage && isNearLimit(usage)) parts.push(short ? `${usage.percent}% do limite` : `${usage.percent}% do limite de ${usage.window}`)
+  if (usage && isNearLimit(usage)) parts.push(short ? `${usage.percent}% do limite` : `${usage.percent}% do limite ${usage.window}`)
   return parts.join(' · ')
 }

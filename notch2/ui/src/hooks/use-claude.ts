@@ -1,16 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { onHostMessage } from '../lib/bridge'
 import { parseLimit, parseRequests, parseSessions, type RawLimit, type RawRequest, type RawSession } from '../lib/claude'
-import { parseUsage, type RawUsage } from '../lib/neko'
 
 // Sessões e pedidos de permissão do Claude Code, enviados pelo host quando os arquivos dos hooks mudam
 // onFinished(id): chamado quando uma sessão passa de trabalhando/esperando para pronto (aviso "terminou")
 export function useClaude(onFinished?: (sessionId: string) => void) {
-  const [raw, setRaw] = useState<{ sessions: RawSession[]; requests: RawRequest[]; limit: RawLimit | null; usage: RawUsage | null }>({
+  const [raw, setRaw] = useState<{ sessions: RawSession[]; requests: RawRequest[]; limit: RawLimit | null }>({
     sessions: [],
     requests: [],
     limit: null,
-    usage: null,
   })
   // Relógio lento: tira da lista sessões que envelheceram mesmo sem mensagem nova do host
   const [tick, setTick] = useState(() => Date.now())
@@ -34,7 +32,7 @@ export function useClaude(onFinished?: (sessionId: string) => void) {
           }
         }
         previous.current = new Map(message.sessions.map((s) => [s.id, s.estado]))
-        setRaw({ sessions: message.sessions, requests: message.requests, limit: message.limit ?? null, usage: message.usage ?? null })
+        setRaw({ sessions: message.sessions, requests: message.requests, limit: message.limit ?? null })
         setTick(Date.now())
       }),
     [],
@@ -49,7 +47,5 @@ export function useClaude(onFinished?: (sessionId: string) => void) {
   const requests = useMemo(() => parseRequests(raw.requests), [raw.requests])
   // Limite de uso: some sozinho quando passa do horário de volta (o relógio lento confere)
   const limit = useMemo(() => parseLimit(raw.limit, tick), [raw.limit, tick])
-  // % do limite (só com a status line do notch configurada); some quando a janela recomeça
-  const usage = useMemo(() => parseUsage(raw.usage, tick), [raw.usage, tick])
-  return { sessions, requests, limit, usage, tick }
+  return { sessions, requests, limit, tick }
 }

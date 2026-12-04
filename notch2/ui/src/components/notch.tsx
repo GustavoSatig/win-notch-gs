@@ -45,7 +45,7 @@ import { useUsageAlerts } from '../hooks/use-usage-alerts'
 import { useAgents } from '../hooks/use-agents'
 import { useAgentNotices } from '../hooks/use-agent-notices'
 import { screenMenuLabel, screenMenuTitle } from '../lib/screens'
-import { describeLook, isNearLimit, nekoLook } from '../lib/neko'
+import { claudeUsage, describeLook, isNearLimit, nekoLook } from '../lib/neko'
 import { nextToday } from '../lib/ical'
 import { nextForSession } from '../lib/queue'
 import type { MediaAction } from '../lib/media'
@@ -189,7 +189,9 @@ export function Notch() {
     setNoticesOpen(false)
   }, [])
 
-  const { sessions, requests: allRequests, limit, usage, tick } = useClaude(showDone)
+  const { sessions, requests: allRequests, limit, tick } = useClaude(showDone)
+  const usageState = useUsage()
+  const usage = claudeUsage(usageState.sources)
   const requests = allRequests.filter((r) => !answered.has(r.id))
   const doneSession = donePeek ? sessions.find((s) => s.id === donePeek && s.state === 'done') : undefined
   const { settings, save: saveSettings } = useNotchSettings()
@@ -213,7 +215,6 @@ export function Notch() {
     if (open && tab === 'device') refreshBattery()
   }, [open, tab, refreshBattery])
   const game = useGameMode()
-  const usageState = useUsage()
   const agentGroups = useAgents()
   useAgentNotices(agentGroups, sessions)
   const { alert: usageAlert, dismiss: dismissUsage } = useUsageAlerts(usageState.sources, settings.usageAlerts, game)

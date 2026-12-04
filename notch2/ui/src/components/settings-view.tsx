@@ -50,7 +50,7 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
         {page === 'closed' && <SettingsClosed settings={settings} onChange={onChange} />}
         {page === 'claude' && <SettingsClaude settings={settings} onChange={onChange} />}
         {page === 'neko' && <SettingsNeko settings={settings} onChange={onChange} />}
-        {page === 'usage' && <SettingsUsage settings={settings} onChange={onChange} usage={usage} />}
+        {page === 'usage' && <SettingsUsage settings={settings} onChange={onChange} usage={usage} onNavigate={setPage} />}
         {page === 'modules' && <SettingsModules />}
         {page === 'about' && <SettingsAbout />}
       </div>

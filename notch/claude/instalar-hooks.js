@@ -1,6 +1,7 @@
 // Instala os hooks do notch no Claude Code (~/.claude/settings.json)
 // Uso: node instalar-hooks.js            -> instala
 //      node instalar-hooks.js --remover  -> remove so os hooks do notch
+//      node instalar-hooks.js --verificar -> só confere e imprime um JSON (nunca grava nada)
 // Antes de mexer, faz backup: settings.json.bak-<data-hora>
 const fs = require('fs');
 const path = require('path');
@@ -10,6 +11,9 @@ const os = require('os');
 const ARQUIVO = process.env.NOTCH_CLAUDE_SETTINGS || path.join(os.homedir(), '.claude', 'settings.json');
 const HOOK = path.join(__dirname, 'hook.js').replace(/\\/g, '/');   // caminho do hook.js com barras /
 const REMOVER = process.argv.includes('--remover');
+const VERIFICAR = process.argv.includes('--verificar');
+const MARCA = 'notch/claude/hook.js';   // identifica um hook do notch, em qualquer pasta (repo movido, outro worktree)
+const norm = (texto) => String(texto || '').replace(/\\/g, '/').toLowerCase();
 
 // Eventos do Claude Code que o hook.js trata (o hook descobre o evento pelo stdin)
 // matcher '*' = qualquer ferramenta | async = roda em segundo plano, sem atrasar o Claude | timeout em segundos
@@ -27,6 +31,48 @@ const EVENTOS = {
   PostToolUseFailure: { matcher: 'Agent|Task', async: true }, // ferramenta Agent falhou
   SessionEnd: {}                                      // sessão fechada (apaga do notch)
 };
+
+// --verificar: confere cada evento (ok | falta | caminho-errado | opcoes-diferentes) e lista os duplicados. Não grava nem faz backup.
+// Arquivo inexistente conta como "tudo falta"; JSON inválido sai com código 1.
+function verificar() {
+  let cfg = {};
+  if (fs.existsSync(ARQUIVO)) {
+    try {
+      cfg = JSON.parse(fs.readFileSync(ARQUIVO, 'utf8'));
+      if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw new Error('não é um objeto JSON');
+    } catch (e) {
+      console.log(JSON.stringify({ valido: false, arquivo: ARQUIVO, hookJs: HOOK, erro: String(e.message) }));
+      return 1;
+    }
+  }
+  const hooks = cfg.hooks && typeof cfg.hooks === 'object' && !Array.isArray(cfg.hooks) ? cfg.hooks : {};
+  const doNotch = (evento) =>
+    (Array.isArray(hooks[evento]) ? hooks[evento] : []).flatMap((g) =>
+      (g && Array.isArray(g.hooks) ? g.hooks : []).filter((h) => norm(h && h.command).includes(MARCA)).map((h) => ({ g, h })));
+  const eventos = {};
+  const duplicados = [];
+  for (const [evento, opcoes] of Object.entries(EVENTOS)) {
+    const todos = doNotch(evento);
+    const meus = todos.filter(({ h }) => norm(h.command).includes(norm(HOOK)));
+    if (todos.length > 1) duplicados.push(evento);
+    if (!todos.length) { eventos[evento] = 'falta'; continue; }
+    if (!meus.length) { eventos[evento] = 'caminho-errado'; continue; }
+    const { g, h } = meus[0];
+    const igual = norm(h.command) === norm(`node "${HOOK}" ${evento}`)
+      && Boolean(h.async) === Boolean(opcoes.async)
+      && (h.timeout || 0) === (opcoes.timeout || 0)
+      && (g.matcher || '') === (opcoes.matcher || '');
+    eventos[evento] = igual ? 'ok' : 'opcoes-diferentes';
+  }
+  // Eventos que versões antigas instalaram e saíram da lista
+  const extras = Object.keys(hooks).filter((e) => !EVENTOS[e] && doNotch(e).length);
+  console.log(JSON.stringify({ valido: true, arquivo: ARQUIVO, existe: fs.existsSync(ARQUIVO), hookJs: HOOK, eventos, duplicados, extras }));
+  return 0;
+}
+if (VERIFICAR) {
+  process.exitCode = verificar();
+  return;   // o módulo do Node é uma função: encerra aqui sem process.exit (que pode cortar a saída)
+}
 
 // Le o settings.json atual (ou comeca vazio)
 let config = {};
@@ -51,9 +97,9 @@ const TODOS = [...new Set([...Object.keys(EVENTOS), ...Object.keys(config.hooks)
 
 for (const evento of TODOS) {
   const opcoes = EVENTOS[evento];
-  // Remove entradas antigas do notch (identificadas pelo caminho do hook.js; sem diferenciar maiúsculas: c:/ e C:/ são o mesmo)
+  // Remove entradas antigas do notch (identificadas por notch/claude/hook.js, de qualquer pasta: repo movido ou outro worktree não deixa duplicata)
   const grupos = (config.hooks[evento] || [])
-    .map((g) => ({ ...g, hooks: (g.hooks || []).filter((h) => !String(h.command || '').toLowerCase().includes(HOOK.toLowerCase())) }))
+    .map((g) => ({ ...g, hooks: (g.hooks || []).filter((h) => !norm(h.command).includes(MARCA)) }))
     .filter((g) => g.hooks.length > 0);
 
   if (!REMOVER && opcoes) {

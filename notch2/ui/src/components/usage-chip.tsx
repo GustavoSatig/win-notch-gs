@@ -1,3 +1,4 @@
+import { Gauge } from 'lucide-react'
 import { useNow } from '../hooks/use-now'
 import { levelColor, shortLabel, usageTooltip, worstWindow, type UsageSource } from '../lib/usage'
 
@@ -12,6 +13,7 @@ interface UsageChipProps {
 }
 
 const MAX_BARS = 2 // 5 h em cima, semana embaixo
+const EMPTY_HINT = 'Uso da IA: sem leitura. Clique para ver por quê'
 
 // Trilho com a parte usada colorida pelo nível (sem animação: o notch fechado não pode ficar redesenhando)
 export function UsageBar({ percent, width, className = '' }: { percent: number; width: number; className?: string }) {
@@ -22,12 +24,42 @@ export function UsageBar({ percent, width, className = '' }: { percent: number; 
   )
 }
 
+// Sem leitura: um medidor apagado na pílula e "Uso: sem leitura" no cabeçalho; os dois levam aos Ajustes (nada em loop)
+function EmptyUsage({ variant, onClick }: Pick<UsageChipProps, 'variant' | 'onClick'>) {
+  if (variant === 'pill') {
+    if (!onClick) return null
+    return (
+      <button
+        type="button"
+        data-no-drag
+        title={EMPTY_HINT}
+        aria-label={EMPTY_HINT}
+        onClick={onClick}
+        className="grid size-[18px] place-items-center rounded-full text-white/30 transition hover:text-white/70"
+      >
+        <Gauge size={12} />
+      </button>
+    )
+  }
+  return (
+    <button
+      type="button"
+      title={EMPTY_HINT}
+      onClick={onClick}
+      className="mr-1 flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold text-white/40 transition hover:bg-white/10 hover:text-white/70"
+    >
+      <Gauge size={12} />
+      Uso: sem leitura
+    </button>
+  )
+}
+
 // Chip com o uso da IA. Fechado: uma barrinha por janela e o % da pior. Aberto (cabeçalho): "5h 42% · sem 18%" e clique abre Ajustes › Uso da IA
 export function UsageChip({ sources, variant, onClick }: UsageChipProps) {
   const now = useNow(60_000, sources.length > 0)
   const primary = sources.find((s) => !s.stale) ?? sources[0]
   const worst = worstWindow(sources)
-  if (!primary || !worst) return null
+  if (!primary || !worst) return <EmptyUsage variant={variant} onClick={onClick} />
   const windows = primary.windows.slice(0, MAX_BARS)
   const title = usageTooltip(sources, now)
   const color = levelColor(worst.window.percent)

@@ -712,6 +712,17 @@ function tratarAgentes(evento, dados, sessao) {
   return null;
 }
 
+// De onde veio a sessão (palpite: CLAUDE_CODE_ENTRYPOINT não é documentado): painel | terminal-vscode | terminal | sdk | outro | desconhecido
+function origemDaSessao() {
+  const bruto = String(process.env.CLAUDE_CODE_ENTRYPOINT || '').replace(/[^\w-]/g, '').slice(0, 32);
+  let origem = 'desconhecido';
+  if (bruto === 'claude-vscode') origem = 'painel';
+  else if (bruto === 'cli') origem = process.env.TERM_PROGRAM === 'vscode' ? 'terminal-vscode' : 'terminal';
+  else if (bruto.startsWith('sdk')) origem = 'sdk';
+  else if (bruto) origem = 'outro';
+  return { origem, entrada: bruto };
+}
+
 function processar(dados) {
   const evento = dados.hook_event_name || LEGADO[process.argv[2]] || process.argv[2] || 'Stop';
   const id = String(dados.session_id || 'sem-id').replace(/[^\w-]/g, '');
@@ -736,6 +747,7 @@ function processar(dados) {
     id,
     projeto: dados.cwd ? path.basename(pastaDoProjeto(dados.cwd)) : atual.projeto || '',
     cwd: dados.cwd || atual.cwd || '',
+    ...origemDaSessao(),
     atualizado: agora
   };
   // Título: relido quando o prompt chega ou a resposta acaba (o PreToolUse, que roda toda hora, só lê se ainda não tem)

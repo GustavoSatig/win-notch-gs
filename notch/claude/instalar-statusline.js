@@ -1,6 +1,7 @@
 // Instala a status line do notch no Claude Code (~/.claude/settings.json)
 // Uso: node instalar-statusline.js            -> instala
 //      node instalar-statusline.js --remover  -> remove (volta a status line que existia antes, se havia)
+//      node instalar-statusline.js --verificar -> só confere e imprime um JSON (nunca grava nada)
 // Casos:
 //   sem status line      -> grava a do notch
 //   já é a do notch      -> só atualiza o caminho do script (rodar de novo não muda mais nada)
@@ -19,6 +20,7 @@ const ORIGINAL = path.join(BASE, 'statusline-original.json');
 const SCRIPT = path.join(__dirname, 'statusline.js').replace(/\\/g, '/');   // caminho com barras /: o Git Bash come as invertidas
 const MARCA = 'notch/claude/statusline.js';
 const REMOVER = process.argv.includes('--remover');
+const VERIFICAR = process.argv.includes('--verificar');
 
 const comandoNosso = (encadear) => `node "${SCRIPT}"${encadear ? ' --encadear' : ''}`;
 const ehNosso = (sl) => Boolean(sl && typeof sl.command === 'string' && sl.command.replace(/\\/g, '/').toLowerCase().includes(MARCA));
@@ -26,6 +28,46 @@ const temComando = (sl) => Boolean(sl && typeof sl === 'object' && typeof sl.com
 
 function lerJson(arquivo) {
   try { return JSON.parse(fs.readFileSync(arquivo, 'utf8')); } catch { return null; }
+}
+
+// Status lines de projeto (.claude/settings.json ou settings.local.json) que não são a do notch: valem mais que a do usuário nesse projeto
+function statusLinesDeProjeto() {
+  const achadas = [];
+  const pastas = new Set([process.cwd(), path.resolve(__dirname, '..', '..')]);
+  for (const pasta of pastas) {
+    for (const nome of ['settings.json', 'settings.local.json']) {
+      const projeto = path.join(pasta, '.claude', nome);
+      if (path.resolve(projeto) === path.resolve(ARQUIVO)) continue;
+      const c = lerJson(projeto);
+      if (c && temComando(c.statusLine) && !ehNosso(c.statusLine)) achadas.push({ arquivo: projeto, comando: c.statusLine.command });
+    }
+  }
+  return achadas;
+}
+
+// --verificar: estado da status line no settings.json (ours | chained | other | none | error). Não grava nem faz backup.
+function verificar() {
+  let cfg = {};
+  if (fs.existsSync(ARQUIVO)) {
+    try {
+      cfg = JSON.parse(fs.readFileSync(ARQUIVO, 'utf8'));
+      if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw new Error('não é um objeto JSON');
+    } catch (e) {
+      console.log(JSON.stringify({ estado: 'error', comando: '', caminhoCerto: false, projetos: [], erro: String(e.message) }));
+      return 1;
+    }
+  }
+  const sl = cfg.statusLine;
+  const comando = temComando(sl) ? sl.command : '';
+  let estado = 'none';
+  if (comando) estado = ehNosso(sl) ? (/\s--encadear(\s|$)/.test(comando) ? 'chained' : 'ours') : 'other';
+  const caminhoCerto = estado === 'ours' || estado === 'chained' ? comando.replace(/\\/g, '/').toLowerCase().includes(SCRIPT.toLowerCase()) : false;
+  console.log(JSON.stringify({ estado, comando, caminhoCerto, projetos: statusLinesDeProjeto() }));
+  return 0;
+}
+if (VERIFICAR) {
+  process.exitCode = verificar();
+  return;   // o módulo do Node é uma função: encerra aqui sem process.exit (que pode cortar a saída)
 }
 
 // Le o settings.json atual (ou começa vazio)
@@ -91,15 +133,7 @@ console.log(resultado);
 
 // Aviso: status line de projeto (.claude/settings.json ou settings.local.json) vale mais que a do usuário
 if (!REMOVER) {
-  const pastas = new Set([process.cwd(), path.resolve(__dirname, '..', '..')]);
-  for (const pasta of pastas) {
-    for (const nome of ['settings.json', 'settings.local.json']) {
-      const projeto = path.join(pasta, '.claude', nome);
-      if (path.resolve(projeto) === path.resolve(ARQUIVO)) continue;
-      const c = lerJson(projeto);
-      if (c && temComando(c.statusLine) && !ehNosso(c.statusLine)) {
-        console.log(`Atenção: ${projeto} tem uma status line própria, que tem precedência sobre a do usuário nesse projeto.`);
-      }
-    }
+  for (const { arquivo } of statusLinesDeProjeto()) {
+    console.log(`Atenção: ${arquivo} tem uma status line própria, que tem precedência sobre a do usuário nesse projeto.`);
   }
 }

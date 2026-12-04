@@ -6,18 +6,12 @@
 $USAGE_DIR        = Join-Path $DATA 'uso'
 $USAGE_MAX_FILES  = 8            # fontes lidas por vez
 $USAGE_MAX_BYTES  = 32KB         # arquivo maior que isso é ignorado
-$USAGE_INSTALL_MS = 20000        # tempo máximo do instalador da status line
 # settings.json do Claude Code (NOTCH_CLAUDE_SETTINGS troca o arquivo, só para testes)
 $CLAUDE_SETTINGS  = if ($env:NOTCH_CLAUDE_SETTINGS) { $env:NOTCH_CLAUDE_SETTINGS } else { Join-Path ([Environment]::GetFolderPath('UserProfile')) '.claude\settings.json' }
-# Instalador da status line (caminho fixo dentro do repo: a interface não escolhe o que roda)
-$USAGE_INSTALLER  = Join-Path (Split-Path $ROOT -Parent) 'notch\claude\instalar-statusline.js'
 
 $script:usageWatch     = $null
 $script:usageSignature = ''
-$script:usageProc      = $null    # instalador em andamento
-$script:usageProcOut   = $null    # saída (tarefas assíncronas) do instalador
-$script:usageProcStart = $null
-$script:usageTimer     = $null
+$script:usageInstalling = $false  # instalador da status line em andamento
 $script:nodeExe        = $null    # node.exe achado ($false = não achou)
 
 # Assinatura da pasta: nome + data + tamanho dos arquivos. Só relê quando ela muda
@@ -86,58 +80,17 @@ function Get-StatusLineState {
 
 function Send-UsageStatus { try { Send-ToUi (Get-StatusLineState) } catch { Write-NotchLog "Uso (estado): $_" } }
 
-# Termina o instalador (acabou ou passou do tempo): registra a saída no log e manda o estado novo
-function Complete-UsageInstall([bool]$TimedOut) {
-    $proc = $script:usageProc
-    if (-not $proc) { return }
-    try {
-        if ($TimedOut) { try { $proc.Kill() } catch {}; Write-NotchLog 'Uso: instalador da status line passou do tempo' }
-        else {
-            $out = $(try { ($script:usageProcOut[0].Result + $script:usageProcOut[1].Result).Trim() } catch { '' })
-            Write-NotchLog "Uso: instalador saiu com $($proc.ExitCode). $out"
-        }
-    } catch { Write-NotchLog "Uso: $_" }
-    try { $proc.Dispose() } catch {}
-    $script:usageProc = $null; $script:usageProcOut = $null
-    if ($script:usageTimer) { $script:usageTimer.Stop() }
-    Send-UsageStatus
-}
-
-# Roda node instalar-statusline.js [--remover] em segundo plano; um timer curto confere se acabou
+# Roda node instalar-statusline.js [--remover] pelo executor genérico (integration.ps1) e manda o estado novo ao terminar
 function Start-UsageInstall([bool]$Remove) {
-    if ($script:usageProc) { return }
-    $node = Find-NodeExe
-    if (-not $node -or -not [IO.File]::Exists($USAGE_INSTALLER)) {
-        Send-ToUi @{ type = 'usageStatus'; state = 'error'; detail = $(if (-not $node) { 'Node.js não encontrado' } else { 'Instalador não encontrado' }) }
-        return
-    }
-    try {
-        $psi = New-Object System.Diagnostics.ProcessStartInfo
-        $psi.FileName = $node
-        $psi.Arguments = '"' + $USAGE_INSTALLER + '"' + $(if ($Remove) { ' --remover' } else { '' })
-        $psi.UseShellExecute = $false
-        $psi.CreateNoWindow = $true
-        $psi.RedirectStandardOutput = $true
-        $psi.RedirectStandardError = $true
-        $proc = [System.Diagnostics.Process]::Start($psi)
-        $script:usageProc = $proc
-        $script:usageProcOut = @($proc.StandardOutput.ReadToEndAsync(), $proc.StandardError.ReadToEndAsync())
-        $script:usageProcStart = [DateTime]::UtcNow
-        if (-not $script:usageTimer) {
-            $script:usageTimer = New-Object System.Windows.Threading.DispatcherTimer
-            $script:usageTimer.Interval = [TimeSpan]::FromMilliseconds(300)
-            $script:usageTimer.Add_Tick({
-                $p = $script:usageProc
-                if (-not $p) { $script:usageTimer.Stop(); return }
-                if ($p.HasExited) { Complete-UsageInstall $false }
-                elseif (([DateTime]::UtcNow - $script:usageProcStart).TotalMilliseconds -gt $USAGE_INSTALL_MS) { Complete-UsageInstall $true }
-            })
-        }
-        $script:usageTimer.Start()
-    } catch {
-        Write-NotchLog "Uso (instalar): $_"
-        $script:usageProc = $null
+    if ($script:usageInstalling) { return }
+    if (-not (Find-NodeExe)) { Send-ToUi @{ type = 'usageStatus'; state = 'error'; detail = 'Node.js não encontrado' }; return }
+    $script:usageInstalling = $true
+    Start-NodeTool 'instalar-statusline.js' $(if ($Remove) { @('--remover') } else { @() }) {
+        param($c, $r)
+        $script:usageInstalling = $false
         Send-UsageStatus
+        # A saúde da integração (Ajustes › Claude) muda junto
+        Update-IntegrationHealth
     }
 }
 
@@ -152,11 +105,9 @@ function Start-UsageWatch {
     } catch { Write-NotchLog "Uso (vigia): $_" }
 }
 
-# Para a vigia e os timers (chamado no Closed da janela)
+# Para a vigia (chamado no Closed da janela; os scripts node são parados em Stop-Integration)
 function Stop-UsageWatch {
     if ($script:usageWatch) { try { $script:usageWatch.Dispose() } catch {}; $script:usageWatch = $null }
-    if ($script:usageTimer) { $script:usageTimer.Stop() }
-    if ($script:usageProc) { try { $script:usageProc.Dispose() } catch {}; $script:usageProc = $null }
 }
 
 # Mensagens da interface: usageStatus (reenvia leituras e estado da status line) | usageInstall (instala ou remove a status line do notch)

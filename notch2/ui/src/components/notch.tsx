@@ -782,7 +782,9 @@ export function Notch() {
                       ))}
                     </nav>
                     <span className="flex-1" />
-                    <UsageChip variant="header" sources={usageState.sources} onClick={() => openSettings('usage')} />
+                    {settings.modules.usage && settings.closed.usage && (
+                      <UsageChip variant="header" sources={usageState.sources} onClick={() => openSettings('usage')} />
+                    )}
                     <button
                       type="button"
                       title="Avisos"

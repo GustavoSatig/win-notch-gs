@@ -1,26 +1,41 @@
 import { MousePointerClick, SendHorizontal } from 'lucide-react'
-import { DescribedOption, type SettingsPageProps } from './settings-parts'
+import { IntegrationCard, VscodeTerminalBlock } from './integration-card'
+import { OptionRow } from './option-row'
+import type { SettingsPageProps } from './settings-parts'
+import { useIntegration } from '../hooks/use-integration'
 
-// Ajustes › Claude: como o notch conversa com o Claude Code e o Claude Desktop
+// Ajustes › Claude: saúde da integração com o Claude Code (esquerda) e como o notch conversa com o Claude Code e o Claude Desktop (direita)
 export function SettingsClaude({ settings, onChange }: SettingsPageProps) {
+  const integration = useIntegration()
+
   return (
-    <section className="card flex min-h-0 min-w-0 flex-1 flex-col justify-around py-2.5">
-      <DescribedOption
-        icon={<MousePointerClick size={15} />}
-        label="Responder no Claude Desktop"
-        settingId="claude.desktopClick"
-        detail="Quando o Claude Desktop faz uma pergunta, a opção que você escolhe no notch é clicada dentro do app. Desligado, o notch só abre o app."
-        on={settings.desktopClick}
-        onToggle={() => onChange({ ...settings, desktopClick: !settings.desktopClick })}
-      />
-      <DescribedOption
-        icon={<SendHorizontal size={15} />}
-        label="Oferecer a fila quando a sessão termina"
-        settingId="claude.autoQueue"
-        detail="O notch pergunta se roda o próximo item da fila da sessão que terminou. Sim continua o Claude; Não, ou sem resposta em 90 s, ela para e o item fica na fila."
-        on={settings.autoQueue}
-        onToggle={() => onChange({ ...settings, autoQueue: !settings.autoQueue })}
-      />
-    </section>
+    <div className="grid min-h-0 flex-1 grid-cols-2 gap-3">
+      <IntegrationCard api={integration} />
+      <section className="card flex min-h-0 min-w-0 flex-col gap-2 py-2.5">
+        <VscodeTerminalBlock api={integration} />
+        <div className="mt-auto">
+          <OptionRow
+            compact
+            icon={<MousePointerClick size={15} />}
+            label="Responder no Claude Desktop"
+            settingId="claude.desktopClick"
+            detail="Quando o Claude Desktop faz uma pergunta, a opção que você escolhe no notch é clicada dentro do app. Desligado, o notch só abre o app."
+            on={settings.desktopClick}
+            disabled={false}
+            onToggle={() => onChange({ ...settings, desktopClick: !settings.desktopClick })}
+          />
+          <OptionRow
+            compact
+            icon={<SendHorizontal size={15} />}
+            label="Oferecer a fila ao terminar"
+            settingId="claude.autoQueue"
+            detail="O notch pergunta se roda o próximo item da fila da sessão que terminou. Sim continua o Claude; Não, ou sem resposta em 90 s, ela para e o item fica na fila."
+            on={settings.autoQueue}
+            disabled={false}
+            onToggle={() => onChange({ ...settings, autoQueue: !settings.autoQueue })}
+          />
+        </div>
+      </section>
+    </div>
   )
 }

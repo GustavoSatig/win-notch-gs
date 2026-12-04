@@ -2,7 +2,10 @@ import { Bell, Gauge } from 'lucide-react'
 import { OptionRow } from './option-row'
 import { UsageBar } from './usage-chip'
 import type { SettingsPageProps } from './settings-parts'
+import { UsageDiagnosis } from './usage-diagnosis'
+import { useIntegration } from '../hooks/use-integration'
 import type { UsageApi } from '../hooks/use-usage'
+import type { SettingsPage } from '../lib/settings-pages'
 import { USAGE_LEVELS, type UsageLevel } from '../lib/settings'
 import { formatReturn, levelColor, type StatusLineState } from '../lib/usage'
 
@@ -31,8 +34,10 @@ function describeState(status: StatusLineState | null): StateView {
 }
 
 // Ajustes › Uso da IA: status line do Claude Code (de onde vem a leitura) e avisos por nível
-export function SettingsUsage({ settings, onChange, usage }: SettingsPageProps & { usage: UsageApi }) {
+export function SettingsUsage({ settings, onChange, usage, onNavigate }: SettingsPageProps & { usage: UsageApi; onNavigate?: (page: SettingsPage) => void }) {
   const { sources, status, install, now } = usage
+  // Saúde da integração: só serve para explicar por que não há leitura
+  const { health } = useIntegration()
   const view = describeState(status)
   const installed = status?.state === 'ours' || status?.state === 'chained'
   const canInstall = status?.state === 'none' || status?.state === 'other'
@@ -127,7 +132,7 @@ export function SettingsUsage({ settings, onChange, usage }: SettingsPageProps &
 
         <p className="mt-1 px-1.5 text-[11.5px] font-semibold text-white/60">Leituras</p>
         <div data-setting="usage.readings" className="notch-scroll min-h-0 flex-1 space-y-1 overflow-y-auto px-1.5">
-          {sources.length === 0 && <p className="text-[11.5px] text-white/40">Sem leitura ainda. Precisa da status line e de conta Pro/Max.</p>}
+          {sources.length === 0 && <UsageDiagnosis health={health} onInstall={() => install(false)} onOpenClaude={() => onNavigate?.('claude')} />}
           {sources.map((s) => (
             <div key={s.id} className={s.stale ? 'opacity-45' : ''}>
               <p className="text-[11.5px] font-medium text-white/80">

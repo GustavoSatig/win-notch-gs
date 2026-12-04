@@ -115,3 +115,5 @@
   → desfazer: voltar `notch2/` e `scripts/` para o commit anterior (o host volta a ler o `notch-config.json` da raiz, que continua aqui)
 - `scripts/instalar-notch.ps1` (sem admin): confere os requisitos (PowerShell sem restrição, GPO, Add-Type, WPF, WebView2, Node, Smart App Control), baixa as DLLs do WebView2, builda a interface, instala os hooks do Claude, cria os atalhos e abre o notch. `-Verificar` só confere. Guia para outra máquina: `notch2/INSTALAR.md`
   → desfazer: `scripts/iniciar-com-windows.ps1 -Remover` e `node notch/claude/instalar-hooks.js --remover`
+- ThreeFingerDrag não abre mais com o Windows (tarefa de inicialização da Store desligada, `State = 1` = "desligado pelo usuário") e o `modo-normal.ps1` não reabre mais ele ao sair do Modo Jogo. Continua instalado
+  → desfazer: Configurações → Apps → Inicialização → ligar ThreeFingerDrag (e voltar o `modo-normal.ps1` para o commit anterior)

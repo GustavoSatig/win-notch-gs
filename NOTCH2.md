@@ -232,6 +232,11 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Durante a pergunta o terminal daquela sessão fica parado até a resposta ou 90 s (`FILA_ESPERA_MS` no hook)
 - Teste: duas sessões A e B → itens nas seções → A termina → Sim (continua com o item) → Não no próximo (para) → deixar sem resposta (90 s) → fechar B (itens viram "qualquer" e vão para A) → Modo Jogo ou opção desligada (não pergunta)
 
+## Status (04/12/2026) — P. Multi-monitor ✅ (commitado sem o Gustavo testar; notch vertical nas laterais fica para outra fase)
+- Host continua "System DPI aware": na tela de escala diferente da principal o Windows estica a janela (pode ficar meio borrado). Nitidez por monitor exigiria WPF/WebView2 "por monitor"
+- Notch vertical: falta eixo lateral no `Move-NotchTo`, variante vertical do notch fechado e dos avisos e `SetWindowRgn` na vertical
+- Teste: menu → "Outra tela" (vai para o note) → arrastar de volta ao AOC → cada tela guarda o lugar → "Colocar como barra" no note → vídeo em tela cheia no AOC (notch no note continua) → desconectar/reconectar o AOC
+
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
 Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit.
 

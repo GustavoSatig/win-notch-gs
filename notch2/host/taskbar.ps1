@@ -110,7 +110,7 @@ function Set-TaskbarGuardVisible([bool]$show) {
     try { $script:taskbarGuard.Visible = $show } catch { Write-NotchLog "Barra (faixa visível): $_" }
 }
 
-# Posição "barra": ilha centralizada na base da tela principal, abrindo para cima (Move-NotchTo deixa a folga do brilho)
+# Posição "barra": ilha centralizada na base da tela onde o notch está, abrindo para cima (Move-NotchTo deixa a folga do brilho)
 $BAR_PLACE = [ordered]@{ x = 0.5; y = 1.0; flutuante = $true }
 
 function Test-NotchBarPlace {
@@ -121,7 +121,7 @@ function Test-NotchBarPlace {
 # Menu "Colocar como barra"
 function Set-NotchBarPlace {
     $script:notchSettings.posicao = [ordered]@{ x = $BAR_PLACE.x; y = $BAR_PLACE.y; flutuante = $BAR_PLACE.flutuante }
-    Save-NoteConfigSection 'notch' $script:notchSettings
+    Save-NotchSection -Here   # fica nesta tela (monitors.ps1)
     Restore-NotchPlace
     Send-Placement -Force
 }

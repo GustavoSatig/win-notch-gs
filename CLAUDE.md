@@ -45,6 +45,7 @@ O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.
 - Monitor externo: quando as telas mudam com o notch aberto, a janela do WebView2 para de desenhar (processo vivo, janela "visível", nada na tela). O host reinicia sozinho (`StateWatch.DisplayKey` + `-Reinicio`). Posição do notch salva em fração da tela (0 a 1). Escala de DPI vem da tela principal (com o externo de principal: 1)
 - C# novo no host (`Add-Type`): duas classes `[ComImport]` com o mesmo CLSID no mesmo processo quebram (`new` devolve a classe da outra e o cast falha). Criar pelo CLSID (`Activator.CreateInstance(Type.GetTypeFromCLSID(...))`) e **testar carregando antes os tipos do host**, não só o arquivo novo sozinho
 - `Get-NetAdapter` trava por minutos nesta máquina (Hyper-V): no host, usar `System.Net.NetworkInformation.NetworkInterface`
+- PowerShell 5.1: `[math]::Max(0, 0.196)` devolve **0** (escolhe a versão de inteiros). Com fração, usar `0.0`
 - `projeto` da sessão do Claude = pasta onde o Claude Code foi aberto (`CLAUDE_PROJECT_DIR`, igual ao título da janela do VS Code, que o foco procura); `titulo` = `ai-title`/`custom-title` do fim do transcript
 - O hook de permissão **não pode** usar o estado da sessão para saber se já foi respondido: o `PreToolUse` (async) grava "trabalhando" depois. Usa o marcador `claude\<sessao>.passo`. Log dos pedidos: `%LOCALAPPDATA%\gustavo-notch\hook.log`.
 

@@ -1,4 +1,4 @@
-import { Gamepad2, LocateFixed, PanelBottom, Power, RotateCw, Settings2, SlidersHorizontal, Timer, type LucideIcon } from 'lucide-react'
+import { Gamepad2, LocateFixed, MonitorUp, PanelBottom, Power, RotateCw, Settings2, SlidersHorizontal, Timer, type LucideIcon } from 'lucide-react'
 
 interface QuickMenuProps {
   game: boolean
@@ -15,10 +15,13 @@ interface QuickMenuProps {
   onCenter?: () => void
   /** só quando o notch ainda não está na posição "barra" */
   onBar?: () => void
+  /** só com mais de uma tela: manda o notch para a próxima (com ele, "centro" e "barra" viram só ícone para caber) */
+  screen?: { label: string; title: string; onClick: () => void }
 }
 
 // Menu do botão direito: atalhos rápidos; fechar o notch fica só aqui e no ⏻ do painel
-export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onNote, onSettings, onFocus, onReload, onQuit, onCenter, onBar }: QuickMenuProps) {
+export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onNote, onSettings, onFocus, onReload, onQuit, onCenter, onBar, screen }: QuickMenuProps) {
+  const compact = Boolean(screen)
   return (
     <div className="flex h-full items-center justify-center gap-1.5 px-3">
       <Item icon={Gamepad2} label={game ? 'Modo Jogo ligado' : 'Modo Jogo'} onClick={onGame} className={game ? 'bg-emerald-400/20 text-emerald-300 hover:bg-emerald-400/30' : ''} />
@@ -30,20 +33,21 @@ export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onNote, on
         onClick={onFocus}
         className={focusRunning ? 'bg-amber-400/20 text-amber-200 hover:bg-amber-400/30' : ''}
       />
-      {onCenter && <Item icon={LocateFixed} label="Voltar pro centro" onClick={onCenter} />}
-      {onBar && <Item icon={PanelBottom} label="Colocar como barra" onClick={onBar} />}
+      {screen && <Item icon={MonitorUp} label={screen.label} hint={screen.title} onClick={screen.onClick} />}
+      {onCenter && <Item icon={LocateFixed} label="Voltar pro centro" onClick={onCenter} iconOnly={compact} />}
+      {onBar && <Item icon={PanelBottom} label="Colocar como barra" onClick={onBar} iconOnly={compact} />}
       <Item icon={RotateCw} label="Recarregar" onClick={onReload} iconOnly />
       <Item icon={Power} label="Fechar notch" onClick={onQuit} iconOnly className="text-rose-300 hover:bg-rose-500/20" />
     </div>
   )
 }
 
-function Item({ icon: Icon, label, onClick, className = '', iconOnly = false }: { icon: LucideIcon; label: string; onClick: () => void; className?: string; iconOnly?: boolean }) {
+function Item({ icon: Icon, label, hint, onClick, className = '', iconOnly = false }: { icon: LucideIcon; label: string; hint?: string; onClick: () => void; className?: string; iconOnly?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      title={iconOnly ? label : undefined}
+      title={hint ?? (iconOnly ? label : undefined)}
       aria-label={label}
       className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.07] text-[12.5px] font-semibold text-white/85 transition hover:bg-white/[0.14] hover:text-white active:scale-95 ${iconOnly ? 'w-8 justify-center' : 'px-3'} ${className}`}
     >

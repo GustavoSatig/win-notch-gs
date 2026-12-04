@@ -36,6 +36,8 @@ import { useApps } from '../hooks/use-apps'
 import { useAccessories } from '../hooks/use-accessories'
 import { useMeetingAlerts } from '../hooks/use-meeting-alerts'
 import { useNotices } from '../hooks/use-notices'
+import { useScreens } from '../hooks/use-screens'
+import { screenMenuLabel, screenMenuTitle } from '../lib/screens'
 import { nextToday } from '../lib/ical'
 import { nextForSession } from '../lib/queue'
 import type { MediaAction } from '../lib/media'
@@ -70,6 +72,8 @@ const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
 }
 const MENU_MOVED_W = 720
 const MENU_BAR_W = 120 // item "Colocar como barra" (some quando já está na posição barra)
+const MENU_SCREEN_W = 120 // item "Outra tela" (só com mais de uma tela)
+const MENU_ICON_W = 38 // "Voltar pro centro" e "Colocar como barra" só com ícone (com mais de uma tela)
 const DONE_NEXT_W = 640
 const CLOSED_MIN_W = 64
 const SHOULDER = 10 // curva invertida que "derrete" o notch na borda de cima da tela
@@ -191,6 +195,7 @@ export function Notch() {
   const miniSystem = useMiniSystem()
   const placement = usePlacement()
   const { dx, floating, up, dragging } = placement
+  const screens = useScreens()
   const fps = useFps()
   const { summary, clear: clearSummary } = useGameSummary()
   const lastAsk = useRef<string | undefined>(undefined)
@@ -233,7 +238,9 @@ export function Notch() {
   // Altura do aviso de pergunta: a medida pelo próprio aviso (estimativa até medir), com teto
   const [questionMeasured, setQuestionMeasured] = useState(0)
   const questionH = asking ? Math.min(QUESTION_MAX_H, questionMeasured || questionPeekHeight(asking)) : 0
-  const menuW = (placement.moved ? MENU_MOVED_W : SIZES.menu.w) + (placement.bar ? 0 : MENU_BAR_W)
+  const menuW = screens.multiple
+    ? SIZES.menu.w + MENU_SCREEN_W + (placement.moved ? MENU_ICON_W : 0) + (placement.bar ? 0 : MENU_ICON_W)
+    : (placement.moved ? MENU_MOVED_W : SIZES.menu.w) + (placement.bar ? 0 : MENU_BAR_W)
   const size = useMemo(() => {
     if (mode === 'closed') return { ...SIZES.closed, w: closedW }
     if (mode === 'question') return { ...SIZES.question, h: questionH }
@@ -534,6 +541,18 @@ export function Notch() {
                           setMenu(false)
                           send({ type: 'barPlace' })
                         }
+                  }
+                  screen={
+                    screens.multiple
+                      ? {
+                          label: screenMenuLabel(screens),
+                          title: screenMenuTitle(screens),
+                          onClick: () => {
+                            setMenu(false)
+                            screens.moveNext()
+                          },
+                        }
+                      : undefined
                   }
                   onReload={() => window.location.reload()}
                   onQuit={() => send({ type: 'quit' })}

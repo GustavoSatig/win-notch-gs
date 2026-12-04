@@ -13,6 +13,7 @@ import type { TaskbarKey } from './taskbar'
 import type { RunningApp, StartupItem } from './background'
 import type { BluetoothState } from './bluetooth'
 import type { ContainerAction, DockerState } from './docker'
+import type { ScreensState } from './screens'
 
 // UI -> host: window.chrome.webview.postMessage(obj)
 // host -> UI: CoreWebView2.PostWebMessageAsJson(json) -> evento 'message' com o objeto em event.data
@@ -48,6 +49,7 @@ export type HostMessage =
   | ({ type: 'bluetooth' } & BluetoothState)
   | { type: 'dockerInstalled'; installed: boolean }
   | ({ type: 'docker' } & DockerState)
+  | ({ type: 'screens' } & ScreensState)
 
 export type UiMessage =
   | { type: 'ready' }
@@ -109,6 +111,7 @@ export type UiMessage =
   | { type: 'dragEnd' }
   | { type: 'resetPlace' }
   | { type: 'barPlace' }
+  | { type: 'screenMove'; key?: string }
   | { type: 'taskbarKey'; key: TaskbarKey }
   | { type: 'keyboard'; on: boolean }
   | { type: 'queue' }

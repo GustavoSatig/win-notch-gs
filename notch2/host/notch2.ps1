@@ -1441,9 +1441,11 @@ function ConvertTo-NoteJson($value, [int]$level = 0) {
     if ($value -is [string]) { return (ConvertTo-Json $value) }
     if ($value -is [ValueType]) { return ([Convert]::ToString($value, [Globalization.CultureInfo]::InvariantCulture)) }
     if ($value -is [System.Collections.IDictionary] -or $value -is [PSCustomObject]) {
-        $pairs = if ($value -is [System.Collections.IDictionary]) { $value.GetEnumerator() | ForEach-Object { , @($_.Key, $_.Value) } }
-                 else { $value.PSObject.Properties | ForEach-Object { , @($_.Name, $_.Value) } }
-        $items = @($pairs | ForEach-Object { "$pad$(ConvertTo-Json ([string]$_[0])): $(ConvertTo-NoteJson $_[1] ($level + 1))" })
+        # pares numa lista (com uma chave só, o "if" desembrulhava o par e o JSON saía quebrado)
+        $pairs = New-Object System.Collections.ArrayList
+        if ($value -is [System.Collections.IDictionary]) { foreach ($entry in $value.GetEnumerator()) { [void]$pairs.Add(@($entry.Key, $entry.Value)) } }
+        else { foreach ($prop in $value.PSObject.Properties) { [void]$pairs.Add(@($prop.Name, $prop.Value)) } }
+        $items = @(foreach ($pair in $pairs) { "$pad$(ConvertTo-Json ([string]$pair[0])): $(ConvertTo-NoteJson $pair[1] ($level + 1))" })
         if (-not $items.Count) { return '{}' }
         return "{`n" + ($items -join ",`n") + "`n" + ('  ' * $level) + '}'
     }
@@ -1556,6 +1558,7 @@ function Get-NotchSettings {
     if ($p -and $p.x -is [ValueType] -and $p.y -is [ValueType] -and [double]$p.x -le 1 -and [double]$p.y -le 1) {
         $s.posicao = [ordered]@{ x = [double]$p.x; y = [double]$p.y; flutuante = [bool]$p.flutuante }
     }
+    Add-NotchScreens $s $cfg   # posição por tela (monitors.ps1)
     $s
 }
 
@@ -1604,27 +1607,28 @@ $script:place = @{ x = $null; y = 0; floating = $false }   # x = $null: centrali
 $script:dragging = $false
 $script:placeSent = ''
 
-# Põe o notch com o centro em $cx e o topo em $top (DIPs da tela principal)
+# Põe o notch com o centro em $cx e o topo em $top (DIPs da área de todas as telas), dentro da tela atual
 function Move-NotchTo([double]$cx, [double]$top, [bool]$floating) {
     $z = $script:zoomFactor
-    $screenW = [System.Windows.SystemParameters]::PrimaryScreenWidth
-    $bottom = [System.Windows.SystemParameters]::WorkArea.Bottom
+    $m = Get-ActiveMonitor
+    $screenL = $m.left; $screenR = $m.left + $m.width; $screenT = $m.top
+    $bottom = $m.bottom
     $margin = $EDGE_MARGIN * $z
-    $cx = [math]::Max($margin, [math]::Min($screenW - $margin, $cx))
-    $left = [math]::Max(0, [math]::Min($screenW - $win.Width, $cx - $win.Width / 2))
-    $winTop = 0
+    $cx = [math]::Max($screenL + $margin, [math]::Min($screenR - $margin, $cx))
+    $left = [math]::Max($screenL, [math]::Min($screenR - $win.Width, $cx - $win.Width / 2))
+    $winTop = $screenT
     $up = $false
-    $y = 0
+    $y = $screenT
     if ($floating) {
         # Metade de baixo da tela: o painel abre para cima (notch no pé da janela)
         $pillH = 2 * $PILL_HALF_H * $z
-        $up = ($top + $pillH / 2) -gt ($bottom / 2)
+        $up = ($top + $pillH / 2) -gt (($screenT + $bottom) / 2)
         if ($up) {
             $top = [math]::Min($top, $bottom - $pillH - $ISLAND_TOP * $z)
-            $winTop = [math]::Max(0, $top + $pillH + $ISLAND_TOP * $z - $win.Height)
+            $winTop = [math]::Max($screenT, $top + $pillH + $ISLAND_TOP * $z - $win.Height)
             $y = $winTop + $win.Height - $pillH - $ISLAND_TOP * $z
         } else {
-            $winTop = [math]::Max(0, [math]::Min($bottom - $win.Height, $top - $ISLAND_TOP * $z))
+            $winTop = [math]::Max($screenT, [math]::Min($bottom - $win.Height, $top - $ISLAND_TOP * $z))
             $y = $winTop + $ISLAND_TOP * $z
         }
     }
@@ -1643,12 +1647,13 @@ function Send-Placement([switch]$Force) {
     if ($Force -or $key -ne $script:placeSent) { $script:placeSent = $key; Send-ToUi $msg }
 }
 
-# Volta para o lugar salvo (ou centro do topo)
+# Volta para o lugar salvo na tela dele (ou centro do topo); relê as telas antes
 function Restore-NotchPlace {
+    Update-NotchMonitors
+    $m = $script:monitor
     $p = $script:notchSettings.posicao
-    $screenW = [System.Windows.SystemParameters]::PrimaryScreenWidth
-    if ($p) { Move-NotchTo ($p.x * $screenW) ($p.y * [System.Windows.SystemParameters]::WorkArea.Bottom) $p.flutuante }
-    else { Move-NotchTo ($screenW / 2) 0 $false }
+    if ($p) { Move-NotchTo ($m.left + $p.x * $m.width) ($m.top + $p.y * ($m.bottom - $m.top)) $p.flutuante }
+    else { Move-NotchTo ($m.left + $m.width / 2) $m.top $false }
 }
 
 # Arrastar: a interface avisa o começo; daqui em diante o host segue o cursor até soltar o botão
@@ -1657,9 +1662,10 @@ $dragTimer.Interval = [TimeSpan]::FromMilliseconds(15)
 $dragTimer.Add_Tick({
     try {
         $c = [Notch2.Native]::Cursor()
+        Select-MonitorAt $c[0] $c[1]   # passou para outra tela: o notch vai junto
         $x = $c[0] / $script:scale
         $top = $c[1] / $script:scale - $PILL_HALF_H * $script:zoomFactor
-        Move-NotchTo $x $top ($top -ge $SNAP_Y)
+        Move-NotchTo $x $top (($top - $script:monitor.top) -ge $SNAP_Y)
         if (-not [Notch2.Native]::PrimaryButtonDown()) { Stop-NotchDrag }
     } catch { Write-NotchLog "Arrastar: $_"; Stop-NotchDrag }
 })
@@ -1677,16 +1683,17 @@ function Stop-NotchDrag {
     $dragTimer.Stop()
     $script:dragging = $false
     $p = $script:place
-    $center = [System.Windows.SystemParameters]::PrimaryScreenWidth / 2
+    $m = $script:monitor
+    $center = $m.left + $m.width / 2
     if (-not $p.floating -and [math]::Abs($p.x - $center) -lt $CENTER_SNAP) { $script:notchSettings.Remove('posicao') }
     else {
         $script:notchSettings.posicao = [ordered]@{
-            x = [math]::Round($p.x / [System.Windows.SystemParameters]::PrimaryScreenWidth, 4)
-            y = [math]::Round($p.y / [System.Windows.SystemParameters]::WorkArea.Bottom, 4)
+            x = [math]::Round(($p.x - $m.left) / $m.width, 4)
+            y = [math]::Round([math]::Max(0.0, ($p.y - $m.top) / ($m.bottom - $m.top)), 4)
             flutuante = $p.floating
         }
     }
-    Save-NoteConfigSection 'notch' $script:notchSettings
+    Save-NotchSection -Here   # fica nesta tela (monitors.ps1)
     Restore-NotchPlace
     Send-Placement -Force
 }
@@ -1694,7 +1701,7 @@ function Stop-NotchDrag {
 # Menu "Voltar pro centro"
 function Reset-NotchPlace {
     $script:notchSettings.Remove('posicao')
-    Save-NoteConfigSection 'notch' $script:notchSettings
+    Save-NotchSection -Here
     Restore-NotchPlace
     Send-Placement -Force
 }
@@ -1712,6 +1719,7 @@ function Save-NotchSettings($msg) {
     $closed = [ordered]@{}
     foreach ($k in $CLOSED_ITEMS) { $closed[$k] = [bool]$msg.closed.($CLOSED_UI[$k]) }
     $place = $script:notchSettings.posicao   # a posição não vem da interface: mantém a salva
+    $screenPlaces = $script:notchSettings.telas; $screenKey = $script:notchSettings.tela
     $script:notchSettings = [ordered]@{
         tamanho  = $(if ([string]$msg.size -in $ZOOM.Keys) { [string]$msg.size } else { 'M' })
         exibicao = $(if ($msg.display -eq 'dynamic') { 'dinamico' } else { 'fixo' })
@@ -1724,7 +1732,9 @@ function Save-NotchSettings($msg) {
         filaAuto = [bool]$msg.autoQueue
     }
     if ($place) { $script:notchSettings.posicao = $place }
-    Save-NoteConfigSection 'notch' $script:notchSettings
+    if ($screenPlaces) { $script:notchSettings.telas = $screenPlaces }
+    if ($screenKey) { $script:notchSettings.tela = $screenKey }
+    Save-NotchSection
     Use-NotchSettings
     Send-NotchSettings
     Update-QueueDispatch   # oferecer a fila ligou/desligou
@@ -1771,22 +1781,21 @@ function Update-ScreenState {
         if ($fs -ne $script:fullscreen) {
             $script:fullscreen = $fs
             if ($fs) {
-                Send-ToUi @{ type = 'pointer'; inside = $false }               # recolhe o painel se estiver aberto
-                [void][Notch2.Native]::ShowWindow($script:hwnd, 0)            # 0 = esconde
                 Set-TaskbarGuardVisible $false                                # faixa da barra escondida some junto
                 Update-FpsNeed
                 Start-GameRun                                                 # mede o FPS do app em tela cheia (resumo ao sair)
             } else {
-                [void][Notch2.Native]::ShowWindow($script:hwnd, 4)            # 4 = mostra sem roubar o foco
                 Set-TaskbarGuardVisible $true
                 Stop-GameRun
             }
             Write-NotchLog "Tela cheia: $fs"
         }
+        Update-FullscreenHide   # o notch some só se a tela cheia é na tela dele (monitors.ps1)
     } catch { Write-NotchLog "Modo Jogo / tela cheia: $_" }
 }
 
 . (Join-Path $PSScriptRoot 'taskbar.ps1')   # barra do Windows: esconder, faixa de proteção, posição "barra" e atalhos
+. (Join-Path $PSScriptRoot 'monitors.ps1')  # telas: posição por tela, mover para outra tela, tela cheia por tela
 
 # ---------- FPS ----------
 # Medidor por eventos do Windows (fps.cs). Só fica ligado quando precisa:
@@ -2015,13 +2024,13 @@ function Add-PromptQueueFromClipboard([string]$session) {
 #                                keyboard | queue | queueAdd | queuePaste | queueTarget | queueRemove | queueUp | queueUse | sound
 #                                audioWatch | audioDefault | audioApp | micMute | soundTest | micTest | micRecord | netWatch | wifiConnect
 #                                agenda | agendaAdd | agendaEdit | agendaRemove | agendaRefresh | meetingOpen | appsWatch | appIcons | appLaunch | windowFocus | appPin
-#                                battery | barPlace | taskbarKey
+#                                battery | barPlace | taskbarKey | screenMove
 #                                bgWatch | bgStartup | bgKill
 #                                btWatch | btLink | dockerCheck | dockerWatch | dockerAction | dockerLogs | dockerOpen
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
-        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Start-DesktopQuestions; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
+        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Start-DesktopQuestions; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
@@ -2056,6 +2065,7 @@ function Invoke-UiMessage($json) {
         'dragEnd'    { Stop-NotchDrag }
         'resetPlace' { Reset-NotchPlace }
         'barPlace'   { Set-NotchBarPlace }
+        'screenMove' { Move-NotchToScreen ([string]$msg.key) }
         'taskbarKey' { Invoke-TaskbarShortcut ([string]$msg.key) }
         'keyboard'    { Set-KeyboardMode ([bool]$msg.on) }
         'queue'       { Send-PromptQueue }
@@ -2118,7 +2128,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions
+    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     Stop-QueueDispatch

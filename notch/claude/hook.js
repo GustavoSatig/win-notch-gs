@@ -15,6 +15,10 @@
 //   sem resposta = pergunta no terminal
 // Fila direcionada: no Stop, se o notch deixou claude\<sessao>.proximo, pergunta no notch se roda o próximo item;
 //   Sim devolve { decision: block, reason: <prompt> } e o Claude continua com ele (veja proximoDaFila)
+// Subagentes: grava %LOCALAPPDATA%\gustavo-notch\agentes\<sessao>\<agentId>.json (fora de claude\, para não virar sessão)
+//   estado: rodando | pronto | falhou | interrompido; segue SubagentStart/SubagentStop, o PreToolUse/PostToolUse da ferramenta
+//   Agent/Task, o PostToolUse falho e as ferramentas usadas dentro do subagente (veja a seção "subagentes" abaixo)
+//   Nesses eventos o hook NUNCA escreve no stdout: qualquer saída no SubagentStop faz o subagente continuar
 // Regra: nunca atrapalhar o Claude Code — qualquer erro é engolido
 const fs = require('fs');
 const path = require('path');
@@ -28,7 +32,8 @@ const RESPOSTAS = path.join(PASTA, 'respostas');
 const VIVO = path.join(BASE, 'notch2.vivo');      // o Notch 2.0 atualiza a cada 5 s
 const JOGO = path.join(BASE, 'modo-jogo.ativo');   // existe enquanto o Modo Jogo está ativo (avisos ficam no terminal)
 const LIMITE = path.join(BASE, 'claude-limite.json'); // limite de uso da conta atingido (vale para todas as sessões)
-const ESPERA_MAX_MS = 5 * 60 * 1000;               // tempo máximo esperando o clique no notch
+const AGENTES = path.join(BASE, 'agentes');       // subagentes: uma pasta por sessão
+const ESPERA_MAX_MS = 5 * 60 * 1000;              // tempo máximo esperando o clique no notch
 const LEGADO = { trabalhando: 'UserPromptSubmit', esperando: 'Notification', pronto: 'Stop', fim: 'SessionEnd' }; // argumentos antigos
 
 // Espera sem gastar CPU (o hook é um processo curto, pode bloquear)
@@ -255,9 +260,12 @@ function pedirPermissao(dados, arquivoSessao, sessao) {
   fs.mkdirSync(RESPOSTAS, { recursive: true });
   const entrada = dados.tool_input || {};
   const perguntas = dados.tool_name === 'AskUserQuestion' ? lerPerguntas(entrada) : null;
+  let agentePedido = null;
+  try { agentePedido = agenteDoPedido(dados, sessao.id); } catch { /* sem dados do subagente */ }
   gravarJson(pedido, {
     id, sessao: sessao.id, projeto: sessao.projeto, conversa: sessao.titulo || '', ferramenta: dados.tool_name,
-    ...descreverPedido(dados.tool_name, entrada), ...(perguntas ? { perguntas } : {}), criado: new Date().toISOString()
+    ...descreverPedido(dados.tool_name, entrada), ...(perguntas ? { perguntas } : {}),
+    ...(agentePedido ? { agente: agentePedido } : {}), criado: new Date().toISOString()
   });
 
   let decisao = '';
@@ -369,14 +377,353 @@ function proximoDaFila(dados, id, sessao, arquivoSessao) {
   return item;
 }
 
+// ---------- subagentes ----------
+// Pasta agentes\<sessao>\: <agentId>.json (um por subagente), lancar-<toolUseId>.pend/.usado (dados do lançamento, internos)
+// e sessao.json (de outra parte, não mexer). Tudo gravado com gravarJson (atômico) e, no read-modify-write, com trava por arquivo.
+// Nenhuma função desta seção escreve no stdout.
+const PAREAR_MS = 120 * 1000;          // janela para casar o lançamento (PreToolUse) com o subagente que começou
+const seguro = (x) => String(x ?? '').replace(/[^\w-]/g, '');
+const idAgente = (x) => seguro(String(x ?? '').replace(/^agent-/, ''));
+const pastaAgentes = (sessao) => path.join(AGENTES, seguro(sessao) || 'sem-id');
+const arquivoAgente = (sessao, id) => path.join(pastaAgentes(sessao), `${id}.json`);
+const arquivoPend = (sessao, toolUseId) => path.join(pastaAgentes(sessao), `lancar-${toolUseId}.pend`);
+const arquivoUsado = (sessao, toolUseId) => path.join(pastaAgentes(sessao), `lancar-${toolUseId}.usado`);
+const idCurto = (id) => String(id).slice(0, 4) + '…';
+
+// Trava simples por criação de pasta (atômica): evita dois hooks regravando o mesmo subagente ao mesmo tempo.
+// Trava velha (> 2 s, hook que morreu) é derrubada; sem conseguir em ~300 ms segue sem trava.
+function comTrava(alvo, fn) {
+  const trava = alvo.replace(/\.json$/, '') + '.lock';
+  let tenho = false;
+  for (let i = 0; i < 30 && !tenho; i++) {
+    try { fs.mkdirSync(trava); tenho = true; } catch {
+      try { if (Date.now() - fs.statSync(trava).mtimeMs > 2000) fs.rmdirSync(trava); } catch { /* outro hook soltou */ }
+      if (!tenho) dormir(10);
+    }
+  }
+  try { return fn(); } finally { if (tenho) { try { fs.rmdirSync(trava); } catch { /* já solta */ } } }
+}
+
+function agenteNovo(sessao, id, tipo) {
+  const agora = new Date().toISOString();
+  return {
+    versao: 1, id, sessao: seguro(sessao), tipo: tipo || 'general-purpose', descricao: '', prompt: '', toolUseId: null,
+    modelo: null, esforco: null, segundoPlano: false, estado: 'rodando', inicio: agora, fim: null, ferramentas: 0,
+    atividade: null, resumo: '', erro: null, duracaoMs: null, atualizado: agora
+  };
+}
+
+// Lê, muda (fn(agente, jaExistia); retornar false cancela) e grava um subagente; criarTipo cria o arquivo se não existir
+function atualizarAgente(sessao, id, fn, criarTipo) {
+  if (!id) return null;
+  fs.mkdirSync(pastaAgentes(sessao), { recursive: true });
+  const arquivo = arquivoAgente(sessao, id);
+  return comTrava(arquivo, () => {
+    const atual = lerJson(arquivo);
+    if (!atual && criarTipo === undefined) return null;
+    const a = atual || agenteNovo(sessao, id, criarTipo);
+    if (fn(a, Boolean(atual)) === false) return null;
+    a.atualizado = new Date().toISOString();
+    gravarJson(arquivo, a);
+    return a;
+  });
+}
+
+function listarAgentes(sessao) {
+  const lista = [];
+  let nomes = [];
+  try { nomes = fs.readdirSync(pastaAgentes(sessao)); } catch { return lista; }
+  for (const nome of nomes) {
+    if (!nome.endsWith('.json') || nome === 'sessao.json') continue;
+    const a = lerJson(path.join(pastaAgentes(sessao), nome));
+    if (a && a.id) lista.push(a);
+  }
+  return lista;
+}
+
+// meta.json que o Claude Code grava ao lado do transcript (não documentado: se faltar, segue só com o documentado)
+function lerMeta(dados, id, tentativas) {
+  if (!dados.transcript_path || !id) return null;
+  const arquivo = path.join(path.dirname(dados.transcript_path), path.basename(dados.transcript_path, '.jsonl'), 'subagents', `agent-${id}.meta.json`);
+  for (let i = 0; i < tentativas; i++) {
+    const meta = lerJson(arquivo);
+    if (meta && typeof meta === 'object') return meta;
+    if (i < tentativas - 1) dormir(30);
+  }
+  return null;
+}
+
+function lerPend(sessao, toolUseId) {
+  if (!toolUseId) return null;
+  return lerJson(arquivoPend(sessao, toolUseId)) || lerJson(arquivoUsado(sessao, toolUseId));
+}
+
+// Reivindica um arquivo com rename atômico (quem consegue renomear é o dono)
+function reivindicar(origem, destino) {
+  try { fs.renameSync(origem, destino); return true; } catch { return false; }
+}
+
+// Copia o que o lançamento (.pend) sabe para o subagente; o que a meta já trouxe não é trocado
+function aplicarPend(a, pend) {
+  if (!pend) return;
+  a.toolUseId = a.toolUseId || pend.toolUseId;
+  if (!a.descricao) a.descricao = pend.descricao || '';
+  if (!a.prompt) a.prompt = pend.prompt || '';
+  if (!a.modelo && pend.modelo) a.modelo = pend.modelo;
+  if (pend.segundoPlano) a.segundoPlano = true;
+}
+
+const recente = (iso, ms) => { const t = Date.parse(iso); return Number.isFinite(t) && Date.now() - t < ms; };
+
+// Subagente que começou e ainda não foi casado com um lançamento: reivindica o .pend mais antigo do mesmo tipo
+function casarComLancamento(sessao, a) {
+  let nomes = [];
+  try { nomes = fs.readdirSync(pastaAgentes(sessao)).filter((n) => n.endsWith('.pend')); } catch { return false; }
+  const pends = nomes.map((n) => ({ n, p: lerJson(path.join(pastaAgentes(sessao), n)) }))
+    .filter((x) => x.p && x.p.tipo === a.tipo && recente(x.p.criado, PAREAR_MS))
+    .sort((x, y) => Date.parse(x.p.criado) - Date.parse(y.p.criado));
+  for (const { p } of pends) {
+    if (!reivindicar(arquivoPend(sessao, p.toolUseId), arquivoUsado(sessao, p.toolUseId))) continue;
+    aplicarPend(a, p);
+    return true;
+  }
+  return false;
+}
+
+// Casar lançamento e início do subagente: tudo na mesma trava da sessão, então quem chega segundo sempre vê o primeiro
+const travaPareamento = (sessao) => path.join(pastaAgentes(sessao), 'pareamento');
+
+// PreToolUse da ferramenta Agent/Task (no agente principal): guarda o lançamento e casa com o subagente que já começou
+function lancarAgente(dados, sessao) {
+  const e = dados.tool_input || {};
+  const toolUseId = seguro(dados.tool_use_id);
+  if (!toolUseId) return;
+  fs.mkdirSync(pastaAgentes(sessao), { recursive: true });
+  const pend = {
+    toolUseId, tipo: String(e.subagent_type || 'general-purpose'), descricao: corta(e.description, 120), prompt: corta(e.prompt, 300),
+    modelo: e.model || null, segundoPlano: Boolean(e.run_in_background), criado: new Date().toISOString()
+  };
+  comTrava(travaPareamento(sessao), () => {
+    gravarJson(arquivoPend(sessao, toolUseId), pend);
+    // Primeiro o subagente que já veio com este toolUseId (meta); depois o mais antigo do mesmo tipo ainda sem par
+    const candidatos = listarAgentes(sessao)
+      .filter((a) => a.toolUseId === toolUseId || (!a.toolUseId && a.tipo === pend.tipo && recente(a.inicio, PAREAR_MS)))
+      .sort((x, y) => (x.toolUseId === toolUseId ? 0 : 1) - (y.toolUseId === toolUseId ? 0 : 1) || Date.parse(x.inicio) - Date.parse(y.inicio));
+    for (const c of candidatos) {
+      const feito = atualizarAgente(sessao, c.id, (a) => {
+        if (a.toolUseId && a.toolUseId !== toolUseId) return false;
+        aplicarPend(a, pend);
+      });
+      if (feito) {
+        reivindicar(arquivoPend(sessao, toolUseId), arquivoUsado(sessao, toolUseId));
+        registrar(`Agent lançado ${idCurto(c.id)} ${pend.tipo} (pareado)`);
+        return;
+      }
+    }
+    registrar(`Agent lançado ${toolUseId.slice(0, 10)}… ${pend.tipo} (aguardando início)`);   // o SubagentStart busca o .pend
+  });
+}
+
+function iniciarAgente(dados, sessao) {
+  const id = idAgente(dados.agent_id);
+  const tipo = String(dados.agent_type || '');
+  if (!id || !tipo) return;   // subagente interno do Claude Code: não aparece
+  const meta = lerMeta(dados, id, 3);
+  let como = 'sem par';
+  fs.mkdirSync(pastaAgentes(sessao), { recursive: true });
+  comTrava(travaPareamento(sessao), () => atualizarAgente(sessao, id, (a, existia) => {
+    // Retomada: o mesmo subagente volta a rodar
+    Object.assign(a, { estado: 'rodando', fim: null, duracaoMs: null, erro: null });
+    if (!existia) a.inicio = new Date().toISOString();
+    if (meta) {
+      como = 'meta';
+      a.descricao = corta(meta.description, 120) || a.descricao;
+      a.toolUseId = seguro(meta.toolUseId) || a.toolUseId;
+      a.modelo = meta.model || meta.pickedEffortModel || a.modelo;
+      a.esforco = meta.effort || a.esforco;
+      a.segundoPlano = meta.requestShape === 'background' || a.segundoPlano;
+      const pend = lerPend(sessao, a.toolUseId);
+      if (pend) { aplicarPend(a, pend); reivindicar(arquivoPend(sessao, pend.toolUseId), arquivoUsado(sessao, pend.toolUseId)); }
+    } else if (a.toolUseId) {
+      como = 'pareado';
+    } else if (casarComLancamento(sessao, a)) {
+      como = 'pareado';
+    }
+  }, tipo));
+  registrar(`SubagentStart ${idCurto(id)} ${tipo} (${como})`);
+}
+
+const textoDe = (c) => (Array.isArray(c) ? c.filter((p) => p && p.type === 'text').map((p) => p.text).join(' ') : String(c ?? ''));
+
+function pararAgente(dados, sessao) {
+  const id = idAgente(dados.agent_id);
+  if (!id || !dados.agent_type) return;
+  const mensagem = String(dados.last_assistant_message || '');
+  const falhou = /^API Error/.test(mensagem.trim());
+  const feito = atualizarAgente(sessao, id, (a) => {
+    const agora = Date.now();
+    a.estado = falhou ? 'falhou' : 'pronto';
+    a.fim = new Date(agora).toISOString();
+    a.atividade = null;
+    a.resumo = a.resumo || corta(mensagem, 220);
+    if (falhou) a.erro = corta(mensagem, 160);
+    if (a.duracaoMs == null && Date.parse(a.inicio)) a.duracaoMs = Math.max(0, agora - Date.parse(a.inicio));
+    if (!a.descricao) {
+      const meta = lerMeta(dados, id, 1);
+      if (meta) a.descricao = corta(meta.description, 120);
+    }
+  });
+  registrar(`SubagentStop ${idCurto(id)} ${dados.agent_type} (${feito ? (falhou ? 'falhou' : 'pronto') : 'sem arquivo'})`);
+}
+
+// PreToolUse dentro de um subagente: conta a ferramenta, mostra a atividade e guarda o relatório do SubagentHandback.
+// Devolve o subagente (para o card da sessão mostrar "descrição: atividade") ou null
+function ferramentaDoAgente(dados, sessao) {
+  const id = idAgente(dados.agent_id);
+  if (!id) return null;
+  const ferramenta = dados.tool_name;
+  const entrada = dados.tool_input || {};
+  return atualizarAgente(sessao, id, (a) => {
+    if (a.estado !== 'rodando') return false;
+    if (ferramenta === 'SubagentHandback') { a.resumo = corta(entrada.message, 220); return; }
+    a.ferramentas = (a.ferramentas || 0) + 1;
+    // PreToolUse roda em segundo plano: se chegou atrasado e o arquivo já é mais novo, só conta
+    if (!(a.atualizado && Date.parse(a.atualizado) > INICIO)) {
+      const at = atividade(ferramenta, entrada);
+      a.atividade = { tipo: at.tipo, texto: at.texto };
+    }
+  });
+}
+
+// PostToolUse da ferramenta Agent/Task: resposta traz o agentId, o modelo e (em primeiro plano) o balanço final
+function agenteTerminou(dados, sessao) {
+  let r = dados.tool_response;
+  if (typeof r === 'string') { try { r = JSON.parse(r); } catch { r = null; } }
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return;
+  const id = idAgente(r.agentId);
+  if (!id) return;
+  const e = dados.tool_input || {};
+  const toolUseId = seguro(dados.tool_use_id);
+  const pend = lerPend(sessao, toolUseId);
+  const tipo = (pend && pend.tipo) || e.subagent_type || 'general-purpose';
+  const feito = atualizarAgente(sessao, id, (a, existia) => {
+    if (!a.toolUseId && toolUseId) a.toolUseId = toolUseId;
+    if (!a.descricao) a.descricao = corta((pend && pend.descricao) || r.description || e.description, 120);
+    if (!a.prompt) a.prompt = corta((pend && pend.prompt) || r.prompt || e.prompt, 300);
+    if (r.resolvedModel) a.modelo = r.resolvedModel;
+    if (r.status === 'async_launched') a.segundoPlano = true;
+    else if (e.run_in_background) a.segundoPlano = true;
+    if (r.status === 'completed') {
+      const duracao = Number(r.totalDurationMs);
+      if (!existia && duracao > 0) a.inicio = new Date(Date.now() - duracao).toISOString();
+      if (a.estado === 'rodando') {
+        a.estado = 'pronto';
+        a.fim = a.fim || new Date().toISOString();
+        a.atividade = null;
+      }
+      if (Number.isFinite(Number(r.totalToolUseCount))) a.ferramentas = Number(r.totalToolUseCount);
+      if (duracao >= 0) a.duracaoMs = duracao;
+      if (!a.resumo) a.resumo = corta(textoDe(r.content), 220);
+    }
+  }, tipo);
+  if (feito) registrar(`Agent terminou ${idCurto(id)} ${tipo} (${r.status || '?'})`);
+}
+
+// PostToolUseFailure da ferramenta Agent/Task: o subagente falhou (ou foi abortado)
+function agenteFalhou(dados, sessao) {
+  const toolUseId = seguro(dados.tool_use_id);
+  if (!toolUseId) return;
+  const pend = lerPend(sessao, toolUseId);
+  const achado = listarAgentes(sessao).find((a) => a.toolUseId === toolUseId);
+  if (!achado && !pend) return;
+  const id = achado ? achado.id : toolUseId;   // falhou antes de começar: o id do lançamento serve
+  const interrompido = Boolean(dados.is_interrupt);
+  const feito = atualizarAgente(sessao, id, (a, existia) => {
+    if (existia && a.estado !== 'rodando') return false;
+    if (!existia) aplicarPend(a, pend);
+    a.estado = interrompido ? 'interrompido' : 'falhou';
+    a.fim = new Date().toISOString();
+    a.atividade = null;
+    a.erro = corta(String(dados.error || '').split(/\r?\n/)[0], 160) || null;
+    if (Number.isFinite(Number(dados.duration_ms))) a.duracaoMs = Number(dados.duration_ms);
+  }, pend ? pend.tipo : 'general-purpose');
+  if (feito) registrar(`Agent falhou ${idCurto(id)} (${interrompido ? 'interrompido' : 'falhou'})`);
+}
+
+// Stop da sessão: subagente em primeiro plano que ainda consta como rodando foi interrompido (os em segundo plano seguem)
+function fecharAgentesDaSessao(sessao) {
+  for (const a of listarAgentes(sessao)) {
+    if (a.estado !== 'rodando' || a.segundoPlano) continue;
+    atualizarAgente(sessao, a.id, (x) => {
+      if (x.estado !== 'rodando' || x.segundoPlano) return false;
+      x.estado = 'interrompido';
+      x.fim = new Date().toISOString();
+      x.atividade = null;
+    });
+  }
+}
+
+// Novo prompt: apaga subagentes terminados há mais de 2 h e lançamentos soltos (.pend/.usado) com mais de 10 min
+function limparAgentes(sessao) {
+  const pasta = pastaAgentes(sessao);
+  let nomes = [];
+  try { nomes = fs.readdirSync(pasta); } catch { return; }
+  for (const nome of nomes) {
+    const arquivo = path.join(pasta, nome);
+    try {
+      if (nome.endsWith('.pend') || nome.endsWith('.usado') || nome.endsWith('.lock') || nome.endsWith('.tmp')) {
+        if (Date.now() - fs.statSync(arquivo).mtimeMs > 10 * 60 * 1000) fs.rmSync(arquivo, { recursive: true, force: true });
+      } else if (nome.endsWith('.json') && nome !== 'sessao.json') {
+        const a = lerJson(arquivo);
+        if (a && a.estado !== 'rodando' && a.fim && Date.now() - Date.parse(a.fim) > 2 * 3600 * 1000) fs.rmSync(arquivo, { force: true });
+      }
+    } catch { /* arquivo sumiu no meio */ }
+  }
+}
+
+// Quem pede a permissão, quando é um subagente (aparece no pedido do notch)
+function agenteDoPedido(dados, sessao) {
+  const id = idAgente(dados.agent_id);
+  if (!id) return null;
+  const a = lerJson(arquivoAgente(sessao, id));
+  return { id, tipo: (a && a.tipo) || String(dados.agent_type || ''), descricao: (a && a.descricao) || '' };
+}
+
+// Eventos de subagente: tudo em try/catch próprio, nunca escreve no stdout.
+// Devolve o subagente de uma ferramenta usada dentro dele (para o prefixo da atividade da sessão)
+function tratarAgentes(evento, dados, sessao) {
+  const ehAgente = dados.tool_name === 'Agent' || dados.tool_name === 'Task';
+  try {
+    switch (evento) {
+      case 'SubagentStart': iniciarAgente(dados, sessao); break;
+      case 'SubagentStop': pararAgente(dados, sessao); break;
+      case 'PostToolUseFailure': if (ehAgente) agenteFalhou(dados, sessao); break;
+      case 'PostToolUse': if (ehAgente) agenteTerminou(dados, sessao); break;
+      case 'PreToolUse':
+        if (dados.agent_id) return ferramentaDoAgente(dados, sessao);
+        if (ehAgente) lancarAgente(dados, sessao);
+        break;
+      case 'Stop': fecharAgentesDaSessao(sessao); break;
+      case 'UserPromptSubmit': limparAgentes(sessao); break;
+      case 'SessionEnd': fs.rmSync(pastaAgentes(sessao), { recursive: true, force: true }); break;
+      default: break;
+    }
+  } catch (erro) { registrar(`agentes (${evento}): ${erro && erro.message}`); }
+  return null;
+}
+
 function processar(dados) {
   const evento = dados.hook_event_name || LEGADO[process.argv[2]] || process.argv[2] || 'Stop';
   const id = String(dados.session_id || 'sem-id').replace(/[^\w-]/g, '');
   const arquivo = path.join(PASTA, `${id}.json`);
   fs.mkdirSync(PASTA, { recursive: true });
 
-  if (evento === 'SessionEnd') { fs.rmSync(arquivo, { force: true }); fs.rmSync(passo(id), { force: true }); return; }
+  if (evento === 'SessionEnd') { fs.rmSync(arquivo, { force: true }); fs.rmSync(passo(id), { force: true }); tratarAgentes(evento, dados, id); return; }
   if (['PostToolUse', 'Stop', 'StopFailure', 'UserPromptSubmit'].includes(evento)) marcarPasso(id);
+
+  // Subagentes: antes do retorno antecipado do PreToolUse atrasado; os 3 eventos novos não mexem no estado da sessão
+  const agente = tratarAgentes(evento, dados, id);
+  if (['SubagentStart', 'SubagentStop', 'PostToolUseFailure'].includes(evento)) return;
 
   const atual = lerJson(arquivo) || {};
   // PreToolUse roda em segundo plano: se chegou atrasado, não sobrescreve algo mais novo
@@ -397,14 +744,19 @@ function processar(dados) {
   switch (evento) {
     case 'SessionStart':
       if (dados.source === 'compact') return;   // compactação no meio do trabalho: não muda o estado
+      if (typeof dados.model === 'string' && dados.model) s.modelo = dados.model;
       Object.assign(s, { estado: 'pronto', mensagem: '', resumo: '', prompt: '', ferramentas: 0, atividade: null });
       break;
     case 'UserPromptSubmit':
       Object.assign(s, { estado: 'trabalhando', prompt: corta(String(dados.prompt ?? '').replace(TAGS, ' '), 160), inicio: agora, fim: null, ferramentas: 0, mensagem: '', resumo: '', erro: null, atividade: { tipo: 'pensar', texto: 'Pensando…' } });
       break;
-    case 'PreToolUse':
-      Object.assign(s, { estado: 'trabalhando', mensagem: '', ferramentas: (atual.ferramentas || 0) + 1, atividade: atividade(dados.tool_name, dados.tool_input || {}) });
+    case 'PreToolUse': {
+      const feito = atividade(dados.tool_name, dados.tool_input || {});
+      // Ferramenta usada dentro de um subagente: o card da sessão mostra "descrição: o que ele faz"
+      if (agente) feito.texto = `${agente.descricao || agente.tipo}: ${feito.texto}`;
+      Object.assign(s, { estado: 'trabalhando', mensagem: '', ferramentas: (atual.ferramentas || 0) + 1, atividade: feito });
       break;
+    }
     case 'PostToolUse':
       Object.assign(s, { estado: 'trabalhando', mensagem: '' });
       fs.rmSync(LIMITE, { force: true });   // a API respondeu: limite não está mais valendo

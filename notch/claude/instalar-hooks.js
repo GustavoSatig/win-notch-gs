@@ -6,7 +6,8 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const ARQUIVO = path.join(os.homedir(), '.claude', 'settings.json');
+// NOTCH_CLAUDE_SETTINGS troca o arquivo (para testar sem mexer no ~/.claude real)
+const ARQUIVO = process.env.NOTCH_CLAUDE_SETTINGS || path.join(os.homedir(), '.claude', 'settings.json');
 const HOOK = path.join(__dirname, 'hook.js').replace(/\\/g, '/');   // caminho do hook.js com barras /
 const REMOVER = process.argv.includes('--remover');
 
@@ -21,6 +22,9 @@ const EVENTOS = {
   Notification: {},                                   // esperando você
   Stop: {},                                           // terminou a resposta
   StopFailure: {},                                    // turno acabou por erro da API (rate_limit = acabou o limite)
+  SubagentStart: { async: true },                     // subagente começou (painel de agentes do notch)
+  SubagentStop: { async: true },                      // subagente terminou (o hook nunca escreve no stdout: senão o subagente continua)
+  PostToolUseFailure: { matcher: 'Agent|Task', async: true }, // ferramenta Agent falhou
   SessionEnd: {}                                      // sessão fechada (apaga do notch)
 };
 

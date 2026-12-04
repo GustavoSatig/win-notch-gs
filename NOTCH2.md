@@ -222,6 +222,11 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Leitura por UI Automation só com o app aberto; sem acesso à VM e sem mexer no app
 - Teste: no Claude Desktop, pedir algo que gere pergunta com opções → conferir o cartão no notch → responder com "Responder no app" desligado (abre o app) e ligado (clica a opção)
 
+## Status (04/12/2026) — O. Agendas e avisos ✅ (commitado sem o Gustavo testar)
+- Bloco AGENDA saiu do `notch2.ps1` para `agenda.ps1`; o "colar link" antigo virou o gerenciador de agendas
+- Avisos guardados no localStorage do WebView2 (sobrevivem ao reinício); formato pronto para e-mail depois
+- Teste: conferir que a agenda antiga migrou → adicionar uma segunda (Outlook ou outra Google) → criar evento com link do Meet daqui a 11 min → aviso aos 10 e aos 2 → "Entrar na call" → repetir no Modo Jogo (só o sino)
+
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
 Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit.
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
-import { isLow, LOW_RESET, sortAccessories, type Accessory } from '../lib/accessories'
+import { isLow, KIND_LABEL, LOW_RESET, sortAccessories, type Accessory } from '../lib/accessories'
+import { pushNotice } from '../lib/notices'
 
 const ALERT_MS = 12_000 // tempo do aviso de bateria baixa na tela
 
@@ -25,6 +26,7 @@ export function useAccessories() {
         if (low) {
           alerted.current.add(low.id)
           send({ type: 'sound', kind: 'attention' })
+          pushNotice({ id: `battery:${low.id}:${Date.now()}`, source: 'battery', priority: 'high', title: `${KIND_LABEL[low.kind]} com ${low.level}% de bateria`, text: low.name, actions: [], at: Date.now() })
           window.clearTimeout(timer.current)
           setAlert(low)
           timer.current = window.setTimeout(() => setAlert(null), ALERT_MS)

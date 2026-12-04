@@ -1,26 +1,27 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, ClipboardPaste, LoaderCircle, MapPin, RefreshCw, TriangleAlert, Unlink } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ChevronLeft, ChevronRight, Layers, LoaderCircle, MapPin, RefreshCw, TriangleAlert, Video } from 'lucide-react'
 import { useClock } from '../hooks/use-clock'
 import type { AgendaActions, AgendaBetween } from '../hooks/use-agenda'
-import { dayKey, type AgendaState, type CalendarEvent } from '../lib/ical'
+import { dayKey } from '../lib/ical'
+import { fetchedLabel, type AgendaEvent, type AgendaState } from '../lib/agenda'
 import { holidayOf } from '../lib/holidays'
+import { AgendaForm, AgendaList, ErrorLine } from './agenda-manager'
 
 interface CalendarViewProps {
   agenda: AgendaState | null
   between: AgendaBetween
   actions: AgendaActions
   onBack: () => void
+  /** digitando o nome de uma agenda: o notch não fecha quando o mouse sai */
+  onTyping: (typing: boolean) => void
 }
+
+// Lado direito: eventos do dia | lista das agendas | adicionar | editar uma
+type Side = { kind: 'day' } | { kind: 'list' } | { kind: 'add' } | { kind: 'edit'; id: string }
 
 const WEEKDAYS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
 const DAY_MS = 86_400_000
-const CONFIRM_MS = 3000 // "Remover?" volta ao normal se não confirmar
-
-const ERRORS = {
-  invalid: 'O que está copiado não é um link iCal. Copie o “Endereço secreto no formato iCal”.',
-  download: 'Não deu para baixar a agenda (sem internet ou link desativado). Mostrando a última cópia.',
-  format: 'O link não devolveu uma agenda iCal.',
-}
+const MAX_DOTS = 8
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
@@ -28,7 +29,7 @@ const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const hm = (d: Date) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
 // Evento encosta no dia (os de dia inteiro terminam à meia-noite do dia seguinte)
-const touchesDay = (e: CalendarEvent, day: Date) => {
+const touchesDay = (e: AgendaEvent, day: Date) => {
   const a = day.getTime()
   const b = a + DAY_MS
   const s = e.start.getTime()
@@ -36,12 +37,15 @@ const touchesDay = (e: CalendarEvent, day: Date) => {
   return s < b && (end > a || (end === s && s >= a))
 }
 
-// Tela "Agenda": mês à esquerda (feriados em vermelho, pontinho nos dias com evento), eventos do dia à direita
-export function CalendarView({ agenda, between, actions, onBack }: CalendarViewProps) {
+// Tela "Agenda": mês à esquerda (feriados em vermelho, um pontinho por agenda com evento no dia), eventos do dia à direita
+export function CalendarView({ agenda, between, actions, onBack, onTyping }: CalendarViewProps) {
   const now = useClock()
   const today = startOfDay(now)
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1))
   const [selected, setSelected] = useState(today)
+  const [side, setSide] = useState<Side>({ kind: 'day' })
+  const toDay = useCallback(() => setSide({ kind: 'day' }), [])
+  const toList = useCallback(() => setSide({ kind: 'list' }), [])
 
   useEffect(() => actions.request(), [actions])
 
@@ -62,11 +66,31 @@ export function CalendarView({ agenda, between, actions, onBack }: CalendarViewP
   }
   const pick = (d: Date) => {
     setSelected(d)
+    setSide({ kind: 'day' })
     if (d.getMonth() !== month.getMonth()) setMonth(new Date(d.getFullYear(), d.getMonth(), 1))
   }
 
   const monthLabel = capitalize(month.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }))
   const isCurrentMonth = month.getFullYear() === today.getFullYear() && month.getMonth() === today.getMonth()
+  const calendars = agenda?.calendars ?? []
+  const editing = side.kind === 'edit' ? calendars.find((c) => c.id === side.id) : undefined
+
+  let content: ReactNode
+  if (!agenda) {
+    content = (
+      <p className="flex items-center gap-2 px-1 text-[11.5px] text-white/40">
+        <LoaderCircle size={13} className="animate-spin" /> Lendo…
+      </p>
+    )
+  } else if (!calendars.length || side.kind === 'add') {
+    content = <AgendaForm key="add" agenda={agenda} actions={actions} onTyping={onTyping} onBack={calendars.length ? toList : undefined} onDone={toDay} />
+  } else if (editing) {
+    content = <AgendaForm key={editing.id} agenda={agenda} calendar={editing} actions={actions} onTyping={onTyping} onBack={toList} onDone={toList} />
+  } else if (side.kind === 'list' || side.kind === 'edit') {
+    content = <AgendaList agenda={agenda} now={now} onBack={toDay} onAdd={() => setSide({ kind: 'add' })} onEdit={(id) => setSide({ kind: 'edit', id })} />
+  } else {
+    content = <DayEvents day={selected} today={today} now={now} events={selectedEvents} agenda={agenda} onJoinCall={actions.joinCall} />
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -96,7 +120,26 @@ export function CalendarView({ agenda, between, actions, onBack }: CalendarViewP
           </button>
         )}
         <span className="flex-1" />
-        {agenda?.configured && <SyncStatus agenda={agenda} now={now} actions={actions} />}
+        {agenda && calendars.length > 0 && (
+          <>
+            <SyncStatus agenda={agenda} now={now} onOpen={toList} />
+            <IconButton title="Atualizar agora" onClick={actions.refresh}>
+              <RefreshCw size={12.5} className={calendars.some((c) => c.loading) ? 'animate-spin' : ''} />
+            </IconButton>
+            <button
+              type="button"
+              onClick={() => setSide(side.kind === 'day' ? { kind: 'list' } : { kind: 'day' })}
+              title="Agendas conectadas: adicionar, renomear, trocar cor, desconectar"
+              className={`flex h-6 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition ${
+                side.kind === 'day' ? 'bg-white/[0.07] text-white/70 hover:bg-white/15 hover:text-white' : 'bg-white/[0.16] text-white'
+              }`}
+            >
+              <Layers size={12} />
+              Agendas
+              <span className="text-white/40 tabular-nums">{calendars.length}</span>
+            </button>
+          </>
+        )}
       </div>
 
       <div className="grid min-h-0 flex-1 grid-cols-[1.15fr_1fr] gap-3">
@@ -112,7 +155,8 @@ export function CalendarView({ agenda, between, actions, onBack }: CalendarViewP
             {days.map((d) => {
               const key = dayKey(d)
               const holiday = holidayOf(d)
-              const count = monthEvents.filter((e) => touchesDay(e, d)).length
+              // Uma cor por agenda com evento no dia (na ordem das agendas)
+              const colors = [...new Set(monthEvents.filter((e) => touchesDay(e, d)).map((e) => e.color))].slice(0, MAX_DOTS)
               const outside = d.getMonth() !== month.getMonth()
               const isToday = key === dayKey(today)
               const isSelected = key === dayKey(selected)
@@ -133,8 +177,8 @@ export function CalendarView({ agenda, between, actions, onBack }: CalendarViewP
                     {d.getDate()}
                   </span>
                   <span className="flex h-[3px] gap-[2px]">
-                    {Array.from({ length: Math.min(count, 3) }, (_, i) => (
-                      <span key={i} className={`size-[3px] rounded-full ${outside ? 'bg-sky-300/30' : 'bg-sky-300'}`} />
+                    {colors.map((color) => (
+                      <span key={color} className="size-[3px] rounded-full" style={{ background: color, opacity: outside ? 0.3 : 1 }} />
                     ))}
                   </span>
                 </button>
@@ -143,17 +187,7 @@ export function CalendarView({ agenda, between, actions, onBack }: CalendarViewP
           </div>
         </section>
 
-        <section className="card flex min-h-0 min-w-0 flex-col py-3">
-          {!agenda ? (
-            <p className="flex items-center gap-2 px-1 text-[11.5px] text-white/40">
-              <LoaderCircle size={13} className="animate-spin" /> Lendo…
-            </p>
-          ) : !agenda.configured ? (
-            <Setup agenda={agenda} onPaste={actions.paste} />
-          ) : (
-            <DayEvents day={selected} today={today} now={now} events={selectedEvents} error={agenda.error} />
-          )}
-        </section>
+        <section className="card flex min-h-0 min-w-0 flex-col py-3">{content}</section>
       </div>
     </div>
   )
@@ -172,92 +206,49 @@ function IconButton({ title, onClick, children }: { title: string; onClick: () =
   )
 }
 
-// "atualizado há 3 min" + atualizar + desconectar (com confirmação)
-function SyncStatus({ agenda, now, actions }: { agenda: AgendaState; now: Date; actions: AgendaActions }) {
-  const [confirm, setConfirm] = useState(false)
-  useEffect(() => {
-    if (!confirm) return
-    const timer = window.setTimeout(() => setConfirm(false), CONFIRM_MS)
-    return () => window.clearTimeout(timer)
-  }, [confirm])
-
-  const minutes = agenda.fetchedAt ? Math.max(0, Math.round((now.getTime() - new Date(agenda.fetchedAt).getTime()) / 60_000)) : null
-  const label = agenda.loading
+// Resumo do topo: "Atualizando…", "1 agenda com erro" ou a cópia mais velha ("Atualizada há 3 min"); clicar abre a lista
+function SyncStatus({ agenda, now, onOpen }: { agenda: AgendaState; now: Date; onOpen: () => void }) {
+  const { calendars } = agenda
+  const failed = calendars.filter((c) => c.error).length
+  const oldest = calendars.map((c) => c.fetchedAt).reduce<string | null>((a, b) => (!b ? a : !a || b < a ? b : a), null)
+  const label = calendars.some((c) => c.loading)
     ? 'Atualizando…'
-    : minutes === null
-      ? 'Sem cópia'
-      : minutes < 1
-        ? 'Atualizada agora'
-        : minutes < 60
-          ? `Atualizada há ${minutes} min`
-          : `Atualizada há ${Math.round(minutes / 60)} h`
-
+    : failed
+      ? `${failed} ${failed === 1 ? 'agenda' : 'agendas'} com erro`
+      : (fetchedLabel(oldest, now) ?? 'Sem cópia')
   return (
-    <>
-      <span className={`mr-1 text-[10.5px] ${agenda.error === 'download' ? 'text-amber-200/80' : 'text-white/35'}`}>{label}</span>
-      <IconButton title="Atualizar agora" onClick={actions.refresh}>
-        <RefreshCw size={12.5} className={agenda.loading ? 'animate-spin' : ''} />
-      </IconButton>
-      {confirm ? (
-        <button
-          type="button"
-          onClick={() => {
-            setConfirm(false)
-            actions.remove()
-          }}
-          className="h-6 rounded-full bg-rose-500/20 px-2.5 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/30"
-        >
-          Desconectar?
-        </button>
-      ) : (
-        <IconButton title="Desconectar a agenda (apaga o link deste note)" onClick={() => setConfirm(true)}>
-          <Unlink size={12.5} />
-        </IconButton>
-      )}
-    </>
+    <button
+      type="button"
+      onClick={onOpen}
+      title="Ver o status de cada agenda"
+      className={`mr-0.5 flex h-6 items-center gap-1 rounded-full px-1.5 text-[10.5px] transition hover:bg-white/10 ${failed ? 'text-amber-200/85' : 'text-white/35 hover:text-white/60'}`}
+    >
+      {failed > 0 && <TriangleAlert size={11} />}
+      {label}
+    </button>
   )
 }
 
-// Sem link: passo a passo para pegar o endereço secreto no Google Agenda
-function Setup({ agenda, onPaste }: { agenda: AgendaState; onPaste: () => void }) {
-  return (
-    <div className="notch-scroll -mr-1.5 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1.5">
-      <p className="px-1 text-[12.5px] font-semibold text-white">Conectar o Google Agenda</p>
-      <ol className="flex list-decimal flex-col gap-0.5 pr-1 pl-5 text-[11px] leading-snug text-white/55">
-        <li>No Google Agenda (no computador): engrenagem → Configurações → clique na sua agenda, à esquerda.</li>
-        <li>Em “Integrar agenda”, copie o “Endereço secreto no formato iCal”.</li>
-        <li>Volte aqui e clique em Colar link.</li>
-      </ol>
-      <div className="flex items-center gap-2 px-1">
-        <button
-          type="button"
-          onClick={onPaste}
-          className="flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-white/90 px-3 text-[12px] font-semibold text-black transition hover:bg-white active:scale-95"
-        >
-          <ClipboardPaste size={13} />
-          Colar link
-        </button>
-        <span className="text-[10.5px] leading-tight text-white/30">Só leitura. O link fica só neste note.</span>
-      </div>
-      {agenda.error && <ErrorLine text={ERRORS[agenda.error]} />}
-    </div>
-  )
-}
-
-function ErrorLine({ text }: { text: string }) {
-  return (
-    <p className="flex gap-1.5 px-1 text-[10.5px] leading-snug text-amber-200/90">
-      <TriangleAlert size={11} className="mt-px shrink-0" />
-      {text}
-    </p>
-  )
-}
-
-function DayEvents({ day, today, now, events, error }: { day: Date; today: Date; now: Date; events: CalendarEvent[]; error: AgendaState['error'] }) {
+function DayEvents({
+  day,
+  today,
+  now,
+  events,
+  agenda,
+  onJoinCall,
+}: {
+  day: Date
+  today: Date
+  now: Date
+  events: AgendaEvent[]
+  agenda: AgendaState
+  onJoinCall: (url: string) => void
+}) {
   const holiday = holidayOf(day)
   const diff = Math.round((day.getTime() - today.getTime()) / DAY_MS)
   const relative = diff === 0 ? 'Hoje' : diff === 1 ? 'Amanhã' : diff === -1 ? 'Ontem' : capitalize(day.toLocaleDateString('pt-BR', { weekday: 'long' }))
   const date = day.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })
+  const broken = agenda.calendars.filter((c) => c.error === 'format' || (c.error === 'download' && !c.ics))
 
   return (
     <>
@@ -266,7 +257,7 @@ function DayEvents({ day, today, now, events, error }: { day: Date; today: Date;
         <span className="truncate text-[11px] text-white/40">{date}</span>
       </p>
       {holiday && <p className="mb-1 px-1 text-[11px] font-medium text-rose-300">{holiday}</p>}
-      {error && error !== 'download' && <ErrorLine text={ERRORS[error]} />}
+      {broken.length > 0 && <ErrorLine text={`Sem eventos de: ${broken.map((c) => c.name).join(', ')} (veja em Agendas).`} />}
       <div className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
         {events.length === 0 ? (
           <p className="px-1 pt-0.5 text-[11.5px] text-white/35">Nada marcado.</p>
@@ -274,17 +265,21 @@ function DayEvents({ day, today, now, events, error }: { day: Date; today: Date;
           events.map((e, i) => {
             const past = e.end.getTime() <= now.getTime() && !(e.allDay && dayKey(day) === dayKey(today))
             const live = !e.allDay && e.start <= now && e.end > now
+            const call = e.meetingUrl && !past ? e.meetingUrl : null
             return (
-              <div key={`${e.uid}-${e.start.getTime()}-${i}`} className={`flex gap-2.5 rounded-xl px-1.5 py-[5px] ${past ? 'opacity-45' : ''}`}>
-                <span className={`mt-[3px] w-[3px] shrink-0 self-stretch rounded-full ${live ? 'bg-emerald-400' : 'bg-sky-300/80'}`} />
+              <div key={`${e.calendarId}-${e.uid}-${e.start.getTime()}-${i}`} className={`flex items-center gap-2.5 rounded-xl px-1.5 py-[5px] ${past ? 'opacity-45' : ''}`}>
+                <span className="w-[3px] shrink-0 self-stretch rounded-full" style={{ background: e.color }} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[12px] font-medium text-white/90" title={e.title}>
                     {e.title}
                   </span>
                   <span className="flex items-center gap-1.5 text-[10.5px] text-white/45 tabular-nums">
-                    {e.allDay ? 'Dia inteiro' : spanLabel(e, day)}
-                    {live && <span className="font-semibold text-emerald-300">agora</span>}
-                    {e.location && (
+                    <span className="shrink-0">{e.allDay ? 'Dia inteiro' : spanLabel(e, day)}</span>
+                    {live && <span className="shrink-0 font-semibold text-emerald-300">agora</span>}
+                    <span className="shrink-0 truncate font-medium" style={{ color: e.color }}>
+                      {e.calendarName}
+                    </span>
+                    {e.location && !call && (
                       <span className="flex min-w-0 items-center gap-0.5 truncate" title={e.location}>
                         <MapPin size={10} className="shrink-0" />
                         <span className="truncate">{e.location}</span>
@@ -292,6 +287,16 @@ function DayEvents({ day, today, now, events, error }: { day: Date; today: Date;
                     )}
                   </span>
                 </span>
+                {call && (
+                  <button
+                    type="button"
+                    title="Entrar na call"
+                    onClick={() => onJoinCall(call)}
+                    className="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-400/15 text-emerald-200 transition hover:bg-emerald-400/25"
+                  >
+                    <Video size={12.5} />
+                  </button>
+                )}
               </div>
             )
           })
@@ -302,7 +307,7 @@ function DayEvents({ day, today, now, events, error }: { day: Date; today: Date;
 }
 
 // "14:00 – 15:00"; evento que atravessa dias mostra de onde vem / até quando vai
-function spanLabel(e: CalendarEvent, day: Date) {
+function spanLabel(e: AgendaEvent, day: Date) {
   const startsToday = dayKey(e.start) === dayKey(day)
   const endsToday = e.end.getTime() <= day.getTime() + DAY_MS
   const from = startsToday ? hm(e.start) : '…'

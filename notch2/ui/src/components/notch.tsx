@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Power } from 'lucide-react'
+import { Bell, Power } from 'lucide-react'
 import { ClaudeCard } from './claude-card'
 import { ClockCard, MascotCard } from './side-cards'
 import { MediaCard } from './media-card'
@@ -14,6 +14,8 @@ import { QueueTab } from './queue-tab'
 import { AppsTab } from './apps-tab'
 import { BatteryPeek, DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, QuestionPeek } from './peeks'
 import { QuickMenu } from './quick-menu'
+import { MeetingPeek } from './meeting-peek'
+import { NoticesView } from './notices-view'
 import type { PermissionDecision } from './permission-actions'
 import { MOODS } from '../lib/moods'
 import { formatLimitUntil, moodFor, questionPeekHeight, type PermissionRequest, type QuestionAnswers } from '../lib/claude'
@@ -30,12 +32,14 @@ import { useQueue } from '../hooks/use-queue'
 import { useAgenda } from '../hooks/use-agenda'
 import { useApps } from '../hooks/use-apps'
 import { useAccessories } from '../hooks/use-accessories'
+import { useMeetingAlerts } from '../hooks/use-meeting-alerts'
+import { useNotices } from '../hooks/use-notices'
 import { nextToday } from '../lib/ical'
 import type { MediaAction } from '../lib/media'
 
 // Modos do notch: escondido (exibição dinâmica) | fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" |
-// foco acabou | bateria baixa de um acessório | resumo da partida | menu do botão direito | painel aberto
-type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'focus' | 'battery' | 'summary' | 'menu' | 'open'
+// reunião daqui a pouco | foco acabou | bateria baixa de um acessório | resumo da partida | menu do botão direito | painel aberto
+type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting' | 'focus' | 'battery' | 'summary' | 'menu' | 'open'
 // Abas do painel aberto: Agora (Claude, mídia, relógio) | Fila (prompts para depois) | Note (controles e sistema) | Apps (busca, fixados, janelas)
 type Tab = 'now' | 'queue' | 'device' | 'apps'
 const TABS: { id: Tab; label: string }[] = [
@@ -53,6 +57,7 @@ const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   permission: { w: 660, h: 62, r: 24 },
   question: { w: 680, h: 140, r: 26 }, // altura real: medida pelo próprio aviso (QuestionPeek)
   done: { w: 460, h: 54, r: 22 }, // com prompt na fila: DONE_NEXT_W
+  meeting: { w: 600, h: 58, r: 22 },
   focus: { w: 400, h: 54, r: 22 },
   battery: { w: 470, h: 54, r: 22 },
   summary: { w: 540, h: 58, r: 22 },
@@ -110,6 +115,7 @@ export function Notch() {
   const [menu, setMenu] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(false)
+  const [noticesOpen, setNoticesOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('now')
   const [donePeek, setDonePeek] = useState<string | null>(null)
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
@@ -153,6 +159,7 @@ export function Notch() {
     setMenu(false)
     setSettingsOpen(false)
     setCalendarOpen(false)
+    setNoticesOpen(false)
   }, [])
 
   const { sessions, requests: allRequests, limit, tick } = useClaude(showDone)
@@ -175,6 +182,8 @@ export function Notch() {
   }, [open, tab, refreshBattery])
   const game = useGameMode()
   const { settings, save: saveSettings } = useNotchSettings()
+  const { alert: meetingAlert, dismiss: dismissMeeting } = useMeetingAlerts(agendaBetween, settings.meetingAlerts, game)
+  const { notices, unread } = useNotices()
   const miniSystem = useMiniSystem()
   const placement = usePlacement()
   const { dx, floating, up, dragging } = placement
@@ -204,7 +213,9 @@ export function Notch() {
             : 'permission'
           : !game && doneSession
             ? 'done'
-            : focusDone
+            : meetingAlert
+              ? 'meeting'
+              : focusDone
               ? 'focus'
               : batteryAlert
                 ? 'battery'
@@ -343,7 +354,7 @@ export function Notch() {
     if (dragging || drag.current?.started) return
     // Com pedido de permissão ou pergunta na tela, passar o mouse não abre o painel (dá para clicar nos botões)
     // Avisos com botão também não: "terminou" com prompt na fila, foco acabou, resumo da partida
-    if (mode === 'permission' || mode === 'question' || mode === 'menu' || mode === 'focus' || mode === 'summary' || (mode === 'done' && nextPrompt)) return
+    if (mode === 'permission' || mode === 'question' || mode === 'menu' || mode === 'focus' || mode === 'summary' || mode === 'meeting' || (mode === 'done' && nextPrompt)) return
     openTimer.current = window.setTimeout(openPanel, mode === 'hidden' ? HIDDEN_WAKE_MS : OPEN_DELAY_MS)
   }
   const handleLeave = () => {
@@ -537,6 +548,7 @@ export function Notch() {
                   onClose={() => setFocusDone(null)}
                 />
               )}
+              {mode === 'meeting' && meetingAlert && <MeetingPeek alert={meetingAlert} onJoin={agendaActions.joinCall} onClose={dismissMeeting} />}
               {mode === 'battery' && batteryAlert && <BatteryPeek device={batteryAlert} onClose={dismissBattery} />}
               {mode === 'summary' && summary && <GameSummaryPeek summary={summary} onClose={clearSummary} />}
               {mode === 'open' && (
@@ -551,9 +563,10 @@ export function Notch() {
                             setTab(t.id)
                             setSettingsOpen(false)
                             setCalendarOpen(false)
+                            setNoticesOpen(false)
                           }}
                           className={`h-6 rounded-full px-3 text-[12px] font-semibold transition ${
-                            tab === t.id && !settingsOpen ? 'bg-white/[0.14] text-white' : 'text-white/45 hover:text-white/80'
+                            tab === t.id && !settingsOpen && !noticesOpen ? 'bg-white/[0.14] text-white' : 'text-white/45 hover:text-white/80'
                           }`}
                         >
                           {t.label}
@@ -561,6 +574,19 @@ export function Notch() {
                         </button>
                       ))}
                     </nav>
+                    <span className="flex-1" />
+                    <button
+                      type="button"
+                      title="Avisos"
+                      onClick={() => {
+                        setSettingsOpen(false)
+                        setNoticesOpen((v) => !v)
+                      }}
+                      className={`relative mr-1 grid size-7 place-items-center rounded-full transition hover:bg-white/10 hover:text-white ${noticesOpen ? 'bg-white/[0.14] text-white' : 'text-white/50'}`}
+                    >
+                      <Bell size={14.5} />
+                      {unread > 0 && <span className="absolute top-1 right-1.5 size-[7px] rounded-full bg-amber-300 ring-2 ring-[#0d0d12]" />}
+                    </button>
                     <button
                       type="button"
                       title="Fechar o notch"
@@ -570,7 +596,9 @@ export function Notch() {
                       <Power size={15} />
                     </button>
                   </header>
-                  {settingsOpen ? (
+                  {noticesOpen ? (
+                    <NoticesView notices={notices} now={clock} onJoinCall={agendaActions.joinCall} onBack={() => setNoticesOpen(false)} />
+                  ) : settingsOpen ? (
                     <SettingsView settings={settings} onChange={saveSettings} onBack={() => setSettingsOpen(false)} />
                   ) : tab === 'queue' ? (
                     <QueueTab items={queue} actions={queueActions} project={latestProject} onTyping={setTyping} />
@@ -579,7 +607,7 @@ export function Notch() {
                   ) : tab === 'device' ? (
                     <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} />
                   ) : calendarOpen ? (
-                    <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} />
+                    <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} onTyping={setTyping} />
                   ) : (
                     <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] grid-rows-[minmax(0,1fr)] gap-3">
                       <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onAnswer={answer} onFocus={focusProject} limit={limit} />

@@ -1,5 +1,6 @@
 // Leitor de iCal (.ics) para a agenda do notch: eventos, repetições (RRULE), exceções (EXDATE) e ocorrências editadas
-// (RECURRENCE-ID). Cobre o que o Google Agenda gera no uso comum; regras raras (BYSETPOS, BYWEEKNO...) são ignoradas.
+// (RECURRENCE-ID). Cobre o que Google Agenda e Outlook geram no uso comum; regras raras (BYSETPOS, BYWEEKNO...) são ignoradas.
+import { findMeetingUrl } from './meeting'
 
 export interface CalendarEvent {
   uid: string
@@ -8,6 +9,8 @@ export interface CalendarEvent {
   start: Date
   end: Date
   allDay: boolean
+  /** link de reunião (Meet, Teams, Zoom) achado no evento */
+  meetingUrl: string | null
 }
 
 interface RawEvent extends CalendarEvent {
@@ -21,6 +24,41 @@ interface RawEvent extends CalendarEvent {
 const MAX_STEPS = 5000 // proteção contra regra que nunca acaba
 const DAY_MS = 86_400_000
 const WEEKDAYS: Record<string, number> = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 }
+
+// Fusos com nome do Windows (o Outlook manda TZID assim) -> nome IANA
+const WINDOWS_ZONES: Record<string, string> = {
+  'E. South America Standard Time': 'America/Sao_Paulo',
+  'SA Eastern Standard Time': 'America/Fortaleza',
+  'Bahia Standard Time': 'America/Bahia',
+  'Tocantins Standard Time': 'America/Araguaina',
+  'Central Brazilian Standard Time': 'America/Cuiaba',
+  'SA Western Standard Time': 'America/Manaus',
+  'SA Pacific Standard Time': 'America/Bogota',
+  'Argentina Standard Time': 'America/Argentina/Buenos_Aires',
+  'Pacific SA Standard Time': 'America/Santiago',
+  'Montevideo Standard Time': 'America/Montevideo',
+  'Paraguay Standard Time': 'America/Asuncion',
+  'Eastern Standard Time': 'America/New_York',
+  'Central Standard Time': 'America/Chicago',
+  'Mountain Standard Time': 'America/Denver',
+  'Pacific Standard Time': 'America/Los_Angeles',
+  'Central Standard Time (Mexico)': 'America/Mexico_City',
+  'GMT Standard Time': 'Europe/London',
+  'Greenwich Standard Time': 'Atlantic/Reykjavik',
+  'W. Europe Standard Time': 'Europe/Berlin',
+  'Romance Standard Time': 'Europe/Paris',
+  'Central Europe Standard Time': 'Europe/Budapest',
+  'Central European Standard Time': 'Europe/Warsaw',
+  'GTB Standard Time': 'Europe/Bucharest',
+  'FLE Standard Time': 'Europe/Kiev',
+  'Russian Standard Time': 'Europe/Moscow',
+  'India Standard Time': 'Asia/Kolkata',
+  'China Standard Time': 'Asia/Shanghai',
+  'Tokyo Standard Time': 'Asia/Tokyo',
+  'AUS Eastern Standard Time': 'Australia/Sydney',
+  UTC: 'UTC',
+  'Coordinated Universal Time': 'UTC',
+}
 
 const unescape = (text: string) => text.replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1').trim()
 
@@ -55,7 +93,10 @@ function parseDate(value: string, params: Record<string, string>): { date: Date;
   const [, y, mo, d, h, mi, s, z] = m
   if (h === undefined) return { date: new Date(+y, +mo - 1, +d), allDay: true }
   if (z) return { date: new Date(Date.UTC(+y, +mo - 1, +d, +h, +mi, +s)), allDay: false }
-  if (params.TZID) return { date: fromZone(+y, +mo - 1, +d, +h, +mi, +s, params.TZID.replace(/^"|"$/g, '')), allDay: false }
+  if (params.TZID) {
+    const zone = params.TZID.replace(/^"|"$/g, '')
+    return { date: fromZone(+y, +mo - 1, +d, +h, +mi, +s, WINDOWS_ZONES[zone] ?? zone), allDay: false }
+  }
   return { date: new Date(+y, +mo - 1, +d, +h, +mi, +s), allDay: false }
 }
 
@@ -124,11 +165,21 @@ function toEvent(props: Record<string, { value: string; params: Record<string, s
   )
   const rid = first('RECURRENCE-ID')
   const recurrence = rid ? parseDate(rid.value, rid.params) : null
+  const location = unescape(first('LOCATION')?.value ?? '')
+  // Link da reunião: campos próprios do Google e do Teams, depois local, URL e descrição
+  const meetingUrl = findMeetingUrl([
+    first('X-GOOGLE-CONFERENCE')?.value,
+    first('X-MICROSOFT-SKYPETEAMSMEETINGURL')?.value,
+    location,
+    first('URL')?.value,
+    unescape(first('DESCRIPTION')?.value ?? ''),
+  ])
 
   return {
     uid: first('UID')?.value ?? '',
     title: unescape(first('SUMMARY')?.value ?? '') || '(sem título)',
-    location: unescape(first('LOCATION')?.value ?? ''),
+    location,
+    meetingUrl,
     start: start.date,
     end,
     allDay: start.allDay,
@@ -244,7 +295,7 @@ export function occurrences(events: RawEvent[], from: Date, to: Date): CalendarE
   const push = (ev: RawEvent, start: Date, end: Date) => {
     if (ev.cancelled) return
     if (start.getTime() < b && (end.getTime() > a || (end.getTime() === start.getTime() && start.getTime() >= a))) {
-      out.push({ uid: ev.uid, title: ev.title, location: ev.location, start, end, allDay: ev.allDay })
+      out.push({ uid: ev.uid, title: ev.title, location: ev.location, meetingUrl: ev.meetingUrl, start, end, allDay: ev.allDay })
     }
   }
 
@@ -272,18 +323,8 @@ export function occurrences(events: RawEvent[], from: Date, to: Date): CalendarE
 /** Chave do dia (para agrupar): "2026-12-03" */
 export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
-// Estado da agenda que o host manda (o link fica só no host)
-export type AgendaError = 'invalid' | 'download' | 'format'
-export interface AgendaState {
-  configured: boolean
-  ics: string | null
-  fetchedAt: string | null
-  loading: boolean
-  error: AgendaError | null
-}
-
 /** Próximo evento com horário de hoje que ainda não terminou (para o relógio da aba Agora) */
-export function nextToday(between: (from: Date, to: Date) => CalendarEvent[], now: Date) {
+export function nextToday<T extends CalendarEvent>(between: (from: Date, to: Date) => T[], now: Date) {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
   return between(today, tomorrow).find((e) => !e.allDay && e.end > now && dayKey(e.start) === dayKey(today)) ?? null

@@ -6,7 +6,7 @@ import type { QueueItem } from './queue'
 import type { AvellMode, DeviceControls, GameConfig, GameSettings, LaunchTarget, PowerMode, RadioKind, SystemStats } from './device'
 import type { AudioState, MicTestState } from './sound'
 import type { NetworkState } from './network'
-import type { AgendaState } from './ical'
+import type { AgendaColor, AgendaState } from './agenda'
 import type { OpenWindow, PinnedApp, StartApp } from './apps'
 import type { Accessory } from './accessories'
 import type { TaskbarKey } from './taskbar'
@@ -79,9 +79,11 @@ export type UiMessage =
   | { type: 'netWatch'; on: boolean }
   | { type: 'wifiConnect'; name: string }
   | { type: 'agenda' }
-  | { type: 'agendaPaste' }
-  | { type: 'agendaRemove' }
+  | { type: 'agendaAdd'; name: string; color: AgendaColor; seq: number }
+  | { type: 'agendaEdit'; id: string; name: string; color: AgendaColor }
+  | { type: 'agendaRemove'; id: string }
   | { type: 'agendaRefresh' }
+  | { type: 'meetingOpen'; url: string }
   | { type: 'appsWatch'; on: boolean }
   | { type: 'appIcons'; keys: string[] }
   | { type: 'appLaunch'; id: string }

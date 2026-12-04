@@ -1197,126 +1197,8 @@ function Connect-Wifi([string]$name) {
 }
 
 # ---------- AGENDA ----------
-# Google Agenda (ou outra) pelo link iCal secreto, só leitura. O link e a última cópia ficam só neste note,
-# em %LOCALAPPDATA%\gustavo-notch (fora do repositório); o link nunca vai para a interface nem para o log
-Add-Type -AssemblyName System.Net.Http
-$AGENDA_FILE   = Join-Path $DATA 'agenda.json'   # { url }
-$AGENDA_CACHE  = Join-Path $DATA 'agenda.ics'    # última cópia baixada (a agenda aparece mesmo sem internet)
-$AGENDA_EVERY  = 15                              # minutos entre downloads
-$AGENDA_STALE  = 5                               # abrir a agenda com cópia mais velha que isso: baixa de novo
-$AGENDA_MAX_MB = 10                              # arquivo maior que isso é recusado
-$AGENDA_YEARS  = 1                               # eventos sem repetição de mais de 1 ano atrás ficam de fora (arquivo menor)
-
-$script:agendaTask  = $null   # download em andamento
-$script:agendaError = $null   # 'invalid' (link colado não é iCal) | 'download' | 'format' | $null
-$script:agendaHttp  = $null
-
-function Get-AgendaUrl {
-    try { if (Test-Path $AGENDA_FILE) { [string](Get-Content $AGENDA_FILE -Raw -Encoding UTF8 | ConvertFrom-Json).url } } catch { $null }
-}
-
-# Link aceito: https (ou webcal) de agenda iCal, sem espaços
-function ConvertTo-AgendaUrl([string]$text) {
-    $url = "$text".Trim() -replace '^webcal://', 'https://'
-    if ($url -match '^https://\S+$' -and ($url -match '^https://calendar\.google\.com/calendar/ical/' -or $url -match '\.ics(\?\S*)?$')) { $url }
-}
-
-# Deixa só os eventos que importam: com repetição ou que começam a partir de 1 ano atrás
-function Optimize-Agenda([string]$ics) {
-    $minYear = (Get-Date).Year - $AGENDA_YEARS
-    $parts = $ics -split '(?=BEGIN:VEVENT)'
-    $kept = foreach ($p in $parts) {
-        if (-not $p.StartsWith('BEGIN:VEVENT')) { $p; continue }
-        if ($p -match '(?m)^RRULE' -or $p -notmatch '(?m)^DTSTART[^:\r\n]*:(\d{4})' -or [int]$matches[1] -ge $minYear) { $p }
-        elseif ($p -match 'END:VCALENDAR') { 'END:VCALENDAR' }   # o fim do calendário vem colado no último evento
-    }
-    -join $kept
-}
-
-function Send-Agenda {
-    $url = Get-AgendaUrl
-    $ics = $null; $at = $null
-    if ($url -and (Test-Path $AGENDA_CACHE)) {
-        $ics = [IO.File]::ReadAllText($AGENDA_CACHE, [Text.Encoding]::UTF8)
-        $at = (Get-Item $AGENDA_CACHE).LastWriteTime.ToUniversalTime().ToString('o')
-    }
-    Send-ToUi @{ type = 'agenda'; configured = [bool]$url; ics = $ics; fetchedAt = $at; loading = [bool]$script:agendaTask; error = $script:agendaError }
-}
-
-# Baixa a agenda sem travar a janela (o agendaPoll confere quando terminou)
-function Start-AgendaFetch {
-    if ($script:agendaTask) { return }
-    $url = Get-AgendaUrl
-    if (-not $url) { return }
-    try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        if (-not $script:agendaHttp) {
-            $script:agendaHttp = New-Object System.Net.Http.HttpClient
-            $script:agendaHttp.Timeout = [TimeSpan]::FromSeconds(30)
-            $script:agendaHttp.MaxResponseContentBufferSize = $AGENDA_MAX_MB * 1MB
-        }
-        $script:agendaTask = $script:agendaHttp.GetByteArrayAsync($url)
-        $agendaPoll.Start()
-    } catch { $script:agendaError = 'download'; Write-NotchLog "Agenda: não deu para baixar ($($_.Exception.GetType().Name))" }
-}
-
-$agendaPoll = New-Object System.Windows.Threading.DispatcherTimer
-$agendaPoll.Interval = [TimeSpan]::FromMilliseconds(500)
-$agendaPoll.Add_Tick({
-    $task = $script:agendaTask
-    if (-not $task -or -not $task.IsCompleted) { return }
-    $agendaPoll.Stop()
-    $script:agendaTask = $null
-    try {
-        if ($task.IsFaulted -or $task.IsCanceled) { throw 'download' }
-        $text = [Text.Encoding]::UTF8.GetString($task.Result)
-        if ($text -notmatch 'BEGIN:VCALENDAR') { $script:agendaError = 'format'; Write-NotchLog 'Agenda: o link não devolveu um iCal' }
-        else {
-            [IO.File]::WriteAllText($AGENDA_CACHE, (Optimize-Agenda $text), (New-Object Text.UTF8Encoding $false))
-            $script:agendaError = $null
-        }
-    } catch {
-        $script:agendaError = 'download'
-        $reason = if ($task.Exception) { $task.Exception.InnerException.Message } else { "$_" }
-        Write-NotchLog "Agenda: falhou o download ($reason)"   # a mensagem do HttpClient não traz o link
-    }
-    Send-Agenda
-})
-
-$agendaTimer = New-Object System.Windows.Threading.DispatcherTimer
-$agendaTimer.Interval = [TimeSpan]::FromMinutes($AGENDA_EVERY)
-$agendaTimer.Add_Tick({ Start-AgendaFetch })
-$agendaTimer.Start()
-
-# Agenda aberta na interface: manda a cópia e baixa de novo se estiver velha
-function Request-Agenda {
-    Send-Agenda
-    $fresh = (Test-Path $AGENDA_CACHE) -and ((Get-Date) - (Get-Item $AGENDA_CACHE).LastWriteTime).TotalMinutes -lt $AGENDA_STALE
-    if (-not $fresh) { Start-AgendaFetch; Send-Agenda }
-}
-
-# Colar o link: o que estiver copiado, se for um link iCal
-function Set-AgendaFromClipboard {
-    $url = try { ConvertTo-AgendaUrl ([System.Windows.Clipboard]::GetText()) } catch { $null }
-    if (-not $url) { $script:agendaError = 'invalid'; Send-Agenda; return }
-    $null = New-Item -ItemType Directory -Force -Path $DATA
-    [IO.File]::WriteAllText($AGENDA_FILE, (@{ url = $url } | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false))
-    Remove-Item $AGENDA_CACHE -ErrorAction SilentlyContinue
-    $script:agendaError = $null
-    Write-NotchLog 'Agenda: link salvo'
-    Start-AgendaFetch
-    Send-Agenda
-}
-
-function Remove-Agenda {
-    Remove-Item $AGENDA_FILE, $AGENDA_CACHE -ErrorAction SilentlyContinue
-    $script:agendaError = $null
-    Write-NotchLog 'Agenda: link removido'
-    Send-Agenda
-}
-
-# Ao iniciar: baixa uma vez (se já tem link)
-Start-AgendaFetch
+# Várias agendas pelo link iCal (Google, Outlook, iCloud...) e "Entrar na call": tudo em agenda.ps1
+. (Join-Path $PSScriptRoot 'agenda.ps1')
 
 # ---------- APPS ----------
 # Aba Apps: apps fixados, janelas abertas (clique traz para frente) e busca nos apps do Menu Iniciar.
@@ -1665,6 +1547,7 @@ function Get-NotchSettings {
         foco     = $(if ([int]$cfg.foco -in $FOCUS_MINUTES) { [int]$cfg.foco } else { 25 })   # minutos do timer de foco
         esconderBarra = [bool]$cfg.esconderBarra   # esconde a barra do Windows enquanto o notch está aberto (padrão: desligado)
         desktopClique = [bool]$cfg.desktopClique   # responder a pergunta do Claude Desktop clicando no app (padrão: desligado)
+        reunioes = $(if ($null -eq $cfg.reunioes) { $true } else { [bool]$cfg.reunioes })   # aviso 10 e 2 min antes dos eventos da agenda
     }
     # posicao: centro x e topo em fração da tela (0 a 1: vale em qualquer monitor) e se é ilha flutuante; sem ela = centralizado no topo
     $p = $cfg.posicao
@@ -1691,6 +1574,7 @@ function Send-NotchSettings {
         focusMinutes = [int]$s.foco
         hideTaskbar  = [bool]$s.esconderBarra
         desktopClick = [bool]$s.desktopClique
+        meetingAlerts = [bool]$s.reunioes
     }
 }
 
@@ -1833,6 +1717,7 @@ function Save-NotchSettings($msg) {
         foco     = $(if ([int]$msg.focusMinutes -in $FOCUS_MINUTES) { [int]$msg.focusMinutes } else { 25 })
         esconderBarra = [bool]$msg.hideTaskbar
         desktopClique = [bool]$msg.desktopClick
+        reunioes = [bool]$msg.meetingAlerts
     }
     if ($place) { $script:notchSettings.posicao = $place }
     Save-NoteConfigSection 'notch' $script:notchSettings
@@ -2115,7 +2000,7 @@ function Add-PromptQueueFromClipboard {
 #                                gameConfig | gameConfigSave | notchConfig | notchConfigSave | dragStart | dragEnd | resetPlace
 #                                keyboard | queue | queueAdd | queuePaste | queueRemove | queueUp | queueUse | sound
 #                                audioWatch | audioDefault | audioApp | micMute | soundTest | micTest | micRecord | netWatch | wifiConnect
-#                                agenda | agendaPaste | agendaRemove | agendaRefresh | appsWatch | appIcons | appLaunch | windowFocus | appPin
+#                                agenda | agendaAdd | agendaEdit | agendaRemove | agendaRefresh | meetingOpen | appsWatch | appIcons | appLaunch | windowFocus | appPin
 #                                battery | barPlace | taskbarKey
 #                                bgWatch | bgStartup | bgKill
 #                                btWatch | btLink | dockerCheck | dockerWatch | dockerAction | dockerLogs | dockerOpen
@@ -2136,9 +2021,11 @@ function Invoke-UiMessage($json) {
         'netWatch'    { Set-NetWatch ([bool]$msg.on) }
         'wifiConnect' { Connect-Wifi ([string]$msg.name) }
         'agenda'        { Request-Agenda }
-        'agendaPaste'   { Set-AgendaFromClipboard }
-        'agendaRemove'  { Remove-Agenda }
+        'agendaAdd'     { Add-AgendaFromClipboard ([string]$msg.name) ([string]$msg.color) ([int]$msg.seq) }
+        'agendaEdit'    { Edit-Agenda ([string]$msg.id) ([string]$msg.name) ([string]$msg.color) }
+        'agendaRemove'  { Remove-Agenda ([string]$msg.id) }
         'agendaRefresh' { Start-AgendaFetch; Send-Agenda }
+        'meetingOpen'   { Open-Meeting ([string]$msg.url) }
         'appsWatch'     { Set-AppsWatch ([bool]$msg.on) }
         'bgWatch'       { Set-BgWatch ([bool]$msg.on) }
         { $_ -in 'bgStartup', 'bgKill' } { Invoke-BgAction $msg }

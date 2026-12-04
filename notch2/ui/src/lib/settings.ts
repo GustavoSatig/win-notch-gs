@@ -30,6 +30,8 @@ export interface NotchSettings {
   hideTaskbar: boolean
   /** pergunta do app Claude Desktop respondida no notch: clica na opção dentro do app (senão só abre o app) */
   desktopClick: boolean
+  /** aviso 10 e 2 min antes dos eventos da agenda */
+  meetingAlerts: boolean
 }
 
 export type FocusMinutes = 25 | 50
@@ -42,6 +44,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   focusMinutes: 25,
   hideTaskbar: false,
   desktopClick: false,
+  meetingAlerts: true,
 }
 
 /** CPU (%) e RAM (% usada) para o chip do notch fechado */

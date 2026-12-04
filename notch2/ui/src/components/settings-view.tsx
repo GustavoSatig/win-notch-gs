@@ -1,4 +1,4 @@
-import { Bell, ChevronLeft, Clock, Cpu, Eye, Gauge, Hourglass, ListOrdered, Maximize2, MousePointerClick, Music, PanelBottomClose, Smile, Timer, TimerReset } from 'lucide-react'
+import { Bell, CalendarClock, ChevronLeft, Clock, Cpu, Eye, Gauge, Hourglass, ListOrdered, Maximize2, MousePointerClick, Music, PanelBottomClose, Smile, Timer, TimerReset } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { OptionRow } from './option-row'
 import type { ClosedItems, FocusMinutes, NotchDisplay, NotchSettings, NotchSize } from '../lib/settings'
@@ -89,6 +89,15 @@ export function SettingsView({ settings, onChange, onBack }: SettingsViewProps) 
             on={settings.desktopClick}
             disabled={false}
             onToggle={() => onChange({ ...settings, desktopClick: !settings.desktopClick })}
+          />
+          <OptionRow
+            compact
+            icon={<CalendarClock size={15} />}
+            label="Avisar reuniões"
+            detail="Aviso no notch 10 e 2 min antes dos eventos com hora da agenda, com “Entrar na call” (nada no Modo Jogo)"
+            on={settings.meetingAlerts}
+            disabled={false}
+            onToggle={() => onChange({ ...settings, meetingAlerts: !settings.meetingAlerts })}
           />
           <p className="px-1.5 text-[10.5px] leading-snug text-white/35">{display.detail}</p>
         </section>

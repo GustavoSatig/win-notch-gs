@@ -46,7 +46,7 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
 
       <div className="flex min-h-0 min-w-0 flex-col">
         {page === 'general' && <SettingsGeneral settings={settings} onChange={onChange} />}
-        {page === 'bar' && <SettingsBar />}
+        {page === 'bar' && <SettingsBar settings={settings} onChange={onChange} />}
         {page === 'closed' && <SettingsClosed settings={settings} onChange={onChange} />}
         {page === 'claude' && <SettingsClaude settings={settings} onChange={onChange} />}
         {page === 'neko' && <SettingsNeko settings={settings} onChange={onChange} />}

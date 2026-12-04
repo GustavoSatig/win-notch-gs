@@ -126,9 +126,12 @@ function Set-NotchBarPlace {
     Send-Placement -Force
 }
 
-# Botões Iniciar, Notificações e Configurações rápidas (funcionam com a barra escondida)
+# Atalhos permitidos (a interface manda a chave; qualquer outra é ignorada): Iniciar, Notificações, Configurações rápidas,
+# ícones escondidos da bandeja ("^"), Mostrar área de trabalho, Pesquisar e Visão de tarefas (funcionam com a barra escondida)
+$TASKBAR_SHORTCUTS = 'start', 'notifications', 'quick', 'tray', 'desktop', 'search', 'taskview'
+
 function Invoke-TaskbarShortcut([string]$which) {
-    if ($which -notin 'start', 'notifications', 'quick') { return }
+    if ($which -notin $TASKBAR_SHORTCUTS) { return }
     Set-KeyboardMode $false -NoRestore
     try { [void][Notch2.Taskbar.Bars]::Shortcut($which) } catch { Write-NotchLog "Barra (atalho $which): $_" }
 }

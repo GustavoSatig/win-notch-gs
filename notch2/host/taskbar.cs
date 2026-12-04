@@ -1,4 +1,5 @@
-// Barra de tarefas do Windows: estado (ocultar automaticamente), barras de cada monitor, faixas de proteção e atalhos.
+// Barra de tarefas do Windows: estado (ocultar automaticamente), barras de cada monitor, faixas de proteção e atalhos
+// (Win, Win+N, Win+A, Win+B, Win+D, Win+S, Win+Tab).
 // Compila no Add-Type do PowerShell 5.1 (C# 5).
 using System;
 using System.Collections.Generic;
@@ -91,16 +92,42 @@ namespace Notch2.Taskbar {
             return (r.Left + r.Right) / 2 < (m.Left + m.Right) / 2 ? "left" : "right";
         }
 
-        /// <summary>Atalho do Windows: start (Win), notifications (Win+N), quick (Win+A)</summary>
+        /// <summary>
+        /// Teclas de cada atalho: [tecla com o Win apertado (0 = só o Win), tecla depois de soltar o Win (0 = nenhuma)].
+        /// null se o atalho não existe. Pura (testável).
+        /// </summary>
+        public static int[] ShortcutKeys(string which) {
+            switch (which) {
+                case "start": return new int[] { 0, 0 };            // Win
+                case "notifications": return new int[] { 0x4E, 0 }; // Win+N
+                case "quick": return new int[] { 0x41, 0 };         // Win+A
+                case "tray": return new int[] { 0x42, 0x0D };       // Win+B e, logo depois, Enter: abre o "^" dos ícones escondidos
+                case "desktop": return new int[] { 0x44, 0 };       // Win+D
+                case "search": return new int[] { 0x53, 0 };        // Win+S
+                case "taskview": return new int[] { 0x09, 0 };      // Win+Tab
+                default: return null;
+            }
+        }
+
+        const int TRAY_ENTER_DELAY_MS = 150;   // Win+B leva a vez ao "^"; o Enter vem depois disso
+
+        /// <summary>Atalho do Windows: start, notifications, quick, tray, desktop, search ou taskview (ver ShortcutKeys)</summary>
         public static bool Shortcut(string which) {
-            byte key;
-            if (which == "start") key = 0;
-            else if (which == "notifications") key = 0x4E;   // N
-            else if (which == "quick") key = 0x41;           // A
-            else return false;
+            int[] keys = ShortcutKeys(which);
+            if (keys == null) return false;
+            byte key = (byte)keys[0];
             keybd_event(0x5B, 0, 0, UIntPtr.Zero);           // 0x5B = Win esquerdo
             if (key != 0) { keybd_event(key, 0, 0, UIntPtr.Zero); keybd_event(key, 0, 2, UIntPtr.Zero); }
             keybd_event(0x5B, 0, 2, UIntPtr.Zero);           // 2 = soltar
+            if (keys[1] != 0) {
+                byte follow = (byte)keys[1];
+                // Fora da thread da janela: o Enter espera sem travar o notch (keybd_event vale para qualquer thread)
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate (object state) {
+                    System.Threading.Thread.Sleep(TRAY_ENTER_DELAY_MS);
+                    keybd_event(follow, 0, 0, UIntPtr.Zero);
+                    keybd_event(follow, 0, 2, UIntPtr.Zero);
+                });
+            }
             return true;
         }
     }

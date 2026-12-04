@@ -35,11 +35,14 @@ function Get-NotchMonitors {
         for ($i = 0; $i -lt $list.Count; $i++) {
             $m = $list[$i]
             $k = $(if ($PER_MONITOR_DPI -and $m.Dpi -gt 0) { $m.Dpi / 96.0 } else { [Notch2.Monitors.Displays]::CoordScale() })
+            # Espaço que o próprio dock reserva na base (dock.ps1): o notch fica dentro dessa faixa, então a base conta como a da tela.
+            # Só devolve o que a área útil já perdeu (logo depois de reservar, ela ainda pode não ter encolhido)
+            $dockPx = $(if ($script:dockReserve -and $script:dockReserve.handle -eq [long]$m.Handle) { [math]::Min([int]$script:dockReserve.px, [math]::Max(0, [int]($m.Bottom - $m.WorkBottom))) } else { 0 })
             $out += @{
                 key = [string]$m.Key; handle = [long]$m.Handle; name = (Get-MonitorLabel $m ($i + 1) $list)
                 primary = [bool]$m.Primary; internal = [bool]$m.Internal; dpi = [int]$m.Dpi
                 left = $m.Left / $k; top = $m.Top / $k; width = ($m.Right - $m.Left) / $k; height = ($m.Bottom - $m.Top) / $k
-                bottom = $m.WorkBottom / $k; scale = $k
+                bottom = ($m.WorkBottom + $dockPx) / $k; scale = $k
             }
         }
         if ($out.Count) { return $out }

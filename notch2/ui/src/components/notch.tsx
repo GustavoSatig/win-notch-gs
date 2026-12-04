@@ -4,10 +4,12 @@ import { Bell, Settings } from 'lucide-react'
 import { ClaudeCard } from './claude-card'
 import { ClockCard, MascotCard } from './side-cards'
 import { MediaCard } from './media-card'
-import { ClosedPill } from './closed-pill'
-import { HangingMascot } from './mascot'
+import { ClosedPill, type ClosedChipsProps } from './closed-pill'
+import { HangingMascot, SittingMascot } from './mascot'
 import { SettingsView } from './settings-view'
 import { DockBar } from './dock-bar'
+import { DockAppMenu } from './dock-app-menu'
+import { DockNotice, type DockNoticeData } from './dock-notice'
 import { AgentsTab } from './agents-tab'
 import { UsageChip } from './usage-chip'
 import { UsagePeek } from './usage-peek'
@@ -49,6 +51,8 @@ import { useDock } from '../hooks/use-dock'
 import { CapabilitiesContext, useCapabilities } from '../hooks/use-capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
 import { isDockMode } from '../lib/settings'
+import { DOCK_MENU_W, dockMenuHeight } from '../lib/dock'
+import { useAppIcons } from '../lib/app-icons'
 import { screenMenuLabel, screenMenuTitle } from '../lib/screens'
 import { claudeUsage, describeLook, isNearLimit, nekoLook } from '../lib/neko'
 import { nextToday } from '../lib/ical'
@@ -95,6 +99,9 @@ const DONE_NEXT_W = 640
 const CLOSED_MIN_W = 64
 const DOCK_H = 40 // altura do notch fechado no modo dock
 const DOCK_R = 18
+const DOCK_HIDDEN = { w: 30, h: 24, r: 0 } // exibição dinâmica no modo dock: o Neko sentado na base
+const DOCK_PEEK_OFF_MS = 1500 // depois que o mouse sai, o dock some e sobra só o Neko
+const DOCK_WINDOW_W = 880 // largura útil da janela do host (900) sem as curvas
 const SHOULDER = 10 // curva invertida que "derrete" o notch na borda de cima da tela
 const GLOW_MARGIN = 30 // espaço do brilho em volta: entra na área clicável da janela (na ilha, também em cima)
 const DRAG_THRESHOLD = 6 // px que o cursor anda com o botão apertado até virar arrasto (menos que isso é clique)
@@ -129,10 +136,12 @@ function notchCenter(dx: number, w: number) {
 function reportBounds(w: number, h: number, dx: number, floating: boolean, up: boolean, edge: number, tight = false) {
   const fullW = tight ? w : w + 2 * (SHOULDER + GLOW_MARGIN)
   const fullH = tight ? h : h + (floating ? GLOW_MARGIN + edge : GLOW_MARGIN)
+  // tight: só o notch, no lugar dele (com a folga da borda quando está flutuando, como no modo dock)
+  const tightOffset = tight && floating ? edge : 0
   send({
     type: 'bounds',
     x: Math.round(notchCenter(dx, w) - fullW / 2),
-    y: up ? Math.round(window.innerHeight - fullH) : 0,
+    y: up ? Math.round(window.innerHeight - fullH - tightOffset) : tightOffset,
     w: Math.round(fullW),
     h: Math.round(fullH),
   })
@@ -146,11 +155,16 @@ export function Notch() {
   const [settingsPage, setSettingsPage] = useState<{ page: SettingsPage; key: number }>({ page: 'general', key: 0 })
   const [calendarOpen, setCalendarOpen] = useState(false)
   const [noticesOpen, setNoticesOpen] = useState(false)
+  // Menu do botão direito num app do dock (chave do app) e dock à mostra na exibição dinâmica (mouse em cima do Neko sentado)
+  const [appMenuKey, setAppMenuKey] = useState<string | null>(null)
+  const [appMenuX, setAppMenuX] = useState<number | null>(null) // centro (px da janela) do ícone clicado: o menu abre embaixo dele
+  const [dockPeek, setDockPeek] = useState(false)
   const [tab, setTab] = useState<Tab>('now')
   const [donePeek, setDonePeek] = useState<string | null>(null)
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
   const openTimer = useRef<number | undefined>(undefined)
   const closeTimer = useRef<number | undefined>(undefined)
+  const peekOffTimer = useRef<number | undefined>(undefined)
   const doneTimer = useRef<number | undefined>(undefined)
   const lastSize = useRef(SIZES.closed)
   const [pillW, setPillW] = useState(SIZES.closed.w)
@@ -197,6 +211,7 @@ export function Notch() {
     setSettingsOpen(false)
     setCalendarOpen(false)
     setNoticesOpen(false)
+    setAppMenuKey(null)
   }, [])
 
   const { sessions, requests: allRequests, limit, tick } = useClaude(showDone)
@@ -235,7 +250,7 @@ export function Notch() {
   const { dx, floating, up, dragging } = placement
   const gap = placement.edgeGap ?? GLOW_MARGIN
   const docked = isDockMode(placement, settings.dock)
-  const dock = useDock(docked)
+  const appIcons = useAppIcons()
   const capabilities = useCapabilities()
   const screens = useScreens()
   const fps = useFps()
@@ -252,33 +267,55 @@ export function Notch() {
   const asking = requests[0]?.questions
   // Pedido/pergunta do Claude tem prioridade sobre o menu (dá para responder sem fechar nada)
   // Exibição dinâmica: sem nada acontecendo (Claude parado ou sem limite, fora do Modo Jogo) o notch vira só o mascote pendurado
-  const busy = game || Boolean(focus) || sessions.some((s) => s.state === 'working' || s.state === 'waiting')
-  const idleMode: Mode = settings.display === 'dynamic' && !busy && (!floating || docked) && !dragging ? 'hidden' : 'closed'
+  // No modo dock, Claude trabalhando não abre o dock: o humor aparece só na cor do Neko
+  const busy = game || Boolean(focus) || (!docked && sessions.some((s) => s.state === 'working' || s.state === 'waiting'))
+  const idleMode: Mode = settings.display === 'dynamic' && !busy && (!floating || docked) && !dragging && !(docked && dockPeek) ? 'hidden' : 'closed'
+  // Modo dock: avisos de baixa prioridade viram um trecho ao lado do Neko (o dock continua na tela)
+  const dockNotice: DockNoticeData | null = !docked
+    ? null
+    : !game && doneSession && !nextPrompt
+      ? { kind: 'done', session: doneSession }
+      : !game && queueSent
+        ? { kind: 'sent', sent: queueSent, label: queueTargetList.find((t) => t.id === queueSent.session)?.label ?? 'Claude Code' }
+        : batteryAlert
+          ? { kind: 'battery', device: batteryAlert }
+          : usageAlert
+            ? { kind: 'usage', alert: usageAlert }
+            : summary
+              ? { kind: 'summary', summary }
+              : null
+  // O host só observa as janelas com o dock à mostra (na exibição dinâmica, só com o mouse em cima ou com um aviso)
+  const dock = useDock(docked && (idleMode !== 'hidden' || Boolean(dockNotice)))
+  const appMenuApp = appMenuKey ? dock.apps.find((a) => a.key === appMenuKey) : undefined
   const mode: Mode =
     menu && !requests.length
       ? 'menu'
-      : open
-        ? 'open'
-        : !game && requests.length
-          ? asking
-            ? 'question'
-            : 'permission'
-          : !game && doneSession
-            ? 'done'
-            : meetingAlert
-              ? 'meeting'
-            : !game && queueSent
-              ? 'sent'
-              : focusDone
-              ? 'focus'
-              : batteryAlert
-                ? 'battery'
-                : usageAlert
-                ? 'usage'
-                : summary
-                ? 'summary'
-                : idleMode
-  const closedW = Math.max(CLOSED_MIN_W, pillW)
+      : appMenuApp && !requests.length
+        ? 'appMenu'
+        : open
+          ? 'open'
+          : !game && requests.length
+            ? asking
+              ? 'question'
+              : 'permission'
+            : !game && doneSession && !(docked && !nextPrompt)
+              ? 'done'
+              : meetingAlert
+                ? 'meeting'
+                : !game && queueSent && !docked
+                  ? 'sent'
+                  : focusDone
+                    ? 'focus'
+                    : batteryAlert && !docked
+                      ? 'battery'
+                      : usageAlert && !docked
+                        ? 'usage'
+                        : summary && !docked
+                          ? 'summary'
+                          : dockNotice
+                            ? 'closed'
+                            : idleMode
+  const closedW = Math.min(Math.max(CLOSED_MIN_W, pillW), docked ? DOCK_WINDOW_W : Infinity)
   // Aba Agentes só existe com algum subagente; se sumiram com ela aberta, volta para Agora
   const hasAgents = agentGroups.some((g) => g.agents.length > 0)
   const tabs = TABS.filter((t) => t.id !== 'agents' || hasAgents)
@@ -291,12 +328,16 @@ export function Notch() {
     : (placement.moved ? MENU_MOVED_W : SIZES.menu.w) + (placement.bar ? 0 : MENU_BAR_W)
   const size = useMemo(() => {
     if (mode === 'closed') return docked ? { w: closedW, h: DOCK_H, r: DOCK_R } : { ...SIZES.closed, w: closedW }
+    if (mode === 'hidden' && docked) return DOCK_HIDDEN
+    if (mode === 'appMenu' && appMenuApp) return { ...SIZES.appMenu, w: DOCK_MENU_W, h: dockMenuHeight(appMenuApp) }
     if (mode === 'question') return { ...SIZES.question, h: questionH }
     if (mode === 'menu') return { ...SIZES.menu, w: menuW }
     if (mode === 'done' && nextPrompt) return { ...SIZES.done, w: DONE_NEXT_W }
     return SIZES[mode]
-  }, [mode, closedW, questionH, menuW, nextPrompt, docked])
-  const center = notchCenter(dx, size.w)
+  }, [mode, closedW, questionH, menuW, nextPrompt, docked, appMenuApp])
+  // Menu de um app: abre centrado no ícone (não no meio do dock), para o mouse ficar em cima dele
+  const placeDx = mode === 'appMenu' && appMenuX !== null ? appMenuX - window.innerWidth / 2 : dx
+  const center = notchCenter(placeDx, size.w)
 
   useEffect(() => {
     send({ type: 'ready' })
@@ -321,13 +362,13 @@ export function Notch() {
   // Também é refeita quando o notch muda de lugar ou de tamanho (P/M/G: o host trocou o zoom)
   useEffect(() => {
     const prev = lastSize.current
-    reportBounds(Math.max(prev.w, size.w), Math.max(prev.h, size.h), dx, floating, up, gap)
+    reportBounds(Math.max(prev.w, size.w), Math.max(prev.h, size.h), placeDx, floating, up, gap)
     lastSize.current = size
     // Mascote pendurado: só ele recebe o mouse (o resto do topo fica livre para clicar no que estiver embaixo)
     if (mode !== 'hidden') return
-    const timer = window.setTimeout(() => reportBounds(size.w, size.h, dx, floating, up, gap, true), HIDDEN_TIGHT_MS)
+    const timer = window.setTimeout(() => reportBounds(size.w, size.h, placeDx, floating, up, gap, true), HIDDEN_TIGHT_MS)
     return () => window.clearTimeout(timer)
-  }, [size, dx, floating, up, gap, settings.size, mode])
+  }, [size, placeDx, floating, up, gap, settings.size, mode])
 
   // Arrastar: passou do limite com o botão apertado -> host segue o cursor até soltar
   useEffect(() => {
@@ -385,6 +426,8 @@ export function Notch() {
         window.clearTimeout(openTimer.current)
         window.clearTimeout(closeTimer.current)
         closeTimer.current = window.setTimeout(closePanel, CLOSE_DELAY_MS)
+        window.clearTimeout(peekOffTimer.current)
+        peekOffTimer.current = window.setTimeout(() => setDockPeek(false), DOCK_PEEK_OFF_MS)
       }),
     [closePanel],
   )
@@ -403,6 +446,7 @@ export function Notch() {
     window.clearTimeout(closeTimer.current)
     setDonePeek(null)
     setMenu(false)
+    setAppMenuKey(null)
     setOpen(true)
   }, [])
   // Aberto por um aviso do Claude (permissão / terminou): vai direto para a aba Agora
@@ -413,18 +457,64 @@ export function Notch() {
 
   // Com pedido de permissão ou pergunta na tela, o notch não abre o painel sozinho (dá para clicar nos botões)
   // Avisos com botão também não: "terminou" com prompt na fila, foco acabou, resumo da partida
-  const canOpenPanel = !(mode === 'permission' || mode === 'question' || mode === 'menu' || mode === 'focus' || mode === 'summary' || mode === 'meeting' || (mode === 'done' && nextPrompt))
+  const canOpenPanel = !(mode === 'permission' || mode === 'question' || mode === 'menu' || mode === 'appMenu' || mode === 'focus' || mode === 'summary' || mode === 'meeting' || (mode === 'done' && nextPrompt))
   const handleEnter = () => {
     window.clearTimeout(closeTimer.current)
+    window.clearTimeout(peekOffTimer.current)
     if (dragging || drag.current?.started || !canOpenPanel) return
+    if (docked) {
+      // Modo dock: nos ícones passar o mouse não abre o painel (quem abre é a zona do Neko, dentro do DockBar).
+      // Exibição dinâmica: parar o mouse no Neko sentado mostra o dock, não o painel
+      if (mode === 'hidden') openTimer.current = window.setTimeout(() => setDockPeek(true), HIDDEN_WAKE_MS)
+      if (mode === 'hidden' || mode === 'closed') return
+    }
     // Abrir por clique: passar o mouse só acorda o Neko pendurado (exibição dinâmica)
     if (settings.openPanel === 'click' && mode !== 'hidden') return
     openTimer.current = window.setTimeout(openPanel, mode === 'hidden' ? HIDDEN_WAKE_MS : OPEN_DELAY_MS)
   }
   const handleLeave = () => {
     window.clearTimeout(openTimer.current)
+    if (docked) {
+      window.clearTimeout(peekOffTimer.current)
+      peekOffTimer.current = window.setTimeout(() => setDockPeek(false), DOCK_PEEK_OFF_MS)
+    }
     if (typing.current) return
     closeTimer.current = window.setTimeout(closePanel, CLOSE_DELAY_MS)
+  }
+  // Dock: a zona do Neko abre o painel (parar o mouse ou clicar); nunca no meio de um arrasto
+  const openFromDock = () => {
+    if (dragging || drag.current?.started) return
+    openPanel()
+  }
+  // Aviso do dock: clicar abre o painel e dispensa o aviso; o × só dispensa
+  const dismissDockNotice = () => {
+    if (!dockNotice) return
+    if (dockNotice.kind === 'done') {
+      window.clearTimeout(doneTimer.current)
+      setDonePeek(null)
+    } else if (dockNotice.kind === 'sent') dismissSent()
+    else if (dockNotice.kind === 'battery') dismissBattery()
+    else if (dockNotice.kind === 'usage') dismissUsage()
+    else clearSummary()
+  }
+  // Os mesmos chips do notch fechado do topo (o dock reaproveita)
+  const chips: ClosedChipsProps = {
+    items: settings.closed,
+    limit,
+    limitLabel,
+    playing,
+    images,
+    system: miniSystem,
+    fps,
+    queueCount: queue.length,
+    usage: usageState.sources,
+    agents: agentGroups,
+    focus,
+    docked,
+    onUsageClick: () => {
+      openSettings('usage')
+      openPanel()
+    },
   }
 
   const decide = useCallback((request: PermissionRequest, decision: PermissionDecision) => {
@@ -482,7 +572,7 @@ export function Notch() {
       onPointerLeave={handleLeave}
       onClick={(event) => {
         // Abrir por clique: clicar no notch fora dos botões abre o painel
-        if (open || settings.openPanel !== 'click' || !canOpenPanel || (event.target as Element).closest(NO_DRAG)) return
+        if (open || settings.openPanel !== 'click' || !canOpenPanel || (docked && mode === 'closed') || (event.target as Element).closest(NO_DRAG)) return
         openPanel()
       }}
       onContextMenu={(event) => {
@@ -492,6 +582,7 @@ export function Notch() {
         window.clearTimeout(closeTimer.current)
         setOpen(false)
         setSettingsOpen(false)
+        setAppMenuKey(null)
         setMenu((m) => !m)
       }}
     >
@@ -512,7 +603,7 @@ export function Notch() {
           borderTopRightRadius: floating ? size.r : 0,
         }}
         transition={spring}
-        onAnimationComplete={() => reportBounds(lastSize.current.w, lastSize.current.h, dx, floating, up, gap, mode === 'hidden')}
+        onAnimationComplete={() => reportBounds(lastSize.current.w, lastSize.current.h, placeDx, floating, up, gap, mode === 'hidden')}
       >
         <div className="notch-glow" />
         <div className="notch-shoulder notch-shoulder-left" style={{ width: SHOULDER, height: SHOULDER, left: -SHOULDER }} />
@@ -536,33 +627,49 @@ export function Notch() {
                 ease: 'easeOut',
               }}
             >
-              {mode === 'hidden' && <HangingMascot mood={mood} />}
-              {mode === 'closed' && (
-                <ClosedPill
-                  items={settings.closed}
+              {mode === 'hidden' && (docked ? <SittingMascot mood={mood} /> : <HangingMascot mood={mood} />)}
+              {mode === 'closed' && !docked && <ClosedPill {...chips} mood={mood} look={look} nekoHint={nekoHint} game={game} onWidth={setPillW} />}
+              {mode === 'closed' && docked && (
+                <DockBar
+                  dock={dock}
+                  options={settings.dock}
+                  chips={chips}
                   mood={mood}
                   look={look}
                   nekoHint={nekoHint}
                   game={game}
-                  limit={limit}
-                  limitLabel={limitLabel}
-                  playing={playing}
-                  images={images}
-                  system={miniSystem}
-                  fps={fps}
-                  queueCount={queue.length}
-                  usage={usageState.sources}
-                  agents={agentGroups}
-                  focus={focus}
+                  hoverOpen={settings.openPanel === 'hover'}
+                  notice={
+                    dockNotice
+                      ? (maxWidth) => (
+                          <DockNotice
+                            data={dockNotice}
+                            maxWidth={maxWidth}
+                            onOpen={() => {
+                              dismissDockNotice()
+                              if (dockNotice.kind === 'done') openNow()
+                              else openPanel()
+                            }}
+                            onDismiss={dismissDockNotice}
+                          />
+                        )
+                      : undefined
+                  }
                   onWidth={setPillW}
-                  docked={docked}
-                  onUsageClick={() => {
-                    openSettings('usage')
+                  onOpen={openFromDock}
+                  onMore={() => {
+                    setTab('apps')
                     openPanel()
+                  }}
+                  onAppMenu={(key, x) => {
+                    window.clearTimeout(closeTimer.current)
+                    setMenu(false)
+                    setAppMenuX(x)
+                    setAppMenuKey(key)
                   }}
                 />
               )}
-              {mode === 'closed' && docked && <DockBar dock={dock} />}
+              {mode === 'appMenu' && appMenuApp && <DockAppMenu app={appMenuApp} icons={appIcons} actions={dock.actions} onDone={() => setAppMenuKey(null)} />}
               {mode === 'permission' &&
                 (requests[0].queue ? (
                   <QueueAskPeek request={requests[0]} onAnswer={(yes) => decide(requests[0], yes ? 'permitir' : 'negar')} onOpen={openNow} />

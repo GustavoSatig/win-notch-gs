@@ -1,16 +1,473 @@
 ﻿# ---------- DOCK ----------
-# O notch fechado como barra de tarefas: janelas abertas, fixados, status do sistema e reserva de espaço na base.
-# Encaixe: as funções existem e não fazem nada; a fase do dock preenche.
-# Usa: $DATA, Send-ToUi, Write-NotchLog, $script:notchSettings, Test-DockMode (do notch2.ps1)
+# O notch fechado como barra de tarefas: apps fixados e abertos (janelas do mesmo app agrupadas), status do sistema
+# e reserva de espaço na base da tela (as janelas maximizadas passam a parar acima do dock).
+# - Janelas: o shell avisa quando uma janela abre, fecha, ganha foco, muda de título ou pisca (dock.cs, ShellEvents);
+#   o aviso espera 250 ms para juntar rajadas e só então lê a lista. Sem consulta periódica.
+# - Só observa com o dock visível (a interface manda dockWatch); fechado ou no modo dinâmico, não gasta.
+# - Reserva (AppBar): só com exibição Fixo, modo dock, "Reservar espaço" e "Esconder a barra" ligados.
+# Mensagens da interface: dockWatch | dockClick | dockLaunch | dockWindow | dockPin
+# Mensagens para a interface: dock (apps, foreground) | dockStatus (rede, volume, bateria)
+# Usa: $DATA, $win, $DOCK_EDGE_GAP, $DOCK_PILL_H, Send-ToUi, Write-NotchLog, Set-KeyboardMode, Test-DockMode, Restore-NotchPlace,
+#      $script:notchSettings, $script:monitor, $script:zoomFactor, e do bloco APPS: $script:startApps, $script:startAppIds,
+#      Update-StartApps, Get-PinnedApps, Get-AppIconKey, Get-ExeName, Invoke-AppsAction, Get-NetLinks, [Notch2.Native], [Notch2.Audio], [Notch2.Sys]
+try { Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'dock.cs'))) } catch { Write-NotchLog "Dock (compilar): $_" }
 
-# Liga a observação das janelas (chamada no ready; só observa com o dock visível ou a aba Apps aberta)
-function Start-DockWatch { }
+$APPS_MAX_PINNED     = 24     # o dock comporta mais fixados que a aba Apps (sobrescreve o valor do bloco APPS)
+$DOCK_DEBOUNCE_MS    = 250    # espera depois do último aviso do shell antes de ler as janelas
+$DOCK_STATUS_S       = 5      # status do sistema (rede, volume, bateria) a cada isso, só com o dock visível
+$DOCK_RESERVE_S      = 2      # confere a reserva de espaço a cada isso (só compara uma assinatura; mexe no Windows só se mudou)
+$DOCK_RESERVE_EXTRA  = 4      # px de CSS a mais na reserva (folga abaixo e acima do notch)
+$DOCK_PLACE_MS       = 800    # depois de reservar, espera a área útil mudar antes de reposicionar o notch
+$DOCK_START_MIN      = 60     # minutos que a lista do Iniciar vale para o dock antes de ler de novo
+$DOCK_ACTIONS        = 'focus', 'minimize', 'close'
 
-# Desliga a observação e devolve o espaço reservado (chamada ao fechar)
-function Stop-DockWatch { }
+$script:dockOn         = $false   # dock visível: observando as janelas
+$script:dockEvents     = $null    # Notch2.Dock.ShellEvents
+$script:dockApps       = @()      # última lista mandada (DockApp)
+$script:dockIndex      = @{}      # chave do app -> @{ startId } (só o host sabe; não vai para a interface)
+$script:dockWindowIds  = @{}      # id das janelas da última lista (só elas recebem ação)
+$script:dockSig        = ''
+$script:dockOrder      = @()      # chaves dos abertos não fixados, na ordem em que apareceram
+$script:dockFlash      = @{}      # janela -> $true enquanto pisca
+$script:dockAumids     = @{}      # janela -> AUMID (lido uma vez por janela)
+$script:dockTargets    = @{}      # id do app do Iniciar -> @{ exe; aumid }
+$script:dockTargetsTask = $null   # leitura dos alvos em segundo plano
+$script:dockTargetsReady = $false # já leu os alvos pelo menos uma vez
+$script:dockStartTried = [datetime]::MinValue
+$script:dockStatusSig  = ''
+$script:dockBar        = $null    # Notch2.Dock.AppBar
+$script:dockReserve    = $null    # @{ handle; px } do que está reservado agora (o monitors.ps1 devolve essa faixa à base)
+$script:dockReserveSig = ''
+
+# ---------- Identidade e agrupamento (funções puras: recebem os dados e devolvem o resultado) ----------
+
+# Janela do ApplicationFrameHost: o app da Store roda dentro dele e só o AUMID diz qual é
+function Test-DockFrameHost([string]$exe) { [bool]($exe -match '(^|\\)applicationframehost\.exe$') }
+
+# AUMID de um app do Iniciar: o da propriedade ou, para app da Store, o próprio id (que é o AUMID)
+function Get-DockStartAumid([string]$id, $target) {
+    if ($target -and $target.aumid) { return [string]$target.aumid }
+    if ($id -notmatch '[\\/{}]') { return $id }
+    ''
+}
+
+# Chave estável de um app do Iniciar: o .exe (apps comuns) ou o AUMID (apps da Store, sem .exe)
+function Get-DockPinKey($pin) {
+    if ($pin.exe -and -not (Test-DockFrameHost $pin.exe)) { return "exe:$($pin.exe)" }
+    if ($pin.aumid) { return "aumid:$($pin.aumid)" }
+    "aumid:$($pin.id)"
+}
+
+# Fixado de uma janela: primeiro pelo AUMID e, se não bater, pelo .exe (o ApplicationFrameHost nunca casa pelo .exe)
+function Select-DockPin($w, $pins) {
+    if ($w.aumid) { foreach ($p in $pins) { if ($p.aumid -and $p.aumid -ieq $w.aumid) { return $p } } }
+    if ($w.exe -and -not (Test-DockFrameHost $w.exe)) { foreach ($p in $pins) { if ($p.exe -and $p.exe -eq $w.exe) { return $p } } }
+    $null
+}
+
+# Índices do Iniciar para achar o app de uma janela que não está fixada: por AUMID e por .exe (e o inverso, id -> .exe/AUMID)
+function New-DockStartIndex($startApps, $targets) {
+    $byAumid = @{}; $byExe = @{}; $exeOf = @{}; $aumidOf = @{}
+    foreach ($a in $startApps) {
+        $t = $targets[$a.id]
+        $aumid = Get-DockStartAumid $a.id $t
+        $aumidOf[$a.id] = $aumid
+        if ($t) { $exeOf[$a.id] = [string]$t.exe }
+        if ($aumid -and -not $byAumid.ContainsKey($aumid.ToLowerInvariant())) { $byAumid[$aumid.ToLowerInvariant()] = $a.id }
+        if ($t -and $t.exe -and -not $byExe.ContainsKey($t.exe)) { $byExe[$t.exe] = $a.id }
+    }
+    @{ byAumid = $byAumid; byExe = $byExe; exeOf = $exeOf; aumidOf = $aumidOf }
+}
+
+# App do Iniciar de uma janela (id) ou $null
+function Find-DockStartId($w, $idx, $startApps) {
+    if ($w.aumid -and $idx.byAumid.ContainsKey($w.aumid.ToLowerInvariant())) { return $idx.byAumid[$w.aumid.ToLowerInvariant()] }
+    if ($w.exe -and -not (Test-DockFrameHost $w.exe) -and $idx.byExe.ContainsKey($w.exe)) { return $idx.byExe[$w.exe] }
+    if (Test-DockFrameHost $w.exe) {
+        # Sem AUMID: acha o app da Store pelo título da janela, como a aba Apps
+        $match = $startApps | Where-Object { $w.title -eq $_.name -or $w.title.EndsWith("- $($_.name)") } | Sort-Object { $_.name.Length } -Descending | Select-Object -First 1
+        if ($match) { return $match.id }
+    }
+    $null
+}
+
+# Monta a lista do dock.
+#   $pins    fixados resolvidos: @{ id; name; exe; aumid; launchable }, na ordem do apps.json
+#   $wins    janelas, a mais recente primeiro: @{ id; title; exe; path; aumid; minimized }
+#   $order   chaves dos abertos não fixados na ordem em que apareceram
+# Devolve @{ apps; order; index }: fixados primeiro; depois os abertos; janelas do mesmo app agrupadas
+function ConvertTo-DockApps($pins, $wins, $idx, $startApps, $startNames, $order, $flash, [bool]$showOpen) {
+    $groups = [ordered]@{}
+    $index = @{}
+    $pinKey = @{}     # id do fixado -> chave
+    foreach ($p in $pins) {
+        $key = Get-DockPinKey $p
+        if ($groups.Contains($key)) { $key = "aumid:$($p.id)" }
+        $pinKey[$p.id] = $key
+        $groups[$key] = @{ key = $key; name = [string]$p.name; icon = (Get-AppIconKey "shell:AppsFolder\$($p.id)"); pinned = $true; pinId = [string]$p.id; launchable = [bool]$p.launchable; windows = @() }
+        $index[$key] = @{ startId = [string]$p.id }
+    }
+    foreach ($w in $wins) {
+        $pin = Select-DockPin $w $pins
+        $key = $null
+        if ($pin) { $key = $pinKey[$pin.id] }
+        else {
+            if (-not $showOpen) { continue }
+            $startId = Find-DockStartId $w $idx $startApps
+            if ($startId) {
+                $t = @{ id = $startId; exe = $idx.exeOf[$startId]; aumid = $idx.aumidOf[$startId] }
+                $key = Get-DockPinKey $t
+                if (-not $groups.Contains($key)) {
+                    $groups[$key] = @{ key = $key; name = [string]$startNames[$startId]; icon = (Get-AppIconKey "shell:AppsFolder\$startId"); pinned = $false; pinId = $null; launchable = $true; windows = @() }
+                    $index[$key] = @{ startId = $startId }
+                }
+            } else {
+                if ($w.aumid) { $key = "aumid:$($w.aumid)" }
+                elseif ($w.exe -and -not (Test-DockFrameHost $w.exe)) { $key = "exe:$($w.exe)" }
+                else { $key = "exe:$($w.exe)|$($w.id)" }
+                if (-not $groups.Contains($key)) {
+                    $name = $(if (Test-DockFrameHost $w.exe) { [string]$w.title } else { Get-ExeName $w.path })
+                    if (-not $name) { $name = [string]$w.title }
+                    $icon = $(if ($w.path -and -not (Test-DockFrameHost $w.exe)) { Get-AppIconKey $w.path } else { $null })
+                    $groups[$key] = @{ key = $key; name = $name; icon = $icon; pinned = $false; pinId = $null; launchable = $false; windows = @() }
+                    $index[$key] = @{ startId = $null }
+                }
+            }
+        }
+        $groups[$key].windows += @(@{ id = [string]$w.id; title = [string]$w.title; minimized = [bool]$w.minimized; flashing = [bool]$flash[$w.id] })
+    }
+    # Abertos não fixados: a ordem em que apareceram (os que fecharam saem da lista, os novos entram no fim)
+    $open = @($groups.Keys | Where-Object { -not $groups[$_].pinned })
+    $newOrder = @(@($order | Where-Object { $open -contains $_ }) + @($open | Where-Object { $order -notcontains $_ }))
+    $apps = @(@($groups.Values | Where-Object { $_.pinned }) + @($newOrder | ForEach-Object { $groups[$_] }))
+    @{ apps = $apps; order = $newOrder; index = $index }
+}
+
+# O que o clique no app faz, dados o app e a janela da frente: @{ action = launch | minimize | focus; id }
+#   sem janela: abre; app na frente: minimiza (1 janela) ou passa para a próxima (ordem fixa pelo id, para alternar entre todas);
+#   senão: traz a mais recente
+function Get-DockClickPlan($app, [long]$foreground) {
+    $wins = @($app.windows)
+    if (-not $wins.Count) { return @{ action = 'launch'; id = $null } }
+    $ids = @($wins | ForEach-Object { [long]$_.id } | Sort-Object)
+    $at = [array]::IndexOf($ids, $foreground)
+    if ($at -lt 0) { return @{ action = 'focus'; id = [string]$wins[0].id } }
+    if ($ids.Count -eq 1) { return @{ action = 'minimize'; id = [string]$ids[0] } }
+    @{ action = 'focus'; id = [string]$ids[($at + 1) % $ids.Count] }
+}
+
+# Altura reservada na base, em pixels (0 = não reserva): só no modo dock, exibição Fixo e com os dois ajustes ligados
+function Get-DockReservePx($settings, [bool]$dockMode, [double]$zoom, [double]$scale) {
+    if (-not $settings -or -not $dockMode) { return 0 }
+    if ($settings.exibicao -ne 'fixo' -or -not $settings.esconderBarra -or -not $settings.dock.reservar) { return 0 }
+    [int][math]::Ceiling(($DOCK_PILL_H + $DOCK_EDGE_GAP + $DOCK_RESERVE_EXTRA) * $zoom * $scale)
+}
+
+# Rede ativa a partir de Get-NetLinks: o cabo tem preferência (o Windows usa o de menor custo)
+function Resolve-DockNet($links) {
+    if ($links -and $links.cable -and $links.cable.connected) { return 'cable' }
+    if ($links -and $links.wifi -and $links.wifi.connected) { return 'wifi' }
+    'none'
+}
+
+# ---------- Leituras do Windows ----------
+
+# Janelas visíveis do Alt+Tab, a mais recente primeiro, com .exe, AUMID e se está minimizada
+function Get-DockWindowList {
+    $list = try { @([Notch2.Apps.Windows]::List($PID)) } catch { @() }
+    $alive = @{}
+    $out = @(foreach ($w in $list) {
+        $h = [long]$w.Handle
+        $alive[$h] = $true
+        if (-not $script:dockAumids.ContainsKey($h)) { $script:dockAumids[$h] = [Notch2.Dock.Identity]::WindowAumid($h) }
+        @{ id = [string]$h; title = [string]$w.Title; exe = ([string]$w.Path).ToLowerInvariant(); path = [string]$w.Path; aumid = [string]$script:dockAumids[$h]; minimized = [Notch2.Dock.Identity]::IsMinimized($h) }
+    })
+    foreach ($h in @($script:dockAumids.Keys)) { if (-not $alive.ContainsKey($h)) { $script:dockAumids.Remove($h) } }
+    $out
+}
+
+# Lista do Iniciar para o dock: lê uma vez e de novo depois de uma hora (a leitura leva ~0,3 s)
+function Update-DockStartApps {
+    $stale = ((Get-Date) - $script:startAppsAt).TotalMinutes -gt $DOCK_START_MIN
+    if ($script:startApps.Count -and -not $stale) { return }
+    if (((Get-Date) - $script:dockStartTried).TotalSeconds -lt 60) { return }   # falhou há pouco: não insiste
+    $script:dockStartTried = Get-Date
+    Update-StartApps -Force
+}
+
+# Alvos (.exe e AUMID) dos apps do Iniciar que ainda não foram lidos: numa thread de fundo, o resultado entra pelo $dockTargetsPoll
+function Start-DockTargetsRead {
+    if ($script:dockTargetsTask) { return }
+    $missing = @($script:startApps | Where-Object { -not $script:dockTargets.ContainsKey($_.id) } | ForEach-Object { $_.id })
+    if (-not $missing.Count) { $script:dockTargetsReady = $true; return }
+    try {
+        $script:dockTargetsTask = [Notch2.Dock.Identity]::StartAppTargetsAsync([string[]]$missing)
+        $script:dockTargetsIds = $missing
+        $dockTargetsPoll.Start()
+    } catch { Write-NotchLog "Dock (alvos): $_"; $script:dockTargetsReady = $true }
+}
+
+# Fixados de apps.json com o alvo de cada um (.exe e AUMID)
+function Get-DockPinned {
+    @(foreach ($p in (Get-PinnedApps)) {
+        $id = [string]$p.id
+        $t = $script:dockTargets[$id]
+        @{ id = $id; name = [string]$p.name; exe = $(if ($t) { [string]$t.exe } else { '' }); aumid = (Get-DockStartAumid $id $t); launchable = $script:startAppIds.ContainsKey($id) }
+    })
+}
+
+# Lê as janelas e manda a lista ao notch (só quando muda)
+function Update-Dock([switch]$Force) {
+    if (-not $script:dockOn -and -not $Force) { return }
+    if (-not ('Notch2.Dock.Identity' -as [type])) { return }   # dock.cs não compilou: o dock fica parado
+    try {
+        Update-DockStartApps
+        Start-DockTargetsRead
+        if (-not $script:dockTargetsReady) { return }   # os alvos chegam em instantes e chamam de novo
+        $pins = @(Get-DockPinned)
+        $wins = @(Get-DockWindowList)
+        $idx = New-DockStartIndex $script:startApps $script:dockTargets
+        $flash = @{}
+        foreach ($k in $script:dockFlash.Keys) { $flash[[string]$k] = $true }
+        $r = ConvertTo-DockApps $pins $wins $idx $script:startApps $script:startAppIds $script:dockOrder $flash ([bool]$script:notchSettings.dock.abertos)
+        $script:dockOrder = @($r.order)
+        $script:dockIndex = $r.index
+        $script:dockWindowIds = @{}
+        foreach ($app in $r.apps) { foreach ($w in $app.windows) { $script:dockWindowIds[$w.id] = $true } }
+        $fg = Get-DockForeground
+        $fgKey = $null
+        foreach ($app in $r.apps) { foreach ($w in $app.windows) { if ([long]$w.id -eq $fg) { $fgKey = $app.key } } }
+        $sig = (@($r.apps | ForEach-Object { "$($_.key)|$($_.name)|$($_.icon)|$($_.pinned)|" + ((@($_.windows) | ForEach-Object { "$($_.id),$($_.title),$($_.minimized),$($_.flashing)" }) -join ';') }) -join "`n") + "`nfg=$fgKey"
+        if (-not $Force -and $sig -eq $script:dockSig) { return }
+        $script:dockSig = $sig
+        $script:dockApps = @($r.apps)
+        Send-ToUi @{ type = 'dock'; apps = @($r.apps); foreground = $fgKey }
+    } catch { Write-NotchLog "Dock: $_" }
+}
+
+# ---------- Observação das janelas ----------
+
+# Junta rajadas de avisos do shell numa leitura só
+$dockDebounce = New-Object System.Windows.Threading.DispatcherTimer
+$dockDebounce.Interval = [TimeSpan]::FromMilliseconds($DOCK_DEBOUNCE_MS)
+$dockDebounce.Add_Tick({ $dockDebounce.Stop(); Update-Dock })
+
+# Sem os avisos do shell (não registrou), confere de 2 em 2 s enquanto o dock está visível
+$dockFallback = New-Object System.Windows.Threading.DispatcherTimer
+$dockFallback.Interval = [TimeSpan]::FromSeconds(2)
+$dockFallback.Add_Tick({ Update-Dock })
+
+# Alvos lidos em segundo plano: guarda e refaz a lista
+$dockTargetsPoll = New-Object System.Windows.Threading.DispatcherTimer
+$dockTargetsPoll.Interval = [TimeSpan]::FromMilliseconds(150)
+$dockTargetsPoll.Add_Tick({
+    $task = $script:dockTargetsTask
+    if (-not $task -or -not $task.IsCompleted) { return }
+    $dockTargetsPoll.Stop()
+    $script:dockTargetsTask = $null
+    try {
+        if ($task.IsFaulted) { throw $task.Exception.InnerException }
+        $ids = @($script:dockTargetsIds)
+        $res = $task.Result
+        for ($i = 0; $i -lt $ids.Count; $i++) { $script:dockTargets[$ids[$i]] = @{ exe = [string]$res[$i][0]; aumid = [string]$res[$i][1] } }
+    } catch { Write-NotchLog "Dock (alvos): $_" }
+    $script:dockTargetsReady = $true
+    Update-Dock -Force
+})
+
+# Aviso do shell (na thread da janela): criada 1, destruída 2, ativada 4 e 0x8004, título 6, piscando 0x8006
+function Receive-DockEvent([int]$code, [long]$window) {
+    if ($code -eq 0x8006) { $script:dockFlash[$window] = $true }
+    elseif ($code -in 4, 0x8004, 6, 2) { $script:dockFlash.Remove($window) }
+    $dockDebounce.Stop(); $dockDebounce.Start()
+}
+
+# Liga ou desliga a observação (a interface manda dockWatch conforme o dock está visível)
+function Set-DockWatch([bool]$on) {
+    if (-not $on) {
+        $script:dockOn = $false
+        $dockDebounce.Stop(); $dockFallback.Stop(); $dockStatusTimer.Stop()
+        if ($script:dockEvents) { try { $script:dockEvents.Dispose() } catch { Write-NotchLog "Dock (fechar avisos): $_" }; $script:dockEvents = $null }
+        $script:dockFlash.Clear()
+        return
+    }
+    $script:dockOn = $true
+    if (-not $script:dockEvents) {
+        try { $script:dockEvents = New-Object Notch2.Dock.ShellEvents($win.Dispatcher, [Action[int, long]]{ param($code, $window) Receive-DockEvent $code $window }) }
+        catch { Write-NotchLog "Dock (avisos do shell): $_"; $script:dockEvents = $null }
+    }
+    if (-not $script:dockEvents) { $dockFallback.Start() }
+    $dockStatusTimer.Start()
+    $dockDebounce.Stop(); $dockDebounce.Start()   # primeira leitura fora do ready, para não atrasar a abertura
+    Send-DockStatus -Force
+}
+
+# ---------- Status do sistema ----------
+
+# Rede, volume e bateria. Sem netsh: placas pelo .NET, Core Audio e GetSystemPowerStatus
+function Get-DockStatus {
+    $net = try { Resolve-DockNet (Get-NetLinks) } catch { 'none' }
+    $volume = $null; $muted = $false
+    try { $volume = [Notch2.Audio]::GetVolume(); $muted = [bool][Notch2.Audio]::GetMute() } catch {}
+    $battery = $null; $charging = $false
+    try {
+        $p = [Notch2.Sys]::Power()   # [%, na tomada, carregando]; 255 = sem bateria
+        if ($p[0] -le 100) { $battery = [int]$p[0]; $charging = ($p[2] -eq 1) }
+    } catch {}
+    @{ type = 'dockStatus'; net = $net; volume = $volume; muted = $muted; battery = $battery; charging = $charging }
+}
+
+function Send-DockStatus([switch]$Force) {
+    if (-not $script:dockOn -or -not (Test-DockMode) -or -not $script:notchSettings.dock.status) { return }
+    $s = Get-DockStatus
+    $sig = "$($s.net)|$($s.volume)|$($s.muted)|$($s.battery)|$($s.charging)"
+    if ($Force -or $sig -ne $script:dockStatusSig) { $script:dockStatusSig = $sig; Send-ToUi $s }
+}
+
+$dockStatusTimer = New-Object System.Windows.Threading.DispatcherTimer
+$dockStatusTimer.Interval = [TimeSpan]::FromSeconds($DOCK_STATUS_S)
+$dockStatusTimer.Add_Tick({ try { Send-DockStatus } catch { Write-NotchLog "Dock (status): $_" } })
+
+# ---------- Ações da interface ----------
+
+# Chamadas ao Windows num lugar só (o teste troca estas funções por simulações)
+function Get-DockForeground { [Notch2.Dock.WindowOps]::Foreground() }
+function Set-DockWindowFocus([long]$id) { [void][Notch2.Native]::FocusWindow([IntPtr]$id) }   # restaura se estiver minimizada
+function Set-DockWindowMinimized([long]$id) { [Notch2.Dock.WindowOps]::Minimize($id) }
+function Close-DockWindow([long]$id) { [Notch2.Dock.WindowOps]::Close($id) }
+
+function Find-DockApp([string]$key) {
+    foreach ($a in $script:dockApps) { if ($a.key -eq $key) { return $a } }
+    $null
+}
+
+# Abre o app (ou outra instância dele) pelo Menu Iniciar; só apps da lista do Iniciar
+function Start-DockApp([string]$key) {
+    $app = Find-DockApp $key
+    $startId = $(if ($script:dockIndex.ContainsKey($key)) { $script:dockIndex[$key].startId })
+    if (-not $app -or -not $startId -or -not $script:startAppIds.ContainsKey($startId)) { Write-NotchLog 'Dock: app fora da lista do Iniciar'; return }
+    Set-KeyboardMode $false -NoRestore
+    try { Start-Process -FilePath 'explorer.exe' -ArgumentList "`"shell:AppsFolder\$startId`"" } catch { Write-NotchLog "Dock: não abriu $($app.name) ($_)" }
+}
+
+function Invoke-DockClick([string]$key) {
+    $app = Find-DockApp $key
+    if (-not $app) { return }
+    $plan = Get-DockClickPlan $app (Get-DockForeground)
+    Set-KeyboardMode $false -NoRestore
+    switch ($plan.action) {
+        'launch'   { Start-DockApp $key }
+        'minimize' { Set-DockWindowMinimized ([long]$plan.id) }
+        'focus'    { Set-DockWindowFocus ([long]$plan.id) }
+    }
+    $dockDebounce.Stop(); $dockDebounce.Start()
+}
+
+function Invoke-DockWindow([string]$id, [string]$action) {
+    if (-not $script:dockWindowIds.ContainsKey($id) -or $action -notin $DOCK_ACTIONS) { return }
+    Set-KeyboardMode $false -NoRestore
+    switch ($action) {
+        'focus'    { Set-DockWindowFocus ([long]$id) }
+        'minimize' { Set-DockWindowMinimized ([long]$id) }
+        'close'    { Close-DockWindow ([long]$id) }
+    }
+    $dockDebounce.Stop(); $dockDebounce.Start()
+}
+
+# Fixa (acha o app do Iniciar pelo alvo; sem par, não fixa) ou desafixa pelo id do apps.json
+function Set-DockPin([string]$key, [bool]$on) {
+    $app = Find-DockApp $key
+    if (-not $app) { return }
+    $id = $(if ($on) { if ($script:dockIndex.ContainsKey($key)) { $script:dockIndex[$key].startId } } else { $app.pinId })
+    if (-not $id) { Write-NotchLog "Dock: '$($app.name)' não tem par no Menu Iniciar, não dá para fixar"; return }
+    Invoke-AppsAction ([pscustomobject]@{ type = 'appPin'; id = [string]$id; on = $on })
+    Update-Dock -Force
+}
 
 # Mensagens da interface: dockWatch | dockClick | dockLaunch | dockWindow | dockPin
-function Invoke-DockAction($msg) { }
+function Invoke-DockAction($msg) {
+    switch ([string]$msg.type) {
+        'dockWatch'  { Set-DockWatch ([bool]$msg.on) }
+        'dockClick'  { Invoke-DockClick ([string]$msg.key) }
+        'dockLaunch' { Start-DockApp ([string]$msg.key) }
+        'dockWindow' { Invoke-DockWindow ([string]$msg.id) ([string]$msg.action) }
+        'dockPin'    { Set-DockPin ([string]$msg.key) ([bool]$msg.on) }
+    }
+}
 
-# Reserva (ou devolve) o espaço do dock na base da tela, conforme os ajustes
-function Sync-DockReserve { }
+# ---------- Reserva de espaço na base (AppBar) ----------
+
+# Depois de reservar ou devolver, a área útil muda um pouco depois: aí o notch volta para o lugar certo
+$dockPlace = New-Object System.Windows.Threading.DispatcherTimer
+$dockPlace.Interval = [TimeSpan]::FromMilliseconds($DOCK_PLACE_MS)
+$dockPlace.Add_Tick({ $dockPlace.Stop(); try { Restore-NotchPlace } catch { Write-NotchLog "Dock (posição): $_" } })
+
+# Chamadas ao Windows num lugar só (o teste troca estas funções por simulações)
+function New-DockBar { New-Object Notch2.Dock.AppBar }
+function Get-DockMonitorRect([long]$handle) {
+    foreach ($m in [Notch2.Monitors.Displays]::List()) { if ([long]$m.Handle -eq $handle) { return @{ left = $m.Left; top = $m.Top; right = $m.Right; bottom = $m.Bottom } } }
+    $null
+}
+
+function Remove-DockReserve {
+    $was = $script:dockReserve
+    $script:dockReserve = $null
+    $script:dockReserveSig = ''
+    if ($script:dockBar) {
+        try { $script:dockBar.Dispose() } catch { Write-NotchLog "Dock (devolver espaço): $_" }
+        $script:dockBar = $null
+    }
+    if ($was) { Write-NotchLog 'Dock: espaço devolvido'; $dockPlace.Stop(); $dockPlace.Start() }
+}
+
+# Reserva (ou devolve) o espaço do dock na base da tela, conforme os ajustes. Só mexe no Windows quando algo mudou
+# (ajuste, tela, tamanho do notch ou pedido do Windows/Explorer); o resto é só comparar uma assinatura
+function Sync-DockReserve {
+    if (-not ('Notch2.Dock.AppBar' -as [type])) { return }   # dock.cs não compilou: sem reserva
+    try {
+        $m = $script:monitor
+        $px = $(if ($m) { Get-DockReservePx $script:notchSettings (Test-DockMode) $script:zoomFactor $m.scale } else { 0 })
+        $asked = [Notch2.Dock.AppBar]::TakeChanged()   # o Windows pediu para reaplicar (posição mudou, Explorer reiniciou)
+        $sig = $(if ($px -gt 0) { "$($m.handle)|$px" } else { '' })
+        if (-not $asked -and $sig -eq $script:dockReserveSig) { return }
+        if ($px -le 0) { Remove-DockReserve; return }
+        $rect = Get-DockMonitorRect $m.handle
+        if (-not $rect) { return }
+        if ($script:dockReserve -and $script:dockReserve.handle -ne $m.handle) { Remove-DockReserve }   # mudou de tela
+        if (-not $script:dockBar) { $script:dockBar = New-DockBar }
+        $script:dockReserveSig = $sig
+        $before = $script:dockReserve
+        if ($script:dockBar.Apply($rect.left, $rect.top, $rect.right, $rect.bottom, $px)) {
+            $cur = $script:dockBar.Current
+            $script:dockReserve = @{ handle = [long]$m.handle; px = [int]($cur[3] - $cur[1]) }
+            # Reaplicar a mesma faixa (pedido do Windows) não reposiciona o notch nem enche o log
+            if (-not $before -or $before.px -ne $script:dockReserve.px -or $before.handle -ne $script:dockReserve.handle) {
+                Write-NotchLog "Dock: reservando $($script:dockReserve.px) px na base da tela $($m.name)"
+                $dockPlace.Stop(); $dockPlace.Start()
+            }
+        } else {
+            Write-NotchLog 'Dock: o Windows recusou a reserva de espaço'
+        }
+    } catch { Write-NotchLog "Dock (reservar espaço): $_" }
+}
+
+$dockReserveTimer = New-Object System.Windows.Threading.DispatcherTimer
+$dockReserveTimer.Interval = [TimeSpan]::FromSeconds($DOCK_RESERVE_S)
+$dockReserveTimer.Add_Tick({ Sync-DockReserve })
+
+# ---------- Início e fim (chamados pelo notch2.ps1) ----------
+
+# Liga a observação das janelas (chamada no ready; só observa com o dock visível) e a conferência da reserva
+function Start-DockWatch {
+    $dockReserveTimer.Start()
+    Sync-DockReserve
+    if (Test-DockMode) { Set-DockWatch $true }
+}
+
+# Desliga a observação e devolve o espaço reservado (chamada ao fechar)
+function Stop-DockWatch {
+    $dockReserveTimer.Stop(); $dockTargetsPoll.Stop()
+    Set-DockWatch $false
+    Remove-DockReserve
+    $dockPlace.Stop()
+}

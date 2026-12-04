@@ -1,4 +1,4 @@
-import { Bell, CalendarClock, Eye, Maximize2, MousePointer2, PanelBottomClose, TimerReset } from 'lucide-react'
+import { Bell, CalendarClock, Eye, Maximize2, MousePointer2, TimerReset } from 'lucide-react'
 import { DescribedOption, Field, Segmented, type SettingsPageProps } from './settings-parts'
 import type { FocusMinutes, NotchDisplay, NotchSize, OpenPanelMode } from '../lib/settings'
 
@@ -46,14 +46,6 @@ export function SettingsGeneral({ settings, onChange }: SettingsPageProps) {
       </section>
 
       <section className="card flex min-h-0 min-w-0 flex-col justify-between py-2.5">
-        <DescribedOption
-          icon={<PanelBottomClose size={15} />}
-          label="Esconder a barra do Windows"
-          detail="Com o notch aberto, a barra some e o espaço volta para os apps; ao fechar, ela volta."
-          settingId="bar.hideTaskbar"
-          on={settings.hideTaskbar}
-          onToggle={() => onChange({ ...settings, hideTaskbar: !settings.hideTaskbar })}
-        />
         <DescribedOption
           icon={<Bell size={15} />}
           label="Som do Claude"

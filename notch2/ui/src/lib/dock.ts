@@ -36,3 +36,71 @@ export interface DockStatus {
 }
 
 export type DockWindowAction = 'focus' | 'minimize' | 'close'
+
+// ---------- Medidas e textos do dock (interface) ----------
+
+/** Largura máxima do dock em px de CSS (a janela do host tem 900) */
+export const DOCK_MAX_W = 800
+/** Vaga de um app: ícone de 22 px com folga */
+export const DOCK_SLOT_W = 32
+/** Botão "+N" com os apps que não couberam */
+export const DOCK_MORE_W = 28
+/** Mínimo de vagas, mesmo com o resto do dock largo */
+export const DOCK_MIN_SLOTS = 4
+/** Aviso ao lado do Neko: até 260 px, nunca menos que 110 */
+export const DOCK_NOTICE_MAX_W = 260
+export const DOCK_NOTICE_MIN_W = 110
+/** Menu do botão direito num app */
+export const DOCK_MENU_W = 320
+export const DOCK_MENU_MAX_H = 240
+export const DOCK_MENU_MAX_WINDOWS = 4
+
+/** Quantos apps cabem: o que sobra da largura máxima depois do resto do dock (chrome); o excesso vira "+N" */
+export function dockSlots(count: number, chromeWidth: number): { shown: number; hidden: number } {
+  const fit = Math.floor((DOCK_MAX_W - chromeWidth) / DOCK_SLOT_W)
+  if (count <= fit) return { shown: count, hidden: 0 }
+  const shown = Math.min(count, Math.max(DOCK_MIN_SLOTS, Math.floor((DOCK_MAX_W - chromeWidth - DOCK_MORE_W) / DOCK_SLOT_W)))
+  return { shown, hidden: count - shown }
+}
+
+/** Como o app aparece na barra: sem janela, em foco, aberto ou só minimizado */
+export type DockIndicator = 'none' | 'focus' | 'open' | 'minimized'
+
+export function dockIndicator(app: DockApp, foreground: string | null): DockIndicator {
+  if (!app.windows.length) return 'none'
+  if (foreground === app.key) return 'focus'
+  return app.windows.every((w) => w.minimized) ? 'minimized' : 'open'
+}
+
+export const dockFlashing = (app: DockApp) => app.windows.some((w) => w.flashing)
+
+/** Dica ao passar o mouse: "Nome · 2 janelas" */
+export function dockAppTitle(app: DockApp): string {
+  const n = app.windows.length
+  return n ? `${app.name} · ${n} ${n === 1 ? 'janela' : 'janelas'}` : app.name
+}
+
+/** Altura do menu de um app (em px de CSS): título, janelas (até 4), chips de ação */
+export function dockMenuHeight(app: DockApp): number {
+  const rows = Math.min(app.windows.length, DOCK_MENU_MAX_WINDOWS)
+  const extra = app.windows.length > DOCK_MENU_MAX_WINDOWS ? 16 : 0
+  const chipRows = app.windows.length ? 2 : 1
+  const sections = 2 + (rows ? 1 : 0) + (extra ? 1 : 0)
+  return Math.min(DOCK_MENU_MAX_H, 16 + 30 + rows * 28 + extra + chipRows * 30 + (chipRows - 1) * 4 + (sections - 1) * 4)
+}
+
+const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
+
+/** "qui 04/12" */
+export function dockDate(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${WEEKDAYS[d.getDay()]} ${p(d.getDate())}/${p(d.getMonth() + 1)}`
+}
+
+/** Dica dos ícones de status */
+export function dockStatusTitle(s: DockStatus): string {
+  const net = s.net === 'wifi' ? 'Wi-Fi' : s.net === 'cable' ? 'Cabo' : 'Sem rede'
+  const vol = s.volume === null ? '' : s.muted ? ' · som mudo' : ` · som ${s.volume}%`
+  const bat = s.battery === null ? '' : ` · bateria ${s.battery}%${s.charging ? ' (carregando)' : ''}`
+  return `${net}${vol}${bat}\nClique para abrir as configurações rápidas (Win+A)`
+}

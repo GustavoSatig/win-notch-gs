@@ -230,3 +230,19 @@ export function HangingMascot({ mood }: { mood: Mood }) {
     </motion.div>
   )
 }
+
+// Exibição dinâmica no modo dock: o Neko sentado na borda de baixo, sem fundo (a cor do humor mostra o que o Claude está fazendo)
+// Entra subindo com um balanço curto (só na entrada: parado não gera quadros)
+export function SittingMascot({ mood }: { mood: Mood }) {
+  return (
+    <motion.div
+      className="absolute left-1/2 -ml-[13px]"
+      style={{ bottom: -2, transformOrigin: '50% 100%' }}
+      initial={{ y: 16, scaleY: 0.9 }}
+      animate={{ y: 0, scaleY: 1 }}
+      transition={{ type: 'spring', stiffness: 260, damping: 10, mass: 0.6 }}
+    >
+      <Mascot mood={mood} size={26} animated={false} className="block" />
+    </motion.div>
+  )
+}

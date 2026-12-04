@@ -5,8 +5,8 @@
 #   posicao = cópia da posição da tela atual (o resto do host lê daqui)
 # Tela escolhida desconectada: o notch vai para a principal (no lugar salvo dela) e volta quando a tela reconecta
 # (trocar as telas reinicia o host, ver StateWatch.DisplayKey).
-# Escala: o host é "System DPI aware": o Windows converte cada tela para a escala do sistema e estica a janela
-# na tela de escala diferente; por isso o notch tem o mesmo tamanho lógico nas duas telas.
+# Escala: o host é "Per-Monitor V2" (notch2.ps1). Cada tela tem o próprio espaço de DIPs (pixels / escala dela);
+# as contas de posição são sempre dentro da tela atual e viram pixels pela escala dela.
 # Tela cheia: o notch só some se o app em tela cheia está na tela dele.
 # Usa: $script:notchSettings, $script:hwnd, $script:dragging, $script:fullscreen, Save-NoteConfigSection,
 #      Restore-NotchPlace, Send-Placement, Send-ToUi, Write-NotchLog (do notch2.ps1)
@@ -26,20 +26,20 @@ function Get-MonitorLabel($m, [int]$index, $all) {
     $label
 }
 
-# Telas em DIPs (left/top/width/height da tela, bottom = base da área útil), da esquerda para a direita
+# Telas em DIPs de cada uma (left/top/width/height da tela, bottom = base da área útil, scale = DPI/96), da esquerda para a direita
 # Sem o C#: só a principal, pelo WPF
 function Get-NotchMonitors {
     try {
-        $k = [Notch2.Monitors.Displays]::CoordScale()
         $list = @([Notch2.Monitors.Displays]::List())
         $out = @()
         for ($i = 0; $i -lt $list.Count; $i++) {
             $m = $list[$i]
+            $k = $(if ($PER_MONITOR_DPI -and $m.Dpi -gt 0) { $m.Dpi / 96.0 } else { [Notch2.Monitors.Displays]::CoordScale() })
             $out += @{
                 key = [string]$m.Key; handle = [long]$m.Handle; name = (Get-MonitorLabel $m ($i + 1) $list)
                 primary = [bool]$m.Primary; internal = [bool]$m.Internal; dpi = [int]$m.Dpi
                 left = $m.Left / $k; top = $m.Top / $k; width = ($m.Right - $m.Left) / $k; height = ($m.Bottom - $m.Top) / $k
-                bottom = $m.WorkBottom / $k
+                bottom = $m.WorkBottom / $k; scale = $k
             }
         }
         if ($out.Count) { return $out }
@@ -48,6 +48,7 @@ function Get-NotchMonitors {
         key = 'principal'; handle = [long]0; name = 'Tela principal'; primary = $true; internal = $false; dpi = 96
         left = 0.0; top = 0.0; width = [System.Windows.SystemParameters]::PrimaryScreenWidth
         height = [System.Windows.SystemParameters]::PrimaryScreenHeight; bottom = [System.Windows.SystemParameters]::WorkArea.Bottom
+        scale = $script:scale
     }
 }
 

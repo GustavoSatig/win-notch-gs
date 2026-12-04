@@ -250,6 +250,10 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Limite acabou agora é "Bravo"; "Cansado" = perto do limite (status line com `rate_limits`, conta Pro/Max)
 - Teste: sessão trabalhando (óculos) → com Spotify (fone) → 2–3 sessões (sombras) → computer use (mouse) → `claude-uso.json` à mão com 85% (cansado) → `claude-limite.json` à mão (bravo)
 
+## Status (04/12/2026) — Escala por tela ✅ (testado no Avell: note 150% + AOC 100%)
+- Host Per-Monitor V2: notch nítido nas duas telas; "Outra tela" ida e volta sem borda branca (ajusta a posição em menos de 1 s); barra escondida com o notch na tela do note: notch continua visível
+- Falta conferir no ThinkPad (LG 100% + note 125%), onde o notch sumia
+
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
 Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit.
 

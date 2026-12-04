@@ -55,6 +55,13 @@ if (-not $Dev -and -not (Test-Path (Join-Path $DIST 'index.html'))) {
     Write-Host 'Interface não buildada. Rode: cd notch2\ui; npm run build' -ForegroundColor Red; exit 1
 }
 
+# Escala por tela (Per-Monitor V2): cada tela desenha na escala dela, sem o Windows esticar a janela (borrado, borda branca,
+# WebView2 que para de desenhar em tela de escala diferente). Tem que vir antes do WPF carregar; o switch faz o WPF
+# redimensionar a janela sozinho quando ela passa para uma tela de outra escala
+[AppContext]::SetSwitch('Switch.System.Windows.DoNotScaleForDpiChanges', $false)
+Add-Type -Name Dpi -Namespace Notch2Boot -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);'
+$PER_MONITOR_DPI = try { [Notch2Boot.Dpi]::SetProcessDpiAwarenessContext([IntPtr](-4)) } catch { $false }   # -4 = PER_MONITOR_AWARE_V2
+
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Drawing, System.Runtime.WindowsRuntime
 Add-Type -Path (Join-Path $LIB 'Microsoft.Web.WebView2.Core.dll')
 Add-Type -Path (Join-Path $LIB 'Microsoft.Web.WebView2.Wpf.dll')
@@ -201,12 +208,25 @@ $win.Add_SourceInitialized({
 
 # Área clicável em px de CSS -> pixels físicos (CSS x zoom = DIPs; DIPs x escala de DPI = pixels)
 function Set-HitRegion([double]$x, [double]$y, [double]$w, [double]$h) {
+    $script:hitCss = @($x, $y, $w, $h)   # guardada para refazer quando a escala muda (troca de tela)
     if ($script:hwnd -eq [IntPtr]::Zero) { return }
     $s = $script:scale * $script:zoomFactor
     $script:hitRect = @([int]($x * $s), [int]($y * $s), [int](($x + $w) * $s), [int](($y + $h) * $s))
     $rgn = [Notch2.Native]::CreateRectRgn($script:hitRect[0], $script:hitRect[1], $script:hitRect[2], $script:hitRect[3])
     [void][Notch2.Native]::SetWindowRgn($script:hwnd, $rgn, $true)   # o Windows passa a ser dono da região
 }
+
+# Passou para uma tela de outra escala: o WPF já redimensionou a janela; refaz a área clicável e a posição
+$script:hitCss = @(0, 0, 1, 1)
+$win.Add_DpiChanged({
+    param($sender, $e)
+    try {
+        $script:scale = $e.NewDpi.DpiScaleX
+        Set-HitRegion $script:hitCss[0] $script:hitCss[1] $script:hitCss[2] $script:hitCss[3]
+        if (-not $script:dragging) { $win.Dispatcher.BeginInvoke([Action]{ Restore-NotchPlace }) | Out-Null }
+        Write-NotchLog "Escala da tela: $script:scale"
+    } catch { Write-NotchLog "DpiChanged: $_" }
+})
 
 # ---------- WEBVIEW2 ----------
 $wv = New-Object Microsoft.Web.WebView2.Wpf.WebView2
@@ -1629,7 +1649,7 @@ $script:place = @{ x = $null; y = 0; floating = $false }   # x = $null: centrali
 $script:dragging = $false
 $script:placeSent = ''
 
-# Põe o notch com o centro em $cx e o topo em $top (DIPs da área de todas as telas), dentro da tela atual
+# Põe o notch com o centro em $cx e o topo em $top (DIPs da tela atual: pixels / escala dela), dentro da tela atual
 function Move-NotchTo([double]$cx, [double]$top, [bool]$floating) {
     $z = $script:zoomFactor
     $m = Get-ActiveMonitor
@@ -1655,7 +1675,7 @@ function Move-NotchTo([double]$cx, [double]$top, [bool]$floating) {
         }
     }
     if ($script:hwnd -eq [IntPtr]::Zero) { $win.Left = $left; $win.Top = $winTop }
-    else { [Notch2.Native]::MoveTo($script:hwnd, [int]($left * $script:scale), [int]($winTop * $script:scale)) }
+    else { [Notch2.Native]::MoveTo($script:hwnd, [int]($left * $m.scale), [int]($winTop * $m.scale)) }
     $script:place = @{ x = $cx; y = $y; floating = $floating; up = $up }
     $script:placeDx = [math]::Round(($cx - ($left + $win.Width / 2)) / $z)
     Send-Placement
@@ -1685,8 +1705,8 @@ $dragTimer.Add_Tick({
     try {
         $c = [Notch2.Native]::Cursor()
         Select-MonitorAt $c[0] $c[1]   # passou para outra tela: o notch vai junto
-        $x = $c[0] / $script:scale
-        $top = $c[1] / $script:scale - $PILL_HALF_H * $script:zoomFactor
+        $x = $c[0] / $script:monitor.scale
+        $top = $c[1] / $script:monitor.scale - $PILL_HALF_H * $script:zoomFactor
         Move-NotchTo $x $top (($top - $script:monitor.top) -ge $SNAP_Y)
         if (-not [Notch2.Native]::PrimaryButtonDown()) { Stop-NotchDrag }
     } catch { Write-NotchLog "Arrastar: $_"; Stop-NotchDrag }

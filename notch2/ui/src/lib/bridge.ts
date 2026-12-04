@@ -1,7 +1,7 @@
 // Ponte com o host (PowerShell + WebView2): mensagens JSON nos dois sentidos
 import type { QuestionAnswers, RawLimit, RawRequest, RawSession } from './claude'
 import type { MediaAction, MediaSession } from './media'
-import type { GameSummary, NotchSettings, Placement } from './settings'
+import type { GameSummary, NotchSettings, Placement, RawNotchSettings } from './settings'
 import type { QueueItem } from './queue'
 import type { RawUsage } from './neko'
 import type { AvellMode, DeviceControls, GameConfig, GameSettings, LaunchTarget, PowerMode, RadioKind, SystemStats } from './device'
@@ -15,6 +15,8 @@ import type { RunningApp, StartupItem } from './background'
 import type { BluetoothState } from './bluetooth'
 import type { ContainerAction, DockerState } from './docker'
 import type { ScreensState } from './screens'
+import type { RawUsageFile, StatusLineState } from './usage'
+import type { RawAgentGroup } from './agents'
 
 // UI -> host: window.chrome.webview.postMessage(obj)
 // host -> UI: CoreWebView2.PostWebMessageAsJson(json) -> evento 'message' com o objeto em event.data
@@ -31,7 +33,7 @@ export type HostMessage =
   | ({ type: 'system' } & SystemStats)
   | { type: 'game'; on: boolean }
   | ({ type: 'gameConfig' } & GameConfig)
-  | ({ type: 'notchConfig' } & NotchSettings)
+  | ({ type: 'notchConfig' } & RawNotchSettings)
   | { type: 'miniSystem'; cpu: number; ram: number }
   | ({ type: 'placement' } & Placement)
   | { type: 'queue'; items: QueueItem[] }
@@ -51,6 +53,9 @@ export type HostMessage =
   | { type: 'dockerInstalled'; installed: boolean }
   | ({ type: 'docker' } & DockerState)
   | ({ type: 'screens' } & ScreensState)
+  | { type: 'usage'; sources: RawUsageFile[] }
+  | ({ type: 'usageStatus' } & StatusLineState)
+  | { type: 'agents'; sessions: RawAgentGroup[] }
 
 export type UiMessage =
   | { type: 'ready' }
@@ -123,6 +128,8 @@ export type UiMessage =
   | { type: 'queueUp'; id: string }
   | { type: 'queueUse'; id: string; project: string }
   | { type: 'sound'; kind: 'done' | 'attention' | 'focus' }
+  | { type: 'usageStatus' }
+  | { type: 'usageInstall'; remove: boolean }
   | { type: 'quit' }
 
 interface WebViewBridge {

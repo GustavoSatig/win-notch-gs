@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { BatteryLow, Bell, CalendarClock, ChevronLeft, Mail, Trash2, Video } from 'lucide-react'
+import { BatteryLow, Bell, CalendarClock, ChevronLeft, Gauge, Mail, Trash2, Video, Workflow } from 'lucide-react'
 import { clearNotices, markNoticesSeen, type Notice, type NoticeSource } from '../lib/notices'
 
 interface NoticesViewProps {
@@ -9,8 +9,8 @@ interface NoticesViewProps {
   onBack: () => void
 }
 
-const ICONS: Record<NoticeSource, typeof Bell> = { meeting: CalendarClock, battery: BatteryLow, email: Mail }
-const SOURCE_COLOR: Record<NoticeSource, string> = { meeting: '#7DD3FC', battery: '#FDA4AF', email: '#C4B5FD' }
+const ICONS: Record<NoticeSource, typeof Bell> = { meeting: CalendarClock, battery: BatteryLow, email: Mail, usage: Gauge, agent: Workflow }
+const SOURCE_COLOR: Record<NoticeSource, string> = { meeting: '#7DD3FC', battery: '#FDA4AF', email: '#C4B5FD', usage: '#FCD34D', agent: '#A78BFA' }
 
 // "agora", "há 5 min", "há 2 h", "ontem 14:30", "02/12 14:30"
 function whenLabel(at: number, now: Date) {
@@ -26,7 +26,7 @@ function whenLabel(at: number, now: Date) {
   return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${time}`
 }
 
-// Central de avisos: os últimos avisos do notch (reuniões, bateria baixa), do mais novo para o mais velho
+// Central de avisos: os últimos avisos do notch (reuniões, bateria, uso da IA, subagentes), do mais novo para o mais velho
 export function NoticesView({ notices, now, onJoinCall, onBack }: NoticesViewProps) {
   // Abriu a lista: o que está nela deixa de ser novo (sai o pontinho do sino)
   useEffect(() => {
@@ -62,7 +62,7 @@ export function NoticesView({ notices, now, onJoinCall, onBack }: NoticesViewPro
       <section className="card flex min-h-0 flex-1 flex-col py-2">
         {notices.length === 0 ? (
           <div className="grid flex-1 place-items-center px-6 text-center text-[11.5px] leading-snug text-white/40">
-            Nenhum aviso por enquanto. Reuniões que vão começar e bateria baixa dos acessórios aparecem aqui.
+            Nenhum aviso por enquanto. Reuniões, bateria baixa, uso da IA e subagentes aparecem aqui.
           </div>
         ) : (
           <ul className="notch-scroll -mr-1.5 min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-1.5">

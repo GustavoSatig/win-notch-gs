@@ -1,0 +1,42 @@
+import { Clock, Cpu, Gauge, Hourglass, ListOrdered, Music, Smile, Timer, Workflow } from 'lucide-react'
+import { OptionRow } from './option-row'
+import type { SettingsPageProps } from './settings-parts'
+import type { ClosedItems } from '../lib/settings'
+
+const CLOSED: { id: keyof ClosedItems; label: string; detail: string; icon: typeof Smile }[] = [
+  { id: 'mascot', label: 'Neko', detail: 'Mascote com o humor do Claude: óculos, fone, mouse e sombras das sessões (Modo Jogo mostra o controle)', icon: Smile },
+  { id: 'time', label: 'Hora', detail: 'Relógio', icon: Clock },
+  { id: 'seconds', label: 'Segundos', detail: 'Mostra 14:48:07 em vez de 14:48', icon: Timer },
+  { id: 'media', label: 'Música', detail: 'Capa do que está tocando', icon: Music },
+  { id: 'limit', label: 'Limite', detail: 'Ampulheta quando o limite do Claude acaba', icon: Hourglass },
+  { id: 'system', label: 'CPU e RAM', detail: 'Uso atual, atualizado a cada 3 s', icon: Cpu },
+  { id: 'queue', label: 'Fila', detail: 'Quantos prompts tem na fila', icon: ListOrdered },
+  { id: 'fps', label: 'FPS', detail: 'FPS ao vivo no Modo Jogo com o jogo em janela (em tela cheia: resumo ao sair)', icon: Gauge },
+  { id: 'usage', label: 'Uso da IA', detail: 'Barrinhas com o % usado das janelas de 5 h e da semana', icon: Gauge },
+  { id: 'agents', label: 'Agentes', detail: 'Uma bolinha por subagente do Claude rodando', icon: Workflow },
+]
+
+// Ajustes › Fechado: o que o notch fechado mostra
+export function SettingsClosed({ settings, onChange }: SettingsPageProps) {
+  const toggle = (id: keyof ClosedItems) => onChange({ ...settings, closed: { ...settings.closed, [id]: !settings.closed[id] } })
+
+  return (
+    <section className="card flex min-h-0 min-w-0 flex-1 flex-col gap-1 py-2.5">
+      <p className="px-1.5 text-[11.5px] font-semibold text-white/60">Notch fechado mostra</p>
+      <div className="grid min-h-0 flex-1 grid-flow-col grid-cols-2 grid-rows-5 content-around gap-x-3">
+        {CLOSED.map(({ id, label, detail, icon: Icon }) => (
+          <OptionRow
+            key={id}
+            compact
+            icon={<Icon size={15} />}
+            label={label}
+            detail={detail}
+            on={settings.closed[id]}
+            disabled={id === 'seconds' && !settings.closed.time}
+            onToggle={() => toggle(id)}
+          />
+        ))}
+      </div>
+    </section>
+  )
+}

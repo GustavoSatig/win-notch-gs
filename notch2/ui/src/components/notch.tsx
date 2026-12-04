@@ -6,7 +6,10 @@ import { ClockCard, MascotCard } from './side-cards'
 import { MediaCard } from './media-card'
 import { ClosedPill } from './closed-pill'
 import { HangingMascot } from './mascot'
-import { SettingsView } from './settings-view'
+import { SettingsView, type SettingsPage } from './settings-view'
+import { AgentsTab } from './agents-tab'
+import { UsageChip } from './usage-chip'
+import { UsagePeek } from './usage-peek'
 import { CalendarView } from './calendar-view'
 import type { DeviceActions } from './device-panel'
 import { NoteTab } from './note-tab'
@@ -19,7 +22,7 @@ import { QuickMenu } from './quick-menu'
 import { MeetingPeek } from './meeting-peek'
 import { NoticesView } from './notices-view'
 import type { PermissionDecision } from './permission-actions'
-import { MOODS } from '../lib/moods'
+import { NekoStyleContext, resolveMoodStyle } from '../lib/neko-style'
 import { formatLimitUntil, moodFor, questionPeekHeight, type PermissionRequest, type QuestionAnswers } from '../lib/claude'
 import { onHostMessage, send } from '../lib/bridge'
 import { useClock } from '../hooks/use-clock'
@@ -37,6 +40,10 @@ import { useAccessories } from '../hooks/use-accessories'
 import { useMeetingAlerts } from '../hooks/use-meeting-alerts'
 import { useNotices } from '../hooks/use-notices'
 import { useScreens } from '../hooks/use-screens'
+import { useUsage } from '../hooks/use-usage'
+import { useUsageAlerts } from '../hooks/use-usage-alerts'
+import { useAgents } from '../hooks/use-agents'
+import { useAgentNotices } from '../hooks/use-agent-notices'
 import { screenMenuLabel, screenMenuTitle } from '../lib/screens'
 import { describeLook, isNearLimit, nekoLook } from '../lib/neko'
 import { nextToday } from '../lib/ical'
@@ -44,15 +51,16 @@ import { nextForSession } from '../lib/queue'
 import type { MediaAction } from '../lib/media'
 
 // Modos do notch: escondido (exibição dinâmica) | fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" |
-// reunião daqui a pouco | item da fila mandado sozinho | foco acabou | bateria baixa de um acessório | resumo da partida | menu do botão direito | painel aberto
-type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'battery' | 'summary' | 'menu' | 'open'
-// Abas do painel aberto: Agora (Claude, mídia, relógio) | Fila (prompts para depois) | Note (controles e sistema) | Apps (busca, fixados, janelas)
-type Tab = 'now' | 'queue' | 'device' | 'apps'
+// reunião daqui a pouco | item da fila mandado sozinho | foco acabou | bateria baixa de um acessório | uso da IA alto | resumo da partida | menu do botão direito | painel aberto
+type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'battery' | 'usage' | 'summary' | 'menu' | 'open'
+// Abas do painel aberto: Agora (Claude, mídia, relógio) | Fila (prompts para depois) | Note (controles e sistema) | Apps (busca, fixados, janelas) | Agentes (subagentes; só com algum)
+type Tab = 'now' | 'queue' | 'device' | 'apps' | 'agents'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'now', label: 'Agora' },
   { id: 'queue', label: 'Fila' },
   { id: 'device', label: 'Note' },
   { id: 'apps', label: 'Apps' },
+  { id: 'agents', label: 'Agentes' },
 ]
 
 // Tamanhos em px de CSS (o host converte para pixels físicos com a escala de DPI)
@@ -67,6 +75,7 @@ const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   sent: { w: 520, h: 54, r: 22 },
   focus: { w: 400, h: 54, r: 22 },
   battery: { w: 470, h: 54, r: 22 },
+  usage: { w: 520, h: 54, r: 22 },
   summary: { w: 540, h: 58, r: 22 },
   menu: { w: 560, h: 54, r: 22 }, // com "Voltar pro centro": MENU_MOVED_W
   open: { w: 760, h: 310, r: 30 },
@@ -123,6 +132,8 @@ export function Notch() {
   const [open, setOpen] = useState(false)
   const [menu, setMenu] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Página aberta nos Ajustes; key muda a cada abertura para a página pedida valer mesmo com os Ajustes já abertos
+  const [settingsPage, setSettingsPage] = useState<{ page: SettingsPage; key: number }>({ page: 'general', key: 0 })
   const [calendarOpen, setCalendarOpen] = useState(false)
   const [noticesOpen, setNoticesOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('now')
@@ -163,6 +174,13 @@ export function Notch() {
   const { focus, start: startFocus, stop: stopFocus } = useFocusTimer(onFocusDone)
 
   // Fecha painel, menu e Ajustes juntos
+  const openSettings = useCallback((page: SettingsPage = 'general') => {
+    setSettingsPage((prev) => ({ page, key: prev.key + 1 }))
+    setNoticesOpen(false)
+    setCalendarOpen(false)
+    setSettingsOpen(true)
+  }, [])
+
   const closePanel = useCallback(() => {
     setOpen(false)
     setMenu(false)
@@ -174,7 +192,9 @@ export function Notch() {
   const { sessions, requests: allRequests, limit, usage, tick } = useClaude(showDone)
   const requests = allRequests.filter((r) => !answered.has(r.id))
   const doneSession = donePeek ? sessions.find((s) => s.id === donePeek && s.state === 'done') : undefined
-  const mood = moodFor(sessions, requests, tick, limit, isNearLimit(usage))
+  const { settings, save: saveSettings } = useNotchSettings()
+  const mood = moodFor(sessions, requests, tick, limit, isNearLimit(usage), settings.neko)
+  const moodStyle = resolveMoodStyle(mood, settings.neko)
   const limitLabel = limit ? formatLimitUntil(limit, tick) || 'limite' : ''
   const clock = useClock()
   const { state: agenda, between: agendaBetween, actions: agendaActions } = useAgenda()
@@ -193,7 +213,10 @@ export function Notch() {
     if (open && tab === 'device') refreshBattery()
   }, [open, tab, refreshBattery])
   const game = useGameMode()
-  const { settings, save: saveSettings } = useNotchSettings()
+  const usageState = useUsage()
+  const agentGroups = useAgents()
+  useAgentNotices(agentGroups, sessions)
+  const { alert: usageAlert, dismiss: dismissUsage } = useUsageAlerts(usageState.sources, settings.usageAlerts, game)
   const { alert: meetingAlert, dismiss: dismissMeeting } = useMeetingAlerts(agendaBetween, settings.meetingAlerts, game)
   const { notices, unread } = useNotices()
   const miniSystem = useMiniSystem()
@@ -235,10 +258,16 @@ export function Notch() {
               ? 'focus'
               : batteryAlert
                 ? 'battery'
+                : usageAlert
+                ? 'usage'
                 : summary
                 ? 'summary'
                 : idleMode
   const closedW = Math.max(CLOSED_MIN_W, pillW)
+  // Aba Agentes só existe com algum subagente; se sumiram com ela aberta, volta para Agora
+  const hasAgents = agentGroups.some((g) => g.agents.length > 0)
+  const tabs = TABS.filter((t) => t.id !== 'agents' || hasAgents)
+  const activeTab: Tab = tabs.some((t) => t.id === tab) ? tab : 'now'
   // Altura do aviso de pergunta: a medida pelo próprio aviso (estimativa até medir), com teto
   const [questionMeasured, setQuestionMeasured] = useState(0)
   const questionH = asking ? Math.min(QUESTION_MAX_H, questionMeasured || questionPeekHeight(asking)) : 0
@@ -420,6 +449,7 @@ export function Notch() {
   )
 
   return (
+    <NekoStyleContext.Provider value={settings.neko}>
     <motion.div
       className="fixed -translate-x-1/2 select-none"
       style={{ paddingInline: SHOULDER, ...(up ? { bottom: GLOW_MARGIN } : { top: floating ? GLOW_MARGIN : 0 }) }}
@@ -447,7 +477,8 @@ export function Notch() {
         data-open={open}
         data-hidden={mode === 'hidden'}
         data-floating={floating}
-        style={{ '--mood': MOODS[mood].color } as CSSProperties}
+        data-glow={moodStyle.glow}
+        style={{ '--mood': moodStyle.color } as CSSProperties}
         initial={false}
         animate={{
           width: size.w,
@@ -497,6 +528,8 @@ export function Notch() {
                   system={miniSystem}
                   fps={fps}
                   queueCount={queue.length}
+                  usage={usageState.sources}
+                  agents={agentGroups}
                   focus={focus}
                   onWidth={setPillW}
                 />
@@ -529,7 +562,7 @@ export function Notch() {
                     openPanel()
                   }}
                   onSettings={() => {
-                    setSettingsOpen(true)
+                    openSettings()
                     openPanel()
                   }}
                   onCenter={
@@ -588,12 +621,13 @@ export function Notch() {
               )}
               {mode === 'meeting' && meetingAlert && <MeetingPeek alert={meetingAlert} onJoin={agendaActions.joinCall} onClose={dismissMeeting} />}
               {mode === 'battery' && batteryAlert && <BatteryPeek device={batteryAlert} onClose={dismissBattery} />}
+              {mode === 'usage' && usageAlert && <UsagePeek alert={usageAlert} onClose={dismissUsage} />}
               {mode === 'summary' && summary && <GameSummaryPeek summary={summary} onClose={clearSummary} />}
               {mode === 'open' && (
                 <div className="flex h-full flex-col px-5 pt-3 pb-4">
                   <header className="mb-3 flex items-center justify-between">
                     <nav className="flex gap-1 rounded-full bg-white/[0.05] p-0.5">
-                      {TABS.map((t) => (
+                      {tabs.map((t) => (
                         <button
                           key={t.id}
                           type="button"
@@ -604,7 +638,7 @@ export function Notch() {
                             setNoticesOpen(false)
                           }}
                           className={`h-6 rounded-full px-3 text-[12px] font-semibold transition ${
-                            tab === t.id && !settingsOpen && !noticesOpen ? 'bg-white/[0.14] text-white' : 'text-white/45 hover:text-white/80'
+                            activeTab === t.id && !settingsOpen && !noticesOpen ? 'bg-white/[0.14] text-white' : 'text-white/45 hover:text-white/80'
                           }`}
                         >
                           {t.label}
@@ -613,6 +647,7 @@ export function Notch() {
                       ))}
                     </nav>
                     <span className="flex-1" />
+                    <UsageChip variant="header" sources={usageState.sources} onClick={() => openSettings('usage')} />
                     <button
                       type="button"
                       title="Avisos"
@@ -637,12 +672,14 @@ export function Notch() {
                   {noticesOpen ? (
                     <NoticesView notices={notices} now={clock} onJoinCall={agendaActions.joinCall} onBack={() => setNoticesOpen(false)} />
                   ) : settingsOpen ? (
-                    <SettingsView settings={settings} onChange={saveSettings} onBack={() => setSettingsOpen(false)} />
-                  ) : tab === 'queue' ? (
+                    <SettingsView key={settingsPage.key} settings={settings} onChange={saveSettings} onBack={() => setSettingsOpen(false)} initialPage={settingsPage.page} usage={usageState} />
+                  ) : activeTab === 'queue' ? (
                     <QueueTab items={queue} targets={queueTargetList} actions={queueActions} project={latestProject} autoSend={settings.autoQueue} onTyping={setTyping} />
-                  ) : tab === 'apps' ? (
+                  ) : activeTab === 'apps' ? (
                     <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} />
-                  ) : tab === 'device' ? (
+                  ) : activeTab === 'agents' ? (
+                    <AgentsTab groups={agentGroups} sessions={sessions} now={now} onFocus={focusProject} />
+                  ) : activeTab === 'device' ? (
                     <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} />
                   ) : calendarOpen ? (
                     <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} onTyping={setTyping} />
@@ -667,5 +704,6 @@ export function Notch() {
         </div>
       </motion.div>
     </motion.div>
+    </NekoStyleContext.Provider>
   )
 }

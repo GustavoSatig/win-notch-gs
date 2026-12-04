@@ -1567,10 +1567,11 @@ function Save-GameConfig($msg) {
 . (Join-Path $PSScriptRoot 'background.ps1')
 
 # ---------- AJUSTES DO NOTCH ----------
-# Seção "notch" do config.json: tamanho (P/M/G), exibição (fixo/dinamico) e o que aparece no notch fechado
+# Seção "notch" do config.json: tamanho (P/M/G), exibição (fixo/dinamico), o que aparece no notch fechado, avisos de uso da IA e Neko
+. (Join-Path $PSScriptRoot 'settings-extra.ps1')   # conversões puras de avisosUso e neko
 $ZOOM = @{ P = 0.85; M = 1.0; G = 1.15 }
-$CLOSED_ITEMS = 'mascote', 'hora', 'segundos', 'musica', 'limite', 'sistema', 'fila', 'fps'
-$CLOSED_UI = @{ mascote = 'mascot'; hora = 'time'; segundos = 'seconds'; musica = 'media'; limite = 'limit'; sistema = 'system'; fila = 'queue'; fps = 'fps' }
+$CLOSED_ITEMS = 'mascote', 'hora', 'segundos', 'musica', 'limite', 'sistema', 'fila', 'fps', 'uso', 'agentes'
+$CLOSED_UI = @{ mascote = 'mascot'; hora = 'time'; segundos = 'seconds'; musica = 'media'; limite = 'limit'; sistema = 'system'; fila = 'queue'; fps = 'fps'; uso = 'usage'; agentes = 'agents' }
 $FOCUS_MINUTES = 25, 50   # durações do timer de foco
 $script:notchSettings = $null
 
@@ -1594,6 +1595,8 @@ function Get-NotchSettings {
         desktopClique = [bool]$cfg.desktopClique   # responder a pergunta do Claude Desktop clicando no app (padrão: desligado)
         reunioes = $(if ($null -eq $cfg.reunioes) { $true } else { [bool]$cfg.reunioes })   # aviso 10 e 2 min antes dos eventos da agenda
         filaAuto = $(if ($null -eq $cfg.filaAuto) { $true } else { [bool]$cfg.filaAuto })   # hook Stop pergunta se roda o próximo item da sessão
+        avisosUso = ConvertTo-UsageAlerts $cfg.avisosUso   # avisos do uso da IA: ligado e níveis (%)
+        neko     = ConvertTo-NekoSettings $cfg.neko        # brilho geral e, por humor: ligado, cor e brilho
     }
     # posicao: centro x e topo em fração da tela (0 a 1: vale em qualquer monitor) e se é ilha flutuante; sem ela = centralizado no topo
     $p = $cfg.posicao
@@ -1623,6 +1626,8 @@ function Send-NotchSettings {
         desktopClick = [bool]$s.desktopClique
         meetingAlerts = [bool]$s.reunioes
         autoQueue    = [bool]$s.filaAuto
+        usageAlerts  = ConvertTo-UiUsageAlerts $s.avisosUso
+        neko         = ConvertTo-UiNeko $s.neko
     }
 }
 
@@ -1772,6 +1777,8 @@ function Save-NotchSettings($msg) {
         desktopClique = [bool]$msg.desktopClick
         reunioes = [bool]$msg.meetingAlerts
         filaAuto = [bool]$msg.autoQueue
+        avisosUso = ConvertFrom-UiUsageAlerts $msg
+        neko     = ConvertFrom-UiNeko $msg
     }
     if ($place) { $script:notchSettings.posicao = $place }
     if ($screenPlaces) { $script:notchSettings.telas = $screenPlaces }
@@ -2059,6 +2066,8 @@ function Add-PromptQueueFromClipboard([string]$session) {
 
 # Destino por item e oferta do próximo item no hook Stop
 . (Join-Path $PSScriptRoot 'queue-dispatch.ps1')
+. (Join-Path $PSScriptRoot 'usage.ps1')    # uso da IA e status line do Claude Code
+. (Join-Path $PSScriptRoot 'agents.ps1')   # subagentes do Claude Code
 
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
 #                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | powerMode | launch | kbLayout
@@ -2069,10 +2078,11 @@ function Add-PromptQueueFromClipboard([string]$session) {
 #                                battery | barPlace | taskbarKey | screenMove
 #                                bgWatch | bgStartup | bgKill
 #                                btWatch | btLink | dockerCheck | dockerWatch | dockerAction | dockerLogs | dockerOpen
+#                                usageStatus | usageInstall
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
-        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Start-DesktopQuestions; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
+        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Start-DesktopQuestions; Start-UsageWatch; Start-AgentsWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
@@ -2097,6 +2107,7 @@ function Invoke-UiMessage($json) {
         'battery'       { Request-Battery }
         { $_ -in 'appIcons', 'appLaunch', 'windowFocus', 'appPin' } { Invoke-AppsAction $msg }
         { $_ -in 'btWatch', 'btLink' } { Invoke-BluetoothAction $msg }
+        { $_ -in 'usageStatus', 'usageInstall' } { Invoke-UsageAction $msg }
         { $_ -in 'dockerCheck', 'dockerWatch', 'dockerAction', 'dockerLogs', 'dockerOpen' } { Invoke-DockerAction $msg }
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
         'gameConfig'  { Send-GameConfig }
@@ -2174,7 +2185,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions
+    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-AgentsWatch
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch, $script:reopenWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     Stop-QueueDispatch

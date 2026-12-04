@@ -1,7 +1,7 @@
 // Central de avisos: um formato único para o que o notch avisa (reunião, bateria baixa e, depois, e-mail),
 // com a lista dos últimos guardada no localStorage do WebView2 (sobrevive ao notch reiniciar)
 
-export type NoticeSource = 'meeting' | 'battery' | 'email'
+export type NoticeSource = 'meeting' | 'battery' | 'email' | 'usage' | 'agent'
 export type NoticePriority = 'normal' | 'high'
 
 /** Ações são dados (não funções) para poderem ser guardadas; quem executa é a tela */

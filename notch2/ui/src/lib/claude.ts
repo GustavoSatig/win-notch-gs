@@ -1,4 +1,5 @@
 import type { Mood } from './moods'
+import type { NekoSettings } from './settings'
 
 // Formato gravado pelo notch\claude\hook.js (chaves em português, compatível com o notch v0.6)
 export interface RawSession {
@@ -218,7 +219,9 @@ export function formatLimitUntil(limit: ClaudeLimit, now = Date.now()) {
 }
 
 // Humor do Neko a partir das sessões (pedido de permissão > sem limite > perto do limite > trabalhando > acabou de terminar > parado)
-export function moodFor(sessions: ClaudeSession[], requests: PermissionRequest[], now = Date.now(), limit: ClaudeLimit | null = null, nearLimit = false): Mood {
+// neko: ajustes dos humores (Fase T; por enquanto ignorado)
+export function moodFor(sessions: ClaudeSession[], requests: PermissionRequest[], now = Date.now(), limit: ClaudeLimit | null = null, nearLimit = false, neko?: NekoSettings): Mood {
+  void neko
   if (requests.length || sessions.some((s) => s.state === 'waiting')) return 'waiting'
   if (limit) return 'limit'
   if (nearLimit) return 'tired'

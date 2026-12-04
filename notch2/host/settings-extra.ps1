@@ -1,4 +1,4 @@
-﻿# Ajustes do notch: avisos de uso da IA e Neko (funções puras: só convertem e validam, sem tocar no host)
+﻿# Ajustes do notch: avisos de uso da IA, Neko, abrir painel, dock e módulos (funções puras: só convertem e validam, sem tocar no host)
 # Config em português (config.json, seção notch); a interface fala inglês (ConvertTo-Ui* e ConvertFrom-Ui*)
 
 $USAGE_LEVELS_ALLOWED = 50, 75, 90, 95      # níveis (%) que o notch sabe avisar
@@ -108,4 +108,87 @@ function ConvertTo-UiNeko($neko) {
         $moods[$m] = @{ on = $h.ligado; color = $h.cor; glow = $h.brilho }
     }
     @{ glow = $clean.brilho; moods = $moods }
+}
+
+# ---------- Abrir painel, dock e módulos ----------
+# Config (pt) <-> interface (en). Valor inválido ou chave que falta = padrão; chave desconhecida é descartada
+
+$DOCK_FLAGS = 'apps', 'abertos', 'reservar', 'status', 'data'   # chaves liga/desliga do dock (pt)
+$DOCK_DEFAULTS = @{ apps = $false; abertos = $true; reservar = $true; status = $true; data = $true }
+$DOCK_FLAG_UI = @{ apps = 'apps'; abertos = 'openApps'; reservar = 'reserve'; status = 'status'; data = 'date' }
+$MODULE_KEYS = 'claude', 'desktop', 'midia', 'agenda', 'apps', 'acessorios', 'docker', 'agentes', 'uso', 'fila'   # módulos (pt)
+$MODULE_UI = @{ claude = 'claude'; desktop = 'claudeDesktop'; midia = 'media'; agenda = 'agenda'; apps = 'apps'; acessorios = 'accessories'; docker = 'docker'; agentes = 'agents'; uso = 'usage'; fila = 'queue' }
+
+# abrirPainel: 'passar' (ao parar o mouse) ou 'clicar'; qualquer outra coisa = passar
+function ConvertTo-OpenPanel($value) {
+    if ($value -is [string] -and $value -eq 'clicar') { return 'clicar' }
+    'passar'
+}
+
+# UI ('hover' | 'click') -> abrirPainel (pt); recebe a mensagem inteira (campo openPanel)
+function ConvertFrom-UiOpenPanel($msg) {
+    if ((Get-ExtraProp $msg 'openPanel') -eq 'click') { return 'clicar' }
+    'passar'
+}
+
+# abrirPainel (pt) -> UI
+function ConvertTo-UiOpenPanel($value) {
+    if ((ConvertTo-OpenPanel $value) -eq 'clicar') { return 'click' }
+    'hover'
+}
+
+# Config (pt) -> dock limpo: { apps; abertos; reservar; status; data; onde = 'barra' | 'sempre' }
+function ConvertTo-DockSettings($raw) {
+    $dock = [ordered]@{}
+    foreach ($k in $DOCK_FLAGS) { $dock[$k] = ConvertTo-ExtraBool (Get-ExtraProp $raw $k) $DOCK_DEFAULTS[$k] }
+    $where = Get-ExtraProp $raw 'onde'
+    $dock['onde'] = $(if ($where -is [string] -and $where -eq 'sempre') { 'sempre' } else { 'barra' })
+    $dock
+}
+
+# UI (en: { apps; openApps; reserve; status; date; where = 'bar' | 'always' }) -> dock (pt) validado; recebe a mensagem inteira (campo dock)
+function ConvertFrom-UiDock($msg) {
+    $ui = Get-ExtraProp $msg 'dock'
+    $asPt = [ordered]@{}
+    foreach ($k in $DOCK_FLAGS) { $asPt[$k] = Get-ExtraProp $ui $DOCK_FLAG_UI[$k] }
+    $asPt['onde'] = $(if ((Get-ExtraProp $ui 'where') -eq 'always') { 'sempre' } else { 'barra' })
+    ConvertTo-DockSettings $asPt
+}
+
+# dock (pt) -> UI (en)
+function ConvertTo-UiDock($dock) {
+    $clean = ConvertTo-DockSettings $dock
+    $ui = @{}
+    foreach ($k in $DOCK_FLAGS) { $ui[$DOCK_FLAG_UI[$k]] = $clean[$k] }
+    $ui['where'] = $(if ($clean.onde -eq 'sempre') { 'always' } else { 'bar' })
+    $ui
+}
+
+# Config (pt) -> módulos limpos: todos os conhecidos, ligados por padrão
+function ConvertTo-ModuleSettings($raw) {
+    $modules = [ordered]@{}
+    foreach ($k in $MODULE_KEYS) { $modules[$k] = ConvertTo-ExtraBool (Get-ExtraProp $raw $k) $true }
+    $modules
+}
+
+# UI (en: { claude; claudeDesktop; media; ... }) -> módulos (pt) validados; recebe a mensagem inteira (campo modules)
+function ConvertFrom-UiModules($msg) {
+    $ui = Get-ExtraProp $msg 'modules'
+    $asPt = [ordered]@{}
+    foreach ($k in $MODULE_KEYS) { $asPt[$k] = Get-ExtraProp $ui $MODULE_UI[$k] }
+    ConvertTo-ModuleSettings $asPt
+}
+
+# módulos (pt) -> UI (en)
+function ConvertTo-UiModules($modules) {
+    $clean = ConvertTo-ModuleSettings $modules
+    $ui = @{}
+    foreach ($k in $MODULE_KEYS) { $ui[$MODULE_UI[$k]] = $clean[$k] }
+    $ui
+}
+
+# Modo dock: dock ligado e (na posição barra ou com onde = 'sempre')
+function Test-DockModeFor($dock, [bool]$isBarPlace) {
+    $clean = ConvertTo-DockSettings $dock
+    [bool]($clean.apps -and ($isBarPlace -or $clean.onde -eq 'sempre'))
 }

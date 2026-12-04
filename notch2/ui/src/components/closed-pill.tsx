@@ -37,10 +37,14 @@ interface ClosedPillProps {
   focus: FocusTimer | null
   /** largura (px) do conteúdo: o notch fechado fica do tamanho exato do que mostra */
   onWidth: (width: number) => void
+  /** notch fechado no modo dock (altura de 40) */
+  docked?: boolean
+  /** clique no chip de uso abre Ajustes › Uso da IA */
+  onUsageClick?: () => void
 }
 
 // Notch fechado: mascote (ou controle no Modo Jogo), chips e hora lado a lado, conforme os Ajustes
-export function ClosedPill({ items, mood, look, nekoHint, game, limit, limitLabel, playing, images, system, fps, queueCount, usage, agents, focus, onWidth }: ClosedPillProps) {
+export function ClosedPill({ items, mood, look, nekoHint, game, limit, limitLabel, playing, images, system, fps, queueCount, usage, agents, focus, onWidth, docked, onUsageClick }: ClosedPillProps) {
   const contentRef = useRef<HTMLDivElement>(null)
 
   // Mede o conteúdo sempre que ele muda de tamanho (chip aparece, música começa...)
@@ -90,7 +94,7 @@ export function ClosedPill({ items, mood, look, nekoHint, game, limit, limitLabe
             </span>
           </span>
         )}
-        {items.usage && <UsageChip variant="pill" sources={usage} />}
+        {items.usage && <UsageChip variant="pill" sources={usage} docked={docked} onClick={onUsageClick} />}
         {items.limit && limitLabel && (
           <span
             className="flex items-center gap-1 rounded-full bg-red-400/15 px-1.5 py-[3px] text-[11px] font-semibold text-red-300 tabular-nums"

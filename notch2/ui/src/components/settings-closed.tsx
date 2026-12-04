@@ -31,6 +31,7 @@ export function SettingsClosed({ settings, onChange }: SettingsPageProps) {
             icon={<Icon size={15} />}
             label={label}
             detail={detail}
+            settingId={`closed.${id}`}
             on={settings.closed[id]}
             disabled={id === 'seconds' && !settings.closed.time}
             onToggle={() => toggle(id)}

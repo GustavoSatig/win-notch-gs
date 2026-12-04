@@ -44,6 +44,7 @@ export function SettingsNeko({ settings, onChange }: SettingsPageProps) {
             compact
             icon={<Sparkles size={15} />}
             label="Brilho em volta do notch"
+            settingId="neko.glow"
             detail="Liga ou desliga o brilho na cor do humor (cada humor pode ter o seu)"
             on={neko.glow}
             disabled={false}
@@ -54,6 +55,7 @@ export function SettingsNeko({ settings, onChange }: SettingsPageProps) {
           type="button"
           disabled={!changed}
           onClick={() => save(DEFAULT_NEKO)}
+          data-setting="neko.reset"
           className="mr-1.5 flex h-6.5 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.07] px-3 text-[11.5px] font-semibold text-white/75 transition enabled:hover:bg-white/[0.14] disabled:opacity-40"
         >
           <RotateCcw size={12} />
@@ -63,7 +65,7 @@ export function SettingsNeko({ settings, onChange }: SettingsPageProps) {
 
       <div className="grid min-h-0 flex-1 grid-cols-[280px_1fr] gap-3">
         {/* lista de humores */}
-        <div className="flex min-h-0 flex-col justify-between rounded-xl bg-white/[0.03] p-1">
+        <div data-setting="neko.moods" className="flex min-h-0 flex-col justify-between rounded-xl bg-white/[0.03] p-1">
           {MOOD_ORDER.map((id) => {
             const m = neko.moods[id]
             const s = resolveMoodStyle(id, neko)
@@ -122,7 +124,7 @@ export function SettingsNeko({ settings, onChange }: SettingsPageProps) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div data-setting="neko.color" className="flex items-center gap-2">
             <p className="w-[44px] shrink-0 text-[11.5px] font-semibold text-white/60">Cor</p>
             <div className="flex min-w-0 flex-1 items-center gap-1.5">
               {NEKO_SWATCHES.map((c) => {

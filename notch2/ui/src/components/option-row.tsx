@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { SettingId } from '../lib/settings-pages'
 
 interface OptionRowProps {
   icon: ReactNode
@@ -9,16 +10,19 @@ interface OptionRowProps {
   onToggle: () => void
   /** compacta: uma linha só, explicação no tooltip (listas que precisam caber sem rolar) */
   compact?: boolean
+  /** identificador do ajuste (a busca dos Ajustes rola até ele) */
+  settingId?: SettingId
 }
 
 // Linha de opção com chave liga/desliga (a linha inteira é clicável)
-export function OptionRow({ icon, label, detail, on, disabled, onToggle, compact = false }: OptionRowProps) {
+export function OptionRow({ icon, label, detail, on, disabled, onToggle, compact = false, settingId }: OptionRowProps) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
       disabled={disabled}
+      data-setting={settingId}
       onClick={onToggle}
       title={compact ? detail : undefined}
       className={`flex w-full items-center gap-2.5 rounded-xl px-1.5 text-left transition enabled:hover:bg-white/[0.05] disabled:opacity-45 ${compact ? 'py-[2px]' : 'py-1.5'}`}

@@ -14,7 +14,7 @@ $VERSION  = '0.4.0'
 $ROOT     = Split-Path $PSScriptRoot -Parent          # pasta notch2
 $LIB      = Join-Path $PSScriptRoot 'lib'              # DLLs do WebView2 SDK
 $DIST     = Join-Path $ROOT 'ui\dist'                  # interface buildada (npm run build)
-$DATA     = Join-Path $env:LOCALAPPDATA 'gustavo-notch'
+$DATA     = $(if ($env:NOTCH_DATA_DIR) { $env:NOTCH_DATA_DIR } else { Join-Path $env:LOCALAPPDATA 'gustavo-notch' })   # NOTCH_DATA_DIR: pasta de dados dos testes
 $LOG      = Join-Path $DATA 'notch2.log'
 $WINDOW_W = 900   # largura máxima que o notch ocupa aberto (DIPs)
 $WINDOW_H = 420   # altura máxima (DIPs)
@@ -1236,6 +1236,9 @@ function Connect-Wifi([string]$name) {
     $netSoon.Interval = [TimeSpan]::FromSeconds(3); $netSoon.Stop(); $netSoon.Start()
 }
 
+# Wi-Fi: buscar, conectar com senha e esquecer redes (wifi.ps1)
+. (Join-Path $PSScriptRoot 'wifi.ps1')
+
 # ---------- AGENDA ----------
 # Várias agendas pelo link iCal (Google, Outlook, iCloud...) e "Entrar na call": tudo em agenda.ps1
 . (Join-Path $PSScriptRoot 'agenda.ps1')
@@ -1594,6 +1597,9 @@ function Get-NotchSettings {
         filaAuto = $(if ($null -eq $cfg.filaAuto) { $true } else { [bool]$cfg.filaAuto })   # hook Stop pergunta se roda o próximo item da sessão
         avisosUso = ConvertTo-UsageAlerts $cfg.avisosUso   # avisos do uso da IA: ligado e níveis (%)
         neko     = ConvertTo-NekoSettings $cfg.neko        # brilho geral e, por humor: ligado, cor e brilho
+        abrirPainel = ConvertTo-OpenPanel $cfg.abrirPainel # 'passar' (ao parar o mouse) ou 'clicar'
+        dock     = ConvertTo-DockSettings $cfg.dock        # dock: apps, abertos, reservar espaço, status, data e onde
+        modulos  = ConvertTo-ModuleSettings $cfg.modulos   # partes do notch ligadas
     }
     # posicao: centro x e topo em fração da tela (0 a 1: vale em qualquer monitor) e se é ilha flutuante; sem ela = centralizado no topo
     $p = $cfg.posicao
@@ -1625,6 +1631,9 @@ function Send-NotchSettings {
         autoQueue    = [bool]$s.filaAuto
         usageAlerts  = ConvertTo-UiUsageAlerts $s.avisosUso
         neko         = ConvertTo-UiNeko $s.neko
+        openPanel    = ConvertTo-UiOpenPanel $s.abrirPainel
+        dock         = ConvertTo-UiDock $s.dock
+        modules      = ConvertTo-UiModules $s.modulos
     }
 }
 
@@ -1645,15 +1654,30 @@ function Set-NotchZoom([string]$size) {
 $SNAP_Y = 60         # notch solto a menos disso do topo (DIPs) gruda no topo
 $CENTER_SNAP = 24    # no topo, a menos disso do centro (DIPs) volta a ser "centralizado"
 $EDGE_MARGIN = 90    # o centro do notch fica a pelo menos isso da borda (DIPs, antes do zoom)
-$ISLAND_TOP = 30     # na ilha, o notch fica 30 px de CSS abaixo do topo da janela (espaço do brilho; igual ao GLOW_MARGIN da interface)
-$PILL_HALF_H = 17    # metade da altura do notch fechado (px de CSS): o cursor fica no meio dele ao arrastar
+$ISLAND_TOP = 30     # na ilha, o notch fica 30 px de CSS afastado da borda da janela (espaço do brilho; igual ao GLOW_MARGIN da interface)
+$PILL_H = 34         # altura do notch fechado (px de CSS); o cursor fica no meio dele ao arrastar
+$DOCK_EDGE_GAP = 6   # modo dock: folga até a borda da tela (px de CSS)
+$DOCK_PILL_H = 40    # modo dock: altura do notch fechado (px de CSS; igual ao DOCK_H da interface)
+$script:edgeGap = $ISLAND_TOP   # folga em uso agora (muda com o modo dock)
+$script:pillH = $PILL_H         # altura do notch fechado em uso agora (muda com o modo dock)
 $script:place = @{ x = $null; y = 0; floating = $false }   # x = $null: centralizado
 $script:dragging = $false
 $script:placeSent = ''
 
+# Modo dock: dock ligado e na posição barra (ou com onde = 'sempre'). A interface usa a mesma regra (isDockMode)
+function Test-DockMode { Test-DockModeFor $script:notchSettings.dock (Test-NotchBarPlace) }
+
+# Folga e altura do notch conforme o modo dock (usadas por Move-NotchTo e mandadas à interface)
+function Update-DockMetrics {
+    if (Test-DockMode) { $script:edgeGap = $DOCK_EDGE_GAP; $script:pillH = $DOCK_PILL_H }
+    else { $script:edgeGap = $ISLAND_TOP; $script:pillH = $PILL_H }
+}
+
 # Põe o notch com o centro em $cx e o topo em $top (DIPs da tela atual: pixels / escala dela), dentro da tela atual
 function Move-NotchTo([double]$cx, [double]$top, [bool]$floating) {
+    Update-DockMetrics
     $z = $script:zoomFactor
+    $gapPx = $script:edgeGap * $z
     $m = Get-ActiveMonitor
     $screenL = $m.left; $screenR = $m.left + $m.width; $screenT = $m.top
     $bottom = $m.bottom
@@ -1665,15 +1689,15 @@ function Move-NotchTo([double]$cx, [double]$top, [bool]$floating) {
     $y = $screenT
     if ($floating) {
         # Metade de baixo da tela: o painel abre para cima (notch no pé da janela)
-        $pillH = 2 * $PILL_HALF_H * $z
-        $up = ($top + $pillH / 2) -gt (($screenT + $bottom) / 2)
+        $pillPx = $script:pillH * $z
+        $up = ($top + $pillPx / 2) -gt (($screenT + $bottom) / 2)
         if ($up) {
-            $top = [math]::Min($top, $bottom - $pillH - $ISLAND_TOP * $z)
-            $winTop = [math]::Max($screenT, $top + $pillH + $ISLAND_TOP * $z - $win.Height)
-            $y = $winTop + $win.Height - $pillH - $ISLAND_TOP * $z
+            $top = [math]::Min($top, $bottom - $pillPx - $gapPx)
+            $winTop = [math]::Max($screenT, $top + $pillPx + $gapPx - $win.Height)
+            $y = $winTop + $win.Height - $pillPx - $gapPx
         } else {
-            $winTop = [math]::Max($screenT, [math]::Min($bottom - $win.Height, $top - $ISLAND_TOP * $z))
-            $y = $winTop + $ISLAND_TOP * $z
+            $winTop = [math]::Max($screenT, [math]::Min($bottom - $win.Height, $top - $gapPx))
+            $y = $winTop + $gapPx
         }
     }
     if ($script:hwnd -eq [IntPtr]::Zero) { $win.Left = $left; $win.Top = $winTop }
@@ -1686,8 +1710,8 @@ function Move-NotchTo([double]$cx, [double]$top, [bool]$floating) {
 # Conta para a interface onde o notch está (só quando muda)
 function Send-Placement([switch]$Force) {
     $p = $script:notchSettings.posicao
-    $msg = @{ type = 'placement'; dx = [int]$script:placeDx; floating = [bool]$script:place.floating; up = [bool]$script:place.up; dragging = $script:dragging; moved = [bool]$p; bar = (Test-NotchBarPlace) }
-    $key = "$($msg.dx)|$($msg.floating)|$($msg.up)|$($msg.dragging)|$($msg.moved)|$($msg.bar)"
+    $msg = @{ type = 'placement'; dx = [int]$script:placeDx; floating = [bool]$script:place.floating; up = [bool]$script:place.up; dragging = $script:dragging; moved = [bool]$p; bar = (Test-NotchBarPlace); edgeGap = [int]$script:edgeGap }
+    $key = "$($msg.dx)|$($msg.floating)|$($msg.up)|$($msg.dragging)|$($msg.moved)|$($msg.bar)|$($msg.edgeGap)"
     if ($Force -or $key -ne $script:placeSent) { $script:placeSent = $key; Send-ToUi $msg }
 }
 
@@ -1708,7 +1732,7 @@ $dragTimer.Add_Tick({
         $c = [Notch2.Native]::Cursor()
         Select-MonitorAt $c[0] $c[1]   # passou para outra tela: o notch vai junto
         $x = $c[0] / $script:monitor.scale
-        $top = $c[1] / $script:monitor.scale - $PILL_HALF_H * $script:zoomFactor
+        $top = $c[1] / $script:monitor.scale - $script:pillH / 2 * $script:zoomFactor
         Move-NotchTo $x $top (($top - $script:monitor.top) -ge $SNAP_Y)
         if (-not [Notch2.Native]::PrimaryButtonDown()) { Stop-NotchDrag }
     } catch { Write-NotchLog "Arrastar: $_"; Stop-NotchDrag }
@@ -1776,6 +1800,9 @@ function Save-NotchSettings($msg) {
         filaAuto = [bool]$msg.autoQueue
         avisosUso = ConvertFrom-UiUsageAlerts $msg
         neko     = ConvertFrom-UiNeko $msg
+        abrirPainel = ConvertFrom-UiOpenPanel $msg
+        dock     = ConvertFrom-UiDock $msg
+        modulos  = ConvertFrom-UiModules $msg
     }
     if ($place) { $script:notchSettings.posicao = $place }
     if ($screenPlaces) { $script:notchSettings.telas = $screenPlaces }
@@ -1842,6 +1869,7 @@ function Update-ScreenState {
 
 . (Join-Path $PSScriptRoot 'taskbar.ps1')   # barra do Windows: esconder, faixa de proteção, posição "barra" e atalhos
 . (Join-Path $PSScriptRoot 'monitors.ps1')  # telas: posição por tela, mover para outra tela, tela cheia por tela
+. (Join-Path $PSScriptRoot 'dock.ps1')      # dock: janelas abertas, fixados, status e reserva de espaço na base
 
 # ---------- FPS ----------
 # Medidor por eventos do Windows (fps.cs). Só fica ligado quando precisa:
@@ -2065,6 +2093,9 @@ function Add-PromptQueueFromClipboard([string]$session) {
 . (Join-Path $PSScriptRoot 'queue-dispatch.ps1')
 . (Join-Path $PSScriptRoot 'usage.ps1')    # uso da IA e status line do Claude Code
 . (Join-Path $PSScriptRoot 'agents.ps1')   # subagentes do Claude Code
+. (Join-Path $PSScriptRoot 'capabilities.ps1')  # o que este host sabe fazer (mandado à interface no ready)
+. (Join-Path $PSScriptRoot 'integration.ps1')   # saúde da integração com o Claude Code (hooks, status line, terminal do VS Code)
+. (Join-Path $PSScriptRoot 'maintenance.ps1')   # Ajustes › Sobre: versão, atualizar, reiniciar, log
 
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
 #                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | powerMode | launch | kbLayout
@@ -2075,11 +2106,13 @@ function Add-PromptQueueFromClipboard([string]$session) {
 #                                battery | barPlace | taskbarKey | screenMove
 #                                bgWatch | bgStartup | bgKill
 #                                btWatch | btLink | dockerCheck | dockerWatch | dockerAction | dockerLogs | dockerOpen
-#                                usageStatus | usageInstall
+#                                usageStatus | usageInstall | dockerProject
+#                                claudeHealth | claudeFix | vscodeTerminal | dockWatch | dockClick | dockLaunch | dockWindow | dockPin
+#                                wifiScan | wifiJoin | wifiForget | maintenance
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
-        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Start-DesktopQuestions; Start-UsageWatch; Start-AgentsWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
+        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Start-DesktopQuestions; Start-UsageWatch; Start-AgentsWatch; Send-Capabilities; Start-Integration; Start-DockWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
@@ -2105,7 +2138,11 @@ function Invoke-UiMessage($json) {
         { $_ -in 'appIcons', 'appLaunch', 'windowFocus', 'appPin' } { Invoke-AppsAction $msg }
         { $_ -in 'btWatch', 'btLink' } { Invoke-BluetoothAction $msg }
         { $_ -in 'usageStatus', 'usageInstall' } { Invoke-UsageAction $msg }
-        { $_ -in 'dockerCheck', 'dockerWatch', 'dockerAction', 'dockerLogs', 'dockerOpen' } { Invoke-DockerAction $msg }
+        { $_ -in 'dockerCheck', 'dockerWatch', 'dockerAction', 'dockerLogs', 'dockerOpen', 'dockerProject' } { Invoke-DockerAction $msg }
+        { $_ -in 'claudeHealth', 'claudeFix', 'vscodeTerminal' } { Invoke-IntegrationAction $msg }
+        { $_ -in 'dockWatch', 'dockClick', 'dockLaunch', 'dockWindow', 'dockPin' } { Invoke-DockAction $msg }
+        { $_ -in 'wifiScan', 'wifiJoin', 'wifiForget' } { Invoke-WifiAction $msg }
+        'maintenance' { Invoke-MaintenanceAction $msg }
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
         'gameConfig'  { Send-GameConfig }
         'gameConfigSave' { Save-GameConfig $msg; Send-GameConfig }
@@ -2182,7 +2219,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-AgentsWatch
+    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch, $script:reopenWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     Stop-QueueDispatch

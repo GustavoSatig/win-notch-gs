@@ -5,7 +5,10 @@ interface UsageChipProps {
   sources: UsageSource[]
   /** pill: no notch fechado; header: no cabeçalho do painel aberto */
   variant: 'pill' | 'header'
+  /** clique abre Ajustes › Uso da IA */
   onClick?: () => void
+  /** notch fechado no modo dock (altura de 40) */
+  docked?: boolean
 }
 
 const MAX_BARS = 2 // 5 h em cima, semana embaixo

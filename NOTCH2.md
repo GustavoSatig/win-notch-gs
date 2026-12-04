@@ -260,6 +260,11 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - S: status line instalada; **no painel do VS Code ela não roda** (sem leitura). No painel o uso só chega com uma sessão no terminal. Sem outra fonte documentada (doc: statusline, vs-code, monitoring, hooks)
 - Plano completo e Linux (Tauri + WebKitGTK + layer-shell; FACEIT/Gamers Club não rodam no Linux): no relatório do planejador; sugestões pendentes: saúde da integração do Claude, alerta de contexto do orquestrador, portabilidade, resumo da onda
 
+## Status (04/12/2026) — AA a AJ: usabilidade, notch como barra, instalador e preparo pro Linux (em andamento)
+- Ondas: AA (base) → AE/AF (dock), AB (saúde do Claude + uso sem leitura), AG (Wi-Fi completo + Docker por compose), AC (`Notch.cmd` instalar/atualizar/desinstalar + vigia + interface no Releases), AD (busca nos Ajustes), AH (polimento) → AI (Linux: transporte, contratos, capacidades, módulos) → AJ (host em camadas)
+- Decisões: barra liga por 1 clique e reserva espaço; dinâmico na base = só o Neko; liberado ligar `claudeCode.useTerminal`, `git pull` pelo Sobre, senha de Wi-Fi no notch e vigia
+- AA ✅: Ajustes com coluna lateral (Geral · Barra · Fechado · Claude · Neko · Uso da IA · Módulos · Sobre), engrenagem no cabeçalho (⏻ foi pro menu e Sobre), opção "Painel: passar/clicar", config `abrirPainel`/`dock`/`modulos`, contratos e encaixes das fases seguintes, `NOTCH_DATA_DIR`
+
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
 Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit.
 

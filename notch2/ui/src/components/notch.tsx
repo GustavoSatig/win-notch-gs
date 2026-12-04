@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Bell, Power } from 'lucide-react'
+import { Bell, Settings } from 'lucide-react'
 import { ClaudeCard } from './claude-card'
 import { ClockCard, MascotCard } from './side-cards'
 import { MediaCard } from './media-card'
 import { ClosedPill } from './closed-pill'
 import { HangingMascot } from './mascot'
-import { SettingsView, type SettingsPage } from './settings-view'
+import { SettingsView } from './settings-view'
+import { DockBar } from './dock-bar'
 import { AgentsTab } from './agents-tab'
 import { UsageChip } from './usage-chip'
 import { UsagePeek } from './usage-peek'
@@ -44,6 +45,10 @@ import { useUsage } from '../hooks/use-usage'
 import { useUsageAlerts } from '../hooks/use-usage-alerts'
 import { useAgents } from '../hooks/use-agents'
 import { useAgentNotices } from '../hooks/use-agent-notices'
+import { useDock } from '../hooks/use-dock'
+import { CapabilitiesContext, useCapabilities } from '../hooks/use-capabilities'
+import type { SettingsPage } from '../lib/settings-pages'
+import { isDockMode } from '../lib/settings'
 import { screenMenuLabel, screenMenuTitle } from '../lib/screens'
 import { claudeUsage, describeLook, isNearLimit, nekoLook } from '../lib/neko'
 import { nextToday } from '../lib/ical'
@@ -51,8 +56,9 @@ import { nextForSession } from '../lib/queue'
 import type { MediaAction } from '../lib/media'
 
 // Modos do notch: escondido (exibição dinâmica) | fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" |
-// reunião daqui a pouco | item da fila mandado sozinho | foco acabou | bateria baixa de um acessório | uso da IA alto | resumo da partida | menu do botão direito | painel aberto
-type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'battery' | 'usage' | 'summary' | 'menu' | 'open'
+// reunião daqui a pouco | item da fila mandado sozinho | foco acabou | bateria baixa de um acessório | uso da IA alto | resumo da partida | menu do botão direito |
+// menu de um app do dock | painel aberto
+type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'battery' | 'usage' | 'summary' | 'menu' | 'appMenu' | 'open'
 // Abas do painel aberto: Agora (Claude, mídia, relógio) | Fila (prompts para depois) | Note (controles e sistema) | Apps (busca, fixados, janelas) | Agentes (subagentes; só com algum)
 type Tab = 'now' | 'queue' | 'device' | 'apps' | 'agents'
 const TABS: { id: Tab; label: string }[] = [
@@ -77,15 +83,18 @@ const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   battery: { w: 470, h: 54, r: 22 },
   usage: { w: 520, h: 54, r: 22 },
   summary: { w: 540, h: 58, r: 22 },
-  menu: { w: 560, h: 54, r: 22 }, // com "Voltar pro centro": MENU_MOVED_W
+  menu: { w: 522, h: 54, r: 22 }, // com "Voltar pro centro": MENU_MOVED_W
+  appMenu: { w: 320, h: 240, r: 22 }, // menu do botão direito num app do dock (altura real: pelo conteúdo)
   open: { w: 760, h: 310, r: 30 },
 }
-const MENU_MOVED_W = 720
+const MENU_MOVED_W = 682
 const MENU_BAR_W = 120 // item "Colocar como barra" (some quando já está na posição barra)
 const MENU_SCREEN_W = 120 // item "Outra tela" (só com mais de uma tela)
 const MENU_ICON_W = 38 // "Voltar pro centro" e "Colocar como barra" só com ícone (com mais de uma tela)
 const DONE_NEXT_W = 640
 const CLOSED_MIN_W = 64
+const DOCK_H = 40 // altura do notch fechado no modo dock
+const DOCK_R = 18
 const SHOULDER = 10 // curva invertida que "derrete" o notch na borda de cima da tela
 const GLOW_MARGIN = 30 // espaço do brilho em volta: entra na área clicável da janela (na ilha, também em cima)
 const DRAG_THRESHOLD = 6 // px que o cursor anda com o botão apertado até virar arrasto (menos que isso é clique)
@@ -115,10 +124,11 @@ function notchCenter(dx: number, w: number) {
 }
 
 // Avisa o host qual retângulo da janela é do notch: fora dele os cliques atravessam
-// (ilha abrindo para cima: o notch fica no pé da janela; tight: só o notch, sem a margem do brilho)
-function reportBounds(w: number, h: number, dx: number, floating: boolean, up: boolean, tight = false) {
+// (ilha abrindo para cima: o notch fica no pé da janela; tight: só o notch, sem a margem do brilho;
+// edge: folga entre o notch e a borda da janela do lado da tela, 30 normalmente e 6 no modo dock)
+function reportBounds(w: number, h: number, dx: number, floating: boolean, up: boolean, edge: number, tight = false) {
   const fullW = tight ? w : w + 2 * (SHOULDER + GLOW_MARGIN)
-  const fullH = tight ? h : h + (floating ? 2 : 1) * GLOW_MARGIN
+  const fullH = tight ? h : h + (floating ? GLOW_MARGIN + edge : GLOW_MARGIN)
   send({
     type: 'bounds',
     x: Math.round(notchCenter(dx, w) - fullW / 2),
@@ -223,6 +233,10 @@ export function Notch() {
   const miniSystem = useMiniSystem()
   const placement = usePlacement()
   const { dx, floating, up, dragging } = placement
+  const gap = placement.edgeGap ?? GLOW_MARGIN
+  const docked = isDockMode(placement, settings.dock)
+  const dock = useDock(docked)
+  const capabilities = useCapabilities()
   const screens = useScreens()
   const fps = useFps()
   const { summary, clear: clearSummary } = useGameSummary()
@@ -239,7 +253,7 @@ export function Notch() {
   // Pedido/pergunta do Claude tem prioridade sobre o menu (dá para responder sem fechar nada)
   // Exibição dinâmica: sem nada acontecendo (Claude parado ou sem limite, fora do Modo Jogo) o notch vira só o mascote pendurado
   const busy = game || Boolean(focus) || sessions.some((s) => s.state === 'working' || s.state === 'waiting')
-  const idleMode: Mode = settings.display === 'dynamic' && !busy && !floating && !dragging ? 'hidden' : 'closed'
+  const idleMode: Mode = settings.display === 'dynamic' && !busy && (!floating || docked) && !dragging ? 'hidden' : 'closed'
   const mode: Mode =
     menu && !requests.length
       ? 'menu'
@@ -276,17 +290,17 @@ export function Notch() {
     ? SIZES.menu.w + MENU_SCREEN_W + (placement.moved ? MENU_ICON_W : 0) + (placement.bar ? 0 : MENU_ICON_W)
     : (placement.moved ? MENU_MOVED_W : SIZES.menu.w) + (placement.bar ? 0 : MENU_BAR_W)
   const size = useMemo(() => {
-    if (mode === 'closed') return { ...SIZES.closed, w: closedW }
+    if (mode === 'closed') return docked ? { w: closedW, h: DOCK_H, r: DOCK_R } : { ...SIZES.closed, w: closedW }
     if (mode === 'question') return { ...SIZES.question, h: questionH }
     if (mode === 'menu') return { ...SIZES.menu, w: menuW }
     if (mode === 'done' && nextPrompt) return { ...SIZES.done, w: DONE_NEXT_W }
     return SIZES[mode]
-  }, [mode, closedW, questionH, menuW, nextPrompt])
+  }, [mode, closedW, questionH, menuW, nextPrompt, docked])
   const center = notchCenter(dx, size.w)
 
   useEffect(() => {
     send({ type: 'ready' })
-    reportBounds(SIZES.closed.w, SIZES.closed.h, 0, false, false)
+    reportBounds(SIZES.closed.w, SIZES.closed.h, 0, false, false, GLOW_MARGIN)
   }, [])
 
   // Pedido ou pergunta nova do Claude: som (o host só toca com "som" ligado e fora do Modo Jogo)
@@ -307,13 +321,13 @@ export function Notch() {
   // Também é refeita quando o notch muda de lugar ou de tamanho (P/M/G: o host trocou o zoom)
   useEffect(() => {
     const prev = lastSize.current
-    reportBounds(Math.max(prev.w, size.w), Math.max(prev.h, size.h), dx, floating, up)
+    reportBounds(Math.max(prev.w, size.w), Math.max(prev.h, size.h), dx, floating, up, gap)
     lastSize.current = size
     // Mascote pendurado: só ele recebe o mouse (o resto do topo fica livre para clicar no que estiver embaixo)
     if (mode !== 'hidden') return
-    const timer = window.setTimeout(() => reportBounds(size.w, size.h, dx, floating, up, true), HIDDEN_TIGHT_MS)
+    const timer = window.setTimeout(() => reportBounds(size.w, size.h, dx, floating, up, gap, true), HIDDEN_TIGHT_MS)
     return () => window.clearTimeout(timer)
-  }, [size, dx, floating, up, settings.size, mode])
+  }, [size, dx, floating, up, gap, settings.size, mode])
 
   // Arrastar: passou do limite com o botão apertado -> host segue o cursor até soltar
   useEffect(() => {
@@ -397,12 +411,14 @@ export function Notch() {
     openPanel()
   }, [openPanel])
 
+  // Com pedido de permissão ou pergunta na tela, o notch não abre o painel sozinho (dá para clicar nos botões)
+  // Avisos com botão também não: "terminou" com prompt na fila, foco acabou, resumo da partida
+  const canOpenPanel = !(mode === 'permission' || mode === 'question' || mode === 'menu' || mode === 'focus' || mode === 'summary' || mode === 'meeting' || (mode === 'done' && nextPrompt))
   const handleEnter = () => {
     window.clearTimeout(closeTimer.current)
-    if (dragging || drag.current?.started) return
-    // Com pedido de permissão ou pergunta na tela, passar o mouse não abre o painel (dá para clicar nos botões)
-    // Avisos com botão também não: "terminou" com prompt na fila, foco acabou, resumo da partida
-    if (mode === 'permission' || mode === 'question' || mode === 'menu' || mode === 'focus' || mode === 'summary' || mode === 'meeting' || (mode === 'done' && nextPrompt)) return
+    if (dragging || drag.current?.started || !canOpenPanel) return
+    // Abrir por clique: passar o mouse só acorda o Neko pendurado (exibição dinâmica)
+    if (settings.openPanel === 'click' && mode !== 'hidden') return
     openTimer.current = window.setTimeout(openPanel, mode === 'hidden' ? HIDDEN_WAKE_MS : OPEN_DELAY_MS)
   }
   const handleLeave = () => {
@@ -450,10 +466,11 @@ export function Notch() {
   )
 
   return (
+    <CapabilitiesContext.Provider value={capabilities}>
     <NekoStyleContext.Provider value={settings.neko}>
     <motion.div
       className="fixed -translate-x-1/2 select-none"
-      style={{ paddingInline: SHOULDER, ...(up ? { bottom: GLOW_MARGIN } : { top: floating ? GLOW_MARGIN : 0 }) }}
+      style={{ paddingInline: SHOULDER, ...(up ? { bottom: gap } : { top: floating ? gap : 0 }) }}
       initial={false}
       animate={{ left: center }}
       transition={dragging ? { duration: 0 } : spring}
@@ -463,6 +480,11 @@ export function Notch() {
       }}
       onPointerEnter={handleEnter}
       onPointerLeave={handleLeave}
+      onClick={(event) => {
+        // Abrir por clique: clicar no notch fora dos botões abre o painel
+        if (open || settings.openPanel !== 'click' || !canOpenPanel || (event.target as Element).closest(NO_DRAG)) return
+        openPanel()
+      }}
       onContextMenu={(event) => {
         // Botão direito: menu rápido (não fecha mais o notch direto)
         event.preventDefault()
@@ -490,7 +512,7 @@ export function Notch() {
           borderTopRightRadius: floating ? size.r : 0,
         }}
         transition={spring}
-        onAnimationComplete={() => reportBounds(lastSize.current.w, lastSize.current.h, dx, floating, up, mode === 'hidden')}
+        onAnimationComplete={() => reportBounds(lastSize.current.w, lastSize.current.h, dx, floating, up, gap, mode === 'hidden')}
       >
         <div className="notch-glow" />
         <div className="notch-shoulder notch-shoulder-left" style={{ width: SHOULDER, height: SHOULDER, left: -SHOULDER }} />
@@ -533,8 +555,14 @@ export function Notch() {
                   agents={agentGroups}
                   focus={focus}
                   onWidth={setPillW}
+                  docked={docked}
+                  onUsageClick={() => {
+                    openSettings('usage')
+                    openPanel()
+                  }}
                 />
               )}
+              {mode === 'closed' && docked && <DockBar dock={dock} />}
               {mode === 'permission' &&
                 (requests[0].queue ? (
                   <QueueAskPeek request={requests[0]} onAnswer={(yes) => decide(requests[0], yes ? 'permitir' : 'negar')} onOpen={openNow} />
@@ -594,7 +622,6 @@ export function Notch() {
                         }
                       : undefined
                   }
-                  onReload={() => window.location.reload()}
                   onQuit={() => send({ type: 'quit' })}
                 />
               )}
@@ -663,17 +690,22 @@ export function Notch() {
                     </button>
                     <button
                       type="button"
-                      title="Fechar o notch"
-                      onClick={() => send({ type: 'quit' })}
-                      className="grid size-7 place-items-center rounded-full text-white/50 transition hover:bg-white/10 hover:text-white"
+                      title="Ajustes (salvos na hora)"
+                      aria-label="Ajustes"
+                      aria-pressed={settingsOpen}
+                      onClick={() => {
+                        if (settingsOpen) setSettingsOpen(false)
+                        else openSettings()
+                      }}
+                      className={`grid size-7 place-items-center rounded-full transition hover:bg-white/10 hover:text-white ${settingsOpen ? 'bg-white/[0.14] text-white' : 'text-white/50'}`}
                     >
-                      <Power size={15} />
+                      <Settings size={15} />
                     </button>
                   </header>
                   {noticesOpen ? (
                     <NoticesView notices={notices} now={clock} onJoinCall={agendaActions.joinCall} onBack={() => setNoticesOpen(false)} />
                   ) : settingsOpen ? (
-                    <SettingsView key={settingsPage.key} settings={settings} onChange={saveSettings} onBack={() => setSettingsOpen(false)} initialPage={settingsPage.page} usage={usageState} />
+                    <SettingsView key={settingsPage.key} settings={settings} onChange={saveSettings} initialPage={settingsPage.page} usage={usageState} />
                   ) : activeTab === 'queue' ? (
                     <QueueTab items={queue} targets={queueTargetList} actions={queueActions} project={latestProject} autoSend={settings.autoQueue} onTyping={setTyping} />
                   ) : activeTab === 'apps' ? (
@@ -686,7 +718,7 @@ export function Notch() {
                     <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} onTyping={setTyping} />
                   ) : (
                     <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] grid-rows-[minmax(0,1fr)] gap-3">
-                      <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onAnswer={answer} onFocus={focusProject} limit={limit} agents={agentGroups} onAgents={() => setTab('agents')} />
+                      <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onAnswer={answer} onFocus={focusProject} limit={limit} agents={agentGroups} onAgents={() => setTab('agents')} onOpenSettings={openSettings} />
                       <div className="flex min-h-0 min-w-0 flex-col gap-3">
                         <div className="grid min-h-0 flex-1">
                           <MediaCard sessions={media} images={images} now={now} onAction={mediaAction} onFocus={focusMedia} />
@@ -706,5 +738,6 @@ export function Notch() {
       </motion.div>
     </motion.div>
     </NekoStyleContext.Provider>
+    </CapabilitiesContext.Provider>
   )
 }

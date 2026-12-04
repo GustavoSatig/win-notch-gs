@@ -47,7 +47,7 @@ export function SettingsUsage({ settings, onChange, usage }: SettingsPageProps &
     <div className="grid min-h-0 flex-1 grid-cols-2 gap-3">
       <section className="card flex min-h-0 min-w-0 flex-col gap-1.5 py-2.5">
         <p className="px-1.5 text-[11.5px] font-semibold text-white/60">Status line do Claude Code</p>
-        <div className="flex items-center gap-2.5 px-1.5">
+        <div data-setting="usage.statusLine" className="flex items-center gap-2.5 px-1.5">
           <span className="size-2 shrink-0 rounded-full" style={{ background: view.color }} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[12.5px] font-medium text-white/90">{view.title}</p>
@@ -82,6 +82,7 @@ export function SettingsUsage({ settings, onChange, usage }: SettingsPageProps &
             compact
             icon={<Gauge size={15} />}
             label="Mostrar no notch fechado"
+            settingId="usage.showClosed"
             detail="Barrinhas com o % usado das janelas de 5 h e da semana"
             on={settings.closed.usage}
             disabled={false}
@@ -96,12 +97,13 @@ export function SettingsUsage({ settings, onChange, usage }: SettingsPageProps &
           compact
           icon={<Bell size={15} />}
           label="Avisar quando o uso subir"
+          settingId="usage.alerts"
           detail="Aviso na central e, a partir de 90%, também na tela com som (nada na tela no Modo Jogo)"
           on={alerts.on}
           disabled={false}
           onToggle={() => onChange({ ...settings, usageAlerts: { ...alerts, on: !alerts.on } })}
         />
-        <div className={`flex items-center gap-1 px-1.5 ${alerts.on ? '' : 'opacity-45'}`}>
+        <div data-setting="usage.levels" className={`flex items-center gap-1 px-1.5 ${alerts.on ? '' : 'opacity-45'}`}>
           <span className="mr-1 text-[11.5px] text-white/50">Níveis</span>
           {USAGE_LEVELS.map((level) => {
             const on = alerts.levels.includes(level)
@@ -124,7 +126,7 @@ export function SettingsUsage({ settings, onChange, usage }: SettingsPageProps &
         <p className="px-1.5 text-[10.5px] leading-snug text-white/40">50% e 75% só na central; 90% e 95% também na tela, com som.</p>
 
         <p className="mt-1 px-1.5 text-[11.5px] font-semibold text-white/60">Leituras</p>
-        <div className="notch-scroll min-h-0 flex-1 space-y-1 overflow-y-auto px-1.5">
+        <div data-setting="usage.readings" className="notch-scroll min-h-0 flex-1 space-y-1 overflow-y-auto px-1.5">
           {sources.length === 0 && <p className="text-[11.5px] text-white/40">Sem leitura ainda. Precisa da status line e de conta Pro/Max.</p>}
           {sources.map((s) => (
             <div key={s.id} className={s.stale ? 'opacity-45' : ''}>

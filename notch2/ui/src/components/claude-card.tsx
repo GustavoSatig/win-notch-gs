@@ -4,6 +4,7 @@ import { DiffView } from './diff-view'
 import { PermissionActions, type PermissionDecision } from './permission-actions'
 import { QuestionForm } from './question-form'
 import { QueueAskActions } from './queue-ask'
+import type { SettingsPage } from '../lib/settings-pages'
 import { agentPrefix, effortLabel, modelColor, modelLabel, runningCount, type SessionAgents } from '../lib/agents'
 import { formatAgo, formatDuration, formatLimitUntil, type ClaudeLimit, type ClaudeSession, type PermissionRequest, type QuestionAnswers, type SessionState } from '../lib/claude'
 
@@ -19,6 +20,8 @@ interface ClaudeCardProps {
   agents?: SessionAgents[]
   /** abre a aba Agentes */
   onAgents?: () => void
+  /** abre os Ajustes (na página dada); usado pelos avisos de "sem sessão" */
+  onOpenSettings?: (page?: SettingsPage) => void
 }
 
 const STATE_COLOR: Record<SessionState, string> = { working: '#F5A524', waiting: '#38BDF8', done: '#34D399' }

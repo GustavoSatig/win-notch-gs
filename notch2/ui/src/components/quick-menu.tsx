@@ -1,4 +1,4 @@
-import { Gamepad2, LocateFixed, MonitorUp, PanelBottom, Power, RotateCw, Settings2, SlidersHorizontal, Timer, type LucideIcon } from 'lucide-react'
+import { Gamepad2, LocateFixed, MonitorUp, PanelBottom, Power, Settings2, SlidersHorizontal, Timer, type LucideIcon } from 'lucide-react'
 
 interface QuickMenuProps {
   game: boolean
@@ -9,7 +9,6 @@ interface QuickMenuProps {
   onNote: () => void
   onSettings: () => void
   onFocus: () => void
-  onReload: () => void
   onQuit: () => void
   /** só quando o notch foi arrastado para fora do centro do topo */
   onCenter?: () => void
@@ -19,8 +18,8 @@ interface QuickMenuProps {
   screen?: { label: string; title: string; onClick: () => void }
 }
 
-// Menu do botão direito: atalhos rápidos; fechar o notch fica só aqui e no ⏻ do painel
-export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onNote, onSettings, onFocus, onReload, onQuit, onCenter, onBar, screen }: QuickMenuProps) {
+// Menu do botão direito: atalhos rápidos; fechar o notch fica aqui e em Ajustes › Sobre
+export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onNote, onSettings, onFocus, onQuit, onCenter, onBar, screen }: QuickMenuProps) {
   const compact = Boolean(screen)
   return (
     <div className="flex h-full items-center justify-center gap-1.5 px-3">
@@ -36,7 +35,6 @@ export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onNote, on
       {screen && <Item icon={MonitorUp} label={screen.label} hint={screen.title} onClick={screen.onClick} />}
       {onCenter && <Item icon={LocateFixed} label="Voltar pro centro" onClick={onCenter} iconOnly={compact} />}
       {onBar && <Item icon={PanelBottom} label="Colocar como barra" onClick={onBar} iconOnly={compact} />}
-      <Item icon={RotateCw} label="Recarregar" onClick={onReload} iconOnly />
       <Item icon={Power} label="Fechar notch" onClick={onQuit} iconOnly className="text-rose-300 hover:bg-rose-500/20" />
     </div>
   )

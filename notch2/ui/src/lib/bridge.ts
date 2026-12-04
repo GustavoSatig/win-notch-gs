@@ -16,6 +16,10 @@ import type { ContainerAction, DockerState } from './docker'
 import type { ScreensState } from './screens'
 import type { RawUsageFile, StatusLineState } from './usage'
 import type { RawAgentGroup } from './agents'
+import type { ClaudeFixResult, ClaudeFixTarget, ClaudeHealth } from './integration'
+import type { DockApp, DockStatus, DockWindowAction } from './dock'
+import type { Capabilities } from './capabilities'
+import type { AboutInfo, MaintenanceAction } from './about'
 
 // UI -> host: window.chrome.webview.postMessage(obj)
 // host -> UI: CoreWebView2.PostWebMessageAsJson(json) -> evento 'message' com o objeto em event.data
@@ -55,6 +59,13 @@ export type HostMessage =
   | { type: 'usage'; sources: RawUsageFile[] }
   | ({ type: 'usageStatus' } & StatusLineState)
   | { type: 'agents'; sessions: RawAgentGroup[] }
+  | ({ type: 'claudeHealth' } & ClaudeHealth)
+  | ({ type: 'claudeFixResult' } & ClaudeFixResult)
+  | { type: 'dock'; apps: DockApp[]; foreground: string | null }
+  | ({ type: 'dockStatus' } & DockStatus)
+  | ({ type: 'capabilities' } & Capabilities)
+  | ({ type: 'about' } & AboutInfo)
+  | { type: 'wifiJoinResult'; ssid: string; ok: boolean; reason: string | null }
 
 export type UiMessage =
   | { type: 'ready' }
@@ -86,6 +97,9 @@ export type UiMessage =
   | { type: 'micRecord' }
   | { type: 'netWatch'; on: boolean }
   | { type: 'wifiConnect'; name: string }
+  | { type: 'wifiScan' }
+  | { type: 'wifiJoin'; ssid: string; password?: string; hidden?: boolean; security: 'open' | 'wpa2' | 'wpa3' }
+  | { type: 'wifiForget'; ssid: string }
   | { type: 'agenda' }
   | { type: 'agendaAdd'; name: string; color: AgendaColor; seq: number }
   | { type: 'agendaEdit'; id: string; name: string; color: AgendaColor }
@@ -108,6 +122,7 @@ export type UiMessage =
   | { type: 'dockerAction'; id: string; action: ContainerAction }
   | { type: 'dockerLogs'; id: string }
   | { type: 'dockerOpen'; id: string; url: string }
+  | { type: 'dockerProject'; project: string; action: ContainerAction }
   | { type: 'gameConfig' }
   | ({ type: 'gameConfigSave' } & GameSettings)
   | { type: 'notchConfig' }
@@ -129,6 +144,15 @@ export type UiMessage =
   | { type: 'sound'; kind: 'done' | 'attention' | 'focus' }
   | { type: 'usageStatus' }
   | { type: 'usageInstall'; remove: boolean }
+  | { type: 'claudeHealth' }
+  | { type: 'claudeFix'; target: ClaudeFixTarget }
+  | { type: 'vscodeTerminal'; action: 'copy' | 'enable' }
+  | { type: 'dockWatch'; on: boolean }
+  | { type: 'dockClick'; key: string }
+  | { type: 'dockLaunch'; key: string }
+  | { type: 'dockWindow'; id: string; action: DockWindowAction }
+  | { type: 'dockPin'; key: string; on: boolean }
+  | { type: 'maintenance'; action: MaintenanceAction }
   | { type: 'quit' }
 
 interface WebViewBridge {

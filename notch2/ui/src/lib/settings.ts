@@ -4,6 +4,8 @@ import { DEFAULT_NEKO } from './neko-style'
 // Ajustes do notch (seção "notch" do config.json, traduzida pelo host)
 export type NotchSize = 'P' | 'M' | 'G'
 export type NotchDisplay = 'fixed' | 'dynamic'
+/** hover: o painel abre ao parar o mouse no notch; click: só ao clicar */
+export type OpenPanelMode = 'hover' | 'click'
 
 export interface ClosedItems {
   mascot: boolean
@@ -46,10 +48,33 @@ export interface NekoSettings {
   moods: Record<Mood, NekoMoodSettings>
 }
 
+/** Dock (o notch como barra de tarefas); só vale na posição "barra" ou, com where = 'always', em qualquer posição */
+export interface DockSettings {
+  /** liga o dock: apps fixados e abertos no notch fechado */
+  apps: boolean
+  /** mostra também os apps abertos que não estão fixados */
+  openApps: boolean
+  /** reserva o espaço na base: janelas maximizadas param acima do dock */
+  reserve: boolean
+  /** ícones de status (rede, som, bateria) */
+  status: boolean
+  /** data ao lado da hora */
+  date: boolean
+  /** bar: só na posição barra; always: também no topo */
+  where: 'bar' | 'always'
+}
+
+/** Módulos que dá para desligar por inteiro (ligado = o host lê e a interface mostra) */
+export type ModuleId = 'claude' | 'claudeDesktop' | 'media' | 'agenda' | 'apps' | 'accessories' | 'docker' | 'agents' | 'usage' | 'queue'
+export const MODULE_IDS: ModuleId[] = ['claude', 'claudeDesktop', 'media', 'agenda', 'apps', 'accessories', 'docker', 'agents', 'usage', 'queue']
+export type ModuleSettings = Record<ModuleId, boolean>
+
 export interface NotchSettings {
   size: NotchSize
   /** fixed: sempre visível; dynamic: vira um tracinho quando não tem nada acontecendo (só no topo) */
   display: NotchDisplay
+  /** como o painel abre */
+  openPanel: OpenPanelMode
   closed: ClosedItems
   /** som quando o Claude termina, pede algo ou o foco acaba */
   sound: boolean
@@ -67,6 +92,10 @@ export interface NotchSettings {
   usageAlerts: UsageAlertSettings
   /** cores, brilho e humores do Neko */
   neko: NekoSettings
+  /** dock na base da tela */
+  dock: DockSettings
+  /** módulos ligados */
+  modules: ModuleSettings
 }
 
 export type FocusMinutes = 25 | 50
@@ -74,6 +103,7 @@ export type FocusMinutes = 25 | 50
 export const DEFAULT_SETTINGS: NotchSettings = {
   size: 'M',
   display: 'fixed',
+  openPanel: 'hover',
   closed: { mascot: true, time: true, seconds: true, media: true, limit: true, system: false, queue: true, fps: true, usage: true, agents: true },
   sound: true,
   focusMinutes: 25,
@@ -83,11 +113,15 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   autoQueue: true,
   usageAlerts: { on: true, levels: [50, 75, 90, 95] },
   neko: DEFAULT_NEKO,
+  dock: { apps: false, openApps: true, reserve: true, status: true, date: true, where: 'bar' },
+  modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true },
 }
 
 /** Ajustes como o host pode mandar: um host ou preview antigo manda sem as chaves novas */
-export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko'>> {
+export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'modules'>> {
   closed?: Partial<ClosedItems>
+  dock?: Partial<DockSettings>
+  modules?: Partial<ModuleSettings>
   usageAlerts?: Partial<UsageAlertSettings>
   neko?: { glow?: boolean; moods?: Partial<Record<Mood, Partial<NekoMoodSettings>>> }
 }
@@ -100,9 +134,23 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
   const moods = { ...d.neko.moods }
   for (const id of Object.keys(moods) as Mood[]) moods[id] = { ...moods[id], ...raw.neko?.moods?.[id] }
   moods.idle = { ...moods.idle, on: true } // "De boa" é o humor base: nunca desliga
+  const modules = { ...d.modules }
+  for (const id of MODULE_IDS) {
+    const value = raw.modules?.[id]
+    if (typeof value === 'boolean') modules[id] = value
+  }
+  const dock: DockSettings = {
+    apps: raw.dock?.apps ?? d.dock.apps,
+    openApps: raw.dock?.openApps ?? d.dock.openApps,
+    reserve: raw.dock?.reserve ?? d.dock.reserve,
+    status: raw.dock?.status ?? d.dock.status,
+    date: raw.dock?.date ?? d.dock.date,
+    where: raw.dock?.where === 'always' ? 'always' : 'bar',
+  }
   return {
     size: raw.size ?? d.size,
     display: raw.display ?? d.display,
+    openPanel: raw.openPanel === 'click' ? 'click' : 'hover',
     closed: { ...d.closed, ...raw.closed },
     sound: raw.sound ?? d.sound,
     focusMinutes: raw.focusMinutes ?? d.focusMinutes,
@@ -112,6 +160,8 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     autoQueue: raw.autoQueue ?? true,
     usageAlerts: { on: raw.usageAlerts?.on !== false, levels },
     neko: { glow: raw.neko?.glow !== false, moods },
+    dock,
+    modules,
   }
 }
 
@@ -132,9 +182,16 @@ export interface Placement {
   moved: boolean
   /** na posição "barra" (ilha no meio da base da tela; esconde "Colocar como barra" no menu) */
   bar: boolean
+  /** distância (px de CSS) entre o notch e a borda da janela do lado da tela; ausente = GLOW_MARGIN (30). No modo dock o host manda 6 */
+  edgeGap?: number
 }
 
 export const DEFAULT_PLACEMENT: Placement = { dx: 0, floating: false, up: false, dragging: false, moved: false, bar: false }
+
+/** Modo dock: o notch fechado vira a barra (dock ligado e na posição barra, ou em qualquer posição com where = 'always'). O host usa a mesma regra (Test-DockMode) */
+export function isDockMode(placement: Pick<Placement, 'bar'>, dock: DockSettings): boolean {
+  return dock.apps && (placement.bar || dock.where === 'always')
+}
 
 /** Resumo de uma partida em tela cheia (mandado pelo host ao sair) */
 export interface GameSummary {

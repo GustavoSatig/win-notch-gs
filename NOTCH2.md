@@ -201,6 +201,12 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
   - Primeira abertura depois de iniciar ainda monta o painel (~40 ms); as seguintes ~10 ms
 - Bateria do mouse genérico 2.4 GHz (`3839:6856`): o layout de relatórios parece o do protocolo Sinowealth (libratbag), mas o comando de leitura `0x01` não teve eco → protocolo não confirmado, sem nível de bateria; aparece como "conectado" (seção H)
 
+## Status (04/12/2026) — I. Notch no lugar da barra ✅ (commitado sem o Gustavo testar; roteiro de teste abaixo)
+- Esconder a barra: `ABM_SETSTATE` com ocultar automaticamente + faixa topmost/NOACTIVATE de 4 px lógicos por barra (principal e do monitor externo). `ShowWindow(SW_HIDE)` na barra é ignorado no build 26300
+- Original em `barra.json` antes de mudar; restaura ao desligar, ao fechar e no próximo início se sobrou de uma queda. Explorer reiniciado (`TaskbarCreated`) reaplica; timer de 2 s reafirma o topmost
+- Win abre o Iniciar e a barra aparece junto (some depois); Win+N e Win+A funcionam sem ela
+- Teste: ligar → mouse na borda (não sobe) → Win/Win+N/Win+A e os 3 botões da aba Apps → "Colocar como barra" → vídeo em tela cheia (faixas somem) → desligar (volta) → ligar e fechar o notch (volta)
+
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
 Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit.
 

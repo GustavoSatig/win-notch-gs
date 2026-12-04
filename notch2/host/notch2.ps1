@@ -1655,6 +1655,7 @@ function Get-NotchSettings {
         fechado  = $closed
         som      = $(if ($null -eq $cfg.som) { $true } else { [bool]$cfg.som })   # som quando o Claude termina ou pede algo
         foco     = $(if ([int]$cfg.foco -in $FOCUS_MINUTES) { [int]$cfg.foco } else { 25 })   # minutos do timer de foco
+        esconderBarra = [bool]$cfg.esconderBarra   # esconde a barra do Windows enquanto o notch está aberto (padrão: desligado)
     }
     # posicao: centro x e topo em fração da tela (0 a 1: vale em qualquer monitor) e se é ilha flutuante; sem ela = centralizado no topo
     $p = $cfg.posicao
@@ -1679,6 +1680,7 @@ function Send-NotchSettings {
         )
         sound        = [bool]$s.som
         focusMinutes = [int]$s.foco
+        hideTaskbar  = [bool]$s.esconderBarra
     }
 }
 
@@ -1739,8 +1741,8 @@ function Move-NotchTo([double]$cx, [double]$top, [bool]$floating) {
 # Conta para a interface onde o notch está (só quando muda)
 function Send-Placement([switch]$Force) {
     $p = $script:notchSettings.posicao
-    $msg = @{ type = 'placement'; dx = [int]$script:placeDx; floating = [bool]$script:place.floating; up = [bool]$script:place.up; dragging = $script:dragging; moved = [bool]$p }
-    $key = "$($msg.dx)|$($msg.floating)|$($msg.up)|$($msg.dragging)|$($msg.moved)"
+    $msg = @{ type = 'placement'; dx = [int]$script:placeDx; floating = [bool]$script:place.floating; up = [bool]$script:place.up; dragging = $script:dragging; moved = [bool]$p; bar = (Test-NotchBarPlace) }
+    $key = "$($msg.dx)|$($msg.floating)|$($msg.up)|$($msg.dragging)|$($msg.moved)|$($msg.bar)"
     if ($Force -or $key -ne $script:placeSent) { $script:placeSent = $key; Send-ToUi $msg }
 }
 
@@ -1805,6 +1807,7 @@ function Use-NotchSettings {
     Set-NotchZoom $script:notchSettings.tamanho
     if ($script:notchSettings.fechado.sistema) { [void][Notch2.Sys]::CpuPercent(); $miniSystemTimer.Start() } else { $miniSystemTimer.Stop() }
     Update-FpsNeed
+    Sync-TaskbarHidden
 }
 
 # Salva o que veio da interface (só valores conhecidos)
@@ -1818,6 +1821,7 @@ function Save-NotchSettings($msg) {
         fechado  = $closed
         som      = [bool]$msg.sound
         foco     = $(if ([int]$msg.focusMinutes -in $FOCUS_MINUTES) { [int]$msg.focusMinutes } else { 25 })
+        esconderBarra = [bool]$msg.hideTaskbar
     }
     if ($place) { $script:notchSettings.posicao = $place }
     Save-NoteConfigSection 'notch' $script:notchSettings
@@ -1868,16 +1872,20 @@ function Update-ScreenState {
             if ($fs) {
                 Send-ToUi @{ type = 'pointer'; inside = $false }               # recolhe o painel se estiver aberto
                 [void][Notch2.Native]::ShowWindow($script:hwnd, 0)            # 0 = esconde
+                Set-TaskbarGuardVisible $false                                # faixa da barra escondida some junto
                 Update-FpsNeed
                 Start-GameRun                                                 # mede o FPS do app em tela cheia (resumo ao sair)
             } else {
                 [void][Notch2.Native]::ShowWindow($script:hwnd, 4)            # 4 = mostra sem roubar o foco
+                Set-TaskbarGuardVisible $true
                 Stop-GameRun
             }
             Write-NotchLog "Tela cheia: $fs"
         }
     } catch { Write-NotchLog "Modo Jogo / tela cheia: $_" }
 }
+
+. (Join-Path $PSScriptRoot 'taskbar.ps1')   # barra do Windows: esconder, faixa de proteção, posição "barra" e atalhos
 
 # ---------- FPS ----------
 # Medidor por eventos do Windows (fps.cs). Só fica ligado quando precisa:
@@ -2097,7 +2105,7 @@ function Add-PromptQueueFromClipboard {
 #                                keyboard | queue | queueAdd | queuePaste | queueRemove | queueUp | queueUse | sound
 #                                audioWatch | audioDefault | audioApp | micMute | soundTest | micTest | micRecord | netWatch | wifiConnect
 #                                agenda | agendaPaste | agendaRemove | agendaRefresh | appsWatch | appIcons | appLaunch | windowFocus | appPin
-#                                battery
+#                                battery | barPlace | taskbarKey
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
@@ -2129,6 +2137,8 @@ function Invoke-UiMessage($json) {
         'dragStart'  { Start-NotchDrag }
         'dragEnd'    { Stop-NotchDrag }
         'resetPlace' { Reset-NotchPlace }
+        'barPlace'   { Set-NotchBarPlace }
+        'taskbarKey' { Invoke-TaskbarShortcut ([string]$msg.key) }
         'keyboard'    { Set-KeyboardMode ([bool]$msg.on) }
         'queue'       { Send-PromptQueue }
         'queueAdd'    { Add-PromptQueue ([string]$msg.text); Send-PromptQueue }
@@ -2189,6 +2199,7 @@ $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
     $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter
+    Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }
     Remove-Item $HEARTBEAT -ErrorAction SilentlyContinue   # hook para de esperar clique e volta ao terminal

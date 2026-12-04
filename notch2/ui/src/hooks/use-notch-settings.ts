@@ -9,7 +9,7 @@ export function useNotchSettings() {
   useEffect(
     () =>
       onHostMessage((message) => {
-        if (message.type === 'notchConfig') setSettings({ size: message.size, display: message.display, closed: message.closed, sound: message.sound, focusMinutes: message.focusMinutes })
+        if (message.type === 'notchConfig') setSettings({ size: message.size, display: message.display, closed: message.closed, sound: message.sound, focusMinutes: message.focusMinutes, hideTaskbar: Boolean(message.hideTaskbar) })
       }),
     [],
   )
@@ -29,7 +29,7 @@ export function usePlacement() {
   useEffect(
     () =>
       onHostMessage((message) => {
-        if (message.type === 'placement') setPlacement({ dx: message.dx, floating: message.floating, up: message.up, dragging: message.dragging, moved: message.moved })
+        if (message.type === 'placement') setPlacement({ dx: message.dx, floating: message.floating, up: message.up, dragging: message.dragging, moved: message.moved, bar: Boolean(message.bar) })
       }),
     [],
   )

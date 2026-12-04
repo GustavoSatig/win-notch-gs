@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AppWindow, CornerDownLeft, Pin, PinOff, Search, X } from 'lucide-react'
 import { send } from '../lib/bridge'
+import { TaskbarButtons } from './taskbar-buttons'
 import { searchApps, type StartApp } from '../lib/apps'
 import type { AppsState } from '../hooks/use-apps'
 
@@ -76,39 +77,42 @@ export function AppsTab({ state, onTyping, onDone }: AppsTabProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2.5">
-      <label className="flex h-8 shrink-0 items-center gap-2 rounded-full bg-white/[0.06] px-3 ring-white/20 transition focus-within:bg-white/[0.09] focus-within:ring-1">
-        <Search size={14} className="shrink-0 text-white/45" />
-        <input
-          ref={inputRef}
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value)
-            setActive(0)
-          }}
-          onFocus={keyboardOnFocus}
-          onBlur={keyboardOnBlur}
-          onKeyDown={(event) => {
-            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-              event.preventDefault()
-              if (results.length) setActive((i) => (i + (event.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length)
-            } else if (event.key === 'Enter' && results[active]) {
-              event.preventDefault()
-              launch(results[active])
-            } else if (event.key === 'Escape' && query) {
-              event.stopPropagation() // Esc com texto limpa a busca; sem texto, fecha o notch
-              setQuery('')
-            }
-          }}
-          placeholder="Buscar app…"
-          spellCheck={false}
-          className="min-w-0 flex-1 bg-transparent text-[12.5px] text-white/90 outline-none placeholder:text-white/30"
-        />
-        {searching && (
-          <button type="button" title="Limpar a busca" onClick={() => setQuery('')} className="grid size-5 place-items-center rounded-full text-white/45 transition hover:bg-white/10 hover:text-white">
-            <X size={12} />
-          </button>
-        )}
-      </label>
+      <div className="flex shrink-0 items-center gap-2">
+        <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-full bg-white/[0.06] px-3 ring-white/20 transition focus-within:bg-white/[0.09] focus-within:ring-1">
+          <Search size={14} className="shrink-0 text-white/45" />
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setActive(0)
+            }}
+            onFocus={keyboardOnFocus}
+            onBlur={keyboardOnBlur}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault()
+                if (results.length) setActive((i) => (i + (event.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length)
+              } else if (event.key === 'Enter' && results[active]) {
+                event.preventDefault()
+                launch(results[active])
+              } else if (event.key === 'Escape' && query) {
+                event.stopPropagation() // Esc com texto limpa a busca; sem texto, fecha o notch
+                setQuery('')
+              }
+            }}
+            placeholder="Buscar app…"
+            spellCheck={false}
+            className="min-w-0 flex-1 bg-transparent text-[12.5px] text-white/90 outline-none placeholder:text-white/30"
+          />
+          {searching && (
+            <button type="button" title="Limpar a busca" onClick={() => setQuery('')} className="grid size-5 place-items-center rounded-full text-white/45 transition hover:bg-white/10 hover:text-white">
+              <X size={12} />
+            </button>
+          )}
+        </label>
+        <TaskbarButtons onDone={onDone} />
+      </div>
 
       {searching ? (
         <section className="card flex min-h-0 flex-1 flex-col py-2">

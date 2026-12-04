@@ -26,6 +26,8 @@ export interface NotchSettings {
   sound: boolean
   /** duração do timer de foco */
   focusMinutes: FocusMinutes
+  /** esconde a barra do Windows enquanto o notch está aberto (fechou o notch, ela volta) */
+  hideTaskbar: boolean
 }
 
 export type FocusMinutes = 25 | 50
@@ -36,6 +38,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   closed: { mascot: true, time: true, seconds: true, media: true, limit: true, system: false, queue: true, fps: true },
   sound: true,
   focusMinutes: 25,
+  hideTaskbar: false,
 }
 
 /** CPU (%) e RAM (% usada) para o chip do notch fechado */
@@ -53,9 +56,11 @@ export interface Placement {
   dragging: boolean
   /** saiu do centro do topo (mostra "Voltar pro centro" no menu) */
   moved: boolean
+  /** na posição "barra" (ilha no meio da base da tela; esconde "Colocar como barra" no menu) */
+  bar: boolean
 }
 
-export const DEFAULT_PLACEMENT: Placement = { dx: 0, floating: false, up: false, dragging: false, moved: false }
+export const DEFAULT_PLACEMENT: Placement = { dx: 0, floating: false, up: false, dragging: false, moved: false, bar: false }
 
 /** Resumo de uma partida em tela cheia (mandado pelo host ao sair) */
 export interface GameSummary {

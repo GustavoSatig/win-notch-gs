@@ -60,6 +60,7 @@ const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   open: { w: 760, h: 310, r: 30 },
 }
 const MENU_MOVED_W = 720
+const MENU_BAR_W = 120 // item "Colocar como barra" (some quando já está na posição barra)
 const DONE_NEXT_W = 640
 const CLOSED_MIN_W = 64
 const SHOULDER = 10 // curva invertida que "derrete" o notch na borda de cima da tela
@@ -214,7 +215,7 @@ export function Notch() {
   // Altura do aviso de pergunta: a medida pelo próprio aviso (estimativa até medir), com teto
   const [questionMeasured, setQuestionMeasured] = useState(0)
   const questionH = asking ? Math.min(QUESTION_MAX_H, questionMeasured || questionPeekHeight(asking)) : 0
-  const menuW = placement.moved ? MENU_MOVED_W : SIZES.menu.w
+  const menuW = (placement.moved ? MENU_MOVED_W : SIZES.menu.w) + (placement.bar ? 0 : MENU_BAR_W)
   const size = useMemo(() => {
     if (mode === 'closed') return { ...SIZES.closed, w: closedW }
     if (mode === 'question') return { ...SIZES.question, h: questionH }
@@ -502,6 +503,14 @@ export function Notch() {
                           send({ type: 'resetPlace' })
                         }
                       : undefined
+                  }
+                  onBar={
+                    placement.bar
+                      ? undefined
+                      : () => {
+                          setMenu(false)
+                          send({ type: 'barPlace' })
+                        }
                   }
                   onReload={() => window.location.reload()}
                   onQuit={() => send({ type: 'quit' })}

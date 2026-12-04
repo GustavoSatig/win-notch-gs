@@ -9,6 +9,7 @@ import type { NetworkState } from './network'
 import type { AgendaState } from './ical'
 import type { OpenWindow, PinnedApp, StartApp } from './apps'
 import type { Accessory } from './accessories'
+import type { TaskbarKey } from './taskbar'
 
 // UI -> host: window.chrome.webview.postMessage(obj)
 // host -> UI: CoreWebView2.PostWebMessageAsJson(json) -> evento 'message' com o objeto em event.data
@@ -86,6 +87,8 @@ export type UiMessage =
   | { type: 'dragStart' }
   | { type: 'dragEnd' }
   | { type: 'resetPlace' }
+  | { type: 'barPlace' }
+  | { type: 'taskbarKey'; key: TaskbarKey }
   | { type: 'keyboard'; on: boolean }
   | { type: 'queue' }
   | { type: 'queueAdd'; text: string }

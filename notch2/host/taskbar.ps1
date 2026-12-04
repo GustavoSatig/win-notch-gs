@@ -1,0 +1,134 @@
+﻿# ---------- BARRA DO WINDOWS ----------
+# Ajuste "Esconder a barra do Windows" (config.json, seção notch, chave esconderBarra):
+# ligado e com o notch aberto, a barra fica em "ocultar automaticamente" (o espaço volta para os apps) e uma faixa
+# invisível na borda impede que ela suba quando o mouse encosta. Desligado ou notch fechado: volta como era.
+# O estado original fica em barra.json (no LOCALAPPDATA) até ser devolvido: se o notch cair, o próximo início devolve.
+# Usa: $DATA, Write-NotchLog, $script:notchSettings, $script:fullscreen, Restore-NotchPlace (do notch2.ps1)
+try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'taskbar.cs'))) } catch { Write-NotchLog "Barra (compilar): $_" }
+$TASKBAR_FILE     = Join-Path $DATA 'barra.json'   # estado original da barra enquanto ela está escondida pelo notch
+$TASKBAR_GUARD    = 4                              # espessura da faixa de proteção (px lógicos)
+$TASKBAR_EVERY_S  = 2                              # reafirma a faixa por cima a cada isso (só com o ajuste ligado)
+$TASKBAR_PLACE_MS = 800                            # espera a área útil mudar antes de reposicionar o notch
+
+$script:taskbarOn       = $false   # barra escondida por este notch agora
+$script:taskbarOriginal = $null    # estado de antes (ABM_GETSTATE)
+$script:taskbarGuard    = $null    # Notch2.Taskbar.Guard
+$script:taskbarMain     = 0        # janela da barra principal (muda se o Explorer reiniciar)
+
+# Chamadas ao Windows num lugar só (o teste troca estas três funções por simulações)
+function Get-TaskbarState { [Notch2.Taskbar.Bars]::GetState() }
+function Set-TaskbarState([int]$state) { [Notch2.Taskbar.Bars]::SetState($state) }
+function New-TaskbarGuard { New-Object Notch2.Taskbar.Guard($TASKBAR_GUARD) }
+# Lê o estado original salvo; $null sem arquivo. Arquivo estragado: assume "sempre visível" (0)
+function Read-TaskbarBackup {
+    if (-not (Test-Path $TASKBAR_FILE)) { return $null }
+    try {
+        $saved = Get-Content $TASKBAR_FILE -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($saved.estado -is [ValueType]) { return [int]$saved.estado }
+    } catch {}
+    Write-NotchLog 'Barra: barra.json ilegível, volta para sempre visível'
+    0
+}
+
+function Save-TaskbarBackup([int]$state) {
+    $null = New-Item -ItemType Directory -Force -Path $DATA
+    $json = ConvertTo-Json @{ estado = $state; desde = (Get-Date).ToString('s'); pid = $PID } -Compress
+    [IO.File]::WriteAllText($TASKBAR_FILE, $json, (New-Object Text.UTF8Encoding $false))
+}
+
+# Reafirma a faixa e reaplica se o Explorer reiniciou (barra nova). Parado em tela cheia (faixas escondidas)
+$taskbarTimer = New-Object System.Windows.Threading.DispatcherTimer
+$taskbarTimer.Interval = [TimeSpan]::FromSeconds($TASKBAR_EVERY_S)
+$taskbarTimer.Add_Tick({
+    if (-not $script:taskbarOn -or $script:fullscreen) { return }
+    try {
+        $main = [Notch2.Taskbar.Bars]::MainHandle()
+        if ([Notch2.Taskbar.Guard]::TakeExplorerRestarted() -or ($main -ne 0 -and $main -ne $script:taskbarMain)) {
+            Write-NotchLog 'Barra: Explorer reiniciou, escondendo de novo'
+            $script:taskbarMain = $main
+            Set-TaskbarState (($script:taskbarOriginal -bor [Notch2.Taskbar.Bars]::ABS_AUTOHIDE))
+            $taskbarPlace.Stop(); $taskbarPlace.Start()
+        }
+        $script:taskbarGuard.Sync()
+    } catch { Write-NotchLog "Barra (faixa): $_" }
+})
+
+# A área útil muda um pouco depois: aí o notch (ex.: na posição "barra") volta para o lugar certo
+$taskbarPlace = New-Object System.Windows.Threading.DispatcherTimer
+$taskbarPlace.Interval = [TimeSpan]::FromMilliseconds($TASKBAR_PLACE_MS)
+$taskbarPlace.Add_Tick({ $taskbarPlace.Stop(); try { Restore-NotchPlace } catch { Write-NotchLog "Barra (posição): $_" } })
+
+# Esconde: grava o original (se ainda não tem arquivo: depois de uma queda, o arquivo já tem o original certo),
+# liga o ocultar automaticamente e põe as faixas
+function Enable-TaskbarHidden {
+    if ($script:taskbarOn) { return }
+    try {
+        $saved = Read-TaskbarBackup
+        if ($null -eq $saved) {
+            $saved = Get-TaskbarState
+            Save-TaskbarBackup $saved
+        }
+        $script:taskbarOriginal = [int]$saved
+        $script:taskbarMain = [Notch2.Taskbar.Bars]::MainHandle()
+        Set-TaskbarState (($script:taskbarOriginal -bor [Notch2.Taskbar.Bars]::ABS_AUTOHIDE))
+        $script:taskbarGuard = New-TaskbarGuard
+        $script:taskbarGuard.Visible = -not $script:fullscreen
+        $script:taskbarOn = $true
+        $taskbarTimer.Start()
+        $taskbarPlace.Stop(); $taskbarPlace.Start()
+        Write-NotchLog "Barra: escondida (original $($script:taskbarOriginal), $($script:taskbarGuard.Count) faixa(s) de $($script:taskbarGuard.Thickness) px)"
+    } catch { Write-NotchLog "Barra (esconder): $_"; Restore-Taskbar 'erro ao esconder' }
+}
+
+# Devolve a barra como era (pelo barra.json) e tira as faixas; sem arquivo e sem nada aplicado, não faz nada
+function Restore-Taskbar([string]$why) {
+    $taskbarTimer.Stop()
+    if ($script:taskbarGuard) { try { $script:taskbarGuard.Dispose() } catch {}; $script:taskbarGuard = $null }
+    $saved = Read-TaskbarBackup
+    if ($null -eq $saved) { $saved = $script:taskbarOriginal }
+    $wasOn = $script:taskbarOn
+    $script:taskbarOn = $false
+    if ($null -eq $saved) { return }
+    try {
+        Set-TaskbarState ([int]$saved)
+        Remove-Item $TASKBAR_FILE -ErrorAction SilentlyContinue
+        $script:taskbarOriginal = $null
+        Write-NotchLog "Barra: devolvida ($why, estado $saved)"
+    } catch { Write-NotchLog "Barra (devolver): $_" }
+    if ($wasOn) { $taskbarPlace.Stop(); $taskbarPlace.Start() }
+}
+
+# Segue o ajuste: ligado esconde; desligado devolve (inclusive o que ficou de uma queda)
+function Sync-TaskbarHidden {
+    if ($script:notchSettings.esconderBarra) { Enable-TaskbarHidden }
+    elseif ($script:taskbarOn -or (Test-Path $TASKBAR_FILE)) { Restore-Taskbar $(if ($script:taskbarOn) { 'ajuste desligado' } else { 'sobrou de uma queda' }) }
+}
+
+# Tela cheia/jogo: as faixas somem junto com o notch e voltam depois
+function Set-TaskbarGuardVisible([bool]$show) {
+    if (-not $script:taskbarGuard) { return }
+    try { $script:taskbarGuard.Visible = $show } catch { Write-NotchLog "Barra (faixa visível): $_" }
+}
+
+# Posição "barra": ilha centralizada na base da tela principal, abrindo para cima (Move-NotchTo deixa a folga do brilho)
+$BAR_PLACE = [ordered]@{ x = 0.5; y = 1.0; flutuante = $true }
+
+function Test-NotchBarPlace {
+    $p = $script:notchSettings.posicao
+    [bool]($p -and $p.flutuante -and [double]$p.x -eq $BAR_PLACE.x -and [double]$p.y -eq $BAR_PLACE.y)
+}
+
+# Menu "Colocar como barra"
+function Set-NotchBarPlace {
+    $script:notchSettings.posicao = [ordered]@{ x = $BAR_PLACE.x; y = $BAR_PLACE.y; flutuante = $BAR_PLACE.flutuante }
+    Save-NoteConfigSection 'notch' $script:notchSettings
+    Restore-NotchPlace
+    Send-Placement -Force
+}
+
+# Botões Iniciar, Notificações e Configurações rápidas (funcionam com a barra escondida)
+function Invoke-TaskbarShortcut([string]$which) {
+    if ($which -notin 'start', 'notifications', 'quick') { return }
+    Set-KeyboardMode $false -NoRestore
+    try { [void][Notch2.Taskbar.Bars]::Shortcut($which) } catch { Write-NotchLog "Barra (atalho $which): $_" }
+}

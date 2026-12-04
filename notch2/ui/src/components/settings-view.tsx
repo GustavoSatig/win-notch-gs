@@ -1,4 +1,4 @@
-import { Bell, ChevronLeft, Clock, Cpu, Eye, Gauge, Hourglass, ListOrdered, Maximize2, Music, Smile, Timer, TimerReset } from 'lucide-react'
+import { Bell, ChevronLeft, Clock, Cpu, Eye, Gauge, Hourglass, ListOrdered, Maximize2, Music, PanelBottomClose, Smile, Timer, TimerReset } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { OptionRow } from './option-row'
 import type { ClosedItems, FocusMinutes, NotchDisplay, NotchSettings, NotchSize } from '../lib/settings'
@@ -71,6 +71,15 @@ export function SettingsView({ settings, onChange, onBack }: SettingsViewProps) 
             on={settings.sound}
             disabled={false}
             onToggle={() => onChange({ ...settings, sound: !settings.sound })}
+          />
+          <OptionRow
+            compact
+            icon={<PanelBottomClose size={15} />}
+            label="Esconder a barra do Windows"
+            detail="Com o notch aberto, a barra de tarefas some e o espaço volta para os apps; fechou o notch, ela volta como era"
+            on={settings.hideTaskbar}
+            disabled={false}
+            onToggle={() => onChange({ ...settings, hideTaskbar: !settings.hideTaskbar })}
           />
           <p className="px-1.5 text-[10.5px] leading-snug text-white/35">{display.detail}</p>
         </section>

@@ -136,14 +136,9 @@ if ($SemIniciar) { Write-Host '> Abrir com o Windows: pulado (-SemIniciar)' }
 else { & (Join-Path $PSScriptRoot 'iniciar-com-windows.ps1') }
 
 # 5. (Re)abre o notch fora deste terminal (processo aberto pelo terminal morre quando o terminal fecha)
-$aberto = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'notch2\.ps1' }
-if ($aberto) {
-    Write-Host '> Fechando o notch que estava aberto'
-    $aberto | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-    Start-Sleep -Seconds 1
-}
+# -Reabrir: o notch que estiver aberto fecha sozinho (devolve a barra do Windows) e o novo abre com a interface nova
 # conhost --headless: sem janela de terminal (o Windows Terminal como padrão ignora o -WindowStyle Hidden)
-$linha = "`"$env:WINDIR\System32\conhost.exe`" --headless `"$PS51`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$HOST2`""
+$linha = "`"$env:WINDIR\System32\conhost.exe`" --headless `"$PS51`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$HOST2`" -Reabrir"
 $null = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $linha }
 Write-Host '> Notch aberto (topo da tela). Log: ' -NoNewline; Write-Host (Join-Path $DADOS 'notch2.log') -ForegroundColor DarkGray
 

@@ -237,6 +237,14 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Notch vertical: falta eixo lateral no `Move-NotchTo`, variante vertical do notch fechado e dos avisos e `SetWindowRgn` na vertical
 - Teste: menu → "Outra tela" (vai para o note) → arrastar de volta ao AOC → cada tela guarda o lugar → "Colocar como barra" no note → vídeo em tela cheia no AOC (notch no note continua) → desconectar/reconectar o AOC
 
+## Status (04/12/2026) — Reabrir pelo Menu Iniciar ✅ (testado no ThinkPad)
+- **Problema (ThinkPad + LG FULL HD acima do note):** o notch sumiu sem troca de tela. Processo e WebView2 vivos, sem falha nem dump, janela visível, topmost e com região, mas nada desenhado. Estava no LG (escala 100%, principal 125%) desde "Outra tela". **Causa não encontrada**
+- O "Notch" do Menu Iniciar não ajudava: o host via o mutex ocupado e saía
+- **Agora:** host com `-Reabrir` grava `%LOCALAPPDATA%\gustavo-notch\reabrir.pedido`; a instância aberta vigia esse arquivo (`FolderWatch`) e fecha pelo caminho normal (devolve a barra, para o FPS). Sem resposta em 15 s: encerra à força e segue pelo mutex abandonado
+  - Menu Iniciar e instalador usam `-Reabrir`; o atalho de inicialização com o Windows não (aberto = não faz nada)
+- Testado: instância travada (força em 15 s, ~27 s até aparecer), instância normal (fecha na hora, ~10 s), notch fechado (só abre, ~8 s), atalho de inicialização com o notch aberto (não mexe)
+- Se voltar a sumir: anotar o horário e a tela; ver no `notch2.log` se houve "Telas mudaram" ou "Processo do WebView2 falhou" antes
+
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
 Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit.
 

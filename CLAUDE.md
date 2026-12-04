@@ -27,6 +27,7 @@ O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.
   - Todo `.ps1` com acento precisa de **BOM UTF-8** (o PowerShell 5.1 lê UTF-8 sem BOM como ANSI).
   - Variáveis do PowerShell **não diferenciam maiúsculas**: `$limit` dentro de função esconde o `$LIMIT` global. Constantes globais em MAIÚSCULAS e locais com nome diferente.
 - O Notch 2.0 inicia com o Windows pelo atalho `Notch.lnk` em `shell:startup` (`scripts/iniciar-com-windows.ps1`). O v0.6 (`notch/notch.ps1`) não inicia mais.
+  - O "Notch" do Menu Iniciar roda o host com `-Reabrir`: a instância aberta fecha (arquivo `reabrir.pedido`) e a nova abre; travada há 15 s = encerrada à força. É o jeito de trazer o notch de volta quando ele some com o processo vivo.
   - Sempre conferir com `Get-AuthenticodeSignature` antes de depender de qualquer DLL/exe novo.
 - Avell: `scripts/avell-modo.ps1 -Modo Office|Balance|Turbo` funciona (UI Automation + clique no quadradinho). "Balance" = "Game Mode" no app. App abre na última tela visitada.
 - Hooks do Claude Code instalados via `notch/claude/instalar-hooks.js` → `notch/claude/hook.js` grava estado em `%LOCALAPPDATA%\gustavo-notch\claude\<sessao>.json`. Testado e funcionando (aviso "terminou" com resumo).

@@ -3,11 +3,12 @@
 # Opções:  -Dev       carrega do servidor do Vite (http://127.0.0.1:5173) em vez de ui\dist (rode "npm run dev" em notch2\ui)
 #          -DevTools  abre o DevTools do WebView2 e libera o menu do botão direito
 #          -Reinicio  usado pelo próprio notch ao se reiniciar (espera a instância anterior fechar)
+#          -Reabrir   fecha o notch aberto (se houver) e abre de novo; usado pelo atalho "Notch" do Menu Iniciar
 # Fechar:  botão direito no notch -> Fechar notch (ou o botão de desligar no painel aberto)
 # Ajustes: botão direito -> Ajustes (seção "notch" do config.json em %LOCALAPPDATA%\gustavo-notch)
 # Log:     %LOCALAPPDATA%\gustavo-notch\notch2.log
 # Precisa: host\lib com as DLLs do WebView2 (rode host\baixar-webview2.ps1 uma vez)
-param([switch]$Dev, [switch]$DevTools, [switch]$Reinicio)
+param([switch]$Dev, [switch]$DevTools, [switch]$Reinicio, [switch]$Reabrir)
 
 $VERSION  = '0.4.0'
 $ROOT     = Split-Path $PSScriptRoot -Parent          # pasta notch2
@@ -25,9 +26,27 @@ function Write-NotchLog($msg) { try { "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
 
 # Uma instância só
 # (reinício: espera até 15 s a anterior fechar; mutex abandonado = a anterior morreu, segue normal)
+# (reabrir: grava reabrir.pedido, a aberta fecha sozinha; se não fechar em 15 s, está travada e é encerrada à força)
+$REOPEN_FLAG = Join-Path $DATA 'reabrir.pedido'
 $mutex = New-Object System.Threading.Mutex($false, 'Local\gustavo-notch2')
-try { $owned = $mutex.WaitOne($(if ($Reinicio) { 15000 } else { 0 })) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
+function Wait-NotchMutex([int]$waitMs) {
+    try { $mutex.WaitOne($waitMs) } catch [System.Threading.AbandonedMutexException] { $true }
+}
+$owned = Wait-NotchMutex $(if ($Reinicio) { 15000 } else { 0 })
+if (-not $owned -and $Reabrir) {
+    Write-NotchLog 'Reabrir: pedindo para o notch aberto fechar'
+    [IO.File]::WriteAllText($REOPEN_FLAG, '')
+    $owned = Wait-NotchMutex 15000
+    if (-not $owned) {
+        Write-NotchLog 'Reabrir: o notch aberto não respondeu em 15 s; encerrando à força'
+        Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
+            Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match '-File\s+"?[^"]*\\notch2\.ps1' } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        $owned = Wait-NotchMutex 5000
+    }
+}
 if (-not $owned) { Write-Host 'O Notch 2.0 já está aberto.'; exit }
+Remove-Item $REOPEN_FLAG -ErrorAction SilentlyContinue
 
 if (-not (Test-Path (Join-Path $LIB 'Microsoft.Web.WebView2.Wpf.dll'))) {
     Write-Host 'Faltam as DLLs do WebView2. Rode: notch2\host\baixar-webview2.ps1' -ForegroundColor Red; exit 1
@@ -2118,6 +2137,10 @@ $win.Add_Loaded({
         $script:claudeWatch = New-Object Notch2.FolderWatch($CLAUDE, '*.json', $true, $win.Dispatcher, [Action]{ Update-Claude })
         $script:limitWatch  = New-Object Notch2.FolderWatch($DATA, 'claude-limite.json', $false, $win.Dispatcher, [Action]{ Update-Claude })
         $script:stateWatch  = New-Object Notch2.StateWatch($GAME_FLAG, $HEARTBEAT, $win.Dispatcher, [Action]{ Update-ScreenState })
+        # Atalho "Notch" com -Reabrir: outra instância gravou reabrir.pedido e espera esta fechar
+        $script:reopenWatch = New-Object Notch2.FolderWatch($DATA, 'reabrir.pedido', $false, $win.Dispatcher, [Action]{
+            if ([IO.File]::Exists($REOPEN_FLAG)) { Write-NotchLog 'Reabrir: fechando para abrir de novo'; $win.Close() }
+        })
     } catch { Write-NotchLog "Vigias: $_" }
     $claudeTimer.Start()
     $mediaTimer.Start()
@@ -2130,7 +2153,7 @@ Use-NotchSettings
 $win.Add_Closed({
     $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era
-    foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch) { if ($w) { try { $w.Dispose() } catch {} } }
+    foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch, $script:reopenWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     Stop-QueueDispatch
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }
     Remove-Item $HEARTBEAT -ErrorAction SilentlyContinue   # hook para de esperar clique e volta ao terminal

@@ -46,11 +46,20 @@ O que o passo 2 faz:
 4. Faz o notch abrir com o Windows e coloca "Notch" no Menu Iniciar.
    - Use `-SemIniciar` para pular este passo.
 5. Abre o notch fora do terminal, para ele não fechar junto com o terminal.
+   - Se já houver um notch aberto, ele fecha sozinho e o novo abre no lugar.
 
 Para conferir que funcionou:
 - O notch aparece no topo da tela.
 - Abra o log em `%LOCALAPPDATA%\gustavo-notch\notch2.log`. A linha `Iniciado v…` deve aparecer sem erro depois dela.
 - Numa sessão nova do Claude Code, o mascote reage. Hooks só valem em sessões abertas **depois** da instalação.
+
+## O notch sumiu
+Win, digite "Notch", Enter.
+- Fechado pelo ⏻: o atalho abre o notch.
+- Aberto mas sumido (processo vivo, nada na tela): o atalho pede para ele fechar e abre de novo.
+  - Se ele não responder em 15 s, o atalho encerra o processo à força.
+- Leva uns 10 s para aparecer.
+- Também confira se ele não está no outro monitor (menu do botão direito → "Outra tela").
 
 ## O que se adapta sozinho
 | Recurso | Com | Sem |

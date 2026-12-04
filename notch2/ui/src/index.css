@@ -85,6 +85,12 @@ body.preview {
   animation: notch-breathe 5s ease-in-out infinite;
 }
 
+/* Brilho desligado nos ajustes: some o brilho (a borda continua colorida) */
+.notch[data-glow='false'] .notch-glow {
+  opacity: 0;
+  animation: none;
+}
+
 /* Curvas invertidas nos cantos de cima, ligando o notch à borda da tela */
 .notch-shoulder {
   position: absolute;

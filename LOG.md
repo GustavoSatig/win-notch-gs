@@ -141,3 +141,5 @@
   → desfazer: node notch/claude/instalar-hooks.js --remover e reinstalar com o arquivo anterior, ou voltar notch/claude/ para o commit anterior
 - Notch 2.0, **Fase R (Ajustes em abas)**: Ajustes viraram abas Geral · Fechado · Claude · Neko · Uso da IA; config ganhou fechado.uso, fechado.agentes, avisosUso (padrão 50/75/90/95) e neko (brilho e humores), validados em notch2/host/settings-extra.ps1. Encaixes vazios para as fases S (uso da IA), T (Neko) e V (agentes): usage.ps1, agents.ps1 e os componentes/hooks da interface
   → desfazer: voltar notch2/ para o commit anterior (as chaves novas no config.json são ignoradas)
+- Notch 2.0, **Fase T (Neko personalizado)**: Ajustes › Neko com brilho em volta do notch (geral), e por humor: ligar/desligar (De boa é sempre ligado; desligado, o Neko cai no próximo humor), cor da paleta de 10 e brilho Geral/Ligado/Desligado. Testado no notch real (cor rosa no Focado e volta ao padrão)
+  → desfazer: Restaurar tudo na própria tela ou voltar notch2/ para o commit anterior

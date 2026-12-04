@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type CSSProperties } from 'react'
 import { motion } from 'motion/react'
 import { MOODS, type Mood } from '../lib/moods'
+import { useMoodStyle } from '../lib/neko-style'
 import { NEKO_NAME, NO_LOOK, type NekoLook } from '../lib/neko'
 import { AngerMark, Glasses, HandMouse, Headphones, SweatDrop } from './neko-gear'
 
@@ -43,7 +44,7 @@ function useBlink(enabled: boolean) {
 export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, animated = true, ghost = false }: MascotProps) {
   const blinking = useBlink(!ghost)
   const id = useId().replace(/:/g, '')
-  const color = MOODS[mood].color
+  const { color } = useMoodStyle(mood)
   const bodyGradient = `body-${id}`
   const glow = `glow-${id}`
 

@@ -1,5 +1,6 @@
 import type { Mood } from './moods'
 import type { NekoSettings } from './settings'
+import { isMoodOn } from './neko-style'
 
 // Formato gravado pelo notch\claude\hook.js (chaves em português, compatível com o notch v0.6)
 export interface RawSession {
@@ -218,17 +219,23 @@ export function formatLimitUntil(limit: ClaudeLimit, now = Date.now()) {
   return d.toDateString() === new Date(now).toDateString() ? hour : `amanhã ${hour}`
 }
 
-// Humor do Neko a partir das sessões (pedido de permissão > sem limite > perto do limite > trabalhando > acabou de terminar > parado)
-// neko: ajustes dos humores (Fase T; por enquanto ignorado)
+// Humores possíveis agora, do mais ao menos importante (pedido de permissão > sem limite > perto do limite > trabalhando > acabou de terminar > parado). Sempre termina em "idle"
+export function moodCandidates(sessions: ClaudeSession[], requests: PermissionRequest[], now = Date.now(), limit: ClaudeLimit | null = null, nearLimit = false): Mood[] {
+  const list: Mood[] = []
+  if (requests.length || sessions.some((s) => s.state === 'waiting')) list.push('waiting')
+  if (limit) list.push('limit')
+  if (nearLimit) list.push('tired')
+  if (sessions.some((s) => s.state === 'working')) list.push('working')
+  if (sessions.some((s) => s.state === 'done' && now - (s.finishedAt ?? s.updatedAt) < DONE_MOOD_MS)) list.push('done')
+  if (new Date(now).getHours() < 6) list.push('sleepy')
+  list.push('idle')
+  return list
+}
+
+// Humor do Neko: o primeiro candidato que não está desligado nos ajustes ("De boa" nunca desliga)
 export function moodFor(sessions: ClaudeSession[], requests: PermissionRequest[], now = Date.now(), limit: ClaudeLimit | null = null, nearLimit = false, neko?: NekoSettings): Mood {
-  void neko
-  if (requests.length || sessions.some((s) => s.state === 'waiting')) return 'waiting'
-  if (limit) return 'limit'
-  if (nearLimit) return 'tired'
-  if (sessions.some((s) => s.state === 'working')) return 'working'
-  if (sessions.some((s) => s.state === 'done' && now - (s.finishedAt ?? s.updatedAt) < DONE_MOOD_MS)) return 'done'
-  const hour = new Date(now).getHours()
-  return hour < 6 ? 'sleepy' : 'idle'
+  const list = moodCandidates(sessions, requests, now, limit, nearLimit)
+  return (neko ? list.find((m) => isMoodOn(m, neko)) : list[0]) ?? 'idle'
 }
 
 // "2m 13s", "45s", "1h 05m"

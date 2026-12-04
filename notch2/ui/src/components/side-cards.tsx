@@ -1,5 +1,6 @@
 import { Neko } from './neko'
 import { MOODS, type Mood } from '../lib/moods'
+import { useMoodStyle } from '../lib/neko-style'
 import { NEKO_NAME, type NekoLook } from '../lib/neko'
 import type { CalendarEvent } from '../lib/ical'
 
@@ -35,12 +36,13 @@ const MOOD_TEXT: Record<Mood, string> = {
 
 // Neko com o humor atual; hint = acessórios em texto (dica completa), shortHint = versão curta mostrada no card
 export function MascotCard({ mood, look, hint, shortHint }: { mood: Mood; look: NekoLook; hint: string; shortHint: string }) {
+  const { color } = useMoodStyle(mood)
   return (
     <section className="card flex items-center gap-2 px-3 py-3" title={[NEKO_NAME, MOODS[mood].label, hint].filter(Boolean).join(' · ')}>
       <Neko mood={mood} look={look} size={34} shadowStep={0.12} bleed title="" />
       <div className="min-w-0">
         <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-white">
-          <span className="size-1.5 shrink-0 rounded-full" style={{ background: MOODS[mood].color, boxShadow: `0 0 8px ${MOODS[mood].color}` }} />
+          <span className="size-1.5 shrink-0 rounded-full" style={{ background: color, boxShadow: `0 0 8px ${color}` }} />
           <span className="truncate">{MOODS[mood].label}</span>
         </p>
         <p className="mt-0.5 line-clamp-2 text-[11px] leading-tight text-white/45">{shortHint || MOOD_TEXT[mood]}</p>

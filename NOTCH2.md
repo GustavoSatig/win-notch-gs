@@ -212,6 +212,12 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Bandeja (ícones perto do relógio): só dá para listar abrindo o "^" e o menu do botão direito não sai pela UI Automation → não implementado
 - Teste: abrir a tela → desligar e religar um item (ex.: Steam) e conferir em Configurações → Apps → Inicialização → Encerrar a Calculadora → conferir escudo em VS Code, Node, Discord
 
+## Status (04/12/2026) — N1. Bluetooth e Docker ✅ (commitado sem o Gustavo testar)
+- Bluetooth: pareados vêm do `battery.cs` (uma varredura só, também usada nos acessórios); bateria só com o aparelho conectado (o Windows apaga ao desconectar)
+- Conectar/desconectar: só aparelho de som (`KSPROPERTY_ONESHOT_RECONNECT/DISCONNECT`, sem documentação pública); mouse/teclado/controle não têm API sem admin
+- Docker: `docker` CLI com tempo máximo (trava com o engine parado); URL só `localhost`/`127.0.0.1` com porta publicada pelo próprio container, validada de novo no host
+- Teste: ligar o Bluetooth → tela Bluetooth → conectar/desconectar um fone → abrir o Docker Desktop → tela Docker → abrir um container web e os logs
+
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
 Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit.
 

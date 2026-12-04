@@ -1512,6 +1512,9 @@ function Request-Battery {
 
 Start-BatteryRead
 
+. (Join-Path $PSScriptRoot 'bluetooth.ps1')
+. (Join-Path $PSScriptRoot 'docker.ps1')
+
 # ---------- MODO JOGO E TELA CHEIA ----------
 # Config do Modo Jogo (config.json, seção modoJogo) editada pela interface
 # Tela cheia (jogo, vídeo): o notch some e volta quando sai da tela cheia
@@ -2110,6 +2113,7 @@ function Add-PromptQueueFromClipboard {
 #                                agenda | agendaPaste | agendaRemove | agendaRefresh | appsWatch | appIcons | appLaunch | windowFocus | appPin
 #                                battery | barPlace | taskbarKey
 #                                bgWatch | bgStartup | bgKill
+#                                btWatch | btLink | dockerCheck | dockerWatch | dockerAction | dockerLogs | dockerOpen
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
@@ -2135,6 +2139,8 @@ function Invoke-UiMessage($json) {
         { $_ -in 'bgStartup', 'bgKill' } { Invoke-BgAction $msg }
         'battery'       { Request-Battery }
         { $_ -in 'appIcons', 'appLaunch', 'windowFocus', 'appPin' } { Invoke-AppsAction $msg }
+        { $_ -in 'btWatch', 'btLink' } { Invoke-BluetoothAction $msg }
+        { $_ -in 'dockerCheck', 'dockerWatch', 'dockerAction', 'dockerLogs', 'dockerOpen' } { Invoke-DockerAction $msg }
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
         'gameConfig'  { Send-GameConfig }
         'gameConfigSave' { Save-GameConfig $msg; Send-GameConfig }
@@ -2204,7 +2210,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter
+    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }

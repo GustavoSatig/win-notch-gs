@@ -4,6 +4,9 @@ import { GameConfigView } from './game-config'
 import { SoundView } from './sound-view'
 import { NetworkView } from './network-view'
 import { BackgroundView } from './background-view'
+import { BluetoothView } from './bluetooth-view'
+import { DockerView } from './docker-view'
+import { useDockerInstalled } from '../hooks/use-docker'
 import type { DeviceControls, SystemStats } from '../lib/device'
 import type { Accessory } from '../lib/accessories'
 
@@ -15,14 +18,17 @@ interface NoteTabProps {
   accessories: Accessory[]
 }
 
-// Aba "Note": controles + sistema, as telas de som, rede e segundo plano ou a config do Modo Jogo (volta ao normal quando o painel fecha)
+// Aba "Note": controles + sistema, as telas de som, rede, Bluetooth, Docker e segundo plano ou a config do Modo Jogo (volta ao normal quando o painel fecha)
 export function NoteTab({ controls, system, actions, images, accessories }: NoteTabProps) {
-  const [view, setView] = useState<'main' | 'game' | 'sound' | 'network' | 'background'>('main')
+  const [view, setView] = useState<'main' | 'game' | 'sound' | 'network' | 'bluetooth' | 'docker' | 'background'>('main')
+  const hasDocker = useDockerInstalled()
   const back = () => setView('main')
   if (view === 'game') return <GameConfigView images={images} onBack={back} />
   if (view === 'sound') return <SoundView controls={controls} actions={actions} images={images} onBack={back} />
   if (view === 'network') return <NetworkView actions={actions} onBack={back} />
   if (view === 'background') return <BackgroundView onBack={back} />
+  if (view === 'bluetooth') return <BluetoothView actions={actions} onBack={back} />
+  if (view === 'docker') return <DockerView actions={actions} onBack={back} />
   return (
     <DevicePanel
       controls={controls}
@@ -32,6 +38,8 @@ export function NoteTab({ controls, system, actions, images, accessories }: Note
       onOpenSound={() => setView('sound')}
       onOpenNetwork={() => setView('network')}
       onOpenBackground={() => setView('background')}
+      onOpenBluetooth={() => setView('bluetooth')}
+      onOpenDocker={hasDocker ? () => setView('docker') : undefined}
       accessories={accessories}
     />
   )

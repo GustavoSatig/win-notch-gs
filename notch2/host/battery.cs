@@ -24,6 +24,18 @@ namespace Notch2.Battery {
         public bool NoBattery;   // só "conectado": aparelho que não informa bateria (mouse USB genérico)
     }
 
+    // Aparelho Bluetooth pareado (tela Bluetooth): conectado ou não, clássico ou LE
+    public class PairedDevice {
+        public string Id;          // "bt:<mac>"
+        public string Mac;         // 12 dígitos hexadecimais, minúsculos
+        public string Name;
+        public string Kind;        // mouse | keyboard | headset | controller | phone | other
+        public bool Connected;
+        public int Level;          // 0-100; -1 = sem nível (desconectado ou não informa)
+        public bool Le;            // Bluetooth LE (sem nó clássico)
+        public string ContainerId; // liga o aparelho às saídas de som dele (conectar/desconectar fone)
+    }
+
     public static class Reader {
         [DllImport("hid.dll")] static extern void HidD_GetHidGuid(out Guid g);
         [DllImport("hid.dll")] static extern bool HidD_GetAttributes(SafeFileHandle h, ref ATTR a);
@@ -303,6 +315,8 @@ namespace Notch2.Battery {
         static readonly DEVPROPKEY KEY_NAME      = new DEVPROPKEY("A45C254E-DF1C-4EFD-8020-67D146A850E0", 14);   // nome amigável
         static readonly DEVPROPKEY KEY_COD       = new DEVPROPKEY("2BD67D8B-8BEB-48D5-87E0-6CDA3428040A", 10);   // classe do aparelho (Bluetooth clássico)
         static readonly DEVPROPKEY KEY_COD_OLD   = new DEVPROPKEY("2BD67D8B-8BEB-48D5-87E0-6CDA3428040A", 4);
+        static readonly DEVPROPKEY KEY_CONTAINER = new DEVPROPKEY("8C7ED206-3F8A-4827-B3AB-AE9E1FAEFC6C", 2);    // id do contêiner (guid)
+        const string BTH_PAIRED_KEY = @"SYSTEM\CurrentControlSet\Services\BTHPORT\Parameters\Devices";      // um subnó por MAC clássico pareado
 
         class BtNode { public string Id; public SP_DEVINFO Info; public IntPtr Set; }
 
@@ -313,14 +327,62 @@ namespace Notch2.Battery {
             var r = new byte[req]; Array.Copy(buf, r, req); return r;
         }
 
-        // Aparelho: BTHENUM\DEV_<mac> (clássico) ou BTHLE\DEV_<mac> (Bluetooth LE). O nível costuma ficar num filho (Hands-Free, serviço GATT)
+        // Bateria dos acessórios: só os Bluetooth conectados que informam nível (fone, mouse, teclado, controle)
         static List<Device> Bluetooth() {
             var result = new List<Device>();
+            foreach (var p in Enumerate(true)) {
+                if (!p.Connected || p.Level < 0) continue;
+                string kind = p.Kind == "phone" || p.Kind == "other" ? "headset" : p.Kind;
+                result.Add(new Device { Id = p.Id, Name = p.Name, Kind = kind, Level = p.Level, Charging = false });
+            }
+            return result;
+        }
+
+        // Tela Bluetooth: todos os pareados (desligados ou com o rádio desligado também), só leitura de propriedades
+        public static List<PairedDevice> Paired() { return Enumerate(false); }
+        public static Task<List<PairedDevice>> PairedAsync() { return Task.Run(() => Paired()); }
+
+        // MACs clássicos pareados (registro do Windows); null se não deu para ler
+        static HashSet<string> PairedClassicMacs() {
+            try {
+                using (var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(BTH_PAIRED_KEY)) {
+                    if (key == null) return null;
+                    var set = new HashSet<string>();
+                    foreach (var n in key.GetSubKeyNames()) set.Add(n.ToUpperInvariant());
+                    return set;
+                }
+            } catch { return null; }
+        }
+
+        // Tipo pela classe do aparelho (clássico), pelos serviços e pelo nome
+        static string Classify(byte[] cod, bool audio, bool hid, string name) {
+            int major = -1, minor = 0, sub = 0;
+            if (cod != null && cod.Length >= 4) { int v = BitConverter.ToInt32(cod, 0); major = (v >> 8) & 0x1F; minor = (v >> 6) & 0x3; sub = (v >> 2) & 0xF; }
+            string low = name.ToLowerInvariant();
+            bool padName = low.Contains("controller") || low.Contains("gamepad") || low.Contains("controle") || low.Contains("dualsense") || low.Contains("dualshock") || low.Contains("joy-con");
+            if (major == 2) return "phone";
+            if (major == 4 || audio) return "headset";
+            if (major == 5 && (sub == 1 || sub == 2)) return "controller";   // joystick, gamepad
+            if (major == 5 && (minor == 1 || minor == 3)) return "keyboard";  // teclado, teclado com mouse
+            if (major == 5 && minor == 2) return "mouse";
+            if (low.Contains("keyboard") || low.Contains("teclado") || low.Contains("keys")) return "keyboard";
+            if (padName) return "controller";
+            if (hid || low.Contains("mouse")) return "mouse";
+            if (low.Contains("iphone") || low.Contains("galaxy") || low.Contains("phone") || low.Contains("celular")) return "phone";
+            return "other";
+        }
+
+        // Aparelho: BTHENUM\DEV_<mac> (clássico) ou BTHLE\DEV_<mac> (Bluetooth LE). O nível costuma ficar num filho (Hands-Free, serviço GATT)
+        // presentOnly: só nós presentes (leitura da bateria); sem ele entram os pareados desligados (o Windows mantém o nó)
+        static List<PairedDevice> Enumerate(bool presentOnly) {
+            var byMac = new Dictionary<string, PairedDevice>();
+            var order = new List<PairedDevice>();
             var sets = new List<IntPtr>();
             var nodes = new List<BtNode>();
+            var classic = presentOnly ? null : PairedClassicMacs();
             try {
                 foreach (var en in new[] { "BTHENUM", "BTHLE", "BTHLEDEVICE" }) {
-                    IntPtr set = SetupDiGetClassDevsEnum(IntPtr.Zero, en, IntPtr.Zero, 0x6);   // PRESENT | ALLCLASSES
+                    IntPtr set = SetupDiGetClassDevsEnum(IntPtr.Zero, en, IntPtr.Zero, presentOnly ? 0x6 : 0x4);   // (PRESENT |) ALLCLASSES
                     if (set == IntPtr.Zero || set == new IntPtr(-1)) continue;
                     sets.Add(set);
                     var d = new SP_DEVINFO(); d.cbSize = Marshal.SizeOf(d);
@@ -330,38 +392,44 @@ namespace Notch2.Battery {
                     }
                 }
                 foreach (var dev in nodes) {
-                    string mac = null;
+                    string mac = null; bool le = false;
                     if (dev.Id.StartsWith(@"BTHENUM\DEV_")) mac = dev.Id.Substring(12, 12);
-                    else if (dev.Id.StartsWith(@"BTHLE\DEV_")) mac = dev.Id.Substring(10, 12);
+                    else if (dev.Id.StartsWith(@"BTHLE\DEV_")) { mac = dev.Id.Substring(10, 12); le = true; }
                     if (mac == null) continue;
+                    if (!le && classic != null && !classic.Contains(mac)) continue;   // nó que sobrou de um aparelho que não está mais pareado
                     var con = Prop(dev, KEY_CONNECTED);
-                    if (con == null || con[0] == 0) continue;
+                    bool connected = con != null && con[0] != 0;
                     int level = -1; bool audio = false, hid = false;
                     foreach (var n in nodes) {
                         if (n.Id.IndexOf(mac) < 0) continue;
-                        if (level < 0) { var b = Prop(n, KEY_BATTERY); if (b != null && b[0] <= 100) level = b[0]; }
+                        if (connected && level < 0) { var b = Prop(n, KEY_BATTERY); if (b != null && b[0] <= 100) level = b[0]; }
                         if (n.Id.IndexOf("0000110B") >= 0 || n.Id.IndexOf("0000111E") >= 0 || n.Id.IndexOf("0000184E") >= 0) audio = true;   // A2DP, Hands-Free, áudio LE
                         if (n.Id.IndexOf("00001124") >= 0 || n.Id.IndexOf("00001812") >= 0) hid = true;                                      // HID clássico, HID sobre GATT
                     }
-                    if (level < 0) continue;   // aparelho que não informa bateria ao Windows
                     var nb = Prop(dev, KEY_NAME);
                     string name = nb != null ? Encoding.Unicode.GetString(nb).TrimEnd('\0') : "Bluetooth";
-                    var cod = Prop(dev, KEY_COD) ?? Prop(dev, KEY_COD_OLD);
-                    int major = -1, minor = 0;
-                    if (cod != null && cod.Length >= 4) { int v = BitConverter.ToInt32(cod, 0); major = (v >> 8) & 0x1F; minor = (v >> 6) & 0x3; }
-                    string low = name.ToLowerInvariant();
-                    string kind;
-                    if (major == 4 || audio) kind = "headset";
-                    else if (major == 5 && minor == 1) kind = "keyboard";
-                    else if (major == 5 && minor == 2) kind = "mouse";
-                    else if (low.Contains("keyboard") || low.Contains("teclado") || low.Contains("keys")) kind = "keyboard";
-                    else if (low.Contains("controller") || low.Contains("gamepad") || low.Contains("controle")) kind = "controller";
-                    else if (hid || low.Contains("mouse")) kind = "mouse";
-                    else kind = "headset";
-                    result.Add(new Device { Id = "bt:" + mac.ToLowerInvariant(), Name = name, Kind = kind, Level = level, Charging = false });
+                    var cb = Prop(dev, KEY_CONTAINER);
+                    string container = cb != null && cb.Length >= 16 ? new Guid(SubArray(cb, 16)).ToString() : null;
+                    string key = mac.ToLowerInvariant();
+                    PairedDevice p;
+                    if (byMac.TryGetValue(key, out p)) {
+                        // mesmo aparelho pelos dois caminhos (clássico e LE): junta
+                        p.Connected = p.Connected || connected;
+                        p.Level = Math.Max(p.Level, level);
+                        if (p.ContainerId == null) p.ContainerId = container;
+                        if (!le) { p.Le = false; p.Kind = Classify(Prop(dev, KEY_COD) ?? Prop(dev, KEY_COD_OLD), audio, hid, name); }
+                        continue;
+                    }
+                    p = new PairedDevice {
+                        Id = "bt:" + key, Mac = key, Name = name, Connected = connected, Level = level, Le = le, ContainerId = container,
+                        Kind = Classify(le ? null : (Prop(dev, KEY_COD) ?? Prop(dev, KEY_COD_OLD)), audio, hid, name)
+                    };
+                    byMac[key] = p; order.Add(p);
                 }
             } finally { foreach (var s in sets) SetupDiDestroyDeviceInfoList(s); }
-            return result;
+            return order;
         }
+
+        static byte[] SubArray(byte[] b, int len) { var r = new byte[len]; Array.Copy(b, r, len); return r; }
     }
 }

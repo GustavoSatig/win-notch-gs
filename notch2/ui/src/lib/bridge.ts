@@ -11,6 +11,8 @@ import type { OpenWindow, PinnedApp, StartApp } from './apps'
 import type { Accessory } from './accessories'
 import type { TaskbarKey } from './taskbar'
 import type { RunningApp, StartupItem } from './background'
+import type { BluetoothState } from './bluetooth'
+import type { ContainerAction, DockerState } from './docker'
 
 // UI -> host: window.chrome.webview.postMessage(obj)
 // host -> UI: CoreWebView2.PostWebMessageAsJson(json) -> evento 'message' com o objeto em event.data
@@ -42,6 +44,9 @@ export type HostMessage =
   | { type: 'battery'; devices: Accessory[] }
   | { type: 'bgStartup'; items: StartupItem[] }
   | { type: 'bgRunning'; apps: RunningApp[] }
+  | ({ type: 'bluetooth' } & BluetoothState)
+  | { type: 'dockerInstalled'; installed: boolean }
+  | ({ type: 'docker' } & DockerState)
 
 export type UiMessage =
   | { type: 'ready' }
@@ -86,6 +91,13 @@ export type UiMessage =
   | { type: 'bgWatch'; on: boolean }
   | { type: 'bgStartup'; id: string; on: boolean }
   | { type: 'bgKill'; key: string }
+  | { type: 'btWatch'; on: boolean }
+  | { type: 'btLink'; id: string; on: boolean }
+  | { type: 'dockerCheck' }
+  | { type: 'dockerWatch'; on: boolean }
+  | { type: 'dockerAction'; id: string; action: ContainerAction }
+  | { type: 'dockerLogs'; id: string }
+  | { type: 'dockerOpen'; id: string; url: string }
   | { type: 'gameConfig' }
   | ({ type: 'gameConfigSave' } & GameSettings)
   | { type: 'notchConfig' }

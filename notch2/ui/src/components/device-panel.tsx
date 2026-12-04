@@ -6,6 +6,7 @@ import {
   Bluetooth,
   ChevronRight,
   BluetoothOff,
+  Container,
   Cpu,
   Gamepad2,
   Gauge,
@@ -54,23 +55,18 @@ interface DevicePanelProps {
   onConfigureGame: () => void
   onOpenSound: () => void
   onOpenNetwork: () => void
+  onOpenBluetooth: () => void
   onOpenBackground: () => void
+  /** tela Docker (só com docker.exe instalado) */
+  onOpenDocker?: () => void
   accessories: Accessory[]
 }
 
-export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBackground, accessories }: DevicePanelProps) {
+export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenBackground, onOpenDocker, accessories }: DevicePanelProps) {
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] gap-3">
-      <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} onOpenNetwork={onOpenNetwork} />
-      <SystemCard
-        system={system}
-        hasAvell={Boolean(controls?.avell)}
-        keyboard={controls?.keyboard ?? null}
-        accessories={accessories}
-        onLaunch={actions.launch}
-        onKeyboard={actions.keyboardLayout}
-        onOpenBackground={onOpenBackground}
-      />
+      <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} onOpenNetwork={onOpenNetwork} onOpenBluetooth={onOpenBluetooth} />
+      <SystemCard system={system} hasAvell={Boolean(controls?.avell)} keyboard={controls?.keyboard ?? null} accessories={accessories} onLaunch={actions.launch} onKeyboard={actions.keyboardLayout} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} />
     </div>
   )
 }
@@ -81,9 +77,10 @@ interface ControlsCardProps {
   onConfigureGame: () => void
   onOpenSound: () => void
   onOpenNetwork: () => void
+  onOpenBluetooth: () => void
 }
 
-function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenNetwork }: ControlsCardProps) {
+function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth }: ControlsCardProps) {
   const c = controls
   const volume = c?.volume ?? null
   const VolumeIcon = c?.muted ? VolumeX : volume !== null && volume < 50 ? Volume1 : Volume2
@@ -132,14 +129,21 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
             <ChevronRight size={13} />
           </CornerButton>
         </div>
-        <Tile
-          on={Boolean(c?.bluetooth.on)}
-          disabled={!c?.bluetooth.available}
-          icon={c?.bluetooth.on ? <Bluetooth size={16} /> : <BluetoothOff size={16} />}
-          label="Bluetooth"
-          detail={c?.bluetooth.on ? 'Ligado' : 'Desligado'}
-          onClick={() => c && actions.radio('bluetooth', !c.bluetooth.on)}
-        />
+        <div className="relative grid min-w-0">
+          <Tile
+            on={Boolean(c?.bluetooth.on)}
+            disabled={!c?.bluetooth.available}
+            icon={c?.bluetooth.on ? <Bluetooth size={16} /> : <BluetoothOff size={16} />}
+            label="Bluetooth"
+            detail={c?.bluetooth.on ? 'Ligado' : 'Desligado'}
+            onClick={() => c && actions.radio('bluetooth', !c.bluetooth.on)}
+            className="pr-6"
+          />
+          {/* Seta: abre a tela "Bluetooth" (aparelhos pareados, bateria, conectar fone) */}
+          <CornerButton title="Bluetooth: aparelhos pareados e bateria" on={Boolean(c?.bluetooth.on)} onClick={onOpenBluetooth}>
+            <ChevronRight size={13} />
+          </CornerButton>
+        </div>
         <div className="relative grid min-w-0">
           <Tile
             on={Boolean(c?.gameMode.on)}
@@ -297,9 +301,10 @@ interface SystemCardProps {
   onLaunch: (target: LaunchTarget) => void
   onKeyboard: (id: string) => void
   onOpenBackground: () => void
+  onOpenDocker?: () => void
 }
 
-function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeyboard, onOpenBackground }: SystemCardProps) {
+function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeyboard, onOpenBackground, onOpenDocker }: SystemCardProps) {
   const s = system
   const gpu = s?.gpu
   const showGpu = s?.hasGpu !== false
@@ -362,6 +367,17 @@ function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeybo
             </button>
           </Fragment>
         ))}
+        {/* Docker: só com o docker.exe instalado */}
+        {onOpenDocker && (
+          <button
+            type="button"
+            title="Docker: containers e imagens"
+            onClick={onOpenDocker}
+            className="grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white"
+          >
+            <Container size={15} />
+          </button>
+        )}
       </div>
     </section>
   )

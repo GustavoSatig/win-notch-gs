@@ -240,7 +240,7 @@ function Set-PanelOpen([bool]$open) {
     $script:panelOpen = $open
     $mediaTimer.Interval = [TimeSpan]::FromMilliseconds($(if ($open) { $MEDIA_INTERVAL_MS } else { $MEDIA_CLOSED_MS }))
     if ($open) { $script:pointerInside = $true; $pointerTimer.Start(); $trimTimer.Stop() }
-    else { $pointerTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); Set-MicTest $false; $netTimer.Stop(); $trimTimer.Stop(); $trimTimer.Start(); Set-KeyboardMode $false }
+    else { $pointerTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); Set-MicTest $false; $netTimer.Stop(); $bgTimer.Stop(); $trimTimer.Stop(); $trimTimer.Start(); Set-KeyboardMode $false }
 }
 
 # ---------- MÍDIA ----------
@@ -1631,6 +1631,9 @@ function Save-GameConfig($msg) {
     Update-FpsNeed
 }
 
+# Segundo plano: o que abre com o Windows e o que está rodando (background.ps1)
+. (Join-Path $PSScriptRoot 'background.ps1')
+
 # ---------- AJUSTES DO NOTCH ----------
 # Seção "notch" do config.json: tamanho (P/M/G), exibição (fixo/dinamico) e o que aparece no notch fechado
 $ZOOM = @{ P = 0.85; M = 1.0; G = 1.15 }
@@ -2106,6 +2109,7 @@ function Add-PromptQueueFromClipboard {
 #                                audioWatch | audioDefault | audioApp | micMute | soundTest | micTest | micRecord | netWatch | wifiConnect
 #                                agenda | agendaPaste | agendaRemove | agendaRefresh | appsWatch | appIcons | appLaunch | windowFocus | appPin
 #                                battery | barPlace | taskbarKey
+#                                bgWatch | bgStartup | bgKill
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
@@ -2127,6 +2131,8 @@ function Invoke-UiMessage($json) {
         'agendaRemove'  { Remove-Agenda }
         'agendaRefresh' { Start-AgendaFetch; Send-Agenda }
         'appsWatch'     { Set-AppsWatch ([bool]$msg.on) }
+        'bgWatch'       { Set-BgWatch ([bool]$msg.on) }
+        { $_ -in 'bgStartup', 'bgKill' } { Invoke-BgAction $msg }
         'battery'       { Request-Battery }
         { $_ -in 'appIcons', 'appLaunch', 'windowFocus', 'appPin' } { Invoke-AppsAction $msg }
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
@@ -2198,7 +2204,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter
+    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import {
   Activity,
   Battery,
@@ -12,6 +12,7 @@ import {
   Keyboard,
   Layers,
   Leaf,
+  ListChecks,
   LoaderCircle,
   Lock,
   MemoryStick,
@@ -53,14 +54,23 @@ interface DevicePanelProps {
   onConfigureGame: () => void
   onOpenSound: () => void
   onOpenNetwork: () => void
+  onOpenBackground: () => void
   accessories: Accessory[]
 }
 
-export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, accessories }: DevicePanelProps) {
+export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBackground, accessories }: DevicePanelProps) {
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] gap-3">
       <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} onOpenNetwork={onOpenNetwork} />
-      <SystemCard system={system} hasAvell={Boolean(controls?.avell)} keyboard={controls?.keyboard ?? null} accessories={accessories} onLaunch={actions.launch} onKeyboard={actions.keyboardLayout} />
+      <SystemCard
+        system={system}
+        hasAvell={Boolean(controls?.avell)}
+        keyboard={controls?.keyboard ?? null}
+        accessories={accessories}
+        onLaunch={actions.launch}
+        onKeyboard={actions.keyboardLayout}
+        onOpenBackground={onOpenBackground}
+      />
     </div>
   )
 }
@@ -286,9 +296,10 @@ interface SystemCardProps {
   accessories: Accessory[]
   onLaunch: (target: LaunchTarget) => void
   onKeyboard: (id: string) => void
+  onOpenBackground: () => void
 }
 
-function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeyboard }: SystemCardProps) {
+function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeyboard, onOpenBackground }: SystemCardProps) {
   const s = system
   const gpu = s?.gpu
   const showGpu = s?.hasGpu !== false
@@ -329,15 +340,27 @@ function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeybo
       <div className="flex justify-between gap-1">
         <KeyboardChip keyboard={keyboard} onPick={onKeyboard} />
         {shortcuts.map((sc) => (
-          <button
-            key={sc.target}
-            type="button"
-            title={sc.title}
-            onClick={() => onLaunch(sc.target)}
-            className="grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white"
-          >
-            {sc.icon}
-          </button>
+          <Fragment key={sc.target}>
+            {/* Ao lado do Gerenciador de Tarefas: abre a tela "Segundo plano" (inicialização e apps rodando) */}
+            {sc.target === 'taskmgr' && (
+              <button
+                type="button"
+                title="Segundo plano: o que abre com o Windows e o que está rodando"
+                onClick={onOpenBackground}
+                className="grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white"
+              >
+                <ListChecks size={15} />
+              </button>
+            )}
+            <button
+              type="button"
+              title={sc.title}
+              onClick={() => onLaunch(sc.target)}
+              className="grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white"
+            >
+              {sc.icon}
+            </button>
+          </Fragment>
         ))}
       </div>
     </section>

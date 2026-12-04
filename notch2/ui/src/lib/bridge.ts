@@ -10,6 +10,7 @@ import type { AgendaState } from './ical'
 import type { OpenWindow, PinnedApp, StartApp } from './apps'
 import type { Accessory } from './accessories'
 import type { TaskbarKey } from './taskbar'
+import type { RunningApp, StartupItem } from './background'
 
 // UI -> host: window.chrome.webview.postMessage(obj)
 // host -> UI: CoreWebView2.PostWebMessageAsJson(json) -> evento 'message' com o objeto em event.data
@@ -39,6 +40,8 @@ export type HostMessage =
   | { type: 'appList'; apps: StartApp[]; pinned: PinnedApp[] }
   | { type: 'windows'; windows: OpenWindow[] }
   | { type: 'battery'; devices: Accessory[] }
+  | { type: 'bgStartup'; items: StartupItem[] }
+  | { type: 'bgRunning'; apps: RunningApp[] }
 
 export type UiMessage =
   | { type: 'ready' }
@@ -80,6 +83,9 @@ export type UiMessage =
   | { type: 'windowFocus'; id: string }
   | { type: 'appPin'; id: string; on: boolean }
   | { type: 'battery' }
+  | { type: 'bgWatch'; on: boolean }
+  | { type: 'bgStartup'; id: string; on: boolean }
+  | { type: 'bgKill'; key: string }
   | { type: 'gameConfig' }
   | ({ type: 'gameConfigSave' } & GameSettings)
   | { type: 'notchConfig' }

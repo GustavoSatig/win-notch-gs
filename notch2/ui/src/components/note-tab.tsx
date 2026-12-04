@@ -3,6 +3,7 @@ import { DevicePanel, type DeviceActions } from './device-panel'
 import { GameConfigView } from './game-config'
 import { SoundView } from './sound-view'
 import { NetworkView } from './network-view'
+import { BackgroundView } from './background-view'
 import type { DeviceControls, SystemStats } from '../lib/device'
 import type { Accessory } from '../lib/accessories'
 
@@ -14,13 +15,14 @@ interface NoteTabProps {
   accessories: Accessory[]
 }
 
-// Aba "Note": controles + sistema, a tela de som, a de rede ou a config do Modo Jogo (volta ao normal quando o painel fecha)
+// Aba "Note": controles + sistema, as telas de som, rede e segundo plano ou a config do Modo Jogo (volta ao normal quando o painel fecha)
 export function NoteTab({ controls, system, actions, images, accessories }: NoteTabProps) {
-  const [view, setView] = useState<'main' | 'game' | 'sound' | 'network'>('main')
+  const [view, setView] = useState<'main' | 'game' | 'sound' | 'network' | 'background'>('main')
   const back = () => setView('main')
   if (view === 'game') return <GameConfigView images={images} onBack={back} />
   if (view === 'sound') return <SoundView controls={controls} actions={actions} images={images} onBack={back} />
   if (view === 'network') return <NetworkView actions={actions} onBack={back} />
+  if (view === 'background') return <BackgroundView onBack={back} />
   return (
     <DevicePanel
       controls={controls}
@@ -29,6 +31,7 @@ export function NoteTab({ controls, system, actions, images, accessories }: Note
       onConfigureGame={() => setView('game')}
       onOpenSound={() => setView('sound')}
       onOpenNetwork={() => setView('network')}
+      onOpenBackground={() => setView('background')}
       accessories={accessories}
     />
   )

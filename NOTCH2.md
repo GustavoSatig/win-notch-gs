@@ -207,6 +207,11 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Win abre o Iniciar e a barra aparece junto (some depois); Win+N e Win+A funcionam sem ela
 - Teste: ligar → mouse na borda (não sobe) → Win/Win+N/Win+A e os 3 botões da aba Apps → "Colocar como barra" → vídeo em tela cheia (faixas somem) → desligar (volta) → ligar e fechar o notch (volta)
 
+## Status (04/12/2026) — J. Segundo plano e inicialização ✅ (commitado sem o Gustavo testar)
+- Leitura só com a tela aberta (timer de 3 s; CPU por duas amostras via `NtQuerySystemInformation` em segundo plano)
+- Bandeja (ícones perto do relógio): só dá para listar abrindo o "^" e o menu do botão direito não sai pela UI Automation → não implementado
+- Teste: abrir a tela → desligar e religar um item (ex.: Steam) e conferir em Configurações → Apps → Inicialização → Encerrar a Calculadora → conferir escudo em VS Code, Node, Discord
+
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
 Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit.
 

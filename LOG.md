@@ -159,3 +159,5 @@
   → desfazer: voltar `notch2/host/dock.cs` e `dock.ps1` para o commit anterior
 - Notch 2.0, **Fase AH (polimento)**: blocos Wi-Fi, Bluetooth e Modo Jogo da aba Note com a metade direita (›) que abre o detalhe, separada do liga/desliga; textos de ajuda maiores e mais claros; anel de foco no teclado; card do Claude sem sessão com link para Ajustes › Claude › Integração; card de mídia vazio com o último app
   → desfazer: voltar `notch2/ui` para o commit anterior
+- Notch 2.0, **Fase AD (busca nos Ajustes)**: campo Buscar no topo da coluna dos Ajustes (sem acento e sem maiúsculas; "wifi" lembra que a rede fica em Note › Rede); clicar num resultado abre a página, rola e acende a linha uma vez; Enter abre o primeiro, Esc limpa. Ajustes › Neko com faixa horizontal de humores. Índice em `notch2/ui/src/lib/settings-index.ts` (ajuste novo = entrada nova)
+  → desfazer: voltar `notch2/ui` para o commit anterior

@@ -44,7 +44,7 @@ export function DescribedOption({ icon, label, detail, on, onToggle, settingId }
   return (
     <div data-setting={settingId}>
       <OptionRow compact icon={icon} label={label} detail={detail} on={on} disabled={false} onToggle={onToggle} />
-      <p className="pr-12 pl-[42px] text-[10.5px] leading-snug text-white/40">{detail}</p>
+      <p className="pr-12 pl-[42px] text-[11px] leading-snug text-white/50">{detail}</p>
     </div>
   )
 }

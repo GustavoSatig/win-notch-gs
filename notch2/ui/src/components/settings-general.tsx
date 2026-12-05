@@ -40,12 +40,12 @@ export function SettingsGeneral({ settings, onChange }: SettingsPageProps) {
         <Field icon={<TimerReset size={15} />} label="Foco" settingId="general.focus">
           <Segmented options={FOCUS} value={`${settings.focusMinutes}`} onChange={(m) => onChange({ ...settings, focusMinutes: Number(m) as FocusMinutes })} />
         </Field>
-        <p className="px-1.5 text-[10.5px] leading-snug text-white/35">
+        <p className="px-1.5 text-[11px] leading-snug text-white/50">
           {display.detail} {openPanel.detail}
         </p>
       </section>
 
-      <section className="card flex min-h-0 min-w-0 flex-col justify-between py-2.5">
+      <section className="card flex min-h-0 min-w-0 flex-col justify-around py-2.5">
         <DescribedOption
           icon={<Bell size={15} />}
           label="Som do Claude"

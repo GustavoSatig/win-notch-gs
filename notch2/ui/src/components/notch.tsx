@@ -814,7 +814,7 @@ export function Notch() {
                   {noticesOpen ? (
                     <NoticesView notices={notices} now={clock} onJoinCall={agendaActions.joinCall} onBack={() => setNoticesOpen(false)} />
                   ) : settingsOpen ? (
-                    <SettingsView key={settingsPage.key} settings={settings} onChange={saveSettings} initialPage={settingsPage.page} usage={usageState} />
+                    <SettingsView key={settingsPage.key} settings={settings} onChange={saveSettings} initialPage={settingsPage.page} usage={usageState} onTyping={setTyping} />
                   ) : activeTab === 'queue' ? (
                     <QueueTab items={queue} targets={queueTargetList} actions={queueActions} project={latestProject} autoSend={settings.autoQueue} onTyping={setTyping} />
                   ) : activeTab === 'apps' ? (

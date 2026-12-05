@@ -76,11 +76,13 @@ export const SETTING_IDS = [
   // Sobre
   'about.version',
   'about.update',
+  'about.pull',
   'about.restart',
   'about.reload',
   'about.quit',
   'about.log',
   'about.data',
+  'about.watchdog',
 ] as const
 
 export type SettingId = (typeof SETTING_IDS)[number]

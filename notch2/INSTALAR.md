@@ -3,6 +3,11 @@
 Guia para o Claude Code (ou para quem for instalar) num note que **não** é o Avell A65 do Gustavo.
 Exemplo: o ThinkPad do trabalho.
 
+## Resumo
+1. Clone o repositório (`GustavoSatig/win-notch-gs`, público).
+2. Dois cliques no **`Notch.cmd`** (na raiz) e escolha **1 Instalar ou atualizar**.
+3. O notch abre sozinho no topo da tela. Rodar de novo só refaz o que mudou ("ok, nada a fazer").
+
 ## Leia antes
 - Aqui só se instala o **Notch 2.0** (`notch2/` + hooks do Claude em `notch/claude/`).
 - **Não** rode as fases do `PLAN.md` nem os scripts de `scripts/` que mexem no sistema. Eles foram feitos para o Avell:
@@ -17,41 +22,66 @@ Exemplo: o ThinkPad do trabalho.
   - Se a verificação acusar bloqueio, pare e explique o que precisa ser liberado.
 - Nada aqui pede admin.
   - Só o FPS de jogo pede (`scripts/fps-permissao.ps1`), e ele é opcional.
+  - O `winget install` do Node pode pedir admin, mas só se você aceitar a oferta.
 
 ## Requisitos
 - Windows 10 ou 11, 64 bits.
 - Windows PowerShell 5.1 (já vem no Windows). O instalador roda nele mesmo se for chamado pelo `pwsh`.
-- Node.js 20.19 ou mais novo: `winget install --id OpenJS.NodeJS.LTS -e`. Depois, abra um terminal novo.
 - WebView2 Runtime: já vem no Windows 11. No 10: `winget install --id Microsoft.EdgeWebView2Runtime -e`.
 - Internet, para:
-  - as DLLs do WebView2 SDK (nuget.org);
-  - as dependências da interface (registry do npm).
+  - as DLLs do WebView2 SDK (nuget.org), na versão fixada em `notch2/host/webview2-versao.txt`;
+  - as dependências da interface (registry do npm), se houver Node;
+  - a interface pronta (GitHub Releases), se **não** houver Node.
+- **Node.js 20.19 ou mais novo** é opcional:
+  - com Node: compila a interface na máquina e instala a integração com o Claude Code;
+  - sem Node: o instalador explica e oferece `winget install --id OpenJS.NodeJS.LTS -e`; se você recusar, baixa a interface pronta e **deixa a integração do Claude desligada** (avisa).
 
-## Instalar
-Na raiz do repositório:
-
-```powershell
-# 1. Só confere os requisitos (não muda nada)
-powershell -ExecutionPolicy Bypass -File .\scripts\instalar-notch.ps1 -Verificar
-
-# 2. Instala
-powershell -ExecutionPolicy Bypass -File .\scripts\instalar-notch.ps1
+## O menu do `Notch.cmd`
+```
+1 Instalar ou atualizar (recomendado)
+2 Só verificar
+3 Devolver a barra do Windows
+4 Desinstalar
+0 Sair
 ```
 
-O que o passo 2 faz:
-1. Baixa as DLLs do WebView2 SDK para `notch2/host/lib`. O script confere se cada DLL tem assinatura válida da Microsoft.
-2. Roda `npm ci` + `npm run build` em `notch2/ui`. O resultado vai para `notch2/ui/dist`.
-3. Instala os hooks do Claude Code em `~/.claude/settings.json`. Antes, faz um backup `settings.json.bak-<data>`.
-   - Use `-SemClaude` para pular este passo.
-4. Faz o notch abrir com o Windows e coloca "Notch" no Menu Iniciar.
-   - Use `-SemIniciar` para pular este passo.
-5. Abre o notch fora do terminal, para ele não fechar junto com o terminal.
-   - Se já houver um notch aberto, ele fecha sozinho e o novo abre no lugar.
+O mesmo pelo terminal (sem menu):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\notch.ps1 -Acao Verificar    # só confere, não muda nada
+powershell -ExecutionPolicy Bypass -File .\scripts\notch.ps1 -Acao Instalar     # instala ou atualiza
+```
+
+Opções: `-Sim` (não pergunta nada), `-SemClaude`, `-SemIniciar`, `-SemAbrir`, `-Pull` (Atualizar: puxa do GitHub sem perguntar), `-Simular` (devolver a barra: só mostra o que faria).
+O `scripts\instalar-notch.ps1` continua funcionando: só repassa para o `notch.ps1`.
+
+## O que o "Instalar ou atualizar" faz
+Cada etapa diz "ok, nada a fazer" quando não há o que fazer.
+1. Confere os requisitos (mostra um `[ok]`, `[aviso]` ou `[FALHA]` por item).
+2. DLLs do WebView2 SDK em `notch2/host/lib`: baixa só se faltam ou se a versão mudou. A assinatura de cada DLL (Microsoft) é conferida.
+3. Interface (React):
+   - **com Node:** `npm ci` só se o `package-lock.json` mudou ou falta `node_modules`; `npm run build` só se `src`, `index.html`, `vite.config.ts`, `package.json` ou o lock mudaram ou falta `dist`;
+   - **sem Node:** baixa `notch-ui-dist.zip` da última release do GitHub (pela API pública, sem token), **confere o sha256** e extrai em `notch2/ui/dist`. Se a pasta já tem essa release, não baixa de novo.
+4. Hooks do Claude Code e status line: mostra o que falta e pergunta antes (`Instalar hooks? (S/n)` e `Instalar status line? Ela só funciona em sessões no terminal (S/n)`). Antes de gravar, faz backup do `~/.claude/settings.json`.
+5. Atalhos (só do usuário):
+   - Inicializar: **Notch** (abre com o Windows);
+   - Menu Iniciar: **Notch** (abre ou reabre), **Notch - manutenção** (abre o `Notch.cmd`) e **Notch - devolver a barra**.
+6. Grava `%LOCALAPPDATA%\gustavo-notch\instalacao.json` (versão, commit, pasta, Node, hooks).
+7. Abre o notch fora do terminal (se já houver um aberto, ele fecha sozinho e o novo abre no lugar). Use `-SemAbrir` para pular.
 
 Para conferir que funcionou:
 - O notch aparece no topo da tela.
-- Abra o log em `%LOCALAPPDATA%\gustavo-notch\notch2.log`. A linha `Iniciado v…` deve aparecer sem erro depois dela.
+- `Notch.cmd` → **2 Só verificar**: tudo `[ok]`.
+- O log fica em `%LOCALAPPDATA%\gustavo-notch\notch2.log`. A linha `Iniciado v…` deve aparecer sem erro depois dela.
 - Numa sessão nova do Claude Code, o mascote reage. Hooks só valem em sessões abertas **depois** da instalação.
+
+## Atualizar
+- **Pelo notch:** Ajustes › Sobre:
+  - **Recompilar e reabrir** refaz a interface (se o código mudou) e abre o notch de novo;
+  - **Puxar do GitHub** faz `git pull --ff-only` e recompila (só com o repositório limpo e com upstream).
+- **Pelo `Notch.cmd`:** opção 1. Se houver git, repositório limpo e upstream, mostra quantos commits chegaram e pergunta `git pull --ff-only? (S/n)`. Com `-Pull`, puxa sem perguntar.
+- Atualizar não apaga config, agenda, fixados nem fila.
+- Sem Node, a interface pronta é a da **última release**, que pode ser mais nova que o código clonado. O ideal é clonar na tag da release.
 
 ## O notch sumiu
 Win, digite "Notch", Enter.
@@ -60,6 +90,12 @@ Win, digite "Notch", Enter.
   - Se ele não responder em 15 s, o atalho encerra o processo à força.
 - Leva uns 10 s para aparecer.
 - Também confira se ele não está no outro monitor (menu do botão direito → "Outra tela").
+
+### A barra do Windows ficou escondida
+Quando o notch esconde a barra ("Esconder a barra" nos Ajustes), ela volta ao fechar o notch.
+Se o notch cair, a barra continua em "ocultar automaticamente": aparece ao encostar o mouse na borda ou com a tecla Win.
+- **Vigia:** com a barra escondida, o host inicia o `scripts/vigia.ps1` (um PowerShell a mais, uns 40 MB). A cada ~5 s ele confere se o notch está aberto. Se caiu sem ser fechado pelo menu, reabre. No máximo 3 reaberturas em 2 min; depois desiste e devolve a barra. Para sozinho se você fechar o notch pelo menu. Liga e desliga em Ajustes › Sobre. Log: `vigia.log`.
+- **Devolver a barra na mão:** Menu Iniciar → **Notch - devolver a barra**, ou `Notch.cmd` → **3**. Aplica o estado salvo (`barra.json`) e apaga o arquivo.
 
 ## O que se adapta sozinho
 | Recurso | Com | Sem |
@@ -70,12 +106,14 @@ Win, digite "Notch", Enter.
 | Bateria de acessórios | Razer (mouse e fone) e GameSir Nova (receptor); qualquer aparelho Bluetooth conectado que informa bateria ao Windows (fone, mouse, teclado); mouse USB genérico (receptor 2.4 GHz ou com fio) aparece só como "conectado" | Nada aparece |
 | Bateria do note | Note com bateria | "sem bateria" |
 | FPS | Permissão do `fps-permissao.ps1` (admin, opcional) | O notch funciona; só não mede FPS |
+| Integração com o Claude Code | Node.js 20.19+ | Desligada (o notch abre, mas sem as sessões do Claude) |
 
 Config, agenda, apps fixados e fila ficam em `%LOCALAPPDATA%\gustavo-notch\`, fora do repositório:
 - `config.json`
 - `agenda.json` / `agenda.ics`
 - `apps.json`
 - `fila.json`
+- `instalacao.json`, `barra.json` (só enquanto a barra está escondida), `vigia.log`, `atualizar.log`, `notch2.log`
 
 Uma máquina nova começa limpa.
 - **Agenda**: o link secreto do Google Agenda se cola pelo próprio notch. Clique no relógio na aba Agora.
@@ -87,22 +125,19 @@ Uma máquina nova começa limpa.
 - **Smart App Control ou WDAC**: bloqueiam exe/dll sem assinatura. O notch foi feito para passar:
   - as DLLs do WebView2 são assinadas pela Microsoft;
   - o C# é compilado em memória;
-  - o Node.js é assinado.
-- **Proxy da empresa**: pode barrar o nuget.org ou o npm.
+  - o Node.js é assinado;
+  - o `Notch.cmd` só chama `powershell.exe` (assinado), e os atalhos só usam `cmd.exe`, `conhost.exe` e `powershell.exe`.
+- **Proxy da empresa**: pode barrar o nuget.org, o npm ou o `api.github.com`. A mensagem de erro diz qual falhou.
   - Configure o proxy do npm (`npm config set proxy …`).
-  - Ou baixe as DLLs em outra rede.
-- **Antivírus**: pode estranhar o PowerShell escondido do atalho de inicialização. Se ele avisar, mostre o `notch2/host/notch2.ps1` ao TI.
+  - Ou baixe as DLLs/a interface em outra rede.
+- **Antivírus**: pode estranhar o `.cmd` ou o PowerShell escondido do atalho de inicialização. Se ele avisar, mostre o `Notch.cmd`, o `scripts/notch.ps1` e o `notch2/host/notch2.ps1` ao TI.
 
-## Atualizar
-Depois de um `git pull`, rode o instalador de novo.
-- Ele rebuilda a interface e reabre o notch.
-- Ele não apaga config.
+## Desinstalar
+`Notch.cmd` → **4 Desinstalar**. Cada passo pede confirmação:
+1. Fecha o notch (e devolve a barra do Windows, se ela ficou escondida).
+2. Apaga os atalhos.
+3. Remove os hooks e a status line do notch do Claude Code (com backup do `settings.json`).
+4. Apagar dados (config, agenda, fixados, fila)? (s/N)
+5. Apagar `node_modules` e `dist` da interface? (s/N)
 
-## Desfazer
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\iniciar-com-windows.ps1 -Remover   # não abre mais com o Windows
-node .\notch\claude\instalar-hooks.js --remover                                          # tira só os hooks do notch
-```
-Depois:
-1. Feche o notch: botão ⏻ no notch.
-2. Apague `%LOCALAPPDATA%\gustavo-notch`, se quiser zerar config, agenda e apps.
+Nunca apaga o repositório.

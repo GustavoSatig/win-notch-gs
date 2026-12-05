@@ -1795,6 +1795,7 @@ function Use-NotchSettings {
     if ($script:notchSettings.fechado.sistema) { [void][Notch2.Sys]::CpuPercent(); $miniSystemTimer.Start() } else { $miniSystemTimer.Stop() }
     Update-FpsNeed
     Sync-TaskbarHidden
+    Sync-Watchdog   # vigia que reabre o notch se cair com a barra escondida (maintenance.ps1)
 }
 
 # Salva o que veio da interface (só valores conhecidos)
@@ -2179,7 +2180,7 @@ function Invoke-UiMessage($json) {
         'queueUse'    { Use-PromptQueue ([string]$msg.id) ([string]$msg.project); Send-PromptQueue; Update-QueueDispatch }
         'sound'       { Invoke-NotchSound ([string]$msg.kind) }
         { $_ -in 'brightness', 'volume', 'mute', 'radio', 'gameMode', 'avell', 'powerMode', 'launch', 'kbLayout' } { Invoke-DeviceAction $msg }
-        'quit'       { $win.Close() }
+        'quit'       { Set-ClosedByUser; $win.Close() }   # fechado pelo menu: o vigia não reabre (maintenance.ps1)
     }
 }
 

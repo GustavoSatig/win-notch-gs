@@ -75,13 +75,15 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'modules.usage': { page: 'modules', label: 'Módulo Uso da IA', keywords: 'limite ligar desligar', soon: true },
   'modules.queue': { page: 'modules', label: 'Módulo Fila', keywords: 'prompts ligar desligar', soon: true },
 
-  'about.version': { page: 'about', label: 'Versão do notch', keywords: 'commit webview build', soon: true },
-  'about.update': { page: 'about', label: 'Atualizar o notch', keywords: 'recompilar puxar github git pull', soon: true },
-  'about.restart': { page: 'about', label: 'Reiniciar o notch', keywords: 'reabrir', soon: true },
+  'about.version': { page: 'about', label: 'Versão do notch', keywords: 'commit webview build' },
+  'about.update': { page: 'about', label: 'Atualizar o notch', keywords: 'recompilar puxar github git pull' },
+  'about.restart': { page: 'about', label: 'Reiniciar o notch', keywords: 'reabrir' },
   'about.reload': { page: 'about', label: 'Recarregar a interface', keywords: 'atualizar tela f5' },
   'about.quit': { page: 'about', label: 'Fechar o notch', keywords: 'sair encerrar desligar' },
-  'about.log': { page: 'about', label: 'Abrir o log', keywords: 'erro diagnostico', soon: true },
-  'about.data': { page: 'about', label: 'Abrir a pasta de dados', keywords: 'config arquivos', soon: true },
+  'about.log': { page: 'about', label: 'Abrir o log', keywords: 'erro diagnostico' },
+  'about.data': { page: 'about', label: 'Abrir a pasta de dados', keywords: 'config arquivos' },
+  'about.pull': { page: 'about', label: 'Puxar do GitHub e atualizar', keywords: 'git pull atualizar versao nova' },
+  'about.watchdog': { page: 'about', label: 'Vigia (reabre o notch se cair)', keywords: 'vigia watchdog travou caiu reabrir' },
 }
 
 export const SETTINGS_INDEX: SettingEntry[] = (Object.keys(ENTRIES) as SettingId[]).map((id) => ({ id, ...ENTRIES[id] }))

@@ -1,0 +1,786 @@
+﻿# Notch 2.0: instalar, atualizar, verificar, desinstalar e devolver a barra do Windows, num passo só e sem admin.
+# Uso normal: dois cliques no Notch.cmd (menu). Direto:
+#   powershell -ExecutionPolicy Bypass -File scripts\notch.ps1 [-Acao Menu|Instalar|Atualizar|Verificar|Desinstalar|DevolverBarra] [opções]
+# Opções:
+#   -Sim          não pergunta nada (usa a resposta padrão de cada pergunta)
+#   -SemClaude    não mexe nos hooks nem na status line do Claude Code
+#   -SemIniciar   não cria os atalhos (Inicializar e Menu Iniciar)
+#   -SemAbrir     não abre o notch no fim
+#   -Pull         (Atualizar) puxa do GitHub sem perguntar (só com repositório limpo e upstream)
+#   -Simular      só mostra o que faria (vale para DevolverBarra; nas outras ações roda como Verificar)
+#   -Log <arquivo> grava a saída num arquivo (usado pelo botão de atualizar do notch)
+# Cada etapa só refaz o que mudou e diz "ok, nada a fazer" quando não há o que fazer.
+# Variáveis de ambiente para testes (sem mexer no sistema): NOTCH_STARTUP_DIR, NOTCH_PROGRAMS_DIR, NOTCH_CLAUDE_SETTINGS,
+#   NOTCH_DATA_DIR; NOTCH_RELEASE_API troca o endereço da última release do GitHub; NOTCH_SEM_NODE=1 finge que não há Node.
+param(
+    [ValidateSet('Menu', 'Instalar', 'Atualizar', 'Verificar', 'Desinstalar', 'DevolverBarra')][string]$Acao = 'Menu',
+    [switch]$Sim, [switch]$SemClaude, [switch]$SemIniciar, [switch]$SemAbrir, [switch]$Pull, [switch]$Simular,
+    [string]$Log = ''
+)
+
+$PS51 = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+
+# O host só roda no Windows PowerShell 5.1 (WPF + WinRT): no pwsh 7, roda de novo no 5.1
+if ($PSVersionTable.PSEdition -ne 'Desktop') {
+    $reexec = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-Acao', $Acao)
+    foreach ($n in 'Sim', 'SemClaude', 'SemIniciar', 'SemAbrir', 'Pull', 'Simular') { if ($PSBoundParameters[$n]) { $reexec += "-$n" } }
+    if ($Log) { $reexec += @('-Log', $Log) }
+    & $PS51 @reexec | Out-Host
+    exit $LASTEXITCODE
+}
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest fica muito mais rápido sem a barra
+$RAIZ    = Split-Path $PSScriptRoot -Parent
+$UI      = Join-Path $RAIZ 'notch2\ui'
+$DIST    = Join-Path $UI 'dist'
+$LIB     = Join-Path $RAIZ 'notch2\host\lib'
+$HOST_PS = Join-Path $RAIZ 'notch2\host\notch2.ps1'
+$CLAUDE_TOOLS = Join-Path $RAIZ 'notch\claude'
+$DADOS   = $(if ($env:NOTCH_DATA_DIR) { $env:NOTCH_DATA_DIR } else { Join-Path $env:LOCALAPPDATA 'gustavo-notch' })
+$ARQ_INSTALACAO = Join-Path $DADOS 'instalacao.json'
+$ARQ_BARRA = Join-Path $DADOS 'barra.json'
+$NODE_MIN = [version]'20.19'
+$RELEASE_REPO = 'GustavoSatig/win-notch-gs'
+$RELEASE_ASSET = 'notch-ui-dist.zip'
+$RELEASE_API = $(if ($env:NOTCH_RELEASE_API) { $env:NOTCH_RELEASE_API } else { "https://api.github.com/repos/$RELEASE_REPO/releases/latest" })
+$MUTEX_HOST = 'Local\gustavo-notch2'
+$MUTEX_VIGIA = 'Local\gustavo-notch-vigia'
+
+. (Join-Path $PSScriptRoot 'notch-atalhos.ps1')
+. (Join-Path $RAIZ 'notch2\host\git-head.ps1')
+
+$script:falhas = 0
+$script:avisos = 0
+$script:node = $null           # caminho do node.exe (null = sem Node utilizável)
+$script:nodeVersao = $null
+$script:interativo = (-not $Sim) -and (-not [Console]::IsInputRedirected)
+
+# ---------- saída e perguntas ----------
+
+function Write-Check([string]$nome, [string]$estado, [string]$detalhe = '') {
+    $cor = @{ ok = 'Green'; aviso = 'Yellow'; falha = 'Red'; info = 'Gray' }[$estado]
+    $marca = @{ ok = '[ok]   '; aviso = '[aviso]'; falha = '[FALHA]'; info = '[info] ' }[$estado]
+    Write-Host "$marca $nome" -ForegroundColor $cor -NoNewline
+    if ($detalhe) { Write-Host " - $detalhe" -ForegroundColor DarkGray } else { Write-Host '' }
+    if ($estado -eq 'falha') { $script:falhas++ }
+    if ($estado -eq 'aviso') { $script:avisos++ }
+}
+
+function Write-Step([string]$titulo) { Write-Host "`n> $titulo" -ForegroundColor Cyan }
+
+# Pergunta sim/não. Sem terminal para responder (ou com -Sim), vale o padrão
+function Read-YesNo([string]$pergunta, [bool]$padrao) {
+    if (-not $script:interativo) { return $padrao }
+    $dica = $(if ($padrao) { '(S/n)' } else { '(s/N)' })
+    $r = (Read-Host "$pergunta $dica").Trim().ToLower()
+    if (-not $r) { return $padrao }
+    $r -in 's', 'sim', 'y', 'yes'
+}
+
+# Roda um programa sem janela e devolve { code; out; err } (o stderr não vira erro do PowerShell)
+function Invoke-Capture([string]$exe, [string[]]$argList, [int]$timeoutMs = 60000) {
+    $quoted = foreach ($a in $argList) { if ($a -match '[\s"]' -or $a -eq '') { '"' + ($a -replace '"', '\"') + '"' } else { $a } }
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $exe
+    $psi.Arguments = ($quoted -join ' ')
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $o = $p.StandardOutput.ReadToEndAsync(); $e = $p.StandardError.ReadToEndAsync()
+    if (-not $p.WaitForExit($timeoutMs)) {
+        try { $p.Kill() } catch {}
+        return @{ code = -1; out = ''; err = 'passou do tempo' }
+    }
+    @{ code = $p.ExitCode; out = $o.Result.Trim(); err = $e.Result.Trim() }
+}
+
+# JSON da última linha com chaves de uma saída
+function ConvertFrom-LastJsonLine([string]$text) {
+    $line = @($text -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_.StartsWith('{') }) | Select-Object -Last 1
+    if (-not $line) { return $null }
+    try { $line | ConvertFrom-Json } catch { $null }
+}
+
+function Get-NotchVersion {
+    try { if ((Get-Content $HOST_PS -TotalCount 40 -Encoding UTF8 | Out-String) -match "\`$VERSION\s*=\s*'([^']+)'") { return $Matches[1] } } catch {}
+    'desconhecida'
+}
+
+# O notch está aberto? (o mutex do host existe)
+function Test-MutexOpen([string]$name) {
+    $m = $null
+    try { if ([Threading.Mutex]::TryOpenExisting($name, [ref]$m)) { $m.Dispose(); return $true } } catch {}
+    $false
+}
+
+# ---------- requisitos ----------
+
+# Procura um node.exe válido (20.19+). Define $script:node e $script:nodeVersao; devolve $true se achou
+function Find-NodeTool {
+    $script:node = $null; $script:nodeVersao = $null
+    if ($env:NOTCH_SEM_NODE) { return $false }   # teste: finge que a máquina não tem Node
+    $candidates = @()
+    $cmd = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd) { $candidates += $cmd.Source }
+    $candidates += (Join-Path $env:ProgramFiles 'nodejs\node.exe'), (Join-Path $env:LOCALAPPDATA 'Programs\nodejs\node.exe')
+    foreach ($c in $candidates) {
+        if (-not $c -or -not [IO.File]::Exists($c)) { continue }
+        try {
+            $r = Invoke-Capture $c @('--version') 10000
+            $v = [version]($r.out -replace '^v', '')
+            $script:nodeVersao = $v
+            if ($v -ge $NODE_MIN) {
+                $script:node = $c
+                $dir = Split-Path $c -Parent
+                if (($env:PATH -split ';') -notcontains $dir) { $env:PATH = "$dir;$env:PATH" }   # para o npm.cmd achar o node
+                return $true
+            }
+        } catch {}
+    }
+    $false
+}
+
+# Confere o que o notch precisa. Mostra cada item; o Node é só aviso (sem ele a interface vem pronta do GitHub)
+function Test-Requirements {
+    $os = Get-CimInstance Win32_OperatingSystem
+    if ([Environment]::Is64BitOperatingSystem) { Write-Check 'Windows 64 bits' ok "$($os.Caption) (build $($os.BuildNumber))" }
+    else { Write-Check 'Windows 64 bits' falha 'o WebView2Loader usado é x64' }
+
+    $modo = $ExecutionContext.SessionState.LanguageMode
+    if ($modo -eq 'FullLanguage') { Write-Check 'PowerShell liberado' ok 'FullLanguage' }
+    else { Write-Check 'PowerShell liberado' falha "$modo (política da empresa: AppLocker/WDAC). Precisa de liberação do TI" }
+
+    $gpo = @(try { Get-ExecutionPolicy -List -ErrorAction Stop } catch { @() }) | Where-Object { $_.Scope -in 'MachinePolicy', 'UserPolicy' -and $_.ExecutionPolicy -ne 'Undefined' }
+    $gpo = @($gpo)
+    $gpoTexto = ($gpo | ForEach-Object { "$($_.Scope)=$($_.ExecutionPolicy)" }) -join ', '
+    if ($gpo | Where-Object { $_.ExecutionPolicy -in 'AllSigned', 'Restricted' }) { Write-Check 'Política de execução' falha "GPO: $gpoTexto" }
+    elseif ($gpo.Count -gt 0) { Write-Check 'Política de execução' ok "GPO: $gpoTexto (scripts locais rodam)" }
+    else { Write-Check 'Política de execução' ok 'sem GPO (os atalhos usam -ExecutionPolicy Bypass)' }
+
+    try {
+        Add-Type -TypeDefinition 'namespace NotchInstall { public static class Probe { public static int One() { return 1; } } }' -ErrorAction Stop
+        if ([NotchInstall.Probe]::One() -eq 1) { Write-Check 'Add-Type (C# em memória)' ok }
+    } catch { Write-Check 'Add-Type (C# em memória)' falha "$($_.Exception.Message)" }
+
+    try { Add-Type -AssemblyName PresentationFramework -ErrorAction Stop; Write-Check 'WPF' ok }
+    catch { Write-Check 'WPF' falha "$($_.Exception.Message)" }
+
+    $wvId = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+    $wv = @(
+        "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$wvId",
+        "HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$wvId"
+    ) | ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv } | Where-Object { $_ -and $_ -ne '0.0.0.0' } | Select-Object -First 1
+    if ($wv) { Write-Check 'WebView2 Runtime' ok $wv }
+    else { Write-Check 'WebView2 Runtime' falha 'instalar: winget install --id Microsoft.EdgeWebView2Runtime -e' }
+
+    if (Find-NodeTool) { Write-Check 'Node.js' ok "v$($script:nodeVersao) ($($script:node))" }
+    elseif ($script:nodeVersao) { Write-Check 'Node.js' aviso "v$($script:nodeVersao) é velho (precisa de 20.19 ou mais): tratado como sem Node" }
+    else { Write-Check 'Node.js' aviso 'não encontrado: a interface vem pronta do GitHub e a integração do Claude fica desligada' }
+
+    $sac = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -ErrorAction SilentlyContinue).VerifiedAndReputablePolicyState
+    $sacTexto = switch ($sac) { 0 { 'desligado' } 1 { 'ligado' } 2 { 'em avaliação' } default { 'n/d' } }
+    Write-Check 'Smart App Control' info $sacTexto
+
+    $temAvell = Test-Path (Join-Path $env:LOCALAPPDATA 'Packages\ControlCenter3_h329z55cwnj8g')
+    Write-Check 'App da Avell' info $(if ($temAvell) { 'sim: modos Office/Balance/Turbo' } else { 'não: usa o modo de energia do Windows' })
+    Write-Check 'GPU NVIDIA' info $(if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) { 'sim: GPU e VRAM na aba Note' } else { 'não: linhas de GPU somem' })
+    Write-Check 'Claude Code' info $(if (Test-ClaudePresent) { 'sim: hooks mostram as sessões no notch' } else { 'pasta ~/.claude não existe ainda' })
+}
+
+function Test-ClaudePresent { [bool]($env:NOTCH_CLAUDE_SETTINGS -or (Test-Path (Join-Path $env:USERPROFILE '.claude'))) }
+
+# Sem Node: explica e oferece o winget. $true se passou a ter Node
+function Resolve-MissingNode {
+    if ($script:node) { return $true }
+    Write-Host '  Sem o Node.js 20.19+ não dá para compilar a interface nem instalar os hooks do Claude.' -ForegroundColor Yellow
+    Write-Host '  A interface pronta vem do GitHub Releases; a integração do Claude fica desligada até ter o Node.' -ForegroundColor Yellow
+    $winget = Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue
+    if ($winget -and $script:interativo) {
+        if (Read-YesNo '  Instalar o Node.js agora (winget install --id OpenJS.NodeJS.LTS -e; pode pedir admin)?' $false) {
+            & winget.exe install --id OpenJS.NodeJS.LTS -e | Out-Host
+            if (Find-NodeTool) { Write-Check 'Node.js' ok "v$($script:nodeVersao)"; return $true }
+            Write-Check 'Node.js' aviso 'instalado, mas só aparece num terminal novo: rode o Notch.cmd de novo depois'
+        }
+    } elseif (-not $winget) {
+        Write-Host '  winget não encontrado: instale o Node LTS por https://nodejs.org (ou peça ao TI).' -ForegroundColor DarkGray
+    } else {
+        Write-Host '  Para instalar: winget install --id OpenJS.NodeJS.LTS -e (abra um terminal novo depois).' -ForegroundColor DarkGray
+    }
+    $false
+}
+
+# ---------- DLLs do WebView2 ----------
+
+function Get-WebView2WantedVersion {
+    $f = Join-Path $RAIZ 'notch2\host\webview2-versao.txt'
+    if ([IO.File]::Exists($f)) { return ([IO.File]::ReadAllText($f)).Trim() }
+    ''
+}
+
+# 'ok' | 'falta' | 'outra versao'
+function Get-WebView2State {
+    $dlls = 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.Wpf.dll', 'WebView2Loader.dll'
+    if (@($dlls | Where-Object { -not (Test-Path (Join-Path $LIB $_)) }).Count -gt 0) { return 'falta' }
+    $want = Get-WebView2WantedVersion
+    $have = $(try { ([IO.File]::ReadAllText((Join-Path $LIB 'versao.txt'))).Trim() } catch { '' })
+    if ($want -and $have -ne $want) { return 'outra versao' }
+    'ok'
+}
+
+function Step-WebView2 {
+    Write-Step 'DLLs do WebView2'
+    $state = Get-WebView2State
+    if ($state -eq 'ok') { Write-Host "  ok, nada a fazer (SDK $(Get-WebView2WantedVersion))" -ForegroundColor Green; return }
+    Write-Host "  Baixando o SDK $(Get-WebView2WantedVersion) (nuget.org; a assinatura da Microsoft é conferida)"
+    try { & (Join-Path $RAIZ 'notch2\host\baixar-webview2.ps1') }
+    catch { throw "Não consegui baixar as DLLs do WebView2: $($_.Exception.Message). Se a rede é de empresa, o proxy pode estar barrando o nuget.org." }
+}
+
+# ---------- interface (React): hashes, npm ci, build, release pronta ----------
+
+function Get-Sha256OfFile([string]$path) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $fs = [IO.File]::OpenRead($path)
+    try { ([BitConverter]::ToString($sha.ComputeHash($fs)) -replace '-', '').ToLower() } finally { $fs.Dispose(); $sha.Dispose() }
+}
+
+# Hash do que muda o build: src\**, public\**, index.html, vite.config.ts, package.json, tsconfig*.json e o lock (node_modules fica de fora)
+function Get-UiSourceHash {
+    $files = New-Object System.Collections.Generic.List[string]
+    foreach ($d in 'src', 'public') {
+        $p = Join-Path $UI $d
+        if (Test-Path $p) { Get-ChildItem $p -Recurse -File | ForEach-Object { $files.Add($_.FullName) } }
+    }
+    foreach ($f in 'index.html', 'vite.config.ts', 'package.json', 'package-lock.json') {
+        $p = Join-Path $UI $f
+        if ([IO.File]::Exists($p)) { $files.Add($p) }
+    }
+    Get-ChildItem $UI -Filter 'tsconfig*.json' -File | ForEach-Object { $files.Add($_.FullName) }
+    $map = @{}
+    foreach ($f in $files) { $map[$f.Substring($UI.Length + 1).Replace('\', '/')] = $f }
+    $keys = [string[]]@($map.Keys)
+    [Array]::Sort($keys, [StringComparer]::Ordinal)
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($k in $keys) { [void]$sb.Append($k).Append(':').Append((Get-Sha256OfFile $map[$k])).Append("`n") }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($sb.ToString()))) -replace '-', '').ToLower() } finally { $sha.Dispose() }
+}
+
+function Get-LockHash {
+    $p = Join-Path $UI 'package-lock.json'
+    if ([IO.File]::Exists($p)) { Get-Sha256OfFile $p } else { '' }
+}
+
+function Read-JsonFile([string]$path) {
+    try { if ([IO.File]::Exists($path)) { return (Get-Content $path -Raw -Encoding UTF8 | ConvertFrom-Json) } } catch {}
+    $null
+}
+
+function Write-JsonFile([string]$path, $data) {
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path $path -Parent)
+    [IO.File]::WriteAllText($path, ((ConvertTo-Json $data -Depth 6) + "`n"), (New-Object System.Text.UTF8Encoding $false))
+}
+
+# Estado da interface buildada: 'ok' (bate com o código) | 'velha' (código mudou) | 'release' (veio do GitHub) | 'falta'
+function Get-UiState([string]$srcHash) {
+    if (-not [IO.File]::Exists((Join-Path $DIST 'index.html'))) { return 'falta' }
+    $info = Read-JsonFile (Join-Path $DIST '.notch-build.json')
+    if ($info -and $info.srcHash -and $info.srcHash -eq $srcHash) { return 'ok' }
+    if ($info -and $info.origem -eq 'release') { return 'release' }
+    'velha'
+}
+
+function Step-NpmCi {
+    Write-Step 'Dependências da interface (npm ci)'
+    $lockHash = Get-LockHash
+    $marker = Join-Path $UI 'node_modules\.notch-lock-hash'
+    $have = $(try { ([IO.File]::ReadAllText($marker)).Trim() } catch { '' })
+    if ((Test-Path (Join-Path $UI 'node_modules')) -and $have -eq $lockHash) { Write-Host '  ok, nada a fazer (node_modules já bate com o lock)' -ForegroundColor Green; return }
+    Push-Location $UI
+    try {
+        & npm.cmd ci --no-audit --no-fund | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw 'npm ci falhou. Se a rede é de empresa, o proxy pode estar barrando o registry do npm (npm config set proxy ...).' }
+    } finally { Pop-Location }
+    [IO.File]::WriteAllText($marker, $lockHash)
+}
+
+function Step-Build([string]$srcHash) {
+    Write-Step 'Interface (npm run build)'
+    $state = Get-UiState $srcHash
+    if ($state -eq 'ok') { Write-Host '  ok, nada a fazer (a interface já bate com o código)' -ForegroundColor Green; return }
+    Push-Location $UI
+    try {
+        & npm.cmd run build | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw 'npm run build falhou' }
+    } finally { Pop-Location }
+    $head = Get-GitHeadInfo $RAIZ
+    Write-JsonFile (Join-Path $DIST '.notch-build.json') ([ordered]@{
+        srcHash = $srcHash; lockHash = (Get-LockHash); commit = $(if ($head) { $head.commit } else { $null })
+        quando = (Get-Date).ToString('s'); origem = 'local'
+    })
+}
+
+# Confere o sha256 de um arquivo; $true se bate
+function Test-FileSha256([string]$path, [string]$expected) {
+    if (-not $expected -or $expected -notmatch '^[0-9a-fA-F]{64}$') { return $false }
+    (Get-Sha256OfFile $path) -ieq $expected
+}
+
+# Primeiro hash de 64 dígitos de um .sha256 ("<hash>  nome")
+function Get-ExpectedSha256([string]$text) {
+    if ($text -match '(?i)\b([0-9a-f]{64})\b') { return $Matches[1].ToLower() }
+    $null
+}
+
+# Extrai o zip na pasta, recusando entradas que saiam dela (zip slip)
+function Expand-ZipSafe([string]$zipPath, [string]$targetDir) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $null = New-Item -ItemType Directory -Force -Path $targetDir
+    $targetFull = [IO.Path]::GetFullPath($targetDir).TrimEnd('\') + '\'
+    $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
+    try {
+        foreach ($entry in $zip.Entries) {
+            $dest = [IO.Path]::GetFullPath((Join-Path $targetDir $entry.FullName))
+            if (-not $dest.StartsWith($targetFull, [StringComparison]::OrdinalIgnoreCase)) { throw "O zip tem um caminho suspeito ($($entry.FullName)); não extraí." }
+            if (-not $entry.Name) { $null = New-Item -ItemType Directory -Force -Path $dest; continue }
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent)
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dest, $true)
+        }
+    } finally { $zip.Dispose() }
+}
+
+# Baixa a interface pronta da última release do GitHub (sem token), confere o sha256 e extrai em ui\dist.
+# Devolve { tag; changed }: changed = $false quando a pasta já tem esta release (nada baixado)
+function Install-UiFromRelease([string]$currentTag = '') {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $headers = @{ 'User-Agent' = 'notch-installer'; 'Accept' = 'application/vnd.github+json' }
+    $release = $null
+    try { $release = Invoke-RestMethod -Uri $RELEASE_API -Headers $headers -TimeoutSec 30 }
+    catch { throw "Não consegui falar com o GitHub ($RELEASE_API): $($_.Exception.Message). Sem Node, a interface pronta só vem de lá; se a rede é de empresa, o proxy pode estar barrando." }
+    if ($currentTag -and $currentTag -eq [string]$release.tag_name) { return @{ tag = [string]$release.tag_name; changed = $false } }
+    $zipAsset = @($release.assets | Where-Object { $_.name -eq $RELEASE_ASSET }) | Select-Object -First 1
+    if (-not $zipAsset) { throw "A última release ($($release.tag_name)) não tem o arquivo $RELEASE_ASSET. Instale o Node.js e rode de novo para compilar a interface." }
+    $shaAsset = @($release.assets | Where-Object { $_.name -eq "$RELEASE_ASSET.sha256" }) | Select-Object -First 1
+    $work = Join-Path ([IO.Path]::GetTempPath()) "notch-ui-$([guid]::NewGuid().ToString('N'))"
+    $null = New-Item -ItemType Directory -Force -Path $work
+    try {
+        $zipFile = Join-Path $work $RELEASE_ASSET
+        Write-Host "  Baixando $RELEASE_ASSET da release $($release.tag_name)"
+        Invoke-WebRequest -Uri $zipAsset.browser_download_url -OutFile $zipFile -UseBasicParsing -Headers @{ 'User-Agent' = 'notch-installer' } -TimeoutSec 180
+        $expected = $null
+        if ($shaAsset) {
+            $shaFile = Join-Path $work 'sha256.txt'   # em arquivo: o .Content de um anexo sem tipo de texto vem como bytes
+            Invoke-WebRequest -Uri $shaAsset.browser_download_url -OutFile $shaFile -UseBasicParsing -Headers @{ 'User-Agent' = 'notch-installer' } -TimeoutSec 60
+            $expected = Get-ExpectedSha256 ([IO.File]::ReadAllText($shaFile))
+        }
+        if (-not $expected -and $zipAsset.digest -and ([string]$zipAsset.digest) -match '^sha256:([0-9a-fA-F]{64})$') { $expected = $Matches[1] }
+        if (-not $expected) { throw 'A release não traz o hash sha256 do arquivo: não instalo sem conferir.' }
+        if (-not (Test-FileSha256 $zipFile $expected)) { throw 'O sha256 do arquivo baixado não bate com o da release: arquivo descartado, nada foi instalado.' }
+        Write-Host '  sha256 conferido' -ForegroundColor Green
+        $out = Join-Path $work 'dist'
+        Expand-ZipSafe $zipFile $out
+        if (-not [IO.File]::Exists((Join-Path $out 'index.html'))) { throw 'O zip não tem index.html: arquivo estranho, nada foi instalado.' }
+        $extra = Read-JsonFile (Join-Path $out '.notch-build.json')
+        Write-JsonFile (Join-Path $out '.notch-build.json') ([ordered]@{
+            srcHash = $null; lockHash = $null; commit = $(if ($extra) { $extra.commit } else { $null })
+            quando = (Get-Date).ToString('s'); origem = 'release'; release = [string]$release.tag_name
+        })
+        if (Test-Path $DIST) { Remove-Item $DIST -Recurse -Force }
+        Move-Item $out $DIST
+        @{ tag = [string]$release.tag_name; changed = $true }
+    } finally { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+# Sem Node: usa o que já existe ou baixa a interface pronta
+function Step-UiWithoutNode([string]$srcHash) {
+    Write-Step 'Interface (sem Node: pacote pronto do GitHub)'
+    $state = Get-UiState $srcHash
+    if ($state -eq 'ok') { Write-Host '  ok, nada a fazer' -ForegroundColor Green; return }
+    $info = Read-JsonFile (Join-Path $DIST '.notch-build.json')
+    if ($state -in 'velha', 'release' -and $info -and $info.origem -eq 'local') {
+        Write-Check 'Interface' aviso 'foi compilada aqui e o código mudou, mas sem Node não dá para recompilar. Vou buscar o pacote pronto'
+    }
+    $r = Install-UiFromRelease $(if ($info -and $info.origem -eq 'release') { [string]$info.release } else { '' })
+    if ($r.changed) { Write-Check 'Interface' ok "pacote da release $($r.tag) instalado em notch2\ui\dist" }
+    else { Write-Host "  ok, nada a fazer (já é a release $($r.tag))" -ForegroundColor Green }
+}
+
+# ---------- Claude Code: hooks e status line ----------
+
+function Get-ToolJson([string]$scriptName, [string[]]$extra) {
+    $r = Invoke-Capture $script:node (@((Join-Path $CLAUDE_TOOLS $scriptName)) + $extra) 30000
+    @{ code = $r.code; obj = (ConvertFrom-LastJsonLine $r.out); err = $r.err; out = $r.out }
+}
+
+# { valido; total; ok; faltam[]; duplicados } do instalar-hooks.js --verificar ; $null se não deu para ler
+function Get-HooksSummary {
+    $r = Get-ToolJson 'instalar-hooks.js' @('--verificar')
+    if (-not $r.obj) { return $null }
+    $o = $r.obj
+    if ($o.valido -ne $true) { return @{ valido = $false; total = 0; ok = 0; faltam = @(); duplicados = @() } }
+    $total = 0; $ok = 0; $faltam = @()
+    foreach ($p in $o.eventos.PSObject.Properties) { $total++; if ($p.Value -eq 'ok') { $ok++ } else { $faltam += "$($p.Name) ($($p.Value))" } }
+    @{ valido = $true; total = $total; ok = $ok; faltam = $faltam; duplicados = @($o.duplicados) }
+}
+
+function Get-StatusLineSummary {
+    $r = Get-ToolJson 'instalar-statusline.js' @('--verificar')
+    if (-not $r.obj) { return $null }
+    $r.obj
+}
+
+function Step-Claude([hashtable]$result) {
+    Write-Step 'Claude Code (hooks e status line)'
+    $result.hooks = 'pulado'; $result.statusline = 'pulado'
+    if ($SemClaude) { Write-Host '  pulado (-SemClaude)' -ForegroundColor DarkGray; return }
+    if (-not $script:node) { Write-Check 'Integração do Claude' aviso 'desligada: precisa do Node.js 20.19+. Instale e rode o Notch.cmd de novo'; $result.hooks = 'sem-node'; $result.statusline = 'sem-node'; return }
+    if (-not (Test-ClaudePresent)) { Write-Host '  Claude Code não encontrado (~/.claude): nada a instalar' -ForegroundColor DarkGray; $result.hooks = 'sem-claude'; $result.statusline = 'sem-claude'; return }
+
+    $h = Get-HooksSummary
+    if (-not $h) { Write-Check 'Hooks' aviso 'não consegui conferir (instalar-hooks.js --verificar falhou)'; $result.hooks = 'erro' }
+    elseif (-not $h.valido) { Write-Check 'Hooks' aviso 'o settings.json do Claude está inválido: não mexo'; $result.hooks = 'invalido' }
+    elseif ($h.ok -eq $h.total -and $h.duplicados.Count -eq 0) { Write-Host "  hooks: ok, nada a fazer ($($h.ok) de $($h.total))" -ForegroundColor Green; $result.hooks = 'ok' }
+    else {
+        Write-Host "  hooks: $($h.ok) de $($h.total) instalados$(if ($h.faltam.Count) { '; faltam: ' + ($h.faltam -join ', ') })" -ForegroundColor Yellow
+        if (Read-YesNo '  Instalar hooks? (faz backup do ~/.claude/settings.json)' $true) {
+            $r = Invoke-Capture $script:node @((Join-Path $CLAUDE_TOOLS 'instalar-hooks.js')) 30000
+            if ($r.out) { Write-Host "  $($r.out -replace "`n", "`n  ")" -ForegroundColor DarkGray }
+            if ($r.code -eq 0) { $result.hooks = 'instalados' } else { Write-Check 'Hooks' aviso "o instalador saiu com código $($r.code): $($r.err)"; $result.hooks = 'erro' }
+        } else { $result.hooks = 'recusado' }
+    }
+
+    $s = Get-StatusLineSummary
+    if (-not $s) { Write-Check 'Status line' aviso 'não consegui conferir (instalar-statusline.js --verificar falhou)'; $result.statusline = 'erro' }
+    elseif ($s.estado -in 'ours', 'chained' -and $s.caminhoCerto) { Write-Host '  status line: ok, nada a fazer' -ForegroundColor Green; $result.statusline = 'ok' }
+    else {
+        $texto = switch ($s.estado) {
+            'other' { 'você já tem uma status line: o notch encadeia a sua (ela continua aparecendo)' }
+            'ours' { 'a status line do notch aponta para outra pasta (será atualizada)' }
+            'chained' { 'a status line do notch aponta para outra pasta (será atualizada)' }
+            default { 'não instalada' }
+        }
+        Write-Host "  status line: $texto" -ForegroundColor Yellow
+        if (Read-YesNo '  Instalar status line? Ela só funciona em sessões no terminal, não no painel do VS Code' $true) {
+            $r = Invoke-Capture $script:node @((Join-Path $CLAUDE_TOOLS 'instalar-statusline.js')) 30000
+            if ($r.out) { Write-Host "  $($r.out -replace "`n", "`n  ")" -ForegroundColor DarkGray }
+            if ($r.code -eq 0) { $result.statusline = 'instalada' } else { Write-Check 'Status line' aviso "o instalador saiu com código $($r.code): $($r.err)"; $result.statusline = 'erro' }
+        } else { $result.statusline = 'recusado' }
+    }
+}
+
+# ---------- atalhos, registro, abrir ----------
+
+function Step-Shortcuts {
+    Write-Step 'Atalhos (abrir com o Windows e Menu Iniciar)'
+    if ($SemIniciar) { Write-Host '  pulado (-SemIniciar)' -ForegroundColor DarkGray; return }
+    $feitos = @(Install-NotchShortcuts $RAIZ)
+    if (@($feitos | Where-Object { $_.state -ne 'ok' }).Count -eq 0) { Write-Host '  ok, nada a fazer (os 4 atalhos já apontam para esta pasta)' -ForegroundColor Green; return }
+    foreach ($f in $feitos) { Write-Host ("  {0,-11} {1}" -f $f.state, $f.name) -ForegroundColor $(if ($f.state -eq 'ok') { 'DarkGray' } else { 'Green' }) }
+}
+
+function Write-InstallInfo([hashtable]$claude) {
+    $head = Get-GitHeadInfo $RAIZ
+    Write-JsonFile $ARQ_INSTALACAO ([ordered]@{
+        versao = (Get-NotchVersion)
+        commit = $(if ($head) { $head.commit } else { $null })
+        quando = (Get-Date).ToString('s')
+        raiz = $RAIZ
+        node = $(if ($script:node) { "v$($script:nodeVersao)" } else { $null })
+        claude = [ordered]@{ hooks = $claude.hooks; statusline = $claude.statusline }
+    })
+}
+
+# (Re)abre o notch fora deste terminal. -Reabrir: o que estiver aberto fecha sozinho e o novo abre com a interface nova
+function Open-Notch {
+    Write-Step 'Abrir o notch'
+    if ($SemAbrir) { Write-Host '  pulado (-SemAbrir)' -ForegroundColor DarkGray; return }
+    $linha = Get-NotchHostCommandLine $RAIZ ' -Reabrir'
+    $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $linha }
+    if ($r.ReturnValue -ne 0) { throw "Não consegui abrir o notch (código $($r.ReturnValue))" }
+    Write-Host '  Notch abrindo (leva uns 10 s). Log: ' -NoNewline; Write-Host (Join-Path $DADOS 'notch2.log') -ForegroundColor DarkGray
+}
+
+# ---------- git pull (Atualizar) ----------
+
+function Find-GitExe {
+    $c = Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($c) { return $c.Source }
+    foreach ($p in (Join-Path $env:ProgramFiles 'Git\cmd\git.exe'), (Join-Path $env:LOCALAPPDATA 'Programs\Git\cmd\git.exe')) { if ([IO.File]::Exists($p)) { return $p } }
+    $null
+}
+
+# Puxa do GitHub (--ff-only) só com repositório limpo e upstream. Devolve $true se mudou o código
+function Step-GitPull {
+    Write-Step 'Atualizar o código (git pull --ff-only)'
+    $git = Find-GitExe
+    if (-not $git -or -not (Get-GitHeadInfo $RAIZ)) { Write-Host '  sem git ou esta pasta não é um repositório: pulado' -ForegroundColor DarkGray; return $false }
+    $st = Invoke-Capture $git @('-C', $RAIZ, 'status', '--porcelain') 30000
+    if ($st.code -ne 0) { Write-Check 'git' aviso "não consegui ler o estado: $($st.err)"; return $false }
+    if ($st.out) { Write-Check 'git' aviso 'o repositório tem alterações não commitadas: não puxo'; return $false }
+    $up = Invoke-Capture $git @('-C', $RAIZ, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}') 15000
+    if ($up.code -ne 0) { Write-Check 'git' aviso 'a branch não tem upstream: não puxo'; return $false }
+    $fe = Invoke-Capture $git @('-C', $RAIZ, 'fetch', '--quiet') 120000
+    if ($fe.code -ne 0) { Write-Check 'git' aviso "fetch falhou: $($fe.err)"; return $false }
+    $cnt = Invoke-Capture $git @('-C', $RAIZ, 'rev-list', '--count', 'HEAD..@{u}') 15000
+    $behind = $(try { [int]$cnt.out } catch { 0 })
+    if ($behind -eq 0) { Write-Host "  ok, nada a fazer (já está igual a $($up.out))" -ForegroundColor Green; return $false }
+    Write-Host "  Chegaram $behind commit(s) de $($up.out):" -ForegroundColor Yellow
+    $lg = Invoke-Capture $git @('-C', $RAIZ, 'log', '--oneline', '-n', '8', 'HEAD..@{u}') 15000
+    if ($lg.out) { Write-Host "    $($lg.out -replace "`n", "`n    ")" -ForegroundColor DarkGray }
+    if (-not $Pull -and -not (Read-YesNo '  Rodar git pull --ff-only?' $true)) { return $false }
+    if (-not $Pull -and -not $script:interativo) { return $false }   # -Sim sem -Pull não puxa
+    $pl = Invoke-Capture $git @('-C', $RAIZ, 'pull', '--ff-only') 180000
+    if ($pl.code -ne 0) { Write-Check 'git' aviso "pull falhou (a branch divergiu?): $($pl.err)"; return $false }
+    Write-Host "  $($pl.out -replace "`n", "`n  ")" -ForegroundColor DarkGray
+    $true
+}
+
+# ---------- ações ----------
+
+function Invoke-Instalar([string]$modo) {
+    Write-Host "`nNotch 2.0 - $(if ($modo -eq 'Atualizar') { 'atualização' } else { 'instalação' })" -ForegroundColor Cyan
+    Write-Host "Pasta: $RAIZ" -ForegroundColor DarkGray
+    Write-Step 'Requisitos'
+    Test-Requirements
+    if ($script:falhas -gt 0) { Write-Host "`n$($script:falhas) requisito(s) com falha. Resolva e rode de novo." -ForegroundColor Red; return 1 }
+
+    if ($modo -eq 'Atualizar' -or $Pull) {
+        $changed = Step-GitPull
+        if ($changed) {
+            # O próprio script pode ter mudado no pull: roda a versão nova, sem repetir o pull
+            $again = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-Acao', $modo)
+            foreach ($n in 'Sim', 'SemClaude', 'SemIniciar', 'SemAbrir') { if ([bool](Get-Variable -Name $n -ValueOnly)) { $again += "-$n" } }
+            Write-Host '  Código novo: seguindo com a versão atualizada deste script' -ForegroundColor DarkGray
+            & $PS51 @again | Out-Host
+            return $LASTEXITCODE
+        }
+    }
+
+    $claude = @{ hooks = 'pulado'; statusline = 'pulado' }
+    $semNodeOk = Resolve-MissingNode
+    Step-WebView2
+    $srcHash = Get-UiSourceHash
+    if ($script:node) { Step-NpmCi; Step-Build $srcHash }
+    else { [void]$semNodeOk; Step-UiWithoutNode $srcHash }
+    Step-Claude $claude
+    Step-Shortcuts
+    Write-Step 'Registro da instalação'
+    Write-InstallInfo $claude
+    Write-Host "  gravado em $ARQ_INSTALACAO" -ForegroundColor DarkGray
+    Open-Notch
+
+    Write-Host "`nPronto!" -ForegroundColor Green
+    if ($script:avisos -gt 0) { Write-Host "$($script:avisos) aviso(s) acima." -ForegroundColor Yellow }
+    Write-Host 'Opcional, só para FPS em jogo (pede admin): scripts\fps-permissao.ps1' -ForegroundColor DarkGray
+    0
+}
+
+function Invoke-Verificar {
+    Write-Host "`nNotch 2.0 - verificação" -ForegroundColor Cyan
+    Write-Host "Pasta: $RAIZ" -ForegroundColor DarkGray
+    Write-Step 'Requisitos'
+    Test-Requirements
+
+    Write-Step 'Instalação'
+    switch (Get-WebView2State) {
+        'ok' { Write-Check 'DLLs do WebView2' ok "SDK $(Get-WebView2WantedVersion)" }
+        'outra versao' { Write-Check 'DLLs do WebView2' aviso "versão diferente da esperada ($(Get-WebView2WantedVersion)): o Notch.cmd corrige" }
+        default { Write-Check 'DLLs do WebView2' falha 'faltam em notch2\host\lib: rode o Notch.cmd (opção 1)' }
+    }
+    $srcHash = Get-UiSourceHash
+    $uiInfo = Read-JsonFile (Join-Path $DIST '.notch-build.json')
+    switch (Get-UiState $srcHash) {
+        'ok' { Write-Check 'Interface (dist)' ok "atualizada ($($uiInfo.quando))" }
+        'release' { Write-Check 'Interface (dist)' ok "pacote pronto da release $($uiInfo.release)" }
+        'velha' { Write-Check 'Interface (dist)' aviso 'o código mudou depois do último build: rode o Notch.cmd (opção 1)' }
+        default { Write-Check 'Interface (dist)' falha 'não buildada: rode o Notch.cmd (opção 1)' }
+    }
+    $lockMarker = Join-Path $UI 'node_modules\.notch-lock-hash'
+    if (-not (Test-Path (Join-Path $UI 'node_modules'))) { Write-Check 'node_modules' info 'não instalado (só é preciso para compilar a interface)' }
+    elseif (([IO.File]::Exists($lockMarker)) -and ([IO.File]::ReadAllText($lockMarker)).Trim() -eq (Get-LockHash)) { Write-Check 'node_modules' ok 'bate com o lock' }
+    else { Write-Check 'node_modules' aviso 'não bate com o lock: o Notch.cmd roda o npm ci' }
+
+    $inst = Read-JsonFile $ARQ_INSTALACAO
+    $head = Get-GitHeadInfo $RAIZ
+    if (-not $inst) { Write-Check 'Registro (instalacao.json)' aviso 'não existe: o Notch.cmd (opção 1) grava' }
+    elseif ($head -and $inst.commit -and $inst.commit -ne $head.commit) { Write-Check 'Registro (instalacao.json)' aviso "instalado no commit $($inst.commit.Substring(0, 7)); o código está em $($head.commit.Substring(0, 7))" }
+    else { Write-Check 'Registro (instalacao.json)' ok "versão $($inst.versao) em $($inst.quando)" }
+
+    Write-Step 'Atalhos'
+    foreach ($s in (Get-NotchShortcutStatus $RAIZ)) {
+        switch ($s.state) {
+            'ok' { Write-Check $s.name ok }
+            'errado' { Write-Check $s.name aviso 'aponta para outra pasta ou está diferente: o Notch.cmd corrige' }
+            default { Write-Check $s.name aviso 'não existe' }
+        }
+    }
+
+    Write-Step 'Em execução'
+    Write-Check 'Notch aberto' $(if (Test-MutexOpen $MUTEX_HOST) { 'ok' } else { 'info' }) $(if (Test-MutexOpen $MUTEX_HOST) { 'sim' } else { 'não' })
+    Write-Check 'Vigia' info $(if (Test-MutexOpen $MUTEX_VIGIA) { 'ligado (reabre o notch se ele cair com a barra escondida)' } else { 'parado (só roda com a barra escondida)' })
+
+    Write-Step 'Claude Code'
+    if ($SemClaude) { Write-Host '  pulado (-SemClaude)' -ForegroundColor DarkGray }
+    elseif (-not $script:node) { Write-Check 'Integração do Claude' aviso 'desligada (sem Node)' }
+    elseif (-not (Test-ClaudePresent)) { Write-Check 'Claude Code' info 'não encontrado' }
+    else {
+        $h = Get-HooksSummary
+        if (-not $h) { Write-Check 'Hooks' aviso 'não consegui conferir' }
+        elseif (-not $h.valido) { Write-Check 'Hooks' aviso 'settings.json inválido' }
+        elseif ($h.ok -eq $h.total -and $h.duplicados.Count -eq 0) { Write-Check 'Hooks' ok "$($h.ok) de $($h.total)" }
+        else { Write-Check 'Hooks' aviso "$($h.ok) de $($h.total)$(if ($h.faltam.Count) { '; faltam: ' + ($h.faltam -join ', ') })" }
+        $s = Get-StatusLineSummary
+        if (-not $s) { Write-Check 'Status line' aviso 'não consegui conferir' }
+        elseif ($s.estado -in 'ours', 'chained' -and $s.caminhoCerto) { Write-Check 'Status line' ok $(if ($s.estado -eq 'chained') { 'do notch, encadeada com a sua' } else { 'do notch' }) }
+        elseif ($s.estado -eq 'other') { Write-Check 'Status line' info 'é de outra pessoa (o notch não instalou a dele)' }
+        elseif ($s.estado -eq 'none') { Write-Check 'Status line' info 'não instalada' }
+        else { Write-Check 'Status line' aviso 'aponta para outra pasta' }
+    }
+
+    Write-Step 'Log do notch'
+    $logFile = Join-Path $DADOS 'notch2.log'
+    if (-not [IO.File]::Exists($logFile)) { Write-Host '  ainda não existe (o notch nunca abriu aqui)' -ForegroundColor DarkGray }
+    else {
+        $erros = @(Get-Content $logFile -Tail 300 -Encoding UTF8 | Where-Object { $_ -match '(?i)erro|falhou|falha|exception|n[ãa]o iniciou' } | Select-Object -Last 5)
+        if ($erros.Count -eq 0) { Write-Check 'notch2.log' ok 'sem erros nas últimas 300 linhas' }
+        else { Write-Check 'notch2.log' aviso 'últimas linhas com erro:'; foreach ($e in $erros) { Write-Host "         $e" -ForegroundColor DarkGray } }
+    }
+
+    if ($script:falhas -gt 0) { Write-Host "`n$($script:falhas) item(ns) com falha." -ForegroundColor Red; return 1 }
+    if ($script:avisos -gt 0) { Write-Host "`nTudo certo, com $($script:avisos) aviso(s)." -ForegroundColor Yellow } else { Write-Host "`nTudo certo." -ForegroundColor Green }
+    0
+}
+
+# Devolve a barra do Windows: aplica o estado salvo em barra.json (ou oferece desligar o "ocultar automaticamente")
+function Invoke-DevolverBarra {
+    Write-Host "`nNotch 2.0 - devolver a barra do Windows$(if ($Simular) { ' (simulação: nada será alterado)' })" -ForegroundColor Cyan
+    try { $null = [Notch2.Taskbar.Bars] } catch { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $RAIZ 'notch2\host\taskbar.cs'))) -ErrorAction Stop }
+    $atual = [Notch2.Taskbar.Bars]::GetState()
+    $nomes = @{ 0 = 'sempre visível'; 1 = 'ocultar automaticamente'; 2 = 'sempre visível, por cima'; 3 = 'ocultar automaticamente, por cima' }
+    Write-Host "  Estado atual da barra: $atual ($($nomes[[int]$atual]))" -ForegroundColor DarkGray
+    if (Test-MutexOpen $MUTEX_HOST) { Write-Host '  O notch está aberto: se ele ainda esconde a barra, feche-o (botão direito > Fechar) ou desligue "Esconder a barra" nos Ajustes.' -ForegroundColor Yellow }
+
+    if ([IO.File]::Exists($ARQ_BARRA)) {
+        $saved = Read-JsonFile $ARQ_BARRA
+        $estado = $(if ($saved -and $saved.estado -is [ValueType]) { [int]$saved.estado } else { 0 })
+        if (-not ($saved -and $saved.estado -is [ValueType])) { Write-Host '  barra.json ilegível: uso "sempre visível"' -ForegroundColor Yellow }
+        if ($Simular) { Write-Host "  [simulado] aplicaria o estado salvo ($estado, $($nomes[$estado])) e apagaria $ARQ_BARRA" -ForegroundColor Yellow; return 0 }
+        [Notch2.Taskbar.Bars]::SetState($estado)
+        Remove-Item $ARQ_BARRA -ErrorAction SilentlyContinue
+        Write-Host "  Barra devolvida ao estado salvo ($estado, $($nomes[$estado]))." -ForegroundColor Green
+        return 0
+    }
+    if (($atual -band 1) -ne 0) {
+        Write-Host '  Não há registro do notch, mas a barra está em "ocultar automaticamente".' -ForegroundColor Yellow
+        if ($Simular) { Write-Host '  [simulado] perguntaria se desliga o ocultar automaticamente' -ForegroundColor Yellow; return 0 }
+        if (Read-YesNo '  Desligar o "ocultar automaticamente" (barra sempre visível)?' $false) {
+            [Notch2.Taskbar.Bars]::SetState(($atual -band (-bnot 1)))
+            Write-Host '  Barra sempre visível.' -ForegroundColor Green
+        } else { Write-Host '  Deixei como está.' -ForegroundColor DarkGray }
+        return 0
+    }
+    Write-Host '  ok, nada a fazer (a barra já está visível e o notch não deixou registro)' -ForegroundColor Green
+    0
+}
+
+# Fecha o notch aberto sem abrir outro (o host fecha e devolve a barra); espera até 15 s. $true se fechou
+function Close-Notch {
+    if (-not (Test-MutexOpen $MUTEX_HOST)) { return $true }
+    $null = New-Item -ItemType Directory -Force -Path $DADOS
+    [IO.File]::WriteAllText((Join-Path $DADOS 'fechado.pedido'), '')   # o vigia não reabre
+    [IO.File]::WriteAllText((Join-Path $DADOS 'reabrir.pedido'), '')   # o host fecha ao ver este arquivo
+    for ($i = 0; $i -lt 30; $i++) { Start-Sleep -Milliseconds 500; if (-not (Test-MutexOpen $MUTEX_HOST)) { break } }
+    Remove-Item (Join-Path $DADOS 'reabrir.pedido') -ErrorAction SilentlyContinue
+    -not (Test-MutexOpen $MUTEX_HOST)
+}
+
+function Invoke-Desinstalar {
+    Write-Host "`nNotch 2.0 - desinstalar" -ForegroundColor Cyan
+    Write-Host 'Nunca apaga o repositório (esta pasta).' -ForegroundColor DarkGray
+
+    Write-Step '1. Fechar o notch'
+    if (-not (Test-MutexOpen $MUTEX_HOST)) { Write-Host '  ok, o notch não está aberto' -ForegroundColor Green }
+    elseif (Read-YesNo '  Fechar o notch agora?' $true) {
+        if (Close-Notch) { Write-Host '  notch fechado (a barra do Windows volta com ele)' -ForegroundColor Green }
+        else { Write-Check 'Notch' aviso 'não fechou em 15 s: feche pelo menu (botão direito > Fechar notch)' }
+    }
+    if ([IO.File]::Exists($ARQ_BARRA)) { Write-Host '  A barra do Windows ficou escondida: devolvendo' -ForegroundColor Yellow; [void](Invoke-DevolverBarra) }
+
+    Write-Step '2. Atalhos'
+    $existentes = @(Remove-NotchShortcuts $RAIZ -Simulate)
+    if ($existentes.Count -eq 0) { Write-Host '  ok, nada a fazer (não há atalhos)' -ForegroundColor Green }
+    elseif (Read-YesNo "  Apagar os atalhos ($($existentes -join ', '))?" $true) { [void](Remove-NotchShortcuts $RAIZ); Write-Host '  atalhos apagados' -ForegroundColor Green }
+
+    Write-Step '3. Hooks e status line do Claude Code'
+    if (-not $script:node) { Write-Check 'Claude Code' aviso 'sem Node não dá para remover: depois de instalar o Node, rode node notch\claude\instalar-hooks.js --remover e instalar-statusline.js --remover' }
+    elseif (-not (Test-ClaudePresent)) { Write-Host '  ok, nada a fazer (sem Claude Code)' -ForegroundColor Green }
+    elseif (Read-YesNo '  Remover os hooks e a status line do notch (faz backup do settings.json)?' $true) {
+        foreach ($t in 'instalar-hooks.js', 'instalar-statusline.js') {
+            $r = Invoke-Capture $script:node @((Join-Path $CLAUDE_TOOLS $t), '--remover') 30000
+            if ($r.out) { Write-Host "  $($r.out -replace "`n", "`n  ")" -ForegroundColor DarkGray }
+            if ($r.code -ne 0) { Write-Check $t aviso "saiu com código $($r.code): $($r.err)" }
+        }
+    }
+
+    Write-Step '4. Dados (config, agenda, fixados, fila)'
+    if (-not (Test-Path $DADOS)) { Write-Host '  ok, nada a fazer' -ForegroundColor Green }
+    elseif (Read-YesNo "  Apagar $DADOS ?" $false) { Remove-Item $DADOS -Recurse -Force; Write-Host '  dados apagados' -ForegroundColor Green }
+    else { Write-Host '  mantidos' -ForegroundColor DarkGray }
+
+    Write-Step '5. node_modules e dist'
+    $temBuild = (Test-Path (Join-Path $UI 'node_modules')) -or (Test-Path $DIST)
+    if (-not $temBuild) { Write-Host '  ok, nada a fazer' -ForegroundColor Green }
+    elseif (Read-YesNo '  Apagar node_modules e dist da interface?' $false) {
+        foreach ($p in (Join-Path $UI 'node_modules'), $DIST) { if (Test-Path $p) { Remove-Item $p -Recurse -Force } }
+        Write-Host '  apagados' -ForegroundColor Green
+    } else { Write-Host '  mantidos' -ForegroundColor DarkGray }
+
+    Write-Host "`nDesinstalado. Para usar de novo: Notch.cmd (opção 1)." -ForegroundColor Green
+    0
+}
+
+function Show-Menu {
+    Write-Host "`nNotch 2.0" -ForegroundColor Cyan
+    Write-Host "Pasta: $RAIZ`n" -ForegroundColor DarkGray
+    Write-Host '  1  Instalar ou atualizar (recomendado)'
+    Write-Host '  2  Só verificar'
+    Write-Host '  3  Devolver a barra do Windows'
+    Write-Host '  4  Desinstalar'
+    Write-Host '  0  Sair'
+    if ([Console]::IsInputRedirected) { return '0' }
+    (Read-Host "`nEscolha").Trim()
+}
+
+# ---------- início ----------
+
+$exitCode = 0
+$transcript = $false
+if ($Log) { try { Start-Transcript -Path $Log -Force | Out-Null; $transcript = $true } catch {} }
+try {
+    $acaoFinal = $Acao
+    if ($Acao -eq 'Menu') {
+        $acaoFinal = switch (Show-Menu) { '1' { 'Atualizar' } '2' { 'Verificar' } '3' { 'DevolverBarra' } '4' { 'Desinstalar' } default { '' } }
+    }
+    # Simular só tem efeito na devolução da barra: nas outras ações roda a verificação
+    if ($Simular -and $acaoFinal -in 'Instalar', 'Atualizar', 'Desinstalar') { Write-Host '-Simular: nada será alterado; mostrando só a verificação.' -ForegroundColor Yellow; $acaoFinal = 'Verificar' }
+    if ($acaoFinal -in 'Verificar', 'Desinstalar', 'DevolverBarra') { [void](Find-NodeTool) }
+    if ($acaoFinal -eq 'Instalar' -or $acaoFinal -eq 'Atualizar') { $exitCode = [int](@(Invoke-Instalar $acaoFinal) | Select-Object -Last 1) }
+    elseif ($acaoFinal -eq 'Verificar') { $exitCode = [int](@(Invoke-Verificar) | Select-Object -Last 1) }
+    elseif ($acaoFinal -eq 'Desinstalar') { $exitCode = [int](@(Invoke-Desinstalar) | Select-Object -Last 1) }
+    elseif ($acaoFinal -eq 'DevolverBarra') { $exitCode = [int](@(Invoke-DevolverBarra) | Select-Object -Last 1) }
+    if ($exitCode -eq 0 -and $acaoFinal) { Write-Host 'RESULTADO: ok' -ForegroundColor DarkGray } elseif ($acaoFinal) { Write-Host "RESULTADO: falha (código $exitCode)" -ForegroundColor DarkGray }
+} catch {
+    Write-Host "`n[FALHA] $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host 'RESULTADO: falha' -ForegroundColor DarkGray
+    $exitCode = 1
+} finally {
+    if ($transcript) { try { Stop-Transcript | Out-Null } catch {} }
+}
+
+if ($script:interativo -and ($Acao -eq 'Menu' -or $PSBoundParameters.ContainsKey('Acao'))) { [void](Read-Host "`nEnter para fechar") }
+exit $exitCode

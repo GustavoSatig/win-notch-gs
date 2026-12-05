@@ -1,6 +1,6 @@
 ﻿# Baixa o SDK do WebView2 (NuGet oficial da Microsoft) e copia as DLLs para host\lib
 # Confere a assinatura de cada DLL: só copia se for "Microsoft Corporation" e válida (Smart App Control)
-# Uso: powershell -ExecutionPolicy Bypass -File notch2\host\baixar-webview2.ps1 [-Versao 1.0.4370.26]
+# Uso: powershell -ExecutionPolicy Bypass -File notch2\host\baixar-webview2.ps1 [-Versao 1.0.4370.26]   (sem -Versao: a de webview2-versao.txt)
 param([string]$Versao = '')
 
 $ErrorActionPreference = 'Stop'
@@ -8,7 +8,12 @@ $lib = Join-Path $PSScriptRoot 'lib'
 $tmp = Join-Path $env:TEMP "webview2-sdk-$([guid]::NewGuid().ToString('N'))"
 $feed = 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2'
 
-# Sem versão informada: pega a estável mais recente
+# Sem versão informada: usa a fixada em webview2-versao.txt (a mesma em todas as máquinas);
+# sem o arquivo, pega a estável mais recente
+if (-not $Versao) {
+    $fixa = Join-Path $PSScriptRoot 'webview2-versao.txt'
+    if (Test-Path $fixa) { $Versao = (Get-Content $fixa -Raw).Trim() }
+}
 if (-not $Versao) {
     $Versao = (Invoke-RestMethod "$feed/index.json").versions | Where-Object { $_ -notmatch '-' } | Select-Object -Last 1
 }

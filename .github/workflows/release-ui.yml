@@ -1,0 +1,65 @@
+# Interface pronta do Notch 2.0: a cada Release publicada, builda notch2/ui e anexa notch-ui-dist.zip (+ .sha256) à release.
+# O scripts/notch.ps1 baixa esse zip quando a máquina não tem Node (confere o sha256 antes de extrair em notch2/ui/dist).
+name: Interface pronta (release)
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag da release que vai receber o zip (já precisa existir)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-ui-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  ui-dist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # tag vem sempre por variável de ambiente, nunca direto no script
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Código da tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: notch2/ui/package-lock.json
+
+      - name: Dependências
+        working-directory: notch2/ui
+        run: npm ci --no-audit --no-fund
+
+      - name: Build
+        working-directory: notch2/ui
+        run: npm run build
+
+      - name: Marca do build
+        run: |
+          printf '{"origem":"release","release":"%s","commit":"%s","quando":"%s"}\n' \
+            "$TAG" "$(git rev-parse HEAD)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > notch2/ui/dist/.notch-build.json
+
+      - name: Zip e sha256
+        run: |
+          cd notch2/ui/dist
+          zip -r -X ../../../notch-ui-dist.zip .
+          cd ../../..
+          sha256sum notch-ui-dist.zip | tee notch-ui-dist.zip.sha256
+          test -s notch-ui-dist.zip
+
+      - name: Anexar à release
+        run: gh release upload "$TAG" notch-ui-dist.zip notch-ui-dist.zip.sha256 --clobber --repo "$GITHUB_REPOSITORY"

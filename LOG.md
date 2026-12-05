@@ -157,3 +157,5 @@
   → desfazer: voltar `notch2/` para o commit anterior (redes conectadas pelo notch ficam nas redes conhecidas do Windows)
 - Notch 2.0, dock: janela aberta por processo auxiliar (ex.: `steamwebhelper.exe` da Steam) cai no app do processo pai, em vez de virar um ícone separado. Pais da pasta do Windows (Explorer) não contam (`notch2/host/dock.cs` ParentPath, `dock.ps1`). Testado com a Steam
   → desfazer: voltar `notch2/host/dock.cs` e `dock.ps1` para o commit anterior
+- Notch 2.0, **Fase AH (polimento)**: blocos Wi-Fi, Bluetooth e Modo Jogo da aba Note com a metade direita (›) que abre o detalhe, separada do liga/desliga; textos de ajuda maiores e mais claros; anel de foco no teclado; card do Claude sem sessão com link para Ajustes › Claude › Integração; card de mídia vazio com o último app
+  → desfazer: voltar `notch2/ui` para o commit anterior

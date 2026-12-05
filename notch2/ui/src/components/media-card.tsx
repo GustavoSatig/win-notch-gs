@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { ChevronRight, Music, Pause, Play, SkipBack, SkipForward } from 'lucide-react'
 import { currentPosition, formatClock, type MediaAction, type MediaSession } from '../lib/media'
 
@@ -19,6 +19,9 @@ export function MediaArt({ media, images, size, radius }: { media: MediaSession;
   )
 }
 
+// Última mídia vista (sobrevive ao card sumir): o card vazio mostra o ícone do último app
+let lastMedia: MediaSession | null = null
+
 interface MediaCardProps {
   sessions: MediaSession[]
   images: ReadonlyMap<string, string>
@@ -30,16 +33,27 @@ interface MediaCardProps {
 // Card de mídia: capa, título, artista · app, barra de progresso e controles; setas quando há mais de uma
 export function MediaCard({ sessions, images, now, onAction, onFocus }: MediaCardProps) {
   const [index, setIndex] = useState(0)
+  const current = sessions[Math.min(index, sessions.length - 1)]
+  useEffect(() => {
+    if (current) lastMedia = current
+  }, [current])
 
   if (!sessions.length) {
+    const last = lastMedia?.icon ? lastMedia : null
     return (
       <section className="card flex items-center gap-3">
-        <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-white/[0.05]">
-          <Music size={20} className="text-white/30" />
-        </div>
-        <div>
-          <p className="text-[13px] font-semibold text-white/70">Nada tocando</p>
-          <p className="text-[11.5px] text-white/35">Spotify e navegador aparecem aqui</p>
+        {last ? (
+          <div className="opacity-60 grayscale">
+            <MediaArt media={{ ...last, cover: null }} images={images} size={48} radius={12} />
+          </div>
+        ) : (
+          <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-white/[0.05]">
+            <Music size={20} className="text-white/40" />
+          </div>
+        )}
+        <div className="min-w-0">
+          <p className="text-[13px] font-semibold text-white/75">Nada tocando</p>
+          <p className="truncate text-[11.5px] text-white/50">{lastMedia?.app ? `Último: ${lastMedia.app}` : 'Spotify e navegador aparecem aqui'}</p>
         </div>
       </section>
     )
@@ -63,7 +77,7 @@ export function MediaCard({ sessions, images, now, onAction, onFocus }: MediaCar
         <MediaArt media={media} images={images} size={64} radius={14} />
         <div className="min-w-0 flex-1">
           <p className="line-clamp-2 text-[13px] leading-snug font-semibold text-white" title={media.title}>{media.title}</p>
-          <p className="mt-0.5 truncate text-[11.5px] text-white/45">{[media.artist, media.app].filter(Boolean).join(' · ')}</p>
+          <p className="mt-0.5 truncate text-[11.5px] text-white/55">{[media.artist, media.app].filter(Boolean).join(' · ')}</p>
         </div>
         {sessions.length > 1 && (
           <button
@@ -73,7 +87,7 @@ export function MediaCard({ sessions, images, now, onAction, onFocus }: MediaCar
               event.stopPropagation()
               setIndex((i) => (Math.min(i, sessions.length - 1) + 1) % sessions.length)
             }}
-            className="flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[11px] text-white/45 tabular-nums hover:bg-white/10 hover:text-white"
+            className="flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[11px] text-white/50 tabular-nums hover:bg-white/10 hover:text-white focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none"
           >
             {Math.min(index, sessions.length - 1) + 1}/{sessions.length}
             <ChevronRight size={12} />
@@ -83,7 +97,7 @@ export function MediaCard({ sessions, images, now, onAction, onFocus }: MediaCar
 
       <div className="flex items-center gap-2.5">
         {media.duration ? (
-          <div className="flex min-w-0 flex-1 items-center gap-2 text-[10.5px] text-white/40 tabular-nums">
+          <div className="flex min-w-0 flex-1 items-center gap-2 text-[11px] text-white/50 tabular-nums">
             <span>{formatClock(position)}</span>
             <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
               <div className="h-full rounded-full bg-white/70 transition-[width] duration-1000 ease-linear" style={{ width: `${progress}%` }} />
@@ -91,7 +105,7 @@ export function MediaCard({ sessions, images, now, onAction, onFocus }: MediaCar
             <span>{formatClock(media.duration)}</span>
           </div>
         ) : (
-          <span className="flex-1 text-[10.5px] text-white/35">{media.playing ? 'Ao vivo / sem tempo' : 'Pausado'}</span>
+          <span className="flex-1 text-[11px] text-white/50">{media.playing ? 'Ao vivo / sem tempo' : 'Pausado'}</span>
         )}
         <div className="flex shrink-0 items-center gap-0.5">
           <button type="button" title="Anterior" disabled={!media.canPrev} onClick={act('prev')} className="media-btn">

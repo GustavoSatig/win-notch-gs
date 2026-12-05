@@ -25,12 +25,12 @@ export function OptionRow({ icon, label, detail, on, disabled, onToggle, compact
       data-setting={settingId}
       onClick={onToggle}
       title={compact ? detail : undefined}
-      className={`flex w-full items-center gap-2.5 rounded-xl px-1.5 text-left transition enabled:hover:bg-white/[0.05] disabled:opacity-45 ${compact ? 'py-[2px]' : 'py-1.5'}`}
+      className={`flex w-full items-center gap-2.5 rounded-xl px-1.5 text-left transition enabled:hover:bg-white/[0.05] focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none disabled:opacity-45 ${compact ? 'py-[2px]' : 'py-1.5'}`}
     >
       <span className="grid size-[22px] shrink-0 place-items-center text-white/55">{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[12.5px] font-medium text-white/90">{label}</span>
-        {!compact && <span className="block truncate text-[10.5px] text-white/35">{detail}</span>}
+        {!compact && <span className="block truncate text-[11px] text-white/50">{detail}</span>}
       </span>
       <Switch on={on} />
     </button>

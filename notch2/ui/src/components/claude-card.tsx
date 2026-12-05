@@ -38,7 +38,7 @@ function LimitBanner({ limit, now }: { limit: ClaudeLimit; now: number }) {
   )
 }
 
-export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocus, limit, agents, onAgents }: ClaudeCardProps) {
+export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocus, limit, agents, onAgents, onOpenSettings }: ClaudeCardProps) {
   const [index, setIndex] = useState(0)
 
   if (!sessions.length && !requests.length) {
@@ -46,7 +46,18 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocu
       <section className="card flex flex-col items-center justify-center gap-1 text-center">
         {limit && <LimitBanner limit={limit} now={now} />}
         <p className="text-[13px] font-semibold text-white/80">Nenhuma sessão do Claude Code</p>
-        <p className="max-w-56 text-[11.5px] text-white/40">Quando o Claude estiver trabalhando, aparece aqui o que ele está fazendo.</p>
+        <p className="max-w-80 text-[11.5px] text-white/50">Abra o Claude Code e, quando ele estiver trabalhando, aparece aqui o que ele está fazendo.</p>
+        {onOpenSettings ? (
+          <button
+            type="button"
+            onClick={() => onOpenSettings('claude')}
+            className="mt-1 max-w-80 rounded-md px-1.5 py-0.5 text-[11.5px] text-sky-300/90 underline-offset-2 transition hover:bg-white/[0.06] hover:underline focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none"
+          >
+            Já está aberto? Veja Ajustes › Claude › Integração
+          </button>
+        ) : (
+          <p className="max-w-80 text-[11.5px] text-white/50">Já está aberto? Veja Ajustes › Claude › Integração</p>
+        )}
       </section>
     )
   }
@@ -75,7 +86,7 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocu
         <span className="truncate text-[13.5px] font-semibold text-white" title={current.topic || current.project}>
           {current.topic || current.project}
         </span>
-        <span className="max-w-[40%] shrink-0 truncate text-[11.5px] text-white/35">{current.topic ? current.project : 'Claude Code'}</span>
+        <span className="max-w-[40%] shrink-0 truncate text-[11.5px] text-white/50">{current.topic ? current.project : 'Claude Code'}</span>
         {list.length > 1 && (
           <div className="ml-auto flex shrink-0 items-center gap-0.5 text-[11px] text-white/45 tabular-nums" onClick={(e) => e.stopPropagation()}>
             <button type="button" onClick={() => step(-1)} className="grid size-5 place-items-center rounded-full hover:bg-white/10 hover:text-white">
@@ -100,8 +111,8 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocu
       </div>
 
       {current.prompt && (
-        <p className="truncate text-[11px] text-white/35">
-          <span className="mr-1 text-white/25">›</span>
+        <p className="truncate text-[11px] text-white/50">
+          <span className="mr-1 text-white/35">›</span>
           {current.prompt}
         </p>
       )}

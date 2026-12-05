@@ -35,6 +35,9 @@ import { AccessoryRow } from './accessories'
 import type { Accessory } from '../lib/accessories'
 import { usageColor, type AvellMode, type DeviceControls, type KeyboardState, type LaunchTarget, type PowerMode, type RadioKind, type SystemStats } from '../lib/device'
 
+// Anel de foco do teclado nos botões do painel
+const FOCUS = 'focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none'
+
 export interface DeviceActions {
   brightness: (value: number) => void
   volume: (value: number) => void
@@ -106,7 +109,7 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
             type="button"
             title="Som: saída, microfone e apps"
             onClick={onOpenSound}
-            className="grid size-8 shrink-0 place-items-center rounded-full bg-white/[0.07] text-white/65 transition hover:bg-white/[0.14] hover:text-white"
+            className={`grid size-8 shrink-0 place-items-center rounded-full bg-white/[0.07] text-white/65 transition hover:bg-white/[0.14] hover:text-white ${FOCUS}`}
           >
             <SlidersHorizontal size={15} />
           </button>
@@ -122,12 +125,12 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
             label="Wi-Fi"
             detail={c?.wifi.on ? (c.wifi.name ?? 'Ligado') : c?.cable?.connected ? 'Off · no cabo' : 'Desligado'}
             onClick={() => c && actions.radio('wifi', !c.wifi.on)}
-            className="pr-6"
+            className="pr-7"
           />
-          {/* Seta: abre a tela "Rede" (cabo, ping, Tailscale, trocar de Wi-Fi) */}
-          <CornerButton title="Rede: cabo, Wi-Fi, ping e Tailscale" on={Boolean(c?.wifi.on)} onClick={onOpenNetwork}>
-            <ChevronRight size={13} />
-          </CornerButton>
+          {/* Metade direita: abre a tela "Rede" (cabo, ping, Tailscale, trocar de Wi-Fi) */}
+          <SplitButton title="Rede: cabo, Wi-Fi, ping e Tailscale" on={Boolean(c?.wifi.on)} onClick={onOpenNetwork}>
+            <ChevronRight size={16} />
+          </SplitButton>
         </div>
         <div className="relative grid min-w-0">
           <Tile
@@ -137,12 +140,12 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
             label="Bluetooth"
             detail={c?.bluetooth.on ? 'Ligado' : 'Desligado'}
             onClick={() => c && actions.radio('bluetooth', !c.bluetooth.on)}
-            className="pr-6"
+            className="pr-7"
           />
-          {/* Seta: abre a tela "Bluetooth" (aparelhos pareados, bateria, conectar fone) */}
-          <CornerButton title="Bluetooth: aparelhos pareados e bateria" on={Boolean(c?.bluetooth.on)} onClick={onOpenBluetooth}>
-            <ChevronRight size={13} />
-          </CornerButton>
+          {/* Metade direita: abre a tela "Bluetooth" (aparelhos pareados, bateria, conectar fone) */}
+          <SplitButton title="Bluetooth: aparelhos pareados e bateria" on={Boolean(c?.bluetooth.on)} onClick={onOpenBluetooth}>
+            <ChevronRight size={16} />
+          </SplitButton>
         </div>
         <div className="relative grid min-w-0">
           <Tile
@@ -153,11 +156,12 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
             label="Modo Jogo"
             detail={c?.gameMode.busy ? 'Trocando…' : c?.gameMode.on ? 'Ativo' : 'Desligado'}
             onClick={() => c && actions.gameMode(!c.gameMode.on)}
+            className="pr-7"
           />
-          {/* Engrenagem: abre a config do Modo Jogo (fica por cima do botão, não dentro dele) */}
-          <CornerButton title="Configurar o Modo Jogo" on={Boolean(c?.gameMode.on)} onClick={onConfigureGame}>
-            <Settings2 size={12} />
-          </CornerButton>
+          {/* Metade direita: abre a config do Modo Jogo */}
+          <SplitButton title="Configurar o Modo Jogo" on={Boolean(c?.gameMode.on)} onClick={onConfigureGame}>
+            <Settings2 size={15} />
+          </SplitButton>
         </div>
       </div>
 
@@ -178,15 +182,15 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
   )
 }
 
-// Botãozinho no canto de um Tile (fica por cima do botão, não dentro dele)
-function CornerButton({ title, on, onClick, children }: { title: string; on: boolean; onClick: () => void; children: ReactNode }) {
+// Metade direita de um bloco (28 px de largura, altura toda; por cima do botão): abre a tela de detalhe
+function SplitButton({ title, on, onClick, children }: { title: string; on: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
       title={title}
       onClick={onClick}
-      className={`absolute right-1 bottom-1 grid size-5 place-items-center rounded-full transition ${
-        on ? 'text-black/45 hover:bg-black/10 hover:text-black' : 'text-white/40 hover:bg-white/10 hover:text-white'
+      className={`absolute inset-y-0 right-0 grid w-7 place-items-center rounded-r-2xl border-l transition ${FOCUS} ${
+        on ? 'border-black/10 bg-white/90 text-black/55 hover:bg-white hover:text-black' : 'border-white/10 bg-white/[0.06] text-white/55 hover:bg-white/[0.14] hover:text-white'
       }`}
     >
       {children}
@@ -213,14 +217,14 @@ function Tile({ on, disabled, busy, icon, label, detail, onClick, className = ''
       disabled={disabled}
       onClick={onClick}
       title={`${label}: ${detail}`}
-      className={`flex h-[50px] min-w-0 items-center gap-2 rounded-2xl px-2.5 text-left transition disabled:cursor-default disabled:opacity-45 ${className} ${
+      className={`flex h-[50px] min-w-0 items-center gap-1 rounded-2xl pl-1.5 pr-2 text-left transition disabled:cursor-default disabled:opacity-45 ${FOCUS} ${className} ${
         on ? 'bg-white/90 text-black enabled:hover:bg-white' : 'bg-white/[0.06] text-white/85 enabled:hover:bg-white/[0.11]'
       }`}
     >
       <span className="shrink-0">{busy ? <LoaderCircle size={16} className="animate-spin" /> : icon}</span>
       <span className="min-w-0">
-        <span className="block truncate text-[12px] leading-tight font-semibold">{label}</span>
-        <span className={`block truncate text-[10.5px] leading-tight ${on ? 'text-black/55' : 'text-white/40'}`}>{detail}</span>
+        <span className="block truncate text-[11.5px] leading-tight font-semibold tracking-tight">{label}</span>
+        <span className={`block truncate text-[11px] leading-tight ${on ? 'text-black/65' : 'text-white/50'}`}>{detail}</span>
       </span>
     </button>
   )
@@ -260,7 +264,7 @@ interface SegmentedProps<T extends string> {
 function Segmented<T extends string>({ label, options, value, busy, busyHint, disabled, onPick }: SegmentedProps<T>) {
   return (
     <div className="flex items-center gap-2.5">
-      <span className="w-[62px] shrink-0 text-[11px] leading-tight text-white/45">{busy ? 'Trocando…' : label}</span>
+      <span className="w-[62px] shrink-0 text-[11px] leading-tight text-white/50">{busy ? 'Trocando…' : label}</span>
       <div className="flex flex-1 gap-1 rounded-full bg-white/[0.06] p-1" title={busy ? busyHint : undefined}>
         {options.map((a) => {
           const active = a.mode === value
@@ -270,7 +274,7 @@ function Segmented<T extends string>({ label, options, value, busy, busyHint, di
               type="button"
               disabled={disabled || busy}
               onClick={() => onPick(a.mode)}
-              className={`flex h-7 flex-1 items-center justify-center gap-1.5 rounded-full text-[11.5px] font-semibold transition disabled:cursor-default ${
+              className={`flex h-7 flex-1 items-center justify-center gap-1.5 rounded-full text-[11.5px] font-semibold transition disabled:cursor-default ${FOCUS} ${
                 active ? 'bg-white/90 text-black' : 'text-white/60 enabled:hover:bg-white/10 enabled:hover:text-white'
               } ${busy && !active ? 'opacity-50' : ''}`}
             >
@@ -352,7 +356,7 @@ function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeybo
                 type="button"
                 title="Segundo plano: o que abre com o Windows e o que está rodando"
                 onClick={onOpenBackground}
-                className="grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white"
+                className={`grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white ${FOCUS}`}
               >
                 <ListChecks size={15} />
               </button>
@@ -361,7 +365,7 @@ function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeybo
               type="button"
               title={sc.title}
               onClick={() => onLaunch(sc.target)}
-              className="grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white"
+              className={`grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white ${FOCUS}`}
             >
               {sc.icon}
             </button>
@@ -373,7 +377,7 @@ function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeybo
             type="button"
             title="Docker: containers e imagens"
             onClick={onOpenDocker}
-            className="grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white"
+            className={`grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white ${FOCUS}`}
           >
             <Container size={15} />
           </button>
@@ -395,7 +399,7 @@ function KeyboardChip({ keyboard, onPick }: { keyboard: KeyboardState | null; on
       disabled={!next}
       onClick={() => next && onPick(next.id)}
       title={current ? `Teclado: ${current.label} (${current.name})${next ? ` · clique para ${next.label}` : ''}` : 'Teclado'}
-      className="flex h-8 flex-[1.3] items-center justify-center gap-1.5 rounded-xl bg-white/[0.06] text-white/65 transition enabled:hover:bg-white/[0.12] enabled:hover:text-white disabled:opacity-50"
+      className={`flex h-8 flex-[1.3] items-center justify-center gap-1.5 rounded-xl bg-white/[0.06] text-white/65 transition enabled:hover:bg-white/[0.12] enabled:hover:text-white disabled:opacity-50 ${FOCUS}`}
     >
       <Keyboard size={14} />
       <span className="text-[11px] font-bold tracking-wide">{current?.label ?? '–'}</span>

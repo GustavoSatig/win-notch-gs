@@ -72,7 +72,7 @@ export function Slider({ value, label, icon, iconTitle, onIconClick, onChange, d
         title={iconTitle}
         disabled={!onIconClick || disabled}
         onClick={onIconClick}
-        className={`grid ${compact ? 'size-7' : 'size-8'} shrink-0 place-items-center rounded-full text-white/70 transition enabled:hover:bg-white/10 enabled:hover:text-white disabled:cursor-default`}
+        className={`grid ${compact ? 'size-7' : 'size-8'} shrink-0 place-items-center rounded-full text-white/70 transition enabled:hover:bg-white/10 enabled:hover:text-white focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none disabled:cursor-default`}
       >
         {icon}
       </button>
@@ -85,7 +85,7 @@ export function Slider({ value, label, icon, iconTitle, onIconClick, onChange, d
         aria-valuenow={shown}
         aria-disabled={disabled}
         tabIndex={disabled ? -1 : 0}
-        className={`relative ${compact ? 'h-7' : 'h-8'} flex-1 overflow-hidden rounded-full bg-white/[0.07] outline-none focus-visible:ring-2 focus-visible:ring-white/30 ${disabled ? 'opacity-40' : 'cursor-pointer'}`}
+        className={`relative ${compact ? 'h-7' : 'h-8'} flex-1 overflow-hidden rounded-full bg-white/[0.07] outline-none focus-visible:ring-1 focus-visible:ring-white/40 ${disabled ? 'opacity-40' : 'cursor-pointer'}`}
         onPointerDown={(event) => {
           if (disabled) return
           event.currentTarget.setPointerCapture(event.pointerId)

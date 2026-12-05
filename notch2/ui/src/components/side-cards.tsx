@@ -12,9 +12,9 @@ export function ClockCard({ now, next, onOpen }: { now: Date; next: CalendarEven
   const live = next && next.start <= now
   const nextTime = next ? (live ? 'agora' : next.start.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })) : ''
   return (
-    <button type="button" onClick={onOpen} title="Abrir a agenda" className="card flex min-w-0 flex-col justify-center py-3 text-left transition hover:bg-white/[0.06]">
+    <button type="button" onClick={onOpen} title="Abrir a agenda" className="card flex min-w-0 flex-col justify-center py-3 text-left transition hover:bg-white/[0.06] focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none">
       <p className="text-[24px] leading-none font-semibold tracking-tight text-white tabular-nums">{time}</p>
-      <p className="mt-1.5 w-full truncate text-[11.5px] font-medium text-white/45">{date}</p>
+      <p className="mt-1.5 w-full truncate text-[11.5px] font-medium text-white/50">{date}</p>
       {next && (
         <p className="mt-0.5 w-full truncate text-[11px] font-medium text-white/70" title={next.title}>
           <span className={live ? 'text-emerald-300' : 'text-sky-300'}>{nextTime}</span> · {next.title}
@@ -45,7 +45,7 @@ export function MascotCard({ mood, look, hint, shortHint }: { mood: Mood; look: 
           <span className="size-1.5 shrink-0 rounded-full" style={{ background: color, boxShadow: `0 0 8px ${color}` }} />
           <span className="truncate">{MOODS[mood].label}</span>
         </p>
-        <p className="mt-0.5 line-clamp-2 text-[11px] leading-tight text-white/45">{shortHint || MOOD_TEXT[mood]}</p>
+        <p className="mt-0.5 line-clamp-2 text-[11px] leading-tight text-white/50">{shortHint || MOOD_TEXT[mood]}</p>
       </div>
     </section>
   )

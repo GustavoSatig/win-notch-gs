@@ -62,6 +62,7 @@ function Get-DockPinKey($pin) {
 function Select-DockPin($w, $pins) {
     if ($w.aumid) { foreach ($p in $pins) { if ($p.aumid -and $p.aumid -ieq $w.aumid) { return $p } } }
     if ($w.exe -and -not (Test-DockFrameHost $w.exe)) { foreach ($p in $pins) { if ($p.exe -and $p.exe -eq $w.exe) { return $p } } }
+    if ($w.parentExe) { foreach ($p in $pins) { if ($p.exe -and $p.exe -eq $w.parentExe) { return $p } } }
     $null
 }
 
@@ -83,6 +84,7 @@ function New-DockStartIndex($startApps, $targets) {
 function Find-DockStartId($w, $idx, $startApps) {
     if ($w.aumid -and $idx.byAumid.ContainsKey($w.aumid.ToLowerInvariant())) { return $idx.byAumid[$w.aumid.ToLowerInvariant()] }
     if ($w.exe -and -not (Test-DockFrameHost $w.exe) -and $idx.byExe.ContainsKey($w.exe)) { return $idx.byExe[$w.exe] }
+    if ($w.parentExe -and $idx.byExe.ContainsKey($w.parentExe)) { return $idx.byExe[$w.parentExe] }
     if (Test-DockFrameHost $w.exe) {
         # Sem AUMID: acha o app da Store pelo título da janela, como a aba Apps
         $match = $startApps | Where-Object { $w.title -eq $_.name -or $w.title.EndsWith("- $($_.name)") } | Sort-Object { $_.name.Length } -Descending | Select-Object -First 1
@@ -173,6 +175,15 @@ function Resolve-DockNet($links) {
 # ---------- Leituras do Windows ----------
 
 # Janelas visíveis do Alt+Tab, a mais recente primeiro, com .exe, AUMID e se está minimizada
+# .exe do processo pai em minúsculas, para janelas de processos auxiliares (ex.: steamwebhelper.exe abre a janela da Steam)
+# Pais do sistema (pasta do Windows, como o explorer) não contam: senão todo app aberto pelo Explorer cairia nele
+$script:dockParents = @{}
+function Get-DockParentExe([int]$procId) {
+    $p = try { [string][Notch2.Dock.Identity]::ParentPath($procId) } catch { "" }
+    if (-not $p -or $p.StartsWith($env:WINDIR, [StringComparison]::OrdinalIgnoreCase)) { return "" }
+    $p.ToLowerInvariant()
+}
+
 function Get-DockWindowList {
     $list = try { @([Notch2.Apps.Windows]::List($PID)) } catch { @() }
     $alive = @{}
@@ -180,9 +191,11 @@ function Get-DockWindowList {
         $h = [long]$w.Handle
         $alive[$h] = $true
         if (-not $script:dockAumids.ContainsKey($h)) { $script:dockAumids[$h] = [Notch2.Dock.Identity]::WindowAumid($h) }
-        @{ id = [string]$h; title = [string]$w.Title; exe = ([string]$w.Path).ToLowerInvariant(); path = [string]$w.Path; aumid = [string]$script:dockAumids[$h]; minimized = [Notch2.Dock.Identity]::IsMinimized($h) }
+        if (-not $script:dockParents.ContainsKey($h)) { $script:dockParents[$h] = Get-DockParentExe ([int]$w.Pid) }
+        @{ id = [string]$h; title = [string]$w.Title; exe = ([string]$w.Path).ToLowerInvariant(); path = [string]$w.Path; aumid = [string]$script:dockAumids[$h]; parentExe = [string]$script:dockParents[$h]; minimized = [Notch2.Dock.Identity]::IsMinimized($h) }
     })
     foreach ($h in @($script:dockAumids.Keys)) { if (-not $alive.ContainsKey($h)) { $script:dockAumids.Remove($h) } }
+    foreach ($h in @($script:dockParents.Keys)) { if (-not $alive.ContainsKey($h)) { $script:dockParents.Remove($h) } }
     $out
 }
 

@@ -140,6 +140,38 @@ namespace Notch2.Dock {
         }
 
         public static bool IsMinimized(long hwnd) { return IsIconic(new IntPtr(hwnd)); }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct ProcEntry {
+            public uint Size, Usage, Pid; public IntPtr HeapId; public uint ModuleId, Threads, ParentPid; public int PriBase; public uint Flags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Exe;
+        }
+        [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32FirstW(IntPtr snap, ref ProcEntry e);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32NextW(IntPtr snap, ref ProcEntry e);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageNameW(IntPtr h, int flags, StringBuilder path, ref int size);
+
+        // Caminho do .exe do processo pai (ex.: steamwebhelper.exe -> steam.exe); "" se não achar
+        public static string ParentPath(int pid) {
+            IntPtr snap = CreateToolhelp32Snapshot(2, 0);   // 2 = TH32CS_SNAPPROCESS
+            if (snap == new IntPtr(-1)) return "";
+            int parent = 0;
+            try {
+                ProcEntry e = new ProcEntry(); e.Size = (uint)Marshal.SizeOf(typeof(ProcEntry));
+                if (Process32FirstW(snap, ref e)) {
+                    do { if (e.Pid == (uint)pid) { parent = (int)e.ParentPid; break; } } while (Process32NextW(snap, ref e));
+                }
+            } finally { CloseHandle(snap); }
+            if (parent <= 4) return "";
+            IntPtr h = OpenProcess(0x1000, false, parent);   // 0x1000 = PROCESS_QUERY_LIMITED_INFORMATION
+            if (h == IntPtr.Zero) return "";
+            try {
+                StringBuilder sb = new StringBuilder(1024); int n = sb.Capacity;
+                return QueryFullProcessImageNameW(h, 0, sb, ref n) ? sb.ToString() : "";
+            } finally { CloseHandle(h); }
+        }
     }
 
     /// <summary>

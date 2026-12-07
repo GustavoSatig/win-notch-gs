@@ -15,6 +15,7 @@ import { useCan } from '../hooks/use-capabilities'
 import { useModule } from '../hooks/use-modules'
 
 const NEKO_WAKE_MS = 300 // parar o mouse na zona do Neko abre o painel
+const DOCK_ITEM = 'button, [data-dock-item]' // apps e botões do dock (clicar neles não abre o painel)
 
 interface DockBarProps {
   dock: DockApi
@@ -62,6 +63,8 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   const [chrome, setChrome] = useState(0)
   const [noticeMax, setNoticeMax] = useState(DOCK_NOTICE_MAX_W)
   const wake = useRef<number | undefined>(undefined)
+  // O botão apertado foi um item do dock? (a lista pode mudar entre apertar e soltar: aí o clique cai no contêiner)
+  const downOnItem = useRef(false)
 
   // Apps abertos primeiro (a ordem de cada grupo não muda); o que não cabe rola para os lados
   const list = useMemo(() => {
@@ -109,9 +112,13 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
       <div
         ref={contentRef}
         className="flex w-max items-center pr-2 pl-2.5"
+        onPointerDown={(event) => {
+          downOnItem.current = Boolean((event.target as Element).closest(DOCK_ITEM))
+        }}
         onClick={(event) => {
-          // clicar num vão (fora dos botões) abre o painel
-          if (!(event.target as Element).closest('button, [data-dock-item]')) onOpen()
+          // clicar num vão (fora dos botões) abre o painel; clique que começou num app ou botão nunca abre
+          if (downOnItem.current || (event.target as Element).closest(DOCK_ITEM)) return
+          onOpen()
         }}
       >
         <div className="flex shrink-0 items-center gap-1.5">

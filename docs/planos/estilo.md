@@ -108,6 +108,17 @@ Passos da E1, na ordem: (1) `lib/style.ts` + teste `node`; (2) `settings-extra.p
 
 E1 e E2 rodam em sequência; pode ser um executor só, com um commit por onda.
 
+### E3: limite do Claude na borda (pedido do Gustavo, 07/12)
+A linha de brilho da borda do dock (e da faixa no Modo Notch) vira a barra do limite de 5 h do Claude:
+- **Preenchimento:** da esquerda para a direita até o % usado da janela de 5 h, na cor do nível (`levelColor` de `lib/usage.ts`: verde, âmbar, vermelho). O resto da linha fica com o brilho de hoje, bem apagado.
+- **Fonte:** a mesma do chip de uso (`useUsage`/`worstWindow`, a janela de 5 h; sem 5 h, a da semana). Nada de leitura nova.
+- **Leitura velha** (`stale`, mais de 2 h, ou a volta do limite já passou depois da leitura): a barra fica tracejada e apagada, e o tooltip diz "leitura de X h atrás". Nunca mostrar 0% inventado.
+- **Sem leitura:** só o brilho de hoje.
+- **Sem animação em loop** (240 Hz): a barra só muda quando chega leitura nova, com transição de 300 ms na largura.
+- **Ajuste:** em Ajustes › Estilo, "Limite do Claude na borda" (padrão ligado). Desligado = brilho como hoje.
+- **Arquivos:** dentro do `SurfaceLayers` (nova camada `limit`), `index.css`, `settings-style.tsx`, `lib/style.ts` (chave `limiteNaBorda` ↔ `limitOnEdge`, com `settings-extra.ps1`).
+- **Aceite:** com uso em 42% a borda fica preenchida até 42% em verde; com 80%, âmbar; com 95%, vermelho; leitura velha tracejada; desligado igual a antes; `document.getAnimations()` sem animação infinita no fechado.
+
 ## 6. Testes do executor
 - `npm ci && npm run build && npm run lint` em `notch2/ui`. Parser (`[Parser]::ParseFile`, 0 erros) nos `.ps1` mexidos, com BOM e o mesmo fim de linha do arquivo (no clone do ThinkPad os arquivos são LF; no Avell, CRLF no working tree). Usar o Edit tool.
 - **PS 5.1 com dot-source de `settings-extra.ps1`:** config sem `estilo` com `neko.brilho` false → os dois lados com brilho desligado; lixo (`cor: "red"`, `forca: 7`, `largura: 3`, `topo: 5`, `dock: []`) → padrões sem erro; ida e volta pt → UI → pt igual; `dockIgual` ausente → `true`; `Save` simulado não perde o `estilo`.

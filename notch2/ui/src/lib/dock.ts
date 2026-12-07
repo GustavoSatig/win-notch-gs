@@ -48,6 +48,17 @@ export const DOCK_MIN_SLOTS = 4
 /** Aviso ao lado do Neko: até 260 px, nunca menos que 110 */
 export const DOCK_NOTICE_MAX_W = 260
 export const DOCK_NOTICE_MIN_W = 110
+/** Altura e raio do dock (a base do Modo Dock) */
+export const DOCK_H = 40
+export const DOCK_R = 18
+/** Folga entre o dock e a borda de baixo da tela */
+export const DOCK_BASE_GAP = 6
+/** Vão entre o dock e o cartão em cima dele (aviso, menu ou painel) */
+export const DOCK_CARD_GAP = 8
+/** Área clicável a mais em cada lateral do dock */
+export const DOCK_SIDE_HIT = 12
+/** Teto do cartão de pergunta no Modo Dock (a janela tem 420 de altura; no Modo Notch o teto é 360) */
+export const DOCK_QUESTION_MAX_H = 320
 /** Menu do botão direito num app */
 export const DOCK_MENU_W = 320
 export const DOCK_MENU_MAX_H = 240

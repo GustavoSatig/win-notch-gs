@@ -1,0 +1,102 @@
+// Prioridade da superfície (lib/surface.ts): base, cartão e trecho de aviso do dock nos dois modos
+// Rodar (em notch2/ui): node --test tools/testes/*.test.mjs
+import './ts.mjs'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+const { resolveSurface } = await import('../../src/lib/surface.ts')
+
+const NONE = {
+  layout: 'notch', variant: { notch: 'strip', dock: 'full' }, floating: false, dragging: false,
+  game: false, focusRunning: false, claudeActive: false, dockPeek: false, attention: false,
+  open: false, menu: false, appMenu: false, trayMenu: false, request: 'none', done: 'none',
+  meeting: false, sent: false, focusDone: false, battery: false, usage: false, summary: false,
+}
+const s = (o) => resolveSurface({ ...NONE, ...o })
+const dockNeko = { layout: 'dock', variant: { notch: 'strip', dock: 'neko' } }
+const notchNeko = { variant: { notch: 'neko', dock: 'full' } }
+
+test('Notch em repouso: faixa; Neko pendurado só sem nada acontecendo', () => {
+  assert.deepEqual(s({}), { rest: 'strip', card: null, dockNotice: null, dockVisible: false })
+  assert.equal(s(notchNeko).rest, 'neko')
+  for (const busy of [{ game: true }, { focusRunning: true }, { claudeActive: true }, { floating: true }, { dragging: true }]) {
+    assert.equal(s({ ...notchNeko, ...busy }).rest, 'strip', JSON.stringify(busy))
+  }
+})
+
+test('pedido do Claude passa na frente dos menus e do painel', () => {
+  assert.equal(s({ menu: true, request: 'permission' }).card, 'permission')
+  assert.equal(s({ appMenu: true, request: 'question' }).card, 'question')
+  assert.equal(s({ trayMenu: true, request: 'question', open: true }).card, 'panel')
+  assert.equal(s({ menu: true }).card, 'menu')
+  assert.equal(s({ appMenu: true, open: true }).card, 'appMenu')
+  assert.equal(s({ trayMenu: true, open: true }).card, 'trayMenu')
+})
+
+test('painel aberto passa na frente de pergunta e permissão', () => {
+  assert.equal(s({ open: true, request: 'question' }).card, 'panel')
+})
+
+test('Modo Jogo: nenhum aviso do Claude aparece sozinho', () => {
+  assert.equal(s({ game: true, request: 'permission' }).card, null)
+  assert.equal(s({ game: true, done: 'next' }).card, null)
+  assert.equal(s({ game: true, sent: true }).card, null)
+  assert.equal(s({ game: true, meeting: true }).card, 'meeting')
+  // como antes da 2A: com pedido na fila os menus não abrem, nem no Modo Jogo
+  assert.equal(s({ game: true, request: 'permission', menu: true }).card, null)
+})
+
+test('ordem dos avisos no Modo Notch', () => {
+  assert.equal(s({ request: 'question', done: 'plain' }).card, 'question')
+  assert.equal(s({ done: 'plain', meeting: true }).card, 'done')
+  assert.equal(s({ meeting: true, sent: true }).card, 'meeting')
+  assert.equal(s({ sent: true, focusDone: true }).card, 'sent')
+  assert.equal(s({ focusDone: true, battery: true }).card, 'focus')
+  assert.equal(s({ battery: true, usage: true }).card, 'battery')
+  assert.equal(s({ usage: true, summary: true }).card, 'usage')
+  assert.equal(s({ summary: true }).card, 'summary')
+  assert.equal(s({ summary: true }).dockNotice, null)
+})
+
+test('Modo Dock: "terminou" sem próximo vira trecho; com próximo vira cartão', () => {
+  const plain = s({ layout: 'dock', done: 'plain' })
+  assert.equal(plain.card, null)
+  assert.equal(plain.dockNotice, 'done')
+  const next = s({ layout: 'dock', done: 'next' })
+  assert.equal(next.card, 'done')
+  assert.equal(next.dockNotice, null)
+})
+
+test('Modo Dock: fila, bateria, uso e resumo viram trecho (podem conviver com um cartão)', () => {
+  assert.equal(s({ layout: 'dock', sent: true }).dockNotice, 'sent')
+  assert.equal(s({ layout: 'dock', sent: true }).card, null)
+  const both = s({ layout: 'dock', battery: true, request: 'permission' })
+  assert.equal(both.card, 'permission')
+  assert.equal(both.dockNotice, 'battery')
+  assert.equal(s({ layout: 'dock', usage: true, summary: true }).dockNotice, 'usage')
+  assert.equal(s({ layout: 'dock', summary: true }).dockNotice, 'summary')
+  assert.equal(s({ layout: 'dock', game: true, done: 'plain', battery: true }).dockNotice, 'battery')
+})
+
+test('Dock · Completo: dock sempre na tela', () => {
+  assert.deepEqual(s({ layout: 'dock' }), { rest: 'dock', card: null, dockNotice: null, dockVisible: true })
+})
+
+test('Dock · Neko: só o Neko em repouso; o dock aparece com peek, cartão, aviso, jogo, foco e atenção', () => {
+  assert.deepEqual(s(dockNeko), { rest: 'neko', card: null, dockNotice: null, dockVisible: false })
+  for (const why of [{ dockPeek: true }, { open: true }, { request: 'permission' }, { battery: true }, { game: true }, { focusRunning: true }, { attention: true }, { menu: true }]) {
+    const r = s({ ...dockNeko, ...why })
+    assert.equal(r.dockVisible, true, JSON.stringify(why))
+    assert.equal(r.rest, 'dock', JSON.stringify(why))
+  }
+})
+
+test('Dock · Neko: Claude trabalhando não mostra o dock', () => {
+  assert.equal(s({ ...dockNeko, claudeActive: true }).dockVisible, false)
+})
+
+test('Modo Notch nunca tem dock nem trecho de aviso', () => {
+  const r = s({ battery: true, game: true, focusRunning: true, dockPeek: true, attention: true })
+  assert.equal(r.dockVisible, false)
+  assert.equal(r.dockNotice, null)
+})

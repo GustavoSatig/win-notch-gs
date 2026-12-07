@@ -33,9 +33,12 @@ interface DockBarProps {
   notice?: (maxWidth: number) => ReactNode
   /** largura do conteúdo, para o notch ficar do tamanho exato */
   onWidth: (width: number) => void
-  onOpen: () => void
-  /** botões que abrem partes do próprio notch, no lugar do Iniciar e das telas do Windows */
-  onOpenPart: (part: DockPart) => void
+  /** abre o painel; via 'hover' = o mouse parou na zona do Neko (o notch pode recusar logo depois de levar a outro app) */
+  onOpen: (via?: 'hover') => void
+  /** botões que abrem partes do próprio notch, no lugar do Iniciar e das telas do Windows (keyboard: abre pronto para digitar) */
+  onOpenPart: (part: DockPart, opts?: { keyboard?: boolean }) => void
+  /** canto da área de trabalho: chamado antes de mostrar a área de trabalho */
+  onDesktop?: () => void
   /** botão direito num app: chave e centro do ícone (px da janela) */
   onAppMenu: (key: string, x: number) => void
   /** "^": abre o menu do segundo plano, centrado neste ponto (px da janela) */
@@ -52,7 +55,7 @@ const pressKey = (key: TaskbarKey) => send({ type: 'taskbarKey', key })
 export type DockPart = 'apps' | 'device' | 'notices'
 
 // Dock dentro do notch fechado: Neko (abre o painel), Iniciar, apps fixados e abertos, chips, status, hora e data
-export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onAppMenu, onTrayMenu, trayOpen, unread }: DockBarProps) {
+export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onAppMenu, onTrayMenu, trayOpen, unread, onDesktop }: DockBarProps) {
   const { apps, foreground, status, actions } = dock
   const icons = useAppIcons()
   const appsOn = useModule('apps') // sem o módulo Apps o ⊞ abre o Iniciar do Windows
@@ -103,7 +106,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   const startWake = () => {
     if (!hoverOpen) return
     window.clearTimeout(wake.current)
-    wake.current = window.setTimeout(onOpen, NEKO_WAKE_MS)
+    wake.current = window.setTimeout(() => onOpen('hover'), NEKO_WAKE_MS)
   }
   const stopWake = () => window.clearTimeout(wake.current)
 
@@ -127,7 +130,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
             data-dock-item
             title={game ? 'Modo Jogo ativo' : [NEKO_NAME, MOODS[mood].label, nekoHint].filter(Boolean).join(' · ')}
             aria-label="Abrir o painel"
-            onClick={onOpen}
+            onClick={() => onOpen()}
             onPointerEnter={startWake}
             onPointerLeave={stopWake}
             className="grid h-9 min-w-9 place-items-center rounded-full px-1 transition hover:bg-white/[0.07]"
@@ -137,7 +140,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
           <div ref={noticeRef} className="flex shrink-0">
             {notice?.(noticeMax)}
           </div>
-          <DockButton label={appsOn ? 'Apps: buscar e fixados' : 'Iniciar do Windows'} onClick={() => (appsOn ? onOpenPart('apps') : pressKey('start'))}>
+          <DockButton label={appsOn ? 'Apps: buscar e fixados' : 'Iniciar do Windows'} onClick={() => (appsOn ? onOpenPart('apps', { keyboard: true }) : pressKey('start'))}>
             <Grid2x2 size={15} />
           </DockButton>
           {list.length > 0 && <Separator />}
@@ -192,7 +195,10 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
               data-dock-item
               title="Área de trabalho"
               aria-label="Mostrar a área de trabalho"
-              onClick={() => pressKey('desktop')}
+              onClick={() => {
+                onDesktop?.()
+                pressKey('desktop')
+              }}
               className="group grid h-8 w-2.5 place-items-center"
             >
               <span className="h-5 w-px bg-white/15 transition-all group-hover:w-[3px] group-hover:rounded-full group-hover:bg-white/50" />

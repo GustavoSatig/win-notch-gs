@@ -1,6 +1,7 @@
-﻿# Usa:       Write-NotchLog, $WINDOW_W, $WINDOW_H, $DATA e Notch2.Native (notch2.ps1); Restore-NotchPlace e $script:dragging (placement.ps1);
+﻿# Usa:       Write-NotchLog, $WINDOW_W, $WINDOW_H, $DATA e Notch2.Native (notch2.ps1); ConvertTo-HitRects e Notch2.Region.Rgn (region.ps1);
+#            Restore-NotchPlace e $script:dragging (placement.ps1);
 #            Set-PanelOpen para os timers pelo nome: $mediaTimer (media), $deviceTimer (device), $audioTimer e Set-MicTest (audio), $netTimer (network), $bgTimer (background)
-# Expõe:     $win, $wv, $script:core, $script:hwnd, $script:scale, $script:zoomFactor, $script:hitRect, Send-ToUi, Send-Image, Set-HitRegion, Get-MemoryStats, Set-PanelOpen, Set-KeyboardMode
+# Expõe:     $win, $wv, $script:core, $script:hwnd, $script:scale, $script:zoomFactor, $script:hitRect, $script:hitRects, Send-ToUi, Send-Image, Set-HitRegion, Get-MemoryStats, Set-PanelOpen, Set-KeyboardMode
 # Mensagens: bounds, stats, panel, keyboard (o roteador Invoke-UiMessage fica no notch2.ps1)
 # ---------- JANELA ----------
 $win = New-Object System.Windows.Window
@@ -18,7 +19,8 @@ $win.Left = ([System.Windows.SystemParameters]::PrimaryScreenWidth - $WINDOW_W) 
 $win.Top = 0
 
 $script:hwnd = [IntPtr]::Zero
-$script:hitRect = @(0, 0, 1, 1)   # área clicável atual (pixels físicos, relativa à janela)
+$script:hitRect = @(0, 0, 1, 1)   # área clicável atual (pixels físicos, relativa à janela): o retângulo que contém tudo
+$script:hitRects = , @(0, 0, 1, 1)   # os retângulos dela (Modo Dock: base e cartão; Modo Notch: só o hitRect)
 $script:scale = 1.0   # escala de DPI (1.25 = 125%)
 $script:zoomFactor = 1.0   # tamanho do notch (Ajustes: P 0.85 | M 1 | G 1.15); não chamar de $zoom: é o mesmo nome que a tabela $ZOOM
 
@@ -47,22 +49,35 @@ $win.Add_SourceInitialized({
 })
 
 # Área clicável em px de CSS -> pixels físicos (CSS x zoom = DIPs; DIPs x escala de DPI = pixels)
-function Set-HitRegion([double]$x, [double]$y, [double]$w, [double]$h) {
+# $rects (só no Modo Dock): base e cartão; a região vira a união deles. Sem rects (ou inválidos): o retângulo único de sempre
+function Set-HitRegion([double]$x, [double]$y, [double]$w, [double]$h, $rects = $null) {
     $script:hitCss = @($x, $y, $w, $h)   # guardada para refazer quando a escala muda (troca de tela)
+    $script:hitCssRects = $rects
     if ($script:hwnd -eq [IntPtr]::Zero) { return }
     $s = $script:scale * $script:zoomFactor
     $script:hitRect = @([int]($x * $s), [int]($y * $s), [int](($x + $w) * $s), [int](($y + $h) * $s))
+    $script:hitRects = , $script:hitRect
+    if ($null -ne $rects) { $script:hitRects = ConvertTo-HitRects $script:hitCss $rects $script:scale $script:zoomFactor $WINDOW_W $WINDOW_H }
+    if ($script:hitRects.Count -gt 1 -and ('Notch2.Region.Rgn' -as [type])) {
+        $rgn = [Notch2.Region.Rgn]::Union([int[]]@($script:hitRects | ForEach-Object { $_ }))
+        if ($rgn -ne [IntPtr]::Zero) {
+            if ([Notch2.Native]::SetWindowRgn($script:hwnd, $rgn, $true) -eq 0) { [Notch2.Region.Rgn]::Delete($rgn) }   # deu certo: o Windows passa a ser dono da região
+            return
+        }
+    }
+    if ($script:hitRects.Count -gt 1) { $script:hitRects = , $script:hitRect }   # sem a união (region.cs não compilou): só o que contém tudo
     $rgn = [Notch2.Native]::CreateRectRgn($script:hitRect[0], $script:hitRect[1], $script:hitRect[2], $script:hitRect[3])
     [void][Notch2.Native]::SetWindowRgn($script:hwnd, $rgn, $true)   # o Windows passa a ser dono da região
 }
 
 # Passou para uma tela de outra escala: o WPF já redimensionou a janela; refaz a área clicável e a posição
 $script:hitCss = @(0, 0, 1, 1)
+$script:hitCssRects = $null
 $win.Add_DpiChanged({
     param($sender, $e)
     try {
         $script:scale = $e.NewDpi.DpiScaleX
-        Set-HitRegion $script:hitCss[0] $script:hitCss[1] $script:hitCss[2] $script:hitCss[3]
+        Set-HitRegion $script:hitCss[0] $script:hitCss[1] $script:hitCss[2] $script:hitCss[3] $script:hitCssRects
         if (-not $script:dragging) { $win.Dispatcher.BeginInvoke([Action]{ Restore-NotchPlace }) | Out-Null }
         Write-NotchLog "Escala da tela: $script:scale"
     } catch { Write-NotchLog "DpiChanged: $_" }
@@ -97,12 +112,13 @@ function Get-MemoryStats {
 }
 
 # Com o painel aberto, confere o cursor a cada 150 ms: se saiu da área e o WebView2 não percebeu, avisa a interface
+# (dentro = em algum dos retângulos: no Modo Dock, o vão ao lado de um menu estreito conta como fora)
 $pointerTimer = New-Object System.Windows.Threading.DispatcherTimer
 $pointerTimer.Interval = [TimeSpan]::FromMilliseconds(150)
 $script:pointerInside = $true
 $pointerTimer.Add_Tick({
-    $r = $script:hitRect
-    $inside = [Notch2.Native]::CursorInside($script:hwnd, $r[0], $r[1], $r[2], $r[3])
+    $inside = $false
+    foreach ($r in $script:hitRects) { if ([Notch2.Native]::CursorInside($script:hwnd, $r[0], $r[1], $r[2], $r[3])) { $inside = $true; break } }
     if ($script:pointerInside -and -not $inside) { Send-ToUi @{ type = 'pointer'; inside = $false } }   # só quando sai
     $script:pointerInside = $inside
 })

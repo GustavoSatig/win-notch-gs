@@ -1,4 +1,4 @@
-// Cenas do preview: dock e Ajustes › Barra. Cada cena monta o estado da interface com o host falso e tira os prints.
+// Cenas do preview: dock. Cada cena monta o estado da interface com o host falso e tira os prints.
 // Recebe os ajudantes de tools/preview.mjs (host, load, shot, clickText...) e devolve { nomeDaCena: async () => {} }.
 export default function scenes(ctx) {
   const { fs, path, VW, VH, call, evaluate, host, mouse, click, clickText, shot, shotBottom, sleep, iso, load, hoverOpen, clipCheck, dockCheck, dockLoad, dockShot,
@@ -7,11 +7,11 @@ export default function scenes(ctx) {
   async dockVazio() {
     await load({ settings: DOCK_SETTINGS, placement: DOCK_PLACEMENT })
     await sleep(600); await shot('d1-dock-vazio', 440)
-    console.log('  notch:', JSON.stringify(await evaluate(`(() => { const r = document.querySelector('.notch').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: r.height, w: r.width, vh: innerHeight } })()`)))
+    console.log('  notch:', JSON.stringify(await evaluate(`(() => { const r = document.querySelector('[data-part="base"]').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: r.height, w: r.width, vh: innerHeight } })()`)))
     console.log('  bounds:', JSON.stringify(await evaluate(`window.__sent.filter((m) => m.type === 'bounds').slice(-1)`)))
     await load({ settings: SETTINGS, placement: { dx: 0, floating: true, up: true, dragging: false, moved: true, layout: 'notch' } })
     await sleep(600); await shot('d2-barra-sem-dock', 440)
-    console.log('  notch sem dock:', JSON.stringify(await evaluate(`(() => { const r = document.querySelector('.notch').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: r.height, vh: innerHeight } })()`)))
+    console.log('  notch sem dock:', JSON.stringify(await evaluate(`(() => { const r = document.querySelector('[data-part="base"]').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: r.height, vh: innerHeight } })()`)))
     console.log('  bounds sem dock:', JSON.stringify(await evaluate(`window.__sent.filter((m) => m.type === 'bounds').slice(-1)`)))
   },
   async dockFixados() { await dockLoad(); await dockShot('f1-dock-fixados'); await dockCheck('dock-fixados') },
@@ -41,21 +41,23 @@ export default function scenes(ctx) {
     await click(pos[0], pos[1], 'middle'); await sleep(200)
     console.log('  enviado:', JSON.stringify((await evaluate('window.__sent')).filter((m) => /dock/i.test(m.type))))
     await mouse('mouseMoved', pos[0], pos[1]); await sleep(900)
-    console.log('  hover no ícone abriu o painel?', await evaluate(`!!document.querySelector('.notch[data-open="true"]')`))
+    console.log('  hover no ícone abriu o painel?', await evaluate(`!!document.querySelector('[data-part="card"][data-open="true"]')`))
     const neko = await evaluate(`(() => { const b = document.querySelector('button[aria-label="Abrir o painel"]'); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+    // depois de clicar num app o Neko só reabre o painel por hover quando o mouse sai do dock e volta
+    await mouse('mouseMoved', 5, 5); await sleep(300)
     await mouse('mouseMoved', neko[0], neko[1]); await sleep(150)
-    console.log('  Neko 150 ms:', await evaluate(`!!document.querySelector('.notch[data-open="true"]')`))
+    console.log('  Neko 150 ms:', await evaluate(`!!document.querySelector('[data-part="card"][data-open="true"]')`))
     await sleep(500)
-    console.log('  Neko 650 ms:', await evaluate(`!!document.querySelector('.notch[data-open="true"]')`))
+    console.log('  Neko 650 ms:', await evaluate(`!!document.querySelector('[data-part="card"][data-open="true"]')`))
     await dockShot('f6-dock-painel-aberto', 440)
   },
   async dockClicarVao() {
     await dockLoad({ settings: { ...DOCK_SETTINGS, openPanel: 'click' }, apps: baseApps() })
     const neko = await evaluate(`(() => { const b = document.querySelector('button[aria-label="Abrir o painel"]'); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
     await mouse('mouseMoved', neko[0], neko[1]); await sleep(700)
-    console.log('  [abrir por clique] passar no Neko abriu?', await evaluate(`!!document.querySelector('.notch[data-open="true"]')`))
+    console.log('  [abrir por clique] passar no Neko abriu?', await evaluate(`!!document.querySelector('[data-part="card"][data-open="true"]')`))
     await click(neko[0], neko[1]); await sleep(700)
-    console.log('  clicar no Neko abriu?', await evaluate(`!!document.querySelector('.notch[data-open="true"]')`))
+    console.log('  clicar no Neko abriu?', await evaluate(`!!document.querySelector('[data-part="card"][data-open="true"]')`))
   },
   async dockAviso() {
     await dockLoad({ apps: baseApps() }); await host({ type: 'queue', items: [] })
@@ -72,30 +74,21 @@ export default function scenes(ctx) {
   async dockDinamico() {
     await dockLoad({ settings: { ...DOCK_SETTINGS, display: 'dynamic' }, apps: baseApps(), sessions: [SESSIONS[1]] })
     await sleep(900); await dockShot('f9-dock-dinamico-neko', 120)
-    console.log('  bounds:', JSON.stringify(await evaluate(`window.__sent.filter((m) => m.type === 'bounds').slice(-1)`)), JSON.stringify(await evaluate(`(() => { const r = document.querySelector('.notch').getBoundingClientRect(); return { left: r.left, top: r.top, w: r.width, h: r.height, bottom: r.bottom, vh: innerHeight } })()`)))
+    console.log('  bounds:', JSON.stringify(await evaluate(`window.__sent.filter((m) => m.type === 'bounds').slice(-1)`)), JSON.stringify(await evaluate(`(() => { const r = document.querySelector('[data-part="base"]').getBoundingClientRect(); return { left: r.left, top: r.top, w: r.width, h: r.height, bottom: r.bottom, vh: innerHeight } })()`)))
     // Claude trabalhando: continua só o Neko, na cor do humor
     await host({ type: 'claude', sessions: SESSIONS, requests: [], limit: null }); await sleep(900); await dockShot('f9b-dock-dinamico-trabalhando', 120)
-    console.log('  trabalhando, notch w:', await evaluate(`Math.round(document.querySelector('.notch').getBoundingClientRect().width)`))
+    console.log('  trabalhando, notch w:', await evaluate(`Math.round(document.querySelector('[data-part="base"]').getBoundingClientRect().width)`))
     // mouse parado em cima: 320 ms mostra o dock (não o painel)
-    const nb = await evaluate(`(() => { const r = document.querySelector('.notch').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
-    await mouse('mouseMoved', nb[0], nb[1]); await sleep(150); console.log('  150 ms: w', await evaluate(`Math.round(document.querySelector('.notch').getBoundingClientRect().width)`))
+    const nb = await evaluate(`(() => { const r = document.querySelector('[data-part="base"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+    await mouse('mouseMoved', nb[0], nb[1]); await sleep(150); console.log('  150 ms: w', await evaluate(`Math.round(document.querySelector('[data-part="base"]').getBoundingClientRect().width)`))
     await sleep(500); await dockShot('f9c-dock-dinamico-hover', 120)
-    console.log('  dock à mostra? w', await evaluate(`Math.round(document.querySelector('.notch').getBoundingClientRect().width)`), 'painel?', await evaluate(`!!document.querySelector('.notch[data-open="true"]')`))
+    console.log('  dock à mostra? w', await evaluate(`Math.round(document.querySelector('[data-part="base"]').getBoundingClientRect().width)`), 'painel?', await evaluate(`!!document.querySelector('[data-part="card"][data-open="true"]')`))
     // sai: 1,5 s depois volta só o Neko
-    await mouse('mouseMoved', 300, 100); await sleep(800); console.log('  0,8 s depois de sair: w', await evaluate(`Math.round(document.querySelector('.notch').getBoundingClientRect().width)`))
-    await sleep(1400); await dockShot('f9d-dock-dinamico-voltou', 120); console.log('  2,2 s depois: w', await evaluate(`Math.round(document.querySelector('.notch').getBoundingClientRect().width)`))
+    await mouse('mouseMoved', 300, 100); await sleep(800); console.log('  0,8 s depois de sair: w', await evaluate(`Math.round(document.querySelector('[data-part="base"]').getBoundingClientRect().width)`))
+    await sleep(1400); await dockShot('f9d-dock-dinamico-voltou', 120); console.log('  2,2 s depois: w', await evaluate(`Math.round(document.querySelector('[data-part="base"]').getBoundingClientRect().width)`))
   },
   async dockJogo() {
     await dockLoad({ apps: baseApps() }); await host({ type: 'game', on: true }); await host({ type: 'fps', fps: 240 }); await sleep(600); await dockShot('f10-dock-jogo'); await dockCheck('dock-jogo')
-  },
-  async ajustesBarra() {
-    await load({ placement: { dx: 0, floating: false, up: false, dragging: false, moved: false } }); await hoverOpen(); await clickText('Ajustes (salvos na hora)'); await sleep(300)
-    await clickText('Barra'); await sleep(300); await shot('f11-ajustes-barra-off', 330); await clipCheck()
-    await clickText('Usar o notch como barra'); await sleep(400)
-    console.log('  enviado:', JSON.stringify((await evaluate('window.__sent')).filter((m) => /notchConfigSave|resetPlace/.test(m.type)).slice(-2).map((m) => ({ type: m.type, layout: m.layout, hideTaskbar: m.hideTaskbar, dock: m.dock }))))
-    await host({ type: 'notchConfig', ...DOCK_SETTINGS, hideTaskbar: { notch: false, dock: true } })
-    await sleep(400); await shot('f12-ajustes-barra-on', 330); await clipCheck()
-    await clickText('Geral'); await sleep(300); await shot('f13-ajustes-geral', 330)
   },
   }
 }

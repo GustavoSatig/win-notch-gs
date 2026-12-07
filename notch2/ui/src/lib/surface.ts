@@ -1,0 +1,93 @@
+// Superfície do notch: o que fica em repouso (base) e o que aparece por cima (cartão), nos dois modos.
+// Funções puras (só import type): rodam também no node --test (tools/testes/surface.test.mjs)
+import type { Layout, LayoutVariants } from './settings'
+
+/** Base: Neko pendurado ou sentado | faixa (notch fechado) | dock */
+export type RestKind = 'neko' | 'strip' | 'dock'
+/** Cartão: aviso, menu ou painel (no Modo Notch é a própria caixa do notch; no Modo Dock fica em cima do dock) */
+export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'battery' | 'usage' | 'summary' | 'menu' | 'appMenu' | 'trayMenu' | 'panel'
+/** Aviso de baixa prioridade que no Modo Dock vira um trecho ao lado do Neko (o dock continua na tela) */
+export type DockNoticeKind = 'done' | 'sent' | 'battery' | 'usage' | 'summary'
+
+export interface SurfaceInput {
+  layout: Layout
+  variant: LayoutVariants
+  /** ilha flutuante (arrastada para longe do topo) */
+  floating: boolean
+  dragging: boolean
+  game: boolean
+  focusRunning: boolean
+  /** alguma sessão do Claude trabalhando ou esperando */
+  claudeActive: boolean
+  /** Dock · Neko: o mouse parou no Neko sentado (o dock aparece) */
+  dockPeek: boolean
+  /** app pedindo atenção (piscando) com a barra do Windows escondida no Modo Dock */
+  attention: boolean
+  open: boolean
+  menu: boolean
+  appMenu: boolean
+  trayMenu: boolean
+  request: 'none' | 'permission' | 'question'
+  /** aviso de "terminou": sem prompt na fila (plain) ou com o próximo prompt (next) */
+  done: 'none' | 'plain' | 'next'
+  meeting: boolean
+  sent: boolean
+  focusDone: boolean
+  battery: boolean
+  usage: boolean
+  summary: boolean
+}
+
+export interface Surface {
+  rest: RestKind
+  card: CardKind | null
+  dockNotice: DockNoticeKind | null
+  /** Modo Dock com o dock na tela (no Modo Notch, sempre false) */
+  dockVisible: boolean
+}
+
+/** Cartões que aparecem sozinhos (sem clique): os botões só respondem CARD_ARM_MS depois de aparecer */
+export const SELF_CARDS: readonly CardKind[] = ['permission', 'question', 'done', 'meeting', 'focus']
+
+// Cartão: menus (só sem pedido do Claude) > painel > pergunta/permissão (fora do Modo Jogo) > terminou > reunião > fila mandada >
+// foco acabou > bateria, uso e resumo (no Modo Dock esses quatro viram trecho ao lado do Neko; "terminou" sem próximo também)
+function resolveCard(i: SurfaceInput): CardKind | null {
+  const dock = i.layout === 'dock'
+  const asking = i.request !== 'none'
+  if (i.menu && !asking) return 'menu'
+  if (i.appMenu && !asking) return 'appMenu'
+  if (i.trayMenu && !asking) return 'trayMenu'
+  if (i.open) return 'panel'
+  if (!i.game && asking) return i.request === 'question' ? 'question' : 'permission'
+  if (!i.game && i.done !== 'none' && !(dock && i.done === 'plain')) return 'done'
+  if (i.meeting) return 'meeting'
+  if (!i.game && i.sent && !dock) return 'sent'
+  if (i.focusDone) return 'focus'
+  if (dock) return null
+  if (i.battery) return 'battery'
+  if (i.usage) return 'usage'
+  if (i.summary) return 'summary'
+  return null
+}
+
+function resolveDockNotice(i: SurfaceInput): DockNoticeKind | null {
+  if (i.layout !== 'dock') return null
+  if (!i.game && i.done === 'plain') return 'done'
+  if (!i.game && i.sent) return 'sent'
+  if (i.battery) return 'battery'
+  if (i.usage) return 'usage'
+  if (i.summary) return 'summary'
+  return null
+}
+
+export function resolveSurface(i: SurfaceInput): Surface {
+  const card = resolveCard(i)
+  const dockNotice = resolveDockNotice(i)
+  if (i.layout === 'notch') {
+    const neko = i.variant.notch === 'neko' && !i.game && !i.focusRunning && !i.claudeActive && !i.floating && !i.dragging
+    return { rest: neko ? 'neko' : 'strip', card, dockNotice, dockVisible: false }
+  }
+  // Modo Dock: Claude trabalhando não mostra o dock (o humor aparece só na cor do Neko)
+  const dockVisible = i.variant.dock === 'full' || card !== null || dockNotice !== null || i.game || i.focusRunning || i.dockPeek || i.attention
+  return { rest: dockVisible ? 'dock' : 'neko', card, dockNotice, dockVisible }
+}

@@ -8,10 +8,13 @@
 # - Foco: Notch2.Native.FocusWindow (native.cs, o mesmo do resto do notch) traz a janela sem fazer ela piscar (o piscar mostra a barra do Windows escondida).
 # - Status: rede só relida quando o Windows avisa que mudou (NetWatch) ou a cada $DOCK_NET_MAX_S; volume e bateria a cada 5 s.
 # - Só observa com o dock visível (a interface manda dockWatch); fechado ou no Dock · Neko em repouso, não gasta.
+# - Atenção: no Modo Dock com a barra do Windows escondida, o aviso do shell fica ligado mesmo com o dock fora da tela (sem ler a
+#   lista). Um app que pisca faz a barra do Windows subir (o aviso do shell chega junto com a subida: não dá para evitar) e a
+#   interface recebe dockAttention: ponto âmbar no ícone e, no Dock · Neko, o dock aparece até o app ganhar foco ou fechar.
 # - Reserva (AppBar): só no Dock · Completo, com "Reservar espaço" e "Esconder a barra" do Modo Dock ligados.
 # Mensagens da interface: dockWatch | dockClick | dockLaunch | dockWindow | dockPin
-# Mensagens para a interface: dock (apps, foreground) | dockStatus (rede, volume, bateria)
-# Usa: $DATA, $win, $DOCK_EDGE_GAP, $DOCK_PILL_H, Send-ToUi, Write-NotchLog, Set-KeyboardMode, Test-DockMode, Restore-NotchPlace,
+# Mensagens para a interface: dock (apps, foreground) | dockStatus (rede, volume, bateria) | dockAttention (window, on)
+# Usa: $DATA, $win, $DOCK_EDGE_GAP, $DOCK_PILL_H, Send-ToUi, Write-NotchLog, Set-KeyboardMode, Test-DockMode, Restore-NotchPlace, $script:taskbarOn (taskbar.ps1),
 #      $script:notchSettings, $script:monitor, $script:zoomFactor, e do bloco APPS: $script:startApps, $script:startAppIds, $script:startAppsAt, $APPS_FILE,
 #      Update-StartApps, Get-PinnedApps, Get-AppIconKey, Get-ExeName, Invoke-AppsAction, Get-NetLinks, [Notch2.Native], [Notch2.Audio], [Notch2.Sys]
 try { Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'dock.cs'))) } catch { Write-NotchLog "Dock (compilar): $_" }
@@ -35,6 +38,7 @@ $script:dockWindowIds  = @{}      # id das janelas da última lista (só elas re
 $script:dockSig        = ''
 $script:dockOrder      = @()      # chaves dos abertos não fixados, na ordem em que apareceram
 $script:dockFlash      = @{}      # janela -> $true enquanto pisca
+$script:dockAttention  = @{}      # janela -> $true: pediu atenção (piscou) com a barra escondida
 $script:dockAumids     = @{}      # janela -> AUMID (lido uma vez por janela)
 $script:dockTargets    = @{}      # id do app do Iniciar -> @{ exe; aumid }
 $script:dockTargetsTask = $null   # leitura dos alvos em segundo plano
@@ -281,6 +285,7 @@ function Update-Dock([switch]$Force) {
         $idx = Get-DockStartIndex
         $flash = @{}
         foreach ($k in $script:dockFlash.Keys) { $flash[[string]$k] = $true }
+        foreach ($k in $script:dockAttention.Keys) { $flash[[string]$k] = $true }   # ponto âmbar também depois de o dock sair e voltar
         $r = ConvertTo-DockApps $pins $wins $idx $script:startApps $script:startAppIds $script:dockOrder $flash ([bool]$script:notchSettings.dock.abertos)
         $script:dockOrder = @($r.order)
         $script:dockIndex = $r.index
@@ -341,15 +346,53 @@ function Test-DockOwnFlash([long]$window) {
 # O 6 não tira a marca de "piscando": só ganhar o foco (4, 0x8004) ou fechar (2) tiram (igual ao botão laranja da barra do Windows)
 function Receive-DockEvent([int]$code, [long]$window) {
     if ($code -eq 0x8006) {
-        if ($script:dockFlash.ContainsKey($window) -or (Test-DockOwnFlash $window)) { return }
+        if (Test-DockOwnFlash $window) { return }
+        if (Test-DockAttentionMode) { Set-DockAttention $window }
+        if ($script:dockFlash.ContainsKey($window)) { return }
         $script:dockFlash[$window] = $true
     } elseif ($code -in 4, 0x8004, 2) {
         $script:dockFlash.Remove($window)
+        Clear-DockAttention $window
     } elseif ($code -eq 6 -and $script:dockTitles.ContainsKey($window)) {
         $title = try { [Notch2.Dock.WindowOps]::Title($window) } catch { $null }
         if ($null -ne $title -and $title -eq $script:dockTitles[$window]) { return }
     }
+    if (-not $script:dockOn) { return }   # aviso ligado só pela atenção (dock fora da tela): não lê a lista
     $dockDebounce.Stop(); $dockDebounce.Start()
+}
+
+# ---------- Atenção (Modo Dock com a barra do Windows escondida) ----------
+
+# A barra está escondida pelo notch no Modo Dock: o piscar de um app faz ela subir e o dock avisa qual app
+function Test-DockAttentionMode { (Test-DockMode) -and [bool]$script:taskbarOn }
+
+# Um app pediu atenção: avisa a interface uma vez (o piscar continua; apagar não baixa a barra)
+function Set-DockAttention([long]$window) {
+    if ($script:dockAttention.ContainsKey($window)) { return }
+    $script:dockAttention[$window] = $true
+    Send-ToUi @{ type = 'dockAttention'; window = [string]$window; on = $true }
+}
+
+# O app ganhou foco ou fechou (ou a atenção deixou de valer): avisa a interface
+function Clear-DockAttention([long]$window) {
+    if (-not $script:dockAttention.ContainsKey($window)) { return }
+    $script:dockAttention.Remove($window)
+    Send-ToUi @{ type = 'dockAttention'; window = [string]$window; on = $false }
+}
+
+# Aviso do shell ligado com o dock na tela ou no Modo Dock com a barra escondida; desligado nos outros casos.
+# Chamado ao ligar/desligar a observação e na conferência da reserva (a cada $DOCK_RESERVE_S: troca de modo ou da barra)
+function Sync-DockShellEvents {
+    $attention = Test-DockAttentionMode
+    if (-not $attention) { foreach ($w in @($script:dockAttention.Keys)) { Clear-DockAttention $w } }
+    $want = $script:dockOn -or $attention
+    if ($want -and -not $script:dockEvents) {
+        try { $script:dockEvents = New-Object Notch2.Dock.ShellEvents($win.Dispatcher, [Action[int, long]]{ param($code, $window) Receive-DockEvent $code $window }) }
+        catch { Write-NotchLog "Dock (avisos do shell): $_"; $script:dockEvents = $null }
+    } elseif (-not $want -and $script:dockEvents) {
+        try { $script:dockEvents.Dispose() } catch { Write-NotchLog "Dock (fechar avisos): $_" }
+        $script:dockEvents = $null
+    }
 }
 
 # Liga ou desliga a observação (a interface manda dockWatch conforme o dock está visível)
@@ -357,15 +400,12 @@ function Set-DockWatch([bool]$on) {
     if (-not $on) {
         $script:dockOn = $false
         $dockDebounce.Stop(); $dockFallback.Stop(); $dockStatusTimer.Stop()
-        if ($script:dockEvents) { try { $script:dockEvents.Dispose() } catch { Write-NotchLog "Dock (fechar avisos): $_" }; $script:dockEvents = $null }
+        Sync-DockShellEvents   # fica ligado só no Modo Dock com a barra escondida (atenção)
         $script:dockFlash.Clear()
         return
     }
     $script:dockOn = $true
-    if (-not $script:dockEvents) {
-        try { $script:dockEvents = New-Object Notch2.Dock.ShellEvents($win.Dispatcher, [Action[int, long]]{ param($code, $window) Receive-DockEvent $code $window }) }
-        catch { Write-NotchLog "Dock (avisos do shell): $_"; $script:dockEvents = $null }
-    }
+    Sync-DockShellEvents
     if (-not $script:dockEvents) { $dockFallback.Start() }
     try { [Notch2.Dock.NetWatch]::Start() } catch { Write-NotchLog "Dock (aviso de rede): $_" }
     $dockStatusTimer.Start()
@@ -538,7 +578,7 @@ function Sync-DockReserve {
 
 $dockReserveTimer = New-Object System.Windows.Threading.DispatcherTimer
 $dockReserveTimer.Interval = [TimeSpan]::FromSeconds($DOCK_RESERVE_S)
-$dockReserveTimer.Add_Tick({ Sync-DockReserve })
+$dockReserveTimer.Add_Tick({ Sync-DockReserve; Sync-DockShellEvents })
 
 # ---------- Início e fim (chamados pelo notch2.ps1) ----------
 
@@ -547,12 +587,16 @@ function Start-DockWatch {
     $dockReserveTimer.Start()
     Sync-DockReserve
     if (Test-DockMode) { Set-DockWatch $true }
+    Sync-DockShellEvents
+    foreach ($w in @($script:dockAttention.Keys)) { Send-ToUi @{ type = 'dockAttention'; window = [string]$w; on = $true } }   # interface recarregada
 }
 
 # Desliga a observação e devolve o espaço reservado (chamada ao fechar)
 function Stop-DockWatch {
     $dockReserveTimer.Stop(); $dockTargetsPoll.Stop()
     Set-DockWatch $false
+    $script:dockAttention.Clear()
+    if ($script:dockEvents) { try { $script:dockEvents.Dispose() } catch {}; $script:dockEvents = $null }
     Remove-DockReserve
     $dockPlace.Stop()
 }

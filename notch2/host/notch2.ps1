@@ -78,6 +78,7 @@ Add-Type -Path (Join-Path $LIB 'Microsoft.Web.WebView2.Wpf.dll')
 # - FocusWindow: traz uma janela para frente sem piscar (todo clique do notch que traz janela, e o teclado do notch)
 Add-Type -Namespace Notch2 -Name Native -MemberDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'native.cs')))
 
+. (Join-Path $PSScriptRoot 'region.ps1')   # área clicável em vários retângulos (Modo Dock: base e cartão)
 . (Join-Path $PSScriptRoot 'window.ps1')   # janela WPF, WebView2, ponte com a interface, área clicável, painel aberto/fechado, teclado
 # Capacidades e módulos vêm antes dos arquivos que os consultam ao carregar (agenda.ps1 e battery.ps1 já leem na carga)
 . (Join-Path $PSScriptRoot 'capabilities.ps1')  # o que este host sabe fazer (mandado à interface no ready)
@@ -184,7 +185,7 @@ function Invoke-UiMessage($json) {
     if (Test-ModuleBlocked ([string]$msg.type)) { return }   # módulo desligado nos Ajustes (modules.ps1)
     switch ($msg.type) {
         'ready'      { $script:uiReady = $true; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Sync-WinKey; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Send-Capabilities; Sync-NotchModules -Force; Start-Integration; Start-DockWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
-        'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h }
+        'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h $msg.rects }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
         'panel'      { Set-PanelOpen ([bool]$msg.open) }

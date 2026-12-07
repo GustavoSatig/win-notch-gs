@@ -66,6 +66,8 @@ export type HostMessage =
   | ({ type: 'claudeHealth' } & ClaudeHealth)
   | ({ type: 'claudeFixResult' } & ClaudeFixResult)
   | { type: 'dock'; apps: DockApp[]; foreground: string | null }
+  /** app pedindo atenção (piscando) no Modo Dock com a barra do Windows escondida: id da janela; on false = parou (ganhou foco ou fechou) */
+  | { type: 'dockAttention'; window: string; on: boolean }
   | ({ type: 'dockStatus' } & DockStatus)
   | ({ type: 'capabilities' } & Capabilities)
   | ({ type: 'about' } & AboutInfo)
@@ -76,7 +78,8 @@ export type HostMessage =
 
 export type UiMessage =
   | { type: 'ready' }
-  | { type: 'bounds'; x: number; y: number; w: number; h: number }
+  /** x, y, w, h = retângulo que contém tudo; rects (só no Modo Dock, 1 ou 2: base e cartão) = união, px de CSS */
+  | { type: 'bounds'; x: number; y: number; w: number; h: number; rects?: { x: number; y: number; w: number; h: number }[] }
   | { type: 'ping'; id: number }
   | { type: 'stats' }
   | { type: 'panel'; open: boolean }

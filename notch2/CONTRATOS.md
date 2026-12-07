@@ -37,7 +37,7 @@ Notação: **H->U** = host para interface; **U->H** = interface para host. "Sob 
 | `hello` | H->U | depois do `ready`: versão do host, do WebView2 e escala (DPI) |
 | `ping` / `pong` | U->H / H->U | teste de latência da ponte (tela Sobre) |
 | `stats` | U->H, H->U | a interface pede; o host devolve memória do host e do WebView2 |
-| `bounds` | U->H | sempre que o tamanho do que está visível muda. O host recorta a janela a esse retângulo (veja a tabela do Linux: região clicável) |
+| `bounds` | U->H | sempre que o tamanho do que está visível muda: `{ x, y, w, h }` em px de CSS, o retângulo que contém tudo. O host recorta a janela a ele (veja a tabela do Linux: região clicável). **Só no Modo Dock** vem também `rects: { x, y, w, h }[]` (1 ou 2: a base, dock ou Neko sentado, e o cartão em cima dela): a área clicável vira a união deles (`SetWindowRgn` com a região combinada) e o host confere o mouse em cada retângulo, então o clique ao lado de um menu estreito atravessa para o app de baixo. Lista vazia, com mais de 4 itens ou com algum inválido: o host usa só o retângulo que contém tudo. No Modo Notch `rects` não vem e nada muda |
 | `panel` | U->H | o painel abriu ou fechou (o host libera ou prende o mouse e a barra) |
 | `pointer` | H->U | o mouse entrou ou saiu da janela (o host mede o mouse; a interface não recebe eventos fora da região) |
 | `dragStart` / `dragEnd` / `resetPlace` / `screenMove` | U->H | arrastar o notch, voltar ao centro e mudar de tela. No Modo Dock a interface não manda `dragStart`/`dragEnd` e o host ignora os três primeiros (o dock fica sempre no centro da base; mudar de tela é `screenMove`). Trocar de modo não tem mensagem própria: vai no `notchConfigSave` (`layout`) |
@@ -103,6 +103,7 @@ Notação: **H->U** = host para interface; **U->H** = interface para host. "Sob 
 | `meetingOpen` | U->H | abrir o link da reunião |
 | `appsWatch` / `appList` / `windows` / `appLaunch` / `windowFocus` / `appPin` / `appIcons` | U->H / H->U | aba Apps: lista do Iniciar, fixados, janelas abertas e ícones |
 | `dockWatch` / `dock` / `dockStatus` / `dockClick` / `dockLaunch` / `dockWindow` / `dockPin` | U->H / H->U | dock quando o notch vira barra |
+| `dockAttention` | H->U | `{ window, on }`: no Modo Dock com a barra do Windows escondida, um app pediu atenção (pisca). A barra do Windows sobe (o aviso do shell chega junto com a subida; apagar o piscar não a baixa). O host marca o app como piscando no `dock`; a interface mostra o dock até `on: false` (o app veio para a frente ou fechou). `window` é o id da janela |
 
 ### 2.7 Tecla Win e bandeja (só Windows)
 
@@ -297,7 +298,7 @@ O que já existe: L1 (esqueleto) entrega janela, foco, capacidades, `config.json
 - Mensagens tratadas (U->H): `ready`, `bounds`, `ping`, `stats`, `panel`, `keyboard`, `permission`, `focus`, `sound`, `notchConfig`, `notchConfigSave`, `maintenance` (`about`, `restart`, `openLog`, `openData`) e `quit` (L1); `media`, `mediaFocus`, `deviceWatch`, `brightness`, `volume`, `mute`, `radio`, `launch`, `audioWatch`, `audioDefault`, `audioApp`, `micMute`, `soundTest`, `netWatch`, `wifiScan`, `wifiJoin`, `wifiForget`, `wifiConnect`, `btWatch`, `btLink`, `battery`, `queueAdd`, `queuePaste`, `queueTarget`, `queueRemove`, `queueUp`, `queueUse`, `usageStatus` e `usageInstall` (L2). Outras são ignoradas.
 - No `ready` o host manda: `hello`, `capabilities`, `notchConfig`, `placement`, `screens`, o estado do `claude` e, conforme os módulos ligados, `media`, `queue`, `usage`, `agents` e `accessories`.
 - Módulo desligado nos Ajustes (`notch.modules.<id> = false`): o host para a fonte (sem sinal, sem leitura) e ignora as mensagens dele: `media` (mídia), `accessories` (`battery`, `btWatch`, `btLink`), `queue` (fila; também desliga com `claude`), `usage` e `agents`.
-- `bounds` aceita, além de `x, y, w, h` (px de CSS), a lista opcional `rects: { x, y, w, h }[]`: se vier, ela substitui o retângulo único (várias áreas clicáveis). A interface de hoje ainda não manda `rects`.
+- `bounds` aceita, além de `x, y, w, h` (px de CSS), a lista opcional `rects: { x, y, w, h }[]`: se vier, ela substitui o retângulo único (várias áreas clicáveis). A interface manda `rects` só no Modo Dock (veja 2.1).
 
 ### 8.2 Janela, foco e área clicável
 
@@ -312,7 +313,7 @@ O que já existe: L1 (esqueleto) entrega janela, foco, capacidades, `config.json
 | Mouse saiu | evento do WebView2 | com o painel aberto o host confere o cursor a cada 150 ms e manda `pointer { inside: false }` (o SHAPE esconde a saída do mouse do Chromium) |
 | Tela cheia | o notch some | ainda não trata (L3) |
 
-Sem compositor (picom desligado) a janela é **opaca**: sem transparência, o brilho do notch e os cantos viram preto. O host detecta o compositor pelo dono da seleção `_NET_WM_CM_S0` e, sem ele: fundo preto, injeta `opaque.css` (esconde `.notch-glow`) e recorta o SHAPE em degraus seguindo o notch (margem do brilho 30 px, ombro 10 px, cantos de raio 16; constantes de `ui/src/components/notch.tsx`). Com compositor (ex.: `picom`), a janela é transparente e o recorte é o retângulo do `bounds`. Para o picom não pôr sombra na janela: `shadow-exclude = "class_g = 'notch-linux'"` e `fade-exclude` igual.
+Sem compositor (picom desligado) a janela é **opaca**: sem transparência, o brilho do notch e os cantos viram preto. O host detecta o compositor pelo dono da seleção `_NET_WM_CM_S0` e, sem ele: fundo preto, injeta `opaque.css` (esconde `.notch-glow`) e recorta o SHAPE em degraus seguindo o notch (margem do brilho 30 px, ombro 10 px, cantos de raio 16; margem e ombro em `ui/src/lib/bounds.ts`, raio em `ui/src/components/notch.tsx`). Com compositor (ex.: `picom`), a janela é transparente e o recorte é o retângulo do `bounds`. Para o picom não pôr sombra na janela: `shadow-exclude = "class_g = 'notch-linux'"` e `fade-exclude` igual.
 
 ### 8.3 Capacidades e `placement`
 

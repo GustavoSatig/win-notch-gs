@@ -32,7 +32,6 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'bar.reserve': { page: 'bar', label: 'Reservar espaço', keywords: 'maximizadas janelas dock area de trabalho' },
   'bar.status': { page: 'bar', label: 'Ícones de status', keywords: 'rede som bateria wifi volume dock' },
   'bar.date': { page: 'bar', label: 'Data na barra', keywords: 'dia dock relogio' },
-  'bar.where': { page: 'bar', label: 'Onde mostrar o dock', keywords: 'so na barra sempre topo posicao' },
   'bar.back': { page: 'bar', label: 'Voltar para a barra do Windows', keywords: 'desfazer devolver taskbar' },
 
   'keys.enabled': { page: 'keys', label: 'Tecla Win no notch', keywords: 'win windows iniciar start tecla atalho super' },

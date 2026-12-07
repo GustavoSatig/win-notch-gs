@@ -1,4 +1,4 @@
-﻿# Ajustes do notch: avisos de uso da IA, Neko, abrir painel, dock, tecla Win e módulos (funções puras: só convertem e validam, sem tocar no host)
+﻿# Ajustes do notch: avisos de uso da IA, Neko, abrir painel, dock, tecla Win, módulos e modos com a migração (funções puras: só convertem e validam, sem tocar no host)
 # Config em português (config.json, seção notch); a interface fala inglês (ConvertTo-Ui* e ConvertFrom-Ui*)
 
 $USAGE_LEVELS_ALLOWED = 50, 75, 90, 95      # níveis (%) que o notch sabe avisar
@@ -111,11 +111,12 @@ function ConvertTo-UiNeko($neko) {
 }
 
 # ---------- Abrir painel, dock e módulos ----------
+# dock.esconderBarra = barra do Windows no Modo Dock (a interface recebe em hideTaskbar.dock, não dentro de dock)
 # Config (pt) <-> interface (en). Valor inválido ou chave que falta = padrão; chave desconhecida é descartada
 
-$DOCK_FLAGS = 'apps', 'abertos', 'reservar', 'status', 'data'   # chaves liga/desliga do dock (pt)
-$DOCK_DEFAULTS = @{ apps = $false; abertos = $true; reservar = $true; status = $true; data = $true }
-$DOCK_FLAG_UI = @{ apps = 'apps'; abertos = 'openApps'; reservar = 'reserve'; status = 'status'; data = 'date' }
+$DOCK_FLAGS = 'abertos', 'reservar', 'status', 'data'   # chaves liga/desliga do dock (pt) que a interface vê dentro de dock
+$DOCK_DEFAULTS = @{ abertos = $true; reservar = $true; status = $true; data = $true; esconderBarra = $true }
+$DOCK_FLAG_UI = @{ abertos = 'openApps'; reservar = 'reserve'; status = 'status'; data = 'date' }
 $MODULE_KEYS = 'claude', 'desktop', 'midia', 'agenda', 'apps', 'acessorios', 'docker', 'agentes', 'uso', 'fila'   # módulos (pt)
 $MODULE_UI = @{ claude = 'claude'; desktop = 'claudeDesktop'; midia = 'media'; agenda = 'agenda'; apps = 'apps'; acessorios = 'accessories'; docker = 'docker'; agentes = 'agents'; uso = 'usage'; fila = 'queue' }
 
@@ -137,30 +138,28 @@ function ConvertTo-UiOpenPanel($value) {
     'hover'
 }
 
-# Config (pt) -> dock limpo: { apps; abertos; reservar; status; data; onde = 'barra' | 'sempre' }
+# Config (pt) -> dock limpo: { abertos; reservar; status; data; esconderBarra } (esconderBarra = barra do Windows no Modo Dock)
 function ConvertTo-DockSettings($raw) {
     $dock = [ordered]@{}
     foreach ($k in $DOCK_FLAGS) { $dock[$k] = ConvertTo-ExtraBool (Get-ExtraProp $raw $k) $DOCK_DEFAULTS[$k] }
-    $where = Get-ExtraProp $raw 'onde'
-    $dock['onde'] = $(if ($where -is [string] -and $where -eq 'sempre') { 'sempre' } else { 'barra' })
+    $dock['esconderBarra'] = ConvertTo-ExtraBool (Get-ExtraProp $raw 'esconderBarra') $DOCK_DEFAULTS.esconderBarra
     $dock
 }
 
-# UI (en: { apps; openApps; reserve; status; date; where = 'bar' | 'always' }) -> dock (pt) validado; recebe a mensagem inteira (campo dock)
+# UI (en: dock = { openApps; reserve; status; date }, hideTaskbar.dock) -> dock (pt) validado; recebe a mensagem inteira
 function ConvertFrom-UiDock($msg) {
     $ui = Get-ExtraProp $msg 'dock'
     $asPt = [ordered]@{}
     foreach ($k in $DOCK_FLAGS) { $asPt[$k] = Get-ExtraProp $ui $DOCK_FLAG_UI[$k] }
-    $asPt['onde'] = $(if ((Get-ExtraProp $ui 'where') -eq 'always') { 'sempre' } else { 'barra' })
+    $asPt['esconderBarra'] = Get-ExtraProp (Get-ExtraProp $msg 'hideTaskbar') 'dock'
     ConvertTo-DockSettings $asPt
 }
 
-# dock (pt) -> UI (en)
+# dock (pt) -> UI (en); a barra do Windows vai em hideTaskbar (ConvertTo-UiHideTaskbar)
 function ConvertTo-UiDock($dock) {
     $clean = ConvertTo-DockSettings $dock
     $ui = @{}
     foreach ($k in $DOCK_FLAGS) { $ui[$DOCK_FLAG_UI[$k]] = $clean[$k] }
-    $ui['where'] = $(if ($clean.onde -eq 'sempre') { 'always' } else { 'bar' })
     $ui
 }
 
@@ -216,8 +215,122 @@ function ConvertTo-UiWinKey($winKey) {
     $ui
 }
 
-# Modo dock: dock ligado e (na posição barra ou com onde = 'sempre')
-function Test-DockModeFor($dock, [bool]$isBarPlace) {
-    $clean = ConvertTo-DockSettings $dock
-    [bool]($clean.apps -and ($isBarPlace -or $clean.onde -eq 'sempre'))
+# ---------- Modos (Notch e Dock) ----------
+# modo: 'notch' (topo ou ilha) | 'dock' (base da tela, centralizado). variante.notch: 'neko' | 'faixa'; variante.dock: 'neko' | 'completo'
+# Barra do Windows por modo: esconderBarra (raiz da seção) vale no Modo Notch; dock.esconderBarra vale no Modo Dock
+$LAYOUTS = 'notch', 'dock'
+$NOTCH_VARIANTS = 'neko', 'faixa'
+$DOCK_VARIANTS = 'neko', 'completo'
+$VARIANT_TO_UI = @{ neko = 'neko'; faixa = 'strip'; completo = 'full' }
+$HIDE_TASKBAR_DEFAULTS = @{ notch = $false; dock = $true }      # modo nunca configurado: no Dock a barra do Windows some
+$BAR_PLACE = [ordered]@{ x = 0.5; y = 1.0; flutuante = $true }   # posição "barra" de antes dos modos: ilha no meio da base da tela
+
+# modo (pt ou en, o valor é o mesmo) -> 'notch' | 'dock'; qualquer outra coisa = notch
+function ConvertTo-Layout($value) {
+    if ($value -is [string] -and $value -eq 'dock') { return 'dock' }
+    'notch'
+}
+
+# Config (pt) -> variante limpa: { notch = 'neko' | 'faixa'; dock = 'neko' | 'completo' }
+function ConvertTo-Variants($raw) {
+    $n = Get-ExtraProp $raw 'notch'
+    $d = Get-ExtraProp $raw 'dock'
+    [ordered]@{
+        notch = $(if ($n -is [string] -and $n -in $NOTCH_VARIANTS) { $n.ToLowerInvariant() } else { 'faixa' })
+        dock  = $(if ($d -is [string] -and $d -in $DOCK_VARIANTS) { $d.ToLowerInvariant() } else { 'completo' })
+    }
+}
+
+# UI (campo layout) -> modo (pt); recebe a mensagem inteira
+function ConvertFrom-UiLayout($msg) { ConvertTo-Layout (Get-ExtraProp $msg 'layout') }
+
+# UI (en: variant = { notch: 'neko' | 'strip'; dock: 'neko' | 'full' }) -> variante (pt) validada; recebe a mensagem inteira
+function ConvertFrom-UiVariants($msg) {
+    $ui = Get-ExtraProp $msg 'variant'
+    $asPt = @{}
+    foreach ($k in $LAYOUTS) {
+        $v = Get-ExtraProp $ui $k
+        $asPt[$k] = $(foreach ($pt in $VARIANT_TO_UI.Keys) { if ($v -is [string] -and $VARIANT_TO_UI[$pt] -ceq $v) { $pt } })
+    }
+    ConvertTo-Variants $asPt
+}
+
+# variante (pt) -> UI (en)
+function ConvertTo-UiVariants($variants) {
+    $clean = ConvertTo-Variants $variants
+    @{ notch = $VARIANT_TO_UI[$clean.notch]; dock = $VARIANT_TO_UI[$clean.dock] }
+}
+
+# Barra do Windows por modo (pt) -> UI (en: hideTaskbar = { notch; dock }); recebe a seção limpa
+function ConvertTo-UiHideTaskbar($s) {
+    @{
+        notch = [bool](ConvertTo-ExtraBool (Get-ExtraProp $s 'esconderBarra') $HIDE_TASKBAR_DEFAULTS.notch)
+        dock  = [bool](ConvertTo-DockSettings (Get-ExtraProp $s 'dock')).esconderBarra
+    }
+}
+
+# UI (hideTaskbar.notch) -> esconderBarra do Modo Notch (pt); o do Dock vem em ConvertFrom-UiDock
+function ConvertFrom-UiHideTaskbar($msg) {
+    ConvertTo-ExtraBool (Get-ExtraProp (Get-ExtraProp $msg 'hideTaskbar') 'notch') $HIDE_TASKBAR_DEFAULTS.notch
+}
+
+# A barra do Windows deve ficar escondida no modo atual? Recebe a seção notch crua do config.json ou a limpa do host.
+# Sem modo (config de antes dos modos): vale o esconderBarra antigo, que a migração leva para o modo em uso.
+# Usada pelo host (Sync-TaskbarHidden), pela manutenção (Sync-Watchdog, Sobre) e pelo vigia (scripts\vigia.ps1)
+function Test-HideTaskbarFor($section) {
+    $mode = Get-ExtraProp $section 'modo'
+    if ($null -eq $mode) { return [bool](Get-ExtraProp $section 'esconderBarra') }
+    if ((ConvertTo-Layout $mode) -eq 'dock') { return [bool](ConvertTo-DockSettings (Get-ExtraProp $section 'dock')).esconderBarra }
+    [bool](ConvertTo-ExtraBool (Get-ExtraProp $section 'esconderBarra') $HIDE_TASKBAR_DEFAULTS.notch)
+}
+
+# Valores de um objeto do JSON ou de hashtable (lista vazia para o resto)
+function Get-ExtraValues($obj) {
+    if ($null -eq $obj -or $obj -is [string] -or $obj -is [ValueType]) { return @() }
+    if ($obj -is [System.Collections.IDictionary]) { return @($obj.Values) }
+    @($obj.PSObject.Properties | ForEach-Object { $_.Value })
+}
+
+# Posição igual à posição "barra" de antes dos modos ({ x 0.5, y 1, flutuante })
+function Test-BarPlace($place) {
+    $x = Get-ExtraProp $place 'x'
+    $y = Get-ExtraProp $place 'y'
+    [bool]($x -is [ValueType] -and $x -isnot [bool] -and $y -is [ValueType] -and $y -isnot [bool] -and [bool](Get-ExtraProp $place 'flutuante') -and
+        [double]$x -eq $BAR_PLACE.x -and [double]$y -eq $BAR_PLACE.y)
+}
+
+# Migração da config de antes dos modos (só quando a seção não tem modo). Devolve { modo; variante; esconderBarra = { notch; dock }; tirarBarra }
+# - dock ligado e (posição barra em posicao ou em alguma tela, ou onde = sempre) = Dock; o resto = Notch (a posição barra sem dock continua ilha)
+# - exibição dinâmica = Neko nos dois modos; fixa ou ausente = Faixa e Completo
+# - o esconderBarra antigo vai para o modo em uso; o outro modo fica no padrão
+# - tirarBarra: deu Dock, então as posições barra saem de posicao e telas (Remove-BarPlaces, depois de montar as telas)
+function Resolve-LegacyLayout($cfg) {
+    $dockRaw = Get-ExtraProp $cfg 'dock'
+    $apps = ConvertTo-ExtraBool (Get-ExtraProp $dockRaw 'apps') $false
+    $where = Get-ExtraProp $dockRaw 'onde'
+    $always = $where -is [string] -and $where -eq 'sempre'
+    $barPlace = Test-BarPlace (Get-ExtraProp $cfg 'posicao')
+    foreach ($p in (Get-ExtraValues (Get-ExtraProp $cfg 'telas'))) { if (Test-BarPlace $p) { $barPlace = $true } }
+    $layout = $(if ($apps -and ($barPlace -or $always)) { 'dock' } else { 'notch' })
+    $display = Get-ExtraProp $cfg 'exibicao'
+    $dynamic = $display -is [string] -and $display -eq 'dinamico'
+    $hide = [bool](Get-ExtraProp $cfg 'esconderBarra')
+    [ordered]@{
+        modo = $layout
+        variante = [ordered]@{ notch = $(if ($dynamic) { 'neko' } else { 'faixa' }); dock = $(if ($dynamic) { 'neko' } else { 'completo' }) }
+        esconderBarra = [ordered]@{
+            notch = $(if ($layout -eq 'notch') { $hide } else { $HIDE_TASKBAR_DEFAULTS.notch })
+            dock  = $(if ($layout -eq 'dock') { $hide } else { $HIDE_TASKBAR_DEFAULTS.dock })
+        }
+        tirarBarra = ($layout -eq 'dock')
+    }
+}
+
+# Tira as posições barra da seção limpa (posicao e telas): no Modo Dock elas não valem e voltariam o Notch para a base
+function Remove-BarPlaces($s) {
+    if (Test-BarPlace (Get-ExtraProp $s 'posicao')) { $s.Remove('posicao') }
+    $screens = Get-ExtraProp $s 'telas'
+    if ($screens -is [System.Collections.IDictionary]) {
+        foreach ($k in @($screens.Keys)) { if (Test-BarPlace $screens[$k]) { $screens.Remove($k) } }
+    }
 }

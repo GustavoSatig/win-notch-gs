@@ -3,7 +3,7 @@
 # A cada ~5 s confere o mutex Local\gustavo-notch2 (o do host). Cai sem ser fechado de propósito: reabre o host
 # (mesma linha do atalho de inicialização). No máximo 3 reaberturas em 2 min; depois desiste e devolve a barra.
 # Para sozinho quando: o notch foi fechado pelo menu (marcador fechado.pedido), o vigia foi desligado
-#   (marcador vigia.desligado) ou a barra não está mais escondida (barra.json some e "Esconder a barra" desligado).
+#   (marcador vigia.desligado) ou a barra não está mais escondida (barra.json some e "Esconder a barra" do modo atual desligado).
 # Uma instância só (mutex Local\gustavo-notch-vigia). Log: vigia.log na pasta de dados.
 # Opções de teste: -Simular não abre nada nem mexe na barra, só registra; NOTCH_MUTEX_NAME e NOTCH_VIGIA_MUTEX trocam os mutex.
 param(
@@ -41,6 +41,8 @@ try { $dono = $self.WaitOne(0) } catch [System.Threading.AbandonedMutexException
 if (-not $dono) { exit 0 }
 
 . (Join-Path $PSScriptRoot 'notch-atalhos.ps1')
+# Test-HideTaskbarFor: a escolha "Esconder a barra" do modo atual (Notch ou Dock), a mesma regra do host (funções puras)
+try { . (Join-Path $RAIZ 'notch2\host\settings-extra.ps1') } catch { Write-VigiaLog "settings-extra.ps1: $_" }
 
 # O host está aberto? (o mutex existe: quem abre não precisa ser dono dele)
 function Test-HostAberto {
@@ -50,11 +52,13 @@ function Test-HostAberto {
 }
 
 # A barra do Windows está escondida pelo notch? (barra.json existe enquanto ela está escondida; sobra depois de uma queda)
+# Sem barra.json: vale a escolha do modo atual (cada modo lembra a sua). Sem o settings-extra.ps1: qualquer modo com a barra escondida conta
 function Test-BarraEscondida {
     if ([IO.File]::Exists($ARQ_BARRA)) { return $true }
     try {
         $cfg = Get-Content $ARQ_CONFIG -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
-        return [bool]$cfg.notch.esconderBarra
+        if (Get-Command Test-HideTaskbarFor -ErrorAction SilentlyContinue) { return [bool](Test-HideTaskbarFor $cfg.notch) }
+        return [bool]($cfg.notch.esconderBarra -or $cfg.notch.dock.esconderBarra)
     } catch { return $false }
 }
 

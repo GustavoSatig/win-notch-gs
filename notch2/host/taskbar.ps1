@@ -1,9 +1,9 @@
 ﻿# ---------- BARRA DO WINDOWS ----------
-# Ajuste "Esconder a barra do Windows" (config.json, seção notch, chave esconderBarra):
-# ligado e com o notch aberto, a barra fica em "ocultar automaticamente" (o espaço volta para os apps) e uma faixa
+# Ajuste "Esconder a barra do Windows", um por modo (config.json, seção notch: esconderBarra no Modo Notch, dock.esconderBarra no Modo Dock;
+# Test-HideTaskbarFor do settings-extra.ps1 escolhe o do modo atual). Ligado no modo atual e com o notch aberto, a barra fica em "ocultar automaticamente" (o espaço volta para os apps) e uma faixa
 # invisível na borda impede que ela suba quando o mouse encosta. Desligado ou notch fechado: volta como era.
 # O estado original fica em barra.json (no LOCALAPPDATA) até ser devolvido: se o notch cair, o próximo início devolve.
-# Usa: $DATA, Write-NotchLog, $script:notchSettings, $script:fullscreen, Restore-NotchPlace (do placement.ps1)
+# Usa: $DATA, Write-NotchLog, $script:notchSettings, $script:fullscreen, Restore-NotchPlace (do placement.ps1), Test-HideTaskbarFor (settings-extra.ps1)
 try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'taskbar.cs'))) } catch { Write-NotchLog "Barra (compilar): $_" }
 $TASKBAR_FILE     = Join-Path $DATA 'barra.json'   # estado original da barra enquanto ela está escondida pelo notch
 $TASKBAR_GUARD    = 4                              # espessura da faixa de proteção (px lógicos)
@@ -53,7 +53,7 @@ $taskbarTimer.Add_Tick({
     } catch { Write-NotchLog "Barra (faixa): $_" }
 })
 
-# A área útil muda um pouco depois: aí o notch (ex.: na posição "barra") volta para o lugar certo
+# A área útil muda um pouco depois: aí o notch (ex.: o dock na base) volta para o lugar certo
 $taskbarPlace = New-Object System.Windows.Threading.DispatcherTimer
 $taskbarPlace.Interval = [TimeSpan]::FromMilliseconds($TASKBAR_PLACE_MS)
 $taskbarPlace.Add_Tick({ $taskbarPlace.Stop(); try { Restore-NotchPlace } catch { Write-NotchLog "Barra (posição): $_" } })
@@ -98,9 +98,9 @@ function Restore-Taskbar([string]$why) {
     if ($wasOn) { $taskbarPlace.Stop(); $taskbarPlace.Start() }
 }
 
-# Segue o ajuste: ligado esconde; desligado devolve (inclusive o que ficou de uma queda)
+# Segue o ajuste do modo atual: ligado esconde; desligado devolve (inclusive o que ficou de uma queda). Trocar de modo aplica a escolha do modo novo
 function Sync-TaskbarHidden {
-    if ($script:notchSettings.esconderBarra) { Enable-TaskbarHidden }
+    if (Test-HideTaskbarFor $script:notchSettings) { Enable-TaskbarHidden }
     elseif ($script:taskbarOn -or (Test-Path $TASKBAR_FILE)) { Restore-Taskbar $(if ($script:taskbarOn) { 'ajuste desligado' } else { 'sobrou de uma queda' }) }
 }
 
@@ -108,22 +108,6 @@ function Sync-TaskbarHidden {
 function Set-TaskbarGuardVisible([bool]$show) {
     if (-not $script:taskbarGuard) { return }
     try { $script:taskbarGuard.Visible = $show } catch { Write-NotchLog "Barra (faixa visível): $_" }
-}
-
-# Posição "barra": ilha centralizada na base da tela onde o notch está, abrindo para cima (Move-NotchTo deixa a folga do brilho)
-$BAR_PLACE = [ordered]@{ x = 0.5; y = 1.0; flutuante = $true }
-
-function Test-NotchBarPlace {
-    $p = $script:notchSettings.posicao
-    [bool]($p -and $p.flutuante -and [double]$p.x -eq $BAR_PLACE.x -and [double]$p.y -eq $BAR_PLACE.y)
-}
-
-# Menu "Colocar como barra"
-function Set-NotchBarPlace {
-    $script:notchSettings.posicao = [ordered]@{ x = $BAR_PLACE.x; y = $BAR_PLACE.y; flutuante = $BAR_PLACE.flutuante }
-    Save-NotchSection -Here   # fica nesta tela (monitors.ps1)
-    Restore-NotchPlace
-    Send-Placement -Force
 }
 
 # Atalhos permitidos (a interface manda a chave; qualquer outra é ignorada): Iniciar, Notificações, Configurações rápidas,

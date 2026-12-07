@@ -5,12 +5,11 @@ export default function scenes(ctx) {
     SETTINGS, SESSIONS, MEDIA, CONTROLS, SYSTEM, GAMECFG, QUEUE, DOCK_SETTINGS, DOCK_PLACEMENT, pngIcon, W, dApp, baseApps, manyApps } = ctx
   return {
   async dockVazio() {
-    const st = { ...SETTINGS, dock: { apps: true, openApps: true, reserve: true, status: true, date: true, where: 'bar' } }
-    await load({ settings: st, placement: { dx: 0, floating: true, up: true, dragging: false, moved: true, bar: true, edgeGap: 6 } })
+    await load({ settings: DOCK_SETTINGS, placement: DOCK_PLACEMENT })
     await sleep(600); await shot('d1-dock-vazio', 440)
     console.log('  notch:', JSON.stringify(await evaluate(`(() => { const r = document.querySelector('.notch').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: r.height, w: r.width, vh: innerHeight } })()`)))
     console.log('  bounds:', JSON.stringify(await evaluate(`window.__sent.filter((m) => m.type === 'bounds').slice(-1)`)))
-    await load({ settings: SETTINGS, placement: { dx: 0, floating: true, up: true, dragging: false, moved: true, bar: true } })
+    await load({ settings: SETTINGS, placement: { dx: 0, floating: true, up: true, dragging: false, moved: true, layout: 'notch' } })
     await sleep(600); await shot('d2-barra-sem-dock', 440)
     console.log('  notch sem dock:', JSON.stringify(await evaluate(`(() => { const r = document.querySelector('.notch').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: r.height, vh: innerHeight } })()`)))
     console.log('  bounds sem dock:', JSON.stringify(await evaluate(`window.__sent.filter((m) => m.type === 'bounds').slice(-1)`)))
@@ -93,8 +92,8 @@ export default function scenes(ctx) {
     await load({ placement: { dx: 0, floating: false, up: false, dragging: false, moved: false } }); await hoverOpen(); await clickText('Ajustes (salvos na hora)'); await sleep(300)
     await clickText('Barra'); await sleep(300); await shot('f11-ajustes-barra-off', 330); await clipCheck()
     await clickText('Usar o notch como barra'); await sleep(400)
-    console.log('  enviado:', JSON.stringify((await evaluate('window.__sent')).filter((m) => /notchConfigSave|barPlace|resetPlace/.test(m.type)).slice(-2).map((m) => ({ type: m.type, hideTaskbar: m.hideTaskbar, dock: m.dock }))))
-    await host({ type: 'notchConfig', ...SETTINGS, hideTaskbar: true, dock: { apps: true, openApps: true, reserve: true, status: true, date: true, where: 'bar' } })
+    console.log('  enviado:', JSON.stringify((await evaluate('window.__sent')).filter((m) => /notchConfigSave|resetPlace/.test(m.type)).slice(-2).map((m) => ({ type: m.type, layout: m.layout, hideTaskbar: m.hideTaskbar, dock: m.dock }))))
+    await host({ type: 'notchConfig', ...DOCK_SETTINGS, hideTaskbar: { notch: false, dock: true } })
     await sleep(400); await shot('f12-ajustes-barra-on', 330); await clipCheck()
     await clickText('Geral'); await sleep(300); await shot('f13-ajustes-geral', 330)
   },

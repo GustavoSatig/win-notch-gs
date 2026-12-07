@@ -131,8 +131,9 @@ async function load({ settings = SETTINGS, sessions = SESSIONS, requests = [], q
 const hoverOpen = async () => { await mouse('mouseMoved', VW / 2, 12); await sleep(250); await mouse('mouseMoved', VW / 2, 60); await sleep(700) }
 
 // ---------- Fase AF: auxiliares do dock ----------
-const DOCK_SETTINGS = { ...SETTINGS, dock: { apps: true, openApps: true, reserve: true, status: true, date: true, where: 'bar' } }
-const DOCK_PLACEMENT = { dx: 0, floating: true, up: true, dragging: false, moved: true, bar: true, edgeGap: 6 }
+// Modo Dock: o ajuste salvo (layout) e o lugar que o host manda (placement.layout); no dock o host manda moved false e edgeGap 6
+const DOCK_SETTINGS = { ...SETTINGS, layout: 'dock', dock: { openApps: true, reserve: true, status: true, date: true } }
+const DOCK_PLACEMENT = { dx: 0, floating: true, up: true, dragging: false, moved: false, layout: 'dock', edgeGap: 6 }
 const ICON_COLORS = { claude: '#d97757', vscode: '#2f80ed', calc: '#8a8f98', explorer: '#e8b339', studio: '#3ddc84', beamng: '#e5532d', spot: '#1db954' }
 const pngIcon = (n) => 'data:image/svg+xml;base64,' + Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" rx="10" fill="${ICON_COLORS[n] || '#6b7280'}"/><text x="24" y="32" font-size="24" font-family="sans-serif" fill="#fff" text-anchor="middle">${String(n).slice(0, 1).toUpperCase()}</text></svg>`).toString('base64')
 const W = (id, title, o = {}) => ({ id, title, minimized: false, flashing: false, ...o })

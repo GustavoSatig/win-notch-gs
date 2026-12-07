@@ -136,7 +136,7 @@ function Send-About {
         watchdog = @{
             enabled = (-not [IO.File]::Exists($MAINT_VIGIA_OFF))
             running = (Test-MaintMutex $MAINT_VIGIA_MUTEX)
-            relevant = [bool]($script:notchSettings -and $script:notchSettings.esconderBarra)
+            relevant = [bool]($script:notchSettings -and (Test-HideTaskbarFor $script:notchSettings))   # barra escondida no modo atual
         }
         git = @{ repo = [bool]$script:gitState.repo; clean = $script:gitState.clean; upstream = $script:gitState.upstream }
     }
@@ -215,11 +215,11 @@ function Start-WatchdogProcess {
 }
 
 # Chamada ao aplicar os ajustes (inclusive ao abrir): este notch está aberto, então limpa o marcador de "fechado de propósito";
-# com "Esconder a barra" ligado e o vigia não desligado, garante o vigia rodando
+# com "Esconder a barra" ligado no modo atual e o vigia não desligado, garante o vigia rodando
 function Sync-Watchdog {
     try {
         Remove-Item $MAINT_CLOSED_FILE -ErrorAction SilentlyContinue
-        if (-not $script:notchSettings.esconderBarra) { return }
+        if (-not (Test-HideTaskbarFor $script:notchSettings)) { return }
         if ([IO.File]::Exists($MAINT_VIGIA_OFF)) { return }
         if (-not [IO.File]::Exists($MAINT_VIGIA_PS1)) { return }
         if (Test-MaintMutex $MAINT_VIGIA_MUTEX) { return }

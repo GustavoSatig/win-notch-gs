@@ -32,7 +32,6 @@ export const SETTING_IDS = [
   'bar.reserve',
   'bar.status',
   'bar.date',
-  'bar.where',
   'bar.back',
   // Teclado
   'keys.enabled',

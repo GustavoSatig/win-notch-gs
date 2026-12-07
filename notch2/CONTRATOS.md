@@ -40,8 +40,8 @@ Notação: **H->U** = host para interface; **U->H** = interface para host. "Sob 
 | `bounds` | U->H | sempre que o tamanho do que está visível muda. O host recorta a janela a esse retângulo (veja a tabela do Linux: região clicável) |
 | `panel` | U->H | o painel abriu ou fechou (o host libera ou prende o mouse e a barra) |
 | `pointer` | H->U | o mouse entrou ou saiu da janela (o host mede o mouse; a interface não recebe eventos fora da região) |
-| `dragStart` / `dragEnd` / `resetPlace` / `barPlace` / `screenMove` | U->H | arrastar o notch, voltar ao centro, encaixar na barra e mudar de tela |
-| `placement` | H->U | posição atual: deslocamento, flutuante, subindo, arrastando, encaixado na barra |
+| `dragStart` / `dragEnd` / `resetPlace` / `screenMove` | U->H | arrastar o notch, voltar ao centro e mudar de tela. No Modo Dock a interface não manda `dragStart`/`dragEnd` e o host ignora os três primeiros (o dock fica sempre no centro da base; mudar de tela é `screenMove`). Trocar de modo não tem mensagem própria: vai no `notchConfigSave` (`layout`) |
+| `placement` | H->U | posição atual: `{ dx, floating, up, dragging, moved, layout, edgeGap }`. `layout` (`notch` \| `dock`) é o modo em que o host **já pôs a janela**: a interface desenha o dock por ele, não pelo ajuste salvo (evita um dock no topo enquanto a janela ainda não mudou de lugar). No Dock: `floating: true`, `up: true`, `moved: false`, `edgeGap: 6` |
 | `screens` | H->U | telas disponíveis e a tela do notch |
 | `quit` | U->H | Ajustes › Sobre › Sair |
 
@@ -50,7 +50,7 @@ Notação: **H->U** = host para interface; **U->H** = interface para host. "Sob 
 | Tipo | Direção | Quando |
 | :--- | :--- | :--- |
 | `notchConfig` | U->H pede, H->U entrega | pedido depois do `ready`; entrega também depois de salvar. Conteúdo = ajustes em inglês (seção 5) |
-| `notchConfigSave` | U->H | a cada mudança nos Ajustes (manda o conjunto inteiro). O host valida, grava, reaplica e responde com `notchConfig` |
+| `notchConfigSave` | U->H | a cada mudança nos Ajustes (manda o conjunto inteiro). O host valida, grava, reaplica e responde com `notchConfig`. Trocar `layout` (Ajustes › Barra ou menu "Virar dock/notch") muda a janela de lugar, aplica a barra do Windows que o modo novo lembra e a reserva (seção 5.2) |
 | `gameConfig` / `gameConfigSave` | U->H / H->U | ajustes do Modo Jogo (apps a fechar, etc.) |
 | `capabilities` | H->U | depois do `ready`. Veja a seção 6 |
 | `about` / `maintenance` | H->U / U->H | tela Sobre: versão, caminhos e ações (reiniciar, abrir pasta, atualizar) |
@@ -139,8 +139,8 @@ Todos dentro da pasta de dados (seção 4). Formato exato em `ui/src/contracts/f
 | `agentes/<sessao>/sessao.json` | `RawSessionInfo` | status line | host | `SessionEnd` |
 | `fila.json` | `RawQueueEntry[]` | host | host | nunca |
 | `apps.json` | `RawPinnedApp[]` | host | host | nunca |
-| `config.json` | seção `notch` (seção 5) e outras | host | host | nunca |
-| `barra.json` | `RawTaskbarBackup` | host (Windows) | host | quando a barra do Windows volta a aparecer |
+| `config.json` | seção `notch` (seção 5) e outras | host | host; o vigia (`scripts/vigia.ps1`) só lê a barra do modo atual (`Test-HideTaskbarFor`) | nunca |
+| `barra.json` | `RawTaskbarBackup` | host (Windows) | host e vigia (existir = barra escondida) | quando a barra do Windows volta a aparecer |
 | `instalacao.json` | `RawInstallInfo` | instalador | host (tela Sobre) | nunca |
 | `notch2.vivo` | texto: data ISO | host (a cada 5 s) | hook | o host remove ao fechar. O hook só espera clique se estiver com menos de 15 s |
 | `modo-jogo.ativo` | vazio | host | hook, host | quando o Modo Jogo desliga |
@@ -173,21 +173,52 @@ O `config.json` guarda em português (seção `notch`); a interface fala inglês
 | Config (pt) | Interface (en) | Valores |
 | :--- | :--- | :--- |
 | `tamanho` | `size` | `P` / `M` / `G` |
-| `exibicao` | `display` | `fixo` ↔ `fixed`, `dinamico` ↔ `dynamic` |
+| `modo` | `layout` | `notch` (topo ou ilha) \| `dock` (base da tela); padrão `notch` |
+| `variante` `{ notch, dock }` | `variant` `{ notch, dock }` | o que aparece em repouso. `notch`: `neko` ↔ `neko`, `faixa` ↔ `strip` (padrão); `dock`: `neko` ↔ `neko`, `completo` ↔ `full` (padrão) |
 | `fechado.<item>` | `closed.<item>` | `mascote` ↔ `mascot`, `hora` ↔ `time`, `segundos` ↔ `seconds`, `musica` ↔ `media`, `limite` ↔ `limit`, `sistema` ↔ `system`, `fila` ↔ `queue`, `fps`, `uso` ↔ `usage`, `agentes` ↔ `agents` |
 | `som` | `sound` | booleano |
 | `foco` | `focusMinutes` | 25 ou 50 |
-| `esconderBarra` | `hideTaskbar` | booleano |
+| `esconderBarra` e `dock.esconderBarra` | `hideTaskbar` `{ notch, dock }` | barra do Windows escondida **por modo** (seção 5.2): `esconderBarra` (raiz da seção) vale no Modo Notch, padrão `false`; `dock.esconderBarra` vale no Modo Dock, padrão `true` |
 | `desktopClique` | `desktopClick` | booleano |
 | `reunioes` | `meetingAlerts` | booleano |
 | `filaAuto` | `autoQueue` | booleano |
 | `avisosUso` `{ ligado, niveis }` | `usageAlerts` `{ on, levels }` | níveis entre 50, 75, 90, 95 |
 | `neko` `{ brilho, humores.<humor>: { ligado, cor, brilho } }` | `neko` `{ glow, moods.<humor>: { on, color, glow } }` | humores: `idle`, `working`, `waiting`, `done`, `sleepy`, `tired`, `limit` |
 | `abrirPainel` | `openPanel` | `passar` ↔ `hover`, `clicar` ↔ `click` |
-| `dock` `{ apps, abertos, reservar, status, data, onde }` | `dock` `{ apps, openApps, reserve, status, date, where }` | `onde`: `barra` ↔ `bar`, `sempre` ↔ `always` |
+| `dock` `{ abertos, reservar, status, data, esconderBarra }` | `dock` `{ openApps, reserve, status, date }` | booleanos, padrão ligado; `esconderBarra` vai para a interface em `hideTaskbar.dock` |
 | `teclaWin` `{ ligado, pesquisar, avisos, controles, bandeja, pausarAnticheat }` | `winKey` `{ enabled, search, notices, quick, tray, pauseAnticheat }` | booleanos; padrão: tecla desligada e os atalhos ligados |
 | `modulos` | `modules` | 10 chaves: `claude`, `desktop` ↔ `claudeDesktop`, `midia` ↔ `media`, `agenda`, `apps`, `acessorios` ↔ `accessories`, `docker`, `agentes` ↔ `agents`, `uso` ↔ `usage`, `fila` ↔ `queue`; padrão ligado (o efeito de desligar está na seção 7) |
-| `posicao`, `telas`, `tela` | (mensagem `placement`) | só o host grava; posição em fração da tela (0 a 1) |
+| `posicao`, `telas`, `tela` | (mensagem `placement`) | só o host grava; posição em fração da tela (0 a 1). `posicao`/`telas` só valem no Modo Notch (o Dock vai sempre para o centro da base); `tela` vale nos dois |
+
+Saíram com os modos: `exibicao` (virou `variante`), `dock.apps` e `dock.onde` (viraram `modo`). A próxima gravação da seção os descarta.
+
+### 5.1 Migração (só quando a seção não tem `modo`)
+
+Função pura `Resolve-LegacyLayout` (`settings-extra.ps1`), aplicada na leitura (`Get-NotchSettings`); o formato novo vai para o disco na próxima vez que a seção for gravada. Seção que já tem `modo` não migra (valor inválido vira o padrão).
+
+| Config antiga | Resultado |
+| :--- | :--- |
+| `dock.apps: true` e (`posicao` ou alguma entrada de `telas` igual a `{ x 0.5, y 1, flutuante true }`, ou `dock.onde: "sempre"`) | `modo: "dock"`; as entradas iguais à posição barra saem de `posicao` e `telas` (`Remove-BarPlaces`) |
+| Qualquer outro caso | `modo: "notch"` (a posição barra sem `dock.apps` continua como ilha) |
+| `exibicao: "dinamico"` | `variante: { notch: "neko", dock: "neko" }` |
+| `exibicao` fixo ou ausente | `variante: { notch: "faixa", dock: "completo" }` |
+| `esconderBarra` (booleano antigo, valia para tudo) | vai para o modo em uso (`esconderBarra` no Notch ou `dock.esconderBarra` no Dock); o outro modo fica no padrão |
+| `dock.abertos/reservar/status/data` | mantidos |
+
+Exemplo: barra + `dock.apps` + `esconderBarra: true` + `reservar: true` vira **Dock · Completo** com a barra do Windows escondida no Dock e visível no Notch. Voltar para um host de antes dos modos abre o notch no topo, fixo, com a barra do Modo Notch.
+
+### 5.2 Barra do Windows por modo
+
+Cada modo lembra se esconde a barra do Windows. A regra é uma só, `Test-HideTaskbarFor` (`settings-extra.ps1`, função pura, aceita a seção crua do `config.json` ou a limpa do host): com `modo: "dock"` vale `dock.esconderBarra`; com `modo: "notch"`, `esconderBarra`; sem `modo` (config antiga), o `esconderBarra` antigo. Quem usa:
+
+| Quem | Onde | O que faz |
+| :--- | :--- | :--- |
+| Host | `Sync-TaskbarHidden` (`taskbar.ps1`), chamado por `Use-NotchSettings` | esconde ou devolve a barra; trocar de modo aplica a escolha do modo novo (e devolve o que sobrou de uma queda se o modo novo não esconde) |
+| Reserva | `Get-DockReservePx` (`dock.ps1`), `Sync-DockReserve` logo depois do `Sync-TaskbarHidden` | reserva espaço só no Dock · Completo com `dock.esconderBarra` e `dock.reservar` |
+| Manutenção | `Sync-Watchdog` e `watchdog.relevant` do `about` (`maintenance.ps1`) | liga o vigia só se o modo atual esconde a barra |
+| Vigia | `Test-BarraEscondida` (`scripts/vigia.ps1`, carrega o `settings-extra.ps1`) | `barra.json` existe = escondida; senão a escolha do modo atual. Sem a barra escondida, encerra |
+
+O vigia e a manutenção nunca escondem a barra: só o host esconde, e o fechamento do notch (`Restore-Taskbar`) e o próximo início (`barra.json`) devolvem.
 
 ## 6. Capacidades
 
@@ -214,7 +245,7 @@ Regras de qualquer host:
 | `fps` | admin ou grupo "Usuários de log de desempenho" e `Notch2.FpsMeter` compilado | some o chip de FPS (Ajustes › Fechado) |
 | `claudeDesktop` | pasta do app Claude Desktop (Store ou instalador antigo) | o módulo Claude Desktop fica "Indisponível" |
 | `taskbar` | tipo `Notch2.Taskbar.Bars` carregado | some "Esconder a barra" e o menu "Windows" da aba Apps; sem `taskbar` e sem `dock`, Ajustes › Barra mostra "Barra indisponível" |
-| `dock` | tipo `Notch2.Dock.Identity` carregado | some a metade do dock em Ajustes › Barra; "Colocar como barra" precisa de `taskbar` e `dock` |
+| `dock` | tipo `Notch2.Dock.Identity` carregado | some a metade do dock em Ajustes › Barra, "Usar o notch como barra" e o "Virar dock" do menu rápido ("Virar notch" aparece sempre no Dock) |
 | `appBar` | tipo `Notch2.Dock.AppBar` carregado | some "Reservar espaço" (Ajustes › Barra) |
 | `startup` | tipo `Notch2.Background.Startup` carregado | reservada: a lista de inicialização do Segundo plano ainda não filtra por ela |
 | `background` | tipo `Notch2.Background.Running` carregado | some o botão de apps em segundo plano ao lado do Gerenciador de Tarefas (aba Note) |

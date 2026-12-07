@@ -3,7 +3,19 @@ import { DEFAULT_NEKO } from './neko-style'
 
 // Ajustes do notch (seção "notch" do config.json, traduzida pelo host)
 export type NotchSize = 'P' | 'M' | 'G'
-export type NotchDisplay = 'fixed' | 'dynamic'
+/** notch: no topo (ou ilha flutuante); dock: barra na base da tela, centralizada */
+export type Layout = 'notch' | 'dock'
+export const LAYOUTS: Layout[] = ['notch', 'dock']
+/** Em repouso no Modo Notch: neko = só o Neko pendurado; strip = a faixa com Neko, chips e hora */
+export type NotchVariant = 'neko' | 'strip'
+/** Em repouso no Modo Dock: neko = só o Neko sentado; full = o dock inteiro */
+export type DockVariant = 'neko' | 'full'
+export interface LayoutVariants {
+  notch: NotchVariant
+  dock: DockVariant
+}
+/** Um valor por modo (ex.: esconder a barra do Windows: cada modo lembra a sua escolha) */
+export type PerLayout<T> = Record<Layout, T>
 /** hover: o painel abre ao parar o mouse no notch; click: só ao clicar */
 export type OpenPanelMode = 'hover' | 'click'
 
@@ -48,10 +60,8 @@ export interface NekoSettings {
   moods: Record<Mood, NekoMoodSettings>
 }
 
-/** Dock (o notch como barra de tarefas); só vale na posição "barra" ou, com where = 'always', em qualquer posição */
+/** Dock (o notch como barra de tarefas no Modo Dock) */
 export interface DockSettings {
-  /** liga o dock: apps fixados e abertos no notch fechado */
-  apps: boolean
   /** mostra também os apps abertos que não estão fixados */
   openApps: boolean
   /** reserva o espaço na base: janelas maximizadas param acima do dock */
@@ -60,8 +70,6 @@ export interface DockSettings {
   status: boolean
   /** data ao lado da hora */
   date: boolean
-  /** bar: só na posição barra; always: também no topo */
-  where: 'bar' | 'always'
 }
 
 /** Tecla Win no notch: o host captura a tecla sozinha e abre partes do notch no lugar do Windows */
@@ -89,8 +97,10 @@ export type ModuleSettings = Record<ModuleId, boolean>
 
 export interface NotchSettings {
   size: NotchSize
-  /** fixed: sempre visível; dynamic: vira um tracinho quando não tem nada acontecendo (só no topo) */
-  display: NotchDisplay
+  /** modo escolhido (o lugar de verdade vem do host em placement.layout) */
+  layout: Layout
+  /** o que aparece em repouso, por modo */
+  variant: LayoutVariants
   /** como o painel abre */
   openPanel: OpenPanelMode
   closed: ClosedItems
@@ -98,8 +108,8 @@ export interface NotchSettings {
   sound: boolean
   /** duração do timer de foco */
   focusMinutes: FocusMinutes
-  /** esconde a barra do Windows enquanto o notch está aberto (fechou o notch, ela volta) */
-  hideTaskbar: boolean
+  /** esconde a barra do Windows enquanto o notch está aberto (fechou o notch, ela volta); cada modo lembra a sua escolha */
+  hideTaskbar: PerLayout<boolean>
   /** pergunta do app Claude Desktop respondida no notch: clica na opção dentro do app (senão só abre o app) */
   desktopClick: boolean
   /** aviso 10 e 2 min antes dos eventos da agenda */
@@ -110,7 +120,7 @@ export interface NotchSettings {
   usageAlerts: UsageAlertSettings
   /** cores, brilho e humores do Neko */
   neko: NekoSettings
-  /** dock na base da tela */
+  /** dock na base da tela (Modo Dock) */
   dock: DockSettings
   /** tecla Win */
   winKey: WinKeySettings
@@ -122,24 +132,29 @@ export type FocusMinutes = 25 | 50
 
 export const DEFAULT_SETTINGS: NotchSettings = {
   size: 'M',
-  display: 'fixed',
+  layout: 'notch',
+  variant: { notch: 'strip', dock: 'full' },
   openPanel: 'hover',
   closed: { mascot: true, time: true, seconds: true, media: true, limit: true, system: false, queue: true, fps: true, usage: true, agents: true },
   sound: true,
   focusMinutes: 25,
-  hideTaskbar: false,
+  hideTaskbar: { notch: false, dock: true },
   desktopClick: false,
   meetingAlerts: true,
   autoQueue: true,
   usageAlerts: { on: true, levels: [50, 75, 90, 95] },
   neko: DEFAULT_NEKO,
-  dock: { apps: false, openApps: true, reserve: true, status: true, date: true, where: 'bar' },
+  dock: { openApps: true, reserve: true, status: true, date: true },
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true },
 }
 
-/** Ajustes como o host pode mandar: um host ou preview antigo manda sem as chaves novas */
-export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules'>> {
+/** Ajustes como o host pode mandar: um host ou preview antigo manda sem as chaves novas (ou com display e hideTaskbar booleano, de antes dos modos) */
+export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'variant' | 'hideTaskbar'>> {
+  /** de antes dos modos: dynamic = Neko em repouso nos dois modos */
+  display?: 'fixed' | 'dynamic'
+  variant?: Partial<LayoutVariants>
+  hideTaskbar?: boolean | Partial<PerLayout<boolean>>
   closed?: Partial<ClosedItems>
   dock?: Partial<DockSettings>
   winKey?: Partial<WinKeySettings>
@@ -162,13 +177,26 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     if (typeof value === 'boolean') modules[id] = value
   }
   const dock: DockSettings = {
-    apps: raw.dock?.apps ?? d.dock.apps,
     openApps: raw.dock?.openApps ?? d.dock.openApps,
     reserve: raw.dock?.reserve ?? d.dock.reserve,
     status: raw.dock?.status ?? d.dock.status,
     date: raw.dock?.date ?? d.dock.date,
-    where: raw.dock?.where === 'always' ? 'always' : 'bar',
   }
+  // Variante: sem ela, o display antigo (dynamic = Neko nos dois modos)
+  const legacyNeko = raw.display === 'dynamic'
+  const variant: LayoutVariants = {
+    notch: raw.variant?.notch === 'neko' || raw.variant?.notch === 'strip' ? raw.variant.notch : legacyNeko ? 'neko' : d.variant.notch,
+    dock: raw.variant?.dock === 'neko' || raw.variant?.dock === 'full' ? raw.variant.dock : legacyNeko ? 'neko' : d.variant.dock,
+  }
+  // Barra do Windows por modo; booleano (host antigo) vale para os dois
+  const rawHide = raw.hideTaskbar
+  const hideTaskbar: PerLayout<boolean> =
+    typeof rawHide === 'boolean'
+      ? { notch: rawHide, dock: rawHide }
+      : {
+          notch: typeof rawHide?.notch === 'boolean' ? rawHide.notch : d.hideTaskbar.notch,
+          dock: typeof rawHide?.dock === 'boolean' ? rawHide.dock : d.hideTaskbar.dock,
+        }
   // Tecla Win: o que não for booleano vira o padrão
   const winKey = { ...d.winKey }
   for (const field of WIN_KEY_FIELDS) {
@@ -177,12 +205,13 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
   }
   return {
     size: raw.size ?? d.size,
-    display: raw.display ?? d.display,
+    layout: raw.layout === 'dock' ? 'dock' : 'notch',
+    variant,
     openPanel: raw.openPanel === 'click' ? 'click' : 'hover',
     closed: { ...d.closed, ...raw.closed },
     sound: raw.sound ?? d.sound,
     focusMinutes: raw.focusMinutes ?? d.focusMinutes,
-    hideTaskbar: Boolean(raw.hideTaskbar),
+    hideTaskbar,
     desktopClick: Boolean(raw.desktopClick),
     meetingAlerts: raw.meetingAlerts !== false,
     autoQueue: raw.autoQueue ?? true,
@@ -207,20 +236,21 @@ export interface Placement {
   /** ilha na metade de baixo da tela: o painel abre para cima */
   up: boolean
   dragging: boolean
-  /** saiu do centro do topo (mostra "Voltar pro centro" no menu) */
+  /** saiu do centro do topo (mostra "Voltar pro centro" no menu); no Modo Dock sempre false */
   moved: boolean
-  /** na posição "barra" (ilha no meio da base da tela; esconde "Colocar como barra" no menu) */
-  bar: boolean
+  /** modo em que o host já pôs a janela (verdade do host: evita desenhar um dock no topo enquanto a janela ainda não mudou de lugar) */
+  layout: Layout
   /** distância (px de CSS) entre o notch e a borda da janela do lado da tela; ausente = GLOW_MARGIN (30). No modo dock o host manda 6 */
   edgeGap?: number
 }
 
-export const DEFAULT_PLACEMENT: Placement = { dx: 0, floating: false, up: false, dragging: false, moved: false, bar: false }
+export const DEFAULT_PLACEMENT: Placement = { dx: 0, floating: false, up: false, dragging: false, moved: false, layout: 'notch' }
 
-/** Modo dock: o notch fechado vira a barra (dock ligado e na posição barra, ou em qualquer posição com where = 'always'). O host usa a mesma regra (Test-DockMode) */
-export function isDockMode(placement: Pick<Placement, 'bar'>, dock: DockSettings): boolean {
-  return dock.apps && (placement.bar || dock.where === 'always')
-}
+/** Em repouso, só o Neko (pendurado no Notch, sentado no Dock)? */
+export const nekoRest = (s: Pick<NotchSettings, 'variant'>, layout: Layout): boolean => s.variant[layout] === 'neko'
+
+/** A variante "cheia" do modo (Faixa no Notch, Completo no Dock) */
+export const fullVariant = (layout: Layout): NotchVariant | DockVariant => (layout === 'notch' ? 'strip' : 'full')
 
 /** Resumo de uma partida em tela cheia (mandado pelo host ao sair) */
 export interface GameSummary {

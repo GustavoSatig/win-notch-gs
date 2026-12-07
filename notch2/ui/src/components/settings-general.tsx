@@ -1,6 +1,9 @@
 import { Bell, CalendarClock, Eye, Maximize2, MousePointer2, TimerReset } from 'lucide-react'
 import { DescribedOption, Field, Segmented, type SettingsPageProps } from './settings-parts'
-import type { FocusMinutes, NotchDisplay, NotchSize, OpenPanelMode } from '../lib/settings'
+import { fullVariant, nekoRest, type FocusMinutes, type NotchSize, type OpenPanelMode } from '../lib/settings'
+
+/** Exibição do modo atual: Dinâmico = variante Neko; Fixo = Faixa (Notch) ou Completo (Dock) */
+type NotchDisplay = 'fixed' | 'dynamic'
 
 const SIZES: { id: NotchSize; label: string }[] = [
   { id: 'P', label: 'Pequeno' },
@@ -20,9 +23,12 @@ const FOCUS: { id: `${FocusMinutes}`; label: string }[] = [
   { id: '50', label: '50 min' },
 ]
 
-// Ajustes › Geral: tamanho, exibição, foco e o que liga/desliga no dia a dia
+// Ajustes › Geral: tamanho, exibição (variante do modo atual), foco e o que liga/desliga no dia a dia
 export function SettingsGeneral({ settings, onChange }: SettingsPageProps) {
-  const display = DISPLAYS.find((d) => d.id === settings.display) ?? DISPLAYS[0]
+  const { layout } = settings
+  const displayId: NotchDisplay = nekoRest(settings, layout) ? 'dynamic' : 'fixed'
+  const display = DISPLAYS.find((d) => d.id === displayId) ?? DISPLAYS[0]
+  const setDisplay = (d: NotchDisplay) => onChange({ ...settings, variant: { ...settings.variant, [layout]: d === 'dynamic' ? 'neko' : fullVariant(layout) } })
   const openPanel = OPEN_PANEL.find((o) => o.id === settings.openPanel) ?? OPEN_PANEL[0]
 
   return (
@@ -32,7 +38,7 @@ export function SettingsGeneral({ settings, onChange }: SettingsPageProps) {
           <Segmented options={SIZES} value={settings.size} onChange={(size) => onChange({ ...settings, size })} />
         </Field>
         <Field icon={<Eye size={15} />} label="Exibição" settingId="general.display">
-          <Segmented options={DISPLAYS} value={settings.display} onChange={(d) => onChange({ ...settings, display: d })} />
+          <Segmented options={DISPLAYS} value={displayId} onChange={setDisplay} />
         </Field>
         <Field icon={<MousePointer2 size={15} />} label="Painel" settingId="general.openPanel">
           <Segmented options={OPEN_PANEL} value={settings.openPanel} onChange={(openPanel) => onChange({ ...settings, openPanel })} />

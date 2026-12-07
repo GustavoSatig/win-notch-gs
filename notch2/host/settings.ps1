@@ -1,10 +1,11 @@
 ﻿# Usa:       Read-NoteConfig (config.ps1); conversões de settings-extra.ps1; Add-NotchScreens e Save-NotchSection (monitors.ps1); Restore-NotchPlace (placement.ps1);
-#            Update-FpsNeed (fps.ps1); Sync-TaskbarHidden (taskbar.ps1); Sync-WinKey (winkey.ps1); Sync-Watchdog (maintenance.ps1); Update-QueueDispatch (queue-dispatch.ps1);
-#            $win, $wv, $script:zoomFactor, Send-ToUi (window.ps1); $miniSystemTimer (device.ps1); $WINDOW_W, $WINDOW_H (notch2.ps1)
+#            Update-FpsNeed (fps.ps1); Sync-TaskbarHidden (taskbar.ps1); Sync-DockReserve (dock.ps1); Sync-WinKey e $script:uiReady (winkey.ps1); Sync-Watchdog (maintenance.ps1);
+#            Update-QueueDispatch (queue-dispatch.ps1); $win, $wv, $script:zoomFactor, Send-ToUi (window.ps1); $miniSystemTimer (device.ps1); $WINDOW_W, $WINDOW_H (notch2.ps1)
 # Expõe:     $script:notchSettings (aqui só começa $null: o notch2.ps1 grava o valor real no ciclo de vida), $ZOOM, Get/Send/Use/Save-NotchSettings, Set-NotchZoom
 # Mensagens: notchConfig, notchConfigSave
 # ---------- AJUSTES DO NOTCH ----------
-# Seção "notch" do config.json: tamanho (P/M/G), exibição (fixo/dinamico), o que aparece no notch fechado, avisos de uso da IA e Neko
+# Seção "notch" do config.json: tamanho (P/M/G), modo (notch/dock) e variante, o que aparece no notch fechado, barra do Windows por modo,
+# avisos de uso da IA e Neko. Config sem modo (de antes dos modos) migra na leitura (Resolve-LegacyLayout) e grava no formato novo no próximo salvamento
 
 $ZOOM = @{ P = 0.85; M = 1.0; G = 1.15 }
 $CLOSED_ITEMS = 'mascote', 'hora', 'segundos', 'musica', 'limite', 'sistema', 'fila', 'fps', 'uso', 'agentes'
@@ -16,7 +17,19 @@ $script:notchSettings = $null
 function Get-NotchSettings {
     $cfg = (Read-NoteConfig).notch
     $size = if ($cfg.tamanho -in $ZOOM.Keys) { [string]$cfg.tamanho } else { 'M' }
-    $display = if ($cfg.exibicao -eq 'dinamico') { 'dinamico' } else { 'fixo' }
+    $dock = ConvertTo-DockSettings $cfg.dock        # dock: abertos, reservar espaço, status, data e a barra do Windows no Modo Dock
+    # Modo e variante; config de antes dos modos (sem modo) migra (settings-extra.ps1). Grava na próxima vez que a seção for salva
+    $legacy = $null
+    if ($null -eq (Get-ExtraProp $cfg 'modo')) {
+        $legacy = Resolve-LegacyLayout $cfg
+        $layout = $legacy.modo; $variants = $legacy.variante
+        $hideNotch = [bool]$legacy.esconderBarra.notch
+        $dock.esconderBarra = [bool]$legacy.esconderBarra.dock
+    } else {
+        $layout = ConvertTo-Layout $cfg.modo
+        $variants = ConvertTo-Variants $cfg.variante
+        $hideNotch = [bool](ConvertTo-ExtraBool $cfg.esconderBarra $HIDE_TASKBAR_DEFAULTS.notch)
+    }
     $closed = [ordered]@{}
     foreach ($k in $CLOSED_ITEMS) {
         $v = $cfg.fechado.$k
@@ -24,27 +37,30 @@ function Get-NotchSettings {
     }
     $s = [ordered]@{
         tamanho  = $size
-        exibicao = $display
+        modo     = $layout     # 'notch' (topo ou ilha) ou 'dock' (base da tela)
+        variante = $variants   # em repouso: notch = 'neko' | 'faixa'; dock = 'neko' | 'completo'
         fechado  = $closed
         som      = $(if ($null -eq $cfg.som) { $true } else { [bool]$cfg.som })   # som quando o Claude termina ou pede algo
         foco     = $(if ([int]$cfg.foco -in $FOCUS_MINUTES) { [int]$cfg.foco } else { 25 })   # minutos do timer de foco
-        esconderBarra = [bool]$cfg.esconderBarra   # esconde a barra do Windows enquanto o notch está aberto (padrão: desligado)
+        esconderBarra = $hideNotch   # Modo Notch: esconde a barra do Windows enquanto o notch está aberto (padrão: desligado; no Dock vale dock.esconderBarra)
         desktopClique = [bool]$cfg.desktopClique   # responder a pergunta do Claude Desktop clicando no app (padrão: desligado)
         reunioes = $(if ($null -eq $cfg.reunioes) { $true } else { [bool]$cfg.reunioes })   # aviso 10 e 2 min antes dos eventos da agenda
         filaAuto = $(if ($null -eq $cfg.filaAuto) { $true } else { [bool]$cfg.filaAuto })   # hook Stop pergunta se roda o próximo item da sessão
         avisosUso = ConvertTo-UsageAlerts $cfg.avisosUso   # avisos do uso da IA: ligado e níveis (%)
         neko     = ConvertTo-NekoSettings $cfg.neko        # brilho geral e, por humor: ligado, cor e brilho
         abrirPainel = ConvertTo-OpenPanel $cfg.abrirPainel # 'passar' (ao parar o mouse) ou 'clicar'
-        dock     = ConvertTo-DockSettings $cfg.dock        # dock: apps, abertos, reservar espaço, status, data e onde
+        dock     = $dock
         teclaWin = ConvertTo-WinKeySettings $cfg.teclaWin  # tecla Win: ligada (padrão: não) e quais atalhos
         modulos  = ConvertTo-ModuleSettings $cfg.modulos   # partes do notch ligadas
     }
     # posicao: centro x e topo em fração da tela (0 a 1: vale em qualquer monitor) e se é ilha flutuante; sem ela = centralizado no topo
+    # Só vale no Modo Notch (o Dock vai sempre para o centro da base da tela escolhida)
     $p = $cfg.posicao
     if ($p -and $p.x -is [ValueType] -and $p.y -is [ValueType] -and [double]$p.x -le 1 -and [double]$p.y -le 1) {
         $s.posicao = [ordered]@{ x = [double]$p.x; y = [double]$p.y; flutuante = [bool]$p.flutuante }
     }
     Add-NotchScreens $s $cfg   # posição por tela (monitors.ps1)
+    if ($legacy -and $legacy.tirarBarra) { Remove-BarPlaces $s }   # migrou para Dock: a posição "barra" não volta no Notch
     $s
 }
 
@@ -55,7 +71,8 @@ function Send-NotchSettings {
     Send-ToUi @{
         type    = 'notchConfig'
         size    = $s.tamanho
-        display = $(if ($s.exibicao -eq 'dinamico') { 'dynamic' } else { 'fixed' })
+        layout  = ConvertTo-Layout $s.modo
+        variant = ConvertTo-UiVariants $s.variante
         closed  = $(
             $ui = @{}
             foreach ($k in $CLOSED_ITEMS) { $ui[$CLOSED_UI[$k]] = $c[$k] }
@@ -63,7 +80,7 @@ function Send-NotchSettings {
         )
         sound        = [bool]$s.som
         focusMinutes = [int]$s.foco
-        hideTaskbar  = [bool]$s.esconderBarra
+        hideTaskbar  = ConvertTo-UiHideTaskbar $s   # { notch; dock }: cada modo lembra a sua escolha
         desktopClick = [bool]$s.desktopClique
         meetingAlerts = [bool]$s.reunioes
         autoQueue    = [bool]$s.filaAuto
@@ -92,7 +109,8 @@ function Use-NotchSettings {
     Set-NotchZoom $script:notchSettings.tamanho
     if ($script:notchSettings.fechado.sistema) { [void][Notch2.Sys]::CpuPercent(); $miniSystemTimer.Start() } else { $miniSystemTimer.Stop() }
     Update-FpsNeed
-    Sync-TaskbarHidden
+    Sync-TaskbarHidden   # barra do Windows conforme a escolha do modo atual (trocar de modo aplica a do modo novo)
+    if ($script:uiReady) { Sync-DockReserve }   # reserva só no Dock · Completo (dock.ps1); ao abrir, quem aplica é o Start-DockWatch do ready
     Sync-WinKey     # liga/desliga a captura da tecla Win conforme os Ajustes (winkey.ps1)
     Sync-Watchdog   # vigia que reabre o notch se cair com a barra escondida (maintenance.ps1)
     Sync-NotchModules   # liga e desliga os módulos que mudaram (modules.ps1)
@@ -106,11 +124,12 @@ function Save-NotchSettings($msg) {
     $screenPlaces = $script:notchSettings.telas; $screenKey = $script:notchSettings.tela
     $script:notchSettings = [ordered]@{
         tamanho  = $(if ([string]$msg.size -in $ZOOM.Keys) { [string]$msg.size } else { 'M' })
-        exibicao = $(if ($msg.display -eq 'dynamic') { 'dinamico' } else { 'fixo' })
+        modo     = ConvertFrom-UiLayout $msg
+        variante = ConvertFrom-UiVariants $msg
         fechado  = $closed
         som      = [bool]$msg.sound
         foco     = $(if ([int]$msg.focusMinutes -in $FOCUS_MINUTES) { [int]$msg.focusMinutes } else { 25 })
-        esconderBarra = [bool]$msg.hideTaskbar
+        esconderBarra = ConvertFrom-UiHideTaskbar $msg   # Modo Notch (o do Dock vai em dock.esconderBarra)
         desktopClique = [bool]$msg.desktopClick
         reunioes = [bool]$msg.meetingAlerts
         filaAuto = [bool]$msg.autoQueue

@@ -151,7 +151,7 @@ function Update-ScreenState {
     } catch { Write-NotchLog "Modo Jogo / tela cheia: $_" }
 }
 
-. (Join-Path $PSScriptRoot 'taskbar.ps1')   # barra do Windows: esconder, faixa de proteção, posição "barra" e atalhos
+. (Join-Path $PSScriptRoot 'taskbar.ps1')   # barra do Windows: esconder (por modo), faixa de proteção e atalhos
 . (Join-Path $PSScriptRoot 'monitors.ps1')  # telas: posição por tela, mover para outra tela, tela cheia por tela
 . (Join-Path $PSScriptRoot 'dock.ps1')      # dock: janelas abertas, fixados, status e reserva de espaço na base
 . (Join-Path $PSScriptRoot 'fps.ps1')   # medidor de FPS e resumo da partida
@@ -172,7 +172,7 @@ function Update-ScreenState {
 #                                keyboard | queue | queueAdd | queuePaste | queueTarget | queueRemove | queueUp | queueUse | sound
 #                                audioWatch | audioDefault | audioApp | micMute | soundTest | micTest | micRecord | netWatch | wifiConnect
 #                                agenda | agendaAdd | agendaEdit | agendaRemove | agendaRefresh | meetingOpen | appsWatch | appIcons | appLaunch | windowFocus | appPin
-#                                battery | barPlace | taskbarKey | screenMove
+#                                battery | taskbarKey | screenMove
 #                                bgWatch | bgStartup | bgKill
 #                                btWatch | btLink | dockerCheck | dockerWatch | dockerAction | dockerLogs | dockerOpen
 #                                usageStatus | usageInstall | dockerProject
@@ -223,7 +223,6 @@ function Invoke-UiMessage($json) {
         'dragStart'  { Start-NotchDrag }
         'dragEnd'    { Stop-NotchDrag }
         'resetPlace' { Reset-NotchPlace }
-        'barPlace'   { Set-NotchBarPlace }
         'screenMove' { Move-NotchToScreen ([string]$msg.key) }
         'taskbarKey' { Invoke-TaskbarShortcut ([string]$msg.key) }
         'keyboard'    { Set-KeyboardMode ([bool]$msg.on) }

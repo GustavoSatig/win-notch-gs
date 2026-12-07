@@ -58,7 +58,7 @@ import { ModuleOffCard } from './module-off-card'
 import { can } from '../lib/capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
 import type { ShellPart } from '../lib/shell'
-import { isDockMode } from '../lib/settings'
+import { nekoRest } from '../lib/settings'
 import { DOCK_MENU_W, dockMenuHeight } from '../lib/dock'
 import { trayMenuHeight } from '../lib/tray'
 import { useAppIcons } from '../lib/app-icons'
@@ -106,9 +106,9 @@ const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
 // Modos com botões na tela: passar o mouse não abre o painel por cima deles
 const NO_AUTO_OPEN: readonly Mode[] = ['permission', 'question', 'menu', 'appMenu', 'trayMenu', 'focus', 'summary', 'meeting']
 const MENU_MOVED_W = 682
-const MENU_BAR_W = 120 // item "Colocar como barra" (some quando já está na posição barra)
+const MENU_BAR_W = 120 // item "Virar dock" / "Virar notch"
 const MENU_SCREEN_W = 120 // item "Outra tela" (só com mais de uma tela)
-const MENU_ICON_W = 38 // "Voltar pro centro" e "Colocar como barra" só com ícone (com mais de uma tela)
+const MENU_ICON_W = 38 // "Voltar pro centro" e "Virar dock/notch" só com ícone (com mais de uma tela)
 const DONE_NEXT_W = 640
 const CLOSED_MIN_W = 64
 const DOCK_H = 40 // altura do notch fechado no modo dock
@@ -257,7 +257,7 @@ export function Notch() {
   const { settings, save: saveSettings } = useNotchSettings()
   const capabilities = useCapabilities()
   const active = useActiveModules(settings.modules, capabilities) // módulo ligado e capacidade disponível
-  const canBar = can(capabilities, 'taskbar') && can(capabilities, 'dock') // "Colocar como barra" precisa dos dois
+  const canDock = can(capabilities, 'dock') // "Virar dock" precisa do dock
   const mood = moodFor(sessions, requests, tick, limit, isNearLimit(usage), settings.neko)
   const moodStyle = resolveMoodStyle(mood, settings.neko)
   const limitLabel = limit ? formatLimitUntil(limit, tick) || 'limite' : ''
@@ -287,7 +287,9 @@ export function Notch() {
   const placement = usePlacement()
   const { dx, floating, up, dragging } = placement
   const gap = placement.edgeGap ?? GLOW_MARGIN
-  const docked = isDockMode(placement, settings.dock)
+  // Modo Dock: a verdade é do host (a janela já está na base); o ajuste salvo pode estar um instante à frente
+  const docked = placement.layout === 'dock'
+  const canLayout = docked || canDock // "Virar notch" sempre volta; "Virar dock" só com o dock
   const appIcons = useAppIcons()
   const screens = useScreens()
   const fps = useFps()
@@ -309,7 +311,7 @@ export function Notch() {
   // Exibição dinâmica: sem nada acontecendo (Claude parado ou sem limite, fora do Modo Jogo) o notch vira só o mascote pendurado
   // No modo dock, Claude trabalhando não abre o dock: o humor aparece só na cor do Neko
   const busy = game || Boolean(focus) || (!docked && sessions.some((s) => s.state === 'working' || s.state === 'waiting'))
-  const idleMode: Mode = settings.display === 'dynamic' && !busy && (!floating || docked) && !dragging && !(docked && dockPeek) ? 'hidden' : 'closed'
+  const idleMode: Mode = nekoRest(settings, placement.layout) && !busy && (!floating || docked) && !dragging && !(docked && dockPeek) ? 'hidden' : 'closed'
   // Modo dock: avisos de baixa prioridade viram um trecho ao lado do Neko (o dock continua na tela)
   const dockNotice: DockNoticeData | null = !docked
     ? null
@@ -367,8 +369,8 @@ export function Notch() {
   const [questionMeasured, setQuestionMeasured] = useState(0)
   const questionH = asking ? Math.min(QUESTION_MAX_H, questionMeasured || questionPeekHeight(asking)) : 0
   const menuW = screens.multiple
-    ? SIZES.menu.w + MENU_SCREEN_W + (placement.moved ? MENU_ICON_W : 0) + (placement.bar || !canBar ? 0 : MENU_ICON_W)
-    : (placement.moved ? MENU_MOVED_W : SIZES.menu.w) + (placement.bar || !canBar ? 0 : MENU_BAR_W)
+    ? SIZES.menu.w + MENU_SCREEN_W + (placement.moved ? MENU_ICON_W : 0) + (canLayout ? MENU_ICON_W : 0)
+    : (placement.moved ? MENU_MOVED_W : SIZES.menu.w) + (canLayout ? MENU_BAR_W : 0)
   const size = useMemo(() => {
     if (mode === 'closed') return docked ? { w: closedW, h: DOCK_H, r: DOCK_R } : { ...SIZES.closed, w: closedW }
     if (mode === 'hidden' && docked) return DOCK_HIDDEN
@@ -689,7 +691,7 @@ export function Notch() {
       animate={{ left: center }}
       transition={dragging ? { duration: 0 } : spring}
       onPointerDown={(event) => {
-        if (event.button !== 0 || (event.target as Element).closest(NO_DRAG)) return
+        if (event.button !== 0 || docked || (event.target as Element).closest(NO_DRAG)) return // o dock não arrasta
         drag.current = { x: event.screenX, y: event.screenY, started: false }
       }}
       onPointerEnter={handleEnter}
@@ -841,13 +843,15 @@ export function Notch() {
                         }
                       : undefined
                   }
-                  onBar={
-                    placement.bar || !canBar
-                      ? undefined
-                      : () => {
+                  docked={docked}
+                  onLayout={
+                    canLayout
+                      ? () => {
+                          // Troca o modo: o host muda a janela de lugar e aplica a barra do Windows que o modo novo lembra
                           setMenu(false)
-                          send({ type: 'barPlace' })
+                          saveSettings({ ...settings, layout: docked ? 'notch' : 'dock' })
                         }
+                      : undefined
                   }
                   screen={
                     screens.multiple

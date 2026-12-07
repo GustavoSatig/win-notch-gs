@@ -3,8 +3,8 @@
 # e reserva de espaço na base da tela (as janelas maximizadas passam a parar acima do dock).
 # - Janelas: o shell avisa quando uma janela abre, fecha, ganha foco, muda de título ou pisca (dock.cs, ShellEvents);
 #   o aviso espera 250 ms para juntar rajadas e só então lê a lista. Sem consulta periódica.
-# - Só observa com o dock visível (a interface manda dockWatch); fechado ou no modo dinâmico, não gasta.
-# - Reserva (AppBar): só com exibição Fixo, modo dock, "Reservar espaço" e "Esconder a barra" ligados.
+# - Só observa com o dock visível (a interface manda dockWatch); fechado ou no Dock · Neko em repouso, não gasta.
+# - Reserva (AppBar): só no Dock · Completo, com "Reservar espaço" e "Esconder a barra" do Modo Dock ligados.
 # Mensagens da interface: dockWatch | dockClick | dockLaunch | dockWindow | dockPin
 # Mensagens para a interface: dock (apps, foreground) | dockStatus (rede, volume, bateria)
 # Usa: $DATA, $win, $DOCK_EDGE_GAP, $DOCK_PILL_H, Send-ToUi, Write-NotchLog, Set-KeyboardMode, Test-DockMode, Restore-NotchPlace,
@@ -169,10 +169,10 @@ function Get-DockClickPlan($app, [long]$foreground) {
     @{ action = 'focus'; id = [string]$ids[($at + 1) % $ids.Count] }
 }
 
-# Altura reservada na base, em pixels (0 = não reserva): só no modo dock, exibição Fixo e com os dois ajustes ligados
+# Altura reservada na base, em pixels (0 = não reserva): só no Dock · Completo, com a barra do Windows escondida no Modo Dock e "Reservar espaço"
 function Get-DockReservePx($settings, [bool]$dockMode, [double]$zoom, [double]$scale) {
     if (-not $settings -or -not $dockMode) { return 0 }
-    if ($settings.exibicao -ne 'fixo' -or -not $settings.esconderBarra -or -not $settings.dock.reservar) { return 0 }
+    if ($settings.variante.dock -ne 'completo' -or -not $settings.dock.esconderBarra -or -not $settings.dock.reservar) { return 0 }
     [int][math]::Ceiling(($DOCK_PILL_H + $DOCK_EDGE_GAP + $DOCK_RESERVE_EXTRA) * $zoom * $scale)
 }
 

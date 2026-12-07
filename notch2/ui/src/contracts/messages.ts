@@ -137,7 +137,6 @@ export type UiMessage =
   | { type: 'dragStart' }
   | { type: 'dragEnd' }
   | { type: 'resetPlace' }
-  | { type: 'barPlace' }
   | { type: 'screenMove'; key?: string }
   | { type: 'taskbarKey'; key: TaskbarKey }
   | { type: 'keyboard'; on: boolean }

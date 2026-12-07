@@ -1,23 +1,17 @@
-import { AppWindow, CalendarDays, Gauge, MapPin, PanelBottom, PanelBottomClose, Ruler, Undo2 } from 'lucide-react'
-import { DescribedOption, Field, Segmented, type SettingsPageProps } from './settings-parts'
-import { send } from '../lib/bridge'
+import { AppWindow, CalendarDays, Gauge, PanelBottom, PanelBottomClose, Ruler, Undo2 } from 'lucide-react'
+import { DescribedOption, type SettingsPageProps } from './settings-parts'
 import { useCan } from '../hooks/use-capabilities'
 import type { DockSettings } from '../lib/settings'
 
-const WHERE: { id: DockSettings['where']; label: string }[] = [
-  { id: 'bar', label: 'Só na barra' },
-  { id: 'always', label: 'Sempre' },
-]
-
-// Ajustes › Barra: o notch como barra de tarefas (dock na base da tela)
+// Ajustes › Barra: o Modo Dock (dock na base da tela) e a barra do Windows do modo atual
 export function SettingsBar({ settings, onChange }: SettingsPageProps) {
-  const { dock } = settings
+  const { dock, layout } = settings
   const canTaskbar = useCan('taskbar')
   const canDock = useCan('dock')
   const canAppBar = useCan('appBar')
-  const canUse = canTaskbar && canDock // "Usar como barra" esconde a barra do Windows e liga o dock
-  // "Usar como barra" = barra do Windows escondida e dock ligado
-  const active = dock.apps && settings.hideTaskbar
+  const canUse = canDock // "Usar como barra" = Modo Dock
+  const active = layout === 'dock'
+  const hidden = settings.hideTaskbar[layout] // cada modo lembra se esconde a barra do Windows
   const setDock = (patch: Partial<DockSettings>) => onChange({ ...settings, dock: { ...dock, ...patch } })
 
   // Sem barra do Windows para esconder nem dock: a página inteira não se aplica a este computador
@@ -41,17 +35,14 @@ export function SettingsBar({ settings, onChange }: SettingsPageProps) {
               </span>
               <div className="min-w-0">
                 <p className="truncate text-[12.5px] font-semibold text-white/90">{active ? 'O notch é a sua barra' : 'Notch como barra'}</p>
-                <p className="truncate text-[10.5px] text-white/45">{active ? 'Dock na base, barra escondida' : 'Apps, status e hora na base da tela'}</p>
+                <p className="truncate text-[10.5px] text-white/45">{active ? 'Modo Dock: dock na base da tela' : 'Apps, status e hora na base da tela'}</p>
               </div>
             </div>
             {active ? (
               <button
                 type="button"
                 data-setting="bar.back"
-                onClick={() => {
-                  onChange({ ...settings, hideTaskbar: false, dock: { ...dock, apps: false } })
-                  send({ type: 'resetPlace' })
-                }}
+                onClick={() => onChange({ ...settings, layout: 'notch' })}
                 className="flex h-9 w-full items-center justify-center gap-2 rounded-full bg-white/[0.09] text-[12.5px] font-semibold text-white/90 transition hover:bg-white/[0.16] active:scale-[0.98]"
               >
                 <Undo2 size={14} />
@@ -60,10 +51,7 @@ export function SettingsBar({ settings, onChange }: SettingsPageProps) {
             ) : (
               <button
                 type="button"
-                onClick={() => {
-                  onChange({ ...settings, hideTaskbar: true, dock: { ...dock, apps: true } })
-                  send({ type: 'barPlace' })
-                }}
+                onClick={() => onChange({ ...settings, layout: 'dock' })}
                 className="flex h-9 w-full items-center justify-center gap-2 rounded-full bg-emerald-400/20 text-[12.5px] font-semibold text-emerald-200 transition hover:bg-emerald-400/30 active:scale-[0.98]"
               >
                 <PanelBottom size={14} />
@@ -77,10 +65,10 @@ export function SettingsBar({ settings, onChange }: SettingsPageProps) {
           <DescribedOption
             icon={<PanelBottomClose size={15} />}
             label="Esconder a barra"
-            detail="Com o notch aberto, a barra some e o espaço volta para os apps; ao fechar, ela volta."
+            detail={`Vale no ${active ? 'Modo Dock' : 'Modo Notch'}: com o notch aberto a barra some; ao fechar, ela volta.`}
             settingId="bar.hideTaskbar"
-            on={settings.hideTaskbar}
-            onToggle={() => onChange({ ...settings, hideTaskbar: !settings.hideTaskbar })}
+            on={hidden}
+            onToggle={() => onChange({ ...settings, hideTaskbar: { ...settings.hideTaskbar, [layout]: !hidden } })}
           />
         )}
       </section>
@@ -121,10 +109,6 @@ export function SettingsBar({ settings, onChange }: SettingsPageProps) {
             on={dock.date}
             onToggle={() => setDock({ date: !dock.date })}
           />
-          <Field icon={<MapPin size={15} />} label="Onde" settingId="bar.where">
-            <Segmented options={WHERE} value={dock.where} onChange={(where) => setDock({ where })} />
-          </Field>
-          <p className="px-1.5 text-[11px] leading-snug text-white/50">Só na barra: o dock vale na posição barra. Sempre: em qualquer posição.</p>
         </section>
       )}
     </div>

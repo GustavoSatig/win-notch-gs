@@ -1,5 +1,7 @@
 # Prompt para a sessão orquestradora (outra conta, plano Ultra)
 
+> **Usado em 07/12/2026 no ThinkPad** (repo em `C:\dev\win-notch-gs`). Os caminhos `C:\Projetos\…`, o CRLF e o worktree manual abaixo são do Avell e ficaram velhos: o processo em vigor está no `CLAUDE.md` › "Orquestração" e o roteiro no `NOTCH2.md` › "Roteiro e perguntas pendentes".
+
 ## Como usar
 1. Abra o Claude Code (ou a aba Code do Claude Desktop) **na outra conta**, na pasta `C:\Projetos\Pessoal\note-setup` (branch `main`, limpa, com `git pull` feito).
 2. Escolha o modelo mais forte disponível e esforço alto para a orquestradora.

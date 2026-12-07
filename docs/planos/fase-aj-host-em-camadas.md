@@ -148,10 +148,10 @@ window → media → claude → claude-desktop → device → audio → network 
 - A AJ **não cria variável nenhuma** (só linhas de carga e comentários). O lint barra o mesmo nome de topo em dois arquivos (exceção: `$APPS_MAX_PINNED`, com `apps` antes de `dock`).
 - `$PSCommandPath` e `$MyInvocation` proibidos fora do `notch2.ps1` (lint).
 - **Não virar `.psm1`** nem pôr o corpo do módulo dentro de função: módulo tem escopo próprio (`$script:core` deixaria de ser o mesmo) e dentro de função os nomes do item 7 passariam a esconder os globais.
-- **BOM + CRLF:** arquivos novos gravados por script com `UTF8Encoding($true)` e `\r\n`; o lint confere. Nada de `sed`/`node -e` com `\n`.
+- **BOM + fim de linha:** arquivos novos gravados por script com `UTF8Encoding($true)` e o mesmo fim de linha do `notch2.ps1` de onde o trecho saiu (repo em LF; Avell em CRLF); o lint confere BOM e que nenhum arquivo mistura fins de linha. Nada de `sed`/`node -e` com `\n`.
 - **C# 5 e COM:** na etapa 1 o C# nem muda de lugar dentro do arquivo; na etapa 2 só o texto vai para `.cs`, idêntico, com o mesmo tipo de `Add-Type` e na mesma ordem. Nunca juntar `Notch2.Audio` com `audio.cs`.
 
-## 4. Passos (um executor Sonnet, worktree `note-setup-worktrees\aj`, branch `feature/aj`)
+## 4. Passos (um executor Sonnet, sessão `note-setup #1`, worktree do app)
 
 **Regra:** nunca redigitar código. Toda fatia é cortada e colada por script (`split-host.ps1` no scratchpad) que acha início e fim **pelo texto da linha** (cabeçalho do bloco, `function X`), não pelo número. Depois de cada passo: parser, `host-lint.ps1`, `host-snapshot.ps1` antigo × novo, e `git diff > passo-NN.patch` no scratchpad (para achar o passo culpado).
 
@@ -200,7 +200,7 @@ window → media → claude → claude-desktop → device → audio → network 
 ### 5.1 O executor roda sozinho (sem janela, sem mexer no notch real)
 1. **Parser** (Windows PowerShell 5.1) em todos os `.ps1` de `notch2\host`: zero erros.
 2. **`host-lint.ps1`** (permanente no repo) confere:
-   - BOM e só CRLF em todo `.ps1`;
+   - BOM em todo `.ps1` e nenhum arquivo com fins de linha misturados;
    - nenhuma função definida duas vezes;
    - nenhum nome de topo (sem diferenciar maiúsculas) atribuído em dois arquivos (exceção `APPS_MAX_PINNED`);
    - nenhum `$PSCommandPath`/`$MyInvocation` fora do `notch2.ps1`;

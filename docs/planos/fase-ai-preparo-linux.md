@@ -1,6 +1,6 @@
 # Fase AI: contratos, módulos e capacidades (antes chamada "preparo pro Linux")
 
-Status: **só planejado**. Base: `main` em `99ef2f6`. Existe trabalho parcial, sem commit, no worktree `C:\Projetos\Pessoal\note-setup-worktrees\ai` (branch `feature/ai`, base `6425366`). **Se apagar esse worktree sem salvar, perde tudo.**
+Status: **só planejado**. Base: `main` em `99ef2f6`. O trabalho parcial está salvo no remoto: branch `origin/feature/ai`, commit WIP `ad68771` sobre a base `6425366`. O plano do host Linux (Electron, X11) está em `docs/planos/fase-linux.md`: lá o shell é `electron`, não `tauri`.
 
 ## 1. O que é e por que existe
 Hoje o Notch 2.0 tem três partes:
@@ -142,9 +142,9 @@ Ligado = ligado nos Ajustes **e** com a capacidade. Mensagem da interface de mó
 
 ## 4. Ondas e critérios de aceite
 **Onda 0 (orquestrador)**
-1. No worktree antigo: `git -C C:\Projetos\Pessoal\note-setup-worktrees\ai add -A` e commit local `WIP AI (não juntar)`, **sem push**; guardar o SHA como `<WIP>`.
-2. `git worktree add C:\Projetos\Pessoal\note-setup-worktrees\ai-v2 -b feature/ai-v2 main`.
-3. O worktree antigo só pode ser apagado depois que a AI-2 entrar.
+1. ✅ Feito em 07/12: o WIP foi commitado e enviado como `origin/feature/ai` (`ad68771` = `<WIP>`, base `6425366`). Em outra máquina: `git fetch origin`.
+2. A sessão `note-setup #N` da AI-1 nasce da main atual (worktree do app). A branch `feature/ai` fica no remoto até a AI-2 entrar.
+3. O worktree antigo do Avell (`note-setup-worktrees\ai`) só pode ser apagado depois que a AI-2 entrar.
 
 **Onda 1: AI-1 (1 executor, worktree `ai-v2`)**
 1. Arquivos só novos: `git checkout <WIP> -- <arquivo>` para cada novo da lista 3.1.

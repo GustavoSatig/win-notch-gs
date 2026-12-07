@@ -3,7 +3,7 @@
 Projeto para deixar o notebook do Gustavo redondo: notch de dados, touchpad, controle pelo celular, performance e (depois) taskbar.
 O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.0** → `NOTCH2.md`. O histórico do que já foi feito fica em `LOG.md`.
 
-> **Não está no Avell A65 do Gustavo?** (ex.: ThinkPad do trabalho) Siga só o `notch2/INSTALAR.md`: instala o Notch 2.0 sem admin e sem mexer no sistema. As fases do `PLAN.md` e a seção "A máquina" abaixo são do Avell; não rode elas em outra máquina.
+> **Não está no Avell A65 do Gustavo?** (ex.: ThinkPad do trabalho) Siga só o `notch2/INSTALAR.md`: instala o Notch 2.0 sem admin e sem mexer no sistema. As fases do `PLAN.md` e a seção "A máquina" abaixo são do Avell; não rode elas em outra máquina. Desenvolver o Notch 2.0 (fases do `NOTCH2.md`) pode em qualquer máquina: no ThinkPad o repo fica em `C:\dev\win-notch-gs` (Lenovo, sem Avell, sem NVIDIA, Smart App Control desligado).
 
 ## A máquina
 - **Avell A65 ION** (chassi Uniwill) — i9-12900HX, RTX 4060 Laptop, Intel UHD, 32 GB RAM, SSD 512 GB (~110 GB livres)
@@ -48,10 +48,10 @@ O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.
 - `Get-NetAdapter` trava por minutos nesta máquina (Hyper-V): no host, usar `System.Net.NetworkInformation.NetworkInterface`
 - PowerShell 5.1: `[math]::Max(0, 0.196)` devolve **0** (escolhe a versão de inteiros). Com fração, usar `0.0`
 - `powershell.exe` (5.1) aberto a partir do pwsh 7 herda o `PSModulePath` do 7 e não carrega os módulos dele (ex.: `Get-ExecutionPolicy`). O `Notch.cmd` limpa a variável antes de chamar
-- Arquivos do repo são **CRLF**: troca de texto por script (`node -e` com `\n`, `sed`) pode não achar nada e **falhar calada**. Usar o Edit tool ou trocar `\n` por `\r\n` e conferir se trocou
+- Fim de linha: o repo guarda tudo em **LF** (sem `.gitattributes`). No Avell (`core.autocrlf=true`) o working tree é **CRLF**; no ThinkPad (`input`) é LF. Siga o fim de linha que o arquivo já tem e nunca converta um arquivo inteiro. Troca de texto por script (`node -e` com `\n`, `sed`) num arquivo CRLF pode não achar nada e **falhar calada**: usar o Edit tool, ou conferir com `git ls-files --eol` e ver se trocou mesmo
 - Dock: app da Store pode não dar AUMID à janela (ex.: Claude Desktop) → casa pelo pacote no caminho `WindowsApps\<Nome>_…__<editor>`. App que abre a janela por processo auxiliar (Steam/`steamwebhelper.exe`) → casa pelo `.exe` do processo pai
 - Claude Desktop (aba Code) roda **local** e dispara os hooks (`entrada=claude-desktop`); só a status line não roda. A VM é só do Cowork. O limite de uso vem do cache `~/.claude.json` → `cachedUsageUtilization` (chave interna, só leitura, sem token). Nunca ler `Claude-Data...config.json` (tem token)
-- Orquestração multiagente: plano das fases AA–AJ e ponto de retomada ficam no cérebro (`projetos/notch-plano-aa-aj.md`, `sessoes/2026-12-05-notch-retomada.md`). Não começar fase que o Gustavo não pediu na hora
+- Orquestração multiagente: ver a seção "Orquestração" abaixo. Não começar fase que o Gustavo não pediu na hora
 - `projeto` da sessão do Claude = pasta onde o Claude Code foi aberto (`CLAUDE_PROJECT_DIR`, igual ao título da janela do VS Code, que o foco procura); `titulo` = `ai-title`/`custom-title` do fim do transcript
 - O hook de permissão **não pode** usar o estado da sessão para saber se já foi respondido: o `PreToolUse` (async) grava "trabalhando" depois. Usa o marcador `claude\<sessao>.passo`. Log dos pedidos: `%LOCALAPPDATA%\gustavo-notch\hook.log`.
 
@@ -67,11 +67,16 @@ O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.
 
 ## Orquestração (padrão das sessões neste projeto)
 - A sessão principal é a **orquestradora** (Opus 5.5, esforço alto): conversa com o Gustavo, pensa e decide junto, mas não implementa fase grande sozinha.
-- **Planejar/pensar** = agente `planejador` (`.claude/agents/planejador.md`: Opus, esforço alto, só lê).
-- **Executar** = agente `executor` (`.claude/agents/executor.md`: Sonnet, esforço alto), um por fase, cada um num worktree `C:\Projetos\Pessoal\note-setup-worktrees\<fase>` (branch `feature/<fase>`, criado na mão com `git worktree add`; o `isolation` não funciona aqui).
-- O orquestrador junta (patch do worktree → `git apply -3` na main), builda, testa no notch real, atualiza `LOG.md` e `NOTCH2.md`, pede o teste ao Gustavo, commita e dá push. Ajuste pequeno (poucas linhas) o orquestrador faz direto.
-- **Nunca começar uma fase que o Gustavo não pediu agora**, mesmo que esteja no plano.
-- Plano das fases AA–AJ e ponto de retomada: cérebro, `projetos/notch-plano-aa-aj.md` e `sessoes/2026-12-05-notch-retomada.md`.
+- **Planejar/pensar** = agente `planejador` (`.claude/agents/planejador.md`: Opus, esforço alto, só lê), como subagente da orquestradora. Plano aprovado vai para `docs/planos/`.
+- **Executar** = uma **sessão** por fase (aba Code do Claude Desktop, `start_session`), com as regras do `.claude/agents/executor.md` no pedido.
+  - Nome: **`note-setup #N`**, em sequência e sem pular número (#1 foi a AJ). A orquestradora diz no chat qual fase cada #N pegou.
+  - Worktree e branch: o app cria (`.claude/worktrees/<nome>`, branch `claude/<nome>`). Caminho e branch vêm no resultado da sessão; o executor só mexe lá.
+  - Modelo: **Sonnet** (esforço alto) para fase de plano fechado e mecânica (AJ, AI, Modos 2B e 3, Neko, Estilo); **Opus** para fase com incógnita técnica (Linux L1, Modos 2A, investigação de bug).
+  - Sessões que mexem nos mesmos arquivos rodam uma de cada vez; o que toca `notch2\host` é uma por vez.
+- O orquestrador junta (no worktree `git add -A && git diff --cached --binary > x.patch`; na main `git apply -3`), builda, testa no notch real, atualiza `LOG.md` e `NOTCH2.md`, pede o teste ao Gustavo e **commita local, um commit por fase**. Ajuste pequeno (poucas linhas) o orquestrador faz direto.
+- **Commit e push:** este repo tem autor local `Gustavo Satig <83300910+GustavoSatig@users.noreply.github.com>` (no ThinkPad o global é o e-mail da Systêxtil e o `gh` está na conta do trabalho). **Sem push** até o Gustavo conectar a conta pessoal do GitHub.
+- **Nunca começar uma fase que o Gustavo não pediu agora**, mesmo que esteja no plano. Roteiro e perguntas pendentes: `NOTCH2.md` › "Roteiro e perguntas pendentes".
+- Plano das fases AA–AJ e ponto de retomada antigos: cérebro (só no Avell), `projetos/notch-plano-aa-aj.md` e `sessoes/2026-12-05-notch-retomada.md`.
 
 ## Como executar
 Siga `PLAN.md` fase por fase, na ordem. Antes de cada fase, mostre o que vai fazer e espere o ok.

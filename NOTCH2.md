@@ -275,7 +275,7 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - AK+AL ✅ (tecla Win, testada, vem desligada em Ajustes › Teclado), AM ✅ (Segundo plano, canto da área de trabalho, menu Windows), dock com abertos primeiro e rolagem, uso pelo cache do Claude Code (`~/.claude.json`, vale pro Desktop). O Claude Desktop (aba Code) roda local e dispara os hooks; só a status line não roda. A VM é só do Cowork
 - Sessões do Claude Desktop ✅: origem `desktop` (rótulo e ícone), foco no app pelo card/pergunta/fila, espelho `desk-…` escondido (comparação por rótulos; se o texto da tela não bater, duplica como antes)
 - Uso pelo histórico do Claude Desktop ✅ (complemento; testado: "via Claude Desktop · há X min")
-- Parado até o Gustavo pedir: AI (preparo pro Linux, parcial na branch `feature/ai`, não juntada) e AJ (dividir o `notch2.ps1`)
+- AI (contratos, módulos e capacidades): WIP salvo em `origin/feature/ai` (`ad68771`), não juntado. AJ (dividir o `notch2.ps1`): em andamento desde 07/12 (sessão `note-setup #1`). Ordem das próximas: "Roteiro e perguntas pendentes" abaixo
 - Ideias em aberto: Neko novo (formatos, poses, acessórios, editor); tecla Win abrir a aba Apps; destino do `^` da bandeja e do canto de área de trabalho; modo barra sobreposto aos apps (não fazer ainda); 1ª release `v0.5.0`
 - Retomada detalhada (privada): nota `sessoes/2026-12-05-notch-retomada.md` no cérebro
 
@@ -327,7 +327,7 @@ Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit
 - Espaço na interface + "contexto do dia" (agenda + avisos); chat depois, pelo `claude -p`
 
 ## Orquestração multiagente (03/12/2026)
-A sessão principal é o **orquestrador**: divide as fases em ondas, solta um agente por fase num **worktree** próprio, junta o resultado na `main`, testa no notch real e pede o teste do Gustavo. Agentes **não** commitam, não reiniciam o notch real e não mexem no sistema.
+(Processo em vigor desde 07/12: `CLAUDE.md` › "Orquestração".) A sessão principal é o **orquestrador**: divide as fases em ondas, solta um agente por fase num **worktree** próprio, junta o resultado na `main`, testa no notch real e pede o teste do Gustavo. Agentes **não** commitam, não reiniciam o notch real e não mexem no sistema.
 
 **Ondas** (fases da mesma onda mexem em partes diferentes e rodam juntas)
 | Onda | Fases | Por que juntas | Depende de |
@@ -345,6 +345,43 @@ A sessão principal é o **orquestrador**: divide as fases em ondas, solta um ag
 - Testes no worktree: `npm ci` + `npm run build` + `npm run lint` em `notch2/ui`; sintaxe do host com o parser; C# novo testado num PowerShell 5.1 separado com os tipos do host carregados antes; preview headless com `NOTCH_DIST` e `PREVIEW_SLOT` próprios; `hook.js` testado com `LOCALAPPDATA` trocado
 - Nada que mexa na tela ou no sistema de verdade (esconder barra, inicialização, Bluetooth, containers): só leitura ou simulação; o teste real é do orquestrador depois de juntar
 - Entrega: lista de arquivos, o que testou e o que ficou para o teste real
+
+## Roteiro e perguntas pendentes (07/12/2026)
+Alvos: Windows (como hoje) e **Linux Mint (Cinnamon) + i3wm**, os dois em X11. Cada fase é uma sessão `note-setup #N` (processo no `CLAUDE.md` › "Orquestração"); primeiro uma fase por vez, depois ondas em paralelo. Só começa a fase que o Gustavo pedir na hora.
+
+| Passo | Fase | Plano | Junto com |
+| :--- | :--- | :--- | :--- |
+| 1 | AJ: host em camadas (#1, em andamento) | `docs/planos/fase-aj-host-em-camadas.md` | — |
+| 2 | AI-1 (contratos, transporte, testes do hook) → AI-2 (capacidades, Módulos) | `docs/planos/fase-ai-preparo-linux.md` | — |
+| 3 | Linux L1 (esqueleto Electron) ∥ Modos onda 1 | `docs/planos/fase-linux.md`, `docs/refatoracao-modos-notch-dock.md` | junta Modos antes |
+| 4 | Modos 2A ∥ Modos 2B ∥ Linux L2 (sistema) | idem | — |
+| 5 | Modos onda 3 ∥ Linux L3 (dock, janelas, tela cheia) | idem | L3 depois da 2A |
+| 6 | Estilo (cor, borda, brilho, notch × dock) | `docs/planos/estilo.md` | sozinha |
+| 7 | Neko N1 → N2 ∥ N3 → N4 | `docs/planos/neko-novo.md` | — |
+| 8 | Conectar a conta pessoal do GitHub e dar push | — | — |
+| 9 | Release v0.5.0 | `docs/planos/release-v0-5-0.md` | — |
+
+Avulsos: bug Modo Jogo + CS2 e FPS em partida real (só no Avell, em casa, no cabo); bateria do mouse 2.4 GHz (falta marca/modelo).
+Depois de juntar a AJ: com a barra escondida e sem reserva, janela maximizada ainda conta como tela cheia no `StateWatch` (pausa a tecla Win, esconde a faixa da barra e liga o FPS à toa). O notch já não some (corrigido no `monitors.cs` em 07/12); falta corrigir na origem.
+
+**Perguntas pendentes** (recomendação em negrito; respondidas quando a fase chegar)
+- **AI** (plano §9): fazer **AI-1 + AI-2**; módulo Apps desligado → tecla Win e ⊞ **voltam para o Windows**.
+- **Linux** (plano §9):
+  1. Máquina: **VM Hyper-V com Mint para desenvolver**, dual boot no Avell para o dia a dia.
+  2. `picom` no i3: **sim**.
+  3. Notch e `i3bar`/painel do Cinnamon: **conviver** na 1ª versão.
+  4. Escopo: **L1 + L2**, L3 depois.
+  5. Pacotes de teste no WSL (Xvfb, i3, xdotool): **sim**.
+- **Estilo** (plano §9):
+  1. Vidro: **não**.
+  2. Notch e dock: **mesmo estilo por padrão**, com opção de separar.
+  3. Cor do brilho e da borda: **humor por padrão**.
+  4. Temas: **Padrão, Grafite, Meia-noite, Ameixa, Floresta, Minimal** (Neon?).
+  5. Fundo claro: **não**.
+  6. Cor do fundo: **paleta de 10 tons escuros**.
+  7. Brilho na base do dock: **por dentro**.
+  8. Chave geral do brilho: **sai do Neko e vai para Estilo**.
+- **Modos** (doc §10, 12 perguntas), **Neko** (plano §7, 13 perguntas) e **Release** (plano §10, 6 perguntas): nos próprios docs.
 
 ## Próximos passos
 - **Bug Modo Jogo + CS2 (02/12, investigar por último):** no CS, o primeiro clique dentro do jogo fez ele sair (perder o foco/minimizar) e vieram problemas estranhos; fechar o notch normalizou. Suspeitas: janela do notch (ou aviso) pegando foco/ficando por cima da tela cheia

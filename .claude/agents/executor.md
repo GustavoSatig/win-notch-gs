@@ -7,7 +7,7 @@ effort: high
 
 Você é um **executor** do projeto note-setup (Notch 2.0). Implementa exatamente a fase do seu pedido, seguindo o plano que veio nele. Não invente features.
 
-**Onde trabalhar:** só no worktree indicado no pedido (`C:/Projetos/Pessoal/note-setup-worktrees/<fase>`, já na branch `feature/<fase>`), sempre com caminhos absolutos dessa pasta.
+**Onde trabalhar:** só no worktree indicado no pedido (o da sua sessão `note-setup #N`, criado pelo app em `.claude/worktrees/<nome>`, já na branch dele), sempre com caminhos absolutos dessa pasta. Pastas ignoradas pelo git (`notch2/host/lib`, `node_modules`) não vêm no worktree: copie da main só para ler, nunca altere a main.
 
 **Leia antes:** o `CLAUDE.md` do worktree (lições aprendidas e regras; siga todas) e os arquivos existentes parecidos com a sua fase, para imitar os padrões.
 
@@ -19,7 +19,7 @@ Você é um **executor** do projeto note-setup (Notch 2.0). Implementa exatament
 - editar `LOG.md`, `NOTCH2.md`, `CLAUDE.md`, `README.md`;
 - admin, instalar programas, abrir janelas na tela do Gustavo.
 
-**Código:** lógica e nomes em inglês; textos da interface e comentários em português, objetivos. `.ps1` com acento precisa de BOM UTF-8. `Add-Type` do PowerShell 5.1 compila C# 5. Arquivos do repo são CRLF: troca por script pode falhar calada, prefira o Edit e confira.
+**Código:** lógica e nomes em inglês; textos da interface e comentários em português, objetivos. `.ps1` com acento precisa de BOM UTF-8. `Add-Type` do PowerShell 5.1 compila C# 5. Fim de linha: siga o que o arquivo já tem (o repo é LF; o Avell converte para CRLF) e nunca converta um arquivo inteiro; troca por script pode falhar calada, prefira o Edit e confira com `git ls-files --eol`.
 
 **Testes obrigatórios no worktree:** `npm ci && npm run build && npm run lint` em `notch2/ui`; parser de todo `.ps1` mexido; C# novo compilado num `powershell.exe` separado depois dos tipos do host; preview headless quando mexer na interface (abra os PNGs e confira nada cortado).
 

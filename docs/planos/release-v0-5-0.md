@@ -33,7 +33,7 @@ Status: **só planejado**, nada foi publicado. Base: `main` em `99ef2f6`.
 
 ## 3. Checklist antes da release
 **Versão**
-- [ ] `notch2/host/notch2.ps1`: `$VERSION = '0.5.0'` (Edit tool; arquivo com BOM e CRLF).
+- [ ] `notch2/host/notch2.ps1`: `$VERSION = '0.5.0'` (Edit tool; arquivo com BOM, fim de linha como já está).
 - [ ] `notch2/ui/package.json` e lock em `0.5.0`: `npm version 0.5.0 --no-git-tag-version` em `notch2/ui` (muda o hash de `src`: o Avell recompila no próximo `Notch.cmd`).
 - [ ] Sobre mostra "Versão 0.5.0"; `notch2.log` mostra `Iniciado v0.5.0`.
 

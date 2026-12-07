@@ -1,6 +1,6 @@
 # Refatoração dos modos: Notch e Dock
 
-> Especificação para implementar sem o histórico das sessões. Repositório: `C:\Projetos\Pessoal\note-setup` (Notch 2.0, pasta `notch2/`). Antes de qualquer código, leia o `CLAUDE.md` (máquina, lições e regras) e o `NOTCH2.md`. Base: `main` em `99ef2f6` (tudo commitado). Status: **só planejado**; nada foi implementado.
+> Especificação para implementar sem o histórico das sessões. Repositório: `note-setup` (Avell: `C:\Projetos\Pessoal\note-setup`; ThinkPad: `C:\dev\win-notch-gs`), Notch 2.0 na pasta `notch2/`. Antes de qualquer código, leia o `CLAUDE.md` (máquina, lições e regras) e o `NOTCH2.md`. Base: `main` em `99ef2f6` (tudo commitado). Status: **só planejado**; nada foi implementado.
 
 ## 1. Resumo e glossário
 
@@ -266,7 +266,7 @@ Aceite: no dock, painel, menus e avisos aparecem em cima do dock e o dock contin
 
 ### Testes que o executor roda sozinho (no worktree)
 - `cd notch2/ui && npm ci && npm run build && npm run lint`.
-- Sintaxe de todo `.ps1` mexido com `[System.Management.Automation.Language.Parser]::ParseFile`, 0 erros; `.ps1` com acento em **UTF-8 com BOM**; arquivos em **CRLF** (troca de texto por script pode falhar calada; usar o Edit).
+- Sintaxe de todo `.ps1` mexido com `[System.Management.Automation.Language.Parser]::ParseFile`, 0 erros; `.ps1` com acento em **UTF-8 com BOM**; fim de linha igual ao que o arquivo já tem (repo em LF, Avell em CRLF; troca de texto por script pode falhar calada; usar o Edit).
 - Onda 1: script num `powershell.exe` 5.1 carregando só `settings-extra.ps1`: tabela de migração (config antiga com posição barra + `dock.apps`; barra sem `dock.apps`; `onde: "sempre"`; dinâmico; config vazia; lixo nos valores); ida e volta pt ↔ UI; `Get-DockReservePx` por dot-source de `dock.ps1` com stubs (`$DATA` temporário, `function Write-NotchLog {}`, `function Send-ToUi {}`).
 - Onda 2A: `region.cs` compilado num `powershell.exe` separado **depois** dos tipos do host (`apps.cs`, `taskbar.cs`, `dock.cs`, `monitors.cs`…); conferir a união com `GetRgnBox`.
 - **Preview headless (Edge + CDP com host simulado):** copiar uma base de preview para o scratchpad (nunca editar o original), perfil do Edge próprio, rodar com `NOTCH_DIST=<worktree>/notch2/ui/dist PREVIEW_SLOT=<23..26> node preview-<onda>.mjs <saida> <cenas>`; `window.__sent` guarda o que a UI manda; recriar se a pasta temporária sumiu (servidor HTTP do `dist`, `msedge --headless=new --remote-debugging-port`, `window.chrome.webview` falso injetado com `Page.addScriptToEvaluateOnNewDocument`, mensagens do host por `window.__host(msg)`, viewport de 1000×440 com escala 1,5). A pergunta 12 decide levar o `preview.mjs` para o repositório.
@@ -292,7 +292,7 @@ Aceite: no dock, painel, menus e avisos aparecem em cima do dock e o dock contin
 - **Barra do Windows:** `esconderBarra` continua booleano por causa do vigia; se o host cair, o vigia reabre e o próximo início devolve a barra (`barra.json`).
 - **SAC:** `region.cs` compila em memória (`Add-Type`), como os outros; nada de DLL nova.
 - **PowerShell 5.1:** C# 5 (sem `?.`, `$""`, `out var`); variáveis não diferenciam maiúsculas (constantes globais em MAIÚSCULAS, locais com outro nome); `[math]::Max(0, 0.2)` devolve 0 (usar `0.0`); `.ps1` com BOM.
-- **Arquivos CRLF:** troca por script pode falhar calada.
+- **Fim de linha:** repo em LF, working tree do Avell em CRLF; troca por script pode falhar calada.
 - **Migração:** errar a detecção da posição barra joga o Gustavo no topo sem dock; o teste da tabela de migração é obrigatório antes do real.
 - **Tecla Win:** o contrato `shellOpen` não muda; não mexer no `winkey.ps1`.
 - **Anti-cheat/tela cheia:** nada novo por cima do jogo; a janela continua sumindo inteira em tela cheia.

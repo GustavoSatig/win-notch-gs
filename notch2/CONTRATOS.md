@@ -5,7 +5,7 @@ Os tipos de verdade estão em `ui/src/contracts/`: `messages.ts` (ponte) e `file
 
 **Regra para não envelhecer:** mensagem nova ou arquivo novo = tipo em `contracts/` **e** linha neste documento, no mesmo commit. O compilador força o tipo; só a revisão força este texto.
 
-Sumário: 1. Transporte · 2. Mensagens · 3. Arquivos · 4. Pasta de dados · 5. Configuração pt ↔ en · 6. Capacidades · 7. Módulos · 8. Como seria no Linux
+Sumário: 1. Transporte · 2. Mensagens · 3. Arquivos · 4. Pasta de dados · 5. Configuração pt ↔ en · 6. Capacidades · 7. Módulos · 8. Host Linux
 
 ---
 
@@ -280,30 +280,79 @@ Ordem no host (importa): no `ready` a interface recebe `hello`, depois `winKeySt
 
 Um host novo (Linux) implementa os mesmos 10 módulos com o que tiver (MPRIS no lugar de mídia, `.desktop` no lugar do Iniciar etc.); o que não tiver deve responder `false` na capacidade correspondente, não esconder o módulo por conta própria.
 
-## 8. Como seria no Linux
+## 8. Host Linux (Electron, i3 em X11)
 
-Só planejamento: nada disto está implementado. A ideia é um host novo que fala o mesmo contrato de mensagens e arquivos; a interface não muda. A tabela abaixo é o rascunho da AI (pensado para Tauri e Wayland); o plano vigente do host Linux é `docs/planos/fase-linux.md` (Electron, Mint e i3 em X11) e reescreve esta seção quando for feito. Linux real é mais difícil do que a tabela sugere: o GNOME não implementa `wlr-layer-shell`, o Wayland não deixa capturar tecla global nem listar janelas sem o IPC do compositor, o WebKitGTK desenha diferente do Chromium e FACEIT e Gamers Club não rodam no Linux.
+Implementado na fase Linux L1 em `notch2/linux/` (plano: `docs/planos/fase-linux.md`). Roda a mesma `ui/dist` numa janela do Electron e fala o mesmo contrato de mensagens e arquivos; a interface só ganhou o adaptador de transporte `electron`. Alvo: Linux Mint com **i3** (X11); o Cinnamon abre a janela, mas não é critério de aceite. Wayland não é suportado (o `notch.sh` força `--ozone-platform=x11`). Instalação e uso: `notch2/linux/LEIAME.md`.
 
-| Parte | No Windows hoje | No Linux |
+O que é L1 (esqueleto) e o que fica para depois: L1 entrega janela, foco, capacidades, `config.json`, Claude Code (sessões, pedidos de permissão, resposta, som, foco no VS Code) e os ajustes. Mídia, volume, brilho, rede, Bluetooth, apps, fila (`queue`), uso (`usageStatus`) e agenda são L2: o host ignora essas mensagens (uma linha no log por tipo) e a interface mostra os cartões vazios ou com valores de exemplo.
+
+### 8.1 Transporte `electron`
+
+| Transporte | Quando | Enviar (UI -> host) | Receber (host -> UI) |
+| :--- | :--- | :--- | :--- |
+| `electron` | `window.notchHost` existe (host Linux) | `window.notchHost.send(obj)` -> `ipcRenderer.send('notch:ui', obj)` | `window.notchHost.subscribe(fn)`; o host manda por `webContents.send('notch:host', obj)` |
+
+- A ponte é só o `preload.js` (`contextIsolation`, `sandbox`, sem `nodeIntegration`). Mensagem = objeto JSON com `type` (mesmas regras da seção 1).
+- A página é servida pelo protocolo próprio `notch://app/` (lê `ui/dist`; variável `NOTCH_DIST` troca a pasta). O host só aceita mensagem vinda de uma página `notch://app/` (ou do Vite, com `--dev`). Navegação e `window.open` para fora são bloqueados; pedido de permissão do navegador é negado.
+- Mensagens tratadas (U->H): `ready`, `bounds`, `ping`, `stats`, `panel`, `keyboard`, `permission`, `focus`, `sound`, `notchConfig`, `notchConfigSave`, `maintenance` (`about`, `restart`, `openLog`, `openData`) e `quit`. Outras são ignoradas.
+- No `ready` o host manda: `hello`, `capabilities`, `notchConfig`, `placement`, `screens` e o estado do `claude`.
+- `bounds` aceita, além de `x, y, w, h` (px de CSS), a lista opcional `rects: { x, y, w, h }[]`: se vier, ela substitui o retângulo único (várias áreas clicáveis). A interface de hoje ainda não manda `rects`.
+
+### 8.2 Janela, foco e área clicável
+
+| Parte | Windows | Linux (i3) |
 | :--- | :--- | :--- |
-| Janela e área clicável | WPF + WebView2; `SetWindowRgn` recorta a janela ao retângulo do `bounds` | janela com layer-shell (wlr-layer-shell); a **região de entrada** (input region) é o retângulo do `bounds`; fora dele o clique passa para a janela de baixo |
-| Reservar espaço (barra) | AppBar (`SHAppBarMessage`) | **zona exclusiva** do layer-shell |
-| Esconder a barra do sistema | AppBar da barra do Windows | não existe como função do notch; capacidade `taskbar` = falso |
-| Mídia | SMTC (GlobalSystemMediaTransportControls) | MPRIS (D-Bus `org.mpris.MediaPlayer2.*`) |
-| Som (volume, dispositivos, por app) | Core Audio | PipeWire, via `wpctl` ou a API do PipeWire |
-| Rede e Wi-Fi | wlanapi e `NetworkInterface` | NetworkManager por D-Bus |
-| Bluetooth | rádio e pareados do Windows | BlueZ por D-Bus |
-| Janelas e dock | `EnumWindows`, foco por API do Windows | IPC do compositor (Hyprland `hyprctl`, Sway `swaymsg`); sem compositor suportado, capacidade `dock` = falso |
-| Apps do Iniciar | pastas do Menu Iniciar | arquivos `.desktop` |
-| Modo Jogo, FPS | scripts e eventos ETW | `gamemode` e, se der, MangoHud; senão `gameMode` e `fps` = falso |
-| Brilho | WMI/DDC | `brightnessctl` ou o D-Bus do logind |
-| Docker | `docker.exe` | `docker` (mesma CLI) |
-| Pasta de dados | `%LOCALAPPDATA%\gustavo-notch` | `$XDG_STATE_HOME/gustavo-notch` (`dataDir()`) |
-| Início com o sistema | atalho em `shell:startup` | arquivo `.desktop` em `~/.config/autostart` ou unidade do systemd de usuário |
-| Tecla Win (captura) | gancho de teclado global (`winkey.cs`) | sem captura global no Wayland; no X11 seria `XGrabKey` ou um `bindsym` do i3 chamando o notch; sem isso, capacidade `winKey` = falso |
-| Bandeja | `NotifyIconSettings` do registro e processos (`tray.cs`) | StatusNotifierItem por D-Bus; sem ele, capacidade `tray` = falso |
-| Claude Desktop (aba Code e perguntas) | UI Automation da janela do app | sem o app instalado, capacidade `claudeDesktop` = falso |
-| Anti-cheat de terceiros (detecção) | processos de anti-cheat de jogos competitivos do Windows | não existem: o notch não precisa tratar |
-| Claude Code | hooks e status line via Node | idêntico (o hook e a status line já funcionam em qualquer sistema pelo `dataDir()`) |
+| Janela | WPF + WebView2, `NOACTIVATE` | `BrowserWindow` sem moldura, 900×420 DIPs × zoom (P 0,85 / M 1 / G 1,15), `type: 'notification'`; WM_CLASS `notch-linux` |
+| Posição | topo da tela principal | topo central da tela **principal** (`screen.getPrimaryDisplay().bounds`, não a área de trabalho): o notch fica **por cima da polybar/i3bar**. `config.json` › `linux.offsetY` desce o notch (veja 8.4) |
+| Área clicável | `SetWindowRgn` | `win.setShape(retângulos)` (extensão SHAPE do X); fora dos retângulos o clique cai na janela de baixo (a barra continua clicável) |
+| Todas as áreas de trabalho | janela do shell | i3: `sticky enable`, `border none`, `move absolute position X Y` por IPC (`[id=<xid>]`); outros WMs: `type: 'dock'` + `setVisibleOnAllWorkspaces` |
+| Foco | `NOACTIVATE` nunca pega foco | `WM_HINTS.input = False`. O i3 foca a janela clicada mesmo assim (o Chromium não anuncia `WM_TAKE_FOCUS`), então há uma **guarda**: se `_NET_ACTIVE_WINDOW` virar o notch fora do modo teclado, o host devolve o foco à última janela ativa (ClientMessage com origem 2) |
+| Modo teclado (`keyboard`) | tira o `NOACTIVATE` e foca | liga `input = True` e ativa a janela; ao desligar volta o foco para a janela de antes |
+| Mouse saiu | evento do WebView2 | com o painel aberto o host confere o cursor a cada 150 ms e manda `pointer { inside: false }` (o SHAPE esconde a saída do mouse do Chromium) |
+| Tela cheia | o notch some | ainda não trata (L2) |
 
-O host novo só precisa: (1) implementar o transporte do host novo (seção 1; `lib/transport.ts` já separa o resto do código dele), (2) mandar `capabilities` com `platform: "linux"` e `false` para o que não existir, (3) ler e escrever os arquivos da seção 3 na pasta de `dataDir()`.
+Sem compositor (picom desligado) a janela é **opaca**: sem transparência, o brilho do notch e os cantos viram preto. O host detecta o compositor pelo dono da seleção `_NET_WM_CM_S0` e, sem ele: fundo preto, injeta `opaque.css` (esconde `.notch-glow`) e recorta o SHAPE em degraus seguindo o notch (margem do brilho 30 px, ombro 10 px, cantos de raio 16; constantes de `ui/src/components/notch.tsx`). Com compositor (ex.: `picom`), a janela é transparente e o recorte é o retângulo do `bounds`. Para o picom não pôr sombra na janela: `shadow-exclude = "class_g = 'notch-linux'"` e `fade-exclude` igual.
+
+### 8.3 Capacidades e `placement`
+
+`capabilities` com `platform: "linux"`, `shell: "electron"`, `hostVersion` (o do `package.json` do host) e, em L1, **todas as chaves falsas** exceto `gpu` (verdadeiro se `nvidia-smi` está no `PATH`): `avell`, `fps`, `claudeDesktop`, `taskbar`, `appBar`, `startup`, `background`, `winKey`, `tray`, `docker`, `wifiJoin`, `perMonitorDpi`, `bluetooth`, `dock`, `gameMode`. `claudeDesktop: false` só esconde o módulo do Claude Desktop (UI Automation); sessões que chegam pelo hook com `origem: desktop` aparecem normalmente.
+
+`placement` é fixo e no formato que a interface lê hoje (`Placement` em `ui/src/lib/settings.ts`): `{ dx: 0, floating: false, up: false, dragging: false, moved: false, layout: 'notch', edgeGap: 30 }`. O notch não arrasta nem reserva espaço no Linux.
+
+Limitação conhecida: a interface ainda mostra controles que só existem no Windows mesmo com a capacidade falsa (Wi-Fi, Bluetooth, Modo Jogo, Modo Avell, "Segundo plano" e a aba Teclado com a tecla Win, textos "do Windows", "WebView2" na tela Sobre). Esconder isso é da fase de capacidades e módulos (AI-2), não do host.
+
+### 8.4 `config.json` no Linux
+
+O arquivo fica na pasta de dados (seção 4: `$XDG_STATE_HOME/gustavo-notch` ou `~/.local/state/gustavo-notch`; `NOTCH_DATA_DIR` vence). Duas chaves de topo, as duas tolerantes a valor inválido (volta ao padrão):
+
+| Chave | Quem escreve | Conteúdo |
+| :--- | :--- | :--- |
+| `notch` | a interface (`notchConfigSave`) | os ajustes em inglês, guardados e devolvidos como vieram (no máximo 64 KB). O host só lê `size` (tamanho P/M/G) e `modules.claude` (liga o batimento do Claude). A conversão pt ↔ en da seção 5 é do host do Windows; no Linux não há conversão |
+| `linux` | só o usuário, à mão | `{ "gpu": "auto" \| "off", "offsetY": número }` |
+
+- `linux.offsetY`: inteiro entre -100 e 400, padrão **0**. Soma ao topo da tela principal, para quem usa uma barra no topo e quer o notch abaixo dela (ou acima, com valor negativo). Vale só para o host Linux; o padrão 0 deixa o notch por cima da barra.
+- `linux.gpu`: `"off"` chama `app.disableHardwareAcceleration()` (para driver de vídeo com problema). Padrão `"auto"`.
+- Mudar o arquivo à mão exige reabrir o notch (`notch.sh --reabrir`).
+
+### 8.5 Claude Code, pasta de dados e instância
+
+- O host faz o papel do `notch2.ps1` para o hook: lê `claude/<sessao>.json` (sessões, no máximo 6 h) e `claude/pedidos/` (pedidos de permissão, no máximo 15 min) com `fs.watch` + releitura a cada 15 s, e grava a resposta atomicamente em `claude/respostas/<id>.json` (`permitir`, `negar`, `terminal`, `responder`). O batimento é o arquivo `notch2.vivo`, tocado a cada 5 s; o hook só faz pergunta ao notch se ele estiver com menos de 15 s. Ao fechar, o host apaga o `notch2.vivo`.
+- Foco no projeto (`focus`): lista as janelas por `_NET_CLIENT_LIST` e ativa a do **VS Code** cujo título contém o nome do projeto (mesma regra do Windows). Sem VS Code aberto, nada acontece.
+- Som: `paplay`/`pw-play` com os sons do freedesktop, se existirem; sem eles, silêncio.
+- Uma instância por vez (`requestSingleInstanceLock`). `notch.sh --reabrir` pede para a instância aberta se reiniciar (ou a encerra à força depois de 15 s) e abre a nova; é o que o atalho do menu de aplicativos usa. O pid fica em `notch-linux.pid` e o log em `notch-linux.log` (rotação em 1 MB), na pasta de dados.
+
+### 8.6 O que o Linux ainda não faz (planejado)
+
+| Parte | No Windows hoje | Plano para o Linux |
+| :--- | :--- | :--- |
+| Mídia | SMTC | MPRIS (D-Bus) |
+| Som, rede, Bluetooth, brilho | Core Audio, wlanapi, rádio do Windows, WMI | `wpctl`/PipeWire, NetworkManager, BlueZ, `brightnessctl` |
+| Apps | pastas do Menu Iniciar | arquivos `.desktop` |
+| Dock e janelas | `EnumWindows` | `_NET_CLIENT_LIST` / IPC do i3 (L3, fora do escopo atual) |
+| Modo Jogo, FPS | scripts e ETW | `gamemode`, MangoHud, se der |
+| Tecla Win | gancho global | `bindsym` do i3 chamando o notch; sem isso `winKey` = falso |
+| Bandeja | `NotifyIconSettings` | StatusNotifierItem |
+| Anti-cheat | FACEIT, Gamers Club | não existem no Linux: o notch não trata |
+| Início com o sistema | atalho em `shell:startup` | `~/.config/autostart/gustavo-notch.desktop` (já feito pelo `instalar.sh`) ou `exec` no config do i3 |
+
+Para escrever **outro** host (ex.: Tauri, Wayland com layer-shell): (1) implementar o transporte (seção 1), (2) mandar `capabilities` com `false` para o que não existir, (3) ler e escrever os arquivos da seção 3 na pasta de `dataDir()`. Wayland não deixa capturar tecla global nem listar janelas sem o IPC do compositor, e o GNOME não implementa `wlr-layer-shell`.

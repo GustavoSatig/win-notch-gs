@@ -1,0 +1,20 @@
+{
+  "name": "notch-linux",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Host Linux (Electron) do Notch 2.0: abre a mesma interface de notch2/ui/dist",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron --ozone-platform=x11 .",
+    "check": "tsc -p tsconfig.json",
+    "test": "node --test \"testes/*.test.js\""
+  },
+  "dependencies": {
+    "x11": "4.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "electron": "45.6.1",
+    "typescript": "6.0.3"
+  }
+}

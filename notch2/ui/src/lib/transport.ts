@@ -1,10 +1,10 @@
 import type { HostMessage, UiMessage } from '../contracts/messages'
 
 // Transporte da ponte: o canal por onde a interface troca mensagens JSON com o host.
-// Hoje só existe o WebView2 (host PowerShell no Windows). O `none` cobre o navegador (npm run dev, preview headless sem host).
+// Hoje há o WebView2 (host PowerShell no Windows) e o Electron (host Linux, notch2/linux). O `none` cobre o navegador (npm run dev, preview headless sem host).
 // O resto do código fala só com lib/bridge.ts (send e onHostMessage) e não sabe qual transporte está por baixo.
 export interface Transport {
-  kind: 'webview2' | 'tauri' | 'none'
+  kind: 'webview2' | 'electron' | 'tauri' | 'none'
   /** interface -> host */
   send(message: UiMessage): void
   /** host -> interface; devolve a função que cancela a assinatura */
@@ -30,6 +30,21 @@ function webview2(webview: WebViewBridge): Transport {
   }
 }
 
+// Electron (host Linux, notch2/linux): o preload expõe window.notchHost com send(objeto) e subscribe(ouvinte) -> cancelar.
+// O host entrega objetos (não texto JSON) pelo canal 'notch:host' do ipcRenderer.
+interface ElectronBridge {
+  send(message: unknown): void
+  subscribe(listener: (message: unknown) => void): () => void
+}
+
+function electron(bridge: ElectronBridge): Transport {
+  return {
+    kind: 'electron',
+    send: (message) => bridge.send(message),
+    subscribe: (listener) => bridge.subscribe((message) => listener(message as HostMessage)),
+  }
+}
+
 // Sem host: manda para o console (só no modo dev) e nunca recebe nada
 const none: Transport = {
   kind: 'none',
@@ -50,5 +65,7 @@ const none: Transport = {
 export function detectTransport(): Transport {
   const webview = (window as unknown as { chrome?: { webview?: WebViewBridge } }).chrome?.webview
   if (webview) return webview2(webview)
+  const notchHost = (window as unknown as { notchHost?: ElectronBridge }).notchHost
+  if (notchHost) return electron(notchHost)
   return none
 }

@@ -1,0 +1,3 @@
+/* Sem compositor (i3 sem picom) a janela é opaca: tira o brilho e a sombra que sairiam em volta do notch (sairiam como retângulo preto) */
+.notch-glow { display: none !important; }
+html, body, #root { background: #000 !important; }

@@ -22,7 +22,7 @@ export type CapabilityMap = Partial<Record<Capability, boolean>>
 
 export interface Capabilities {
   platform: 'windows' | 'linux' | 'macos'
-  shell: 'wpf-webview2' | 'tauri'
+  shell: 'wpf-webview2' | 'electron' | 'tauri'
   hostVersion: string
   caps: CapabilityMap
 }

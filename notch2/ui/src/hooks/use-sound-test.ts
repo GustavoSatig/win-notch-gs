@@ -5,7 +5,8 @@ import { TONE_MS, type MicTestState } from '../lib/sound'
 export type ToneSide = 'left' | 'right' | null
 
 // Teste de som: abre o microfone enquanto o painel de teste está na tela e fecha ao sair
-export function useSoundTest() {
+// withMic = false: só o tom (host sem teste de microfone, como o do Linux)
+export function useSoundTest(withMic = true) {
   const [mic, setMic] = useState<MicTestState | null>(null)
   const [tone, setTone] = useState<ToneSide>(null)
   const timers = useRef<number[]>([])
@@ -18,13 +19,13 @@ export function useSoundTest() {
     [],
   )
   useEffect(() => {
-    send({ type: 'micTest', on: true })
+    if (withMic) send({ type: 'micTest', on: true })
     const pending = timers.current
     return () => {
-      send({ type: 'micTest', on: false })
+      if (withMic) send({ type: 'micTest', on: false })
       pending.forEach((t) => window.clearTimeout(t))
     }
-  }, [])
+  }, [withMic])
 
   const restartMic = useCallback(() => send({ type: 'micTest', on: true }), [])
 

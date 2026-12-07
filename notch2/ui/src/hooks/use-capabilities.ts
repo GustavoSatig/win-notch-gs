@@ -20,6 +20,16 @@ export function useCapabilities(): Capabilities {
   return capabilities
 }
 
+/** Sistema do host (lê o contexto) */
+export function usePlatform(): Capabilities['platform'] {
+  return useContext(CapabilitiesContext).platform
+}
+
+/** Nome das configurações do sistema para textos: "do Windows" ou "do sistema" */
+export function useSystemName(): string {
+  return usePlatform() === 'windows' ? 'do Windows' : 'do sistema'
+}
+
 /** Este recurso existe neste host? (lê o contexto) */
 export function useCan(capability: Capability): boolean {
   return can(useContext(CapabilitiesContext), capability)

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Bluetooth, BluetoothOff, ChevronLeft, ExternalLink, Gamepad2, Headphones, Keyboard, LoaderCircle, Mouse, Smartphone } from 'lucide-react'
 import { Switch } from './option-row'
 import { useBluetooth } from '../hooks/use-bluetooth'
+import { useSystemName } from '../hooks/use-capabilities'
 import { BT_KIND_LABEL, btBatteryColor, sortBluetooth, type BluetoothDevice, type BluetoothKind } from '../lib/bluetooth'
 import { LOW_BATTERY } from '../lib/accessories'
 import type { DeviceActions } from './device-panel'
@@ -23,6 +24,7 @@ interface BluetoothViewProps {
 // Tela "Bluetooth": aparelhos pareados (conectados primeiro) com tipo e bateria; fone conecta/desconecta com um clique
 export function BluetoothView({ actions, onBack }: BluetoothViewProps) {
   const { state, link, setRadio } = useBluetooth()
+  const sys = useSystemName()
   const radioOn = Boolean(state?.radio.on)
   const devices = state ? sortBluetooth(state.devices) : []
   const connected = devices.filter((d) => d.connected).length
@@ -57,7 +59,7 @@ export function BluetoothView({ actions, onBack }: BluetoothViewProps) {
         <button
           type="button"
           onClick={() => actions.launch('bluetooth')}
-          title="Abrir Bluetooth nas Configurações do Windows (parear aparelho novo)"
+          title={`Abrir Bluetooth nas Configurações ${sys} (parear aparelho novo)`}
           className="flex h-6 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-semibold text-white/55 transition hover:bg-white/10 hover:text-white"
         >
           Configurações
@@ -91,7 +93,7 @@ export function BluetoothView({ actions, onBack }: BluetoothViewProps) {
               </div>
             )}
             {devices.length === 0 ? (
-              <p className="px-1.5 py-1 text-[11.5px] text-white/40">Nenhum aparelho pareado. Pareie pelas Configurações do Windows.</p>
+              <p className="px-1.5 py-1 text-[11.5px] text-white/40">Nenhum aparelho pareado. Pareie pelas Configurações {sys}.</p>
             ) : (
               <div className="notch-scroll -mr-1.5 grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-x-3 gap-y-0.5 overflow-y-auto pr-1.5">
                 {devices.map((d) => (
@@ -114,11 +116,12 @@ export function BluetoothView({ actions, onBack }: BluetoothViewProps) {
 // Aparelho: o card inteiro conecta/desconecta (fone) ou abre as Configurações (os outros: o Windows não deixa sem admin)
 function DeviceRow({ device: d, radioOn, onClick }: { device: BluetoothDevice; radioOn: boolean; onClick: () => void }) {
   const busy = d.busy !== null
+  const sys = useSystemName()
   const action = d.canConnect ? (d.connected ? 'Desconectar' : 'Conectar') : 'Configurações'
   const detail = [BT_KIND_LABEL[d.kind], d.connected ? 'conectado' : 'desconectado', d.le ? 'LE' : null].filter(Boolean).join(' · ')
   const title = d.canConnect
     ? `${d.name}: clique para ${d.connected ? 'desconectar' : 'conectar'}`
-    : `${d.name}: conectar e desconectar ${BT_KIND_LABEL[d.kind].toLowerCase()} só pelas Configurações do Windows`
+    : `${d.name}: conectar e desconectar ${BT_KIND_LABEL[d.kind].toLowerCase()} só pelas Configurações ${sys}`
   return (
     <button
       type="button"

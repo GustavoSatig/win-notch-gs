@@ -10,6 +10,7 @@
     "test": "node --test \"testes/*.test.js\""
   },
   "dependencies": {
+    "@particle/dbus-next": "0.11.4",
     "x11": "4.4.0"
   },
   "devDependencies": {

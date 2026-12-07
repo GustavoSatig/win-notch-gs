@@ -2,7 +2,9 @@
 
 Mesma interface do Windows (`notch2/ui/dist`) numa janela do Electron, no topo da tela principal. Alvo: Linux Mint com **i3** em X11. Contrato: `notch2/CONTRATOS.md` seção 8. Plano: `docs/planos/fase-linux.md`.
 
-**Fase L1 (esqueleto):** janela, foco, `config.json`, Claude Code (sessões, pedidos de permissão, resposta, som, foco no VS Code) e os ajustes. Mídia, volume, brilho, rede, Bluetooth, apps e fila ainda não existem (L2); a interface mostra cartões vazios e ainda tem controles de Windows (Wi-Fi, Bluetooth, Modo Jogo, Modo Avell, aba Teclado).
+**Fase L1 (esqueleto):** janela, foco, `config.json`, Claude Code (sessões, pedidos de permissão, resposta, som, foco no VS Code) e os ajustes.
+
+**Fase L2 (sistema e Claude completo):** mídia (MPRIS: Spotify, navegador, VLC…), aba Note (volume, brilho, Wi-Fi, Bluetooth, bateria, CPU/RAM/GPU, acessórios), telas de Som, Rede (entrar em rede com senha) e Bluetooth (conectar e desconectar), atalhos (configurações, monitor do sistema, print, bloquear), fila do Claude, limite de uso e agentes. Fora do Linux: Agenda, Docker, Modo Jogo, Modo Avell, layout de teclado e teste de microfone.
 
 ## Instalar (sem root)
 
@@ -53,7 +55,29 @@ Ajustes (engrenagem do notch) salvam na hora. Dados e log: `~/.local/state/gusta
 2. Clicar na polybar fora do notch funciona (o clique atravessa a janela).
 3. Clicar no notch **não rouba o foco** do terminal/editor (a digitação continua onde estava).
 4. Num projeto aberto no VS Code, rodar o Claude Code: o notch mostra a sessão; pedir uma permissão mostra o cartão e o Permitir/Negar chega ao Claude.
-5. Se algo falhar: `tail -f ~/.local/state/gustavo-notch/notch-linux.log` (a primeira linha diz o WM e se achou compositor).
+5. Tocar algo no Spotify ou no navegador: aparece no Agora, com capa; pausar e pular pelo notch funcionam.
+6. Aba Note: volume, mudo e brilho mudam de verdade; bateria e CPU/RAM aparecem. Tela de Som troca a saída (fone ↔ alto-falante).
+7. Tela de Rede: lista as redes por perto; entrar numa rede nova com senha (senha errada mostra o erro e não deixa conexão sobrando). Tela de Bluetooth: conectar e desconectar o fone.
+8. Se algo falhar: `tail -f ~/.local/state/gustavo-notch/notch-linux.log` (a primeira linha diz o WM e se achou compositor; a segunda, a ferramenta de som, a placa de brilho e a GPU).
+
+### Do que cada parte precisa
+
+Tudo pelo D-Bus ou por programa que o Mint já tem; nada roda como root.
+
+| Parte | Usa | Se faltar |
+| :--- | :--- | :--- |
+| Mídia | MPRIS no D-Bus da sessão (`playerctld` é ignorado para não duplicar) | cartão vazio |
+| Volume, saídas, apps | `pactl` (PipeWire/Pulse); sem ele, `wpctl` | volume some |
+| Brilho | `/sys/class/backlight` + logind `SetBrightness`; sem logind, `brightnessctl` | brilho some (desktop/monitor externo) |
+| Wi-Fi e cabo | NetworkManager (D-Bus do sistema); ping pelo `ping` | Rede vazia |
+| Bluetooth | BlueZ (D-Bus do sistema); rádio travado: `rfkill unblock bluetooth` | Bluetooth some |
+| Bateria e acessórios | UPower | bateria some |
+| GPU NVIDIA | `nvidia-smi` (só com a placa acordada: não acorda a GPU dormindo) | GPU some |
+| Bloquear | i3: `i3lock -c 000000`; senão `loginctl lock-session` | |
+| Print | `gnome-screenshot -i`, `flameshot gui` ou `xfce4-screenshooter` | |
+| Uso do Claude | `~/.claude.json` (só `cachedUsageUtilization`) e a status line (`notch/claude/instalar-statusline.js`, pelo botão dos Ajustes) | uso some |
+
+Com o notch fechado nada é consultado em ciclo: mídia, Bluetooth, fila, uso e agentes chegam por sinal do D-Bus ou por mudança de arquivo. Volume, rede e o resto da aba Note só são lidos com o painel aberto (o item CPU/RAM do notch fechado, se ligado nos Ajustes, lê a cada 3 s).
 
 ## Desenvolver
 
@@ -64,6 +88,8 @@ npm run check   # tsc (checkJs)
 npm test        # node --test, sem Electron
 ```
 
-No Windows dá para rodar `check` e `test` sem baixar o Electron: `ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci`. Os testes cobrem as partes puras (geometria, config, hooks do WM, quadros do i3, Claude); a janela de verdade só roda no X11.
+No Windows dá para rodar `check` e `test` sem baixar o Electron: `ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci`. Os testes cobrem as partes puras (geometria, config, hooks do WM, quadros do i3, Claude, mídia, som, rede, Bluetooth, fila, uso, agentes) com um D-Bus em memória (`testes/fakes/memory-bus.js`); a janela de verdade só roda no X11.
 
-Arquivos: `main.js` (roteador e ciclo de vida), `window.js` (janela, foco, recorte), `geometry.js`, `wm/` (X11 e i3), `claude.js`, `settings.js`, `capabilities.js`, `focus.js`, `sound.js`, `preload.js`, `opaque.css`, `tools/spike-janela.js` (teste manual da janela).
+Teste com D-Bus de verdade sem mexer no sistema (ex.: WSL): um `dbus-daemon --session` e outro com `testes/fakes/barramento.conf` (exporte `DBUS_SYSTEM_BUS_ADDRESS`), e neles `testes/fakes/mpris-falso.js <capa.png>` e `testes/fakes/sistema-falso.js` (NetworkManager, UPower, BlueZ e logind falsos). `testes/fakes/pactl` faz o papel do `pactl` (ponha a pasta no `PATH`). Variáveis só de teste: `NOTCH_BACKLIGHT_DIR` (pasta no lugar de `/sys/class/backlight`), `NOTCH_CLAUDE_JSON` e `NOTCH_CLAUDE_SETTINGS` (no lugar de `~/.claude.json` e `~/.claude/settings.json`), `NOTCH_FAKE_AUDIO` (estado do `pactl` falso).
+
+Arquivos: `main.js` (roteador e ciclo de vida), `window.js` (janela, foco, recorte), `geometry.js`, `wm/` (X11 e i3), `claude.js`, `settings.js`, `capabilities.js`, `focus.js`, `sound.js`, `preload.js`, `opaque.css`, `dbus.js` (D-Bus), `media.js` (MPRIS), `audio.js` (pactl/wpctl), `brightness.js`, `system.js` (CPU, RAM, GPU, bateria, acessórios), `network.js` (NetworkManager), `bluetooth.js` (BlueZ), `launch.js` (atalhos), `device.js` (aba Note), `queue.js` (fila), `usage.js` (limite de uso), `agents.js`, `tools/spike-janela.js` (teste manual da janela).

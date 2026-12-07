@@ -21,6 +21,7 @@ import {
 import { Switch } from './option-row'
 import { WifiJoinForm } from './wifi-join-form'
 import { useNetwork } from '../hooks/use-network'
+import { useSystemName } from '../hooks/use-capabilities'
 import { cableMaxSpeed, formatSpeed, joinErrorText, pingColor, SECURITY_LABEL, type NearbyNetwork, type NetworkState } from '../lib/network'
 import type { DeviceActions } from './device-panel'
 
@@ -36,6 +37,7 @@ type WifiMode = { kind: 'list' } | { kind: 'join'; ssid: string } | { kind: 'hid
 
 // Tela "Rede": cabo, Wi-Fi, Tailscale e ping à esquerda; redes Wi-Fi (buscar, entrar com senha, oculta, esquecer) à direita
 export function NetworkView({ actions, onBack, onTyping }: NetworkViewProps) {
+  const sys = useSystemName()
   const { state, connecting, connect, scanning, scan, join, forget, joinResult, clearJoinResult } = useNetwork()
   const [pickedMode, setMode] = useState<WifiMode>({ kind: 'list' })
   const toList = () => {
@@ -96,8 +98,8 @@ export function NetworkView({ actions, onBack, onTyping }: NetworkViewProps) {
                     <EyeOff size={11} />
                     Oculta
                   </HeaderButton>
-                  <HeaderButton title="Abrir a lista de redes do Windows (rede corporativa e outros casos)" onClick={() => actions.launch('wifi')}>
-                    Windows
+                  <HeaderButton title={`Abrir a lista de redes ${sys} (rede corporativa e outros casos)`} onClick={() => actions.launch('wifi')}>
+                    {sys === 'do Windows' ? 'Windows' : 'Sistema'}
                     <ExternalLink size={11} />
                   </HeaderButton>
                 </span>
@@ -325,6 +327,7 @@ function WifiList({
   onForget: (ssid: string) => void
   onOpenWindows: () => void
 }) {
+  const sys = useSystemName()
   const [confirming, setConfirming] = useState<string | null>(null)
   useEffect(() => {
     if (!confirming) return
@@ -351,7 +354,7 @@ function WifiList({
             ? `Conectar em ${n.ssid}`
             : newAndConnectable
               ? `${n.ssid}: rede nova (${n.security ? SECURITY_LABEL[n.security] : ''}), abre o formulário`
-              : `${n.ssid}: precisa da lista do Windows`
+              : `${n.ssid}: precisa da lista ${sys}`
         return (
           <div key={n.ssid} className={`group flex items-center rounded-xl transition ${isCurrent ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]'}`}>
             <button

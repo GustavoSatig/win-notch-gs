@@ -7,7 +7,7 @@ export default function scenes(ctx) {
   // O que o host Linux L1 manda em `capabilities` (igual a notch2/linux/capabilities.js; gpu depende do nvidia-smi: aqui, sem GPU Nvidia)
   const LINUX_CAPS = {
     type: 'capabilities', platform: 'linux', shell: 'electron', hostVersion: '0.1.0',
-    caps: { avell: false, fps: false, claudeDesktop: false, taskbar: false, appBar: false, startup: false, background: false, winKey: false, tray: false, docker: false, wifiJoin: false, perMonitorDpi: false, bluetooth: false, dock: false, gameMode: false, gpu: false },
+    caps: { avell: false, fps: false, claudeDesktop: false, taskbar: false, appBar: false, startup: false, background: false, winKey: false, tray: false, docker: false, wifiJoin: true, perMonitorDpi: false, bluetooth: true, dock: false, gameMode: false, gpu: false },
   }
   // placement fixo do host Linux (notch2/linux/placement.js)
   const LINUX_PLACEMENT = { type: 'placement', dx: 0, floating: false, up: false, dragging: false, moved: false, bar: false, edgeGap: 30 }
@@ -20,8 +20,8 @@ export default function scenes(ctx) {
     await sleep(500)
   }
 
-  // Texto visível do notch que fala de coisa do Windows (lista, não conserta)
-  const WIN_WORDS = /windows|avell|modo jogo|\bfps\b|tecla win|\bwin\b|segundo plano|iniciar|bandeja|barra de tarefas|docker|bluetooth|wi-?fi|powershell|webview/i
+  // Texto visível do notch que fala de coisa do Windows (lista, não conserta). Wi-Fi e Bluetooth existem no Linux desde a L2
+  const WIN_WORDS = /windows|avell|modo jogo|\bfps\b|tecla win|\bwin\b|segundo plano|iniciar|bandeja|barra de tarefas|docker|powershell|webview/i
   async function windowsLeaks(view) {
     const found = await evaluate(`(() => {
       const re = ${WIN_WORDS.toString()};

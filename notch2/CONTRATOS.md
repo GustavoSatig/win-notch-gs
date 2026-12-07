@@ -282,9 +282,9 @@ Um host novo (Linux) implementa os mesmos 10 módulos com o que tiver (MPRIS no 
 
 ## 8. Host Linux (Electron, i3 em X11)
 
-Implementado na fase Linux L1 em `notch2/linux/` (plano: `docs/planos/fase-linux.md`). Roda a mesma `ui/dist` numa janela do Electron e fala o mesmo contrato de mensagens e arquivos; a interface só ganhou o adaptador de transporte `electron`. Alvo: Linux Mint com **i3** (X11); o Cinnamon abre a janela, mas não é critério de aceite. Wayland não é suportado (o `notch.sh` força `--ozone-platform=x11`). Instalação e uso: `notch2/linux/LEIAME.md`.
+Implementado nas fases Linux L1 e L2 em `notch2/linux/` (plano: `docs/planos/fase-linux.md`). Roda a mesma `ui/dist` numa janela do Electron e fala o mesmo contrato de mensagens e arquivos; a interface só ganhou o adaptador de transporte `electron`. Alvo: Linux Mint com **i3** (X11); o Cinnamon abre a janela, mas não é critério de aceite. Wayland não é suportado (o `notch.sh` força `--ozone-platform=x11`). Instalação e uso: `notch2/linux/LEIAME.md`.
 
-O que é L1 (esqueleto) e o que fica para depois: L1 entrega janela, foco, capacidades, `config.json`, Claude Code (sessões, pedidos de permissão, resposta, som, foco no VS Code) e os ajustes. Mídia, volume, brilho, rede, Bluetooth, apps, fila (`queue`), uso (`usageStatus`) e agenda são L2: o host ignora essas mensagens (uma linha no log por tipo) e a interface mostra os cartões vazios ou com valores de exemplo.
+O que já existe: L1 (esqueleto) entrega janela, foco, capacidades, `config.json`, Claude Code (sessões, pedidos de permissão, resposta, som, foco no VS Code) e os ajustes. L2 entrega mídia, aba Note (volume, brilho, Wi-Fi, Bluetooth, CPU/RAM/GPU, bateria, acessórios, atalhos), as telas de Som, Rede e Bluetooth, fila (`queue`), uso (`usage`) e agentes (8.6). Apps, dock, tela cheia e Modo Jogo são L3; agenda, Docker, bandeja e layout de teclado ficam fora: o host ignora essas mensagens (uma linha no log por tipo).
 
 ### 8.1 Transporte `electron`
 
@@ -294,8 +294,9 @@ O que é L1 (esqueleto) e o que fica para depois: L1 entrega janela, foco, capac
 
 - A ponte é só o `preload.js` (`contextIsolation`, `sandbox`, sem `nodeIntegration`). Mensagem = objeto JSON com `type` (mesmas regras da seção 1).
 - A página é servida pelo protocolo próprio `notch://app/` (lê `ui/dist`; variável `NOTCH_DIST` troca a pasta). O host só aceita mensagem vinda de uma página `notch://app/` (ou do Vite, com `--dev`). Navegação e `window.open` para fora são bloqueados; pedido de permissão do navegador é negado.
-- Mensagens tratadas (U->H): `ready`, `bounds`, `ping`, `stats`, `panel`, `keyboard`, `permission`, `focus`, `sound`, `notchConfig`, `notchConfigSave`, `maintenance` (`about`, `restart`, `openLog`, `openData`) e `quit`. Outras são ignoradas.
-- No `ready` o host manda: `hello`, `capabilities`, `notchConfig`, `placement`, `screens` e o estado do `claude`.
+- Mensagens tratadas (U->H): `ready`, `bounds`, `ping`, `stats`, `panel`, `keyboard`, `permission`, `focus`, `sound`, `notchConfig`, `notchConfigSave`, `maintenance` (`about`, `restart`, `openLog`, `openData`) e `quit` (L1); `media`, `mediaFocus`, `deviceWatch`, `brightness`, `volume`, `mute`, `radio`, `launch`, `audioWatch`, `audioDefault`, `audioApp`, `micMute`, `soundTest`, `netWatch`, `wifiScan`, `wifiJoin`, `wifiForget`, `wifiConnect`, `btWatch`, `btLink`, `battery`, `queueAdd`, `queuePaste`, `queueTarget`, `queueRemove`, `queueUp`, `queueUse`, `usageStatus` e `usageInstall` (L2). Outras são ignoradas.
+- No `ready` o host manda: `hello`, `capabilities`, `notchConfig`, `placement`, `screens`, o estado do `claude` e, conforme os módulos ligados, `media`, `queue`, `usage`, `agents` e `accessories`.
+- Módulo desligado nos Ajustes (`notch.modules.<id> = false`): o host para a fonte (sem sinal, sem leitura) e ignora as mensagens dele: `media` (mídia), `accessories` (`battery`, `btWatch`, `btLink`), `queue` (fila; também desliga com `claude`), `usage` e `agents`.
 - `bounds` aceita, além de `x, y, w, h` (px de CSS), a lista opcional `rects: { x, y, w, h }[]`: se vier, ela substitui o retângulo único (várias áreas clicáveis). A interface de hoje ainda não manda `rects`.
 
 ### 8.2 Janela, foco e área clicável
@@ -309,17 +310,17 @@ O que é L1 (esqueleto) e o que fica para depois: L1 entrega janela, foco, capac
 | Foco | `NOACTIVATE` nunca pega foco | `WM_HINTS.input = False`. O i3 foca a janela clicada mesmo assim (o Chromium não anuncia `WM_TAKE_FOCUS`), então há uma **guarda**: se `_NET_ACTIVE_WINDOW` virar o notch fora do modo teclado, o host devolve o foco à última janela ativa (ClientMessage com origem 2) |
 | Modo teclado (`keyboard`) | tira o `NOACTIVATE` e foca | liga `input = True` e ativa a janela; ao desligar volta o foco para a janela de antes |
 | Mouse saiu | evento do WebView2 | com o painel aberto o host confere o cursor a cada 150 ms e manda `pointer { inside: false }` (o SHAPE esconde a saída do mouse do Chromium) |
-| Tela cheia | o notch some | ainda não trata (L2) |
+| Tela cheia | o notch some | ainda não trata (L3) |
 
 Sem compositor (picom desligado) a janela é **opaca**: sem transparência, o brilho do notch e os cantos viram preto. O host detecta o compositor pelo dono da seleção `_NET_WM_CM_S0` e, sem ele: fundo preto, injeta `opaque.css` (esconde `.notch-glow`) e recorta o SHAPE em degraus seguindo o notch (margem do brilho 30 px, ombro 10 px, cantos de raio 16; constantes de `ui/src/components/notch.tsx`). Com compositor (ex.: `picom`), a janela é transparente e o recorte é o retângulo do `bounds`. Para o picom não pôr sombra na janela: `shadow-exclude = "class_g = 'notch-linux'"` e `fade-exclude` igual.
 
 ### 8.3 Capacidades e `placement`
 
-`capabilities` com `platform: "linux"`, `shell: "electron"`, `hostVersion` (o do `package.json` do host) e, em L1, **todas as chaves falsas** exceto `gpu` (verdadeiro se `nvidia-smi` está no `PATH`): `avell`, `fps`, `claudeDesktop`, `taskbar`, `appBar`, `startup`, `background`, `winKey`, `tray`, `docker`, `wifiJoin`, `perMonitorDpi`, `bluetooth`, `dock`, `gameMode`. `claudeDesktop: false` só esconde o módulo do Claude Desktop (UI Automation); sessões que chegam pelo hook com `origem: desktop` aparecem normalmente.
+`capabilities` com `platform: "linux"`, `shell: "electron"`, `hostVersion` (o do `package.json` do host) e as chaves: verdadeiras `bluetooth` e `wifiJoin` (L2) e `gpu` (se `nvidia-smi` está no `PATH`); falsas `avell`, `fps`, `claudeDesktop`, `taskbar`, `appBar`, `startup`, `background`, `winKey`, `tray`, `docker`, `perMonitorDpi`, `dock`, `gameMode`. `claudeDesktop: false` só esconde o módulo do Claude Desktop (UI Automation); sessões que chegam pelo hook com `origem: desktop` aparecem normalmente.
 
 `placement` é fixo e no formato que a interface lê hoje (`Placement` em `ui/src/lib/settings.ts`): `{ dx: 0, floating: false, up: false, dragging: false, moved: false, layout: 'notch', edgeGap: 30 }`. O notch não arrasta nem reserva espaço no Linux.
 
-Limitação conhecida: a interface ainda mostra controles que só existem no Windows mesmo com a capacidade falsa (Wi-Fi, Bluetooth, Modo Jogo, Modo Avell, "Segundo plano" e a aba Teclado com a tecla Win, textos "do Windows", "WebView2" na tela Sobre). Esconder isso é da fase de capacidades e módulos (AI-2), não do host.
+Limitação conhecida: a interface ainda mostra controles que só existem no Windows mesmo com a capacidade falsa (Modo Avell, "Segundo plano", a aba Teclado com a tecla Win, textos "do Windows", "WebView2" na tela Sobre) e, na aba Note do Linux, a linha "Energia" (`powerMode: null`), o chip de layout de teclado (`keyboard: null`), o botão "Testar som e microfone" (o host só toca o teste de som; microfone não existe no Linux) e os links "Windows"/"Configurações do Windows" das telas de Rede e Bluetooth (no Linux abrem `nm-connection-editor` e `blueman-manager`). Esconder isso é da interface, não do host.
 
 ### 8.4 `config.json` no Linux
 
@@ -327,7 +328,7 @@ O arquivo fica na pasta de dados (seção 4: `$XDG_STATE_HOME/gustavo-notch` ou 
 
 | Chave | Quem escreve | Conteúdo |
 | :--- | :--- | :--- |
-| `notch` | a interface (`notchConfigSave`) | os ajustes em inglês, guardados e devolvidos como vieram (no máximo 64 KB). O host só lê `size` (tamanho P/M/G) e `modules.claude` (liga o batimento do Claude). A conversão pt ↔ en da seção 5 é do host do Windows; no Linux não há conversão |
+| `notch` | a interface (`notchConfigSave`) | os ajustes em inglês, guardados e devolvidos como vieram (no máximo 64 KB). O host só lê `size` (tamanho P/M/G), `modules.*` (o que liga cada fonte; `modules.claude` também liga o batimento do Claude), `closed.system` (CPU/RAM no notch fechado) e `autoQueue` (despacho automático da fila). A conversão pt ↔ en da seção 5 é do host do Windows; no Linux não há conversão |
 | `linux` | só o usuário, à mão | `{ "gpu": "auto" \| "off", "offsetY": número }` |
 
 - `linux.offsetY`: inteiro entre -100 e 400, padrão **0**. Soma ao topo da tela principal, para quem usa uma barra no topo e quer o notch abaixo dela (ou acima, com valor negativo). Vale só para o host Linux; o padrão 0 deixa o notch por cima da barra.
@@ -341,17 +342,41 @@ O arquivo fica na pasta de dados (seção 4: `$XDG_STATE_HOME/gustavo-notch` ou 
 - Som: `paplay`/`pw-play` com os sons do freedesktop, se existirem; sem eles, silêncio.
 - Uma instância por vez (`requestSingleInstanceLock`). `notch.sh --reabrir` pede para a instância aberta se reiniciar (ou a encerra à força depois de 15 s) e abre a nova; é o que o atalho do menu de aplicativos usa. O pid fica em `notch-linux.pid` e o log em `notch-linux.log` (rotação em 1 MB), na pasta de dados.
 
-### 8.6 O que o Linux ainda não faz (planejado)
+### 8.6 Sistema, mídia e Claude completo (L2)
+
+Mesmos formatos de mensagem do Windows (`ui/src/lib/media.ts`, `device.ts`, `sound.ts`, `network.ts`, `bluetooth.ts`, `contracts/messages.ts`). Tudo pelo D-Bus (`@particle/dbus-next`, JS puro; o barramento de sistema respeita `DBUS_SYSTEM_BUS_ADDRESS`) ou por programa sem root.
+
+| Parte | Fonte no Linux | Quando lê |
+| :--- | :--- | :--- |
+| Mídia (`media`, `image`) | MPRIS no barramento da sessão (`org.mpris.MediaPlayer2.*`, menos `playerctld`); até 3 players, o que toca primeiro. Capa `file://` lida direto, `https://` baixada (5 s, 2 MB) e mandada uma vez por `image` (chave `cover:<id>\|<título>\|<artista>`); sem capa: `icon: null`. `mediaFocus` usa `Raise` do MPRIS, senão ativa a janela pelo `WM_CLASS` | `NameOwnerChanged`, `PropertiesChanged` e `Seeked`; posição a cada 1,5 s só com o painel aberto |
+| Volume, saídas, apps (`controls`, `audio`) | `pactl -f json` (`list sinks\|sources\|sink-inputs`, `set-*`); sem `pactl`, `wpctl` (`status`, `get-volume`, `set-*`) | `pactl subscribe` só com `audioWatch` (com `wpctl`, releitura a cada 1,5 s); `soundTest` toca os sons do freedesktop; teste de microfone não existe |
+| Brilho | `/sys/class/backlight/<placa>` (firmware > platform > raw); grava pelo logind `SetBrightness` em `/org/freedesktop/login1/session/auto`, senão `brightnessctl`. Sem placa: `null` | com `deviceWatch` (a cada 2 s) |
+| CPU, RAM, GPU, bateria (`stats`, `controls`) | `/proc/stat` (diferença), `/proc/meminfo` (`MemAvailable`), UPower `DisplayDevice` + `OnBattery`; `nvidia-smi` só se a placa não estiver `suspended` em `runtime_status` | com `deviceWatch`; `closed.system` liga a leitura de CPU/RAM a cada 3 s com o notch fechado |
+| Acessórios (`accessories`) | UPower `EnumerateDevices` (mouse, teclado, fone, controle) | a cada 2 min e no `battery` |
+| Wi-Fi e cabo (`controls`, `network`) | NetworkManager: `GetDevices`, `WirelessEnabled`, ponto de acesso ativo, `Wired.Speed`, `RequestScan`, `ActivateConnection` (rede salva), `AddAndActivateConnection` (senha; WPA2 ou WPA3 conforme o AP; oculta), `Delete` (`wifiForget`). Entrar espera a conexão ativar por até 15 s; falhou, apaga só a conexão que criou. A senha não vai para log nem mensagem. Ping pelo `ping`; Tailscale pela interface `tailscale0` | com `netWatch` (a cada 3 s; listas a cada 5 leituras); `scanError` sempre `null` |
+| Bluetooth (`controls`, `bluetooth`) | BlueZ: `Adapter1.Powered` (rádio travado: `rfkill unblock bluetooth` e tenta de novo), `Device1` pareados, `Battery1.Percentage` (só conectado), `Connect`/`Disconnect` em qualquer tipo (`canConnect: true`); id `bt:<mac em minúsculas>` | sinais do BlueZ só com `btWatch` |
+| Atalhos (`launch`) | lista fixa por WM em `launch.js` (Configurações, monitor do sistema, print, bloquear; Wi-Fi e Bluetooth abrem `nm-connection-editor`/`blueman-manager`). Programa ausente só gera log | no clique |
+| Fila (`queue`) | `fila.json` e o protocolo `.proximo`/`.perguntando`/`.enviado` da seção 3, portado de `queue-dispatch.ps1`; `.proximo` gravado sem sobrescrever um existente; `.perguntando` parado há 150 s é apagado | `fs.watch` na pasta `claude/` (sessões e `.enviado`); o `fila.json` só o host grava |
+| Uso (`usage`) | `~/.claude.json` › `cachedUsageUtilization` (varredura do texto, só essa chave; nunca o resto do arquivo) junto com o `uso/claude.json` mais novo; `usageInstall` roda `notch/claude/instalar-statusline.js` com o Node do `PATH` (senão o do Electron) | `fs.watch` (1 s de espera) |
+| Agentes (`agents`) | `agentes/<sessao>/*.json` do hook (12 sessões, 40 agentes cada, 64 KB por arquivo; limpa os de mais de 6 h) | `fs.watch` recursivo (400 ms de espera) |
+
+`controls` no Linux manda `gameMode: { on: false, busy: false }`, `avell: null`, `powerMode: null` e `keyboard: null`.
+
+Com o notch fechado (e `closed.system` desligado) nada roda em ciclo além do batimento do Claude: medido no WSL (Xvfb + i3, serviços falsos), 0,5 a 0,6% de um núcleo somando todos os processos do Electron, sem nenhuma chamada ao `pactl` nem processo filho sobrando.
+
+Variáveis só de teste: `NOTCH_BACKLIGHT_DIR`, `NOTCH_CLAUDE_JSON`, `NOTCH_CLAUDE_SETTINGS`. Serviços falsos em `notch2/linux/testes/fakes/` (veja o `LEIAME.md`).
+
+### 8.7 O que o Linux ainda não faz (planejado)
 
 | Parte | No Windows hoje | Plano para o Linux |
 | :--- | :--- | :--- |
-| Mídia | SMTC | MPRIS (D-Bus) |
-| Som, rede, Bluetooth, brilho | Core Audio, wlanapi, rádio do Windows, WMI | `wpctl`/PipeWire, NetworkManager, BlueZ, `brightnessctl` |
-| Apps | pastas do Menu Iniciar | arquivos `.desktop` |
-| Dock e janelas | `EnumWindows` | `_NET_CLIENT_LIST` / IPC do i3 (L3, fora do escopo atual) |
-| Modo Jogo, FPS | scripts e ETW | `gamemode`, MangoHud, se der |
+| Apps | pastas do Menu Iniciar | arquivos `.desktop` (L3) |
+| Dock e janelas | `EnumWindows` | `_NET_CLIENT_LIST` / IPC do i3 (L3) |
+| Tela cheia | o notch some | `_NET_WM_STATE` da janela ativa (L3) |
+| Modo Jogo, FPS | scripts e ETW | só o arquivo `modo-jogo.ativo` (L3); FPS não |
 | Tecla Win | gancho global | `bindsym` do i3 chamando o notch; sem isso `winKey` = falso |
 | Bandeja | `NotifyIconSettings` | StatusNotifierItem |
+| Agenda, Docker, layout de teclado | Graph/ICS, Docker Desktop, `HKL` | fora do escopo atual |
 | Anti-cheat | FACEIT, Gamers Club | não existem no Linux: o notch não trata |
 | Início com o sistema | atalho em `shell:startup` | `~/.config/autostart/gustavo-notch.desktop` (já feito pelo `instalar.sh`) ou `exec` no config do i3 |
 

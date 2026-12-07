@@ -3,6 +3,7 @@ import { AppWindow, AudioLines, Check, ChevronLeft, Headphones, LoaderCircle, Mi
 import { Slider } from './slider'
 import { SoundTest } from './sound-test'
 import { useSound } from '../hooks/use-sound'
+import { usePlatform } from '../hooks/use-capabilities'
 import { deviceKind, splitDeviceName, type AudioApp, type AudioDevice, type DeviceKind } from '../lib/sound'
 import type { DeviceControls } from '../lib/device'
 import type { DeviceActions } from './device-panel'
@@ -25,6 +26,8 @@ interface SoundViewProps {
 export function SoundView({ controls, actions, images, onBack }: SoundViewProps) {
   const { state, setDefault, setApp, setMicMute } = useSound()
   const [testing, setTesting] = useState(false)
+  // O host do Linux não tem teste de microfone: o teste fica só com o tom
+  const withMic = usePlatform() === 'windows'
   const volume = controls?.volume ?? null
   const VolumeIcon = controls?.muted ? VolumeX : volume !== null && volume < 50 ? Volume1 : Volume2
   const micMuted = Boolean(state?.mic?.muted)
@@ -44,13 +47,13 @@ export function SoundView({ controls, actions, images, onBack }: SoundViewProps)
         <button
           type="button"
           onClick={() => setTesting(!testing)}
-          title="Tocar um som de teste e testar o microfone"
+          title={withMic ? 'Tocar um som de teste e testar o microfone' : 'Tocar um som de teste'}
           className={`flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-semibold transition ${
             testing ? 'bg-white/90 text-black hover:bg-white' : 'bg-white/[0.07] text-white/70 hover:bg-white/[0.13] hover:text-white'
           }`}
         >
           <AudioLines size={13} />
-          Testar som e microfone
+          {withMic ? 'Testar som e microfone' : 'Testar som'}
         </button>
       </div>
 
@@ -98,6 +101,7 @@ export function SoundView({ controls, actions, images, onBack }: SoundViewProps)
               }}
               onMicUnmute={() => setMicMute(false)}
               onClose={() => setTesting(false)}
+              withMic={withMic}
             />
           ) : (
             <>

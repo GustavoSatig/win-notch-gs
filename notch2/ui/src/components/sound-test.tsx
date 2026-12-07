@@ -10,11 +10,13 @@ interface SoundTestProps {
   onUnmute: () => void
   onMicUnmute: () => void
   onClose: () => void
+  /** false: sem a parte do microfone (host sem teste de microfone) */
+  withMic?: boolean
 }
 
 // Painel de teste (no lugar da lista de apps): tom esquerda/direita na saída e medidor + gravação do microfone
-export function SoundTest({ state, controls, onUnmute, onMicUnmute, onClose }: SoundTestProps) {
-  const { mic, tone, playTone, record, restartMic } = useSoundTest()
+export function SoundTest({ state, controls, onUnmute, onMicUnmute, onClose, withMic = true }: SoundTestProps) {
+  const { mic, tone, playTone, record, restartMic } = useSoundTest(withMic)
   const output = state?.outputs.find((d) => d.default)
   const input = state?.inputs.find((d) => d.default)
   const soundOff = Boolean(controls?.muted) || controls?.volume === 0
@@ -60,30 +62,33 @@ export function SoundTest({ state, controls, onUnmute, onMicUnmute, onClose }: S
         </Warning>
       )}
 
-      <div className="mx-1 h-px shrink-0 bg-white/[0.07]" />
-
       {/* Microfone: medidor ao vivo e "gravar e ouvir" */}
-      <div className="flex items-center gap-2">
-        <span className={micMuted ? 'text-red-300' : 'text-white/55'}>{micMuted ? <MicOff size={15} /> : <Mic size={15} />}</span>
-        <Meter level={mic?.on ? mic.level : 0} />
-        <button
-          type="button"
-          onClick={record}
-          disabled={!mic?.on || busy}
-          title={`Grava ${RECORD_S} s e toca em seguida`}
-          className="flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.08] px-2.5 text-[11.5px] font-semibold text-white/80 transition enabled:hover:bg-white/[0.14] enabled:hover:text-white disabled:opacity-60"
-        >
-          {mic?.recording ? (
-            <Circle size={10} className="animate-pulse fill-red-400 text-red-400" />
-          ) : mic?.playing ? (
-            <Headphones size={13} />
-          ) : (
-            <Circle size={10} className="fill-red-400 text-red-400" />
-          )}
-          {mic?.recording ? 'Gravando…' : mic?.playing ? 'Ouvindo…' : `Gravar ${RECORD_S} s e ouvir`}
-        </button>
-      </div>
-      <MicStatus mic={mic} micMuted={micMuted} inputName={input ? splitDeviceName(input.name).title : ''} onMicUnmute={onMicUnmute} onRetry={restartMic} />
+      {withMic && (
+        <>
+          <div className="mx-1 h-px shrink-0 bg-white/[0.07]" />
+          <div className="flex items-center gap-2">
+            <span className={micMuted ? 'text-red-300' : 'text-white/55'}>{micMuted ? <MicOff size={15} /> : <Mic size={15} />}</span>
+            <Meter level={mic?.on ? mic.level : 0} />
+            <button
+              type="button"
+              onClick={record}
+              disabled={!mic?.on || busy}
+              title={`Grava ${RECORD_S} s e toca em seguida`}
+              className="flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.08] px-2.5 text-[11.5px] font-semibold text-white/80 transition enabled:hover:bg-white/[0.14] enabled:hover:text-white disabled:opacity-60"
+            >
+              {mic?.recording ? (
+                <Circle size={10} className="animate-pulse fill-red-400 text-red-400" />
+              ) : mic?.playing ? (
+                <Headphones size={13} />
+              ) : (
+                <Circle size={10} className="fill-red-400 text-red-400" />
+              )}
+              {mic?.recording ? 'Gravando…' : mic?.playing ? 'Ouvindo…' : `Gravar ${RECORD_S} s e ouvir`}
+            </button>
+          </div>
+          <MicStatus mic={mic} micMuted={micMuted} inputName={input ? splitDeviceName(input.name).title : ''} onMicUnmute={onMicUnmute} onRetry={restartMic} />
+        </>
+      )}
     </div>
   )
 }

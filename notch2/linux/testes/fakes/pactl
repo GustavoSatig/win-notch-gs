@@ -1,0 +1,55 @@
+#!/usr/bin/env node
+'use strict'
+// pactl falso (teste no WSL, sem PipeWire): responde o que o audio.js usa, com estado num arquivo JSON
+// ($NOTCH_FAKE_AUDIO, padrão /tmp/pactl-falso.json). Cada chamada fica registrada em <arquivo>.log.
+
+const fs = require('node:fs')
+const file = process.env.NOTCH_FAKE_AUDIO || '/tmp/pactl-falso.json'
+const initial = {
+  defaultSink: 'alsa_output.pci-0000_00_1f.3.analog-stereo',
+  defaultSource: 'alsa_input.pci-0000_00_1f.3.analog-stereo',
+  sinks: [
+    { index: 50, name: 'alsa_output.pci-0000_00_1f.3.analog-stereo', description: 'Alto-falantes do note', volume: 45, mute: false },
+    { index: 51, name: 'bluez_output.AA_BB_CC_DD_EE_01.1', description: 'Fone WH-1000', volume: 60, mute: false },
+  ],
+  sources: [
+    { index: 60, name: 'alsa_input.pci-0000_00_1f.3.analog-stereo', description: 'Microfone interno', volume: 70, mute: false },
+    { index: 61, name: 'alsa_output.pci-0000_00_1f.3.analog-stereo.monitor', description: 'Monitor of Alto-falantes', volume: 100, mute: false },
+  ],
+  inputs: [
+    { index: 90, app: 'Spotify', pid: 4242, volume: 80, mute: false },
+    { index: 91, app: 'Firefox', pid: 4343, volume: 100, mute: true },
+  ],
+}
+let s
+try { s = JSON.parse(fs.readFileSync(file, 'utf8')) } catch { s = initial }
+const save = () => fs.writeFileSync(file, JSON.stringify(s))
+const args = process.argv.slice(2).filter((a) => a !== '-f' && a !== 'json')
+fs.appendFileSync(`${file}.log`, `${args.join(' ')}\n`)
+const vol = (v) => ({ 'front-left': { value: Math.round(v * 655.36), value_percent: `${v}%`, db: '0 dB' }, 'front-right': { value: Math.round(v * 655.36), value_percent: `${v}%`, db: '0 dB' } })
+const pct = (a) => Math.max(0, Math.min(150, parseInt(a, 10)))
+const pick = (list, id, def) => list.find((x) => x.name === (id === '@DEFAULT_SINK@' || id === '@DEFAULT_SOURCE@' ? def : id) || String(x.index) === id)
+const out = (x) => process.stdout.write(typeof x === 'string' ? `${x}\n` : JSON.stringify(x))
+const [cmd, a1, a2] = args
+
+switch (cmd) {
+  case 'list':
+    if (a1 === 'sinks') out(s.sinks.map((x) => ({ index: x.index, name: x.name, description: x.description, mute: x.mute, volume: vol(x.volume), properties: {} })))
+    else if (a1 === 'sources') out(s.sources.map((x) => ({ index: x.index, name: x.name, description: x.description, mute: x.mute, volume: vol(x.volume), properties: { 'device.class': x.name.endsWith('.monitor') ? 'monitor' : 'sound' } })))
+    else if (a1 === 'sink-inputs') out(s.inputs.map((x) => ({ index: x.index, mute: x.mute, volume: vol(x.volume), properties: { 'application.name': x.app, 'application.process.id': String(x.pid) } })))
+    else out([])
+    break
+  case 'get-default-sink': out(s.defaultSink); break
+  case 'get-default-source': out(s.defaultSource); break
+  case 'get-sink-volume': { const x = pick(s.sinks, a1, s.defaultSink); out(`Volume: front-left: ${x.volume}% / front-right: ${x.volume}%`); break }
+  case 'get-sink-mute': { const x = pick(s.sinks, a1, s.defaultSink); out(`Mute: ${x.mute ? 'yes' : 'no'}`); break }
+  case 'set-sink-volume': pick(s.sinks, a1, s.defaultSink).volume = pct(a2); save(); break
+  case 'set-sink-mute': pick(s.sinks, a1, s.defaultSink).mute = a2 === '1'; save(); break
+  case 'set-source-mute': pick(s.sources, a1, s.defaultSource).mute = a2 === '1'; save(); break
+  case 'set-default-sink': s.defaultSink = a1; save(); break
+  case 'set-default-source': s.defaultSource = a1; save(); break
+  case 'set-sink-input-volume': pick(s.inputs, a1).volume = pct(a2); save(); break
+  case 'set-sink-input-mute': pick(s.inputs, a1).mute = a2 === '1'; save(); break
+  case 'subscribe': setInterval(() => {}, 1 << 30); break // fica parado, como o real sem eventos
+  default: process.stderr.write(`pactl falso: comando não suportado: ${args.join(' ')}\n`); process.exit(1)
+}

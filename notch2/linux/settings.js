@@ -2,7 +2,7 @@
 'use strict'
 // config.json do notch (mesmo arquivo do Windows, na pasta de dados).
 //   chave `notch`: os ajustes EM INGLÊS, do jeito que a interface manda no notchConfigSave e recebe no notchConfig
-//                  (o Linux não converte pt↔en: guarda e devolve igual; o host só lê `size` e `modules`)
+//                  (o Linux não converte pt↔en: guarda e devolve igual; o host lê `size`, `modules`, `closed.system` e `autoQueue`)
 //   chave `linux`: só do host: { gpu: 'auto' | 'off', offsetY: número } (veja notch2/CONTRATOS.md, seção 8)
 // Arquivo ausente, vazio ou com lixo = padrões. Gravação atômica (arquivo temporário + renomear), preservando as outras chaves.
 
@@ -70,9 +70,19 @@ function zoomOf(notch) {
   return zoomFor(notch.size)
 }
 
-/** Módulos ligados (padrão ligado). Só o `claude` muda comportamento do host na L1 (batimento) @param {Record<string, any>} notch */
+/** Módulos ligados (padrão ligado): claude, media, accessories, agents, usage, queue mudam o que o host lê @param {Record<string, any>} notch */
 function moduleEnabled(notch, id) {
   return !(isPlainObject(notch.modules) && notch.modules[id] === false)
+}
+
+/** Item "sistema" (CPU/RAM) do notch fechado ligado? (padrão desligado, como na interface) @param {Record<string, any>} notch */
+function closedSystemOn(notch) {
+  return isPlainObject(notch.closed) && notch.closed.system === true
+}
+
+/** "Oferecer a fila quando a sessão termina" (padrão ligado) @param {Record<string, any>} notch */
+function autoQueueOn(notch) {
+  return notch.autoQueue !== false
 }
 
 /** Chave `linux` do config: { gpu, offsetY } com padrões @param {Record<string, any>} config */
@@ -81,4 +91,4 @@ function linuxSettings(config) {
   return { gpu: l.gpu === 'off' ? 'off' : 'auto', offsetY: clampOffsetY(l.offsetY) }
 }
 
-module.exports = { readConfig, writeConfig, notchSettings, sanitizeNotch, saveNotchSettings, zoomOf, moduleEnabled, linuxSettings, isPlainObject }
+module.exports = { readConfig, writeConfig, notchSettings, sanitizeNotch, saveNotchSettings, zoomOf, moduleEnabled, closedSystemOn, autoQueueOn, linuxSettings, isPlainObject }

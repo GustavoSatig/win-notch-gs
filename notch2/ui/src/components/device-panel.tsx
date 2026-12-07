@@ -31,7 +31,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { Slider } from './slider'
-import { useCan } from '../hooks/use-capabilities'
+import { useCan, usePlatform } from '../hooks/use-capabilities'
 import { AccessoryRow } from './accessories'
 import type { Accessory } from '../lib/accessories'
 import { usageColor, type AvellMode, type DeviceControls, type KeyboardState, type LaunchTarget, type PowerMode, type RadioKind, type SystemStats } from '../lib/device'
@@ -89,6 +89,8 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
   const canBluetooth = useCan('bluetooth')
   const canGame = useCan('gameMode')
   const canAvell = useCan('avell')
+  // Fora do Windows o host não tem modo de energia: sem valor, a linha some
+  const hasPower = usePlatform() === 'windows'
   const hasAvell = Boolean(c?.avell) && canAvell
   const volume = c?.volume ?? null
   const VolumeIcon = c?.muted ? VolumeX : volume !== null && volume < 50 ? Volume1 : Volume2
@@ -175,7 +177,7 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
       </div>
 
       {c && !hasAvell ? (
-        <Segmented label="Energia" options={POWER} value={c.powerMode} busy={false} disabled={c.powerMode === null} onPick={actions.powerMode} />
+        (hasPower || c.powerMode !== null) && <Segmented label="Energia" options={POWER} value={c.powerMode} busy={false} disabled={c.powerMode === null} onPick={actions.powerMode} />
       ) : (
         <Segmented
           label="Modo Avell"
@@ -359,7 +361,7 @@ function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeybo
       </div>
       <AccessoryRow devices={accessories} />
       <div className="flex justify-between gap-1">
-        <KeyboardChip keyboard={keyboard} onPick={onKeyboard} />
+        {keyboard && keyboard.layouts.length > 0 && <KeyboardChip keyboard={keyboard} onPick={onKeyboard} />}
         {shortcuts.map((sc) => (
           <Fragment key={sc.target}>
             {/* Ao lado do Gerenciador de Tarefas: abre a tela "Segundo plano" (inicialização e apps rodando) */}

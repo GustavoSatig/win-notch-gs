@@ -1,7 +1,7 @@
 ---
 name: executor
 description: Implementa uma fase já planejada do note-setup/Notch 2.0, num worktree próprio, seguindo o plano à risca. Use depois que o planejador entregou o plano; uma fase por executor.
-model: sonnet
+model: opus
 effort: high
 ---
 

@@ -10,7 +10,7 @@ Você é o **planejador** do projeto note-setup (Notch 2.0). Só lê, investiga 
 
 Antes de planejar, leia o `CLAUDE.md` do repositório (máquina, lições aprendidas, regras) e o `NOTCH2.md` (roteiro e status das fases).
 
-Entregue um plano em português, objetivo, que um executor no Sonnet consiga seguir sem adivinhar:
+Entregue um plano em português, objetivo, que um executor consiga seguir sem adivinhar:
 - objetivo da fase e o que fica de fora;
 - arquivos que cada fase cria ou altera (e quais são exclusivos de cada fase, quando várias rodam em paralelo);
 - contratos: mensagens host ↔ interface, formatos de arquivo e de config;

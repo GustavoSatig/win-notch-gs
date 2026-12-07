@@ -71,7 +71,7 @@ O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.
 - **Executar** = uma **sessão** por fase (aba Code do Claude Desktop, `start_session`), com as regras do `.claude/agents/executor.md` no pedido.
   - Nome: **`note-setup #N`**, em sequência e sem pular número (#1 foi a AJ). A orquestradora diz no chat qual fase cada #N pegou.
   - Worktree e branch: o app cria (`.claude/worktrees/<nome>`, branch `claude/<nome>`). Caminho e branch vêm no resultado da sessão; o executor só mexe lá.
-  - Modelo: **Sonnet** (esforço alto) para fase de plano fechado e mecânica (AJ, AI, Modos 2B e 3, Neko, Estilo); **Opus** para fase com incógnita técnica (Linux L1, Modos 2A, investigação de bug).
+  - Modelo: **Opus, esforço alto**, em toda sessão executora (decidido em 07/12). Se o Opus for barrado pelo filtro de segurança (falso positivo), reabrir a mesma fase com **Sonnet**, esforço alto.
   - Sessões que mexem nos mesmos arquivos rodam uma de cada vez; o que toca `notch2\host` é uma por vez.
 - O orquestrador junta (no worktree `git add -A && git diff --cached --binary > x.patch`; na main `git apply -3`), builda, testa no notch real, atualiza `LOG.md` e `NOTCH2.md`, pede o teste ao Gustavo e **commita local, um commit por fase**. Ajuste pequeno (poucas linhas) o orquestrador faz direto.
 - **Commit e push:** este repo tem autor local `Gustavo Satig <83300910+GustavoSatig@users.noreply.github.com>` (no ThinkPad o global é o e-mail da Systêxtil e o `gh` está na conta do trabalho). **Sem push** até o Gustavo conectar a conta pessoal do GitHub.

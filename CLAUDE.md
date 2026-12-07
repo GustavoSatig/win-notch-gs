@@ -47,6 +47,10 @@ O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.
 - C# novo no host (`Add-Type`): duas classes `[ComImport]` com o mesmo CLSID no mesmo processo quebram (`new` devolve a classe da outra e o cast falha). Criar pelo CLSID (`Activator.CreateInstance(Type.GetTypeFromCLSID(...))`) e **testar carregando antes os tipos do host**, não só o arquivo novo sozinho
 - `Get-NetAdapter` trava por minutos nesta máquina (Hyper-V): no host, usar `System.Net.NetworkInformation.NetworkInterface`
 - PowerShell 5.1: `[math]::Max(0, 0.196)` devolve **0** (escolhe a versão de inteiros). Com fração, usar `0.0`
+- `powershell.exe` (5.1) aberto a partir do pwsh 7 herda o `PSModulePath` do 7 e não carrega os módulos dele (ex.: `Get-ExecutionPolicy`). O `Notch.cmd` limpa a variável antes de chamar
+- Arquivos do repo são **CRLF**: troca de texto por script (`node -e` com `\n`, `sed`) pode não achar nada e **falhar calada**. Usar o Edit tool ou trocar `\n` por `\r\n` e conferir se trocou
+- Dock: app da Store pode não dar AUMID à janela (ex.: Claude Desktop) → casa pelo pacote no caminho `WindowsApps\<Nome>_…__<editor>`. App que abre a janela por processo auxiliar (Steam/`steamwebhelper.exe`) → casa pelo `.exe` do processo pai
+- Orquestração multiagente: plano das fases AA–AJ e ponto de retomada ficam no cérebro (`projetos/notch-plano-aa-aj.md`, `sessoes/2026-12-05-notch-retomada.md`). Não começar fase que o Gustavo não pediu na hora
 - `projeto` da sessão do Claude = pasta onde o Claude Code foi aberto (`CLAUDE_PROJECT_DIR`, igual ao título da janela do VS Code, que o foco procura); `titulo` = `ai-title`/`custom-title` do fim do transcript
 - O hook de permissão **não pode** usar o estado da sessão para saber se já foi respondido: o `PreToolUse` (async) grava "trabalhando" depois. Usa o marcador `claude\<sessao>.passo`. Log dos pedidos: `%LOCALAPPDATA%\gustavo-notch\hook.log`.
 

@@ -1,6 +1,8 @@
 import type { Mood } from './moods'
 import type { NekoSettings } from './settings'
 import { isMoodOn } from './neko-style'
+import type { ClaudeSessionOrigin } from './integration'
+import { originFromRaw } from './claude-origin'
 
 // Formato gravado pelo notch\claude\hook.js (chaves em português, compatível com o notch v0.6)
 export interface RawSession {
@@ -16,6 +18,10 @@ export interface RawSession {
   inicio?: string | null
   fim?: string | null
   atualizado: string
+  /** de onde veio: painel | terminal-vscode | terminal | sdk | desktop | outro | desconhecido */
+  origem?: string
+  /** valor bruto de CLAUDE_CODE_ENTRYPOINT */
+  entrada?: string
   ferramentas?: number
   atividade?: RawActivity | null
 }
@@ -34,6 +40,8 @@ export interface RawRequest {
   projeto: string
   /** título da conversa */
   conversa?: string
+  /** origem da sessão que pediu (o hook grava; o pedido lido do app Claude Desktop traz desktop) */
+  origem?: string
   ferramenta: string
   titulo: string
   alvo: string
@@ -100,6 +108,7 @@ export interface ClaudeSession {
   project: string
   /** título da conversa; vazio até o Claude Code gerar */
   topic: string
+  origin: ClaudeSessionOrigin
   state: SessionState
   message: string
   summary: string
@@ -116,6 +125,7 @@ export interface PermissionRequest {
   sessionId: string
   project: string
   topic: string
+  origin: ClaudeSessionOrigin
   tool: string
   title: string
   target: string
@@ -152,6 +162,7 @@ export function parseSessions(raw: RawSession[], now = Date.now()): ClaudeSessio
       id: s.id,
       project: s.projeto || 'Claude Code',
       topic: cleanText(s.titulo),
+      origin: originFromRaw(s.origem, s.entrada),
       state: STATE[s.estado] ?? 'done',
       message: cleanText(s.mensagem),
       summary: cleanText(s.resumo),
@@ -172,13 +183,16 @@ export function parseSessions(raw: RawSession[], now = Date.now()): ClaudeSessio
     .sort((a, b) => PRIORITY[b.state] - PRIORITY[a.state] || b.updatedAt - a.updatedAt)
 }
 
-export function parseRequests(raw: RawRequest[]): PermissionRequest[] {
+// Origem do pedido: a que o hook gravou nele; sem ela, a da sessão (pedido antigo); sem sessão, desconhecida
+export function parseRequests(raw: RawRequest[], rawSessions: RawSession[] = []): PermissionRequest[] {
+  const sessionOrigin = new Map(rawSessions.map((s) => [s.id, originFromRaw(s.origem, s.entrada)]))
   return raw
     .map((r) => ({
       id: r.id,
       sessionId: r.sessao,
       project: r.projeto || 'Claude Code',
       topic: cleanText(r.conversa),
+      origin: r.origem ? originFromRaw(r.origem) : (sessionOrigin.get(r.sessao) ?? 'unknown'),
       tool: r.ferramenta,
       title: r.titulo,
       target: r.alvo,

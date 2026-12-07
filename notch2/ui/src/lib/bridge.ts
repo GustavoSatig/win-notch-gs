@@ -16,7 +16,7 @@ import type { ContainerAction, DockerState } from './docker'
 import type { ScreensState } from './screens'
 import type { RawUsageFile, StatusLineState } from './usage'
 import type { RawAgentGroup } from './agents'
-import type { ClaudeFixResult, ClaudeFixTarget, ClaudeHealth } from './integration'
+import type { ClaudeFixResult, ClaudeFixTarget, ClaudeHealth, ClaudeSessionOrigin } from './integration'
 import type { DockApp, DockStatus, DockWindowAction } from './dock'
 import type { Capabilities } from './capabilities'
 import type { AboutInfo, MaintenanceAction } from './about'
@@ -81,7 +81,7 @@ export type UiMessage =
   | { type: 'panel'; open: boolean }
   | { type: 'permission'; id: string; decision: 'permitir' | 'negar' | 'terminal' }
   | { type: 'permission'; id: string; decision: 'responder'; answers: QuestionAnswers }
-  | { type: 'focus'; project: string }
+  | { type: 'focus'; project: string; origin?: ClaudeSessionOrigin }
   | { type: 'media'; id: string; action: MediaAction }
   | { type: 'mediaFocus'; id: string }
   | { type: 'deviceWatch'; on: boolean }
@@ -146,7 +146,7 @@ export type UiMessage =
   | { type: 'queueTarget'; id: string; session: string }
   | { type: 'queueRemove'; id: string }
   | { type: 'queueUp'; id: string }
-  | { type: 'queueUse'; id: string; project: string }
+  | { type: 'queueUse'; id: string; project: string; origin?: ClaudeSessionOrigin }
   | { type: 'sound'; kind: 'done' | 'attention' | 'focus' }
   | { type: 'usageStatus' }
   | { type: 'usageInstall'; remove: boolean }

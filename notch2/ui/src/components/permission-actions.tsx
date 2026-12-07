@@ -1,4 +1,4 @@
-import { Check, SquareTerminal, X } from 'lucide-react'
+import { AppWindow, Check, SquareTerminal, X } from 'lucide-react'
 import type { MouseEvent } from 'react'
 
 export type PermissionDecision = 'permitir' | 'negar' | 'terminal'
@@ -6,10 +6,12 @@ export type PermissionDecision = 'permitir' | 'negar' | 'terminal'
 interface PermissionActionsProps {
   onDecide: (decision: PermissionDecision) => void
   size?: 'sm' | 'md'
+  /** onde o botão de fora manda responder: terminal (padrão) ou o app Claude Desktop */
+  where?: 'terminal' | 'app'
 }
 
 // Botões do pedido de permissão: Permitir / Negar / responder no terminal
-export function PermissionActions({ onDecide, size = 'md' }: PermissionActionsProps) {
+export function PermissionActions({ onDecide, size = 'md', where = 'terminal' }: PermissionActionsProps) {
   const pad = size === 'sm' ? 'h-7 px-3 text-[12px]' : 'h-8 px-3.5 text-[12.5px]'
   const click = (decision: PermissionDecision) => (event: MouseEvent) => {
     event.stopPropagation()
@@ -36,11 +38,11 @@ export function PermissionActions({ onDecide, size = 'md' }: PermissionActionsPr
       </button>
       <button
         type="button"
-        title="Responder no terminal"
+        title={where === 'app' ? 'Responder no Claude Desktop' : 'Responder no terminal'}
         onClick={click('terminal')}
         className={`${size === 'sm' ? 'size-7' : 'size-8'} grid place-items-center rounded-full text-white/45 transition hover:bg-white/10 hover:text-white active:scale-95`}
       >
-        <SquareTerminal size={15} />
+        {where === 'app' ? <AppWindow size={15} /> : <SquareTerminal size={15} />}
       </button>
     </div>
   )

@@ -1,5 +1,5 @@
 // Perguntas do app Claude Desktop (AskUserQuestion) lidas pela UI Automation, só leitura
-// As sessões do app rodam fora do Claude Code local (nuvem/VM): os hooks do ~/.claude não rodam lá.
+// Só o Cowork (VM) do app não roda os hooks do ~/.claude; a aba Code roda e chega como sessão normal (origem "desktop").
 // Aqui uma thread de fundo procura, de tempos em tempos, o card da pergunta na janela do app
 // (botões com a classe HTML "epitaxy-answer-option", que o Chromium expõe como ClassName)
 // e grava um pedido no mesmo formato do hook.js em claude\pedidos\desk-<hash>.json; o notch mostra como pergunta.
@@ -136,10 +136,17 @@ namespace Notch2 {
             return list;
         }
 
+        // Com cache por processo: só para a thread de fundo
         bool IsClaudeProcess(uint pid) {
             bool known;
             if (claudePids.TryGetValue(pid, out known)) return known;
             if (claudePids.Count > 200) claudePids.Clear();
+            bool yes = IsClaudePath(ImagePath(pid));
+            claudePids[pid] = yes;
+            return yes;
+        }
+
+        static string ImagePath(uint pid) {
             string path = "";
             IntPtr p = OpenProcess(0x1000, false, pid);   // PROCESS_QUERY_LIMITED_INFORMATION
             if (p != IntPtr.Zero) {
@@ -148,10 +155,30 @@ namespace Notch2 {
                 if (QueryFullProcessImageName(p, 0, sb, ref size)) path = sb.ToString();
                 CloseHandle(p);
             }
-            bool yes = path.EndsWith("\\claude.exe", StringComparison.OrdinalIgnoreCase) &&
+            return path;
+        }
+
+        // Exe do app Claude: pacote da Store (WindowsApps\Claude_...) ou instalação antiga (AnthropicClaude)
+        static bool IsClaudePath(string path) {
+            return path.EndsWith("\\claude.exe", StringComparison.OrdinalIgnoreCase) &&
                 (path.IndexOf("\\WindowsApps\\Claude_", StringComparison.OrdinalIgnoreCase) >= 0 || path.IndexOf("\\AnthropicClaude\\", StringComparison.OrdinalIgnoreCase) >= 0);
-            claudePids[pid] = yes;
-            return yes;
+        }
+
+        /// <summary>Janela do app Claude procurada na hora (sem cache nem thread de fundo); zero se não há. Só leitura</summary>
+        public static IntPtr FindWindowNow() {
+            IntPtr found = IntPtr.Zero;
+            EnumWindows(delegate (IntPtr h, IntPtr l) {
+                if (!IsWindowVisible(h) || GetWindowTextLength(h) == 0) return true;
+                var cls = new StringBuilder(64);
+                GetClassName(h, cls, 64);
+                if (cls.ToString() != "Chrome_WidgetWin_1") return true;
+                uint pid;
+                GetWindowThreadProcessId(h, out pid);
+                if (!IsClaudePath(ImagePath(pid))) return true;
+                found = h;
+                return false;
+            }, IntPtr.Zero);
+            return found;
         }
 
         static CacheRequest NewCache(TreeScope scope) {

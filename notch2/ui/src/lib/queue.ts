@@ -1,4 +1,6 @@
 import { cleanText, type RawSession } from './claude'
+import { originFromRaw } from './claude-origin'
+import type { ClaudeSessionOrigin } from './integration'
 
 // Fila de prompts: anotados no notch, usados quando o Claude termina (o host guarda em fila.json no LOCALAPPDATA)
 export interface QueueItem {
@@ -14,6 +16,7 @@ export interface QueueTarget {
   /** título da conversa ou, sem ele, o projeto */
   label: string
   project: string
+  origin: ClaudeSessionOrigin
   working: boolean
 }
 
@@ -28,7 +31,7 @@ export interface QueueSent {
 export function queueTargets(sessions: RawSession[]): QueueTarget[] {
   return [...sessions]
     .sort((a, b) => Number(b.estado !== 'pronto') - Number(a.estado !== 'pronto') || Date.parse(b.atualizado) - Date.parse(a.atualizado))
-    .map((s) => ({ id: s.id, label: cleanText(s.titulo) || s.projeto || 'Claude Code', project: s.projeto || 'Claude Code', working: s.estado !== 'pronto' }))
+    .map((s) => ({ id: s.id, label: cleanText(s.titulo) || s.projeto || 'Claude Code', project: s.projeto || 'Claude Code', origin: originFromRaw(s.origem, s.entrada), working: s.estado !== 'pronto' }))
 }
 
 // Próximo item para uma sessão que terminou: o primeiro dela ou de "qualquer sessão"

@@ -44,7 +44,7 @@ export function useClaude(onFinished?: (sessionId: string) => void) {
   }, [])
 
   const sessions = useMemo(() => parseSessions(raw.sessions, tick), [raw.sessions, tick])
-  const requests = useMemo(() => parseRequests(raw.requests), [raw.requests])
+  const requests = useMemo(() => parseRequests(raw.requests, raw.sessions), [raw.requests, raw.sessions])
   // Limite de uso: some sozinho quando passa do horário de volta (o relógio lento confere)
   const limit = useMemo(() => parseLimit(raw.limit, tick), [raw.limit, tick])
   return { sessions, requests, limit, tick }

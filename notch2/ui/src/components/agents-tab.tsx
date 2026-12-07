@@ -2,14 +2,15 @@ import { useState } from 'react'
 import { CircleCheck, CircleSlash, CircleX, Loader, SignalLow, Workflow } from 'lucide-react'
 import { effortLabel, modelColor, modelLabel, runningCount, type AgentRun, type AgentState, type SessionAgents, type SessionInfo } from '../lib/agents'
 import { formatAgo, formatDuration, type ClaudeSession } from '../lib/claude'
+import type { ClaudeSessionOrigin } from '../lib/integration'
 import { useNow } from '../hooks/use-now'
 
 interface AgentsTabProps {
   groups: SessionAgents[]
   sessions: ClaudeSession[]
   now: number
-  /** foca o VS Code do projeto da sessão */
-  onFocus: (project: string) => void
+  /** foca o VS Code do projeto da sessão (ou o app Claude Desktop) */
+  onFocus: (project: string, origin: ClaudeSessionOrigin) => void
 }
 
 // Cor do indicador de uso do contexto da sessão (mesma régua do uso da IA)
@@ -202,7 +203,7 @@ export function AgentsTab({ groups, sessions, now, onFocus }: AgentsTabProps) {
         return (
           <section key={group.sessionId} className="card shrink-0 px-2 py-2.5">
             {session ? (
-              <div className="cursor-pointer rounded-lg transition hover:bg-white/[0.04]" title={`Abrir ${session.project}`} onClick={() => onFocus(session.project)}>
+              <div className="cursor-pointer rounded-lg transition hover:bg-white/[0.04]" title={session.origin === 'desktop' ? 'Abrir no Claude Desktop' : `Abrir ${session.project}`} onClick={() => onFocus(session.project, session.origin)}>
                 {header}
               </div>
             ) : (

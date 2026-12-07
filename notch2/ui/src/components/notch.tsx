@@ -28,6 +28,8 @@ import { NoticesView } from './notices-view'
 import type { PermissionDecision } from './permission-actions'
 import { NekoStyleContext, resolveMoodStyle } from '../lib/neko-style'
 import { formatLimitUntil, moodFor, questionPeekHeight, type PermissionRequest, type QuestionAnswers } from '../lib/claude'
+import { HANDOFF_TTL_MS, hideDesktopMirrors, isDesktopAppRequest, questionKeys, type HandedOff } from '../lib/claude-origin'
+import type { ClaudeSessionOrigin } from '../lib/integration'
 import { onHostMessage, send } from '../lib/bridge'
 import { useClock } from '../hooks/use-clock'
 import { useClaude } from '../hooks/use-claude'
@@ -176,6 +178,8 @@ export function Notch() {
   const [keyboardHint, setKeyboardHint] = useState(false)
   const [donePeek, setDonePeek] = useState<string | null>(null)
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
+  // Perguntas mandadas "Responder no app": o card lido do app com os mesmos rótulos não aparece de novo (10 min)
+  const [handedOff, setHandedOff] = useState<HandedOff[]>([])
   const openTimer = useRef<number | undefined>(undefined)
   const closeTimer = useRef<number | undefined>(undefined)
   const peekOffTimer = useRef<number | undefined>(undefined)
@@ -243,7 +247,7 @@ export function Notch() {
   const { sessions, requests: allRequests, limit, tick } = useClaude(showDone)
   const usageState = useUsage()
   const usage = claudeUsage(usageState.sources)
-  const requests = allRequests.filter((r) => !answered.has(r.id))
+  const requests = hideDesktopMirrors(allRequests, handedOff, tick).filter((r) => !answered.has(r.id))
   const doneSession = donePeek ? sessions.find((s) => s.id === donePeek && s.state === 'done') : undefined
   const { settings, save: saveSettings } = useNotchSettings()
   const mood = moodFor(sessions, requests, tick, limit, isNearLimit(usage), settings.neko)
@@ -286,8 +290,11 @@ export function Notch() {
   const appsState = useApps()
   // Próximo da sessão que terminou: o primeiro dela ou de qualquer sessão (itens de outra sessão não aparecem)
   const nextPrompt = doneSession ? nextForSession(queue, doneSession.id) : undefined
-  // Projeto da sessão mais recente: "usar" um prompt da fila foca o VS Code dele
-  const latestProject = sessions.reduce<{ project: string; at: number }>((best, s) => (s.updatedAt > best.at ? { project: s.project, at: s.updatedAt } : best), { project: '', at: 0 }).project
+  // Projeto e origem da sessão mais recente: "usar" um prompt da fila foca o VS Code dele (ou o app Claude Desktop)
+  const latest = sessions.reduce<{ project: string; origin: ClaudeSessionOrigin; at: number }>(
+    (best, s) => (s.updatedAt > best.at ? { project: s.project, origin: s.origin, at: s.updatedAt } : best),
+    { project: '', origin: 'unknown', at: 0 },
+  )
 
   // Modo Jogo: nenhum aviso aparece sozinho (o hook manda os pedidos para o terminal)
   const asking = requests[0]?.questions
@@ -622,6 +629,12 @@ export function Notch() {
 
   const decide = useCallback((request: PermissionRequest, decision: PermissionDecision) => {
     send({ type: 'permission', id: request.id, decision })
+    // "Responder no app" (pergunta de um hook do Claude Desktop): traz o app e lembra a pergunta, para o card lido pela UIA não duplicar
+    if (decision === 'terminal' && request.origin === 'desktop' && !isDesktopAppRequest(request.id)) {
+      send({ type: 'focus', project: request.project, origin: 'desktop' })
+      const keys = questionKeys(request.questions)
+      if (keys.length) setHandedOff((prev) => [...prev.filter((h) => Date.now() - h.at < HANDOFF_TTL_MS), { keys, at: Date.now() }])
+    }
     setAnswered((prev) => new Set(prev).add(request.id))
   }, [])
   const answer = useCallback((request: PermissionRequest, answers: QuestionAnswers) => {
@@ -629,7 +642,7 @@ export function Notch() {
     setAnswered((prev) => new Set(prev).add(request.id))
   }, [])
 
-  const focusProject = useCallback((project: string) => send({ type: 'focus', project }), [])
+  const focusSession = useCallback((project: string, origin: ClaudeSessionOrigin) => send({ type: 'focus', project, origin }), [])
   const mediaAction = useCallback((id: string, action: MediaAction) => send({ type: 'media', id, action }), [])
   const focusMedia = useCallback((id: string) => send({ type: 'mediaFocus', id }), [])
   const deviceActions = useMemo<DeviceActions>(
@@ -849,7 +862,7 @@ export function Notch() {
                   next={nextPrompt}
                   onOpen={openNow}
                   onUseNext={() => {
-                    if (nextPrompt) queueActions.use(nextPrompt.id, doneSession.project)
+                    if (nextPrompt) queueActions.use(nextPrompt.id, doneSession.project, doneSession.origin)
                     setDonePeek(null)
                   }}
                 />
@@ -927,18 +940,18 @@ export function Notch() {
                   ) : settingsOpen ? (
                     <SettingsView key={settingsPage.key} settings={settings} onChange={saveSettings} initialPage={settingsPage.page} usage={usageState} onTyping={setTyping} />
                   ) : activeTab === 'queue' ? (
-                    <QueueTab items={queue} targets={queueTargetList} actions={queueActions} project={latestProject} autoSend={settings.autoQueue} onTyping={setTyping} />
+                    <QueueTab items={queue} targets={queueTargetList} actions={queueActions} project={latest.project} origin={latest.origin} autoSend={settings.autoQueue} onTyping={setTyping} />
                   ) : activeTab === 'apps' ? (
                     <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} />
                   ) : activeTab === 'agents' ? (
-                    <AgentsTab groups={agentGroups} sessions={sessions} now={now} onFocus={focusProject} />
+                    <AgentsTab groups={agentGroups} sessions={sessions} now={now} onFocus={focusSession} />
                   ) : activeTab === 'device' ? (
                     <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} onTyping={setTyping} />
                   ) : calendarOpen ? (
                     <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} onTyping={setTyping} />
                   ) : (
                     <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] grid-rows-[minmax(0,1fr)] gap-3">
-                      <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onAnswer={answer} onFocus={focusProject} limit={limit} agents={agentGroups} onAgents={() => setTab('agents')} onOpenSettings={openSettings} />
+                      <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onAnswer={answer} onFocus={focusSession} limit={limit} agents={agentGroups} onAgents={() => setTab('agents')} onOpenSettings={openSettings} />
                       <div className="flex min-h-0 min-w-0 flex-col gap-3">
                         <div className="grid min-h-0 flex-1">
                           <MediaCard sessions={media} images={images} now={now} onAction={mediaAction} onFocus={focusMedia} />

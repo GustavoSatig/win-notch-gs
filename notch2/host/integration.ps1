@@ -10,7 +10,7 @@ $INTEGRATION_SESSIONS    = 12       # sessões listadas
 $INTEGRATION_SESSION_AGE = 24       # horas: arquivo de sessão mais velho que isso é ignorado
 $INTEGRATION_BUSY_MS     = 40000    # conferência "presa" há mais que isso deixa de bloquear a próxima
 $INTEGRATION_EPOCH       = New-Object DateTime 1970, 1, 1, 0, 0, 0, ([DateTimeKind]::Utc)
-$INTEGRATION_ORIGINS     = @{ 'painel' = 'panel'; 'terminal-vscode' = 'vscodeTerminal'; 'terminal' = 'terminal'; 'sdk' = 'sdk'; 'outro' = 'other' }
+$INTEGRATION_ORIGINS     = @{ 'painel' = 'panel'; 'terminal-vscode' = 'vscodeTerminal'; 'terminal' = 'terminal'; 'sdk' = 'sdk'; 'desktop' = 'desktop'; 'outro' = 'other' }
 $VSCODE_TERMINAL_SNIPPET = '"claudeCode.useTerminal": true'
 
 $script:nodeJobs         = New-Object System.Collections.ArrayList   # scripts node em andamento
@@ -173,6 +173,8 @@ function Get-HealthSessions {
             if ($id -notmatch '^[\w-]{1,64}$') { continue }
             $raw = [string]$o.origem
             $origin = $(if ($INTEGRATION_ORIGINS.ContainsKey($raw)) { $INTEGRATION_ORIGINS[$raw] } else { 'unknown' })
+            # Arquivo gravado antes de o hook conhecer o app: origem "outro", mas a entrada diz claude-desktop
+            if ([string]$o.entrada -like 'claude-desktop*') { $origin = 'desktop' }
             $sessions.Add(@{
                 id = $id; project = [string]$o.projeto; origin = $origin
                 statusLine = [IO.File]::Exists((Join-Path $DATA "agentes\$id\sessao.json"))

@@ -1,6 +1,6 @@
 // Saúde da integração do Claude Code com o notch (hooks, status line, terminal do VS Code). O host monta (integration.ps1)
 
-export type ClaudeSessionOrigin = 'panel' | 'vscodeTerminal' | 'terminal' | 'sdk' | 'other' | 'unknown'
+export type ClaudeSessionOrigin = 'panel' | 'vscodeTerminal' | 'terminal' | 'sdk' | 'desktop' | 'other' | 'unknown'
 
 export interface ClaudeHealthSession {
   id: string
@@ -57,6 +57,7 @@ export const ORIGIN_LABEL: Record<ClaudeSessionOrigin, string> = {
   vscodeTerminal: 'terminal do VS Code',
   terminal: 'terminal',
   sdk: 'SDK',
+  desktop: 'Claude Desktop',
   other: 'outro',
   unknown: 'origem desconhecida',
 }

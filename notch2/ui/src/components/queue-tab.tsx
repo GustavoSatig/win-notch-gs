@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ArrowRightLeft, ArrowUp, ClipboardPaste, CornerDownLeft, ListOrdered, Plus, Shuffle, Trash2 } from 'lucide-react'
 import { groupQueue, targetLabel, type QueueItem, type QueueSection, type QueueTarget } from '../lib/queue'
 import type { QueueActions } from '../hooks/use-queue'
+import type { ClaudeSessionOrigin } from '../lib/integration'
 import { TargetChip, TargetMenu } from './queue-target'
 
 interface QueueTabProps {
@@ -11,6 +12,8 @@ interface QueueTabProps {
   actions: QueueActions
   /** projeto da sessão mais recente do Claude (para focar o VS Code certo) */
   project: string
+  /** origem da sessão mais recente (para focar o app certo: VS Code ou Claude Desktop) */
+  origin?: ClaudeSessionOrigin
   /** "Oferecer a fila quando a sessão termina" ligado nos Ajustes */
   autoSend: boolean
   /** digitando: o notch não fecha quando o mouse sai */
@@ -22,7 +25,7 @@ type Picker = { kind: 'new' } | { kind: 'item'; id: string } | null
 
 // Aba Fila: anota prompts para mandar ao Claude depois, agrupados por sessão de destino
 // Clicar num item copia e traz o VS Code para frente; com a opção ligada, o notch oferece o próximo quando a sessão termina
-export function QueueTab({ items, targets, actions, project, autoSend, onTyping }: QueueTabProps) {
+export function QueueTab({ items, targets, actions, project, origin = 'unknown', autoSend, onTyping }: QueueTabProps) {
   const [text, setText] = useState('')
   const [target, setTarget] = useState('')
   const [picker, setPicker] = useState<Picker>(null)
@@ -79,6 +82,7 @@ export function QueueTab({ items, targets, actions, project, autoSend, onTyping 
   const closePicker = useCallback(() => setPicker(null), [])
   const pickedItem = picker?.kind === 'item' ? items.find((i) => i.id === picker.id) : undefined
   const projectOf = (item: QueueItem) => targets.find((t) => t.id === item.session)?.project ?? project
+  const originOf = (item: QueueItem) => targets.find((t) => t.id === item.session)?.origin ?? origin
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[1fr_1.25fr] gap-3">
@@ -155,7 +159,8 @@ export function QueueTab({ items, targets, actions, project, autoSend, onTyping 
                 section={section}
                 selected={section.id === addTarget}
                 onAddHere={() => addTo(section.id)}
-                onUse={(item) => actions.use(item.id, projectOf(item))}
+                onUse={(item) => actions.use(item.id, projectOf(item), originOf(item))}
+                openLabel={(item) => (originOf(item) === 'desktop' ? 'Copiar e abrir o Claude Desktop' : 'Copiar e abrir o VS Code')}
                 onMove={(item) => setPicker({ kind: 'item', id: item.id })}
                 onUp={(item) => actions.up(item.id)}
                 onRemove={(item) => actions.remove(item.id)}
@@ -186,13 +191,15 @@ interface SectionBlockProps {
   selected: boolean
   onAddHere: () => void
   onUse: (item: QueueItem) => void
+  /** dica do clique no item (depende do app que abre) */
+  openLabel: (item: QueueItem) => string
   onMove: (item: QueueItem) => void
   onUp: (item: QueueItem) => void
   onRemove: (item: QueueItem) => void
 }
 
 // Uma sessão (ou "qualquer sessão") com os itens dela; o cabeçalho inteiro escolhe a seção para o próximo item
-function SectionBlock({ section, selected, onAddHere, onUse, onMove, onUp, onRemove }: SectionBlockProps) {
+function SectionBlock({ section, selected, onAddHere, onUse, openLabel, onMove, onUp, onRemove }: SectionBlockProps) {
   return (
     <div>
       <button
@@ -220,7 +227,7 @@ function SectionBlock({ section, selected, onAddHere, onUse, onMove, onUp, onRem
                 tabIndex={0}
                 onClick={() => onUse(item)}
                 onKeyDown={(event) => event.key === 'Enter' && onUse(item)}
-                title="Copiar e abrir o VS Code"
+                title={openLabel(item)}
                 className="group flex w-full cursor-pointer items-start gap-2 rounded-xl px-2 py-1 text-left transition hover:bg-white/[0.06]"
               >
                 <span className="mt-px w-3.5 shrink-0 text-[11px] font-semibold text-white/35 tabular-nums">{index + 1}</span>

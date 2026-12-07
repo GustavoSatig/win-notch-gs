@@ -2092,13 +2092,15 @@ function Move-PromptQueueUp([string]$id) {
     Save-PromptQueue $entries
 }
 
-# Usar: copia o prompt, tira da fila e traz o VS Code (do projeto, se souber qual) para frente
-function Use-PromptQueue([string]$id, [string]$project) {
+# Usar: copia o prompt, tira da fila e traz o VS Code (do projeto, se souber qual) para frente;
+# sessão do Claude Desktop (origin = desktop): traz o app Claude
+function Use-PromptQueue([string]$id, [string]$project, [string]$origin) {
     $entry = Get-PromptQueue | Where-Object { $_.id -eq $id } | Select-Object -First 1
     if (-not $entry) { return }
     try { [System.Windows.Clipboard]::SetText([string]$entry.texto) } catch { Write-NotchLog "Fila (copiar): $_"; return }
     Remove-PromptQueue $id
     Set-KeyboardMode $false -NoRestore
+    if ($origin -eq 'desktop') { Show-ClaudeDesktop; return }
     $h = [IntPtr]::Zero
     if ($project) { $h = [Notch2.Native]::FindWindowContaining($project, 'Visual Studio Code') }
     if ($h -eq [IntPtr]::Zero) { $h = [Notch2.Native]::FindWindowContaining('Visual Studio Code', $null) }
@@ -2141,7 +2143,7 @@ function Invoke-UiMessage($json) {
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
         'panel'      { Set-PanelOpen ([bool]$msg.open) }
         'permission' { if (Test-DesktopRequest $msg.id) { Invoke-DesktopAnswer $msg } else { Send-PermissionAnswer $msg.id $msg.decision $msg.answers }; Update-Claude -Force }
-        'focus'      { Set-ProjectFocus $msg.project }
+        'focus'      { if ([string]$msg.origin -eq 'desktop') { Show-ClaudeDesktop } else { Set-ProjectFocus $msg.project } }
         'media'      { Invoke-MediaAction $msg.id $msg.action }
         'mediaFocus' { Set-MediaFocus $msg.id }
         'deviceWatch' { Set-DeviceWatch ([bool]$msg.on) }
@@ -2186,7 +2188,7 @@ function Invoke-UiMessage($json) {
         'queueTarget' { Set-PromptQueueTarget ([string]$msg.id) ([string]$msg.session); Send-PromptQueue; Update-QueueDispatch }
         'queueRemove' { Remove-PromptQueue ([string]$msg.id); Send-PromptQueue; Update-QueueDispatch }
         'queueUp'     { Move-PromptQueueUp ([string]$msg.id); Send-PromptQueue; Update-QueueDispatch }
-        'queueUse'    { Use-PromptQueue ([string]$msg.id) ([string]$msg.project); Send-PromptQueue; Update-QueueDispatch }
+        'queueUse'    { Use-PromptQueue ([string]$msg.id) ([string]$msg.project) ([string]$msg.origin);Send-PromptQueue; Update-QueueDispatch }
         'sound'       { Invoke-NotchSound ([string]$msg.kind) }
         { $_ -in 'brightness', 'volume', 'mute', 'radio', 'gameMode', 'avell', 'powerMode', 'launch', 'kbLayout' } { Invoke-DeviceAction $msg }
         'quit'       { Set-ClosedByUser; $win.Close() }   # fechado pelo menu: o vigia não reabre (maintenance.ps1)

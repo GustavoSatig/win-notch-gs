@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
 import type { RawSession } from '../lib/claude'
+import type { ClaudeSessionOrigin } from '../lib/integration'
 import { queueTargets, type QueueItem, type QueueSent } from '../lib/queue'
 
 const SENT_PEEK_MS = 6000 // aviso "Fila → sessão" fica alguns segundos
@@ -41,8 +42,8 @@ export function useQueue() {
       target: (id: string, session: string) => send({ type: 'queueTarget', id, session }),
       remove: (id: string) => send({ type: 'queueRemove', id }),
       up: (id: string) => send({ type: 'queueUp', id }),
-      /** copia, tira da fila e traz o VS Code do projeto para frente */
-      use: (id: string, project: string) => send({ type: 'queueUse', id, project }),
+      /** copia, tira da fila e traz o VS Code do projeto (ou o app Claude Desktop) para frente */
+      use: (id: string, project: string, origin?: ClaudeSessionOrigin) => send({ type: 'queueUse', id, project, origin }),
       /** liga/desliga o teclado do notch (a janela só pega o foco enquanto você digita) */
       keyboard: (on: boolean) => send({ type: 'keyboard', on }),
     }),

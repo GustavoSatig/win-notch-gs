@@ -7,8 +7,9 @@
 // Limite de uso: StopFailure com error=rate_limit grava %LOCALAPPDATA%\gustavo-notch\claude-limite.json
 //   { desde, volta (ISO ou null), voltaTexto, detalhe }; apagado quando a API volta a responder (PostToolUse / Stop)
 //   projeto, mensagem, resumo, atualizado      (também lidos pelo notch v0.6)
+//   origem: painel | terminal-vscode | terminal | sdk | desktop | outro | desconhecido (de CLAUDE_CODE_ENTRYPOINT; claude-desktop = app Claude Desktop)
 //   titulo (título da conversa), prompt, inicio, fim, ferramentas, atividade { tipo, texto, arquivo, comando, diff { removido[], adicionado[] } }
-// Permissão: grava claude\pedidos\<id>.json e espera claude\respostas\<id>.json ({ decisao: permitir | negar | terminal })
+// Permissão: grava claude\pedidos\<id>.json (com a origem da sessão) e espera claude\respostas\<id>.json ({ decisao: permitir | negar | terminal })
 //   AskUserQuestion: o pedido leva perguntas[] { pergunta, cabecalho, multipla, opcoes[] { rotulo, descricao } }
 //   e a resposta { decisao: responder, respostas: { <pergunta>: <rótulo> } } libera a ferramenta já respondida
 //   só espera se o Notch 2.0 estiver aberto (notch2.vivo atualizado nos últimos 15 s) e fora do Modo Jogo;
@@ -263,7 +264,7 @@ function pedirPermissao(dados, arquivoSessao, sessao) {
   let agentePedido = null;
   try { agentePedido = agenteDoPedido(dados, sessao.id); } catch { /* sem dados do subagente */ }
   gravarJson(pedido, {
-    id, sessao: sessao.id, projeto: sessao.projeto, conversa: sessao.titulo || '', ferramenta: dados.tool_name,
+    id, sessao: sessao.id, projeto: sessao.projeto, conversa: sessao.titulo || '', origem: sessao.origem || '', ferramenta: dados.tool_name,
     ...descreverPedido(dados.tool_name, entrada), ...(perguntas ? { perguntas } : {}),
     ...(agentePedido ? { agente: agentePedido } : {}), criado: new Date().toISOString()
   });
@@ -345,7 +346,7 @@ function proximoDaFila(dados, id, sessao, arquivoSessao) {
   fs.mkdirSync(RESPOSTAS, { recursive: true });
   try { gravarJson(arquivoSessao, { ...sessao, estado: 'esperando', mensagem: 'Rodar o próximo da fila?', atividade: null }); } catch { /* estado é só para o notch */ }
   gravarJson(pedido, {
-    id: pedidoId, sessao: id, projeto: sessao.projeto, conversa: sessao.titulo || '', ferramenta: 'Fila', tipo: 'fila',
+    id: pedidoId, sessao: id, projeto: sessao.projeto, conversa: sessao.titulo || '', origem: sessao.origem || '', ferramenta: 'Fila', tipo: 'fila',
     titulo: 'Rodar o próximo da fila agora?', alvo: corta(item.texto, 600), criado: new Date().toISOString()
   });
 
@@ -712,12 +713,13 @@ function tratarAgentes(evento, dados, sessao) {
   return null;
 }
 
-// De onde veio a sessão (palpite: CLAUDE_CODE_ENTRYPOINT não é documentado): painel | terminal-vscode | terminal | sdk | outro | desconhecido
+// De onde veio a sessão (palpite: CLAUDE_CODE_ENTRYPOINT não é documentado): painel | terminal-vscode | terminal | sdk | desktop | outro | desconhecido
 function origemDaSessao() {
   const bruto = String(process.env.CLAUDE_CODE_ENTRYPOINT || '').replace(/[^\w-]/g, '').slice(0, 32);
   let origem = 'desconhecido';
   if (bruto === 'claude-vscode') origem = 'painel';
   else if (bruto === 'cli') origem = process.env.TERM_PROGRAM === 'vscode' ? 'terminal-vscode' : 'terminal';
+  else if (bruto.startsWith('claude-desktop')) origem = 'desktop';
   else if (bruto.startsWith('sdk')) origem = 'sdk';
   else if (bruto) origem = 'outro';
   return { origem, entrada: bruto };

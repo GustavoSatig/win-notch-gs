@@ -28,7 +28,7 @@ export function PermissionPeek({ request, onDecide, onOpen }: { request: Permiss
           {request.target}
         </p>
       </div>
-      <PermissionActions onDecide={onDecide} />
+      <PermissionActions onDecide={onDecide} where={request.origin === 'desktop' ? 'app' : 'terminal'} />
     </div>
   )
 }
@@ -58,7 +58,7 @@ export function QuestionPeek({ request, onAnswer, onTerminal, onHeight }: Questi
     <div className="flex h-full items-start gap-3 pt-3 pr-3 pb-3.5 pl-4" title={request.topic || undefined}>
       <Mascot mood="waiting" size={34} animated={false} className="mt-0.5 shrink-0" />
       <div ref={content} className="min-w-0 flex-1">
-        <QuestionForm questions={request.questions ?? []} onAnswer={onAnswer} onTerminal={onTerminal} label={request.project} />
+        <QuestionForm questions={request.questions ?? []} onAnswer={onAnswer} onTerminal={onTerminal} label={request.project} where={request.origin === 'desktop' ? 'app' : 'terminal'} />
       </div>
     </div>
   )

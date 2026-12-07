@@ -1,5 +1,5 @@
 import { useState, type MouseEvent } from 'react'
-import { ArrowRight, Check, SquareTerminal } from 'lucide-react'
+import { AppWindow, ArrowRight, Check, SquareTerminal } from 'lucide-react'
 import type { Question, QuestionAnswers } from '../lib/claude'
 
 interface QuestionFormProps {
@@ -10,6 +10,8 @@ interface QuestionFormProps {
   compact?: boolean
   /** texto antes da pergunta (ex.: nome do projeto) */
   label?: string
+  /** onde o botão de fora manda responder: terminal (padrão) ou o app Claude Desktop */
+  where?: 'terminal' | 'app'
 }
 
 // Colunas das opções no aviso: 3 opções numa linha só; 4 em 2x2; 5 ou 6 em 3 colunas
@@ -17,7 +19,7 @@ const OPTION_COLS: Record<number, string> = { 0: 'grid-cols-1', 1: 'grid-cols-1'
 
 // Pergunta do Claude (AskUserQuestion) com as opções para clicar.
 // Uma pergunta por vez; escolha única responde na hora, múltipla tem botão de confirmar.
-export function QuestionForm({ questions, onAnswer, onTerminal, compact = false, label }: QuestionFormProps) {
+export function QuestionForm({ questions, onAnswer, onTerminal, compact = false, label, where = 'terminal' }: QuestionFormProps) {
   const [step, setStep] = useState(0)
   const [answers, setAnswers] = useState<QuestionAnswers>({})
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
@@ -82,14 +84,14 @@ export function QuestionForm({ questions, onAnswer, onTerminal, compact = false,
         )}
         <button
           type="button"
-          title="Responder no terminal"
+          title={where === 'app' ? 'Responder no Claude Desktop' : 'Responder no terminal'}
           onClick={(event) => {
             stop(event)
             onTerminal()
           }}
           className="grid size-7 shrink-0 place-items-center rounded-full text-white/45 transition hover:bg-white/10 hover:text-white active:scale-95"
         >
-          <SquareTerminal size={15} />
+          {where === 'app' ? <AppWindow size={15} /> : <SquareTerminal size={15} />}
         </button>
       </div>
 

@@ -173,3 +173,5 @@
   → desfazer: voltar `notch2/ui/src/components/dock-bar.tsx` e `lib/dock.ts` para o commit anterior
 - Notch 2.0, **Uso pelo cache do Claude Code**: o limite (5 h e semana) vem também de `~/.claude.json` → `cachedUsageUtilization` (só leitura, `notch2/host/claude-usage-cache.cs`), então aparece no Claude Desktop, VS Code e terminal sem status line; Ajustes › Uso da IA mostra "via Claude Code · há X min"
   → desfazer: voltar `notch2/` para o commit anterior (a status line segue como fonte)
+- Notch 2.0, **Sessões do Claude Desktop**: `hook.js` passa a gravar `origem=desktop` quando `CLAUDE_CODE_ENTRYPOINT=claude-desktop` (e o pedido leva a `origem`); o card mostra "Claude Desktop" com ícone de janela; clicar no card, "Responder no Claude Desktop" e a fila "Copiar e ir" trazem o Desktop à frente (`FindWindowNow` em `claude-desktop.cs`); o card lido pela tela (`desk-…`) some quando espelha uma pergunta do hook ou uma mandada "responder no app" há menos de 10 min
+  → desfazer: voltar `notch/claude/hook.js` e `notch2/` para o commit anterior

@@ -1,7 +1,9 @@
 ﻿# ---------- PERGUNTAS DO CLAUDE DESKTOP ----------
-# As sessões do app Claude Desktop não rodam os hooks do ~/.claude: a pergunta com opções (AskUserQuestion)
-# é lida da janela do app pela UI Automation (claude-desktop.cs) e vira um pedido claude\pedidos\desk-<hash>.json,
-# que o notch mostra como as perguntas do Claude Code. Some sozinho quando o card some do app.
+# Só o Cowork (VM) do app Claude Desktop não roda os hooks do ~/.claude; a aba Code roda (sessão com origem "desktop").
+# A pergunta com opções (AskUserQuestion) que os hooks não veem é lida da janela do app pela UI Automation
+# (claude-desktop.cs) e vira um pedido claude\pedidos\desk-<hash>.json, que o notch mostra como as perguntas do Claude Code.
+# Some sozinho quando o card some do app, ou (na interface) quando é espelho de pergunta que o hook já mostrou.
+# Show-ClaudeDesktop traz a janela do app para frente (clique no card, "Responder no app", fila "Copiar e ir").
 # Responder no notch: com "Responder no app" desligado (padrão) só traz o Claude para frente;
 # ligado, clica na opção e no enviar do card (UIA Toggle/Invoke).
 # Usa: $REQUESTS, $GAME_FLAG (notch2.ps1), $script:notchSettings.desktopClique
@@ -27,8 +29,12 @@ function Stop-DesktopQuestions {
 # Pedido vindo do app (e não de um hook)
 function Test-DesktopRequest($id) { ([string]$id) -like 'desk-*' }
 
+# Traz o app para frente: usa a janela que a leitura já achou; se não der, procura na hora.
+# App fechado ou sem janela: só registra no log (não abre o app)
 function Show-ClaudeDesktop {
     $h = if ($script:desktopAsk) { $script:desktopAsk.Window } else { [IntPtr]::Zero }
+    if ([Notch2.Native]::FocusWindow($h)) { return }
+    try { $h = [Notch2.ClaudeDesktop]::FindWindowNow() } catch { $h = [IntPtr]::Zero }
     if (-not [Notch2.Native]::FocusWindow($h)) { Write-NotchLog 'Claude Desktop: janela não encontrada' }
 }
 

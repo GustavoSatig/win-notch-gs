@@ -9,7 +9,7 @@
 # as contas de posição são sempre dentro da tela atual e viram pixels pela escala dela.
 # Tela cheia: o notch só some se o app em tela cheia está na tela dele.
 # Usa: $script:notchSettings, $script:hwnd, $script:dragging, $script:fullscreen, Save-NoteConfigSection,
-#      Restore-NotchPlace, Send-Placement, Send-ToUi, Write-NotchLog (do notch2.ps1)
+#      Restore-NotchPlace, Send-Placement (placement.ps1), Send-ToUi (window.ps1), Write-NotchLog (notch2.ps1)
 try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'monitors.cs'))) } catch { Write-NotchLog "Monitores (compilar): $_" }
 $SCREEN_FS_CHECK_MS = 1000   # com algum app em tela cheia, confere a cada isso se ele está na tela do notch
 

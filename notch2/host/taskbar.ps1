@@ -3,7 +3,7 @@
 # ligado e com o notch aberto, a barra fica em "ocultar automaticamente" (o espaço volta para os apps) e uma faixa
 # invisível na borda impede que ela suba quando o mouse encosta. Desligado ou notch fechado: volta como era.
 # O estado original fica em barra.json (no LOCALAPPDATA) até ser devolvido: se o notch cair, o próximo início devolve.
-# Usa: $DATA, Write-NotchLog, $script:notchSettings, $script:fullscreen, Restore-NotchPlace (do notch2.ps1)
+# Usa: $DATA, Write-NotchLog, $script:notchSettings, $script:fullscreen, Restore-NotchPlace (do placement.ps1)
 try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'taskbar.cs'))) } catch { Write-NotchLog "Barra (compilar): $_" }
 $TASKBAR_FILE     = Join-Path $DATA 'barra.json'   # estado original da barra enquanto ela está escondida pelo notch
 $TASKBAR_GUARD    = 4                              # espessura da faixa de proteção (px lógicos)

@@ -6,7 +6,7 @@
 # Show-ClaudeDesktop traz a janela do app para frente (clique no card, "Responder no app", fila "Copiar e ir").
 # Responder no notch: com "Responder no app" desligado (padrão) só traz o Claude para frente;
 # ligado, clica na opção e no enviar do card (UIA Toggle/Invoke).
-# Usa: $REQUESTS, $GAME_FLAG (notch2.ps1), $script:notchSettings.desktopClique
+# Usa: $REQUESTS (claude.ps1), $GAME_FLAG (device.ps1), $script:notchSettings.desktopClique
 try { Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'claude-desktop.cs'))) }
 catch { Write-NotchLog "Claude Desktop (compilar): $_" }
 

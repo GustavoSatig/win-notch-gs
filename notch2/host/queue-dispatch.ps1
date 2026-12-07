@@ -5,7 +5,7 @@
 #   Sim -> .enviado e o Claude continua com o item; Não/sem resposta -> volta para .proximo e a sessão para normal.
 # Aqui o host vê o .enviado, tira o item da fila, avisa a interface e prepara o próximo.
 # Itens "qualquer sessão" só entram quando há exatamente uma sessão aberta (valem como dela); com várias, ficam no "Copiar e ir".
-# Usa: $CLAUDE, $DATA (notch2.ps1), Get-PromptQueue, Save-PromptQueue, Send-PromptQueue, Send-ToUi, Write-NotchLog
+# Usa: $CLAUDE (claude.ps1), $DATA (notch2.ps1), Get-PromptQueue, Save-PromptQueue, Send-PromptQueue, Send-ToUi, Write-NotchLog
 $QUEUE_NEXT_EXT  = '.proximo'
 $QUEUE_ASK_EXT   = '.perguntando'
 $QUEUE_SENT_EXT  = '.enviado'

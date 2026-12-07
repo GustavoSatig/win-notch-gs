@@ -275,7 +275,7 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - AK+AL ✅ (tecla Win, testada, vem desligada em Ajustes › Teclado), AM ✅ (Segundo plano, canto da área de trabalho, menu Windows), dock com abertos primeiro e rolagem, uso pelo cache do Claude Code (`~/.claude.json`, vale pro Desktop). O Claude Desktop (aba Code) roda local e dispara os hooks; só a status line não roda. A VM é só do Cowork
 - Sessões do Claude Desktop ✅: origem `desktop` (rótulo e ícone), foco no app pelo card/pergunta/fila, espelho `desk-…` escondido (comparação por rótulos; se o texto da tela não bater, duplica como antes)
 - Uso pelo histórico do Claude Desktop ✅ (complemento; testado: "via Claude Desktop · há X min")
-- AI (contratos, módulos e capacidades): WIP salvo em `origin/feature/ai` (`ad68771`), não juntado. AJ (dividir o `notch2.ps1`): em andamento desde 07/12 (sessão `note-setup #1`). Ordem das próximas: "Roteiro e perguntas pendentes" abaixo
+- AI (contratos, módulos e capacidades): WIP salvo em `origin/feature/ai` (`ad68771`), não juntado. AJ (dividir o `notch2.ps1`): ✅ 07/12 (sessão `note-setup #1`): entrada de 301 linhas + 14 módulos + `native.cs`/`watchers.cs`/`system.cs`; `host-lint.ps1` e `host-snapshot.ps1` em `notch2/host/testes/`. Ordem das próximas: "Roteiro e perguntas pendentes" abaixo
 - Ideias em aberto: Neko novo (formatos, poses, acessórios, editor); tecla Win abrir a aba Apps; destino do `^` da bandeja e do canto de área de trabalho; modo barra sobreposto aos apps (não fazer ainda); 1ª release `v0.5.0`
 - Retomada detalhada (privada): nota `sessoes/2026-12-05-notch-retomada.md` no cérebro
 
@@ -351,7 +351,7 @@ Alvos: Windows (como hoje) e **Linux Mint (Cinnamon) + i3wm**, os dois em X11. C
 
 | Passo | Fase | Plano | Junto com |
 | :--- | :--- | :--- | :--- |
-| 1 | AJ: host em camadas (#1, em andamento) | `docs/planos/fase-aj-host-em-camadas.md` | — |
+| 1 | AJ: host em camadas (#1) ✅ 07/12, testada pelo Gustavo | `docs/planos/fase-aj-host-em-camadas.md` | — |
 | 2 | AI-1 (contratos, transporte, testes do hook) → AI-2 (capacidades, Módulos) | `docs/planos/fase-ai-preparo-linux.md` | — |
 | 3 | Linux L1 (esqueleto Electron) ∥ Modos onda 1 | `docs/planos/fase-linux.md`, `docs/refatoracao-modos-notch-dock.md` | junta Modos antes |
 | 4 | Modos 2A ∥ Modos 2B ∥ Linux L2 (sistema) | idem | — |

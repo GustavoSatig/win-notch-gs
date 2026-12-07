@@ -4,62 +4,9 @@ import { isMoodOn } from './neko-style'
 import type { ClaudeSessionOrigin } from './integration'
 import { originFromRaw } from './claude-origin'
 
-// Formato gravado pelo notch\claude\hook.js (chaves em português, compatível com o notch v0.6)
-export interface RawSession {
-  id: string
-  estado: 'trabalhando' | 'esperando' | 'pronto'
-  projeto: string
-  cwd?: string
-  /** título da conversa (o mesmo da lista do Claude Code) */
-  titulo?: string
-  mensagem?: string
-  resumo?: string
-  prompt?: string
-  inicio?: string | null
-  fim?: string | null
-  atualizado: string
-  /** de onde veio: painel | terminal-vscode | terminal | sdk | desktop | outro | desconhecido */
-  origem?: string
-  /** valor bruto de CLAUDE_CODE_ENTRYPOINT */
-  entrada?: string
-  ferramentas?: number
-  atividade?: RawActivity | null
-}
-
-interface RawActivity {
-  tipo: string
-  texto: string
-  arquivo?: string
-  comando?: string
-  diff?: { removido: string[]; adicionado: string[] }
-}
-
-export interface RawRequest {
-  id: string
-  sessao: string
-  projeto: string
-  /** título da conversa */
-  conversa?: string
-  /** origem da sessão que pediu (o hook grava; o pedido lido do app Claude Desktop traz desktop) */
-  origem?: string
-  ferramenta: string
-  titulo: string
-  alvo: string
-  tipo: string
-  diff?: { removido: string[]; adicionado: string[] }
-  perguntas?: RawQuestion[]
-  /** presente quando quem pede é um subagente */
-  agente?: { id: string; tipo?: string; descricao?: string }
-  criado: string
-}
-
-// Pergunta do AskUserQuestion (só nos pedidos dessa ferramenta)
-interface RawQuestion {
-  pergunta: string
-  cabecalho?: string
-  multipla?: boolean
-  opcoes: { rotulo: string; descricao?: string }[]
-}
+// Formato dos arquivos do hook (chaves em português, compatível com o notch v0.6): src/contracts/files.ts
+import type { RawActivity, RawLimit, RawRequest, RawSession } from '../contracts/files'
+export type { RawLimit, RawRequest, RawSession }
 
 export interface Question {
   text: string
@@ -71,14 +18,7 @@ export interface Question {
 /** Respostas do AskUserQuestion: texto da pergunta -> rótulo escolhido (múltipla: rótulos separados por ", ") */
 export type QuestionAnswers = Record<string, string>
 
-// Limite de uso atingido (claude-limite.json, gravado pelo hook no StopFailure com rate_limit)
-export interface RawLimit {
-  desde: string
-  volta: string | null
-  voltaTexto?: string
-  detalhe?: string
-}
-
+// Limite de uso atingido (claude-limite.json, gravado pelo hook no StopFailure com rate_limit): RawLimit
 export interface ClaudeLimit {
   since: number
   /** quando o limite volta (ms); undefined se o aviso não trouxe horário */

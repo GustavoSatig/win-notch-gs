@@ -209,6 +209,9 @@ Ligado = ligado nos Ajustes **e** com a capacidade. Mensagem da interface de mó
 Qualquer host Linux ou macOS de verdade (instalar Rust/Tauri — o Smart App Control bloqueia exe sem assinatura —, WebKitGTK, layer-shell, MPRIS, PipeWire); mudar o formato das mensagens ou dos arquivos (só documentar e tipar) ou renomear a pasta de dados; dividir o `notch2.ps1` (é a AJ); módulos novos além dos 10; mudar o comportamento com tudo ligado; testar CS2, FPS ou rede de jogo.
 
 ## 9. Perguntas para o Gustavo
+**Respondidas em 07/12:** Linux de verdade = Mint + i3 (X11, plano em `fase-linux.md`); fazer AI-1 e depois AI-2; Apps desligado → tecla Win e ⊞ voltam para o Windows (D4); D2, D3, D5, D6 e D7 aceitas como recomendado.
+**Depois da AJ:** os trechos do `notch2.ps1` citados na AI-2 agora ficam nos módulos (`window.ps1`, `settings.ps1`, `claude.ps1`…) e o `StateWatch` no `watchers.cs`. Aplicar cada trecho do `<WIP>` no arquivo onde a função mora hoje e conferir com `host-lint.ps1`.
+
 1. Você pensa em usar Linux de verdade (em qual máquina, e com GNOME, KDE ou Hyprland)? Ou a fase vale só pelo ganho no Windows (página Módulos, ThinkPad, testes do hook)?
 2. Fazer agora: (a) as duas partes, (b) só a base sem mudança visível, (c) arquivar o trabalho parcial e deixar pra depois?
 3. Com o módulo Apps desligado, a tecla Win e o ⊞ voltam a abrir o Iniciar do Windows (recomendado), ou Apps desligado só esconde a busca e os fixados?

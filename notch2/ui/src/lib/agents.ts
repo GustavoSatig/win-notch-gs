@@ -1,49 +1,8 @@
 // Subagentes do Claude Code: leitura dos arquivos do hook e textos de exibição
 
-export type RawAgentState = 'rodando' | 'pronto' | 'falhou' | 'interrompido'
-
-// Arquivo gravado pelo hook em %LOCALAPPDATA%\gustavo-notch\agentes\<sessao>\<agente>.json
-export interface RawAgent {
-  versao: number
-  id: string
-  sessao: string
-  tipo: string
-  descricao: string
-  prompt: string
-  toolUseId?: string | null
-  modelo?: string | null
-  esforco?: string | null
-  segundoPlano: boolean
-  estado: RawAgentState
-  inicio?: string | null
-  fim?: string | null
-  ferramentas: number
-  atividade?: { tipo: string; texto: string } | null
-  resumo: string
-  erro?: string | null
-  duracaoMs?: number | null
-  atualizado: string
-}
-
-// Informações da sessão, gravadas pela status line (sessao.json)
-export interface RawSessionInfo {
-  versao: number
-  sessao: string
-  nome: string
-  /** família do modelo ("Opus") */
-  modelo: string
-  modeloId: string
-  esforco: string
-  /** % do contexto usado; null quando não se sabe */
-  contexto: number | null
-  atualizado: string
-}
-
-export interface RawAgentGroup {
-  id: string
-  info: RawSessionInfo | null
-  agents: RawAgent[]
-}
+// Formato dos arquivos do hook e da status line (agentes/<sessao>/*.json): src/contracts/files.ts
+import type { RawAgent, RawAgentGroup, RawAgentState, RawSessionInfo } from '../contracts/files'
+export type { RawAgent, RawAgentGroup, RawAgentState, RawSessionInfo }
 
 export type AgentState = 'running' | 'done' | 'failed' | 'interrupted' | 'stale'
 

@@ -275,7 +275,7 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - AK+AL ✅ (tecla Win, testada, vem desligada em Ajustes › Teclado), AM ✅ (Segundo plano, canto da área de trabalho, menu Windows), dock com abertos primeiro e rolagem, uso pelo cache do Claude Code (`~/.claude.json`, vale pro Desktop). O Claude Desktop (aba Code) roda local e dispara os hooks; só a status line não roda. A VM é só do Cowork
 - Sessões do Claude Desktop ✅: origem `desktop` (rótulo e ícone), foco no app pelo card/pergunta/fila, espelho `desk-…` escondido (comparação por rótulos; se o texto da tela não bater, duplica como antes)
 - Uso pelo histórico do Claude Desktop ✅ (complemento; testado: "via Claude Desktop · há X min")
-- AI (contratos, módulos e capacidades): WIP salvo em `origin/feature/ai` (`ad68771`), não juntado. AJ (dividir o `notch2.ps1`): ✅ 07/12 (sessão `note-setup #1`): entrada de 301 linhas + 14 módulos + `native.cs`/`watchers.cs`/`system.cs`; `host-lint.ps1` e `host-snapshot.ps1` em `notch2/host/testes/`. Ordem das próximas: "Roteiro e perguntas pendentes" abaixo
+- AI (contratos, módulos e capacidades): **AI-1** juntada em 07/12 (sessão `note-setup #2`), esperando o teste do Gustavo: `notch2/CONTRATOS.md`, `ui/src/contracts/` (`messages.ts`, `files.ts`), `lib/transport.ts` (único lugar que fala com o WebView2), `notch/claude/dados.js` (pasta de dados por sistema, `NOTCH_DATA_DIR` vence), testes do hook (`npm run check:hooks` e `test:hooks`, 65) e preview headless em `notch2/ui/tools/`. AI-2 (Módulos) ainda no `origin/feature/ai` (`ad68771`). AJ (dividir o `notch2.ps1`): ✅ 07/12 (sessão `note-setup #1`): entrada de 301 linhas + 14 módulos + `native.cs`/`watchers.cs`/`system.cs`; `host-lint.ps1` e `host-snapshot.ps1` em `notch2/host/testes/`. Ordem das próximas: "Roteiro e perguntas pendentes" abaixo
 - Ideias em aberto: Neko novo (formatos, poses, acessórios, editor); tecla Win abrir a aba Apps; destino do `^` da bandeja e do canto de área de trabalho; modo barra sobreposto aos apps (não fazer ainda); 1ª release `v0.5.0`
 - Retomada detalhada (privada): nota `sessoes/2026-12-05-notch-retomada.md` no cérebro
 
@@ -352,7 +352,7 @@ Alvos: Windows (como hoje) e **Linux Mint (Cinnamon) + i3wm**, os dois em X11. C
 | Passo | Fase | Plano | Junto com |
 | :--- | :--- | :--- | :--- |
 | 1 | AJ: host em camadas (#1) ✅ 07/12, testada pelo Gustavo | `docs/planos/fase-aj-host-em-camadas.md` | — |
-| 2 | AI-1 (contratos, transporte, testes do hook) → AI-2 (capacidades, Módulos) | `docs/planos/fase-ai-preparo-linux.md` | — |
+| 2 | AI-1 (contratos, transporte, testes do hook) (#2) ✅ juntada em 07/12, esperando o teste do Gustavo → AI-2 (capacidades, Módulos) | `docs/planos/fase-ai-preparo-linux.md` | — |
 | 3 | Linux L1 (esqueleto Electron) ∥ Modos onda 1 | `docs/planos/fase-linux.md`, `docs/refatoracao-modos-notch-dock.md` | junta Modos antes |
 | 4 | Modos 2A ∥ Modos 2B ∥ Linux L2 (sistema) | idem | — |
 | 5 | Modos onda 3 ∥ Linux L3 (dock, janelas, tela cheia) | idem | L3 depois da 2A |
@@ -365,8 +365,8 @@ Avulsos: bug Modo Jogo + CS2 e FPS em partida real (só no Avell, em casa, no ca
 Janela maximizada com a barra escondida não conta mais como tela cheia: nem para esconder o notch (`monitors.cs`) nem no `StateWatch` (`watchers.cs`), corrigido em 07/12.
 
 **Perguntas pendentes** (recomendação em negrito; respondidas quando a fase chegar)
-- **AI** (plano §9): fazer **AI-1 + AI-2**; módulo Apps desligado → tecla Win e ⊞ **voltam para o Windows**.
-- **Linux** (plano §9):
+- **AI** (plano §9): ✅ respondidas em 07/12: AI-1 + AI-2; Apps desligado → tecla Win e ⊞ voltam para o Windows; demais recomendações aceitas.
+- **Linux** (plano §9): 07/12: usuário é um amigo do Gustavo no i3wm; só VM por enquanto; picom e WSL sim; ambiente dele (Mint 22.3 + i3, polybar no topo, Claude Desktop) no plano › 8b → escopo L1 + L2, alvo i3, sem dock; 4 perguntas ainda com ele. Recomendações originais:
   1. Máquina: **VM Hyper-V com Mint para desenvolver**, dual boot no Avell para o dia a dia.
   2. `picom` no i3: **sim**.
   3. Notch e `i3bar`/painel do Cinnamon: **conviver** na 1ª versão.
@@ -381,7 +381,8 @@ Janela maximizada com a barra escondida não conta mais como tela cheia: nem par
   6. Cor do fundo: **paleta de 10 tons escuros**.
   7. Brilho na base do dock: **por dentro**.
   8. Chave geral do brilho: **sai do Neko e vai para Estilo**.
-- **Modos** (doc §10, 12 perguntas), **Neko** (plano §7, 13 perguntas) e **Release** (plano §10, 6 perguntas): nos próprios docs.
+- **Modos** (doc §10): ✅ respondidas em 07/12, todas como recomendado menos a 4 (cada modo lembra se esconde a barra do Windows).
+- **Neko** (plano §7, 13 perguntas) e **Release** (plano §10, 6 perguntas): nos próprios docs.
 
 ## Próximos passos
 - **Bug Modo Jogo + CS2 (02/12, investigar por último):** no CS, o primeiro clique dentro do jogo fez ele sair (perder o foco/minimizar) e vieram problemas estranhos; fechar o notch normalizou. Suspeitas: janela do notch (ou aviso) pegando foco/ficando por cima da tela cheia

@@ -1,0 +1,54 @@
+import type { HostMessage, UiMessage } from '../contracts/messages'
+
+// Transporte da ponte: o canal por onde a interface troca mensagens JSON com o host.
+// Hoje só existe o WebView2 (host PowerShell no Windows). O `none` cobre o navegador (npm run dev, preview headless sem host).
+// O resto do código fala só com lib/bridge.ts (send e onHostMessage) e não sabe qual transporte está por baixo.
+export interface Transport {
+  kind: 'webview2' | 'tauri' | 'none'
+  /** interface -> host */
+  send(message: UiMessage): void
+  /** host -> interface; devolve a função que cancela a assinatura */
+  subscribe(listener: (message: HostMessage) => void): () => void
+}
+
+interface WebViewBridge {
+  postMessage(message: unknown): void
+  addEventListener(type: 'message', listener: (event: MessageEvent) => void): void
+  removeEventListener(type: 'message', listener: (event: MessageEvent) => void): void
+}
+
+// WebView2: window.chrome.webview.postMessage(obj) para o host; o host responde com PostWebMessageAsJson (evento 'message', objeto em event.data)
+function webview2(webview: WebViewBridge): Transport {
+  return {
+    kind: 'webview2',
+    send: (message) => webview.postMessage(message),
+    subscribe: (listener) => {
+      const handler = (event: MessageEvent) => listener(event.data as HostMessage)
+      webview.addEventListener('message', handler)
+      return () => webview.removeEventListener('message', handler)
+    },
+  }
+}
+
+// Sem host: manda para o console (só no modo dev) e nunca recebe nada
+const none: Transport = {
+  kind: 'none',
+  send: (message) => {
+    if (import.meta.env.DEV) console.debug('[bridge] ->', message)
+  },
+  subscribe: () => () => {},
+}
+
+// Contrato de um adaptador Tauri (ainda não existe; o shell Tauri/Linux é uma fase futura):
+//   interface -> host: invoke('notch_message', { message })  (comando Rust que entrega o JSON ao núcleo do host)
+//   host -> interface: listen('notch://host-message', (event) => listener(event.payload as HostMessage))
+//   detecção: '__TAURI_INTERNALS__' in window
+// Tem que devolver um Transport com kind 'tauri' e o mesmo formato de mensagens de contracts/messages.ts.
+// Não instalar Rust/Tauri enquanto o Smart App Control bloquear executáveis sem assinatura.
+
+/** Escolhe o transporte pelo ambiente onde a interface está rodando (chamado uma vez, ao carregar a ponte) */
+export function detectTransport(): Transport {
+  const webview = (window as unknown as { chrome?: { webview?: WebViewBridge } }).chrome?.webview
+  if (webview) return webview2(webview)
+  return none
+}

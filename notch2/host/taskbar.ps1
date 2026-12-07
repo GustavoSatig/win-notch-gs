@@ -130,8 +130,24 @@ function Set-NotchBarPlace {
 # ícones escondidos da bandeja ("^"), Mostrar área de trabalho, Pesquisar e Visão de tarefas (funcionam com a barra escondida)
 $TASKBAR_SHORTCUTS = 'start', 'notifications', 'quick', 'tray', 'desktop', 'search', 'taskview'
 
+$script:shellApp = $null   # Shell.Application (COM), criado na primeira vez que precisa
+
+# Mostrar a área de trabalho pelo próprio shell (ToggleDesktop): não depende de tecla nem de foco. $false se não deu
+function Invoke-ToggleDesktop {
+    try {
+        if (-not $script:shellApp) { $script:shellApp = New-Object -ComObject Shell.Application }
+        $script:shellApp.ToggleDesktop()
+        $true
+    } catch {
+        Write-NotchLog "Barra (área de trabalho): $_"
+        $script:shellApp = $null   # tenta criar de novo da próxima vez (o Explorer pode ter reiniciado)
+        $false
+    }
+}
+
 function Invoke-TaskbarShortcut([string]$which) {
     if ($which -notin $TASKBAR_SHORTCUTS) { return }
     Set-KeyboardMode $false -NoRestore
+    if ($which -eq 'desktop' -and (Invoke-ToggleDesktop)) { return }
     try { [void][Notch2.Taskbar.Bars]::Shortcut($which) } catch { Write-NotchLog "Barra (atalho $which): $_" }
 }

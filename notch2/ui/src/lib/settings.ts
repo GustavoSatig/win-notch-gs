@@ -64,6 +64,24 @@ export interface DockSettings {
   where: 'bar' | 'always'
 }
 
+/** Tecla Win no notch: o host captura a tecla sozinha e abre partes do notch no lugar do Windows */
+export interface WinKeySettings {
+  /** liga a captura da tecla Win (desligada por padrão) */
+  enabled: boolean
+  /** Win+S abre a busca de apps */
+  search: boolean
+  /** Win+N abre os Avisos do notch */
+  notices: boolean
+  /** Win+A abre a aba Note (controles rápidos) */
+  quick: boolean
+  /** Win+B abre Apps › Segundo plano (bandeja) */
+  tray: boolean
+  /** pausa a captura com anti-cheat aberto */
+  pauseAnticheat: boolean
+}
+
+export const WIN_KEY_FIELDS: (keyof WinKeySettings)[] = ['enabled', 'search', 'notices', 'quick', 'tray', 'pauseAnticheat']
+
 /** Módulos que dá para desligar por inteiro (ligado = o host lê e a interface mostra) */
 export type ModuleId = 'claude' | 'claudeDesktop' | 'media' | 'agenda' | 'apps' | 'accessories' | 'docker' | 'agents' | 'usage' | 'queue'
 export const MODULE_IDS: ModuleId[] = ['claude', 'claudeDesktop', 'media', 'agenda', 'apps', 'accessories', 'docker', 'agents', 'usage', 'queue']
@@ -94,6 +112,8 @@ export interface NotchSettings {
   neko: NekoSettings
   /** dock na base da tela */
   dock: DockSettings
+  /** tecla Win */
+  winKey: WinKeySettings
   /** módulos ligados */
   modules: ModuleSettings
 }
@@ -114,13 +134,15 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   usageAlerts: { on: true, levels: [50, 75, 90, 95] },
   neko: DEFAULT_NEKO,
   dock: { apps: false, openApps: true, reserve: true, status: true, date: true, where: 'bar' },
+  winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true },
 }
 
 /** Ajustes como o host pode mandar: um host ou preview antigo manda sem as chaves novas */
-export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'modules'>> {
+export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules'>> {
   closed?: Partial<ClosedItems>
   dock?: Partial<DockSettings>
+  winKey?: Partial<WinKeySettings>
   modules?: Partial<ModuleSettings>
   usageAlerts?: Partial<UsageAlertSettings>
   neko?: { glow?: boolean; moods?: Partial<Record<Mood, Partial<NekoMoodSettings>>> }
@@ -147,6 +169,12 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     date: raw.dock?.date ?? d.dock.date,
     where: raw.dock?.where === 'always' ? 'always' : 'bar',
   }
+  // Tecla Win: o que não for booleano vira o padrão
+  const winKey = { ...d.winKey }
+  for (const field of WIN_KEY_FIELDS) {
+    const value = raw.winKey?.[field]
+    if (typeof value === 'boolean') winKey[field] = value
+  }
   return {
     size: raw.size ?? d.size,
     display: raw.display ?? d.display,
@@ -161,6 +189,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     usageAlerts: { on: raw.usageAlerts?.on !== false, levels },
     neko: { glow: raw.neko?.glow !== false, moods },
     dock,
+    winKey,
     modules,
   }
 }

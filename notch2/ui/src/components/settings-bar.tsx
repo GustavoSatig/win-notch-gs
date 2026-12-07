@@ -86,7 +86,7 @@ export function SettingsBar({ settings, onChange }: SettingsPageProps) {
         <DescribedOption
           icon={<Gauge size={15} />}
           label="Ícones de status"
-          detail="Rede, som e bateria (clique = Win+A)."
+          detail="Rede, som e bateria (clique = aba Note)."
           settingId="bar.status"
           on={dock.status}
           onToggle={() => setDock({ status: !dock.status })}

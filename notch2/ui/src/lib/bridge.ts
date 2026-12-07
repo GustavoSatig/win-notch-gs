@@ -20,6 +20,9 @@ import type { ClaudeFixResult, ClaudeFixTarget, ClaudeHealth } from './integrati
 import type { DockApp, DockStatus, DockWindowAction } from './dock'
 import type { Capabilities } from './capabilities'
 import type { AboutInfo, MaintenanceAction } from './about'
+import type { ShellPart } from './shell'
+import type { TrayItem } from './tray'
+import type { WinKeyReason, WinKeyState } from './winkey'
 
 // UI -> host: window.chrome.webview.postMessage(obj)
 // host -> UI: CoreWebView2.PostWebMessageAsJson(json) -> evento 'message' com o objeto em event.data
@@ -66,6 +69,9 @@ export type HostMessage =
   | ({ type: 'capabilities' } & Capabilities)
   | ({ type: 'about' } & AboutInfo)
   | { type: 'wifiJoinResult'; ssid: string; ok: boolean; reason: string | null }
+  | { type: 'shellOpen'; part: ShellPart }
+  | { type: 'winKeyState'; state: WinKeyState; reason: WinKeyReason | null }
+  | { type: 'tray'; items: TrayItem[] }
 
 export type UiMessage =
   | { type: 'ready' }
@@ -153,6 +159,9 @@ export type UiMessage =
   | { type: 'dockWindow'; id: string; action: DockWindowAction }
   | { type: 'dockPin'; key: string; on: boolean }
   | { type: 'maintenance'; action: MaintenanceAction }
+  | { type: 'shellAck'; part: ShellPart }
+  | { type: 'trayWatch'; on: boolean }
+  | { type: 'trayOpen'; id: string }
   | { type: 'quit' }
 
 interface WebViewBridge {

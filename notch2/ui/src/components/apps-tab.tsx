@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AppWindow, CornerDownLeft, Pin, PinOff, Search, X } from 'lucide-react'
 import { send } from '../lib/bridge'
-import { TaskbarButtons } from './taskbar-buttons'
+import { WindowsMenu } from './windows-menu'
+import { TrayGrid } from './tray-grid'
 import { searchApps, type StartApp } from '../lib/apps'
 import type { AppsState } from '../hooks/use-apps'
+import { useTray } from '../hooks/use-tray'
 
 interface AppsTabProps {
   state: AppsState
@@ -11,10 +13,20 @@ interface AppsTabProps {
   onTyping: (typing: boolean) => void
   /** abriu um app ou trouxe uma janela: fecha o painel */
   onDone: () => void
+  /** parte aberta no card da direita: janelas (padrão) ou Segundo plano (bandeja) */
+  pane?: 'windows' | 'tray'
+  /** o usuário trocou de aba no card da direita */
+  onPane?: (pane: 'windows' | 'tray') => void
+  /** item da bandeja que mora na aba Note (Tailscale): leva para lá */
+  onNote?: () => void
+  /** muda a cada pedido de abrir a parte (botão do dock, tecla Win) */
+  focusRequest?: number
+  /** o pedido veio do teclado (tecla Win): foca a busca ao abrir e mostra a dica de teclas */
+  keyboardHint?: boolean
 }
 
 // Aba Apps: busca nos apps do Menu Iniciar (Enter abre), fixados e janelas abertas (clique traz para frente)
-export function AppsTab({ state, onTyping, onDone }: AppsTabProps) {
+export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onNote, focusRequest, keyboardHint }: AppsTabProps) {
   const { apps, pinned, windows, icons, actions } = state
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
@@ -25,6 +37,8 @@ export function AppsTab({ state, onTyping, onDone }: AppsTabProps) {
   const results = useMemo(() => searchApps(apps, query), [apps, query])
   const pinnedIds = useMemo(() => new Set(pinned.map((p) => p.id)), [pinned])
   const searching = query.trim().length > 0
+  // O host só lê a bandeja enquanto a lista está à mostra (aba Segundo plano e sem busca)
+  const tray = useTray(pane === 'tray' && !searching)
 
   // Lê as janelas só com a aba aberta
   useEffect(() => {
@@ -54,6 +68,18 @@ export function AppsTab({ state, onTyping, onDone }: AppsTabProps) {
       send({ type: 'keyboard', on: false })
     }, 200)
   }
+  // Pedido do teclado (tecla Win): liga o teclado e põe o cursor na busca (um quadro depois, com a aba já desenhada)
+  useEffect(() => {
+    if (!keyboardHint || !focusRequest) return
+    keyboardOnFocus()
+    const frame = requestAnimationFrame(() => {
+      inputRef.current?.focus()
+      inputRef.current?.select()
+    })
+    return () => cancelAnimationFrame(frame)
+    // só no pedido novo: keyboardOnFocus muda a cada desenho
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusRequest])
   useEffect(
     () => () => {
       window.clearTimeout(offTimer.current)
@@ -111,8 +137,9 @@ export function AppsTab({ state, onTyping, onDone }: AppsTabProps) {
             </button>
           )}
         </label>
-        <TaskbarButtons onDone={onDone} />
+        <WindowsMenu onDone={onDone} />
       </div>
+      {keyboardHint && <p className="-mt-1 shrink-0 px-3 text-[11px] text-white/40">Enter abre · ↑↓ escolhe · Esc fecha · Ctrl+Esc abre o Iniciar do Windows</p>}
 
       {searching ? (
         <section className="card flex min-h-0 flex-1 flex-col py-2">
@@ -182,35 +209,63 @@ export function AppsTab({ state, onTyping, onDone }: AppsTabProps) {
           </section>
 
           <section className="card flex min-h-0 min-w-0 flex-col py-3">
-            <p className="mb-1 flex items-baseline gap-1.5 px-1 text-[11.5px] font-semibold text-white/60">
-              Janelas abertas
-              {windows.length > 0 && <span className="font-normal text-white/35 tabular-nums">{windows.length}</span>}
-            </p>
-            <div className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
-              {windows.length === 0 ? (
-                <p className="px-1 text-[11px] text-white/35">Nenhuma janela aberta.</p>
-              ) : (
-                windows.map((w) => (
-                  <button
-                    key={w.id}
-                    type="button"
-                    onClick={() => focusWindow(w.id)}
-                    title={w.title}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-[4px] text-left transition hover:bg-white/[0.06]"
-                  >
-                    <AppIcon src={w.icon ? icons.get(w.icon) : undefined} name={w.app || w.title} size={20} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12px] font-medium text-white/90">{w.title}</span>
-                      {w.app && <span className="block truncate text-[10.5px] text-white/40">{w.app}</span>}
-                    </span>
-                  </button>
-                ))
-              )}
+            <div className="mb-1 flex shrink-0 items-center gap-0.5" role="tablist">
+              <PaneTab on={pane === 'windows'} onClick={() => onPane?.('windows')} count={windows.length}>
+                Janelas abertas
+              </PaneTab>
+              <PaneTab on={pane === 'tray'} onClick={() => onPane?.('tray')} count={pane === 'tray' ? tray.items?.length : undefined}>
+                Segundo plano
+              </PaneTab>
             </div>
+            {pane === 'tray' ? (
+              tray.items && tray.items.length > 0 ? (
+                <TrayGrid items={tray.items} icons={icons} actions={tray.actions} onNote={onNote ?? onDone} onDone={onDone} />
+              ) : (
+                <p className="px-1 text-[11px] text-white/35">{tray.items ? 'Nenhum app em segundo plano com ícone na bandeja.' : 'Lendo a bandeja…'}</p>
+              )
+            ) : (
+              <div className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
+                {windows.length === 0 ? (
+                  <p className="px-1 text-[11px] text-white/35">Nenhuma janela aberta.</p>
+                ) : (
+                  windows.map((w) => (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => focusWindow(w.id)}
+                      title={w.title}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-[4px] text-left transition hover:bg-white/[0.06]"
+                    >
+                      <AppIcon src={w.icon ? icons.get(w.icon) : undefined} name={w.app || w.title} size={20} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[12px] font-medium text-white/90">{w.title}</span>
+                        {w.app && <span className="block truncate text-[10.5px] text-white/40">{w.app}</span>}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
           </section>
         </div>
       )}
     </div>
+  )
+}
+
+// Título do card da direita que também troca de parte (Janelas abertas | Segundo plano)
+function PaneTab({ on, onClick, count, children }: { on: boolean; onClick: () => void; count?: number; children: string }) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={on}
+      onClick={onClick}
+      className={`flex h-6 items-baseline gap-1.5 rounded-lg px-1.5 pt-[3px] text-[11.5px] font-semibold transition ${on ? 'bg-white/[0.1] text-white/85' : 'text-white/45 hover:bg-white/[0.06] hover:text-white/75'}`}
+    >
+      {children}
+      {count !== undefined && count > 0 && <span className="font-normal text-white/40 tabular-nums">{count}</span>}
+    </button>
   )
 }
 

@@ -1,11 +1,12 @@
-import { Bot, Cat, Gauge, Info, PanelBottom, PanelTop, Puzzle, SlidersHorizontal, type LucideIcon } from 'lucide-react'
+import { Bot, Cat, Gauge, Info, Keyboard, PanelBottom, PanelTop, Puzzle, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 
 // Páginas da coluna lateral dos Ajustes (na ordem em que aparecem)
-export type SettingsPage = 'general' | 'bar' | 'closed' | 'claude' | 'neko' | 'usage' | 'modules' | 'about'
+export type SettingsPage = 'general' | 'bar' | 'keys' | 'closed' | 'claude' | 'neko' | 'usage' | 'modules' | 'about'
 
 export const SETTINGS_PAGES: { id: SettingsPage; label: string; icon: LucideIcon }[] = [
   { id: 'general', label: 'Geral', icon: SlidersHorizontal },
   { id: 'bar', label: 'Barra', icon: PanelBottom },
+  { id: 'keys', label: 'Teclado', icon: Keyboard },
   { id: 'closed', label: 'Fechado', icon: PanelTop },
   { id: 'claude', label: 'Claude', icon: Bot },
   { id: 'neko', label: 'Neko', icon: Cat },
@@ -33,6 +34,14 @@ export const SETTING_IDS = [
   'bar.date',
   'bar.where',
   'bar.back',
+  // Teclado
+  'keys.enabled',
+  'keys.search',
+  'keys.notices',
+  'keys.quick',
+  'keys.tray',
+  'keys.anticheat',
+  'keys.state',
   // Fechado
   'closed.mascot',
   'closed.time',

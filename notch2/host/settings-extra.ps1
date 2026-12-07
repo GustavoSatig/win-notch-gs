@@ -1,4 +1,4 @@
-﻿# Ajustes do notch: avisos de uso da IA, Neko, abrir painel, dock e módulos (funções puras: só convertem e validam, sem tocar no host)
+﻿# Ajustes do notch: avisos de uso da IA, Neko, abrir painel, dock, tecla Win e módulos (funções puras: só convertem e validam, sem tocar no host)
 # Config em português (config.json, seção notch); a interface fala inglês (ConvertTo-Ui* e ConvertFrom-Ui*)
 
 $USAGE_LEVELS_ALLOWED = 50, 75, 90, 95      # níveis (%) que o notch sabe avisar
@@ -184,6 +184,35 @@ function ConvertTo-UiModules($modules) {
     $clean = ConvertTo-ModuleSettings $modules
     $ui = @{}
     foreach ($k in $MODULE_KEYS) { $ui[$MODULE_UI[$k]] = $clean[$k] }
+    $ui
+}
+
+# ---------- Tecla Win ----------
+# teclaWin (pt) <-> winKey (UI). Padrão: tecla desligada e os atalhos todos ligados; valor que não é booleano = padrão; chave desconhecida é descartada
+$WINKEY_FLAGS = 'ligado', 'pesquisar', 'avisos', 'controles', 'bandeja', 'pausarAnticheat'   # chaves liga/desliga (pt)
+$WINKEY_DEFAULTS = @{ ligado = $false; pesquisar = $true; avisos = $true; controles = $true; bandeja = $true; pausarAnticheat = $true }
+$WINKEY_UI = @{ ligado = 'enabled'; pesquisar = 'search'; avisos = 'notices'; controles = 'quick'; bandeja = 'tray'; pausarAnticheat = 'pauseAnticheat' }
+
+# Config (pt) -> teclaWin limpo: { ligado; pesquisar; avisos; controles; bandeja; pausarAnticheat }
+function ConvertTo-WinKeySettings($raw) {
+    $clean = [ordered]@{}
+    foreach ($k in $WINKEY_FLAGS) { $clean[$k] = ConvertTo-ExtraBool (Get-ExtraProp $raw $k) $WINKEY_DEFAULTS[$k] }
+    $clean
+}
+
+# UI (en: { enabled; search; notices; quick; tray; pauseAnticheat }) -> teclaWin (pt) validado; recebe a mensagem inteira (campo winKey)
+function ConvertFrom-UiWinKey($msg) {
+    $ui = Get-ExtraProp $msg 'winKey'
+    $asPt = [ordered]@{}
+    foreach ($k in $WINKEY_FLAGS) { $asPt[$k] = Get-ExtraProp $ui $WINKEY_UI[$k] }
+    ConvertTo-WinKeySettings $asPt
+}
+
+# teclaWin (pt) -> UI (en)
+function ConvertTo-UiWinKey($winKey) {
+    $clean = ConvertTo-WinKeySettings $winKey
+    $ui = @{}
+    foreach ($k in $WINKEY_FLAGS) { $ui[$WINKEY_UI[$k]] = $clean[$k] }
     $ui
 }
 

@@ -165,3 +165,11 @@
   → desfazer: `Notch.cmd` opção 4 (Desinstalar) ou Ajustes › Sobre › Vigia desligado; os atalhos antigos voltam com `scripts/iniciar-com-windows.ps1` do commit anterior
 - Steam (fora do notch, 05/12): Steam Link do celular Xiaomi pareado em Steam › Configurações › Remote Play
   → desfazer: Steam › Configurações › Remote Play › Esquecer no dispositivo
+- Notch 2.0, **Fases AK + AL (tecla Win)**: base de contratos (`shellOpen`/`shellAck`/`winKeyState`, config `teclaWin`) e gancho de teclado de baixo nível (`notch2/host/winkey.cs`/`winkey.ps1`): Win sozinho abre a aba Apps com a busca focada, sem abrir o Iniciar; Win+S/N/A/B abrem Apps/Avisos/aba Note/Segundo plano; Win+L, D, E, V etc. seguem do Windows; Ctrl+Esc abre o Iniciar. Vem desligada (Ajustes › Teclado); pausa com Modo Jogo, tela cheia e anti-cheat aberto; se a interface não responde, o Win volta ao Windows
+  → desfazer: Ajustes › Teclado › desligar a chave (solta o gancho na hora); ou voltar `notch2/` para o commit anterior
+- Notch 2.0, **Fase AM (Segundo plano)**: o `^` do dock abre a lista dos apps com ícone na bandeja (registro `NotifyIconSettings` ∩ processos rodando, `notch2/host/tray.cs`/`tray.ps1`), abas "Janelas abertas | Segundo plano" na aba Apps, menu "Windows ▾" (Iniciar, Notificações, Configurações rápidas, Bandeja do Windows), canto do dock mostra a área de trabalho por `ToggleDesktop`, ponto âmbar de avisos no sino
+  → desfazer: voltar `notch2/` para o commit anterior
+- Notch 2.0, dock: apps abertos aparecem primeiro e o que não cabe rola para os lados com a roda do mouse (o "+N" saiu)
+  → desfazer: voltar `notch2/ui/src/components/dock-bar.tsx` e `lib/dock.ts` para o commit anterior
+- Notch 2.0, **Uso pelo cache do Claude Code**: o limite (5 h e semana) vem também de `~/.claude.json` → `cachedUsageUtilization` (só leitura, `notch2/host/claude-usage-cache.cs`), então aparece no Claude Desktop, VS Code e terminal sem status line; Ajustes › Uso da IA mostra "via Claude Code · há X min"
+  → desfazer: voltar `notch2/` para o commit anterior (a status line segue como fonte)

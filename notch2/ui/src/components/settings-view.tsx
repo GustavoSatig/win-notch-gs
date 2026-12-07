@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { SettingsGeneral } from './settings-general'
 import { SettingsBar } from './settings-bar'
+import { SettingsKeys } from './settings-keys'
 import { SettingsClosed } from './settings-closed'
 import { SettingsClaude } from './settings-claude'
 import { SettingsNeko } from './settings-neko'
@@ -38,7 +39,7 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[120px_1fr] gap-2.5">
-      <nav className="flex min-h-0 flex-col gap-0.5">
+      <nav className="flex min-h-0 flex-col gap-px">
         <SettingsSearch
           value={query}
           onChange={setQuery}
@@ -57,7 +58,7 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
               setPage(id)
             }}
             aria-current={!searching && page === id ? 'page' : undefined}
-            className={`flex h-6 shrink-0 items-center gap-2 rounded-lg px-2 text-left text-[12px] font-semibold transition ${
+            className={`flex h-[22px] shrink-0 items-center gap-2 rounded-lg px-2 text-left text-[12px] font-semibold transition ${
               !searching && page === id ? 'bg-white/[0.14] text-white' : 'text-white/50 hover:bg-white/[0.06] hover:text-white/85'
             }`}
           >
@@ -71,6 +72,7 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
         {searching && <SettingsSearchResults query={query} onPick={pick} />}
         {!searching && page === 'general' && <SettingsGeneral settings={settings} onChange={onChange} />}
         {!searching && page === 'bar' && <SettingsBar settings={settings} onChange={onChange} />}
+        {!searching && page === 'keys' && <SettingsKeys settings={settings} onChange={onChange} />}
         {!searching && page === 'closed' && <SettingsClosed settings={settings} onChange={onChange} />}
         {!searching && page === 'claude' && <SettingsClaude settings={settings} onChange={onChange} />}
         {!searching && page === 'neko' && <SettingsNeko settings={settings} onChange={onChange} />}

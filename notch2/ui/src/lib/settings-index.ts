@@ -35,6 +35,14 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'bar.where': { page: 'bar', label: 'Onde mostrar o dock', keywords: 'so na barra sempre topo posicao' },
   'bar.back': { page: 'bar', label: 'Voltar para a barra do Windows', keywords: 'desfazer devolver taskbar' },
 
+  'keys.enabled': { page: 'keys', label: 'Tecla Win no notch', keywords: 'win windows iniciar start tecla atalho super' },
+  'keys.search': { page: 'keys', label: 'Win+S: buscar apps', keywords: 'win windows iniciar start tecla atalho super pesquisa' },
+  'keys.notices': { page: 'keys', label: 'Win+N: avisos do notch', keywords: 'win windows iniciar start tecla atalho super notificacoes' },
+  'keys.quick': { page: 'keys', label: 'Win+A: controles do note', keywords: 'win windows iniciar start tecla atalho super central rapido note' },
+  'keys.tray': { page: 'keys', label: 'Win+B: segundo plano', keywords: 'win windows iniciar start tecla atalho super bandeja icones' },
+  'keys.anticheat': { page: 'keys', label: 'Pausar com anti-cheat aberto', keywords: 'win windows iniciar start tecla atalho super jogo faceit gamers club' },
+  'keys.state': { page: 'keys', label: 'Estado da tecla Win', keywords: 'win windows iniciar start tecla atalho super pausada ligada erro' },
+
   'closed.mascot': { page: 'closed', label: 'Neko no notch fechado', keywords: 'mascote gato humor' },
   'closed.time': { page: 'closed', label: 'Hora', keywords: 'relogio' },
   'closed.seconds': { page: 'closed', label: 'Segundos', keywords: 'hora relogio' },
@@ -62,7 +70,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'usage.showClosed': { page: 'usage', label: 'Mostrar uso no notch fechado', keywords: 'barrinhas chip porcentagem' },
   'usage.alerts': { page: 'usage', label: 'Avisar quando o uso subir', keywords: 'alerta limite notificacao' },
   'usage.levels': { page: 'usage', label: 'Níveis de aviso do uso', keywords: '50 75 90 95 porcentagem' },
-  'usage.readings': { page: 'usage', label: 'Leituras do uso', keywords: 'janela 5 h semana sessao limite' },
+  'usage.readings': { page: 'usage', label: 'Leituras do uso', keywords: 'janela 5 h semana sessao limite desktop cache' },
 
   'modules.claude': { page: 'modules', label: 'Módulo Claude', keywords: 'ligar desligar', soon: true },
   'modules.claudeDesktop': { page: 'modules', label: 'Módulo Claude Desktop', keywords: 'ligar desligar', soon: true },

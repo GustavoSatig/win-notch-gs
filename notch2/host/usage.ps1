@@ -1,6 +1,7 @@
 ﻿# ---------- USO DA IA ----------
 # Uso do limite da IA (% das janelas de 5 h e da semana) e status line do Claude Code.
 # Cada fonte grava uso\<fonte>.json (a do Claude: notch\claude\statusline.js). O host vigia a pasta e manda tudo para a interface.
+# Para o Claude, também lê o cache do próprio Claude Code (~/.claude.json, claude-usage-cache.cs): vale o mais novo dos dois (campo "via" = cache).
 # Mensagens: host -> UI 'usage' { sources } e 'usageStatus' { state; detail }; UI -> host 'usageStatus' e 'usageInstall' { remove }
 # Carregado pelo notch2.ps1 ($ROOT, $DATA, $win, Send-ToUi, Write-NotchLog e Notch2.FolderWatch já existem).
 $USAGE_DIR        = Join-Path $DATA 'uso'
@@ -9,7 +10,19 @@ $USAGE_MAX_BYTES  = 32KB         # arquivo maior que isso é ignorado
 # settings.json do Claude Code (NOTCH_CLAUDE_SETTINGS troca o arquivo, só para testes)
 $CLAUDE_SETTINGS  = if ($env:NOTCH_CLAUDE_SETTINGS) { $env:NOTCH_CLAUDE_SETTINGS } else { Join-Path ([Environment]::GetFolderPath('UserProfile')) '.claude\settings.json' }
 
+# ~/.claude.json: o Claude Code guarda ali o último uso do limite (cachedUsageUtilization). NOTCH_CLAUDE_JSON troca o arquivo, só para testes
+$CLAUDE_JSON      = if ($env:NOTCH_CLAUDE_JSON) { $env:NOTCH_CLAUDE_JSON } else { Join-Path ([Environment]::GetFolderPath('UserProfile')) '.claude.json' }
+# Leitor do cache (claude-usage-cache.cs); se não compilar, o uso segue só pela status line
+$script:usageCacheOk = $false
+try {
+    Add-Type -ReferencedAssemblies System.Web.Extensions -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'claude-usage-cache.cs')))
+    $script:usageCacheOk = $true
+} catch { Write-NotchLog "Uso (compilar cache): $_" }
+
 $script:usageWatch     = $null
+$script:usageCacheWatch = $null   # vigia do ~/.claude.json
+$script:usageCacheLogged = 0      # último fetchedAt já registrado no log
+$script:usageCacheErr = $null     # último erro do cache já registrado no log
 $script:usageSignature = ''
 $script:usageInstalling = $false  # instalador da status line em andamento
 $script:nodeExe        = $null    # node.exe achado ($false = não achou)
@@ -20,14 +33,39 @@ function Get-UsageSignature {
     ($names | Sort-Object | ForEach-Object { $i = New-Object IO.FileInfo $_; "$($i.Name)|$($i.LastWriteTimeUtc.Ticks)|$($i.Length)" }) -join ';'
 }
 
+# Módulo "Uso da IA" ligado? (modulos.uso; sem a configuração, ligado)
+function Test-UsageModuleOn {
+    try { $m = $script:notchSettings.modulos; -not ($m -is [System.Collections.IDictionary] -and $m['uso'] -eq $false) } catch { $true }
+}
+
+# Uso do cache do Claude Code como texto JSON (ou $null). Registra no log, sem valores nem conta, uma vez por busca nova ou erro novo
+function Read-UsageCache {
+    if (-not $script:usageCacheOk -or -not (Test-UsageModuleOn)) { return $null }
+    try {
+        $text = [Notch2.ClaudeUsageCache]::Read($CLAUDE_JSON)
+        $err = [Notch2.ClaudeUsageCache]::LastError
+        if ($err -ne $script:usageCacheErr) { $script:usageCacheErr = $err; if ($err) { Write-NotchLog "Uso: cache do Claude Code ($err)" } }
+        $stamp = [Notch2.ClaudeUsageCache]::LastFetchedAtMs
+        if ($text -and $stamp -ne $script:usageCacheLogged) {
+            $script:usageCacheLogged = $stamp
+            Write-NotchLog ('Uso: cache do Claude Code de ' + [DateTimeOffset]::FromUnixTimeMilliseconds($stamp).LocalDateTime.ToString('HH:mm'))
+        }
+        $text
+    } catch { Write-NotchLog "Uso (cache): $_"; $null }
+}
+
 # Lê as fontes válidas e manda para a interface. Fonte válida: nome ^[a-z0-9-]{1,32}.json, versao 1, "fonte" igual ao nome do arquivo
 function Update-Usage([switch]$Force) {
     try {
         if (-not [IO.Directory]::Exists($USAGE_DIR)) { return }
-        $sig = Get-UsageSignature
+        # Uso do cache do Claude Code (~/.claude.json): lido antes da assinatura, que também muda quando ele traz uma busca nova
+        $cacheText = Read-UsageCache
+        $cacheStamp = $(if ($cacheText) { [Notch2.ClaudeUsageCache]::LastFetchedAtMs } else { 0 })
+        $sig = (Get-UsageSignature) + "|cache:$cacheStamp"
         if (-not $Force -and $sig -eq $script:usageSignature) { return }
         $script:usageSignature = $sig
         $texts = New-Object System.Collections.Generic.List[string]
+        $claudeText = $null   # uso\claude.json válido (status line); entra depois, junto com o cache
         $files = @([IO.Directory]::GetFiles($USAGE_DIR, '*.json') | Sort-Object)
         foreach ($f in $files) {
             if ($texts.Count -ge $USAGE_MAX_FILES) { break }
@@ -38,8 +76,19 @@ function Update-Usage([switch]$Force) {
                 $text = [IO.File]::ReadAllText($f)
                 $obj = $text | ConvertFrom-Json
                 if ($obj.versao -ne 1 -or $obj.fonte -cne $id -or $null -eq $obj.janelas) { continue }
+                if ($id -ceq 'claude' -and $script:usageCacheOk) { $claudeText = $text.Trim(); continue }
                 $texts.Add($text.Trim())
             } catch { Write-NotchLog "Uso ($f): $_" }
+        }
+        # Claude: vale o mais novo entre a status line e o cache do Claude Code (o cache pode existir sem a status line)
+        if ($script:usageCacheOk) {
+            try {
+                $merged = [Notch2.ClaudeUsageCache]::Merge($claudeText, $cacheText)
+                if ($merged) {
+                    $texts.Insert(0, $merged.Trim())
+                    if ($texts.Count -gt $USAGE_MAX_FILES) { $texts.RemoveAt($texts.Count - 1) }
+                }
+            } catch { Write-NotchLog "Uso (cache): $_"; if ($claudeText) { $texts.Insert(0, $claudeText) } }
         }
         # JSON montado com o texto cru dos arquivos (ConvertTo-Json do PS 5.1 estraga listas de 1 item)
         $json = '{"type":"usage","sources":[' + ($texts -join ',') + ']}'
@@ -100,14 +149,24 @@ function Start-UsageWatch {
         New-Item -ItemType Directory -Force -Path $USAGE_DIR | Out-Null
         if ($script:usageWatch) { try { $script:usageWatch.Dispose() } catch {} }
         $script:usageWatch = New-Object Notch2.FolderWatch($USAGE_DIR, '*.json', $false, $win.Dispatcher, [Action]{ Update-Usage })
-        Update-Usage -Force
-        Send-UsageStatus
     } catch { Write-NotchLog "Uso (vigia): $_" }
+    # Vigia do ~/.claude.json (pasta do usuário, só o arquivo): relê o cache quando o Claude Code grava
+    try {
+        if ($script:usageCacheWatch) { try { $script:usageCacheWatch.Dispose() } catch {} ; $script:usageCacheWatch = $null }
+        if ($script:usageCacheOk) {
+            $claudeJsonDir = Split-Path -Parent $CLAUDE_JSON
+            if ([IO.Directory]::Exists($claudeJsonDir)) {
+                $script:usageCacheWatch = New-Object Notch2.FolderWatch($claudeJsonDir, (Split-Path -Leaf $CLAUDE_JSON), $false, $win.Dispatcher, [Action]{ Update-Usage })
+            }
+        }
+    } catch { Write-NotchLog "Uso (vigia do cache): $_" }
+    try { Update-Usage -Force; Send-UsageStatus } catch { Write-NotchLog "Uso (leitura): $_" }
 }
 
 # Para a vigia (chamado no Closed da janela; os scripts node são parados em Stop-Integration)
 function Stop-UsageWatch {
     if ($script:usageWatch) { try { $script:usageWatch.Dispose() } catch {}; $script:usageWatch = $null }
+    if ($script:usageCacheWatch) { try { $script:usageCacheWatch.Dispose() } catch {}; $script:usageCacheWatch = $null }
 }
 
 # Mensagens da interface: usageStatus (reenvia leituras e estado da status line) | usageInstall (instala ou remove a status line do notch)

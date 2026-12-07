@@ -9,6 +9,7 @@ import { HangingMascot, SittingMascot } from './mascot'
 import { SettingsView } from './settings-view'
 import { DockBar } from './dock-bar'
 import { DockAppMenu } from './dock-app-menu'
+import { TrayMenu } from './tray-menu'
 import { DockNotice, type DockNoticeData } from './dock-notice'
 import { AgentsTab } from './agents-tab'
 import { UsageChip } from './usage-chip'
@@ -48,10 +49,13 @@ import { useUsageAlerts } from '../hooks/use-usage-alerts'
 import { useAgents } from '../hooks/use-agents'
 import { useAgentNotices } from '../hooks/use-agent-notices'
 import { useDock } from '../hooks/use-dock'
+import { useTray } from '../hooks/use-tray'
 import { CapabilitiesContext, useCapabilities } from '../hooks/use-capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
+import type { ShellPart } from '../lib/shell'
 import { isDockMode } from '../lib/settings'
 import { DOCK_MENU_W, dockMenuHeight } from '../lib/dock'
+import { trayMenuHeight } from '../lib/tray'
 import { useAppIcons } from '../lib/app-icons'
 import { screenMenuLabel, screenMenuTitle } from '../lib/screens'
 import { claudeUsage, describeLook, isNearLimit, nekoLook } from '../lib/neko'
@@ -61,8 +65,8 @@ import type { MediaAction } from '../lib/media'
 
 // Modos do notch: escondido (exibição dinâmica) | fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" |
 // reunião daqui a pouco | item da fila mandado sozinho | foco acabou | bateria baixa de um acessório | uso da IA alto | resumo da partida | menu do botão direito |
-// menu de um app do dock | painel aberto
-type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'battery' | 'usage' | 'summary' | 'menu' | 'appMenu' | 'open'
+// menu de um app do dock | menu do "^" do dock (apps em segundo plano) | painel aberto
+type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'battery' | 'usage' | 'summary' | 'menu' | 'appMenu' | 'trayMenu' | 'open'
 // Abas do painel aberto: Agora (Claude, mídia, relógio) | Fila (prompts para depois) | Note (controles e sistema) | Apps (busca, fixados, janelas) | Agentes (subagentes; só com algum)
 type Tab = 'now' | 'queue' | 'device' | 'apps' | 'agents'
 const TABS: { id: Tab; label: string }[] = [
@@ -89,8 +93,11 @@ const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   summary: { w: 540, h: 58, r: 22 },
   menu: { w: 522, h: 54, r: 22 }, // com "Voltar pro centro": MENU_MOVED_W
   appMenu: { w: 320, h: 240, r: 22 }, // menu do botão direito num app do dock (altura real: pelo conteúdo)
+  trayMenu: { w: 320, h: 240, r: 22 }, // menu do "^" do dock (altura real: pelo conteúdo, trayMenuHeight)
   open: { w: 760, h: 310, r: 30 },
 }
+// Modos com botões na tela: passar o mouse não abre o painel por cima deles
+const NO_AUTO_OPEN: readonly Mode[] = ['permission', 'question', 'menu', 'appMenu', 'trayMenu', 'focus', 'summary', 'meeting']
 const MENU_MOVED_W = 682
 const MENU_BAR_W = 120 // item "Colocar como barra" (some quando já está na posição barra)
 const MENU_SCREEN_W = 120 // item "Outra tela" (só com mais de uma tela)
@@ -111,6 +118,8 @@ const OPEN_DELAY_MS = 140
 const HIDDEN_WAKE_MS = 320 // mascote pendurado: o mouse precisa parar um pouco em cima (passar rápido não abre)
 const HIDDEN_TIGHT_MS = 450 // depois da animação, a área clicável encolhe para só o mascote
 const CLOSE_DELAY_MS = 320
+const BLUR_CLOSE_MS = 200 // painel aberto pelo teclado: tempo sem foco até fechar
+const FOCUS_CHECK_MS = 1000 // painel aberto pelo teclado: se a janela não ganhou o foco até aqui, volta a seguir o mouse
 const DONE_PEEK_MS = 7000
 const DONE_NEXT_PEEK_MS = 20000 // com prompt na fila o aviso fica mais tempo
 const FOCUS_PEEK_MS = 15000
@@ -158,8 +167,13 @@ export function Notch() {
   // Menu do botão direito num app do dock (chave do app) e dock à mostra na exibição dinâmica (mouse em cima do Neko sentado)
   const [appMenuKey, setAppMenuKey] = useState<string | null>(null)
   const [appMenuX, setAppMenuX] = useState<number | null>(null) // centro (px da janela) do ícone clicado: o menu abre embaixo dele
+  const [trayMenuOpen, setTrayMenuOpen] = useState(false) // menu do "^" do dock; abre centrado no botão (appMenuX)
   const [dockPeek, setDockPeek] = useState(false)
   const [tab, setTab] = useState<Tab>('now')
+  // Aba Apps: parte aberta (janelas ou bandeja), pedido de foco na busca (muda a cada pedido) e se veio do teclado
+  const [appsPane, setAppsPane] = useState<'windows' | 'tray'>('windows')
+  const [focusRequest, setFocusRequest] = useState(0)
+  const [keyboardHint, setKeyboardHint] = useState(false)
   const [donePeek, setDonePeek] = useState<string | null>(null)
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
   const openTimer = useRef<number | undefined>(undefined)
@@ -177,6 +191,13 @@ export function Notch() {
   const setTyping = useCallback((on: boolean) => {
     typing.current = on
   }, [])
+  // Painel aberto pelo teclado (tecla Win): o mouse parado fora não fecha; fecha com Esc, Win de novo ou ao perder o foco.
+  // Passar o mouse no notch devolve o controle ao mouse
+  const heldOpen = useRef(false)
+  const pointerIn = useRef(false)
+  const focusCheck = useRef<number | undefined>(undefined)
+  // O que está na tela agora (o openPart lê daqui para saber se o pedido é da parte que já está aberta)
+  const shown = useRef({ open: false, settings: false, calendar: false, notices: false, tab: 'now' as string, pane: 'windows' as string })
   const queueSize = useRef(0)
 
   const showDone = useCallback((sessionId: string) => {
@@ -212,6 +233,11 @@ export function Notch() {
     setCalendarOpen(false)
     setNoticesOpen(false)
     setAppMenuKey(null)
+    setTrayMenuOpen(false)
+    setAppsPane('windows')
+    setKeyboardHint(false)
+    heldOpen.current = false
+    window.clearTimeout(focusCheck.current)
   }, [])
 
   const { sessions, requests: allRequests, limit, tick } = useClaude(showDone)
@@ -287,12 +313,15 @@ export function Notch() {
   // O host só observa as janelas com o dock à mostra (na exibição dinâmica, só com o mouse em cima ou com um aviso)
   const dock = useDock(docked && (idleMode !== 'hidden' || Boolean(dockNotice)))
   const appMenuApp = appMenuKey ? dock.apps.find((a) => a.key === appMenuKey) : undefined
+  const tray = useTray(trayMenuOpen)
   const mode: Mode =
     menu && !requests.length
       ? 'menu'
       : appMenuApp && !requests.length
         ? 'appMenu'
-        : open
+        : trayMenuOpen && !requests.length
+          ? 'trayMenu'
+          : open
           ? 'open'
           : !game && requests.length
             ? asking
@@ -330,13 +359,14 @@ export function Notch() {
     if (mode === 'closed') return docked ? { w: closedW, h: DOCK_H, r: DOCK_R } : { ...SIZES.closed, w: closedW }
     if (mode === 'hidden' && docked) return DOCK_HIDDEN
     if (mode === 'appMenu' && appMenuApp) return { ...SIZES.appMenu, w: DOCK_MENU_W, h: dockMenuHeight(appMenuApp) }
+    if (mode === 'trayMenu') return { ...SIZES.trayMenu, w: DOCK_MENU_W, h: trayMenuHeight(tray.items ? tray.items.length : null) }
     if (mode === 'question') return { ...SIZES.question, h: questionH }
     if (mode === 'menu') return { ...SIZES.menu, w: menuW }
     if (mode === 'done' && nextPrompt) return { ...SIZES.done, w: DONE_NEXT_W }
     return SIZES[mode]
-  }, [mode, closedW, questionH, menuW, nextPrompt, docked, appMenuApp])
-  // Menu de um app: abre centrado no ícone (não no meio do dock), para o mouse ficar em cima dele
-  const placeDx = mode === 'appMenu' && appMenuX !== null ? appMenuX - window.innerWidth / 2 : dx
+  }, [mode, closedW, questionH, menuW, nextPrompt, docked, appMenuApp, tray.items])
+  // Menu de um app (ou do "^"): abre centrado no ícone (não no meio do dock), para o mouse ficar em cima dele
+  const placeDx = (mode === 'appMenu' || mode === 'trayMenu') && appMenuX !== null ? appMenuX - window.innerWidth / 2 : dx
   const center = notchCenter(placeDx, size.w)
 
   useEffect(() => {
@@ -422,7 +452,7 @@ export function Notch() {
   useEffect(
     () =>
       onHostMessage((message) => {
-        if (message.type !== 'pointer' || message.inside || typing.current) return
+        if (message.type !== 'pointer' || message.inside || typing.current || heldOpen.current) return
         window.clearTimeout(openTimer.current)
         window.clearTimeout(closeTimer.current)
         closeTimer.current = window.setTimeout(closePanel, CLOSE_DELAY_MS)
@@ -447,6 +477,7 @@ export function Notch() {
     setDonePeek(null)
     setMenu(false)
     setAppMenuKey(null)
+    setTrayMenuOpen(false)
     setOpen(true)
   }, [])
   // Aberto por um aviso do Claude (permissão / terminou): vai direto para a aba Agora
@@ -454,11 +485,82 @@ export function Notch() {
     setTab('now')
     openPanel()
   }, [openPanel])
+  // Abre uma parte do notch (botões do dock e pedidos do host, como a tecla Win); keyboard: o pedido veio do teclado
+  const openPart = useCallback(
+    (part: ShellPart, opts?: { keyboard?: boolean }) => {
+      if (opts?.keyboard) {
+        // Win de novo com a mesma parte aberta pelo teclado: fecha (alterna)
+        const v = shown.current
+        const current = !v.open || v.settings || v.calendar ? null : v.notices ? 'notices' : v.tab === 'apps' ? (v.pane === 'tray' ? 'tray' : 'apps') : v.tab === 'device' ? 'device' : null
+        if (heldOpen.current && current === part) {
+          closePanel()
+          return
+        }
+        heldOpen.current = true
+        send({ type: 'keyboard', on: true })
+        // O Windows não passou o foco para o notch (sem foco não dá para usar o teclado): volta a seguir o mouse
+        window.clearTimeout(focusCheck.current)
+        focusCheck.current = window.setTimeout(() => {
+          if (!heldOpen.current || document.hasFocus()) return
+          heldOpen.current = false
+          if (!pointerIn.current && !typing.current) closeTimer.current = window.setTimeout(closePanel, CLOSE_DELAY_MS)
+        }, FOCUS_CHECK_MS)
+      }
+      setSettingsOpen(false)
+      setCalendarOpen(false)
+      setNoticesOpen(part === 'notices')
+      if (part === 'tray') {
+        setTab('apps')
+        setAppsPane('tray')
+      } else if (part !== 'notices') {
+        setTab(part)
+        if (part === 'apps') setAppsPane('windows')
+      }
+      setKeyboardHint(Boolean(opts?.keyboard))
+      setFocusRequest((n) => n + 1)
+      openPanel()
+    },
+    [openPanel, closePanel],
+  )
+  useEffect(() => {
+    shown.current = { open, settings: settingsOpen, calendar: calendarOpen, notices: noticesOpen, tab, pane: appsPane }
+  })
+  // Painel aberto pelo teclado: a janela perdeu o foco (clicou em outro app, Alt+Tab) e não voltou em 200 ms: fecha
+  useEffect(() => {
+    let timer: number | undefined
+    const onBlur = () => {
+      if (!heldOpen.current) return
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        if (heldOpen.current && !document.hasFocus()) closePanel()
+      }, BLUR_CLOSE_MS)
+    }
+    const onFocus = () => window.clearTimeout(timer)
+    window.addEventListener('blur', onBlur)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('blur', onBlur)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [closePanel])
+  // Host pede para abrir uma parte (tecla Win): abre e confirma
+  useEffect(
+    () =>
+      onHostMessage((message) => {
+        if (message.type !== 'shellOpen') return
+        openPart(message.part, { keyboard: true })
+        send({ type: 'shellAck', part: message.part })
+      }),
+    [openPart],
+  )
 
   // Com pedido de permissão ou pergunta na tela, o notch não abre o painel sozinho (dá para clicar nos botões)
   // Avisos com botão também não: "terminou" com prompt na fila, foco acabou, resumo da partida
-  const canOpenPanel = !(mode === 'permission' || mode === 'question' || mode === 'menu' || mode === 'appMenu' || mode === 'focus' || mode === 'summary' || mode === 'meeting' || (mode === 'done' && nextPrompt))
+  const canOpenPanel = !(NO_AUTO_OPEN.includes(mode) || (mode === 'done' && nextPrompt))
   const handleEnter = () => {
+    heldOpen.current = false
+    pointerIn.current = true
     window.clearTimeout(closeTimer.current)
     window.clearTimeout(peekOffTimer.current)
     if (dragging || drag.current?.started || !canOpenPanel) return
@@ -473,6 +575,7 @@ export function Notch() {
     openTimer.current = window.setTimeout(openPanel, mode === 'hidden' ? HIDDEN_WAKE_MS : OPEN_DELAY_MS)
   }
   const handleLeave = () => {
+    pointerIn.current = false
     window.clearTimeout(openTimer.current)
     if (docked) {
       window.clearTimeout(peekOffTimer.current)
@@ -583,6 +686,7 @@ export function Notch() {
         setOpen(false)
         setSettingsOpen(false)
         setAppMenuKey(null)
+        setTrayMenuOpen(false)
         setMenu((m) => !m)
       }}
     >
@@ -657,26 +761,26 @@ export function Notch() {
                   }
                   onWidth={setPillW}
                   onOpen={openFromDock}
-                  onMore={() => {
-                    setTab('apps')
-                    openPanel()
-                  }}
-                  onOpenPart={(part) => {
-                    setSettingsOpen(false)
-                    setCalendarOpen(false)
-                    setNoticesOpen(part === 'notices')
-                    if (part !== 'notices') setTab(part)
-                    openPanel()
-                  }}
+                  onOpenPart={openPart}
                   onAppMenu={(key, x) => {
                     window.clearTimeout(closeTimer.current)
                     setMenu(false)
                     setAppMenuX(x)
                     setAppMenuKey(key)
                   }}
+                  trayOpen={trayMenuOpen}
+                  unread={unread}
+                  onTrayMenu={(x) => {
+                    window.clearTimeout(closeTimer.current)
+                    setMenu(false)
+                    setAppMenuKey(null)
+                    setAppMenuX(x)
+                    setTrayMenuOpen(true)
+                  }}
                 />
               )}
               {mode === 'appMenu' && appMenuApp && <DockAppMenu app={appMenuApp} icons={appIcons} actions={dock.actions} onDone={() => setAppMenuKey(null)} />}
+              {mode === 'trayMenu' && <TrayMenu items={tray.items} icons={appIcons} actions={tray.actions} onNote={() => openPart('device')} onDone={() => setTrayMenuOpen(false)} />}
               {mode === 'permission' &&
                 (requests[0].queue ? (
                   <QueueAskPeek request={requests[0]} onAnswer={(yes) => decide(requests[0], yes ? 'permitir' : 'negar')} onOpen={openNow} />
@@ -825,7 +929,7 @@ export function Notch() {
                   ) : activeTab === 'queue' ? (
                     <QueueTab items={queue} targets={queueTargetList} actions={queueActions} project={latestProject} autoSend={settings.autoQueue} onTyping={setTyping} />
                   ) : activeTab === 'apps' ? (
-                    <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} />
+                    <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} />
                   ) : activeTab === 'agents' ? (
                     <AgentsTab groups={agentGroups} sessions={sessions} now={now} onFocus={focusProject} />
                   ) : activeTab === 'device' ? (

@@ -1,0 +1,87 @@
+import { AppWindow, Bell, Gauge, Keyboard, Shield, SlidersHorizontal } from 'lucide-react'
+import { DescribedOption, type SettingsPageProps } from './settings-parts'
+import { Switch } from './option-row'
+import { useWinKey } from '../hooks/use-win-key'
+import type { WinKeySettings } from '../lib/settings'
+import type { WinKeyReason } from '../lib/winkey'
+
+const PAUSE_REASON: Record<WinKeyReason, string> = {
+  game: 'Modo Jogo',
+  fullscreen: 'tela cheia',
+  anticheat: 'anti-cheat aberto',
+  noUi: 'notch carregando',
+}
+
+// Ajustes › Teclado: a tecla Win abre partes do notch no lugar do Menu Iniciar do Windows
+export function SettingsKeys({ settings, onChange }: SettingsPageProps) {
+  const { winKey } = settings
+  const info = useWinKey()
+  const setKey = (patch: Partial<WinKeySettings>) => onChange({ ...settings, winKey: { ...winKey, ...patch } })
+
+  // Estado em palavras: o host só liga a captura quando dá (jogo, tela cheia e anti-cheat pausam; sem a interface, a Win volta ao Windows)
+  let status = 'Desligada: a Win abre o Iniciar do Windows'
+  let tone = 'text-white/45'
+  if (winKey.enabled) {
+    if (info.state === 'on') {
+      status = 'Ativa'
+      tone = 'text-emerald-300'
+    } else if (info.state === 'paused') {
+      status = 'Pausada: ' + PAUSE_REASON[info.reason ?? 'noUi']
+      tone = 'text-amber-300'
+    } else if (info.state === 'error') {
+      status = 'Sem resposta da interface: Win abre o Iniciar do Windows'
+      tone = 'text-rose-300'
+    } else {
+      status = 'Ligando…'
+    }
+  }
+
+  return (
+    <div className="grid min-h-0 flex-1 grid-cols-[1fr_1.15fr] gap-3">
+      <section className="card flex min-h-0 min-w-0 flex-col justify-between gap-2 py-2.5">
+        <div className="flex flex-col gap-2 px-1.5">
+          <div className="flex items-center gap-2">
+            <span className={`grid size-[26px] shrink-0 place-items-center rounded-full ${winKey.enabled ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/[0.07] text-white/60'}`}>
+              <Keyboard size={15} />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-[12.5px] font-semibold text-white/90">Tecla Win abre o notch</p>
+              <p data-setting="keys.state" className={`text-[10.5px] leading-snug ${tone}`}>
+                {status}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={winKey.enabled}
+            data-setting="keys.enabled"
+            onClick={() => setKey({ enabled: !winKey.enabled })}
+            className={`flex h-9 w-full items-center justify-between rounded-full px-4 text-[12.5px] font-semibold transition active:scale-[0.98] ${
+              winKey.enabled ? 'bg-emerald-400/20 text-emerald-200 hover:bg-emerald-400/30' : 'bg-white/[0.09] text-white/90 hover:bg-white/[0.16]'
+            }`}
+          >
+            {winKey.enabled ? 'Ligada' : 'Desligada'}
+            <Switch on={winKey.enabled} />
+          </button>
+        </div>
+        <p className="px-1.5 text-[11px] leading-snug text-white/50">Win+L, Win+D, Win+E, Win+V e os outros continuam do Windows. Ctrl+Esc abre o Iniciar do Windows.</p>
+      </section>
+
+      <section className="card flex min-h-0 min-w-0 flex-col justify-between py-2.5">
+        <DescribedOption icon={<AppWindow size={15} />} label="Win+S → Apps" detail="Busca de apps; a Win sozinha também." settingId="keys.search" on={winKey.search} onToggle={() => setKey({ search: !winKey.search })} />
+        <DescribedOption icon={<Bell size={15} />} label="Win+N → Avisos" detail="Abre os avisos do notch." settingId="keys.notices" on={winKey.notices} onToggle={() => setKey({ notices: !winKey.notices })} />
+        <DescribedOption icon={<SlidersHorizontal size={15} />} label="Win+A → aba Note" detail="Controles: som, brilho e rede." settingId="keys.quick" on={winKey.quick} onToggle={() => setKey({ quick: !winKey.quick })} />
+        <DescribedOption icon={<Gauge size={15} />} label="Win+B → Segundo plano" detail="Ícones da bandeja do Windows." settingId="keys.tray" on={winKey.tray} onToggle={() => setKey({ tray: !winKey.tray })} />
+        <DescribedOption
+          icon={<Shield size={15} />}
+          label="Pausar com anti-cheat aberto"
+          detail="Com FACEIT ou Gamers Club aberto."
+          settingId="keys.anticheat"
+          on={winKey.pauseAnticheat}
+          onToggle={() => setKey({ pauseAnticheat: !winKey.pauseAnticheat })}
+        />
+      </section>
+    </div>
+  )
+}

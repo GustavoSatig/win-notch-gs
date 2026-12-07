@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Battery, BatteryCharging, BatteryLow, Bell, Cable, ChevronUp, Gamepad2, Grid2x2, Volume1, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
 import { Neko } from './neko'
 import { ClosedChips, type ClosedChipsProps } from './closed-pill'
 import { send } from '../lib/bridge'
 import { requestAppIcons, useAppIcons } from '../lib/app-icons'
-import { DOCK_MAX_W, DOCK_MIN_SLOTS, DOCK_MORE_W, DOCK_NOTICE_MAX_W, DOCK_NOTICE_MIN_W, DOCK_SLOT_W, dockAppTitle, dockDate, dockFlashing, dockIndicator, dockSlots, dockStatusTitle, type DockApp, type DockStatus } from '../lib/dock'
+import { DOCK_MAX_W, DOCK_MIN_SLOTS, DOCK_NOTICE_MAX_W, DOCK_NOTICE_MIN_W, DOCK_SLOT_W, dockAppTitle, dockDate, dockFlashing, dockIndicator, dockSlots, dockStatusTitle, type DockApp, type DockStatus } from '../lib/dock'
 import { MOODS, type Mood } from '../lib/moods'
 import { NEKO_NAME, type NekoLook } from '../lib/neko'
 import type { DockSettings } from '../lib/settings'
@@ -31,12 +31,16 @@ interface DockBarProps {
   /** largura do conteúdo, para o notch ficar do tamanho exato */
   onWidth: (width: number) => void
   onOpen: () => void
-  /** "+N": abre a aba Apps */
-  onMore: () => void
   /** botões que abrem partes do próprio notch, no lugar do Iniciar e das telas do Windows */
   onOpenPart: (part: DockPart) => void
   /** botão direito num app: chave e centro do ícone (px da janela) */
   onAppMenu: (key: string, x: number) => void
+  /** "^": abre o menu do segundo plano, centrado neste ponto (px da janela) */
+  onTrayMenu: (x: number) => void
+  /** o menu do "^" está aberto (o botão fica destacado) */
+  trayOpen: boolean
+  /** avisos do notch ainda não vistos (ponto âmbar no sino) */
+  unread: number
 }
 
 const pressKey = (key: TaskbarKey) => send({ type: 'taskbarKey', key })
@@ -45,7 +49,7 @@ const pressKey = (key: TaskbarKey) => send({ type: 'taskbarKey', key })
 export type DockPart = 'apps' | 'device' | 'notices'
 
 // Dock dentro do notch fechado: Neko (abre o painel), Iniciar, apps fixados e abertos, chips, status, hora e data
-export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onMore, onOpenPart, onAppMenu }: DockBarProps) {
+export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onAppMenu, onTrayMenu, trayOpen, unread }: DockBarProps) {
   const { apps, foreground, status, actions } = dock
   const icons = useAppIcons()
   const contentRef = useRef<HTMLDivElement>(null)
@@ -55,8 +59,12 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   const [noticeMax, setNoticeMax] = useState(DOCK_NOTICE_MAX_W)
   const wake = useRef<number | undefined>(undefined)
 
-  const list = options.openApps ? apps : apps.filter((a) => a.pinned)
-  const { shown, hidden } = dockSlots(list.length, chrome)
+  // Apps abertos primeiro (a ordem de cada grupo não muda); o que não cabe rola para os lados
+  const list = useMemo(() => {
+    const base = options.openApps ? apps : apps.filter((a) => a.pinned)
+    return [...base.filter((a) => a.windows.length > 0), ...base.filter((a) => a.windows.length === 0)]
+  }, [apps, options.openApps])
+  const { shown } = dockSlots(list.length, chrome)
   const count = list.length
 
   // Pede só os ícones que ainda não chegaram (o pedido repete se a interface recarregou)
@@ -76,7 +84,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
       const rest = content.offsetWidth - middle.offsetWidth
       setChrome(rest)
       // O aviso encolhe antes de tirar apps: sobra para ele o que couber depois do resto e das vagas mínimas
-      const minMiddle = Math.min(count, DOCK_MIN_SLOTS) * DOCK_SLOT_W + (count > DOCK_MIN_SLOTS ? DOCK_MORE_W : 0)
+      const minMiddle = Math.min(count, DOCK_MIN_SLOTS) * DOCK_SLOT_W
       setNoticeMax(Math.min(DOCK_NOTICE_MAX_W, Math.max(DOCK_NOTICE_MIN_W, DOCK_MAX_W - (rest - noticeEl.offsetWidth) - minMiddle)))
     }
     measure()
@@ -124,22 +132,19 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
           {list.length > 0 && <Separator />}
         </div>
 
-        <div ref={middleRef} className="flex shrink-0 items-center" style={{ width: shown * DOCK_SLOT_W + (hidden > 0 ? DOCK_MORE_W : 0) }}>
-          {list.slice(0, shown).map((app) => (
+        <div
+          ref={middleRef}
+          className="flex shrink-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          style={{ width: shown * DOCK_SLOT_W }}
+          onWheel={(event) => {
+            // a roda do mouse rola o dock para os lados
+            const el = event.currentTarget
+            el.scrollLeft += Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
+          }}
+        >
+          {list.map((app) => (
             <DockSlot key={app.key} app={app} icon={app.icon ? icons.get(app.icon) : undefined} foreground={foreground} actions={actions} onMenu={onAppMenu} />
           ))}
-          {hidden > 0 && (
-            <button
-              type="button"
-              data-dock-item
-              title={`Mais ${hidden} ${hidden === 1 ? 'app' : 'apps'}: abre a aba Apps`}
-              onClick={onMore}
-              className="grid h-8 shrink-0 place-items-center rounded-lg text-[11.5px] font-semibold text-white/60 tabular-nums transition hover:bg-white/10 hover:text-white"
-              style={{ width: DOCK_MORE_W }}
-            >
-              +{hidden}
-            </button>
-          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-2.5">
@@ -148,20 +153,31 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
             <ClosedChips {...chips} docked />
           </div>
           <div className="flex items-center gap-0.5">
-            <DockButton label="Ícones ocultos (Win+B)" onClick={() => pressKey('tray')} width={22}>
+            <DockButton
+              label="Segundo plano"
+              active={trayOpen}
+              onClick={(event) => {
+                const r = event.currentTarget.getBoundingClientRect()
+                onTrayMenu(r.x + r.width / 2)
+              }}
+              width={22}
+            >
               <ChevronUp size={14} />
             </DockButton>
             {options.status && status && <DockStatusIcons status={status} onClick={() => onOpenPart('device')} />}
           </div>
           {chips.items.time && <DockClock seconds={chips.items.seconds} date={options.date} />}
           <div className="flex items-center">
-            <DockButton label="Avisos do notch" onClick={() => onOpenPart('notices')}>
-              <Bell size={14} />
+            <DockButton label={unread > 0 ? `Avisos do notch (${unread} ${unread === 1 ? 'novo' : 'novos'})` : 'Avisos do notch'} onClick={() => onOpenPart('notices')}>
+              <span className="relative grid place-items-center">
+                <Bell size={14} />
+                {unread > 0 && <span className="absolute -top-0.5 -right-0.5 size-[6px] rounded-full bg-amber-300 ring-2 ring-[#0d0d12]" />}
+              </span>
             </DockButton>
             <button
               type="button"
               data-dock-item
-              title="Mostrar a área de trabalho (Win+D)"
+              title="Área de trabalho"
               aria-label="Mostrar a área de trabalho"
               onClick={() => pressKey('desktop')}
               className="group grid h-8 w-2.5 place-items-center"
@@ -177,15 +193,16 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
 
 const Separator = () => <span className="mx-1.5 h-[18px] w-px shrink-0 bg-white/10" />
 
-function DockButton({ label, onClick, children, width = 28 }: { label: string; onClick: () => void; children: ReactNode; width?: number }) {
+function DockButton({ label, onClick, children, width = 28, active = false }: { label: string; onClick: (event: MouseEvent<HTMLButtonElement>) => void; children: ReactNode; width?: number; active?: boolean }) {
   return (
     <button
       type="button"
       data-dock-item
       title={label}
       aria-label={label}
+      aria-pressed={active || undefined}
       onClick={onClick}
-      className="grid h-8 shrink-0 place-items-center rounded-lg text-white/65 transition hover:bg-white/10 hover:text-white active:scale-95"
+      className={`grid h-8 shrink-0 place-items-center rounded-lg transition hover:bg-white/10 hover:text-white active:scale-95 ${active ? 'bg-white/[0.14] text-white' : 'text-white/65'}`}
       style={{ width }}
     >
       {children}
@@ -244,7 +261,7 @@ function DockSlot({ app, icon, foreground, actions, onMenu }: DockSlotProps) {
   )
 }
 
-// Rede, som e bateria: um botão só (Win+A, configurações rápidas)
+// Rede, som e bateria: um botão só (abre a aba Note)
 function DockStatusIcons({ status, onClick }: { status: DockStatus; onClick: () => void }) {
   const Net = status.net === 'wifi' ? Wifi : status.net === 'cable' ? Cable : WifiOff
   const Vol = status.muted ? VolumeX : (status.volume ?? 0) < 40 ? Volume1 : Volume2

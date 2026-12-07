@@ -43,8 +43,6 @@ export type DockWindowAction = 'focus' | 'minimize' | 'close'
 export const DOCK_MAX_W = 800
 /** Vaga de um app: ícone de 22 px com folga */
 export const DOCK_SLOT_W = 32
-/** Botão "+N" com os apps que não couberam */
-export const DOCK_MORE_W = 28
 /** Mínimo de vagas, mesmo com o resto do dock largo */
 export const DOCK_MIN_SLOTS = 4
 /** Aviso ao lado do Neko: até 260 px, nunca menos que 110 */
@@ -55,12 +53,10 @@ export const DOCK_MENU_W = 320
 export const DOCK_MENU_MAX_H = 240
 export const DOCK_MENU_MAX_WINDOWS = 4
 
-/** Quantos apps cabem: o que sobra da largura máxima depois do resto do dock (chrome); o excesso vira "+N" */
-export function dockSlots(count: number, chromeWidth: number): { shown: number; hidden: number } {
+/** Quantas vagas ficam à vista: o que sobra da largura máxima depois do resto do dock (chrome); os demais rolam para os lados */
+export function dockSlots(count: number, chromeWidth: number): { shown: number } {
   const fit = Math.floor((DOCK_MAX_W - chromeWidth) / DOCK_SLOT_W)
-  if (count <= fit) return { shown: count, hidden: 0 }
-  const shown = Math.min(count, Math.max(DOCK_MIN_SLOTS, Math.floor((DOCK_MAX_W - chromeWidth - DOCK_MORE_W) / DOCK_SLOT_W)))
-  return { shown, hidden: count - shown }
+  return { shown: Math.min(count, Math.max(DOCK_MIN_SLOTS, fit)) }
 }
 
 /** Como o app aparece na barra: sem janela, em foco, aberto ou só minimizado */
@@ -102,5 +98,5 @@ export function dockStatusTitle(s: DockStatus): string {
   const net = s.net === 'wifi' ? 'Wi-Fi' : s.net === 'cable' ? 'Cabo' : 'Sem rede'
   const vol = s.volume === null ? '' : s.muted ? ' · som mudo' : ` · som ${s.volume}%`
   const bat = s.battery === null ? '' : ` · bateria ${s.battery}%${s.charging ? ' (carregando)' : ''}`
-  return `${net}${vol}${bat}\nClique para abrir as configurações rápidas (Win+A)`
+  return `${net}${vol}${bat}\nClique para abrir a aba Note`
 }

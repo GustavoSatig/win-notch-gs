@@ -219,7 +219,7 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Teste: ligar o Bluetooth → tela Bluetooth → conectar/desconectar um fone → abrir o Docker Desktop → tela Docker → abrir um container web e os logs
 
 ## Status (04/12/2026) — K. Perguntas do Claude Desktop ✅ (commitado sem o Gustavo testar)
-- Leitura por UI Automation só com o app aberto; sem acesso à VM e sem mexer no app
+- Leitura por UI Automation só com o app aberto; sem mexer no app (a VM é só do Cowork; a aba Code roda local e dispara os hooks)
 - Teste: no Claude Desktop, pedir algo que gere pergunta com opções → conferir o cartão no notch → responder com "Responder no app" desligado (abre o app) e ligado (clica a opção)
 
 ## Status (04/12/2026) — O. Agendas e avisos ✅ (commitado sem o Gustavo testar)
@@ -272,6 +272,7 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - AD ✅: busca nos Ajustes (testada no Avell com "barra")
 - AC ✅: `Notch.cmd` instalado no Avell (4 atalhos) e vigia testado. Falta: ThinkPad (clonar → Notch.cmd → 1) e publicar a 1ª release pra testar a interface pronta sem Node
 - Dock sem a navegação do Windows (05/12, esperando teste, não commitado): ⊞ abre a aba Apps, status abre a aba Note, sino abre os avisos do notch; apps da Store sem AUMID na janela (ex.: Claude) casam pelo pacote do caminho
+- AK+AL ✅ (tecla Win, testada, vem desligada em Ajustes › Teclado), AM ✅ (Segundo plano, canto da área de trabalho, menu Windows), dock com abertos primeiro e rolagem, uso pelo cache do Claude Code (`~/.claude.json`, vale pro Desktop). O Claude Desktop (aba Code) roda local e dispara os hooks; só a status line não roda. A VM é só do Cowork
 - Parado até o Gustavo pedir: AI (preparo pro Linux, parcial na branch `feature/ai`, não juntada) e AJ (dividir o `notch2.ps1`)
 - Ideias em aberto: Neko novo (formatos, poses, acessórios, editor); tecla Win abrir a aba Apps; destino do `^` da bandeja e do canto de área de trabalho; modo barra sobreposto aos apps (não fazer ainda); 1ª release `v0.5.0`
 - Retomada detalhada (privada): nota `sessoes/2026-12-05-notch-retomada.md` no cérebro

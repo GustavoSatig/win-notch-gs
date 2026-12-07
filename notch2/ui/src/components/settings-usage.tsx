@@ -7,6 +7,7 @@ import { useIntegration } from '../hooks/use-integration'
 import type { UsageApi } from '../hooks/use-usage'
 import type { SettingsPage } from '../lib/settings-pages'
 import { USAGE_LEVELS, type UsageLevel } from '../lib/settings'
+import { formatAgoShort } from '../lib/integration'
 import { formatReturn, levelColor, type StatusLineState } from '../lib/usage'
 
 interface StateView {
@@ -79,8 +80,8 @@ export function SettingsUsage({ settings, onChange, usage, onNavigate }: Setting
           {status?.state === 'other' && ' A sua status line continua aparecendo.'}
         </p>
         <p className="px-1.5 text-[10.5px] leading-snug text-white/40">
-          No painel do VS Code não há outra fonte documentada do uso do limite: a leitura só chega se a status line rodar lá ou se alguma sessão no terminal
-          atualizar. Sem leitura nova há 2 h, o chip fica esmaecido.
+          O uso também vem do cache que o próprio Claude Code guarda (~/.claude.json): vale para o Claude Desktop, o painel do VS Code e o terminal. Ele só
+          atualiza quando o Claude Code consulta o uso; sem leitura nova há 2 h, o chip fica esmaecido.
         </p>
         <div className="mt-auto">
           <OptionRow
@@ -139,6 +140,7 @@ export function SettingsUsage({ settings, onChange, usage, onNavigate }: Setting
                 {s.name}
                 {s.stale && <span className="font-normal text-white/50"> · leitura velha</span>}
               </p>
+              <p className="text-[10.5px] text-white/40">{s.via === 'cache' ? `via Claude Code · ${formatAgoShort(now - s.updatedAt)}` : 'via status line'}</p>
               {s.windows.map((w) => {
                 const back = formatReturn(w.resetsAt, now)
                 return (

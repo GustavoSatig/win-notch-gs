@@ -605,7 +605,7 @@ namespace Notch2 {
 # A cada 15 s relê mesmo assim (apaga sessões e pedidos velhos, que somem sem gravar nada)
 $claudeTimer = New-Object System.Windows.Threading.DispatcherTimer
 $claudeTimer.Interval = [TimeSpan]::FromSeconds(15)
-$claudeTimer.Add_Tick({ Update-Claude; Update-QueueDispatch })
+$claudeTimer.Add_Tick({ Update-Claude; Update-QueueDispatch; Update-Usage })
 
 #   (o batimento que avisa ao hook.js que o notch está aberto é gravado pelo StateWatch a cada 5 s)
 
@@ -1614,6 +1614,7 @@ function Get-NotchSettings {
         neko     = ConvertTo-NekoSettings $cfg.neko        # brilho geral e, por humor: ligado, cor e brilho
         abrirPainel = ConvertTo-OpenPanel $cfg.abrirPainel # 'passar' (ao parar o mouse) ou 'clicar'
         dock     = ConvertTo-DockSettings $cfg.dock        # dock: apps, abertos, reservar espaço, status, data e onde
+        teclaWin = ConvertTo-WinKeySettings $cfg.teclaWin  # tecla Win: ligada (padrão: não) e quais atalhos
         modulos  = ConvertTo-ModuleSettings $cfg.modulos   # partes do notch ligadas
     }
     # posicao: centro x e topo em fração da tela (0 a 1: vale em qualquer monitor) e se é ilha flutuante; sem ela = centralizado no topo
@@ -1648,6 +1649,7 @@ function Send-NotchSettings {
         neko         = ConvertTo-UiNeko $s.neko
         openPanel    = ConvertTo-UiOpenPanel $s.abrirPainel
         dock         = ConvertTo-UiDock $s.dock
+        winKey       = ConvertTo-UiWinKey $s.teclaWin
         modules      = ConvertTo-UiModules $s.modulos
     }
 }
@@ -1795,6 +1797,7 @@ function Use-NotchSettings {
     if ($script:notchSettings.fechado.sistema) { [void][Notch2.Sys]::CpuPercent(); $miniSystemTimer.Start() } else { $miniSystemTimer.Stop() }
     Update-FpsNeed
     Sync-TaskbarHidden
+    Sync-WinKey     # liga/desliga a captura da tecla Win conforme os Ajustes (winkey.ps1)
     Sync-Watchdog   # vigia que reabre o notch se cair com a barra escondida (maintenance.ps1)
 }
 
@@ -1818,6 +1821,7 @@ function Save-NotchSettings($msg) {
         neko     = ConvertFrom-UiNeko $msg
         abrirPainel = ConvertFrom-UiOpenPanel $msg
         dock     = ConvertFrom-UiDock $msg
+        teclaWin = ConvertFrom-UiWinKey $msg
         modulos  = ConvertFrom-UiModules $msg
     }
     if ($place) { $script:notchSettings.posicao = $place }
@@ -1880,6 +1884,7 @@ function Update-ScreenState {
             Write-NotchLog "Tela cheia: $fs"
         }
         Update-FullscreenHide   # o notch some só se a tela cheia é na tela dele (monitors.ps1)
+        Sync-WinKey             # Modo Jogo ou tela cheia pausam a tecla Win (winkey.ps1)
     } catch { Write-NotchLog "Modo Jogo / tela cheia: $_" }
 }
 
@@ -2109,6 +2114,8 @@ function Add-PromptQueueFromClipboard([string]$session) {
 . (Join-Path $PSScriptRoot 'queue-dispatch.ps1')
 . (Join-Path $PSScriptRoot 'usage.ps1')    # uso da IA e status line do Claude Code
 . (Join-Path $PSScriptRoot 'agents.ps1')   # subagentes do Claude Code
+. (Join-Path $PSScriptRoot 'winkey.ps1')   # tecla Win: captura e atalhos que abrem partes do notch
+. (Join-Path $PSScriptRoot 'tray.ps1')     # bandeja do Windows: ícones e ações (Apps › Segundo plano)
 . (Join-Path $PSScriptRoot 'capabilities.ps1')  # o que este host sabe fazer (mandado à interface no ready)
 . (Join-Path $PSScriptRoot 'integration.ps1')   # saúde da integração com o Claude Code (hooks, status line, terminal do VS Code)
 . (Join-Path $PSScriptRoot 'maintenance.ps1')   # Ajustes › Sobre: versão, atualizar, reiniciar, log
@@ -2124,11 +2131,11 @@ function Add-PromptQueueFromClipboard([string]$session) {
 #                                btWatch | btLink | dockerCheck | dockerWatch | dockerAction | dockerLogs | dockerOpen
 #                                usageStatus | usageInstall | dockerProject
 #                                claudeHealth | claudeFix | vscodeTerminal | dockWatch | dockClick | dockLaunch | dockWindow | dockPin
-#                                wifiScan | wifiJoin | wifiForget | maintenance
+#                                wifiScan | wifiJoin | wifiForget | maintenance | shellAck | trayWatch | trayOpen
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     switch ($msg.type) {
-        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Start-DesktopQuestions; Start-UsageWatch; Start-AgentsWatch; Send-Capabilities; Start-Integration; Start-DockWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
+        'ready'      { $script:uiReady = $true; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Sync-WinKey; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Start-DesktopQuestions; Start-UsageWatch; Start-AgentsWatch; Send-Capabilities; Start-Integration; Start-DockWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
@@ -2159,6 +2166,8 @@ function Invoke-UiMessage($json) {
         { $_ -in 'dockWatch', 'dockClick', 'dockLaunch', 'dockWindow', 'dockPin' } { Invoke-DockAction $msg }
         { $_ -in 'wifiScan', 'wifiJoin', 'wifiForget' } { Invoke-WifiAction $msg }
         'maintenance' { Invoke-MaintenanceAction $msg }
+        'shellAck'    { Receive-ShellAck ([string]$msg.part) }
+        { $_ -in 'trayWatch', 'trayOpen' } { Invoke-TrayAction $msg }
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
         'gameConfig'  { Send-GameConfig }
         'gameConfigSave' { Save-GameConfig $msg; Send-GameConfig }
@@ -2200,7 +2209,7 @@ $wv.Add_CoreWebView2InitializationCompleted({
         $st.IsGeneralAutofillEnabled = $false
 
         $script:core.add_WebMessageReceived({ param($s, $ev) Invoke-UiMessage $ev.WebMessageAsJson })
-        $script:core.add_ProcessFailed({ param($s, $ev) Write-NotchLog "Processo do WebView2 falhou: $($ev.ProcessFailedKind)" })
+        $script:core.add_ProcessFailed({ param($s, $ev) Write-NotchLog "Processo do WebView2 falhou: $($ev.ProcessFailedKind)"; $script:uiReady = $false; Stop-WinKey })
 
         if ($Dev) {
             $script:core.Navigate('http://127.0.0.1:5173/')
@@ -2235,7 +2244,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration
+    $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-TrayWatch
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch, $script:reopenWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     Stop-QueueDispatch

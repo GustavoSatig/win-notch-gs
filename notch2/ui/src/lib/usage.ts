@@ -1,3 +1,4 @@
+import { formatAgoShort } from './integration'
 import { USAGE_LEVELS, type UsageLevel } from './settings'
 
 // Uso da IA (% das janelas de 5 h e da semana), lido de arquivos gravados por cada fonte (hoje: a status line do Claude Code)
@@ -18,6 +19,8 @@ export interface RawUsageFile {
   nome: string
   atualizado: string
   janelas: RawUsageWindow[]
+  /** de onde veio: 'cache' = cache do Claude Code (~/.claude.json); sem o campo = status line */
+  via?: string
 }
 
 export interface UsageWindow {
@@ -29,9 +32,13 @@ export interface UsageWindow {
   resetsAt: number | null
 }
 
+export type UsageVia = 'cache' | 'statusline'
+
 export interface UsageSource {
   id: string
   name: string
+  /** de onde veio a leitura */
+  via: UsageVia
   /** última leitura (ms) */
   updatedAt: number
   /** leitura velha (mais de 2 h) */
@@ -87,7 +94,7 @@ export function parseUsageSources(raw: RawUsageFile[], now: number): UsageSource
       })
     }
     if (!windows.length) continue
-    sources.push({ id: file.fonte, name: typeof file.nome === 'string' && file.nome ? file.nome : file.fonte, updatedAt, stale: now - updatedAt > STALE_MS, windows })
+    sources.push({ id: file.fonte, name: typeof file.nome === 'string' && file.nome ? file.nome : file.fonte, updatedAt, via: file.via === 'cache' ? 'cache' : 'statusline', stale: now - updatedAt > STALE_MS, windows })
   }
   return sources.sort((a, b) => Number(b.id === 'claude') - Number(a.id === 'claude') || a.name.localeCompare(b.name))
 }
@@ -147,6 +154,7 @@ export function usageTooltip(sources: UsageSource[], now: number): string {
       const back = formatReturn(w.resetsAt, now)
       lines.push(`${s.name} · ${w.label}: ${w.percent}%${back ? ` (volta ${back})` : ''}`)
     }
+    if (s.via === 'cache') lines.push(`${s.name}: lido do Claude Code ${formatAgoShort(now - s.updatedAt)}`)
     if (s.stale) lines.push(`${s.name}: leitura de ${Math.max(1, Math.round((now - s.updatedAt) / 3_600_000))} h atrás`)
   }
   return lines.join('\n')

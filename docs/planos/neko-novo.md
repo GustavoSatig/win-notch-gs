@@ -159,6 +159,9 @@ Exclusivos: conteúdo de `lib/neko-accessories.ts` e `neko-accessory-picker.tsx`
 - **Preview fora do repo** e **conflito com `feature/ai`** (contratos, `settings-extra.ps1`).
 
 ## 7. Perguntas para o Gustavo (com recomendação)
+**Respondidas em 07/12:** 1 = N1 + N2 + N3, gestos depois; 2 = **raposa, urso/panda, robozinho e um gato em pixel art ("Neko retrô")**; 3 = "Neko" fixo; 4 = os 6 enfeites, fixos; 5 = o indicador vence; 6 = gestos "só nos eventos", "de vez em quando" opcional e desligado; 7 = sem poses; 8 = Modo Jogo com o controle verde; 9 = sem editor; 10 = pacotes (N5) depois; 11 = separar "Restaurar humores" e "Padrão"; 12 = cor fixa por bicho; 13 = resolvida pela AI-1 (preview em `notch2/ui/tools/`).
+**Pixel art:** o "Neko retrô" é um bicho da N2 como os outros, desenhado numa grade de pixels com as formas que o formato da skin já aceita (se faltar retângulo, o planejador da N2 decide); o validador da skin e o aceite da N2 (legível em 22–44 px nas três escalas) valem igual.
+
 1. Por onde começar: bichos novos ou mais vida no Neko atual? **N1 + N2 + N3** (bichos e enfeites), gestos depois.
 2. Quais bichos? **Raposa, urso/panda e robozinho**, no mesmo estilo. Algum em pixel art?
 3. Nome: "Neko" fixo para qualquer bicho, com o nome do bicho só no seletor? Recomendo "Neko" fixo.

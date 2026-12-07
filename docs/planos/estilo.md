@@ -140,6 +140,8 @@ E1 e E2 rodam em sequência; pode ser um executor só, com um commit por onda.
 - Linux: a variante sólida só é testada no preview (`transparency:false`); o comportamento real do Electron no i3 e no Cinnamon é suspeita.
 
 ## 9. Perguntas para o Gustavo (com recomendação)
+**Respondidas em 07/12:** todas como recomendado (sem vidro; mesmo estilo no notch e no dock com a chave "Estilo próprio no dock"; brilho e borda pelo humor; sem fundo claro; paleta de 10 tons escuros; brilho por dentro da base do dock; liga/desliga geral do brilho vai para Estilo), e os temas são os 6 propostos **mais o Neon** (preto com brilho forte).
+
 1. **Vidro:** sim ou não? **Não**: o `backdrop-filter` não desfoca a área de trabalho e o acrílico do Windows vira um retângulo que não casa com o brilho, a região e as animações. Translucidez sem desfoque também não: atrapalha a leitura.
 2. **Notch e dock:** mesmo estilo ou cada um o seu? **Mesmo estilo por padrão**, com a chave "Estilo próprio no dock".
 3. **Cor do brilho (e da borda):** humor ou fixa? **Humor por padrão** (mostra o estado do Claude), com opção de cor fixa.

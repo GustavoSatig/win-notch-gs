@@ -661,6 +661,13 @@ export function Notch() {
                     setTab('apps')
                     openPanel()
                   }}
+                  onOpenPart={(part) => {
+                    setSettingsOpen(false)
+                    setCalendarOpen(false)
+                    setNoticesOpen(part === 'notices')
+                    if (part !== 'notices') setTab(part)
+                    openPanel()
+                  }}
                   onAppMenu={(key, x) => {
                     window.clearTimeout(closeTimer.current)
                     setMenu(false)

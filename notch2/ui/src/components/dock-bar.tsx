@@ -33,14 +33,19 @@ interface DockBarProps {
   onOpen: () => void
   /** "+N": abre a aba Apps */
   onMore: () => void
+  /** botões que abrem partes do próprio notch, no lugar do Iniciar e das telas do Windows */
+  onOpenPart: (part: DockPart) => void
   /** botão direito num app: chave e centro do ícone (px da janela) */
   onAppMenu: (key: string, x: number) => void
 }
 
 const pressKey = (key: TaskbarKey) => send({ type: 'taskbarKey', key })
 
+/** apps = busca e fixados (no lugar do Iniciar); device = aba Note (rede, som, bateria); notices = central de avisos do notch */
+export type DockPart = 'apps' | 'device' | 'notices'
+
 // Dock dentro do notch fechado: Neko (abre o painel), Iniciar, apps fixados e abertos, chips, status, hora e data
-export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onMore, onAppMenu }: DockBarProps) {
+export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onMore, onOpenPart, onAppMenu }: DockBarProps) {
   const { apps, foreground, status, actions } = dock
   const icons = useAppIcons()
   const contentRef = useRef<HTMLDivElement>(null)
@@ -113,7 +118,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
           <div ref={noticeRef} className="flex shrink-0">
             {notice?.(noticeMax)}
           </div>
-          <DockButton label="Iniciar (Win)" onClick={() => pressKey('start')}>
+          <DockButton label="Apps: buscar e fixados" onClick={() => onOpenPart('apps')}>
             <Grid2x2 size={15} />
           </DockButton>
           {list.length > 0 && <Separator />}
@@ -146,11 +151,11 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
             <DockButton label="Ícones ocultos (Win+B)" onClick={() => pressKey('tray')} width={22}>
               <ChevronUp size={14} />
             </DockButton>
-            {options.status && status && <DockStatusIcons status={status} />}
+            {options.status && status && <DockStatusIcons status={status} onClick={() => onOpenPart('device')} />}
           </div>
           {chips.items.time && <DockClock seconds={chips.items.seconds} date={options.date} />}
           <div className="flex items-center">
-            <DockButton label="Notificações (Win+N)" onClick={() => pressKey('notifications')}>
+            <DockButton label="Avisos do notch" onClick={() => onOpenPart('notices')}>
               <Bell size={14} />
             </DockButton>
             <button
@@ -240,7 +245,7 @@ function DockSlot({ app, icon, foreground, actions, onMenu }: DockSlotProps) {
 }
 
 // Rede, som e bateria: um botão só (Win+A, configurações rápidas)
-function DockStatusIcons({ status }: { status: DockStatus }) {
+function DockStatusIcons({ status, onClick }: { status: DockStatus; onClick: () => void }) {
   const Net = status.net === 'wifi' ? Wifi : status.net === 'cable' ? Cable : WifiOff
   const Vol = status.muted ? VolumeX : (status.volume ?? 0) < 40 ? Volume1 : Volume2
   const low = status.battery !== null && status.battery <= 20 && !status.charging
@@ -250,8 +255,8 @@ function DockStatusIcons({ status }: { status: DockStatus }) {
       type="button"
       data-dock-item
       title={dockStatusTitle(status)}
-      aria-label="Configurações rápidas"
-      onClick={() => pressKey('quick')}
+      aria-label="Rede, som e bateria"
+      onClick={onClick}
       className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-1.5 text-white/70 transition hover:bg-white/10 hover:text-white active:scale-95"
     >
       <Net size={14} className={status.net === 'none' ? 'text-white/35' : undefined} />

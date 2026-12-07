@@ -58,11 +58,20 @@ function Get-DockPinKey($pin) {
     "aumid:$($pin.id)"
 }
 
-# Fixado de uma janela: primeiro pelo AUMID e, se não bater, pelo .exe (o ApplicationFrameHost nunca casa pelo .exe)
+# Família do pacote de um .exe da Store (pasta WindowsApps\<Nome>_<versão>_<arq>__<editor>) ou $null
+# Apps empacotados (ex.: Claude) podem não dar AUMID à janela: o app do Iniciar é achado pelo prefixo "<família>!" do AUMID
+function Get-DockPackageFamily([string]$exe) {
+    if ($exe -match '\\windowsapps\\([^\\_]+)_[^\\]*__([^\\]+)\\') { return ("{0}_{1}!" -f $Matches[1], $Matches[2]).ToLowerInvariant() }
+    $null
+}
+
+# Fixado de uma janela: pelo AUMID, pelo .exe (o ApplicationFrameHost nunca casa pelo .exe), pelo .exe do pai ou pelo pacote
 function Select-DockPin($w, $pins) {
     if ($w.aumid) { foreach ($p in $pins) { if ($p.aumid -and $p.aumid -ieq $w.aumid) { return $p } } }
     if ($w.exe -and -not (Test-DockFrameHost $w.exe)) { foreach ($p in $pins) { if ($p.exe -and $p.exe -eq $w.exe) { return $p } } }
     if ($w.parentExe) { foreach ($p in $pins) { if ($p.exe -and $p.exe -eq $w.parentExe) { return $p } } }
+    $fam = Get-DockPackageFamily $w.exe
+    if ($fam) { foreach ($p in $pins) { if ($p.aumid -and $p.aumid.ToLowerInvariant().StartsWith($fam)) { return $p } } }
     $null
 }
 
@@ -85,6 +94,8 @@ function Find-DockStartId($w, $idx, $startApps) {
     if ($w.aumid -and $idx.byAumid.ContainsKey($w.aumid.ToLowerInvariant())) { return $idx.byAumid[$w.aumid.ToLowerInvariant()] }
     if ($w.exe -and -not (Test-DockFrameHost $w.exe) -and $idx.byExe.ContainsKey($w.exe)) { return $idx.byExe[$w.exe] }
     if ($w.parentExe -and $idx.byExe.ContainsKey($w.parentExe)) { return $idx.byExe[$w.parentExe] }
+    $fam = Get-DockPackageFamily $w.exe
+    if ($fam) { foreach ($k in $idx.byAumid.Keys) { if ($k.StartsWith($fam)) { return $idx.byAumid[$k] } } }
     if (Test-DockFrameHost $w.exe) {
         # Sem AUMID: acha o app da Store pelo título da janela, como a aba Apps
         $match = $startApps | Where-Object { $w.title -eq $_.name -or $w.title.EndsWith("- $($_.name)") } | Sort-Object { $_.name.Length } -Descending | Select-Object -First 1

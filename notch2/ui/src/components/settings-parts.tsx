@@ -39,12 +39,26 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
   )
 }
 
-// Chave com a explicação logo abaixo (quebra em até 2 linhas, sem cortar)
-export function DescribedOption({ icon, label, detail, on, onToggle, settingId }: { icon: ReactNode; label: string; detail: string; on: boolean; onToggle: () => void; settingId?: SettingId }) {
+interface DescribedOptionProps {
+  icon: ReactNode
+  label: string
+  detail: string
+  on: boolean
+  onToggle: () => void
+  settingId?: SettingId
+  /** travada (não liga nem desliga) */
+  disabled?: boolean
+  /** travada: o porquê, mostrado no lugar da explicação */
+  reason?: string
+}
+
+// Chave com a explicação logo abaixo (quebra em até 2 linhas, sem cortar); travada, mostra o motivo
+export function DescribedOption({ icon, label, detail, on, onToggle, settingId, disabled = false, reason }: DescribedOptionProps) {
+  const text = disabled && reason ? reason : detail
   return (
     <div data-setting={settingId}>
-      <OptionRow compact icon={icon} label={label} detail={detail} on={on} disabled={false} onToggle={onToggle} />
-      <p className="pr-12 pl-[42px] text-[11px] leading-snug text-white/50">{detail}</p>
+      <OptionRow compact icon={icon} label={label} detail={text} on={on} disabled={disabled} onToggle={onToggle} />
+      <p className={`pr-12 pl-[42px] text-[11px] leading-snug ${disabled && reason ? 'text-amber-200/60' : 'text-white/50'}`}>{text}</p>
     </div>
   )
 }

@@ -19,7 +19,7 @@ const CLOSED: { id: keyof ClosedItems; label: string; detail: string; icon: type
   { id: 'agents', label: 'Agentes', detail: 'Uma bolinha por subagente do Claude rodando', icon: Workflow },
 ]
 
-// Ajustes › Fechado: o que o notch fechado mostra
+// Ajustes › Faixa: o que a faixa do Modo Notch e o dock mostram
 export function SettingsClosed({ settings, onChange }: SettingsPageProps) {
   const modules = useContext(ModulesContext)
   const canFps = useCan('fps') // sem permissão para os eventos do Windows não há FPS
@@ -29,7 +29,7 @@ export function SettingsClosed({ settings, onChange }: SettingsPageProps) {
 
   return (
     <section className="card flex min-h-0 min-w-0 flex-1 flex-col gap-1 py-2.5">
-      <p className="px-1.5 text-[11.5px] font-semibold text-white/60">Notch fechado mostra</p>
+      <p className="px-1.5 text-[11.5px] font-semibold text-white/60">A faixa e o dock mostram</p>
       <div className="grid min-h-0 flex-1 grid-flow-col grid-cols-2 grid-rows-5 content-around gap-x-3">
         {CLOSED.map(({ id, label, detail, icon: Icon }) => (
           <OptionRow
@@ -45,6 +45,7 @@ export function SettingsClosed({ settings, onChange }: SettingsPageProps) {
           />
         ))}
       </div>
+      <p className="px-1.5 text-[11px] leading-snug text-white/50">No dock o Neko fica sempre: é o botão do painel. Data e ícones de status ficam em Modo.</p>
     </section>
   )
 }

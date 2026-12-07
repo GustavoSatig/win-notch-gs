@@ -1,13 +1,13 @@
 import { Bot, Cat, Gauge, Info, Keyboard, PanelBottom, PanelTop, Puzzle, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 
 // Páginas da coluna lateral dos Ajustes (na ordem em que aparecem)
-export type SettingsPage = 'general' | 'bar' | 'keys' | 'closed' | 'claude' | 'neko' | 'usage' | 'modules' | 'about'
+export type SettingsPage = 'general' | 'mode' | 'closed' | 'keys' | 'claude' | 'neko' | 'usage' | 'modules' | 'about'
 
 export const SETTINGS_PAGES: { id: SettingsPage; label: string; icon: LucideIcon }[] = [
   { id: 'general', label: 'Geral', icon: SlidersHorizontal },
-  { id: 'bar', label: 'Barra', icon: PanelBottom },
+  { id: 'mode', label: 'Modo', icon: PanelBottom },
+  { id: 'closed', label: 'Faixa', icon: PanelTop },
   { id: 'keys', label: 'Teclado', icon: Keyboard },
-  { id: 'closed', label: 'Fechado', icon: PanelTop },
   { id: 'claude', label: 'Claude', icon: Bot },
   { id: 'neko', label: 'Neko', icon: Cat },
   { id: 'usage', label: 'Uso da IA', icon: Gauge },
@@ -20,28 +20,18 @@ export const SETTINGS_PAGES: { id: SettingsPage; label: string; icon: LucideIcon
 export const SETTING_IDS = [
   // Geral
   'general.size',
-  'general.display',
   'general.openPanel',
   'general.focus',
   'general.sound',
   'general.meetings',
-  // Barra
-  'bar.use',
-  'bar.hideTaskbar',
-  'bar.openApps',
-  'bar.reserve',
-  'bar.status',
-  'bar.date',
-  'bar.back',
-  // Teclado
-  'keys.enabled',
-  'keys.search',
-  'keys.notices',
-  'keys.quick',
-  'keys.tray',
-  'keys.anticheat',
-  'keys.state',
-  // Fechado
+  // Modo
+  'mode.layout',
+  'mode.hideTaskbar',
+  'mode.reserve',
+  'mode.openApps',
+  'mode.status',
+  'mode.date',
+  // Faixa
   'closed.mascot',
   'closed.time',
   'closed.seconds',
@@ -52,6 +42,14 @@ export const SETTING_IDS = [
   'closed.fps',
   'closed.usage',
   'closed.agents',
+  // Teclado
+  'keys.enabled',
+  'keys.search',
+  'keys.notices',
+  'keys.quick',
+  'keys.tray',
+  'keys.anticheat',
+  'keys.state',
   // Claude
   'claude.integration',
   'claude.hooks',

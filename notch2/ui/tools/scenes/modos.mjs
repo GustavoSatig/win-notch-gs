@@ -73,17 +73,17 @@ export default function scenes(ctx) {
       console.log('  salvou (Virar notch):', JSON.stringify(toNotch))
       await hostApplies(toNotch); await shot('m5d-virou-notch', 80); console.log('  depois do host:', JSON.stringify(await notchState()))
     },
-    // Ajustes › Barra no Dock: "Esconder a barra" mexe só na escolha do Dock; Geral › Exibição grava a variante do modo atual
+    // Ajustes › Modo no Dock: "Esconder a barra" mexe só na escolha do Dock; o quadro Dock · Neko grava a variante do Dock
     async 'modos-ajustes-dock'() {
       await dockLoad({ settings: { ...DOCK_SETTINGS, hideTaskbar: { notch: false, dock: true } }, sessions: IDLE })
       const [cx, cy] = dockCenter()
       await click(cx, cy, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(600)
-      await clickText('Barra'); await sleep(300); await shot('m6-ajustes-barra-dock', VH); await clipCheck()
+      await clickText('Modo'); await sleep(300); await shot('m6-ajustes-modo-dock', VH); await clipCheck()
       await clickText('Esconder a barra'); await sleep(300)
       console.log('  Esconder a barra (no Dock):', JSON.stringify((await lastSave())?.hideTaskbar))
-      await clickText('Geral'); await sleep(300); await clickText('Dinâmico'); await sleep(300)
-      console.log('  Exibição Dinâmico (no Dock):', JSON.stringify((await lastSave())?.variant))
-      await shot('m6b-ajustes-geral-dock', VH); await clipCheck()
+      await clickText('Dock · Neko'); await sleep(300)
+      console.log('  Quadro Dock · Neko (no Dock):', JSON.stringify((await lastSave())?.variant))
+      await shot('m6b-ajustes-modo-dock-neko', VH); await clipCheck()
     },
   }
 }

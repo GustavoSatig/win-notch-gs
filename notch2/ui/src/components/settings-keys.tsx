@@ -18,7 +18,7 @@ const PAUSE_REASON: Record<WinKeyReason, string> = {
 export function SettingsKeys({ settings, onChange }: SettingsPageProps) {
   const { winKey } = settings
   const info = useWinKey()
-  const canTray = useCan('tray') // Win+B abre o Segundo plano (bandeja)
+  const canTray = useCan('tray') // Win+B abre a bandeja
   const appsOn = useModule('apps') // sem o módulo Apps: a Win, Win+S e Win+B são do Windows
   const setKey = (patch: Partial<WinKeySettings>) => onChange({ ...settings, winKey: { ...winKey, ...patch } })
 
@@ -83,7 +83,7 @@ export function SettingsKeys({ settings, onChange }: SettingsPageProps) {
         <DescribedOption icon={<Bell size={15} />} label="Win+N → Avisos" detail="Abre os avisos do notch." settingId="keys.notices" on={winKey.notices} onToggle={() => setKey({ notices: !winKey.notices })} />
         <DescribedOption icon={<SlidersHorizontal size={15} />} label="Win+A → aba Note" detail="Controles: som, brilho e rede." settingId="keys.quick" on={winKey.quick} onToggle={() => setKey({ quick: !winKey.quick })} />
         {appsOn && canTray && (
-          <DescribedOption icon={<Gauge size={15} />} label="Win+B → Segundo plano" detail="Ícones da bandeja do Windows." settingId="keys.tray" on={winKey.tray} onToggle={() => setKey({ tray: !winKey.tray })} />
+          <DescribedOption icon={<Gauge size={15} />} label="Win+B → Bandeja" detail="Abre os ícones da bandeja." settingId="keys.tray" on={winKey.tray} onToggle={() => setKey({ tray: !winKey.tray })} />
         )}
         <DescribedOption
           icon={<Shield size={15} />}

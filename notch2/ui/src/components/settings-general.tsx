@@ -1,44 +1,28 @@
-import { Bell, CalendarClock, Eye, Maximize2, MousePointer2, TimerReset } from 'lucide-react'
+import { Bell, CalendarClock, Maximize2, MousePointer2, TimerReset } from 'lucide-react'
 import { DescribedOption, Field, Segmented, type SettingsPageProps } from './settings-parts'
-import { fullVariant, nekoRest, type FocusMinutes, type NotchSize, type OpenPanelMode } from '../lib/settings'
-
-/** Exibição do modo atual: Dinâmico = variante Neko; Fixo = Faixa (Notch) ou Completo (Dock) */
-type NotchDisplay = 'fixed' | 'dynamic'
+import type { FocusMinutes, NotchSize, OpenPanelMode } from '../lib/settings'
 
 const SIZES: { id: NotchSize; label: string }[] = [
   { id: 'P', label: 'Pequeno' },
   { id: 'M', label: 'Médio' },
   { id: 'G', label: 'Grande' },
 ]
-const DISPLAYS: { id: NotchDisplay; label: string; detail: string }[] = [
-  { id: 'fixed', label: 'Fixo', detail: 'Fixo: o notch fica sempre visível.' },
-  { id: 'dynamic', label: 'Dinâmico', detail: 'Dinâmico: com o Claude parado, sobra só o Neko pendurado no topo; pare o mouse nele para abrir.' },
-]
-const OPEN_PANEL: { id: OpenPanelMode; label: string; detail: string }[] = [
-  { id: 'hover', label: 'Passar', detail: 'Painel: abre ao parar o mouse no notch.' },
-  { id: 'click', label: 'Clicar', detail: 'Painel: só abre com um clique no notch (passar o mouse não abre).' },
+const OPEN_PANEL: { id: OpenPanelMode; label: string }[] = [
+  { id: 'hover', label: 'Passar' },
+  { id: 'click', label: 'Clicar' },
 ]
 const FOCUS: { id: `${FocusMinutes}`; label: string }[] = [
   { id: '25', label: '25 min' },
   { id: '50', label: '50 min' },
 ]
 
-// Ajustes › Geral: tamanho, exibição (variante do modo atual), foco e o que liga/desliga no dia a dia
+// Ajustes › Geral: tamanho, como o painel abre, foco e o que liga/desliga no dia a dia (o jeito do notch fica em Modo)
 export function SettingsGeneral({ settings, onChange }: SettingsPageProps) {
-  const { layout } = settings
-  const displayId: NotchDisplay = nekoRest(settings, layout) ? 'dynamic' : 'fixed'
-  const display = DISPLAYS.find((d) => d.id === displayId) ?? DISPLAYS[0]
-  const setDisplay = (d: NotchDisplay) => onChange({ ...settings, variant: { ...settings.variant, [layout]: d === 'dynamic' ? 'neko' : fullVariant(layout) } })
-  const openPanel = OPEN_PANEL.find((o) => o.id === settings.openPanel) ?? OPEN_PANEL[0]
-
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1.2fr] gap-3">
       <section className="card flex min-w-0 flex-col justify-between py-2.5">
         <Field icon={<Maximize2 size={15} />} label="Tamanho" settingId="general.size">
           <Segmented options={SIZES} value={settings.size} onChange={(size) => onChange({ ...settings, size })} />
-        </Field>
-        <Field icon={<Eye size={15} />} label="Exibição" settingId="general.display">
-          <Segmented options={DISPLAYS} value={displayId} onChange={setDisplay} />
         </Field>
         <Field icon={<MousePointer2 size={15} />} label="Painel" settingId="general.openPanel">
           <Segmented options={OPEN_PANEL} value={settings.openPanel} onChange={(openPanel) => onChange({ ...settings, openPanel })} />
@@ -46,9 +30,7 @@ export function SettingsGeneral({ settings, onChange }: SettingsPageProps) {
         <Field icon={<TimerReset size={15} />} label="Foco" settingId="general.focus">
           <Segmented options={FOCUS} value={`${settings.focusMinutes}`} onChange={(m) => onChange({ ...settings, focusMinutes: Number(m) as FocusMinutes })} />
         </Field>
-        <p className="px-1.5 text-[11px] leading-snug text-white/50">
-          {display.detail} {openPanel.detail}
-        </p>
+        <p className="px-1.5 text-[11px] leading-snug text-white/50">Passar: abre ao parar o mouse no notch (no dock, no Neko). Clicar: só abre com um clique.</p>
       </section>
 
       <section className="card flex min-h-0 min-w-0 flex-col justify-around py-2.5">

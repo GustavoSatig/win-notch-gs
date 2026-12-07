@@ -1,0 +1,146 @@
+// Cenas da Onda 2B dos Modos: Ajustes › Modo (4 quadros e as opções de cada modo), Geral sem Exibição, Faixa, Teclado e a busca.
+// Conferem o que a interface manda ao host (notchConfigSave com layout e variant; hideTaskbar não muda) e que nada passa do fundo.
+// Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
+export default function scenes(ctx) {
+  const { VW, VH, call, evaluate, host, click, clickText, shot, sleep, load, clipCheck, SETTINGS, SESSIONS } = ctx
+
+  const NOTCH_PLACEMENT = { dx: 0, floating: false, up: false, dragging: false, moved: false, layout: 'notch' }
+  const IDLE = [SESSIONS[1]]
+  // hideTaskbar diferente nos dois modos: dá para ver que trocar o quadro não mexe nele
+  const HIDE = { notch: true, dock: false }
+  const base = (layout, variant, over = {}) => ({ ...SETTINGS, layout, variant, hideTaskbar: HIDE, dock: { openApps: true, reserve: true, status: true, date: true }, ...over })
+  const caps = (off = []) => ({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: Object.fromEntries(off.map((k) => [k, false])) })
+
+  // Abre os Ajustes pelo menu do botão direito (funciona também com o Neko pendurado) e a página pedida
+  const openSettings = async (settings, page, off = null) => {
+    await load({ settings, sessions: IDLE, placement: NOTCH_PLACEMENT })
+    if (off) { await host(caps(off)); await sleep(200) }
+    await click(VW / 2, 15, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500)
+    if (page) { await clickText(page); await sleep(300) }
+  }
+  const lastSave = async () => {
+    const m = (await evaluate(`window.__sent.filter((m) => m.type === 'notchConfigSave').slice(-1)`))[0]
+    return m ? { layout: m.layout, variant: m.variant, hideTaskbar: m.hideTaskbar } : null
+  }
+  const saves = () => evaluate(`window.__sent.filter((m) => m.type === 'notchConfigSave').length`)
+  // Quadro marcado e o que a coluna da direita mostra
+  const modeState = () =>
+    evaluate(`(() => {
+      const tiles = [...document.querySelectorAll('[data-setting="mode.layout"] button')];
+      return {
+        selected: tiles.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent.trim()),
+        disabled: tiles.filter((b) => b.disabled).map((b) => b.textContent.trim() + ' (' + b.title + ')'),
+        options: [...document.querySelectorAll('[data-setting^="mode."]')].map((e) => e.dataset.setting).filter((s) => s !== 'mode.layout'),
+      };
+    })()`)
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+  // Clica num quadro, confere o notchConfigSave e devolve ao host (que responde com notchConfig)
+  const pickTile = async (name, from, label, want) => {
+    await openSettings(from, 'Modo')
+    await evaluate('window.__sent.length = 0')
+    await clickText(label); await sleep(300)
+    const save = await lastSave()
+    const ok = save && save.layout === want.layout && save.variant[want.layout] === want.variant && same(save.hideTaskbar, HIDE)
+    console.log('  salvou:', JSON.stringify(save), ok ? 'ok' : 'ERRADO')
+    if (save) { await host({ type: 'notchConfig', ...from, layout: save.layout, variant: save.variant, hideTaskbar: save.hideTaskbar }); await sleep(400) }
+    console.log('  página:', JSON.stringify(await modeState()))
+    await shot(name, 330); await clipCheck()
+  }
+
+  // Busca: digita, mostra os resultados, Enter abre o primeiro (página e linha)
+  const search = async (name, text) => {
+    await openSettings(base('notch', { notch: 'strip', dock: 'full' }))
+    const r = await evaluate(`(() => { const i = document.querySelector('input[aria-label="Buscar nos ajustes"]'); const b = i.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2] })()`)
+    await click(r[0], r[1]); await sleep(150)
+    await call('Input.insertText', { text }); await sleep(300)
+    const results = await evaluate(`[...document.querySelectorAll('section.card button')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim()).slice(0, 6)`)
+    console.log('  resultados:', JSON.stringify(results))
+    await shot(name, 330); await clipCheck()
+    await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
+    await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); await sleep(400)
+    const page = await evaluate(`document.querySelector('nav [aria-current="page"]')?.textContent.trim() ?? null`)
+    console.log('  Enter abriu:', page)
+  }
+
+  return {
+    // Os 4 quadros: cada um salva layout + variant do modo e não mexe em hideTaskbar
+    async 'ajustes-modo-notch-neko'() {
+      await pickTile('am1-notch-neko', base('notch', { notch: 'strip', dock: 'full' }), 'Notch · Neko', { layout: 'notch', variant: 'neko' })
+    },
+    async 'ajustes-modo-notch-faixa'() {
+      await pickTile('am2-notch-faixa', base('notch', { notch: 'neko', dock: 'full' }), 'Notch · Faixa', { layout: 'notch', variant: 'strip' })
+    },
+    async 'ajustes-modo-dock-neko'() {
+      await pickTile('am3-dock-neko', base('notch', { notch: 'strip', dock: 'full' }), 'Dock · Neko', { layout: 'dock', variant: 'neko' })
+    },
+    async 'ajustes-modo-dock-completo'() {
+      await pickTile('am4-dock-completo', base('notch', { notch: 'strip', dock: 'neko' }), 'Dock · Completo', { layout: 'dock', variant: 'full' })
+    },
+
+    // "Reservar espaço" travado com o motivo no Dock · Neko e no Dock · Completo com a barra visível; liberado no Completo com a barra escondida
+    async 'ajustes-modo-reserva'() {
+      const reserve = () =>
+        evaluate(`(() => { const e = document.querySelector('[data-setting="mode.reserve"]'); if (!e) return null; return { disabled: e.querySelector('button').disabled, on: e.querySelector('button').getAttribute('aria-checked'), text: e.querySelector('p').textContent } })()`)
+      const cases = [
+        ['am5a-reserva-dock-neko', base('dock', { notch: 'strip', dock: 'neko' }, { hideTaskbar: { notch: false, dock: true } })],
+        ['am5b-reserva-barra-visivel', base('dock', { notch: 'strip', dock: 'full' }, { hideTaskbar: { notch: false, dock: false } })],
+        ['am5c-reserva-liberada', base('dock', { notch: 'strip', dock: 'full' }, { hideTaskbar: { notch: false, dock: true } })],
+      ]
+      for (const [name, settings] of cases) {
+        await openSettings(settings, 'Modo')
+        console.log(' ', name, JSON.stringify(await reserve()))
+        const before = await saves()
+        await clickText('Reservar espaço'); await sleep(250)
+        console.log('    clique salvou?', (await saves()) > before)
+        await shot(name, 330); await clipCheck()
+      }
+    },
+
+    // Sem dock, sem barra do Windows e sem AppBar (tipo Linux): só os quadros Notch, sem "Esconder a barra"
+    async 'ajustes-modo-sem-dock'() {
+      await openSettings(base('notch', { notch: 'strip', dock: 'full' }), 'Modo', ['dock', 'taskbar', 'appBar'])
+      console.log('  página:', JSON.stringify(await modeState()))
+      const before = await saves()
+      await clickText('Dock · Completo'); await sleep(250)
+      console.log('  clique no quadro Dock salvou?', (await saves()) > before)
+      await shot('am6-sem-dock', 330); await clipCheck()
+    },
+
+    // Geral sem Exibição; Faixa com o título novo e a nota; Teclado com "Win+B → Bandeja"
+    async 'ajustes-geral'() {
+      await openSettings(base('notch', { notch: 'strip', dock: 'full' }), 'Geral')
+      console.log('  tem Exibição?', await evaluate(`!!document.querySelector('[data-setting="general.display"]') || document.body.innerText.includes('Exibição')`))
+      await shot('am7-geral', 330); await clipCheck()
+    },
+    async 'ajustes-faixa'() {
+      await openSettings(base('notch', { notch: 'strip', dock: 'full' }), 'Faixa')
+      console.log('  título:', await evaluate(`document.querySelector('section.card p')?.textContent`))
+      await shot('am8-faixa', 330); await clipCheck()
+    },
+    async 'ajustes-teclado'() {
+      await openSettings(base('notch', { notch: 'strip', dock: 'full' }), 'Teclado')
+      console.log('  Win+B:', await evaluate(`document.querySelector('[data-setting="keys.tray"]')?.textContent ?? null`))
+      await shot('am9-teclado', 330); await clipCheck()
+    },
+
+    async 'busca-barra'() { await search('am10-busca-barra', 'barra') },
+    async 'busca-dinamico'() { await search('am11-busca-dinamico', 'dinamico') },
+    async 'busca-faixa'() { await search('am12-busca-faixa', 'faixa') },
+    async 'busca-dock'() { await search('am13-busca-dock', 'dock') },
+
+    // As 9 páginas, nos dois modos salvos (a página Modo muda com o modo), sem nada passando do fundo
+    async 'ajustes-9-paginas'() {
+      const pages = [['Geral', 'geral'], ['Modo', 'modo'], ['Faixa', 'faixa'], ['Teclado', 'teclado'], ['Claude', 'claude'], ['Neko', 'neko'], ['Uso da IA', 'uso'], ['Módulos', 'modulos'], ['Sobre', 'sobre']]
+      for (const [layout, settings] of [['notch', base('notch', { notch: 'neko', dock: 'full' })], ['dock', base('dock', { notch: 'strip', dock: 'full' })]]) {
+        await openSettings(settings)
+        for (const [label, file] of pages) {
+          if (layout === 'dock' && label !== 'Modo') continue
+          await clickText(label); await sleep(250)
+          await shot(`am14-${layout}-${file}`, 330); await clipCheck()
+        }
+      }
+      console.log('  altura da janela:', VH)
+    },
+  }
+}

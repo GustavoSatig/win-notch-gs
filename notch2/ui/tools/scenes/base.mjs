@@ -11,7 +11,7 @@ export default function scenes(ctx) {
   async note() { await load(); await hoverOpen(); await clickText('Note'); await sleep(300); await shot('05-note') },
   async modoJogo() { await load(); await hoverOpen(); await clickText('Note'); await clickText('Configurar o Modo Jogo'); await host({ type: 'gameConfig', ...GAMECFG }); await sleep(400); await shot('06-modo-jogo') },
   async ajustes() { await load(); await click(VW / 2, 15, 'right'); await sleep(500); await shot('07-menu', 120); await clickText('Ajustes'); await sleep(500); await shot('08-ajustes') },
-  async ajustesDinamico() { await load({ settings: { ...SETTINGS, display: 'dynamic' } }); await click(VW / 2, 15, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500); await shot('09-ajustes-dinamico') },
+  async ajustesDinamico() { await load({ settings: { ...SETTINGS, display: 'dynamic' } }); await click(VW / 2, 15, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500); await clickText('Modo'); await sleep(300); await shot('09-ajustes-dinamico') },
   async menuMovido() { await load({ placement: { dx: 0, floating: true, up: false, dragging: false, moved: true } }); await click(VW / 2, 50, 'right'); await sleep(500); await shot('10-menu-movido', 140) },
   async permissao() {
     await load({ requests: [{ id: 'r1', sessao: 's1', projeto: 'note-setup', ferramenta: 'Bash', titulo: 'Rodar comando', alvo: 'npm run build && npm run lint', tipo: 'bash', criado: iso(1000) }] })
@@ -188,7 +188,7 @@ export default function scenes(ctx) {
       console.log('   cortes:', r.length ? '\n    ' + r.join('\n    ') : 'nenhum')
     }
     await load(); await hoverOpen(); await clickText('Ajustes (salvos na hora)'); await sleep(300)
-    const pages = [['Geral', 'a1-geral'], ['Barra', 'a2-barra'], ['Fechado', 'a3-fechado'], ['Claude', 'a4-claude'], ['Neko', 'a5-neko'], ['Uso da IA', 'a6-uso'], ['Módulos', 'a7-modulos'], ['Sobre', 'a8-sobre']]
+    const pages = [['Geral', 'a1-geral'], ['Modo', 'a2-modo'], ['Faixa', 'a3-faixa'], ['Claude', 'a4-claude'], ['Neko', 'a5-neko'], ['Uso da IA', 'a6-uso'], ['Módulos', 'a7-modulos'], ['Sobre', 'a8-sobre']]
     for (const [label, name] of pages) { await clickText(label); await sleep(250); await shot(name, 330); await clip() }
   },
   async cabecalho() { await load(); await hoverOpen(); await shot('b1-cabecalho', 90); await clickText('Ajustes (salvos na hora)'); await sleep(300); await shot('b2-cabecalho-ajustes', 90) },

@@ -37,11 +37,11 @@ export default function scenes(ctx) {
       await openNote(); await shot('ai2b-note-sem-avell')
     },
 
-    // Máquina sem barra de tarefas própria nem dock: a aba Apps sem os botões da barra e Ajustes › Barra avisa
+    // Máquina sem barra de tarefas própria nem dock: a aba Apps sem os botões da barra e Ajustes › Modo só com os quadros Notch
     async 'sem-taskbar'() {
       await load(); await host(caps()); await hoverOpen(); await clickText('Apps'); await sleep(350); await shot('ai3a-apps-com-barra')
       await load(); await host(caps(['taskbar', 'dock', 'appBar'])); await hoverOpen(); await clickText('Apps'); await sleep(350); await shot('ai3b-apps-sem-barra')
-      await clickText('Ajustes (salvos na hora)'); await sleep(300); await clickText('Barra'); await sleep(300); await shot('ai3c-ajustes-barra-indisponivel', 330); await clipCheck()
+      await clickText('Ajustes (salvos na hora)'); await sleep(300); await clickText('Modo'); await sleep(300); await shot('ai3c-ajustes-modo-sem-dock', 330); await clipCheck()
     },
 
     // Ajustes › Módulos: a página inteira, um módulo desligado e o salvamento

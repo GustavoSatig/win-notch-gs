@@ -50,7 +50,7 @@ Notação: **H->U** = host para interface; **U->H** = interface para host. "Sob 
 | Tipo | Direção | Quando |
 | :--- | :--- | :--- |
 | `notchConfig` | U->H pede, H->U entrega | pedido depois do `ready`; entrega também depois de salvar. Conteúdo = ajustes em inglês (seção 5) |
-| `notchConfigSave` | U->H | a cada mudança nos Ajustes (manda o conjunto inteiro). O host valida, grava, reaplica e responde com `notchConfig`. Trocar `layout` (Ajustes › Barra ou menu "Virar dock/notch") muda a janela de lugar, aplica a barra do Windows que o modo novo lembra e a reserva (seção 5.2) |
+| `notchConfigSave` | U->H | a cada mudança nos Ajustes (manda o conjunto inteiro). O host valida, grava, reaplica e responde com `notchConfig`. Trocar `layout` (quadros de Ajustes › Modo ou menu "Virar dock/notch") muda a janela de lugar, aplica a barra do Windows que o modo novo lembra e a reserva (seção 5.2) |
 | `gameConfig` / `gameConfigSave` | U->H / H->U | ajustes do Modo Jogo (apps a fechar, etc.) |
 | `capabilities` | H->U | depois do `ready`. Veja a seção 6 |
 | `about` / `maintenance` | H->U / U->H | tela Sobre: versão, caminhos e ações (reiniciar, abrir pasta, atualizar) |
@@ -242,11 +242,11 @@ Regras de qualquer host:
 | `gpu` | `nvidia-smi` achado (`$NVIDIA_SMI`) | some o cartão da GPU |
 | `docker` | `docker.exe` na pasta do Docker Desktop ou no PATH | o módulo Docker fica "Indisponível" (seção 7) |
 | `bluetooth` | rádio Bluetooth (ou adaptador no registro) | some o botão Bluetooth do cartão de controles (aba Note) |
-| `fps` | admin ou grupo "Usuários de log de desempenho" e `Notch2.FpsMeter` compilado | some o chip de FPS (Ajustes › Fechado) |
+| `fps` | admin ou grupo "Usuários de log de desempenho" e `Notch2.FpsMeter` compilado | o chip de FPS fica desligado e travado (Ajustes › Faixa) |
 | `claudeDesktop` | pasta do app Claude Desktop (Store ou instalador antigo) | o módulo Claude Desktop fica "Indisponível" |
-| `taskbar` | tipo `Notch2.Taskbar.Bars` carregado | some "Esconder a barra" e o menu "Windows" da aba Apps; sem `taskbar` e sem `dock`, Ajustes › Barra mostra "Barra indisponível" |
-| `dock` | tipo `Notch2.Dock.Identity` carregado | some a metade do dock em Ajustes › Barra, "Usar o notch como barra" e o "Virar dock" do menu rápido ("Virar notch" aparece sempre no Dock) |
-| `appBar` | tipo `Notch2.Dock.AppBar` carregado | some "Reservar espaço" (Ajustes › Barra) |
+| `taskbar` | tipo `Notch2.Taskbar.Bars` carregado | some "Esconder a barra do Windows" (Ajustes › Modo, nos dois modos) e o menu "Windows" da aba Apps |
+| `dock` | tipo `Notch2.Dock.Identity` carregado | os quadros Dock · Neko e Dock · Completo de Ajustes › Modo ficam desativados ("Indisponível neste computador") e some o "Virar dock" do menu rápido ("Virar notch" aparece sempre no Dock) |
+| `appBar` | tipo `Notch2.Dock.AppBar` carregado | some "Reservar espaço" (Ajustes › Modo, no Dock) |
 | `startup` | tipo `Notch2.Background.Startup` carregado | reservada: a lista de inicialização do Segundo plano ainda não filtra por ela |
 | `background` | tipo `Notch2.Background.Running` carregado | some o botão de apps em segundo plano ao lado do Gerenciador de Tarefas (aba Note) |
 | `gameMode` | `scripts\modo-jogo.ps1` existe | some o Modo Jogo (menu rápido e botão da aba Note) |

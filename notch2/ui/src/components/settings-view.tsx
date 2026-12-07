@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { SettingsGeneral } from './settings-general'
-import { SettingsBar } from './settings-bar'
+import { SettingsMode } from './settings-mode'
 import { SettingsKeys } from './settings-keys'
 import { SettingsClosed } from './settings-closed'
 import { SettingsClaude } from './settings-claude'
@@ -76,7 +76,7 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
       <div className="flex min-h-0 min-w-0 flex-col">
         {searching && <SettingsSearchResults query={query} onPick={pick} hidden={hidden} />}
         {!searching && page === 'general' && <SettingsGeneral settings={settings} onChange={onChange} />}
-        {!searching && page === 'bar' && <SettingsBar settings={settings} onChange={onChange} />}
+        {!searching && page === 'mode' && <SettingsMode settings={settings} onChange={onChange} />}
         {!searching && page === 'keys' && <SettingsKeys settings={settings} onChange={onChange} />}
         {!searching && page === 'closed' && <SettingsClosed settings={settings} onChange={onChange} />}
         {!searching && page === 'claude' && <SettingsClaude settings={settings} onChange={onChange} />}

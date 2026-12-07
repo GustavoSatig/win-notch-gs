@@ -45,7 +45,7 @@ export default function scenes(ctx) {
     async linuxApps() { await loadLinux(); await hoverOpen(); await clickText('Apps'); await sleep(400); await shot('L4-apps'); await windowsLeaks('Apps') },
     async linuxAjustes() {
       await loadLinux(); await hoverOpen(); await clickText('Ajustes (salvos na hora)'); await sleep(300)
-      for (const [label, name] of [['Geral', 'L5-ajustes-geral'], ['Barra', 'L6-ajustes-barra'], ['Teclado', 'L7-ajustes-teclado'], ['Módulos', 'L8-ajustes-modulos'], ['Sobre', 'L9-ajustes-sobre']]) {
+      for (const [label, name] of [['Geral', 'L5-ajustes-geral'], ['Modo', 'L6-ajustes-modo'], ['Teclado', 'L7-ajustes-teclado'], ['Módulos', 'L8-ajustes-modulos'], ['Sobre', 'L9-ajustes-sobre']]) {
         await clickText(label); await sleep(250); await shot(name, 330); await windowsLeaks('Ajustes › ' + label)
       }
     },

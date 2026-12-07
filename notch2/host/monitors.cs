@@ -73,6 +73,7 @@ namespace Notch2.Monitors {
         [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+        [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hwnd);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder name, int max);
         [DllImport("user32.dll")] static extern uint GetDpiForSystem();
         [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
@@ -144,6 +145,8 @@ namespace Notch2.Monitors {
             if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd") return false;
             IntPtr monitor = MonitorFromWindow(notch, MONITOR_DEFAULTTONEAREST);
             if (MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) != monitor) return false;
+            // Janela maximizada não é tela cheia: com a barra escondida e sem reserva ela cobre a tela inteira
+            if (IsZoomed(fg)) return false;
             RECT r;
             var mi = new MONITORINFOEX();
             mi.cbSize = Marshal.SizeOf(typeof(MONITORINFOEX));

@@ -264,6 +264,17 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Ondas: AA (base) → AE/AF (dock), AB (saúde do Claude + uso sem leitura), AG (Wi-Fi completo + Docker por compose), AC (`Notch.cmd` instalar/atualizar/desinstalar + vigia + interface no Releases), AD (busca nos Ajustes), AH (polimento) → AI (Linux: transporte, contratos, capacidades, módulos) → AJ (host em camadas)
 - Decisões: barra liga por 1 clique e reserva espaço; dinâmico na base = só o Neko; liberado ligar `claudeCode.useTerminal`, `git pull` pelo Sobre, senha de Wi-Fi no notch e vigia
 - AA ✅: Ajustes com coluna lateral (Geral · Barra · Fechado · Claude · Neko · Uso da IA · Módulos · Sobre), engrenagem no cabeçalho (⏻ foi pro menu e Sobre), opção "Painel: passar/clicar", config `abrirPainel`/`dock`/`modulos`, contratos e encaixes das fases seguintes, `NOTCH_DATA_DIR`
+- AE + AF ✅: dock na base testado no Avell (reserva de 50 px, menu do app). Falta o Gustavo: abrir/fechar apps, clique foca/minimiza, tela cheia, Modo Jogo, dinâmico (só o Neko), Outra tela, fechar o notch devolve a barra
+- AB ✅: "Uso: sem leitura" + diagnóstico e card Integração (testado: diagnóstico "sessões no painel"). Falta o Gustavo: Copiar ajuste / Ligar para mim e abrir `claude` no terminal integrado pra ver o chip com barras
+- AG ✅ (sem teste real: Wi-Fi do Avell desligado). Falta o Gustavo: Buscar, hotspot do celular com senha certa e errada, Esquecer, Localização desligada, compose de 2 containers
+- Dock agrupa janela de processo auxiliar no app do pai (Steam/steamwebhelper), testado
+- AH ✅: polimento (blocos da aba Note com ›, ajuda legível, foco visível, card do Claude e de mídia vazios)
+- AD ✅: busca nos Ajustes (testada no Avell com "barra")
+- AC ✅: `Notch.cmd` instalado no Avell (4 atalhos) e vigia testado. Falta: ThinkPad (clonar → Notch.cmd → 1) e publicar a 1ª release pra testar a interface pronta sem Node
+- Dock sem a navegação do Windows (05/12, esperando teste, não commitado): ⊞ abre a aba Apps, status abre a aba Note, sino abre os avisos do notch; apps da Store sem AUMID na janela (ex.: Claude) casam pelo pacote do caminho
+- Parado até o Gustavo pedir: AI (preparo pro Linux, parcial na branch `feature/ai`, não juntada) e AJ (dividir o `notch2.ps1`)
+- Ideias em aberto: Neko novo (formatos, poses, acessórios, editor); tecla Win abrir a aba Apps; destino do `^` da bandeja e do canto de área de trabalho; modo barra sobreposto aos apps (não fazer ainda); 1ª release `v0.5.0`
+- Retomada detalhada (privada): nota `sessoes/2026-12-05-notch-retomada.md` no cérebro
 
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
 Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit.

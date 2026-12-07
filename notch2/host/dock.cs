@@ -378,28 +378,12 @@ namespace Notch2.Dock {
     /// <summary>Ações sobre uma janela de outro app e a janela da frente</summary>
     public static class WindowOps {
         [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd, int cmd);
-        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int cmd);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
         [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
-        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
-        [DllImport("user32.dll")] static extern bool IsHungAppWindow(IntPtr hwnd);
-        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
-        [DllImport("user32.dll")] static extern uint SendInput(uint count, INPUT[] inputs, int size);
-        [DllImport("user32.dll")] static extern bool FlashWindowEx(ref FLASHWINFO info);
-
-        [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr dwExtraInfo; }
-        [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
-        [StructLayout(LayoutKind.Explicit)] struct InputUnion { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
-        [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public InputUnion u; }
-        [StructLayout(LayoutKind.Sequential)] struct FLASHWINFO { public int cbSize; public IntPtr hwnd; public int dwFlags; public int uCount; public int dwTimeout; }
-
-        const int VK_MENU = 0x12, VK_NONE = 0xE8;   // Alt; 0xE8 = tecla sem função (Alt seguido dela não abre o menu do app)
-        const int ALT_WAIT_MS = 50;                 // espera o Windows processar o Alt injetado antes de pedir a frente
-        static readonly IntPtr SELF_MAGIC = new IntPtr(0x4E57534B);   // marca das teclas injetadas pelo notch (o gancho da tecla Win ignora)
-
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
+
+        // Trazer para a frente fica no Notch2.Native.FocusWindow (native.cs), usado por todo o notch
 
         /// <summary>Minimiza sem esperar o app responder (SW_MINIMIZE)</summary>
         public static void Minimize(long hwnd) { ShowWindowAsync(new IntPtr(hwnd), 6); }
@@ -409,60 +393,6 @@ namespace Notch2.Dock {
             var sb = new StringBuilder(512);
             GetWindowText(new IntPtr(hwnd), sb, 512);
             return sb.ToString();
-        }
-
-        static bool IsFront(IntPtr h) { return Foreground() == h.ToInt64(); }
-
-        static void Keys(params int[] keys) {
-            INPUT[] inputs = new INPUT[keys.Length];
-            for (int i = 0; i < keys.Length; i++) {
-                inputs[i].type = 1;   // INPUT_KEYBOARD
-                inputs[i].u.ki.wVk = (ushort)(keys[i] & 0xFF);
-                inputs[i].u.ki.dwFlags = keys[i] > 0xFF ? 2u : 0u;   // 2 = KEYEVENTF_KEYUP (código | 0x100 = soltar)
-                inputs[i].u.ki.dwExtraInfo = SELF_MAGIC;
-            }
-            SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT)));
-        }
-
-        /// <summary>
-        /// Traz a janela para a frente sem fazer ela piscar (o piscar mostra a barra do Windows escondida). Devolve true se ficou na frente.
-        /// O notch nunca recebe o clique (quem recebe é o WebView2) e não tem direito de pôr outra janela na frente:
-        /// 1. minimizada: SW_RESTORE já ativa (o Windows deixa restaurar sem esse direito); nada de SetForegroundWindow antes,
-        ///    que negado faz a janela piscar;
-        /// 2. atrás de outra: Alt injetado pelo notch e apertado enquanto pede a frente (a última entrada passa a ser do notch,
-        ///    o que libera o pedido), esperando o Windows processar o Alt (sem a espera o pedido pode chegar antes e ser negado);
-        ///    0xE8 antes de soltar o Alt, para nenhum app ver um "Alt sozinho" (que abre o menu dele);
-        /// 3. negado mesmo assim: para o piscar na hora.
-        /// App travado: só restaura sem esperar (ShowWindow esperaria o app responder).
-        /// </summary>
-        public static bool Activate(long hwnd) {
-            IntPtr h = new IntPtr(hwnd);
-            if (IsFront(h)) return true;
-            if (IsHungAppWindow(h)) { if (IsIconic(h)) ShowWindowAsync(h, 9); return false; }
-            if (IsIconic(h)) {
-                ShowWindow(h, 9);   // 9 = SW_RESTORE
-                if (IsFront(h)) return true;
-            }
-            bool altWasDown = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
-            if (!altWasDown) {
-                Keys(VK_MENU);
-                for (int waited = 0; waited < ALT_WAIT_MS && (GetAsyncKeyState(VK_MENU) & 0x8000) == 0; waited++) System.Threading.Thread.Sleep(1);
-            }
-            bool ok = SetForegroundWindow(h);
-            if (!altWasDown) Keys(VK_NONE, VK_NONE | 0x100, VK_MENU | 0x100);
-            if (ok || IsFront(h)) return true;
-            StopFlash(h);
-            return false;
-        }
-
-        /// <summary>Para o piscar da janela (e o botão laranja na barra do Windows)</summary>
-        public static void StopFlash(long hwnd) { StopFlash(new IntPtr(hwnd)); }
-        static void StopFlash(IntPtr h) {
-            var f = new FLASHWINFO();
-            f.cbSize = Marshal.SizeOf(typeof(FLASHWINFO));
-            f.hwnd = h;
-            f.dwFlags = 0;   // FLASHW_STOP
-            FlashWindowEx(ref f);
         }
 
         /// <summary>Pede para a janela fechar (WM_CLOSE): o app decide se pergunta antes</summary>

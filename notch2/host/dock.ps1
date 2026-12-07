@@ -3,9 +3,9 @@
 # e reserva de espaço na base da tela (as janelas maximizadas passam a parar acima do dock).
 # - Janelas: o shell avisa quando uma janela abre, fecha, ganha foco, muda de título ou pisca (dock.cs, ShellEvents);
 #   o aviso espera 250 ms para juntar rajadas e só então lê a lista. Sem consulta periódica. Aviso que não muda nada
-#   (título igual, janela que já está piscando, piscar causado pelo próprio dock) nem chega a ler a lista.
+#   (título igual, janela que já está piscando, piscar causado pelo próprio notch) nem chega a ler a lista.
 # - Índices do Iniciar e fixados ficam guardados: só refaz quando a lista do Iniciar, os alvos ou o apps.json mudam.
-# - Foco: WindowOps.Activate (dock.cs) traz a janela sem fazer ela piscar (o piscar mostra a barra do Windows escondida).
+# - Foco: Notch2.Native.FocusWindow (native.cs, o mesmo do resto do notch) traz a janela sem fazer ela piscar (o piscar mostra a barra do Windows escondida).
 # - Status: rede só relida quando o Windows avisa que mudou (NetWatch) ou a cada $DOCK_NET_MAX_S; volume e bateria a cada 5 s.
 # - Só observa com o dock visível (a interface manda dockWatch); fechado ou no Dock · Neko em repouso, não gasta.
 # - Reserva (AppBar): só no Dock · Completo, com "Reservar espaço" e "Esconder a barra" do Modo Dock ligados.
@@ -24,7 +24,7 @@ $DOCK_RESERVE_EXTRA  = 4      # px de CSS a mais na reserva (folga abaixo e acim
 $DOCK_PLACE_MS       = 800    # depois de reservar, espera a área útil mudar antes de reposicionar o notch
 $DOCK_START_MIN      = 60     # minutos que a lista do Iniciar vale para o dock antes de ler de novo
 $DOCK_NET_MAX_S      = 30     # relê a rede no máximo a cada isso, mesmo sem aviso de mudança
-$DOCK_OWN_FLASH_MS   = 1500   # piscar de uma janela que o dock acabou de trazer para a frente é do próprio dock: não marca
+$DOCK_OWN_FLASH_MS   = 1500   # piscar de uma janela que o notch acabou de trazer para a frente é do próprio notch: não marca
 $DOCK_ACTIONS        = 'focus', 'minimize', 'close'
 
 $script:dockOn         = $false   # dock visível: observando as janelas
@@ -45,7 +45,6 @@ $script:dockBar        = $null    # Notch2.Dock.AppBar
 $script:dockReserve    = $null    # @{ handle; px } do que está reservado agora (o monitors.ps1 devolve essa faixa à base)
 $script:dockReserveSig = ''
 $script:dockTitles     = @{}      # id da janela -> título da última lista (aviso de título igual não relê nada)
-$script:dockActed      = @{}      # id da janela -> quando o dock pediu a frente para ela (ticks UTC)
 $script:dockIdxCache   = $null    # @{ key; idx } do New-DockStartIndex
 $script:dockPinCache   = $null    # @{ key; pins } do Get-DockPinned
 $script:dockTargetsFor = $null    # startAppsAt da lista do Iniciar cujos alvos já foram lidos
@@ -331,9 +330,9 @@ $dockTargetsPoll.Add_Tick({
     Update-Dock -Force
 })
 
-# Piscar de uma janela que o dock acabou de trazer para a frente (o Windows negou e ela piscou): é do próprio dock
+# Piscar de uma janela que o notch acabou de trazer para a frente (dock, aba Apps, card do Claude...): é do próprio notch
 function Test-DockOwnFlash([long]$window) {
-    $at = $script:dockActed[$window]
+    $at = [Notch2.Native]::FocusRequestedTicks($window)
     $at -and ([datetime]::UtcNow.Ticks - $at) -lt ($DOCK_OWN_FLASH_MS * 10000)
 }
 
@@ -415,12 +414,9 @@ $dockStatusTimer.Add_Tick({ try { Send-DockStatus } catch { Write-NotchLog "Dock
 
 # Chamadas ao Windows num lugar só (o teste troca estas funções por simulações)
 function Get-DockForeground { [Notch2.Dock.WindowOps]::Foreground() }
-# Traz a janela para a frente sem piscar (restaura se estiver minimizada); o piscar que vier dela logo depois é do próprio dock
+# Traz a janela para a frente sem piscar (restaura se estiver minimizada); o piscar que vier dela logo depois é do próprio notch
 function Set-DockWindowFocus([long]$id) {
-    $now = [datetime]::UtcNow.Ticks
-    foreach ($k in @($script:dockActed.Keys)) { if ($now - $script:dockActed[$k] -gt 100000000) { $script:dockActed.Remove($k) } }   # 10 s
-    $script:dockActed[$id] = $now
-    if (-not [Notch2.Dock.WindowOps]::Activate($id)) { Write-NotchLog 'Dock: o Windows não deixou trazer a janela para a frente' }
+    if (-not [Notch2.Native]::FocusWindow([IntPtr]$id)) { Write-NotchLog 'Dock: o Windows não deixou trazer a janela para a frente' }
 }
 function Set-DockWindowMinimized([long]$id) { [Notch2.Dock.WindowOps]::Minimize($id) }
 function Close-DockWindow([long]$id) { [Notch2.Dock.WindowOps]::Close($id) }

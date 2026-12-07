@@ -74,7 +74,8 @@ Add-Type -Path (Join-Path $LIB 'Microsoft.Web.WebView2.Wpf.dll')
 # - CreateRectRgn/SetWindowRgn: limita a área que recebe cliques (fora dela os cliques atravessam)
 # - CursorInside: posição do cursor (seguro para o "mouse saiu" que o WebView2 às vezes perde)
 # - SHDefExtractIcon: ícone grande (256 px) do .exe de um app, para mídia sem capa
-# - FindWindowContaining/FocusWindow: acha a janela pelo título (ex.: VS Code do projeto) e traz para frente
+# - FindWindowContaining: acha a janela pelo título (ex.: VS Code do projeto)
+# - FocusWindow: traz uma janela para frente sem piscar (todo clique do notch que traz janela, e o teclado do notch)
 Add-Type -Namespace Notch2 -Name Native -MemberDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'native.cs')))
 
 . (Join-Path $PSScriptRoot 'window.ps1')   # janela WPF, WebView2, ponte com a interface, área clicável, painel aberto/fechado, teclado

@@ -64,6 +64,14 @@ O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.
 7. Performance de jogo (CS2) só se testa **em casa, no cabo**. Fora de casa, não mexa em nada de rede para jogo.
 8. Ao terminar cada fase: marque no `PLAN.md`, registre no `LOG.md` e peça para o Gustavo testar.
 
+## Orquestração (padrão das sessões neste projeto)
+- A sessão principal é a **orquestradora** (Opus 5.5, esforço alto): conversa com o Gustavo, pensa e decide junto, mas não implementa fase grande sozinha.
+- **Planejar/pensar** = agente `planejador` (`.claude/agents/planejador.md`: Opus, esforço alto, só lê).
+- **Executar** = agente `executor` (`.claude/agents/executor.md`: Sonnet, esforço alto), um por fase, cada um num worktree `C:\Projetos\Pessoal\note-setup-worktrees\<fase>` (branch `feature/<fase>`, criado na mão com `git worktree add`; o `isolation` não funciona aqui).
+- O orquestrador junta (patch do worktree → `git apply -3` na main), builda, testa no notch real, atualiza `LOG.md` e `NOTCH2.md`, pede o teste ao Gustavo, commita e dá push. Ajuste pequeno (poucas linhas) o orquestrador faz direto.
+- **Nunca começar uma fase que o Gustavo não pediu agora**, mesmo que esteja no plano.
+- Plano das fases AA–AJ e ponto de retomada: cérebro, `projetos/notch-plano-aa-aj.md` e `sessoes/2026-12-05-notch-retomada.md`.
+
 ## Como executar
 Siga `PLAN.md` fase por fase, na ordem. Antes de cada fase, mostre o que vai fazer e espere o ok.
 Scripts prontos ficam em `scripts/`, configs em `configs/`.

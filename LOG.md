@@ -175,3 +175,5 @@
   → desfazer: voltar `notch2/` para o commit anterior (a status line segue como fonte)
 - Notch 2.0, **Sessões do Claude Desktop**: `hook.js` passa a gravar `origem=desktop` quando `CLAUDE_CODE_ENTRYPOINT=claude-desktop` (e o pedido leva a `origem`); o card mostra "Claude Desktop" com ícone de janela; clicar no card, "Responder no Claude Desktop" e a fila "Copiar e ir" trazem o Desktop à frente (`FindWindowNow` em `claude-desktop.cs`); o card lido pela tela (`desk-…`) some quando espelha uma pergunta do hook ou uma mandada "responder no app" há menos de 10 min
   → desfazer: voltar `notch/claude/hook.js` e `notch2/` para o commit anterior
+- Notch 2.0, **Uso pelo histórico do Claude Desktop**: segunda fonte do limite do Claude em `Claude-Data*plan-usage-history.json` (só leitura, só esse arquivo; só %, sem horário de volta, que vem do cache se ainda for futuro); vence a leitura mais nova entre status line, cache e Desktop; o Desktop só atualiza o arquivo com o menu da bandeja do Claude aberto nas últimas 24 h
+  → desfazer: voltar `notch2/host/claude-usage-cache.cs`, `usage.ps1` e `notch2/ui` (usage) para o commit anterior

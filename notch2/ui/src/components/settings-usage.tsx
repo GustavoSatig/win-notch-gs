@@ -8,7 +8,7 @@ import type { UsageApi } from '../hooks/use-usage'
 import type { SettingsPage } from '../lib/settings-pages'
 import { USAGE_LEVELS, type UsageLevel } from '../lib/settings'
 import { formatAgoShort } from '../lib/integration'
-import { formatReturn, levelColor, type StatusLineState } from '../lib/usage'
+import { formatReturn, levelColor, type StatusLineState, type UsageVia } from '../lib/usage'
 
 interface StateView {
   title: string
@@ -32,6 +32,13 @@ function describeState(status: StatusLineState | null): StateView {
     default:
       return { title: 'Verificando…', detail: '', color: '#A1A1AA' }
   }
+}
+
+// De onde veio a leitura, em palavras
+function viaText(via: UsageVia, ageMs: number): string {
+  if (via === 'cache') return `via Claude Code · ${formatAgoShort(ageMs)}`
+  if (via === 'desktop') return `via Claude Desktop · ${formatAgoShort(ageMs)}`
+  return 'via status line'
 }
 
 // Ajustes › Uso da IA: status line do Claude Code (de onde vem a leitura) e avisos por nível
@@ -80,8 +87,9 @@ export function SettingsUsage({ settings, onChange, usage, onNavigate }: Setting
           {status?.state === 'other' && ' A sua status line continua aparecendo.'}
         </p>
         <p className="px-1.5 text-[10.5px] leading-snug text-white/40">
-          O uso também vem do cache que o próprio Claude Code guarda (~/.claude.json): vale para o Claude Desktop, o painel do VS Code e o terminal. Ele só
-          atualiza quando o Claude Code consulta o uso; sem leitura nova há 2 h, o chip fica esmaecido.
+          O uso também vem do cache do Claude Code (~/.claude.json, vale para o Desktop, o VS Code e o terminal), que só atualiza quando ele consulta o uso,
+          e do histórico do Claude Desktop, que só atualiza com o menu da bandeja do Claude aberto nas últimas 24 h. Sem leitura nova há 2 h, o chip fica
+          esmaecido.
         </p>
         <div className="mt-auto">
           <OptionRow
@@ -140,7 +148,7 @@ export function SettingsUsage({ settings, onChange, usage, onNavigate }: Setting
                 {s.name}
                 {s.stale && <span className="font-normal text-white/50"> · leitura velha</span>}
               </p>
-              <p className="text-[10.5px] text-white/40">{s.via === 'cache' ? `via Claude Code · ${formatAgoShort(now - s.updatedAt)}` : 'via status line'}</p>
+              <p className="text-[10.5px] text-white/40">{viaText(s.via, now - s.updatedAt)}</p>
               {s.windows.map((w) => {
                 const back = formatReturn(w.resetsAt, now)
                 return (

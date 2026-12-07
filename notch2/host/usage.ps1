@@ -1,7 +1,8 @@
 ﻿# ---------- USO DA IA ----------
 # Uso do limite da IA (% das janelas de 5 h e da semana) e status line do Claude Code.
 # Cada fonte grava uso\<fonte>.json (a do Claude: notch\claude\statusline.js). O host vigia a pasta e manda tudo para a interface.
-# Para o Claude, também lê o cache do próprio Claude Code (~/.claude.json, claude-usage-cache.cs): vale o mais novo dos dois (campo "via" = cache).
+# Para o Claude, também lê o cache do próprio Claude Code (~/.claude.json, claude-usage-cache.cs) e o histórico do Claude Desktop
+# (Claude-Data\<pasta>\plan-usage-history.json): vale o mais novo dos três (campo "via" = cache ou desktop).
 # Mensagens: host -> UI 'usage' { sources } e 'usageStatus' { state; detail }; UI -> host 'usageStatus' e 'usageInstall' { remove }
 # Carregado pelo notch2.ps1 ($ROOT, $DATA, $win, Send-ToUi, Write-NotchLog e Notch2.FolderWatch já existem).
 $USAGE_DIR        = Join-Path $DATA 'uso'
@@ -12,6 +13,8 @@ $CLAUDE_SETTINGS  = if ($env:NOTCH_CLAUDE_SETTINGS) { $env:NOTCH_CLAUDE_SETTINGS
 
 # ~/.claude.json: o Claude Code guarda ali o último uso do limite (cachedUsageUtilization). NOTCH_CLAUDE_JSON troca o arquivo, só para testes
 $CLAUDE_JSON      = if ($env:NOTCH_CLAUDE_JSON) { $env:NOTCH_CLAUDE_JSON } else { Join-Path ([Environment]::GetFolderPath('UserProfile')) '.claude.json' }
+# Pasta de dados do Claude Desktop (NOTCH_CLAUDE_DATA_DIR troca a pasta, só para testes)
+$CLAUDE_DATA_DIR  = if ($env:NOTCH_CLAUDE_DATA_DIR) { $env:NOTCH_CLAUDE_DATA_DIR } else { Join-Path $env:LOCALAPPDATA 'Claude-Data' }
 # Leitor do cache (claude-usage-cache.cs); se não compilar, o uso segue só pela status line
 $script:usageCacheOk = $false
 try {
@@ -21,6 +24,9 @@ try {
 
 $script:usageWatch     = $null
 $script:usageCacheWatch = $null   # vigia do ~/.claude.json
+$script:usageDesktopWatch = $null # vigia da pasta do histórico do Claude Desktop
+$script:usageDesktopLogged = 0    # última amostra do Desktop já registrada no log
+$script:usageDesktopErr = $null   # último erro do Desktop já registrado no log
 $script:usageCacheLogged = 0      # último fetchedAt já registrado no log
 $script:usageCacheErr = $null     # último erro do cache já registrado no log
 $script:usageSignature = ''
@@ -54,6 +60,23 @@ function Read-UsageCache {
     } catch { Write-NotchLog "Uso (cache): $_"; $null }
 }
 
+# Uso do histórico do Claude Desktop como texto JSON (ou $null). O horário de volta vem do cache já lido ($CacheText).
+# Registra no log, sem valores, uma vez por amostra nova ou erro novo (histórico ausente = Desktop não instalado, não é erro)
+function Read-UsageDesktop([string]$CacheText) {
+    if (-not $script:usageCacheOk -or -not (Test-UsageModuleOn)) { return $null }
+    try {
+        $text = [Notch2.ClaudeUsageDesktop]::Read($CLAUDE_DATA_DIR, $CacheText)
+        $err = [Notch2.ClaudeUsageDesktop]::LastError
+        if ($err -ne $script:usageDesktopErr) { $script:usageDesktopErr = $err; if ($err -and $err -ne 'histórico não encontrado') { Write-NotchLog "Uso: histórico do Claude Desktop ($err)" } }
+        $stamp = [Notch2.ClaudeUsageDesktop]::LastSampleAtMs
+        if ($text -and $stamp -ne $script:usageDesktopLogged) {
+            $script:usageDesktopLogged = $stamp
+            Write-NotchLog ('Uso: histórico do Claude Desktop de ' + [DateTimeOffset]::FromUnixTimeMilliseconds($stamp).LocalDateTime.ToString('HH:mm'))
+        }
+        $text
+    } catch { Write-NotchLog "Uso (Desktop): $_"; $null }
+}
+
 # Lê as fontes válidas e manda para a interface. Fonte válida: nome ^[a-z0-9-]{1,32}.json, versao 1, "fonte" igual ao nome do arquivo
 function Update-Usage([switch]$Force) {
     try {
@@ -61,7 +84,10 @@ function Update-Usage([switch]$Force) {
         # Uso do cache do Claude Code (~/.claude.json): lido antes da assinatura, que também muda quando ele traz uma busca nova
         $cacheText = Read-UsageCache
         $cacheStamp = $(if ($cacheText) { [Notch2.ClaudeUsageCache]::LastFetchedAtMs } else { 0 })
-        $sig = (Get-UsageSignature) + "|cache:$cacheStamp"
+        # Histórico do Claude Desktop: só a amostra mais nova; herda o horário de volta do cache
+        $desktopText = Read-UsageDesktop $cacheText
+        $desktopStamp = $(if ($desktopText) { [Notch2.ClaudeUsageDesktop]::LastSampleAtMs } else { 0 })
+        $sig = (Get-UsageSignature) + "|cache:$cacheStamp|desk:$desktopStamp"
         if (-not $Force -and $sig -eq $script:usageSignature) { return }
         $script:usageSignature = $sig
         $texts = New-Object System.Collections.Generic.List[string]
@@ -80,10 +106,10 @@ function Update-Usage([switch]$Force) {
                 $texts.Add($text.Trim())
             } catch { Write-NotchLog "Uso ($f): $_" }
         }
-        # Claude: vale o mais novo entre a status line e o cache do Claude Code (o cache pode existir sem a status line)
+        # Claude: vale o mais novo entre a status line, o cache do Claude Code e o histórico do Claude Desktop (qualquer um pode existir sem os outros)
         if ($script:usageCacheOk) {
             try {
-                $merged = [Notch2.ClaudeUsageCache]::Merge($claudeText, $cacheText)
+                $merged = [Notch2.ClaudeUsageCache]::Merge($claudeText, $cacheText, $desktopText)
                 if ($merged) {
                     $texts.Insert(0, $merged.Trim())
                     if ($texts.Count -gt $USAGE_MAX_FILES) { $texts.RemoveAt($texts.Count - 1) }
@@ -160,6 +186,16 @@ function Start-UsageWatch {
             }
         }
     } catch { Write-NotchLog "Uso (vigia do cache): $_" }
+    # Vigia da pasta do plan-usage-history.json do Claude Desktop (só o arquivo): relê quando o Desktop grava
+    try {
+        if ($script:usageDesktopWatch) { try { $script:usageDesktopWatch.Dispose() } catch {} ; $script:usageDesktopWatch = $null }
+        if ($script:usageCacheOk) {
+            $desktopFile = [Notch2.ClaudeUsageDesktop]::FindFile($CLAUDE_DATA_DIR)
+            if ($desktopFile) {
+                $script:usageDesktopWatch = New-Object Notch2.FolderWatch((Split-Path -Parent $desktopFile), (Split-Path -Leaf $desktopFile), $false, $win.Dispatcher, [Action]{ Update-Usage })
+            }
+        }
+    } catch { Write-NotchLog "Uso (vigia do Desktop): $_" }
     try { Update-Usage -Force; Send-UsageStatus } catch { Write-NotchLog "Uso (leitura): $_" }
 }
 
@@ -167,6 +203,7 @@ function Start-UsageWatch {
 function Stop-UsageWatch {
     if ($script:usageWatch) { try { $script:usageWatch.Dispose() } catch {}; $script:usageWatch = $null }
     if ($script:usageCacheWatch) { try { $script:usageCacheWatch.Dispose() } catch {}; $script:usageCacheWatch = $null }
+    if ($script:usageDesktopWatch) { try { $script:usageDesktopWatch.Dispose() } catch {}; $script:usageDesktopWatch = $null }
 }
 
 # Mensagens da interface: usageStatus (reenvia leituras e estado da status line) | usageInstall (instala ou remove a status line do notch)

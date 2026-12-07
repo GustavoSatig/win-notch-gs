@@ -4,7 +4,9 @@
 // O arquivo tem centenas de KB e chaves que só diferem na caixa (c:/x e C:/x): por isso não usa um parser de JSON no arquivo todo,
 // só varre o texto (respeitando strings e escapes) e extrai os dois objetos que interessam: cachedUsageUtilization e oauthAccount.
 // Saída no formato de uso\<fonte>.json do notch, com "via":"cache".
+// A classe ClaudeUsageDesktop (no fim do arquivo) faz o mesmo com o histórico do Claude Desktop, com "via":"desktop".
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -144,7 +146,7 @@ namespace Notch2 {
             return -1;
         }
 
-        private static JavaScriptSerializer NewSerializer() {
+        internal static JavaScriptSerializer NewSerializer() {
             JavaScriptSerializer js = new JavaScriptSerializer();
             js.MaxJsonLength = int.MaxValue;
             js.RecursionLimit = 64;
@@ -192,7 +194,7 @@ namespace Notch2 {
             list.Add(WindowJson(id, label, value, Get(w, "resets_at")));
         }
 
-        private static string WindowJson(string id, string label, double value, object resetsAt) {
+        internal static string WindowJson(string id, string label, double value, object resetsAt) {
             string back = ResetIso(resetsAt);
             return "{\"id\":\"" + id + "\",\"rotulo\":\"" + label + "\",\"uso\":" + Math.Round(value, 1).ToString("0.0", CultureInfo.InvariantCulture)
                 + ",\"volta\":" + (back == null ? "null" : "\"" + back + "\"") + "}";
@@ -212,20 +214,20 @@ namespace Notch2 {
             return null;
         }
 
-        private static DateTime FromEpochMs(long ms) {
+        internal static DateTime FromEpochMs(long ms) {
             return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(ms);
         }
 
-        private static string Iso(DateTime utc) { return utc.ToUniversalTime().ToString(IsoFormat, CultureInfo.InvariantCulture); }
+        internal static string Iso(DateTime utc) { return utc.ToUniversalTime().ToString(IsoFormat, CultureInfo.InvariantCulture); }
 
-        private static object Get(Dictionary<string, object> d, string key) {
+        internal static object Get(Dictionary<string, object> d, string key) {
             object v;
             return d != null && d.TryGetValue(key, out v) ? v : null;
         }
 
-        private static string AsString(object v) { return v as string; }
+        internal static string AsString(object v) { return v as string; }
 
-        private static bool AsNumber(object v, out double n) {
+        internal static bool AsNumber(object v, out double n) {
             n = 0;
             if (v == null || v is bool || v is string) return false;
             try { n = Convert.ToDouble(v, CultureInfo.InvariantCulture); } catch (Exception) { return false; }
@@ -240,7 +242,15 @@ namespace Notch2 {
             return cache > file ? cacheJson : claudeFileJson;
         }
 
-        private static DateTime Updated(string json) {
+        /// <summary>Entre status line, cache e histórico do Claude Desktop, devolve o de "atualizado" mais novo (empate: status line, depois cache, depois Desktop). Aceita null</summary>
+        public static string Merge(string claudeFileJson, string cacheJson, string desktopJson) {
+            string known = Merge(claudeFileJson, cacheJson);
+            if (string.IsNullOrEmpty(desktopJson)) return known;
+            if (string.IsNullOrEmpty(known)) return desktopJson;
+            return Updated(desktopJson) > Updated(known) ? desktopJson : known;
+        }
+
+        internal static DateTime Updated(string json) {
             try {
                 Dictionary<string, object> d = NewSerializer().DeserializeObject(json) as Dictionary<string, object>;
                 string s = AsString(Get(d, "atualizado"));
@@ -248,6 +258,177 @@ namespace Notch2 {
                 if (s != null && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out dto)) return dto.UtcDateTime;
             } catch (Exception) { }
             return DateTime.MinValue;
+        }
+    }
+
+    // Uso do limite lido do histórico do Claude Desktop: %LOCALAPPDATA%\Claude-Data\<pasta>\plan-usage-history.json
+    // Formato: {"version":2,"samples":[{"t":<ms desde 1970>,"org":"...","u":{"fh":<0 a 100>,"sd":<0 a 100>}}]}
+    // fh = janela de 5 h, sd = semana. Não traz o horário de volta: herda o do cache do Claude Code quando ainda vale para a amostra.
+    // O Desktop só grava a cada 15 min e só se o menu da bandeja do Claude foi aberto nas últimas 24 h.
+    // Só leitura, só desse arquivo (nada mais da pasta Claude-Data é aberto). Saída no formato de uso\<fonte>.json, com "via":"desktop".
+    public static class ClaudeUsageDesktop {
+        private const string FileName = "plan-usage-history.json";
+        private const long MaxBytes = 8L * 1024 * 1024;       // arquivo maior que isso não é lido
+        private const long FutureSlackMs = 10L * 60 * 1000;   // amostra mais à frente que isso (relógio errado) é ignorada
+        private static readonly object gate = new object();
+        private static string lastPath;
+        private static long lastTicks = -1;
+        private static long lastLength = -1;
+        private static long lastSampleMs;                     // 0 = sem amostra
+        private static double lastFive = double.NaN;          // % da janela de 5 h da última amostra (NaN = sem)
+        private static double lastWeek = double.NaN;          // % da semana
+        private static string lastError;
+
+        /// <summary>Quando foi a amostra usada (ms desde 1970) na última leitura boa; 0 = sem amostra</summary>
+        public static long LastSampleAtMs { get { lock (gate) { return lastSampleMs; } } }
+
+        /// <summary>Motivo da última falha (sem conteúdo do arquivo); null = última leitura sem erro</summary>
+        public static string LastError { get { lock (gate) { return lastError; } } }
+
+        /// <summary>Caminho do plan-usage-history.json de LastWriteTime mais novo em dataDir\*\ ou null; nunca lança</summary>
+        public static string FindFile(string dataDir) {
+            try {
+                if (string.IsNullOrEmpty(dataDir) || !Directory.Exists(dataDir)) return null;
+                string best = null;
+                DateTime bestTime = DateTime.MinValue;
+                foreach (string dir in Directory.GetDirectories(dataDir)) {
+                    string file = Path.Combine(dir, FileName);
+                    FileInfo fi = new FileInfo(file);
+                    if (!fi.Exists) continue;
+                    DateTime written = fi.LastWriteTimeUtc;
+                    if (best == null || written > bestTime) { best = file; bestTime = written; }
+                }
+                return best;
+            } catch (Exception) { return null; }
+        }
+
+        /// <summary>JSON do uso (formato uso\claude.json, via desktop) da amostra mais recente ou null; nunca lança.
+        /// cacheJson = leitura do cache do Claude Code (ou null): dela vem o horário de volta, se ainda for futuro em relação à amostra</summary>
+        public static string Read(string dataDir, string cacheJson) {
+            lock (gate) {
+                try { Refresh(dataDir); }
+                catch (Exception ex) { lastError = "erro ao ler: " + ex.GetType().Name; }
+                try { return Build(cacheJson); }
+                catch (Exception ex) { lastError = "histórico inválido: " + ex.GetType().Name; return null; }
+            }
+        }
+
+        private static void Refresh(string dataDir) {
+            string path = FindFile(dataDir);
+            if (path == null) { lastError = "histórico não encontrado"; return; }
+            if (!string.Equals(path, lastPath, StringComparison.OrdinalIgnoreCase)) {
+                lastPath = path; lastTicks = -1; lastLength = -1; lastSampleMs = 0; lastFive = double.NaN; lastWeek = double.NaN; lastError = null;
+            }
+            FileInfo info = new FileInfo(path);
+            if (!info.Exists) { lastError = "histórico não encontrado"; return; }
+            long ticks = info.LastWriteTimeUtc.Ticks;
+            long length = info.Length;
+            // Sem mudança desde a última leitura: não abre o arquivo
+            if (ticks == lastTicks && length == lastLength) return;
+            if (length > MaxBytes) { lastError = "arquivo grande demais"; return; }
+
+            string text = null;
+            for (int attempt = 0; attempt < 3 && text == null; attempt++) {
+                try {
+                    using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 65536))
+                    using (StreamReader sr = new StreamReader(fs, new UTF8Encoding(false), true, 65536)) {
+                        text = sr.ReadToEnd();
+                    }
+                } catch (IOException) {
+                    if (attempt < 2) Thread.Sleep(30);
+                } catch (UnauthorizedAccessException) {
+                    if (attempt < 2) Thread.Sleep(30);
+                }
+            }
+            if (text == null) { lastError = "arquivo ocupado ou sem acesso"; return; }
+
+            long sampleMs; double five, week; string problem;
+            if (!Parse(text, out sampleMs, out five, out week, out problem)) { lastError = problem; return; }
+            lastTicks = ticks; lastLength = length;
+            if (sampleMs <= 0) { lastError = "sem amostras"; return; }   // arquivo válido sem amostra usável: segue com a última boa
+            lastSampleMs = sampleMs; lastFive = five; lastWeek = week; lastError = null;
+        }
+
+        // Acha a amostra mais recente (maior t; empate: a mais adiante). false = texto vazio, incompleto ou de outro formato
+        // Com true e sampleMs = 0 não havia amostra usável
+        private static bool Parse(string text, out long sampleMs, out double five, out double week, out string problem) {
+            sampleMs = 0; five = double.NaN; week = double.NaN; problem = null;
+            if (text.Trim().Length == 0) { problem = "arquivo vazio"; return false; }
+            object root;
+            try { root = ClaudeUsageCache.NewSerializer().DeserializeObject(text); }
+            catch (Exception) { problem = "arquivo incompleto"; return false; }
+            Dictionary<string, object> doc = root as Dictionary<string, object>;
+            if (doc == null) { problem = "formato inesperado"; return false; }
+            object rawList = ClaudeUsageCache.Get(doc, "samples");
+            IEnumerable list = rawList as IEnumerable;
+            if (list == null || rawList is string) return true;
+
+            long limit = EpochMs(DateTime.UtcNow) + FutureSlackMs;
+            foreach (object item in list) {
+                Dictionary<string, object> sample = item as Dictionary<string, object>;
+                Dictionary<string, object> u = ClaudeUsageCache.Get(sample, "u") as Dictionary<string, object>;
+                if (u == null) continue;
+                long t = ParseTime(ClaudeUsageCache.Get(sample, "t"));
+                if (t <= 0 || t > limit || t < sampleMs) continue;
+                double fh, sd;
+                bool hasFive = ClaudeUsageCache.AsNumber(ClaudeUsageCache.Get(u, "fh"), out fh);
+                bool hasWeek = ClaudeUsageCache.AsNumber(ClaudeUsageCache.Get(u, "sd"), out sd);
+                if (!hasFive && !hasWeek) continue;
+                sampleMs = t;
+                five = hasFive ? Clamp(fh) : double.NaN;
+                week = hasWeek ? Clamp(sd) : double.NaN;
+            }
+            return true;
+        }
+
+        private static double Clamp(double v) { return Math.Min(100.0, Math.Max(0.0, v)); }
+
+        private static long EpochMs(DateTime utc) {
+            return (long)(utc.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+        }
+
+        // t em ms desde 1970 (o formato real); aceita também segundos e texto ISO. 0 = inválido
+        private static long ParseTime(object v) {
+            string s = v as string;
+            if (s != null) {
+                DateTimeOffset dto;
+                if (DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out dto)) return EpochMs(dto.UtcDateTime);
+                return 0;
+            }
+            double n;
+            if (!ClaudeUsageCache.AsNumber(v, out n) || n <= 0) return 0;
+            return n < 100000000000.0 ? (long)(n * 1000) : (long)n;
+        }
+
+        // Monta o JSON de saída a partir da última amostra boa (null = nenhuma)
+        private static string Build(string cacheJson) {
+            if (lastSampleMs <= 0) return null;
+            DateTime sample = ClaudeUsageCache.FromEpochMs(lastSampleMs);
+            Dictionary<string, object> cache = null;
+            if (!string.IsNullOrEmpty(cacheJson)) {
+                try { cache = ClaudeUsageCache.NewSerializer().DeserializeObject(cacheJson) as Dictionary<string, object>; }
+                catch (Exception) { cache = null; }
+            }
+            List<string> windows = new List<string>();
+            if (!double.IsNaN(lastFive)) windows.Add(ClaudeUsageCache.WindowJson("5h", "5 h", lastFive, InheritedReturn(cache, "5h", sample)));
+            if (!double.IsNaN(lastWeek)) windows.Add(ClaudeUsageCache.WindowJson("semana", "Semana", lastWeek, InheritedReturn(cache, "semana", sample)));
+            if (windows.Count == 0) return null;
+            return "{\"versao\":1,\"fonte\":\"claude\",\"nome\":\"Claude\",\"atualizado\":\"" + ClaudeUsageCache.Iso(sample) + "\",\"via\":\"desktop\",\"janelas\":[" + string.Join(",", windows.ToArray()) + "]}";
+        }
+
+        // "volta" da janela id na leitura do cache, só se ainda for futuro em relação à amostra (senão a janela já recomeçou: null)
+        private static object InheritedReturn(Dictionary<string, object> cache, string id, DateTime sample) {
+            IEnumerable list = ClaudeUsageCache.Get(cache, "janelas") as IEnumerable;
+            if (list == null) return null;
+            foreach (object item in list) {
+                Dictionary<string, object> w = item as Dictionary<string, object>;
+                if (w == null || ClaudeUsageCache.AsString(ClaudeUsageCache.Get(w, "id")) != id) continue;
+                string back = ClaudeUsageCache.AsString(ClaudeUsageCache.Get(w, "volta"));
+                DateTimeOffset dto;
+                if (back != null && DateTimeOffset.TryParse(back, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out dto) && dto.UtcDateTime > sample) return ClaudeUsageCache.Iso(dto.UtcDateTime);
+                return null;
+            }
+            return null;
         }
     }
 }

@@ -135,6 +135,7 @@ function Send-Agenda {
 
 # Baixa as agendas (ou só uma) sem travar a janela; o agendaPoll confere quando terminou
 function Start-AgendaFetch([string]$only) {
+    if (-not (Test-ModuleOn 'agenda')) { return }
     foreach ($a in @(Get-AgendaList)) {
         if (($only -and $a.id -ne $only) -or $script:agendaTasks.ContainsKey($a.id)) { continue }
         try { $script:agendaTasks[$a.id] = (Get-AgendaHttp).GetByteArrayAsync($a.url) }

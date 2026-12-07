@@ -7,6 +7,7 @@ import { BackgroundView } from './background-view'
 import { BluetoothView } from './bluetooth-view'
 import { DockerView } from './docker-view'
 import { useDockerInstalled } from '../hooks/use-docker'
+import { useModule } from '../hooks/use-modules'
 import type { DeviceControls, SystemStats } from '../lib/device'
 import type { Accessory } from '../lib/accessories'
 
@@ -25,7 +26,9 @@ interface NoteTabProps {
 // Aba "Note": controles + sistema, as telas de som, rede, Bluetooth, Docker e segundo plano ou a config do Modo Jogo (volta ao normal quando o painel fecha)
 export function NoteTab({ controls, system, actions, images, accessories, onTyping = noTyping }: NoteTabProps) {
   const [view, setView] = useState<'main' | 'game' | 'sound' | 'network' | 'bluetooth' | 'docker' | 'background'>('main')
-  const hasDocker = useDockerInstalled()
+  const dockerInstalled = useDockerInstalled()
+  const dockerModule = useModule('docker') // módulo ligado e docker.exe presente (a capacidade entra no módulo)
+  const hasDocker = dockerInstalled && dockerModule
   const back = () => setView('main')
   if (view === 'game') return <GameConfigView images={images} onBack={back} />
   if (view === 'sound') return <SoundView controls={controls} actions={actions} images={images} onBack={back} />

@@ -2,23 +2,9 @@ import { USAGE_LEVELS, type UsageLevel } from './settings'
 
 // Uso da IA (% das janelas de 5 h e da semana), lido de arquivos gravados por cada fonte (hoje: a status line do Claude Code)
 
-// Arquivo gravado em %LOCALAPPDATA%\gustavo-notch\uso\<fonte>.json (uma fonte por arquivo)
-export interface RawUsageWindow {
-  id: string
-  rotulo: string
-  /** % usado (0 a 100; o gasto pode passar de 100) */
-  uso: number
-  /** quando a janela recomeça (ISO) */
-  volta?: string | null
-}
-
-export interface RawUsageFile {
-  versao: number
-  fonte: string
-  nome: string
-  atualizado: string
-  janelas: RawUsageWindow[]
-}
+// Formato do arquivo de cada fonte (uso/<fonte>.json): src/contracts/files.ts
+import type { RawUsageFile, RawUsageWindow } from '../contracts/files'
+export type { RawUsageFile, RawUsageWindow }
 
 export interface UsageWindow {
   id: string

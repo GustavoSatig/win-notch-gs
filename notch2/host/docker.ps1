@@ -36,7 +36,7 @@ function Find-Docker {
 
 function Send-DockerInstalled {
     $script:dockerExe = Find-Docker
-    Send-ToUi @{ type = 'dockerInstalled'; installed = [bool]$script:dockerExe }
+    Send-ToUi @{ type = 'dockerInstalled'; installed = [bool]($script:dockerExe -and (Test-ModuleOn 'docker')) }
 }
 
 # Portas TCP publicadas no host ("0.0.0.0:8080->80/tcp, :::8080->80/tcp" -> 8080)

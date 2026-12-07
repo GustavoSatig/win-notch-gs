@@ -381,7 +381,7 @@ function Get-IconKey($processName) {
 function Reset-MediaCache { $script:imageCache.Clear(); $script:mediaSignature = '' }
 
 function Update-Media {
-    if (-not $script:mediaManager) { return }
+    if (-not $script:mediaManager -or -not (Test-ModuleOn 'midia')) { return }
     try {
         $list = @()
         $script:mediaSessions = @{}
@@ -476,6 +476,7 @@ function Read-JsonFiles($folder, [double]$maxAgeHours) {
 
 $script:claudeSignature = ''
 function Update-Claude([switch]$Force) {
+    if (-not (Test-ModuleOn 'claude')) { return }
     try {
         $sig = Get-ClaudeSignature
         if (-not $Force -and $sig -eq $script:claudeSignature) { return }
@@ -563,6 +564,8 @@ namespace Notch2 {
         private readonly Action onChange;
         private readonly string gameFlag, heartbeat;
         private int ticks;
+        /// <summary>Falso = não grava o batimento (módulo Claude desligado: o hook volta a perguntar no terminal)</summary>
+        public volatile bool BeatOn = true;
         public bool Fullscreen { get; private set; }
         public bool GameOn { get; private set; }
         /// <summary>Muda quando um monitor entra/sai, a resolução muda ou a tela principal troca</summary>
@@ -582,7 +585,7 @@ namespace Notch2 {
         private volatile bool stopped;
         private void Beat() { if (stopped) return; try { File.WriteAllText(heartbeat, DateTime.Now.ToString("o")); } catch { } }
         private void Tick() {
-            if (++ticks % 5 == 0) Beat();
+            if (++ticks % 5 == 0 && BeatOn) Beat();
             int s;
             // 2 = app em tela cheia, 3 = jogo Direct3D em tela cheia exclusiva, 4 = modo apresentação
             bool fs = SHQueryUserNotificationState(out s) == 0 && (s == 2 || s == 3 || s == 4);
@@ -1419,7 +1422,7 @@ $script:batteryAt      = [datetime]::MinValue
 function Send-Battery { Send-ToUi @{ type = 'battery'; devices = @($script:batteryDevices) } }
 
 function Start-BatteryRead {
-    if ($script:batteryTask) { return }
+    if ($script:batteryTask -or -not (Test-ModuleOn 'acessorios')) { return }
     try {
         $script:batteryTask = [Notch2.Battery.Reader]::ReadAsync()
         $batteryPoll.Start()
@@ -1796,6 +1799,7 @@ function Use-NotchSettings {
     Update-FpsNeed
     Sync-TaskbarHidden
     Sync-Watchdog   # vigia que reabre o notch se cair com a barra escondida (maintenance.ps1)
+    Sync-NotchModules   # liga e desliga os módulos que mudaram (modules.ps1)
 }
 
 # Salva o que veio da interface (só valores conhecidos)
@@ -2110,6 +2114,7 @@ function Add-PromptQueueFromClipboard([string]$session) {
 . (Join-Path $PSScriptRoot 'usage.ps1')    # uso da IA e status line do Claude Code
 . (Join-Path $PSScriptRoot 'agents.ps1')   # subagentes do Claude Code
 . (Join-Path $PSScriptRoot 'capabilities.ps1')  # o que este host sabe fazer (mandado à interface no ready)
+. (Join-Path $PSScriptRoot 'modules.ps1')       # Ajustes › Módulos: liga e desliga partes do notch (módulo ligado e capacidade existente)
 . (Join-Path $PSScriptRoot 'integration.ps1')   # saúde da integração com o Claude Code (hooks, status line, terminal do VS Code)
 . (Join-Path $PSScriptRoot 'maintenance.ps1')   # Ajustes › Sobre: versão, atualizar, reiniciar, log
 
@@ -2127,8 +2132,9 @@ function Add-PromptQueueFromClipboard([string]$session) {
 #                                wifiScan | wifiJoin | wifiForget | maintenance
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
+    if (Test-ModuleBlocked ([string]$msg.type)) { return }   # módulo desligado nos Ajustes (modules.ps1)
     switch ($msg.type) {
-        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Start-DesktopQuestions; Start-UsageWatch; Start-AgentsWatch; Send-Capabilities; Start-Integration; Start-DockWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
+        'ready'      { Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Send-Capabilities; $script:uiReady = $true; Sync-NotchModules -Force; Start-Integration; Start-DockWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
@@ -2218,8 +2224,7 @@ $win.Add_Loaded({
     try { [void]$wv.EnsureCoreWebView2Async($null) } catch { Write-NotchLog "EnsureCoreWebView2Async: $_" }
     # Vigias em C# (avisos entregues na thread da janela)
     try {
-        $script:claudeWatch = New-Object Notch2.FolderWatch($CLAUDE, '*.json', $true, $win.Dispatcher, [Action]{ Update-Claude })
-        $script:limitWatch  = New-Object Notch2.FolderWatch($DATA, 'claude-*.json', $false, $win.Dispatcher, [Action]{ Update-Claude })
+        Start-ClaudeWatchers   # modules.ps1
         $script:stateWatch  = New-Object Notch2.StateWatch($GAME_FLAG, $HEARTBEAT, $win.Dispatcher, [Action]{ Update-ScreenState })
         # Atalho "Notch" com -Reabrir: outra instância gravou reabrir.pedido e espera esta fechar
         $script:reopenWatch = New-Object Notch2.FolderWatch($DATA, 'reabrir.pedido', $false, $win.Dispatcher, [Action]{
@@ -2229,6 +2234,8 @@ $win.Add_Loaded({
     $claudeTimer.Start()
     $mediaTimer.Start()
     Start-QueueDispatch
+    $script:modulesReady = $true
+    Sync-NotchModules -Force   # desliga o que os Ajustes › Módulos deixaram desligado (modules.ps1)
 })
 
 # Ajustes do notch aplicados antes de a janela aparecer (tamanho certo desde o início)

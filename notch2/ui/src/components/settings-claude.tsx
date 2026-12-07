@@ -3,10 +3,13 @@ import { IntegrationCard, VscodeTerminalBlock } from './integration-card'
 import { OptionRow } from './option-row'
 import type { SettingsPageProps } from './settings-parts'
 import { useIntegration } from '../hooks/use-integration'
+import { useModule } from '../hooks/use-modules'
 
 // Ajustes › Claude: saúde da integração com o Claude Code (esquerda) e como o notch conversa com o Claude Code e o Claude Desktop (direita)
 export function SettingsClaude({ settings, onChange }: SettingsPageProps) {
   const integration = useIntegration()
+  const desktopOn = useModule('claudeDesktop') // módulo desligado ou app ausente: a opção não faz nada
+  const queueOn = useModule('queue')
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-2 gap-3">
@@ -20,8 +23,8 @@ export function SettingsClaude({ settings, onChange }: SettingsPageProps) {
             label="Responder no Claude Desktop"
             settingId="claude.desktopClick"
             detail="Quando o Claude Desktop faz uma pergunta, a opção que você escolhe no notch é clicada dentro do app. Desligado, o notch só abre o app."
-            on={settings.desktopClick}
-            disabled={false}
+            on={settings.desktopClick && desktopOn}
+            disabled={!desktopOn}
             onToggle={() => onChange({ ...settings, desktopClick: !settings.desktopClick })}
           />
           <OptionRow
@@ -30,8 +33,8 @@ export function SettingsClaude({ settings, onChange }: SettingsPageProps) {
             label="Oferecer a fila ao terminar"
             settingId="claude.autoQueue"
             detail="O notch pergunta se roda o próximo item da fila da sessão que terminou. Sim continua o Claude; Não, ou sem resposta em 90 s, ela para e o item fica na fila."
-            on={settings.autoQueue}
-            disabled={false}
+            on={settings.autoQueue && queueOn}
+            disabled={!queueOn}
             onToggle={() => onChange({ ...settings, autoQueue: !settings.autoQueue })}
           />
         </div>

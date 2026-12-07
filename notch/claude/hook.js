@@ -1,3 +1,4 @@
+// @ts-check
 // Hook do Claude Code para o notch: grava o estado de cada sessão num .json
 // e, no PermissionRequest, espera a resposta dada no Notch 2.0 (Permitir / Negar / Terminal)
 // Uso (no ~/.claude/settings.json): node hook.js <Evento>   (o evento também vem no stdin: hook_event_name)
@@ -22,10 +23,18 @@
 // Regra: nunca atrapalhar o Claude Code — qualquer erro é engolido
 const fs = require('fs');
 const path = require('path');
-const os = require('os');
+const { dataDir } = require('./dados');
+
+// Formatos dos arquivos gravados: notch2/ui/src/contracts/files.ts (conferidos por npm run check:hooks, em notch2/ui)
+/** @typedef {import('../../notch2/ui/src/contracts/files').RawSession} RawSession */
+/** @typedef {import('../../notch2/ui/src/contracts/files').RawRequest} RawRequest */
+/** @typedef {import('../../notch2/ui/src/contracts/files').RawAnswer} RawAnswer */
+/** @typedef {import('../../notch2/ui/src/contracts/files').RawLimit} RawLimit */
+/** @typedef {import('../../notch2/ui/src/contracts/files').RawQueueNext} RawQueueNext */
+/** @typedef {import('../../notch2/ui/src/contracts/files').RawAgent} RawAgent */
 
 const INICIO = Date.now();
-const BASE = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'gustavo-notch');
+const BASE = dataDir();   // Windows: %LOCALAPPDATA%\gustavo-notch (veja dados.js)
 const PASTA = path.join(BASE, 'claude');
 const PEDIDOS = path.join(PASTA, 'pedidos');
 const RESPOSTAS = path.join(PASTA, 'respostas');
@@ -48,7 +57,7 @@ function corta(texto, max) {
 function linhas(texto, max, largura = 110) {
   const todas = String(texto ?? '').replace(/\t/g, '  ').split(/\r?\n/);
   const usadas = todas.filter((l) => l.trim()).slice(0, max);
-  const recuo = Math.min(...usadas.map((l) => l.match(/^ */)[0].length), 99);
+  const recuo = Math.min(...usadas.map((l) => (l.match(/^ */) || [''])[0].length), 99);
   return usadas.map((l) => {
     const s = l.slice(recuo).trimEnd();
     return s.length > largura ? s.slice(0, largura - 1) + '…' : s;
@@ -262,11 +271,13 @@ function pedirPermissao(dados, arquivoSessao, sessao) {
   const perguntas = dados.tool_name === 'AskUserQuestion' ? lerPerguntas(entrada) : null;
   let agentePedido = null;
   try { agentePedido = agenteDoPedido(dados, sessao.id); } catch { /* sem dados do subagente */ }
-  gravarJson(pedido, {
+  /** @type {RawRequest} */
+  const dadosPedido = {
     id, sessao: sessao.id, projeto: sessao.projeto, conversa: sessao.titulo || '', ferramenta: dados.tool_name,
     ...descreverPedido(dados.tool_name, entrada), ...(perguntas ? { perguntas } : {}),
     ...(agentePedido ? { agente: agentePedido } : {}), criado: new Date().toISOString()
-  });
+  };
+  gravarJson(pedido, dadosPedido);
 
   let decisao = '';
   let respostas = null;
@@ -276,6 +287,7 @@ function pedirPermissao(dados, arquivoSessao, sessao) {
   try {
     const limite = Date.now() + ESPERA_MAX_MS;
     while (Date.now() < limite) {
+      /** @type {RawAnswer | null} */
       const r = lerJson(resposta);
       if (r) { decisao = r.decisao; respostas = r.respostas; motivo = `notch: ${decisao}`; break; }
       if (!notchAberto() || emJogo()) { motivo = 'notch fechou / modo jogo'; break; }
@@ -331,6 +343,7 @@ function proximoDaFila(dados, id, sessao, arquivoSessao) {
   if (!fs.existsSync(proximo) || !notchAberto() || emJogo() || fs.existsSync(perguntando)) return null;
   try { fs.renameSync(proximo, perguntando); } catch { return null; }   // o host retirou ou outro Stop levou
   try { const agora = new Date(); fs.utimesSync(perguntando, agora, agora); } catch { /* idade serve só para o host achar pergunta abandonada */ }
+  /** @type {RawQueueNext | null} */
   const item = lerJson(perguntando);
   if (!item || typeof item.texto !== 'string' || !item.texto.trim()) {
     fs.rmSync(perguntando, { force: true });   // inválido: o host grava de novo
@@ -344,16 +357,19 @@ function proximoDaFila(dados, id, sessao, arquivoSessao) {
   fs.mkdirSync(PEDIDOS, { recursive: true });
   fs.mkdirSync(RESPOSTAS, { recursive: true });
   try { gravarJson(arquivoSessao, { ...sessao, estado: 'esperando', mensagem: 'Rodar o próximo da fila?', atividade: null }); } catch { /* estado é só para o notch */ }
-  gravarJson(pedido, {
+  /** @type {RawRequest} */
+  const pedidoFila = {
     id: pedidoId, sessao: id, projeto: sessao.projeto, conversa: sessao.titulo || '', ferramenta: 'Fila', tipo: 'fila',
     titulo: 'Rodar o próximo da fila agora?', alvo: corta(item.texto, 600), criado: new Date().toISOString()
-  });
+  };
+  gravarJson(pedido, pedidoFila);
 
   let sim = false;
   let motivo = 'tempo esgotado';
   try {
     const limite = Date.now() + FILA_ESPERA_MS;
     while (Date.now() < limite) {
+      /** @type {RawAnswer | null} */
       const r = lerJson(resposta);
       if (r) { sim = r.decisao === 'permitir'; motivo = sim ? 'sim' : 'não'; break; }
       if (!notchAberto() || emJogo()) { motivo = 'notch fechou / modo jogo'; break; }
@@ -404,6 +420,7 @@ function comTrava(alvo, fn) {
   try { return fn(); } finally { if (tenho) { try { fs.rmdirSync(trava); } catch { /* já solta */ } } }
 }
 
+/** @returns {RawAgent} */
 function agenteNovo(sessao, id, tipo) {
   const agora = new Date().toISOString();
   return {
@@ -741,6 +758,7 @@ function processar(dados) {
   if (evento === 'PreToolUse' && atual.atualizado && Date.parse(atual.atualizado) > INICIO) return;
 
   const agora = new Date().toISOString();
+  /** @type {RawSession} */
   const s = {
     estado: 'pronto', mensagem: '', resumo: '', prompt: '', ferramentas: 0, atividade: null,
     ...atual,
@@ -814,7 +832,11 @@ function processar(dados) {
         estado: 'pronto', mensagem: '', fim: agora, atividade: null, erro,
         resumo: corta(limite ? `Limite de uso atingido. ${texto}` : `Erro da API (${erro}). ${texto}`, 220)
       });
-      if (limite) gravarJson(LIMITE, { desde: agora, ...horarioDeVolta(texto), detalhe: corta(texto, 200) });
+      if (limite) {
+        /** @type {RawLimit} */
+        const aviso = { desde: agora, ...horarioDeVolta(texto), detalhe: corta(texto, 200) };
+        gravarJson(LIMITE, aviso);
+      }
       break;
     }
     default:

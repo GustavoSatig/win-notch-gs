@@ -12,10 +12,15 @@
 // Regra: nunca quebrar a status line. Qualquer erro é engolido e a linha sai mesmo assim
 const fs = require('fs');
 const path = require('path');
-const os = require('os');
 const { spawn, spawnSync } = require('child_process');
+const { dataDir } = require('./dados');
 
-const BASE = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'gustavo-notch');
+// Formatos dos arquivos gravados: notch2/ui/src/contracts/files.ts (conferidos por npm run check:hooks, em notch2/ui)
+/** @typedef {import('../../notch2/ui/src/contracts/files').RawUsageFile} RawUsageFile */
+/** @typedef {import('../../notch2/ui/src/contracts/files').RawUsageWindow} RawUsageWindow */
+/** @typedef {import('../../notch2/ui/src/contracts/files').RawSessionInfo} RawSessionInfo */
+
+const BASE = dataDir();
 const USO = path.join(BASE, 'uso', 'claude.json');
 const USO_ANTIGO = path.join(BASE, 'claude-uso.json');          // formato antigo (substituído por uso\claude.json)
 const AGENTES = path.join(BASE, 'agentes');
@@ -23,7 +28,7 @@ const ORIGINAL = path.join(BASE, 'statusline-original.json');   // status line q
 const LOG = path.join(BASE, 'statusline.log');                  // uma linha por sessão nova (mostra onde a status line roda)
 const REGRAVAR_MS = 10 * 60_000;
 const MESMA_JANELA_MS = 120_000;   // voltas com até 2 min de diferença são a mesma janela
-const BASH = 'C:/Program Files/Git/bin/bash.exe';
+const BASH = 'C:/Program Files/Git/bin/bash.exe';   // Git Bash: só existe (e só vale) no Windows
 const ENCADEAR_MS = 3000;
 const ENCADEAR = process.argv.includes('--encadear');
 
@@ -88,7 +93,9 @@ function gravarUso(limites, agora) {
   const resumo = (lista) => JSON.stringify((lista || []).map((j) => [j.id, j.uso, j.volta]));
   const igual = atual && resumo(atual.janelas) === resumo(janelas);
   if (igual && agora - ms(atual.atualizado) < REGRAVAR_MS) return;
-  gravarJson(USO, { versao: 1, fonte: 'claude', nome: 'Claude', atualizado: new Date(agora).toISOString(), janelas });
+  /** @type {RawUsageFile} */
+  const arquivo = { versao: 1, fonte: 'claude', nome: 'Claude', atualizado: new Date(agora).toISOString(), janelas };
+  gravarJson(USO, arquivo);
   fs.rmSync(USO_ANTIGO, { force: true });
 }
 
@@ -121,6 +128,7 @@ function gravarSessao(dados) {
   if (!sessao) return;
   const arquivo = path.join(AGENTES, sessao, 'sessao.json');
   const pct = dados.context_window && dados.context_window.used_percentage;
+  /** @type {RawSessionInfo} */
   const info = {
     versao: 1,
     sessao,
@@ -164,7 +172,7 @@ function rodarOriginal(entrada) {
     const original = lerJson(ORIGINAL);
     const comando = original && typeof original.command === 'string' ? original.command : '';
     if (!comando) return resolve('');
-    const [exe, args] = fs.existsSync(BASH)
+    const [exe, args] = process.platform === 'win32' && fs.existsSync(BASH)
       ? [BASH, ['-c', comando]]
       : process.platform === 'win32'
         ? ['powershell.exe', ['-NoProfile', '-Command', comando]]

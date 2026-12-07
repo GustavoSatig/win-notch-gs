@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "checkJs": true,
+    "allowJs": true,
+    "noEmit": true,
+    "strict": false,
+    "strictNullChecks": true,
+    "skipLibCheck": true,
+    "types": [],
+    "lib": ["ES2023", "DOM"]
+  },
+  "include": ["hook.js", "statusline.js", "dados.js", "tipos-node.d.ts"]
+}

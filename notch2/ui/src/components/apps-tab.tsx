@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AppWindow, CornerDownLeft, Pin, PinOff, Search, X } from 'lucide-react'
 import { send } from '../lib/bridge'
 import { TaskbarButtons } from './taskbar-buttons'
+import { useCan } from '../hooks/use-capabilities'
 import { searchApps, type StartApp } from '../lib/apps'
 import type { AppsState } from '../hooks/use-apps'
 
@@ -16,6 +17,7 @@ interface AppsTabProps {
 // Aba Apps: busca nos apps do Menu Iniciar (Enter abre), fixados e janelas abertas (clique traz para frente)
 export function AppsTab({ state, onTyping, onDone }: AppsTabProps) {
   const { apps, pinned, windows, icons, actions } = state
+  const canTaskbar = useCan('taskbar') // Win, Win+N e Win+A só existem com a barra do Windows
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -111,7 +113,7 @@ export function AppsTab({ state, onTyping, onDone }: AppsTabProps) {
             </button>
           )}
         </label>
-        <TaskbarButtons onDone={onDone} />
+        {canTaskbar && <TaskbarButtons onDone={onDone} />}
       </div>
 
       {searching ? (

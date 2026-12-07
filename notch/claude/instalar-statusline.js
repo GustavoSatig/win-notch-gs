@@ -12,10 +12,11 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { dataDir } = require('./dados');
 
 // NOTCH_CLAUDE_SETTINGS troca o arquivo (para testar sem mexer no ~/.claude real)
 const ARQUIVO = process.env.NOTCH_CLAUDE_SETTINGS || path.join(os.homedir(), '.claude', 'settings.json');
-const BASE = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'gustavo-notch');
+const BASE = dataDir();
 const ORIGINAL = path.join(BASE, 'statusline-original.json');
 const SCRIPT = path.join(__dirname, 'statusline.js').replace(/\\/g, '/');   // caminho com barras /: o Git Bash come as invertidas
 const MARCA = 'notch/claude/statusline.js';

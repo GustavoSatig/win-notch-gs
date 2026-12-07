@@ -40,9 +40,7 @@ function Get-UsageSignature {
 }
 
 # Módulo "Uso da IA" ligado? (modulos.uso; sem a configuração, ligado)
-function Test-UsageModuleOn {
-    try { $m = $script:notchSettings.modulos; -not ($m -is [System.Collections.IDictionary] -and $m['uso'] -eq $false) } catch { $true }
-}
+function Test-UsageModuleOn { Test-ModuleOn 'uso' }
 
 # Uso do cache do Claude Code como texto JSON (ou $null). Registra no log, sem valores nem conta, uma vez por busca nova ou erro novo
 function Read-UsageCache {

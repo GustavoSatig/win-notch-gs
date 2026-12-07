@@ -66,6 +66,7 @@ function Write-QueueNext([string]$path, $entry, [string]$session) {
 # Acerta tudo: consome os enviados, solta destinos de sessões que sumiram e deixa um .proximo por sessão com item
 # -IfSessionsChanged: só faz algo se a lista de sessões mudou (chamado a cada mudança nos arquivos do Claude)
 function Update-QueueDispatch([switch]$IfSessionsChanged) {
+    if (-not (Test-ModuleOn 'fila') -or -not (Test-ModuleOn 'claude')) { return }
     try {
         $sessionIds = Get-QueueSessionIds
         $key = ($sessionIds.Keys | Sort-Object) -join ','

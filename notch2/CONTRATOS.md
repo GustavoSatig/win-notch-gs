@@ -186,16 +186,68 @@ O `config.json` guarda em português (seção `notch`); a interface fala inglês
 | `abrirPainel` | `openPanel` | `passar` ↔ `hover`, `clicar` ↔ `click` |
 | `dock` `{ apps, abertos, reservar, status, data, onde }` | `dock` `{ apps, openApps, reserve, status, date, where }` | `onde`: `barra` ↔ `bar`, `sempre` ↔ `always` |
 | `teclaWin` `{ ligado, pesquisar, avisos, controles, bandeja, pausarAnticheat }` | `winKey` `{ enabled, search, notices, quick, tray, pauseAnticheat }` | booleanos; padrão: tecla desligada e os atalhos ligados |
-| `modulos` | `modules` | 10 chaves: `claude`, `desktop` ↔ `claudeDesktop`, `midia` ↔ `media`, `agenda`, `apps`, `acessorios` ↔ `accessories`, `docker`, `agentes` ↔ `agents`, `uso` ↔ `usage`, `fila` ↔ `queue`; padrão ligado (o efeito de desligar é da AI-2, seção 7) |
+| `modulos` | `modules` | 10 chaves: `claude`, `desktop` ↔ `claudeDesktop`, `midia` ↔ `media`, `agenda`, `apps`, `acessorios` ↔ `accessories`, `docker`, `agentes` ↔ `agents`, `uso` ↔ `usage`, `fila` ↔ `queue`; padrão ligado (o efeito de desligar está na seção 7) |
 | `posicao`, `telas`, `tela` | (mensagem `placement`) | só o host grava; posição em fração da tela (0 a 1) |
 
 ## 6. Capacidades
 
-Preenchida na AI-2 (Capacidades e módulos). Hoje o host já manda a mensagem `capabilities` (`platform`, `shell`, `hostVersion` e `caps`, com 14 chaves em `ui/src/lib/capabilities.ts`); chave ausente vale "sim". A AI-2 documenta cada chave e acrescenta `winKey` e `tray`.
+O host diz à interface o que existe **nesta máquina**; a interface esconde o resto. Mensagem `capabilities` (H->U, depois do `ready`, antes de `Sync-NotchModules`):
+
+```json
+{ "type": "capabilities", "platform": "windows", "shell": "wpf-webview2", "hostVersion": "…",
+  "caps": { "avell": true, "gpu": true, "docker": true, "bluetooth": true, "fps": false, "claudeDesktop": true,
+            "taskbar": true, "dock": true, "appBar": true, "startup": true, "background": true,
+            "gameMode": true, "wifiJoin": true, "perMonitorDpi": true, "winKey": true, "tray": true } }
+```
+
+Regras de qualquer host:
+- **Chave ausente vale `true`** (um host antigo, ou um detector que deu erro, não esconde nada). Um valor `false` explícito esconde.
+- Detectores baratos, rodados **uma vez** e guardados (sem WMI, `Get-NetAdapter`, `Get-PnpDeviceProperty` nem processo externo). Detector que dá erro não entra em `caps` e vai para o log.
+- No Windows ficam em `host/capabilities.ps1` (`$CAPABILITY_DETECTORS`); o teste passa detectores falsos (`Get-HostCapabilities -Detectors`). Os tipos estão em `ui/src/lib/capabilities.ts` (`Capability`).
+
+| Chave | Detector no Windows | O que a interface faz sem ela |
+| :--- | :--- | :--- |
+| `avell` | app Avell Custom Control instalado (`$HAS_AVELL`) | some o atalho e o modo de energia do Avell (aba Note) |
+| `gpu` | `nvidia-smi` achado (`$NVIDIA_SMI`) | some o cartão da GPU |
+| `docker` | `docker.exe` na pasta do Docker Desktop ou no PATH | o módulo Docker fica "Indisponível" (seção 7) |
+| `bluetooth` | rádio Bluetooth (ou adaptador no registro) | some o botão Bluetooth do cartão de controles (aba Note) |
+| `fps` | admin ou grupo "Usuários de log de desempenho" e `Notch2.FpsMeter` compilado | some o chip de FPS (Ajustes › Fechado) |
+| `claudeDesktop` | pasta do app Claude Desktop (Store ou instalador antigo) | o módulo Claude Desktop fica "Indisponível" |
+| `taskbar` | tipo `Notch2.Taskbar.Bars` carregado | some "Esconder a barra" e o menu "Windows" da aba Apps; sem `taskbar` e sem `dock`, Ajustes › Barra mostra "Barra indisponível" |
+| `dock` | tipo `Notch2.Dock.Identity` carregado | some a metade do dock em Ajustes › Barra; "Colocar como barra" precisa de `taskbar` e `dock` |
+| `appBar` | tipo `Notch2.Dock.AppBar` carregado | some "Reservar espaço" (Ajustes › Barra) |
+| `startup` | tipo `Notch2.Background.Startup` carregado | reservada: a lista de inicialização do Segundo plano ainda não filtra por ela |
+| `background` | tipo `Notch2.Background.Running` carregado | some o botão de apps em segundo plano ao lado do Gerenciador de Tarefas (aba Note) |
+| `gameMode` | `scripts\modo-jogo.ps1` existe | some o Modo Jogo (menu rápido e botão da aba Note) |
+| `wifiJoin` | wlanapi respondendo (`Notch2.Wifi.Wlan`) | reservada: a rede nova com senha ainda não filtra por ela |
+| `perMonitorDpi` | processo "Per-Monitor V2" | reservada (informativa) |
+| `winKey` | tipo `Notch2.WinKey.Hook` carregado | some a página Ajustes › Teclado (e as linhas dela na busca) |
+| `tray` | tipo `Notch2.Tray.Registry` carregado | some a aba "Segundo plano" em Apps, o botão "^" do dock e o Win+B em Ajustes › Teclado |
 
 ## 7. Módulos
 
-Preenchida na AI-2. A configuração (`modulos` ↔ `modules`, 10 chaves) já é lida e gravada (seção 5), mas ligar e desligar ainda não muda nada no host.
+Módulos são partes inteiras do notch que Ajustes › Módulos liga e desliga (config `modulos` ↔ `modules`, seção 5). **Módulo ligado = ligado nos Ajustes E com a capacidade de que depende** (se depender de alguma). Sem a capacidade o módulo aparece "Indisponível" e não dá para ligar. Tudo ligado = o comportamento de antes dos módulos.
+
+A regra é uma só nos dois lados: `host/modules.ps1` (`Test-ModuleOn`) e `ui/src/lib/modules.ts` (`activeModules`). Desligado, o host para o vigia ou o timer, **para de ler os arquivos** e manda um estado vazio; a interface esconde a tela. Mudança nos Ajustes vale na hora (`Sync-NotchModules`, só mexe no que mudou) e sobrevive ao reinício (o `Loaded` reaplica).
+
+| Config (pt) | UI (en) | Depende de | Desligar faz |
+| :--- | :--- | :--- | :--- |
+| `claude` | `claude` | — | para os vigias da pasta `claude\`; `Update-Claude` sai cedo; **para o batimento e apaga `notch2.vivo`** (o hook volta a perguntar no terminal); manda `claude` vazio. **Não** para o `$claudeTimer` (ele também chama `Update-Usage` e `Update-QueueDispatch`, que têm guarda própria). A fila também para: ela precisa de `claude` |
+| `desktop` | `claudeDesktop` | `claudeDesktop` | `Stop-DesktopQuestions` (o uso pelo histórico do Desktop é do módulo `uso`) |
+| `midia` | `media` | — | para `$mediaTimer`; manda `media` vazia; some o card e a capa no chip |
+| `agenda` | `agenda` | — | para o timer e o download; some o próximo evento do relógio e o aviso de reunião |
+| `apps` | `apps` | — | para `$appsTimer`; some a aba Apps. **Regra D4:** a Win sozinha, Win+S e Win+B voltam para o Windows (o gancho deixa de mapeá-las: `Decider.MapWin`, `MapS`, `MapB`; Win+N e Win+A seguem no notch; sem eles ligados a captura sai) e o ⊞ do dock abre o Iniciar do Windows (`taskbarKey: start`) |
+| `acessorios` | `accessories` | — | para a leitura da bateria e o vigia Bluetooth; manda `battery` vazia |
+| `docker` | `docker` | `docker` | `Stop-DockerWatch`; manda `dockerInstalled: false` |
+| `agentes` | `agents` | — | `Stop-AgentsWatch`; manda `agents` vazio |
+| `uso` | `usage` | — | `Stop-UsageWatch`; a leitura do cache do Claude Code (`~/.claude.json`) e do histórico do Desktop sai cedo; manda `usage` vazio |
+| `fila` | `queue` | — | `Stop-QueueDispatch`; some a aba Fila e o chip |
+
+**Mensagens da interface de um módulo desligado são ignoradas** (`Test-ModuleBlocked`, lista fixa `$MODULE_MESSAGES` em `modules.ps1`; vale antes do `switch` de `Invoke-UiMessage`). Ficam de fora de propósito: `appIcons` (o dock também usa), `claudeHealth`/`claudeFix`/`vscodeTerminal` (a tela Claude corrige a integração mesmo com o módulo desligado), `permission`/`focus` (só chegam com pedido na tela) e `trayWatch`/`trayOpen`/`shellAck` (a bandeja e o ack são da capacidade, não de módulo).
+
+Ordem no host (importa): no `ready` a interface recebe `hello`, depois `winKeyState`/`Sync-WinKey` (com `$script:uiReady` já verdadeiro), os estados de sempre, **`capabilities` e só então `Sync-NotchModules -Force`**. No `Loaded` da janela: `Start-ClaudeWatchers`, os timers e, no fim, `$script:modulesReady = $true` e `Sync-NotchModules -Force`. Antes de `modulesReady` o Sync não faz nada (a carga acontece do jeito de sempre).
+
+Um host novo (Linux) implementa os mesmos 10 módulos com o que tiver (MPRIS no lugar de mídia, `.desktop` no lugar do Iniciar etc.); o que não tiver deve responder `false` na capacidade correspondente, não esconder o módulo por conta própria.
 
 ## 8. Como seria no Linux
 

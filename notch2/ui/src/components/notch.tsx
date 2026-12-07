@@ -53,6 +53,9 @@ import { useAgentNotices } from '../hooks/use-agent-notices'
 import { useDock } from '../hooks/use-dock'
 import { useTray } from '../hooks/use-tray'
 import { CapabilitiesContext, useCapabilities } from '../hooks/use-capabilities'
+import { ModulesContext, useActiveModules } from '../hooks/use-modules'
+import { ModuleOffCard } from './module-off-card'
+import { can } from '../lib/capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
 import type { ShellPart } from '../lib/shell'
 import { isDockMode } from '../lib/settings'
@@ -71,6 +74,8 @@ import type { MediaAction } from '../lib/media'
 type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'battery' | 'usage' | 'summary' | 'menu' | 'appMenu' | 'trayMenu' | 'open'
 // Abas do painel aberto: Agora (Claude, mídia, relógio) | Fila (prompts para depois) | Note (controles e sistema) | Apps (busca, fixados, janelas) | Agentes (subagentes; só com algum)
 type Tab = 'now' | 'queue' | 'device' | 'apps' | 'agents'
+// Módulo que liga cada aba (Agora e Note não dependem de módulo)
+const TAB_MODULE = { queue: 'queue', apps: 'apps', agents: 'agents' } as const
 const TABS: { id: Tab; label: string }[] = [
   { id: 'now', label: 'Agora' },
   { id: 'queue', label: 'Fila' },
@@ -250,6 +255,9 @@ export function Notch() {
   const requests = hideDesktopMirrors(allRequests, handedOff, tick).filter((r) => !answered.has(r.id))
   const doneSession = donePeek ? sessions.find((s) => s.id === donePeek && s.state === 'done') : undefined
   const { settings, save: saveSettings } = useNotchSettings()
+  const capabilities = useCapabilities()
+  const active = useActiveModules(settings.modules, capabilities) // módulo ligado e capacidade disponível
+  const canBar = can(capabilities, 'taskbar') && can(capabilities, 'dock') // "Colocar como barra" precisa dos dois
   const mood = moodFor(sessions, requests, tick, limit, isNearLimit(usage), settings.neko)
   const moodStyle = resolveMoodStyle(mood, settings.neko)
   const limitLabel = limit ? formatLimitUntil(limit, tick) || 'limite' : ''
@@ -273,7 +281,7 @@ export function Notch() {
   const agentGroups = useAgents()
   useAgentNotices(agentGroups, sessions)
   const { alert: usageAlert, dismiss: dismissUsage } = useUsageAlerts(usageState.sources, settings.usageAlerts, game)
-  const { alert: meetingAlert, dismiss: dismissMeeting } = useMeetingAlerts(agendaBetween, settings.meetingAlerts, game)
+  const { alert: meetingAlert, dismiss: dismissMeeting } = useMeetingAlerts(agendaBetween, settings.meetingAlerts && active.agenda, game)
   const { notices, unread } = useNotices()
   const miniSystem = useMiniSystem()
   const placement = usePlacement()
@@ -281,7 +289,6 @@ export function Notch() {
   const gap = placement.edgeGap ?? GLOW_MARGIN
   const docked = isDockMode(placement, settings.dock)
   const appIcons = useAppIcons()
-  const capabilities = useCapabilities()
   const screens = useScreens()
   const fps = useFps()
   const { summary, clear: clearSummary } = useGameSummary()
@@ -354,14 +361,14 @@ export function Notch() {
   const closedW = Math.min(Math.max(CLOSED_MIN_W, pillW), docked ? DOCK_WINDOW_W : Infinity)
   // Aba Agentes só existe com algum subagente; se sumiram com ela aberta, volta para Agora
   const hasAgents = agentGroups.some((g) => g.agents.length > 0)
-  const tabs = TABS.filter((t) => t.id !== 'agents' || hasAgents)
+  const tabs = TABS.filter((t) => (t.id !== 'agents' || hasAgents) && (t.id === 'now' || t.id === 'device' || active[TAB_MODULE[t.id]]))
   const activeTab: Tab = tabs.some((t) => t.id === tab) ? tab : 'now'
   // Altura do aviso de pergunta: a medida pelo próprio aviso (estimativa até medir), com teto
   const [questionMeasured, setQuestionMeasured] = useState(0)
   const questionH = asking ? Math.min(QUESTION_MAX_H, questionMeasured || questionPeekHeight(asking)) : 0
   const menuW = screens.multiple
-    ? SIZES.menu.w + MENU_SCREEN_W + (placement.moved ? MENU_ICON_W : 0) + (placement.bar ? 0 : MENU_ICON_W)
-    : (placement.moved ? MENU_MOVED_W : SIZES.menu.w) + (placement.bar ? 0 : MENU_BAR_W)
+    ? SIZES.menu.w + MENU_SCREEN_W + (placement.moved ? MENU_ICON_W : 0) + (placement.bar || !canBar ? 0 : MENU_ICON_W)
+    : (placement.moved ? MENU_MOVED_W : SIZES.menu.w) + (placement.bar || !canBar ? 0 : MENU_BAR_W)
   const size = useMemo(() => {
     if (mode === 'closed') return docked ? { w: closedW, h: DOCK_H, r: DOCK_R } : { ...SIZES.closed, w: closedW }
     if (mode === 'hidden' && docked) return DOCK_HIDDEN
@@ -609,7 +616,7 @@ export function Notch() {
   }
   // Os mesmos chips do notch fechado do topo (o dock reaproveita)
   const chips: ClosedChipsProps = {
-    items: settings.closed,
+    items: { ...settings.closed, media: settings.closed.media && active.media, queue: settings.closed.queue && active.queue, usage: settings.closed.usage && active.usage, agents: settings.closed.agents && active.agents },
     limit,
     limitLabel,
     playing,
@@ -673,6 +680,7 @@ export function Notch() {
 
   return (
     <CapabilitiesContext.Provider value={capabilities}>
+    <ModulesContext.Provider value={active}>
     <NekoStyleContext.Provider value={settings.neko}>
     <motion.div
       className="fixed -translate-x-1/2 select-none"
@@ -834,7 +842,7 @@ export function Notch() {
                       : undefined
                   }
                   onBar={
-                    placement.bar
+                    placement.bar || !canBar
                       ? undefined
                       : () => {
                           setMenu(false)
@@ -906,7 +914,7 @@ export function Notch() {
                       ))}
                     </nav>
                     <span className="flex-1" />
-                    {settings.modules.usage && settings.closed.usage && (
+                    {active.usage && settings.closed.usage && (
                       <UsageChip variant="header" sources={usageState.sources} onClick={() => openSettings('usage')} />
                     )}
                     <button
@@ -951,13 +959,21 @@ export function Notch() {
                     <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} onTyping={setTyping} />
                   ) : (
                     <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] grid-rows-[minmax(0,1fr)] gap-3">
-                      <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onAnswer={answer} onFocus={focusSession} limit={limit} agents={agentGroups} onAgents={() => setTab('agents')} onOpenSettings={openSettings} />
+                      {active.claude ? (
+                        <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onAnswer={answer} onFocus={focusSession} limit={limit} agents={agentGroups} onAgents={() => setTab('agents')} onOpenSettings={openSettings} />
+                      ) : (
+                        <ModuleOffCard module="claude" onOpenSettings={() => openSettings('modules')} />
+                      )}
                       <div className="flex min-h-0 min-w-0 flex-col gap-3">
                         <div className="grid min-h-0 flex-1">
-                          <MediaCard sessions={media} images={images} now={now} onAction={mediaAction} onFocus={focusMedia} />
+                          {active.media ? (
+                            <MediaCard sessions={media} images={images} now={now} onAction={mediaAction} onFocus={focusMedia} />
+                          ) : (
+                            <ModuleOffCard module="media" onOpenSettings={() => openSettings('modules')} />
+                          )}
                         </div>
                         <div className="grid grid-cols-2 gap-3">
-                          <ClockCard now={clock} next={nextEvent} onOpen={() => setCalendarOpen(true)} />
+                          <ClockCard now={clock} next={active.agenda ? nextEvent : null} onOpen={() => (active.agenda ? setCalendarOpen(true) : openSettings('modules'))} />
                           <MascotCard mood={mood} look={look} hint={nekoHint} shortHint={describeLook(look, usage, true)} />
                         </div>
                       </div>
@@ -971,6 +987,7 @@ export function Notch() {
       </motion.div>
     </motion.div>
     </NekoStyleContext.Provider>
+    </ModulesContext.Provider>
     </CapabilitiesContext.Provider>
   )
 }

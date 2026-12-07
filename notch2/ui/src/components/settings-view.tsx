@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { SettingsGeneral } from './settings-general'
 import { SettingsBar } from './settings-bar'
 import { SettingsKeys } from './settings-keys'
@@ -10,6 +10,7 @@ import { SettingsModules } from './settings-modules'
 import { SettingsAbout } from './settings-about'
 import { SettingsSearch, SettingsSearchResults } from './settings-search'
 import { SETTINGS_PAGES, type SettingsPage } from '../lib/settings-pages'
+import { useCan } from '../hooks/use-capabilities'
 import { firstResult, type SettingEntry } from '../lib/settings-index'
 import { revealSetting } from '../lib/reveal-setting'
 import type { UsageApi } from '../hooks/use-usage'
@@ -27,7 +28,11 @@ interface SettingsViewProps {
 
 // Tela de Ajustes do notch (engrenagem do cabeçalho): busca e coluna de páginas à esquerda, a página (ou os resultados da busca) à direita; cada mudança salva na hora
 export function SettingsView({ settings, onChange, initialPage = 'general', usage, onTyping }: SettingsViewProps) {
-  const [page, setPage] = useState<SettingsPage>(initialPage)
+  const canKeys = useCan('winKey') // sem a captura da tecla Win a página Teclado não se aplica
+  const hidden = useMemo<SettingsPage[]>(() => (canKeys ? [] : ['keys']), [canKeys])
+  const pages = SETTINGS_PAGES.filter((p) => !hidden.includes(p.id))
+  const [pageRaw, setPage] = useState<SettingsPage>(initialPage)
+  const page: SettingsPage = hidden.includes(pageRaw) ? 'general' : pageRaw
   const [query, setQuery] = useState('')
   const searching = query.trim() !== ''
 
@@ -45,11 +50,11 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
           onChange={setQuery}
           onTyping={onTyping}
           onSubmit={() => {
-            const first = firstResult(query)
+            const first = firstResult(query, hidden)
             if (first) pick(first)
           }}
         />
-        {SETTINGS_PAGES.map(({ id, label, icon: Icon }) => (
+        {pages.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
@@ -69,7 +74,7 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
       </nav>
 
       <div className="flex min-h-0 min-w-0 flex-col">
-        {searching && <SettingsSearchResults query={query} onPick={pick} />}
+        {searching && <SettingsSearchResults query={query} onPick={pick} hidden={hidden} />}
         {!searching && page === 'general' && <SettingsGeneral settings={settings} onChange={onChange} />}
         {!searching && page === 'bar' && <SettingsBar settings={settings} onChange={onChange} />}
         {!searching && page === 'keys' && <SettingsKeys settings={settings} onChange={onChange} />}
@@ -77,7 +82,7 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
         {!searching && page === 'claude' && <SettingsClaude settings={settings} onChange={onChange} />}
         {!searching && page === 'neko' && <SettingsNeko settings={settings} onChange={onChange} />}
         {!searching && page === 'usage' && <SettingsUsage settings={settings} onChange={onChange} usage={usage} onNavigate={setPage} />}
-        {!searching && page === 'modules' && <SettingsModules />}
+        {!searching && page === 'modules' && <SettingsModules settings={settings} onChange={onChange} />}
         {!searching && page === 'about' && <SettingsAbout />}
       </div>
     </div>

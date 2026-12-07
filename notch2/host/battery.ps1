@@ -15,7 +15,7 @@ $script:batteryAt      = [datetime]::MinValue
 function Send-Battery { Send-ToUi @{ type = 'battery'; devices = @($script:batteryDevices) } }
 
 function Start-BatteryRead {
-    if ($script:batteryTask) { return }
+    if ($script:batteryTask -or -not (Test-ModuleOn 'acessorios')) { return }
     try {
         $script:batteryTask = [Notch2.Battery.Reader]::ReadAsync()
         $batteryPoll.Start()

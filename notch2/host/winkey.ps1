@@ -58,6 +58,8 @@ function New-WinKeyHook {
 function Get-WinKeyWant {
     $cfg = if ($script:notchSettings) { $script:notchSettings.teclaWin } else { $null }
     if (-not $cfg -or -not $cfg.ligado) { return @{ state = 'off'; reason = $null } }
+    # Módulo Apps desligado: a Win, Win+S e Win+B são do Windows; só Win+N e Win+A (se ligados) seguem no notch
+    if (-not (Test-ModuleOn 'apps') -and -not ($cfg.avisos -or $cfg.controles)) { return @{ state = 'off'; reason = $null } }
     if (-not $script:uiReady) { return @{ state = 'paused'; reason = 'noUi' } }
     if ($script:gameOn) { return @{ state = 'paused'; reason = 'game' } }
     if ($script:fullscreen) { return @{ state = 'paused'; reason = 'fullscreen' } }
@@ -88,7 +90,9 @@ function Sync-WinKey {
             }
             if ($script:winKeyHook) {
                 $d = $script:winKeyHook.Decider
-                $d.MapS = [bool]$cfg.pesquisar; $d.MapN = [bool]$cfg.avisos; $d.MapA = [bool]$cfg.controles; $d.MapB = [bool]$cfg.bandeja
+                $appsOn = Test-ModuleOn 'apps'   # sem o módulo Apps a Win, Win+S e Win+B voltam para o Windows
+                $d.MapWin = $appsOn
+                $d.MapS = $appsOn -and [bool]$cfg.pesquisar; $d.MapN = [bool]$cfg.avisos; $d.MapA = [bool]$cfg.controles; $d.MapB = $appsOn -and [bool]$cfg.bandeja
                 $d.Passthrough = $script:winKeyNoAck
                 if ($script:winKeyNoAck) { $cur = @{ state = 'error'; reason = 'noUi' } }
             }

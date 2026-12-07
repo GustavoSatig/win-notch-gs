@@ -34,6 +34,7 @@ function Read-JsonFiles($folder, [double]$maxAgeHours) {
 
 $script:claudeSignature = ''
 function Update-Claude([switch]$Force) {
+    if (-not (Test-ModuleOn 'claude')) { return }
     try {
         $sig = Get-ClaudeSignature
         if (-not $Force -and $sig -eq $script:claudeSignature) { return }

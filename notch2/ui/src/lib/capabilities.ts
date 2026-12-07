@@ -15,6 +15,8 @@ export type Capability =
   | 'gameMode'
   | 'wifiJoin'
   | 'perMonitorDpi'
+  | 'winKey'
+  | 'tray'
 
 export type CapabilityMap = Partial<Record<Capability, boolean>>
 

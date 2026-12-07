@@ -78,6 +78,9 @@ Add-Type -Path (Join-Path $LIB 'Microsoft.Web.WebView2.Wpf.dll')
 Add-Type -Namespace Notch2 -Name Native -MemberDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'native.cs')))
 
 . (Join-Path $PSScriptRoot 'window.ps1')   # janela WPF, WebView2, ponte com a interface, área clicável, painel aberto/fechado, teclado
+# Capacidades e módulos vêm antes dos arquivos que os consultam ao carregar (agenda.ps1 e battery.ps1 já leem na carga)
+. (Join-Path $PSScriptRoot 'capabilities.ps1')  # o que este host sabe fazer (mandado à interface no ready)
+. (Join-Path $PSScriptRoot 'modules.ps1')       # Ajustes › Módulos: liga e desliga partes do notch (módulo ligado e capacidade existente)
 . (Join-Path $PSScriptRoot 'media.ps1')   # mídia do Windows: capa, ícone, tocar/pausar
 . (Join-Path $PSScriptRoot 'claude.ps1')   # Claude Code: sessões, pedidos de permissão, vigias em C#
 . (Join-Path $PSScriptRoot 'claude-desktop.ps1')
@@ -160,7 +163,6 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'agents.ps1')   # subagentes do Claude Code
 . (Join-Path $PSScriptRoot 'winkey.ps1')   # tecla Win: captura e atalhos que abrem partes do notch
 . (Join-Path $PSScriptRoot 'tray.ps1')     # bandeja do Windows: ícones e ações (Apps › Segundo plano)
-. (Join-Path $PSScriptRoot 'capabilities.ps1')  # o que este host sabe fazer (mandado à interface no ready)
 . (Join-Path $PSScriptRoot 'integration.ps1')   # saúde da integração com o Claude Code (hooks, status line, terminal do VS Code)
 . (Join-Path $PSScriptRoot 'maintenance.ps1')   # Ajustes › Sobre: versão, atualizar, reiniciar, log
 
@@ -178,8 +180,9 @@ function Update-ScreenState {
 #                                wifiScan | wifiJoin | wifiForget | maintenance | shellAck | trayWatch | trayOpen
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
+    if (Test-ModuleBlocked ([string]$msg.type)) { return }   # módulo desligado nos Ajustes (modules.ps1)
     switch ($msg.type) {
-        'ready'      { $script:uiReady = $true; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Sync-WinKey; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Start-DesktopQuestions; Start-UsageWatch; Start-AgentsWatch; Send-Capabilities; Start-Integration; Start-DockWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
+        'ready'      { $script:uiReady = $true; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Sync-WinKey; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Send-Capabilities; Sync-NotchModules -Force; Start-Integration; Start-DockWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
@@ -271,8 +274,7 @@ $win.Add_Loaded({
     try { [void]$wv.EnsureCoreWebView2Async($null) } catch { Write-NotchLog "EnsureCoreWebView2Async: $_" }
     # Vigias em C# (avisos entregues na thread da janela)
     try {
-        $script:claudeWatch = New-Object Notch2.FolderWatch($CLAUDE, '*.json', $true, $win.Dispatcher, [Action]{ Update-Claude })
-        $script:limitWatch  = New-Object Notch2.FolderWatch($DATA, 'claude-*.json', $false, $win.Dispatcher, [Action]{ Update-Claude })
+        Start-ClaudeWatchers   # modules.ps1
         $script:stateWatch  = New-Object Notch2.StateWatch($GAME_FLAG, $HEARTBEAT, $win.Dispatcher, [Action]{ Update-ScreenState })
         # Atalho "Notch" com -Reabrir: outra instância gravou reabrir.pedido e espera esta fechar
         $script:reopenWatch = New-Object Notch2.FolderWatch($DATA, 'reabrir.pedido', $false, $win.Dispatcher, [Action]{
@@ -282,6 +284,8 @@ $win.Add_Loaded({
     $claudeTimer.Start()
     $mediaTimer.Start()
     Start-QueueDispatch
+    $script:modulesReady = $true
+    Sync-NotchModules -Force   # desliga o que os Ajustes › Módulos deixaram desligado (modules.ps1)
 })
 
 # Ajustes do notch aplicados antes de a janela aparecer (tamanho certo desde o início)

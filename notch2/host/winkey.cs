@@ -30,6 +30,7 @@ namespace Notch2.WinKey {
         const int REPEAT_GAP_MS = 1000;                 // Win apertada há mais que isso sem evento = o soltar se perdeu (ex.: Win+L)
 
         public bool MapS, MapN, MapA, MapB;             // atalhos ligados (Win+S, Win+N, Win+A, Win+B)
+        public bool MapWin = true;                      // false = a Win sozinha é do Windows (módulo Apps desligado)
         public bool Passthrough;                        // true = a interface não responde: tudo passa para o Windows
         public bool AcceptTestInjected;                 // testes: evento injetado com TEST_MAGIC vale como físico
 
@@ -77,8 +78,8 @@ namespace Notch2.WinKey {
                     return Pass;
                 }
                 if (!winDown || vk != winVk) return Pass;
-                bool act = !bypass && !passed;
-                int action = pending != 0 ? pending : 1;
+                int action = pending != 0 ? pending : (MapWin ? 1 : 0);
+                bool act = !bypass && !passed && action != 0;
                 winDown = false;
                 pending = 0;
                 if (!act) return Pass;

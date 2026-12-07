@@ -1,9 +1,106 @@
 ﻿# ---------- CAPACIDADES ----------
-# Conta à interface o que este host sabe fazer. Chave ausente em caps vale "sim" para a interface
-# (um host antigo continua funcionando); a fase de preparação para Linux preenche as chaves.
-# Usa: $VERSION, Send-ToUi
+# Conta à interface o que este host sabe fazer nesta máquina (mensagem capabilities, mandada no ready).
+# A interface esconde o que não existe; chave ausente em caps vale "sim" (um host antigo continua funcionando).
+# Cada detector é barato e roda uma vez: nada de WMI, Get-NetAdapter, Get-PnpDeviceProperty nem processo externo.
+# Detector que dá erro não entra em caps (= disponível) e vai para o log.
+# Usa: $VERSION, Send-ToUi, Write-NotchLog; o resto vem do notch2.ps1 e dos módulos já carregados
+#      ($HAS_AVELL, $NVIDIA_SMI, $SCRIPTS, $PER_MONITOR_DPI, $script:radios, $script:fpsDenied) e os tipos Notch2.* compilados (taskbar.cs, dock.cs, winkey.cs, tray.cs...)
+# Os testes passam detectores falsos: Get-HostCapabilities -Detectors @{ nome = { $false } }
+
+# Pasta do app da Store ou do instalador antigo do Claude Desktop
+function Test-ClaudeDesktopInstalled {
+    $local = $env:LOCALAPPDATA
+    if (-not $local) { return $false }
+    if ([IO.Directory]::Exists((Join-Path $local 'AnthropicClaude'))) { return $true }
+    $packages = Join-Path $local 'Packages'
+    [IO.Directory]::Exists($packages) -and @([IO.Directory]::GetDirectories($packages, 'Claude_*')).Count -gt 0
+}
+
+# docker.exe na pasta padrão do Docker Desktop ou no PATH (sem Get-Command)
+function Test-DockerInstalled {
+    if ($env:ProgramFiles -and [IO.File]::Exists((Join-Path $env:ProgramFiles 'Docker\Docker\resources\bin\docker.exe'))) { return $true }
+    foreach ($dir in ($env:PATH -split ';')) {
+        $dir = $dir.Trim().Trim('"')
+        if ($dir -and [IO.File]::Exists((Join-Path $dir 'docker.exe'))) { return $true }
+    }
+    $false
+}
+
+# Rádio Bluetooth: com o Windows já consultado, o que ele achou; antes disso, a classe Bluetooth do registro (adaptador instalado)
+function Test-BluetoothRadio {
+    if ($script:radios -and $script:radios.Count) { return [bool]$script:radios.ContainsKey('Bluetooth') }
+    $class = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Control\Class\{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}')
+    if (-not $class) { return $false }
+    try { foreach ($name in $class.GetSubKeyNames()) { if ($name -match '^\d{4}$') { return $true } } } finally { $class.Close() }
+    $false
+}
+
+# FPS por eventos do Windows: precisa de admin ou do grupo "Usuários de log de desempenho" (scripts\fps-permissao.ps1)
+function Test-FpsPermission {
+    if ($script:fpsDenied -or -not ('Notch2.FpsMeter' -as [type])) { return $false }
+    $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+    $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) -or $me.IsInRole([Security.Principal.SecurityIdentifier]'S-1-5-32-559')
+}
+
+# Placa Wi-Fi com a wlanapi respondendo (rede nova com senha)
+function Test-WifiJoin {
+    if (-not ('Notch2.Wifi.Wlan' -as [type])) { return $false }
+    [bool][Notch2.Wifi.Wlan]::Description()
+}
+
+# nome -> scriptblock que devolve $true/$false
+$CAPABILITY_DETECTORS = [ordered]@{
+    avell         = { [bool]$HAS_AVELL }
+    gpu           = { [bool]$NVIDIA_SMI }
+    docker        = { Test-DockerInstalled }
+    bluetooth     = { Test-BluetoothRadio }
+    fps           = { Test-FpsPermission }
+    claudeDesktop = { Test-ClaudeDesktopInstalled }
+    taskbar       = { [bool]('Notch2.Taskbar.Bars' -as [type]) }
+    dock          = { [bool]('Notch2.Dock.Identity' -as [type]) }
+    appBar        = { [bool]('Notch2.Dock.AppBar' -as [type]) }
+    startup       = { [bool]('Notch2.Background.Startup' -as [type]) }
+    background    = { [bool]('Notch2.Background.Running' -as [type]) }
+    gameMode      = { [bool]$SCRIPTS -and [IO.File]::Exists((Join-Path $SCRIPTS 'modo-jogo.ps1')) }
+    wifiJoin      = { Test-WifiJoin }
+    perMonitorDpi = { [bool]$PER_MONITOR_DPI }
+    winKey        = { [bool]('Notch2.WinKey.Hook' -as [type]) }
+    tray          = { [bool]('Notch2.Tray.Registry' -as [type]) }
+}
+
+# Módulo (chave em português do config) -> capacidade de que ele depende; módulo sem entrada não depende de nada (modules.ps1)
+$MODULE_CAPABILITY = @{ desktop = 'claudeDesktop'; docker = 'docker' }
+
+$script:capsCache = @{}   # nome -> resultado já detectado
+
+# Resultado de um detector (detecta na primeira vez); $null = o detector deu erro. -Detectors troca os padrões (testes; sem cache)
+function Get-OneCapability([string]$name, [hashtable]$Detectors = @{}) {
+    $custom = $Detectors.Count -gt 0
+    if (-not $custom -and $script:capsCache.ContainsKey($name)) { return $script:capsCache[$name] }
+    $detector = if ($Detectors.ContainsKey($name)) { $Detectors[$name] } else { $CAPABILITY_DETECTORS[$name] }
+    $result = $null
+    try { $result = [bool](& $detector) } catch { Write-NotchLog "Capacidade ($name): $_" }
+    if (-not $custom) { $script:capsCache[$name] = $result }
+    $result
+}
+
+# Roda todos os detectores e devolve @{ nome = $true/$false } (só os que responderam)
+function Get-HostCapabilities([hashtable]$Detectors = @{}) {
+    $caps = [ordered]@{}
+    foreach ($name in $CAPABILITY_DETECTORS.Keys) {
+        $value = Get-OneCapability $name $Detectors
+        if ($null -ne $value) { $caps[$name] = $value }
+    }
+    $caps
+}
+
+# Esta capacidade existe? (sem resposta do detector = sim)
+function Test-Capability([string]$name) {
+    $value = Get-OneCapability $name
+    $null -eq $value -or $value
+}
 
 # Manda a mensagem capabilities (chamada no ready)
 function Send-Capabilities {
-    Send-ToUi @{ type = 'capabilities'; platform = 'windows'; shell = 'wpf-webview2'; hostVersion = $VERSION; caps = @{} }
+    Send-ToUi @{ type = 'capabilities'; platform = 'windows'; shell = 'wpf-webview2'; hostVersion = $VERSION; caps = (Get-HostCapabilities) }
 }

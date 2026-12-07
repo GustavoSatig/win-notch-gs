@@ -1,0 +1,210 @@
+﻿# Teste de capabilities.ps1 e modules.ps1 com detectores e funções falsos (só lê e simula: nada de timer, vigia ou arquivo de verdade)
+# Rodar: powershell -NoProfile -ExecutionPolicy Bypass -File notch2\host\testes\capacidades-modulos.test.ps1
+# Sai com código 0 se tudo passou
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$HOST_DIR = Split-Path $PSScriptRoot -Parent
+$script:failures = 0
+$script:calls = New-Object System.Collections.Generic.List[string]
+$script:sent = New-Object System.Collections.Generic.List[object]
+
+function Check([string]$name, $actual, $expected) {
+    $ok = ($actual -join ',') -ceq ($expected -join ',')
+    if ($ok) { Write-Host "ok    $name" } else { Write-Host "FALHA $name`n      esperado: $($expected -join ',')`n      veio:     $($actual -join ',')"; $script:failures++ }
+}
+function Take-Calls { $c = $script:calls.ToArray(); $script:calls.Clear(); $c }
+
+# ----- o que o notch2.ps1 daria de pronto (falsos) -----
+$VERSION = 'teste'
+$HAS_AVELL = $false; $NVIDIA_SMI = $null; $SCRIPTS = $null; $PER_MONITOR_DPI = $true
+$HEARTBEAT = Join-Path ([IO.Path]::GetTempPath()) 'notch-teste-vivo-inexistente'
+function Write-NotchLog($msg) { $script:calls.Add("log:$msg") }
+function Send-ToUi($obj) { $script:sent.Add($obj) }
+function New-FakeTimer([string]$name) {
+    $t = New-Object psobject -Property @{ Name = $name }
+    $t | Add-Member -MemberType ScriptMethod -Name Start -Value { $script:calls.Add("$($this.Name).Start") }
+    $t | Add-Member -MemberType ScriptMethod -Name Stop -Value { $script:calls.Add("$($this.Name).Stop") }
+    $t
+}
+$claudeTimer = New-FakeTimer 'claudeTimer'; $mediaTimer = New-FakeTimer 'mediaTimer'; $mediaSoon = New-FakeTimer 'mediaSoon'
+$agendaTimer = New-FakeTimer 'agendaTimer'; $agendaPoll = New-FakeTimer 'agendaPoll'; $appsTimer = New-FakeTimer 'appsTimer'
+$batteryTimer = New-FakeTimer 'batteryTimer'; $batteryPoll = New-FakeTimer 'batteryPoll'
+$script:stateWatch = New-Object psobject -Property @{ BeatOn = $true }
+foreach ($fn in 'Update-Claude', 'Start-DesktopQuestions', 'Stop-DesktopQuestions', 'Reset-MediaCache', 'Update-Media',
+    'Start-AgendaFetch', 'Start-BatteryRead', 'Stop-BluetoothWatch', 'Stop-DockerWatch', 'Send-DockerInstalled', 'Start-AgentsWatch', 'Stop-AgentsWatch',
+    'Start-UsageWatch', 'Stop-UsageWatch', 'Start-QueueDispatch', 'Stop-QueueDispatch') {
+    Set-Item -Path "function:script:$fn" -Value ([scriptblock]::Create("`$script:calls.Add('$fn')"))
+}
+
+. (Join-Path $HOST_DIR 'settings-extra.ps1')
+. (Join-Path $HOST_DIR 'capabilities.ps1')
+. (Join-Path $HOST_DIR 'modules.ps1')
+# vigias do Claude: o modules.ps1 define as de verdade; aqui entram as falsas por cima
+foreach ($fn in 'Start-ClaudeWatchers', 'Stop-ClaudeWatchers') { Set-Item -Path "function:script:$fn" -Value ([scriptblock]::Create("`$script:calls.Add('$fn')")) }
+
+# ----- capacidades -----
+$allFalse = @{}
+foreach ($k in $CAPABILITY_DETECTORS.Keys) { $allFalse[$k] = { $false } }
+$caps = Get-HostCapabilities -Detectors $allFalse
+Check 'capacidades: as 16 chaves existem' $caps.Count 16
+Check 'capacidades: winKey e tray têm detector' (@($caps.Keys | Where-Object { $_ -in 'winKey', 'tray' }).Count) 2
+Check 'capacidades: todas falsas com detectores falsos' (@($caps.Values | Where-Object { $_ }).Count) 0
+$mixed = $allFalse.Clone(); $mixed.avell = { $true }; $mixed.docker = { throw 'detector quebrado' }
+$caps = Get-HostCapabilities -Detectors $mixed
+Check 'capacidades: avell verdadeiro' $caps.avell $true
+Check 'capacidades: detector que dá erro fica de fora' $caps.Contains('docker') $false
+Check 'capacidades: o log registra o erro' (@(Take-Calls | Where-Object { $_ -like 'log:Capacidade (docker)*' }).Count) 1
+$real = Get-HostCapabilities
+Check 'capacidades reais: winKey e tray sem os tipos compilados = falso' @($real.winKey, $real.tray) @($false, $false)
+$mixed2 = $allFalse.Clone(); $mixed2.winKey = { $true }; $mixed2.tray = { $true }
+$caps2 = Get-HostCapabilities -Detectors $mixed2
+Check 'capacidades: winKey e tray verdadeiros com detectores falsos' @($caps2.winKey, $caps2.tray) @($true, $true)
+Check 'capacidades reais: nenhuma explode com os globais vazios' ($real.Count -ge 1) $true
+Check 'capacidades reais: perMonitorDpi acompanha o global' $real.perMonitorDpi $true
+Check 'capacidades reais: avell falso sem $HAS_AVELL' $real.avell $false
+$script:capsCache = @{}
+$script:sent.Clear()
+Send-Capabilities
+$msg = $script:sent[0]
+Check 'mensagem capabilities: tipo' $msg.type 'capabilities'
+Check 'mensagem capabilities: plataforma e shell' @($msg.platform, $msg.shell, $msg.hostVersion) @('windows', 'wpf-webview2', 'teste')
+Check 'mensagem capabilities: só booleanos' (@($msg.caps.Values | Where-Object { $_ -isnot [bool] }).Count) 0
+
+# ----- módulo ligado = ajuste ligado E capacidade existente -----
+$script:notchSettings = $null
+Check 'módulo: sem ajustes lidos vale ligado' (Test-ModuleOn 'claude') $true
+$script:notchSettings = [ordered]@{ modulos = ConvertTo-ModuleSettings $null }
+Check 'módulo: tudo ligado por padrão (claude)' (Test-ModuleOn 'claude') $true
+$script:capsCache = @{ docker = $false; claudeDesktop = $true }
+Check 'módulo: docker ligado mas sem docker.exe = desligado' (Test-ModuleOn 'docker') $false
+Check 'módulo: desktop com o app instalado = ligado' (Test-ModuleOn 'desktop') $true
+$script:capsCache = @{ docker = $true; claudeDesktop = $false }
+Check 'módulo: docker com docker.exe = ligado' (Test-ModuleOn 'docker') $true
+Check 'módulo: desktop sem o app = desligado' (Test-ModuleOn 'desktop') $false
+$script:notchSettings.modulos.docker = $false
+Check 'módulo: docker desligado nos Ajustes mesmo com docker.exe' (Test-ModuleOn 'docker') $false
+$script:notchSettings.modulos.midia = $false
+Check 'mensagem: media é bloqueada com midia desligado' (Test-ModuleBlocked 'media') $true
+Check 'mensagem: appIcons nunca é bloqueada (o dock usa)' (Test-ModuleBlocked 'appIcons') $false
+Check 'mensagem: claudeHealth nunca é bloqueada' (Test-ModuleBlocked 'claudeHealth') $false
+Check 'mensagem: dockerWatch bloqueada com docker desligado' (Test-ModuleBlocked 'dockerWatch') $true
+Check 'mensagem: queueAdd liberada com fila ligada' (Test-ModuleBlocked 'queueAdd') $false
+$script:notchSettings.modulos.midia = $true; $script:notchSettings.modulos.docker = $true
+
+# ----- Sync-NotchModules -----
+$script:capsCache = @{ docker = $true; claudeDesktop = $true }
+[void](Take-Calls)
+Sync-NotchModules
+Check 'sync: antes da janela carregar não faz nada' (Take-Calls) @()
+$script:modulesReady = $true
+Sync-NotchModules
+$first = Take-Calls
+Check 'sync: tudo ligado e interface ainda não pronta liga timers e vigias (o claudeTimer é do Loaded)' (($first -contains 'Start-ClaudeWatchers') -and ($first -contains 'mediaTimer.Start') -and ($first -notcontains 'claudeTimer.Start')) $true
+Check 'sync: nada de Stop com tudo ligado' (@($first | Where-Object { $_ -like '*Stop*' }).Count) 0
+Check 'sync: sem ready não liga as leituras da interface' (@($first | Where-Object { $_ -in 'Start-UsageWatch', 'Start-AgentsWatch', 'Start-DesktopQuestions' }).Count) 0
+Sync-NotchModules
+Check 'sync: sem mudança não faz nada' (Take-Calls) @()
+$script:uiReady = $true
+Sync-NotchModules -Force
+$forced = Take-Calls
+Check 'sync -Force no ready: liga uso, agentes e desktop' (@($forced | Where-Object { $_ -in 'Start-UsageWatch', 'Start-AgentsWatch', 'Start-DesktopQuestions' }).Count) 3
+
+$script:notchSettings.modulos.docker = $false
+Sync-NotchModules
+Check 'sync: desligar docker para o vigia e avisa a interface' (Take-Calls) @('Stop-DockerWatch', 'Send-DockerInstalled')
+$script:notchSettings.modulos.docker = $true
+Sync-NotchModules
+Check 'sync: ligar docker de novo só reenvia dockerInstalled' (Take-Calls) @('Send-DockerInstalled')
+
+$script:sent.Clear()
+$script:notchSettings.modulos.claude = $false
+Sync-NotchModules
+$claudeOff = Take-Calls
+Check 'sync: desligar claude para só os vigias' $claudeOff @('Stop-ClaudeWatchers')
+Check 'sync: desligar claude NÃO para o claudeTimer (ele também chama Update-Usage e Update-QueueDispatch)' (@($claudeOff | Where-Object { $_ -like 'claudeTimer.*' }).Count) 0
+Check 'sync: desligar claude para o batimento do hook' $script:stateWatch.BeatOn $false
+Check 'sync: desligar claude manda sessões vazias' (@($script:sent | Where-Object { $_.type -eq 'claude' -and @($_.sessions).Count -eq 0 }).Count) 1
+$script:notchSettings.modulos.claude = $true
+Sync-NotchModules
+Check 'sync: ligar claude volta a ler sem mexer no claudeTimer' (Take-Calls) @('Start-ClaudeWatchers', 'Update-Claude')
+Check 'sync: ligar claude volta o batimento' $script:stateWatch.BeatOn $true
+
+foreach ($k in 'midia', 'agenda', 'apps', 'acessorios', 'agentes', 'uso', 'fila', 'desktop') { $script:notchSettings.modulos[$k] = $false }
+Sync-NotchModules
+$off = Take-Calls
+$wantedStops = 'mediaTimer.Stop', 'mediaSoon.Stop', 'agendaTimer.Stop', 'agendaPoll.Stop', 'appsTimer.Stop', 'batteryTimer.Stop', 'batteryPoll.Stop', 'Stop-BluetoothWatch', 'Stop-AgentsWatch', 'Stop-UsageWatch', 'Stop-QueueDispatch', 'Stop-DesktopQuestions'
+foreach ($w in $wantedStops) { Check "sync: tudo desligado chama $w" ($off -contains $w) $true }
+Check 'sync: desligar não liga nada' (@($off | Where-Object { $_ -like '*Start*' }).Count) 0
+
+# ----- uso desligado bloqueia a leitura do cache (usage.ps1: funções reais, tipos falsos) -----
+function Get-HostFunctionText([string]$file, [string[]]$names) {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $HOST_DIR $file), [ref]$null, [ref]$null)
+    $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $names -contains $n.Name }, $true) | ForEach-Object { $_.Extent.Text }
+}
+Add-Type -TypeDefinition @'
+namespace Notch2 {
+    public static class ClaudeUsageCache { public static int Calls; public static string LastError; public static long LastFetchedAtMs; public static string Read(string path) { Calls++; return null; } }
+    public static class ClaudeUsageDesktop { public static int Calls; public static string LastError; public static long LastSampleAtMs; public static string Read(string dir, string cache) { Calls++; return null; } }
+}
+'@
+foreach ($text in (Get-HostFunctionText 'usage.ps1' @('Test-UsageModuleOn', 'Read-UsageCache', 'Read-UsageDesktop'))) { . ([scriptblock]::Create($text)) }
+$script:usageCacheOk = $true; $CLAUDE_JSON = 'x'; $CLAUDE_DATA_DIR = 'x'
+$script:capsCache = @{ docker = $true; claudeDesktop = $true }
+$script:notchSettings = [ordered]@{ modulos = ConvertTo-ModuleSettings $null }
+[void](Read-UsageCache); [void](Read-UsageDesktop $null)
+Check 'uso ligado: lê o cache do Claude Code e o histórico do Desktop' @([Notch2.ClaudeUsageCache]::Calls, [Notch2.ClaudeUsageDesktop]::Calls) @(1, 1)
+$script:notchSettings.modulos.uso = $false
+Check 'uso desligado: Test-UsageModuleOn acompanha Test-ModuleOn' (Test-UsageModuleOn) $false
+[void](Read-UsageCache); [void](Read-UsageDesktop $null)
+Check 'uso desligado: o cache e o histórico não são lidos (contadores não sobem)' @([Notch2.ClaudeUsageCache]::Calls, [Notch2.ClaudeUsageDesktop]::Calls) @(1, 1)
+$script:notchSettings.modulos.uso = $true
+
+# ----- fila: precisa dos módulos fila e claude (queue-dispatch.ps1) -----
+foreach ($text in (Get-HostFunctionText 'queue-dispatch.ps1' @('Update-QueueDispatch'))) { . ([scriptblock]::Create($text)) }
+function Get-QueueSessionIds { $script:calls.Add('Get-QueueSessionIds'); @{} }
+[void](Take-Calls)
+$script:notchSettings.modulos.claude = $false
+Update-QueueDispatch
+Check 'fila: com o claude desligado o despacho sai antes de ler as sessões' (Take-Calls) @()
+$script:notchSettings.modulos.claude = $true; $script:notchSettings.modulos.fila = $false
+Update-QueueDispatch
+Check 'fila: com a fila desligada o despacho sai antes de ler as sessões' (Take-Calls) @()
+$script:notchSettings.modulos.fila = $true
+
+# ----- tecla Win com o módulo Apps desligado (D4): winkey.ps1 + Decider de verdade (compilado só em memória, sem gancho) -----
+foreach ($text in (Get-HostFunctionText 'winkey.ps1' @('Get-WinKeyWant'))) { . ([scriptblock]::Create($text)) }
+$script:uiReady = $true; $script:gameOn = $false; $script:fullscreen = $false
+$script:notchSettings.teclaWin = @{ ligado = $true; pesquisar = $true; avisos = $true; controles = $true; bandeja = $true; pausarAnticheat = $false }
+Check 'winkey: tudo ligado = ativa' (Get-WinKeyWant).state 'on'
+$script:notchSettings.modulos.apps = $false
+Check 'winkey: apps desligado mas com Win+N e Win+A ligados = ainda ativa' (Get-WinKeyWant).state 'on'
+$script:notchSettings.teclaWin.avisos = $false; $script:notchSettings.teclaWin.controles = $false
+Check 'winkey: apps desligado e sem Win+N nem Win+A = captura desligada (Win é do Windows)' (Get-WinKeyWant).state 'off'
+$script:notchSettings.modulos.apps = $true
+Check 'winkey: apps ligado de novo = ativa' (Get-WinKeyWant).state 'on'
+Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $HOST_DIR 'winkey.cs')))
+function Press-Win($decider, [int]$withKey) {
+    $t = [uint32]1000
+    [void]$decider.OnKey(0x5B, $false, $false, 0, $t, $false, $false, $false, $false)
+    if ($withKey) {
+        [void]$decider.OnKey($withKey, $false, $false, 0, $t + 10, $false, $false, $false, $false)
+        [void]$decider.OnKey($withKey, $true, $false, 0, $t + 20, $false, $false, $false, $false)
+    }
+    $decider.OnKey(0x5B, $true, $false, 0, $t + 30, $false, $false, $false, $false)
+}
+$d = New-Object Notch2.WinKey.Decider
+$d.MapS = $true; $d.MapN = $true; $d.MapA = $true; $d.MapB = $true
+Check 'decider: Win sozinha abre Apps (MapWin padrão)' (Press-Win $d 0).Action 1
+$d.MapWin = $false; $d.MapS = $false; $d.MapB = $false
+$r = Press-Win $d 0
+Check 'decider: sem MapWin a Win sozinha passa para o Windows' @($r.Action, $r.Swallow) @(0, $false)
+$r = Press-Win $d 0x53
+Check 'decider: sem MapS o Win+S passa para o Windows' @($r.Action, $r.Swallow) @(0, $false)
+$r = Press-Win $d 0x42
+Check 'decider: sem MapB o Win+B passa para o Windows' @($r.Action, $r.Swallow) @(0, $false)
+Check 'decider: Win+N segue no notch com o módulo Apps desligado' (Press-Win $d 0x4E).Action 2
+Check 'decider: Win+A segue no notch com o módulo Apps desligado' (Press-Win $d 0x41).Action 3
+
+Write-Host ''
+if ($script:failures) { Write-Host "$($script:failures) FALHA(S)" -ForegroundColor Red; exit 1 }
+Write-Host 'tudo ok' -ForegroundColor Green

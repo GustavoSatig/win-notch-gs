@@ -31,6 +31,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { Slider } from './slider'
+import { useCan } from '../hooks/use-capabilities'
 import { AccessoryRow } from './accessories'
 import type { Accessory } from '../lib/accessories'
 import { usageColor, type AvellMode, type DeviceControls, type KeyboardState, type LaunchTarget, type PowerMode, type RadioKind, type SystemStats } from '../lib/device'
@@ -85,6 +86,10 @@ interface ControlsCardProps {
 
 function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth }: ControlsCardProps) {
   const c = controls
+  const canBluetooth = useCan('bluetooth')
+  const canGame = useCan('gameMode')
+  const canAvell = useCan('avell')
+  const hasAvell = Boolean(c?.avell) && canAvell
   const volume = c?.volume ?? null
   const VolumeIcon = c?.muted ? VolumeX : volume !== null && volume < 50 ? Volume1 : Volume2
 
@@ -116,7 +121,7 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className={`grid gap-2 ${canBluetooth && canGame ? 'grid-cols-3' : canBluetooth || canGame ? 'grid-cols-2' : 'grid-cols-1'}`}>
         <div className="relative grid min-w-0">
           <Tile
             on={Boolean(c?.wifi.on)}
@@ -132,40 +137,44 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
             <ChevronRight size={16} />
           </SplitButton>
         </div>
-        <div className="relative grid min-w-0">
-          <Tile
-            on={Boolean(c?.bluetooth.on)}
-            disabled={!c?.bluetooth.available}
-            icon={c?.bluetooth.on ? <Bluetooth size={16} /> : <BluetoothOff size={16} />}
-            label="Bluetooth"
-            detail={c?.bluetooth.on ? 'Ligado' : 'Desligado'}
-            onClick={() => c && actions.radio('bluetooth', !c.bluetooth.on)}
-            className="pr-7"
-          />
-          {/* Metade direita: abre a tela "Bluetooth" (aparelhos pareados, bateria, conectar fone) */}
-          <SplitButton title="Bluetooth: aparelhos pareados e bateria" on={Boolean(c?.bluetooth.on)} onClick={onOpenBluetooth}>
-            <ChevronRight size={16} />
-          </SplitButton>
-        </div>
-        <div className="relative grid min-w-0">
-          <Tile
-            on={Boolean(c?.gameMode.on)}
-            disabled={!c || c.gameMode.busy}
-            busy={c?.gameMode.busy}
-            icon={<Gamepad2 size={16} />}
-            label="Modo Jogo"
-            detail={c?.gameMode.busy ? 'Trocando…' : c?.gameMode.on ? 'Ativo' : 'Desligado'}
-            onClick={() => c && actions.gameMode(!c.gameMode.on)}
-            className="pr-7"
-          />
-          {/* Metade direita: abre a config do Modo Jogo */}
-          <SplitButton title="Configurar o Modo Jogo" on={Boolean(c?.gameMode.on)} onClick={onConfigureGame}>
-            <Settings2 size={15} />
-          </SplitButton>
-        </div>
+        {canBluetooth && (
+          <div className="relative grid min-w-0">
+            <Tile
+              on={Boolean(c?.bluetooth.on)}
+              disabled={!c?.bluetooth.available}
+              icon={c?.bluetooth.on ? <Bluetooth size={16} /> : <BluetoothOff size={16} />}
+              label="Bluetooth"
+              detail={c?.bluetooth.on ? 'Ligado' : 'Desligado'}
+              onClick={() => c && actions.radio('bluetooth', !c.bluetooth.on)}
+              className="pr-7"
+            />
+            {/* Metade direita: abre a tela "Bluetooth" (aparelhos pareados, bateria, conectar fone) */}
+            <SplitButton title="Bluetooth: aparelhos pareados e bateria" on={Boolean(c?.bluetooth.on)} onClick={onOpenBluetooth}>
+              <ChevronRight size={16} />
+            </SplitButton>
+          </div>
+        )}
+        {canGame && (
+          <div className="relative grid min-w-0">
+            <Tile
+              on={Boolean(c?.gameMode.on)}
+              disabled={!c || c.gameMode.busy}
+              busy={c?.gameMode.busy}
+              icon={<Gamepad2 size={16} />}
+              label="Modo Jogo"
+              detail={c?.gameMode.busy ? 'Trocando…' : c?.gameMode.on ? 'Ativo' : 'Desligado'}
+              onClick={() => c && actions.gameMode(!c.gameMode.on)}
+              className="pr-7"
+            />
+            {/* Metade direita: abre a config do Modo Jogo */}
+            <SplitButton title="Configurar o Modo Jogo" on={Boolean(c?.gameMode.on)} onClick={onConfigureGame}>
+              <Settings2 size={15} />
+            </SplitButton>
+          </div>
+        )}
       </div>
 
-      {c && !c.avell ? (
+      {c && !hasAvell ? (
         <Segmented label="Energia" options={POWER} value={c.powerMode} busy={false} disabled={c.powerMode === null} onPick={actions.powerMode} />
       ) : (
         <Segmented
@@ -311,8 +320,11 @@ interface SystemCardProps {
 function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeyboard, onOpenBackground, onOpenDocker }: SystemCardProps) {
   const s = system
   const gpu = s?.gpu
-  const showGpu = s?.hasGpu !== false
-  const shortcuts = hasAvell ? SHORTCUTS : SHORTCUTS.filter((x) => x.target !== 'avell')
+  const canGpu = useCan('gpu')
+  const canAvell = useCan('avell')
+  const canBackground = useCan('background')
+  const showGpu = s?.hasGpu !== false && canGpu
+  const shortcuts = hasAvell && canAvell ? SHORTCUTS : SHORTCUTS.filter((x) => x.target !== 'avell')
   const bat = s?.battery
   const BatIcon = bat?.charging ? BatteryCharging : bat?.plugged ? Plug : Battery
 
@@ -351,7 +363,7 @@ function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeybo
         {shortcuts.map((sc) => (
           <Fragment key={sc.target}>
             {/* Ao lado do Gerenciador de Tarefas: abre a tela "Segundo plano" (inicialização e apps rodando) */}
-            {sc.target === 'taskmgr' && (
+            {sc.target === 'taskmgr' && canBackground && (
               <button
                 type="button"
                 title="Segundo plano: o que abre com o Windows e o que está rodando"

@@ -72,16 +72,16 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'usage.levels': { page: 'usage', label: 'Níveis de aviso do uso', keywords: '50 75 90 95 porcentagem' },
   'usage.readings': { page: 'usage', label: 'Leituras do uso', keywords: 'janela 5 h semana sessao limite desktop cache' },
 
-  'modules.claude': { page: 'modules', label: 'Módulo Claude', keywords: 'ligar desligar', soon: true },
-  'modules.claudeDesktop': { page: 'modules', label: 'Módulo Claude Desktop', keywords: 'ligar desligar', soon: true },
-  'modules.media': { page: 'modules', label: 'Módulo Mídia', keywords: 'musica ligar desligar', soon: true },
-  'modules.agenda': { page: 'modules', label: 'Módulo Agenda', keywords: 'calendario ligar desligar', soon: true },
-  'modules.apps': { page: 'modules', label: 'Módulo Apps', keywords: 'ligar desligar', soon: true },
-  'modules.accessories': { page: 'modules', label: 'Módulo Acessórios', keywords: 'bluetooth bateria ligar desligar', soon: true },
-  'modules.docker': { page: 'modules', label: 'Módulo Docker', keywords: 'containers ligar desligar', soon: true },
-  'modules.agents': { page: 'modules', label: 'Módulo Agentes', keywords: 'subagentes ligar desligar', soon: true },
-  'modules.usage': { page: 'modules', label: 'Módulo Uso da IA', keywords: 'limite ligar desligar', soon: true },
-  'modules.queue': { page: 'modules', label: 'Módulo Fila', keywords: 'prompts ligar desligar', soon: true },
+  'modules.claude': { page: 'modules', label: 'Módulo Claude', keywords: 'ligar desligar' },
+  'modules.claudeDesktop': { page: 'modules', label: 'Módulo Claude Desktop', keywords: 'ligar desligar' },
+  'modules.media': { page: 'modules', label: 'Módulo Mídia', keywords: 'musica ligar desligar' },
+  'modules.agenda': { page: 'modules', label: 'Módulo Agenda', keywords: 'calendario ligar desligar' },
+  'modules.apps': { page: 'modules', label: 'Módulo Apps', keywords: 'ligar desligar' },
+  'modules.accessories': { page: 'modules', label: 'Módulo Acessórios', keywords: 'bluetooth bateria ligar desligar' },
+  'modules.docker': { page: 'modules', label: 'Módulo Docker', keywords: 'containers ligar desligar' },
+  'modules.agents': { page: 'modules', label: 'Módulo Agentes', keywords: 'subagentes ligar desligar' },
+  'modules.usage': { page: 'modules', label: 'Módulo Uso da IA', keywords: 'limite ligar desligar' },
+  'modules.queue': { page: 'modules', label: 'Módulo Fila', keywords: 'prompts ligar desligar' },
 
   'about.version': { page: 'about', label: 'Versão do notch', keywords: 'commit webview build' },
   'about.update': { page: 'about', label: 'Atualizar o notch', keywords: 'recompilar puxar github git pull' },
@@ -110,13 +110,14 @@ export interface SearchResult {
 }
 
 // Cada palavra digitada tem que aparecer no rótulo, na página ou nas palavras-chave; rótulo antes de palavra-chave
-export function searchSettings(query: string): SearchResult {
+// hidden: páginas que não existem nesta máquina (ex.: Teclado sem a captura da tecla Win); as linhas delas não entram
+export function searchSettings(query: string, hidden: SettingsPage[] = []): SearchResult {
   const tokens = normalize(query).split(/\s+/).filter(Boolean)
   if (!tokens.length) return { entries: [], hints: [] }
 
   const ranked: { entry: SettingEntry; score: number; order: number }[] = []
   SETTINGS_INDEX.forEach((entry, order) => {
-    if (entry.soon) return
+    if (entry.soon || hidden.includes(entry.page)) return
     const label = normalize(entry.label)
     const page = normalize(pageLabel(entry.page))
     let score = 0
@@ -136,4 +137,4 @@ export function searchSettings(query: string): SearchResult {
 }
 
 /** Primeiro resultado da busca (o que o Enter abre) */
-export const firstResult = (query: string): SettingEntry | undefined => searchSettings(query).entries[0]
+export const firstResult = (query: string, hidden: SettingsPage[] = []): SettingEntry | undefined => searchSettings(query, hidden).entries[0]

@@ -1,6 +1,9 @@
+import { useContext } from 'react'
 import { Clock, Cpu, Gauge, Hourglass, ListOrdered, Music, Smile, Timer, Workflow } from 'lucide-react'
 import { OptionRow } from './option-row'
 import type { SettingsPageProps } from './settings-parts'
+import { useCan } from '../hooks/use-capabilities'
+import { ModulesContext } from '../hooks/use-modules'
 import type { ClosedItems } from '../lib/settings'
 
 const CLOSED: { id: keyof ClosedItems; label: string; detail: string; icon: typeof Smile }[] = [
@@ -18,6 +21,10 @@ const CLOSED: { id: keyof ClosedItems; label: string; detail: string; icon: type
 
 // Ajustes › Fechado: o que o notch fechado mostra
 export function SettingsClosed({ settings, onChange }: SettingsPageProps) {
+  const modules = useContext(ModulesContext)
+  const canFps = useCan('fps') // sem permissão para os eventos do Windows não há FPS
+  // itens que dependem de um módulo desligado ou de uma capacidade ausente: aparecem desligados e travados
+  const unavailable: Partial<Record<keyof ClosedItems, boolean>> = { fps: !canFps, media: !modules.media, queue: !modules.queue, usage: !modules.usage, agents: !modules.agents }
   const toggle = (id: keyof ClosedItems) => onChange({ ...settings, closed: { ...settings.closed, [id]: !settings.closed[id] } })
 
   return (
@@ -32,8 +39,8 @@ export function SettingsClosed({ settings, onChange }: SettingsPageProps) {
             label={label}
             detail={detail}
             settingId={`closed.${id}`}
-            on={settings.closed[id]}
-            disabled={id === 'seconds' && !settings.closed.time}
+            on={settings.closed[id] && !unavailable[id]}
+            disabled={Boolean(unavailable[id]) || (id === 'seconds' && !settings.closed.time)}
             onToggle={() => toggle(id)}
           />
         ))}

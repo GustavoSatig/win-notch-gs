@@ -6,6 +6,7 @@ import { TrayGrid } from './tray-grid'
 import { searchApps, type StartApp } from '../lib/apps'
 import type { AppsState } from '../hooks/use-apps'
 import { useTray } from '../hooks/use-tray'
+import { useCan } from '../hooks/use-capabilities'
 
 interface AppsTabProps {
   state: AppsState
@@ -28,6 +29,9 @@ interface AppsTabProps {
 // Aba Apps: busca nos apps do Menu Iniciar (Enter abre), fixados e janelas abertas (clique traz para frente)
 export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onNote, focusRequest, keyboardHint }: AppsTabProps) {
   const { apps, pinned, windows, icons, actions } = state
+  const canTaskbar = useCan('taskbar') // o menu Windows usa os atalhos da barra do Windows
+  const canTray = useCan('tray') // sem a bandeja a aba Segundo plano não existe
+  const paneShown = canTray ? pane : 'windows'
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -38,7 +42,7 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
   const pinnedIds = useMemo(() => new Set(pinned.map((p) => p.id)), [pinned])
   const searching = query.trim().length > 0
   // O host só lê a bandeja enquanto a lista está à mostra (aba Segundo plano e sem busca)
-  const tray = useTray(pane === 'tray' && !searching)
+  const tray = useTray(paneShown === 'tray' && !searching)
 
   // Lê as janelas só com a aba aberta
   useEffect(() => {
@@ -137,7 +141,7 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
             </button>
           )}
         </label>
-        <WindowsMenu onDone={onDone} />
+        {canTaskbar && <WindowsMenu onDone={onDone} />}
       </div>
       {keyboardHint && <p className="-mt-1 shrink-0 px-3 text-[11px] text-white/40">Enter abre · ↑↓ escolhe · Esc fecha · Ctrl+Esc abre o Iniciar do Windows</p>}
 
@@ -210,14 +214,16 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
 
           <section className="card flex min-h-0 min-w-0 flex-col py-3">
             <div className="mb-1 flex shrink-0 items-center gap-0.5" role="tablist">
-              <PaneTab on={pane === 'windows'} onClick={() => onPane?.('windows')} count={windows.length}>
+              <PaneTab on={paneShown === 'windows'} onClick={() => onPane?.('windows')} count={windows.length}>
                 Janelas abertas
               </PaneTab>
-              <PaneTab on={pane === 'tray'} onClick={() => onPane?.('tray')} count={pane === 'tray' ? tray.items?.length : undefined}>
-                Segundo plano
-              </PaneTab>
+              {canTray && (
+                <PaneTab on={paneShown === 'tray'} onClick={() => onPane?.('tray')} count={paneShown === 'tray' ? tray.items?.length : undefined}>
+                  Segundo plano
+                </PaneTab>
+              )}
             </div>
-            {pane === 'tray' ? (
+            {paneShown === 'tray' ? (
               tray.items && tray.items.length > 0 ? (
                 <TrayGrid items={tray.items} icons={icons} actions={tray.actions} onNote={onNote ?? onDone} onDone={onDone} />
               ) : (

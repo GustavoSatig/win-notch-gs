@@ -11,6 +11,8 @@ import type { DockSettings } from '../lib/settings'
 import type { TaskbarKey } from '../lib/taskbar'
 import { useClock } from '../hooks/use-clock'
 import type { DockApi } from '../hooks/use-dock'
+import { useCan } from '../hooks/use-capabilities'
+import { useModule } from '../hooks/use-modules'
 
 const NEKO_WAKE_MS = 300 // parar o mouse na zona do Neko abre o painel
 
@@ -52,6 +54,8 @@ export type DockPart = 'apps' | 'device' | 'notices'
 export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onAppMenu, onTrayMenu, trayOpen, unread }: DockBarProps) {
   const { apps, foreground, status, actions } = dock
   const icons = useAppIcons()
+  const appsOn = useModule('apps') // sem o módulo Apps o ⊞ abre o Iniciar do Windows
+  const canTray = useCan('tray')
   const contentRef = useRef<HTMLDivElement>(null)
   const middleRef = useRef<HTMLDivElement>(null)
   const noticeRef = useRef<HTMLDivElement>(null)
@@ -126,7 +130,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
           <div ref={noticeRef} className="flex shrink-0">
             {notice?.(noticeMax)}
           </div>
-          <DockButton label="Apps: buscar e fixados" onClick={() => onOpenPart('apps')}>
+          <DockButton label={appsOn ? 'Apps: buscar e fixados' : 'Iniciar do Windows'} onClick={() => (appsOn ? onOpenPart('apps') : pressKey('start'))}>
             <Grid2x2 size={15} />
           </DockButton>
           {list.length > 0 && <Separator />}
@@ -153,17 +157,19 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
             <ClosedChips {...chips} docked />
           </div>
           <div className="flex items-center gap-0.5">
-            <DockButton
-              label="Segundo plano"
-              active={trayOpen}
-              onClick={(event) => {
-                const r = event.currentTarget.getBoundingClientRect()
-                onTrayMenu(r.x + r.width / 2)
-              }}
-              width={22}
-            >
-              <ChevronUp size={14} />
-            </DockButton>
+            {canTray && (
+              <DockButton
+                label="Segundo plano"
+                active={trayOpen}
+                onClick={(event) => {
+                  const r = event.currentTarget.getBoundingClientRect()
+                  onTrayMenu(r.x + r.width / 2)
+                }}
+                width={22}
+              >
+                <ChevronUp size={14} />
+              </DockButton>
+            )}
             {options.status && status && <DockStatusIcons status={status} onClick={() => onOpenPart('device')} />}
           </div>
           {chips.items.time && <DockClock seconds={chips.items.seconds} date={options.date} />}

@@ -41,6 +41,8 @@ namespace Notch2 {
         private readonly Action onChange;
         private readonly string gameFlag, heartbeat;
         private int ticks;
+        /// <summary>Falso = não grava o batimento (módulo Claude desligado: o hook volta a perguntar no terminal)</summary>
+        public volatile bool BeatOn = true;
         public bool Fullscreen { get; private set; }
         public bool GameOn { get; private set; }
         /// <summary>Muda quando um monitor entra/sai, a resolução muda ou a tela principal troca</summary>
@@ -60,7 +62,7 @@ namespace Notch2 {
         private volatile bool stopped;
         private void Beat() { if (stopped) return; try { File.WriteAllText(heartbeat, DateTime.Now.ToString("o")); } catch { } }
         private void Tick() {
-            if (++ticks % 5 == 0) Beat();
+            if (++ticks % 5 == 0 && BeatOn) Beat();
             int s;
             // 2 = app em tela cheia, 3 = jogo Direct3D em tela cheia exclusiva, 4 = modo apresentação
             bool fs = SHQueryUserNotificationState(out s) == 0 && (s == 2 || s == 3 || s == 4);

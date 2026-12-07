@@ -2,6 +2,8 @@ import { AppWindow, Bell, Gauge, Keyboard, Shield, SlidersHorizontal } from 'luc
 import { DescribedOption, type SettingsPageProps } from './settings-parts'
 import { Switch } from './option-row'
 import { useWinKey } from '../hooks/use-win-key'
+import { useCan } from '../hooks/use-capabilities'
+import { useModule } from '../hooks/use-modules'
 import type { WinKeySettings } from '../lib/settings'
 import type { WinKeyReason } from '../lib/winkey'
 
@@ -16,6 +18,8 @@ const PAUSE_REASON: Record<WinKeyReason, string> = {
 export function SettingsKeys({ settings, onChange }: SettingsPageProps) {
   const { winKey } = settings
   const info = useWinKey()
+  const canTray = useCan('tray') // Win+B abre o Segundo plano (bandeja)
+  const appsOn = useModule('apps') // sem o módulo Apps: a Win, Win+S e Win+B são do Windows
   const setKey = (patch: Partial<WinKeySettings>) => onChange({ ...settings, winKey: { ...winKey, ...patch } })
 
   // Estado em palavras: o host só liga a captura quando dá (jogo, tela cheia e anti-cheat pausam; sem a interface, a Win volta ao Windows)
@@ -65,14 +69,22 @@ export function SettingsKeys({ settings, onChange }: SettingsPageProps) {
             <Switch on={winKey.enabled} />
           </button>
         </div>
-        <p className="px-1.5 text-[11px] leading-snug text-white/50">Win+L, Win+D, Win+E, Win+V e os outros continuam do Windows. Ctrl+Esc abre o Iniciar do Windows.</p>
+        <p className="px-1.5 text-[11px] leading-snug text-white/50">
+          {appsOn
+            ? 'Win+L, Win+D, Win+E, Win+V e os outros continuam do Windows. Ctrl+Esc abre o Iniciar do Windows.'
+            : 'Módulo Apps desligado: a Win, Win+S e Win+B abrem o Windows; Win+N e Win+A seguem no notch.'}
+        </p>
       </section>
 
       <section className="card flex min-h-0 min-w-0 flex-col justify-between py-2.5">
-        <DescribedOption icon={<AppWindow size={15} />} label="Win+S → Apps" detail="Busca de apps; a Win sozinha também." settingId="keys.search" on={winKey.search} onToggle={() => setKey({ search: !winKey.search })} />
+        {appsOn && (
+          <DescribedOption icon={<AppWindow size={15} />} label="Win+S → Apps" detail="Busca de apps; a Win sozinha também." settingId="keys.search" on={winKey.search} onToggle={() => setKey({ search: !winKey.search })} />
+        )}
         <DescribedOption icon={<Bell size={15} />} label="Win+N → Avisos" detail="Abre os avisos do notch." settingId="keys.notices" on={winKey.notices} onToggle={() => setKey({ notices: !winKey.notices })} />
         <DescribedOption icon={<SlidersHorizontal size={15} />} label="Win+A → aba Note" detail="Controles: som, brilho e rede." settingId="keys.quick" on={winKey.quick} onToggle={() => setKey({ quick: !winKey.quick })} />
-        <DescribedOption icon={<Gauge size={15} />} label="Win+B → Segundo plano" detail="Ícones da bandeja do Windows." settingId="keys.tray" on={winKey.tray} onToggle={() => setKey({ tray: !winKey.tray })} />
+        {appsOn && canTray && (
+          <DescribedOption icon={<Gauge size={15} />} label="Win+B → Segundo plano" detail="Ícones da bandeja do Windows." settingId="keys.tray" on={winKey.tray} onToggle={() => setKey({ tray: !winKey.tray })} />
+        )}
         <DescribedOption
           icon={<Shield size={15} />}
           label="Pausar com anti-cheat aberto"

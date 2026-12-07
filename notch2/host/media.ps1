@@ -94,7 +94,7 @@ function Get-IconKey($processName) {
 function Reset-MediaCache { $script:imageCache.Clear(); $script:mediaSignature = '' }
 
 function Update-Media {
-    if (-not $script:mediaManager) { return }
+    if (-not $script:mediaManager -or -not (Test-ModuleOn 'midia')) { return }
     try {
         $list = @()
         $script:mediaSessions = @{}

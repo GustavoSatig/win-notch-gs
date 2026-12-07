@@ -1,3 +1,4 @@
+import { useCan } from '../hooks/use-capabilities'
 import { Gamepad2, LocateFixed, MonitorUp, PanelBottom, Power, Settings2, SlidersHorizontal, Timer, type LucideIcon } from 'lucide-react'
 
 interface QuickMenuProps {
@@ -21,9 +22,10 @@ interface QuickMenuProps {
 // Menu do botão direito: atalhos rápidos; fechar o notch fica aqui e em Ajustes › Sobre
 export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onNote, onSettings, onFocus, onQuit, onCenter, onBar, screen }: QuickMenuProps) {
   const compact = Boolean(screen)
+  const canGame = useCan('gameMode') // o Modo Jogo usa scripts do Windows
   return (
     <div className="flex h-full items-center justify-center gap-1.5 px-3">
-      <Item icon={Gamepad2} label={game ? 'Modo Jogo ligado' : 'Modo Jogo'} onClick={onGame} className={game ? 'bg-emerald-400/20 text-emerald-300 hover:bg-emerald-400/30' : ''} />
+      {canGame && <Item icon={Gamepad2} label={game ? 'Modo Jogo ligado' : 'Modo Jogo'} onClick={onGame} className={game ? 'bg-emerald-400/20 text-emerald-300 hover:bg-emerald-400/30' : ''} />}
       <Item icon={SlidersHorizontal} label="Note" onClick={onNote} />
       <Item icon={Settings2} label="Ajustes" onClick={onSettings} />
       <Item

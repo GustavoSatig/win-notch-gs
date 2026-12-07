@@ -300,6 +300,8 @@ Aceite: no dock, painel, menus e avisos aparecem em cima do dock e o dock contin
 
 ## 10. Decisões em aberto e fora de escopo
 Perguntas para o Gustavo (recomendação entre parênteses):
+**Respondidas em 07/12:** 1 = em cima do dock; 2 = mostrar o dock; 3 = mostrar a faixa; 4 = **cada modo lembra a sua escolha** de esconder a barra (contra a recomendação: entra no escopo mudar `vigia.ps1`, `maintenance.ps1` e o formato de `esconderBarra`). 5 a 11 = como recomendado (sem arrasto no Dock; sai o dock no topo; chips numa página "Faixa"; "Bandeja" e "Segundo plano" só na Note; nomes Notch · Neko/Faixa e Dock · Neko/Completo; destinos novos da seção 5; ilha mostra a faixa); 12 = sim, reaproveitando o `notch2/ui/tools/preview.mjs` que a AI-1 traz (Modos só acrescenta cenas).
+**Efeito da 4 na Onda 1:** `esconderBarra` passa a ser por modo (ex.: `notch.esconderBarra` e `dock.esconderBarra`, migrando o booleano atual para o modo em uso); `Sync-TaskbarHidden`, `scripts/vigia.ps1` e `maintenance.ps1` leem a escolha do modo atual; trocar de modo aplica a escolha do modo novo. O executor detalha o formato no plano da onda antes de codar.
 1. No modo Dock, o painel e os avisos abrem **em cima do dock, com o dock inteiro embaixo**, ou o dock **vira** o painel como hoje? (Em cima: é o jeito de barra de tarefas e os apps continuam à mão. O jeito de hoje dá menos trabalho; nesse caso a Onda 2A encolhe para só `surface.ts` + `bounds.ts`.)
 2. Dock · Neko: parar o mouse no Neko **mostra o dock** e o Neko do dock abre o painel, ou abre direto o painel? (Mostrar o dock.)
 3. Notch · Neko: Claude trabalhando mostra a faixa, como o Dinâmico de hoje, ou fica só o Neko pendurado com a cor do humor? (Mostrar a faixa.)

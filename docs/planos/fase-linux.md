@@ -162,7 +162,23 @@ Ninguém toca em `notch/claude/**`. Na L2 e na L3 os arquivos são todos novos d
 - **Strut em multi-monitor** e **i3 < 4.22 sem gaps:** fallback da janela-fantasma.
 - **Fim de linha:** `.sh` precisa de **LF** (`.gitattributes` com `*.sh text eol=lf`); um `.sh` em CRLF quebra no bash. No Avell o working tree é CRLF por conversão.
 
+## 8b. Ambiente do usuário Linux (amigo do Gustavo, respostas de 07/12)
+- **Linux Mint 22.3**, kernel 7.0, sessão **X11 com i3 4.23** (não usa o Cinnamon): **o alvo da L1 passa a ser o i3**; Cinnamon vira secundário.
+- Notebook, **2 monitores**: `eDP` principal 1920×1200 em (0,0) e `HDMI-A-0` 1920×1080 à direita; escala 1x (sem `Xft.dpi`). Notch na tela principal (notebook).
+- **Polybar no topo** (duas barras, `main` e `secondary`, uma por monitor); pode ficar **por cima** da polybar. Sem dock: **L3 sai do escopo** por enquanto.
+- `picom` instalado e **desligado**: sem compositor não há transparência (ver pergunta pendente).
+- GPU AMD Phoenix3 (`amdgpu`): brilho por `amdgpu_bl1` (logind `SetBrightness`), bateria `BAT0` + `AC` (UPower), rede pelo **NetworkManager 1.46**, mídia **Spotify** por MPRIS (há também o `playerctld`: filtrar para não mostrar duas vezes).
+- **Áudio:** `pactl` não existe (provável PipeWire sem `pulseaudio-utils`): volume por `wpctl`/WirePlumber ou D-Bus; conferir (pergunta pendente).
+- Node 26, Claude Code 2.1.237, terminal `gnome-terminal`. **Usa o Claude pelo Claude Desktop, 2–3 sessões**: ver pergunta pendente (o plano deixava Claude Desktop fora).
+- Quer: sessões do Claude, permissão pelo notch, uso/limite, Fila/Agentes, Spotify, volume/brilho/Wi-Fi/bateria. Não quer: só o Neko quieto. **Escopo = L1 + L2**, sem Agenda e Docker.
+- Aceita linhas no config do i3. Instalação: prefere **.deb**, mas "o mais fácil": L1/L2 rodam pelo `notch.sh` do repo; `.deb` (electron-builder, gerado no WSL) fica para a entrega.
+
+**Claude:** usa o **VS Code** (extensão do Claude Code: roda local e dispara os hooks, funciona como no Windows) **ou o Claude Desktop** (no Linux não é oficial até onde se sabe; conferir no teste se as sessões dele disparam os hooks; foco e leitura do card do Desktop ficam fora).
+**Resolvido sem perguntar:** áudio detecta na hora (`wpctl` ou `pactl`, o que existir); sem `picom` o notch funciona opaco e o teste mostra a diferença; posição sobre a polybar fica ajustável (deslocamento vertical) em vez de depender da altura dela.
+
 ## 9. Perguntas para o Gustavo (com recomendação)
+**Respondidas em 07/12:** quem vai usar no Linux é um **amigo do Gustavo, no i3wm** (não o Gustavo). Máquina de desenvolvimento: **só VM** por enquanto (sem dual boot). `picom`: sim. Pacotes de teste no WSL Ubuntu do ThinkPad: sim. Escopo e convivência com a barra (3 e 4): **esperando as respostas do amigo** (como ele usa o i3 e o Claude); a expectativa é Claude e sessões + Neko, no modo Notch, sem dock.
+
 1. **Em qual máquina roda o Linux?** Desenvolver numa **VM Hyper-V com Mint 22 Cinnamon** (admin uma vez para criar; não mexe no disco do Avell). No dia a dia, **dual boot no Avell** com NVIDIA em PRIME on-demand (cabe nos ~110 GB livres, mas o particionamento é decisão do Gustavo e exige `Checkpoint-Computer` e backup). ThinkPad do trabalho só se for liberado.
 2. **`picom` no i3?** (`sudo apt install picom`, reversível.) **Sim:** sem ele o notch fica opaco e sem brilho.
 3. **Convive com o `i3bar` e o painel do Cinnamon ou substitui?** **Conviver** na 1ª versão: Notch no topo, `i3bar`/painel embaixo. Dock · Completo só na L3, com o Gustavo movendo ou escondendo o `i3bar`/painel; o notch não mexe nisso sozinho.

@@ -130,7 +130,7 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 | CPU só do host | 0,73% | 0,26% |
 | RAM (working set) | ~430 MB (host 214 + WebView2 215) | ~234 MB (host 64 + WebView2 170) |
 - O custo do host era **acordar o PowerShell** (~1 ms por tique, ~5 tiques/s), não o trabalho em si
-- Vigias em C# (`Notch2.FolderWatch` e `Notch2.StateWatch`, compilados em memória): o Windows avisa quando `claude\` ou o aviso de limite mudam; uma thread de fundo confere tela cheia e Modo Jogo a cada 1 s e grava o batimento a cada 5 s. O PowerShell só é chamado quando algo muda (`Dispatcher.BeginInvoke`). Releitura de segurança do Claude a cada 15 s
+- Vigias em C# (`Notch2.FolderWatch` e `Notch2.StateWatch`, compilados em memória): o Windows avisa quando `claude\` ou o aviso de limite mudam; uma thread de fundo confere tela cheia (janela maximizada não conta) e Modo Jogo a cada 1 s e grava o batimento a cada 5 s. O PowerShell só é chamado quando algo muda (`Dispatcher.BeginInvoke`). Releitura de segurança do Claude a cada 15 s
 - Mídia a cada 3 s com o notch fechado (1,5 s aberto)
 - Host devolve memória ao Windows (GC + `SetProcessWorkingSetSize`) 3 s depois de fechar o painel
 - WebView2 sem atualização de componentes, rede de fundo, sync, extensões, tradutor e autofill
@@ -362,7 +362,7 @@ Alvos: Windows (como hoje) e **Linux Mint (Cinnamon) + i3wm**, os dois em X11. C
 | 9 | Release v0.5.0 | `docs/planos/release-v0-5-0.md` | — |
 
 Avulsos: bug Modo Jogo + CS2 e FPS em partida real (só no Avell, em casa, no cabo); bateria do mouse 2.4 GHz (falta marca/modelo).
-Depois de juntar a AJ: com a barra escondida e sem reserva, janela maximizada ainda conta como tela cheia no `StateWatch` (pausa a tecla Win, esconde a faixa da barra e liga o FPS à toa). O notch já não some (corrigido no `monitors.cs` em 07/12); falta corrigir na origem.
+Janela maximizada com a barra escondida não conta mais como tela cheia: nem para esconder o notch (`monitors.cs`) nem no `StateWatch` (`watchers.cs`), corrigido em 07/12.
 
 **Perguntas pendentes** (recomendação em negrito; respondidas quando a fase chegar)
 - **AI** (plano §9): fazer **AI-1 + AI-2**; módulo Apps desligado → tecla Win e ⊞ **voltam para o Windows**.

@@ -34,6 +34,8 @@ namespace Notch2 {
 
     public class StateWatch : IDisposable {
         [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hwnd);
         private readonly Timer timer;
         private readonly Dispatcher dispatcher;
         private readonly Action onChange;
@@ -62,6 +64,8 @@ namespace Notch2 {
             int s;
             // 2 = app em tela cheia, 3 = jogo Direct3D em tela cheia exclusiva, 4 = modo apresentação
             bool fs = SHQueryUserNotificationState(out s) == 0 && (s == 2 || s == 3 || s == 4);
+            // Com a barra escondida o Windows dá 2 para qualquer janela maximizada: maximizada não é tela cheia
+            if (fs && s == 2 && IsZoomed(GetForegroundWindow())) fs = false;
             bool game = File.Exists(gameFlag);
             string display = ReadDisplayKey();
             if (fs == Fullscreen && game == GameOn && display == DisplayKey) return;

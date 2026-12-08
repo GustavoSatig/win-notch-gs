@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, RotateCcw, Sparkles } from 'lucide-react'
 import { Neko } from './neko'
-import { OptionRow, Switch } from './option-row'
+import { Switch } from './option-row'
 import { Segmented, type SettingsPageProps } from './settings-parts'
 import { NekoLookReset, SettingsNekoLook } from './settings-neko-look'
 import { MOODS, MOOD_ORDER, type Mood } from '../lib/moods'
@@ -69,18 +69,10 @@ export function SettingsNeko({ settings, onChange }: SettingsPageProps) {
           </>
         ) : (
         <>
-        <div className="min-w-0 flex-1">
-          <OptionRow
-            compact
-            icon={<Sparkles size={15} />}
-            label="Brilho em volta do notch"
-            settingId="neko.glow"
-            detail="Liga ou desliga o brilho na cor do humor (cada humor pode ter o seu)"
-            on={neko.glow}
-            disabled={false}
-            onToggle={() => save({ ...neko, glow: !neko.glow })}
-          />
-        </div>
+        <p className="flex min-w-0 flex-1 items-center gap-2 px-1.5 text-[11.5px] leading-snug text-white/50">
+          <Sparkles size={15} className="shrink-0 text-white/45" />
+          O brilho geral fica em Ajustes › Estilo; aqui cada humor pode ter o seu.
+        </p>
         <button
           type="button"
           disabled={!changed}

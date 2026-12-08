@@ -1,9 +1,9 @@
 // Cenas do Estilo (fundo, borda e brilho): cada tema na faixa, com o Claude trabalhando, na ilha, no painel, no aviso de permissão,
 // no Dock · Completo e no cartão em cima do dock; variante sólida (sem transparência), fundo claro posto à mão,
-// brilho cabendo na área clicável e nada animando em loop com o notch parado.
+// brilho cabendo na área clicável e nada animando em loop com o notch parado; Ajustes › Estilo e as 10 páginas dos Ajustes sem corte.
 // Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 export default function scenes(ctx) {
-  const { VH, evaluate, host, mouse, shot, shotBottom, sleep, iso, load, hoverOpen, dockLoad, SETTINGS, SESSIONS, DOCK_SETTINGS } = ctx
+  const { VW, VH, evaluate, host, mouse, click, clickText, shot, shotBottom, sleep, iso, load, hoverOpen, dockLoad, SETTINGS, SESSIONS, DOCK_SETTINGS } = ctx
 
   // Temas como a interface os conhece (lib/style.ts › STYLE_PRESETS), no formato da mensagem notchConfig
   const side = (color, top, moodTint, border, glow) => ({ background: { color, top, moodTint }, border, glow })
@@ -118,5 +118,138 @@ export default function scenes(ctx) {
         await notchLoad({ ...st }, { sessions: IDLE }); await host({ type: 'notchConfig', ...SETTINGS, style: st, variant: { notch: 'neko', dock: 'full' } }); await sleep(900); await idleCheck(`${id} Neko pendurado`)
       }
     },
+    // E3: limite do Claude na linha de baixo da faixa e do dock (42% verde, 80% laranja, 95% vermelho, leitura velha, sem leitura, desligado)
+    async 'estilo-limite'() {
+      const usage = (pct, ageMs = 60_000) => ({ type: 'usage', sources: pct === null ? [] : [{ fonte: 'claude', nome: 'Claude', atualizado: iso(ageMs), janelas: [{ id: '5h', rotulo: '5 h', uso: pct, volta: new Date(Date.now() + 3_600_000).toISOString() }, { id: 'semana', rotulo: 'semana', uso: 12 }] }] })
+      const CASES = [
+        ['42', 42, 60_000, '#34D399'],
+        ['80', 80, 60_000, '#FB923C'],
+        ['95', 95, 60_000, '#F87171'],
+        ['velha', 60, 3 * 3_600_000, '#FBBF24'],
+        ['sem-leitura', null],
+        ['desligado', 42, 60_000, null],
+      ]
+      const read = (sel) => evaluate(`(() => {
+        const l = document.querySelector('${sel} > .notch-limit'); if (!l) return null;
+        const f = l.firstElementChild; const lr = l.getBoundingClientRect(); const fr = f.getBoundingClientRect(); const n = l.parentElement.getBoundingClientRect();
+        const cs = getComputedStyle(f);
+        return { pct: Math.round((fr.width / lr.width) * 100), color: getComputedStyle(l).getPropertyValue('--limit-c').trim(), stale: l.dataset.stale, title: l.title, dashed: cs.backgroundImage.startsWith('repeating'), opacity: cs.opacity, transition: cs.transition, bottom: Math.round(n.bottom - fr.bottom), inset: Math.round(lr.left - n.left) };
+      })()`)
+      const verdict = (id, pct, color, r) => {
+        if (id === 'sem-leitura' || id === 'desligado') return r === null ? 'ok (só o brilho)' : 'PROBLEMA ' + JSON.stringify(r)
+        const ok = r && Math.abs(r.pct - pct) <= 1 && r.color.toUpperCase() === color && (r.stale === 'true') === (id === 'velha') && r.dashed === (id === 'velha') && r.bottom === 0
+        return (ok ? 'ok ' : 'PROBLEMA ') + JSON.stringify(r)
+      }
+      for (const [id, pct, age, color] of CASES) {
+        const st = { ...style(THEMES.padrao), limitOnEdge: id !== 'desligado' }
+        await load({ settings: { ...SETTINGS, style: st, usageAlerts: { on: false, levels: [] } }, placement: NOTCH_PLACEMENT, sessions: IDLE }); // sem o aviso de uso (95% abre a caixa)
+        await host(usage(pct, age)); await sleep(500)
+        console.log(`  faixa ${id}:`, verdict(id, pct, color, await read('.notch:not([data-part])')))
+        await shot(`e-limite-faixa-${id}`, 80)
+        await dockOpen(st, { sessions: IDLE }); await host(usage(pct, age)); await sleep(500)
+        console.log(`  dock ${id}:`, verdict(id, pct, color, await read('.notch[data-part="base"]')))
+        await shotBottom(`e-limite-dock-${id}`, 90)
+      }
+      // ilha (faixa arrastada): a barra acompanha os cantos
+      await notchLoad(style(THEMES.neon), { sessions: IDLE, placement: ISLAND }); await host(usage(80)); await sleep(500)
+      console.log('  ilha 80:', verdict('80', 80, '#FB923C', await read('.notch:not([data-part])'))); await shot('e-limite-ilha', 130)
+      // sólido (sem compositor): barra sem brilho
+      await notchLoad(style(THEMES.padrao), { sessions: IDLE }); await caps({ transparency: false }); await host(usage(42)); await sleep(500)
+      console.log('  sólido 42:', verdict('42', 42, '#34D399', await read('.notch:not([data-part])'))); await shot('e-limite-solido', 80)
+      // painel aberto: sem barra; nova leitura muda a largura com transição de 300 ms (sem loop)
+      await notchLoad(style(THEMES.padrao)); await host(usage(42)); await hoverOpen()
+      console.log('  painel aberto sem barra:', (await read('.notch:not([data-part])')) === null ? 'ok' : 'PROBLEMA')
+      await notchLoad(style(THEMES.padrao), { sessions: IDLE }); await host(usage(42)); await sleep(400); await host(usage(80)); await sleep(100)
+      const mid = await read('.notch:not([data-part])'); await sleep(400); const end = await read('.notch:not([data-part])')
+      console.log('  transição 42 -> 80:', mid && end && mid.pct > 42 && mid.pct < 80 && end.pct === 80 && /width 0\.3s/.test(end.transition) ? 'ok' : 'PROBLEMA ' + JSON.stringify({ mid, end }))
+      // a dica (title) aparece passando o mouse na linha de baixo
+      const hit = await evaluate(`(() => { const l = document.querySelector('.notch:not([data-part]) > .notch-limit').getBoundingClientRect(); const e = document.elementFromPoint(l.left + l.width / 2, l.bottom - 2); return e && e.closest('[title]')?.title })()`)
+      console.log('  dica na linha:', hit === 'Claude · 5 h: 80%' ? 'ok' : 'PROBLEMA ' + hit)
+      await mouse('mouseMoved', 5, VH - 5); await idleCheck('faixa com limite')
+      await dockOpen(style(THEMES.padrao), { sessions: IDLE }); await host(usage(42)); await mouse('mouseMoved', 5, 5); await idleCheck('dock com limite')
+    },
+    // Ajustes › Estilo: prévia, temas, mesmo estilo no dock, linhas; o que a página manda ao host
+    async 'estilo-ajustes'() {
+      await openSettings(style(THEMES.padrao))
+      await shot('e-ajustes-1-padrao', 420); await pageCheck('Estilo (Padrão)')
+      await clickText('Neon'); await sleep(400)
+      let st = await lastStyle()
+      console.log('  tema Neon:', st?.notch.glow.strength === 'strong' && st?.notch.border.width === 2 && st?.dockSameAsNotch === true ? 'ok' : 'PROBLEMA ' + JSON.stringify(st))
+      await host({ type: 'notchConfig', ...SETTINGS, style: st }); await sleep(400); await shot('e-ajustes-2-neon', 420)
+      await clickText('Mesmo estilo no dock'); await sleep(300)
+      st = await lastStyle()
+      console.log('  mesmo estilo desligado (dock começa igual):', st?.dockSameAsNotch === false && JSON.stringify(st.dock) === JSON.stringify(st.notch) ? 'ok' : 'PROBLEMA ' + JSON.stringify(st))
+      await host({ type: 'notchConfig', ...SETTINGS, style: st }); await sleep(300)
+      await clickText('Dock', 'section button'); await sleep(300); await clickText('Grafite'); await sleep(300)
+      st = await lastStyle()
+      console.log('  dock com tema próprio:', st?.dock.border.color === 'neutral' && st?.notch.glow.strength === 'strong' ? 'ok' : 'PROBLEMA ' + JSON.stringify(st))
+      await host({ type: 'notchConfig', ...SETTINGS, style: st }); await sleep(400); await shot('e-ajustes-3-dock-proprio', 420); await pageCheck('Estilo (dock próprio)')
+      // personalizado: muda a cor de fundo fora de um tema
+      await clickText('Padrão', 'section button'); await sleep(300); await host({ type: 'notchConfig', ...SETTINGS, style: await lastStyle() }); await sleep(300)
+      await evaluate(`document.querySelector('[data-setting="style.background"] button[title="Vinho"]').click()`); await sleep(300)
+      st = await lastStyle(); await host({ type: 'notchConfig', ...SETTINGS, style: st }); await sleep(300)
+      const custom = await evaluate(`[...document.querySelectorAll('section span')].some((e) => e.textContent.trim() === 'Personalizado')`)
+      console.log('  Vinho com degradê = Personalizado:', custom && st?.dock.background.top === '#0D0607' && st?.notch.glow.strength === 'strong' ? 'ok' : 'PROBLEMA ' + JSON.stringify(st?.dock.background))
+      await shot('e-ajustes-4-personalizado', 420)
+      // sem compositor e fundo claro posto à mão: avisos na página
+      await openSettings(style(side('#FFFFFF', null, false, B(true, 'mood'), G(true, 'mood', 'medium'))), ['transparency'])
+      await shot('e-ajustes-5-solido-claro', 420); await pageCheck('Estilo (sólido + claro)')
+      console.log('  avisos:', await evaluate(`[...document.querySelectorAll('section p, section span')].map((p) => p.textContent).filter((t) => /compositor|escurecida/.test(t)).join(' / ') || 'NENHUM'`))
+    },
+    // As 10 páginas dos Ajustes cabem (Notch e Dock, com e sem a página Teclado) e a coluna mostra todas
+    async 'estilo-paginas'() {
+      for (const docked of [false, true]) {
+        for (const keys of [true, false]) {
+          await openSettings(style(THEMES.padrao), keys ? [] : ['winKey'], docked)
+          const label = `${docked ? 'Dock' : 'Notch'} ${keys ? 'com' : 'sem'} Teclado`
+          const nav = await evaluate(`(() => { const p = document.querySelector('${docked ? '[data-part="card"]' : '.notch'}').getBoundingClientRect(); const b = [...document.querySelectorAll('[class*="grid-cols-[120px"] > nav > button')]; const last = b[b.length - 1].getBoundingClientRect(); return { n: b.length, sobra: Math.round(p.bottom - last.bottom) } })()`)
+          console.log(`  ${label}: ${nav.n} páginas na coluna, ${nav.sobra} px de sobra embaixo`, nav.sobra >= 8 ? 'ok' : 'PROBLEMA')
+          for (const page of PAGES) {
+            if (page === 'Teclado' && !keys) continue
+            await clickText(page, NAV); await sleep(250)
+            await pageCheck(`${label} › ${page}`, docked)
+          }
+          await shot(`e-paginas-${docked ? 'dock' : 'notch'}-${keys ? 'com' : 'sem'}-teclado`, docked ? VH : 420)
+        }
+      }
+    },
+  }
+
+  // Abre os Ajustes (Notch: menu do botão direito; Dock: Neko -> painel -> engrenagem) na página Estilo
+  async function openSettings(st, off = [], docked = false) {
+    if (docked) {
+      await dockOpen(st, { sessions: IDLE })
+      if (off.length) { await caps(Object.fromEntries(off.map((k) => [k, false]))); await sleep(200) }
+      const n = await evaluate(`(() => { const b = document.querySelector('button[aria-label="Abrir o painel"]'); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+      await mouse('mouseMoved', n[0], n[1]); await sleep(1000)
+      const g = await evaluate(`(() => { const b = document.querySelector('button[aria-label="Ajustes"]'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+      if (g) { await click(g[0], g[1]); await sleep(500) } else console.log('  engrenagem não achada')
+    } else {
+      await notchLoad(st, { sessions: IDLE })
+      if (off.length) { await caps(Object.fromEntries(off.map((k) => [k, false]))); await sleep(200) }
+      await click(VW / 2, 15, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500)
+    }
+    await clickText('Estilo', NAV); await sleep(300)
+  }
+  async function lastStyle() {
+    return (await evaluate(`window.__sent.filter((m) => m.type === 'notchConfigSave').slice(-1)`))[0]?.style ?? null
+  }
+  // Nada passa do fundo nem das laterais do painel (o clipCheck do preview, no painel certo: no dock, o cartão)
+  async function pageCheck(label, docked = false) {
+    const r = await evaluate(`(() => {
+      const n = document.querySelector('${docked ? '[data-part="card"]' : '.notch'}'); const nb = n.getBoundingClientRect(); const out = [];
+      for (const e of [...n.querySelectorAll('[class*="grid-cols-[120px"] *')]) {
+        if (e.closest('.notch') !== n) continue;
+        const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
+        if (getComputedStyle(e).opacity === '0' || e.className.toString().includes('notch-')) continue;
+        if (r.bottom > nb.bottom - 14) out.push('passa do fundo: ' + (e.textContent || e.tagName).trim().slice(0, 30) + ' (' + Math.round(r.bottom - nb.bottom) + 'px)');
+        if (r.right > nb.right - 14 || r.left < nb.left + 14) out.push('lateral: ' + (e.textContent || e.tagName).trim().slice(0, 30));
+        if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow === 'ellipsis') out.push('truncado: ' + e.textContent.trim().slice(0, 50));
+      }
+      return [...new Set(out)].slice(0, 8);
+    })()`)
+    console.log(`  ${label}:`, r.length ? 'CORTE ' + r.join(' | ') : 'ok')
   }
 }
+const PAGES = ['Geral', 'Modo', 'Faixa', 'Estilo', 'Teclado', 'Claude', 'Neko', 'Uso da IA', 'Módulos', 'Sobre']
+const NAV = '[class*="grid-cols-[120px"] > nav > button'

@@ -42,6 +42,12 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'closed.fps': { page: 'closed', label: 'FPS', keywords: 'jogo quadros modo jogo fechado chips dock' },
   'closed.usage': { page: 'closed', label: 'Uso da IA na faixa', keywords: 'barrinhas limite porcentagem fechado chips dock' },
   'closed.agents': { page: 'closed', label: 'Agentes', keywords: 'subagentes bolinhas fechado chips dock' },
+  'style.theme': { page: 'style', label: 'Tema do notch', keywords: 'cor fundo tema aparencia escuro padrao grafite meia-noite ameixa floresta minimal neon personalizado' },
+  'style.same': { page: 'style', label: 'Mesmo estilo no dock', keywords: 'dock notch separado proprio cor aparencia' },
+  'style.background': { page: 'style', label: 'Cor do fundo', keywords: 'cor fundo degrade escuro tom humor aparencia vidro' },
+  'style.border': { page: 'style', label: 'Borda', keywords: 'borda contorno linha cor largura humor neutra' },
+  'style.glow': { page: 'style', label: 'Brilho em volta', keywords: 'brilho glow luz cor borda forca suave medio forte humor' },
+  'style.limit': { page: 'style', label: 'Limite do Claude na borda', keywords: 'uso barra porcentagem 5 h janela linha borda dock faixa' },
 
   'keys.enabled': { page: 'keys', label: 'Tecla Win no notch', keywords: 'win windows iniciar start tecla atalho super' },
   'keys.search': { page: 'keys', label: 'Win+S: buscar apps', keywords: 'win windows iniciar start tecla atalho super pesquisa' },
@@ -58,7 +64,6 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'claude.desktopClick': { page: 'claude', label: 'Responder no Claude Desktop', keywords: 'app pergunta clicar opcao' },
   'claude.autoQueue': { page: 'claude', label: 'Oferecer a fila ao terminar', keywords: 'proximo item automatico' },
 
-  'neko.glow': { page: 'neko', label: 'Brilho em volta do notch', keywords: 'luz cor borda glow' },
   'neko.moods': { page: 'neko', label: 'Humores do Neko', keywords: 'focado curioso feliz bravo cansado sono gato mascote' },
   'neko.color': { page: 'neko', label: 'Cor do humor', keywords: 'neko gato paleta' },
   'neko.reset': { page: 'neko', label: 'Restaurar o Neko', keywords: 'padrao resetar tudo' },

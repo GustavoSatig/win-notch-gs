@@ -13,7 +13,7 @@ export const DEFAULT_SURFACE: SurfaceStyle = {
   glow: { on: true, color: 'mood', strength: 'medium' },
 }
 
-export const DEFAULT_STYLE: StyleSettings = { dockSameAsNotch: true, notch: DEFAULT_SURFACE, dock: DEFAULT_SURFACE }
+export const DEFAULT_STYLE: StyleSettings = { dockSameAsNotch: true, notch: DEFAULT_SURFACE, dock: DEFAULT_SURFACE, limitOnEdge: true }
 
 export interface StylePreset {
   id: string
@@ -35,18 +35,24 @@ export const STYLE_PRESETS: StylePreset[] = [
 ]
 
 /** Os 10 tons escuros da paleta do fundo (cor de baixo) */
-export const BACKGROUND_SWATCHES: { label: string; color: string }[] = [
-  { label: 'Carvão', color: '#191923' },
-  { label: 'Grafite', color: '#1F2023' },
-  { label: 'Preto', color: '#0B0B0D' },
-  { label: 'Meia-noite', color: '#141B2E' },
-  { label: 'Ameixa', color: '#22152A' },
-  { label: 'Floresta', color: '#132219' },
-  { label: 'Vinho', color: '#2A1418' },
-  { label: 'Petróleo', color: '#0F2226' },
-  { label: 'Café', color: '#241B14' },
-  { label: 'Ardósia', color: '#1C2230' },
+export const BACKGROUND_SWATCHES: { label: string; color: string; top: string }[] = [
+  { label: 'Carvão', color: '#191923', top: '#060609' },
+  { label: 'Grafite', color: '#1F2023', top: '#0A0A0B' },
+  { label: 'Preto', color: '#0B0B0D', top: '#030304' },
+  { label: 'Meia-noite', color: '#141B2E', top: '#05070D' },
+  { label: 'Ameixa', color: '#22152A', top: '#0A060D' },
+  { label: 'Floresta', color: '#132219', top: '#050A07' },
+  { label: 'Vinho', color: '#2A1418', top: '#0D0607' },
+  { label: 'Petróleo', color: '#0F2226', top: '#050B0C' },
+  { label: 'Café', color: '#241B14', top: '#0B0806' },
+  { label: 'Ardósia', color: '#1C2230', top: '#080A0F' },
 ]
+
+/** Cor de cima do degradê para uma cor de baixo: a da paleta (igual à dos temas) ou a própria cor bem mais escura */
+export function gradientTop(color: string): string {
+  const swatch = BACKGROUND_SWATCHES.find((s) => s.color === color.toUpperCase())
+  return swatch ? swatch.top : mixHex('#000000', color.toUpperCase(), 0.38)
+}
 
 /** Cores fixas para a borda e o brilho (além de "humor" e "neutra") */
 export const ACCENT_SWATCHES: { label: string; color: string }[] = [
@@ -243,6 +249,7 @@ export function normalizeStyle(raw: unknown): StyleSettings {
     dockSameAsNotch: r.dockSameAsNotch !== false,
     notch: normalizeSurface(r.notch),
     dock: normalizeSurface(r.dock),
+    limitOnEdge: r.limitOnEdge !== false,
   }
 }
 

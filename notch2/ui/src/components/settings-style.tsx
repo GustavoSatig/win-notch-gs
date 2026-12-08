@@ -1,0 +1,218 @@
+import { useContext, useState, type ReactNode } from 'react'
+import { Check, Layers, Paintbrush, RectangleHorizontal, RotateCcw, Sparkles } from 'lucide-react'
+import { Switch } from './option-row'
+import { Field, Segmented, type SettingsPageProps } from './settings-parts'
+import { StylePreview } from './style-preview'
+import { CapabilitiesContext } from '../hooks/use-capabilities'
+import { ACCENT_SWATCHES, BACKGROUND_SWATCHES, DEFAULT_STYLE, STYLE_PRESETS, clampDark, gradientTop, isSolid, presetOf, surfaceFor } from '../lib/style'
+import type { GlowStrength, SurfaceStyle } from '../lib/settings'
+
+type Side = 'notch' | 'dock'
+
+const SIDES: { id: Side; label: string }[] = [
+  { id: 'notch', label: 'Notch' },
+  { id: 'dock', label: 'Dock' },
+]
+const WIDTHS: { id: string; width: 1 | 2; label: string }[] = [
+  { id: '1', width: 1, label: '1 px' },
+  { id: '2', width: 2, label: '2 px' },
+]
+const STRENGTHS: { id: GlowStrength; label: string }[] = [
+  { id: 'soft', label: 'Suave' },
+  { id: 'medium', label: 'Médio' },
+  { id: 'strong', label: 'Forte' },
+]
+
+// Bolinha de cor (marcada com um ✓)
+function Dot({ color, label, active, onClick, disabled = false }: { color: string; label: string; active: boolean; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={active}
+      disabled={disabled}
+      onClick={onClick}
+      className={`grid size-[17px] shrink-0 place-items-center rounded-full ring-1 ring-white/15 transition enabled:hover:scale-110 disabled:opacity-40 ${active ? 'ring-2 ring-white/80' : ''}`}
+      style={{ background: color }}
+    >
+      {active && <Check size={10} strokeWidth={3.5} className="text-white mix-blend-difference" />}
+    </button>
+  )
+}
+
+// Pílula de texto (Humor, Neutra, Degradê...): marcada = acesa
+function Pill({ active, onClick, children, disabled = false, title }: { active: boolean; onClick: () => void; children: ReactNode; disabled?: boolean; title?: string }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      disabled={disabled}
+      title={title}
+      onClick={onClick}
+      className={`h-[19px] shrink-0 rounded-full px-2 text-[11px] font-semibold transition disabled:opacity-40 ${active ? 'bg-white/[0.18] text-white' : 'bg-white/[0.05] text-white/50 enabled:hover:text-white/85'}`}
+    >
+      {children}
+    </button>
+  )
+}
+
+// Chave pequena (liga/desliga a borda ou o brilho)
+function Toggle({ on, label, onClick, disabled = false }: { on: boolean; label: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} title={label} disabled={disabled} onClick={onClick} className="flex shrink-0 rounded-full transition disabled:opacity-40">
+      <Switch on={on} />
+    </button>
+  )
+}
+
+// Ajustes › Estilo: prévia, temas, notch e dock (mesmo estilo ou cada um o seu) e as linhas Fundo, Borda e Brilho
+export function SettingsStyle({ settings, onChange }: SettingsPageProps) {
+  const solid = isSolid(useContext(CapabilitiesContext))
+  const style = settings.style
+  const [pickedSide, setSide] = useState<Side>('notch')
+  const side: Side = style.dockSameAsNotch ? 'notch' : pickedSide
+  const s = surfaceFor(style, side)
+  const preset = presetOf(s)
+
+  const saveSide = (next: SurfaceStyle) => onChange({ ...settings, style: style.dockSameAsNotch ? { ...style, notch: next } : { ...style, [side]: next } })
+  const patch = <K extends keyof SurfaceStyle>(key: K, value: Partial<SurfaceStyle[K]>) => saveSide({ ...s, [key]: { ...s[key], ...value } })
+  // Desligar "mesmo estilo": o dock começa igual ao notch
+  const toggleSame = () =>
+    onChange({ ...settings, style: style.dockSameAsNotch ? { ...style, dockSameAsNotch: false, dock: style.notch } : { ...style, dockSameAsNotch: true } })
+  const changed = JSON.stringify(style) !== JSON.stringify(DEFAULT_STYLE)
+  const clamped = clampDark(s.background.color) !== s.background.color.toUpperCase() || (s.background.top !== null && clampDark(s.background.top) !== s.background.top.toUpperCase())
+  const dockNote = !solid && side === 'dock' ? 'Na base do dock o brilho fica por dentro' : undefined
+  const note = [dockNote, clamped ? 'Cor clara demais no config: aparece escurecida' : ''].filter(Boolean).join(' · ')
+
+  return (
+    <section className="card flex min-h-0 min-w-0 flex-1 flex-col gap-[6px] py-2.5">
+      <StylePreview style={style} neko={settings.neko} solid={solid} />
+
+      {/* temas: o aceso é deduzido dos valores (Personalizado quando nenhum bate) */}
+      <div data-setting="style.theme" className="flex shrink-0 flex-wrap items-center gap-1 px-1">
+        {STYLE_PRESETS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            aria-pressed={preset === p.id}
+            onClick={() => saveSide(p.surface)}
+            className={`flex h-[21px] items-center gap-1.5 rounded-full pr-2 pl-1 text-[11px] font-semibold transition ${preset === p.id ? 'bg-white/[0.18] text-white' : 'bg-white/[0.05] text-white/55 hover:text-white/85'}`}
+          >
+            <span
+              className="size-[13px] rounded-full"
+              style={{
+                background: `linear-gradient(180deg, ${p.surface.background.top ?? p.surface.background.color}, ${p.surface.background.color})`,
+                boxShadow: p.surface.border.on ? `inset 0 0 0 ${p.surface.border.width}px ${p.surface.border.color === 'neutral' ? 'rgb(255 255 255 / 0.35)' : p.surface.border.color === 'mood' ? '#8B7CFF' : p.surface.border.color}` : 'inset 0 0 0 1px rgb(255 255 255 / 0.1)',
+              }}
+            />
+            {p.label}
+          </button>
+        ))}
+      </div>
+
+      {/* notch e dock */}
+      <div className="flex shrink-0 items-center gap-2 px-1.5">
+        <button type="button" role="switch" aria-checked={style.dockSameAsNotch} data-setting="style.same" onClick={toggleSame} className="flex items-center gap-2 rounded-full pr-1 text-[12px] font-medium text-white/85">
+          <Switch on={style.dockSameAsNotch} />
+          Mesmo estilo no dock
+        </button>
+        <div className={`w-[130px] ${style.dockSameAsNotch ? 'pointer-events-none opacity-35' : ''}`} aria-disabled={style.dockSameAsNotch}>
+          <Segmented options={SIDES} value={side} onChange={setSide} />
+        </div>
+        <span className="flex-1" />
+        {/* nenhum tema bate com os valores deste lado */}
+        {preset === null && <span className="flex h-[21px] shrink-0 items-center rounded-full bg-white/[0.18] px-2 text-[11px] font-semibold text-white">Personalizado</span>}
+        <button
+          type="button"
+          disabled={!changed}
+          onClick={() => onChange({ ...settings, style: DEFAULT_STYLE })}
+          className="flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.07] px-2.5 text-[11.5px] font-semibold text-white/75 transition enabled:hover:bg-white/[0.14] disabled:opacity-40"
+        >
+          <RotateCcw size={12} />
+          Padrão
+        </button>
+      </div>
+
+      <Field icon={<Paintbrush size={14} />} label="Fundo" settingId="style.background">
+        <div className="flex items-center gap-1">
+          {BACKGROUND_SWATCHES.map((c) => (
+            <Dot key={c.color} color={c.color} label={c.label} active={s.background.color.toUpperCase() === c.color} onClick={() => patch('background', { color: c.color, top: s.background.top === null ? null : c.top })} />
+          ))}
+          <span className="w-1" />
+          <Pill active={s.background.top !== null} onClick={() => patch('background', { top: s.background.top === null ? gradientTop(s.background.color) : null })} title="Mais escuro em cima, clareando para baixo">
+            Degradê
+          </Pill>
+          <Pill active={s.background.moodTint} onClick={() => patch('background', { moodTint: !s.background.moodTint })} title="Um toque da cor do humor embaixo">
+            Tom do humor
+          </Pill>
+        </div>
+      </Field>
+
+      <Field icon={<RectangleHorizontal size={14} />} label="Borda" settingId="style.border">
+        <div className="flex items-center gap-1">
+          <Toggle on={s.border.on} label="Borda" onClick={() => patch('border', { on: !s.border.on })} />
+          <span className="w-0.5" />
+          <Pill active={s.border.color === 'mood'} disabled={!s.border.on} onClick={() => patch('border', { color: 'mood' })}>Humor</Pill>
+          <Pill active={s.border.color === 'neutral'} disabled={!s.border.on} onClick={() => patch('border', { color: 'neutral' })}>Neutra</Pill>
+          {ACCENT_SWATCHES.map((c) => (
+            <Dot key={c.color} color={c.color} label={c.label} disabled={!s.border.on} active={s.border.color === c.color} onClick={() => patch('border', { color: c.color })} />
+          ))}
+          <span className="flex-1" />
+          {WIDTHS.map((w) => (
+            <Pill key={w.id} active={s.border.width === w.width} disabled={!s.border.on} onClick={() => patch('border', { width: w.width })}>
+              {w.label}
+            </Pill>
+          ))}
+        </div>
+      </Field>
+
+      <Field icon={<Sparkles size={14} />} label="Brilho" settingId="style.glow">
+        <div className="flex items-center gap-1" title={dockNote}>
+          <Toggle on={s.glow.on && !solid} label="Brilho" disabled={solid} onClick={() => patch('glow', { on: !s.glow.on })} />
+          <span className="w-0.5" />
+          {solid ? (
+            // sem compositor não há brilho: o motivo fica no lugar das opções
+            <span className="text-[11px] text-white/45">Sem compositor: estilo sólido, sem brilho</span>
+          ) : (
+            <>
+              <Pill active={s.glow.color === 'mood'} disabled={!s.glow.on} onClick={() => patch('glow', { color: 'mood' })}>Humor</Pill>
+              {ACCENT_SWATCHES.map((c) => (
+                <Dot key={c.color} color={c.color} label={c.label} disabled={!s.glow.on} active={s.glow.color === c.color} onClick={() => patch('glow', { color: c.color })} />
+              ))}
+              <span className="flex-1" />
+              {STRENGTHS.map((g) => (
+                <Pill key={g.id} active={s.glow.strength === g.id} disabled={!s.glow.on} onClick={() => patch('glow', { strength: g.id })}>
+                  {g.label}
+                </Pill>
+              ))}
+            </>
+          )}
+        </div>
+      </Field>
+
+      {/* limite do Claude na linha de baixo (vale para os dois lados) e, à direita, as notas */}
+      <div className="flex shrink-0 items-center gap-2 px-1.5">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={style.limitOnEdge}
+          data-setting="style.limit"
+          title="A linha de baixo da faixa e do dock mostra o % usado da janela de 5 h"
+          onClick={() => onChange({ ...settings, style: { ...style, limitOnEdge: !style.limitOnEdge } })}
+          className="flex shrink-0 items-center gap-2 rounded-full pr-1 text-[12px] font-medium text-white/85"
+        >
+          <Switch on={style.limitOnEdge} />
+          Limite do Claude na borda
+        </button>
+        <span className="flex-1" />
+        {note && (
+          <p className="flex min-w-0 items-center gap-1.5 text-[11px] text-white/45" title={note}>
+            <Layers size={12} className="shrink-0" />
+            <span className="truncate">{note}</span>
+          </p>
+        )}
+      </div>
+    </section>
+  )
+}

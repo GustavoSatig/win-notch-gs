@@ -131,6 +131,45 @@ body.preview {
   display: none;
 }
 
+/* Limite do Claude na borda: a linha de baixo mostra o % usado na cor do nível; o resto da linha fica apagado.
+   Sem loop: a largura só muda com leitura nova (300 ms). Leitura velha: tracejada e apagada */
+.notch-limit {
+  position: absolute;
+  bottom: 0;
+  z-index: 1;
+  height: 5px;
+}
+.notch-limit::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background:
+    linear-gradient(color-mix(in oklab, var(--border-c, var(--mood)) 28%, transparent), color-mix(in oklab, var(--border-c, var(--mood)) 28%, transparent)),
+    var(--bg, #191923);
+}
+.notch-limit-fill {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--limit-c);
+  transition: width 300ms ease;
+}
+.notch[data-solid='false'] > .notch-limit[data-kind='box'] > .notch-limit-fill {
+  box-shadow: 0 0 5px color-mix(in oklab, var(--limit-c) 70%, transparent);
+}
+.notch-limit[data-stale='true'] > .notch-limit-fill {
+  background: repeating-linear-gradient(90deg, var(--limit-c) 0 4px, transparent 4px 7px);
+  box-shadow: none;
+  opacity: 0.5;
+}
+.notch[data-hidden='true'] > .notch-limit {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* Cartões do painel (em components: classes utilitárias podem sobrescrever) */
 @layer components {
   .card {

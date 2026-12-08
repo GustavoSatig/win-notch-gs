@@ -364,8 +364,9 @@ function Remove-BarPlaces($s) {
 }
 
 # ---------- Estilo ----------
-# estilo (pt): { dockIgual; notch; dock }; cada lado { fundo = { cor; topo; humor }; borda = { ligada; cor; largura }; brilho = { ligado; cor; forca } }
-# Interface (en): style = { dockSameAsNotch; notch; dock }; cada lado { background = { color; top; moodTint }; border = { on; color; width }; glow = { on; color; strength } }
+# estilo (pt): { dockIgual; notch; dock; limiteNaBorda }; cada lado { fundo = { cor; topo; humor }; borda = { ligada; cor; largura }; brilho = { ligado; cor; forca } }
+# limiteNaBorda: a linha de baixo da faixa e do dock mostra o limite do Claude (padrão ligado)
+# Interface (en): style = { dockSameAsNotch; notch; dock; limitOnEdge }; cada lado { background = { color; top; moodTint }; border = { on; color; width }; glow = { on; color; strength } }
 # Cores #RRGGBB; borda.cor também 'humor' | 'neutra'; brilho.cor também 'humor'; fundo.topo null = fundo sólido; largura 1 | 2.
 # Valor inválido = Padrão (o visual de antes do Estilo); chave desconhecida é descartada
 $STYLE_STRENGTHS = 'suave', 'medio', 'forte'                               # força do brilho (pt)
@@ -431,12 +432,13 @@ function ConvertTo-StyleSettings($raw, $neko) {
         $dockSide = ConvertTo-SurfaceStyle $null
         $notchSide.brilho.ligado = $glowOn
         $dockSide.brilho.ligado = $glowOn
-        return [ordered]@{ dockIgual = $true; notch = $notchSide; dock = $dockSide }
+        return [ordered]@{ dockIgual = $true; notch = $notchSide; dock = $dockSide; limiteNaBorda = $true }
     }
     [ordered]@{
-        dockIgual = ConvertTo-ExtraBool (Get-ExtraProp $raw 'dockIgual') $true   # o dock usa o estilo do notch
-        notch     = ConvertTo-SurfaceStyle (Get-ExtraProp $raw 'notch')
-        dock      = ConvertTo-SurfaceStyle (Get-ExtraProp $raw 'dock')
+        dockIgual     = ConvertTo-ExtraBool (Get-ExtraProp $raw 'dockIgual') $true   # o dock usa o estilo do notch
+        notch         = ConvertTo-SurfaceStyle (Get-ExtraProp $raw 'notch')
+        dock          = ConvertTo-SurfaceStyle (Get-ExtraProp $raw 'dock')
+        limiteNaBorda = ConvertTo-ExtraBool (Get-ExtraProp $raw 'limiteNaBorda') $true
     }
 }
 
@@ -470,9 +472,10 @@ function ConvertFrom-UiStyle($msg, $current) {
     $ui = Get-ExtraProp $msg 'style'
     if (-not (Test-StyleObject $ui)) { return (ConvertTo-StyleSettings $current $null) }
     [ordered]@{
-        dockIgual = ConvertTo-ExtraBool (Get-ExtraProp $ui 'dockSameAsNotch') $true
-        notch     = ConvertFrom-UiSurface (Get-ExtraProp $ui 'notch')
-        dock      = ConvertFrom-UiSurface (Get-ExtraProp $ui 'dock')
+        dockIgual     = ConvertTo-ExtraBool (Get-ExtraProp $ui 'dockSameAsNotch') $true
+        notch         = ConvertFrom-UiSurface (Get-ExtraProp $ui 'notch')
+        dock          = ConvertFrom-UiSurface (Get-ExtraProp $ui 'dock')
+        limiteNaBorda = ConvertTo-ExtraBool (Get-ExtraProp $ui 'limitOnEdge') $true
     }
 }
 
@@ -489,5 +492,5 @@ function ConvertTo-UiSurface($side) {
 # estilo (pt) -> interface (en)
 function ConvertTo-UiStyle($style) {
     $clean = ConvertTo-StyleSettings $style $null
-    @{ dockSameAsNotch = $clean.dockIgual; notch = ConvertTo-UiSurface $clean.notch; dock = ConvertTo-UiSurface $clean.dock }
+    @{ dockSameAsNotch = $clean.dockIgual; notch = ConvertTo-UiSurface $clean.notch; dock = ConvertTo-UiSurface $clean.dock; limitOnEdge = $clean.limiteNaBorda }
 }

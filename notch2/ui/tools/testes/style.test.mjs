@@ -80,5 +80,39 @@ test('normalizeStyle: ausente = Padrão; lixo vira o padrão; válido passa', ()
   const ok = normalizeSurface({ background: { color: '#abcdef', top: null, moodTint: false }, border: { on: false, color: 'neutral', width: 2 }, glow: { on: false, color: '#38bdf8', strength: 'strong' } })
   assert.deepEqual(ok, { background: { color: '#ABCDEF', top: null, moodTint: false }, border: { on: false, color: 'neutral', width: 2 }, glow: { on: false, color: '#38BDF8', strength: 'strong' } })
   assert.equal(normalizeStyle({ dockSameAsNotch: false }).dockSameAsNotch, false)
+  assert.equal(normalizeStyle({}).limitOnEdge, true)
+  assert.equal(normalizeStyle({ limitOnEdge: 'x' }).limitOnEdge, true)
+  assert.equal(normalizeStyle({ limitOnEdge: false }).limitOnEdge, false)
   assert.equal(presetOf(ok), null)
+})
+
+// Limite do Claude na borda (lib/edge-limit.ts)
+const { edgeLimit } = await import('../../src/lib/edge-limit.ts')
+const { levelColor } = await import('../../src/lib/usage.ts')
+const NOW = Date.UTC(2026, 11, 7, 18)
+const src = (id, windows, ageH = 0.1, stale = ageH > 2) => ({ id, name: id === 'claude' ? 'Claude' : id, via: 'statusline', updatedAt: NOW - ageH * 3_600_000, stale, windows: windows.map(([wid, percent]) => ({ id: wid, label: wid === '5h' ? '5 h' : 'semana', percent, resetsAt: null })) })
+
+test('edgeLimit: janela de 5 h do Claude, cor do nível e dica', () => {
+  const e = edgeLimit([src('claude', [['5h', 42], ['semana', 90]])], NOW)
+  assert.deepEqual(e, { percent: 42, color: levelColor(42), stale: false, title: 'Claude · 5 h: 42%' })
+  assert.equal(edgeLimit([src('claude', [['5h', 80]])], NOW).color, levelColor(80))
+  assert.equal(edgeLimit([src('claude', [['5h', 95]])], NOW).color, levelColor(95))
+  assert.equal(edgeLimit([src('claude', [['5h', 140]])], NOW).percent, 100) // passou do limite: barra cheia
+})
+
+test('edgeLimit: sem 5 h usa a semana; sem leitura = null (nunca 0% inventado)', () => {
+  assert.equal(edgeLimit([src('claude', [['semana', 30]])], NOW).title, 'Claude · semana: 30%')
+  assert.equal(edgeLimit([], NOW), null)
+  assert.equal(edgeLimit([src('claude', [])], NOW), null)
+})
+
+test('edgeLimit: leitura velha fica marcada e diz a idade; recente passa na frente', () => {
+  const old = edgeLimit([src('claude', [['5h', 60]], 3)], NOW)
+  assert.equal(old.stale, true)
+  assert.equal(old.title, 'Claude · 5 h: 60% · leitura de 3 h atrás')
+  const mixed = edgeLimit([src('claude', [['5h', 60]], 3), src('outra', [['5h', 20]])], NOW)
+  assert.equal(mixed.stale, false)
+  assert.equal(mixed.percent, 20)
+  // Claude na frente de outra fonte recente
+  assert.equal(edgeLimit([src('outra', [['5h', 90]]), src('claude', [['5h', 10]])], NOW).percent, 10)
 })

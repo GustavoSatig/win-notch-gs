@@ -6,6 +6,7 @@ import type { CardKind } from '../lib/surface'
 import type { SurfaceStyle } from '../lib/settings'
 import { styleVars, type SurfaceKind } from '../lib/style'
 import { SurfaceLayers } from './surface-layers'
+import type { EdgeLimit } from '../lib/edge-limit'
 
 const spring = { type: 'spring', stiffness: 420, damping: 36, mass: 0.9 } as const
 const CARD_IN = { duration: 0.22, ease: 'easeOut' } as const
@@ -47,6 +48,8 @@ interface DockStackProps {
 export interface DockLook {
   surface: SurfaceStyle
   solid: boolean
+  /** limite do Claude na linha de baixo da base (só com o dock à mostra) */
+  limit: EdgeLimit | null
 }
 
 // Peça do Modo Dock (.notch flutuante): fundo, borda e brilho (SurfaceLayers, no estilo do dock); o conteúdo vem de fora.
@@ -55,7 +58,7 @@ function Piece({ part, open, hidden, glow, moodColor, look, style, children }: {
   const kind: SurfaceKind = part === 'base' ? 'dockBase' : 'card'
   return (
     <div className="notch absolute" data-part={part} data-open={open} data-hidden={hidden} data-floating="true" data-glow={glow} data-solid={look.solid} style={{ ...styleVars(look.surface, moodColor, kind), ...style } as CSSProperties}>
-      <SurfaceLayers kind={kind} />
+      <SurfaceLayers kind={kind} limit={part === 'base' && !hidden ? look.limit : null} inset={DOCK_R} />
       <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: 'inherit' }}>
         {children}
       </div>

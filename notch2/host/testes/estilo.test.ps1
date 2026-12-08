@@ -56,19 +56,21 @@ $s = Read-Case '{}'
 Check 'migração: sem estilo e sem neko = Padrão' (Format-Style $s.estilo) "True N:$PADRAO D:$PADRAO"
 $s = Read-Case ''
 Check 'migração: sem config.json = Padrão' (Format-Style $s.estilo) "True N:$PADRAO D:$PADRAO"
+Check 'migração: limite do Claude na borda ligado' $s.estilo.limiteNaBorda $true
 $s = Read-Case '{"neko":{"brilho":false},"estilo":{"notch":{"brilho":{"ligado":true}}}}'
 Check 'com estilo, o neko.brilho antigo não manda mais' (Format-Style $s.estilo) "True N:$PADRAO D:$PADRAO"
 
 # ---------- 2. Lixo ----------
-$s = Read-Case '{"estilo":{"dockIgual":"sim","notch":{"fundo":{"cor":"red","topo":5,"humor":"x"},"borda":{"ligada":1,"cor":"azul","largura":3},"brilho":{"ligado":null,"cor":"neutra","forca":7}},"dock":[]}}'
+$s = Read-Case '{"estilo":{"dockIgual":"sim","notch":{"fundo":{"cor":"red","topo":5,"humor":"x"},"borda":{"ligada":1,"cor":"azul","largura":3},"brilho":{"ligado":null,"cor":"neutra","forca":7}},"dock":[],"limiteNaBorda":"sim"}}'
 Check 'lixo: valores inválidos viram o padrão' (Format-Style $s.estilo) "True N:$PADRAO D:$PADRAO"
+Check 'lixo: limiteNaBorda inválido = ligado' $s.estilo.limiteNaBorda $true
 $s = Read-Case '{"estilo":5}'
 Check 'lixo: estilo que não é objeto migra' (Format-Style $s.estilo) "True N:$PADRAO D:$PADRAO"
 $s = Read-Case '{"estilo":{"notch":"x","dock":{"fundo":[],"borda":"y","brilho":3}}}'
 Check 'lixo: lados que não são objeto' (Format-Style $s.estilo) "True N:$PADRAO D:$PADRAO"
 $s = Read-Case '{"estilo":{"notch":{"fundo":{"cor":"#abcdef","topo":null,"humor":false,"extra":1},"borda":{"ligada":false,"cor":"neutra","largura":2},"brilho":{"ligado":false,"cor":"#38bdf8","forca":"forte"},"x":1},"y":2}}'
 Check 'válido: passa (hex em maiúsculas, topo null = sólido)' (Format-Side $s.estilo.notch) '#ABCDEF||False|False|neutra|2|False|#38BDF8|forte'
-Check 'válido: chave desconhecida é descartada' (@($s.estilo.Keys) -join ' ') 'dockIgual notch dock'
+Check 'válido: chave desconhecida é descartada' (@($s.estilo.Keys) -join ' ') 'dockIgual notch dock limiteNaBorda'
 Check 'válido: chave desconhecida do lado é descartada' (@($s.estilo.notch.Keys) -join ' ') 'fundo borda brilho'
 Check 'dockIgual ausente = true' $s.estilo.dockIgual $true
 $s = Read-Case '{"estilo":{"dockIgual":false,"notch":{},"dock":{"fundo":{"cor":"#22152A"}}}}'
@@ -88,7 +90,7 @@ function Send-AndSave($s) {
 $cases = @(
     '{}',
     '{"neko":{"brilho":false}}',
-    '{"estilo":{"dockIgual":false,"notch":{"fundo":{"cor":"#0B0B0D","topo":null,"humor":false},"borda":{"ligada":false,"cor":"neutra","largura":1},"brilho":{"ligado":false,"cor":"humor","forca":"medio"}},"dock":{"fundo":{"cor":"#050507","topo":null,"humor":false},"borda":{"ligada":true,"cor":"#8B7CFF","largura":2},"brilho":{"ligado":true,"cor":"#F472B6","forca":"forte"}}}}',
+    '{"estilo":{"dockIgual":false,"notch":{"fundo":{"cor":"#0B0B0D","topo":null,"humor":false},"borda":{"ligada":false,"cor":"neutra","largura":1},"brilho":{"ligado":false,"cor":"humor","forca":"medio"}},"dock":{"fundo":{"cor":"#050507","topo":null,"humor":false},"borda":{"ligada":true,"cor":"#8B7CFF","largura":2},"brilho":{"ligado":true,"cor":"#F472B6","forca":"forte"}},"limiteNaBorda":false}}',
     '{"estilo":{"notch":{"brilho":{"forca":"suave"},"borda":{"cor":"neutra"}}}}'
 )
 foreach ($json in $cases) {
@@ -98,11 +100,13 @@ foreach ($json in $cases) {
     Check "ida e volta: $json" (Format-Style $after.estilo) (Format-Style $before.estilo)
     Check "ida e volta (config gravado): $json" (Format-Style $script:savedSection.estilo) (Format-Style $before.estilo)
     Check "ida e volta mantém neko.brilho: $json" $script:savedSection.neko.brilho $before.neko.brilho
+    Check "ida e volta do limiteNaBorda: $json" $script:savedSection.estilo.limiteNaBorda $before.estilo.limiteNaBorda
 }
 # Nomes da interface
 $s = Read-Case $cases[2]
 $ui = Send-AndSave $s
 Check 'interface: dockSameAsNotch' $ui.style.dockSameAsNotch $false
+Check 'interface: limitOnEdge' $ui.style.limitOnEdge $false
 Check 'interface: notch' @($ui.style.notch.background.color, [string]$ui.style.notch.background.top, $ui.style.notch.background.moodTint, $ui.style.notch.border.on, $ui.style.notch.border.color, $ui.style.notch.border.width, $ui.style.notch.glow.on, $ui.style.notch.glow.color, $ui.style.notch.glow.strength) @('#0B0B0D', '', $false, $false, 'neutral', 1, $false, 'mood', 'medium')
 Check 'interface: dock' @($ui.style.dock.border.color, $ui.style.dock.border.width, $ui.style.dock.glow.color, $ui.style.dock.glow.strength) @('#8B7CFF', 2, '#F472B6', 'strong')
 Check 'interface: topo null chega como null' ($null -eq $ui.style.notch.background.top) $true
@@ -116,13 +120,15 @@ $ui = ConvertFrom-Json $script:sent[0]
 $ui.PSObject.Properties.Remove('style')
 Save-NotchSettings $ui
 Check 'save sem style mantém o estilo salvo' (Format-Style $script:savedSection.estilo) (Format-Style $s.estilo)
+Check 'save sem style mantém o limiteNaBorda' $script:savedSection.estilo.limiteNaBorda $false
 Check 'save sem style mantém o neko' $script:savedSection.neko.humores.idle.ligado $true
 # Lixo vindo da interface
 $s = Read-Case '{}'
 $script:notchSettings = $s
-$ui = From-Json '{"type":"notchConfigSave","style":{"dockSameAsNotch":3,"notch":{"background":{"color":"x","top":7},"border":{"on":"s","color":"azul","width":9},"glow":{"on":1,"color":"mood","strength":"huge"}},"dock":5}}'
+$ui = From-Json '{"type":"notchConfigSave","style":{"dockSameAsNotch":3,"notch":{"background":{"color":"x","top":7},"border":{"on":"s","color":"azul","width":9},"glow":{"on":1,"color":"mood","strength":"huge"}},"dock":5,"limitOnEdge":"x"}}'
 Save-NotchSettings $ui
 Check 'save com lixo da interface = Padrão' (Format-Style $script:savedSection.estilo) "True N:$PADRAO D:$PADRAO"
+Check 'save com lixo da interface: limite ligado' $script:savedSection.estilo.limiteNaBorda $true
 
 if ($script:failures) { Write-Host "`n$($script:failures) falha(s)" -ForegroundColor Red; exit 1 }
 Write-Host "`nTudo certo" -ForegroundColor Green

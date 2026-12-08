@@ -119,6 +119,8 @@ export interface StyleSettings {
   dockSameAsNotch: boolean
   notch: SurfaceStyle
   dock: SurfaceStyle
+  /** limite do Claude na linha de baixo da faixa e do dock */
+  limitOnEdge: boolean
 }
 
 export interface NotchSettings {

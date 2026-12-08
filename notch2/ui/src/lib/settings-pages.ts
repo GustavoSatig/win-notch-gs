@@ -1,12 +1,13 @@
-import { Bot, Cat, Gauge, Info, Keyboard, PanelBottom, PanelTop, Puzzle, SlidersHorizontal, type LucideIcon } from 'lucide-react'
+import { Bot, Cat, Gauge, Info, Keyboard, Palette, PanelBottom, PanelTop, Puzzle, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 
 // Páginas da coluna lateral dos Ajustes (na ordem em que aparecem)
-export type SettingsPage = 'general' | 'mode' | 'closed' | 'keys' | 'claude' | 'neko' | 'usage' | 'modules' | 'about'
+export type SettingsPage = 'general' | 'mode' | 'closed' | 'style' | 'keys' | 'claude' | 'neko' | 'usage' | 'modules' | 'about'
 
 export const SETTINGS_PAGES: { id: SettingsPage; label: string; icon: LucideIcon }[] = [
   { id: 'general', label: 'Geral', icon: SlidersHorizontal },
   { id: 'mode', label: 'Modo', icon: PanelBottom },
   { id: 'closed', label: 'Faixa', icon: PanelTop },
+  { id: 'style', label: 'Estilo', icon: Palette },
   { id: 'keys', label: 'Teclado', icon: Keyboard },
   { id: 'claude', label: 'Claude', icon: Bot },
   { id: 'neko', label: 'Neko', icon: Cat },
@@ -42,6 +43,13 @@ export const SETTING_IDS = [
   'closed.fps',
   'closed.usage',
   'closed.agents',
+  // Estilo
+  'style.theme',
+  'style.same',
+  'style.background',
+  'style.border',
+  'style.glow',
+  'style.limit',
   // Teclado
   'keys.enabled',
   'keys.search',
@@ -58,7 +66,6 @@ export const SETTING_IDS = [
   'claude.desktopClick',
   'claude.autoQueue',
   // Neko
-  'neko.glow',
   'neko.moods',
   'neko.color',
   'neko.reset',

@@ -3,6 +3,7 @@ import { SettingsGeneral } from './settings-general'
 import { SettingsMode } from './settings-mode'
 import { SettingsKeys } from './settings-keys'
 import { SettingsClosed } from './settings-closed'
+import { SettingsStyle } from './settings-style'
 import { SettingsClaude } from './settings-claude'
 import { SettingsNeko } from './settings-neko'
 import { SettingsUsage } from './settings-usage'
@@ -63,7 +64,7 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
               setPage(id)
             }}
             aria-current={!searching && page === id ? 'page' : undefined}
-            className={`flex h-[22px] shrink-0 items-center gap-2 rounded-lg px-2 text-left text-[12px] font-semibold transition ${
+            className={`flex h-[20px] shrink-0 items-center gap-2 rounded-lg px-2 text-left text-[12px] font-semibold transition ${
               !searching && page === id ? 'bg-white/[0.14] text-white' : 'text-white/50 hover:bg-white/[0.06] hover:text-white/85'
             }`}
           >
@@ -79,6 +80,7 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
         {!searching && page === 'mode' && <SettingsMode settings={settings} onChange={onChange} />}
         {!searching && page === 'keys' && <SettingsKeys settings={settings} onChange={onChange} />}
         {!searching && page === 'closed' && <SettingsClosed settings={settings} onChange={onChange} />}
+        {!searching && page === 'style' && <SettingsStyle settings={settings} onChange={onChange} />}
         {!searching && page === 'claude' && <SettingsClaude settings={settings} onChange={onChange} />}
         {!searching && page === 'neko' && <SettingsNeko settings={settings} onChange={onChange} />}
         {!searching && page === 'usage' && <SettingsUsage settings={settings} onChange={onChange} usage={usage} onNavigate={setPage} />}

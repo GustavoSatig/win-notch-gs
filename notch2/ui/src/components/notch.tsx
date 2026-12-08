@@ -18,6 +18,7 @@ import { UsagePeek } from './usage-peek'
 import { CalendarView } from './calendar-view'
 import { SurfaceLayers } from './surface-layers'
 import { isSolid, styleVars, surfaceFor } from '../lib/style'
+import { edgeLimit } from '../lib/edge-limit'
 import type { DeviceActions } from './device-panel'
 import { NoteTab } from './note-tab'
 import { QueueTab } from './queue-tab'
@@ -263,6 +264,8 @@ export function Notch() {
   // moodStyle.glow: brilho do modo escolhido (vai para o DockStack); a caixa do Modo Notch usa notchGlow
   const moodStyle = resolveMoodStyle(mood, settings.neko, (settings.layout === 'dock' ? dockSurface : notchSurface).glow.on)
   const notchGlow = resolveMoodStyle(mood, settings.neko, notchSurface.glow.on).glow
+  // Limite do Claude na linha de baixo (faixa fechada e base do dock); null = só o brilho
+  const edge = useMemo(() => (settings.style.limitOnEdge ? edgeLimit(usageState.sources, usageState.now) : null), [settings.style.limitOnEdge, usageState.sources, usageState.now])
   const limitLabel = limit ? formatLimitUntil(limit, tick) || 'limite' : ''
   const clock = useClock()
   const { state: agenda, between: agendaBetween, actions: agendaActions } = useAgenda()
@@ -1057,7 +1060,7 @@ export function Notch() {
         armed={armed}
         moodColor={moodStyle.color}
         glow={moodStyle.glow}
-        look={{ surface: dockSurface, solid }}
+        look={{ surface: dockSurface, solid, limit: edge }}
         baseContent={baseContent}
         cardContent={cardContent}
         onSettled={settleDock}
@@ -1102,7 +1105,7 @@ export function Notch() {
           transition={spring}
           onAnimationComplete={() => reportBounds(lastSize.current.w, lastSize.current.h, placeDx, floating, up, gap, mode === 'hidden')}
         >
-          <SurfaceLayers kind="box" />
+          <SurfaceLayers kind="box" limit={mode === 'closed' ? edge : null} inset={size.r} />
 
           <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: 'inherit' }}>
             <AnimatePresence initial={false} mode="popLayout">

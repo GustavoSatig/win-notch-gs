@@ -277,7 +277,7 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Uso pelo histórico do Claude Desktop ✅ (complemento; testado: "via Claude Desktop · há X min")
 - AI (contratos, módulos e capacidades): **AI-1** ✅ 07/12 (sessão `note-setup #2`): `notch2/CONTRATOS.md`, `ui/src/contracts/` (`messages.ts`, `files.ts`), `lib/transport.ts` (único lugar que fala com o WebView2), `notch/claude/dados.js` (pasta de dados por sistema, `NOTCH_DATA_DIR` vence), testes do hook (`npm run check:hooks` e `test:hooks`, 65) e preview headless em `notch2/ui/tools/`. **AI-2** ✅ 07/12 (sessão `note-setup #3`): Ajustes › Módulos com 10 módulos (`modules.ps1`), capacidades `winKey` e `tray`, módulo desligado para o vigia/timer e a interface esconde as telas; Apps desligado → Win, Win+S, Win+B e ⊞ voltam para o Windows (`Decider.MapWin`); Claude desligado → `notch2.vivo` some (`StateWatch.BeatOn`) e o pedido vai para o terminal. Teste: `notch2/host/testes/capacidades-modulos.test.ps1`.
 - **CPU no modo Dock (resolvido pela #6, 07/12: ~2,4% parado com Dock e reserva; histórico abaixo):** com Dock e reserva ligados, o host fica em ~13% de um núcleo no ThinkPad, constante (~120 ms por segundo na thread da interface), com o host de antes e de depois da AI-2. No modo notch eram ~2,6%. Medido: `Get-DockStatus` ~181 ms a cada 5 s e `Update-Dock` ~157 ms mesmo sem mudança (`New-DockStartIndex` refeito toda vez); o resto (~9%) sem causa achada. Vai na sessão `note-setup #6`, junto com o clique no app minimizado que pisca e mostra a barra do Windows e o painel que reabre por cima de tudo. AJ (dividir o `notch2.ps1`): ✅ 07/12 (sessão `note-setup #1`): entrada de 301 linhas + 14 módulos + `native.cs`/`watchers.cs`/`system.cs`; `host-lint.ps1` e `host-snapshot.ps1` em `notch2/host/testes/`. Ordem das próximas: "Roteiro e perguntas pendentes" abaixo
-- Ideias em aberto: Neko novo (formatos, poses, acessórios, editor); tecla Win abrir a aba Apps; destino do `^` da bandeja e do canto de área de trabalho; modo barra sobreposto aos apps (não fazer ainda); 1ª release `v0.5.0`
+- Ideias em aberto: Neko novo (formatos, poses, acessórios, editor); tecla Win abrir a aba Apps; destino do `^` da bandeja e do canto de área de trabalho; 1ª release `v0.5.0`
 - Retomada detalhada (privada): nota `sessoes/2026-12-05-notch-retomada.md` no cérebro
 
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
@@ -360,7 +360,9 @@ Alvos: Windows (como hoje) e **Linux Mint (Cinnamon) + i3wm**, os dois em X11. C
 | 6 | Neko N2 (bichos) (#15) ∥ N3 (enfeites) (#16): juntadas na main em 07/12, esperando o teste do Gustavo | `docs/planos/neko-novo.md` | — |
 | 7 | Neko N4 (gestos) (#17) ∥ N5 (pacotes) (#18): juntadas na main em 08/12, esperando o teste do Gustavo | `docs/planos/neko-novo.md` | — |
 | 8 | Conectar a conta pessoal do GitHub e dar push ✅ 07/12 (alias SSH `github-pessoal` no ThinkPad) | — | — |
-| 9 | Release v0.5.0 | `docs/planos/release-v0-5-0.md` | — |
+| 9 | Release v0.5.0 (só quando o Gustavo mandar) | `docs/planos/release-v0-5-0.md` | — |
+| 10 | Barra sobreposta (#20) ∥ Q1, aba Chat e contexto do dia (#21): juntadas na main em 08/12, esperando o teste do Gustavo → Q2, chat pelo `claude -p` (#22) | `docs/planos/barra-sobreposta.md`, `docs/planos/fase-q-chat.md` | — |
+| 11 | N2, ambientes do trabalho: levantamento feito (#19, arquivo privado fora do repo); esperando as respostas do Gustavo | — | — |
 
 Avulsos: bug Modo Jogo + CS2 e FPS em partida real (só no Avell, em casa, no cabo); bateria do mouse 2.4 GHz (falta marca/modelo).
 Janela maximizada com a barra escondida não conta mais como tela cheia: nem para esconder o notch (`monitors.cs`) nem no `StateWatch` (`watchers.cs`), corrigido em 07/12.

@@ -22,6 +22,7 @@ import { edgeLimit } from '../lib/edge-limit'
 import type { DeviceActions } from './device-panel'
 import { NoteTab } from './note-tab'
 import { QueueTab } from './queue-tab'
+import { ChatTab } from './chat-tab'
 import { QueueSentPeek } from './queue-sent-peek'
 import { QueueAskPeek } from './queue-ask'
 import { AppsTab } from './apps-tab'
@@ -78,12 +79,13 @@ import type { MediaAction } from '../lib/media'
 // reunião daqui a pouco | item da fila mandado sozinho | foco acabou | bateria baixa de um acessório | uso da IA alto | resumo da partida | menu do botão direito |
 // menu de um app do dock | menu do "^" do dock (apps em segundo plano) | painel aberto
 type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'battery' | 'usage' | 'summary' | 'menu' | 'appMenu' | 'trayMenu' | 'open'
-// Abas do painel aberto: Agora (Claude, mídia, relógio) | Fila (prompts para depois) | Note (controles e sistema) | Apps (busca, fixados, janelas) | Agentes (subagentes; só com algum)
-type Tab = 'now' | 'queue' | 'device' | 'apps' | 'agents'
+// Abas do painel aberto: Agora (Claude, mídia, relógio) | Chat (conversa com o contexto do dia) | Fila (prompts para depois) | Note (controles e sistema) | Apps (busca, fixados, janelas) | Agentes (subagentes; só com algum)
+type Tab = 'now' | 'chat' | 'queue' | 'device' | 'apps' | 'agents'
 // Módulo que liga cada aba (Agora e Note não dependem de módulo)
 const TAB_MODULE = { queue: 'queue', apps: 'apps', agents: 'agents' } as const
 const TABS: { id: Tab; label: string }[] = [
   { id: 'now', label: 'Agora' },
+  { id: 'chat', label: 'Chat' },
   { id: 'queue', label: 'Fila' },
   { id: 'device', label: 'Note' },
   { id: 'apps', label: 'Apps' },
@@ -363,7 +365,7 @@ export function Notch() {
   const closedW = Math.min(Math.max(CLOSED_MIN_W, pillW), docked ? DOCK_WINDOW_W : Infinity)
   // Aba Agentes só existe com algum subagente; se sumiram com ela aberta, volta para Agora
   const hasAgents = agentGroups.some((g) => g.agents.length > 0)
-  const tabs = TABS.filter((t) => (t.id !== 'agents' || hasAgents) && (t.id === 'now' || t.id === 'device' || active[TAB_MODULE[t.id]]))
+  const tabs = TABS.filter((t) => (t.id !== 'agents' || hasAgents) && (t.id === 'now' || t.id === 'chat' || t.id === 'device' || active[TAB_MODULE[t.id]]))
   const activeTab: Tab = tabs.some((t) => t.id === tab) ? tab : 'now'
   // Altura do aviso de pergunta: a medida pelo próprio aviso (estimativa até medir), com teto
   const [questionMeasured, setQuestionMeasured] = useState(0)
@@ -940,6 +942,8 @@ export function Notch() {
             <NoticesView notices={notices} now={clock} onJoinCall={agendaActions.joinCall} onBack={() => setNoticesOpen(false)} />
           ) : settingsOpen ? (
             <SettingsView key={settingsPage.key} settings={settings} onChange={saveSettings} initialPage={settingsPage.page} usage={usageState} onTyping={setTyping} />
+          ) : activeTab === 'chat' ? (
+            <ChatTab agenda={agenda} between={agendaBetween} agendaOn={active.agenda} notices={notices} sessions={sessions} usage={active.usage ? claudeUsage(usageState.sources) : null} now={clock} onTyping={setTyping} />
           ) : activeTab === 'queue' ? (
             <QueueTab items={queue} targets={queueTargetList} actions={queueActions} project={latest.project} origin={latest.origin} autoSend={settings.autoQueue} onTyping={setTyping} />
           ) : activeTab === 'apps' ? (

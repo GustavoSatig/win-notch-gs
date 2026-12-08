@@ -93,7 +93,8 @@ Win, digite "Notch", Enter.
 
 ### A barra do Windows ficou escondida
 Quando o notch esconde a barra ("Esconder a barra" nos Ajustes), ela volta ao fechar o notch.
-Se o notch cair, a barra continua em "ocultar automaticamente": aparece ao encostar o mouse na borda ou com a tecla Win.
+Enquanto o notch esconde a barra, a janela dela também fica escondida: assim um app pedindo atenção (ex.: mensagem do Teams) não faz a barra subir. A tecla Win, Win+N, Win+A e Win+B continuam funcionando.
+Se o notch cair, a barra continua escondida (nem encostando o mouse na borda ela aparece) até o vigia reabrir o notch ou devolver a barra.
 - **Vigia:** com a barra escondida, o host inicia o `scripts/vigia.ps1` (um PowerShell a mais, uns 40 MB). A cada ~5 s ele confere se o notch está aberto. Se caiu sem ser fechado pelo menu, reabre. No máximo 3 reaberturas em 2 min; depois desiste e devolve a barra. Para sozinho se você fechar o notch pelo menu. Liga e desliga em Ajustes › Sobre. Log: `vigia.log`.
 - **Devolver a barra na mão:** Menu Iniciar → **Notch - devolver a barra**, ou `Notch.cmd` → **3**. Aplica o estado salvo (`barra.json`) e apaga o arquivo.
 

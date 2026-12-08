@@ -31,6 +31,7 @@ namespace Notch2.Taskbar {
         [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
         [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint action, uint param, ref RECT r, uint flags);
         [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int cmd);
 
         const uint ABM_GETSTATE = 4, ABM_SETSTATE = 10;
         public const int ABS_AUTOHIDE = 1;
@@ -52,6 +53,21 @@ namespace Notch2.Taskbar {
         }
 
         public static long MainHandle() { return FindWindow("Shell_TrayWnd", null).ToInt64(); }
+
+        /// <summary>
+        /// Esconde (SW_HIDE) ou mostra (SW_SHOWNA) a janela de todas as barras. Só o "ocultar automaticamente" não basta:
+        /// app pedindo atenção (botão piscando, ex.: mensagem do Teams) faz a barra auto-ocultada subir e ficar até o app ganhar o foco.
+        /// Escondida, ela não sobe; Win, Win+N, Win+A e Win+B continuam abrindo. Devolve quantas barras mudaram.
+        /// </summary>
+        public static int SetHidden(bool hide) {
+            int changed = 0;
+            foreach (var b in List()) {
+                if (b.Visible != hide) continue;
+                ShowWindow((IntPtr)b.Handle, hide ? 0 : 8);   // 0 = SW_HIDE; 8 = SW_SHOWNA (mostra sem tirar o foco de ninguém)
+                changed++;
+            }
+            return changed;
+        }
 
         /// <summary>Área útil da tela principal (left, top, right, bottom)</summary>
         public static int[] WorkArea() {

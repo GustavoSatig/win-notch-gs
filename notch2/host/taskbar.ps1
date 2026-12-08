@@ -1,7 +1,8 @@
 ﻿# ---------- BARRA DO WINDOWS ----------
 # Ajuste "Esconder a barra do Windows", um por modo (config.json, seção notch: esconderBarra no Modo Notch, dock.esconderBarra no Modo Dock;
-# Test-HideTaskbarFor do settings-extra.ps1 escolhe o do modo atual). Ligado no modo atual e com o notch aberto, a barra fica em "ocultar automaticamente" (o espaço volta para os apps) e uma faixa
-# invisível na borda impede que ela suba quando o mouse encosta. Desligado ou notch fechado: volta como era.
+# Test-HideTaskbarFor do settings-extra.ps1 escolhe o do modo atual). Ligado no modo atual e com o notch aberto, a barra fica em "ocultar automaticamente" (o espaço volta para os apps),
+# a janela dela fica escondida (senão app piscando, como o Teams, faz ela subir) e uma faixa invisível na borda impede que ela suba quando o mouse encosta.
+# Desligado ou notch fechado: volta como era.
 # O estado original fica em barra.json (no LOCALAPPDATA) até ser devolvido: se o notch cair, o próximo início devolve.
 # Usa: $DATA, Write-NotchLog, $script:notchSettings, $script:fullscreen, Restore-NotchPlace (do placement.ps1), Test-HideTaskbarFor (settings-extra.ps1)
 try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'taskbar.cs'))) } catch { Write-NotchLog "Barra (compilar): $_" }
@@ -19,6 +20,7 @@ $script:taskbarMain     = 0        # janela da barra principal (muda se o Explor
 function Get-TaskbarState { [Notch2.Taskbar.Bars]::GetState() }
 function Set-TaskbarState([int]$state) { [Notch2.Taskbar.Bars]::SetState($state) }
 function New-TaskbarGuard { New-Object Notch2.Taskbar.Guard($TASKBAR_GUARD) }
+function Set-TaskbarWindowsHidden([bool]$hide) { [Notch2.Taskbar.Bars]::SetHidden($hide) }
 # Lê o estado original salvo; $null sem arquivo. Arquivo estragado: assume "sempre visível" (0)
 function Read-TaskbarBackup {
     if (-not (Test-Path $TASKBAR_FILE)) { return $null }
@@ -36,7 +38,7 @@ function Save-TaskbarBackup([int]$state) {
     [IO.File]::WriteAllText($TASKBAR_FILE, $json, (New-Object Text.UTF8Encoding $false))
 }
 
-# Reafirma a faixa e reaplica se o Explorer reiniciou (barra nova). Parado em tela cheia (faixas escondidas)
+# Reafirma a faixa e a barra escondida, e reaplica se o Explorer reiniciou (barra nova). Parado em tela cheia (faixas escondidas)
 $taskbarTimer = New-Object System.Windows.Threading.DispatcherTimer
 $taskbarTimer.Interval = [TimeSpan]::FromSeconds($TASKBAR_EVERY_S)
 $taskbarTimer.Add_Tick({
@@ -49,6 +51,7 @@ $taskbarTimer.Add_Tick({
             Set-TaskbarState (($script:taskbarOriginal -bor [Notch2.Taskbar.Bars]::ABS_AUTOHIDE))
             $taskbarPlace.Stop(); $taskbarPlace.Start()
         }
+        $null = Set-TaskbarWindowsHidden $true
         $script:taskbarGuard.Sync()
     } catch { Write-NotchLog "Barra (faixa): $_" }
 })
@@ -71,6 +74,7 @@ function Enable-TaskbarHidden {
         $script:taskbarOriginal = [int]$saved
         $script:taskbarMain = [Notch2.Taskbar.Bars]::MainHandle()
         Set-TaskbarState (($script:taskbarOriginal -bor [Notch2.Taskbar.Bars]::ABS_AUTOHIDE))
+        $null = Set-TaskbarWindowsHidden $true
         $script:taskbarGuard = New-TaskbarGuard
         $script:taskbarGuard.Visible = -not $script:fullscreen
         $script:taskbarOn = $true
@@ -84,6 +88,7 @@ function Enable-TaskbarHidden {
 function Restore-Taskbar([string]$why) {
     $taskbarTimer.Stop()
     if ($script:taskbarGuard) { try { $script:taskbarGuard.Dispose() } catch {}; $script:taskbarGuard = $null }
+    try { $null = Set-TaskbarWindowsHidden $false } catch { Write-NotchLog "Barra (mostrar): $_" }
     $saved = Read-TaskbarBackup
     if ($null -eq $saved) { $saved = $script:taskbarOriginal }
     $wasOn = $script:taskbarOn

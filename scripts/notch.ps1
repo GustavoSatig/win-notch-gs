@@ -664,6 +664,12 @@ function Invoke-DevolverBarra {
     $nomes = @{ 0 = 'sempre visível'; 1 = 'ocultar automaticamente'; 2 = 'sempre visível, por cima'; 3 = 'ocultar automaticamente, por cima' }
     Write-Host "  Estado atual da barra: $atual ($($nomes[[int]$atual]))" -ForegroundColor DarkGray
     if (Test-MutexOpen $MUTEX_HOST) { Write-Host '  O notch está aberto: se ele ainda esconde a barra, feche-o (botão direito > Fechar) ou desligue "Esconder a barra" nos Ajustes.' -ForegroundColor Yellow }
+    # A janela da barra fica escondida enquanto o notch esconde a barra: volta a aparecer aqui (depois de uma queda, ela continua escondida)
+    $ocultas = @([Notch2.Taskbar.Bars]::List() | Where-Object { -not $_.Visible }).Count
+    if ($ocultas -gt 0) {
+        if ($Simular) { Write-Host "  [simulado] mostraria $ocultas barra(s) escondida(s)" -ForegroundColor Yellow }
+        else { $null = [Notch2.Taskbar.Bars]::SetHidden($false); Write-Host "  $ocultas barra(s) escondida(s) de novo à vista." -ForegroundColor Green }
+    }
 
     if ([IO.File]::Exists($ARQ_BARRA)) {
         $saved = Read-JsonFile $ARQ_BARRA

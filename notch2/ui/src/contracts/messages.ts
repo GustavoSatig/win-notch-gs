@@ -17,7 +17,7 @@ import type { BluetoothState } from '../lib/bluetooth'
 import type { ContainerAction, DockerState } from '../lib/docker'
 import type { ScreensState } from '../lib/screens'
 import type { StatusLineState } from '../lib/usage'
-import type { RawAgentGroup, RawUsageFile } from './files'
+import type { RawAgentGroup, RawNekoPackError, RawNekoPackFile, RawUsageFile } from './files'
 import type { ClaudeFixResult, ClaudeFixTarget, ClaudeHealth, ClaudeSessionOrigin } from '../lib/integration'
 import type { DockApp, DockStatus, DockWindowAction } from '../lib/dock'
 import type { Capabilities } from '../lib/capabilities'
@@ -61,6 +61,8 @@ export type HostMessage =
   | ({ type: 'docker' } & DockerState)
   | ({ type: 'screens' } & ScreensState)
   | { type: 'usage'; sources: RawUsageFile[] }
+  /** bichos e enfeites da pasta neko/ (enfeite = tem slot); errors = arquivos que o host recusou */
+  | { type: 'nekoSkins'; skins: RawNekoPackFile[]; accessories: RawNekoPackFile[]; errors: RawNekoPackError[] }
   | ({ type: 'usageStatus' } & StatusLineState)
   | { type: 'agents'; sessions: RawAgentGroup[] }
   | ({ type: 'claudeHealth' } & ClaudeHealth)
@@ -153,6 +155,9 @@ export type UiMessage =
   | { type: 'sound'; kind: 'done' | 'attention' | 'focus' }
   | { type: 'usageStatus' }
   | { type: 'usageInstall'; remove: boolean }
+  /** pede (ou relê) a pasta neko/; nekoSkinsFolder cria a pasta e abre no gerenciador de arquivos */
+  | { type: 'nekoSkins' }
+  | { type: 'nekoSkinsFolder' }
   | { type: 'claudeHealth' }
   | { type: 'claudeFix'; target: ClaudeFixTarget }
   | { type: 'vscodeTerminal'; action: 'copy' | 'enable' }

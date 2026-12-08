@@ -210,6 +210,23 @@ export interface RawBuildInfo {
   quando: string
 }
 
+// ---------- <dados>/neko/*.json (a pessoa copia; host lê e a interface valida) ----------
+// Um arquivo = um bicho ({ "format": 1, "id": ... }) ou um enfeite ({ "format": 1, "slot": ... }); formato em ui/src/lib/neko-skin.ts.
+// Até 32 arquivos (em ordem de nome) de até 64 KB. Exemplo em notch2/exemplos/neko/.
+
+/** Um arquivo da pasta neko/ como o host leu: data ainda não validado (parseSkin/parseAccessory) */
+export interface RawNekoPackFile {
+  /** nome do arquivo (sem a pasta) */
+  file: string
+  data: unknown
+}
+
+/** Arquivo recusado ou com aviso (host: grande demais, JSON quebrado; interface: formato inválido, id repetido) */
+export interface RawNekoPackError {
+  file: string
+  message: string
+}
+
 /** Marcadores sem conteúdo (só a existência importa) */
 export type MarkerFile =
   | 'notch2.vivo' // batimento do host a cada 5 s (conteúdo: data ISO); o hook só espera clique se estiver recente (< 15 s)

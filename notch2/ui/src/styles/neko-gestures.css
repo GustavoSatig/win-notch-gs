@@ -1,0 +1,101 @@
+/* Gestos do Neko (N4): a classe neko-gesture-<nome> vem de hooks/use-neko-gesture.ts e sai no fim do gesto.
+   Regras dos 240 Hz: uma iteração só, até 1 s, só transform e opacity; nada em loop.
+   Amplitudes nas variáveis --neko-* (unidades do viewBox 64x64, já reduzidas para caber na caixa 2..62 e em 2 px).
+   Pivô em px do viewBox (transform-box: view-box): o chão do bicho (32, 58), de onde o pulinho amassa e a inclinação entorta */
+
+.neko-gesture-hop,
+.neko-gesture-tilt,
+.neko-gesture-shake {
+  transform-box: view-box;
+}
+
+.neko-gesture-hop,
+.neko-gesture-tilt {
+  transform-origin: 32px 58px;
+}
+
+/* Feliz: amassa, sobe (encolhendo um pouco, se o chapéu encosta no topo), cai e volta */
+.neko-gesture-hop {
+  animation: neko-hop 700ms cubic-bezier(0.3, 0.7, 0.4, 1) 1;
+}
+@keyframes neko-hop {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  16% { transform: translateY(0) scale(calc(1 + var(--neko-sx, 0)), calc(1 - var(--neko-sy, 0))); }
+  42% { transform: translateY(calc(var(--neko-hop, 0) * -1px)) scale(var(--neko-lift, 1), var(--neko-lift, 1)); }
+  66% { transform: translateY(0) scale(calc(1 + var(--neko-sx, 0) * 0.6), calc(1 - var(--neko-sy, 0) * 0.6)); }
+  82% { transform: translateY(0) scale(1, 1); }
+}
+
+/* Curioso: entorta o corpo para o lado a partir do chão (o alto anda, nada sobe), segura e volta; o "!" aparece junto */
+.neko-gesture-tilt {
+  animation: neko-tilt 900ms ease-in-out 1;
+}
+@keyframes neko-tilt {
+  0%, 100% { transform: skewX(0deg); }
+  25%, 70% { transform: skewX(calc(var(--neko-tilt, 0) * -1deg)); }
+}
+
+/* Bravo: tremida curta para os lados */
+.neko-gesture-shake {
+  animation: neko-shake 520ms linear 1;
+}
+@keyframes neko-shake {
+  0%, 100% { transform: translateX(0); }
+  14% { transform: translateX(calc(var(--neko-shake, 0) * -1px)); }
+  30% { transform: translateX(calc(var(--neko-shake, 0) * 1px)); }
+  46% { transform: translateX(calc(var(--neko-shake, 0) * -1px)); }
+  62% { transform: translateX(calc(var(--neko-shake, 0) * 0.6px)); }
+  78% { transform: translateX(calc(var(--neko-shake, 0) * -0.3px)); }
+}
+
+/* Focado: os óculos de trabalho descem da testa até os olhos */
+.neko-gesture-glasses .neko-glasses {
+  animation: neko-glasses 480ms cubic-bezier(0.3, 0.9, 0.4, 1) 1;
+}
+@keyframes neko-glasses {
+  from { transform: translateY(-5px); opacity: 0.3; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+/* De vez em quando: olhar para o lado (o rosto anda e volta) */
+.neko-gesture-look .neko-face {
+  animation: neko-look 900ms ease-in-out 1;
+}
+@keyframes neko-look {
+  0%, 100% { transform: translateX(0); }
+  22%, 72% { transform: translateX(2px); }
+}
+
+/* De vez em quando: as duas orelhas dão uma mexidinha para dentro (o lado espelhado gira espelhado) */
+.neko-gesture-ears [data-neko-part='ears'] {
+  transform-box: view-box;
+  transform-origin: var(--neko-ear-x, 18px) var(--neko-ear-y, 27px);
+  animation: neko-ears 560ms ease-in-out 1;
+}
+@keyframes neko-ears {
+  0%, 45%, 100% { transform: rotate(0deg); }
+  20% { transform: rotate(9deg); }
+  66% { transform: rotate(5deg); }
+}
+
+/* "!" do Curioso: surge, fica e some (invisível fora do gesto) */
+.neko-gesture-mark {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: neko-mark 900ms ease-out 1;
+}
+@keyframes neko-mark {
+  0% { transform: scale(0.4); opacity: 0; }
+  18% { transform: scale(1.12); opacity: 1; }
+  30% { transform: scale(1); opacity: 1; }
+  78% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [class*='neko-gesture-'],
+  [class*='neko-gesture-'] * {
+    animation: none !important;
+  }
+}

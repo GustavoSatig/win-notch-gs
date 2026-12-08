@@ -35,6 +35,7 @@ const { createDevice } = require('./device')
 const { createQueue } = require('./queue')
 const { createUsage } = require('./usage')
 const { createAgents } = require('./agents')
+const { createNekoSkins } = require('./neko-skins')
 const { createGame } = require('./game')
 const { createApps } = require('./apps')
 const { createWindows } = require('./windows')
@@ -137,6 +138,7 @@ function main() {
     keyboardOff: async () => { if (notch) await notch.setKeyboard(false) },
   })
   const usage = createUsage({ paths, send, log, root: ROOT, nodeExe })
+  const nekoSkins = createNekoSkins({ paths, send, log, openPath: (p) => shell.openPath(p) })
   const agents = createAgents({ paths, send, log })
   /** @type {NodeJS.Timeout | null} */
   let accessoriesTimer = null
@@ -297,6 +299,7 @@ function main() {
         claude.refresh(true)
         media.reset()
         syncModules(true)
+        nekoSkins.start()
         break
       case 'bounds':
         if (notch) notch.setBounds(msg)
@@ -329,6 +332,7 @@ function main() {
         await queue.handle(msg)
         break
       case 'usageStatus': case 'usageInstall': usage.handle(msg); break
+      case 'nekoSkins': case 'nekoSkinsFolder': nekoSkins.handle(msg); break
       case 'keyboard': if (notch) await notch.setKeyboard(Boolean(msg.on)); break
       // L3: lugar, telas, dock, aba Apps, Modo Jogo
       case 'dragStart': if (placement) placement.startDrag(); break
@@ -513,7 +517,7 @@ function main() {
     claude.stop()
     if (displayTimer) clearTimeout(displayTimer)
     if (reservePlaceTimer) clearTimeout(reservePlaceTimer)
-    for (const stop of [() => placement && placement.stop(), () => dock && dock.stop(), () => fullscreen && fullscreen.stop(), () => game.stop(), () => media.stop(), () => device.stop(), () => audio.stop(), () => network.stop(), () => bluetooth.stop(), () => queue.stop(), () => usage.stop(), () => agents.stop()]) {
+    for (const stop of [() => placement && placement.stop(), () => dock && dock.stop(), () => fullscreen && fullscreen.stop(), () => game.stop(), () => media.stop(), () => device.stop(), () => audio.stop(), () => network.stop(), () => bluetooth.stop(), () => queue.stop(), () => usage.stop(), () => agents.stop(), () => nekoSkins.stop()]) {
       try { stop() } catch (e) { log(`encerrar: ${e}`) }
     }
     if (accessoriesTimer) clearInterval(accessoriesTimer)

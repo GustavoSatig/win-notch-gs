@@ -1,13 +1,20 @@
-import { RotateCcw } from 'lucide-react'
+import { RotateCcw, Sparkles } from 'lucide-react'
 import { Neko } from './neko'
 import { NekoAccessoryPicker } from './neko-accessory-picker'
 import { NekoSpeciesPicker } from './neko-species-picker'
-import type { SettingsPageProps } from './settings-parts'
+import { Field, type SettingsPageProps } from './settings-parts'
 import { MOODS, type Mood } from '../lib/moods'
 import { NO_LOOK } from '../lib/neko'
 import { NEKO_ACCESSORIES } from '../lib/neko-accessories'
 import { BUILTIN_SKINS, useNekoSkin } from '../lib/neko-skins'
 import { DEFAULT_NEKO } from '../lib/neko-style'
+import type { NekoGestures } from '../lib/settings'
+
+const GESTURES: { id: NekoGestures; label: string }[] = [
+  { id: 'none', label: 'Nenhum' },
+  { id: 'events', label: 'Só nos eventos' },
+  { id: 'all', label: 'Também de vez em quando' },
+]
 
 // Ajustes › Neko › Aparência: bicho, enfeites e gestos ("Padrão" volta só estes três; humores e brilho ficam)
 
@@ -41,7 +48,7 @@ export function SettingsNekoLook({ settings, onChange, mood }: SettingsPageProps
   const onlyNeko = BUILTIN_SKINS.length < 2 && !NEKO_ACCESSORIES.length
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 px-1.5">
+    <div className="notch-scroll flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto px-1.5">
       <div className="flex items-center gap-3">
         <Neko mood={mood} look={NO_LOOK} size={44} title="" />
         <div className="min-w-0">
@@ -51,6 +58,24 @@ export function SettingsNekoLook({ settings, onChange, mood }: SettingsPageProps
       </div>
       <NekoSpeciesPicker value={neko.species} mood={mood} onChange={(species) => save({ species })} />
       <NekoAccessoryPicker value={neko.accessories} onChange={(accessories) => save({ accessories })} />
+      {/* gestos: chips de largura livre como os dos enfeites (o "Também de vez em quando" não cabe num terço) */}
+      <Field icon={<Sparkles size={15} />} label="Gestos" settingId="neko.gestures">
+        <div role="group" aria-label="Gestos" className="flex flex-wrap gap-1">
+          {GESTURES.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              aria-pressed={neko.gestures === g.id}
+              onClick={() => save({ gestures: g.id })}
+              className={`flex h-6.5 items-center rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap transition ${
+                neko.gestures === g.id ? 'bg-white/[0.16] text-white' : 'bg-white/[0.05] text-white/50 hover:bg-white/[0.09] hover:text-white/85'
+              }`}
+            >
+              {g.label}
+            </button>
+          ))}
+        </div>
+      </Field>
       {onlyNeko && <p className="text-[11px] leading-snug text-white/45">Outros bichos e enfeites chegam numa próxima versão. Os óculos, o fone e o mouse continuam aparecendo sozinhos quando o Claude está trabalhando.</p>}
     </div>
   )

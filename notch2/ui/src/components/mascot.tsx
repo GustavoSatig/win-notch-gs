@@ -1,5 +1,6 @@
-import { useEffect, useId, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { motion } from 'motion/react'
+import { drawnBox, earPivot, fitGesture, gestureVars, useNekoGesture } from '../hooks/use-neko-gesture'
 import { MOODS, type Mood } from '../lib/moods'
 import { useMoodStyle } from '../lib/neko-style'
 import { NEKO_NAME, NO_LOOK, type NekoLook } from '../lib/neko'
@@ -59,12 +60,19 @@ export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, anim
   // enfeites: nunca nas sombras nem no pendurado/sentado; o indicador do mesmo lugar vence
   const shown = ghost || bare ? [] : visibleAccessories(accessories, look)
 
+  // Gestos (hooks/use-neko-gesture.ts): só onde não há animação em loop; a amplitude cabe na caixa 2..62 e em 2 px
+  const svgRef = useRef<SVGSVGElement>(null)
+  const ears = useMemo(() => earPivot(skin), [skin])
+  const gesture = useNekoGesture({ mood, glasses: look.glasses, enabled: !animated && !ghost, target: svgRef, ears })
+  const gestureStyle = gesture ? gestureVars(fitGesture(drawnBox(skin, mood, shown), size), ears) : undefined
+
   const motionClass = !animated || ghost
     ? ''
     : mood === 'done' ? 'mascot-hop' : mood === 'waiting' ? 'mascot-tilt' : mood === 'sleepy' || mood === 'limit' ? 'mascot-breathe' : 'mascot-float'
 
   return (
     <svg
+      ref={svgRef}
       viewBox="0 0 64 64"
       width={size}
       height={size}
@@ -92,7 +100,8 @@ export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, anim
       {/* sombra no chão */}
       {!ghost && <ellipse cx="32" cy="60" rx="16" ry="2.4" fill="#000" opacity="0.35" className="mascot-shadow" />}
 
-      <g className={motionClass}>
+      {/* gesto (uma vez só) no lugar da animação em loop: os dois nunca vêm juntos (gesto só sem animated) */}
+      <g className={gesture ? `neko-gesture-${gesture}` : motionClass} style={gestureStyle}>
         {look.headphones && <Headphones color={color} anchors={anchors} />}
         {/* corpo do bicho (orelhas, corpo, reflexo) */}
         <NekoShapes shapes={skin.body} color={color} bodyFill={bodyFill} />
@@ -101,8 +110,10 @@ export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, anim
         {(mood === 'done' || mood === 'waiting') && <NekoShapes shapes={skin.cheeks} color={color} bodyFill={bodyFill} />}
 
         {/* rosto: troca com animação curta quando o humor muda */}
-        <g key={mood} className="mascot-swap" filter={ghost ? undefined : `url(#${glow})`}>
-          <Face mood={mood} color={color} bodyFill={bodyFill} animated={animated && !ghost} blinking={blinking} />
+        <g className="neko-face">
+          <g key={mood} className="mascot-swap" filter={ghost ? undefined : `url(#${glow})`}>
+            <Face mood={mood} color={color} bodyFill={bodyFill} animated={animated && !ghost} blinking={blinking} />
+          </g>
         </g>
 
         {shown.map((a) => (
@@ -111,11 +122,14 @@ export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, anim
           </AnchorShift>
         ))}
 
-        {look.glasses && <Glasses anchors={anchors} />}
+        {look.glasses && <g className="neko-glasses"><Glasses anchors={anchors} /></g>}
         {look.mouse && !ghost && <HandMouse color={color} bodyFill={bodyFill} anchors={anchors} />}
         {mood === 'limit' && !ghost && <AngerMark color={color} anchors={anchors} />}
         {mood === 'tired' && !ghost && <SweatDrop anchors={anchors} />}
       </g>
+
+      {/* "!" do Curioso: só durante a inclinação (no pendurado ficaria de cabeça pra baixo) */}
+      {gesture === 'tilt' && !bare && <WaitMark color={color} />}
 
       {mood === 'sleepy' && animated && (
         <g fill={color} fontFamily="Segoe UI Variable Display, Segoe UI, sans-serif" fontWeight="700">
@@ -124,6 +138,17 @@ export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, anim
         </g>
       )}
     </svg>
+  )
+}
+
+// "!" no canto de cima à esquerda (longe do boné e da antena), com contorno escuro para aparecer em cima da orelha; caixa 4,7..8,3 × 2,6..16,1
+function WaitMark({ color }: { color: string }) {
+  return (
+    <g className="neko-gesture-mark" strokeLinecap="round">
+      <path d="M6.5 4.4 L6.5 10.2" stroke="#17151F" strokeWidth="3.6" />
+      <path d="M6.5 4.4 L6.5 10.2" stroke={color} strokeWidth="2" />
+      <circle cx="6.5" cy="14.2" r="1.35" fill={color} stroke="#17151F" strokeWidth="1.1" />
+    </g>
   )
 }
 

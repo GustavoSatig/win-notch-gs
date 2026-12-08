@@ -1,0 +1,254 @@
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react'
+import { onHostMessage } from '../lib/bridge'
+import type { Mood } from '../lib/moods'
+import { SKIN_LIMITS, REFERENCE_ANCHORS, SLOT_ANCHOR, type NekoAccessory, type NekoSkin } from '../lib/neko-skin'
+import { faceFor } from '../lib/neko-skins'
+import { shapesBox } from '../lib/neko-accessories'
+import { NekoStyleContext } from '../lib/neko-style'
+
+// Gestos do Neko (N4): um movimento curto, uma vez só (≤ 1 s, só transform e opacity, em styles/neko-gestures.css).
+// "Só nos eventos": na troca de humor (Feliz pulinho, Curioso inclina com "!", Bravo tremida, Focado óculos descem).
+// "Também de vez em quando": olhar pro lado ou mexer as orelhas a cada 30–60 s (timer em JS, nada em loop no CSS).
+// Pausa com a janela escondida, Modo Jogo, menos movimento no sistema, painel aberto e arrasto.
+
+export type GestureName = 'hop' | 'tilt' | 'shake' | 'glasses' | 'look' | 'ears'
+export type Box = [number, number, number, number]
+
+/** Duração de cada gesto (igual ao CSS); a classe sai um pouco depois */
+export const GESTURE_MS: Record<GestureName, number> = { hop: 700, tilt: 900, shake: 520, glasses: 480, look: 900, ears: 560 }
+
+/** Amplitude cheia, em unidades do viewBox 64x64 (graus na inclinação); o fitGesture reduz para caber */
+export const GESTURE_PEAK = { hop: 4, shrink: 0.08, squashX: 0.05, squashY: 0.08, tilt: 6, shake: 1.6, glasses: 5, look: 2, ears: 9 } as const
+
+/** Chão do bicho no viewBox: o pulinho amassa e a inclinação entorta a partir dele (nada sobe nem desce na inclinação) */
+export const GROUND_Y = 58
+
+/** Deslocamento máximo de qualquer ponto, em px de CSS (no pendurado e no sentado a região da janela corta) */
+export const MAX_SHIFT_PX = 2
+
+const IDLE_MIN_MS = 30_000
+const IDLE_SPAN_MS = 30_000
+
+/** Gesto da troca de humor (null = nenhum); os óculos só descem se estiverem no rosto */
+export function eventGesture(from: Mood, to: Mood, glasses: boolean): GestureName | null {
+  if (from === to) return null
+  if (to === 'done') return 'hop'
+  if (to === 'waiting') return 'tilt'
+  if (to === 'limit') return 'shake'
+  if (to === 'working') return glasses ? 'glasses' : null
+  return null
+}
+
+/** Gestos de "de vez em quando" do bicho: orelhas só quando dá para girar as duas juntas (earPivot) */
+export function idleGestures(earPivotOf: [number, number] | null): GestureName[] {
+  return earPivotOf ? ['look', 'ears'] : ['look']
+}
+
+/** Próxima espera do "de vez em quando": 30 a 60 s */
+export function idleDelay(random: () => number = Math.random): number {
+  return IDLE_MIN_MS + Math.floor(random() * IDLE_SPAN_MS)
+}
+
+const union = (a: Box | null, b: Box): Box => (a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : b)
+
+/**
+ * Caixa do que o gesto mexe e que respeita a caixa 2..62 (corpo, bochechas, rosto do humor e enfeites à mostra).
+ * Os indicadores (óculos, fone, mouse, raiva, suor) vão junto mas não entram: já foram desenhados encostando na borda
+ */
+export function drawnBox(skin: NekoSkin, mood: Mood, accessories: NekoAccessory[]): Box {
+  let box: Box | null = skin.body.length ? shapesBox(skin.body) : null
+  if ((mood === 'done' || mood === 'waiting') && skin.cheeks?.length) box = union(box, shapesBox(skin.cheeks))
+  const { face, offset } = faceFor(skin, mood)
+  const faceShapes = [...face.eyes, ...(face.rest ?? [])]
+  if (faceShapes.length) box = union(box, shapesBox(faceShapes, offset[0], offset[1]))
+  for (const a of accessories) {
+    const anchor = SLOT_ANCHOR[a.slot]
+    box = union(box, shapesBox(a.shapes, skin.anchors[anchor][0] - REFERENCE_ANCHORS[anchor][0], skin.anchors[anchor][1] - REFERENCE_ANCHORS[anchor][1]))
+  }
+  return box ?? [SKIN_LIMITS.min, SKIN_LIMITS.min, SKIN_LIMITS.max, SKIN_LIMITS.max]
+}
+
+/**
+ * Pivô das orelhas (pé da caixa das formas "ears" do lado esquerdo): as orelhas giram juntas em volta dele e o lado espelhado
+ * gira espelhado. null = sem orelha, pixel art (giro serrilha) ou orelha sem espelho (antena do robô)
+ */
+export function earPivot(skin: NekoSkin): [number, number] | null {
+  const ears = skin.body.filter((s) => s.part === 'ears')
+  if (skin.crisp || !ears.length || ears.some((s) => !s.mirror)) return null
+  const [x0, , x1, y1] = shapesBox(ears.map((s) => ({ ...s, mirror: false })))
+  return [Math.round(((x0 + x1) / 2) * 10) / 10, Math.round(y1 * 10) / 10]
+}
+
+export interface GestureFit {
+  /** pulinho: subida dos pés (unidades) e quanto encolhe no alto (escala), para o chapéu não passar do topo */
+  hop: number
+  lift: number
+  /** amassar no chão antes e depois do pulo: alargar e baixar (fração) */
+  squashX: number
+  squashY: number
+  /** inclinação: graus de skew a partir do chão (o alto vai para a direita) */
+  tilt: number
+  /** tremida (unidades para cada lado) */
+  shake: number
+}
+
+const floor2 = (n: number) => Math.max(0, Math.floor(n * 100) / 100)
+
+/**
+ * Amplitudes que cabem: nada sai da caixa 2..62 e nenhum ponto anda mais que MAX_SHIFT_PX no tamanho desenhado (size em px).
+ * Com chapéu encostando no topo o pulinho encolhe um pouco no alto (os pés saem do chão, o chapéu fica onde está)
+ */
+export function fitGesture(box: Box, size: number): GestureFit {
+  const { min, max } = SKIN_LIMITS
+  const reach = (MAX_SHIFT_PX * 64) / size // unidades do viewBox que valem 2 px
+  const [x0, y0, x1, y1] = box
+  const tall = Math.max(1, GROUND_Y - y0) // do topo até o chão
+  const below = Math.max(0, y1 - GROUND_Y) // o que passa do chão (laço, cachecol): encolher puxa para cima
+  const hop = floor2(Math.min(GESTURE_PEAK.hop, reach - below * GESTURE_PEAK.shrink, y0 - min + tall * GESTURE_PEAK.shrink))
+  const shrink = Math.ceil((Math.max(0, hop - (y0 - min)) / tall) * 1000) / 1000
+  const half = Math.max(32 - x0, x1 - 32)
+  const squashX = Math.min(GESTURE_PEAK.squashX, (32 - min) / (32 - x0) - 1, (max - 32) / (x1 - 32) - 1, reach / half)
+  const squashY = Math.min(GESTURE_PEAK.squashY, reach / tall)
+  const tan = Math.min(Math.tan((GESTURE_PEAK.tilt * Math.PI) / 180), (max - x1) / tall, reach / tall, below ? (x0 - min) / below : Infinity)
+  return {
+    hop,
+    lift: Math.round((1 - shrink) * 1000) / 1000,
+    squashX: floor2(squashX),
+    squashY: floor2(squashY),
+    tilt: Math.max(0, Math.floor(((Math.atan(Math.max(0, tan)) * 180) / Math.PI) * 4) / 4),
+    shake: floor2(Math.min(GESTURE_PEAK.shake, x0 - min, max - x1, reach)),
+  }
+}
+
+/** Variáveis de CSS que o styles/neko-gestures.css lê (números sem unidade; o pivô das orelhas em px do viewBox) */
+export function gestureVars(fit: GestureFit, ears: [number, number] | null): CSSProperties {
+  return {
+    '--neko-hop': fit.hop,
+    '--neko-lift': fit.lift,
+    '--neko-sx': fit.squashX,
+    '--neko-sy': fit.squashY,
+    '--neko-tilt': fit.tilt,
+    '--neko-shake': fit.shake,
+    ...(ears ? { '--neko-ear-x': `${ears[0]}px`, '--neko-ear-y': `${ears[1]}px` } : null),
+  } as CSSProperties
+}
+
+// ---------- Estado de pausa (fora do React: um ouvinte só para todos os Neko) ----------
+
+let hostState = { game: false, dragging: false }
+const hostListeners = new Set<() => void>()
+let hostSubscribed = false
+
+function subscribeHost(listener: () => void) {
+  if (!hostSubscribed) {
+    hostSubscribed = true
+    // Modo Jogo e arrasto vêm do host; o ouvinte fica para sempre (o Neko sempre existe em algum lugar da tela)
+    onHostMessage((message) => {
+      const next =
+        message.type === 'game' ? { ...hostState, game: message.on }
+          : message.type === 'placement' ? { ...hostState, dragging: message.dragging }
+            : hostState
+      if (next.game === hostState.game && next.dragging === hostState.dragging) return
+      hostState = next
+      hostListeners.forEach((l) => l())
+    })
+  }
+  hostListeners.add(listener)
+  return () => { hostListeners.delete(listener) }
+}
+
+const REDUCED = '(prefers-reduced-motion: reduce)'
+const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia(REDUCED).matches
+
+function subscribePage(listener: () => void) {
+  const media = typeof window.matchMedia === 'function' ? window.matchMedia(REDUCED) : null
+  document.addEventListener('visibilitychange', listener)
+  media?.addEventListener('change', listener)
+  return () => {
+    document.removeEventListener('visibilitychange', listener)
+    media?.removeEventListener('change', listener)
+  }
+}
+const pageQuiet = () => document.hidden || reducedMotion()
+
+/**
+ * Último humor mostrado pelo Neko da tela (pílula, dock, pendurado, sentado; não os do painel). No modo Notch o Feliz e o Curioso
+ * chegam com o cartão (terminou, pedido) por cima da pílula: quando ela volta, o Neko faz o gesto que perdeu
+ */
+let shownMood: Mood | null = null
+
+/** Painel aberto (no modo notch e no dock o .notch do painel fica com data-open="true") */
+const panelOpen = () => document.querySelector('.notch[data-open="true"]') !== null
+
+/** Agora não é hora de gesto: janela escondida, menos movimento, Modo Jogo, arrasto ou painel aberto */
+function paused(): boolean {
+  return pageQuiet() || hostState.game || hostState.dragging || panelOpen()
+}
+
+interface GestureOptions {
+  mood: Mood
+  /** óculos de trabalho à mostra (o gesto do Focado mexe neles) */
+  glasses: boolean
+  /** false = nunca gesticula (painel aberto com animação em loop, sombras) */
+  enabled: boolean
+  /** svg do Neko: dentro do painel aberto não arma o "de vez em quando" */
+  target: RefObject<SVGSVGElement | null>
+  /** pivô das orelhas do bicho (earPivot) */
+  ears: [number, number] | null
+}
+
+/** Gesto em curso (classe neko-gesture-<nome> no grupo do bicho) ou null */
+export function useNekoGesture({ mood, glasses, enabled, target, ears }: GestureOptions): GestureName | null {
+  const { gestures } = useContext(NekoStyleContext)
+  const [active, setActive] = useState<GestureName | null>(null)
+  const busy = useRef(false)
+  const endTimer = useRef<number | undefined>(undefined)
+  const lastMood = useRef<Mood | null>(null)
+  const live = useRef(false)
+  const host = useSyncExternalStore(subscribeHost, () => hostState)
+  const quiet = useSyncExternalStore(subscribePage, pageQuiet)
+  const on = enabled && gestures !== 'none'
+
+  const start = useCallback((name: GestureName) => {
+    if (busy.current || paused()) return
+    busy.current = true
+    setActive(name)
+    endTimer.current = window.setTimeout(() => {
+      busy.current = false
+      setActive(null)
+    }, GESTURE_MS[name] + 40)
+  }, [])
+
+  useEffect(() => () => window.clearTimeout(endTimer.current), [])
+
+  // Troca de humor: um gesto (no próximo ciclo, fora do efeito). Ao aparecer, o Neko da tela compara com o último humor mostrado
+  useEffect(() => {
+    if (lastMood.current === null) live.current = enabled && !target.current?.closest('.notch[data-open="true"]')
+    const from = lastMood.current ?? (live.current ? shownMood : null) ?? mood
+    lastMood.current = mood
+    if (live.current) shownMood = mood
+    if (!on) return
+    const name = eventGesture(from, mood, glasses)
+    if (!name) return
+    const timer = window.setTimeout(() => start(name), 0)
+    return () => window.clearTimeout(timer)
+  }, [mood, glasses, on, enabled, target, start])
+
+  // De vez em quando: um timer de 30–60 s, só com a opção ligada e sem pausa (Modo Jogo, janela escondida: nenhum timer)
+  const idle = on && gestures === 'all' && !host.game && !quiet
+  useEffect(() => {
+    if (!idle || target.current?.closest('.notch[data-open="true"]')) return
+    const options = idleGestures(ears)
+    let timer: number
+    const arm = () => {
+      timer = window.setTimeout(() => {
+        start(options[Math.floor(Math.random() * options.length)])
+        arm()
+      }, idleDelay())
+    }
+    arm()
+    return () => window.clearTimeout(timer)
+  }, [idle, ears, target, start])
+
+  return on ? active : null
+}

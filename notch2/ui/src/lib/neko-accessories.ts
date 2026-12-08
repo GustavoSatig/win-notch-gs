@@ -1,4 +1,5 @@
-import { pathPoints, type AccessorySlot, type NekoAccessory, type SkinShape } from './neko-skin'
+import { parseAccessory, pathPoints, type AccessorySlot, type NekoAccessory, type SkinShape } from './neko-skin'
+import type { RawNekoPackError, RawNekoPackFile } from '../contracts/files'
 
 // Enfeites do Neko (chapéu, óculos escuros, laço...): um por encaixe, escolhidos nos Ajustes › Neko › Aparência.
 // Os indicadores (óculos de trabalho, fone) continuam automáticos e vencem o enfeite do mesmo lugar.
@@ -163,4 +164,32 @@ export function shapesBox(shapes: SkinShape[], dx = 0, dy = 0): [number, number,
     }
   }
   return [x0, y0, x1, y1]
+}
+
+// ---------- Pacotes importados (pasta neko/; o catálogo junto com os bichos sai de buildCatalog em lib/neko-skins.ts) ----------
+
+const PACK_ERRORS_SHOWN = 3
+
+/** Mensagem de um arquivo recusado: os primeiros problemas do parse, em pt */
+export function packErrorText(kind: 'bicho' | 'enfeite', problems: string[]): string {
+  const shown = problems.slice(0, PACK_ERRORS_SHOWN).join('; ')
+  const more = problems.length > PACK_ERRORS_SHOWN ? ` (+${problems.length - PACK_ERRORS_SHOWN})` : ''
+  return `${kind} recusado: ${shown || 'formato inválido'}${more}`
+}
+
+/** Enfeites da pasta neko/ que passam no parseAccessory. id de embutido ou repetido fica de fora, com aviso (vale o embutido ou o primeiro arquivo) */
+export function importAccessories(files: RawNekoPackFile[], builtin: NekoAccessory[] = NEKO_ACCESSORIES): { accessories: NekoAccessory[]; errors: RawNekoPackError[] } {
+  const accessories: NekoAccessory[] = []
+  const errors: RawNekoPackError[] = []
+  const from = new Map<string, string>()
+  for (const { file, data } of files) {
+    const { accessory, errors: problems } = parseAccessory(data)
+    if (!accessory) { errors.push({ file, message: packErrorText('enfeite', problems) }); continue }
+    if (builtin.some((a) => a.id === accessory.id)) { errors.push({ file, message: `id "${accessory.id}" é de um enfeite que já vem no notch: vale o de fábrica` }); continue }
+    const first = from.get(accessory.id)
+    if (first) { errors.push({ file, message: `id "${accessory.id}" repetido (já veio de ${first}): vale o primeiro` }); continue }
+    from.set(accessory.id, file)
+    accessories.push(accessory)
+  }
+  return { accessories, errors }
 }

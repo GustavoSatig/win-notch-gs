@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "flor",
+  "name": "Flor",
+  "author": "Notch 2.0",
+  "slot": "head",
+  "shapes": [
+    { "el": "circle", "cx": 44, "cy": 8.2, "r": 2.6, "fill": "#F472B6", "stroke": "ink", "sw": 1.2, "part": "extra" },
+    { "el": "circle", "cx": 47.4, "cy": 10.7, "r": 2.6, "fill": "#F472B6", "stroke": "ink", "sw": 1.2, "part": "extra" },
+    { "el": "circle", "cx": 46.1, "cy": 14.7, "r": 2.6, "fill": "#F472B6", "stroke": "ink", "sw": 1.2, "part": "extra" },
+    { "el": "circle", "cx": 41.9, "cy": 14.7, "r": 2.6, "fill": "#F472B6", "stroke": "ink", "sw": 1.2, "part": "extra" },
+    { "el": "circle", "cx": 40.6, "cy": 10.7, "r": 2.6, "fill": "#F472B6", "stroke": "ink", "sw": 1.2, "part": "extra" },
+    { "el": "circle", "cx": 44, "cy": 11.6, "r": 2.1, "fill": "#F5C542", "stroke": "ink", "sw": 1.2, "part": "extra" }
+  ]
+}

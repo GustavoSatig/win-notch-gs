@@ -5,18 +5,20 @@
 // Arquivos: window.js (janela e foco), claude.js (sessões e pedidos), settings.js (config.json), wm/* (X11, i3), preload.js (ponte).
 // L2 (sistema): media.js (MPRIS), device.js (aba Note) com audio.js, brightness.js, system.js, network.js, bluetooth.js e launch.js;
 // queue.js (Fila), usage.js (uso da IA), agents.js (subagentes); dbus.js (barramentos da sessão e do sistema).
+// L3: placement.js (lugar da janela, arrastar, ilha, telas; contas em drag.js e screens.js), dock.js (dock e aba Apps, com windows.js
+// e apps.js), reserve.js (espaço na base no Modo Dock), fullscreen.js (some com tela cheia) e game.js (Modo Jogo simples).
 // Contrato de mensagens: notch2/CONTRATOS.md e notch2/ui/src/contracts/messages.ts.
 
 const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
-const { app, BrowserWindow, clipboard, ipcMain, net, protocol, screen, session, shell } = require('electron')
+const { app, BrowserWindow, clipboard, ipcMain, nativeImage, net, protocol, screen, session, shell } = require('electron')
 
 const { notchPaths } = require('./paths')
 const { createLog } = require('./log')
 const settings = require('./settings')
 const { buildCapabilities, findOnPath } = require('./capabilities')
-const { placementMessage } = require('./placement')
+const { createPlacement } = require('./placement')
 const { createClaude } = require('./claude')
 const { createSound } = require('./sound')
 const { focusProject, focusApp } = require('./focus')
@@ -33,6 +35,13 @@ const { createDevice } = require('./device')
 const { createQueue } = require('./queue')
 const { createUsage } = require('./usage')
 const { createAgents } = require('./agents')
+const { createGame } = require('./game')
+const { createApps } = require('./apps')
+const { createWindows } = require('./windows')
+const { createDock, dockStatusFrom } = require('./dock')
+const { createReserve, reserveDip } = require('./reserve')
+const { createFullscreenWatch } = require('./fullscreen')
+const { toPixels } = require('./screens')
 const { createNotchWindow } = require('./window')
 const { XConnection } = require('./wm/x11')
 const { detectWm, hasCompositor } = require('./wm/detect')
@@ -55,8 +64,12 @@ const MODULE_MESSAGES = {
   battery: 'accessories', btWatch: 'accessories', btLink: 'accessories',
   queue: 'queue', queueAdd: 'queue', queuePaste: 'queue', queueTarget: 'queue', queueRemove: 'queue', queueUp: 'queue', queueUse: 'queue',
   usageStatus: 'usage', usageInstall: 'usage',
+  appsWatch: 'apps', appLaunch: 'apps', windowFocus: 'apps', appPin: 'apps',
 }
 const ACCESSORIES_MS = 2 * 60 * 1000 // bateria dos acessórios (aviso de bateria fraca no notch fechado)
+const DISPLAY_MS = 300 // telas mudaram: espera a rajada de avisos acabar
+const RESERVE_PLACE_MS = 800 // depois de reservar, espera a área útil mudar antes de reposicionar o notch
+const QUIT_RELEASE_MS = 1500 // ao fechar, espera no máximo isso para devolver o espaço reservado
 
 // ---------- Antes do ready ----------
 fs.mkdirSync(paths.userData, { recursive: true })
@@ -113,7 +126,8 @@ function main() {
   const system = createSystem({ bus: systemBus, log, nvidiaSmi })
   const network = createNetwork({ bus: systemBus, send, log, onControlsChange: () => { if (device.watching) device.sendControls(true) } })
   const bluetooth = createBluetooth({ bus: systemBus, send, log, onControlsChange: () => { if (device.watching) device.sendControls(true) } })
-  const device = createDevice({ send, log, brightness, audio, network, bluetooth, system, launch: (t) => launcher(t) })
+  const game = createGame({ flag: paths.gameFlag, send, log, onChange: () => { if (device.watching) device.sendControls() } })
+  const device = createDevice({ send, log, brightness, audio, network, bluetooth, system, launch: (t) => launcher(t), gameOn: () => game.isOn() })
   const queue = createQueue({
     paths, send, log,
     enabled: () => moduleOn('queue') && moduleOn('claude'),
@@ -128,6 +142,52 @@ function main() {
   let accessoriesTimer = null
   /** @type {Record<string, boolean>} último estado aplicado de cada módulo */
   const applied = {}
+
+  // ---------- L3: lugar, dock, reserva, tela cheia (criados depois da janela, no whenReady) ----------
+  /** @type {ReturnType<typeof createPlacement> | null} */ let placement = null
+  /** @type {ReturnType<typeof createDock> | null} */ let dock = null
+  /** @type {ReturnType<typeof createReserve> | null} */ let reserve = null
+  /** @type {ReturnType<typeof createFullscreenWatch> | null} */ let fullscreen = null
+  /** @type {NodeJS.Timeout | null} */ let displayTimer = null
+  /** @type {NodeJS.Timeout | null} */ let reservePlaceTimer = null
+  let released = false
+
+  /** Escala do X11 (uma só para todas as telas): pixel do X = DIP × escala */
+  const xScale = () => screen.getPrimaryDisplay().scaleFactor || 1
+
+  /** Retângulo da tela do notch em pixels do X */
+  function notchScreenPixels() {
+    const s = placement && placement.screen
+    return s ? toPixels(s.bounds, xScale()) : toPixels(screen.getPrimaryDisplay().bounds, xScale())
+  }
+
+  /** Reserva na base conforme os ajustes (só mexe no sistema se mudou); mudou: reposiciona depois que a área útil acompanhar */
+  async function syncReserve() {
+    if (!reserve || !notch || released) return
+    const px = Math.round(reserveDip(currentNotch(), notch.zoom) * xScale())
+    let root = conn ? await conn.geometry(conn.root) : null
+    if (!root) {
+      const all = screen.getAllDisplays().map((d) => toPixels(d.bounds, xScale()))
+      root = { x: 0, y: 0, width: Math.max(...all.map((r) => r.x + r.width)), height: Math.max(...all.map((r) => r.y + r.height)) }
+    }
+    if (await reserve.apply(px, notchScreenPixels(), root)) {
+      if (reservePlaceTimer) clearTimeout(reservePlaceTimer)
+      reservePlaceTimer = setTimeout(() => { reservePlaceTimer = null; if (placement) placement.restore().catch((e) => log(`Posição: ${e}`)) }, RESERVE_PLACE_MS)
+    }
+  }
+
+  /** Telas mudaram (monitor ligado ou desligado, área útil): põe o notch no lugar, refaz a reserva e a tela cheia */
+  function onDisplaysChanged() {
+    if (displayTimer) clearTimeout(displayTimer)
+    displayTimer = setTimeout(async () => {
+      displayTimer = null
+      try {
+        if (placement) await placement.restore()
+        await syncReserve()
+        if (fullscreen) await fullscreen.refresh()
+      } catch (e) { log(`Telas: ${e}`) }
+    }, DISPLAY_MS)
+  }
 
   /** node para os scripts do notch/claude: o do PATH, ou o próprio Electron como node (ELECTRON_RUN_AS_NODE) */
   function nodeExe() {
@@ -195,12 +255,15 @@ function main() {
     send({ type: 'notchConfig', ...currentNotch() })
   }
 
-  /** O que muda no host quando os ajustes mudam: tamanho (zoom) e módulo Claude (batimento) */
+  /** O que muda no host quando os ajustes mudam: tamanho (zoom), modo (notch/dock), reserva, dock e módulo Claude (batimento) */
   async function applySettings() {
     const n = currentNotch()
     claude.setEnabled(settings.moduleEnabled(n, 'claude'))
     syncModules()
     if (notch) await notch.setZoom(settings.zoomOf(n))
+    if (placement) await placement.restore()
+    await syncReserve()
+    if (dock && dock.dockOn) { await dock.update(true); dock.sendStatus(true) }
   }
 
   function memoryStats() {
@@ -228,8 +291,9 @@ function main() {
         send({ type: 'hello', version: VERSION, webview: process.versions.chrome, dpi: screen.getPrimaryDisplay().scaleFactor })
         send(buildCapabilities({ version: VERSION, hasNvidiaSmi: findOnPath('nvidia-smi', process.env.PATH, fs.existsSync) }))
         sendNotchSettings()
-        send(placementMessage())
-        send({ type: 'screens', screens: [{ key: 'primary', name: screen.getPrimaryDisplay().label || 'Tela principal', current: true, scale: Math.round(screen.getPrimaryDisplay().scaleFactor * 100) }], next: null })
+        if (placement) placement.resend()
+        if (dock) dock.reset()
+        game.check(true)
         claude.refresh(true)
         media.reset()
         syncModules(true)
@@ -266,6 +330,20 @@ function main() {
         break
       case 'usageStatus': case 'usageInstall': usage.handle(msg); break
       case 'keyboard': if (notch) await notch.setKeyboard(Boolean(msg.on)); break
+      // L3: lugar, telas, dock, aba Apps, Modo Jogo
+      case 'dragStart': if (placement) placement.startDrag(); break
+      case 'dragEnd': if (placement) placement.endDrag(); break
+      case 'resetPlace': if (placement) await placement.reset(); break
+      case 'screenMove':
+        if (placement) await placement.moveToScreen(typeof msg.key === 'string' ? msg.key : undefined)
+        await syncReserve()
+        if (fullscreen) await fullscreen.refresh()
+        break
+      case 'dockWatch': case 'dockClick': case 'dockLaunch': case 'dockWindow': case 'dockPin':
+      case 'appsWatch': case 'appIcons': case 'appLaunch': case 'windowFocus': case 'appPin':
+        if (dock) await dock.handle(msg)
+        break
+      case 'gameMode': case 'gameConfig': case 'gameConfigSave': game.handle(msg); break
       case 'permission':
         claude.answer(msg.id, msg.decision, msg.answers)
         claude.refresh(true)
@@ -349,6 +427,52 @@ function main() {
       onPointerOutside: () => send({ type: 'pointer', inside: false }),
     })
     const win = notch.win
+    const own = notch
+
+    // L3: lugar da janela (topo, ilha, base), telas, dock e aba Apps, reserva na base, tela cheia
+    placement = createPlacement({
+      screen, log, send,
+      window: () => own,
+      layout: () => settings.layoutOf(currentNotch()),
+      offsetY: linux.offsetY,
+      reservedDip: () => (reserve ? reserve.px / xScale() : 0),
+      load: () => settings.linuxPlace(settings.readConfig(paths.config)),
+      save: (p) => settings.saveLinuxPlace(paths.config, p),
+      button: async () => { const p = conn ? await conn.pointer() : null; return p ? p.button1 : null },
+      onScreen: () => { if (fullscreen) fullscreen.refresh() },
+    })
+    const apps = createApps({ log })
+    const windows = conn ? createWindows({ conn, ownId: () => own.xid, wm: wm.kind, log, onChange: () => { if (dock) dock.update() } }) : null
+    dock = createDock({
+      apps, windows, log, send,
+      pinsFile: path.join(paths.data, 'apps.json'),
+      toPng: (bgra, width, height) => { const img = nativeImage.createFromBitmap(bgra, { width, height }); return img.isEmpty() ? null : img.toPNG() },
+      settings: currentNotch,
+      foreground: async () => {
+        if (!windows) return 0
+        const a = await windows.active()
+        return a === own.xid ? own.lastActive || 0 : a
+      },
+      keyboardOff: () => own.setKeyboard(false, { restore: false }),
+      status: async () => dockStatusFrom(await network.controls().catch(() => null), await audio.controls().catch(() => null), await system.readBattery().catch(() => null)),
+      canMinimize: wm.kind !== 'i3',
+    })
+    reserve = createReserve({ wm: wm.kind, conn, xid: () => own.xid, i3Socket, stateFile: path.join(paths.data, 'i3-gaps.json'), log })
+    await reserve.recover().catch((e) => log(`Reserva: ${e}`))
+    if (conn) {
+      fullscreen = createFullscreenWatch({
+        conn, log,
+        ownId: () => own.xid,
+        display: notchScreenPixels,
+        onChange: (hide) => {
+          if (hide) send({ type: 'pointer', inside: false }) // recolhe o painel se estiver aberto
+          own.setHidden(hide).catch((e) => log(`Tela cheia: ${e}`))
+        },
+      })
+    }
+    for (const ev of /** @type {const} */ (['display-added', 'display-removed', 'display-metrics-changed'])) screen.on(/** @type {any} */ (ev), onDisplaysChanged)
+    await placement.restore()
+
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (event, url) => { if (!(url.startsWith(APP_URL) || (DEV && url.startsWith(DEV_URL)))) event.preventDefault() })
     win.webContents.on('render-process-gone', (_e, details) => {
@@ -357,20 +481,39 @@ function main() {
       setTimeout(() => { if (!win.isDestroyed()) win.webContents.reload() }, 1000)
     })
     win.webContents.on('did-start-loading', () => { uiReady = false })
-    win.webContents.once('did-finish-load', () => { notch && notch.show().catch((e) => log(`mostrar janela: ${e}`)) })
+    win.webContents.once('did-finish-load', () => {
+      own.show()
+        .then(async () => {
+          await syncReserve()
+          if (fullscreen) await fullscreen.start()
+        })
+        .catch((e) => log(`mostrar janela: ${e}`))
+    })
     ipcMain.on('notch:ui', (event, msg) => { if (fromOurPage(event)) onUiMessage(msg).catch((e) => log(`erro em ${msg && msg.type}: ${e}`)) })
     win.on('closed', () => { if (!quitting) app.quit() })
 
     claude.start()
+    game.start()
     await applySettings()
     await win.loadURL(DEV ? DEV_URL : APP_URL)
   })
 
   app.on('window-all-closed', () => app.quit())
-  app.on('before-quit', () => {
+  app.on('before-quit', (event) => {
+    // Devolve o espaço reservado antes de sair (o gaps do i3 não volta sozinho); no máximo QUIT_RELEASE_MS
+    if (!released && reserve && reserve.px > 0) {
+      event.preventDefault()
+      released = true
+      const done = () => app.quit()
+      Promise.race([reserve.release(), new Promise((r) => setTimeout(r, QUIT_RELEASE_MS))]).catch((e) => log(`Reserva: ${e}`)).finally(done)
+      return
+    }
+    released = true
     quitting = true
     claude.stop()
-    for (const stop of [() => media.stop(), () => device.stop(), () => audio.stop(), () => network.stop(), () => bluetooth.stop(), () => queue.stop(), () => usage.stop(), () => agents.stop()]) {
+    if (displayTimer) clearTimeout(displayTimer)
+    if (reservePlaceTimer) clearTimeout(reservePlaceTimer)
+    for (const stop of [() => placement && placement.stop(), () => dock && dock.stop(), () => fullscreen && fullscreen.stop(), () => game.stop(), () => media.stop(), () => device.stop(), () => audio.stop(), () => network.stop(), () => bluetooth.stop(), () => queue.stop(), () => usage.stop(), () => agents.stop()]) {
       try { stop() } catch (e) { log(`encerrar: ${e}`) }
     }
     if (accessoriesTimer) clearInterval(accessoriesTimer)

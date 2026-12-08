@@ -9,16 +9,15 @@ const { placementMessage } = require('../placement')
 const { createLog } = require('../log')
 const { soundFileName, findPlayer, createSound } = require('../sound')
 
-test('capacidades do Linux L2: tudo do Windows e o que é de L3 como false; bluetooth e wifiJoin ligados; gpu pelo nvidia-smi', () => {
+test('capacidades do Linux L3: tudo do Windows como false; bluetooth, wifiJoin, dock, appBar e gameMode ligados; gpu pelo nvidia-smi', () => {
   const c = buildCapabilities({ version: '0.1.0', hasNvidiaSmi: false })
   assert.equal(c.type, 'capabilities')
   assert.equal(c.platform, 'linux')
   assert.equal(c.shell, 'electron')
-  for (const k of ['avell', 'fps', 'claudeDesktop', 'taskbar', 'appBar', 'startup', 'background', 'winKey', 'tray', 'docker', 'perMonitorDpi', 'dock', 'gameMode', 'gpu']) {
+  for (const k of ['avell', 'fps', 'claudeDesktop', 'taskbar', 'startup', 'background', 'winKey', 'tray', 'docker', 'perMonitorDpi', 'gpu']) {
     assert.equal(c.caps[k], false, k)
   }
-  assert.equal(c.caps.bluetooth, true)
-  assert.equal(c.caps.wifiJoin, true)
+  for (const k of ['bluetooth', 'wifiJoin', 'dock', 'appBar', 'gameMode']) assert.equal(c.caps[k], true, k)
   assert.equal(buildCapabilities({ version: 'x', hasNvidiaSmi: true }).caps.gpu, true)
 })
 

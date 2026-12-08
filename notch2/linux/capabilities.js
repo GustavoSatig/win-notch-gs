@@ -2,7 +2,7 @@
 'use strict'
 const path = require('node:path')
 // O que este host sabe fazer. Chave ausente vale "sim" para a interface, então tudo que o Linux não faz vai como false.
-// L2: bluetooth (BlueZ) e wifiJoin (NetworkManager). L3 (fora do escopo atual) ligaria dock, appBar e gameMode.
+// L2: bluetooth (BlueZ) e wifiJoin (NetworkManager). L3: dock (Modo Dock), appBar (reservar espaço na base) e gameMode (só o arquivo).
 
 /**
  * @param {{ version: string, hasNvidiaSmi: boolean }} options
@@ -18,7 +18,7 @@ function buildCapabilities({ version, hasNvidiaSmi }) {
       fps: false,
       claudeDesktop: false,
       taskbar: false,
-      appBar: false,
+      appBar: true,
       startup: false,
       background: false,
       winKey: false,
@@ -27,8 +27,8 @@ function buildCapabilities({ version, hasNvidiaSmi }) {
       wifiJoin: true,
       perMonitorDpi: false,
       bluetooth: true,
-      dock: false,
-      gameMode: false,
+      dock: true,
+      gameMode: true,
       gpu: hasNvidiaSmi,
     },
   }

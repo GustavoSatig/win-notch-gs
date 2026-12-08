@@ -356,7 +356,7 @@ Alvos: Windows (como hoje) e **Linux Mint (Cinnamon) + i3wm**, os dois em X11. C
 | 2 | AI-1 (contratos, transporte, testes do hook) (#2) ✅ 07/12, testada pelo Gustavo → AI-2 (capacidades, Módulos) (#3) ✅ 07/12, testada pelo Gustavo | `docs/planos/fase-ai-preparo-linux.md` | — |
 | 3 | Linux L1 (esqueleto Electron) (#4) ∥ Modos onda 1 (#5) → Dock: clique, foco e CPU (#6) → Foco sem piscar (#9): juntadas na main em 07/12, esperando o teste do Gustavo (L1 também na máquina do amigo) | `docs/planos/fase-linux.md`, `docs/refatoracao-modos-notch-dock.md` | — |
 | 4 | Modos 2A (#10) ∥ Modos 2B (#8) ∥ Linux L2 (#7): juntadas na main em 07/12, esperando o teste do Gustavo | `docs/planos/modos-2a-2b.md`, `docs/planos/fase-linux.md` | — |
-| 5 | Linux L3 (dock, janelas, tela cheia) (#11) em andamento ∥ **onda B**: Modos onda 3 ∥ Estilo (E1→E2→E3) ∥ Neko N1 | `docs/planos/onda-b-paralela.md` (posse de arquivos e ordem de junção), `docs/planos/estilo.md`, `docs/planos/neko-novo.md` | onda B depois da 2A |
+| 5 | Linux L3 (dock, janelas, tela cheia) (#11): juntada em 07/12, falta Linux de verdade ∥ **onda B**: Modos onda 3 (#12) ∥ Estilo E1→E2→E3 (#13) ∥ Neko N1 (#14) em andamento | `docs/planos/onda-b-paralela.md` (posse de arquivos e ordem de junção), `docs/planos/estilo.md`, `docs/planos/neko-novo.md` | onda B depois da 2A |
 | 6 | Neko N2 ∥ N3 | `docs/planos/neko-novo.md`, `docs/planos/onda-b-paralela.md` §4 | logo que a N1 entrar |
 | 7 | Neko N4 (gestos) e N5 (pacotes): só quando o Gustavo pedir | `docs/planos/neko-novo.md` | — |
 | 8 | Conectar a conta pessoal do GitHub e dar push | — | — |

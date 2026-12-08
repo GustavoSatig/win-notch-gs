@@ -43,8 +43,8 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
   const setDock = (patch: Partial<DockSettings>) => onChange({ ...settings, dock: { ...dock, ...patch } })
   const pick = (c: ModeChoice) => onChange({ ...settings, layout: c.layout, variant: { ...settings.variant, [c.layout]: c.variant } })
   const current = CHOICES.find((c) => isSelected(settings, c)) ?? CHOICES[1]
-  // reserva só existe no Dock · Completo com a barra do Windows escondida
-  const reserveOk = settings.variant.dock === 'full' && settings.hideTaskbar.dock
+  // reserva só existe no Dock · Completo; no Windows, também com a barra escondida (sem barra do sistema, como no Linux, não depende dela)
+  const reserveOk = settings.variant.dock === 'full' && (!canTaskbar || settings.hideTaskbar.dock)
 
   const hideOption = canTaskbar && (
     <DescribedOption
@@ -108,7 +108,7 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
               settingId="mode.reserve"
               on={dock.reserve && reserveOk}
               disabled={!reserveOk}
-              reason="Só no Dock · Completo com a barra do Windows escondida."
+              reason={canTaskbar ? 'Só no Dock · Completo com a barra do Windows escondida.' : 'Só no Dock · Completo.'}
               onToggle={() => setDock({ reserve: !dock.reserve })}
             />
           )}

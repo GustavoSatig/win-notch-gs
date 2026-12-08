@@ -283,9 +283,9 @@ Um host novo (Linux) implementa os mesmos 10 módulos com o que tiver (MPRIS no 
 
 ## 8. Host Linux (Electron, i3 em X11)
 
-Implementado nas fases Linux L1 e L2 em `notch2/linux/` (plano: `docs/planos/fase-linux.md`). Roda a mesma `ui/dist` numa janela do Electron e fala o mesmo contrato de mensagens e arquivos; a interface só ganhou o adaptador de transporte `electron`. Alvo: Linux Mint com **i3** (X11); o Cinnamon abre a janela, mas não é critério de aceite. Wayland não é suportado (o `notch.sh` força `--ozone-platform=x11`). Instalação e uso: `notch2/linux/LEIAME.md`.
+Implementado nas fases Linux L1, L2 e L3 em `notch2/linux/` (plano: `docs/planos/fase-linux.md`). Roda a mesma `ui/dist` numa janela do Electron e fala o mesmo contrato de mensagens e arquivos; a interface só ganhou o adaptador de transporte `electron`. Alvo: Linux Mint com **i3** (X11); o Cinnamon abre a janela, mas não é critério de aceite. Wayland não é suportado (o `notch.sh` força `--ozone-platform=x11`). Instalação e uso: `notch2/linux/LEIAME.md`.
 
-O que já existe: L1 (esqueleto) entrega janela, foco, capacidades, `config.json`, Claude Code (sessões, pedidos de permissão, resposta, som, foco no VS Code) e os ajustes. L2 entrega mídia, aba Note (volume, brilho, Wi-Fi, Bluetooth, CPU/RAM/GPU, bateria, acessórios, atalhos), as telas de Som, Rede e Bluetooth, fila (`queue`), uso (`usage`) e agentes (8.6). Apps, dock, tela cheia e Modo Jogo são L3; agenda, Docker, bandeja e layout de teclado ficam fora: o host ignora essas mensagens (uma linha no log por tipo).
+O que já existe: L1 (esqueleto) entrega janela, foco, capacidades, `config.json`, Claude Code (sessões, pedidos de permissão, resposta, som, foco no VS Code) e os ajustes. L2 entrega mídia, aba Note (volume, brilho, Wi-Fi, Bluetooth, CPU/RAM/GPU, bateria, acessórios, atalhos), as telas de Som, Rede e Bluetooth, fila (`queue`), uso (`usage`) e agentes (8.6). L3 entrega Modo Dock com reserva de espaço, aba Apps, arrastar/ilha/outra tela, tela cheia e Modo Jogo simples (8.8). Agenda, Docker, bandeja e layout de teclado ficam fora: o host ignora essas mensagens (uma linha no log por tipo).
 
 ### 8.1 Transporte `electron`
 
@@ -295,31 +295,32 @@ O que já existe: L1 (esqueleto) entrega janela, foco, capacidades, `config.json
 
 - A ponte é só o `preload.js` (`contextIsolation`, `sandbox`, sem `nodeIntegration`). Mensagem = objeto JSON com `type` (mesmas regras da seção 1).
 - A página é servida pelo protocolo próprio `notch://app/` (lê `ui/dist`; variável `NOTCH_DIST` troca a pasta). O host só aceita mensagem vinda de uma página `notch://app/` (ou do Vite, com `--dev`). Navegação e `window.open` para fora são bloqueados; pedido de permissão do navegador é negado.
-- Mensagens tratadas (U->H): `ready`, `bounds`, `ping`, `stats`, `panel`, `keyboard`, `permission`, `focus`, `sound`, `notchConfig`, `notchConfigSave`, `maintenance` (`about`, `restart`, `openLog`, `openData`) e `quit` (L1); `media`, `mediaFocus`, `deviceWatch`, `brightness`, `volume`, `mute`, `radio`, `launch`, `audioWatch`, `audioDefault`, `audioApp`, `micMute`, `soundTest`, `netWatch`, `wifiScan`, `wifiJoin`, `wifiForget`, `wifiConnect`, `btWatch`, `btLink`, `battery`, `queueAdd`, `queuePaste`, `queueTarget`, `queueRemove`, `queueUp`, `queueUse`, `usageStatus` e `usageInstall` (L2). Outras são ignoradas.
-- No `ready` o host manda: `hello`, `capabilities`, `notchConfig`, `placement`, `screens`, o estado do `claude` e, conforme os módulos ligados, `media`, `queue`, `usage`, `agents` e `accessories`.
-- Módulo desligado nos Ajustes (`notch.modules.<id> = false`): o host para a fonte (sem sinal, sem leitura) e ignora as mensagens dele: `media` (mídia), `accessories` (`battery`, `btWatch`, `btLink`), `queue` (fila; também desliga com `claude`), `usage` e `agents`.
+- Mensagens tratadas (U->H): `ready`, `bounds`, `ping`, `stats`, `panel`, `keyboard`, `permission`, `focus`, `sound`, `notchConfig`, `notchConfigSave`, `maintenance` (`about`, `restart`, `openLog`, `openData`) e `quit` (L1); `media`, `mediaFocus`, `deviceWatch`, `brightness`, `volume`, `mute`, `radio`, `launch`, `audioWatch`, `audioDefault`, `audioApp`, `micMute`, `soundTest`, `netWatch`, `wifiScan`, `wifiJoin`, `wifiForget`, `wifiConnect`, `btWatch`, `btLink`, `battery`, `queueAdd`, `queuePaste`, `queueTarget`, `queueRemove`, `queueUp`, `queueUse`, `usageStatus` e `usageInstall` (L2); `dragStart`, `dragEnd`, `resetPlace`, `screenMove`, `dockWatch`, `dockClick`, `dockLaunch`, `dockWindow`, `dockPin`, `appsWatch`, `appIcons`, `appLaunch`, `windowFocus`, `appPin`, `gameMode`, `gameConfig` e `gameConfigSave` (L3). Outras são ignoradas.
+- No `ready` o host manda: `hello`, `capabilities`, `notchConfig`, `placement`, `screens`, `game`, o estado do `claude` e, conforme os módulos ligados, `media`, `queue`, `usage`, `agents` e `accessories`. Os ícones já mandados (`image` com chave `app:`) são esquecidos: a interface pede de novo.
+- Módulo desligado nos Ajustes (`notch.modules.<id> = false`): o host para a fonte (sem sinal, sem leitura) e ignora as mensagens dele: `media` (mídia), `accessories` (`battery`, `btWatch`, `btLink`), `queue` (fila; também desliga com `claude`), `usage`, `agents` e `apps` (`appsWatch`, `appLaunch`, `windowFocus`, `appPin`; o dock e o `appIcons` continuam).
 - `bounds` aceita, além de `x, y, w, h` (px de CSS), a lista opcional `rects: { x, y, w, h }[]`: se vier, ela substitui o retângulo único (várias áreas clicáveis). A interface manda `rects` só no Modo Dock (veja 2.1).
+- Regra do host Linux para `rects` (igual à do Windows): de 1 a 4 itens, todos com os 4 números finitos, viram o SHAPE (um retângulo por item); lista vazia, com mais de 4 ou com algum inválido = só o retângulo `x, y, w, h`.
 
 ### 8.2 Janela, foco e área clicável
 
 | Parte | Windows | Linux (i3) |
 | :--- | :--- | :--- |
 | Janela | WPF + WebView2, `NOACTIVATE` | `BrowserWindow` sem moldura, 900×420 DIPs × zoom (P 0,85 / M 1 / G 1,15), `type: 'notification'`; WM_CLASS `notch-linux` |
-| Posição | topo da tela principal | topo central da tela **principal** (`screen.getPrimaryDisplay().bounds`, não a área de trabalho): o notch fica **por cima da polybar/i3bar**. `config.json` › `linux.offsetY` desce o notch (veja 8.4) |
+| Posição | topo da tela escolhida, arrastável, ilha; Modo Dock na base | igual (L3, veja 8.8): topo central da tela escolhida ou da **principal** (`bounds` da tela, não a área de trabalho: o notch fica **por cima da polybar/i3bar**). `config.json` › `linux.offsetY` desce o notch colado no topo (veja 8.4) |
 | Área clicável | `SetWindowRgn` | `win.setShape(retângulos)` (extensão SHAPE do X); fora dos retângulos o clique cai na janela de baixo (a barra continua clicável) |
 | Todas as áreas de trabalho | janela do shell | i3: `sticky enable`, `border none`, `move absolute position X Y` por IPC (`[id=<xid>]`); outros WMs: `type: 'dock'` + `setVisibleOnAllWorkspaces` |
 | Foco | `NOACTIVATE` nunca pega foco | `WM_HINTS.input = False`. O i3 foca a janela clicada mesmo assim (o Chromium não anuncia `WM_TAKE_FOCUS`), então há uma **guarda**: se `_NET_ACTIVE_WINDOW` virar o notch fora do modo teclado, o host devolve o foco à última janela ativa (ClientMessage com origem 2) |
 | Modo teclado (`keyboard`) | tira o `NOACTIVATE` e foca | liga `input = True` e ativa a janela; ao desligar volta o foco para a janela de antes |
 | Mouse saiu | evento do WebView2 | com o painel aberto o host confere o cursor a cada 150 ms e manda `pointer { inside: false }` (o SHAPE esconde a saída do mouse do Chromium) |
-| Tela cheia | o notch some | ainda não trata (L3) |
+| Tela cheia | o notch some | o notch some (`hide`) com a janela ativa em `_NET_WM_STATE_FULLSCREEN` na tela dele; maximizada não conta (veja 8.8) |
 
-Sem compositor (picom desligado) a janela é **opaca**: sem transparência, o brilho do notch e os cantos viram preto. O host detecta o compositor pelo dono da seleção `_NET_WM_CM_S0` e, sem ele: fundo preto, injeta `opaque.css` (esconde `.notch-glow`) e recorta o SHAPE em degraus seguindo o notch (margem do brilho 30 px, ombro 10 px, cantos de raio 16; margem e ombro em `ui/src/lib/bounds.ts`, raio em `ui/src/components/notch.tsx`). Com compositor (ex.: `picom`), a janela é transparente e o recorte é o retângulo do `bounds`. Para o picom não pôr sombra na janela: `shadow-exclude = "class_g = 'notch-linux'"` e `fade-exclude` igual.
+Sem compositor (picom desligado) a janela é **opaca**: sem transparência, o brilho do notch e os cantos viram preto. O host detecta o compositor pelo dono da seleção `_NET_WM_CM_S0` e, sem ele: fundo preto, injeta `opaque.css` (esconde `.notch-glow`) e recorta o SHAPE em degraus seguindo o notch (margem do brilho 30 px, ombro 10 px, cantos de raio 16; margem e ombro em `ui/src/lib/bounds.ts`, raio em `ui/src/components/notch.tsx`). Os degraus só valem no Modo Notch colado no topo; na ilha e no Modo Dock o recorte sem compositor são os retângulos do `bounds` (cantos pretos). Com compositor (ex.: `picom`), a janela é transparente e o recorte é o retângulo do `bounds` (ou os `rects`). Para o picom não pôr sombra na janela: `shadow-exclude = "class_g = 'notch-linux'"` e `fade-exclude` igual.
 
 ### 8.3 Capacidades e `placement`
 
-`capabilities` com `platform: "linux"`, `shell: "electron"`, `hostVersion` (o do `package.json` do host) e as chaves: verdadeiras `bluetooth` e `wifiJoin` (L2) e `gpu` (se `nvidia-smi` está no `PATH`); falsas `avell`, `fps`, `claudeDesktop`, `taskbar`, `appBar`, `startup`, `background`, `winKey`, `tray`, `docker`, `perMonitorDpi`, `dock`, `gameMode`. `claudeDesktop: false` só esconde o módulo do Claude Desktop (UI Automation); sessões que chegam pelo hook com `origem: desktop` aparecem normalmente.
+`capabilities` com `platform: "linux"`, `shell: "electron"`, `hostVersion` (o do `package.json` do host) e as chaves: verdadeiras `bluetooth` e `wifiJoin` (L2), `dock`, `appBar` e `gameMode` (L3) e `gpu` (se `nvidia-smi` está no `PATH`); falsas `avell`, `fps`, `claudeDesktop`, `taskbar`, `startup`, `background`, `winKey`, `tray`, `docker`, `perMonitorDpi`. `claudeDesktop: false` só esconde o módulo do Claude Desktop (UI Automation); sessões que chegam pelo hook com `origem: desktop` aparecem normalmente.
 
-`placement` é fixo e no formato que a interface lê hoje (`Placement` em `ui/src/lib/settings.ts`): `{ dx: 0, floating: false, up: false, dragging: false, moved: false, layout: 'notch', edgeGap: 30 }`. O notch não arrasta nem reserva espaço no Linux.
+`placement` no formato que a interface lê (`Placement` em `ui/src/lib/settings.ts`), montado numa função só (`placementMessage` em `placement.js`) e mandado quando muda: `dx` (px de CSS), `floating`, `up`, `dragging`, `moved` (só no Modo Notch, com posição salva na tela atual), `layout` (`notch` ou `dock`, a verdade do host) e `edgeGap` (30 no Modo Notch, 6 no Modo Dock). Parado no centro do topo: `{ dx: 0, floating: false, up: false, dragging: false, moved: false, layout: 'notch', edgeGap: 30 }`.
 
 Limitação conhecida: a interface ainda mostra controles que só existem no Windows mesmo com a capacidade falsa (Modo Avell, "Segundo plano", a aba Teclado com a tecla Win, textos "do Windows", "WebView2" na tela Sobre) e, na aba Note do Linux, a linha "Energia" (`powerMode: null`), o chip de layout de teclado (`keyboard: null`), o botão "Testar som e microfone" (o host só toca o teste de som; microfone não existe no Linux) e os links "Windows"/"Configurações do Windows" das telas de Rede e Bluetooth (no Linux abrem `nm-connection-editor` e `blueman-manager`). Esconder isso é da interface, não do host.
 
@@ -329,11 +330,12 @@ O arquivo fica na pasta de dados (seção 4: `$XDG_STATE_HOME/gustavo-notch` ou 
 
 | Chave | Quem escreve | Conteúdo |
 | :--- | :--- | :--- |
-| `notch` | a interface (`notchConfigSave`) | os ajustes em inglês, guardados e devolvidos como vieram (no máximo 64 KB). O host só lê `size` (tamanho P/M/G), `modules.*` (o que liga cada fonte; `modules.claude` também liga o batimento do Claude), `closed.system` (CPU/RAM no notch fechado) e `autoQueue` (despacho automático da fila). A conversão pt ↔ en da seção 5 é do host do Windows; no Linux não há conversão |
-| `linux` | só o usuário, à mão | `{ "gpu": "auto" \| "off", "offsetY": número }` |
+| `notch` | a interface (`notchConfigSave`) | os ajustes em inglês, guardados e devolvidos como vieram (no máximo 64 KB). O host só lê `size` (tamanho P/M/G), `modules.*` (o que liga cada fonte; `modules.claude` também liga o batimento do Claude), `closed.system` (CPU/RAM no notch fechado), `autoQueue` (despacho automático da fila) e, na L3, `layout` (Modo Notch ou Dock), `variant.dock`, `display` e `dock.reserve` (reserva de espaço), `dock.status` (status no dock) e `dock.openApps` (apps abertos no dock). A conversão pt ↔ en da seção 5 é do host do Windows; no Linux não há conversão |
+| `linux` | o usuário, à mão (`gpu`, `offsetY`); o host (`screen`, `places`) | `{ "gpu": "auto" \| "off", "offsetY": número, "screen": chave, "places": { chave: { x, y, floating } } }` |
 
 - `linux.offsetY`: inteiro entre -100 e 400, padrão **0**. Soma ao topo da tela principal, para quem usa uma barra no topo e quer o notch abaixo dela (ou acima, com valor negativo). Vale só para o host Linux; o padrão 0 deixa o notch por cima da barra.
 - `linux.gpu`: `"off"` chama `app.disableHardwareAcceleration()` (para driver de vídeo com problema). Padrão `"auto"`.
+- `linux.screen` e `linux.places` (L3, gravados pelo host ao soltar o arraste, "Voltar pro centro" e "Outra tela"): chave da tela (`id` do `screen` do Electron, em texto) e posição do notch por tela em fração da tela (`x` do centro e `y` do topo do notch, de 0 a 1; `floating` = ilha). Sem posição = centro do topo. Valor inválido é ignorado. Gravar não mexe em `gpu`/`offsetY` nem nas outras chaves.
 - Mudar o arquivo à mão exige reabrir o notch (`notch.sh --reabrir`).
 
 ### 8.5 Claude Code, pasta de dados e instância
@@ -341,7 +343,7 @@ O arquivo fica na pasta de dados (seção 4: `$XDG_STATE_HOME/gustavo-notch` ou 
 - O host faz o papel do `notch2.ps1` para o hook: lê `claude/<sessao>.json` (sessões, no máximo 6 h) e `claude/pedidos/` (pedidos de permissão, no máximo 15 min) com `fs.watch` + releitura a cada 15 s, e grava a resposta atomicamente em `claude/respostas/<id>.json` (`permitir`, `negar`, `terminal`, `responder`). O batimento é o arquivo `notch2.vivo`, tocado a cada 5 s; o hook só faz pergunta ao notch se ele estiver com menos de 15 s. Ao fechar, o host apaga o `notch2.vivo`.
 - Foco no projeto (`focus`): lista as janelas por `_NET_CLIENT_LIST` e ativa a do **VS Code** cujo título contém o nome do projeto (mesma regra do Windows). Sem VS Code aberto, nada acontece.
 - Som: `paplay`/`pw-play` com os sons do freedesktop, se existirem; sem eles, silêncio.
-- Uma instância por vez (`requestSingleInstanceLock`). `notch.sh --reabrir` pede para a instância aberta se reiniciar (ou a encerra à força depois de 15 s) e abre a nova; é o que o atalho do menu de aplicativos usa. O pid fica em `notch-linux.pid` e o log em `notch-linux.log` (rotação em 1 MB), na pasta de dados.
+- Uma instância por vez (`requestSingleInstanceLock`). `notch.sh --reabrir` pede para a instância aberta se reiniciar (ou a encerra à força depois de 15 s) e abre a nova; é o que o atalho do menu de aplicativos usa. O pid fica em `notch-linux.pid` e o log em `notch-linux.log` (rotação em 1 MB), na pasta de dados. No i3 ≥ 4.22, `i3-gaps.json` (`{ "base": px }`) guarda o vão da base de antes da reserva até ele ser devolvido (8.8).
 
 ### 8.6 Sistema, mídia e Claude completo (L2)
 
@@ -361,7 +363,7 @@ Mesmos formatos de mensagem do Windows (`ui/src/lib/media.ts`, `device.ts`, `sou
 | Uso (`usage`) | `~/.claude.json` › `cachedUsageUtilization` (varredura do texto, só essa chave; nunca o resto do arquivo) junto com o `uso/claude.json` mais novo; `usageInstall` roda `notch/claude/instalar-statusline.js` com o Node do `PATH` (senão o do Electron) | `fs.watch` (1 s de espera) |
 | Agentes (`agents`) | `agentes/<sessao>/*.json` do hook (12 sessões, 40 agentes cada, 64 KB por arquivo; limpa os de mais de 6 h) | `fs.watch` recursivo (400 ms de espera) |
 
-`controls` no Linux manda `gameMode: { on: false, busy: false }`, `avell: null`, `powerMode: null` e `keyboard: null`.
+`controls` no Linux manda `gameMode: { on, busy: false }` (`on` = existe `modo-jogo.ativo`, L3), `avell: null`, `powerMode: null` e `keyboard: null`.
 
 Com o notch fechado (e `closed.system` desligado) nada roda em ciclo além do batimento do Claude: medido no WSL (Xvfb + i3, serviços falsos), 0,5 a 0,6% de um núcleo somando todos os processos do Electron, sem nenhuma chamada ao `pactl` nem processo filho sobrando.
 
@@ -371,14 +373,32 @@ Variáveis só de teste: `NOTCH_BACKLIGHT_DIR`, `NOTCH_CLAUDE_JSON`, `NOTCH_CLAU
 
 | Parte | No Windows hoje | Plano para o Linux |
 | :--- | :--- | :--- |
-| Apps | pastas do Menu Iniciar | arquivos `.desktop` (L3) |
-| Dock e janelas | `EnumWindows` | `_NET_CLIENT_LIST` / IPC do i3 (L3) |
-| Tela cheia | o notch some | `_NET_WM_STATE` da janela ativa (L3) |
-| Modo Jogo, FPS | scripts e ETW | só o arquivo `modo-jogo.ativo` (L3); FPS não |
+| Modo Jogo (fechar apps, Turbo), FPS | scripts e ETW | só o arquivo `modo-jogo.ativo` (L3, 8.8); o resto e o FPS não |
+| Aviso de app piscando com a barra escondida (`dockAttention`) | barra do Windows | não existe (não há barra para esconder); o piscar aparece no `dock` como `flashing` |
 | Tecla Win | gancho global | `bindsym` do i3 chamando o notch; sem isso `winKey` = falso |
 | Bandeja | `NotifyIconSettings` | StatusNotifierItem |
 | Agenda, Docker, layout de teclado | Graph/ICS, Docker Desktop, `HKL` | fora do escopo atual |
 | Anti-cheat | FACEIT, Gamers Club | não existem no Linux: o notch não trata |
 | Início com o sistema | atalho em `shell:startup` | `~/.config/autostart/gustavo-notch.desktop` (já feito pelo `instalar.sh`) ou `exec` no config do i3 |
+
+### 8.8 Dock, janelas, tela cheia e Modo Jogo (L3)
+
+Mesmos formatos de mensagem do Windows (`ui/src/lib/dock.ts`, `apps.ts`, `screens.ts`, `device.ts`, `settings.ts`). Tudo por evento do X (PropertyNotify) ou do i3; timer só durante o arrasto e no status do dock visível.
+
+| Parte | No Linux | Quando |
+| :--- | :--- | :--- |
+| Lugar (`placement`, `dragStart`, `dragEnd`, `resetPlace`) | contas do `placement.ps1` portadas (`drag.js`): o notch desliza no topo ou vira ilha (solto a 60 DIPs ou mais do topo), o centro fica a 90 × zoom da borda e o `dx` diz quanto o notch anda dentro da janela; soltar a menos de 24 DIPs do centro do topo volta a "centralizado". No i3 a janela anda pelo IPC (`move absolute position`, um pedido por vez); nos outros, `setPosition` | arrasto: cursor do Electron a cada 16 ms e o botão pelo `QueryPointer` do X (soltou fora da janela também termina) |
+| Modo Dock | `notch.layout = 'dock'`: janela no centro da base da tela (base útil + o que a própria reserva tirou), `placement.layout = 'dock'` e `edgeGap: 6`; não arrasta e "Voltar pro centro" não faz nada | ao mudar o ajuste, o tamanho, a tela ou a área útil |
+| Telas (`screens`, `screenMove`) | `screen.getAllDisplays()` da esquerda para a direita; chave = `id` do Electron; nome "Tela do note" (interna), o `label` ou "Tela N"; `scale` = `scaleFactor` × 100. Tela escolhida desconectada: vai para a principal (a escolha fica gravada) | `display-added`, `display-removed` e `display-metrics-changed` (300 ms de espera): reposiciona, refaz a reserva e a tela cheia. Diferente do Windows, o host não reinicia |
+| Dock (`dock`, `dockClick`, `dockLaunch`, `dockWindow`, `dockPin`) | janelas por `_NET_CLIENT_LIST_STACKING` (a da frente primeiro), sem o notch, docks, avisos, `SKIP_TASKBAR` e diálogos filhos; agrupadas pelo `.desktop` (`StartupWMClass`, id ou executável casando com o `WM_CLASS`) ou, sem `.desktop`, pela classe. Chave: `desktop:<id do .desktop>` ou `class:<classe>`. `minimized` = `_NET_WM_STATE_HIDDEN` (no i3 sempre falso); `flashing` = urgência do `WM_HINTS` ou `DEMANDS_ATTENTION`. Clique: a mesma regra do Windows (abre, foca a mais recente, minimiza a da frente com uma janela, alterna com várias); minimizar = `WM_CHANGE_STATE` Iconic (o i3 não minimiza: lá só foca); fechar = `_NET_CLOSE_WINDOW`; focar = `_NET_ACTIVE_WINDOW` fonte 2. Só age em janela da última lista | `dockWatch`: eventos do root (`_NET_CLIENT_LIST`, `_STACKING`, `_NET_ACTIVE_WINDOW`) e de cada janela listada (título, estado, dicas, ícone), juntados em 250 ms |
+| Status do dock (`dockStatus`) | rede (cabo > Wi-Fi > nenhuma) do NetworkManager, volume do `pactl`/`wpctl`, bateria do UPower | a cada 5 s, só com o dock visível no Modo Dock e `dock.status` ligado |
+| Aba Apps (`appsWatch`, `appList`, `windows`, `appLaunch`, `windowFocus`, `appPin`) | apps = `.desktop` de `$XDG_DATA_HOME/applications`, `$XDG_DATA_DIRS/*/applications` e flatpak (o primeiro id ganha; fora `NoDisplay`, `Hidden`, `OnlyShowIn`/`NotShowIn` do desktop atual); nome `Name[pt_BR]` > `Name[pt]` > `Name`; abrir = `gtk-launch <id>` (sem ele, o `Exec` sem os códigos `%f/%u...`, sem shell); só ids da lista | lista relida a cada 10 min ou quando uma pasta `applications` muda |
+| Fixados | `apps.json` na pasta de dados, `[{ id, name }]` com o id do `.desktop` (mesmo arquivo para o dock e a aba Apps; até 24). App sem `.desktop` não fixa | na hora |
+| Ícones (`appIcons` -> `image`) | chaves `app:desktop:<id>` (tema `hicolor`, tamanho perto de 64, depois `scalable` e `pixmaps`; PNG ou SVG até 512 KB, data URL) e `app:class:<classe>` (`_NET_WM_ICON` da janela: ARGB não pré-multiplicado -> BGRA pré-multiplicado -> `nativeImage.createFromBitmap` -> PNG). Sem ícone no tema, o da janela | uma vez cada; esquecidos no `ready` |
+| Reserva (Dock · Completo + "Reservar espaço"; `appBar`) | altura = (40 + 6 + 4) × zoom × escala, em pixels. i3 ≥ 4.22: `gaps bottom all set <antes + px>` (todas as áreas e telas), reaplicado no evento `workspace` `init`, e de volta ao valor de antes ao sair do Modo Dock ou fechar (`i3-gaps.json` guarda o valor de antes até devolver; se o notch cair, a próxima abertura devolve). i3 < 4.22: janela InputOnly do tipo DOCK com `_NET_WM_STRUT_PARTIAL` na base da tela. Outros WMs: `_NET_WM_STRUT_PARTIAL` na janela do notch, só se a tela encosta na base da tela X. "Esconder a barra" não existe no Linux e não entra na conta | só quando muda (ajuste, tamanho, tela); 800 ms depois reposiciona o notch |
+| Tela cheia | `_NET_ACTIVE_WINDOW` (evento do root) + `_NET_WM_STATE` da ativa (evento da própria janela: F11 sem trocar de janela). Some se tem `FULLSCREEN` e o centro dela está na tela do notch; `MAXIMIZED_*` não conta. Some = `pointer {inside:false}` + `hide()`; volta com `showInactive()` (no i3: `sticky`, `border none` e posição de novo). O notch ativo (modo teclado) não muda nada | por evento |
+| Modo Jogo (`gameMode`, `game`, `gameConfig`) | só o arquivo `modo-jogo.ativo` na pasta de dados (criado atômico, apagado ao desligar); `game {on}` e `controls.gameMode.on` seguem o arquivo, inclusive criado ou apagado por fora. `gameConfig` responde `{ closeApps: [], killApps: [], stopWsl: false, avellTurbo: false, anticheatPause: false, apps: [], hasAvell: false }` e `gameConfigSave` não grava nada | `fs.watch` da pasta (filtrando o nome) + conferência a cada 15 s |
+
+Ao fechar, o host devolve a reserva (espera no máximo 1,5 s) antes de sair.
 
 Para escrever **outro** host (ex.: Tauri, Wayland com layer-shell): (1) implementar o transporte (seção 1), (2) mandar `capabilities` com `false` para o que não existir, (3) ler e escrever os arquivos da seção 3 na pasta de `dataDir()`. Wayland não deixa capturar tecla global nem listar janelas sem o IPC do compositor, e o GNOME não implementa `wlr-layer-shell`.

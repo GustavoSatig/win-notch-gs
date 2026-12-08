@@ -3,7 +3,8 @@
 // config.json do notch (mesmo arquivo do Windows, na pasta de dados).
 //   chave `notch`: os ajustes EM INGLÊS, do jeito que a interface manda no notchConfigSave e recebe no notchConfig
 //                  (o Linux não converte pt↔en: guarda e devolve igual; o host lê `size`, `modules`, `closed.system` e `autoQueue`)
-//   chave `linux`: só do host: { gpu: 'auto' | 'off', offsetY: número } (veja notch2/CONTRATOS.md, seção 8)
+//   chave `linux`: só do host: { gpu: 'auto' | 'off', offsetY: número } à mão; { screen, places } gravados pelo host (posição, L3)
+//                  (veja notch2/CONTRATOS.md, seção 8)
 // Arquivo ausente, vazio ou com lixo = padrões. Gravação atômica (arquivo temporário + renomear), preservando as outras chaves.
 
 const fs = require('node:fs')
@@ -91,4 +92,44 @@ function linuxSettings(config) {
   return { gpu: l.gpu === 'off' ? 'off' : 'auto', offsetY: clampOffsetY(l.offsetY) }
 }
 
-module.exports = { readConfig, writeConfig, notchSettings, sanitizeNotch, saveNotchSettings, zoomOf, moduleEnabled, closedSystemOn, autoQueueOn, linuxSettings, isPlainObject }
+/** Modo escolhido nos Ajustes: 'dock' ou 'notch' (qualquer outra coisa) @param {Record<string, any>} notch */
+function layoutOf(notch) {
+  return notch.layout === 'dock' ? 'dock' : 'notch'
+}
+
+/**
+ * Onde o notch fica (o host grava; L3): `linux.screen` = chave da tela escolhida, `linux.places` = { chave: { x, y, floating } }
+ * em fração da tela (0 a 1). Valor inválido é ignorado.
+ * @param {Record<string, any>} config
+ * @returns {{ screen: string | null, places: Record<string, { x: number, y: number, floating: boolean }> }}
+ */
+function linuxPlace(config) {
+  const l = isPlainObject(config.linux) ? config.linux : {}
+  /** @type {Record<string, { x: number, y: number, floating: boolean }>} */
+  const places = {}
+  if (isPlainObject(l.places)) {
+    for (const [key, p] of Object.entries(l.places)) {
+      const ok = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1
+      if (key.length <= 64 && isPlainObject(p) && ok(p.x) && ok(p.y)) places[key] = { x: p.x, y: p.y, floating: p.floating === true }
+    }
+  }
+  return { screen: typeof l.screen === 'string' && l.screen && l.screen.length <= 64 ? l.screen : null, places }
+}
+
+/**
+ * Grava `linux.screen` e `linux.places` sem mexer no resto (inclusive `linux.gpu` e `linux.offsetY`, que são do usuário).
+ * @param {string} file @param {{ screen: string | null, places: Record<string, { x: number, y: number, floating: boolean }> }} place
+ */
+function saveLinuxPlace(file, place) {
+  const config = readConfig(file)
+  const l = isPlainObject(config.linux) ? config.linux : {}
+  if (place.screen) l.screen = place.screen; else delete l.screen
+  if (Object.keys(place.places).length) l.places = place.places; else delete l.places
+  config.linux = l
+  writeConfig(file, config)
+}
+
+module.exports = {
+  readConfig, writeConfig, notchSettings, sanitizeNotch, saveNotchSettings, zoomOf, moduleEnabled, closedSystemOn, autoQueueOn,
+  linuxSettings, layoutOf, linuxPlace, saveLinuxPlace, isPlainObject,
+}

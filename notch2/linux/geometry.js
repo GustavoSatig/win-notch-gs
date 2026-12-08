@@ -37,10 +37,17 @@ function windowPosition(display, size, { dx = 0, offsetY = 0 } = {}) {
   return { x: display.x + Math.round((display.width - size.width) / 2 + dx), y: display.y + offsetY }
 }
 
+const MAX_RECTS = 4
+
+/** Retângulo de px de CSS com os 4 números finitos @param {any} r */
+const validRect = (r) => Boolean(r) && [r.x, r.y, r.w, r.h].every((v) => typeof v === 'number' && Number.isFinite(v))
+
 /**
  * Retângulos clicáveis em DIPs da janela, a partir do `bounds` da interface (px de CSS).
- * `rects` (opcional, contrato do Linux) substitui o retângulo único. Sempre devolve pelo menos 1×1.
- * `opaque`: janela sem compositor, recorte segue o notch (veja OPAQUE); retângulo pequeno demais (notch escondido) fica como veio.
+ * `rects` (só no Modo Dock: base e cartão) substitui o retângulo único quando tem de 1 a 4 itens, todos válidos; lista vazia, com mais
+ * de 4 ou com algum inválido = só o retângulo que contém tudo (x, y, w, h), a mesma regra do host do Windows. Sempre devolve pelo menos 1×1.
+ * `opaque`: janela sem compositor no Modo Notch colado no topo, recorte segue o notch (veja OPAQUE); retângulo pequeno demais
+ * (notch escondido) fica como veio.
  * @param {{ x: number, y: number, w: number, h: number, rects?: { x: number, y: number, w: number, h: number }[] }} bounds
  * @param {number} zoom
  * @param {{ width: number, height: number }} size tamanho da janela, para não passar das bordas
@@ -48,7 +55,8 @@ function windowPosition(display, size, { dx = 0, offsetY = 0 } = {}) {
  * @returns {{ x: number, y: number, width: number, height: number }[]}
  */
 function shapeRects(bounds, zoom, size, opaque = false) {
-  const list = Array.isArray(bounds.rects) && bounds.rects.length ? bounds.rects : [bounds]
+  const r = bounds.rects
+  const list = Array.isArray(r) && r.length >= 1 && r.length <= MAX_RECTS && r.every(validRect) ? r : [bounds]
   const out = []
   for (const r of list) {
     if (![r.x, r.y, r.w, r.h].every((v) => typeof v === 'number' && Number.isFinite(v))) continue
@@ -112,4 +120,4 @@ function insideShape(cursor, windowOrigin, rects) {
   return rects.some((r) => lx >= r.x && lx < r.x + r.width && ly >= r.y && ly < r.y + r.height)
 }
 
-module.exports = { OPAQUE, WINDOW_W, WINDOW_H, ZOOM, zoomFor, windowSize, clampOffsetY, windowPosition, shapeRects, insideShape }
+module.exports = { OPAQUE, MAX_RECTS, WINDOW_W, WINDOW_H, ZOOM, zoomFor, windowSize, clampOffsetY, windowPosition, shapeRects, insideShape }

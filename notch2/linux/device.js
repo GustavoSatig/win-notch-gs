@@ -4,7 +4,8 @@
 // (formato de ui/src/lib/device.ts), e trata os controles (brightness, volume, mute, radio, launch).
 // Só lê com a aba na tela (deviceWatch): a cada 2 s; brilho, Wi-Fi, cabo e Bluetooth a cada 3 leituras (são mais lentos).
 // Chip do notch fechado (miniSystem): a cada 3 s, só com o item "sistema" ligado nos Ajustes.
-// Do Windows e fora daqui: modo Avell, modo de energia, layout de teclado e Modo Jogo (a interface os esconde pelas capacidades).
+// Do Windows e fora daqui: modo Avell, modo de energia e layout de teclado (a interface os esconde pelas capacidades).
+// Modo Jogo: só o estado (game.js); busy é sempre false (no Linux não há script rodando).
 
 const DEVICE_MS = 2000
 const SLOW_EVERY = 3
@@ -15,9 +16,9 @@ const SOON_MS = 700
  * @param {{ send: (m: object) => void, log: (m: string) => void,
  *           brightness: ReturnType<typeof import('./brightness').createBrightness>, audio: ReturnType<typeof import('./audio').createAudio>,
  *           network: ReturnType<typeof import('./network').createNetwork>, bluetooth: ReturnType<typeof import('./bluetooth').createBluetooth>,
- *           system: ReturnType<typeof import('./system').createSystem>, launch: (target: unknown) => boolean }} deps
+ *           system: ReturnType<typeof import('./system').createSystem>, launch: (target: unknown) => boolean, gameOn?: () => boolean }} deps
  */
-function createDevice({ send, log, brightness, audio, network, bluetooth, system, launch }) {
+function createDevice({ send, log, brightness, audio, network, bluetooth, system, launch, gameOn = () => false }) {
   /** @type {NodeJS.Timeout | null} */ let timer = null
   /** @type {NodeJS.Timeout | null} */ let miniTimer = null
   /** @type {NodeJS.Timeout | null} */ let soonTimer = null
@@ -46,7 +47,7 @@ function createDevice({ send, log, brightness, audio, network, bluetooth, system
         wifi: slow.wifi,
         cable: slow.cable,
         bluetooth: slow.bluetooth,
-        gameMode: { on: false, busy: false },
+        gameMode: { on: gameOn(), busy: false },
         avell: null,
         powerMode: null,
         keyboard: null,

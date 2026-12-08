@@ -1,0 +1,198 @@
+// @ts-check
+'use strict'
+// Reserva de espaço na base da tela para o Dock · Completo: janelas maximizadas param acima do dock.
+//   - Cinnamon e outros WMs EWMH: _NET_WM_STRUT_PARTIAL na própria janela do notch (bottom = px reservados, faixa = a tela do notch).
+//     Strut é medido da borda de baixo da tela X inteira: só funciona em monitor encostado nela (senão não reserva e avisa no log).
+//   - i3 ≥ 4.22: `gaps bottom all set <px>` pelo IPC (vale para todas as áreas de trabalho e todas as telas), reaplicado quando nasce
+//     uma área de trabalho nova (evento workspace "init"); ao devolver, volta ao valor de antes (guardado em i3-gaps.json até devolver).
+//   - i3 < 4.22 (sem o comando gaps): janela-fantasma DOCK (InputOnly, nada desenhado) com a altura da reserva na base da tela;
+//     o i3 a põe na dockarea de baixo da tela dela.
+// Mesmas condições do Windows: Modo Dock, variante Completo e "Reservar espaço" ligado. "Esconder a barra" não existe no Linux.
+
+const fs = require('node:fs')
+const i3ipc = require('./wm/i3-ipc')
+
+// Medidas do dock em px de CSS (iguais às do host do Windows, placement.ps1 e dock.ps1)
+const DOCK_PILL_H = 40
+const DOCK_EDGE_GAP = 6
+const DOCK_RESERVE_EXTRA = 4
+
+/**
+ * @typedef {{ x: number, y: number, width: number, height: number }} Rect
+ */
+
+/**
+ * Altura reservada em DIPs (0 = não reserva): Modo Dock, variante Completo e "Reservar espaço" (padrões da interface: full e ligado).
+ * @param {Record<string, any>} notch ajustes como a interface grava (inglês)
+ * @param {number} zoom
+ */
+function reserveDip(notch, zoom) {
+  const n = notch && typeof notch === 'object' ? notch : {}
+  if (n.layout !== 'dock') return 0
+  const variant = n.variant && typeof n.variant === 'object' ? n.variant.dock : undefined
+  const full = variant === 'full' || (variant !== 'neko' && n.display !== 'dynamic')
+  const reserve = !(n.dock && typeof n.dock === 'object' && n.dock.reserve === false)
+  if (!full || !reserve) return 0
+  return Math.ceil((DOCK_PILL_H + DOCK_EDGE_GAP + DOCK_RESERVE_EXTRA) * zoom)
+}
+
+/**
+ * _NET_WM_STRUT_PARTIAL (12 números): left, right, top, bottom, left_start_y, left_end_y, right_start_y, right_end_y,
+ * top_start_x, top_end_x, bottom_start_x, bottom_end_x. null se a tela não encosta na base da tela X (o strut não funcionaria).
+ * @param {number} px altura em pixels do X @param {Rect} monitor tela do notch em pixels do X @param {{ width: number, height: number }} root
+ */
+function strutPartial(px, monitor, root) {
+  if (px <= 0) return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  if (monitor.y + monitor.height !== root.height) return null
+  return [0, 0, 0, px, 0, 0, 0, 0, 0, 0, monitor.x, monitor.x + monitor.width - 1]
+}
+
+/** Retângulo da janela-fantasma (i3 < 4.22): a faixa da reserva na base da tela @param {number} px @param {Rect} monitor */
+function ghostRect(px, monitor) {
+  return { x: monitor.x, y: monitor.y + monitor.height - px, width: monitor.width, height: px }
+}
+
+/**
+ * Valor de `gaps bottom` em uso antes da reserva, lido da árvore do i3 (GET_TREE): o menor gaps.bottom das áreas de trabalho de
+ * verdade (as internas começam com "__"). Sem o campo (i3 antigo ou formato diferente): 0. Formato do campo: suspeita, conferir no i3 real.
+ * @param {any} tree
+ */
+function baseBottomGap(tree) {
+  let found = /** @type {number | null} */ (null)
+  /** @param {any} node */
+  const walk = (node) => {
+    if (!node || typeof node !== 'object') return
+    if (node.type === 'workspace' && typeof node.name === 'string' && !node.name.startsWith('__')) {
+      const b = node.gaps && Number.isFinite(node.gaps.bottom) ? Number(node.gaps.bottom) : null
+      if (b !== null && (found === null || b < found)) found = b
+    }
+    for (const child of [...(Array.isArray(node.nodes) ? node.nodes : []), ...(Array.isArray(node.floating_nodes) ? node.floating_nodes : [])]) walk(child)
+  }
+  walk(tree)
+  return Math.max(0, Math.round(found ?? 0))
+}
+
+/** @param {number} px */
+const gapsCommand = (px) => `gaps bottom all set ${Math.max(0, Math.round(px))}`
+
+/**
+ * @param {{ wm: 'i3' | 'cinnamon' | 'other', conn: import('./wm/x11').XConnection | null, xid: () => number, i3Socket: string | null,
+ *           stateFile: string, log: (m: string) => void }} deps
+ *   xid: janela do notch (strut nela); stateFile: i3-gaps.json (valor de antes da reserva, para devolver mesmo depois de uma queda)
+ */
+function createReserve({ wm, conn, xid, i3Socket, stateFile, log }) {
+  let sig = ''
+  let appliedPx = 0
+  /** @type {boolean | null} */ let gapsOk = null
+  /** @type {number | null} */ let base = null
+  /** @type {(() => void) | null} */ let stopEvents = null
+  /** @type {number} */ let ghost = 0
+
+  async function i3Gaps() {
+    if (gapsOk === null) gapsOk = i3Socket ? i3ipc.supportsGaps(await i3ipc.version(i3Socket)) : false
+    return gapsOk
+  }
+
+  function readState() {
+    try { const v = JSON.parse(fs.readFileSync(stateFile, 'utf8')); return Number.isFinite(v.base) ? Number(v.base) : null } catch { return null }
+  }
+
+  /** Valor de antes: o que ficou gravado (o notch caiu com a reserva aplicada) ou o da árvore do i3 */
+  async function baseGap() {
+    if (base !== null) return base
+    const saved = readState()
+    if (saved !== null) base = saved
+    else {
+      try { base = baseBottomGap(await i3ipc.request(/** @type {string} */ (i3Socket), i3ipc.GET_TREE)) } catch { base = 0 }
+      try { fs.writeFileSync(stateFile, JSON.stringify({ base })) } catch (e) { log(`Reserva (i3): ${e}`) }
+    }
+    return base
+  }
+
+  async function i3Run(command) {
+    try {
+      const reply = await i3ipc.runCommand(/** @type {string} */ (i3Socket), command)
+      if (!reply.every((r) => r.success)) log(`Reserva (i3): "${command}" recusado: ${reply.map((r) => r.error || '').join(' ')}`)
+    } catch (e) { log(`Reserva (i3): ${e instanceof Error ? e.message : e}`) }
+  }
+
+  /** Área de trabalho nova nasce com o gaps do config: reaplica */
+  function watchWorkspaces() {
+    if (stopEvents || !i3Socket) return
+    stopEvents = i3ipc.subscribe(i3Socket, ['workspace'], (type, body) => {
+      if (type === i3ipc.EVENT_WORKSPACE && body && body.change === 'init' && appliedPx > 0 && base !== null) i3Run(gapsCommand(base + appliedPx))
+    }, (e) => { log(`Reserva (i3, eventos): ${e.message}`); stopEvents = null })
+  }
+
+  async function setStrut(values) {
+    if (!conn) return
+    await conn.setProperty32(xid(), '_NET_WM_STRUT_PARTIAL', 6 /* CARDINAL */, values)
+  }
+
+  async function setGhost(px, monitor) {
+    if (!conn) return
+    if (ghost) { conn.destroy(ghost); ghost = 0 }
+    if (px <= 0) return
+    const r = ghostRect(px, monitor)
+    ghost = conn.createInputOnly(r)
+    const dock = await conn.atom('_NET_WM_WINDOW_TYPE_DOCK')
+    await conn.setProperty32(ghost, '_NET_WM_WINDOW_TYPE', 4 /* ATOM */, [dock])
+    const strut = strutPartial(px, monitor, { width: 0, height: monitor.y + monitor.height }) || []
+    await conn.setProperty32(ghost, '_NET_WM_STRUT_PARTIAL', 6, strut)
+    conn.map(ghost)
+  }
+
+  /**
+   * Aplica a reserva (só mexe se mudou). px em pixels do X; monitor e root em pixels do X.
+   * @param {number} px @param {Rect} monitor @param {{ width: number, height: number }} root
+   */
+  async function apply(px, monitor, root) {
+    const next = px > 0 ? `${px}|${monitor.x},${monitor.y},${monitor.width},${monitor.height}|${root.width}x${root.height}` : ''
+    if (next === sig) return false
+    sig = next
+    try {
+      if (wm === 'i3') {
+        if (await i3Gaps()) {
+          if (px > 0) {
+            const b = await baseGap()
+            await i3Run(gapsCommand(b + px))
+            watchWorkspaces()
+          } else if (appliedPx > 0) {
+            await i3Run(gapsCommand(await baseGap()))
+            base = null
+            try { fs.rmSync(stateFile, { force: true }) } catch {}
+          }
+        } else {
+          await setGhost(px, monitor)
+        }
+      } else {
+        const strut = strutPartial(px, monitor, root)
+        if (!strut) { log('Reserva: a tela do notch não encosta na base da tela X; o strut não funcionaria (sem reserva)'); sig = ''; return false }
+        await setStrut(strut)
+      }
+      if (px !== appliedPx) log(px > 0 ? `Reserva: ${px} px na base da tela (${wm})` : 'Reserva: espaço devolvido')
+      appliedPx = px
+      return true
+    } catch (e) { log(`Reserva: ${e instanceof Error ? e.message : e}`); return false }
+  }
+
+  /** Devolve o espaço (fechar o notch, sair do Modo Dock) */
+  async function release() {
+    if (stopEvents) { stopEvents(); stopEvents = null }
+    if (appliedPx > 0 || sig) await apply(0, { x: 0, y: 0, width: 0, height: 0 }, { width: 0, height: 0 })
+    if (ghost && conn) { conn.destroy(ghost); ghost = 0 }
+  }
+
+  /** Ao abrir: uma reserva do i3 que ficou de uma queda (i3-gaps.json existe) volta ao valor de antes */
+  async function recover() {
+    const saved = readState()
+    if (saved === null || wm !== 'i3' || !(await i3Gaps())) return
+    await i3Run(gapsCommand(saved))
+    try { fs.rmSync(stateFile, { force: true }) } catch {}
+    log(`Reserva (i3): gaps de baixo devolvido para ${saved} (sobrou de uma execução anterior)`)
+  }
+
+  return { apply, release, recover, get px() { return appliedPx } }
+}
+
+module.exports = { DOCK_PILL_H, DOCK_EDGE_GAP, DOCK_RESERVE_EXTRA, reserveDip, strutPartial, ghostRect, baseBottomGap, gapsCommand, createReserve }

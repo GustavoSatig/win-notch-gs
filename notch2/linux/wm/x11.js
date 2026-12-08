@@ -13,6 +13,7 @@ const ATOM = { ATOM: 4, CARDINAL: 6, STRING: 31, WINDOW: 33, WM_HINTS: 35 }
 // Máscaras de evento
 const MASK_PROPERTY_CHANGE = 0x400000
 const MASK_SUBSTRUCTURE = 0x100000 | 0x80000 // SubstructureRedirect | SubstructureNotify (o WM escuta isso no root)
+const BUTTON1_MASK = 0x100 // botão esquerdo apertado (estado do QueryPointer)
 
 /**
  * WM_HINTS tem 9 campos de 32 bits: flags, input, initial_state, icon_pixmap, icon_window, icon_x, icon_y, icon_mask, window_group.
@@ -93,6 +94,8 @@ class XConnection {
     this.atomNames = new Map()
     /** @type {((event: { wid: number, atom: number }) => void)[]} */
     this.rootListeners = []
+    /** ouvintes de PropertyNotify de outras janelas (janela ativa, janelas do dock) @type {Map<number, ((event: { wid: number, atom: number }) => void)[]>} */
+    this.windowListeners = new Map()
   }
 
   /**
@@ -108,7 +111,10 @@ class XConnection {
         // Erro de uma requisição (janela que sumiu, por exemplo) não pode derrubar o host
         display.client.on('error', () => {})
         display.client.on('event', (/** @type {any} */ ev) => {
-          if (ev.name === 'PropertyNotify' && ev.wid === conn.root) for (const l of conn.rootListeners) l(ev)
+          if (ev.name !== 'PropertyNotify') return
+          if (ev.wid === conn.root) for (const l of conn.rootListeners) l(ev)
+          const own = conn.windowListeners.get(ev.wid)
+          if (own) for (const l of own) l(ev)
         })
         resolve(conn)
       })
@@ -194,6 +200,66 @@ class XConnection {
       this.rootListeners = this.rootListeners.filter((l) => l !== listener)
     }
   }
+
+  /**
+   * Avisa quando uma propriedade de outra janela muda (ex.: _NET_WM_STATE da janela ativa). Devolve a função que cancela.
+   * A máscara de eventos é só desta conexão: não mexe no que o app dono da janela pediu.
+   * @param {number} win @param {(event: { wid: number, atom: number }) => void} listener
+   */
+  watchWindow(win, listener) {
+    const list = this.windowListeners.get(win) || []
+    if (!list.length) this.X.ChangeWindowAttributes(win, { eventMask: MASK_PROPERTY_CHANGE })
+    list.push(listener)
+    this.windowListeners.set(win, list)
+    return () => {
+      const rest = (this.windowListeners.get(win) || []).filter((l) => l !== listener)
+      if (rest.length) { this.windowListeners.set(win, rest); return }
+      this.windowListeners.delete(win)
+      try { this.X.ChangeWindowAttributes(win, { eventMask: 0 }) } catch {}
+    }
+  }
+
+  /**
+   * Retângulo da janela na tela (pixels do X, relativo ao root). null = a janela sumiu.
+   * @param {number} win @returns {Promise<{ x: number, y: number, width: number, height: number } | null>}
+   */
+  geometry(win) {
+    return new Promise((resolve) => {
+      this.X.GetGeometry(win, (/** @type {Error | null} */ err, /** @type {any} */ g) => {
+        if (err || !g) return resolve(null)
+        this.X.TranslateCoordinates(win, this.root, 0, 0, (/** @type {Error | null} */ err2, /** @type {any} */ t) => {
+          if (err2 || !t) return resolve(null)
+          resolve({ x: t.destX, y: t.destY, width: g.width, height: g.height })
+        })
+      })
+    })
+  }
+
+  /** Cursor na tela (pixels do X) e botões apertados (button1 = esquerdo) @returns {Promise<{ x: number, y: number, button1: boolean } | null>} */
+  pointer() {
+    return new Promise((resolve) => {
+      this.X.QueryPointer(this.root, (/** @type {Error | null} */ err, /** @type {any} */ p) => {
+        if (err || !p) return resolve(null)
+        resolve({ x: p.rootX, y: p.rootY, button1: Boolean(p.keyMask & BUTTON1_MASK) })
+      })
+    })
+  }
+
+  /**
+   * Cria uma janela só de entrada (InputOnly, nada é desenhado), filha do root. Devolve o id.
+   * @param {{ x: number, y: number, width: number, height: number }} r
+   */
+  createInputOnly(r) {
+    const id = this.X.AllocID()
+    this.X.CreateWindow(id, this.root, r.x, r.y, Math.max(1, r.width), Math.max(1, r.height), 0, 0, 2 /* InputOnly */, 0, {})
+    return id
+  }
+
+  /** @param {number} win */
+  map(win) { this.X.MapWindow(win) }
+
+  /** @param {number} win */
+  destroy(win) { try { this.X.DestroyWindow(win) } catch {} }
 
   /** Dono da seleção (ex.: _NET_WM_CM_S0 = compositor). 0 = ninguém @param {string} name @returns {Promise<number>} */
   async selectionOwner(name) {

@@ -1,6 +1,7 @@
 // @ts-check
 'use strict'
-// IPC do i3: socket Unix, quadro "i3-ipc" + tamanho (uint32) + tipo (uint32) + JSON. Só o que o notch usa (RUN_COMMAND e SUBSCRIBE).
+// IPC do i3: socket Unix, quadro "i3-ipc" + tamanho (uint32) + tipo (uint32) + JSON.
+// Só o que o notch usa: RUN_COMMAND, GET_TREE e GET_VERSION (pedido e resposta) e SUBSCRIBE (eventos de área de trabalho, para a reserva).
 
 const net = require('node:net')
 
@@ -8,6 +9,11 @@ const MAGIC = Buffer.from('i3-ipc')
 const HEADER = MAGIC.length + 8
 const RUN_COMMAND = 0
 const SUBSCRIBE = 2
+const GET_TREE = 4
+const GET_VERSION = 7
+// Quadro de evento: tipo com o bit mais alto ligado; o resto é o tipo do evento (0 = workspace)
+const EVENT_BIT = 0x80000000
+const EVENT_WORKSPACE = 0
 
 /** @param {number} type @param {string} payload */
 function encode(type, payload = '') {
@@ -52,21 +58,19 @@ async function socketPath({ env = process.env, rootProperty } = {}) {
 }
 
 /**
- * Executa comandos do i3 numa conexão curta e devolve a resposta (lista de { success, error? }).
- * @param {string} path
- * @param {string} command
- * @param {number} [timeoutMs]
- * @returns {Promise<{ success: boolean, error?: string }[]>}
+ * Um pedido e a resposta (JSON) numa conexão curta. Quadros de evento no meio são ignorados.
+ * @param {string} path @param {number} type @param {string} [payload] @param {number} [timeoutMs]
+ * @returns {Promise<any>}
  */
-function runCommand(path, command, timeoutMs = 3000) {
+function request(path, type, payload = '', timeoutMs = 3000) {
   return new Promise((resolve, reject) => {
     const parser = new FrameParser()
     const socket = net.createConnection(path)
     const timer = setTimeout(() => { socket.destroy(); reject(new Error('i3 não respondeu')) }, timeoutMs)
-    socket.on('connect', () => socket.write(encode(RUN_COMMAND, command)))
+    socket.on('connect', () => socket.write(encode(type, payload)))
     socket.on('data', (chunk) => {
       try {
-        const [frame] = parser.push(chunk)
+        const frame = parser.push(chunk).find((f) => !(f.type & EVENT_BIT))
         if (!frame) return
         clearTimeout(timer)
         socket.end()
@@ -77,4 +81,50 @@ function runCommand(path, command, timeoutMs = 3000) {
   })
 }
 
-module.exports = { encode, FrameParser, socketPath, runCommand, RUN_COMMAND, SUBSCRIBE }
+/**
+ * Executa comandos do i3 numa conexão curta e devolve a resposta (lista de { success, error? }).
+ * @param {string} path
+ * @param {string} command
+ * @param {number} [timeoutMs]
+ * @returns {Promise<{ success: boolean, error?: string }[]>}
+ */
+function runCommand(path, command, timeoutMs = 3000) {
+  return request(path, RUN_COMMAND, command, timeoutMs)
+}
+
+/** Versão do i3: { major, minor, patch } (null se não respondeu) @param {string} path */
+async function version(path) {
+  try {
+    const v = await request(path, GET_VERSION)
+    return { major: Number(v.major) || 0, minor: Number(v.minor) || 0, patch: Number(v.patch) || 0 }
+  } catch { return null }
+}
+
+/** O comando `gaps` existe a partir do i3 4.22 @param {{ major: number, minor: number } | null} v */
+function supportsGaps(v) {
+  if (!v) return false
+  return v.major > 4 || (v.major === 4 && v.minor >= 22)
+}
+
+/**
+ * Conexão longa que recebe eventos (ex.: ['workspace']). Devolve a função que fecha.
+ * @param {string} path @param {string[]} events @param {(type: number, body: any) => void} onEvent
+ * @param {(e: Error) => void} [onError]
+ */
+function subscribe(path, events, onEvent, onError = () => {}) {
+  const parser = new FrameParser()
+  const socket = net.createConnection(path)
+  socket.on('connect', () => socket.write(encode(SUBSCRIBE, JSON.stringify(events))))
+  socket.on('data', (chunk) => {
+    try {
+      for (const f of parser.push(chunk)) {
+        if (!(f.type & EVENT_BIT)) continue
+        onEvent((f.type & ~EVENT_BIT) >>> 0, JSON.parse(f.payload))
+      }
+    } catch (e) { socket.destroy(); onError(e instanceof Error ? e : new Error(String(e))) }
+  })
+  socket.on('error', onError)
+  return () => { socket.destroy() }
+}
+
+module.exports = { encode, FrameParser, socketPath, request, runCommand, version, supportsGaps, subscribe, RUN_COMMAND, SUBSCRIBE, GET_TREE, GET_VERSION, EVENT_BIT, EVENT_WORKSPACE }

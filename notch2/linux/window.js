@@ -6,6 +6,7 @@
 //   - i3: type 'notification' (já nasce flutuante) + comandos do IPC (sticky, sem borda, posição exata).
 //   - Outros WMs (Cinnamon...): type 'dock' + visível em todas as áreas de trabalho.
 //   - Sem compositor: janela opaca (a transparência só existe com compositor).
+//   - Lugar da janela: placement.js decide (topo, ilha, base no Modo Dock) e chama moveTo; tela cheia: setHidden (fullscreen.js).
 // Quem usa: main.js. Contas puras ficam em geometry.js; conversa com o X em wm/x11.js; i3 em wm/i3-ipc.js.
 
 const geometry = require('./geometry')
@@ -46,9 +47,15 @@ function createNotchWindow(o) {
   let pointerTimer = null
   let inside = true
   let managed = false
+  let hidden = false
+  /** recorte em degraus sem compositor: só no Modo Notch colado no topo (main.js avisa pelo setStepped) */
+  let stepped = true
+  /** último bounds da interface (para refazer o recorte quando o modo muda) @type {any} */
+  let lastBounds = null
 
   const display = screen.getPrimaryDisplay()
-  const pos = geometry.windowPosition(display.bounds, size, { offsetY: o.offsetY })
+  /** canto da janela em DIPs (quem decide é placement.js; aqui começa no topo central da principal) */
+  let pos = geometry.windowPosition(display.bounds, size, { offsetY: o.offsetY })
 
   const win = new BrowserWindow({
     width: size.width,
@@ -97,19 +104,31 @@ function createNotchWindow(o) {
     return false
   }
 
-  function currentPosition(dx = 0) {
-    return geometry.windowPosition(screen.getPrimaryDisplay().bounds, size, { dx, offsetY: o.offsetY })
-  }
-
-  /** Põe a janela no lugar (topo da tela principal) */
+  /** Põe a janela no lugar guardado em `pos` (i3: pelo IPC, em pixels do X; outros: setPosition em DIPs) */
   async function place() {
-    const p = currentPosition()
     if (wm.kind === 'i3' && o.i3Socket) {
-      const phys = screen.dipToScreenPoint({ x: p.x, y: p.y })
+      const phys = screen.dipToScreenPoint({ x: pos.x, y: pos.y })
       await i3Command(`move absolute position ${phys.x} ${phys.y}`)
     } else {
-      win.setPosition(p.x, p.y)
+      win.setPosition(pos.x, pos.y)
     }
+  }
+
+  /** Um movimento do i3 por vez: arrastando, só o último pedido conta */
+  let moving = false
+  let moveAgain = false
+
+  /** Move a janela para o canto (DIPs). Antes de mapear só guarda (o show() põe no lugar) @param {number} x @param {number} y */
+  async function moveTo(x, y) {
+    if (pos.x === x && pos.y === y && managed) return
+    pos = { x, y }
+    if (!managed || hidden) { if (!(wm.kind === 'i3' && o.i3Socket)) win.setPosition(x, y); return }
+    if (!(wm.kind === 'i3' && o.i3Socket)) { win.setPosition(x, y); return }
+    if (moving) { moveAgain = true; return }
+    moving = true
+    try {
+      do { moveAgain = false; await place() } while (moveAgain)
+    } finally { moving = false }
   }
 
   async function show() {
@@ -154,8 +173,38 @@ function createNotchWindow(o) {
 
   /** Recorta a janela ao retângulo do notch (e dos extras, se vierem) @param {{ x: number, y: number, w: number, h: number, rects?: any[] }} bounds */
   function setBounds(bounds) {
-    rects = geometry.shapeRects(bounds, zoom, size, !compositor)
+    lastBounds = bounds
+    rects = geometry.shapeRects(bounds, zoom, size, !compositor && stepped)
     win.setShape(rects)
+  }
+
+  /** Recorte em degraus (sem compositor) só no Modo Notch colado no topo; no dock e na ilha, retângulos simples @param {boolean} on */
+  function setStepped(on) {
+    if (on === stepped) return
+    stepped = on
+    if (lastBounds) setBounds(lastBounds)
+  }
+
+  /**
+   * Tela cheia na tela do notch: some (o painel recolhe por `pointer`); ao sair, volta sem pegar o foco.
+   * No i3, mapear de novo é uma janela nova para ele: reaplica sticky, sem borda e a posição.
+   * @param {boolean} hide
+   */
+  async function setHidden(hide) {
+    if (hide === hidden || !managed) { hidden = hide; return }
+    hidden = hide
+    if (hide) {
+      if (pointerTimer) { clearInterval(pointerTimer); pointerTimer = null }
+      if (keyboardOn) await setKeyboard(false, { restore: false })
+      win.hide()
+      return
+    }
+    win.setShape(rects)
+    win.showInactive()
+    if (conn) await conn.setInputHint(xid, false).catch((e) => log(`WM_HINTS: ${e}`))
+    if (wm.kind === 'i3') await i3Command('sticky enable, border none')
+    await place()
+    if (panelOpen) setPanelOpen(true)
   }
 
   /** Tamanho P/M/G: muda o zoom da página e o tamanho da janela, mantendo o recorte coerente */
@@ -167,13 +216,14 @@ function createNotchWindow(o) {
     win.setResizable(true)
     win.setSize(size.width, size.height)
     win.setResizable(false)
-    if (managed) await place()
+    if (lastBounds) setBounds(lastBounds)
   }
 
   /** Painel aberto: confere o cursor a cada 150 ms (o Chromium não avisa que o mouse saiu quando o clique é recortado pelo SHAPE) */
   function setPanelOpen(open) {
     panelOpen = open
     if (pointerTimer) { clearInterval(pointerTimer); pointerTimer = null }
+    if (open && hidden) return
     if (open) {
       inside = true
       pointerTimer = setInterval(() => {
@@ -191,7 +241,11 @@ function createNotchWindow(o) {
    * Modo teclado: a janela passa a aceitar foco (WM_HINTS.input=True) e vem para frente; ao desligar, devolve o foco ao app de antes.
    * Em X11 não dá para trocar override-redirect depois, por isso a janela é gerenciada desde o começo.
    */
-  async function setKeyboard(on) {
+  /**
+   * @param {boolean} on
+   * @param {{ restore?: boolean }} [opts] restore false: sai do modo teclado sem devolver o foco (o dock ou a aba Apps vão focar outra janela)
+   */
+  async function setKeyboard(on, { restore = true } = {}) {
     if (on === keyboardOn || !conn) return
     keyboardOn = on
     try {
@@ -202,7 +256,7 @@ function createNotchWindow(o) {
         win.webContents.focus()
       } else {
         await conn.setInputHint(xid, false)
-        await giveFocusBack()
+        if (restore) await giveFocusBack()
         inside = true
       }
     } catch (e) { log(`teclado: ${e}`) }
@@ -214,7 +268,11 @@ function createNotchWindow(o) {
   }
 
   return {
-    win, xid, show, setBounds, setZoom, setPanelOpen, setKeyboard, place, destroy,
+    win, xid, show, setBounds, setStepped, setZoom, setPanelOpen, setKeyboard, setHidden, place, moveTo, destroy,
+    get size() { return size },
+    get hidden() { return hidden },
+    /** última janela ativa de outro app (o foco "de verdade" quando o notch está ativo) */
+    get lastActive() { return lastActive },
     get zoom() { return zoom },
     get rects() { return rects },
     get keyboardOn() { return keyboardOn },

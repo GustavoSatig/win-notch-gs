@@ -99,7 +99,7 @@ export default function scenes(ctx) {
         await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); await sleep(500)
         // menu do "^"
         if (name === 'dock-neko') { const seat = await center('[data-part="base"]'); await mouse('mouseMoved', seat[0], seat[1]); await sleep(700) }
-        const tray = await center('button[title="Segundo plano"]')
+        const tray = await center('button[title="Bandeja"]')
         if (tray) {
           await host({ type: 'tray', items: [{ id: 't1', name: 'Discord', icon: null, open: 'window' }, { id: 't2', name: 'Steam', icon: null, open: 'window' }] })
           await click(tray[0], tray[1]); await sleep(600)

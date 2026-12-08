@@ -14,13 +14,13 @@ interface TrayMenuProps {
   onDone: () => void
 }
 
-// Menu do "^" do dock: os apps em segundo plano com ícone na bandeja. A altura vem de trayMenuHeight (lib/tray.ts)
+// Menu do "^" do dock (Bandeja): os apps com ícone na bandeja. A altura vem de trayMenuHeight (lib/tray.ts)
 export function TrayMenu({ items, icons, actions, onNote, onDone }: TrayMenuProps) {
   return (
     <div className="flex h-full flex-col gap-1 p-2">
       <div className="flex h-[30px] shrink-0 items-center gap-2 px-1.5">
         <Layers size={14} className="shrink-0 text-white/55" />
-        <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-white">Segundo plano</span>
+        <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-white">Bandeja</span>
         {items && items.length > 0 && <span className="shrink-0 text-[10.5px] text-white/40 tabular-nums">{items.length}</span>}
       </div>
 
@@ -28,7 +28,7 @@ export function TrayMenu({ items, icons, actions, onNote, onDone }: TrayMenuProp
         <TrayGrid items={items} icons={icons} actions={actions} onNote={onNote} onDone={onDone} />
       ) : (
         <p className="flex min-h-0 flex-1 items-center px-1.5 text-[11px] leading-snug text-white/40">
-          {items ? 'Nenhum app em segundo plano com ícone na bandeja.' : 'Lendo a bandeja…'}
+          {items ? 'Nenhum app com ícone na bandeja.' : 'Lendo a bandeja…'}
         </p>
       )}
 

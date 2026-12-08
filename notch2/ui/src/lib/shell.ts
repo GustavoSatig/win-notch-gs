@@ -1,4 +1,51 @@
 // Partes do notch que o host pode abrir sozinho (tecla Win e atalhos): o contrato da mensagem 'shellOpen'
+import type { SettingsPage } from './settings-pages'
 
-/** apps: busca de apps | notices: Avisos do notch | device: aba Note | tray: Apps › Segundo plano (ícones da bandeja) */
+/** apps: busca de apps | notices: Avisos do notch | device: aba Note | tray: Apps › Bandeja (ícones da bandeja) */
 export type ShellPart = 'apps' | 'notices' | 'device' | 'tray'
+
+/**
+ * Destino de um botão do notch: as partes do host e os destinos só da interface
+ * (now: aba Agora | queue: aba Fila | agents: aba Agentes | calendar: Agora com a Agenda aberta |
+ * background: Note › Segundo plano | settings: uma página dos Ajustes)
+ */
+export type PanelTarget = ShellPart | 'now' | 'queue' | 'agents' | 'calendar' | 'background' | { settings: SettingsPage }
+
+/** Abas do painel */
+export type PanelTab = 'now' | 'queue' | 'device' | 'apps' | 'agents'
+
+/** O que o painel mostra para um destino (null = não mexe) */
+export interface PanelView {
+  tab: PanelTab | null
+  /** central de Avisos por cima das abas */
+  notices: boolean
+  /** parte aberta na aba Apps */
+  appsPane: 'windows' | 'tray' | null
+  /** Agenda aberta na aba Agora */
+  calendar: boolean
+  /** página dos Ajustes por cima das abas */
+  settings: SettingsPage | null
+  /** pedido para a aba Note abrir o Segundo plano */
+  background: boolean
+}
+
+const NOTHING: PanelView = { tab: null, notices: false, appsPane: null, calendar: false, settings: null, background: false }
+
+/** Traduz um destino no que o painel mostra; agenda = módulo Agenda ligado (sem ele, a hora leva a Ajustes › Módulos) */
+export function panelView(target: PanelTarget, agenda: boolean): PanelView {
+  if (typeof target === 'object') return { ...NOTHING, settings: target.settings }
+  switch (target) {
+    case 'notices':
+      return { ...NOTHING, notices: true }
+    case 'apps':
+      return { ...NOTHING, tab: 'apps', appsPane: 'windows' }
+    case 'tray':
+      return { ...NOTHING, tab: 'apps', appsPane: 'tray' }
+    case 'calendar':
+      return agenda ? { ...NOTHING, tab: 'now', calendar: true } : { ...NOTHING, settings: 'modules' }
+    case 'background':
+      return { ...NOTHING, tab: 'device', background: true }
+    default:
+      return { ...NOTHING, tab: target }
+  }
+}

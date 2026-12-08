@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Cpu, Gamepad2, Gauge, Hourglass, ListOrdered, MemoryStick, Timer } from 'lucide-react'
 import { Neko } from './neko'
 import { AgentsChip } from './agents-chip'
@@ -13,6 +13,7 @@ import type { SessionAgents } from '../lib/agents'
 import type { UsageSource } from '../lib/usage'
 import type { ClosedItems, MiniSystem } from '../lib/settings'
 import type { FocusTimer } from '../hooks/use-focus'
+import type { PanelTarget } from '../lib/shell'
 
 /** Chips do notch fechado (tudo menos o mascote e a hora): o notch do topo e o dock usam os mesmos */
 export interface ClosedChipsProps {
@@ -32,8 +33,8 @@ export interface ClosedChipsProps {
   focus: FocusTimer | null
   /** notch fechado no modo dock (altura de 40) */
   docked?: boolean
-  /** clique no chip de uso abre Ajustes › Uso da IA */
-  onUsageClick?: () => void
+  /** com ele cada chip vira botão e abre o seu destino no painel (agentes, fila, CPU/RAM, uso, limite e música; foco e FPS não) */
+  onOpen?: (target: PanelTarget) => void
 }
 
 interface ClosedPillProps extends ClosedChipsProps {
@@ -45,10 +46,14 @@ interface ClosedPillProps extends ClosedChipsProps {
   game: boolean
   /** largura (px) do conteúdo: o notch fechado fica do tamanho exato do que mostra */
   onWidth: (width: number) => void
+  /** "Painel: clicar": chips e hora viram botões; no "passar" parar o mouse já abre o painel e o arrasto pelos chips continua */
+  clickable?: boolean
 }
 
 // Notch fechado: mascote (ou controle no Modo Jogo), chips e hora lado a lado, conforme os Ajustes
-export function ClosedPill({ mood, look, nekoHint, game, onWidth, ...chips }: ClosedPillProps) {
+export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = false, onOpen, ...rest }: ClosedPillProps) {
+  const open = clickable ? onOpen : undefined
+  const chips = { ...rest, onOpen: open }
   const contentRef = useRef<HTMLDivElement>(null)
 
   // Mede o conteúdo sempre que ele muda de tamanho (chip aparece, música começa...)
@@ -73,17 +78,22 @@ export function ClosedPill({ mood, look, nekoHint, game, onWidth, ...chips }: Cl
           )
         )}
         <ClosedChips {...chips} />
-        {chips.items.time && <ClosedClock seconds={chips.items.seconds} />}
+        {chips.items.time && <ClosedClock seconds={chips.items.seconds} onOpen={open} />}
       </div>
     </div>
   )
 }
 
-// Agentes, FPS, foco, fila, CPU/RAM, uso da IA, limite e mídia (cada um só aparece quando tem o que mostrar)
-export function ClosedChips({ items, limit, limitLabel, playing, images, system, fps, queueCount, usage, agents, focus, docked, onUsageClick }: ClosedChipsProps) {
+// Agentes, FPS, foco, fila, CPU/RAM, uso da IA, limite e mídia (cada um só aparece quando tem o que mostrar).
+// Com onOpen cada um vira botão para o seu destino (seção 5 de docs/refatoracao-modos-notch-dock.md); foco e FPS não têm clique
+export function ClosedChips({ items, limit, limitLabel, playing, images, system, fps, queueCount, usage, agents, focus, docked, onOpen }: ClosedChipsProps) {
   return (
     <>
-      {items.agents && <AgentsChip groups={agents} />}
+      {items.agents && (
+        <ChipButton target="agents" label="Subagentes: abrir a aba Agentes" onOpen={onOpen}>
+          <AgentsChip groups={agents} />
+        </ChipButton>
+      )}
       {items.fps && fps !== null && (
         <span className="flex items-center gap-1 text-[11.5px] font-semibold text-emerald-300 tabular-nums" title="FPS do jogo">
           <Gauge size={12} className="text-emerald-300/60" />
@@ -92,43 +102,83 @@ export function ClosedChips({ items, limit, limitLabel, playing, images, system,
       )}
       {focus && <FocusCountdown focus={focus} />}
       {items.queue && queueCount > 0 && (
-        <span className="flex items-center gap-1 text-[11px] font-semibold text-white/70 tabular-nums" title="Prompts na fila">
-          <ListOrdered size={12} className="text-white/40" />
-          {queueCount}
-        </span>
+        <ChipButton target="queue" label="Fila: abrir a aba Fila" onOpen={onOpen}>
+          <span className="flex items-center gap-1 text-[11px] font-semibold text-white/70 tabular-nums" title="Prompts na fila">
+            <ListOrdered size={12} className="text-white/40" />
+            {queueCount}
+          </span>
+        </ChipButton>
       )}
       {items.system && system && (
-        <span className="flex items-center gap-1.5 text-[11px] font-semibold text-white/70 tabular-nums" title="CPU e RAM em uso">
-          <span className="flex items-center gap-0.5">
-            <Cpu size={11} className="text-white/40" />
-            {system.cpu}%
+        <ChipButton target="background" label="CPU e RAM: abrir Note › Segundo plano" onOpen={onOpen}>
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-white/70 tabular-nums" title="CPU e RAM em uso">
+            <span className="flex items-center gap-0.5">
+              <Cpu size={11} className="text-white/40" />
+              {system.cpu}%
+            </span>
+            <span className="flex items-center gap-0.5">
+              <MemoryStick size={11} className="text-white/40" />
+              {system.ram}%
+            </span>
           </span>
-          <span className="flex items-center gap-0.5">
-            <MemoryStick size={11} className="text-white/40" />
-            {system.ram}%
-          </span>
-        </span>
+        </ChipButton>
       )}
-      {items.usage && <UsageChip variant="pill" sources={usage} docked={docked} onClick={onUsageClick} />}
+      {items.usage && <UsageChip variant="pill" sources={usage} docked={docked} onClick={onOpen ? () => onOpen({ settings: 'usage' }) : undefined} />}
       {items.limit && limitLabel && (
-        <span
-          className="flex items-center gap-1 rounded-full bg-red-400/15 px-1.5 py-[3px] text-[11px] font-semibold text-red-300 tabular-nums"
-          title={limit?.detail || 'Limite de uso do Claude acabou'}
-        >
-          <Hourglass size={11} />
-          {limitLabel}
-        </span>
+        <ChipButton target="now" label="Limite do Claude: abrir a aba Agora" onOpen={onOpen}>
+          <span
+            className="flex items-center gap-1 rounded-full bg-red-400/15 px-1.5 py-[3px] text-[11px] font-semibold text-red-300 tabular-nums"
+            title={limit?.detail || 'Limite de uso do Claude acabou'}
+          >
+            <Hourglass size={11} />
+            {limitLabel}
+          </span>
+        </ChipButton>
       )}
-      {items.media && playing && <MediaArt media={playing} images={images} size={20} radius={6} />}
+      {items.media && playing && (
+        <ChipButton target="now" label="Música: abrir a aba Agora" title={[playing.title, playing.artist].filter(Boolean).join(' · ')} onOpen={onOpen}>
+          <MediaArt media={playing} images={images} size={20} radius={6} />
+        </ChipButton>
+      )}
     </>
   )
 }
 
+// Chip clicável: sem onOpen devolve o chip como está; com ele, um botão do mesmo tamanho (a margem negativa compensa o realce).
+// Chip que não desenha nada (ex.: agentes sem agente) deixa o botão vazio, e o empty:hidden o tira do lugar
+function ChipButton({ target, label, title, onOpen, children }: { target: PanelTarget; label: string; title?: string; onOpen?: (target: PanelTarget) => void; children: ReactNode }) {
+  if (!onOpen) return children
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={title}
+      onClick={() => onOpen(target)}
+      className="-m-1 flex items-center rounded-lg p-1 transition hover:bg-white/10 active:scale-95 empty:hidden"
+    >
+      {children}
+    </button>
+  )
+}
+
 // Relógio do notch fechado; com segundos só ele redesenha a cada segundo (o resto do notch não)
-function ClosedClock({ seconds }: { seconds: boolean }) {
+// Com onOpen ("Painel: clicar") vira botão que abre a Agenda, com a data por extenso na dica
+function ClosedClock({ seconds, onOpen }: { seconds: boolean; onOpen?: (target: PanelTarget) => void }) {
   const now = useClock(seconds ? 1000 : 60_000)
   const text = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: seconds ? '2-digit' : undefined })
-  return <span className="text-[13px] font-semibold tracking-wide text-white/90 tabular-nums">{text}</span>
+  const clock = <span className="text-[13px] font-semibold tracking-wide text-white/90 tabular-nums">{text}</span>
+  if (!onOpen) return clock
+  return (
+    <button
+      type="button"
+      title={now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+      aria-label="Abrir a Agenda"
+      onClick={() => onOpen('calendar')}
+      className="-m-1 flex items-center rounded-lg p-1 transition hover:bg-white/10 active:scale-95"
+    >
+      {clock}
+    </button>
+  )
 }
 
 // Tempo restante do foco (só ele redesenha a cada segundo)

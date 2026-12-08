@@ -1,0 +1,37 @@
+// Destinos dos botões do notch (lib/shell.ts): o que o painel mostra para cada destino da seção 5 do doc de Modos
+// Rodar (em notch2/ui): node --test tools/testes/*.test.mjs
+import './ts.mjs'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+const { panelView } = await import('../../src/lib/shell.ts')
+
+const NOTHING = { tab: null, notices: false, appsPane: null, calendar: false, settings: null, background: false }
+const v = (o) => ({ ...NOTHING, ...o })
+
+test('partes do host (tecla Win) continuam iguais', () => {
+  assert.deepEqual(panelView('apps', true), v({ tab: 'apps', appsPane: 'windows' }))
+  assert.deepEqual(panelView('tray', true), v({ tab: 'apps', appsPane: 'tray' }))
+  assert.deepEqual(panelView('device', true), v({ tab: 'device' }))
+  assert.deepEqual(panelView('notices', true), v({ notices: true }))
+})
+
+test('abas: agentes, fila e Agora (limite e música)', () => {
+  assert.deepEqual(panelView('agents', true), v({ tab: 'agents' }))
+  assert.deepEqual(panelView('queue', true), v({ tab: 'queue' }))
+  assert.deepEqual(panelView('now', true), v({ tab: 'now' }))
+})
+
+test('hora: Agenda na aba Agora; sem o módulo Agenda, Ajustes › Módulos', () => {
+  assert.deepEqual(panelView('calendar', true), v({ tab: 'now', calendar: true }))
+  assert.deepEqual(panelView('calendar', false), v({ settings: 'modules' }))
+})
+
+test('CPU/RAM: aba Note com pedido de Segundo plano', () => {
+  assert.deepEqual(panelView('background', true), v({ tab: 'device', background: true }))
+})
+
+test('uso da IA: página dos Ajustes, sem trocar de aba', () => {
+  assert.deepEqual(panelView({ settings: 'usage' }, true), v({ settings: 'usage' }))
+  assert.deepEqual(panelView({ settings: 'modules' }, false), v({ settings: 'modules' }))
+})

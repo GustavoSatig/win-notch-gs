@@ -79,7 +79,7 @@ export default function scenes(ctx) {
       await load(); await host(caps(['tray'])); await hoverOpen(); await clickText('Apps'); await sleep(350); await shot('ai7b-apps-sem-tray'); await clipCheck()
       await dockLoad(); await host(caps()); await sleep(300); await dockShot('ai7c-dock-com-tray')
       await dockLoad(); await host(caps(['tray'])); await sleep(300); await dockShot('ai7d-dock-sem-tray')
-      const chevrons = await evaluate(`[...document.querySelectorAll('button')].filter((b) => b.title === 'Segundo plano').length`)
+      const chevrons = await evaluate(`[...document.querySelectorAll('button')].filter((b) => b.title === 'Bandeja').length`)
       console.log('  botões "^" do dock sem a capacidade (esperado 0):', chevrons)
     },
 

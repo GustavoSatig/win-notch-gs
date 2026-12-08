@@ -13,6 +13,7 @@ import { useClock } from '../hooks/use-clock'
 import type { DockApi } from '../hooks/use-dock'
 import { useCan } from '../hooks/use-capabilities'
 import { useModule } from '../hooks/use-modules'
+import type { PanelTarget } from '../lib/shell'
 
 const NEKO_WAKE_MS = 300 // parar o mouse na zona do Neko abre o painel
 const DOCK_ITEM = 'button, [data-dock-item]' // apps e botões do dock (clicar neles não abre o painel)
@@ -41,7 +42,7 @@ interface DockBarProps {
   onDesktop?: () => void
   /** botão direito num app: chave e centro do ícone (px da janela) */
   onAppMenu: (key: string, x: number) => void
-  /** "^": abre o menu do segundo plano, centrado neste ponto (px da janela) */
+  /** "^": abre o menu da Bandeja, centrado neste ponto (px da janela) */
   onTrayMenu: (x: number) => void
   /** o menu do "^" está aberto (o botão fica destacado) */
   trayOpen: boolean
@@ -51,8 +52,8 @@ interface DockBarProps {
 
 const pressKey = (key: TaskbarKey) => send({ type: 'taskbarKey', key })
 
-/** apps = busca e fixados (no lugar do Iniciar); device = aba Note (rede, som, bateria); notices = central de avisos do notch */
-export type DockPart = 'apps' | 'device' | 'notices'
+/** Destinos dos botões do dock: apps = busca e fixados (no lugar do Iniciar); device = aba Note (rede, som, bateria); notices = central de avisos; calendar = Agenda (hora) */
+export type DockPart = PanelTarget
 
 // Dock dentro do notch fechado: Neko (abre o painel), Iniciar, apps fixados e abertos, chips, status, hora e data
 export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onAppMenu, onTrayMenu, trayOpen, unread, onDesktop }: DockBarProps) {
@@ -169,7 +170,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
           <div className="flex items-center gap-0.5">
             {canTray && (
               <DockButton
-                label="Segundo plano"
+                label="Bandeja"
                 active={trayOpen}
                 onClick={(event) => {
                   const r = event.currentTarget.getBoundingClientRect()
@@ -182,7 +183,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
             )}
             {options.status && status && <DockStatusIcons status={status} onClick={() => onOpenPart('device')} />}
           </div>
-          {chips.items.time && <DockClock seconds={chips.items.seconds} date={options.date} />}
+          {chips.items.time && <DockClock seconds={chips.items.seconds} date={options.date} onClick={() => onOpenPart('calendar')} />}
           <div className="flex items-center">
             <DockButton label={unread > 0 ? `Avisos do notch (${unread} ${unread === 1 ? 'novo' : 'novos'})` : 'Avisos do notch'} onClick={() => onOpenPart('notices')}>
               <span className="relative grid place-items-center">
@@ -307,14 +308,21 @@ function DockStatusIcons({ status, onClick }: { status: DockStatus; onClick: () 
   )
 }
 
-// Hora (e data embaixo): só este trecho redesenha a cada minuto (ou segundo)
-function DockClock({ seconds, date }: { seconds: boolean; date: boolean }) {
+// Hora (e data embaixo): só este trecho redesenha a cada minuto (ou segundo). Clique abre a Agenda; a dica tem a data por extenso
+function DockClock({ seconds, date, onClick }: { seconds: boolean; date: boolean; onClick: () => void }) {
   const now = useClock(seconds ? 1000 : 60_000)
   const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: seconds ? '2-digit' : undefined })
   return (
-    <div className="flex shrink-0 flex-col items-end leading-none">
+    <button
+      type="button"
+      data-dock-item
+      title={now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+      aria-label="Abrir a Agenda"
+      onClick={onClick}
+      className="-mx-1 flex h-8 shrink-0 flex-col items-end justify-center rounded-lg px-1 leading-none transition hover:bg-white/10 active:scale-95"
+    >
       <span className="text-[12.5px] font-semibold tracking-wide text-white/90 tabular-nums">{time}</span>
       {date && <span className="mt-[3px] text-[10px] font-medium text-white/50 tabular-nums">{dockDate(now)}</span>}
-    </div>
+    </button>
   )
 }

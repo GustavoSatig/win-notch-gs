@@ -62,7 +62,7 @@ import { ModulesContext, useActiveModules } from '../hooks/use-modules'
 import { ModuleOffCard } from './module-off-card'
 import { can } from '../lib/capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
-import type { ShellPart } from '../lib/shell'
+import { panelView, type PanelTarget } from '../lib/shell'
 import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, dockMenuHeight, type DockWindowAction } from '../lib/dock'
 import { GLOW_MARGIN, NEKO_SEAT, SHOULDER, boxOf, dockBounds, islandBounds, mergeRects, notchCenter, type DockBase, type Rect } from '../lib/bounds'
 import { SELF_CARDS, resolveSurface, type SurfaceInput } from '../lib/surface'
@@ -172,6 +172,7 @@ export function Notch() {
   const [appsPane, setAppsPane] = useState<'windows' | 'tray'>('windows')
   const [focusRequest, setFocusRequest] = useState(0)
   const [keyboardHint, setKeyboardHint] = useState(false)
+  const [noteRequest, setNoteRequest] = useState<{ view: 'background'; key: number } | undefined>(undefined) // pedido para a aba Note abrir o Segundo plano (chave nova a cada pedido)
   const [donePeek, setDonePeek] = useState<string | null>(null)
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
   // Perguntas mandadas "Responder no app": o card lido do app com os mesmos rótulos não aparece de novo (10 min)
@@ -570,14 +571,15 @@ export function Notch() {
     setTab('now')
     openPanel()
   }, [openPanel])
-  // Abre uma parte do notch (botões do dock e pedidos do host, como a tecla Win); keyboard: o pedido veio do teclado
+  // Abre um destino do notch (botões do dock, chips, hora e pedidos do host, como a tecla Win); keyboard: o pedido veio do teclado
+  // (só as partes do host chegam pelo teclado). Destinos: tabela da seção 5 de docs/refatoracao-modos-notch-dock.md
   const openPart = useCallback(
-    (part: ShellPart, opts?: { keyboard?: boolean }) => {
+    (target: PanelTarget, opts?: { keyboard?: boolean }) => {
       if (opts?.keyboard) {
         // Win de novo com a mesma parte aberta pelo teclado: fecha (alterna)
         const v = shown.current
         const current = !v.open || v.settings || v.calendar ? null : v.notices ? 'notices' : v.tab === 'apps' ? (v.pane === 'tray' ? 'tray' : 'apps') : v.tab === 'device' ? 'device' : null
-        if (heldOpen.current && current === part) {
+        if (heldOpen.current && current === target) {
           closePanel()
           return
         }
@@ -591,21 +593,20 @@ export function Notch() {
           if (!pointerIn.current && !typing.current) closeTimer.current = window.setTimeout(closePanel, CLOSE_DELAY_MS)
         }, FOCUS_CHECK_MS)
       }
+      const view = panelView(target, active.agenda)
       setSettingsOpen(false)
       setCalendarOpen(false)
-      setNoticesOpen(part === 'notices')
-      if (part === 'tray') {
-        setTab('apps')
-        setAppsPane('tray')
-      } else if (part !== 'notices') {
-        setTab(part)
-        if (part === 'apps') setAppsPane('windows')
-      }
+      setNoticesOpen(view.notices)
+      if (view.tab) setTab(view.tab)
+      if (view.appsPane) setAppsPane(view.appsPane)
+      if (view.calendar) setCalendarOpen(true)
+      if (view.background) setNoteRequest((r) => ({ view: 'background', key: (r?.key ?? 0) + 1 }))
+      if (view.settings) openSettings(view.settings)
       setKeyboardHint(Boolean(opts?.keyboard))
       setFocusRequest((n) => n + 1)
       openPanel()
     },
-    [openPanel, closePanel],
+    [openPanel, closePanel, openSettings, active.agenda],
   )
   useEffect(() => {
     shown.current = { open, settings: settingsOpen, calendar: calendarOpen, notices: noticesOpen, tab, pane: appsPane }
@@ -740,10 +741,7 @@ export function Notch() {
     agents: agentGroups,
     focus,
     docked,
-    onUsageClick: () => {
-      openSettings('usage')
-      openPanel()
-    },
+    onOpen: (target) => openPart(target),
   }
 
   const decide = useCallback((request: PermissionRequest, decision: PermissionDecision) => {
@@ -949,7 +947,7 @@ export function Notch() {
           ) : activeTab === 'agents' ? (
             <AgentsTab groups={agentGroups} sessions={sessions} now={now} onFocus={focusSession} />
           ) : activeTab === 'device' ? (
-            <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} onTyping={setTyping} />
+            <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} onTyping={setTyping} request={noteRequest} />
           ) : calendarOpen ? (
             <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} onTyping={setTyping} />
           ) : (
@@ -1124,7 +1122,7 @@ export function Notch() {
                 }}
               >
                 {mode === 'hidden' && <HangingMascot mood={mood} />}
-                {mode === 'closed' && <ClosedPill {...chips} mood={mood} look={look} nekoHint={nekoHint} game={game} onWidth={setPillW} />}
+                {mode === 'closed' && <ClosedPill {...chips} mood={mood} look={look} nekoHint={nekoHint} game={game} onWidth={setPillW} clickable={settings.openPanel === 'click'} />}
                 {cardContent}
               </motion.div>
             </AnimatePresence>

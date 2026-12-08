@@ -110,7 +110,7 @@ Notação: **H->U** = host para interface; **U->H** = interface para host. "Sob 
 | Tipo | Direção | Quando |
 | :--- | :--- | :--- |
 | `winKeyState` | H->U | estado da captura da tecla Win: `state` = `off` (desligada nos Ajustes) \| `on` \| `paused` \| `error`; `reason` (só em `paused`) = `game` \| `fullscreen` \| `anticheat` \| `noUi` \| `null`. Mandado quando muda e quando a interface carrega |
-| `shellOpen` | H->U | o host pede para abrir uma parte do notch (`part`: `apps` busca de apps \| `notices` Avisos \| `device` aba Note \| `tray` Apps › Segundo plano) |
+| `shellOpen` | H->U | o host pede para abrir uma parte do notch (`part`: `apps` busca de apps \| `notices` Avisos \| `device` aba Note \| `tray` Apps › Bandeja) |
 | `shellAck` | U->H | a interface confirma o `shellOpen` (mesmo `part`). Sem o `shellAck` em 1 s o host devolve a tecla Win ao Windows até a interface voltar |
 | `trayWatch` | U->H | liga e desliga a leitura da bandeja (`on`): só lê enquanto a lista está à mostra (a cada 3 s, só manda quando a lista muda) |
 | `tray` | H->U | ícones da bandeja do Windows e do "mostrar ícones ocultos": `items` com `id`, `name`, `tooltip`, `icon` (chave de `image`), `open` (`window` \| `launch` \| `url` \| `note` \| `none`) e `hasWindow` |
@@ -255,7 +255,7 @@ Regras de qualquer host:
 | `wifiJoin` | wlanapi respondendo (`Notch2.Wifi.Wlan`) | reservada: a rede nova com senha ainda não filtra por ela |
 | `perMonitorDpi` | processo "Per-Monitor V2" | reservada (informativa) |
 | `winKey` | tipo `Notch2.WinKey.Hook` carregado | some a página Ajustes › Teclado (e as linhas dela na busca) |
-| `tray` | tipo `Notch2.Tray.Registry` carregado | some a aba "Segundo plano" em Apps, o botão "^" do dock e o Win+B em Ajustes › Teclado |
+| `tray` | tipo `Notch2.Tray.Registry` carregado | some a aba "Bandeja" em Apps, o botão "^" do dock e o Win+B em Ajustes › Teclado |
 | `transparency` | o Windows não manda (= `true`); o host Linux manda `false` sem compositor | variante sólida (`data-solid`): sem brilho e sem as curvas do topo, borda por dentro |
 
 ## 7. Módulos

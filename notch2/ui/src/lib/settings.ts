@@ -92,7 +92,7 @@ export interface WinKeySettings {
   notices: boolean
   /** Win+A abre a aba Note (controles rápidos) */
   quick: boolean
-  /** Win+B abre Apps › Segundo plano (bandeja) */
+  /** Win+B abre Apps › Bandeja */
   tray: boolean
   /** pausa a captura com anti-cheat aberto */
   pauseAnticheat: boolean

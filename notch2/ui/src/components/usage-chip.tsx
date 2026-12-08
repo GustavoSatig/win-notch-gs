@@ -27,7 +27,13 @@ export function UsageBar({ percent, width, className = '' }: { percent: number; 
 // Sem leitura: um medidor apagado na pílula e "Uso: sem leitura" no cabeçalho; os dois levam aos Ajustes (nada em loop)
 function EmptyUsage({ variant, onClick }: Pick<UsageChipProps, 'variant' | 'onClick'>) {
   if (variant === 'pill') {
-    if (!onClick) return null
+    // sem clique (faixa com "Painel: passar"): o mesmo medidor, sem botão
+    if (!onClick)
+      return (
+        <span className="grid size-[18px] place-items-center text-white/30" title="Uso da IA: sem leitura">
+          <Gauge size={12} />
+        </span>
+      )
     return (
       <button
         type="button"
@@ -66,8 +72,8 @@ export function UsageChip({ sources, variant, onClick }: UsageChipProps) {
   const faded = sources.every((s) => s.stale) ? 'opacity-45' : ''
 
   if (variant === 'pill') {
-    return (
-      <span className={`flex items-center gap-1.5 ${faded}`} title={title}>
+    const content = (
+      <>
         <span className="flex flex-col gap-[2px]">
           {windows.map((w) => (
             <UsageBar key={w.id} percent={w.percent} width={26} />
@@ -76,6 +82,18 @@ export function UsageChip({ sources, variant, onClick }: UsageChipProps) {
         <span className="text-[11px] font-semibold tabular-nums" style={{ color }}>
           {worst.window.percent}%
         </span>
+      </>
+    )
+    // com clique (dock e faixa com "Painel: clicar"): botão do mesmo tamanho (a margem negativa compensa o realce)
+    if (onClick)
+      return (
+        <button type="button" data-no-drag title={title} aria-label="Uso da IA: abrir os Ajustes" onClick={onClick} className={`-m-1 flex items-center gap-1.5 rounded-md p-1 transition hover:bg-white/10 active:scale-95 ${faded}`}>
+          {content}
+        </button>
+      )
+    return (
+      <span className={`flex items-center gap-1.5 ${faded}`} title={title}>
+        {content}
       </span>
     )
   }

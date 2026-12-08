@@ -14,7 +14,7 @@ interface AppsTabProps {
   onTyping: (typing: boolean) => void
   /** abriu um app ou trouxe uma janela: fecha o painel */
   onDone: () => void
-  /** parte aberta no card da direita: janelas (padrão) ou Segundo plano (bandeja) */
+  /** parte aberta no card da direita: janelas (padrão) ou Bandeja (ícones da bandeja) */
   pane?: 'windows' | 'tray'
   /** o usuário trocou de aba no card da direita */
   onPane?: (pane: 'windows' | 'tray') => void
@@ -30,7 +30,7 @@ interface AppsTabProps {
 export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onNote, focusRequest, keyboardHint }: AppsTabProps) {
   const { apps, pinned, windows, icons, actions } = state
   const canTaskbar = useCan('taskbar') // o menu Windows usa os atalhos da barra do Windows
-  const canTray = useCan('tray') // sem a bandeja a aba Segundo plano não existe
+  const canTray = useCan('tray') // sem a bandeja a aba Bandeja não existe
   const paneShown = canTray ? pane : 'windows'
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
@@ -41,7 +41,7 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
   const results = useMemo(() => searchApps(apps, query), [apps, query])
   const pinnedIds = useMemo(() => new Set(pinned.map((p) => p.id)), [pinned])
   const searching = query.trim().length > 0
-  // O host só lê a bandeja enquanto a lista está à mostra (aba Segundo plano e sem busca)
+  // O host só lê a bandeja enquanto a lista está à mostra (aba Bandeja e sem busca)
   const tray = useTray(paneShown === 'tray' && !searching)
 
   // Lê as janelas só com a aba aberta
@@ -219,7 +219,7 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
               </PaneTab>
               {canTray && (
                 <PaneTab on={paneShown === 'tray'} onClick={() => onPane?.('tray')} count={paneShown === 'tray' ? tray.items?.length : undefined}>
-                  Segundo plano
+                  Bandeja
                 </PaneTab>
               )}
             </div>
@@ -227,7 +227,7 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
               tray.items && tray.items.length > 0 ? (
                 <TrayGrid items={tray.items} icons={icons} actions={tray.actions} onNote={onNote ?? onDone} onDone={onDone} />
               ) : (
-                <p className="px-1 text-[11px] text-white/35">{tray.items ? 'Nenhum app em segundo plano com ícone na bandeja.' : 'Lendo a bandeja…'}</p>
+                <p className="px-1 text-[11px] text-white/35">{tray.items ? 'Nenhum app com ícone na bandeja.' : 'Lendo a bandeja…'}</p>
               )
             ) : (
               <div className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
@@ -259,7 +259,7 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
   )
 }
 
-// Título do card da direita que também troca de parte (Janelas abertas | Segundo plano)
+// Título do card da direita que também troca de parte (Janelas abertas | Bandeja)
 function PaneTab({ on, onClick, count, children }: { on: boolean; onClick: () => void; count?: number; children: string }) {
   return (
     <button

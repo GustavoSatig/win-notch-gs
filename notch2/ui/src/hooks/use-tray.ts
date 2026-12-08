@@ -2,7 +2,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
 import type { TrayItem } from '../lib/tray'
 
-// Bandeja do Windows: a lista de ícones com app rodando (Apps › Segundo plano e menu do "^" do dock).
+// Bandeja do Windows: a lista de ícones com app rodando (Apps › Bandeja e menu do "^" do dock).
 // A lista fica num lugar só e o host só lê enquanto alguma tela a mostra (contagem de quem está vendo)
 let items: TrayItem[] | null = null
 let watchers = 0

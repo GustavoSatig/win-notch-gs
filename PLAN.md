@@ -98,9 +98,9 @@ Objetivo: abrir apps, controlar mídia, mouse/teclado e mandar arquivos do celul
    New-NetFirewallRule -DisplayName "KDE Connect (Tailscale) UDP" -Direction Inbound -Protocol UDP -LocalPort 1714-1764 -InterfaceAlias "Tailscale" -Action Allow
    ```
    Se o KDE Connect criar regras próprias no perfil Public durante a instalação → mudar para Private.
-5. [x] Parear o celular pelo **IP do Tailscale** do note (100.122.179.65) em "Adicionar dispositivo por IP"
+5. [x] Parear o celular pelo **IP do Tailscale** do note (`100.x`, em `tailscale ip -4`) em "Adicionar dispositivo por IP"
 6. [x] Criar **comandos remotos** no KDE Connect (plugin "Executar comandos") com `scripts/celular-comandos.ps1`, todos pelo `scripts/celular.ps1 -Acao <ação>` (lista fechada; log em `%LOCALAPPDATA%\gustavo-notch\celular.log`):
-   `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "C:\Projetos\Pessoal\note-setup\scripts\celular.ps1" -Acao <ação>`
+   `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "<pasta do repo>\scripts\celular.ps1" -Acao <ação>`
    ações: discord, opera, spotify, steam, code, bloquear, dormir, modo-jogo, modo-normal, desligar (60 s), cancelar-desligar
    - Abrir Discord, Opera GX, Spotify, Steam, VS Code
    - Bloquear tela: `rundll32.exe user32.dll,LockWorkStation`

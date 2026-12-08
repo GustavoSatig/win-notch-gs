@@ -113,7 +113,7 @@ export default function scenes(ctx) {
     const ev = (uid, sum, start, end, extra = []) => ['BEGIN:VEVENT', 'UID:' + uid, 'SUMMARY:' + sum, 'DTSTART;TZID=America/Sao_Paulo:' + start, 'DTEND;TZID=America/Sao_Paulo:' + end, ...extra, 'END:VEVENT']
     const ics = ['BEGIN:VCALENDAR',
       ...ev('a', 'Daily do time', ymd(day(-20)) + 'T093000', ymd(day(-20)) + 'T094500', ['RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR']),
-      ...ev('b', 'Reunião com cliente\\, proposta Lectio', ymd(t) + 'T' + p(h) + '0000', ymd(t) + 'T' + p(h) + '4500', ['LOCATION:Google Meet']),
+      ...ev('b', 'Reunião com cliente\\, proposta Exemplo', ymd(t) + 'T' + p(h) + '0000', ymd(t) + 'T' + p(h) + '4500', ['LOCATION:Google Meet']),
       ...ev('c', 'Academia', ymd(t) + 'T190000', ymd(t) + 'T200000'),
       'BEGIN:VEVENT', 'UID:d', 'SUMMARY:Aniversário da mãe', 'DTSTART;VALUE=DATE:' + ymd(day(3)), 'DTEND;VALUE=DATE:' + ymd(day(4)), 'END:VEVENT',
       ...ev('e', 'Dentista', ymd(day(6)) + 'T140000', ymd(day(6)) + 'T150000'),

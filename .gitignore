@@ -16,3 +16,7 @@ notch2/host/lib/
 
 # Config do notch desta máquina (agora fica em %LOCALAPPDATA%\gustavo-notch\config.json)
 notch-config.json
+
+# Worktrees das sessões do Claude Code e patches de junção
+.claude/worktrees/
+*.patch

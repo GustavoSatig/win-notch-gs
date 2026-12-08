@@ -33,6 +33,11 @@ jobs:
         with:
           ref: ${{ github.event.release.tag_name || inputs.tag }}
 
+      - name: Versão do host bate com a tag
+        run: |
+          v=$(sed -n "s/^[$]VERSION *= *'\([^']*\)'.*/\1/p" notch2/host/notch2.ps1)
+          test "v$v" = "$TAG" || { echo "notch2.ps1 diz $v, a tag é $TAG"; exit 1; }
+
       - name: Node
         uses: actions/setup-node@v4
         with:

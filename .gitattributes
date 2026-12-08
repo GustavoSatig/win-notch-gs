@@ -1,0 +1,3 @@
+# Notch.cmd e outros .cmd/.bat em CRLF (o zip "Source code" da release vem do índice; o resto segue LF)
+*.cmd text eol=crlf
+*.bat text eol=crlf

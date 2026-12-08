@@ -10,7 +10,7 @@
 # Precisa: host\lib com as DLLs do WebView2 (rode host\baixar-webview2.ps1 uma vez)
 param([switch]$Dev, [switch]$DevTools, [switch]$Reinicio, [switch]$Reabrir)
 
-$VERSION  = '0.4.0'
+$VERSION  = '0.5.0'
 $ROOT     = Split-Path $PSScriptRoot -Parent          # pasta notch2
 $LIB      = Join-Path $PSScriptRoot 'lib'              # DLLs do WebView2 SDK
 $DIST     = Join-Path $ROOT 'ui\dist'                  # interface buildada (npm run build)

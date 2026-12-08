@@ -65,9 +65,9 @@
     → desfazer: `scripts/celular-firewall.ps1 -Desfazer` (testado). Atualização do KDE Connect pela Store pode recriar as regras: rodar o script de novo
   - O Tailscale cria sozinho a regra `Tailscale-Process` (entrada do `tailscaled.exe`, perfil Any) e a recria a cada início do serviço
     → **exceção aceita pelo Gustavo** à regra do perfil Public: é o WireGuard (criptografado, só aparelhos da conta dele). Alternativa, se mudar de ideia: regra de bloqueio do `tailscaled.exe` só no perfil Public (cai no relay do Tailscale)
-  - Tailscale do note: `satig-note` = 100.122.179.65 (mesma conta do celular `poco-x8-pro` e do `octoprint`)
+  - Tailscale do note: IP `100.x` da tailnet (mesma conta do celular e de outro aparelho)
     → atenção: `tailscale login` com o note já logado **desloga** e pede login de novo
-  - KDE Connect pareado com o POCO X8 Pro pelo IP do Tailscale
+  - KDE Connect pareado com o celular pelo IP do Tailscale
   - Botões do celular: `scripts/celular-comandos.ps1` grava 11 comandos no plugin "Executar comandos" (todos chamam `scripts/celular.ps1 -Acao <ação>`, lista fechada; log em `%LOCALAPPDATA%\gustavo-notch\celular.log`)
     → desfazer: `scripts/celular-comandos.ps1 -Remover`
 - **Notch 2.0 — performance**: vigias em C# no lugar dos timers do PowerShell, mídia mais lenta fechado, limpeza de memória do host, WebView2 sem serviços de fundo. RAM ~430 → ~234 MB, CPU do host 0,73 → 0,26% de 1 núcleo (só `notch2/host/notch2.ps1`)

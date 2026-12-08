@@ -17,6 +17,7 @@ export type Capability =
   | 'perMonitorDpi'
   | 'winKey'
   | 'tray'
+  | 'transparency'
 
 export type CapabilityMap = Partial<Record<Capability, boolean>>
 

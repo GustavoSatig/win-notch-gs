@@ -5,7 +5,7 @@
 # Mensagens: notchConfig, notchConfigSave
 # ---------- AJUSTES DO NOTCH ----------
 # Seção "notch" do config.json: tamanho (P/M/G), modo (notch/dock) e variante, o que aparece no notch fechado, barra do Windows por modo,
-# avisos de uso da IA e Neko. Config sem modo (de antes dos modos) migra na leitura (Resolve-LegacyLayout) e grava no formato novo no próximo salvamento
+# avisos de uso da IA, Neko e estilo (fundo, borda e brilho). Config sem modo (de antes dos modos) migra na leitura (Resolve-LegacyLayout) e grava no formato novo no próximo salvamento
 
 $ZOOM = @{ P = 0.85; M = 1.0; G = 1.15 }
 $CLOSED_ITEMS = 'mascote', 'hora', 'segundos', 'musica', 'limite', 'sistema', 'fila', 'fps', 'uso', 'agentes'
@@ -35,6 +35,7 @@ function Get-NotchSettings {
         $v = $cfg.fechado.$k
         $closed[$k] = if ($null -eq $v) { $k -ne 'sistema' } else { [bool]$v }   # padrão: tudo ligado menos o sistema
     }
+    $neko = ConvertTo-NekoSettings $cfg.neko   # antes do estilo: sem estilo, a migração usa o brilho geral do Neko
     $s = [ordered]@{
         tamanho  = $size
         modo     = $layout     # 'notch' (topo ou ilha) ou 'dock' (base da tela)
@@ -47,7 +48,8 @@ function Get-NotchSettings {
         reunioes = $(if ($null -eq $cfg.reunioes) { $true } else { [bool]$cfg.reunioes })   # aviso 10 e 2 min antes dos eventos da agenda
         filaAuto = $(if ($null -eq $cfg.filaAuto) { $true } else { [bool]$cfg.filaAuto })   # hook Stop pergunta se roda o próximo item da sessão
         avisosUso = ConvertTo-UsageAlerts $cfg.avisosUso   # avisos do uso da IA: ligado e níveis (%)
-        neko     = ConvertTo-NekoSettings $cfg.neko        # brilho geral e, por humor: ligado, cor e brilho
+        neko     = $neko                                   # brilho geral (antigo, só guardado) e, por humor: ligado, cor e brilho
+        estilo   = ConvertTo-StyleSettings (Get-ExtraProp $cfg 'estilo') $neko   # fundo, borda e brilho do notch e do dock
         abrirPainel = ConvertTo-OpenPanel $cfg.abrirPainel # 'passar' (ao parar o mouse) ou 'clicar'
         dock     = $dock
         teclaWin = ConvertTo-WinKeySettings $cfg.teclaWin  # tecla Win: ligada (padrão: não) e quais atalhos
@@ -86,6 +88,7 @@ function Send-NotchSettings {
         autoQueue    = [bool]$s.filaAuto
         usageAlerts  = ConvertTo-UiUsageAlerts $s.avisosUso
         neko         = ConvertTo-UiNeko $s.neko
+        style        = ConvertTo-UiStyle $s.estilo
         openPanel    = ConvertTo-UiOpenPanel $s.abrirPainel
         dock         = ConvertTo-UiDock $s.dock
         winKey       = ConvertTo-UiWinKey $s.teclaWin
@@ -135,6 +138,7 @@ function Save-NotchSettings($msg) {
         filaAuto = [bool]$msg.autoQueue
         avisosUso = ConvertFrom-UiUsageAlerts $msg
         neko     = ConvertFrom-UiNeko $msg
+        estilo   = ConvertFrom-UiStyle $msg $script:notchSettings.estilo   # sem style na mensagem: mantém o salvo
         abrirPainel = ConvertFrom-UiOpenPanel $msg
         dock     = ConvertFrom-UiDock $msg
         teclaWin = ConvertFrom-UiWinKey $msg

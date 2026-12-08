@@ -190,6 +190,7 @@ O `config.json` guarda em português (seção `notch`); a interface fala inglês
 | `teclaWin` `{ ligado, pesquisar, avisos, controles, bandeja, pausarAnticheat }` | `winKey` `{ enabled, search, notices, quick, tray, pauseAnticheat }` | booleanos; padrão: tecla desligada e os atalhos ligados |
 | `modulos` | `modules` | 10 chaves: `claude`, `desktop` ↔ `claudeDesktop`, `midia` ↔ `media`, `agenda`, `apps`, `acessorios` ↔ `accessories`, `docker`, `agentes` ↔ `agents`, `uso` ↔ `usage`, `fila` ↔ `queue`; padrão ligado (o efeito de desligar está na seção 7) |
 | `posicao`, `telas`, `tela` | (mensagem `placement`) | só o host grava; posição em fração da tela (0 a 1). `posicao`/`telas` só valem no Modo Notch (o Dock vai sempre para o centro da base); `tela` vale nos dois |
+| `estilo` `{ dockIgual, notch, dock }`; cada lado `{ fundo: { cor, topo, humor }, borda: { ligada, cor, largura }, brilho: { ligado, cor, forca } }` | `style` `{ dockSameAsNotch, notch, dock }`; cada lado `{ background: { color, top, moodTint }, border: { on, color, width }, glow: { on, color, strength } }` | cores `#RRGGBB`; `fundo.topo` `null` = fundo sólido; `borda.cor` também `humor` ↔ `mood` e `neutra` ↔ `neutral`; `brilho.cor` também `humor` ↔ `mood`; `largura` 1 ou 2; `forca` `suave` ↔ `soft`, `medio` ↔ `medium`, `forte` ↔ `strong`; `dockIgual` padrão `true`. Padrão: `#191923`/`#060609` com tom do humor, borda e brilho médio do humor (o visual de antes). Sem `estilo` (config antiga): Padrão nos dois lados com `brilho.ligado = neko.brilho`; o `neko.brilho` fica guardado e não é mais desenhado. Interface sem `style` no `notchConfigSave`: o host mantém o estilo salvo |
 
 Saíram com os modos: `exibicao` (virou `variante`), `dock.apps` e `dock.onde` (viraram `modo`). A próxima gravação da seção os descarta.
 
@@ -255,6 +256,7 @@ Regras de qualquer host:
 | `perMonitorDpi` | processo "Per-Monitor V2" | reservada (informativa) |
 | `winKey` | tipo `Notch2.WinKey.Hook` carregado | some a página Ajustes › Teclado (e as linhas dela na busca) |
 | `tray` | tipo `Notch2.Tray.Registry` carregado | some a aba "Segundo plano" em Apps, o botão "^" do dock e o Win+B em Ajustes › Teclado |
+| `transparency` | o Windows não manda (= `true`); o host Linux manda `false` sem compositor | variante sólida (`data-solid`): sem brilho e sem as curvas do topo, borda por dentro |
 
 ## 7. Módulos
 

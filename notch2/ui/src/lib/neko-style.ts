@@ -25,10 +25,10 @@ export const NEKO_SWATCHES: { id: string; label: string; color: string }[] = [
   { id: 'ice', label: 'Gelo', color: '#E5E7EB' },
 ]
 
-/** Cor e brilho do humor: cor própria ou a do humor; brilho próprio ou o geral */
-export function resolveMoodStyle(mood: Mood, neko: NekoSettings): { color: string; glow: boolean } {
+/** Cor e brilho do humor: cor própria ou a do humor; brilho próprio ou o geral (generalGlow: o do Estilo; sem ele, o antigo do Neko) */
+export function resolveMoodStyle(mood: Mood, neko: NekoSettings, generalGlow: boolean = neko.glow): { color: string; glow: boolean } {
   const m = neko.moods[mood]
-  return { color: m?.color ?? MOODS[mood].color, glow: m?.glow ?? neko.glow }
+  return { color: m?.color ?? MOODS[mood].color, glow: m?.glow ?? generalGlow }
 }
 
 /** O humor está ligado? "De boa" nunca desliga */

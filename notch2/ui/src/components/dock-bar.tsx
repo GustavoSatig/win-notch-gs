@@ -187,7 +187,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
             <DockButton label={unread > 0 ? `Avisos do notch (${unread} ${unread === 1 ? 'novo' : 'novos'})` : 'Avisos do notch'} onClick={() => onOpenPart('notices')}>
               <span className="relative grid place-items-center">
                 <Bell size={14} />
-                {unread > 0 && <span className="absolute -top-0.5 -right-0.5 size-[6px] rounded-full bg-amber-300 ring-2 ring-[#0d0d12]" />}
+                {unread > 0 && <span className="absolute -top-0.5 -right-0.5 size-[6px] rounded-full bg-amber-300 ring-2 ring-[color:var(--bg-mid,#0d0d12)]" />}
               </span>
             </DockButton>
             <button

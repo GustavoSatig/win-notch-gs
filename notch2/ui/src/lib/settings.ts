@@ -1,5 +1,6 @@
 import type { Mood } from './moods'
 import { DEFAULT_NEKO } from './neko-style'
+import { DEFAULT_STYLE, normalizeStyle } from './style'
 
 // Ajustes do notch (seção "notch" do config.json, traduzida pelo host)
 export type NotchSize = 'P' | 'M' | 'G'
@@ -95,6 +96,22 @@ export type ModuleId = 'claude' | 'claudeDesktop' | 'media' | 'agenda' | 'apps' 
 export const MODULE_IDS: ModuleId[] = ['claude', 'claudeDesktop', 'media', 'agenda', 'apps', 'accessories', 'docker', 'agents', 'usage', 'queue']
 export type ModuleSettings = Record<ModuleId, boolean>
 
+/** Estilo (Ajustes › Estilo): força do brilho */
+export type GlowStrength = 'soft' | 'medium' | 'strong'
+/** Fundo, borda e brilho de uma superfície (notch ou dock); cores #RRGGBB */
+export interface SurfaceStyle {
+  /** color: cor de baixo; top: cor de cima (null = sólido); moodTint: tom do humor embaixo */
+  background: { color: string; top: string | null; moodTint: boolean }
+  border: { on: boolean; color: 'mood' | 'neutral' | string; width: 1 | 2 }
+  glow: { on: boolean; color: 'mood' | string; strength: GlowStrength }
+}
+/** dockSameAsNotch: o dock usa o estilo do notch (o dock guarda o próprio para quando a chave desligar) */
+export interface StyleSettings {
+  dockSameAsNotch: boolean
+  notch: SurfaceStyle
+  dock: SurfaceStyle
+}
+
 export interface NotchSettings {
   size: NotchSize
   /** modo escolhido (o lugar de verdade vem do host em placement.layout) */
@@ -126,6 +143,8 @@ export interface NotchSettings {
   winKey: WinKeySettings
   /** módulos ligados */
   modules: ModuleSettings
+  /** fundo, borda e brilho do notch e do dock */
+  style: StyleSettings
 }
 
 export type FocusMinutes = 25 | 50
@@ -147,6 +166,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   dock: { openApps: true, reserve: true, status: true, date: true },
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true },
+  style: DEFAULT_STYLE,
 }
 
 /** Ajustes como o host pode mandar: um host ou preview antigo manda sem as chaves novas (ou com display e hideTaskbar booleano, de antes dos modos) */
@@ -220,6 +240,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     dock,
     winKey,
     modules,
+    style: normalizeStyle(raw.style),
   }
 }
 

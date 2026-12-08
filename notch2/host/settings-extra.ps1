@@ -334,3 +334,132 @@ function Remove-BarPlaces($s) {
         foreach ($k in @($screens.Keys)) { if (Test-BarPlace $screens[$k]) { $screens.Remove($k) } }
     }
 }
+
+# ---------- Estilo ----------
+# estilo (pt): { dockIgual; notch; dock }; cada lado { fundo = { cor; topo; humor }; borda = { ligada; cor; largura }; brilho = { ligado; cor; forca } }
+# Interface (en): style = { dockSameAsNotch; notch; dock }; cada lado { background = { color; top; moodTint }; border = { on; color; width }; glow = { on; color; strength } }
+# Cores #RRGGBB; borda.cor também 'humor' | 'neutra'; brilho.cor também 'humor'; fundo.topo null = fundo sólido; largura 1 | 2.
+# Valor inválido = Padrão (o visual de antes do Estilo); chave desconhecida é descartada
+$STYLE_STRENGTHS = 'suave', 'medio', 'forte'                               # força do brilho (pt)
+$STYLE_STRENGTH_UI = @{ suave = 'soft'; medio = 'medium'; forte = 'strong' }
+$STYLE_ACCENT_UI = @{ humor = 'mood'; neutra = 'neutral' }                 # cores que não são hex (pt -> en)
+$STYLE_BG_DEFAULTS = @{ cor = '#191923'; topo = '#060609' }                # fundo do Padrão (cor de baixo e de cima)
+
+# Objeto do JSON ou hashtable (lista, texto e número não contam)
+function Test-StyleObject($value) {
+    $value -is [System.Collections.IDictionary] -or $value -is [System.Management.Automation.PSCustomObject]
+}
+
+# A chave existe (mesmo com valor null)? Separa "topo": null (fundo sólido) de topo ausente (padrão)
+function Test-StyleKey($obj, [string]$name) {
+    if ($obj -is [System.Collections.IDictionary]) { return $obj.Contains($name) }
+    if ($obj -is [System.Management.Automation.PSCustomObject]) { return $null -ne $obj.PSObject.Properties[$name] }
+    $false
+}
+
+# Cor de borda ou brilho (pt): 'humor', 'neutra' (só na borda) ou #RRGGBB; o resto = humor
+function ConvertTo-StyleAccent($value, [bool]$allowNeutral) {
+    if ($value -is [string] -and ($value -ceq 'humor' -or ($allowNeutral -and $value -ceq 'neutra'))) { return $value }
+    $color = ConvertTo-ExtraColor $value
+    if ($color) { return $color }
+    'humor'
+}
+
+# Config (pt) -> um lado limpo (notch ou dock)
+function ConvertTo-SurfaceStyle($raw) {
+    if (-not (Test-StyleObject $raw)) { $raw = $null }
+    $bg = Get-ExtraProp $raw 'fundo'
+    $line = Get-ExtraProp $raw 'borda'
+    $glow = Get-ExtraProp $raw 'brilho'
+    $color = ConvertTo-ExtraColor (Get-ExtraProp $bg 'cor')
+    if (-not $color) { $color = $STYLE_BG_DEFAULTS.cor }
+    $top = $STYLE_BG_DEFAULTS.topo
+    if (Test-StyleKey $bg 'topo') {
+        $rawTop = Get-ExtraProp $bg 'topo'
+        if ($null -eq $rawTop) { $top = $null } else { $parsed = ConvertTo-ExtraColor $rawTop; if ($parsed) { $top = $parsed } }
+    }
+    $width = Get-ExtraProp $line 'largura'
+    $strength = Get-ExtraProp $glow 'forca'
+    [ordered]@{
+        fundo  = [ordered]@{ cor = $color; topo = $top; humor = ConvertTo-ExtraBool (Get-ExtraProp $bg 'humor') $true }
+        borda  = [ordered]@{
+            ligada  = ConvertTo-ExtraBool (Get-ExtraProp $line 'ligada') $true
+            cor     = ConvertTo-StyleAccent (Get-ExtraProp $line 'cor') $true
+            largura = $(if ($width -is [ValueType] -and $width -isnot [bool] -and [double]$width -eq 2) { 2 } else { 1 })
+        }
+        brilho = [ordered]@{
+            ligado = ConvertTo-ExtraBool (Get-ExtraProp $glow 'ligado') $true
+            cor    = ConvertTo-StyleAccent (Get-ExtraProp $glow 'cor') $false
+            forca  = $(if ($strength -is [string] -and $strength -cin $STYLE_STRENGTHS) { $strength } else { 'medio' })
+        }
+    }
+}
+
+# Config (pt) -> estilo limpo. Sem estilo (config de antes do Estilo): Padrão nos dois lados com o brilho geral antigo do Neko (neko.brilho)
+function ConvertTo-StyleSettings($raw, $neko) {
+    if (-not (Test-StyleObject $raw)) {
+        $glowOn = ConvertTo-ExtraBool (Get-ExtraProp $neko 'brilho') $true
+        $notchSide = ConvertTo-SurfaceStyle $null
+        $dockSide = ConvertTo-SurfaceStyle $null
+        $notchSide.brilho.ligado = $glowOn
+        $dockSide.brilho.ligado = $glowOn
+        return [ordered]@{ dockIgual = $true; notch = $notchSide; dock = $dockSide }
+    }
+    [ordered]@{
+        dockIgual = ConvertTo-ExtraBool (Get-ExtraProp $raw 'dockIgual') $true   # o dock usa o estilo do notch
+        notch     = ConvertTo-SurfaceStyle (Get-ExtraProp $raw 'notch')
+        dock      = ConvertTo-SurfaceStyle (Get-ExtraProp $raw 'dock')
+    }
+}
+
+# Cor da interface (en) -> pt: 'mood' -> 'humor', 'neutral' -> 'neutra'; hex passa (validado depois)
+function ConvertFrom-UiAccent($value) {
+    foreach ($pt in $STYLE_ACCENT_UI.Keys) { if ($value -is [string] -and $STYLE_ACCENT_UI[$pt] -ceq $value) { return $pt } }
+    $value
+}
+
+# Um lado da interface (en) -> pt validado
+function ConvertFrom-UiSurface($ui) {
+    $bg = Get-ExtraProp $ui 'background'
+    $line = Get-ExtraProp $ui 'border'
+    $glow = Get-ExtraProp $ui 'glow'
+    $fundo = [ordered]@{ cor = Get-ExtraProp $bg 'color'; humor = Get-ExtraProp $bg 'moodTint' }
+    if (Test-StyleKey $bg 'top') { $fundo.topo = Get-ExtraProp $bg 'top' }
+    $strength = Get-ExtraProp $glow 'strength'
+    ConvertTo-SurfaceStyle ([ordered]@{
+        fundo  = $fundo
+        borda  = [ordered]@{ ligada = Get-ExtraProp $line 'on'; cor = ConvertFrom-UiAccent (Get-ExtraProp $line 'color'); largura = Get-ExtraProp $line 'width' }
+        brilho = [ordered]@{
+            ligado = Get-ExtraProp $glow 'on'
+            cor    = ConvertFrom-UiAccent (Get-ExtraProp $glow 'color')
+            forca  = $(foreach ($pt in $STYLE_STRENGTHS) { if ($strength -is [string] -and $STYLE_STRENGTH_UI[$pt] -ceq $strength) { $pt } })
+        }
+    })
+}
+
+# UI (en: style) -> estilo (pt) validado; recebe a mensagem inteira. Sem style na mensagem: mantém o estilo atual ($current)
+function ConvertFrom-UiStyle($msg, $current) {
+    $ui = Get-ExtraProp $msg 'style'
+    if (-not (Test-StyleObject $ui)) { return (ConvertTo-StyleSettings $current $null) }
+    [ordered]@{
+        dockIgual = ConvertTo-ExtraBool (Get-ExtraProp $ui 'dockSameAsNotch') $true
+        notch     = ConvertFrom-UiSurface (Get-ExtraProp $ui 'notch')
+        dock      = ConvertFrom-UiSurface (Get-ExtraProp $ui 'dock')
+    }
+}
+
+# Um lado limpo (pt) -> interface (en)
+function ConvertTo-UiSurface($side) {
+    $accent = { param($c) if ($STYLE_ACCENT_UI.Contains($c)) { $STYLE_ACCENT_UI[$c] } else { $c } }
+    @{
+        background = @{ color = $side.fundo.cor; top = $side.fundo.topo; moodTint = $side.fundo.humor }
+        border     = @{ on = $side.borda.ligada; color = (& $accent $side.borda.cor); width = $side.borda.largura }
+        glow       = @{ on = $side.brilho.ligado; color = (& $accent $side.brilho.cor); strength = $STYLE_STRENGTH_UI[$side.brilho.forca] }
+    }
+}
+
+# estilo (pt) -> interface (en)
+function ConvertTo-UiStyle($style) {
+    $clean = ConvertTo-StyleSettings $style $null
+    @{ dockSameAsNotch = $clean.dockIgual; notch = ConvertTo-UiSurface $clean.notch; dock = ConvertTo-UiSurface $clean.dock }
+}

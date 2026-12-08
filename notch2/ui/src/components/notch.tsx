@@ -16,6 +16,8 @@ import { AgentsTab } from './agents-tab'
 import { UsageChip } from './usage-chip'
 import { UsagePeek } from './usage-peek'
 import { CalendarView } from './calendar-view'
+import { SurfaceLayers } from './surface-layers'
+import { isSolid, styleVars, surfaceFor } from '../lib/style'
 import type { DeviceActions } from './device-panel'
 import { NoteTab } from './note-tab'
 import { QueueTab } from './queue-tab'
@@ -253,7 +255,13 @@ export function Notch() {
   const active = useActiveModules(settings.modules, capabilities) // módulo ligado e capacidade disponível
   const canDock = can(capabilities, 'dock') // "Virar dock" precisa do dock
   const mood = moodFor(sessions, requests, tick, limit, isNearLimit(usage), settings.neko)
-  const moodStyle = resolveMoodStyle(mood, settings.neko)
+  // Estilo (fundo, borda e brilho) de cada lado; o brilho geral vem do Estilo e o ajuste por humor do Neko passa na frente
+  const notchSurface = surfaceFor(settings.style, 'notch')
+  const dockSurface = surfaceFor(settings.style, 'dock')
+  const solid = isSolid(capabilities) // sem transparência: variante sólida
+  // moodStyle.glow: brilho do modo escolhido (vai para o DockStack); a caixa do Modo Notch usa notchGlow
+  const moodStyle = resolveMoodStyle(mood, settings.neko, (settings.layout === 'dock' ? dockSurface : notchSurface).glow.on)
+  const notchGlow = resolveMoodStyle(mood, settings.neko, notchSurface.glow.on).glow
   const limitLabel = limit ? formatLimitUntil(limit, tick) || 'limite' : ''
   const clock = useClock()
   const { state: agenda, between: agendaBetween, actions: agendaActions } = useAgenda()
@@ -910,7 +918,7 @@ export function Notch() {
               className={`relative mr-1 grid size-7 place-items-center rounded-full transition hover:bg-white/10 hover:text-white ${noticesOpen ? 'bg-white/[0.14] text-white' : 'text-white/50'}`}
             >
               <Bell size={14.5} />
-              {unread > 0 && <span className="absolute top-1 right-1.5 size-[7px] rounded-full bg-amber-300 ring-2 ring-[#0d0d12]" />}
+              {unread > 0 && <span className="absolute top-1 right-1.5 size-[7px] rounded-full bg-amber-300 ring-2 ring-[color:var(--bg-mid,#0d0d12)]" />}
             </button>
             <button
               type="button"
@@ -1047,6 +1055,7 @@ export function Notch() {
         armed={armed}
         moodColor={moodStyle.color}
         glow={moodStyle.glow}
+        look={{ surface: dockSurface, solid }}
         baseContent={baseContent}
         cardContent={cardContent}
         onSettled={settleDock}
@@ -1076,8 +1085,9 @@ export function Notch() {
           data-open={open}
           data-hidden={mode === 'hidden'}
           data-floating={floating}
-          data-glow={moodStyle.glow}
-          style={{ '--mood': moodStyle.color } as CSSProperties}
+          data-glow={notchGlow}
+          data-solid={solid}
+          style={styleVars(notchSurface, moodStyle.color, 'box') as CSSProperties}
           initial={false}
           animate={{
             width: size.w,
@@ -1090,11 +1100,7 @@ export function Notch() {
           transition={spring}
           onAnimationComplete={() => reportBounds(lastSize.current.w, lastSize.current.h, placeDx, floating, up, gap, mode === 'hidden')}
         >
-          <div className="notch-glow" />
-          <div className="notch-shoulder notch-shoulder-left" style={{ width: SHOULDER, height: SHOULDER, left: -SHOULDER }} />
-          <div className="notch-shoulder notch-shoulder-right" style={{ width: SHOULDER, height: SHOULDER, right: -SHOULDER }} />
-          <div className="notch-surface" />
-          <div className="notch-border" />
+          <SurfaceLayers kind="box" />
 
           <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: 'inherit' }}>
             <AnimatePresence initial={false} mode="popLayout">

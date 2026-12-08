@@ -40,53 +40,54 @@ body.preview {
   transition: --mood 600ms ease;
 }
 
-/* Superfície: preto em cima (some na borda da tela) clareando para baixo ("não tão preto") */
+/* Cores das camadas: variáveis do Estilo (lib/style.ts › styleVars, postas no .notch); sem elas, o Padrão */
+
+/* Superfície: cor de cima (some na borda da tela) clareando para a cor de baixo, com o tom do humor embaixo */
 .notch-surface {
   position: absolute;
   inset: 0;
   border-radius: inherit;
   background:
-    radial-gradient(120% 90% at 50% 120%, color-mix(in oklab, var(--mood) 10%, transparent) 0%, transparent 60%),
-    linear-gradient(180deg, #060609 0%, #111118 45%, #191923 100%);
+    radial-gradient(120% 90% at 50% 120%, var(--bg-tint, color-mix(in oklab, var(--mood) 10%, transparent)) 0%, transparent 60%),
+    linear-gradient(180deg, var(--bg-top, #060609) 0%, var(--bg-mid, #111118) 45%, var(--bg, #191923) 100%);
 }
 
-/* Borda fina em degradê: invisível no topo, cor do humor embaixo */
+/* Borda fina em degradê: invisível no topo, cor da borda embaixo (largura 1 ou 2 px; desligada = some) */
 .notch-border {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1px;
+  padding: var(--border-w, 1px);
   background: linear-gradient(
     180deg,
     transparent 0%,
     rgb(255 255 255 / 0.07) 35%,
-    color-mix(in oklab, var(--mood) 75%, transparent) 100%
+    var(--border-c, color-mix(in oklab, var(--mood) 75%, transparent)) 100%
   );
   mask:
     linear-gradient(#000 0 0) content-box exclude,
     linear-gradient(#000 0 0);
+  opacity: var(--border-a, 1);
   pointer-events: none;
 }
 
-/* Brilho em volta na cor do humor, "respirando" devagar (só opacidade: roda na GPU) */
+/* Brilho em volta na cor do brilho, "respirando" devagar (só opacidade: roda na GPU). Sombras de cada força: GLOW_TABLE */
 .notch-glow {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  box-shadow:
-    0 12px 32px -12px var(--mood),
-    0 3px 16px -6px color-mix(in oklab, var(--mood) 70%, transparent);
-  opacity: 0.6;
+  box-shadow: var(--glow-shadow, 0 12px 32px -12px var(--mood), 0 3px 16px -6px color-mix(in oklab, var(--mood) 70%, transparent));
+  opacity: var(--glow-a, 0.6);
   pointer-events: none;
 }
 
 /* Fechado: brilho parado (nada em loop = zero quadros por segundo parado) */
-.notch[data-open='true'] .notch-glow {
+.notch[data-open='true'] > .notch-glow {
   animation: notch-breathe 5s ease-in-out infinite;
 }
 
 /* Brilho desligado nos ajustes: some o brilho (a borda continua colorida) */
-.notch[data-glow='false'] .notch-glow {
+.notch[data-glow='false'] > .notch-glow {
   opacity: 0;
   animation: none;
 }
@@ -103,26 +104,31 @@ body.preview {
 .notch-border {
   transition: opacity 200ms ease;
 }
-.notch[data-hidden='true'] :is(.notch-shoulder, .notch-surface, .notch-border, .notch-glow) {
+.notch[data-hidden='true'] > :is(.notch-shoulder, .notch-surface, .notch-border, .notch-glow) {
   opacity: 0;
 }
 /* Ilha flutuante (arrastada para longe do topo): sem as curvas e com a borda visível em volta toda */
-.notch[data-floating='true'] .notch-shoulder {
+.notch[data-floating='true'] > .notch-shoulder {
   opacity: 0;
 }
-.notch[data-floating='true'] .notch-border {
+.notch[data-floating='true'] > .notch-border {
   background: linear-gradient(
     180deg,
     rgb(255 255 255 / 0.13) 0%,
     rgb(255 255 255 / 0.06) 45%,
-    color-mix(in oklab, var(--mood) 75%, transparent) 100%
+    var(--border-c, color-mix(in oklab, var(--mood) 75%, transparent)) 100%
   );
 }
+/* Curvas na cor de cima do fundo (encostam no topo da superfície) */
 .notch-shoulder-left {
-  background: radial-gradient(circle at 0 100%, transparent calc(100% - 0.5px), #060609 100%);
+  background: radial-gradient(circle at 0 100%, transparent calc(100% - 0.5px), var(--bg-top, #060609) 100%);
 }
 .notch-shoulder-right {
-  background: radial-gradient(circle at 100% 100%, transparent calc(100% - 0.5px), #060609 100%);
+  background: radial-gradient(circle at 100% 100%, transparent calc(100% - 0.5px), var(--bg-top, #060609) 100%);
+}
+/* Sem transparência (Linux sem compositor): variante sólida, sem brilho nem curvas; a borda já fica por dentro */
+.notch[data-solid='true'] > :is(.notch-glow, .notch-shoulder) {
+  display: none;
 }
 
 /* Cartões do painel (em components: classes utilitárias podem sobrescrever) */
@@ -156,13 +162,14 @@ body.preview {
   }
 }
 
+/* Em volta da opacidade da força (no Médio, 0,6: de 0,45 a 0,85) */
 @keyframes notch-breathe {
   0%,
   100% {
-    opacity: 0.45;
+    opacity: calc(var(--glow-a, 0.6) * 0.75);
   }
   50% {
-    opacity: 0.85;
+    opacity: calc(var(--glow-a, 0.6) * 1.4167);
   }
 }
 

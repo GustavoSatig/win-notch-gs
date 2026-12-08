@@ -1,0 +1,57 @@
+import { RotateCcw } from 'lucide-react'
+import { Neko } from './neko'
+import { NekoAccessoryPicker } from './neko-accessory-picker'
+import { NekoSpeciesPicker } from './neko-species-picker'
+import type { SettingsPageProps } from './settings-parts'
+import { MOODS, type Mood } from '../lib/moods'
+import { NO_LOOK } from '../lib/neko'
+import { NEKO_ACCESSORIES } from '../lib/neko-accessories'
+import { BUILTIN_SKINS, useNekoSkin } from '../lib/neko-skins'
+import { DEFAULT_NEKO } from '../lib/neko-style'
+
+// Ajustes › Neko › Aparência: bicho, enfeites e gestos ("Padrão" volta só estes três; humores e brilho ficam)
+
+const isDefaultLook = (neko: SettingsPageProps['settings']['neko']) =>
+  neko.species === DEFAULT_NEKO.species &&
+  neko.gestures === DEFAULT_NEKO.gestures &&
+  neko.accessories.head === null && neko.accessories.face === null && neko.accessories.neck === null
+
+/** Botão "Padrão" da aba Aparência (no cabeçalho da página) */
+export function NekoLookReset({ settings, onChange }: SettingsPageProps) {
+  const neko = settings.neko
+  return (
+    <button
+      type="button"
+      disabled={isDefaultLook(neko)}
+      onClick={() => onChange({ ...settings, neko: { ...neko, species: DEFAULT_NEKO.species, accessories: DEFAULT_NEKO.accessories, gestures: DEFAULT_NEKO.gestures } })}
+      data-setting="neko.reset"
+      className="mr-1.5 flex h-6.5 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.07] px-3 text-[11.5px] font-semibold text-white/75 transition enabled:hover:bg-white/[0.14] disabled:opacity-40"
+    >
+      <RotateCcw size={12} />
+      Padrão
+    </button>
+  )
+}
+
+/** Corpo da aba Aparência: prévia do bicho no humor escolhido e os seletores */
+export function SettingsNekoLook({ settings, onChange, mood }: SettingsPageProps & { mood: Mood }) {
+  const neko = settings.neko
+  const { skin } = useNekoSkin()
+  const save = (patch: Partial<typeof neko>) => onChange({ ...settings, neko: { ...neko, ...patch } })
+  const onlyNeko = BUILTIN_SKINS.length < 2 && !NEKO_ACCESSORIES.length
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 px-1.5">
+      <div className="flex items-center gap-3">
+        <Neko mood={mood} look={NO_LOOK} size={44} title="" />
+        <div className="min-w-0">
+          <p className="text-[13px] font-semibold text-white">{skin.name}</p>
+          <p className="text-[11px] text-white/50">{MOODS[mood].label} · como aparece no notch</p>
+        </div>
+      </div>
+      <NekoSpeciesPicker value={neko.species} mood={mood} onChange={(species) => save({ species })} />
+      <NekoAccessoryPicker value={neko.accessories} onChange={(accessories) => save({ accessories })} />
+      {onlyNeko && <p className="text-[11px] leading-snug text-white/45">Outros bichos e enfeites chegam numa próxima versão. Os óculos, o fone e o mouse continuam aparecendo sozinhos quando o Claude está trabalhando.</p>}
+    </div>
+  )
+}

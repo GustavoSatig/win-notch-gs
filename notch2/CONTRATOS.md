@@ -184,7 +184,7 @@ O `config.json` guarda em português (seção `notch`); a interface fala inglês
 | `reunioes` | `meetingAlerts` | booleano |
 | `filaAuto` | `autoQueue` | booleano |
 | `avisosUso` `{ ligado, niveis }` | `usageAlerts` `{ on, levels }` | níveis entre 50, 75, 90, 95 |
-| `neko` `{ brilho, humores.<humor>: { ligado, cor, brilho } }` | `neko` `{ glow, moods.<humor>: { on, color, glow } }` | humores: `idle`, `working`, `waiting`, `done`, `sleepy`, `tired`, `limit` |
+| `neko` `{ brilho, humores.<humor>: { ligado, cor, brilho }, bicho, acessorios: { cabeca, rosto, pescoco }, gestos }` | `neko` `{ glow, moods.<humor>: { on, color, glow }, species, accessories: { head, face, neck }, gestures }` | humores: `idle`, `working`, `waiting`, `done`, `sleepy`, `tired`, `limit` (`idle` sempre ligado). `bicho` e cada enfeite: id `^[a-z0-9-]{1,32}$` (diferencia maiúsculas), senão `neko` / `null`; o host não confere se existe, a interface cai no Neko. `gestos`: `nenhum` ↔ `none`, `eventos` ↔ `events` (padrão), `todos` ↔ `all` |
 | `abrirPainel` | `openPanel` | `passar` ↔ `hover`, `clicar` ↔ `click` |
 | `dock` `{ abertos, reservar, status, data, esconderBarra }` | `dock` `{ openApps, reserve, status, date }` | booleanos, padrão ligado; `esconderBarra` vai para a interface em `hideTaskbar.dock` |
 | `teclaWin` `{ ligado, pesquisar, avisos, controles, bandeja, pausarAnticheat }` | `winKey` `{ enabled, search, notices, quick, tray, pauseAnticheat }` | booleanos; padrão: tecla desligada e os atalhos ligados |

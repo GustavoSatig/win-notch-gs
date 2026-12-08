@@ -3,12 +3,19 @@ import { Check, RotateCcw, Sparkles } from 'lucide-react'
 import { Neko } from './neko'
 import { OptionRow, Switch } from './option-row'
 import { Segmented, type SettingsPageProps } from './settings-parts'
+import { NekoLookReset, SettingsNekoLook } from './settings-neko-look'
 import { MOODS, MOOD_ORDER, type Mood } from '../lib/moods'
 import { NO_LOOK } from '../lib/neko'
 import { DEFAULT_NEKO, NEKO_SWATCHES, resolveMoodStyle } from '../lib/neko-style'
 import type { NekoMoodSettings } from '../lib/settings'
 
 type GlowChoice = 'general' | 'on' | 'off'
+type NekoTab = 'moods' | 'look'
+
+const TABS: { id: NekoTab; label: string }[] = [
+  { id: 'moods', label: 'Humores' },
+  { id: 'look', label: 'Aparência' },
+]
 
 const GLOW_OPTIONS: { id: GlowChoice; label: string }[] = [
   { id: 'general', label: 'Geral' },
@@ -19,8 +26,9 @@ const GLOW_OPTIONS: { id: GlowChoice; label: string }[] = [
 const toChoice = (glow: boolean | null): GlowChoice => (glow === null ? 'general' : glow ? 'on' : 'off')
 const fromChoice = (choice: GlowChoice): boolean | null => (choice === 'general' ? null : choice === 'on')
 
-// Ajustes › Neko: brilho geral, lista de humores à esquerda e editor do humor escolhido à direita
+// Ajustes › Neko: abas Humores (brilho geral, faixa dos humores e editor do humor escolhido) e Aparência (bicho e enfeites)
 export function SettingsNeko({ settings, onChange }: SettingsPageProps) {
+  const [tab, setTab] = useState<NekoTab>('moods')
   const [selected, setSelected] = useState<Mood>('working')
   const neko = settings.neko
   const current = neko.moods[selected]
@@ -31,14 +39,36 @@ export function SettingsNeko({ settings, onChange }: SettingsPageProps) {
     save({ ...neko, moods: { ...neko.moods, [mood]: { ...neko.moods[mood], ...patch } } })
 
   const isBase = selected === 'idle'
-  const changed = neko.glow !== DEFAULT_NEKO.glow || MOOD_ORDER.some((m) => {
+  // "Restaurar humores" volta só os humores (o brilho geral fica)
+  const changed = MOOD_ORDER.some((m) => {
     const x = neko.moods[m]
     return !x.on || x.color !== null || x.glow !== null
   })
 
   return (
     <section className="card flex min-h-0 min-w-0 flex-1 flex-col gap-1.5 py-2.5">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
+        {/* abas na altura da linha (26 px): a faixa dos humores fica no mesmo lugar de antes */}
+        <div className="ml-1 flex h-6.5 w-[164px] shrink-0 gap-1 rounded-full bg-white/[0.05] p-0.5">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              aria-pressed={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={`flex-1 rounded-full text-[12px] font-semibold transition ${tab === t.id ? 'bg-white/[0.16] text-white' : 'text-white/45 hover:text-white/80'}`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {tab === 'look' ? (
+          <>
+            <span className="flex-1" />
+            <NekoLookReset settings={settings} onChange={onChange} />
+          </>
+        ) : (
+        <>
         <div className="min-w-0 flex-1">
           <OptionRow
             compact
@@ -54,15 +84,21 @@ export function SettingsNeko({ settings, onChange }: SettingsPageProps) {
         <button
           type="button"
           disabled={!changed}
-          onClick={() => save(DEFAULT_NEKO)}
+          onClick={() => save({ ...neko, moods: DEFAULT_NEKO.moods })}
           data-setting="neko.reset"
           className="mr-1.5 flex h-6.5 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.07] px-3 text-[11.5px] font-semibold text-white/75 transition enabled:hover:bg-white/[0.14] disabled:opacity-40"
         >
           <RotateCcw size={12} />
-          Restaurar tudo
+          Restaurar humores
         </button>
+        </>
+        )}
       </div>
 
+      {tab === 'look' ? (
+        <SettingsNekoLook settings={settings} onChange={onChange} mood={selected} />
+      ) : (
+      <>
       {/* faixa de humores: escolhe qual editar (apagado = desligado) */}
       <div data-setting="neko.moods" className="grid shrink-0 grid-cols-7 gap-1 rounded-xl bg-white/[0.03] p-1">
         {MOOD_ORDER.map((id) => {
@@ -163,6 +199,8 @@ export function SettingsNeko({ settings, onChange }: SettingsPageProps) {
           <p className="text-[11px] leading-snug text-amber-300/80">Com o Curioso desligado, o Neko não muda de cara quando o Claude pede permissão. O aviso em si continua aparecendo.</p>
         )}
       </div>
+      </>
+      )}
     </section>
   )
 }

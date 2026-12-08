@@ -62,6 +62,9 @@ export const SETTING_IDS = [
   'neko.moods',
   'neko.color',
   'neko.reset',
+  'neko.species',
+  'neko.gestures',
+  'neko.accessories',
   // Uso da IA
   'usage.statusLine',
   'usage.showClosed',

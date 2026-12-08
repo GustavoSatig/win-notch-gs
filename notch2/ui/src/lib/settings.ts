@@ -1,4 +1,5 @@
 import type { Mood } from './moods'
+import type { AccessorySlot } from './neko-skin'
 import { DEFAULT_NEKO } from './neko-style'
 import { DEFAULT_STYLE, normalizeStyle } from './style'
 
@@ -55,10 +56,18 @@ export interface NekoMoodSettings {
   glow: boolean | null
 }
 
+/** Gestos do Neko: nenhum, só nos eventos (terminou, pedido, limite) ou também de vez em quando */
+export type NekoGestures = 'none' | 'events' | 'all'
+
 export interface NekoSettings {
   /** brilho em volta do notch (geral) */
   glow: boolean
   moods: Record<Mood, NekoMoodSettings>
+  /** bicho (id de lib/neko-skins.ts; desconhecido = Neko) */
+  species: string
+  /** enfeite por encaixe (id de lib/neko-accessories.ts ou null) */
+  accessories: Record<AccessorySlot, string | null>
+  gestures: NekoGestures
 }
 
 /** Dock (o notch como barra de tarefas no Modo Dock) */
@@ -180,7 +189,20 @@ export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' |
   winKey?: Partial<WinKeySettings>
   modules?: Partial<ModuleSettings>
   usageAlerts?: Partial<UsageAlertSettings>
-  neko?: { glow?: boolean; moods?: Partial<Record<Mood, Partial<NekoMoodSettings>>> }
+  neko?: { glow?: boolean; moods?: Partial<Record<Mood, Partial<NekoMoodSettings>>>; species?: unknown; accessories?: unknown; gestures?: unknown }
+}
+
+// Aparência do Neko (bicho, enfeites, gestos): o que não for válido vira o padrão
+const NEKO_ID = /^[a-z0-9-]{1,32}$/
+function normalizeNekoLook(raw: unknown): Pick<NekoSettings, 'species' | 'accessories' | 'gestures'> {
+  const r = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
+  const id = (v: unknown) => (typeof v === 'string' && NEKO_ID.test(v) ? v : null)
+  const acc = typeof r.accessories === 'object' && r.accessories !== null ? (r.accessories as Record<string, unknown>) : {}
+  return {
+    species: id(r.species) ?? 'neko',
+    accessories: { head: id(acc.head), face: id(acc.face), neck: id(acc.neck) },
+    gestures: r.gestures === 'none' || r.gestures === 'all' ? r.gestures : 'events',
+  }
 }
 
 // Junta o que o host mandou com os padrões (o que faltar fica no padrão)
@@ -236,7 +258,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     meetingAlerts: raw.meetingAlerts !== false,
     autoQueue: raw.autoQueue ?? true,
     usageAlerts: { on: raw.usageAlerts?.on !== false, levels },
-    neko: { glow: raw.neko?.glow !== false, moods },
+    neko: { glow: raw.neko?.glow !== false, moods, ...normalizeNekoLook(raw.neko) },
     dock,
     winKey,
     modules,

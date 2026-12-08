@@ -9,6 +9,9 @@ const DEFAULT_MOOD: NekoMoodSettings = { on: true, color: null, glow: null }
 export const DEFAULT_NEKO: NekoSettings = {
   glow: true,
   moods: Object.fromEntries(MOOD_ORDER.map((id) => [id, DEFAULT_MOOD])) as Record<Mood, NekoMoodSettings>,
+  species: 'neko',
+  accessories: { head: null, face: null, neck: null },
+  gestures: 'events',
 }
 
 /** As 10 cores da paleta do Neko */

@@ -30,6 +30,7 @@ import { MeetingPeek } from './meeting-peek'
 import { NoticesView } from './notices-view'
 import type { PermissionDecision } from './permission-actions'
 import { NekoStyleContext, resolveMoodStyle } from '../lib/neko-style'
+import { NekoSkinProvider } from './neko-skin-provider'
 import { formatLimitUntil, moodFor, questionPeekHeight, type PermissionRequest, type QuestionAnswers } from '../lib/claude'
 import { HANDOFF_TTL_MS, hideDesktopMirrors, isDesktopAppRequest, questionKeys, type HandedOff } from '../lib/claude-origin'
 import type { ClaudeSessionOrigin } from '../lib/integration'
@@ -1046,6 +1047,7 @@ export function Notch() {
     <CapabilitiesContext.Provider value={capabilities}>
     <ModulesContext.Provider value={active}>
     <NekoStyleContext.Provider value={settings.neko}>
+    <NekoSkinProvider neko={settings.neko}>
     {docked ? (
       <DockStack
         base={dockBaseKind}
@@ -1127,6 +1129,7 @@ export function Notch() {
         </motion.div>
       </motion.div>
     )}
+    </NekoSkinProvider>
     </NekoStyleContext.Provider>
     </ModulesContext.Provider>
     </CapabilitiesContext.Provider>

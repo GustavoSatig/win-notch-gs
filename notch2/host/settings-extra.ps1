@@ -66,6 +66,16 @@ function ConvertTo-ExtraColor($value) {
     $null
 }
 
+$NEKO_SLOTS = 'cabeca', 'rosto', 'pescoco'   # encaixes dos enfeites (pt), na ordem da interface
+$NEKO_SLOT_UI = @{ cabeca = 'head'; rosto = 'face'; pescoco = 'neck' }
+$NEKO_GESTURES = @{ nenhum = 'none'; eventos = 'events'; todos = 'all' }   # gestos (pt -> en); padrão: eventos
+
+# Id de bicho ou enfeite (a-z, 0-9 e -, até 32; diferencia maiúsculas) ou null. O host não confere se existe: a interface cai no padrão
+function ConvertTo-NekoId($value) {
+    if ($value -is [string] -and $value -cmatch '^[a-z0-9-]{1,32}$') { return $value }
+    $null
+}
+
 # Um humor limpo: { ligado; cor; brilho } (cor e brilho null = padrão do humor / segue o geral)
 function ConvertTo-NekoMood($raw, [bool]$isBase) {
     $glow = Get-ExtraProp $raw 'brilho'
@@ -76,18 +86,28 @@ function ConvertTo-NekoMood($raw, [bool]$isBase) {
     }
 }
 
-# Config (pt) -> neko limpo: { brilho; humores = { idle..limit } }; humor desconhecido é ignorado
+# Config (pt) -> neko limpo: { brilho; humores = { idle..limit }; bicho; acessorios = { cabeca; rosto; pescoco }; gestos }
+# Humor desconhecido é ignorado; bicho inválido = 'neko'; enfeite inválido = null; gesto inválido = 'eventos'
 function ConvertTo-NekoSettings($raw) {
     $moods = Get-ExtraProp $raw 'humores'
     $clean = [ordered]@{}
     foreach ($m in $NEKO_MOODS) { $clean[$m] = ConvertTo-NekoMood (Get-ExtraProp $moods $m) ($m -eq 'idle') }
+    $species = ConvertTo-NekoId (Get-ExtraProp $raw 'bicho')
+    $rawAcc = Get-ExtraProp $raw 'acessorios'
+    $acc = [ordered]@{}
+    foreach ($slot in $NEKO_SLOTS) { $acc[$slot] = ConvertTo-NekoId (Get-ExtraProp $rawAcc $slot) }
+    $gesture = Get-ExtraProp $raw 'gestos'
     [ordered]@{
-        brilho  = ConvertTo-ExtraBool (Get-ExtraProp $raw 'brilho') $true
-        humores = $clean
+        brilho     = ConvertTo-ExtraBool (Get-ExtraProp $raw 'brilho') $true
+        humores    = $clean
+        bicho      = $(if ($species) { $species } else { 'neko' })
+        acessorios = $acc
+        gestos     = $(if ($gesture -is [string] -and $NEKO_GESTURES.Keys -ccontains $gesture) { $gesture } else { 'eventos' })
     }
 }
 
-# UI (en: { glow; moods = { id = { on; color; glow } } }) -> neko (pt) validado; recebe a mensagem inteira (campo neko)
+# UI (en: { glow; moods = { id = { on; color; glow } }; species; accessories = { head; face; neck }; gestures }) -> neko (pt) validado
+# Recebe a mensagem inteira (campo neko). Monta do zero: campo que não passar por aqui é apagado ao salvar
 function ConvertFrom-UiNeko($msg) {
     $n = Get-ExtraProp $msg 'neko'
     $moods = Get-ExtraProp $n 'moods'
@@ -96,7 +116,13 @@ function ConvertFrom-UiNeko($msg) {
         $ui = Get-ExtraProp $moods $m
         $asPt[$m] = [ordered]@{ ligado = Get-ExtraProp $ui 'on'; cor = Get-ExtraProp $ui 'color'; brilho = Get-ExtraProp $ui 'glow' }
     }
-    ConvertTo-NekoSettings ([ordered]@{ brilho = Get-ExtraProp $n 'glow'; humores = $asPt })
+    $uiAcc = Get-ExtraProp $n 'accessories'
+    $accPt = [ordered]@{}
+    foreach ($slot in $NEKO_SLOTS) { $accPt[$slot] = Get-ExtraProp $uiAcc $NEKO_SLOT_UI[$slot] }
+    $uiGesture = Get-ExtraProp $n 'gestures'
+    $gesturePt = $null
+    foreach ($pt in $NEKO_GESTURES.Keys) { if ($uiGesture -is [string] -and $NEKO_GESTURES[$pt] -ceq $uiGesture) { $gesturePt = $pt } }
+    ConvertTo-NekoSettings ([ordered]@{ brilho = Get-ExtraProp $n 'glow'; humores = $asPt; bicho = Get-ExtraProp $n 'species'; acessorios = $accPt; gestos = $gesturePt })
 }
 
 # neko (pt) -> UI (en)
@@ -107,7 +133,9 @@ function ConvertTo-UiNeko($neko) {
         $h = $clean.humores[$m]
         $moods[$m] = @{ on = $h.ligado; color = $h.cor; glow = $h.brilho }
     }
-    @{ glow = $clean.brilho; moods = $moods }
+    $acc = @{}
+    foreach ($slot in $NEKO_SLOTS) { $acc[$NEKO_SLOT_UI[$slot]] = $clean.acessorios[$slot] }
+    @{ glow = $clean.brilho; moods = $moods; species = $clean.bicho; accessories = $acc; gestures = $NEKO_GESTURES[$clean.gestos] }
 }
 
 # ---------- Abrir painel, dock e módulos ----------

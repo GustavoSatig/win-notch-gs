@@ -90,6 +90,7 @@ export const SETTING_IDS = [
   'modules.usage',
   'modules.queue',
   'modules.chat',
+  'modules.work',
   // Sobre
   'about.version',
   'about.update',

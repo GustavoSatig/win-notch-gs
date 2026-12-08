@@ -26,6 +26,7 @@ import type { ShellPart } from '../lib/shell'
 import type { TrayItem } from '../lib/tray'
 import type { WinKeyReason, WinKeyState } from '../lib/winkey'
 import type { ChatModel, ChatState } from '../lib/chat'
+import type { WorkMark, WorkState } from '../lib/work'
 
 // Como as mensagens viajam (WebView2 hoje): lib/transport.ts
 
@@ -80,6 +81,8 @@ export type HostMessage =
   | { type: 'tray'; items: TrayItem[] }
   | ({ type: 'chatState' } & ChatState)
   | { type: 'chatStream'; turn: string; lines: string[] }
+  /** aba Trabalho: mandada no ready, ao ligar e desligar o módulo e a cada mudança (só se mudou) */
+  | ({ type: 'work' } & WorkState)
 
 export type UiMessage =
   | { type: 'ready' }
@@ -180,4 +183,13 @@ export type UiMessage =
   | { type: 'chatOpen'; id: string }
   | { type: 'chatDelete'; id: string }
   | { type: 'chatCopy'; id: string; index: number }
+  /** aba Trabalho à mostra (on) ou escondida; com on, leitura de mais de 60 s vence na hora */
+  | { type: 'workWatch'; on: boolean }
+  | { type: 'workRefresh' }
+  /** só abre/copia se url for um dos links daquele ticket na última leitura */
+  | { type: 'workOpen'; id: string; url: string }
+  | { type: 'workCopy'; id: string; url: string }
+  /** copia o comando de login (help do erro de login) */
+  | { type: 'workCopy'; help: true }
+  | { type: 'workMark'; id: string; status: WorkMark }
   | { type: 'quit' }

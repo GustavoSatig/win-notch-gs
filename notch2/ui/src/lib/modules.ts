@@ -1,4 +1,4 @@
-import { Bot, CalendarDays, Container, Gauge, LayoutGrid, ListOrdered, MessagesSquare, Monitor, Music, BatteryCharging, Workflow, type LucideIcon } from 'lucide-react'
+import { Bot, Briefcase, CalendarDays, Container, Gauge, LayoutGrid, ListOrdered, MessagesSquare, Monitor, Music, BatteryCharging, Workflow, type LucideIcon } from 'lucide-react'
 import { can, type Capabilities, type Capability } from './capabilities'
 import type { ModuleId, ModuleSettings } from './settings'
 
@@ -103,6 +103,15 @@ export const MODULES: ModuleInfo[] = [
     capability: 'aiChat',
     missing: 'Claude Code (claude.exe) não encontrado',
   },
+  {
+    id: 'work',
+    label: 'Trabalho',
+    icon: Briefcase,
+    detail: 'Tickets do trabalho: build, container e status',
+    off: 'Desligado: some a aba Trabalho e o notch para de consultar o serviço do trabalho (nada roda em segundo plano).',
+    capability: 'work',
+    missing: 'sem configuração do trabalho neste computador',
+  },
 ]
 
 export type ActiveModules = Record<ModuleId, boolean>
@@ -120,6 +129,7 @@ export const ALL_MODULES_ON: ActiveModules = {
   usage: true,
   queue: true,
   chat: true,
+  work: true,
 }
 
 /** O módulo existe nesta máquina? (a capacidade de que depende está disponível) */

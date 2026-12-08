@@ -88,6 +88,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'modules.usage': { page: 'modules', label: 'Módulo Uso da IA', keywords: 'limite ligar desligar' },
   'modules.queue': { page: 'modules', label: 'Módulo Fila', keywords: 'prompts ligar desligar' },
   'modules.chat': { page: 'modules', label: 'Módulo Chat de IA', keywords: 'conversa claude pergunta ligar desligar' },
+  'modules.work': { page: 'modules', label: 'Módulo Trabalho', keywords: 'tickets build container ligar desligar' },
 
   'about.version': { page: 'about', label: 'Versão do notch', keywords: 'commit webview build' },
   'about.update': { page: 'about', label: 'Atualizar o notch', keywords: 'recompilar puxar github git pull' },

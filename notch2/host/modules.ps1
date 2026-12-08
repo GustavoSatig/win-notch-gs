@@ -5,7 +5,7 @@
 # Tudo ligado = o mesmo comportamento de antes dos módulos.
 # $script:uiReady (a interface mandou ready) é declarado em winkey.ps1
 # Usa: $script:notchSettings, $MODULE_KEYS (settings-extra.ps1), $MODULE_CAPABILITY e Test-Capability (capabilities.ps1), Send-ToUi
-#      e os timers e vigias de cada parte (claude, mídia, agenda, apps, bateria, docker, agentes, uso, fila, chat)
+#      e os timers e vigias de cada parte (claude, mídia, agenda, apps, bateria, docker, agentes, uso, fila, chat, trabalho)
 
 # Mensagem da interface -> módulo dono dela. Com o módulo desligado o host ignora a mensagem (veja Invoke-UiMessage).
 # Ficam de fora de propósito: appIcons (o dock também usa), claudeHealth/claudeFix/vscodeTerminal (a tela Claude corrige a integração
@@ -19,6 +19,7 @@ $MODULE_MESSAGES = @{
     queue = 'fila'; queueAdd = 'fila'; queuePaste = 'fila'; queueTarget = 'fila'; queueRemove = 'fila'; queueUp = 'fila'; queueUse = 'fila'
     usageStatus = 'uso'; usageInstall = 'uso'
     chat = 'ia'; chatSend = 'ia'; chatCancel = 'ia'; chatNew = 'ia'; chatOpen = 'ia'; chatDelete = 'ia'; chatCopy = 'ia'
+    workWatch = 'trabalho'; workRefresh = 'trabalho'; workOpen = 'trabalho'; workCopy = 'trabalho'; workMark = 'trabalho'
 }
 
 $script:modulesReady   = $false   # a janela carregou (Loaded): daqui para a frente o Sync liga e desliga de verdade
@@ -112,6 +113,11 @@ function Set-NotchModule([string]$key, [bool]$on) {
         'ia' {
             # Desligado: para a resposta em andamento (as mensagens chat* já são ignoradas pelo Test-ModuleBlocked)
             if (-not $on) { Stop-ChatTurn -Reason 'module' }
+        }
+        'trabalho' {
+            # Desligado (ou sem config do trabalho nesta máquina): para os timers e o adaptador em andamento; a interface tira a aba
+            if ($on) { Start-WorkSchedule; if ($script:uiReady) { Send-Work -Force } }
+            else { Stop-Work; if ($script:uiReady) { Send-Work -Force } }
         }
     }
 }

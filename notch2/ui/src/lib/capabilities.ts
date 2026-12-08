@@ -19,6 +19,7 @@ export type Capability =
   | 'tray'
   | 'transparency'
   | 'aiChat'
+  | 'work'
 
 export type CapabilityMap = Partial<Record<Capability, boolean>>
 

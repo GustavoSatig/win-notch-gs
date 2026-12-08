@@ -48,6 +48,12 @@ function Test-WifiJoin {
     [bool][Notch2.Wifi.Wlan]::Description()
 }
 
+# Config do módulo Trabalho nesta máquina: trabalho\config.json e trabalho\adaptador.ps1 na pasta de dados (work.ps1)
+function Test-WorkConfigured {
+    if (-not $DATA) { return $false }
+    [IO.File]::Exists((Join-Path $DATA 'trabalho\config.json')) -and [IO.File]::Exists((Join-Path $DATA 'trabalho\adaptador.ps1'))
+}
+
 # nome -> scriptblock que devolve $true/$false
 $CAPABILITY_DETECTORS = [ordered]@{
     avell         = { [bool]$HAS_AVELL }
@@ -67,10 +73,11 @@ $CAPABILITY_DETECTORS = [ordered]@{
     winKey        = { [bool]('Notch2.WinKey.Hook' -as [type]) }
     tray          = { [bool]('Notch2.Tray.Registry' -as [type]) }
     aiChat        = { [bool](Find-ClaudeCli) }   # claude.exe nativo achado (chat.ps1); sem rodar nada
+    work          = { Test-WorkConfigured }      # config do módulo Trabalho nesta máquina
 }
 
 # Módulo (chave em português do config) -> capacidade de que ele depende; módulo sem entrada não depende de nada (modules.ps1)
-$MODULE_CAPABILITY = @{ desktop = 'claudeDesktop'; docker = 'docker'; ia = 'aiChat' }
+$MODULE_CAPABILITY = @{ desktop = 'claudeDesktop'; docker = 'docker'; ia = 'aiChat'; trabalho = 'work' }
 
 $script:capsCache = @{}   # nome -> resultado já detectado
 

@@ -154,6 +154,29 @@ Argumentos (nunca levam texto do usuário; a pergunta vai pela entrada padrão, 
 - **Transcrições do Claude Code:** o `--resume` precisa delas, então ficam em `~/.claude/projects/<pasta chat/pasta codificada>/`. "Apagar" no histórico apaga só o arquivo do notch; para apagar as transcrições: `claude purge "<pasta de dados>\chat\pasta"`.
 - Variáveis só de teste: `NOTCH_CHAT_EXE` e `NOTCH_CHAT_EXE_ARGS` (o `claude` falso de `host/testes/fakes/claude-falso.js`).
 
+### 2.9 Trabalho (aba Trabalho)
+
+O host acompanha os tickets do trabalho (branches do workspace e fixados) rodando um **adaptador da máquina** (`trabalho\adaptador.ps1`, seção 3), que fala com o serviço do trabalho e devolve build, container, links e ações. O repositório só tem o módulo genérico (`host/work.ps1`) e um adaptador falso de teste (`host/testes/fakes/trabalho-falso.ps1`); o adaptador de verdade fica só na máquina. Só Windows (no Linux `work: false`, seção 8.3). Tipos em `ui/src/lib/work.ts` (`WorkState`) e `contracts/messages.ts`.
+
+| Tipo | Direção | Quando |
+| :--- | :--- | :--- |
+| `work` | H->U | no `Sync-NotchModules` (ready, ligar e desligar o módulo) e a cada mudança: item consultado, pausa, erro, ação. Só manda se o conteúdo mudou (comparação do JSON). Campos: `configured`, `items` (até 12), `checking` (id em consulta), `updatedAt`, `paused` (`game` \| `fullscreen` \| `locked` \| `offline` \| `null`), `error` (`{ code: login \| config, message, help }`), `canMark`, `action` (`{ id, status, state: running \| ok \| error, previous, error, at }`) |
+| `workWatch` | U->H | `{ on }`: a aba Trabalho apareceu ou sumiu. Com `on`, os itens com leitura de mais de 60 s vencem na hora |
+| `workRefresh` | U->H | botão Atualizar: varre o workspace de novo e vence todos (vale até com a pausa de Modo Jogo ou tela cheia) |
+| `workOpen` | U->H | `{ id, url }`: abre no navegador só se `url` for exatamente um dos `links` do item na última leitura (`http`/`https`, sem usuário). Log sem URL |
+| `workCopy` | U->H | `{ id, url }` (mesma conferência) ou `{ help: true }` (o `help` do erro de login) |
+| `workMark` | U->H | `{ id, status }`: só com `podeMarcar: true`, `status` em `EM_HOMOLOGACAO`/`CONCLUIDO` e `marcar:<status>` nas `acoes` do item, sem outra ação rodando. Recusa: `action = { state: 'error', error: 'refused' \| 'busy' }`, sem processo |
+
+Todas as `work*` vindas da interface são do módulo `trabalho` (seção 7).
+
+- **Processo:** `powershell.exe` (5.1) com `-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "<trabalho\adaptador.ps1>" status <id>` ou `marcar <id> <STATUS>`, sem janela, stdout e stderr em UTF-8, pasta de trabalho `trabalho\`, prioridade abaixo do normal, leitura assíncrona (timer de 250 ms só com processo rodando). **Um processo por vez:** as marcações entram na frente da fila, as consultas atrás. Nenhum texto do usuário vai para a linha de comando (`id` casa com `^[A-Za-z0-9._-]{1,64}$`, `status` vem da lista fixa).
+- **Tempo:** 60 s por execução (`NOTCH_WORK_TIMEOUT_MS` só em teste); estourou = `taskkill /T /F` na árvore e o item fica com `error: timeout`. Saiu, mas o stdout não fechou em 2 s = mata a árvore e conta como erro.
+- **Quais tickets:** subpastas diretas de `workspace` (até 200) com `HEAD` em `ref: refs/heads/<nome>` e `<nome>` casando com `padrao` (sem rodar o `git`; `.git` arquivo de worktree vale); mais os `fixados`, menos os `ocultos`. Ordem: mais repositórios, depois fixados, depois id; até 12.
+- **Ritmo:** depois de uma consulta com `fim: false` → `intervalos.andamento` (30 s); com `fim: true` → `intervalos.parado` (300 s); erro mantém o ritmo. Primeira rodada 20 s depois de o módulo ligar.
+- **Pausa** (nada entra na fila; o timer volta em 60 s): Modo Jogo, tela cheia, tela bloqueada (processo `LogonUI`), sem rede (`GetIsNetworkAvailable`) e o erro `SEM_REDE` do adaptador (até o próximo ciclo parado).
+- **Erros do adaptador:** `NAO_EXISTE` esconde o item por 60 min; `SEM_LOGIN` vira `error.code: login` (a fila do ciclo esvazia, o host **não** roda login, a aba oferece "Copiar comando" com o `help`); `CONFLITO` (só `marcar`) vira `action.error: conflict`; `TEMPO`, `ERRO`, saída sem JSON ou `formato` ≠ 1 deixam o item com os dados anteriores e `error: adapter`. Log de até 200 caracteres do stderr, com URLs trocadas por `<endereço>`. `workspace` configurado e ausente = `error.code: config` (os fixados continuam).
+- **Fim de build:** a interface avisa na central (`source: 'work'`) quando um item passa de `running` para `ok`, `failed` ou `error`. Esses avisos ficam fora do contexto do Chat (2.8).
+
 ## 3. Arquivos
 
 Todos dentro da pasta de dados (seção 4). Formato exato em `ui/src/contracts/files.ts`. Os nomes dos campos são em português porque é o formato gravado em disco; a interface traduz.
@@ -187,6 +210,8 @@ Todos dentro da pasta de dados (seção 4). Formato exato em `ui/src/contracts/f
 | `chat/conversas/<uuid>.json` | `RawChatConversation` (`formato: 1`, `id`, `sessao` = id do Claude Code, `titulo`, `criada`, `atualizada`, `modelo`, `contextoHash`, `mensagens` com `papel` `voce`/`claude`, `texto`, `em`, `erro`, `tokens` `{ entrada, saida, cacheLida, cacheCriada }`, `duracaoMs`, `modelo`); até 200 mensagens e 1 MB; id só no formato uuid, arquivo ilegível vai para o log e é ignorado | host (chat, seção 2.8) | host | a pessoa apaga no histórico; passou de 30 conversas, a mais velha sai |
 | `chat/estado.json` | `RawChatCurrent` `{ atual: uuid \| null }` (conversa aberta) | host | host (reinício) | nunca |
 | `chat/pasta/` | pasta vazia: pasta de trabalho do `claude -p` (as transcrições dele ficam em `~/.claude/projects/`, seção 2.8) | host | Claude Code | nunca |
+| `trabalho/config.json` | `RawWorkConfig`: `workspace` (pasta com os repositórios; `null` ou ausente = só os fixados), `padrao` (regex até 200 caracteres; inválida = `^(feat\|fix\|hot)\d+$`; o id é a branch inteira), `fixados` e `ocultos` (ids válidos, até 12 cada), `podeMarcar` (padrão `false`), `intervalos` `{ andamento: 15–300 (30), parado: 60–3600 (300) }`. Outras chaves são do adaptador. JSON ilegível = `error: config` e nada roda | a pessoa | host e adaptador | nunca (fica só na máquina, nunca no repositório) |
+| `trabalho/adaptador.ps1` | script da máquina (nome fixo). `status <id>` e `marcar <id> <STATUS>` (`listar` reservado). Saída: um JSON `RawWorkOutput` numa linha do stdout, UTF-8, até 256 KB (BOM e linhas antes aceitos: vale a última que começa com `{`; código de saída ignorado): `{ formato: 1, atualizadoEm, erro: { codigo: NAO_EXISTE\|SEM_LOGIN\|SEM_REDE\|CONFLITO\|TEMPO\|ERRO, mensagem ≤ 200, ajuda ≤ 300 } \| null, resultado: { id, statusAnterior, status } \| null, itens: [{ id, titulo ≤ 120, status (^[A-Z_]{1,32}$ ou null), fase: andamento\|ok\|falha\|erro\|nenhum, faseTexto ≤ 120, container: no_ar\|fora\|fora_da_rede\|nenhum, fim, links: até 4 { rotulo ≤ 24, url http(s) ≤ 2048 sem usuário }, acoes: marcar:EM_HOMOLOGACAO\|marcar:CONCLUIDO }] }`. Valor fora da lista vira `nenhum`; caracteres de controle saem. Tem de responder antes de 60 s (recomendado: desistir em 50 s com `TEMPO`) | a pessoa | host (seção 2.9) | nunca |
 | `hook.log`, `notch2.log`, `statusline.log` | texto | hook, host, status line | pessoas | recomeçam quando passam de ~100 KB (hook) |
 
 Regras para quem produz esses arquivos (o hook roda em toda sessão do Claude Code):
@@ -229,7 +254,7 @@ O `config.json` guarda em português (seção `notch`); a interface fala inglês
 | `abrirPainel` | `openPanel` | `passar` ↔ `hover`, `clicar` ↔ `click` |
 | `dock` `{ abertos, reservar, reservarNeko, status, data, esconderBarra }` | `dock` `{ openApps, reserve, reserveNeko, status, date }` | booleanos, padrão ligado menos `reservarNeko` (desligado). `reservar` vale no Dock · Completo e `reservarNeko` no Dock · Neko (desligado = o dock fica por cima dos apps). `esconderBarra` vai para a interface em `hideTaskbar.dock` |
 | `teclaWin` `{ ligado, pesquisar, avisos, controles, bandeja, pausarAnticheat }` | `winKey` `{ enabled, search, notices, quick, tray, pauseAnticheat }` | booleanos; padrão: tecla desligada e os atalhos ligados |
-| `modulos` | `modules` | 11 chaves: `claude`, `desktop` ↔ `claudeDesktop`, `midia` ↔ `media`, `agenda`, `apps`, `acessorios` ↔ `accessories`, `docker`, `agentes` ↔ `agents`, `uso` ↔ `usage`, `fila` ↔ `queue`, `ia` ↔ `chat`; padrão ligado (o efeito de desligar está na seção 7) |
+| `modulos` | `modules` | 12 chaves: `claude`, `desktop` ↔ `claudeDesktop`, `midia` ↔ `media`, `agenda`, `apps`, `acessorios` ↔ `accessories`, `docker`, `agentes` ↔ `agents`, `uso` ↔ `usage`, `fila` ↔ `queue`, `ia` ↔ `chat`, `trabalho` ↔ `work`; padrão ligado (o efeito de desligar está na seção 7) |
 | `posicao`, `telas`, `tela` | (mensagem `placement`) | só o host grava; posição em fração da tela (0 a 1). `posicao`/`telas` só valem no Modo Notch (o Dock vai sempre para o centro da base); `tela` vale nos dois |
 | `estilo` `{ dockIgual, notch, dock, limiteNaBorda }`; cada lado `{ fundo: { cor, topo, humor }, borda: { ligada, cor, largura }, brilho: { ligado, cor, forca } }` | `style` `{ dockSameAsNotch, notch, dock, limitOnEdge }`; cada lado `{ background: { color, top, moodTint }, border: { on, color, width }, glow: { on, color, strength } }` | cores `#RRGGBB`; `fundo.topo` `null` = fundo sólido; `borda.cor` também `humor` ↔ `mood` e `neutra` ↔ `neutral`; `brilho.cor` também `humor` ↔ `mood`; `largura` 1 ou 2; `forca` `suave` ↔ `soft`, `medio` ↔ `medium`, `forte` ↔ `strong`; `dockIgual` padrão `true`; `limiteNaBorda` (padrão `true`): a linha de baixo da faixa fechada e da base do dock mostra o limite do Claude (janela de 5 h; sem ela, a da semana). Padrão: `#191923`/`#060609` com tom do humor, borda e brilho médio do humor (o visual de antes). Sem `estilo` (config antiga): Padrão nos dois lados com `brilho.ligado = neko.brilho`; o `neko.brilho` fica guardado e não é mais desenhado. Interface sem `style` no `notchConfigSave`: o host mantém o estilo salvo |
 
@@ -298,6 +323,7 @@ Regras de qualquer host:
 | `winKey` | tipo `Notch2.WinKey.Hook` carregado | some a página Ajustes › Teclado (e as linhas dela na busca) |
 | `tray` | tipo `Notch2.Tray.Registry` carregado | some a aba "Bandeja" em Apps, o botão "^" do dock e o Win+B em Ajustes › Teclado |
 | `aiChat` | `Find-ClaudeCli` acha o `claude.exe` (`~\.local\bin`, `%LOCALAPPDATA%\Microsoft\WinGet\Links` ou `PATH`; sem processo externo) | o módulo Chat de IA fica "Indisponível" e some a aba Chat |
+| `work` | `trabalho\config.json` e `trabalho\adaptador.ps1` existem na pasta de dados (`Test-WorkConfigured`) | o módulo Trabalho fica "Indisponível" e some a aba Trabalho |
 | `transparency` | o Windows não manda (= `true`); o host Linux manda `false` sem compositor | variante sólida (`data-solid`): sem brilho e sem as curvas do topo, borda por dentro |
 
 ## 7. Módulos
@@ -319,12 +345,13 @@ A regra é uma só nos dois lados: `host/modules.ps1` (`Test-ModuleOn`) e `ui/sr
 | `uso` | `usage` | — | `Stop-UsageWatch`; a leitura do cache do Claude Code (`~/.claude.json`) e do histórico do Desktop sai cedo; manda `usage` vazio |
 | `fila` | `queue` | — | `Stop-QueueDispatch`; some a aba Fila e o chip |
 | `ia` | `chat` | `aiChat` | `Stop-ChatTurn -Reason module` (a resposta em andamento para e fica gravada como `cancelled`); as mensagens `chat*` são ignoradas; some a aba Chat |
+| `trabalho` | `work` | `work` | `Stop-Work` (para os timers, mata a árvore do adaptador rodando e esvazia a fila); as mensagens `work*` são ignoradas; manda `work` com `configured: false`; some a aba Trabalho |
 
 **Mensagens da interface de um módulo desligado são ignoradas** (`Test-ModuleBlocked`, lista fixa `$MODULE_MESSAGES` em `modules.ps1`; vale antes do `switch` de `Invoke-UiMessage`). Ficam de fora de propósito: `appIcons` (o dock também usa), `claudeHealth`/`claudeFix`/`vscodeTerminal` (a tela Claude corrige a integração mesmo com o módulo desligado), `permission`/`focus` (só chegam com pedido na tela) e `trayWatch`/`trayOpen`/`shellAck` (a bandeja e o ack são da capacidade, não de módulo).
 
 Ordem no host (importa): no `ready` a interface recebe `hello`, depois `winKeyState`/`Sync-WinKey` (com `$script:uiReady` já verdadeiro), os estados de sempre, **`capabilities` e só então `Sync-NotchModules -Force`**. No `Loaded` da janela: `Start-ClaudeWatchers`, os timers e, no fim, `$script:modulesReady = $true` e `Sync-NotchModules -Force`. Antes de `modulesReady` o Sync não faz nada (a carga acontece do jeito de sempre).
 
-Um host novo (Linux) implementa os mesmos 11 módulos com o que tiver (MPRIS no lugar de mídia, `.desktop` no lugar do Iniciar etc.); o que não tiver deve responder `false` na capacidade correspondente, não esconder o módulo por conta própria.
+Um host novo (Linux) implementa os mesmos 12 módulos com o que tiver (MPRIS no lugar de mídia, `.desktop` no lugar do Iniciar etc.); o que não tiver deve responder `false` na capacidade correspondente, não esconder o módulo por conta própria.
 
 ## 8. Host Linux (Electron, i3 em X11)
 
@@ -363,7 +390,7 @@ Sem compositor (picom desligado) a janela é **opaca**: sem transparência, o br
 
 ### 8.3 Capacidades e `placement`
 
-`capabilities` com `platform: "linux"`, `shell: "electron"`, `hostVersion` (o do `package.json` do host) e as chaves: verdadeiras `bluetooth` e `wifiJoin` (L2), `dock`, `appBar` e `gameMode` (L3), `gpu` (se `nvidia-smi` está no `PATH`) e `aiChat` (se o `claude` está no `PATH` ou em `~/.local/bin`; Q2); falsas `avell`, `fps`, `claudeDesktop`, `taskbar`, `startup`, `background`, `winKey`, `tray`, `docker`, `perMonitorDpi`. `claudeDesktop: false` só esconde o módulo do Claude Desktop (UI Automation); sessões que chegam pelo hook com `origem: desktop` aparecem normalmente.
+`capabilities` com `platform: "linux"`, `shell: "electron"`, `hostVersion` (o do `package.json` do host) e as chaves: verdadeiras `bluetooth` e `wifiJoin` (L2), `dock`, `appBar` e `gameMode` (L3), `gpu` (se `nvidia-smi` está no `PATH`) e `aiChat` (se o `claude` está no `PATH` ou em `~/.local/bin`; Q2); falsas `avell`, `fps`, `claudeDesktop`, `taskbar`, `startup`, `background`, `winKey`, `tray`, `docker`, `work` (módulo Trabalho, só Windows; N2a), `perMonitorDpi`. `claudeDesktop: false` só esconde o módulo do Claude Desktop (UI Automation); sessões que chegam pelo hook com `origem: desktop` aparecem normalmente.
 
 `placement` no formato que a interface lê (`Placement` em `ui/src/lib/settings.ts`), montado numa função só (`placementMessage` em `placement.js`) e mandado quando muda: `dx` (px de CSS), `floating`, `up`, `dragging`, `moved` (só no Modo Notch, com posição salva na tela atual), `layout` (`notch` ou `dock`, a verdade do host) e `edgeGap` (30 no Modo Notch, 6 no Modo Dock). Parado no centro do topo: `{ dx: 0, floating: false, up: false, dragging: false, moved: false, layout: 'notch', edgeGap: 30 }`.
 

@@ -281,3 +281,56 @@ export interface RawChatConversation {
 export interface RawChatCurrent {
   atual: string | null
 }
+
+// ---------- <dados>/trabalho/ (aba Trabalho; escritos pela pessoa, só nesta máquina; o host só lê e nunca grava aqui) ----------
+// trabalho/config.json: o que acompanhar. trabalho/adaptador.ps1: o script que fala com o serviço do trabalho (nome fixo).
+// O host roda: powershell -File adaptador.ps1 status <id> | marcar <id> <STATUS> (listar: reservado para a N2b) e lê um JSON no stdout.
+
+/** trabalho/config.json. Outras chaves são do adaptador (o host ignora) */
+export interface RawWorkConfig {
+  /** pasta com os repositórios (só as subpastas diretas); null ou ausente = só os fixados */
+  workspace?: string | null
+  /** regex da branch (até 200 caracteres; inválida = o padrão). O id é a branch inteira. Padrão: ^(feat|fix|hot)\d+$ */
+  padrao?: string
+  /** ids acompanhados mesmo fora do workspace (até 12) */
+  fixados?: string[]
+  /** ids que nunca aparecem (até 12) */
+  ocultos?: string[]
+  /** liga os botões de status (padrão false) */
+  podeMarcar?: boolean
+  /** segundos: andamento 15-300 (padrão 30), parado 60-3600 (padrão 300) */
+  intervalos?: { andamento?: number; parado?: number }
+}
+
+/** Um ticket na saída do adaptador */
+export interface RawWorkItem {
+  id: string
+  /** até 120 caracteres (N2b) */
+  titulo: string | null
+  /** ^[A-Z_]{1,32}$ ou null (na N2a vem null) */
+  status: string | null
+  /** outro valor = nenhum */
+  fase: 'andamento' | 'ok' | 'falha' | 'erro' | 'nenhum'
+  /** até 120 caracteres */
+  faseTexto: string
+  /** outro valor = nenhum */
+  container: 'no_ar' | 'fora' | 'fora_da_rede' | 'nenhum'
+  /** a fase não muda mais */
+  fim: boolean
+  /** até 4; http(s) absoluto, até 2048, sem usuário; rotulo até 24 */
+  links: { rotulo: string; url: string }[]
+  /** só marcar:EM_HOMOLOGACAO e marcar:CONCLUIDO */
+  acoes: string[]
+}
+
+/** Saída do adaptador (formato 1): um objeto JSON numa linha do stdout, em UTF-8, até 256 KB.
+ *  O host aceita BOM e linhas de ruído antes (usa a última linha que começa com "{"); o código de saída é ignorado */
+export interface RawWorkOutput {
+  formato: 1
+  atualizadoEm: string
+  erro: { codigo: 'NAO_EXISTE' | 'SEM_LOGIN' | 'SEM_REDE' | 'CONFLITO' | 'TEMPO' | 'ERRO'; mensagem: string; ajuda: string | null } | null
+  /** só em marcar */
+  resultado: { id: string; statusAnterior: string | null; status: string } | null
+  /** status: 1 item com o mesmo id */
+  itens: RawWorkItem[]
+}

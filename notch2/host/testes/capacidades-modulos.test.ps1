@@ -32,7 +32,7 @@ $batteryTimer = New-FakeTimer 'batteryTimer'; $batteryPoll = New-FakeTimer 'batt
 $script:stateWatch = New-Object psobject -Property @{ BeatOn = $true }
 foreach ($fn in 'Update-Claude', 'Start-DesktopQuestions', 'Stop-DesktopQuestions', 'Reset-MediaCache', 'Update-Media',
     'Start-AgendaFetch', 'Start-BatteryRead', 'Stop-BluetoothWatch', 'Stop-DockerWatch', 'Send-DockerInstalled', 'Start-AgentsWatch', 'Stop-AgentsWatch',
-    'Start-UsageWatch', 'Stop-UsageWatch', 'Start-QueueDispatch', 'Stop-QueueDispatch', 'Stop-ChatTurn') {
+    'Start-UsageWatch', 'Stop-UsageWatch', 'Start-QueueDispatch', 'Stop-QueueDispatch', 'Stop-ChatTurn', 'Start-WorkSchedule', 'Stop-Work', 'Send-Work') {
     Set-Item -Path "function:script:$fn" -Value ([scriptblock]::Create("`$script:calls.Add('$fn')"))
 }
 
@@ -46,7 +46,7 @@ foreach ($fn in 'Start-ClaudeWatchers', 'Stop-ClaudeWatchers') { Set-Item -Path 
 $allFalse = @{}
 foreach ($k in $CAPABILITY_DETECTORS.Keys) { $allFalse[$k] = { $false } }
 $caps = Get-HostCapabilities -Detectors $allFalse
-Check 'capacidades: as 17 chaves existem' $caps.Count 17
+Check 'capacidades: as 18 chaves existem' $caps.Count 18
 Check 'capacidades: winKey e tray têm detector' (@($caps.Keys | Where-Object { $_ -in 'winKey', 'tray' }).Count) 2
 Check 'capacidades: todas falsas com detectores falsos' (@($caps.Values | Where-Object { $_ }).Count) 0
 $mixed = $allFalse.Clone(); $mixed.avell = { $true }; $mixed.docker = { throw 'detector quebrado' }
@@ -104,8 +104,34 @@ foreach ($t in 'chat', 'chatSend', 'chatCancel', 'chatNew', 'chatOpen', 'chatDel
 $script:notchSettings.modulos.ia = $true
 Check 'config: modulos.ia <-> modules.chat' @((ConvertTo-UiModules ([ordered]@{ ia = $false })).chat, (ConvertFrom-UiModules @{ modules = @{ chat = $false } }).ia, (ConvertTo-ModuleSettings $null).ia) @($false, $false, $true)
 
+# ----- trabalho (módulo trabalho, capacidade work) -----
+Check 'módulo: trabalho está na lista de módulos e vira work na interface' @(($MODULE_KEYS -contains 'trabalho'), $MODULE_UI.trabalho, $MODULE_CAPABILITY.trabalho) @($true, 'work', 'work')
+$workTrue = $allFalse.Clone(); $workTrue.work = { $true }
+Check 'capacidades: work com detector falso' @((Get-HostCapabilities -Detectors $workTrue).work, (Get-HostCapabilities -Detectors $allFalse).work) @($true, $false)
+$savedData = $DATA
+$DATA = Join-Path ([IO.Path]::GetTempPath()) ('notch-caps-teste-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+[void][IO.Directory]::CreateDirectory((Join-Path $DATA 'trabalho'))
+Check 'Test-WorkConfigured: sem arquivos = falso' (Test-WorkConfigured) $false
+[IO.File]::WriteAllText((Join-Path $DATA 'trabalho\config.json'), '{}')
+Check 'Test-WorkConfigured: só o config = falso' (Test-WorkConfigured) $false
+[IO.File]::WriteAllText((Join-Path $DATA 'trabalho\adaptador.ps1'), '')
+Check 'Test-WorkConfigured: config e adaptador = verdadeiro' (Test-WorkConfigured) $true
+Remove-Item -Recurse -Force $DATA
+$DATA = $null
+Check 'Test-WorkConfigured: sem pasta de dados = falso' (Test-WorkConfigured) $false
+$DATA = $savedData
+$script:capsCache = @{ docker = $true; claudeDesktop = $true; aiChat = $true; work = $false }
+Check 'módulo: trabalho sem config na máquina = desligado' (Test-ModuleOn 'trabalho') $false
+Check 'mensagem: workMark bloqueada sem config' (Test-ModuleBlocked 'workMark') $true
+$script:capsCache.work = $true
+Check 'módulo: trabalho com config = ligado' (Test-ModuleOn 'trabalho') $true
+$script:notchSettings.modulos.trabalho = $false
+foreach ($t in 'workWatch', 'workRefresh', 'workOpen', 'workCopy', 'workMark') { Check "mensagem: $t ignorada com trabalho desligado" (Test-ModuleBlocked $t) $true }
+$script:notchSettings.modulos.trabalho = $true
+Check 'config: modulos.trabalho <-> modules.work' @((ConvertTo-UiModules ([ordered]@{ trabalho = $false })).work, (ConvertFrom-UiModules @{ modules = @{ work = $false } }).trabalho, (ConvertTo-ModuleSettings $null).trabalho) @($false, $false, $true)
+
 # ----- Sync-NotchModules -----
-$script:capsCache = @{ docker = $true; claudeDesktop = $true }
+$script:capsCache = @{ docker = $true; claudeDesktop = $true; work = $true }
 [void](Take-Calls)
 Sync-NotchModules
 Check 'sync: antes da janela carregar não faz nada' (Take-Calls) @()
@@ -121,6 +147,7 @@ $script:uiReady = $true
 Sync-NotchModules -Force
 $forced = Take-Calls
 Check 'sync -Force no ready: liga uso, agentes e desktop' (@($forced | Where-Object { $_ -in 'Start-UsageWatch', 'Start-AgentsWatch', 'Start-DesktopQuestions' }).Count) 3
+Check 'sync -Force no ready: trabalho liga a agenda e manda o estado' (@($forced | Where-Object { $_ -in 'Start-WorkSchedule', 'Send-Work' }).Count) 2
 
 $script:notchSettings.modulos.docker = $false
 Sync-NotchModules
@@ -142,10 +169,10 @@ Sync-NotchModules
 Check 'sync: ligar claude volta a ler sem mexer no claudeTimer' (Take-Calls) @('Start-ClaudeWatchers', 'Update-Claude')
 Check 'sync: ligar claude volta o batimento' $script:stateWatch.BeatOn $true
 
-foreach ($k in 'midia', 'agenda', 'apps', 'acessorios', 'agentes', 'uso', 'fila', 'desktop', 'ia') { $script:notchSettings.modulos[$k] = $false }
+foreach ($k in 'midia', 'agenda', 'apps', 'acessorios', 'agentes', 'uso', 'fila', 'desktop', 'ia', 'trabalho') { $script:notchSettings.modulos[$k] = $false }
 Sync-NotchModules
 $off = Take-Calls
-$wantedStops = 'mediaTimer.Stop', 'mediaSoon.Stop', 'agendaTimer.Stop', 'agendaPoll.Stop', 'appsTimer.Stop', 'batteryTimer.Stop', 'batteryPoll.Stop', 'Stop-BluetoothWatch', 'Stop-AgentsWatch', 'Stop-UsageWatch', 'Stop-QueueDispatch', 'Stop-DesktopQuestions', 'Stop-ChatTurn'
+$wantedStops = 'mediaTimer.Stop', 'mediaSoon.Stop', 'agendaTimer.Stop', 'agendaPoll.Stop', 'appsTimer.Stop', 'batteryTimer.Stop', 'batteryPoll.Stop', 'Stop-BluetoothWatch', 'Stop-AgentsWatch', 'Stop-UsageWatch', 'Stop-QueueDispatch', 'Stop-DesktopQuestions', 'Stop-ChatTurn', 'Stop-Work'
 foreach ($w in $wantedStops) { Check "sync: tudo desligado chama $w" ($off -contains $w) $true }
 Check 'sync: desligar não liga nada' (@($off | Where-Object { $_ -like '*Start*' }).Count) 0
 

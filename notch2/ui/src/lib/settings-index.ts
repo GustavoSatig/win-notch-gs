@@ -67,7 +67,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'neko.moods': { page: 'neko', label: 'Humores do Neko', keywords: 'focado curioso feliz bravo cansado sono gato mascote' },
   'neko.color': { page: 'neko', label: 'Cor do humor', keywords: 'neko gato paleta' },
   'neko.reset': { page: 'neko', label: 'Restaurar o Neko', keywords: 'padrao resetar tudo' },
-  'neko.species': { page: 'neko', label: 'Bicho do Neko', keywords: 'aparencia gato raposa urso panda robo pixel skin especie', soon: true },
+  'neko.species': { page: 'neko', label: 'Bicho do Neko', keywords: 'aparencia gato raposa urso panda robo pixel skin especie' },
   'neko.gestures': { page: 'neko', label: 'Gestos do Neko', keywords: 'aparencia animacao pulinho mexer movimento', soon: true },
   'neko.accessories': { page: 'neko', label: 'Enfeites do Neko', keywords: 'aparencia acessorios chapeu gorro bone coroa oculos escuros laco cachecol' },
 

@@ -2,6 +2,10 @@ import { createContext, useContext } from 'react'
 import type { Mood } from './moods'
 import { REFERENCE_ANCHORS, type NekoAccessory, type NekoSkin, type SkinFace } from './neko-skin'
 import { NEKO_SKIN } from './neko-skins/neko'
+import { RAPOSA_SKIN } from './neko-skins/raposa'
+import { PANDA_SKIN } from './neko-skins/panda'
+import { ROBO_SKIN } from './neko-skins/robo'
+import { NEKO_RETRO_SKIN } from './neko-skins/neko-retro'
 
 // Bichos embutidos do Neko e o contexto com o bicho e os enfeites escolhidos (components/neko-skin-provider.tsx dá o valor)
 
@@ -10,6 +14,10 @@ export const DEFAULT_SKIN_ID = 'neko'
 /** Um bicho por linha (cada um em lib/neko-skins/<id>.ts) */
 export const BUILTIN_SKINS: NekoSkin[] = [
   NEKO_SKIN,
+  RAPOSA_SKIN,
+  PANDA_SKIN,
+  ROBO_SKIN,
+  NEKO_RETRO_SKIN,
 ]
 
 /** Bicho pelo id: embutido primeiro, depois importado; desconhecido = Neko */

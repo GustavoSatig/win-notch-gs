@@ -152,7 +152,7 @@ test('enfeites escolhidos: catálogo, encaixe e o indicador vence', () => {
   const all = resolveAccessories({ head: 'gorro', face: 'escuros', neck: 'laco' }, list)
   assert.deepEqual(all.map((a) => a.id), ['gorro', 'escuros', 'laco'])
   assert.deepEqual(resolveAccessories({ head: 'laco', face: 'nada', neck: null }, list), []) // encaixe errado e id desconhecido
-  assert.deepEqual(resolveAccessories({ head: 'gorro', face: null, neck: null }), []) // catálogo da N1 vazio
+  assert.deepEqual(resolveAccessories({ head: 'gorro', face: null, neck: null }, []), []) // catálogo vazio
   assert.deepEqual(visibleAccessories(all, { glasses: true, headphones: false }).map((a) => a.id), ['gorro', 'laco'])
   assert.deepEqual(visibleAccessories(all, { glasses: false, headphones: true }).map((a) => a.id), ['escuros', 'laco'])
   assert.deepEqual(visibleAccessories(all, { glasses: true, headphones: true }).map((a) => a.id), ['laco'])

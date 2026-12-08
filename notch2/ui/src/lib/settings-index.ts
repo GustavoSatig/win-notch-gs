@@ -69,7 +69,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'neko.reset': { page: 'neko', label: 'Restaurar o Neko', keywords: 'padrao resetar tudo' },
   'neko.species': { page: 'neko', label: 'Bicho do Neko', keywords: 'aparencia gato raposa urso panda robo pixel skin especie', soon: true },
   'neko.gestures': { page: 'neko', label: 'Gestos do Neko', keywords: 'aparencia animacao pulinho mexer movimento', soon: true },
-  'neko.accessories': { page: 'neko', label: 'Enfeites do Neko', keywords: 'aparencia acessorios chapeu gorro bone coroa oculos escuros laco cachecol', soon: true },
+  'neko.accessories': { page: 'neko', label: 'Enfeites do Neko', keywords: 'aparencia acessorios chapeu gorro bone coroa oculos escuros laco cachecol' },
 
   'usage.statusLine': { page: 'usage', label: 'Status line do uso', keywords: 'instalar remover leitura claude code' },
   'usage.showClosed': { page: 'usage', label: 'Mostrar uso no notch fechado', keywords: 'barrinhas chip porcentagem' },

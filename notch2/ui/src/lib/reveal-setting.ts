@@ -1,7 +1,20 @@
 import type { SettingId } from './settings-pages'
 
+/** Evento da busca dos Ajustes (detail = id do ajuste), mandado antes de rolar até ele */
+export const REVEAL_EVENT = 'notch:reveal-setting'
+
+let lastReveal: { id: SettingId; at: number } | null = null
+
+/** Ajuste pedido pela busca há menos de 1 s (para a página que ainda está abrindo escolher a aba certa) */
+export function recentReveal(): SettingId | null {
+  return lastReveal && Date.now() - lastReveal.at < 1000 ? lastReveal.id : null
+}
+
 // Rola até o ajuste e acende a linha uma vez (600 ms, sem loop); tenta por alguns quadros porque a página acabou de abrir
 export function revealSetting(id: SettingId) {
+  // avisa a página antes de procurar: ajuste que fica em outra aba (ex.: Neko › Aparência) troca de aba
+  lastReveal = { id, at: Date.now() }
+  window.dispatchEvent(new CustomEvent<SettingId>(REVEAL_EVENT, { detail: id }))
   let tries = 0
   const go = () => {
     const el = document.querySelector<HTMLElement>(`[data-setting="${id}"]`)

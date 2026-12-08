@@ -20,6 +20,8 @@ interface MascotProps {
   animated?: boolean
   /** cópia esmaecida atrás do Neko (sessão em paralelo): sem brilho, sem piscar, sem sombra no chão */
   ghost?: boolean
+  /** sem enfeites: pendurado e sentado (a região da janela cortaria o que passa da caixa) */
+  bare?: boolean
 }
 
 // Piscada controlada por JS: só gera quadros durante os ~150 ms da piscada
@@ -45,7 +47,7 @@ function useBlink(enabled: boolean) {
 
 // Neko, o mascote do notch: o bicho escolhido (lib/neko-skins.ts) desenhado pelas formas dele, contorno e olhos na cor do humor
 // Animações em CSS (index.css): flutuar, varrer (focado), inclinar (curioso), pular (feliz), zzz (sono)
-export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, animated = true, ghost = false }: MascotProps) {
+export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, animated = true, ghost = false, bare = false }: MascotProps) {
   const blinking = useBlink(!ghost)
   const id = useId().replace(/:/g, '')
   const { color } = useMoodStyle(mood)
@@ -54,8 +56,8 @@ export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, anim
   const glow = `glow-${id}`
   const bodyFill = `url(#${bodyGradient})`
   const anchors = skin.anchors
-  // enfeites: nunca nas sombras; o indicador do mesmo lugar vence
-  const shown = ghost ? [] : visibleAccessories(accessories, look)
+  // enfeites: nunca nas sombras nem no pendurado/sentado; o indicador do mesmo lugar vence
+  const shown = ghost || bare ? [] : visibleAccessories(accessories, look)
 
   const motionClass = !animated || ghost
     ? ''
@@ -164,7 +166,7 @@ export function HangingMascot({ mood }: { mood: Mood }) {
       animate={{ y: 0, rotate: 0 }}
       transition={{ type: 'spring', stiffness: 240, damping: 8, mass: 0.6 }}
     >
-      <Mascot mood={mood} size={26} animated={false} className="-mt-[5px] block rotate-180" />
+      <Mascot mood={mood} size={26} animated={false} bare className="-mt-[5px] block rotate-180" />
     </motion.div>
   )
 }
@@ -180,7 +182,7 @@ export function SittingMascot({ mood }: { mood: Mood }) {
       animate={{ y: 0, scaleY: 1 }}
       transition={{ type: 'spring', stiffness: 260, damping: 10, mass: 0.6 }}
     >
-      <Mascot mood={mood} size={26} animated={false} className="block" />
+      <Mascot mood={mood} size={26} animated={false} bare className="block" />
     </motion.div>
   )
 }

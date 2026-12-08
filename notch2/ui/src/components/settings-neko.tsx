@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, RotateCcw, Sparkles } from 'lucide-react'
 import { Neko } from './neko'
 import { Switch } from './option-row'
@@ -8,6 +8,8 @@ import { MOODS, MOOD_ORDER, type Mood } from '../lib/moods'
 import { NO_LOOK } from '../lib/neko'
 import { DEFAULT_NEKO, NEKO_SWATCHES, resolveMoodStyle } from '../lib/neko-style'
 import type { NekoMoodSettings } from '../lib/settings'
+import type { SettingId } from '../lib/settings-pages'
+import { recentReveal, REVEAL_EVENT } from '../lib/reveal-setting'
 
 type GlowChoice = 'general' | 'on' | 'off'
 type NekoTab = 'moods' | 'look'
@@ -23,12 +25,24 @@ const GLOW_OPTIONS: { id: GlowChoice; label: string }[] = [
   { id: 'off', label: 'Desligado' },
 ]
 
+const LOOK_IDS: readonly SettingId[] = ['neko.species', 'neko.accessories', 'neko.gestures']
+const tabFor = (id: SettingId | null): NekoTab | null => (id === null ? null : LOOK_IDS.includes(id) ? 'look' : id.startsWith('neko.') ? 'moods' : null)
+
 const toChoice = (glow: boolean | null): GlowChoice => (glow === null ? 'general' : glow ? 'on' : 'off')
 const fromChoice = (choice: GlowChoice): boolean | null => (choice === 'general' ? null : choice === 'on')
 
 // Ajustes › Neko: abas Humores (brilho geral, faixa dos humores e editor do humor escolhido) e Aparência (bicho e enfeites)
 export function SettingsNeko({ settings, onChange }: SettingsPageProps) {
-  const [tab, setTab] = useState<NekoTab>('moods')
+  const [tab, setTab] = useState<NekoTab>(() => tabFor(recentReveal()) ?? 'moods')
+  // busca dos Ajustes com a página já aberta: bicho, enfeites e gestos ficam na aba Aparência
+  useEffect(() => {
+    const onReveal = (e: Event) => {
+      const next = tabFor((e as CustomEvent<SettingId>).detail)
+      if (next) setTab(next)
+    }
+    window.addEventListener(REVEAL_EVENT, onReveal)
+    return () => window.removeEventListener(REVEAL_EVENT, onReveal)
+  }, [])
   const [selected, setSelected] = useState<Mood>('working')
   const neko = settings.neko
   const current = neko.moods[selected]

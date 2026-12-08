@@ -46,6 +46,7 @@ import { useGameMode } from '../hooks/use-game'
 import { useFps, useGameSummary, useMiniSystem, useNotchSettings, usePlacement } from '../hooks/use-notch-settings'
 import { useFocusTimer } from '../hooks/use-focus'
 import { useQueue } from '../hooks/use-queue'
+import { useChat } from '../hooks/use-chat'
 import { useAgenda } from '../hooks/use-agenda'
 import { useApps } from '../hooks/use-apps'
 import { useAccessories } from '../hooks/use-accessories'
@@ -82,7 +83,7 @@ type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting'
 // Abas do painel aberto: Agora (Claude, mídia, relógio) | Chat (conversa com o contexto do dia) | Fila (prompts para depois) | Note (controles e sistema) | Apps (busca, fixados, janelas) | Agentes (subagentes; só com algum)
 type Tab = 'now' | 'chat' | 'queue' | 'device' | 'apps' | 'agents'
 // Módulo que liga cada aba (Agora e Note não dependem de módulo)
-const TAB_MODULE = { queue: 'queue', apps: 'apps', agents: 'agents' } as const
+const TAB_MODULE = { chat: 'chat', queue: 'queue', apps: 'apps', agents: 'agents' } as const
 const TABS: { id: Tab; label: string }[] = [
   { id: 'now', label: 'Agora' },
   { id: 'chat', label: 'Chat' },
@@ -365,8 +366,10 @@ export function Notch() {
   const closedW = Math.min(Math.max(CLOSED_MIN_W, pillW), docked ? DOCK_WINDOW_W : Infinity)
   // Aba Agentes só existe com algum subagente; se sumiram com ela aberta, volta para Agora
   const hasAgents = agentGroups.some((g) => g.agents.length > 0)
-  const tabs = TABS.filter((t) => (t.id !== 'agents' || hasAgents) && (t.id === 'now' || t.id === 'chat' || t.id === 'device' || active[TAB_MODULE[t.id]]))
+  const tabs = TABS.filter((t) => (t.id !== 'agents' || hasAgents) && (t.id === 'now' || t.id === 'device' || active[TAB_MODULE[t.id]]))
   const activeTab: Tab = tabs.some((t) => t.id === tab) ? tab : 'now'
+  // Chat: estado do host e resposta ao vivo; pede o estado quando a aba aparece (ponto na aba se a resposta chegou escondida)
+  const chat = useChat(open && activeTab === 'chat' && !settingsOpen && !noticesOpen, active.chat)
   // Altura do aviso de pergunta: a medida pelo próprio aviso (estimativa até medir), com teto
   const [questionMeasured, setQuestionMeasured] = useState(0)
   const questionH = asking ? Math.min(docked ? DOCK_QUESTION_MAX_H : QUESTION_MAX_H, questionMeasured || questionPeekHeight(asking)) : 0
@@ -905,6 +908,7 @@ export function Notch() {
                 >
                   {t.label}
                   {t.id === 'queue' && queue.length > 0 && <span className="ml-1 text-white/40 tabular-nums">{queue.length}</span>}
+                  {t.id === 'chat' && chat.unread && <span aria-label="resposta nova" className="ml-1 inline-block size-[6px] -translate-y-px rounded-full bg-sky-300" />}
                 </button>
               ))}
             </nav>
@@ -943,7 +947,7 @@ export function Notch() {
           ) : settingsOpen ? (
             <SettingsView key={settingsPage.key} settings={settings} onChange={saveSettings} initialPage={settingsPage.page} usage={usageState} onTyping={setTyping} />
           ) : activeTab === 'chat' ? (
-            <ChatTab agenda={agenda} between={agendaBetween} agendaOn={active.agenda} notices={notices} sessions={sessions} usage={active.usage ? claudeUsage(usageState.sources) : null} now={clock} onTyping={setTyping} />
+            <ChatTab agenda={agenda} between={agendaBetween} agendaOn={active.agenda} notices={notices} sessions={sessions} usage={active.usage ? claudeUsage(usageState.sources) : null} now={clock} onTyping={setTyping} chat={chat} />
           ) : activeTab === 'queue' ? (
             <QueueTab items={queue} targets={queueTargetList} actions={queueActions} project={latest.project} origin={latest.origin} autoSend={settings.autoQueue} onTyping={setTyping} />
           ) : activeTab === 'apps' ? (

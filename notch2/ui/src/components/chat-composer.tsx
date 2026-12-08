@@ -1,5 +1,5 @@
 import { useLayoutEffect, type RefObject } from 'react'
-import { ArrowUp } from 'lucide-react'
+import { ArrowUp, Square } from 'lucide-react'
 import { useTypingField } from '../hooks/use-typing-field'
 
 // Tamanhos do campo: 1 a 4 linhas; o contador aparece acima de COUNT_FROM e fica vermelho acima de CHAT_TEXT_MAX
@@ -12,17 +12,20 @@ export const CHAT_TEXT_MAX = 8000
 interface ChatComposerProps {
   value: string
   onChange: (text: string) => void
-  /** envio (undefined = desligado: o chat de verdade chega na próxima fase) */
+  /** envio (undefined = desligado) */
   onSend?: () => void
+  /** resposta rodando: o botão vira Parar e o Enter não envia */
+  running?: boolean
+  onStop?: () => void
   /** digitando: o notch não fecha quando o mouse sai */
   onTyping: (typing: boolean) => void
   inputRef: RefObject<HTMLTextAreaElement | null>
 }
 
 // Campo de digitar do chat: Enter envia, Shift+Enter quebra a linha; durante a composição (IME) o Enter não envia
-export function ChatComposer({ value, onChange, onSend, onTyping, inputRef }: ChatComposerProps) {
+export function ChatComposer({ value, onChange, onSend, running = false, onStop, onTyping, inputRef }: ChatComposerProps) {
   const typing = useTypingField(onTyping)
-  const canSend = Boolean(onSend) && value.trim().length > 0 && value.length <= CHAT_TEXT_MAX
+  const canSend = Boolean(onSend) && !running && value.trim().length > 0 && value.length <= CHAT_TEXT_MAX
 
   // Cresce com o texto até 4 linhas (depois rola)
   useLayoutEffect(() => {
@@ -62,16 +65,28 @@ export function ChatComposer({ value, onChange, onSend, onTyping, inputRef }: Ch
           style={{ lineHeight: `${LINE_H}px` }}
           className="notch-scroll min-w-0 flex-1 resize-none bg-transparent py-[6px] text-[12.5px] text-white/90 outline-none placeholder:text-white/30"
         />
-        <button
-          type="button"
-          onClick={send}
-          disabled={!canSend}
-          aria-label="Enviar"
-          title={onSend ? 'Enviar (Enter)' : 'O chat chega na próxima fase'}
-          className="mb-px grid size-7 shrink-0 place-items-center rounded-full bg-white/[0.14] text-white transition enabled:hover:bg-white/[0.24] disabled:cursor-default disabled:opacity-35"
-        >
-          <ArrowUp size={15} />
-        </button>
+        {running && onStop ? (
+          <button
+            type="button"
+            onClick={onStop}
+            aria-label="Parar"
+            title="Parar a resposta"
+            className="mb-px grid size-7 shrink-0 place-items-center rounded-full bg-white/[0.85] text-black transition hover:bg-white"
+          >
+            <Square size={10} fill="currentColor" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={send}
+            disabled={!canSend}
+            aria-label="Enviar"
+            title={onSend ? 'Enviar (Enter)' : 'Chat indisponível'}
+            className="mb-px grid size-7 shrink-0 place-items-center rounded-full bg-white/[0.14] text-white transition enabled:hover:bg-white/[0.24] disabled:cursor-default disabled:opacity-35"
+          >
+            <ArrowUp size={15} />
+          </button>
+        )}
       </div>
     </div>
   )

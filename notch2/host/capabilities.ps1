@@ -66,10 +66,11 @@ $CAPABILITY_DETECTORS = [ordered]@{
     perMonitorDpi = { [bool]$PER_MONITOR_DPI }
     winKey        = { [bool]('Notch2.WinKey.Hook' -as [type]) }
     tray          = { [bool]('Notch2.Tray.Registry' -as [type]) }
+    aiChat        = { [bool](Find-ClaudeCli) }   # claude.exe nativo achado (chat.ps1); sem rodar nada
 }
 
 # Módulo (chave em português do config) -> capacidade de que ele depende; módulo sem entrada não depende de nada (modules.ps1)
-$MODULE_CAPABILITY = @{ desktop = 'claudeDesktop'; docker = 'docker' }
+$MODULE_CAPABILITY = @{ desktop = 'claudeDesktop'; docker = 'docker'; ia = 'aiChat' }
 
 $script:capsCache = @{}   # nome -> resultado já detectado
 

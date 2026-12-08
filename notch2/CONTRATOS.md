@@ -120,6 +120,40 @@ Notação: **H->U** = host para interface; **U->H** = interface para host. "Sob 
 
 Marcador de teste: com `tecla-win-teste.ativo` na pasta de dados (seção 3) o gancho de teclado aceita teclas simuladas; nunca existe no uso normal. Nenhuma tecla digitada vai para log, arquivo ou interface.
 
+### 2.8 Chat de IA (aba Chat)
+
+O host roda o Claude Code (`claude -p`) uma vez por pergunta e repassa a resposta ao vivo. Windows: `host/chat.ps1`; Linux: `linux/chat.js` (mesmos argumentos, arquivos e mensagens). Tipos em `ui/src/lib/chat.ts` (`ChatState`) e `contracts/messages.ts`.
+
+| Tipo | Direção | Quando |
+| :--- | :--- | :--- |
+| `chat` | U->H | a aba Chat apareceu ou recarregou: pede o estado |
+| `chatState` | H->U | resposta ao `chat` e a cada mudança (turno começou ou acabou, nova, abriu, apagou, pedido recusado): `available`, `conversation` (`null` = conversa nova vazia), `list` (até 30, a mais nova primeiro), `running` (`{ turn, startedAt, lines }`: o turno até agora, para reabrir a aba no meio), `error` (`{ kind, at }`, pedido recusado antes de rodar) e `apiKeySource` |
+| `chatSend` | U->H | `{ text, context, contextHash, model }`. Recusa com `error.kind`: `busy` (já rodando), `empty`, `tooLong` (> 8000), `missing` (sem o `claude`), `failed` (modelo fora de `haiku`/`sonnet`/`opus`) |
+| `chatStream` | H->U | `{ turn, lines }`: linhas cruas do stream-json desde o último tique (50 ms); a interface monta o texto (`lib/chat-stream.ts`) |
+| `chatCancel` | U->H | Parar: encerra o processo (árvore inteira) e grava a resposta com `erro: cancelled` |
+| `chatNew` / `chatOpen` / `chatDelete` | U->H | `chatNew` sem campos; `chatOpen` e `chatDelete` com `{ id }` (uuid). Com resposta rodando, `chatNew` e `chatOpen` de outra conversa são recusados (`busy`) |
+| `chatCopy` | U->H | `{ id, index }`: o host copia o texto daquela mensagem para a área de transferência |
+
+Todas as `chat*` vindas da interface são do módulo `ia` (seção 7). **Host antigo:** sem `chatState` 2 s depois do `chat`, a aba mostra "Este notch ainda não tem o chat (atualize ou reinicie)".
+
+Argumentos (nunca levam texto do usuário; a pergunta vai pela entrada padrão, UTF-8 sem BOM):
+
+```
+-p --output-format stream-json --verbose --include-partial-messages
+--safe-mode --strict-mcp-config --disable-slash-commands
+--tools "" --permission-mode dontAsk --permission-prompts none
+--model <haiku|sonnet|opus> --effort <low (haiku, sonnet) | medium (opus)>
+--system-prompt "<texto fixo>"
+--session-id <uuid novo> (até a 1ª resposta certa) | --resume <uuid> (as seguintes)
+```
+
+- **Entrada padrão:** `(agora: ter 08/12/2026 14:05)`, depois o bloco `<contexto_do_notch>…</contexto_do_notch>` (só quando o `contextHash` difere do `contextoHash` da conversa) e o texto. Contexto até 6000 caracteres, texto até 8000; caracteres de controle saem (menos `\n` e `\t`) e as marcações `contexto_do_notch` escritas dentro do texto também. A interface tira a linha "Hoje: …" do contexto antes de mandar (a hora vai na linha `agora:`), então o hash só muda quando os dados do dia mudam.
+- **Ambiente do processo:** `NOTCH_CHAT=1` (o hook sai sem gravar nada, seção 3), sem `CLAUDECODE`, `CLAUDE_PROJECT_DIR` e `CLAUDE_CODE_*`; pasta de trabalho `chat/pasta` (vazia); prioridade abaixo do normal. `--safe-mode` desliga hooks, plugins, MCP e skills; `--tools ""` tira todas as ferramentas (o contexto traz texto de terceiros).
+- **Tempo:** sem linha nova por 90 s ou 240 s no total = `timeout` (`NOTCH_CHAT_IDLE_S` e `NOTCH_CHAT_MAX_S` mudam isso nos testes). Linha acima de 1 MB é descartada e registrada. Depois do `result`, o processo tem 5 s para sair.
+- **Erros** (`erro` da resposta): `login` (não logado, 401/403), `limit` (limite de uso, 429), `version` (opção desconhecida: `claude` antigo), `timeout`, `cancelled`, `failed` (o resto). O log registra só `Chat: ok|erro <tipo>, N s, modelo, tokens, código` e até 200 caracteres do stderr com chaves mascaradas; nunca o texto da pergunta ou da resposta.
+- **Transcrições do Claude Code:** o `--resume` precisa delas, então ficam em `~/.claude/projects/<pasta chat/pasta codificada>/`. "Apagar" no histórico apaga só o arquivo do notch; para apagar as transcrições: `claude purge "<pasta de dados>\chat\pasta"`.
+- Variáveis só de teste: `NOTCH_CHAT_EXE` e `NOTCH_CHAT_EXE_ARGS` (o `claude` falso de `host/testes/fakes/claude-falso.js`).
+
 ## 3. Arquivos
 
 Todos dentro da pasta de dados (seção 4). Formato exato em `ui/src/contracts/files.ts`. Os nomes dos campos são em português porque é o formato gravado em disco; a interface traduz.
@@ -150,10 +184,14 @@ Todos dentro da pasta de dados (seção 4). Formato exato em `ui/src/contracts/f
 | `modo-jogo.ativo` | vazio | host | hook, host | quando o Modo Jogo desliga |
 | `tecla-win-teste.ativo` | vazio | teste (nunca o uso normal) | host (gancho da tecla Win) | quando o teste acaba; com ele, o gancho aceita teclas simuladas |
 | `reabrir.pedido`, `fechado.pedido`, `vigia.desligado` | vazio | instalador, atalhos, vigia | host e vigia | consumidos por quem lê |
+| `chat/conversas/<uuid>.json` | `RawChatConversation` (`formato: 1`, `id`, `sessao` = id do Claude Code, `titulo`, `criada`, `atualizada`, `modelo`, `contextoHash`, `mensagens` com `papel` `voce`/`claude`, `texto`, `em`, `erro`, `tokens` `{ entrada, saida, cacheLida, cacheCriada }`, `duracaoMs`, `modelo`); até 200 mensagens e 1 MB; id só no formato uuid, arquivo ilegível vai para o log e é ignorado | host (chat, seção 2.8) | host | a pessoa apaga no histórico; passou de 30 conversas, a mais velha sai |
+| `chat/estado.json` | `RawChatCurrent` `{ atual: uuid \| null }` (conversa aberta) | host | host (reinício) | nunca |
+| `chat/pasta/` | pasta vazia: pasta de trabalho do `claude -p` (as transcrições dele ficam em `~/.claude/projects/`, seção 2.8) | host | Claude Code | nunca |
 | `hook.log`, `notch2.log`, `statusline.log` | texto | hook, host, status line | pessoas | recomeçam quando passam de ~100 KB (hook) |
 
 Regras para quem produz esses arquivos (o hook roda em toda sessão do Claude Code):
 - Nunca escrever no stdout, a não ser a decisão que o Claude Code espera (PermissionRequest e Stop).
+- Com `NOTCH_CHAT=1` (o chat do notch, seção 2.8) o hook sai na hora sem gravar nem escrever nada: a conversa do chat não é sessão do notch.
 - Gravar JSON inteiro de uma vez (arquivo temporário + renomear, ou escrita única) e tolerar leitura de arquivo incompleto do outro lado.
 - Erro nunca derruba a sessão: qualquer falha é engolida.
 
@@ -191,7 +229,7 @@ O `config.json` guarda em português (seção `notch`); a interface fala inglês
 | `abrirPainel` | `openPanel` | `passar` ↔ `hover`, `clicar` ↔ `click` |
 | `dock` `{ abertos, reservar, reservarNeko, status, data, esconderBarra }` | `dock` `{ openApps, reserve, reserveNeko, status, date }` | booleanos, padrão ligado menos `reservarNeko` (desligado). `reservar` vale no Dock · Completo e `reservarNeko` no Dock · Neko (desligado = o dock fica por cima dos apps). `esconderBarra` vai para a interface em `hideTaskbar.dock` |
 | `teclaWin` `{ ligado, pesquisar, avisos, controles, bandeja, pausarAnticheat }` | `winKey` `{ enabled, search, notices, quick, tray, pauseAnticheat }` | booleanos; padrão: tecla desligada e os atalhos ligados |
-| `modulos` | `modules` | 10 chaves: `claude`, `desktop` ↔ `claudeDesktop`, `midia` ↔ `media`, `agenda`, `apps`, `acessorios` ↔ `accessories`, `docker`, `agentes` ↔ `agents`, `uso` ↔ `usage`, `fila` ↔ `queue`; padrão ligado (o efeito de desligar está na seção 7) |
+| `modulos` | `modules` | 11 chaves: `claude`, `desktop` ↔ `claudeDesktop`, `midia` ↔ `media`, `agenda`, `apps`, `acessorios` ↔ `accessories`, `docker`, `agentes` ↔ `agents`, `uso` ↔ `usage`, `fila` ↔ `queue`, `ia` ↔ `chat`; padrão ligado (o efeito de desligar está na seção 7) |
 | `posicao`, `telas`, `tela` | (mensagem `placement`) | só o host grava; posição em fração da tela (0 a 1). `posicao`/`telas` só valem no Modo Notch (o Dock vai sempre para o centro da base); `tela` vale nos dois |
 | `estilo` `{ dockIgual, notch, dock, limiteNaBorda }`; cada lado `{ fundo: { cor, topo, humor }, borda: { ligada, cor, largura }, brilho: { ligado, cor, forca } }` | `style` `{ dockSameAsNotch, notch, dock, limitOnEdge }`; cada lado `{ background: { color, top, moodTint }, border: { on, color, width }, glow: { on, color, strength } }` | cores `#RRGGBB`; `fundo.topo` `null` = fundo sólido; `borda.cor` também `humor` ↔ `mood` e `neutra` ↔ `neutral`; `brilho.cor` também `humor` ↔ `mood`; `largura` 1 ou 2; `forca` `suave` ↔ `soft`, `medio` ↔ `medium`, `forte` ↔ `strong`; `dockIgual` padrão `true`; `limiteNaBorda` (padrão `true`): a linha de baixo da faixa fechada e da base do dock mostra o limite do Claude (janela de 5 h; sem ela, a da semana). Padrão: `#191923`/`#060609` com tom do humor, borda e brilho médio do humor (o visual de antes). Sem `estilo` (config antiga): Padrão nos dois lados com `brilho.ligado = neko.brilho`; o `neko.brilho` fica guardado e não é mais desenhado. Interface sem `style` no `notchConfigSave`: o host mantém o estilo salvo |
 
@@ -259,6 +297,7 @@ Regras de qualquer host:
 | `perMonitorDpi` | processo "Per-Monitor V2" | reservada (informativa) |
 | `winKey` | tipo `Notch2.WinKey.Hook` carregado | some a página Ajustes › Teclado (e as linhas dela na busca) |
 | `tray` | tipo `Notch2.Tray.Registry` carregado | some a aba "Bandeja" em Apps, o botão "^" do dock e o Win+B em Ajustes › Teclado |
+| `aiChat` | `Find-ClaudeCli` acha o `claude.exe` (`~\.local\bin`, `%LOCALAPPDATA%\Microsoft\WinGet\Links` ou `PATH`; sem processo externo) | o módulo Chat de IA fica "Indisponível" e some a aba Chat |
 | `transparency` | o Windows não manda (= `true`); o host Linux manda `false` sem compositor | variante sólida (`data-solid`): sem brilho e sem as curvas do topo, borda por dentro |
 
 ## 7. Módulos
@@ -279,12 +318,13 @@ A regra é uma só nos dois lados: `host/modules.ps1` (`Test-ModuleOn`) e `ui/sr
 | `agentes` | `agents` | — | `Stop-AgentsWatch`; manda `agents` vazio |
 | `uso` | `usage` | — | `Stop-UsageWatch`; a leitura do cache do Claude Code (`~/.claude.json`) e do histórico do Desktop sai cedo; manda `usage` vazio |
 | `fila` | `queue` | — | `Stop-QueueDispatch`; some a aba Fila e o chip |
+| `ia` | `chat` | `aiChat` | `Stop-ChatTurn -Reason module` (a resposta em andamento para e fica gravada como `cancelled`); as mensagens `chat*` são ignoradas; some a aba Chat |
 
 **Mensagens da interface de um módulo desligado são ignoradas** (`Test-ModuleBlocked`, lista fixa `$MODULE_MESSAGES` em `modules.ps1`; vale antes do `switch` de `Invoke-UiMessage`). Ficam de fora de propósito: `appIcons` (o dock também usa), `claudeHealth`/`claudeFix`/`vscodeTerminal` (a tela Claude corrige a integração mesmo com o módulo desligado), `permission`/`focus` (só chegam com pedido na tela) e `trayWatch`/`trayOpen`/`shellAck` (a bandeja e o ack são da capacidade, não de módulo).
 
 Ordem no host (importa): no `ready` a interface recebe `hello`, depois `winKeyState`/`Sync-WinKey` (com `$script:uiReady` já verdadeiro), os estados de sempre, **`capabilities` e só então `Sync-NotchModules -Force`**. No `Loaded` da janela: `Start-ClaudeWatchers`, os timers e, no fim, `$script:modulesReady = $true` e `Sync-NotchModules -Force`. Antes de `modulesReady` o Sync não faz nada (a carga acontece do jeito de sempre).
 
-Um host novo (Linux) implementa os mesmos 10 módulos com o que tiver (MPRIS no lugar de mídia, `.desktop` no lugar do Iniciar etc.); o que não tiver deve responder `false` na capacidade correspondente, não esconder o módulo por conta própria.
+Um host novo (Linux) implementa os mesmos 11 módulos com o que tiver (MPRIS no lugar de mídia, `.desktop` no lugar do Iniciar etc.); o que não tiver deve responder `false` na capacidade correspondente, não esconder o módulo por conta própria.
 
 ## 8. Host Linux (Electron, i3 em X11)
 
@@ -323,7 +363,7 @@ Sem compositor (picom desligado) a janela é **opaca**: sem transparência, o br
 
 ### 8.3 Capacidades e `placement`
 
-`capabilities` com `platform: "linux"`, `shell: "electron"`, `hostVersion` (o do `package.json` do host) e as chaves: verdadeiras `bluetooth` e `wifiJoin` (L2), `dock`, `appBar` e `gameMode` (L3) e `gpu` (se `nvidia-smi` está no `PATH`); falsas `avell`, `fps`, `claudeDesktop`, `taskbar`, `startup`, `background`, `winKey`, `tray`, `docker`, `perMonitorDpi`. `claudeDesktop: false` só esconde o módulo do Claude Desktop (UI Automation); sessões que chegam pelo hook com `origem: desktop` aparecem normalmente.
+`capabilities` com `platform: "linux"`, `shell: "electron"`, `hostVersion` (o do `package.json` do host) e as chaves: verdadeiras `bluetooth` e `wifiJoin` (L2), `dock`, `appBar` e `gameMode` (L3), `gpu` (se `nvidia-smi` está no `PATH`) e `aiChat` (se o `claude` está no `PATH` ou em `~/.local/bin`; Q2); falsas `avell`, `fps`, `claudeDesktop`, `taskbar`, `startup`, `background`, `winKey`, `tray`, `docker`, `perMonitorDpi`. `claudeDesktop: false` só esconde o módulo do Claude Desktop (UI Automation); sessões que chegam pelo hook com `origem: desktop` aparecem normalmente.
 
 `placement` no formato que a interface lê (`Placement` em `ui/src/lib/settings.ts`), montado numa função só (`placementMessage` em `placement.js`) e mandado quando muda: `dx` (px de CSS), `floating`, `up`, `dragging`, `moved` (só no Modo Notch, com posição salva na tela atual), `layout` (`notch` ou `dock`, a verdade do host) e `edgeGap` (30 no Modo Notch, 6 no Modo Dock). Parado no centro do topo: `{ dx: 0, floating: false, up: false, dragging: false, moved: false, layout: 'notch', edgeGap: 30 }`.
 
@@ -366,6 +406,7 @@ Mesmos formatos de mensagem do Windows (`ui/src/lib/media.ts`, `device.ts`, `sou
 | Atalhos (`launch`) | lista fixa por WM em `launch.js` (Configurações, monitor do sistema, print, bloquear; Wi-Fi e Bluetooth abrem `nm-connection-editor`/`blueman-manager`). Programa ausente só gera log | no clique |
 | Fila (`queue`) | `fila.json` e o protocolo `.proximo`/`.perguntando`/`.enviado` da seção 3, portado de `queue-dispatch.ps1`; `.proximo` gravado sem sobrescrever um existente; `.perguntando` parado há 150 s é apagado | `fs.watch` na pasta `claude/` (sessões e `.enviado`); o `fila.json` só o host grava |
 | Uso (`usage`) | `~/.claude.json` › `cachedUsageUtilization` (varredura do texto, só essa chave; nunca o resto do arquivo) junto com o `uso/claude.json` mais novo; `usageInstall` roda `notch/claude/instalar-statusline.js` com o Node do `PATH` (senão o do Electron) | `fs.watch` (1 s de espera) |
+| Chat de IA (`chat`, `chatSend`, `chatStream`, `chatCancel`, `chatNew`, `chatOpen`, `chatDelete`, `chatCopy`, `chatState`) | `linux/chat.js`: os mesmos argumentos, arquivos e regras da seção 2.8; `spawn` com `detached` (grupo próprio) + `readline`; Parar = `SIGTERM` no grupo e `SIGKILL` 3 s depois; copiar pelo `clipboard` do Electron. Módulo `chat` desligado ou fechar o host encerram o turno | só durante a resposta: as linhas juntadas a cada 50 ms |
 | Agentes (`agents`) | `agentes/<sessao>/*.json` do hook (12 sessões, 40 agentes cada, 64 KB por arquivo; limpa os de mais de 6 h) | `fs.watch` recursivo (400 ms de espera) |
 
 `controls` no Linux manda `gameMode: { on, busy: false }` (`on` = existe `modo-jogo.ativo`, L3), `avell: null`, `powerMode: null` e `keyboard: null`.

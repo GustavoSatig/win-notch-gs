@@ -856,6 +856,8 @@ function processar(dados) {
 let entrada = '';
 process.stdin.on('data', (parte) => (entrada += parte));
 process.stdin.on('end', () => {
+  // Chat do notch (claude -p com NOTCH_CHAT=1): não é sessão do notch; descarta a entrada sem gravar nem escrever nada
+  if (process.env.NOTCH_CHAT === '1') return;
   let dados = {};
   try { dados = JSON.parse(entrada || '{}'); } catch { /* entrada inválida */ }
   try { processar(dados); } catch { /* nunca atrapalha o Claude Code */ }

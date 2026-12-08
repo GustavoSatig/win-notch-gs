@@ -146,8 +146,8 @@ function ConvertTo-UiNeko($neko) {
 $DOCK_FLAGS = 'abertos', 'reservar', 'reservarNeko', 'status', 'data'   # chaves liga/desliga do dock (pt) que a interface vê dentro de dock
 $DOCK_DEFAULTS = @{ abertos = $true; reservar = $true; reservarNeko = $false; status = $true; data = $true; esconderBarra = $true }
 $DOCK_FLAG_UI = @{ abertos = 'openApps'; reservar = 'reserve'; reservarNeko = 'reserveNeko'; status = 'status'; data = 'date' }
-$MODULE_KEYS = 'claude', 'desktop', 'midia', 'agenda', 'apps', 'acessorios', 'docker', 'agentes', 'uso', 'fila'   # módulos (pt)
-$MODULE_UI = @{ claude = 'claude'; desktop = 'claudeDesktop'; midia = 'media'; agenda = 'agenda'; apps = 'apps'; acessorios = 'accessories'; docker = 'docker'; agentes = 'agents'; uso = 'usage'; fila = 'queue' }
+$MODULE_KEYS = 'claude', 'desktop', 'midia', 'agenda', 'apps', 'acessorios', 'docker', 'agentes', 'uso', 'fila', 'ia'   # módulos (pt)
+$MODULE_UI = @{ claude = 'claude'; desktop = 'claudeDesktop'; midia = 'media'; agenda = 'agenda'; apps = 'apps'; acessorios = 'accessories'; docker = 'docker'; agentes = 'agents'; uso = 'usage'; fila = 'queue'; ia = 'chat' }
 
 # abrirPainel: 'passar' (ao parar o mouse) ou 'clicar'; qualquer outra coisa = passar
 function ConvertTo-OpenPanel($value) {

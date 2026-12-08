@@ -164,6 +164,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'usage.ps1')    # uso da IA e status line do Claude Code
 . (Join-Path $PSScriptRoot 'neko-skins.ps1')   # bichos e enfeites do Neko importados da pasta neko\
 . (Join-Path $PSScriptRoot 'agents.ps1')   # subagentes do Claude Code
+. (Join-Path $PSScriptRoot 'chat.ps1')     # aba Chat: claude -p sem ferramentas, resposta ao vivo e histórico
 . (Join-Path $PSScriptRoot 'winkey.ps1')   # tecla Win: captura e atalhos que abrem partes do notch
 . (Join-Path $PSScriptRoot 'tray.ps1')     # bandeja do Windows: ícones e ações (Apps › Segundo plano)
 . (Join-Path $PSScriptRoot 'integration.ps1')   # saúde da integração com o Claude Code (hooks, status line, terminal do VS Code)
@@ -181,6 +182,7 @@ function Update-ScreenState {
 #                                usageStatus | usageInstall | dockerProject | nekoSkins | nekoSkinsFolder
 #                                claudeHealth | claudeFix | vscodeTerminal | dockWatch | dockClick | dockLaunch | dockWindow | dockPin
 #                                wifiScan | wifiJoin | wifiForget | maintenance | shellAck | trayWatch | trayOpen
+#                                chat | chatSend | chatCancel | chatNew | chatOpen | chatDelete | chatCopy
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     if (Test-ModuleBlocked ([string]$msg.type)) { return }   # módulo desligado nos Ajustes (modules.ps1)
@@ -219,6 +221,7 @@ function Invoke-UiMessage($json) {
         'maintenance' { Invoke-MaintenanceAction $msg }
         'shellAck'    { Receive-ShellAck ([string]$msg.part) }
         { $_ -in 'trayWatch', 'trayOpen' } { Invoke-TrayAction $msg }
+        { $_ -in 'chat', 'chatSend', 'chatCancel', 'chatNew', 'chatOpen', 'chatDelete', 'chatCopy' } { Invoke-ChatAction $msg }
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
         'gameConfig'  { Send-GameConfig }
         'gameConfigSave' { Save-GameConfig $msg; Send-GameConfig }
@@ -296,6 +299,7 @@ $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
     $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-TrayWatch
+    $chatPoll.Stop(); Stop-ChatTurn -Reason closed   # chat: o claude -p em andamento é encerrado (a pergunta fica com "cancelada")
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch, $script:reopenWatch) { if ($w) { try { $w.Dispose() } catch {} } }
     Stop-QueueDispatch

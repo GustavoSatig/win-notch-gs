@@ -3,11 +3,12 @@
 const path = require('node:path')
 // O que este host sabe fazer. Chave ausente vale "sim" para a interface, então tudo que o Linux não faz vai como false.
 // L2: bluetooth (BlueZ) e wifiJoin (NetworkManager). L3: dock (Modo Dock), appBar (reservar espaço na base) e gameMode (só o arquivo).
+// Q2: aiChat (claude no PATH ou em ~/.local/bin; chat.js).
 
 /**
- * @param {{ version: string, hasNvidiaSmi: boolean }} options
+ * @param {{ version: string, hasNvidiaSmi: boolean, hasClaude?: boolean }} options
  */
-function buildCapabilities({ version, hasNvidiaSmi }) {
+function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false }) {
   return {
     type: 'capabilities',
     platform: 'linux',
@@ -30,6 +31,7 @@ function buildCapabilities({ version, hasNvidiaSmi }) {
       dock: true,
       gameMode: true,
       gpu: hasNvidiaSmi,
+      aiChat: hasClaude,
     },
   }
 }

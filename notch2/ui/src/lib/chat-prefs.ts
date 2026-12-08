@@ -1,9 +1,11 @@
-// Preferências da aba Chat (fontes que vão junto), guardadas no localStorage do WebView2 (fora do config.json de propósito).
+// Preferências da aba Chat (fontes que vão junto e modelo), guardadas no localStorage do WebView2 (fora do config.json de propósito).
 // O rascunho do campo fica só na memória: sobrevive à troca de aba, não ao notch reiniciar.
 import type { DayContextSources } from './day-context'
+import { DEFAULT_CHAT_MODEL, isChatModel, type ChatModel } from './chat'
 
 export interface ChatPrefs {
   sources: DayContextSources
+  model: ChatModel
 }
 
 const KEY = 'notch.chat.prefs'
@@ -18,10 +20,11 @@ function load(): ChatPrefs {
       const value = (saved as Partial<DayContextSources>)[id]
       if (typeof value === 'boolean') sources[id] = value
     }
-    // guarda o resto do objeto (a Q2 põe o modelo aqui)
-    return { ...(raw ?? {}), sources }
+    const savedModel = raw?.model
+    const model = isChatModel(savedModel) ? savedModel : DEFAULT_CHAT_MODEL
+    return { ...(raw ?? {}), sources, model }
   } catch {
-    return { sources: { ...DEFAULT_SOURCES } }
+    return { sources: { ...DEFAULT_SOURCES }, model: DEFAULT_CHAT_MODEL }
   }
 }
 
@@ -41,6 +44,12 @@ function commit() {
 /** Liga ou desliga uma fonte do contexto do dia */
 export function setChatSource(id: keyof DayContextSources, on: boolean) {
   prefs = { ...prefs, sources: { ...prefs.sources, [id]: on } }
+  commit()
+}
+
+/** Modelo das próximas perguntas (Rápido, Equilibrado, Forte) */
+export function setChatModel(model: ChatModel) {
+  prefs = { ...prefs, model }
   commit()
 }
 

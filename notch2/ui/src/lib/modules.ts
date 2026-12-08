@@ -1,4 +1,4 @@
-import { Bot, CalendarDays, Container, Gauge, LayoutGrid, ListOrdered, Monitor, Music, BatteryCharging, Workflow, type LucideIcon } from 'lucide-react'
+import { Bot, CalendarDays, Container, Gauge, LayoutGrid, ListOrdered, MessagesSquare, Monitor, Music, BatteryCharging, Workflow, type LucideIcon } from 'lucide-react'
 import { can, type Capabilities, type Capability } from './capabilities'
 import type { ModuleId, ModuleSettings } from './settings'
 
@@ -94,6 +94,15 @@ export const MODULES: ModuleInfo[] = [
     detail: 'Aba Fila e próximo prompt ao terminar',
     off: 'Desligado: some a aba Fila e o contador do notch fechado; o notch não oferece mais o próximo prompt quando o Claude termina (os itens ficam guardados).',
   },
+  {
+    id: 'chat',
+    label: 'Chat de IA',
+    icon: MessagesSquare,
+    detail: 'Aba Chat: conversa com o Claude, com o contexto do dia',
+    off: 'Desligado: some a aba Chat e a resposta em andamento para; as conversas ficam guardadas.',
+    capability: 'aiChat',
+    missing: 'Claude Code (claude.exe) não encontrado',
+  },
 ]
 
 export type ActiveModules = Record<ModuleId, boolean>
@@ -110,6 +119,7 @@ export const ALL_MODULES_ON: ActiveModules = {
   agents: true,
   usage: true,
   queue: true,
+  chat: true,
 }
 
 /** O módulo existe nesta máquina? (a capacidade de que depende está disponível) */

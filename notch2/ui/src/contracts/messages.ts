@@ -25,6 +25,7 @@ import type { AboutInfo, MaintenanceAction } from '../lib/about'
 import type { ShellPart } from '../lib/shell'
 import type { TrayItem } from '../lib/tray'
 import type { WinKeyReason, WinKeyState } from '../lib/winkey'
+import type { ChatModel, ChatState } from '../lib/chat'
 
 // Como as mensagens viajam (WebView2 hoje): lib/transport.ts
 
@@ -77,6 +78,8 @@ export type HostMessage =
   | { type: 'shellOpen'; part: ShellPart }
   | { type: 'winKeyState'; state: WinKeyState; reason: WinKeyReason | null }
   | { type: 'tray'; items: TrayItem[] }
+  | ({ type: 'chatState' } & ChatState)
+  | { type: 'chatStream'; turn: string; lines: string[] }
 
 export type UiMessage =
   | { type: 'ready' }
@@ -170,4 +173,11 @@ export type UiMessage =
   | { type: 'shellAck'; part: ShellPart }
   | { type: 'trayWatch'; on: boolean }
   | { type: 'trayOpen'; id: string }
+  | { type: 'chat' }
+  | { type: 'chatSend'; text: string; context: string; contextHash: string | null; model: ChatModel }
+  | { type: 'chatCancel' }
+  | { type: 'chatNew' }
+  | { type: 'chatOpen'; id: string }
+  | { type: 'chatDelete'; id: string }
+  | { type: 'chatCopy'; id: string; index: number }
   | { type: 'quit' }

@@ -35,6 +35,7 @@ const { createDevice } = require('./device')
 const { createQueue } = require('./queue')
 const { createUsage } = require('./usage')
 const { createAgents } = require('./agents')
+const { createChat, findClaudeCli } = require('./chat')
 const { createNekoSkins } = require('./neko-skins')
 const { createGame } = require('./game')
 const { createApps } = require('./apps')
@@ -66,6 +67,7 @@ const MODULE_MESSAGES = {
   queue: 'queue', queueAdd: 'queue', queuePaste: 'queue', queueTarget: 'queue', queueRemove: 'queue', queueUp: 'queue', queueUse: 'queue',
   usageStatus: 'usage', usageInstall: 'usage',
   appsWatch: 'apps', appLaunch: 'apps', windowFocus: 'apps', appPin: 'apps',
+  chat: 'chat', chatSend: 'chat', chatCancel: 'chat', chatNew: 'chat', chatOpen: 'chat', chatDelete: 'chat', chatCopy: 'chat',
 }
 const ACCESSORIES_MS = 2 * 60 * 1000 // bateria dos acessórios (aviso de bateria fraca no notch fechado)
 const DISPLAY_MS = 300 // telas mudaram: espera a rajada de avisos acabar
@@ -140,6 +142,7 @@ function main() {
   const usage = createUsage({ paths, send, log, root: ROOT, nodeExe })
   const nekoSkins = createNekoSkins({ paths, send, log, openPath: (p) => shell.openPath(p) })
   const agents = createAgents({ paths, send, log })
+  const chat = createChat({ paths, send, log, options: { copy: (t) => clipboard.writeText(t) } })
   /** @type {NodeJS.Timeout | null} */
   let accessoriesTimer = null
   /** @type {Record<string, boolean>} último estado aplicado de cada módulo */
@@ -234,13 +237,16 @@ function main() {
       case 'queue':
         if (on) { queue.start(); queue.sendQueue() } else queue.stop()
         break
+      case 'chat':
+        if (!on) chat.stop('module') // a interface esconde a aba; a resposta em andamento para
+        break
     }
   }
 
   /** Põe cada módulo no estado dos Ajustes; só mexe no que mudou (force: a interface recarregou e precisa de tudo de novo) @param {boolean} [force] */
   function syncModules(force = false) {
     if (!uiReady) return
-    for (const id of ['media', 'accessories', 'agents', 'usage', 'queue']) {
+    for (const id of ['media', 'accessories', 'agents', 'usage', 'queue', 'chat']) {
       const on = moduleOn(id) && (id !== 'queue' || moduleOn('claude'))
       if (!force && applied[id] === on) continue
       applied[id] = on
@@ -291,7 +297,7 @@ function main() {
       case 'ready':
         uiReady = true
         send({ type: 'hello', version: VERSION, webview: process.versions.chrome, dpi: screen.getPrimaryDisplay().scaleFactor })
-        send(buildCapabilities({ version: VERSION, hasNvidiaSmi: findOnPath('nvidia-smi', process.env.PATH, fs.existsSync) }))
+        send(buildCapabilities({ version: VERSION, hasNvidiaSmi: findOnPath('nvidia-smi', process.env.PATH, fs.existsSync), hasClaude: Boolean(findClaudeCli()) }))
         sendNotchSettings()
         if (placement) placement.resend()
         if (dock) dock.reset()
@@ -332,6 +338,10 @@ function main() {
         await queue.handle(msg)
         break
       case 'usageStatus': case 'usageInstall': usage.handle(msg); break
+      // Chat de IA (claude -p)
+      case 'chat': case 'chatSend': case 'chatCancel': case 'chatNew': case 'chatOpen': case 'chatDelete': case 'chatCopy':
+        await chat.handle(msg)
+        break
       case 'nekoSkins': case 'nekoSkinsFolder': nekoSkins.handle(msg); break
       case 'keyboard': if (notch) await notch.setKeyboard(Boolean(msg.on)); break
       // L3: lugar, telas, dock, aba Apps, Modo Jogo
@@ -515,6 +525,7 @@ function main() {
     released = true
     quitting = true
     claude.stop()
+    chat.stop('closed') // o claude -p em andamento é encerrado (a pergunta fica com "cancelada")
     if (displayTimer) clearTimeout(displayTimer)
     if (reservePlaceTimer) clearTimeout(reservePlaceTimer)
     for (const stop of [() => placement && placement.stop(), () => dock && dock.stop(), () => fullscreen && fullscreen.stop(), () => game.stop(), () => media.stop(), () => device.stop(), () => audio.stop(), () => network.stop(), () => bluetooth.stop(), () => queue.stop(), () => usage.stop(), () => agents.stop(), () => nekoSkins.stop()]) {

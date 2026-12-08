@@ -235,3 +235,49 @@ export type MarkerFile =
   | 'fechado.pedido' // o notch foi fechado de propósito (o vigia não reabre)
   | 'vigia.desligado' // o vigia foi desligado nos Ajustes
   | 'tecla-win-teste.ativo' // só em teste: ao ligar o gancho da tecla Win, o host aceita teclas simuladas (nunca existe no uso normal)
+
+// ---------- <dados>/chat/ (aba Chat; só o host lê e grava; a interface recebe em inglês pelo chatState) ----------
+// chat/conversas/<uuid>.json: uma conversa (até 30; a mais velha sai). chat/estado.json: qual está aberta. chat/pasta/: pasta de trabalho do claude -p, vazia.
+
+/** Tokens de uma resposta (usage da API) */
+export interface RawChatTokens {
+  entrada: number
+  saida: number
+  cacheLida: number
+  cacheCriada: number
+}
+
+/** Uma mensagem: papel voce (pergunta) ou claude (resposta; com erro, texto vazio) */
+export interface RawChatMessage {
+  papel: 'voce' | 'claude'
+  texto: string
+  /** ISO */
+  em: string
+  /** busy | empty | tooLong | missing | login | limit | timeout | cancelled | failed | version; null = deu certo */
+  erro: string | null
+  tokens: RawChatTokens | null
+  duracaoMs: number | null
+  /** modelo que respondeu (do init do claude -p) */
+  modelo: string | null
+}
+
+/** chat/conversas/<uuid>.json (até 200 mensagens e 1 MB: as mais velhas saem) */
+export interface RawChatConversation {
+  formato: 1
+  id: string
+  /** sessão do Claude Code (--session-id na 1ª pergunta, --resume nas seguintes) */
+  sessao: string
+  /** até 60 letras da 1ª pergunta */
+  titulo: string
+  criada: string
+  atualizada: string
+  modelo: 'haiku' | 'sonnet' | 'opus'
+  /** hash (FNV-1a, 8 dígitos hex) do último contexto do dia que foi junto numa resposta que deu certo */
+  contextoHash: string | null
+  mensagens: RawChatMessage[]
+}
+
+/** chat/estado.json */
+export interface RawChatCurrent {
+  atual: string | null
+}

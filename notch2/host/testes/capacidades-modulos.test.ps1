@@ -32,7 +32,7 @@ $batteryTimer = New-FakeTimer 'batteryTimer'; $batteryPoll = New-FakeTimer 'batt
 $script:stateWatch = New-Object psobject -Property @{ BeatOn = $true }
 foreach ($fn in 'Update-Claude', 'Start-DesktopQuestions', 'Stop-DesktopQuestions', 'Reset-MediaCache', 'Update-Media',
     'Start-AgendaFetch', 'Start-BatteryRead', 'Stop-BluetoothWatch', 'Stop-DockerWatch', 'Send-DockerInstalled', 'Start-AgentsWatch', 'Stop-AgentsWatch',
-    'Start-UsageWatch', 'Stop-UsageWatch', 'Start-QueueDispatch', 'Stop-QueueDispatch') {
+    'Start-UsageWatch', 'Stop-UsageWatch', 'Start-QueueDispatch', 'Stop-QueueDispatch', 'Stop-ChatTurn') {
     Set-Item -Path "function:script:$fn" -Value ([scriptblock]::Create("`$script:calls.Add('$fn')"))
 }
 
@@ -46,7 +46,7 @@ foreach ($fn in 'Start-ClaudeWatchers', 'Stop-ClaudeWatchers') { Set-Item -Path 
 $allFalse = @{}
 foreach ($k in $CAPABILITY_DETECTORS.Keys) { $allFalse[$k] = { $false } }
 $caps = Get-HostCapabilities -Detectors $allFalse
-Check 'capacidades: as 16 chaves existem' $caps.Count 16
+Check 'capacidades: as 17 chaves existem' $caps.Count 17
 Check 'capacidades: winKey e tray têm detector' (@($caps.Keys | Where-Object { $_ -in 'winKey', 'tray' }).Count) 2
 Check 'capacidades: todas falsas com detectores falsos' (@($caps.Values | Where-Object { $_ }).Count) 0
 $mixed = $allFalse.Clone(); $mixed.avell = { $true }; $mixed.docker = { throw 'detector quebrado' }
@@ -91,6 +91,19 @@ Check 'mensagem: dockerWatch bloqueada com docker desligado' (Test-ModuleBlocked
 Check 'mensagem: queueAdd liberada com fila ligada' (Test-ModuleBlocked 'queueAdd') $false
 $script:notchSettings.modulos.midia = $true; $script:notchSettings.modulos.docker = $true
 
+# ----- chat (módulo ia, capacidade aiChat) -----
+Check 'módulo: ia está na lista de módulos e vira chat na interface' @(($MODULE_KEYS -contains 'ia'), $MODULE_UI.ia, $MODULE_CAPABILITY.ia) @($true, 'chat', 'aiChat')
+$script:capsCache = @{ docker = $true; claudeDesktop = $true; aiChat = $false }
+Check 'módulo: ia sem claude.exe = desligado' (Test-ModuleOn 'ia') $false
+Check 'mensagem: chatSend bloqueada sem claude.exe' (Test-ModuleBlocked 'chatSend') $true
+$script:capsCache.aiChat = $true
+Check 'módulo: ia com claude.exe = ligado' (Test-ModuleOn 'ia') $true
+Check 'mensagem: chatSend liberada com ia ligado' (Test-ModuleBlocked 'chatSend') $false
+$script:notchSettings.modulos.ia = $false
+foreach ($t in 'chat', 'chatSend', 'chatCancel', 'chatNew', 'chatOpen', 'chatDelete', 'chatCopy') { Check "mensagem: $t ignorada com ia desligado" (Test-ModuleBlocked $t) $true }
+$script:notchSettings.modulos.ia = $true
+Check 'config: modulos.ia <-> modules.chat' @((ConvertTo-UiModules ([ordered]@{ ia = $false })).chat, (ConvertFrom-UiModules @{ modules = @{ chat = $false } }).ia, (ConvertTo-ModuleSettings $null).ia) @($false, $false, $true)
+
 # ----- Sync-NotchModules -----
 $script:capsCache = @{ docker = $true; claudeDesktop = $true }
 [void](Take-Calls)
@@ -129,10 +142,10 @@ Sync-NotchModules
 Check 'sync: ligar claude volta a ler sem mexer no claudeTimer' (Take-Calls) @('Start-ClaudeWatchers', 'Update-Claude')
 Check 'sync: ligar claude volta o batimento' $script:stateWatch.BeatOn $true
 
-foreach ($k in 'midia', 'agenda', 'apps', 'acessorios', 'agentes', 'uso', 'fila', 'desktop') { $script:notchSettings.modulos[$k] = $false }
+foreach ($k in 'midia', 'agenda', 'apps', 'acessorios', 'agentes', 'uso', 'fila', 'desktop', 'ia') { $script:notchSettings.modulos[$k] = $false }
 Sync-NotchModules
 $off = Take-Calls
-$wantedStops = 'mediaTimer.Stop', 'mediaSoon.Stop', 'agendaTimer.Stop', 'agendaPoll.Stop', 'appsTimer.Stop', 'batteryTimer.Stop', 'batteryPoll.Stop', 'Stop-BluetoothWatch', 'Stop-AgentsWatch', 'Stop-UsageWatch', 'Stop-QueueDispatch', 'Stop-DesktopQuestions'
+$wantedStops = 'mediaTimer.Stop', 'mediaSoon.Stop', 'agendaTimer.Stop', 'agendaPoll.Stop', 'appsTimer.Stop', 'batteryTimer.Stop', 'batteryPoll.Stop', 'Stop-BluetoothWatch', 'Stop-AgentsWatch', 'Stop-UsageWatch', 'Stop-QueueDispatch', 'Stop-DesktopQuestions', 'Stop-ChatTurn'
 foreach ($w in $wantedStops) { Check "sync: tudo desligado chama $w" ($off -contains $w) $true }
 Check 'sync: desligar não liga nada' (@($off | Where-Object { $_ -like '*Start*' }).Count) 0
 

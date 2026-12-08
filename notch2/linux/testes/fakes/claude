@@ -1,0 +1,3 @@
+#!/usr/bin/env node
+// claude -p falso do Linux: o mesmo do Windows (notch2/host/testes/fakes/claude-falso.js), com shebang para rodar direto
+require('../../../host/testes/fakes/claude-falso.js')

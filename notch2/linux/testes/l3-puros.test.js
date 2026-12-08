@@ -235,6 +235,12 @@ test('reserva: só no Modo Dock, variante Completo e "Reservar espaço"; (40 + 6
   assert.equal(reserve.reserveDip({ layout: 'dock', display: 'dynamic' }, 1), 0) // ajuste antigo = Neko
   assert.equal(reserve.reserveDip({ layout: 'dock', dock: { reserve: false } }, 1), 0)
   assert.equal(reserve.reserveDip(null, 1), 0)
+  // Dock · Neko com "Reservar espaço" (reserveNeko): altura do dock inteiro
+  assert.equal(reserve.reserveDip({ layout: 'dock', variant: { dock: 'neko' }, dock: { reserveNeko: true } }, 1), 50)
+  assert.equal(reserve.reserveDip({ layout: 'dock', display: 'dynamic', dock: { reserveNeko: true } }, 1), 50)
+  assert.equal(reserve.reserveDip({ layout: 'dock', variant: { dock: 'neko' }, dock: { reserveNeko: 'sim' } }, 1), 0)
+  assert.equal(reserve.reserveDip({ layout: 'dock', variant: { dock: 'full' }, dock: { reserve: false, reserveNeko: true } }, 1), 0)
+  assert.equal(reserve.reserveDip({ layout: 'dock', variant: { dock: 'neko' }, dock: { reserveNeko: true } }, 1.15), 58)
 })
 
 test('strut: bottom e faixa da tela; tela que não encosta na base da tela X = null', () => {

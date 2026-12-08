@@ -74,8 +74,10 @@ export interface NekoSettings {
 export interface DockSettings {
   /** mostra também os apps abertos que não estão fixados */
   openApps: boolean
-  /** reserva o espaço na base: janelas maximizadas param acima do dock */
+  /** Dock · Completo: reserva o espaço na base; desligado, o dock fica por cima dos apps */
   reserve: boolean
+  /** Dock · Neko: o mesmo, com a altura do dock; padrão desligado */
+  reserveNeko: boolean
   /** ícones de status (rede, som, bateria) */
   status: boolean
   /** data ao lado da hora */
@@ -174,7 +176,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   autoQueue: true,
   usageAlerts: { on: true, levels: [50, 75, 90, 95] },
   neko: DEFAULT_NEKO,
-  dock: { openApps: true, reserve: true, status: true, date: true },
+  dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true },
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true },
   style: DEFAULT_STYLE,
@@ -223,6 +225,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
   const dock: DockSettings = {
     openApps: raw.dock?.openApps ?? d.dock.openApps,
     reserve: raw.dock?.reserve ?? d.dock.reserve,
+    reserveNeko: typeof raw.dock?.reserveNeko === 'boolean' ? raw.dock.reserveNeko : d.dock.reserveNeko,
     status: raw.dock?.status ?? d.dock.status,
     date: raw.dock?.date ?? d.dock.date,
   }
@@ -296,6 +299,9 @@ export const nekoRest = (s: Pick<NotchSettings, 'variant'>, layout: Layout): boo
 
 /** A variante "cheia" do modo (Faixa no Notch, Completo no Dock) */
 export const fullVariant = (layout: Layout): NotchVariant | DockVariant => (layout === 'notch' ? 'strip' : 'full')
+
+/** Chave de "Reservar espaço" da variante do Dock (cada variante lembra a sua) */
+export const dockReserveKey = (v: DockVariant): 'reserve' | 'reserveNeko' => (v === 'neko' ? 'reserveNeko' : 'reserve')
 
 /** Resumo de uma partida em tela cheia (mandado pelo host ao sair) */
 export interface GameSummary {

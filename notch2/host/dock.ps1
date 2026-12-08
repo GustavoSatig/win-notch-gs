@@ -11,7 +11,7 @@
 # - Atenção: no Modo Dock com a barra do Windows escondida, o aviso do shell fica ligado mesmo com o dock fora da tela (sem ler a
 #   lista). Um app que pisca faz a barra do Windows subir (o aviso do shell chega junto com a subida: não dá para evitar) e a
 #   interface recebe dockAttention: ponto âmbar no ícone e, no Dock · Neko, o dock aparece até o app ganhar foco ou fechar.
-# - Reserva (AppBar): só no Dock · Completo, com "Reservar espaço" e "Esconder a barra" do Modo Dock ligados.
+# - Reserva (AppBar): no Modo Dock, com "Reservar espaço" da variante em uso (Completo e Neko lembram cada um); com a barra do Windows visível, fica acima dela.
 # Mensagens da interface: dockWatch | dockClick | dockLaunch | dockWindow | dockPin
 # Mensagens para a interface: dock (apps, foreground) | dockStatus (rede, volume, bateria) | dockAttention (window, on)
 # Usa: $DATA, $win, $DOCK_EDGE_GAP, $DOCK_PILL_H, Send-ToUi, Write-NotchLog, Set-KeyboardMode, Test-DockMode, Restore-NotchPlace, $script:taskbarOn (taskbar.ps1),
@@ -185,10 +185,12 @@ function Get-DockClickPlan($app, [long]$foreground) {
     @{ action = 'focus'; id = [string]$ids[($at + 1) % $ids.Count] }
 }
 
-# Altura reservada na base, em pixels (0 = não reserva): só no Dock · Completo, com a barra do Windows escondida no Modo Dock e "Reservar espaço"
+# Altura reservada na base, em pixels (0 = não reserva): no Modo Dock, quando a variante em uso tem "Reservar espaço" ligado
+# (dock.reservar no Completo, dock.reservarNeko no Neko), com a barra do Windows escondida ou não. A altura é a do dock nas duas
 function Get-DockReservePx($settings, [bool]$dockMode, [double]$zoom, [double]$scale) {
     if (-not $settings -or -not $dockMode) { return 0 }
-    if ($settings.variante.dock -ne 'completo' -or -not $settings.dock.esconderBarra -or -not $settings.dock.reservar) { return 0 }
+    $wanted = $(if ($settings.variante.dock -eq 'neko') { $settings.dock.reservarNeko } else { $settings.dock.reservar })
+    if (-not $wanted) { return 0 }
     [int][math]::Ceiling(($DOCK_PILL_H + $DOCK_EDGE_GAP + $DOCK_RESERVE_EXTRA) * $zoom * $scale)
 }
 

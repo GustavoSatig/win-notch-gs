@@ -8,7 +8,7 @@ export default function scenes(ctx) {
   const IDLE = [SESSIONS[1]]
   // hideTaskbar diferente nos dois modos: dá para ver que trocar o quadro não mexe nele
   const HIDE = { notch: true, dock: false }
-  const base = (layout, variant, over = {}) => ({ ...SETTINGS, layout, variant, hideTaskbar: HIDE, dock: { openApps: true, reserve: true, status: true, date: true }, ...over })
+  const base = (layout, variant, over = {}) => ({ ...SETTINGS, layout, variant, hideTaskbar: HIDE, dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true }, ...over })
   const caps = (off = []) => ({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: Object.fromEntries(off.map((k) => [k, false])) })
 
   // Abre os Ajustes pelo menu do botão direito (funciona também com o Neko pendurado) e a página pedida
@@ -78,23 +78,49 @@ export default function scenes(ctx) {
       await pickTile('am4-dock-completo', base('notch', { notch: 'strip', dock: 'neko' }), 'Dock · Completo', { layout: 'dock', variant: 'full' })
     },
 
-    // "Reservar espaço" travado com o motivo no Dock · Neko e no Dock · Completo com a barra visível; liberado no Completo com a barra escondida
+    // "Reservar espaço" por variante do Dock: nunca travado; no Neko liga reserveNeko, no Completo liga reserve (com a barra visível também).
+    // O mini-desenho dos quadros Dock mostra a faixa reservada da variante
     async 'ajustes-modo-reserva'() {
       const reserve = () =>
         evaluate(`(() => { const e = document.querySelector('[data-setting="mode.reserve"]'); if (!e) return null; return { disabled: e.querySelector('button').disabled, on: e.querySelector('button').getAttribute('aria-checked'), text: e.querySelector('p').textContent } })()`)
+      const lastDock = async () => (await evaluate(`window.__sent.filter((m) => m.type === 'notchConfigSave').slice(-1)`))[0]?.dock ?? null
+      const reservedTiles = () =>
+        evaluate(`[...document.querySelectorAll('[data-setting="mode.layout"] button')].filter((b) => b.querySelector('[data-reserved="true"]')).map((b) => b.textContent.trim())`)
       const cases = [
-        ['am5a-reserva-dock-neko', base('dock', { notch: 'strip', dock: 'neko' }, { hideTaskbar: { notch: false, dock: true } })],
-        ['am5b-reserva-barra-visivel', base('dock', { notch: 'strip', dock: 'full' }, { hideTaskbar: { notch: false, dock: false } })],
-        ['am5c-reserva-liberada', base('dock', { notch: 'strip', dock: 'full' }, { hideTaskbar: { notch: false, dock: true } })],
+        // [nome, ajustes, chave que o clique muda, valor esperado depois do clique, chave que não pode mudar]
+        ['am5a-reserva-dock-neko', base('dock', { notch: 'strip', dock: 'neko' }, { hideTaskbar: { notch: false, dock: true } }), 'reserveNeko', true, 'reserve'],
+        ['am5b-reserva-barra-visivel', base('dock', { notch: 'strip', dock: 'full' }, { hideTaskbar: { notch: false, dock: false } }), 'reserve', false, 'reserveNeko'],
+        ['am5c-reserva-neko-ligada', base('dock', { notch: 'strip', dock: 'neko' }, { hideTaskbar: { notch: false, dock: true }, dock: { openApps: true, reserve: true, reserveNeko: true, status: true, date: true } }), null, null, null],
       ]
-      for (const [name, settings] of cases) {
+      const texts = []
+      for (const [name, settings, key, want, keep] of cases) {
         await openSettings(settings, 'Modo')
-        console.log(' ', name, JSON.stringify(await reserve()))
-        const before = await saves()
-        await clickText('Reservar espaço'); await sleep(250)
-        console.log('    clique salvou?', (await saves()) > before)
+        const r = await reserve()
+        texts.push(r?.text)
+        const tiles = await reservedTiles()
+        console.log(' ', name, JSON.stringify(r), 'faixa nos quadros:', JSON.stringify(tiles))
+        if (r?.disabled) console.log('    ERRADO: controle travado')
+        if (key) {
+          await evaluate('window.__sent.length = 0')
+          await clickText('Reservar espaço'); await sleep(250)
+          const d = await lastDock()
+          const ok = d && d[key] === want && d[keep] === settings.dock[keep]
+          console.log('    clique mandou:', JSON.stringify(d), ok ? 'ok' : 'ERRADO')
+        } else {
+          const ok = tiles.includes('Dock · Neko') && tiles.includes('Dock · Completo')
+          console.log('    faixa no Neko e no Completo:', ok ? 'ok' : 'ERRADO')
+        }
         await shot(name, 330); await clipCheck()
       }
+      console.log('  explicação diferente no Neko e no Completo:', texts[0] && texts[1] && texts[0] !== texts[1] ? 'ok' : 'ERRADO')
+    },
+
+    // Sem AppBar (Dock sem reserva possível): sem "Reservar espaço" e sem faixa nos quadros
+    async 'ajustes-modo-sem-appbar'() {
+      await openSettings(base('dock', { notch: 'strip', dock: 'full' }, { dock: { openApps: true, reserve: true, reserveNeko: true, status: true, date: true } }), 'Modo', ['appBar'])
+      const r = await evaluate(`({ reserve: !!document.querySelector('[data-setting="mode.reserve"]'), reserved: document.querySelectorAll('[data-reserved]').length })`)
+      console.log('  sem appBar:', JSON.stringify(r), !r.reserve && r.reserved === 0 ? 'ok' : 'ERRADO')
+      await shot('am5d-sem-appbar', 330); await clipCheck()
     },
 
     // Sem dock, sem barra do Windows e sem AppBar (tipo Linux): só os quadros Notch, sem "Esconder a barra"
@@ -128,6 +154,7 @@ export default function scenes(ctx) {
     async 'busca-dinamico'() { await search('am11-busca-dinamico', 'dinamico') },
     async 'busca-faixa'() { await search('am12-busca-faixa', 'faixa') },
     async 'busca-dock'() { await search('am13-busca-dock', 'dock') },
+    async 'busca-sobreposta'() { await search('am15-busca-sobreposta', 'sobreposta') },
 
     // As 9 páginas, nos dois modos salvos (a página Modo muda com o modo), sem nada passando do fundo
     async 'ajustes-9-paginas'() {

@@ -55,7 +55,7 @@ O host também grava ali `screen` (tela escolhida em "Outra tela") e `places` (p
 
 ### Modo Dock e reserva de espaço
 
-Ajustes › Modo › Dock. No **Dock · Completo** com "Reservar espaço" ligado, as janelas maximizadas param acima do dock:
+Ajustes › Modo › Dock. Com "Reservar espaço" ligado (Completo e Neko lembram cada um), as janelas maximizadas param acima do dock; desligado, o dock fica por cima dos apps:
 
 - **i3 4.22 ou mais novo:** o notch muda o `gaps bottom` de **todas** as áreas de trabalho (de todas as telas) pelo IPC e devolve o valor de antes ao fechar ou sair do Modo Dock. Se o notch cair com a reserva ligada, o valor de antes fica em `i3-gaps.json` na pasta de dados e volta na próxima abertura (ou `i3-msg gaps bottom all set 0`).
 - **i3 mais antigo:** uma janela invisível do tipo dock com a altura da reserva na base da tela do notch (o i3 abre a faixa como faria com uma barra).
@@ -72,7 +72,7 @@ No i3 o clique no app que está na frente não minimiza (o i3 não minimiza jane
 5. Tocar algo no Spotify ou no navegador: aparece no Agora, com capa; pausar e pular pelo notch funcionam.
 6. Aba Note: volume, mudo e brilho mudam de verdade; bateria e CPU/RAM aparecem. Tela de Som troca a saída (fone ↔ alto-falante).
 7. Tela de Rede: lista as redes por perto; entrar numa rede nova com senha (senha errada mostra o erro e não deixa conexão sobrando). Tela de Bluetooth: conectar e desconectar o fone.
-8. Modo Dock (Ajustes › Modo): o dock aparece na base com os apps abertos; clicar num app foca a janela (Cinnamon: clicar de novo minimiza); botão direito fixa; com "Reservar espaço", maximizar uma janela deixa o dock livre embaixo. Voltar ao Modo Notch devolve o espaço.
+8. Modo Dock (Ajustes › Modo): o dock aparece na base com os apps abertos; clicar num app foca a janela (Cinnamon: clicar de novo minimiza); botão direito fixa; com "Reservar espaço" ligado (Completo e Neko lembram cada um), maximizar uma janela deixa o dock livre embaixo. Voltar ao Modo Notch devolve o espaço.
 9. Vídeo em tela cheia (F11 ou o botão do player) na tela do notch: o notch some e volta ao sair. Janela só maximizada não esconde.
 10. Arrastar o notch fechado pelo topo e soltar mais para baixo (vira ilha); menu › "Voltar pro centro". Com dois monitores: menu › "Outra tela".
 11. Modo Jogo (aba Note): liga e desliga; o arquivo `modo-jogo.ativo` aparece e some na pasta de dados.

@@ -27,7 +27,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
 
   'mode.layout': { page: 'mode', label: 'Modo: notch ou dock', keywords: 'barra dock taskbar dinamico fixo exibicao neko pendurado sentado faixa completo base topo modo notch' },
   'mode.hideTaskbar': { page: 'mode', label: 'Esconder a barra do Windows', keywords: 'taskbar ocultar automaticamente barra' },
-  'mode.reserve': { page: 'mode', label: 'Reservar espaço', keywords: 'maximizadas janelas dock area de trabalho barra' },
+  'mode.reserve': { page: 'mode', label: 'Reservar espaço', keywords: 'maximizadas janelas dock area de trabalho barra sobreposta sobreposto sobrepor por cima overlay espaco neko completo fixo dinamico' },
   'mode.openApps': { page: 'mode', label: 'Apps abertos', keywords: 'dock janelas nao fixados barra' },
   'mode.status': { page: 'mode', label: 'Ícones de status', keywords: 'rede som bateria wifi volume dock barra' },
   'mode.date': { page: 'mode', label: 'Data', keywords: 'dia dock relogio barra' },

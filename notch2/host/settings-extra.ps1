@@ -142,9 +142,10 @@ function ConvertTo-UiNeko($neko) {
 # dock.esconderBarra = barra do Windows no Modo Dock (a interface recebe em hideTaskbar.dock, não dentro de dock)
 # Config (pt) <-> interface (en). Valor inválido ou chave que falta = padrão; chave desconhecida é descartada
 
-$DOCK_FLAGS = 'abertos', 'reservar', 'status', 'data'   # chaves liga/desliga do dock (pt) que a interface vê dentro de dock
-$DOCK_DEFAULTS = @{ abertos = $true; reservar = $true; status = $true; data = $true; esconderBarra = $true }
-$DOCK_FLAG_UI = @{ abertos = 'openApps'; reservar = 'reserve'; status = 'status'; data = 'date' }
+# dock.reservar = reserva de espaço no Dock · Completo; dock.reservarNeko = no Dock · Neko (padrão desligado: o dock fica por cima dos apps)
+$DOCK_FLAGS = 'abertos', 'reservar', 'reservarNeko', 'status', 'data'   # chaves liga/desliga do dock (pt) que a interface vê dentro de dock
+$DOCK_DEFAULTS = @{ abertos = $true; reservar = $true; reservarNeko = $false; status = $true; data = $true; esconderBarra = $true }
+$DOCK_FLAG_UI = @{ abertos = 'openApps'; reservar = 'reserve'; reservarNeko = 'reserveNeko'; status = 'status'; data = 'date' }
 $MODULE_KEYS = 'claude', 'desktop', 'midia', 'agenda', 'apps', 'acessorios', 'docker', 'agentes', 'uso', 'fila'   # módulos (pt)
 $MODULE_UI = @{ claude = 'claude'; desktop = 'claudeDesktop'; midia = 'media'; agenda = 'agenda'; apps = 'apps'; acessorios = 'accessories'; docker = 'docker'; agentes = 'agents'; uso = 'usage'; fila = 'queue' }
 
@@ -166,7 +167,7 @@ function ConvertTo-UiOpenPanel($value) {
     'hover'
 }
 
-# Config (pt) -> dock limpo: { abertos; reservar; status; data; esconderBarra } (esconderBarra = barra do Windows no Modo Dock)
+# Config (pt) -> dock limpo: { abertos; reservar; reservarNeko; status; data; esconderBarra } (esconderBarra = barra do Windows no Modo Dock)
 function ConvertTo-DockSettings($raw) {
     $dock = [ordered]@{}
     foreach ($k in $DOCK_FLAGS) { $dock[$k] = ConvertTo-ExtraBool (Get-ExtraProp $raw $k) $DOCK_DEFAULTS[$k] }
@@ -174,7 +175,7 @@ function ConvertTo-DockSettings($raw) {
     $dock
 }
 
-# UI (en: dock = { openApps; reserve; status; date }, hideTaskbar.dock) -> dock (pt) validado; recebe a mensagem inteira
+# UI (en: dock = { openApps; reserve; reserveNeko; status; date }, hideTaskbar.dock) -> dock (pt) validado; recebe a mensagem inteira
 function ConvertFrom-UiDock($msg) {
     $ui = Get-ExtraProp $msg 'dock'
     $asPt = [ordered]@{}

@@ -65,7 +65,7 @@ Regras gerais:
 | **Menu de app / do `^`** | Não existe | Não existe | Cartão 320 × até 240 em cima do ícone clicado | Igual |
 | **Tela cheia na tela do notch** | Janela some | Igual | Janela some; a reserva fica | Igual |
 | **Modo Jogo** | Faixa com o controle no lugar do Neko e chip de FPS (jogo em janela); sem avisos do Claude; reunião só no sino | Igual | Dock com o controle no botão do Neko | Igual |
-| **Reserva de espaço** | Nunca | Nunca | Nunca (as janelas pulariam) | Se `esconderBarra` e `dock.reservar` |
+| **Reserva de espaço** | Nunca | Nunca | Se `dock.reservarNeko` (altura do dock, fixa; desde 08/12) | Se `dock.reservar` (com ou sem a barra do Windows; desde 08/12) |
 | **Barra do Windows** | Escondida se `esconderBarra` | Igual | Igual | Igual |
 | **Arrastar** | Sim (topo ou ilha) | Sim | **Não** (mudar de tela: "Outra tela") | Não |
 | **Região clicável em repouso** | Só o Neko (`tight`, 450 ms depois da animação) | Faixa + margem do brilho (30) | Só o Neko (`tight`) | Dock + 12 px nas laterais + 6 embaixo, **0 em cima** (3.3) |
@@ -316,4 +316,4 @@ Perguntas para o Gustavo (recomendação entre parênteses):
 11. Na ilha flutuante, Notch · Neko continua mostrando a faixa, como hoje? (Sim.)
 12. Trazer o `preview.mjs` para o repositório (`notch2/ui/tools/`) junto com a Onda 1, para outra conta/máquina conseguir testar? (Sim. Hoje ele só existe numa pasta temporária.)
 
-Fora de escopo: notch vertical nas laterais; modo barra sobreposto com reserva configurável; Neko novo (formatos, poses, editor); sino ou não lidos na Faixa; modo diferente por monitor; preparo para o Linux (AI); dividir o `notch2.ps1` (AJ); release `v0.5.0`; mudar o que a tecla Win abre.
+Fora de escopo: notch vertical nas laterais; Neko novo (formatos, poses, editor); sino ou não lidos na Faixa; modo diferente por monitor; preparo para o Linux (AI); dividir o `notch2.ps1` (AJ); release `v0.5.0`; mudar o que a tecla Win abre.

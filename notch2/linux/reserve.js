@@ -7,7 +7,8 @@
 //     uma área de trabalho nova (evento workspace "init"); ao devolver, volta ao valor de antes (guardado em i3-gaps.json até devolver).
 //   - i3 < 4.22 (sem o comando gaps): janela-fantasma DOCK (InputOnly, nada desenhado) com a altura da reserva na base da tela;
 //     o i3 a põe na dockarea de baixo da tela dela.
-// Mesmas condições do Windows: Modo Dock, variante Completo e "Reservar espaço" ligado. "Esconder a barra" não existe no Linux.
+// Mesmas condições do Windows: Modo Dock e "Reservar espaço" da variante em uso ligado (dock.reserve no Completo, dock.reserveNeko
+// no Neko; a altura é a do dock nas duas). "Esconder a barra" não existe no Linux.
 
 const fs = require('node:fs')
 const i3ipc = require('./wm/i3-ipc')
@@ -22,7 +23,8 @@ const DOCK_RESERVE_EXTRA = 4
  */
 
 /**
- * Altura reservada em DIPs (0 = não reserva): Modo Dock, variante Completo e "Reservar espaço" (padrões da interface: full e ligado).
+ * Altura reservada em DIPs (0 = não reserva): Modo Dock e "Reservar espaço" da variante em uso (padrões da interface: Completo
+ * reserva, reserve ligado; Neko só com reserveNeko === true).
  * @param {Record<string, any>} notch ajustes como a interface grava (inglês)
  * @param {number} zoom
  */
@@ -31,8 +33,9 @@ function reserveDip(notch, zoom) {
   if (n.layout !== 'dock') return 0
   const variant = n.variant && typeof n.variant === 'object' ? n.variant.dock : undefined
   const full = variant === 'full' || (variant !== 'neko' && n.display !== 'dynamic')
-  const reserve = !(n.dock && typeof n.dock === 'object' && n.dock.reserve === false)
-  if (!full || !reserve) return 0
+  const d = n.dock && typeof n.dock === 'object' ? n.dock : {}
+  const on = full ? d.reserve !== false : d.reserveNeko === true
+  if (!on) return 0
   return Math.ceil((DOCK_PILL_H + DOCK_EDGE_GAP + DOCK_RESERVE_EXTRA) * zoom)
 }
 

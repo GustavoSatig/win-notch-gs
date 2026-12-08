@@ -129,7 +129,7 @@ foreach ($c in $cases) {
     Check "migração: $($c.name)" @($s.modo, "$($s.variante.notch),$($s.variante.dock)", "$($hide.notch),$($hide.dock)", [bool]$s.posicao, @($s.telas.Keys).Count) @($c.modo, $c.variante, $c.hide, $c.posicao, $c.telas)
 }
 $s = Read-Case $cases[0].json
-Check 'migração: dock limpo sem apps nem onde' (@($s.dock.Keys) -join ' ') 'abertos reservar status data esconderBarra'
+Check 'migração: dock limpo sem apps nem onde' (@($s.dock.Keys) -join ' ') 'abertos reservar reservarNeko status data esconderBarra'
 Check 'migração: seção limpa sem exibicao' ($s.Contains('exibicao')) $false
 
 # ---------- 2. Ida e volta pt <-> interface ----------
@@ -145,7 +145,8 @@ function Send-AndSave($s) {
 $s = Read-Case $cases[0].json
 $ui = Send-AndSave $s
 Check 'interface: layout, variant e hideTaskbar por modo' @($ui.layout, $ui.variant.notch, $ui.variant.dock, $ui.hideTaskbar.notch, $ui.hideTaskbar.dock) @('dock', 'strip', 'full', $false, $true)
-Check 'interface: dock sem apps, where nem esconderBarra' (@($ui.dock.PSObject.Properties.Name | Sort-Object) -join ' ') 'date openApps reserve status'
+Check 'interface: dock sem apps, where nem esconderBarra' (@($ui.dock.PSObject.Properties.Name | Sort-Object) -join ' ') 'date openApps reserve reserveNeko status'
+Check 'interface: reserveNeko desligado na config antiga' $ui.dock.reserveNeko $false
 Check 'interface: sem display' ([bool]$ui.PSObject.Properties['display']) $false
 $saved = $script:savedSection
 Check 'gravação: modo e variante (pt) entram' @($saved.modo, $saved.variante.notch, $saved.variante.dock) @('dock', 'faixa', 'completo')
@@ -160,6 +161,15 @@ $script:notchSettings = Read-Case '{}'
 Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"lado","variant":{"notch":"full","dock":"strip"},"hideTaskbar":"sim","dock":{"openApps":1}}')
 $ns = $script:notchSettings
 Check 'interface com lixo: padrões' @($ns.modo, $ns.variante.notch, $ns.variante.dock, $ns.esconderBarra, $ns.dock.esconderBarra, $ns.dock.abertos) @('notch', 'faixa', 'completo', $false, $true, $true)
+# Reserva do Neko: ida e volta (interface -> dock.reservarNeko gravado -> relido -> interface) e lixo vira desligado
+$script:notchSettings = Read-Case $cases[0].json
+Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","variant":{"notch":"strip","dock":"neko"},"hideTaskbar":{"notch":false,"dock":true},"dock":{"openApps":true,"reserve":true,"reserveNeko":true,"status":true,"date":true}}')
+Check 'reserveNeko: gravado em dock.reservarNeko' @($script:savedSection.dock.reservarNeko, $script:savedSection.dock.reservar) @($true, $true)
+$again = Read-Case (ConvertTo-Json $script:savedSection -Depth 8)
+Check 'reserveNeko: relido ligado e volta para a interface' @($again.dock.reservarNeko, (ConvertTo-UiDock $again.dock).reserveNeko) @($true, $true)
+$script:notchSettings = Read-Case '{}'
+Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"reserveNeko":"sim"}}')
+Check 'reserveNeko com lixo ("sim"): desligado' @($script:notchSettings.dock.reservarNeko, $script:savedSection.dock.reservarNeko) @($false, $false)
 # Cada valor de variante da interface vira o de pt
 foreach ($pair in @(@('neko', 'neko', 'neko', 'neko'), @('strip', 'full', 'faixa', 'completo'))) {
     $v = ConvertFrom-UiVariants (From-Json ('{"variant":{"notch":"' + $pair[0] + '","dock":"' + $pair[1] + '"}}'))
@@ -226,16 +236,20 @@ $script:dragging = $false
 # ---------- 5. Reserva do dock (Get-DockReservePx) ----------
 $res = @(
     @('Dock · Completo, barra escondida no Dock, reservar', '{"modo":"dock","variante":{"dock":"completo"},"dock":{"esconderBarra":true,"reservar":true}}', $true, 75),
-    @('Dock · Neko nunca reserva', '{"modo":"dock","variante":{"dock":"neko"},"dock":{"esconderBarra":true,"reservar":true}}', $true, 0),
-    @('barra do Windows visível no Dock: não reserva', '{"modo":"dock","variante":{"dock":"completo"},"esconderBarra":true,"dock":{"esconderBarra":false,"reservar":true}}', $true, 0),
-    @('reservar desligado', '{"modo":"dock","variante":{"dock":"completo"},"dock":{"esconderBarra":true,"reservar":false}}', $true, 0),
-    @('Modo Notch nunca reserva', '{"modo":"notch","esconderBarra":true,"dock":{"esconderBarra":true,"reservar":true}}', $false, 0)
+    @('Dock · Completo com a barra do Windows visível também reserva (acima dela)', '{"modo":"dock","variante":{"dock":"completo"},"esconderBarra":true,"dock":{"esconderBarra":false,"reservar":true}}', $true, 75),
+    @('Dock · Completo usa só reservar (reservarNeko não conta)', '{"modo":"dock","variante":{"dock":"completo"},"dock":{"esconderBarra":true,"reservar":false,"reservarNeko":true}}', $true, 0),
+    @('Dock · Neko sem reservarNeko não reserva', '{"modo":"dock","variante":{"dock":"neko"},"dock":{"esconderBarra":true,"reservar":true}}', $true, 0),
+    @('Dock · Neko com reservarNeko reserva a altura do dock', '{"modo":"dock","variante":{"dock":"neko"},"dock":{"esconderBarra":true,"reservar":false,"reservarNeko":true}}', $true, 75),
+    @('Dock · Neko com reservarNeko lixo ("sim") não reserva', '{"modo":"dock","variante":{"dock":"neko"},"dock":{"reservarNeko":"sim"}}', $true, 0),
+    @('config antiga (sem reservarNeko) no Dock · Neko não reserva', ('{"exibicao":"dinamico","esconderBarra":true,"dock":{"apps":true,"reservar":true,"onde":"barra"},"posicao":' + $BAR + '}'), $true, 0),
+    @('Modo Notch nunca reserva', '{"modo":"notch","esconderBarra":true,"variante":{"dock":"neko"},"dock":{"esconderBarra":true,"reservar":true,"reservarNeko":true}}', $false, 0)
 )
 foreach ($r in $res) {
     $s = Read-Case $r[1]
     Check "reserva: $($r[0])" (Get-DockReservePx $s ([bool]$r[2]) 1.0 1.5) $r[3]
 }
 Check 'reserva: segue o zoom (G = 1,15)' (Get-DockReservePx (Read-Case $cases[0].json) $true 1.15 1.5) 87
+Check 'reserva: Dock · Neko segue o zoom (G = 1,15)' (Get-DockReservePx (Read-Case '{"modo":"dock","variante":{"dock":"neko"},"dock":{"reservarNeko":true}}') $true 1.15 1.5) 87
 
 # ---------- 6. Vigia: Test-BarraEscondida lê a escolha do modo atual ----------
 $vigiaPath = Join-Path $REPO_DIR 'scripts\vigia.ps1'

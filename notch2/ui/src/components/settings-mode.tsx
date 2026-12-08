@@ -1,7 +1,7 @@
 import { AppWindow, CalendarDays, Gauge, PanelBottomClose, Ruler } from 'lucide-react'
 import { DescribedOption, type SettingsPageProps } from './settings-parts'
 import { useCan } from '../hooks/use-capabilities'
-import type { DockSettings, DockVariant, Layout, NotchSettings, NotchVariant } from '../lib/settings'
+import { dockReserveKey, type DockSettings, type DockVariant, type Layout, type NotchSettings, type NotchVariant } from '../lib/settings'
 
 /** Um quadro da página: modo + variante */
 type ModeChoice = { layout: 'notch'; variant: NotchVariant } | { layout: 'dock'; variant: DockVariant }
@@ -14,20 +14,22 @@ const CHOICES: (ModeChoice & { label: string; detail: string })[] = [
     detail: 'Só o Neko pendurado no topo. Pare o mouse nele para abrir o painel; quando algo acontece (Claude trabalhando, foco, Modo Jogo), aparece a faixa.',
   },
   { layout: 'notch', variant: 'strip', label: 'Notch · Faixa', detail: 'Faixa no topo com o Neko, a hora e os chips que você escolher em Faixa.' },
-  { layout: 'dock', variant: 'neko', label: 'Dock · Neko', detail: 'Só o Neko sentado na base. Pare o mouse nele para ver o dock inteiro. Não reserva espaço.' },
+  { layout: 'dock', variant: 'neko', label: 'Dock · Neko', detail: 'Só o Neko sentado na base. Pare o mouse nele para ver o dock inteiro.' },
   { layout: 'dock', variant: 'full', label: 'Dock · Completo', detail: 'Dock inteiro na base: apps, bandeja, status, hora e avisos.' },
 ]
 
 const isSelected = (settings: NotchSettings, c: ModeChoice) => settings.layout === c.layout && settings.variant[c.layout] === c.variant
 
-// Mini-desenho da tela (44×28): Neko (ponto) ou faixa/dock (barra), no topo (Notch) ou na base (Dock)
-function ModeSketch({ layout, variant, on }: { layout: Layout; variant: NotchVariant | DockVariant; on: boolean }) {
+// Mini-desenho da tela (44×28): Neko (ponto) ou faixa/dock (barra), no topo (Notch) ou na base (Dock).
+// reserved: faixa na base da tela desenhada (a variante reserva espaço), atrás do ponto ou da barra
+function ModeSketch({ layout, variant, on, reserved }: { layout: Layout; variant: NotchVariant | DockVariant; on: boolean; reserved: boolean }) {
   const bar = variant !== 'neko'
   const color = on ? 'bg-emerald-300' : 'bg-white/55'
   const place = layout === 'notch' ? 'top-0 rounded-b-[3px]' : 'bottom-[2px] rounded-[3px]'
   const size = bar ? (layout === 'notch' ? 'h-[4px] w-[22px]' : 'h-[5px] w-[30px]') : 'h-[5px] w-[6px]'
   return (
     <span className="relative block h-[28px] w-[44px] shrink-0 overflow-hidden rounded-[5px] bg-white/[0.06] ring-1 ring-white/25">
+      {reserved && <span data-reserved="true" className="absolute inset-x-0 bottom-0 h-[8px] bg-white/[0.12]" />}
       <span className={`absolute left-1/2 -translate-x-1/2 ${place} ${size} ${color}`} />
     </span>
   )
@@ -43,8 +45,7 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
   const setDock = (patch: Partial<DockSettings>) => onChange({ ...settings, dock: { ...dock, ...patch } })
   const pick = (c: ModeChoice) => onChange({ ...settings, layout: c.layout, variant: { ...settings.variant, [c.layout]: c.variant } })
   const current = CHOICES.find((c) => isSelected(settings, c)) ?? CHOICES[1]
-  // reserva só existe no Dock · Completo; no Windows, também com a barra escondida (sem barra do sistema, como no Linux, não depende dela)
-  const reserveOk = settings.variant.dock === 'full' && (!canTaskbar || settings.hideTaskbar.dock)
+  const reserveKey = dockReserveKey(settings.variant.dock) // "Reservar espaço" vale para a variante do Dock em uso
 
   const hideOption = canTaskbar && (
     <DescribedOption
@@ -80,7 +81,12 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
                   on ? 'bg-white/[0.14] ring-1 ring-emerald-400/70' : 'bg-white/[0.04] enabled:hover:bg-white/[0.08]'
                 }`}
               >
-                <ModeSketch layout={c.layout} variant={c.variant} on={on} />
+                <ModeSketch
+                  layout={c.layout}
+                  variant={c.variant}
+                  on={on}
+                  reserved={c.layout === 'dock' && canAppBar && dock[dockReserveKey(c.variant)]}
+                />
                 <span className={`text-[11.5px] font-semibold ${on ? 'text-white' : 'text-white/60'}`}>{c.label}</span>
               </button>
             )
@@ -104,12 +110,14 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
             <DescribedOption
               icon={<Ruler size={15} />}
               label="Reservar espaço"
-              detail="Janelas maximizadas param acima do dock."
+              detail={
+                reserveKey === 'reserveNeko'
+                  ? 'Mesmo só com o Neko, janelas param acima do dock. Desligado: o dock fica por cima.'
+                  : 'Janelas maximizadas param acima do dock. Desligado: o dock fica por cima.'
+              }
               settingId="mode.reserve"
-              on={dock.reserve && reserveOk}
-              disabled={!reserveOk}
-              reason={canTaskbar ? 'Só no Dock · Completo com a barra do Windows escondida.' : 'Só no Dock · Completo.'}
-              onToggle={() => setDock({ reserve: !dock.reserve })}
+              on={dock[reserveKey]}
+              onToggle={() => setDock(reserveKey === 'reserve' ? { reserve: !dock.reserve } : { reserveNeko: !dock.reserveNeko })}
             />
           )}
           <DescribedOption

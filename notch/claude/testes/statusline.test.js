@@ -37,3 +37,20 @@ test('statusline: entrada inválida não quebra (sai com 0) e não cria nada for
     assert.equal(fs.existsSync(path.join(amb.base, 'uso', 'claude.json')), false);
   } finally { amb.limpar(); }
 });
+
+test('statusline: na mesma janela a leitura nova vence a gravada (reset antecipado com o mesmo resets_at)', () => {
+  const amb = ambiente();
+  try {
+    const agora = Math.floor(Date.now() / 1000);
+    const volta = agora + 86400;
+    const arquivo = path.join(amb.base, 'uso', 'claude.json');
+    fs.mkdirSync(path.dirname(arquivo), { recursive: true });
+    const gravado = { versao: 1, fonte: 'claude', nome: 'Claude', atualizado: new Date().toISOString(), janelas: [{ id: 'semana', rotulo: 'Semana', uso: 97, volta: new Date(volta * 1000).toISOString() }] };
+    fs.writeFileSync(arquivo, JSON.stringify(gravado));
+    const entrada = { session_id: 'sessao-reset', rate_limits: { seven_day: { used_percentage: 0, resets_at: volta } } };
+    const r = spawnSync(process.execPath, [path.join(CLAUDE, 'statusline.js')], { input: JSON.stringify(entrada), env: amb.env, encoding: 'utf8' });
+    assert.equal(r.status, 0);
+    const uso = lerJson(arquivo);
+    assert.deepEqual(uso.janelas.map((j) => [j.id, j.uso]), [['semana', 0]]);
+  } finally { amb.limpar(); }
+});

@@ -66,8 +66,8 @@ function janelasDoPayload(limites) {
   return lista;
 }
 
-// Junta o que já estava gravado com o que esta sessão leu. O uso é da conta (todas as sessões enxergam o mesmo),
-// mas uma sessão parada pode ter leitura mais velha: na mesma janela vale o maior % e janela que já recomeçou sai
+// Junta o que já estava gravado com o que esta sessão leu. Na mesma janela a leitura nova vence a gravada
+// (uso e volta), senão um reset antecipado com o mesmo resets_at ficaria preso no valor antigo; janela que já recomeçou sai
 function juntar(antigas, novas, agora) {
   const porId = new Map();
   for (const j of [...antigas, ...novas]) {
@@ -79,8 +79,8 @@ function juntar(antigas, novas, agora) {
     const a = ms(atual.volta), b = ms(j.volta);
     if (Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) > MESMA_JANELA_MS) {
       if (b > a) porId.set(j.id, j);          // outra janela: fica a que volta depois (a mais nova)
-    } else if (j.uso > atual.uso) {
-      porId.set(j.id, { ...atual, uso: j.uso });
+    } else {
+      porId.set(j.id, j);                     // mesma janela: a leitura nova (vem depois na lista) vence
     }
   }
   const ordem = Object.values(JANELAS).map(([id]) => id);

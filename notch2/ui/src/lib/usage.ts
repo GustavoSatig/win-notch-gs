@@ -25,7 +25,7 @@ export interface UsageSource {
   via: UsageVia
   /** última leitura (ms) */
   updatedAt: number
-  /** leitura velha (mais de 2 h) */
+  /** leitura velha (mais de 1 h) */
   stale: boolean
   windows: UsageWindow[]
 }
@@ -48,7 +48,7 @@ export interface UsageAlert {
   at: number
 }
 
-export const STALE_MS = 2 * 60 * 60_000 // leitura sem atualização há mais que isso fica esmaecida
+export const STALE_MS = 60 * 60_000 // leitura sem atualização há mais que isso fica esmaecida ("pode estar desatualizado")
 const SOURCE_ID = /^[a-z0-9-]{1,32}$/
 const MAX_SOURCES = 8
 const MAX_PERCENT = 999
@@ -140,7 +140,7 @@ export function usageTooltip(sources: UsageSource[], now: number): string {
     }
     if (s.via === 'cache') lines.push(`${s.name}: lido do Claude Code ${formatAgoShort(now - s.updatedAt)}`)
     if (s.via === 'desktop') lines.push(`${s.name}: lido do Claude Desktop ${formatAgoShort(now - s.updatedAt)}`)
-    if (s.stale) lines.push(`${s.name}: leitura de ${Math.max(1, Math.round((now - s.updatedAt) / 3_600_000))} h atrás`)
+    if (s.stale) lines.push(`${s.name}: pode estar desatualizado (leitura de ${Math.max(1, Math.round((now - s.updatedAt) / 3_600_000))} h atrás)`)
   }
   return lines.join('\n')
 }

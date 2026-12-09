@@ -37,6 +37,6 @@ export function edgeLimit(sources: UsageSource[], now: number): EdgeLimit | null
     percent: Math.max(0, Math.min(100, window.percent)),
     color: levelColor(window.percent),
     stale: source.stale,
-    title: `${source.name} · ${window.label}: ${window.percent}%${source.stale ? ` · leitura de ${hours} h atrás` : ''}`,
+    title: `${source.name} · ${window.label}: ${window.percent}%${source.stale ? ` · pode estar desatualizado (leitura de ${hours} h atrás)` : ''}`,
   }
 }

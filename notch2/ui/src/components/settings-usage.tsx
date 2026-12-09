@@ -88,7 +88,7 @@ export function SettingsUsage({ settings, onChange, usage, onNavigate }: Setting
         </p>
         <p className="px-1.5 text-[10.5px] leading-snug text-white/40">
           O uso também vem do cache do Claude Code (~/.claude.json, vale para o Desktop, o VS Code e o terminal), que só atualiza quando ele consulta o uso,
-          e do histórico do Claude Desktop, que só atualiza com o menu da bandeja do Claude aberto nas últimas 24 h. Sem leitura nova há 2 h, o chip fica
+          e do histórico do Claude Desktop, que só atualiza com o menu da bandeja do Claude aberto nas últimas 24 h. Sem leitura nova há 1 h, o chip fica
           esmaecido.
         </p>
         <div className="mt-auto">
@@ -146,7 +146,7 @@ export function SettingsUsage({ settings, onChange, usage, onNavigate }: Setting
             <div key={s.id} className={s.stale ? 'opacity-45' : ''}>
               <p className="text-[11.5px] font-medium text-white/80">
                 {s.name}
-                {s.stale && <span className="font-normal text-white/50"> · leitura velha</span>}
+                {s.stale && <span className="font-normal text-white/50"> · pode estar desatualizado</span>}
               </p>
               <p className="text-[10.5px] text-white/40">{viaText(s.via, now - s.updatedAt)}</p>
               {s.windows.map((w) => {

@@ -144,7 +144,7 @@ function Update-ScreenState {
         if ($null -eq $script:displayKey) { $script:displayKey = $display; $script:displayKeyBase = $display }
         elseif ($display -ne $script:displayKey) { $script:displayKey = $display; $displayTimer.Stop(); $displayTimer.Start() }
         $on = $script:stateWatch.GameOn
-        if ($on -ne $script:gameOn) { $script:gameOn = $on; if ($on) { Clear-DockThumbs }; Send-ToUi @{ type = 'game'; on = $on }; Update-FpsNeed }
+        if ($on -ne $script:gameOn) { $script:gameOn = $on; if ($on) { Clear-DockThumbs }; Send-ToUi @{ type = 'game'; on = $on }; Update-FpsNeed; Update-NotificationBadges }
         $fs = $script:stateWatch.Fullscreen
         if ($fs -ne $script:fullscreen) {
             $script:fullscreen = $fs
@@ -158,6 +158,7 @@ function Update-ScreenState {
                 Stop-GameRun
                 if ($script:displayPending) { $script:displayPending = $false; $script:displayFromFs = $true; $displayTimer.Stop(); $displayTimer.Start() }   # reinício adiado
             }
+            Update-NotificationBadges                                     # tela cheia: sem leitura nem selo; ao sair, volta a ler
             Write-NotchLog "Tela cheia: $fs"
         }
         Update-FullscreenHide   # o notch some só se a tela cheia é na tela dele (monitors.ps1)
@@ -169,6 +170,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'monitors.ps1')  # telas: posição por tela, mover para outra tela, tela cheia por tela
 . (Join-Path $PSScriptRoot 'dock.ps1')      # dock: janelas abertas, fixados, status e reserva de espaço na base
 . (Join-Path $PSScriptRoot 'dock-thumbs.ps1')   # miniaturas ao vivo das janelas na prévia do dock (DWM)
+. (Join-Path $PSScriptRoot 'notifications.ps1')   # selo de notificações pendentes por app no dock (banco da Central de Notificações)
 . (Join-Path $PSScriptRoot 'fps.ps1')   # medidor de FPS e resumo da partida
 . (Join-Path $PSScriptRoot 'queue.ps1')   # fila de prompts
 
@@ -195,6 +197,7 @@ function Update-ScreenState {
 #                                btWatch | btLink | dockerCheck | dockerWatch | dockerAction | dockerLogs | dockerOpen
 #                                usageStatus | usageInstall | dockerProject | nekoSkins | nekoSkinsFolder
 #                                claudeHealth | claudeFix | vscodeTerminal | dockWatch | dockClick | dockLaunch | dockWindow | dockPin | dockThumbs
+#                                (para a interface, dockBadges { counts } sai do notifications.ps1: notificações pendentes por app do dock)
 #                                wifiScan | wifiJoin | wifiForget | maintenance | shellAck | trayWatch | trayOpen
 #                                chat | chatSend | chatCancel | chatNew | chatOpen | chatDelete | chatCopy
 #                                workWatch | workRefresh | workOpen | workCopy | workMark
@@ -202,7 +205,7 @@ function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     if (Test-ModuleBlocked ([string]$msg.type)) { return }   # módulo desligado nos Ajustes (modules.ps1)
     switch ($msg.type) {
-        'ready'      { $script:uiReady = $true; Clear-DockThumbs; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Sync-WinKey; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Send-Capabilities; Sync-NotchModules -Force; Start-Integration; Start-DockWatch; Start-NekoSkinsWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
+        'ready'      { $script:uiReady = $true; Clear-DockThumbs; Clear-NotificationBadges;Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Sync-WinKey; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Send-Capabilities; Sync-NotchModules -Force; Start-Integration; Start-DockWatch; Start-NekoSkinsWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h $msg.rects; Test-DockThumbsInRegion }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
@@ -279,7 +282,7 @@ $wv.Add_CoreWebView2InitializationCompleted({
         $st.IsGeneralAutofillEnabled = $false
 
         $script:core.add_WebMessageReceived({ param($s, $ev) Invoke-UiMessage $ev.WebMessageAsJson })
-        $script:core.add_ProcessFailed({ param($s, $ev) Write-NotchLog "Processo do WebView2 falhou: $($ev.ProcessFailedKind)"; $script:uiReady = $false; Clear-DockThumbs; Stop-WinKey })
+        $script:core.add_ProcessFailed({ param($s, $ev) Write-NotchLog "Processo do WebView2 falhou: $($ev.ProcessFailedKind)"; $script:uiReady = $false; Clear-DockThumbs; Clear-NotificationBadges; Stop-WinKey })
 
         if ($Dev) {
             $script:core.Navigate('http://127.0.0.1:5173/')
@@ -315,7 +318,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    try { Clear-DockThumbs } catch {}; $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-TrayWatch; Stop-Work
+    try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-TrayWatch; Stop-Work
     $chatPoll.Stop(); Stop-ChatTurn -Reason closed   # chat: o claude -p em andamento é encerrado (a pergunta fica com "cancelada")
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch, $script:reopenWatch) { if ($w) { try { $w.Dispose() } catch {} } }

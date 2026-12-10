@@ -82,12 +82,12 @@ export function dockIndicator(app: DockApp, foreground: string | null): DockIndi
 
 export const dockFlashing = (app: DockApp) => app.windows.some((w) => w.flashing)
 
-/** Dica ao passar o mouse: "Nome · 3 novas · 2 janelas" (as novas vêm do número no título) */
-export function dockAppTitle(app: DockApp): string {
+/** Dica ao passar o mouse: "Nome · 3 novas · 2 janelas" (as novas vêm do número no título ou, sem ele, das notificações pendentes `toastCount`) */
+export function dockAppTitle(app: DockApp, toastCount = 0): string {
   const n = app.windows.length
-  if (!n) return app.name
-  const { count } = appBadge(app)
+  const { count } = appBadge(app, toastCount)
   const news = count === null ? '' : ` · ${badgeLabel(count)} ${count === 1 ? 'nova' : 'novas'}`
+  if (!n) return `${app.name}${news}`
   return `${app.name}${news} · ${n} ${n === 1 ? 'janela' : 'janelas'}`
 }
 

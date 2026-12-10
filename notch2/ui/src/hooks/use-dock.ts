@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
 import type { DockApp, DockStatus, DockWindowAction } from '../lib/dock'
+import { useDockBadges } from './use-dock-badges'
 
 // Dock: apps fixados e abertos (agrupados por app), o app em foco e o status do sistema.
 // O host só observa as janelas com o dock visível (watch = true)
@@ -8,6 +9,7 @@ export function useDock(watch: boolean) {
   const [apps, setApps] = useState<DockApp[]>([])
   const [foreground, setForeground] = useState<string | null>(null)
   const [status, setStatus] = useState<DockStatus | null>(null)
+  const badges = useDockBadges() // notificações pendentes por app (chave do app → número)
 
   useEffect(
     () =>
@@ -38,7 +40,7 @@ export function useDock(watch: boolean) {
     [],
   )
 
-  return { apps, foreground, status, actions }
+  return { apps, foreground, status, badges, actions }
 }
 
 export type DockApi = ReturnType<typeof useDock>

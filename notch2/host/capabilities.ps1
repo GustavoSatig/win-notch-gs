@@ -66,6 +66,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     dock          = { [bool]('Notch2.Dock.Identity' -as [type]) }
     appBar        = { [bool]('Notch2.Dock.AppBar' -as [type]) }
     dockThumbs    = { [bool]('Notch2.DockThumbs.Live' -as [type]) -and [Notch2.DockThumbs.Live]::CompositionOn() }   # miniaturas ao vivo das janelas na prévia do dock (DWM)
+    dockBadges    = { Test-NotificationsAvailable }   # selo de notificações por app: tipo carregado, banco existe e o esquema confere (lê 2 tabelas, ~2 ms)
     startup       = { [bool]('Notch2.Background.Startup' -as [type]) }
     background    = { [bool]('Notch2.Background.Running' -as [type]) }
     gameMode      = { [bool]$SCRIPTS -and [IO.File]::Exists((Join-Path $SCRIPTS 'modo-jogo.ps1')) }

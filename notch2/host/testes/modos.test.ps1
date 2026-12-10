@@ -76,7 +76,7 @@ function Test-MaintMutex($name) { $false }
 function Start-WatchdogProcess { $script:calls.Add('Start-WatchdogProcess') }
 # Resto do Use-NotchSettings: só registra
 $miniSystemTimer = New-FakeTimer 'miniSystemTimer'
-foreach ($fn in 'Set-NotchZoom', 'Update-FpsNeed', 'Sync-WinKey', 'Sync-NotchModules', 'Sync-DockReserve', 'Update-QueueDispatch') {
+foreach ($fn in 'Set-NotchZoom', 'Update-FpsNeed', 'Sync-WinKey', 'Sync-NotchModules', 'Sync-DockReserve', 'Update-QueueDispatch', 'Update-NotificationBadges') {
     Set-Item -Path "function:script:$fn" -Value ([scriptblock]::Create("`$script:calls.Add('$fn')"))
 }
 $script:uiReady = $true
@@ -129,7 +129,7 @@ foreach ($c in $cases) {
     Check "migração: $($c.name)" @($s.modo, "$($s.variante.notch),$($s.variante.dock)", "$($hide.notch),$($hide.dock)", [bool]$s.posicao, @($s.telas.Keys).Count) @($c.modo, $c.variante, $c.hide, $c.posicao, $c.telas)
 }
 $s = Read-Case $cases[0].json
-Check 'migração: dock limpo sem apps nem onde' (@($s.dock.Keys) -join ' ') 'abertos reservar reservarNeko status data miniaturas esconderBarra'
+Check 'migração: dock limpo sem apps nem onde' (@($s.dock.Keys) -join ' ') 'abertos reservar reservarNeko status data miniaturas notificacoes esconderBarra'
 Check 'migração: seção limpa sem exibicao' ($s.Contains('exibicao')) $false
 
 # ---------- 2. Ida e volta pt <-> interface ----------
@@ -145,7 +145,7 @@ function Send-AndSave($s) {
 $s = Read-Case $cases[0].json
 $ui = Send-AndSave $s
 Check 'interface: layout, variant e hideTaskbar por modo' @($ui.layout, $ui.variant.notch, $ui.variant.dock, $ui.hideTaskbar.notch, $ui.hideTaskbar.dock) @('dock', 'strip', 'full', $false, $true)
-Check 'interface: dock sem apps, where nem esconderBarra' (@($ui.dock.PSObject.Properties.Name | Sort-Object) -join ' ') 'date openApps reserve reserveNeko status thumbnails'
+Check 'interface: dock sem apps, where nem esconderBarra' (@($ui.dock.PSObject.Properties.Name | Sort-Object) -join ' ') 'date notifications openApps reserve reserveNeko status thumbnails'
 Check 'interface: reserveNeko desligado na config antiga' $ui.dock.reserveNeko $false
 Check 'interface: sem display' ([bool]$ui.PSObject.Properties['display']) $false
 $saved = $script:savedSection
@@ -180,6 +180,17 @@ Check 'miniaturas: relidas desligadas e voltam para a interface' @($again.dock.m
 $script:notchSettings = Read-Case '{}'
 Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"thumbnails":"sim"}}')
 Check 'miniaturas com lixo ("sim"): padrão (ligadas)' @($script:notchSettings.dock.miniaturas, $script:savedSection.dock.miniaturas) @($true, $true)
+# Notificações no selo do dock: padrão ligado; ida e volta; lixo vira o padrão (ligado); independe das miniaturas
+Check 'notificações: ligadas na config antiga (sem a chave)' @((Read-Case '{"dock":{"abertos":true}}').dock.notificacoes, (ConvertTo-UiDock (Read-Case '{}').dock).notifications) @($true, $true)
+$script:notchSettings = Read-Case '{}'
+Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"openApps":true,"reserve":true,"thumbnails":true,"notifications":false}}')
+Check 'notificações: desligadas na interface viram dock.notificacoes = false (miniaturas intactas)' @($script:notchSettings.dock.notificacoes, $script:savedSection.dock.notificacoes, $script:notchSettings.dock.miniaturas) @($false, $false, $true)
+Check 'notificações: salvar atualiza os selos (Update-NotificationBadges)' ([bool](@(Take-Calls) -contains 'Update-NotificationBadges')) $true
+$again = Read-Case (ConvertTo-Json $script:savedSection -Depth 8)
+Check 'notificações: relidas desligadas e voltam para a interface' @($again.dock.notificacoes, (ConvertTo-UiDock $again.dock).notifications) @($false, $false)
+$script:notchSettings = Read-Case '{}'
+Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"notifications":"sim"}}')
+Check 'notificações com lixo ("sim"): padrão (ligadas)' @($script:notchSettings.dock.notificacoes, $script:savedSection.dock.notificacoes) @($true, $true)
 # Cada valor de variante da interface vira o de pt
 foreach ($pair in @(@('neko', 'neko', 'neko', 'neko'), @('strip', 'full', 'faixa', 'completo'))) {
     $v = ConvertFrom-UiVariants (From-Json ('{"variant":{"notch":"' + $pair[0] + '","dock":"' + $pair[1] + '"}}'))

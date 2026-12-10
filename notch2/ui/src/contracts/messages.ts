@@ -75,6 +75,8 @@ export type HostMessage =
   | ({ type: 'dockStatus' } & DockStatus)
   /** janelas com miniatura desenhada agora (a interface esconde o ícone dessas); o host manda [] quando tira tudo por conta própria */
   | { type: 'dockThumbsShown'; ids: string[] }
+  /** notificações pendentes por app do dock (só o número, lido do banco da Central de Notificações): chave do app → quantidade, só apps com número > 0; {} quando acabam */
+  | { type: 'dockBadges'; counts: Record<string, number> }
   | ({ type: 'capabilities' } & Capabilities)
   | ({ type: 'about' } & AboutInfo)
   | { type: 'wifiJoinResult'; ssid: string; ok: boolean; reason: string | null }

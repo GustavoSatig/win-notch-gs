@@ -117,6 +117,7 @@ function Use-NotchSettings {
     Sync-WinKey     # liga/desliga a captura da tecla Win conforme os Ajustes (winkey.ps1)
     Sync-Watchdog   # vigia que reabre o notch se cair com a barra escondida (maintenance.ps1)
     Sync-NotchModules   # liga e desliga os módulos que mudaram (modules.ps1)
+    Update-NotificationBadges   # "Notificações no selo" ligou ou desligou (notifications.ps1; sem o vigia ligado não faz nada)
 }
 
 # Salva o que veio da interface (só valores conhecidos)

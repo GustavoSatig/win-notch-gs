@@ -60,10 +60,12 @@ export type DockPart = PanelTarget
 
 // Dock dentro do notch fechado: Neko (abre o painel), Iniciar, apps fixados e abertos, chips, status, hora e data
 export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onAppMenu, onAppHover, onTrayMenu, trayOpen, unread, onDesktop }: DockBarProps) {
-  const { apps, foreground, status, actions } = dock
+  const { apps, foreground, status, badges, actions } = dock
   const icons = useAppIcons()
   const appsOn = useModule('apps') // sem o módulo Apps o ⊞ abre o Iniciar do Windows
   const canTray = useCan('tray')
+  // Notificações pendentes por app (o host só lê com a capacidade e o ajuste ligados, mas a interface também respeita os dois)
+  const toastsOn = useCan('dockBadges') && options.notifications
   const contentRef = useRef<HTMLDivElement>(null)
   const middleRef = useRef<HTMLDivElement>(null)
   const noticeRef = useRef<HTMLDivElement>(null)
@@ -162,7 +164,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
           }}
         >
           {list.map((app) => (
-            <DockSlot key={app.key} app={app} icon={app.icon ? icons.get(app.icon) : undefined} foreground={foreground} actions={actions} onMenu={onAppMenu} onHover={onAppHover} />
+            <DockSlot key={app.key} app={app} icon={app.icon ? icons.get(app.icon) : undefined} toasts={toastsOn ? (badges.get(app.key) ?? 0) : 0} foreground={foreground} actions={actions} onMenu={onAppMenu} onHover={onAppHover} />
           ))}
         </div>
 
@@ -237,6 +239,8 @@ function DockButton({ label, onClick, children, width = 28, active = false }: { 
 interface DockSlotProps {
   app: DockApp
   icon?: string
+  /** notificações pendentes do app (do host); o número do título da janela vale mais quando existe */
+  toasts: number
   foreground: string | null
   actions: DockApi['actions']
   onMenu: (key: string, x: number) => void
@@ -244,16 +248,16 @@ interface DockSlotProps {
 }
 
 // Uma vaga de app: clique alterna (abre / foca / minimiza), meio abre outra instância, direito abre o menu
-function DockSlot({ app, icon, foreground, actions, onMenu, onHover }: DockSlotProps) {
+function DockSlot({ app, icon, toasts, foreground, actions, onMenu, onHover }: DockSlotProps) {
   const state = dockIndicator(app, foreground)
-  const badge = appBadge(app)
+  const badge = appBadge(app, toasts)
   return (
     <button
       type="button"
       data-dock-item
       // com janelas, quem mostra o que há no app é a prévia (a dica nativa ficaria por cima dela)
-      title={app.windows.length ? undefined : dockAppTitle(app)}
-      aria-label={dockAppTitle(app)}
+      title={app.windows.length ? undefined : dockAppTitle(app, toasts)}
+      aria-label={dockAppTitle(app, toasts)}
       onClick={() => actions.click(app.key)}
       onPointerEnter={(event) => {
         const r = event.currentTarget.getBoundingClientRect()

@@ -144,9 +144,10 @@ function ConvertTo-UiNeko($neko) {
 
 # dock.reservar = reserva de espaço no Dock · Completo; dock.reservarNeko = no Dock · Neko (padrão desligado: o dock fica por cima dos apps)
 # dock.miniaturas = miniaturas ao vivo das janelas na prévia do dock (padrão ligado; só na memória, nada vai para disco; capacidade dockThumbs)
-$DOCK_FLAGS = 'abertos', 'reservar', 'reservarNeko', 'status', 'data', 'miniaturas'   # chaves liga/desliga do dock (pt) que a interface vê dentro de dock
-$DOCK_DEFAULTS = @{ abertos = $true; reservar = $true; reservarNeko = $false; status = $true; data = $true; miniaturas = $true; esconderBarra = $true }
-$DOCK_FLAG_UI = @{ abertos = 'openApps'; reservar = 'reserve'; reservarNeko = 'reserveNeko'; status = 'status'; data = 'date'; miniaturas = 'thumbnails' }
+# dock.notificacoes = número de notificações pendentes de cada app no selo do ícone (padrão ligado; só o número, lido do banco da Central; capacidade dockBadges)
+$DOCK_FLAGS = 'abertos', 'reservar', 'reservarNeko', 'status', 'data', 'miniaturas', 'notificacoes'   # chaves liga/desliga do dock (pt) que a interface vê dentro de dock
+$DOCK_DEFAULTS = @{ abertos = $true; reservar = $true; reservarNeko = $false; status = $true; data = $true; miniaturas = $true; notificacoes = $true; esconderBarra = $true }
+$DOCK_FLAG_UI = @{ abertos = 'openApps'; reservar = 'reserve'; reservarNeko = 'reserveNeko'; status = 'status'; data = 'date'; miniaturas = 'thumbnails'; notificacoes = 'notifications' }
 $MODULE_KEYS = 'claude', 'desktop', 'midia', 'agenda', 'apps', 'acessorios', 'docker', 'agentes', 'uso', 'fila', 'ia', 'trabalho'   # módulos (pt)
 $MODULE_UI = @{ claude = 'claude'; desktop = 'claudeDesktop'; midia = 'media'; agenda = 'agenda'; apps = 'apps'; acessorios = 'accessories'; docker = 'docker'; agentes = 'agents'; uso = 'usage'; fila = 'queue'; ia = 'chat'; trabalho = 'work' }
 
@@ -168,7 +169,7 @@ function ConvertTo-UiOpenPanel($value) {
     'hover'
 }
 
-# Config (pt) -> dock limpo: { abertos; reservar; reservarNeko; status; data; miniaturas; esconderBarra } (esconderBarra = barra do Windows no Modo Dock)
+# Config (pt) -> dock limpo: { abertos; reservar; reservarNeko; status; data; miniaturas; notificacoes; esconderBarra } (esconderBarra = barra do Windows no Modo Dock)
 function ConvertTo-DockSettings($raw) {
     $dock = [ordered]@{}
     foreach ($k in $DOCK_FLAGS) { $dock[$k] = ConvertTo-ExtraBool (Get-ExtraProp $raw $k) $DOCK_DEFAULTS[$k] }
@@ -176,7 +177,7 @@ function ConvertTo-DockSettings($raw) {
     $dock
 }
 
-# UI (en: dock = { openApps; reserve; reserveNeko; status; date; thumbnails }, hideTaskbar.dock) -> dock (pt) validado; recebe a mensagem inteira
+# UI (en: dock = { openApps; reserve; reserveNeko; status; date; thumbnails; notifications }, hideTaskbar.dock) -> dock (pt) validado; recebe a mensagem inteira
 function ConvertFrom-UiDock($msg) {
     $ui = Get-ExtraProp $msg 'dock'
     $asPt = [ordered]@{}

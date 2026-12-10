@@ -31,6 +31,7 @@ export const SETTING_IDS = [
   'mode.reserve',
   'mode.openApps',
   'mode.thumbnails',
+  'mode.notifications',
   'mode.status',
   'mode.date',
   // Faixa

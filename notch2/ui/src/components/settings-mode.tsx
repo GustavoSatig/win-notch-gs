@@ -1,4 +1,4 @@
-import { AppWindow, CalendarDays, Gauge, GalleryHorizontal, PanelBottomClose, Ruler } from 'lucide-react'
+import { AppWindow, BellDot, CalendarDays, Gauge, GalleryHorizontal, PanelBottomClose, Ruler } from 'lucide-react'
 import { DescribedOption, type SettingsPageProps } from './settings-parts'
 import { OptionRow } from './option-row'
 import { useCan } from '../hooks/use-capabilities'
@@ -43,6 +43,7 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
   const canDock = useCan('dock')
   const canAppBar = useCan('appBar')
   const canThumbs = useCan('dockThumbs')
+  const canBadges = useCan('dockBadges')
   const hidden = settings.hideTaskbar[layout] // cada modo lembra se esconde a barra do Windows
   const setDock = (patch: Partial<DockSettings>) => onChange({ ...settings, dock: { ...dock, ...patch } })
   const pick = (c: ModeChoice) => onChange({ ...settings, layout: c.layout, variant: { ...settings.variant, [c.layout]: c.variant } })
@@ -122,15 +123,17 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
               onToggle={() => setDock(reserveKey === 'reserve' ? { reserve: !dock.reserve } : { reserveNeko: !dock.reserveNeko })}
             />
           )}
-          <DescribedOption
+          <OptionRow
+            compact
             icon={<AppWindow size={15} />}
             label="Apps abertos"
             detail="Também os apps abertos não fixados."
             settingId="mode.openApps"
             on={dock.openApps}
+            disabled={false}
             onToggle={() => setDock({ openApps: !dock.openApps })}
           />
-          {/* Com 6 linhas a coluna do Dock não cabe no painel com todas as explicações: esta e a Data ficam em uma linha, explicação no tooltip */}
+          {/* Com 7 linhas a coluna do Dock não cabe no painel com todas as explicações: Apps abertos, Miniaturas, Notificações e Data ficam em uma linha, explicação no tooltip */}
           {canThumbs && (
             <OptionRow
               compact
@@ -141,6 +144,18 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
               on={dock.thumbnails}
               disabled={false}
               onToggle={() => setDock({ thumbnails: !dock.thumbnails })}
+            />
+          )}
+          {canBadges && (
+            <OptionRow
+              compact
+              icon={<BellDot size={15} />}
+              label="Notificações no selo"
+              detail="Conta as notificações pendentes de cada app. Só o número."
+              settingId="mode.notifications"
+              on={dock.notifications}
+              disabled={false}
+              onToggle={() => setDock({ notifications: !dock.notifications })}
             />
           )}
           <DescribedOption

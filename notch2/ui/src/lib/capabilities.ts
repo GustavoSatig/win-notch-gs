@@ -11,6 +11,7 @@ export type Capability =
   | 'dock'
   | 'appBar'
   | 'dockThumbs'
+  | 'dockBadges'
   | 'startup'
   | 'background'
   | 'gameMode'

@@ -306,6 +306,7 @@ function Update-Dock([switch]$Force) {
         $script:dockSig = $sig
         $script:dockApps = @($r.apps)
         Send-ToUi @{ type = 'dock'; apps = @($r.apps); foreground = $fgKey }
+        Request-NotificationRead   # a lista mudou: o mapa app do banco -> app do dock é refeito (notifications.ps1)
     } catch { Write-NotchLog "Dock: $_" }
 }
 
@@ -407,9 +408,11 @@ function Set-DockWatch([bool]$on) {
         $dockDebounce.Stop(); $dockFallback.Stop(); $dockStatusTimer.Stop()
         Sync-DockShellEvents   # fica ligado só no Modo Dock com a barra escondida (atenção)
         $script:dockFlash.Clear()
+        Stop-NotificationWatch   # selos de notificação (notifications.ps1)
         return
     }
     $script:dockOn = $true
+    Start-NotificationWatch
     Sync-DockShellEvents
     if (-not $script:dockEvents) { $dockFallback.Start() }
     try { [Notch2.Dock.NetWatch]::Start() } catch { Write-NotchLog "Dock (aviso de rede): $_" }

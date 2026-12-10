@@ -38,6 +38,9 @@ foreach ($fn in 'Update-Claude', 'Start-DesktopQuestions', 'Stop-DesktopQuestion
 
 . (Join-Path $HOST_DIR 'settings-extra.ps1')
 . (Join-Path $HOST_DIR 'capabilities.ps1')
+# notifications.ps1 compila o C# ao ser carregado: só as duas funções do detector entram (o tipo é compilado mais abaixo, de propósito)
+$notifAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $HOST_DIR 'notifications.ps1'), [ref]$null, [ref]$null)
+foreach ($fnAst in $notifAst.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Get-NotificationsDbPath', 'Test-NotificationsAvailable' }, $true)) { . ([scriptblock]::Create($fnAst.Extent.Text)) }
 . (Join-Path $HOST_DIR 'modules.ps1')
 # vigias do Claude: o modules.ps1 define as de verdade; aqui entram as falsas por cima
 foreach ($fn in 'Start-ClaudeWatchers', 'Stop-ClaudeWatchers') { Set-Item -Path "function:script:$fn" -Value ([scriptblock]::Create("`$script:calls.Add('$fn')")) }
@@ -46,7 +49,7 @@ foreach ($fn in 'Start-ClaudeWatchers', 'Stop-ClaudeWatchers') { Set-Item -Path 
 $allFalse = @{}
 foreach ($k in $CAPABILITY_DETECTORS.Keys) { $allFalse[$k] = { $false } }
 $caps = Get-HostCapabilities -Detectors $allFalse
-Check 'capacidades: as 19 chaves existem' $caps.Count 19
+Check 'capacidades: as 20 chaves existem' $caps.Count 20
 Check 'capacidades: winKey e tray têm detector' (@($caps.Keys | Where-Object { $_ -in 'winKey', 'tray' }).Count) 2
 Check 'capacidades: todas falsas com detectores falsos' (@($caps.Values | Where-Object { $_ }).Count) 0
 $mixed = $allFalse.Clone(); $mixed.avell = { $true }; $mixed.docker = { throw 'detector quebrado' }
@@ -69,6 +72,21 @@ Check 'capacidades: dockThumbs verdadeiro com detector falso' (Get-HostCapabilit
 $script:capsCache = @{}
 Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $HOST_DIR 'dock-thumbs.cs')))
 Check 'capacidades reais: dockThumbs com o tipo compilado acompanha a composição do DWM' (Get-OneCapability 'dockThumbs') ([Notch2.DockThumbs.Live]::CompositionOn())
+# dockBadges (selo de notificações): sem o tipo compilado = falso (e nem chega a abrir o banco); com detector falso = verdadeiro
+$script:capsCache = @{}
+Check 'capacidades reais: dockBadges sem o tipo compilado = falso' (Get-OneCapability 'dockBadges') $false
+$mixed4 = $allFalse.Clone(); $mixed4.dockBadges = { $true }
+Check 'capacidades: dockBadges verdadeiro com detector falso' (Get-HostCapabilities -Detectors $mixed4).dockBadges $true
+# O detector de verdade, com notifications.cs compilado e LOCALAPPDATA trocado por uma pasta vazia (o banco real nunca é aberto)
+$script:capsCache = @{}
+Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $HOST_DIR 'notifications.cs')))
+$realLocal = $env:LOCALAPPDATA
+$env:LOCALAPPDATA = Join-Path ([IO.Path]::GetTempPath()) ('notch-caps-sem-banco-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
+try {
+    $script:calls.Clear()
+    Check 'capacidades reais: dockBadges com o tipo mas sem o banco = falso' (Get-OneCapability 'dockBadges') $false
+    Check 'capacidades reais: dockBadges sem banco registra uma linha de log' (@(Take-Calls | Where-Object { $_ -like 'log:Notificações: banco*' }).Count) 1
+} finally { $env:LOCALAPPDATA = $realLocal }
 $script:capsCache = @{}
 $script:sent.Clear()
 Send-Capabilities

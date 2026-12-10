@@ -73,3 +73,38 @@ test('dockAppTitle: "novas" só com número no título', () => {
   assert.equal(dockAppTitle(app(['Discord'])), 'Discord · 1 janela')
   assert.equal(dockAppTitle(app([])), 'Discord')
 })
+
+test('appBadge com notificações do host: o número do título vence, sem ele vale o dos toasts (nunca a soma)', () => {
+  assert.deepEqual(appBadge(app(['(3) Discord']), 5), { count: 3, flashing: false }, 'título vence')
+  assert.deepEqual(appBadge(app(['Discord']), 5), { count: 5, flashing: false }, 'sem número no título usa os toasts')
+  assert.deepEqual(appBadge(app([]), 4), { count: 4, flashing: false }, 'app sem janela (bandeja) usa os toasts')
+  assert.deepEqual(appBadge(app(['Discord']), 0), { count: null, flashing: false }, 'zero toasts: sem selo')
+  assert.deepEqual(appBadge(app(['Discord'])), { count: null, flashing: false }, 'sem o argumento: igual a antes')
+  assert.deepEqual(appBadge(app(['(0) Discord']), 2), { count: 2, flashing: false }, '(0) no título não anuncia nada: usa os toasts')
+  assert.deepEqual(appBadge(app(['(2) A', '(1) B']), 9), { count: 3, flashing: false }, 'soma das janelas, sem juntar com os toasts')
+})
+
+test('appBadge: toasts inválidos (NaN, negativo, infinito) não viram selo; fracionário arredonda para baixo', () => {
+  for (const bad of [Number.NaN, -3, Number.POSITIVE_INFINITY]) assert.equal(appBadge(app(['Discord']), bad).count, null, String(bad))
+  assert.equal(appBadge(app(['Discord']), 2.9).count, 2)
+})
+
+test('appBadge: piscando continua separado do número, também com toasts', () => {
+  const flashing = app(['Discord'])
+  flashing.windows[0].flashing = true
+  assert.deepEqual(appBadge(flashing, 6), { count: 6, flashing: true })
+  assert.deepEqual(appBadge(flashing), { count: null, flashing: true })
+})
+
+test('badgeLabel com toasts: 99+', () => {
+  assert.equal(badgeLabel(appBadge(app([]), 250).count), '99+')
+  assert.equal(badgeLabel(appBadge(app([]), 7).count), '7')
+})
+
+test('dockAppTitle com toasts: "N novas" também sem janela e quando o título não anuncia', () => {
+  assert.equal(dockAppTitle(app(['Discord']), 3), 'Discord · 3 novas · 1 janela')
+  assert.equal(dockAppTitle(app([]), 1), 'Discord · 1 nova')
+  assert.equal(dockAppTitle(app([]), 150), 'Discord · 99+ novas')
+  assert.equal(dockAppTitle(app([]), 0), 'Discord')
+  assert.equal(dockAppTitle(app(['(2) Discord']), 9), 'Discord · 2 novas · 1 janela', 'o título vence na dica também')
+})

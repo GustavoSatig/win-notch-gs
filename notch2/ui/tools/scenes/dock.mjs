@@ -23,7 +23,7 @@ export default function scenes(ctx) {
   },
   async dockMenuApp() {
     await dockLoad({ apps: baseApps() })
-    const pos = await evaluate(`(() => { const b = document.querySelector('button[title^="Visual Studio Code"]'); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+    const pos = await evaluate(`(() => { const b = document.querySelector('button[aria-label^="Visual Studio Code"]'); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
     await click(pos[0], pos[1], 'right'); await sleep(600)
     await dockShot('f5-dock-menu-app', 300); await dockCheck('dock-menu-app')
     await clickText('', 'button[title="Fechar esta janela"]'); await sleep(300); await dockShot('f5b-dock-menu-confirmar', 300)
@@ -36,7 +36,7 @@ export default function scenes(ctx) {
   },
   async dockCliques() {
     await dockLoad({ apps: baseApps() })
-    const pos = await evaluate(`(() => { const b = document.querySelector('button[title^="Visual Studio Code"]'); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+    const pos = await evaluate(`(() => { const b = document.querySelector('button[aria-label^="Visual Studio Code"]'); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
     await click(pos[0], pos[1]); await sleep(200)
     await click(pos[0], pos[1], 'middle'); await sleep(200)
     console.log('  enviado:', JSON.stringify((await evaluate('window.__sent')).filter((m) => /dock/i.test(m.type))))

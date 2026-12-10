@@ -111,3 +111,64 @@ export function dockStatusTitle(s: DockStatus): string {
   const bat = s.battery === null ? '' : ` · bateria ${s.battery}%${s.charging ? ' (carregando)' : ''}`
   return `${net}${vol}${bat}\nClique para abrir a aba Note`
 }
+
+// ---------- Prévia das janelas de um app (cartão que abre ao parar o mouse no ícone) ----------
+
+/** Mouse parado no ícone até a prévia abrir; troca de app com a prévia aberta; saída do ícone até fechar */
+export const PEEK_OPEN_MS = 450
+export const PEEK_SWITCH_MS = 80
+export const PEEK_LEAVE_MS = 300
+/** Lista: no máximo 6 linhas de 28 px (o resto vira "e mais N janelas") */
+export const PEEK_MAX_ROWS = 6
+export const PEEK_MIN_ROWS = 3
+export const PEEK_ROW_H = 28
+/** Blocos lado a lado (com miniatura): até 4, de 168 px com miniatura de 168 x 105 */
+export const PEEK_TILE_W = 168
+export const PEEK_THUMB_H = 105
+export const PEEK_MAX_TILES = 4
+const PEEK_PAD = 16 // p-2 em volta
+const PEEK_HEAD_H = 30
+const PEEK_GAP = 4
+const PEEK_MORE_H = 16
+const PEEK_TILE_GAP = 8
+const PEEK_TILE_HEAD_H = 24
+
+/** Um item da prévia; 'kind' deixa espaço para abas do navegador no futuro */
+export interface PeekItem {
+  kind: 'window'
+  id: string
+  title: string
+  minimized: boolean
+  flashing: boolean
+}
+
+/** Itens da prévia na ordem do host (a janela mais recente primeiro) */
+export function dockPeekItems(app: DockApp): PeekItem[] {
+  return app.windows.map((w) => ({ kind: 'window', id: w.id, title: w.title, minimized: w.minimized, flashing: w.flashing }))
+}
+
+/** Blocos lado a lado só com miniatura e de 1 a 4 janelas; senão, lista */
+export function dockPeekLayout(app: DockApp, thumbs: boolean): 'list' | 'tiles' {
+  const n = app.windows.length
+  return thumbs && n >= 1 && n <= PEEK_MAX_TILES ? 'tiles' : 'list'
+}
+
+/** Altura máxima de um cartão em cima do dock (a janela menos a folga de baixo, o dock, o vão e a margem do brilho) */
+const peekMaxH = (view: { h: number }) => view.h - DOCK_BASE_GAP - DOCK_H - DOCK_CARD_GAP - 30
+const listHeight = (rows: number, count: number) => PEEK_PAD + PEEK_HEAD_H + PEEK_GAP + rows * PEEK_ROW_H + (count > rows ? PEEK_GAP + PEEK_MORE_H : 0)
+
+/** Quantas linhas a lista mostra: até 6, menos se a altura não couber na janela (piso de 3) */
+export function dockPeekRows(count: number, view: { h: number }): number {
+  let rows = Math.min(count, PEEK_MAX_ROWS)
+  while (rows > PEEK_MIN_ROWS && listHeight(rows, count) > peekMaxH(view)) rows--
+  return rows
+}
+
+/** Tamanho do cartão da prévia em px de CSS */
+export function dockPeekSize(app: DockApp, thumbs: boolean, view: { w: number; h: number }): { w: number; h: number } {
+  const n = app.windows.length
+  if (dockPeekLayout(app, thumbs) === 'tiles') {
+    return { w: Math.min(PEEK_PAD + n * PEEK_TILE_W + (n - 1) * PEEK_TILE_GAP, view.w - 60), h: PEEK_PAD + PEEK_TILE_HEAD_H + PEEK_GAP + PEEK_THUMB_H }
+  }
+  return { w: DOCK_MENU_W, h: listHeight(dockPeekRows(n, view), n) }
+}

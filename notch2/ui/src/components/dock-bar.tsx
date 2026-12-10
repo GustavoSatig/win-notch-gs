@@ -42,6 +42,8 @@ interface DockBarProps {
   onDesktop?: () => void
   /** botão direito num app: chave e centro do ícone (px da janela) */
   onAppMenu: (key: string, x: number) => void
+  /** o mouse entrou (chave e centro do ícone, px da janela) ou saiu (null) de um app: a prévia das janelas */
+  onAppHover: (key: string | null, x: number) => void
   /** "^": abre o menu da Bandeja, centrado neste ponto (px da janela) */
   onTrayMenu: (x: number) => void
   /** o menu do "^" está aberto (o botão fica destacado) */
@@ -56,7 +58,7 @@ const pressKey = (key: TaskbarKey) => send({ type: 'taskbarKey', key })
 export type DockPart = PanelTarget
 
 // Dock dentro do notch fechado: Neko (abre o painel), Iniciar, apps fixados e abertos, chips, status, hora e data
-export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onAppMenu, onTrayMenu, trayOpen, unread, onDesktop }: DockBarProps) {
+export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onAppMenu, onAppHover, onTrayMenu, trayOpen, unread, onDesktop }: DockBarProps) {
   const { apps, foreground, status, actions } = dock
   const icons = useAppIcons()
   const appsOn = useModule('apps') // sem o módulo Apps o ⊞ abre o Iniciar do Windows
@@ -152,13 +154,14 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
           className="flex shrink-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           style={{ width: shown * DOCK_SLOT_W }}
           onWheel={(event) => {
-            // a roda do mouse rola o dock para os lados
+            // a roda do mouse rola o dock para os lados (e fecha a prévia das janelas)
+            onAppHover(null, 0)
             const el = event.currentTarget
             el.scrollLeft += Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
           }}
         >
           {list.map((app) => (
-            <DockSlot key={app.key} app={app} icon={app.icon ? icons.get(app.icon) : undefined} foreground={foreground} actions={actions} onMenu={onAppMenu} />
+            <DockSlot key={app.key} app={app} icon={app.icon ? icons.get(app.icon) : undefined} foreground={foreground} actions={actions} onMenu={onAppMenu} onHover={onAppHover} />
           ))}
         </div>
 
@@ -236,18 +239,25 @@ interface DockSlotProps {
   foreground: string | null
   actions: DockApi['actions']
   onMenu: (key: string, x: number) => void
+  onHover: (key: string | null, x: number) => void
 }
 
 // Uma vaga de app: clique alterna (abre / foca / minimiza), meio abre outra instância, direito abre o menu
-function DockSlot({ app, icon, foreground, actions, onMenu }: DockSlotProps) {
+function DockSlot({ app, icon, foreground, actions, onMenu, onHover }: DockSlotProps) {
   const state = dockIndicator(app, foreground)
   return (
     <button
       type="button"
       data-dock-item
-      title={dockAppTitle(app)}
+      // com janelas, quem mostra o que há no app é a prévia (a dica nativa ficaria por cima dela)
+      title={app.windows.length ? undefined : dockAppTitle(app)}
       aria-label={dockAppTitle(app)}
       onClick={() => actions.click(app.key)}
+      onPointerEnter={(event) => {
+        const r = event.currentTarget.getBoundingClientRect()
+        onHover(app.key, r.x + r.width / 2)
+      }}
+      onPointerLeave={() => onHover(null, 0)}
       onMouseDown={(event) => {
         if (event.button === 1) event.preventDefault()
       }}

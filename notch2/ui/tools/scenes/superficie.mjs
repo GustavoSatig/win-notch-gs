@@ -92,7 +92,7 @@ export default function scenes(ctx) {
       if (docked) {
         // menu de app (botão direito no VS Code): em cima do ícone
         if (name === 'dock-neko') { const seat = await center('[data-part="base"]'); await mouse('mouseMoved', seat[0], seat[1]); await sleep(700) }
-        const vs = await center('button[title^="Visual Studio Code"]')
+        const vs = await center('button[aria-label^="Visual Studio Code"]')
         await click(vs[0], vs[1], 'right'); await sleep(600)
         await shoot(tag + '-5-menu-app', docked, 320); await check('menu de app', docked)
         await mouse('mouseMoved', 5, 5); await sleep(900); await click(5, 5); await sleep(300)
@@ -125,7 +125,7 @@ export default function scenes(ctx) {
       await open('dock-completo')
       const n = await neko(); await mouse('mouseMoved', n[0], n[1]); await sleep(900)
       console.log('  painel aberto pelo Neko:', await cardOpen())
-      const vs = await center('button[title^="Visual Studio Code"]')
+      const vs = await center('button[aria-label^="Visual Studio Code"]')
       await click(vs[0], vs[1]); await sleep(500)
       console.log('  mandou dockClick:', JSON.stringify((await sent(/^dockClick$/)).slice(-1)), '| cartão sumiu:', !(await hasCard()))
       await mouse('mouseMoved', n[0], n[1]); await sleep(700)

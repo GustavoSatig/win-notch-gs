@@ -9,7 +9,7 @@ const { resolveSurface } = await import('../../src/lib/surface.ts')
 const NONE = {
   layout: 'notch', variant: { notch: 'strip', dock: 'full' }, floating: false, dragging: false,
   game: false, focusRunning: false, claudeActive: false, dockPeek: false, attention: false,
-  open: false, menu: false, appMenu: false, trayMenu: false, request: 'none', done: 'none',
+  open: false, menu: false, appMenu: false, trayMenu: false, appPeek: false, request: 'none', done: 'none',
   meeting: false, sent: false, focusDone: false, battery: false, usage: false, summary: false,
 }
 const s = (o) => resolveSurface({ ...NONE, ...o })
@@ -99,4 +99,39 @@ test('Modo Notch nunca tem dock nem trecho de aviso', () => {
   const r = s({ battery: true, game: true, focusRunning: true, dockPeek: true, attention: true })
   assert.equal(r.dockVisible, false)
   assert.equal(r.dockNotice, null)
+})
+
+test('prévia das janelas (appPeek): só no Modo Dock e de menor prioridade entre os cartões', () => {
+  assert.equal(s({ layout: 'dock', appPeek: true }).card, 'appPeek')
+  // Modo Notch nunca tem prévia
+  assert.equal(s({ appPeek: true }).card, null)
+  assert.equal(s({ layout: 'notch', appPeek: true, battery: true }).card, 'battery')
+  // menus, painel, pedido, terminou, reunião, fila mandada (não existe no dock) e foco passam na frente
+  for (const over of [{ appMenu: true }, { menu: true }, { trayMenu: true }, { open: true }, { request: 'question' }, { request: 'permission' }, { done: 'next' }, { meeting: true }, { focusDone: true }]) {
+    assert.notEqual(s({ layout: 'dock', appPeek: true, ...over }).card, 'appPeek', JSON.stringify(over))
+  }
+  assert.equal(s({ layout: 'dock', appPeek: true, appMenu: true }).card, 'appMenu')
+  assert.equal(s({ layout: 'dock', appPeek: true, open: true }).card, 'panel')
+  assert.equal(s({ layout: 'dock', appPeek: true, request: 'question' }).card, 'question')
+  assert.equal(s({ layout: 'dock', appPeek: true, done: 'next' }).card, 'done')
+  assert.equal(s({ layout: 'dock', appPeek: true, meeting: true }).card, 'meeting')
+  assert.equal(s({ layout: 'dock', appPeek: true, focusDone: true }).card, 'focus')
+  // "terminou" sem próximo, bateria, uso e resumo viram trecho ao lado do Neko: a prévia continua
+  const withNotice = s({ layout: 'dock', appPeek: true, battery: true })
+  assert.equal(withNotice.card, 'appPeek')
+  assert.equal(withNotice.dockNotice, 'battery')
+  assert.equal(s({ layout: 'dock', appPeek: true, done: 'plain' }).card, 'appPeek')
+})
+
+test('prévia no Modo Jogo: aparece, e o pedido do Claude (que não aparece no jogo) não a esconde', () => {
+  assert.equal(s({ layout: 'dock', game: true, appPeek: true }).card, 'appPeek')
+  assert.equal(s({ layout: 'dock', game: true, appPeek: true, request: 'permission' }).card, 'appPeek')
+  assert.equal(s({ layout: 'dock', game: true, appPeek: true, meeting: true }).card, 'meeting')
+})
+
+test('Dock · Neko: a prévia mostra o dock', () => {
+  const r = s({ ...dockNeko, appPeek: true })
+  assert.equal(r.card, 'appPeek')
+  assert.equal(r.dockVisible, true)
+  assert.equal(r.rest, 'dock')
 })

@@ -5,7 +5,7 @@ import type { Layout, LayoutVariants } from './settings'
 /** Base: Neko pendurado ou sentado | faixa (notch fechado) | dock */
 export type RestKind = 'neko' | 'strip' | 'dock'
 /** Cartão: aviso, menu ou painel (no Modo Notch é a própria caixa do notch; no Modo Dock fica em cima do dock) */
-export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'battery' | 'usage' | 'summary' | 'menu' | 'appMenu' | 'trayMenu' | 'panel'
+export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'battery' | 'usage' | 'summary' | 'menu' | 'appMenu' | 'trayMenu' | 'appPeek' | 'panel'
 /** Aviso de baixa prioridade que no Modo Dock vira um trecho ao lado do Neko (o dock continua na tela) */
 export type DockNoticeKind = 'done' | 'sent' | 'battery' | 'usage' | 'summary'
 
@@ -27,6 +27,8 @@ export interface SurfaceInput {
   menu: boolean
   appMenu: boolean
   trayMenu: boolean
+  /** Modo Dock: mouse parado num app com janelas (prévia das janelas; o cartão de menor prioridade) */
+  appPeek: boolean
   request: 'none' | 'permission' | 'question'
   /** aviso de "terminou": sem prompt na fila (plain) ou com o próximo prompt (next) */
   done: 'none' | 'plain' | 'next'
@@ -50,7 +52,7 @@ export interface Surface {
 export const SELF_CARDS: readonly CardKind[] = ['permission', 'question', 'done', 'meeting', 'focus']
 
 // Cartão: menus (só sem pedido do Claude) > painel > pergunta/permissão (fora do Modo Jogo) > terminou > reunião > fila mandada >
-// foco acabou > bateria, uso e resumo (no Modo Dock esses quatro viram trecho ao lado do Neko; "terminou" sem próximo também)
+// foco acabou > prévia das janelas de um app (só no Modo Dock) > bateria, uso e resumo (no Modo Dock esses quatro viram trecho ao lado do Neko; "terminou" sem próximo também)
 function resolveCard(i: SurfaceInput): CardKind | null {
   const dock = i.layout === 'dock'
   const asking = i.request !== 'none'
@@ -63,7 +65,7 @@ function resolveCard(i: SurfaceInput): CardKind | null {
   if (i.meeting) return 'meeting'
   if (!i.game && i.sent && !dock) return 'sent'
   if (i.focusDone) return 'focus'
-  if (dock) return null
+  if (dock) return i.appPeek ? 'appPeek' : null
   if (i.battery) return 'battery'
   if (i.usage) return 'usage'
   if (i.summary) return 'summary'

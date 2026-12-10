@@ -245,6 +245,11 @@ class XConnection {
     })
   }
 
+  /** Põe o cursor em (x, y) da tela (pixels do X, relativo ao root) @param {number} x @param {number} y */
+  warpPointer(x, y) {
+    try { this.X.WarpPointer(0, this.root, 0, 0, 0, 0, Math.round(x), Math.round(y)) } catch {}
+  }
+
   /**
    * Cria uma janela só de entrada (InputOnly, nada é desenhado), filha do root. Devolve o id.
    * @param {{ x: number, y: number, width: number, height: number }} r

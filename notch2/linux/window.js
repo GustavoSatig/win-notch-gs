@@ -11,6 +11,7 @@
 
 const geometry = require('./geometry')
 const i3ipc = require('./wm/i3-ipc')
+const { keepPointer } = require('./pointer')
 
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms))
 const TINY = [{ x: 0, y: 0, width: 1, height: 1 }]
@@ -168,7 +169,9 @@ function createNotchWindow(o) {
 
   async function giveFocusBack() {
     if (!conn || !lastActive) return
-    await conn.sendToRoot(lastActive, '_NET_ACTIVE_WINDOW', [2, 0, xid]).catch((e) => log(`devolver foco: ${e}`))
+    // O WM leva o ponteiro ao monitor da janela que recebe o foco: pointer.js o recoloca onde estava (clique na engrenagem com o app em outro monitor)
+    const target = lastActive
+    await keepPointer(conn, () => conn.sendToRoot(target, '_NET_ACTIVE_WINDOW', [2, 0, xid]), { log }).catch((e) => log(`devolver foco: ${e}`))
   }
 
   /** Recorta a janela ao retângulo do notch (e dos extras, se vierem) @param {{ x: number, y: number, w: number, h: number, rects?: any[] }} bounds */

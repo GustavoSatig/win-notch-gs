@@ -1,5 +1,6 @@
-import { AppWindow, CalendarDays, Gauge, PanelBottomClose, Ruler } from 'lucide-react'
+import { AppWindow, CalendarDays, Gauge, GalleryHorizontal, PanelBottomClose, Ruler } from 'lucide-react'
 import { DescribedOption, type SettingsPageProps } from './settings-parts'
+import { OptionRow } from './option-row'
 import { useCan } from '../hooks/use-capabilities'
 import { dockReserveKey, type DockSettings, type DockVariant, type Layout, type NotchSettings, type NotchVariant } from '../lib/settings'
 
@@ -41,6 +42,7 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
   const canTaskbar = useCan('taskbar')
   const canDock = useCan('dock')
   const canAppBar = useCan('appBar')
+  const canThumbs = useCan('dockThumbs')
   const hidden = settings.hideTaskbar[layout] // cada modo lembra se esconde a barra do Windows
   const setDock = (patch: Partial<DockSettings>) => onChange({ ...settings, dock: { ...dock, ...patch } })
   const pick = (c: ModeChoice) => onChange({ ...settings, layout: c.layout, variant: { ...settings.variant, [c.layout]: c.variant } })
@@ -112,8 +114,8 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
               label="Reservar espaço"
               detail={
                 reserveKey === 'reserveNeko'
-                  ? 'Mesmo só com o Neko, janelas param acima do dock. Desligado: o dock fica por cima.'
-                  : 'Janelas maximizadas param acima do dock. Desligado: o dock fica por cima.'
+                  ? 'Mesmo com o Neko, janelas param acima.'
+                  : 'Janelas maximizadas param acima do dock.'
               }
               settingId="mode.reserve"
               on={dock[reserveKey]}
@@ -128,6 +130,19 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
             on={dock.openApps}
             onToggle={() => setDock({ openApps: !dock.openApps })}
           />
+          {/* Com 6 linhas a coluna do Dock não cabe no painel com todas as explicações: esta e a Data ficam em uma linha, explicação no tooltip */}
+          {canThumbs && (
+            <OptionRow
+              compact
+              icon={<GalleryHorizontal size={15} />}
+              label="Miniaturas das janelas"
+              detail="Ao parar o mouse num app, mostra a janela ao vivo. Fica só na memória."
+              settingId="mode.thumbnails"
+              on={dock.thumbnails}
+              disabled={false}
+              onToggle={() => setDock({ thumbnails: !dock.thumbnails })}
+            />
+          )}
           <DescribedOption
             icon={<Gauge size={15} />}
             label="Ícones de status"
@@ -136,12 +151,14 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
             on={dock.status}
             onToggle={() => setDock({ status: !dock.status })}
           />
-          <DescribedOption
+          <OptionRow
+            compact
             icon={<CalendarDays size={15} />}
             label="Data"
             detail="Dia e data embaixo da hora."
             settingId="mode.date"
             on={dock.date}
+            disabled={false}
             onToggle={() => setDock({ date: !dock.date })}
           />
         </section>

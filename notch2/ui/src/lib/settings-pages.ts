@@ -30,6 +30,7 @@ export const SETTING_IDS = [
   'mode.hideTaskbar',
   'mode.reserve',
   'mode.openApps',
+  'mode.thumbnails',
   'mode.status',
   'mode.date',
   // Faixa

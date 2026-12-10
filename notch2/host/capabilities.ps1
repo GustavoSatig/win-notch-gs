@@ -65,6 +65,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     taskbar       = { [bool]('Notch2.Taskbar.Bars' -as [type]) }
     dock          = { [bool]('Notch2.Dock.Identity' -as [type]) }
     appBar        = { [bool]('Notch2.Dock.AppBar' -as [type]) }
+    dockThumbs    = { [bool]('Notch2.DockThumbs.Live' -as [type]) -and [Notch2.DockThumbs.Live]::CompositionOn() }   # miniaturas ao vivo das janelas na prévia do dock (DWM)
     startup       = { [bool]('Notch2.Background.Startup' -as [type]) }
     background    = { [bool]('Notch2.Background.Running' -as [type]) }
     gameMode      = { [bool]$SCRIPTS -and [IO.File]::Exists((Join-Path $SCRIPTS 'modo-jogo.ps1')) }

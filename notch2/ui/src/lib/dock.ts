@@ -176,3 +176,12 @@ export function dockPeekSize(app: DockApp, thumbs: boolean, view: { w: number; h
   }
   return { w: DOCK_MENU_W, h: listHeight(dockPeekRows(n, view), n) }
 }
+
+/** Caixa de uma miniatura da prévia: px de CSS da janela (viewport); o host converte para pixels físicos */
+export interface DockThumbSlot {
+  id: string
+  x: number
+  y: number
+  w: number
+  h: number
+}

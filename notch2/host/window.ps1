@@ -1,6 +1,7 @@
 ﻿# Usa:       Write-NotchLog, $WINDOW_W, $WINDOW_H, $DATA e Notch2.Native (notch2.ps1); ConvertTo-HitRects e Notch2.Region.Rgn (region.ps1);
 #            Restore-NotchPlace e $script:dragging (placement.ps1);
 #            Set-PanelOpen para os timers pelo nome: $mediaTimer (media), $deviceTimer (device), $audioTimer e Set-MicTest (audio), $netTimer (network), $bgTimer (background)
+# Miniaturas: Clear-DockThumbs (dock-thumbs.ps1) no DpiChanged
 # Expõe:     $win, $wv, $script:core, $script:hwnd, $script:scale, $script:zoomFactor, $script:hitRect, $script:hitRects, Send-ToUi, Send-Image, Set-HitRegion, Get-MemoryStats, Set-PanelOpen, Set-KeyboardMode
 # Mensagens: bounds, stats, panel, keyboard (o roteador Invoke-UiMessage fica no notch2.ps1)
 # ---------- JANELA ----------
@@ -77,6 +78,7 @@ $win.Add_DpiChanged({
     param($sender, $e)
     try {
         $script:scale = $e.NewDpi.DpiScaleX
+        Clear-DockThumbs   # a miniatura do DWM está em pixels da escala velha e não é recortada pela região: sai antes
         Set-HitRegion $script:hitCss[0] $script:hitCss[1] $script:hitCss[2] $script:hitCss[3] $script:hitCssRects
         if (-not $script:dragging) { $win.Dispatcher.BeginInvoke([Action]{ Restore-NotchPlace }) | Out-Null }
         Write-NotchLog "Escala da tela: $script:scale"

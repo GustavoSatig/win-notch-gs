@@ -19,7 +19,7 @@ import type { ScreensState } from '../lib/screens'
 import type { StatusLineState } from '../lib/usage'
 import type { RawAgentGroup, RawNekoPackError, RawNekoPackFile, RawUsageFile } from './files'
 import type { ClaudeFixResult, ClaudeFixTarget, ClaudeHealth, ClaudeSessionOrigin } from '../lib/integration'
-import type { DockApp, DockStatus, DockWindowAction } from '../lib/dock'
+import type { DockApp, DockStatus, DockThumbSlot, DockWindowAction } from '../lib/dock'
 import type { Capabilities } from '../lib/capabilities'
 import type { AboutInfo, MaintenanceAction } from '../lib/about'
 import type { ShellPart } from '../lib/shell'
@@ -73,6 +73,8 @@ export type HostMessage =
   /** app pedindo atenção (piscando) no Modo Dock com a barra do Windows escondida: id da janela; on false = parou (ganhou foco ou fechou) */
   | { type: 'dockAttention'; window: string; on: boolean }
   | ({ type: 'dockStatus' } & DockStatus)
+  /** janelas com miniatura desenhada agora (a interface esconde o ícone dessas); o host manda [] quando tira tudo por conta própria */
+  | { type: 'dockThumbsShown'; ids: string[] }
   | ({ type: 'capabilities' } & Capabilities)
   | ({ type: 'about' } & AboutInfo)
   | { type: 'wifiJoinResult'; ssid: string; ok: boolean; reason: string | null }
@@ -171,6 +173,8 @@ export type UiMessage =
   | { type: 'dockClick'; key: string }
   | { type: 'dockLaunch'; key: string }
   | { type: 'dockWindow'; id: string; action: DockWindowAction }
+  /** miniaturas ao vivo das janelas: a caixa de cada miniatura em px de CSS (viewport); items vazio tira todas. Só com o cartão parado (máx. 6) */
+  | { type: 'dockThumbs'; items: DockThumbSlot[] }
   | { type: 'dockPin'; key: string; on: boolean }
   | { type: 'maintenance'; action: MaintenanceAction }
   | { type: 'shellAck'; part: ShellPart }

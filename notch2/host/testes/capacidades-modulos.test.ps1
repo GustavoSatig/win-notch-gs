@@ -46,7 +46,7 @@ foreach ($fn in 'Start-ClaudeWatchers', 'Stop-ClaudeWatchers') { Set-Item -Path 
 $allFalse = @{}
 foreach ($k in $CAPABILITY_DETECTORS.Keys) { $allFalse[$k] = { $false } }
 $caps = Get-HostCapabilities -Detectors $allFalse
-Check 'capacidades: as 18 chaves existem' $caps.Count 18
+Check 'capacidades: as 19 chaves existem' $caps.Count 19
 Check 'capacidades: winKey e tray têm detector' (@($caps.Keys | Where-Object { $_ -in 'winKey', 'tray' }).Count) 2
 Check 'capacidades: todas falsas com detectores falsos' (@($caps.Values | Where-Object { $_ }).Count) 0
 $mixed = $allFalse.Clone(); $mixed.avell = { $true }; $mixed.docker = { throw 'detector quebrado' }
@@ -62,6 +62,13 @@ Check 'capacidades: winKey e tray verdadeiros com detectores falsos' @($caps2.wi
 Check 'capacidades reais: nenhuma explode com os globais vazios' ($real.Count -ge 1) $true
 Check 'capacidades reais: perMonitorDpi acompanha o global' $real.perMonitorDpi $true
 Check 'capacidades reais: avell falso sem $HAS_AVELL' $real.avell $false
+Check 'capacidades reais: dockThumbs sem o tipo compilado = falso' $real.dockThumbs $false
+$mixed3 = $allFalse.Clone(); $mixed3.dockThumbs = { $true }
+Check 'capacidades: dockThumbs verdadeiro com detector falso' (Get-HostCapabilities -Detectors $mixed3).dockThumbs $true
+# O detector de verdade, com dock-thumbs.cs compilado (só os tipos novos; nenhuma janela): vale o que o DWM diz da composição
+$script:capsCache = @{}
+Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $HOST_DIR 'dock-thumbs.cs')))
+Check 'capacidades reais: dockThumbs com o tipo compilado acompanha a composição do DWM' (Get-OneCapability 'dockThumbs') ([Notch2.DockThumbs.Live]::CompositionOn())
 $script:capsCache = @{}
 $script:sent.Clear()
 Send-Capabilities

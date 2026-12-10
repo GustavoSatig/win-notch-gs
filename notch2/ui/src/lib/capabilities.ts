@@ -10,6 +10,7 @@ export type Capability =
   | 'taskbar'
   | 'dock'
   | 'appBar'
+  | 'dockThumbs'
   | 'startup'
   | 'background'
   | 'gameMode'

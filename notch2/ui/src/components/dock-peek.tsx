@@ -1,6 +1,7 @@
+import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { badgeLabel, titleCount } from '../lib/dock-badge'
-import { PEEK_ROW_H, PEEK_THUMB_H, PEEK_TILE_W, dockPeekItems, dockPeekLayout, dockPeekRows, type DockApp, type PeekItem } from '../lib/dock'
+import { PEEK_ROW_H, PEEK_THUMB_H, PEEK_TILE_W, dockPeekItems, dockPeekLayout, dockPeekRows, type DockApp, type DockThumbSlot, type PeekItem } from '../lib/dock'
 
 interface DockPeekProps {
   app: DockApp
@@ -8,6 +9,12 @@ interface DockPeekProps {
   icons: ReadonlyMap<string, string>
   /** blocos lado a lado com miniatura (de 1 a 4 janelas); sem miniatura, sempre a lista */
   thumbs: boolean
+  /** a prévia parou (o cartão terminou de animar): só então as miniaturas são medidas e pedidas ao host */
+  settled: boolean
+  /** janelas com miniatura desenhada pelo host agora (o ícone do bloco some só nelas) */
+  thumbsShown: ReadonlySet<string>
+  /** caixas das miniaturas (px de CSS); [] tira todas */
+  onThumbs: (slots: DockThumbSlot[]) => void
   /** trazer a janela para a frente */
   onFocus: (id: string) => void
   /** fechar a janela (sem confirmação; o cartão continua) */
@@ -18,7 +25,7 @@ interface DockPeekProps {
 }
 
 // Prévia das janelas de um app do dock (mouse parado no ícone): lista ou blocos lado a lado
-export function DockPeek({ app, icons, thumbs, onFocus, onClose, onPointerEnter, onPointerLeave }: DockPeekProps) {
+export function DockPeek({ app, icons, thumbs, settled, thumbsShown, onThumbs, onFocus, onClose, onPointerEnter, onPointerLeave }: DockPeekProps) {
   const icon = app.icon ? icons.get(app.icon) : undefined
   const items = dockPeekItems(app)
   const n = items.length
@@ -26,13 +33,28 @@ export function DockPeek({ app, icons, thumbs, onFocus, onClose, onPointerEnter,
   const rows = dockPeekRows(n, { h: window.innerHeight })
   const shown = items.slice(0, rows)
   const extra = n - shown.length
+  const root = useRef<HTMLDivElement>(null)
+
+  // Miniatura ao vivo: o DWM desenha por cima do WebView2, então a caixa de cada bloco só é medida com o cartão parado.
+  // Qualquer mudança (outro app, outras janelas, cartão animando de novo, fechar) tira as miniaturas antes
+  const slotIds = tiles ? items.map((item) => item.id).join(',') : ''
+  useEffect(() => {
+    if (!tiles || !settled || !root.current) return
+    const slots: DockThumbSlot[] = []
+    for (const el of root.current.querySelectorAll<HTMLElement>('[data-thumb-slot]')) {
+      const r = el.getBoundingClientRect()
+      if (el.dataset.thumbSlot && r.width > 0 && r.height > 0) slots.push({ id: el.dataset.thumbSlot, x: r.x, y: r.y, w: r.width, h: r.height })
+    }
+    onThumbs(slots)
+    return () => onThumbs([])
+  }, [tiles, settled, slotIds, onThumbs])
 
   return (
-    <div className="flex h-full flex-col gap-1 p-2" onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
+    <div ref={root} className="flex h-full flex-col gap-1 p-2" onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
       {tiles ? (
         <div className="flex min-h-0 gap-2">
           {items.map((item) => (
-            <PeekTile key={item.id} item={item} app={app} icon={icon} onFocus={onFocus} onClose={onClose} />
+            <PeekTile key={item.id} item={item} app={app} icon={icon} thumbShown={thumbsShown.has(item.id)} onFocus={onFocus} onClose={onClose} />
           ))}
         </div>
       ) : (
@@ -107,14 +129,16 @@ function PeekRow({ item, app, onFocus, onClose }: { item: PeekItem; app: DockApp
   )
 }
 
-// Bloco (com miniatura): cabeçalho com ícone, título e ×; embaixo o espaço da miniatura (por enquanto o ícone grande como marcador)
-function PeekTile({ item, app, icon, onFocus, onClose }: { item: PeekItem; app: DockApp; icon?: string; onFocus: (id: string) => void; onClose: (id: string) => void }) {
+// Bloco (com miniatura): cabeçalho com ícone, título e ×; embaixo o espaço da miniatura (data-thumb-slot): o host desenha a janela ao vivo
+// por cima dele; enquanto isso (ou sem miniatura: minimizada sem imagem, falha) fica o ícone grande
+function PeekTile({ item, app, icon, thumbShown, onFocus, onClose }: { item: PeekItem; app: DockApp; icon?: string; thumbShown: boolean; onFocus: (id: string) => void; onClose: (id: string) => void }) {
   return (
     <div className="group flex shrink-0 flex-col gap-1" style={{ width: PEEK_TILE_W }}>
       <div className="flex h-6 items-center rounded-lg transition group-hover:bg-white/[0.07]">
         <button type="button" title={item.title} onClick={() => onFocus(item.id)} className="flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1.5 text-left">
           <AppIcon icon={icon} name={app.name} size={14} />
           <PeekTitle item={item} app={app} className={`text-[11.5px] ${item.minimized ? 'text-white/50' : 'text-white/90'}`} />
+          {item.minimized && thumbShown && <span className="shrink-0 text-[10px] text-white/40">minimizada</span>}
           {item.flashing && <span className="size-1.5 shrink-0 rounded-full bg-amber-300" />}
         </button>
         <CloseButton onClick={() => onClose(item.id)} className="size-5 opacity-0 group-hover:opacity-100" />
@@ -124,12 +148,12 @@ function PeekTile({ item, app, icon, onFocus, onClose }: { item: PeekItem; app: 
         tabIndex={-1}
         aria-label={item.title || app.name}
         onClick={() => onFocus(item.id)}
-        className="relative grid place-items-center overflow-hidden rounded-lg bg-white/[0.06] transition group-hover:bg-white/[0.1]"
+        className={`relative grid place-items-center overflow-hidden bg-white/[0.06] transition group-hover:bg-white/[0.1] group-hover:ring-1 group-hover:ring-white/25 ${thumbShown ? 'rounded-[3px]' : 'rounded-lg'}`}
         style={{ width: PEEK_TILE_W, height: PEEK_THUMB_H }}
         data-thumb-slot={item.id}
       >
-        {icon ? <img src={icon} alt="" draggable={false} className="size-12 object-contain opacity-80" /> : <AppIcon name={app.name} size={40} />}
-        {item.minimized && <span className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[10.5px] text-white/40">minimizada</span>}
+        {!thumbShown && (icon ? <img src={icon} alt="" draggable={false} className="size-12 object-contain opacity-80" /> : <AppIcon name={app.name} size={40} />)}
+        {!thumbShown && item.minimized && <span className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[10.5px] text-white/40">minimizada</span>}
       </button>
     </div>
   )

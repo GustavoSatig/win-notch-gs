@@ -62,6 +62,7 @@ import { useUsageAlerts } from '../hooks/use-usage-alerts'
 import { useAgents } from '../hooks/use-agents'
 import { useAgentNotices } from '../hooks/use-agent-notices'
 import { useDock } from '../hooks/use-dock'
+import { useDockThumbs } from '../hooks/use-dock-thumbs'
 import { useTray } from '../hooks/use-tray'
 import { CapabilitiesContext, useCapabilities } from '../hooks/use-capabilities'
 import { ModulesContext, useActiveModules } from '../hooks/use-modules'
@@ -119,9 +120,7 @@ const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   appPeek: { w: 320, h: 150, r: 22 }, // prévia das janelas de um app do dock (tamanho real: dockPeekSize)
   open: { w: 760, h: 310, r: 30 },
 }
-// Blocos com miniatura na prévia: ainda não há miniatura (o ícone seria só marcador), então a prévia é sempre a lista.
-// Só o preview (tools/scenes/dock-previa.mjs) liga, por window.__peekThumbs, para testar o desenho dos blocos
-const peekThumbs = () => Boolean((window as { __peekThumbs?: boolean }).__peekThumbs)
+const PEEK_SETTLE_MS = 700 // prévia sem aviso de fim da animação: depois disto vale como parada (miniaturas)
 // Modos com botões na tela: passar o mouse não abre o painel por cima deles
 const NO_AUTO_OPEN: readonly Mode[] = ['permission', 'question', 'menu', 'appMenu', 'trayMenu', 'appPeek', 'focus', 'summary', 'meeting']
 const MENU_MOVED_W = 682
@@ -364,6 +363,9 @@ export function Notch() {
   }
   // O host só observa as janelas com o dock à mostra (no Dock · Neko, só com o mouse em cima, um aviso ou um cartão)
   const dock = useDock(docked && resolveSurface(surfaceInput).dockVisible)
+  const dockThumbs = useDockThumbs()
+  // Blocos com miniatura ao vivo na prévia: ajuste ligado, host com a capacidade e fora do Modo Jogo (nele, sempre a lista)
+  const thumbsOn = docked && settings.dock.thumbnails && can(capabilities, 'dockThumbs') && !game
   const appMenuApp = appMenuKey ? dock.apps.find((a) => a.key === appMenuKey) : undefined
   const tray = useTray(trayMenuOpen)
   // Prévia: só com o app ainda tendo janelas (fechou a última pelo ×: o cartão some)
@@ -413,9 +415,34 @@ export function Notch() {
     ? SIZES.menu.w + MENU_SCREEN_W + (placement.moved ? MENU_ICON_W : 0) + (canLayout ? MENU_ICON_W : 0)
     : (placement.moved ? MENU_MOVED_W : SIZES.menu.w) + (canLayout ? MENU_BAR_W : 0)
   // Prévia: o tamanho vem da janela de agora (P, M ou G mudam o zoom e, com ele, a largura e a altura em px de CSS)
-  const peekSize = peekApp ? dockPeekSize(peekApp, peekThumbs(), view()) : null
+  const peekSize = peekApp ? dockPeekSize(peekApp, thumbsOn, view()) : null
   const peekW = peekSize ? peekSize.w : 0
   const peekH = peekSize ? peekSize.h : 0
+  // Prévia parada: o cartão terminou de animar na forma de agora (app, centro, tamanho, janela). Só então as miniaturas são medidas.
+  // Mudou a forma: volta a "não parou" no mesmo quadro (as miniaturas saem antes de o cartão se mexer)
+  const peekShape = peek ? `${peek.key}|${peek.x}|${peekW}x${peekH}|${window.innerWidth}x${window.innerHeight}` : ''
+  const peekShapeNow = useRef(peekShape)
+  const [peekShapeSeen, setPeekShapeSeen] = useState(peekShape)
+  const [peekSettledFor, setPeekSettledFor] = useState('')
+  if (peekShapeSeen !== peekShape) {
+    setPeekShapeSeen(peekShape)
+    setPeekSettledFor('')
+  }
+  const markPeekSettled = useCallback(() => setPeekSettledFor(peekShapeNow.current), [])
+  const peekSettled = card === 'appPeek' && peekShape !== '' && peekSettledFor === peekShape
+  useEffect(() => {
+    peekShapeNow.current = peekShape
+  })
+  useEffect(() => {
+    if (!peekShape) return
+    const timer = window.setTimeout(markPeekSettled, PEEK_SETTLE_MS) // o aviso de fim da animação costuma chegar antes
+    return () => window.clearTimeout(timer)
+  }, [peekShape, markPeekSettled])
+  // Prévia deixou de estar parada (outro app, outro cartão, fechou): nenhuma miniatura fica na tela
+  const reportThumbs = dockThumbs.report
+  useEffect(() => {
+    if (!peekSettled) reportThumbs([])
+  }, [peekSettled, reportThumbs])
   const size = useMemo(() => {
     if (mode === 'closed') return docked ? { w: closedW, h: DOCK_H, r: DOCK_R } : { ...SIZES.closed, w: closedW }
     if (mode === 'hidden' && docked) return { ...NEKO_SEAT, r: 0 }
@@ -876,7 +903,10 @@ export function Notch() {
         <DockPeek
           app={peekApp}
           icons={appIcons}
-          thumbs={peekThumbs()}
+          thumbs={thumbsOn}
+          settled={peekSettled}
+          thumbsShown={dockThumbs.shown}
+          onThumbs={reportThumbs}
           onFocus={(id) => dockActions.window(id, 'focus')}
           onClose={(id) => dock.actions.window(id, 'close')}
           onPointerEnter={peekEnter}
@@ -1165,7 +1195,10 @@ export function Notch() {
         look={{ surface: dockSurface, solid, limit: edge }}
         baseContent={baseContent}
         cardContent={cardContent}
-        onSettled={settleDock}
+        onSettled={() => {
+          settleDock()
+          markPeekSettled()
+        }}
         onPointerEnter={handleEnter}
         onPointerLeave={handleLeave}
         onClick={onSurfaceClick}

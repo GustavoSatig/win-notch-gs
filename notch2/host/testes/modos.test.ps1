@@ -129,7 +129,7 @@ foreach ($c in $cases) {
     Check "migração: $($c.name)" @($s.modo, "$($s.variante.notch),$($s.variante.dock)", "$($hide.notch),$($hide.dock)", [bool]$s.posicao, @($s.telas.Keys).Count) @($c.modo, $c.variante, $c.hide, $c.posicao, $c.telas)
 }
 $s = Read-Case $cases[0].json
-Check 'migração: dock limpo sem apps nem onde' (@($s.dock.Keys) -join ' ') 'abertos reservar reservarNeko status data esconderBarra'
+Check 'migração: dock limpo sem apps nem onde' (@($s.dock.Keys) -join ' ') 'abertos reservar reservarNeko status data miniaturas esconderBarra'
 Check 'migração: seção limpa sem exibicao' ($s.Contains('exibicao')) $false
 
 # ---------- 2. Ida e volta pt <-> interface ----------
@@ -145,7 +145,7 @@ function Send-AndSave($s) {
 $s = Read-Case $cases[0].json
 $ui = Send-AndSave $s
 Check 'interface: layout, variant e hideTaskbar por modo' @($ui.layout, $ui.variant.notch, $ui.variant.dock, $ui.hideTaskbar.notch, $ui.hideTaskbar.dock) @('dock', 'strip', 'full', $false, $true)
-Check 'interface: dock sem apps, where nem esconderBarra' (@($ui.dock.PSObject.Properties.Name | Sort-Object) -join ' ') 'date openApps reserve reserveNeko status'
+Check 'interface: dock sem apps, where nem esconderBarra' (@($ui.dock.PSObject.Properties.Name | Sort-Object) -join ' ') 'date openApps reserve reserveNeko status thumbnails'
 Check 'interface: reserveNeko desligado na config antiga' $ui.dock.reserveNeko $false
 Check 'interface: sem display' ([bool]$ui.PSObject.Properties['display']) $false
 $saved = $script:savedSection
@@ -170,6 +170,16 @@ Check 'reserveNeko: relido ligado e volta para a interface' @($again.dock.reserv
 $script:notchSettings = Read-Case '{}'
 Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"reserveNeko":"sim"}}')
 Check 'reserveNeko com lixo ("sim"): desligado' @($script:notchSettings.dock.reservarNeko, $script:savedSection.dock.reservarNeko) @($false, $false)
+# Miniaturas das janelas na prévia do dock: padrão ligado; ida e volta; lixo vira o padrão (ligado)
+Check 'miniaturas: ligadas na config antiga (sem a chave)' @((Read-Case '{"dock":{"abertos":true}}').dock.miniaturas, (ConvertTo-UiDock (Read-Case '{}').dock).thumbnails) @($true, $true)
+$script:notchSettings = Read-Case '{}'
+Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"openApps":true,"reserve":true,"thumbnails":false}}')
+Check 'miniaturas: desligadas na interface viram dock.miniaturas = false' @($script:notchSettings.dock.miniaturas, $script:savedSection.dock.miniaturas) @($false, $false)
+$again = Read-Case (ConvertTo-Json $script:savedSection -Depth 8)
+Check 'miniaturas: relidas desligadas e voltam para a interface' @($again.dock.miniaturas, (ConvertTo-UiDock $again.dock).thumbnails) @($false, $false)
+$script:notchSettings = Read-Case '{}'
+Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"thumbnails":"sim"}}')
+Check 'miniaturas com lixo ("sim"): padrão (ligadas)' @($script:notchSettings.dock.miniaturas, $script:savedSection.dock.miniaturas) @($true, $true)
 # Cada valor de variante da interface vira o de pt
 foreach ($pair in @(@('neko', 'neko', 'neko', 'neko'), @('strip', 'full', 'faixa', 'completo'))) {
     $v = ConvertFrom-UiVariants (From-Json ('{"variant":{"notch":"' + $pair[0] + '","dock":"' + $pair[1] + '"}}'))

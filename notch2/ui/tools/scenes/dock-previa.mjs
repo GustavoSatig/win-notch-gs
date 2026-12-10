@@ -3,6 +3,9 @@
 // troca o tamanho antes de carregar e devolve o padrão no fim.
 export default function scenes(ctx) {
   const { fs, path, OUT, VW, VH, call, evaluate, host, mouse, click, sleep, dockLoad, DOCK_SETTINGS, W, dApp, baseApps } = ctx
+  // As miniaturas vêm ligadas por padrão (dock.thumbnails): as cenas de lista desligam pelo ajuste, como o Gustavo faria
+  const LIST = { ...DOCK_SETTINGS, dock: { ...DOCK_SETTINGS.dock, thumbnails: false } }
+  const CAPS = (caps) => ({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps })
   const VIEWS = { M: { w: 900, h: 420 }, G: { w: 782, h: 365 } }
 
   const setView = (v) => call('Emulation.setDeviceMetricsOverride', { width: v.w, height: v.h, deviceScaleFactor: 1.5 * (v.w === 782 ? 1.15 : 1), mobile: false })
@@ -58,7 +61,7 @@ export default function scenes(ctx) {
     async 'dock-previa-lista'() {
       await setView(VIEWS.M)
       try {
-        await dockLoad({ apps: appsWith([win('v1', 'dock-bar.tsx - note-setup', { flashing: true }), win('v2', 'LOG.md - note-setup', { minimized: true }), win('v3', 'notch.tsx - note-setup')]) })
+        await dockLoad({ settings: LIST, apps: appsWith([win('v1', 'dock-bar.tsx - note-setup', { flashing: true }), win('v2', 'LOG.md - note-setup', { minimized: true }), win('v3', 'notch.tsx - note-setup')]) })
         await mouse('mouseMoved', 5, 5); await sleep(300)
         const pos = await center('button[aria-label^="Visual Studio Code"]')
         await mouse('mouseMoved', pos[0], 400); await sleep(60)
@@ -108,7 +111,7 @@ export default function scenes(ctx) {
     async 'dock-previa-muitas'() {
       await setView(VIEWS.M)
       try {
-        await dockLoad({ apps: appsWith(nine) })
+        await dockLoad({ settings: LIST, apps: appsWith(nine) })
         await hoverIcon('Visual Studio Code')
         await shotView('dock-previa-muitas', VIEWS.M, 340)
         await peekCheck('dock-previa-muitas')
@@ -118,7 +121,7 @@ export default function scenes(ctx) {
     async 'dock-previa-neko'() {
       await setView(VIEWS.M)
       try {
-        await dockLoad({ settings: { ...DOCK_SETTINGS, display: 'dynamic' }, apps: appsWith(nine.slice(0, 3)) })
+        await dockLoad({ settings: { ...LIST, display: 'dynamic' }, apps: appsWith(nine.slice(0, 3)) })
         await sleep(600)
         const seat = await center('[data-part="base"]')
         await mouse('mouseMoved', seat[0], seat[1]); await sleep(900)
@@ -137,7 +140,7 @@ export default function scenes(ctx) {
     async 'dock-previa-zoom-g'() {
       await setView(VIEWS.G)
       try {
-        await dockLoad({ apps: appsWith(nine) })
+        await dockLoad({ settings: LIST, apps: appsWith(nine) })
         await hoverIcon('Visual Studio Code')
         await shotView('dock-previa-zoom-g', VIEWS.G, 340)
         await peekCheck('dock-previa-zoom-g (9 janelas, lista)')
@@ -147,14 +150,15 @@ export default function scenes(ctx) {
       } finally { await resetView() }
     },
 
-    // Só testa o desenho dos blocos: a F1 não tem miniatura (PEEK_THUMBS = false); o preview liga pela variável global
+    // Blocos com miniatura pelo caminho real: dock.thumbnails ligado (padrão) e a capacidade dockThumbs; o preview não tem host,
+    // então não há miniatura desenhada (o espaço fica com o ícone até o host mandar dockThumbsShown)
     async 'dock-previa-blocos'() {
       const four = [win('v1', 'dock-bar.tsx - note-setup', { flashing: true }), win('v2', 'LOG.md - note-setup', { minimized: true }), win('v3', 'notch.tsx - note-setup'), win('v4', 'um-nome-de-arquivo-bem-comprido-para-cortar.tsx - note-setup')]
       for (const [name, view, windows] of [['M', VIEWS.M, four.slice(0, 3)], ['G', VIEWS.G, four]]) {
         await setView(view)
         try {
           await dockLoad({ apps: appsWith(windows) })
-          await evaluate('window.__peekThumbs = true')
+          await host(CAPS({ dockThumbs: true })); await sleep(200)
           await hoverIcon('Visual Studio Code')
           await shotView('dock-previa-blocos-' + name.toLowerCase(), view, 300)
           await peekCheck('dock-previa-blocos ' + name + ' (' + windows.length + ' janelas)')
@@ -164,7 +168,7 @@ export default function scenes(ctx) {
       await setView(VIEWS.M)
       try {
         await dockLoad({ apps: appsWith(nine.slice(0, 5)) })
-        await evaluate('window.__peekThumbs = true')
+        await host(CAPS({ dockThumbs: true })); await sleep(200)
         await hoverIcon('Visual Studio Code')
         await shotView('dock-previa-blocos-cinco', VIEWS.M, 300)
         await peekCheck('dock-previa-blocos 5 janelas (lista)')

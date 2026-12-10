@@ -82,6 +82,8 @@ export interface DockSettings {
   status: boolean
   /** data ao lado da hora */
   date: boolean
+  /** miniaturas ao vivo das janelas na prévia do dock (só com a capacidade dockThumbs; fora do Modo Jogo) */
+  thumbnails: boolean
 }
 
 /** Tecla Win no notch: o host captura a tecla sozinha e abre partes do notch no lugar do Windows */
@@ -176,7 +178,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   autoQueue: true,
   usageAlerts: { on: true, levels: [50, 75, 90, 95] },
   neko: DEFAULT_NEKO,
-  dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true },
+  dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true },
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true },
   style: DEFAULT_STYLE,
@@ -228,6 +230,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     reserveNeko: typeof raw.dock?.reserveNeko === 'boolean' ? raw.dock.reserveNeko : d.dock.reserveNeko,
     status: raw.dock?.status ?? d.dock.status,
     date: raw.dock?.date ?? d.dock.date,
+    thumbnails: typeof raw.dock?.thumbnails === 'boolean' ? raw.dock.thumbnails : d.dock.thumbnails,
   }
   // Variante: sem ela, o display antigo (dynamic = Neko nos dois modos)
   const legacyNeko = raw.display === 'dynamic'

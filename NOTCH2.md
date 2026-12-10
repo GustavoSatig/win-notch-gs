@@ -392,6 +392,18 @@ Janela maximizada com a barra escondida não conta mais como tela cheia: nem par
 - **Bug Modo Jogo + CS2 (02/12, investigar por último):** no CS, o primeiro clique dentro do jogo fez ele sair (perder o foco/minimizar) e vieram problemas estranhos; fechar o notch normalizou. Suspeitas: janela do notch (ou aviso) pegando foco/ficando por cima da tela cheia
 - Testar o FPS numa partida real de CS2 (em casa, no cabo) e conferir que o resumo aparece ao sair
 
+### Pendentes do Linux (10/12/2026, relatados pelo Gustavo; nenhum começado, só vira fase quando ele pedir)
+1. **Bug: o ponteiro pula de monitor ao clicar na engrenagem** ✅ corrigido em 10/12 (`notch2/linux/pointer.js`: o notch recoloca o ponteiro onde estava ao devolver o foco; falta o amigo testar no i3 com dois monitores) (amigo no i3, notebook + monitor externo). Com o notch na tela do notebook, clicar na engrenagem leva o mouse para o meio do outro monitor; depois de jogar o notch para o outro monitor, o mouse foi para o meio da tela do notebook.
+   - Causa provável (pelo código, não confirmada): em `notch2/linux/window.js` › `watchFocus`, o i3 foca o notch ao clicar e o notch devolve o foco à `lastActive` (janela de outro app, no outro monitor) por `_NET_ACTIVE_WINDOW`; o `mouse_warping` padrão do i3 (`output`) leva o ponteiro ao centro do monitor dessa janela. Bate com os dois relatos.
+   - Contorno sem código: `mouse_warping none` no `~/.config/i3/config` e recarregar o i3 (`mod+Shift+r`). Para confirmar: `grep mouse_warping ~/.config/i3/config` (sem a linha, vale o padrão `output`).
+   - Correções possíveis: (a) guardar a posição do ponteiro antes de devolver o foco e recolocá-lo depois com `WarpPointer` do X11; (b) ver se o i3 aceita `mouse_warping none` como comando pelo IPC e desligar só durante a devolução do foco.
+2. **Funcionar em outros desktops, não só no i3.** Outro amigo personalizava o Linux com o Plank (dock) e ficou feio; o Modo Dock do notch seria a troca.
+   - Hoje `notch2/linux/wm/detect.js` só separa `i3`, `cinnamon` e `other`; nada disso foi testado numa máquina real.
+   - Falta saber: distro, desktop ou WM dele (GNOME, Xfce, KDE, Openbox, elementary...) e se a sessão é X11. Ubuntu, Fedora e KDE saem em Wayland por padrão e o notch só funciona em X11 (teria que entrar em "Ubuntu on Xorg" ou "Plasma (X11)").
+   - Plank e o Modo Dock do notch são dois docks na base, um por cima do outro. Ideia: avisar nos Ajustes quando o Plank estiver rodando e orientar a fechá-lo e tirá-lo do início automático.
+   - Trabalho provável: reconhecer mais WMs no `detect.js` (mutter em X11, xfwm4, kwin, openbox, gala), conferir em cada um a janela tipo dock, a tela cheia e a reserva de espaço (`_NET_WM_STRUT_PARTIAL`), testando numa VM de cada.
+3. **Atualizar sem perder a configuração:** funciona (config, apps fixados, fila e conversas ficam em `~/.local/state/gustavo-notch/`, fora da pasta do programa). Falta escrever o passo a passo de atualização no `LEIAME.md` do Linux e tirar de lá o "precisa de `git`", que não vale mais (o instalador roda por tarball).
+
 ### Pendentes do ThinkPad (03/12/2026)
 - **Bateria do mouse 2.4 GHz genérico** (receptor `3839:6856`, "2.4G Wireless Receiver", fabricante desconhecido): hoje só aparece "conectado"
   - Falta: marca e modelo do mouse (etiqueta embaixo ou caixa) e se tem app do fabricante → procurar o protocolo dele

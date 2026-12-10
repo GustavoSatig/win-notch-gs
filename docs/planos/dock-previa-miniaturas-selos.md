@@ -232,6 +232,14 @@ Compatibilidade: o host Linux ignora `dockThumbs` ("outras são ignoradas", §8.
 - **O que o Gustavo aprova:** ver 3–4 toasts de teste; deixar ler a contagem por app (sem texto); e, se quiser, o diálogo de permissão da S4.1. Nada é instalado, nada pede admin e nada muda no sistema.
 - **F5 (só um esboço):** `notifications.ps1`/`.cs`; `FolderWatch` no `-wal` com debounce de 500 ms; contagem por AUMID com `ArrivalTime` > último foco do app; mapa AUMID → chave do dock por `New-DockStartIndex`/`Get-DockPinKey`; mensagem `dockBadges { counts }`; esquema conferido na partida (capacidade `false` se mudou numa build Insider). A interface mostra o número do título quando houver, senão o dos toasts.
 
+**Resultado da F4 (10/12/2026, feito pela orquestradora com o Gustavo na frente, só números e identificadores, nunca texto): GO para a F5, pela leitura direta do banco.**
+- **S4.1 API oficial:** `UserNotificationListener.GetAccessStatus()` devolveu `Allowed` no PowerShell 5.1, sem diálogo. `GetNotificationsAsync(Toast)` funciona (~60 ms por chamada, vê o toast em ~116 ms), mas carrega o conteúdo em memória: fica como reserva.
+- **S4.2 banco `wpndatabase.db`:** `winsqlite3.dll` (assinada, 3.53.4) abre só leitura em < 1 ms. Esquema: `Notification` (`Order`, `Id`, `HandlerId`, `Type`, `Payload`, `ArrivalTime`, …) e `NotificationHandler` (`RecordId`, `PrimaryId` = AUMID, `HandlerType`). **A F5 nunca seleciona `Payload`.** `Notification` só tem o que está pendente na Central: ao limpar, a contagem do app cai.
+- (b) toast de teste sobe no banco em 31 ms e desce em 3 ms ao limpar; (c) leitura abrir+consultar+fechar: mediana 1,3 ms, p95 1,8 ms (50x); (d) `FileSystemWatcher` no `-wal` avisa em 29 ms (3 avisos em 60 s com 3 toasts); (e) 60 s a 1 consulta/s com 3 toasts: 60 leituras, 0 erros de trava, os 3 toasts vistos, limpeza total no fim.
+- (g) `ArrivalTime` dos toasts reais é FILETIME; o do toast local de teste veio 49, então a F5 deve usar o `Id` (cresce sempre) como marca de "novo desde o último foco".
+- (f) Identificadores que o dock precisa casar: WhatsApp `5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App` (AUMID de app da Store), Opera GX `OperaSoftware.OperaGXWebBrowser.1781542159` e Spotify `Spotify.desktop.client` (apps de desktop, id escolhido pelo app). Discord ainda não tem handler (nunca mandou toast do Windows nesta máquina). Hoje na Central: Claude (Desktop) 4 e Captura de tela 1.
+- **Desenho da F5:** `FolderWatch` no `-wal` (nada de polling), debounce de 500 ms, uma leitura de ~1 ms por aviso (`SELECT h.PrimaryId, COUNT(*), MAX(n.Id) … WHERE Type='toast' GROUP BY`), mapa AUMID → chave do dock pelo AUMID da janela ou do atalho do Iniciar, esquema conferido na partida (capacidade `false` e API como reserva se mudar), mensagem `dockBadges { counts }`. Selo do número do título tem prioridade; sem número, o dos toasts.
+
 ## 8. Matriz de posse de arquivos
 Caminhos relativos a `notch2/`.
 

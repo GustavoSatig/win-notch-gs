@@ -285,8 +285,9 @@ Plano completo: `docs/planos/dock-previa-miniaturas-selos.md` (formato do cartã
 - **F1 prévia das janelas** ✅ (sessão `note-setup #25`, `c090d81`): cartão com a lista de janelas ao parar o mouse 0,45 s num app do dock; clicar traz a janela, × fecha direto. Só interface
 - **F3 selos por número no título** ✅ (sessão `note-setup #26`, `c9197ef`): `(3) Discord` e `Caixa de entrada (5)` viram selo no ícone e na prévia. Só interface. Falta: app na bandeja sem janela (Discord, WhatsApp fechados) e só a aba ativa do navegador
 - **S0 teste do DWM** ✅: go para miniatura ao vivo do DWM (aparece por cima do WebView2, exata em 100% e 150%); **não é recortada pela região da janela**, então sai antes de qualquer mudança de região. Falta conferir a janela minimizada a 150% no notch real
-- **F2 miniaturas ao vivo** (sessão `note-setup #27`, em andamento): blocos lado a lado de 1 a 4 janelas, interruptor em Ajustes › Modo, capacidade `dockThumbs` (falsa no Linux), nada em disco nem em log
-- **F4 teste das notificações reais do Windows** (feito pela orquestradora, só leitura e com o Gustavo na frente): decide se vale uma F5 com a contagem de toasts por app, para os apps que ficam na bandeja
+- **F2 miniaturas ao vivo** ✅ (sessão `note-setup #27`, `cee0d4d`, commitada antes de o Gustavo testar com janelas reais): blocos lado a lado de 1 a 4 janelas, interruptor em Ajustes › Modo, capacidade `dockThumbs` (falsa no Linux), nada em disco nem em log
+- **F4 teste das notificações reais do Windows** ✅ (feito pela orquestradora com o Gustavo na frente, só números): **go para a F5**. Dá para ler os toasts pendentes por app direto do `wpndatabase.db` (só leitura, sem tocar no `Payload`): leitura de ~1,3 ms, aviso do `FileSystemWatcher` em ~29 ms, 0 travas em 60 s. A API `UserNotificationListener` também está `Allowed` (reserva). Resultados completos no plano, §7
+- **F5 selo com a contagem de toasts por app** (não começada; só entra depois da F2, porque as duas mexem no host): faz o Discord e o WhatsApp na bandeja, sem janela, mostrarem selo
 - Fora desta leva: abas do navegador (extensão do Opera ou UI Automation), prévia no Modo Notch, botão do meio fechando janela
 
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)

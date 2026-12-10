@@ -10,10 +10,11 @@ Mesma interface do Windows (`notch2/ui/dist`) numa janela do Electron, no topo d
 
 ## Instalar (sem root)
 
-Precisa de Node 22+, `git` e um X11 com i3. Wayland não funciona.
+Precisa de Node 22+ e de um X11 (i3 ou Cinnamon). Wayland não funciona. Não precisa de `git` nem de root.
 
 ```sh
-git clone <repositório> ~/note-setup
+mkdir -p ~/note-setup
+curl -L https://github.com/GustavoSatig/win-notch-gs/archive/refs/heads/main.tar.gz | tar xz -C ~/note-setup --strip-components=1
 ~/note-setup/notch2/linux/instalar.sh
 ```
 
@@ -32,6 +33,21 @@ shadow-exclude = [ "class_g = 'notch-linux'" ];
 fade-exclude = [ "class_g = 'notch-linux'" ];
 ```
 
+## Atualizar
+
+É o mesmo comando da instalação: extrai por cima da pasta e roda o instalador de novo. Para fixar uma versão, troque `refs/heads/main` por `refs/tags/vX.Y.Z`.
+
+```sh
+curl -L https://github.com/GustavoSatig/win-notch-gs/archive/refs/heads/main.tar.gz | tar xz -C ~/note-setup --strip-components=1
+~/note-setup/notch2/linux/instalar.sh
+~/note-setup/notch2/linux/notch.sh --reabrir
+```
+
+- **Nada seu se perde:** `config.json`, apps fixados, fila e conversas ficam em `~/.local/state/gustavo-notch/`, fora da pasta do programa, e o instalador não mexe neles. A linha do i3 e o `picom.conf` também não são tocados.
+- O `instalar.sh` refaz os hooks do Claude Code (com backup do `settings.json` antes) e reescreve os dois `.desktop` com o mesmo conteúdo.
+- Arquivo que você editou dentro da pasta do programa é sobrescrito; arquivo que sumiu numa versão nova continua lá, sem efeito.
+- Depois de atualizar, `notch.sh --diagnostico` confere se tudo foi lido.
+
 ## Usar
 
 | Comando | O que faz |
@@ -39,6 +55,7 @@ fade-exclude = [ "class_g = 'notch-linux'" ];
 | `notch.sh` | abre o notch (se já houver um aberto, a segunda cópia sai) |
 | `notch.sh --reabrir` | fecha o aberto e abre de novo (sem resposta em 15 s, encerra à força) |
 | `notch.sh --dev` | usa a interface do `npm run dev` em `http://127.0.0.1:5173/` |
+| `notch.sh --diagnostico` | não abre janela: imprime o que o notch enxerga (sistema, hooks, sessões, uso, log) para colar numa conversa |
 
 Ajustes (engrenagem do notch) salvam na hora. Dados e log: `~/.local/state/gustavo-notch/` (`NOTCH_DATA_DIR` troca a pasta): `notch-linux.log`, `config.json`, `claude/`.
 
@@ -74,7 +91,7 @@ No i3 o clique no app que está na frente não minimiza (o i3 não minimiza jane
 7. Tela de Rede: lista as redes por perto; entrar numa rede nova com senha (senha errada mostra o erro e não deixa conexão sobrando). Tela de Bluetooth: conectar e desconectar o fone.
 8. Modo Dock (Ajustes › Modo): o dock aparece na base com os apps abertos; clicar num app foca a janela (Cinnamon: clicar de novo minimiza); botão direito fixa; com "Reservar espaço" ligado (Completo e Neko lembram cada um), maximizar uma janela deixa o dock livre embaixo. Voltar ao Modo Notch devolve o espaço.
 9. Vídeo em tela cheia (F11 ou o botão do player) na tela do notch: o notch some e volta ao sair. Janela só maximizada não esconde.
-10. Arrastar o notch fechado pelo topo e soltar mais para baixo (vira ilha); menu › "Voltar pro centro". Com dois monitores: menu › "Outra tela".
+10. Arrastar o notch fechado pelo topo e soltar mais para baixo (vira ilha); menu › "Voltar pro centro". Com dois monitores: menu › "Outra tela". Com o app em outro monitor, clicar na engrenagem não leva o mouse junto (o notch devolve o foco e recoloca o ponteiro; o log mostra `ponteiro: voltou para ...` quando precisou).
 11. Modo Jogo (aba Note): liga e desliga; o arquivo `modo-jogo.ativo` aparece e some na pasta de dados.
 12. Se algo falhar: `notch2/linux/notch.sh --diagnostico` imprime, só lendo (sem abrir janela, sem token, e-mail ou caminho de projeto), o que o notch enxerga: sistema, se o notch está rodando, hooks do Claude Code (e se o `hook.js` apontado existe), status line, sessões, uso do limite (de onde vem e de quando é) e as últimas linhas do log. É o texto para colar numa conversa. O log completo fica em `~/.local/state/gustavo-notch/notch-linux.log`: a linha do WM diz se achou compositor, a do som mostra a placa de brilho e a GPU, e a `Claude:` resume hooks, status line e cache de uso.
 
@@ -112,4 +129,4 @@ No Windows dá para rodar `check` e `test` sem baixar o Electron: `ELECTRON_SKIP
 
 Teste com D-Bus de verdade sem mexer no sistema (ex.: WSL): um `dbus-daemon --session` e outro com `testes/fakes/barramento.conf` (exporte `DBUS_SYSTEM_BUS_ADDRESS`), e neles `testes/fakes/mpris-falso.js <capa.png>` e `testes/fakes/sistema-falso.js` (NetworkManager, UPower, BlueZ e logind falsos). `testes/fakes/pactl` faz o papel do `pactl` (ponha a pasta no `PATH`). Variáveis só de teste: `NOTCH_BACKLIGHT_DIR` (pasta no lugar de `/sys/class/backlight`), `NOTCH_CLAUDE_JSON` e `NOTCH_CLAUDE_SETTINGS` (no lugar de `~/.claude.json` e `~/.claude/settings.json`), `NOTCH_FAKE_AUDIO` (estado do `pactl` falso).
 
-Arquivos: `main.js` (roteador e ciclo de vida), `window.js` (janela, foco, recorte), `geometry.js`, `wm/` (X11 e i3), `claude.js`, `settings.js`, `capabilities.js`, `focus.js`, `sound.js`, `preload.js`, `opaque.css`, `dbus.js` (D-Bus), `media.js` (MPRIS), `audio.js` (pactl/wpctl), `brightness.js`, `system.js` (CPU, RAM, GPU, bateria, acessórios), `network.js` (NetworkManager), `bluetooth.js` (BlueZ), `launch.js` (atalhos), `device.js` (aba Note), `queue.js` (fila), `usage.js` (limite de uso), `agents.js`, `placement.js` (lugar da janela, telas, arrastar), `drag.js` e `screens.js` (contas), `dock.js` (dock e aba Apps), `windows.js` (janelas pelo X), `apps.js` (`.desktop`), `reserve.js` (espaço na base), `fullscreen.js` (tela cheia), `game.js` (Modo Jogo), `tools/spike-janela.js` (teste manual da janela).
+Arquivos: `main.js` (roteador e ciclo de vida), `window.js` (janela, foco, recorte), `pointer.js` (devolve o foco sem o ponteiro saltar de monitor), `diagnostico.js` (`notch.sh --diagnostico`), `geometry.js`, `wm/` (X11 e i3), `claude.js`, `settings.js`, `capabilities.js`, `focus.js`, `sound.js`, `preload.js`, `opaque.css`, `dbus.js` (D-Bus), `media.js` (MPRIS), `audio.js` (pactl/wpctl), `brightness.js`, `system.js` (CPU, RAM, GPU, bateria, acessórios), `network.js` (NetworkManager), `bluetooth.js` (BlueZ), `launch.js` (atalhos), `device.js` (aba Note), `queue.js` (fila), `usage.js` (limite de uso), `agents.js`, `placement.js` (lugar da janela, telas, arrastar), `drag.js` e `screens.js` (contas), `dock.js` (dock e aba Apps), `windows.js` (janelas pelo X), `apps.js` (`.desktop`), `reserve.js` (espaço na base), `fullscreen.js` (tela cheia), `game.js` (Modo Jogo), `tools/spike-janela.js` (teste manual da janela).

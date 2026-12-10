@@ -402,7 +402,7 @@ Janela maximizada com a barra escondida não conta mais como tela cheia: nem par
    - Falta saber: distro, desktop ou WM dele (GNOME, Xfce, KDE, Openbox, elementary...) e se a sessão é X11. Ubuntu, Fedora e KDE saem em Wayland por padrão e o notch só funciona em X11 (teria que entrar em "Ubuntu on Xorg" ou "Plasma (X11)").
    - Plank e o Modo Dock do notch são dois docks na base, um por cima do outro. Ideia: avisar nos Ajustes quando o Plank estiver rodando e orientar a fechá-lo e tirá-lo do início automático.
    - Trabalho provável: reconhecer mais WMs no `detect.js` (mutter em X11, xfwm4, kwin, openbox, gala), conferir em cada um a janela tipo dock, a tela cheia e a reserva de espaço (`_NET_WM_STRUT_PARTIAL`), testando numa VM de cada.
-3. **Atualizar sem perder a configuração:** funciona (config, apps fixados, fila e conversas ficam em `~/.local/state/gustavo-notch/`, fora da pasta do programa). Falta escrever o passo a passo de atualização no `LEIAME.md` do Linux e tirar de lá o "precisa de `git`", que não vale mais (o instalador roda por tarball).
+3. **Atualizar sem perder a configuração:** funciona (config, apps fixados, fila e conversas ficam em `~/.local/state/gustavo-notch/`, fora da pasta do programa). ✅ 10/12: o passo a passo de atualização e a instalação sem `git` (por tarball) estão no `LEIAME.md` do Linux.
 
 ### Pendentes do ThinkPad (03/12/2026)
 - **Bateria do mouse 2.4 GHz genérico** (receptor `3839:6856`, "2.4G Wireless Receiver", fabricante desconhecido): hoje só aparece "conectado"

@@ -118,6 +118,15 @@ Script `s0-dwm.ps1` no scratchpad do orquestrador, rodado com `powershell.exe` 5
 6. **Go:** (a) numa das duas formas, (d) e (e). (b) é desejável; sem (b), a F2 limpa as miniaturas antes de qualquer mudança de região (já previsto). (c) decide a janela minimizada: sem (c), o ícone. **No-go:** (a) falha nas duas formas ou (e) erra o tamanho → F2 na variante `PrintWindow`.
 7. Registrar o resultado no pedido da F2 (variante e forma do (a)).
 
+**Resultado do S0 (10/12/2026, rodado pela orquestradora com janelas próprias): GO para o DWM ao vivo.**
+- (a) A miniatura aparece **por cima** do WebView2, com HTML opaco e com HTML transparente atrás. Passou em 100% (AOC) e em 150% (tela do note).
+- (e) Posição e tamanho exatos em px físicos nas duas escalas (fonte 480×300 DIPs → 480×300 px a 100% e 720×450 px a 150%; bordas conferidas a 4 px).
+- (d) Desregistrar some em até ~20 ms (100%).
+- (c) Fonte minimizada mostrou a última imagem (100%). A 150% a leitura veio inconclusiva (a janela cinza de teste subiu por cima ao minimizar; a rodada seguinte saiu preta porque a captura da tela veio vazia): **conferir no notch real**.
+- (b) **A miniatura NÃO é recortada pelo `SetWindowRgn`**: aparece fora da região. A regra da §5.1 passa a ser obrigatória (retângulos só dentro de `$script:hitRects` e tirar tudo antes de qualquer `bounds` que mude a região).
+- (f) Register + Update: ~17 ms na primeira, < 1 ms nas seguintes.
+- O `DwmQueryThumbnailSourceSize` de janela minimizada real pode devolver tamanho 0: não desenhar, deixar o ícone.
+
 ## 4. Contratos novos
 | Fase | Mensagem / arquivo | Formato |
 | :--- | :--- | :--- |

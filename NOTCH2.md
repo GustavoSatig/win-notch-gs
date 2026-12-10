@@ -280,6 +280,15 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Ideias em aberto: Neko novo (formatos, poses, acessórios, editor); tecla Win abrir a aba Apps; destino do `^` da bandeja e do canto de área de trabalho; 1ª release `v0.5.0`
 - Retomada detalhada (privada): nota `sessoes/2026-12-05-notch-retomada.md` no cérebro
 
+## Status (10/12/2026) — Dock: prévia das janelas, miniaturas e selos por app (em andamento)
+Plano completo: `docs/planos/dock-previa-miniaturas-selos.md` (formato do cartão, contratos, testes e perguntas já respondidas pelas recomendações).
+- **F1 prévia das janelas** ✅ (sessão `note-setup #25`, `c090d81`): cartão com a lista de janelas ao parar o mouse 0,45 s num app do dock; clicar traz a janela, × fecha direto. Só interface
+- **F3 selos por número no título** ✅ (sessão `note-setup #26`, `c9197ef`): `(3) Discord` e `Caixa de entrada (5)` viram selo no ícone e na prévia. Só interface. Falta: app na bandeja sem janela (Discord, WhatsApp fechados) e só a aba ativa do navegador
+- **S0 teste do DWM** ✅: go para miniatura ao vivo do DWM (aparece por cima do WebView2, exata em 100% e 150%); **não é recortada pela região da janela**, então sai antes de qualquer mudança de região. Falta conferir a janela minimizada a 150% no notch real
+- **F2 miniaturas ao vivo** (sessão `note-setup #27`, em andamento): blocos lado a lado de 1 a 4 janelas, interruptor em Ajustes › Modo, capacidade `dockThumbs` (falsa no Linux), nada em disco nem em log
+- **F4 teste das notificações reais do Windows** (feito pela orquestradora, só leitura e com o Gustavo na frente): decide se vale uma F5 com a contagem de toasts por app, para os apps que ficam na bandeja
+- Fora desta leva: abas do navegador (extensão do Opera ou UI Automation), prévia no Modo Notch, botão do meio fechando janela
+
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
 Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit.
 

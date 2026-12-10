@@ -85,7 +85,10 @@ function Get-DockPackageFamily([string]$exe) {
 function Select-DockPin($w, $pins) {
     if ($w.aumid) { foreach ($p in $pins) { if ($p.aumid -and $p.aumid -ieq $w.aumid) { return $p } } }
     if ($w.exe -and -not (Test-DockFrameHost $w.exe)) { foreach ($p in $pins) { if ($p.exe -and $p.exe -eq $w.exe) { return $p } } }
-    if ($w.parentExe) { foreach ($p in $pins) { if ($p.exe -and $p.exe -eq $w.parentExe) { return $p } } }
+    # Jogo da Steam fixado pelo atalho steam://: casa pelo título da janela (o .exe do jogo não é o da Steam)
+    if ($w.title) { foreach ($p in $pins) { if ($p.id -like 'steam://*' -and $p.name -ieq $w.title) { return $p } } }
+    # Só processo auxiliar (steamwebhelper.exe) entra no app do pai: um jogo aberto pela Steam não vira janela da Steam
+    if ($w.parentExe -and $w.exe -match 'helper[^\\]*$') { foreach ($p in $pins) { if ($p.exe -and $p.exe -eq $w.parentExe) { return $p } } }
     $fam = Get-DockPackageFamily $w.exe
     if ($fam) { foreach ($p in $pins) { if ($p.aumid -and $p.aumid.ToLowerInvariant().StartsWith($fam)) { return $p } } }
     $null
@@ -109,7 +112,7 @@ function New-DockStartIndex($startApps, $targets) {
 function Find-DockStartId($w, $idx, $startApps) {
     if ($w.aumid -and $idx.byAumid.ContainsKey($w.aumid.ToLowerInvariant())) { return $idx.byAumid[$w.aumid.ToLowerInvariant()] }
     if ($w.exe -and -not (Test-DockFrameHost $w.exe) -and $idx.byExe.ContainsKey($w.exe)) { return $idx.byExe[$w.exe] }
-    if ($w.parentExe -and $idx.byExe.ContainsKey($w.parentExe)) { return $idx.byExe[$w.parentExe] }
+    if ($w.parentExe -and $w.exe -match 'helper[^\\]*$' -and $idx.byExe.ContainsKey($w.parentExe)) { return $idx.byExe[$w.parentExe] }
     $fam = Get-DockPackageFamily $w.exe
     if ($fam) { foreach ($k in $idx.byAumid.Keys) { if ($k.StartsWith($fam)) { return $idx.byAumid[$k] } } }
     if (Test-DockFrameHost $w.exe) {
@@ -553,7 +556,8 @@ function Sync-DockReserve {
     if (-not ('Notch2.Dock.AppBar' -as [type])) { return }   # dock.cs não compilou: sem reserva
     try {
         $m = $script:monitor
-        $px = $(if ($m) { Get-DockReservePx $script:notchSettings (Test-DockMode) $script:zoomFactor $m.scale } else { 0 })
+        # Tela cheia: devolve o espaço (a reserva de 50 px na base muda a área útil e pode desalinhar o mouse em jogo com resolução trocada)
+        $px = $(if ($m -and -not $script:fullscreen) { Get-DockReservePx $script:notchSettings (Test-DockMode) $script:zoomFactor $m.scale } else { 0 })
         $asked = [Notch2.Dock.AppBar]::TakeChanged()   # o Windows pediu para reaplicar (posição mudou, Explorer reiniciou)
         $sig = $(if ($px -gt 0) { "$($m.handle)|$px" } else { '' })
         if (-not $asked -and $sig -eq $script:dockReserveSig) { return }

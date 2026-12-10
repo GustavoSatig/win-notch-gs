@@ -113,6 +113,9 @@ Add-Type -Namespace Notch2 -Name Native -MemberDefinition ([IO.File]::ReadAllTex
 $script:gameOn = $null
 $script:fullscreen = $false
 $script:displayKey = $null
+$script:displayPending = $false   # telas mudaram durante a tela cheia: reinicia só depois que ela acabar
+$script:displayKeyBase = $null    # telas de quando o notch abriu
+$script:displayFromFs = $false    # o reinício veio de uma tela cheia que acabou (se as telas voltaram ao que eram, não precisa reiniciar)
 
 # Telas mudaram (monitor ligado/desligado, arranjo, resolução): a janela do WebView2 não volta a desenhar e a escala fica velha.
 # Espera 3 s sem mudança e reinicia o notch (nova instância com -Reinicio; esta fecha)
@@ -120,6 +123,13 @@ $displayTimer = New-Object System.Windows.Threading.DispatcherTimer
 $displayTimer.Interval = [TimeSpan]::FromSeconds(3)
 $displayTimer.Add_Tick({
     $displayTimer.Stop()
+    # Jogo em tela cheia troca a resolução (ex.: CS2 em 4:3): reiniciar agora abriria uma janela nova na frente do jogo e tira ele da tela cheia
+    if ($script:fullscreen) { $script:displayPending = $true; Write-NotchLog "Telas mudaram em tela cheia ($($script:displayKey)): reinício adiado até sair"; return }
+    # O jogo só trocou a resolução e já devolveu: as telas são as mesmas de quando o notch abriu, então só confere a posição (sem os ~10 s de reinício)
+    if ($script:displayFromFs) {
+        $script:displayFromFs = $false
+        if ($script:displayKey -eq $script:displayKeyBase) { Write-NotchLog "Telas voltaram ao que eram depois da tela cheia: sem reiniciar"; try { Restore-NotchPlace } catch { Write-NotchLog "Posição: $_" }; return }
+    }
     Write-NotchLog "Telas mudaram ($($script:displayKey)): reiniciando"
     try {
         $cmd = "`"$CONHOST`" --headless `"$PS51`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Reinicio"
@@ -131,7 +141,7 @@ $displayTimer.Add_Tick({
 function Update-ScreenState {
     try {
         $display = $script:stateWatch.DisplayKey
-        if ($null -eq $script:displayKey) { $script:displayKey = $display }
+        if ($null -eq $script:displayKey) { $script:displayKey = $display; $script:displayKeyBase = $display }
         elseif ($display -ne $script:displayKey) { $script:displayKey = $display; $displayTimer.Stop(); $displayTimer.Start() }
         $on = $script:stateWatch.GameOn
         if ($on -ne $script:gameOn) { $script:gameOn = $on; Send-ToUi @{ type = 'game'; on = $on }; Update-FpsNeed }
@@ -145,6 +155,7 @@ function Update-ScreenState {
             } else {
                 Set-TaskbarGuardVisible $true
                 Stop-GameRun
+                if ($script:displayPending) { $script:displayPending = $false; $script:displayFromFs = $true; $displayTimer.Stop(); $displayTimer.Start() }   # reinício adiado
             }
             Write-NotchLog "Tela cheia: $fs"
         }

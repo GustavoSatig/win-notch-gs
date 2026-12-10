@@ -5,6 +5,7 @@ import { ClosedChips, type ClosedChipsProps } from './closed-pill'
 import { send } from '../lib/bridge'
 import { requestAppIcons, useAppIcons } from '../lib/app-icons'
 import { DOCK_MAX_W, DOCK_MIN_SLOTS, DOCK_NOTICE_MAX_W, DOCK_NOTICE_MIN_W, DOCK_SLOT_W, dockAppTitle, dockDate, dockFlashing, dockIndicator, dockSlots, dockStatusTitle, type DockApp, type DockStatus } from '../lib/dock'
+import { appBadge, badgeLabel } from '../lib/dock-badge'
 import { MOODS, type Mood } from '../lib/moods'
 import { NEKO_NAME, type NekoLook } from '../lib/neko'
 import type { DockSettings } from '../lib/settings'
@@ -245,6 +246,7 @@ interface DockSlotProps {
 // Uma vaga de app: clique alterna (abre / foca / minimiza), meio abre outra instância, direito abre o menu
 function DockSlot({ app, icon, foreground, actions, onMenu, onHover }: DockSlotProps) {
   const state = dockIndicator(app, foreground)
+  const badge = appBadge(app)
   return (
     <button
       type="button"
@@ -286,7 +288,18 @@ function DockSlot({ app, icon, foreground, actions, onMenu, onHover }: DockSlotP
           }`}
         />
       )}
-      {dockFlashing(app) && <span className="absolute top-[3px] right-[4px] size-[5px] rounded-full bg-amber-300" />}
+      {badge.count !== null ? (
+        // número de não lidos (do título); piscando, o selo fica âmbar
+        <span
+          className={`absolute top-[2px] right-[2px] grid h-[14px] min-w-[14px] place-items-center rounded-full px-[3px] text-[9px] leading-none font-bold tabular-nums ring-2 ring-[color:var(--bg-mid,#0d0d12)] ${
+            badge.flashing ? 'bg-amber-300 text-black' : 'bg-rose-500 text-white'
+          }`}
+        >
+          {badgeLabel(badge.count)}
+        </span>
+      ) : (
+        dockFlashing(app) && <span className="absolute top-[3px] right-[4px] size-[5px] rounded-full bg-amber-300" />
+      )}
     </button>
   )
 }

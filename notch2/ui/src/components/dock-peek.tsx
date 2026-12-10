@@ -1,4 +1,5 @@
 import { X } from 'lucide-react'
+import { badgeLabel, titleCount } from '../lib/dock-badge'
 import { PEEK_ROW_H, PEEK_THUMB_H, PEEK_TILE_W, dockPeekItems, dockPeekLayout, dockPeekRows, type DockApp, type PeekItem } from '../lib/dock'
 
 interface DockPeekProps {
@@ -66,9 +67,17 @@ function AppIcon({ icon, name, size }: { icon?: string; name: string; size: numb
 /** Ponto de estado da janela: âmbar piscando, apagado minimizada, claro normal */
 const dotClass = (item: PeekItem) => (item.flashing ? 'bg-amber-300' : item.minimized ? 'bg-white/20' : 'bg-white/60')
 
-/** Título de uma janela (um só lugar para quem mexer no título depois, como o selo de não lidos) */
+/** Título de uma janela e, ao lado, o selo de não lidos que o título anuncia ("(3) Discord") */
 function PeekTitle({ item, app, className }: { item: PeekItem; app: DockApp; className?: string }) {
-  return <span className={`min-w-0 flex-1 truncate ${className ?? ''}`}>{item.title || app.name}</span>
+  const count = titleCount(item.title)
+  return (
+    <>
+      <span className={`min-w-0 flex-1 truncate ${className ?? ''}`}>{item.title || app.name}</span>
+      {count !== null && (
+        <span className={`grid h-[14px] min-w-[14px] shrink-0 place-items-center rounded-full px-[3px] text-[9px] leading-none font-bold tabular-nums ${item.flashing ? 'bg-amber-300 text-black' : 'bg-rose-500 text-white'}`}>{badgeLabel(count)}</span>
+      )}
+    </>
+  )
 }
 
 function CloseButton({ onClick, className }: { onClick: () => void; className?: string }) {

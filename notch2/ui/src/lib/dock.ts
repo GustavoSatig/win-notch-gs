@@ -1,4 +1,5 @@
 // Dock: o notch fechado como barra de tarefas. Tipos das mensagens do host (dock.ps1) e das ações da interface
+import { appBadge, badgeLabel } from './dock-badge'
 
 /** Uma janela aberta de um app do dock (mais recente primeiro dentro do app) */
 export interface DockWindow {
@@ -81,10 +82,13 @@ export function dockIndicator(app: DockApp, foreground: string | null): DockIndi
 
 export const dockFlashing = (app: DockApp) => app.windows.some((w) => w.flashing)
 
-/** Dica ao passar o mouse: "Nome · 2 janelas" */
+/** Dica ao passar o mouse: "Nome · 3 novas · 2 janelas" (as novas vêm do número no título) */
 export function dockAppTitle(app: DockApp): string {
   const n = app.windows.length
-  return n ? `${app.name} · ${n} ${n === 1 ? 'janela' : 'janelas'}` : app.name
+  if (!n) return app.name
+  const { count } = appBadge(app)
+  const news = count === null ? '' : ` · ${badgeLabel(count)} ${count === 1 ? 'nova' : 'novas'}`
+  return `${app.name}${news} · ${n} ${n === 1 ? 'janela' : 'janelas'}`
 }
 
 /** Altura do menu de um app (em px de CSS): título, janelas (até 4), chips de ação */

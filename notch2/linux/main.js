@@ -34,6 +34,7 @@ const { createLauncher } = require('./launch')
 const { createDevice } = require('./device')
 const { createQueue } = require('./queue')
 const { createUsage } = require('./usage')
+const { summaryLine } = require('./diagnostico')
 const { createAgents } = require('./agents')
 const { createChat, findClaudeCli } = require('./chat')
 const { createNekoSkins } = require('./neko-skins')
@@ -426,6 +427,7 @@ function main() {
     log(`WM: ${wm.name || 'nenhum'} (${wm.kind}); compositor: ${compositor ? 'sim' : 'não'}; i3 ipc: ${i3Socket || '-'}`)
     launcher = createLauncher({ wm: wm.kind, log })
     log(`Som: ${audio.tool || 'sem pactl/wpctl'}; brilho: ${brightness.device || 'sem backlight'}; GPU: ${nvidiaSmi ? 'nvidia-smi' : 'sem nvidia-smi'}`)
+    log(summaryLine())
 
     let opaqueCss = ''
     try { opaqueCss = fs.readFileSync(path.join(__dirname, 'opaque.css'), 'utf8') } catch {}

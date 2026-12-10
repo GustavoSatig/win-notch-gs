@@ -76,7 +76,7 @@ No i3 o clique no app que está na frente não minimiza (o i3 não minimiza jane
 9. Vídeo em tela cheia (F11 ou o botão do player) na tela do notch: o notch some e volta ao sair. Janela só maximizada não esconde.
 10. Arrastar o notch fechado pelo topo e soltar mais para baixo (vira ilha); menu › "Voltar pro centro". Com dois monitores: menu › "Outra tela".
 11. Modo Jogo (aba Note): liga e desliga; o arquivo `modo-jogo.ativo` aparece e some na pasta de dados.
-12. Se algo falhar: `tail -f ~/.local/state/gustavo-notch/notch-linux.log` (a primeira linha diz o WM e se achou compositor; a segunda, a ferramenta de som, a placa de brilho e a GPU).
+12. Se algo falhar: `notch2/linux/notch.sh --diagnostico` imprime, só lendo (sem abrir janela, sem token, e-mail ou caminho de projeto), o que o notch enxerga: sistema, se o notch está rodando, hooks do Claude Code (e se o `hook.js` apontado existe), status line, sessões, uso do limite (de onde vem e de quando é) e as últimas linhas do log. É o texto para colar numa conversa. O log completo fica em `~/.local/state/gustavo-notch/notch-linux.log`: a linha do WM diz se achou compositor, a do som mostra a placa de brilho e a GPU, e a `Claude:` resume hooks, status line e cache de uso.
 
 ### Do que cada parte precisa
 

@@ -74,5 +74,5 @@ cat <<TEXTO
    crie/edite $DATA_DIR/config.json:
    { "linux": { "offsetY": 32 } }   (pixels; padrão 0) e rode "$DIR/notch.sh" --reabrir.
 
-Para conferir: o log fica em $DATA_DIR/notch-linux.log. Detalhes em $DIR/LEIAME.md.
+Para conferir: $DIR/notch.sh --diagnostico (mostra o que o notch enxerga) e o log em $DATA_DIR/notch-linux.log. Detalhes em $DIR/LEIAME.md.
 TEXTO

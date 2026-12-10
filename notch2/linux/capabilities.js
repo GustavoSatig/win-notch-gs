@@ -6,6 +6,7 @@ const path = require('node:path')
 // Q2: aiChat (claude no PATH ou em ~/.local/bin; chat.js).
 // N2a: work (módulo Trabalho) fica false: chave ausente valeria "sim".
 // F2 do dock: dockThumbs (miniatura ao vivo das janelas pelo DWM) fica false: a prévia em lista continua; chave ausente valeria "sim".
+// F5 do dock: dockBadges (contagem de toasts do banco da Central de Notificações do Windows) fica false pelo mesmo motivo.
 
 /**
  * @param {{ version: string, hasNvidiaSmi: boolean, hasClaude?: boolean }} options
@@ -23,6 +24,7 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false }) {
       taskbar: false,
       appBar: true,
       dockThumbs: false, // miniaturas ao vivo das janelas na prévia do dock: só no Windows (DWM); no Linux a prévia é em lista
+      dockBadges: false, // selo de notificações pendentes por app: só no Windows (banco da Central de Notificações); no Linux o selo vem só do número no título
       startup: false,
       background: false,
       winKey: false,

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { SettingsGeneral } from './settings-general'
 import { SettingsMode } from './settings-mode'
 import { SettingsKeys } from './settings-keys'
@@ -10,8 +10,9 @@ import { SettingsUsage } from './settings-usage'
 import { SettingsModules } from './settings-modules'
 import { SettingsAbout } from './settings-about'
 import { SettingsSearch, SettingsSearchResults } from './settings-search'
-import { SETTINGS_PAGES, type SettingsPage } from '../lib/settings-pages'
-import { useCan } from '../hooks/use-capabilities'
+import { navOwner, navPages, type SettingsPage } from '../lib/settings-pages'
+import { can as hasCapability, type Capability } from '../lib/capabilities'
+import { CapabilitiesContext, useCan } from '../hooks/use-capabilities'
 import { firstResult, type SettingEntry } from '../lib/settings-index'
 import { revealSetting } from '../lib/reveal-setting'
 import type { UsageApi } from '../hooks/use-usage'
@@ -31,16 +32,21 @@ interface SettingsViewProps {
 export function SettingsView({ settings, onChange, initialPage = 'general', usage, onTyping }: SettingsViewProps) {
   const canKeys = useCan('winKey') // sem a captura da tecla Win a página Teclado não se aplica
   const hidden = useMemo<SettingsPage[]>(() => (canKeys ? [] : ['keys']), [canKeys])
-  const pages = SETTINGS_PAGES.filter((p) => !hidden.includes(p.id))
+  const capabilities = useContext(CapabilitiesContext)
+  const can = useMemo(() => (capability: Capability) => hasCapability(capabilities, capability), [capabilities])
+  const pages = navPages(hidden)
   const [pageRaw, setPage] = useState<SettingsPage>(initialPage)
   const page: SettingsPage = hidden.includes(pageRaw) ? 'general' : pageRaw
+  // soma a cada clique na coluna: a página remonta (fecha folha e volta à primeira aba), inclusive a que já está aberta
+  const [nonce, setNonce] = useState(0)
+  const owner = navOwner(page)
   const [query, setQuery] = useState('')
   const searching = query.trim() !== ''
 
   const pick = (entry: SettingEntry) => {
     setQuery('')
     setPage(entry.page)
-    revealSetting(entry.id)
+    revealSetting(entry.id, entry.fallback)
   }
 
   return (
@@ -51,7 +57,7 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
           onChange={setQuery}
           onTyping={onTyping}
           onSubmit={() => {
-            const first = firstResult(query, hidden)
+            const first = firstResult(query, hidden, can)
             if (first) pick(first)
           }}
         />
@@ -62,10 +68,11 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
             onClick={() => {
               setQuery('')
               setPage(id)
+              setNonce((n) => n + 1)
             }}
-            aria-current={!searching && page === id ? 'page' : undefined}
+            aria-current={!searching && owner === id ? 'page' : undefined}
             className={`flex h-[20px] shrink-0 items-center gap-2 rounded-lg px-2 text-left text-[12px] font-semibold transition ${
-              !searching && page === id ? 'bg-white/[0.14] text-white' : 'text-white/50 hover:bg-white/[0.06] hover:text-white/85'
+              !searching && owner === id ? 'bg-white/[0.14] text-white' : 'text-white/50 hover:bg-white/[0.06] hover:text-white/85'
             }`}
           >
             <Icon size={14} className="shrink-0" />
@@ -74,14 +81,14 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
         ))}
       </nav>
 
-      <div className="flex min-h-0 min-w-0 flex-col">
-        {searching && <SettingsSearchResults query={query} onPick={pick} hidden={hidden} />}
+      <div key={`${page}-${nonce}`} className="flex min-h-0 min-w-0 flex-col">
+        {searching && <SettingsSearchResults query={query} onPick={pick} hidden={hidden} can={can} />}
         {!searching && page === 'general' && <SettingsGeneral settings={settings} onChange={onChange} />}
         {!searching && page === 'mode' && <SettingsMode settings={settings} onChange={onChange} />}
         {!searching && page === 'keys' && <SettingsKeys settings={settings} onChange={onChange} />}
         {!searching && page === 'closed' && <SettingsClosed settings={settings} onChange={onChange} />}
         {!searching && page === 'style' && <SettingsStyle settings={settings} onChange={onChange} />}
-        {!searching && page === 'claude' && <SettingsClaude settings={settings} onChange={onChange} />}
+        {!searching && page === 'claude' && <SettingsClaude settings={settings} onChange={onChange} onNavigate={setPage} />}
         {!searching && page === 'neko' && <SettingsNeko settings={settings} onChange={onChange} />}
         {!searching && page === 'usage' && <SettingsUsage settings={settings} onChange={onChange} usage={usage} onNavigate={setPage} />}
         {!searching && page === 'modules' && <SettingsModules settings={settings} onChange={onChange} />}

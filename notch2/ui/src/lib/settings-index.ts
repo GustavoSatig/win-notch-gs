@@ -1,3 +1,4 @@
+import type { Capability } from './capabilities'
 import { SETTINGS_PAGES, type SettingId, type SettingsPage } from './settings-pages'
 
 /** Um ajuste pesquisável: leva à linha `data-setting="<id>"` da página dele */
@@ -9,6 +10,10 @@ export interface SettingEntry {
   keywords: string
   /** a página ainda não tem essa linha (fase futura): fica fora dos resultados até sair daqui */
   soon?: boolean
+  /** capacidades que o host precisa ter: sem alguma delas a linha não existe na tela e a busca não a mostra */
+  caps?: Capability[]
+  /** se a linha não está na tela (ex.: opção do dock no Modo Notch), a busca acende este ajuste no lugar */
+  fallback?: SettingId
 }
 
 /** Dica sem destino: assunto que não é ajuste mas as pessoas procuram aqui */
@@ -26,16 +31,16 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'general.meetings': { page: 'general', label: 'Avisar reuniões', keywords: 'agenda call evento calendario entrar' },
 
   'mode.layout': { page: 'mode', label: 'Modo: notch ou dock', keywords: 'barra dock taskbar dinamico fixo exibicao neko pendurado sentado faixa completo base topo modo notch' },
-  'mode.dockEdge': { page: 'mode', label: 'Dock: embaixo ou no topo', keywords: 'topo cima embaixo base barra no topo notch como barra posição posicao dock' },
-  'mode.hideTaskbar': { page: 'mode', label: 'Esconder a barra do Windows', keywords: 'taskbar ocultar automaticamente barra' },
-  'mode.reserve': { page: 'mode', label: 'Reservar espaço', keywords: 'maximizadas janelas dock area de trabalho barra sobreposta sobreposto sobrepor por cima overlay espaco neko completo fixo dinamico' },
-  'mode.openApps': { page: 'mode', label: 'Apps abertos', keywords: 'dock janelas nao fixados barra' },
-  'mode.openFirst': { page: 'mode', label: 'Abertos primeiro', keywords: 'dock ordem fixados arrastar reordenar janelas abertas barra' },
-  'mode.thumbnails': { page: 'mode', label: 'Miniaturas das janelas', keywords: 'previa preview hover janelas abertas foto imagem dock barra privacidade' },
-  'mode.notifications': { page: 'mode', label: 'Notificações no selo', keywords: 'avisos toast central pendentes numero contador selo bolinha icone dock barra privacidade whatsapp discord associar sem icone casou mapa esquecer spotify opera' },
-  'mode.status': { page: 'mode', label: 'Ícones de status', keywords: 'rede som bateria wifi volume dock barra' },
-  'mode.tray': { page: 'mode', label: 'Ícones da bandeja', keywords: 'bandeja ^ icones promovidos area de notificacao tray dock barra discord spotify win+b' },
-  'mode.date': { page: 'mode', label: 'Data', keywords: 'dia dock relogio barra' },
+  'mode.dockEdge': { page: 'mode', label: 'Dock: embaixo ou no topo', keywords: 'topo cima embaixo base barra no topo notch como barra posição posicao dock', caps: ['dock', 'dockTop'], fallback: 'mode.layout' },
+  'mode.hideTaskbar': { page: 'mode', label: 'Esconder a barra do Windows', keywords: 'taskbar ocultar automaticamente barra', caps: ['taskbar'] },
+  'mode.reserve': { page: 'mode', label: 'Reservar espaço', keywords: 'maximizadas janelas dock area de trabalho barra sobreposta sobreposto sobrepor por cima overlay espaco neko completo fixo dinamico', caps: ['appBar'], fallback: 'mode.layout' },
+  'mode.openApps': { page: 'mode', label: 'Apps abertos', keywords: 'dock janelas nao fixados barra', caps: ['dock'], fallback: 'mode.layout' },
+  'mode.openFirst': { page: 'mode', label: 'Abertos primeiro', keywords: 'dock ordem fixados arrastar reordenar janelas abertas barra', caps: ['dock'], fallback: 'mode.layout' },
+  'mode.thumbnails': { page: 'mode', label: 'Miniaturas das janelas', keywords: 'previa preview hover janelas abertas foto imagem dock barra privacidade', caps: ['dock', 'dockThumbs'], fallback: 'mode.layout' },
+  'mode.notifications': { page: 'mode', label: 'Notificações no selo', keywords: 'avisos toast central pendentes numero contador selo bolinha icone dock barra privacidade whatsapp discord associar sem icone casou mapa esquecer spotify opera', caps: ['dock', 'dockBadges'], fallback: 'mode.layout' },
+  'mode.status': { page: 'mode', label: 'Ícones de status', keywords: 'rede som bateria wifi volume dock barra', caps: ['dock'], fallback: 'mode.layout' },
+  'mode.tray': { page: 'mode', label: 'Ícones da bandeja', keywords: 'bandeja ^ icones promovidos area de notificacao tray dock barra discord spotify win+b', caps: ['dock', 'tray'], fallback: 'mode.layout' },
+  'mode.date': { page: 'mode', label: 'Data', keywords: 'dia dock relogio barra', caps: ['dock'], fallback: 'mode.layout' },
 
   'closed.mascot': { page: 'closed', label: 'Neko na faixa', keywords: 'mascote gato humor fechado chips dock' },
   'closed.time': { page: 'closed', label: 'Hora', keywords: 'relogio fechado chips dock' },
@@ -45,7 +50,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'closed.system': { page: 'closed', label: 'CPU e RAM', keywords: 'memoria processador desempenho sistema fechado chips dock' },
   'closed.queue': { page: 'closed', label: 'Fila', keywords: 'prompts fechado chips dock' },
   'closed.fps': { page: 'closed', label: 'FPS', keywords: 'jogo quadros modo jogo fechado chips dock' },
-  'closed.usage': { page: 'closed', label: 'Uso da IA na faixa', keywords: 'barrinhas limite porcentagem fechado chips dock' },
+  'closed.usage': { page: 'closed', label: 'Uso da IA na faixa', keywords: 'barrinhas chip limite porcentagem fechado chips dock' },
   'closed.agents': { page: 'closed', label: 'Agentes', keywords: 'subagentes bolinhas fechado chips dock' },
   'style.theme': { page: 'style', label: 'Tema do notch', keywords: 'cor fundo tema aparencia escuro padrao grafite meia-noite ameixa floresta minimal neon personalizado' },
   'style.same': { page: 'style', label: 'Mesmo estilo no dock', keywords: 'dock notch separado proprio cor aparencia' },
@@ -58,7 +63,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'keys.search': { page: 'keys', label: 'Win+S: buscar apps', keywords: 'win windows iniciar start tecla atalho super pesquisa' },
   'keys.notices': { page: 'keys', label: 'Win+N: avisos do notch', keywords: 'win windows iniciar start tecla atalho super notificacoes' },
   'keys.quick': { page: 'keys', label: 'Win+A: controles do note', keywords: 'win windows iniciar start tecla atalho super central rapido note' },
-  'keys.tray': { page: 'keys', label: 'Win+B: bandeja', keywords: 'win windows iniciar start tecla atalho super bandeja icones segundo plano' },
+  'keys.tray': { page: 'keys', label: 'Win+B: bandeja', keywords: 'win windows iniciar start tecla atalho super bandeja icones segundo plano', caps: ['tray'] },
   'keys.digits': { page: 'keys', label: 'Win+1…9: apps do dock', keywords: 'win windows iniciar start tecla atalho super numero numeros digitos dock barra apps abrir' },
   'keys.anticheat': { page: 'keys', label: 'Pausar com anti-cheat aberto', keywords: 'win windows iniciar start tecla atalho super jogo faceit gamers club' },
   'keys.state': { page: 'keys', label: 'Estado da tecla Win', keywords: 'win windows iniciar start tecla atalho super pausada ligada erro' },
@@ -78,7 +83,6 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'neko.accessories': { page: 'neko', label: 'Enfeites do Neko', keywords: 'aparencia acessorios chapeu gorro bone coroa oculos escuros laco cachecol' },
 
   'usage.statusLine': { page: 'usage', label: 'Status line do uso', keywords: 'instalar remover leitura claude code' },
-  'usage.showClosed': { page: 'usage', label: 'Mostrar uso no notch fechado', keywords: 'barrinhas chip porcentagem' },
   'usage.alerts': { page: 'usage', label: 'Avisar quando o uso subir', keywords: 'alerta limite notificacao' },
   'usage.levels': { page: 'usage', label: 'Níveis de aviso do uso', keywords: '50 75 90 95 porcentagem' },
   'usage.readings': { page: 'usage', label: 'Leituras do uso', keywords: 'janela 5 h semana sessao limite desktop cache' },
@@ -118,6 +122,9 @@ const pageLabel = (page: SettingsPage) => SETTINGS_PAGES.find((p) => p.id === pa
 /** minúsculas e sem acento */
 export const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
+type CanFn = (capability: Capability) => boolean
+const canAll: CanFn = () => true
+
 export interface SearchResult {
   entries: SettingEntry[]
   hints: SettingHint[]
@@ -125,13 +132,14 @@ export interface SearchResult {
 
 // Cada palavra digitada tem que aparecer no rótulo, na página ou nas palavras-chave; rótulo antes de palavra-chave
 // hidden: páginas que não existem nesta máquina (ex.: Teclado sem a captura da tecla Win); as linhas delas não entram
-export function searchSettings(query: string, hidden: SettingsPage[] = []): SearchResult {
+// can: o host tem esta capacidade? (padrão: tudo pode); a linha que depende de capacidade ausente não entra
+export function searchSettings(query: string, hidden: SettingsPage[] = [], can: CanFn = canAll): SearchResult {
   const tokens = normalize(query).split(/\s+/).filter(Boolean)
   if (!tokens.length) return { entries: [], hints: [] }
 
   const ranked: { entry: SettingEntry; score: number; order: number }[] = []
   SETTINGS_INDEX.forEach((entry, order) => {
-    if (entry.soon || hidden.includes(entry.page)) return
+    if (entry.soon || hidden.includes(entry.page) || (entry.caps && !entry.caps.every((c) => can(c)))) return
     const label = normalize(entry.label)
     const page = normalize(pageLabel(entry.page))
     let score = 0
@@ -151,4 +159,4 @@ export function searchSettings(query: string, hidden: SettingsPage[] = []): Sear
 }
 
 /** Primeiro resultado da busca (o que o Enter abre) */
-export const firstResult = (query: string, hidden: SettingsPage[] = []): SettingEntry | undefined => searchSettings(query, hidden).entries[0]
+export const firstResult = (query: string, hidden: SettingsPage[] = [], can: CanFn = canAll): SettingEntry | undefined => searchSettings(query, hidden, can).entries[0]

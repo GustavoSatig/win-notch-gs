@@ -1,10 +1,11 @@
 import { Bell, Gauge } from 'lucide-react'
 import { OptionRow } from './option-row'
 import { UsageBar } from './usage-chip'
-import type { SettingsPageProps } from './settings-parts'
+import { SettingsLink, SettingsTabs, type SettingsPageProps } from './settings-parts'
 import { UsageDiagnosis } from './usage-diagnosis'
 import { useIntegration } from '../hooks/use-integration'
 import type { UsageApi } from '../hooks/use-usage'
+import { revealSetting } from '../lib/reveal-setting'
 import type { SettingsPage } from '../lib/settings-pages'
 import { USAGE_LEVELS, type UsageLevel } from '../lib/settings'
 import { formatAgoShort } from '../lib/integration'
@@ -41,8 +42,8 @@ function viaText(via: UsageVia, ageMs: number): string {
   return 'via status line'
 }
 
-// Ajustes › Uso da IA: status line do Claude Code (de onde vem a leitura) e avisos por nível
-export function SettingsUsage({ settings, onChange, usage, onNavigate }: SettingsPageProps & { usage: UsageApi; onNavigate?: (page: SettingsPage) => void }) {
+// Ajustes › Claude › Uso da IA (aba): status line do Claude Code (de onde vem a leitura) e avisos por nível
+export function SettingsUsage({ settings, onChange, usage, onNavigate }: SettingsPageProps & { usage: UsageApi; onNavigate: (page: SettingsPage) => void }) {
   const { sources, status, install, now } = usage
   // Saúde da integração: só serve para explicar por que não há leitura
   const { health } = useIntegration()
@@ -59,8 +60,10 @@ export function SettingsUsage({ settings, onChange, usage, onNavigate }: Setting
   return (
     <div className="grid min-h-0 flex-1 grid-cols-2 gap-3">
       <section className="card flex min-h-0 min-w-0 flex-col gap-1.5 py-2.5">
-        <p className="px-1.5 text-[11.5px] font-semibold text-white/60">Status line do Claude Code</p>
-        <div data-setting="usage.statusLine" className="flex items-center gap-2.5 px-1.5">
+        <div className="flex h-6.5 items-center px-1.5">
+          <SettingsTabs page="usage" onNavigate={onNavigate} />
+        </div>
+        <div data-setting="usage.statusLine" title="Status line do Claude Code" className="flex items-center gap-2.5 px-1.5">
           <span className="size-2 shrink-0 rounded-full" style={{ background: view.color }} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[12.5px] font-medium text-white/90">{view.title}</p>
@@ -92,15 +95,14 @@ export function SettingsUsage({ settings, onChange, usage, onNavigate }: Setting
           esmaecido.
         </p>
         <div className="mt-auto">
-          <OptionRow
-            compact
+          <SettingsLink
             icon={<Gauge size={15} />}
-            label="Mostrar no notch fechado"
-            settingId="usage.showClosed"
-            detail="Barrinhas com o % usado das janelas de 5 h e da semana"
-            on={settings.closed.usage}
-            disabled={false}
-            onToggle={() => onChange({ ...settings, closed: { ...settings.closed, usage: !settings.closed.usage } })}
+            label="Chip de uso na faixa"
+            detail={settings.closed.usage ? 'Ligado' : 'Desligado'}
+            onOpen={() => {
+              onNavigate('closed')
+              revealSetting('closed.usage')
+            }}
           />
         </div>
       </section>
@@ -141,7 +143,7 @@ export function SettingsUsage({ settings, onChange, usage, onNavigate }: Setting
 
         <p className="mt-1 px-1.5 text-[11.5px] font-semibold text-white/60">Leituras</p>
         <div data-setting="usage.readings" className="notch-scroll min-h-0 flex-1 space-y-1 overflow-y-auto px-1.5">
-          {sources.length === 0 && <UsageDiagnosis health={health} onInstall={() => install(false)} onOpenClaude={() => onNavigate?.('claude')} />}
+          {sources.length === 0 && <UsageDiagnosis health={health} onInstall={() => install(false)} onOpenClaude={() => onNavigate('claude')} />}
           {sources.map((s) => (
             <div key={s.id} className={s.stale ? 'opacity-45' : ''}>
               <p className="text-[11.5px] font-medium text-white/80">

@@ -3,18 +3,41 @@ import { Bot, Cat, Gauge, Info, Keyboard, Palette, PanelBottom, PanelTop, Puzzle
 // Páginas da coluna lateral dos Ajustes (na ordem em que aparecem)
 export type SettingsPage = 'general' | 'mode' | 'closed' | 'style' | 'keys' | 'claude' | 'neko' | 'usage' | 'modules' | 'about'
 
-export const SETTINGS_PAGES: { id: SettingsPage; label: string; icon: LucideIcon }[] = [
+export interface SettingsPageInfo {
+  id: SettingsPage
+  label: string
+  icon: LucideIcon
+  /** página-mãe: esta vira aba dentro dela e não aparece na coluna */
+  parent?: SettingsPage
+  /** nome da aba da própria página-mãe (a primeira aba), quando ela tem abas */
+  tabLabel?: string
+}
+
+export const SETTINGS_PAGES: SettingsPageInfo[] = [
   { id: 'general', label: 'Geral', icon: SlidersHorizontal },
   { id: 'mode', label: 'Modo', icon: PanelBottom },
   { id: 'closed', label: 'Faixa', icon: PanelTop },
   { id: 'style', label: 'Estilo', icon: Palette },
   { id: 'keys', label: 'Teclado', icon: Keyboard },
-  { id: 'claude', label: 'Claude', icon: Bot },
+  { id: 'claude', label: 'Claude', icon: Bot, tabLabel: 'Integração' },
   { id: 'neko', label: 'Neko', icon: Cat },
-  { id: 'usage', label: 'Uso da IA', icon: Gauge },
+  { id: 'usage', label: 'Uso da IA', icon: Gauge, parent: 'claude' },
   { id: 'modules', label: 'Módulos', icon: Puzzle },
   { id: 'about', label: 'Sobre', icon: Info },
 ]
+
+/** Páginas da coluna lateral: sem as que são aba de outra e sem as escondidas */
+export const navPages = (hidden: SettingsPage[] = []): SettingsPageInfo[] => SETTINGS_PAGES.filter((p) => !p.parent && !hidden.includes(p.id))
+
+/** Página da coluna que fica acesa para esta (a mãe, se for aba) */
+export const navOwner = (page: SettingsPage): SettingsPage => SETTINGS_PAGES.find((p) => p.id === page)?.parent ?? page
+
+/** Abas da página (a mãe e as filhas, na ordem); vazio se ela não tem abas */
+export function pageTabs(page: SettingsPage): SettingsPageInfo[] {
+  const owner = navOwner(page)
+  const tabs = SETTINGS_PAGES.filter((p) => p.id === owner || p.parent === owner)
+  return tabs.length > 1 ? tabs : []
+}
 
 // Identificador de cada ajuste: a linha dele na página leva data-setting="<id>" (a busca rola até ela).
 // Ajuste novo = id novo aqui + entrada no índice da busca (lib/settings-index.ts)
@@ -80,7 +103,6 @@ export const SETTING_IDS = [
   'neko.accessories',
   // Uso da IA
   'usage.statusLine',
-  'usage.showClosed',
   'usage.alerts',
   'usage.levels',
   'usage.readings',

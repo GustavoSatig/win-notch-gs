@@ -188,8 +188,12 @@ export default function scenes(ctx) {
       console.log('   cortes:', r.length ? '\n    ' + r.join('\n    ') : 'nenhum')
     }
     await load(); await hoverOpen(); await clickText('Ajustes (salvos na hora)'); await sleep(300)
-    const pages = [['Geral', 'a1-geral'], ['Modo', 'a2-modo'], ['Faixa', 'a3-faixa'], ['Claude', 'a4-claude'], ['Neko', 'a5-neko'], ['Uso da IA', 'a6-uso'], ['Módulos', 'a7-modulos'], ['Sobre', 'a8-sobre']]
-    for (const [label, name] of pages) { await clickText(label); await sleep(250); await shot(name, 330); await clip() }
+    const pages = [['Geral', 'a1-geral'], ['Modo', 'a2-modo'], ['Faixa', 'a3-faixa'], ['Claude', 'a4-claude'], ['Neko', 'a5-neko'], ['Módulos', 'a7-modulos'], ['Sobre', 'a8-sobre']]
+    for (const [label, name] of pages) {
+      await clickText(label); await sleep(250); await shot(name, 330); await clip()
+      // Uso da IA é a aba de Claude
+      if (label === 'Claude') { await clickText('Uso da IA'); await sleep(250); await shot('a6-uso', 330); await clip() }
+    }
   },
   async cabecalho() { await load(); await hoverOpen(); await shot('b1-cabecalho', 90); await clickText('Ajustes (salvos na hora)'); await sleep(300); await shot('b2-cabecalho-ajustes', 90) },
   async menuAA() {

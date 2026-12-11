@@ -196,7 +196,7 @@ export default function scenes(ctx) {
       await shot('e-ajustes-5-solido-claro', 420); await pageCheck('Estilo (sólido + claro)')
       console.log('  avisos:', await evaluate(`[...document.querySelectorAll('section p, section span')].map((p) => p.textContent).filter((t) => /compositor|escurecida/.test(t)).join(' / ') || 'NENHUM'`))
     },
-    // As 10 páginas dos Ajustes cabem (Notch e Dock, com e sem a página Teclado) e a coluna mostra todas
+    // As 9 páginas da coluna (Uso da IA é aba de Claude) cabem (Notch e Dock, com e sem a página Teclado) e a coluna mostra todas
     async 'estilo-paginas'() {
       for (const docked of [false, true]) {
         for (const keys of [true, false]) {
@@ -208,6 +208,8 @@ export default function scenes(ctx) {
             if (page === 'Teclado' && !keys) continue
             await clickText(page, NAV); await sleep(250)
             await pageCheck(`${label} › ${page}`, docked)
+            // Uso da IA é a aba de Claude (não tem página própria na coluna)
+            if (page === 'Claude') { await clickText('Uso da IA'); await sleep(250); await pageCheck(`${label} › Claude › Uso da IA`, docked) }
           }
           await shot(`e-paginas-${docked ? 'dock' : 'notch'}-${keys ? 'com' : 'sem'}-teclado`, docked ? VH : 420)
         }
@@ -251,5 +253,5 @@ export default function scenes(ctx) {
     console.log(`  ${label}:`, r.length ? 'CORTE ' + r.join(' | ') : 'ok')
   }
 }
-const PAGES = ['Geral', 'Modo', 'Faixa', 'Estilo', 'Teclado', 'Claude', 'Neko', 'Uso da IA', 'Módulos', 'Sobre']
+const PAGES = ['Geral', 'Modo', 'Faixa', 'Estilo', 'Teclado', 'Claude', 'Neko', 'Módulos', 'Sobre']
 const NAV = '[class*="grid-cols-[120px"] > nav > button'

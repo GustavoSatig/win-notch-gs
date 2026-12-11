@@ -1,6 +1,7 @@
 import { Info, Search, X } from 'lucide-react'
 import { useMemo } from 'react'
 import { searchSettings, type SettingEntry } from '../lib/settings-index'
+import type { Capability } from '../lib/capabilities'
 import { SETTINGS_PAGES, type SettingsPage } from '../lib/settings-pages'
 import { useTypingField } from '../hooks/use-typing-field'
 
@@ -55,8 +56,19 @@ export function SettingsSearch({ value, onChange, onSubmit, onTyping = noTyping 
 const pageOf = (entry: SettingEntry) => SETTINGS_PAGES.find((p) => p.id === entry.page)
 
 // Resultados da busca: ocupam o lugar da página; cada linha é "Rótulo · Página"
-export function SettingsSearchResults({ query, onPick, hidden }: { query: string; onPick: (entry: SettingEntry) => void; hidden?: SettingsPage[] }) {
-  const { entries, hints } = useMemo(() => searchSettings(query, hidden), [query, hidden])
+export function SettingsSearchResults({
+  query,
+  onPick,
+  hidden,
+  can,
+}: {
+  query: string
+  onPick: (entry: SettingEntry) => void
+  hidden?: SettingsPage[]
+  /** o host tem esta capacidade? (a linha que depende de capacidade ausente não entra) */
+  can?: (capability: Capability) => boolean
+}) {
+  const { entries, hints } = useMemo(() => searchSettings(query, hidden, can), [query, hidden, can])
 
   return (
     <section className="card flex min-h-0 min-w-0 flex-1 flex-col gap-1 py-2.5">

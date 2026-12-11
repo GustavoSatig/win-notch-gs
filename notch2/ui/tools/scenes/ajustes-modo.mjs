@@ -158,13 +158,15 @@ export default function scenes(ctx) {
 
     // As 9 páginas, nos dois modos salvos (a página Modo muda com o modo), sem nada passando do fundo
     async 'ajustes-9-paginas'() {
-      const pages = [['Geral', 'geral'], ['Modo', 'modo'], ['Faixa', 'faixa'], ['Teclado', 'teclado'], ['Claude', 'claude'], ['Neko', 'neko'], ['Uso da IA', 'uso'], ['Módulos', 'modulos'], ['Sobre', 'sobre']]
+      const pages = [['Geral', 'geral'], ['Modo', 'modo'], ['Faixa', 'faixa'], ['Teclado', 'teclado'], ['Claude', 'claude'], ['Neko', 'neko'], ['Módulos', 'modulos'], ['Sobre', 'sobre']]
       for (const [layout, settings] of [['notch', base('notch', { notch: 'neko', dock: 'full' })], ['dock', base('dock', { notch: 'strip', dock: 'full' })]]) {
         await openSettings(settings)
         for (const [label, file] of pages) {
           if (layout === 'dock' && label !== 'Modo') continue
           await clickText(label); await sleep(250)
           await shot(`am14-${layout}-${file}`, 330); await clipCheck()
+          // Uso da IA é a aba de Claude
+          if (label === 'Claude') { await clickText('Uso da IA'); await sleep(250); await shot(`am14-${layout}-uso`, 330); await clipCheck() }
         }
       }
       console.log('  altura da janela:', VH)

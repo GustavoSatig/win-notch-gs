@@ -172,7 +172,7 @@ function report(opts = {}) {
   const hooks = hooksState(settingsFile)
   L.push(`  hooks: ${hooks.ok ? 'ok' : 'PROBLEMA'}: ${hooks.text}`)
   const sl = statusLineState(settingsFile, true)
-  const slText = { ours: 'instalada (do notch)', chained: 'instalada (encadeada com a sua)', other: 'é de outro programa (o notch não recebe o uso por ela)', none: 'não instalada (opcional: Ajustes › Uso da IA)', error: `erro: ${sl.detail || '?'}` }
+  const slText = { ours: 'instalada (do notch)', chained: 'instalada (encadeada com a sua)', other: 'é de outro programa (o notch não recebe o uso por ela)', none: 'não instalada (opcional: Ajustes › Claude › Uso da IA)', error: `erro: ${sl.detail || '?'}` }
   L.push(`  status line: ${/** @type {Record<string, string>} */ (slText)[sl.state] || sl.state}`)
   L.push(...sessionLines(paths.claude, now))
   L.push('')

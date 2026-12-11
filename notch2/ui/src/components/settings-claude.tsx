@@ -1,19 +1,21 @@
 import { MousePointerClick, SendHorizontal } from 'lucide-react'
 import { IntegrationCard, VscodeTerminalBlock } from './integration-card'
 import { OptionRow } from './option-row'
-import type { SettingsPageProps } from './settings-parts'
+import { SettingsTabs, type SettingsPageProps } from './settings-parts'
 import { useIntegration } from '../hooks/use-integration'
 import { useModule } from '../hooks/use-modules'
+import type { SettingsPage } from '../lib/settings-pages'
 
 // Ajustes › Claude: saúde da integração com o Claude Code (esquerda) e como o notch conversa com o Claude Code e o Claude Desktop (direita)
-export function SettingsClaude({ settings, onChange }: SettingsPageProps) {
+// Abas no topo do cartão da esquerda: Integração | Uso da IA
+export function SettingsClaude({ settings, onChange, onNavigate }: SettingsPageProps & { onNavigate: (page: SettingsPage) => void }) {
   const integration = useIntegration()
   const desktopOn = useModule('claudeDesktop') // módulo desligado ou app ausente: a opção não faz nada
   const queueOn = useModule('queue')
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-2 gap-3">
-      <IntegrationCard api={integration} />
+      <IntegrationCard api={integration} tabs={<SettingsTabs page="claude" onNavigate={onNavigate} />} />
       <section className="card flex min-h-0 min-w-0 flex-col gap-2 py-2.5">
         <VscodeTerminalBlock api={integration} />
         <div className="mt-auto">

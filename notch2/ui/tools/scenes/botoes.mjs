@@ -22,7 +22,7 @@ export default function scenes(ctx) {
     ['Subagentes', 'button[aria-label^="Subagentes"]', 'aba=Agentes'],
     ['Fila', 'button[aria-label^="Fila:"]', 'aba=Fila'],
     ['CPU e RAM', 'button[aria-label^="CPU e RAM"]', 'aba=Note segundo-plano'],
-    ['Uso da IA', 'button[aria-label^="Uso da IA"]', 'aba=- ajustes=Uso da IA'],
+    ['Uso da IA', 'button[aria-label^="Uso da IA"]', 'aba=- ajustes=Claude aba-claude=Uso da IA'],
     ['Limite', 'button[aria-label^="Limite do Claude"]', 'aba=Agora'],
     ['Música', 'button[aria-label^="Música"]', 'aba=Agora'],
     ['Hora', 'button[aria-label="Abrir a Agenda"]', 'aba=Agora agenda'],
@@ -56,6 +56,7 @@ export default function scenes(ctx) {
       const tab = [...root.querySelectorAll('header nav button')].find((b) => b.className.includes('bg-white/[0.14]'));
       out.push('aba=' + (tab ? tab.firstChild.textContent.trim() : '-'));
       const page = root.querySelector('[aria-current="page"]'); if (page) out.push('ajustes=' + page.textContent.trim());
+      if ([...root.querySelectorAll('button[aria-pressed="true"]')].some((b) => b.textContent.trim() === 'Uso da IA')) out.push('aba-claude=Uso da IA');
       if (root.querySelector('.grid-cols-7')) out.push('agenda');
       const texts = [...root.querySelectorAll('button')].map((b) => b.textContent.trim());
       if (texts.includes('Segundo plano')) out.push('segundo-plano');

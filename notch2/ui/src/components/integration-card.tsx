@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Check, ClipboardCopy, RefreshCw, TerminalSquare, X } from 'lucide-react'
 import { useNow } from '../hooks/use-now'
 import type { IntegrationApi } from '../hooks/use-integration'
@@ -57,7 +57,7 @@ function FixNote({ result }: { result: ClaudeFixResult | null }) {
 }
 
 // Ajustes › Claude › Integração: o que está instalado, de onde vem cada sessão e o botão Corrigir
-export function IntegrationCard({ api }: { api: IntegrationApi }) {
+export function IntegrationCard({ api, tabs }: { api: IntegrationApi; /** abas da página Claude: ocupam o lugar do título para não gastar altura */ tabs?: ReactNode }) {
   const { health, fixResult, actions } = api
   const now = useNow(30_000, true)
   const confirm = useConfirm()
@@ -76,7 +76,8 @@ export function IntegrationCard({ api }: { api: IntegrationApi }) {
   return (
     <section data-setting="claude.integration" className="card flex min-h-0 min-w-0 flex-col gap-1 py-2.5">
       <div className="flex items-center gap-1 px-1.5">
-        <p className="flex-1 text-[11.5px] font-semibold text-white/60">Integração</p>
+        {tabs ?? <p className="text-[11.5px] font-semibold text-white/60">Integração</p>}
+        <span className="flex-1" />
         {target && !confirm.armed && (
           <button
             type="button"

@@ -6,7 +6,7 @@ interface UsageChipProps {
   sources: UsageSource[]
   /** pill: no notch fechado; header: no cabeçalho do painel aberto */
   variant: 'pill' | 'header'
-  /** clique abre Ajustes › Uso da IA */
+  /** clique abre Ajustes › Claude › Uso da IA */
   onClick?: () => void
   /** notch fechado no modo dock (altura de 40) */
   docked?: boolean
@@ -60,7 +60,7 @@ function EmptyUsage({ variant, onClick }: Pick<UsageChipProps, 'variant' | 'onCl
   )
 }
 
-// Chip com o uso da IA. Fechado: uma barrinha por janela e o % da pior. Aberto (cabeçalho): "5h 42% · sem 18%" e clique abre Ajustes › Uso da IA
+// Chip com o uso da IA. Fechado: uma barrinha por janela e o % da pior. Aberto (cabeçalho): "5h 42% · sem 18%" e clique abre Ajustes › Claude › Uso da IA
 export function UsageChip({ sources, variant, onClick }: UsageChipProps) {
   const now = useNow(60_000, sources.length > 0)
   const primary = sources.find((s) => !s.stale) ?? sources[0]

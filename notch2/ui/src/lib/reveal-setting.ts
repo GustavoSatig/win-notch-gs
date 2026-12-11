@@ -11,7 +11,8 @@ export function recentReveal(): SettingId | null {
 }
 
 // Rola até o ajuste e acende a linha uma vez (600 ms, sem loop); tenta por alguns quadros porque a página acabou de abrir
-export function revealSetting(id: SettingId) {
+// fallback: se a linha não aparecer (ex.: opção do dock no Modo Notch), acende este ajuste no lugar, uma vez
+export function revealSetting(id: SettingId, fallback?: SettingId) {
   // avisa a página antes de procurar: ajuste que fica em outra aba (ex.: Neko › Aparência) troca de aba
   lastReveal = { id, at: Date.now() }
   window.dispatchEvent(new CustomEvent<SettingId>(REVEAL_EVENT, { detail: id }))
@@ -20,6 +21,7 @@ export function revealSetting(id: SettingId) {
     const el = document.querySelector<HTMLElement>(`[data-setting="${id}"]`)
     if (!el) {
       if (++tries < 12) requestAnimationFrame(go)
+      else if (fallback && fallback !== id) revealSetting(fallback)
       return
     }
     el.scrollIntoView({ block: 'nearest' })

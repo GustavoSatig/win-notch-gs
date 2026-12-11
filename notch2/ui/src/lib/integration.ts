@@ -130,7 +130,7 @@ export function describeStatusLine(health: ClaudeHealth): Row {
       if (!statusLine.pathOk) return { tone: 'warn', text: 'aponta para outra pasta', detail: 'A status line do notch aponta para outra pasta.' }
       return { tone: 'good', text: statusLine.state === 'chained' ? 'instalada, com a sua' : 'instalada' }
     case 'other':
-      return { tone: 'warn', text: 'é a sua própria', detail: 'Você usa outra status line. Em Uso da IA dá para instalar a do notch junto com ela.' }
+      return { tone: 'warn', text: 'é a sua própria', detail: 'Você usa outra status line. Em Claude › Uso da IA dá para instalar a do notch junto com ela.' }
     case 'none':
       return { tone: 'idle', text: 'não instalada', detail: 'Sem ela o notch não lê o % do limite.' }
     default:

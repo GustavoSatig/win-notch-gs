@@ -1,7 +1,8 @@
+import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { OptionRow } from './option-row'
 import type { NotchSettings } from '../lib/settings'
-import type { SettingId } from '../lib/settings-pages'
+import { pageTabs, type SettingId, type SettingsPage } from '../lib/settings-pages'
 
 /** Props de toda página dos Ajustes: o que está salvo e como mudar (salva na hora) */
 export interface SettingsPageProps {
@@ -59,6 +60,59 @@ export function DescribedOption({ icon, label, detail, on, onToggle, settingId, 
     <div data-setting={settingId}>
       <OptionRow compact icon={icon} label={label} detail={text} on={on} disabled={disabled} onToggle={onToggle} />
       <p className={`pr-12 pl-[42px] text-[11px] leading-snug ${disabled && reason ? 'text-amber-200/60' : 'text-white/50'}`}>{text}</p>
+    </div>
+  )
+}
+
+interface SettingsLinkProps {
+  icon: ReactNode
+  label: string
+  /** uma linha só, sem cortar o rótulo */
+  detail?: string
+  /** pílula opcional antes da seta (ex.: "Ligado") */
+  badge?: ReactNode
+  onOpen: () => void
+  settingId?: SettingId
+}
+
+// Linha-atalho: leva a outra página ou abre uma folha. A linha inteira é clicável (seta à direita)
+export function SettingsLink({ icon, label, detail, badge, onOpen, settingId }: SettingsLinkProps) {
+  return (
+    <button
+      type="button"
+      data-setting={settingId}
+      aria-label={detail ? `${label}: ${detail}` : label}
+      onClick={onOpen}
+      className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-[2px] text-left transition hover:bg-white/[0.05] focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none active:scale-[0.99]"
+    >
+      <span className="grid size-[22px] shrink-0 place-items-center text-white/55">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[12.5px] font-medium text-white/90">{label}</span>
+        {detail && <span className="block truncate text-[11px] text-white/50">{detail}</span>}
+      </span>
+      {badge}
+      <ChevronRight size={14} className="shrink-0 text-white/40" />
+    </button>
+  )
+}
+
+// Abas de uma página que tem páginas-filhas (hoje: Claude | Uso da IA); some se a página não tem abas
+export function SettingsTabs({ page, onNavigate }: { page: SettingsPage; onNavigate: (page: SettingsPage) => void }) {
+  const tabs = pageTabs(page)
+  if (tabs.length === 0) return null
+  return (
+    <div className="ml-1 flex h-6.5 shrink-0 gap-1 rounded-full bg-white/[0.05] p-0.5">
+      {tabs.map((tab) => (
+        <button
+          key={tab.id}
+          type="button"
+          aria-pressed={tab.id === page}
+          onClick={() => onNavigate(tab.id)}
+          className={`rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap transition ${tab.id === page ? 'bg-white/[0.16] text-white' : 'text-white/45 hover:text-white/80'}`}
+        >
+          {tab.parent ? tab.label : (tab.tabLabel ?? tab.label)}
+        </button>
+      ))}
     </div>
   )
 }

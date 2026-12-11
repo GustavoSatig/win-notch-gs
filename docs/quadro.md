@@ -10,10 +10,10 @@
 | Hub - notch #3 | Claude › Previsão da cota | `docs/planos/previsao-cota-claude.md` |
 
 ## Próximas (na ordem; as do host vão uma de cada vez)
-1. Dock › Recentes no menu dos apps (jump list) — host — plano em escrita (`docs/planos/jumplist-t5.md`)
-2. Conexões › Comandos de fora (API local do notch) — host — plano em escrita (`docs/planos/api-local.md`)
-3. Notificações › Central dentro do notch — host, grande — `docs/planos/central-notificacoes.md`
-4. Busca › Launcher no notch — plano em escrita (`docs/planos/busca-launcher.md`)
+1. Busca › Launcher no notch (apps, `=` conta, `>` comandos) — só interface, pode começar já — `docs/planos/busca-launcher.md`
+2. Dock › Recentes no menu dos apps — host, depois do medidor de áudio e da busca — `docs/planos/jumplist-t5.md`
+3. Conexões › Comandos de fora (API local do notch) — host — `docs/planos/api-local.md`
+4. Notificações › Central dentro do notch — host, grande — `docs/planos/central-notificacoes.md`
 
 ## Esperando você (Gustavo)
 - **Teste no notch real** das fases já juntadas e não testadas: barra no topo, botões e atalhos, reordenar arrastando, Win+1…9, ícones da bandeja, Ajustes partes 1 e 2, selo com mapa manual, botão do meio, impressora (com a sua chave). Roteiros nos planos.

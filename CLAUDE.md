@@ -66,13 +66,19 @@ O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.
 8. Ao terminar cada fase: marque no `PLAN.md`, registre no `LOG.md` e peça para o Gustavo testar.
 
 ## Orquestração (padrão das sessões neste projeto)
-- A sessão principal é a **orquestradora** (Opus 5.5, esforço alto): conversa com o Gustavo, pensa e decide junto, mas não implementa fase grande sozinha.
-- **Planejar/pensar** = agente `planejador` (`.claude/agents/planejador.md`: Opus, esforço alto, só lê), como subagente da orquestradora. Plano aprovado vai para `docs/planos/`.
-- **Executar** = uma **sessão** por fase (aba Code do Claude Desktop, `start_session`), com as regras do `.claude/agents/executor.md` no pedido.
-  - Nome: **`note-setup #N`**, em sequência e sem pular número (#1 foi a AJ). A orquestradora diz no chat qual fase cada #N pegou.
-  - Worktree e branch: o app cria (`.claude/worktrees/<nome>`, branch `claude/<nome>`). Caminho e branch vêm no resultado da sessão; o executor só mexe lá.
-  - Modelo: **Opus, esforço alto**, em toda sessão executora (decidido em 07/12). Se o Opus for barrado pelo filtro de segurança (falso positivo), reabrir a mesma fase com **Sonnet**, esforço alto.
+Modelos (decidido em 11/12): **orquestradora Opus, esforço médio · planejador Opus, esforço alto · executoras Sonnet, esforço extra alto (xhigh)**.
+- A sessão principal é a **orquestradora**: conversa com o Gustavo, decide junto, junta e testa; não implementa fase sozinha (só ajuste de poucas linhas).
+- **Planejar/pensar** = agente `planejador` (`.claude/agents/planejador.md`, só lê), como subagente da orquestradora. Plano aprovado vai para `docs/planos/`.
+- **Executar** = uma **sessão** por fase (aba Code do Claude Desktop, `start_session` com `model` Sonnet; depois `set_session_effort` xhigh, porque a sessão nasce no esforço da orquestradora), com as regras do `.claude/agents/executor.md`.
+  - Nome: **`Hub - notch #N`**, só isso, sem descrição depois. Numeração recomeçou em #1 em 11/12 (antes: `note-setup #1` a `#39`). A orquestradora diz no chat e no `NOTCH2.md` qual fase cada #N pegou.
+  - Worktree e branch: o app cria (`.claude/worktrees/<nome>`, branch `claude/<nome>`). O executor só mexe lá.
+  - Se o Sonnet travar duas vezes na mesma fase ou cair no filtro de segurança, reabrir a fase com Opus, esforço alto.
   - Sessões que mexem nos mesmos arquivos rodam uma de cada vez; o que toca `notch2\host` é uma por vez.
+- **Economia de tokens:**
+  - Fase P (pequena) com plano já escrito vai direto para a executora; planejador só para fase M/G, área nova ou pesquisa.
+  - O pedido da executora é curto: aponta a seção do plano (`docs/planos/<x>.md` §N) e o `executor.md`, sem recontar o plano.
+  - Na junção a orquestradora lê o `git diff --stat`, os testes e a entrega da executora; abre só os trechos de risco (host, C#, contratos), não o diff inteiro.
+  - Testes no notch real se juntam: várias fases testadas numa rodada só com o Gustavo.
 - O orquestrador junta (no worktree `git add -A && git diff --cached --binary > x.patch`; na main `git apply -3`), builda, testa no notch real, atualiza `LOG.md` e `NOTCH2.md`, pede o teste ao Gustavo e **commita local, um commit por fase**. Ajuste pequeno (poucas linhas) o orquestrador faz direto.
 - **Commit e push:** este repo tem autor local `Gustavo Satig <83300910+GustavoSatig@users.noreply.github.com>` (no ThinkPad o e-mail global e o `gh` são da conta do trabalho). Push liberado desde 07/12: no ThinkPad o `origin` é `git@github-pessoal:GustavoSatig/win-notch-gs.git` (alias SSH próprio da conta pessoal, só deste clone; o `github.com` normal e o `gh` continuam na conta do trabalho).
 - **Nunca começar uma fase que o Gustavo não pediu agora**, mesmo que esteja no plano. Roteiro e perguntas pendentes: `NOTCH2.md` › "Roteiro e perguntas pendentes".

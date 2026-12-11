@@ -370,7 +370,7 @@ Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit
 - Entrega: lista de arquivos, o que testou e o que ficou para o teste real
 
 ## Roteiro e perguntas pendentes (07/12/2026)
-Alvos: Windows (como hoje) e **Linux Mint (Cinnamon) + i3wm**, os dois em X11. Cada fase é uma sessão `note-setup #N` (processo no `CLAUDE.md` › "Orquestração"); primeiro uma fase por vez, depois ondas em paralelo. Só começa a fase que o Gustavo pedir na hora.
+Alvos: Windows (como hoje) e **Linux Mint (Cinnamon) + i3wm**, os dois em X11. Cada fase é uma sessão `Hub - notch #N` (até 10/12: `note-setup #1` a `#39`) (processo no `CLAUDE.md` › "Orquestração"); primeiro uma fase por vez, depois ondas em paralelo. Só começa a fase que o Gustavo pedir na hora.
 
 | Passo | Fase | Plano | Junto com |
 | :--- | :--- | :--- | :--- |

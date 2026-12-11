@@ -1,6 +1,6 @@
 # Ideias para depois (lista viva)
 
-> Anotadas pelo Gustavo em 11/12/2026. Nada daqui começou: cada item só vira fase (`note-setup #N`) quando ele pedir. Este arquivo é onde as ideias soltas ficam registradas até lá.
+> Anotadas pelo Gustavo em 11/12/2026. Nada daqui começou: cada item só vira fase (`Hub - notch #N`) quando ele pedir. Este arquivo é onde as ideias soltas ficam registradas até lá.
 
 ## 1. Doc única e organizada (fazer no fim de tudo)
 - Ter um TODO/backlog em doc dentro do repo, que receba também o que **já foi feito**, para virar documentação (e não só o que falta).
@@ -23,3 +23,6 @@
   - Qualquer porta nova no note abre só na interface do Tailscale, nunca no perfil Public (regra 4 do `CLAUDE.md`).
   - Chave ou token fica só com o Gustavo, fora do repositório e do log.
 - Antes de qualquer plano: decidir se o KDE Connect cobre o que ele quer ou se vale um app novo.
+
+## 4. Ferramentas de referência
+- Seelen UI, Windhawk, Flow Launcher, phonebox e EarTrumpet: o que aproveitar, licença e o que fica fora em `docs/referencias-ferramentas.md` (11/12/2026).

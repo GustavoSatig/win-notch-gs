@@ -465,6 +465,12 @@ Regras de todas as fases:
 - **Imprimir só a quantidade de itens por app, nunca nomes de arquivo.**
 - Go se pelo menos VS Code ou Explorador devolverem itens.
 
+**Resultado do S0 (11/12/2026, no ThinkPad): GO.**
+- Contagens (só números): VS Code (`Microsoft.VisualStudioCode`) 127 recentes/127 frequentes; Explorador (`Microsoft.Windows.Explorer`) 176/51; Bloco de Notas (`Microsoft.WindowsNotepad_8wekyb3d8bbwe!App`) 28/28. Notepad++ devolve `0x80030002` (sem lista: normal). Opera GX não está no `Get-StartApps`: o AUMID do T5 tem que vir da janela/`.exe` do dock, não de valor fixo.
+- **IID certo de `IApplicationDocumentLists`: `3c594f9f-9f30-47a1-979a-c9e83d3d0a06`** (o `...c9e23c3925b0` dá `E_NOINTERFACE`). CLSID `86bec222-...` certo.
+- Assinatura que funcionou: `SetAppID(LPWStr)` e `GetList(int adlt, uint n, ref Guid riid, out object)` com `[PreserveSig]`, pedindo `IObjectArray` (`92CA9DCD-5622-4bba-A805-5E9F541BD8C9`); `GetCount` ok. `GetAt` (o `IShellItem`) ainda não testado. Compila em C# 5, STA e MTA iguais.
+- O T5 mexe no host: roda depois do mixer de áudio (`Hub - notch #2`), uma sessão de host por vez.
+
 **T5 (`PREVIEW_SLOT=52`, G, só depois do go):**
 - Seção "Recentes" (até 5) no menu do app (`dock-app-menu.tsx`).
 - Host novo: `jumplist.cs` e `jumplist.ps1`. Lê só quando o menu abre. Mensagens `dockJump { key }` → `dockJumpList { key, items: { id, name, icon }[] }` e `dockJumpOpen { key, id }`. O host só abre ids da última lista, pelo `IShellItem` guardado; nada de caminho vindo da interface.

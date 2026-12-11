@@ -30,6 +30,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'mode.hideTaskbar': { page: 'mode', label: 'Esconder a barra do Windows', keywords: 'taskbar ocultar automaticamente barra' },
   'mode.reserve': { page: 'mode', label: 'Reservar espaço', keywords: 'maximizadas janelas dock area de trabalho barra sobreposta sobreposto sobrepor por cima overlay espaco neko completo fixo dinamico' },
   'mode.openApps': { page: 'mode', label: 'Apps abertos', keywords: 'dock janelas nao fixados barra' },
+  'mode.openFirst': { page: 'mode', label: 'Abertos primeiro', keywords: 'dock ordem fixados arrastar reordenar janelas abertas barra' },
   'mode.thumbnails': { page: 'mode', label: 'Miniaturas das janelas', keywords: 'previa preview hover janelas abertas foto imagem dock barra privacidade' },
   'mode.notifications': { page: 'mode', label: 'Notificações no selo', keywords: 'avisos toast central pendentes numero contador selo bolinha icone dock barra privacidade whatsapp discord associar sem icone casou mapa esquecer spotify opera' },
   'mode.status': { page: 'mode', label: 'Ícones de status', keywords: 'rede som bateria wifi volume dock barra' },

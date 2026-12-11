@@ -204,7 +204,7 @@ function Update-ScreenState {
 #                                bgWatch | bgStartup | bgKill
 #                                btWatch | btLink | dockerCheck | dockerWatch | dockerAction | dockerLogs | dockerOpen
 #                                usageStatus | usageInstall | dockerProject | nekoSkins | nekoSkinsFolder
-#                                claudeHealth | claudeFix | vscodeTerminal | dockWatch | dockClick | dockLaunch | dockWindow | dockPin | dockThumbs | dockNotifWatch | dockNotifMap
+#                                claudeHealth | claudeFix | vscodeTerminal | dockWatch | dockClick | dockLaunch | dockWindow | dockPin | dockPinMove | dockThumbs | dockNotifWatch | dockNotifMap
 #                                (para a interface, dockBadges { counts } e dockNotifList saem do notifications.ps1: notificações pendentes por app do dock e a lista "Notificações por app")
 #                                wifiScan | wifiJoin | wifiForget | maintenance | shellAck | trayWatch | trayOpen
 #                                chat | chatSend | chatCancel | chatNew | chatOpen | chatDelete | chatCopy
@@ -243,7 +243,7 @@ function Invoke-UiMessage($json) {
         { $_ -in 'nekoSkins', 'nekoSkinsFolder' } { Invoke-NekoSkinsAction $msg }
         { $_ -in 'dockerCheck', 'dockerWatch', 'dockerAction', 'dockerLogs', 'dockerOpen', 'dockerProject' } { Invoke-DockerAction $msg }
         { $_ -in 'claudeHealth', 'claudeFix', 'vscodeTerminal' } { Invoke-IntegrationAction $msg }
-        { $_ -in 'dockWatch', 'dockClick', 'dockLaunch', 'dockWindow', 'dockPin' } { Invoke-DockAction $msg }
+        { $_ -in 'dockWatch', 'dockClick', 'dockLaunch', 'dockWindow', 'dockPin', 'dockPinMove' } { Invoke-DockAction $msg }
         'dockThumbs' { Set-DockThumbs $msg }
         { $_ -in 'dockNotifWatch', 'dockNotifMap' } { Invoke-NotificationMapAction $msg }
         { $_ -in 'wifiScan', 'wifiJoin', 'wifiForget' } { Invoke-WifiAction $msg }

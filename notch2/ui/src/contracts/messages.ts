@@ -187,6 +187,8 @@ export type UiMessage =
   /** ajuste do mapa de notificações: associar o app do banco a um app do dock (key), esquecer, desfazer ou fixar no dock; o host valida e responde com dockNotifList */
   | { type: 'dockNotifMap'; action: 'map' | 'forget' | 'reset' | 'pin'; id: string; key?: string }
   | { type: 'dockPin'; key: string; on: boolean }
+  /** reordena os fixados arrastando: o fixado `key` vai para antes do fixado `before` (null = depois do último). O host confere as duas chaves na última lista, grava o apps.json e responde com dock e appList */
+  | { type: 'dockPinMove'; key: string; before: string | null }
   | { type: 'maintenance'; action: MaintenanceAction }
   | { type: 'shellAck'; part: ShellPart }
   | { type: 'trayWatch'; on: boolean }

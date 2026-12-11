@@ -198,6 +198,31 @@ test('dock: fixados primeiro, janelas agrupadas por app, abertos na ordem em que
   assert.deepEqual(only.apps.map((a) => [a.key, a.windows.length]), [['desktop:firefox.desktop', 1]])
 })
 
+test('dock: reordenar fixados (movePin): meio, pontas, fim, e o que não muda nada', () => {
+  const P = (...ids) => ids.map((id) => ({ id, name: `App ${id}` }))
+  const ids = (list) => (list ? list.map((p) => p.id).join(',') : null)
+  const abcd = P('a', 'b', 'c', 'd')
+  assert.equal(ids(dock.movePin(abcd, 'a', 'c')), 'b,a,c,d')
+  assert.equal(ids(dock.movePin(abcd, 'd', 'b')), 'a,d,b,c')
+  assert.equal(ids(dock.movePin(abcd, 'c', 'a')), 'c,a,b,d') // para o começo
+  assert.equal(ids(dock.movePin(abcd, 'a', null)), 'b,c,d,a') // para o fim
+  assert.equal(ids(dock.movePin(abcd, 'b', '')), 'a,c,d,b')
+  assert.equal(dock.movePin(abcd, 'd', null), null) // já no fim
+  assert.equal(dock.movePin(abcd, 'b', 'c'), null) // já antes do destino
+  assert.equal(dock.movePin(abcd, 'b', 'b'), null) // antes de si mesmo
+  assert.equal(dock.movePin(abcd, 'zzz', 'a'), null) // id desconhecido
+  assert.equal(dock.movePin(abcd, 'a', 'zzz'), null) // destino desconhecido
+  assert.equal(dock.movePin([], 'a', null), null)
+  assert.equal(dock.movePin(P('a'), 'a', null), null)
+  assert.equal(ids(abcd), 'a,b,c,d') // a lista original fica como estava
+  // lista cheia: continua com o mesmo tamanho e os mesmos itens
+  const full = P(...Array.from({ length: dock.MAX_PINNED }, (_, i) => `app${i + 1}`))
+  const moved = dock.movePin(full, `app${dock.MAX_PINNED}`, 'app1')
+  assert.equal(moved.length, dock.MAX_PINNED)
+  assert.deepEqual([moved[0].id, moved[1].id, moved.at(-1).id], [`app${dock.MAX_PINNED}`, 'app1', `app${dock.MAX_PINNED - 1}`])
+  assert.deepEqual(moved.map((p) => p.id).sort(), full.map((p) => p.id).sort())
+})
+
 test('dock: o que o clique faz (abrir, focar, minimizar, alternar)', () => {
   const app = (ids) => ({ key: 'k', name: 'n', icon: null, pinned: false, pinId: null, launchable: true, windows: ids.map((id) => ({ id: String(id), title: '', minimized: false, flashing: false })) })
   assert.deepEqual(dock.clickPlan(app([]), 0), { action: 'launch', id: null })

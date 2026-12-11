@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AppWindow, BellDot, CalendarDays, Gauge, GalleryHorizontal, PanelBottomClose, Ruler } from 'lucide-react'
+import { AppWindow, ArrowLeftRight, BellDot, CalendarDays, Gauge, GalleryHorizontal, PanelBottomClose, Ruler } from 'lucide-react'
 import { DescribedOption, type SettingsPageProps } from './settings-parts'
 import { DockNotifSheet, NotifAppsChip } from './dock-notif-sheet'
 import { OptionRow } from './option-row'
@@ -146,7 +146,8 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
         <section className="card flex min-h-0 min-w-0 flex-col justify-between py-2.5">
           {hideOption}
           {canAppBar && (
-            <DescribedOption
+            <OptionRow
+              compact
               icon={<Ruler size={15} />}
               label="Reservar espaço"
               detail={
@@ -156,6 +157,7 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
               }
               settingId="mode.reserve"
               on={dock[reserveKey]}
+              disabled={false}
               onToggle={() => setDock(reserveKey === 'reserve' ? { reserve: !dock.reserve } : { reserveNeko: !dock.reserveNeko })}
             />
           )}
@@ -169,7 +171,17 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
             disabled={false}
             onToggle={() => setDock({ openApps: !dock.openApps })}
           />
-          {/* Com 7 linhas a coluna do Dock não cabe no painel com todas as explicações: Apps abertos, Miniaturas, Notificações e Data ficam em uma linha, explicação no tooltip */}
+          <OptionRow
+            compact
+            icon={<ArrowLeftRight size={15} />}
+            label="Abertos primeiro"
+            detail="Apps com janela vêm antes dos fechados. Desligado, os fixados ficam onde você os arrastou."
+            settingId="mode.openFirst"
+            on={dock.openFirst}
+            disabled={false}
+            onToggle={() => setDock({ openFirst: !dock.openFirst })}
+          />
+          {/* Com 8 linhas a coluna do Dock não cabe no painel com todas as explicações: Reservar espaço, Apps abertos, Abertos primeiro, Miniaturas, Notificações, Ícones de status e Data ficam em uma linha, explicação no tooltip */}
           {canThumbs && (
             <OptionRow
               compact
@@ -202,12 +214,14 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
               )}
             </div>
           )}
-          <DescribedOption
+          <OptionRow
+            compact
             icon={<Gauge size={15} />}
             label="Ícones de status"
             detail="Rede, som e bateria (clique abre a aba Note)."
             settingId="mode.status"
             on={dock.status}
+            disabled={false}
             onToggle={() => setDock({ status: !dock.status })}
           />
           <OptionRow

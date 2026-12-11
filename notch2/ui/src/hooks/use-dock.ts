@@ -36,6 +36,7 @@ export function useDock(watch: boolean) {
       launch: (key: string) => send({ type: 'dockLaunch', key }),
       window: (id: string, action: DockWindowAction) => send({ type: 'dockWindow', id, action }),
       pin: (key: string, on: boolean) => send({ type: 'dockPin', key, on }),
+      move: (key: string, before: string | null) => send({ type: 'dockPinMove', key, before }),
     }),
     [],
   )

@@ -8,7 +8,7 @@
 //   mandados uma vez cada por `image` (a interface pede com appIcons; o host esquece no ready).
 //   Observa as janelas só com o dock visível (dockWatch) ou a aba Apps aberta (appsWatch); status (rede, som, bateria) a cada 5 s
 //   só com o dock visível no Modo Dock e o item "status" ligado.
-// Mensagens: dockWatch, dockClick, dockLaunch, dockWindow, dockPin, appsWatch, appIcons, appLaunch, windowFocus, appPin (U->H);
+// Mensagens: dockWatch, dockClick, dockLaunch, dockWindow, dockPin, dockPinMove, appsWatch, appIcons, appLaunch, windowFocus, appPin (U->H);
 //            dock, dockStatus, appList, windows, image (H->U).
 
 const fs = require('node:fs')
@@ -104,6 +104,26 @@ function readPins(file) {
     const data = JSON.parse(fs.readFileSync(file, 'utf8'))
     return (Array.isArray(data) ? data : []).filter((p) => p && typeof p.id === 'string' && p.id).map((p) => ({ id: String(p.id), name: String(p.name || p.id) }))
   } catch { return [] }
+}
+
+/**
+ * Muda a ordem dos fixados: o app `id` vai para antes do app `beforeId` (null ou '' = fim). Pura: devolve a lista nova
+ * ou null quando nada muda (id ou destino fora da lista, destino igual ao próprio app, já estava nessa posição).
+ * Mesma regra do Windows (Move-PinnedApp).
+ * @template {{ id: string }} P
+ * @param {P[]} pins @param {string} id @param {string | null} beforeId
+ * @returns {P[] | null}
+ */
+function movePin(pins, id, beforeId) {
+  const from = pins.findIndex((p) => p.id === id)
+  if (from < 0) return null
+  const target = beforeId ? pins.findIndex((p) => p.id === beforeId) : -1
+  if ((beforeId && target < 0) || target === from) return null
+  const rest = pins.filter((_, i) => i !== from)
+  const at = beforeId ? target - (target > from ? 1 : 0) : rest.length // posição do destino depois de tirar o app
+  if (at === from) return null
+  rest.splice(at, 0, pins[from])
+  return rest
 }
 
 /** @param {string} file @param {{ id: string, name: string }[]} pins */
@@ -322,6 +342,28 @@ function createDock({ apps, windows, pinsFile, send, log, toPng, settings, foreg
     await update(true)
   }
 
+  /**
+   * Reordena fixados arrastando: o app `key` vai para antes do app `beforeKey` (null = fim). As duas chaves têm que ser de
+   * fixados da última lista mandada; senão nada muda. Responde com a lista do dock e a da aba Apps.
+   * @param {string} key @param {string | null} beforeKey
+   */
+  async function dockPinMove(key, beforeKey) {
+    const app = findApp(key)
+    if (!app || !app.pinned || !app.pinId) return
+    let beforeId = null
+    if (beforeKey) {
+      const target = findApp(beforeKey)
+      if (!target || !target.pinned || !target.pinId) return
+      beforeId = target.pinId
+    }
+    const moved = movePin(readPins(pinsFile), app.pinId, beforeId)
+    if (moved) {
+      try { writePins(pinsFile, moved) } catch (e) { log(`Reordenar fixados: ${e}`); return }
+    }
+    sendAppList()
+    await update(true)
+  }
+
   /** Mensagens da interface @param {any} msg */
   async function handle(msg) {
     switch (msg.type) {
@@ -330,6 +372,7 @@ function createDock({ apps, windows, pinsFile, send, log, toPng, settings, foreg
       case 'dockLaunch': await launchApp(String(msg.key)); break
       case 'dockWindow': await windowAction(String(msg.id), String(msg.action)); break
       case 'dockPin': await dockPin(String(msg.key), Boolean(msg.on)); break
+      case 'dockPinMove': await dockPinMove(String(msg.key), typeof msg.before === 'string' && msg.before ? msg.before : null); break
       case 'appsWatch': await setAppsWatch(Boolean(msg.on)); break
       case 'appIcons': await sendIcons(msg.keys); break
       case 'appLaunch': await keyboardOff(); apps.launch(String(msg.id)); break
@@ -359,4 +402,4 @@ function createDock({ apps, windows, pinsFile, send, log, toPng, settings, foreg
   return { handle, update, reset, stop, sendStatus, get dockOn() { return dockOn }, get appsOn() { return appsOn } }
 }
 
-module.exports = { MAX_PINNED, classKey, buildDock, clickPlan, dockStatusFrom, readPins, writePins, createDock }
+module.exports = { MAX_PINNED, classKey, buildDock, clickPlan, dockStatusFrom, readPins, writePins, movePin, createDock }

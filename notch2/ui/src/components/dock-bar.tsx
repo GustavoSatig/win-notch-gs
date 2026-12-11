@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { Battery, BatteryCharging, BatteryLow, Bell, Cable, ChevronUp, Gamepad2, Grid2x2, PanelsTopLeft, Volume1, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
 import { Neko } from './neko'
 import { ClosedChips, type ClosedChipsProps } from './closed-pill'
 import { send } from '../lib/bridge'
 import { requestAppIcons, useAppIcons } from '../lib/app-icons'
-import { DOCK_MIN_SLOTS, DOCK_NOTICE_MAX_W, DOCK_NOTICE_MIN_W, DOCK_SLOT_W, DRAG_FOCUS_MS, dockAppTitle, dockDate, dockFlashing, dockIndicator, dockKeyboardLabel, dockMaxWidth, dockSlots, dockStatusTitle, nextLayout, nextVolume, type DockApp, type DockStatus } from '../lib/dock'
+import { DOCK_MIN_SLOTS, DOCK_NOTICE_MAX_W, DOCK_NOTICE_MIN_W, DOCK_SLOT_W, DRAG_FOCUS_MS, PIN_DRAG_CLICK_GUARD_MS, PIN_DRAG_THRESHOLD, PIN_MOVE_GUARD_MS, applyPinOrder, dockAppTitle, dockDate, dockFlashing, dockIndicator, dockKeyboardLabel, dockMaxWidth, dockOrder, dockSlots, dockStatusTitle, dragShift, dragTarget, nextLayout, nextVolume, pinMoveFor, reorderPinned, type DockApp, type DockStatus } from '../lib/dock'
 import { appBadge, badgeLabel } from '../lib/dock-badge'
 import { MOODS, type Mood } from '../lib/moods'
 import { NEKO_NAME, type NekoLook } from '../lib/neko'
@@ -84,11 +84,16 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   // O botão apertado foi um item do dock? (a lista pode mudar entre apertar e soltar: aí o clique cai no contêiner)
   const downOnItem = useRef(false)
 
-  // Apps abertos primeiro (a ordem de cada grupo não muda); o que não cabe rola para os lados
-  const list = useMemo(() => {
-    const base = options.openApps ? apps : apps.filter((a) => a.pinned)
-    return [...base.filter((a) => a.windows.length > 0), ...base.filter((a) => a.windows.length === 0)]
-  }, [apps, options.openApps])
+  // Arrastar um fixado: o ícone segue o ponteiro, as outras vagas abrem espaço (drag = qual e para onde) e, ao soltar, a ordem nova
+  // fica na tela (pending, valendo só para a lista de apps em que foi feita) até o host confirmar com a lista dele
+  const [drag, setDrag] = useState<{ key: string; to: number } | null>(null)
+  const [pending, setPending] = useState<{ base: DockApp[]; keys: string[] } | null>(null)
+  const pendingTimer = useRef<number | undefined>(undefined)
+  const shownApps = pending && pending.base === apps ? applyPinOrder(apps, pending.keys) : apps
+
+  // Com "Abertos primeiro" os apps com janela vêm antes dos fechados (a ordem de cada grupo não muda); o que não cabe rola para os lados
+  const list = useMemo(() => dockOrder(options.openApps ? shownApps : shownApps.filter((a) => a.pinned), options.openFirst), [shownApps, options.openApps, options.openFirst])
+  const dragFrom = drag ? list.findIndex((a) => a.key === drag.key) : -1
   const { shown } = dockSlots(list.length, chrome, maxW)
   const count = list.length
 
@@ -96,7 +101,32 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   useEffect(() => {
     requestAppIcons(list.map((a) => a.icon))
   }, [list, icons])
-  useEffect(() => () => window.clearTimeout(wake.current), [])
+  useEffect(
+    () => () => {
+      window.clearTimeout(wake.current)
+      window.clearTimeout(pendingTimer.current)
+    },
+    [],
+  )
+
+  const onDragMove = (key: string, dx: number) => {
+    const from = list.findIndex((a) => a.key === key)
+    if (from < 0) return
+    const to = dragTarget(from, dx, list.length)
+    setDrag((d) => (d && d.key === key && d.to === to ? d : { key, to }))
+  }
+  const onDragEnd = (key: string, dx: number, commit: boolean) => {
+    setDrag(null)
+    const from = list.findIndex((a) => a.key === key)
+    if (!commit || from < 0) return
+    const move = pinMoveFor(list, from, dragTarget(from, dx, list.length))
+    if (!move) return
+    const keys = apps.filter((a) => a.pinned).map((a) => a.key)
+    setPending({ base: apps, keys: reorderPinned(keys, move.key, move.before) })
+    window.clearTimeout(pendingTimer.current)
+    pendingTimer.current = window.setTimeout(() => setPending(null), PIN_MOVE_GUARD_MS) // o host recusou (não respondeu): volta à ordem dele
+    actions.move(move.key, move.before)
+  }
 
   // Mede o conteúdo (notch do tamanho exato) e o que não é vaga de app (decide quantas vagas cabem)
   useLayoutEffect(() => {
@@ -192,8 +222,20 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
             el.scrollLeft += Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
           }}
         >
-          {list.map((app) => (
-            <DockSlot key={app.key} app={app} icon={app.icon ? icons.get(app.icon) : undefined} toasts={toastsOn ? (badges.get(app.key) ?? 0) : 0} foreground={foreground} actions={actions} onMenu={onAppMenu} onHover={onAppHover} />
+          {list.map((app, index) => (
+            <DockSlot
+              key={app.key}
+              app={app}
+              icon={app.icon ? icons.get(app.icon) : undefined}
+              toasts={toastsOn ? (badges.get(app.key) ?? 0) : 0}
+              foreground={foreground}
+              actions={actions}
+              onMenu={onAppMenu}
+              onHover={onAppHover}
+              shift={drag && dragFrom >= 0 ? dragShift(index, dragFrom, drag.to) : null}
+              onDragMove={onDragMove}
+              onDragEnd={onDragEnd}
+            />
           ))}
         </div>
 
@@ -293,20 +335,91 @@ interface DockSlotProps {
   actions: DockApi['actions']
   onMenu: (key: string, x: number) => void
   onHover: (key: string | null, x: number) => void
+  /** quanto a vaga anda (px) para abrir espaço enquanto outro ícone é arrastado; null = ninguém arrasta */
+  shift: number | null
+  /** o fixado desta vaga é arrastado: deslocamento horizontal desde o clique (px) */
+  onDragMove: (key: string, dx: number) => void
+  /** soltou (commit) ou cancelou o arrasto */
+  onDragEnd: (key: string, dx: number, commit: boolean) => void
 }
 
 // Uma vaga de app: clique alterna (abre / foca / minimiza), Shift+clique e meio abrem outra instância, direito abre o menu.
+// Fixado: arrastar o ícone (ponteiro com captura, a partir de PIN_DRAG_THRESHOLD px) muda a ordem; Esc cancela. O clique curto continua sendo clique.
 // Arquivo arrastado e parado em cima traz a janela do app para a frente (soltar aqui não faz nada: useDropGuard)
-function DockSlot({ app, icon, toasts, foreground, actions, onMenu, onHover }: DockSlotProps) {
+function DockSlot({ app, icon, toasts, foreground, actions, onMenu, onHover, shift, onDragMove, onDragEnd }: DockSlotProps) {
   const state = dockIndicator(app, foreground)
   const badge = appBadge(app, toasts)
   const dragTimer = useRef<number | undefined>(undefined)
   const stopDrag = () => window.clearTimeout(dragTimer.current)
   useEffect(() => stopDrag, [])
+
+  // Arrasto deste ícone: dx = deslocamento desde o clique (null = parado); press guarda o botão apertado
+  const [dx, setDx] = useState<number | null>(null)
+  const press = useRef<{ id: number; x: number; started: boolean; cancelled: boolean } | null>(null)
+  const ignoreClick = useRef(false)
+  const clickTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(clickTimer.current), [])
+  const swallowClick = () => {
+    ignoreClick.current = true
+    window.clearTimeout(clickTimer.current)
+    clickTimer.current = window.setTimeout(() => (ignoreClick.current = false), PIN_DRAG_CLICK_GUARD_MS)
+  }
+  const dragging = dx !== null
+  // Esc cancela o arrasto (antes de qualquer outro tratamento do Esc); o ícone volta e a soltura seguinte não faz nada
+  useEffect(() => {
+    if (!dragging) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      event.preventDefault()
+      if (press.current) press.current.cancelled = true
+      setDx(null)
+      onDragEnd(app.key, 0, false)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [dragging, app.key, onDragEnd])
+  const finishPress = (event: PointerEvent<HTMLButtonElement>, commit: boolean) => {
+    const p = press.current
+    if (!p || p.id !== event.pointerId) return
+    press.current = null
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+    if (p.started) {
+      swallowClick()
+      if (!p.cancelled) {
+        setDx(null)
+        onDragEnd(app.key, event.clientX - p.x, commit)
+      }
+      return
+    }
+    // soltou fora do botão (a captura faria o clique cair nele): não é clique
+    const r = event.currentTarget.getBoundingClientRect()
+    if (!commit || event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) swallowClick()
+  }
   return (
     <button
       type="button"
       data-dock-item
+      data-dragging={dragging || undefined}
+      onPointerDown={(event) => {
+        if (!app.pinned || event.button !== 0) return
+        press.current = { id: event.pointerId, x: event.clientX, started: false, cancelled: false }
+        event.currentTarget.setPointerCapture(event.pointerId)
+      }}
+      onPointerMove={(event) => {
+        const p = press.current
+        if (!p || p.id !== event.pointerId || p.cancelled) return
+        const delta = event.clientX - p.x
+        if (!p.started) {
+          if (Math.abs(delta) < PIN_DRAG_THRESHOLD) return
+          p.started = true
+          onHover(null, 0) // a prévia das janelas fecha enquanto arrasta
+        }
+        setDx(delta)
+        onDragMove(app.key, delta)
+      }}
+      onPointerUp={(event) => finishPress(event, true)}
+      onPointerCancel={(event) => finishPress(event, false)}
       onDragEnter={(event) => {
         if (!app.windows.length || !event.dataTransfer.types.includes('Files')) return
         stopDrag()
@@ -318,7 +431,14 @@ function DockSlot({ app, icon, toasts, foreground, actions, onMenu, onHover }: D
       // com janelas, quem mostra o que há no app é a prévia (a dica nativa ficaria por cima dela)
       title={app.windows.length ? undefined : dockAppTitle(app, toasts)}
       aria-label={dockAppTitle(app, toasts)}
-      onClick={(event) => (event.shiftKey && app.launchable ? actions.launch(app.key) : actions.click(app.key))}
+      onClick={(event) => {
+        if (ignoreClick.current) {
+          ignoreClick.current = false // o clique que sobra de um arrasto (ou de soltar fora do botão) não faz nada
+          return
+        }
+        if (event.shiftKey && app.launchable) actions.launch(app.key)
+        else actions.click(app.key)
+      }}
       onPointerEnter={(event) => {
         const r = event.currentTarget.getBoundingClientRect()
         onHover(app.key, r.x + r.width / 2)
@@ -337,8 +457,14 @@ function DockSlot({ app, icon, toasts, foreground, actions, onMenu, onHover }: D
         const r = event.currentTarget.getBoundingClientRect()
         onMenu(app.key, r.x + r.width / 2)
       }}
-      className="relative grid h-9 shrink-0 place-items-center rounded-lg transition hover:bg-white/10 active:scale-95"
-      style={{ width: DOCK_SLOT_W }}
+      className={`relative grid h-9 shrink-0 touch-none place-items-center rounded-lg transition hover:bg-white/10 active:scale-95 ${dragging ? 'z-10 bg-white/15' : ''}`}
+      // arrastando: o ícone segue o ponteiro sem atraso e fica um pouco maior; as outras vagas deslizam para abrir espaço (só enquanto arrasta)
+      style={{
+        width: DOCK_SLOT_W,
+        translate: dragging ? `${dx}px 0` : shift ? `${shift}px 0` : undefined, // `translate` e `scale` são independentes (um `transform` seria escalado junto)
+        scale: dragging ? '1.06' : undefined,
+        transition: dragging ? 'none' : undefined,
+      }}
     >
       {icon ? (
         <img src={icon} alt="" draggable={false} className="size-[22px] object-contain" />

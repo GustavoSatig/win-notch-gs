@@ -31,6 +31,7 @@ export const SETTING_IDS = [
   'mode.hideTaskbar',
   'mode.reserve',
   'mode.openApps',
+  'mode.openFirst',
   'mode.thumbnails',
   'mode.notifications',
   'mode.status',

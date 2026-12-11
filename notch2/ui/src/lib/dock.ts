@@ -154,6 +154,70 @@ export function nextLayout(kb: KeyboardState): string | null {
 /** Arquivo arrastado parado sobre um app do dock: depois disto a janela dele vem para a frente */
 export const DRAG_FOCUS_MS = 600
 
+// ---------- Reordenar os fixados arrastando o ícone (ponteiro, sem o arrastar nativo do navegador) ----------
+
+/** Quanto o ponteiro anda (px) antes de o clique virar arrasto */
+export const PIN_DRAG_THRESHOLD = 6
+/** Depois de soltar, o clique que o navegador ainda manda é ignorado por este tempo */
+export const PIN_DRAG_CLICK_GUARD_MS = 150
+/** Depois de soltar, a ordem nova fica na tela até o host responder (ou por no máximo isto, se ele recusar) */
+export const PIN_MOVE_GUARD_MS = 1500
+
+/** Chaves dos fixados com `from` movido para antes de `before` (null = fim). Chave desconhecida, antes de si mesmo ou já nessa posição: devolve a mesma lista */
+export function reorderPinned(keys: string[], from: string, before: string | null): string[] {
+  const at = keys.indexOf(from)
+  if (at < 0 || before === from) return keys
+  const target = before === null ? -1 : keys.indexOf(before)
+  if (before !== null && target < 0) return keys
+  const rest = keys.filter((k) => k !== from)
+  const to = before === null ? rest.length : rest.indexOf(before)
+  if (to === at) return keys
+  return [...rest.slice(0, to), from, ...rest.slice(to)]
+}
+
+/** Posição final (índice na lista) do ícone arrastado de `from` por `dx` px: anda de vaga em vaga e fica dentro da lista */
+export function dragTarget(from: number, dx: number, count: number): number {
+  return Math.max(0, Math.min(count - 1, from + Math.round(dx / DOCK_SLOT_W)))
+}
+
+/** Quanto a vaga `index` anda (px) para abrir espaço enquanto a vaga `from` é arrastada até a posição `to` */
+export function dragShift(index: number, from: number, to: number): number {
+  if (index === from) return 0
+  if (from < to && index > from && index <= to) return -DOCK_SLOT_W
+  if (from > to && index >= to && index < from) return DOCK_SLOT_W
+  return 0
+}
+
+/**
+ * O que mandar ao host quando o ícone da vaga `from` é solto na vaga `to` da lista que está na tela:
+ * `before` = o próximo fixado depois dele na ordem nova (null = depois do último fixado).
+ * null quando a ordem dos fixados não muda (soltou no lugar, ou só passou por cima de apps abertos não fixados).
+ */
+export function pinMoveFor(list: DockApp[], from: number, to: number): { key: string; before: string | null } | null {
+  const dragged = list[from]
+  if (!dragged?.pinned || to < 0 || to >= list.length) return null
+  const order = list.map((a) => a.key)
+  order.splice(from, 1)
+  order.splice(to, 0, dragged.key)
+  const pinned = new Set(list.filter((a) => a.pinned).map((a) => a.key))
+  const before = order.slice(to + 1).find((k) => pinned.has(k)) ?? null
+  const keys = list.filter((a) => a.pinned).map((a) => a.key)
+  return reorderPinned(keys, dragged.key, before) === keys ? null : { key: dragged.key, before }
+}
+
+/** A lista do host (fixados primeiro, na ordem do apps.json) com os fixados na ordem `keys`: o que a tela mostra até o host confirmar */
+export function applyPinOrder(apps: DockApp[], keys: string[]): DockApp[] {
+  const pinned = new Map(apps.filter((a) => a.pinned).map((a) => [a.key, a]))
+  const ordered = keys.flatMap((k) => pinned.get(k) ?? [])
+  return ordered.length === pinned.size ? [...ordered, ...apps.filter((a) => !a.pinned)] : apps
+}
+
+/** Ordem dos apps na barra: com "Abertos primeiro" os que têm janela vêm antes dos fechados (a ordem dentro de cada grupo não muda); sem ela, a ordem do host */
+export function dockOrder(apps: DockApp[], openFirst: boolean): DockApp[] {
+  if (!openFirst) return apps
+  return [...apps.filter((a) => a.windows.length > 0), ...apps.filter((a) => a.windows.length === 0)]
+}
+
 // ---------- Prévia das janelas de um app (cartão que abre ao parar o mouse no ícone) ----------
 
 /** Mouse parado no ícone até a prévia abrir; troca de app com a prévia aberta; saída do ícone até fechar */

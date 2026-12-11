@@ -265,6 +265,39 @@ test('dock: lista, clique (minimiza a da frente, foca a outra, abre o fechado), 
   } finally { fs.rmSync(t.root, { recursive: true, force: true }) }
 })
 
+test('dock: dockPinMove reordena o apps.json, responde com dock e appList e recusa o que não é fixado', async () => {
+  const t = desktopTree()
+  try {
+    fs.mkdirSync(t.data, { recursive: true })
+    const file = path.join(t.data, 'apps.json')
+    fs.writeFileSync(file, JSON.stringify([{ id: 'firefox.desktop', name: 'Firefox' }, { id: 'code.desktop', name: 'Visual Studio Code' }]))
+    const x = new FakeConn(); fakeDesktop(x)
+    const { d, sent } = makeDock(x, t)
+    const onDisk = () => JSON.parse(fs.readFileSync(file, 'utf8')).map((p) => p.id).join(',')
+    const lastDock = () => sent.filter((m) => m.type === 'dock').at(-1).apps.map((a) => a.key).join(',')
+    await d.handle({ type: 'dockWatch', on: true })
+    assert.equal(lastDock(), 'desktop:firefox.desktop,desktop:code.desktop,class:xterm')
+    // VS Code para antes do Firefox
+    sent.length = 0
+    await d.handle({ type: 'dockPinMove', key: 'desktop:code.desktop', before: 'desktop:firefox.desktop' })
+    assert.equal(onDisk(), 'code.desktop,firefox.desktop')
+    assert.equal(lastDock(), 'desktop:code.desktop,desktop:firefox.desktop,class:xterm')
+    assert.ok(sent.some((m) => m.type === 'appList' && m.pinned.map((p) => p.id).join(',') === 'code.desktop,firefox.desktop'), 'a aba Apps recebe a ordem nova')
+    // VS Code para o fim (before nulo)
+    await d.handle({ type: 'dockPinMove', key: 'desktop:code.desktop', before: null })
+    assert.equal(onDisk(), 'firefox.desktop,code.desktop')
+    // o que não é fixado (xterm), chave desconhecida e destino que não é fixado: nada muda
+    const stamp = fs.statSync(file).mtimeMs
+    await d.handle({ type: 'dockPinMove', key: 'class:xterm', before: 'desktop:firefox.desktop' })
+    await d.handle({ type: 'dockPinMove', key: 'desktop:firefox.desktop', before: 'class:xterm' })
+    await d.handle({ type: 'dockPinMove', key: 'desktop:nao-existe.desktop', before: 'desktop:code.desktop' })
+    await d.handle({ type: 'dockPinMove', key: 'desktop:firefox.desktop', before: 'desktop:nao-existe.desktop' })
+    assert.equal(onDisk(), 'firefox.desktop,code.desktop')
+    assert.equal(fs.statSync(file).mtimeMs, stamp, 'não regravou')
+    d.stop()
+  } finally { fs.rmSync(t.root, { recursive: true, force: true }) }
+})
+
 test('dock no i3: o clique no app da frente não minimiza (o i3 não minimiza)', async () => {
   const t = desktopTree()
   try {

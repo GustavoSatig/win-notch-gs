@@ -12,7 +12,7 @@
 #   lista). Um app que pisca faz a barra do Windows subir (o aviso do shell chega junto com a subida: não dá para evitar) e a
 #   interface recebe dockAttention: ponto âmbar no ícone e, no Dock · Neko, o dock aparece até o app ganhar foco ou fechar.
 # - Reserva (AppBar): no Modo Dock, com "Reservar espaço" da variante em uso (Completo e Neko lembram cada um); com a barra do Windows visível, fica acima dela.
-# Mensagens da interface: dockWatch | dockClick | dockLaunch | dockWindow | dockPin
+# Mensagens da interface: dockWatch | dockClick | dockLaunch | dockWindow | dockPin | dockPinMove
 # Mensagens para a interface: dock (apps, foreground) | dockStatus (rede, volume, bateria) | dockAttention (window, on)
 # Usa: $DATA, $win, $DOCK_EDGE_GAP, $DOCK_TOP_GAP, $DOCK_PILL_H, Send-ToUi, Write-NotchLog, Set-KeyboardMode, Test-DockMode, Restore-NotchPlace, $script:taskbarOn (taskbar.ps1),
 #      $script:notchSettings, $script:monitor, $script:zoomFactor, e do bloco APPS: $script:startApps, $script:startAppIds, $script:startAppsAt, $APPS_FILE,
@@ -547,7 +547,21 @@ function Set-DockPin([string]$key, [bool]$on) {
     Update-Dock -Force
 }
 
-# Mensagens da interface: dockWatch | dockClick | dockLaunch | dockWindow | dockPin
+# Reordena fixados arrastando: o app $key vai para antes do app $beforeKey ('' = fim). As duas chaves têm que ser de fixados da última lista mandada
+function Move-DockPin([string]$key, [string]$beforeKey) {
+    $app = Find-DockApp $key
+    if (-not $app -or -not $app.pinned -or -not $app.pinId) { return }
+    $beforeId = ''
+    if ($beforeKey) {
+        $target = Find-DockApp $beforeKey
+        if (-not $target -or -not $target.pinned -or -not $target.pinId) { return }
+        $beforeId = [string]$target.pinId
+    }
+    Invoke-AppsAction ([pscustomobject]@{ type = 'appPinMove'; id = [string]$app.pinId; before = $beforeId })   # grava o apps.json e manda appList
+    Update-Dock -Force
+}
+
+# Mensagens da interface: dockWatch | dockClick | dockLaunch | dockWindow | dockPin | dockPinMove
 function Invoke-DockAction($msg) {
     switch ([string]$msg.type) {
         'dockWatch'  { Set-DockWatch ([bool]$msg.on) }
@@ -555,6 +569,7 @@ function Invoke-DockAction($msg) {
         'dockLaunch' { Start-DockApp ([string]$msg.key) }
         'dockWindow' { Invoke-DockWindow ([string]$msg.id) ([string]$msg.action) }
         'dockPin'    { Set-DockPin ([string]$msg.key) ([bool]$msg.on) }
+        'dockPinMove' { Move-DockPin ([string]$msg.key) ([string]$msg.before) }
     }
 }
 

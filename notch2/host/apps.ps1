@@ -1,6 +1,6 @@
 ﻿# Usa:       Send-ToUi, Send-Image e Set-KeyboardMode (window.ps1); $script:imageCache (media.ps1); Notch2.Native; Write-NotchLog e $DATA (notch2.ps1); apps.cs
-# Expõe:     Update-StartApps, Get-AppIconKey, Get-PinnedApps, Get-ExeName, Set-AppsWatch, Invoke-AppsAction, $APPS_MAX_PINNED (o dock.ps1 regrava com 24 depois), $appsTimer
-# Mensagens: appsWatch, appIcons, appLaunch, windowFocus, appPin
+# Expõe:     Update-StartApps, Get-AppIconKey, Get-PinnedApps, Move-PinnedApp, Get-ExeName, Set-AppsWatch, Invoke-AppsAction, $APPS_MAX_PINNED (o dock.ps1 regrava com 24 depois), $appsTimer
+# Mensagens: appsWatch, appIcons, appLaunch, windowFocus, appPin, appPinMove (interna: só o dock.ps1 manda, com o dockPinMove)
 # ---------- APPS ----------
 # Aba Apps: apps fixados, janelas abertas (clique traz para frente) e busca nos apps do Menu Iniciar.
 # Abre só apps da lista do Iniciar (shell:AppsFolder) e foca só janelas da lista enviada; fixados ficam no LOCALAPPDATA
@@ -67,6 +67,31 @@ function Get-PinnedApps {
         }
     } catch {}
     @()
+}
+
+function Save-PinnedApps($pinned) {
+    $null = New-Item -ItemType Directory -Force -Path $DATA
+    [IO.File]::WriteAllText($APPS_FILE, (ConvertTo-Json @($pinned) -Compress), (New-Object Text.UTF8Encoding $false))
+}
+
+# Muda a ordem dos fixados: o app $id vai para antes do app $beforeId ('' = vai para o fim). Pura: recebe a lista de apps.json e devolve a lista nova,
+# ou $null quando nada muda (id ou destino fora da lista, destino igual ao próprio app, já estava nessa posição). Nunca cria nem tira fixado
+function Move-PinnedApp($pinned, [string]$id, [string]$beforeId) {
+    $items = @($pinned)
+    $ids = @($items | ForEach-Object { [string]$_.id })
+    $from = -1; $target = -1
+    for ($i = 0; $i -lt $ids.Count; $i++) {
+        if ($from -lt 0 -and $ids[$i] -ceq $id) { $from = $i }
+        if ($target -lt 0 -and $beforeId -and $ids[$i] -ceq $beforeId) { $target = $i }
+    }
+    if ($from -lt 0 -or $target -eq $from) { return $null }
+    if ($beforeId -and $target -lt 0) { return $null }
+    $rest = New-Object System.Collections.Generic.List[object]
+    for ($i = 0; $i -lt $items.Count; $i++) { if ($i -ne $from) { $rest.Add($items[$i]) } }
+    $at = $(if ($beforeId) { $target - $(if ($target -gt $from) { 1 } else { 0 }) } else { $rest.Count })   # posição do destino depois de tirar o app
+    $rest.Insert($at, $items[$from])
+    if ($at -eq $from) { return $null }
+    return , $rest.ToArray()
 }
 
 function Send-AppList {
@@ -142,8 +167,13 @@ function Invoke-AppsAction($msg) {
                 if (-not $script:startAppIds.ContainsKey($id) -or $pinned.Count -ge $APPS_MAX_PINNED) { Send-AppList; return }
                 $pinned += [pscustomobject]@{ id = $id; name = $script:startAppIds[$id] }
             }
-            $null = New-Item -ItemType Directory -Force -Path $DATA
-            [IO.File]::WriteAllText($APPS_FILE, (ConvertTo-Json @($pinned) -Compress), (New-Object Text.UTF8Encoding $false))
+            Save-PinnedApps $pinned
+            Send-AppList
+        }
+        'appPinMove' {
+            # Vem do dock (dockPinMove): só reordena fixados que já estão no apps.json
+            $moved = Move-PinnedApp @(Get-PinnedApps) ([string]$msg.id) ([string]$msg.before)
+            if ($null -ne $moved) { Save-PinnedApps $moved }
             Send-AppList
         }
     }

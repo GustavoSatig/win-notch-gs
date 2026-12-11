@@ -354,7 +354,7 @@ function main() {
         await syncReserve()
         if (fullscreen) await fullscreen.refresh()
         break
-      case 'dockWatch': case 'dockClick': case 'dockLaunch': case 'dockWindow': case 'dockPin':
+      case 'dockWatch': case 'dockClick': case 'dockLaunch': case 'dockWindow': case 'dockPin': case 'dockPinMove':
       case 'appsWatch': case 'appIcons': case 'appLaunch': case 'windowFocus': case 'appPin':
         if (dock) await dock.handle(msg)
         break

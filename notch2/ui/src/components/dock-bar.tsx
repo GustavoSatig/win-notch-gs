@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { Battery, BatteryCharging, BatteryLow, Bell, Cable, ChevronUp, Gamepad2, Grid2x2, Volume1, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
+import { Battery, BatteryCharging, BatteryLow, Bell, Cable, ChevronUp, Gamepad2, Grid2x2, PanelsTopLeft, Volume1, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
 import { Neko } from './neko'
 import { ClosedChips, type ClosedChipsProps } from './closed-pill'
 import { send } from '../lib/bridge'
 import { requestAppIcons, useAppIcons } from '../lib/app-icons'
-import { DOCK_MAX_W, DOCK_MIN_SLOTS, DOCK_NOTICE_MAX_W, DOCK_NOTICE_MIN_W, DOCK_SLOT_W, dockAppTitle, dockDate, dockFlashing, dockIndicator, dockSlots, dockStatusTitle, type DockApp, type DockStatus } from '../lib/dock'
+import { DOCK_MIN_SLOTS, DOCK_NOTICE_MAX_W, DOCK_NOTICE_MIN_W, DOCK_SLOT_W, DRAG_FOCUS_MS, dockAppTitle, dockDate, dockFlashing, dockIndicator, dockKeyboardLabel, dockMaxWidth, dockSlots, dockStatusTitle, nextLayout, nextVolume, type DockApp, type DockStatus } from '../lib/dock'
 import { appBadge, badgeLabel } from '../lib/dock-badge'
 import { MOODS, type Mood } from '../lib/moods'
 import { NEKO_NAME, type NekoLook } from '../lib/neko'
@@ -64,6 +64,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   const icons = useAppIcons()
   const appsOn = useModule('apps') // sem o módulo Apps o ⊞ abre o Iniciar do Windows
   const canTray = useCan('tray')
+  const canTaskbar = useCan('taskbar') // botão direito no ⊞ e Visão de tarefas: atalhos do Windows
   // Notificações pendentes por app (o host só lê com a capacidade e o ajuste ligados, mas a interface também respeita os dois)
   const toastsOn = useCan('dockBadges') && options.notifications
   const contentRef = useRef<HTMLDivElement>(null)
@@ -71,6 +72,14 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   const noticeRef = useRef<HTMLDivElement>(null)
   const [chrome, setChrome] = useState(0)
   const [noticeMax, setNoticeMax] = useState(DOCK_NOTICE_MAX_W)
+  // Largura útil da janela (muda com o tamanho P, M ou G): o dock nunca passa dela
+  const [viewW, setViewW] = useState(() => window.innerWidth)
+  useEffect(() => {
+    const onResize = () => setViewW(window.innerWidth)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  const maxW = dockMaxWidth(viewW)
   const wake = useRef<number | undefined>(undefined)
   // O botão apertado foi um item do dock? (a lista pode mudar entre apertar e soltar: aí o clique cai no contêiner)
   const downOnItem = useRef(false)
@@ -80,7 +89,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
     const base = options.openApps ? apps : apps.filter((a) => a.pinned)
     return [...base.filter((a) => a.windows.length > 0), ...base.filter((a) => a.windows.length === 0)]
   }, [apps, options.openApps])
-  const { shown } = dockSlots(list.length, chrome)
+  const { shown } = dockSlots(list.length, chrome, maxW)
   const count = list.length
 
   // Pede só os ícones que ainda não chegaram (o pedido repete se a interface recarregou)
@@ -101,13 +110,13 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
       setChrome(rest)
       // O aviso encolhe antes de tirar apps: sobra para ele o que couber depois do resto e das vagas mínimas
       const minMiddle = Math.min(count, DOCK_MIN_SLOTS) * DOCK_SLOT_W
-      setNoticeMax(Math.min(DOCK_NOTICE_MAX_W, Math.max(DOCK_NOTICE_MIN_W, DOCK_MAX_W - (rest - noticeEl.offsetWidth) - minMiddle)))
+      setNoticeMax(Math.min(DOCK_NOTICE_MAX_W, Math.max(DOCK_NOTICE_MIN_W, maxW - (rest - noticeEl.offsetWidth) - minMiddle)))
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(content)
     return () => observer.disconnect()
-  }, [onWidth, count])
+  }, [onWidth, count, maxW])
 
   const startWake = () => {
     if (!hoverOpen) return
@@ -146,9 +155,29 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
           <div ref={noticeRef} className="flex shrink-0">
             {notice?.(noticeMax)}
           </div>
-          <DockButton label={appsOn ? 'Apps: buscar e fixados' : 'Iniciar do Windows'} onClick={() => (appsOn ? onOpenPart('apps', { keyboard: true }) : pressKey('start'))}>
+          <DockButton
+            label={appsOn ? 'Apps: buscar e fixados' : 'Iniciar do Windows'}
+            hint={canTaskbar ? `${appsOn ? 'Apps: buscar e fixados' : 'Iniciar do Windows'} (botão direito: menu do Windows)` : undefined}
+            onClick={() => (appsOn ? onOpenPart('apps', { keyboard: true }) : pressKey('start'))}
+            onContextMenu={
+              canTaskbar
+                ? (event) => {
+                    // Win+X: o menu de energia do Windows abre por cima; os cartões do notch fecham antes
+                    event.preventDefault()
+                    event.stopPropagation()
+                    onDesktop?.()
+                    pressKey('powerMenu')
+                  }
+                : undefined
+            }
+          >
             <Grid2x2 size={15} />
           </DockButton>
+          {canTaskbar && (
+            <DockButton label="Visão de tarefas" onClick={() => pressKey('taskview')}>
+              <PanelsTopLeft size={15} />
+            </DockButton>
+          )}
           {list.length > 0 && <Separator />}
         </div>
 
@@ -188,6 +217,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
               </DockButton>
             )}
             {options.status && status && <DockStatusIcons status={status} onClick={() => onOpenPart('device')} />}
+            {options.status && status?.kb && <DockKeyboard kb={status.kb} />}
           </div>
           {chips.items.time && <DockClock seconds={chips.items.seconds} date={options.date} onClick={() => onOpenPart('calendar')} />}
           <div className="flex items-center">
@@ -219,15 +249,33 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
 
 const Separator = () => <span className="mx-1.5 h-[18px] w-px shrink-0 bg-white/10" />
 
-function DockButton({ label, onClick, children, width = 28, active = false }: { label: string; onClick: (event: MouseEvent<HTMLButtonElement>) => void; children: ReactNode; width?: number; active?: boolean }) {
+function DockButton({
+  label,
+  hint,
+  onClick,
+  onContextMenu,
+  children,
+  width = 28,
+  active = false,
+}: {
+  label: string
+  /** dica ao passar o mouse, se for mais longa que o nome do botão */
+  hint?: string
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void
+  onContextMenu?: (event: MouseEvent<HTMLButtonElement>) => void
+  children: ReactNode
+  width?: number
+  active?: boolean
+}) {
   return (
     <button
       type="button"
       data-dock-item
-      title={label}
+      title={hint ?? label}
       aria-label={label}
       aria-pressed={active || undefined}
       onClick={onClick}
+      onContextMenu={onContextMenu}
       className={`grid h-8 shrink-0 place-items-center rounded-lg transition hover:bg-white/10 hover:text-white active:scale-95 ${active ? 'bg-white/[0.14] text-white' : 'text-white/65'}`}
       style={{ width }}
     >
@@ -247,18 +295,30 @@ interface DockSlotProps {
   onHover: (key: string | null, x: number) => void
 }
 
-// Uma vaga de app: clique alterna (abre / foca / minimiza), meio abre outra instância, direito abre o menu
+// Uma vaga de app: clique alterna (abre / foca / minimiza), Shift+clique e meio abrem outra instância, direito abre o menu.
+// Arquivo arrastado e parado em cima traz a janela do app para a frente (soltar aqui não faz nada: useDropGuard)
 function DockSlot({ app, icon, toasts, foreground, actions, onMenu, onHover }: DockSlotProps) {
   const state = dockIndicator(app, foreground)
   const badge = appBadge(app, toasts)
+  const dragTimer = useRef<number | undefined>(undefined)
+  const stopDrag = () => window.clearTimeout(dragTimer.current)
+  useEffect(() => stopDrag, [])
   return (
     <button
       type="button"
       data-dock-item
+      onDragEnter={(event) => {
+        if (!app.windows.length || !event.dataTransfer.types.includes('Files')) return
+        stopDrag()
+        const id = app.windows[0].id // a primeira janela é a mais recente
+        dragTimer.current = window.setTimeout(() => actions.window(id, 'focus'), DRAG_FOCUS_MS)
+      }}
+      onDragLeave={stopDrag}
+      onDrop={stopDrag}
       // com janelas, quem mostra o que há no app é a prévia (a dica nativa ficaria por cima dela)
       title={app.windows.length ? undefined : dockAppTitle(app, toasts)}
       aria-label={dockAppTitle(app, toasts)}
-      onClick={() => actions.click(app.key)}
+      onClick={(event) => (event.shiftKey && app.launchable ? actions.launch(app.key) : actions.click(app.key))}
       onPointerEnter={(event) => {
         const r = event.currentTarget.getBoundingClientRect()
         onHover(app.key, r.x + r.width / 2)
@@ -310,6 +370,11 @@ function DockSlot({ app, icon, toasts, foreground, actions, onMenu, onHover }: D
 
 // Rede, som e bateria: um botão só (abre a aba Note)
 function DockStatusIcons({ status, onClick }: { status: DockStatus; onClick: () => void }) {
+  // Volume que a roda já pediu e o host ainda não confirmou (vários passos seguidos partem do último, não do status velho)
+  const asked = useRef<number | null>(null)
+  useEffect(() => {
+    asked.current = null
+  }, [status.volume])
   const Net = status.net === 'wifi' ? Wifi : status.net === 'cable' ? Cable : WifiOff
   const Vol = status.muted ? VolumeX : (status.volume ?? 0) < 40 ? Volume1 : Volume2
   const low = status.battery !== null && status.battery <= 20 && !status.charging
@@ -321,6 +386,14 @@ function DockStatusIcons({ status, onClick }: { status: DockStatus; onClick: () 
       title={dockStatusTitle(status)}
       aria-label="Rede, som e bateria"
       onClick={onClick}
+      onWheel={(event) => {
+        if (status.volume === null) return
+        const from = asked.current ?? status.volume
+        const to = nextVolume(from, event.deltaY)
+        if (to === from) return
+        asked.current = to
+        send({ type: 'volume', value: to })
+      }}
       className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-1.5 text-white/70 transition hover:bg-white/10 hover:text-white active:scale-95"
     >
       <Net size={14} className={status.net === 'none' ? 'text-white/35' : undefined} />
@@ -331,6 +404,27 @@ function DockStatusIcons({ status, onClick }: { status: DockStatus; onClick: () 
           <span className="text-[11px] font-semibold tabular-nums">{status.battery}%</span>
         </span>
       )}
+    </button>
+  )
+}
+
+// Indicador do teclado ("ABNT", "US"): só com mais de um layout instalado; clicar troca para o próximo (na janela em primeiro plano)
+function DockKeyboard({ kb }: { kb: NonNullable<DockStatus['kb']> }) {
+  const label = dockKeyboardLabel(kb)
+  const name = kb.layouts.find((l) => l.id === kb.current)?.name
+  return (
+    <button
+      type="button"
+      data-dock-item
+      title={`Teclado: ${name || label} (clique troca)`}
+      aria-label={`Teclado ${label}: trocar o layout`}
+      onClick={() => {
+        const id = nextLayout(kb)
+        if (id) send({ type: 'kbLayout', id })
+      }}
+      className="grid h-8 shrink-0 place-items-center rounded-lg px-1.5 text-[11px] font-semibold text-white/70 transition hover:bg-white/10 hover:text-white active:scale-95"
+    >
+      {label}
     </button>
   )
 }

@@ -116,8 +116,9 @@ function Set-TaskbarGuardVisible([bool]$show) {
 }
 
 # Atalhos permitidos (a interface manda a chave; qualquer outra é ignorada): Iniciar, Notificações, Configurações rápidas,
-# ícones escondidos da bandeja ("^"), Mostrar área de trabalho, Pesquisar e Visão de tarefas (funcionam com a barra escondida)
-$TASKBAR_SHORTCUTS = 'start', 'notifications', 'quick', 'tray', 'desktop', 'search', 'taskview'
+# ícones escondidos da bandeja ("^"), Mostrar área de trabalho, Pesquisar, Visão de tarefas, menu Win+X (powerMenu), Projetar (project)
+# e Transmitir (cast); funcionam com a barra escondida. A lista é a mesma de TaskbarKey (ui/src/lib/taskbar.ts) e de ShortcutKeys (taskbar.cs)
+$TASKBAR_SHORTCUTS = 'start', 'notifications', 'quick', 'tray', 'desktop', 'search', 'taskview', 'powerMenu', 'project', 'cast'
 
 $script:shellApp = $null   # Shell.Application (COM), criado na primeira vez que precisa
 

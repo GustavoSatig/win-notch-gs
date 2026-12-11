@@ -1,5 +1,5 @@
 import { useCan } from '../hooks/use-capabilities'
-import { Gamepad2, LocateFixed, MonitorUp, PanelBottom, PanelTop, Power, Settings2, SlidersHorizontal, Timer, type LucideIcon } from 'lucide-react'
+import { Activity, Gamepad2, LocateFixed, MonitorUp, PanelBottom, PanelTop, Power, Settings2, SlidersHorizontal, Timer, type LucideIcon } from 'lucide-react'
 
 interface QuickMenuProps {
   game: boolean
@@ -17,12 +17,16 @@ interface QuickMenuProps {
   docked?: boolean
   /** troca o modo (Notch ↔ Dock) */
   onLayout?: () => void
+  /** Gerenciador de Tarefas (o dock substitui a barra do Windows, que tinha esse item no botão direito); só no Modo Dock com os atalhos do Windows */
+  onTaskmgr?: () => void
+  /** "Gerenciador" só com ícone (janela estreita, tamanho G) */
+  taskmgrCompact?: boolean
   /** só com mais de uma tela: manda o notch para a próxima (com ele, "centro" e "virar" viram só ícone para caber) */
   screen?: { label: string; title: string; onClick: () => void }
 }
 
 // Menu do botão direito: atalhos rápidos; fechar o notch fica aqui e em Ajustes › Sobre
-export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onNote, onSettings, onFocus, onQuit, onCenter, docked = false, onLayout, screen }: QuickMenuProps) {
+export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onNote, onSettings, onFocus, onQuit, onCenter, docked = false, onLayout, onTaskmgr, taskmgrCompact = false, screen }: QuickMenuProps) {
   const compact = Boolean(screen)
   const canGame = useCan('gameMode') // o Modo Jogo usa scripts do Windows
   return (
@@ -36,6 +40,7 @@ export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onNote, on
         onClick={onFocus}
         className={focusRunning ? 'bg-amber-400/20 text-amber-200 hover:bg-amber-400/30' : ''}
       />
+      {onTaskmgr && <Item icon={Activity} label="Gerenciador" hint="Gerenciador de Tarefas" onClick={onTaskmgr} iconOnly={compact || taskmgrCompact} />}
       {screen && <Item icon={MonitorUp} label={screen.label} hint={screen.title} onClick={screen.onClick} />}
       {onCenter && <Item icon={LocateFixed} label="Voltar pro centro" onClick={onCenter} iconOnly={compact} />}
       {onLayout && <Item icon={docked ? PanelTop : PanelBottom} label={docked ? 'Virar notch' : 'Virar dock'} onClick={onLayout} iconOnly={compact} />}

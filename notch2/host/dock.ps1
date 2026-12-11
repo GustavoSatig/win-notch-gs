@@ -452,14 +452,36 @@ function Get-DockStatus {
         $p = [Notch2.Sys]::Power()   # [%, na tomada, carregando]; 255 = sem bateria
         if ($p[0] -le 100) { $battery = [int]$p[0]; $charging = ($p[2] -eq 1) }
     } catch {}
-    @{ type = 'dockStatus'; net = $net; volume = $volume; muted = $muted; battery = $battery; charging = $charging }
+    $s = @{ type = 'dockStatus'; net = $net; volume = $volume; muted = $muted; battery = $battery; charging = $charging }
+    $kb = Get-DockKeyboard
+    if ($kb) { $s.kb = $kb }   # sem a chave quando só há um layout (nada a trocar)
+    $s
+}
+
+# Layouts do teclado ({ current, layouts }, formato de Get-KeyboardState em device.ps1); $null com menos de dois layouts instalados
+function Get-DockKeyboard {
+    try {
+        $k = Get-KeyboardState
+        if (@($k.layouts).Count -gt 1) { return $k }
+    } catch {}
+    $null
 }
 
 function Send-DockStatus([switch]$Force) {
     if (-not $script:dockOn -or -not (Test-DockMode) -or -not $script:notchSettings.dock.status) { return }
     $s = Get-DockStatus
-    $sig = "$($s.net)|$($s.volume)|$($s.muted)|$($s.battery)|$($s.charging)"
+    $sig = "$($s.net)|$($s.volume)|$($s.muted)|$($s.battery)|$($s.charging)|$($s.kb.current)|$(@($s.kb.layouts).Count)"
     if ($Force -or $sig -ne $script:dockStatusSig) { $script:dockStatusSig = $sig; Send-ToUi $s }
+}
+
+# Volume e layout mudam por ação da interface: reenvia o status logo depois (junta várias chamadas seguidas, como a roda do mouse)
+$DOCK_STATUS_SOON_MS = 500
+$dockStatusSoon = New-Object System.Windows.Threading.DispatcherTimer
+$dockStatusSoon.Interval = [TimeSpan]::FromMilliseconds($DOCK_STATUS_SOON_MS)
+$dockStatusSoon.Add_Tick({ $dockStatusSoon.Stop(); try { Send-DockStatus -Force } catch { Write-NotchLog "Dock (status): $_" } })
+function Request-DockStatus {
+    if (-not $script:dockOn) { return }
+    $dockStatusSoon.Stop(); $dockStatusSoon.Start()
 }
 
 $dockStatusTimer = New-Object System.Windows.Threading.DispatcherTimer

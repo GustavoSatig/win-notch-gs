@@ -65,7 +65,7 @@ const host = (msg) => evaluate(`window.__host(${JSON.stringify(msg)})`)
 const mouse = async (type, x, y, button = 'none', clickCount = 0) => call('Input.dispatchMouseEvent', { type, x, y, button, clickCount, buttons: button === 'none' ? 0 : button === 'left' ? 1 : 2 })
 const click = async (x, y, button = 'left') => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y, button, 1); await mouse('mouseReleased', x, y, button, 1) }
 const clickText = async (text, sel = 'button') => {
-  const r = await evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => (e.textContent.trim().startsWith(${JSON.stringify(text)}) || e.title === ${JSON.stringify(text)}) && e.getBoundingClientRect().width); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+  const r = await evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => (e.textContent.trim().startsWith(${JSON.stringify(text)}) || e.title === ${JSON.stringify(text)} || e.getAttribute('aria-label') === ${JSON.stringify(text)}) && e.getBoundingClientRect().width); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
   if (!r) { console.log('  botão não achado:', text); return }
   await click(r[0], r[1]); await sleep(450)
 }

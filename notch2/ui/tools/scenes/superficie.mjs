@@ -176,7 +176,7 @@ export default function scenes(ctx) {
     // ⊞ abre Apps com a busca focada (como o Iniciar)
     async 'superficie-iniciar'() {
       await open('dock-completo')
-      const start = await center('button[title="Apps: buscar e fixados"]')
+      const start = await center('button[aria-label="Apps: buscar e fixados"]')
       await click(start[0], start[1]); await sleep(700)
       const st = await evaluate(`(() => { const a = document.activeElement; return { card: !!document.querySelector('[data-part="card"][data-open="true"]'), focused: a && a.tagName === 'INPUT' ? a.placeholder : (a && a.tagName) } })()`)
       console.log('  ⊞:', JSON.stringify(st), '| keyboard:', JSON.stringify((await sent(/^keyboard$/)).slice(-1)))

@@ -1,5 +1,6 @@
 // Dock: o notch fechado como barra de tarefas. Tipos das mensagens do host (dock.ps1) e das ações da interface
 import { appBadge, badgeLabel } from './dock-badge'
+import type { KeyboardState } from './device'
 
 /** Uma janela aberta de um app do dock (mais recente primeiro dentro do app) */
 export interface DockWindow {
@@ -34,6 +35,8 @@ export interface DockStatus {
   /** 0 a 100; null = sem bateria */
   battery: number | null
   charging: boolean
+  /** layouts do teclado e o da janela em primeiro plano; ausente com um layout só (ou fora do Windows) */
+  kb?: KeyboardState
 }
 
 export type DockWindowAction = 'focus' | 'minimize' | 'close'
@@ -67,9 +70,17 @@ export const DOCK_MENU_W = 320
 export const DOCK_MENU_MAX_H = 240
 export const DOCK_MENU_MAX_WINDOWS = 4
 
-/** Quantas vagas ficam à vista: o que sobra da largura máxima depois do resto do dock (chrome); os demais rolam para os lados */
-export function dockSlots(count: number, chromeWidth: number): { shown: number } {
-  const fit = Math.floor((DOCK_MAX_W - chromeWidth) / DOCK_SLOT_W)
+/** Folga que a janela do host guarda em volta do dock (as curvas): 900 de janela = 880 úteis */
+export const DOCK_WINDOW_MARGIN = 20
+
+/** Largura máxima do dock numa janela de viewW px de CSS: os 800 de sempre, ou menos se a janela for menor (tamanho G: 782) */
+export function dockMaxWidth(viewW: number): number {
+  return Math.min(DOCK_MAX_W, viewW - DOCK_WINDOW_MARGIN)
+}
+
+/** Quantas vagas ficam à vista: o que sobra da largura máxima (maxWidth) depois do resto do dock (chrome); os demais rolam para os lados */
+export function dockSlots(count: number, chromeWidth: number, maxWidth = DOCK_MAX_W): { shown: number } {
+  const fit = Math.floor((maxWidth - chromeWidth) / DOCK_SLOT_W)
   return { shown: Math.min(count, Math.max(DOCK_MIN_SLOTS, fit)) }
 }
 
@@ -115,8 +126,33 @@ export function dockStatusTitle(s: DockStatus): string {
   const net = s.net === 'wifi' ? 'Wi-Fi' : s.net === 'cable' ? 'Cabo' : 'Sem rede'
   const vol = s.volume === null ? '' : s.muted ? ' · som mudo' : ` · som ${s.volume}%`
   const bat = s.battery === null ? '' : ` · bateria ${s.battery}%${s.charging ? ' (carregando)' : ''}`
-  return `${net}${vol}${bat}\nClique para abrir a aba Note`
+  const wheel = s.volume === null ? '' : ' · roda do mouse: volume'
+  return `${net}${vol}${bat}\nClique para abrir a aba Note${wheel}`
 }
+
+/** Passo do volume por clique da roda do mouse (pontos percentuais) */
+export const VOLUME_WHEEL_STEP = 2
+
+/** Volume depois de um passo da roda: para cima (deltaY < 0) sobe, para baixo desce; fica entre 0 e 100. Sem movimento (0) não muda */
+export function nextVolume(volume: number, deltaY: number): number {
+  const step = deltaY < 0 ? VOLUME_WHEEL_STEP : deltaY > 0 ? -VOLUME_WHEEL_STEP : 0
+  return Math.max(0, Math.min(100, Math.round(volume) + step))
+}
+
+/** Rótulo do layout atual do teclado ("ABNT", "US"); '?' se o host não disse qual é */
+export function dockKeyboardLabel(kb: KeyboardState): string {
+  return kb.layouts.find((l) => l.id === kb.current)?.label ?? '?'
+}
+
+/** Id do próximo layout da lista (volta ao primeiro depois do último); null com menos de dois layouts. Layout atual desconhecido = o primeiro */
+export function nextLayout(kb: KeyboardState): string | null {
+  if (kb.layouts.length < 2) return null
+  const at = kb.layouts.findIndex((l) => l.id === kb.current)
+  return kb.layouts[(at + 1) % kb.layouts.length].id
+}
+
+/** Arquivo arrastado parado sobre um app do dock: depois disto a janela dele vem para a frente */
+export const DRAG_FOCUS_MS = 600
 
 // ---------- Prévia das janelas de um app (cartão que abre ao parar o mouse no ícone) ----------
 

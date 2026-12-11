@@ -45,6 +45,10 @@ $LAUNCH = @{
     taskmgr  = 'taskmgr.exe'
     snip     = 'ms-screenclip:'
     wifi     = 'ms-availablenetworks:'   # lista de redes do Windows (rede nova, com senha)
+    airplane = 'ms-settings:network-airplanemode'
+    nightlight = 'ms-settings:nightlight'
+    hotspot  = 'ms-settings:network-mobilehotspot'
+    access   = 'ms-settings:easeofaccess'
 }
 if ($HAS_AVELL) { $LAUNCH.avell = 'shell:AppsFolder\ControlCenter3_h329z55cwnj8g!App' }
 
@@ -223,11 +227,14 @@ function Start-NoteScript($file, [string[]]$arguments = @()) {
     $proc
 }
 
+# Pede ao dock (dock.ps1, carregado depois deste arquivo) para reenviar o status em instantes; sem o dock carregado, não faz nada
+function Request-DockStatusSafe { try { Request-DockStatus } catch {} }
+
 # Ações dos controles (valores conferidos aqui; a interface não manda comando livre)
 function Invoke-DeviceAction($msg) {
     switch ($msg.type) {
         'brightness' { Set-Brightness ([int]$msg.value) }
-        'volume'     { try { [Notch2.Audio]::SetVolume([int]$msg.value); if ([Notch2.Audio]::GetMute()) { [Notch2.Audio]::SetMute($false) } } catch { Write-NotchLog "Volume: $_" } }
+        'volume'     { try { [Notch2.Audio]::SetVolume([int]$msg.value); if ([Notch2.Audio]::GetMute()) { [Notch2.Audio]::SetMute($false) } } catch { Write-NotchLog "Volume: $_" }; Request-DockStatusSafe }
         'mute'       { try { [Notch2.Audio]::SetMute([bool]$msg.on) } catch { Write-NotchLog "Mudo: $_" }; Send-Controls }
         'radio' {
             $r = if ($script:radios) { $script:radios[$(if ($msg.kind -eq 'bluetooth') { 'Bluetooth' } else { 'WiFi' })] }
@@ -257,7 +264,7 @@ function Invoke-DeviceAction($msg) {
             # Só um layout que está instalado (id conferido na lista)
             $id = [string]$msg.id
             $layout = [Notch2.KeyboardLayouts]::List() | Where-Object { ('{0:X}' -f $_) -eq $id } | Select-Object -First 1
-            if ($null -ne $layout) { [void][Notch2.KeyboardLayouts]::Switch($layout); $deviceSoon.Stop(); $deviceSoon.Start() }
+            if ($null -ne $layout) { [void][Notch2.KeyboardLayouts]::Switch($layout); $deviceSoon.Stop(); $deviceSoon.Start(); Request-DockStatusSafe }
         }
         'launch' {
             if ($msg.target -eq 'lock') { Start-Process rundll32.exe 'user32.dll,LockWorkStation'; return }

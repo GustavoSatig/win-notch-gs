@@ -1,5 +1,5 @@
 // Barra de tarefas do Windows: estado (ocultar automaticamente), barras de cada monitor, faixas de proteção e atalhos
-// (Win, Win+N, Win+A, Win+B, Win+D, Win+S, Win+Tab).
+// (Win, Win+N, Win+A, Win+B, Win+D, Win+S, Win+Tab, Win+X, Win+P, Win+K).
 // Compila no Add-Type do PowerShell 5.1 (C# 5).
 using System;
 using System.Collections.Generic;
@@ -121,13 +121,16 @@ namespace Notch2.Taskbar {
                 case "desktop": return new int[] { 0x44, 0 };       // Win+D
                 case "search": return new int[] { 0x53, 0 };        // Win+S
                 case "taskview": return new int[] { 0x09, 0 };      // Win+Tab
+                case "powerMenu": return new int[] { 0x58, 0 };     // Win+X: menu de energia, Dispositivos, Terminal
+                case "project": return new int[] { 0x50, 0 };       // Win+P: projetar
+                case "cast": return new int[] { 0x4B, 0 };          // Win+K: transmitir
                 default: return null;
             }
         }
 
         const int TRAY_ENTER_DELAY_MS = 150;   // Win+B leva a vez ao "^"; o Enter vem depois disso
 
-        /// <summary>Atalho do Windows: start, notifications, quick, tray, desktop, search ou taskview (ver ShortcutKeys)</summary>
+        /// <summary>Atalho do Windows: start, notifications, quick, tray, desktop, search, taskview, powerMenu, project ou cast (ver ShortcutKeys)</summary>
         public static bool Shortcut(string which) {
             int[] keys = ShortcutKeys(which);
             if (keys == null) return false;

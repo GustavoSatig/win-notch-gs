@@ -64,6 +64,7 @@ import { useUsageAlerts } from '../hooks/use-usage-alerts'
 import { useAgents } from '../hooks/use-agents'
 import { useAgentNotices } from '../hooks/use-agent-notices'
 import { useDock } from '../hooks/use-dock'
+import { useDropGuard } from '../hooks/use-drop-guard'
 import { useDockThumbs } from '../hooks/use-dock-thumbs'
 import { useTray } from '../hooks/use-tray'
 import { CapabilitiesContext, useCapabilities } from '../hooks/use-capabilities'
@@ -72,7 +73,7 @@ import { ModuleOffCard } from './module-off-card'
 import { can } from '../lib/capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
 import { panelView, type PanelTarget } from '../lib/shell'
-import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, PEEK_LEAVE_MS, PEEK_OPEN_MS, PEEK_SWITCH_MS, dockMenuHeight, dockPeekSize, type DockApp, type DockEdge, type DockWindowAction } from '../lib/dock'
+import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, DOCK_WINDOW_MARGIN, PEEK_LEAVE_MS, PEEK_OPEN_MS, PEEK_SWITCH_MS, dockMenuHeight, dockPeekSize, type DockApp, type DockEdge, type DockWindowAction } from '../lib/dock'
 import { GLOW_MARGIN, NEKO_SEAT, SHOULDER, boxOf, dockBounds, islandBounds, mergeRects, notchCenter, type DockBase, type Rect } from '../lib/bounds'
 import { SELF_CARDS, resolveSurface, type SurfaceInput } from '../lib/surface'
 import { trayMenuHeight } from '../lib/tray'
@@ -130,6 +131,8 @@ const MENU_MOVED_W = 682
 const MENU_BAR_W = 120 // item "Virar dock" / "Virar notch"
 const MENU_SCREEN_W = 120 // item "Outra tela" (só com mais de uma tela)
 const MENU_ICON_W = 38 // "Voltar pro centro" e "Virar dock/notch" só com ícone (com mais de uma tela)
+const MENU_TASKMGR_W = 134 // item "Gerenciador" (só no Modo Dock); com mais de uma tela ou janela estreita vira só ícone (MENU_ICON_W)
+const MENU_NARROW_VIEW = 850 // janela (px de CSS) mais estreita que isto = tamanho G (782): o menu rápido não cabe com todos os rótulos
 const DONE_NEXT_W = 640
 const CLOSED_MIN_W = 64
 const DOCK_PEEK_OFF_MS = 1500 // depois que o mouse sai, o dock some e sobra só o Neko
@@ -281,6 +284,8 @@ export function Notch() {
   const capabilities = useCapabilities()
   const active = useActiveModules(settings.modules, capabilities) // módulo ligado e capacidade disponível
   const canDock = can(capabilities, 'dock') // "Virar dock" precisa do dock
+  const canTaskbar = can(capabilities, 'taskbar') // atalhos do Windows (Gerenciador de Tarefas no menu rápido do dock)
+  useDropGuard() // arquivo solto na janela nunca navega a interface
   const mood = moodFor(sessions, requests, tick, limit, isNearLimit(usage), settings.neko)
   // Estilo (fundo, borda e brilho) de cada lado; o brilho geral vem do Estilo e o ajuste por humor do Neko passa na frente
   const notchSurface = surfaceFor(settings.style, 'notch')
@@ -405,7 +410,7 @@ export function Notch() {
                 : null
   // Modo Notch: a caixa única mostra o cartão ou, sem cartão, o Neko pendurado (hidden) ou a faixa (closed)
   const mode: Mode = card ? (card === 'panel' ? 'open' : card) : surface.rest === 'neko' ? 'hidden' : 'closed'
-  const closedW = Math.min(Math.max(CLOSED_MIN_W, pillW), docked ? DOCK_WINDOW_W : Infinity)
+  const closedW = Math.min(Math.max(CLOSED_MIN_W, pillW), docked ? Math.min(DOCK_WINDOW_W, window.innerWidth - DOCK_WINDOW_MARGIN) : Infinity)
   // Aba Agentes só existe com algum subagente; se sumiram com ela aberta, volta para Agora
   const hasAgents = agentGroups.some((g) => g.agents.length > 0)
   // Trabalho: estado do host (a aba só aparece com a config da máquina); o host consulta o que está velho quando a aba aparece
@@ -420,9 +425,11 @@ export function Notch() {
   // Altura do aviso de pergunta: a medida pelo próprio aviso (estimativa até medir), com teto
   const [questionMeasured, setQuestionMeasured] = useState(0)
   const questionH = asking ? Math.min(docked ? DOCK_QUESTION_MAX_H : QUESTION_MAX_H, questionMeasured || questionPeekHeight(asking)) : 0
+  const taskmgrItem = docked && canTaskbar
+  const taskmgrCompact = screens.multiple || window.innerWidth < MENU_NARROW_VIEW // janela estreita (G): só o ícone
   const menuW = screens.multiple
-    ? SIZES.menu.w + MENU_SCREEN_W + (placement.moved ? MENU_ICON_W : 0) + (canLayout ? MENU_ICON_W : 0)
-    : (placement.moved ? MENU_MOVED_W : SIZES.menu.w) + (canLayout ? MENU_BAR_W : 0)
+    ? SIZES.menu.w + MENU_SCREEN_W + (placement.moved ? MENU_ICON_W : 0) + (canLayout ? MENU_ICON_W : 0) + (taskmgrItem ? MENU_ICON_W : 0)
+    : (placement.moved ? MENU_MOVED_W : SIZES.menu.w) + (canLayout ? MENU_BAR_W : 0) + (taskmgrItem ? (taskmgrCompact ? MENU_ICON_W : MENU_TASKMGR_W) : 0)
   // Prévia: o tamanho vem da janela de agora (P, M ou G mudam o zoom e, com ele, a largura e a altura em px de CSS)
   const peekSize = peekApp ? dockPeekSize(peekApp, thumbsOn, view()) : null
   const peekW = peekSize ? peekSize.w : 0
@@ -971,6 +978,15 @@ export function Notch() {
                   // Troca o modo: o host muda a janela de lugar e aplica a barra do Windows que o modo novo lembra
                   setMenu(false)
                   saveSettings({ ...settings, layout: docked ? 'notch' : 'dock' })
+                }
+              : undefined
+          }
+          taskmgrCompact={taskmgrCompact}
+          onTaskmgr={
+            taskmgrItem
+              ? () => {
+                  setMenu(false)
+                  send({ type: 'launch', target: 'taskmgr' })
                 }
               : undefined
           }

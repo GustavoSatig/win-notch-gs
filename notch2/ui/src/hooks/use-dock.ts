@@ -18,7 +18,7 @@ export function useDock(watch: boolean) {
           setApps(message.apps)
           setForeground(message.foreground)
         } else if (message.type === 'dockStatus') {
-          setStatus({ net: message.net, volume: message.volume, muted: message.muted, battery: message.battery, charging: message.charging })
+          setStatus({ net: message.net, volume: message.volume, muted: message.muted, battery: message.battery, charging: message.charging, kb: message.kb })
         }
       }),
     [],

@@ -36,6 +36,17 @@ namespace Notch2 {
         [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+        // Ferramentas de recorte de tela: a camada delas cobre a tela toda, mas não é tela cheia de verdade
+        private static readonly string[] CaptureTools = { "snippingtool", "screenclippinghost", "screensketch" };
+        private static bool IsCaptureTool(IntPtr hwnd) {
+            try {
+                uint pid;
+                GetWindowThreadProcessId(hwnd, out pid);
+                if (pid == 0) return false;
+                using (var p = System.Diagnostics.Process.GetProcessById((int)pid)) return Array.IndexOf(CaptureTools, p.ProcessName.ToLowerInvariant()) >= 0;
+            } catch { return false; }
+        }
         private readonly Timer timer;
         private readonly Dispatcher dispatcher;
         private readonly Action onChange;
@@ -68,6 +79,8 @@ namespace Notch2 {
             bool fs = SHQueryUserNotificationState(out s) == 0 && (s == 2 || s == 3 || s == 4);
             // Com a barra escondida o Windows dá 2 para qualquer janela maximizada: maximizada não é tela cheia
             if (fs && s == 2 && IsZoomed(GetForegroundWindow())) fs = false;
+            // Recorte de tela (Win+Shift+S): a camada cobre a tela, mas o notch não pode sumir nem devolver o espaço do dock
+            if (fs && IsCaptureTool(GetForegroundWindow())) fs = false;
             bool game = File.Exists(gameFlag);
             string display = ReadDisplayKey();
             if (fs == Fullscreen && game == GameOn && display == DisplayKey) return;

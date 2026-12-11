@@ -1,9 +1,7 @@
-import { useState } from 'react'
-import { AppWindow, ArrowLeftRight, BellDot, CalendarDays, Gauge, GalleryHorizontal, Layers, PanelBottomClose, Ruler } from 'lucide-react'
-import { DescribedOption, type SettingsPageProps } from './settings-parts'
-import { DockNotifSheet, NotifAppsChip } from './dock-notif-sheet'
-import { OptionRow } from './option-row'
+import { Dock, PanelBottomClose, Ruler } from 'lucide-react'
+import { DescribedOption, SettingsLink, type SettingsPageProps } from './settings-parts'
 import { useCan } from '../hooks/use-capabilities'
+import type { SettingsPage } from '../lib/settings-pages'
 import { dockReserveKey, type DockSettings, type DockVariant, type Layout, type NotchSettings, type NotchVariant } from '../lib/settings'
 
 /** Um quadro da página: modo + variante */
@@ -39,17 +37,14 @@ function ModeSketch({ layout, variant, on, reserved, top = false }: { layout: La
   )
 }
 
-// Ajustes › Modo: os 4 jeitos do notch (Notch ou Dock, cada um com 2 variantes) e as opções do modo escolhido
-export function SettingsMode({ settings, onChange }: SettingsPageProps) {
+// Ajustes › Modo: os 4 jeitos do notch (Notch ou Dock, cada um com 2 variantes) e onde ele fica (barra do Windows, reservar espaço).
+// O que o dock mostra (apps, ícones, selo) fica em Ajustes › Dock
+export function SettingsMode({ settings, onChange, onNavigate }: SettingsPageProps & { onNavigate: (page: SettingsPage) => void }) {
   const { dock, layout } = settings
   const canTaskbar = useCan('taskbar')
   const canDock = useCan('dock')
   const canAppBar = useCan('appBar')
   const canDockTop = useCan('dockTop')
-  const canThumbs = useCan('dockThumbs')
-  const canBadges = useCan('dockBadges')
-  const canTray = useCan('tray')
-  const [sheetOpen, setSheetOpen] = useState(false) // folha "Notificações por app" (dock-notif-sheet.tsx)
   const hidden = settings.hideTaskbar[layout] // cada modo lembra se esconde a barra do Windows
   const setDock = (patch: Partial<DockSettings>) => onChange({ ...settings, dock: { ...dock, ...patch } })
   const pick = (c: ModeChoice) => onChange({ ...settings, layout: c.layout, variant: { ...settings.variant, [c.layout]: c.variant } })
@@ -138,126 +133,31 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
         <section className="card flex min-h-0 min-w-0 flex-col justify-around gap-2 py-2.5">
           {hideOption}
           <p className="px-1.5 text-[11px] leading-snug text-white/50">Arraste o notch para mudar de lugar. Botão direito › Voltar pro centro.</p>
-          {canDock && <p className="px-1.5 text-[11px] leading-snug text-white/40">No Modo Dock aparecem aqui: apps abertos, reservar espaço, ícones de status e data.</p>}
           {canDock && canDockTop && (
             <p className="px-1.5 text-[11px] leading-snug text-white/40">Quer apps, bandeja e hora sempre no topo? Escolha um Dock e a posição No topo.</p>
           )}
+          {canDock && <SettingsLink icon={<Dock size={15} />} label="Opções do dock" detail="Apps, ícones e selo do Dock" onOpen={() => onNavigate('dock')} />}
         </section>
       ) : (
         <section className="card flex min-h-0 min-w-0 flex-col justify-between py-2.5">
           {hideOption}
           {canAppBar && (
-            <OptionRow
-              compact
-              dense
+            <DescribedOption
               icon={<Ruler size={15} />}
               label="Reservar espaço"
               detail={
                 reserveKey === 'reserveNeko'
-                  ? `Mesmo com o Neko, janelas param ${dockAtTop ? 'abaixo' : 'acima'}.`
+                  ? `Mesmo com o Neko, janelas maximizadas param ${dockAtTop ? 'abaixo' : 'acima'}.`
                   : `Janelas maximizadas param ${dockAtTop ? 'abaixo' : 'acima'} do dock.`
               }
               settingId="mode.reserve"
               on={dock[reserveKey]}
-              disabled={false}
               onToggle={() => setDock(reserveKey === 'reserve' ? { reserve: !dock.reserve } : { reserveNeko: !dock.reserveNeko })}
             />
           )}
-          <OptionRow
-            compact
-            dense
-            icon={<AppWindow size={15} />}
-            label="Apps abertos"
-            detail="Também os apps abertos não fixados."
-            settingId="mode.openApps"
-            on={dock.openApps}
-            disabled={false}
-            onToggle={() => setDock({ openApps: !dock.openApps })}
-          />
-          <OptionRow
-            compact
-            dense
-            icon={<ArrowLeftRight size={15} />}
-            label="Abertos primeiro"
-            detail="Apps com janela vêm antes dos fechados. Desligado, os fixados ficam onde você os arrastou."
-            settingId="mode.openFirst"
-            on={dock.openFirst}
-            disabled={false}
-            onToggle={() => setDock({ openFirst: !dock.openFirst })}
-          />
-          {/* Com 8 linhas a coluna do Dock não cabe no painel com todas as explicações: Reservar espaço, Apps abertos, Abertos primeiro, Miniaturas, Notificações, Ícones de status e Data ficam em uma linha, explicação no tooltip */}
-          {canThumbs && (
-            <OptionRow
-              compact
-              dense
-              icon={<GalleryHorizontal size={15} />}
-              label="Miniaturas das janelas"
-              detail="Ao parar o mouse num app, mostra a janela ao vivo. Fica só na memória."
-              settingId="mode.thumbnails"
-              on={dock.thumbnails}
-              disabled={false}
-              onToggle={() => setDock({ thumbnails: !dock.thumbnails })}
-            />
-          )}
-          {canBadges && (
-            <div className="relative">
-              <OptionRow
-                compact
-                dense
-                icon={<BellDot size={15} />}
-                label="Notificações no selo"
-                detail="Conta as notificações pendentes de cada app. Só o número."
-                settingId="mode.notifications"
-                on={dock.notifications}
-                disabled={false}
-                onToggle={() => setDock({ notifications: !dock.notifications })}
-              />
-              {/* o chip fica à esquerda do interruptor, sem tirar a chave do alinhamento das outras linhas (6 px de recuo + 32 px da chave + 8 px) */}
-              {dock.notifications && (
-                <span className="absolute top-1/2 right-[46px] -translate-y-1/2">
-                  <NotifAppsChip onOpen={() => setSheetOpen(true)} />
-                </span>
-              )}
-            </div>
-          )}
-          <OptionRow
-            compact
-            dense
-            icon={<Gauge size={15} />}
-            label="Ícones de status"
-            detail="Rede, som e bateria (clique abre a aba Note)."
-            settingId="mode.status"
-            on={dock.status}
-            disabled={false}
-            onToggle={() => setDock({ status: !dock.status })}
-          />
-          {canTray && (
-            <OptionRow
-              compact
-              dense
-              icon={<Layers size={15} />}
-              label="Ícones da bandeja"
-              detail="Os ícones da bandeja do Windows à vista, antes do ^. Botão direito: Bandeja do Windows."
-              settingId="mode.tray"
-              on={dock.tray}
-              disabled={false}
-              onToggle={() => setDock({ tray: !dock.tray })}
-            />
-          )}
-          <OptionRow
-            compact
-            dense
-            icon={<CalendarDays size={15} />}
-            label="Data"
-            detail="Dia e data embaixo da hora."
-            settingId="mode.date"
-            on={dock.date}
-            disabled={false}
-            onToggle={() => setDock({ date: !dock.date })}
-          />
+          {canDock && <SettingsLink icon={<Dock size={15} />} label="Apps, ícones e selo do dock" detail="Ajustes › Dock" onOpen={() => onNavigate('dock')} />}
         </section>
       )}
-      {layout === 'dock' && canBadges && dock.notifications && sheetOpen && <DockNotifSheet onClose={() => setSheetOpen(false)} />}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-// Cenas da Onda 2B dos Modos: Ajustes › Modo (4 quadros e as opções de cada modo), Geral sem Exibição, Faixa, Teclado e a busca.
+// Cenas da Onda 2B dos Modos: Ajustes › Modo (4 quadros, barra do Windows, reservar espaço e o atalho para a página Dock), Geral sem Exibição, Faixa, Teclado e a busca.
 // Conferem o que a interface manda ao host (notchConfigSave com layout e variant; hideTaskbar não muda) e que nada passa do fundo.
 // Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 export default function scenes(ctx) {
@@ -156,14 +156,14 @@ export default function scenes(ctx) {
     async 'busca-dock'() { await search('am13-busca-dock', 'dock') },
     async 'busca-sobreposta'() { await search('am15-busca-sobreposta', 'sobreposta') },
 
-    // As 9 páginas, nos dois modos salvos (a página Modo muda com o modo), sem nada passando do fundo
+    // As 10 páginas (Dock é página própria, Uso da IA é aba de Claude), nos dois modos salvos (a página Modo muda com o modo), sem nada passando do fundo
     async 'ajustes-9-paginas'() {
-      const pages = [['Geral', 'geral'], ['Modo', 'modo'], ['Faixa', 'faixa'], ['Teclado', 'teclado'], ['Claude', 'claude'], ['Neko', 'neko'], ['Módulos', 'modulos'], ['Sobre', 'sobre']]
+      const pages = [['Geral', 'geral'], ['Modo', 'modo'], ['Dock', 'dock'], ['Faixa', 'faixa'], ['Teclado', 'teclado'], ['Claude', 'claude'], ['Neko', 'neko'], ['Módulos', 'modulos'], ['Sobre', 'sobre']]
       for (const [layout, settings] of [['notch', base('notch', { notch: 'neko', dock: 'full' })], ['dock', base('dock', { notch: 'strip', dock: 'full' })]]) {
         await openSettings(settings)
         for (const [label, file] of pages) {
-          if (layout === 'dock' && label !== 'Modo') continue
-          await clickText(label); await sleep(250)
+          if (layout === 'dock' && label !== 'Modo' && label !== 'Dock') continue
+          await clickText(label, '[class*="grid-cols-[120px"] > nav > button'); await sleep(250)
           await shot(`am14-${layout}-${file}`, 330); await clipCheck()
           // Uso da IA é a aba de Claude
           if (label === 'Claude') { await clickText('Uso da IA'); await sleep(250); await shot(`am14-${layout}-uso`, 330); await clipCheck() }

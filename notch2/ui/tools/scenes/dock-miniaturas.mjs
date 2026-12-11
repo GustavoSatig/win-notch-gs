@@ -121,7 +121,7 @@ export default function scenes(ctx) {
       } finally { await resetView() }
     },
 
-    // Ajustes › Modo (Dock): o interruptor "Miniaturas das janelas", só com a capacidade, e a coluna do Dock sem cortes
+    // Ajustes › Dock (Dock): o interruptor "Miniaturas das janelas", só com a capacidade, e a coluna do Dock sem cortes
     async 'dock-miniaturas-ajustes'() {
       const dockSettings = (thumbnails) => ({ ...SETTINGS, layout: 'dock', variant: { notch: 'strip', dock: 'full' }, hideTaskbar: { notch: true, dock: false }, dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails } })
       const placement = { dx: 0, floating: true, up: true, dragging: false, moved: false, layout: 'dock', edgeGap: 6 }
@@ -130,9 +130,9 @@ export default function scenes(ctx) {
         await host(caps(map)); await sleep(200)
         await click(VW / 2, VH - 20, 'right'); await sleep(500)
         await clickText('Ajustes'); await sleep(500)
-        await clickText('Modo'); await sleep(300)
+        await clickText('Dock', '[class*="grid-cols-[120px"] > nav > button'); await sleep(300)
       }
-      const option = () => evaluate(`(() => { const e = document.querySelector('[data-setting="mode.thumbnails"]'); if (!e) return null; return { text: e.textContent.replace(/\\s+/g, ' ').trim(), on: e.getAttribute('aria-checked'), tooltip: e.title } })()`)
+      const option = () => evaluate(`(() => { const e = document.querySelector('[data-setting="dock.thumbnails"]'); if (!e) return null; return { text: e.textContent.replace(/\\s+/g, ' ').trim(), on: e.getAttribute('aria-checked'), tooltip: e.title } })()`)
       // No Modo Dock o painel é o cartão (data-part=card): nada pode passar da borda dele, nem a coluna do Dock rolar ou cortar texto
       const settingsClip = async (name) => {
         const r = await evaluate(`(() => {
@@ -147,7 +147,7 @@ export default function scenes(ctx) {
             }
             if (sb.bottom > card.bottom - 6) out.push('coluna passa do cartão: ' + Math.round(sb.bottom - card.bottom));
           }
-          const rows = document.querySelector('[data-setting="mode.thumbnails"]'); const rb = rows ? rows.getBoundingClientRect() : null;
+          const rows = document.querySelector('[data-setting="dock.thumbnails"]'); const rb = rows ? rows.getBoundingClientRect() : null;
           return { out: [...new Set(out)].slice(0, 10), card: { h: Math.round(card.height), bottom: Math.round(card.bottom) }, ultimaLinha: rb ? Math.round(rb.bottom) : null };
         })()`)
         console.log('  cortes (' + name + '):', r.out.length ? '\n    ' + r.out.join('\n    ') : 'nenhum', JSON.stringify({ cartao: r.card, bordaDaUltimaLinha: r.ultimaLinha }))
@@ -158,7 +158,7 @@ export default function scenes(ctx) {
       await shotBottom('dock-miniaturas-ajustes-ligado', VH); await settingsClip('ligado')
       // clicar no interruptor manda o notchConfigSave com thumbnails invertido
       await evaluate('window.__sent.length = 0')
-      const pos = await center('[data-setting="mode.thumbnails"]')
+      const pos = await center('[data-setting="dock.thumbnails"]')
       await click(pos[0], pos[1]); await sleep(300)
       const save = (await sentOf('notchConfigSave')).slice(-1)[0]
       console.log('  clique:', JSON.stringify(save ? { thumbnails: save.dock.thumbnails, openApps: save.dock.openApps, layout: save.layout } : null), '(esperado thumbnails false)')

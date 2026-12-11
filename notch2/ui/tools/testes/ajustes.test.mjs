@@ -1,4 +1,4 @@
-// Arrumação dos Ajustes (AR1): páginas com pai (Uso da IA é aba de Claude), índice da busca com capacidades e a opção do chip de uso só em Faixa
+// Arrumação dos Ajustes (AR1 e AR2): páginas com pai (Uso da IA é aba de Claude), página Dock, índice da busca com capacidades e a opção do chip de uso só em Faixa
 // Rodar (em notch2/ui): node --test tools/testes/*.test.mjs
 import './ts.mjs'
 import { test } from 'node:test'
@@ -6,17 +6,21 @@ import assert from 'node:assert/strict'
 
 const { SETTING_IDS, SETTINGS_PAGES, navPages, navOwner, pageTabs } = await import('../../src/lib/settings-pages.ts')
 const { SETTINGS_INDEX, searchSettings, firstResult } = await import('../../src/lib/settings-index.ts')
+const { normalizeSettings } = await import('../../src/lib/settings.ts')
 
-test('navPages: sem Uso da IA (é aba de Claude), na ordem da coluna', () => {
+test('navPages: 10 páginas, Dock depois de Modo, sem Uso da IA (é aba de Claude)', () => {
   const ids = navPages([]).map((p) => p.id)
-  assert.deepEqual(ids, ['general', 'mode', 'closed', 'style', 'keys', 'claude', 'neko', 'modules', 'about'])
-  assert.equal(ids.length, 9)
+  assert.deepEqual(ids, ['general', 'mode', 'dock', 'closed', 'style', 'keys', 'claude', 'neko', 'modules', 'about'])
+  assert.equal(ids.length, 10)
 })
 
-test('navPages: as escondidas saem (Teclado sem a tecla Win)', () => {
+test('navPages: as escondidas saem (Teclado sem a tecla Win, Dock sem o dock)', () => {
   assert.ok(!navPages(['keys']).some((p) => p.id === 'keys'))
-  assert.equal(navPages(['keys']).length, 8)
-  assert.equal(navPages().length, 9, 'sem argumento: nenhuma escondida')
+  assert.equal(navPages(['keys']).length, 9)
+  assert.ok(!navPages(['dock']).some((p) => p.id === 'dock'))
+  assert.deepEqual(navPages(['dock']).map((p) => p.id).slice(0, 3), ['general', 'mode', 'closed'])
+  assert.equal(navPages(['keys', 'dock']).length, 8)
+  assert.equal(navPages().length, 10, 'sem argumento: nenhuma escondida')
 })
 
 test('navOwner: Uso da IA acende Claude; as outras acendem a si mesmas', () => {
@@ -29,7 +33,7 @@ test('pageTabs: Claude e Uso da IA têm as mesmas duas abas; as outras páginas 
   assert.deepEqual(pageTabs('usage').map((p) => p.id), ['claude', 'usage'])
   assert.deepEqual(pageTabs('claude').map((p) => p.id), ['claude', 'usage'])
   assert.equal(pageTabs('claude')[0].tabLabel, 'Integração')
-  for (const p of ['general', 'mode', 'closed', 'style', 'keys', 'neko', 'modules', 'about']) assert.deepEqual(pageTabs(p), [], p)
+  for (const p of ['general', 'mode', 'dock', 'closed', 'style', 'keys', 'neko', 'modules', 'about']) assert.deepEqual(pageTabs(p), [], p)
 })
 
 test('SETTING_IDS e o índice da busca têm os mesmos ids, e cada entrada aponta para uma página que existe', () => {
@@ -43,16 +47,16 @@ test('SETTING_IDS e o índice da busca têm os mesmos ids, e cada entrada aponta
 test('busca: linha que depende de capacidade ausente não vira resultado; com a capacidade, acha', () => {
   const without = (cap) => (c) => c !== cap
   assert.equal(searchSettings('miniaturas', [], without('dockThumbs')).entries.length, 0)
-  assert.ok(searchSettings('miniaturas').entries.some((e) => e.id === 'mode.thumbnails'))
-  assert.equal(searchSettings('selo', [], without('dockBadges')).entries.filter((e) => e.id === 'mode.notifications').length, 0)
-  assert.ok(searchSettings('selo').entries.some((e) => e.id === 'mode.notifications'))
+  assert.ok(searchSettings('miniaturas').entries.some((e) => e.id === 'dock.thumbnails'))
+  assert.equal(searchSettings('selo', [], without('dockBadges')).entries.filter((e) => e.id === 'dock.notifications').length, 0)
+  assert.ok(searchSettings('selo').entries.some((e) => e.id === 'dock.notifications'))
   // bandeja: a linha do dock e a do Win+B dependem de `tray`
   const noTray = searchSettings('bandeja', [], without('tray')).entries.map((e) => e.id)
-  assert.ok(!noTray.includes('mode.tray') && !noTray.includes('keys.tray'))
+  assert.ok(!noTray.includes('dock.tray') && !noTray.includes('keys.tray'))
   assert.ok(searchSettings('bandeja').entries.some((e) => e.id === 'keys.tray'))
   // sem `dock` nenhuma opção do dock é resultado; Modo (quadros) continua
   const noDock = searchSettings('dock', [], without('dock')).entries.map((e) => e.id)
-  assert.ok(!noDock.some((id) => ['mode.openApps', 'mode.openFirst', 'mode.status', 'mode.date', 'mode.dockEdge'].includes(id)))
+  assert.ok(!noDock.some((id) => ['dock.openApps', 'dock.openFirst', 'dock.status', 'dock.date', 'mode.dockEdge'].includes(id)))
   assert.ok(noDock.includes('mode.layout'))
   // a barra do Windows e a reserva de espaço também dependem de capacidade
   assert.ok(!searchSettings('barra', [], without('taskbar')).entries.some((e) => e.id === 'mode.hideTaskbar'))
@@ -63,12 +67,11 @@ test('busca: linha travada de capacidade comum (FPS, módulos) continua nos resu
   assert.ok(searchSettings('fps', [], (c) => c !== 'fps').entries.some((e) => e.id === 'closed.fps'))
 })
 
-test('busca: as opções do dock apontam para os quadros quando a linha não está na tela', () => {
+test('busca: Embaixo/No topo e Reservar espaço apontam para os quadros quando a linha não está na tela; as linhas do dock têm página própria e não precisam de fallback', () => {
   const byId = Object.fromEntries(SETTINGS_INDEX.map((e) => [e.id, e]))
-  for (const id of ['mode.dockEdge', 'mode.reserve', 'mode.openApps', 'mode.openFirst', 'mode.thumbnails', 'mode.notifications', 'mode.status', 'mode.tray', 'mode.date']) {
-    assert.equal(byId[id].fallback, 'mode.layout', id)
-  }
+  for (const id of ['mode.dockEdge', 'mode.reserve']) assert.equal(byId[id].fallback, 'mode.layout', id)
   assert.equal(byId['mode.layout'].fallback, undefined)
+  for (const e of SETTINGS_INDEX.filter((e) => e.id.startsWith('dock.'))) assert.equal(e.fallback, undefined, e.id)
   // o fallback existe como ajuste e fica na mesma página
   for (const e of SETTINGS_INDEX.filter((e) => e.fallback)) assert.equal(byId[e.fallback].page, e.page)
 })
@@ -83,7 +86,7 @@ test('chip de uso: só uma chave (closed.usage); a busca devolve ela e não usag
 })
 
 test('firstResult respeita a capacidade', () => {
-  assert.equal(firstResult('miniaturas')?.id, 'mode.thumbnails')
+  assert.equal(firstResult('miniaturas')?.id, 'dock.thumbnails')
   assert.equal(firstResult('miniaturas', [], (c) => c !== 'dockThumbs'), undefined)
   assert.equal(firstResult('no topo', [], (c) => c !== 'dockTop')?.id !== 'mode.dockEdge', true)
 })
@@ -92,4 +95,29 @@ test('as palavras do uso continuam achando as linhas que ficaram na aba Uso da I
   assert.equal(searchSettings('niveis').entries[0]?.id, 'usage.levels')
   assert.equal(searchSettings('statusline').entries.some((e) => e.id === 'claude.statusLine'), true)
   assert.equal(SETTINGS_PAGES.find((p) => p.id === 'usage')?.parent, 'claude')
+})
+
+test('página Dock: todo id dock.* é da página dock, e as linhas do dock saíram de Modo', () => {
+  const dockIds = SETTING_IDS.filter((id) => id.startsWith('dock.'))
+  assert.deepEqual(dockIds, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.status', 'dock.tray', 'dock.date'])
+  for (const id of dockIds) assert.equal(SETTINGS_INDEX.find((e) => e.id === id)?.page, 'dock', id)
+  const modeIds = SETTING_IDS.filter((id) => id.startsWith('mode.'))
+  assert.deepEqual(modeIds, ['mode.layout', 'mode.dockEdge', 'mode.hideTaskbar', 'mode.reserve'])
+  for (const id of modeIds) assert.equal(SETTINGS_INDEX.find((e) => e.id === id)?.page, 'mode', id)
+  assert.deepEqual(pageTabs('dock'), [], 'a página Dock não tem abas')
+})
+
+test('página Dock: sem a capacidade dock a página some e a busca não leva a ela', () => {
+  const noDock = (c) => c !== 'dock'
+  assert.ok(!searchSettings('abertos primeiro', ['dock'], noDock).entries.some((e) => e.page === 'dock'))
+  assert.equal(searchSettings('abertos primeiro').entries[0]?.id, 'dock.openFirst')
+  assert.equal(searchSettings('data', [], (c) => c !== 'dock').entries.some((e) => e.id === 'dock.date'), false)
+  // a página Dock aparece como resultado pelo nome da página
+  assert.ok(searchSettings('dock').entries.some((e) => e.id === 'dock.status'))
+})
+
+test('página Dock: as chaves salvas continuam as mesmas (nada renomeado nas configurações)', () => {
+  const settings = normalizeSettings({})
+  assert.deepEqual(Object.keys(settings), ['size', 'layout', 'variant', 'openPanel', 'closed', 'sound', 'focusMinutes', 'hideTaskbar', 'desktopClick', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'neko', 'dock', 'winKey', 'modules', 'style'])
+  assert.deepEqual(Object.keys(settings.dock), ['openApps', 'reserve', 'reserveNeko', 'status', 'date', 'thumbnails', 'notifications', 'openFirst', 'tray', 'edge'])
 })

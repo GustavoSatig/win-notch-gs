@@ -84,9 +84,9 @@ test('dock.tray: independe das outras chaves do dock', () => {
   assert.deepEqual([dock.tray, dock.thumbnails, dock.openApps, dock.edge, dock.status, dock.date], [false, false, false, 'top', true, true])
 })
 
-test('Ajustes: a opção "Ícones da bandeja" está no índice de busca da página Modo', () => {
-  const entry = SETTINGS_INDEX.find((e) => e.id === 'mode.tray')
+test('Ajustes: a opção "Ícones da bandeja" está no índice de busca da página Dock', () => {
+  const entry = SETTINGS_INDEX.find((e) => e.id === 'dock.tray')
   assert.ok(entry)
-  assert.equal(entry.page, 'mode')
+  assert.equal(entry.page, 'dock')
   assert.match(entry.keywords, /bandeja/)
 })

@@ -78,7 +78,7 @@ export type HostMessage =
   | { type: 'dockThumbsShown'; ids: string[] }
   /** notificações pendentes por app do dock (só o número, lido do banco da Central de Notificações): chave do app → quantidade, só apps com número > 0; {} quando acabam */
   | { type: 'dockBadges'; counts: Record<string, number> }
-  /** lista "Notificações por app" (Ajustes › Modo): apps com notificação pendente, mapa manual e apps do dock; só enquanto a interface manda dockNotifWatch on. Formato em lib/dock-notif-map.ts */
+  /** lista "Notificações por app" (Ajustes › Dock): apps com notificação pendente, mapa manual e apps do dock; só enquanto a interface manda dockNotifWatch on. Formato em lib/dock-notif-map.ts */
   | { type: 'dockNotifList'; available: boolean; full: boolean; apps: unknown[]; targets: unknown[] }
   | ({ type: 'capabilities' } & Capabilities)
   | ({ type: 'about' } & AboutInfo)

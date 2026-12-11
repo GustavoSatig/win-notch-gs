@@ -45,7 +45,7 @@ export function SettingsClosed({ settings, onChange }: SettingsPageProps) {
           />
         ))}
       </div>
-      <p className="px-1.5 text-[11px] leading-snug text-white/50">No dock o Neko fica sempre: é o botão do painel. Data e ícones de status ficam em Modo.</p>
+      <p className="px-1.5 text-[11px] leading-snug text-white/50">No dock o Neko fica sempre: é o botão do painel. Data, ícones de status e da bandeja ficam em Dock.</p>
     </section>
   )
 }

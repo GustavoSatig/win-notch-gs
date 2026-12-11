@@ -1,7 +1,7 @@
-import { Bot, Cat, Gauge, Info, Keyboard, Palette, PanelBottom, PanelTop, Puzzle, SlidersHorizontal, type LucideIcon } from 'lucide-react'
+import { Bot, Cat, Dock, Gauge, Info, Keyboard, Palette, PanelBottom, PanelTop, Puzzle, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 
 // Páginas da coluna lateral dos Ajustes (na ordem em que aparecem)
-export type SettingsPage = 'general' | 'mode' | 'closed' | 'style' | 'keys' | 'claude' | 'neko' | 'usage' | 'modules' | 'about'
+export type SettingsPage = 'general' | 'mode' | 'dock' | 'closed' | 'style' | 'keys' | 'claude' | 'neko' | 'usage' | 'modules' | 'about'
 
 export interface SettingsPageInfo {
   id: SettingsPage
@@ -16,6 +16,7 @@ export interface SettingsPageInfo {
 export const SETTINGS_PAGES: SettingsPageInfo[] = [
   { id: 'general', label: 'Geral', icon: SlidersHorizontal },
   { id: 'mode', label: 'Modo', icon: PanelBottom },
+  { id: 'dock', label: 'Dock', icon: Dock },
   { id: 'closed', label: 'Faixa', icon: PanelTop },
   { id: 'style', label: 'Estilo', icon: Palette },
   { id: 'keys', label: 'Teclado', icon: Keyboard },
@@ -53,13 +54,14 @@ export const SETTING_IDS = [
   'mode.dockEdge',
   'mode.hideTaskbar',
   'mode.reserve',
-  'mode.openApps',
-  'mode.openFirst',
-  'mode.thumbnails',
-  'mode.notifications',
-  'mode.status',
-  'mode.tray',
-  'mode.date',
+  // Dock
+  'dock.openApps',
+  'dock.openFirst',
+  'dock.thumbnails',
+  'dock.notifications',
+  'dock.status',
+  'dock.tray',
+  'dock.date',
   // Faixa
   'closed.mascot',
   'closed.time',

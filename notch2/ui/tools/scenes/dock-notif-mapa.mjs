@@ -52,7 +52,7 @@ export default function scenes(ctx) {
     await host(caps(map)); await sleep(200)
     await click(v.w / 2, v.h - 20, 'right'); await sleep(500)
     await clickText('Ajustes'); await sleep(500)
-    await clickText('Modo'); await sleep(300)
+    await clickText('Dock', '[class*="grid-cols-[120px"] > nav > button'); await sleep(300)
     for (const a of ['claude', 'vscode', 'calc', 'explorer', 'studio']) await host({ type: 'image', key: 'app:' + a, data: pngIcon(a) })
   }
   const centerOf = (expr) => evaluate(`(() => { const b = ${expr}; if (!b) return null; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
@@ -204,7 +204,7 @@ export default function scenes(ctx) {
     await host(list()); await sleep(250)
     await clearSent()
     await clickText('Estilo'); await sleep(300)
-    console.log('  saiu da página Modo: vigia desligado:', JSON.stringify(await watchState()), '(esperado [false])')
+    console.log('  saiu da página Dock: vigia desligado:', JSON.stringify(await watchState()), '(esperado [false])')
   }
 
   return {
@@ -216,7 +216,7 @@ export default function scenes(ctx) {
         await open(VIEWS.M, dockSettings(), { dockThumbs: false, dockBadges: false })
         await host(list()); await sleep(300)
         console.log('== sem a capacidade dockBadges: sem chip e nenhum dockNotifWatch:', ok((await chip()) === null && (await watchState()).length === 0))
-        // Modo Notch: a coluna do Dock não existe
+        // Modo Notch: a página Dock existe, mas o chip e a folha só valem com o dock em uso
         await open(VIEWS.M, { ...dockSettings(), layout: 'notch', variant: { notch: 'strip', dock: 'full' } })
         await host(list()); await sleep(300)
         console.log('== Modo Notch: sem chip e nenhum dockNotifWatch:', ok((await chip()) === null && (await watchState()).length === 0))

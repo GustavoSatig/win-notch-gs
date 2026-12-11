@@ -1,6 +1,7 @@
 import { useContext, useMemo, useState } from 'react'
 import { SettingsGeneral } from './settings-general'
 import { SettingsMode } from './settings-mode'
+import { SettingsDock } from './settings-dock'
 import { SettingsKeys } from './settings-keys'
 import { SettingsClosed } from './settings-closed'
 import { SettingsStyle } from './settings-style'
@@ -31,7 +32,8 @@ interface SettingsViewProps {
 // Tela de Ajustes do notch (engrenagem do cabeçalho): busca e coluna de páginas à esquerda, a página (ou os resultados da busca) à direita; cada mudança salva na hora
 export function SettingsView({ settings, onChange, initialPage = 'general', usage, onTyping }: SettingsViewProps) {
   const canKeys = useCan('winKey') // sem a captura da tecla Win a página Teclado não se aplica
-  const hidden = useMemo<SettingsPage[]>(() => (canKeys ? [] : ['keys']), [canKeys])
+  const canDock = useCan('dock') // sem o dock a página Dock não se aplica
+  const hidden = useMemo<SettingsPage[]>(() => [...(canKeys ? [] : (['keys'] as const)), ...(canDock ? [] : (['dock'] as const))], [canKeys, canDock])
   const capabilities = useContext(CapabilitiesContext)
   const can = useMemo(() => (capability: Capability) => hasCapability(capabilities, capability), [capabilities])
   const pages = navPages(hidden)
@@ -84,7 +86,8 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
       <div key={`${page}-${nonce}`} className="flex min-h-0 min-w-0 flex-col">
         {searching && <SettingsSearchResults query={query} onPick={pick} hidden={hidden} can={can} />}
         {!searching && page === 'general' && <SettingsGeneral settings={settings} onChange={onChange} />}
-        {!searching && page === 'mode' && <SettingsMode settings={settings} onChange={onChange} />}
+        {!searching && page === 'mode' && <SettingsMode settings={settings} onChange={onChange} onNavigate={setPage} />}
+        {!searching && page === 'dock' && <SettingsDock settings={settings} onChange={onChange} />}
         {!searching && page === 'keys' && <SettingsKeys settings={settings} onChange={onChange} />}
         {!searching && page === 'closed' && <SettingsClosed settings={settings} onChange={onChange} />}
         {!searching && page === 'style' && <SettingsStyle settings={settings} onChange={onChange} />}

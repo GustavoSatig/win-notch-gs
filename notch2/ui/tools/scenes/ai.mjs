@@ -42,6 +42,10 @@ export default function scenes(ctx) {
       await load(); await host(caps()); await hoverOpen(); await clickText('Apps'); await sleep(350); await shot('ai3a-apps-com-barra')
       await load(); await host(caps(['taskbar', 'dock', 'appBar'])); await hoverOpen(); await clickText('Apps'); await sleep(350); await shot('ai3b-apps-sem-barra')
       await clickText('Ajustes (salvos na hora)'); await sleep(300); await clickText('Modo'); await sleep(300); await shot('ai3c-ajustes-modo-sem-dock', 330); await clipCheck()
+      // sem a capacidade dock a página Dock some da coluna (e o atalho em Modo também)
+      const navDock = await evaluate(`[...document.querySelectorAll('[class*="grid-cols-[120px"] > nav > button')].map((b) => b.textContent.trim())`)
+      const shortcut = await evaluate(`!!document.body.innerText.match(/Opções do dock|Apps, ícones e selo do dock/)`)
+      console.log('  sem dock: coluna', navDock.join(' | '), '| sem a página Dock:', navDock.includes('Dock') ? 'ERRADO' : 'ok', '| sem o atalho:', shortcut ? 'ERRADO' : 'ok')
     },
 
     // Ajustes › Módulos: a página inteira, um módulo desligado e o salvamento

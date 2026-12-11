@@ -7,7 +7,7 @@ export default function scenes(ctx) {
   // O que o host Linux L1 manda em `capabilities` (igual a notch2/linux/capabilities.js; gpu depende do nvidia-smi: aqui, sem GPU Nvidia)
   const LINUX_CAPS = {
     type: 'capabilities', platform: 'linux', shell: 'electron', hostVersion: '0.1.0',
-    caps: { avell: false, fps: false, claudeDesktop: false, taskbar: false, appBar: false, startup: false, background: false, winKey: false, tray: false, docker: false, wifiJoin: true, perMonitorDpi: false, bluetooth: true, dock: false, gameMode: false, gpu: false },
+    caps: { avell: false, fps: false, claudeDesktop: false, taskbar: false, appBar: true, dockTop: false, dockThumbs: false, dockBadges: false, startup: false, background: false, winKey: false, tray: false, docker: false, wifiJoin: true, perMonitorDpi: false, bluetooth: true, dock: true, gameMode: true, gpu: false },
   }
   // placement fixo do host Linux (notch2/linux/placement.js)
   const LINUX_PLACEMENT = { type: 'placement', dx: 0, floating: false, up: false, dragging: false, moved: false, bar: false, edgeGap: 30 }
@@ -45,8 +45,8 @@ export default function scenes(ctx) {
     async linuxApps() { await loadLinux(); await hoverOpen(); await clickText('Apps'); await sleep(400); await shot('L4-apps'); await windowsLeaks('Apps') },
     async linuxAjustes() {
       await loadLinux(); await hoverOpen(); await clickText('Ajustes (salvos na hora)'); await sleep(300)
-      for (const [label, name] of [['Geral', 'L5-ajustes-geral'], ['Modo', 'L6-ajustes-modo'], ['Teclado', 'L7-ajustes-teclado'], ['Módulos', 'L8-ajustes-modulos'], ['Sobre', 'L9-ajustes-sobre']]) {
-        await clickText(label); await sleep(250); await shot(name, 330); await windowsLeaks('Ajustes › ' + label)
+      for (const [label, name] of [['Geral', 'L5-ajustes-geral'], ['Modo', 'L6-ajustes-modo'], ['Dock', 'L6b-ajustes-dock'], ['Teclado', 'L7-ajustes-teclado'], ['Módulos', 'L8-ajustes-modulos'], ['Sobre', 'L9-ajustes-sobre']]) {
+        await clickText(label, '[class*="grid-cols-[120px"] > nav > button'); await sleep(250); await shot(name, 330); await windowsLeaks('Ajustes › ' + label)
       }
     },
     async linuxMenu() { await loadLinux(); await click(VW / 2, 15, 'right'); await sleep(500); await shot('L10-menu', 140); await windowsLeaks('Menu do botão direito') },

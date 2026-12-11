@@ -149,7 +149,7 @@ export default function scenes(ctx) {
     await shotEdge('arrastar-' + tag + '-6-menu', v, edge, 280)
   }
 
-  // Ajustes › Modo: a linha "Abertos primeiro" cabe na coluna do Dock (M e G, Padrão e Floresta, dock embaixo e no topo) e liga/desliga
+  // Ajustes › Dock: a linha "Abertos primeiro" cabe na coluna do Dock (M e G, Padrão e Floresta, dock embaixo e no topo) e liga/desliga
   async function openModo(v, settings, placement) {
     await setView(v)
     await load({ settings, sessions: IDLE, placement })
@@ -157,7 +157,7 @@ export default function scenes(ctx) {
     const y = placement.edge === 'top' ? 20 : v.h - 20
     await click(v.w / 2, y, 'right'); await sleep(500)
     await clickText('Ajustes'); await sleep(500)
-    await clickText('Modo'); await sleep(300)
+    await clickText('Dock', '[class*="grid-cols-[120px"] > nav > button'); await sleep(300)
   }
   const lastSave = async () => (await evaluate(`window.__sent.filter((m) => m.type === 'notchConfigSave').slice(-1)`))[0] ?? null
   const settingsClip = async (name) => {
@@ -181,10 +181,10 @@ export default function scenes(ctx) {
   async function runSettings(sizeName, themed, edge) {
     const v = VIEWS[sizeName]
     const tag = (themed ? 'floresta-' : 'padrao-') + sizeName.toLowerCase() + '-' + (edge === 'top' ? 'topo' : 'base')
-    console.log('== Ajustes › Modo, tamanho ' + sizeName + (themed ? ' (Floresta)' : ' (Padrão)') + ', dock ' + (edge === 'top' ? 'no topo' : 'embaixo'))
+    console.log('== Ajustes › Dock, tamanho ' + sizeName + (themed ? ' (Floresta)' : ' (Padrão)') + ', dock ' + (edge === 'top' ? 'no topo' : 'embaixo'))
     const settings = { ...SETTINGS, layout: 'dock', variant: { notch: 'strip', dock: 'full' }, hideTaskbar: { notch: true, dock: false }, dock: { ...DOCK, edge: edge === 'top' ? 'top' : 'bottom' }, ...(themed ? { style: forestStyle } : {}) }
     await openModo(v, settings, edge === 'top' ? TOP_PLACEMENT : BASE_PLACEMENT)
-    const row = await evaluate(`(() => { const r = document.querySelector('[data-setting="mode.openFirst"]'); if (!r) return null; const sw = r.querySelector('[role="switch"], button[aria-pressed]'); return { text: r.textContent.trim().slice(0, 40), on: sw ? (sw.getAttribute('aria-checked') ?? sw.getAttribute('aria-pressed')) : null } })()`)
+    const row = await evaluate(`(() => { const r = document.querySelector('[data-setting="dock.openFirst"]'); if (!r) return null; const sw = r.querySelector('[role="switch"], button[aria-pressed]'); return { text: r.textContent.trim().slice(0, 40), on: sw ? (sw.getAttribute('aria-checked') ?? sw.getAttribute('aria-pressed')) : null } })()`)
     console.log('  linha:', JSON.stringify(row), ok(row && row.text.startsWith('Abertos primeiro')))
     await settingsClip('Modo ' + tag)
     await shotFull('arrastar-' + tag + '-5-ajustes', v)
@@ -232,7 +232,7 @@ export default function scenes(ctx) {
       } finally { await resetView() }
     },
 
-    // Ajustes › Modo: a linha nova cabe em M e G, Padrão e Floresta, dock embaixo e no topo
+    // Ajustes › Dock: a linha nova cabe em M e G, Padrão e Floresta, dock embaixo e no topo
     async 'dock-arrastar-ajustes'() {
       try {
         for (const edge of ['bottom', 'top']) for (const themed of [false, true]) for (const size of ['M', 'G']) await runSettings(size, themed, edge)

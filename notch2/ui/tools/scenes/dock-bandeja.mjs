@@ -116,7 +116,7 @@ export default function scenes(ctx) {
     const y = placement.edge === 'top' ? 20 : v.h - 20
     await click(v.w / 2, y, 'right'); await sleep(500)
     await clickText('Ajustes'); await sleep(500)
-    await clickText('Modo'); await sleep(300)
+    await clickText('Dock', '[class*="grid-cols-[120px"] > nav > button'); await sleep(300)
   }
   const settingsClip = async (name) => {
     const r = await evaluate(`(() => {
@@ -139,10 +139,10 @@ export default function scenes(ctx) {
   async function runSettings(sizeName, themed, edge) {
     const v = VIEWS[sizeName]
     const tag = (themed ? 'floresta-' : 'padrao-') + sizeName.toLowerCase() + '-' + (edge === 'top' ? 'topo' : 'base')
-    console.log('== Ajustes › Modo, tamanho ' + sizeName + (themed ? ' (Floresta)' : ' (Padrão)') + ', dock ' + (edge === 'top' ? 'no topo' : 'embaixo'))
+    console.log('== Ajustes › Dock, tamanho ' + sizeName + (themed ? ' (Floresta)' : ' (Padrão)') + ', dock ' + (edge === 'top' ? 'no topo' : 'embaixo'))
     const settings = { ...SETTINGS, layout: 'dock', variant: { notch: 'strip', dock: 'full' }, hideTaskbar: { notch: true, dock: false }, dock: { ...DOCK, edge: edge === 'top' ? 'top' : 'bottom' }, ...(themed ? { style: forestStyle } : {}) }
     await openModo(v, settings, edge === 'top' ? TOP_PLACEMENT : BASE_PLACEMENT)
-    const row = await evaluate(`(() => { const r = document.querySelector('[data-setting="mode.tray"]'); if (!r) return null; return { text: r.textContent.trim().slice(0, 40), on: r.getAttribute('aria-checked') } })()`)
+    const row = await evaluate(`(() => { const r = document.querySelector('[data-setting="dock.tray"]'); if (!r) return null; return { text: r.textContent.trim().slice(0, 40), on: r.getAttribute('aria-checked') } })()`)
     console.log('  linha:', JSON.stringify(row), ok(row && row.text.startsWith('Ícones da bandeja') && row.on === 'true'))
     await settingsClip('Modo ' + tag)
     await shotFull('bandeja-' + tag + '-3-ajustes', v)
@@ -160,7 +160,7 @@ export default function scenes(ctx) {
       } finally { await resetView() }
     },
 
-    // Ajustes › Modo: a linha nova cabe (M e G, Padrão e Floresta, dock embaixo e no topo) e liga/desliga
+    // Ajustes › Dock: a linha nova cabe (M e G, Padrão e Floresta, dock embaixo e no topo) e liga/desliga
     async 'dock-bandeja-ajustes'() {
       try {
         for (const edge of ['bottom', 'top']) for (const themed of [false, true]) for (const size of ['M', 'G']) await runSettings(size, themed, edge)

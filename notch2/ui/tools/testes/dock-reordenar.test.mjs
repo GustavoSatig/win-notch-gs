@@ -103,10 +103,10 @@ test('ajuste dock.openFirst: ligado por padrão; só booleano vale; não mexe na
   assert.deepEqual([dock.openFirst, dock.openApps, dock.thumbnails, dock.edge, dock.status], [false, false, false, 'top', true])
 })
 
-test('Ajustes: a linha "Abertos primeiro" está no índice de busca (página Modo) e a busca acha', () => {
-  const entry = SETTINGS_INDEX.find((e) => e.id === 'mode.openFirst')
-  assert.equal(entry?.page, 'mode')
+test('Ajustes: a linha "Abertos primeiro" está no índice de busca (página Dock) e a busca acha', () => {
+  const entry = SETTINGS_INDEX.find((e) => e.id === 'dock.openFirst')
+  assert.equal(entry?.page, 'dock')
   assert.equal(entry?.label, 'Abertos primeiro')
-  assert.equal(searchSettings('abertos primeiro').entries[0]?.id, 'mode.openFirst')
-  assert.ok(searchSettings('reordenar fixados').entries.some((e) => e.id === 'mode.openFirst'))
+  assert.equal(searchSettings('abertos primeiro').entries[0]?.id, 'dock.openFirst')
+  assert.ok(searchSettings('reordenar fixados').entries.some((e) => e.id === 'dock.openFirst'))
 })

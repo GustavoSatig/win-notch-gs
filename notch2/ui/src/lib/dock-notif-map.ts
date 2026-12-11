@@ -1,4 +1,4 @@
-// Notificações por app do dock (Ajustes › Modo › "Notificações no selo"): a lista que o host manda (dockNotifList) e o mapa manual
+// Notificações por app do dock (Ajustes › Dock › "Notificações no selo"): a lista que o host manda (dockNotifList) e o mapa manual
 // id do app no banco da Central -> app do dock. Só funções puras (testadas em tools/testes/dock-notif-mapa.test.mjs).
 // Privacidade: só o nome do app e o número; o texto das notificações nunca passa por aqui.
 

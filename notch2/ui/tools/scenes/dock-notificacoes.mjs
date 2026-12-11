@@ -1,5 +1,5 @@
 // Cenas do preview: selo de notificações pendentes por app no dock (F5): mensagem dockBadges do host, selo em app com janela, sem janela,
-// com título e toast juntos, "99+", e Ajustes › Modo › "Notificações no selo". Recebe os ajudantes de tools/preview.mjs.
+// com título e toast juntos, "99+", e Ajustes › Dock › "Notificações no selo". Recebe os ajudantes de tools/preview.mjs.
 // O preview não tem host: a cena manda o dockBadges que o host mandaria. Tamanhos da janela do host em px de CSS: M 900 x 420, G 782 x 365.
 export default function scenes(ctx) {
   const { fs, path, OUT, VW, VH, call, evaluate, host, mouse, click, clickText, shotBottom, sleep, load, dockLoad, DOCK_SETTINGS, SETTINGS, SESSIONS, W, dApp, baseApps } = ctx
@@ -111,7 +111,7 @@ export default function scenes(ctx) {
       }
     },
 
-    // Ajustes › Modo (Dock): "Notificações no selo", só com a capacidade, e a coluna do Dock sem cortes junto das miniaturas
+    // Ajustes › Dock (Dock): "Notificações no selo", só com a capacidade, e a coluna do Dock sem cortes junto das miniaturas
     async 'dock-notificacoes-ajustes'() {
       const dockSettings = (notifications) => ({ ...SETTINGS, layout: 'dock', variant: { notch: 'strip', dock: 'full' }, hideTaskbar: { notch: true, dock: false }, dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications } })
       const placement = { dx: 0, floating: true, up: true, dragging: false, moved: false, layout: 'dock', edgeGap: 6 }
@@ -120,9 +120,9 @@ export default function scenes(ctx) {
         await host(caps(map)); await sleep(200)
         await click(VW / 2, VH - 20, 'right'); await sleep(500)
         await clickText('Ajustes'); await sleep(500)
-        await clickText('Modo'); await sleep(300)
+        await clickText('Dock', '[class*="grid-cols-[120px"] > nav > button'); await sleep(300)
       }
-      const option = () => evaluate(`(() => { const e = document.querySelector('[data-setting="mode.notifications"]'); if (!e) return null; return { text: e.textContent.replace(/\\s+/g, ' ').trim(), on: e.getAttribute('aria-checked'), tooltip: e.title } })()`)
+      const option = () => evaluate(`(() => { const e = document.querySelector('[data-setting="dock.notifications"]'); if (!e) return null; return { text: e.textContent.replace(/\\s+/g, ' ').trim(), on: e.getAttribute('aria-checked'), tooltip: e.title } })()`)
       // No Modo Dock o painel é o cartão (data-part=card): nada pode passar da borda dele, nem a coluna do Dock rolar ou cortar texto
       const settingsClip = async (name) => {
         const r = await evaluate(`(() => {
@@ -137,19 +137,19 @@ export default function scenes(ctx) {
             }
             if (sb.bottom > card.bottom - 6) out.push('coluna passa do cartão: ' + Math.round(sb.bottom - card.bottom));
           }
-          const rows = [...document.querySelectorAll('[data-setting^="mode."]')].map((e) => e.getBoundingClientRect().bottom);
+          const rows = [...document.querySelectorAll('[data-setting^="dock."]')].map((e) => e.getBoundingClientRect().bottom);
           return { out: [...new Set(out)].slice(0, 10), card: { h: Math.round(card.height), bottom: Math.round(card.bottom) }, ultimaLinha: rows.length ? Math.round(Math.max(...rows)) : null };
         })()`)
         console.log('  cortes (' + name + '):', r.out.length ? '\n    ' + r.out.join('\n    ') : 'nenhum', JSON.stringify({ cartao: r.card, bordaDaUltimaLinha: r.ultimaLinha }))
       }
-      const rowsOf = () => evaluate(`[...document.querySelectorAll('[data-part="card"] section.card')].slice(-1)[0].querySelectorAll('[data-setting]').length`)
+      const rowsOf = () => evaluate(`[...document.querySelectorAll('[data-part="card"] section[aria-label="Ícones e selo"]')].slice(-1)[0].querySelectorAll('[data-setting]').length`)
       // ligado, com miniaturas e notificações juntas (a coluna mais cheia)
       await open(dockSettings(true), { dockThumbs: true, dockBadges: true })
-      console.log('  com a capacidade, ligado:', JSON.stringify(await option()), '| linhas na coluna do Dock:', await rowsOf())
+      console.log('  com a capacidade, ligado:', JSON.stringify(await option()), '| linhas no cartão "Ícones e selo":', await rowsOf())
       await shotBottom('dock-notificacoes-ajustes-ligado', VH); await settingsClip('ligado')
       // clicar no interruptor manda o notchConfigSave com notifications invertido e o resto igual
       await evaluate('window.__sent.length = 0')
-      const pos = await center('[data-setting="mode.notifications"]')
+      const pos = await center('[data-setting="dock.notifications"]')
       await click(pos[0], pos[1]); await sleep(300)
       const saved = (await sentOf('notchConfigSave')).slice(-1)[0]
       console.log('  clique:', JSON.stringify(saved ? { notifications: saved.dock.notifications, thumbnails: saved.dock.thumbnails, openApps: saved.dock.openApps, layout: saved.layout } : null), '(esperado notifications false, thumbnails true)')

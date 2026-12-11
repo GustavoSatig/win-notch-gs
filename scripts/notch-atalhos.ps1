@@ -79,7 +79,7 @@ function Install-NotchShortcuts([string]$repoRoot, [switch]$Simulate) {
     }
 }
 
-# Apaga os atalhos do notch (só os que ele criou). Devolve os nomes removidos
+# Apaga os atalhos do notch (só os que ele criou) e a tarefa de logon, se existir. Devolve os nomes removidos
 function Remove-NotchShortcuts([string]$repoRoot, [switch]$Simulate) {
     foreach ($s in (Get-NotchShortcutSpecs $repoRoot)) {
         if ([IO.File]::Exists($s.path)) {
@@ -87,4 +87,49 @@ function Remove-NotchShortcuts([string]$repoRoot, [switch]$Simulate) {
             $s.name
         }
     }
+    if (Get-NotchLogonTask) {
+        if (-not $Simulate) { [void](Remove-NotchLogonTask) }
+        $NOTCH_TASK_NAME
+    }
+}
+
+# ---------- Tarefa agendada de logon (opcional, sem admin) ----------
+# A pasta Inicializar só dispara os itens ~10 a 14 s depois do login; a tarefa "ao fazer logon" dispara em ~3 s.
+# O atalho da pasta Inicializar pode ficar junto: o host é instância única, o segundo a abrir sai na hora.
+$NOTCH_TASK_NAME  = $(if ($env:NOTCH_TASK_NAME) { $env:NOTCH_TASK_NAME } else { 'Notch (abre ao entrar no Windows)' })   # NOTCH_TASK_NAME troca o nome, só para testes
+$NOTCH_TASK_DELAY = 'PT3S'   # espera depois do logon (o Explorer termina de subir a barra)
+
+function Get-NotchLogonTask { Get-ScheduledTask -TaskName $NOTCH_TASK_NAME -ErrorAction SilentlyContinue }
+
+# Estado da tarefa: ok (existe e abre este host) | errado (existe, mas abre outra coisa) | falta
+function Get-NotchLogonTaskState([string]$repoRoot) {
+    $t = Get-NotchLogonTask
+    if (-not $t) { return 'falta' }
+    $a = @($t.Actions)[0]
+    $host2 = Join-Path $repoRoot 'notch2\host\notch2.ps1'
+    if ($a -and $a.Execute -ieq $NOTCH_CONHOST -and $a.Arguments -ieq (Get-NotchHeadlessArgs $host2)) { 'ok' } else { 'errado' }
+}
+
+# Cria ou atualiza a tarefa do usuário atual (sem admin, nível limitado, sem limite de tempo). Devolve ok | criada | atualizada
+function Install-NotchLogonTask([string]$repoRoot) {
+    $was = Get-NotchLogonTaskState $repoRoot
+    if ($was -eq 'ok') { return 'ok' }
+    $host2 = Join-Path $repoRoot 'notch2\host\notch2.ps1'
+    $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $action = New-ScheduledTaskAction -Execute $NOTCH_CONHOST -Argument (Get-NotchHeadlessArgs $host2) -WorkingDirectory (Split-Path $host2 -Parent)
+    $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+    $trigger.Delay = $NOTCH_TASK_DELAY
+    $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+    # sem limite de tempo (o padrão do Windows encerra a tarefa em 72 h), roda na bateria e não abre uma segunda cópia
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable
+    [void](Register-ScheduledTask -TaskName $NOTCH_TASK_NAME -Action $action -Trigger $trigger -Principal $principal -Settings $settings `
+        -Description 'Abre o Notch 2.0 logo depois do logon (mais cedo que a pasta Inicializar). Desfazer: scripts\iniciar-com-windows.ps1 -SemTarefa' -Force)
+    if ($was -eq 'falta') { 'criada' } else { 'atualizada' }
+}
+
+# Apaga a tarefa. Devolve $true se existia
+function Remove-NotchLogonTask {
+    if (-not (Get-NotchLogonTask)) { return $false }
+    Unregister-ScheduledTask -TaskName $NOTCH_TASK_NAME -Confirm:$false -ErrorAction SilentlyContinue
+    $true
 }

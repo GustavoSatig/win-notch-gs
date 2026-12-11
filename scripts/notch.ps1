@@ -619,6 +619,11 @@ function Invoke-Verificar {
             default { Write-Check $s.name aviso 'não existe' }
         }
     }
+    switch (Get-NotchLogonTaskState $RAIZ) {
+        'ok' { Write-Check $NOTCH_TASK_NAME ok 'abre o notch ~3 s depois do login' }
+        'errado' { Write-Check $NOTCH_TASK_NAME aviso 'aponta para outra pasta: rode scripts\iniciar-com-windows.ps1 -Tarefa' }
+        default { Write-Check $NOTCH_TASK_NAME info 'não existe (opcional: scripts\iniciar-com-windows.ps1 -Tarefa abre o notch ~10 s mais cedo)' }
+    }
 
     Write-Step 'Em execução'
     Write-Check 'Notch aberto' $(if (Test-MutexOpen $MUTEX_HOST) { 'ok' } else { 'info' }) $(if (Test-MutexOpen $MUTEX_HOST) { 'sim' } else { 'não' })

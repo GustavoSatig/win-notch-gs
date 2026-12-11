@@ -14,7 +14,7 @@ namespace Notch2.WinKey {
     public class Decision {
         public bool Swallow;      // true = o Windows não recebe esta tecla
         public int[] Inject;      // teclas a injetar, em ordem: código virtual (| Decider.UP quando é "soltar"); null = nada
-        public int Action;        // 0 nenhuma | 1 apps | 2 notices | 3 device | 4 tray
+        public int Action;        // 0 nenhuma | 1 apps | 2 notices | 3 device | 4 tray | 11..19 vaga 1..9 do dock (Decider.SLOT_BASE + dígito)
     }
 
     /// <summary>
@@ -24,12 +24,16 @@ namespace Notch2.WinKey {
     public class Decider {
         public const int VK_LWIN = 0x5B, VK_RWIN = 0x5C, VK_MASK = 0xE8;   // 0xE8 = tecla sem função: cancela o Iniciar do Windows
         public const int VK_A = 0x41, VK_B = 0x42, VK_N = 0x4E, VK_S = 0x53;
+        public const int VK_1 = 0x31, VK_9 = 0x39;      // dígitos da fileira de cima (o teclado numérico não entra)
+        public const int SLOT_BASE = 10;                // Decision.Action de Win+1..9 = SLOT_BASE + dígito (11..19)
         public const int UP = 0x10000;                  // somado ao código em Decision.Inject: soltar a tecla
         public const long TEST_MAGIC = 0x4E54434B;      // extraInfo que o teste usa para valer como tecla física (com AcceptTestInjected)
         public const long SELF_MAGIC = 0x4E57534B;      // extraInfo das teclas que o próprio gancho injeta: sempre ignoradas
         const int REPEAT_GAP_MS = 1000;                 // Win apertada há mais que isso sem evento = o soltar se perdeu (ex.: Win+L)
 
         public bool MapS, MapN, MapA, MapB;             // atalhos ligados (Win+S, Win+N, Win+A, Win+B)
+        public bool MapDigits;                          // Win+1..9 abrem a vaga do dock (só no Modo Dock, com a opção ligada)
+        public volatile int DigitSlots;                 // quantas vagas do dock estão à vista (a interface conta); Win+N só vale com N <= isto
         public bool MapWin = true;                      // false = a Win sozinha é do Windows (módulo Apps desligado)
         public bool Passthrough;                        // true = a interface não responde: tudo passa para o Windows
         public bool AcceptTestInjected;                 // testes: evento injetado com TEST_MAGIC vale como físico
@@ -39,6 +43,7 @@ namespace Notch2.WinKey {
         uint lastWinTime;
         bool passed;                                    // outra tecla entrou no toque: é um atalho do Windows
         int pending;                                    // ação do atalho engolido (S, N, A, B)
+        bool digitUsed;                                 // um Win+dígito já virou ação neste toque (a Win ao soltar não abre o Iniciar)
         bool bypass;
         readonly HashSet<int> swallowed = new HashSet<int>();
 
@@ -57,6 +62,13 @@ namespace Notch2.WinKey {
             return 0;
         }
 
+        // Dígito 1..9 mapeado e com vaga à vista (0 = a tecla não é do notch)
+        int DigitFor(int vk) {
+            if (!MapDigits || vk < VK_1 || vk > VK_9) return 0;
+            int digit = vk - VK_1 + 1;
+            return digit <= DigitSlots ? digit : 0;
+        }
+
         public Decision OnKey(int vk, bool up, bool injected, long extraInfo, uint time, bool shift, bool ctrl, bool alt, bool bypassFg) {
             if (extraInfo == SELF_MAGIC) return Pass;
             if (injected && !(AcceptTestInjected && extraInfo == TEST_MAGIC)) return Pass;
@@ -69,6 +81,7 @@ namespace Notch2.WinKey {
                         winVk = vk;
                         passed = false;
                         pending = 0;
+                        digitUsed = false;
                         swallowed.Clear();
                         bypass = bypassFg || Passthrough || shift || ctrl || alt;
                     } else if (vk != winVk) {
@@ -78,10 +91,12 @@ namespace Notch2.WinKey {
                     return Pass;
                 }
                 if (!winDown || vk != winVk) return Pass;
-                int action = pending != 0 ? pending : (MapWin ? 1 : 0);
-                bool act = !bypass && !passed && action != 0;
+                // Depois de um Win+dígito do notch a Win ao soltar não faz mais nada (só cancela o Iniciar do Windows)
+                int action = pending != 0 ? pending : (digitUsed ? 0 : (MapWin ? 1 : 0));
+                bool act = !bypass && !passed && (action != 0 || digitUsed);
                 winDown = false;
                 pending = 0;
+                digitUsed = false;
                 if (!act) return Pass;
                 Decision d = new Decision();
                 d.Swallow = true;
@@ -96,6 +111,18 @@ namespace Notch2.WinKey {
             }
 
             if (!winDown) { swallowed.Remove(vk); return Pass; }
+
+            // Win+1..9: abre a vaga na hora (a Win continua apertada: dá para apertar outro dígito). Repetição da tecla só é engolida
+            int digit = DigitFor(vk);
+            if (digit != 0 && !bypass && !shift && !ctrl && !alt) {
+                bool first = swallowed.Add(vk);
+                digitUsed = true;
+                pending = 0;
+                Decision n = new Decision();
+                n.Swallow = true;
+                if (first) n.Action = SLOT_BASE + digit;
+                return n;
+            }
 
             int mapped = ActionFor(vk);
             if (mapped != 0 && !bypass && !shift && !ctrl && !alt) {

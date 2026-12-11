@@ -60,6 +60,7 @@ export const SETTING_IDS = [
   'keys.notices',
   'keys.quick',
   'keys.tray',
+  'keys.digits',
   'keys.anticheat',
   'keys.state',
   // Claude

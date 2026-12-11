@@ -4,6 +4,9 @@ import type { SettingsPage } from './settings-pages'
 /** apps: busca de apps | notices: Avisos do notch | device: aba Note | tray: Apps › Bandeja (ícones da bandeja) */
 export type ShellPart = 'apps' | 'notices' | 'device' | 'tray'
 
+/** Parte que o shellAck confirma: as de cima ou 'slot' (Win+1…9 abrem a vaga N do dock; só a interface do dock sabe qual app é) */
+export type ShellAckPart = ShellPart | 'slot'
+
 /**
  * Destino de um botão do notch: as partes do host e os destinos só da interface
  * (now: aba Agora | queue: aba Fila | agents: aba Agentes | calendar: Agora com a Agenda aberta |

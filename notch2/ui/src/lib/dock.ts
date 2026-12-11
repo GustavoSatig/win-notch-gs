@@ -84,6 +84,20 @@ export function dockSlots(count: number, chromeWidth: number, maxWidth = DOCK_MA
   return { shown: Math.min(count, Math.max(DOCK_MIN_SLOTS, fit)) }
 }
 
+/** Win+1…9: quantas vagas de app o atalho alcança (a vaga tem de estar à vista, sem rolar; o teclado só tem 9 dígitos) */
+export const DOCK_DIGIT_MAX = 9
+
+/** Quantas das vagas à vista valem para Win+1…9 (é o que a interface conta ao host: o gancho só engole o dígito se a vaga existe) */
+export function digitSlotCount(shown: number): number {
+  return Math.max(0, Math.min(DOCK_DIGIT_MAX, Math.floor(shown)))
+}
+
+/** O app da vaga `index` (1…9) de Win+1…9: na ordem em que a barra mostra, só entre as vagas à vista; fora disso, nada */
+export function slotApp<T>(list: T[], shown: number, index: number): T | undefined {
+  if (!Number.isInteger(index) || index < 1 || index > digitSlotCount(shown)) return undefined
+  return list[index - 1]
+}
+
 /** Como o app aparece na barra: sem janela, em foco, aberto ou só minimizado */
 export type DockIndicator = 'none' | 'focus' | 'open' | 'minimized'
 

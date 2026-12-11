@@ -728,6 +728,10 @@ export function Notch() {
     () =>
       onHostMessage((message) => {
         if (message.type !== 'shellOpen') return
+        if (message.part === 'slot') {
+          send({ type: 'shellAck', part: 'slot' }) // Win+1…9: quem abre a vaga é o DockBar (ele tem a lista que aparece); aqui só confirma
+          return
+        }
         openPart(message.part, { keyboard: true })
         send({ type: 'shellAck', part: message.part })
       }),

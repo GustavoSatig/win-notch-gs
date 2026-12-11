@@ -58,6 +58,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'keys.notices': { page: 'keys', label: 'Win+N: avisos do notch', keywords: 'win windows iniciar start tecla atalho super notificacoes' },
   'keys.quick': { page: 'keys', label: 'Win+A: controles do note', keywords: 'win windows iniciar start tecla atalho super central rapido note' },
   'keys.tray': { page: 'keys', label: 'Win+B: bandeja', keywords: 'win windows iniciar start tecla atalho super bandeja icones segundo plano' },
+  'keys.digits': { page: 'keys', label: 'Win+1…9: apps do dock', keywords: 'win windows iniciar start tecla atalho super numero numeros digitos dock barra apps abrir' },
   'keys.anticheat': { page: 'keys', label: 'Pausar com anti-cheat aberto', keywords: 'win windows iniciar start tecla atalho super jogo faceit gamers club' },
   'keys.state': { page: 'keys', label: 'Estado da tecla Win', keywords: 'win windows iniciar start tecla atalho super pausada ligada erro' },
 

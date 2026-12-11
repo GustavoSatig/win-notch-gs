@@ -22,7 +22,7 @@ import type { ClaudeFixResult, ClaudeFixTarget, ClaudeHealth, ClaudeSessionOrigi
 import type { DockApp, DockStatus, DockThumbSlot, DockWindowAction } from '../lib/dock'
 import type { Capabilities } from '../lib/capabilities'
 import type { AboutInfo, MaintenanceAction } from '../lib/about'
-import type { ShellPart } from '../lib/shell'
+import type { ShellAckPart, ShellPart } from '../lib/shell'
 import type { TrayItem } from '../lib/tray'
 import type { WinKeyReason, WinKeyState } from '../lib/winkey'
 import type { ChatModel, ChatState } from '../lib/chat'
@@ -84,6 +84,8 @@ export type HostMessage =
   | ({ type: 'about' } & AboutInfo)
   | { type: 'wifiJoinResult'; ssid: string; ok: boolean; reason: string | null }
   | { type: 'shellOpen'; part: ShellPart }
+  /** Win+1…9 (Modo Dock, opção ligada): faz o mesmo que o clique na vaga `index` (1…9) do dock, na ordem que aparece. Pede shellAck com part 'slot' */
+  | { type: 'shellOpen'; part: 'slot'; index: number }
   | { type: 'winKeyState'; state: WinKeyState; reason: WinKeyReason | null }
   | { type: 'tray'; items: TrayItem[] }
   | ({ type: 'chatState' } & ChatState)
@@ -190,7 +192,9 @@ export type UiMessage =
   /** reordena os fixados arrastando: o fixado `key` vai para antes do fixado `before` (null = depois do último). O host confere as duas chaves na última lista, grava o apps.json e responde com dock e appList */
   | { type: 'dockPinMove'; key: string; before: string | null }
   | { type: 'maintenance'; action: MaintenanceAction }
-  | { type: 'shellAck'; part: ShellPart }
+  | { type: 'shellAck'; part: ShellAckPart }
+  /** quantas vagas de app do dock estão à vista agora (0 = dock fora da tela). O host só engole Win+N se N está dentro da conta; o resto passa para o Windows */
+  | { type: 'dockSlots'; visible: number }
   | { type: 'trayWatch'; on: boolean }
   | { type: 'trayOpen'; id: string }
   | { type: 'chat' }

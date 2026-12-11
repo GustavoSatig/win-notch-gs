@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent,
 import { Battery, BatteryCharging, BatteryLow, Bell, Cable, ChevronUp, Gamepad2, Grid2x2, PanelsTopLeft, Volume1, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
 import { Neko } from './neko'
 import { ClosedChips, type ClosedChipsProps } from './closed-pill'
-import { send } from '../lib/bridge'
+import { onHostMessage, send } from '../lib/bridge'
 import { requestAppIcons, useAppIcons } from '../lib/app-icons'
-import { DOCK_MIN_SLOTS, DOCK_NOTICE_MAX_W, DOCK_NOTICE_MIN_W, DOCK_SLOT_W, DRAG_FOCUS_MS, PIN_DRAG_CLICK_GUARD_MS, PIN_DRAG_THRESHOLD, PIN_MOVE_GUARD_MS, applyPinOrder, dockAppTitle, dockDate, dockFlashing, dockIndicator, dockKeyboardLabel, dockMaxWidth, dockOrder, dockSlots, dockStatusTitle, dragShift, dragTarget, nextLayout, nextVolume, pinMoveFor, reorderPinned, type DockApp, type DockStatus } from '../lib/dock'
+import { DOCK_MIN_SLOTS, DOCK_NOTICE_MAX_W, DOCK_NOTICE_MIN_W, DOCK_SLOT_W, DRAG_FOCUS_MS, PIN_DRAG_CLICK_GUARD_MS, PIN_DRAG_THRESHOLD, PIN_MOVE_GUARD_MS, applyPinOrder, dockAppTitle, dockDate, dockFlashing, dockIndicator, dockKeyboardLabel, dockMaxWidth, dockOrder, dockSlots, dockStatusTitle, digitSlotCount, slotApp, dragShift, dragTarget, nextLayout, nextVolume, pinMoveFor, reorderPinned, type DockApp, type DockStatus } from '../lib/dock'
 import { appBadge, badgeLabel } from '../lib/dock-badge'
 import { MOODS, type Mood } from '../lib/moods'
 import { NEKO_NAME, type NekoLook } from '../lib/neko'
@@ -53,6 +53,9 @@ interface DockBarProps {
   unread: number
 }
 
+// Barras de dock montadas agora, da mais antiga à mais nova (Win+1…9: só a última responde)
+const slotOwners: object[] = []
+
 const pressKey = (key: TaskbarKey) => send({ type: 'taskbarKey', key })
 
 /** Destinos dos botões do dock: apps = busca e fixados (no lugar do Iniciar); device = aba Note (rede, som, bateria); notices = central de avisos; calendar = Agenda (hora) */
@@ -96,6 +99,35 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   const dragFrom = drag ? list.findIndex((a) => a.key === drag.key) : -1
   const { shown } = dockSlots(list.length, chrome, maxW)
   const count = list.length
+
+  // Win+1…9: o host conta a vaga N só se ela está à vista; o pedido (shellOpen slot) faz o mesmo que o clique nela, na ordem que aparece.
+  // O botão ⊞ e os outros não entram na conta: a vaga 1 é o primeiro app
+  const canWinKey = useCan('winKey')
+  const slotsVisible = digitSlotCount(shown)
+  const slotView = useRef({ list, shown, actions })
+  useEffect(() => {
+    slotView.current = { list, shown, actions }
+  })
+  useEffect(() => {
+    if (canWinKey) send({ type: 'dockSlots', visible: slotsVisible })
+  }, [canWinKey, slotsVisible])
+  useEffect(() => {
+    if (!canWinKey) return
+    // Só a barra montada por último responde (na troca Neko ↔ dock a anterior ainda pode estar saindo); a última a sair devolve Win+N ao Windows
+    const token = {}
+    slotOwners.push(token)
+    const off = onHostMessage((message) => {
+      if (message.type !== 'shellOpen' || message.part !== 'slot' || slotOwners[slotOwners.length - 1] !== token) return
+      const view = slotView.current
+      const app = slotApp(view.list, view.shown, message.index)
+      if (app) view.actions.click(app.key)
+    })
+    return () => {
+      off()
+      slotOwners.splice(slotOwners.indexOf(token), 1)
+      if (!slotOwners.length) send({ type: 'dockSlots', visible: 0 })
+    }
+  }, [canWinKey])
 
   // Pede só os ícones que ainda não chegaram (o pedido repete se a interface recarregou)
   useEffect(() => {

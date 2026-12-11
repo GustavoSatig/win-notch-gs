@@ -105,11 +105,13 @@ export interface WinKeySettings {
   quick: boolean
   /** Win+B abre Apps › Bandeja */
   tray: boolean
+  /** Win+1…9 abrem o app N do dock (só no Modo Dock, com a vaga à vista; só vale com a tecla ligada) */
+  digits: boolean
   /** pausa a captura com anti-cheat aberto */
   pauseAnticheat: boolean
 }
 
-export const WIN_KEY_FIELDS: (keyof WinKeySettings)[] = ['enabled', 'search', 'notices', 'quick', 'tray', 'pauseAnticheat']
+export const WIN_KEY_FIELDS: (keyof WinKeySettings)[] = ['enabled', 'search', 'notices', 'quick', 'tray', 'digits', 'pauseAnticheat']
 
 /** Módulos que dá para desligar por inteiro (ligado = o host lê e a interface mostra) */
 export type ModuleId = 'claude' | 'claudeDesktop' | 'media' | 'agenda' | 'apps' | 'accessories' | 'docker' | 'agents' | 'usage' | 'queue' | 'chat' | 'work' | 'printer'
@@ -186,7 +188,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   usageAlerts: { on: true, levels: [50, 75, 90, 95] },
   neko: DEFAULT_NEKO,
   dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, openFirst: true, edge: 'bottom' },
-  winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, pauseAnticheat: true },
+  winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true, printer: true },
   style: DEFAULT_STYLE,
 }

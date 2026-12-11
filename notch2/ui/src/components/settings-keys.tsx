@@ -1,4 +1,4 @@
-import { AppWindow, Bell, Gauge, Keyboard, Shield, SlidersHorizontal } from 'lucide-react'
+import { AppWindow, Bell, Gauge, Hash, Keyboard, Shield, SlidersHorizontal } from 'lucide-react'
 import { DescribedOption, type SettingsPageProps } from './settings-parts'
 import { Switch } from './option-row'
 import { useWinKey } from '../hooks/use-win-key'
@@ -19,6 +19,7 @@ export function SettingsKeys({ settings, onChange }: SettingsPageProps) {
   const { winKey } = settings
   const info = useWinKey()
   const canTray = useCan('tray') // Win+B abre a bandeja
+  const canDock = useCan('dock') // Win+1…9 abrem o app N do dock
   const appsOn = useModule('apps') // sem o módulo Apps: a Win, Win+S e Win+B são do Windows
   const setKey = (patch: Partial<WinKeySettings>) => onChange({ ...settings, winKey: { ...winKey, ...patch } })
 
@@ -68,6 +69,16 @@ export function SettingsKeys({ settings, onChange }: SettingsPageProps) {
             {winKey.enabled ? 'Ligada' : 'Desligada'}
             <Switch on={winKey.enabled} />
           </button>
+          {canDock && (
+            <DescribedOption
+              icon={<Hash size={15} />}
+              label="Win+1…9 → dock"
+              detail="No Modo Dock, abre o app N da barra, na ordem em que aparece."
+              settingId="keys.digits"
+              on={winKey.digits}
+              onToggle={() => setKey({ digits: !winKey.digits })}
+            />
+          )}
         </div>
         <p className="px-1.5 text-[11px] leading-snug text-white/50">
           {appsOn

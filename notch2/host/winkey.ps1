@@ -2,12 +2,14 @@
 # O notch abre partes de si (Apps, Avisos, Note, Segundo plano) quando a Win é tocada, no lugar do Menu Iniciar do Windows.
 # - Gancho de teclado (winkey.cs): decide em microssegundos; só a ação (abrir a parte) chega aqui, pelo Dispatcher.
 # - Win sozinha abre Apps; Win+S Apps, Win+N Avisos, Win+A aba Note, Win+B Apps › Segundo plano (os que estiverem ligados). Win+outra tecla é do Windows.
+# - Win+1..9 (opção "numeros", só no Modo Dock e só com a vaga à vista) abrem o app N do dock, na ordem em que aparece. A interface conta as vagas
+#   à vista (mensagem dockSlots) e o gancho só engole o dígito se essa vaga existe; senão o dígito passa para o Windows.
 # - Só fica ligado com: tecla ligada nos Ajustes, interface pronta, fora do Modo Jogo e da tela cheia e (se a opção estiver ligada) sem anti-cheat aberto.
 # - Sem resposta da interface (shellAck) em 1 s: a Win passa a abrir o Iniciar do Windows (Passthrough) até a interface responder.
 # - Privacidade: nenhuma tecla vai para log, arquivo ou interface.
-# Config: seção notch › teclaWin (ligado, pesquisar, avisos, controles, bandeja, pausarAnticheat); lida em Get-NotchSettings.
+# Config: seção notch › teclaWin (ligado, pesquisar, avisos, controles, bandeja, numeros, pausarAnticheat); lida em Get-NotchSettings.
 # Estado mandado à interface: { type = 'winKeyState'; state = 'off'|'on'|'paused'|'error'; reason = 'game'|'fullscreen'|'anticheat'|'noUi'|$null }
-# Pedido de abrir uma parte: { type = 'shellOpen'; part = 'apps'|'notices'|'device'|'tray' }; a interface responde com shellAck (Receive-ShellAck)
+# Pedido de abrir uma parte: { type = 'shellOpen'; part = 'apps'|'notices'|'device'|'tray' } ou { type = 'shellOpen'; part = 'slot'; index = 1..9 }; a interface responde com shellAck (Receive-ShellAck)
 # Usa: $DATA, $win, $ANTICHEATS, $script:gameOn, $script:fullscreen, $script:notchSettings, Send-ToUi, Write-NotchLog
 if ($script:csBundled -notcontains 'winkey.cs') { try { Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'winkey.cs'))) } catch { Write-NotchLog "Tecla Win (compilar): $_" } }
 
@@ -16,6 +18,7 @@ $WINKEY_TEST_FLAG   = Join-Path $DATA 'tecla-win-teste.ativo'   # existe ao liga
 $WINKEY_ACK_MS      = 1000     # tempo para a interface confirmar o pedido de abrir
 $WINKEY_WATCH_S     = 5        # confere o anti-cheat a cada isso, só com a tecla ligada e a opção ligada
 $WINKEY_PARTS       = @{ 1 = 'apps'; 2 = 'notices'; 3 = 'device'; 4 = 'tray' }   # ação do gancho -> parte do notch
+$WINKEY_SLOT_BASE   = 10       # ação do gancho 11..19 = Win+1..9 (vaga 1..9 do dock); igual a Decider.SLOT_BASE
 
 $script:uiReady        = $false   # a interface já mandou 'ready' (sem ela não dá para abrir nada: a captura fica pausada)
 $script:winKeyHook     = $null    # Notch2.WinKey.Hook
@@ -23,6 +26,7 @@ $script:winKeyNoAck    = $false   # o último pedido ficou sem resposta (Passthr
 $script:winKeyWaiting  = $false   # pedido enviado, esperando o shellAck
 $script:winKeyCur      = @{ state = 'off'; reason = $null }   # estado atual
 $script:winKeySent     = $null    # o que a interface já sabe ("state|reason")
+$script:winKeySlots    = 0        # vagas do dock à vista (a interface conta; 0 = dock fora da tela)
 
 # Espera pelo shellAck: sem resposta, a Win volta para o Windows
 $script:winKeyAckTimer = New-Object System.Windows.Threading.DispatcherTimer
@@ -58,8 +62,8 @@ function New-WinKeyHook {
 function Get-WinKeyWant {
     $cfg = if ($script:notchSettings) { $script:notchSettings.teclaWin } else { $null }
     if (-not $cfg -or -not $cfg.ligado) { return @{ state = 'off'; reason = $null } }
-    # Módulo Apps desligado: a Win, Win+S e Win+B são do Windows; só Win+N e Win+A (se ligados) seguem no notch
-    if (-not (Test-ModuleOn 'apps') -and -not ($cfg.avisos -or $cfg.controles)) { return @{ state = 'off'; reason = $null } }
+    # Módulo Apps desligado: a Win, Win+S e Win+B são do Windows; só Win+N, Win+A e Win+1..9 (se ligados) seguem no notch
+    if (-not (Test-ModuleOn 'apps') -and -not ($cfg.avisos -or $cfg.controles -or ($cfg.numeros -and (Test-DockMode)))) { return @{ state = 'off'; reason = $null } }
     if (-not $script:uiReady) { return @{ state = 'paused'; reason = 'noUi' } }
     if ($script:gameOn) { return @{ state = 'paused'; reason = 'game' } }
     if ($script:fullscreen) { return @{ state = 'paused'; reason = 'fullscreen' } }
@@ -93,6 +97,8 @@ function Sync-WinKey {
                 $appsOn = Test-ModuleOn 'apps'   # sem o módulo Apps a Win, Win+S e Win+B voltam para o Windows
                 $d.MapWin = $appsOn
                 $d.MapS = $appsOn -and [bool]$cfg.pesquisar; $d.MapN = [bool]$cfg.avisos; $d.MapA = [bool]$cfg.controles; $d.MapB = $appsOn -and [bool]$cfg.bandeja
+                $d.MapDigits = [bool]($cfg.numeros -and (Test-DockMode))   # Win+1..9 só no Modo Dock
+                $d.DigitSlots = $script:winKeySlots
                 $d.Passthrough = $script:winKeyNoAck
                 if ($script:winKeyNoAck) { $cur = @{ state = 'error'; reason = 'noUi' } }
             }
@@ -123,6 +129,13 @@ function Stop-WinKey {
     Stop-WinKeyHook
     $script:winKeyWatch.Stop()
     $script:winKeyCur = @{ state = 'off'; reason = $null }
+    $script:winKeySlots = 0
+}
+
+# A interface contou as vagas do dock à vista (0 = dock fora da tela, interface recarregando): Win+N só vale com N dentro da conta
+function Set-WinKeyDigitSlots([int]$count) {
+    $script:winKeySlots = [math]::Min(9, [math]::Max(0, $count))
+    if ($script:winKeyHook) { $script:winKeyHook.Decider.DigitSlots = $script:winKeySlots }
 }
 
 # Conta à interface o estado da tecla Win (só quando muda; -Force manda de novo, para uma interface recém-aberta)
@@ -135,12 +148,14 @@ function Send-WinKeyState([switch]$Force) {
 
 # O gancho viu a Win tocada: pede à interface que abra a parte e espera a confirmação
 function Receive-WinKey([int]$code) {
-    $part = $WINKEY_PARTS[$code]
-    if (-not $part) { return }
+    $msg = $null
+    if ($code -gt $WINKEY_SLOT_BASE -and $code -le ($WINKEY_SLOT_BASE + 9)) { $msg = @{ type = 'shellOpen'; part = 'slot'; index = ($code - $WINKEY_SLOT_BASE) } }
+    elseif ($WINKEY_PARTS[$code]) { $msg = @{ type = 'shellOpen'; part = $WINKEY_PARTS[$code] } }
+    if (-not $msg) { return }
     $script:winKeyWaiting = $true
     $script:winKeyAckTimer.Stop()
     $script:winKeyAckTimer.Start()
-    try { Send-ToUi @{ type = 'shellOpen'; part = $part } } catch { Write-NotchLog "Tecla Win (pedir): $_"; $script:winKeyAckTimer.Stop(); Set-WinKeyNoAck }
+    try { Send-ToUi $msg } catch { Write-NotchLog "Tecla Win (pedir): $_"; $script:winKeyAckTimer.Stop(); Set-WinKeyNoAck }
 }
 
 # A interface abriu a parte pedida por shellAck: encerra a espera da confirmação

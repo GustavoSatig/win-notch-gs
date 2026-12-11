@@ -29,7 +29,7 @@ export function usePlacement() {
   useEffect(
     () =>
       onHostMessage((message) => {
-        if (message.type === 'placement') setPlacement({ dx: message.dx, floating: message.floating, up: message.up, dragging: message.dragging, moved: message.moved, layout: message.layout === 'dock' ? 'dock' : 'notch', edgeGap: typeof message.edgeGap === 'number' ? message.edgeGap : undefined })
+        if (message.type === 'placement') setPlacement({ dx: message.dx, floating: message.floating, up: message.up, dragging: message.dragging, moved: message.moved, layout: message.layout === 'dock' ? 'dock' : 'notch', edgeGap: typeof message.edgeGap === 'number' ? message.edgeGap : undefined, edge: message.edge === 'top' ? 'top' : undefined })
       }),
     [],
   )

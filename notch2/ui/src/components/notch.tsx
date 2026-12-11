@@ -72,7 +72,7 @@ import { ModuleOffCard } from './module-off-card'
 import { can } from '../lib/capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
 import { panelView, type PanelTarget } from '../lib/shell'
-import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, PEEK_LEAVE_MS, PEEK_OPEN_MS, PEEK_SWITCH_MS, dockMenuHeight, dockPeekSize, type DockApp, type DockWindowAction } from '../lib/dock'
+import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, PEEK_LEAVE_MS, PEEK_OPEN_MS, PEEK_SWITCH_MS, dockMenuHeight, dockPeekSize, type DockApp, type DockEdge, type DockWindowAction } from '../lib/dock'
 import { GLOW_MARGIN, NEKO_SEAT, SHOULDER, boxOf, dockBounds, islandBounds, mergeRects, notchCenter, type DockBase, type Rect } from '../lib/bounds'
 import { SELF_CARDS, resolveSurface, type SurfaceInput } from '../lib/surface'
 import { trayMenuHeight } from '../lib/tray'
@@ -321,6 +321,7 @@ export function Notch() {
   const gap = placement.edgeGap ?? GLOW_MARGIN
   // Modo Dock: a verdade é do host (a janela já está na base); o ajuste salvo pode estar um instante à frente
   const docked = placement.layout === 'dock'
+  const dockEdge: DockEdge = docked && placement.edge === 'top' ? 'top' : 'bottom' // borda do dock (no topo: colado, com o cartão abaixo)
   const canLayout = docked || canDock // "Virar notch" sempre volta; "Virar dock" só com o dock
   const appIcons = useAppIcons()
   const screens = useScreens()
@@ -522,14 +523,14 @@ export function Notch() {
     }
     const base: DockBase = dockBaseKind === 'dock' ? { kind: 'dock', w: closedW } : { kind: 'neko' }
     const c = hasCard ? { w: cardW, h: cardH, cx: cardCx } : null
-    const next = dockBounds({ base, card: c, dx, tight: false, view: view() }).rects
-    dockShape.current.exact = dockBounds({ base, card: c, dx, tight: base.kind === 'neko' && !c, view: view() }).rects
+    const next = dockBounds({ base, card: c, dx, tight: false, view: view(), edge: dockEdge }).rects
+    dockShape.current.exact = dockBounds({ base, card: c, dx, tight: base.kind === 'neko' && !c, view: view(), edge: dockEdge }).rects
     dockShape.current.sent = '' // muda de tamanho (P/M/G) também refaz: o host aplica o zoom novo
     sendDockRects(mergeRects(dockShape.current.rects, next))
     dockShape.current.rects = next
     const timer = window.setTimeout(settleDock, HIDDEN_TIGHT_MS)
     return () => window.clearTimeout(timer)
-  }, [docked, dockBaseKind, closedW, hasCard, cardW, cardH, cardCx, dx, settings.size, sendDockRects, settleDock])
+  }, [docked, dockEdge, dockBaseKind, closedW, hasCard, cardW, cardH, cardCx, dx, settings.size, sendDockRects, settleDock])
 
   // Arrastar: passou do limite com o botão apertado -> host segue o cursor até soltar
   useEffect(() => {
@@ -1127,7 +1128,7 @@ export function Notch() {
   // Base do Modo Dock: Neko sentado ou o dock
   const baseContent =
     dockBaseKind === 'neko' ? (
-      <SittingMascot mood={mood} />
+      dockEdge === 'top' ? <HangingMascot mood={mood} /> : <SittingMascot mood={mood} />
     ) : (
       <DockBar
         dock={{ ...dock, actions: dockActions }}
@@ -1207,6 +1208,7 @@ export function Notch() {
     <NekoSkinProvider neko={settings.neko}>
     {docked ? (
       <DockStack
+        edge={dockEdge}
         base={dockBaseKind}
         baseW={closedW}
         dx={dx}

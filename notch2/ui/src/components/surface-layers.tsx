@@ -9,16 +9,18 @@ interface SurfaceLayersProps {
   limit?: EdgeLimit | null
   /** recuo da barra do limite nas pontas (o raio dos cantos de baixo) */
   inset?: number
+  /** curvas dos cantos de cima (ombros) ligando a peça à borda da tela; padrão: só na caixa do Modo Notch */
+  shoulders?: boolean
 }
 
 // Camadas da superfície (brilho, curvas, fundo, borda e a barra do limite) num lugar só: notch, dock e a prévia do Estilo desenham igual.
 // As cores vêm das variáveis do Estilo no .notch de fora (styleVars); data-glow, data-hidden, data-floating e data-solid ficam nele.
 // box: caixa do Modo Notch (com as curvas do topo); dockBase: base do dock (brilho por dentro, sem mudar a área clicável); card: cartão em cima do dock
-export function SurfaceLayers({ kind, limit = null, inset = 0 }: SurfaceLayersProps) {
+export function SurfaceLayers({ kind, limit = null, inset = 0, shoulders = kind === 'box' }: SurfaceLayersProps) {
   return (
     <>
       {kind !== 'dockBase' && <div className="notch-glow" />}
-      {kind === 'box' && (
+      {shoulders && (
         <>
           <div className="notch-shoulder notch-shoulder-left" style={{ width: SHOULDER, height: SHOULDER, left: -SHOULDER }} />
           <div className="notch-shoulder notch-shoulder-right" style={{ width: SHOULDER, height: SHOULDER, right: -SHOULDER }} />

@@ -1,6 +1,6 @@
 // Área clicável da janela do notch (mensagem bounds): fora dela os cliques atravessam para a janela de baixo.
 // Funções puras em px de CSS (view = tamanho da janela): rodam também no node --test (tools/testes/bounds.test.mjs)
-import { DOCK_BASE_GAP, DOCK_CARD_GAP, DOCK_H, DOCK_SIDE_HIT } from './dock'
+import { DOCK_BASE_GAP, DOCK_CARD_GAP, DOCK_H, DOCK_SIDE_HIT, type DockEdge } from './dock'
 
 export const SHOULDER = 10 // curva invertida que "derrete" o notch na borda de cima da tela
 export const GLOW_MARGIN = 30 // espaço do brilho em volta: entra na área clicável da janela (na ilha, também em cima)
@@ -49,6 +49,8 @@ export interface DockCard {
 }
 
 export const NEKO_SEAT = { w: 30, h: 24 }
+/** Neko pendurado (dock no topo): o mesmo tamanho do Neko do Modo Notch */
+export const NEKO_HANG = { w: 30, h: 22 }
 
 /** Retângulo cortado à janela (null se não sobra nada) */
 function clip(r: Rect, view: View): Rect | null {
@@ -76,20 +78,26 @@ export function cardCenter(card: DockCard, view: View) {
   return Math.min(Math.max(want, half), view.w - half)
 }
 
-/** Topo do cartão: 8 px acima do dock (o dock fica a 6 px da borda de baixo) */
-export const cardTop = (card: DockCard, view: View) => view.h - DOCK_BASE_GAP - DOCK_H - DOCK_CARD_GAP - card.h
+/** Topo do cartão: 8 px acima do dock (o dock fica a 6 px da borda de baixo); no topo, 8 px abaixo do dock colado na borda */
+export const cardTop = (card: DockCard, view: View, edge: DockEdge = 'bottom') => (edge === 'top' ? DOCK_H + DOCK_CARD_GAP : view.h - DOCK_BASE_GAP - DOCK_H - DOCK_CARD_GAP - card.h)
 
 /**
  * Modo Dock: base e cartão em retângulos separados (o clique ao lado de um menu estreito atravessa).
  * Base dock: 0 px em cima, 12 nas laterais, 6 embaixo (até a borda da janela). Neko sentado em tight: só ele.
  * Cartão: margem do brilho (30) em cima e dos lados; embaixo desce até encostar no dock (sem vão entre os dois).
+ * edge 'top': tudo espelhado. Dock colado na borda de cima (y 0, sem folga), Neko pendurado (30 x 22) e o cartão abre
+ * abaixo, encostado na base (vão de 8 px dentro da caixa dele) com a margem do brilho embaixo e dos lados.
  */
-export function dockBounds({ base, card, dx, tight, view }: { base: DockBase; card: DockCard | null; dx: number; tight: boolean; view: View }): { box: Rect; rects: Rect[] } {
+export function dockBounds({ base, card, dx, tight, view, edge = 'bottom' }: { base: DockBase; card: DockCard | null; dx: number; tight: boolean; view: View; edge?: DockEdge }): { box: Rect; rects: Rect[] } {
   const rects: Rect[] = []
+  const top = edge === 'top'
   let b: Rect
   if (base.kind === 'dock') {
     const cx = notchCenter(dx, base.w, view)
-    b = { x: cx - base.w / 2 - DOCK_SIDE_HIT, y: view.h - DOCK_BASE_GAP - DOCK_H, w: base.w + 2 * DOCK_SIDE_HIT, h: DOCK_H + DOCK_BASE_GAP }
+    b = { x: cx - base.w / 2 - DOCK_SIDE_HIT, y: top ? 0 : view.h - DOCK_BASE_GAP - DOCK_H, w: base.w + 2 * DOCK_SIDE_HIT, h: top ? DOCK_H : DOCK_H + DOCK_BASE_GAP }
+  } else if (top) {
+    // Neko pendurado: tight = só ele; durante a animação, com a margem do brilho
+    b = islandBounds(NEKO_HANG.w, NEKO_HANG.h, dx, false, false, 0, tight, view)
   } else {
     // Neko sentado: tight = só ele (como hoje); durante a animação, com a margem do brilho
     b = islandBounds(NEKO_SEAT.w, NEKO_SEAT.h, dx, true, true, DOCK_BASE_GAP, tight, view)
@@ -98,8 +106,11 @@ export function dockBounds({ base, card, dx, tight, view }: { base: DockBase; ca
   if (bc) rects.push(bc)
   if (card) {
     const ccx = cardCenter(card, view)
-    const top = cardTop(card, view)
-    const cc = clip({ x: ccx - card.w / 2 - GLOW_MARGIN, y: top - GLOW_MARGIN, w: card.w + 2 * GLOW_MARGIN, h: card.h + GLOW_MARGIN + DOCK_CARD_GAP }, view)
+    const cardY = cardTop(card, view, edge)
+    const rect: Rect = top
+      ? { x: ccx - card.w / 2 - GLOW_MARGIN, y: cardY - DOCK_CARD_GAP, w: card.w + 2 * GLOW_MARGIN, h: DOCK_CARD_GAP + card.h + GLOW_MARGIN }
+      : { x: ccx - card.w / 2 - GLOW_MARGIN, y: cardY - GLOW_MARGIN, w: card.w + 2 * GLOW_MARGIN, h: card.h + GLOW_MARGIN + DOCK_CARD_GAP }
+    const cc = clip(rect, view)
     if (cc) rects.push(cc)
   }
   return { box: boxOf(rects), rects }

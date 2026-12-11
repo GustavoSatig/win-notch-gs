@@ -58,6 +58,8 @@ export const DOCK_BASE_GAP = 6
 export const DOCK_CARD_GAP = 8
 /** Área clicável a mais em cada lateral do dock */
 export const DOCK_SIDE_HIT = 12
+/** Borda da tela onde o dock fica: embaixo (flutuando, a 6 px) ou no topo (colado, com as curvas do notch) */
+export type DockEdge = 'bottom' | 'top'
 /** Teto do cartão de pergunta no Modo Dock (a janela tem 420 de altura; no Modo Notch o teto é 360) */
 export const DOCK_QUESTION_MAX_H = 320
 /** Menu do botão direito num app */

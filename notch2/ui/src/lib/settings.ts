@@ -1,3 +1,4 @@
+import type { DockEdge } from './dock'
 import type { Mood } from './moods'
 import type { AccessorySlot } from './neko-skin'
 import { DEFAULT_NEKO } from './neko-style'
@@ -296,6 +297,8 @@ export interface Placement {
   layout: Layout
   /** distância (px de CSS) entre o notch e a borda da janela do lado da tela; ausente = GLOW_MARGIN (30). No modo dock o host manda 6 */
   edgeGap?: number
+  /** Modo Dock: borda da tela onde o host pôs o dock; ausente = base */
+  edge?: DockEdge
 }
 
 export const DEFAULT_PLACEMENT: Placement = { dx: 0, floating: false, up: false, dragging: false, moved: false, layout: 'notch' }

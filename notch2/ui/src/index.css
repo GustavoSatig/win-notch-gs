@@ -190,11 +190,11 @@ body.preview {
   }
   /* Barra de rolagem fina e discreta (listas dentro do painel) */
   .notch-scroll::-webkit-scrollbar {
-    width: 5px;
+    width: 6px;
   }
   .notch-scroll::-webkit-scrollbar-thumb {
     border-radius: 9999px;
-    background: rgb(255 255 255 / 0.14);
+    background: rgb(255 255 255 / 0.26);
   }
   .notch-scroll::-webkit-scrollbar-track {
     background: transparent;

@@ -40,22 +40,27 @@ export function NekoLookReset({ settings, onChange }: SettingsPageProps) {
   )
 }
 
-/** Corpo da aba Aparência: prévia do bicho no humor escolhido e os seletores */
+/** Prévia do bicho no humor escolhido (fica na linha das abas, para os seletores de baixo caberem sem rolar) */
+export function NekoLookPreview({ mood }: { mood: Mood }) {
+  const { skin } = useNekoSkin()
+  return (
+    <div className="flex min-w-0 items-center gap-2 px-1">
+      <Neko mood={mood} look={NO_LOOK} size={26} title="" />
+      <p className="min-w-0 truncate text-[11.5px] text-white/50">
+        <span className="font-semibold text-white">{skin.name}</span> · {MOODS[mood].label} · como aparece no notch
+      </p>
+    </div>
+  )
+}
+
+/** Corpo da aba Aparência: os seletores de bicho, enfeites e gestos */
 export function SettingsNekoLook({ settings, onChange, mood }: SettingsPageProps & { mood: Mood }) {
   const neko = settings.neko
-  const { skin } = useNekoSkin()
   const save = (patch: Partial<typeof neko>) => onChange({ ...settings, neko: { ...neko, ...patch } })
   const onlyNeko = BUILTIN_SKINS.length < 2 && !NEKO_ACCESSORIES.length
 
   return (
     <div className="notch-scroll flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto px-1.5">
-      <div className="flex items-center gap-3">
-        <Neko mood={mood} look={NO_LOOK} size={44} title="" />
-        <div className="min-w-0">
-          <p className="text-[13px] font-semibold text-white">{skin.name}</p>
-          <p className="text-[11px] text-white/50">{MOODS[mood].label} · como aparece no notch</p>
-        </div>
-      </div>
       <NekoSpeciesPicker value={neko.species} mood={mood} onChange={(species) => save({ species })} />
       <NekoAccessoryPicker value={neko.accessories} onChange={(accessories) => save({ accessories })} />
       {/* gestos: chips de largura livre como os dos enfeites (o "Também de vez em quando" não cabe num terço) */}

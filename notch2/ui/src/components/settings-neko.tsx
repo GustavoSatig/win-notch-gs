@@ -3,7 +3,7 @@ import { Check, RotateCcw, Sparkles } from 'lucide-react'
 import { Neko } from './neko'
 import { Switch } from './option-row'
 import { Segmented, type SettingsPageProps } from './settings-parts'
-import { NekoLookReset, SettingsNekoLook } from './settings-neko-look'
+import { NekoLookPreview, NekoLookReset, SettingsNekoLook } from './settings-neko-look'
 import { MOODS, MOOD_ORDER, type Mood } from '../lib/moods'
 import { NO_LOOK } from '../lib/neko'
 import { DEFAULT_NEKO, NEKO_SWATCHES, resolveMoodStyle } from '../lib/neko-style'
@@ -78,6 +78,7 @@ export function SettingsNeko({ settings, onChange }: SettingsPageProps) {
         </div>
         {tab === 'look' ? (
           <>
+            <NekoLookPreview mood={selected} />
             <span className="flex-1" />
             <NekoLookReset settings={settings} onChange={onChange} />
           </>

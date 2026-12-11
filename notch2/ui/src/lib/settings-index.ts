@@ -26,6 +26,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'general.meetings': { page: 'general', label: 'Avisar reuniões', keywords: 'agenda call evento calendario entrar' },
 
   'mode.layout': { page: 'mode', label: 'Modo: notch ou dock', keywords: 'barra dock taskbar dinamico fixo exibicao neko pendurado sentado faixa completo base topo modo notch' },
+  'mode.dockEdge': { page: 'mode', label: 'Dock: embaixo ou no topo', keywords: 'topo cima embaixo base barra no topo notch como barra posição posicao dock' },
   'mode.hideTaskbar': { page: 'mode', label: 'Esconder a barra do Windows', keywords: 'taskbar ocultar automaticamente barra' },
   'mode.reserve': { page: 'mode', label: 'Reservar espaço', keywords: 'maximizadas janelas dock area de trabalho barra sobreposta sobreposto sobrepor por cima overlay espaco neko completo fixo dinamico' },
   'mode.openApps': { page: 'mode', label: 'Apps abertos', keywords: 'dock janelas nao fixados barra' },

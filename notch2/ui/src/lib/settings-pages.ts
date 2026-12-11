@@ -27,6 +27,7 @@ export const SETTING_IDS = [
   'general.meetings',
   // Modo
   'mode.layout',
+  'mode.dockEdge',
   'mode.hideTaskbar',
   'mode.reserve',
   'mode.openApps',

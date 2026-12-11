@@ -1,17 +1,18 @@
 ﻿# Usa:       Get-ActiveMonitor, Select-MonitorAt, Update-NotchMonitors, Save-NotchSection e $script:monitor (monitors.ps1);
 #            $script:notchSettings (settings.ps1); $win, $script:hwnd, $script:zoomFactor, Send-ToUi (window.ps1); Notch2.Native
-# Expõe:     Move-NotchTo, Restore-NotchPlace, Send-Placement, Test-DockMode, Start-NotchDrag, Stop-NotchDrag, Reset-NotchPlace, $script:dragging, $script:place, $dragTimer
+# Expõe:     Move-NotchTo, Restore-NotchPlace, Send-Placement, Test-DockMode, Test-DockTop,Start-NotchDrag, Stop-NotchDrag, Reset-NotchPlace, $script:dragging, $script:place, $dragTimer
 # Mensagens: dragStart, dragEnd, resetPlace
 # ---------- POSIÇÃO (arrastar) ----------
 # Modo Notch: o notch pode deslizar no topo ou virar uma ilha flutuante. A janela anda junto; perto da borda da tela ela para
 # e o notch anda dentro dela (dx, em px de CSS, que a interface usa para desenhar fora do centro)
-# Modo Dock: sempre no centro da base da tela escolhida; não arrasta e não volta ao centro (mudar de tela: "Outra tela")
+# Modo Dock: sempre no centro da base (ou do topo, com dock.borda = 'topo') da tela escolhida; não arrasta e não volta ao centro (mudar de tela: "Outra tela")
 $SNAP_Y = 60         # notch solto a menos disso do topo (DIPs) gruda no topo
 $CENTER_SNAP = 24    # no topo, a menos disso do centro (DIPs) volta a ser "centralizado"
 $EDGE_MARGIN = 90    # o centro do notch fica a pelo menos isso da borda (DIPs, antes do zoom)
 $ISLAND_TOP = 30     # na ilha, o notch fica 30 px de CSS afastado da borda da janela (espaço do brilho; igual ao GLOW_MARGIN da interface)
 $PILL_H = 34         # altura do notch fechado (px de CSS); o cursor fica no meio dele ao arrastar
 $DOCK_EDGE_GAP = 6   # modo dock: folga até a borda da tela (px de CSS)
+$DOCK_TOP_GAP = 0    # modo dock no topo: folga até a borda da tela (px de CSS; a barra fica colada)
 $DOCK_PILL_H = 40    # modo dock: altura do notch fechado (px de CSS; igual ao DOCK_H da interface)
 $script:edgeGap = $ISLAND_TOP   # folga em uso agora (muda com o modo dock)
 $script:pillH = $PILL_H         # altura do notch fechado em uso agora (muda com o modo dock)
@@ -22,9 +23,12 @@ $script:placeSent = ''
 # Modo Dock (config modo = 'dock'). A interface sabe pelo placement.layout que este host manda
 function Test-DockMode { [bool]($script:notchSettings -and $script:notchSettings.modo -eq 'dock') }
 
+# Modo Dock com a barra no topo da tela (dock.borda = 'topo'); no Modo Notch nunca
+function Test-DockTop { [bool]((Test-DockMode) -and $script:notchSettings.dock -and $script:notchSettings.dock.borda -ceq 'topo') }
+
 # Folga e altura do notch conforme o modo dock (usadas por Move-NotchTo e mandadas à interface)
 function Update-DockMetrics {
-    if (Test-DockMode) { $script:edgeGap = $DOCK_EDGE_GAP; $script:pillH = $DOCK_PILL_H }
+    if (Test-DockMode) { $script:edgeGap = $(if (Test-DockTop) { $DOCK_TOP_GAP } else { $DOCK_EDGE_GAP }); $script:pillH = $DOCK_PILL_H }
     else { $script:edgeGap = $ISLAND_TOP; $script:pillH = $PILL_H }
 }
 
@@ -67,8 +71,9 @@ function Send-Placement([switch]$Force) {
     $dockMode = Test-DockMode
     $moved = (-not $dockMode) -and [bool]$script:notchSettings.posicao   # saiu do centro do topo (só no Modo Notch)
     $layout = $(if ($dockMode) { 'dock' } else { 'notch' })
-    $msg = @{ type = 'placement'; dx = [int]$script:placeDx; floating = [bool]$script:place.floating; up = [bool]$script:place.up; dragging = $script:dragging; moved = $moved; layout = $layout; edgeGap = [int]$script:edgeGap }
-    $key = "$($msg.dx)|$($msg.floating)|$($msg.up)|$($msg.dragging)|$($msg.moved)|$($msg.layout)|$($msg.edgeGap)"
+    $edge = $(if (Test-DockTop) { 'top' } else { 'bottom' })   # borda do dock; fora do Modo Dock é sempre 'bottom'
+    $msg = @{ type = 'placement'; dx = [int]$script:placeDx; floating = [bool]$script:place.floating; up = [bool]$script:place.up; dragging = $script:dragging; moved = $moved; layout = $layout; edgeGap = [int]$script:edgeGap; edge = $edge }
+    $key = "$($msg.dx)|$($msg.floating)|$($msg.up)|$($msg.dragging)|$($msg.moved)|$($msg.layout)|$($msg.edgeGap)|$($msg.edge)"
     if ($Force -or $key -ne $script:placeSent) { $script:placeSent = $key; Send-ToUi $msg }
 }
 
@@ -77,7 +82,8 @@ function Restore-NotchPlace {
     Update-NotchMonitors
     $m = $script:monitor
     $p = $script:notchSettings.posicao
-    if (Test-DockMode) { Move-NotchTo ($m.left + $m.width / 2) $m.bottom $true }
+    if (Test-DockTop) { Move-NotchTo ($m.left + $m.width / 2) $m.top $false }
+    elseif (Test-DockMode) { Move-NotchTo ($m.left + $m.width / 2) $m.bottom $true }
     elseif ($p) { Move-NotchTo ($m.left + $p.x * $m.width) ($m.top + $p.y * ($m.bottom - $m.top)) $p.flutuante }
     else { Move-NotchTo ($m.left + $m.width / 2) $m.top $false }
 }

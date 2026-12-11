@@ -240,7 +240,7 @@ namespace Notch2.Dock {
     }
 
     /// <summary>
-    /// Reserva uma faixa na borda de baixo do monitor (AppBar): as janelas maximizadas passam a parar acima dela.
+    /// Reserva uma faixa na borda de baixo (ou do topo) do monitor (AppBar): as janelas maximizadas passam a parar acima (ou abaixo) dela.
     /// A janela do AppBar tem 1 px, é transparente ao mouse e não pega foco.
     /// Usar só na thread da janela do host (as mensagens chegam pelo laço dela).
     /// </summary>
@@ -254,7 +254,7 @@ namespace Notch2.Dock {
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string name);
 
         const uint ABM_NEW = 0, ABM_REMOVE = 1, ABM_QUERYPOS = 2, ABM_SETPOS = 3;
-        const uint ABE_BOTTOM = 3;
+        const uint ABE_TOP = 1, ABE_BOTTOM = 3;
         const int ABN_POSCHANGED = 1;
         const string CLASS_NAME = "Notch2DockAppBar";
         const int EX_STYLE = 0x8 | 0x20 | 0x80 | 0x08000000 | 0x80000;   // TOPMOST | TRANSPARENT | TOOLWINDOW | NOACTIVATE | LAYERED
@@ -292,7 +292,16 @@ namespace Notch2.Dock {
         /// Devolve [left, top, right, bottom]. Pura (testável).
         /// </summary>
         public static int[] Rect(int l, int t, int r, int b, int h) {
+            return Rect(l, t, r, b, h, false);
+        }
+
+        /// <summary>
+        /// Faixa de altura h na base (top = false) ou no topo (top = true) do retângulo (l, t, r, b), com h entre 1 e a altura do retângulo.
+        /// Devolve [left, top, right, bottom]. Pura (testável).
+        /// </summary>
+        public static int[] Rect(int l, int t, int r, int b, int h, bool top) {
             h = Math.Max(1, Math.Min(h, b - t));
+            if (top) return new int[] { l, t, r, t + h };
             return new int[] { l, b - h, r, b };
         }
 
@@ -313,6 +322,11 @@ namespace Notch2.Dock {
 
         /// <summary>Reserva (ou reaplica) h pixels na base do monitor (l, t, r, b em pixels do processo). false se o Windows recusou</summary>
         public bool Apply(int l, int t, int r, int b, int h) {
+            return Apply(l, t, r, b, h, false);
+        }
+
+        /// <summary>Reserva (ou reaplica) h pixels na base (top = false) ou no topo (top = true) do monitor. false se o Windows recusou</summary>
+        public bool Apply(int l, int t, int r, int b, int h, bool top) {
             if (hwnd == IntPtr.Zero || !IsWindowAlive()) {
                 hwnd = Wnd.Create(CLASS_NAME, EX_STYLE);
                 if (hwnd == IntPtr.Zero) return false;
@@ -326,12 +340,13 @@ namespace Notch2.Dock {
                 if (SHAppBarMessage(ABM_NEW, ref nd) == IntPtr.Zero) return false;
                 registered = true;
             }
-            int[] want = Rect(l, t, r, b, h);
+            int[] want = Rect(l, t, r, b, h, top);
             var d = Data(hwnd);
-            d.uEdge = ABE_BOTTOM;
+            d.uEdge = top ? ABE_TOP : ABE_BOTTOM;
             d.rc.Left = want[0]; d.rc.Top = want[1]; d.rc.Right = want[2]; d.rc.Bottom = want[3];
             SHAppBarMessage(ABM_QUERYPOS, ref d);               // o Windows ajusta se outra barra ocupa a borda
-            d.rc.Top = d.rc.Bottom - (want[3] - want[1]);       // mantém a altura pedida
+            if (top) d.rc.Bottom = d.rc.Top + (want[3] - want[1]);   // mantém a altura pedida (no topo o Windows mexe na borda de cima)
+            else d.rc.Top = d.rc.Bottom - (want[3] - want[1]);
             SHAppBarMessage(ABM_SETPOS, ref d);                 // aqui a área útil dos outros apps encolhe
             current = new int[] { d.rc.Left, d.rc.Top, d.rc.Right, d.rc.Bottom };
             SetWindowPos(hwnd, HWND_TOPMOST, d.rc.Left, d.rc.Top, 1, 1, SWP_NOACTIVATE | SWP_SHOWWINDOW);

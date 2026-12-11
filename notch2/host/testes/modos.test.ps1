@@ -52,7 +52,7 @@ function Send-ToUi($obj) { $script:sent.Add($obj) }
 foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'monitors.ps1') @('ConvertTo-ScreenPlace', 'Add-NotchScreens'))) { . $fnBlock }
 foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'taskbar.ps1') @('Sync-TaskbarHidden'))) { . $fnBlock }
 foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'maintenance.ps1') @('Sync-Watchdog'))) { . $fnBlock }
-foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'dock.ps1') @('Get-DockReservePx'))) { . $fnBlock }
+foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'dock.ps1') @('Get-DockReservePx', 'Get-DockReserveEdge'))) { . $fnBlock }
 $DOCK_RESERVE_EXTRA = 4
 
 # Telas: uma principal de 1600x1000 (DIPs)
@@ -129,8 +129,9 @@ foreach ($c in $cases) {
     Check "migração: $($c.name)" @($s.modo, "$($s.variante.notch),$($s.variante.dock)", "$($hide.notch),$($hide.dock)", [bool]$s.posicao, @($s.telas.Keys).Count) @($c.modo, $c.variante, $c.hide, $c.posicao, $c.telas)
 }
 $s = Read-Case $cases[0].json
-Check 'migração: dock limpo sem apps nem onde' (@($s.dock.Keys) -join ' ') 'abertos reservar reservarNeko status data miniaturas notificacoes esconderBarra'
+Check 'migração: dock limpo sem apps nem onde' (@($s.dock.Keys) -join ' ') 'abertos reservar reservarNeko status data miniaturas notificacoes esconderBarra borda'
 Check 'migração: seção limpa sem exibicao' ($s.Contains('exibicao')) $false
+Check 'migração: dock sem borda = base' $s.dock.borda 'base'
 
 # ---------- 2. Ida e volta pt <-> interface ----------
 function Send-AndSave($s) {
@@ -145,7 +146,7 @@ function Send-AndSave($s) {
 $s = Read-Case $cases[0].json
 $ui = Send-AndSave $s
 Check 'interface: layout, variant e hideTaskbar por modo' @($ui.layout, $ui.variant.notch, $ui.variant.dock, $ui.hideTaskbar.notch, $ui.hideTaskbar.dock) @('dock', 'strip', 'full', $false, $true)
-Check 'interface: dock sem apps, where nem esconderBarra' (@($ui.dock.PSObject.Properties.Name | Sort-Object) -join ' ') 'date notifications openApps reserve reserveNeko status thumbnails'
+Check 'interface: dock sem apps, where nem esconderBarra' (@($ui.dock.PSObject.Properties.Name | Sort-Object) -join ' ') 'date edge notifications openApps reserve reserveNeko status thumbnails'
 Check 'interface: reserveNeko desligado na config antiga' $ui.dock.reserveNeko $false
 Check 'interface: sem display' ([bool]$ui.PSObject.Properties['display']) $false
 $saved = $script:savedSection
@@ -191,6 +192,22 @@ Check 'notificações: relidas desligadas e voltam para a interface' @($again.do
 $script:notchSettings = Read-Case '{}'
 Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"notifications":"sim"}}')
 Check 'notificações com lixo ("sim"): padrão (ligadas)' @($script:notchSettings.dock.notificacoes, $script:savedSection.dock.notificacoes) @($true, $true)
+# Posição do dock (dock.borda): base (padrão) ou topo; ida e volta pela interface (dock.edge); qualquer outra coisa vira base
+foreach ($b in @(@('topo', 'topo'), @('base', 'base'), @('"TOPO"', 'base'), @('5', 'base'), @('null', 'base'), @('"top"', 'base'))) {
+    Check "borda $($b[0]) na config" (Read-Case ('{"modo":"dock","dock":{"borda":' + $(if ($b[0] -in 'topo', 'base') { '"' + $b[0] + '"' } else { $b[0] }) + '}}')).dock.borda $b[1]
+}
+Check 'borda: ausente na config = base' (Read-Case '{"modo":"dock","dock":{"abertos":true}}').dock.borda 'base'
+Check 'borda: vai para a interface como edge (top | bottom)' @((ConvertTo-UiDock ([ordered]@{ borda = 'topo' })).edge, (ConvertTo-UiDock ([ordered]@{ borda = 'base' })).edge, (ConvertTo-UiDock $null).edge) @('top', 'bottom', 'bottom')
+$script:notchSettings = Read-Case '{}'
+Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"openApps":true,"reserve":true,"edge":"top"}}')
+Check 'borda: edge top da interface grava dock.borda = topo' @($script:notchSettings.dock.borda, $script:savedSection.dock.borda) @('topo', 'topo')
+$again = Read-Case (ConvertTo-Json $script:savedSection -Depth 8)
+Check 'borda: relida e volta para a interface como top' @($again.dock.borda, (ConvertTo-UiDock $again.dock).edge) @('topo', 'top')
+$script:notchSettings = Read-Case '{}'
+Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"edge":"left"}}')
+Check 'borda: edge inválido ("left") grava base' @($script:notchSettings.dock.borda, $script:savedSection.dock.borda) @('base', 'base')
+Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"edge":"TOP"}}')
+Check 'borda: edge "TOP" (maiúsculas) grava base' $script:notchSettings.dock.borda 'base'
 # Cada valor de variante da interface vira o de pt
 foreach ($pair in @(@('neko', 'neko', 'neko', 'neko'), @('strip', 'full', 'faixa', 'completo'))) {
     $v = ConvertFrom-UiVariants (From-Json ('{"variant":{"notch":"' + $pair[0] + '","dock":"' + $pair[1] + '"}}'))
@@ -240,6 +257,30 @@ Restore-NotchPlace
 Check 'Dock: Restore-NotchPlace vai para o centro da base' (@(Take-Calls | Where-Object { $_ -like 'Move-*' })) @('Move-NotchTo 800 1000 True')
 $pl = @($script:sent | Where-Object { $_.type -eq 'placement' })[-1]
 Check 'Dock: placement com layout dock, moved false, edgeGap 6, sem bar' @($pl.layout, $pl.moved, $pl.edgeGap, $pl.ContainsKey('bar')) @('dock', $false, 6, $false)
+Check 'Dock na base: placement com edge bottom' $pl.edge 'bottom'
+# Dock no topo: centro do topo, sem flutuar, colado na borda (edgeGap 0) e edge top
+$script:notchSettings = Read-Case '{"modo":"dock","variante":{"dock":"completo"},"dock":{"esconderBarra":true,"reservar":true,"borda":"topo"}}'
+Check 'Dock no topo: Test-DockTop' @((Test-DockTop), (Test-DockMode)) @($true, $true)
+[void](Take-Calls); $script:sent.Clear(); $script:placeSent = ''
+Restore-NotchPlace
+Check 'Dock no topo: Restore-NotchPlace vai para o centro do topo, sem flutuar' (@(Take-Calls | Where-Object { $_ -like 'Move-*' })) @('Move-NotchTo 800 0 False')
+$pl = @($script:sent | Where-Object { $_.type -eq 'placement' })[-1]
+Check 'Dock no topo: placement com edge top, layout dock, floating false, up false, edgeGap 0' @($pl.edge, $pl.layout, $pl.floating, $pl.up, $pl.edgeGap) @('top', 'dock', $false, $false, 0)
+# Mudar só a borda manda placement de novo (a assinatura leva o edge)
+$script:notchSettings.dock.borda = 'base'
+$script:sent.Clear()
+Send-Placement
+Check 'Send-Placement: trocar a borda reenvia o placement (edge bottom)' @((@($script:sent | Where-Object { $_.type -eq 'placement' })).Count, $script:sent[$script:sent.Count - 1].edge) @(1, 'bottom')
+Send-Placement
+Check 'Send-Placement: nada mudou, nada reenviado' (@($script:sent | Where-Object { $_.type -eq 'placement' })).Count 1
+# Modo Notch com dock.borda = topo guardado: nunca é topo (edge bottom)
+$script:notchSettings = Read-Case '{"modo":"notch","dock":{"borda":"topo"}}'
+Check 'Modo Notch ignora dock.borda' @((Test-DockTop), (Test-DockMode)) @($false, $false)
+$script:sent.Clear(); $script:placeSent = ''
+Send-Placement
+Check 'Modo Notch: placement com edge bottom' $script:sent[$script:sent.Count - 1].edge 'bottom'
+$script:notchSettings = Read-Case $cases[0].json
+[void](Take-Calls)
 $script:dragging = $false
 Start-NotchDrag
 Check 'Dock: Start-NotchDrag não arrasta' @($script:dragging, @(Take-Calls | Where-Object { $_ -like 'dragTimer*' }).Count) @($false, 0)
@@ -271,6 +312,29 @@ foreach ($r in $res) {
 }
 Check 'reserva: segue o zoom (G = 1,15)' (Get-DockReservePx (Read-Case $cases[0].json) $true 1.15 1.5) 87
 Check 'reserva: Dock · Neko segue o zoom (G = 1,15)' (Get-DockReservePx (Read-Case '{"modo":"dock","variante":{"dock":"neko"},"dock":{"reservarNeko":true}}') $true 1.15 1.5) 87
+# No topo a barra fica colada na borda: (40 + 0 + 4) x zoom x escala
+$top = Read-Case '{"modo":"dock","variante":{"dock":"completo"},"dock":{"esconderBarra":true,"reservar":true,"borda":"topo"}}'
+Check 'reserva no topo: M (1,0 x 1,5) = 66 px' (Get-DockReservePx $top $true 1.0 1.5) 66
+Check 'reserva no topo: G (1,15 x 1,5) = 76 px' (Get-DockReservePx $top $true 1.15 1.5) 76
+Check 'reserva na base continua 75 px (M)' (Get-DockReservePx (Read-Case $cases[0].json) $true 1.0 1.5) 75
+Check 'reserva no topo: Dock · Neko com reservarNeko = 66 px' (Get-DockReservePx (Read-Case '{"modo":"dock","variante":{"dock":"neko"},"dock":{"reservarNeko":true,"borda":"topo"}}') $true 1.0 1.5) 66
+Check 'reserva no topo: reservar desligado = 0' (Get-DockReservePx (Read-Case '{"modo":"dock","dock":{"reservar":false,"borda":"topo"}}') $true 1.0 1.5) 0
+Check 'reserva no topo: Modo Notch nunca reserva' (Get-DockReservePx $top $false 1.0 1.5) 0
+Check 'Get-DockReserveEdge: topo, base, lixo, ausente, sem config' @((Get-DockReserveEdge $top), (Get-DockReserveEdge (Read-Case $cases[0].json)), (Get-DockReserveEdge (Read-Case '{"dock":{"borda":"TOPO"}}')), (Get-DockReserveEdge (Read-Case '{}')), (Get-DockReserveEdge $null)) @('top', 'bottom', 'bottom', 'bottom', 'bottom')
+
+# ---------- 5b. Faixa do AppBar (dock.cs, função pura Rect; nada de ABM_* de verdade) ----------
+# O dock.cs carrega depois dos tipos do host (native.cs e apps.cs), como no notch2.ps1; só a função pura é chamada
+try {
+    Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Drawing
+    if (-not ('Notch2.Native' -as [type])) { Add-Type -Namespace Notch2 -Name Native -MemberDefinition ([IO.File]::ReadAllText((Join-Path $HOST_DIR 'native.cs'))) }
+    if (-not ('Notch2.Apps.Windows' -as [type])) { Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $HOST_DIR 'apps.cs'))) }
+    if (-not ('Notch2.Dock.AppBar' -as [type])) { Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $HOST_DIR 'dock.cs'))) }
+    Check 'AppBar.Rect no topo: 0, 0, 2560, 66' ([Notch2.Dock.AppBar]::Rect(0, 0, 2560, 1600, 66, $true)) @(0, 0, 2560, 66)
+    Check 'AppBar.Rect na base: 0, 1534, 2560, 1600' ([Notch2.Dock.AppBar]::Rect(0, 0, 2560, 1600, 66, $false)) @(0, 1534, 2560, 1600)
+    Check 'AppBar.Rect antigo (5 argumentos) = base' ([Notch2.Dock.AppBar]::Rect(0, 0, 2560, 1600, 75)) @(0, 1525, 2560, 1600)
+    Check 'AppBar.Rect: monitor com origem deslocada (topo)' ([Notch2.Dock.AppBar]::Rect(2560, 100, 4480, 1180, 40, $true)) @(2560, 100, 4480, 140)
+    Check 'AppBar.Rect: altura fora dos limites (0 e maior que a tela)' @(([Notch2.Dock.AppBar]::Rect(0, 0, 100, 50, 0, $true))[3], ([Notch2.Dock.AppBar]::Rect(0, 0, 100, 50, 999, $true))[3], ([Notch2.Dock.AppBar]::Rect(0, 0, 100, 50, 999, $false))[1]) @(1, 50, 0)
+} catch { Write-Host "FALHA AppBar.Rect: $_"; $script:failures++ }
 
 # ---------- 6. Vigia: Test-BarraEscondida lê a escolha do modo atual ----------
 $vigiaPath = Join-Path $REPO_DIR 'scripts\vigia.ps1'

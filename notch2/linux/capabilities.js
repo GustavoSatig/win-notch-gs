@@ -23,6 +23,7 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false }) {
       claudeDesktop: false,
       taskbar: false,
       appBar: true,
+      dockTop: false, // dock no topo da tela: só no Windows por enquanto (no topo ficaria a polybar do i3); chave ausente valeria "sim"
       dockThumbs: false, // miniaturas ao vivo das janelas na prévia do dock: só no Windows (DWM); no Linux a prévia é em lista
       dockBadges: false, // selo de notificações pendentes por app: só no Windows (banco da Central de Notificações); no Linux o selo vem só do número no título
       startup: false,

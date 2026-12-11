@@ -49,7 +49,8 @@ foreach ($fn in 'Start-ClaudeWatchers', 'Stop-ClaudeWatchers') { Set-Item -Path 
 $allFalse = @{}
 foreach ($k in $CAPABILITY_DETECTORS.Keys) { $allFalse[$k] = { $false } }
 $caps = Get-HostCapabilities -Detectors $allFalse
-Check 'capacidades: as 21 chaves existem' $caps.Count 21
+Check 'capacidades: as 22 chaves existem' $caps.Count 22
+Check 'capacidades: dockTop tem detector' $caps.Contains('dockTop') $true
 Check 'capacidades: winKey e tray têm detector' (@($caps.Keys | Where-Object { $_ -in 'winKey', 'tray' }).Count) 2
 Check 'capacidades: todas falsas com detectores falsos' (@($caps.Values | Where-Object { $_ }).Count) 0
 $mixed = $allFalse.Clone(); $mixed.avell = { $true }; $mixed.docker = { throw 'detector quebrado' }
@@ -68,10 +69,18 @@ Check 'capacidades reais: avell falso sem $HAS_AVELL' $real.avell $false
 Check 'capacidades reais: dockThumbs sem o tipo compilado = falso' $real.dockThumbs $false
 $mixed3 = $allFalse.Clone(); $mixed3.dockThumbs = { $true }
 Check 'capacidades: dockThumbs verdadeiro com detector falso' (Get-HostCapabilities -Detectors $mixed3).dockThumbs $true
+# dockTop (dock no topo): sem os tipos do dock compilados = falso; com detector falso = verdadeiro
+Check 'capacidades reais: dockTop sem os tipos do dock = falso' (Get-OneCapability 'dockTop') $false
+$mixedTop = $allFalse.Clone(); $mixedTop.dockTop = { $true }
+Check 'capacidades: dockTop verdadeiro com detector falso (e só ele)' @((Get-HostCapabilities -Detectors $mixedTop).dockTop, (Get-HostCapabilities -Detectors $mixedTop).appBar) @($true, $false)
 # O detector de verdade, com dock-thumbs.cs compilado (só os tipos novos; nenhuma janela): vale o que o DWM diz da composição
 $script:capsCache = @{}
 Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $HOST_DIR 'dock-thumbs.cs')))
 Check 'capacidades reais: dockThumbs com o tipo compilado acompanha a composição do DWM' (Get-OneCapability 'dockThumbs') ([Notch2.DockThumbs.Live]::CompositionOn())
+# dockTop de verdade, com dock.cs compilado (só os tipos; nenhuma janela nem barra é criada)
+$script:capsCache = @{}
+Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $HOST_DIR 'dock.cs')))
+Check 'capacidades reais: dockTop, dock e appBar verdadeiros com dock.cs compilado' @((Get-OneCapability 'dockTop'), (Get-OneCapability 'dock'), (Get-OneCapability 'appBar')) @($true, $true, $true)
 # dockBadges (selo de notificações): sem o tipo compilado = falso (e nem chega a abrir o banco); com detector falso = verdadeiro
 $script:capsCache = @{}
 Check 'capacidades reais: dockBadges sem o tipo compilado = falso' (Get-OneCapability 'dockBadges') $false

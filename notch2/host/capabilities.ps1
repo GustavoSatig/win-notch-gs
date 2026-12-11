@@ -65,6 +65,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     taskbar       = { [bool]('Notch2.Taskbar.Bars' -as [type]) }
     dock          = { [bool]('Notch2.Dock.Identity' -as [type]) }
     appBar        = { [bool]('Notch2.Dock.AppBar' -as [type]) }
+    dockTop       = { [bool]('Notch2.Dock.Identity' -as [type]) -and [bool]('Notch2.Dock.AppBar' -as [type]) }   # dock no topo da tela: precisa do dock e da reserva (AppBar)
     dockThumbs    = { [bool]('Notch2.DockThumbs.Live' -as [type]) -and [Notch2.DockThumbs.Live]::CompositionOn() }   # miniaturas ao vivo das janelas na prévia do dock (DWM)
     dockBadges    = { Test-NotificationsAvailable }   # selo de notificações por app: tipo carregado, banco existe e o esquema confere (lê 2 tabelas, ~2 ms)
     startup       = { [bool]('Notch2.Background.Startup' -as [type]) }

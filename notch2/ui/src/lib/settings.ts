@@ -87,6 +87,8 @@ export interface DockSettings {
   thumbnails: boolean
   /** número de notificações pendentes de cada app no selo do ícone (só com a capacidade dockBadges; só o número, nunca o texto) */
   notifications: boolean
+  /** borda da tela onde o dock fica: base (padrão) ou topo (só com a capacidade dockTop); o host reserva o espaço nessa borda */
+  edge: DockEdge
 }
 
 /** Tecla Win no notch: o host captura a tecla sozinha e abre partes do notch no lugar do Windows */
@@ -143,7 +145,7 @@ export interface NotchSettings {
   sound: boolean
   /** duração do timer de foco */
   focusMinutes: FocusMinutes
-  /** esconde a barra do Windows enquanto o notch está aberto (fechou o notch, ela volta); cada modo lembra a sua escolha */
+  /** esconde a barra do Windows enquanto o notch está ligado (volta ao usar Fechar notch); cada modo lembra a sua escolha */
   hideTaskbar: PerLayout<boolean>
   /** pergunta do app Claude Desktop respondida no notch: clica na opção dentro do app (senão só abre o app) */
   desktopClick: boolean
@@ -181,7 +183,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   autoQueue: true,
   usageAlerts: { on: true, levels: [50, 75, 90, 95] },
   neko: DEFAULT_NEKO,
-  dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true },
+  dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, edge: 'bottom' },
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true, printer: true },
   style: DEFAULT_STYLE,
@@ -235,6 +237,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     date: raw.dock?.date ?? d.dock.date,
     thumbnails: typeof raw.dock?.thumbnails === 'boolean' ? raw.dock.thumbnails : d.dock.thumbnails,
     notifications: typeof raw.dock?.notifications === 'boolean' ? raw.dock.notifications : d.dock.notifications,
+    edge: raw.dock?.edge === 'top' ? 'top' : 'bottom',
   }
   // Variante: sem ela, o display antigo (dynamic = Neko nos dois modos)
   const legacyNeko = raw.display === 'dynamic'

@@ -142,6 +142,7 @@ function ConvertTo-UiNeko($neko) {
 # dock.esconderBarra = barra do Windows no Modo Dock (a interface recebe em hideTaskbar.dock, não dentro de dock)
 # Config (pt) <-> interface (en). Valor inválido ou chave que falta = padrão; chave desconhecida é descartada
 
+# dock.borda = onde o dock fica na tela: 'base' (padrão) ou 'topo' (a interface recebe em dock.edge: 'bottom' | 'top'; capacidade dockTop)
 # dock.reservar = reserva de espaço no Dock · Completo; dock.reservarNeko = no Dock · Neko (padrão desligado: o dock fica por cima dos apps)
 # dock.miniaturas = miniaturas ao vivo das janelas na prévia do dock (padrão ligado; só na memória, nada vai para disco; capacidade dockThumbs)
 # dock.notificacoes = número de notificações pendentes de cada app no selo do ícone (padrão ligado; só o número, lido do banco da Central; capacidade dockBadges)
@@ -169,20 +170,26 @@ function ConvertTo-UiOpenPanel($value) {
     'hover'
 }
 
-# Config (pt) -> dock limpo: { abertos; reservar; reservarNeko; status; data; miniaturas; notificacoes; esconderBarra } (esconderBarra = barra do Windows no Modo Dock)
+# Config (pt) -> dock limpo: { abertos; reservar; reservarNeko; status; data; miniaturas; notificacoes; esconderBarra; borda }
+# esconderBarra = barra do Windows no Modo Dock; borda = 'base' (padrão) | 'topo' (só minúsculas; qualquer outra coisa = 'base')
 function ConvertTo-DockSettings($raw) {
     $dock = [ordered]@{}
     foreach ($k in $DOCK_FLAGS) { $dock[$k] = ConvertTo-ExtraBool (Get-ExtraProp $raw $k) $DOCK_DEFAULTS[$k] }
     $dock['esconderBarra'] = ConvertTo-ExtraBool (Get-ExtraProp $raw 'esconderBarra') $DOCK_DEFAULTS.esconderBarra
+    $edgeRaw = Get-ExtraProp $raw 'borda'
+    $dock['borda'] = $(if ($edgeRaw -is [string] -and $edgeRaw -ceq 'topo') { 'topo' } else { 'base' })
     $dock
 }
 
-# UI (en: dock = { openApps; reserve; reserveNeko; status; date; thumbnails; notifications }, hideTaskbar.dock) -> dock (pt) validado; recebe a mensagem inteira
+# UI (en: dock = { openApps; reserve; reserveNeko; status; date; thumbnails; notifications; edge }, hideTaskbar.dock) -> dock (pt) validado; recebe a mensagem inteira
+# edge: 'bottom' | 'top' (qualquer outra coisa = base)
 function ConvertFrom-UiDock($msg) {
     $ui = Get-ExtraProp $msg 'dock'
     $asPt = [ordered]@{}
     foreach ($k in $DOCK_FLAGS) { $asPt[$k] = Get-ExtraProp $ui $DOCK_FLAG_UI[$k] }
     $asPt['esconderBarra'] = Get-ExtraProp (Get-ExtraProp $msg 'hideTaskbar') 'dock'
+    $uiEdge = Get-ExtraProp $ui 'edge'
+    $asPt['borda'] = $(if ($uiEdge -is [string] -and $uiEdge -ceq 'top') { 'topo' } else { 'base' })
     ConvertTo-DockSettings $asPt
 }
 
@@ -191,6 +198,7 @@ function ConvertTo-UiDock($dock) {
     $clean = ConvertTo-DockSettings $dock
     $ui = @{}
     foreach ($k in $DOCK_FLAGS) { $ui[$DOCK_FLAG_UI[$k]] = $clean[$k] }
+    $ui['edge'] = $(if ($clean['borda'] -ceq 'topo') { 'top' } else { 'bottom' })
     $ui
 }
 

@@ -10,6 +10,7 @@ export type Capability =
   | 'taskbar'
   | 'dock'
   | 'appBar'
+  | 'dockTop'
   | 'dockThumbs'
   | 'dockBadges'
   | 'startup'

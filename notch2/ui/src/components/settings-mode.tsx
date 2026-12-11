@@ -23,16 +23,17 @@ const CHOICES: (ModeChoice & { label: string; detail: string })[] = [
 
 const isSelected = (settings: NotchSettings, c: ModeChoice) => settings.layout === c.layout && settings.variant[c.layout] === c.variant
 
-// Mini-desenho da tela (44×28): Neko (ponto) ou faixa/dock (barra), no topo (Notch) ou na base (Dock).
-// reserved: faixa na base da tela desenhada (a variante reserva espaço), atrás do ponto ou da barra
-function ModeSketch({ layout, variant, on, reserved }: { layout: Layout; variant: NotchVariant | DockVariant; on: boolean; reserved: boolean }) {
+// Mini-desenho da tela (44×28): Neko (ponto) ou faixa/dock (barra), no topo (Notch ou Dock no topo) ou na base (Dock).
+// reserved: faixa na borda da tela desenhada (a variante reserva espaço), atrás do ponto ou da barra
+function ModeSketch({ layout, variant, on, reserved, top = false }: { layout: Layout; variant: NotchVariant | DockVariant; on: boolean; reserved: boolean; top?: boolean }) {
   const bar = variant !== 'neko'
+  const atTop = layout === 'notch' || top
   const color = on ? 'bg-emerald-300' : 'bg-white/55'
-  const place = layout === 'notch' ? 'top-0 rounded-b-[3px]' : 'bottom-[2px] rounded-[3px]'
+  const place = atTop ? 'top-0 rounded-b-[3px]' : 'bottom-[2px] rounded-[3px]'
   const size = bar ? (layout === 'notch' ? 'h-[4px] w-[22px]' : 'h-[5px] w-[30px]') : 'h-[5px] w-[6px]'
   return (
     <span className="relative block h-[28px] w-[44px] shrink-0 overflow-hidden rounded-[5px] bg-white/[0.06] ring-1 ring-white/25">
-      {reserved && <span data-reserved="true" className="absolute inset-x-0 bottom-0 h-[8px] bg-white/[0.12]" />}
+      {reserved && <span data-reserved="true" className={`absolute inset-x-0 h-[8px] bg-white/[0.12] ${top ? 'top-0' : 'bottom-0'}`} />}
       <span className={`absolute left-1/2 -translate-x-1/2 ${place} ${size} ${color}`} />
     </span>
   )
@@ -44,6 +45,7 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
   const canTaskbar = useCan('taskbar')
   const canDock = useCan('dock')
   const canAppBar = useCan('appBar')
+  const canDockTop = useCan('dockTop')
   const canThumbs = useCan('dockThumbs')
   const canBadges = useCan('dockBadges')
   const [sheetOpen, setSheetOpen] = useState(false) // folha "Notificações por app" (dock-notif-sheet.tsx)
@@ -52,6 +54,9 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
   const pick = (c: ModeChoice) => onChange({ ...settings, layout: c.layout, variant: { ...settings.variant, [c.layout]: c.variant } })
   const current = CHOICES.find((c) => isSelected(settings, c)) ?? CHOICES[1]
   const reserveKey = dockReserveKey(settings.variant.dock) // "Reservar espaço" vale para a variante do Dock em uso
+  const dockAtTop = canDockTop && dock.edge === 'top' // desenha o Dock no topo nos quadros
+  // A explicação do Dock acompanha a posição escolhida
+  const currentDetail = current.layout === 'dock' && dockAtTop ? current.detail.replace('sentado na base', 'pendurado no topo').replace('na base', 'no topo') : current.detail
 
   const hideOption = canTaskbar && (
     <DescribedOption
@@ -59,8 +64,8 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
       label="Esconder a barra do Windows"
       detail={
         layout === 'notch'
-          ? 'Com o notch aberto a barra some e o espaço volta para os apps; ao fechar o notch, ela volta. Sem ela: apps abertos e bandeja no painel › Apps; rede, som e bateria na aba Note.'
-          : 'Some com o notch aberto e volta ao fechar.'
+          ? 'Some enquanto o notch está ligado (com ele fechado também) e volta quando você usa Fechar notch. Sem ela: apps e bandeja no painel › Apps; rede, som e bateria na aba Note.'
+          : 'Só volta ao usar Fechar notch.'
       }
       settingId="mode.hideTaskbar"
       on={hidden}
@@ -92,14 +97,39 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
                   variant={c.variant}
                   on={on}
                   reserved={c.layout === 'dock' && canAppBar && dock[dockReserveKey(c.variant)]}
+                  top={c.layout === 'dock' && dockAtTop}
                 />
                 <span className={`text-[11.5px] font-semibold ${on ? 'text-white' : 'text-white/60'}`}>{c.label}</span>
               </button>
             )
           })}
         </div>
+        {/* No Modo Notch a explicação do quadro é longa e a coluna não comporta a linha; lá a dica da direita manda escolher um Dock */}
+        {layout === 'dock' && canDock && canDockTop && (
+          <div data-setting="mode.dockEdge" className="flex items-center gap-1.5 px-1.5">
+            <span className="text-[11.5px] font-semibold text-white/70">Dock</span>
+            {(
+              [
+                ['bottom', 'Embaixo'],
+                ['top', 'No topo'],
+              ] as const
+            ).map(([edge, label]) => (
+              <button
+                key={edge}
+                type="button"
+                aria-pressed={dock.edge === edge}
+                onClick={() => setDock({ edge })}
+                className={`flex-1 rounded-lg py-1 text-[11.5px] font-semibold transition focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none ${
+                  dock.edge === edge ? 'bg-white/[0.14] text-white ring-1 ring-emerald-400/70' : 'bg-white/[0.04] text-white/60 hover:bg-white/[0.08]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         <p className="px-1.5 text-[11px] leading-snug text-white/50">
-          {current.detail} A tela muda de lugar na hora.
+          {currentDetail} A tela muda de lugar na hora.
         </p>
       </section>
 
@@ -108,6 +138,9 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
           {hideOption}
           <p className="px-1.5 text-[11px] leading-snug text-white/50">Arraste o notch para mudar de lugar. Botão direito › Voltar pro centro.</p>
           {canDock && <p className="px-1.5 text-[11px] leading-snug text-white/40">No Modo Dock aparecem aqui: apps abertos, reservar espaço, ícones de status e data.</p>}
+          {canDock && canDockTop && (
+            <p className="px-1.5 text-[11px] leading-snug text-white/40">Quer apps, bandeja e hora sempre no topo? Escolha um Dock e a posição No topo.</p>
+          )}
         </section>
       ) : (
         <section className="card flex min-h-0 min-w-0 flex-col justify-between py-2.5">
@@ -118,8 +151,8 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
               label="Reservar espaço"
               detail={
                 reserveKey === 'reserveNeko'
-                  ? 'Mesmo com o Neko, janelas param acima.'
-                  : 'Janelas maximizadas param acima do dock.'
+                  ? `Mesmo com o Neko, janelas param ${dockAtTop ? 'abaixo' : 'acima'}.`
+                  : `Janelas maximizadas param ${dockAtTop ? 'abaixo' : 'acima'} do dock.`
               }
               settingId="mode.reserve"
               on={dock[reserveKey]}

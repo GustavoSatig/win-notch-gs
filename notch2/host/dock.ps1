@@ -1,6 +1,6 @@
 ﻿# ---------- DOCK ----------
 # O notch fechado como barra de tarefas: apps fixados e abertos (janelas do mesmo app agrupadas), status do sistema
-# e reserva de espaço na base da tela (as janelas maximizadas passam a parar acima do dock).
+# e reserva de espaço na base (ou no topo, com dock.borda = 'topo') da tela: as janelas maximizadas passam a parar longe do dock.
 # - Janelas: o shell avisa quando uma janela abre, fecha, ganha foco, muda de título ou pisca (dock.cs, ShellEvents);
 #   o aviso espera 250 ms para juntar rajadas e só então lê a lista. Sem consulta periódica. Aviso que não muda nada
 #   (título igual, janela que já está piscando, piscar causado pelo próprio notch) nem chega a ler a lista.
@@ -14,7 +14,7 @@
 # - Reserva (AppBar): no Modo Dock, com "Reservar espaço" da variante em uso (Completo e Neko lembram cada um); com a barra do Windows visível, fica acima dela.
 # Mensagens da interface: dockWatch | dockClick | dockLaunch | dockWindow | dockPin
 # Mensagens para a interface: dock (apps, foreground) | dockStatus (rede, volume, bateria) | dockAttention (window, on)
-# Usa: $DATA, $win, $DOCK_EDGE_GAP, $DOCK_PILL_H, Send-ToUi, Write-NotchLog, Set-KeyboardMode, Test-DockMode, Restore-NotchPlace, $script:taskbarOn (taskbar.ps1),
+# Usa: $DATA, $win, $DOCK_EDGE_GAP, $DOCK_TOP_GAP, $DOCK_PILL_H, Send-ToUi, Write-NotchLog, Set-KeyboardMode, Test-DockMode, Restore-NotchPlace, $script:taskbarOn (taskbar.ps1),
 #      $script:notchSettings, $script:monitor, $script:zoomFactor, e do bloco APPS: $script:startApps, $script:startAppIds, $script:startAppsAt, $APPS_FILE,
 #      Update-StartApps, Get-PinnedApps, Get-AppIconKey, Get-ExeName, Invoke-AppsAction, Get-NetLinks, [Notch2.Native], [Notch2.Audio], [Notch2.Sys]
 if ($script:csBundled -notcontains 'dock.cs') { try { Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'dock.cs'))) } catch { Write-NotchLog "Dock (compilar): $_" } }
@@ -46,7 +46,7 @@ $script:dockTargetsReady = $false # já leu os alvos pelo menos uma vez
 $script:dockStartTried = [datetime]::MinValue
 $script:dockStatusSig  = ''
 $script:dockBar        = $null    # Notch2.Dock.AppBar
-$script:dockReserve    = $null    # @{ handle; px } do que está reservado agora (o monitors.ps1 devolve essa faixa à base)
+$script:dockReserve    = $null    # @{ handle; px; edge } do que está reservado agora (edge = 'top' | 'bottom'; o monitors.ps1 devolve a faixa da base à tela)
 $script:dockReserveSig = ''
 $script:dockTitles     = @{}      # id da janela -> título da última lista (aviso de título igual não relê nada)
 $script:dockIdxCache   = $null    # @{ key; idx } do New-DockStartIndex
@@ -188,13 +188,21 @@ function Get-DockClickPlan($app, [long]$foreground) {
     @{ action = 'focus'; id = [string]$ids[($at + 1) % $ids.Count] }
 }
 
-# Altura reservada na base, em pixels (0 = não reserva): no Modo Dock, quando a variante em uso tem "Reservar espaço" ligado
+# Altura reservada na base ou no topo, em pixels (0 = não reserva): no Modo Dock, quando a variante em uso tem "Reservar espaço" ligado
 # (dock.reservar no Completo, dock.reservarNeko no Neko), com a barra do Windows escondida ou não. A altura é a do dock nas duas
 function Get-DockReservePx($settings, [bool]$dockMode, [double]$zoom, [double]$scale) {
     if (-not $settings -or -not $dockMode) { return 0 }
     $wanted = $(if ($settings.variante.dock -eq 'neko') { $settings.dock.reservarNeko } else { $settings.dock.reservar })
     if (-not $wanted) { return 0 }
-    [int][math]::Ceiling(($DOCK_PILL_H + $DOCK_EDGE_GAP + $DOCK_RESERVE_EXTRA) * $zoom * $scale)
+    # Folga até a borda: 6 px de CSS na base, nenhuma no topo (a barra fica colada)
+    $gap = $(if ((Get-DockReserveEdge $settings) -eq 'top') { $DOCK_TOP_GAP } else { $DOCK_EDGE_GAP })
+    [int][math]::Ceiling(($DOCK_PILL_H + $gap + $DOCK_RESERVE_EXTRA) * $zoom * $scale)
+}
+
+# Borda da tela onde o dock reserva espaço: 'top' (dock.borda = 'topo') ou 'bottom' (qualquer outra coisa). Pura
+function Get-DockReserveEdge($settings) {
+    if ($settings -and $settings.dock -and $settings.dock.borda -ceq 'topo') { return 'top' }
+    'bottom'
 }
 
 # Rede ativa a partir de Get-NetLinks: o cabo tem preferência (o Windows usa o de menor custo)
@@ -528,7 +536,7 @@ function Invoke-DockAction($msg) {
     }
 }
 
-# ---------- Reserva de espaço na base (AppBar) ----------
+# ---------- Reserva de espaço na base ou no topo (AppBar) ----------
 
 # Depois de reservar ou devolver, a área útil muda um pouco depois: aí o notch volta para o lugar certo
 $dockPlace = New-Object System.Windows.Threading.DispatcherTimer
@@ -553,7 +561,7 @@ function Remove-DockReserve {
     if ($was) { Write-NotchLog 'Dock: espaço devolvido'; $dockPlace.Stop(); $dockPlace.Start() }
 }
 
-# Reserva (ou devolve) o espaço do dock na base da tela, conforme os ajustes. Só mexe no Windows quando algo mudou
+# Reserva (ou devolve) o espaço do dock na base (ou no topo) da tela, conforme os ajustes. Só mexe no Windows quando algo mudou
 # (ajuste, tela, tamanho do notch ou pedido do Windows/Explorer); o resto é só comparar uma assinatura
 function Sync-DockReserve {
     if (-not ('Notch2.Dock.AppBar' -as [type])) { return }   # dock.cs não compilou: sem reserva
@@ -562,22 +570,23 @@ function Sync-DockReserve {
         # Tela cheia: devolve o espaço (a reserva de 50 px na base muda a área útil e pode desalinhar o mouse em jogo com resolução trocada)
         # Jogo minimizado pelo alt-tab também: se a reserva voltar antes dele, a janela dele volta maior que a tela e o mouse sai deslocado
         $px = $(if ($m -and -not $script:fullscreen -and -not $script:fsParked) { Get-DockReservePx $script:notchSettings (Test-DockMode) $script:zoomFactor $m.scale } else { 0 })
+        $edge = Get-DockReserveEdge $script:notchSettings   # 'top' ou 'bottom'
         $asked = [Notch2.Dock.AppBar]::TakeChanged()   # o Windows pediu para reaplicar (posição mudou, Explorer reiniciou)
-        $sig = $(if ($px -gt 0) { "$($m.handle)|$px" } else { '' })
+        $sig = $(if ($px -gt 0) { "$($m.handle)|$px|$edge" } else { '' })
         if (-not $asked -and $sig -eq $script:dockReserveSig) { return }
         if ($px -le 0) { Remove-DockReserve; return }
         $rect = Get-DockMonitorRect $m.handle
         if (-not $rect) { return }
-        if ($script:dockReserve -and $script:dockReserve.handle -ne $m.handle) { Remove-DockReserve }   # mudou de tela
+        if ($script:dockReserve -and ($script:dockReserve.handle -ne $m.handle -or $script:dockReserve.edge -ne $edge)) { Remove-DockReserve }   # mudou de tela ou de borda
         if (-not $script:dockBar) { $script:dockBar = New-DockBar }
         $script:dockReserveSig = $sig
         $before = $script:dockReserve
-        if ($script:dockBar.Apply($rect.left, $rect.top, $rect.right, $rect.bottom, $px)) {
+        if ($script:dockBar.Apply($rect.left, $rect.top, $rect.right, $rect.bottom, $px, ($edge -eq 'top'))) {
             $cur = $script:dockBar.Current
-            $script:dockReserve = @{ handle = [long]$m.handle; px = [int]($cur[3] - $cur[1]) }
+            $script:dockReserve = @{ handle = [long]$m.handle; px = [int]($cur[3] - $cur[1]); edge = $edge }
             # Reaplicar a mesma faixa (pedido do Windows) não reposiciona o notch nem enche o log
-            if (-not $before -or $before.px -ne $script:dockReserve.px -or $before.handle -ne $script:dockReserve.handle) {
-                Write-NotchLog "Dock: reservando $($script:dockReserve.px) px na base da tela $($m.name)"
+            if (-not $before -or $before.px -ne $script:dockReserve.px -or $before.handle -ne $script:dockReserve.handle -or $before.edge -ne $script:dockReserve.edge) {
+                Write-NotchLog "Dock: reservando $($script:dockReserve.px) px $(if ($edge -eq 'top') { 'no topo' } else { 'na base' }) da tela $($m.name)"
                 $dockPlace.Stop(); $dockPlace.Start()
             }
         } else {

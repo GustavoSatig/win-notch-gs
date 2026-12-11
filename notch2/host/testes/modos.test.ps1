@@ -76,7 +76,7 @@ function Test-MaintMutex($name) { $false }
 function Start-WatchdogProcess { $script:calls.Add('Start-WatchdogProcess') }
 # Resto do Use-NotchSettings: só registra
 $miniSystemTimer = New-FakeTimer 'miniSystemTimer'
-foreach ($fn in 'Set-NotchZoom', 'Update-FpsNeed', 'Sync-WinKey', 'Sync-NotchModules', 'Sync-DockReserve', 'Update-QueueDispatch', 'Update-NotificationBadges') {
+foreach ($fn in 'Set-NotchZoom', 'Update-FpsNeed', 'Sync-WinKey', 'Sync-NotchModules', 'Sync-DockReserve', 'Update-QueueDispatch', 'Update-NotificationBadges', 'Sync-TraySpy') {
     Set-Item -Path "function:script:$fn" -Value ([scriptblock]::Create("`$script:calls.Add('$fn')"))
 }
 $script:uiReady = $true
@@ -129,7 +129,7 @@ foreach ($c in $cases) {
     Check "migração: $($c.name)" @($s.modo, "$($s.variante.notch),$($s.variante.dock)", "$($hide.notch),$($hide.dock)", [bool]$s.posicao, @($s.telas.Keys).Count) @($c.modo, $c.variante, $c.hide, $c.posicao, $c.telas)
 }
 $s = Read-Case $cases[0].json
-Check 'migração: dock limpo sem apps nem onde' (@($s.dock.Keys) -join ' ') 'abertos reservar reservarNeko status data miniaturas notificacoes abertosPrimeiro bandeja esconderBarra borda'
+Check 'migração: dock limpo sem apps nem onde' (@($s.dock.Keys) -join ' ') 'abertos reservar reservarNeko status data miniaturas notificacoes abertosPrimeiro bandeja menuBandeja esconderBarra borda'
 Check 'migração: seção limpa sem exibicao' ($s.Contains('exibicao')) $false
 Check 'migração: dock sem borda = base' $s.dock.borda 'base'
 
@@ -146,7 +146,7 @@ function Send-AndSave($s) {
 $s = Read-Case $cases[0].json
 $ui = Send-AndSave $s
 Check 'interface: layout, variant e hideTaskbar por modo' @($ui.layout, $ui.variant.notch, $ui.variant.dock, $ui.hideTaskbar.notch, $ui.hideTaskbar.dock) @('dock', 'strip', 'full', $false, $true)
-Check 'interface: dock sem apps, where nem esconderBarra' (@($ui.dock.PSObject.Properties.Name | Sort-Object) -join ' ') 'date edge notifications openApps openFirst reserve reserveNeko status thumbnails tray'
+Check 'interface: dock sem apps, where nem esconderBarra' (@($ui.dock.PSObject.Properties.Name | Sort-Object) -join ' ') 'date edge notifications openApps openFirst reserve reserveNeko status thumbnails tray trayMenu'
 Check 'interface: reserveNeko desligado na config antiga' $ui.dock.reserveNeko $false
 Check 'interface: sem display' ([bool]$ui.PSObject.Properties['display']) $false
 $saved = $script:savedSection
@@ -213,6 +213,16 @@ Check 'bandeja: relida e volta para a interface' @($again.dock.bandeja, (Convert
 $script:notchSettings = Read-Case '{}'
 Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"tray":"sim"}}')
 Check 'bandeja com lixo ("sim"): padrão' @($script:notchSettings.dock.bandeja, $script:savedSection.dock.bandeja) @($BANDEJA_PADRAO, $BANDEJA_PADRAO)
+# Menu dos apps da bandeja (dock.menuBandeja <-> trayMenu): padrão ligado; ida e volta; lixo vira o padrão; independe da bandeja à vista
+Check 'menu da bandeja: padrão ligado na config antiga (sem a chave)' @((Read-Case '{"dock":{"abertos":true}}').dock.menuBandeja, (ConvertTo-UiDock (Read-Case '{}').dock).trayMenu) @($true, $true)
+$script:notchSettings = Read-Case '{}'
+Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"openApps":true,"tray":true,"trayMenu":false}}')
+Check 'menu da bandeja: desligado na interface vai para dock.menuBandeja (bandeja à vista intacta)' @($script:notchSettings.dock.menuBandeja, $script:savedSection.dock.menuBandeja, $script:notchSettings.dock.bandeja) @($false, $false, $true)
+$again = Read-Case (ConvertTo-Json $script:savedSection -Depth 8)
+Check 'menu da bandeja: relido desligado e volta para a interface' @($again.dock.menuBandeja, (ConvertTo-UiDock $again.dock).trayMenu) @($false, $false)
+$script:notchSettings = Read-Case '{}'
+Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"trayMenu":"nao"}}')
+Check 'menu da bandeja com lixo ("nao"): padrão (ligado)' @($script:notchSettings.dock.menuBandeja, $script:savedSection.dock.menuBandeja) @($true, $true)
 # Posição do dock (dock.borda): base (padrão) ou topo; ida e volta pela interface (dock.edge); qualquer outra coisa vira base
 foreach ($b in @(@('topo', 'topo'), @('base', 'base'), @('"TOPO"', 'base'), @('5', 'base'), @('null', 'base'), @('"top"', 'base'))) {
     Check "borda $($b[0]) na config" (Read-Case ('{"modo":"dock","dock":{"borda":' + $(if ($b[0] -in 'topo', 'base') { '"' + $b[0] + '"' } else { $b[0] }) + '}}')).dock.borda $b[1]

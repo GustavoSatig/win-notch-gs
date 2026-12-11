@@ -62,6 +62,7 @@ export const SETTING_IDS = [
   'dock.notifApps',
   'dock.status',
   'dock.tray',
+  'dock.trayMenu',
   'dock.date',
   // Faixa
   'closed.mascot',

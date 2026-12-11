@@ -14,6 +14,8 @@ namespace Notch2.Tray {
         public string Tooltip;    // InitialTooltip ("" se não tem)
         public byte[] Snapshot;   // IconSnapshot (PNG); null se não tem
         public bool Promoted;     // IsPromoted: aparece na barra, fora do "^"
+        public long Uid = -1;     // UID do ícone (-1 se o registro não tem): casa com o ícone ao vivo da espiã quando o app tem vários
+        public string IconGuid = "";   // IconGuid em minúsculas, sem chaves ("" se não tem)
     }
 
     public class ProcInfo {
@@ -59,6 +61,21 @@ namespace Notch2.Tray {
             return raw;
         }
 
+        // UID do registro: DWORD (int ou uint); -1 se não tem
+        static long ReadUid(object value) {
+            if (value is int) return (long)(uint)(int)value;
+            if (value is uint) return (long)(uint)value;
+            return -1;
+        }
+
+        // IconGuid do registro ("{AF0ADBF8-...}") -> minúsculas sem chaves; "" se não tem ou não é GUID
+        static string ReadGuid(object value) {
+            var text = value as string;
+            Guid g;
+            if (string.IsNullOrEmpty(text) || !Guid.TryParse(text, out g)) return "";
+            return g.ToString("D");
+        }
+
         /// <summary>Lê os ícones da bandeja. Só leitura; sem a chave, lista vazia.</summary>
         public static List<TrayEntry> Read() { return Read(false); }
 
@@ -80,7 +97,9 @@ namespace Notch2.Tray {
                                     Exe = ResolveExe(Convert.ToString(k.GetValue("ExecutablePath"))),
                                     Tooltip = (Convert.ToString(k.GetValue("InitialTooltip")) ?? "").Trim(),
                                     Snapshot = snapshot != null && snapshot.Length > 0 ? snapshot : null,
-                                    Promoted = promoted is int && (int)promoted == 1
+                                    Promoted = promoted is int && (int)promoted == 1,
+                                    Uid = ReadUid(k.GetValue("UID")),
+                                    IconGuid = ReadGuid(k.GetValue("IconGuid"))
                                 });
                             }
                         } catch { }
@@ -275,6 +294,30 @@ namespace Notch2.Tray {
             } finally { CloseHandle(snap); }
             foreach (var pid in matches) { try { AddProcess(groups, pid, mySession); } catch { } }   // só depois de conferir que nada bloqueia
             return groups;
+        }
+
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+        /// <summary>Pede para fechar: WM_CLOSE em todas as janelas de topo (também as escondidas) dos processos, como o taskkill sem /F.
+        /// Devolve quantas janelas receberam o pedido.</summary>
+        public static int PostClose(int[] pids) {
+            var wanted = new HashSet<int>(pids ?? new int[0]);
+            int sent = 0;
+            if (wanted.Count == 0) return 0;
+            EnumWindows(delegate (IntPtr h, IntPtr l) {
+                int owner;
+                GetWindowThreadProcessId(h, out owner);
+                if (wanted.Contains(owner) && PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero)) sent++;   // 0x10 = WM_CLOSE
+                return true;
+            }, IntPtr.Zero);
+            return sent;
+        }
+
+        /// <summary>Dos pids, os que ainda estão vivos e continuam sendo do mesmo .exe (caminho completo)</summary>
+        public static int[] Alive(int[] pids, string exePath) {
+            var alive = new List<int>();
+            foreach (var pid in pids ?? new int[0]) if (StillRunning(pid, exePath)) alive.Add(pid);
+            return alive.ToArray();
         }
 
         /// <summary>Lê o registro e os processos numa thread de fundo (a interface não trava).</summary>

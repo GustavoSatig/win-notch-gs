@@ -30,6 +30,7 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false }) {
       background: false,
       winKey: false,
       tray: false,
+      trayMenu: false, // menu do app e "Fechar" na bandeja (espião da bandeja do Windows): só no Windows; chave ausente valeria "sim"
       docker: false,
       work: false, // módulo Trabalho: só no Windows (host/work.ps1)
       printer: false, // módulo Impressora 3D (OctoPrint): só no Windows por enquanto (host/printer.ps1)

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AppWindow, ArrowLeftRight, BellDot, CalendarDays, Gauge, GalleryHorizontal, Layers } from 'lucide-react'
+import { AppWindow, ArrowLeftRight, BellDot, CalendarDays, Gauge, GalleryHorizontal, Layers, MousePointerClick } from 'lucide-react'
 import type { SettingsPageProps } from './settings-parts'
 import { DockNotifSheet, NotifAppsLink } from './dock-notif-sheet'
 import { OptionRow } from './option-row'
@@ -14,6 +14,7 @@ export function SettingsDock({ settings, onChange }: SettingsPageProps) {
   const canThumbs = useCan('dockThumbs')
   const canBadges = useCan('dockBadges')
   const canTray = useCan('tray')
+  const canTrayMenu = useCan('trayMenu')
   const canKeys = useCan('winKey')
   const [sheetOpen, setSheetOpen] = useState(false) // folha "Notificações por app" (dock-notif-sheet.tsx)
   const setDock = (patch: Partial<DockSettings>) => onChange({ ...settings, dock: { ...dock, ...patch } })
@@ -60,6 +61,18 @@ export function SettingsDock({ settings, onChange }: SettingsPageProps) {
               on={dock.thumbnails}
               disabled={false}
               onToggle={() => setDock({ thumbnails: !dock.thumbnails })}
+            />
+          )}
+          {canTray && (
+            <OptionRow
+              snug
+              icon={<MousePointerClick size={15} />}
+              label="Menu dos apps da bandeja"
+              detail={dock.trayMenu && !canTrayMenu ? 'Não ligou neste Windows' : 'Botão direito: menu e Fechar'}
+              settingId="dock.trayMenu"
+              on={dock.trayMenu}
+              disabled={false}
+              onToggle={() => setDock({ trayMenu: !dock.trayMenu })}
             />
           )}
           <p className="mt-auto px-1.5 text-[11px] leading-snug text-white/50">Arraste um fixado para mudar a ordem.{canKeys && <span className="whitespace-nowrap"> Win+1…9: em Teclado.</span>}</p>

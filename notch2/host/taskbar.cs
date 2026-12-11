@@ -32,8 +32,38 @@ namespace Notch2.Taskbar {
         [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint action, uint param, ref RECT r, uint flags);
         [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
         [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int cmd);
+        [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
+        [DllImport("kernel32.dll")] static extern int GetCurrentProcessId();
 
         const uint ABM_GETSTATE = 4, ABM_SETSTATE = 10;
+
+        /// <summary>Esta Shell_TrayWnd é a barra de verdade? A espiã da bandeja (tray-spy.cs) usa a mesma classe no processo do notch:
+        /// só vale a janela do processo do shell (Explorer); sem janela do shell, vale qualquer uma que não seja deste processo.</summary>
+        public static bool IsRealTray(IntPtr hwnd) {
+            int pid;
+            GetWindowThreadProcessId(hwnd, out pid);
+            IntPtr shell = GetShellWindow();
+            if (shell != IntPtr.Zero) {
+                int shellPid;
+                GetWindowThreadProcessId(shell, out shellPid);
+                return pid == shellPid;
+            }
+            return pid != GetCurrentProcessId();
+        }
+
+        // Primeira Shell_TrayWnd de verdade da ordem Z (0 se não há)
+        static IntPtr FindRealTray() {
+            IntPtr found = IntPtr.Zero;
+            EnumWindows(delegate (IntPtr h, IntPtr l) {
+                var sb = new StringBuilder(64);
+                GetClassName(h, sb, 64);
+                if (sb.ToString() != "Shell_TrayWnd" || !IsRealTray(h)) return true;
+                found = h;
+                return false;
+            }, IntPtr.Zero);
+            return found;
+        }
         public const int ABS_AUTOHIDE = 1;
 
         /// <summary>Estado da barra principal (ABM_GETSTATE): 1 = ocultar automaticamente, 2 = sempre visível por cima</summary>
@@ -47,12 +77,12 @@ namespace Notch2.Taskbar {
         public static void SetState(int state) {
             var d = new APPBARDATA();
             d.cbSize = Marshal.SizeOf(d);
-            d.hWnd = FindWindow("Shell_TrayWnd", null);
+            d.hWnd = FindRealTray();
             d.lParam = (IntPtr)state;
             SHAppBarMessage(ABM_SETSTATE, ref d);
         }
 
-        public static long MainHandle() { return FindWindow("Shell_TrayWnd", null).ToInt64(); }
+        public static long MainHandle() { return FindRealTray().ToInt64(); }
 
         /// <summary>
         /// Esconde (SW_HIDE) ou mostra (SW_SHOWNA) a janela de todas as barras. Só o "ocultar automaticamente" não basta:
@@ -85,6 +115,7 @@ namespace Notch2.Taskbar {
                 string cls = sb.ToString();
                 bool main = cls == "Shell_TrayWnd";
                 if (!main && cls != "Shell_SecondaryTrayWnd") return true;
+                if (main && !IsRealTray(h)) return true;   // a espiã da bandeja não é uma barra
                 RECT r;
                 if (!GetWindowRect(h, out r)) return true;
                 var mi = new MONITORINFO();

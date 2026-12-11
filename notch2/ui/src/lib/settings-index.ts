@@ -42,6 +42,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'dock.notifApps': { page: 'dock', label: 'Notificações por app', keywords: 'selo icone dock associar sem icone casou mapa esquecer trocar desfazer fixar whatsapp discord spotify opera', caps: ['dock', 'dockBadges'], fallback: 'dock.notifications' },
   'dock.status': { page: 'dock', label: 'Ícones de status', keywords: 'rede som bateria wifi volume dock barra', caps: ['dock'] },
   'dock.tray': { page: 'dock', label: 'Ícones da bandeja', keywords: 'bandeja ^ icones promovidos area de notificacao tray dock barra discord spotify win+b', caps: ['dock', 'tray'] },
+  'dock.trayMenu': { page: 'dock', label: 'Menu dos apps da bandeja', keywords: 'bandeja menu do app botao direito fechar forcar encerrar sair ^ icones tray espiao dock barra docker teams lightshot', caps: ['dock', 'tray'] },
   'dock.date': { page: 'dock', label: 'Data', keywords: 'dia dock relogio barra', caps: ['dock'] },
 
   'closed.mascot': { page: 'closed', label: 'Neko na faixa', keywords: 'mascote gato humor fechado chips dock' },

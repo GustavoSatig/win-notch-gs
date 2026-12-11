@@ -838,14 +838,23 @@ export function Notch() {
   )
   const trayActions = useMemo<typeof tray.actions>(
     () => ({
-      open: (id: string) => {
+      open: (id: string, mode?: 'app') => {
         leaveForApp()
-        tray.actions.open(id)
+        tray.actions.open(id, mode)
+      },
+      // o menu do app abre junto do mouse: o notch sai da frente
+      menu: (id: string) => {
+        leaveForApp()
+        tray.actions.menu(id)
       },
       windows: () => {
         leaveForApp()
         tray.actions.windows()
       },
+      // fechar e forçar ficam no menu: mostram o andamento ali
+      close: tray.actions.close,
+      kill: tray.actions.kill,
+      dismissClose: tray.actions.dismissClose,
     }),
     [tray.actions, leaveForApp],
   )
@@ -997,7 +1006,7 @@ export function Notch() {
           onPointerLeave={peekLeave}
         />
       )}
-      {card === 'trayMenu' && <TrayMenu items={tray.items} icons={appIcons} actions={trayActions} onNote={() => openPart('device')} onDone={() => setTrayMenuOpen(false)} />}
+      {card === 'trayMenu' && <TrayMenu items={tray.items} icons={appIcons} actions={trayActions} closing={tray.closing} onNote={() => openPart('device')} onDone={() => setTrayMenuOpen(false)} />}
       {card === 'permission' &&
         (requests[0].queue ? (
           <QueueAskPeek request={requests[0]} onAnswer={(yes) => decide(requests[0], yes ? 'permitir' : 'negar')} onOpen={openNow} />

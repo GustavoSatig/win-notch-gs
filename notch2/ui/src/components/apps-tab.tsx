@@ -389,7 +389,7 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
             </div>
             {paneShown === 'tray' ? (
               tray.items && tray.items.length > 0 ? (
-                <TrayGrid items={tray.items} icons={icons} actions={tray.actions} onNote={onNote ?? onDone} onDone={onDone} />
+                <TrayGrid items={tray.items} icons={icons} actions={tray.actions} closing={tray.closing} onNote={onNote ?? onDone} onDone={onDone} />
               ) : (
                 <p className="px-1 text-[11px] text-white/35">{tray.items ? 'Nenhum app com ícone na bandeja.' : 'Lendo a bandeja…'}</p>
               )

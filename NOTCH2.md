@@ -304,6 +304,7 @@ Plano completo: `docs/planos/dock-previa-miniaturas-selos.md` (formato do cartã
 - **Claude › Previsão da cota** ✅ (sessão `Hub - notch #3`, só interface): "no ritmo atual acaba às…" ou "dura até voltar" em cada janela, nos Ajustes e na dica do chip. Falta o teste no notch real.
 - **Som › Medidor por app** ✅ (sessão `Hub - notch #2`): barrinha de pico por app e no volume geral na tela Som; troca de saída conferida (se não pegar, abre a página de som do Windows). Custo ~1,5–1,9% de um núcleo só com a tela aberta. Falta o teste no notch real (CPU e troca fone/caixa no Avell).
 - **Busca › Launcher no notch** ✅ (sessão `Hub - notch #4`, só interface): tecla Win + digitar abre app, `=` faz conta, `>` roda comando do notch. Falta o teste no notch real.
+- **Bandeja › Menu e fechar app** ✅ (sessão `Hub - notch #5`): botão direito no app da bandeja abre o menu do próprio app, Abrir e Fechar/Forçar, tudo no notch. Falta o teste no notch real.
 - Fora desta leva: abas do navegador (extensão do Opera ou UI Automation), prévia no Modo Notch, botão do meio fechando janela
 
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)

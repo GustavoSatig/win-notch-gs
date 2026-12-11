@@ -20,6 +20,7 @@ export type Capability =
   | 'perMonitorDpi'
   | 'winKey'
   | 'tray'
+  | 'trayMenu'
   | 'transparency'
   | 'aiChat'
   | 'work'

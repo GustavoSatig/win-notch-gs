@@ -75,6 +75,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     perMonitorDpi = { [bool]$PER_MONITOR_DPI }
     winKey        = { [bool]('Notch2.WinKey.Hook' -as [type]) }
     tray          = { [bool]('Notch2.Tray.Registry' -as [type]) }
+    trayMenu      = { [bool]('Notch2.TraySpy.Spy' -as [type]) -and [Notch2.TraySpy.Spy]::Running -and [Notch2.TraySpy.Spy]::IsOnTop() }   # espiã da bandeja ligada e é a primeira Shell_TrayWnd (menu do app e Fechar na bandeja); muda ao ligar/desligar o ajuste (tray.ps1 refaz)
     aiChat        = { [bool](Find-ClaudeCli) }   # claude.exe nativo achado (chat.ps1); sem rodar nada
     work          = { Test-WorkConfigured }      # config do módulo Trabalho nesta máquina
     printer       = { [bool]('Notch2.Printer.Http' -as [type]) }   # HTTP do OctoPrint compilado (não depende do octoprint.json: sem o arquivo a tela mostra "Configurar")

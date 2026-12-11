@@ -120,6 +120,7 @@ function Use-NotchSettings {
     Sync-Watchdog   # vigia que reabre o notch se cair com a barra escondida (maintenance.ps1)
     Sync-NotchModules   # liga e desliga os módulos que mudaram (modules.ps1)
     Update-NotificationBadges   # "Notificações no selo" ligou ou desligou (notifications.ps1; sem o vigia ligado não faz nada)
+    if ($script:uiReady) { Sync-TraySpy }   # "Menu dos apps da bandeja" ligou ou desligou (tray.ps1); ao abrir, quem liga é o ready
 }
 
 # Salva o que veio da interface (só valores conhecidos)

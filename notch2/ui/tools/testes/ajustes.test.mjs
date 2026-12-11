@@ -52,7 +52,7 @@ test('busca: linha que depende de capacidade ausente não vira resultado; com a 
   assert.ok(searchSettings('selo').entries.some((e) => e.id === 'dock.notifications'))
   // bandeja: a linha do dock e a do Win+B dependem de `tray`
   const noTray = searchSettings('bandeja', [], without('tray')).entries.map((e) => e.id)
-  assert.ok(!noTray.includes('dock.tray') && !noTray.includes('keys.tray'))
+  assert.ok(!noTray.includes('dock.tray') && !noTray.includes('dock.trayMenu') && !noTray.includes('keys.tray'))
   assert.ok(searchSettings('bandeja').entries.some((e) => e.id === 'keys.tray'))
   // sem `dock` nenhuma opção do dock é resultado; Modo (quadros) continua
   const noDock = searchSettings('dock', [], without('dock')).entries.map((e) => e.id)
@@ -100,7 +100,7 @@ test('as palavras do uso continuam achando as linhas que ficaram na aba Uso da I
 
 test('página Dock: todo id dock.* é da página dock, e as linhas do dock saíram de Modo', () => {
   const dockIds = SETTING_IDS.filter((id) => id.startsWith('dock.'))
-  assert.deepEqual(dockIds, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.notifApps', 'dock.status', 'dock.tray', 'dock.date'])
+  assert.deepEqual(dockIds, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.notifApps', 'dock.status', 'dock.tray', 'dock.trayMenu', 'dock.date'])
   for (const id of dockIds) assert.equal(SETTINGS_INDEX.find((e) => e.id === id)?.page, 'dock', id)
   const modeIds = SETTING_IDS.filter((id) => id.startsWith('mode.'))
   assert.deepEqual(modeIds, ['mode.layout', 'mode.dockEdge', 'mode.hideTaskbar', 'mode.reserve'])
@@ -129,5 +129,5 @@ test('página Dock: sem a capacidade dock a página some e a busca não leva a e
 test('página Dock: as chaves salvas continuam as mesmas (nada renomeado nas configurações)', () => {
   const settings = normalizeSettings({})
   assert.deepEqual(Object.keys(settings), ['size', 'layout', 'variant', 'openPanel', 'closed', 'sound', 'focusMinutes', 'hideTaskbar', 'desktopClick', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'neko', 'dock', 'winKey', 'modules', 'style'])
-  assert.deepEqual(Object.keys(settings.dock), ['openApps', 'reserve', 'reserveNeko', 'status', 'date', 'thumbnails', 'notifications', 'openFirst', 'tray', 'edge'])
+  assert.deepEqual(Object.keys(settings.dock), ['openApps', 'reserve', 'reserveNeko', 'status', 'date', 'thumbnails', 'notifications', 'openFirst', 'tray', 'trayMenu', 'edge'])
 })

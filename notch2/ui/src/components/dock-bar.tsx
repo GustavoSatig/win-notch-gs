@@ -53,7 +53,7 @@ interface DockBarProps {
   trayOpen: boolean
   /** ícones promovidos da bandeja do Windows, à vista antes do "^" (vazio = opção desligada, host sem bandeja ou Modo Jogo); só cabem os que a largura deixa */
   trayIcons: TrayItem[]
-  /** ações dos ícones da bandeja (clique abre o app; botão direito: Bandeja do Windows) */
+  /** ações dos ícones da bandeja (clique abre o app; botão direito: menu do app, ou a Bandeja do Windows sem os dados dele) */
   trayActions: TrayApi['actions']
   /** avisos do notch ainda não vistos (ponto âmbar no sino) */
   unread: number
@@ -302,7 +302,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
                     else if (item.open === 'none') trayActions.windows()
                     else trayActions.open(item.id)
                   }}
-                  onWindowsMenu={trayActions.windows}
+                  onMenu={() => (item.menu ? trayActions.menu(item.id) : trayActions.windows())}
                 />
               ))}
             </div>
@@ -350,21 +350,21 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   )
 }
 
-// Ícone promovido da bandeja do Windows: clique abre o app; botão direito abre a bandeja do próprio Windows (Win+B), onde fica o menu dele
-function DockTrayIcon({ item, icon, onOpen, onWindowsMenu }: { item: TrayItem; icon?: string; onOpen: () => void; onWindowsMenu: () => void }) {
+// Ícone promovido da bandeja do Windows: clique abre o app; botão direito abre o menu do próprio app (com os dados ao vivo) ou, sem eles, a bandeja do Windows (Win+B)
+function DockTrayIcon({ item, icon, onOpen, onMenu }: { item: TrayItem; icon?: string; onOpen: () => void; onMenu: () => void }) {
   return (
     <button
       type="button"
       data-dock-item
       data-tray-item={item.id}
-      title={`${trayTitle(item)} (botão direito: Bandeja do Windows)`}
+      title={`${trayTitle(item)} (botão direito: ${item.menu ? 'menu do app' : 'Bandeja do Windows'})`}
       aria-label={trayTitle(item)}
       onClick={onOpen}
       onContextMenu={(event) => {
         // o menu do ícone não é o menu rápido do notch
         event.preventDefault()
         event.stopPropagation()
-        onWindowsMenu()
+        onMenu()
       }}
       className="grid h-8 shrink-0 place-items-center rounded-lg transition hover:bg-white/10 active:scale-95"
       style={{ width: DOCK_TRAY_W }}

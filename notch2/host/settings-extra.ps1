@@ -148,9 +148,10 @@ function ConvertTo-UiNeko($neko) {
 # dock.abertosPrimeiro = apps com janela aberta vêm antes dos fechados na barra (padrão ligado); desligado, os fixados ficam parados na ordem do apps.json (arrastar muda essa ordem)
 # dock.notificacoes = número de notificações pendentes de cada app no selo do ícone (padrão ligado; só o número, lido do banco da Central; capacidade dockBadges)
 # dock.bandeja = ícones promovidos da bandeja do Windows à vista no dock, antes do "^" (padrão: ver $DOCK_DEFAULTS; lê só o registro e os processos deles, a cada 5 s com o dock à mostra; capacidade tray)
-$DOCK_FLAGS = 'abertos', 'reservar', 'reservarNeko', 'status', 'data', 'miniaturas', 'notificacoes', 'abertosPrimeiro', 'bandeja'   # chaves liga/desliga do dock (pt) que a interface vê dentro de dock
-$DOCK_DEFAULTS = @{ abertos = $true; reservar = $true; reservarNeko = $false; status = $true; data = $true; miniaturas = $true; notificacoes = $true; abertosPrimeiro = $true; bandeja = $false; esconderBarra = $true }
-$DOCK_FLAG_UI = @{ abertos = 'openApps'; reservar = 'reserve'; reservarNeko = 'reserveNeko'; status = 'status'; data = 'date'; miniaturas = 'thumbnails'; notificacoes = 'notifications'; abertosPrimeiro = 'openFirst'; bandeja = 'tray' }
+# dock.menuBandeja = menu nativo dos apps da bandeja e "Fechar" pelo notch (padrão ligado; liga a espiã Shell_TrayWnd do tray-spy.cs; desligado a espiã é destruída; capacidade tray)
+$DOCK_FLAGS = 'abertos', 'reservar', 'reservarNeko', 'status', 'data', 'miniaturas', 'notificacoes', 'abertosPrimeiro', 'bandeja', 'menuBandeja'   # chaves liga/desliga do dock (pt) que a interface vê dentro de dock
+$DOCK_DEFAULTS = @{ abertos = $true; reservar = $true; reservarNeko = $false; status = $true; data = $true; miniaturas = $true; notificacoes = $true; abertosPrimeiro = $true; bandeja = $false; menuBandeja = $true; esconderBarra = $true }
+$DOCK_FLAG_UI = @{ abertos = 'openApps'; reservar = 'reserve'; reservarNeko = 'reserveNeko'; status = 'status'; data = 'date'; miniaturas = 'thumbnails'; notificacoes = 'notifications'; abertosPrimeiro = 'openFirst'; bandeja = 'tray'; menuBandeja = 'trayMenu' }
 $MODULE_KEYS = 'claude', 'desktop', 'midia', 'agenda', 'apps', 'acessorios', 'docker', 'agentes', 'uso', 'fila', 'ia', 'trabalho', 'impressora'   # módulos (pt)
 $MODULE_UI = @{ claude = 'claude'; desktop = 'claudeDesktop'; midia = 'media'; agenda = 'agenda'; apps = 'apps'; acessorios = 'accessories'; docker = 'docker'; agentes = 'agents'; uso = 'usage'; fila = 'queue'; ia = 'chat'; trabalho = 'work'; impressora = 'printer' }
 
@@ -172,7 +173,7 @@ function ConvertTo-UiOpenPanel($value) {
     'hover'
 }
 
-# Config (pt) -> dock limpo: { abertos; reservar; reservarNeko; status; data; miniaturas; notificacoes; abertosPrimeiro; bandeja; esconderBarra; borda }
+# Config (pt) -> dock limpo: { abertos; reservar; reservarNeko; status; data; miniaturas; notificacoes; abertosPrimeiro; bandeja; menuBandeja; esconderBarra; borda }
 # esconderBarra = barra do Windows no Modo Dock; borda = 'base' (padrão) | 'topo' (só minúsculas; qualquer outra coisa = 'base')
 function ConvertTo-DockSettings($raw) {
     $dock = [ordered]@{}
@@ -183,7 +184,7 @@ function ConvertTo-DockSettings($raw) {
     $dock
 }
 
-# UI (en: dock = { openApps; reserve; reserveNeko; status; date; thumbnails; notifications; openFirst; tray; edge }, hideTaskbar.dock) -> dock (pt) validado; recebe a mensagem inteira
+# UI (en: dock = { openApps; reserve; reserveNeko; status; date; thumbnails; notifications; openFirst; tray; trayMenu; edge }, hideTaskbar.dock) -> dock (pt) validado; recebe a mensagem inteira
 # edge: 'bottom' | 'top' (qualquer outra coisa = base)
 function ConvertFrom-UiDock($msg) {
     $ui = Get-ExtraProp $msg 'dock'

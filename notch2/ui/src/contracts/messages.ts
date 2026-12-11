@@ -23,7 +23,7 @@ import type { DockApp, DockStatus, DockThumbSlot, DockWindowAction } from '../li
 import type { Capabilities } from '../lib/capabilities'
 import type { AboutInfo, MaintenanceAction } from '../lib/about'
 import type { ShellAckPart, ShellPart } from '../lib/shell'
-import type { TrayItem } from '../lib/tray'
+import type { TrayCloseState, TrayItem } from '../lib/tray'
 import type { WinKeyReason, WinKeyState } from '../lib/winkey'
 import type { ChatModel, ChatState } from '../lib/chat'
 import type { WorkMark, WorkState } from '../lib/work'
@@ -89,6 +89,8 @@ export type HostMessage =
   | { type: 'shellOpen'; part: 'slot'; index: number }
   | { type: 'winKeyState'; state: WinKeyState; reason: WinKeyReason | null }
   | { type: 'tray'; items: TrayItem[]; full?: boolean }
+  /** como anda o "Fechar" de um item da bandeja (resposta ao trayClose e ao trayKill) */
+  | { type: 'trayCloseState'; id: string; state: TrayCloseState }
   | ({ type: 'chatState' } & ChatState)
   | { type: 'chatStream'; turn: string; lines: string[] }
   /** aba Trabalho: mandada no ready, ao ligar e desligar o módulo e a cada mudança (só se mudou) */
@@ -197,7 +199,14 @@ export type UiMessage =
   /** quantas vagas de app do dock estão à vista agora (0 = dock fora da tela). O host só engole Win+N se N está dentro da conta; o resto passa para o Windows */
   | { type: 'dockSlots'; visible: number }
   | { type: 'trayWatch'; on: boolean; full?: boolean }
-  | { type: 'trayOpen'; id: string }
+  /** `mode: 'app'` traz o app (janela ou abertura) sem mandar o clique ao ícone, mesmo que ele tenha menu ao vivo */
+  | { type: 'trayOpen'; id: string; mode?: 'app' }
+  /** abre o menu nativo do app do item, junto do mouse (só com `menu` na lista) */
+  | { type: 'trayMenu'; id: string }
+  /** pede ao app do item que feche (responde trayCloseState) */
+  | { type: 'trayClose'; id: string }
+  /** força o fim do app do item (só vale logo depois de um trayCloseState `stuck` desse id) */
+  | { type: 'trayKill'; id: string }
   | { type: 'chat' }
   | { type: 'chatSend'; text: string; context: string; contextHash: string | null; model: ChatModel }
   | { type: 'chatCancel' }

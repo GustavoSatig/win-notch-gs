@@ -7,7 +7,9 @@
 | :--- | :--- | :--- |
 
 ## Próximas (na ordem; as do host vão uma de cada vez)
-0. **Bandeja › Menu e fechar app direto no notch** — prioridade do Gustavo — host, grande — `docs/planos/bandeja-menu-fechar.md`
+0. **Bandeja › Menu e fechar app direto no notch** — `Hub - notch #5` rodando — `docs/planos/bandeja-menu-fechar.md`
+0. **Energia › Menu do ⊞** — `Hub - notch #6` rodando em paralelo (só `device.ps1`/`power.ps1` no host) — `docs/planos/menu-do-iniciar.md`
+0. **Som e brilho › Aviso próprio das teclas** — depois da Bandeja — `docs/planos/aviso-volume-brilho.md`
 1. Dock › Recentes no menu dos apps — host — `docs/planos/jumplist-t5.md`
 2. Conexões › Comandos de fora (API local do notch) — host — `docs/planos/api-local.md`
 3. Notificações › Central dentro do notch — host, grande — `docs/planos/central-notificacoes.md`

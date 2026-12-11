@@ -14,6 +14,8 @@
 3. Notificações › Central dentro do notch — host, grande — `docs/planos/central-notificacoes.md`
 4. Claude › Uso separado por conta (Desktop e CLI em contas diferentes viram linhas próprias) — host, depois da previsão da cota — `docs/planos/uso-por-conta.md`
 
+Celular (`docs/planos/celular.md`, pedido do Gustavo): **Celular › Ponte e pareamento por QR (parte 1 de 4)** → Claude no celular com aviso (2 de 4) → Controlar o PC (3 de 4, depois de Comandos de fora) → KDE Connect junto do notch (4 de 4). Teste real só no Avell (Tailscale).
+
 Depois: as fases de `docs/planos/notch-no-lugar-do-windows.md` (Menu do ⊞, aviso de volume/brilho, configurações rápidas, ícones do sistema, parear Bluetooth, busca de arquivos, visão de tarefas, Alt+Tab).
 
 ## Esperando você (Gustavo)

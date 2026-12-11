@@ -109,7 +109,7 @@ test('edgeLimit: sem 5 h usa a semana; sem leitura = null (nunca 0% inventado)',
 test('edgeLimit: leitura velha fica marcada e diz a idade; recente passa na frente', () => {
   const old = edgeLimit([src('claude', [['5h', 60]], 3)], NOW)
   assert.equal(old.stale, true)
-  assert.equal(old.title, 'Claude · 5 h: 60% · leitura de 3 h atrás')
+  assert.equal(old.title, 'Claude · 5 h: 60% · pode estar desatualizado (leitura de 3 h atrás)')
   const mixed = edgeLimit([src('claude', [['5h', 60]], 3), src('outra', [['5h', 20]])], NOW)
   assert.equal(mixed.stale, false)
   assert.equal(mixed.percent, 20)

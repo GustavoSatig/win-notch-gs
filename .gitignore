@@ -23,3 +23,6 @@ notch-config.json
 
 # Cache de compilação do TypeScript (gerado pelo npm run build)
 *.tsbuildinfo
+
+# Instruções do Claude só desta máquina
+CLAUDE.local.md

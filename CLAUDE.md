@@ -66,13 +66,13 @@ O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.
 8. Ao terminar cada fase: marque no `PLAN.md`, registre no `LOG.md` e peça para o Gustavo testar.
 
 ## Orquestração (padrão das sessões neste projeto)
-Modelos (decidido em 11/12): **orquestradora Opus, esforço médio · planejador Opus, esforço alto · executoras Sonnet, esforço extra alto (xhigh)**.
+Modelos **por máquina** (decidido em 11/12): o padrão (Avell) é **tudo Opus, esforço alto** (orquestradora, planejador e executoras). Uma máquina pode trocar isso no `CLAUDE.local.md` da raiz (fora do git, só daquela máquina); se ele existir, os modelos de lá valem. O ThinkPad usa o mais econômico (está no `CLAUDE.local.md` dele).
 - A sessão principal é a **orquestradora**: conversa com o Gustavo, decide junto, junta e testa; não implementa fase sozinha (só ajuste de poucas linhas).
 - **Planejar/pensar** = agente `planejador` (`.claude/agents/planejador.md`, só lê), como subagente da orquestradora. Plano aprovado vai para `docs/planos/`.
-- **Executar** = uma **sessão** por fase (aba Code do Claude Desktop, `start_session` com `model` Sonnet; depois `set_session_effort` xhigh, porque a sessão nasce no esforço da orquestradora; o esforço novo só vale no turno seguinte, então em seguida `stop_session` e mandar "retome do começo"), com as regras do `.claude/agents/executor.md`.
+- **Executar** = uma **sessão** por fase (aba Code do Claude Desktop, `start_session` com o `model` da máquina). Se o esforço da executora for maior que o da orquestradora: abrir com o pedido "responda só aguardando", depois `set_session_effort` e mandar "comece" (o esforço novo só vale no turno seguinte), com as regras do `.claude/agents/executor.md`.
   - Nome: **`Hub - notch #N`**, só isso, sem descrição depois. Numeração recomeçou em #1 em 11/12 (antes: `note-setup #1` a `#39`). A orquestradora diz no chat e no `NOTCH2.md` qual fase cada #N pegou.
   - Worktree e branch: o app cria (`.claude/worktrees/<nome>`, branch `claude/<nome>`). O executor só mexe lá.
-  - Se o Sonnet travar duas vezes na mesma fase ou cair no filtro de segurança, reabrir a fase com Opus, esforço alto.
+  - Executora em modelo mais barato que trava duas vezes na mesma fase ou cai no filtro de segurança: reabrir a fase com Opus, esforço alto.
   - Sessões que mexem nos mesmos arquivos rodam uma de cada vez; o que toca `notch2\host` é uma por vez.
 - **Como falar das fases com o Gustavo** (pedido dele em 11/12): nada de código solto (AR3, T5, F2...). Sempre **Frente › Fase (parte X de Y)**, com nomes em português simples. Ex.: "Ajustes › Notificações por app (parte 3 de 3)", "Dock › Recentes no menu dos apps". Os códigos ficam só dentro dos planos, como âncora, e quando aparecem vão entre parênteses depois do nome. O quadro vivo do que está em andamento é `docs/quadro.md`: atualizar a cada sessão aberta, juntada ou testada.
 - **Economia de tokens:**

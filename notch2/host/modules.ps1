@@ -5,7 +5,7 @@
 # Tudo ligado = o mesmo comportamento de antes dos módulos.
 # $script:uiReady (a interface mandou ready) é declarado em winkey.ps1
 # Usa: $script:notchSettings, $MODULE_KEYS (settings-extra.ps1), $MODULE_CAPABILITY e Test-Capability (capabilities.ps1), Send-ToUi
-#      e os timers e vigias de cada parte (claude, mídia, agenda, apps, bateria, docker, agentes, uso, fila, chat, trabalho)
+#      e os timers e vigias de cada parte (claude, mídia, agenda, apps, bateria, docker, agentes, uso, fila, chat, trabalho, impressora)
 
 # Mensagem da interface -> módulo dono dela. Com o módulo desligado o host ignora a mensagem (veja Invoke-UiMessage).
 # Ficam de fora de propósito: appIcons (o dock também usa), claudeHealth/claudeFix/vscodeTerminal (a tela Claude corrige a integração
@@ -20,6 +20,7 @@ $MODULE_MESSAGES = @{
     usageStatus = 'uso'; usageInstall = 'uso'
     chat = 'ia'; chatSend = 'ia'; chatCancel = 'ia'; chatNew = 'ia'; chatOpen = 'ia'; chatDelete = 'ia'; chatCopy = 'ia'
     workWatch = 'trabalho'; workRefresh = 'trabalho'; workOpen = 'trabalho'; workCopy = 'trabalho'; workMark = 'trabalho'
+    printerWatch = 'impressora'; printerAction = 'impressora'
 }
 
 $script:modulesReady   = $false   # a janela carregou (Loaded): daqui para a frente o Sync liga e desliga de verdade
@@ -118,6 +119,11 @@ function Set-NotchModule([string]$key, [bool]$on) {
             # Desligado (ou sem config do trabalho nesta máquina): para os timers e o adaptador em andamento; a interface tira a aba
             if ($on) { Start-WorkSchedule; if ($script:uiReady) { Send-Work -Force } }
             else { Stop-Work; if ($script:uiReady) { Send-Work -Force } }
+        }
+        'impressora' {
+            # Desligado: para os timers, o vigia do octoprint.json e a leitura em andamento; a interface tira o botão e a tela
+            if ($on) { Start-PrinterSchedule; if ($script:uiReady) { Send-Printer -Force } }
+            else { Stop-Printer; if ($script:uiReady) { Send-Printer -Force } }
         }
     }
 }

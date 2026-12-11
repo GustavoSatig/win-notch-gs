@@ -76,10 +76,11 @@ $CAPABILITY_DETECTORS = [ordered]@{
     tray          = { [bool]('Notch2.Tray.Registry' -as [type]) }
     aiChat        = { [bool](Find-ClaudeCli) }   # claude.exe nativo achado (chat.ps1); sem rodar nada
     work          = { Test-WorkConfigured }      # config do módulo Trabalho nesta máquina
+    printer       = { [bool]('Notch2.Printer.Http' -as [type]) }   # HTTP do OctoPrint compilado (não depende do octoprint.json: sem o arquivo a tela mostra "Configurar")
 }
 
 # Módulo (chave em português do config) -> capacidade de que ele depende; módulo sem entrada não depende de nada (modules.ps1)
-$MODULE_CAPABILITY = @{ desktop = 'claudeDesktop'; docker = 'docker'; ia = 'aiChat'; trabalho = 'work' }
+$MODULE_CAPABILITY = @{ desktop = 'claudeDesktop'; docker = 'docker'; ia = 'aiChat'; trabalho = 'work'; impressora = 'printer' }
 
 $script:capsCache = @{}   # nome -> resultado já detectado
 

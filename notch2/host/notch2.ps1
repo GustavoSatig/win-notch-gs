@@ -191,6 +191,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'integration.ps1')   # saúde da integração com o Claude Code (hooks, status line, terminal do VS Code)
 . (Join-Path $PSScriptRoot 'maintenance.ps1')   # Ajustes › Sobre: versão, atualizar, reiniciar, log
 . (Join-Path $PSScriptRoot 'work.ps1')          # aba Trabalho: tickets do workspace e adaptador da máquina
+. (Join-Path $PSScriptRoot 'printer.ps1')       # Impressora 3D: OctoPrint (estado, avisos, esfriar)
 
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
 #                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | powerMode | launch | kbLayout
@@ -207,6 +208,7 @@ function Update-ScreenState {
 #                                wifiScan | wifiJoin | wifiForget | maintenance | shellAck | trayWatch | trayOpen
 #                                chat | chatSend | chatCancel | chatNew | chatOpen | chatDelete | chatCopy
 #                                workWatch | workRefresh | workOpen | workCopy | workMark
+#                                printerWatch | printerAction
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     if (Test-ModuleBlocked ([string]$msg.type)) { return }   # módulo desligado nos Ajustes (modules.ps1)
@@ -248,6 +250,7 @@ function Invoke-UiMessage($json) {
         { $_ -in 'trayWatch', 'trayOpen' } { Invoke-TrayAction $msg }
         { $_ -in 'chat', 'chatSend', 'chatCancel', 'chatNew', 'chatOpen', 'chatDelete', 'chatCopy' } { Invoke-ChatAction $msg }
         { $_ -in 'workWatch', 'workRefresh', 'workOpen', 'workCopy', 'workMark' } { Invoke-WorkAction $msg }
+        { $_ -in 'printerWatch', 'printerAction' } { Invoke-PrinterAction $msg }
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
         'gameConfig'  { Send-GameConfig }
         'gameConfigSave' { Save-GameConfig $msg; Send-GameConfig }
@@ -324,7 +327,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-TrayWatch; Stop-Work
+    try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-TrayWatch; Stop-Work; Stop-Printer
     $chatPoll.Stop(); Stop-ChatTurn -Reason closed   # chat: o claude -p em andamento é encerrado (a pergunta fica com "cancelada")
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch, $script:reopenWatch) { if ($w) { try { $w.Dispose() } catch {} } }

@@ -18,6 +18,7 @@ import {
   Lock,
   MemoryStick,
   Plug,
+  Printer,
   Scissors,
   Settings,
   Settings2,
@@ -63,14 +64,20 @@ interface DevicePanelProps {
   onOpenBackground: () => void
   /** tela Docker (só com docker.exe instalado) */
   onOpenDocker?: () => void
+  /** tela Impressora 3D (módulo ligado; aparece até sem o octoprint.json: é o caminho até "Configurar") */
+  onOpenPrinter?: () => void
+  /** ponto do botão da impressora (aquecida e parada, imprimindo, erro); null = sem ponto */
+  printerDot?: { color: string; label: string } | null
+  /** falta configurar a impressora: ícone apagado */
+  printerIdle?: boolean
   accessories: Accessory[]
 }
 
-export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenBackground, onOpenDocker, accessories }: DevicePanelProps) {
+export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, accessories }: DevicePanelProps) {
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] gap-3">
       <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} onOpenNetwork={onOpenNetwork} onOpenBluetooth={onOpenBluetooth} />
-      <SystemCard system={system} hasAvell={Boolean(controls?.avell)} keyboard={controls?.keyboard ?? null} accessories={accessories} onLaunch={actions.launch} onKeyboard={actions.keyboardLayout} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} />
+      <SystemCard system={system} hasAvell={Boolean(controls?.avell)} keyboard={controls?.keyboard ?? null} accessories={accessories} onLaunch={actions.launch} onKeyboard={actions.keyboardLayout} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} onOpenPrinter={onOpenPrinter} printerDot={printerDot} printerIdle={printerIdle} />
     </div>
   )
 }
@@ -317,9 +324,12 @@ interface SystemCardProps {
   onKeyboard: (id: string) => void
   onOpenBackground: () => void
   onOpenDocker?: () => void
+  onOpenPrinter?: () => void
+  printerDot?: { color: string; label: string } | null
+  printerIdle?: boolean
 }
 
-function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeyboard, onOpenBackground, onOpenDocker }: SystemCardProps) {
+function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeyboard, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle }: SystemCardProps) {
   const s = system
   const gpu = s?.gpu
   const canGpu = useCan('gpu')
@@ -394,6 +404,18 @@ function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeybo
             className={`grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white ${FOCUS}`}
           >
             <Container size={15} />
+          </button>
+        )}
+        {/* Impressora 3D (OctoPrint): sempre que o módulo está ligado; o ponto mostra aquecida e parada, imprimindo ou erro */}
+        {onOpenPrinter && (
+          <button
+            type="button"
+            title={printerDot ? `Impressora 3D: ${printerDot.label}` : printerIdle ? 'Impressora 3D: falta configurar' : 'Impressora 3D'}
+            onClick={onOpenPrinter}
+            className={`relative grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white ${FOCUS}`}
+          >
+            <Printer size={15} className={printerIdle ? 'opacity-45' : undefined} />
+            {printerDot && <span className="absolute top-1.5 right-2 size-[7px] rounded-full" aria-label={printerDot.label} style={{ background: printerDot.color }} />}
           </button>
         )}
       </div>

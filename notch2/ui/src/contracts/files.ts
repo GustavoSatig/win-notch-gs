@@ -334,3 +334,18 @@ export interface RawWorkOutput {
   /** status: 1 item com o mesmo id */
   itens: RawWorkItem[]
 }
+
+// ---------- <dados>/octoprint.json (módulo Impressora 3D; escrito pela pessoa, só nesta máquina; o host só lê) ----------
+/** octoprint.json. Fica só no host: a interface nunca recebe este arquivo (só hasKey na mensagem printer). Outras chaves são ignoradas; até 4 KB; aceita BOM */
+export interface RawPrinterConfig {
+  /** http/https absoluto, sem usuário, ? nem #, até 200. Recomendado: o IP do Tailscale (a chave não passa aberta pela rede do prédio) */
+  url: string
+  /** endereço alternativo (opcional, mesmas regras); o host tenta nele quando o principal não responde */
+  urlReserva?: string
+  /** chave de API (Application Key do OctoPrint): 16 a 128 letras, números, _ ou - */
+  apiKey: string
+  /** até 30 caracteres (padrão "Impressora 3D") */
+  nome?: string
+  /** avisar "aquecida e parada" depois de quantos minutos: 1 a 240 (padrão 15) */
+  avisoMin?: number
+}

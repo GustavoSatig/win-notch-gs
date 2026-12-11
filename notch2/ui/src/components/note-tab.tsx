@@ -6,6 +6,9 @@ import { NetworkView } from './network-view'
 import { BackgroundView } from './background-view'
 import { BluetoothView } from './bluetooth-view'
 import { DockerView } from './docker-view'
+import { PrinterView } from './printer-view'
+import type { PrinterApi } from '../hooks/use-printer'
+import { printerDot } from '../lib/printer'
 import { useDockerInstalled } from '../hooks/use-docker'
 import { useModule } from '../hooks/use-modules'
 import { useCan } from '../hooks/use-capabilities'
@@ -23,24 +26,29 @@ interface NoteTabProps {
   /** campo de texto em uso (segura o painel aberto) */
   onTyping?: (typing: boolean) => void
   /** pedido para abrir uma tela (ex.: chip de CPU/RAM → Segundo plano); só um pedido com chave nova abre */
-  request?: { view: 'background'; key: number }
+  request?: { view: 'background' | 'printer'; key: number }
+  /** impressora 3D (estado do host e ações) */
+  printer: PrinterApi
 }
 
-type NoteView = 'main' | 'game' | 'sound' | 'network' | 'bluetooth' | 'docker' | 'background'
+type NoteView = 'main' | 'game' | 'sound' | 'network' | 'bluetooth' | 'docker' | 'background' | 'printer'
 
 // Último pedido já atendido: a aba desmonta quando o painel fecha ou troca de aba, e o pedido continua guardado no notch
 let handledRequest = 0
 
 // Aba "Note": controles + sistema, as telas de som, rede, Bluetooth, Docker e segundo plano ou a config do Modo Jogo (volta ao normal quando o painel fecha)
-export function NoteTab({ controls, system, actions, images, accessories, onTyping = noTyping, request }: NoteTabProps) {
+export function NoteTab({ controls, system, actions, images, accessories, onTyping = noTyping, request, printer }: NoteTabProps) {
   const canBackground = useCan('background') // sem a lista de apps em segundo plano o pedido fica na tela principal
-  const fresh = request && request.key > handledRequest && canBackground ? request.view : null
+  const printerModule = useModule('printer') // módulo ligado e capacidade disponível
+  // Cada tela só atende o pedido se o que ela precisa existe
+  const canOpen = (v: 'background' | 'printer') => (v === 'background' ? canBackground : printerModule)
+  const fresh = request && request.key > handledRequest && canOpen(request.view) ? request.view : null
   const [view, setView] = useState<NoteView>(fresh ?? 'main')
   // Pedido novo com a aba já aberta: troca de tela
   const [seenRequest, setSeenRequest] = useState(request?.key)
   if (request && request.key !== seenRequest) {
     setSeenRequest(request.key)
-    if (canBackground && request.key > handledRequest) setView(request.view)
+    if (canOpen(request.view) && request.key > handledRequest) setView(request.view)
   }
   useEffect(() => {
     if (request) handledRequest = Math.max(handledRequest, request.key)
@@ -49,12 +57,15 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
   const dockerModule = useModule('docker') // módulo ligado e docker.exe presente (a capacidade entra no módulo)
   const hasDocker = dockerInstalled && dockerModule
   const back = () => setView('main')
+  // Módulo desligado com a tela da impressora aberta: volta para a principal
+  if (view === 'printer' && !printerModule) setView('main')
   if (view === 'game') return <GameConfigView images={images} onBack={back} />
   if (view === 'sound') return <SoundView controls={controls} actions={actions} images={images} onBack={back} />
   if (view === 'network') return <NetworkView actions={actions} onBack={back} onTyping={onTyping} />
   if (view === 'background') return <BackgroundView onBack={back} />
   if (view === 'bluetooth') return <BluetoothView actions={actions} onBack={back} />
   if (view === 'docker') return <DockerView actions={actions} onBack={back} />
+  if (view === 'printer' && printerModule) return <PrinterView printer={printer} onBack={back} />
   return (
     <DevicePanel
       controls={controls}
@@ -66,6 +77,9 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
       onOpenBackground={() => setView('background')}
       onOpenBluetooth={() => setView('bluetooth')}
       onOpenDocker={hasDocker ? () => setView('docker') : undefined}
+      onOpenPrinter={printerModule ? () => setView('printer') : undefined}
+      printerDot={printerDot(printer.state)}
+      printerIdle={printer.state.status === 'unconfigured'}
       accessories={accessories}
     />
   )

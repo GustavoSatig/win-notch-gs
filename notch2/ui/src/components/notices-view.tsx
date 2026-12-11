@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { BatteryLow, Bell, Briefcase, CalendarClock, ChevronLeft, Gauge, Mail, Trash2, Video, Workflow } from 'lucide-react'
+import { BatteryLow, Bell, Briefcase, CalendarClock, ChevronLeft, Gauge, Mail, Printer, Trash2, Video, Workflow } from 'lucide-react'
 import { clearNotices, markNoticesSeen, type Notice, type NoticeSource } from '../lib/notices'
 
 interface NoticesViewProps {
@@ -9,8 +9,8 @@ interface NoticesViewProps {
   onBack: () => void
 }
 
-const ICONS: Record<NoticeSource, typeof Bell> = { meeting: CalendarClock, battery: BatteryLow, email: Mail, usage: Gauge, agent: Workflow, work: Briefcase }
-const SOURCE_COLOR: Record<NoticeSource, string> = { meeting: '#7DD3FC', battery: '#FDA4AF', email: '#C4B5FD', usage: '#FCD34D', agent: '#A78BFA', work: '#93C5FD' }
+const ICONS: Record<NoticeSource, typeof Bell> = { meeting: CalendarClock, battery: BatteryLow, email: Mail, usage: Gauge, agent: Workflow, work: Briefcase, printer: Printer }
+const SOURCE_COLOR: Record<NoticeSource, string> = { meeting: '#7DD3FC', battery: '#FDA4AF', email: '#C4B5FD', usage: '#FCD34D', agent: '#A78BFA', work: '#93C5FD', printer: '#FDBA74' }
 
 // "agora", "há 5 min", "há 2 h", "ontem 14:30", "02/12 14:30"
 function whenLabel(at: number, now: Date) {

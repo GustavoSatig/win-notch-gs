@@ -51,6 +51,8 @@ import { useQueue } from '../hooks/use-queue'
 import { useChat } from '../hooks/use-chat'
 import { useWork } from '../hooks/use-work'
 import { useWorkNotices } from '../hooks/use-work-notices'
+import { usePrinter } from '../hooks/use-printer'
+import { PrinterPeek } from './printer-peek'
 import { useAgenda } from '../hooks/use-agenda'
 import { useApps } from '../hooks/use-apps'
 import { useAccessories } from '../hooks/use-accessories'
@@ -85,7 +87,7 @@ import type { MediaAction } from '../lib/media'
 // Modos do notch: escondido (exibição dinâmica) | fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" |
 // reunião daqui a pouco | item da fila mandado sozinho | foco acabou | bateria baixa de um acessório | uso da IA alto | resumo da partida | menu do botão direito |
 // menu de um app do dock | menu do "^" do dock (apps em segundo plano) | prévia das janelas de um app do dock | painel aberto
-type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'battery' | 'usage' | 'summary' | 'menu' | 'appMenu' | 'trayMenu' | 'appPeek' | 'open'
+type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'battery' | 'usage' | 'summary' | 'printer' | 'menu' | 'appMenu' | 'trayMenu' | 'appPeek' | 'open'
 // Abas do painel aberto: Agora (Claude, mídia, relógio) | Chat (conversa com o contexto do dia) | Trabalho (tickets, builds e containers) | Fila (prompts para depois) | Note (controles e sistema) | Apps (busca, fixados, janelas) | Agentes (subagentes; só com algum)
 type Tab = 'now' | 'chat' | 'work' | 'queue' | 'device' | 'apps' | 'agents'
 // Módulo que liga cada aba (Agora e Note não dependem de módulo)
@@ -114,6 +116,7 @@ const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   battery: { w: 470, h: 54, r: 22 },
   usage: { w: 520, h: 54, r: 22 },
   summary: { w: 540, h: 58, r: 22 },
+  printer: { w: 500, h: 54, r: 22 },
   menu: { w: 522, h: 54, r: 22 }, // com "Voltar pro centro": MENU_MOVED_W
   appMenu: { w: 320, h: 240, r: 22 }, // menu do botão direito num app do dock (altura real: pelo conteúdo)
   trayMenu: { w: 320, h: 240, r: 22 }, // menu do "^" do dock (altura real: pelo conteúdo, trayMenuHeight)
@@ -122,7 +125,7 @@ const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
 }
 const PEEK_SETTLE_MS = 700 // prévia sem aviso de fim da animação: depois disto vale como parada (miniaturas)
 // Modos com botões na tela: passar o mouse não abre o painel por cima deles
-const NO_AUTO_OPEN: readonly Mode[] = ['permission', 'question', 'menu', 'appMenu', 'trayMenu', 'appPeek', 'focus', 'summary', 'meeting']
+const NO_AUTO_OPEN: readonly Mode[] = ['permission', 'question', 'menu', 'appMenu', 'trayMenu', 'appPeek', 'focus', 'summary', 'printer', 'meeting']
 const MENU_MOVED_W = 682
 const MENU_BAR_W = 120 // item "Virar dock" / "Virar notch"
 const MENU_SCREEN_W = 120 // item "Outra tela" (só com mais de uma tela)
@@ -191,7 +194,7 @@ export function Notch() {
   const [appsPane, setAppsPane] = useState<'windows' | 'tray'>('windows')
   const [focusRequest, setFocusRequest] = useState(0)
   const [keyboardHint, setKeyboardHint] = useState(false)
-  const [noteRequest, setNoteRequest] = useState<{ view: 'background'; key: number } | undefined>(undefined) // pedido para a aba Note abrir o Segundo plano (chave nova a cada pedido)
+  const [noteRequest, setNoteRequest] = useState<{ view: 'background' | 'printer'; key: number } | undefined>(undefined) // pedido para a aba Note abrir o Segundo plano ou a Impressora (chave nova a cada pedido)
   const [donePeek, setDonePeek] = useState<string | null>(null)
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
   // Perguntas mandadas "Responder no app": o card lido do app com os mesmos rótulos não aparece de novo (10 min)
@@ -306,6 +309,7 @@ export function Notch() {
     if (open && tab === 'device') refreshBattery()
   }, [open, tab, refreshBattery])
   const game = useGameMode()
+  const printer = usePrinter(active.printer, game) // impressora 3D: estado e avisos (esquentando sem imprimir, impressão pronta)
   const agentGroups = useAgents()
   useAgentNotices(agentGroups, sessions)
   const { alert: usageAlert, dismiss: dismissUsage } = useUsageAlerts(usageState.sources, settings.usageAlerts, game)
@@ -360,6 +364,7 @@ export function Notch() {
     battery: Boolean(batteryAlert),
     usage: Boolean(usageAlert),
     summary: Boolean(summary),
+    printer: Boolean(printer.alert),
   }
   // O host só observa as janelas com o dock à mostra (no Dock · Neko, só com o mouse em cima, um aviso ou um cartão)
   // ou, no Modo Notch, com o painel aberto na aba Apps (prévia das janelas dos fixados)
@@ -394,7 +399,9 @@ export function Notch() {
             ? { kind: 'usage', alert: usageAlert }
             : surface.dockNotice === 'summary' && summary
               ? { kind: 'summary', summary }
-              : null
+              : surface.dockNotice === 'printer' && printer.alert
+                ? { kind: 'printer', notice: printer.alert, name: printer.state.name }
+                : null
   // Modo Notch: a caixa única mostra o cartão ou, sem cartão, o Neko pendurado (hidden) ou a faixa (closed)
   const mode: Mode = card ? (card === 'panel' ? 'open' : card) : surface.rest === 'neko' ? 'hidden' : 'closed'
   const closedW = Math.min(Math.max(CLOSED_MIN_W, pillW), docked ? DOCK_WINDOW_W : Infinity)
@@ -678,6 +685,7 @@ export function Notch() {
       if (view.appsPane) setAppsPane(view.appsPane)
       if (view.calendar) setCalendarOpen(true)
       if (view.background) setNoteRequest((r) => ({ view: 'background', key: (r?.key ?? 0) + 1 }))
+      if (view.printer) setNoteRequest((r) => ({ view: 'printer', key: (r?.key ?? 0) + 1 }))
       if (view.settings) openSettings(view.settings)
       setKeyboardHint(Boolean(opts?.keyboard))
       setFocusRequest((n) => n + 1)
@@ -833,6 +841,7 @@ export function Notch() {
     } else if (dockNotice.kind === 'sent') dismissSent()
     else if (dockNotice.kind === 'battery') dismissBattery()
     else if (dockNotice.kind === 'usage') dismissUsage()
+    else if (dockNotice.kind === 'printer') printer.dismiss()
     else clearSummary()
   }
   // Os mesmos chips do notch fechado do topo (o dock reaproveita)
@@ -1005,6 +1014,17 @@ export function Notch() {
       {card === 'battery' && batteryAlert && <BatteryPeek device={batteryAlert} onClose={dismissBattery} />}
       {card === 'usage' && usageAlert && <UsagePeek alert={usageAlert} onClose={dismissUsage} />}
       {card === 'summary' && summary && <GameSummaryPeek summary={summary} onClose={clearSummary} />}
+      {card === 'printer' && printer.alert && (
+        <PrinterPeek
+          notice={printer.alert}
+          name={printer.state.name}
+          onOpen={() => {
+            printer.dismiss()
+            openPart('printer')
+          }}
+          onClose={printer.dismiss}
+        />
+      )}
       {card === 'panel' && (
         <div className="flex h-full flex-col px-5 pt-3 pb-4">
           <header className="mb-3 flex items-center justify-between">
@@ -1075,7 +1095,7 @@ export function Notch() {
           ) : activeTab === 'agents' ? (
             <AgentsTab groups={agentGroups} sessions={sessions} now={now} onFocus={focusSession} />
           ) : activeTab === 'device' ? (
-            <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} onTyping={setTyping} request={noteRequest} />
+            <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} onTyping={setTyping} request={noteRequest} printer={printer} />
           ) : calendarOpen ? (
             <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} onTyping={setTyping} />
           ) : (
@@ -1127,6 +1147,7 @@ export function Notch() {
                   onOpen={() => {
                     dismissDockNotice()
                     if (dockNotice.kind === 'done') openNow()
+                    else if (dockNotice.kind === 'printer') openPart('printer')
                     else openPanel()
                   }}
                   onDismiss={dismissDockNotice}

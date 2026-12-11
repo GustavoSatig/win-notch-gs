@@ -80,7 +80,7 @@ const TEXT_MAX = 160
 const NAME_MAX = 60
 
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
-const SOURCE_TEXT: Record<NoticeSource, string> = { meeting: 'Reunião', battery: 'Bateria', email: 'E-mail', usage: 'Uso', agent: 'Agente', work: 'Trabalho' }
+const SOURCE_TEXT: Record<NoticeSource, string> = { meeting: 'Reunião', battery: 'Bateria', email: 'E-mail', usage: 'Uso', agent: 'Agente', work: 'Trabalho', printer: 'Impressora' }
 const STATE_TEXT: Record<SessionState, string> = { working: 'trabalhando', waiting: 'esperando você', done: 'pronta' }
 
 const pad = (n: number) => String(n).padStart(2, '0')

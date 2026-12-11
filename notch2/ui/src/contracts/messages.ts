@@ -27,6 +27,7 @@ import type { TrayItem } from '../lib/tray'
 import type { WinKeyReason, WinKeyState } from '../lib/winkey'
 import type { ChatModel, ChatState } from '../lib/chat'
 import type { WorkMark, WorkState } from '../lib/work'
+import type { PrinterState } from '../lib/printer'
 
 // Como as mensagens viajam (WebView2 hoje): lib/transport.ts
 
@@ -87,6 +88,8 @@ export type HostMessage =
   | { type: 'chatStream'; turn: string; lines: string[] }
   /** aba Trabalho: mandada no ready, ao ligar e desligar o módulo e a cada mudança (só se mudou) */
   | ({ type: 'work' } & WorkState)
+  /** Impressora 3D (OctoPrint): mandada no ready, ao ligar e desligar o módulo e a cada mudança (só se mudou). A chave de API nunca vem: só hasKey */
+  | ({ type: 'printer' } & PrinterState)
 
 export type UiMessage =
   | { type: 'ready' }
@@ -198,4 +201,9 @@ export type UiMessage =
   /** copia o comando de login (help do erro de login) */
   | { type: 'workCopy'; help: true }
   | { type: 'workMark'; id: string; status: WorkMark }
+  /** tela Note › Impressora à mostra (on) ou escondida; com on, leitura de mais de 5 s vence na hora e o host lê a cada 5 s */
+  | { type: 'printerWatch'; on: boolean }
+  /** cool só com confirm true literal (o host recusa imprimindo, sem leitura boa ou com outra ação rodando); copyTemplate copia o modelo do octoprint.json */
+  | { type: 'printerAction'; action: 'cool'; confirm: true }
+  | { type: 'printerAction'; action: 'refresh' | 'copyTemplate' }
   | { type: 'quit' }

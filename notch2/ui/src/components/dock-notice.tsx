@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CircleCheck, Gamepad2, Gauge, SendHorizontal, X } from 'lucide-react'
+import { CircleCheck, Flame, Gamepad2, Gauge, SendHorizontal, X } from 'lucide-react'
 import { AccessoryIcon } from './accessories'
 import { KIND_LABEL, type Accessory } from '../lib/accessories'
 import type { ClaudeSession } from '../lib/claude'
@@ -7,6 +7,7 @@ import type { QueueSent } from '../lib/queue'
 import type { GameSummary } from '../lib/settings'
 import { alertTitle, levelColor, type UsageAlert } from '../lib/usage'
 import { DOCK_NOTICE_MAX_W } from '../lib/dock'
+import { noticeText, noticeTitle, type PrinterNotice } from '../lib/printer'
 
 /** Aviso de baixa prioridade: no modo dock ele vira um trecho ao lado do Neko, sem tirar o dock da tela */
 export type DockNoticeData =
@@ -15,6 +16,7 @@ export type DockNoticeData =
   | { kind: 'battery'; device: Accessory }
   | { kind: 'usage'; alert: UsageAlert }
   | { kind: 'summary'; summary: GameSummary }
+  | { kind: 'printer'; notice: PrinterNotice; name: string }
 
 // lead e tail ficam inteiros; só o main encolhe (com reticências) quando falta espaço
 interface NoticeParts {
@@ -67,6 +69,16 @@ function describe(data: DockNoticeData): NoticeParts {
         main: s.app,
         tail: <span className="font-normal text-emerald-300">{s.avg} FPS</span>,
         title: `${s.app} · média ${s.avg} FPS · 1% low ${s.low}${s.gpuMax !== null ? ` · GPU máx ${s.gpuMax}°C` : ''}`,
+      }
+    }
+    case 'printer': {
+      const hot = data.notice.kind === 'hotIdle'
+      const text = noticeText(data.notice)
+      return {
+        icon: hot ? <Flame size={14} className="text-amber-300" /> : <CircleCheck size={14} className="text-emerald-300" />,
+        // O trecho é estreito: só a palavra-chave (nome, tempo e temperaturas vão na dica)
+        main: hot ? 'Aquecida' : 'Terminou',
+        title: text ? `${noticeTitle(data.notice, data.name)}\n${text}` : noticeTitle(data.notice, data.name),
       }
     }
   }

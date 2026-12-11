@@ -1,4 +1,4 @@
-import { Bot, Briefcase, CalendarDays, Container, Gauge, LayoutGrid, ListOrdered, MessagesSquare, Monitor, Music, BatteryCharging, Workflow, type LucideIcon } from 'lucide-react'
+import { Bot, Briefcase, CalendarDays, Container, Gauge, LayoutGrid, ListOrdered, MessagesSquare, Monitor, Music, BatteryCharging, Printer, Workflow, type LucideIcon } from 'lucide-react'
 import { can, type Capabilities, type Capability } from './capabilities'
 import type { ModuleId, ModuleSettings } from './settings'
 
@@ -112,6 +112,15 @@ export const MODULES: ModuleInfo[] = [
     capability: 'work',
     missing: 'sem configuração do trabalho neste computador',
   },
+  {
+    id: 'printer',
+    label: 'Impressora 3D',
+    icon: Printer,
+    detail: 'OctoPrint: estado, temperaturas e avisos',
+    off: 'Desligado: o notch para de consultar o OctoPrint; somem a tela Impressora e os avisos.',
+    capability: 'printer',
+    missing: 'só no Windows por enquanto',
+  },
 ]
 
 export type ActiveModules = Record<ModuleId, boolean>
@@ -130,6 +139,7 @@ export const ALL_MODULES_ON: ActiveModules = {
   queue: true,
   chat: true,
   work: true,
+  printer: true,
 }
 
 /** O módulo existe nesta máquina? (a capacidade de que depende está disponível) */

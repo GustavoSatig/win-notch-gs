@@ -31,6 +31,7 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false }) {
       tray: false,
       docker: false,
       work: false, // módulo Trabalho: só no Windows (host/work.ps1)
+      printer: false, // módulo Impressora 3D (OctoPrint): só no Windows por enquanto (host/printer.ps1)
       wifiJoin: true,
       perMonitorDpi: false,
       bluetooth: true,

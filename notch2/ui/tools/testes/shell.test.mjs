@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 
 const { panelView } = await import('../../src/lib/shell.ts')
 
-const NOTHING = { tab: null, notices: false, appsPane: null, calendar: false, settings: null, background: false }
+const NOTHING = { tab: null, notices: false, appsPane: null, calendar: false, settings: null, background: false, printer: false }
 const v = (o) => ({ ...NOTHING, ...o })
 
 test('partes do host (tecla Win) continuam iguais', () => {
@@ -29,6 +29,10 @@ test('hora: Agenda na aba Agora; sem o módulo Agenda, Ajustes › Módulos', ()
 
 test('CPU/RAM: aba Note com pedido de Segundo plano', () => {
   assert.deepEqual(panelView('background', true), v({ tab: 'device', background: true }))
+})
+
+test('impressora: aba Note com pedido da tela da impressora', () => {
+  assert.deepEqual(panelView('printer', true), v({ tab: 'device', printer: true }))
 })
 
 test('uso da IA: página dos Ajustes, sem trocar de aba', () => {

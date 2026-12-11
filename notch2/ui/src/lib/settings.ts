@@ -107,8 +107,8 @@ export interface WinKeySettings {
 export const WIN_KEY_FIELDS: (keyof WinKeySettings)[] = ['enabled', 'search', 'notices', 'quick', 'tray', 'pauseAnticheat']
 
 /** Módulos que dá para desligar por inteiro (ligado = o host lê e a interface mostra) */
-export type ModuleId = 'claude' | 'claudeDesktop' | 'media' | 'agenda' | 'apps' | 'accessories' | 'docker' | 'agents' | 'usage' | 'queue' | 'chat' | 'work'
-export const MODULE_IDS: ModuleId[] = ['claude', 'claudeDesktop', 'media', 'agenda', 'apps', 'accessories', 'docker', 'agents', 'usage', 'queue', 'chat', 'work']
+export type ModuleId = 'claude' | 'claudeDesktop' | 'media' | 'agenda' | 'apps' | 'accessories' | 'docker' | 'agents' | 'usage' | 'queue' | 'chat' | 'work' | 'printer'
+export const MODULE_IDS: ModuleId[] = ['claude', 'claudeDesktop', 'media', 'agenda', 'apps', 'accessories', 'docker', 'agents', 'usage', 'queue', 'chat', 'work', 'printer']
 export type ModuleSettings = Record<ModuleId, boolean>
 
 /** Estilo (Ajustes › Estilo): força do brilho */
@@ -182,7 +182,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   neko: DEFAULT_NEKO,
   dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true },
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, pauseAnticheat: true },
-  modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true },
+  modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true, printer: true },
   style: DEFAULT_STYLE,
 }
 

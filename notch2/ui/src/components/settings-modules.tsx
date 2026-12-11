@@ -6,7 +6,7 @@ import { MODULES, moduleAvailable, type ModuleInfo } from '../lib/modules'
 import type { ModuleId } from '../lib/settings'
 
 // Ajustes › Módulos: liga e desliga partes inteiras do notch. Desligado = o host nem lê (sem vigia, sem timer) e a tela some.
-// Cada linha é clicável por inteiro (19 px: as 12 cabem no cartão); o que desligar tira fica na dica da linha
+// Cada linha é clicável por inteiro (17 px: as 13 cabem no cartão); o que desligar tira fica na dica da linha
 export function SettingsModules({ settings, onChange }: SettingsPageProps) {
   const capabilities = useContext(CapabilitiesContext)
   const toggle = (id: ModuleId) => onChange({ ...settings, modules: { ...settings.modules, [id]: !settings.modules[id] } })
@@ -32,7 +32,7 @@ function ModuleRow({ info, on, available, onToggle }: { info: ModuleInfo; on: bo
       data-setting={`modules.${info.id}`}
       onClick={onToggle}
       title={available ? info.off : `Indisponível: ${info.missing ?? 'este computador não tem o recurso'}`}
-      className="flex h-[19px] w-full shrink-0 items-center gap-2.5 rounded-xl px-1.5 text-left transition enabled:hover:bg-white/[0.05] focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none disabled:opacity-45"
+      className="flex h-[17px] w-full shrink-0 items-center gap-2.5 rounded-xl px-1.5 text-left transition enabled:hover:bg-white/[0.05] focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none disabled:opacity-45"
     >
       <span className="grid size-5 shrink-0 place-items-center text-white/55">
         <Icon size={15} />

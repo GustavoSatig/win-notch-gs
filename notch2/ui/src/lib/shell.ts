@@ -7,9 +7,9 @@ export type ShellPart = 'apps' | 'notices' | 'device' | 'tray'
 /**
  * Destino de um botão do notch: as partes do host e os destinos só da interface
  * (now: aba Agora | queue: aba Fila | agents: aba Agentes | calendar: Agora com a Agenda aberta |
- * background: Note › Segundo plano | settings: uma página dos Ajustes)
+ * background: Note › Segundo plano | printer: Note › Impressora | settings: uma página dos Ajustes)
  */
-export type PanelTarget = ShellPart | 'now' | 'queue' | 'agents' | 'calendar' | 'background' | { settings: SettingsPage }
+export type PanelTarget = ShellPart | 'now' | 'queue' | 'agents' | 'calendar' | 'background' | 'printer' | { settings: SettingsPage }
 
 /** Abas do painel */
 export type PanelTab = 'now' | 'queue' | 'device' | 'apps' | 'agents'
@@ -27,9 +27,11 @@ export interface PanelView {
   settings: SettingsPage | null
   /** pedido para a aba Note abrir o Segundo plano */
   background: boolean
+  /** pedido para a aba Note abrir a Impressora */
+  printer: boolean
 }
 
-const NOTHING: PanelView = { tab: null, notices: false, appsPane: null, calendar: false, settings: null, background: false }
+const NOTHING: PanelView = { tab: null, notices: false, appsPane: null, calendar: false, settings: null, background: false, printer: false }
 
 /** Traduz um destino no que o painel mostra; agenda = módulo Agenda ligado (sem ele, a hora leva a Ajustes › Módulos) */
 export function panelView(target: PanelTarget, agenda: boolean): PanelView {
@@ -45,6 +47,8 @@ export function panelView(target: PanelTarget, agenda: boolean): PanelView {
       return agenda ? { ...NOTHING, tab: 'now', calendar: true } : { ...NOTHING, settings: 'modules' }
     case 'background':
       return { ...NOTHING, tab: 'device', background: true }
+    case 'printer':
+      return { ...NOTHING, tab: 'device', printer: true }
     default:
       return { ...NOTHING, tab: target }
   }

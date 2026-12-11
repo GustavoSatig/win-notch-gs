@@ -5,9 +5,9 @@ import type { Layout, LayoutVariants } from './settings'
 /** Base: Neko pendurado ou sentado | faixa (notch fechado) | dock */
 export type RestKind = 'neko' | 'strip' | 'dock'
 /** Cartão: aviso, menu ou painel (no Modo Notch é a própria caixa do notch; no Modo Dock fica em cima do dock) */
-export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'battery' | 'usage' | 'summary' | 'menu' | 'appMenu' | 'trayMenu' | 'appPeek' | 'panel'
+export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'battery' | 'usage' | 'summary' | 'printer' | 'menu' | 'appMenu' | 'trayMenu' | 'appPeek' | 'panel'
 /** Aviso de baixa prioridade que no Modo Dock vira um trecho ao lado do Neko (o dock continua na tela) */
-export type DockNoticeKind = 'done' | 'sent' | 'battery' | 'usage' | 'summary'
+export type DockNoticeKind = 'done' | 'sent' | 'battery' | 'usage' | 'summary' | 'printer'
 
 export interface SurfaceInput {
   layout: Layout
@@ -38,6 +38,8 @@ export interface SurfaceInput {
   battery: boolean
   usage: boolean
   summary: boolean
+  /** aviso da impressora 3D (aquecida e parada, impressão terminou): o de menor prioridade entre os avisos */
+  printer: boolean
 }
 
 export interface Surface {
@@ -52,7 +54,7 @@ export interface Surface {
 export const SELF_CARDS: readonly CardKind[] = ['permission', 'question', 'done', 'meeting', 'focus']
 
 // Cartão: menus (só sem pedido do Claude) > painel > pergunta/permissão (fora do Modo Jogo) > terminou > reunião > fila mandada >
-// foco acabou > prévia das janelas de um app (só no Modo Dock) > bateria, uso e resumo (no Modo Dock esses quatro viram trecho ao lado do Neko; "terminou" sem próximo também)
+// foco acabou > prévia das janelas de um app (só no Modo Dock) > bateria, uso, resumo e impressora (no Modo Dock esses quatro viram trecho ao lado do Neko; "terminou" sem próximo também)
 function resolveCard(i: SurfaceInput): CardKind | null {
   const dock = i.layout === 'dock'
   const asking = i.request !== 'none'
@@ -69,6 +71,7 @@ function resolveCard(i: SurfaceInput): CardKind | null {
   if (i.battery) return 'battery'
   if (i.usage) return 'usage'
   if (i.summary) return 'summary'
+  if (i.printer) return 'printer'
   return null
 }
 
@@ -79,6 +82,7 @@ function resolveDockNotice(i: SurfaceInput): DockNoticeKind | null {
   if (i.battery) return 'battery'
   if (i.usage) return 'usage'
   if (i.summary) return 'summary'
+  if (i.printer) return 'printer'
   return null
 }
 

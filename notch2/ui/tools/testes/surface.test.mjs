@@ -10,7 +10,7 @@ const NONE = {
   layout: 'notch', variant: { notch: 'strip', dock: 'full' }, floating: false, dragging: false,
   game: false, focusRunning: false, claudeActive: false, dockPeek: false, attention: false,
   open: false, menu: false, appMenu: false, trayMenu: false, appPeek: false, request: 'none', done: 'none',
-  meeting: false, sent: false, focusDone: false, battery: false, usage: false, summary: false,
+  meeting: false, sent: false, focusDone: false, battery: false, usage: false, summary: false, printer: false,
 }
 const s = (o) => resolveSurface({ ...NONE, ...o })
 const dockNeko = { layout: 'dock', variant: { notch: 'strip', dock: 'neko' } }
@@ -56,6 +56,23 @@ test('ordem dos avisos no Modo Notch', () => {
   assert.equal(s({ usage: true, summary: true }).card, 'usage')
   assert.equal(s({ summary: true }).card, 'summary')
   assert.equal(s({ summary: true }).dockNotice, null)
+})
+
+test('aviso da impressora: cartão no Notch, depois dos outros avisos; trecho no Dock', () => {
+  assert.equal(s({ printer: true }).card, 'printer')
+  assert.equal(s({ printer: true }).dockNotice, null)
+  for (const [key, card] of [['battery', 'battery'], ['usage', 'usage'], ['summary', 'summary'], ['meeting', 'meeting'], ['sent', 'sent'], ['focusDone', 'focus']]) {
+    assert.equal(s({ printer: true, [key]: true }).card, card, key)
+  }
+  assert.equal(s({ printer: true, done: 'plain' }).card, 'done')
+  assert.equal(s({ printer: true, request: 'permission' }).card, 'permission')
+  assert.equal(s({ printer: true, open: true }).card, 'panel')
+  const dock = s({ layout: 'dock', printer: true })
+  assert.equal(dock.card, null)
+  assert.equal(dock.dockNotice, 'printer')
+  assert.equal(s({ layout: 'dock', printer: true, summary: true }).dockNotice, 'summary')
+  assert.equal(s({ layout: 'dock', printer: true, request: 'permission' }).dockNotice, 'printer')
+  assert.equal(s({ ...dockNeko, printer: true }).dockVisible, true)
 })
 
 test('Modo Dock: "terminou" sem próximo vira trecho; com próximo vira cartão', () => {

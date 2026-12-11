@@ -32,7 +32,7 @@ $batteryTimer = New-FakeTimer 'batteryTimer'; $batteryPoll = New-FakeTimer 'batt
 $script:stateWatch = New-Object psobject -Property @{ BeatOn = $true }
 foreach ($fn in 'Update-Claude', 'Start-DesktopQuestions', 'Stop-DesktopQuestions', 'Reset-MediaCache', 'Update-Media',
     'Start-AgendaFetch', 'Start-BatteryRead', 'Stop-BluetoothWatch', 'Stop-DockerWatch', 'Send-DockerInstalled', 'Start-AgentsWatch', 'Stop-AgentsWatch',
-    'Start-UsageWatch', 'Stop-UsageWatch', 'Start-QueueDispatch', 'Stop-QueueDispatch', 'Stop-ChatTurn', 'Start-WorkSchedule', 'Stop-Work', 'Send-Work') {
+    'Start-UsageWatch', 'Stop-UsageWatch', 'Start-QueueDispatch', 'Stop-QueueDispatch', 'Stop-ChatTurn', 'Start-WorkSchedule', 'Stop-Work', 'Send-Work', 'Start-PrinterSchedule', 'Stop-Printer', 'Send-Printer') {
     Set-Item -Path "function:script:$fn" -Value ([scriptblock]::Create("`$script:calls.Add('$fn')"))
 }
 
@@ -49,7 +49,7 @@ foreach ($fn in 'Start-ClaudeWatchers', 'Stop-ClaudeWatchers') { Set-Item -Path 
 $allFalse = @{}
 foreach ($k in $CAPABILITY_DETECTORS.Keys) { $allFalse[$k] = { $false } }
 $caps = Get-HostCapabilities -Detectors $allFalse
-Check 'capacidades: as 20 chaves existem' $caps.Count 20
+Check 'capacidades: as 21 chaves existem' $caps.Count 21
 Check 'capacidades: winKey e tray têm detector' (@($caps.Keys | Where-Object { $_ -in 'winKey', 'tray' }).Count) 2
 Check 'capacidades: todas falsas com detectores falsos' (@($caps.Values | Where-Object { $_ }).Count) 0
 $mixed = $allFalse.Clone(); $mixed.avell = { $true }; $mixed.docker = { throw 'detector quebrado' }
@@ -155,8 +155,23 @@ foreach ($t in 'workWatch', 'workRefresh', 'workOpen', 'workCopy', 'workMark') {
 $script:notchSettings.modulos.trabalho = $true
 Check 'config: modulos.trabalho <-> modules.work' @((ConvertTo-UiModules ([ordered]@{ trabalho = $false })).work, (ConvertFrom-UiModules @{ modules = @{ work = $false } }).trabalho, (ConvertTo-ModuleSettings $null).trabalho) @($false, $false, $true)
 
+# ----- impressora (módulo impressora, capacidade printer) -----
+Check 'módulo: impressora está na lista de módulos e vira printer na interface' @(($MODULE_KEYS -contains 'impressora'), $MODULE_UI.impressora, $MODULE_CAPABILITY.impressora) @($true, 'printer', 'printer')
+$printerTrue = $allFalse.Clone(); $printerTrue.printer = { $true }
+Check 'capacidades: printer com detector falso' @((Get-HostCapabilities -Detectors $printerTrue).printer, (Get-HostCapabilities -Detectors $allFalse).printer) @($true, $false)
+$script:capsCache = @{ docker = $true; claudeDesktop = $true; aiChat = $true; work = $true; printer = $false }
+Check 'módulo: impressora sem o tipo compilado = desligado' (Test-ModuleOn 'impressora') $false
+Check 'mensagem: printerAction bloqueada sem a capacidade' (Test-ModuleBlocked 'printerAction') $true
+$script:capsCache.printer = $true
+Check 'módulo: impressora com a capacidade = ligado (mesmo sem octoprint.json)' (Test-ModuleOn 'impressora') $true
+$script:notchSettings.modulos.impressora = $false
+foreach ($t in 'printerWatch', 'printerAction') { Check "mensagem: $t ignorada com impressora desligada" (Test-ModuleBlocked $t) $true }
+$script:notchSettings.modulos.impressora = $true
+foreach ($t in 'printerWatch', 'printerAction') { Check "mensagem: $t liberada com impressora ligada" (Test-ModuleBlocked $t) $false }
+Check 'config: modulos.impressora <-> modules.printer' @((ConvertTo-UiModules ([ordered]@{ impressora = $false })).printer, (ConvertFrom-UiModules @{ modules = @{ printer = $false } }).impressora, (ConvertTo-ModuleSettings $null).impressora) @($false, $false, $true)
+
 # ----- Sync-NotchModules -----
-$script:capsCache = @{ docker = $true; claudeDesktop = $true; work = $true }
+$script:capsCache = @{ docker = $true; claudeDesktop = $true; work = $true; printer = $true }
 [void](Take-Calls)
 Sync-NotchModules
 Check 'sync: antes da janela carregar não faz nada' (Take-Calls) @()
@@ -173,6 +188,7 @@ Sync-NotchModules -Force
 $forced = Take-Calls
 Check 'sync -Force no ready: liga uso, agentes e desktop' (@($forced | Where-Object { $_ -in 'Start-UsageWatch', 'Start-AgentsWatch', 'Start-DesktopQuestions' }).Count) 3
 Check 'sync -Force no ready: trabalho liga a agenda e manda o estado' (@($forced | Where-Object { $_ -in 'Start-WorkSchedule', 'Send-Work' }).Count) 2
+Check 'sync -Force no ready: impressora liga a agenda e manda o estado' (@($forced | Where-Object { $_ -in 'Start-PrinterSchedule', 'Send-Printer' }).Count) 2
 
 $script:notchSettings.modulos.docker = $false
 Sync-NotchModules
@@ -194,10 +210,10 @@ Sync-NotchModules
 Check 'sync: ligar claude volta a ler sem mexer no claudeTimer' (Take-Calls) @('Start-ClaudeWatchers', 'Update-Claude')
 Check 'sync: ligar claude volta o batimento' $script:stateWatch.BeatOn $true
 
-foreach ($k in 'midia', 'agenda', 'apps', 'acessorios', 'agentes', 'uso', 'fila', 'desktop', 'ia', 'trabalho') { $script:notchSettings.modulos[$k] = $false }
+foreach ($k in 'midia', 'agenda', 'apps', 'acessorios', 'agentes', 'uso', 'fila', 'desktop', 'ia', 'trabalho', 'impressora') { $script:notchSettings.modulos[$k] = $false }
 Sync-NotchModules
 $off = Take-Calls
-$wantedStops = 'mediaTimer.Stop', 'mediaSoon.Stop', 'agendaTimer.Stop', 'agendaPoll.Stop', 'appsTimer.Stop', 'batteryTimer.Stop', 'batteryPoll.Stop', 'Stop-BluetoothWatch', 'Stop-AgentsWatch', 'Stop-UsageWatch', 'Stop-QueueDispatch', 'Stop-DesktopQuestions', 'Stop-ChatTurn', 'Stop-Work'
+$wantedStops = 'mediaTimer.Stop', 'mediaSoon.Stop', 'agendaTimer.Stop', 'agendaPoll.Stop', 'appsTimer.Stop', 'batteryTimer.Stop', 'batteryPoll.Stop', 'Stop-BluetoothWatch', 'Stop-AgentsWatch', 'Stop-UsageWatch', 'Stop-QueueDispatch', 'Stop-DesktopQuestions', 'Stop-ChatTurn', 'Stop-Work', 'Stop-Printer'
 foreach ($w in $wantedStops) { Check "sync: tudo desligado chama $w" ($off -contains $w) $true }
 Check 'sync: desligar não liga nada' (@($off | Where-Object { $_ -like '*Start*' }).Count) 0
 

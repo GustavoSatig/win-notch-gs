@@ -74,6 +74,7 @@ Modelos (decidido em 11/12): **orquestradora Opus, esforço médio · planejador
   - Worktree e branch: o app cria (`.claude/worktrees/<nome>`, branch `claude/<nome>`). O executor só mexe lá.
   - Se o Sonnet travar duas vezes na mesma fase ou cair no filtro de segurança, reabrir a fase com Opus, esforço alto.
   - Sessões que mexem nos mesmos arquivos rodam uma de cada vez; o que toca `notch2\host` é uma por vez.
+- **Como falar das fases com o Gustavo** (pedido dele em 11/12): nada de código solto (AR3, T5, F2...). Sempre **Frente › Fase (parte X de Y)**, com nomes em português simples. Ex.: "Ajustes › Notificações por app (parte 3 de 3)", "Dock › Recentes no menu dos apps". Os códigos ficam só dentro dos planos, como âncora, e quando aparecem vão entre parênteses depois do nome. O quadro vivo do que está em andamento é `docs/quadro.md`: atualizar a cada sessão aberta, juntada ou testada.
 - **Economia de tokens:**
   - Fase P (pequena) com plano já escrito vai direto para a executora; planejador só para fase M/G, área nova ou pesquisa.
   - O pedido da executora é curto: aponta a seção do plano (`docs/planos/<x>.md` §N) e o `executor.md`, sem recontar o plano.

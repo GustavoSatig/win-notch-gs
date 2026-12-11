@@ -424,6 +424,8 @@ Regras de todas as fases:
 
 **O que o Gustavo pediu em 11/12:** nada de Windows; a lista tem de ser do notch. Então esta fase passa a ser a **Central de notificações do notch**: lista dentro dos Avisos com app, título, texto e hora de cada notificação pendente do Windows, clique no selo do app abre essa lista, "dispensar" só esconde no notch (o notch nunca escreve no banco do Windows). Isso **exige ler Payload** do `wpndatabase.db` (conteúdo da notificação), então depende da decisão de privacidade: só mostrar na tela, sem log, sem arquivo, sem mandar para fora. Plano detalhado a refazer pelo planejador depois da resposta dele.
 
+**Decisão do Gustavo (11/12/2026): liberado ler título e texto das notificações, só para mostrar na tela do notch.** Nada em log, arquivo, cache em disco ou rede; o texto vive só na memória do host e da interface. Plano novo em `docs/planos/central-notificacoes.md`.
+
 **Arquivos (da versão original, a refazer):**
 - host: `notifications.ps1`, `testes/notificacoes.test.ps1`;
 - interface: `ui/src/contracts/messages.ts`, `ui/src/hooks/use-dock-badges.ts`, `ui/src/components/dock-bar.tsx`, `ui/src/components/notices-view.tsx`;

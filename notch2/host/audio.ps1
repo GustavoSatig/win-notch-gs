@@ -1,8 +1,8 @@
 ﻿# Usa:       Send-ToUi (window.ps1); Send-Controls (device.ps1); Get-IconKey (media.ps1); $script:notchSettings (settings.ps1); $script:gameOn e Write-NotchLog (notch2.ps1); audio.cs
-# Expõe:     Set-MicTest, Set-AudioWatch, Invoke-AudioAction, Invoke-NotchSound, $SOUNDS, $audioTimer, $micTestTimer
-# Mensagens: audioWatch, audioDefault, audioApp, micMute, soundTest, micTest, micRecord, sound
+# Expõe:     Set-MicTest, Set-AudioWatch, Stop-PeakMeter, Set-AudioDefault, Invoke-AudioAction, Invoke-NotchSound, $SOUNDS, $audioTimer, $peakTimer, $micTestTimer
+# Mensagens: audioWatch, audioDefault, audioApp, micMute, soundTest, micTest, micRecord, sound (U->H); audioPeaks (H->U, medidor de pico). Contrato: CONTRATOS.md §2.4
 # ---------- SOM ----------
-# Tela "Som" da aba Note (audio.cs): saídas e microfones, trocar o padrão, microfone mudo e volume por app
+# Tela "Som" da aba Note (audio.cs): saídas e microfones, trocar o padrão, microfone mudo, volume por app e medidor de pico
 # Só lê enquanto a tela está aberta (mensagem audioWatch)
 if ($script:csBundled -notcontains 'audio.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'audio.cs'))) } catch { Write-NotchLog "Som (compilar): $_" } }
 $AUDIO_MS = 1500   # leitura com a tela "Som" aberta
@@ -48,6 +48,30 @@ $audioTimer = New-Object System.Windows.Threading.DispatcherTimer
 $audioTimer.Interval = [TimeSpan]::FromMilliseconds($AUDIO_MS)
 $audioTimer.Add_Tick({ try { Send-Audio } catch { Write-NotchLog "Som: $_" } })
 
+# Medidor de pico (audioPeaks): o JSON sai pronto do C# e só vai para a interface quando muda (silêncio repetido não manda nada).
+# Para quando a tela fecha: quem fecha o painel (Set-PanelOpen) só para o $audioTimer, então este se desliga junto no próximo tick
+$PEAK_MS = 100
+$script:peaksSent = $null
+$peakTimer = New-Object System.Windows.Threading.DispatcherTimer
+$peakTimer.Interval = [TimeSpan]::FromMilliseconds($PEAK_MS)
+$peakTimer.Add_Tick({
+    try {
+        if (-not $audioTimer.IsEnabled) { Stop-PeakMeter; return }
+        $json = [Notch2.Sound.Meters]::Json()
+        if ($json -and $json -cne $script:peaksSent) {
+            $script:peaksSent = $json
+            if ($script:core) { $script:core.PostWebMessageAsJson($json) }
+        }
+    } catch { Stop-PeakMeter; Write-NotchLog "Medidor de pico: $_" }
+})
+
+# Para o medidor e solta os objetos do Windows que ele guardava entre as leituras
+function Stop-PeakMeter {
+    $peakTimer.Stop()
+    $script:peaksSent = $null
+    try { [Notch2.Sound.Meters]::Reset() } catch {}
+}
+
 # Teste de microfone: medidor ao vivo (~12 leituras/s) enquanto o painel de teste está aberto; desliga sozinho
 $MIC_TEST_MS    = 80
 $MIC_TEST_MAX_S = 60   # microfone aberto no máximo 1 min por teste
@@ -82,17 +106,30 @@ function Set-MicTest([bool]$on) {
 }
 
 function Set-AudioWatch([bool]$on) {
-    if (-not $on) { $audioTimer.Stop(); Set-MicTest $false; return }
+    if (-not $on) { $audioTimer.Stop(); Stop-PeakMeter; Set-MicTest $false; return }
     $script:audioApps = @{}   # pids podem ter sido reaproveitados
     try { Send-Audio } catch { Write-NotchLog "Som: $_" }
     $audioTimer.Start()
+    $script:peaksSent = $null
+    $peakTimer.Start()
+}
+
+# Troca a saída ou o microfone padrão e confere se pegou. Plano B (erro do Windows ou o padrão não virou o id pedido):
+# registra no log e abre a página de som do Windows; o Send-Audio de quem chama desfaz o que a interface já mostrava
+function Set-AudioDefault([string]$id) {
+    $done = $false
+    try { $done = [Notch2.Sound.Devices]::SetDefault($id) } catch { Write-NotchLog "Som (trocar aparelho): $_" }
+    try { [Notch2.Sound.Meters]::Reset() } catch {}   # o medidor passa a olhar o aparelho novo na próxima leitura
+    if ($done) { return }
+    Write-NotchLog "Som (trocar aparelho): o Windows não trocou para $id; abrindo a página de som"
+    try { Start-Process 'ms-settings:sound' } catch { Write-NotchLog "Som (página de som do Windows): $_" }
 }
 
 # Ações da tela "Som" (id do dispositivo conferido na lista; volume -1 / mudo -1 = não mexe)
 function Invoke-AudioAction($msg) {
     try {
         switch ($msg.type) {
-            'audioDefault' { $id = [string]$msg.id; if ($script:audioIds -contains $id) { [Notch2.Sound.Devices]::SetDefault($id) } }
+            'audioDefault' { $id = [string]$msg.id; if ($script:audioIds -contains $id) { Set-AudioDefault $id } }
             'audioApp' {
                 $volume = if ($null -ne $msg.volume) { [int]$msg.volume } else { -1 }
                 $muted  = if ($null -ne $msg.muted) { [int][bool]$msg.muted } else { -1 }

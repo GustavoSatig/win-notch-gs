@@ -1,21 +1,27 @@
 import { useCallback, useEffect, useState } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
-import type { AudioApp, AudioState } from '../lib/sound'
+import type { AudioApp, AudioPeaks, AudioState } from '../lib/sound'
 
 // Tela "Som": o host lê dispositivos e apps só enquanto ela está aberta
 export function useSound() {
   const [state, setState] = useState<AudioState | null>(null)
+  // Medidor de pico: null até chegar o primeiro audioPeaks (o host do Linux nunca manda) e ao fechar a tela
+  const [peaks, setPeaks] = useState<AudioPeaks | null>(null)
 
   useEffect(
     () =>
       onHostMessage((message) => {
         if (message.type === 'audio') setState(message)
+        else if (message.type === 'audioPeaks') setPeaks({ master: message.master, apps: message.apps })
       }),
     [],
   )
   useEffect(() => {
     send({ type: 'audioWatch', on: true })
-    return () => send({ type: 'audioWatch', on: false })
+    return () => {
+      send({ type: 'audioWatch', on: false })
+      setPeaks(null)
+    }
   }, [])
 
   // Mudanças otimistas: a interface responde na hora; a próxima leitura do host confirma
@@ -38,5 +44,5 @@ export function useSound() {
     send({ type: 'micMute', on })
   }, [])
 
-  return { state, setDefault, setApp, setMicMute }
+  return { state, peaks, setDefault, setApp, setMicMute }
 }

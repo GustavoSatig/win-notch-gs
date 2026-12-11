@@ -80,7 +80,8 @@ Notação: **H->U** = host para interface; **U->H** = interface para host. "Sob 
 | `media` | H->U sessões de mídia; U->H comando (`play`, `pause`, `next`...) | a cada mudança de faixa ou estado |
 | `mediaFocus` | U->H | trazer o player à frente |
 | `image` | H->U | capa e ícones, em base64, chaveados (`key`) |
-| `audio` / `audioWatch` / `audioDefault` / `audioApp` / `volume` / `mute` / `micMute` | H->U estado; U->H comandos | tela de som aberta (vigia) |
+| `audio` / `audioWatch` / `audioDefault` / `audioApp` / `volume` / `mute` / `micMute` | H->U estado; U->H comandos | tela de som aberta (vigia); `audioDefault`: o host confere o padrão depois de trocar e, se não pegou (ou o Windows deu erro), abre `ms-settings:sound` e reenvia `audio` para desfazer o que a interface já mostrava |
+| `audioPeaks` | H->U `{ master: 0-100 \| null, apps: [{ pid, peak 0-100 }] }` | tela de som aberta: a cada 100 ms e só se mudou (silêncio repetido não manda), escala de -60 a 0 dB como o `micTest`; `pid` 0 = sons do sistema, sessões do mesmo app somadas pelo maior pico; para com o `audioWatch` desligado. Sem capacidade: o host Linux nunca manda e a interface só desenha a barra depois do primeiro |
 | `soundTest` / `micTest` / `micRecord` | U->H pede; H->U `micTest` mostra o nível | testes de alto-falante e microfone |
 | `network` / `netWatch` / `wifiConnect` / `wifiScan` / `wifiForget` / `wifiJoin` / `wifiJoinResult` | U->H comandos; H->U estado e resultado | tela de rede aberta (vigia); `wifiJoin` entra em rede nova com senha |
 
@@ -483,6 +484,7 @@ Variáveis só de teste: `NOTCH_BACKLIGHT_DIR`, `NOTCH_CLAUDE_JSON`, `NOTCH_CLAU
 | Miniaturas ao vivo na prévia do dock (`dockThumbs`) | DWM (`DwmRegisterThumbnail`) por cima do WebView2 | não: a prévia das janelas é só em lista; `dockThumbs: false` (a mensagem `dockThumbs` é ignorada) |
 | Notificações pendentes por app no selo do dock (`dockBadges`) | banco da Central de Notificações (`wpndatabase.db`, só o número) | não: o selo vem só do número no título e sem o mapa manual; `dockBadges: false` (a opção "Notificações no selo", a linha e a folha "Notificações por app" somem; `dockNotifWatch` e `dockNotifMap` são ignorados) |
 | Impressora 3D (OctoPrint) | `host/printer.cs` + `printer.ps1` (`HttpWebRequest` em thread de fundo) | mesma leitura REST em Node (`http`, mesmas regras de chave, tempo e limite); `printer: false` até lá |
+| Medidor de pico na tela Som (`audioPeaks`) | `Meters` em `audio.cs` (`IAudioMeterInformation`), 10 leituras por segundo só com a tela aberta | não: o `pactl` não dá pico (seria um `parec` por app); o host não manda `audioPeaks` e a barra não aparece |
 | Tecla Win | gancho global | `bindsym` do i3 chamando o notch; sem isso `winKey` = falso |
 | Bandeja | `NotifyIconSettings` | StatusNotifierItem |
 | Agenda, Docker, layout de teclado | Graph/ICS, Docker Desktop, `HKL` | fora do escopo atual |

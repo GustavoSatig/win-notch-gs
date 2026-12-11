@@ -6,7 +6,7 @@ import type { MediaAction, MediaSession } from '../lib/media'
 import type { GameSummary, NotchSettings, Placement, RawNotchSettings } from '../lib/settings'
 import type { QueueItem } from '../lib/queue'
 import type { AvellMode, DeviceControls, GameConfig, GameSettings, LaunchTarget, PowerMode, RadioKind, SystemStats } from '../lib/device'
-import type { AudioState, MicTestState } from '../lib/sound'
+import type { AudioPeaks, AudioState, MicTestState } from '../lib/sound'
 import type { NetworkState } from '../lib/network'
 import type { AgendaColor, AgendaState } from '../lib/agenda'
 import type { OpenWindow, PinnedApp, StartApp } from '../lib/apps'
@@ -51,6 +51,7 @@ export type HostMessage =
   | { type: 'fps'; fps: number | null }
   | ({ type: 'gameSummary' } & GameSummary)
   | ({ type: 'audio' } & AudioState)
+  | ({ type: 'audioPeaks' } & AudioPeaks)
   | ({ type: 'micTest' } & MicTestState)
   | ({ type: 'network' } & NetworkState)
   | ({ type: 'agenda' } & AgendaState)

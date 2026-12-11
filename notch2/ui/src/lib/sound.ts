@@ -59,5 +59,33 @@ export interface MicTestState {
   error: string | null
 }
 
+// Medidor de pico ao vivo (mensagem audioPeaks): só o host do Windows manda, ~10 por segundo e só se mudou, com a tela Som aberta
+export interface AudioPeaks {
+  /** pico da saída padrão, 0–100 (escala de -60 dB a 0 dB, a mesma do teste do microfone); null se o aparelho não tem medidor */
+  master: number | null
+  /** pico por app; pid 0 = sons do sistema. Sessões do mesmo app já vêm somadas (o maior pico) */
+  apps: { pid: number; peak: number }[]
+}
+
+const clampPeak = (value: number) => (Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : 0)
+
+/** Pico de um app (0–100). null = sem medidor ainda (nada chegou ou o host não manda, como no Linux): a barra não aparece. App fora da mensagem = 0 */
+export function peakOf(peaks: AudioPeaks | null, pid: number): number | null {
+  if (!peaks) return null
+  const entry = peaks.apps.find((a) => a.pid === pid)
+  return entry ? clampPeak(entry.peak) : 0
+}
+
+/** Pico da saída padrão (0–100); null = sem medidor */
+export function masterPeakOf(peaks: AudioPeaks | null): number | null {
+  if (!peaks || peaks.master === null || peaks.master === undefined) return null
+  return clampPeak(peaks.master)
+}
+
+/** O que a barra mostra: mudo zera a barra (sem medidor, null, continua sem barra) */
+export function shownPeak(peak: number | null, muted: boolean): number | null {
+  return peak === null ? null : muted ? 0 : peak
+}
+
 export const TONE_MS = 1250 // tom de teste: esquerda (0–550 ms), pausa, direita (700–1250 ms)
 export const RECORD_S = 3

@@ -100,6 +100,15 @@ namespace Notch2.Sound {
         int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, int role);
     }
 
+    // Medidor de pico (0 a 1): o aparelho de saída e cada sessão de app respondem a este QueryInterface
+    [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioMeterInformation {
+        int GetPeakValue(out float peak);
+        int GetMeteringChannelCount(out int count);
+        int GetChannelsPeakValues(int count, IntPtr peaks);
+        int QueryHardwareSupport(out int mask);
+    }
+
     [ComImport, Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IAudioClient {
         int Initialize(int shareMode, int streamFlags, long bufferDuration, long periodicity, IntPtr format, IntPtr sessionGuid);
@@ -132,15 +141,17 @@ namespace Notch2.Sound {
     }
 
     public static class Devices {
-        const int OUTPUT = 0, INPUT = 1, ACTIVE = 1, MULTIMEDIA = 1;
+        public const int OUTPUT = 0, INPUT = 1;   // sentido do aparelho (DefaultId)
+        const int ACTIVE = 1;
+        internal const int MULTIMEDIA = 1;
         static readonly Guid FRIENDLY_NAME = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0");   // PKEY_Device_FriendlyName, pid 14
-        static readonly Guid SESSION_MANAGER = new Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F");
+        internal static readonly Guid SESSION_MANAGER = new Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F");
         static readonly Guid ENDPOINT_VOLUME = new Guid("5CDF2C82-841E-4546-9722-0CF74078229A");
         [DllImport("ole32.dll")] static extern int PropVariantClear(ref PropVariant pv);
 
         // Cria pelo CLSID (o host já tem outra classe COM com o mesmo id: "new" devolveria a dela e o cast falha)
         static object Create(string clsid) { return Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid(clsid))); }
-        static IMMDeviceEnumerator Enumerator() { return (IMMDeviceEnumerator)Create("BCDE0395-E52F-467C-8E3D-C4579291692E"); }
+        internal static IMMDeviceEnumerator Enumerator() { return (IMMDeviceEnumerator)Create("BCDE0395-E52F-467C-8E3D-C4579291692E"); }
 
         static string NameOf(IMMDevice device) {
             IPropertyStore store;
@@ -153,7 +164,8 @@ namespace Notch2.Sound {
             return name ?? "";
         }
 
-        static string DefaultId(int flow) {
+        /// <summary>Id do aparelho padrão (multimídia): flow = OUTPUT ou INPUT; null sem aparelho</summary>
+        public static string DefaultId(int flow) {
             IMMDevice d;
             if (Enumerator().GetDefaultAudioEndpoint(flow, MULTIMEDIA, out d) != 0 || d == null) return null;
             string id; d.GetId(out id);
@@ -176,10 +188,16 @@ namespace Notch2.Sound {
             return result;
         }
 
-        /// <summary>Vira o dispositivo padrão (para todos os usos: multimídia, comunicação e sons do sistema)</summary>
-        public static void SetDefault(string id) {
+        /// <summary>Vira o dispositivo padrão (para todos os usos: multimídia, comunicação e sons do sistema) e confere:
+        /// true se, depois da troca, o padrão de saída ou de entrada é o id pedido. Erro do Windows na troca lança</summary>
+        public static bool SetDefault(string id) {
             var policy = (IPolicyConfig)Create("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9");   // PolicyConfigClient
             for (int role = 0; role < 3; role++) Marshal.ThrowExceptionForHR(policy.SetDefaultEndpoint(id, role));
+            for (int attempt = 0; attempt < 5; attempt++) {   // o Windows pode demorar um instante para mostrar o novo padrão
+                if (string.Equals(DefaultId(OUTPUT), id, StringComparison.OrdinalIgnoreCase) || string.Equals(DefaultId(INPUT), id, StringComparison.OrdinalIgnoreCase)) return true;
+                Thread.Sleep(40);
+            }
+            return false;
         }
 
         static IAudioEndpointVolume Volume(int flow) {
@@ -246,6 +264,127 @@ namespace Notch2.Sound {
                 var vol = (ISimpleAudioVolume)s;
                 if (volume >= 0) vol.SetMasterVolume(Math.Max(0, Math.Min(100, volume)) / 100f, ref g);
                 if (mute >= 0) vol.SetMute(mute == 1, ref g);
+            }
+        }
+    }
+
+    /// <summary>Medidor de pico ao vivo da saída padrão: o aparelho e cada app com som.
+    /// Guarda os objetos do Windows entre as chamadas (perguntar o aparelho padrão custa ~4 ms, cada leitura de pico ~1 ms no total):
+    /// o aparelho é conferido a cada ~3 s, a lista de sessões é relida a cada ~1 s e, ao parar o medidor, Reset solta tudo</summary>
+    public static class Meters {
+        static readonly Guid METER = new Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064");
+        const int REFRESH_EVERY = 10;        // chamadas entre uma releitura da lista de sessões e a próxima (o timer chama a cada 100 ms)
+        const int DEVICE_CHECK_EVERY = 30;   // chamadas entre uma conferência do aparelho padrão e a próxima
+        static readonly object gate = new object();
+
+        class Entry { public uint Key; public IAudioSessionControl2 Control; public IAudioMeterInformation Meter; }
+
+        static IMMDeviceEnumerator enumerator;
+        static string deviceId;
+        static IMMDevice device;
+        static IAudioMeterInformation deviceMeter;
+        static IAudioSessionManager2 manager;
+        static List<Entry> entries = new List<Entry>();
+        static int untilRefresh, untilDeviceCheck;
+
+        // Pico linear (0 a 1) na escala do teste do microfone: -60 dB a 0 dB vira 0 a 100
+        static int Scale(float peak) {
+            if (peak <= 0.001f) return 0;
+            return (int)Math.Round(Math.Max(0, Math.Min(100, (20 * Math.Log10(peak) + 60) / 60 * 100)));
+        }
+
+        static void Release(object o) {
+            try { if (o != null && Marshal.IsComObject(o)) Marshal.ReleaseComObject(o); } catch { }
+        }
+
+        static void ReleaseEntries() {
+            foreach (var e in entries) { Release(e.Control); }   // o medidor é o mesmo objeto da sessão: um Release só
+            entries = new List<Entry>();
+        }
+
+        /// <summary>Solta os objetos guardados (ao fechar a tela Som); a próxima Json() recomeça do zero</summary>
+        public static void Reset() {
+            lock (gate) {
+                ReleaseEntries();
+                Release(manager); Release(deviceMeter); Release(device); Release(enumerator);
+                manager = null; deviceMeter = null; device = null; enumerator = null; deviceId = null; untilRefresh = 0; untilDeviceCheck = 0;
+            }
+        }
+
+        // Confere o aparelho padrão de tempos em tempos (a pergunta é cara); devolve false sem aparelho de saída
+        static bool Attach() {
+            if (manager != null && untilDeviceCheck-- > 0) return true;
+            untilDeviceCheck = DEVICE_CHECK_EVERY;
+            if (enumerator == null) enumerator = Devices.Enumerator();
+            IMMDevice current;
+            if (enumerator.GetDefaultAudioEndpoint(Devices.OUTPUT, Devices.MULTIMEDIA, out current) != 0 || current == null) return false;
+            string id; current.GetId(out id);
+            if (id == deviceId && manager != null) { Release(current); return true; }   // continua o mesmo aparelho
+
+            ReleaseEntries();
+            Release(manager); Release(deviceMeter); Release(device);
+            manager = null; deviceMeter = null; device = current; deviceId = id; untilRefresh = 0;
+            object o;
+            var meterIid = METER;
+            if (device.Activate(ref meterIid, 23, IntPtr.Zero, out o) == 0 && o != null) deviceMeter = (IAudioMeterInformation)o;   // sem medidor: master null
+            var managerIid = Devices.SESSION_MANAGER;
+            if (device.Activate(ref managerIid, 23, IntPtr.Zero, out o) != 0 || o == null) return false;
+            manager = (IAudioSessionManager2)o;
+            return true;
+        }
+
+        // Lista as sessões de app (expiradas e sem pid ficam de fora)
+        static void Refresh() {
+            ReleaseEntries();
+            IAudioSessionEnumerator list;
+            if (manager.GetSessionEnumerator(out list) != 0 || list == null) return;
+            int count; list.GetCount(out count);
+            for (int i = 0; i < count; i++) {
+                IAudioSessionControl2 s;
+                if (list.GetSession(i, out s) != 0 || s == null) continue;
+                bool keep = false;
+                try {
+                    int state; s.GetState(out state);
+                    if (state == 2) continue;   // 2 = expirada
+                    uint pid; s.GetProcessId(out pid);
+                    bool system = s.IsSystemSoundsSession() == 0;
+                    if (!system && pid == 0) continue;
+                    entries.Add(new Entry { Key = system ? 0 : pid, Control = s, Meter = (IAudioMeterInformation)s });
+                    keep = true;
+                } catch { } finally { if (!keep) Release(s); }
+            }
+            Release(list);
+        }
+
+        /// <summary>JSON pronto da mensagem audioPeaks: {"type":"audioPeaks","master":0-100|null,"apps":[{"pid":N,"peak":0-100}]}.
+        /// pid 0 = sons do sistema; sessões do mesmo app viram uma, com o maior pico. Nunca lança: qualquer erro devolve null</summary>
+        public static string Json() {
+            lock (gate) {
+                try {
+                    if (!Attach()) return null;
+                    if (untilRefresh-- <= 0) { Refresh(); untilRefresh = REFRESH_EVERY; }
+
+                    string master = "null";
+                    float peak;
+                    if (deviceMeter != null && deviceMeter.GetPeakValue(out peak) == 0) master = Scale(peak).ToString();
+
+                    var peaks = new SortedDictionary<uint, int>();
+                    foreach (var e in entries) {
+                        int value, old;
+                        try { if (e.Meter.GetPeakValue(out peak) != 0) continue; value = Scale(peak); } catch { continue; }
+                        if (!peaks.TryGetValue(e.Key, out old) || value > old) peaks[e.Key] = value;
+                    }
+
+                    var sb = new StringBuilder("{\"type\":\"audioPeaks\",\"master\":");
+                    sb.Append(master).Append(",\"apps\":[");
+                    bool first = true;
+                    foreach (var kv in peaks) {
+                        if (!first) sb.Append(',');
+                        first = false;
+                        sb.Append("{\"pid\":").Append(kv.Key).Append(",\"peak\":").Append(kv.Value).Append('}');
+                    }
+                    return sb.Append("]}").ToString();
+                } catch { Reset(); return null; }
             }
         }
     }

@@ -302,6 +302,7 @@ Plano completo: `docs/planos/dock-previa-miniaturas-selos.md` (formato do cartã
 - **Arrumar os Ajustes, AR2** ✅ (sessão `note-setup #39`, só interface): página Dock nova com as linhas do dock e Modo só com o "onde" (quadros, Embaixo/No topo, barra do Windows, Reservar espaço). Falta a AR3 (folha "Notificações por app" com caminho e Voltar, linha fixa no lugar do chip), só com o ok do Gustavo, e o teste no notch real.
 - **Ajustes › Notificações por app (parte 3 de 3, AR3)** ✅ (sessão `Hub - notch #1`, só interface): folha com caminho e Voltar, linha fixa no lugar do chip, busca leva à linha nova. Arrumação dos Ajustes completa. Falta o teste no notch real.
 - **Claude › Previsão da cota** ✅ (sessão `Hub - notch #3`, só interface): "no ritmo atual acaba às…" ou "dura até voltar" em cada janela, nos Ajustes e na dica do chip. Falta o teste no notch real.
+- **Som › Medidor por app** ✅ (sessão `Hub - notch #2`): barrinha de pico por app e no volume geral na tela Som; troca de saída conferida (se não pegar, abre a página de som do Windows). Custo ~1,5–1,9% de um núcleo só com a tela aberta. Falta o teste no notch real (CPU e troca fone/caixa no Avell).
 - Fora desta leva: abas do navegador (extensão do Opera ou UI Automation), prévia no Modo Notch, botão do meio fechando janela
 
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)

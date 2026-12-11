@@ -4,7 +4,7 @@ import { Slider } from './slider'
 import { SoundTest } from './sound-test'
 import { useSound } from '../hooks/use-sound'
 import { usePlatform } from '../hooks/use-capabilities'
-import { deviceKind, splitDeviceName, type AudioApp, type AudioDevice, type DeviceKind } from '../lib/sound'
+import { deviceKind, masterPeakOf, peakOf, shownPeak, splitDeviceName, type AudioApp, type AudioDevice, type DeviceKind } from '../lib/sound'
 import type { DeviceControls } from '../lib/device'
 import type { DeviceActions } from './device-panel'
 
@@ -24,7 +24,7 @@ interface SoundViewProps {
 
 // Tela "Som": trocar saída e microfone com um clique, mudo do microfone e volume de cada app
 export function SoundView({ controls, actions, images, onBack }: SoundViewProps) {
-  const { state, setDefault, setApp, setMicMute } = useSound()
+  const { state, peaks, setDefault, setApp, setMicMute } = useSound()
   const [testing, setTesting] = useState(false)
   // O host do Linux não tem teste de microfone: o teste fica só com o tom
   const withMic = usePlatform() === 'windows'
@@ -105,16 +105,19 @@ export function SoundView({ controls, actions, images, onBack }: SoundViewProps)
             />
           ) : (
             <>
-              <Slider
-                compact
-                value={volume}
-                label={controls?.muted ? 'Mudo' : 'Volume geral'}
-                icon={<VolumeIcon size={16} />}
-                iconTitle={controls?.muted ? 'Tirar do mudo' : 'Mudo'}
-                onIconClick={() => actions.mute(!controls?.muted)}
-                onChange={actions.volume}
-                dimmed={controls?.muted}
-              />
+              <div className="relative">
+                <Slider
+                  compact
+                  value={volume}
+                  label={controls?.muted ? 'Mudo' : 'Volume geral'}
+                  icon={<VolumeIcon size={16} />}
+                  iconTitle={controls?.muted ? 'Tirar do mudo' : 'Mudo'}
+                  onIconClick={() => actions.mute(!controls?.muted)}
+                  onChange={actions.volume}
+                  dimmed={controls?.muted}
+                />
+                <PeakLine peak={shownPeak(masterPeakOf(peaks), Boolean(controls?.muted))} />
+              </div>
               <div className="mx-1 h-px shrink-0 bg-white/[0.07]" />
               <div className="notch-scroll -mr-1.5 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1.5">
                 {!state ? (
@@ -127,6 +130,7 @@ export function SoundView({ controls, actions, images, onBack }: SoundViewProps)
                       key={app.pid}
                       app={app}
                       image={app.icon ? images.get(app.icon) : undefined}
+                      peak={shownPeak(peakOf(peaks, app.pid), app.muted)}
                       onVolume={(v) => setApp(app.pid, app.muted ? { volume: v, muted: false } : { volume: v })}
                       onMute={() => setApp(app.pid, { muted: !app.muted })}
                     />
@@ -184,7 +188,7 @@ function DeviceRow({ device, input, onPick }: { device: AudioDevice; input: bool
 }
 
 // Volume de um app: ícone do app (clique = mudo) e barra com o nome
-function AppVolume({ app, image, onVolume, onMute }: { app: AudioApp; image?: string; onVolume: (v: number) => void; onMute: () => void }) {
+function AppVolume({ app, image, peak, onVolume, onMute }: { app: AudioApp; image?: string; peak: number | null; onVolume: (v: number) => void; onMute: () => void }) {
   const icon = app.muted ? (
     <VolumeX size={15} />
   ) : image ? (
@@ -195,15 +199,30 @@ function AppVolume({ app, image, onVolume, onMute }: { app: AudioApp; image?: st
     <AppWindow size={15} />
   )
   return (
-    <Slider
-      compact
-      value={app.volume}
-      label={app.name}
-      icon={icon}
-      iconTitle={app.muted ? `Tirar ${app.name} do mudo` : `Deixar ${app.name} mudo`}
-      onIconClick={onMute}
-      onChange={onVolume}
-      dimmed={app.muted}
-    />
+    <div className="relative">
+      <Slider
+        compact
+        value={app.volume}
+        label={app.name}
+        icon={icon}
+        iconTitle={app.muted ? `Tirar ${app.name} do mudo` : `Deixar ${app.name} mudo`}
+        onIconClick={onMute}
+        onChange={onVolume}
+        dimmed={app.muted}
+      />
+      <PeakLine peak={peak} />
+    </div>
+  )
+}
+
+// Pico ao vivo (0–100) numa linha fina embaixo da barra de volume, alinhada com a barra (depois do ícone). Sem medidor (null): nada.
+// Fica no espaço entre as linhas (posição absoluta, o pai é relative): não aumenta a altura da lista nem empurra nada.
+// Só a largura muda (transform), com transição curta; nada anima em loop
+function PeakLine({ peak }: { peak: number | null }) {
+  if (peak === null) return null
+  return (
+    <div className="absolute top-full right-0 left-9 mt-px h-0.5 overflow-hidden rounded-full" aria-hidden data-part="peak">
+      <div className="h-full w-full origin-left rounded-full bg-white/40 transition-transform duration-100 ease-linear" style={{ transform: `scaleX(${peak / 100})` }} />
+    </div>
   )
 }

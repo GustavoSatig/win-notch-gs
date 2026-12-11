@@ -20,3 +20,6 @@ notch-config.json
 # Worktrees das sessões do Claude Code e patches de junção
 .claude/worktrees/
 *.patch
+
+# Cache de compilação do TypeScript (gerado pelo npm run build)
+*.tsbuildinfo

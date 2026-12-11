@@ -66,7 +66,7 @@ O roteiro completo está em `PLAN.md`. O projeto principal agora é o **Notch 2.
 8. Ao terminar cada fase: marque no `PLAN.md`, registre no `LOG.md` e peça para o Gustavo testar.
 
 ## Orquestração (padrão das sessões neste projeto)
-Modelos **por máquina** (decidido em 11/12): o padrão (Avell) é **tudo Opus, esforço alto** (orquestradora, planejador e executoras). Uma máquina pode trocar isso no `CLAUDE.local.md` da raiz (fora do git, só daquela máquina); se ele existir, os modelos de lá valem. O ThinkPad usa o mais econômico (está no `CLAUDE.local.md` dele).
+Modelos do notch (decidido em 11/12, para gastar menos): **orquestradora Opus, esforço médio · planejador Opus, esforço alto · executoras Sonnet (`claude-sonnet-5-5`), esforço extra alto (xhigh) · buscas e pesquisas simples (subagente) Sonnet, esforço médio**. Vale só para este repo: o orquestrador do Systextil Hub (outro repo, mesmo notebook) segue a configuração dele, tudo Opus. Uma máquina pode trocar os modelos deste repo num `CLAUDE.local.md` da raiz (fora do git).
 - A sessão principal é a **orquestradora**: conversa com o Gustavo, decide junto, junta e testa; não implementa fase sozinha (só ajuste de poucas linhas).
 - **Planejar/pensar** = agente `planejador` (`.claude/agents/planejador.md`, só lê), como subagente da orquestradora. Plano aprovado vai para `docs/planos/`.
 - **Executar** = uma **sessão** por fase (aba Code do Claude Desktop, `start_session` com o `model` da máquina). Se o esforço da executora for maior que o da orquestradora: abrir com o pedido "responda só aguardando", depois `set_session_effort` e mandar "comece" (o esforço novo só vale no turno seguinte), com as regras do `.claude/agents/executor.md`.

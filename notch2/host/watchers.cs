@@ -37,6 +37,8 @@ namespace Notch2 {
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hwnd);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
         // Ferramentas de recorte de tela: a camada delas cobre a tela toda, mas não é tela cheia de verdade
         private static readonly string[] CaptureTools = { "snippingtool", "screenclippinghost", "screensketch" };
         private static bool IsCaptureTool(IntPtr hwnd) {
@@ -56,6 +58,16 @@ namespace Notch2 {
         public volatile bool BeatOn = true;
         public bool Fullscreen { get; private set; }
         public bool GameOn { get; private set; }
+        /// <summary>Verdadeiro enquanto o app que estava em tela cheia (jogo) saiu pelo alt-tab e está minimizado esperando a volta.
+        /// O notch não devolve a reserva do dock nesse tempo: com ela ativa na hora em que o jogo volta e troca a resolução,
+        /// a janela dele fica maior que a tela e o mouse sai deslocado</summary>
+        public bool Parked { get; private set; }
+        private IntPtr fsWindow;       // janela que estava em tela cheia
+        private int leftTicks;         // segundos desde que saiu da tela cheia
+        private int restoredTicks;     // segundos seguidos com a janela restaurada, depois de ter ficado minimizada
+        private bool wasIconic;        // a janela ficou minimizada depois de sair da tela cheia
+        private const int PARK_GRACE_S = 3;      // logo ao sair, a janela ainda pode minimizar
+        private const int PARK_RESTORED_S = 6;   // restaurada e sem tela cheia por tanto tempo = virou janela comum
         /// <summary>Muda quando um monitor entra/sai, a resolução muda ou a tela principal troca</summary>
         public string DisplayKey { get; private set; }
         [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
@@ -83,9 +95,30 @@ namespace Notch2 {
             if (fs && IsCaptureTool(GetForegroundWindow())) fs = false;
             bool game = File.Exists(gameFlag);
             string display = ReadDisplayKey();
-            if (fs == Fullscreen && game == GameOn && display == DisplayKey) return;
-            Fullscreen = fs; GameOn = game; DisplayKey = display;
+            bool parked = UpdatePark(fs);
+            if (fs == Fullscreen && game == GameOn && display == DisplayKey && parked == Parked) return;
+            Fullscreen = fs; GameOn = game; DisplayKey = display; Parked = parked;
             dispatcher.BeginInvoke(onChange);
+        }
+        // Decide se o app que estava em tela cheia está "estacionado" (minimizado esperando a volta). Chamada a cada 1 s,
+        // antes de gravar o novo estado: aqui Fullscreen ainda é o valor da volta anterior
+        private bool UpdatePark(bool fs) {
+            if (fs) {
+                if (!Fullscreen) fsWindow = GetForegroundWindow();   // entrou agora: o app da frente é o jogo
+                leftTicks = 0; restoredTicks = 0; wasIconic = false;
+                return false;
+            }
+            if (fsWindow == IntPtr.Zero) return false;
+            leftTicks++;
+            if (!IsWindow(fsWindow)) { fsWindow = IntPtr.Zero; return false; }   // o app fechou
+            if (IsIconic(fsWindow)) { wasIconic = true; restoredTicks = 0; return true; }
+            if (!wasIconic) {
+                if (leftTicks <= PARK_GRACE_S) return true;
+                fsWindow = IntPtr.Zero; return false;                           // saiu sem minimizar (Esc, janela comum)
+            }
+            if (++restoredTicks < PARK_RESTORED_S) return true;                 // está voltando: espera a tela cheia ser detectada de novo
+            fsWindow = IntPtr.Zero; wasIconic = false;
+            return false;
         }
         // Para o timer e espera a volta que estiver rodando (para o batimento não ser regravado depois de apagado)
         public void Dispose() {

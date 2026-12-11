@@ -399,7 +399,8 @@ Janela maximizada com a barra escondida não conta mais como tela cheia: nem par
 - **Release** (plano §10, 6 perguntas): nos próprios docs.
 
 ## Próximos passos
-- **Bug Modo Jogo + CS2 (02/12, investigar por último):** no CS, o primeiro clique dentro do jogo fez ele sair (perder o foco/minimizar) e vieram problemas estranhos; fechar o notch normalizou. Suspeitas: janela do notch (ou aviso) pegando foco/ficando por cima da tela cheia
+- **Clique deslocado no CS2 (resolvido em 11/12 para o alt-tab; falta uma partida completa):** a reserva do dock voltava enquanto o CS2 estava só minimizado e a janela voltava maior que a tela (ver `LOG.md`). Resolvido pelo `StateWatch.Parked`; ainda não conferido numa partida inteira (compra, Alt+Enter, trocar de mapa) nem com o Alt+Enter para janela, que pode reiniciar o notch com as telas mudadas. Gravador para investigar de novo: `scripts/diag-clique-jogo.ps1`.
+- **Bug Modo Jogo + CS2 (02/12, histórico):** no CS, o primeiro clique dentro do jogo fez ele sair (perder o foco/minimizar) e vieram problemas estranhos; fechar o notch normalizou. Suspeitas: janela do notch (ou aviso) pegando foco/ficando por cima da tela cheia
 - Testar o FPS numa partida real de CS2 (em casa, no cabo) e conferir que o resumo aparece ao sair
 
 ### Pendentes do Linux (10/12/2026, relatados pelo Gustavo; nenhum começado, só vira fase quando ele pedir)

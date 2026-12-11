@@ -560,7 +560,8 @@ function Sync-DockReserve {
     try {
         $m = $script:monitor
         # Tela cheia: devolve o espaço (a reserva de 50 px na base muda a área útil e pode desalinhar o mouse em jogo com resolução trocada)
-        $px = $(if ($m -and -not $script:fullscreen) { Get-DockReservePx $script:notchSettings (Test-DockMode) $script:zoomFactor $m.scale } else { 0 })
+        # Jogo minimizado pelo alt-tab também: se a reserva voltar antes dele, a janela dele volta maior que a tela e o mouse sai deslocado
+        $px = $(if ($m -and -not $script:fullscreen -and -not $script:fsParked) { Get-DockReservePx $script:notchSettings (Test-DockMode) $script:zoomFactor $m.scale } else { 0 })
         $asked = [Notch2.Dock.AppBar]::TakeChanged()   # o Windows pediu para reaplicar (posição mudou, Explorer reiniciou)
         $sig = $(if ($px -gt 0) { "$($m.handle)|$px" } else { '' })
         if (-not $asked -and $sig -eq $script:dockReserveSig) { return }

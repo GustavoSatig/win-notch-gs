@@ -112,6 +112,7 @@ Add-Type -Namespace Notch2 -Name Native -MemberDefinition ([IO.File]::ReadAllTex
 # Modo Jogo ligou/desligou? App em tela cheia na frente? (chamado pelo StateWatch só quando muda)
 $script:gameOn = $null
 $script:fullscreen = $false
+$script:fsParked = $false         # jogo que estava em tela cheia saiu pelo alt-tab e está minimizado (a reserva do dock espera ele voltar)
 $script:displayKey = $null
 $script:displayPending = $false   # telas mudaram durante a tela cheia: reinicia só depois que ela acabar
 $script:displayKeyBase = $null    # telas de quando o notch abriu
@@ -145,6 +146,11 @@ function Update-ScreenState {
         elseif ($display -ne $script:displayKey) { $script:displayKey = $display; $displayTimer.Stop(); $displayTimer.Start() }
         $on = $script:stateWatch.GameOn
         if ($on -ne $script:gameOn) { $script:gameOn = $on; if ($on) { Clear-DockThumbs }; Send-ToUi @{ type = 'game'; on = $on }; Update-FpsNeed; Update-NotificationBadges }
+        $parked = [bool]$script:stateWatch.Parked
+        if ($parked -ne $script:fsParked) {
+            $script:fsParked = $parked
+            Write-NotchLog $(if ($parked) { 'Jogo minimizado: a reserva do dock espera ele voltar' } else { 'Jogo não está mais minimizado' })
+        }
         $fs = $script:stateWatch.Fullscreen
         if ($fs -ne $script:fullscreen) {
             $script:fullscreen = $fs

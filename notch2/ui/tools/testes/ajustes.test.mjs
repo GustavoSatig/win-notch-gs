@@ -71,7 +71,8 @@ test('busca: Embaixo/No topo e Reservar espaço apontam para os quadros quando a
   const byId = Object.fromEntries(SETTINGS_INDEX.map((e) => [e.id, e]))
   for (const id of ['mode.dockEdge', 'mode.reserve']) assert.equal(byId[id].fallback, 'mode.layout', id)
   assert.equal(byId['mode.layout'].fallback, undefined)
-  for (const e of SETTINGS_INDEX.filter((e) => e.id.startsWith('dock.'))) assert.equal(e.fallback, undefined, e.id)
+  // exceção: a linha de Notificações por app só existe com o selo ligado, então cai na linha do selo
+  for (const e of SETTINGS_INDEX.filter((e) => e.id.startsWith('dock.') && e.id !== 'dock.notifApps')) assert.equal(e.fallback, undefined, e.id)
   // o fallback existe como ajuste e fica na mesma página
   for (const e of SETTINGS_INDEX.filter((e) => e.fallback)) assert.equal(byId[e.fallback].page, e.page)
 })
@@ -99,12 +100,21 @@ test('as palavras do uso continuam achando as linhas que ficaram na aba Uso da I
 
 test('página Dock: todo id dock.* é da página dock, e as linhas do dock saíram de Modo', () => {
   const dockIds = SETTING_IDS.filter((id) => id.startsWith('dock.'))
-  assert.deepEqual(dockIds, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.status', 'dock.tray', 'dock.date'])
+  assert.deepEqual(dockIds, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.notifApps', 'dock.status', 'dock.tray', 'dock.date'])
   for (const id of dockIds) assert.equal(SETTINGS_INDEX.find((e) => e.id === id)?.page, 'dock', id)
   const modeIds = SETTING_IDS.filter((id) => id.startsWith('mode.'))
   assert.deepEqual(modeIds, ['mode.layout', 'mode.dockEdge', 'mode.hideTaskbar', 'mode.reserve'])
   for (const id of modeIds) assert.equal(SETTINGS_INDEX.find((e) => e.id === id)?.page, 'mode', id)
   assert.deepEqual(pageTabs('dock'), [], 'a página Dock não tem abas')
+})
+
+test('Notificações por app: a busca leva à linha nova, que depende do selo e cai na linha do selo se estiver escondida', () => {
+  assert.equal(searchSettings('associar').entries[0]?.id, 'dock.notifApps')
+  assert.equal(searchSettings('whatsapp').entries[0]?.id, 'dock.notifApps')
+  const entry = SETTINGS_INDEX.find((e) => e.id === 'dock.notifApps')
+  assert.deepEqual(entry.caps, ['dock', 'dockBadges'])
+  assert.equal(entry.fallback, 'dock.notifications')
+  assert.equal(searchSettings('associar', [], (c) => c !== 'dockBadges').entries.length, 0)
 })
 
 test('página Dock: sem a capacidade dock a página some e a busca não leva a ela', () => {

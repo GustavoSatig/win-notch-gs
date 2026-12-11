@@ -116,6 +116,8 @@ test('createNotifWatch: 2 assinantes mandam 1 on e 1 off, só no último', () =>
 })
 
 test('a busca dos Ajustes acha a linha pelas palavras novas', () => {
-  const keywords = SETTINGS_INDEX.find((e) => e.id === 'dock.notifications').keywords
-  for (const word of ['associar', 'sem icone', 'casou', 'mapa', 'esquecer', 'spotify', 'opera']) assert.ok(keywords.includes(word), word)
+  const keywords = SETTINGS_INDEX.find((e) => e.id === 'dock.notifApps').keywords
+  for (const word of ['associar', 'sem icone', 'casou', 'mapa', 'esquecer', 'trocar', 'desfazer', 'fixar', 'whatsapp', 'discord', 'spotify', 'opera']) assert.ok(keywords.includes(word), word)
+  const selo = SETTINGS_INDEX.find((e) => e.id === 'dock.notifications').keywords
+  for (const word of ['associar', 'esquecer', 'whatsapp']) assert.ok(!selo.includes(word), 'saiu de dock.notifications: ' + word)
 })

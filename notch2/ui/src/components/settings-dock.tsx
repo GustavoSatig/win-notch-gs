@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AppWindow, ArrowLeftRight, BellDot, CalendarDays, Gauge, GalleryHorizontal, Layers } from 'lucide-react'
 import type { SettingsPageProps } from './settings-parts'
-import { DockNotifSheet, NotifAppsChip } from './dock-notif-sheet'
+import { DockNotifSheet, NotifAppsLink } from './dock-notif-sheet'
 import { OptionRow } from './option-row'
 import { useCan } from '../hooks/use-capabilities'
 import type { DockSettings } from '../lib/settings'
@@ -21,13 +21,14 @@ export function SettingsDock({ settings, onChange }: SettingsPageProps) {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col gap-1">
-      {!docked && (
-        <p data-dock-notice className="px-1.5 text-[11px] leading-snug text-white/50">
-          Valem quando o modo for Dock (agora: Notch). Trocar em Modo.
-        </p>
-      )}
       <div className="grid min-h-0 flex-1 grid-cols-[1fr_1.15fr] gap-3">
         <section aria-label="Apps na barra" className="card flex min-h-0 min-w-0 flex-col py-2">
+          {/* no Modo Notch o aviso fica neste cartão (tem folga); no da direita a linha "Notificações por app" ocupa o espaço que um aviso no topo tomaria */}
+          {!docked && (
+            <p data-dock-notice className="mb-0.5 px-1.5 text-[11px] leading-snug text-white/50">
+              Valem quando o modo for Dock (agora: Notch). Trocar em Modo.
+            </p>
+          )}
           <p className="px-1.5 text-[11.5px] font-semibold text-white/60">Apps na barra</p>
           <OptionRow
             snug
@@ -99,28 +100,21 @@ export function SettingsDock({ settings, onChange }: SettingsPageProps) {
             onToggle={() => setDock({ date: !dock.date })}
           />
           {canBadges && (
-            <div className="relative">
-              <OptionRow
-                snug
-                icon={<BellDot size={15} />}
-                label="Notificações no selo"
-                detail="Só o número, nunca o texto"
-                settingId="dock.notifications"
-                on={dock.notifications}
-                disabled={false}
-                onToggle={() => setDock({ notifications: !dock.notifications })}
-              />
-              {/* o chip fica na linha do rótulo, à esquerda do interruptor (6 px de recuo + 32 px da chave + 8 px); só com o dock em uso, que é quando o host lê a lista */}
-              {docked && dock.notifications && (
-                <span className="absolute top-[4px] right-[46px] flex">
-                  <NotifAppsChip onOpen={() => setSheetOpen(true)} />
-                </span>
-              )}
-            </div>
+            <OptionRow
+              snug
+              icon={<BellDot size={15} />}
+              label="Notificações no selo"
+              detail="Só o número, nunca o texto"
+              settingId="dock.notifications"
+              on={dock.notifications}
+              disabled={false}
+              onToggle={() => setDock({ notifications: !dock.notifications })}
+            />
           )}
+          {canBadges && dock.notifications && <NotifAppsLink watch={docked} onOpen={() => setSheetOpen(true)} />}
         </section>
       </div>
-      {docked && canBadges && dock.notifications && sheetOpen && <DockNotifSheet onClose={() => setSheetOpen(false)} />}
+      {canBadges && dock.notifications && sheetOpen && <DockNotifSheet onClose={() => setSheetOpen(false)} />}
     </div>
   )
 }

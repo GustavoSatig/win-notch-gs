@@ -300,6 +300,7 @@ Plano completo: `docs/planos/dock-previa-miniaturas-selos.md` (formato do cartã
 - **Ícones da bandeja à vista no dock (T7)** ✅ (sessão `note-setup #37`): promovidos antes do ^ (até 6), clique abre o app, botão direito abre a bandeja do Windows; opção Ajustes › Modo › "Ícones da bandeja" (ligada; custo medido +0,14% de um núcleo no pior caso). Falta o teste no notch real (roteiro em `docs/planos/barra-completa-no-notch.md` §3.8).
 - **Arrumar os Ajustes, AR1** ✅ (sessão `note-setup #38`, só interface): Uso da IA virou aba de Claude, o chip de uso só liga em Faixa e a busca não leva mais a linha ausente. Próximas: AR2 (página Dock) e AR3 (folha com caminho e volta), cada uma só com o ok do Gustavo (`docs/planos/arrumar-ajustes.md`). Falta o teste no notch real.
 - **Arrumar os Ajustes, AR2** ✅ (sessão `note-setup #39`, só interface): página Dock nova com as linhas do dock e Modo só com o "onde" (quadros, Embaixo/No topo, barra do Windows, Reservar espaço). Falta a AR3 (folha "Notificações por app" com caminho e Voltar, linha fixa no lugar do chip), só com o ok do Gustavo, e o teste no notch real.
+- **Ajustes › Notificações por app (parte 3 de 3, AR3)** ✅ (sessão `Hub - notch #1`, só interface): folha com caminho e Voltar, linha fixa no lugar do chip, busca leva à linha nova. Arrumação dos Ajustes completa. Falta o teste no notch real.
 - Fora desta leva: abas do navegador (extensão do Opera ou UI Automation), prévia no Modo Notch, botão do meio fechando janela
 
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)

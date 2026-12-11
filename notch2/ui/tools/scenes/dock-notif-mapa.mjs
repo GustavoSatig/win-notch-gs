@@ -1,4 +1,4 @@
-// Cenas do preview: mapa manual de notificações por app (chip na linha "Notificações no selo" e folha "Notificações por app").
+// Cenas do preview: mapa manual de notificações por app (linha "Notificações por app ›" com a pílula âmbar, e a folha).
 // Imita a cena dock-notificacoes-ajustes: o preview não tem host, então a cena confere o que a interface manda (__sent) e injeta o dockNotifList
 // que o host mandaria. Tamanhos da janela do host em px de CSS: M 900 x 420, G 782 x 365. Recebe os ajudantes de tools/preview.mjs.
 export default function scenes(ctx) {
@@ -62,6 +62,9 @@ export default function scenes(ctx) {
     await click(p[0], p[1]); await sleep(350)
     return true
   }
+  const LINK = `document.querySelector('[data-setting="dock.notifApps"]')`
+  const linkInfo = () => evaluate(`(() => { const e = document.querySelector('[data-setting="dock.notifApps"]'); if (!e) return null; const r = e.getBoundingClientRect(); const sel = document.querySelector('[data-setting="dock.notifications"]').getBoundingClientRect(); return { text: e.textContent.replace(/\\s+/g, ' ').trim(), gapBelowSelo: Math.round(r.top - sel.bottom), h: Math.round(r.height) } })()`)
+  const sheetHead = () => evaluate(`(() => { const s = document.querySelector('[data-panel-sheet]'); if (!s) return null; const btns = [...s.querySelectorAll('button')].slice(0, 2); return { trail: s.querySelector('p')?.textContent, firstTitle: s.querySelector('button')?.title, firstAria: s.querySelector('button')?.getAttribute('aria-label'), hasX: !!s.querySelector('button[aria-label="Fechar"]') } })()`)
   const chip = () => evaluate(`(() => { const e = document.querySelector('[data-notif-chip]'); if (!e) return null; const r = e.getBoundingClientRect(); return { text: e.textContent.trim(), urgent: e.className.includes('amber'), h: Math.round(r.height) } })()`)
   const rowButton = (state, text, btn) =>
     `(() => { const li = [...document.querySelectorAll('[data-notif-row="${state}"]')].find((l) => l.textContent.includes(${JSON.stringify(text)})); return li && [...li.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(btn)})) })()`
@@ -122,14 +125,19 @@ export default function scenes(ctx) {
     await open(v, settings)
     console.log('== tamanho ' + sizeName + (themed ? ' (tema Floresta)' : ''))
     console.log('  dockNotifWatch ao mostrar a linha:', JSON.stringify(await watchState()), ok(JSON.stringify(await watchState()) === '[true]'))
-    console.log('  antes da lista chegar, sem chip:', ok((await chip()) === null))
+    const li0 = await linkInfo()
+    console.log('  antes da lista chegar: linha na tela, sem pílula:', JSON.stringify(li0), ok(li0 && li0.text.startsWith('Notificações por app') && (await chip()) === null))
     await host(list()); await sleep(300)
     const c = await chip()
-    console.log('  chip:', JSON.stringify(c), ok(c && c.text === '3 sem ícone' && c.urgent))
+    console.log('  pílula:', JSON.stringify(c), ok(c && c.text === '3 sem ícone' && c.urgent && c.h <= 18))
+    const li1 = await linkInfo()
+    console.log('  linha logo abaixo do selo:', JSON.stringify(li1), ok(li1 && li1.gapBelowSelo >= -1 && li1.gapBelowSelo <= 6))
     await shotFull('notif-mapa-' + tag + 'chip-' + lower, v); await settingsClip('chip ' + sizeName)
 
     // folha com os 4 estados, "fora do dock agora" e o app sem nome
-    await clickEl(`document.querySelector('[data-notif-chip]')`, 'chip'); await sleep(250)
+    await clickEl(LINK, 'linha Notificações por app'); await sleep(250)
+    const head = await sheetHead()
+    console.log('  cabeçalho da folha:', JSON.stringify(head), ok(head && head.trail === 'Ajustes › Dock' && head.firstAria === 'Voltar para Dock' && head.firstTitle === 'Voltar (Esc)' && !head.hasX))
     console.log('  linhas:', JSON.stringify(await sheetRows()))
     console.log('  botões:', JSON.stringify(await buttonsOf()))
     await shotFull('notif-mapa-' + tag + 'folha-' + lower, v); await sheetCheck('lista ' + sizeName)
@@ -138,9 +146,16 @@ export default function scenes(ctx) {
     await evaluate(`document.querySelector('[data-panel-sheet] .notch-scroll').scrollTop = 0`); await sleep(100)
     if (themed) return
 
+    // ‹ na raiz fecha a folha e o painel continua; reabre pela linha
+    await clickEl(`document.querySelector('[data-panel-sheet] button[aria-label^="Voltar"]')`, 'Voltar da raiz')
+    console.log('  ‹ na raiz fecha a folha:', ok(await evaluate(`!document.querySelector('[data-panel-sheet]')`)), '| painel continua:', ok(await evaluate(`!!document.querySelector('[data-part="card"]')`)))
+    await clickEl(LINK, 'linha Notificações por app'); await sleep(250)
+
     // Associar a… → escolher o app: manda dockNotifMap map e volta para a lista
     await clearSent()
     await clickEl(rowButton('unmatched', 'Captura de tela', 'Associar'), 'Associar a… (Captura de tela)'); await sleep(250)
+    const head2 = await sheetHead()
+    console.log('  passo interno: ‹ volta e X fecha tudo:', JSON.stringify(head2), ok(head2 && head2.firstAria === 'Voltar' && head2.hasX))
     console.log('  escolha do app:', JSON.stringify(await evaluate(`[...document.querySelectorAll('[data-notif-pick]')].map((b) => b.getAttribute('data-notif-pick') + (b.querySelector('svg.lucide-check') ? ' ✓' : ''))`)))
     await shotFull('notif-mapa-escolha-' + lower, v); await sheetCheck('escolha ' + sizeName)
     await clickEl(`document.querySelector('[data-notif-pick="${KEYS.explorer}"]')`, 'File Explorer')
@@ -157,7 +172,7 @@ export default function scenes(ctx) {
     console.log('  Esc na lista fecha a folha:', ok(await evaluate(`!document.querySelector('[data-panel-sheet]')`)), '| painel de Ajustes continua:', ok(await evaluate(`!!document.querySelector('[data-part="card"]')`)))
 
     // Esquecer, Desfazer e Fixar no dock mandam o dockNotifMap certo
-    await clickEl(`document.querySelector('[data-notif-chip]')`, 'chip'); await sleep(250)
+    await clickEl(LINK, 'linha Notificações por app'); await sleep(250)
     await clearSent()
     await clickEl(rowButton('unmatched', 'Captura de tela', 'Esquecer'), 'Esquecer'); await sleep(150)
     await clickEl(rowButton('forgotten', 'Atualizações', 'Desfazer'), 'Desfazer'); await sleep(150)
@@ -174,6 +189,7 @@ export default function scenes(ctx) {
     // Leitura pausada (Modo Jogo, dock fora da tela): só "Ajustados por você", com Desfazer
     await host(list({ available: false, apps: apps.filter((a) => a.state === 'mapped' || a.state === 'forgotten').map((a) => ({ ...a, count: 0 })) })); await sleep(250)
     console.log('  leitura pausada:', JSON.stringify(await sheetRows()), JSON.stringify(await buttonsOf()))
+    console.log('  texto do pausado:', ok((await evaluate(`document.querySelector('[data-notif-sheet="list"] p')?.textContent`)) === 'Sem leitura agora (Modo Notch, Modo Jogo ou dock fora da tela). O que você ajustou continua valendo.'))
     console.log('  aviso:', JSON.stringify(await evaluate(`document.querySelector('[data-notif-sheet="list"] p')?.textContent`)))
     await toTop(); await shotFull('notif-mapa-pausado-' + lower, v); await sheetCheck('pausado ' + sizeName)
 
@@ -181,22 +197,27 @@ export default function scenes(ctx) {
     await host(list({ apps: [] })); await sleep(250)
     console.log('  lista vazia:', JSON.stringify(await evaluate(`document.querySelector('[data-notif-sheet="list"]')?.textContent.trim()`)))
     await esc(); await sleep(200)
-    console.log('  lista vazia: sem chip:', ok((await chip()) === null))
+    console.log('  lista vazia: linha continua, sem pílula:', ok((await chip()) === null && !!(await linkInfo())))
 
     // Lista mal formada é ignorada: a anterior continua
     await host(list()); await sleep(250)
     await host({ type: 'dockNotifList', available: true, apps: 'lixo', targets: [] }); await sleep(250)
-    console.log('  mensagem mal formada ignorada (chip continua):', ok((await chip())?.text === '3 sem ícone'))
+    console.log('  mensagem mal formada ignorada (pílula continua):', ok((await chip())?.text === '3 sem ícone'))
     // hello zera a lista: sem chip
     await host({ type: 'hello', version: 'preview', webview: '1', dpi: 1.5 }); await sleep(250)
-    console.log('  hello zera: sem chip:', ok((await chip()) === null))
+    console.log('  hello zera: sem pílula:', ok((await chip()) === null))
     await host(list()); await sleep(250)
 
-    // desligar "Notificações no selo": o chip sai e a folha fecha; o vigia desliga (e liga de novo ao religar)
-    await clickEl(`document.querySelector('[data-notif-chip]')`, 'chip'); await sleep(200)
+    // clicar em "Dock" na coluna com a folha aberta fecha a folha
+    await clickEl(LINK, 'linha Notificações por app'); await sleep(200)
+    await clickText('Dock', '[class*="grid-cols-[120px"] > nav > button'); await sleep(350)
+    console.log('  "Dock" na coluna com a folha aberta fecha a folha:', ok(await evaluate(`!document.querySelector('[data-panel-sheet]')`)), '| linha continua:', ok(!!(await linkInfo())))
+
+    // desligar "Notificações no selo": a linha sai e a folha fecha; o vigia desliga (e liga de novo ao religar)
+    await clickEl(LINK, 'linha Notificações por app'); await sleep(200)
     await clearSent()
     await host({ type: 'notchConfig', ...settings, dock: { ...settings.dock, notifications: false } }); await sleep(350) // o host devolve o ajuste desligado
-    console.log('  ajuste desligado: sem chip nem folha:', ok((await chip()) === null && (await evaluate(`!document.querySelector('[data-panel-sheet]')`))), '| vigia:', JSON.stringify(await watchState()), '(esperado [false])')
+    console.log('  ajuste desligado: sem linha nem folha:', ok((await linkInfo()) === null && (await evaluate(`!document.querySelector('[data-panel-sheet]')`))), '| vigia:', JSON.stringify(await watchState()), '(esperado [false])')
     await settingsClip('ajuste desligado ' + sizeName)
 
     // religa o ajuste (o host devolve o notchConfig) e sai da página: o vigia desliga
@@ -212,14 +233,14 @@ export default function scenes(ctx) {
       try {
         for (const [size, view] of Object.entries(VIEWS)) await runSize(size, view, false)
         await runSize('M', VIEWS.M, true)
-        // sem a capacidade (Linux): nada de chip nem de pedido ao host
+        // sem a capacidade (Linux): nada de linha nem de pedido ao host
         await open(VIEWS.M, dockSettings(), { dockThumbs: false, dockBadges: false })
         await host(list()); await sleep(300)
-        console.log('== sem a capacidade dockBadges: sem chip e nenhum dockNotifWatch:', ok((await chip()) === null && (await watchState()).length === 0))
-        // Modo Notch: a página Dock existe, mas o chip e a folha só valem com o dock em uso
+        console.log('== sem a capacidade dockBadges: sem linha e nenhum dockNotifWatch:', ok((await linkInfo()) === null && (await watchState()).length === 0))
+        // Modo Notch: a linha aparece (sem pílula e sem pedir a lista ao host); o detalhe da folha fica na cena ajustes-dock-folha-notch
         await open(VIEWS.M, { ...dockSettings(), layout: 'notch', variant: { notch: 'strip', dock: 'full' } })
         await host(list()); await sleep(300)
-        console.log('== Modo Notch: sem chip e nenhum dockNotifWatch:', ok((await chip()) === null && (await watchState()).length === 0))
+        console.log('== Modo Notch: linha na tela, sem pílula e nenhum dockNotifWatch:', ok(!!(await linkInfo()) && (await chip()) === null && (await watchState()).length === 0))
       } finally { await resetView() }
     },
   }

@@ -1,5 +1,6 @@
-// Cenas da arrumação dos Ajustes (AR1 e AR2): Uso da IA vira aba de Claude, o chip de uso fica só em Faixa, a busca não leva a linha ausente,
+// Cenas da arrumação dos Ajustes (AR1, AR2 e AR3): Uso da IA vira aba de Claude, o chip de uso fica só em Faixa, a busca não leva a linha ausente,
 // o dock ganha a página Dock (coluna de 10 páginas) e Modo fica enxuto (ajustes-dock, ajustes-dock-notch, ajustes-dock-linux, ajustes-modo-enxuto).
+// AR3: a linha "Notificações por app ›" abre a folha com caminho e Voltar (ajustes-dock, dock-notif-mapa) e a folha também abre no Modo Notch (ajustes-dock-folha-notch).
 // Conferem a coluna (10 páginas com Dock, sobra ≥ 8 px), as abas, o atalho "Chip de uso na faixa ›", o chip do cabeçalho e a busca por capacidade e por
 // linha fora da tela. Em M e G, temas Padrão e Floresta. Tamanhos da janela do host em px de CSS: M 900 x 420, G 782 x 365.
 // Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
@@ -330,18 +331,21 @@ export default function scenes(ctx) {
           console.log('  explicação à vista nas 7 linhas:', ok(detail.length === 7 && detail.every(Boolean)))
           if (themeId === 'padrao' || themeId === 'floresta') {
             await checkToggles(settings, DOCK_IDS)
-            // selo ligado + lista do host: o chip âmbar fica na linha do rótulo, sem cobrir a explicação
+            // selo ligado + lista do host: a linha "Notificações por app ›" fica logo abaixo do selo, com a pílula âmbar antes da seta
             const on = dockLayout({ dock: { notifications: true } }, themeId)
             await openAt(v, on)
+            const rowsOn = await dockRows()
+            console.log('  linhas com o selo ligado:', rowsOn.join(' '), ok(same(rowsOn, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.status', 'dock.tray', 'dock.date', 'dock.notifications', 'dock.notifApps'])))
             await host(NOTIF_LIST); await sleep(300)
-            const chip = await evaluate(`(() => { const c = document.querySelector('[data-notif-chip]'); if (!c) return null; const cr = c.getBoundingClientRect(); const row = document.querySelector('[data-setting="dock.notifications"]'); const labelEl = row.querySelector('span.block'); const range = document.createRange(); range.selectNodeContents(labelEl); const lr = range.getBoundingClientRect(); const det = row.querySelectorAll('span.block')[1].getBoundingClientRect(); const sw = row.querySelector('span.rounded-full').getBoundingClientRect(); return { text: c.textContent.trim(), h: Math.round(cr.height), apartaDoRotulo: Math.round(cr.left - lr.right), acimaDaExplicacao: Math.round(det.top - cr.bottom), apartaDaChave: Math.round(sw.left - cr.right), linhaDoRotulo: [Math.round(lr.top - row.getBoundingClientRect().top), Math.round(lr.bottom - row.getBoundingClientRect().top)], chipTopo: Math.round(cr.top - row.getBoundingClientRect().top), explTopo: Math.round(det.top - row.getBoundingClientRect().top) } })()`)
-            console.log('  chip:', JSON.stringify(chip), ok(chip && chip.text === '3 sem ícone' && chip.h <= 18 && chip.apartaDoRotulo >= 4 && chip.acimaDaExplicacao >= -1 && chip.apartaDaChave >= 4))
-            await shotFull('ajustes-dock-' + tag + '-2-chip', v); await pageCheckIn('Dock com chip (' + tag + ')', true)
-            // a folha abre pelo chip e fecha com Esc, sem sair dos Ajustes
-            await click(...(await evaluate(`(() => { const r = document.querySelector('[data-notif-chip]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`))); await sleep(400)
-            const sheet = await evaluate(`!!document.querySelector('[data-panel-sheet]')`)
+            const pill = await evaluate(`(() => { const row = document.querySelector('[data-setting="dock.notifApps"]'); const c = row && row.querySelector('[data-notif-chip]'); if (!c) return null; const cr = c.getBoundingClientRect(); const rr = row.getBoundingClientRect(); const sel = document.querySelector('[data-setting="dock.notifications"]').getBoundingClientRect(); const det = row.querySelectorAll('span.block')[1]; const dr = (() => { const g = document.createRange(); g.selectNodeContents(det); return g.getBoundingClientRect() })(); const chev = row.lastElementChild.getBoundingClientRect(); const cs = getComputedStyle(c); return { text: c.textContent.trim(), h: Math.round(cr.height), amber: c.className.includes('amber'), apartaDoTexto: Math.round(cr.left - dr.right), apartaDaSeta: Math.round(chev.left - cr.right), abaixoDoSelo: Math.round(rr.top - sel.bottom), detalheCortado: det.scrollWidth > det.clientWidth + 1 } })()`)
+            console.log('  pílula:', JSON.stringify(pill), ok(pill && pill.text === '3 sem ícone' && pill.amber && pill.h <= 18 && pill.apartaDoTexto >= 4 && pill.apartaDaSeta >= 4 && pill.abaixoDoSelo >= -1 && pill.abaixoDoSelo <= 6 && !pill.detalheCortado))
+            await shotFull('ajustes-dock-' + tag + '-2-linha', v); await pageCheckIn('Dock com a linha Notificações por app (' + tag + ')', true)
+            // a folha abre pela linha e fecha com Esc, sem sair dos Ajustes
+            await click(...(await centerOf('dock.notifApps'))); await sleep(400)
+            const trail = await evaluate(`document.querySelector('[data-panel-sheet] p')?.textContent ?? null`)
+            await shotFull('ajustes-dock-' + tag + '-3-folha', v)
             await call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(300)
-            console.log('  folha pelo chip:', ok(sheet), '| Esc fecha a folha e fica na página:', ok(!(await evaluate(`!!document.querySelector('[data-panel-sheet]')`)) && (await navOf(true)).current.join() === 'Dock'))
+            console.log('  folha pela linha:', JSON.stringify(trail), ok(trail === 'Ajustes › Dock'), '| Esc fecha a folha e fica na página:', ok(!(await evaluate(`!!document.querySelector('[data-panel-sheet]')`)) && (await navOf(true)).current.join() === 'Dock'))
           }
         }
       } finally { await resetView() }
@@ -362,12 +366,12 @@ export default function scenes(ctx) {
           console.log('  linhas:', (await dockRows()).join(' '), ok((await dockRows()).length === 7))
           await shotFull('ajustes-dock-notch-' + tag + '-1', v); await pageCheckIn('Dock no Notch (' + tag + ')', false)
           await checkToggles(settings, DOCK_IDS)
-          // selo ligado com o layout Notch: sem chip e sem pedido ao host
+          // selo ligado com o layout Notch: a linha aparece, sem pílula e sem pedido ao host
           const on = notchLayout({ dock: { notifications: true } }, themeId)
           await openAt(v, on)
           await host(NOTIF_LIST); await sleep(300)
           const watch = await sentOf('dockNotifWatch')
-          console.log('  selo ligado no Notch: chip', ok(!(await evaluate(`!!document.querySelector('[data-notif-chip]')`))), '| dockNotifWatch', JSON.stringify(watch.map((m) => m.on)), ok(watch.length === 0))
+          console.log('  selo ligado no Notch: linha', ok(!!(await centerOf('dock.notifApps'))), '| sem pílula', ok(!(await evaluate(`!!document.querySelector('[data-notif-chip]')`))), '| dockNotifWatch', JSON.stringify(watch.map((m) => m.on)), ok(watch.length === 0))
           await shotFull('ajustes-dock-notch-' + tag + '-2-selo', v); await pageCheckIn('Dock no Notch, selo ligado (' + tag + ')', false)
           // o selo desligado: nenhum dockNotifWatch desde a abertura
           await openAt(v, settings)
@@ -444,6 +448,58 @@ export default function scenes(ctx) {
             nav = await navOf(false); text = await pageText()
             console.log('  sem dock: coluna', nav.labels.join(' | '), ok(!nav.labels.includes('Dock') && nav.labels.length === 9), '| sem atalho', ok(!REST(text).opts && !REST(text).short), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 8))
             await shotFull('ajustes-modo-enxuto-' + tag + '-4-sem-dock', v); await pageCheckIn('Modo sem dock (' + tag + ')', false)
+          }
+        }
+      } finally { await resetView() }
+    },
+
+    // Folha "Notificações por app" com o layout Notch: a página não pede a lista ao host; a folha pede ao abrir e para ao fechar;
+    // sem leitura (available: false) só aparecem os ajustados, com o texto novo e Desfazer; abrir e fechar 3 vezes não deixa o vigia preso
+    async 'ajustes-dock-folha-notch'() {
+      try {
+        const MAPPED = [
+          { id: 'Spotify.desktop.client', name: 'Spotify', count: 0, state: 'mapped', target: 'aumid:claude' },
+          { id: 'Windows.SystemToast.Updates', name: 'Atualizações', count: 0, state: 'forgotten', target: null },
+        ]
+        const PAUSED = { type: 'dockNotifList', available: false, full: false, apps: MAPPED, targets: [{ key: 'aumid:claude', name: 'Claude', icon: 'app:claude' }] }
+        const watchOf = async () => (await sentOf('dockNotifWatch')).map((m) => m.on)
+        const esc = async () => { await call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(300) }
+        for (const [sizeName, themeId] of [['M', 'padrao'], ['G', 'padrao'], ['M', 'floresta']]) {
+          const v = VIEWS[sizeName]; const tag = themeId + '-' + sizeName.toLowerCase()
+          console.log('== Folha no Modo Notch, tamanho ' + sizeName + ', tema ' + themeId)
+          await openAt(v, notchLayout({ dock: { notifications: true } }, themeId))
+          console.log('  linha na página e nenhum dockNotifWatch ao abrir:', ok(!!(await centerOf('dock.notifApps')) && (await watchOf()).length === 0), JSON.stringify(await watchOf()))
+          await shotFull('ajustes-dock-folha-notch-' + tag + '-1-linha', v); await pageCheckIn('Dock no Notch com a linha (' + tag + ')', false)
+          await click(...(await centerOf('dock.notifApps'))); await sleep(400)
+          console.log('  abrir a linha manda [true]:', JSON.stringify(await watchOf()), ok(same(await watchOf(), [true])))
+          await host(PAUSED); await sleep(300)
+          const rows = await evaluate(`[...document.querySelectorAll('[data-notif-row]')].map((li) => li.getAttribute('data-notif-row'))`)
+          const warn = await evaluate(`document.querySelector('[data-notif-sheet="list"] p')?.textContent ?? null`)
+          const btns = await evaluate(`[...document.querySelectorAll('[data-notif-row] button')].map((b) => b.textContent.trim()).filter((t) => t === 'Desfazer' || t.startsWith('Trocar'))`)
+          const trail = await evaluate(`document.querySelector('[data-panel-sheet] p')?.textContent ?? null`)
+          console.log('  só os ajustados:', rows.join(','), ok(same(rows, ['mapped', 'forgotten'])), '| Desfazer', JSON.stringify(btns), ok(btns.filter((t) => t === 'Desfazer').length === 2))
+          console.log('  texto:', JSON.stringify(warn), ok(warn === 'Sem leitura agora (Modo Notch, Modo Jogo ou dock fora da tela). O que você ajustou continua valendo.'), '| caminho', JSON.stringify(trail), ok(trail === 'Ajustes › Dock'))
+          await shotFull('ajustes-dock-folha-notch-' + tag + '-2-folha', v)
+          const sheetOk = await evaluate(`(() => { const c = document.querySelector('.notch').getBoundingClientRect(); const s = document.querySelector('[data-panel-sheet]').getBoundingClientRect(); const out = []; if (s.left < c.left || s.right > c.right || s.bottom > c.bottom) out.push('folha passa do painel'); for (const e of document.querySelectorAll('[data-panel-sheet] li, [data-panel-sheet] button, [data-panel-sheet] p')) { const r = e.getBoundingClientRect(); if (r.width && (r.right > s.right + 0.5 || r.left < s.left - 0.5)) out.push('lateral: ' + e.textContent.trim().slice(0, 25)) } return out })()`)
+          console.log('  folha dentro do painel:', sheetOk.length ? 'ERRADO ' + sheetOk.join(' | ') : 'ok')
+          await evaluate('window.__sent.length = 0')
+          await click(...(await evaluate(`(() => { const r = document.querySelector('[data-panel-sheet] button[aria-label^="Voltar"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`))); await sleep(350)
+          console.log('  ‹ fecha a folha e manda false:', JSON.stringify(await watchOf()), ok(same(await watchOf(), [false]) && !(await evaluate(`!!document.querySelector('[data-panel-sheet]')`))))
+          // abrir e fechar 3 vezes (Esc, ‹ e coluna): o vigia termina desligado
+          await evaluate('window.__sent.length = 0')
+          for (let i = 0; i < 3; i++) {
+            await click(...(await centerOf('dock.notifApps'))); await sleep(250)
+            if (i === 0) await esc()
+            else if (i === 1) await click(...(await evaluate(`(() => { const r = document.querySelector('[data-panel-sheet] button[aria-label^="Voltar"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)))
+            else await clickText('Dock', NAV_BTN)
+            await sleep(300)
+          }
+          const w3 = await watchOf()
+          console.log('  abrir/fechar 3 vezes:', JSON.stringify(w3), ok(same(w3, [true, false, true, false, true, false])))
+          if (themeId === 'padrao' && sizeName === 'M') {
+            // selo desligado: a linha some e a busca por "associar" cai na linha do selo
+            await openAt(v, notchLayout({}, themeId))
+            console.log('  selo desligado: sem linha', ok(!(await centerOf('dock.notifApps'))))
           }
         }
       } finally { await resetView() }

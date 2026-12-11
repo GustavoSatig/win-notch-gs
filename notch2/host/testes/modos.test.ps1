@@ -203,7 +203,7 @@ $script:notchSettings = Read-Case '{}'
 Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"openFirst":"nao"}}')
 Check 'abertos primeiro com lixo ("nao"): padrão (ligado)' @($script:notchSettings.dock.abertosPrimeiro, $script:savedSection.dock.abertosPrimeiro) @($true, $true)
 # Ícones da bandeja à vista (dock.bandeja <-> tray): padrão = BANDEJA_PADRAO; ida e volta; lixo vira o padrão; independe das outras chaves
-$BANDEJA_PADRAO = $true
+$BANDEJA_PADRAO = $false
 Check 'bandeja: padrão na config antiga (sem a chave)' @((Read-Case '{"dock":{"abertos":true}}').dock.bandeja, (ConvertTo-UiDock (Read-Case '{}').dock).tray) @($BANDEJA_PADRAO, $BANDEJA_PADRAO)
 $script:notchSettings = Read-Case '{}'
 Save-NotchSettings (From-Json ('{"type":"notchConfigSave","layout":"dock","dock":{"openApps":true,"reserve":true,"notifications":true,"tray":' + (-not $BANDEJA_PADRAO).ToString().ToLower() + '}}'))

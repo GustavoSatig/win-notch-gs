@@ -149,7 +149,7 @@ function ConvertTo-UiNeko($neko) {
 # dock.notificacoes = número de notificações pendentes de cada app no selo do ícone (padrão ligado; só o número, lido do banco da Central; capacidade dockBadges)
 # dock.bandeja = ícones promovidos da bandeja do Windows à vista no dock, antes do "^" (padrão: ver $DOCK_DEFAULTS; lê só o registro e os processos deles, a cada 5 s com o dock à mostra; capacidade tray)
 $DOCK_FLAGS = 'abertos', 'reservar', 'reservarNeko', 'status', 'data', 'miniaturas', 'notificacoes', 'abertosPrimeiro', 'bandeja'   # chaves liga/desliga do dock (pt) que a interface vê dentro de dock
-$DOCK_DEFAULTS = @{ abertos = $true; reservar = $true; reservarNeko = $false; status = $true; data = $true; miniaturas = $true; notificacoes = $true; abertosPrimeiro = $true; bandeja = $true; esconderBarra = $true }
+$DOCK_DEFAULTS = @{ abertos = $true; reservar = $true; reservarNeko = $false; status = $true; data = $true; miniaturas = $true; notificacoes = $true; abertosPrimeiro = $true; bandeja = $false; esconderBarra = $true }
 $DOCK_FLAG_UI = @{ abertos = 'openApps'; reservar = 'reserve'; reservarNeko = 'reserveNeko'; status = 'status'; data = 'date'; miniaturas = 'thumbnails'; notificacoes = 'notifications'; abertosPrimeiro = 'openFirst'; bandeja = 'tray' }
 $MODULE_KEYS = 'claude', 'desktop', 'midia', 'agenda', 'apps', 'acessorios', 'docker', 'agentes', 'uso', 'fila', 'ia', 'trabalho', 'impressora'   # módulos (pt)
 $MODULE_UI = @{ claude = 'claude'; desktop = 'claudeDesktop'; midia = 'media'; agenda = 'agenda'; apps = 'apps'; acessorios = 'accessories'; docker = 'docker'; agentes = 'agents'; uso = 'usage'; fila = 'queue'; ia = 'chat'; trabalho = 'work'; impressora = 'printer' }

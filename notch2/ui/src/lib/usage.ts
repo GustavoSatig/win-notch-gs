@@ -171,6 +171,20 @@ export function forecastBasis(w: UsageWindow): string {
   return w.id === 'semana' ? 'ritmo das últimas 24 h' : 'ritmo da última hora'
 }
 
+const URGENT_MS = 60 * 60_000 // falta menos que isso para acabar: vermelho
+
+/**
+ * Cor da linha da previsão: acaba antes de voltar = âmbar, ou vermelho se falta menos de 1 h; dura até voltar = cor do %.
+ * Esgotado, medindo e sem previsão = null (cinza da linha)
+ */
+export function forecastColor(w: UsageWindow, now: number): string | null {
+  const f = w.forecast
+  if (!f) return null
+  if (f.state === 'lasts') return levelColor(w.percent)
+  if (f.state === 'runsOut' && f.at !== null) return f.at - now < URGENT_MS ? levelColor(90) : levelColor(50) // vermelho e âmbar do levelColor
+  return null
+}
+
 /** Previsão com a base do ritmo, para a dica: "No ritmo atual dura até voltar · ritmo da última hora" (vazio sem previsão) */
 export function forecastTitle(w: UsageWindow, now: number): string {
   const text = forecastText(w, now)

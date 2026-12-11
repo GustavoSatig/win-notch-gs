@@ -1196,15 +1196,8 @@ export function Notch() {
         trayIcons={showTrayIcons ? (tray.promoted ?? []) : []}
         trayActions={trayActions}
         unread={unread}
-        onTrayMenu={(x) => {
-          window.clearTimeout(closeTimer.current)
-          window.clearTimeout(peekTimer.current)
-          setPeek(null)
-          setMenu(false)
-          setAppMenuKey(null)
-          setAppMenuX(x)
-          setTrayMenuOpen(true)
-        }}
+        // "^" abre direto a bandeja do Windows (lá o botão direito fecha os apps); a lista do notch fica na aba Apps › Bandeja
+        onTrayMenu={() => trayActions.windows()}
       />
     )
   // Abrir por clique: clicar no notch fora dos botões abre o painel

@@ -9,7 +9,7 @@ import { revealSetting } from '../lib/reveal-setting'
 import type { SettingsPage } from '../lib/settings-pages'
 import { USAGE_LEVELS, type UsageLevel } from '../lib/settings'
 import { formatAgoShort } from '../lib/integration'
-import { forecastText, forecastTitle, formatReturn, levelColor, type StatusLineState, type UsageVia } from '../lib/usage'
+import { forecastColor, forecastText, forecastTitle, formatReturn, levelColor, type StatusLineState, type UsageVia } from '../lib/usage'
 
 interface StateView {
   title: string
@@ -154,6 +154,7 @@ export function SettingsUsage({ settings, onChange, usage, onNavigate }: Setting
               {s.windows.map((w) => {
                 const back = formatReturn(w.resetsAt, now)
                 const forecast = forecastText(w, now)
+                const forecastTint = forecastColor(w, now)
                 return (
                   <div key={w.id}>
                     <div className="flex items-center gap-2 text-[11px] leading-4 tabular-nums">
@@ -168,7 +169,7 @@ export function SettingsUsage({ settings, onChange, usage, onNavigate }: Setting
                       <p
                         data-forecast={w.forecast?.state}
                         className="truncate text-[10.5px] leading-3 text-white/40"
-                        style={w.forecast?.state === 'runsOut' ? { color: levelColor(w.percent) } : undefined}
+                        style={forecastTint ? { color: forecastTint } : undefined}
                         title={forecastTitle(w, now)}
                       >
                         {forecast}

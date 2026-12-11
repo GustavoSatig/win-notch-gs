@@ -189,7 +189,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   autoQueue: true,
   usageAlerts: { on: true, levels: [50, 75, 90, 95] },
   neko: DEFAULT_NEKO,
-  dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, openFirst: true, tray: true, edge: 'bottom' },
+  dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, openFirst: true, tray: false, edge: 'bottom' },
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true, printer: true },
   style: DEFAULT_STYLE,

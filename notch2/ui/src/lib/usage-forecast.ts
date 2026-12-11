@@ -90,7 +90,7 @@ export function forecastWindow(w: ForecastWindow, samples: UsageSample[], now: n
 /** Amostras por "fonte|janela", da mais velha para a mais nova */
 export type SampleStore = Map<string, UsageSample[]>
 
-/** Guarda uma amostra. Repetida (mesma hora) ou mais velha que a última é ignorada; janela que recomeçou apaga as anteriores; no máximo 60 */
+/** Guarda uma amostra. Repetida (mesma hora) ou mais velha que a última é ignorada; janela que recomeçou apaga as anteriores; no máximo 60 (ao passar, sai a do meio mais redundante) */
 export function recordSample(store: SampleStore, s: UsageSample): UsageSample[] {
   const key = `${s.source}|${s.window}`
   let list = store.get(key)
@@ -102,7 +102,20 @@ export function recordSample(store: SampleStore, s: UsageSample): UsageSample[] 
     if (!sameWindow || s.pct < last.pct - DROP_PCT) list.length = 0
   }
   list.push(s)
-  if (list.length > MAX_SAMPLES) list.splice(0, list.length - MAX_SAMPLES)
+  // Passou do limite: descarta a do meio mais redundante (a de vizinhos mais próximos no tempo), nunca a primeira nem a última. Cobre mais tempo
+  // do que descartar a mais velha
+  while (list.length > MAX_SAMPLES) {
+    let drop = 1
+    let tightest = Infinity
+    for (let i = 1; i < list.length - 1; i++) {
+      const gap = list[i + 1].at - list[i - 1].at
+      if (gap < tightest) {
+        tightest = gap
+        drop = i
+      }
+    }
+    list.splice(drop, 1)
+  }
   return list
 }
 

@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 const { forecastWindow, recordSample, samplesOf, MAX_SAMPLES } = await import('../../src/lib/usage-forecast.ts')
-const { parseUsageSources, applyForecast, forecastText, forecastBasis, forecastTitle, formatSpan, formatReturn, usageTooltip } = await import('../../src/lib/usage.ts')
+const { parseUsageSources, applyForecast, forecastText, forecastBasis, forecastTitle, forecastColor, levelColor, formatSpan, formatReturn, usageTooltip } = await import('../../src/lib/usage.ts')
 
 const MIN = 60_000
 const H = 60 * MIN
@@ -165,14 +165,44 @@ test('recordSample: horário de volta com pequena variação (segundos) é a mes
   assert.equal(samplesOf(store, 'claude', '5h').length, 3)
 })
 
-test('recordSample: no máximo 60 por janela, ficam as mais novas', () => {
+test('recordSample: no máximo 60 por janela; ao passar, sai uma do meio e ficam a primeira e a última (cobre mais tempo)', () => {
   const store = new Map()
-  for (let i = 0; i < 75; i++) recordSample(store, { source: 'claude', window: '5h', at: NOW - (75 - i) * MIN, pct: i / 10, resetsAt: NOW + H })
+  const N = 200
+  for (let i = 0; i < N; i++) {
+    recordSample(store, { source: 'claude', window: '5h', at: NOW - (N - i) * MIN, pct: i / 10, resetsAt: NOW + H })
+    assert.ok(samplesOf(store, 'claude', '5h').length <= 60)
+  }
   const list = samplesOf(store, 'claude', '5h')
   assert.equal(MAX_SAMPLES, 60)
   assert.equal(list.length, 60)
-  assert.equal(list[0].pct, 1.5) // as 15 primeiras saíram
-  assert.equal(list[59].pct, 7.4)
+  assert.equal(list[0].pct, 0) // a primeira nunca sai
+  assert.equal(list[59].pct, 19.9) // a última (a mais nova) também não
+  assert.equal(list[59].at - list[0].at, (N - 1) * MIN) // cobre o tempo todo, não só os últimos 60 min
+  for (let i = 1; i < list.length; i++) assert.ok(list[i].at > list[i - 1].at) // continua em ordem, sem repetir
+})
+
+test('recordSample: ao passar de 60, sai a do meio com os vizinhos mais próximos no tempo', () => {
+  const store = new Map()
+  // 60 amostras a cada 10 min, menos a 30ª, que fica 1 min depois da 29ª (a 29ª tem os vizinhos mais próximos: 280 e 291)
+  const at = (i) => NOW - 700 * MIN + (i === 30 ? 291 : i * 10) * MIN
+  for (let i = 0; i < 60; i++) recordSample(store, { source: 'claude', window: '5h', at: at(i), pct: i / 10, resetsAt: NOW + H })
+  assert.equal(samplesOf(store, 'claude', '5h').length, 60) // ainda no limite: ninguém sai
+  recordSample(store, { source: 'claude', window: '5h', at: NOW - 100 * MIN, pct: 8, resetsAt: NOW + H })
+  const list = samplesOf(store, 'claude', '5h')
+  assert.equal(list.length, 60)
+  assert.ok(!list.some((s) => s.at === at(29))) // saiu a 29ª
+  assert.ok(list.some((s) => s.at === at(30))) // a vizinha dela ficou
+  assert.equal(list[0].at, at(0))
+  assert.equal(list[59].pct, 8)
+})
+
+test('recordSample: com o espaçamento igual, a previsão da semana ainda acha ritmo recente depois de passar de 60 leituras', () => {
+  // 1 leitura por minuto por 4 h (240): se saísse sempre a mais velha, sobrariam só 60 min e a cobertura de 3 h da semana nunca fecharia
+  const store = new Map()
+  const t = (i) => NOW - (240 - i) * MIN
+  for (let i = 0; i < 240; i++) recordSample(store, { source: 'claude', window: 'semana', at: t(i), pct: 50 + i / 240, resetsAt: NOW + 3.5 * D })
+  const f = forecastWindow(wk(51), samplesOf(store, 'claude', 'semana'), NOW)
+  assert.equal(f.basis, 'recent')
 })
 
 test('recordSample: fontes e janelas separadas', () => {
@@ -228,6 +258,31 @@ test('textos da linha de previsão', () => {
 
   assert.equal(forecastText({ ...runs, forecast: null }, NOW), '')
   assert.equal(forecastText({ ...runs, forecast: undefined }, NOW), '')
+})
+
+test('cor da linha: acaba antes de voltar = âmbar, menos de 1 h para acabar = vermelho, dura até voltar = cor do %', () => {
+  const AMBER = levelColor(50)
+  const RED = levelColor(90)
+  assert.equal(AMBER, '#FBBF24')
+  assert.equal(RED, '#F87171')
+  const w = (percent, forecast) => ({ id: '5h', label: '5 h', percent, exact: percent, resetsAt: NOW + 3 * H, forecast })
+  const runs = (ms, percent = 45) => w(percent, { state: 'runsOut', at: NOW + ms, basis: 'recent' })
+  assert.equal(forecastColor(runs(106 * MIN), NOW), AMBER)
+  assert.equal(forecastColor(runs(106 * MIN, 5), NOW), AMBER) // o % baixo não deixa verde: a cor é pela urgência
+  assert.equal(forecastColor(runs(60 * MIN), NOW), AMBER) // exatamente 1 h ainda não é "menos de 1 h"
+  assert.equal(forecastColor(runs(60 * MIN - 1), NOW), RED)
+  assert.equal(forecastColor(runs(20 * MIN, 30), NOW), RED)
+  assert.equal(forecastColor(runs(-5 * MIN), NOW), RED) // a hora já passou (texto ainda não recalculou): vermelho
+  // semana: o limite é o mesmo (1 h)
+  assert.equal(forecastColor({ ...runs(2 * D), id: 'semana' }, NOW), AMBER)
+  // dura até voltar: cor do %
+  for (const p of [10, 49, 50, 74, 75, 89, 90, 99]) assert.equal(forecastColor(w(p, { state: 'lasts', at: null, basis: 'window' }), NOW), levelColor(p))
+  // esgotado, medindo e sem previsão: sem cor (a linha fica cinza)
+  assert.equal(forecastColor(w(100, { state: 'exhausted', at: null, basis: 'window' }), NOW), null)
+  assert.equal(forecastColor(w(3, { state: 'measuring', at: null, basis: 'window' }), NOW), null)
+  assert.equal(forecastColor(w(3, null), NOW), null)
+  assert.equal(forecastColor(w(3, undefined), NOW), null)
+  assert.equal(forecastColor(w(3, { state: 'runsOut', at: null, basis: 'window' }), NOW), null)
 })
 
 // Arquivo de uso como o host manda (uso com 0,1; volta em ISO)

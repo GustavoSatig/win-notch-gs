@@ -292,6 +292,7 @@ Plano completo: `docs/planos/dock-previa-miniaturas-selos.md` (formato do cartã
 - **Impressora 3D (OctoPrint)** ✅ (sessão `note-setup #29`): módulo que lê o estado da Ender 3 V3 SE pelo OctoPrint (aba Note › Impressora), avisa "aquecida e parada" e "terminou", e tem "Esfriar tudo" com confirmação. A chave fica só no `octoprint.json` do Gustavo. **Falta o teste real com a chave dele.**
 - **Abertura mais rápida** ✅: os 21 `.cs` dos módulos compilam numa chamada só (`host/cs-bundle.ps1`): o host abre em ~6,5 s em vez de ~10,5 s; e uma tarefa agendada de logon (`iniciar-com-windows.ps1 -Tarefa`, 3 s depois do login) abre o notch ~10 s antes da pasta Inicializar. Falta medir num login de verdade.
 - **Barra no topo, interface (T1a)** ✅ (sessão `note-setup #31`, só interface): o Dock sabe desenhar colado no topo com `placement.edge = 'top'`; ainda não aparece (o host não manda a borda). Falta a T1b (host, reserva no topo e Ajustes). Plano: `docs/planos/barra-completa-no-notch.md`.
+- **Selo de notificação: mapa manual** ✅ (sessão `note-setup #32`): Ajustes › Modo › "Notificações no selo" ganhou o chip "N sem ícone" e a folha "Notificações por app" (associar a um app do dock, esquecer, trocar, desfazer, fixar no dock). Falta o teste no notch real (`docs/planos/selo-notificacao-mapa-manual.md` §7).
 - Fora desta leva: abas do navegador (extensão do Opera ou UI Automation), prévia no Modo Notch, botão do meio fechando janela
 
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)

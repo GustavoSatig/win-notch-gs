@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { AppWindow, BellDot, CalendarDays, Gauge, GalleryHorizontal, PanelBottomClose, Ruler } from 'lucide-react'
 import { DescribedOption, type SettingsPageProps } from './settings-parts'
+import { DockNotifSheet, NotifAppsChip } from './dock-notif-sheet'
 import { OptionRow } from './option-row'
 import { useCan } from '../hooks/use-capabilities'
 import { dockReserveKey, type DockSettings, type DockVariant, type Layout, type NotchSettings, type NotchVariant } from '../lib/settings'
@@ -44,6 +46,7 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
   const canAppBar = useCan('appBar')
   const canThumbs = useCan('dockThumbs')
   const canBadges = useCan('dockBadges')
+  const [sheetOpen, setSheetOpen] = useState(false) // folha "Notificações por app" (dock-notif-sheet.tsx)
   const hidden = settings.hideTaskbar[layout] // cada modo lembra se esconde a barra do Windows
   const setDock = (patch: Partial<DockSettings>) => onChange({ ...settings, dock: { ...dock, ...patch } })
   const pick = (c: ModeChoice) => onChange({ ...settings, layout: c.layout, variant: { ...settings.variant, [c.layout]: c.variant } })
@@ -66,7 +69,7 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
   )
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[1fr_1.6fr] gap-3">
+    <div className="relative grid min-h-0 flex-1 grid-cols-[1fr_1.6fr] gap-3">
       <section aria-label="Modo" className="card flex min-h-0 min-w-0 flex-col gap-2 py-2.5">
         <div data-setting="mode.layout" className="grid grid-cols-2 gap-1.5">
           {CHOICES.map((c) => {
@@ -147,16 +150,24 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
             />
           )}
           {canBadges && (
-            <OptionRow
-              compact
-              icon={<BellDot size={15} />}
-              label="Notificações no selo"
-              detail="Conta as notificações pendentes de cada app. Só o número."
-              settingId="mode.notifications"
-              on={dock.notifications}
-              disabled={false}
-              onToggle={() => setDock({ notifications: !dock.notifications })}
-            />
+            <div className="relative">
+              <OptionRow
+                compact
+                icon={<BellDot size={15} />}
+                label="Notificações no selo"
+                detail="Conta as notificações pendentes de cada app. Só o número."
+                settingId="mode.notifications"
+                on={dock.notifications}
+                disabled={false}
+                onToggle={() => setDock({ notifications: !dock.notifications })}
+              />
+              {/* o chip fica à esquerda do interruptor, sem tirar a chave do alinhamento das outras linhas (6 px de recuo + 32 px da chave + 8 px) */}
+              {dock.notifications && (
+                <span className="absolute top-1/2 right-[46px] -translate-y-1/2">
+                  <NotifAppsChip onOpen={() => setSheetOpen(true)} />
+                </span>
+              )}
+            </div>
           )}
           <DescribedOption
             icon={<Gauge size={15} />}
@@ -178,6 +189,7 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
           />
         </section>
       )}
+      {layout === 'dock' && canBadges && dock.notifications && sheetOpen && <DockNotifSheet onClose={() => setSheetOpen(false)} />}
     </div>
   )
 }

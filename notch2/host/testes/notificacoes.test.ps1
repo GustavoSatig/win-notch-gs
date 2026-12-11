@@ -27,9 +27,15 @@ function Import-HostFunctions([string]$file, [string[]]$names) {
 
 $PS1 = Join-Path $HOST_DIR 'notifications.ps1'
 $CS = Join-Path $HOST_DIR 'notifications.cs'
-foreach ($b in (Import-HostFunctions $PS1 @('Test-NotificationsAllowed', 'ConvertTo-NotificationToken', 'Resolve-NotificationApp', 'ConvertTo-DockBadgeCounts', 'Get-NotificationDockApps', 'Clear-NotificationBadges', 'Update-NotificationBadges'))) { . $b }
+foreach ($b in (Import-HostFunctions $PS1 @('Test-NotificationsAllowed', 'ConvertTo-NotificationToken', 'Resolve-NotificationApp', 'ConvertTo-DockBadgeCounts', 'Get-NotificationDockApps', 'Clear-NotificationBadges', 'Update-NotificationBadges',
+        'Get-NotificationMapEntry', 'Find-NotificationStartId', 'Get-NotificationAppName', 'ConvertTo-NotificationList', 'Set-NotificationMapEntry', 'Get-NotificationMap', 'Get-NotificationTargets',
+        'Send-NotificationList', 'Reset-NotificationList', 'Invoke-NotificationMapAction'))) { . $b }
+foreach ($b in (Import-HostFunctions (Join-Path $HOST_DIR 'settings-extra.ps1') @('Test-NotificationMapValue', 'ConvertTo-NotificationMap'))) { . $b }
 $NOTIF_GENERIC_EXE = @('app', 'client', 'desktop', 'host', 'setup', 'update', 'launcher', 'service', 'windows')
+$NOTIF_MAP_MAX = 50
+$NOTIF_LIST_PENDING_MAX = 40; $NOTIF_MAP_ACTIONS = 'map', 'forget', 'reset', 'pin'; $NOTIF_NAME_MAX = 60; $NOTIF_ID_MAX = 256
 $script:notifOn = $false; $script:notifSig = ''; $script:notifFailed = $false; $script:notifLogged = '0/0'
+$script:notifRows = @(); $script:notifListOn = $false; $script:notifListSig = ''; $script:notifNames = @{}
 
 # ---------- 1. Quando pode haver leitura ----------
 $on = @{ dock = @{ notificacoes = $true } }; $off = @{ dock = @{ notificacoes = $false } }
@@ -99,6 +105,113 @@ Check 'contagem: zero e negativo não entram' (Flat $r) ''
 Check 'contagem: pares nulos e lista vazia' @((Flat (ConvertTo-DockBadgeCounts @($null) $APPS)), (Flat (ConvertTo-DockBadgeCounts @() $APPS)), (Flat (ConvertTo-DockBadgeCounts $null $APPS))) @('', '', '')
 Check 'contagem: sem apps no dock nada casa' (Flat (ConvertTo-DockBadgeCounts (Pairs @('Spotify.desktop.client', 1)) @())) ''
 Check 'contagem: total que não é número é ignorado' (Flat (ConvertTo-DockBadgeCounts @(@{ id = 'Spotify.desktop.client'; total = 'x' }) $APPS)) ''
+Check 'contagem: chamada antiga (3 argumentos) e com mapa nulo/vazio dão o mesmo resultado' @((Flat (ConvertTo-DockBadgeCounts (Pairs @('Spotify.desktop.client', 1)) $APPS $null)), (Flat (ConvertTo-DockBadgeCounts (Pairs @('Spotify.desktop.client', 1)) $APPS $null $null)), (Flat (ConvertTo-DockBadgeCounts (Pairs @('Spotify.desktop.client', 1)) $APPS $null ([ordered]@{})))) @("$SPOT=1", "$SPOT=1", "$SPOT=1")
+
+# ---------- 2b. Mapa manual no casamento ----------
+$WID = '5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App'
+$st = @{}
+$r = ConvertTo-DockBadgeCounts (Pairs @($WID, 3)) $APPS $st ([ordered]@{ $WID = $SPOT })
+Check 'mapa manual: vence o AUMID (WhatsApp mapeado para o Spotify)' (Flat $r) "$SPOT=3"
+Check 'mapa manual: o estado é mapped e o alvo é o Spotify' @($st.rows[0].state, $st.rows[0].target, $st.rows[0].total, $st.matched) @('mapped', $SPOT, 3, 1)
+$st = @{}
+$r = ConvertTo-DockBadgeCounts (Pairs @($WID, 3)) $APPS $st ([ordered]@{ $WID = 'exe:c:\fora\do\dock.exe' })
+Check 'mapa manual: chave fora dos apps do dock = sem selo, mapped e sem heurística' @((Flat $r), $st.rows[0].state, $st.rows[0].target, $st.matched, $st.pending) @('', 'mapped', 'exe:c:\fora\do\dock.exe', 0, 1)
+$st = @{}
+$r = ConvertTo-DockBadgeCounts (Pairs @($WID, 3) @('Spotify.desktop.client', 2)) $APPS $st ([ordered]@{ $WID = '' })
+Check 'mapa manual: "" = esquecido, sem selo; os outros seguem a heurística' @((Flat $r), (($st.rows | ForEach-Object { $_.state }) -join '/'), $st.matched, $st.pending) @("$SPOT=2", 'forgotten/auto', 1, 2)
+$st = @{}
+$r = ConvertTo-DockBadgeCounts (Pairs @($WID.ToUpperInvariant(), 1)) $APPS $st ([ordered]@{ $WID = $OPERA })
+Check 'mapa manual: id sem diferenciar maiúsculas' (Flat $r) "$OPERA=1"
+$r = ConvertTo-DockBadgeCounts (Pairs @('A.App', 2) @('B.App', 3)) $APPS $null @{ 'A.App' = $OPERA; 'B.App' = $OPERA }
+Check 'mapa manual: dois ids no mesmo app somam' (Flat $r) "$OPERA=5"
+$r = ConvertTo-DockBadgeCounts (Pairs @('A.App', 2) @('OperaSoftware.OperaGXWebBrowser.1', 4)) $APPS $null @{ 'A.App' = $OPERA }
+Check 'mapa manual + heurística no mesmo app somam' (Flat $r) "$OPERA=6"
+$st = @{}
+$null = ConvertTo-DockBadgeCounts (Pairs @('Desc.App', 1) @('Spotify.desktop.client', 2) @('M.App', 4) @('F.App', 5)) $APPS $st @{ 'M.App' = $OPERA; 'F.App' = '' }
+Check 'stats.rows: os 4 estados com o alvo' (($st.rows | ForEach-Object { "$($_.id):$($_.state):$($_.target)" }) -join '|') "Desc.App:unmatched:|Spotify.desktop.client:auto:$SPOT|M.App:mapped:$OPERA|F.App:forgotten:"
+
+# ---------- 2c. ConvertTo-NotificationMap (config -> mapa limpo) ----------
+$long = 'x' * 257
+$json = ('{"A.App":"exe:c:\\a.exe","B.App":"aumid:B!App","vazio":"","' + $long + '":"exe:c:\\z.exe","ctl\u0001":"exe:c:\\z.exe","num":5,"barra":"exe:c:\\a.exe|9","sem":"c:\\a.exe","longo":"exe:' + ('y' * 1030) + '","nulo":null,"lista":["exe:c:\\a.exe"]}')
+$m = ConvertTo-NotificationMap ($json | ConvertFrom-Json)
+Check 'ConvertTo-NotificationMap (JSON): fica só o válido, "" incluso, na ordem do arquivo' (@($m.Keys) -join '|') 'A.App|B.App|vazio'
+Check 'ConvertTo-NotificationMap: valores' (@($m.Values) -join '|') 'exe:c:\a.exe|aumid:B!App|'
+$m = ConvertTo-NotificationMap @{ 'X.App' = 'exe:c:\x.exe'; 'Y.App' = 3 }
+Check 'ConvertTo-NotificationMap (hashtable)' (@($m.Keys) -join '|') 'X.App'
+$dup = New-Object System.Collections.Specialized.OrderedDictionary   # este não junta maiúsculas e minúsculas
+$dup['Spotify.App'] = 'exe:c:\a.exe'; $dup['spotify.app'] = 'exe:c:\b.exe'; $dup[''] = 'exe:c:\c.exe'; $dup['Outro.App'] = 'aumid:o'
+$m = ConvertTo-NotificationMap $dup
+Check 'ConvertTo-NotificationMap: ids iguais sem diferenciar maiúsculas ficam com o primeiro; id vazio sai' (@($m.Keys) -join '|') 'Spotify.App|Outro.App'
+Check 'ConvertTo-NotificationMap: o valor do primeiro fica' $m['Spotify.App'] 'exe:c:\a.exe'
+$big = [ordered]@{}; 1..60 | ForEach-Object { $big["id$_"] = 'exe:c:\a.exe' }
+$m = ConvertTo-NotificationMap $big
+Check 'ConvertTo-NotificationMap: 60 entradas viram 50 (as primeiras)' @($m.Count, @($m.Keys)[0], @($m.Keys)[-1]) @(50, 'id1', 'id50')
+Check 'ConvertTo-NotificationMap: texto, lista, número e nulo viram mapa vazio' @((ConvertTo-NotificationMap 'texto').Count, (ConvertTo-NotificationMap @('a', 'b')).Count, (ConvertTo-NotificationMap 5).Count, (ConvertTo-NotificationMap $null).Count) @(0, 0, 0, 0)
+
+# ---------- 2d. Set-NotificationMapEntry (tabela) ----------
+$TK = @($SPOT, $OPERA, $WHATS)
+$M0 = [ordered]@{ 'Antigo.App' = $OPERA; 'Calado.App' = '' }
+function Try-Map($manual, $action, $id, $key, $pending = @('Novo.App', 'Outro.App'), $cap = 50) {
+    $x = Set-NotificationMapEntry $manual $action $id $key $pending $TK $cap
+    "$($x.ok)|$($x.reason)|" + ((@($x.map.Keys) | ForEach-Object { "$_=$($x.map[$_])" }) -join ';')
+}
+Check 'mapa/ação: map de id pendente' (Try-Map $M0 'map' 'Novo.App' $SPOT) "True||Antigo.App=$OPERA;Calado.App=;Novo.App=$SPOT"
+Check 'mapa/ação: id desconhecido dá id' (Try-Map $M0 'map' 'Nada.App' $SPOT) "False|id|Antigo.App=$OPERA;Calado.App="
+Check 'mapa/ação: mesmo id com outro caso do banco dá id' (Try-Map $M0 'map' 'novo.app' $SPOT) "False|id|Antigo.App=$OPERA;Calado.App="
+Check 'mapa/ação: chave fora dos alvos dá target' (Try-Map $M0 'map' 'Novo.App' 'exe:c:\fora.exe') "False|target|Antigo.App=$OPERA;Calado.App="
+Check 'mapa/ação: chave com | dá target' (Try-Map $M0 'map' 'Novo.App' 'exe:c:\a.exe|9') "False|target|Antigo.App=$OPERA;Calado.App="
+Check 'mapa/ação: map sem chave dá target' (Try-Map $M0 'map' 'Novo.App' $null) "False|target|Antigo.App=$OPERA;Calado.App="
+Check 'mapa/ação: forget grava ""' (Try-Map $M0 'forget' 'Novo.App' $null) "True||Antigo.App=$OPERA;Calado.App=;Novo.App="
+Check 'mapa/ação: reset de entrada existente (outro caso) ok' (Try-Map $M0 'reset' 'antigo.app' $null) 'True||Calado.App='
+Check 'mapa/ação: reset de entrada inexistente dá id' (Try-Map $M0 'reset' 'Novo.App' $null) "False|id|Antigo.App=$OPERA;Calado.App="
+Check 'mapa/ação: id só do mapa (sem pendência) aceita map e forget, com a chave guardada' @((Try-Map $M0 'map' 'calado.app' $SPOT @()), (Try-Map $M0 'forget' 'ANTIGO.APP' $null @())) @("True||Antigo.App=$OPERA;Calado.App=$SPOT", 'True||Antigo.App=;Calado.App=')
+$FULL = [ordered]@{}; 1..3 | ForEach-Object { $FULL["k$_"] = '' }
+Check 'mapa/ação: mapa cheio com id novo dá full' (Try-Map $FULL 'map' 'Novo.App' $SPOT @('Novo.App') 3) 'False|full|k1=;k2=;k3='
+Check 'mapa/ação: mapa cheio com id existente é ok' (Try-Map $FULL 'map' 'k2' $SPOT @() 3) "True||k1=;k2=$SPOT;k3="
+Check 'mapa/ação: ação desconhecida dá action' (Try-Map $M0 'apagar' 'Novo.App' $null) "False|action|Antigo.App=$OPERA;Calado.App="
+Check 'mapa/ação: id vazio, longo ou com caractere de controle dá id' @((Try-Map $M0 'forget' '' $null @('')), (Try-Map $M0 'forget' ('x' * 257) $null @('x' * 257)), (Try-Map $M0 'forget' ('a' + [char]1 + 'b') $null @(('a' + [char]1 + 'b')))) @("False|id|Antigo.App=$OPERA;Calado.App=", "False|id|Antigo.App=$OPERA;Calado.App=", "False|id|Antigo.App=$OPERA;Calado.App=")
+Check 'mapa/ação: pin só de id pendente e não muda o mapa' @((Try-Map $M0 'pin' 'Novo.App' $null), (Try-Map $M0 'pin' 'Antigo.App' $null)) @("True||Antigo.App=$OPERA;Calado.App=", "False|id|Antigo.App=$OPERA;Calado.App=")
+Check 'mapa/ação: mapa de origem não é alterado' (@($M0.Keys) -join '|') 'Antigo.App|Calado.App'
+Check 'mapa/ação: sem mapa ($null) funciona' (Try-Map $null 'forget' 'Novo.App' $null) 'True||Novo.App='
+
+# ---------- 2e. Get-NotificationAppName ----------
+$IDX = @{ byAumid = @{ 'spotify.desktop.client' = 'st-spot'; 'claude_pzs8sxrjxfjjc!claude' = 'st-claude' } }
+$START = @{ 'st-spot' = 'Spotify'; 'st-claude' = 'Claude' }
+Check 'nome: Iniciar exato (AUMID igual sem diferenciar maiúsculas)' (Get-NotificationAppName 'Spotify.Desktop.Client' $IDX $START '') 'Spotify'
+Check 'nome: mesmo pacote (família antes do "!")' (Get-NotificationAppName 'Claude_pzs8sxrjxfjjc!Outro' $IDX $START '') 'Claude'
+Check 'nome: nome do registro quando o Iniciar não tem' (Get-NotificationAppName 'Opera.Algo' $IDX $START 'Opera GX') 'Opera GX'
+Check 'nome: o Iniciar vence o registro' (Get-NotificationAppName 'Spotify.desktop.client' $IDX $START 'Outro nome') 'Spotify'
+Check 'nome: id em forma de caminho dá o nome do .exe' (Get-NotificationAppName '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe' $IDX $START '') 'powershell'
+Check 'nome: sem nada dá ""' (Get-NotificationAppName 'Algo.Desconhecido' $IDX $START '') ''
+Check 'nome: sem índice nem nomes não quebra' @((Get-NotificationAppName 'A!B' $null $null ''), (Get-NotificationAppName '' $IDX $START '')) @('', '')
+Check 'nome: cortado em 60 caracteres' (Get-NotificationAppName 'X.App' $IDX $START ('n' * 80)).Length 60
+
+# ---------- 2f. ConvertTo-NotificationList ----------
+$TG = @(@{ key = $SPOT; name = 'Spotify'; icon = 'app:a' }, @{ key = $OPERA; name = 'Opera GX'; icon = $null })
+$ROWS = @(
+    @{ id = 'F.App'; total = 9; state = 'forgotten'; target = $null },
+    @{ id = 'Au.App'; total = 2; state = 'auto'; target = $SPOT },
+    @{ id = 'U2.App'; total = 1; state = 'unmatched'; target = $null },
+    @{ id = 'U1.App'; total = 5; state = 'unmatched'; target = $null },
+    @{ id = 'M.App'; total = 3; state = 'mapped'; target = $OPERA },
+    @{ id = 'U3.App'; total = 5; state = 'unmatched'; target = $null }
+)
+$NAMES = @{ 'U1.App' = 'Zeta'; 'U3.App' = 'alfa'; 'U2.App' = ''; 'Au.App' = 'Auto' }
+$MAN = [ordered]@{ 'F.App' = ''; 'M.App' = $OPERA; 'Parado.App' = $SPOT; 'Calado2.App' = '' }
+$L = ConvertTo-NotificationList $ROWS $MAN $TG $NAMES $true 40 50 @{ 'U1.App' = $true }
+Check 'lista: ordem dos grupos, número decrescente e nome' (($L.apps | ForEach-Object { "$($_.id):$($_.state):$($_.count)" }) -join '|') 'U3.App:unmatched:5|U1.App:unmatched:5|U2.App:unmatched:1|Au.App:auto:2|M.App:mapped:3|Parado.App:mapped:0|F.App:forgotten:9|Calado2.App:forgotten:0'
+Check 'lista: pinnable só no que veio marcado e não casado' (($L.apps | Where-Object { $_.pinnable } | ForEach-Object { $_.id }) -join '|') 'U1.App'
+Check 'lista: alvo e nome' @(($L.apps | Where-Object { $_.id -eq 'M.App' }).target, ($L.apps | Where-Object { $_.id -eq 'U1.App' }).name, ($L.apps | Where-Object { $_.id -eq 'U2.App' }).name) @($OPERA, 'Zeta', '')
+Check 'lista: available e full' @($L.available, $L.full) @($true, $false)
+Check 'lista: alvos com ícone e sem' (($L.targets | ForEach-Object { "$($_.key)>$($_.name)>$($_.icon)" }) -join '|') "$SPOT>Spotify>app:a|$OPERA>Opera GX>"
+$many = @(1..45 | ForEach-Object { @{ id = "P$_.App"; total = $_; state = 'unmatched'; target = $null } })
+$L2 = ConvertTo-NotificationList $many ([ordered]@{}) $TG @{} $true 40 50
+Check 'lista: 45 pendentes viram 40 (os de maior número)' @($L2.apps.Count, $L2.apps[0].count, $L2.apps[-1].count) @(40, 45, 6)
+$L3 = ConvertTo-NotificationList $ROWS $MAN $TG $NAMES $false 40 50
+Check 'lista: sem leitura só as entradas do mapa, todas com 0' (($L3.apps | ForEach-Object { "$($_.id):$($_.state):$($_.count)" }) -join '|') 'M.App:mapped:0|Parado.App:mapped:0|Calado2.App:forgotten:0|F.App:forgotten:0'
+Check 'lista: available falso' $L3.available $false
+$full = [ordered]@{}; 1..50 | ForEach-Object { $full["k$_"] = '' }
+Check 'lista: full com 50 entradas' (ConvertTo-NotificationList @() $full @() @{} $true 40 50).full $true
 
 # O mapa do dock (Get-NotificationDockApps) com o estado fake do dock.ps1
 function Test-DockFrameHost([string]$exe) { [bool]($exe -match '(^|\\)applicationframehost\.exe$') }
@@ -118,6 +231,9 @@ Check 'dock: AUMID da chave e das janelas (sem repetir o que já está)' ($da[0]
 Check 'dock: .exe da chave e AUMID/.exe do atalho do Iniciar' @(($da[1].exes -join '|'), ($da[1].aumids -join '|')) @('c:\spotify\spotify.exe|c:\spotify\spotify.exe', 'Spotify.desktop.client')
 Check 'dock: ApplicationFrameHost não vira .exe (só o AUMID da janela)' @(($da[2].exes -join '|'), ($da[2].aumids -join '|')) @('', 'windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel')
 Check 'dock: fixado sem .exe e sem AUMID no índice' @(($da[3].exes -join '|'), ($da[3].aumids -join '|')) @('', 'fixado')
+$tg = @(Get-NotificationTargets)
+Check 'alvos do mapa: os apps do dock na ordem, sem a chave de janela instável (com |)' (($tg | ForEach-Object { $_.key }) -join ';') 'aumid:Loja.App!App;exe:c:\spotify\spotify.exe;aumid:fixado'
+Check 'alvos do mapa: nome e ícone' @($tg[1].name, ($null -eq $tg[1].icon)) @('Spotify', $true)
 
 # ---------- 3. Update-NotificationBadges com leitura e dock falsos ----------
 $script:fakePairs = @(); $script:fakeBoom = $false; $script:reads = 0
@@ -191,7 +307,119 @@ Clear-NotificationBadges
 Check 'clear com selo manda counts vazio uma vez' (Badges) @("$SPOT=1", '')
 Clear-NotificationBadges
 Check 'clear repetido não manda' (Badges).Count 2
-$script:notifOn = $false
+
+# ---------- 3b. Lista "Notificações por app" e ações do mapa (leitura, gravação e interface falsas) ----------
+$script:saves = 0; $script:requests = 0; $script:pinned = @()
+function Save-NotchSection { $script:saves++ }
+function Request-NotificationRead { $script:requests++ }
+function Invoke-AppsAction($m) { $script:pinned += $m }
+function Get-NotificationRegistryName([string]$id) { if ($id -eq 'Navegador.Reg') { 'Opera do Registro' } else { '' } }
+$script:dockApps = @(
+    @{ key = $SPOT; name = 'Spotify'; icon = 'app:s'; windows = @() },
+    @{ key = $OPERA; name = 'Opera GX'; icon = 'app:o'; windows = @() },
+    @{ key = 'exe:c:\x\h.exe|9'; name = 'Janela'; icon = 'app:j'; windows = @() })
+$script:fakeIdx = @{ byAumid = @{ 'zeta.app!app' = 'st-z' }; aumidOf = @{}; exeOf = @{} }
+$script:startAppIds = @{ 'st-z' = 'Zeta do Iniciar' }
+function Lists { ,@($script:sent | Where-Object { $_.type -eq 'dockNotifList' }) }
+function Msg($type, $on = $null, $action = $null, $id = $null, $key = $null) { [pscustomobject]@{ type = $type; on = $on; action = $action; id = $id; key = $key } }
+function Reset-Fake2 {
+    Reset-Fake
+    $script:saves = 0; $script:requests = 0; $script:pinned = @(); $script:notifRows = @(); $script:notifListOn = $false; $script:notifListSig = ''
+    $script:notifOn = $true; $script:notchSettings = @{ dock = [ordered]@{ notificacoes = $true } }
+    $script:dockOn = $true; $script:gameOn = $false; $script:fullscreen = $false
+}
+function Last-App($id) { @((Lists)[-1].apps | Where-Object { $_.id -eq $id })[0] }
+
+Reset-Fake2
+Invoke-NotificationMapAction (Msg 'dockNotifWatch' $true)
+Check 'lista: watch on manda a lista na hora, mesmo sem mudança, e pede leitura' @((Lists).Count, $script:requests, (Lists)[0].available) @(1, 1, $true)
+Check 'lista: sem apps o JSON sai "apps":[] e com os alvos' @(((ConvertTo-Json (Lists)[0] -Compress -Depth 5) -match '"apps":\[\]'), ((Lists)[0].targets.Count)) @($true, 2)
+$script:fakePairs = @(@{ id = 'Zeta.App!App'; total = 3 }, @{ id = 'Spotify.desktop.client'; total = 2 }, @{ id = 'Desc.App'; total = 1 }, @{ id = 'Navegador.Reg'; total = 4 })
+Update-NotificationBadges
+$l = (Lists)[-1]
+Check 'lista: leitura nova manda a lista; o JSON sai "apps":[{' @((Lists).Count, ((ConvertTo-Json $l -Compress -Depth 5) -match '"apps":\[\{')) @(2, $true)
+Check 'lista: nomes (Iniciar, registro, vazio) e estados' (($l.apps | ForEach-Object { "$($_.id):$($_.name):$($_.state)" }) -join '|') "Navegador.Reg:Opera do Registro:unmatched|Zeta.App!App:Zeta do Iniciar:unmatched|Desc.App::unmatched|Spotify.desktop.client::auto"
+Check 'lista: pinnable só no que tem app no Iniciar' (($l.apps | Where-Object { $_.pinnable } | ForEach-Object { $_.id }) -join '|') 'Zeta.App!App'
+Check 'lista: os alvos não trazem a chave de janela (com |)' (($l.targets | ForEach-Object { $_.key }) -join ';') "$SPOT;$OPERA"
+Update-NotificationBadges
+Check 'lista: leitura igual não manda de novo' (Lists).Count 2
+Invoke-NotificationMapAction (Msg 'dockNotifWatch' $false)
+$script:fakePairs = @(@{ id = 'Spotify.desktop.client'; total = 9 })
+Update-NotificationBadges
+Check 'lista: com watch off a leitura manda o selo mas não a lista' @((Badges)[-1], (Lists).Count) @("$SPOT=9", 2)
+$script:fakePairs = @(@{ id = 'Zeta.App!App'; total = 3 }, @{ id = 'Spotify.desktop.client'; total = 2 }, @{ id = 'Desc.App'; total = 1 })
+Update-NotificationBadges
+$script:sent.Clear(); $script:logged.Clear(); $script:reads = 0
+Invoke-NotificationMapAction (Msg 'dockNotifWatch' $true)
+Check 'lista: watch on de novo manda a lista (Force)' (Lists).Count 1
+
+# map: grava no mapa, salva uma vez, manda o selo novo e reenvia a lista
+$script:sent.Clear(); $script:logged.Clear(); $script:reads = 0
+Invoke-NotificationMapAction (Msg 'dockNotifMap' $null 'map' 'Zeta.App!App' $SPOT)
+Check 'map: grava em notchSettings.dock.notificacoesMapa e salva 1 vez' @($script:notchSettings.dock.notificacoesMapa['Zeta.App!App'], $script:saves) @($SPOT, 1)
+Check 'map: manda dockBadges com a chave nova e reenvia a lista' @(@(Badges)[-1], (Lists).Count, (Last-App 'Zeta.App!App').state, (Last-App 'Zeta.App!App').target) @("$SPOT=5", 1, 'mapped', $SPOT)
+Check 'map: leu o banco na hora da ação (e de novo ao atualizar os selos)' $script:reads 2
+Check 'map: uma linha de log de sucesso, sem id' ($script:logged -join '|') 'Notificações: ajuste do mapa salvo|Notificações: 3 apps com pendentes, 2 casaram com o dock'
+
+# recusa: não salva, uma linha de log genérica sem id, lista reenviada
+$script:sent.Clear(); $script:logged.Clear(); $script:saves = 0
+Invoke-NotificationMapAction (Msg 'dockNotifMap' $null 'map' 'Nada.App' $SPOT)
+Invoke-NotificationMapAction (Msg 'dockNotifMap' $null 'map' 'Desc.App' 'exe:c:\fora.exe')
+Invoke-NotificationMapAction (Msg 'dockNotifMap' $null 'apagar' 'Desc.App' $null)
+Check 'recusa: não salva e reenvia a lista a cada recusa' @($script:saves, (Lists).Count, (Badges).Count) @(0, 3, 0)
+Check 'recusa: log genérico com o motivo, sem id nem chave' ($script:logged -join '|') 'Notificações: ajuste do mapa recusado (id)|Notificações: ajuste do mapa recusado (target)|Notificações: ajuste do mapa recusado (action)'
+$script:fakeBoom = $true; $script:sent.Clear(); $script:logged.Clear()
+Invoke-NotificationMapAction (Msg 'dockNotifMap' $null 'forget' 'Desc.App' $null)
+Check 'recusa: leitura que falha dá motivo read, sem o texto do erro' @(($script:logged -join '|'), $script:saves) @('Notificações: ajuste do mapa recusado (read)', 0)
+$script:fakeBoom = $false
+
+# forget e reset
+$script:sent.Clear(); $script:logged.Clear(); $script:reads = 0
+Invoke-NotificationMapAction (Msg 'dockNotifMap' $null 'forget' 'Desc.App' $null)
+Check 'forget: grava "" e o app fica forgotten' @($script:notchSettings.dock.notificacoesMapa['Desc.App'], (Last-App 'Desc.App').state) @('', 'forgotten')
+$script:reads = 0
+Invoke-NotificationMapAction (Msg 'dockNotifMap' $null 'map' 'zeta.app!app' $OPERA)
+Check 'map: id já no mapa (outro caso) não precisa de leitura nova e usa a chave guardada' @($script:reads, (@($script:notchSettings.dock.notificacoesMapa.Keys) -join '|'), $script:notchSettings.dock.notificacoesMapa['Zeta.App!App']) @(1, 'Zeta.App!App|Desc.App', $OPERA)
+
+# Modo Jogo: leitura pausada; id novo é recusado sem ler; reset funciona
+$script:gameOn = $true
+Update-NotificationBadges
+$script:sent.Clear(); $script:logged.Clear(); $script:reads = 0; $script:saves = 0
+Invoke-NotificationMapAction (Msg 'dockNotifMap' $null 'forget' 'Novo.App' $null)
+Check 'Modo Jogo: id novo é recusado sem abrir o banco' @($script:reads, $script:saves, ($script:logged -join '|')) @(0, 0, 'Notificações: ajuste do mapa recusado (read)')
+Invoke-NotificationMapAction (Msg 'dockNotifMap' $null 'reset' 'desc.app' $null)
+Check 'Modo Jogo: reset funciona (salva e some do mapa)' @($script:saves, (@($script:notchSettings.dock.notificacoesMapa.Keys) -join '|'), $script:reads) @(1, 'Zeta.App!App', 0)
+$lg = (Lists)[-1]
+Check 'Modo Jogo: a lista vai com available falso e só o mapa, com 0' @($lg.available, (($lg.apps | ForEach-Object { "$($_.id):$($_.count)" }) -join '|')) @($false, 'Zeta.App!App:0')
+$script:gameOn = $false
+Invoke-NotificationMapAction (Msg 'dockNotifMap' $null 'reset' 'Zeta.App!App' $null)
+Check 'reset do último: o mapa vazio some do dock (a chave nem existe)' @($script:notchSettings.dock.Contains('notificacoesMapa'), $script:saves) @($false, 2)
+
+# pin (fixar no dock)
+$script:pinned = @(); $script:sent.Clear(); $script:logged.Clear(); $script:saves = 0
+Update-NotificationBadges
+Invoke-NotificationMapAction (Msg 'dockNotifMap' $null 'pin' 'Zeta.App!App' $null)
+Check 'pin: chama o appPin com o id do Iniciar e não mexe no mapa' @($script:pinned.Count, $script:pinned[0].type, $script:pinned[0].id, $script:pinned[0].on, $script:saves) @(1, 'appPin', 'st-z', $true, 0)
+Invoke-NotificationMapAction (Msg 'dockNotifMap' $null 'pin' 'Desc.App' $null)
+Check 'pin: id sem app no Iniciar é recusado' @($script:pinned.Count, ($script:logged -join '|')) @(1, 'Notificações: app fixado no dock|Notificações: ajuste do mapa recusado (id)')
+
+# Reset-NotificationList e dockNotifMap sem tipo conhecido
+Reset-NotificationList
+Check 'Reset-NotificationList desliga e limpa a assinatura' @($script:notifListOn, $script:notifListSig) @($false, '')
+$script:sent.Clear()
+Update-NotificationBadges; Send-NotificationList
+Check 'lista: com a lista desligada nada é mandado' (Lists).Count 0
+
+# mapa cheio (50): "Associar" e "Esquecer" de app novo recusados, "Desfazer" e "Trocar" continuam
+$script:notchSettings.dock.notificacoesMapa = [ordered]@{}
+1..50 | ForEach-Object { $script:notchSettings.dock.notificacoesMapa["Id$_"] = '' }
+$script:notifListOn = $true; $script:sent.Clear(); $script:logged.Clear(); $script:saves = 0
+Invoke-NotificationMapAction (Msg 'dockNotifMap' $null 'forget' 'Desc.App' $null)
+Check 'mapa cheio: app novo é recusado (full) e a lista diz full' @($script:saves, ($script:logged -join '|'), (Lists)[-1].full) @(0, 'Notificações: ajuste do mapa recusado (full)', $true)
+Invoke-NotificationMapAction (Msg 'dockNotifMap' $null 'map' 'id7' $SPOT)
+Invoke-NotificationMapAction (Msg 'dockNotifMap' $null 'reset' 'Id8' $null)
+Check 'mapa cheio: trocar e desfazer continuam' @($script:saves, $script:notchSettings.dock.notificacoesMapa['Id7'], $script:notchSettings.dock.notificacoesMapa.Count) @(2, $SPOT, 49)
+$script:notifOn = $false; $script:notifListOn = $false
 
 # ---------- 4. Privacidade do SQL (o que o código consulta) ----------
 $csText = [IO.File]::ReadAllText($CS)
@@ -206,7 +434,8 @@ Check 'SQL: a consulta é só contagem por app (PrimaryId e COUNT)' ((($sqlLits 
 Check 'SQL: só SELECT e PRAGMA table_info (nada que escreva)' (@($sqlLits | Where-Object { $_ -match '(?i)\b(insert|update|delete|create|drop|alter|attach|replace)\b' }).Count) 0
 Check 'SQL: a conexão só abre com SQLITE_OPEN_READONLY (1), sem sqlite3_exec' @(($csText -match 'READONLY = 1;'), ($csText -notmatch 'sqlite3_exec'), ($csText -notmatch 'READWRITE|OPEN_CREATE'), ($csText -notmatch 'sqlite3_column_blob')) @($true, $true, $true, $true)
 Check 'SQL: o .ps1 não tem SQL próprio (só chama o wrapper)' (@($psText -split "`n" | Where-Object { $_ -notmatch '^\s*#' -and $_ -match '(?i)\bselect\b.*\bfrom\b' }).Count) 0
-Check 'privacidade: nenhum Write-NotchLog interpola id de app ou contagem de app' (@($psText -split "`n" | Where-Object { $_ -match 'Write-NotchLog' -and $_ -match '\$(id|key|name|pairs|p|r|app|counts)\b' }).Count) 0
+Check 'privacidade: nenhum Write-NotchLog interpola id de app ou contagem de app' (@($psText -split "`n" | Where-Object { $_ -match 'Write-NotchLog' -and $_ -match '\$(id|key|name|pairs|p|r|app|counts|wantId|wantKey|dbId|manual|target|rows|mapNow)\b' }).Count) 0
+Check 'privacidade: o registro só é lido no valor DisplayName (nada de listar subchaves ou valores)' (([regex]::Matches($psText, 'GetValue\(([^)]*)\)') | ForEach-Object { $_.Groups[1].Value }) -join '|'), ($psText -notmatch 'GetSubKeyNames|GetValueNames|OpenBaseKey|LocalMachine'), ($psText -notmatch '\.(Payload|Tag|Group)\b|\$(payload|tag|group)\b') @('''DisplayName''', $true, $true)
 
 # ---------- 5. O C# real e o vigia, num powershell.exe separado (banco de teste em pasta temporária) ----------
 $TMP = Join-Path ([IO.Path]::GetTempPath()) ('notch-notif-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
@@ -430,6 +659,38 @@ Check 'C#: o script filho chegou ao fim' $res.fim 'ok'
 # ---------- 6. Arquivos ----------
 $bytes = [IO.File]::ReadAllBytes($PS1)
 Check 'notifications.ps1 tem BOM UTF-8 (tem acento)' ($bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) $true
+
+# ---------- 7. Persistência do mapa (config.json -> Get-NotchSettings -> Save-NotchSettings -> config.json) ----------
+# settings-extra.ps1 e settings.ps1 reais, com o resto falso; Save-NotchSection devolve o texto que o host gravaria, lido de volta
+. (Join-Path $HOST_DIR 'settings-extra.ps1')
+. (Join-Path $HOST_DIR 'settings.ps1')
+foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'config.ps1') @('ConvertTo-NoteJson'))) { . $fnBlock }
+function Add-NotchScreens($s, $cfg) { }
+function Use-NotchSettings { }
+function Update-QueueDispatch { }
+function Save-NotchSection { $script:savedSection = ConvertFrom-Json (ConvertTo-NoteJson $script:notchSettings) }
+function Read-NoteConfig { $script:cfgNow }
+function Read-Case([string]$sectionJson) { $script:cfgNow = $(if ($sectionJson) { ('{"notch":' + $sectionJson + '}') | ConvertFrom-Json } else { $null }); Get-NotchSettings }
+$PS_ID = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+$mapJson = '{"dock":{"abertos":true,"notificacoesMapa":{"5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App":"exe:c:\\users\\x\\spotify.exe","{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe":"","Esquecido.Id":"aumid:Loja.App!App"}}}'
+$s7 = Read-Case $mapJson
+Check 'persistência: o Get-NotchSettings lê o mapa (ids com !, {} e \, valor "")' @($s7.dock.notificacoesMapa.Count, $s7.dock.notificacoesMapa['5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App'], ($s7.dock.notificacoesMapa[$PS_ID] -ceq ''), $s7.dock.notificacoesMapa['Esquecido.Id']) @(3, 'exe:c:\users\x\spotify.exe', $true, 'aumid:Loja.App!App')
+Check 'persistência: o ConvertTo-UiDock não leva o mapa para a interface' (@((ConvertTo-UiDock $s7.dock).Keys | Sort-Object) -join ',') 'date,notifications,openApps,reserve,reserveNeko,status,thumbnails'
+$s7 = Read-Case '{"dock":{"abertos":true}}'
+Check 'persistência: config sem mapa deixa o dock com as mesmas 8 chaves de sempre' (@($s7.dock.Keys) -join ',') 'abertos,reservar,reservarNeko,status,data,miniaturas,notificacoes,esconderBarra'
+$s7 = Read-Case '{"dock":{"notificacoesMapa":"lixo"}}'
+Check 'persistência: mapa que não é objeto vira "sem mapa"' $s7.dock.Contains('notificacoesMapa') $false
+$script:notchSettings = Read-Case $mapJson
+$ui = ('{"type":"notchConfigSave","layout":"dock","variant":{"notch":"strip","dock":"full"},"hideTaskbar":{"notch":false,"dock":true},"dock":{"openApps":true,"reserve":true,"reserveNeko":false,"status":true,"date":true,"thumbnails":true,"notifications":true}}' | ConvertFrom-Json)
+Save-NotchSettings $ui
+$back = $script:savedSection
+Check 'persistência: salvar os Ajustes pela interface (sem o mapa) MANTÉM o mapa no config.json' @(@($back.dock.notificacoesMapa.PSObject.Properties).Count, $back.dock.notificacoesMapa.'5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App') @(3, 'exe:c:\users\x\spotify.exe')
+Check 'persistência: ida e volta pelo JSON com !, {}, \ e valor ""' @(($back.dock.notificacoesMapa.$PS_ID -ceq ''), $back.dock.notificacoesMapa.'Esquecido.Id') @($true, 'aumid:Loja.App!App')
+$again = Read-Case (ConvertTo-NoteJson $script:notchSettings)
+Check 'persistência: relendo o que foi gravado o mapa continua igual' (@($again.dock.notificacoesMapa.Keys) -join '|') (@($script:notchSettings.dock.notificacoesMapa.Keys) -join '|')
+$script:notchSettings = Read-Case '{"dock":{"abertos":true}}'
+Save-NotchSettings $ui
+Check 'persistência: sem mapa salvo, salvar pela interface não cria a chave' ($script:savedSection.dock.PSObject.Properties.Name -notcontains 'notificacoesMapa') $true
 
 if ($script:failures -gt 0) { Write-Host "`n$script:failures falha(s)" -ForegroundColor Red; exit 1 }
 Write-Host "`ntudo certo" -ForegroundColor Green

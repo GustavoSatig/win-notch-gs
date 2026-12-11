@@ -18,6 +18,8 @@ function Get-NotchSettings {
     $cfg = (Read-NoteConfig).notch
     $size = if ($cfg.tamanho -in $ZOOM.Keys) { [string]$cfg.tamanho } else { 'M' }
     $dock = ConvertTo-DockSettings $cfg.dock        # dock: abertos, reservar espaço, status, data e a barra do Windows no Modo Dock
+    $notifMapRead = ConvertTo-NotificationMap (Get-ExtraProp $cfg.dock 'notificacoesMapa')   # mapa de notificações: só do host, sem mapa a chave nem existe
+    if ($notifMapRead.Count) { $dock.notificacoesMapa = $notifMapRead }
     # Modo e variante; config de antes dos modos (sem modo) migra (settings-extra.ps1). Grava na próxima vez que a seção for salva
     $legacy = $null
     if ($null -eq (Get-ExtraProp $cfg 'modo')) {
@@ -126,6 +128,7 @@ function Save-NotchSettings($msg) {
     foreach ($k in $CLOSED_ITEMS) { $closed[$k] = [bool]$msg.closed.($CLOSED_UI[$k]) }
     $place = $script:notchSettings.posicao   # a posição não vem da interface: mantém a salva
     $screenPlaces = $script:notchSettings.telas; $screenKey = $script:notchSettings.tela
+    $keptNotifMap = $script:notchSettings.dock.notificacoesMapa   # o mapa de notificações não vem da interface: mantém o salvo
     $script:notchSettings = [ordered]@{
         tamanho  = $(if ([string]$msg.size -in $ZOOM.Keys) { [string]$msg.size } else { 'M' })
         modo     = ConvertFrom-UiLayout $msg
@@ -146,6 +149,7 @@ function Save-NotchSettings($msg) {
         modulos  = ConvertFrom-UiModules $msg
     }
     if ($place) { $script:notchSettings.posicao = $place }
+    if ($keptNotifMap -and $keptNotifMap.Count) { $script:notchSettings.dock.notificacoesMapa = $keptNotifMap }
     if ($screenPlaces) { $script:notchSettings.telas = $screenPlaces }
     if ($screenKey) { $script:notchSettings.tela = $screenKey }
     Save-NotchSection

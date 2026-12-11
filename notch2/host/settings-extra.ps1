@@ -194,6 +194,35 @@ function ConvertTo-UiDock($dock) {
     $ui
 }
 
+# dock.notificacoesMapa = id do app no banco da Central -> chave do app do dock ('' = esquecido); só do host, não vai para a interface
+$NOTIF_MAP_MAX = 50   # máximo de ajustes do mapa
+
+# O valor do mapa é válido? '' (esquecido) ou chave do dock ("exe:..." / "aumid:..."), sem "|" (chave de janela instável), até 1024 caracteres (função pura)
+function Test-NotificationMapValue($value) {
+    if ($value -isnot [string]) { return $false }
+    if ($value -eq '') { return $true }
+    $value.Length -le 1024 -and $value.IndexOf('|') -lt 0 -and ($value.StartsWith('exe:', [StringComparison]::Ordinal) -or $value.StartsWith('aumid:', [StringComparison]::Ordinal)) -and $value -notmatch '[\x00-\x1f\x7f]'
+}
+
+# Config (JSON lido ou hashtable) -> mapa limpo [ordered]@{ id = valor }; descarta o inválido, tira duplicata sem diferenciar maiúsculas e corta em $NOTIF_MAP_MAX (função pura)
+function ConvertTo-NotificationMap($raw) {
+    $map = [ordered]@{}
+    $pairs = @()
+    if ($raw -is [System.Collections.IDictionary]) { foreach ($k in $raw.Keys) { $pairs += , @($k, $raw[$k]) } }
+    elseif ($raw -is [pscustomobject]) { foreach ($p in $raw.PSObject.Properties) { $pairs += , @($p.Name, $p.Value) } }
+    $seenIds = @{}   # @{} não diferencia maiúsculas: serve para achar o id repetido
+    foreach ($pair in $pairs) {
+        if ($map.Count -ge $NOTIF_MAP_MAX) { break }
+        $mapId = [string]$pair[0]
+        if ($mapId.Length -eq 0 -or $mapId.Length -gt 256 -or $mapId -match '[\x00-\x1f\x7f]') { continue }
+        if (-not (Test-NotificationMapValue $pair[1])) { continue }
+        if ($seenIds.ContainsKey($mapId)) { continue }
+        $seenIds[$mapId] = $true
+        $map[$mapId] = [string]$pair[1]
+    }
+    $map
+}
+
 # Config (pt) -> módulos limpos: todos os conhecidos, ligados por padrão
 function ConvertTo-ModuleSettings($raw) {
     $modules = [ordered]@{}

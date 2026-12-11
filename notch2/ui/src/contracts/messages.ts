@@ -78,6 +78,8 @@ export type HostMessage =
   | { type: 'dockThumbsShown'; ids: string[] }
   /** notificações pendentes por app do dock (só o número, lido do banco da Central de Notificações): chave do app → quantidade, só apps com número > 0; {} quando acabam */
   | { type: 'dockBadges'; counts: Record<string, number> }
+  /** lista "Notificações por app" (Ajustes › Modo): apps com notificação pendente, mapa manual e apps do dock; só enquanto a interface manda dockNotifWatch on. Formato em lib/dock-notif-map.ts */
+  | { type: 'dockNotifList'; available: boolean; full: boolean; apps: unknown[]; targets: unknown[] }
   | ({ type: 'capabilities' } & Capabilities)
   | ({ type: 'about' } & AboutInfo)
   | { type: 'wifiJoinResult'; ssid: string; ok: boolean; reason: string | null }
@@ -180,6 +182,10 @@ export type UiMessage =
   | { type: 'dockWindow'; id: string; action: DockWindowAction }
   /** miniaturas ao vivo das janelas: a caixa de cada miniatura em px de CSS (viewport); items vazio tira todas. Só com o cartão parado (máx. 6) */
   | { type: 'dockThumbs'; items: DockThumbSlot[] }
+  /** a linha "Notificações no selo" (com o chip ou a folha) está na tela: o host manda dockNotifList enquanto estiver */
+  | { type: 'dockNotifWatch'; on: boolean }
+  /** ajuste do mapa de notificações: associar o app do banco a um app do dock (key), esquecer, desfazer ou fixar no dock; o host valida e responde com dockNotifList */
+  | { type: 'dockNotifMap'; action: 'map' | 'forget' | 'reset' | 'pin'; id: string; key?: string }
   | { type: 'dockPin'; key: string; on: boolean }
   | { type: 'maintenance'; action: MaintenanceAction }
   | { type: 'shellAck'; part: ShellPart }

@@ -6,7 +6,8 @@ Escrito pelo planejador em 11/12/2026 (só leitura, nada implementado). Pedido d
 - O Gustavo quer **100% no notch, nada do Windows**. A **T3** abaixo (contador que abre a Central do Windows) **fica no lugar da "Central de notificações do notch"**: lista das notificações dentro do notch, com a Central do Windows fora do caminho. Isso exige ler o **título e o texto** das notificações no `wpndatabase.db`, o que hoje a regra de privacidade proíbe (só contagem). **Depende de o Gustavo liberar essa regra** (só para mostrar na tela do notch, sem log nem arquivo). Até lá, nada de T3.
 - O selo do dock que abria a Central do Windows foi **desfeito** (era a escolha errada). O clique no selo volta a abrir o app.
 - Correção minha ao Gustavo: eu tinha dito que no Modo Notch a barra do Windows só some com o notch aberto. **Está errado** (ver §0, item 1): ela já some com o notch fechado.
-- As fases só abrem quando o Gustavo responder às perguntas da §6.
+- **Respostas da §6 (11/12/2026):** o Gustavo mandou tocar a fila ("pode dale"), então valem todas as recomendações da §6.
+- **Fila e estado (11/12/2026):** T1a ✅ (#31) · selo ✅ (#32) · T1b ✅ (#33) · T2 ✅ (#34) · T4 ✅ (#35) · T6 ✅ (#36) · **T7 em andamento (#37)** · depois S0 (teste de viabilidade da jump list) e, se passar, T5. **T3 fica fora** até o Gustavo liberar ler título e texto das notificações. Cada fase concluída está no `LOG.md` e no `NOTCH2.md`; todas esperam o teste dele no notch real (roteiros nas seções de cada fase) e o F0 (§3.0) ainda não foi feito.
 
 ## Resumo
 - **Já existe e funciona:** o Dock (Modo Dock) cobre a maior parte do dia a dia da barra do Windows. Tem apps fixados e abertos agrupados, clique que abre, foca, minimiza e alterna, botão do meio, menu do app, prévia com miniaturas, piscar e selos, bandeja como lista, rede/som/bateria, hora e data, área de trabalho, reserva de espaço e Win → Apps.

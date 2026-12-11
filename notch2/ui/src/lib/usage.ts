@@ -1,5 +1,6 @@
 import { formatAgoShort } from './integration'
 import { USAGE_LEVELS, type UsageLevel } from './settings'
+import { forecastWindow, recordSample, type SampleStore, type UsageForecast } from './usage-forecast'
 
 // Uso da IA (% das janelas de 5 h e da semana), lido de arquivos gravados por cada fonte (hoje: a status line do Claude Code)
 
@@ -12,8 +13,12 @@ export interface UsageWindow {
   label: string
   /** % usado, inteiro */
   percent: number
+  /** % usado sem arredondar (o cache vem com 0,1); a previsão usa este */
+  exact: number
   /** quando a janela recomeça (ms); null = sem horário */
   resetsAt: number | null
+  /** previsão da cota (preenchida pelo useUsage); null/ausente = sem previsão */
+  forecast?: UsageForecast | null
 }
 
 export type UsageVia = 'cache' | 'desktop' | 'statusline'
@@ -74,6 +79,7 @@ export function parseUsageSources(raw: RawUsageFile[], now: number): UsageSource
         id: w.id,
         label: typeof w.rotulo === 'string' && w.rotulo ? w.rotulo : w.id,
         percent: Math.min(MAX_PERCENT, Math.max(0, Math.round(w.uso))),
+        exact: Math.min(MAX_PERCENT, Math.max(0, w.uso)),
         resetsAt: Number.isFinite(back) ? back : null,
       })
     }
@@ -81,6 +87,17 @@ export function parseUsageSources(raw: RawUsageFile[], now: number): UsageSource
     sources.push({ id: file.fonte, name: typeof file.nome === 'string' && file.nome ? file.nome : file.fonte, updatedAt, via: file.via === 'cache' ? 'cache' : file.via === 'desktop' ? 'desktop' : 'statusline', stale: now - updatedAt > STALE_MS, windows })
   }
   return sources.sort((a, b) => Number(b.id === 'claude') - Number(a.id === 'claude') || a.name.localeCompare(b.name))
+}
+
+/** Guarda a leitura de cada janela como amostra e preenche a previsão (muda as janelas recebidas). A mesma leitura vista de novo não duplica a amostra */
+export function applyForecast(sources: UsageSource[], store: SampleStore, now: number): UsageSource[] {
+  for (const s of sources) {
+    for (const w of s.windows) {
+      const samples = recordSample(store, { source: s.id, window: w.id, at: s.updatedAt, pct: w.exact, resetsAt: w.resetsAt })
+      w.forecast = forecastWindow(w, samples, now)
+    }
+  }
+  return sources
 }
 
 export interface WorstWindow {
@@ -118,6 +135,49 @@ export function formatReturn(resetsAt: number | null, now: number): string {
   return `${weekday} às ${hm(at)}`
 }
 
+/** Duração em texto curto: "45 min", "1 h 20", "2 h", "2 d 3 h" (arredonda para o minuto, no mínimo 1; a partir de 24 h, para a hora) */
+export function formatSpan(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000))
+  if (minutes < 60) return `${minutes} min`
+  if (minutes < 24 * 60) {
+    const rest = minutes % 60
+    return rest ? `${Math.floor(minutes / 60)} h ${String(rest).padStart(2, '0')}` : `${minutes / 60} h`
+  }
+  const hours = Math.round(minutes / 60)
+  const rest = hours % 24
+  return rest ? `${Math.floor(hours / 24)} d ${rest} h` : `${hours / 24} d`
+}
+
+/** Linha da previsão da janela: "No ritmo atual acaba em ~1 h 20 (às 15:40)"; vazio sem previsão */
+export function forecastText(w: UsageWindow, now: number): string {
+  const f = w.forecast
+  if (!f) return ''
+  if (f.state === 'measuring') return 'Medindo o ritmo…'
+  if (f.state === 'lasts') return 'No ritmo atual dura até voltar'
+  if (f.state === 'exhausted') {
+    const back = formatReturn(w.resetsAt, now)
+    return back ? `Esgotado · volta ${back}` : 'Esgotado'
+  }
+  if (f.at === null) return ''
+  const left = f.at - now
+  return `No ritmo atual acaba em ${left < 60_000 ? 'menos de 1 min' : `~${formatSpan(left)}`} (${formatReturn(f.at, now)})`
+}
+
+/** Em que o ritmo da previsão se baseia ("ritmo da última hora"); vazio quando não há ritmo (esgotado, medindo) */
+export function forecastBasis(w: UsageWindow): string {
+  const f = w.forecast
+  if (!f || f.state === 'exhausted' || f.state === 'measuring') return ''
+  if (f.basis === 'window') return 'ritmo desde o início da janela'
+  return w.id === 'semana' ? 'ritmo das últimas 24 h' : 'ritmo da última hora'
+}
+
+/** Previsão com a base do ritmo, para a dica: "No ritmo atual dura até voltar · ritmo da última hora" (vazio sem previsão) */
+export function forecastTitle(w: UsageWindow, now: number): string {
+  const text = forecastText(w, now)
+  const basis = forecastBasis(w)
+  return text && basis ? `${text} · ${basis}` : text
+}
+
 /** Maior nível dos Ajustes que o % já alcançou (null = nenhum) */
 export function reachedLevel(percent: number, levels: UsageLevel[]): UsageLevel | null {
   let reached: UsageLevel | null = null
@@ -137,6 +197,8 @@ export function usageTooltip(sources: UsageSource[], now: number): string {
     for (const w of s.windows) {
       const back = formatReturn(w.resetsAt, now)
       lines.push(`${s.name} · ${w.label}: ${w.percent}%${back ? ` (volta ${back})` : ''}`)
+      const forecast = forecastTitle(w, now)
+      if (forecast) lines.push(`    ${forecast}`)
     }
     if (s.via === 'cache') lines.push(`${s.name}: lido do Claude Code ${formatAgoShort(now - s.updatedAt)}`)
     if (s.via === 'desktop') lines.push(`${s.name}: lido do Claude Desktop ${formatAgoShort(now - s.updatedAt)}`)

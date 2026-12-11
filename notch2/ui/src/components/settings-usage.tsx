@@ -9,7 +9,7 @@ import { revealSetting } from '../lib/reveal-setting'
 import type { SettingsPage } from '../lib/settings-pages'
 import { USAGE_LEVELS, type UsageLevel } from '../lib/settings'
 import { formatAgoShort } from '../lib/integration'
-import { formatReturn, levelColor, type StatusLineState, type UsageVia } from '../lib/usage'
+import { forecastText, forecastTitle, formatReturn, levelColor, type StatusLineState, type UsageVia } from '../lib/usage'
 
 interface StateView {
   title: string
@@ -146,21 +146,34 @@ export function SettingsUsage({ settings, onChange, usage, onNavigate }: Setting
           {sources.length === 0 && <UsageDiagnosis health={health} onInstall={() => install(false)} onOpenClaude={() => onNavigate('claude')} />}
           {sources.map((s) => (
             <div key={s.id} className={s.stale ? 'opacity-45' : ''}>
-              <p className="text-[11.5px] font-medium text-white/80">
+              <p className="text-[11.5px] font-medium leading-[15px] text-white/80">
                 {s.name}
                 {s.stale && <span className="font-normal text-white/50"> · pode estar desatualizado</span>}
               </p>
-              <p className="text-[10.5px] text-white/40">{viaText(s.via, now - s.updatedAt)}</p>
+              <p className="text-[10.5px] leading-[14px] text-white/40">{viaText(s.via, now - s.updatedAt)}</p>
               {s.windows.map((w) => {
                 const back = formatReturn(w.resetsAt, now)
+                const forecast = forecastText(w, now)
                 return (
-                  <div key={w.id} className="flex items-center gap-2 text-[11px] tabular-nums">
-                    <span className="w-14 shrink-0 text-white/55">{w.label}</span>
-                    <UsageBar percent={w.percent} width={70} />
-                    <span className="w-9 text-right font-semibold" style={{ color: levelColor(w.percent) }}>
-                      {w.percent}%
-                    </span>
-                    {back && <span className="truncate text-white/40">volta {back}</span>}
+                  <div key={w.id}>
+                    <div className="flex items-center gap-2 text-[11px] leading-4 tabular-nums">
+                      <span className="w-14 shrink-0 text-white/55">{w.label}</span>
+                      <UsageBar percent={w.percent} width={70} />
+                      <span className="w-9 text-right font-semibold" style={{ color: levelColor(w.percent) }}>
+                        {w.percent}%
+                      </span>
+                      {back && <span className="truncate text-white/40">volta {back}</span>}
+                    </div>
+                    {forecast && (
+                      <p
+                        data-forecast={w.forecast?.state}
+                        className="truncate text-[10.5px] leading-3 text-white/40"
+                        style={w.forecast?.state === 'runsOut' ? { color: levelColor(w.percent) } : undefined}
+                        title={forecastTitle(w, now)}
+                      >
+                        {forecast}
+                      </p>
+                    )}
                   </div>
                 )
               })}

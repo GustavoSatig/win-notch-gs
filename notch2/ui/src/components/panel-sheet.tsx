@@ -8,6 +8,8 @@ interface PanelSheetProps {
   onClose: () => void
   /** passo anterior (Voltar e Esc); sem ele, o Esc fecha a folha */
   onBack?: () => void
+  /** caminho até a folha, em texto pequeno acima do título (ex.: "Ajustes › Dock"); na raiz o Voltar (‹) fecha a folha */
+  trail?: string
   children: ReactNode
   /** texto fixo embaixo */
   footer?: ReactNode
@@ -15,7 +17,7 @@ interface PanelSheetProps {
 
 // Folha por cima da página (o pai precisa ser relative): cabeçalho com Voltar, título e X, corpo que rola e rodapé.
 // Esc volta (com onBack) ou fecha, antes do Esc que fecha o notch (captura + stopImmediatePropagation, como o TargetMenu)
-export function PanelSheet({ title, subtitle, onClose, onBack, children, footer }: PanelSheetProps) {
+export function PanelSheet({ title, subtitle, onClose, onBack, trail, children, footer }: PanelSheetProps) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
@@ -33,18 +35,25 @@ export function PanelSheet({ title, subtitle, onClose, onBack, children, footer 
       onClick={(event) => event.stopPropagation()}
     >
       <div className="mb-1.5 flex shrink-0 items-center gap-1.5">
-        {onBack && (
-          <button type="button" title="Voltar (Esc)" aria-label="Voltar" onClick={onBack} className="grid size-6 shrink-0 place-items-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white">
+        {(onBack || trail) && (
+          <button
+            type="button"
+            title="Voltar (Esc)"
+            aria-label={onBack ? 'Voltar' : `Voltar para ${trail?.split('›').pop()?.trim() ?? 'Ajustes'}`}
+            onClick={onBack ?? onClose}
+            className="grid size-6 shrink-0 place-items-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white"
+          >
             <ChevronLeft size={15} />
           </button>
         )}
         <div className="min-w-0 flex-1">
+          {trail && <p data-sheet-trail className="truncate text-[10px] leading-tight text-white/40">{trail}</p>}
           <p className="truncate text-[12.5px] font-semibold text-white/85">{title}</p>
           {subtitle && <p className="truncate text-[10.5px] text-white/45">{subtitle}</p>}
         </div>
         <button
           type="button"
-          title={onBack ? 'Fechar' : 'Fechar (Esc)'}
+          title={onBack || trail ? 'Fechar' : 'Fechar (Esc)'}
           aria-label="Fechar"
           onClick={onClose}
           className="grid size-6 shrink-0 place-items-center rounded-full text-white/50 transition hover:bg-white/10 hover:text-white"

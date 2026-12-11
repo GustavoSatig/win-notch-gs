@@ -73,17 +73,19 @@ interface SettingsLinkProps {
   badge?: ReactNode
   onOpen: () => void
   settingId?: SettingId
+  /** mais baixa (cartão com pouca sobra de altura) */
+  snug?: boolean
 }
 
 // Linha-atalho: leva a outra página ou abre uma folha. A linha inteira é clicável (seta à direita)
-export function SettingsLink({ icon, label, detail, badge, onOpen, settingId }: SettingsLinkProps) {
+export function SettingsLink({ icon, label, detail, badge, onOpen, settingId, snug = false }: SettingsLinkProps) {
   return (
     <button
       type="button"
       data-setting={settingId}
       aria-label={detail ? `${label}: ${detail}` : label}
       onClick={onOpen}
-      className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-[2px] text-left transition hover:bg-white/[0.05] focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none active:scale-[0.99]"
+      className={`flex w-full items-center gap-2.5 rounded-xl px-1.5 text-left transition ${snug ? 'py-0' : 'py-[2px]'} hover:bg-white/[0.05] focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none active:scale-[0.99]`}
     >
       <span className="grid size-[22px] shrink-0 place-items-center text-white/55">{icon}</span>
       <span className="min-w-0 flex-1">

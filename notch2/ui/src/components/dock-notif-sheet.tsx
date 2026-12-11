@@ -1,33 +1,31 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { BellDot, Check, Pin } from 'lucide-react'
 import { PanelSheet } from './panel-sheet'
+import { SettingsLink } from './settings-parts'
 import { useDockNotifList } from '../hooks/use-dock-notif-list'
 import { requestAppIcons, useAppIcons } from '../lib/app-icons'
 import { badgeLabel } from '../lib/dock-badge'
 import { notifAppLabel, notifChipLabel, notifChipUrgent, notifTargetName, type NotifApp, type NotifList } from '../lib/dock-notif-map'
 
 const FULL_HINT = 'Limite de 50 ajustes: desfaça algum.'
+const TRAIL = 'Ajustes › Dock'
 const SECONDARY = 'h-6 shrink-0 rounded-lg bg-white/[0.06] px-2 text-[11px] text-white/80 transition enabled:hover:bg-white/[0.12] disabled:opacity-40'
 
-// Chip na linha "Notificações no selo": "N sem ícone" (âmbar) quando há app pendente sem ícone, "Apps" (neutro) quando há algo para mostrar
-export function NotifAppsChip({ onOpen }: { onOpen: () => void }) {
+// Pílula âmbar "N sem ícone": só quando há app pendente sem ícone. Quem assina a lista do host é ela, por isso só existe com o dock em uso
+function UnmatchedPill() {
   const { list } = useDockNotifList()
-  const label = notifChipLabel(list)
-  if (!label) return null
-  const urgent = notifChipUrgent(list)
+  if (!notifChipUrgent(list)) return null
   return (
-    <button
-      type="button"
-      data-notif-chip
-      title="Apps com notificação: escolher o ícone do dock"
-      onClick={onOpen}
-      className={`h-[18px] shrink-0 rounded-full px-2 text-[10.5px] font-medium whitespace-nowrap transition focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none ${
-        urgent ? 'bg-amber-300/15 text-amber-200 hover:bg-amber-300/25' : 'bg-white/[0.06] text-white/60 hover:bg-white/[0.12]'
-      }`}
-    >
-      {label}
-    </button>
+    <span data-notif-chip className="h-[18px] shrink-0 rounded-full bg-amber-300/15 px-2 text-[10.5px] leading-[18px] font-medium whitespace-nowrap text-amber-200">
+      {notifChipLabel(list)}
+    </span>
   )
+}
+
+// Linha fixa "Notificações por app ›" (abaixo de "Notificações no selo"): abre a folha. Com o layout Notch a linha abre igual, mas não lê a lista
+// do host (o dock está fora da tela): sem pílula, e quem assina é a folha ao abrir
+export function NotifAppsLink({ docked, onOpen }: { docked: boolean; onOpen: () => void }) {
+  return <SettingsLink snug icon={<BellDot size={15} />} label="Notificações por app" detail="Em qual ícone cada app mostra o selo" settingId="dock.notifApps" badge={docked ? <UnmatchedPill /> : undefined} onOpen={onOpen} />
 }
 
 // Linha de um app: ícone do dock (ou sino), nome, o que acontece com ele e o número pendente; os botões ficam ao lado
@@ -101,7 +99,7 @@ export function DockNotifSheet({ onClose }: { onClose: () => void }) {
   const subtitle = 'Em qual ícone do dock cada app mostra o selo'
   if (!list) {
     return (
-      <PanelSheet title="Notificações por app" subtitle={subtitle} onClose={onClose} footer={footer}>
+      <PanelSheet title="Notificações por app" subtitle={subtitle} trail={TRAIL} onClose={onClose} footer={footer}>
         <p className="px-1 py-2 text-[11px] text-white/40">Carregando…</p>
       </PanelSheet>
     )
@@ -146,9 +144,9 @@ export function DockNotifSheet({ onClose }: { onClose: () => void }) {
   const adjusted = list.apps.filter((a) => a.state === 'mapped' || a.state === 'forgotten')
   const canChange = list.available
   return (
-    <PanelSheet title="Notificações por app" subtitle={subtitle} onClose={onClose} footer={footer}>
+    <PanelSheet title="Notificações por app" subtitle={subtitle} trail={TRAIL} onClose={onClose} footer={footer}>
       <div data-notif-sheet="list" data-notif-available={list.available}>
-        {!list.available && <p className="px-1 pb-1.5 text-[11px] leading-snug text-amber-200/80">Leitura pausada agora (Modo Jogo ou dock fora da tela). O que você ajustou continua valendo.</p>}
+        {!list.available && <p className="px-1 pb-1.5 text-[11px] leading-snug text-amber-200/80">Sem leitura agora (Modo Notch, Modo Jogo ou dock fora da tela). O que você ajustou continua valendo.</p>}
         {unmatched.length > 0 && (
           <Group title="Sem ícone no dock">
             {unmatched.map((app) => (

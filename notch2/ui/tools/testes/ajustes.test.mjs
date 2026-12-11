@@ -99,12 +99,19 @@ test('as palavras do uso continuam achando as linhas que ficaram na aba Uso da I
 
 test('página Dock: todo id dock.* é da página dock, e as linhas do dock saíram de Modo', () => {
   const dockIds = SETTING_IDS.filter((id) => id.startsWith('dock.'))
-  assert.deepEqual(dockIds, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.status', 'dock.tray', 'dock.date'])
+  assert.deepEqual(dockIds, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.notifApps', 'dock.status', 'dock.tray', 'dock.date'])
   for (const id of dockIds) assert.equal(SETTINGS_INDEX.find((e) => e.id === id)?.page, 'dock', id)
   const modeIds = SETTING_IDS.filter((id) => id.startsWith('mode.'))
   assert.deepEqual(modeIds, ['mode.layout', 'mode.dockEdge', 'mode.hideTaskbar', 'mode.reserve'])
   for (const id of modeIds) assert.equal(SETTINGS_INDEX.find((e) => e.id === id)?.page, 'mode', id)
   assert.deepEqual(pageTabs('dock'), [], 'a página Dock não tem abas')
+})
+
+test('busca: as palavras do mapa de notificações levam à linha "Notificações por app"', () => {
+  for (const q of ['associar', 'whatsapp', 'sem icone', 'esquecer', 'casou']) assert.equal(searchSettings(q).entries[0]?.id, 'dock.notifApps', q)
+  assert.equal(searchSettings('selo').entries.some((e) => e.id === 'dock.notifications'), true)
+  const noBadges = searchSettings('associar', [], (c) => c !== 'dockBadges').entries.map((e) => e.id)
+  assert.ok(!noBadges.includes('dock.notifApps'), 'sem dockBadges a linha não é resultado')
 })
 
 test('página Dock: sem a capacidade dock a página some e a busca não leva a ela', () => {

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AppWindow, ArrowLeftRight, BellDot, CalendarDays, Gauge, GalleryHorizontal, Layers } from 'lucide-react'
 import type { SettingsPageProps } from './settings-parts'
-import { DockNotifSheet, NotifAppsChip } from './dock-notif-sheet'
+import { DockNotifSheet, NotifAppsLink } from './dock-notif-sheet'
 import { OptionRow } from './option-row'
 import { useCan } from '../hooks/use-capabilities'
 import type { DockSettings } from '../lib/settings'
@@ -99,7 +99,7 @@ export function SettingsDock({ settings, onChange }: SettingsPageProps) {
             onToggle={() => setDock({ date: !dock.date })}
           />
           {canBadges && (
-            <div className="relative">
+            <>
               <OptionRow
                 snug
                 icon={<BellDot size={15} />}
@@ -110,17 +110,12 @@ export function SettingsDock({ settings, onChange }: SettingsPageProps) {
                 disabled={false}
                 onToggle={() => setDock({ notifications: !dock.notifications })}
               />
-              {/* o chip fica na linha do rótulo, à esquerda do interruptor (6 px de recuo + 32 px da chave + 8 px); só com o dock em uso, que é quando o host lê a lista */}
-              {docked && dock.notifications && (
-                <span className="absolute top-[4px] right-[46px] flex">
-                  <NotifAppsChip onOpen={() => setSheetOpen(true)} />
-                </span>
-              )}
-            </div>
+              {dock.notifications && <NotifAppsLink docked={docked} onOpen={() => setSheetOpen(true)} />}
+            </>
           )}
         </section>
       </div>
-      {docked && canBadges && dock.notifications && sheetOpen && <DockNotifSheet onClose={() => setSheetOpen(false)} />}
+      {canBadges && dock.notifications && sheetOpen && <DockNotifSheet onClose={() => setSheetOpen(false)} />}
     </div>
   )
 }

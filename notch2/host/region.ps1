@@ -3,7 +3,7 @@
 # de um menu estreito atravessa. No Modo Notch (sem rects) fica o retângulo único de sempre.
 # Usa:   Write-NotchLog (notch2.ps1)
 # Expõe: ConvertTo-HitRects, tipo Notch2.Region.Rgn (region.cs; se não compilar, o host usa só o retângulo que contém tudo)
-try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'region.cs'))) } catch { Write-NotchLog "Região (compilar): $_" }
+if ($script:csBundled -notcontains 'region.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'region.cs'))) } catch { Write-NotchLog "Região (compilar): $_" } }
 
 $HIT_RECTS_MAX = 4   # retângulos aceitos por mensagem (a interface manda 1 ou 2)
 

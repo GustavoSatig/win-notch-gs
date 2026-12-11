@@ -17,7 +17,7 @@
 # Usa: $DATA, $win, $DOCK_EDGE_GAP, $DOCK_PILL_H, Send-ToUi, Write-NotchLog, Set-KeyboardMode, Test-DockMode, Restore-NotchPlace, $script:taskbarOn (taskbar.ps1),
 #      $script:notchSettings, $script:monitor, $script:zoomFactor, e do bloco APPS: $script:startApps, $script:startAppIds, $script:startAppsAt, $APPS_FILE,
 #      Update-StartApps, Get-PinnedApps, Get-AppIconKey, Get-ExeName, Invoke-AppsAction, Get-NetLinks, [Notch2.Native], [Notch2.Audio], [Notch2.Sys]
-try { Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'dock.cs'))) } catch { Write-NotchLog "Dock (compilar): $_" }
+if ($script:csBundled -notcontains 'dock.cs') { try { Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'dock.cs'))) } catch { Write-NotchLog "Dock (compilar): $_" } }
 
 $APPS_MAX_PINNED     = 24     # o dock comporta mais fixados que a aba Apps (sobrescreve o valor do bloco APPS)
 $DOCK_DEBOUNCE_MS    = 250    # espera depois do último aviso do shell antes de ler as janelas

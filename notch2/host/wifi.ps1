@@ -3,7 +3,7 @@
 # Tudo pela wlanapi (wifi.cs): sem admin e sem depender do idioma do Windows. Sem wifi.cs, o bloco REDE cai no netsh.
 # A senha digitada vai do XML do perfil (só em memória) direto para o Windows: nunca para log, disco ou mensagem de volta.
 # Carregado logo depois do network.ps1. Usa: Send-ToUi, Write-NotchLog, Send-Network, $netSoon, $LAUNCH
-try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'wifi.cs'))) } catch { Write-NotchLog "Wi-Fi (compilar): $_" }
+if ($script:csBundled -notcontains 'wifi.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'wifi.cs'))) } catch { Write-NotchLog "Wi-Fi (compilar): $_" } }
 $LAUNCH.location = 'ms-settings:privacy-location'   # botão "Abrir ajustes de localização" da tela Rede
 
 $WIFI_ERR_ACCESS    = 5            # Windows recusa a leitura: Localização desligada

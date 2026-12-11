@@ -78,6 +78,7 @@ Add-Type -Path (Join-Path $LIB 'Microsoft.Web.WebView2.Wpf.dll')
 # - FocusWindow: traz uma janela para frente sem piscar (todo clique do notch que traz janela, e o teclado do notch)
 Add-Type -Namespace Notch2 -Name Native -MemberDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'native.cs')))
 
+. (Join-Path $PSScriptRoot 'cs-bundle.ps1')   # compila os .cs do host numa chamada só (a abertura ganha ~5 s); cada módulo se pula se o tipo já existe
 . (Join-Path $PSScriptRoot 'region.ps1')   # área clicável em vários retângulos (Modo Dock: base e cartão)
 . (Join-Path $PSScriptRoot 'window.ps1')   # janela WPF, WebView2, ponte com a interface, área clicável, painel aberto/fechado, teclado
 # Capacidades e módulos vêm antes dos arquivos que os consultam ao carregar (agenda.ps1 e battery.ps1 já leem na carga)

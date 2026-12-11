@@ -10,7 +10,7 @@
 # Testes: NOTCH_PRINTER_TIMEOUT_MS troca o tempo de cada chamada (200 a 10000 ms).
 # Usa: $DATA, $win, Send-ToUi, Write-NotchLog (notch2.ps1), Invoke-NotchSound só pela interface (o som é da interface)
 
-try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'printer.cs'))) } catch { Write-NotchLog "Impressora (compilar): $($_.Exception.GetType().Name)" }
+if ($script:csBundled -notcontains 'printer.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'printer.cs'))) } catch { Write-NotchLog "Impressora (compilar): $($_.Exception.GetType().Name)" } }
 
 $PRINTER_CONFIG     = Join-Path $DATA 'octoprint.json'     # escrito pela pessoa
 $PRINTER_TEMPLATE   = (@(

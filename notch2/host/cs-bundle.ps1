@@ -1,0 +1,34 @@
+﻿# ---------- COMPILAÇÃO JUNTA DOS ARQUIVOS C# ----------
+# Cada Add-Type separado gasta ~250 ms só para subir o compilador: 21 chamadas eram ~5,8 s da abertura do notch.
+# Aqui os .cs que viram tipo são compilados numa chamada só (~0,3 s). Cada módulo continua com a sua linha de Add-Type, mas
+# só compila o seu .cs se o nome dele não estiver em $script:csBundled (nos testes a lista não existe e cada módulo compila o seu).
+# Se a compilação junta falhar (um .cs com erro), $script:csBundled fica vazio e cada módulo compila o seu, como antes:
+# um arquivo quebrado derruba só o módulo dele.
+# Usa:   Write-NotchLog (notch2.ps1); vem depois do native.cs (Notch2.Native) e antes dos módulos que usam os tipos
+# Expõe: $script:csBundled (nomes dos .cs compilados juntos), Initialize-HostTypes
+# Regra: todo .cs de tipo compilado por um módulo com Add-Type -TypeDefinition entra nesta lista, e a linha do módulo vem protegida
+#        por "if ($script:csBundled -notcontains '<nome>.cs')" (testes/cs-bundle.test.ps1 confere)
+
+# Em ordem alfabética: compilados juntos, a ordem não importa
+$CS_BUNDLE = @(
+    'apps.cs', 'audio.cs', 'background.cs', 'battery.cs', 'bluetooth.cs', 'claude-desktop.cs', 'claude-usage-cache.cs', 'dock-thumbs.cs',
+    'dock.cs', 'docker.cs', 'fps.cs', 'monitors.cs', 'notifications.cs', 'printer.cs', 'region.cs', 'system.cs', 'taskbar.cs', 'tray.cs',
+    'watchers.cs', 'wifi.cs', 'winkey.cs'
+)
+# A união do que cada arquivo pedia sozinho (WindowsBase: dock, tecla Win e vigias; UI Automation: Claude Desktop; Web.Extensions: cache de uso)
+$CS_BUNDLE_REFS = @('WindowsBase', 'UIAutomationClient', 'UIAutomationTypes', 'System.Web.Extensions')
+
+$script:csBundled = @()
+
+function Initialize-HostTypes {
+    $script:csBundled = @()
+    try {
+        $paths = @($CS_BUNDLE | ForEach-Object { Join-Path $PSScriptRoot $_ })
+        Add-Type -Path $paths -ReferencedAssemblies $CS_BUNDLE_REFS
+        $script:csBundled = @($CS_BUNDLE)
+    } catch {
+        $first = ([string]$_.Exception.Message -split "`n")[0]
+        Write-NotchLog "Tipos do host: compilação junta falhou ($($first.Substring(0, [Math]::Min(160, $first.Length)))); compilando um por um"
+    }
+}
+Initialize-HostTypes

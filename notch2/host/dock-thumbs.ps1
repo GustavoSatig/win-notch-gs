@@ -9,7 +9,7 @@
 # Usa:   Write-NotchLog, Send-ToUi, Test-HitNumber (region.ps1), $script:hwnd, $script:scale, $script:zoomFactor, $script:hitRects (window.ps1),
 #        $script:dockOn, $script:dockWindowIds (dock.ps1), $script:gameOn, $script:fullscreen, $script:notchSettings, $script:core
 # Expõe: Test-DockThumbsAllowed, ConvertTo-DockThumbRects, Test-DockThumbBoxesInside, Set-DockThumbs, Clear-DockThumbs, Test-DockThumbsInRegion, tipo Notch2.DockThumbs.Live
-try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'dock-thumbs.cs'))) } catch { Write-NotchLog "Miniaturas (compilar): $_" }
+if ($script:csBundled -notcontains 'dock-thumbs.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'dock-thumbs.cs'))) } catch { Write-NotchLog "Miniaturas (compilar): $_" } }
 
 $DOCK_THUMBS_MAX = 6   # miniaturas por mensagem (a interface manda de 1 a 4)
 

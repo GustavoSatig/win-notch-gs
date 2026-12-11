@@ -9,7 +9,7 @@
 # Estado mandado à interface: { type = 'winKeyState'; state = 'off'|'on'|'paused'|'error'; reason = 'game'|'fullscreen'|'anticheat'|'noUi'|$null }
 # Pedido de abrir uma parte: { type = 'shellOpen'; part = 'apps'|'notices'|'device'|'tray' }; a interface responde com shellAck (Receive-ShellAck)
 # Usa: $DATA, $win, $ANTICHEATS, $script:gameOn, $script:fullscreen, $script:notchSettings, Send-ToUi, Write-NotchLog
-try { Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'winkey.cs'))) } catch { Write-NotchLog "Tecla Win (compilar): $_" }
+if ($script:csBundled -notcontains 'winkey.cs') { try { Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'winkey.cs'))) } catch { Write-NotchLog "Tecla Win (compilar): $_" } }
 
 $WINKEY_BYPASS      = 'mstsc', 'msrdc', 'vmconnect', 'vmware', 'vmware-vmx', 'VirtualBoxVM', 'parsecd', 'moonlight'   # programas em que a Win passa direto
 $WINKEY_TEST_FLAG   = Join-Path $DATA 'tecla-win-teste.ativo'   # existe ao ligar o gancho: aceita teclas de teste (nunca existe no uso normal)

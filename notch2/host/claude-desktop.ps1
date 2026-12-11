@@ -7,7 +7,7 @@
 # Responder no notch: com "Responder no app" desligado (padrão) só traz o Claude para frente;
 # ligado, clica na opção e no enviar do card (UIA Toggle/Invoke).
 # Usa: $REQUESTS (claude.ps1), $GAME_FLAG (device.ps1), $script:notchSettings.desktopClique
-try { Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'claude-desktop.cs'))) }
+try { if ($script:csBundled -notcontains 'claude-desktop.cs') { Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'claude-desktop.cs'))) } }
 catch { Write-NotchLog "Claude Desktop (compilar): $_" }
 
 $DESKTOP_SCAN_MS = 2500   # intervalo da procura pelo card (só lê a árvore se a janela do app existir)

@@ -5,7 +5,7 @@
 # Mensagens: host -> UI { type = 'tray'; items = @(...) } (ver ui\src\lib\tray.ts); UI -> host: trayWatch (liga/desliga a leitura) | trayOpen (clicou num item)
 # Usa: Write-NotchLog, Send-ToUi, Send-Image, Get-AppIconKey, Set-KeyboardMode, Update-StartApps, Get-DockPackageFamily,
 #      $script:startApps, $script:imageCache, [Notch2.Native] (do notch2.ps1 e do dock.ps1)
-try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'tray.cs'))) } catch { Write-NotchLog "Bandeja (compilar): $_" }
+if ($script:csBundled -notcontains 'tray.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'tray.cs'))) } catch { Write-NotchLog "Bandeja (compilar): $_" } }
 
 $TRAY_EVERY_S = 3   # leitura da bandeja enquanto a lista está à mostra
 

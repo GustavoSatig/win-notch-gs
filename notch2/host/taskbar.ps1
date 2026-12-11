@@ -5,7 +5,7 @@
 # Desligado ou notch fechado: volta como era.
 # O estado original fica em barra.json (no LOCALAPPDATA) até ser devolvido: se o notch cair, o próximo início devolve.
 # Usa: $DATA, Write-NotchLog, $script:notchSettings, $script:fullscreen, Restore-NotchPlace (do placement.ps1), Test-HideTaskbarFor (settings-extra.ps1)
-try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'taskbar.cs'))) } catch { Write-NotchLog "Barra (compilar): $_" }
+if ($script:csBundled -notcontains 'taskbar.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'taskbar.cs'))) } catch { Write-NotchLog "Barra (compilar): $_" } }
 $TASKBAR_FILE     = Join-Path $DATA 'barra.json'   # estado original da barra enquanto ela está escondida pelo notch
 $TASKBAR_GUARD    = 4                              # espessura da faixa de proteção (px lógicos)
 $TASKBAR_EVERY_S  = 2                              # reafirma a faixa por cima a cada isso (só com o ajuste ligado)

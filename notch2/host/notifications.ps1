@@ -16,7 +16,7 @@
 #        Get-DockStartIndex, Test-DockFrameHost (dock.ps1), $script:gameOn, $script:fullscreen, $script:notchSettings, [Notch2.FolderWatch] (watchers.cs)
 # Expõe: Get-NotificationsDbPath, Test-NotificationsAvailable, Test-NotificationsAllowed, Resolve-NotificationApp, ConvertTo-DockBadgeCounts,
 #        Get-NotificationDockApps, Start-NotificationWatch, Stop-NotificationWatch, Update-NotificationBadges, Clear-NotificationBadges, tipo Notch2.Notifications.Db
-try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'notifications.cs'))) } catch { Write-NotchLog "Notificações (compilar): $_" }
+if ($script:csBundled -notcontains 'notifications.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'notifications.cs'))) } catch { Write-NotchLog "Notificações (compilar): $_" } }
 
 $NOTIF_DEBOUNCE_MS = 500   # espera entre o aviso do arquivo e a leitura (e intervalo mínimo entre leituras)
 $NOTIF_WAL_FILE    = 'wpndatabase.db-wal'

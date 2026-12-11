@@ -4,7 +4,7 @@
 # Na carga: liga o $batteryTimer e já dispara a primeira leitura (Start-BatteryRead)
 # ---------- BATERIA DOS ACESSÓRIOS ----------
 # Mouse, fone e controle sem fio (receptor USB pelo HID; Bluetooth pelo nível que o Windows guarda): lido em segundo plano (battery.cs), só leitura
-try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'battery.cs'))) } catch { Write-NotchLog "Bateria (compilar): $_" }
+if ($script:csBundled -notcontains 'battery.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'battery.cs'))) } catch { Write-NotchLog "Bateria (compilar): $_" } }
 $BATTERY_EVERY_MIN = 2    # minutos entre leituras
 $BATTERY_FRESH_S   = 30   # aba Note aberta: lê de novo se a última leitura tem mais que isso
 

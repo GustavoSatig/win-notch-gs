@@ -80,7 +80,7 @@ function Set-ProjectFocus($project) {
 # - StateWatch: thread de fundo que confere tela cheia e o arquivo do Modo Jogo a cada 1 s e grava o batimento
 #   a cada 5 s; só chama o PowerShell quando tela cheia ou Modo Jogo mudam
 # Os avisos chegam em outra thread: Dispatcher.BeginInvoke leva a chamada para a thread da janela (onde o PowerShell roda)
-Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'watchers.cs')))
+if ($script:csBundled -notcontains 'watchers.cs') { Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'watchers.cs'))) }
 
 # Relê ao mudar algo em claude\ (sessões, pedidos) ou no aviso de limite
 # A cada 15 s relê mesmo assim (apaga sessões e pedidos velhos, que somem sem gravar nada)

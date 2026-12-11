@@ -4,7 +4,7 @@
 # ---------- APPS ----------
 # Aba Apps: apps fixados, janelas abertas (clique traz para frente) e busca nos apps do Menu Iniciar.
 # Abre só apps da lista do Iniciar (shell:AppsFolder) e foca só janelas da lista enviada; fixados ficam no LOCALAPPDATA
-try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'apps.cs'))) } catch { Write-NotchLog "Apps (compilar): $_" }
+if ($script:csBundled -notcontains 'apps.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'apps.cs'))) } catch { Write-NotchLog "Apps (compilar): $_" } }
 $APPS_FILE       = Join-Path $DATA 'apps.json'   # fixados: [ { id, name } ]
 $APPS_MAX_PINNED = 16                            # fixados no máximo
 $APPS_LIST_MIN   = 10                            # minutos que a lista do Iniciar vale antes de ler de novo

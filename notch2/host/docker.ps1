@@ -2,7 +2,7 @@
 # Tela "Docker" da aba Note: engine, containers (start/stop/restart, logs num terminal) e imagens (só lista), pelo docker.exe.
 # Tudo em segundo plano com tempo máximo (docker.cs) e só com a tela aberta (dockerWatch). Sem docker.exe, a entrada some.
 # Carregado pelo notch2.ps1 ($LAUNCH, $PS51 e Send-ToUi já existem).
-try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'docker.cs'))) } catch { Write-NotchLog "Docker (compilar): $_" }
+if ($script:csBundled -notcontains 'docker.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'docker.cs'))) } catch { Write-NotchLog "Docker (compilar): $_" } }
 $DOCKER_MS           = 4000    # leitura com a tela aberta
 $DOCKER_IMAGES_EVERY = 4       # imagens: a cada 4 leituras (16 s)
 $DOCKER_TIMEOUT_MS   = 6000    # tempo máximo de cada comando de leitura

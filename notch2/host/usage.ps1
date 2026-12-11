@@ -18,7 +18,7 @@ $CLAUDE_DATA_DIR  = if ($env:NOTCH_CLAUDE_DATA_DIR) { $env:NOTCH_CLAUDE_DATA_DIR
 # Leitor do cache (claude-usage-cache.cs); se não compilar, o uso segue só pela status line
 $script:usageCacheOk = $false
 try {
-    Add-Type -ReferencedAssemblies System.Web.Extensions -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'claude-usage-cache.cs')))
+    if ($script:csBundled -notcontains 'claude-usage-cache.cs') { Add-Type -ReferencedAssemblies System.Web.Extensions -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'claude-usage-cache.cs'))) }
     $script:usageCacheOk = $true
 } catch { Write-NotchLog "Uso (compilar cache): $_" }
 

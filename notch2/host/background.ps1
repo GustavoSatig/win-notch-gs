@@ -2,7 +2,7 @@
 # Tela "Segundo plano" da aba Note: o que abre com o Windows e o que está rodando (só lê com a tela aberta: mensagem bgWatch)
 # Liga/desliga sem admin só o Run e a pasta Inicializar do usuário e as tarefas da Store (como o Gerenciador de Tarefas);
 # o resto (HKLM, Inicializar de todos, serviços) vai só para leitura. Leitura em segundo plano (background.cs)
-try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'background.cs'))) } catch { Write-NotchLog "Segundo plano (compilar): $_" }
+if ($script:csBundled -notcontains 'background.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'background.cs'))) } catch { Write-NotchLog "Segundo plano (compilar): $_" } }
 $BG_RUNNING_MS   = 3000   # nova leitura dos apps rodando com a tela aberta
 $BG_SAMPLE_MS    = 1000   # tempo entre as duas amostras de CPU
 $BG_CLOSE_WAIT_S = 4      # espera o app fechar a janela antes de forçar

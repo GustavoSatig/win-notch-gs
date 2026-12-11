@@ -4,7 +4,7 @@
 # ---------- SOM ----------
 # Tela "Som" da aba Note (audio.cs): saídas e microfones, trocar o padrão, microfone mudo e volume por app
 # Só lê enquanto a tela está aberta (mensagem audioWatch)
-try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'audio.cs'))) } catch { Write-NotchLog "Som (compilar): $_" }
+if ($script:csBundled -notcontains 'audio.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'audio.cs'))) } catch { Write-NotchLog "Som (compilar): $_" } }
 $AUDIO_MS = 1500   # leitura com a tela "Som" aberta
 
 $script:audioApps = @{}   # pid -> @{ name; process } (nome e processo de cada app com som)

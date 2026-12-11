@@ -2,7 +2,7 @@
 # Tela "Bluetooth" da aba Note: aparelhos pareados (conectados ou não), tipo e bateria pelo battery.cs (só leitura de propriedades),
 # rádio liga/desliga (mensagem 'radio' de sempre) e conectar/desconectar fone pelo bluetooth.cs. Só lê com a tela aberta (btWatch).
 # Carregado pelo notch2.ps1 depois do battery.cs ($LAUNCH, Initialize-Radios e Send-ToUi já existem).
-try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'bluetooth.cs'))) } catch { Write-NotchLog "Bluetooth (compilar): $_" }
+if ($script:csBundled -notcontains 'bluetooth.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'bluetooth.cs'))) } catch { Write-NotchLog "Bluetooth (compilar): $_" } }
 $BT_MS       = 4000   # leitura com a tela aberta
 $BT_AFTER_MS = 2500   # depois de conectar/desconectar: relê (o aparelho leva uns segundos)
 $LAUNCH.bluetooth = 'ms-settings:bluetooth'

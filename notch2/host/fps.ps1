@@ -5,7 +5,7 @@
 # Medidor por eventos do Windows (fps.cs). Só fica ligado quando precisa:
 # - jogo em tela cheia (resumo ao sair: FPS médio, 1% low, temperatura máxima da GPU)
 # - Modo Jogo com o jogo em janela (FPS ao vivo no notch fechado, item "fps" dos Ajustes)
-try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'fps.cs'))) } catch { Write-NotchLog "FPS (compilar): $_" }
+if ($script:csBundled -notcontains 'fps.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'fps.cs'))) } catch { Write-NotchLog "FPS (compilar): $_" } }
 # Apps que ficam em tela cheia mas não são jogo (sem resumo)
 $NOT_GAMES = 'opera', 'chrome', 'msedge', 'firefox', 'brave', 'vivaldi', 'vlc', 'mpc-hc64', 'mpc-be64', 'PotPlayerMini64', 'wmplayer',
     'Video.UI', 'Microsoft.Media.Player', 'Spotify', 'Discord', 'Code', 'explorer', 'ApplicationFrameHost', 'msedgewebview2', 'POWERPNT', 'Notion'

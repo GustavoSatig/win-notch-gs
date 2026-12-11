@@ -59,7 +59,7 @@ export default function scenes(ctx) {
   }
   const watchOn = async () => (await sent('dockWatch')).filter((m) => m.on).length
   const watchLast = async () => { const l = (await sent('dockWatch')).slice(-1)[0]; return l ? l.on : 'nenhum' }
-  const searchInput = 'input[placeholder="Buscar app…"]'
+  const searchInput = 'input[placeholder^="Buscar app"]'
   const tileAt = (name) => evaluate(`(() => { const b = [...document.querySelectorAll('.group.relative > button')].find((e) => e.textContent.trim() === ${JSON.stringify(name)}); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
   // Mouse na busca (dentro do painel, sem fechá-lo) e depois parado num fixado
   async function hoverTile(name, wait = 900) {

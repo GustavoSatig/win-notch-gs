@@ -1,0 +1,91 @@
+import { Activity, Bell, CalendarDays, Calculator, CornerDownLeft, Cpu, Gamepad2, Gauge, Leaf, ListOrdered, Lock, PanelBottom, PanelTop, Printer, RotateCw, Scale, Scissors, SlidersHorizontal, Volume2, VolumeX, Workflow, Wrench, type LucideIcon } from 'lucide-react'
+import type { CalcResult } from '../lib/calc'
+import type { CommandResult, LauncherCommandId } from '../lib/launcher'
+
+// Peças da lista do launcher (aba Apps): título de seção, linha da conta e linha de comando. Quem decide a lista e o que Enter faz é o apps-tab.tsx.
+
+const COMMAND_ICONS: Record<LauncherCommandId, LucideIcon> = {
+  'game.toggle': Gamepad2,
+  'layout.dock': PanelBottom,
+  'layout.notch': PanelTop,
+  'notch.reopen': RotateCw,
+  'printer.open': Printer,
+  'queue.open': ListOrdered,
+  'agents.open': Workflow,
+  'calendar.open': CalendarDays,
+  'notices.open': Bell,
+  'settings.open': SlidersHorizontal,
+  'power.efficiency': Leaf,
+  'power.balanced': Scale,
+  'power.performance': Gauge,
+  'avell.office': Cpu,
+  'avell.balance': Cpu,
+  'avell.turbo': Cpu,
+  'windows.lock': Lock,
+  'windows.taskmgr': Activity,
+  'windows.snip': Scissors,
+  'windows.settings': Wrench,
+  'sound.mute': Volume2,
+}
+
+/** Título pequeno de uma parte da lista ("Apps", "Conta", "Comandos do notch") */
+export function LauncherSection({ children }: { children: string }) {
+  return <p className="px-1.5 pt-1.5 pb-0.5 text-[11px] font-semibold text-white/50">{children}</p>
+}
+
+// Quadradinho do ícone (do tamanho do ícone dos apps, para a lista alinhar)
+function Tile({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <span className="grid size-[22px] shrink-0 place-items-center rounded-md bg-white/[0.08] text-white/65">
+      <Icon size={13} />
+    </span>
+  )
+}
+
+interface RowProps {
+  active: boolean
+  onHover: () => void
+  onRun: () => void
+}
+
+/** Uma linha de comando: ícone, rótulo, dica (some se não couber) e o Enter na linha escolhida */
+export function CommandRow({ command, muted, active, onHover, onRun }: RowProps & { command: CommandResult; muted: boolean }) {
+  const icon = command.id === 'sound.mute' && muted ? VolumeX : COMMAND_ICONS[command.id]
+  return (
+    <div onMouseEnter={onHover} className={`flex items-center gap-1 rounded-xl pr-1 transition ${active ? 'bg-white/[0.09]' : ''}`}>
+      <button type="button" onClick={onRun} title={command.hint} className="flex min-w-0 flex-1 items-center gap-2.5 px-1.5 py-[5px] text-left">
+        <Tile icon={icon} />
+        <span className="shrink-0 text-[12.5px] font-medium text-white/90">{command.label}</span>
+        <span className="min-w-0 truncate text-[11px] text-white/35">{command.hint}</span>
+        {active && <CornerDownLeft size={12} className="ml-auto shrink-0 text-white/35" />}
+      </button>
+    </div>
+  )
+}
+
+/** Linha da conta: o resultado grande (Enter copia), ou a dica/erro quando ainda não dá. copied: o que aconteceu com o último Enter */
+export function CalcRow({ result, copied, active, onHover, onRun }: RowProps & { result: CalcResult; copied: 'ok' | 'fail' | null }) {
+  const ok = result.ok
+  return (
+    <div onMouseEnter={onHover} className={`flex items-center gap-1 rounded-xl pr-1 transition ${active ? 'bg-white/[0.09]' : ''}`}>
+      <button type="button" disabled={!ok} onClick={onRun} title={ok ? 'Copiar o resultado' : undefined} className="flex min-w-0 flex-1 items-center gap-2.5 px-1.5 py-[5px] text-left disabled:cursor-default">
+        <Tile icon={Calculator} />
+        {result.ok ? (
+          <span className="min-w-0 truncate text-[15px] font-semibold text-white tabular-nums">{result.text}</span>
+        ) : (
+          <span className={`min-w-0 truncate text-[12px] ${result.reason === 'incomplete' ? 'text-white/40' : 'text-amber-200/80'}`}>{result.message}</span>
+        )}
+        <span className="ml-auto flex shrink-0 items-center gap-1 text-[11px] text-white/40" aria-live="polite">
+          {copied === 'ok' && <span className="text-emerald-300/90">Copiado</span>}
+          {copied === 'fail' && <span className="text-amber-200/90">Não deu para copiar</span>}
+          {!copied && ok && active && (
+            <>
+              Enter copia
+              <CornerDownLeft size={12} />
+            </>
+          )}
+        </span>
+      </button>
+    </div>
+  )
+}

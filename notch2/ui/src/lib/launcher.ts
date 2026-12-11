@@ -1,0 +1,207 @@
+// Launcher da aba Apps: o campo de busca entende prefixos. Sem prefixo busca apps; "=" faz conta (lib/calc.ts); ">" lista os comandos do notch.
+// Aqui ficam o prefixo, a lista de comandos e o filtro. Quem executa cada comando é o notch.tsx (runLauncherCommand), com as ações que já existem.
+// O texto digitado nunca vai ao host: só o comando escolhido ou o app aberto.
+import { can, type Capabilities, type Capability } from './capabilities'
+import type { ActiveModules } from './modules'
+import type { ModuleId } from './settings'
+import { normalize, score } from './apps'
+
+/** apps: busca no Menu Iniciar | calc: depois do "=" | commands: depois do ">" */
+export type LauncherKind = 'apps' | 'calc' | 'commands'
+
+export interface LauncherQuery {
+  kind: LauncherKind
+  /** o texto sem o prefixo (apps: o próprio texto digitado) */
+  text: string
+}
+
+/** Separa o prefixo do que foi digitado; espaços antes do prefixo não contam */
+export function parseLauncherQuery(query: string): LauncherQuery {
+  const q = query.trimStart()
+  if (q.startsWith('=')) return { kind: 'calc', text: q.slice(1) }
+  if (q.startsWith('>')) return { kind: 'commands', text: q.slice(1) }
+  return { kind: 'apps', text: query }
+}
+
+/** Sem prefixo, comandos entram depois dos apps: com no mínimo 2 letras, no máximo 3, e só se casarem bem (começo, palavra ou iniciais) */
+export const APP_SUGGESTION_MAX = 3
+export const APP_SUGGESTION_MIN_CHARS = 2
+export const APP_SUGGESTION_MIN_SCORE = 2
+
+export type LauncherCommandId =
+  | 'game.toggle'
+  | 'layout.dock'
+  | 'layout.notch'
+  | 'notch.reopen'
+  | 'printer.open'
+  | 'queue.open'
+  | 'agents.open'
+  | 'calendar.open'
+  | 'notices.open'
+  | 'settings.open'
+  | 'power.efficiency'
+  | 'power.balanced'
+  | 'power.performance'
+  | 'avell.office'
+  | 'avell.balance'
+  | 'avell.turbo'
+  | 'windows.lock'
+  | 'windows.taskmgr'
+  | 'windows.snip'
+  | 'windows.settings'
+  | 'sound.mute'
+
+/** O que decide se um comando aparece e como se chama agora */
+export interface LauncherContext {
+  caps: Capabilities
+  modules: ActiveModules
+  /** Modo Jogo ligado */
+  game: boolean
+  /** modo em uso agora (o comando de layout mostra só o outro) */
+  layout: 'notch' | 'dock'
+  /** o host lê o modo de energia do sistema (controls.powerMode diferente de null) */
+  powerAvailable: boolean
+  /** saída de áudio no mudo */
+  muted: boolean
+}
+
+type Dynamic = string | ((ctx: LauncherContext) => string)
+
+export interface LauncherCommand {
+  id: LauncherCommandId
+  label: Dynamic
+  /** linha de apoio, menor, ao lado do rótulo */
+  hint: Dynamic
+  /** outras palavras que acham o comando (sem acento e sem maiúscula não importam) */
+  keywords: string[]
+  /** capacidade do host de que o comando depende */
+  needs?: Capability
+  /** módulo que precisa estar ligado */
+  module?: ModuleId
+  /** condição extra (estado do notch) */
+  when?: (ctx: LauncherContext) => boolean
+}
+
+// Rótulos sem o verbo "Abrir" no começo de propósito: sem prefixo, "ab" não deve trazer meia dúzia de comandos
+export const LAUNCHER_COMMANDS: LauncherCommand[] = [
+  {
+    id: 'game.toggle',
+    label: (c) => (c.game ? 'Desligar Modo Jogo' : 'Ligar Modo Jogo'),
+    hint: (c) => (c.game ? 'Encerra o Modo Jogo' : 'Aplica o que está em Configurar o Modo Jogo'),
+    keywords: ['jogo', 'game', 'gamemode', 'fps'],
+    needs: 'gameMode',
+  },
+  { id: 'layout.dock', label: 'Virar dock', hint: 'Troca a ilha pela barra de apps', keywords: ['dock', 'barra', 'layout'], needs: 'dock', when: (c) => c.layout === 'notch' },
+  { id: 'layout.notch', label: 'Virar notch', hint: 'Volta para a ilha do notch', keywords: ['notch', 'ilha', 'layout'], when: (c) => c.layout === 'dock' },
+  { id: 'notch.reopen', label: 'Reiniciar o notch', hint: 'Fecha e abre o notch de novo', keywords: ['reabrir', 'restart', 'reload', 'travou', 'sumiu'] },
+  { id: 'printer.open', label: 'Impressora 3D', hint: 'Abre a Impressora na aba Note', keywords: ['impressora', 'octoprint', 'printer', '3d'], module: 'printer' },
+  { id: 'queue.open', label: 'Fila', hint: 'Abre a aba Fila de prompts', keywords: ['fila', 'prompts', 'queue'], module: 'queue' },
+  { id: 'agents.open', label: 'Agentes', hint: 'Abre a aba Agentes', keywords: ['agentes', 'subagentes', 'agents'], module: 'agents' },
+  { id: 'calendar.open', label: 'Agenda', hint: 'Abre a Agenda na aba Agora', keywords: ['agenda', 'calendario', 'eventos', 'reuniao', 'calendar'], module: 'agenda' },
+  { id: 'notices.open', label: 'Avisos do notch', hint: 'Abre a central de Avisos', keywords: ['avisos', 'notificacoes', 'notices'] },
+  { id: 'settings.open', label: 'Ajustes do notch', hint: 'Abre os Ajustes do notch', keywords: ['ajustes', 'opcoes', 'preferencias', 'settings', 'config'] },
+  {
+    id: 'power.efficiency',
+    label: 'Energia: Eficiência',
+    hint: 'Modo de energia do sistema',
+    keywords: ['energia', 'power', 'bateria', 'economia', 'eficiencia'],
+    when: (c) => c.powerAvailable,
+  },
+  { id: 'power.balanced', label: 'Energia: Equilibrado', hint: 'Modo de energia do sistema', keywords: ['energia', 'power', 'equilibrado', 'balanceado'], when: (c) => c.powerAvailable },
+  { id: 'power.performance', label: 'Energia: Desempenho', hint: 'Modo de energia do sistema', keywords: ['energia', 'power', 'desempenho', 'performance'], when: (c) => c.powerAvailable },
+  { id: 'avell.office', label: 'Avell: Office', hint: 'Perfil do painel da Avell', keywords: ['avell', 'perfil', 'silencioso', 'office'], needs: 'avell' },
+  { id: 'avell.balance', label: 'Avell: Balance', hint: 'Perfil do painel da Avell (Game Mode)', keywords: ['avell', 'perfil', 'game mode', 'balance'], needs: 'avell' },
+  { id: 'avell.turbo', label: 'Avell: Turbo', hint: 'Perfil do painel da Avell', keywords: ['avell', 'perfil', 'ventoinha', 'turbo'], needs: 'avell' },
+  { id: 'windows.lock', label: 'Bloquear a tela', hint: 'Bloqueia o computador', keywords: ['travar', 'lock', 'bloquear', 'sair'] },
+  { id: 'windows.taskmgr', label: 'Gerenciador de tarefas', hint: 'Abre o gerenciador de tarefas do sistema', keywords: ['processos', 'task manager', 'monitor', 'taskmgr'] },
+  { id: 'windows.snip', label: 'Recortar a tela', hint: 'Abre a captura de tela do sistema', keywords: ['print', 'captura', 'screenshot', 'snip', 'recorte'] },
+  { id: 'windows.settings', label: 'Configurações do sistema', hint: 'Abre as configurações do sistema', keywords: ['windows', 'painel de controle', 'sistema'] },
+  {
+    id: 'sound.mute',
+    label: (c) => (c.muted ? 'Reativar o som' : 'Silenciar o som'),
+    hint: (c) => (c.muted ? 'Volta o som da saída de áudio' : 'Silencia a saída de áudio'),
+    keywords: ['mudo', 'mute', 'audio', 'volume', 'silencio', 'som'],
+  },
+]
+
+/** O comando como a tela mostra: rótulo e dica já resolvidos para o estado de agora */
+export interface CommandResult {
+  id: LauncherCommandId
+  label: string
+  hint: string
+}
+
+const resolve = (value: Dynamic, ctx: LauncherContext) => (typeof value === 'function' ? value(ctx) : value)
+
+const isAvailable = (c: LauncherCommand, ctx: LauncherContext) =>
+  (!c.needs || can(ctx.caps, c.needs)) && (!c.module || ctx.modules[c.module]) && (!c.when || c.when(ctx))
+
+/** Os comandos que existem agora (capacidade, módulo e estado), na ordem da tabela */
+export function availableCommands(ctx: LauncherContext): LauncherCommand[] {
+  return LAUNCHER_COMMANDS.filter((c) => isAvailable(c, ctx))
+}
+
+// Melhor pontuação do texto no rótulo ou nas palavras-chave (as mesmas regras da busca de apps: começo, palavra, iniciais, contém).
+// Busca com várias palavras ("ligar jogo"): vale se todas aparecem no conjunto rótulo + palavras-chave (nota mínima)
+function commandScore(label: string, keywords: string[], q: string): number {
+  let best = score(label, q)
+  for (const k of keywords) best = Math.max(best, score(k, q))
+  if (best === 0) {
+    const words = q.split(/\s+/).filter(Boolean)
+    if (words.length > 1) {
+      const all = normalize([label, ...keywords].join(' '))
+      if (words.every((w) => all.includes(w))) best = 1
+    }
+  }
+  return best
+}
+
+/**
+ * Filtra os comandos disponíveis. Texto vazio = todos (o ">" sozinho). Melhor casamento primeiro; empate fica na ordem da tabela.
+ * limit: quantos no máximo | minScore: nota mínima (a busca sem prefixo pede 2, para "odo" dentro de "Modo" não trazer nada)
+ */
+export function searchCommands(ctx: LauncherContext, text: string, opts: { limit?: number; minScore?: number } = {}): CommandResult[] {
+  const q = normalize(text.trim())
+  const { limit = Infinity, minScore = 1 } = opts
+  const pool = availableCommands(ctx).map((command, order) => ({ command, order, label: resolve(command.label, ctx) }))
+  const ranked = q
+    ? pool
+        .map((item) => ({ ...item, s: commandScore(item.label, item.command.keywords, q) }))
+        .filter((item) => item.s >= minScore)
+        .sort((a, b) => b.s - a.s || a.order - b.order)
+    : pool
+  return ranked.slice(0, limit).map(({ command, label }) => ({ id: command.id, label, hint: resolve(command.hint, ctx) }))
+}
+
+/** Sem prefixo: os comandos que aparecem depois dos apps (2+ letras, até 3, só bom casamento) */
+export function suggestCommands(ctx: LauncherContext, text: string): CommandResult[] {
+  if (normalize(text.trim()).length < APP_SUGGESTION_MIN_CHARS) return []
+  return searchCommands(ctx, text, { limit: APP_SUGGESTION_MAX, minScore: APP_SUGGESTION_MIN_SCORE })
+}
+
+/** Copia o texto: a área de transferência do navegador e, se ela recusar (WebView2 sem foco), o comando de copiar da página */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // cai no plano B
+  }
+  try {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const area = document.createElement('textarea')
+    area.value = text
+    area.setAttribute('readonly', '')
+    area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none'
+    document.body.appendChild(area)
+    area.select()
+    const ok = document.execCommand('copy')
+    area.remove()
+    previous?.focus()
+    return ok
+  } catch {
+    return false
+  }
+}

@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppWindow, CornerDownLeft, Pin, PinOff, Search, X } from 'lucide-react'
 import { send } from '../lib/bridge'
 import { WindowsMenu } from './windows-menu'
 import { TrayGrid } from './tray-grid'
 import { DockPeek } from './dock-peek'
 import { searchApps, type StartApp } from '../lib/apps'
+import { calculate } from '../lib/calc'
+import { copyText, parseLauncherQuery, searchCommands, suggestCommands, type CommandResult, type LauncherCommandId, type LauncherContext } from '../lib/launcher'
+import { CalcRow, CommandRow, LauncherSection } from './launcher-results'
 import { DOCK_MENU_W, PEEK_LEAVE_MS, PEEK_OPEN_MS, PEEK_SWITCH_MS, appsPeekPlace, dockIndicator, peekListFit, type DockApp, type DockThumbSlot, type DockWindowAction } from '../lib/dock'
 import type { AppsState } from '../hooks/use-apps'
 import { useTray } from '../hooks/use-tray'
@@ -30,6 +33,12 @@ interface AppsTabProps {
   dockApps: DockApp[]
   /** trazer (focus) ou fechar (close) uma janela do dock */
   onDockWindow: (id: string, action: DockWindowAction) => void
+  /** o que decide quais comandos (">") existem agora: capacidades, módulos, Modo Jogo, modo do notch, energia, som */
+  launcher: LauncherContext
+  /** executou um comando do launcher (o notch faz o que já fazia pelos botões e decide se fecha o painel) */
+  onCommand: (id: LauncherCommandId) => void
+  /** a busca tem texto: o notch lê os controles (modo de energia, mudo) para os comandos valerem; sem texto, não lê */
+  onNeedDevice: (on: boolean) => void
 }
 
 // Prévia sem miniatura: estáveis fora do componente para não refazer o efeito do DockPeek
@@ -45,9 +54,29 @@ interface PeekHover {
   rootH: number
 }
 
-// Aba Apps: busca nos apps do Menu Iniciar (Enter abre), fixados e janelas abertas (clique traz para frente).
-// Parar o mouse num fixado com janelas abre a prévia delas (a mesma do dock) ao lado da coluna
-export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onNote, focusRequest, keyboardHint, dockApps, onDockWindow }: AppsTabProps) {
+/** Uma linha da lista da busca: app, conta ("=") ou comando do notch (">") */
+type Row = { kind: 'app'; app: StartApp } | { kind: 'calc' } | { kind: 'command'; command: CommandResult }
+
+const COPIED_MS = 1000 // quanto tempo o "Copiado" fica na linha da conta
+
+// Copia um texto e deixa o resultado ("ok" ou "fail") à mostra por 1 s
+function useCopyFlash() {
+  const [copied, setCopied] = useState<'ok' | 'fail' | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const copy = useCallback(async (text: string) => {
+    const ok = await copyText(text)
+    window.clearTimeout(timer.current)
+    setCopied(ok ? 'ok' : 'fail')
+    timer.current = window.setTimeout(() => setCopied(null), COPIED_MS)
+  }, [])
+  const resetCopied = useCallback(() => setCopied(null), [])
+  return { copied, copy, resetCopied }
+}
+
+// Aba Apps: busca (launcher) nos apps do Menu Iniciar (Enter abre), "= conta" e "> comando do notch", mais fixados e janelas abertas
+// (clique traz para frente). Parar o mouse num fixado com janelas abre a prévia delas (a mesma do dock) ao lado da coluna
+export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onNote, focusRequest, keyboardHint, dockApps, onDockWindow, launcher, onCommand, onNeedDevice }: AppsTabProps) {
   const { apps, pinned, windows, icons, actions } = state
   const canDock = useCan('dock') // sem o dock não há janelas por app: sem prévia
   const canTaskbar = useCan('taskbar') // o menu Windows usa os atalhos da barra do Windows
@@ -56,12 +85,36 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const followActive = useRef(false) // a escolha mudou pelas setas: a lista rola até a linha (pelo mouse, não)
   const keyboardOn = useRef(false)
   const offTimer = useRef<number | undefined>(undefined)
+  const { copied, copy, resetCopied } = useCopyFlash()
 
-  const results = useMemo(() => searchApps(apps, query), [apps, query])
+  // Prefixo: sem = apps (e até 3 comandos depois), "=" = conta, ">" = todos os comandos. O texto digitado fica aqui: só o comando escolhido sai
+  const parsed = useMemo(() => parseLauncherQuery(query), [query])
+  const results = useMemo(() => (parsed.kind === 'apps' ? searchApps(apps, query) : []), [apps, query, parsed.kind])
+  const calc = useMemo(() => (parsed.kind === 'calc' ? calculate(parsed.text) : null), [parsed])
+  const commands = useMemo(() => (parsed.kind === 'commands' ? searchCommands(launcher, parsed.text) : parsed.kind === 'apps' ? suggestCommands(launcher, parsed.text) : []), [launcher, parsed])
+  // A lista inteira, na ordem da tela: setas e Enter andam por ela toda
+  const rows = useMemo<Row[]>(
+    () => [...results.map((app): Row => ({ kind: 'app', app })), ...(calc ? [{ kind: 'calc' } as const] : []), ...commands.map((command): Row => ({ kind: 'command', command }))],
+    [results, calc, commands],
+  )
+  const activeIndex = Math.min(active, rows.length - 1) // a lista pode encolher quando os controles chegam
   const pinnedIds = useMemo(() => new Set(pinned.map((p) => p.id)), [pinned])
   const searching = query.trim().length > 0
+  // Os comandos de energia e som dependem dos controles do host: ele só os lê com a aba Note... ou com algo digitado aqui
+  useEffect(() => {
+    onNeedDevice(searching)
+    return () => onNeedDevice(false)
+  }, [onNeedDevice, searching])
+  // Setas: a linha escolhida (com o título da parte, se for a primeira) fica à vista; a lista é curta e os comandos vêm depois dos apps
+  useEffect(() => {
+    if (!followActive.current) return
+    followActive.current = false
+    listRef.current?.querySelector(`[data-row="${activeIndex}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [activeIndex])
   // O host só lê a bandeja enquanto a lista está à mostra (aba Bandeja e sem busca)
   const tray = useTray(paneShown === 'tray' && !searching ? 'full' : 'off')
 
@@ -159,6 +212,18 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
     actions.focus(id)
     onDone()
   }
+  // Comando: o notch executa e decide se fecha o painel (os que abrem outra parte do notch não podem fechar nada)
+  const runCommand = (command: CommandResult) => {
+    setQuery('')
+    onCommand(command.id)
+  }
+  // Enter e clique numa linha da lista
+  const run = (row: Row | undefined) => {
+    if (!row) return
+    if (row.kind === 'app') launch(row.app)
+    else if (row.kind === 'command') runCommand(row.command)
+    else if (calc?.ok) void copy(calc.text) // conta: copia o resultado e mostra "Copiado" (o painel fica aberto; Esc fecha)
+  }
 
   // Cartão da prévia: só com o fixado sob o mouse tendo janelas; a altura cabe na aba (6 linhas no máximo)
   const peekApp = !searching && peekOpen && hover ? dockByPin.get(hover.id) : undefined
@@ -176,6 +241,7 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
             onChange={(event) => {
               setQuery(event.target.value)
               setActive(0)
+              resetCopied()
               closePeek()
             }}
             onFocus={keyboardOnFocus}
@@ -183,16 +249,19 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
             onKeyDown={(event) => {
               if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault()
-                if (results.length) setActive((i) => (i + (event.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length)
-              } else if (event.key === 'Enter' && results[active]) {
+                if (rows.length) {
+                  followActive.current = true
+                  setActive((activeIndex + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length)
+                }
+              } else if (event.key === 'Enter' && rows[activeIndex]) {
                 event.preventDefault()
-                launch(results[active])
+                run(rows[activeIndex])
               } else if (event.key === 'Escape' && query) {
                 event.stopPropagation() // Esc com texto limpa a busca; sem texto, fecha o notch
                 setQuery('')
               }
             }}
-            placeholder="Buscar app…"
+            placeholder="Buscar app, = conta, > comando"
             spellCheck={false}
             className="min-w-0 flex-1 bg-transparent text-[12.5px] text-white/90 outline-none placeholder:text-white/30"
           />
@@ -204,35 +273,54 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
         </label>
         {canTaskbar && <WindowsMenu onDone={onDone} />}
       </div>
-      {keyboardHint && <p className="-mt-1 shrink-0 px-3 text-[11px] text-white/40">Enter abre · ↑↓ escolhe · Esc fecha · Ctrl+Esc abre o Iniciar do Windows</p>}
+      {keyboardHint && <p className="-mt-1 shrink-0 px-3 text-[11px] text-white/40">Enter abre · ↑↓ escolhe · Esc fecha · = conta · &gt; comandos · Ctrl+Esc abre o Iniciar do Windows</p>}
 
       {searching ? (
         <section className="card flex min-h-0 flex-1 flex-col py-2">
-          <div className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
-            {results.length === 0 ? (
-              <p className="px-1.5 py-1 text-[11.5px] text-white/40">Nenhum app com esse nome.</p>
+          <div ref={listRef} className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
+            {rows.length === 0 ? (
+              <p className="px-1.5 py-1 text-[11.5px] text-white/40">{parsed.kind === 'commands' ? 'Nenhum comando com esse nome.' : 'Nenhum app com esse nome.'}</p>
             ) : (
-              results.map((app, i) => {
+              rows.map((row, i) => {
+                const first = rows[i - 1]?.kind !== row.kind // primeira linha da parte: ganha o título
+                const hover = () => setActive(i)
+                if (row.kind === 'calc' && calc) {
+                  return (
+                    <div key="calc" data-row={i}>
+                      {first && <LauncherSection>Conta</LauncherSection>}
+                      <CalcRow result={calc} copied={copied} active={i === activeIndex} onHover={hover} onRun={() => run(row)} />
+                    </div>
+                  )
+                }
+                if (row.kind === 'command') {
+                  return (
+                    <div key={'cmd:' + row.command.id} data-row={i}>
+                      {first && <LauncherSection>Comandos do notch</LauncherSection>}
+                      <CommandRow command={row.command} muted={launcher.muted} active={i === activeIndex} onHover={hover} onRun={() => run(row)} />
+                    </div>
+                  )
+                }
+                if (row.kind !== 'app') return null
+                const app = row.app
                 const isPinned = pinnedIds.has(app.id)
                 return (
-                  <div
-                    key={app.id}
-                    onMouseEnter={() => setActive(i)}
-                    className={`flex items-center gap-1 rounded-xl pr-1 transition ${i === active ? 'bg-white/[0.09]' : ''}`}
-                  >
-                    <button type="button" onClick={() => launch(app)} title={`Abrir ${app.name}`} className="flex min-w-0 flex-1 items-center gap-2.5 px-1.5 py-[5px] text-left">
-                      <AppIcon src={icons.get(app.icon)} name={app.name} size={22} />
-                      <span className="truncate text-[12.5px] font-medium text-white/90">{app.name}</span>
-                      {i === active && <CornerDownLeft size={12} className="ml-auto shrink-0 text-white/35" />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => actions.pin(app.id, !isPinned)}
-                      title={isPinned ? 'Desafixar' : 'Fixar na aba Apps'}
-                      className={`grid size-6 shrink-0 place-items-center rounded-full transition hover:bg-white/10 ${isPinned ? 'text-sky-300' : 'text-white/35 hover:text-white'}`}
-                    >
-                      {isPinned ? <PinOff size={12.5} /> : <Pin size={12.5} />}
-                    </button>
+                  <div key={app.id} data-row={i}>
+                    {first && commands.length > 0 && <LauncherSection>Apps</LauncherSection>}
+                    <div onMouseEnter={hover} className={`flex items-center gap-1 rounded-xl pr-1 transition ${i === activeIndex ? 'bg-white/[0.09]' : ''}`}>
+                      <button type="button" onClick={() => launch(app)} title={`Abrir ${app.name}`} className="flex min-w-0 flex-1 items-center gap-2.5 px-1.5 py-[5px] text-left">
+                        <AppIcon src={icons.get(app.icon)} name={app.name} size={22} />
+                        <span className="truncate text-[12.5px] font-medium text-white/90">{app.name}</span>
+                        {i === activeIndex && <CornerDownLeft size={12} className="ml-auto shrink-0 text-white/35" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => actions.pin(app.id, !isPinned)}
+                        title={isPinned ? 'Desafixar' : 'Fixar na aba Apps'}
+                        className={`grid size-6 shrink-0 place-items-center rounded-full transition hover:bg-white/10 ${isPinned ? 'text-sky-300' : 'text-white/35 hover:text-white'}`}
+                      >
+                        {isPinned ? <PinOff size={12.5} /> : <Pin size={12.5} />}
+                      </button>
+                    </div>
                   </div>
                 )
               })

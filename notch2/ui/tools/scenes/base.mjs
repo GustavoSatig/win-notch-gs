@@ -144,7 +144,7 @@ export default function scenes(ctx) {
       { id: '5', title: 'Android Studio', app: 'Android Studio', icon: 'app:studio' } ] })
     for (const a of list) if (a._png) await host({ type: 'image', key: a.icon, data: png(a._png) })
     await sleep(400); await shot('39-apps')
-    await clickText('', 'input[placeholder="Buscar app…"]'); await sleep(200)
+    await clickText('', 'input[placeholder^="Buscar app"]'); await sleep(200)
     await call('Input.insertText', { text: 'vs' }); await sleep(300); await shot('40-apps-busca')
     await call('Input.insertText', { text: 'zzz' }); await sleep(300); await shot('41-apps-busca-vazia')
     console.log('  enviado:', JSON.stringify((await evaluate('window.__sent')).filter((m) => /app|window|keyboard/i.test(m.type))))

@@ -22,14 +22,14 @@ export interface OpenWindow {
 export const MAX_RESULTS = 30
 
 // Sem acento e minúsculo: "Configurações" acha com "configuracoes"
-const normalize = (text: string) =>
+export const normalize = (text: string) =>
   text
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
 
 // Pontua o nome: começa com a busca > alguma palavra começa > iniciais ("vsc" -> Visual Studio Code) > contém
-function score(name: string, query: string) {
+export function score(name: string, query: string) {
   const n = normalize(name)
   if (n.startsWith(query)) return 4
   const words = n.split(/[\s\-_.()]+/).filter(Boolean)

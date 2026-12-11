@@ -71,6 +71,7 @@ import { CapabilitiesContext, useCapabilities } from '../hooks/use-capabilities'
 import { ModulesContext, useActiveModules } from '../hooks/use-modules'
 import { ModuleOffCard } from './module-off-card'
 import { can } from '../lib/capabilities'
+import type { LauncherCommandId, LauncherContext } from '../lib/launcher'
 import type { SettingsPage } from '../lib/settings-pages'
 import { panelView, type PanelTarget } from '../lib/shell'
 import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, DOCK_WINDOW_MARGIN, PEEK_LEAVE_MS, PEEK_OPEN_MS, PEEK_SWITCH_MS, dockMenuHeight, dockPeekSize, type DockApp, type DockEdge, type DockWindowAction } from '../lib/dock'
@@ -197,6 +198,7 @@ export function Notch() {
   const [appsPane, setAppsPane] = useState<'windows' | 'tray'>('windows')
   const [focusRequest, setFocusRequest] = useState(0)
   const [keyboardHint, setKeyboardHint] = useState(false)
+  const [launcherWatch, setLauncherWatch] = useState(false) // busca da aba Apps com texto: o host lê os controles (energia, som) para os comandos do launcher
   const [noteRequest, setNoteRequest] = useState<{ view: 'background' | 'printer'; key: number } | undefined>(undefined) // pedido para a aba Note abrir o Segundo plano ou a Impressora (chave nova a cada pedido)
   const [donePeek, setDonePeek] = useState<string | null>(null)
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
@@ -307,7 +309,7 @@ export function Notch() {
   const nekoHint = describeLook(look, usage)
   const liveNow = useNow(1000, open && (sessions.some((s) => s.state === 'working') || Boolean(playing)))
   const now = Math.max(liveNow, tick)
-  const { controls, system, patch } = useDevice(open && tab === 'device')
+  const { controls, system, patch } = useDevice(open && (tab === 'device' || (tab === 'apps' && launcherWatch)))
   const { devices: accessories, alert: batteryAlert, dismiss: dismissBattery, refresh: refreshBattery } = useAccessories()
   // Aba Note aberta: bateria dos acessórios atualizada (o host só lê de novo se a última leitura estiver velha)
   useEffect(() => {
@@ -920,6 +922,63 @@ export function Notch() {
     [patch],
   )
 
+  // Launcher da aba Apps (> comando): o que decide quais comandos existem agora e o que cada um faz.
+  // Só usa o que já existe (botões da aba Note, menu rápido, partes do notch): nenhuma mensagem nova ao host
+  const launcherContext = useMemo<LauncherContext>(
+    () => ({ caps: capabilities, modules: active, game, layout: docked ? 'dock' : 'notch', powerAvailable: controls?.powerMode != null, muted: Boolean(controls?.muted) }),
+    [capabilities, active, game, docked, controls?.powerMode, controls?.muted],
+  )
+  const runLauncherCommand = (id: LauncherCommandId) => {
+    // Abrem outra parte do notch: o openPart troca a aba e o painel continua aberto
+    switch (id) {
+      case 'printer.open':
+        return openPart('printer')
+      case 'queue.open':
+        return openPart('queue')
+      case 'agents.open':
+        return openPart('agents')
+      case 'calendar.open':
+        return openPart('calendar')
+      case 'notices.open':
+        return openPart('notices')
+      case 'settings.open':
+        return openPart({ settings: 'general' })
+    }
+    // O resto age e fecha o painel (o painel aberto pelo teclado devolve o foco ao app de antes)
+    closePanel()
+    switch (id) {
+      case 'game.toggle':
+        return send({ type: 'gameMode', on: !game })
+      case 'layout.dock':
+      case 'layout.notch':
+        return saveSettings({ ...settings, layout: docked ? 'notch' : 'dock' }) // o host muda a janela de lugar (igual ao "Virar dock/notch" do menu)
+      case 'notch.reopen':
+        return send({ type: 'maintenance', action: 'restart' })
+      case 'power.efficiency':
+        return deviceActions.powerMode('efficiency')
+      case 'power.balanced':
+        return deviceActions.powerMode('balanced')
+      case 'power.performance':
+        return deviceActions.powerMode('performance')
+      case 'avell.office':
+        return deviceActions.avell('Office')
+      case 'avell.balance':
+        return deviceActions.avell('Balance')
+      case 'avell.turbo':
+        return deviceActions.avell('Turbo')
+      case 'windows.lock':
+        return deviceActions.launch('lock')
+      case 'windows.taskmgr':
+        return deviceActions.launch('taskmgr')
+      case 'windows.snip':
+        return deviceActions.launch('snip')
+      case 'windows.settings':
+        return deviceActions.launch('settings')
+      case 'sound.mute':
+        return deviceActions.mute(!controls?.muted)
+    }
+  }
+
   // Conteúdo do cartão (o mesmo nos dois modos: na caixa do Modo Notch ou em cima do dock)
   const cardContent = card && (
     <>
@@ -1115,7 +1174,7 @@ export function Notch() {
           ) : activeTab === 'queue' ? (
             <QueueTab items={queue} targets={queueTargetList} actions={queueActions} project={latest.project} origin={latest.origin} autoSend={settings.autoQueue} onTyping={setTyping} />
           ) : activeTab === 'apps' ? (
-            <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} dockApps={dock.apps} onDockWindow={dock.actions.window} />
+            <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} dockApps={dock.apps} onDockWindow={dock.actions.window} launcher={launcherContext} onCommand={runLauncherCommand} onNeedDevice={setLauncherWatch} />
           ) : activeTab === 'agents' ? (
             <AgentsTab groups={agentGroups} sessions={sessions} now={now} onFocus={focusSession} />
           ) : activeTab === 'device' ? (

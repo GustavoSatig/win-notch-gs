@@ -98,6 +98,8 @@ namespace Notch2.TraySpy {
         const int TIP_CHARS = 128, MIN_NIM_BYTES = 28;
         const int FORWARD_TIMEOUT_MS = 3000, TIMER_MS = 250, CLEAN_EVERY_TICKS = 20, ANCHOR_TTL_MS = 5000, MAX_ICONS = 512, REAL_RETRY_MS = 1000, MAX_SAME_CLASS = 64;
         static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
+        static volatile bool yielding;   // o próprio notch está falando com a barra real (reserva do dock): a espiã sai da frente
         static readonly IntPtr FOCUS_SELF_MAGIC = new IntPtr(0x4E57534B);   // marca das teclas injetadas pelo notch (o gancho da tecla Win ignora)
         const int FOCUS_VK_MENU = 0x12, FOCUS_VK_NONE = 0xE8, FOCUS_ALT_WAIT_MS = 50;
 
@@ -177,6 +179,14 @@ namespace Notch2.TraySpy {
         }
 
         /// <summary>A espiã é a primeira Shell_TrayWnd da ordem Z (é a que o Shell_NotifyIcon acha)?</summary>
+        /// <summary>Sai da frente (on = true) enquanto o notch chama SHAppBarMessage: a reserva do dock vai direto ao Explorer,
+        /// que não aceita o pedido repassado pela espiã. on = false volta ao topo.</summary>
+        public static void Yield(bool on) {
+            IntPtr me = spyWnd;
+            yielding = on;
+            if (me == IntPtr.Zero) return;
+            SetWindowPos(me, on ? HWND_BOTTOM : HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
         public static bool IsOnTop() {
             return running && FindWindow(spyClass, null) == spyWnd;
         }
@@ -479,6 +489,7 @@ namespace Notch2.TraySpy {
             ticks++;
             IntPtr me = spyWnd;
             if (me == IntPtr.Zero) return;
+            if (yielding) return;
             if (FindWindow(spyClass, null) != me) SetWindowPos(me, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             IntPtr real = FindReal(true);
             RECT r;

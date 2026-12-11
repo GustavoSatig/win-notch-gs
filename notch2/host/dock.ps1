@@ -592,10 +592,19 @@ function Remove-DockReserve {
     $script:dockReserve = $null
     $script:dockReserveSig = ''
     if ($script:dockBar) {
+        Set-TraySpyYield $true
         try { $script:dockBar.Dispose() } catch { Write-NotchLog "Dock (devolver espaço): $_" }
+        Set-TraySpyYield $false
         $script:dockBar = $null
     }
     if ($was) { Write-NotchLog 'Dock: espaço devolvido'; $dockPlace.Stop(); $dockPlace.Start() }
+}
+
+# A espiã da bandeja (tray-spy.cs) tem a classe Shell_TrayWnd e fica na frente: o SHAppBarMessage do dock iria para ela,
+# e o Explorer não aceita a reserva repassada. Enquanto o dock fala com a barra, a espiã sai da frente
+function Set-TraySpyYield([bool]$on) {
+    if (-not ('Notch2.TraySpy.Spy' -as [type])) { return }
+    try { if ([Notch2.TraySpy.Spy]::Running) { [Notch2.TraySpy.Spy]::Yield($on) } } catch { Write-NotchLog "Bandeja (espiã de lado): $_" }
 }
 
 # Reserva (ou devolve) o espaço do dock na base (ou no topo) da tela, conforme os ajustes. Só mexe no Windows quando algo mudou
@@ -618,7 +627,9 @@ function Sync-DockReserve {
         if (-not $script:dockBar) { $script:dockBar = New-DockBar }
         $script:dockReserveSig = $sig
         $before = $script:dockReserve
-        if ($script:dockBar.Apply($rect.left, $rect.top, $rect.right, $rect.bottom, $px, ($edge -eq 'top'))) {
+        Set-TraySpyYield $true
+        try { $applied = $script:dockBar.Apply($rect.left, $rect.top, $rect.right, $rect.bottom, $px, ($edge -eq 'top')) } finally { Set-TraySpyYield $false }
+        if ($applied) {
             $cur = $script:dockBar.Current
             $script:dockReserve = @{ handle = [long]$m.handle; px = [int]($cur[3] - $cur[1]); edge = $edge }
             # Reaplicar a mesma faixa (pedido do Windows) não reposiciona o notch nem enche o log

@@ -40,13 +40,24 @@ namespace Notch2 {
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
         [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
         // Ferramentas de recorte de tela: a camada delas cobre a tela toda, mas não é tela cheia de verdade
-        private static readonly string[] CaptureTools = { "snippingtool", "screenclippinghost", "screensketch" };
+        private static readonly string[] CaptureTools = { "snippingtool", "screenclippinghost", "screensketch", "lightshot" };
         private static bool IsCaptureTool(IntPtr hwnd) {
             try {
                 uint pid;
                 GetWindowThreadProcessId(hwnd, out pid);
                 if (pid == 0) return false;
                 using (var p = System.Diagnostics.Process.GetProcessById((int)pid)) return Array.IndexOf(CaptureTools, p.ProcessName.ToLowerInvariant()) >= 0;
+            } catch { return false; }
+        }
+        // Apps comuns em tela cheia (F11, maximizar sem borda): minimizar eles não é "jogo esperando a volta"
+        private static readonly string[] OrdinaryApps = { "windowsterminal", "openconsole", "conhost", "code", "chrome", "msedge", "opera", "firefox", "brave",
+            "explorer", "claude", "ms-teams", "teams", "discord", "spotify", "notion", "vlc", "mpc-hc64", "obs64", "powerpnt", "winword", "excel" };
+        private static bool IsOrdinaryApp(IntPtr hwnd) {
+            try {
+                uint pid;
+                GetWindowThreadProcessId(hwnd, out pid);
+                if (pid == 0) return false;
+                using (var p = System.Diagnostics.Process.GetProcessById((int)pid)) return Array.IndexOf(OrdinaryApps, p.ProcessName.ToLowerInvariant()) >= 0;
             } catch { return false; }
         }
         private readonly Timer timer;
@@ -67,7 +78,8 @@ namespace Notch2 {
         private int restoredTicks;     // segundos seguidos com a janela restaurada, depois de ter ficado minimizada
         private bool wasIconic;        // a janela ficou minimizada depois de sair da tela cheia
         private const int PARK_GRACE_S = 3;      // logo ao sair, a janela ainda pode minimizar
-        private const int PARK_RESTORED_S = 6;   // restaurada e sem tela cheia por tanto tempo = virou janela comum
+        private const int PARK_RESTORED_S = 6;
+        private const int PARK_MAX_S = 600;      // minimizado há mais de 10 min: a reserva do dock volta mesmo assim   // restaurada e sem tela cheia por tanto tempo = virou janela comum
         /// <summary>Muda quando um monitor entra/sai, a resolução muda ou a tela principal troca</summary>
         public string DisplayKey { get; private set; }
         [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
@@ -104,13 +116,17 @@ namespace Notch2 {
         // antes de gravar o novo estado: aqui Fullscreen ainda é o valor da volta anterior
         private bool UpdatePark(bool fs) {
             if (fs) {
-                if (!Fullscreen) fsWindow = GetForegroundWindow();   // entrou agora: o app da frente é o jogo
+                if (!Fullscreen) {                                    // entrou agora: o app da frente é o jogo
+                    fsWindow = GetForegroundWindow();
+                    if (IsOrdinaryApp(fsWindow)) fsWindow = IntPtr.Zero;   // terminal, navegador, editor: não espera a volta
+                }
                 leftTicks = 0; restoredTicks = 0; wasIconic = false;
                 return false;
             }
             if (fsWindow == IntPtr.Zero) return false;
             leftTicks++;
             if (!IsWindow(fsWindow)) { fsWindow = IntPtr.Zero; return false; }   // o app fechou
+            if (leftTicks > PARK_MAX_S) { fsWindow = IntPtr.Zero; wasIconic = false; return false; }
             if (IsIconic(fsWindow)) { wasIconic = true; restoredTicks = 0; return true; }
             if (!wasIconic) {
                 if (leftTicks <= PARK_GRACE_S) return true;

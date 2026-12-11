@@ -383,7 +383,7 @@ Alvos: Windows (como hoje) e **Linux Mint (Cinnamon) + i3wm**, os dois em X11. C
 | 10 | Barra sobreposta (#20) ∥ Q1, aba Chat e contexto do dia (#21): juntadas na main em 08/12 → Q2, chat pelo `claude -p` (#22): juntada em 08/12; as três esperando o teste do Gustavo | `docs/planos/barra-sobreposta.md`, `docs/planos/fase-q-chat.md` | — |
 | 11 | N2, ambientes do trabalho: levantamento (#19) e respostas ✅ 08/12; comando de lista no serviço do trabalho (#23, PR aberto, fora deste repo) → N2a, aba Trabalho (#24): juntada em 08/12, esperando o teste do Gustavo → N2b (quando o comando estiver instalado) | `docs/planos/fase-n2-trabalho.md` | — |
 
-Avulsos: bug Modo Jogo + CS2 e FPS em partida real (só no Avell, em casa, no cabo); bateria do mouse 2.4 GHz (falta marca/modelo).
+Avulsos: bug Modo Jogo + CS2 e FPS em partida real (só no Avell, em casa, no cabo); bateria do mouse 2.4 GHz (falta marca/modelo). Ideias para depois (doc única organizada, notch + KDE Connect + OctoPrint, app Android): `docs/ideias-para-depois.md`.
 Janela maximizada com a barra escondida não conta mais como tela cheia: nem para esconder o notch (`monitors.cs`) nem no `StateWatch` (`watchers.cs`), corrigido em 07/12.
 
 **Perguntas pendentes** (recomendação em negrito; respondidas quando a fase chegar)

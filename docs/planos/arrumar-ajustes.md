@@ -1,6 +1,6 @@
 # Plano: arrumar o painel Ajustes do Notch 2.0
 
-> Rascunho do planejador (11/12/2026, só leitura, nada implementado), esperando o Gustavo responder às perguntas da §8. Base: `main` em `22479b7`. Cada fase só vira sessão `note-setup #N` quando ele aprovar.
+> Plano do planejador (11/12/2026, só leitura). Base: `main` em `22479b7`. **Respostas da §8 (11/12/2026):** o Gustavo aprovou as 4 recomendações. **Estado:** AR1 em andamento (`note-setup #38`); AR2 e AR3 só depois de juntar a anterior e com o ok dele a cada fase.
 
 **Pedido do Gustavo:** ele abriu o Ajustes, caiu na folha "Notificações por app" sem saber como e disse que "o terminal de conf" está bagunçado.
 

@@ -151,6 +151,8 @@ export interface NotchSettings {
   closed: ClosedItems
   /** som quando o Claude termina, pede algo ou o foco acaba */
   sound: boolean
+  /** aviso do notch nas teclas de volume e mudo (no lugar do aviso do Windows); só existe com a capacidade keyOsd */
+  keyOsd: boolean
   /** duração do timer de foco */
   focusMinutes: FocusMinutes
   /** esconde a barra do Windows enquanto o notch está ligado (volta ao usar Fechar notch); cada modo lembra a sua escolha */
@@ -184,6 +186,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   openPanel: 'hover',
   closed: { mascot: true, time: true, seconds: true, media: true, limit: true, system: false, queue: true, fps: true, usage: true, agents: true },
   sound: true,
+  keyOsd: true,
   focusMinutes: 25,
   hideTaskbar: { notch: false, dock: true },
   desktopClick: false,
@@ -278,6 +281,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     openPanel: raw.openPanel === 'click' ? 'click' : 'hover',
     closed: { ...d.closed, ...raw.closed },
     sound: raw.sound ?? d.sound,
+    keyOsd: raw.keyOsd !== false,
     focusMinutes: raw.focusMinutes ?? d.focusMinutes,
     hideTaskbar,
     desktopClick: Boolean(raw.desktopClick),

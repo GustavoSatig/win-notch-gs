@@ -48,6 +48,7 @@ export const SETTING_IDS = [
   'general.openPanel',
   'general.focus',
   'general.sound',
+  'general.keyOsd',
   'general.meetings',
   // Modo
   'mode.layout',

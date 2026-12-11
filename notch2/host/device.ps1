@@ -1,5 +1,5 @@
 ﻿# Usa:       Send-ToUi (window.ps1); Wait-WinRt (media.ps1); Get-NetLinks (network.ps1); Write-NotchLog, $DATA, $ROOT, $PS51, $CONHOST (notch2.ps1)
-# Expõe:     Notch2.Audio, Notch2.Sys, Notch2.KeyboardLayouts, Notch2.Power, $LAUNCH (wifi, bluetooth e docker acrescentam chaves depois), $GAME_FLAG, $HAS_AVELL, $SCRIPTS,
+# Expõe:     Notch2.Audio, Notch2.Sys, Notch2.KeyboardLayouts, Notch2.Power, $LAUNCH (wifi, bluetooth e docker acrescentam chaves depois), $POWER_ACTIONS, Get-PowerCommand, Invoke-PowerAction, $script:POWER_RUNNER, $script:SLEEP_RUNNER, $GAME_FLAG, $HAS_AVELL, $SCRIPTS,
 #            Initialize-Radios, Update-Gpu, Send-Controls, Send-System, Send-MiniSystem, $script:radios, $script:gpu, $script:cable, $deviceTimer, $miniSystemTimer
 # Mensagens: deviceWatch, brightness, volume, mute, radio, gameMode, avell, powerMode, launch, kbLayout
 # ---------- CONTROLES DO NOTE E SISTEMA ----------
@@ -49,6 +49,49 @@ $LAUNCH = @{
     nightlight = 'ms-settings:nightlight'
     hotspot  = 'ms-settings:network-mobilehotspot'
     access   = 'ms-settings:easeofaccess'
+    devmgmt  = 'devmgmt.msc'
+    terminal = 'wt.exe'   # sem o Windows Terminal, abre o powershell.exe (mensagem launch)
+}
+
+# ---------- ENERGIA (menu do ⊞ do dock) ----------
+# A interface só manda o nome da ação (e já confirmou com o usuário); o comando sai desta lista fixa.
+$POWER_ACTIONS = 'sleep', 'restart', 'shutdown', 'signout'
+
+# Comando de cada ação: @{ File; Args } para um programa, 'suspend' para suspender (API do Windows); outra coisa = $null
+# restart e shutdown sem /f: os apps com documento aberto ainda podem avisar. shutdown completo (sem /hybrid)
+function Get-PowerCommand([string]$action) {
+    switch -CaseSensitive ($action) {
+        'sleep'    { 'suspend' }
+        'restart'  { @{ File = 'shutdown.exe'; Args = '/r /t 0' } }
+        'shutdown' { @{ File = 'shutdown.exe'; Args = '/s /t 0' } }
+        'signout'  { @{ File = 'shutdown.exe'; Args = '/l' } }
+        default    { $null }
+    }
+}
+
+# Executores (os testes trocam por gravadores; nada de desligar de verdade fora do notch real)
+# ProcessStartInfo sem janela: Start-Process -WindowStyle Hidden pode abrir o Windows Terminal
+$script:POWER_RUNNER = {
+    param($file, $arguments)
+    $psi = New-Object System.Diagnostics.ProcessStartInfo $file, $arguments
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    [void][System.Diagnostics.Process]::Start($psi)
+}
+# Suspender pela API (nunca rundll32 powrprof.dll,SetSuspendState: hiberna quando a hibernação está ligada)
+$script:SLEEP_RUNNER = {
+    Add-Type -AssemblyName System.Windows.Forms
+    [void][System.Windows.Forms.Application]::SetSuspendState([System.Windows.Forms.PowerState]::Suspend, $false, $false)
+}
+
+function Invoke-PowerAction([string]$action) {
+    $cmd = Get-PowerCommand $action
+    if ($null -eq $cmd) { return $false }
+    Write-NotchLog "Energia: $action (menu)"
+    try {
+        if ($cmd -is [string]) { & $script:SLEEP_RUNNER } else { & $script:POWER_RUNNER $cmd.File $cmd.Args }
+        $true
+    } catch { Write-NotchLog "Energia $action : $_"; $false }
 }
 if ($HAS_AVELL) { $LAUNCH.avell = 'shell:AppsFolder\ControlCenter3_h329z55cwnj8g!App' }
 
@@ -268,8 +311,14 @@ function Invoke-DeviceAction($msg) {
         }
         'launch' {
             if ($msg.target -eq 'lock') { Start-Process rundll32.exe 'user32.dll,LockWorkStation'; return }
+            if ($POWER_ACTIONS -contains [string]$msg.target) { [void](Invoke-PowerAction ([string]$msg.target)); return }
             $target = $LAUNCH[[string]$msg.target]
-            if ($target) { try { Start-Process $target } catch { Write-NotchLog "Abrir $($msg.target): $_" } }
+            if ($target) {
+                try { Start-Process $target } catch {
+                    Write-NotchLog "Abrir $($msg.target): $_"
+                    if ($msg.target -eq 'terminal') { try { Start-Process powershell.exe } catch { Write-NotchLog "Abrir powershell: $_" } }
+                }
+            }
         }
     }
 }

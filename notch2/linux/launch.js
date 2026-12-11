@@ -19,6 +19,10 @@ function launchTable(wm) {
   const lock = wm === 'i3'
     ? [{ cmd: 'i3lock', args: ['-c', '000000'] }, { cmd: 'loginctl', args: ['lock-session'] }]
     : [{ cmd: 'cinnamon-screensaver-command', args: ['--lock'] }, { cmd: 'loginctl', args: ['lock-session'] }]
+  // Sair da sessão: o i3 sai pelo i3-msg; nos outros, o cinnamon-session-quit
+  const signout = wm === 'i3'
+    ? [{ cmd: 'i3-msg', args: ['exit'] }]
+    : [{ cmd: 'cinnamon-session-quit', args: ['--logout', '--no-prompt'] }, { cmd: 'gnome-session-quit', args: ['--logout', '--no-prompt'] }]
   return {
     settings: [
       { cmd: 'cinnamon-settings', args: [] },
@@ -36,6 +40,16 @@ function launchTable(wm) {
       { cmd: 'xfce4-screenshooter', args: [] },
     ],
     lock,
+    // Energia (menu do ⊞): a interface já confirmou; aqui só o comando
+    sleep: [{ cmd: 'systemctl', args: ['suspend'] }],
+    restart: [{ cmd: 'systemctl', args: ['reboot'] }],
+    shutdown: [{ cmd: 'systemctl', args: ['poweroff'] }],
+    signout,
+    terminal: [
+      { cmd: 'i3-sensible-terminal', args: [] },
+      { cmd: 'x-terminal-emulator', args: [] },
+      { cmd: 'gnome-terminal', args: [] },
+    ],
     wifi: [
       { cmd: 'nm-connection-editor', args: [] },
       { cmd: 'cinnamon-settings', args: ['network'] },

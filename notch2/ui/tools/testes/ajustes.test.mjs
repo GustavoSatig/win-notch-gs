@@ -128,6 +128,6 @@ test('página Dock: sem a capacidade dock a página some e a busca não leva a e
 
 test('página Dock: as chaves salvas continuam as mesmas (nada renomeado nas configurações)', () => {
   const settings = normalizeSettings({})
-  assert.deepEqual(Object.keys(settings), ['size', 'layout', 'variant', 'openPanel', 'closed', 'sound', 'focusMinutes', 'hideTaskbar', 'desktopClick', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'neko', 'dock', 'winKey', 'modules', 'style'])
+  assert.deepEqual(Object.keys(settings), ['size', 'layout', 'variant', 'openPanel', 'closed', 'sound', 'keyOsd', 'focusMinutes', 'hideTaskbar', 'desktopClick', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'neko', 'dock', 'winKey', 'modules', 'style'])
   assert.deepEqual(Object.keys(settings.dock), ['openApps', 'reserve', 'reserveNeko', 'status', 'date', 'thumbnails', 'notifications', 'openFirst', 'tray', 'trayMenu', 'edge'])
 })

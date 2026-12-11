@@ -29,6 +29,7 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false }) {
       startup: false,
       background: false,
       winKey: false,
+      keyOsd: false,
       tray: false,
       trayMenu: false, // menu do app e "Fechar" na bandeja (espião da bandeja do Windows): só no Windows; chave ausente valeria "sim"
       docker: false,

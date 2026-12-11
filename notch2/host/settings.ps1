@@ -54,6 +54,7 @@ function Get-NotchSettings {
         estilo   = ConvertTo-StyleSettings (Get-ExtraProp $cfg 'estilo') $neko   # fundo, borda e brilho do notch e do dock
         abrirPainel = ConvertTo-OpenPanel $cfg.abrirPainel # 'passar' (ao parar o mouse) ou 'clicar'
         dock     = $dock
+        avisoTeclas = $(if ($null -eq $cfg.avisoTeclas) { $true } else { [bool]$cfg.avisoTeclas })   # aviso do notch nas teclas de volume e mudo (osd-keys.ps1)
         teclaWin = ConvertTo-WinKeySettings $cfg.teclaWin  # tecla Win: ligada (padrão: não) e quais atalhos
         modulos  = ConvertTo-ModuleSettings $cfg.modulos   # partes do notch ligadas
     }
@@ -93,6 +94,7 @@ function Send-NotchSettings {
         style        = ConvertTo-UiStyle $s.estilo
         openPanel    = ConvertTo-UiOpenPanel $s.abrirPainel
         dock         = ConvertTo-UiDock $s.dock
+        keyOsd       = [bool]$s.avisoTeclas
         winKey       = ConvertTo-UiWinKey $s.teclaWin
         modules      = ConvertTo-UiModules $s.modulos
     }
@@ -117,6 +119,7 @@ function Use-NotchSettings {
     Sync-TaskbarHidden   # barra do Windows conforme a escolha do modo atual (trocar de modo aplica a do modo novo)
     if ($script:uiReady) { Sync-DockReserve }   # reserva só no Dock · Completo (dock.ps1); ao abrir, quem aplica é o Start-DockWatch do ready
     Sync-WinKey     # liga/desliga a captura da tecla Win conforme os Ajustes (winkey.ps1)
+    Sync-KeyOsd     # liga/desliga o aviso das teclas de volume (osd-keys.ps1)
     Sync-Watchdog   # vigia que reabre o notch se cair com a barra escondida (maintenance.ps1)
     Sync-NotchModules   # liga e desliga os módulos que mudaram (modules.ps1)
     Update-NotificationBadges   # "Notificações no selo" ligou ou desligou (notifications.ps1; sem o vigia ligado não faz nada)
@@ -146,6 +149,7 @@ function Save-NotchSettings($msg) {
         estilo   = ConvertFrom-UiStyle $msg $script:notchSettings.estilo   # sem style na mensagem: mantém o salvo
         abrirPainel = ConvertFrom-UiOpenPanel $msg
         dock     = ConvertFrom-UiDock $msg
+        avisoTeclas = $(if ($null -eq $msg.keyOsd) { $true } else { [bool]$msg.keyOsd })
         teclaWin = ConvertFrom-UiWinKey $msg
         modulos  = ConvertFrom-UiModules $msg
     }

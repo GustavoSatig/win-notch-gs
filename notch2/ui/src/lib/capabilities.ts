@@ -19,6 +19,7 @@ export type Capability =
   | 'wifiJoin'
   | 'perMonitorDpi'
   | 'winKey'
+  | 'keyOsd'
   | 'tray'
   | 'trayMenu'
   | 'transparency'

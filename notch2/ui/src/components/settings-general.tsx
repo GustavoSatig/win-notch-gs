@@ -1,4 +1,5 @@
-import { Bell, CalendarClock, Maximize2, MousePointer2, TimerReset } from 'lucide-react'
+import { Bell, CalendarClock, Maximize2, MousePointer2, TimerReset, Volume2 } from 'lucide-react'
+import { useCan } from '../hooks/use-capabilities'
 import { DescribedOption, Field, Segmented, type SettingsPageProps } from './settings-parts'
 import type { FocusMinutes, NotchSize, OpenPanelMode } from '../lib/settings'
 
@@ -18,6 +19,7 @@ const FOCUS: { id: `${FocusMinutes}`; label: string }[] = [
 
 // Ajustes › Geral: tamanho, como o painel abre, foco e o que liga/desliga no dia a dia (o jeito do notch fica em Modo)
 export function SettingsGeneral({ settings, onChange }: SettingsPageProps) {
+  const canKeyOsd = useCan('keyOsd') // aviso próprio das teclas de volume (só no Windows com o gancho carregado)
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1.2fr] gap-3">
       <section className="card flex min-w-0 flex-col justify-between py-2.5">
@@ -42,6 +44,16 @@ export function SettingsGeneral({ settings, onChange }: SettingsPageProps) {
           on={settings.sound}
           onToggle={() => onChange({ ...settings, sound: !settings.sound })}
         />
+        {canKeyOsd && (
+          <DescribedOption
+            icon={<Volume2 size={15} />}
+            label="Aviso nas teclas de volume"
+            detail="Volume e mudo mostram a barra do notch no lugar do aviso do Windows (voltam ao Windows no Modo Jogo, em tela cheia e com anti-cheat aberto)."
+            settingId="general.keyOsd"
+            on={settings.keyOsd}
+            onToggle={() => onChange({ ...settings, keyOsd: !settings.keyOsd })}
+          />
+        )}
         <DescribedOption
           icon={<CalendarClock size={15} />}
           label="Avisar reuniões"

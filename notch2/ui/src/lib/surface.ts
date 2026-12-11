@@ -5,7 +5,7 @@ import type { Layout, LayoutVariants } from './settings'
 /** Base: Neko pendurado ou sentado | faixa (notch fechado) | dock */
 export type RestKind = 'neko' | 'strip' | 'dock'
 /** Cartão: aviso, menu ou painel (no Modo Notch é a própria caixa do notch; no Modo Dock fica em cima do dock) */
-export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'battery' | 'usage' | 'summary' | 'printer' | 'menu' | 'appMenu' | 'trayMenu' | 'appPeek' | 'panel'
+export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'volume' | 'battery' | 'usage' | 'summary' | 'printer' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'appPeek' | 'panel'
 /** Aviso de baixa prioridade que no Modo Dock vira um trecho ao lado do Neko (o dock continua na tela) */
 export type DockNoticeKind = 'done' | 'sent' | 'battery' | 'usage' | 'summary' | 'printer'
 
@@ -27,6 +27,8 @@ export interface SurfaceInput {
   menu: boolean
   appMenu: boolean
   trayMenu: boolean
+  /** menu de energia e atalhos do ⊞ do dock (botão direito) */
+  powerMenu: boolean
   /** Modo Dock: mouse parado num app com janelas (prévia das janelas; o cartão de menor prioridade) */
   appPeek: boolean
   request: 'none' | 'permission' | 'question'
@@ -35,6 +37,8 @@ export interface SurfaceInput {
   meeting: boolean
   sent: boolean
   focusDone: boolean
+  /** teclas de volume ou mudo apertadas agora (barra do notch por ~1,5 s) */
+  keyOsd: boolean
   battery: boolean
   usage: boolean
   summary: boolean
@@ -54,19 +58,21 @@ export interface Surface {
 export const SELF_CARDS: readonly CardKind[] = ['permission', 'question', 'done', 'meeting', 'focus']
 
 // Cartão: menus (só sem pedido do Claude) > painel > pergunta/permissão (fora do Modo Jogo) > terminou > reunião > fila mandada >
-// foco acabou > prévia das janelas de um app (só no Modo Dock) > bateria, uso, resumo e impressora (no Modo Dock esses quatro viram trecho ao lado do Neko; "terminou" sem próximo também)
+// foco acabou > teclas de volume > prévia das janelas de um app (só no Modo Dock) > bateria, uso, resumo e impressora (no Modo Dock esses quatro viram trecho ao lado do Neko; "terminou" sem próximo também)
 function resolveCard(i: SurfaceInput): CardKind | null {
   const dock = i.layout === 'dock'
   const asking = i.request !== 'none'
   if (i.menu && !asking) return 'menu'
   if (i.appMenu && !asking) return 'appMenu'
   if (i.trayMenu && !asking) return 'trayMenu'
+  if (i.powerMenu && !asking) return 'powerMenu'
   if (i.open) return 'panel'
   if (!i.game && asking) return i.request === 'question' ? 'question' : 'permission'
   if (!i.game && i.done !== 'none' && !(dock && i.done === 'plain')) return 'done'
   if (i.meeting) return 'meeting'
   if (!i.game && i.sent && !dock) return 'sent'
   if (i.focusDone) return 'focus'
+  if (i.keyOsd) return 'volume'
   if (dock) return i.appPeek ? 'appPeek' : null
   if (i.battery) return 'battery'
   if (i.usage) return 'usage'

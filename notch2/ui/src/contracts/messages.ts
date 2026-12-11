@@ -87,6 +87,8 @@ export type HostMessage =
   | { type: 'shellOpen'; part: ShellPart }
   /** Win+1…9 (Modo Dock, opção ligada): faz o mesmo que o clique na vaga `index` (1…9) do dock, na ordem que aparece. Pede shellAck com part 'slot' */
   | { type: 'shellOpen'; part: 'slot'; index: number }
+  /** teclas de volume e mudo (capacidade keyOsd): o host engoliu a tecla, mudou o volume e conta o resultado; a interface mostra a barra por ~1,5 s */
+  | { type: 'keyOsd'; kind: 'volume' | 'mute'; value: number; muted: boolean }
   | { type: 'winKeyState'; state: WinKeyState; reason: WinKeyReason | null }
   | { type: 'tray'; items: TrayItem[]; full?: boolean }
   /** como anda o "Fechar" de um item da bandeja (resposta ao trayClose e ao trayKill) */

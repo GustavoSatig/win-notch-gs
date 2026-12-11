@@ -47,6 +47,8 @@ interface DockBarProps {
   onAppMenu: (key: string, x: number) => void
   /** o mouse entrou (chave e centro do ícone, px da janela) ou saiu (null) de um app: a prévia das janelas */
   onAppHover: (key: string | null, x: number) => void
+  /** botão direito no ⊞: abre o menu de energia e atalhos, centrado neste ponto (px da janela) */
+  onPowerMenu: (x: number) => void
   /** "^": abre o menu da Bandeja, centrado neste ponto (px da janela) */
   onTrayMenu: (x: number) => void
   /** o menu do "^" está aberto (o botão fica destacado) */
@@ -68,7 +70,7 @@ const pressKey = (key: TaskbarKey) => send({ type: 'taskbarKey', key })
 export type DockPart = PanelTarget
 
 // Dock dentro do notch fechado: Neko (abre o painel), Iniciar, apps fixados e abertos, chips, status, hora e data
-export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onAppMenu, onAppHover, onTrayMenu, trayOpen, trayIcons, trayActions, unread, onDesktop }: DockBarProps) {
+export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onAppMenu, onAppHover, onTrayMenu, onPowerMenu, trayOpen, trayIcons, trayActions, unread, onDesktop }: DockBarProps) {
   const { apps, foreground, status, badges, actions } = dock
   const icons = useAppIcons()
   const appsOn = useModule('apps') // sem o módulo Apps o ⊞ abre o Iniciar do Windows
@@ -233,19 +235,16 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
           </div>
           <DockButton
             label={appsOn ? 'Apps: buscar e fixados' : 'Iniciar do Windows'}
-            hint={canTaskbar ? `${appsOn ? 'Apps: buscar e fixados' : 'Iniciar do Windows'} (botão direito: menu do Windows)` : undefined}
+            hint={`${appsOn ? 'Apps: buscar e fixados' : 'Iniciar do Windows'} (botão direito: energia e atalhos)`}
             onClick={() => (appsOn ? onOpenPart('apps', { keyboard: true }) : pressKey('start'))}
-            onContextMenu={
-              canTaskbar
-                ? (event) => {
-                    // Win+X: o menu de energia do Windows abre por cima; os cartões do notch fecham antes
-                    event.preventDefault()
-                    event.stopPropagation()
-                    onDesktop?.()
-                    pressKey('powerMenu')
-                  }
-                : undefined
-            }
+            onContextMenu={(event) => {
+              // Menu de energia e atalhos do próprio notch (no lugar do Win+X); o que estava aberto fecha antes
+              event.preventDefault()
+              event.stopPropagation()
+              const r = event.currentTarget.getBoundingClientRect()
+              onDesktop?.()
+              onPowerMenu(r.x + r.width / 2)
+            }}
           >
             <Grid2x2 size={15} />
           </DockButton>

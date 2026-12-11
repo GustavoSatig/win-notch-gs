@@ -9,8 +9,8 @@ const { resolveSurface } = await import('../../src/lib/surface.ts')
 const NONE = {
   layout: 'notch', variant: { notch: 'strip', dock: 'full' }, floating: false, dragging: false,
   game: false, focusRunning: false, claudeActive: false, dockPeek: false, attention: false,
-  open: false, menu: false, appMenu: false, trayMenu: false, appPeek: false, request: 'none', done: 'none',
-  meeting: false, sent: false, focusDone: false, battery: false, usage: false, summary: false, printer: false,
+  open: false, menu: false, appMenu: false, trayMenu: false, powerMenu: false, appPeek: false, request: 'none', done: 'none',
+  meeting: false, sent: false, focusDone: false, keyOsd: false, battery: false, usage: false, summary: false, printer: false,
 }
 const s = (o) => resolveSurface({ ...NONE, ...o })
 const dockNeko = { layout: 'dock', variant: { notch: 'strip', dock: 'neko' } }
@@ -31,6 +31,8 @@ test('pedido do Claude passa na frente dos menus e do painel', () => {
   assert.equal(s({ menu: true }).card, 'menu')
   assert.equal(s({ appMenu: true, open: true }).card, 'appMenu')
   assert.equal(s({ trayMenu: true, open: true }).card, 'trayMenu')
+  assert.equal(s({ powerMenu: true, open: true }).card, 'powerMenu')
+  assert.equal(s({ powerMenu: true, request: 'question' }).card, 'question')
 })
 
 test('painel aberto passa na frente de pergunta e permissão', () => {
@@ -124,7 +126,7 @@ test('prévia das janelas (appPeek): só no Modo Dock e de menor prioridade entr
   assert.equal(s({ appPeek: true }).card, null)
   assert.equal(s({ layout: 'notch', appPeek: true, battery: true }).card, 'battery')
   // menus, painel, pedido, terminou, reunião, fila mandada (não existe no dock) e foco passam na frente
-  for (const over of [{ appMenu: true }, { menu: true }, { trayMenu: true }, { open: true }, { request: 'question' }, { request: 'permission' }, { done: 'next' }, { meeting: true }, { focusDone: true }]) {
+  for (const over of [{ appMenu: true }, { menu: true }, { trayMenu: true }, { powerMenu: true }, { open: true }, { request: 'question' }, { request: 'permission' }, { done: 'next' }, { meeting: true }, { focusDone: true }]) {
     assert.notEqual(s({ layout: 'dock', appPeek: true, ...over }).card, 'appPeek', JSON.stringify(over))
   }
   assert.equal(s({ layout: 'dock', appPeek: true, appMenu: true }).card, 'appMenu')

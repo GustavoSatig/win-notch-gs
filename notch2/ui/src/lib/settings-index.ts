@@ -28,6 +28,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'general.openPanel': { page: 'general', label: 'Abrir o painel', keywords: 'passar mouse clicar clique hover click aba navegador' },
   'general.focus': { page: 'general', label: 'Foco', keywords: 'pomodoro timer 25 50 minutos concentracao' },
   'general.sound': { page: 'general', label: 'Som do Claude', keywords: 'audio aviso terminou pedido barulho mudo' },
+  'general.keyOsd': { page: 'general', label: 'Aviso nas teclas de volume', keywords: 'volume mudo osd barra som tecla fn mute indicador', caps: ['keyOsd'] },
   'general.meetings': { page: 'general', label: 'Avisar reuniões', keywords: 'agenda call evento calendario entrar' },
 
   'mode.layout': { page: 'mode', label: 'Modo: notch ou dock', keywords: 'barra dock taskbar dinamico fixo exibicao neko pendurado sentado faixa completo base topo modo notch' },

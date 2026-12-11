@@ -233,3 +233,25 @@ test('atalhos: lista fixa, primeiro programa que existe; i3 bloqueia pelo i3lock
   assert.equal(l('taskmgr'), false)
   assert.ok(log.lines[0].includes('taskmgr'))
 })
+
+test('atalhos de energia e terminal: comando certo, sem executar nada (spawn gravador)', () => {
+  const exists = (names) => (p) => names.some((n) => p === path.join('/usr/bin', n))
+  const i3 = launch.launchTable('i3')
+  const cin = launch.launchTable('cinnamon')
+  const at = (t, table, names) => launch.resolveLaunch(t, table, '/usr/bin', exists(names))
+  assert.deepEqual(at('sleep', i3, ['systemctl']), { cmd: path.join('/usr/bin', 'systemctl'), args: ['suspend'] })
+  assert.deepEqual(at('restart', i3, ['systemctl']), { cmd: path.join('/usr/bin', 'systemctl'), args: ['reboot'] })
+  assert.deepEqual(at('shutdown', cin, ['systemctl']), { cmd: path.join('/usr/bin', 'systemctl'), args: ['poweroff'] })
+  assert.deepEqual(at('signout', i3, ['i3-msg', 'cinnamon-session-quit']), { cmd: path.join('/usr/bin', 'i3-msg'), args: ['exit'] })
+  assert.deepEqual(at('signout', cin, ['i3-msg', 'cinnamon-session-quit']), { cmd: path.join('/usr/bin', 'cinnamon-session-quit'), args: ['--logout', '--no-prompt'] })
+  assert.deepEqual(at('terminal', i3, ['x-terminal-emulator', 'gnome-terminal']), { cmd: path.join('/usr/bin', 'x-terminal-emulator'), args: [] })
+  assert.equal(at('devmgmt', i3, ['systemctl']), null) // Gerenciador de Dispositivos não existe no Linux
+  // pelo lançador: o gravador recebe o comando e nada roda
+  const calls = []
+  const spawnImpl = (cmd, args) => { calls.push([cmd, args]); return { on() {}, unref() {} } }
+  const l = launch.createLauncher({ wm: 'cinnamon', log: fakeLog(), pathVar: '/usr/bin', exists: exists(['systemctl']), spawnImpl })
+  assert.equal(l('restart'), true)
+  assert.deepEqual(calls, [[path.join('/usr/bin', 'systemctl'), ['reboot']]])
+  assert.equal(l('devmgmt'), false)
+  assert.equal(calls.length, 1)
+})

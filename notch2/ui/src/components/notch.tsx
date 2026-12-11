@@ -362,7 +362,8 @@ export function Notch() {
     summary: Boolean(summary),
   }
   // O host só observa as janelas com o dock à mostra (no Dock · Neko, só com o mouse em cima, um aviso ou um cartão)
-  const dock = useDock(docked && resolveSurface(surfaceInput).dockVisible)
+  // ou, no Modo Notch, com o painel aberto na aba Apps (prévia das janelas dos fixados)
+  const dock = useDock(docked ? resolveSurface(surfaceInput).dockVisible : canDock && active.apps && open && tab === 'apps' && !settingsOpen && !noticesOpen)
   const dockThumbs = useDockThumbs()
   // Blocos com miniatura ao vivo na prévia: ajuste ligado, host com a capacidade e fora do Modo Jogo (nele, sempre a lista)
   const thumbsOn = docked && settings.dock.thumbnails && can(capabilities, 'dockThumbs') && !game
@@ -1070,7 +1071,7 @@ export function Notch() {
           ) : activeTab === 'queue' ? (
             <QueueTab items={queue} targets={queueTargetList} actions={queueActions} project={latest.project} origin={latest.origin} autoSend={settings.autoQueue} onTyping={setTyping} />
           ) : activeTab === 'apps' ? (
-            <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} />
+            <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} dockApps={dock.apps} onDockWindow={dock.actions.window} />
           ) : activeTab === 'agents' ? (
             <AgentsTab groups={agentGroups} sessions={sessions} now={now} onFocus={focusSession} />
           ) : activeTab === 'device' ? (

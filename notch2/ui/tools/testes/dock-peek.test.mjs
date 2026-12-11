@@ -4,7 +4,7 @@ import './ts.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { dockPeekItems, dockPeekLayout, dockPeekRows, dockPeekSize, DOCK_MENU_W, PEEK_MAX_ROWS, PEEK_MAX_TILES, PEEK_TILE_W } = await import('../../src/lib/dock.ts')
+const { dockPeekItems, dockPeekLayout, dockPeekRows, dockPeekSize, peekListFit, appsPeekPlace, DOCK_MENU_W, PEEK_CLOSE_GUARD_MS, PEEK_MAX_ROWS, PEEK_MAX_TILES, PEEK_TILE_W } = await import('../../src/lib/dock.ts')
 
 // Janela do host: 900 x 420 DIPs; em px de CSS, P 1058 x 494, M 900 x 420, G 782 x 365 (zoom 1,15)
 const VIEWS = { P: { w: 1058, h: 494 }, M: { w: 900, h: 420 }, G: { w: 782, h: 365 } }
@@ -90,4 +90,43 @@ test('dockPeekItems mantém a ordem do host e as marcas', () => {
     { kind: 'window', id: 'c', title: '', minimized: false, flashing: false },
   ])
   assert.deepEqual(dockPeekItems(app(0)), [])
+})
+test('peekListFit: aba Apps (246 px) cabe 6 linhas; 7 ou mais ganham "e mais" (238 px); piso de 3; nunca passa da altura', () => {
+  assert.deepEqual(peekListFit(1, 246), { rows: 1, h: 16 + 30 + 4 + 28 })
+  assert.deepEqual(peekListFit(6, 246), { rows: 6, h: 16 + 30 + 4 + 6 * 28 })
+  assert.deepEqual(peekListFit(9, 246), { rows: 6, h: 238 })
+  assert.deepEqual(peekListFit(40, 246), { rows: 6, h: 238 })
+  // altura menor (dica de teclado na tela) tira linhas, com piso de 3
+  const low = peekListFit(9, 200)
+  assert.ok(low.rows >= 3 && low.rows < 6 && low.h <= 200)
+  assert.equal(peekListFit(9, 100).rows, 3)
+  for (let n = 0; n <= 12; n++) for (const maxH of [150, 200, 246, 300]) {
+    const fit = peekListFit(n, maxH)
+    assert.ok(fit.rows <= Math.min(n, 6), `${n}/${maxH}`)
+    if (fit.rows > 3) assert.ok(fit.h <= maxH, `${n}/${maxH}: ${fit.h}`)
+  }
+})
+
+test('dockPeekRows é peekListFit com o teto do dock, em P, M e G', () => {
+  for (const [name, view] of Object.entries(VIEWS)) {
+    for (let n = 1; n <= 12; n++) assert.equal(dockPeekRows(n, view), peekListFit(n, maxH(view)).rows, `${name} ${n}`)
+  }
+})
+
+test('appsPeekPlace: ao lado da coluna, na altura do ícone, preso dentro da aba e nunca negativo', () => {
+  const root = { rootW: 728, rootH: 246 }
+  // normal: 12 px depois da coluna, 8 px acima do ícone
+  assert.deepEqual(appsPeekPlace({ ...root, tileTop: 60, colRight: 318, h: 134 }), { left: 330, top: 52 })
+  // ícone no topo: não sai por cima
+  assert.equal(appsPeekPlace({ ...root, tileTop: 2, colRight: 318, h: 134 }).top, 0)
+  // ícone embaixo: o cartão sobe para caber
+  assert.equal(appsPeekPlace({ ...root, tileTop: 230, colRight: 318, h: 134 }).top, 246 - 134)
+  // aba estreita: não passa da lateral direita
+  assert.equal(appsPeekPlace({ rootW: 500, rootH: 246, tileTop: 60, colRight: 400, h: 134 }).left, 500 - DOCK_MENU_W)
+  // cartão maior que a aba ou aba menor que o cartão: nunca negativo
+  assert.deepEqual(appsPeekPlace({ rootW: 200, rootH: 100, tileTop: 50, colRight: 100, h: 238 }), { left: 0, top: 0 })
+})
+
+test('fechar pela prévia: a linha fica "fechando…" por 2,5 s', () => {
+  assert.equal(PEEK_CLOSE_GUARD_MS, 2500)
 })

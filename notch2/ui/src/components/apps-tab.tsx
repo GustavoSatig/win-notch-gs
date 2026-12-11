@@ -3,7 +3,9 @@ import { AppWindow, CornerDownLeft, Pin, PinOff, Search, X } from 'lucide-react'
 import { send } from '../lib/bridge'
 import { WindowsMenu } from './windows-menu'
 import { TrayGrid } from './tray-grid'
+import { DockPeek } from './dock-peek'
 import { searchApps, type StartApp } from '../lib/apps'
+import { DOCK_MENU_W, PEEK_LEAVE_MS, PEEK_OPEN_MS, PEEK_SWITCH_MS, appsPeekPlace, dockIndicator, peekListFit, type DockApp, type DockThumbSlot, type DockWindowAction } from '../lib/dock'
 import type { AppsState } from '../hooks/use-apps'
 import { useTray } from '../hooks/use-tray'
 import { useCan } from '../hooks/use-capabilities'
@@ -24,11 +26,30 @@ interface AppsTabProps {
   focusRequest?: number
   /** o pedido veio do teclado (tecla Win): foca a busca ao abrir e mostra a dica de teclas */
   keyboardHint?: boolean
+  /** apps do dock (o `useDock` do notch é o único dono do dockWatch): as janelas dos fixados vêm daqui */
+  dockApps: DockApp[]
+  /** trazer (focus) ou fechar (close) uma janela do dock */
+  onDockWindow: (id: string, action: DockWindowAction) => void
 }
 
-// Aba Apps: busca nos apps do Menu Iniciar (Enter abre), fixados e janelas abertas (clique traz para frente)
-export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onNote, focusRequest, keyboardHint }: AppsTabProps) {
+// Prévia sem miniatura: estáveis fora do componente para não refazer o efeito do DockPeek
+const NO_THUMBS: ReadonlySet<string> = new Set()
+const noThumbs = (slots: DockThumbSlot[]) => void slots
+
+/** Fixado sob o mouse e as medidas (px relativos à raiz da aba) feitas na hora em que o mouse entrou */
+interface PeekHover {
+  id: string
+  tileTop: number
+  colRight: number
+  rootW: number
+  rootH: number
+}
+
+// Aba Apps: busca nos apps do Menu Iniciar (Enter abre), fixados e janelas abertas (clique traz para frente).
+// Parar o mouse num fixado com janelas abre a prévia delas (a mesma do dock) ao lado da coluna
+export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onNote, focusRequest, keyboardHint, dockApps, onDockWindow }: AppsTabProps) {
   const { apps, pinned, windows, icons, actions } = state
+  const canDock = useCan('dock') // sem o dock não há janelas por app: sem prévia
   const canTaskbar = useCan('taskbar') // o menu Windows usa os atalhos da barra do Windows
   const canTray = useCan('tray') // sem a bandeja a aba Bandeja não existe
   const paneShown = canTray ? pane : 'windows'
@@ -44,6 +65,40 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
   // O host só lê a bandeja enquanto a lista está à mostra (aba Bandeja e sem busca)
   const tray = useTray(paneShown === 'tray' && !searching)
 
+  // Janelas de cada fixado (o mesmo apps.json do dock: DockApp.pinId = PinnedApp.id)
+  const dockByPin = useMemo(() => new Map(dockApps.filter((a) => a.pinned && a.pinId).map((a) => [a.pinId as string, a])), [dockApps])
+  const rootRef = useRef<HTMLDivElement>(null)
+  const columnRef = useRef<HTMLElement>(null)
+  // Prévia: fixado sob o mouse (hover) e se o cartão já abriu (peekOpen); as janelas são lidas na renderização, então o cartão
+  // aparece sozinho quando os dados chegam depois. Só lê a posição (ref) no evento, nunca na renderização
+  const [hover, setHover] = useState<PeekHover | null>(null)
+  const [peekOpen, setPeekOpen] = useState(false)
+  const peekTimer = useRef<number | undefined>(undefined)
+  const peekLater = (ms: number, fn: () => void) => {
+    window.clearTimeout(peekTimer.current)
+    peekTimer.current = window.setTimeout(fn, ms)
+  }
+  const closePeek = () => {
+    window.clearTimeout(peekTimer.current)
+    setHover(null)
+    setPeekOpen(false)
+  }
+  const peekEnter = (id: string, tile: HTMLElement) => {
+    const root = rootRef.current?.getBoundingClientRect()
+    const column = columnRef.current?.getBoundingClientRect()
+    if (!canDock || !root || !column) return
+    const t = tile.getBoundingClientRect()
+    const next: PeekHover = { id, tileTop: t.top - root.top, colRight: column.right - root.left, rootW: root.width, rootH: root.height }
+    if (peekOpen) peekLater(PEEK_SWITCH_MS, () => setHover(next)) // com o cartão aberto, troca de app quase na hora
+    else {
+      setHover(next)
+      peekLater(PEEK_OPEN_MS, () => setPeekOpen(true)) // mouse parado 450 ms
+    }
+  }
+  const peekLeave = () => peekLater(PEEK_LEAVE_MS, closePeek)
+  // O cartão e o temporizador não sobrevivem à aba
+  useEffect(() => () => window.clearTimeout(peekTimer.current), [])
+
   // Lê as janelas só com a aba aberta
   useEffect(() => {
     actions.watch(true)
@@ -52,8 +107,8 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
 
   // Ícones do que está na tela
   useEffect(() => {
-    actions.icons(searching ? results.map((r) => r.icon) : [...pinned.map((p) => p.icon), ...windows.map((w) => w.icon)])
-  }, [actions, searching, results, pinned, windows])
+    actions.icons(searching ? results.map((r) => r.icon) : [...pinned.map((p) => p.icon), ...windows.map((w) => w.icon), ...dockApps.filter((a) => a.pinId).map((a) => a.icon)])
+  }, [actions, searching, results, pinned, windows, dockApps])
 
   // Teclado do notch: liga ao focar a busca; desliga só se o foco não voltar logo (ativar a janela tira e devolve o foco)
   const keyboardOnFocus = () => {
@@ -105,8 +160,13 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
     onDone()
   }
 
+  // Cartão da prévia: só com o fixado sob o mouse tendo janelas; a altura cabe na aba (6 linhas no máximo)
+  const peekApp = !searching && peekOpen && hover ? dockByPin.get(hover.id) : undefined
+  const peekFit = peekApp && peekApp.windows.length && hover ? peekListFit(peekApp.windows.length, hover.rootH) : null
+  const peekPlace = peekFit && hover ? appsPeekPlace({ ...hover, h: peekFit.h }) : null
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2.5">
+    <div ref={rootRef} className="relative flex min-h-0 flex-1 flex-col gap-2.5">
       <div className="flex shrink-0 items-center gap-2">
         <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-full bg-white/[0.06] px-3 ring-white/20 transition focus-within:bg-white/[0.09] focus-within:ring-1">
           <Search size={14} className="shrink-0 text-white/45" />
@@ -116,6 +176,7 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
             onChange={(event) => {
               setQuery(event.target.value)
               setActive(0)
+              closePeek()
             }}
             onFocus={keyboardOnFocus}
             onBlur={keyboardOnBlur}
@@ -180,34 +241,49 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
         </section>
       ) : (
         <div className="grid min-h-0 flex-1 grid-cols-[1fr_1.25fr] gap-3">
-          <section className="card flex min-h-0 min-w-0 flex-col py-3">
+          <section ref={columnRef} className="card flex min-h-0 min-w-0 flex-col py-3">
             <p className="mb-1.5 px-1 text-[11.5px] font-semibold text-white/60">Fixados</p>
             {pinned.length === 0 ? (
               <p className="px-1 text-[11px] leading-snug text-white/35">Busque um app acima e clique no alfinete para fixar aqui.</p>
             ) : (
-              <div className="notch-scroll -mr-1.5 grid min-h-0 flex-1 auto-rows-min grid-cols-4 gap-1 overflow-y-auto pr-1.5">
-                {pinned.map((p) => (
-                  <div key={p.id} className="group relative">
-                    <button
-                      type="button"
-                      disabled={p.missing}
-                      onClick={() => launch(p)}
-                      title={p.missing ? `${p.name}: não está mais instalado` : `Abrir ${p.name}`}
-                      className="flex w-full flex-col items-center gap-1 rounded-xl px-0.5 py-1.5 transition enabled:hover:bg-white/[0.07] disabled:opacity-35"
-                    >
-                      <AppIcon src={icons.get(p.icon)} name={p.name} size={30} />
-                      <span className="w-full truncate text-center text-[10.5px] text-white/70">{p.name}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => actions.pin(p.id, false)}
-                      title="Desafixar"
-                      className="absolute top-0.5 right-0.5 hidden size-4 place-items-center rounded-full bg-black/70 text-white/70 group-hover:grid hover:text-white"
-                    >
-                      <X size={10} />
-                    </button>
-                  </div>
-                ))}
+              <div onScroll={closePeek} className="notch-scroll -mr-1.5 grid min-h-0 flex-1 auto-rows-min grid-cols-4 gap-1 overflow-y-auto pr-1.5">
+                {pinned.map((p) => {
+                  const open = dockByPin.get(p.id)
+                  const state = open ? dockIndicator(open, null) : 'none'
+                  return (
+                    <div key={p.id} onPointerEnter={(event) => peekEnter(p.id, event.currentTarget)} onPointerLeave={peekLeave} className="group relative">
+                      <button
+                        type="button"
+                        disabled={p.missing}
+                        onClick={() => launch(p)}
+                        // botão do meio = clique (o meio rola a grade: sem cancelar o mousedown ligaria a rolagem automática)
+                        onMouseDown={(event) => {
+                          if (event.button === 1) event.preventDefault()
+                        }}
+                        onAuxClick={(event) => {
+                          if (event.button !== 1 || p.missing) return
+                          event.preventDefault()
+                          launch(p)
+                        }}
+                        // com janelas, quem mostra o que há no app é a prévia (a dica nativa ficaria por cima dela)
+                        title={p.missing ? `${p.name}: não está mais instalado` : open?.windows.length && canDock ? undefined : `Abrir ${p.name}`}
+                        className="flex w-full flex-col items-center gap-1 rounded-xl px-0.5 py-1.5 transition enabled:hover:bg-white/[0.07] disabled:opacity-35"
+                      >
+                        <AppIcon src={icons.get(p.icon)} name={p.name} size={30} />
+                        <span className="w-full truncate text-center text-[10.5px] text-white/70">{p.name}</span>
+                      </button>
+                      {state !== 'none' && <span className={`pointer-events-none absolute bottom-[1px] left-1/2 h-[2px] w-2 -translate-x-1/2 rounded-full ${state === 'minimized' ? 'bg-white/20' : 'bg-white/50'}`} />}
+                      <button
+                        type="button"
+                        onClick={() => actions.pin(p.id, false)}
+                        title="Desafixar"
+                        className="absolute top-0.5 right-0.5 hidden size-4 place-items-center rounded-full bg-black/70 text-white/70 group-hover:grid hover:text-white"
+                      >
+                        <X size={10} />
+                      </button>
+                    </div>
+                  )
+                })}
               </div>
             )}
           </section>
@@ -253,6 +329,32 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
               </div>
             )}
           </section>
+        </div>
+      )}
+
+      {peekApp && peekFit && peekPlace && (
+        // sem classe notch-* de propósito: a conferência de corte do preview também olha o que está no cartão
+        <div
+          data-apps-peek
+          className="absolute z-20 overflow-hidden rounded-[18px] bg-[color:var(--bg-mid,#0d0d12)] shadow-[0_10px_30px_rgb(0_0_0/0.5)] ring-1 ring-white/10"
+          style={{ left: peekPlace.left, top: peekPlace.top, width: DOCK_MENU_W, height: peekFit.h }}
+        >
+          <DockPeek
+            app={peekApp}
+            icons={icons}
+            thumbs={false}
+            settled={false}
+            thumbsShown={NO_THUMBS}
+            onThumbs={noThumbs}
+            rows={peekFit.rows}
+            onFocus={(id) => {
+              onDockWindow(id, 'focus')
+              onDone()
+            }}
+            onClose={(id) => onDockWindow(id, 'close')}
+            onPointerEnter={() => window.clearTimeout(peekTimer.current)}
+            onPointerLeave={peekLeave}
+          />
         </div>
       )}
     </div>

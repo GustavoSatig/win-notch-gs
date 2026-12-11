@@ -130,6 +130,8 @@ export const PEEK_ROW_H = 28
 export const PEEK_TILE_W = 168
 export const PEEK_THUMB_H = 105
 export const PEEK_MAX_TILES = 4
+/** Depois de pedir para fechar uma janela pela prévia, a linha fica "fechando…" até a janela sair da lista ou por no máximo isto (o app pode ter perguntado "Salvar?") */
+export const PEEK_CLOSE_GUARD_MS = 2500
 const PEEK_PAD = 16 // p-2 em volta
 const PEEK_HEAD_H = 30
 const PEEK_GAP = 4
@@ -161,11 +163,16 @@ export function dockPeekLayout(app: DockApp, thumbs: boolean): 'list' | 'tiles' 
 const peekMaxH = (view: { h: number }) => view.h - DOCK_BASE_GAP - DOCK_H - DOCK_CARD_GAP - 30
 const listHeight = (rows: number, count: number) => PEEK_PAD + PEEK_HEAD_H + PEEK_GAP + rows * PEEK_ROW_H + (count > rows ? PEEK_GAP + PEEK_MORE_H : 0)
 
+/** Lista da prévia dentro de uma altura máxima: até 6 linhas, menos se não couber (piso de 3); h = altura do cartão */
+export function peekListFit(count: number, maxH: number): { rows: number; h: number } {
+  let rows = Math.min(count, PEEK_MAX_ROWS)
+  while (rows > PEEK_MIN_ROWS && listHeight(rows, count) > maxH) rows--
+  return { rows, h: listHeight(rows, count) }
+}
+
 /** Quantas linhas a lista mostra: até 6, menos se a altura não couber na janela (piso de 3) */
 export function dockPeekRows(count: number, view: { h: number }): number {
-  let rows = Math.min(count, PEEK_MAX_ROWS)
-  while (rows > PEEK_MIN_ROWS && listHeight(rows, count) > peekMaxH(view)) rows--
-  return rows
+  return peekListFit(count, peekMaxH(view)).rows
 }
 
 /** Tamanho do cartão da prévia em px de CSS */
@@ -184,4 +191,10 @@ export interface DockThumbSlot {
   y: number
   w: number
   h: number
+}
+
+/** Prévia na aba Apps: ao lado da coluna dos fixados (vão de 12 px), na altura do ícone (8 px acima), sem passar da aba. Medidas em px relativos à raiz da aba */
+export function appsPeekPlace(p: { tileTop: number; colRight: number; rootW: number; rootH: number; h: number }): { left: number; top: number } {
+  const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(v, max))
+  return { left: clamp(p.colRight + 12, 0, Math.max(0, p.rootW - DOCK_MENU_W)), top: clamp(p.tileTop - 8, 0, Math.max(0, p.rootH - p.h)) }
 }

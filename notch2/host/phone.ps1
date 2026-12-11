@@ -1,0 +1,246 @@
+﻿# ---------- CELULAR (ponte + pareamento por QR) ----------
+# Liga a ponte do celular: notch2\phone\server.js rodando no node.exe (Find-NodeExe), só em 127.0.0.1:47630.
+# O celular chega pelo "tailscale serve" (HTTPS só na tailnet); o host não abre porta nem mexe em firewall.
+# Host <-> ponte só por arquivos em <dados>\celular\: pedidos\<id>.json (host -> ponte), estado.json (ponte -> host).
+# Pareamento: o host gera o código (128 bits, 5 min, uso único) e entrega à ponte só o SHA-256 dele; o código fica só na memória do host
+# (e no QR da tela de Ajustes). Token e código nunca vão para log nem para arquivo.
+# Config: celular.ligado do config.json (padrão: desligado). Sem node ou sem ui\dist\phone a capacidade phone é falsa.
+# Mensagens: phoneWatch | phonePair | phoneForget (U->H); phone (H->U). Contrato: CONTRATOS.md §2.11 e §9
+# Usa: $DATA, $ROOT, $win, Send-ToUi, Write-NotchLog (notch2.ps1), Find-NodeExe (usage.ps1), $script:notchSettings (settings.ps1), Notch2.FolderWatch (watchers.cs)
+
+$PHONE_PORT      = 47630
+$PHONE_DIR       = Join-Path $DATA 'celular'
+$PHONE_REQUESTS  = Join-Path $PHONE_DIR 'pedidos'
+$PHONE_STATE     = Join-Path $PHONE_DIR 'estado.json'
+$PHONE_STOP      = Join-Path $PHONE_DIR 'parar.pedido'
+$PHONE_SERVER    = Join-Path $ROOT 'phone\server.js'
+$PHONE_INDEX     = Join-Path $ROOT 'ui\dist\phone\index.html'
+$PHONE_PAIR_MS   = 5 * 60 * 1000   # validade do código
+$PHONE_STALE_S   = 25              # estado.json mais velho que isso = a ponte não está respondendo
+$PHONE_RETRY_S   = 30              # depois de a ponte cair, espera isso para abrir de novo
+$PHONE_MAX_FAILS = 3               # quedas seguidas antes de desistir (reason "error")
+
+$script:phoneProc      = $null     # processo do node
+$script:phoneWatch     = $false    # tela Ajustes › Celular à mostra (só então o QR existe)
+$script:phonePair      = $null     # pareamento aberto: @{ code; expiresAt (ms); devices (quantos havia) }; o código nunca sai daqui
+$script:phoneFails     = 0
+$script:phoneLastStart = [DateTime]::MinValue
+$script:phoneExitCode  = $null
+$script:phoneLastJson  = ''
+$script:phoneFolderWatch = $null
+
+# Node achado e interface do celular buildada (capacidade phone)
+function Test-PhoneAvailable {
+    [bool](Find-NodeExe) -and [IO.File]::Exists($PHONE_INDEX) -and [IO.File]::Exists($PHONE_SERVER)
+}
+
+# celular.ligado do config (sem a chave = desligado)
+function Test-PhoneEnabled {
+    $s = $script:notchSettings
+    [bool]($s -and $s.celular -and [bool]$s.celular.ligado) -and (Test-Capability 'phone')
+}
+
+function Get-PhoneNow { [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+
+function ConvertTo-PhoneBase64Url([byte[]]$bytes) { [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_') }
+
+# SHA-256 em hex minúsculo (o mesmo que a ponte calcula em auth.js)
+function Get-PhoneHash([string]$text) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $bytes = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text)) } finally { $sha.Dispose() }
+    (($bytes | ForEach-Object { $_.ToString('x2') }) -join '')
+}
+
+# Código de pareamento: 128 bits aleatórios
+function New-PhoneCode {
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $bytes = New-Object byte[] 16; $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    ConvertTo-PhoneBase64Url $bytes
+}
+
+# Grava um pedido para a ponte (.tmp e rename: a ponte nunca lê pela metade)
+function Send-PhoneRequest($request) {
+    try {
+        $null = New-Item -ItemType Directory -Force -Path $PHONE_REQUESTS
+        $id = [guid]::NewGuid().ToString('N').Substring(0, 16)
+        $tmp = Join-Path $PHONE_REQUESTS "$id.tmp"
+        [IO.File]::WriteAllText($tmp, ($request | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false))
+        [IO.File]::Move($tmp, (Join-Path $PHONE_REQUESTS "$id.json"))
+    } catch { Write-NotchLog "Celular (pedido): $($_.Exception.GetType().Name)" }
+}
+
+# estado.json da ponte (objeto) ou $null se não existe, está velho ou ilegível
+function Read-PhoneState {
+    try {
+        if (-not [IO.File]::Exists($PHONE_STATE)) { return $null }
+        $state = [IO.File]::ReadAllText($PHONE_STATE) | ConvertFrom-Json
+        if (-not $state -or $state.v -ne 1) { return $null }
+        $age = ([DateTime]::UtcNow - [DateTime]::Parse([string]$state.updatedAt, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)).TotalSeconds
+        if ($age -gt $PHONE_STALE_S) { return $null }
+        $state
+    } catch { $null }
+}
+
+# A ponte está rodando?
+function Test-PhoneRunning { [bool]($script:phoneProc -and -not $script:phoneProc.HasExited) }
+
+function Start-PhoneBridge {
+    if (Test-PhoneRunning) { return }
+    $node = Find-NodeExe
+    if (-not $node -or -not [IO.File]::Exists($PHONE_SERVER)) { return }
+    try {
+        $null = New-Item -ItemType Directory -Force -Path $PHONE_REQUESTS
+        Remove-Item $PHONE_STOP, $PHONE_STATE -ErrorAction SilentlyContinue
+        $psi = New-Object Diagnostics.ProcessStartInfo
+        $psi.FileName = $node
+        $psi.Arguments = "`"$PHONE_SERVER`" --parent $PID"
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.WindowStyle = 'Hidden'
+        $psi.EnvironmentVariables['NOTCH_DATA_DIR'] = $DATA   # a ponte usa a mesma pasta de dados do host
+        $script:phoneExitCode = $null
+        $script:phoneLastStart = [DateTime]::UtcNow
+        $script:phoneProc = [Diagnostics.Process]::Start($psi)
+        Write-NotchLog 'Celular: ponte iniciada'
+    } catch { Write-NotchLog "Celular (iniciar): $($_.Exception.GetType().Name)"; $script:phoneProc = $null; $script:phoneFails++ }
+}
+
+# Pede para a ponte sair (parar.pedido) e, se ela não sair em 1,5 s, encerra o processo
+function Stop-PhoneBridge {
+    $proc = $script:phoneProc
+    $script:phoneProc = $null
+    if (-not $proc) { return }
+    try {
+        if (-not $proc.HasExited) {
+            [IO.File]::WriteAllText($PHONE_STOP, '')
+            if (-not $proc.WaitForExit(1500)) { $proc.Kill() }
+        }
+        Write-NotchLog 'Celular: ponte encerrada'
+    } catch { Write-NotchLog "Celular (parar): $($_.Exception.GetType().Name)" }
+    try { $proc.Dispose() } catch {}
+    Remove-Item $PHONE_STOP, $PHONE_STATE -ErrorAction SilentlyContinue
+}
+
+# Cancela o pareamento aberto (o código some da memória)
+function Clear-PhonePair([switch]$Notify) {
+    if (-not $script:phonePair) { return }
+    $script:phonePair = $null
+    if ($Notify) { Send-PhoneRequest @{ action = 'pair-cancel' } }
+}
+
+# Mensagem phone para a interface
+function Get-PhoneMessage {
+    if (-not (Test-Capability 'phone')) { return @{ type = 'phone'; available = $false; reason = 'node'; state = $null } }
+    if (-not (Test-PhoneEnabled)) { return @{ type = 'phone'; available = $false; reason = 'off'; state = $null } }
+    $state = Read-PhoneState
+    if (-not $state) {
+        $reason = $(if ($script:phoneFails -ge $PHONE_MAX_FAILS -or ($script:phoneExitCode -eq 3)) { 'error' } else { 'starting' })
+        return @{ type = 'phone'; available = $false; reason = $reason; state = $null }
+    }
+    if ($state.error) { return @{ type = 'phone'; available = $false; reason = 'error'; state = $null } }
+    $pairing = $null
+    if ($script:phoneWatch -and $script:phonePair -and $state.url) {
+        $pairing = @{ url = "$($state.url)/#parear=$($script:phonePair.code)"; expiresAt = [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$script:phonePair.expiresAt).UtcDateTime.ToString('o') }
+    }
+    $devices = @(foreach ($d in @($state.devices)) { if ($d) { @{ id = [string]$d.id; name = [string]$d.name; createdAt = [string]$d.createdAt; seenAt = [string]$d.seenAt } } })
+    @{
+        type = 'phone'; available = $true
+        state = @{ tailscale = [string]$state.tailscale; serve = [string]$state.serve; url = $(if ($state.url) { [string]$state.url } else { $null }); pairing = $pairing; devices = $devices }
+    }
+}
+
+# Manda a mensagem phone (só quando mudou, ou com -Force)
+function Send-Phone([switch]$Force) {
+    if (-not $script:uiReady) { return }
+    $message = Get-PhoneMessage
+    $json = $message | ConvertTo-Json -Compress -Depth 6
+    if (-not $Force -and $json -eq $script:phoneLastJson) { return }
+    $script:phoneLastJson = $json
+    Send-ToUi $message
+}
+
+# Confere pareamento (venceu ou foi usado), a ponte (caiu?) e manda o estado
+function Update-Phone([switch]$Force) {
+    try {
+        if (Test-PhoneEnabled) {
+            if (-not (Test-PhoneRunning)) {
+                if ($script:phoneProc) { $script:phoneExitCode = $script:phoneProc.ExitCode; $script:phoneProc = $null; Write-NotchLog "Celular: a ponte saiu (código $($script:phoneExitCode))" }
+                $wait = ([DateTime]::UtcNow - $script:phoneLastStart).TotalSeconds
+                if ($script:phoneFails -lt $PHONE_MAX_FAILS -and $script:phoneExitCode -ne 3 -and ($wait -ge $PHONE_RETRY_S -or $script:phoneLastStart -eq [DateTime]::MinValue)) {
+                    if ($script:phoneLastStart -ne [DateTime]::MinValue) { $script:phoneFails++ }
+                    Start-PhoneBridge
+                }
+            } elseif (([DateTime]::UtcNow - $script:phoneLastStart).TotalSeconds -gt 60 -and $script:phoneFails -gt 0 -and (Read-PhoneState)) { $script:phoneFails = 0 }
+            $pair = $script:phonePair
+            if ($pair) {
+                $state = Read-PhoneState
+                if ((Get-PhoneNow) -ge $pair.expiresAt) { Clear-PhonePair }                                   # venceu
+                elseif ($state -and @($state.devices).Count -gt $pair.devices) { Clear-PhonePair }              # um aparelho entrou: código gasto
+            }
+        }
+        Send-Phone -Force:$Force
+    } catch { Write-NotchLog "Celular (atualizar): $($_.Exception.GetType().Name)" }
+}
+
+# Fica de pé com os Ajustes: liga a ponte e o vigia do estado.json, ou desliga tudo
+function Sync-Phone {
+    $want = Test-PhoneEnabled
+    if ($want) {
+        if (-not $script:phoneTimer.IsEnabled) {
+            $script:phoneFails = 0; $script:phoneLastStart = [DateTime]::MinValue; $script:phoneExitCode = $null
+            $null = New-Item -ItemType Directory -Force -Path $PHONE_DIR
+            if (-not $script:phoneFolderWatch -and $win -and ('Notch2.FolderWatch' -as [type])) {
+                try { $script:phoneFolderWatch = New-Object Notch2.FolderWatch($PHONE_DIR, 'estado.json', $false, $win.Dispatcher, [Action]{ Update-Phone }) } catch { Write-NotchLog "Celular (vigia): $($_.Exception.GetType().Name)" }
+            }
+            $script:phoneTimer.Start()
+        }
+        Update-Phone
+    } else {
+        if ($script:phoneTimer.IsEnabled -or (Test-PhoneRunning)) {
+            $script:phoneTimer.Stop()
+            Clear-PhonePair
+            Stop-PhoneBridge
+        }
+        Send-Phone
+    }
+}
+
+# Parar de vez (janela fechando)
+function Stop-Phone {
+    try { $script:phoneTimer.Stop() } catch {}
+    Clear-PhonePair
+    Stop-PhoneBridge
+    if ($script:phoneFolderWatch) { try { $script:phoneFolderWatch.Dispose() } catch {}; $script:phoneFolderWatch = $null }
+}
+
+$script:phoneTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:phoneTimer.Interval = [TimeSpan]::FromSeconds(5)
+$script:phoneTimer.Add_Tick({ Update-Phone })
+
+# phoneWatch { on } | phonePair { action: 'start' | 'cancel' } | phoneForget { id }
+function Invoke-PhoneAction($msg) {
+    switch ([string]$msg.type) {
+        'phoneWatch' {
+            $script:phoneWatch = [bool]$msg.on
+            if (-not $script:phoneWatch -and $script:phonePair) { Clear-PhonePair -Notify }   # tela fechou: o código não fica de pé
+            Update-Phone -Force
+        }
+        'phonePair' {
+            if (-not (Test-PhoneEnabled)) { return }
+            $action = [string]$msg.action
+            if ($action -eq 'cancel') { Clear-PhonePair -Notify; Update-Phone -Force; return }
+            if ($action -ne 'start') { return }
+            $state = Read-PhoneState
+            if (-not $state -or -not $state.url -or $state.error) { return }   # sem endereço do Tailscale não há QR
+            $code = New-PhoneCode
+            $expires = (Get-PhoneNow) + $PHONE_PAIR_MS
+            $script:phonePair = @{ code = $code; expiresAt = $expires; devices = @($state.devices).Count }
+            Send-PhoneRequest @{ action = 'pair-start'; codeHash = (Get-PhoneHash $code); expiresAt = $expires }
+            Update-Phone -Force
+        }
+        'phoneForget' {
+            $id = [string]$msg.id
+            if ($id -cmatch '^[a-f0-9]{16}$' -and (Test-PhoneEnabled)) { Send-PhoneRequest @{ action = 'forget'; id = $id } }
+        }
+    }
+}

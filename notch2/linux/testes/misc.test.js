@@ -9,12 +9,12 @@ const { placementMessage } = require('../placement')
 const { createLog } = require('../log')
 const { soundFileName, findPlayer, createSound } = require('../sound')
 
-test('capacidades do Linux L3: tudo do Windows como false (inclusive trayMenu, dockThumbs e dockBadges: a chave ausente valeria "sim"); bluetooth, wifiJoin, dock, appBar e gameMode ligados; gpu pelo nvidia-smi', () => {
+test('capacidades do Linux L3: tudo do Windows como false (inclusive trayMenu, dockThumbs, dockBadges e notifList: a chave ausente valeria "sim"); bluetooth, wifiJoin, dock, appBar e gameMode ligados; gpu pelo nvidia-smi', () => {
   const c = buildCapabilities({ version: '0.1.0', hasNvidiaSmi: false })
   assert.equal(c.type, 'capabilities')
   assert.equal(c.platform, 'linux')
   assert.equal(c.shell, 'electron')
-  for (const k of ['avell', 'fps', 'claudeDesktop', 'taskbar', 'startup', 'background', 'winKey', 'tray', 'trayMenu', 'docker', 'work', 'printer', 'dockThumbs', 'dockBadges', 'dockTop', 'perMonitorDpi', 'gpu']) {
+  for (const k of ['avell', 'fps', 'claudeDesktop', 'taskbar', 'startup', 'background', 'winKey', 'tray', 'trayMenu', 'docker', 'work', 'printer', 'phone', 'dockThumbs', 'dockBadges', 'notifList', 'dockTop', 'perMonitorDpi', 'gpu']) {
     assert.equal(c.caps[k], false, k)
   }
   for (const k of ['bluetooth', 'wifiJoin', 'dock', 'appBar', 'gameMode']) assert.equal(c.caps[k], true, k)

@@ -7,6 +7,7 @@ const path = require('node:path')
 // N2a: work (módulo Trabalho) fica false: chave ausente valeria "sim".
 // F2 do dock: dockThumbs (miniatura ao vivo das janelas pelo DWM) fica false: a prévia em lista continua; chave ausente valeria "sim".
 // F5 do dock: dockBadges (contagem de toasts do banco da Central de Notificações do Windows) fica false pelo mesmo motivo.
+// Central dos Avisos: notifList (lista com título e texto das notificações do Windows, lida do mesmo banco) também fica false.
 
 /**
  * @param {{ version: string, hasNvidiaSmi: boolean, hasClaude?: boolean }} options
@@ -26,6 +27,7 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false }) {
       dockTop: false, // dock no topo da tela: só no Windows por enquanto (no topo ficaria a polybar do i3); chave ausente valeria "sim"
       dockThumbs: false, // miniaturas ao vivo das janelas na prévia do dock: só no Windows (DWM); no Linux a prévia é em lista
       dockBadges: false, // selo de notificações pendentes por app: só no Windows (banco da Central de Notificações); no Linux o selo vem só do número no título
+      notifList: false, // lista das notificações do Windows nos Avisos (lê o Payload do banco da Central): só no Windows; chave ausente valeria "sim"
       startup: false,
       background: false,
       winKey: false,
@@ -35,6 +37,7 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false }) {
       docker: false,
       work: false, // módulo Trabalho: só no Windows (host/work.ps1)
       printer: false, // módulo Impressora 3D (OctoPrint): só no Windows por enquanto (host/printer.ps1)
+      phone: false, // Celular (ponte local + Tailscale): só no Windows por enquanto; a ponte é Node e o Electron pode abri-la depois
       wifiJoin: true,
       perMonitorDpi: false,
       bluetooth: true,

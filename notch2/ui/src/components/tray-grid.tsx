@@ -3,6 +3,9 @@ import { AppWindow, ChevronUp, ExternalLink, MousePointerClick, Power, X, Zap } 
 import { requestAppIcons } from '../lib/app-icons'
 import { TRAY_CELL_H, TRAY_COLUMNS, TRAY_GAP, TRAY_MINIMENU_MAX_ROWS, TRAY_MINIMENU_ROW_H, TRAY_MINIMENU_W, trayMenuRows, trayMiniMenuHeight, trayTitle, type TrayItem, type TrayMenuRow, type TrayRowKind } from '../lib/tray'
 import type { TrayApi } from '../hooks/use-tray'
+import { confirmLabel } from '../lib/menu-confirm'
+import { useConfirm } from '../hooks/use-confirm'
+import { MenuRow } from './menu-parts'
 
 interface TrayGridProps {
   items: TrayItem[]
@@ -22,6 +25,7 @@ interface TrayGridProps {
 export function TrayGrid({ items, icons, actions, closing, onNote, onDone }: TrayGridProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
+  const confirm = useConfirm() // "Fechar" pede o segundo clique, como nos outros menus
   // o item do minimenu vem sempre da lista de agora (a lista muda por baixo: menu, close, nome)
   const menuItem = menu ? items.find((i) => i.id === menu.id) : undefined
   const menuState = menu ? closing[menu.id] : undefined
@@ -40,6 +44,7 @@ export function TrayGrid({ items, icons, actions, closing, onNote, onDone }: Tra
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.stopPropagation()
+      confirm.cancel()
       setMenu(null)
     }
     window.addEventListener('pointerdown', onPointer, true)
@@ -48,7 +53,7 @@ export function TrayGrid({ items, icons, actions, closing, onNote, onDone }: Tra
       window.removeEventListener('pointerdown', onPointer, true)
       window.removeEventListener('keydown', onKey, true)
     }
-  }, [menu])
+  }, [menu, confirm])
 
   // O item saiu da lista ou terminou de fechar: o minimenu some (e não volta se o app voltar mais tarde)
   if (menu && (!menuItem || menuState === 'closed')) setMenu(null)
@@ -66,12 +71,19 @@ export function TrayGrid({ items, icons, actions, closing, onNote, onDone }: Tra
 
   // Cada linha do minimenu: fechar/forçar/cancelar ficam abertos (mostram o andamento); o resto fecha o minimenu e age
   const pick = (item: TrayItem, kind: TrayRowKind) => {
-    if (kind === 'close') return actions.close(item.id)
+    if (kind === 'close') {
+      if (confirm.press(item.id + ':close')) {
+        confirm.cancel()
+        actions.close(item.id)
+      }
+      return
+    }
     if (kind === 'kill') return actions.kill(item.id)
     if (kind === 'cancel') {
       actions.dismissClose(item.id)
       return setMenu(null)
     }
+    confirm.cancel()
     setMenu(null)
     if (kind === 'menu') {
       actions.menu(item.id)
@@ -137,7 +149,7 @@ export function TrayGrid({ items, icons, actions, closing, onNote, onDone }: Tra
           style={{ left: menu.x, top: menu.y, width: TRAY_MINIMENU_W }}
         >
           {trayMenuRows(menuItem, menuState).map((row) => (
-            <MenuRow key={row.kind} row={row} onClick={() => pick(menuItem, row.kind)} />
+            <TrayRow key={row.kind} row={row} armed={row.kind === 'close' && confirm.armedId === menuItem.id + ':close'} onClick={() => pick(menuItem, row.kind)} onLeave={() => confirm.cancelIf(menuItem.id + ':close')} />
           ))}
         </div>
       )}
@@ -154,25 +166,13 @@ const ROW_ICONS: Partial<Record<TrayRowKind, ReactNode>> = {
   windows: <ChevronUp size={13} />,
 }
 
-function MenuRow({ row, onClick }: { row: TrayMenuRow; onClick: () => void }) {
+function TrayRow({ row, armed, onClick, onLeave }: { row: TrayMenuRow; armed: boolean; onClick: () => void; onLeave: () => void }) {
   if (row.kind === 'info') {
     return (
-      <div role="status" className="flex items-center px-2 text-[11.5px] font-medium text-amber-200/90" style={{ height: TRAY_MINIMENU_ROW_H }}>
+      <div role="status" className="flex items-center px-2.5 text-[11.5px] font-medium text-amber-200/90" style={{ height: TRAY_MINIMENU_ROW_H }}>
         {row.label}
       </div>
     )
   }
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      title={row.title}
-      onClick={onClick}
-      className={`flex items-center gap-2 rounded-lg px-2 text-left text-[12px] transition hover:bg-white/10 hover:text-white ${row.kind === 'kill' ? 'text-red-300' : 'text-white/85'}`}
-      style={{ height: TRAY_MINIMENU_ROW_H }}
-    >
-      <span className="text-white/55">{ROW_ICONS[row.kind]}</span>
-      {row.label}
-    </button>
-  )
+  return <MenuRow title={row.title} icon={ROW_ICONS[row.kind]} label={armed ? confirmLabel(row.label) : row.label} danger={armed || row.kind === 'kill'} onClick={onClick} onPointerLeave={onLeave} />
 }

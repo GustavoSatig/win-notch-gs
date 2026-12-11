@@ -28,6 +28,7 @@ import type { WinKeyReason, WinKeyState } from '../lib/winkey'
 import type { ChatModel, ChatState } from '../lib/chat'
 import type { WorkMark, WorkState } from '../lib/work'
 import type { PrinterState } from '../lib/printer'
+import type { PhoneBridgeState, PhoneReason } from '../lib/phone'
 
 // Como as mensagens viajam (WebView2 hoje): lib/transport.ts
 
@@ -81,6 +82,8 @@ export type HostMessage =
   | { type: 'dockBadges'; counts: Record<string, number> }
   /** lista "Notificações por app" (Ajustes › Dock): apps com notificação pendente, mapa manual e apps do dock; só enquanto a interface manda dockNotifWatch on. Formato em lib/dock-notif-map.ts */
   | { type: 'dockNotifList'; available: boolean; full: boolean; apps: unknown[]; targets: unknown[] }
+  /** notificações do Windows pendentes com título e texto (sino › Windows); só enquanto a interface manda notifFeedWatch on, só quando muda. Título e texto só para a tela. Formato em lib/notif-feed.ts */
+  | { type: 'notifFeed'; available: boolean; reason?: 'off' | 'game' | 'fullscreen' | 'error'; items: unknown[]; apps: unknown[]; truncated: boolean; hidden: number }
   | ({ type: 'capabilities' } & Capabilities)
   | ({ type: 'about' } & AboutInfo)
   | { type: 'wifiJoinResult'; ssid: string; ok: boolean; reason: string | null }
@@ -99,6 +102,8 @@ export type HostMessage =
   | ({ type: 'work' } & WorkState)
   /** Impressora 3D (OctoPrint): mandada no ready, ao ligar e desligar o módulo e a cada mudança (só se mudou). A chave de API nunca vem: só hasKey */
   | ({ type: 'printer' } & PrinterState)
+  /** Celular (ponte local + Tailscale): mandada no ready, ao ligar e desligar e a cada mudança (só se mudou). Nunca leva token nem hash; pairing.url (com o código) só com phoneWatch ligado */
+  | { type: 'phone'; available: boolean; reason?: PhoneReason; state: PhoneBridgeState | null }
 
 export type UiMessage =
   | { type: 'ready' }
@@ -193,6 +198,13 @@ export type UiMessage =
   | { type: 'dockNotifWatch'; on: boolean }
   /** ajuste do mapa de notificações: associar o app do banco a um app do dock (key), esquecer, desfazer ou fixar no dock; o host valida e responde com dockNotifList */
   | { type: 'dockNotifMap'; action: 'map' | 'forget' | 'reset' | 'pin'; id: string; key?: string }
+  /** os Avisos estão abertos (a interface tem a seção Windows): o host lê o texto das notificações e manda notifFeed enquanto estiver (só com a capacidade notifList) */
+  | { type: 'notifFeedWatch'; on: boolean }
+  /** esconde no notch (nada é apagado da Central do Windows): `ids` (até 100, só dígitos) ou `app` (id do app: todas as dele); restore devolve todas. O host confere contra a última leitura e responde com notifFeed e dockBadges */
+  | { type: 'notifHide'; action: 'hide'; ids?: string[]; app?: string }
+  | { type: 'notifHide'; action: 'restore' }
+  /** traz o app da notificação para a frente (janela no dock) ou o abre pelo Menu Iniciar; `app` = id do app que a última leitura devolveu */
+  | { type: 'notifOpen'; app: string }
   | { type: 'dockPin'; key: string; on: boolean }
   /** reordena os fixados arrastando: o fixado `key` vai para antes do fixado `before` (null = depois do último). O host confere as duas chaves na última lista, grava o apps.json e responde com dock e appList */
   | { type: 'dockPinMove'; key: string; before: string | null }
@@ -230,4 +242,10 @@ export type UiMessage =
   /** cool só com confirm true literal (o host recusa imprimindo, sem leitura boa ou com outra ação rodando); copyTemplate copia o modelo do octoprint.json */
   | { type: 'printerAction'; action: 'cool'; confirm: true }
   | { type: 'printerAction'; action: 'refresh' | 'copyTemplate' }
+  /** Ajustes › Celular à mostra (on) ou fechada; ao fechar o host cancela o pareamento aberto */
+  | { type: 'phoneWatch'; on: boolean }
+  /** start: gera o código de pareamento (128 bits, 5 min, uso único) e o QR volta em phone.state.pairing; cancel: descarta */
+  | { type: 'phonePair'; action: 'start' | 'cancel' }
+  /** Desconectar um aparelho (id de 16 hex) */
+  | { type: 'phoneForget'; id: string }
   | { type: 'quit' }

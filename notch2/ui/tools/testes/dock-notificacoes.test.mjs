@@ -45,9 +45,9 @@ test('capacidade dockBadges: ausente vale sim (host antigo), false esconde a op�
   assert.equal(can({ ...DEFAULT_CAPABILITIES, caps: { dockBadges: true } }, 'dockBadges'), true)
 })
 
-test('busca dos Ajustes: "Notificações no selo" está no índice da página Dock', () => {
+test('busca dos Ajustes: "Notificações do Windows" está no índice da página Dock', () => {
   const entry = SETTINGS_INDEX.find((e) => e.id === 'dock.notifications')
   assert.ok(entry, 'entrada dock.notifications')
   assert.equal(entry.page, 'dock')
-  assert.equal(entry.label, 'Notificações no selo')
+  assert.equal(entry.label, 'Notificações do Windows')
 })

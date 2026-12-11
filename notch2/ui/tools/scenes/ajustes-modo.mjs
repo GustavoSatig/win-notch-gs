@@ -133,10 +133,12 @@ export default function scenes(ctx) {
       await shot('am6-sem-dock', 330); await clipCheck()
     },
 
-    // Geral sem Exibição; Faixa com o título novo e a nota; Teclado com "Win+B → Bandeja"
+    // Geral sem Exibição e sem o aviso das teclas de volume (foi para Teclado), com as abas Geral | Módulos; Faixa com o título novo e a nota; Teclado com "Win+B → Bandeja" e "Teclas de volume"
     async 'ajustes-geral'() {
       await openSettings(base('notch', { notch: 'strip', dock: 'full' }), 'Geral')
       console.log('  tem Exibição?', await evaluate(`!!document.querySelector('[data-setting="general.display"]') || document.body.innerText.includes('Exibição')`))
+      console.log('  sem o aviso das teclas de volume em Geral:', await evaluate(`!document.querySelector('[data-setting="general.keyOsd"]') && !document.querySelector('[data-setting="keys.volume"]') ? 'ok' : 'ERRADO'`))
+      console.log('  abas:', await evaluate(`[...document.querySelectorAll('[class*="grid-cols-[120px"] > div section.card [aria-pressed]')].map((b) => b.textContent.trim() + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(' | ')`))
       await shot('am7-geral', 330); await clipCheck()
     },
     async 'ajustes-faixa'() {
@@ -147,6 +149,7 @@ export default function scenes(ctx) {
     async 'ajustes-teclado'() {
       await openSettings(base('notch', { notch: 'strip', dock: 'full' }), 'Teclado')
       console.log('  Win+B:', await evaluate(`document.querySelector('[data-setting="keys.tray"]')?.textContent ?? null`))
+      console.log('  Teclas de volume:', await evaluate(`document.querySelector('[data-setting="keys.volume"]')?.textContent ?? null`))
       await shot('am9-teclado', 330); await clipCheck()
     },
 
@@ -156,9 +159,9 @@ export default function scenes(ctx) {
     async 'busca-dock'() { await search('am13-busca-dock', 'dock') },
     async 'busca-sobreposta'() { await search('am15-busca-sobreposta', 'sobreposta') },
 
-    // As 10 páginas (Dock é página própria, Uso da IA é aba de Claude), nos dois modos salvos (a página Modo muda com o modo), sem nada passando do fundo
+    // As 9 páginas da coluna (Dock é página própria, Uso da IA é aba de Claude, Módulos é aba de Geral), nos dois modos salvos (a página Modo muda com o modo), sem nada passando do fundo
     async 'ajustes-9-paginas'() {
-      const pages = [['Geral', 'geral'], ['Modo', 'modo'], ['Dock', 'dock'], ['Faixa', 'faixa'], ['Teclado', 'teclado'], ['Claude', 'claude'], ['Neko', 'neko'], ['Módulos', 'modulos'], ['Sobre', 'sobre']]
+      const pages = [['Geral', 'geral'], ['Modo', 'modo'], ['Dock', 'dock'], ['Faixa', 'faixa'], ['Estilo', 'estilo'], ['Teclado', 'teclado'], ['Claude', 'claude'], ['Neko', 'neko'], ['Sobre', 'sobre']]
       for (const [layout, settings] of [['notch', base('notch', { notch: 'neko', dock: 'full' })], ['dock', base('dock', { notch: 'strip', dock: 'full' })]]) {
         await openSettings(settings)
         for (const [label, file] of pages) {
@@ -167,6 +170,8 @@ export default function scenes(ctx) {
           await shot(`am14-${layout}-${file}`, 330); await clipCheck()
           // Uso da IA é a aba de Claude
           if (label === 'Claude') { await clickText('Uso da IA'); await sleep(250); await shot(`am14-${layout}-uso`, 330); await clipCheck() }
+          // Módulos é a aba de Geral
+          if (label === 'Geral') { await clickText('Módulos'); await sleep(250); await shot(`am14-${layout}-modulos`, 330); await clipCheck() }
         }
       }
       console.log('  altura da janela:', VH)

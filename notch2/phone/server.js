@@ -1,0 +1,376 @@
+// Ponte do celular: HTTP só em 127.0.0.1 (o celular chega pelo `tailscale serve`, nunca por porta aberta).
+// Abre: node server.js --parent <pid do host>   (o host abre com o node.exe do Find-NodeExe)
+// Segurança de toda rota /api: Host na lista (.ts.net ou 127.0.0.1:porta) -> cabeçalho Tailscale-User-Login igual ao dono -> Authorization: Bearer
+// (pareamento e health não pedem o Bearer). Sem dono identificado a API fica fechada.
+// Host <-> ponte só por arquivos na pasta celular\ (paths.js). Log nunca tem código, token, hash nem nome da tailnet.
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+const { createAuth, sha256, writeJsonAtomic } = require('./auth');
+const { createLog } = require('./log');
+const { PORT, phonePaths } = require('./paths');
+const { readPhoneState } = require('./state');
+const { findExe, readTailscale } = require('./tailscale');
+
+const BODY_MAX = 4096;
+const HEARTBEAT_STALE_MS = 30 * 1000;
+const TAILSCALE_EVERY_MS = 60 * 1000;
+const STATE_EVERY_MS = 10 * 1000;
+const TICK_MS = 1000;
+const REQUEST_FILE_RE = /^[\w-]{1,64}\.json$/;
+const TS_HOST_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.ts\.net(:\d{1,5})?$/;
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+};
+
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+};
+
+/** Host da lista: o do serve (*.ts.net) ou o direto (127.0.0.1:porta) */
+function hostAllowed(host, port) {
+  const h = String(host || '').toLowerCase();
+  return h === `127.0.0.1:${port}` || TS_HOST_RE.test(h);
+}
+
+/** @param {import('http').ServerResponse} res */
+function send(res, status, body, extra = {}) {
+  const payload = typeof body === 'string' ? body : JSON.stringify(body);
+  res.writeHead(status, {
+    ...SECURITY_HEADERS,
+    'Content-Type': typeof body === 'string' ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Content-Length': Buffer.byteLength(payload),
+    ...extra,
+  });
+  res.end(payload);
+}
+
+/** Lê o corpo até BODY_MAX; passou disso = null (o chamador responde 413) */
+function readBody(req) {
+  return new Promise((resolve) => {
+    const declared = Number(req.headers['content-length']);
+    if (Number.isFinite(declared) && declared > BODY_MAX) return resolve(null);
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > BODY_MAX) {
+        resolve(null);
+        req.resume(); // descarta o resto sem derrubar a conexão (o 413 precisa chegar)
+      } else chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', () => resolve(null));
+  });
+}
+
+/**
+ * Cria o servidor (sem abrir a porta). `info` é lido a cada pedido: { owner, dnsName }.
+ * @param {{ paths: ReturnType<typeof phonePaths>, auth: ReturnType<typeof createAuth>, info: () => { owner: string | null, dnsName: string | null }, port?: number, log?: (msg: string) => void, now?: () => number, pcName?: string }} opcoes
+ * `port` é a porta que vale no Host (a real da ponte; os testes usam uma aleatória).
+ */
+function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName }) {
+  let hostLogged = false;
+  const root = (() => {
+    try {
+      return fs.realpathSync(paths.dist);
+    } catch {
+      return path.resolve(paths.dist);
+    }
+  })();
+
+  /** Registra uma vez o FORMATO do Host recebido (nunca o nome): ajuda a descobrir o que o serve repassa */
+  function noteHost(host) {
+    if (hostLogged) return;
+    hostLogged = true;
+    const h = String(host || '').toLowerCase();
+    const { dnsName } = info();
+    const kind = h === `127.0.0.1:${port}` ? 'local' : dnsName && (h === dnsName || h.startsWith(`${dnsName}:`)) ? 'igual ao da máquina' : TS_HOST_RE.test(h) ? 'ts.net diferente do da máquina' : 'fora da lista';
+    log(`primeiro Host recebido: ${kind}`);
+  }
+
+  function serveStatic(req, res, pathname) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'metodo' }, { Allow: 'GET, HEAD' });
+    let rel;
+    try {
+      rel = decodeURIComponent(pathname);
+    } catch {
+      return send(res, 404, { error: 'nao-achado' });
+    }
+    if (rel === '/') rel = '/index.html';
+    // sem "..", barra invertida, dois-pontos (fluxo alternativo do NTFS), nem byte nulo
+    if (/[\\:\0]/.test(rel) || rel.split('/').some((part) => part === '..' || part === '.')) return send(res, 404, { error: 'nao-achado' });
+    const type = MIME[path.extname(rel).toLowerCase()];
+    if (!type) return send(res, 404, { error: 'nao-achado' });
+    let file;
+    try {
+      file = fs.realpathSync(path.join(root, rel));
+    } catch {
+      return send(res, 404, { error: 'nao-achado' });
+    }
+    if (!file.startsWith(root + path.sep)) return send(res, 404, { error: 'nao-achado' });
+    let stat;
+    try {
+      stat = fs.statSync(file);
+    } catch {
+      return send(res, 404, { error: 'nao-achado' });
+    }
+    if (!stat.isFile()) return send(res, 404, { error: 'nao-achado' });
+    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': type, 'Content-Length': stat.size, 'Cache-Control': 'no-cache' });
+    if (req.method === 'HEAD') return res.end();
+    fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
+  }
+
+  async function api(req, res, pathname) {
+    const route = pathname.replace(/\/+$/, '');
+    // Dono: sem ele identificado a API fica fechada; pedido local direto não traz o cabeçalho e é recusado
+    const { owner } = info();
+    const login = String(req.headers['tailscale-user-login'] || '').toLowerCase();
+    if (!owner || !login || login !== owner) return send(res, 403, { error: 'dono' });
+
+    if (route === '/api/health') {
+      if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
+      return send(res, 200, { ok: true });
+    }
+    if (route === '/api/pair') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
+      const body = await readBody(req);
+      if (body === null) return send(res, 413, { error: 'grande' }, { Connection: 'close' });
+      let data;
+      try {
+        data = JSON.parse(body);
+      } catch {
+        return send(res, 400, { error: 'json' });
+      }
+      if (!data || typeof data !== 'object' || typeof data.code !== 'string') return send(res, 400, { error: 'pedido' });
+      const result = auth.pair(data.code, data.name);
+      if (!result.ok) {
+        log(`pareamento recusado: ${result.error}`);
+        return send(res, result.error === 'rate' ? 429 : result.error === 'limite' ? 409 : 401, { error: result.error });
+      }
+      log('aparelho pareado');
+      return send(res, 200, { token: result.token, deviceId: result.deviceId, pcName: pcName || os.hostname() });
+    }
+
+    // daqui para baixo: Bearer
+    const header = String(req.headers.authorization || '');
+    const match = /^Bearer ([A-Za-z0-9_-]+)$/.exec(header);
+    const device = match ? auth.check(match[1]) : null;
+    if (!device) return send(res, 401, { error: 'token' });
+    if (route === '/api/state') {
+      if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
+      return send(res, 200, readPhoneState(paths, { now, pcName }));
+    }
+    return send(res, 404, { error: 'nao-achado' });
+  }
+
+  const server = http.createServer((req, res) => {
+    const host = req.headers.host;
+    noteHost(host);
+    const pathname = String(req.url || '/').split('?')[0].split('#')[0];
+    if (!hostAllowed(host, port)) return send(res, 403, { error: 'host' });
+    if (pathname === '/api' || pathname.startsWith('/api/')) {
+      api(req, res, pathname).catch((erro) => {
+        log(`erro na rota: ${erro && erro.name}`);
+        if (!res.headersSent) send(res, 500, { error: 'interno' });
+      });
+      return;
+    }
+    serveStatic(req, res, pathname);
+  });
+  server.maxHeadersCount = 40;
+  server.headersTimeout = 10000;
+  server.requestTimeout = 15000;
+  server.keepAliveTimeout = 5000;
+  return server;
+}
+
+/**
+ * Lê os pedidos do host (pedidos\*.json), aplica e apaga. Pedido inválido é apagado sem efeito.
+ * @param {ReturnType<typeof phonePaths>} paths
+ * @param {ReturnType<typeof createAuth>} auth
+ */
+function processRequests(paths, auth, log = () => {}) {
+  let names = [];
+  try {
+    names = fs.readdirSync(paths.requests).filter((n) => REQUEST_FILE_RE.test(n)).sort();
+  } catch {
+    return 0;
+  }
+  let applied = 0;
+  for (const name of names) {
+    const file = path.join(paths.requests, name);
+    try {
+      if (fs.statSync(file).size > BODY_MAX) throw new Error('grande');
+      const req = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (req && req.action === 'pair-start') applied += auth.startPairing(req.codeHash, req.expiresAt) ? 1 : 0;
+      else if (req && req.action === 'pair-cancel') (auth.cancelPairing(), applied++);
+      else if (req && req.action === 'forget') applied += auth.forget(req.id) ? 1 : 0;
+    } catch {
+      log('pedido do host ilegível: ignorado');
+    }
+    try {
+      fs.rmSync(file, { force: true });
+    } catch {
+      // fica para a próxima rodada
+    }
+  }
+  return applied;
+}
+
+/** Monta o estado que o host lê (estado.json): sem token, sem hash, sem código */
+function buildState({ auth, tail, startedAt, error, url, now }) {
+  const open = auth.pairing();
+  return {
+    v: 1,
+    pid: process.pid,
+    startedAt: new Date(startedAt).toISOString(),
+    updatedAt: new Date(now()).toISOString(),
+    error: error || null,
+    tailscale: tail.tailscale,
+    serve: tail.serve,
+    url: url || null,
+    pairing: open ? { expiresAt: new Date(open.expiresAt).toISOString() } : null,
+    devices: auth.list(),
+  };
+}
+
+/** Pai vivo? (process.kill com sinal 0 só confere) */
+function parentAlive(pid) {
+  if (!pid) return true;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (erro) {
+    return Boolean(erro && erro.code === 'EPERM');
+  }
+}
+
+/**
+ * Sobe a ponte inteira (servidor, vigia, leitura do Tailscale, estado). Devolve { server, stop } ou rejeita com .code 'EADDRINUSE'.
+ * @param {{ paths: ReturnType<typeof phonePaths>, port?: number, parent?: number, now?: () => number, exec?: Function, exe?: string | null, onExit?: (code: number) => void, tickMs?: number, tailscaleEveryMs?: number }} opcoes
+ */
+async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS }) {
+  fs.mkdirSync(paths.requests, { recursive: true });
+  const log = createLog(paths.log);
+  const auth = createAuth({ file: paths.devices, now });
+  const startedAt = now();
+  const exePath = exe === undefined ? findExe() : exe;
+  let tail = { tailscale: 'missing', serve: 'missing', dnsName: null, owner: null };
+  let tailRead = false;
+  const server = createServer({ paths, auth, info: () => tail, port, log, now });
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => {
+      server.off('error', reject);
+      resolve(undefined);
+    });
+  }).catch((erro) => {
+    if (erro && erro.code === 'EADDRINUSE') {
+      log('porta ocupada');
+      try {
+        writeJsonAtomic(paths.state, { ...buildState({ auth, tail, startedAt, error: 'porta', url: null, now }) });
+      } catch {
+        // sem estado: o host cai no "erro" do processo que saiu
+      }
+    }
+    throw erro;
+  });
+  log(`ponte no ar (pid ${process.pid})`);
+
+  let lastJson = '';
+  let lastWrite = 0;
+  function writeState(force) {
+    if (!tailRead) return; // só depois da primeira leitura do Tailscale: antes o estado seria "tudo faltando"
+    const state = buildState({ auth, tail, startedAt, error: null, url: tail.tailscale === 'ok' && tail.dnsName ? `https://${tail.dnsName}` : null, now });
+    const comparable = JSON.stringify({ ...state, updatedAt: '' });
+    if (!force && comparable === lastJson && now() - lastWrite < STATE_EVERY_MS) return;
+    try {
+      writeJsonAtomic(paths.state, state);
+      lastJson = comparable;
+      lastWrite = now();
+    } catch {
+      log('não consegui gravar o estado');
+    }
+  }
+  async function refreshTailscale() {
+    const before = `${tail.tailscale}|${tail.serve}`;
+    tail = await readTailscale({ exe: exePath, port, exec });
+    tailRead = true;
+    if (before !== `${tail.tailscale}|${tail.serve}`) log(`tailscale: ${tail.tailscale}, serve: ${tail.serve}`);
+    writeState(true);
+  }
+
+  let stopped = false;
+  function stop(code = 0) {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(tick);
+    clearInterval(tsTimer);
+    try {
+      fs.rmSync(paths.state, { force: true });
+    } catch {
+      // já era
+    }
+    server.close();
+    server.closeAllConnections();
+    log(`ponte encerrada (${code})`);
+    onExit(code);
+  }
+  const tick = setInterval(() => {
+    if (!parentAlive(parent)) return stop(0);
+    let heartbeatAge = Infinity;
+    try {
+      heartbeatAge = now() - fs.statSync(paths.heartbeat).mtimeMs;
+    } catch {
+      heartbeatAge = now() - startedAt; // sem batimento ainda: dá a mesma folga de 30 s a partir da partida
+    }
+    if (heartbeatAge > HEARTBEAT_STALE_MS) return stop(0);
+    if (fs.existsSync(paths.stop)) {
+      try {
+        fs.rmSync(paths.stop, { force: true });
+      } catch {
+        // segue
+      }
+      return stop(0);
+    }
+    processRequests(paths, auth, log);
+    writeState(false);
+  }, tickMs);
+  const tsTimer = setInterval(() => void refreshTailscale(), tailscaleEveryMs);
+  tick.unref?.();
+  tsTimer.unref?.();
+  void refreshTailscale();
+  return { server, stop, port, refreshTailscale };
+}
+
+function main() {
+  const parentIndex = process.argv.indexOf('--parent');
+  const parent = parentIndex > 0 ? Number(process.argv[parentIndex + 1]) || 0 : 0;
+  // --port só existe para teste: a ponte de verdade usa sempre a 47630 (e sempre 127.0.0.1)
+  const portIndex = process.argv.indexOf('--port');
+  const port = portIndex > 0 ? Number(process.argv[portIndex + 1]) || PORT : PORT;
+  const paths = phonePaths();
+  startBridge({ paths, port, parent }).catch((erro) => {
+    process.exit(erro && erro.code === 'EADDRINUSE' ? 3 : 1);
+  });
+}
+
+if (require.main === module) main();
+
+module.exports = { createServer, startBridge, processRequests, hostAllowed, buildState, parentAlive, BODY_MAX, HEARTBEAT_STALE_MS };

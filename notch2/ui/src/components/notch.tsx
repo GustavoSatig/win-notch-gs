@@ -33,7 +33,7 @@ import { KeyOsd } from './key-osd'
 import { BatteryPeek, DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, QuestionPeek } from './peeks'
 import { QuickMenu } from './quick-menu'
 import { MeetingPeek } from './meeting-peek'
-import { NoticesView } from './notices-view'
+import { NoticesView, type NoticesRequest } from './notices-view'
 import type { PermissionDecision } from './permission-actions'
 import { NekoStyleContext, resolveMoodStyle } from '../lib/neko-style'
 import { NekoSkinProvider } from './neko-skin-provider'
@@ -187,6 +187,7 @@ export function Notch() {
   const [settingsPage, setSettingsPage] = useState<{ page: SettingsPage; key: number }>({ page: 'general', key: 0 })
   const [calendarOpen, setCalendarOpen] = useState(false)
   const [noticesOpen, setNoticesOpen] = useState(false)
+  const [noticesRequest, setNoticesRequest] = useState<NoticesRequest | null>(null) // Avisos abertos pelo selo ou menu de um app do dock: já na seção Windows, filtrada por esse app
   // Menu do botão direito num app do dock (chave do app) e dock à mostra na exibição dinâmica (mouse em cima do Neko sentado)
   const [appMenuKey, setAppMenuKey] = useState<string | null>(null)
   const [appMenuX, setAppMenuX] = useState<number | null>(null) // centro (px da janela) do ícone clicado: o menu abre embaixo dele
@@ -703,6 +704,7 @@ export function Notch() {
           if (!pointerIn.current && !typing.current) closeTimer.current = window.setTimeout(closePanel, CLOSE_DELAY_MS)
         }, FOCUS_CHECK_MS)
       }
+      if (target === 'notices') setNoticesRequest(null) // aberto sem filtro (o selo do dock pede o filtro logo depois)
       const view = panelView(target, active.agenda)
       setSettingsOpen(false)
       setCalendarOpen(false)
@@ -718,6 +720,14 @@ export function Notch() {
       openPanel()
     },
     [openPanel, closePanel, openSettings, active.agenda],
+  )
+  // Selo ou menu de um app do dock: os Avisos abrem na seção Windows, só com as notificações desse app (chave do app no dock)
+  const openNotifFeed = useCallback(
+    (key: string) => {
+      openPart('notices')
+      setNoticesRequest({ filter: key, key: Date.now() })
+    },
+    [openPart],
   )
   useEffect(() => {
     shown.current = { open, settings: settingsOpen, calendar: calendarOpen, notices: noticesOpen, tab, pane: appsPane }
@@ -1004,7 +1014,16 @@ export function Notch() {
   // Conteúdo do cartão (o mesmo nos dois modos: na caixa do Modo Notch ou em cima do dock)
   const cardContent = card && (
     <>
-      {card === 'appMenu' && appMenuApp && <DockAppMenu app={appMenuApp} icons={appIcons} actions={dockActions} onDone={() => setAppMenuKey(null)} />}
+      {card === 'appMenu' && appMenuApp && (
+        <DockAppMenu
+          app={appMenuApp}
+          icons={appIcons}
+          actions={dockActions}
+          onDone={() => setAppMenuKey(null)}
+          toasts={can(capabilities, 'notifList') && can(capabilities, 'dockBadges') && settings.dock.notifications ? (dock.badges.get(appMenuApp.key) ?? 0) : 0}
+          onNotifications={() => openNotifFeed(appMenuApp.key)}
+        />
+      )}
       {card === 'appPeek' && peekApp && (
         <DockPeek
           app={peekApp}
@@ -1142,7 +1161,8 @@ export function Notch() {
         />
       )}
       {card === 'panel' && (
-        <div className="flex h-full flex-col px-5 pt-3 pb-4">
+        <div className="relative flex h-full flex-col px-5 pt-3 pb-4">
+          {keyOsd && <KeyOsd info={keyOsd} overlay />}
           <header className="mb-3 flex items-center justify-between">
             <nav className="flex gap-1 rounded-full bg-white/[0.05] p-0.5">
               {tabs.map((t) => (
@@ -1175,6 +1195,7 @@ export function Notch() {
               title="Avisos"
               onClick={() => {
                 setSettingsOpen(false)
+                setNoticesRequest(null)
                 setNoticesOpen((v) => !v)
               }}
               className={`relative mr-1 grid size-7 place-items-center rounded-full transition hover:bg-white/10 hover:text-white ${noticesOpen ? 'bg-white/[0.14] text-white' : 'text-white/50'}`}
@@ -1197,7 +1218,7 @@ export function Notch() {
             </button>
           </header>
           {noticesOpen ? (
-            <NoticesView notices={notices} now={clock} onJoinCall={agendaActions.joinCall} onBack={() => setNoticesOpen(false)} />
+            <NoticesView key={noticesRequest?.key ?? 0} notices={notices} now={clock} onJoinCall={agendaActions.joinCall} onBack={() => setNoticesOpen(false)} windows={can(capabilities, 'notifList')} request={noticesRequest} onClosePanel={closePanel} />
           ) : settingsOpen ? (
             <SettingsView key={settingsPage.key} settings={settings} onChange={saveSettings} initialPage={settingsPage.page} usage={usageState} onTyping={setTyping} />
           ) : activeTab === 'chat' ? (
@@ -1274,6 +1295,7 @@ export function Notch() {
         onWidth={setPillW}
         onOpen={openFromDock}
         onOpenPart={openPart}
+        onOpenNotifs={openNotifFeed}
         onDesktop={leaveForApp}
         onAppHover={onAppHover}
         onAppMenu={(key, x) => {

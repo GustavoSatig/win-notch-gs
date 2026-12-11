@@ -154,3 +154,17 @@ test('Dock · Neko: a prévia mostra o dock', () => {
   assert.equal(r.dockVisible, true)
   assert.equal(r.rest, 'dock')
 })
+
+test('teclas de volume: vencem terminou, reunião, fila mandada e foco; perdem para pedido, menu e painel', () => {
+  const busy = { keyOsd: true }
+  assert.equal(s({ ...busy, done: 'plain' }).card, 'volume')
+  assert.equal(s({ ...busy, done: 'next' }).card, 'volume')
+  assert.equal(s({ ...busy, meeting: true }).card, 'volume')
+  assert.equal(s({ ...busy, sent: true }).card, 'volume')
+  assert.equal(s({ ...busy, focusDone: true }).card, 'volume')
+  assert.equal(s({ ...busy, request: 'permission' }).card, 'permission')
+  assert.equal(s({ ...busy, menu: true }).card, 'menu')
+  assert.equal(s({ ...busy, powerMenu: true }).card, 'powerMenu')
+  assert.equal(s({ ...busy, open: true }).card, 'panel')
+  assert.equal(s({ ...busy, battery: true }).card, 'volume')
+})

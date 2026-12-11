@@ -54,6 +54,9 @@ function Test-WorkConfigured {
     [IO.File]::Exists((Join-Path $DATA 'trabalho\config.json')) -and [IO.File]::Exists((Join-Path $DATA 'trabalho\adaptador.ps1'))
 }
 
+# Celular: node achado e interface do celular buildada (ui\dist\phone); phone.ps1 define Test-PhoneAvailable
+function Test-PhoneCapability { if (-not (Get-Command Test-PhoneAvailable -ErrorAction SilentlyContinue)) { return $false }; Test-PhoneAvailable }
+
 # nome -> scriptblock que devolve $true/$false
 $CAPABILITY_DETECTORS = [ordered]@{
     avell         = { [bool]$HAS_AVELL }
@@ -68,6 +71,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     dockTop       = { [bool]('Notch2.Dock.Identity' -as [type]) -and [bool]('Notch2.Dock.AppBar' -as [type]) }   # dock no topo da tela: precisa do dock e da reserva (AppBar)
     dockThumbs    = { [bool]('Notch2.DockThumbs.Live' -as [type]) -and [Notch2.DockThumbs.Live]::CompositionOn() }   # miniaturas ao vivo das janelas na prévia do dock (DWM)
     dockBadges    = { Test-NotificationsAvailable }   # selo de notificações por app: tipo carregado, banco existe e o esquema confere (lê 2 tabelas, ~2 ms)
+    notifList     = { Test-NotificationFeedAvailable }   # lista das notificações do Windows nos Avisos: precisa do selo (dockBadges) e das colunas Id, ArrivalTime e Payload da tabela (notification-feed.ps1)
     startup       = { [bool]('Notch2.Background.Startup' -as [type]) }
     background    = { [bool]('Notch2.Background.Running' -as [type]) }
     gameMode      = { [bool]$SCRIPTS -and [IO.File]::Exists((Join-Path $SCRIPTS 'modo-jogo.ps1')) }
@@ -79,6 +83,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     trayMenu      = { [bool]('Notch2.TraySpy.Spy' -as [type]) -and [Notch2.TraySpy.Spy]::Running -and [Notch2.TraySpy.Spy]::IsOnTop() }   # espiã da bandeja ligada e é a primeira Shell_TrayWnd (menu do app e Fechar na bandeja); muda ao ligar/desligar o ajuste (tray.ps1 refaz)
     aiChat        = { [bool](Find-ClaudeCli) }   # claude.exe nativo achado (chat.ps1); sem rodar nada
     work          = { Test-WorkConfigured }      # config do módulo Trabalho nesta máquina
+    phone         = { Test-PhoneCapability }   # Conexões › Celular: node e dist\phone (a ponte e o Tailscale são vistos pela própria tela)
     printer       = { [bool]('Notch2.Printer.Http' -as [type]) }   # HTTP do OctoPrint compilado (não depende do octoprint.json: sem o arquivo a tela mostra "Configurar")
 }
 

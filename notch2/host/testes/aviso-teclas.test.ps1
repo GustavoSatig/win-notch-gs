@@ -136,14 +136,13 @@ try {
         $h | Add-Member -MemberType ScriptMethod -Name Dispose -Value { $this.Disposed = $true }
         $h
     }
-    $script:keyOsdWatch = New-FakeTimer
     $script:keyOsdHook = $null
     $script:uiReady = $true; $script:gameOn = $false; $script:fullscreen = $false
     $script:notchSettings = [pscustomobject]@{ avisoTeclas = $true }
 
     Check 'tudo normal: sem pausa' (Get-KeyOsdPause) $null
     Sync-KeyOsd
-    Check 'ajuste ligado: o gancho liga e o vigia roda' @(($null -ne $script:keyOsdHook), $script:keyOsdWatch.IsEnabled) @($true, $true)
+    Check 'ajuste ligado: o gancho liga (sem vigia periódico no PowerShell)' @(($null -ne $script:keyOsdHook), [bool](Get-Variable -Scope Script -Name keyOsdWatch -ErrorAction SilentlyContinue)) @($true, $false)
     $hookBefore = $script:keyOsdHook
     $script:gameOn = $true; Sync-KeyOsd
     Check 'Modo Jogo: gancho solto (as teclas voltam ao Windows)' @(($null -eq $script:keyOsdHook), $hookBefore.Disposed, (Get-KeyOsdPause)) @($true, $true, 'game')
@@ -159,12 +158,12 @@ try {
     Check 'interface não pronta: gancho solto' @(($null -eq $script:keyOsdHook), (Get-KeyOsdPause)) @($true, 'noUi')
     $script:uiReady = $true; Sync-KeyOsd
     $script:notchSettings.avisoTeclas = $false; Sync-KeyOsd
-    Check 'ajuste desligado: gancho solto e o vigia para' @(($null -eq $script:keyOsdHook), $script:keyOsdWatch.IsEnabled, (Get-KeyOsdPause)) @($true, $false, 'off')
+    Check 'ajuste desligado: gancho solto' @(($null -eq $script:keyOsdHook), (Get-KeyOsdPause)) @($true, 'off')
     $script:notchSettings = [pscustomobject]@{ nada = 1 }
     Check 'config antiga sem a chave: vale ligado' (Get-KeyOsdPause) $null
     Sync-KeyOsd
     Stop-KeyOsd
-    Check 'Stop-KeyOsd solta tudo' @(($null -eq $script:keyOsdHook), $script:keyOsdWatch.IsEnabled) @($true, $false)
+    Check 'Stop-KeyOsd solta tudo' ($null -eq $script:keyOsdHook) $true
 
     # Resultado do gancho vira a mensagem da interface e atualiza os controles
     $script:sent.Clear(); $script:controls = 0

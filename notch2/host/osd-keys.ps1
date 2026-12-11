@@ -11,14 +11,10 @@
 if ($script:csBundled -notcontains 'osd-keys.cs') { try { Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'osd-keys.cs'))) } catch { Write-NotchLog "Aviso das teclas (compilar): $_" } }
 
 $KEYOSD_TEST_FLAG = Join-Path $DATA 'aviso-teclas-teste.ativo'   # existe ao ligar o gancho: aceita teclas de teste (nunca existe no uso normal)
-$KEYOSD_WATCH_S   = 5      # confere o anti-cheat a cada isso, só com o aviso ligado
 
 $script:keyOsdHook = $null   # Notch2.KeyOsd.Hook
 
-# Confere o anti-cheat enquanto o aviso está ligado (o Modo Jogo e a tela cheia já chamam o Sync na hora)
-$script:keyOsdWatch = New-Object System.Windows.Threading.DispatcherTimer
-$script:keyOsdWatch.Interval = [TimeSpan]::FromSeconds($KEYOSD_WATCH_S)
-$script:keyOsdWatch.Add_Tick({ Sync-KeyOsd })
+# Anti-cheat, Modo Jogo e tela cheia chamam o Sync na hora, pelo StateWatch (C#), só quando mudam (sem vigia periódica no PowerShell)
 
 # Cria o gancho (separado para os testes trocarem por um falso)
 function New-KeyOsdHook {
@@ -57,10 +53,6 @@ function Sync-KeyOsd {
             Write-NotchLog "Aviso das teclas de volume: solto ($pause)"
             Stop-KeyOsdHook
         }
-        # O vigia só faz sentido com o ajuste ligado (anti-cheat pode abrir a qualquer hora)
-        $watch = $pause -ne 'off'
-        if ($watch -and -not $script:keyOsdWatch.IsEnabled) { $script:keyOsdWatch.Start() }
-        elseif (-not $watch -and $script:keyOsdWatch.IsEnabled) { $script:keyOsdWatch.Stop() }
     } catch { Write-NotchLog "Aviso das teclas (sincronizar): $_" }
 }
 
@@ -73,7 +65,6 @@ function Stop-KeyOsdHook {
 # Solta o aviso de vez (ao fechar o notch ou se o WebView2 cair)
 function Stop-KeyOsd {
     Stop-KeyOsdHook
-    $script:keyOsdWatch.Stop()
 }
 
 # O gancho mudou o volume: conta à interface (barra do notch) e atualiza o volume mostrado nos controles

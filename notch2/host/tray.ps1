@@ -11,7 +11,7 @@
 # Usa: Write-NotchLog, Send-ToUi, Send-Image, Get-AppIconKey, Set-KeyboardMode, Update-StartApps, Get-DockPackageFamily, Send-Capabilities, $script:capsCache,
 #      $script:startApps, $script:imageCache, $script:uiReady, $script:core, [Notch2.Native] (do notch2.ps1 e do dock.ps1)
 if ($script:csBundled -notcontains 'tray.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'tray.cs'))) } catch { Write-NotchLog "Bandeja (compilar): $_" } }
-if ($script:csBundled -notcontains 'tray-spy.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'tray-spy.cs'))) } catch { Write-NotchLog "Bandeja (espião, compilar): $_" } }
+if ($script:csBundled -notcontains 'tray-spy.cs') { try { Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'tray-spy.cs'))) } catch { Write-NotchLog "Bandeja (espião, compilar): $_" } }
 
 $TRAY_EVERY_S = 3            # leitura completa da bandeja enquanto a lista está à mostra
 $TRAY_PROMOTED_EVERY_S = 5   # leitura leve (só os ícones promovidos) enquanto só o dock os mostra
@@ -367,10 +367,10 @@ function Invoke-TraySpyRefresh {
 $traySpyRefresh = New-Object System.Windows.Threading.DispatcherTimer
 $traySpyRefresh.Add_Tick({ $traySpyRefresh.Stop(); Invoke-TraySpyRefresh })
 
-# Vigia o Explorer: se reiniciou, a espiã esquece os ícones e os apps registram de novo
+# Explorer reiniciou (TaskbarCreated): a espiã avisa pelo dispatcher (sem timer); ela esquece os ícones e os apps registram de novo
 function Invoke-TraySpyWatch {
     try {
-        if (-not (Test-TraySpyRunning)) { $traySpyWatch.Stop(); return }
+        if (-not (Test-TraySpyRunning)) { return }
         if ([Notch2.TraySpy.Spy]::TakeExplorerRestarted()) {
             [Notch2.TraySpy.Spy]::Clear()
             Write-NotchLog 'Bandeja: Explorer reiniciou, pedindo os ícones de novo'
@@ -378,9 +378,6 @@ function Invoke-TraySpyWatch {
         }
     } catch { Write-NotchLog "Bandeja (espião, vigia): $_" }
 }
-$traySpyWatch = New-Object System.Windows.Threading.DispatcherTimer
-$traySpyWatch.Interval = [TimeSpan]::FromSeconds(2)
-$traySpyWatch.Add_Tick({ Invoke-TraySpyWatch })
 
 # A capacidade trayMenu mudou (espiã ligou ou desligou): refaz o resultado guardado e conta à interface
 function Update-TrayMenuCapability {
@@ -396,13 +393,13 @@ function Start-TraySpy {
         $script:trayLiveRev = -1
         $script:trayRefreshAt = @{}
         $traySpyRefresh.Interval = [TimeSpan]::FromMilliseconds($TRAY_SPY_REFRESH_MS); $traySpyRefresh.Stop(); $traySpyRefresh.Start()
-        $traySpyWatch.Start()
+        [Notch2.TraySpy.Spy]::SetRestartCallback($win.Dispatcher, [Action]{ Invoke-TraySpyWatch })
         Update-TrayMenuCapability
     } catch { Write-NotchLog "Bandeja (espião, ligar): $_" }
 }
 
 function Stop-TraySpy {
-    $traySpyRefresh.Stop(); $traySpyWatch.Stop()
+    $traySpyRefresh.Stop()
     if (-not ('Notch2.TraySpy.Spy' -as [type])) { return }
     $wasOn = Test-TraySpyRunning
     try { [Notch2.TraySpy.Spy]::Stop() } catch { Write-NotchLog "Bandeja (espião, desligar): $_" }

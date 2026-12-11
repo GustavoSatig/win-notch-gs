@@ -349,3 +349,30 @@ export interface RawPrinterConfig {
   /** avisar "aquecida e parada" depois de quantos minutos: 1 a 240 (padrão 15) */
   avisoMin?: number
 }
+
+// ---------- <dados>/celular/ (ponte do celular, parte 1; só nesta máquina) ----------
+/** celular/pedidos/<id>.json: do host para a ponte (arquivo temporário + rename; até 4 KB; a ponte apaga depois de aplicar). O código de pareamento nunca vai aqui: só o SHA-256 dele */
+export type RawPhoneRequest =
+  | { action: 'pair-start'; codeHash: string; expiresAt: number }
+  | { action: 'pair-cancel' }
+  | { action: 'forget'; id: string }
+
+/** celular/estado.json: da ponte para o host. Sem token, sem hash, sem código. Gravado quando muda e a cada 10 s */
+export interface RawPhoneState {
+  v: 1
+  pid: number
+  startedAt: string
+  updatedAt: string
+  error: null | 'porta'
+  tailscale: 'ok' | 'missing' | 'stopped' | 'error'
+  serve: 'ok' | 'missing'
+  url: string | null
+  pairing: { expiresAt: string } | null
+  devices: { id: string; name: string; createdAt: string; seenAt: string }[]
+}
+
+/** celular/aparelhos.json: só a ponte lê e grava. hash = SHA-256 (hex) do token do aparelho; até 5 */
+export interface RawPhoneDevices {
+  v: 1
+  devices: { id: string; name: string; hash: string; createdAt: string; seenAt: string }[]
+}

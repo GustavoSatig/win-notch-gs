@@ -13,6 +13,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Windows.Threading;
 
 namespace Notch2.TraySpy {
     /// <summary>Um ícone que um app registrou na bandeja (visto pela espiã)</summary>
@@ -135,6 +136,19 @@ namespace Notch2.TraySpy {
 
         /// <summary>true uma vez depois que a bandeja real avisou "TaskbarCreated" (Explorer reiniciou)</summary>
         public static bool TakeExplorerRestarted() { bool r = explorerRestarted; explorerRestarted = false; return r; }
+
+        static Dispatcher restartDispatcher;
+        static Action restartCallback;
+        /// <summary>Quem avisa quando o Explorer reinicia (TaskbarCreated): o callback roda sempre pelo dispatcher, nunca na thread da espiã.
+        /// Sem polling: o host não precisa perguntar de tempos em tempos. null desliga o aviso</summary>
+        public static void SetRestartCallback(Dispatcher dispatcher, Action callback) {
+            lock (sync) { restartDispatcher = callback == null ? null : dispatcher; restartCallback = callback; }
+        }
+        static void NotifyRestarted() {
+            Dispatcher d; Action cb;
+            lock (sync) { d = restartDispatcher; cb = restartCallback; }
+            if (d != null && cb != null) { try { d.BeginInvoke(cb); } catch { } }
+        }
 
         /// <summary>Contagens (só números): adicionados, modificados, apagados, versões, outras mensagens, repasses sem resposta</summary>
         public static int[] Stats() { return new int[] { statAdd, statModify, statDelete, statVersion, statOther, statForwardFail }; }
@@ -343,7 +357,7 @@ namespace Notch2.TraySpy {
                     case WM_COMMAND:
                     case WM_ACTIVATEAPP: return InSendMessage() ? Forward(msg, wParam, lParam) : DefWindowProc(hwnd, msg, wParam, lParam);   // só o que outro processo mandou
                 }
-                if (taskbarCreated != 0 && msg == taskbarCreated) { explorerRestarted = true; realCache = IntPtr.Zero; return IntPtr.Zero; }   // não é repassado
+                if (taskbarCreated != 0 && msg == taskbarCreated) { explorerRestarted = true; realCache = IntPtr.Zero; NotifyRestarted(); return IntPtr.Zero; }   // não é repassado
                 if (msg == WM_USER_PRIVATE_POST) {
                     IntPtr real = FindReal();
                     if (real != IntPtr.Zero) PostMessage(real, msg, wParam, lParam);

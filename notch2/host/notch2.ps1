@@ -179,6 +179,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'dock.ps1')      # dock: janelas abertas, fixados, status e reserva de espaço na base
 . (Join-Path $PSScriptRoot 'dock-thumbs.ps1')   # miniaturas ao vivo das janelas na prévia do dock (DWM)
 . (Join-Path $PSScriptRoot 'notifications.ps1')   # selo de notificações pendentes por app no dock (banco da Central de Notificações)
+. (Join-Path $PSScriptRoot 'notification-feed.ps1')   # seção "Windows" dos Avisos: as notificações pendentes com título e texto (só para a tela)
 . (Join-Path $PSScriptRoot 'fps.ps1')   # medidor de FPS e resumo da partida
 . (Join-Path $PSScriptRoot 'queue.ps1')   # fila de prompts
 
@@ -195,6 +196,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'maintenance.ps1')   # Ajustes › Sobre: versão, atualizar, reiniciar, log
 . (Join-Path $PSScriptRoot 'work.ps1')          # aba Trabalho: tickets do workspace e adaptador da máquina
 . (Join-Path $PSScriptRoot 'printer.ps1')       # Impressora 3D: OctoPrint (estado, avisos, esfriar)
+. (Join-Path $PSScriptRoot 'phone.ps1')         # Celular: ponte local (node) e pareamento por QR
 
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
 #                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | powerMode | launch | kbLayout
@@ -208,15 +210,17 @@ function Update-ScreenState {
 #                                usageStatus | usageInstall | dockerProject | nekoSkins | nekoSkinsFolder
 #                                claudeHealth | claudeFix | vscodeTerminal | dockWatch | dockClick | dockLaunch | dockWindow | dockPin | dockPinMove | dockThumbs | dockNotifWatch | dockNotifMap
 #                                (para a interface, dockBadges { counts } e dockNotifList saem do notifications.ps1: notificações pendentes por app do dock e a lista "Notificações por app")
+#                                notifFeedWatch | notifHide | notifOpen (para a interface, notifFeed sai do notification-feed.ps1: as notificações do Windows nos Avisos)
 #                                wifiScan | wifiJoin | wifiForget | maintenance | shellAck | dockSlots | trayWatch | trayOpen | trayMenu | trayClose | trayKill
 #                                chat | chatSend | chatCancel | chatNew | chatOpen | chatDelete | chatCopy
 #                                workWatch | workRefresh | workOpen | workCopy | workMark
 #                                printerWatch | printerAction
+#                                phoneWatch | phonePair | phoneForget
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     if (Test-ModuleBlocked ([string]$msg.type)) { return }   # módulo desligado nos Ajustes (modules.ps1)
     switch ($msg.type) {
-        'ready'      { $script:uiReady = $true; Clear-DockThumbs; Clear-NotificationBadges; Reset-NotificationList; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Set-WinKeyDigitSlots 0; Sync-WinKey; Sync-KeyOsd; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Sync-TraySpy; Send-Capabilities; Sync-NotchModules -Force; Start-Integration; Start-DockWatch; Start-NekoSkinsWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
+        'ready'      { $script:uiReady = $true; Clear-DockThumbs; Clear-NotificationBadges; Reset-NotificationList; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Set-WinKeyDigitSlots 0; Sync-WinKey; Sync-KeyOsd; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Sync-TraySpy; Send-Capabilities; Sync-NotchModules -Force; Sync-Phone; Send-Phone -Force; Start-Integration; Start-DockWatch; Start-NekoSkinsWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h $msg.rects; Test-DockThumbsInRegion }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
@@ -248,6 +252,7 @@ function Invoke-UiMessage($json) {
         { $_ -in 'dockWatch', 'dockClick', 'dockLaunch', 'dockWindow', 'dockPin', 'dockPinMove' } { Invoke-DockAction $msg }
         'dockThumbs' { Set-DockThumbs $msg }
         { $_ -in 'dockNotifWatch', 'dockNotifMap' } { Invoke-NotificationMapAction $msg }
+        { $_ -in 'notifFeedWatch', 'notifHide', 'notifOpen' } { Invoke-NotificationFeedAction $msg }
         { $_ -in 'wifiScan', 'wifiJoin', 'wifiForget' } { Invoke-WifiAction $msg }
         'maintenance' { Invoke-MaintenanceAction $msg }
         'shellAck'    { Receive-ShellAck ([string]$msg.part) }
@@ -256,6 +261,7 @@ function Invoke-UiMessage($json) {
         { $_ -in 'chat', 'chatSend', 'chatCancel', 'chatNew', 'chatOpen', 'chatDelete', 'chatCopy' } { Invoke-ChatAction $msg }
         { $_ -in 'workWatch', 'workRefresh', 'workOpen', 'workCopy', 'workMark' } { Invoke-WorkAction $msg }
         { $_ -in 'printerWatch', 'printerAction' } { Invoke-PrinterAction $msg }
+        { $_ -in 'phoneWatch', 'phonePair', 'phoneForget' } { Invoke-PhoneAction $msg }
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
         'gameConfig'  { Send-GameConfig }
         'gameConfigSave' { Save-GameConfig $msg; Send-GameConfig }
@@ -332,7 +338,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-KeyOsd; Stop-TrayWatch; Stop-Work; Stop-Printer
+    try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-KeyOsd; Stop-TrayWatch; Stop-Work; Stop-Printer; Stop-Phone
     $chatPoll.Stop(); Stop-ChatTurn -Reason closed   # chat: o claude -p em andamento é encerrado (a pergunta fica com "cancelada")
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch, $script:reopenWatch) { if ($w) { try { $w.Dispose() } catch {} } }

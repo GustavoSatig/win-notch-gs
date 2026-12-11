@@ -1,4 +1,5 @@
-// Arrumação dos Ajustes (AR1 e AR2): páginas com pai (Uso da IA é aba de Claude), página Dock, índice da busca com capacidades e a opção do chip de uso só em Faixa
+// Arrumação dos Ajustes (AR1 e AR2) e Ajustes enxutos (Organizar o notch, parte 1): páginas com pai (Uso da IA é aba de Claude, Módulos é aba de Geral),
+// página Dock, índice da busca com capacidades, a opção do chip de uso só em Faixa e o aviso das teclas de volume em Teclado
 // Rodar (em notch2/ui): node --test tools/testes/*.test.mjs
 import './ts.mjs'
 import { test } from 'node:test'
@@ -8,13 +9,14 @@ const { SETTING_IDS, SETTINGS_PAGES, navPages, navOwner, pageTabs } = await impo
 const { SETTINGS_INDEX, searchSettings, firstResult } = await import('../../src/lib/settings-index.ts')
 const { normalizeSettings } = await import('../../src/lib/settings.ts')
 
-test('navPages: 10 páginas, Dock depois de Modo, sem Uso da IA (é aba de Claude)', () => {
+test('navPages: 10 páginas, Dock depois de Modo, sem Uso da IA (aba de Claude) e sem Módulos (aba de Geral)', () => {
   const ids = navPages([]).map((p) => p.id)
-  assert.deepEqual(ids, ['general', 'mode', 'dock', 'closed', 'style', 'keys', 'claude', 'neko', 'modules', 'about'])
+  assert.deepEqual(ids, ['general', 'mode', 'dock', 'closed', 'style', 'keys', 'claude', 'neko', 'phone', 'about'])
   assert.equal(ids.length, 10)
+  assert.ok(!ids.includes('modules') && !ids.includes('usage'))
 })
 
-test('navPages: as escondidas saem (Teclado sem a tecla Win, Dock sem o dock)', () => {
+test('navPages: as escondidas saem (Teclado sem a tecla Win e sem o aviso de volume, Dock sem o dock)', () => {
   assert.ok(!navPages(['keys']).some((p) => p.id === 'keys'))
   assert.equal(navPages(['keys']).length, 9)
   assert.ok(!navPages(['dock']).some((p) => p.id === 'dock'))
@@ -23,17 +25,24 @@ test('navPages: as escondidas saem (Teclado sem a tecla Win, Dock sem o dock)', 
   assert.equal(navPages().length, 10, 'sem argumento: nenhuma escondida')
 })
 
-test('navOwner: Uso da IA acende Claude; as outras acendem a si mesmas', () => {
+test('navOwner: Uso da IA acende Claude e Módulos acende Geral; as outras acendem a si mesmas', () => {
   assert.equal(navOwner('usage'), 'claude')
   assert.equal(navOwner('claude'), 'claude')
+  assert.equal(navOwner('modules'), 'general')
+  assert.equal(navOwner('general'), 'general')
   for (const p of SETTINGS_PAGES.filter((p) => !p.parent)) assert.equal(navOwner(p.id), p.id)
 })
 
-test('pageTabs: Claude e Uso da IA têm as mesmas duas abas; as outras páginas não têm', () => {
+test('pageTabs: Claude e Uso da IA têm as mesmas duas abas; Geral e Módulos também; as outras páginas não têm', () => {
   assert.deepEqual(pageTabs('usage').map((p) => p.id), ['claude', 'usage'])
   assert.deepEqual(pageTabs('claude').map((p) => p.id), ['claude', 'usage'])
   assert.equal(pageTabs('claude')[0].tabLabel, 'Integração')
-  for (const p of ['general', 'mode', 'dock', 'closed', 'style', 'keys', 'neko', 'modules', 'about']) assert.deepEqual(pageTabs(p), [], p)
+  assert.deepEqual(pageTabs('general').map((p) => p.id), ['general', 'modules'])
+  assert.deepEqual(pageTabs('modules').map((p) => p.id), ['general', 'modules'])
+  assert.equal(pageTabs('general')[0].tabLabel, 'Geral')
+  assert.equal(pageTabs('modules')[1].label, 'Módulos')
+  assert.equal(SETTINGS_PAGES.find((p) => p.id === 'modules')?.parent, 'general')
+  for (const p of ['mode', 'dock', 'closed', 'style', 'keys', 'neko', 'about']) assert.deepEqual(pageTabs(p), [], p)
 })
 
 test('SETTING_IDS e o índice da busca têm os mesmos ids, e cada entrada aponta para uma página que existe', () => {
@@ -128,6 +137,58 @@ test('página Dock: sem a capacidade dock a página some e a busca não leva a e
 
 test('página Dock: as chaves salvas continuam as mesmas (nada renomeado nas configurações)', () => {
   const settings = normalizeSettings({})
-  assert.deepEqual(Object.keys(settings), ['size', 'layout', 'variant', 'openPanel', 'closed', 'sound', 'keyOsd', 'focusMinutes', 'hideTaskbar', 'desktopClick', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'neko', 'dock', 'winKey', 'modules', 'style'])
+  assert.deepEqual(Object.keys(settings), ['size', 'layout', 'variant', 'openPanel', 'closed', 'sound', 'keyOsd', 'focusMinutes', 'hideTaskbar', 'desktopClick', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'neko', 'dock', 'winKey', 'modules', 'phone', 'style'])
   assert.deepEqual(Object.keys(settings.dock), ['openApps', 'reserve', 'reserveNeko', 'status', 'date', 'thumbnails', 'notifications', 'openFirst', 'tray', 'trayMenu', 'edge'])
+})
+
+test('aviso das teclas de volume: sai de Geral e vira keys.volume em Teclado; a busca "volume" leva a ele', () => {
+  assert.ok(!SETTING_IDS.includes('general.keyOsd'))
+  assert.ok(SETTING_IDS.includes('keys.volume'))
+  const entry = SETTINGS_INDEX.find((e) => e.id === 'keys.volume')
+  assert.equal(entry.page, 'keys')
+  assert.deepEqual(entry.caps, ['keyOsd'])
+  assert.equal(firstResult('volume')?.id, 'keys.volume')
+  assert.equal(searchSettings('teclas de volume').entries[0]?.id, 'keys.volume')
+  assert.equal(searchSettings('osd').entries[0]?.id, 'keys.volume')
+  // sem a capacidade keyOsd a linha não é resultado (a busca por "volume" cai nos ícones de status do dock)
+  assert.ok(!searchSettings('volume', [], (c) => c !== 'keyOsd').entries.some((e) => e.id === 'keys.volume'))
+  assert.equal(firstResult('volume', [], (c) => c !== 'keyOsd')?.id, 'dock.status')
+  // a página Geral ficou com os ajustes do dia a dia
+  const general = SETTING_IDS.filter((id) => id.startsWith('general.'))
+  assert.deepEqual(general, ['general.size', 'general.openPanel', 'general.focus', 'general.sound', 'general.meetings'])
+})
+
+test('Teclado aparece com a tecla Win ou com o aviso de volume: as linhas da Win dependem de winKey, a de volume de keyOsd', () => {
+  const keys = SETTINGS_INDEX.filter((e) => e.page === 'keys')
+  for (const e of keys) {
+    if (e.id === 'keys.volume') assert.deepEqual(e.caps, ['keyOsd'], e.id)
+    else assert.ok(e.caps?.includes('winKey'), e.id + ' depende de winKey')
+  }
+  // host só com o aviso de volume (sem a captura da Win): só a linha de volume sobra na página
+  const onlyVolume = (c) => c !== 'winKey'
+  assert.equal(searchSettings('win', [], onlyVolume).entries.some((e) => e.page === 'keys' && e.id !== 'keys.volume'), false)
+  assert.equal(searchSettings('tecla', [], onlyVolume).entries.filter((e) => e.page === 'keys').map((e) => e.id).join(), 'keys.volume')
+  // host só com a Win (sem o aviso): a linha de volume sai
+  assert.ok(!searchSettings('tecla', [], (c) => c !== 'keyOsd').entries.some((e) => e.id === 'keys.volume'))
+  assert.ok(searchSettings('tecla', [], (c) => c !== 'keyOsd').entries.some((e) => e.id === 'keys.enabled'))
+})
+
+test('Módulos é aba de Geral: as 13 linhas continuam em modules.*, com a página que a busca abre sendo a de Módulos', () => {
+  const moduleIds = SETTING_IDS.filter((id) => id.startsWith('modules.'))
+  assert.equal(moduleIds.length, 13)
+  for (const id of moduleIds) assert.equal(SETTINGS_INDEX.find((e) => e.id === id)?.page, 'modules', id)
+  assert.equal(firstResult('modulo docker')?.id, 'modules.docker')
+  // a coluna acende Geral quando a busca abre uma linha de Módulos
+  assert.equal(navOwner(SETTINGS_INDEX.find((e) => e.id === 'modules.docker').page), 'general')
+})
+
+test('página Dock: "Menu da bandeja" (vale nos dois modos) e "Ícones da bandeja" são duas linhas da mesma página', () => {
+  const byId = Object.fromEntries(SETTINGS_INDEX.map((e) => [e.id, e]))
+  assert.equal(byId['dock.trayMenu'].label, 'Menu da bandeja')
+  assert.equal(byId['dock.tray'].label, 'Ícones da bandeja')
+  assert.equal(byId['dock.trayMenu'].page, 'dock')
+  assert.equal(searchSettings('menu da bandeja').entries[0]?.id, 'dock.trayMenu')
+  // sem a capacidade tray nenhuma das duas é resultado
+  const ids = searchSettings('bandeja', [], (c) => c !== 'tray').entries.map((e) => e.id)
+  assert.ok(!ids.includes('dock.tray') && !ids.includes('dock.trayMenu'))
 })

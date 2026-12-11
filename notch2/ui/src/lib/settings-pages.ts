@@ -1,7 +1,7 @@
-import { Bot, Cat, Dock, Gauge, Info, Keyboard, Palette, PanelBottom, PanelTop, Puzzle, SlidersHorizontal, type LucideIcon } from 'lucide-react'
+import { Bot, Cat, Dock, Gauge, Info, Keyboard, Palette, PanelBottom, PanelTop, Puzzle, Smartphone, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 
 // Páginas da coluna lateral dos Ajustes (na ordem em que aparecem)
-export type SettingsPage = 'general' | 'mode' | 'dock' | 'closed' | 'style' | 'keys' | 'claude' | 'neko' | 'usage' | 'modules' | 'about'
+export type SettingsPage = 'general' | 'mode' | 'dock' | 'closed' | 'style' | 'keys' | 'claude' | 'neko' | 'usage' | 'phone' | 'modules' | 'about'
 
 export interface SettingsPageInfo {
   id: SettingsPage
@@ -14,7 +14,7 @@ export interface SettingsPageInfo {
 }
 
 export const SETTINGS_PAGES: SettingsPageInfo[] = [
-  { id: 'general', label: 'Geral', icon: SlidersHorizontal },
+  { id: 'general', label: 'Geral', icon: SlidersHorizontal, tabLabel: 'Geral' },
   { id: 'mode', label: 'Modo', icon: PanelBottom },
   { id: 'dock', label: 'Dock', icon: Dock },
   { id: 'closed', label: 'Faixa', icon: PanelTop },
@@ -23,7 +23,8 @@ export const SETTINGS_PAGES: SettingsPageInfo[] = [
   { id: 'claude', label: 'Claude', icon: Bot, tabLabel: 'Integração' },
   { id: 'neko', label: 'Neko', icon: Cat },
   { id: 'usage', label: 'Uso da IA', icon: Gauge, parent: 'claude' },
-  { id: 'modules', label: 'Módulos', icon: Puzzle },
+  { id: 'phone', label: 'Celular', icon: Smartphone },
+  { id: 'modules', label: 'Módulos', icon: Puzzle, parent: 'general' },
   { id: 'about', label: 'Sobre', icon: Info },
 ]
 
@@ -48,7 +49,6 @@ export const SETTING_IDS = [
   'general.openPanel',
   'general.focus',
   'general.sound',
-  'general.keyOsd',
   'general.meetings',
   // Modo
   'mode.layout',
@@ -89,6 +89,7 @@ export const SETTING_IDS = [
   'keys.notices',
   'keys.quick',
   'keys.tray',
+  'keys.volume',
   'keys.digits',
   'keys.anticheat',
   'keys.state',
@@ -111,6 +112,11 @@ export const SETTING_IDS = [
   'usage.alerts',
   'usage.levels',
   'usage.readings',
+  // Celular
+  'phone.enabled',
+  'phone.status',
+  'phone.pair',
+  'phone.devices',
   // Módulos
   'modules.claude',
   'modules.claudeDesktop',

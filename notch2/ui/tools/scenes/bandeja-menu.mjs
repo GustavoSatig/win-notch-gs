@@ -166,8 +166,11 @@ export default function scenes(ctx) {
 
     await openCaretIfNeeded(v, edge)
     await rightClickCell('dk'); await clearSent(); await clickRow('Fechar')
+    const first = await sent('trayClose')
+    console.log('  Fechar, 1º clique só arma:', JSON.stringify(first), ok(first.length === 0), '|', JSON.stringify(await rowLabels()))
+    await clickRow('Fechar? Clique de novo')
     const close = await sent('trayClose')
-    console.log('  Fechar:', JSON.stringify(close), ok(close.length === 1 && close[0].id === 'dk'), '| minimenu continua:', await shownMenu())
+    console.log('  Fechar, 2º clique:', JSON.stringify(close), ok(close.length === 1 && close[0].id === 'dk'), '| minimenu continua:', await shownMenu())
     await host({ type: 'trayCloseState', id: 'dk', state: 'closing' }); await sleep(250)
     const closing = await rowLabels()
     console.log('  closing:', JSON.stringify(closing), ok(JSON.stringify(closing) === JSON.stringify(['Fechando…'])))
@@ -189,11 +192,11 @@ export default function scenes(ctx) {
     await rightClickCell('dk')
     const again = await rowLabels()
     console.log('  de novo: estado esquecido', JSON.stringify(again), ok(JSON.stringify(again) === JSON.stringify(['Menu do app', 'Abrir', 'Fechar'])))
-    await clickRow('Fechar'); await host({ type: 'trayCloseState', id: 'dk', state: 'stuck' }); await sleep(250)
+    await clickRow('Fechar'); await clickRow('Fechar? Clique de novo'); await host({ type: 'trayCloseState', id: 'dk', state: 'stuck' }); await sleep(250)
     await clickRow('Cancelar')
     console.log('  Cancelar: minimenu', await shownMenu(), ok(!(await shownMenu())))
     // fechou: o minimenu some e o item sai da lista
-    await rightClickCell('ls'); await clickRow('Fechar'); await host({ type: 'trayCloseState', id: 'ls', state: 'closing' }); await sleep(200)
+    await rightClickCell('ls'); await clickRow('Fechar'); await clickRow('Fechar? Clique de novo'); await host({ type: 'trayCloseState', id: 'ls', state: 'closing' }); await sleep(200)
     await host({ type: 'trayCloseState', id: 'ls', state: 'closed' }); await sleep(300)
     console.log('  closed: minimenu', await shownMenu(), ok(!(await shownMenu())))
     await host({ type: 'tray', items: LIST.filter((i) => i.id !== 'ls'), full: true }); await sleep(400)
@@ -264,7 +267,7 @@ export default function scenes(ctx) {
     const dockTab = await evaluate(`(() => { const b = [...document.querySelectorAll('[class*="grid-cols-[120px"] > nav > button')].find((e) => e.textContent.trim().startsWith('Dock')); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
     if (dockTab) { await click(dockTab[0], dockTab[1]); await sleep(300) }
     const row = await evaluate(`(() => { const r = document.querySelector('[data-setting="dock.trayMenu"]'); if (!r) return null; return { text: r.textContent.trim().slice(0, 60), on: r.getAttribute('aria-checked') } })()`)
-    console.log('  linha:', JSON.stringify(row), ok(row && row.text.startsWith('Menu dos apps da bandeja') && row.on === 'true'))
+    console.log('  linha:', JSON.stringify(row), ok(row && row.text.startsWith('Menu da bandeja') && row.on === 'true'))
     const cuts = await evaluate(`(() => {
       const card = document.querySelector('[data-part="card"]').getBoundingClientRect(); const out = [];
       for (const sec of document.querySelectorAll('[data-part="card"] section.card')) {

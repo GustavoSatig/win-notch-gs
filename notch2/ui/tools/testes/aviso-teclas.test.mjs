@@ -40,15 +40,15 @@ test('o aviso fica na tela por 1,5 s', () => {
   assert.equal(KEY_OSD_MS, 1500)
 })
 
-test('Modo Notch: o aviso aparece em repouso e perde para pedido, painel, menu e "terminou"', () => {
+test('Modo Notch: o aviso aparece em repouso, passa na frente de "terminou", reunião e foco e perde para pedido, painel e menu', () => {
   assert.equal(s({ keyOsd: true }).card, 'volume')
   assert.equal(s({ keyOsd: true }).rest, 'strip')
   assert.equal(s({ keyOsd: true, request: 'permission' }).card, 'permission')
   assert.equal(s({ keyOsd: true, open: true }).card, 'panel')
   assert.equal(s({ keyOsd: true, menu: true }).card, 'menu')
-  assert.equal(s({ keyOsd: true, done: 'plain' }).card, 'done')
-  assert.equal(s({ keyOsd: true, meeting: true }).card, 'meeting')
-  assert.equal(s({ keyOsd: true, focusDone: true }).card, 'focus')
+  assert.equal(s({ keyOsd: true, done: 'plain' }).card, 'volume')
+  assert.equal(s({ keyOsd: true, meeting: true }).card, 'volume')
+  assert.equal(s({ keyOsd: true, focusDone: true }).card, 'volume')
 })
 
 test('Modo Notch: o aviso passa na frente de bateria, uso, resumo e impressora', () => {

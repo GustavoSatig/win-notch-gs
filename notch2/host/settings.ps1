@@ -57,6 +57,7 @@ function Get-NotchSettings {
         avisoTeclas = $(if ($null -eq $cfg.avisoTeclas) { $true } else { [bool]$cfg.avisoTeclas })   # aviso do notch nas teclas de volume e mudo (osd-keys.ps1)
         teclaWin = ConvertTo-WinKeySettings $cfg.teclaWin  # tecla Win: ligada (padrão: não) e quais atalhos
         modulos  = ConvertTo-ModuleSettings $cfg.modulos   # partes do notch ligadas
+        celular  = ConvertTo-PhoneSettings $cfg.celular    # ponte do celular (padrão: desligada)
     }
     # posicao: centro x e topo em fração da tela (0 a 1: vale em qualquer monitor) e se é ilha flutuante; sem ela = centralizado no topo
     # Só vale no Modo Notch (o Dock vai sempre para o centro da base da tela escolhida)
@@ -97,6 +98,7 @@ function Send-NotchSettings {
         keyOsd       = [bool]$s.avisoTeclas
         winKey       = ConvertTo-UiWinKey $s.teclaWin
         modules      = ConvertTo-UiModules $s.modulos
+        phone        = ConvertTo-UiPhone $s.celular
     }
 }
 
@@ -122,6 +124,7 @@ function Use-NotchSettings {
     Sync-KeyOsd     # liga/desliga o aviso das teclas de volume (osd-keys.ps1)
     Sync-Watchdog   # vigia que reabre o notch se cair com a barra escondida (maintenance.ps1)
     Sync-NotchModules   # liga e desliga os módulos que mudaram (modules.ps1)
+    if (Get-Command Sync-Phone -ErrorAction SilentlyContinue) { Sync-Phone }   # liga e desliga a ponte do celular (phone.ps1)
     Update-NotificationBadges   # "Notificações no selo" ligou ou desligou (notifications.ps1; sem o vigia ligado não faz nada)
     if ($script:uiReady) { Sync-TraySpy }   # "Menu dos apps da bandeja" ligou ou desligou (tray.ps1); ao abrir, quem liga é o ready
 }
@@ -152,6 +155,7 @@ function Save-NotchSettings($msg) {
         avisoTeclas = $(if ($null -eq $msg.keyOsd) { $true } else { [bool]$msg.keyOsd })
         teclaWin = ConvertFrom-UiWinKey $msg
         modulos  = ConvertFrom-UiModules $msg
+        celular  = ConvertFrom-UiPhone $msg
     }
     if ($place) { $script:notchSettings.posicao = $place }
     if ($keptNotifMap -and $keptNotifMap.Count) { $script:notchSettings.dock.notificacoesMapa = $keptNotifMap }

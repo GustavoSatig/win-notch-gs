@@ -286,6 +286,22 @@ function ConvertTo-UiWinKey($winKey) {
     $ui
 }
 
+# ---------- Celular ----------
+# celular (pt) <-> phone (UI): { ligado } <-> { enabled }. Padrão: desligado; valor que não é booleano = padrão; chave desconhecida é descartada
+function ConvertTo-PhoneSettings($raw) {
+    [ordered]@{ ligado = (ConvertTo-ExtraBool (Get-ExtraProp $raw 'ligado') $false) }
+}
+
+# UI (en: { enabled }) -> celular (pt) validado; recebe a mensagem inteira (campo phone)
+function ConvertFrom-UiPhone($msg) {
+    ConvertTo-PhoneSettings @{ ligado = (Get-ExtraProp (Get-ExtraProp $msg 'phone') 'enabled') }
+}
+
+# celular (pt) -> UI (en)
+function ConvertTo-UiPhone($phone) {
+    @{ enabled = [bool](ConvertTo-PhoneSettings $phone).ligado }
+}
+
 # ---------- Modos (Notch e Dock) ----------
 # modo: 'notch' (topo ou ilha) | 'dock' (base da tela, centralizado). variante.notch: 'neko' | 'faixa'; variante.dock: 'neko' | 'completo'
 # Barra do Windows por modo: esconderBarra (raiz da seção) vale no Modo Notch; dock.esconderBarra vale no Modo Dock

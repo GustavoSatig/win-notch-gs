@@ -41,6 +41,8 @@ interface DockBarProps {
   onOpen: (via?: 'hover') => void
   /** botões que abrem partes do próprio notch, no lugar do Iniciar e das telas do Windows (keyboard: abre pronto para digitar) */
   onOpenPart: (part: DockPart, opts?: { keyboard?: boolean }) => void
+  /** clique no selo de notificações de um app (ou "Notificações" no menu dele): abre os Avisos na seção Windows, só com as notificações desse app (chave do app no dock) */
+  onOpenNotifs?: (key: string) => void
   /** canto da área de trabalho: chamado antes de mostrar a área de trabalho */
   onDesktop?: () => void
   /** botão direito num app: chave e centro do ícone (px da janela) */
@@ -70,7 +72,7 @@ const pressKey = (key: TaskbarKey) => send({ type: 'taskbarKey', key })
 export type DockPart = PanelTarget
 
 // Dock dentro do notch fechado: Neko (abre o painel), Iniciar, apps fixados e abertos, chips, status, hora e data
-export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onAppMenu, onAppHover, onTrayMenu, onPowerMenu, trayOpen, trayIcons, trayActions, unread, onDesktop }: DockBarProps) {
+export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onOpenNotifs, onAppMenu, onAppHover, onTrayMenu, onPowerMenu, trayOpen, trayIcons, trayActions, unread, onDesktop }: DockBarProps) {
   const { apps, foreground, status, badges, actions } = dock
   const icons = useAppIcons()
   const appsOn = useModule('apps') // sem o módulo Apps o ⊞ abre o Iniciar do Windows
@@ -78,6 +80,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   const canTaskbar = useCan('taskbar') // botão direito no ⊞ e Visão de tarefas: atalhos do Windows
   // Notificações pendentes por app (o host só lê com a capacidade e o ajuste ligados, mas a interface também respeita os dois)
   const toastsOn = useCan('dockBadges') && options.notifications
+  const canFeed = useCan('notifList') // a lista das notificações do Windows nos Avisos: o selo vira botão para ela
   const contentRef = useRef<HTMLDivElement>(null)
   const middleRef = useRef<HTMLDivElement>(null)
   const trayRef = useRef<HTMLDivElement>(null)
@@ -273,6 +276,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
               app={app}
               icon={app.icon ? icons.get(app.icon) : undefined}
               toasts={toastsOn ? (badges.get(app.key) ?? 0) : 0}
+              onNotifs={canFeed ? onOpenNotifs : undefined}
               foreground={foreground}
               actions={actions}
               onMenu={onAppMenu}
@@ -421,6 +425,8 @@ interface DockSlotProps {
   icon?: string
   /** notificações pendentes do app (do host); o número do título da janela vale mais quando existe */
   toasts: number
+  /** clique no selo (só com notificações do Windows pendentes): abre a lista delas, filtrada por este app */
+  onNotifs?: (key: string) => void
   foreground: string | null
   actions: DockApi['actions']
   onMenu: (key: string, x: number) => void
@@ -436,9 +442,10 @@ interface DockSlotProps {
 // Uma vaga de app: clique alterna (abre / foca / minimiza), Shift+clique e meio abrem outra instância, direito abre o menu.
 // Fixado: arrastar o ícone (ponteiro com captura, a partir de PIN_DRAG_THRESHOLD px) muda a ordem; Esc cancela. O clique curto continua sendo clique.
 // Arquivo arrastado e parado em cima traz a janela do app para a frente (soltar aqui não faz nada: useDropGuard)
-function DockSlot({ app, icon, toasts, foreground, actions, onMenu, onHover, shift, onDragMove, onDragEnd }: DockSlotProps) {
+function DockSlot({ app, icon, toasts, onNotifs, foreground, actions, onMenu, onHover, shift, onDragMove, onDragEnd }: DockSlotProps) {
   const state = dockIndicator(app, foreground)
   const badge = appBadge(app, toasts)
+  const openFeed = toasts > 0 ? onNotifs : undefined // o selo só é botão com notificação pendente
   const dragTimer = useRef<number | undefined>(undefined)
   const stopDrag = () => window.clearTimeout(dragTimer.current)
   useEffect(() => stopDrag, [])
@@ -569,11 +576,23 @@ function DockSlot({ app, icon, toasts, foreground, actions, onMenu, onHover, shi
         />
       )}
       {badge.count !== null ? (
-        // número de não lidos (do título); piscando, o selo fica âmbar
+        // número de não lidos (do título); piscando, o selo fica âmbar. Com notificação do Windows pendente o selo é um botão: abre a lista delas
+        // (o pointerdown e o click não sobem: não arrastam o ícone nem alternam a janela do app)
         <span
           className={`absolute top-[2px] right-[2px] grid h-[14px] min-w-[14px] place-items-center rounded-full px-[3px] text-[9px] leading-none font-bold tabular-nums ring-2 ring-[color:var(--bg-mid,#0d0d12)] ${
             badge.flashing ? 'bg-amber-300 text-black' : 'bg-rose-500 text-white'
-          }`}
+          } ${openFeed ? 'cursor-pointer hover:brightness-125' : ''}`}
+          data-notif-badge={openFeed ? '' : undefined}
+          title={openFeed ? `Ver as notificações do Windows (${toasts})` : undefined}
+          onPointerDown={openFeed ? (event) => event.stopPropagation() : undefined}
+          onClick={
+            openFeed
+              ? (event) => {
+                  event.stopPropagation()
+                  openFeed(app.key)
+                }
+              : undefined
+          }
         >
           {badgeLabel(badge.count)}
         </span>

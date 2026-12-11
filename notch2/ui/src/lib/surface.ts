@@ -57,8 +57,8 @@ export interface Surface {
 /** Cartões que aparecem sozinhos (sem clique): os botões só respondem CARD_ARM_MS depois de aparecer */
 export const SELF_CARDS: readonly CardKind[] = ['permission', 'question', 'done', 'meeting', 'focus']
 
-// Cartão: menus (só sem pedido do Claude) > painel > pergunta/permissão (fora do Modo Jogo) > terminou > reunião > fila mandada >
-// foco acabou > teclas de volume > prévia das janelas de um app (só no Modo Dock) > bateria, uso, resumo e impressora (no Modo Dock esses quatro viram trecho ao lado do Neko; "terminou" sem próximo também)
+// Cartão: menus (só sem pedido do Claude) > painel (com o volume numa faixa por cima) > pergunta/permissão (fora do Modo Jogo) > teclas de volume > terminou > reunião > fila mandada >
+// foco acabou > prévia das janelas de um app (só no Modo Dock) > bateria, uso, resumo e impressora (no Modo Dock esses quatro viram trecho ao lado do Neko; "terminou" sem próximo também)
 function resolveCard(i: SurfaceInput): CardKind | null {
   const dock = i.layout === 'dock'
   const asking = i.request !== 'none'
@@ -68,11 +68,11 @@ function resolveCard(i: SurfaceInput): CardKind | null {
   if (i.powerMenu && !asking) return 'powerMenu'
   if (i.open) return 'panel'
   if (!i.game && asking) return i.request === 'question' ? 'question' : 'permission'
+  if (i.keyOsd) return 'volume'
   if (!i.game && i.done !== 'none' && !(dock && i.done === 'plain')) return 'done'
   if (i.meeting) return 'meeting'
   if (!i.game && i.sent && !dock) return 'sent'
   if (i.focusDone) return 'focus'
-  if (i.keyOsd) return 'volume'
   if (dock) return i.appPeek ? 'appPeek' : null
   if (i.battery) return 'battery'
   if (i.usage) return 'usage'

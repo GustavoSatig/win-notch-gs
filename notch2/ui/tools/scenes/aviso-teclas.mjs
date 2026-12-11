@@ -87,12 +87,12 @@ export default function scenes(ctx) {
       for (const t of ['padrao', 'floresta']) await dockScene(t)
     },
     'aviso-teclas-ajustes': async () => {
-      // Ajustes › Geral: a linha só existe com a capacidade keyOsd
+      // Ajustes › Teclado: a linha "Teclas de volume" só existe com a capacidade keyOsd
       await load({ settings: SETTINGS, placement: NOTCH_PLACEMENT, sessions: IDLE })
       for (const withCap of [true, false]) {
         await host({ type: 'capabilities', platform: withCap ? 'windows' : 'linux', shell: 'wpf-webview2', hostVersion: 'preview', caps: { keyOsd: withCap } })
         await sleep(300)
-        const has = await evaluate(`!!document.querySelector('[data-setting="general.keyOsd"]')`)
+        const has = await evaluate(`!!document.querySelector('[data-setting="keys.volume"]')`)
         console.log('  capacidade keyOsd ' + withCap + ': linha nos Ajustes (se a página estiver aberta)', has)
       }
       void VH

@@ -196,11 +196,12 @@ export default function scenes(ctx) {
       await shot('e-ajustes-5-solido-claro', 420); await pageCheck('Estilo (sólido + claro)')
       console.log('  avisos:', await evaluate(`[...document.querySelectorAll('section p, section span')].map((p) => p.textContent).filter((t) => /compositor|escurecida/.test(t)).join(' / ') || 'NENHUM'`))
     },
-    // As 10 páginas da coluna (Dock é página própria; Uso da IA é aba de Claude) cabem (Notch e Dock, com e sem a página Teclado) e a coluna mostra todas
+    // As 9 páginas da coluna (Dock é página própria; Uso da IA é aba de Claude; Módulos é aba de Geral) cabem (Notch e Dock, com e sem a página Teclado) e a coluna mostra todas.
+    // Sem Teclado = sem a tecla Win e sem o aviso de volume (a página aparece com qualquer um dos dois)
     async 'estilo-paginas'() {
       for (const docked of [false, true]) {
         for (const keys of [true, false]) {
-          await openSettings(style(THEMES.padrao), keys ? [] : ['winKey'], docked)
+          await openSettings(style(THEMES.padrao), keys ? [] : ['winKey', 'keyOsd'], docked)
           const label = `${docked ? 'Dock' : 'Notch'} ${keys ? 'com' : 'sem'} Teclado`
           const nav = await evaluate(`(() => { const p = document.querySelector('${docked ? '[data-part="card"]' : '.notch'}').getBoundingClientRect(); const b = [...document.querySelectorAll('[class*="grid-cols-[120px"] > nav > button')]; const last = b[b.length - 1].getBoundingClientRect(); return { n: b.length, sobra: Math.round(p.bottom - last.bottom) } })()`)
           console.log(`  ${label}: ${nav.n} páginas na coluna, ${nav.sobra} px de sobra embaixo`, nav.sobra >= 8 ? 'ok' : 'PROBLEMA')
@@ -210,6 +211,8 @@ export default function scenes(ctx) {
             await pageCheck(`${label} › ${page}`, docked)
             // Uso da IA é a aba de Claude (não tem página própria na coluna)
             if (page === 'Claude') { await clickText('Uso da IA'); await sleep(250); await pageCheck(`${label} › Claude › Uso da IA`, docked) }
+            // Módulos é a aba de Geral (não tem página própria na coluna)
+            if (page === 'Geral') { await clickText('Módulos'); await sleep(250); await pageCheck(`${label} › Geral › Módulos`, docked) }
           }
           await shot(`e-paginas-${docked ? 'dock' : 'notch'}-${keys ? 'com' : 'sem'}-teclado`, docked ? VH : 420)
         }
@@ -253,5 +256,5 @@ export default function scenes(ctx) {
     console.log(`  ${label}:`, r.length ? 'CORTE ' + r.join(' | ') : 'ok')
   }
 }
-const PAGES = ['Geral', 'Modo', 'Dock', 'Faixa', 'Estilo', 'Teclado', 'Claude', 'Neko', 'Módulos', 'Sobre']
+const PAGES = ['Geral', 'Modo', 'Dock', 'Faixa', 'Estilo', 'Teclado', 'Claude', 'Neko', 'Sobre']
 const NAV = '[class*="grid-cols-[120px"] > nav > button'

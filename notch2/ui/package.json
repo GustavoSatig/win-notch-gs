@@ -5,15 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && vite build -c vite.phone.config.ts",
     "lint": "eslint .",
     "check:hooks": "tsc -p ../../notch/claude/jsconfig.json",
     "test:hooks": "node --test \"../../notch/claude/testes/*.test.js\"",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:phone": "node --test \"../phone/testes/*.test.js\""
   },
   "dependencies": {
     "lucide-react": "^1.86.0",
     "motion": "^14.14.0",
+    "qrcode-generator": "2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

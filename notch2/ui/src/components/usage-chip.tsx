@@ -24,38 +24,26 @@ export function UsageBar({ percent, width, className = '' }: { percent: number; 
   )
 }
 
-// Sem leitura: um medidor apagado na pílula e "Uso: sem leitura" no cabeçalho; os dois levam aos Ajustes (nada em loop)
+// Sem leitura: só o medidor apagado, com a dica (na pílula e no cabeçalho); com clique leva aos Ajustes (nada em loop)
 function EmptyUsage({ variant, onClick }: Pick<UsageChipProps, 'variant' | 'onClick'>) {
-  if (variant === 'pill') {
-    // sem clique (faixa com "Painel: passar"): o mesmo medidor, sem botão
-    if (!onClick)
-      return (
-        <span className="grid size-[18px] place-items-center text-white/30" title="Uso da IA: sem leitura">
-          <Gauge size={12} />
-        </span>
-      )
+  const gauge = <Gauge size={12} />
+  // sem clique (faixa com "Painel: passar"): o mesmo medidor, sem botão
+  if (!onClick)
     return (
-      <button
-        type="button"
-        data-no-drag
-        title={EMPTY_HINT}
-        aria-label={EMPTY_HINT}
-        onClick={onClick}
-        className="grid size-[18px] place-items-center rounded-full text-white/30 transition hover:text-white/70"
-      >
-        <Gauge size={12} />
-      </button>
+      <span className="grid size-[18px] place-items-center text-white/30" title="Uso da IA: sem leitura">
+        {gauge}
+      </span>
     )
-  }
   return (
     <button
       type="button"
+      data-no-drag={variant === 'pill' ? true : undefined}
       title={EMPTY_HINT}
+      aria-label={EMPTY_HINT}
       onClick={onClick}
-      className="mr-1 flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold text-white/40 transition hover:bg-white/10 hover:text-white/70"
+      className={`grid size-[18px] place-items-center rounded-full text-white/30 transition hover:text-white/70 ${variant === 'header' ? 'mr-1' : ''}`}
     >
-      <Gauge size={12} />
-      Uso: sem leitura
+      {gauge}
     </button>
   )
 }

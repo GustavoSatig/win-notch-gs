@@ -32,6 +32,9 @@ namespace Notch2.Notifications {
         /// <summary>A única consulta que o notch faz: toasts pendentes por app (id do app = AUMID ou id que o app escolheu)</summary>
         public const string CountSql = "SELECT h.PrimaryId, COUNT(*) FROM Notification n JOIN NotificationHandler h ON h.RecordId = n.HandlerId WHERE n.Type = 'toast' GROUP BY h.PrimaryId";
 
+        /// <summary>Id e app de cada toast pendente (só números e o id do app; o texto da notificação fica de fora): a contagem menos as ocultas do notch</summary>
+        public const string PendingSql = "SELECT n.Id, h.PrimaryId FROM Notification n JOIN NotificationHandler h ON h.RecordId = n.HandlerId WHERE n.Type = 'toast'";
+
         /// <summary>Pasta e arquivo do banco do usuário atual</summary>
         public static string DefaultPath() {
             string local = Environment.GetEnvironmentVariable("LOCALAPPDATA");
@@ -121,6 +124,13 @@ namespace Notch2.Notifications {
         public static string[][] CountByApp(string path) {
             IntPtr db = Open(path);
             try { return Query(db, CountSql, 500).ToArray(); }
+            finally { Close(db); }
+        }
+
+        /// <summary>Todos os toasts pendentes: pares { Notification.Id, id do app } (no máximo 5000). Abre, lê e fecha</summary>
+        public static string[][] PendingIds(string path) {
+            IntPtr db = Open(path);
+            try { return Query(db, PendingSql, 5000).ToArray(); }
             finally { Close(db); }
         }
     }

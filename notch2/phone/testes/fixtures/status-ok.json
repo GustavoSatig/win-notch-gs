@@ -1,0 +1,1 @@
+{ "Version": "1.80.0", "BackendState": "Running", "Self": { "ID": "n1", "UserID": 4242, "HostName": "avell", "DNSName": "avell.tail1234.ts.net.", "Online": true }, "User": { "4242": { "ID": 4242, "LoginName": "Dono@Example.com", "DisplayName": "Dono" } } }

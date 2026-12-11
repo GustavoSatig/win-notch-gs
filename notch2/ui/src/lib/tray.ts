@@ -1,4 +1,5 @@
 import { DOCK_MIN_SLOTS, DOCK_SLOT_W } from './dock'
+import { MENU_HEADER_H, MENU_ROW_H } from './menu-confirm'
 
 // Bandeja do Windows no notch: tipos das mensagens do host (tray.ps1) e das ações da interface
 
@@ -35,8 +36,8 @@ export const TRAY_COLUMNS = 5
 export const TRAY_CELL_H = 50
 export const TRAY_GAP = 4
 /** Minimenu do botão direito num ícone: largura e altura de cada linha (px de CSS) */
-export const TRAY_MINIMENU_W = 156
-export const TRAY_MINIMENU_ROW_H = 28
+export const TRAY_MINIMENU_W = 180
+export const TRAY_MINIMENU_ROW_H = MENU_ROW_H
 /** No máximo 3 linhas (Menu do app, Abrir, Fechar; ou "Não fechou. Forçar?", Forçar, Cancelar) */
 export const TRAY_MINIMENU_MAX_ROWS = 3
 /** Altura do minimenu com `rows` linhas (mais o respiro de cima e de baixo) */
@@ -44,7 +45,7 @@ export const trayMiniMenuHeight = (rows: number) => rows * TRAY_MINIMENU_ROW_H +
 
 /** Menu do "^": teto de altura e partes fixas (padding, cabeçalho e o espaço entre ele e a grade) */
 export const TRAY_MENU_MAX_H = 240
-const TRAY_MENU_FIXED_H = 16 + 30 + 4
+const TRAY_MENU_FIXED_H = 16 + MENU_HEADER_H + 4
 /** Altura do corpo do menu quando a lista está vazia ou ainda carregando */
 const TRAY_MENU_EMPTY_H = 44
 /** Com ícones, o corpo nunca é menor que o minimenu: ele abre dentro do menu, sem passar da borda */

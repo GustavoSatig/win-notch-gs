@@ -150,7 +150,6 @@ try {
     $WINKEY_PARTS = @{ 1 = 'apps'; 2 = 'notices'; 3 = 'device'; 4 = 'tray' }
     $WINKEY_SLOT_BASE = 10
     $script:winKeyAckTimer = New-FakeTimer
-    $script:winKeyWatch = New-FakeTimer
     $script:winKeyHook = $null; $script:winKeyNoAck = $false; $script:winKeyWaiting = $false
     $script:winKeyCur = @{ state = 'off'; reason = $null }; $script:winKeySent = $null; $script:winKeySlots = 0
     $script:uiReady = $true; $script:gameOn = $false; $script:fullscreen = $false

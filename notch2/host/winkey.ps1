@@ -16,7 +16,6 @@ if ($script:csBundled -notcontains 'winkey.cs') { try { Add-Type -ReferencedAsse
 $WINKEY_BYPASS      = 'mstsc', 'msrdc', 'vmconnect', 'vmware', 'vmware-vmx', 'VirtualBoxVM', 'parsecd', 'moonlight'   # programas em que a Win passa direto
 $WINKEY_TEST_FLAG   = Join-Path $DATA 'tecla-win-teste.ativo'   # existe ao ligar o gancho: aceita teclas de teste (nunca existe no uso normal)
 $WINKEY_ACK_MS      = 1000     # tempo para a interface confirmar o pedido de abrir
-$WINKEY_WATCH_S     = 5        # confere o anti-cheat a cada isso, só com a tecla ligada e a opção ligada
 $WINKEY_PARTS       = @{ 1 = 'apps'; 2 = 'notices'; 3 = 'device'; 4 = 'tray' }   # ação do gancho -> parte do notch
 $WINKEY_SLOT_BASE   = 10       # ação do gancho 11..19 = Win+1..9 (vaga 1..9 do dock); igual a Decider.SLOT_BASE
 
@@ -45,13 +44,12 @@ function Set-WinKeyNoAck {
     Sync-WinKey
 }
 
-# Confere o anti-cheat com a tecla ligada
-$script:winKeyWatch = New-Object System.Windows.Threading.DispatcherTimer
-$script:winKeyWatch.Interval = [TimeSpan]::FromSeconds($WINKEY_WATCH_S)
-$script:winKeyWatch.Add_Tick({ Sync-WinKey })
-
-# Algum anti-cheat aberto? (mesma lista do FPS)
-function Test-WinKeyAnticheat { [bool](Get-Process -Name $ANTICHEATS -ErrorAction SilentlyContinue) }
+# Algum anti-cheat aberto? (mesma lista do FPS). Quem confere é a vigia em C# (StateWatch, a cada 5 s, sem acordar o PowerShell):
+# ela chama Update-ScreenState só quando muda, e ali o Sync-WinKey lê este valor
+function Test-WinKeyAnticheat {
+    if ($script:stateWatch) { return [bool]$script:stateWatch.AnticheatOn }
+    [bool](Get-Process -Name $ANTICHEATS -ErrorAction SilentlyContinue)
+}
 
 # Cria o gancho de teclado (separado para os testes trocarem por um falso)
 function New-WinKeyHook {
@@ -106,9 +104,6 @@ function Sync-WinKey {
             if ($script:winKeyHook) { Write-NotchLog "Tecla Win: captura solta ($($want.state))" }
             Stop-WinKeyHook
         }
-        $watch = $cfg -and $cfg.ligado -and $cfg.pausarAnticheat
-        if ($watch -and -not $script:winKeyWatch.IsEnabled) { $script:winKeyWatch.Start() }
-        elseif (-not $watch -and $script:winKeyWatch.IsEnabled) { $script:winKeyWatch.Stop() }
         $script:winKeyCur = $cur
         Send-WinKeyState
     } catch { Write-NotchLog "Tecla Win (sincronizar): $_" }
@@ -127,7 +122,6 @@ function Stop-WinKeyHook {
 # Solta a tecla Win de vez (ao fechar o notch ou se o WebView2 cair)
 function Stop-WinKey {
     Stop-WinKeyHook
-    $script:winKeyWatch.Stop()
     $script:winKeyCur = @{ state = 'off'; reason = $null }
     $script:winKeySlots = 0
 }

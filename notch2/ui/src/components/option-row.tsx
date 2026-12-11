@@ -12,14 +12,16 @@ interface OptionRowProps {
   compact?: boolean
   /** com compact: linha ainda mais baixa (a coluna do Dock tem 9 linhas e precisa caber sem rolar) */
   dense?: boolean
-  /** sem compact: explicação à vista com menos respiro em cima e embaixo (cartão com 4 linhas) */
+  /** sem compact: explicação à vista com menos respiro em cima e embaixo e entrelinha curta (cartão com 4 linhas) */
   snug?: boolean
+  /** sem compact: a explicação quebra em até 2 linhas em vez de cortar com reticências */
+  wrap?: boolean
   /** identificador do ajuste (a busca dos Ajustes rola até ele) */
   settingId?: SettingId
 }
 
 // Linha de opção com chave liga/desliga (a linha inteira é clicável)
-export function OptionRow({ icon, label, detail, on, disabled, onToggle, compact = false, dense = false, snug = false, settingId }: OptionRowProps) {
+export function OptionRow({ icon, label, detail, on, disabled, onToggle, compact = false, dense = false, snug = false, wrap = false, settingId }: OptionRowProps) {
   return (
     <button
       type="button"
@@ -32,9 +34,9 @@ export function OptionRow({ icon, label, detail, on, disabled, onToggle, compact
       className={`flex w-full items-center gap-2.5 rounded-xl px-1.5 text-left transition enabled:hover:bg-white/[0.05] focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none disabled:opacity-45 ${compact ? (dense ? 'py-px' : 'py-[2px]') : snug ? 'py-1' : 'py-1.5'}`}
     >
       <span className={`grid shrink-0 place-items-center text-white/55 ${dense ? 'size-5' : 'size-[22px]'}`}>{icon}</span>
-      <span className="min-w-0 flex-1">
+      <span className={`min-w-0 flex-1 ${snug ? 'leading-tight' : wrap ? 'leading-snug' : ''}`}>
         <span className="block truncate text-[12.5px] font-medium text-white/90">{label}</span>
-        {!compact && <span className="block truncate text-[11px] text-white/50">{detail}</span>}
+        {!compact && <span className={`block text-[11px] text-white/50 ${wrap ? 'line-clamp-2' : 'truncate'}`}>{detail}</span>}
       </span>
       <Switch on={on} />
     </button>

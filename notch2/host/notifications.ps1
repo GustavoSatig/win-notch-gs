@@ -7,7 +7,9 @@
 # - O log só diz números e erros genéricos, nunca nome de app nem texto.
 # Quando lê: o Windows grava no arquivo wpndatabase.db-wal a cada toast; um vigia nele (Notch2.FolderWatch) chama a leitura, no máximo
 #   uma a cada $NOTIF_DEBOUNCE_MS (sem polling). Também relê quando a lista do dock muda, o ajuste muda ou o Modo Jogo / tela cheia acabam.
-# Liga e desliga junto com a observação do dock (Set-DockWatch). Sem a capacidade dockBadges (tipo não compilou, banco ausente ou
+# Notificações ocultas no notch ("Dispensar" nos Avisos, notification-feed.ps1) não entram na contagem do selo.
+# Liga e desliga junto com a observação do dock (Set-DockWatch); os Avisos abertos (notification-feed.ps1, lista das notificações do Windows) também ligam o vigia,
+#   mesmo com o dock fora da tela (Modo Notch). Sem a capacidade dockBadges (tipo não compilou, banco ausente ou
 #   esquema mudou numa build do Windows) nada é lido e a interface esconde a opção.
 # Mapa app do banco -> app do dock: o id do banco é o AUMID nos apps da Store; nos apps comuns (Spotify, Opera...) é um id que o app escolhe.
 #   Casa, nesta ordem: AUMID igual, mesmo pacote (parte antes do "!"), nome do .exe como pedaço do id, nome do app dentro do id.
@@ -171,9 +173,24 @@ function Get-NotificationDockApps {
 }
 
 # Lê o banco e devolve @{ id; total } por app (só pares; nenhum texto de notificação)
+#   Sem notificações ocultas no notch a contagem vem direto do banco; com ocultas (notification-feed.ps1: "Dispensar" nos Avisos) vem dos ids
+#   dos toasts pendentes menos os ocultos, e o que saiu da Central deixa de ser oculto
 function Read-NotificationCounts {
-    $rows = [Notch2.Notifications.Db]::CountByApp((Get-NotificationsDbPath))
-    @(foreach ($r in $rows) { @{ id = [string]$r[0]; total = [int]$r[1] } })
+    Initialize-NotificationHidden
+    if ($script:notifHidden.Count -eq 0) {
+        $rows = [Notch2.Notifications.Db]::CountByApp((Get-NotificationsDbPath))
+        return @(foreach ($r in $rows) { @{ id = [string]$r[0]; total = [int]$r[1] } })
+    }
+    $pending = @{}
+    foreach ($pair in @([Notch2.Notifications.Db]::PendingIds((Get-NotificationsDbPath)))) { $pending[[string]$pair[0]] = [string]$pair[1] }
+    Sync-NotificationHidden $pending
+    $totals = New-Object 'System.Collections.Generic.Dictionary[string,int]'
+    foreach ($notifId in $pending.Keys) {
+        if ($script:notifHidden.ContainsKey($notifId)) { continue }
+        $appId = [string]$pending[$notifId]
+        if ($totals.ContainsKey($appId)) { $totals[$appId] = $totals[$appId] + 1 } else { $totals[$appId] = 1 }
+    }
+    @(foreach ($appId in $totals.Keys) { @{ id = $appId; total = $totals[$appId] } })
 }
 
 # ---------- Mapa manual e lista "Notificações por app" ----------
@@ -347,6 +364,7 @@ function Send-NotificationList([switch]$Force) {
 function Reset-NotificationList {
     $script:notifListOn = $false
     $script:notifListSig = ''
+    Reset-NotificationFeed   # a lista dos Avisos também zera no ready (notification-feed.ps1)
 }
 
 # Mensagens da interface: dockNotifWatch { on } e dockNotifMap { action; id; key }
@@ -415,6 +433,7 @@ function Clear-NotificationBadges {
 # Lê as notificações pendentes e manda os selos à interface (só quando o mapa muda)
 function Update-NotificationBadges {
     if (-not $script:notifOn) { return }
+    Update-NotificationFeed   # a lista dos Avisos usa a mesma leitura do vigia (notification-feed.ps1; só faz algo com os Avisos abertos)
     try {
         if (-not (Test-NotificationsAllowed $script:notchSettings $script:dockOn $script:gameOn $script:fullscreen)) { Clear-NotificationBadges; $script:notifRows = @(); Send-NotificationList; return }
         $pairs = @(Read-NotificationCounts)
@@ -460,6 +479,13 @@ function Start-NotificationWatch {
 
 # Desliga o vigia e tira os selos (chamada ao desligar a observação do dock e ao fechar)
 function Stop-NotificationWatch {
+    if ($script:notifFeedOn) {
+        # a lista dos Avisos (notification-feed.ps1) ainda usa o vigia: só tira o selo do dock
+        try { Clear-NotificationBadges } catch {}
+        $script:notifRows = @()
+        Send-NotificationList
+        return
+    }
     $notifDebounce.Stop()
     if ($script:notifWatch) { try { $script:notifWatch.Dispose() } catch {}; $script:notifWatch = $null }
     $wasOn = $script:notifOn

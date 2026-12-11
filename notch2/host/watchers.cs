@@ -69,6 +69,39 @@ namespace Notch2 {
         public volatile bool BeatOn = true;
         public bool Fullscreen { get; private set; }
         public bool GameOn { get; private set; }
+        /// <summary>Nomes de processo (sem .exe) dos anti-cheats vigiados; o host pode trocar a lista antes de a vigia rodar</summary>
+        public volatile string[] Anticheats = { "faceitclient", "faceitservice", "GCAC" };
+        /// <summary>Verdadeiro enquanto algum anti-cheat está aberto. Conferido a cada 5 s na thread da vigia; o host só é chamado quando muda</summary>
+        public bool AnticheatOn { get; private set; }
+        private const int ANTICHEAT_EVERY_S = 5;
+        // Lista de processos pelo snapshot do toolhelp (só nome do exe): bem mais leve que Process.GetProcesses, que lê também threads e memória
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct PROCESSENTRY32 {
+            public uint dwSize, cntUsage, th32ProcessID; public IntPtr th32DefaultHeapID; public uint th32ModuleID, cntThreads, th32ParentProcessID;
+            public int pcPriClassBase; public uint dwFlags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szExeFile;
+        }
+        [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32FirstW(IntPtr snap, ref PROCESSENTRY32 e);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32NextW(IntPtr snap, ref PROCESSENTRY32 e);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        private bool ReadAnticheat() {
+            string[] names = Anticheats;
+            if (names == null || names.Length == 0) return false;
+            IntPtr snap = CreateToolhelp32Snapshot(2, 0);   // 2 = TH32CS_SNAPPROCESS
+            if (snap == IntPtr.Zero || snap == new IntPtr(-1)) return false;
+            try {
+                PROCESSENTRY32 e = new PROCESSENTRY32();
+                e.dwSize = (uint)Marshal.SizeOf(typeof(PROCESSENTRY32));
+                for (bool ok = Process32FirstW(snap, ref e); ok; ok = Process32NextW(snap, ref e)) {
+                    string exe = e.szExeFile;
+                    if (exe == null) continue;
+                    if (exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) exe = exe.Substring(0, exe.Length - 4);
+                    foreach (string n in names) if (string.Equals(exe, n, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+            } catch { } finally { CloseHandle(snap); }
+            return false;
+        }
         /// <summary>Verdadeiro enquanto o app que estava em tela cheia (jogo) saiu pelo alt-tab e está minimizado esperando a volta.
         /// O notch não devolve a reserva do dock nesse tempo: com ela ativa na hora em que o jogo volta e troca a resolução,
         /// a janela dele fica maior que a tela e o mouse sai deslocado</summary>
@@ -91,6 +124,7 @@ namespace Notch2 {
             this.gameFlag = gameFlag; this.heartbeat = heartbeat; this.dispatcher = dispatcher; this.onChange = onChange;
             GameOn = File.Exists(gameFlag);
             DisplayKey = ReadDisplayKey();
+            AnticheatOn = ReadAnticheat();
             Beat();
             timer = new Timer(_ => Tick(), null, 1000, 1000);
         }
@@ -108,8 +142,10 @@ namespace Notch2 {
             bool game = File.Exists(gameFlag);
             string display = ReadDisplayKey();
             bool parked = UpdatePark(fs);
-            if (fs == Fullscreen && game == GameOn && display == DisplayKey && parked == Parked) return;
-            Fullscreen = fs; GameOn = game; DisplayKey = display; Parked = parked;
+            bool anticheat = AnticheatOn;
+            if (ticks % ANTICHEAT_EVERY_S == 0) anticheat = ReadAnticheat();
+            if (fs == Fullscreen && game == GameOn && display == DisplayKey && parked == Parked && anticheat == AnticheatOn) return;
+            Fullscreen = fs; GameOn = game; DisplayKey = display; Parked = parked; AnticheatOn = anticheat;
             dispatcher.BeginInvoke(onChange);
         }
         // Decide se o app que estava em tela cheia está "estacionado" (minimizado esperando a volta). Chamada a cada 1 s,

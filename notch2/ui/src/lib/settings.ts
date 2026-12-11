@@ -117,6 +117,11 @@ export interface WinKeySettings {
 
 export const WIN_KEY_FIELDS: (keyof WinKeySettings)[] = ['enabled', 'search', 'notices', 'quick', 'tray', 'digits', 'pauseAnticheat']
 
+/** Celular: liga a ponte local (127.0.0.1:47630) que o Tailscale publica para o celular; desligado por padrão */
+export interface PhoneSettings {
+  enabled: boolean
+}
+
 /** Módulos que dá para desligar por inteiro (ligado = o host lê e a interface mostra) */
 export type ModuleId = 'claude' | 'claudeDesktop' | 'media' | 'agenda' | 'apps' | 'accessories' | 'docker' | 'agents' | 'usage' | 'queue' | 'chat' | 'work' | 'printer'
 export const MODULE_IDS: ModuleId[] = ['claude', 'claudeDesktop', 'media', 'agenda', 'apps', 'accessories', 'docker', 'agents', 'usage', 'queue', 'chat', 'work', 'printer']
@@ -173,6 +178,8 @@ export interface NotchSettings {
   winKey: WinKeySettings
   /** módulos ligados */
   modules: ModuleSettings
+  /** ponte do celular */
+  phone: PhoneSettings
   /** fundo, borda e brilho do notch e do dock */
   style: StyleSettings
 }
@@ -197,11 +204,12 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, openFirst: true, tray: false, trayMenu: true, edge: 'bottom' },
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true, printer: true },
+  phone: { enabled: false },
   style: DEFAULT_STYLE,
 }
 
 /** Ajustes como o host pode mandar: um host ou preview antigo manda sem as chaves novas (ou com display e hideTaskbar booleano, de antes dos modos) */
-export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'variant' | 'hideTaskbar'>> {
+export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'variant' | 'hideTaskbar'>> {
   /** de antes dos modos: dynamic = Neko em repouso nos dois modos */
   display?: 'fixed' | 'dynamic'
   variant?: Partial<LayoutVariants>
@@ -210,6 +218,7 @@ export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' |
   dock?: Partial<DockSettings>
   winKey?: Partial<WinKeySettings>
   modules?: Partial<ModuleSettings>
+  phone?: Partial<PhoneSettings>
   usageAlerts?: Partial<UsageAlertSettings>
   neko?: { glow?: boolean; moods?: Partial<Record<Mood, Partial<NekoMoodSettings>>>; species?: unknown; accessories?: unknown; gestures?: unknown }
 }
@@ -292,6 +301,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     dock,
     winKey,
     modules,
+    phone: { enabled: raw.phone?.enabled === true },
     style: normalizeStyle(raw.style),
   }
 }

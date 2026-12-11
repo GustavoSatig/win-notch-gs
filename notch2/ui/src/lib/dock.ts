@@ -1,6 +1,7 @@
 // Dock: o notch fechado como barra de tarefas. Tipos das mensagens do host (dock.ps1) e das ações da interface
 import { appBadge, badgeLabel } from './dock-badge'
 import type { KeyboardState } from './device'
+import { MENU_HEADER_H, MENU_ROW_H } from './menu-confirm'
 
 /** Uma janela aberta de um app do dock (mais recente primeiro dentro do app) */
 export interface DockWindow {
@@ -118,13 +119,12 @@ export function dockAppTitle(app: DockApp, toastCount = 0): string {
   return `${app.name}${news} · ${n} ${n === 1 ? 'janela' : 'janelas'}`
 }
 
-/** Altura do menu de um app (em px de CSS): título, janelas (até 4), chips de ação */
+/** Altura do menu de um app (em px de CSS): título, janelas (até 4) e uma linha de ações (Nova janela, Fixar, Fechar) */
 export function dockMenuHeight(app: DockApp): number {
   const rows = Math.min(app.windows.length, DOCK_MENU_MAX_WINDOWS)
   const extra = app.windows.length > DOCK_MENU_MAX_WINDOWS ? 16 : 0
-  const chipRows = app.windows.length ? 2 : 1
   const sections = 2 + (rows ? 1 : 0) + (extra ? 1 : 0)
-  return Math.min(DOCK_MENU_MAX_H, 16 + 30 + rows * 28 + extra + chipRows * 30 + (chipRows - 1) * 4 + (sections - 1) * 4)
+  return Math.min(DOCK_MENU_MAX_H, 16 + MENU_HEADER_H + rows * MENU_ROW_H + extra + MENU_ROW_H + (sections - 1) * 4)
 }
 
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']

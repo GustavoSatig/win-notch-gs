@@ -8,6 +8,7 @@ import { SettingsStyle } from './settings-style'
 import { SettingsClaude } from './settings-claude'
 import { SettingsNeko } from './settings-neko'
 import { SettingsUsage } from './settings-usage'
+import { SettingsPhone } from './settings-phone'
 import { SettingsModules } from './settings-modules'
 import { SettingsAbout } from './settings-about'
 import { SettingsSearch, SettingsSearchResults } from './settings-search'
@@ -31,9 +32,13 @@ interface SettingsViewProps {
 
 // Tela de Ajustes do notch (engrenagem do cabeçalho): busca e coluna de páginas à esquerda, a página (ou os resultados da busca) à direita; cada mudança salva na hora
 export function SettingsView({ settings, onChange, initialPage = 'general', usage, onTyping }: SettingsViewProps) {
-  const canKeys = useCan('winKey') // sem a captura da tecla Win a página Teclado não se aplica
+  const canWinKey = useCan('winKey') // a captura da tecla Win
+  const canKeyOsd = useCan('keyOsd') // o aviso próprio das teclas de volume
   const canDock = useCan('dock') // sem o dock a página Dock não se aplica
-  const hidden = useMemo<SettingsPage[]>(() => [...(canKeys ? [] : (['keys'] as const)), ...(canDock ? [] : (['dock'] as const))], [canKeys, canDock])
+  const canPhone = useCan('phone') // sem node ou sem a interface do celular a página Celular não se aplica
+  // Teclado só some sem a tecla Win E sem o aviso de volume (cada linha dele já some sozinha sem a capacidade dela)
+  const hasKeys = canWinKey || canKeyOsd
+  const hidden = useMemo<SettingsPage[]>(() => [...(hasKeys ? [] : (['keys'] as const)), ...(canDock ? [] : (['dock'] as const)), ...(canPhone ? [] : (['phone'] as const))], [hasKeys, canDock, canPhone])
   const capabilities = useContext(CapabilitiesContext)
   const can = useMemo(() => (capability: Capability) => hasCapability(capabilities, capability), [capabilities])
   const pages = navPages(hidden)
@@ -85,7 +90,7 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
 
       <div key={`${page}-${nonce}`} className="flex min-h-0 min-w-0 flex-col">
         {searching && <SettingsSearchResults query={query} onPick={pick} hidden={hidden} can={can} />}
-        {!searching && page === 'general' && <SettingsGeneral settings={settings} onChange={onChange} />}
+        {!searching && page === 'general' && <SettingsGeneral settings={settings} onChange={onChange} onNavigate={setPage} />}
         {!searching && page === 'mode' && <SettingsMode settings={settings} onChange={onChange} onNavigate={setPage} />}
         {!searching && page === 'dock' && <SettingsDock settings={settings} onChange={onChange} />}
         {!searching && page === 'keys' && <SettingsKeys settings={settings} onChange={onChange} />}
@@ -94,7 +99,8 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
         {!searching && page === 'claude' && <SettingsClaude settings={settings} onChange={onChange} onNavigate={setPage} />}
         {!searching && page === 'neko' && <SettingsNeko settings={settings} onChange={onChange} />}
         {!searching && page === 'usage' && <SettingsUsage settings={settings} onChange={onChange} usage={usage} onNavigate={setPage} />}
-        {!searching && page === 'modules' && <SettingsModules settings={settings} onChange={onChange} />}
+        {!searching && page === 'phone' && <SettingsPhone settings={settings} onChange={onChange} />}
+        {!searching && page === 'modules' && <SettingsModules settings={settings} onChange={onChange} onNavigate={setPage} />}
         {!searching && page === 'about' && <SettingsAbout />}
       </div>
     </div>

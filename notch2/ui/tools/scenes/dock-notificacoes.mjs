@@ -142,10 +142,10 @@ export default function scenes(ctx) {
         })()`)
         console.log('  cortes (' + name + '):', r.out.length ? '\n    ' + r.out.join('\n    ') : 'nenhum', JSON.stringify({ cartao: r.card, bordaDaUltimaLinha: r.ultimaLinha }))
       }
-      const rowsOf = () => evaluate(`[...document.querySelectorAll('[data-part="card"] section[aria-label="Ícones e selo"]')].slice(-1)[0].querySelectorAll('[data-setting]').length`)
+      const rowsOf = () => evaluate(`[...document.querySelectorAll('[data-part="card"] section[aria-label="Apps na barra"]')].slice(-1)[0].querySelectorAll('[data-setting]').length`)
       // ligado, com miniaturas e notificações juntas (a coluna mais cheia)
       await open(dockSettings(true), { dockThumbs: true, dockBadges: true })
-      console.log('  com a capacidade, ligado:', JSON.stringify(await option()), '| linhas no cartão "Ícones e selo":', await rowsOf())
+      console.log('  com a capacidade, ligado:', JSON.stringify(await option()), '| linhas no cartão "Apps na barra":', await rowsOf())
       await shotBottom('dock-notificacoes-ajustes-ligado', VH); await settingsClip('ligado')
       // clicar no interruptor manda o notchConfigSave com notifications invertido e o resto igual
       await evaluate('window.__sent.length = 0')

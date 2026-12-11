@@ -45,8 +45,9 @@ export default function scenes(ctx) {
     async linuxApps() { await loadLinux(); await hoverOpen(); await clickText('Apps'); await sleep(400); await shot('L4-apps'); await windowsLeaks('Apps') },
     async linuxAjustes() {
       await loadLinux(); await hoverOpen(); await clickText('Ajustes (salvos na hora)'); await sleep(300)
-      for (const [label, name] of [['Geral', 'L5-ajustes-geral'], ['Modo', 'L6-ajustes-modo'], ['Dock', 'L6b-ajustes-dock'], ['Teclado', 'L7-ajustes-teclado'], ['Módulos', 'L8-ajustes-modulos'], ['Sobre', 'L9-ajustes-sobre']]) {
-        await clickText(label, '[class*="grid-cols-[120px"] > nav > button'); await sleep(250); await shot(name, 330); await windowsLeaks('Ajustes › ' + label)
+      for (const [label, name] of [['Geral', 'L5-ajustes-geral'], ['Módulos', 'L8-ajustes-modulos'], ['Modo', 'L6-ajustes-modo'], ['Dock', 'L6b-ajustes-dock'], ['Teclado', 'L7-ajustes-teclado'], ['Sobre', 'L9-ajustes-sobre']]) {
+        // Módulos é a aba de Geral (vem logo depois dela); as outras vêm da coluna
+        await clickText(label, label === 'Módulos' ? 'button' : '[class*="grid-cols-[120px"] > nav > button'); await sleep(250); await shot(name, 330); await windowsLeaks('Ajustes › ' + label)
       }
     },
     async linuxMenu() { await loadLinux(); await click(VW / 2, 15, 'right'); await sleep(500); await shot('L10-menu', 140); await windowsLeaks('Menu do botão direito') },

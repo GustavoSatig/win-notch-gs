@@ -19,7 +19,7 @@ Celular (`docs/planos/celular.md`, pedido do Gustavo): **Celular › Ponte e par
 Depois: as fases de `docs/planos/notch-no-lugar-do-windows.md` (Menu do ⊞, aviso de volume/brilho, configurações rápidas, ícones do sistema, parear Bluetooth, busca de arquivos, visão de tarefas, Alt+Tab).
 
 ## Esperando você (Gustavo)
-- **Teste no notch real** das fases já juntadas e não testadas: barra no topo, botões e atalhos, reordenar arrastando, Win+1…9, ícones da bandeja, Ajustes partes 1, 2 e 3 (Notificações por app, juntada em 11/12), Claude › Previsão da cota, Som › Medidor por app, Busca › Launcher, Bandeja › Menu e fechar app, Energia › Menu do ⊞, Som › Aviso das teclas, selo com mapa manual, botão do meio, impressora (com a sua chave). Roteiros nos planos.
+- **Teste no notch real** das fases já juntadas e não testadas: barra no topo, botões e atalhos, reordenar arrastando, Win+1…9, ícones da bandeja, Ajustes partes 1, 2 e 3 (Notificações por app, juntada em 11/12), Claude › Previsão da cota, Som › Medidor por app, Busca › Launcher, Bandeja › Menu e fechar app, Energia › Menu do ⊞, Som › Aviso das teclas, Central de notificações, Celular (parte 1), Acabamento (partes 1, 2 e 4), selo com mapa manual, botão do meio, impressora (com a sua chave). Roteiros nos planos.
 - **No Avell:** teste do KDE Connect (~5 min, `docs/referencias-ferramentas.md`), Modo Jogo e FPS numa partida de CS2 (em casa, no cabo).
 
 ## Ideias guardadas

@@ -36,6 +36,10 @@ $NOTIF_MAP_MAX = 50
 $NOTIF_LIST_PENDING_MAX = 40; $NOTIF_MAP_ACTIONS = 'map', 'forget', 'reset', 'pin'; $NOTIF_NAME_MAX = 60; $NOTIF_ID_MAX = 256
 $script:notifOn = $false; $script:notifSig = ''; $script:notifFailed = $false; $script:notifLogged = '0/0'
 $script:notifRows = @(); $script:notifListOn = $false; $script:notifListSig = ''; $script:notifNames = @{}
+# A lista dos Avisos (notification-feed.ps1) tem teste próprio (notificacoes-lista.test.ps1): aqui só substitutos que contam as chamadas
+$script:notifFeedOn = $false; $script:feedUpdates = 0; $script:feedResets = 0
+function Update-NotificationFeed { $script:feedUpdates++ }
+function Reset-NotificationFeed { $script:feedResets++ }
 
 # ---------- 1. Quando pode haver leitura ----------
 $on = @{ dock = @{ notificacoes = $true } }; $off = @{ dock = @{ notificacoes = $false } }
@@ -431,6 +435,7 @@ $banned = '(?i)\b(payload|tag)\b|\bgroup\b(?!\s+by\b)'
 Check 'SQL: achou os literais de SQL do código (a consulta e o PRAGMA)' ($sqlLits.Count -ge 2) $true
 Check 'SQL: nenhum literal cita Payload, Tag nem Group (coluna)' (@($sqlLits | Where-Object { $_ -match $banned }).Count) 0
 Check 'SQL: a consulta é só contagem por app (PrimaryId e COUNT)' ((($sqlLits | Where-Object { $_ -match 'COUNT' }) -join '') -match '^"SELECT h\.PrimaryId, COUNT\(\*\) FROM Notification n JOIN NotificationHandler h ON h\.RecordId = n\.HandlerId WHERE n\.Type = ''toast'' GROUP BY h\.PrimaryId"$') $true
+Check 'SQL: a consulta de ids pendentes pede só Notification.Id e o id do app (nunca o Payload)' ((($sqlLits | Where-Object { $_ -match 'n\.Id' }) -join '') -match '^"SELECT n\.Id, h\.PrimaryId FROM Notification n JOIN NotificationHandler h ON h\.RecordId = n\.HandlerId WHERE n\.Type = ''toast''"$') $true
 Check 'SQL: só SELECT e PRAGMA table_info (nada que escreva)' (@($sqlLits | Where-Object { $_ -match '(?i)\b(insert|update|delete|create|drop|alter|attach|replace)\b' }).Count) 0
 Check 'SQL: a conexão só abre com SQLITE_OPEN_READONLY (1), sem sqlite3_exec' @(($csText -match 'READONLY = 1;'), ($csText -notmatch 'sqlite3_exec'), ($csText -notmatch 'READWRITE|OPEN_CREATE'), ($csText -notmatch 'sqlite3_column_blob')) @($true, $true, $true, $true)
 Check 'SQL: o .ps1 não tem SQL próprio (só chama o wrapper)' (@($psText -split "`n" | Where-Object { $_ -notmatch '^\s*#' -and $_ -match '(?i)\bselect\b.*\bfrom\b' }).Count) 0
@@ -502,12 +507,16 @@ function Get-DockStartIndex { `$null }
 `$script:notchSettings = @{ dock = @{ notificacoes = `$true } }
 `$win = [pscustomobject]@{ Dispatcher = [System.Windows.Threading.Dispatcher]::CurrentDispatcher }
 `$root = '$TMP\local'
+`$DATA = '$TMP\data'
+function Get-AppIconKey(`$p) { 'app:' + `$p }
+function Find-DockApp(`$k) { `$null }
 `$notifDir = Join-Path `$root 'Microsoft\Windows\Notifications'
 `$null = New-Item -ItemType Directory -Force -Path `$notifDir
 `$realLocal = `$env:LOCALAPPDATA
 `$env:LOCALAPPDATA = `$root
 # o próprio notifications.ps1 compila o notifications.cs ao ser carregado (depois dos tipos do host)
 . '$HOST_DIR\notifications.ps1'
+. '$HOST_DIR\notification-feed.ps1'   # o Update-NotificationBadges chama a lista dos Avisos e a contagem lê as ocultas
 'tipo=' + [bool]('Notch2.Notifications.Db' -as [type])
 'compilou=' + (@(`$script:logLines | Where-Object { `$_ -like 'Notificações (compilar)*' }).Count -eq 0)
 function Pump([int]`$ms) {
@@ -539,6 +548,8 @@ try { [void][Notch2.Notifications.Db]::CountByApp(`$dbPath); 'semBancoLer=sem er
 'disponivel=' + (Test-NotificationsAvailable)
 `$rows = [Notch2.Notifications.Db]::CountByApp(`$dbPath)
 'linhas=' + ((`$rows | ForEach-Object { `$_[0] + ':' + `$_[1] } | Sort-Object) -join '|')
+`$pend = @(`$([Notch2.Notifications.Db]::PendingIds(`$dbPath) | ForEach-Object { `$_[0] + ':' + `$_[1] })); [Array]::Sort(`$pend, [StringComparer]::Ordinal)
+'pendentes=' + (`$pend -join '|')
 'vazamento=' + (@(`$rows | ForEach-Object { `$_ } | Where-Object { `$_ -match 'SEGREDO|secret|grupo' }).Count)
 'colunas=' + ((`$rows | ForEach-Object { `$_.Count } | Select-Object -Unique) -join ',')
 'banco=' + (Test-Path `$dbPath)
@@ -631,6 +642,7 @@ Check 'banco de teste: está em WAL (arquivo -wal ao lado)' $res.wal 'True'
 Check 'banco de teste: esquema confere' $res.esquema '[]'
 Check 'banco de teste: capacidade verdadeira' $res.disponivel 'True'
 Check 'contagem: só toast (tile e badge ficam de fora), por app, com UTF-8' $res.linhas 'Açaí.App:3|Spotify.desktop.client:1|Zap.App!App:2'
+Check 'ids pendentes: só toast, com o id da notificação e o id do app, em UTF-8' $res.pendentes '10:Açaí.App|1:Zap.App!App|2:Zap.App!App|3:Spotify.desktop.client|8:Açaí.App|9:Açaí.App'
 Check 'contagem: app com só tile não aparece' ($res.linhas -notmatch 'So\.Tiles') $true
 Check 'contagem: só duas colunas (app e número); nada do Payload, Tag ou Group vaza' @($res.colunas, $res.vazamento) @('2', '0')
 Check 'só leitura: INSERT e DELETE recusados em conexão de leitura' @($res.escrita, $res.apagar) @('recusada', 'recusado')

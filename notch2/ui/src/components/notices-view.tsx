@@ -1,33 +1,42 @@
-import { useEffect } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { BatteryLow, Bell, Briefcase, CalendarClock, ChevronLeft, Gauge, Mail, Printer, Trash2, Video, Workflow } from 'lucide-react'
 import { clearNotices, markNoticesSeen, type Notice, type NoticeSource } from '../lib/notices'
+import { feedCount, whenLabel } from '../lib/notif-feed'
+import { useNotifFeed } from '../hooks/use-notif-feed'
+import { NotifFeedView } from './notif-feed-view'
+
+/** Pedido de quem abriu os Avisos já na seção Windows (selo ou menu de um app do dock): o filtro é a chave do app no dock; key muda a cada pedido */
+export interface NoticesRequest {
+  filter: string | null
+  key: number
+}
 
 interface NoticesViewProps {
   notices: Notice[]
   now: Date
   onJoinCall: (url: string) => void
   onBack: () => void
+  /** a seção Windows existe (capacidade notifList) */
+  windows: boolean
+  request: NoticesRequest | null
+  /** depois de abrir o app de uma notificação */
+  onClosePanel: () => void
 }
 
 const ICONS: Record<NoticeSource, typeof Bell> = { meeting: CalendarClock, battery: BatteryLow, email: Mail, usage: Gauge, agent: Workflow, work: Briefcase, printer: Printer }
 const SOURCE_COLOR: Record<NoticeSource, string> = { meeting: '#7DD3FC', battery: '#FDA4AF', email: '#C4B5FD', usage: '#FCD34D', agent: '#A78BFA', work: '#93C5FD', printer: '#FDBA74' }
 
-// "agora", "há 5 min", "há 2 h", "ontem 14:30", "02/12 14:30"
-function whenLabel(at: number, now: Date) {
-  const minutes = Math.round((now.getTime() - at) / 60_000)
-  if (minutes < 1) return 'agora'
-  if (minutes < 60) return `há ${minutes} min`
-  if (minutes < 6 * 60) return `há ${Math.round(minutes / 60)} h`
-  const d = new Date(at)
-  const time = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
-  if (d.toDateString() === now.toDateString()) return time
-  if (d.toDateString() === yesterday.toDateString()) return `ontem ${time}`
-  return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${time}`
-}
+// Central de avisos: duas seções. "Notch": os últimos avisos do notch (reuniões, bateria, uso da IA, subagentes), do mais novo para o mais velho.
+// "Windows": as notificações pendentes na Central do Windows (notif-feed-view.tsx), só com a capacidade notifList.
+export function NoticesView({ notices, now, onJoinCall, onBack, windows, request, onClosePanel }: NoticesViewProps) {
+  // Seção escolhida (null = automática: Windows quando o notch não tem aviso e o Windows tem) e filtro por app do dock; o pedido do selo/menu entra já assim
+  const [tab, setTab] = useState<'notch' | 'windows' | null>(request ? 'windows' : null)
+  const [filter, setFilter] = useState<string | null>(request ? request.filter : null)
+  // Com os Avisos abertos o host lê o texto das notificações (só enquanto a tela está aberta); só vai para a tela
+  const { feed, hide, hideApp, restore, open } = useNotifFeed(windows)
+  const windowsCount = feedCount(feed)
+  const shown: 'notch' | 'windows' = !windows ? 'notch' : (tab ?? (notices.length === 0 && windowsCount > 0 ? 'windows' : 'notch'))
 
-// Central de avisos: os últimos avisos do notch (reuniões, bateria, uso da IA, subagentes), do mais novo para o mais velho
-export function NoticesView({ notices, now, onJoinCall, onBack }: NoticesViewProps) {
   // Abriu a lista: o que está nela deixa de ser novo (sai o pontinho do sino)
   useEffect(() => {
     markNoticesSeen()
@@ -45,9 +54,20 @@ export function NoticesView({ notices, now, onJoinCall, onBack }: NoticesViewPro
           <ChevronLeft size={15} />
           Avisos
         </button>
-        <span className="text-[11.5px] text-white/40">últimos {notices.length || ''}</span>
+        {windows && (
+          <nav className="flex gap-0.5 rounded-full bg-white/[0.05] p-0.5" aria-label="Seção dos avisos">
+            <SectionButton active={shown === 'notch'} onClick={() => setTab('notch')}>
+              Notch
+            </SectionButton>
+            <SectionButton active={shown === 'windows'} onClick={() => setTab('windows')}>
+              Windows
+              {windowsCount > 0 && <span className="ml-1 text-white/50 tabular-nums">{windowsCount}</span>}
+            </SectionButton>
+          </nav>
+        )}
+        {shown === 'notch' && <span className="text-[11.5px] text-white/40">últimos {notices.length || ''}</span>}
         <span className="flex-1" />
-        {notices.length > 0 && (
+        {shown === 'notch' && notices.length > 0 && (
           <button
             type="button"
             onClick={clearNotices}
@@ -60,7 +80,9 @@ export function NoticesView({ notices, now, onJoinCall, onBack }: NoticesViewPro
       </div>
 
       <section className="card flex min-h-0 flex-1 flex-col py-2">
-        {notices.length === 0 ? (
+        {shown === 'windows' ? (
+          <NotifFeedView feed={feed} filter={filter} onClearFilter={() => setFilter(null)} now={now} actions={{ hide, hideApp, restore, open }} onOpened={onClosePanel} />
+        ) : notices.length === 0 ? (
           <div className="grid flex-1 place-items-center px-6 text-center text-[11.5px] leading-snug text-white/40">
             Nenhum aviso por enquanto. Reuniões, bateria baixa, uso da IA e subagentes aparecem aqui.
           </div>
@@ -105,5 +127,18 @@ export function NoticesView({ notices, now, onJoinCall, onBack }: NoticesViewPro
         )}
       </section>
     </div>
+  )
+}
+
+function SectionButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={`h-5 rounded-full px-2.5 text-[11px] font-semibold transition ${active ? 'bg-white/[0.14] text-white' : 'text-white/45 hover:text-white/80'}`}
+    >
+      {children}
+    </button>
   )
 }

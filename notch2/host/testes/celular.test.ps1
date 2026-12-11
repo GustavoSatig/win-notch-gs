@@ -1,0 +1,153 @@
+﻿# Teste do phone.ps1 (Celular: ponte e pareamento por QR) com a ponte falsa (fakes\ponte-falsa.js): liga/desliga, estado, QR, pedidos,
+# código nunca em arquivo nem em log, ponte que cai. Sem Tailscale, sem rede, sem firewall. Tudo numa pasta temporária ($DATA).
+# Rodar: powershell -NoProfile -ExecutionPolicy Bypass -File notch2\host\testes\celular.test.ps1
+# Precisa do node no PATH. Sai com código 0 se tudo passou
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$HOST_DIR = Split-Path $PSScriptRoot -Parent
+$script:failures = 0
+function Check([string]$name, $actual, $expected) {
+    $ok = ($actual -join ',') -ceq ($expected -join ',')
+    if ($ok) { Write-Host "ok    $name" } else { Write-Host "FALHA $name`n      esperado: $($expected -join ',')`n      veio:     $($actual -join ',')"; $script:failures++ }
+}
+$nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+if (-not $nodeCmd) { Write-Host 'FALHA: o node não está no PATH'; exit 1 }
+
+# ----- o que o notch2.ps1 daria de pronto (falsos) -----
+Add-Type -AssemblyName WindowsBase, PresentationCore, PresentationFramework
+$DATA = (New-Item -ItemType Directory -Force -Path (Join-Path ([IO.Path]::GetTempPath()) ("notch-celular-teste-" + [guid]::NewGuid().ToString('N').Substring(0, 8)))).FullName
+$ROOT = Split-Path $HOST_DIR -Parent
+$win = $null
+$script:uiReady = $true
+$script:logLines = New-Object System.Collections.Generic.List[string]
+$script:sentJson = New-Object System.Collections.Generic.List[string]
+$script:sent = New-Object System.Collections.Generic.List[object]
+function Write-NotchLog($msg) { $script:logLines.Add([string]$msg); [IO.File]::AppendAllText((Join-Path $DATA 'notch2.log'), "$msg`n", [Text.Encoding]::UTF8) }
+function Send-ToUi($obj) { $j = ($obj | ConvertTo-Json -Compress -Depth 6); $script:sentJson.Add($j); $script:sent.Add(($j | ConvertFrom-Json)) }
+$script:caps = @{ phone = $true }
+function Test-Capability([string]$name) { [bool]$script:caps[$name] }
+$script:fakeNode = $nodeCmd.Source
+function Find-NodeExe { $script:fakeNode }
+$script:notchSettings = @{ celular = @{ ligado = $false } }
+. (Join-Path $HOST_DIR 'phone.ps1')
+$PHONE_SERVER = Join-Path $PSScriptRoot 'fakes\ponte-falsa.js'   # a ponte falsa no lugar da de verdade
+$PHONE_INDEX = $PHONE_SERVER                                       # "interface buildada" de mentira (só precisa existir)
+
+function Last-Phone { $m = @($script:sent | Where-Object { $_.type -eq 'phone' }); $m[$m.Count - 1] }
+function Wait-Until([scriptblock]$cond, [int]$maxMs = 8000) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while (-not (& $cond) -and $sw.ElapsedMilliseconds -lt $maxMs) { Start-Sleep -Milliseconds 100 }
+    [bool](& $cond)
+}
+function Pump { Update-Phone }
+function Received { $f = Join-Path $PHONE_DIR 'falso-recebidos.jsonl'; if ([IO.File]::Exists($f)) { @([IO.File]::ReadAllLines($f) | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }) } else { @() } }
+
+# ----- 1. disponibilidade -----
+Check 'disponível com node e interface' (Test-PhoneAvailable) $true
+$script:fakeNode = $false
+Check 'sem node: indisponível' (Test-PhoneAvailable) $false
+$script:fakeNode = $nodeCmd.Source
+
+# ----- 2. desligado -----
+$script:caps.phone = $true
+Sync-Phone
+Check 'desligado: reason off' (Last-Phone).reason 'off'
+Check 'desligado: sem ponte' (Test-PhoneRunning) $false
+
+# ----- 3. liga -----
+$script:notchSettings.celular.ligado = $true
+Sync-Phone
+Check 'ligado: ponte de pé' (Test-PhoneRunning) $true
+$null = Wait-Until { [IO.File]::Exists($PHONE_STATE) }
+Pump
+Check 'ligado: disponível com estado' @((Last-Phone).available, (Last-Phone).state.tailscale, (Last-Phone).state.serve) @($true, 'ok', 'ok')
+Check 'ligado: url do serve' (Last-Phone).state.url 'https://maquina.falsa.ts.net'
+Check 'sem tela aberta: sem pareamento' ($null -eq (Last-Phone).state.pairing) $true
+
+# ----- 4. QR / pareamento -----
+Invoke-PhoneAction ([pscustomobject]@{ type = 'phoneWatch'; on = $true })
+Invoke-PhoneAction ([pscustomobject]@{ type = 'phonePair'; action = 'start' })
+$code = $script:phonePair.code
+Check 'código de 128 bits (22 caracteres base64url)' ($code -cmatch '^[A-Za-z0-9_-]{22}$') $true
+$null = Wait-Until { (Received).Count -ge 1 }
+$got = Received
+Check 'ponte recebeu pair-start com o hash' @($got[0].action, $got[0].codeHash) @('pair-start', (& $nodeCmd.Source -e "process.stdout.write(require('crypto').createHash('sha256').update('$code').digest('hex'))"))
+$null = Wait-Until { Pump; $null -ne (Last-Phone).state.pairing }
+Check 'QR com o código no fragmento' ((Last-Phone).state.pairing.url) "https://maquina.falsa.ts.net/#parear=$code"
+Check 'validade em até 5 min' (([DateTime]::Parse((Last-Phone).state.pairing.expiresAt).ToUniversalTime() - [DateTime]::UtcNow).TotalSeconds -le 300) $true
+# o código nunca vai para arquivo nem log
+$leaks = @(Get-ChildItem $DATA -Recurse -File | Where-Object { [IO.File]::ReadAllText($_.FullName).Contains($code) })
+Check 'código fora de qualquer arquivo' $leaks.Count 0
+Check 'código fora do log' (@($script:logLines | Where-Object { $_ -match [regex]::Escape($code) }).Count) 0
+
+# ----- 5. aparelho entra: o código é gasto -----
+[IO.File]::WriteAllText((Join-Path $PHONE_DIR 'falso-aparelho.json'), '')
+$null = Wait-Until { Pump; @((Last-Phone).state.devices).Count -eq 1 }
+Check 'aparelho na lista' @((Last-Phone).state.devices)[0].id '0123456789abcdef'
+Check 'pareamento encerrado depois do uso' ($null -eq $script:phonePair) $true
+Check 'sem pareamento na mensagem' ($null -eq (Last-Phone).state.pairing) $true
+
+# ----- 6. Desconectar -----
+Invoke-PhoneAction ([pscustomobject]@{ type = 'phoneForget'; id = '../../etc/passwd' })
+Invoke-PhoneAction ([pscustomobject]@{ type = 'phoneForget'; id = '0123456789ABCDEF' })
+Start-Sleep -Milliseconds 400
+Check 'id inválido não vira pedido' (@(Received | Where-Object { $_.action -eq 'forget' }).Count) 0
+Invoke-PhoneAction ([pscustomobject]@{ type = 'phoneForget'; id = '0123456789abcdef' })
+$null = Wait-Until { Pump; @((Last-Phone).state.devices).Count -eq 0 }
+Check 'aparelho removido' @((Last-Phone).state.devices).Count 0
+
+# ----- 7. fechar a tela cancela o pareamento -----
+Invoke-PhoneAction ([pscustomobject]@{ type = 'phonePair'; action = 'start' })
+Check 'pareamento aberto' ($null -ne $script:phonePair) $true
+Invoke-PhoneAction ([pscustomobject]@{ type = 'phoneWatch'; on = $false })
+Check 'tela fechou: código descartado' ($null -eq $script:phonePair) $true
+$null = Wait-Until { (Received | Where-Object { $_.action -eq 'pair-cancel' }).Count -ge 1 }
+Check 'ponte recebeu pair-cancel' (@(Received | Where-Object { $_.action -eq 'pair-cancel' }).Count -ge 1) $true
+# pareamento recusado com a tela fechada ainda é possível (tela só fecha o QR): sem tela, a mensagem não leva url
+Invoke-PhoneAction ([pscustomobject]@{ type = 'phonePair'; action = 'start' })
+Pump
+Check 'sem tela aberta a mensagem não leva o código' ($null -eq (Last-Phone).state.pairing) $true
+Clear-PhonePair -Notify
+
+# ----- 8. desliga -----
+$procId = $script:phoneProc.Id
+$script:notchSettings.celular.ligado = $false
+Sync-Phone
+Check 'desligado: ponte encerrada' ($null -eq (Get-Process -Id $procId -ErrorAction SilentlyContinue)) $true
+Check 'desligado: estado.json some' ([IO.File]::Exists($PHONE_STATE)) $false
+Check 'desligado: reason off' (Last-Phone).reason 'off'
+Check 'pedido de parar apagado' ([IO.File]::Exists($PHONE_STOP)) $false
+
+# ----- 9. ponte que cai -----
+$env:FALSO_SAI = '3'
+$script:notchSettings.celular.ligado = $true
+Sync-Phone
+$null = Wait-Until { $script:phoneProc.HasExited }
+Pump
+Check 'saiu com 3 (porta ocupada): reason error' (Last-Phone).reason 'error'
+Remove-Item Env:\FALSO_SAI
+$script:notchSettings.celular.ligado = $false
+Sync-Phone
+
+# ----- 10. sem capacidade -----
+$script:caps.phone = $false
+$script:notchSettings.celular.ligado = $true
+Sync-Phone
+Check 'sem node/interface: reason node' (Last-Phone).reason 'node'
+Check 'sem capacidade: não abre a ponte' (Test-PhoneRunning) $false
+$script:notchSettings.celular.ligado = $false
+Sync-Phone
+
+# ----- 11. config (pt <-> UI) -----
+. (Join-Path $HOST_DIR 'settings-extra.ps1')
+Check 'config: padrão desligado' (ConvertTo-PhoneSettings $null).ligado $false
+Check 'config: lixo vira padrão' (ConvertTo-PhoneSettings @{ ligado = 'sim' }).ligado $false
+Check 'config: ligado' (ConvertTo-PhoneSettings @{ ligado = $true }).ligado $true
+Check 'config: UI -> pt' (ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ enabled = $true } })).ligado $true
+Check 'config: UI sem phone -> desligado' (ConvertFrom-UiPhone ([pscustomobject]@{})).ligado $false
+Check 'config: pt -> UI' (ConvertTo-UiPhone @{ ligado = $true }).enabled $true
+
+Stop-Phone
+Remove-Item $DATA -Recurse -Force -ErrorAction SilentlyContinue
+if ($script:failures) { Write-Host "`n$script:failures falha(s)"; exit 1 }
+Write-Host "`nTudo ok"

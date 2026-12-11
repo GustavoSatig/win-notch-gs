@@ -1,5 +1,6 @@
 // Cenas da arrumação dos Ajustes (AR1, AR2 e AR3): Uso da IA vira aba de Claude, o chip de uso fica só em Faixa, a busca não leva a linha ausente,
 // o dock ganha a página Dock (coluna de 10 páginas) e Modo fica enxuto (ajustes-dock, ajustes-dock-notch, ajustes-dock-linux, ajustes-modo-enxuto).
+// Organizar o notch, parte 1: Módulos vira aba de Geral (coluna de 9 páginas, a vaga é do Celular) e a página Dock ganha os cartões "Apps na barra" e "Bandeja, status e hora".
 // AR3: a linha "Notificações por app ›" abre a folha com caminho e Voltar (ajustes-dock, dock-notif-mapa) e a folha também abre no Modo Notch (ajustes-dock-folha-notch).
 // Conferem a coluna (10 páginas com Dock, sobra ≥ 8 px), as abas, o atalho "Chip de uso na faixa ›", o chip do cabeçalho e a busca por capacidade e por
 // linha fora da tela. Em M e G, temas Padrão e Floresta. Tamanhos da janela do host em px de CSS: M 900 x 420, G 782 x 365.
@@ -106,9 +107,9 @@ export default function scenes(ctx) {
     neon: side('#050507', null, false, B(true, 'mood', 2), G(true, 'mood', 'strong')),
   }
   const styleOf = (id) => (id === 'padrao' ? {} : { style: { dockSameAsNotch: true, notch: THEMES[id], dock: THEMES[id] } })
-  // As 10 chaves do dock que a interface guarda, todas explícitas (o que a página mexe não pode mudar as outras)
-  const DOCK_ALL = { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: false, openFirst: true, tray: true, edge: 'bottom' }
-  const SETTINGS_KEYS = ['autoQueue', 'closed', 'desktopClick', 'dock', 'focusMinutes', 'hideTaskbar', 'layout', 'meetingAlerts', 'modules', 'neko', 'openPanel', 'size', 'sound', 'style', 'usageAlerts', 'variant', 'winKey']
+  // As 11 chaves do dock que a interface guarda, todas explícitas (o que a página mexe não pode mudar as outras)
+  const DOCK_ALL = { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: false, openFirst: true, tray: true, trayMenu: true, edge: 'bottom' }
+  const SETTINGS_KEYS = ['autoQueue', 'closed', 'desktopClick', 'dock', 'focusMinutes', 'hideTaskbar', 'keyOsd', 'layout', 'meetingAlerts', 'modules', 'neko', 'openPanel', 'size', 'sound', 'style', 'usageAlerts', 'variant', 'winKey']
   const dockLayout = (over = {}, themeId = 'padrao') => ({
     ...SETTINGS, layout: 'dock', variant: { notch: 'strip', dock: 'full' }, hideTaskbar: { notch: true, dock: false }, ...styleOf(themeId), ...over, dock: { ...DOCK_ALL, ...(over.dock || {}) },
   })
@@ -193,7 +194,10 @@ export default function scenes(ctx) {
     }
     console.log('  chaves da página (cada uma salva só o campo dela, mesmo conjunto de chaves):', bad.length ? 'ERRADO ' + bad.join(' | ') : 'ok', '(' + ids.length + ' linhas)')
   }
-  const DOCK_IDS = ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.status', 'dock.tray', 'dock.date', 'dock.notifications']
+  // As linhas da página Dock na ordem da tela: cartão "Apps na barra" (Windows, com as capacidades) e cartão "Bandeja, status e hora"
+  const DOCK_ROWS_ORDER = ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.tray', 'dock.trayMenu', 'dock.status', 'dock.date']
+  const DOCK_ROWS_ORDER_ON = ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.notifApps', 'dock.tray', 'dock.trayMenu', 'dock.status', 'dock.date']
+  const DOCK_IDS = ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.status', 'dock.tray', 'dock.trayMenu', 'dock.date', 'dock.notifications']
   const NOTIF_LIST = {
     type: 'dockNotifList', available: true, full: false,
     apps: [
@@ -210,9 +214,9 @@ export default function scenes(ctx) {
     console.log('== tamanho ' + sizeName + (themed ? ' (tema Floresta)' : ' (tema Padrão)'))
     await openAjustes(v, settingsFor(themed))
 
-    // Coluna com 9 páginas, sem "Uso da IA"
+    // Coluna com 9 páginas, sem "Uso da IA" e sem "Módulos" (abas de Claude e de Geral)
     let nav = await navState()
-    console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.length === 10 && nav.labels[2] === 'Dock' && !nav.labels.includes('Uso da IA')), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 8))
+    console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.length === 9 && nav.labels[2] === 'Dock' && !nav.labels.includes('Uso da IA') && !nav.labels.includes('Módulos')), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
 
     // Claude: abas Integração | Uso da IA, Integração marcada
     await clickText('Claude', NAV); await sleep(300)
@@ -278,7 +282,7 @@ export default function scenes(ctx) {
         return evaluate(`[...document.querySelectorAll('[class*="grid-cols-[120px"] section.card button')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim())`)
       }
       const clear = async () => { await evaluate(`(() => { const i = document.querySelector('input[aria-label="Buscar nos ajustes"]'); i.focus(); })()`); await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(200) }
-      const DOCK_ROWS = { miniaturas: 'Miniaturas das janelas', selo: 'Notificações no selo', bandeja: 'Ícones da bandeja' }
+      const DOCK_ROWS = { miniaturas: 'Miniaturas das janelas', selo: 'Notificações do Windows', bandeja: 'Ícones da bandeja' }
       try {
         // Com tudo disponível as linhas aparecem
         await openAjustes(v, settingsFor(false, { layout: 'dock', variant: { notch: 'strip', dock: 'full' } }))
@@ -321,21 +325,21 @@ export default function scenes(ctx) {
           await openAt(v, settings)
           const nav = await navOf(true)
           const rows = await dockRows(); const cards = await cardLabels()
-          console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.length === 10 && nav.labels[2] === 'Dock' && nav.labels[1] === 'Modo' && nav.current.join() === 'Dock'), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 8))
-          console.log('  cartões:', JSON.stringify(cards), ok(same(cards, ['Apps na barra', 'Ícones e selo'])), '| linhas:', rows.join(' '), ok(same(rows, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.status', 'dock.tray', 'dock.date', 'dock.notifications'])))
+          console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.length === 9 && nav.labels[2] === 'Dock' && nav.labels[1] === 'Modo' && nav.current.join() === 'Dock'), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
+          console.log('  cartões:', JSON.stringify(cards), ok(same(cards, ['Apps na barra', 'Bandeja, status e hora'])), '| linhas:', rows.join(' '), ok(same(rows, DOCK_ROWS_ORDER)))
           const notice = await evaluate(`!!document.querySelector('[data-dock-notice]')`)
           console.log('  sem aviso no layout Dock:', ok(!notice))
           await shotFull('ajustes-dock-' + tag + '-1', v); await pageCheckIn('Dock (' + tag + ')', true)
           // cada linha mostra a explicação (não compacta): o detalhe está na tela
           const detail = await evaluate(`[...document.querySelectorAll('[data-setting^="dock."]')].map((e) => e.querySelectorAll('span.block').length === 2 && !e.title)`)
-          console.log('  explicação à vista nas 7 linhas:', ok(detail.length === 7 && detail.every(Boolean)))
+          console.log('  explicação à vista nas 8 linhas:', ok(detail.length === 8 && detail.every(Boolean)))
           if (themeId === 'padrao' || themeId === 'floresta') {
             await checkToggles(settings, DOCK_IDS)
             // selo ligado + lista do host: a linha "Notificações por app ›" fica logo abaixo do selo, com a pílula âmbar antes da seta
             const on = dockLayout({ dock: { notifications: true } }, themeId)
             await openAt(v, on)
             const rowsOn = await dockRows()
-            console.log('  linhas com o selo ligado:', rowsOn.join(' '), ok(same(rowsOn, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.status', 'dock.tray', 'dock.date', 'dock.notifications', 'dock.notifApps'])))
+            console.log('  linhas com o selo ligado:', rowsOn.join(' '), ok(same(rowsOn, DOCK_ROWS_ORDER_ON)))
             await host(NOTIF_LIST); await sleep(300)
             const pill = await evaluate(`(() => { const row = document.querySelector('[data-setting="dock.notifApps"]'); const c = row && row.querySelector('[data-notif-chip]'); if (!c) return null; const cr = c.getBoundingClientRect(); const rr = row.getBoundingClientRect(); const sel = document.querySelector('[data-setting="dock.notifications"]').getBoundingClientRect(); const det = row.querySelectorAll('span.block')[1]; const dr = (() => { const g = document.createRange(); g.selectNodeContents(det); return g.getBoundingClientRect() })(); const chev = row.lastElementChild.getBoundingClientRect(); const cs = getComputedStyle(c); return { text: c.textContent.trim(), h: Math.round(cr.height), amber: c.className.includes('amber'), apartaDoTexto: Math.round(cr.left - dr.right), apartaDaSeta: Math.round(chev.left - cr.right), abaixoDoSelo: Math.round(rr.top - sel.bottom), detalheCortado: det.scrollWidth > det.clientWidth + 1 } })()`)
             console.log('  pílula:', JSON.stringify(pill), ok(pill && pill.text === '3 sem ícone' && pill.amber && pill.h <= 18 && pill.apartaDoTexto >= 4 && pill.apartaDaSeta >= 4 && pill.abaixoDoSelo >= -1 && pill.abaixoDoSelo <= 6 && !pill.detalheCortado))
@@ -361,9 +365,9 @@ export default function scenes(ctx) {
           await openAt(v, settings)
           const nav = await navOf(false)
           const notice = await evaluate(`document.querySelector('[data-dock-notice]')?.textContent.trim() ?? null`)
-          console.log('  aviso:', JSON.stringify(notice), ok(notice === 'Valem quando o modo for Dock (agora: Notch). Trocar em Modo.'))
-          console.log('  coluna:', nav.labels.length, 'páginas, acesa', nav.current.join(), ok(nav.labels.length === 10 && nav.current.join() === 'Dock'), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 8))
-          console.log('  linhas:', (await dockRows()).join(' '), ok((await dockRows()).length === 7))
+          console.log('  aviso:', JSON.stringify(notice), ok(notice === 'Valem no Modo Dock (agora: Notch). O menu da bandeja vale nos dois.'))
+          console.log('  coluna:', nav.labels.length, 'páginas, acesa', nav.current.join(), ok(nav.labels.length === 9 && nav.current.join() === 'Dock'), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
+          console.log('  linhas:', (await dockRows()).join(' '), ok(same(await dockRows(), DOCK_ROWS_ORDER)))
           await shotFull('ajustes-dock-notch-' + tag + '-1', v); await pageCheckIn('Dock no Notch (' + tag + ')', false)
           await checkToggles(settings, DOCK_IDS)
           // selo ligado com o layout Notch: a linha aparece, sem pílula e sem pedido ao host
@@ -397,11 +401,11 @@ export default function scenes(ctx) {
           await click(v.w / 2, v.h - 20, 'right'); await sleep(500)
           await clickText('Ajustes'); await sleep(500)
           const nav = await navOf(true)
-          console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.includes('Dock') && !nav.labels.includes('Teclado') && nav.labels.length === 9), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 8))
+          console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.includes('Dock') && !nav.labels.includes('Teclado') && nav.labels.length === 8), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
           await clickText('Dock', NAV_BTN); await sleep(300)
           const rows = await dockRows(); const text = await pageText()
           console.log('  linhas:', rows.join(' '), ok(same(rows, ['dock.openApps', 'dock.openFirst', 'dock.status', 'dock.date'])))
-          console.log('  palavras de Windows na página:', WIN_WORDS.test(text) ? 'ERRADO ' + text.match(WIN_WORDS)[0] : 'nenhuma', '| rodapé:', JSON.stringify(text.match(/Arraste um fixado[^.]*\.[^.]*\.?/)?.[0]))
+          console.log('  palavras de Windows na página:', WIN_WORDS.test(text) ? 'ERRADO ' + text.match(WIN_WORDS)[0] : 'nenhuma', '| sem rodapé velho:', ok(!/Arraste um fixado/.test(text)))
           await shotFull('ajustes-dock-linux-' + tag + '-1', v); await pageCheckIn('Dock no Linux (' + tag + ')', true)
           await checkToggles(settings, ['dock.openApps', 'dock.openFirst', 'dock.status', 'dock.date'])
           await clickText('Modo', NAV_BTN); await sleep(300)
@@ -428,7 +432,7 @@ export default function scenes(ctx) {
           await shotFull('ajustes-modo-enxuto-' + tag + '-1-dock', v); await pageCheckIn('Modo no Dock (' + tag + ')', true)
           await clickText('Apps, ícones e selo do dock'); await sleep(400)
           let nav = await navOf(true)
-          console.log('  atalho leva à página Dock:', nav.current.join(), ok(nav.current.join() === 'Dock' && (await dockRows()).length === 7))
+          console.log('  atalho leva à página Dock:', nav.current.join(), ok(nav.current.join() === 'Dock' && same(await dockRows(), DOCK_ROWS_ORDER)))
           // Notch: Esconder a barra, dica de arrastar, dica do topo e "Opções do dock ›"
           await openAt(v, notchLayout({}, themeId), {}, 'Modo')
           mode = await modeRows(); text = await pageText(); docks = await dockRows()
@@ -446,7 +450,7 @@ export default function scenes(ctx) {
             // sem dock: a página some da coluna e o atalho do Notch também
             await openAt(v, notchLayout({}, themeId), { dock: false }, 'Modo')
             nav = await navOf(false); text = await pageText()
-            console.log('  sem dock: coluna', nav.labels.join(' | '), ok(!nav.labels.includes('Dock') && nav.labels.length === 9), '| sem atalho', ok(!REST(text).opts && !REST(text).short), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 8))
+            console.log('  sem dock: coluna', nav.labels.join(' | '), ok(!nav.labels.includes('Dock') && nav.labels.length === 8), '| sem atalho', ok(!REST(text).opts && !REST(text).short), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
             await shotFull('ajustes-modo-enxuto-' + tag + '-4-sem-dock', v); await pageCheckIn('Modo sem dock (' + tag + ')', false)
           }
         }

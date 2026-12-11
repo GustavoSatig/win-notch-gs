@@ -374,12 +374,15 @@ export function Notch() {
   }
   // O host só observa as janelas com o dock à mostra (no Dock · Neko, só com o mouse em cima, um aviso ou um cartão)
   // ou, no Modo Notch, com o painel aberto na aba Apps (prévia das janelas dos fixados)
-  const dock = useDock(docked ? resolveSurface(surfaceInput).dockVisible : canDock && active.apps && open && tab === 'apps' && !settingsOpen && !noticesOpen)
+  const dockVisible = docked && resolveSurface(surfaceInput).dockVisible
+  const dock = useDock(docked ? dockVisible : canDock && active.apps && open && tab === 'apps' && !settingsOpen && !noticesOpen)
   const dockThumbs = useDockThumbs()
   // Blocos com miniatura ao vivo na prévia: ajuste ligado, host com a capacidade e fora do Modo Jogo (nele, sempre a lista)
   const thumbsOn = docked && settings.dock.thumbnails && can(capabilities, 'dockThumbs') && !game
   const appMenuApp = appMenuKey ? dock.apps.find((a) => a.key === appMenuKey) : undefined
-  const tray = useTray(trayMenuOpen)
+  // Bandeja: o menu do "^" pede a lista completa; só o dock à mostra (com a opção ligada e fora do Modo Jogo) pede só os ícones promovidos
+  const showTrayIcons = docked && settings.dock.tray && can(capabilities, 'tray') && !game
+  const tray = useTray(trayMenuOpen ? 'full' : showTrayIcons && dockVisible ? 'promoted' : 'off')
   // Prévia: só com o app ainda tendo janelas (fechou a última pelo ×: o cartão some)
   const peekApp = peek ? dock.apps.find((a) => a.key === peek.key) : undefined
   const surface = resolveSurface({ ...surfaceInput, appMenu: Boolean(appMenuApp), appPeek: docked && Boolean(peekApp && peekApp.windows.length) })
@@ -1190,6 +1193,8 @@ export function Notch() {
           setAppMenuKey(key)
         }}
         trayOpen={trayMenuOpen}
+        trayIcons={showTrayIcons ? (tray.promoted ?? []) : []}
+        trayActions={trayActions}
         unread={unread}
         onTrayMenu={(x) => {
           window.clearTimeout(closeTimer.current)

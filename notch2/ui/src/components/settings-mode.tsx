@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AppWindow, ArrowLeftRight, BellDot, CalendarDays, Gauge, GalleryHorizontal, PanelBottomClose, Ruler } from 'lucide-react'
+import { AppWindow, ArrowLeftRight, BellDot, CalendarDays, Gauge, GalleryHorizontal, Layers, PanelBottomClose, Ruler } from 'lucide-react'
 import { DescribedOption, type SettingsPageProps } from './settings-parts'
 import { DockNotifSheet, NotifAppsChip } from './dock-notif-sheet'
 import { OptionRow } from './option-row'
@@ -48,6 +48,7 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
   const canDockTop = useCan('dockTop')
   const canThumbs = useCan('dockThumbs')
   const canBadges = useCan('dockBadges')
+  const canTray = useCan('tray')
   const [sheetOpen, setSheetOpen] = useState(false) // folha "Notificações por app" (dock-notif-sheet.tsx)
   const hidden = settings.hideTaskbar[layout] // cada modo lembra se esconde a barra do Windows
   const setDock = (patch: Partial<DockSettings>) => onChange({ ...settings, dock: { ...dock, ...patch } })
@@ -148,6 +149,7 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
           {canAppBar && (
             <OptionRow
               compact
+              dense
               icon={<Ruler size={15} />}
               label="Reservar espaço"
               detail={
@@ -163,6 +165,7 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
           )}
           <OptionRow
             compact
+            dense
             icon={<AppWindow size={15} />}
             label="Apps abertos"
             detail="Também os apps abertos não fixados."
@@ -173,6 +176,7 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
           />
           <OptionRow
             compact
+            dense
             icon={<ArrowLeftRight size={15} />}
             label="Abertos primeiro"
             detail="Apps com janela vêm antes dos fechados. Desligado, os fixados ficam onde você os arrastou."
@@ -185,6 +189,7 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
           {canThumbs && (
             <OptionRow
               compact
+              dense
               icon={<GalleryHorizontal size={15} />}
               label="Miniaturas das janelas"
               detail="Ao parar o mouse num app, mostra a janela ao vivo. Fica só na memória."
@@ -198,6 +203,7 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
             <div className="relative">
               <OptionRow
                 compact
+                dense
                 icon={<BellDot size={15} />}
                 label="Notificações no selo"
                 detail="Conta as notificações pendentes de cada app. Só o número."
@@ -216,6 +222,7 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
           )}
           <OptionRow
             compact
+            dense
             icon={<Gauge size={15} />}
             label="Ícones de status"
             detail="Rede, som e bateria (clique abre a aba Note)."
@@ -224,8 +231,22 @@ export function SettingsMode({ settings, onChange }: SettingsPageProps) {
             disabled={false}
             onToggle={() => setDock({ status: !dock.status })}
           />
+          {canTray && (
+            <OptionRow
+              compact
+              dense
+              icon={<Layers size={15} />}
+              label="Ícones da bandeja"
+              detail="Os ícones da bandeja do Windows à vista, antes do ^. Botão direito: Bandeja do Windows."
+              settingId="mode.tray"
+              on={dock.tray}
+              disabled={false}
+              onToggle={() => setDock({ tray: !dock.tray })}
+            />
+          )}
           <OptionRow
             compact
+            dense
             icon={<CalendarDays size={15} />}
             label="Data"
             detail="Dia e data embaixo da hora."

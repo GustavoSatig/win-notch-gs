@@ -87,7 +87,7 @@ export type HostMessage =
   /** Win+1…9 (Modo Dock, opção ligada): faz o mesmo que o clique na vaga `index` (1…9) do dock, na ordem que aparece. Pede shellAck com part 'slot' */
   | { type: 'shellOpen'; part: 'slot'; index: number }
   | { type: 'winKeyState'; state: WinKeyState; reason: WinKeyReason | null }
-  | { type: 'tray'; items: TrayItem[] }
+  | { type: 'tray'; items: TrayItem[]; full?: boolean }
   | ({ type: 'chatState' } & ChatState)
   | { type: 'chatStream'; turn: string; lines: string[] }
   /** aba Trabalho: mandada no ready, ao ligar e desligar o módulo e a cada mudança (só se mudou) */
@@ -195,7 +195,7 @@ export type UiMessage =
   | { type: 'shellAck'; part: ShellAckPart }
   /** quantas vagas de app do dock estão à vista agora (0 = dock fora da tela). O host só engole Win+N se N está dentro da conta; o resto passa para o Windows */
   | { type: 'dockSlots'; visible: number }
-  | { type: 'trayWatch'; on: boolean }
+  | { type: 'trayWatch'; on: boolean; full?: boolean }
   | { type: 'trayOpen'; id: string }
   | { type: 'chat' }
   | { type: 'chatSend'; text: string; context: string; contextHash: string | null; model: ChatModel }

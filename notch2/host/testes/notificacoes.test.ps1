@@ -675,9 +675,9 @@ $PS_ID = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershe
 $mapJson = '{"dock":{"abertos":true,"notificacoesMapa":{"5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App":"exe:c:\\users\\x\\spotify.exe","{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe":"","Esquecido.Id":"aumid:Loja.App!App"}}}'
 $s7 = Read-Case $mapJson
 Check 'persistência: o Get-NotchSettings lê o mapa (ids com !, {} e \, valor "")' @($s7.dock.notificacoesMapa.Count, $s7.dock.notificacoesMapa['5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App'], ($s7.dock.notificacoesMapa[$PS_ID] -ceq ''), $s7.dock.notificacoesMapa['Esquecido.Id']) @(3, 'exe:c:\users\x\spotify.exe', $true, 'aumid:Loja.App!App')
-Check 'persistência: o ConvertTo-UiDock não leva o mapa para a interface' (@((ConvertTo-UiDock $s7.dock).Keys | Sort-Object) -join ',') 'date,edge,notifications,openApps,openFirst,reserve,reserveNeko,status,thumbnails'
+Check 'persistência: o ConvertTo-UiDock não leva o mapa para a interface' (@((ConvertTo-UiDock $s7.dock).Keys | Sort-Object) -join ',') 'date,edge,notifications,openApps,openFirst,reserve,reserveNeko,status,thumbnails,tray'
 $s7 = Read-Case '{"dock":{"abertos":true}}'
-Check 'persistência: config sem mapa deixa o dock com as mesmas 10 chaves (a borda entra no fim)' (@($s7.dock.Keys) -join ',') 'abertos,reservar,reservarNeko,status,data,miniaturas,notificacoes,abertosPrimeiro,esconderBarra,borda'
+Check 'persistência: config sem mapa deixa o dock com as mesmas 11 chaves (a borda entra no fim)' (@($s7.dock.Keys) -join ',') 'abertos,reservar,reservarNeko,status,data,miniaturas,notificacoes,abertosPrimeiro,bandeja,esconderBarra,borda'
 $s7 = Read-Case '{"dock":{"notificacoesMapa":"lixo"}}'
 Check 'persistência: mapa que não é objeto vira "sem mapa"' $s7.dock.Contains('notificacoesMapa') $false
 $script:notchSettings = Read-Case $mapJson

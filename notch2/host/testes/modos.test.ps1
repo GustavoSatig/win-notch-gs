@@ -129,7 +129,7 @@ foreach ($c in $cases) {
     Check "migração: $($c.name)" @($s.modo, "$($s.variante.notch),$($s.variante.dock)", "$($hide.notch),$($hide.dock)", [bool]$s.posicao, @($s.telas.Keys).Count) @($c.modo, $c.variante, $c.hide, $c.posicao, $c.telas)
 }
 $s = Read-Case $cases[0].json
-Check 'migração: dock limpo sem apps nem onde' (@($s.dock.Keys) -join ' ') 'abertos reservar reservarNeko status data miniaturas notificacoes abertosPrimeiro esconderBarra borda'
+Check 'migração: dock limpo sem apps nem onde' (@($s.dock.Keys) -join ' ') 'abertos reservar reservarNeko status data miniaturas notificacoes abertosPrimeiro bandeja esconderBarra borda'
 Check 'migração: seção limpa sem exibicao' ($s.Contains('exibicao')) $false
 Check 'migração: dock sem borda = base' $s.dock.borda 'base'
 
@@ -146,7 +146,7 @@ function Send-AndSave($s) {
 $s = Read-Case $cases[0].json
 $ui = Send-AndSave $s
 Check 'interface: layout, variant e hideTaskbar por modo' @($ui.layout, $ui.variant.notch, $ui.variant.dock, $ui.hideTaskbar.notch, $ui.hideTaskbar.dock) @('dock', 'strip', 'full', $false, $true)
-Check 'interface: dock sem apps, where nem esconderBarra' (@($ui.dock.PSObject.Properties.Name | Sort-Object) -join ' ') 'date edge notifications openApps openFirst reserve reserveNeko status thumbnails'
+Check 'interface: dock sem apps, where nem esconderBarra' (@($ui.dock.PSObject.Properties.Name | Sort-Object) -join ' ') 'date edge notifications openApps openFirst reserve reserveNeko status thumbnails tray'
 Check 'interface: reserveNeko desligado na config antiga' $ui.dock.reserveNeko $false
 Check 'interface: sem display' ([bool]$ui.PSObject.Properties['display']) $false
 $saved = $script:savedSection
@@ -202,6 +202,17 @@ Check 'abertos primeiro: relido desligado e volta para a interface' @($again.doc
 $script:notchSettings = Read-Case '{}'
 Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"openFirst":"nao"}}')
 Check 'abertos primeiro com lixo ("nao"): padrão (ligado)' @($script:notchSettings.dock.abertosPrimeiro, $script:savedSection.dock.abertosPrimeiro) @($true, $true)
+# Ícones da bandeja à vista (dock.bandeja <-> tray): padrão = BANDEJA_PADRAO; ida e volta; lixo vira o padrão; independe das outras chaves
+$BANDEJA_PADRAO = $true
+Check 'bandeja: padrão na config antiga (sem a chave)' @((Read-Case '{"dock":{"abertos":true}}').dock.bandeja, (ConvertTo-UiDock (Read-Case '{}').dock).tray) @($BANDEJA_PADRAO, $BANDEJA_PADRAO)
+$script:notchSettings = Read-Case '{}'
+Save-NotchSettings (From-Json ('{"type":"notchConfigSave","layout":"dock","dock":{"openApps":true,"reserve":true,"notifications":true,"tray":' + (-not $BANDEJA_PADRAO).ToString().ToLower() + '}}'))
+Check 'bandeja: o contrário do padrão na interface vai para dock.bandeja (notificações intactas)' @($script:notchSettings.dock.bandeja, $script:savedSection.dock.bandeja, $script:notchSettings.dock.notificacoes) @((-not $BANDEJA_PADRAO), (-not $BANDEJA_PADRAO), $true)
+$again = Read-Case (ConvertTo-Json $script:savedSection -Depth 8)
+Check 'bandeja: relida e volta para a interface' @($again.dock.bandeja, (ConvertTo-UiDock $again.dock).tray) @((-not $BANDEJA_PADRAO), (-not $BANDEJA_PADRAO))
+$script:notchSettings = Read-Case '{}'
+Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"tray":"sim"}}')
+Check 'bandeja com lixo ("sim"): padrão' @($script:notchSettings.dock.bandeja, $script:savedSection.dock.bandeja) @($BANDEJA_PADRAO, $BANDEJA_PADRAO)
 # Posição do dock (dock.borda): base (padrão) ou topo; ida e volta pela interface (dock.edge); qualquer outra coisa vira base
 foreach ($b in @(@('topo', 'topo'), @('base', 'base'), @('"TOPO"', 'base'), @('5', 'base'), @('null', 'base'), @('"top"', 'base'))) {
     Check "borda $($b[0]) na config" (Read-Case ('{"modo":"dock","dock":{"borda":' + $(if ($b[0] -in 'topo', 'base') { '"' + $b[0] + '"' } else { $b[0] }) + '}}')).dock.borda $b[1]

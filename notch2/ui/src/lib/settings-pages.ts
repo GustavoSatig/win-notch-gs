@@ -35,6 +35,7 @@ export const SETTING_IDS = [
   'mode.thumbnails',
   'mode.notifications',
   'mode.status',
+  'mode.tray',
   'mode.date',
   // Faixa
   'closed.mascot',

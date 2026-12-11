@@ -89,6 +89,8 @@ export interface DockSettings {
   notifications: boolean
   /** apps com janela aberta vêm antes dos fechados na barra (padrão ligado); desligado, os fixados ficam parados na ordem do apps.json */
   openFirst: boolean
+  /** ícones promovidos da bandeja do Windows à vista no dock, antes do "^" (só com a capacidade tray) */
+  tray: boolean
   /** borda da tela onde o dock fica: base (padrão) ou topo (só com a capacidade dockTop); o host reserva o espaço nessa borda */
   edge: DockEdge
 }
@@ -187,7 +189,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   autoQueue: true,
   usageAlerts: { on: true, levels: [50, 75, 90, 95] },
   neko: DEFAULT_NEKO,
-  dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, openFirst: true, edge: 'bottom' },
+  dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, openFirst: true, tray: true, edge: 'bottom' },
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true, printer: true },
   style: DEFAULT_STYLE,
@@ -242,6 +244,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     thumbnails: typeof raw.dock?.thumbnails === 'boolean' ? raw.dock.thumbnails : d.dock.thumbnails,
     notifications: typeof raw.dock?.notifications === 'boolean' ? raw.dock.notifications : d.dock.notifications,
     openFirst: typeof raw.dock?.openFirst === 'boolean' ? raw.dock.openFirst : d.dock.openFirst,
+    tray: typeof raw.dock?.tray === 'boolean' ? raw.dock.tray : d.dock.tray,
     edge: raw.dock?.edge === 'top' ? 'top' : 'bottom',
   }
   // Variante: sem ela, o display antigo (dynamic = Neko nos dois modos)

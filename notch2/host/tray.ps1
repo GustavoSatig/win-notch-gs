@@ -2,12 +2,14 @@
 # Bandeja do Windows no notch: lista os ícones da bandeja que têm app rodando, em Apps › Segundo plano e no menu do "^" do dock.
 # Lê só o registro (HKCU\Control Panel\NotifyIconSettings) e os processos (tray.cs); não mexe em nada do Windows.
 # A leitura só roda com a interface mostrando a lista (trayWatch): a cada 3 s, numa thread de fundo; só manda quando a lista muda.
-# Mensagens: host -> UI { type = 'tray'; items = @(...) } (ver ui\src\lib\tray.ts); UI -> host: trayWatch (liga/desliga a leitura) | trayOpen (clicou num item)
+# Com só o dock à mostra (trayWatch full = false) a leitura é leve: a cada 5 s, só os ícones promovidos (IsPromoted) e só os processos deles.
+# Mensagens: host -> UI { type = 'tray'; items = @(...); full } (ver ui\src\lib\tray.ts); UI -> host: trayWatch (on, full: liga/desliga a leitura) | trayOpen (clicou num item)
 # Usa: Write-NotchLog, Send-ToUi, Send-Image, Get-AppIconKey, Set-KeyboardMode, Update-StartApps, Get-DockPackageFamily,
 #      $script:startApps, $script:imageCache, [Notch2.Native] (do notch2.ps1 e do dock.ps1)
 if ($script:csBundled -notcontains 'tray.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'tray.cs'))) } catch { Write-NotchLog "Bandeja (compilar): $_" } }
 
-$TRAY_EVERY_S = 3   # leitura da bandeja enquanto a lista está à mostra
+$TRAY_EVERY_S = 3            # leitura completa da bandeja enquanto a lista está à mostra
+$TRAY_PROMOTED_EVERY_S = 5   # leitura leve (só os ícones promovidos) enquanto só o dock os mostra
 
 # O que o clique faz com apps que precisam de tratamento próprio (nome do .exe em minúsculas)
 $TRAY_OPEN = @{
@@ -18,7 +20,12 @@ $TRAY_OPEN = @{
 # Apps comuns que abrem a janela de novo quando o .exe roda outra vez (nome do .exe sem extensão, minúsculas)
 $TRAY_RELAUNCH = 'discord', 'docker desktop', 'notion', 'epicgameslauncher', 'faceit', 'teamspeak', 'razerappengine', 'onedrive'
 
+$TRAY_BLOCK_EXES = @($ANTICHEATS | ForEach-Object { ([string]$_).ToLowerInvariant() + '.exe' })   # com algum destes rodando, a leitura leve nem consulta processos (anti-cheat)
+
 $script:trayWatching = $false
+$script:trayFull     = $true    # leitura completa (a lista está à mostra) ou leve (só o dock, com os promovidos)
+$script:trayTaskFull = $true    # modo da leitura em andamento
+$script:trayRawSig   = $null    # assinatura da última leitura leve convertida (igual = a lista da interface continua valendo, sem converter de novo)
 $script:trayTask     = $null    # leitura em segundo plano (Task<TrayData>)
 $script:traySig      = $null   # assinatura da última lista mandada
 $script:trayIndex    = @{}      # id -> plano de abertura da última lista (só o host sabe; só esses ids são aceitos)
@@ -26,6 +33,13 @@ $script:trayShots    = @{}      # id -> @{ hash; n }: versão da foto do ícone 
 $script:trayNames    = @{}      # .exe -> descrição do arquivo ('' se não tem)
 
 # ---------- Funções puras (recebem os dados e devolvem o resultado) ----------
+
+# Pode haver leitura leve (ícones promovidos no dock) agora? Não em Modo Jogo nem com app em tela cheia; nem com a opção desligada
+#   $settings  Get-NotchSettings (dock.bandeja); $game: Modo Jogo; $fullscreen: app em tela cheia
+function Test-TrayPromotedAllowed($settings, [bool]$game, [bool]$fullscreen) {
+    if ($game -or $fullscreen -or $null -eq $settings -or $null -eq $settings.dock) { return $false }
+    $settings.dock.bandeja -eq $true
+}
 
 # Descrição do .exe (FileVersionInfo), guardada; $null se não tem
 function Get-TrayExeLabel([string]$exe) {
@@ -68,11 +82,13 @@ function Test-TraySelf([string]$exe) {
 function ConvertTo-TrayItems($entries, $procs, $startApps) {
     $windowsDir = ([string]$env:WINDIR).TrimEnd('\').ToLowerInvariant() + '\'
     $best = @{}   # .exe em minúsculas -> @{ entry; score }
+    $promotedKeys = @{}   # .exe em minúsculas com ícone promovido (à vista na barra do Windows)
     foreach ($e in @($entries) | Sort-Object { [string]$_.Id }) {
         $exe = [string]$e.Exe
         if (-not $exe -or $exe -notmatch '\.exe$') { continue }
         $key = $exe.ToLowerInvariant()
         if ($key.StartsWith($windowsDir) -or (Test-TraySelf $exe) -or -not $procs.ContainsKey($key)) { continue }
+        if ($e.Promoted) { $promotedKeys[$key] = $true }   # basta uma versão do .exe estar promovida
         # entre as versões do mesmo .exe, a que tem dica e foto
         $score = $(if ($e.Tooltip) { 4 } else { 0 }) + $(if ($e.Snapshot) { 2 } else { 0 }) + $(if ($e.Promoted) { 1 } else { 0 })
         if (-not $best.ContainsKey($key) -or $score -gt $best[$key].score) { $best[$key] = @{ entry = $e; score = $score } }
@@ -89,7 +105,7 @@ function ConvertTo-TrayItems($entries, $procs, $startApps) {
         if (-not $name) { $name = Get-TrayExeLabel $exe }
         if (-not $name) { $name = $tip }
         if (-not $name) { $name = [IO.Path]::GetFileNameWithoutExtension($exe) }
-        @{ id = [string]$e.Id; name = $name; tooltip = $tip; exe = $exe; snapshot = $e.Snapshot; hasWindow = ($window -ne 0); window = $window; aumid = $(if ($store) { [string]$store.id } else { $null }) }
+        @{ id = [string]$e.Id; name = $name; tooltip = $tip; exe = $exe; snapshot = $e.Snapshot; hasWindow = ($window -ne 0); window = $window; promoted = $promotedKeys.ContainsKey($key); aumid = $(if ($store) { [string]$store.id } else { $null }) }
     })
     @($items | Sort-Object { $_.name.ToLowerInvariant() }, { $_.id })
 }
@@ -136,25 +152,31 @@ function Get-TrayIconKey($item) {
 }
 
 # Guarda os planos de abertura e manda a lista à interface, só se mudou desde a última vez
-function Send-TrayItems($items) {
-    $index = @{}
+# $full: a lista é a completa (false = só os promovidos, da leitura leve do dock)
+function Send-TrayItems($items, [bool]$full = $true) {
+    $index = $(if ($full) { @{} } else { $script:trayIndex.Clone() })   # leitura leve: o plano dos itens da lista completa anterior continua valendo até a próxima completa
     $list = @(foreach ($item in $items) {
         $plan = Get-TrayOpenPlan $item
         $index[$item.id] = $plan
-        @{ id = $item.id; name = $item.name; tooltip = $(if ($item.tooltip) { $item.tooltip } else { $null }); icon = (Get-TrayIconKey $item); open = $plan.action; hasWindow = [bool]$item.hasWindow }
+        @{ id = $item.id; name = $item.name; tooltip = $(if ($item.tooltip) { $item.tooltip } else { $null }); icon = (Get-TrayIconKey $item); open = $plan.action; hasWindow = [bool]$item.hasWindow; promoted = [bool]$item.promoted }
     })
     $script:trayIndex = $index
-    $sig = (@($list | ForEach-Object { "$($_.id)|$($_.name)|$($_.tooltip)|$($_.icon)|$($_.open)|$($_.hasWindow)" }) -join "`n")
+    $sig = "$full`n" + (@($list | ForEach-Object { "$($_.id)|$($_.name)|$($_.tooltip)|$($_.icon)|$($_.open)|$($_.hasWindow)|$($_.promoted)" }) -join "`n")
     if ($null -ne $script:traySig -and $sig -eq $script:traySig) { return }
     $script:traySig = $sig
-    Send-ToUi @{ type = 'tray'; items = $list }
+    Send-ToUi @{ type = 'tray'; items = $list; full = $full }
 }
 
 # ---------- Leitura em segundo plano ----------
 
 function Start-TrayRead {
     if ($script:trayTask -or -not ('Notch2.Tray.Procs' -as [type])) { return }
-    try { $script:trayTask = [Notch2.Tray.Procs]::ReadAsync(); $trayPoll.Start() } catch { Write-NotchLog "Bandeja (ler): $_" }
+    $script:trayTaskFull = $script:trayFull
+    if (-not $script:trayFull -and -not (Test-TrayPromotedAllowed $script:notchSettings $script:gameOn $script:fullscreen)) { return }   # leitura leve parada: a interface esconde os ícones nesses casos
+    try {
+        $script:trayTask = $(if ($script:trayTaskFull) { [Notch2.Tray.Procs]::ReadAsync() } else { [Notch2.Tray.Procs]::ReadPromotedAsync($TRAY_BLOCK_EXES) })
+        $trayPoll.Start()
+    } catch { Write-NotchLog "Bandeja (ler): $_" }
 }
 
 # Busca o resultado sem travar a interface
@@ -166,27 +188,36 @@ $trayPoll.Add_Tick({
     $trayPoll.Stop()
     $script:trayTask = $null
     if ($task.IsFaulted) { Write-NotchLog "Bandeja (ler): $($task.Exception.InnerException.Message)"; return }
-    if (-not $script:trayWatching) { return }
+    if (-not $script:trayWatching -or $script:trayTaskFull -ne $script:trayFull) { return }   # a leitura é de um modo que já não vale
     try {
         $data = $task.Result
-        Send-TrayItems @(ConvertTo-TrayItems $data.Entries $data.Procs $script:startApps)
+        if (-not $script:trayTaskFull -and $data.Sig -and $data.Sig -ceq $script:trayRawSig) { return }   # leitura leve igual à anterior: nada a converter nem mandar
+        $script:trayRawSig = $(if ($script:trayTaskFull) { $null } else { $data.Sig })
+        Send-TrayItems @(ConvertTo-TrayItems $data.Entries $data.Procs $script:startApps) $script:trayTaskFull
     } catch { Write-NotchLog "Bandeja: $_" }
 })
 
 $trayTimer = New-Object System.Windows.Threading.DispatcherTimer
-$trayTimer.Interval = [TimeSpan]::FromSeconds($TRAY_EVERY_S)
+$trayTimer.Interval = [TimeSpan]::FromSeconds($TRAY_PROMOTED_EVERY_S)
 $trayTimer.Add_Tick({ Start-TrayRead })
 
 # Liga ou desliga a leitura (a interface manda trayWatch conforme a lista está à mostra)
-function Set-TrayWatch([bool]$on) {
+# $full: a lista completa está à mostra (a cada 3 s, tudo); false = só o dock, que mostra os promovidos (a cada 5 s, leitura leve)
+function Set-TrayWatch([bool]$on, [bool]$full = $true) {
     $script:trayWatching = $on
     if (-not $on) {
         $trayTimer.Stop(); $trayPoll.Stop()
         $script:trayTask = $null
         return
     }
-    $script:traySig = $null   # a interface acabou de abrir a lista: manda de novo mesmo sem mudança
-    Update-StartApps       # para achar o app de quem vem da Store (lista guardada por alguns minutos)
+    $script:trayFull = $full
+    $trayTimer.Interval = [TimeSpan]::FromSeconds($(if ($full) { $TRAY_EVERY_S } else { $TRAY_PROMOTED_EVERY_S }))
+    $trayPoll.Stop()
+    $script:trayTask = $null   # leitura em andamento de outro modo: descartada (a próxima já sai no modo certo)
+    $script:traySig = $null    # a interface acabou de pedir: manda de novo mesmo sem mudança
+    $script:trayRawSig = $null
+    if ('Notch2.Tray.Procs' -as [type]) { [Notch2.Tray.Procs]::ForgetKnown() }   # ao ligar, a primeira leitura varre os processos por inteiro
+    Update-StartApps           # para achar o app de quem vem da Store (lista guardada por alguns minutos)
     Start-TrayRead
     $trayTimer.Start()
 }
@@ -213,7 +244,7 @@ function Invoke-TrayOpen([string]$id) {
 # Mensagens da interface: trayWatch | trayOpen
 function Invoke-TrayAction($msg) {
     switch ([string]$msg.type) {
-        'trayWatch' { Set-TrayWatch ([bool]$msg.on) }
+        'trayWatch' { Set-TrayWatch ([bool]$msg.on) ($null -eq $msg.full -or [bool]$msg.full) }   # sem "full" = completa (como antes)
         'trayOpen'  { Invoke-TrayOpen ([string]$msg.id) }
     }
 }

@@ -63,7 +63,7 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
   const pinnedIds = useMemo(() => new Set(pinned.map((p) => p.id)), [pinned])
   const searching = query.trim().length > 0
   // O host só lê a bandeja enquanto a lista está à mostra (aba Bandeja e sem busca)
-  const tray = useTray(paneShown === 'tray' && !searching)
+  const tray = useTray(paneShown === 'tray' && !searching ? 'full' : 'off')
 
   // Janelas de cada fixado (o mesmo apps.json do dock: DockApp.pinId = PinnedApp.id)
   const dockByPin = useMemo(() => new Map(dockApps.filter((a) => a.pinned && a.pinId).map((a) => [a.pinId as string, a])), [dockApps])

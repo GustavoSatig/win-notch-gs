@@ -10,12 +10,14 @@ interface OptionRowProps {
   onToggle: () => void
   /** compacta: uma linha só, explicação no tooltip (listas que precisam caber sem rolar) */
   compact?: boolean
+  /** com compact: linha ainda mais baixa (a coluna do Dock tem 9 linhas e precisa caber sem rolar) */
+  dense?: boolean
   /** identificador do ajuste (a busca dos Ajustes rola até ele) */
   settingId?: SettingId
 }
 
 // Linha de opção com chave liga/desliga (a linha inteira é clicável)
-export function OptionRow({ icon, label, detail, on, disabled, onToggle, compact = false, settingId }: OptionRowProps) {
+export function OptionRow({ icon, label, detail, on, disabled, onToggle, compact = false, dense = false, settingId }: OptionRowProps) {
   return (
     <button
       type="button"
@@ -25,9 +27,9 @@ export function OptionRow({ icon, label, detail, on, disabled, onToggle, compact
       data-setting={settingId}
       onClick={onToggle}
       title={compact ? detail : undefined}
-      className={`flex w-full items-center gap-2.5 rounded-xl px-1.5 text-left transition enabled:hover:bg-white/[0.05] focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none disabled:opacity-45 ${compact ? 'py-[2px]' : 'py-1.5'}`}
+      className={`flex w-full items-center gap-2.5 rounded-xl px-1.5 text-left transition enabled:hover:bg-white/[0.05] focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none disabled:opacity-45 ${compact ? (dense ? 'py-px' : 'py-[2px]') : 'py-1.5'}`}
     >
-      <span className="grid size-[22px] shrink-0 place-items-center text-white/55">{icon}</span>
+      <span className={`grid shrink-0 place-items-center text-white/55 ${dense ? 'size-5' : 'size-[22px]'}`}>{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[12.5px] font-medium text-white/90">{label}</span>
         {!compact && <span className="block truncate text-[11px] text-white/50">{detail}</span>}

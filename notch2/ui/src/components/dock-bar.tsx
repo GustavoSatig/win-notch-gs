@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
-import { Battery, BatteryCharging, BatteryLow, Bell, Cable, ChevronUp, Gamepad2, Grid2x2, PanelsTopLeft, Volume1, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
+import { AppWindow, Battery, BatteryCharging, BatteryLow, Bell, Cable, ChevronUp, Gamepad2, Grid2x2, PanelsTopLeft, Volume1, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
 import { Neko } from './neko'
 import { ClosedChips, type ClosedChipsProps } from './closed-pill'
 import { onHostMessage, send } from '../lib/bridge'
@@ -7,11 +7,13 @@ import { requestAppIcons, useAppIcons } from '../lib/app-icons'
 import { DOCK_MIN_SLOTS, DOCK_NOTICE_MAX_W, DOCK_NOTICE_MIN_W, DOCK_SLOT_W, DRAG_FOCUS_MS, PIN_DRAG_CLICK_GUARD_MS, PIN_DRAG_THRESHOLD, PIN_MOVE_GUARD_MS, applyPinOrder, dockAppTitle, dockDate, dockFlashing, dockIndicator, dockKeyboardLabel, dockMaxWidth, dockOrder, dockSlots, dockStatusTitle, digitSlotCount, slotApp, dragShift, dragTarget, nextLayout, nextVolume, pinMoveFor, reorderPinned, type DockApp, type DockStatus } from '../lib/dock'
 import { appBadge, badgeLabel } from '../lib/dock-badge'
 import { MOODS, type Mood } from '../lib/moods'
+import { DOCK_TRAY_W, dockTrayFit, dockTrayItems, trayTitle, type TrayItem } from '../lib/tray'
 import { NEKO_NAME, type NekoLook } from '../lib/neko'
 import type { DockSettings } from '../lib/settings'
 import type { TaskbarKey } from '../lib/taskbar'
 import { useClock } from '../hooks/use-clock'
 import type { DockApi } from '../hooks/use-dock'
+import type { TrayApi } from '../hooks/use-tray'
 import { useCan } from '../hooks/use-capabilities'
 import { useModule } from '../hooks/use-modules'
 import type { PanelTarget } from '../lib/shell'
@@ -49,6 +51,10 @@ interface DockBarProps {
   onTrayMenu: (x: number) => void
   /** o menu do "^" está aberto (o botão fica destacado) */
   trayOpen: boolean
+  /** ícones promovidos da bandeja do Windows, à vista antes do "^" (vazio = opção desligada, host sem bandeja ou Modo Jogo); só cabem os que a largura deixa */
+  trayIcons: TrayItem[]
+  /** ações dos ícones da bandeja (clique abre o app; botão direito: Bandeja do Windows) */
+  trayActions: TrayApi['actions']
   /** avisos do notch ainda não vistos (ponto âmbar no sino) */
   unread: number
 }
@@ -62,7 +68,7 @@ const pressKey = (key: TaskbarKey) => send({ type: 'taskbarKey', key })
 export type DockPart = PanelTarget
 
 // Dock dentro do notch fechado: Neko (abre o painel), Iniciar, apps fixados e abertos, chips, status, hora e data
-export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onAppMenu, onAppHover, onTrayMenu, trayOpen, unread, onDesktop }: DockBarProps) {
+export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onAppMenu, onAppHover, onTrayMenu, trayOpen, trayIcons, trayActions, unread, onDesktop }: DockBarProps) {
   const { apps, foreground, status, badges, actions } = dock
   const icons = useAppIcons()
   const appsOn = useModule('apps') // sem o módulo Apps o ⊞ abre o Iniciar do Windows
@@ -72,8 +78,10 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   const toastsOn = useCan('dockBadges') && options.notifications
   const contentRef = useRef<HTMLDivElement>(null)
   const middleRef = useRef<HTMLDivElement>(null)
+  const trayRef = useRef<HTMLDivElement>(null)
   const noticeRef = useRef<HTMLDivElement>(null)
   const [chrome, setChrome] = useState(0)
+  const [trayBase, setTrayBase] = useState(0) // o resto do dock sem os ícones da bandeja (decide quantos deles cabem)
   const [noticeMax, setNoticeMax] = useState(DOCK_NOTICE_MAX_W)
   // Largura útil da janela (muda com o tamanho P, M ou G): o dock nunca passa dela
   const [viewW, setViewW] = useState(() => window.innerWidth)
@@ -99,6 +107,8 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   const dragFrom = drag ? list.findIndex((a) => a.key === drag.key) : -1
   const { shown } = dockSlots(list.length, chrome, maxW)
   const count = list.length
+  // Ícones da bandeja: os promovidos, até onde a largura deixa (as vagas mínimas de app e o resto do dock têm prioridade); o "^" fica sempre
+  const trayShown = dockTrayItems(trayIcons, dockTrayFit(maxW, trayBase, count))
 
   // Win+1…9: o host conta a vaga N só se ela está à vista; o pedido (shellOpen slot) faz o mesmo que o clique nela, na ordem que aparece.
   // O botão ⊞ e os outros não entram na conta: a vaga 1 é o primeiro app
@@ -133,6 +143,9 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   useEffect(() => {
     requestAppIcons(list.map((a) => a.icon))
   }, [list, icons])
+  useEffect(() => {
+    requestAppIcons(trayShown.map((i) => i.icon))
+  }, [trayShown, icons])
   useEffect(
     () => () => {
       window.clearTimeout(wake.current)
@@ -170,6 +183,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
       onWidth(content.offsetWidth)
       const rest = content.offsetWidth - middle.offsetWidth
       setChrome(rest)
+      setTrayBase(rest - (trayRef.current?.offsetWidth ?? 0))
       // O aviso encolhe antes de tirar apps: sobra para ele o que couber depois do resto e das vagas mínimas
       const minMiddle = Math.min(count, DOCK_MIN_SLOTS) * DOCK_SLOT_W
       setNoticeMax(Math.min(DOCK_NOTICE_MAX_W, Math.max(DOCK_NOTICE_MIN_W, maxW - (rest - noticeEl.offsetWidth) - minMiddle)))
@@ -277,6 +291,21 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
             <ClosedChips {...chips} docked />
           </div>
           <div className="flex items-center gap-0.5">
+            <div ref={trayRef} className="flex items-center empty:hidden">
+              {trayShown.map((item) => (
+                <DockTrayIcon
+                  key={item.id}
+                  item={item}
+                  icon={item.icon ? icons.get(item.icon) : undefined}
+                  onOpen={() => {
+                    if (item.open === 'note') onOpenPart('device')
+                    else if (item.open === 'none') trayActions.windows()
+                    else trayActions.open(item.id)
+                  }}
+                  onWindowsMenu={trayActions.windows}
+                />
+              ))}
+            </div>
             {canTray && (
               <DockButton
                 label="Bandeja"
@@ -318,6 +347,36 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
         </div>
       </div>
     </div>
+  )
+}
+
+// Ícone promovido da bandeja do Windows: clique abre o app; botão direito abre a bandeja do próprio Windows (Win+B), onde fica o menu dele
+function DockTrayIcon({ item, icon, onOpen, onWindowsMenu }: { item: TrayItem; icon?: string; onOpen: () => void; onWindowsMenu: () => void }) {
+  return (
+    <button
+      type="button"
+      data-dock-item
+      data-tray-item={item.id}
+      title={`${trayTitle(item)} (botão direito: Bandeja do Windows)`}
+      aria-label={trayTitle(item)}
+      onClick={onOpen}
+      onContextMenu={(event) => {
+        // o menu do ícone não é o menu rápido do notch
+        event.preventDefault()
+        event.stopPropagation()
+        onWindowsMenu()
+      }}
+      className="grid h-8 shrink-0 place-items-center rounded-lg transition hover:bg-white/10 active:scale-95"
+      style={{ width: DOCK_TRAY_W }}
+    >
+      {icon ? (
+        <img src={icon} alt="" draggable={false} className="size-4 object-contain" />
+      ) : (
+        <span className="grid size-4 place-items-center rounded-[4px] bg-white/10 text-white/45">
+          <AppWindow size={11} />
+        </span>
+      )}
+    </button>
   )
 }
 

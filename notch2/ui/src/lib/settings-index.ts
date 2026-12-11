@@ -34,6 +34,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'mode.thumbnails': { page: 'mode', label: 'Miniaturas das janelas', keywords: 'previa preview hover janelas abertas foto imagem dock barra privacidade' },
   'mode.notifications': { page: 'mode', label: 'Notificações no selo', keywords: 'avisos toast central pendentes numero contador selo bolinha icone dock barra privacidade whatsapp discord associar sem icone casou mapa esquecer spotify opera' },
   'mode.status': { page: 'mode', label: 'Ícones de status', keywords: 'rede som bateria wifi volume dock barra' },
+  'mode.tray': { page: 'mode', label: 'Ícones da bandeja', keywords: 'bandeja ^ icones promovidos area de notificacao tray dock barra discord spotify win+b' },
   'mode.date': { page: 'mode', label: 'Data', keywords: 'dia dock relogio barra' },
 
   'closed.mascot': { page: 'closed', label: 'Neko na faixa', keywords: 'mascote gato humor fechado chips dock' },

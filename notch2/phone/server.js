@@ -27,6 +27,7 @@ const { createLog } = require('./log');
 const { PORT, phonePaths } = require('./paths');
 const { createActions } = require('./actions');
 const { createScreen } = require('./screen');
+const { createInput } = require('./input');
 const { createMirror } = require('./mirror');
 const { createRelay } = require('./relay');
 const { answerRequest, createClaudeNotifier } = require('./claude');
@@ -124,7 +125,7 @@ async function readJson(req) {
  * @param {{ paths: ReturnType<typeof phonePaths>, auth: ReturnType<typeof createAuth>, info: () => { owner: string | null, dnsName: string | null }, port?: number, log?: (msg: string) => void, now?: () => number, pcName?: string, push?: { key: string, store: ReturnType<typeof createPushStore> }, actions?: ReturnType<typeof createActions> }} opcoes
  * `port` é a porta que vale no Host (a real da ponte; os testes usam uma aleatória). `push` sem valor = rotas de push respondem 404; `actions` sem valor = /api/action e /api/pc respondem 404.
  */
-function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, mirror, relay }) {
+function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, input, mirror, relay }) {
   let hostLogged = false;
   /** Último log de recusa do controle, por motivo (no máximo um a cada 10 s) */
   const inputLogged = new Map();
@@ -303,6 +304,30 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
       }
       return send(res, 404, { error: 'nao-achado' });
     }
+    // Touchpad e teclado sem ver a tela (input.js): POST /api/input/start|stop e POST /api/input { seq, events }. NADA do corpo vai ao log (texto digitado!)
+    if (input && (route === '/api/input' || route === '/api/input/start' || route === '/api/input/stop')) {
+      if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
+      if (route === '/api/input/stop') {
+        const result = await input.stop(device);
+        return send(res, result.status, result.body);
+      }
+      if (route === '/api/input/start') {
+        const result = await input.start(device);
+        log(`toque do celular: início ${result.status === 200 ? 'ok' : `recusado (${result.body && result.body.error})`}`);
+        return send(res, result.status, result.body);
+      }
+      const parsed = await readJson(req);
+      if (!parsed.ok) return send(res, parsed.status, parsed.body, parsed.status === 413 ? { Connection: 'close' } : {});
+      const result = await input.send(device, parsed.data);
+      if (result.status === 204) return sendEmpty(res, 204);
+      const reason = String(result.body && result.body.error);
+      const t = now();
+      if (!(inputLogged.get(reason) > t - 10000)) {
+        inputLogged.set(reason, t);
+        log(`toque do celular: comando recusado (${reason})`);
+      }
+      return send(res, result.status, result.body);
+    }
     if (mirror && route === '/api/mirror') {
       if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
       const params = new URL(req.url || '/', 'http://x').searchParams;
@@ -451,7 +476,7 @@ function parentAlive(pid) {
  * @param {{ paths: ReturnType<typeof phonePaths>, port?: number, parent?: number, now?: () => number, exec?: Function, exe?: string | null, onExit?: (code: number) => void, tickMs?: number, tailscaleEveryMs?: number, pushTransport?: import('./push').Transport, pushAfterMs?: number, pushRetryDelaysMs?: number[], actionWaitMs?: number, stateCacheMs?: number }} opcoes
  * `actionWaitMs` (espera da resposta do host, 5 s), `stateCacheMs` (cache do estado do PC, 2 s) e `mirrorHoldMs` (long-poll do espelho, 25 s) só os testes trocam.
  */
-async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, screenOptions, mirrorHoldMs }) {
+async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, screenOptions, inputOptions, mirrorHoldMs }) {
   fs.mkdirSync(paths.requests, { recursive: true });
   const log = createLog(paths.log);
   const auth = createAuth({ file: paths.devices, now });
@@ -476,9 +501,10 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   }
   const actions = createActions({ paths, now, log, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), waitMs: actionWaitMs, stateCacheMs });
   const screen = createScreen({ paths, ask: actions.ask, now, log, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), ...screenOptions });
+  const input = createInput({ paths, ask: actions.ask, now, log, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), ...inputOptions });
   const mirror = createMirror({ paths, now, log, alive: () => isAlive(paths, now()), holdMs: mirrorHoldMs });
   const relay = createRelay({ paths, now, alive: () => isAlive(paths, now()) });
-  const server = createServer({ paths, auth, info: () => tail, port, log, now, push, actions, screen, mirror, relay });
+  const server = createServer({ paths, auth, info: () => tail, port, log, now, push, actions, screen, input, mirror, relay });
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -529,6 +555,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
     clearInterval(tick);
     clearInterval(tsTimer);
     screen.shutdown(); // mata o capturador da tela (o tela.ativa é do host)
+    input.shutdown(); // mata o injetor do touchpad (o entrada.ativa é do host)
     mirror.shutdown();
     try {
       fs.rmSync(paths.state, { force: true });
@@ -559,6 +586,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
     }
     processRequests(paths, auth, log, { refreshTailscale: () => void refreshTailscale() });
     screen.tick();
+    input.tick();
     mirror.tick();
     writeState(false);
     try {

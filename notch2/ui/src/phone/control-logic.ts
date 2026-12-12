@@ -29,6 +29,8 @@ export interface PcState {
   pendingPower: PendingPower | null
   /** "Ver a tela": o ajuste do PC está ligado e quantas telas ele tem (screen-logic.ts) */
   screen: ScreenInfo
+  /** "Touchpad e teclado": o ajuste do PC está ligado (touchpad.tsx) */
+  touchpad: boolean
 }
 /** Energia que o celular pediu e que ainda não passou da contagem do notch */
 export interface PendingPower {
@@ -79,6 +81,7 @@ function parsePcState(raw: unknown): PcState | null {
     gameBusy: r.gameBusy === true,
     pendingPower: parsePendingPower(r.pendingPower),
     screen: parseScreenInfo(r.screen),
+    touchpad: r.touchpad === true,
   }
 }
 

@@ -135,6 +135,7 @@ function normalizePcState(raw) {
     gameBusy: r.jogoOcupado === true,
     pendingPower: normalizePendingPower(r.energiaPendente),
     screen: { enabled: r.verTela === true, count: int(r.telas, 1, 4) ?? 1, control: r.verTela === true && r.controlarTela === true }, // ver e controlar a tela do PC (screen.js): ajustes ligados e quantas telas
+    touchpad: r.touchpad === true, // touchpad e teclado sem ver a tela (input.js): o ajuste está ligado
   };
 }
 

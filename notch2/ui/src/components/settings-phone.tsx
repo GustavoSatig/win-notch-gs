@@ -4,6 +4,7 @@ import { Switch } from './option-row'
 import { PhoneQr } from './phone-qr'
 import { SettingsPhoneMirror } from './settings-phone-mirror'
 import { SettingsPhoneScreen } from './settings-phone-screen'
+import { SettingsPhoneTouchpad } from './settings-phone-touchpad'
 import type { SettingsPageProps } from './settings-parts'
 import { useCan } from '../hooks/use-capabilities'
 import { usePhone } from '../hooks/use-phone'
@@ -82,6 +83,7 @@ export function SettingsPhone({ settings, onChange }: SettingsPageProps) {
             <Switch on={enabled} />
           </button>
           <SettingsPhoneScreen settings={settings} onChange={onChange} />
+          <SettingsPhoneTouchpad settings={settings} onChange={onChange} />
           <SettingsPhoneMirror settings={settings} onChange={onChange} viewers={state?.mirrorViewers ?? 0} />
         </div>
 

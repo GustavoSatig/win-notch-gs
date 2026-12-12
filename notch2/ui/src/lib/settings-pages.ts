@@ -122,6 +122,7 @@ export const SETTING_IDS = [
   'phone.screen',
   'phone.mirror',
   'phone.control',
+  'phone.touchpad',
   // Módulos
   'modules.claude',
   'modules.claudeDesktop',

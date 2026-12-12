@@ -132,6 +132,8 @@ export type HostMessage =
   | { type: 'remotePower'; action: RemotePowerAction | null; until?: number; origin?: 'celular' }
   /** O celular está vendo a tela do PC (on) ou parou. until = fim da sessão (ms desde 1970), screen = tela vista (0 = principal), control = o celular também controla (mouse e teclado; ausente = só vendo). Mandada no ready e a cada mudança (só se mudou); nunca leva imagem */
   | { type: 'screenShare'; on: boolean; until?: number; screen?: number; control?: boolean }
+  /** O celular está usando o PC como touchpad e teclado (on), sem ver a tela, ou parou. until = fim da sessão (ms desde 1970). Mandada no ready e a cada mudança (só se mudou); nunca leva o que foi digitado */
+  | { type: 'inputShare'; on: boolean; until?: number }
 
 export type UiMessage =
   | { type: 'ready' }
@@ -307,4 +309,6 @@ export type UiMessage =
   | { type: 'remotePowerCancel' }
   /** [Parar] do aviso "Tela vista" ou "Tela controlada": encerra a sessão do celular na hora (o host apaga o tela.ativa e manda screenShare on:false) */
   | { type: 'screenShareStop' }
+  /** [Parar] do aviso "Controle pelo celular": encerra a sessão de touchpad na hora (o host apaga o entrada.ativa e manda inputShare on:false) */
+  | { type: 'inputShareStop' }
   | { type: 'quit' }

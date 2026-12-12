@@ -4,19 +4,20 @@
 # - Win sozinha abre Apps; Win+S Apps, Win+N Avisos, Win+A aba Note, Win+B Apps › Segundo plano (os que estiverem ligados). Win+outra tecla é do Windows.
 # - Win+1..9 (opção "numeros", só no Modo Dock e só com a vaga à vista) abrem o app N do dock, na ordem em que aparece. A interface conta as vagas
 #   à vista (mensagem dockSlots) e o gancho só engole o dígito se essa vaga existe; senão o dígito passa para o Windows.
+# - Win+Tab (opção "tarefas", com a capacidade windowsView) abre a visão de tarefas do próprio notch (windows-view.ps1), na hora do Tab.
 # - Só fica ligado com: tecla ligada nos Ajustes, interface pronta, fora do Modo Jogo e da tela cheia e (se a opção estiver ligada) sem anti-cheat aberto.
 # - Sem resposta da interface (shellAck) em 1 s: a Win passa a abrir o Iniciar do Windows (Passthrough) até a interface responder.
 # - Privacidade: nenhuma tecla vai para log, arquivo ou interface.
 # Config: seção notch › teclaWin (ligado, pesquisar, avisos, controles, bandeja, numeros, pausarAnticheat); lida em Get-NotchSettings.
 # Estado mandado à interface: { type = 'winKeyState'; state = 'off'|'on'|'paused'|'error'; reason = 'game'|'fullscreen'|'anticheat'|'noUi'|$null }
-# Pedido de abrir uma parte: { type = 'shellOpen'; part = 'apps'|'notices'|'device'|'tray' } ou { type = 'shellOpen'; part = 'slot'; index = 1..9 }; a interface responde com shellAck (Receive-ShellAck)
+# Pedido de abrir uma parte: { type = 'shellOpen'; part = 'apps'|'notices'|'device'|'tray'|'windows' } ou { type = 'shellOpen'; part = 'slot'; index = 1..9 }; a interface responde com shellAck (Receive-ShellAck)
 # Usa: $DATA, $win, $ANTICHEATS, $script:gameOn, $script:fullscreen, $script:notchSettings, Send-ToUi, Write-NotchLog
 if ($script:csBundled -notcontains 'winkey.cs') { try { Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'winkey.cs'))) } catch { Write-NotchLog "Tecla Win (compilar): $_" } }
 
 $WINKEY_BYPASS      = 'mstsc', 'msrdc', 'vmconnect', 'vmware', 'vmware-vmx', 'VirtualBoxVM', 'parsecd', 'moonlight'   # programas em que a Win passa direto
 $WINKEY_TEST_FLAG   = Join-Path $DATA 'tecla-win-teste.ativo'   # existe ao ligar o gancho: aceita teclas de teste (nunca existe no uso normal)
 $WINKEY_ACK_MS      = 1000     # tempo para a interface confirmar o pedido de abrir
-$WINKEY_PARTS       = @{ 1 = 'apps'; 2 = 'notices'; 3 = 'device'; 4 = 'tray' }   # ação do gancho -> parte do notch
+$WINKEY_PARTS       = @{ 1 = 'apps'; 2 = 'notices'; 3 = 'device'; 4 = 'tray'; 5 = 'windows' }   # ação do gancho -> parte do notch
 $WINKEY_SLOT_BASE   = 10       # ação do gancho 11..19 = Win+1..9 (vaga 1..9 do dock); igual a Decider.SLOT_BASE
 
 $script:uiReady        = $false   # a interface já mandou 'ready' (sem ela não dá para abrir nada: a captura fica pausada)
@@ -61,7 +62,7 @@ function Get-WinKeyWant {
     $cfg = if ($script:notchSettings) { $script:notchSettings.teclaWin } else { $null }
     if (-not $cfg -or -not $cfg.ligado) { return @{ state = 'off'; reason = $null } }
     # Módulo Apps desligado: a Win, Win+S e Win+B são do Windows; só Win+N, Win+A e Win+1..9 (se ligados) seguem no notch
-    if (-not (Test-ModuleOn 'apps') -and -not ($cfg.avisos -or $cfg.controles -or ($cfg.numeros -and (Test-DockMode)))) { return @{ state = 'off'; reason = $null } }
+    if (-not (Test-ModuleOn 'apps') -and -not ($cfg.avisos -or $cfg.controles -or ($cfg.tarefas -and (Test-WindowsViewAvailable)) -or ($cfg.numeros -and (Test-DockMode)))) { return @{ state = 'off'; reason = $null } }
     if (-not $script:uiReady) { return @{ state = 'paused'; reason = 'noUi' } }
     if ($script:gameOn) { return @{ state = 'paused'; reason = 'game' } }
     if ($script:fullscreen) { return @{ state = 'paused'; reason = 'fullscreen' } }
@@ -95,6 +96,7 @@ function Sync-WinKey {
                 $appsOn = Test-ModuleOn 'apps'   # sem o módulo Apps a Win, Win+S e Win+B voltam para o Windows
                 $d.MapWin = $appsOn
                 $d.MapS = $appsOn -and [bool]$cfg.pesquisar; $d.MapN = [bool]$cfg.avisos; $d.MapA = [bool]$cfg.controles; $d.MapB = $appsOn -and [bool]$cfg.bandeja
+                $d.MapTab = [bool]($cfg.tarefas -and (Test-WindowsViewAvailable))   # Win+Tab abre a visão de tarefas do notch
                 $d.MapDigits = [bool]($cfg.numeros -and (Test-DockMode))   # Win+1..9 só no Modo Dock
                 $d.DigitSlots = $script:winKeySlots
                 $d.Passthrough = $script:winKeyNoAck

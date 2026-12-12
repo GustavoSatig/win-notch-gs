@@ -371,6 +371,7 @@ function Receive-DockEvent([int]$code, [long]$window) {
         $title = try { [Notch2.Dock.WindowOps]::Title($window) } catch { $null }
         if ($null -ne $title -and $title -eq $script:dockTitles[$window]) { return }
     }
+    if ($script:windowsViewOn) { Request-WindowsView }   # a visão de tarefas do notch (windows-view.ps1) também relê a lista
     if (-not $script:dockOn) { return }   # aviso ligado só pela atenção (dock fora da tela): não lê a lista
     $dockDebounce.Stop(); $dockDebounce.Start()
 }
@@ -399,7 +400,7 @@ function Clear-DockAttention([long]$window) {
 function Sync-DockShellEvents {
     $attention = Test-DockAttentionMode
     if (-not $attention) { foreach ($w in @($script:dockAttention.Keys)) { Clear-DockAttention $w } }
-    $want = $script:dockOn -or $attention
+    $want = $script:dockOn -or $attention -or $script:windowsViewOn   # a visão de tarefas do notch também usa os avisos
     if ($want -and -not $script:dockEvents) {
         try { $script:dockEvents = New-Object Notch2.Dock.ShellEvents($win.Dispatcher, [Action[int, long]]{ param($code, $window) Receive-DockEvent $code $window }) }
         catch { Write-NotchLog "Dock (avisos do shell): $_"; $script:dockEvents = $null }

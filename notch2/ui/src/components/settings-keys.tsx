@@ -1,4 +1,4 @@
-import { AppWindow, Bell, Hash, Keyboard, Layers, Shield, SlidersHorizontal, Volume2 } from 'lucide-react'
+import { AppWindow, Bell, Hash, Keyboard, Layers, PanelsTopLeft, Shield, SlidersHorizontal, Volume2 } from 'lucide-react'
 import { DescribedOption, type SettingsPageProps } from './settings-parts'
 import { OptionRow, Switch } from './option-row'
 import { useWinKey } from '../hooks/use-win-key'
@@ -20,6 +20,7 @@ export function SettingsKeys({ settings, onChange }: SettingsPageProps) {
   const { winKey } = settings
   const info = useWinKey()
   const canTray = useCan('tray') // Win+B abre a bandeja
+  const canTasks = useCan('windowsView') // Win+Tab: visão de tarefas do notch
   const canDock = useCan('dock') // Win+1…9 abrem o app N do dock
   const canWin = useCan('winKey') // captura da tecla Win (as linhas dela somem sem ela)
   const canKeyOsd = useCan('keyOsd') // aviso próprio das teclas de volume (só no Windows com o gancho carregado)
@@ -75,6 +76,18 @@ export function SettingsKeys({ settings, onChange }: SettingsPageProps) {
             </button>
           </div>
           <div>
+            {canTasks && (
+              <OptionRow
+                compact
+                icon={<PanelsTopLeft size={15} />}
+                label="Win+Tab → visão de tarefas"
+                detail="Grade das janelas abertas, com busca. Com jogo, tela cheia ou anti-cheat, é a do Windows."
+                settingId="keys.tasks"
+                on={winKey.tasks}
+                disabled={false}
+                onToggle={() => setKey({ tasks: !winKey.tasks })}
+              />
+            )}
             {canDock && (
               <OptionRow
                 compact

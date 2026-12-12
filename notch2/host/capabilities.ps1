@@ -73,6 +73,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     dockThumbs    = { [bool]('Notch2.DockThumbs.Live' -as [type]) -and [Notch2.DockThumbs.Live]::CompositionOn() }   # miniaturas ao vivo das janelas na prévia do dock (DWM)
     dockBadges    = { Test-NotificationsAvailable }   # selo de notificações por app: tipo carregado, banco existe e o esquema confere (lê 2 tabelas, ~2 ms)
     notifList     = { Test-NotificationFeedAvailable }   # lista das notificações do Windows nos Avisos: precisa do selo (dockBadges) e das colunas Id, ArrivalTime e Payload da tabela (notification-feed.ps1)
+    windowsView   = { Test-WindowsViewAvailable }   # visão de tarefas do notch (Win+Tab e botão do dock): lista de janelas e identidade dos apps compilados (windows-view.ps1)
     dockJump      = { [bool]('Notch2.JumpList.Reader' -as [type]) }   # "Recentes" no menu dos apps do dock (jump list; jumplist.cs): sem o tipo, a seção não aparece
     startup       = { [bool]('Notch2.Background.Startup' -as [type]) }
     background    = { [bool]('Notch2.Background.Running' -as [type]) }

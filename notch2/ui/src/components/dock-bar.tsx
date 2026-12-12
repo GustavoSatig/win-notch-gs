@@ -42,7 +42,7 @@ interface DockBarProps {
   /** abre o painel; via 'hover' = o mouse parou na zona do Neko (o notch pode recusar logo depois de levar a outro app) */
   onOpen: (via?: 'hover') => void
   /** botões que abrem partes do próprio notch, no lugar do Iniciar e das telas do Windows (keyboard: abre pronto para digitar) */
-  onOpenPart: (part: DockPart, opts?: { keyboard?: boolean }) => void
+  onOpenPart: (part: DockPart, opts?: { keyboard?: boolean; button?: boolean }) => void
   /** clique no selo de notificações de um app (ou "Notificações" no menu dele): abre os Avisos na seção Windows, só com as notificações desse app (chave do app no dock) */
   onOpenNotifs?: (key: string) => void
   /** canto da área de trabalho: chamado antes de mostrar a área de trabalho */
@@ -81,6 +81,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   const canTray = useCan('tray')
   const drives = useDrives() // unidades removíveis: o ícone USB abre o menu do "^", onde ficam as unidades e o Ejetar
   const canTaskbar = useCan('taskbar') // botão direito no ⊞ e Visão de tarefas: atalhos do Windows
+  const canWindowsView = useCan('windowsView') // Visão de tarefas do próprio notch (grade de janelas)
   // Notificações pendentes por app (o host só lê com a capacidade e o ajuste ligados, mas a interface também respeita os dois)
   const toastsOn = useCan('dockBadges') && options.notifications
   const canFeed = useCan('notifList') // a lista das notificações do Windows nos Avisos: o selo vira botão para ela
@@ -254,8 +255,8 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
           >
             <Grid2x2 size={15} />
           </DockButton>
-          {canTaskbar && (
-            <DockButton label="Visão de tarefas" onClick={() => pressKey('taskview')}>
+          {(canTaskbar || canWindowsView) && (
+            <DockButton label="Visão de tarefas" onClick={() => (canWindowsView ? onOpenPart('windows', { keyboard: true, button: true }) : pressKey('taskview'))}>
               <PanelsTopLeft size={15} />
             </DockButton>
           )}

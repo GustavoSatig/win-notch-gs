@@ -1,8 +1,8 @@
 // Partes do notch que o host pode abrir sozinho (tecla Win e atalhos): o contrato da mensagem 'shellOpen'
 import type { SettingsPage } from './settings-pages'
 
-/** apps: busca de apps | notices: Avisos do notch | device: aba Note | tray: Apps › Bandeja (ícones da bandeja) */
-export type ShellPart = 'apps' | 'notices' | 'device' | 'tray'
+/** apps: busca de apps | notices: Avisos do notch | device: aba Note | tray: Apps › Bandeja (ícones da bandeja) | windows: visão de tarefas do notch (Win+Tab) */
+export type ShellPart = 'apps' | 'notices' | 'device' | 'tray' | 'windows'
 
 /** Parte que o shellAck confirma: as de cima ou 'slot' (Win+1…9 abrem a vaga N do dock; só a interface do dock sabe qual app é) */
 export type ShellAckPart = ShellPart | 'slot'
@@ -32,9 +32,11 @@ export interface PanelView {
   background: boolean
   /** pedido para a aba Note abrir a Impressora */
   printer: boolean
+  /** visão de tarefas (grade de janelas) por cima das abas */
+  windows: boolean
 }
 
-const NOTHING: PanelView = { tab: null, notices: false, appsPane: null, calendar: false, settings: null, background: false, printer: false }
+const NOTHING: PanelView = { tab: null, notices: false, appsPane: null, calendar: false, settings: null, background: false, printer: false, windows: false }
 
 /** Traduz um destino no que o painel mostra; agenda = módulo Agenda ligado (sem ele, a hora leva a Ajustes › Módulos) */
 export function panelView(target: PanelTarget, agenda: boolean): PanelView {
@@ -42,6 +44,8 @@ export function panelView(target: PanelTarget, agenda: boolean): PanelView {
   switch (target) {
     case 'notices':
       return { ...NOTHING, notices: true }
+    case 'windows':
+      return { ...NOTHING, windows: true }
     case 'apps':
       return { ...NOTHING, tab: 'apps', appsPane: 'windows' }
     case 'tray':

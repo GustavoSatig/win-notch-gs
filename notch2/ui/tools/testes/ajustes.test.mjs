@@ -9,20 +9,20 @@ const { SETTING_IDS, SETTINGS_PAGES, navPages, navOwner, pageTabs } = await impo
 const { SETTINGS_INDEX, searchSettings, firstResult } = await import('../../src/lib/settings-index.ts')
 const { normalizeSettings } = await import('../../src/lib/settings.ts')
 
-test('navPages: 10 páginas, Dock depois de Modo, sem Uso da IA (aba de Claude) e sem Módulos (aba de Geral)', () => {
+test('navPages: 11 páginas, Dock depois de Modo, sem Uso da IA (aba de Claude) e sem Módulos (aba de Geral)', () => {
   const ids = navPages([]).map((p) => p.id)
-  assert.deepEqual(ids, ['general', 'mode', 'dock', 'closed', 'style', 'keys', 'claude', 'neko', 'phone', 'about'])
-  assert.equal(ids.length, 10)
+  assert.deepEqual(ids, ['general', 'mode', 'dock', 'closed', 'style', 'keys', 'claude', 'neko', 'phone', 'shortcuts', 'about'])
+  assert.equal(ids.length, 11)
   assert.ok(!ids.includes('modules') && !ids.includes('usage'))
 })
 
 test('navPages: as escondidas saem (Teclado sem a tecla Win e sem o aviso de volume, Dock sem o dock)', () => {
   assert.ok(!navPages(['keys']).some((p) => p.id === 'keys'))
-  assert.equal(navPages(['keys']).length, 9)
+  assert.equal(navPages(['keys']).length, 10)
   assert.ok(!navPages(['dock']).some((p) => p.id === 'dock'))
   assert.deepEqual(navPages(['dock']).map((p) => p.id).slice(0, 3), ['general', 'mode', 'closed'])
-  assert.equal(navPages(['keys', 'dock']).length, 8)
-  assert.equal(navPages().length, 10, 'sem argumento: nenhuma escondida')
+  assert.equal(navPages(['keys', 'dock']).length, 9)
+  assert.equal(navPages().length, 11, 'sem argumento: nenhuma escondida')
 })
 
 test('navOwner: Uso da IA acende Claude e Módulos acende Geral; as outras acendem a si mesmas', () => {
@@ -137,7 +137,7 @@ test('página Dock: sem a capacidade dock a página some e a busca não leva a e
 
 test('página Dock: as chaves salvas continuam as mesmas (nada renomeado nas configurações)', () => {
   const settings = normalizeSettings({})
-  assert.deepEqual(Object.keys(settings), ['size', 'layout', 'variant', 'openPanel', 'closed', 'sound', 'keyOsd', 'focusMinutes', 'hideTaskbar', 'desktopClick', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'usageAccounts', 'neko', 'dock', 'winKey', 'modules', 'phone', 'api', 'style'])
+  assert.deepEqual(Object.keys(settings), ['size', 'layout', 'variant', 'openPanel', 'closed', 'sound', 'keyOsd', 'focusMinutes', 'hideTaskbar', 'desktopClick', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'usageAccounts', 'neko', 'dock', 'winKey', 'modules', 'phone', 'api', 'shortcuts', 'style'])
   assert.deepEqual(Object.keys(settings.dock), ['openApps', 'reserve', 'reserveNeko', 'status', 'date', 'thumbnails', 'notifications', 'openFirst', 'tray', 'trayMenu', 'edge'])
 })
 

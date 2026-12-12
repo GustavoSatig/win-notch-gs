@@ -132,6 +132,8 @@ export type HostMessage =
   | { type: 'remotePower'; action: RemotePowerAction | null; until?: number; origin?: 'celular' }
   /** O celular está vendo a tela do PC (on) ou parou. until = fim da sessão (ms desde 1970), screen = tela vista (0 = principal), control = o celular também controla (mouse e teclado; ausente = só vendo). Mandada no ready e a cada mudança (só se mudou); nunca leva imagem */
   | { type: 'screenShare'; on: boolean; until?: number; screen?: number; control?: boolean }
+  /** Um atalho do celular começou a rodar no PC (host/shortcuts.ps1): o notch mostra um cartão de 3 s com o nome. `total` = quantos passos tem */
+  | { type: 'shortcutRun'; name: string; total: number }
 
 export type UiMessage =
   | { type: 'ready' }

@@ -36,6 +36,7 @@ export type Capability =
   | 'phone'
   | 'tailscale'
   | 'api'
+  | 'shortcuts'
 
 export type CapabilityMap = Partial<Record<Capability, boolean>>
 

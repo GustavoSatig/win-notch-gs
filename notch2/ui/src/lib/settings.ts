@@ -3,6 +3,7 @@ import type { Mood } from './moods'
 import type { AccessorySlot } from './neko-skin'
 import { DEFAULT_NEKO } from './neko-style'
 import { DEFAULT_STYLE, normalizeStyle } from './style'
+import { normalizeShortcuts, type Shortcut } from './shortcuts'
 
 // Ajustes do notch (seção "notch" do config.json, traduzida pelo host)
 export type NotchSize = 'P' | 'M' | 'G'
@@ -201,6 +202,8 @@ export interface NotchSettings {
   phone: PhoneSettings
   /** API local (comandos de fora) */
   api: ApiSettings
+  /** atalhos do celular: sequências de ações que viram botões no celular (Ajustes › Atalhos) */
+  shortcuts: Shortcut[]
   /** fundo, borda e brilho do notch e do dock */
   style: StyleSettings
 }
@@ -228,11 +231,12 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true, printer: true },
   phone: { enabled: false, screen: false, mirror: false, control: false },
   api: { enabled: false },
+  shortcuts: [],
   style: DEFAULT_STYLE,
 }
 
 /** Ajustes como o host pode mandar: um host ou preview antigo manda sem as chaves novas (ou com display e hideTaskbar booleano, de antes dos modos) */
-export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'api' | 'variant' | 'hideTaskbar'>> {
+export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'api' | 'shortcuts' | 'variant' | 'hideTaskbar'>> {
   /** de antes dos modos: dynamic = Neko em repouso nos dois modos */
   display?: 'fixed' | 'dynamic'
   variant?: Partial<LayoutVariants>
@@ -243,6 +247,7 @@ export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' |
   modules?: Partial<ModuleSettings>
   phone?: Partial<PhoneSettings>
   api?: Partial<ApiSettings>
+  shortcuts?: unknown
   usageAlerts?: Partial<UsageAlertSettings>
   neko?: { glow?: boolean; moods?: Partial<Record<Mood, Partial<NekoMoodSettings>>>; species?: unknown; accessories?: unknown; gestures?: unknown }
 }
@@ -343,6 +348,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     modules,
     phone: { enabled: raw.phone?.enabled === true, screen: raw.phone?.screen === true, mirror: raw.phone?.mirror === true, control: raw.phone?.control === true },
     api: { enabled: raw.api?.enabled === true },
+    shortcuts: normalizeShortcuts(raw.shortcuts),
     style: normalizeStyle(raw.style),
   }
 }

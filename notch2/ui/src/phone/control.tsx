@@ -5,6 +5,7 @@ import { BTN, BTN_ON, Section } from './control-parts'
 import { PcApps } from './apps'
 import { PcPower } from './power'
 import { PcScreen } from './screen'
+import { PcShortcuts } from './shortcuts'
 import type { NoteTab } from './phone-logic'
 
 // "Controlar o PC" no detalhe de um note, dividido em abas: linha compacta no topo (CPU · RAM · bateria) e, por aba,
@@ -179,6 +180,7 @@ export function PcControl({ note, pcName, gameMode, notchAlive, tab, mirrored, o
       )}
       {ready && tab === 'control' && (
         <div className={CARD}>
+          <PcShortcuts note={note} progress={pc?.shortcut ?? null} disabled={problem !== null} onRevoked={onRevoked} onStarted={() => window.setTimeout(() => alive.current && void refresh(), AFTER_ACTION_MS)} />
           <Section title="Som">
             <label className="flex items-center gap-3 text-sm text-white/70">
               <span className="w-14 shrink-0">Volume</span>

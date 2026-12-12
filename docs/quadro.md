@@ -5,18 +5,23 @@
 ## Fazendo agora
 | Sessão | Frente › Fase | Plano |
 | :--- | :--- | :--- |
+| #13 | Acabamento › Desmontar o notch.tsx (parte 3 de 4) | `organizar-o-notch.md` |
+| #14 | Dock › Recentes no menu dos apps | `jumplist-t5.md` |
+| #15 | Conexões › Comandos de fora | `api-local.md` |
+| #16 | Claude › Uso separado por conta | `uso-por-conta.md` |
+| #17 | Celular › Claude no celular com aviso (parte 2 de 5) | `celular.md` |
+| #18 | Bluetooth › Parear aparelho novo | `parear-bluetooth.md` |
+| #19 | Busca › Arquivos | `busca-arquivos.md` |
+| #20 | Configurações rápidas › Botões que faltam | `config-rapidas-faltando.md` |
+| #21 | Bandeja › Ícones do sistema | `icones-do-sistema.md` |
 
-## Próximas (na ordem; as do host vão uma de cada vez)
-1. Dock › Recentes no menu dos apps — host — `docs/planos/jumplist-t5.md`
-2. Conexões › Comandos de fora (API local do notch) — host — `docs/planos/api-local.md`
-3. Notificações › Central dentro do notch — host, grande — `docs/planos/central-notificacoes.md`
-4. Claude › Uso separado por conta (Desktop e CLI em contas diferentes viram linhas próprias) — host, depois da previsão da cota — `docs/planos/uso-por-conta.md`
+## Próximas
+1. Celular › Painel de todos os notes (parte 3 de 5) — depois de juntar a #17 — `docs/planos/celular.md`
+2. Celular › Controlar o PC (parte 4 de 5) — depois de juntar a #15
+3. Janelas › Visão de tarefas do notch e Alt+Tab — sem plano ainda (`notch-no-lugar-do-windows.md`)
+4. Celular › KDE Connect junto do notch (parte 5 de 5) — só no Avell
 
-**Acabamento › Organizar o notch** (`docs/planos/organizar-o-notch.md`): Ajustes enxutos (1 de 4), Menus e avisos no mesmo padrão (2 de 4), Desmontar o notch.tsx (3 de 4, depois da 2), Host parado mais leve (4 de 4). 1, 2 e 4 em paralelo.
-
-Celular (`docs/planos/celular.md`, pedido do Gustavo): **Celular › Ponte e pareamento por QR (parte 1 de 4)** → Claude no celular com aviso (2 de 5) → **Painel de todos os notes (3 de 5)** → Controlar o PC (4 de 5, depois de Comandos de fora) → KDE Connect junto do notch (5 de 5). Teste real só no Avell (Tailscale).
-
-Depois: as fases de `docs/planos/notch-no-lugar-do-windows.md` (Menu do ⊞, aviso de volume/brilho, configurações rápidas, ícones do sistema, parear Bluetooth, busca de arquivos, visão de tarefas, Alt+Tab).
+Executoras em modo leve (sem `npm ci`, build e preview no worktree); a orquestradora roda tudo na junção.
 
 ## Esperando você (Gustavo)
 - **Teste no notch real** das fases já juntadas e não testadas: barra no topo, botões e atalhos, reordenar arrastando, Win+1…9, ícones da bandeja, Ajustes partes 1, 2 e 3 (Notificações por app, juntada em 11/12), Claude › Previsão da cota, Som › Medidor por app, Busca › Launcher, Bandeja › Menu e fechar app, Energia › Menu do ⊞, Som › Aviso das teclas, Central de notificações, Celular (parte 1), Acabamento (partes 1, 2 e 4), selo com mapa manual, botão do meio, impressora (com a sua chave). Roteiros nos planos.

@@ -93,6 +93,11 @@
 ## Renumeração (11/12, pedido do Gustavo: painel com todos os notes)
 1. Ponte e pareamento por QR · 2. Claude no celular com aviso · **3. Painel de todos os notes** · 4. Controlar o PC (era 3; depois de "Comandos de fora") · 5. KDE Connect junto do notch (era 4).
 
+### Renumeração final (12/12, de 5 para 7 partes)
+Entraram duas fases pedidas pelo Gustavo (`celular-mais-controles.md`) e o KDE Connect foi para o fim. **Valem estes números** (os títulos antigos "parte X de 4/5" abaixo e nos commits são histórico):
+1. Ponte e pareamento por QR · 2. Claude no celular com aviso · 3. Painel de todos os notes · 4. Controlar o PC · **5. Apps e energia** · **6. Ver a tela do PC** · **7. Controlar a tela (mouse e teclado) e KDE Connect junto do notch** (a tela entrou em 12/12; o KDE Connect continua pendente, só no Avell).
+Também em 12/12, fora da contagem: "O notch inteiro no celular" (4 partes, `celular-notch-inteiro.md`) e os extras `celular-extras.md` (área de transferência, mandar link e arquivo, atalhos, touchpad, Wake-on-LAN). Ponto de retomada: `docs/retomada.md`.
+
 ### Celular › Painel de todos os notes (parte 3 de 5) — M, não mexe no host
 > Plano do planejador (11/12). **[S]** = suposição. Entra **depois de juntar a parte 2** (mesmos `server.js`, `phone-app.tsx`, `phone-api.ts`, `sw.js`). `PREVIEW_SLOT=68`. Decidido pela recomendação.
 

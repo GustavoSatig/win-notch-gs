@@ -73,7 +73,8 @@ Modelos do notch (decidido em 11/12, para gastar menos): **orquestradora Opus, e
   - Nome: **`Hub - notch #N`**, só isso, sem descrição depois. Numeração recomeçou em #1 em 11/12 (antes: `note-setup #1` a `#39`). A orquestradora diz no chat e no `NOTCH2.md` qual fase cada #N pegou.
   - Worktree e branch: o app cria (`.claude/worktrees/<nome>`, branch `claude/<nome>`). O executor só mexe lá.
   - Executora em modelo mais barato que trava duas vezes na mesma fase ou cai no filtro de segurança: reabrir a fase com Opus, esforço alto.
-  - Sessões que mexem nos mesmos arquivos rodam uma de cada vez; o que toca `notch2\host` é uma por vez.
+  - Sessões que mexem nos mesmos arquivos rodam uma de cada vez; o que toca `notch2\host` é uma por vez. **Exceção (12/12):** quando o Gustavo pede para aproveitar o limite, abrem-se várias executoras em paralelo e a orquestradora junta **uma por vez**, resolvendo conflitos mantendo os dois lados. Não há mais parada nos 85% de uso.
+  - **Retomar em outra máquina ou sessão:** ler `docs/retomada.md` (estado, o que está rodando, ordem do que vem, decisões, ritual das executoras e da junção).
 - **Como falar das fases com o Gustavo** (pedido dele em 11/12): nada de código solto (AR3, T5, F2...). Sempre **Frente › Fase (parte X de Y)**, com nomes em português simples. Ex.: "Ajustes › Notificações por app (parte 3 de 3)", "Dock › Recentes no menu dos apps". Os códigos ficam só dentro dos planos, como âncora, e quando aparecem vão entre parênteses depois do nome. O quadro vivo do que está em andamento é `docs/quadro.md`: atualizar a cada sessão aberta, juntada ou testada.
 - **Economia de tokens:**
   - Fase P (pequena) com plano já escrito vai direto para a executora; planejador só para fase M/G, área nova ou pesquisa.

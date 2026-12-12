@@ -309,6 +309,15 @@ Plano completo: `docs/planos/dock-previa-miniaturas-selos.md` (formato do cartã
 - **Central de notificações no sino** ✅ (#8), **Celular › pareamento por QR** ✅ (#9, teste real no Avell), **Celular › Claude no celular com aviso** ✅ (#17, teste real no Avell), **Acabamento › Ajustes enxutos, Menus no mesmo padrão, Host mais leve** ✅ (#10, #11, #12). Falta o teste no notch real; próxima do acabamento: Desmontar o notch.tsx (3 de 4).
 - Fora desta leva: abas do navegador (extensão do Opera ou UI Automation), prévia no Modo Notch, botão do meio fechando janela
 
+## Status (12/12/2026) — Celular, Tailscale e extras (juntado; testes reais só os marcados)
+Ponto de retomada completo: `docs/retomada.md`. Plano do celular: `docs/planos/celular.md` (partes renumeradas: apps e energia = 5, ver a tela = 6, controlar a tela e KDE Connect = 7). Detalhe de cada junção: `LOG.md`.
+- **Celular partes 1 e 2** ✅ (testadas no Avell): ponte e pareamento por QR; Claude no celular com aviso. Depois: avisos com o nome do PC e Permitir/Negar na notificação (#27, falta testar no Android).
+- **Celular › Painel de todos os notes (parte 3)** ✅ e **Controlar o PC (parte 4)** ✅ (falta o teste no Android).
+- **Conexões › Tailscale pelo notch** ✅ (#24): chave na aba Note e nos Ajustes, sem admin, `--accept-dns=false`, sem exit node e sem subnet; no celular só "Desconectar este note". Falta testar no Avell e no ThinkPad.
+- **Celular › Apps e energia (parte 5)** ✅ (#25), **Ver a tela do PC (parte 6)** ✅ (#26), **Abrir com o note desligado** ✅ (#28), **Nunca perder os notes do painel** ✅ (#29, inclui o volume do ThinkPad, [S] até reiniciar o notch), **O notch inteiro no celular (parte 1 de 4)** ✅ (#30: atividade do Claude, app em abas, espelho com ajuste desligado) e **Controlar a tela (parte 7, só mouse e teclado; falta o KDE Connect)** ✅ (#31). Falta o teste no Android de todos.
+- **Em andamento (paralelas, sem commit):** `Hub - notch #32` Área de transferência (AT), `#33` Mandar do celular para o PC (EV1), `#34` Visão de tarefas (JV1), `#35` Atalhos (AS), `#36` Touchpad e teclado (TP) — `docs/planos/celular-extras.md`. `#37` = a documentação de retomada.
+- **Depois:** EV2, JV2, NI2, Modo fino (MF), NI3, NI4, KDE Connect (só no Avell), Wake-on-LAN (WL1 em casa), segundo monitor (recomendação: não fazer; spacedesk se ele quiser).
+
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
 Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit.
 
@@ -392,11 +401,16 @@ Alvos: Windows (como hoje) e **Linux Mint (Cinnamon) + i3wm**, os dois em X11. C
 | 9 | Release v0.5.0 (só quando o Gustavo mandar) | `docs/planos/release-v0-5-0.md` | — |
 | 10 | Barra sobreposta (#20) ∥ Q1, aba Chat e contexto do dia (#21): juntadas na main em 08/12 → Q2, chat pelo `claude -p` (#22): juntada em 08/12; as três esperando o teste do Gustavo | `docs/planos/barra-sobreposta.md`, `docs/planos/fase-q-chat.md` | — |
 | 11 | N2, ambientes do trabalho: levantamento (#19) e respostas ✅ 08/12; comando de lista no serviço do trabalho (#23, PR aberto, fora deste repo) → N2a, aba Trabalho (#24): juntada em 08/12, esperando o teste do Gustavo → N2b (quando o comando estiver instalado) | `docs/planos/fase-n2-trabalho.md` | — |
+| 12 | Celular e Conexões (a numeração das sessões `Hub - notch` recomeçou em #1 em 11/12; abaixo vale a de 12/12): Tailscale pelo notch (#24), Apps e energia (#25), Ver a tela (#26), Avisos do Claude (#27), Abrir com o note desligado (#28), Nunca perder os notes (#29), Notch inteiro parte 1 + abas e atividade (#30), Controlar a tela (#31): ✅ juntadas em 12/12, esperando o teste no Android | `docs/planos/celular.md`, `celular-mais-controles.md`, `celular-notch-inteiro.md` | — |
+| 13 | **Em andamento em paralelo (pedido do Gustavo para aproveitar o limite):** Área de transferência (#32, AT) ∥ Mandar do celular para o PC (#33, EV1) ∥ Visão de tarefas (#34, JV1) ∥ Atalhos (#35, AS) ∥ Touchpad e teclado (#36, TP); a #37 é a documentação de retomada. Juntadas **uma por vez** | `docs/planos/celular-extras.md` | — |
+| 14 | Em ordem, cada uma só quando o Gustavo pedir: Mandar do PC para o celular (EV2) → Alt+Tab (JV2) → Notch inteiro parte 2 (NI2) → Modo fino (MF) → Notch inteiro partes 3 e 4 (NI3, NI4). À parte: KDE Connect (só no Avell), Wake-on-LAN (WL1 em casa, no cabo; WL2 só se passar), segundo monitor (não fazer; spacedesk se ele quiser) | `docs/planos/celular-extras.md`, `celular-notch-inteiro.md` | — |
 
 Avulsos: bug Modo Jogo + CS2 e FPS em partida real (só no Avell, em casa, no cabo); bateria do mouse 2.4 GHz (falta marca/modelo). Ideias para depois (doc única organizada, notch + KDE Connect + OctoPrint, app Android): `docs/ideias-para-depois.md`.
 Janela maximizada com a barra escondida não conta mais como tela cheia: nem para esconder o notch (`monitors.cs`) nem no `StateWatch` (`watchers.cs`), corrigido em 07/12.
 
 **Perguntas pendentes** (recomendação em negrito; respondidas quando a fase chegar)
+- **Celular** (12/12): nenhuma aberta. Por decisão do Gustavo, **sem perguntas: assume-se a recomendação** (`docs/retomada.md` §4). Valem: sem APK (PWA); ver e controlar a tela e o espelho com ajustes próprios desligados; Tailscale no ThinkPad só de vez em quando, `--accept-dns=false`, sem exit node e sem subnet; a parada nos 85% de uso foi removida; executoras em paralelo quando ele pede.
+- **Ainda dele (não são perguntas para travar fase):** medir/testar WL1 em casa; se quer o spacedesk (recomendação: não); ligar o espelho no ThinkPad sabendo que sessões do Claude da empresa vão ao celular pessoal.
 - **AI** (plano §9): ✅ respondidas em 07/12: AI-1 + AI-2; Apps desligado → tecla Win e ⊞ voltam para o Windows; demais recomendações aceitas.
 - **Linux** (plano §9): 07/12: usuário é um amigo do Gustavo no i3wm; só VM por enquanto; picom e WSL sim; ambiente dele (Mint 22.3 + i3, polybar no topo, Claude Desktop) no plano › 8b → escopo L1 + L2, alvo i3, sem dock; 4 perguntas ainda com ele. Recomendações originais:
   1. Máquina: **VM Hyper-V com Mint para desenvolver**, dual boot no Avell para o dia a dia.

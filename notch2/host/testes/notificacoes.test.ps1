@@ -675,7 +675,7 @@ Check 'notifications.ps1 tem BOM UTF-8 (tem acento)' ($bytes[0] -eq 0xEF -and $b
 # ---------- 7. Persistência do mapa (config.json -> Get-NotchSettings -> Save-NotchSettings -> config.json) ----------
 # settings-extra.ps1 e settings.ps1 reais, com o resto falso; Save-NotchSection devolve o texto que o host gravaria, lido de volta
 . (Join-Path $HOST_DIR 'settings-extra.ps1')
-. (Join-Path $HOST_DIR 'settings.ps1')
+. (Join-Path $HOST_DIR 'shortcuts.ps1'); . (Join-Path $HOST_DIR 'settings.ps1')   # o settings.ps1 chama o ConvertTo-ShortcutList
 foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'config.ps1') @('ConvertTo-NoteJson'))) { . $fnBlock }
 function Add-NotchScreens($s, $cfg) { }
 function Use-NotchSettings { }

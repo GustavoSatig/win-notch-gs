@@ -797,7 +797,7 @@ export default function scenes(ctx) {
         await until(textHas(/O notch não respondeu/), 10000)
         console.log('  host que não responde: "não respondeu":', ok(/O notch não respondeu/.test(await pageText())))
         hostMode.silent = false
-        const allowed = new Set(['media.playPause', 'media.next', 'media.previous', 'sound.muteToggle', 'sound.volume', 'mic.muteToggle', 'game.on', 'game.off', 'power.efficiency', 'power.balanced', 'power.performance', 'avell.office', 'avell.balance', 'avell.turbo', 'windows.lock', 'apps.list', 'running.list'])
+        const allowed = new Set(['media.playPause', 'media.next', 'media.previous', 'sound.muteToggle', 'sound.volume', 'mic.muteToggle', 'game.on', 'game.off', 'power.efficiency', 'power.balanced', 'power.performance', 'avell.office', 'avell.balance', 'avell.turbo', 'windows.lock', 'apps.list', 'running.list', 'shortcuts.list'])
         const stray = received.filter((r) => !(r.formato === 1 && r.origem === 'celular' && allowed.has(r.acao)))
         console.log('  nada fora da lista foi pedido ao host:', ok(received.length > 0 && stray.length === 0), stray.length ? JSON.stringify([...new Set(stray.map((r) => r.acao))]) : '')
       } finally {

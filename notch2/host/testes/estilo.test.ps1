@@ -32,7 +32,7 @@ function Format-Style($style) { "$($style.dockIgual) N:$(Format-Side $style.notc
 function Write-NotchLog($msg) { }
 function Send-ToUi($obj) { $script:sent.Add((ConvertTo-Json $obj -Compress -Depth 5)) }   # mesma profundidade do window.ps1
 . (Join-Path $HOST_DIR 'settings-extra.ps1')
-. (Join-Path $HOST_DIR 'settings.ps1')
+. (Join-Path $HOST_DIR 'shortcuts.ps1'); . (Join-Path $HOST_DIR 'settings.ps1')   # o settings.ps1 chama o ConvertTo-ShortcutList
 foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'config.ps1') @('ConvertTo-NoteJson'))) { . $fnBlock }
 function Add-NotchScreens($s, $cfg) { }
 function Use-NotchSettings { }

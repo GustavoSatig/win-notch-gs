@@ -60,6 +60,7 @@ function Get-NotchSettings {
         modulos  = ConvertTo-ModuleSettings $cfg.modulos   # partes do notch ligadas
         celular  = ConvertTo-PhoneSettings $cfg.celular    # ponte do celular (padrão: desligada)
         api      = ConvertTo-ApiSettings $cfg.api          # API local, comandos de fora (padrão: desligada)
+        atalhos  = ConvertTo-ShortcutList (Get-ExtraProp $cfg 'atalhos')   # atalhos do celular: sequências de ações (shortcuts.ps1)
     }
     # posicao: centro x e topo em fração da tela (0 a 1: vale em qualquer monitor) e se é ilha flutuante; sem ela = centralizado no topo
     # Só vale no Modo Notch (o Dock vai sempre para o centro da base da tela escolhida)
@@ -103,6 +104,7 @@ function Send-NotchSettings {
         modules      = ConvertTo-UiModules $s.modulos
         phone        = ConvertTo-UiPhone $s.celular
         api          = ConvertTo-UiApi $s.api
+        shortcuts    = ConvertTo-UiShortcuts $s.atalhos
     }
 }
 
@@ -162,6 +164,7 @@ function Save-NotchSettings($msg) {
         modulos  = ConvertFrom-UiModules $msg
         celular  = ConvertFrom-UiPhone $msg
         api      = ConvertFrom-UiApi $msg
+        atalhos  = $(if (Test-UiShortcuts $msg) { ConvertFrom-UiShortcuts $msg } else { ConvertTo-ShortcutList $script:notchSettings.atalhos })   # sem o campo na mensagem: mantém os salvos
     }
     if ($place) { $script:notchSettings.posicao = $place }
     if ($keptNotifMap -and $keptNotifMap.Count) { $script:notchSettings.dock.notificacoesMapa = $keptNotifMap }

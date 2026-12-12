@@ -47,7 +47,7 @@ $WINDOW_W = 900; $WINDOW_H = 420
 function Write-NotchLog($msg) { $script:calls.Add("log:$msg") }
 function Send-ToUi($obj) { $script:sent.Add($obj) }
 . (Join-Path $HOST_DIR 'settings-extra.ps1')
-. (Join-Path $HOST_DIR 'settings.ps1')
+. (Join-Path $HOST_DIR 'shortcuts.ps1'); . (Join-Path $HOST_DIR 'settings.ps1')   # o settings.ps1 chama o ConvertTo-ShortcutList
 . (Join-Path $HOST_DIR 'placement.ps1')
 foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'monitors.ps1') @('ConvertTo-ScreenPlace', 'Add-NotchScreens'))) { . $fnBlock }
 foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'taskbar.ps1') @('Sync-TaskbarHidden'))) { . $fnBlock }

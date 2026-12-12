@@ -29,6 +29,17 @@ export interface PcState {
   pendingPower: PendingPower | null
   /** "Ver a tela": o ajuste do PC está ligado e quantas telas ele tem (screen-logic.ts) */
   screen: ScreenInfo
+  /** atalho rodando agora no PC (ou terminado há 5 s); null = nenhum */
+  shortcut: ShortcutProgress | null
+}
+/** Andamento de um atalho: "passo 2 de 4"; `error` quando ele parou */
+export interface ShortcutProgress {
+  id: string
+  step: number
+  total: number
+  error: 'falhou' | 'jogo' | 'modulo' | null
+  /** já terminou (a ponte guarda o fim por 5 s) */
+  done: boolean
 }
 /** Energia que o celular pediu e que ainda não passou da contagem do notch */
 export interface PendingPower {
@@ -79,7 +90,19 @@ function parsePcState(raw: unknown): PcState | null {
     gameBusy: r.gameBusy === true,
     pendingPower: parsePendingPower(r.pendingPower),
     screen: parseScreenInfo(r.screen),
+    shortcut: parseShortcutProgress(r.shortcut),
   }
+}
+
+/** { id, step, total, error } da ponte -> andamento do atalho; fora do formato = null */
+function parseShortcutProgress(raw: unknown): ShortcutProgress | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const int = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 8 ? v : null)
+  const step = int(r.step)
+  const total = int(r.total)
+  if (typeof r.id !== 'string' || !/^[a-z0-9]{8}$/.test(r.id) || step === null || total === null || step > total) return null
+  return { id: r.id, step, total, error: r.error === 'falhou' || r.error === 'jogo' || r.error === 'modulo' ? r.error : null, done: r.done === true }
 }
 
 const POWER_KINDS: readonly string[] = ['sleep', 'restart', 'shutdown', 'signout']
@@ -149,6 +172,8 @@ export type ControlAction =
   | 'pc.shutdown'
   | 'pc.signout'
   | 'pc.cancel'
+  // Atalhos: o valor é o id de 8 letras/números da lista GET /api/shortcuts; atalho com game.on ou windows.lock leva confirm
+  | 'shortcut.run'
 export interface ActionBody {
   action: ControlAction
   /** volume (0 a 100) ou id de app (texto da lista da ponte) */

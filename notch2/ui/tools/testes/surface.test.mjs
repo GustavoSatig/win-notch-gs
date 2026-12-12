@@ -11,7 +11,7 @@ const NONE = {
   layout: 'notch', variant: { notch: 'strip', dock: 'full' }, floating: false, dragging: false,
   game: false, focusRunning: false, claudeActive: false, dockPeek: false, attention: false,
   open: false, menu: false, appMenu: false, trayMenu: false, powerMenu: false, appPeek: false, request: 'none', done: 'none',
-  meeting: false, sent: false, focusDone: false, keyOsd: false, battery: false, usage: false, summary: false, printer: false, remotePower: false, screenView: false, screenCard: false,
+  meeting: false, sent: false, focusDone: false, keyOsd: false, battery: false, usage: false, summary: false, printer: false, remotePower: false, screenView: false, screenCard: false, shortcutCard: false,
 }
 const s = (o) => resolveSurface({ ...NONE, ...o })
 const dockNeko = { layout: 'dock', variant: { notch: 'strip', dock: 'neko' } }

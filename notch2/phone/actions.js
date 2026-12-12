@@ -34,6 +34,13 @@ const PINNED_MAX = 24;
 const RUNNING_MAX = 40;
 const NAME_MAX = 60;
 const POWER_KINDS = ['sleep', 'restart', 'shutdown', 'signout'];
+/** Atalhos (shortcuts.ps1): id de 8 letras/números, lista do host em cache e andamento no state.get */
+const SHORTCUT_ID_RE = /^[a-z0-9]{8}$/;
+const SHORTCUTS_CACHE_MS = 30 * 1000;
+const SHORTCUTS_MAX = 12;
+const SHORTCUT_ICONS = ['briefcase', 'gamepad', 'moon', 'sun', 'music', 'film', 'coffee', 'code', 'headphones', 'zap', 'home', 'bed'];
+const SHORTCUT_STEPS_MAX = 8;
+const SHORTCUT_ERRORS = ['falhou', 'jogo', 'modulo'];
 const AVELL_MODES = ['Office', 'Balance', 'Turbo'];
 
 /**
@@ -69,6 +76,8 @@ const ACTIONS = new Map([
   ['pc.shutdown', { game: false, confirm: true }],
   ['pc.signout', { game: false, confirm: true }],
   ['pc.cancel', { game: true }], // cancelar a contagem passa até no Modo Jogo
+  // Atalhos: o host decide pelo 1º passo no Modo Jogo (por isso game: true); a confirmação vem da lista em cache (atalho com game.on ou windows.lock), não desta tabela
+  ['shortcut.run', { game: true, pattern: SHORTCUT_ID_RE }],
 ]);
 
 /** Erro da resposta do host -> status HTTP e erro da ponte (`desligada` = API local desligada em Ajustes › Sobre) */
@@ -82,6 +91,9 @@ const HOST_ERRORS = {
   limite: [429, 'limite'],
   velho: [504, 'velho'],
 };
+
+/** Problema da lista de atalhos -> status e erro da ponte (o mesmo de HOST_ERRORS para o que o host diz) */
+const LIST_PROBLEM_STATUS = { fechado: [409, 'fechado'], desligada: [409, 'desligada'], jogo: [409, 'jogo'], modulo: [409, 'modulo'], 'sem-resposta': [504, 'sem-resposta'], host: [502, 'host'] };
 
 const sleepReal = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const isDir = (dir) => {
@@ -134,8 +146,40 @@ function normalizePcState(raw) {
     avell: av ? { mode: AVELL_MODES.includes(av.modo) ? av.modo : null, busy: av.ocupado === true } : null,
     gameBusy: r.jogoOcupado === true,
     pendingPower: normalizePendingPower(r.energiaPendente),
+    shortcut: normalizeShortcutState(r.atalho), // atalho do celular rodando agora (ou terminado há pouco): id, passo, total, erro
     screen: { enabled: r.verTela === true, count: int(r.telas, 1, 4) ?? 1, control: r.verTela === true && r.controlarTela === true }, // ver e controlar a tela do PC (screen.js): ajustes ligados e quantas telas
   };
+}
+
+/** Andamento de um atalho ({ id, passo, total, erro, fim }) -> { id, step, total, error, done }; qualquer outra coisa = null */
+function normalizeShortcutState(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = /** @type {Record<string, any>} */ (raw);
+  const total = int(r.total, 1, SHORTCUT_STEPS_MAX);
+  const step = int(r.passo, 1, SHORTCUT_STEPS_MAX);
+  if (typeof r.id !== 'string' || !SHORTCUT_ID_RE.test(r.id) || total === null || step === null || step > total) return null;
+  return { id: r.id, step, total, error: SHORTCUT_ERRORS.includes(r.erro) ? r.erro : null, done: r.fim === true };
+}
+
+/**
+ * Lista de atalhos do host ({ atalhos: [{ id, nome, icone, confirmar }] }) -> { items: [{ id, name, icon, confirm }] }. Item fora do padrão sai; nome limpo e cortado.
+ * @param {unknown} raw
+ */
+function normalizeShortcuts(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = /** @type {Record<string, any>} */ (raw);
+  if (!Array.isArray(r.atalhos)) return null;
+  const items = [];
+  const seen = new Set();
+  for (const item of r.atalhos) {
+    if (items.length >= SHORTCUTS_MAX) break;
+    if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !SHORTCUT_ID_RE.test(item.id) || seen.has(item.id)) continue;
+    const name = cleanName(item.nome);
+    if (!name || !SHORTCUT_ICONS.includes(item.icone)) continue;
+    seen.add(item.id);
+    items.push({ id: item.id, name, icon: item.icone, confirm: item.confirmar === true });
+  }
+  return { items };
 }
 
 /** Contagem de energia em andamento no PC ({ acao, ate }) -> { action, until } (até em ISO UTC); qualquer outra coisa = null */
@@ -250,9 +294,11 @@ function createActions({ paths, now = Date.now, log = () => {}, isAlive, isGameM
   let cache = null;
   /** @type {Promise<any> | null} */
   let pending = null;
-  /** Listas de apps e de abertos: cache por tipo e um pedido só em chamadas juntas ({ at, value } e a promessa em andamento) */
-  /** @type {Record<'apps' | 'running', { cache: { at: number, value: any, ttl: number } | null, pending: Promise<any> | null, ttl: number }>} */
-  const lists = { apps: { cache: null, pending: null, ttl: APPS_CACHE_MS }, running: { cache: null, pending: null, ttl: RUNNING_CACHE_MS } };
+  /** Listas de apps, de abertos e de atalhos: cache por tipo e um pedido só em chamadas juntas ({ at, value } e a promessa em andamento) */
+  /** @type {Record<'apps' | 'running' | 'shortcuts', { cache: { at: number, value: any, ttl: number } | null, pending: Promise<any> | null, ttl: number }>} */
+  const lists = { apps: { cache: null, pending: null, ttl: APPS_CACHE_MS }, running: { cache: null, pending: null, ttl: RUNNING_CACHE_MS }, shortcuts: { cache: null, pending: null, ttl: SHORTCUTS_CACHE_MS } };
+  const LIST_ASK = { apps: 'apps.list', running: 'running.list', shortcuts: 'shortcuts.list' };
+  const LIST_EMPTY = { apps: { pinned: [], apps: [] }, running: { apps: [] }, shortcuts: { items: [] } };
 
   /** Limite da ponte: no máximo RATE_MAX ações em RATE_WINDOW_MS; recusar não conta (a enxurrada não prolonga o bloqueio) */
   function allowRate() {
@@ -306,23 +352,23 @@ function createActions({ paths, now = Date.now, log = () => {}, isAlive, isGameM
   /**
    * Lista pedida ao host (apps.list ou running.list), conferida e guardada. Sempre { ...lista, problem }: o problema do host é dado, não erro da rota.
    * problem = null | 'fechado' | 'desligada' | 'jogo' | 'modulo' | 'sem-resposta' | 'host'
-   * @param {'apps' | 'running'} kind
+   * @param {'apps' | 'running' | 'shortcuts'} kind
    */
   async function readList(kind) {
     const slot = lists[kind];
     const t = now();
-    const empty = kind === 'apps' ? { pinned: [], apps: [] } : { apps: [] };
+    const empty = LIST_EMPTY[kind];
     if (!slot.cache || t - slot.cache.at >= slot.cache.ttl || slot.cache.at > t) {
       if (!slot.pending) {
         slot.pending = (async () => {
-          const result = await ask(kind === 'apps' ? 'apps.list' : 'running.list', null);
+          const result = await ask(LIST_ASK[kind], null);
           let value;
           if (result.kind === 'closed') value = { ...empty, problem: 'fechado' };
           else if (result.kind === 'off') value = { ...empty, problem: 'desligada' };
           else if (result.kind === 'timeout') value = { ...empty, problem: 'sem-resposta' };
           else if (result.kind === 'bad') value = { ...empty, problem: 'host' };
           else if (result.answer.ok) {
-            const list = kind === 'apps' ? normalizeApps(result.answer.resultado) : normalizeRunning(result.answer.resultado);
+            const list = kind === 'apps' ? normalizeApps(result.answer.resultado) : kind === 'running' ? normalizeRunning(result.answer.resultado) : normalizeShortcuts(result.answer.resultado);
             value = list ? { ...list, problem: null } : { ...empty, problem: 'host' };
           } else {
             const e = result.answer.erro;
@@ -345,6 +391,8 @@ function createActions({ paths, now = Date.now, log = () => {}, isAlive, isGameM
     appsList: () => readList('apps'),
     /** GET /api/running -> { apps: [{ id, name, windows, closing, canForce }], problem } (sempre 200; cache de 2 s) */
     runningList: () => readList('running'),
+    /** GET /api/shortcuts -> { items: [{ id, name, icon, confirm }], problem } (sempre 200; cache de 30 s) */
+    shortcutsList: () => readList('shortcuts'),
     /** Pedido cru ao host, sem lista branca nem limite da ponte: só para quem tem a própria lista (screen.js); nunca recebe texto do celular */
     ask,
 
@@ -359,6 +407,14 @@ function createActions({ paths, now = Date.now, log = () => {}, isAlive, isGameM
       const spec = /** @type {NonNullable<ReturnType<typeof ACTIONS.get>>} */ (ACTIONS.get(checked.action));
       const refuse = (status, error) => ({ status, body: { error }, action: checked.action, error });
       if (isGameMode() && !spec.game) return refuse(409, 'jogo'); // o host recusaria do mesmo jeito: poupa a viagem
+      if (checked.action === 'shortcut.run') {
+        // a confirmação vem da lista em cache: atalho com game.on (fecha apps) ou windows.lock só roda com `confirm: true`; id fora da lista = falhou sem ir ao host
+        const known = await readList('shortcuts');
+        if (known.problem) return refuse(...(LIST_PROBLEM_STATUS[known.problem] || [502, 'host']));
+        const shortcut = known.items.find((item) => item.id === checked.value);
+        if (!shortcut) return refuse(409, 'falhou');
+        if (shortcut.confirm && /** @type {any} */ (body).confirm !== true) return { status: 400, body: { error: 'confirmacao' }, action: checked.action, error: 'confirmacao' };
+      }
       if (inFlight >= MAX_IN_FLIGHT || !allowRate()) return refuse(429, 'limite');
       inFlight++;
       try {
@@ -413,4 +469,4 @@ function createActions({ paths, now = Date.now, log = () => {}, isAlive, isGameM
   };
 }
 
-module.exports = { createActions, validateAction, normalizePcState, normalizeApps, normalizeRunning, readUsage, ACTIONS, APPS_CACHE_MS, RUNNING_CACHE_MS, ANSWER_MAX_CHARS, ANSWER_WAIT_MS, STATE_CACHE_MS, RATE_MAX, RATE_WINDOW_MS, MAX_IN_FLIGHT };
+module.exports = { createActions, validateAction, normalizePcState, normalizeApps, normalizeRunning, normalizeShortcuts, normalizeShortcutState, readUsage, SHORTCUTS_CACHE_MS, ACTIONS, APPS_CACHE_MS, RUNNING_CACHE_MS, ANSWER_MAX_CHARS, ANSWER_WAIT_MS, STATE_CACHE_MS, RATE_MAX, RATE_WINDOW_MS, MAX_IN_FLIGHT };

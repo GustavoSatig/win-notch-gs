@@ -5,7 +5,7 @@ import type { Layout, LayoutVariants } from './settings'
 /** Base: Neko pendurado ou sentado | faixa (notch fechado) | dock */
 export type RestKind = 'neko' | 'strip' | 'dock'
 /** Cartão: aviso, menu ou painel (no Modo Notch é a própria caixa do notch; no Modo Dock fica em cima do dock) */
-export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'volume' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'screenView' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'appPeek' | 'panel'
+export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'volume' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'screenView' | 'shortcut' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'appPeek' | 'panel'
 /** Aviso de baixa prioridade que no Modo Dock vira um trecho ao lado do Neko (o dock continua na tela) */
 export type DockNoticeKind = 'done' | 'sent' | 'battery' | 'usage' | 'summary' | 'printer'
 
@@ -50,6 +50,8 @@ export interface SurfaceInput {
   screenView: boolean
   /** o cartão "O celular está vendo a tela" está aberto (6 s ao começar; o chip reabre): o de menor prioridade */
   screenCard: boolean
+  /** um atalho do celular começou agora (3 s): "Atalho do celular: nome". Baixa prioridade, só informa */
+  shortcutCard: boolean
 }
 
 export interface Surface {
@@ -80,6 +82,7 @@ function resolveCard(i: SurfaceInput): CardKind | null {
   if (i.meeting) return 'meeting'
   if (!i.game && i.sent && !dock) return 'sent'
   if (i.focusDone) return 'focus'
+  if (i.shortcutCard) return 'shortcut'
   if (dock) return i.appPeek ? 'appPeek' : i.screenCard ? 'screenView' : null
   if (i.battery) return 'battery'
   if (i.usage) return 'usage'

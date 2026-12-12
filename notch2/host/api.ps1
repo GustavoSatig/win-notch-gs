@@ -14,6 +14,7 @@
 # Ações: cada uma vira a mensagem da interface que o host já entende (Invoke-UiMessage), então valem Test-ModuleBlocked e as validações atuais.
 # Estado: state.get devolve em "resultado" o estado do PC (CPU, RAM, bateria, volume, mudo, microfone, energia, Avell) para a ponte do celular;
 #   é só leitura, fica fora do limitador de pedidos (a ponte já cacheia 2 s) e não deixa linha no log (é uma consulta a cada poucos segundos).
+# shortcuts.list | shortcut.run: atalhos do celular (shortcuts.ps1). Tipo de plano "shortcut": a ação roda e responde com o próprio ok, erro e resultado; state.get ganha atalho.
 # Tailscale: tailscale.down (sem valor) desliga o Tailscale desta máquina; responde antes e desliga 1,5 s depois (a rede do celular cai junto). Ligar não existe aqui: com o PC fora da tailnet nenhum pedido chegaria.
 # Apps e energia (remote.ps1, kind "host"): apps.list e running.list (consultas, como o state.get), apps.launch, running.close e running.kill (valor = id opaco
 #   de 12 hex, "pattern"), pc.sleep|restart|shutdown|signout (contagem de 15 s no notch) e pc.cancel. Valem para qualquer cliente da API; o id nunca vai ao log.
@@ -79,6 +80,9 @@ $API_ACTIONS = [ordered]@{
     'screen.switch'     = @{ values = $null; range = @(0, 3); game = $false }
     'screen.control'    = @{ values = $null; range = @(0, 1); game = $false }   # liga (1) ou desliga (0) o controle de mouse e teclado da sessão aberta
     'screen.stop'       = @{ values = $null; game = $true }                      # cortar passa no Modo Jogo
+    # Atalhos do celular (shortcuts.ps1): shortcuts.list é consulta; shortcut.run leva o id do atalho (8 letras/números). No Modo Jogo o host decide pelo 1º passo do atalho
+    'shortcuts.list'    = @{ values = $null; game = $true; quiet = $true }
+    'shortcut.run'      = @{ values = $null; game = $true; pattern = '^[a-z0-9]{8}\z' }
 }
 $API_MEDIA_ACTION = @{ 'media.playPause' = 'playpause'; 'media.next' = 'next'; 'media.previous' = 'prev' }   # ação -> action da mensagem media
 
@@ -201,6 +205,7 @@ function ConvertTo-ApiMessage([string]$acao, $valor, $ctx) {
             if ($acao -cmatch '^(apps|running)\.' -and -not $ctx.appsOn) { return New-ApiRefusal 'modulo' }
             return @{ ok = $true; kind = 'host' }
         }
+        { $_ -cin 'shortcuts.list', 'shortcut.run' } { return @{ ok = $true; kind = 'shortcut'; acao = $acao; valor = $valor } }   # shortcuts.ps1 confere o atalho e responde na hora de rodar
         { $_ -cin 'screen.start', 'screen.switch', 'screen.control', 'screen.stop' } { return @{ ok = $true; kind = 'screen'; acao = $acao; valor = $valor } }   # as recusas e o resultado vêm do screen-share.ps1 na hora de rodar
     }
     New-ApiRefusal 'acao'
@@ -296,6 +301,7 @@ function Read-ApiState {
         energiaPendente = (Get-RemotePowerPending)   # contagem de energia pedida pelo celular: @{ acao; ate } ou $null (remote.ps1)
         telas = $(if (Get-Command Get-ScreenCount -ErrorAction SilentlyContinue) { Get-ScreenCount } else { 1 })   # ver a tela pelo celular (screen-share.ps1): quantas telas...
         verTela = $(if (Get-Command Test-ScreenShareEnabled -ErrorAction SilentlyContinue) { [bool](Test-ScreenShareEnabled) } else { $false })   # ... e se o ajuste está ligado
+        atalho = $(if (Get-Command Get-ShortcutState -ErrorAction SilentlyContinue) { Get-ShortcutState } else { $null })   # atalho do celular em andamento (shortcuts.ps1): @{ id; passo; total; erro; fim } ou $null
         controlarTela = $(if (Get-Command Test-ScreenControlEnabled -ErrorAction SilentlyContinue) { [bool](Test-ScreenControlEnabled) } else { $false })   # ... e se o ajuste "controlar a tela" também (só vale com verTela)
     }
 }
@@ -348,6 +354,7 @@ function Resolve-ApiRequest([string]$text, [double]$ageS, $stamps, [double]$nowS
         'shell' { $message = $plan.message; $out.run = { Send-ToUi $message }.GetNewClosure() }
         'ui'    { $json = $plan.message | ConvertTo-Json -Compress -Depth 4; $out.run = { Invoke-UiMessage $json }.GetNewClosure() }
         'host'  { $acao = [string]$req.acao; $valor = $req.valor; $out.hostRun = $true; $out.run = { Invoke-RemoteAction $acao $valor }.GetNewClosure() }   # remote.ps1: devolve @{ ok; erro; resultado }
+        'shortcut' { $action = [string]$plan.acao; $value = $plan.valor; $out.hostRun = $true; $out.run = { Invoke-ShortcutApi $action $value }.GetNewClosure() }   # shortcuts.ps1: @{ ok; erro; resultado }
         'screen' { $action = [string]$plan.acao; $value = $plan.valor; $out.hostRun = $true; $out.run = { Invoke-ScreenApi $action $value }.GetNewClosure() }   # screen-share.ps1: as recusas (ajuste, jogo, anti-cheat, limite) e o resultado voltam no @{ ok; erro; resultado }, como no host
     }
     $out

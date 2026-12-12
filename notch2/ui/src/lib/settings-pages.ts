@@ -1,7 +1,7 @@
-import { Bot, Cat, Dock, Gauge, Info, Keyboard, Palette, PanelBottom, PanelTop, Puzzle, Smartphone, SlidersHorizontal, type LucideIcon } from 'lucide-react'
+import { Bot, Cat, Dock, Gauge, Info, Keyboard, Palette, PanelBottom, PanelTop, Puzzle, Smartphone, SlidersHorizontal, Zap, type LucideIcon } from 'lucide-react'
 
 // Páginas da coluna lateral dos Ajustes (na ordem em que aparecem)
-export type SettingsPage = 'general' | 'mode' | 'dock' | 'closed' | 'style' | 'keys' | 'claude' | 'neko' | 'usage' | 'phone' | 'modules' | 'about'
+export type SettingsPage = 'general' | 'mode' | 'dock' | 'closed' | 'style' | 'keys' | 'claude' | 'neko' | 'usage' | 'phone' | 'shortcuts' | 'modules' | 'about'
 
 export interface SettingsPageInfo {
   id: SettingsPage
@@ -24,6 +24,7 @@ export const SETTINGS_PAGES: SettingsPageInfo[] = [
   { id: 'neko', label: 'Neko', icon: Cat },
   { id: 'usage', label: 'Uso da IA', icon: Gauge, parent: 'claude' },
   { id: 'phone', label: 'Celular', icon: Smartphone },
+  { id: 'shortcuts', label: 'Atalhos', icon: Zap },
   { id: 'modules', label: 'Módulos', icon: Puzzle, parent: 'general' },
   { id: 'about', label: 'Sobre', icon: Info },
 ]
@@ -122,6 +123,8 @@ export const SETTING_IDS = [
   'phone.screen',
   'phone.mirror',
   'phone.control',
+  // Atalhos do celular
+  'shortcuts.list',
   // Módulos
   'modules.claude',
   'modules.claudeDesktop',

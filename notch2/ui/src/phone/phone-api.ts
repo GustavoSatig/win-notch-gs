@@ -1,5 +1,6 @@
 import { controlErrorKind, parsePc, type ActionBody, type ControlError, type PcData } from './control-logic'
 import { parseApps, parseRunning, type AppsData, type RunningData } from './apps-logic'
+import { parseShortcuts, type ShortcutsData } from './shortcuts-logic'
 import { answerErrorKind, errorKind, noteUrl, parseState, type AnswerBody, type ApiErrorKind, type PhoneStateData } from './phone-logic'
 
 // Cliente da ponte de um note. Toda chamada HTTP da PWA passa por aqui: o endereço vem do note (noteUrl só aceita /api/... de um host
@@ -99,6 +100,16 @@ export async function fetchRunning(note: NoteTarget): Promise<ApiResult<RunningD
   const { status, json } = await call(note.host, '/api/running', { headers: auth(note) })
   if (status === 200) {
     const data = parseRunning(json)
+    return data ? { ok: true, data } : { ok: false, error: 'server' }
+  }
+  return { ok: false, error: errorKind(status, 'state') }
+}
+
+/** Atalhos configurados no PC (id, nome, ícone e se pedem confirmação). Sempre 200 na ponte: o motivo da falta vem em `problem` */
+export async function fetchShortcuts(note: NoteTarget): Promise<ApiResult<ShortcutsData>> {
+  const { status, json } = await call(note.host, '/api/shortcuts', { headers: auth(note) })
+  if (status === 200) {
+    const data = parseShortcuts(json)
     return data ? { ok: true, data } : { ok: false, error: 'server' }
   }
   return { ok: false, error: errorKind(status, 'state') }

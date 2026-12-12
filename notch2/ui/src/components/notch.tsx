@@ -44,6 +44,8 @@ import { useScreenShare } from '../hooks/use-screen-share'
 import { ScreenViewCard } from './screen-view-card'
 import { PrinterPeek } from './printer-peek'
 import { RemotePowerCard } from './remote-power-card'
+import { ShortcutCard } from './shortcut-card'
+import { useShortcutRun } from '../hooks/use-shortcut-run'
 import { useRemotePower } from '../hooks/use-remote-power'
 import { useAgenda } from '../hooks/use-agenda'
 import { useApps } from '../hooks/use-apps'
@@ -262,6 +264,7 @@ export function Notch() {
   const { summary, clear: clearSummary } = useGameSummary()
   const keyOsd = useKeyOsd(!game) // teclas de volume e mudo: barra do notch por ~1,5 s (o host só manda com a capacidade keyOsd)
   const remotePower = useRemotePower() // contagem de energia pedida pelo celular: cartão com Cancelar (o host executa no fim)
+  const shortcutRun = useShortcutRun() // atalho do celular começou: cartão de 3 s com o nome
   const lastAsk = useRef<string | undefined>(undefined)
   const { items: queue, targets: queueTargetList, sent: queueSent, dismissSent, actions: queueActions } = useQueue()
   const appsState = useApps()
@@ -306,6 +309,7 @@ export function Notch() {
     remotePower: Boolean(remotePower.countdown),
     screenView: screenShare.share.on,
     screenCard: screenShare.card,
+    shortcutCard: Boolean(shortcutRun),
   }
   // O host só observa as janelas com o dock à mostra (no Dock · Neko, só com o mouse em cima, um aviso ou um cartão)
   // ou, no Modo Notch, com o painel aberto na aba Apps (prévia das janelas dos fixados)
@@ -765,6 +769,7 @@ export function Notch() {
           onClose={printer.dismiss}
         />
       )}
+      {card === 'shortcut' && shortcutRun && <ShortcutCard run={shortcutRun} />}
       {card === 'screenView' && screenShare.share.on && <ScreenViewCard share={screenShare.share} onStop={screenShare.stop} onClose={screenShare.hideCard} />}
       {card === 'panel' && (
         <PanelView

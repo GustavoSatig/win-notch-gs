@@ -21,6 +21,8 @@ function hostActions() {
 }
 
 const okHost = () => ({ ok: true });
+/** Valor de exemplo de uma ação com `pattern`: id de app (12 hex) ou de atalho (8 letras/números) */
+const sampleOf = (id) => (id === 'shortcut.run' ? 'abcd1234' : '0123456789ab');
 const PC = { cpu: 12, ram: 48, bateria: { pct: 81, tomada: true, carregando: true }, volume: 35, mudo: false, microfoneMudo: false, energia: 'balanced', avell: { modo: 'Balance', ocupado: false }, jogoOcupado: false };
 
 /** Sobe a ponte com host falso e um aparelho pareado */
@@ -42,7 +44,7 @@ test('lista da ponte: só ações do api.ps1, sem notch.*, sem ping, filtro do M
   for (const id of ACTIONS.keys()) assert.ok(!id.startsWith('notch.') && id !== 'ping' && id !== 'state.get', id);
   // tudo que o host aceita e a ponte não é decisão consciente: notch.*, ping, state.get e as duas listas (rotas próprias: GET /api/apps e /api/running)
   const left = [...host.keys()].filter((id) => !ACTIONS.has(id)).sort();
-  assert.deepEqual(left, ['apps.list', 'notch.open', 'notch.reopen', 'ping', 'running.list', 'screen.control', 'screen.start', 'screen.stop', 'screen.switch', 'state.get']);
+  assert.deepEqual(left, ['apps.list', 'notch.open', 'notch.reopen', 'ping', 'running.list', 'screen.control', 'screen.start', 'screen.stop', 'screen.switch', 'shortcuts.list', 'state.get']);
   // ligar o Modo Jogo (fecha apps) nunca passa sem confirmação
   assert.equal(ACTIONS.get('game.on').confirm, true);
   assert.equal(ACTIONS.get('game.toggle').confirm, true);
@@ -60,9 +62,9 @@ test('validateAction: ação da lista, valor inteiro de 0 a 100 só no volume, c
   for (const id of ACTIONS.keys()) {
     const body = { action: id };
     if (id === 'sound.volume') body.value = 40;
-    if (ACTIONS.get(id).pattern) body.value = '0123456789ab';
+    if (ACTIONS.get(id).pattern) body.value = sampleOf(id);
     if (ACTIONS.get(id).confirm) body.confirm = true;
-    assert.deepEqual(validateAction(body), { ok: true, action: id, value: id === 'sound.volume' ? 40 : ACTIONS.get(id).pattern ? '0123456789ab' : null }, id);
+    assert.deepEqual(validateAction(body), { ok: true, action: id, value: id === 'sound.volume' ? 40 : ACTIONS.get(id).pattern ? sampleOf(id) : null }, id);
   }
   const err = (body) => {
     const r = validateAction(body);
@@ -309,7 +311,7 @@ test('Modo Jogo: ações pesadas recusadas na ponte (409 jogo, sem pedido); as l
     for (const a of heavy) {
       const body = { action: a };
       if (ACTIONS.get(a).confirm) body.confirm = true;
-      if (ACTIONS.get(a).pattern) body.value = '0123456789ab';
+      if (ACTIONS.get(a).pattern) body.value = sampleOf(a);
       const res = await t.act(body);
       assert.deepEqual([res.status, res.json], [409, { error: 'jogo' }], a);
     }
@@ -374,7 +376,7 @@ test('GET /api/pc: estado do host em inglês, só campos conferidos; cache de 2 
     const first = await call(t.env, t.token, 'GET', '/api/pc');
     assert.equal(first.status, 200);
     assert.deepEqual(first.json, {
-      pc: { cpu: 12, ram: 48, battery: { pct: 81, plugged: true, charging: true }, volume: 35, muted: false, micMuted: false, powerMode: 'balanced', avell: { mode: 'Balance', busy: false }, gameBusy: false, pendingPower: null, screen: { enabled: false, count: 1, control: false } },
+      pc: { cpu: 12, ram: 48, battery: { pct: 81, plugged: true, charging: true }, volume: 35, muted: false, micMuted: false, powerMode: 'balanced', avell: { mode: 'Balance', busy: false }, gameBusy: false, pendingPower: null, screen: { enabled: false, count: 1, control: false }, shortcut: null },
       problem: null,
       claude: { accounts: [] },
     });
@@ -444,7 +446,7 @@ test('normalizePcState: fora da faixa vira null, campo desconhecido não passa, 
   assert.equal(normalizePcState('x'), null);
   assert.equal(normalizePcState([]), null);
   const n = normalizePcState({ ...PC, cpu: 101, ram: -1, volume: 35.5, mudo: 'sim', microfoneMudo: null, energia: 'turbo', avell: { modo: 'Hack', ocupado: 'sim' }, bateria: { pct: 200 }, segredo: 'SENTINELA', jogoOcupado: 1 });
-  assert.deepEqual(n, { cpu: null, ram: null, battery: null, volume: null, muted: null, micMuted: null, powerMode: null, avell: { mode: null, busy: false }, gameBusy: false, pendingPower: null, screen: { enabled: false, count: 1, control: false } });
+  assert.deepEqual(n, { cpu: null, ram: null, battery: null, volume: null, muted: null, micMuted: null, powerMode: null, avell: { mode: null, busy: false }, gameBusy: false, pendingPower: null, screen: { enabled: false, count: 1, control: false }, shortcut: null });
   assert.ok(!JSON.stringify(n).includes('SENTINELA'));
   // sem Avell e sem bateria (desktop): campos nulos mas válidos
   const d = normalizePcState({ ...PC, bateria: null, avell: null, energia: 'efficiency' });
@@ -835,6 +837,134 @@ test('pedido ao host: id do app e ação de energia chegam como valor/ação, e 
     assert.match(log, /ação do celular: running\.kill ok/);
     assert.match(log, /ação do celular: pc\.shutdown ok/);
     assert.match(log, /ação do celular: pc\.cancel ok/);
+  } finally {
+    t.done();
+  }
+});
+
+// ---------- Atalhos (shortcuts.ps1) ----------
+const { normalizeShortcuts, normalizeShortcutState } = require('../actions');
+const SHORTCUTS_RAW = {
+  atalhos: [
+    { id: 'trab0001', nome: ' Modo   trabalho ', icone: 'briefcase', confirmar: false },
+    { id: 'jogo0002', nome: 'Modo jogo completo', icone: 'gamepad', confirmar: true },
+    { id: 'jogo0002', nome: 'repetido', icone: 'zap', confirmar: false },
+    { id: 'ABC', nome: 'id ruim', icone: 'zap', confirmar: false },
+    { id: 'semnome0', nome: '   ', icone: 'zap', confirmar: false },
+    { id: 'icone003', nome: 'ícone fora', icone: 'skull', confirmar: false },
+    'lixo',
+  ],
+};
+
+test('normalizeShortcuts: id ruim, repetido, sem nome e ícone fora da lista saem; nome limpo; confirmar só com true', () => {
+  assert.deepEqual(normalizeShortcuts(SHORTCUTS_RAW), { items: [{ id: 'trab0001', name: 'Modo trabalho', icon: 'briefcase', confirm: false }, { id: 'jogo0002', name: 'Modo jogo completo', icon: 'gamepad', confirm: true }] });
+  assert.equal(normalizeShortcuts(null), null);
+  assert.equal(normalizeShortcuts({ atalhos: 'x' }), null);
+  assert.equal(normalizeShortcuts({ atalhos: Array.from({ length: 20 }, (_, i) => ({ id: `aaaaaa${String(i).padStart(2, '0')}`, nome: 'x', icone: 'zap' })) }).items.length, 12);
+});
+
+test('normalizeShortcutState: só id de 8, passo dentro do total, erro da lista; o resto vira null', () => {
+  assert.deepEqual(normalizeShortcutState({ id: 'trab0001', passo: 2, total: 4, erro: null, fim: false }), { id: 'trab0001', step: 2, total: 4, error: null, done: false });
+  assert.deepEqual(normalizeShortcutState({ id: 'trab0001', passo: 4, total: 4, erro: 'jogo', fim: true }), { id: 'trab0001', step: 4, total: 4, error: 'jogo', done: true });
+  assert.equal(normalizeShortcutState({ id: 'trab0001', passo: 2, total: 4, erro: 'texto livre', fim: 'sim' }).error, null);
+  assert.equal(normalizeShortcutState({ id: 'trab0001', passo: 2, total: 4, erro: 'texto livre', fim: 'sim' }).done, false);
+  for (const bad of [null, [], { id: 'ruim', passo: 1, total: 1 }, { id: 'trab0001', passo: 5, total: 4 }, { id: 'trab0001', passo: 0, total: 4 }, { id: 'trab0001', passo: 1, total: 9 }]) assert.equal(normalizeShortcutState(bad), null, JSON.stringify(bad));
+});
+
+test('shortcut.run: valor é o id de 8 letras/números (pattern); outra coisa = 400 valor', () => {
+  for (const value of ['abcd1234', 'ABCD1234', 'abcd123', 'abcd12345', 'abcd-123', 1234, null, '0123456789ab']) {
+    const r = validateAction({ action: 'shortcut.run', value });
+    assert.equal(r.ok, value === 'abcd1234', String(value));
+    if (!r.ok) assert.equal(r.error, 'valor');
+  }
+  assert.deepEqual(ACTIONS.get('shortcut.run').game, true);
+  assert.equal(ACTIONS.get('shortcut.run').confirm, undefined, 'a confirmação vem da lista em cache, não da tabela');
+});
+
+test('GET /api/shortcuts: lista conferida, sempre 200, cache de 30 s; texto do host nunca passa', async () => {
+  let n = 0;
+  const t = await setup((req) => {
+    if (req.acao === 'shortcuts.list') {
+      n++;
+      return { ok: true, resultado: SHORTCUTS_RAW };
+    }
+    return { ok: true };
+  });
+  try {
+    const first = await call(t.env, t.token, 'GET', '/api/shortcuts');
+    assert.equal(first.status, 200);
+    assert.deepEqual(first.json, { items: [{ id: 'trab0001', name: 'Modo trabalho', icon: 'briefcase', confirm: false }, { id: 'jogo0002', name: 'Modo jogo completo', icon: 'gamepad', confirm: true }], problem: null });
+    await call(t.env, t.token, 'GET', '/api/shortcuts');
+    assert.equal(n, 1);
+    assert.equal((await call(t.env, t.token, 'POST', '/api/shortcuts')).status, 405);
+    fs.writeFileSync(t.env.paths.gameFlag, ''); // Modo Jogo: a lista continua vindo
+    assert.equal((await call(t.env, t.token, 'GET', '/api/shortcuts')).status, 200);
+  } finally {
+    t.done();
+  }
+});
+
+test('GET /api/shortcuts: sem Bearer 401; host que erra vira problem com lista vazia', async () => {
+  const t = await setup((req) => (req.acao === 'shortcuts.list' ? { ok: false, erro: 'modulo' } : { ok: true }));
+  try {
+    assert.equal((await request(t.env.port, { method: 'GET', url: '/api/shortcuts', headers: asOwner({}) })).status, 401);
+    const r = await call(t.env, t.token, 'GET', '/api/shortcuts');
+    assert.deepEqual([r.status, r.json], [200, { items: [], problem: 'modulo' }]);
+  } finally {
+    t.done();
+  }
+});
+
+test('shortcut.run: confirmação pela lista em cache (game.on e windows.lock), id fora da lista = 409 falhou, só o id vai ao host', async () => {
+  const t = await setup((req) => (req.acao === 'shortcuts.list' ? { ok: true, resultado: SHORTCUTS_RAW } : { ok: true }));
+  try {
+    // atalho comum passa sem confirm
+    assert.deepEqual([(await t.act({ action: 'shortcut.run', value: 'trab0001' })).status], [200]);
+    // atalho com game.on: sem confirm = 400 confirmacao e nada vai ao host; com confirm = 200
+    const before = t.host.requests.length;
+    const refused = await t.act({ action: 'shortcut.run', value: 'jogo0002' });
+    assert.deepEqual([refused.status, refused.json], [400, { error: 'confirmacao' }]);
+    assert.equal(t.host.requests.length, before);
+    assert.equal((await t.act({ action: 'shortcut.run', value: 'jogo0002', confirm: false })).status, 400);
+    assert.equal((await t.act({ action: 'shortcut.run', value: 'jogo0002', confirm: true })).status, 200);
+    // id que não está na lista do PC: 409 falhou, sem pedido
+    const mark = t.host.requests.length;
+    const unknown = await t.act({ action: 'shortcut.run', value: 'nao00000' });
+    assert.deepEqual([unknown.status, unknown.json], [409, { error: 'falhou' }]);
+    assert.equal(t.host.requests.length, mark);
+    // o que chegou ao host: ação e id, nada mais
+    const runs = t.host.requests.filter((r) => r.acao === 'shortcut.run');
+    assert.deepEqual(runs.map((r) => [r.acao, r.valor, r.origem]), [['shortcut.run', 'trab0001', 'celular'], ['shortcut.run', 'jogo0002', 'celular']]);
+  } finally {
+    t.done();
+  }
+});
+
+test('shortcut.run: erros do host (ocupado, jogo, falhou) viram 409; no Modo Jogo o pedido vai ao host decidir; log sem id nem nome', async () => {
+  let answer = { ok: true };
+  const t = await setup((req) => (req.acao === 'shortcuts.list' ? { ok: true, resultado: SHORTCUTS_RAW } : answer));
+  try {
+    for (const erro of ['ocupado', 'jogo', 'falhou']) {
+      answer = { ok: false, erro };
+      const r = await t.act({ action: 'shortcut.run', value: 'trab0001' });
+      assert.deepEqual([r.status, r.json], [409, { error: erro }], erro);
+    }
+    fs.writeFileSync(t.env.paths.gameFlag, '');
+    answer = { ok: true };
+    assert.equal((await t.act({ action: 'shortcut.run', value: 'trab0001' })).status, 200);
+    const log = fs.readFileSync(t.env.paths.log, 'utf8');
+    assert.ok(log.includes('shortcut.run'));
+    assert.ok(!log.includes('trab0001') && !log.includes('Modo trabalho'));
+  } finally {
+    t.done();
+  }
+});
+
+test('GET /api/pc: atalho em andamento vem conferido em shortcut', async () => {
+  const t = await setup((req) => (req.acao === 'state.get' ? { ok: true, resultado: { ...PC, atalho: { id: 'trab0001', passo: 2, total: 4, erro: null, fim: false } } } : { ok: true }));
+  try {
+    const r = await call(t.env, t.token, 'GET', '/api/pc');
+    assert.deepEqual(r.json.pc.shortcut, { id: 'trab0001', step: 2, total: 4, error: null, done: false });
   } finally {
     t.done();
   }

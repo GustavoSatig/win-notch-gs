@@ -1,0 +1,479 @@
+[
+ {
+  "nome": "lista vazia",
+  "passos": [],
+  "problema": "vazio"
+ },
+ {
+  "nome": "9 passos",
+  "passos": [
+   {
+    "action": "wait",
+    "value": 1
+   },
+   {
+    "action": "wait",
+    "value": 1
+   },
+   {
+    "action": "wait",
+    "value": 1
+   },
+   {
+    "action": "wait",
+    "value": 1
+   },
+   {
+    "action": "wait",
+    "value": 1
+   },
+   {
+    "action": "wait",
+    "value": 1
+   },
+   {
+    "action": "wait",
+    "value": 1
+   },
+   {
+    "action": "wait",
+    "value": 1
+   },
+   {
+    "action": "wait",
+    "value": 1
+   }
+  ],
+  "problema": "muitos"
+ },
+ {
+  "nome": "8 passos vale",
+  "passos": [
+   {
+    "action": "wait",
+    "value": 1
+   },
+   {
+    "action": "wait",
+    "value": 1
+   },
+   {
+    "action": "wait",
+    "value": 1
+   },
+   {
+    "action": "wait",
+    "value": 1
+   },
+   {
+    "action": "wait",
+    "value": 1
+   },
+   {
+    "action": "wait",
+    "value": 1
+   },
+   {
+    "action": "wait",
+    "value": 1
+   },
+   {
+    "action": "wait",
+    "value": 1
+   }
+  ],
+  "problema": null
+ },
+ {
+  "nome": "ação desconhecida",
+  "passos": [
+   {
+    "action": "pc.shutdown",
+    "value": null
+   }
+  ],
+  "problema": "acao"
+ },
+ {
+  "nome": "ação de outro tipo",
+  "passos": [
+   {
+    "action": "notch.open",
+    "value": null
+   }
+  ],
+  "problema": "acao"
+ },
+ {
+  "nome": "volume 101",
+  "passos": [
+   {
+    "action": "sound.volume",
+    "value": 101
+   }
+  ],
+  "problema": "valor"
+ },
+ {
+  "nome": "volume -1",
+  "passos": [
+   {
+    "action": "sound.volume",
+    "value": -1
+   }
+  ],
+  "problema": "valor"
+ },
+ {
+  "nome": "volume 0 e 100 valem",
+  "passos": [
+   {
+    "action": "sound.volume",
+    "value": 0
+   },
+   {
+    "action": "sound.volume",
+    "value": 100
+   }
+  ],
+  "problema": null
+ },
+ {
+  "nome": "volume fracionário",
+  "passos": [
+   {
+    "action": "sound.volume",
+    "value": 3.5
+   }
+  ],
+  "problema": "valor"
+ },
+ {
+  "nome": "volume texto",
+  "passos": [
+   {
+    "action": "sound.volume",
+    "value": "30"
+   }
+  ],
+  "problema": "valor"
+ },
+ {
+  "nome": "volume sem valor",
+  "passos": [
+   {
+    "action": "sound.volume",
+    "value": null
+   }
+  ],
+  "problema": "valor"
+ },
+ {
+  "nome": "espera 0",
+  "passos": [
+   {
+    "action": "wait",
+    "value": 0
+   }
+  ],
+  "problema": "valor"
+ },
+ {
+  "nome": "espera 11",
+  "passos": [
+   {
+    "action": "wait",
+    "value": 11
+   }
+  ],
+  "problema": "valor"
+ },
+ {
+  "nome": "espera 10 vale",
+  "passos": [
+   {
+    "action": "wait",
+    "value": 10
+   }
+  ],
+  "problema": null
+ },
+ {
+  "nome": "mídia com valor",
+  "passos": [
+   {
+    "action": "media.next",
+    "value": 1
+   }
+  ],
+  "problema": "valor"
+ },
+ {
+  "nome": "avell com valor",
+  "passos": [
+   {
+    "action": "avell.turbo",
+    "value": "x"
+   }
+  ],
+  "problema": "valor"
+ },
+ {
+  "nome": "abrir app vazio",
+  "passos": [
+   {
+    "action": "app.open",
+    "value": ""
+   }
+  ],
+  "problema": "valor"
+ },
+ {
+  "nome": "abrir app sem valor",
+  "passos": [
+   {
+    "action": "app.open",
+    "value": null
+   }
+  ],
+  "problema": "valor"
+ },
+ {
+  "nome": "abrir app com número",
+  "passos": [
+   {
+    "action": "app.open",
+    "value": 5
+   }
+  ],
+  "problema": "valor"
+ },
+ {
+  "nome": "abrir app com 301 caracteres",
+  "passos": [
+   {
+    "action": "app.open",
+    "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   }
+  ],
+  "problema": "valor"
+ },
+ {
+  "nome": "abrir app com 300 caracteres vale",
+  "passos": [
+   {
+    "action": "app.open",
+    "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   }
+  ],
+  "problema": null
+ },
+ {
+  "nome": "abrir app com caractere de controle",
+  "passos": [
+   {
+    "action": "app.open",
+    "value": "Teams\nx"
+   }
+  ],
+  "problema": "valor"
+ },
+ {
+  "nome": "abrir app vale",
+  "passos": [
+   {
+    "action": "app.open",
+    "value": "Microsoft.Teams_8wekyb3d8bbwe!Teams"
+   }
+  ],
+  "problema": null
+ },
+ {
+  "nome": "Modo Jogo e depois mídia, volume e espera valem",
+  "passos": [
+   {
+    "action": "game.on",
+    "value": null
+   },
+   {
+    "action": "media.playPause",
+    "value": null
+   },
+   {
+    "action": "sound.volume",
+    "value": 20
+   },
+   {
+    "action": "wait",
+    "value": 2
+   }
+  ],
+  "problema": null
+ },
+ {
+  "nome": "depois do Modo Jogo, abrir app",
+  "passos": [
+   {
+    "action": "game.on",
+    "value": null
+   },
+   {
+    "action": "app.open",
+    "value": "Microsoft.Teams_8wekyb3d8bbwe!Teams"
+   }
+  ],
+  "problema": "jogo"
+ },
+ {
+  "nome": "depois do Modo Jogo, desligar o Modo Jogo",
+  "passos": [
+   {
+    "action": "game.on",
+    "value": null
+   },
+   {
+    "action": "game.off",
+    "value": null
+   }
+  ],
+  "problema": "jogo"
+ },
+ {
+  "nome": "depois do Modo Jogo, Avell",
+  "passos": [
+   {
+    "action": "game.on",
+    "value": null
+   },
+   {
+    "action": "avell.office",
+    "value": null
+   }
+  ],
+  "problema": "jogo"
+ },
+ {
+  "nome": "depois do Modo Jogo, ligar de novo",
+  "passos": [
+   {
+    "action": "game.on",
+    "value": null
+   },
+   {
+    "action": "game.on",
+    "value": null
+   }
+  ],
+  "problema": "jogo"
+ },
+ {
+  "nome": "depois do Modo Jogo, bloquear",
+  "passos": [
+   {
+    "action": "game.on",
+    "value": null
+   },
+   {
+    "action": "windows.lock",
+    "value": null
+   }
+  ],
+  "problema": "jogo"
+ },
+ {
+  "nome": "bloquear no meio",
+  "passos": [
+   {
+    "action": "windows.lock",
+    "value": null
+   },
+   {
+    "action": "sound.volume",
+    "value": 10
+   }
+  ],
+  "problema": "bloqueio"
+ },
+ {
+  "nome": "bloquear como último vale",
+  "passos": [
+   {
+    "action": "sound.volume",
+    "value": 10
+   },
+   {
+    "action": "windows.lock",
+    "value": null
+   }
+  ],
+  "problema": null
+ },
+ {
+  "nome": "bloquear duas vezes",
+  "passos": [
+   {
+    "action": "windows.lock",
+    "value": null
+   },
+   {
+    "action": "windows.lock",
+    "value": null
+   }
+  ],
+  "problema": "bloqueio"
+ },
+ {
+  "nome": "Modo trabalho",
+  "passos": [
+   {
+    "action": "avell.office",
+    "value": null
+   },
+   {
+    "action": "app.open",
+    "value": "Microsoft.Teams_8wekyb3d8bbwe!Teams"
+   },
+   {
+    "action": "app.open",
+    "value": "Microsoft.VisualStudioCode"
+   },
+   {
+    "action": "sound.volume",
+    "value": 30
+   }
+  ],
+  "problema": null
+ },
+ {
+  "nome": "Modo jogo completo",
+  "passos": [
+   {
+    "action": "avell.turbo",
+    "value": null
+   },
+   {
+    "action": "app.open",
+    "value": "Steam"
+   },
+   {
+    "action": "app.open",
+    "value": "Discord"
+   },
+   {
+    "action": "game.on",
+    "value": null
+   }
+  ],
+  "problema": null
+ },
+ {
+  "nome": "desligar o Modo Jogo sozinho vale",
+  "passos": [
+   {
+    "action": "game.off",
+    "value": null
+   }
+  ],
+  "problema": null
+ }
+]

@@ -259,6 +259,11 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
       if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
       return send(res, 200, route === '/api/apps' ? await actions.appsList() : await actions.runningList());
     }
+    // Atalhos configurados no PC (shortcuts.ps1): sempre 200 (o problema do host vai em `problem`); rodar um é POST /api/action { action: 'shortcut.run', value, confirm? }
+    if (actions && route === '/api/shortcuts') {
+      if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
+      return send(res, 200, await actions.shortcutsList());
+    }
     if (screen && route.startsWith('/api/screen/')) {
       const part = route.slice('/api/screen/'.length);
       if (part === 'frame') {

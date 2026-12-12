@@ -65,6 +65,7 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   quick: 'skip',
   remotePower: 'skip',
   screenShare: 'skip',
+  shortcutRun: 'skip',
   screens: 'skip',
   shellOpen: 'skip',
   stats: 'skip',
@@ -257,6 +258,7 @@ export const REMOTE_CAPS: Record<Capability, RemoteCap> = {
   phone: 'off',
   tailscale: 'off',
   api: 'off',
+  shortcuts: 'off',
 }
 
 /** Capacidades como o celular vê: só as de REMOTE_CAPS = 'keep' valem o que o host disse; o resto é `false` */

@@ -1,6 +1,6 @@
 // Cenas do Celular (parte 1): página Ajustes › Celular (desligado, ligando, pronto, QR, serve faltando, Tailscale parado, aparelhos, sem capacidade)
 // e a PWA de verdade (ponte real numa porta aleatória de 127.0.0.1, dados temporários, Tailscale falso): pareia pelo #parear, mostra o estado, 401 revogado.
-// Slot de preview 65 (parte 1) e 66 (parte 2: celular-pedidos). Dados inventados (maquina.falsa.ts.net, dono@example.com). Recebe os ajudantes de tools/preview.mjs.
+// Slot de preview 65 (parte 1), 66 (parte 2: celular-pedidos) e 68 (parte 3: celular-painel). Dados inventados (maquina.falsa.ts.net, dono@example.com). Recebe os ajudantes de tools/preview.mjs.
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import net from 'node:net'
@@ -93,6 +93,10 @@ export default function scenes(ctx) {
       await host(msg({ tailscale: 'stopped', serve: 'missing' })); await sleep(250)
       await shot('celular-ajustes-parado', VIEW.w, VIEW.h); await check('Tailscale parado')
       console.log('  Tailscale parado: sem QR:', ok(/Tailscale desligado/.test(await text())))
+
+      await host(msg({ tailscale: 'missing', serve: 'missing' })); await sleep(250)
+      await shot('celular-ajustes-sem-tailscale', VIEW.w, VIEW.h); await check('sem Tailscale')
+      console.log('  sem Tailscale: texto do painel ("fora da rede", não instalar na empresa):', ok(/fora da rede/.test(await text()) && /não instale o Tailscale/.test(await text())))
 
       await host(msg({ devices: [dev('0123456789abcdef', 'Xiaomi 2201123G', 1), dev('fedcba9876543210', 'Meu celular com um nome bem comprido mesmo', 190), dev('aaaaaaaaaaaaaaaa', 'iPad', 4000), dev('bbbbbbbbbbbbbbbb', 'Celular 4', 20), dev('cccccccccccccccc', 'Celular 5', 5)] })); await sleep(300)
       await shot('celular-ajustes-aparelhos', VIEW.w, VIEW.h); await check('5 aparelhos')
@@ -287,6 +291,160 @@ export default function scenes(ctx) {
         await call('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(path.join(OUT, 'celular-pedidos-vazio.png'), Buffer.from(r.data, 'base64')))
       } finally {
         clearInterval(beat)
+        await call('Network.setExtraHTTPHeaders', { headers: {} })
+        await call('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: 1.5, mobile: false })
+        bridge.stop()
+        fs.rmSync(base, { recursive: true, force: true })
+      }
+    },
+
+    // Parte 3: painel de todos os notes. Um note real (ponte em 127.0.0.1, a origem da PWA) e os outros simulados por um fetch falso no
+    // navegador (o CSP da ponte só libera *.<tailnet>.ts.net, então dois 127.0.0.1 não conversam: a conversa real entre dois notes fica
+    // para o roteiro real com a ponte-extra). Cobre: cards, detalhe com Conexão, adicionar (formato, rede, repetido), sem Tailscale, remover.
+    'celular-painel': async () => {
+      console.log('PWA do celular: painel de notes (1 ponte real + notes simulados)')
+      const dist = path.join(HERE, '..', '..', 'dist', 'phone')
+      if (!fs.existsSync(path.join(dist, 'index.html'))) return console.log('  dist/phone não existe: rode npm run build')
+      const { startBridge } = require('../../../phone/server.js')
+      const { phonePaths } = require('../../../phone/paths.js')
+      const { sha256, newCode } = require('../../../phone/auth.js')
+      const base = fs.mkdtempSync(path.join(os.tmpdir(), 'celular-painel-'))
+      const paths = phonePaths({ env: { NOTCH_DATA_DIR: base }, dist })
+      fs.mkdirSync(paths.claudeRequests, { recursive: true })
+      fs.writeFileSync(paths.heartbeat, '')
+      const beat = setInterval(() => fs.writeFileSync(paths.heartbeat, ''), 1000)
+      const port = await freePort()
+      const status = JSON.stringify({ BackendState: 'Running', Self: { UserID: 1, DNSName: 'avell.falsa.ts.net.' }, User: { 1: { LoginName: 'dono@example.com' } } })
+      const exec = async (_e, args) => ({ stdout: args.join(' ') === 'status --json' ? status : JSON.stringify({ Web: { x: { Handlers: { '/': { Proxy: `http://127.0.0.1:${port}` } } } } }) })
+      const bridge = await startBridge({ paths, port, exec, exe: 'falso', onExit: () => {}, tickMs: 100 })
+      await bridge.refreshTailscale()
+      const pageText = () => evaluate('document.body.innerText')
+      const fullShot = async (name) => {
+        const h = await evaluate('Math.ceil(document.documentElement.scrollHeight)')
+        await call('Emulation.setDeviceMetricsOverride', { width: 390, height: h, deviceScaleFactor: 2, mobile: true }); await sleep(250)
+        await call('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from(r.data, 'base64')))
+        await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); await sleep(150)
+      }
+      const geometry = async (name) => {
+        const bad = await evaluate(`(() => { const out = []; for (const e of document.querySelectorAll('button,pre,p,input,span,h1')) { const r = e.getBoundingClientRect(); if (r.width && (r.right > innerWidth + 1 || r.left < -1)) out.push((e.textContent || e.tagName).trim().slice(0, 40)) } if (document.documentElement.scrollWidth > innerWidth + 1) out.push('rolagem lateral'); return [...new Set(out)].slice(0, 6) })()`)
+        console.log(' ', name, bad.length ? '\n    ' + bad.join('\n    ') : 'ok')
+      }
+      const typeInto = async (placeholder, value) => {
+        await evaluate(`(() => { const all = [...document.querySelectorAll('input')]; const i = ${JSON.stringify(placeholder)} === '@last' ? all[all.length - 1] : all.find((e) => e.placeholder.includes(${JSON.stringify(placeholder)})) || all[0]; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ${JSON.stringify(value)}); i.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+        await sleep(150)
+      }
+      const fakeCalls = async () => (await evaluate('window.__fakeCalls || []')) ?? []
+      // notes simulados (*.falsa.ts.net): o fetch da página responde por eles; um que não está na tabela = sem resposta
+      const TOKEN_B = 'B'.repeat(43)
+      const FAKES = {
+        'thinkpad.falsa.ts.net': {
+          state: { pc: { name: 'THINKPAD' }, notch: { alive: true }, gameMode: true, claude: { sessions: [{ project: 'systextil-hub', state: 'waiting', title: 'Revisar o PR' }, { project: 'blog', state: 'working', title: '' }], requests: [{ id: 'tp-1', project: 'systextil-hub', conversation: 'Revisar o PR', tool: 'Bash', title: 'Rodando comando', target: 'git push origin feature/relatorio', kind: 'permission', origin: 'terminal-vscode', createdAt: new Date(Date.now() - 30e3).toISOString(), answerable: true }] } },
+          deviceStatus: 204,
+        },
+        'casa.falsa.ts.net': null,
+        'visita.falsa.ts.net': { status: 403, json: { error: 'dono' } },
+        'velho.falsa.ts.net': { status: 401, json: { error: 'token' } },
+      }
+      const script = `(() => {
+        const fakes = ${JSON.stringify(FAKES)};
+        const real = window.fetch.bind(window);
+        window.fetch = (input, init = {}) => {
+          const u = new URL(typeof input === 'string' ? input : input.url);
+          if (!u.hostname.endsWith('.falsa.ts.net')) return real(input, init);
+          window.__fakeCalls = window.__fakeCalls || [];
+          window.__fakeCalls.push({ url: u.href, method: init.method || 'GET', auth: (init.headers || {}).Authorization || '' });
+          const f = fakes[u.host];
+          if (!f) return Promise.reject(new TypeError('Failed to fetch'));
+          if ((init.method || 'GET') === 'DELETE') return Promise.resolve(new Response(null, { status: f.deviceStatus ?? 204 }));
+          if (u.pathname === '/api/state') return Promise.resolve(f.state ? new Response(JSON.stringify(f.state), { status: 200 }) : new Response(JSON.stringify(f.json || {}), { status: f.status }));
+          return Promise.resolve(new Response('{}', { status: 404 }));
+        };
+      })()`
+      const installed = await call('Page.addScriptToEvaluateOnNewDocument', { source: script })
+      try {
+        await call('Network.enable')
+        await call('Network.setExtraHTTPHeaders', { headers: { 'Tailscale-User-Login': 'dono@example.com' } })
+        await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true })
+        fs.writeFileSync(path.join(paths.claude, 'a.json'), JSON.stringify({ estado: 'trabalhando', projeto: 'note-setup', titulo: 'Painel de notes' }))
+        // 1. o note real: parea pelo QR e cai no detalhe dele
+        const code = newCode()
+        fs.writeFileSync(path.join(paths.requests, 'p.json'), JSON.stringify({ action: 'pair-start', codeHash: sha256(code), expiresAt: Date.now() + 120000 }))
+        await sleep(400)
+        await call('Page.navigate', { url: `http://127.0.0.1:${port}/#parear=${code}` }); await sleep(900)
+        await clickText('Conectar'); await sleep(1500)
+        const t1 = await pageText()
+        console.log('  pareou pelo QR e abriu o detalhe do note:', ok(/‹ Painel/.test(t1) && /Conexão/.test(t1) && /Remover do painel/.test(t1)))
+        const store1 = JSON.parse((await evaluate("localStorage.getItem('notch.panel.v1')")) || '{}')
+        console.log('  note guardado com token só neste aparelho:', ok(store1.notes?.length === 1 && store1.notes[0].host === `127.0.0.1:${port}` && store1.notes[0].token.length === 43 && (await evaluate("localStorage.getItem('notch.phone.token')")) === null))
+        await fullShot('celular-painel-detalhe-real'); await geometry('detalhe do note real')
+
+        // 2. os outros notes entram na lista (gravados direto, como se tivessem sido adicionados) e a página recarrega
+        const stamp = new Date().toISOString()
+        const extra = (id, host, label) => ({ id, kind: 'tailnet', host, label, pcName: label.toUpperCase(), token: TOKEN_B, deviceId: '0123456789abcdef', deviceName: 'Xiaomi 2201123G', addedAt: stamp })
+        store1.notes.push(extra('aaaa0002', 'thinkpad.falsa.ts.net', 'ThinkPad'), extra('aaaa0003', 'casa.falsa.ts.net', 'Casa'), extra('aaaa0004', 'visita.falsa.ts.net', 'Visita'), extra('aaaa0005', 'velho.falsa.ts.net', 'Desktop velho'))
+        await evaluate(`localStorage.setItem('notch.panel.v1', ${JSON.stringify(JSON.stringify(store1))})`)
+        fs.writeFileSync(path.join(paths.claudeRequests, 's1-perm.json'), JSON.stringify({ id: 's1-perm', sessao: 's1', projeto: 'note-setup', conversa: 'Painel de notes', origem: 'terminal-vscode', ferramenta: 'Bash', titulo: 'Rodando comando', alvo: 'npm run build', tipo: 'comando', criado: new Date().toISOString() }))
+        await call('Page.navigate', { url: 'about:blank' }); await sleep(200)
+        await call('Page.navigate', { url: `http://127.0.0.1:${port}/` }); await sleep(2200)
+        const list = await pageText()
+        console.log('  cinco cards: ok, fora de alcance, conta diferente, desconectado:', ok(/ThinkPad/.test(list) && /Fora de alcance \(desligado ou sem Tailscale\)/.test(list) && /Conta do Tailscale diferente/.test(list) && /Conecte de novo/.test(list) && /Casa/.test(list)))
+        console.log('  card do note com pedido: "Claude precisa de você" e Modo Jogo:', ok(/Claude precisa de você/.test(list) && /Modo Jogo/.test(list)))
+        const calls1 = await fakeCalls()
+        console.log('  cada token só no endereço do próprio note:', ok(calls1.length >= 4 && calls1.every((c) => c.auth === `Bearer ${TOKEN_B}`) && calls1.every((c) => /\.falsa\.ts\.net/.test(c.url))))
+        await fullShot('celular-painel-lista'); await geometry('lista')
+
+        // 3. detalhe de um note de fora: sessões, pedido e Conexão
+        await clickText('ThinkPad'); await sleep(1500)
+        const t2 = await pageText()
+        console.log('  detalhe do ThinkPad: pedido, sessões, Conexão:', ok(/git push origin feature\/relatorio/.test(t2) && /systextil-hub/.test(t2) && /thinkpad\.falsa\.ts\.net/.test(t2) && /Xiaomi 2201123G/.test(t2)))
+        await fullShot('celular-painel-detalhe'); await geometry('detalhe do ThinkPad')
+
+        // 4. adicionar: formato, outra tailnet, note que já existe
+        await clickText('‹ Painel'); await sleep(500)
+        await clickText('Adicionar note'); await sleep(500)
+        await typeInto('parear', 'qualquer coisa'); await clickText('Continuar')
+        console.log('  link fora do formato em palavras:', ok(/não é de um QR do notch/.test(await pageText())))
+        await typeInto('parear', 'https://outra.rival.ts.net/#parear=Xk3pQ9vLz2mN8rTdA5bYcw'); await clickText('Continuar')
+        console.log('  outra tailnet recusada:', ok(/outra tailnet/.test(await pageText())))
+        await typeInto('parear', `http://127.0.0.1:${port}/#parear=Xk3pQ9vLz2mN8rTdA5bYcw`); await clickText('Continuar')
+        console.log('  note que já está no painel: "Conectar de novo":', ok(/já está no painel/.test(await pageText()) && /Conectar de novo/.test(await pageText())))
+        await fullShot('celular-painel-adicionar'); await geometry('adicionar')
+
+        // 5. note sem Tailscale (PC da empresa)
+        await typeInto('@last', 'ThinkPad da empresa')
+        await clickText('Adicionar sem Tailscale'); await sleep(900)
+        const t3 = await pageText()
+        console.log('  note sem Tailscale entra no painel como fora da rede:', ok(/ThinkPad da empresa/.test(t3) && /Sem Tailscale \(PC da empresa\)/.test(t3)))
+        await clickText('ThinkPad da empresa'); await sleep(500)
+        await fullShot('celular-painel-sem-tailscale'); await geometry('detalhe sem Tailscale')
+        console.log('  detalhe sem conexão (sem Conexão, sem avisos):', ok(/não instale o Tailscale/.test(await pageText()) && !/Conexão/.test(await pageText())))
+        await clickText('Remover do painel'); await sleep(600)
+        console.log('  remover o note sem Tailscale: só local, sem chamada:', ok(!/ThinkPad da empresa/.test(await pageText()) && (await fakeCalls()).every((c) => c.method !== 'DELETE')))
+
+        // 6. remover do painel: note que responde (DELETE e some) e note sem resposta (some só daqui, com aviso)
+        await clickText('ThinkPad'); await sleep(1200)
+        await clickText('Remover do painel'); await sleep(300)
+        await clickText('Remover'); await sleep(900)
+        const t4 = await pageText()
+        const deletes = (await fakeCalls()).filter((c) => c.method === 'DELETE')
+        console.log('  Remover do painel: DELETE /api/device no note e sai da lista, sem aviso de desconectar no PC:', ok(deletes.length === 1 && deletes[0].url === 'https://thinkpad.falsa.ts.net/api/device' && !/ThinkPad/.test(t4) && !/Desconecte também/.test(t4)))
+        await clickText('Casa'); await sleep(800)
+        await clickText('Remover do painel'); await sleep(300)
+        await clickText('Remover'); await sleep(1500)
+        const t5 = await pageText()
+        console.log('  note sem resposta: some daqui e avisa para desconectar nos Ajustes do PC:', ok(/Desconecte também em Ajustes › Celular do PC/.test(t5) && !/^Casa$/m.test(t5)))
+        await fullShot('celular-painel-removido')
+
+        // 7. o note real: Remover do painel esvazia o aparelhos.json da ponte
+        const label = (await evaluate("JSON.parse(localStorage.getItem('notch.panel.v1')).notes[0].label")) || ''
+        await clickText(label); await sleep(1000)
+        await clickText('Remover do painel'); await sleep(300)
+        await clickText('Remover'); await sleep(1200)
+        const devices = JSON.parse(fs.readFileSync(paths.devices, 'utf8')).devices
+        console.log('  Remover do painel no note real: aparelho sai do aparelhos.json:', ok(devices.length === 0))
+      } finally {
+        clearInterval(beat)
+        await call('Page.removeScriptToEvaluateOnNewDocument', { identifier: installed.identifier })
         await call('Network.setExtraHTTPHeaders', { headers: {} })
         await call('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: 1.5, mobile: false })
         bridge.stop()

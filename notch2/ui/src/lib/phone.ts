@@ -93,6 +93,9 @@ export function phoneStatusText(info: PhoneInfo, enabled: boolean): { text: stri
   return { text: 'Pronto: o celular chega pelo Tailscale', tone: 'ok' }
 }
 
+/** Texto da página Celular num PC sem Tailscale (o da empresa): no painel do celular ele aparece como "fora da rede" */
+export const NO_TAILSCALE_HINT = 'No painel do celular este PC aparece como "fora da rede". Em PC da empresa, não instale o Tailscale.'
+
 /** Dá para mostrar o QR agora? (ponte de pé, Tailscale e serve ok, endereço conhecido) */
 export function canPair(info: PhoneInfo): boolean {
   const s = info.state

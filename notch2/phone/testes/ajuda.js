@@ -47,8 +47,8 @@ function request(port, { method = 'GET', url = '/', headers = {}, body, host }) 
   });
 }
 
-/** Sobe a ponte. extra: { pushTransport, pushAfterMs, pushRetryDelaysMs } */
-async function boot(extra = {}) {
+/** Sobe a ponte. extra: { pushTransport, pushAfterMs, pushRetryDelaysMs, dnsName } (dnsName troca o nome da máquina do Tailscale falso) */
+async function boot({ dnsName, ...extra } = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'celular-p2-'));
   const dist = path.join(base, 'dist');
   fs.mkdirSync(dist, { recursive: true });
@@ -59,7 +59,7 @@ async function boot(extra = {}) {
   const port = await freePort();
   const exec = async (_e, args) => {
     const k = args.join(' ');
-    if (k === 'status --json') return { stdout: fx('status-ok.json') };
+    if (k === 'status --json') return { stdout: dnsName ? fx('status-ok.json').replace('avell.tail1234.ts.net', dnsName) : fx('status-ok.json') };
     if (k === 'serve status --json') return { stdout: fx('serve-ok.json').replace('47630', String(port)) };
     throw new Error('?');
   };

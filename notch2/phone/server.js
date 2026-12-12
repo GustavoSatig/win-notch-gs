@@ -5,11 +5,15 @@
 // Host <-> ponte só por arquivos na pasta celular\ (paths.js). Log nunca tem código, token, hash, nome da tailnet,
 // endereço de push nem conteúdo de pedido do Claude.
 // Parte 2: responder pedidos do Claude (claude.js grava claude\respostas como o host) e push de pedido parado (push.js).
+// Parte 3: painel com vários notes. A PWA aberta num note chama os outros por fetch cross-origin: CORS só para a mesma tailnet
+// (cors.js), com `Origin` fora da lista = 403 antes de qualquer outra checagem; OPTIONS responde sem dado; DELETE /api/device
+// deixa o aparelho se remover sozinho ("Remover do painel").
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const path = require('path');
 const { createAuth, sha256, writeJsonAtomic } = require('./auth');
+const { allowedOrigin, cspFor, preflightHeaders } = require('./cors');
 const { createLog } = require('./log');
 const { PORT, phonePaths } = require('./paths');
 const { answerRequest, createClaudeNotifier } = require('./claude');
@@ -37,12 +41,15 @@ const MIME = {
   '.woff2': 'font/woff2',
 };
 
-const SECURITY_HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
-  'Cross-Origin-Resource-Policy': 'same-origin',
-};
+/** Cabeçalhos de segurança de toda resposta; o CSP libera os outros notes da tailnet em `connect-src` só com o nome da máquina conhecido */
+function securityHeaders(dnsName) {
+  return {
+    'Content-Security-Policy': cspFor(dnsName),
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+  };
+}
 
 /** Host da lista: o do serve (*.ts.net) ou o direto (127.0.0.1:porta) */
 function hostAllowed(host, port) {
@@ -50,17 +57,23 @@ function hostAllowed(host, port) {
   return h === `127.0.0.1:${port}` || TS_HOST_RE.test(h);
 }
 
+// Os cabeçalhos de segurança e de CORS entram antes (res.setHeader, no começo do pedido) e o writeHead só junta os da resposta
 /** @param {import('http').ServerResponse} res */
 function send(res, status, body, extra = {}) {
   const payload = typeof body === 'string' ? body : JSON.stringify(body);
   res.writeHead(status, {
-    ...SECURITY_HEADERS,
     'Content-Type': typeof body === 'string' ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'Content-Length': Buffer.byteLength(payload),
     ...extra,
   });
   res.end(payload);
+}
+
+/** Resposta sem corpo (204) */
+function sendEmpty(res, status, extra = {}) {
+  res.writeHead(status, { 'Cache-Control': 'no-store', ...extra });
+  res.end();
 }
 
 /** Lê o corpo até BODY_MAX; passou disso = null (o chamador responde 413) */
@@ -145,13 +158,28 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
       return send(res, 404, { error: 'nao-achado' });
     }
     if (!stat.isFile()) return send(res, 404, { error: 'nao-achado' });
-    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': type, 'Content-Length': stat.size, 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': stat.size, 'Cache-Control': 'no-cache' });
     if (req.method === 'HEAD') return res.end();
     fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
   }
 
   async function api(req, res, pathname) {
     const route = pathname.replace(/\/+$/, '');
+    // CORS (depois do Host, antes do dono): `Origin` fora da tailnet = 403; origem boa recebe os cabeçalhos em toda resposta,
+    // até nos erros (o painel precisa ler o 403 "dono" e o 401 para dizer o que houve). Sem `Origin` (mesma origem, curl) não tem CORS
+    res.setHeader('Vary', 'Origin');
+    const origin = req.headers.origin;
+    let allowed = null;
+    if (origin !== undefined) {
+      allowed = allowedOrigin(origin, { dnsName: info().dnsName, port });
+      if (!allowed) return send(res, 403, { error: 'origem' });
+      res.setHeader('Access-Control-Allow-Origin', allowed);
+    }
+    if (req.method === 'OPTIONS') {
+      // preflight: sem dado e sem Bearer; qualquer rota /api responde igual (não revela quais existem)
+      if (!allowed) return send(res, 403, { error: 'origem' });
+      return sendEmpty(res, 204, preflightHeaders(allowed));
+    }
     // Dono: sem ele identificado a API fica fechada; pedido local direto não traz o cabeçalho e é recusado
     const { owner } = info();
     const login = String(req.headers['tailscale-user-login'] || '').toLowerCase();
@@ -190,6 +218,14 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
       if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
       return send(res, 200, readPhoneState(paths, { now, pcName }));
     }
+    if (route === '/api/device') {
+      // "Remover do painel": o aparelho do Bearer se revoga sozinho (depois disso o token dá 401) e leva a inscrição de push
+      if (req.method !== 'DELETE') return send(res, 405, { error: 'metodo' }, { Allow: 'DELETE' });
+      auth.forget(device.id);
+      if (push) push.store.remove(device.id);
+      log('aparelho removido pelo próprio celular');
+      return sendEmpty(res, 204);
+    }
     if (route === '/api/claude/answer') {
       if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
       const parsed = await readJson(req);
@@ -226,6 +262,7 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
   const server = http.createServer((req, res) => {
     const host = req.headers.host;
     noteHost(host);
+    for (const [name, value] of Object.entries(securityHeaders(info().dnsName))) res.setHeader(name, value);
     const pathname = String(req.url || '/').split('?')[0].split('#')[0];
     if (!hostAllowed(host, port)) return send(res, 403, { error: 'host' });
     if (pathname === '/api' || pathname.startsWith('/api/')) {

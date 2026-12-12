@@ -239,3 +239,128 @@ export const PUSH_TEXT: Record<PushStatus, string> = {
   off: 'Receba um aviso quando o Claude ficar esperando você por mais de 20 segundos.',
   on: 'Avisos ligados: o celular avisa quando o Claude espera você por mais de 20 segundos.',
 }
+
+// ---------- painel de notes (parte 3) ----------
+
+/** Endereço de um note: `<máquina>.<tailnet>.ts.net` (443 ou 8443) ou, só para teste no PC, `127.0.0.1:<porta>`. Só isso recebe token */
+const TS_HOST_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.[a-z0-9]([a-z0-9-]*[a-z0-9])?\.ts\.net(:8443)?$/
+const LOCAL_HOST_RE = /^127\.0\.0\.1:(\d{1,5})$/
+
+export function isNoteHost(host: unknown): host is string {
+  if (typeof host !== 'string') return false
+  if (TS_HOST_RE.test(host)) return true
+  const local = LOCAL_HOST_RE.exec(host)
+  return !!local && Number(local[1]) >= 1 && Number(local[1]) <= 65535
+}
+
+/** Sufixo da tailnet de um endereço (`avell.tail1234.ts.net:8443` -> `tail1234.ts.net`); local de teste -> '127.0.0.1'; outra coisa -> null */
+export function hostTailnet(host: string): string | null {
+  if (LOCAL_HOST_RE.test(host)) return '127.0.0.1'
+  if (!TS_HOST_RE.test(host)) return null
+  return host.replace(/:8443$/, '').split('.').slice(1).join('.')
+}
+
+/** Primeiro rótulo do endereço, como nome padrão do note ("avell.tail1234.ts.net" -> "avell") */
+export const hostLabel = (host: string): string => (LOCAL_HOST_RE.test(host) ? 'PC local' : host.split('.')[0])
+
+/** Endereço de um pedido da ponte do note (só `/api/...`); host fora do formato ou caminho esquisito = null. O token nunca vai a outro host */
+export function noteUrl(host: string, path: string): string | null {
+  if (!isNoteHost(host) || !/^\/api\/[A-Za-z0-9/_-]*$/.test(path)) return null
+  return `${LOCAL_HOST_RE.test(host) ? 'http' : 'https'}://${host}${path}`
+}
+
+export type PairLinkError = 'formato' | 'rede'
+export type PairLinkResult = { ok: true; host: string; code: string } | { ok: false; error: PairLinkError } | { ok: false; error: 'repetido'; host: string; code: string }
+
+/**
+ * Link do QR do notch (`https://<máquina>.<tailnet>.ts.net[:8443]/#parear=<código>`) -> { host, code }.
+ * `formato`: não é um link do notch · `rede`: é de outra tailnet (o painel só conversa com a mesma) · `repetido`: o note já está no painel
+ * (devolve host e código para "Conectar de novo"). O código só é lido no formato da ponte; nada é aceito fora disso.
+ */
+export function parsePairLink(text: string, panelHost: string, knownHosts: readonly string[] = []): PairLinkResult {
+  const raw = String(text ?? '').trim()
+  if (raw.length === 0 || raw.length > 300) return { ok: false, error: 'formato' }
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return { ok: false, error: 'formato' }
+  }
+  const code = parsePairHash(url.hash)
+  if (!code || url.username || url.password || url.pathname !== '/' || url.search) return { ok: false, error: 'formato' }
+  const host = url.host
+  if (!isNoteHost(host)) return { ok: false, error: 'formato' }
+  if (url.protocol !== (LOCAL_HOST_RE.test(host) ? 'http:' : 'https:')) return { ok: false, error: 'formato' }
+  const tailnet = hostTailnet(host)
+  if (!tailnet || tailnet !== hostTailnet(panelHost)) return { ok: false, error: 'rede' }
+  if (knownHosts.includes(host)) return { ok: false, error: 'repetido', host, code }
+  return { ok: true, host, code }
+}
+
+/**
+ * Para onde o endereço da página manda: `#nota=<id>` · `#nota=<id>&pedido` · `#nota=<id>&pedido=<pid>` · `#pedido` · `#pedido=<pid>`.
+ * `note: null` = o note do painel (o do endereço aberto). Outra coisa = null
+ */
+export function parseNoteHash(hash: string): { note: string | null; request: string | null } | null {
+  const own = parseRequestHash(hash)
+  if (own) return { note: null, request: own.id }
+  const match = /^#nota=([a-z0-9]{6,16})(?:&pedido(?:=([\w-]{1,64}))?)?$/.exec(hash)
+  if (!match) return null
+  return { note: match[1], request: hash.includes('&pedido') ? (match[2] ?? '') : null }
+}
+
+/** Id do note a partir do escopo do service worker (`https://x/n/<id>/`); a raiz (o note do painel) e o resto = null */
+export function scopeToNoteId(scope: string): string | null {
+  try {
+    const match = /\/n\/([a-z0-9]{6,16})\/$/.exec(new URL(scope).pathname)
+    return match ? match[1] : null
+  } catch {
+    return null
+  }
+}
+
+/** Como o card de um note aparece: ok · network (sem resposta) · revoked (token revogado) · owner (outra conta do Tailscale) · offline (sem Tailscale, PC da empresa) · error (a ponte respondeu com erro) */
+export type CardState = 'ok' | 'network' | 'revoked' | 'owner' | 'offline' | 'error'
+
+export const CARD_TEXT: Record<CardState, string> = {
+  ok: '',
+  network: 'Fora de alcance (desligado ou sem Tailscale)',
+  revoked: 'Este aparelho foi desconectado. Conecte de novo pelo QR',
+  owner: 'Conta do Tailscale diferente',
+  offline: 'Sem Tailscale (PC da empresa)',
+  error: 'O notch respondeu com erro',
+}
+
+/** Erro da consulta de estado -> estado do card */
+export function cardStateFromError(error: ApiErrorKind): CardState {
+  if (error === 'network') return 'network'
+  if (error === 'revoked') return 'revoked'
+  if (error === 'owner') return 'owner'
+  return 'error'
+}
+
+/** Resumo das sessões do Claude no card: "1 esperando você · 2 trabalhando · 1 pronto" */
+export function claudeSummary(sessions: readonly PhoneSession[]): string {
+  if (sessions.length === 0) return 'Nenhuma sessão do Claude aberta'
+  const count = (state: SessionState) => sessions.filter((s) => s.state === state).length
+  const parts: string[] = []
+  if (count('waiting')) parts.push(`${count('waiting')} esperando você`)
+  if (count('working')) parts.push(`${count('working')} trabalhando`)
+  if (count('done')) parts.push(`${count('done')} pronto${count('done') > 1 ? 's' : ''}`)
+  return parts.join(' · ')
+}
+
+/** "conectado em 11/12/2026" a partir do ISO guardado (vazio ou ruim = '') */
+export function dateText(iso: string): string {
+  const t = Date.parse(iso)
+  if (!Number.isFinite(t)) return ''
+  const d = new Date(t)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`
+}
+
+export const LINK_ERROR_TEXT: Record<PairLinkError | 'repetido', string> = {
+  formato: 'Esse link não é de um QR do notch. Ele termina com #parear= e um código (Ajustes › Celular no PC).',
+  rede: 'Esse note é de outra tailnet. O painel só conversa com notes da mesma tailnet deste celular.',
+  repetido: 'Este note já está no painel. Conectar de novo troca o acesso.',
+}

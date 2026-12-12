@@ -263,3 +263,293 @@ test('PWA: service worker mostra só projeto e contagem, nunca ferramenta ou alv
   assert.deepEqual(messages, [{ t: 'pedido' }, 'focus'])
   assert.equal(closed.length, 2)
 })
+
+// ---------- Celular (parte 3): painel com todos os notes ----------
+
+const store = await import('../../src/phone/panel-store.ts')
+const api = await import('../../src/phone/phone-api.ts')
+
+const TOKEN_A = 'A'.repeat(43)
+const TOKEN_B = 'B'.repeat(43)
+const CODE = 'Xk3pQ9vLz2mN8rTdA5bYcw'
+const PANEL = 'avell.tail1234.ts.net'
+
+/** localStorage de mentira */
+const fakeStorage = (initial = {}) => {
+  const data = new Map(Object.entries(initial))
+  return { data, getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => void data.set(k, String(v)), removeItem: (k) => void data.delete(k) }
+}
+const ids = (...list) => { let i = 0; return () => Uint8Array.from(list[i++ % list.length]) }
+const tailnetNote = (o = {}) => ({ id: 'aaaa1111', kind: 'tailnet', host: PANEL, label: 'Avell', pcName: 'AVELL', token: TOKEN_A, deviceId: '0123456789abcdef', deviceName: 'Xiaomi', addedAt: '2026-12-11T12:00:00.000Z', ...o })
+
+test('painel: endereço de note só <máquina>.<tailnet>.ts.net (443 ou 8443) ou 127.0.0.1:<porta>; sufixo da tailnet', () => {
+  for (const ok of ['avell.tail1234.ts.net', 'thinkpad.tail1234.ts.net:8443', '127.0.0.1:47630', '127.0.0.1:1']) assert.equal(logic.isNoteHost(ok), true, ok)
+  for (const bad of ['', 'evil.com', 'avell.tail1234.ts.net:444', 'avell.tail1234.ts.net:443', 'tail1234.ts.net', 'x.avell.tail1234.ts.net', 'avell.tail1234.ts.net.mal.com', 'AVELL.tail1234.ts.net', 'avell.tail1234.ts.net/x', '127.0.0.1', '127.0.0.1:0', '127.0.0.1:99999', 'localhost:47630', 'user@avell.tail1234.ts.net', null, 5]) assert.equal(logic.isNoteHost(bad), false, String(bad))
+  assert.equal(logic.hostTailnet('avell.tail1234.ts.net:8443'), 'tail1234.ts.net')
+  assert.equal(logic.hostTailnet('127.0.0.1:47631'), '127.0.0.1')
+  assert.equal(logic.hostTailnet('evil.com'), null)
+  assert.equal(logic.hostLabel('avell.tail1234.ts.net'), 'avell')
+})
+
+test('painel: noteUrl só monta /api/... de host de note (o token nunca vai para outro endereço)', () => {
+  assert.equal(logic.noteUrl('avell.tail1234.ts.net', '/api/state'), 'https://avell.tail1234.ts.net/api/state')
+  assert.equal(logic.noteUrl('thinkpad.tail1234.ts.net:8443', '/api/push/subscribe'), 'https://thinkpad.tail1234.ts.net:8443/api/push/subscribe')
+  assert.equal(logic.noteUrl('127.0.0.1:47630', '/api/state'), 'http://127.0.0.1:47630/api/state')
+  for (const path of ['/', '/index.html', 'api/state', '/api/../x', '/api/state?x=1', '//evil.com/api/state', 'https://evil.com/api/state', '/api/state#x', '/api/a b']) assert.equal(logic.noteUrl('avell.tail1234.ts.net', path), null, path)
+  for (const host of ['evil.com', 'avell.tail1234.ts.net@evil.com', 'avell.tail1234.ts.net/evil', '']) assert.equal(logic.noteUrl(host, '/api/state'), null, host)
+})
+
+test('painel: parsePairLink aceita só o link do QR da mesma tailnet; formato, rede e repetido em palavras', () => {
+  const link = (host, hash = `#parear=${CODE}`, proto = 'https') => `${proto}://${host}/${hash}`
+  assert.deepEqual(logic.parsePairLink(link('thinkpad.tail1234.ts.net'), PANEL), { ok: true, host: 'thinkpad.tail1234.ts.net', code: CODE })
+  assert.deepEqual(logic.parsePairLink(`  ${link('thinkpad.tail1234.ts.net:8443')}\n`, PANEL), { ok: true, host: 'thinkpad.tail1234.ts.net:8443', code: CODE }, 'espaços em volta e a porta 8443')
+  assert.deepEqual(logic.parsePairLink('HTTPS://ThinkPad.Tail1234.TS.net/#parear=' + CODE, PANEL), { ok: true, host: 'thinkpad.tail1234.ts.net', code: CODE }, 'caixa do host')
+  assert.deepEqual(logic.parsePairLink(link('127.0.0.1:47631', undefined, 'http'), '127.0.0.1:47630'), { ok: true, host: '127.0.0.1:47631', code: CODE }, 'teste local: painel e note em 127.0.0.1')
+  for (const bad of ['', '   ', 'texto qualquer', 'javascript:alert(1)', link('thinkpad.tail1234.ts.net', ''), link('thinkpad.tail1234.ts.net', '#parear=curto'), link('thinkpad.tail1234.ts.net', `#parear=${CODE}&x=1`), link('thinkpad.tail1234.ts.net', `#pedido=${CODE}`), 'https://thinkpad.tail1234.ts.net/x#parear=' + CODE, 'https://thinkpad.tail1234.ts.net/?a=1#parear=' + CODE, 'https://user:senha@thinkpad.tail1234.ts.net/#parear=' + CODE, link('thinkpad.tail1234.ts.net', undefined, 'http'), link('thinkpad.tail1234.ts.net:444'), link('evil.com'), link('thinkpad.tail1234.ts.net.mal.com'), 'https://thinkpad.tail1234.ts.net/#parear=' + CODE + 'x'.repeat(400)]) {
+    const r = logic.parsePairLink(bad, PANEL)
+    assert.equal(r.ok, false, bad)
+    assert.equal(r.error, 'formato', bad)
+  }
+  // outra tailnet, ou endereço local com o painel num ts.net (e o contrário)
+  assert.deepEqual(logic.parsePairLink(link('thinkpad.taily.ts.net'), PANEL), { ok: false, error: 'rede' })
+  assert.deepEqual(logic.parsePairLink(link('127.0.0.1:47631', undefined, 'http'), PANEL), { ok: false, error: 'rede' })
+  assert.deepEqual(logic.parsePairLink(link('thinkpad.tail1234.ts.net'), '127.0.0.1:47630'), { ok: false, error: 'rede' })
+  // note que já está no painel: devolve host e código para "Conectar de novo"
+  assert.deepEqual(logic.parsePairLink(link('thinkpad.tail1234.ts.net'), PANEL, ['thinkpad.tail1234.ts.net']), { ok: false, error: 'repetido', host: 'thinkpad.tail1234.ts.net', code: CODE })
+  for (const kind of ['formato', 'rede', 'repetido']) assert.ok(logic.LINK_ERROR_TEXT[kind].length > 20)
+})
+
+test('painel: hash do endereço (#nota=, #pedido) e id do note pelo escopo do service worker', () => {
+  assert.deepEqual(logic.parseNoteHash('#pedido'), { note: null, request: '' })
+  assert.deepEqual(logic.parseNoteHash('#pedido=sess-1-abc'), { note: null, request: 'sess-1-abc' })
+  assert.deepEqual(logic.parseNoteHash('#nota=abcd1234'), { note: 'abcd1234', request: null })
+  assert.deepEqual(logic.parseNoteHash('#nota=abcd1234&pedido'), { note: 'abcd1234', request: '' })
+  assert.deepEqual(logic.parseNoteHash('#nota=abcd1234&pedido=sess-1-abc'), { note: 'abcd1234', request: 'sess-1-abc' })
+  for (const h of ['', '#', '#nota=', '#nota=ABCD1234', '#nota=ab', '#nota=abcd1234&x=1', '#nota=abcd1234&pedido=../x', '#nota=abcd1234&pedidos', '#parear=' + CODE, '#nota=' + 'a'.repeat(17)]) assert.equal(logic.parseNoteHash(h), null, h)
+  assert.equal(logic.scopeToNoteId('https://avell.tail1234.ts.net/n/abcd1234/'), 'abcd1234')
+  for (const s of ['https://avell.tail1234.ts.net/', 'https://avell.tail1234.ts.net/n/abcd1234', 'https://avell.tail1234.ts.net/n/ABCD1234/', 'https://avell.tail1234.ts.net/n/ab/', 'lixo', '']) assert.equal(logic.scopeToNoteId(s), null, s)
+})
+
+test('painel: estados do card em palavras, resumo do Claude e data', () => {
+  assert.equal(logic.cardStateFromError('network'), 'network')
+  assert.equal(logic.cardStateFromError('revoked'), 'revoked')
+  assert.equal(logic.cardStateFromError('owner'), 'owner')
+  assert.equal(logic.cardStateFromError('server'), 'error')
+  assert.equal(logic.CARD_TEXT.network, 'Fora de alcance (desligado ou sem Tailscale)')
+  assert.equal(logic.CARD_TEXT.owner, 'Conta do Tailscale diferente')
+  assert.equal(logic.CARD_TEXT.offline, 'Sem Tailscale (PC da empresa)')
+  assert.match(logic.CARD_TEXT.revoked, /Conecte de novo/)
+  const s = (state) => ({ project: 'p', title: '', state })
+  assert.equal(logic.claudeSummary([]), 'Nenhuma sessão do Claude aberta')
+  assert.equal(logic.claudeSummary([s('working'), s('working'), s('waiting'), s('done')]), '1 esperando você · 2 trabalhando · 1 pronto')
+  assert.equal(logic.claudeSummary([s('done'), s('done')]), '2 prontos')
+  assert.equal(logic.dateText('2026-12-11T15:00:00.000Z').length, 10)
+  assert.equal(logic.dateText('lixo'), '')
+  assert.equal(logic.dateText(''), '')
+})
+
+test('painel: lista guardada no aparelho — JSON quebrado vira vazio, formato ruim é descartado, sem id nem endereço repetido, até 8', () => {
+  assert.deepEqual(store.parsePanel(null), [])
+  assert.deepEqual(store.parsePanel('{nao'), [])
+  assert.deepEqual(store.parsePanel('[]'), [])
+  assert.deepEqual(store.parsePanel(JSON.stringify({ v: 2, notes: [tailnetNote()] })), [], 'versão desconhecida')
+  assert.deepEqual(store.parsePanel(JSON.stringify({ v: 1, notes: 'x' })), [])
+  const raw = JSON.stringify({
+    v: 1,
+    notes: [
+      tailnetNote(),
+      tailnetNote({ id: 'bbbb2222' }), // endereço repetido
+      tailnetNote({ id: 'aaaa1111', host: 'thinkpad.tail1234.ts.net' }), // id repetido
+      tailnetNote({ id: 'cccc3333', host: 'evil.com' }),
+      tailnetNote({ id: 'dddd4444', host: 'b.tail1234.ts.net', token: 'curto' }),
+      tailnetNote({ id: 'ee', host: 'c.tail1234.ts.net' }), // id curto
+      { id: 'ffff6666', kind: 'estranho' },
+      null,
+      'texto',
+      { id: 'gggg7777', kind: 'offline', label: '  Think<Pad>\n ', addedAt: '2026-12-11T12:00:00.000Z', token: 'NAO-GUARDA' },
+      tailnetNote({ id: 'hhhh8888', host: 'd.tail1234.ts.net', deviceId: '../x', label: '', pcName: 'P'.repeat(200) }),
+    ],
+  })
+  const notes = store.parsePanel(raw)
+  assert.deepEqual(notes.map((n) => n.id), ['aaaa1111', 'gggg7777', 'hhhh8888'])
+  assert.equal(notes[1].kind, 'offline')
+  assert.equal(notes[1].label, 'Think Pad')
+  assert.ok(!('token' in notes[1]), 'note sem Tailscale não guarda token')
+  assert.equal(notes[2].deviceId, '', 'id de aparelho fora do formato vira vazio')
+  assert.equal(notes[2].label, 'd', 'sem nome: o primeiro rótulo do endereço')
+  assert.equal(notes[2].pcName.length, 60)
+  const many = Array.from({ length: 12 }, (_, i) => tailnetNote({ id: `nnnn000${(i + 1).toString(16)}`.slice(0, 8), host: `m${i}.tail1234.ts.net` }))
+  assert.equal(store.parsePanel(JSON.stringify({ v: 1, notes: many })).length, 8)
+})
+
+test('painel: migração do token da parte 1 vira o note do endereço aberto e as chaves antigas somem', () => {
+  const s = fakeStorage({ [store.LEGACY_TOKEN_KEY]: TOKEN_A, [store.LEGACY_PC_KEY]: 'AVELL' })
+  const notes = store.loadPanel(s, PANEL, { now: () => Date.parse('2026-12-11T12:00:00Z'), random: ids([0xde, 0xad, 0xbe, 0xef]) })
+  assert.equal(notes.length, 1)
+  assert.deepEqual({ ...notes[0] }, { id: 'deadbeef', kind: 'tailnet', host: PANEL, label: 'AVELL', pcName: 'AVELL', token: TOKEN_A, deviceId: '', deviceName: '', addedAt: '2026-12-11T12:00:00.000Z' })
+  assert.equal(s.data.has(store.LEGACY_TOKEN_KEY), false)
+  assert.equal(s.data.has(store.LEGACY_PC_KEY), false)
+  assert.equal(JSON.parse(s.data.get(store.PANEL_KEY)).notes[0].token, TOKEN_A)
+  // segunda abertura: nada muda
+  assert.deepEqual(store.loadPanel(s, PANEL).map((n) => n.id), ['deadbeef'])
+  // token velho em formato ruim ou endereço que não é de note: some sem virar note
+  const bad = fakeStorage({ [store.LEGACY_TOKEN_KEY]: 'curto' })
+  assert.deepEqual(store.loadPanel(bad, PANEL), [])
+  assert.equal(bad.data.has(store.LEGACY_TOKEN_KEY), false)
+  const wrongHost = fakeStorage({ [store.LEGACY_TOKEN_KEY]: TOKEN_A })
+  assert.deepEqual(store.loadPanel(wrongHost, 'evil.com'), [])
+  // já existe note desse endereço: não duplica
+  const dup = fakeStorage({ [store.PANEL_KEY]: JSON.stringify({ v: 1, notes: [tailnetNote({ token: TOKEN_B })] }), [store.LEGACY_TOKEN_KEY]: TOKEN_A })
+  assert.deepEqual(store.loadPanel(dup, PANEL).map((n) => n.token), [TOKEN_B])
+  // sem armazenamento que grave: as chaves velhas ficam (a migração repete na próxima)
+  const broken = { ...fakeStorage({ [store.LEGACY_TOKEN_KEY]: TOKEN_A }), setItem() { throw new Error('cheio') } }
+  assert.equal(store.loadPanel(broken, PANEL).length, 1)
+  assert.equal(broken.getItem(store.LEGACY_TOKEN_KEY), TOKEN_A)
+})
+
+test('painel: adicionar (mesmo endereço troca o acesso), sem Tailscale, limite de 8, remover e renomear', () => {
+  const deps = (...n) => ({ now: () => Date.parse('2026-12-11T12:00:00Z'), random: ids(...n) })
+  let r = store.addTailnetNote([], { host: PANEL, token: TOKEN_A, pcName: 'AVELL', deviceId: '0123456789abcdef', deviceName: ' Xiaomi\n2201 ' }, deps([1, 2, 3, 4]))
+  assert.ok(r.ok)
+  assert.equal(r.id, '01020304')
+  assert.equal(r.notes[0].deviceName, 'Xiaomi 2201')
+  assert.equal(r.notes[0].label, 'AVELL')
+  const renamed = store.renameNote(r.notes, r.id, '  Casa  ')
+  assert.equal(renamed[0].label, 'Casa')
+  assert.equal(store.renameNote(renamed, r.id, '   ')[0].label, PANEL.split('.')[0], 'nome vazio volta ao padrão')
+  assert.equal(store.renameNote(renamed, 'inexistente', 'x')[0].label, 'Casa')
+  // conectar de novo: mesmo endereço, mesmo id e nome, token novo
+  const again = store.addTailnetNote(renamed, { host: PANEL, token: TOKEN_B, pcName: '', deviceId: '', deviceName: 'Outro' }, deps([9, 9, 9, 9]))
+  assert.ok(again.ok && again.id === r.id && again.notes.length === 1)
+  assert.equal(again.notes[0].token, TOKEN_B)
+  assert.equal(again.notes[0].label, 'Casa')
+  assert.equal(again.notes[0].pcName, 'AVELL')
+  // sem Tailscale
+  const off = store.addOfflineNote(again.notes, 'ThinkPad', deps([5, 6, 7, 8]))
+  assert.ok(off.ok)
+  assert.deepEqual({ ...off.notes[1] }, { id: '05060708', kind: 'offline', label: 'ThinkPad', addedAt: '2026-12-11T12:00:00.000Z' })
+  assert.equal(store.addOfflineNote(off.notes, '  ', deps([1, 1, 1, 1]))?.notes?.[2]?.label, 'PC sem Tailscale')
+  // id repetido: sorteia de novo
+  const dupId = store.addOfflineNote(off.notes, 'Outro', { random: ids([5, 6, 7, 8], [10, 11, 12, 13]) })
+  assert.equal(dupId.id, '0a0b0c0d')
+  // limite de 8
+  let list = []
+  for (let i = 0; i < 8; i++) list = store.addTailnetNote(list, { host: `m${i}.tail1234.ts.net`, token: TOKEN_A, pcName: '', deviceId: '', deviceName: '' }, { random: ids([i + 1, 0, 0, 0]) }).notes
+  assert.equal(list.length, store.MAX_NOTES)
+  assert.deepEqual(store.addTailnetNote(list, { host: 'novo.tail1234.ts.net', token: TOKEN_A, pcName: '', deviceId: '', deviceName: '' }), { ok: false, error: 'limite' })
+  assert.deepEqual(store.addOfflineNote(list, 'x'), { ok: false, error: 'limite' })
+  assert.equal(store.addTailnetNote(list, { host: 'm3.tail1234.ts.net', token: TOKEN_B, pcName: '', deviceId: '', deviceName: '' }).ok, true, 'trocar o acesso de um existente vale mesmo cheio')
+  assert.equal(store.removeNote(list, list[0].id).length, 7)
+  assert.equal(store.panelNote(list, 'm2.tail1234.ts.net').host, 'm2.tail1234.ts.net')
+  assert.equal(store.panelNote(list, 'outro.tail1234.ts.net'), undefined)
+  // ida e volta pelo armazenamento
+  const s = fakeStorage()
+  assert.equal(store.savePanel(s, list), true)
+  assert.deepEqual(store.loadPanel(s, PANEL).map((n) => n.id), list.map((n) => n.id))
+  assert.match(store.MAX_NOTES_TEXT, /8 notes/)
+})
+
+test('painel: o token de um note só vai para o endereço dele (cliente HTTP com fetch falso)', async () => {
+  const calls = []
+  const realFetch = globalThis.fetch
+  const realWindow = globalThis.window
+  globalThis.window = { setTimeout: globalThis.setTimeout.bind(globalThis), clearTimeout: globalThis.clearTimeout.bind(globalThis) }
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init })
+    const ok = (status, body) => ({ status, json: async () => body })
+    if (String(url).endsWith('/api/state')) return ok(200, { pc: { name: 'B' }, notch: { alive: true }, gameMode: false, claude: { sessions: [], requests: [] } })
+    if (String(url).endsWith('/api/pair')) return ok(200, { token: TOKEN_B, deviceId: '0123456789abcdef', pcName: 'B' })
+    if (String(url).endsWith('/api/device')) return ok(204, null)
+    return ok(401, null)
+  }
+  try {
+    const a = { host: PANEL, token: TOKEN_A }
+    const b = { host: 'thinkpad.tail1234.ts.net', token: TOKEN_B }
+    assert.equal((await api.fetchState(b)).ok, true)
+    assert.equal((await api.fetchState(a)).ok, true)
+    assert.equal(calls[0].url, 'https://thinkpad.tail1234.ts.net/api/state')
+    assert.equal(calls[0].init.headers.Authorization, `Bearer ${TOKEN_B}`)
+    assert.equal(calls[1].url, `https://${PANEL}/api/state`)
+    assert.equal(calls[1].init.headers.Authorization, `Bearer ${TOKEN_A}`)
+    for (const c of calls) {
+      assert.equal(c.init.credentials, 'omit')
+      assert.equal(c.init.redirect, 'error')
+      assert.equal(c.init.referrerPolicy, 'no-referrer')
+      assert.equal(c.init.cache, 'no-store')
+      assert.ok(c.init.signal, 'tem tempo limite')
+      assert.ok(!JSON.stringify(c.init.headers).includes(c.url.includes('thinkpad') ? TOKEN_A : TOKEN_B), 'nunca o token do outro note')
+    }
+    // pareamento sem token, no endereço do QR
+    const paired = await api.pair('thinkpad.tail1234.ts.net', CODE, 'Xiaomi')
+    assert.deepEqual(paired, { ok: true, data: { token: TOKEN_B, pcName: 'B', deviceId: '0123456789abcdef' } })
+    assert.equal(calls.at(-1).init.headers.Authorization, undefined)
+    // remover do painel: 204 e 401 valem como removido
+    assert.equal((await api.removeDevice(b)).ok, true)
+    assert.equal(calls.at(-1).init.method, 'DELETE')
+    // endereço que não é de note: nenhuma chamada, nenhum token enviado
+    const before = calls.length
+    assert.deepEqual(await api.fetchState({ host: 'evil.com', token: TOKEN_A }), { ok: false, error: 'network' })
+    assert.deepEqual(await api.pair('evil.com', CODE, 'x'), { ok: false, error: 'network' })
+    assert.equal(calls.length, before)
+    // sem resposta (rede): "network"; remover sem resposta não conta como removido
+    globalThis.fetch = async () => {
+      throw new TypeError('Failed to fetch')
+    }
+    assert.deepEqual(await api.fetchState(b), { ok: false, error: 'network' })
+    assert.deepEqual(await api.removeDevice(b), { ok: false, error: 'network' })
+  } finally {
+    globalThis.fetch = realFetch
+    globalThis.window = realWindow
+  }
+})
+
+/** Service worker do arquivo de verdade com um escopo dado (raiz = note do painel; ./n/<id>/ = outro note) */
+async function loadSw(scope) {
+  const { readFileSync } = await import('node:fs')
+  const { fileURLToPath } = await import('node:url')
+  const source = readFileSync(fileURLToPath(new URL('../../phone-public/sw.js', import.meta.url)), 'utf8')
+  const shown = []
+  const handlers = {}
+  const self = { opened: null, addEventListener: (type, fn) => (handlers[type] = fn), skipWaiting() {}, clients: { claim() {}, matchAll: async () => [], openWindow: async (url) => (self.opened = url) }, registration: { scope, showNotification: async (title, options) => shown.push({ title, ...options }) } }
+  new Function('self', source)(self)
+  const run = async (name, event) => {
+    let waited
+    handlers[name]({ waitUntil: (p) => (waited = p), ...event })
+    await waited
+  }
+  return { self, shown, run }
+}
+
+test('painel: service worker de outro note usa o escopo ./n/<id>/ — aviso separado por note e toque que abre o note certo', async () => {
+  const note = await loadSw('https://avell.tail1234.ts.net/n/abcd1234/')
+  await note.run('push', { data: { json: () => ({ t: 'claude', n: 2, p: 'meu-proj' }) } })
+  assert.equal(note.shown.at(-1).tag, 'claude-abcd1234', 'um aviso por note: não troca o do note do painel')
+  assert.equal(note.shown.at(-1).body, '2 pedidos esperando você')
+  assert.equal(note.shown.at(-1).title, 'Claude precisa de você')
+  // toque sem janela aberta: abre o painel (raiz) já no note certo
+  await note.run('notificationclick', { notification: { close() {} } })
+  assert.equal(note.self.opened, 'https://avell.tail1234.ts.net/#nota=abcd1234&pedido')
+  assert.deepEqual(logic.parseNoteHash(new URL(note.self.opened).hash), { note: 'abcd1234', request: '' })
+  // com a janela do painel aberta: foca e diz de qual note foi o toque
+  const messages = []
+  note.self.clients.matchAll = async () => [
+    { url: 'https://avell.tail1234.ts.net/', focus: async () => messages.push('focus'), postMessage: (m) => messages.push(m) },
+    { url: 'https://outro.site/', focus: async () => messages.push('errado'), postMessage: () => messages.push('errado') },
+  ]
+  await note.run('notificationclick', { notification: { close() {} } })
+  assert.deepEqual(messages, [{ t: 'pedido', note: 'abcd1234' }, 'focus'])
+  // o service worker do note do painel (raiz) segue como na parte 2
+  const root = await loadSw('https://avell.tail1234.ts.net/')
+  await root.run('push', { data: { json: () => ({ t: 'claude', n: 1, p: '' }) } })
+  assert.equal(root.shown.at(-1).tag, 'claude')
+  await root.run('notificationclick', { notification: { close() {} } })
+  assert.equal(root.self.opened, 'https://avell.tail1234.ts.net/#pedido')
+  // o escopo que o app registra e o que o service worker lê são o mesmo: scopeToNoteId concorda
+  assert.equal(logic.scopeToNoteId('https://avell.tail1234.ts.net/n/abcd1234/'), 'abcd1234')
+})
+
+test('Ajustes › Celular: PC sem Tailscale diz como aparece no painel e que não se instala na empresa', () => {
+  assert.match(phone.NO_TAILSCALE_HINT, /fora da rede/)
+  assert.match(phone.NO_TAILSCALE_HINT, /não instale o Tailscale/)
+  assert.ok(!/funnel/i.test(phone.NO_TAILSCALE_HINT))
+})

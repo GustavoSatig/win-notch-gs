@@ -1,73 +1,135 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { answerRequest, clearToken, fetchState, loadPcName, loadToken, pair, saveToken } from './phone-api'
-import { ERROR_TEXT, guessDeviceName, parsePairHash, parseRequestHash, SESSION_LABEL, type AnswerBody, type ApiErrorKind, type PhoneStateData } from './phone-logic'
+import { answerRequest, fetchState } from './phone-api'
+import { readPushStatus } from './panel-push'
+import { cleanLabel, type TailnetNote } from './panel-store'
+import { dateText, ERROR_TEXT, guessDeviceName, SESSION_LABEL, type AnswerBody, type ApiErrorKind, type PhoneStateData, type PushStatus } from './phone-logic'
 import { PushCard } from './push-card'
 import { RequestCard } from './requests'
+
+// Detalhe de um note: as telas das partes 1 e 2 (estado do PC, sessões, pedidos do Claude, avisos) mais a Conexão deste aparelho com ele
 
 const POLL_MS = 3000
 const CLOCK_MS = 5000
 
 const DOT = { working: 'bg-sky-400', waiting: 'bg-amber-400', done: 'bg-emerald-400' } as const
+const FIELD = 'h-11 w-full rounded-xl bg-black/40 px-3 text-base text-white outline-none ring-1 ring-white/15 focus:ring-emerald-400/60'
 
 function Card({ children }: { children: React.ReactNode }) {
   return <div className="rounded-2xl bg-white/[0.06] p-4">{children}</div>
 }
 
-// Tela de pareamento: o código vem do QR (#parear=…), é tirado do endereço na hora e trocado por um token
-function PairScreen({ code, onDone }: { code: string; onDone: () => void }) {
-  const [name, setName] = useState(() => guessDeviceName(navigator.userAgent))
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<ApiErrorKind | null>(null)
-  const connect = async () => {
-    setBusy(true)
-    setError(null)
-    const result = await pair(code, name.trim() || 'Celular')
-    setBusy(false)
-    if (result.ok) {
-      saveToken(result.data.token, result.data.pcName)
-      onDone()
-    } else setError(result.error)
-  }
+function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-4 p-5">
-      <h1 className="text-xl font-semibold">Conectar ao notch</h1>
-      <Card>
-        <label className="flex flex-col gap-2 text-sm text-white/70">
-          Nome deste aparelho
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={40}
-            className="h-11 rounded-xl bg-black/40 px-3 text-base text-white outline-none ring-1 ring-white/15 focus:ring-emerald-400/60"
-          />
-        </label>
-      </Card>
-      {error && <p role="alert" className="text-sm text-rose-300">{ERROR_TEXT[error]}</p>}
-      <button type="button" disabled={busy} onClick={connect} className="h-12 rounded-full bg-emerald-400 text-base font-semibold text-black transition active:scale-[0.98] disabled:opacity-50">
-        {busy ? 'Conectando…' : 'Conectar'}
-      </button>
+    <div className="flex items-baseline justify-between gap-3 text-sm">
+      <span className="shrink-0 text-white/60">{label}</span>
+      <span className="min-w-0 break-all text-right text-white/85">{value}</span>
     </div>
   )
 }
 
-function Dashboard({ token, focusId, onRevoked }: { token: string; focusId: string | null; onRevoked: () => void }) {
+/** Conexão: endereço, nome deste aparelho, conectado desde, aviso ligado/desligado, renomear e "Remover do painel" */
+function Connection({ note, onRename, onRemove, onReconnect, revoked }: { note: TailnetNote; onRename: (label: string) => void; onRemove: () => Promise<void>; onReconnect: () => void; revoked: boolean }) {
+  const [label, setLabel] = useState(note.label)
+  const [push, setPush] = useState<PushStatus | null>(null)
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const { id, host, token } = note
+  useEffect(() => {
+    let alive = true
+    void readPushStatus({ id, host, token }).then((status) => alive && setPush(status))
+    return () => {
+      alive = false
+    }
+  }, [id, host, token])
+  const remove = async () => {
+    setBusy(true)
+    await onRemove()
+    setBusy(false)
+  }
+  const pushText = push === 'on' ? 'ligado' : push === 'denied' ? 'bloqueado no navegador' : push === 'unsupported' ? 'sem suporte' : push === 'off' ? 'desligado' : '…'
+  return (
+    <Card>
+      <p className="mb-3 text-sm font-semibold text-white/80">Conexão</p>
+      <div className="flex flex-col gap-2">
+        <Row label="Endereço" value={host} />
+        <Row label="Este aparelho" value={note.deviceName || guessDeviceName(navigator.userAgent)} />
+        <Row label="Conectado desde" value={dateText(note.addedAt) || '—'} />
+        <Row label="Avisos" value={pushText} />
+      </div>
+      {revoked && (
+        <button type="button" onClick={onReconnect} className="mt-4 h-11 w-full rounded-full bg-emerald-400 text-sm font-semibold text-black transition active:scale-[0.98]">
+          Conectar de novo
+        </button>
+      )}
+      <label className="mt-4 flex flex-col gap-2 text-sm text-white/70">
+        Nome no painel
+        <div className="flex gap-2">
+          <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={40} className={FIELD} />
+          <button
+            type="button"
+            disabled={!cleanLabel(label, '') || cleanLabel(label, '') === note.label}
+            onClick={() => onRename(label)}
+            className="h-11 shrink-0 rounded-full bg-white/10 px-4 text-sm font-semibold ring-1 ring-white/20 transition active:scale-[0.98] disabled:opacity-40"
+          >
+            Salvar
+          </button>
+        </div>
+      </label>
+      {confirm ? (
+        <div className="mt-4 flex flex-col gap-2">
+          <p className="text-sm text-amber-200">Este celular deixa de ver este PC e a conexão dele é desfeita (quando o PC estiver ao alcance).</p>
+          <div className="flex gap-3">
+            <button type="button" disabled={busy} onClick={() => setConfirm(false)} className="h-11 flex-1 rounded-full bg-white/10 text-sm font-semibold text-white/85 ring-1 ring-white/15 disabled:opacity-40">
+              Cancelar
+            </button>
+            <button type="button" disabled={busy} onClick={() => void remove()} className="h-11 flex-1 rounded-full bg-rose-400/90 text-sm font-semibold text-black transition active:scale-[0.98] disabled:opacity-40">
+              {busy ? 'Removendo…' : 'Remover'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setConfirm(true)} className="mt-4 w-full text-center text-sm text-rose-200/80 underline decoration-white/25 underline-offset-4">
+          Remover do painel
+        </button>
+      )}
+    </Card>
+  )
+}
+
+export function NoteDetail({
+  note,
+  focusId,
+  onBack,
+  onRename,
+  onRemove,
+  onReconnect,
+}: {
+  note: TailnetNote
+  focusId: string | null
+  onBack: () => void
+  onRename: (label: string) => void
+  onRemove: () => Promise<void>
+  onReconnect: () => void
+}) {
   const [data, setData] = useState<PhoneStateData | null>(null)
   const [error, setError] = useState<ApiErrorKind | null>(null)
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set())
   const [now, setNow] = useState(() => Date.now())
   const alive = useRef(true)
+  const { id, host, token } = note
+  const revoked = error === 'revoked'
 
   const refresh = useCallback(async () => {
-    const result = await fetchState(token)
+    const result = await fetchState({ host, token })
     if (!alive.current) return
     if (result.ok) {
       setData(result.data)
       setError(null)
-    } else if (result.error === 'revoked') {
-      clearToken()
-      onRevoked()
-    } else setError(result.error)
-  }, [token, onRevoked])
+    } else {
+      if (result.error === 'revoked') setData(null)
+      setError(result.error)
+    }
+  }, [host, token])
 
   // Consulta a cada 3 s, só com a tela visível; ao voltar para a tela consulta na hora
   useEffect(() => {
@@ -106,26 +168,32 @@ function Dashboard({ token, focusId, onRevoked }: { token: string; focusId: stri
 
   // Responde o pedido; some da lista na hora quando a ponte aceita (a leitura seguinte confirma)
   const send = useCallback(
-    async (id: string, body: AnswerBody) => {
-      const result = await answerRequest(token, body)
+    async (requestId: string, body: AnswerBody) => {
+      const result = await answerRequest({ host, token }, body)
       if (result.ok) {
-        setHidden((current) => new Set(current).add(id))
+        setHidden((current) => new Set(current).add(requestId))
         void refresh()
-      } else if (result.error === 'revoked') {
-        clearToken()
-        onRevoked()
-      } else if (result.error === 'gone' || result.error === 'unavailable') void refresh()
+      } else if (result.error === 'revoked') setError('revoked')
+      else if (result.error === 'gone' || result.error === 'unavailable') void refresh()
       return result
     },
-    [token, refresh, onRevoked],
+    [host, token, refresh],
   )
 
-  const pcName = data?.pc.name || loadPcName() || 'PC'
   const requests = (data?.claude.requests ?? []).filter((r) => !hidden.has(r.id))
   return (
     <div className="mx-auto flex min-h-screen max-w-sm flex-col gap-3 p-5">
-      <h1 className="text-xl font-semibold">{pcName}</h1>
-      {error && <p role="alert" className="text-sm text-amber-300">{ERROR_TEXT[error]}</p>}
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={onBack} aria-label="Voltar ao painel" className="flex h-10 shrink-0 items-center rounded-full bg-white/10 px-4 text-sm font-semibold ring-1 ring-white/15 transition active:scale-[0.98]">
+          ‹ Painel
+        </button>
+        <h1 className="min-w-0 truncate text-xl font-semibold">{note.label}</h1>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-amber-300">
+          {ERROR_TEXT[error]}
+        </p>
+      )}
       {data && requests.length > 0 && (
         <section aria-label="Pedidos do Claude" className="flex flex-col gap-3">
           <p className="text-sm font-semibold text-amber-300">Claude precisa de você{requests.length > 1 ? ` (${requests.length})` : ''}</p>
@@ -157,7 +225,10 @@ function Dashboard({ token, focusId, onRevoked }: { token: string; focusId: stri
                     <span className={`mt-1.5 size-2.5 shrink-0 rounded-full ${DOT[s.state]}`} />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">{s.project || 'sessão'}</p>
-                      <p className="truncate text-xs text-white/50">{s.title ? `${s.title} · ` : ''}{SESSION_LABEL[s.state]}</p>
+                      <p className="truncate text-xs text-white/50">
+                        {s.title ? `${s.title} · ` : ''}
+                        {SESSION_LABEL[s.state]}
+                      </p>
                     </div>
                   </li>
                 ))}
@@ -167,51 +238,8 @@ function Dashboard({ token, focusId, onRevoked }: { token: string; focusId: stri
         </>
       )}
       {!data && !error && <p className="text-sm text-white/45">Carregando…</p>}
-      {data && <PushCard token={token} onRevoked={onRevoked} />}
-    </div>
-  )
-}
-
-export function PhoneApp() {
-  // O código sai do endereço no primeiro render (replaceState): não fica no histórico nem em Referer
-  const [{ pairCode, focusId }] = useState(() => {
-    const code = parsePairHash(window.location.hash)
-    const focus = parseRequestHash(window.location.hash)
-    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search)
-    return { pairCode: code, focusId: focus?.id || null }
-  })
-  const [token, setToken] = useState<string | null>(() => loadToken())
-  const [code, setCode] = useState<string | null>(pairCode)
-  const [revoked, setRevoked] = useState(false)
-
-  if (code) {
-    return (
-      <PairScreen
-        code={code}
-        onDone={() => {
-          setCode(null)
-          setRevoked(false)
-          setToken(loadToken())
-        }}
-      />
-    )
-  }
-  if (token) {
-    return (
-      <Dashboard
-        token={token}
-        focusId={focusId}
-        onRevoked={() => {
-          setToken(null)
-          setRevoked(true)
-        }}
-      />
-    )
-  }
-  return (
-    <div className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-3 p-5">
-      <h1 className="text-xl font-semibold">Notch</h1>
-      <p className="text-sm text-white/65">{revoked ? ERROR_TEXT.revoked : 'Para conectar, abra Ajustes › Celular no notch do PC e leia o QR com a câmera deste aparelho.'}</p>
+      {data && <PushCard key={id} note={{ id, host, token }} onRevoked={() => setError('revoked')} />}
+      <Connection key={`${id}-${token}`} note={note} onRename={onRename} onRemove={onRemove} onReconnect={onReconnect} revoked={revoked} />
     </div>
   )
 }

@@ -4,7 +4,7 @@ import { Switch } from './option-row'
 import { PhoneQr } from './phone-qr'
 import type { SettingsPageProps } from './settings-parts'
 import { usePhone } from '../hooks/use-phone'
-import { canPair, formatCountdown, pairingSecondsLeft, phoneStatusText, seenText, SERVE_COMMAND } from '../lib/phone'
+import { canPair, formatCountdown, NO_TAILSCALE_HINT, pairingSecondsLeft, phoneStatusText, seenText, SERVE_COMMAND } from '../lib/phone'
 
 const TONE = { ok: 'text-emerald-300', warn: 'text-amber-300', bad: 'text-rose-300', idle: 'text-white/45' } as const
 
@@ -20,6 +20,7 @@ export function SettingsPhone({ settings, onChange }: SettingsPageProps) {
   const left = pairing ? pairingSecondsLeft(pairing.expiresAt, now) : 0
   const ready = enabled && canPair(info)
   const needServe = enabled && !!state && state.tailscale === 'ok' && state.serve === 'missing'
+  const noTailscale = enabled && !!state && state.tailscale === 'missing'
 
   useEffect(() => {
     if (!pairing) return
@@ -93,7 +94,12 @@ export function SettingsPhone({ settings, onChange }: SettingsPageProps) {
       </section>
 
       <section className="card flex min-h-0 min-w-0 flex-col gap-2 py-2.5">
-        {needServe ? (
+        {noTailscale ? (
+          <div data-setting="phone.no-tailscale" className="flex flex-col gap-1.5 px-1.5">
+            <p className="text-[12px] font-semibold text-white/90">PC sem Tailscale</p>
+            <p className="text-[11px] leading-snug text-white/60">{NO_TAILSCALE_HINT}</p>
+          </div>
+        ) : needServe ? (
           <div className="flex flex-col gap-1.5 px-1.5">
             <p className="text-[12px] font-semibold text-amber-200">Publicar a ponte na tailnet</p>
             <p className="text-[11px] leading-snug text-white/60">Rode uma vez no PowerShell como administrador (só a tailnet vê; nunca Funnel):</p>

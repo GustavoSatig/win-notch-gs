@@ -328,3 +328,8 @@
 - **Configurações rápidas › Botões que faltam** (`Hub - notch #20`, `config-rapidas-faltando.md`): fileira Modo avião, Hotspot (clientes e "Mostrar senha") e Projetar (4 modos) na aba Note; saem do menu Windows. Capacidade `quickSettings`.
 - Testes: interface 437, celular 40, Linux 161, todas as suítes do host (capacidades 29), `host-lint`; preview `config-rapidas*` e `uso-contas-*` conferidos. Sem teste no notch real (avião, hotspot e projetar só no real).
   → desfazer: `git revert` do commit, `npm run build` e reabrir o notch
+
+## 12/12/2026 — Celular › Painel de todos os notes (parte 3 de 5)
+- (`Hub - notch #22`) A PWA vira painel com um card por note (estado, Modo Jogo, Claude), detalhe com "Conexão" (renomear, remover), adicionar por QR/link colado e "PC sem Tailscale". Ponte: CORS só da mesma tailnet (`cors.js`), preflight sem dado, `DELETE /api/device`, CSP com o sufixo; push por note (service worker por escopo). `testes/ponte-extra.js` para o teste real com 2 pontes.
+- Testes: interface 448, celular 53 (duas pontes reais com tailnet falsa); preview `celular-painel` conferido. Teste real só no Avell (Tailscale).
+  → desfazer: `git revert` do commit e `npm run build`

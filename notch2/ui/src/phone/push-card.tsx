@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useState } from 'react'
-import { disablePush, enablePush, readPushStatus, syncPush } from './phone-push'
+import { disablePush, enablePush, readPushStatus, syncPush, type PushNote } from './panel-push'
 import { ERROR_TEXT, PUSH_TEXT, type PushStatus } from './phone-logic'
 
-// Cartão "Avisos": liga e desliga o push neste aparelho (a permissão do navegador só sai de um toque)
-export function PushCard({ token, onRevoked }: { token: string; onRevoked: () => void }) {
+// Cartão "Avisos": liga e desliga o push deste note neste aparelho (a permissão do navegador só sai de um toque)
+export function PushCard({ note, onRevoked }: { note: PushNote; onRevoked: () => void }) {
   const [status, setStatus] = useState<PushStatus | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const reload = useCallback(() => void readPushStatus().then(setStatus), [])
+  const { id, host, token } = note
+  const reload = useCallback(() => void readPushStatus({ id, host, token }).then(setStatus), [id, host, token])
   useEffect(() => {
     reload()
-    void syncPush(token).then(reload)
-  }, [token, reload])
+    void syncPush({ id, host, token }).then(reload)
+  }, [id, host, token, reload])
 
   const turnOn = async () => {
     setBusy(true)
     setError('')
-    const result = await enablePush(token)
+    const result = await enablePush({ id, host, token })
     setBusy(false)
     if (!result.ok) {
       if (result.reason === 'revoked') return onRevoked()
@@ -27,7 +28,7 @@ export function PushCard({ token, onRevoked }: { token: string; onRevoked: () =>
   }
   const turnOff = async () => {
     setBusy(true)
-    await disablePush(token)
+    await disablePush({ id, host, token })
     setBusy(false)
     reload()
   }

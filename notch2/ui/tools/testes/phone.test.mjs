@@ -824,7 +824,7 @@ test('parsePc: estado bom, problema do PC, cota e o que não bate com o formato'
   for (const bad of [null, undefined, 5, 'x', [], {}, { pc: null, problem: null }, { pc: null, problem: 'texto-livre' }, { pc: 'x', problem: null }]) assert.equal(control.parsePc(bad), null, JSON.stringify(bad))
   // campos fora da faixa viram null, nada de campo desconhecido
   const odd = control.parsePc({ pc: { cpu: 101, ram: -1, battery: { pct: 200 }, volume: 35.4, muted: 'sim', micMuted: null, powerMode: 'turbo', avell: { mode: 'Hack', busy: 'sim' }, gameBusy: 1, segredo: 'X' }, problem: null, claude: { accounts: [{ plan: 'A'.repeat(40), windows: [{ id: 'estranha', used: 5 }, { id: '5h', used: 'muito' }, { id: '5h', used: 250, resetsAt: 'ontem' }] }, { plan: '', windows: [] }, 'lixo'] } })
-  assert.deepEqual(odd.pc, { cpu: null, ram: null, battery: null, volume: 35, muted: null, micMuted: null, powerMode: null, avell: { mode: null, busy: false }, gameBusy: false, pendingPower: null, screen: { enabled: false, count: 1, control: false }, shortcut: null })
+  assert.deepEqual(odd.pc, { cpu: null, ram: null, battery: null, volume: 35, muted: null, micMuted: null, powerMode: null, avell: { mode: null, busy: false }, gameBusy: false, pendingPower: null, screen: { enabled: false, count: 1, control: false }, shortcut: null, touchpad: false })
   assert.equal(JSON.stringify(odd).includes('segredo'), false)
   assert.deepEqual(odd.accounts, [{ plan: 'A'.repeat(24), windows: [{ id: '5h', label: '5h', used: 100, resetsAt: null }] }])
   // sem Avell e sem bateria (desktop)
@@ -1208,7 +1208,7 @@ test('ajuste phone.control: padrão desligado, só booleano true liga, independe
   for (const bad of ['sim', 1, null, 'true']) assert.equal(normalizeSettings({ phone: { control: bad } }).phone.control, false, JSON.stringify(bad))
   // mexer em um não apaga o outro
   const n = normalizeSettings({ phone: { enabled: true, screen: true, control: true } })
-  assert.deepEqual(n.phone, { enabled: true, screen: true, mirror: false, control: true })
+  assert.deepEqual(n.phone, { enabled: true, screen: true, mirror: false, control: true, touchpad: false })
   assert.ok(SETTING_IDS.includes('phone.control'))
   assert.ok(searchSettings('controlar a tela', [], () => true).entries.some((e) => e.id === 'phone.control'))
   assert.ok(searchSettings('mouse e teclado', [], () => true).entries.some((e) => e.id === 'phone.control'))
@@ -1713,7 +1713,7 @@ test('aviso "Tela vista": chip ao lado da privacidade, cartão com [Parar] e nen
   const card = src('components/screen-view-card.tsx')
   assert.ok(card.includes('Parar') && card.includes('screenShareHeadline(share)'))
   const hook = src('hooks/use-screen-share.ts')
-  assert.ok(hook.includes("type: 'screenShareStop'") && hook.includes("message.type !== 'screenShare'"))
+  assert.ok(hook.includes("type: 'screenShareStop'") && hook.includes("message.type === 'screenShare'"))
   // ligar o controle reabre o cartão; desligar ou trocar de tela não
   assert.ok(hook.includes('const controlStarted = share.on && share.control && !before.control') && hook.includes('if (newSession || controlStarted) openCard()'))
   const stopBtn = src('components/screen-view-stop.tsx')

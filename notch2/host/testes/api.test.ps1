@@ -109,7 +109,7 @@ Check 'pedido: valor numérico em ação que não leva (media.next 5) = valor' (
 Check 'pedido: ação em lista de um item não vale como texto' (Parsed '{"formato":1,"acao":["ping"]}') 'False|acao|||?'
 Check 'pedido: formato em lista de um item não vale' (Parsed '{"formato":[1],"acao":"ping"}') 'False|acao|||?'
 Check 'pedido: valor numérico em notch.open = valor' (Parsed (Req 'notch.open' 5)) 'False|valor|notch.open||teste'
-Check 'pedido: a lista tem 37 ações' $API_ACTIONS.Count 37
+Check 'pedido: a lista tem 39 ações' $API_ACTIONS.Count 39
 
 # ----- 2. cada ação vira a mensagem certa -----
 $c = New-Ctx
@@ -449,7 +449,7 @@ foreach ($a in 'apps.list', 'apps.launch', 'running.list', 'running.close', 'run
 Check 'lista branca: pc.cancel passa no Modo Jogo' $API_ACTIONS['pc.cancel'].game $true
 Check 'lista branca: as duas listas são consultas (quiet)' @($API_ACTIONS['apps.list'].quiet, $API_ACTIONS['running.list'].quiet, [bool]$API_ACTIONS['apps.launch'].quiet, [bool]$API_ACTIONS['pc.shutdown'].quiet) @($true, $true, $false, $false)
 Check 'lista branca: só as ações com id têm pattern' (@($API_ACTIONS.Keys | Where-Object { $API_ACTIONS[$_].pattern }) -join ',') 'apps.launch,running.close,running.kill,shortcut.run'
-Check 'lista branca: 37 ações' $API_ACTIONS.Count 37
+Check 'lista branca: 39 ações' $API_ACTIONS.Count 39
 
 $c = New-Ctx
 foreach ($a in 'apps.list', 'running.list', 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout', 'pc.cancel') { Check "ação: $a vira kind host" (Show-Msg (ConvertTo-ApiMessage $a $null $c)) 'host' }

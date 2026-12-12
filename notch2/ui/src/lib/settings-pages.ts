@@ -125,6 +125,7 @@ export const SETTING_IDS = [
   'phone.control',
   // Atalhos do celular
   'shortcuts.list',
+  'phone.touchpad',
   // Módulos
   'modules.claude',
   'modules.claudeDesktop',

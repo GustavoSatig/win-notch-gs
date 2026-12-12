@@ -133,6 +133,8 @@ export interface PhoneSettings {
   mirror: boolean
   /** deixa o celular controlar a tela vista (mouse e teclado); desligado por padrão e só vale com "ver a tela" ligado. O Esc e o mouse do PC cortam na hora */
   control: boolean
+  /** deixa o celular virar touchpad e teclado do PC, sem ver a tela (até 10 min por sessão); desligado por padrão e só vale com a ponte ligada. Mexer no mouse do PC corta na hora */
+  touchpad: boolean
 }
 
 /** API local: deixa outros programas (atalhos, KDE Connect, ponte do celular) pedirem ações ao notch por arquivo, sem porta de rede; desligada por padrão. Só existe com a capacidade api */
@@ -229,7 +231,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, openFirst: true, tray: false, trayMenu: true, edge: 'bottom' },
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true, printer: true },
-  phone: { enabled: false, screen: false, mirror: false, control: false },
+  phone: { enabled: false, screen: false, mirror: false, control: false, touchpad: false },
   api: { enabled: false },
   shortcuts: [],
   style: DEFAULT_STYLE,
@@ -346,7 +348,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     dock,
     winKey,
     modules,
-    phone: { enabled: raw.phone?.enabled === true, screen: raw.phone?.screen === true, mirror: raw.phone?.mirror === true, control: raw.phone?.control === true },
+    phone: { enabled: raw.phone?.enabled === true, screen: raw.phone?.screen === true, mirror: raw.phone?.mirror === true, control: raw.phone?.control === true, touchpad: raw.phone?.touchpad === true },
     api: { enabled: raw.api?.enabled === true },
     shortcuts: normalizeShortcuts(raw.shortcuts),
     style: normalizeStyle(raw.style),

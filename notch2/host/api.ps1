@@ -7,6 +7,7 @@
 # Proteções: a pasta api\ não pode ter escrita para Todos, Usuários ou Usuários Autenticados (senão a API nem liga);
 #   pedido com mais de 2 KB, de id fora do padrão ou com mais de 30 s é recusado; no máximo 10 pedidos a cada 10 s;
 #   no Modo Jogo só passam as ações leves (ping, game.off, game.toggle, mídia, som, microfone e screen.stop).
+# input.start | input.stop: touchpad e teclado pelo celular, sem ver a tela (input-share.ps1; tipo de plano "input", mesmo caminho do "screen").
 # screen.start | screen.switch | screen.control | screen.stop: ver e controlar a tela do PC pelo celular (screen-share.ps1). Tipo de plano "screen": a ação roda e
 #   preenche ok, erro e resultado do próprio pedido ({ sessao, ate, telas, tela, controle }); state.get ganha telas (quantas), verTela e controlarTela (os dois ajustes).
 # Ao abrir e fechar o notch as duas pastas são esvaziadas (pedido feito com o notch fechado nunca roda depois);
@@ -83,6 +84,8 @@ $API_ACTIONS = [ordered]@{
     # Atalhos do celular (shortcuts.ps1): shortcuts.list é consulta; shortcut.run leva o id do atalho (8 letras/números). No Modo Jogo o host decide pelo 1º passo do atalho
     'shortcuts.list'    = @{ values = $null; game = $true; quiet = $true }
     'shortcut.run'      = @{ values = $null; game = $true; pattern = '^[a-z0-9]{8}\z' }
+    'input.start'       = @{ values = $null; game = $false }                     # touchpad e teclado pelo celular (input-share.ps1); tela cheia vale, Modo Jogo não
+    'input.stop'        = @{ values = $null; game = $true }
 }
 $API_MEDIA_ACTION = @{ 'media.playPause' = 'playpause'; 'media.next' = 'next'; 'media.previous' = 'prev' }   # ação -> action da mensagem media
 
@@ -207,6 +210,7 @@ function ConvertTo-ApiMessage([string]$acao, $valor, $ctx) {
         }
         { $_ -cin 'shortcuts.list', 'shortcut.run' } { return @{ ok = $true; kind = 'shortcut'; acao = $acao; valor = $valor } }   # shortcuts.ps1 confere o atalho e responde na hora de rodar
         { $_ -cin 'screen.start', 'screen.switch', 'screen.control', 'screen.stop' } { return @{ ok = $true; kind = 'screen'; acao = $acao; valor = $valor } }   # as recusas e o resultado vêm do screen-share.ps1 na hora de rodar
+        { $_ -cin 'input.start', 'input.stop' } { return @{ ok = $true; kind = 'input'; acao = $acao } }   # as recusas e o resultado vêm do input-share.ps1 na hora de rodar   # as recusas e o resultado vêm do screen-share.ps1 na hora de rodar
     }
     New-ApiRefusal 'acao'
 }
@@ -302,6 +306,7 @@ function Read-ApiState {
         telas = $(if (Get-Command Get-ScreenCount -ErrorAction SilentlyContinue) { Get-ScreenCount } else { 1 })   # ver a tela pelo celular (screen-share.ps1): quantas telas...
         verTela = $(if (Get-Command Test-ScreenShareEnabled -ErrorAction SilentlyContinue) { [bool](Test-ScreenShareEnabled) } else { $false })   # ... e se o ajuste está ligado
         atalho = $(if (Get-Command Get-ShortcutState -ErrorAction SilentlyContinue) { Get-ShortcutState } else { $null })   # atalho do celular em andamento (shortcuts.ps1): @{ id; passo; total; erro; fim } ou $null
+        touchpad = $(if (Get-Command Test-InputShareEnabled -ErrorAction SilentlyContinue) { [bool](Test-InputShareEnabled) } else { $false })   # touchpad e teclado sem ver a tela (input-share.ps1): o ajuste está ligado
         controlarTela = $(if (Get-Command Test-ScreenControlEnabled -ErrorAction SilentlyContinue) { [bool](Test-ScreenControlEnabled) } else { $false })   # ... e se o ajuste "controlar a tela" também (só vale com verTela)
     }
 }
@@ -355,6 +360,7 @@ function Resolve-ApiRequest([string]$text, [double]$ageS, $stamps, [double]$nowS
         'ui'    { $json = $plan.message | ConvertTo-Json -Compress -Depth 4; $out.run = { Invoke-UiMessage $json }.GetNewClosure() }
         'host'  { $acao = [string]$req.acao; $valor = $req.valor; $out.hostRun = $true; $out.run = { Invoke-RemoteAction $acao $valor }.GetNewClosure() }   # remote.ps1: devolve @{ ok; erro; resultado }
         'shortcut' { $action = [string]$plan.acao; $value = $plan.valor; $out.hostRun = $true; $out.run = { Invoke-ShortcutApi $action $value }.GetNewClosure() }   # shortcuts.ps1: @{ ok; erro; resultado }
+        'input' { $action = [string]$plan.acao; $out.hostRun = $true; $out.run = { Invoke-InputApi $action }.GetNewClosure() }   # input-share.ps1: touchpad e teclado do celular, mesmo formato @{ ok; erro; resultado }
         'screen' { $action = [string]$plan.acao; $value = $plan.valor; $out.hostRun = $true; $out.run = { Invoke-ScreenApi $action $value }.GetNewClosure() }   # screen-share.ps1: as recusas (ajuste, jogo, anti-cheat, limite) e o resultado voltam no @{ ok; erro; resultado }, como no host
     }
     $out

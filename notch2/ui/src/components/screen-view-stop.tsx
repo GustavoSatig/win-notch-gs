@@ -10,13 +10,13 @@ export function ScreenViewStop() {
   return (
     <button
       type="button"
-      title={`${share.control ? 'O celular está controlando a tela' : 'O celular está vendo a tela'}. Clique para parar`}
+      title={`${share.mode === 'input' ? 'O celular está controlando o PC' : share.control ? 'O celular está controlando a tela' : 'O celular está vendo a tela'}. Clique para parar`}
       aria-label={screenShareStopLabel(share)}
       onClick={stop}
       className={`mr-2 flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-semibold transition active:scale-95 ${share.control ? 'bg-red-500/45 text-white hover:bg-red-500/60' : 'bg-red-400/15 text-red-200 hover:bg-red-400/25'}`}
     >
       {share.control ? <MousePointer2 size={13} /> : <Eye size={13} />}
-      Parar tela
+      {share.mode === 'input' ? 'Parar controle' : 'Parar tela'}
     </button>
   )
 }

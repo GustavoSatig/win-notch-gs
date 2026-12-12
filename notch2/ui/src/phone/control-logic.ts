@@ -31,6 +31,8 @@ export interface PcState {
   screen: ScreenInfo
   /** atalho rodando agora no PC (ou terminado há 5 s); null = nenhum */
   shortcut: ShortcutProgress | null
+  /** "Touchpad e teclado": o ajuste do PC está ligado (touchpad.tsx) */
+  touchpad: boolean
 }
 /** Andamento de um atalho: "passo 2 de 4"; `error` quando ele parou */
 export interface ShortcutProgress {
@@ -91,6 +93,7 @@ function parsePcState(raw: unknown): PcState | null {
     pendingPower: parsePendingPower(r.pendingPower),
     screen: parseScreenInfo(r.screen),
     shortcut: parseShortcutProgress(r.shortcut),
+    touchpad: r.touchpad === true,
   }
 }
 

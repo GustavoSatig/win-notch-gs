@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
-import { NO_SCREEN_SHARE, parseScreenShare, SCREEN_CARD_MS, type ScreenShare } from '../lib/screen-share'
+import { NO_SCREEN_SHARE, parseInputShare, parseScreenShare, SCREEN_CARD_MS, type ScreenShare } from '../lib/screen-share'
 
 // O celular está vendo (ou controlando) a tela do PC? O host manda screenShare no ready e a cada mudança. Fica no módulo: o chip e o cartão leem o mesmo estado.
 // O cartão abre sozinho quando começa uma sessão (nova ou de "Continuar vendo") e quando o controle liga, e fecha em SCREEN_CARD_MS; trocar de tela dentro
@@ -12,6 +12,9 @@ interface Snapshot {
 }
 
 let snapshot: Snapshot = { share: NO_SCREEN_SHARE, card: false }
+// Duas fontes viram o mesmo aviso: ver/controlar a tela (screenShare) e touchpad e teclado sem tela (inputShare); a da tela vale quando as duas estão ligadas
+let screenPart: ScreenShare = NO_SCREEN_SHARE
+let inputPart: ScreenShare = NO_SCREEN_SHARE
 let cardTimer = 0
 const listeners = new Set<() => void>()
 
@@ -32,11 +35,13 @@ const openCard = () => {
 }
 
 onHostMessage((message) => {
-  if (message.type !== 'screenShare') return
-  const share = parseScreenShare(message)
+  if (message.type === 'screenShare') screenPart = parseScreenShare(message)
+  else if (message.type === 'inputShare') inputPart = parseInputShare(message)
+  else return
+  const share = screenPart.on ? screenPart : inputPart
   const before = snapshot.share
-  if (before.on === share.on && before.until === share.until && before.screen === share.screen && before.control === share.control) return
-  const newSession = share.on && (!before.on || before.until !== share.until)
+  if (before.on === share.on && before.until === share.until && before.screen === share.screen && before.control === share.control && before.mode === share.mode) return
+  const newSession = share.on && (!before.on || before.until !== share.until || before.mode !== share.mode)
   const controlStarted = share.on && share.control && !before.control
   publish({ share, card: share.on ? snapshot.card : false })
   if (newSession || controlStarted) openCard()
@@ -53,6 +58,10 @@ const subscribe = (listener: () => void) => {
 /** Estado do aviso "Tela vista" e as ações: reabrir o cartão, fechá-lo e parar a sessão do celular (o host corta e manda on: false) */
 export function useScreenShare() {
   const { share, card } = useSyncExternalStore(subscribe, () => snapshot)
-  const stop = useCallback(() => send({ type: 'screenShareStop' }), [])
+  const stop = useCallback(() => {
+    // corta as duas fontes (o host ignora a que não está aberta)
+    send({ type: 'screenShareStop' })
+    send({ type: 'inputShareStop' })
+  }, [])
   return { share, card: share.on && card, showCard: openCard, hideCard: closeCard, stop }
 }

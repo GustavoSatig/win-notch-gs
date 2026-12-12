@@ -6,6 +6,7 @@ import { PcApps } from './apps'
 import { PcPower } from './power'
 import { PcScreen } from './screen'
 import { PcShortcuts } from './shortcuts'
+import { PcTouchpad } from './touchpad'
 import type { NoteTab } from './phone-logic'
 
 // "Controlar o PC" no detalhe de um note, dividido em abas: linha compacta no topo (CPU · RAM · bateria) e, por aba,
@@ -315,6 +316,7 @@ export function PcControl({ note, pcName, gameMode, notchAlive, tab, mirrored, o
       {ready && tab === 'screen' && (
         <div className={CARD}>
           <PcScreen note={note} info={pc?.screen ?? null} gameMode={gameMode} blocked={problem !== null} onRevoked={onRevoked} />
+          <PcTouchpad note={note} enabled={pc?.touchpad === true} volume={pc?.volume ?? null} gameMode={gameMode} blocked={problem !== null} onRevoked={onRevoked} />
 
         </div>
       )}

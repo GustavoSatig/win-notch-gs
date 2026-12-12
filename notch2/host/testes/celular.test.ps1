@@ -158,7 +158,7 @@ Check 'config: controlarTela com lixo vira padrão' @((ConvertTo-PhoneSettings @
 Check 'config: controlarTela ligado sem mexer nos outros' @((ConvertTo-PhoneSettings @{ controlarTela = $true }).controlarTela, (ConvertTo-PhoneSettings @{ controlarTela = $true }).verTela, (ConvertTo-PhoneSettings @{ controlarTela = $true }).ligado) @($true, $false, $false)
 Check 'config: UI -> pt (control)' @((ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ enabled = $true; screen = $true; control = $true } })).controlarTela, (ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ enabled = $true; screen = $true } })).controlarTela, (ConvertFrom-UiPhone ([pscustomobject]@{})).controlarTela) @($true, $false, $false)
 Check 'config: pt -> UI (control)' @((ConvertTo-UiPhone @{ ligado = $true; verTela = $true; controlarTela = $true }).control, (ConvertTo-UiPhone @{ ligado = $true }).control, (ConvertTo-UiPhone $null).control) @($true, $false, $false)
-Check 'config: ida e volta mantém os quatro' ((ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ enabled = $true; screen = $true; mirror = $true; control = $true } })).Values -join ',') 'True,True,True,True'
+Check 'config: ida e volta mantém os cinco' ((ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ enabled = $true; screen = $true; mirror = $true; control = $true; touchpad = $true } })).Values -join ',') 'True,True,True,True,True'
 
 Stop-Phone
 Remove-Item $DATA -Recurse -Force -ErrorAction SilentlyContinue

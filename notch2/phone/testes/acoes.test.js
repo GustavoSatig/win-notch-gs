@@ -44,7 +44,7 @@ test('lista da ponte: só ações do api.ps1, sem notch.*, sem ping, filtro do M
   for (const id of ACTIONS.keys()) assert.ok(!id.startsWith('notch.') && id !== 'ping' && id !== 'state.get', id);
   // tudo que o host aceita e a ponte não é decisão consciente: notch.*, ping, state.get e as duas listas (rotas próprias: GET /api/apps e /api/running)
   const left = [...host.keys()].filter((id) => !ACTIONS.has(id)).sort();
-  assert.deepEqual(left, ['apps.list', 'notch.open', 'notch.reopen', 'ping', 'running.list', 'screen.control', 'screen.start', 'screen.stop', 'screen.switch', 'shortcuts.list', 'state.get']);
+  assert.deepEqual(left, ['apps.list', 'input.start', 'input.stop', 'notch.open', 'notch.reopen', 'ping', 'running.list', 'screen.control', 'screen.start', 'screen.stop', 'screen.switch', 'shortcuts.list', 'state.get']);
   // ligar o Modo Jogo (fecha apps) nunca passa sem confirmação
   assert.equal(ACTIONS.get('game.on').confirm, true);
   assert.equal(ACTIONS.get('game.toggle').confirm, true);
@@ -376,7 +376,7 @@ test('GET /api/pc: estado do host em inglês, só campos conferidos; cache de 2 
     const first = await call(t.env, t.token, 'GET', '/api/pc');
     assert.equal(first.status, 200);
     assert.deepEqual(first.json, {
-      pc: { cpu: 12, ram: 48, battery: { pct: 81, plugged: true, charging: true }, volume: 35, muted: false, micMuted: false, powerMode: 'balanced', avell: { mode: 'Balance', busy: false }, gameBusy: false, pendingPower: null, screen: { enabled: false, count: 1, control: false }, shortcut: null },
+      pc: { cpu: 12, ram: 48, battery: { pct: 81, plugged: true, charging: true }, volume: 35, muted: false, micMuted: false, powerMode: 'balanced', avell: { mode: 'Balance', busy: false }, gameBusy: false, pendingPower: null, screen: { enabled: false, count: 1, control: false }, shortcut: null, touchpad: false },
       problem: null,
       claude: { accounts: [] },
     });
@@ -446,7 +446,7 @@ test('normalizePcState: fora da faixa vira null, campo desconhecido não passa, 
   assert.equal(normalizePcState('x'), null);
   assert.equal(normalizePcState([]), null);
   const n = normalizePcState({ ...PC, cpu: 101, ram: -1, volume: 35.5, mudo: 'sim', microfoneMudo: null, energia: 'turbo', avell: { modo: 'Hack', ocupado: 'sim' }, bateria: { pct: 200 }, segredo: 'SENTINELA', jogoOcupado: 1 });
-  assert.deepEqual(n, { cpu: null, ram: null, battery: null, volume: null, muted: null, micMuted: null, powerMode: null, avell: { mode: null, busy: false }, gameBusy: false, pendingPower: null, screen: { enabled: false, count: 1, control: false }, shortcut: null });
+  assert.deepEqual(n, { cpu: null, ram: null, battery: null, volume: null, muted: null, micMuted: null, powerMode: null, avell: { mode: null, busy: false }, gameBusy: false, pendingPower: null, screen: { enabled: false, count: 1, control: false }, shortcut: null, touchpad: false });
   assert.ok(!JSON.stringify(n).includes('SENTINELA'));
   // sem Avell e sem bateria (desktop): campos nulos mas válidos
   const d = normalizePcState({ ...PC, bateria: null, avell: null, energia: 'efficiency' });

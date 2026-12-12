@@ -13,12 +13,12 @@
 | #19 | Busca › Arquivos | `busca-arquivos.md` |
 | #20 | Configurações rápidas › Botões que faltam | `config-rapidas-faltando.md` |
 | #21 | Bandeja › Ícones do sistema | `icones-do-sistema.md` |
+| #22 | Celular › Painel de todos os notes (parte 3 de 5) | `celular.md` |
 
 ## Próximas
-1. Celular › Painel de todos os notes (parte 3 de 5) — liberada (a #17 foi juntada) — `docs/planos/celular.md`
-2. Celular › Controlar o PC (parte 4 de 5) — depois de juntar a #15
-3. Janelas › Visão de tarefas do notch e Alt+Tab — sem plano ainda (`notch-no-lugar-do-windows.md`)
-4. Celular › KDE Connect junto do notch (parte 5 de 5) — só no Avell
+1. Celular › Controlar o PC (parte 4 de 5) — depois de juntar a #15
+2. Janelas › Visão de tarefas do notch e Alt+Tab — sem plano ainda (`notch-no-lugar-do-windows.md`)
+3. Celular › KDE Connect junto do notch (parte 5 de 5) — só no Avell
 
 Executoras em modo leve (sem `npm ci`, build e preview no worktree); a orquestradora roda tudo na junção.
 

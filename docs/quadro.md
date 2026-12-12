@@ -14,7 +14,7 @@
 
 **Acabamento › Organizar o notch** (`docs/planos/organizar-o-notch.md`): Ajustes enxutos (1 de 4), Menus e avisos no mesmo padrão (2 de 4), Desmontar o notch.tsx (3 de 4, depois da 2), Host parado mais leve (4 de 4). 1, 2 e 4 em paralelo.
 
-Celular (`docs/planos/celular.md`, pedido do Gustavo): **Celular › Ponte e pareamento por QR (parte 1 de 4)** → Claude no celular com aviso (2 de 4) → Controlar o PC (3 de 4, depois de Comandos de fora) → KDE Connect junto do notch (4 de 4). Teste real só no Avell (Tailscale).
+Celular (`docs/planos/celular.md`, pedido do Gustavo): **Celular › Ponte e pareamento por QR (parte 1 de 4)** → Claude no celular com aviso (2 de 5) → **Painel de todos os notes (3 de 5)** → Controlar o PC (4 de 5, depois de Comandos de fora) → KDE Connect junto do notch (5 de 5). Teste real só no Avell (Tailscale).
 
 Depois: as fases de `docs/planos/notch-no-lugar-do-windows.md` (Menu do ⊞, aviso de volume/brilho, configurações rápidas, ícones do sistema, parear Bluetooth, busca de arquivos, visão de tarefas, Alt+Tab).
 

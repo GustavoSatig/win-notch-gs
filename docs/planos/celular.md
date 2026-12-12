@@ -87,3 +87,45 @@
 - Console do Tailscale: MagicDNS e HTTPS Certificates (uma vez).
 - Um comando de admin (`serve`), avisado antes e reversível.
 - Decisões (pela recomendação): push depois de 20 s; recurso desligado por padrão; aceitar o nome da máquina nos logs de certificado; Claude Desktop pelo celular: não agora.
+
+---
+
+## Renumeração (11/12, pedido do Gustavo: painel com todos os notes)
+1. Ponte e pareamento por QR · 2. Claude no celular com aviso · **3. Painel de todos os notes** · 4. Controlar o PC (era 3; depois de "Comandos de fora") · 5. KDE Connect junto do notch (era 4).
+
+### Celular › Painel de todos os notes (parte 3 de 5) — M, não mexe no host
+> Plano do planejador (11/12). **[S]** = suposição. Entra **depois de juntar a parte 2** (mesmos `server.js`, `phone-app.tsx`, `phone-api.ts`, `sw.js`). `PREVIEW_SLOT=68`. Decidido pela recomendação.
+
+**Decisões**
+1. **Um PWA só, na origem do note onde foi instalado (o Avell)**, guardando um token por note e chamando os outros por `fetch` cross-origin com CORS restrito à mesma tailnet + Bearer. (Trocar de origem por note daria um ícone, um `localStorage` e um push por note; hospedar fora da tailnet esbarra no bloqueio de rede privada do Chrome.) Custo: com o note do painel desligado, o painel não abre.
+2. **Adicionar note pelo QR de cada note, lido dentro do painel** ("Adicionar note", câmera `BarcodeDetector` [S] ou colar o link). QR igual ao de hoje. Sem descoberta automática: o QR é o consentimento.
+3. **Conexão agora = o celular é o centro:** card com o estado de cada note e aviso do Claude de qualquer note (VAPID e service worker por note). **Depois:** ponte falando com ponte.
+4. **ThinkPad:** card manual "Sem Tailscale (PC da empresa)", sem conexão. Funnel, túneis (cloudflared/ngrok), porta local e push de saída da máquina da empresa: descartados.
+5. Parte 2 não muda (só: toda chamada HTTP em `phone-api.ts`; URL do clique numa função só do `sw.js`). Parte 4 chama `POST /api/action` com o host do note e herda o CORS. Parte 5 não muda.
+
+**Objetivo:** tela principal com um card por note (nome, alcance, notch aberto/fechado, Modo Jogo, resumo do Claude, "Claude precisa de você"); tocar abre o detalhe (telas das partes 1 e 2 + "Conexão": endereço, nome deste aparelho, conectado desde, aviso ligado/desligado, renomear, "Remover do painel"); adicionar por QR; adicionar "note sem Tailscale".
+**Fora:** ponte↔ponte, descoberta automática, cache offline do app, iPhone além do que já há, Linux, host/ThinkPad além de texto.
+
+**Arquivos**
+- Novos: `notch2/ui/src/phone/panel-store.ts` (lista no `localStorage` + migração da parte 1), `panel-app.tsx` (principal, cards, detalhe, Conexão), `scan.tsx`, `panel-push.ts`; `notch2/phone/cors.js`, `testes/cors.test.js`, `testes/ponte-extra.js` (2ª ponte para teste real); cena `celular-painel`.
+- Alterados: `notch2/phone/server.js` (CORS, `OPTIONS`, CSP dinâmico, `DELETE /api/device`), `ui/src/phone/phone-api.ts` (note em toda chamada), `phone-logic.ts` (`parsePairLink`, estados do card), `phone-app.tsx` (vira o detalhe), `main.tsx`, `ui/phone-public/sw.js`, `ui/src/components/settings-phone.tsx` (texto sem Tailscale), `ui/tools/testes/phone.test.mjs`, `CONTRATOS.md` §9.
+
+**Contratos**
+- Sufixo da tailnet = `dnsName` sem o 1º rótulo; sem `dnsName`, sem CORS. Origem permitida `^https://[a-z0-9-]+\.<sufixo>(:8443)?$`, mais a própria e `http://127.0.0.1:47630`. `/api` com `Origin` fora: 403 `{ error: 'origem' }`. Permitida: `Access-Control-Allow-Origin: <origem>`, `Vary: Origin`, sem `Allow-Credentials`, nunca `*`.
+- `OPTIONS /api/*`: depois da checagem de Host, antes da do dono; 204, `Allow-Methods: GET, POST, DELETE`, `Allow-Headers: Authorization, Content-Type`, `Max-Age: 600`; origem ruim 403.
+- CSP com sufixo: `connect-src 'self' https://*.<sufixo> https://*.<sufixo>:8443`; `CORP same-origin` fica [S].
+- `DELETE /api/device` (Bearer): `auth.forget` do próprio aparelho, 204; depois o token dá 401.
+- `localStorage` `notch.panel.v1`: `{ v: 1, notes: [{ id, kind: 'tailnet', host, label, pcName, token, deviceId, addedAt } | { id, kind: 'offline', label, addedAt }] }`, até 8, host único, JSON quebrado = vazio. Migração: `notch.phone.token`/`notch.phone.pc` viram o note de `location.host` e somem.
+- Cliente: `noteUrl(note, path)` só `^/api/`; `fetch` com `credentials: 'omit'`, `redirect: 'error'`, `referrerPolicy: 'no-referrer'`, 4 s. Token de um note nunca vai a outro host.
+- `parsePairLink(texto, hostDoPainel)` → `{ host, code }` ou erro `formato` | `rede` | `repetido` ("Conectar de novo").
+- Hash: `#nota=<id>`, `#nota=<id>&pedido=<pid>`; `#pedido=` sozinho = note do painel.
+- Push por note: note do painel no registro da raiz; outros `register('./sw.js', { scope: './n/<id>/' })` + `subscribe` com a chave daquele note → `POST https://<note>/api/push/subscribe`; o `sw.js` tira o id do escopo. Payload `{ t, n, p }`.
+- Estados do card: `ok`, `network` ("Fora de alcance (desligado ou sem Tailscale)"), `revoked`, `owner` ("Conta do Tailscale diferente"), `offline` ("Sem Tailscale (PC da empresa)"). Consulta a cada 5 s com a tela visível, em paralelo.
+
+**Passos:** (1) `cors.js` puro + testes; (2) `server.js`: `OPTIONS`, CORS no `send`, CSP dinâmico, `DELETE /api/device`; (3) `panel-store.ts` com migração, `phone-api.ts` com note; (4) `panel-app.tsx` ("Remover do painel" faz `DELETE /api/device`; sem resposta, remove daqui e avisa "Desconecte também em Ajustes › Celular do PC"); (5) `scan.tsx` e "note sem Tailscale"; (6) `panel-push.ts` e `sw.js` com escopo; (7) texto em Ajustes › Celular sem Tailscale ("No painel do celular este PC aparece como 'fora da rede'. Em PC da empresa, não instale o Tailscale."); (8) `ponte-extra.js` (`--port 47631`, pasta temporária, batimento, pareamento, QR num `.html` temporário, só 127.0.0.1); (9) `CONTRATOS.md` §9.
+
+**Testes da executora (fakes):** duas pontes reais na mesma rodada (portas aleatórias, pastas diferentes, `exec` falso com `a.tailX.ts.net`/`b.tailX.ts.net`): recusam `Origin` de outro sufixo, `http://`, `null`, `b.tailX.ts.net.mal.com`, porta 444; aceitam 8443; preflight sem dado e sem Bearer; token de A em B = 401; após `DELETE /api/device` = 401; CSP com sufixo só com `dnsName`; sentinela de token zero. Interface: `npm ci`, build, lint; `phone.test.mjs` (`parsePairLink`, migração, painel corrompido, limite 8, `noteUrl`, escopo→id, hash→note, estados). Preview slot 68 `celular-painel`: 3 cards (ok, fora de alcance, sem Tailscale) e detalhe.
+
+**Roteiro real (Avell, depois do teste da parte 1 e da junção da parte 2):** PWA abre o painel com o card do Avell sem parear de novo; adicionar "ThinkPad" sem Tailscale; admin avisado `tailscale serve --bg --https=8443 http://127.0.0.1:47631` (desfazer `serve --https=8443 off`, LOG) + `ponte-extra.js`; adicionar pelo QR do `.html` (cross-origin real); fechar a ponte extra → "Fora de alcance"; pedido falso → push do 2º note abre o note certo; `curl` com `Origin` ruim 403, preflight ruim 403, token cruzado 401; "Remover do painel" esvazia o `aparelhos.json`; desfazer o serve 8443.
+
+**Riscos:** serve repassar `Origin` e o 8443 [S]; `BarcodeDetector` no Xiaomi [S] (colar o link); vários SW por escopo recebendo push [S]; tokens de todos os notes num `localStorage` (XSS vaza todos; CSP `self`); MIUI limpar dados obriga a parear de novo; renomear a máquina troca a origem.

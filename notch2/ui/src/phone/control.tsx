@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AVELL_LABEL, batteryText, CONTROL_ERROR_TEXT, clampVolume, POWER_LABEL, PROBLEM_TEXT, resetsInText, usageTone, type ActionBody, type AvellMode, type PcData, type UsageAccount } from './control-logic'
+import { AVELL_LABEL, batteryText, CONTROL_ERROR_TEXT, clampVolume, POWER_LABEL, PROBLEM_TEXT, resetsInText, TAILSCALE_DOWN_DONE, TAILSCALE_DOWN_WARNING, usageTone, type ActionBody, type AvellMode, type PcData, type UsageAccount } from './control-logic'
 import { fetchPc, sendAction, type NoteTarget } from './phone-api'
 
 // "Controlar o PC" no detalhe de um note: estado (CPU, RAM, bateria), cota do Claude, mídia, volume e mudo, Modo Jogo (com confirmação),
@@ -72,6 +72,7 @@ export function PcControl({ note, gameMode, onRevoked }: { note: NoteTarget; gam
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
   const [confirmGame, setConfirmGame] = useState(false)
+  const [confirmTailscale, setConfirmTailscale] = useState(false)
   const [draft, setDraft] = useState<number | null>(null)
   const alive = useRef(true)
   const volumeTimer = useRef<number | undefined>(undefined)
@@ -268,6 +269,37 @@ export function PcControl({ note, gameMode, onRevoked }: { note: NoteTarget; gam
             )}
             {gameMode && <p className="text-xs text-white/45">No Modo Jogo a energia fica como está.</p>}
             {avell?.busy && <p className="text-xs text-white/45">Trocando o perfil…</p>}
+          </Section>
+
+          <Section title="Tailscale">
+            {confirmTailscale ? (
+              <div className="flex flex-col gap-2">
+                <p className="text-sm text-amber-200">{TAILSCALE_DOWN_WARNING}</p>
+                <div className="flex gap-2">
+                  <button type="button" disabled={locked} onClick={() => setConfirmTailscale(false)} className={BTN}>
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => {
+                      setConfirmTailscale(false)
+                      void run('tailscale', { action: 'tailscale.down', confirm: true }, TAILSCALE_DOWN_DONE)
+                    }}
+                    className="flex h-12 min-w-0 flex-1 items-center justify-center rounded-xl bg-amber-400 px-2 text-sm font-semibold text-black transition active:scale-[0.97] disabled:opacity-40"
+                  >
+                    Desconectar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <button type="button" disabled={locked || heavyOff} onClick={() => setConfirmTailscale(true)} className={BTN}>
+                  Desconectar este note
+                </button>
+              </div>
+            )}
+            <p className="text-xs text-white/45">Para ligar de novo, use o notch no PC (Ajustes › Celular ou a fileira da aba Note).</p>
           </Section>
 
           <Section title="Bloquear">

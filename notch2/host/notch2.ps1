@@ -202,6 +202,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'work.ps1')          # aba Trabalho: tickets do workspace e adaptador da máquina
 . (Join-Path $PSScriptRoot 'printer.ps1')       # Impressora 3D: OctoPrint (estado, avisos, esfriar)
 . (Join-Path $PSScriptRoot 'phone.ps1')         # Celular: ponte local (node) e pareamento por QR
+. (Join-Path $PSScriptRoot 'tailscale.ps1')     # Tailscale: ligar e desligar pelo notch (CLI sem admin)
 . (Join-Path $PSScriptRoot 'api.ps1')           # API local: comandos de fora (atalhos, KDE Connect, ponte do celular) por arquivo em api\pedidos
 
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
@@ -223,6 +224,7 @@ function Update-ScreenState {
 #                                workWatch | workRefresh | workOpen | workCopy | workMark
 #                                printerWatch | printerAction
 #                                phoneWatch | phonePair | phoneForget
+#                                tailscaleWatch | tailscaleSet (para a interface, tailscale sai do tailscale.ps1)
 #                                dockJump | dockJumpOpen (para a interface, dockJumpList sai do jumplist.ps1: os recentes de um app do dock)
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
@@ -273,6 +275,7 @@ function Invoke-UiMessage($json) {
         { $_ -in 'workWatch', 'workRefresh', 'workOpen', 'workCopy', 'workMark' } { Invoke-WorkAction $msg }
         { $_ -in 'printerWatch', 'printerAction' } { Invoke-PrinterAction $msg }
         { $_ -in 'phoneWatch', 'phonePair', 'phoneForget' } { Invoke-PhoneAction $msg }
+        { $_ -in 'tailscaleWatch', 'tailscaleSet' } { Invoke-TailscaleAction $msg }
         { $_ -in 'dockJump', 'dockJumpOpen' } { Invoke-DockJumpAction $msg }
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
         'gameConfig'  { Send-GameConfig }
@@ -352,7 +355,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-KeyOsd; Stop-TrayWatch; Stop-Work; Stop-Printer; Stop-Phone
+    try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-KeyOsd; Stop-TrayWatch; Stop-Work; Stop-Printer; Stop-Phone; Stop-Tailscale
     try { Stop-Api } catch {}   # API local: para o vigia e esvazia api\pedidos e api\respostas
     $chatPoll.Stop(); Stop-ChatTurn -Reason closed   # chat: o claude -p em andamento é encerrado (a pergunta fica com "cancelada")
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era

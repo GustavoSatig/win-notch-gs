@@ -28,7 +28,7 @@ export default function scenes(ctx) {
   async function openPhone(enabled, caps = {}) {
     await setView(VIEW)
     await load({ settings: settingsFor(enabled), sessions: [SESSIONS[1]], placement: NOTCH_PLACEMENT })
-    await host({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps })
+    await host({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: { tailscale: false, ...caps } })   // sem a chave do Tailscale: estas cenas são da ponte (a chave tem a cena própria tailscale)
     await sleep(200)
     await click(VIEW.w / 2, 20, 'right'); await sleep(500)
     await clickText('Ajustes'); await sleep(500)
@@ -65,7 +65,7 @@ export default function scenes(ctx) {
       console.log('  watch ligado ao abrir:', ok((await sent('phoneWatch')).some((m) => m.on === true)))
 
       await load({ settings: settingsFor(true), sessions: [SESSIONS[1]], placement: NOTCH_PLACEMENT })
-      await host({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: { phone: true } })
+      await host({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: { phone: true, tailscale: false } })
       await click(VIEW.w / 2, 20, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500); await clickText('Celular'); await sleep(400)
       await host({ type: 'phone', available: false, reason: 'starting', state: null }); await sleep(250)
       await shot('celular-ajustes-ligando', VIEW.w, VIEW.h); await check('ligando')

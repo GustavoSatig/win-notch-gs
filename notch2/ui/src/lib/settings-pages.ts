@@ -118,6 +118,7 @@ export const SETTING_IDS = [
   'phone.status',
   'phone.pair',
   'phone.devices',
+  'phone.tailscale',
   // Módulos
   'modules.claude',
   'modules.claudeDesktop',

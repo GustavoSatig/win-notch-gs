@@ -13,7 +13,7 @@ export default function scenes(ctx) {
   const has = (sel) => evaluate(`!!document.querySelector(${JSON.stringify(sel)})`)
   const press = async (sel) => { const at = await center(sel); if (!at) { console.log('  não achei:', sel); return false } await click(at[0], at[1]); await sleep(350); return true }
   const key = (k) => call('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: k === 'Escape' ? 27 : 0 })
-  const WINDOWS_CAPS = { platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: { quickSettings: true } }
+  const WINDOWS_CAPS = { platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: { quickSettings: true, tailscale: false } }   // a chave do Tailscale tem a cena própria (tailscale)
 
   const quick = (over = {}) => ({
     type: 'quick',

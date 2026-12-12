@@ -35,7 +35,8 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
   const canWinKey = useCan('winKey') // a captura da tecla Win
   const canKeyOsd = useCan('keyOsd') // o aviso próprio das teclas de volume
   const canDock = useCan('dock') // sem o dock a página Dock não se aplica
-  const canPhone = useCan('phone') // sem node ou sem a interface do celular a página Celular não se aplica
+  const canTailscale = useCan('tailscale') // a chave do Tailscale vive na página Celular, mesmo sem a ponte (sem node)
+  const canPhone = useCan('phone') || canTailscale // sem node e sem tailscale.exe a página Celular não se aplica
   // Teclado só some sem a tecla Win E sem o aviso de volume (cada linha dele já some sozinha sem a capacidade dela)
   const hasKeys = canWinKey || canKeyOsd
   const hidden = useMemo<SettingsPage[]>(() => [...(hasKeys ? [] : (['keys'] as const)), ...(canDock ? [] : (['dock'] as const)), ...(canPhone ? [] : (['phone'] as const))], [hasKeys, canDock, canPhone])

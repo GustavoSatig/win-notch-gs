@@ -8,7 +8,7 @@
 | #13 | Acabamento › Desmontar o notch.tsx (parte 3 de 4) | `organizar-o-notch.md` |
 
 ## Próximas
-0. Em ordem (plano `celular-mais-controles.md`): Conexões › Tailscale pelo notch (#24, aberta) → Celular › Apps e energia (parte 5 de 7) → Celular › Ver a tela do PC (parte 6 de 7)
+0. Em ordem (plano `celular-mais-controles.md`): Conexões › Tailscale pelo notch (juntada) → Celular › Apps e energia (parte 5 de 7) → Celular › Ver a tela do PC (parte 6 de 7)
 0. Ideia do Gustavo (12/12), sem plano: **Celular › O notch inteiro no celular** (o celular mostra e controla tudo o que o notch tem: abas, Claude, mídia, ajustes; o notch do PC pode ficar mais fino) e **Ver a tela › mouse e teclado** (depois da parte 6)
 1. Janelas › Visão de tarefas do notch e Alt+Tab — sem plano ainda (`notch-no-lugar-do-windows.md`)
 2. Celular › KDE Connect junto do notch (parte 5 de 5) — só no Avell

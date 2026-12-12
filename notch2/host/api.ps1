@@ -12,6 +12,7 @@
 # Ações: cada uma vira a mensagem da interface que o host já entende (Invoke-UiMessage), então valem Test-ModuleBlocked e as validações atuais.
 # Estado: state.get devolve em "resultado" o estado do PC (CPU, RAM, bateria, volume, mudo, microfone, energia, Avell) para a ponte do celular;
 #   é só leitura, fica fora do limitador de pedidos (a ponte já cacheia 2 s) e não deixa linha no log (é uma consulta a cada poucos segundos).
+# Tailscale: tailscale.down (sem valor) desliga o Tailscale desta máquina; responde antes e desliga 1,5 s depois (a rede do celular cai junto). Ligar não existe aqui: com o PC fora da tailnet nenhum pedido chegaria.
 # Volume: sound.volume leva um número inteiro de 0 a 100 (a mesma mensagem "volume" do notch, que também tira o mudo).
 # Log (notch2.log): uma linha por pedido, "API: <acao>[=<valor>] (<origem>) ok" ou "... recusado <erro>"; o valor só aparece se for da lista permitida.
 # Contrato: CONTRATOS.md §3.1. Cliente: notch2\api\notch-acao.ps1
@@ -58,6 +59,7 @@ $API_ACTIONS = [ordered]@{
     'avell.balance'     = @{ values = $null; game = $false }
     'avell.turbo'       = @{ values = $null; game = $false }
     'windows.lock'      = @{ values = $null; game = $false }
+    'tailscale.down'    = @{ values = $null; game = $false }
 }
 $API_MEDIA_ACTION = @{ 'media.playPause' = 'playpause'; 'media.next' = 'next'; 'media.previous' = 'prev' }   # ação -> action da mensagem media
 
@@ -165,6 +167,11 @@ function ConvertTo-ApiMessage([string]$acao, $valor, $ctx) {
             return & $ui @{ type = 'avell'; mode = ($mode.Substring(0, 1).ToUpperInvariant() + $mode.Substring(1)) }
         }
         'windows.lock' { return & $ui @{ type = 'launch'; target = 'lock' } }
+        'tailscale.down' {
+            if (-not $ctx.tailscale) { return New-ApiRefusal 'modulo' }   # sem tailscale.exe nesta máquina
+            # responde antes (answerFirst) e desliga 1,5 s depois: com a rede fora, a resposta não chegaria ao celular
+            return & $ui @{ type = 'tailscaleSet'; on = $false; delayMs = 1500; origin = $(if ($ctx.origem) { [string]$ctx.origem } else { 'api' }) } $true
+        }
     }
     New-ApiRefusal 'acao'
 }
@@ -253,7 +260,7 @@ function Get-ApiContext([string]$acao) {
     $ctx = @{
         uiReady = [bool]$script:uiReady; fullscreen = [bool]$script:fullscreen; gameOn = [bool]$script:gameOn
         appsOn = [bool](Test-ModuleOn 'apps'); gameBusy = $false; avell = $false; avellBusy = $false
-        mediaOff = $false; mediaId = $null; muted = $null; micMuted = $null; state = $null
+        mediaOff = $false; mediaId = $null; muted = $null; micMuted = $null; state = $null; tailscale = $false; origem = $null
     }
     if ($acao -like 'game.*') { $ctx.gameBusy = [bool](Test-Running $script:gameProc) }
     elseif ($acao -like 'avell.*') { $ctx.avell = [bool]$HAS_AVELL -and [bool](Test-Capability 'avell'); $ctx.avellBusy = [bool](Test-Running $script:avellProc) }
@@ -261,6 +268,7 @@ function Get-ApiContext([string]$acao) {
     elseif ($acao -eq 'sound.muteToggle') { $ctx.muted = Read-ApiMute }
     elseif ($acao -eq 'mic.muteToggle') { $ctx.micMuted = Read-ApiMicMute }
     elseif ($acao -eq 'state.get') { $ctx.state = Read-ApiState }
+    elseif ($acao -eq 'tailscale.down') { $ctx.tailscale = [bool](Test-Capability 'tailscale') }
     $ctx
 }
 
@@ -282,7 +290,9 @@ function Resolve-ApiRequest([string]$text, [double]$ageS, $stamps, [double]$nowS
     if (-not $quiet -and -not (Test-ApiRate $stamps $nowS)) { $out.erro = 'limite'; return $out }
     if (-not $req.ok) { return $out }
     if ($script:gameOn -and -not $API_ACTIONS[$req.acao].game) { $out.erro = 'jogo'; return $out }
-    $plan = ConvertTo-ApiMessage $req.acao $req.valor (Get-ApiContext $req.acao)
+    $ctx = Get-ApiContext $req.acao
+    $ctx.origem = $req.origem
+    $plan = ConvertTo-ApiMessage $req.acao $req.valor $ctx
     if (-not $plan.ok) { $out.erro = $plan.erro; return $out }
     if ($plan.kind -eq 'ui' -and (Test-ModuleBlocked ([string]$plan.message.type))) { $out.erro = 'modulo'; return $out }
     $out.ok = $true

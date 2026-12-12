@@ -48,6 +48,7 @@ const ACTIONS = new Map([
   ['avell.balance', { game: false }],
   ['avell.turbo', { game: false }],
   ['windows.lock', { game: false }],
+  ['tailscale.down', { game: false, confirm: true }], // tira o PC da tailnet: o celular perde o acesso até alguém ligar no PC (por isso confirma)
 ]);
 
 /** Erro da resposta do host -> status HTTP e erro da ponte (`desligada` = API local desligada em Ajustes › Sobre) */

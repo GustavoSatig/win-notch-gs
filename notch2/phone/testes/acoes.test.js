@@ -47,6 +47,8 @@ test('lista da ponte: só ações do api.ps1, sem notch.*, sem ping, filtro do M
   assert.equal(ACTIONS.get('game.on').confirm, true);
   assert.equal(ACTIONS.get('game.toggle').confirm, true);
   assert.equal(ACTIONS.get('game.off').confirm, undefined);
+  // tirar o PC da tailnet também (o celular perde o acesso): sempre com confirmação, e fora do Modo Jogo
+  assert.deepEqual(ACTIONS.get('tailscale.down'), { game: false, confirm: true });
 });
 
 test('validateAction: ação da lista, valor inteiro de 0 a 100 só no volume, confirmação', () => {
@@ -128,6 +130,10 @@ test('POST /api/action: recusas da ponte nunca chegam ao host', async () => {
       [{ action: 'game.on' }, 'confirmacao'],
       [{ action: 'game.on', confirm: false }, 'confirmacao'],
       [{ action: 'game.toggle', confirm: 'true' }, 'confirmacao'],
+      [{ action: 'tailscale.down' }, 'confirmacao'],
+      [{ action: 'tailscale.down', confirm: false }, 'confirmacao'],
+      [{ action: 'tailscale.down', value: 1, confirm: true }, 'valor'],
+      [{ action: 'tailscale.up', confirm: true }, 'acao'],
       [{}, 'acao'],
       [[], 'pedido'],
     ];
@@ -144,6 +150,8 @@ test('POST /api/action: recusas da ponte nunca chegam ao host', async () => {
     // confirmação certa passa
     assert.equal((await t.act({ action: 'game.on', confirm: true })).status, 200);
     assert.equal(t.host.requests[0].acao, 'game.on');
+    assert.equal((await t.act({ action: 'tailscale.down', confirm: true })).status, 200);
+    assert.deepEqual([t.host.requests[1].acao, t.host.requests[1].valor, t.host.requests[1].origem], ['tailscale.down', null, 'celular']);
   } finally {
     t.done();
   }
@@ -274,7 +282,7 @@ test('Modo Jogo: ações pesadas recusadas na ponte (409 jogo, sem pedido); as l
   const t = await setup();
   try {
     fs.writeFileSync(t.env.paths.gameFlag, '');
-    for (const a of ['game.on', 'power.efficiency', 'power.balanced', 'power.performance', 'avell.office', 'avell.balance', 'avell.turbo', 'windows.lock']) {
+    for (const a of ['game.on', 'power.efficiency', 'power.balanced', 'power.performance', 'avell.office', 'avell.balance', 'avell.turbo', 'windows.lock', 'tailscale.down']) {
       const res = await t.act(ACTIONS.get(a).confirm ? { action: a, confirm: true } : { action: a });
       assert.deepEqual([res.status, res.json], [409, { error: 'jogo' }], a);
     }

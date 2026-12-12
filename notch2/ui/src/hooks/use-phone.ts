@@ -17,9 +17,14 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener)
 }
 
+/** Só o estado da ponte do celular (sem ligar o QR): quem só precisa saber se o celular está ligado, como a chave do Tailscale */
+export function usePhoneInfo(): PhoneInfo {
+  return useSyncExternalStore(subscribe, () => current)
+}
+
 /** Página Celular dos Ajustes: estado e ações. Com a página aberta o host liga o QR (phoneWatch); ao sair ele cancela o pareamento */
 export function usePhone() {
-  const info = useSyncExternalStore(subscribe, () => current)
+  const info = usePhoneInfo()
   useEffect(() => {
     send({ type: 'phoneWatch', on: true })
     return () => send({ type: 'phoneWatch', on: false })

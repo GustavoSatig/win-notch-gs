@@ -42,6 +42,7 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false }) {
       work: false, // módulo Trabalho: só no Windows (host/work.ps1)
       printer: false, // módulo Impressora 3D (OctoPrint): só no Windows por enquanto (host/printer.ps1)
       phone: false, // Celular (ponte local + Tailscale): só no Windows por enquanto; a ponte é Node e o Electron pode abri-la depois
+      tailscale: false, // chave do Tailscale (tailscale.exe, sem admin): só no Windows por enquanto (host/tailscale.ps1)
       api: false, // API local (comandos de fora por arquivo): só no Windows por enquanto (host/api.ps1)
       wifiJoin: true,
       perMonitorDpi: false,

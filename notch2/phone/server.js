@@ -302,7 +302,7 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
  * @param {ReturnType<typeof phonePaths>} paths
  * @param {ReturnType<typeof createAuth>} auth
  */
-function processRequests(paths, auth, log = () => {}) {
+function processRequests(paths, auth, log = () => {}, hooks = {}) {
   let names = [];
   try {
     names = fs.readdirSync(paths.requests).filter((n) => REQUEST_FILE_RE.test(n)).sort();
@@ -318,6 +318,7 @@ function processRequests(paths, auth, log = () => {}) {
       if (req && req.action === 'pair-start') applied += auth.startPairing(req.codeHash, req.expiresAt) ? 1 : 0;
       else if (req && req.action === 'pair-cancel') (auth.cancelPairing(), applied++);
       else if (req && req.action === 'forget') applied += auth.forget(req.id) ? 1 : 0;
+      else if (req && req.action === 'tailscale-refresh' && typeof hooks.refreshTailscale === 'function') (hooks.refreshTailscale(), applied++); // o notch ligou ou desligou o Tailscale: relê já
     } catch {
       log('pedido do host ilegível: ignorado');
     }
@@ -465,7 +466,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
       }
       return stop(0);
     }
-    processRequests(paths, auth, log);
+    processRequests(paths, auth, log, { refreshTailscale: () => void refreshTailscale() });
     writeState(false);
     try {
       pushStore.prune(auth.list().map((d) => d.id)); // aparelho desconectado leva a inscrição junto

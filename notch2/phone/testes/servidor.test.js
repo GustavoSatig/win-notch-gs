@@ -287,3 +287,23 @@ test('sentinela de token: nada do token em nenhum arquivo da pasta de dados', as
     env.bridge.stop();
   }
 });
+
+test('pedido tailscale-refresh do host: a ponte relê o Tailscale na hora (só com o gancho) e apaga o pedido', () => {
+  const { processRequests } = require('../server');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ponte-ts-'));
+  try {
+    const paths = { requests: dir };
+    const auth = {};
+    let reads = 0;
+    fs.writeFileSync(path.join(dir, 'a.json'), JSON.stringify({ action: 'tailscale-refresh' }));
+    assert.equal(processRequests(paths, auth, () => {}), 0, 'sem o gancho não faz nada');
+    assert.deepEqual(fs.readdirSync(dir), [], 'o pedido é apagado mesmo assim');
+    fs.writeFileSync(path.join(dir, 'b.json'), JSON.stringify({ action: 'tailscale-refresh', extra: 'ignorado' }));
+    fs.writeFileSync(path.join(dir, 'c.json'), JSON.stringify({ action: 'tailscale-up' }));
+    assert.equal(processRequests(paths, auth, () => {}, { refreshTailscale: () => reads++ }), 1);
+    assert.equal(reads, 1, 'só o pedido tailscale-refresh dispara a leitura');
+    assert.deepEqual(fs.readdirSync(dir), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

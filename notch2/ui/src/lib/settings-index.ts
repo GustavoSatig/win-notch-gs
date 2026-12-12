@@ -96,6 +96,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'phone.enabled': { page: 'phone', label: 'Celular pelo Tailscale', keywords: 'celular android xiaomi telefone pwa ponte tailscale ligar desligar conexao', caps: ['phone'] },
   'phone.status': { page: 'phone', label: 'Estado do celular', keywords: 'tailscale serve ponte porta 47630 magicdns https administrador comando', caps: ['phone'], fallback: 'phone.enabled' },
   'phone.pair': { page: 'phone', label: 'Conectar celular (QR)', keywords: 'qr code parear pareamento camera codigo conectar celular telefone', caps: ['phone'], fallback: 'phone.enabled' },
+  'phone.tailscale': { page: 'phone', label: 'Tailscale nesta máquina', keywords: 'tailscale vpn tailnet ligar desligar conectar desconectar chave sem admin', caps: ['tailscale'] },
   'phone.devices': { page: 'phone', label: 'Aparelhos conectados', keywords: 'celular desconectar revogar token aparelho remover esquecer', caps: ['phone'], fallback: 'phone.enabled' },
   'modules.claude': { page: 'modules', label: 'Módulo Claude', keywords: 'ligar desligar' },
   'modules.claudeDesktop': { page: 'modules', label: 'Módulo Claude Desktop', keywords: 'ligar desligar' },

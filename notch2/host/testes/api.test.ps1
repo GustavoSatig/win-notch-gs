@@ -54,7 +54,7 @@ function Read-ApiPowerMode { $script:fakePower }
 function Read-ApiAvellMode { $script:fakeAvellMode }
 [void][IO.Directory]::CreateDirectory($API_REQUESTS); [void][IO.Directory]::CreateDirectory($API_ANSWERS)
 
-function New-Ctx { @{ uiReady = $true; fullscreen = $false; gameOn = $false; appsOn = $true; gameBusy = $false; avell = $true; avellBusy = $false; mediaOff = $false; mediaId = 'spotify'; muted = $false; micMuted = $false; state = $null } }
+function New-Ctx { @{ uiReady = $true; fullscreen = $false; gameOn = $false; appsOn = $true; gameBusy = $false; avell = $true; avellBusy = $false; mediaOff = $false; mediaId = 'spotify'; muted = $false; micMuted = $false; state = $null; tailscale = $true; origem = 'celular' } }
 function Show-Msg($plan) { if (-not $plan.ok) { return "erro:$($plan.erro)" }; $m = $plan.message; if (-not $m) { return $plan.kind }; $plan.kind + ' ' + (($m.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ';') }
 function Reset-Fakes { $script:ui.Clear(); $script:shell.Clear(); $script:logLines.Clear(); $script:apiStamps.Clear(); $script:gameOn = $false; $script:fullscreen = $false; $script:uiReady = $true
     $script:notchSettings.api.ligada = $true; $script:modulesOff = @(); $script:blockedTypes = @(); $script:gameBusy = $false; $script:capAvell = $true; $script:fakeMuted = $false; $script:fakeMic = $false; $script:fakeMedia = 'spotify'
@@ -108,7 +108,7 @@ Check 'pedido: valor numérico em ação que não leva (media.next 5) = valor' (
 Check 'pedido: ação em lista de um item não vale como texto' (Parsed '{"formato":1,"acao":["ping"]}') 'False|acao|||?'
 Check 'pedido: formato em lista de um item não vale' (Parsed '{"formato":[1],"acao":"ping"}') 'False|acao|||?'
 Check 'pedido: valor numérico em notch.open = valor' (Parsed (Req 'notch.open' 5)) 'False|valor|notch.open||teste'
-Check 'pedido: a lista tem 20 ações' $API_ACTIONS.Count 20
+Check 'pedido: a lista tem 21 ações' $API_ACTIONS.Count 21
 
 # ----- 2. cada ação vira a mensagem certa -----
 $c = New-Ctx
@@ -149,6 +149,12 @@ Check 'ação: avell sem o app = modulo' (Show-Msg (ConvertTo-ApiMessage 'avell.
 $ca = New-Ctx; $ca.avellBusy = $true
 Check 'ação: avell com o script anterior rodando = falhou' (Show-Msg (ConvertTo-ApiMessage 'avell.turbo' $null $ca)) 'erro:falhou'
 Check 'ação: windows.lock' (Show-Msg (ConvertTo-ApiMessage 'windows.lock' $null $c)) 'ui target=lock;type=launch'
+Check 'ação: tailscale.down (responde antes, desliga 1,5 s depois, origem do pedido)' ((Show-Msg (ConvertTo-ApiMessage 'tailscale.down' $null $c)) + ' first=' + (ConvertTo-ApiMessage 'tailscale.down' $null $c).answerFirst) 'ui delayMs=1500;on=False;origin=celular;type=tailscaleSet first=True'
+$ct = New-Ctx; $ct.tailscale = $false
+Check 'ação: tailscale.down sem o exe = modulo' (Show-Msg (ConvertTo-ApiMessage 'tailscale.down' $null $ct)) 'erro:modulo'
+$ct = New-Ctx; $ct.origem = $null
+Check 'ação: tailscale.down sem origem conhecida = api' ((ConvertTo-ApiMessage 'tailscale.down' $null $ct).message.origin) 'api'
+Check 'pedido: tailscale.down com valor = valor' (Parsed (Req 'tailscale.down' 1)) 'False|valor|tailscale.down||teste'
 $cu = New-Ctx; $cu.uiReady = $false
 Check 'ação: notch.open antes da interface carregar = falhou' (Show-Msg (ConvertTo-ApiMessage 'notch.open' 'apps' $cu)) 'erro:falhou'
 $cf = New-Ctx; $cf.fullscreen = $true
@@ -186,7 +192,7 @@ $r = Invoke-Resolve (Req 'ping') 29
 Check 'pedido inteiro: com 29 s passa' $r.ok $true
 $st3.Clear()
 $script:gameOn = $true
-foreach ($a in 'notch.open', 'notch.reopen', 'game.on', 'power.efficiency', 'power.balanced', 'power.performance', 'avell.office', 'avell.balance', 'avell.turbo', 'windows.lock') {
+foreach ($a in 'notch.open', 'notch.reopen', 'game.on', 'power.efficiency', 'power.balanced', 'power.performance', 'avell.office', 'avell.balance', 'avell.turbo', 'windows.lock', 'tailscale.down') {
     $r = Invoke-Resolve (Req $a $(if ($a -eq 'notch.open') { 'apps' } else { $null })); $st3.Clear()
     Check "Modo Jogo: $a = jogo" @($r.ok, $r.erro) @($false, 'jogo')
 }

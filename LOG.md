@@ -351,3 +351,9 @@
 - Junção: `preview.mjs` › `clickText` rola até o botão quando ele está fora da tela; cena `celular-pwa` lê o token do painel (`notch.panel.v1`) desde a parte 3.
 - Testes: interface 506, celular 72, `api`/`celular`/`capacidades`/`cs-bundle`/`host-lint`; previews `celular-controle`, `celular-painel`, `celular-pwa` e `celular-pedidos` sem nenhum ERRADO. Teste real só no Avell (Tailscale).
   → desfazer: `git revert` do commit, `npm run build` e reabrir o notch
+
+## 12/12/2026 — Conexões › Ligar e desligar o Tailscale pelo notch
+- (`Hub - notch #24`) Chave "Tailscale" na fileira da aba Note e linha "Tailscale nesta máquina" em Ajustes › Celular: liga (`tailscale set --accept-dns=false` + `tailscale up`) e desliga (`tailscale down`) como o usuário, sem admin, por lista fixa de comandos (`host/tailscale.ps1`). Estado só pelo `BackendState` do `status --json` (IP, e-mail e nomes descartados). Só aparece com o `tailscale.exe` instalado (capacidade `tailscale`). Desligar com o celular ligado pede confirmação. No celular: "Desconectar este note" (ação `tailscale.down`, com confirmação; ligar pelo celular não dá).
+- Junção: antes da primeira leitura do host a chave fica travada ("Lendo…"), para um clique cedo não rodar o `up`.
+- Testes: interface 513, celular 73, Linux 161, todos do host; previews `tailscale-rapidas` e `tailscale-ajustes` sem ERRADO. A confirmar no real: `set`/`up` sem admin e `CorpDNS: false`.
+  → desfazer: `git revert` do commit, `npm run build` e reabrir o notch

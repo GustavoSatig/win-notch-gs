@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronUp, Columns2, Copy, Eye, EyeOff, Laptop, LoaderCircle, MonitorUp, Plane, Router, type LucideIcon } from 'lucide-react'
+import { Check, ChevronUp, Columns2, Copy, Eye, EyeOff, Laptop, LoaderCircle, MonitorUp, Network, Plane, Router, type LucideIcon } from 'lucide-react'
 import { MenuRow } from './menu-parts'
 import { useQuickSettings } from '../hooks/use-quick-settings'
+import { useCan } from '../hooks/use-capabilities'
+import { useTailscale } from '../hooks/use-tailscale'
+import { TAILSCALE_PHONE_WARNING } from '../lib/tailscale'
 import { DISPLAY_MODES, DISPLAY_UNAVAILABLE, hotspotInline, hotspotReasonText, type DisplayMode, type QuickState } from '../lib/quick-settings'
 
 // Anel de foco do teclado
@@ -20,6 +23,7 @@ export function QuickToggles() {
   const [open, setOpen] = useState<Popover>(null)
   const [revealed, setRevealed] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
+  const canTailscale = useCan('tailscale') // sem o tailscale.exe a chave não aparece
 
   const closePopover = useCallback(() => {
     setOpen(null)
@@ -158,6 +162,40 @@ export function QuickToggles() {
           </div>
         )}
       </div>
+
+      {canTailscale && <TailscaleToggle />}
+    </div>
+  )
+}
+
+// Liga e desliga o Tailscale sem abrir o app (sem admin). Desligar com o celular ligado nos Ajustes pede confirmação
+function TailscaleToggle() {
+  const { view, confirming, press, confirm, cancel } = useTailscale()
+  return (
+    <div className="relative col-span-3 grid min-w-0" data-part="tailscale-toggle">
+      <Pill
+        on={view.on}
+        busy={view.busy}
+        disabled={view.next === null}
+        icon={<Network size={14} />}
+        label="Tailscale"
+        detail={view.label}
+        title={`Tailscale: ${view.hint}`}
+        onClick={confirming ? cancel : press}
+      />
+      {confirming && (
+        <div role="alertdialog" aria-label="Desligar o Tailscale" className={`${POPOVER} inset-x-0 flex flex-col gap-1.5 p-2.5`}>
+          <p className="text-[11.5px] leading-snug text-white/80">{TAILSCALE_PHONE_WARNING}</p>
+          <div className="flex justify-end gap-1.5">
+            <button type="button" onClick={cancel} className={`h-6 rounded-full bg-white/[0.1] px-2.5 text-[11px] font-semibold text-white/85 transition hover:bg-white/[0.18] ${FOCUS}`}>
+              Cancelar
+            </button>
+            <button type="button" onClick={confirm} className={`h-6 rounded-full bg-rose-400/80 px-2.5 text-[11px] font-semibold text-black transition hover:bg-rose-300 ${FOCUS}`}>
+              Desligar
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, Smartphone, Unplug } from 'lucide-react'
+import { Check, Copy, Network, Smartphone, Unplug } from 'lucide-react'
 import { Switch } from './option-row'
 import { PhoneQr } from './phone-qr'
 import type { SettingsPageProps } from './settings-parts'
+import { useCan } from '../hooks/use-capabilities'
 import { usePhone } from '../hooks/use-phone'
+import { useTailscale } from '../hooks/use-tailscale'
+import { TAILSCALE_PHONE_WARNING } from '../lib/tailscale'
 import { canPair, formatCountdown, NO_TAILSCALE_HINT, pairingSecondsLeft, phoneStatusText, seenText, SERVE_COMMAND } from '../lib/phone'
 
 const TONE = { ok: 'text-emerald-300', warn: 'text-amber-300', bad: 'text-rose-300', idle: 'text-white/45' } as const
@@ -21,6 +24,8 @@ export function SettingsPhone({ settings, onChange }: SettingsPageProps) {
   const ready = enabled && canPair(info)
   const needServe = enabled && !!state && state.tailscale === 'ok' && state.serve === 'missing'
   const noTailscale = enabled && !!state && state.tailscale === 'missing'
+  const canPhone = useCan('phone') // sem node ou sem a interface do celular, sobra só a chave do Tailscale
+  const canTailscale = useCan('tailscale')
 
   useEffect(() => {
     if (!pairing) return
@@ -35,6 +40,14 @@ export function SettingsPhone({ settings, onChange }: SettingsPageProps) {
         window.setTimeout(() => setCopied(false), 2000)
       },
       () => {},
+    )
+  }
+
+  if (!canPhone) {
+    return (
+      <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-3">
+        <section className="card flex min-w-0 flex-col gap-2 py-2.5">{canTailscale && <TailscaleRow />}</section>
+      </div>
     )
   }
 
@@ -94,6 +107,7 @@ export function SettingsPhone({ settings, onChange }: SettingsPageProps) {
       </section>
 
       <section className="card flex min-h-0 min-w-0 flex-col gap-2 py-2.5">
+        {canTailscale && <TailscaleRow />}
         {noTailscale ? (
           <div data-setting="phone.no-tailscale" className="flex flex-col gap-1.5 px-1.5">
             <p className="text-[12px] font-semibold text-white/90">PC sem Tailscale</p>
@@ -139,6 +153,54 @@ export function SettingsPhone({ settings, onChange }: SettingsPageProps) {
           </div>
         )}
       </section>
+    </div>
+  )
+}
+
+// "Tailscale nesta máquina": liga e desliga sem abrir o app e sem admin. Desligar com o celular ligado pede confirmação
+function TailscaleRow() {
+  const { view, confirming, press, confirm, cancel } = useTailscale()
+  return (
+    <div data-setting="phone.tailscale" className="flex flex-col gap-1.5 px-1.5">
+      <div className="flex items-center gap-2">
+        <span className={`grid size-[26px] shrink-0 place-items-center rounded-full ${view.on && view.tone === 'ok' ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/[0.07] text-white/60'}`}>
+          <Network size={15} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[12.5px] font-semibold text-white/90">Tailscale nesta máquina</p>
+          <p data-setting="phone.tailscale.status" className={`text-[10.5px] leading-snug ${TONE[view.tone]}`}>
+            {view.label}
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={view.on}
+          aria-label="Tailscale nesta máquina"
+          disabled={view.next === null}
+          onClick={confirming ? cancel : press}
+          className={`flex h-8 shrink-0 items-center gap-2 rounded-full px-3 text-[12px] font-semibold transition active:scale-[0.98] disabled:opacity-45 ${
+            view.on ? 'bg-emerald-400/20 text-emerald-200 enabled:hover:bg-emerald-400/30' : 'bg-white/[0.09] text-white/90 enabled:hover:bg-white/[0.16]'
+          }`}
+        >
+          {view.busy ? 'Aguarde…' : view.on ? 'Ligado' : 'Desligado'}
+          <Switch on={view.on} />
+        </button>
+      </div>
+      <p className="text-[10.5px] leading-snug text-white/45">{view.hint}</p>
+      {confirming && (
+        <div role="alertdialog" aria-label="Desligar o Tailscale" className="flex flex-col gap-1.5 rounded-xl bg-rose-400/10 px-2.5 py-2">
+          <p className="text-[11.5px] leading-snug text-rose-100">{TAILSCALE_PHONE_WARNING}</p>
+          <div className="flex gap-1.5">
+            <button type="button" onClick={cancel} className="h-7 rounded-full bg-white/[0.1] px-3 text-[11.5px] font-semibold text-white/85 transition hover:bg-white/[0.18]">
+              Cancelar
+            </button>
+            <button type="button" onClick={confirm} className="h-7 rounded-full bg-rose-400/80 px-3 text-[11.5px] font-semibold text-black transition hover:bg-rose-300">
+              Desligar
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

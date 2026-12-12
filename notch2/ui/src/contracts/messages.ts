@@ -33,6 +33,7 @@ import type { WorkMark, WorkState } from '../lib/work'
 import type { PrinterState } from '../lib/printer'
 import type { PhoneBridgeState, PhoneReason } from '../lib/phone'
 import type { FileItem, FileSearchState } from '../lib/file-search'
+import type { TailscaleLinkState, TailscaleReason } from '../lib/tailscale'
 
 // Como as mensagens viajam (WebView2 hoje): lib/transport.ts
 
@@ -124,6 +125,8 @@ export type HostMessage =
   | ({ type: 'printer' } & PrinterState)
   /** Celular (ponte local + Tailscale): mandada no ready, ao ligar e desligar e a cada mudança (só se mudou). Nunca leva token nem hash; pairing.url (com o código) só com phoneWatch ligado */
   | { type: 'phone'; available: boolean; reason?: PhoneReason; state: PhoneBridgeState | null }
+  /** Chave do Tailscale (capacidade tailscale): só com tailscaleWatch ligado e só quando muda. Só o estado (BackendState) e o motivo da falha; nunca IP, e-mail nem nome de máquina. busy = ligando ou desligando */
+  | { type: 'tailscale'; available: boolean; state: TailscaleLinkState; reason: TailscaleReason | null }
 
 export type UiMessage =
   | { type: 'ready' }
@@ -291,4 +294,8 @@ export type UiMessage =
   | { type: 'phonePair'; action: 'start' | 'cancel' }
   /** Desconectar um aparelho (id de 16 hex) */
   | { type: 'phoneForget'; id: string }
+  /** Chave do Tailscale à mostra (on) ou fechada: com on o host lê o estado a cada 5 s (a cada 1 s por 10 s depois de uma ação) */
+  | { type: 'tailscaleWatch'; on: boolean }
+  /** Liga (set --accept-dns=false e up) ou desliga (down) o Tailscale como o usuário, sem admin; um comando por vez */
+  | { type: 'tailscaleSet'; on: boolean }
   | { type: 'quit' }

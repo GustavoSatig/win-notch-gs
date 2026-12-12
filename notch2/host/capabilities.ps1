@@ -90,6 +90,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     aiChat        = { [bool](Find-ClaudeCli) }   # claude.exe nativo achado (chat.ps1); sem rodar nada
     work          = { Test-WorkConfigured }      # config do módulo Trabalho nesta máquina
     phone         = { Test-PhoneCapability }   # Conexões › Celular: node e dist\phone (a ponte e o Tailscale são vistos pela própria tela)
+    tailscale     = { [bool](Get-Command Test-TailscaleAvailable -ErrorAction SilentlyContinue) -and [bool](Test-TailscaleAvailable) }   # chave do Tailscale (Configurações rápidas e Ajustes › Celular): tailscale.exe no PATH ou na pasta padrão (tailscale.ps1); sem ele a chave não aparece
     printer       = { [bool]('Notch2.Printer.Http' -as [type]) }   # HTTP do OctoPrint compilado (não depende do octoprint.json: sem o arquivo a tela mostra "Configurar")
     api           = { [bool](Get-Command Test-ApiAvailable -ErrorAction SilentlyContinue) -and (Test-ApiAvailable) }   # API local: api.ps1 carregou e a pasta api\ é segura (vigia de pé); sem a capacidade some a chave em Ajustes › Sobre
 }

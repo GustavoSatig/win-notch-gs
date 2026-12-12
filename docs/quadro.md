@@ -3,16 +3,7 @@
 > Lista viva, curta, em português simples: **Frente › Fase (parte X de Y)**. A orquestradora atualiza a cada sessão aberta, juntada ou testada. Atualizado em 12/12/2026. Ponto de retomada completo: `docs/retomada.md`. Histórico detalhado: `LOG.md`; status antigo por fase: `NOTCH2.md`; planos: `docs/planos/`.
 
 ## Fazendo agora
-Cinco executoras em paralelo (o Gustavo pediu para aproveitar o limite). Sem commit nelas; a orquestradora junta **uma por vez** e arquiva a sessão na hora. Quem retomar confere no `git log` quais já entraram.
-
-| Sessão | Frente › Fase | Plano |
-| :--- | :--- | :--- |
-| #32 | Celular › Área de transferência entre o PC e o celular (AT) | `celular-extras.md` |
-| #33 | Celular › Mandar link e arquivo (parte 1 de 2): do celular para o PC (EV1) | `celular-extras.md` |
-| #34 | Janelas › Visão de tarefas do notch (parte 1 de 2) (JV1) | `celular-extras.md` |
-| #35 | Celular › Atalhos (AS) | `celular-extras.md` |
-| #36 | Celular › Touchpad e teclado (TP) | `celular-extras.md` |
-| #37 | Documentação: ponto de retomada para outro orquestrador | `docs/retomada.md` |
+Nada em andamento. As cinco fases que rodaram em paralelo (Atalhos, Touchpad e teclado, Área de transferência, Mandar link e arquivo do celular, Visão de tarefas) foram **juntadas na main em 12/12**, uma por vez e um commit por fase. As branches `wip/*` seguem no GitHub (podem ser apagadas depois do teste real).
 
 ## Próximas (uma por vez, só quando o Gustavo pedir)
 1. Celular › Mandar link e arquivo (parte 2 de 2): do PC para o celular (EV2)
@@ -28,11 +19,12 @@ Cinco executoras em paralelo (o Gustavo pediu para aproveitar o limite). Sem com
 Executoras em modo leve (sem `npm ci`, build e preview no worktree); a orquestradora roda tudo na junção.
 
 ## Juntadas na main (12/12)
-Celular partes 1 a 6 e "controlar a tela", Painel de todos os notes, Tailscale pelo notch, Avisos do Claude respondíveis, Abrir com o note desligado, Nunca perder os notes do painel, Notch inteiro no celular (parte 1 de 4). Detalhe no `LOG.md`, entradas de 11 e 12/12. Última: `00135c2`.
+Celular partes 1 a 6 e "controlar a tela", Painel de todos os notes, Tailscale pelo notch, Avisos do Claude respondíveis, Abrir com o note desligado, Nunca perder os notes do painel, Notch inteiro no celular (parte 1 de 4), Celular › Atalhos, Celular › Touchpad e teclado, Celular › Área de transferência, Celular › Mandar link e arquivo (parte 1 de 2), Janelas › Visão de tarefas (parte 1 de 2). Detalhe no `LOG.md`, entradas de 11 e 12/12. Última: `00135c2`.
 
 ## Esperando você (Gustavo)
-- **Atualizar o Avell** (`git pull; cd notch2\ui; npm ci; npm run build` e reabrir o Notch), parear de novo pelo QR ou levar o painel de outro endereço, ligar os ajustes de ver e controlar a tela (e o espelho, se quiser). Sem isso, o app do celular mostra a UI velha em todos os cards.
+- **Avell atualizado em 12/12** (main com as cinco fases, `npm run build` feito e o Notch reaberto). Falta parear de novo pelo QR (o app do celular precisa do app novo: remover e adicionar à tela inicial para o Compartilhar do Android aparecer) e ligar os ajustes que vêm desligados (`Usar o celular como touchpad e teclado`, ver e controlar a tela, espelho).
 - **Testes reais no Android:** Permitir/Negar na notificação; apps e energia (3 confirmações e contagem de 15 s); ver a tela; controlar a tela (pinça, clique, teclado); abrir o app com o note desligado; levar o painel para outro endereço; espelho do notch; Tailscale pela chave do notch (Avell e ThinkPad); volume do ThinkPad no card.
+- **Teste real das cinco fases novas** (celular e notch): **Atalhos** (rodar cada um, confirmação do Modo Jogo e do bloqueio, aviso no notch); **Touchpad e teclado** (mover, clicar, arrastar, rolar, teclado, e o corte ao mexer no mouse do PC); **Área de transferência** (botão do PC, "Copiar" no Android, ler a área do celular, gerenciador de senhas, Win+V); **Mandar link e arquivo** (Compartilhar do Android com um link, uma foto e um PDF; cartão no notch; arquivo em Downloads); **Visão de tarefas** (Win+Tab com várias janelas, busca, fechar uma janela, bloqueio com o FACEIT aberto). Anti-cheat e Modo Jogo só se testam com o jogo/AC ligado, e o `entrada-real.test.ps1` com o FACEIT fechado.
 - **Teste no notch real** das fases já juntadas e não testadas: barra no topo, botões e atalhos, reordenar arrastando, Win+1…9, ícones da bandeja, Ajustes partes 1, 2 e 3, Claude › Previsão da cota, Som › Medidor por app, Busca › Launcher, Bandeja › Menu e fechar app, Energia › Menu do ⊞, Som › Aviso das teclas, Central de notificações, Dock › Recentes, Conexões › Comandos de fora, Claude › Uso por conta, Configurações rápidas › Botões que faltam, Parear Bluetooth, Busca › Arquivos, Ícones do sistema, Acabamento (partes 1 a 3), selo com mapa manual, botão do meio, impressora (com a sua chave). Roteiros nos planos.
 - **No Avell:** teste do KDE Connect (~5 min, `docs/referencias-ferramentas.md`), WL1 (Wake-on-LAN, em casa, no cabo), Modo Jogo e FPS numa partida de CS2.
 

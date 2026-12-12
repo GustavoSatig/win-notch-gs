@@ -1,26 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AVELL_LABEL, batteryText, CONTROL_ERROR_TEXT, clampVolume, POWER_LABEL, PROBLEM_TEXT, resetsInText, TAILSCALE_DOWN_DONE, TAILSCALE_DOWN_WARNING, usageTone, type ActionBody, type AvellMode, type PcData, type UsageAccount } from './control-logic'
 import { fetchPc, sendAction, type NoteTarget } from './phone-api'
+import { BTN, BTN_ON, Section } from './control-parts'
+import { PcApps } from './apps'
+import { PcPower } from './power'
 
 // "Controlar o PC" no detalhe de um note: estado (CPU, RAM, bateria), cota do Claude, mídia, volume e mudo, Modo Jogo (com confirmação),
-// energia ou perfil da Avell e bloquear. O celular só escolhe um comando da lista da ponte; quem faz é o notch do PC (API local).
+// energia ou perfil da Avell, apps (abrir, fechar, forçar) e energia do PC (bloquear, suspender, reiniciar, desligar, sair). O celular só escolhe um comando
+// da lista da ponte; quem faz é o notch do PC (API local).
 
 const POLL_MS = 3000
 const AFTER_ACTION_MS = 600
 const VOLUME_DEBOUNCE_MS = 350
 
-const BTN = 'flex h-12 min-w-0 flex-1 items-center justify-center rounded-xl bg-white/10 px-2 text-sm font-semibold ring-1 ring-white/15 transition active:scale-[0.97] disabled:opacity-40'
-const BTN_ON = 'flex h-12 min-w-0 flex-1 items-center justify-center rounded-xl bg-emerald-400 px-2 text-sm font-semibold text-black transition active:scale-[0.97] disabled:opacity-40'
 const BAR_TONE = { ok: 'bg-emerald-400', warn: 'bg-amber-400', high: 'bg-rose-400' } as const
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="text-xs font-semibold uppercase tracking-wide text-white/50">{title}</p>
-      {children}
-    </div>
-  )
-}
 
 function Meter({ label, value, text }: { label: string; value: number | null; text?: string }) {
   return (
@@ -65,7 +58,7 @@ function UsageCard({ accounts, now }: { accounts: UsageAccount[]; now: number })
   )
 }
 
-export function PcControl({ note, gameMode, onRevoked }: { note: NoteTarget; gameMode: boolean; onRevoked: () => void }) {
+export function PcControl({ note, pcName, gameMode, onRevoked }: { note: NoteTarget; pcName: string; gameMode: boolean; onRevoked: () => void }) {
   const { host, token } = note
   const [data, setData] = useState<PcData | null>(null)
   const [now, setNow] = useState(() => Date.now())
@@ -302,13 +295,9 @@ export function PcControl({ note, gameMode, onRevoked }: { note: NoteTarget; gam
             <p className="text-xs text-white/45">Para ligar de novo, use o notch no PC (Ajustes › Celular ou a fileira da aba Note).</p>
           </Section>
 
-          <Section title="Bloquear">
-            <div className="flex gap-2">
-              <button type="button" disabled={locked || heavyOff} onClick={() => void run('lock', { action: 'windows.lock' }, 'PC bloqueado')} className={BTN}>
-                Bloquear o PC
-              </button>
-            </div>
-          </Section>
+          <PcApps note={note} gameMode={gameMode} disabled={problem !== null} onRevoked={onRevoked} />
+
+          <PcPower note={note} pcName={pcName} gameMode={gameMode} problem={problem !== null} pending={pc?.pendingPower ?? null} onChanged={() => void refresh()} onRevoked={onRevoked} />
         </div>
       )}
       {notice && !problem && (

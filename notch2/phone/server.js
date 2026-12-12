@@ -10,6 +10,8 @@
 // deixa o aparelho se remover sozinho ("Remover do painel").
 // Parte 4: controlar o PC. POST /api/action vira um pedido da API local do notch (actions.js, lista branca, sem texto livre) e
 // GET /api/pc devolve o estado do PC (bateria, CPU, volume...) e a cota do Claude; a ponte só passa o pedido por arquivo, nunca mexe no sistema.
+// Parte 5: GET /api/apps (apps do Iniciar e fixados) e GET /api/running (apps abertos) vêm do host pelo mesmo caminho; abrir, fechar, forçar e a energia
+// (com contagem de 15 s no notch) são ações da lista de /api/action.
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
@@ -241,6 +243,11 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
     if (actions && route === '/api/pc') {
       if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
       return send(res, 200, await actions.pcState());
+    }
+    // Apps e energia (parte 5): listas do Iniciar e dos apps abertos; sempre 200 (o problema do host vai em `problem`); nada vai ao log
+    if (actions && (route === '/api/apps' || route === '/api/running')) {
+      if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
+      return send(res, 200, route === '/api/apps' ? await actions.appsList() : await actions.runningList());
     }
     if (route === '/api/claude/answer') {
       if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });

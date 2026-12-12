@@ -84,10 +84,10 @@ $script:SLEEP_RUNNER = {
     [void][System.Windows.Forms.Application]::SetSuspendState([System.Windows.Forms.PowerState]::Suspend, $false, $false)
 }
 
-function Invoke-PowerAction([string]$action) {
+function Invoke-PowerAction([string]$action, [string]$from = 'menu') {   # $from só vai para o log: menu (⊞ do dock) ou celular (remote.ps1, depois da contagem de 15 s)
     $cmd = Get-PowerCommand $action
     if ($null -eq $cmd) { return $false }
-    Write-NotchLog "Energia: $action (menu)"
+    Write-NotchLog "Energia: $action ($from)"
     try {
         if ($cmd -is [string]) { & $script:SLEEP_RUNNER } else { & $script:POWER_RUNNER $cmd.File $cmd.Args }
         $true

@@ -823,7 +823,7 @@ test('parsePc: estado bom, problema do PC, cota e o que não bate com o formato'
   for (const bad of [null, undefined, 5, 'x', [], {}, { pc: null, problem: null }, { pc: null, problem: 'texto-livre' }, { pc: 'x', problem: null }]) assert.equal(control.parsePc(bad), null, JSON.stringify(bad))
   // campos fora da faixa viram null, nada de campo desconhecido
   const odd = control.parsePc({ pc: { cpu: 101, ram: -1, battery: { pct: 200 }, volume: 35.4, muted: 'sim', micMuted: null, powerMode: 'turbo', avell: { mode: 'Hack', busy: 'sim' }, gameBusy: 1, segredo: 'X' }, problem: null, claude: { accounts: [{ plan: 'A'.repeat(40), windows: [{ id: 'estranha', used: 5 }, { id: '5h', used: 'muito' }, { id: '5h', used: 250, resetsAt: 'ontem' }] }, { plan: '', windows: [] }, 'lixo'] } })
-  assert.deepEqual(odd.pc, { cpu: null, ram: null, battery: null, volume: 35, muted: null, micMuted: null, powerMode: null, avell: { mode: null, busy: false }, gameBusy: false })
+  assert.deepEqual(odd.pc, { cpu: null, ram: null, battery: null, volume: 35, muted: null, micMuted: null, powerMode: null, avell: { mode: null, busy: false }, gameBusy: false, pendingPower: null })
   assert.equal(JSON.stringify(odd).includes('segredo'), false)
   assert.deepEqual(odd.accounts, [{ plan: 'A'.repeat(24), windows: [{ id: '5h', label: '5h', used: 100, resetsAt: null }] }])
   // sem Avell e sem bateria (desktop)
@@ -849,7 +849,10 @@ test('controlErrorKind: cada resposta de erro vira uma frase em palavras', () =>
   assert.equal(k(413, 'grande'), 'invalid')
   assert.equal(k(502, 'host'), 'server')
   assert.equal(k(500, 'interno'), 'server')
-  for (const kind of ['revoked', 'network', 'owner', 'closed', 'off', 'game', 'module', 'failed', 'limit', 'timeout', 'invalid', 'server']) {
+  assert.equal(k(409, 'ocupado'), 'busy')
+  assert.equal(k(409, 'negado'), 'denied')
+  assert.equal(k(429, 'ocupado'), 'limit', 'só o 409 diz ocupado')
+  for (const kind of ['revoked', 'network', 'owner', 'closed', 'off', 'game', 'module', 'failed', 'busy', 'denied', 'limit', 'timeout', 'invalid', 'server']) {
     assert.ok(control.CONTROL_ERROR_TEXT[kind].length > 10, kind)
     assert.ok(!/^(error|erro|undefined)/i.test(control.CONTROL_ERROR_TEXT[kind]), kind)
   }
@@ -893,9 +896,20 @@ test('ações da PWA existem na lista da ponte e no api.ps1 (nada fora da lista 
   }
   // o painel de energia, do Avell, de Modo Jogo, mídia e som: tudo que a tela oferece está no tipo
   const screen = readFileSync(here('../../src/phone/control.tsx'), 'utf8')
-  for (const id of ['media.previous', 'media.playPause', 'media.next', 'sound.muteToggle', 'sound.volume', 'mic.muteToggle', 'game.on', 'game.off', 'windows.lock']) assert.ok(screen.includes(id), id)
+  for (const id of ['media.previous', 'media.playPause', 'media.next', 'sound.muteToggle', 'sound.volume', 'mic.muteToggle', 'game.on', 'game.off']) assert.ok(screen.includes(id), id)
   assert.ok(screen.includes('confirm: true'), 'ligar o Modo Jogo manda a confirmação')
   assert.ok(!/game\.toggle/.test(screen), 'a tela nunca usa o toggle (liga sem perguntar)')
+  // apps e energia: cada ação aparece na tela que a usa, e a ponte exige a confirmação das que apagam
+  const appsScreen = readFileSync(here('../../src/phone/apps.tsx'), 'utf8')
+  for (const id of ['apps.launch', 'running.close', 'running.kill']) assert.ok(appsScreen.includes(id), id)
+  assert.match(appsScreen, /action: 'running\.kill', value: c\.id, confirm: true/, 'forçar manda a confirmação')
+  const powerScreen = readFileSync(here('../../src/phone/power.tsx'), 'utf8')
+  for (const id of ['windows.lock', 'pc.cancel']) assert.ok(powerScreen.includes(id), id)
+  const confirmFile = readFileSync(here('../../src/phone/power-confirm.ts'), 'utf8')
+  for (const id of ['pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout']) assert.ok(confirmFile.includes(`'${id}'`), id)
+  assert.match(powerScreen, /\{ action, confirm: true \}/, 'energia manda a confirmação')
+  for (const id of ['running.kill', 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout']) assert.match(bridge, new RegExp(`\\['${id.replace('.', '\\.')}', \\{[^\\]]*confirm: true`), `${id} exige confirm na ponte`)
+  for (const id of ['apps.launch', 'running.close', 'running.kill']) assert.match(bridge, new RegExp(`\\['${id.replace('.', '\\.')}', \\{[^\\]]*pattern: APP_ID_RE`), `${id} só aceita id de app na ponte`)
 })
 
 test('controlar o PC: cliente HTTP manda só o corpo da lista e o token só ao endereço do note (fetch falso)', async () => {
@@ -969,4 +983,193 @@ test('controlar o PC: cliente HTTP manda só o corpo da lista e o token só ao e
     globalThis.fetch = realFetch
     globalThis.window = realWindow
   }
+})
+
+// ---------- apps e energia (parte 5) ----------
+
+const appsLogic = await import('../../src/phone/apps-logic.ts')
+const powerConfirm = await import('../../src/phone/power-confirm.ts')
+
+const ID_A = 'aaaaaaaaaaaa'
+const ID_B = 'bbbbbbbbbbbb'
+const ID_C = 'cccccccccccc'
+
+test('parsePc: contagem de energia pendente (ação da lista e data); o resto vira null', () => {
+  const until = '2026-12-12T12:00:15.000Z'
+  const ok = control.parsePc({ ...PC_OK, pc: { ...PC_OK.pc, pendingPower: { action: 'shutdown', until } } })
+  assert.deepEqual(ok.pc.pendingPower, { action: 'shutdown', until })
+  assert.equal(control.parsePc(PC_OK).pc.pendingPower, null, 'sem o campo: nenhuma contagem')
+  for (const bad of [{ action: 'format', until }, { action: 'sleep', until: 'ontem' }, { action: 'sleep' }, { action: 'SHUTDOWN', until }, { until }, 'shutdown', [], 5, null]) {
+    assert.equal(control.parsePc({ ...PC_OK, pc: { ...PC_OK.pc, pendingPower: bad } }).pc.pendingPower, null, JSON.stringify(bad))
+  }
+  assert.equal(JSON.stringify(control.parsePc({ ...PC_OK, pc: { ...PC_OK.pc, pendingPower: { action: 'sleep', until, extra: 'SEGREDO' } } })).includes('SEGREDO'), false)
+})
+
+test('parseApps: id fora do padrão, nome vazio e repetido saem; fixado só se estiver na lista; limites', () => {
+  const data = appsLogic.parseApps({
+    pinned: [ID_B, 'ffffffffffff', ID_A, ID_B, 7],
+    apps: [{ id: ID_A, name: '  Bloco   de Notas ' }, { id: ID_B, name: 'Calculadora' }, { id: 'ZZZZZZZZZZZZ', name: 'Id ruim' }, { id: ID_A, name: 'Repetido' }, { id: ID_C, name: '   ' }, { id: ID_C, name: 'x'.repeat(100) }, 'texto', null, { id: 5, name: 'n' }],
+    problem: null,
+  })
+  assert.deepEqual(data.apps.map((a) => a.id), [ID_A, ID_B, ID_C])
+  assert.equal(data.apps[0].name, 'Bloco de Notas')
+  assert.equal(data.apps[2].name.length, 60)
+  assert.deepEqual(data.pinned, [ID_B, ID_A])
+  assert.equal(data.problem, null)
+  assert.deepEqual(appsLogic.pinnedApps(data).map((a) => a.name), ['Calculadora', 'Bloco de Notas'])
+  for (const bad of [null, undefined, 5, 'x', [], {}, { apps: 'x' }]) assert.equal(appsLogic.parseApps(bad), null, JSON.stringify(bad))
+  assert.equal(appsLogic.parseApps({ apps: [], pinned: [], problem: 'texto-livre' }).problem, null)
+  for (const problem of ['fechado', 'desligada', 'sem-resposta', 'host', 'jogo', 'modulo']) assert.equal(appsLogic.parseApps({ apps: [], pinned: [], problem }).problem, problem)
+  const many = appsLogic.parseApps({ pinned: Array.from({ length: 40 }, (_, i) => i.toString(16).padStart(12, '0')), apps: Array.from({ length: 700 }, (_, i) => ({ id: i.toString(16).padStart(12, '0'), name: `App ${i}` })) })
+  assert.deepEqual([many.apps.length, many.pinned.length], [500, 24])
+})
+
+test('parseRunning: janelas, fechando e forçar só quando está fechando; id e nome conferidos', () => {
+  const data = appsLogic.parseRunning({
+    apps: [
+      { id: ID_A, name: 'Bloco de Notas', windows: 2, closing: false, canForce: true },
+      { id: ID_B, name: 'Calculadora', windows: 1, closing: true, canForce: true },
+      { id: ID_C, name: 'Outro', windows: 0, closing: true, canForce: false },
+      { id: 'curto', name: 'Ruim', windows: 1 },
+    ],
+    problem: null,
+  })
+  assert.deepEqual(data.apps, [
+    { id: ID_A, name: 'Bloco de Notas', windows: 2, closing: false, canForce: false },
+    { id: ID_B, name: 'Calculadora', windows: 1, closing: true, canForce: true },
+    { id: ID_C, name: 'Outro', windows: 1, closing: true, canForce: false },
+  ])
+  for (const bad of [null, 'x', [], {}, { apps: 7 }]) assert.equal(appsLogic.parseRunning(bad), null, JSON.stringify(bad))
+  assert.equal(appsLogic.parseRunning({ apps: Array.from({ length: 80 }, (_, i) => ({ id: i.toString(16).padStart(12, '0'), name: `A${i}`, windows: 1 })) }).apps.length, 40)
+})
+
+test('busca de apps: sem acento nem maiúscula, quem começa com o texto vem primeiro', () => {
+  const apps = [{ id: ID_A, name: 'Configurações' }, { id: ID_B, name: 'Calculadora' }, { id: ID_C, name: 'Painel de Configuração do Som' }, { id: 'dddddddddddd', name: 'Notas' }]
+  assert.deepEqual(appsLogic.filterApps(apps, '').map((a) => a.name), apps.map((a) => a.name))
+  assert.deepEqual(appsLogic.filterApps(apps, 'configuracao').map((a) => a.id), [ID_C], 'configuracao (singular) só casa com o painel')
+  assert.deepEqual(appsLogic.filterApps(apps, 'CONFIGURAÇÕES').map((a) => a.id), [ID_A])
+  assert.deepEqual(appsLogic.filterApps(apps, 'config').map((a) => a.id), [ID_A, ID_C], 'quem começa com "config" antes de quem só contém')
+  assert.deepEqual(appsLogic.filterApps(apps, 'som').map((a) => a.id), [ID_C])
+  assert.deepEqual(appsLogic.filterApps(apps, 'zzz'), [])
+  assert.equal(appsLogic.searchKey('  Ação  '), 'acao')
+})
+
+test('textos de apps: confirmações citam o app e o risco; cada problema da lista tem frase', () => {
+  assert.match(appsLogic.closeConfirmText('Bloco de Notas'), /^Fechar Bloco de Notas\? Se houver algo sem salvar, o app pode perguntar no PC/)
+  assert.match(appsLogic.forceConfirmText('Bloco de Notas'), /^Forçar o fim de Bloco de Notas\? O que não foi salvo se perde/)
+  for (const p of ['fechado', 'desligada', 'sem-resposta', 'host', 'jogo', 'modulo']) assert.ok(appsLogic.LIST_PROBLEM_TEXT[p].length > 10, p)
+  assert.match(appsLogic.LIST_PROBLEM_TEXT.jogo, /Modo Jogo/)
+})
+
+test('energia: três confirmações por ação, com o nome do PC na última e o botão armado depois de 700 ms', () => {
+  assert.equal(powerConfirm.ARM_MS, 700)
+  assert.equal(powerConfirm.POWER_COUNTDOWN_S, 15)
+  const shut = powerConfirm.powerSteps('shutdown', 'Avell')
+  assert.equal(shut.length, 3)
+  assert.deepEqual(shut[0], { title: 'Desligar o PC?', text: 'O que não foi salvo nos apps pode se perder.', cancel: 'Cancelar', ok: 'Continuar' })
+  assert.deepEqual(shut[1], { title: 'Tem certeza?', text: 'No PC aparece um aviso de 15 s com Cancelar antes.', cancel: 'Cancelar', ok: 'Tenho certeza' })
+  assert.deepEqual(shut[2], { title: 'Última confirmação', text: 'Desligar Avell agora?', cancel: 'Cancelar', ok: 'Desligar' })
+  assert.equal(powerConfirm.powerSteps('restart', 'ThinkPad')[2].text, 'Reiniciar ThinkPad agora?')
+  assert.equal(powerConfirm.powerSteps('sleep', '  ')[2].text, 'Suspender o PC agora?', 'sem nome do PC: "o PC"')
+  assert.equal(powerConfirm.powerSteps('signout', 'Avell')[2].ok, 'Sair')
+  assert.match(powerConfirm.powerSteps('sleep', 'Avell')[0].text, /acordá-lo no PC/)
+  // as quatro ações da lista, uma frase de cada
+  assert.deepEqual(powerConfirm.POWER_KINDS, ['sleep', 'restart', 'shutdown', 'signout'])
+  assert.deepEqual(powerConfirm.POWER_KINDS.map((k) => powerConfirm.POWER_ACTION[k]), ['pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout'])
+  assert.deepEqual(powerConfirm.POWER_KINDS.map((k) => powerConfirm.POWER_LABEL[k]), ['Suspender', 'Reiniciar', 'Desligar', 'Sair da conta'])
+  assert.match(powerConfirm.POWER_NOTE, /só no PC/)
+})
+
+test('energia: contagem pendente em segundos (para cima, de 0 a 15) e frases', () => {
+  const now = Date.parse('2026-12-12T12:00:00.000Z')
+  const at = (ms) => new Date(now + ms).toISOString()
+  assert.equal(powerConfirm.pendingSeconds(at(15000), now), 15)
+  assert.equal(powerConfirm.pendingSeconds(at(14100), now), 15)
+  assert.equal(powerConfirm.pendingSeconds(at(14000), now), 14)
+  assert.equal(powerConfirm.pendingSeconds(at(200), now), 1)
+  assert.equal(powerConfirm.pendingSeconds(at(-3000), now), 0)
+  assert.equal(powerConfirm.pendingSeconds(at(3_600_000), now), 15)
+  assert.equal(powerConfirm.pendingSeconds('lixo', now), 0)
+  assert.equal(powerConfirm.pendingText('shutdown', 12), 'Desligando em 12 s')
+  assert.equal(powerConfirm.pendingText('signout', 3), 'Saindo da conta em 3 s')
+  assert.match(powerConfirm.requestedText('restart'), /^Reiniciando: no PC aparece a contagem de 15 s com Cancelar/)
+})
+
+test('apps e energia: cliente HTTP — listas por GET, ação com id e confirmação por POST, erros novos em palavras (fetch falso)', async () => {
+  const calls = []
+  const realFetch = globalThis.fetch
+  const realWindow = globalThis.window
+  globalThis.window = { setTimeout: globalThis.setTimeout.bind(globalThis), clearTimeout: globalThis.clearTimeout.bind(globalThis) }
+  let reply = { status: 200, body: {} }
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init })
+    return { status: reply.status, json: async () => reply.body }
+  }
+  const note = { host: 'thinkpad.tail1234.ts.net', token: 'T'.repeat(43) }
+  try {
+    reply = { status: 200, body: { pinned: [ID_A], apps: [{ id: ID_A, name: 'Bloco de Notas' }], problem: null } }
+    const apps = await api.fetchApps(note)
+    assert.equal(apps.ok, true)
+    assert.deepEqual(apps.data.pinned, [ID_A])
+    assert.equal(calls[0].url, 'https://thinkpad.tail1234.ts.net/api/apps')
+    assert.equal(calls[0].init.headers.Authorization, `Bearer ${note.token}`)
+    assert.equal(calls[0].init.method, undefined, 'GET')
+    reply = { status: 200, body: { apps: [{ id: ID_B, name: 'Calculadora', windows: 1, closing: true, canForce: true }], problem: null } }
+    const running = await api.fetchRunning(note)
+    assert.equal(running.data.apps[0].canForce, true)
+    assert.equal(calls[1].url, 'https://thinkpad.tail1234.ts.net/api/running')
+    reply = { status: 200, body: { lixo: true } }
+    assert.deepEqual(await api.fetchApps(note), { ok: false, error: 'server' })
+    assert.deepEqual(await api.fetchRunning(note), { ok: false, error: 'server' })
+    reply = { status: 401, body: { error: 'token' } }
+    assert.deepEqual(await api.fetchApps(note), { ok: false, error: 'revoked' })
+    assert.deepEqual(await api.fetchApps({ host: 'evil.com', token: note.token }), { ok: false, error: 'network' })
+    assert.deepEqual(await api.fetchRunning({ host: 'evil.com', token: note.token }), { ok: false, error: 'network' })
+
+    // ação com id de app e energia com confirmação: o corpo exato
+    calls.length = 0
+    reply = { status: 200, body: { ok: true } }
+    assert.deepEqual(await api.sendAction(note, { action: 'apps.launch', value: ID_A }), { ok: true })
+    assert.deepEqual(await api.sendAction(note, { action: 'running.kill', value: ID_B, confirm: true }), { ok: true })
+    assert.deepEqual(await api.sendAction(note, { action: 'pc.shutdown', confirm: true }), { ok: true })
+    assert.deepEqual(await api.sendAction(note, { action: 'pc.cancel' }), { ok: true })
+    assert.deepEqual(calls.map((c) => JSON.parse(c.init.body)), [{ action: 'apps.launch', value: ID_A }, { action: 'running.kill', value: ID_B, confirm: true }, { action: 'pc.shutdown', confirm: true }, { action: 'pc.cancel' }])
+    for (const c of calls) assert.equal(c.init.method, 'POST')
+
+    // erros novos: ocupado e negado são 409 com a palavra da ponte
+    const err = async (status, body) => {
+      reply = { status, body }
+      const r = await api.sendAction(note, { action: 'pc.restart', confirm: true })
+      assert.equal(r.ok, false)
+      return r.error
+    }
+    assert.equal(await err(409, { error: 'ocupado' }), 'busy')
+    assert.equal(await err(409, { error: 'negado' }), 'denied')
+    assert.equal(await err(409, { error: 'jogo' }), 'game')
+    assert.equal(await err(429, { error: 'limite' }), 'limit')
+  } finally {
+    globalThis.fetch = realFetch
+    globalThis.window = realWindow
+  }
+})
+
+test('telas de apps e energia: id e confirmação do jeito certo, três etapas, nada de caminho ou nome indo ao PC', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { fileURLToPath } = await import('node:url')
+  const here = (p) => fileURLToPath(new URL(p, import.meta.url))
+  const power = readFileSync(here('../../src/phone/power.tsx'), 'utf8')
+  const apps = readFileSync(here('../../src/phone/apps.tsx'), 'utf8')
+  const sheet = readFileSync(here('../../src/phone/confirm-sheet.tsx'), 'utf8')
+  const control = readFileSync(here('../../src/phone/control.tsx'), 'utf8')
+  assert.match(power, /step < 2/, 'três etapas (0, 1 e 2)')
+  assert.match(power, /Confirmação \$\{flow\.step \+ 1\} de 3/)
+  assert.match(sheet, /ARM_MS/, 'botão de confirmar travado no começo')
+  assert.match(sheet, /disabled=\{disabled \|\| !armed\}/)
+  assert.ok(!/localStorage|sessionStorage/.test(apps + power), 'nada de nome de app guardado no celular')
+  assert.ok(!/value: app\.name|value: c\.name/.test(apps), 'só o id vai ao PC, nunca o nome')
+  assert.match(control, /<PcApps /)
+  assert.match(control, /<PcPower /)
+  assert.ok(!/Bloquear o PC/.test(control), 'o Bloquear mudou para a seção Energia')
+  assert.match(power, /Bloquear o PC/)
+  assert.match(apps, /document\.visibilityState/, 'a lista de abertos só consulta com a tela visível')
 })

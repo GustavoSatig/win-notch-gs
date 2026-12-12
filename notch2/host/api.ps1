@@ -13,6 +13,8 @@
 # Estado: state.get devolve em "resultado" o estado do PC (CPU, RAM, bateria, volume, mudo, microfone, energia, Avell) para a ponte do celular;
 #   é só leitura, fica fora do limitador de pedidos (a ponte já cacheia 2 s) e não deixa linha no log (é uma consulta a cada poucos segundos).
 # Tailscale: tailscale.down (sem valor) desliga o Tailscale desta máquina; responde antes e desliga 1,5 s depois (a rede do celular cai junto). Ligar não existe aqui: com o PC fora da tailnet nenhum pedido chegaria.
+# Apps e energia (remote.ps1, kind "host"): apps.list e running.list (consultas, como o state.get), apps.launch, running.close e running.kill (valor = id opaco
+#   de 12 hex, "pattern"), pc.sleep|restart|shutdown|signout (contagem de 15 s no notch) e pc.cancel. Valem para qualquer cliente da API; o id nunca vai ao log.
 # Volume: sound.volume leva um número inteiro de 0 a 100 (a mesma mensagem "volume" do notch, que também tira o mudo).
 # Log (notch2.log): uma linha por pedido, "API: <acao>[=<valor>] (<origem>) ok" ou "... recusado <erro>"; o valor só aparece se for da lista permitida.
 # Contrato: CONTRATOS.md §3.1. Cliente: notch2\api\notch-acao.ps1
@@ -60,6 +62,17 @@ $API_ACTIONS = [ordered]@{
     'avell.turbo'       = @{ values = $null; game = $false }
     'windows.lock'      = @{ values = $null; game = $false }
     'tailscale.down'    = @{ values = $null; game = $false }
+    # Apps e energia pelo celular (remote.ps1): "pattern" = valor texto que casa com a expressão (id opaco de app, -cmatch); ver o cabeçalho do remote.ps1
+    'apps.list'         = @{ values = $null; game = $false; quiet = $true }
+    'apps.launch'       = @{ values = $null; game = $false; pattern = '^[0-9a-f]{12}\z' }
+    'running.list'      = @{ values = $null; game = $false; quiet = $true }
+    'running.close'     = @{ values = $null; game = $false; pattern = '^[0-9a-f]{12}\z' }
+    'running.kill'      = @{ values = $null; game = $false; pattern = '^[0-9a-f]{12}\z' }
+    'pc.sleep'          = @{ values = $null; game = $false }
+    'pc.restart'        = @{ values = $null; game = $false }
+    'pc.shutdown'       = @{ values = $null; game = $false }
+    'pc.signout'        = @{ values = $null; game = $false }
+    'pc.cancel'         = @{ values = $null; game = $true }
 }
 $API_MEDIA_ACTION = @{ 'media.playPause' = 'playpause'; 'media.next' = 'next'; 'media.previous' = 'prev' }   # ação -> action da mensagem media
 
@@ -95,9 +108,14 @@ function Test-ApiRequest([string]$text) {
     $out.acao = $action
     $allowed = $API_ACTIONS[$action].values
     $range = $API_ACTIONS[$action].range
+    $pattern = $API_ACTIONS[$action].pattern
     $value = Get-ApiField $obj 'valor'
     if ($allowed) {
         if ($value -isnot [string] -or $allowed -cnotcontains $value) { $out.erro = 'valor'; return $out }
+        $out.valor = $value
+    } elseif ($pattern) {
+        # texto que casa com o padrão da ação (id de app: 12 hex minúsculos; \z e não $, que aceitaria uma quebra de linha no fim); maiúscula, espaço, número e lista de um item = valor
+        if ($value -isnot [string] -or $value -cnotmatch $pattern) { $out.erro = 'valor'; return $out }
         $out.valor = $value
     } elseif ($range) {
         # só número inteiro dentro do intervalo (texto, booleano, fracionário e fora da faixa = valor)
@@ -171,6 +189,11 @@ function ConvertTo-ApiMessage([string]$acao, $valor, $ctx) {
             if (-not $ctx.tailscale) { return New-ApiRefusal 'modulo' }   # sem tailscale.exe nesta máquina
             # responde antes (answerFirst) e desliga 1,5 s depois: com a rede fora, a resposta não chegaria ao celular
             return & $ui @{ type = 'tailscaleSet'; on = $false; delayMs = 1500; origin = $(if ($ctx.origem) { [string]$ctx.origem } else { 'api' }) } $true
+        }
+        { $_ -cin 'apps.list', 'apps.launch', 'running.list', 'running.close', 'running.kill', 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout', 'pc.cancel' } {
+            # remote.ps1 faz e responde (kind 'host'); apps e abertos são do módulo Apps
+            if ($acao -cmatch '^(apps|running)\.' -and -not $ctx.appsOn) { return New-ApiRefusal 'modulo' }
+            return @{ ok = $true; kind = 'host' }
         }
     }
     New-ApiRefusal 'acao'
@@ -252,6 +275,7 @@ function Read-ApiState {
         volume = (Read-ApiVolume); mudo = (Read-ApiMute); microfoneMudo = $mic
         energia = (Read-ApiPowerMode); avell = $avell
         jogoOcupado = [bool](Test-Running $script:gameProc)
+        energiaPendente = (Get-RemotePowerPending)   # contagem de energia pedida pelo celular: @{ acao; ate } ou $null (remote.ps1)
     }
 }
 
@@ -284,7 +308,7 @@ function Test-ApiEnabled {
 function Resolve-ApiRequest([string]$text, [double]$ageS, $stamps, [double]$nowS) {
     $req = Test-ApiRequest $text
     $quiet = [bool]($req.ok -and $API_ACTIONS[$req.acao].quiet)
-    $out = @{ ok = $false; erro = $req.erro; resultado = $null; acao = $req.acao; valor = $req.valor; origem = $req.origem; run = $null; answerFirst = $false; quiet = $quiet }
+    $out = @{ ok = $false; erro = $req.erro; resultado = $null; acao = $req.acao; valor = $req.valor; origem = $req.origem; run = $null; answerFirst = $false; quiet = $quiet; hostRun = $false }
     if (-not (Test-ApiEnabled)) { $out.erro = 'desligada'; return $out }
     if ($ageS -gt $API_STALE_S) { $out.erro = 'velho'; return $out }
     if (-not $quiet -and -not (Test-ApiRate $stamps $nowS)) { $out.erro = 'limite'; return $out }
@@ -302,6 +326,7 @@ function Resolve-ApiRequest([string]$text, [double]$ageS, $stamps, [double]$nowS
         'self'  { $out.resultado = $plan.result }
         'shell' { $message = $plan.message; $out.run = { Send-ToUi $message }.GetNewClosure() }
         'ui'    { $json = $plan.message | ConvertTo-Json -Compress -Depth 4; $out.run = { Invoke-UiMessage $json }.GetNewClosure() }
+        'host'  { $acao = [string]$req.acao; $valor = $req.valor; $out.hostRun = $true; $out.run = { Invoke-RemoteAction $acao $valor }.GetNewClosure() }   # remote.ps1: devolve @{ ok; erro; resultado }
     }
     $out
 }
@@ -324,7 +349,8 @@ function Write-ApiAnswer([string]$id, $r) {
 # Linha do log: só ação e valor da lista branca, origem validada. Consulta (state.get) não escreve nada: é a tela do celular a cada poucos segundos
 function Write-ApiLog($r) {
     if ($r.quiet) { return }
-    $what = if ($r.acao) { if ($null -ne $r.valor) { "$($r.acao)=$($r.valor)" } else { [string]$r.acao } } else { '?' }
+    # o valor só vai ao log se vem de uma lista ou intervalo da lista branca; id de app (pattern) nunca
+    $what = if ($r.acao) { if ($null -ne $r.valor -and -not $API_ACTIONS[[string]$r.acao].pattern) { "$($r.acao)=$($r.valor)" } else { [string]$r.acao } } else { '?' }
     $end = if ($r.ok) { 'ok' } else { "recusado $($r.erro)" }
     Write-NotchLog "API: $what ($($r.origem)) $end"
 }
@@ -388,7 +414,14 @@ function Invoke-ApiFile([IO.FileInfo]$file) {
         return
     }
     if ($r.ok -and $r.run) {
-        try { & $r.run } catch { Write-NotchLog "API ($($r.acao)): $_"; $r.ok = $false; $r.erro = 'falhou' }
+        try {
+            $ran = @(& $r.run)
+            if ($r.hostRun) {
+                # ações do remote.ps1 respondem com o próprio ok/erro/resultado (um item só; o último vale)
+                $last = $ran[-1]
+                if ($last -is [hashtable]) { $r.ok = [bool]$last.ok; $r.erro = $last.erro; $r.resultado = $last.resultado } else { $r.ok = $false; $r.erro = 'falhou' }
+            }
+        } catch { Write-NotchLog "API ($($r.acao)): $_"; $r.ok = $false; $r.erro = 'falhou' }
     }
     Write-ApiAnswer $id $r; Write-ApiLog $r
 }

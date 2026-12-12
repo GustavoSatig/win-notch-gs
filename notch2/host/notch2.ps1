@@ -171,6 +171,7 @@ function Update-ScreenState {
             Update-NotificationBadges                                     # tela cheia: sem leitura nem selo; ao sair, volta a ler
             Write-NotchLog "Tela cheia: $fs"
         }
+        if ($script:gameOn -or $script:fullscreen) { Stop-RemotePower 'Modo Jogo ou tela cheia' }   # energia pedida pelo celular: sem aviso visível, cancela (remote.ps1)
         Update-FullscreenHide   # o notch some só se a tela cheia é na tela dele (monitors.ps1)
         Sync-WinKey             # Modo Jogo ou tela cheia pausam a tecla Win (winkey.ps1)
         Sync-KeyOsd             # ... e o aviso das teclas de volume (osd-keys.ps1)
@@ -203,6 +204,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'printer.ps1')       # Impressora 3D: OctoPrint (estado, avisos, esfriar)
 . (Join-Path $PSScriptRoot 'phone.ps1')         # Celular: ponte local (node) e pareamento por QR
 . (Join-Path $PSScriptRoot 'tailscale.ps1')     # Tailscale: ligar e desligar pelo notch (CLI sem admin)
+. (Join-Path $PSScriptRoot 'remote.ps1')        # Celular: abrir apps, fechar e forçar abertos, energia com contagem de 15 s (usado pela API local)
 . (Join-Path $PSScriptRoot 'api.ps1')           # API local: comandos de fora (atalhos, KDE Connect, ponte do celular) por arquivo em api\pedidos
 
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
@@ -225,12 +227,13 @@ function Update-ScreenState {
 #                                printerWatch | printerAction
 #                                phoneWatch | phonePair | phoneForget
 #                                tailscaleWatch | tailscaleSet (para a interface, tailscale sai do tailscale.ps1)
+#                                remotePowerCancel (para a interface, remotePower sai do remote.ps1: contagem da energia pedida pelo celular)
 #                                dockJump | dockJumpOpen (para a interface, dockJumpList sai do jumplist.ps1: os recentes de um app do dock)
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     if (Test-ModuleBlocked ([string]$msg.type)) { return }   # módulo desligado nos Ajustes (modules.ps1)
     switch ($msg.type) {
-        'ready'      { $script:uiReady = $true; Clear-DockThumbs; Clear-NotificationBadges; Reset-NotificationList; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Set-WinKeyDigitSlots 0; Sync-WinKey; Sync-KeyOsd; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Sync-TraySpy; Send-Capabilities; Sync-NotchModules -Force; Sync-Phone; Send-Phone -Force; Start-Integration; Start-DockWatch; Start-NekoSkinsWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
+        'ready'      { $script:uiReady = $true; Clear-DockThumbs; Clear-NotificationBadges; Reset-NotificationList; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Set-WinKeyDigitSlots 0; Sync-WinKey; Sync-KeyOsd; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Sync-TraySpy; Send-Capabilities; Sync-NotchModules -Force; Sync-Phone; Send-Phone -Force; Send-RemotePower; Start-Integration; Start-DockWatch; Start-NekoSkinsWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h $msg.rects; Test-DockThumbsInRegion }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
@@ -298,6 +301,7 @@ function Invoke-UiMessage($json) {
         'sound'       { Invoke-NotchSound ([string]$msg.kind) }
         { $_ -in 'brightness', 'volume', 'mute', 'radio', 'gameMode', 'avell', 'powerMode', 'launch', 'kbLayout' } { Invoke-DeviceAction $msg }
         { $_ -in 'quickWatch', 'quickAction', 'hotspotPassword' } { Invoke-QuickAction $msg }
+        'remotePowerCancel' { Stop-RemotePower 'notch' }   # Cancelar no aviso de energia pedida pelo celular (remote.ps1)
         'quit'       { Set-ClosedByUser; $win.Close() }   # fechado pelo menu: o vigia não reabre (maintenance.ps1)
     }
 }
@@ -318,7 +322,7 @@ $wv.Add_CoreWebView2InitializationCompleted({
         $st.IsGeneralAutofillEnabled = $false
 
         $script:core.add_WebMessageReceived({ param($s, $ev) Invoke-UiMessage $ev.WebMessageAsJson })
-        $script:core.add_ProcessFailed({ param($s, $ev) Write-NotchLog "Processo do WebView2 falhou: $($ev.ProcessFailedKind)"; $script:uiReady = $false; Clear-DockThumbs; Clear-NotificationBadges; Stop-WinKey; Stop-KeyOsd })
+        $script:core.add_ProcessFailed({ param($s, $ev) Write-NotchLog "Processo do WebView2 falhou: $($ev.ProcessFailedKind)"; $script:uiReady = $false; Clear-DockThumbs; Clear-NotificationBadges; Stop-WinKey; Stop-KeyOsd; Stop-RemotePower 'interface caiu' })
 
         if ($Dev) {
             $script:core.Navigate('http://127.0.0.1:5173/')
@@ -356,6 +360,7 @@ $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
     try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-KeyOsd; Stop-TrayWatch; Stop-Work; Stop-Printer; Stop-Phone; Stop-Tailscale
+    try { Stop-RemotePower 'notch fechando' } catch {}   # energia pedida pelo celular: a contagem nunca sobrevive ao notch (remote.ps1)
     try { Stop-Api } catch {}   # API local: para o vigia e esvazia api\pedidos e api\respostas
     $chatPoll.Stop(); Stop-ChatTurn -Reason closed   # chat: o claude -p em andamento é encerrado (a pergunta fica com "cancelada")
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era

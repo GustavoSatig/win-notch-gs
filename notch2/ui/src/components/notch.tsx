@@ -41,6 +41,8 @@ import { useWork } from '../hooks/use-work'
 import { useWorkNotices } from '../hooks/use-work-notices'
 import { usePrinter } from '../hooks/use-printer'
 import { PrinterPeek } from './printer-peek'
+import { RemotePowerCard } from './remote-power-card'
+import { useRemotePower } from '../hooks/use-remote-power'
 import { useAgenda } from '../hooks/use-agenda'
 import { useApps } from '../hooks/use-apps'
 import { useAccessories } from '../hooks/use-accessories'
@@ -256,6 +258,7 @@ export function Notch() {
   const fps = useFps()
   const { summary, clear: clearSummary } = useGameSummary()
   const keyOsd = useKeyOsd(!game) // teclas de volume e mudo: barra do notch por ~1,5 s (o host só manda com a capacidade keyOsd)
+  const remotePower = useRemotePower() // contagem de energia pedida pelo celular: cartão com Cancelar (o host executa no fim)
   const lastAsk = useRef<string | undefined>(undefined)
   const { items: queue, targets: queueTargetList, sent: queueSent, dismissSent, actions: queueActions } = useQueue()
   const appsState = useApps()
@@ -297,6 +300,7 @@ export function Notch() {
     usage: Boolean(usageAlert),
     summary: Boolean(summary),
     printer: Boolean(printer.alert),
+    remotePower: Boolean(remotePower.countdown),
   }
   // O host só observa as janelas com o dock à mostra (no Dock · Neko, só com o mouse em cima, um aviso ou um cartão)
   // ou, no Modo Notch, com o painel aberto na aba Apps (prévia das janelas dos fixados)
@@ -743,6 +747,7 @@ export function Notch() {
       {card === 'battery' && batteryAlert && <BatteryPeek device={batteryAlert} onClose={dismissBattery} />}
       {card === 'usage' && usageAlert && <UsagePeek alert={usageAlert} onClose={dismissUsage} />}
       {card === 'summary' && summary && <GameSummaryPeek summary={summary} onClose={clearSummary} />}
+      {card === 'remotePower' && remotePower.countdown && <RemotePowerCard action={remotePower.countdown.action} seconds={remotePower.seconds} onCancel={remotePower.cancel} />}
       {card === 'printer' && printer.alert && (
         <PrinterPeek
           notice={printer.alert}

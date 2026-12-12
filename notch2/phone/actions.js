@@ -24,12 +24,23 @@ const USAGE_ACCOUNTS_MAX = 4;
 const USAGE_FILE_MAX = 64 * 1024;
 const USAGE_LABELS = { '5h': '5 h', semana: 'Semana', gasto: 'Gasto' };
 const POWER_MODES = ['efficiency', 'balanced', 'performance', 'custom'];
+/** Apps e energia (parte 5): id opaco de app, listas e resposta máxima do host */
+const APP_ID_RE = /^[0-9a-f]{12}$/;
+const APPS_CACHE_MS = 30 * 1000;
+const RUNNING_CACHE_MS = 2000;
+const ANSWER_MAX_CHARS = 256 * 1024;
+const APPS_MAX = 500;
+const PINNED_MAX = 24;
+const RUNNING_MAX = 40;
+const NAME_MAX = 60;
+const POWER_KINDS = ['sleep', 'restart', 'shutdown', 'signout'];
 const AVELL_MODES = ['Office', 'Balance', 'Turbo'];
 
 /**
  * Lista branca. `game` = passa no Modo Jogo (igual ao host); `confirm` = o corpo precisa de `confirm: true`
- * (ligar o Modo Jogo fecha apps: nunca por um toque solto); `range` = o valor é um inteiro nesse intervalo; sem `range` não leva valor.
- * @type {ReadonlyMap<string, { game: boolean, confirm?: boolean, range?: [number, number] }>}
+ * (ligar o Modo Jogo, fechar à força e desligar/reiniciar/suspender/sair não são um toque solto); `range` = o valor é um inteiro nesse intervalo;
+ * `pattern` = o valor é um texto que casa com a expressão (id opaco de app); sem `range` nem `pattern` não leva valor.
+ * @type {ReadonlyMap<string, { game: boolean, confirm?: boolean, range?: [number, number], pattern?: RegExp }>}
  */
 const ACTIONS = new Map([
   ['media.playPause', { game: true }],
@@ -49,6 +60,15 @@ const ACTIONS = new Map([
   ['avell.turbo', { game: false }],
   ['windows.lock', { game: false }],
   ['tailscale.down', { game: false, confirm: true }], // tira o PC da tailnet: o celular perde o acesso até alguém ligar no PC (por isso confirma)
+  // Apps e energia (parte 5). As listas (apps.list, running.list) não entram aqui: têm rotas próprias (GET /api/apps e /api/running)
+  ['apps.launch', { game: false, pattern: APP_ID_RE }],
+  ['running.close', { game: false, pattern: APP_ID_RE }],
+  ['running.kill', { game: false, pattern: APP_ID_RE, confirm: true }],
+  ['pc.sleep', { game: false, confirm: true }],
+  ['pc.restart', { game: false, confirm: true }],
+  ['pc.shutdown', { game: false, confirm: true }],
+  ['pc.signout', { game: false, confirm: true }],
+  ['pc.cancel', { game: true }], // cancelar a contagem passa até no Modo Jogo
 ]);
 
 /** Erro da resposta do host -> status HTTP e erro da ponte (`desligada` = API local desligada em Ajustes › Sobre) */
@@ -57,6 +77,8 @@ const HOST_ERRORS = {
   jogo: [409, 'jogo'],
   modulo: [409, 'modulo'],
   falhou: [409, 'falhou'],
+  ocupado: [409, 'ocupado'], // já há uma contagem de energia em andamento
+  negado: [409, 'negado'], // forçar um app que roda como administrador
   limite: [429, 'limite'],
   velho: [504, 'velho'],
 };
@@ -75,7 +97,7 @@ const bool = (value) => (typeof value === 'boolean' ? value : null);
 /**
  * Confere o corpo do POST /api/action. Só devolve ação da lista, valor inteiro dentro do intervalo e confirmação boa.
  * @param {unknown} body
- * @returns {{ ok: true, action: string, value: number | null } | { ok: false, error: 'pedido' | 'acao' | 'valor' | 'confirmacao' }}
+ * @returns {{ ok: true, action: string, value: number | string | null } | { ok: false, error: 'pedido' | 'acao' | 'valor' | 'confirmacao' }}
  */
 function validateAction(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, error: 'pedido' };
@@ -86,6 +108,9 @@ function validateAction(body) {
   if (spec.range) {
     value = int(b.value, spec.range[0], spec.range[1]);
     if (value === null) return { ok: false, error: 'valor' };
+  } else if (spec.pattern) {
+    if (typeof b.value !== 'string' || !spec.pattern.test(b.value)) return { ok: false, error: 'valor' };
+    value = b.value;
   } else if (b.value !== undefined && b.value !== null) return { ok: false, error: 'valor' };
   if (b.confirm !== undefined && typeof b.confirm !== 'boolean') return { ok: false, error: 'confirmacao' };
   if (spec.confirm && b.confirm !== true) return { ok: false, error: 'confirmacao' };
@@ -108,7 +133,68 @@ function normalizePcState(raw) {
     powerMode: POWER_MODES.includes(r.energia) ? r.energia : null,
     avell: av ? { mode: AVELL_MODES.includes(av.modo) ? av.modo : null, busy: av.ocupado === true } : null,
     gameBusy: r.jogoOcupado === true,
+    pendingPower: normalizePendingPower(r.energiaPendente),
   };
+}
+
+/** Contagem de energia em andamento no PC ({ acao, ate }) -> { action, until } (até em ISO UTC); qualquer outra coisa = null */
+function normalizePendingPower(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = /** @type {Record<string, any>} */ (raw);
+  const t = typeof r.ate === 'string' ? Date.parse(r.ate) : NaN;
+  if (!POWER_KINDS.includes(r.acao) || !Number.isFinite(t)) return null;
+  return { action: r.acao, until: new Date(t).toISOString() };
+}
+
+/** Nome mostrado no celular: sem caracteres de controle, espaços juntos, até NAME_MAX (o host já limpa; a ponte confere de novo) */
+function cleanName(value) {
+  if (typeof value !== 'string') return '';
+  const text = value.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  return text.length > NAME_MAX ? text.slice(0, NAME_MAX).trimEnd() : text;
+}
+
+/**
+ * Lista do Iniciar do host ({ fixados: [id], apps: [{ id, nome }] }) -> { pinned: [id], apps: [{ id, name }] }. Id fora do padrão sai; nome limpo e cortado.
+ * @param {unknown} raw
+ */
+function normalizeApps(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = /** @type {Record<string, any>} */ (raw);
+  if (!Array.isArray(r.apps)) return null;
+  const apps = [];
+  const seen = new Set();
+  for (const item of r.apps) {
+    if (apps.length >= APPS_MAX) break;
+    if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !APP_ID_RE.test(item.id) || seen.has(item.id)) continue;
+    const name = cleanName(item.nome);
+    if (!name) continue;
+    seen.add(item.id);
+    apps.push({ id: item.id, name });
+  }
+  const pinned = (Array.isArray(r.fixados) ? r.fixados : []).filter((id) => typeof id === 'string' && seen.has(id)).filter((id, i, all) => all.indexOf(id) === i).slice(0, PINNED_MAX);
+  return { pinned, apps };
+}
+
+/**
+ * Apps abertos do host ({ apps: [{ id, nome, janelas, fechando, forcar }] }) -> { apps: [{ id, name, windows, closing, canForce }] }.
+ * @param {unknown} raw
+ */
+function normalizeRunning(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = /** @type {Record<string, any>} */ (raw);
+  if (!Array.isArray(r.apps)) return null;
+  const apps = [];
+  const seen = new Set();
+  for (const item of r.apps) {
+    if (apps.length >= RUNNING_MAX) break;
+    if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !APP_ID_RE.test(item.id) || seen.has(item.id)) continue;
+    const name = cleanName(item.nome);
+    if (!name) continue;
+    seen.add(item.id);
+    const windows = int(item.janelas, 1, 999);
+    apps.push({ id: item.id, name, windows: windows === null ? 1 : windows, closing: item.fechando === true, canForce: item.fechando === true && item.forcar === true });
+  }
+  return { apps };
 }
 
 /**
@@ -163,6 +249,9 @@ function createActions({ paths, now = Date.now, log = () => {}, isAlive, isGameM
   let cache = null;
   /** @type {Promise<any> | null} */
   let pending = null;
+  /** Listas de apps e de abertos: cache por tipo e um pedido só em chamadas juntas ({ at, value } e a promessa em andamento) */
+  /** @type {Record<'apps' | 'running', { cache: { at: number, value: any, ttl: number } | null, pending: Promise<any> | null, ttl: number }>} */
+  const lists = { apps: { cache: null, pending: null, ttl: APPS_CACHE_MS }, running: { cache: null, pending: null, ttl: RUNNING_CACHE_MS } };
 
   /** Limite da ponte: no máximo RATE_MAX ações em RATE_WINDOW_MS; recusar não conta (a enxurrada não prolonga o bloqueio) */
   function allowRate() {
@@ -196,6 +285,7 @@ function createActions({ paths, now = Date.now, log = () => {}, isAlive, isGameM
       try {
         const text = fs.readFileSync(answerFile, 'utf8');
         fs.rmSync(answerFile, { force: true });
+        if (text.length > ANSWER_MAX_CHARS) return { kind: 'bad' }; // resposta enorme não é de um host desta versão
         const answer = JSON.parse(text);
         if (!answer || typeof answer !== 'object' || answer.formato !== 1 || answer.id !== id || typeof answer.ok !== 'boolean') return { kind: 'bad' };
         return { kind: 'answer', answer };
@@ -212,7 +302,49 @@ function createActions({ paths, now = Date.now, log = () => {}, isAlive, isGameM
     return { kind: 'timeout' };
   }
 
+  /**
+   * Lista pedida ao host (apps.list ou running.list), conferida e guardada. Sempre { ...lista, problem }: o problema do host é dado, não erro da rota.
+   * problem = null | 'fechado' | 'desligada' | 'jogo' | 'modulo' | 'sem-resposta' | 'host'
+   * @param {'apps' | 'running'} kind
+   */
+  async function readList(kind) {
+    const slot = lists[kind];
+    const t = now();
+    const empty = kind === 'apps' ? { pinned: [], apps: [] } : { apps: [] };
+    if (!slot.cache || t - slot.cache.at >= slot.cache.ttl || slot.cache.at > t) {
+      if (!slot.pending) {
+        slot.pending = (async () => {
+          const result = await ask(kind === 'apps' ? 'apps.list' : 'running.list', null);
+          let value;
+          if (result.kind === 'closed') value = { ...empty, problem: 'fechado' };
+          else if (result.kind === 'off') value = { ...empty, problem: 'desligada' };
+          else if (result.kind === 'timeout') value = { ...empty, problem: 'sem-resposta' };
+          else if (result.kind === 'bad') value = { ...empty, problem: 'host' };
+          else if (result.answer.ok) {
+            const list = kind === 'apps' ? normalizeApps(result.answer.resultado) : normalizeRunning(result.answer.resultado);
+            value = list ? { ...list, problem: null } : { ...empty, problem: 'host' };
+          } else {
+            const e = result.answer.erro;
+            value = { ...empty, problem: e === 'desligada' || e === 'jogo' || e === 'modulo' ? e : 'host' };
+          }
+          // com problema (notch fechado, sem resposta...) o cache é curto: quando o notch volta, a lista volta logo
+          slot.cache = { at: now(), value, ttl: value.problem ? Math.min(slot.ttl, RUNNING_CACHE_MS) : slot.ttl };
+          return value;
+        })().finally(() => {
+          slot.pending = null;
+        });
+      }
+      return await slot.pending;
+    }
+    return slot.cache.value;
+  }
+
   return {
+    /** GET /api/apps -> { pinned, apps: [{ id, name }], problem } (sempre 200; cache de 30 s) */
+    appsList: () => readList('apps'),
+    /** GET /api/running -> { apps: [{ id, name, windows, closing, canForce }], problem } (sempre 200; cache de 2 s) */
+    runningList: () => readList('running'),
+
     /**
      * POST /api/action { action, value?, confirm? } -> { status, body, action? } (`action` só quando a ação da lista foi aceita para análise)
      * 400 pedido/acao/valor/confirmacao · 409 fechado/desligada/jogo/modulo/falhou · 429 limite · 502 host · 504 velho/sem-resposta
@@ -229,6 +361,8 @@ function createActions({ paths, now = Date.now, log = () => {}, isAlive, isGameM
       try {
         const result = await ask(checked.action, checked.value);
         cache = null; // o que a ação mudou aparece na próxima leitura do estado, não daqui a 2 s
+        lists.apps.cache = null; // ... e nas listas de apps e de abertos
+        lists.running.cache = null;
         if (result.kind === 'closed') return refuse(409, 'fechado');
         if (result.kind === 'off') return refuse(409, 'desligada');
         if (result.kind === 'timeout') return refuse(504, 'sem-resposta');
@@ -276,4 +410,4 @@ function createActions({ paths, now = Date.now, log = () => {}, isAlive, isGameM
   };
 }
 
-module.exports = { createActions, validateAction, normalizePcState, readUsage, ACTIONS, ANSWER_WAIT_MS, STATE_CACHE_MS, RATE_MAX, RATE_WINDOW_MS, MAX_IN_FLIGHT };
+module.exports = { createActions, validateAction, normalizePcState, normalizeApps, normalizeRunning, readUsage, ACTIONS, APPS_CACHE_MS, RUNNING_CACHE_MS, ANSWER_MAX_CHARS, ANSWER_WAIT_MS, STATE_CACHE_MS, RATE_MAX, RATE_WINDOW_MS, MAX_IN_FLIGHT };

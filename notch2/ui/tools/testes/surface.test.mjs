@@ -10,7 +10,7 @@ const NONE = {
   layout: 'notch', variant: { notch: 'strip', dock: 'full' }, floating: false, dragging: false,
   game: false, focusRunning: false, claudeActive: false, dockPeek: false, attention: false,
   open: false, menu: false, appMenu: false, trayMenu: false, powerMenu: false, appPeek: false, request: 'none', done: 'none',
-  meeting: false, sent: false, focusDone: false, keyOsd: false, battery: false, usage: false, summary: false, printer: false,
+  meeting: false, sent: false, focusDone: false, keyOsd: false, battery: false, usage: false, summary: false, printer: false, remotePower: false,
 }
 const s = (o) => resolveSurface({ ...NONE, ...o })
 const dockNeko = { layout: 'dock', variant: { notch: 'strip', dock: 'neko' } }
@@ -167,4 +167,26 @@ test('teclas de volume: vencem terminou, reunião, fila mandada e foco; perdem p
   assert.equal(s({ ...busy, powerMenu: true }).card, 'powerMenu')
   assert.equal(s({ ...busy, open: true }).card, 'panel')
   assert.equal(s({ ...busy, battery: true }).card, 'volume')
+})
+
+test('contagem de energia do celular: vence tudo (menus, painel, pedido do Claude, avisos e Modo Jogo), nos dois modos', () => {
+  const busy = { remotePower: true }
+  for (const other of [{ menu: true }, { appMenu: true }, { trayMenu: true }, { powerMenu: true }, { open: true }, { request: 'permission' }, { request: 'question' }, { keyOsd: true }, { done: 'plain' }, { done: 'next' }, { meeting: true }, { sent: true }, { focusDone: true }, { battery: true }, { usage: true }, { summary: true }, { printer: true }, { game: true }]) {
+    assert.equal(s({ ...busy, ...other }).card, 'remotePower', JSON.stringify(other))
+    assert.equal(s({ ...busy, ...other, layout: 'dock' }).card, 'remotePower', 'dock ' + JSON.stringify(other))
+  }
+  assert.equal(s(busy).rest, 'strip')
+  // Modo Dock: o dock aparece junto (o cartão mostra o dock, como os outros)
+  const dock = s({ ...dockNeko, ...busy })
+  assert.equal(dock.card, 'remotePower')
+  assert.equal(dock.dockVisible, true)
+  assert.equal(dock.rest, 'dock')
+  // sem a contagem, nada muda
+  assert.equal(s({ remotePower: false }).card, null)
+  assert.equal(s({ remotePower: false, open: true }).card, 'panel')
+})
+
+test('contagem de energia: não é um cartão que aparece sozinho (SELF_CARDS), o clique vale na hora', async () => {
+  const { SELF_CARDS } = await import('../../src/lib/surface.ts')
+  assert.equal(SELF_CARDS.includes('remotePower'), false)
 })

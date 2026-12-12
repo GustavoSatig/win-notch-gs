@@ -3,10 +3,12 @@
 #         (ou notch-acao.cmd -Acao <id>, que limpa o PSModulePath do PowerShell 7)
 # Ações:  ping | notch.open (-Valor apps, notices, device ou tray) | notch.reopen | game.on | game.off | game.toggle | media.playPause | media.next |
 #         media.previous | sound.muteToggle | sound.volume (-Valor 0 a 100) | mic.muteToggle | power.efficiency | power.balanced | power.performance |
-#         avell.office | avell.balance | avell.turbo | windows.lock. A lista e as regras estão em CONTRATOS.md §3.1; a API precisa estar ligada em Ajustes › Sobre
+#         avell.office | avell.balance | avell.turbo | windows.lock | apps.list | apps.launch (-Valor <id de app>) | running.list | running.close (-Valor <id>) |
+#         running.kill (-Valor <id>) | pc.sleep | pc.restart | pc.shutdown | pc.signout (começam uma contagem de 15 s com Cancelar no notch) | pc.cancel.
+#         A lista e as regras estão em CONTRATOS.md §3.1; a API precisa estar ligada em Ajustes › Sobre
 # Origem: quem está pedindo (só vai para o log do notch; letras minúsculas, números e "-", até 24); padrão "script"
 # Esperar: segundos até desistir de esperar a resposta (padrão 3)
-# Saída:  0 = feito (o ping escreve "ok <versão>") · 1 = o notch recusou (escreve o motivo: desligada, acao, valor, limite, velho, jogo, modulo, falhou)
+# Saída:  0 = feito (o ping escreve "ok <versão>") · 1 = o notch recusou (escreve o motivo: desligada, acao, valor, limite, velho, jogo, modulo, falhou, ocupado, negado)
 #         · 2 = o notch não respondeu (fechado, travado ou sem a API pronta)
 # Exemplo com o KDE Connect (sem janela): conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<repo>\notch2\api\notch-acao.ps1" -Acao media.playPause -Origem kde
 # Pasta de dados: a mesma do notch (NOTCH_DATA_DIR, senão %LOCALAPPDATA%\gustavo-notch)

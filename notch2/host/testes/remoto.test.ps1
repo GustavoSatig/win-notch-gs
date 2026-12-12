@@ -1,0 +1,322 @@
+﻿# Teste do remote.ps1 (celular: apps e energia): ids, listas do Iniciar e dos abertos, o que nunca aparece nem fecha, Modo Jogo / tela cheia / anti-cheat
+# (a lista de janelas nem é lida), fechar e forçar com os prazos, a contagem de 15 s da energia (relógio falso), Cancelar, pedido pendente e o limite de 3 em 10 min.
+# Tudo com leitores e executores falsos: nenhuma janela é lida, nenhum processo é fechado ou morto, nenhum shutdown.exe é iniciado.
+# Rodar: powershell -NoProfile -ExecutionPolicy Bypass -File notch2\host\testes\remoto.test.ps1
+# Sai com código 0 se tudo passou
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+if ($PSVersionTable.PSVersion.Major -ne 5) { Write-Host 'Rode com o Windows PowerShell 5.1 (powershell.exe).' -ForegroundColor Red; exit 2 }
+$HOST_DIR = Split-Path $PSScriptRoot -Parent
+$script:failures = 0
+function Check([string]$name, $actual, $expected) {
+    $ok = ($actual -join ',') -ceq ($expected -join ',')
+    if ($ok) { Write-Host "ok    $name" } else { Write-Host "FALHA $name`n      esperado: $($expected -join ',')`n      veio:     $($actual -join ',')"; $script:failures++ }
+}
+Add-Type -AssemblyName WindowsBase
+
+# ----- o que o notch2.ps1 e os outros módulos dariam (falsos) -----
+$script:logs = New-Object System.Collections.Generic.List[string]
+$script:sent = New-Object System.Collections.Generic.List[object]
+$script:calls = New-Object System.Collections.Generic.List[string]
+function Write-NotchLog([string]$m) { $script:logs.Add($m) }
+function Send-ToUi($msg) { $script:sent.Add($msg) }
+function Update-StartApps { $script:calls.Add('Update-StartApps') }
+function Get-PinnedApps { @($script:fakePinned) }
+function Invoke-AppsAction($msg) { $script:calls.Add("launch:$($msg.id)") }
+function Invoke-PowerAction([string]$action, [string]$from = 'menu') { $script:calls.Add("power:$action|$from"); $true }
+$script:startApps = @(); $script:fakePinned = @()
+$script:uiReady = $true; $script:gameOn = $false; $script:fullscreen = $false; $script:phoneProc = $null
+$ANTICHEATS = 'faceitclient', 'faceitservice', 'GCAC'
+
+# Partes reais do host: tray.ps1 (proteção e processos de hoje) e apps.ps1 (nome do app); só as funções e variáveis delas
+Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $HOST_DIR 'tray.cs')))
+function Get-HostParts([string]$file, [string[]]$functions, [string[]]$variables) {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $HOST_DIR $file), [ref]$null, [ref]$null)
+    $found = $ast.FindAll({ param($n)
+        ($n -is [Management.Automation.Language.FunctionDefinitionAst] -and $functions -contains $n.Name) -or
+        ($n -is [Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -match '^\$(script:)?(\w+)$' -and $variables -contains $Matches[2])
+    }, $true)
+    if (@($found).Count -ne ($functions.Count + $variables.Count)) { throw "Trecho de $file não achado (veio $(@($found).Count) de $($functions.Count + $variables.Count))" }
+    foreach ($n in $found) { [scriptblock]::Create($n.Extent.Text) }   # quem chama carrega no escopo do script (dentro da função o ponto só vale nela)
+}
+foreach ($part in (Get-HostParts 'tray.ps1' @('Test-TrayCloseProtected', 'Get-TraySelfPids', 'Get-TrayFreshPids') @('TRAY_CLOSE_PROTECTED', 'TRAY_BLOCK_EXES'))) { . $part }
+foreach ($part in (Get-HostParts 'apps.ps1' @('Get-ExeName') @('exeNames'))) { . $part }
+. (Join-Path $HOST_DIR 'remote.ps1')
+
+# relógio falso (segundos) e leitores falsos
+$script:now = 1000.0
+$script:REMOTE_CLOCK = { $script:now }
+$script:wall = [DateTime]::new(2026, 12, 12, 12, 0, 0, [DateTimeKind]::Utc)
+$script:REMOTE_WALL = { $script:wall }
+$script:fakeWindows = @(); $script:windowReads = 0
+$script:REMOTE_WINDOWS = { $script:windowReads++; $script:fakeWindows }
+$script:anticheat = $false
+$script:REMOTE_ANTICHEAT = { $script:anticheat }
+$script:fakePids = [int[]]@(); $script:pidReads = 0
+$script:REMOTE_PIDS = { param($exe) $script:pidReads++; if ($null -eq $script:fakePids) { $null } else { , $script:fakePids } }
+$script:closed = New-Object System.Collections.Generic.List[string]
+$script:REMOTE_CLOSER = { param($pids) $script:closed.Add(($pids -join '+')) }
+$script:killed = New-Object System.Collections.Generic.List[int]; $script:killDenied = $false
+$script:REMOTE_KILLER = { param($owner) if ($script:killDenied) { throw 'Acesso negado' }; $script:killed.Add($owner) }
+$script:REMOTE_LAUNCHER = { param($aumid) $script:calls.Add("aumid:$aumid") }
+function Reset-Fakes {
+    $script:logs.Clear(); $script:sent.Clear(); $script:calls.Clear(); $script:closed.Clear(); $script:killed.Clear()
+    $script:uiReady = $true; $script:gameOn = $false; $script:fullscreen = $false; $script:anticheat = $false; $script:killDenied = $false
+    $script:windowReads = 0; $script:pidReads = 0; $script:fakePids = [int[]]@(); $script:fakeWindows = @()
+    $script:remoteApps = @{}; $script:remoteRunning = @{}; $script:remoteClosing = @{}; $script:remotePower = $null; $script:remotePowerStamps.Clear()
+    $script:now = 1000.0
+}
+function New-Win([int]$pid1, [string]$path, [string]$title = 'janela') { [pscustomobject]@{ Pid = $pid1; Path = $path; Title = $title; Handle = [long]$pid1 } }
+$WIN = $env:WINDIR
+
+# ---------- 1. ids ----------
+$a1 = Get-RemoteId 'app' 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App'
+Check 'id: 12 hex minúsculos' ($a1 -cmatch '^[0-9a-f]{12}$') $true
+Check 'id: estável' (Get-RemoteId 'app' 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App') $a1
+Check 'id: o tipo separa (app x run)' ((Get-RemoteId 'run' 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App') -ceq $a1) $false
+Check 'id: alvo diferente, id diferente' ((Get-RemoteId 'app' 'outro') -ceq $a1) $false
+$expected = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes('run|c:\x\a.exe')))).Replace('-', '').ToLowerInvariant().Substring(0, 12)
+Check 'id: 12 primeiros hex do SHA-256 de "run|<caminho>"' (Get-RemoteId 'run' 'c:\x\a.exe') $expected
+Check 'nome: controle vira espaço e espaços se juntam' (ConvertTo-RemoteName "  Bloco`tde  `r`nNotas  ") 'Bloco de Notas'
+Check 'nome: corta em 60' ((ConvertTo-RemoteName ('x' * 90)).Length) 60
+
+# ---------- 2. lista do Iniciar ----------
+$apps = @(
+    @{ id = 'Z.App!App'; name = 'Zeta' }, @{ id = 'A.App!App'; name = 'Área de Trabalho' }, @{ id = 'N.App!App'; name = 'Notepad' },
+    @{ id = 'B.App!App'; name = 'bússola' }, @{ id = 'Z.App!App'; name = 'Zeta repetido' }, @{ id = 'V.App!App'; name = '   ' }, @{ id = ''; name = 'Sem id' }
+)
+$list = ConvertTo-RemoteAppList $apps @(@{ id = 'N.App!App'; name = 'x' }, @{ id = 'Z.App!App'; name = 'x' }, @{ id = 'Some.App!App'; name = 'x' }, @{ id = 'N.App!App'; name = 'x' })
+Check 'iniciar: 4 apps (duplicado, sem nome e sem id saem)' @($list.apps).Count 4
+Check 'iniciar: por nome pt-BR, sem diferenciar maiúsculas e acento' (@($list.apps | ForEach-Object { $_.nome }) -join '|') 'Área de Trabalho|bússola|Notepad|Zeta'
+Check 'iniciar: fixados na ordem do apps.json, sem o que não está no Iniciar nem repetido' (@($list.fixados) -join ',') ((Get-RemoteId 'app' 'N.App!App') + ',' + (Get-RemoteId 'app' 'Z.App!App'))
+Check 'iniciar: o mapa leva o id ao AUMID' $list.map[(Get-RemoteId 'app' 'Z.App!App')] 'Z.App!App'
+Check 'iniciar: item só tem id e nome' (@($list.apps[0].Keys | Sort-Object) -join ',') 'id,nome'
+Check 'iniciar: nenhum AUMID na parte que vai ao celular' ((($list.apps | ForEach-Object { $_.id + $_.nome }) -join '') -match '!App') $false
+$many = @(1..620 | ForEach-Object { @{ id = "P$_.App!App"; name = ('App {0:D4}' -f $_) } })
+$manyPinned = @(1..40 | ForEach-Object { @{ id = "P$_.App!App"; name = 'x' } })
+$bigList = ConvertTo-RemoteAppList $many $manyPinned
+Check 'iniciar: no máximo 500 apps' @($bigList.apps).Count 500
+Check 'iniciar: no máximo 24 fixados' @($bigList.fixados).Count 24
+Check 'iniciar: sem apps devolve listas vazias' (@((ConvertTo-RemoteAppList @() @()).apps).Count) 0
+
+# ---------- 3. o que nunca aparece nem fecha ----------
+$self = [int[]]@(4242)
+foreach ($p in "$WIN\System32\notepad.exe", "$WIN\explorer.exe", 'C:\notch2\Notch.exe', 'C:\Windows2\x\powershell.exe', 'C:\PS\pwsh.exe', 'C:\Program Files\Claude\claude.exe',
+    'C:\Program Files (x86)\Microsoft\EdgeWebView\Application\msedgewebview2.exe', 'C:\FACEIT\faceitclient.exe', 'C:\FACEIT\faceitservice.exe', 'C:\GC\GCAC.exe', 'C:\GC\EMAC_x.exe',
+    'C:\Riot\vgc.exe', 'C:\EAC\EasyAntiCheat_EOS.exe', 'C:\BE\BEService.exe', 'C:\Jogos\cs2.exe', 'D:\SteamLibrary\steamapps\common\Jogo\jogo.exe', 'C:\Program Files\Epic Games\Fortnite\f.exe',
+    'C:\Riot Games\VALORANT\v.exe', 'C:\Program Files\EA Games\Apex\a.exe', 'C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games\Far Cry\fc.exe', '') {
+    Check "escondido: $p" (Test-RemoteHidden $p @(1) $self) $true
+}
+Check 'escondido: o processo da ponte do celular (pid em selfPids)' (Test-RemoteHidden 'C:\Program Files\nodejs\node.exe' @(4242) $self) $true
+Check 'escondido: o mesmo .exe sem o pid da ponte aparece' (Test-RemoteHidden 'C:\Program Files\nodejs\node.exe' @(77) $self) $false
+foreach ($p in 'C:\Program Files\Notepad++\notepad++.exe', 'C:\Users\g\AppData\Local\Programs\Microsoft VS Code\Code.exe', 'C:\Program Files\Opera GX\opera.exe', 'C:\Program Files\Spotify\Spotify.exe') {
+    Check "aparece: $p" (Test-RemoteHidden $p @(1) $self) $false
+}
+
+# ---------- 4. lista de abertos ----------
+$closing = @{}
+$wins = @(
+    (New-Win 10 'C:\Program Files\Notepad++\notepad++.exe' 'segredo.txt - Notepad++'), (New-Win 10 'C:\Program Files\Notepad++\notepad++.exe' 'outro.txt - Notepad++'),
+    (New-Win 20 'C:\Program Files\Opera GX\opera.exe' 'Banco do Brasil'), (New-Win 30 "$WIN\explorer.exe" 'Pasta'), (New-Win 31 'C:\notch2\Notch.exe' 'Notch'),
+    (New-Win 32 'C:\GC\GCAC.exe' 'gc'), (New-Win 33 'C:\Jogos\cs2.exe' 'CS2'), (New-Win 34 'C:\Program Files\nodejs\node.exe' 'node'), (New-Win 35 '' 'sem caminho'),
+    (New-Win 36 'D:\SteamLibrary\steamapps\common\X\x.exe' 'x'), (New-Win 11 'C:\program files\notepad++\NOTEPAD++.EXE' 'terceira')
+)
+$nameOf = { param($exe) switch -wildcard ($exe.ToLowerInvariant()) { '*notepad++*' { 'Notepad++' } '*opera*' { 'Opera GX' } default { 'Outro' } } }
+$r = ConvertTo-RemoteRunningList $wins ([int[]]@(34)) $closing 1000.0 $nameOf
+Check 'abertos: só os dois apps normais' (@($r.items | ForEach-Object { $_.nome }) -join '|') 'Notepad++|Opera GX'
+Check 'abertos: janelas por .exe (caixa do caminho não separa)' (@($r.items | ForEach-Object { $_.janelas }) -join ',') '3,1'
+Check 'abertos: id é o de "run|<caminho minúsculo>"' $r.items[0].id (Get-RemoteId 'run' 'c:\program files\notepad++\notepad++.exe')
+Check 'abertos: campos do item' (@($r.items[0].Keys | Sort-Object) -join ',') 'fechando,forcar,id,janelas,nome'
+$json = ($r.items | ConvertTo-Json -Depth 6 -Compress)
+Check 'abertos: nenhum título nem caminho vai à lista' (($json -match 'segredo|Banco do Brasil|Program Files|opera\.exe') -or ($json -match 'outro\.txt')) $false
+Check 'abertos: o mapa guarda o .exe de cada id' $r.exes[$r.items[1].id].exe 'C:\Program Files\Opera GX\opera.exe'
+$idN = $r.items[0].id
+foreach ($case in @(@(0, $true, $false), @(4.9, $true, $false), @(5, $true, $true), @(119, $true, $true), @(120, $true, $true), @(121, $false, $false))) {
+    $c = @{ $idN = @{ exe = 'x'; at = 1000.0 - $case[0] } }
+    $q = ConvertTo-RemoteRunningList $wins ([int[]]@(34)) $c 1000.0 $nameOf
+    Check "fechando há $($case[0]) s: fechando/forçar" ("$($q.items[0].fechando)/$($q.items[0].forcar)") "$($case[1])/$($case[2])"
+}
+$wins45 = @(1..60 | ForEach-Object { New-Win (1000 + $_) ("C:\Apps\app$_.exe") })
+Check 'abertos: no máximo 40' @((ConvertTo-RemoteRunningList $wins45 ([int[]]@()) @{} 1000.0 { param($e) [IO.Path]::GetFileNameWithoutExtension($e) }).items).Count 40
+
+# ---------- 5. Modo Jogo, tela cheia e anti-cheat: a lista de janelas nem é lida ----------
+foreach ($mode in 'gameOn', 'fullscreen', 'anticheat') {
+    Reset-Fakes
+    $script:fakeWindows = $wins
+    if ($mode -eq 'anticheat') { $script:anticheat = $true } elseif ($mode -eq 'gameOn') { $script:gameOn = $true } else { $script:fullscreen = $true }
+    $x = Invoke-RemoteAction 'running.list' $null
+    Check "running.list com $mode = jogo" "$($x.ok)/$($x.erro)" 'False/jogo'
+    Check "running.list com $mode não lê as janelas" $script:windowReads 0
+    $x = Invoke-RemoteAction 'running.close' $idN
+    Check "running.close com $mode = jogo, sem ler processos" "$($x.erro)/$($script:pidReads)/$($script:closed.Count)" 'jogo/0/0'
+    $x = Invoke-RemoteAction 'running.kill' $idN
+    Check "running.kill com $mode = jogo, sem ler processos" "$($x.erro)/$($script:pidReads)/$($script:killed.Count)" 'jogo/0/0'
+}
+Reset-Fakes
+$script:fullscreen = $true
+$x = Invoke-RemoteAction 'apps.launch' $a1
+Check 'apps.launch em tela cheia = jogo' "$($x.erro)/$($script:calls.Count)" 'jogo/0'
+
+# ---------- 6. fechar e forçar ----------
+Reset-Fakes
+$script:fakeWindows = $wins; $script:startApps = @()
+$script:phoneProc = [pscustomobject]@{ Id = 34; HasExited = $false }   # a ponte do celular (node) nunca aparece
+$x = Invoke-RemoteAction 'running.list' $null
+Check 'running.list: ok com 2 apps' "$($x.ok)/$(@($x.resultado.apps).Count)" 'True/2'
+$idN = ($x.resultado.apps | Where-Object { $_.nome -like 'notepad*' }).id
+$idO = ($x.resultado.apps | Where-Object { $_.nome -like 'opera*' }).id
+Check 'running.close: id fora da última lista = falhou' (Invoke-RemoteAction 'running.close' 'aaaaaaaaaaaa').erro 'falhou'
+Check 'running.close: id fora do padrão = falhou' (Invoke-RemoteAction 'running.close' 'ABC').erro 'falhou'
+$script:fakePids = [int[]]@(10, 11)
+$x = Invoke-RemoteAction 'running.close' $idN
+Check 'running.close: ok e WM_CLOSE nos processos de hoje' "$($x.ok)/$($script:closed -join ';')" 'True/10+11'
+$script:now = 1002.0
+Check 'running.list logo depois: fechando, ainda sem forçar' ((Invoke-RemoteAction 'running.list' $null).resultado.apps | Where-Object { $_.id -ceq $idN } | ForEach-Object { "$($_.fechando)/$($_.forcar)" }) 'True/False'
+Check 'running.kill aos 2 s = falhou (cedo)' (Invoke-RemoteAction 'running.kill' $idN).erro 'falhou'
+Check 'running.kill: nada foi morto cedo' $script:killed.Count 0
+$script:now = 1006.0
+Check 'running.list aos 6 s: pode forçar' ((Invoke-RemoteAction 'running.list' $null).resultado.apps | Where-Object { $_.id -ceq $idN } | ForEach-Object { "$($_.fechando)/$($_.forcar)" }) 'True/True'
+Check 'running.kill: um app que nunca recebeu "Fechar" = falhou' (Invoke-RemoteAction 'running.kill' $idO).erro 'falhou'
+$script:killDenied = $true
+Check 'running.kill: acesso negado = negado' (Invoke-RemoteAction 'running.kill' $idN).erro 'negado'
+$script:killDenied = $false
+$x = Invoke-RemoteAction 'running.kill' $idN
+Check 'running.kill aos 6 s: ok, mata os dois processos' "$($x.ok)/$($script:killed -join ',')" 'True/10,11'
+Check 'running.kill de novo = falhou (o fechamento acabou)' (Invoke-RemoteAction 'running.kill' $idN).erro 'falhou'
+$script:now = 1500.0
+Check 'running.close com a lista de 8 min atrás = falhou' (Invoke-RemoteAction 'running.close' $idO).erro 'falhou'
+$script:fakeWindows = $wins; [void](Invoke-RemoteAction 'running.list' $null)
+$script:fakePids = [int[]]@(); $script:closed.Clear()
+Check 'running.close de app que já saiu: ok sem fechar nada' "$((Invoke-RemoteAction 'running.close' $idO).ok)/$($script:closed.Count)" 'True/0'
+$script:fakePids = $null
+Check 'running.close com anti-cheat que apareceu depois da lista = jogo' (Invoke-RemoteAction 'running.close' $idO).erro 'jogo'
+$script:fakePids = [int[]]@($PID)
+Check 'running.close de processo protegido (pid do próprio notch) = falhou' (Invoke-RemoteAction 'running.close' $idO).erro 'falhou'
+$script:fakePids = [int[]]@(20); $script:closed.Clear()
+[void](Invoke-RemoteAction 'running.close' $idO)
+$script:now = 1503.0
+Check 'running.kill com 3 s e depois do prazo de 120 s' ((Invoke-RemoteAction 'running.kill' $idO).erro) 'falhou'
+$script:now = 1500.0 + 125.0
+Check 'running.kill depois de 120 s = falhou' (Invoke-RemoteAction 'running.kill' $idO).erro 'falhou'
+$script:now = 1500.0 + 10.0; $script:fakePids = [int[]]@()
+Check 'running.kill de quem já não está vivo = falhou' (Invoke-RemoteAction 'running.kill' $idO).erro 'falhou'
+
+# ---------- 7. abrir app ----------
+Reset-Fakes
+$script:startApps = @(@{ id = 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App'; name = 'Bloco de Notas' }, @{ id = 'Spotify.App'; name = 'Spotify' })
+$script:fakePinned = @(@{ id = 'Spotify.App'; name = 'Spotify' })
+$x = Invoke-RemoteAction 'apps.list' $null
+Check 'apps.list: ok, 2 apps e 1 fixado' "$($x.ok)/$(@($x.resultado.apps).Count)/$(@($x.resultado.fixados).Count)" 'True/2/1'
+Check 'apps.list: os ids são os de app|AUMID' (@($x.resultado.apps | ForEach-Object { $_.id }) -contains $a1) $true
+Check 'apps.list: chaves do resultado' (@($x.resultado.Keys | Sort-Object) -join ',') 'apps,fixados'
+$script:calls.Clear()
+$x = Invoke-RemoteAction 'apps.launch' $a1
+Check 'apps.launch: abre o AUMID certo' "$($x.ok)/$($script:calls -join ';')" 'True/aumid:Microsoft.WindowsNotepad_8wekyb3d8bbwe!App'
+$script:calls.Clear(); $script:remoteApps = @{}
+$x = Invoke-RemoteAction 'apps.launch' $a1
+Check 'apps.launch: sem mapa, refaz a lista e abre' "$($x.ok)/$($script:calls -join ';')" 'True/Update-StartApps;aumid:Microsoft.WindowsNotepad_8wekyb3d8bbwe!App'
+$script:calls.Clear()
+$x = Invoke-RemoteAction 'apps.launch' 'aaaaaaaaaaaa'
+Check 'apps.launch: id desconhecido = falhou (depois de refazer o mapa)' "$($x.erro)/$(@($script:calls | Where-Object { $_ -like 'aumid:*' }).Count)" 'falhou/0'
+Check 'apps.launch: id com maiúscula = falhou' (Invoke-RemoteAction 'apps.launch' 'AAAAAAAAAAAA').erro 'falhou'
+Check 'apps.launch: id com quebra de linha no fim = falhou' (Invoke-RemoteAction 'apps.launch' ($a1 + "`n")).erro 'falhou'
+Check 'running.close: id com quebra de linha no fim = falhou' (Invoke-RemoteAction 'running.close' ($a1 + "`n")).erro 'falhou'
+$script:REMOTE_LAUNCHER = { param($aumid) throw 'nao abriu' }
+Check 'apps.launch: o lançador falhou = falhou' (Invoke-RemoteAction 'apps.launch' $a1).erro 'falhou'
+$script:REMOTE_LAUNCHER = { param($aumid) $script:calls.Add("aumid:$aumid") }
+
+# ---------- 8. energia: contagem de 15 s ----------
+Reset-Fakes
+$x = Invoke-RemoteAction 'pc.shutdown' $null
+Check 'pc.shutdown: ok e a interface recebe a contagem' "$($x.ok)/$($script:sent[0].type)/$($script:sent[0].action)/$($script:sent[0].origin)" 'True/remotePower/shutdown/celular'
+Check 'pc.shutdown: o "até" é daqui a 15 s (ms desde 1970)' $script:sent[0].until (ConvertTo-RemoteEpochMs ($script:wall.AddSeconds(15)))
+Check 'pc.shutdown: nada executou ainda' $script:calls.Count 0
+$pend = Get-RemotePowerPending
+Check 'pendente: ação e hora ISO em UTC' "$($pend.acao)/$($pend.ate)" 'shutdown/2026-12-12T12:00:15.000Z'
+Check 'pc.restart durante a contagem = ocupado' (Invoke-RemoteAction 'pc.restart' $null).erro 'ocupado'
+$script:now = 1014.9; Update-RemotePower
+Check 'aos 14,9 s não executa' $script:calls.Count 0
+$script:now = 1015.0; Update-RemotePower
+Check 'aos 15 s executa uma vez, pelo Invoke-PowerAction, com origem celular' ($script:calls -join ';') 'power:shutdown|celular'
+Check 'depois de executar não há pendente e o cartão some' "$($null -eq (Get-RemotePowerPending))/$($script:sent[-1].action)" 'True/'
+$script:now = 1100.0; Update-RemotePower
+Check 'não executa de novo' $script:calls.Count 1
+
+# cada ação vira o nome certo
+foreach ($pair in @(@('pc.sleep', 'sleep'), @('pc.restart', 'restart'), @('pc.signout', 'signout'))) {
+    Reset-Fakes
+    [void](Invoke-RemoteAction $pair[0] $null)
+    $script:now = 1015.0; Update-RemotePower
+    Check "$($pair[0]) executa $($pair[1])" ($script:calls -join ';') "power:$($pair[1])|celular"
+}
+
+# cancelamentos: Cancelar no notch, pc.cancel, notch fechando, interface caindo, Modo Jogo e tela cheia; nenhum executa
+foreach ($way in 'notch', 'pc.cancel', 'fechando', 'interface', 'jogo', 'cheia', 'semUi') {
+    Reset-Fakes
+    [void](Invoke-RemoteAction 'pc.restart' $null)
+    $script:now = 1005.0
+    switch ($way) {
+        'notch'     { Stop-RemotePower 'notch' }
+        'pc.cancel' { [void](Invoke-RemoteAction 'pc.cancel' $null) }
+        'fechando'  { Stop-RemotePower 'notch fechando' }
+        'interface' { $script:uiReady = $false; Stop-RemotePower 'interface caiu' }
+        'jogo'      { $script:gameOn = $true; Update-RemotePower }
+        'cheia'     { $script:fullscreen = $true; Update-RemotePower }
+        'semUi'     { $script:uiReady = $false; Update-RemotePower }
+    }
+    $script:now = 1020.0; $script:uiReady = $true; $script:gameOn = $false; $script:fullscreen = $false; Update-RemotePower
+    Check "cancelar ($way): nada executa, sem pendente e o cartão some" "$($script:calls.Count)/$($null -eq (Get-RemotePowerPending))/$($script:sent[-1].action)" '0/True/'
+}
+Reset-Fakes
+Check 'pc.cancel sem contagem = ok' "$((Invoke-RemoteAction 'pc.cancel' $null).ok)/$($script:sent.Count)" 'True/0'
+Reset-Fakes; $script:uiReady = $false
+Check 'energia sem interface = falhou (sem aviso não executa)' "$((Invoke-RemoteAction 'pc.sleep' $null).erro)/$($script:sent.Count)" 'falhou/0'
+Reset-Fakes; $script:fullscreen = $true
+Check 'energia em tela cheia = jogo' (Invoke-RemoteAction 'pc.sleep' $null).erro 'jogo'
+Reset-Fakes; $script:gameOn = $true
+Check 'energia no Modo Jogo = jogo' (Invoke-RemoteAction 'pc.sleep' $null).erro 'jogo'
+
+# limite de 3 em 10 min; cancelar não conta
+Reset-Fakes
+foreach ($i in 1..3) { $script:now = 1000.0 + $i * 20; Check "limite: pedido $i passa" (Invoke-RemoteAction 'pc.restart' $null).ok $true; $script:now += 15; Update-RemotePower }
+$script:now = 1100.0
+Check 'limite: o 4º em 10 min = limite' (Invoke-RemoteAction 'pc.restart' $null).erro 'limite'
+Check 'limite: recusar não deixa contagem nem aviso' "$($null -eq (Get-RemotePowerPending))" 'True'
+$script:now = 1000.0 + 20 + 601
+Check 'limite: passados 10 min do primeiro, volta a passar' (Invoke-RemoteAction 'pc.restart' $null).ok $true
+Reset-Fakes
+foreach ($i in 1..5) { $script:now = 1000.0 + $i; [void](Invoke-RemoteAction 'pc.restart' $null); Stop-RemotePower 'notch' }
+Check 'limite: 5 cancelamentos seguidos não contam' (Invoke-RemoteAction 'pc.restart' $null).ok $true
+
+# ---------- 9. resposta, erros e log ----------
+Reset-Fakes
+Check 'ação fora da lista = acao' (Invoke-RemoteAction 'pc.hibernate' $null).erro 'acao'
+Check 'ação em outra caixa = acao' (Invoke-RemoteAction 'PC.SHUTDOWN' $null).erro 'acao'
+$script:fakeWindows = $wins; [void](Invoke-RemoteAction 'running.list' $null)
+$script:REMOTE_WINDOWS = { throw 'falha de leitura' }
+Check 'leitura que falha = falhou (nunca lança)' (Invoke-RemoteAction 'running.list' $null).erro 'falhou'
+$script:REMOTE_WINDOWS = { $script:windowReads++; $script:fakeWindows }
+$logText = $script:logs -join "`n"
+Check 'log sem nome de app, título, caminho nem id' ($logText -match 'Notepad|Opera|segredo|Banco|Program Files|[0-9a-f]{12}') $false
+Reset-Fakes; [void](Invoke-RemoteAction 'pc.shutdown' $null); Stop-RemotePower 'notch'
+Check 'log da energia: só ação e motivo' ($script:logs -join '|') 'Energia: shutdown em 15 s (celular)|Energia: shutdown cancelada (notch)'
+
+# ---------- 10. o arquivo ----------
+$path = Join-Path $HOST_DIR 'remote.ps1'
+$text = [IO.File]::ReadAllText($path)
+Check 'remote.ps1 não executa energia por conta própria (só o Invoke-PowerAction do device.ps1)' ($text -match 'shutdown\.exe|Stop-Computer|Restart-Computer|rundll32|SetSuspendState|Start-Process') $false
+Check 'remote.ps1 só fecha e mata pelos executores trocáveis' ((@([regex]::Matches($text, 'Stop-Process')).Count)) 1
+$errs = $null
+[void][Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$errs)
+Check 'remote.ps1 sem erro de parser' $errs.Count 0
+Check 'remote.ps1 tem BOM UTF-8' ([IO.File]::ReadAllBytes($path)[0..2] -join ',') '239,187,191'
+Check 'o notch2.ps1 carrega o remote.ps1 antes do api.ps1' (([IO.File]::ReadAllText((Join-Path $HOST_DIR 'notch2.ps1')) -replace '(?s).*?(remote\.ps1).*?(api\.ps1).*', '$1 $2')) 'remote.ps1 api.ps1'
+
+# ---------- 11. leituras reais, sem efeito ----------
+$real = [bool](Test-RemoteAnticheat)
+Check 'Test-RemoteAnticheat de verdade devolve verdadeiro/falso' ($real -is [bool]) $true
+$freshPids = & { Get-TrayFreshPids 'C:\nao\existe\zzz-remoto.exe' }
+Check 'Get-TrayFreshPids de um .exe que não existe devolve lista vazia (ou $null com anti-cheat rodando)' ($(if ($null -eq $freshPids) { $real } else { @($freshPids).Count -eq 0 })) $true
+
+if ($script:failures) { Write-Host "`n$($script:failures) falha(s)" -ForegroundColor Red; exit 1 }
+Write-Host "`nTudo certo." -ForegroundColor Green

@@ -1,4 +1,5 @@
 import { controlErrorKind, parsePc, type ActionBody, type ControlError, type PcData } from './control-logic'
+import { parseApps, parseRunning, type AppsData, type RunningData } from './apps-logic'
 import { answerErrorKind, errorKind, noteUrl, parseState, type AnswerBody, type ApiErrorKind, type PhoneStateData } from './phone-logic'
 
 // Cliente da ponte de um note. Toda chamada HTTP da PWA passa por aqui: o endereço vem do note (noteUrl só aceita /api/... de um host
@@ -80,6 +81,26 @@ export async function sendAction(note: NoteTarget, body: ActionBody): Promise<{ 
   const { status, json } = await call(note.host, '/api/action', { method: 'POST', headers: jsonAuth(note), body: JSON.stringify(body) })
   if (status === 200) return { ok: true }
   return { ok: false, error: controlErrorKind(status, (json as { error?: unknown } | null)?.error) }
+}
+
+/** Apps do Menu Iniciar do PC e os fixados (ids opacos). Sempre 200 na ponte: o motivo da falta vem em `problem` */
+export async function fetchApps(note: NoteTarget): Promise<ApiResult<AppsData>> {
+  const { status, json } = await call(note.host, '/api/apps', { headers: auth(note) })
+  if (status === 200) {
+    const data = parseApps(json)
+    return data ? { ok: true, data } : { ok: false, error: 'server' }
+  }
+  return { ok: false, error: errorKind(status, 'state') }
+}
+
+/** Apps abertos agora no PC (ids opacos, com o estado de "fechando") */
+export async function fetchRunning(note: NoteTarget): Promise<ApiResult<RunningData>> {
+  const { status, json } = await call(note.host, '/api/running', { headers: auth(note) })
+  if (status === 200) {
+    const data = parseRunning(json)
+    return data ? { ok: true, data } : { ok: false, error: 'server' }
+  }
+  return { ok: false, error: errorKind(status, 'state') }
 }
 
 /** Chave pública VAPID da ponte (para o navegador se inscrever no push) */

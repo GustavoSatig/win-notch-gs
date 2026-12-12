@@ -24,6 +24,13 @@ export interface PcState {
   avell: { mode: AvellMode | null; busy: boolean } | null
   /** o script do Modo Jogo está rodando agora */
   gameBusy: boolean
+  /** contagem de 15 s de suspender, reiniciar, desligar ou sair em andamento no PC (o `until` é ISO UTC); null = nenhuma */
+  pendingPower: PendingPower | null
+}
+/** Energia que o celular pediu e que ainda não passou da contagem do notch */
+export interface PendingPower {
+  action: 'sleep' | 'restart' | 'shutdown' | 'signout'
+  until: string
 }
 export interface UsageWindow {
   id: '5h' | 'semana' | 'gasto'
@@ -67,7 +74,18 @@ function parsePcState(raw: unknown): PcState | null {
     powerMode: typeof r.powerMode === 'string' && POWER_MODES.includes(r.powerMode) ? (r.powerMode as PowerMode) : null,
     avell: av ? { mode: typeof av.mode === 'string' && AVELL_MODES.includes(av.mode) ? (av.mode as AvellMode) : null, busy: av.busy === true } : null,
     gameBusy: r.gameBusy === true,
+    pendingPower: parsePendingPower(r.pendingPower),
   }
+}
+
+const POWER_KINDS: readonly string[] = ['sleep', 'restart', 'shutdown', 'signout']
+
+/** { action, until } da ponte -> contagem pendente; ação fora da lista ou hora que não é data = null */
+function parsePendingPower(raw: unknown): PendingPower | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  if (typeof r.action !== 'string' || !POWER_KINDS.includes(r.action) || typeof r.until !== 'string' || !Number.isFinite(Date.parse(r.until))) return null
+  return { action: r.action as PendingPower['action'], until: r.until }
 }
 
 function parseAccounts(raw: unknown): UsageAccount[] {
@@ -118,24 +136,34 @@ export type ControlAction =
   | 'avell.turbo'
   | 'windows.lock'
   | 'tailscale.down'
+  // Apps e energia (parte 5): o valor é o id de 12 hex que a lista da ponte devolveu; energia e forçar levam confirm
+  | 'apps.launch'
+  | 'running.close'
+  | 'running.kill'
+  | 'pc.sleep'
+  | 'pc.restart'
+  | 'pc.shutdown'
+  | 'pc.signout'
+  | 'pc.cancel'
 export interface ActionBody {
   action: ControlAction
-  value?: number
-  /** só o `game.on` (fecha apps) e o `tailscale.down` (tira o PC da tailnet): a ponte recusa sem `confirm: true` */
+  /** volume (0 a 100) ou id de app (texto da lista da ponte) */
+  value?: number | string
+  /** `game.on` (fecha apps), forçar o fim de um app e suspender/reiniciar/desligar/sair: a ponte recusa sem `confirm: true` */
   confirm?: boolean
 }
 
 /** Volume digitado no controle: inteiro de 0 a 100 */
 export const clampVolume = (value: number): number => (Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : 0)
 
-export type ControlError = 'revoked' | 'network' | 'owner' | 'closed' | 'off' | 'game' | 'module' | 'failed' | 'limit' | 'timeout' | 'invalid' | 'server'
+export type ControlError = 'revoked' | 'network' | 'owner' | 'closed' | 'off' | 'game' | 'module' | 'failed' | 'busy' | 'denied' | 'limit' | 'timeout' | 'invalid' | 'server'
 
 /** Resposta de erro do POST /api/action -> tipo de erro. 409: fechado, desligada, jogo, modulo, falhou; 429 limite; 504 velho/sem-resposta; 400/413 pedido recusado */
 export function controlErrorKind(status: number, error: unknown): ControlError {
   if (status === 0) return 'network'
   if (status === 401) return 'revoked'
   if (status === 403) return 'owner'
-  if (status === 409) return error === 'fechado' ? 'closed' : error === 'desligada' ? 'off' : error === 'jogo' ? 'game' : error === 'modulo' ? 'module' : 'failed'
+  if (status === 409) return error === 'fechado' ? 'closed' : error === 'desligada' ? 'off' : error === 'jogo' ? 'game' : error === 'modulo' ? 'module' : error === 'ocupado' ? 'busy' : error === 'negado' ? 'denied' : 'failed'
   if (status === 429) return 'limit'
   if (status === 504) return 'timeout'
   if (status === 400 || status === 413) return 'invalid'
@@ -151,6 +179,8 @@ export const CONTROL_ERROR_TEXT: Record<ControlError, string> = {
   game: 'No Modo Jogo só valem mídia, volume e mudo. Desligue o Modo Jogo primeiro.',
   module: 'Este PC não tem esse recurso (módulo desligado ou outro tipo de máquina).',
   failed: 'O notch não conseguiu fazer isso agora. Tente de novo.',
+  busy: 'Já tem um pedido de energia em andamento no PC. Cancele esse primeiro.',
+  denied: 'Esse app roda como administrador e o notch não pode forçar. Feche pelo PC.',
   limit: 'Muitos comandos seguidos. Espere alguns segundos.',
   timeout: 'O notch não respondeu a tempo. Veja se o PC está travado.',
   invalid: 'O notch recusou o comando.',

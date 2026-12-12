@@ -42,6 +42,9 @@ foreach ($a in 'sleep', 'restart', 'shutdown', 'signout') { [void](Invoke-PowerA
 Check 'executores chamados na ordem' $script:ran.ToArray() @('suspend', 'proc:shutdown.exe /r /t 0', 'proc:shutdown.exe /s /t 0', 'proc:shutdown.exe /l')
 Check 'log "Energia: <ação> (menu)"' $script:logs.ToArray() @('Energia: sleep (menu)', 'Energia: restart (menu)', 'Energia: shutdown (menu)', 'Energia: signout (menu)')
 $script:ran.Clear(); $script:logs.Clear()
+[void](Invoke-PowerAction 'shutdown' 'celular')
+Check 'origem celular (contagem do remote.ps1): mesmo comando, o log diz "(celular)"' (($script:ran.ToArray() -join ';') + '|' + ($script:logs.ToArray() -join ';')) 'proc:shutdown.exe /s /t 0|Energia: shutdown (celular)'
+$script:ran.Clear(); $script:logs.Clear()
 Check 'ação desconhecida devolve falso' (Invoke-PowerAction 'hibernate') $false
 Check 'ação desconhecida não executa nem loga' (($script:ran.Count + $script:logs.Count)) 0
 $script:POWER_RUNNER = { throw 'falhou' }

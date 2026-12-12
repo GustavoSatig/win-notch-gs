@@ -34,6 +34,7 @@ import type { PrinterState } from '../lib/printer'
 import type { PhoneBridgeState, PhoneReason } from '../lib/phone'
 import type { FileItem, FileSearchState } from '../lib/file-search'
 import type { TailscaleLinkState, TailscaleReason } from '../lib/tailscale'
+import type { RemotePowerAction } from '../lib/remote-power'
 
 // Como as mensagens viajam (WebView2 hoje): lib/transport.ts
 
@@ -127,6 +128,8 @@ export type HostMessage =
   | { type: 'phone'; available: boolean; reason?: PhoneReason; state: PhoneBridgeState | null }
   /** Chave do Tailscale (capacidade tailscale): só com tailscaleWatch ligado e só quando muda. Só o estado (BackendState) e o motivo da falha; nunca IP, e-mail nem nome de máquina. busy = ligando ou desligando */
   | { type: 'tailscale'; available: boolean; state: TailscaleLinkState; reason: TailscaleReason | null }
+  /** Energia pedida pelo celular (suspender, reiniciar, desligar, sair): contagem de 15 s no host. `action` null = não há contagem (o cartão some); `until` = fim da contagem em ms desde 1970 (UTC). Mandada ao começar, ao cancelar, ao terminar e no ready */
+  | { type: 'remotePower'; action: RemotePowerAction | null; until?: number; origin?: 'celular' }
 
 export type UiMessage =
   | { type: 'ready' }
@@ -298,4 +301,6 @@ export type UiMessage =
   | { type: 'tailscaleWatch'; on: boolean }
   /** Liga (set --accept-dns=false e up) ou desliga (down) o Tailscale como o usuário, sem admin; um comando por vez */
   | { type: 'tailscaleSet'; on: boolean }
+  /** Cancelar na contagem de energia do celular (o host cancela e manda remotePower com action null; sem contagem, não faz nada) */
+  | { type: 'remotePowerCancel' }
   | { type: 'quit' }

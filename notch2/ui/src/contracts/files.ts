@@ -418,15 +418,16 @@ export interface RawApiRequest {
   formato: 1
   /** ex.: `ping`, `notch.open`, `media.playPause`, `state.get`, `sound.volume` (diferencia maiúsculas) */
   acao: string
-  /** `notch.open` leva texto (`apps`, `notices`, `device`, `tray`); `sound.volume` leva um número inteiro de 0 a 100; nas outras vai `null` ou fica de fora */
+  /** `notch.open` leva texto (`apps`, `notices`, `device`, `tray`); `sound.volume` leva um número inteiro de 0 a 100; `apps.launch`, `running.close` e `running.kill` levam o id de app (`^[0-9a-f]{12}\z`, de um `apps.list`/`running.list` anterior); nas outras vai `null` ou fica de fora */
   valor?: string | number | null
   /** quem pediu (`^[a-z0-9-]{1,24}$`); só vai para o log do notch. Fora do padrão vale `?` */
   origem?: string
 }
 
 /** Motivo de um pedido recusado: desligada = chave desligada em Ajustes › Sobre · acao = formato, tamanho ou ação desconhecida · valor = valor fora da lista · limite = mais de 10 pedidos em 10 s ·
- *  velho = pedido com mais de 30 s · jogo = Modo Jogo (ou tela cheia, no notch.open) não deixa esta ação · modulo = módulo desligado ou máquina sem o recurso · falhou = a ação não deu para fazer agora */
-export type ApiError = 'desligada' | 'acao' | 'valor' | 'limite' | 'velho' | 'jogo' | 'modulo' | 'falhou'
+ *  velho = pedido com mais de 30 s · jogo = Modo Jogo (ou tela cheia, no notch.open) não deixa esta ação · modulo = módulo desligado ou máquina sem o recurso · falhou = a ação não deu para fazer agora ·
+ *  ocupado = já há uma contagem de energia em andamento · negado = forçar um app que roda como administrador */
+export type ApiError = 'desligada' | 'acao' | 'valor' | 'limite' | 'velho' | 'jogo' | 'modulo' | 'falhou' | 'ocupado' | 'negado'
 
 /** `resultado` do `state.get`: leitura rápida do PC (campo que a máquina não tem vem `null`; `avell` só no Avell; `energia` só fora do Avell) */
 export interface RawApiState {
@@ -439,6 +440,19 @@ export interface RawApiState {
   energia: 'efficiency' | 'balanced' | 'performance' | 'custom' | null
   avell: { modo: 'Office' | 'Balance' | 'Turbo' | null; ocupado: boolean } | null
   jogoOcupado: boolean
+  /** contagem de 15 s de energia pedida pelo celular em andamento (`ate` em ISO UTC); `null` = nenhuma */
+  energiaPendente?: { acao: 'sleep' | 'restart' | 'shutdown' | 'signout'; ate: string } | null
+}
+
+/** `resultado` do `apps.list`: apps do Menu Iniciar (até 500) e os fixados (até 24, ids de `apps`). `id` = 12 hex opacos (hash do AUMID ou do exe); nome até 60 caracteres, nunca caminho */
+export interface RawApiApps {
+  fixados: string[]
+  apps: { id: string; nome: string }[]
+}
+
+/** `resultado` do `running.list`: apps abertos com janela (até 40). `fechando` = o pedido de fechar já foi mandado e o app segue aberto; `forcar` = passou o tempo de espera (5 s): o `running.kill` vale */
+export interface RawApiRunning {
+  apps: { id: string; nome: string; janelas: number; fechando: boolean; forcar: boolean }[]
 }
 
 /** api/respostas/<id>.json: do host para quem pediu (gravado inteiro de uma vez; apagado por quem lê ou em até 60 s) */
@@ -447,6 +461,6 @@ export interface RawApiAnswer {
   id: string
   ok: boolean
   erro: ApiError | null
-  /** `ping`: a versão do notch · `state.get`: o estado do PC · as outras ações: `null` */
-  resultado: { versao: string } | RawApiState | null
+  /** `ping`: a versão do notch · `state.get`: o estado do PC · `apps.list` e `running.list`: as listas · as outras ações: `null` */
+  resultado: { versao: string } | RawApiState | RawApiApps | RawApiRunning | null
 }

@@ -28,7 +28,7 @@ $script:logLines = New-Object System.Collections.Generic.List[string]
 $script:ui = New-Object System.Collections.Generic.List[string]        # JSON que foi para o Invoke-UiMessage
 $script:shell = New-Object System.Collections.Generic.List[string]     # JSON que foi para o Send-ToUi
 $script:filesAtCall = $null                                            # arquivos em respostas\ na hora do Invoke-UiMessage
-$script:modulesOff = @(); $script:blockedTypes = @(); $script:capAvell = $true; $script:gameBusy = $false
+$script:modulesOff = @(); $script:blockedTypes = @(); $script:capAvell = $true; $script:gameBusy = $false; $script:fakePending = $null
 function Write-NotchLog($msg) { $script:logLines.Add([string]$msg) }
 function Invoke-UiMessage($json) { $script:ui.Add($json); $script:filesAtCall = @([IO.Directory]::GetFiles($API_ANSWERS, '*.json')).Count }
 function Send-ToUi($obj) { $script:shell.Add(($obj | ConvertTo-Json -Compress)) }
@@ -36,6 +36,7 @@ function Test-ModuleBlocked([string]$type) { $script:blockedTypes -contains $typ
 function Test-ModuleOn([string]$key) { $script:modulesOff -notcontains $key }
 function Test-Capability([string]$name) { if ($name -eq 'avell') { $script:capAvell } else { $true } }
 function Test-Running($proc) { $script:gameBusy }
+function Get-RemotePowerPending { $script:fakePending }   # remote.ps1: contagem de energia pedida pelo celular
 . (Join-Path $HOST_DIR 'api.ps1')
 # as leituras de verdade do estado do PC, guardadas antes de trocar pelos falsos (testadas na seção "estado do PC")
 $real = @{ AvellMode = ${function:Read-ApiAvellMode}; System = ${function:Read-ApiSystem}; Volume = ${function:Read-ApiVolume}; PowerMode = ${function:Read-ApiPowerMode} }
@@ -108,7 +109,7 @@ Check 'pedido: valor numérico em ação que não leva (media.next 5) = valor' (
 Check 'pedido: ação em lista de um item não vale como texto' (Parsed '{"formato":1,"acao":["ping"]}') 'False|acao|||?'
 Check 'pedido: formato em lista de um item não vale' (Parsed '{"formato":[1],"acao":"ping"}') 'False|acao|||?'
 Check 'pedido: valor numérico em notch.open = valor' (Parsed (Req 'notch.open' 5)) 'False|valor|notch.open||teste'
-Check 'pedido: a lista tem 21 ações' $API_ACTIONS.Count 21
+Check 'pedido: a lista tem 31 ações' $API_ACTIONS.Count 31
 
 # ----- 2. cada ação vira a mensagem certa -----
 $c = New-Ctx
@@ -425,6 +426,105 @@ if ($linkOk) {
     Invoke-ApiPass
     Check 'link: não segue o destino (acao) e apaga o link, não o alvo' @((Get-Answer 'link-0001').erro, (Test-Path (Join-Path $API_REQUESTS 'link-0001.json')), (Test-Path $target)) @('acao', $false, $true)
 } else { Write-Host 'pulou link simbólico (sem privilégio para criar)' }
+
+# ----- 5b. apps e energia pelo celular (remote.ps1: kind "host", valor com "pattern") -----
+# o Invoke-RemoteAction de verdade é testado em remoto.test.ps1; aqui ele é um falso que grava o que a API pediu
+$script:remoteCalls = New-Object System.Collections.Generic.List[string]; $script:remoteAnswer = $null
+function Invoke-RemoteAction([string]$acao, $valor) { $script:remoteCalls.Add("$acao|$valor"); $script:remoteAnswer }
+$ID1 = '0123456789ab'
+Check 'pedido: apps.launch com id de 12 hex' (Parsed (Req 'apps.launch' $ID1)) "True||apps.launch|$ID1|teste"
+Check 'pedido: running.close e running.kill com id' @((Parsed (Req 'running.close' $ID1)), (Parsed (Req 'running.kill' $ID1))) @("True||running.close|$ID1|teste", "True||running.kill|$ID1|teste")
+foreach ($bad in '"0123456789AB"', '"0123456789a"', '"0123456789abc"', '"0123456789ag"', '" 0123456789ab"', '"0123456789ab\n"', '""', '12', 'true', 'null', '["0123456789ab"]', '{"id":"0123456789ab"}') {
+    Check "pedido: apps.launch com $bad = valor" (Parsed ('{"formato":1,"acao":"apps.launch","valor":' + $bad + ',"origem":"teste"}')) 'False|valor|apps.launch||teste'
+}
+Check 'pedido: apps.launch sem valor = valor' (Parsed (Req 'apps.launch')) 'False|valor|apps.launch||teste'
+Check 'pedido: apps.list e running.list sem valor' @((Parsed (Req 'apps.list')), (Parsed (Req 'running.list'))) @('True||apps.list||teste', 'True||running.list||teste')
+Check 'pedido: apps.list com valor = valor' (Parsed (Req 'apps.list' $ID1)) 'False|valor|apps.list||teste'
+foreach ($a in 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout', 'pc.cancel') {
+    Check "pedido: $a sem valor vale" (Parsed (Req $a)) "True||$a||teste"
+    Check "pedido: $a com valor = valor" (Parsed (Req $a 'agora')) "False|valor|$a||teste"
+}
+Check 'pedido: maiúscula na ação (PC.Shutdown) = acao' (Parsed (Req 'PC.Shutdown')) 'False|acao|||teste'
+foreach ($a in 'apps.list', 'apps.launch', 'running.list', 'running.close', 'running.kill', 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout') { Check "lista branca: $a fora do Modo Jogo" $API_ACTIONS[$a].game $false }
+Check 'lista branca: pc.cancel passa no Modo Jogo' $API_ACTIONS['pc.cancel'].game $true
+Check 'lista branca: as duas listas são consultas (quiet)' @($API_ACTIONS['apps.list'].quiet, $API_ACTIONS['running.list'].quiet, [bool]$API_ACTIONS['apps.launch'].quiet, [bool]$API_ACTIONS['pc.shutdown'].quiet) @($true, $true, $false, $false)
+Check 'lista branca: só as ações com id têm pattern' (@($API_ACTIONS.Keys | Where-Object { $API_ACTIONS[$_].pattern }) -join ',') 'apps.launch,running.close,running.kill'
+Check 'lista branca: 31 ações' $API_ACTIONS.Count 31
+
+$c = New-Ctx
+foreach ($a in 'apps.list', 'running.list', 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout', 'pc.cancel') { Check "ação: $a vira kind host" (Show-Msg (ConvertTo-ApiMessage $a $null $c)) 'host' }
+foreach ($a in 'apps.launch', 'running.close', 'running.kill') { Check "ação: $a vira kind host" (Show-Msg (ConvertTo-ApiMessage $a $ID1 $c)) 'host' }
+$co = New-Ctx; $co.appsOn = $false
+foreach ($a in 'apps.list', 'running.list') { Check "ação: $a sem o módulo Apps = modulo" (Show-Msg (ConvertTo-ApiMessage $a $null $co)) 'erro:modulo' }
+foreach ($a in 'apps.launch', 'running.close', 'running.kill') { Check "ação: $a sem o módulo Apps = modulo" (Show-Msg (ConvertTo-ApiMessage $a $ID1 $co)) 'erro:modulo' }
+Check 'ação: energia não depende do módulo Apps' (Show-Msg (ConvertTo-ApiMessage 'pc.shutdown' $null $co)) 'host'
+
+# pedido inteiro: o resultado do remote.ps1 volta inteiro, o limitador e o log
+Reset-Fakes; $st3.Clear(); $script:remoteCalls.Clear()
+$listResult = @{ fixados = @($ID1); apps = @(@{ id = $ID1; nome = 'Bloco de Notas' }) }
+$script:remoteAnswer = @{ ok = $true; erro = $null; resultado = $listResult }
+$r = Invoke-Resolve (Req 'apps.list'); $st3.Clear()
+Check 'pedido inteiro: apps.list é quiet e planeja host' @($r.ok, $r.quiet, $r.hostRun, [bool]$r.run) @($true, $true, $true, $true)
+$okList = 0; foreach ($i in 1..30) { if ((Invoke-Resolve (Req 'apps.list')).ok -and (Invoke-Resolve (Req 'running.list')).ok) { $okList++ } }
+Check 'pedido inteiro: 30 apps.list e 30 running.list seguidos passam (fora do limitador)' @($okList, $st3.Count) @(30, 0)
+$st3.Clear()
+Check 'pedido inteiro: Resolve não chamou o remote.ps1' $script:remoteCalls.Count 0
+$script:gameOn = $true
+foreach ($a in 'apps.list', 'running.list', 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout') { $r = Invoke-Resolve (Req $a); $st3.Clear(); Check "Modo Jogo: $a = jogo" @($r.ok, $r.erro) @($false, 'jogo') }
+foreach ($a in 'apps.launch', 'running.close', 'running.kill') { $r = Invoke-Resolve (Req $a $ID1); $st3.Clear(); Check "Modo Jogo: $a = jogo" @($r.ok, $r.erro) @($false, 'jogo') }
+$r = Invoke-Resolve (Req 'pc.cancel'); $st3.Clear()
+Check 'Modo Jogo: pc.cancel passa' $r.ok $true
+$script:gameOn = $false
+foreach ($i in 1..10) { [void](Invoke-Resolve (Req 'pc.cancel')) }
+Check 'pedido inteiro: pc.cancel conta no limitador (10 em 10 s)' (Invoke-Resolve (Req 'pc.cancel')).erro 'limite'
+$st3.Clear()
+
+# pelos arquivos: a resposta leva ok, erro e resultado do remote.ps1; o id nunca vai ao log
+Reset-Fakes; Clear-Dirs; $script:remoteCalls.Clear()
+$script:remoteAnswer = @{ ok = $true; erro = $null; resultado = $listResult }
+$a = Request-Pass 'apps-list-1' (Req 'apps.list' $null 'celular')
+Check 'arquivo: apps.list devolve fixados e apps inteiros' @($a.ok, $a.erro, @($a.resultado.fixados).Count, $a.resultado.fixados[0], @($a.resultado.apps).Count, $a.resultado.apps[0].id, $a.resultado.apps[0].nome) @($true, '', 1, $ID1, 1, $ID1, 'Bloco de Notas')
+Check 'arquivo: apps.list sem linha no log' $script:logLines.Count 0
+Check 'arquivo: o remote.ps1 foi chamado uma vez, sem valor' ($script:remoteCalls -join ';') 'apps.list|'
+$script:remoteAnswer = @{ ok = $true; erro = $null; resultado = @{ apps = @(@{ id = $ID1; nome = 'App'; janelas = 2; fechando = $false; forcar = $false }) } }
+$a = Request-Pass 'running-l01' (Req 'running.list' $null 'celular')
+Check 'arquivo: running.list devolve o item inteiro' @($a.ok, $a.resultado.apps[0].janelas, $a.resultado.apps[0].fechando, $a.resultado.apps[0].forcar) @($true, 2, $false, $false)
+$script:remoteCalls.Clear(); $script:logLines.Clear()
+$script:remoteAnswer = @{ ok = $true; erro = $null; resultado = $null }
+$a = Request-Pass 'launch-0001' (Req 'apps.launch' $ID1 'celular')
+Check 'arquivo: apps.launch chama o remote.ps1 com o id' ($script:remoteCalls -join ';') "apps.launch|$ID1"
+Check 'arquivo: apps.launch ok e log só com a ação e a origem' @($a.ok, ($script:logLines -join '|')) @($true, 'API: apps.launch (celular) ok')
+$script:logLines.Clear()
+$script:remoteAnswer = @{ ok = $false; erro = 'negado'; resultado = $null }
+$a = Request-Pass 'kill-00001' (Req 'running.kill' $ID1 'celular')
+Check 'arquivo: erro do remote.ps1 chega na resposta (negado) e o log não leva o id' @($a.ok, $a.erro, ($script:logLines -join '|')) @($false, 'negado', 'API: running.kill (celular) recusado negado')
+$script:logLines.Clear()
+$script:remoteAnswer = @{ ok = $false; erro = 'ocupado'; resultado = $null }
+$a = Request-Pass 'power-0001' (Req 'pc.shutdown' $null 'celular')
+Check 'arquivo: pc.shutdown ocupado' @($a.ok, $a.erro, ($script:logLines -join '|')) @($false, 'ocupado', 'API: pc.shutdown (celular) recusado ocupado')
+$script:remoteAnswer = @{ ok = $true; erro = $null; resultado = $null }
+$script:logLines.Clear()
+$a = Request-Pass 'power-0002' (Req 'pc.shutdown' $null 'celular')
+Check 'arquivo: pc.shutdown ok e log' @($a.ok, ($script:logLines -join '|')) @($true, 'API: pc.shutdown (celular) ok')
+$script:remoteAnswer = $null
+$a = Request-Pass 'vazio-0001' (Req 'pc.cancel' $null 'celular')
+Check 'arquivo: remote.ps1 sem resposta utilizável = falhou' @($a.ok, $a.erro) @($false, 'falhou')
+function Invoke-RemoteAction([string]$acao, $valor) { throw 'quebrou' }
+$a = Request-Pass 'quebra-002' (Req 'pc.cancel' $null 'celular')
+Check 'arquivo: remote.ps1 que lança = falhou' @($a.ok, $a.erro) @($false, 'falhou')
+function Invoke-RemoteAction([string]$acao, $valor) { $script:remoteCalls.Add("$acao|$valor"); $script:remoteAnswer }
+Reset-Fakes; Clear-Dirs
+$script:remoteAnswer = @{ ok = $true; erro = $null; resultado = $null }
+Check 'arquivo: sem o módulo Apps, apps.launch = modulo e o remote.ps1 nem é chamado' @((& { $script:modulesOff = @('apps'); $script:remoteCalls.Clear(); $x = Request-Pass 'modulo-001' (Req 'apps.launch' $ID1); $script:modulesOff = @(); $x.erro }), $script:remoteCalls.Count) @('modulo', 0)
+
+# state.get leva a contagem de energia pendente (energiaPendente) ou null
+Reset-Fakes; Clear-Dirs
+$a = Request-Pass 'pendente-01' (Req 'state.get' $null 'celular')
+Check 'estado do PC: sem contagem, energiaPendente é null' ($null -eq $a.resultado.energiaPendente) $true
+$script:fakePending = @{ acao = 'shutdown'; ate = '2026-12-12T12:00:15.000Z' }
+$a = Request-Pass 'pendente-02' (Req 'state.get' $null 'celular')
+Check 'estado do PC: com contagem, energiaPendente leva a ação e a hora' @($a.resultado.energiaPendente.acao, $a.resultado.energiaPendente.ate) @('shutdown', '2026-12-12T12:00:15.000Z')
+$script:fakePending = $null
 
 # ----- 6. limpeza ao abrir e fechar -----
 Reset-Fakes; Clear-Dirs

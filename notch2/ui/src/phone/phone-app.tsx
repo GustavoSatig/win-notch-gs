@@ -216,7 +216,7 @@ export function NoteDetail({
               <span className={data.gameMode ? 'font-semibold text-amber-300' : 'text-white/45'}>{data.gameMode ? 'ligado' : 'desligado'}</span>
             </div>
           </Card>
-          <PcControl key={`pc-${id}-${token}`} note={{ host, token }} gameMode={data.gameMode} onRevoked={markRevoked} />
+          <PcControl key={`pc-${id}-${token}`} note={{ host, token }} pcName={note.pcName || note.label} gameMode={data.gameMode} onRevoked={markRevoked} />
           <Card>
             <p className="mb-2 text-sm font-semibold text-white/80">Claude</p>
             {data.claude.sessions.length === 0 ? (

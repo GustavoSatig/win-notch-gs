@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { boot, asOwner, bearer, pairDevice, call, request, fakeApiHost, sleep, cleanup } = require('./ajuda');
-const { ACTIONS, validateAction, normalizePcState, readUsage } = require('../actions');
+const { ACTIONS, validateAction, normalizePcState, normalizeApps, normalizeRunning, readUsage, createActions } = require('../actions');
 
 const HOST_API = path.join(__dirname, '..', '..', 'host', 'api.ps1');
 const ID_RE = /^[a-z0-9-]{8,64}$/;
@@ -40,23 +40,29 @@ test('lista da ponte: só ações do api.ps1, sem notch.*, sem ping, filtro do M
     assert.equal(spec.game, host.get(id).game, `${id}: o Modo Jogo diz outra coisa no host`);
   }
   for (const id of ACTIONS.keys()) assert.ok(!id.startsWith('notch.') && id !== 'ping' && id !== 'state.get', id);
-  // tudo que o host aceita e a ponte não é decisão consciente: notch.*, ping e state.get
+  // tudo que o host aceita e a ponte não é decisão consciente: notch.*, ping, state.get e as duas listas (rotas próprias: GET /api/apps e /api/running)
   const left = [...host.keys()].filter((id) => !ACTIONS.has(id)).sort();
-  assert.deepEqual(left, ['notch.open', 'notch.reopen', 'ping', 'state.get']);
+  assert.deepEqual(left, ['apps.list', 'notch.open', 'notch.reopen', 'ping', 'running.list', 'state.get']);
   // ligar o Modo Jogo (fecha apps) nunca passa sem confirmação
   assert.equal(ACTIONS.get('game.on').confirm, true);
   assert.equal(ACTIONS.get('game.toggle').confirm, true);
   assert.equal(ACTIONS.get('game.off').confirm, undefined);
   // tirar o PC da tailnet também (o celular perde o acesso): sempre com confirmação, e fora do Modo Jogo
   assert.deepEqual(ACTIONS.get('tailscale.down'), { game: false, confirm: true });
+  // apps e energia: id opaco só em abrir/fechar/forçar; forçar e energia levam confirmação; só cancelar passa no Modo Jogo
+  for (const id of ['apps.launch', 'running.close', 'running.kill']) assert.ok(ACTIONS.get(id).pattern instanceof RegExp, id);
+  for (const id of ['running.kill', 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout']) assert.equal(ACTIONS.get(id).confirm, true, id);
+  for (const id of ['apps.launch', 'running.close']) assert.equal(ACTIONS.get(id).confirm, undefined, id);
+  assert.deepEqual([...ACTIONS].filter(([id, spec]) => /^(apps|running|pc)\./.test(id) && spec.game).map(([id]) => id), ['pc.cancel']);
 });
 
 test('validateAction: ação da lista, valor inteiro de 0 a 100 só no volume, confirmação', () => {
   for (const id of ACTIONS.keys()) {
     const body = { action: id };
     if (id === 'sound.volume') body.value = 40;
+    if (ACTIONS.get(id).pattern) body.value = '0123456789ab';
     if (ACTIONS.get(id).confirm) body.confirm = true;
-    assert.deepEqual(validateAction(body), { ok: true, action: id, value: id === 'sound.volume' ? 40 : null }, id);
+    assert.deepEqual(validateAction(body), { ok: true, action: id, value: id === 'sound.volume' ? 40 : ACTIONS.get(id).pattern ? '0123456789ab' : null }, id);
   }
   const err = (body) => {
     const r = validateAction(body);
@@ -81,6 +87,23 @@ test('validateAction: ação da lista, valor inteiro de 0 a 100 só no volume, c
   assert.equal(err({ action: 'media.next', confirm: 'sim' }), 'confirmacao', 'confirm que não é booleano vale recusa em qualquer ação');
   assert.equal(err({ action: 'media.next', confirm: true }), 'ok');
   assert.equal(err({ action: 'game.off' }), 'ok');
+  // id de app: 12 hex minúsculos, texto; nada de maiúscula, espaço, quebra de linha no fim, número, lista ou objeto
+  for (const value of [undefined, null, '', 'ABCDEF012345', '0123456789a', '0123456789abc', '0123456789ab\n', ' 0123456789ab', '0123456789ag', 0x0123456789ab, ['0123456789ab'], { id: '0123456789ab' }, true]) {
+    for (const action of ['apps.launch', 'running.close']) assert.equal(err({ action, value }), 'valor', `${action} ${JSON.stringify(value)}`);
+    assert.equal(err({ action: 'running.kill', value, confirm: true }), 'valor', `running.kill ${JSON.stringify(value)}`);
+  }
+  assert.equal(err({ action: 'apps.launch', value: '0123456789ab' }), 'ok');
+  assert.equal(err({ action: 'running.kill', value: '0123456789ab' }), 'confirmacao', 'forçar sem confirmação');
+  assert.equal(err({ action: 'running.kill', value: '0123456789ab', confirm: false }), 'confirmacao');
+  for (const action of ['pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout']) {
+    assert.equal(err({ action }), 'confirmacao', action);
+    assert.equal(err({ action, confirm: 'true' }), 'confirmacao', action);
+    assert.equal(err({ action, confirm: true }), 'ok', action);
+    assert.equal(err({ action, confirm: true, value: 5 }), 'valor', `${action} não leva valor`);
+  }
+  assert.equal(err({ action: 'pc.cancel' }), 'ok', 'cancelar não pede confirmação');
+  assert.equal(err({ action: 'PC.SHUTDOWN', confirm: true }), 'acao');
+  assert.deepEqual(validateAction({ action: 'running.close', value: '0123456789ab', cmd: 'x' }), { ok: true, action: 'running.close', value: '0123456789ab' });
   // campos a mais são ignorados (nada vai ao host além de ação e valor)
   assert.deepEqual(validateAction({ action: 'media.next', value: null, cmd: 'calc.exe', formato: 2 }), { ok: true, action: 'media.next', value: null });
 });
@@ -282,14 +305,18 @@ test('Modo Jogo: ações pesadas recusadas na ponte (409 jogo, sem pedido); as l
   const t = await setup();
   try {
     fs.writeFileSync(t.env.paths.gameFlag, '');
-    for (const a of ['game.on', 'power.efficiency', 'power.balanced', 'power.performance', 'avell.office', 'avell.balance', 'avell.turbo', 'windows.lock', 'tailscale.down']) {
-      const res = await t.act(ACTIONS.get(a).confirm ? { action: a, confirm: true } : { action: a });
+    const heavy = ['game.on', 'power.efficiency', 'power.balanced', 'power.performance', 'avell.office', 'avell.balance', 'avell.turbo', 'windows.lock', 'tailscale.down', 'apps.launch', 'running.close', 'running.kill', 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout'];
+    for (const a of heavy) {
+      const body = { action: a };
+      if (ACTIONS.get(a).confirm) body.confirm = true;
+      if (ACTIONS.get(a).pattern) body.value = '0123456789ab';
+      const res = await t.act(body);
       assert.deepEqual([res.status, res.json], [409, { error: 'jogo' }], a);
     }
     assert.equal(t.host.requests.length, 0);
-    for (const a of ['media.playPause', 'media.next', 'media.previous', 'sound.muteToggle', 'mic.muteToggle', 'game.off']) assert.equal((await t.act({ action: a })).status, 200, a);
+    for (const a of ['media.playPause', 'media.next', 'media.previous', 'sound.muteToggle', 'mic.muteToggle', 'game.off', 'pc.cancel']) assert.equal((await t.act({ action: a })).status, 200, a);
     assert.equal((await t.act({ action: 'sound.volume', value: 20 })).status, 200);
-    assert.equal(t.host.requests.length, 7);
+    assert.equal(t.host.requests.length, 8);
     // o estado do PC não é recusado no Modo Jogo
     assert.equal((await call(t.env, t.token, 'GET', '/api/pc')).status, 200);
   } finally {
@@ -347,7 +374,7 @@ test('GET /api/pc: estado do host em inglês, só campos conferidos; cache de 2 
     const first = await call(t.env, t.token, 'GET', '/api/pc');
     assert.equal(first.status, 200);
     assert.deepEqual(first.json, {
-      pc: { cpu: 12, ram: 48, battery: { pct: 81, plugged: true, charging: true }, volume: 35, muted: false, micMuted: false, powerMode: 'balanced', avell: { mode: 'Balance', busy: false }, gameBusy: false },
+      pc: { cpu: 12, ram: 48, battery: { pct: 81, plugged: true, charging: true }, volume: 35, muted: false, micMuted: false, powerMode: 'balanced', avell: { mode: 'Balance', busy: false }, gameBusy: false, pendingPower: null },
       problem: null,
       claude: { accounts: [] },
     });
@@ -417,7 +444,7 @@ test('normalizePcState: fora da faixa vira null, campo desconhecido não passa, 
   assert.equal(normalizePcState('x'), null);
   assert.equal(normalizePcState([]), null);
   const n = normalizePcState({ ...PC, cpu: 101, ram: -1, volume: 35.5, mudo: 'sim', microfoneMudo: null, energia: 'turbo', avell: { modo: 'Hack', ocupado: 'sim' }, bateria: { pct: 200 }, segredo: 'SENTINELA', jogoOcupado: 1 });
-  assert.deepEqual(n, { cpu: null, ram: null, battery: null, volume: null, muted: null, micMuted: null, powerMode: null, avell: { mode: null, busy: false }, gameBusy: false });
+  assert.deepEqual(n, { cpu: null, ram: null, battery: null, volume: null, muted: null, micMuted: null, powerMode: null, avell: { mode: null, busy: false }, gameBusy: false, pendingPower: null });
   assert.ok(!JSON.stringify(n).includes('SENTINELA'));
   // sem Avell e sem bateria (desktop): campos nulos mas válidos
   const d = normalizePcState({ ...PC, bateria: null, avell: null, energia: 'efficiency' });
@@ -492,6 +519,322 @@ test('sentinela: nada do corpo, do valor nem do token em ponte.log, estado.json 
     assert.ok(!/\b73\b/.test(log.split('\n').filter((l) => l.includes('ação do celular')).join('\n')), 'valor do volume fora do log');
     const state = fs.readFileSync(t.env.paths.state, 'utf8');
     assert.ok(!state.includes(t.token) && !state.includes('SENTINELA'));
+  } finally {
+    t.done();
+  }
+});
+
+// ---------- apps e energia (parte 5) ----------
+
+const ID_A = 'aaaaaaaaaaaa';
+const ID_B = 'bbbbbbbbbbbb';
+const ID_C = 'cccccccccccc';
+/** Resposta do apps.list do host (campos em português) */
+const APPS_RAW = { fixados: [ID_B, ID_A, 'ffffffffffff', ID_B, 42], apps: [{ id: ID_A, nome: '  Bloco\u0000 de   Notas ' }, { id: ID_B, nome: 'Calculadora' }, { id: 'ZZZZZZZZZZZZ', nome: 'Id ruim' }, { id: ID_A, nome: 'Repetido' }, { id: ID_C, nome: '   ' }, { id: ID_C, nome: 'x'.repeat(100), extra: 'SENTINELA' }, 'texto', null] };
+const RUNNING_RAW = { apps: [{ id: ID_A, nome: 'Bloco de Notas', janelas: 2, fechando: false, forcar: true }, { id: ID_B, nome: 'Calculadora', janelas: 1, fechando: true, forcar: true }, { id: ID_C, nome: 'Outro', janelas: 0, fechando: true, forcar: false }, { id: 'curto', nome: 'Ruim', janelas: 1 }] };
+
+test('normalizeApps / normalizeRunning: id fora do padrão, repetido e sem nome saem; nome limpo e cortado; fixado só se estiver na lista', () => {
+  assert.equal(normalizeApps(null), null);
+  assert.equal(normalizeApps([]), null);
+  assert.equal(normalizeApps({ fixados: [] }), null, 'sem lista de apps não é resposta de host');
+  const apps = normalizeApps(APPS_RAW);
+  assert.deepEqual(apps.apps.map((a) => a.id), [ID_A, ID_B, ID_C]);
+  assert.equal(apps.apps[0].name, 'Bloco de Notas');
+  assert.equal(apps.apps[2].name.length <= 60, true);
+  assert.deepEqual(apps.pinned, [ID_B, ID_A], 'fixado fora da lista, repetido e não-texto saem; a ordem do host fica');
+  assert.ok(!JSON.stringify(apps).includes('SENTINELA'), 'campo desconhecido não passa');
+  // limites
+  const many = { fixados: Array.from({ length: 40 }, (_, i) => i.toString(16).padStart(12, '0')), apps: Array.from({ length: 700 }, (_, i) => ({ id: i.toString(16).padStart(12, '0'), nome: `App ${i}` })) };
+  const lim = normalizeApps(many);
+  assert.equal(lim.apps.length, 500);
+  assert.equal(lim.pinned.length, 24);
+
+  assert.equal(normalizeRunning('x'), null);
+  assert.equal(normalizeRunning({}), null);
+  const run = normalizeRunning(RUNNING_RAW);
+  assert.deepEqual(run.apps, [
+    { id: ID_A, name: 'Bloco de Notas', windows: 2, closing: false, canForce: false },
+    { id: ID_B, name: 'Calculadora', windows: 1, closing: true, canForce: true },
+    { id: ID_C, name: 'Outro', windows: 1, closing: true, canForce: false },
+  ]);
+  const cap = normalizeRunning({ apps: Array.from({ length: 80 }, (_, i) => ({ id: i.toString(16).padStart(12, '0'), nome: `A${i}`, janelas: 1 })) });
+  assert.equal(cap.apps.length, 40);
+});
+
+test('GET /api/apps e /api/running: lista conferida, sempre 200, cache e um pedido só em chamadas juntas', async () => {
+  let nApps = 0;
+  let nRun = 0;
+  const t = await setup((req) => {
+    if (req.acao === 'apps.list') {
+      nApps++;
+      return { ok: true, resultado: APPS_RAW };
+    }
+    if (req.acao === 'running.list') {
+      nRun++;
+      return { ok: true, resultado: RUNNING_RAW };
+    }
+    return { ok: true };
+  });
+  try {
+    const first = await call(t.env, t.token, 'GET', '/api/apps');
+    assert.equal(first.status, 200);
+    assert.deepEqual(first.json, { pinned: [ID_B, ID_A], apps: [{ id: ID_A, name: 'Bloco de Notas' }, { id: ID_B, name: 'Calculadora' }, { id: ID_C, name: 'x'.repeat(60) }], problem: null });
+    assert.deepEqual(t.host.requests[0], { formato: 1, acao: 'apps.list', valor: null, origem: 'celular' });
+    const run = await call(t.env, t.token, 'GET', '/api/running');
+    assert.equal(run.status, 200);
+    assert.equal(run.json.problem, null);
+    assert.deepEqual(run.json.apps.map((a) => [a.id, a.windows, a.closing, a.canForce]), [[ID_A, 2, false, false], [ID_B, 1, true, true], [ID_C, 1, true, false]]);
+    // cache: nada novo para o host
+    await call(t.env, t.token, 'GET', '/api/apps');
+    await call(t.env, t.token, 'GET', '/api/running');
+    assert.deepEqual([nApps, nRun], [1, 1]);
+    // as listas ficam fora do limite de 8 ações e do Modo Jogo
+    for (let i = 0; i < 8; i++) assert.equal((await t.act({ action: 'media.next' })).status, 200);
+    assert.equal((await call(t.env, t.token, 'GET', '/api/apps')).status, 200);
+    assert.equal((await call(t.env, t.token, 'GET', '/api/running')).status, 200);
+    fs.writeFileSync(t.env.paths.gameFlag, '');
+    assert.equal((await call(t.env, t.token, 'GET', '/api/apps')).status, 200);
+  } finally {
+    t.done();
+  }
+});
+
+test('GET /api/apps e /api/running: três chamadas juntas = um pedido só; ação do celular limpa o cache das duas listas', async () => {
+  let nApps = 0;
+  let nRun = 0;
+  const t = await setup(async (req) => {
+    if (req.acao === 'apps.list') {
+      nApps++;
+      await sleep(60);
+      return { ok: true, resultado: APPS_RAW };
+    }
+    if (req.acao === 'running.list') {
+      nRun++;
+      return { ok: true, resultado: RUNNING_RAW };
+    }
+    return { ok: true };
+  });
+  try {
+    const trio = await Promise.all([1, 2, 3].map(() => call(t.env, t.token, 'GET', '/api/apps')));
+    assert.deepEqual(trio.map((r) => r.status), [200, 200, 200]);
+    assert.equal(nApps, 1);
+    await call(t.env, t.token, 'GET', '/api/running');
+    assert.equal((await t.act({ action: 'running.close', value: ID_A })).status, 200);
+    await call(t.env, t.token, 'GET', '/api/apps');
+    await call(t.env, t.token, 'GET', '/api/running');
+    assert.deepEqual([nApps, nRun], [2, 2], 'a ação mudou o PC: a próxima leitura é nova');
+  } finally {
+    t.done();
+  }
+});
+
+test('cache das listas: apps 30 s, abertos 2 s, e com problema o cache encurta para 2 s', async () => {
+  const env = await boot({ actionWaitMs: 300 });
+  try {
+    let clock = 1_000_000;
+    let mode = 'ok';
+    const host = fakeApiHost(env, (req) => {
+      if (mode === 'mudo') return null;
+      if (mode === 'jogo') return { ok: false, erro: 'jogo' };
+      return { ok: true, resultado: req.acao === 'apps.list' ? APPS_RAW : RUNNING_RAW };
+    });
+    const actions = createActions({ paths: env.paths, now: () => clock, isAlive: () => true, isGameMode: () => false, waitMs: 250, pollMs: 10 });
+    try {
+      assert.equal((await actions.appsList()).problem, null);
+      assert.equal((await actions.runningList()).problem, null);
+      assert.equal(host.requests.length, 2);
+      clock += 1900;
+      await actions.runningList();
+      assert.equal(host.requests.length, 2, 'abertos: ainda dentro de 2 s');
+      clock += 200;
+      await actions.runningList();
+      assert.equal(host.requests.length, 3, 'abertos: passou 2 s');
+      clock += 29_000;
+      await actions.appsList();
+      assert.equal(host.requests.length, 4, 'apps: 31 s depois pede de novo');
+      clock += 29_000;
+      await actions.appsList();
+      assert.equal(host.requests.length, 4, 'apps: dentro de 30 s');
+      // relógio andou para trás: pede de novo em vez de confiar no cache
+      clock -= 100_000;
+      await actions.appsList();
+      assert.equal(host.requests.length, 5);
+      // problema: cache de 2 s, não de 30
+      mode = 'jogo';
+      clock += 40_000;
+      assert.equal((await actions.appsList()).problem, 'jogo');
+      const n = host.requests.length;
+      clock += 1000;
+      await actions.appsList();
+      assert.equal(host.requests.length, n, 'dentro de 2 s não repete');
+      mode = 'ok';
+      clock += 1500;
+      const back = await actions.appsList();
+      assert.equal(back.problem, null, 'passou 2 s: a lista volta sem esperar 30 s');
+      assert.equal(back.apps.length, 3);
+    } finally {
+      host.stop();
+    }
+  } finally {
+    cleanup(env);
+  }
+});
+
+test('GET /api/apps e /api/running: problemas do host viram problem (200) com lista vazia; texto do host nunca passa', async () => {
+  let answer = { ok: false, erro: 'jogo' };
+  const t = await setup(() => answer);
+  try {
+    const cases = [
+      [{ ok: false, erro: 'jogo' }, 'jogo'],
+      [{ ok: false, erro: 'modulo' }, 'modulo'],
+      [{ ok: false, erro: 'desligada' }, 'desligada'],
+      [{ ok: false, erro: 'falhou' }, 'host'],
+      [{ ok: false, erro: 'texto-livre-do-host' }, 'host'],
+      [{ ok: true, resultado: 'texto' }, 'host'],
+      [{ ok: true, resultado: [1] }, 'host'],
+      [{ ok: true, resultado: null }, 'host'],
+      [{ ok: true, resultado: { apps: 'x' } }, 'host'],
+    ];
+    for (const [out, problem] of cases) {
+      answer = out;
+      // cada tipo tem o seu cache (2 s com problema): troca de rota a cada volta para não pegar o cache da anterior
+      await sleep(0);
+      const { env } = t;
+      const fresh = createActions({ paths: env.paths, now: Date.now, isAlive: () => true, isGameMode: () => false, waitMs: 300, pollMs: 10 });
+      const apps = await fresh.appsList();
+      const running = await fresh.runningList();
+      assert.deepEqual([apps.problem, apps.apps, apps.pinned], [problem, [], []], JSON.stringify(out));
+      assert.deepEqual([running.problem, running.apps], [problem, []], JSON.stringify(out));
+      assert.ok(!JSON.stringify([apps, running]).includes('livre'), 'texto do host não passa');
+    }
+    // pela rota: o mesmo formato, sempre 200
+    answer = { ok: false, erro: 'jogo' };
+    const res = await call(t.env, t.token, 'GET', '/api/apps');
+    assert.deepEqual([res.status, res.json], [200, { pinned: [], apps: [], problem: 'jogo' }]);
+    const res2 = await call(t.env, t.token, 'GET', '/api/running');
+    assert.deepEqual([res2.status, res2.json], [200, { apps: [], problem: 'jogo' }]);
+  } finally {
+    t.done();
+  }
+});
+
+test('GET /api/apps e /api/running: notch fechado, API desligada e host mudo', async () => {
+  const t = await setup(() => null);
+  try {
+    // host mudo (espera de 400 ms)
+    const mudo = await call(t.env, t.token, 'GET', '/api/apps');
+    assert.deepEqual([mudo.status, mudo.json.problem, mudo.json.apps], [200, 'sem-resposta', []]);
+    // notch fechado: nem toca na pasta
+    const before = t.host.requests.length;
+    fs.rmSync(t.env.paths.heartbeat);
+    await sleep(2100); // o cache com problema dura 2 s
+    const closed = await call(t.env, t.token, 'GET', '/api/running');
+    assert.deepEqual([closed.status, closed.json.problem], [200, 'fechado']);
+    assert.equal(t.host.requests.length, before);
+    // pasta da API ausente
+    fs.writeFileSync(t.env.paths.heartbeat, '');
+    t.host.stop();
+    fs.rmSync(path.join(t.env.base, 'api'), { recursive: true, force: true });
+    await sleep(2100);
+    const off = await call(t.env, t.token, 'GET', '/api/apps');
+    assert.deepEqual([off.status, off.json.problem], [200, 'desligada']);
+  } finally {
+    cleanup(t.env);
+  }
+});
+
+test('GET /api/apps e /api/running: sem Bearer 401, outro método 405', async () => {
+  const t = await setup();
+  try {
+    for (const url of ['/api/apps', '/api/running']) {
+      assert.equal((await request(t.env.port, { method: 'GET', url, headers: asOwner() })).status, 401, url);
+      assert.equal((await request(t.env.port, { method: 'GET', url, headers: asOwner(bearer('x'.repeat(43))) })).status, 401, url);
+      for (const method of ['POST', 'PUT', 'DELETE']) {
+        const res = await request(t.env.port, { method, url, headers: asOwner(bearer(t.token)), body: method === 'DELETE' ? undefined : '{}' });
+        assert.equal(res.status, 405, `${method} ${url}`);
+        assert.equal(res.headers.allow, 'GET');
+      }
+    }
+    assert.equal(t.host.requests.length, 0);
+  } finally {
+    t.done();
+  }
+});
+
+test('erros novos do host: ocupado e negado viram 409; resposta enorme do host = 502 host (ação) e problem host (lista)', async () => {
+  let out = { ok: false, erro: 'ocupado' };
+  const t = await setup(() => out);
+  try {
+    let res = await t.act({ action: 'pc.restart', confirm: true });
+    assert.deepEqual([res.status, res.json], [409, { error: 'ocupado' }]);
+    out = { ok: false, erro: 'negado' };
+    res = await t.act({ action: 'running.kill', value: ID_A, confirm: true });
+    assert.deepEqual([res.status, res.json], [409, { error: 'negado' }]);
+    out = { ok: false, erro: 'limite' };
+    res = await t.act({ action: 'pc.shutdown', confirm: true });
+    assert.deepEqual([res.status, res.json], [429, { error: 'limite' }]);
+    // o que o host recusa sem a ponte conhecer vira host
+    out = { ok: false, erro: 'nada-a-ver' };
+    res = await t.act({ action: 'pc.sleep', confirm: true });
+    assert.deepEqual([res.status, res.json], [502, { error: 'host' }]);
+    // resposta de mais de 256 KB não é de um host desta versão
+    out = { ok: true, resultado: { apps: [{ id: ID_A, nome: 'a'.repeat(300 * 1024), janelas: 1 }] } };
+    const big = await call(t.env, t.token, 'GET', '/api/running');
+    assert.deepEqual([big.status, big.json.problem, big.json.apps], [200, 'host', []]);
+    assert.deepEqual(fs.readdirSync(t.env.paths.apiAnswers), [], 'resposta enorme também é apagada');
+    out = { ok: true, resultado: { x: 'a'.repeat(300 * 1024) } };
+    res = await t.act({ action: 'pc.cancel' });
+    assert.deepEqual([res.status, res.json], [502, { error: 'host' }]);
+  } finally {
+    t.done();
+  }
+});
+
+test('GET /api/pc: contagem de energia pendente vem em inglês e conferida; lixo vira null', async () => {
+  const until = new Date(Date.now() + 15e3).toISOString();
+  let pend = { acao: 'shutdown', ate: until };
+  const t = await setup(() => ({ ok: true, resultado: { ...PC, energiaPendente: pend } }), { stateCacheMs: 10 });
+  try {
+    let res = await call(t.env, t.token, 'GET', '/api/pc');
+    assert.deepEqual(res.json.pc.pendingPower, { action: 'shutdown', until });
+    for (const bad of [{ acao: 'format', ate: until }, { acao: 'sleep', ate: 'amanhã' }, { acao: 'restart' }, { acao: 'SHUTDOWN', ate: until }, 'shutdown', [], null]) {
+      pend = bad;
+      await sleep(30);
+      res = await call(t.env, t.token, 'GET', '/api/pc');
+      assert.equal(res.json.pc.pendingPower, null, JSON.stringify(bad));
+    }
+    pend = { acao: 'signout', ate: '2026-12-12T10:00:00.000Z', segredo: 'SENTINELA' };
+    await sleep(30);
+    res = await call(t.env, t.token, 'GET', '/api/pc');
+    assert.deepEqual(res.json.pc.pendingPower, { action: 'signout', until: '2026-12-12T10:00:00.000Z' });
+    assert.ok(!JSON.stringify(res.json).includes('SENTINELA'));
+  } finally {
+    t.done();
+  }
+});
+
+test('pedido ao host: id do app e ação de energia chegam como valor/ação, e o log não guarda id, nome nem valor', async () => {
+  const t = await setup((req) => (req.acao === 'apps.list' ? { ok: true, resultado: APPS_RAW } : { ok: true }));
+  try {
+    assert.equal((await t.act({ action: 'apps.launch', value: ID_A })).status, 200);
+    assert.deepEqual(t.host.requests[0], { formato: 1, acao: 'apps.launch', valor: ID_A, origem: 'celular' });
+    assert.equal((await t.act({ action: 'running.close', value: ID_B })).status, 200);
+    assert.equal((await t.act({ action: 'running.kill', value: ID_C, confirm: true })).status, 200);
+    assert.deepEqual(t.host.requests[2], { formato: 1, acao: 'running.kill', valor: ID_C, origem: 'celular' });
+    assert.equal((await t.act({ action: 'pc.shutdown', confirm: true })).status, 200);
+    assert.deepEqual(t.host.requests[3], { formato: 1, acao: 'pc.shutdown', valor: null, origem: 'celular' }, 'o host não recebe confirm');
+    assert.equal((await t.act({ action: 'pc.cancel' })).status, 200);
+    // recusas de valor ruim nunca chegam ao host
+    const n = t.host.requests.length;
+    for (const value of ['MARCA-SENTINELA-VALOR', '0123456789AB', '0123456789ab\n', 12345678901234]) assert.equal((await t.act({ action: 'running.close', value })).status, 400);
+    assert.equal(t.host.requests.length, n);
+    await call(t.env, t.token, 'GET', '/api/apps');
+    const log = fs.readFileSync(t.env.paths.log, 'utf8');
+    for (const secret of [ID_A, ID_B, ID_C, 'Bloco de Notas', 'Calculadora', 'SENTINELA']) assert.ok(!log.includes(secret), `${secret} fora do log`);
+    assert.match(log, /ação do celular: apps\.launch ok/);
+    assert.match(log, /ação do celular: running\.kill ok/);
+    assert.match(log, /ação do celular: pc\.shutdown ok/);
+    assert.match(log, /ação do celular: pc\.cancel ok/);
   } finally {
     t.done();
   }

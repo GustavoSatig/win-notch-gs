@@ -37,6 +37,8 @@ export function useDock(watch: boolean) {
       window: (id: string, action: DockWindowAction) => send({ type: 'dockWindow', id, action }),
       pin: (key: string, on: boolean) => send({ type: 'dockPin', key, on }),
       move: (key: string, before: string | null) => send({ type: 'dockPinMove', key, before }),
+      /** abre o recente `id` (da última lista do app `key`) com o próprio app */
+      jumpOpen: (key: string, id: string) => send({ type: 'dockJumpOpen', key, id }),
     }),
     [],
   )

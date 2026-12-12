@@ -14,6 +14,7 @@ export type Capability =
   | 'dockThumbs'
   | 'dockBadges'
   | 'notifList'
+  | 'dockJump'
   | 'startup'
   | 'background'
   | 'gameMode'
@@ -28,6 +29,7 @@ export type Capability =
   | 'work'
   | 'printer'
   | 'phone'
+  | 'api'
 
 export type CapabilityMap = Partial<Record<Capability, boolean>>
 

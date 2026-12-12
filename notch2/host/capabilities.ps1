@@ -72,6 +72,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     dockThumbs    = { [bool]('Notch2.DockThumbs.Live' -as [type]) -and [Notch2.DockThumbs.Live]::CompositionOn() }   # miniaturas ao vivo das janelas na prévia do dock (DWM)
     dockBadges    = { Test-NotificationsAvailable }   # selo de notificações por app: tipo carregado, banco existe e o esquema confere (lê 2 tabelas, ~2 ms)
     notifList     = { Test-NotificationFeedAvailable }   # lista das notificações do Windows nos Avisos: precisa do selo (dockBadges) e das colunas Id, ArrivalTime e Payload da tabela (notification-feed.ps1)
+    dockJump      = { [bool]('Notch2.JumpList.Reader' -as [type]) }   # "Recentes" no menu dos apps do dock (jump list; jumplist.cs): sem o tipo, a seção não aparece
     startup       = { [bool]('Notch2.Background.Startup' -as [type]) }
     background    = { [bool]('Notch2.Background.Running' -as [type]) }
     gameMode      = { [bool]$SCRIPTS -and [IO.File]::Exists((Join-Path $SCRIPTS 'modo-jogo.ps1')) }
@@ -85,6 +86,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     work          = { Test-WorkConfigured }      # config do módulo Trabalho nesta máquina
     phone         = { Test-PhoneCapability }   # Conexões › Celular: node e dist\phone (a ponte e o Tailscale são vistos pela própria tela)
     printer       = { [bool]('Notch2.Printer.Http' -as [type]) }   # HTTP do OctoPrint compilado (não depende do octoprint.json: sem o arquivo a tela mostra "Configurar")
+    api           = { [bool](Get-Command Test-ApiAvailable -ErrorAction SilentlyContinue) -and (Test-ApiAvailable) }   # API local: api.ps1 carregou e a pasta api\ é segura (vigia de pé); sem a capacidade some a chave em Ajustes › Sobre
 }
 
 # Módulo (chave em português do config) -> capacidade de que ele depende; módulo sem entrada não depende de nada (modules.ps1)

@@ -101,7 +101,7 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
         {!searching && page === 'usage' && <SettingsUsage settings={settings} onChange={onChange} usage={usage} onNavigate={setPage} />}
         {!searching && page === 'phone' && <SettingsPhone settings={settings} onChange={onChange} />}
         {!searching && page === 'modules' && <SettingsModules settings={settings} onChange={onChange} onNavigate={setPage} />}
-        {!searching && page === 'about' && <SettingsAbout />}
+        {!searching && page === 'about' && <SettingsAbout settings={settings} onChange={onChange} />}
       </div>
     </div>
   )

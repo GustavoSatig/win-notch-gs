@@ -302,6 +302,22 @@ function ConvertTo-UiPhone($phone) {
     @{ enabled = [bool](ConvertTo-PhoneSettings $phone).ligado }
 }
 
+# ---------- API local ----------
+# api (pt) <-> api (UI): { ligada } <-> { enabled }. Padrão: desligada; valor que não é booleano = padrão; chave desconhecida é descartada
+function ConvertTo-ApiSettings($raw) {
+    [ordered]@{ ligada = (ConvertTo-ExtraBool (Get-ExtraProp $raw 'ligada') $false) }
+}
+
+# UI (en: { enabled }) -> api (pt) validado; recebe a mensagem inteira (campo api)
+function ConvertFrom-UiApi($msg) {
+    ConvertTo-ApiSettings @{ ligada = (Get-ExtraProp (Get-ExtraProp $msg 'api') 'enabled') }
+}
+
+# api (pt) -> UI (en)
+function ConvertTo-UiApi($api) {
+    @{ enabled = [bool](ConvertTo-ApiSettings $api).ligada }
+}
+
 # ---------- Modos (Notch e Dock) ----------
 # modo: 'notch' (topo ou ilha) | 'dock' (base da tela, centralizado). variante.notch: 'neko' | 'faixa'; variante.dock: 'neko' | 'completo'
 # Barra do Windows por modo: esconderBarra (raiz da seção) vale no Modo Notch; dock.esconderBarra vale no Modo Dock

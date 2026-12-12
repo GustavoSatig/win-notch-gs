@@ -52,7 +52,7 @@ foreach ($fn in 'Start-ClaudeWatchers', 'Stop-ClaudeWatchers') { Set-Item -Path 
 $allFalse = @{}
 foreach ($k in $CAPABILITY_DETECTORS.Keys) { $allFalse[$k] = { $false } }
 $caps = Get-HostCapabilities -Detectors $allFalse
-Check 'capacidades: as 26 chaves existem' $caps.Count 26
+Check 'capacidades: as 28 chaves existem' $caps.Count 28
 Check 'capacidades: dockTop tem detector' $caps.Contains('dockTop') $true
 Check 'capacidades: winKey e tray têm detector' (@($caps.Keys | Where-Object { $_ -in 'winKey', 'tray' }).Count) 2
 Check 'capacidades: todas falsas com detectores falsos' (@($caps.Values | Where-Object { $_ }).Count) 0
@@ -63,6 +63,7 @@ Check 'capacidades: detector que dá erro fica de fora' $caps.Contains('docker')
 Check 'capacidades: o log registra o erro' (@(Take-Calls | Where-Object { $_ -like 'log:Capacidade (docker)*' }).Count) 1
 $real = Get-HostCapabilities
 Check 'capacidades reais: winKey e tray sem os tipos compilados = falso' @($real.winKey, $real.tray) @($false, $false)
+Check 'capacidades reais: api sem o api.ps1 carregado = falso' $real.api $false
 $mixed2 = $allFalse.Clone(); $mixed2.winKey = { $true }; $mixed2.tray = { $true }
 $caps2 = Get-HostCapabilities -Detectors $mixed2
 Check 'capacidades: winKey e tray verdadeiros com detectores falsos' @($caps2.winKey, $caps2.tray) @($true, $true)
@@ -72,6 +73,10 @@ Check 'capacidades reais: avell falso sem $HAS_AVELL' $real.avell $false
 Check 'capacidades reais: dockThumbs sem o tipo compilado = falso' $real.dockThumbs $false
 $mixed3 = $allFalse.Clone(); $mixed3.dockThumbs = { $true }
 Check 'capacidades: dockThumbs verdadeiro com detector falso' (Get-HostCapabilities -Detectors $mixed3).dockThumbs $true
+# dockJump (Recentes no menu dos apps): sem o tipo do jumplist.cs compilado = falso; com detector falso = verdadeiro (e só ele)
+Check 'capacidades reais: dockJump sem o tipo compilado = falso' $real.dockJump $false
+$mixedJump = $allFalse.Clone(); $mixedJump.dockJump = { $true }
+Check 'capacidades: dockJump verdadeiro com detector falso (e só ele)' @((Get-HostCapabilities -Detectors $mixedJump).dockJump, (Get-HostCapabilities -Detectors $mixedJump).dockThumbs) @($true, $false)
 # dockTop (dock no topo): sem os tipos do dock compilados = falso; com detector falso = verdadeiro
 Check 'capacidades reais: dockTop sem os tipos do dock = falso' (Get-OneCapability 'dockTop') $false
 $mixedTop = $allFalse.Clone(); $mixedTop.dockTop = { $true }

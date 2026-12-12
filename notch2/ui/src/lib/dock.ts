@@ -68,7 +68,7 @@ export type DockEdge = 'bottom' | 'top'
 export const DOCK_QUESTION_MAX_H = 320
 /** Menu do botão direito num app */
 export const DOCK_MENU_W = 320
-export const DOCK_MENU_MAX_H = 240
+export const DOCK_MENU_MAX_H = 380
 export const DOCK_MENU_MAX_WINDOWS = 4
 
 /** Folga que a janela do host guarda em volta do dock (as curvas): 900 de janela = 880 úteis */
@@ -119,12 +119,68 @@ export function dockAppTitle(app: DockApp, toastCount = 0): string {
   return `${app.name}${news} · ${n} ${n === 1 ? 'janela' : 'janelas'}`
 }
 
-/** Altura do menu de um app (em px de CSS): título, janelas (até 4) e uma linha de ações (Nova janela, Fixar, Fechar) */
-export function dockMenuHeight(app: DockApp): number {
+// ---------- Recentes no menu do app (jump list do Windows) ----------
+
+/** Um item da seção "Recentes" do menu de um app (nome só para a tela; o host nunca manda caminho) */
+export interface DockJumpItem {
+  /** opaco: só vale para dockJumpOpen, junto com a chave do app, enquanto o host guarda a última lista */
+  id: string
+  name: string
+  /** chave 'app:jump:<tipo>' (o ícone chega por 'image' e fica em lib/app-icons); null = sem ícone */
+  icon: string | null
+}
+
+/** No máximo 5 recentes por app; cada linha tem a altura das linhas dos menus (28 px) */
+export const DOCK_JUMP_MAX = 5
+export const DOCK_JUMP_ROW_H = MENU_ROW_H
+const DOCK_JUMP_LABEL_H = 16 // o rótulo "Recentes"
+const DOCK_JUMP_NAME_MAX = 200
+const DOCK_JUMP_ID_MAX = 64
+const DOCK_MENU_PAD = 16 // p-2 em volta
+const DOCK_MENU_GAP = 4 // gap-1 entre os filhos do menu
+const DOCK_MENU_EXTRA_H = 12 // "e mais N janelas"
+
+/** O que o host mandou em `dockJumpList.items` → itens seguros para a tela: até 5, `id` e `name` em texto não vazio (nome sem caracteres de controle e com no máximo 200), ícone só se for chave 'app:'. Lixo vira lista vazia */
+export function parseDockJumpItems(value: unknown): DockJumpItem[] {
+  if (!Array.isArray(value)) return []
+  const out: DockJumpItem[] = []
+  const seen = new Set<string>()
+  for (const raw of value) {
+    if (out.length >= DOCK_JUMP_MAX) break
+    if (typeof raw !== 'object' || raw === null) continue
+    const { id, name, icon } = raw as Record<string, unknown>
+    if (typeof id !== 'string' || !id || id.length > DOCK_JUMP_ID_MAX || seen.has(id)) continue
+    if (typeof name !== 'string') continue
+    // eslint-disable-next-line no-control-regex -- o nome do arquivo pode trazer caracteres de controle: nenhum chega à tela
+    const clean = name.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, DOCK_JUMP_NAME_MAX)
+    if (!clean) continue
+    seen.add(id)
+    out.push({ id, name: clean, icon: typeof icon === 'string' && icon.startsWith('app:') ? icon : null })
+  }
+  return out
+}
+
+/** Altura do conteúdo do menu sem o teto: filhos em coluna com vão de 4 (cabeçalho, uma linha por janela, "e mais N", rótulo e linhas dos recentes, linha de ações) */
+function menuContentHeight(app: DockApp, jumpRows: number): number {
   const rows = Math.min(app.windows.length, DOCK_MENU_MAX_WINDOWS)
-  const extra = app.windows.length > DOCK_MENU_MAX_WINDOWS ? 16 : 0
-  const sections = 2 + (rows ? 1 : 0) + (extra ? 1 : 0)
-  return Math.min(DOCK_MENU_MAX_H, 16 + MENU_HEADER_H + rows * MENU_ROW_H + extra + MENU_ROW_H + (sections - 1) * 4)
+  const extra = app.windows.length > DOCK_MENU_MAX_WINDOWS ? DOCK_MENU_EXTRA_H : 0
+  const jump = Math.max(0, Math.min(Math.floor(jumpRows) || 0, DOCK_JUMP_MAX))
+  const children = 2 + rows + (extra ? 1 : 0) + (jump ? 1 + jump : 0)
+  const body = MENU_HEADER_H + rows * MENU_ROW_H + extra + (jump ? DOCK_JUMP_LABEL_H + jump * DOCK_JUMP_ROW_H : 0) + MENU_ROW_H
+  return DOCK_MENU_PAD + body + (children - 1) * DOCK_MENU_GAP
+}
+
+/** Altura do menu de um app (em px de CSS): título, janelas (até 4), recentes (até 5) e uma linha de ações (Nova janela, Fixar, Fechar) */
+export function dockMenuHeight(app: DockApp, jumpRows = 0): number {
+  return Math.min(DOCK_MENU_MAX_H, menuContentHeight(app, jumpRows))
+}
+
+/** Quantas linhas de recentes cabem no menu deste app: até 5 e o que a altura da janela deixa (o menu fica dentro da região do cartão); nem uma linha cabendo = 0 (a seção não aparece) */
+export function dockJumpFit(app: DockApp, count: number, view: { h: number }): number {
+  const maxH = Math.min(DOCK_MENU_MAX_H, peekMaxH(view))
+  let rows = Math.min(Math.max(0, Math.floor(count) || 0), DOCK_JUMP_MAX)
+  while (rows > 0 && menuContentHeight(app, rows) > maxH) rows--
+  return rows
 }
 
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']

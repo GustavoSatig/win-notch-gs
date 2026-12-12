@@ -1,5 +1,5 @@
 import { Bell, Pin, PinOff, Plus, X } from 'lucide-react'
-import { DOCK_MENU_MAX_WINDOWS, type DockApp } from '../lib/dock'
+import { DOCK_MENU_MAX_WINDOWS, type DockApp, type DockJumpItem } from '../lib/dock'
 import { confirmLabel } from '../lib/menu-confirm'
 import { useConfirm } from '../hooks/use-confirm'
 import type { DockApi } from '../hooks/use-dock'
@@ -16,11 +16,13 @@ interface DockAppMenuProps {
   toasts?: number
   /** abre os Avisos na seção Windows, só com as notificações deste app */
   onNotifications?: () => void
+  /** recentes do app (jump list), já limitados ao que cabe no menu; vazio = sem a seção */
+  jump?: DockJumpItem[]
 }
 
-// Menu do botão direito num app do dock: janelas (clique foca), e numa linha só Nova janela, Fixar/Desafixar e Fechar.
+// Menu do botão direito num app do dock: janelas (clique foca), recentes (clique abre o item com o app) e numa linha só Nova janela, Fixar/Desafixar e Fechar.
 // Fechar (uma janela ou todas) pede o segundo clique em 4 s, como o menu de energia; sair do item, Esc ou o prazo cancelam
-export function DockAppMenu({ app, icons, actions, onDone, toasts = 0, onNotifications }: DockAppMenuProps) {
+export function DockAppMenu({ app, icons, actions, onDone, toasts = 0, onNotifications, jump = [] }: DockAppMenuProps) {
   // o que espera o segundo clique: id da janela ou 'all'
   const confirm = useConfirm()
   const icon = app.icon ? icons.get(app.icon) : undefined
@@ -86,6 +88,28 @@ export function DockAppMenu({ app, icons, actions, onDone, toasts = 0, onNotific
         ),
       )}
       {extra > 0 && <p className="h-3 shrink-0 px-2 text-[10.5px] leading-3 text-white/40">e mais {extra} {extra === 1 ? 'janela' : 'janelas'}</p>}
+
+      {jump.length > 0 && (
+        <>
+          <p className="h-4 shrink-0 px-2 text-[10.5px] leading-4 text-white/40">Recentes</p>
+          {jump.map((item) => {
+            const jumpIcon = item.icon ? icons.get(item.icon) : undefined
+            return (
+              <MenuRow
+                key={item.id}
+                data-jump={item.id}
+                title={item.name}
+                icon={jumpIcon ? <img src={jumpIcon} alt="" draggable={false} className="size-4 object-contain" /> : <span className="size-4 rounded bg-white/10" />}
+                label={item.name}
+                onClick={() => {
+                  actions.jumpOpen(app.key, item.id)
+                  onDone()
+                }}
+              />
+            )
+          })}
+        </>
+      )}
 
       <div className={`mt-auto grid shrink-0 gap-1 ${app.windows.length ? 'grid-cols-3' : 'grid-cols-2'}`}>
         {confirm.armedId === 'all' ? (

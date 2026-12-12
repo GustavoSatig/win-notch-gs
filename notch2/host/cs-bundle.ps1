@@ -13,6 +13,7 @@
 $CS_BUNDLE = @(
     'apps.cs', 'audio.cs', 'background.cs', 'battery.cs', 'bluetooth.cs', 'claude-desktop.cs', 'claude-usage-cache.cs', 'dock-thumbs.cs',
     'notification-feed.cs',
+    'jumplist.cs',
     'dock.cs', 'docker.cs', 'fps.cs', 'monitors.cs', 'notifications.cs', 'osd-keys.cs', 'printer.cs', 'region.cs', 'system.cs', 'taskbar.cs', 'tray-spy.cs', 'tray.cs',
     'watchers.cs', 'wifi.cs', 'winkey.cs'
 )

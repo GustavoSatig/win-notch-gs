@@ -178,6 +178,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'monitors.ps1')  # telas: posição por tela, mover para outra tela, tela cheia por tela
 . (Join-Path $PSScriptRoot 'dock.ps1')      # dock: janelas abertas, fixados, status e reserva de espaço na base
 . (Join-Path $PSScriptRoot 'dock-thumbs.ps1')   # miniaturas ao vivo das janelas na prévia do dock (DWM)
+. (Join-Path $PSScriptRoot 'jumplist.ps1')   # Recentes no menu dos apps do dock (jump list do Windows)
 . (Join-Path $PSScriptRoot 'notifications.ps1')   # selo de notificações pendentes por app no dock (banco da Central de Notificações)
 . (Join-Path $PSScriptRoot 'notification-feed.ps1')   # seção "Windows" dos Avisos: as notificações pendentes com título e texto (só para a tela)
 . (Join-Path $PSScriptRoot 'fps.ps1')   # medidor de FPS e resumo da partida
@@ -197,6 +198,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'work.ps1')          # aba Trabalho: tickets do workspace e adaptador da máquina
 . (Join-Path $PSScriptRoot 'printer.ps1')       # Impressora 3D: OctoPrint (estado, avisos, esfriar)
 . (Join-Path $PSScriptRoot 'phone.ps1')         # Celular: ponte local (node) e pareamento por QR
+. (Join-Path $PSScriptRoot 'api.ps1')           # API local: comandos de fora (atalhos, KDE Connect, ponte do celular) por arquivo em api\pedidos
 
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
 #                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | powerMode | launch | kbLayout
@@ -216,6 +218,7 @@ function Update-ScreenState {
 #                                workWatch | workRefresh | workOpen | workCopy | workMark
 #                                printerWatch | printerAction
 #                                phoneWatch | phonePair | phoneForget
+#                                dockJump | dockJumpOpen (para a interface, dockJumpList sai do jumplist.ps1: os recentes de um app do dock)
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     if (Test-ModuleBlocked ([string]$msg.type)) { return }   # módulo desligado nos Ajustes (modules.ps1)
@@ -262,6 +265,7 @@ function Invoke-UiMessage($json) {
         { $_ -in 'workWatch', 'workRefresh', 'workOpen', 'workCopy', 'workMark' } { Invoke-WorkAction $msg }
         { $_ -in 'printerWatch', 'printerAction' } { Invoke-PrinterAction $msg }
         { $_ -in 'phoneWatch', 'phonePair', 'phoneForget' } { Invoke-PhoneAction $msg }
+        { $_ -in 'dockJump', 'dockJumpOpen' } { Invoke-DockJumpAction $msg }
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
         'gameConfig'  { Send-GameConfig }
         'gameConfigSave' { Save-GameConfig $msg; Send-GameConfig }
@@ -318,6 +322,7 @@ $wv.Add_CoreWebView2InitializationCompleted({
 
 $win.Add_Loaded({
     try { [void]$wv.EnsureCoreWebView2Async($null) } catch { Write-NotchLog "EnsureCoreWebView2Async: $_" }
+    Start-Api   # API local (api.ps1): confere a pasta api\ e vigia api\pedidos; antes do ready, que manda a capacidade "api"
     # Vigias em C# (avisos entregues na thread da janela)
     try {
         Start-ClaudeWatchers   # modules.ps1
@@ -339,6 +344,7 @@ $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
     try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-KeyOsd; Stop-TrayWatch; Stop-Work; Stop-Printer; Stop-Phone
+    try { Stop-Api } catch {}   # API local: para o vigia e esvazia api\pedidos e api\respostas
     $chatPoll.Stop(); Stop-ChatTurn -Reason closed   # chat: o claude -p em andamento é encerrado (a pergunta fica com "cancelada")
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch, $script:reopenWatch) { if ($w) { try { $w.Dispose() } catch {} } }

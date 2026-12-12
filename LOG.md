@@ -316,3 +316,9 @@
 - (`Hub - notch #17`) A PWA mostra "Claude precisa de você" com Permitir / Negar / Responder no terminal e as perguntas; responde gravando em `claude/respostas/` como o notch. Aviso por push (Web Push com VAPID e `aes128gcm` só com `node:crypto`) quando o pedido fica 20 s pendente com o notch vivo; payload só tipo, número e projeto. Modo Jogo: sem botões, "Responda no PC".
 - Testes: interface 395, celular 40, Linux 153; preview `celular-pwa` e `celular-pedidos` conferidos. Host não mudou. Teste real só no Avell (Tailscale).
   → desfazer: `git revert` do commit e `npm run build`
+
+## 12/12/2026 — Dock › Recentes no menu dos apps e Conexões › Comandos de fora
+- **Dock › Recentes no menu dos apps** (`Hub - notch #14`, `jumplist-t5.md`): o menu do app no dock ganhou a seção "Recentes" com os arquivos e pastas recentes do app (lista de atalhos do Windows, lida pelo host em `jumplist.cs`/`jumplist.ps1`, capacidade `dockJump`); clicar abre o item. Só o nome vai à interface.
+- **Conexões › Comandos de fora** (`Hub - notch #15`, `api-local.md`): API local por arquivo (`<dados>/api/pedidos`), lista branca de ações (ping, abrir partes do notch, mídia…), desligada por padrão (Ajustes › Sobre › "API local"); sem porta de rede. Capacidade `api`.
+- Testes: interface 408, celular 40, Linux 153, todas as suítes do host (capacidades agora 28), `host-lint`; preview `dock-recentes` e `ajustes-sobre-api` conferidos. Sem teste no notch real.
+  → desfazer: `git revert` do commit, `npm run build` e reabrir o notch

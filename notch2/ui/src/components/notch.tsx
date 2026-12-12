@@ -68,6 +68,7 @@ import { useAgents } from '../hooks/use-agents'
 import { useAgentNotices } from '../hooks/use-agent-notices'
 import { useDock } from '../hooks/use-dock'
 import { useDropGuard } from '../hooks/use-drop-guard'
+import { useDockJump } from '../hooks/use-dock-jump'
 import { useDockThumbs } from '../hooks/use-dock-thumbs'
 import { useTray } from '../hooks/use-tray'
 import { CapabilitiesContext, useCapabilities } from '../hooks/use-capabilities'
@@ -77,7 +78,7 @@ import { can } from '../lib/capabilities'
 import type { LauncherCommandId, LauncherContext } from '../lib/launcher'
 import type { SettingsPage } from '../lib/settings-pages'
 import { panelView, type PanelTarget } from '../lib/shell'
-import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, DOCK_WINDOW_MARGIN, PEEK_LEAVE_MS, PEEK_OPEN_MS, PEEK_SWITCH_MS, dockMenuHeight, dockPeekSize, type DockApp, type DockEdge, type DockWindowAction } from '../lib/dock'
+import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, DOCK_WINDOW_MARGIN, PEEK_LEAVE_MS, PEEK_OPEN_MS, PEEK_SWITCH_MS, dockJumpFit, dockMenuHeight, dockPeekSize, type DockApp, type DockEdge, type DockWindowAction } from '../lib/dock'
 import { GLOW_MARGIN, NEKO_SEAT, SHOULDER, boxOf, dockBounds, islandBounds, mergeRects, notchCenter, type DockBase, type Rect } from '../lib/bounds'
 import { SELF_CARDS, resolveSurface, type SurfaceInput } from '../lib/surface'
 import { trayMenuHeight } from '../lib/tray'
@@ -394,6 +395,9 @@ export function Notch() {
   // Blocos com miniatura ao vivo na prévia: ajuste ligado, host com a capacidade e fora do Modo Jogo (nele, sempre a lista)
   const thumbsOn = docked && settings.dock.thumbnails && can(capabilities, 'dockThumbs') && !game
   const appMenuApp = appMenuKey ? dock.apps.find((a) => a.key === appMenuKey) : undefined
+  // Recentes (jump list) do app do menu: só com a capacidade dockJump e o menu à mostra; a seção entra quando a lista chega e cabe na janela
+  const jumpList = useDockJump(appMenuApp && can(capabilities, 'dockJump') ? appMenuApp.key : null)
+  const jumpRows = appMenuApp ? dockJumpFit(appMenuApp, jumpList.length, view()) : 0
   // Bandeja: o menu do "^" pede a lista completa; só o dock à mostra (com a opção ligada e fora do Modo Jogo) pede só os ícones promovidos
   const showTrayIcons = docked && settings.dock.tray && can(capabilities, 'tray') && !game
   const tray = useTray(trayMenuOpen ? 'full' : showTrayIcons && dockVisible ? 'promoted' : 'off')
@@ -479,7 +483,7 @@ export function Notch() {
   const size = useMemo(() => {
     if (mode === 'closed') return docked ? { w: closedW, h: DOCK_H, r: DOCK_R } : { ...SIZES.closed, w: closedW }
     if (mode === 'hidden' && docked) return { ...NEKO_SEAT, r: 0 }
-    if (mode === 'appMenu' && appMenuApp) return { ...SIZES.appMenu, w: DOCK_MENU_W, h: dockMenuHeight(appMenuApp) }
+    if (mode === 'appMenu' && appMenuApp) return { ...SIZES.appMenu, w: DOCK_MENU_W, h: dockMenuHeight(appMenuApp, jumpRows) }
     if (mode === 'trayMenu') return { ...SIZES.trayMenu, w: DOCK_MENU_W, h: trayMenuHeight(tray.items ? tray.items.length : null) }
     if (mode === 'powerMenu') return { ...SIZES.powerMenu, w: DOCK_MENU_W, h: powerMenuHeight(capabilities.platform) }
     if (mode === 'appPeek' && peekW) return { ...SIZES.appPeek, w: peekW, h: peekH }
@@ -487,7 +491,7 @@ export function Notch() {
     if (mode === 'menu') return { ...SIZES.menu, w: menuW }
     if (mode === 'done' && nextPrompt) return { ...SIZES.done, w: DONE_NEXT_W }
     return SIZES[mode]
-  }, [mode, closedW, questionH, menuW, nextPrompt, docked, appMenuApp, tray.items, peekW, peekH, capabilities.platform])
+  }, [mode, closedW, questionH, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, peekW, peekH, capabilities.platform])
   // Menu ou prévia de um app (ou menu do "^"): abre centrado no ícone (não no meio do dock), para o mouse ficar em cima dele
   const anchorX = mode === 'appPeek' ? (peek ? peek.x : null) : mode === 'appMenu' || mode === 'trayMenu' || mode === 'powerMenu' ? appMenuX : null
   const placeDx = anchorX !== null ? anchorX - window.innerWidth / 2 : dx
@@ -852,6 +856,11 @@ export function Notch() {
         leaveForApp()
         dock.actions.launch(key)
       },
+      jumpOpen: (key: string, id: string) => {
+        peekBlocked.current = key
+        leaveForApp()
+        dock.actions.jumpOpen(key, id)
+      },
       window: (id: string, action: DockWindowAction) => {
         leaveForApp()
         dock.actions.window(id, action)
@@ -1022,6 +1031,7 @@ export function Notch() {
           onDone={() => setAppMenuKey(null)}
           toasts={can(capabilities, 'notifList') && can(capabilities, 'dockBadges') && settings.dock.notifications ? (dock.badges.get(appMenuApp.key) ?? 0) : 0}
           onNotifications={() => openNotifFeed(appMenuApp.key)}
+          jump={jumpList.slice(0, jumpRows)}
         />
       )}
       {card === 'appPeek' && peekApp && (

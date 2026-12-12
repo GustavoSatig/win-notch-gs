@@ -1,0 +1,504 @@
+﻿# Teste do api.ps1 (API local: comandos de fora por arquivo em api\pedidos) e do cliente notch2\api\notch-acao.ps1.
+# Sem notch, sem janela, sem rede: Invoke-UiMessage e Send-ToUi são falsos e registram o JSON; tudo numa pasta temporária ($DATA).
+# Cobre: recusas (id inválido, arquivo grande, ação/valor desconhecidos, velho, limite, filtro do Modo Jogo, API desligada), a tradução de cada ação,
+# resposta gravada de uma vez, ordem e limite de arquivos por volta, limpeza das pastas, ACL (regras em memória e pasta de verdade), o vigia
+# (FolderWatch com um Dispatcher de verdade) e o cliente (sem notch: código 2; com o api.ps1 de verdade noutro processo: 0 e 1).
+# Rodar: powershell -NoProfile -ExecutionPolicy Bypass -File notch2\host\testes\api.test.ps1
+# Sai com código 0 se tudo passou
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$HOST_DIR = Split-Path $PSScriptRoot -Parent
+$CLIENT = Join-Path (Split-Path $HOST_DIR -Parent) 'api\notch-acao.ps1'
+$script:failures = 0
+function Check([string]$name, $actual, $expected) {
+    $ok = ($actual -join ',') -ceq ($expected -join ',')
+    if ($ok) { Write-Host "ok    $name" } else { Write-Host "FALHA $name`n      esperado: $($expected -join ',')`n      veio:     $($actual -join ',')"; $script:failures++ }
+}
+Add-Type -AssemblyName WindowsBase
+
+# ----- o que o notch2.ps1 daria de pronto (falsos) -----
+$DATA = (New-Item -ItemType Directory -Force -Path (Join-Path ([IO.Path]::GetTempPath()) ('notch-api-teste-' + [guid]::NewGuid().ToString('N').Substring(0, 8)))).FullName
+$VERSION = '9.9.9'
+$HAS_AVELL = $true
+$win = $null
+$script:uiReady = $true; $script:gameOn = $false; $script:fullscreen = $false
+$script:notchSettings = @{ api = @{ ligada = $true } }
+$script:logLines = New-Object System.Collections.Generic.List[string]
+$script:ui = New-Object System.Collections.Generic.List[string]        # JSON que foi para o Invoke-UiMessage
+$script:shell = New-Object System.Collections.Generic.List[string]     # JSON que foi para o Send-ToUi
+$script:filesAtCall = $null                                            # arquivos em respostas\ na hora do Invoke-UiMessage
+$script:modulesOff = @(); $script:blockedTypes = @(); $script:capAvell = $true; $script:gameBusy = $false
+function Write-NotchLog($msg) { $script:logLines.Add([string]$msg) }
+function Invoke-UiMessage($json) { $script:ui.Add($json); $script:filesAtCall = @([IO.Directory]::GetFiles($API_ANSWERS, '*.json')).Count }
+function Send-ToUi($obj) { $script:shell.Add(($obj | ConvertTo-Json -Compress)) }
+function Test-ModuleBlocked([string]$type) { $script:blockedTypes -contains $type }
+function Test-ModuleOn([string]$key) { $script:modulesOff -notcontains $key }
+function Test-Capability([string]$name) { if ($name -eq 'avell') { $script:capAvell } else { $true } }
+function Test-Running($proc) { $script:gameBusy }
+. (Join-Path $HOST_DIR 'api.ps1')
+# leitura do estado do host: trocada pelos falsos
+$script:fakeMuted = $false; $script:fakeMic = $false; $script:fakeMedia = 'spotify'
+function Read-ApiMute { $script:fakeMuted }
+function Read-ApiMicMute { $script:fakeMic }
+function Find-ApiMediaId { $script:fakeMedia }
+[void][IO.Directory]::CreateDirectory($API_REQUESTS); [void][IO.Directory]::CreateDirectory($API_ANSWERS)
+
+function New-Ctx { @{ uiReady = $true; fullscreen = $false; gameOn = $false; appsOn = $true; gameBusy = $false; avell = $true; avellBusy = $false; mediaOff = $false; mediaId = 'spotify'; muted = $false; micMuted = $false } }
+function Show-Msg($plan) { if (-not $plan.ok) { return "erro:$($plan.erro)" }; $m = $plan.message; if (-not $m) { return $plan.kind }; $plan.kind + ' ' + (($m.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ';') }
+function Reset-Fakes { $script:ui.Clear(); $script:shell.Clear(); $script:logLines.Clear(); $script:apiStamps.Clear(); $script:gameOn = $false; $script:fullscreen = $false; $script:uiReady = $true
+    $script:notchSettings.api.ligada = $true; $script:modulesOff = @(); $script:blockedTypes = @(); $script:gameBusy = $false; $script:capAvell = $true; $script:fakeMuted = $false; $script:fakeMic = $false; $script:fakeMedia = 'spotify' }
+function Clear-Dirs { foreach ($d in $API_REQUESTS, $API_ANSWERS) { Get-ChildItem -LiteralPath $d -File | Remove-Item -Force } }
+function New-Pedido([string]$id, [string]$text, [double]$ageS = 0, [string]$ext = '.json') {
+    $f = Join-Path $API_REQUESTS "$id$ext"
+    [IO.File]::WriteAllText($f, $text, (New-Object Text.UTF8Encoding $false))
+    if ($ageS -gt 0) { [IO.File]::SetLastWriteTimeUtc($f, [DateTime]::UtcNow.AddSeconds(-$ageS)) }
+    $f
+}
+function Req([string]$acao, $valor = $null, [string]$origem = 'teste') { (@{ formato = 1; acao = $acao; valor = $valor; origem = $origem } | ConvertTo-Json -Compress) }
+function Get-Answer([string]$id) { $f = Join-Path $API_ANSWERS "$id.json"; if ([IO.File]::Exists($f)) { [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) | ConvertFrom-Json } }
+function Request-Pass([string]$id, [string]$text, [double]$ageS = 0) { [void](New-Pedido $id $text $ageS); Invoke-ApiPass; Get-Answer $id }
+
+# ----- 1. pedido: formato, ação, valor e origem -----
+function Parsed([string]$text) { $r = Test-ApiRequest $text; "$($r.ok)|$($r.erro)|$($r.acao)|$($r.valor)|$($r.origem)" }
+Check 'pedido: ping bom' (Parsed (Req 'ping')) 'True||ping||teste'
+Check 'pedido: notch.open com valor da lista' (Parsed (Req 'notch.open' 'apps' 'kde')) 'True||notch.open|apps|kde'
+Check 'pedido: JSON quebrado' (Parsed '{"formato":1,') 'False|acao|||?'
+Check 'pedido: texto vazio' (Parsed '') 'False|acao|||?'
+Check 'pedido: lista em vez de objeto' (Parsed '[1,2]') 'False|acao|||?'
+Check 'pedido: número solto' (Parsed '5') 'False|acao|||?'
+Check 'pedido: sem formato' (Parsed '{"acao":"ping"}') 'False|acao|||?'
+Check 'pedido: formato 2' (Parsed '{"formato":2,"acao":"ping"}') 'False|acao|||?'
+Check 'pedido: formato em texto' (Parsed '{"formato":"1","acao":"ping"}') 'False|acao|||?'
+Check 'pedido: formato booleano' (Parsed '{"formato":true,"acao":"ping"}') 'False|acao|||?'
+Check 'pedido: ação desconhecida' (Parsed (Req 'rm.all')) 'False|acao|||teste'
+Check 'pedido: ação com maiúscula errada' (Parsed (Req 'media.playpause')) 'False|acao|||teste'
+Check 'pedido: ação que não é texto' (Parsed '{"formato":1,"acao":5}') 'False|acao|||?'
+Check 'pedido: ping com valor' (Parsed (Req 'ping' 'x')) 'False|valor|ping||teste'
+Check 'pedido: notch.open sem valor' (Parsed (Req 'notch.open')) 'False|valor|notch.open||teste'
+Check 'pedido: notch.open com valor fora da lista' (Parsed (Req 'notch.open' 'settings')) 'False|valor|notch.open||teste'
+Check 'pedido: notch.open com valor que não é texto' (Parsed '{"formato":1,"acao":"notch.open","valor":1}') 'False|valor|notch.open||?'
+Check 'pedido: valor da lista com maiúscula errada' (Parsed (Req 'notch.open' 'Apps')) 'False|valor|notch.open||teste'
+Check 'pedido: origem com espaço e acento vira ?' (Parsed (Req 'ping' $null 'KDE Connect')) 'True||ping||?'
+Check 'pedido: origem de 25 letras vira ?' (Parsed (Req 'ping' $null ('a' * 25))) 'True||ping||?'
+Check 'pedido: origem de 24 letras vale' (Parsed (Req 'ping' $null ('a' * 24))) ('True||ping||' + ('a' * 24))
+Check 'pedido: sem origem vira ?' (Parsed '{"formato":1,"acao":"ping"}') 'True||ping||?'
+Check 'pedido: campos a mais são ignorados' (Parsed '{"formato":1,"acao":"ping","comando":"calc.exe"}') 'True||ping||?'
+Check 'pedido: a lista tem 18 ações' $API_ACTIONS.Count 18
+
+# ----- 2. cada ação vira a mensagem certa -----
+$c = New-Ctx
+Check 'ação: ping responde sozinho com a versão' (Show-Msg (ConvertTo-ApiMessage 'ping' $null $c)) 'self'
+Check 'ação: ping devolve a versão' (ConvertTo-ApiMessage 'ping' $null $c).result.versao '9.9.9'
+foreach ($p in 'apps', 'notices', 'device', 'tray') { Check "ação: notch.open $p" (Show-Msg (ConvertTo-ApiMessage 'notch.open' $p $c)) "shell part=$p;type=shellOpen" }
+Check 'ação: notch.reopen = maintenance restart, responde antes' @((Show-Msg (ConvertTo-ApiMessage 'notch.reopen' $null $c)), (ConvertTo-ApiMessage 'notch.reopen' $null $c).answerFirst) @('ui action=restart;type=maintenance', $true)
+Check 'ação: game.on' (Show-Msg (ConvertTo-ApiMessage 'game.on' $null $c)) 'ui on=True;type=gameMode'
+$cg = New-Ctx; $cg.gameOn = $true
+Check 'ação: game.off com o Modo Jogo ligado' (Show-Msg (ConvertTo-ApiMessage 'game.off' $null $cg)) 'ui on=False;type=gameMode'
+Check 'ação: game.off fora do Modo Jogo não faz nada' (Show-Msg (ConvertTo-ApiMessage 'game.off' $null $c)) 'none'
+Check 'ação: game.toggle desligado liga' (Show-Msg (ConvertTo-ApiMessage 'game.toggle' $null $c)) 'ui on=True;type=gameMode'
+Check 'ação: game.toggle ligado desliga' (Show-Msg (ConvertTo-ApiMessage 'game.toggle' $null $cg)) 'ui on=False;type=gameMode'
+$cb = New-Ctx; $cb.gameBusy = $true
+Check 'ação: game.* com o script anterior rodando = falhou' @((Show-Msg (ConvertTo-ApiMessage 'game.on' $null $cb)), (Show-Msg (ConvertTo-ApiMessage 'game.toggle' $null $cb))) @('erro:falhou', 'erro:falhou')
+Check 'ação: media.playPause' (Show-Msg (ConvertTo-ApiMessage 'media.playPause' $null $c)) 'ui action=playpause;id=spotify;type=media'
+Check 'ação: media.next' (Show-Msg (ConvertTo-ApiMessage 'media.next' $null $c)) 'ui action=next;id=spotify;type=media'
+Check 'ação: media.previous' (Show-Msg (ConvertTo-ApiMessage 'media.previous' $null $c)) 'ui action=prev;id=spotify;type=media'
+$cm = New-Ctx; $cm.mediaId = $null
+Check 'ação: mídia sem sessão = falhou' (Show-Msg (ConvertTo-ApiMessage 'media.next' $null $cm)) 'erro:falhou'
+$cm.mediaOff = $true
+Check 'ação: módulo Mídia desligado = modulo' (Show-Msg (ConvertTo-ApiMessage 'media.next' $null $cm)) 'erro:modulo'
+Check 'ação: sound.muteToggle liga o mudo' (Show-Msg (ConvertTo-ApiMessage 'sound.muteToggle' $null $c)) 'ui on=True;type=mute'
+$cx = New-Ctx; $cx.muted = $true; $cx.micMuted = $true
+Check 'ação: sound.muteToggle tira o mudo' (Show-Msg (ConvertTo-ApiMessage 'sound.muteToggle' $null $cx)) 'ui on=False;type=mute'
+Check 'ação: mic.muteToggle liga o mudo' (Show-Msg (ConvertTo-ApiMessage 'mic.muteToggle' $null $c)) 'ui on=True;type=micMute'
+Check 'ação: mic.muteToggle tira o mudo' (Show-Msg (ConvertTo-ApiMessage 'mic.muteToggle' $null $cx)) 'ui on=False;type=micMute'
+$cn = New-Ctx; $cn.muted = $null; $cn.micMuted = $null
+Check 'ação: mudo ilegível (sem microfone) = falhou' @((Show-Msg (ConvertTo-ApiMessage 'sound.muteToggle' $null $cn)), (Show-Msg (ConvertTo-ApiMessage 'mic.muteToggle' $null $cn))) @('erro:falhou', 'erro:falhou')
+foreach ($m in 'efficiency', 'balanced', 'performance') { Check "ação: power.$m" (Show-Msg (ConvertTo-ApiMessage "power.$m" $null $c)) "ui mode=$m;type=powerMode" }
+foreach ($m in 'Office', 'Balance', 'Turbo') { Check "ação: avell.$($m.ToLower())" (Show-Msg (ConvertTo-ApiMessage "avell.$($m.ToLower())" $null $c)) "ui mode=$m;type=avell" }
+$ca = New-Ctx; $ca.avell = $false
+Check 'ação: avell sem o app = modulo' (Show-Msg (ConvertTo-ApiMessage 'avell.turbo' $null $ca)) 'erro:modulo'
+$ca = New-Ctx; $ca.avellBusy = $true
+Check 'ação: avell com o script anterior rodando = falhou' (Show-Msg (ConvertTo-ApiMessage 'avell.turbo' $null $ca)) 'erro:falhou'
+Check 'ação: windows.lock' (Show-Msg (ConvertTo-ApiMessage 'windows.lock' $null $c)) 'ui target=lock;type=launch'
+$cu = New-Ctx; $cu.uiReady = $false
+Check 'ação: notch.open antes da interface carregar = falhou' (Show-Msg (ConvertTo-ApiMessage 'notch.open' 'apps' $cu)) 'erro:falhou'
+$cf = New-Ctx; $cf.fullscreen = $true
+Check 'ação: notch.open em tela cheia = jogo' (Show-Msg (ConvertTo-ApiMessage 'notch.open' 'apps' $cf)) 'erro:jogo'
+$co = New-Ctx; $co.appsOn = $false
+Check 'ação: notch.open apps e tray sem o módulo Apps = modulo' @((Show-Msg (ConvertTo-ApiMessage 'notch.open' 'apps' $co)), (Show-Msg (ConvertTo-ApiMessage 'notch.open' 'tray' $co)), (Show-Msg (ConvertTo-ApiMessage 'notch.open' 'notices' $co))) @('erro:modulo', 'erro:modulo', 'shell part=notices;type=shellOpen')
+Check 'ação: desconhecida' (Show-Msg (ConvertTo-ApiMessage 'x.y' $null $c)) 'erro:acao'
+Check 'ação: toda ação da lista é traduzida' @($API_ACTIONS.Keys | Where-Object { -not (ConvertTo-ApiMessage $_ $(if ($_ -eq 'notch.open') { 'apps' } else { $null }) (New-Ctx)).ok }).Count 0
+
+# ----- 3. limitador: 10 pedidos em 10 s -----
+$st = New-Object System.Collections.Generic.List[double]
+$ok = 0; foreach ($i in 1..12) { if (Test-ApiRate $st 100.0) { $ok++ } }
+Check 'limite: no mesmo instante passam 10 de 12' $ok 10
+Check 'limite: 9,9 s depois ainda bloqueia' (Test-ApiRate $st 109.9) $false
+Check 'limite: recusar não prolonga o bloqueio (10 s depois do primeiro passa)' (Test-ApiRate $st 110.1) $true
+$st2 = New-Object System.Collections.Generic.List[double]
+$ok = 0; foreach ($i in 0..19) { if (Test-ApiRate $st2 ([double]$i)) { $ok++ } }
+Check 'limite: um por segundo nunca bloqueia' $ok 20
+
+# ----- 4. pedido inteiro (Resolve-ApiRequest) -----
+Reset-Fakes
+$st3 = New-Object System.Collections.Generic.List[double]
+function Invoke-Resolve([string]$text, [double]$age = 1) { Resolve-ApiRequest $text $age $st3 (Get-ApiNow) }
+$r = Invoke-Resolve (Req 'ping')
+Check 'pedido inteiro: ping ok com a versão' @($r.ok, $r.erro, $r.resultado.versao) @($true, '', '9.9.9')
+$script:notchSettings.api.ligada = $false
+$r = Invoke-Resolve (Req 'ping')
+Check 'pedido inteiro: API desligada nos Ajustes = desligada' @($r.ok, $r.erro) @($false, 'desligada')
+$r = Invoke-Resolve 'lixo'
+Check 'pedido inteiro: desligada vale até para lixo' $r.erro 'desligada'
+$script:notchSettings.api.ligada = $true
+$r = Invoke-Resolve (Req 'ping') 31
+Check 'pedido inteiro: com 31 s = velho' $r.erro 'velho'
+$r = Invoke-Resolve (Req 'ping') 29
+Check 'pedido inteiro: com 29 s passa' $r.ok $true
+$st3.Clear()
+$script:gameOn = $true
+foreach ($a in 'notch.open', 'notch.reopen', 'game.on', 'power.efficiency', 'power.balanced', 'power.performance', 'avell.office', 'avell.balance', 'avell.turbo', 'windows.lock') {
+    $r = Invoke-Resolve (Req $a $(if ($a -eq 'notch.open') { 'apps' } else { $null })); $st3.Clear()
+    Check "Modo Jogo: $a = jogo" @($r.ok, $r.erro) @($false, 'jogo')
+}
+foreach ($a in 'ping', 'game.off', 'game.toggle', 'media.playPause', 'media.next', 'media.previous', 'sound.muteToggle', 'mic.muteToggle') {
+    $r = Invoke-Resolve (Req $a); $st3.Clear()
+    Check "Modo Jogo: $a passa" $r.ok $true
+}
+$script:gameOn = $false
+$r = Invoke-Resolve '{"formato":1,"acao":"nada.disso"}'
+Check 'pedido inteiro: ação desconhecida = acao' $r.erro 'acao'
+$script:blockedTypes = @('media')
+$r = Invoke-Resolve (Req 'media.next'); $st3.Clear()
+Check 'pedido inteiro: mensagem de módulo bloqueado (Test-ModuleBlocked) = modulo' $r.erro 'modulo'
+$script:blockedTypes = @()
+# o que roda de verdade só roda quando o chamador manda: Resolve não tem efeito colateral
+Check 'pedido inteiro: Resolve não executa nada' @($script:ui.Count, $script:shell.Count) @(0, 0)
+$r = Invoke-Resolve (Req 'windows.lock'); $st3.Clear()
+& $r.run
+Check 'pedido inteiro: run manda a mensagem ao Invoke-UiMessage' ($script:ui[0] | ConvertFrom-Json | ForEach-Object { "$($_.type)/$($_.target)" }) 'launch/lock'
+$r = Invoke-Resolve (Req 'notch.open' 'tray'); $st3.Clear()
+& $r.run
+Check 'pedido inteiro: shellOpen vai para a interface (Send-ToUi)' ($script:shell[0] | ConvertFrom-Json | ForEach-Object { "$($_.type)/$($_.part)" }) 'shellOpen/tray'
+
+# ----- 5. arquivos: uma volta inteira -----
+Reset-Fakes; Clear-Dirs; $script:apiOn = $true
+$a = Request-Pass 'ping-0001' (Req 'ping')
+Check 'arquivo: pedido apagado na hora' ([IO.File]::Exists((Join-Path $API_REQUESTS 'ping-0001.json'))) $false
+Check 'arquivo: resposta do ping' @($a.formato, $a.id, $a.ok, $a.erro, $a.resultado.versao) @(1, 'ping-0001', $true, '', '9.9.9')
+Check 'arquivo: resposta sem arquivo temporário sobrando' @(Get-ChildItem -LiteralPath $API_ANSWERS -Filter '*.tmp').Count 0
+Check 'arquivo: log do ping' ($script:logLines -join '|') 'API: ping (teste) ok'
+$raw = [IO.File]::ReadAllText((Join-Path $API_ANSWERS 'ping-0001.json'), [Text.Encoding]::UTF8)
+Check 'arquivo: resposta é JSON de uma linha sem BOM' @(($raw -notmatch "`n"), ([int][char]$raw[0] -eq 123)) @($true, $true)
+
+Reset-Fakes
+$a = Request-Pass 'bad-ação1' (Req 'ping')   # id com acento: nome inválido, sem resposta
+Check 'arquivo: id fora do padrão = apagado, sem resposta' @([IO.File]::Exists((Join-Path $API_REQUESTS 'bad-ação1.json')), @(Get-ChildItem -LiteralPath $API_ANSWERS -Filter 'bad*').Count) @($false, 0)
+Check 'arquivo: id fora do padrão no log' ($script:logLines -join '|') 'API: ? (?) recusado acao'
+foreach ($bad in 'curto', 'UPPERCASE-ID', ('a' * 65), 'com espaco', 'a.b.c-ponto') {
+    Reset-Fakes; Clear-Dirs
+    $f = New-Pedido $bad (Req 'ping') 0
+    Invoke-ApiPass
+    Check "arquivo: id '$($bad.Substring(0, [math]::Min(12, $bad.Length)))' recusado e apagado" @([IO.File]::Exists($f), @(Get-ChildItem -LiteralPath $API_ANSWERS -File).Count) @($false, 0)
+}
+Reset-Fakes
+Check 'arquivo: id de 8 e de 64 caracteres valem' @((Request-Pass 'abcdefgh' (Req 'ping')).ok, (Request-Pass ('a' * 64) (Req 'ping')).ok) @($true, $true)
+
+Reset-Fakes
+$big = '{"formato":1,"acao":"ping","origem":"' + ('x' * 3000) + '"}'
+$a = Request-Pass 'grande-001' $big
+Check 'arquivo: pedido de mais de 2 KB = acao' @($a.ok, $a.erro) @($false, 'acao')
+Check 'arquivo: pedido grande apagado' ([IO.File]::Exists((Join-Path $API_REQUESTS 'grande-001.json'))) $false
+$exact = Req 'ping' $null 'a'
+$exact = $exact.Substring(0, $exact.Length - 1) + (' ' * (2048 - $exact.Length)) + '}'
+Check 'arquivo: pedido de exatamente 2048 bytes passa' @($exact.Length, (Request-Pass 'limite-48' $exact).ok) @(2048, $true)
+Reset-Fakes
+Check 'arquivo: lixo = acao' (Request-Pass 'lixo-0001' 'isto nao e json').erro 'acao'
+Check 'arquivo: BOM no começo é aceito' (Request-Pass 'com-bom-1' ([string][char]0xFEFF + (Req 'ping'))).ok $true
+Check 'arquivo: ação desconhecida = acao' (Request-Pass 'acao-0001' (Req 'format.c')).erro 'acao'
+Check 'arquivo: valor desconhecido = valor' (Request-Pass 'valor-001' (Req 'notch.open' 'calc')).erro 'valor'
+Check 'arquivo: com 40 s = velho' (Request-Pass 'velho-001' (Req 'ping') 40).erro 'velho'
+$script:notchSettings.api.ligada = $false
+Check 'arquivo: API desligada = desligada' (Request-Pass 'deslig-01' (Req 'ping')).erro 'desligada'
+$script:notchSettings.api.ligada = $true
+
+# limite pelos arquivos: 12 pedidos de uma vez
+Reset-Fakes; Clear-Dirs
+foreach ($i in 1..12) { [void](New-Pedido ('lote-{0:d4}' -f $i) (Req 'ping')) }
+Invoke-ApiPass
+$answers = @(1..12 | ForEach-Object { Get-Answer ('lote-{0:d4}' -f $_) })
+Check 'limite: 10 passam e 2 recebem limite' @(@($answers | Where-Object ok).Count, @($answers | Where-Object { $_.erro -eq 'limite' }).Count) @(10, 2)
+Check 'limite: nenhum pedido sobra' @(Get-ChildItem -LiteralPath $API_REQUESTS -File).Count 0
+
+# ordem: do mais velho ao mais novo (e não pelo nome)
+Reset-Fakes; Clear-Dirs
+[void](New-Pedido 'ordem-aaaa' (Req 'ping' $null 'terceiro') 5)
+[void](New-Pedido 'ordem-zzzz' (Req 'ping' $null 'primeiro') 20)
+[void](New-Pedido 'ordem-mmmm' (Req 'ping' $null 'segundo') 10)
+Invoke-ApiPass
+Check 'ordem: do mais velho ao mais novo' ($script:logLines | ForEach-Object { ($_ -split '[()]')[1] }) @('primeiro', 'segundo', 'terceiro')
+
+# 25 arquivos: 20 por volta (API desligada nos Ajustes: responde "desligada" sem pesar no limite)
+Reset-Fakes; Clear-Dirs
+$script:notchSettings.api.ligada = $false
+foreach ($i in 1..25) { [void](New-Pedido ('volta-{0:d4}' -f $i) (Req 'ping')) }
+Invoke-ApiPass
+Check 'volta: lê no máximo 20 arquivos' @(Get-ChildItem -LiteralPath $API_REQUESTS -File).Count 5
+Invoke-ApiPass
+Check 'volta: a segunda volta leva o resto' @(@(Get-ChildItem -LiteralPath $API_REQUESTS -File).Count, @(Get-ChildItem -LiteralPath $API_ANSWERS -File).Count) @(0, 25)
+$script:notchSettings.api.ligada = $true
+
+# lixo e respostas antigas
+Reset-Fakes; Clear-Dirs
+[void](New-Pedido 'resto-velho' 'x' 40 '.tmp'); [void](New-Pedido 'resto-novo1' 'x' 0 '.tmp'); [void](New-Pedido 'nota-velha1' 'x' 40 '.txt')
+$oldAnswer = Join-Path $API_ANSWERS 'resp-velha.json'; $newAnswer = Join-Path $API_ANSWERS 'resp-nova1.json'
+[IO.File]::WriteAllText($oldAnswer, '{}'); [IO.File]::SetLastWriteTimeUtc($oldAnswer, [DateTime]::UtcNow.AddSeconds(-61))
+[IO.File]::WriteAllText($newAnswer, '{}'); [IO.File]::SetLastWriteTimeUtc($newAnswer, [DateTime]::UtcNow.AddSeconds(-59))
+Invoke-ApiPass
+Check 'lixo: .tmp e outros arquivos com mais de 30 s somem; o novo fica' @((Test-Path (Join-Path $API_REQUESTS 'resto-velho.tmp')), (Test-Path (Join-Path $API_REQUESTS 'nota-velha1.txt')), (Test-Path (Join-Path $API_REQUESTS 'resto-novo1.tmp'))) @($false, $false, $true)
+Check 'lixo: resposta com mais de 60 s some; a de 59 s fica' @((Test-Path $oldAnswer), (Test-Path $newAnswer)) @($false, $true)
+
+# o notch.reopen responde antes de reiniciar
+Reset-Fakes; Clear-Dirs
+$a = Request-Pass 'reabrir-01' (Req 'notch.reopen')
+Check 'notch.reopen: a resposta já estava gravada quando o reinício foi pedido' $script:filesAtCall 1
+Check 'notch.reopen: manda maintenance restart' ($script:ui[0] | ConvertFrom-Json | ForEach-Object { "$($_.type)/$($_.action)" }) 'maintenance/restart'
+Check 'notch.reopen: resposta ok' $a.ok $true
+
+# efeito antes da resposta e erro do efeito vira "falhou"
+Reset-Fakes; Clear-Dirs
+$script:filesAtCall = -1
+$a = Request-Pass 'sound-0001' (Req 'sound.muteToggle')
+Check 'efeito: a ação roda antes da resposta (o erro dela ainda pode virar "falhou")' $script:filesAtCall 0
+Check 'efeito: sound.muteToggle com mudo desligado manda mute on' ($script:ui[0] | ConvertFrom-Json | ForEach-Object { "$($_.type)/$($_.on)" }) 'mute/True'
+function Invoke-UiMessage($json) { throw 'quebrou' }
+$a = Request-Pass 'quebra-001' (Req 'windows.lock')
+Check 'efeito: ação que dá erro responde falhou' @($a.ok, $a.erro) @($false, 'falhou')
+function Invoke-UiMessage($json) { $script:ui.Add($json); $script:filesAtCall = @([IO.Directory]::GetFiles($API_ANSWERS, '*.json')).Count }
+
+# estado lido do host nos pedidos de verdade
+Reset-Fakes; Clear-Dirs
+$script:fakeMuted = $true
+[void](Request-Pass 'estado-001' (Req 'sound.muteToggle')); [void](Request-Pass 'estado-002' (Req 'mic.muteToggle'))
+Check 'estado: mudo ligado vira desligar; microfone desligado vira ligar' ($script:ui | ForEach-Object { $m = $_ | ConvertFrom-Json; "$($m.type)/$($m.on)" }) @('mute/False', 'micMute/True')
+Reset-Fakes; Clear-Dirs
+$script:fakeMedia = $null
+Check 'estado: sem sessão de mídia = falhou' (Request-Pass 'estado-003' (Req 'media.playPause')).erro 'falhou'
+$script:fakeMedia = 'Spotify.exe'
+[void](Request-Pass 'estado-004' (Req 'media.playPause'))
+Check 'estado: play/pause vai para a sessão achada' ($script:ui | ForEach-Object { $m = $_ | ConvertFrom-Json; "$($m.type)/$($m.id)/$($m.action)" }) 'media/Spotify.exe/playpause'
+Reset-Fakes; Clear-Dirs
+$script:modulesOff = @('midia')
+Check 'estado: com o módulo Mídia desligado = modulo' (Request-Pass 'estado-005' (Req 'media.next')).erro 'modulo'
+Reset-Fakes; Clear-Dirs
+$script:capAvell = $false
+Check 'estado: sem a capacidade avell = modulo' (Request-Pass 'estado-006' (Req 'avell.turbo')).erro 'modulo'
+$script:capAvell = $true
+Check 'estado: com a capacidade avell passa' (Request-Pass 'estado-007' (Req 'avell.office')).ok $true
+$script:gameBusy = $true
+Check 'estado: script do Modo Jogo ainda rodando = falhou' (Request-Pass 'estado-008' (Req 'game.toggle')).erro 'falhou'
+$script:gameBusy = $false
+$script:gameOn = $true
+Check 'estado: no Modo Jogo, game.toggle manda desligar' @((Request-Pass 'estado-009' (Req 'game.toggle')).ok, ($script:ui[$script:ui.Count - 1] | ConvertFrom-Json).on) @($true, $false)
+Check 'estado: no Modo Jogo, notch.open = jogo' (Request-Pass 'estado-010' (Req 'notch.open' 'apps')).erro 'jogo'
+Reset-Fakes; Clear-Dirs
+$script:fullscreen = $true
+Check 'estado: em tela cheia, notch.open = jogo' (Request-Pass 'estado-011' (Req 'notch.open' 'apps')).erro 'jogo'
+$script:fullscreen = $false; $script:uiReady = $false
+Check 'estado: interface não pronta, notch.open = falhou' (Request-Pass 'estado-012' (Req 'notch.open' 'device')).erro 'falhou'
+
+# valor no log só se for da lista; origem nunca solta
+Reset-Fakes; Clear-Dirs
+[void](Request-Pass 'log-0001' (Req 'notch.open' 'apps' 'kde')); [void](Request-Pass 'log-0002' (Req 'notch.open' '<script>' 'kde')); [void](Request-Pass 'log-0003' (Req 'ping' $null 'quem; quer'))
+Check 'log: valor só da lista, origem validada, recusa com o motivo' $script:logLines @('API: notch.open=apps (kde) ok', 'API: notch.open (kde) recusado valor', 'API: ping (?) ok')
+Check 'log: nada do texto do pedido aparece' (($script:logLines -join '') -match 'script|quem') $false
+
+# link simbólico no lugar do pedido (precisa de privilégio: sem ele, a checagem é pulada)
+Reset-Fakes; Clear-Dirs
+$target = Join-Path $DATA 'alvo.json'; [IO.File]::WriteAllText($target, (Req 'ping'))
+$linkOk = $false
+try { [void](New-Item -ItemType SymbolicLink -Path (Join-Path $API_REQUESTS 'link-0001.json') -Target $target); $linkOk = $true } catch {}
+if ($linkOk) {
+    Invoke-ApiPass
+    Check 'link: não segue o destino (acao) e apaga o link, não o alvo' @((Get-Answer 'link-0001').erro, (Test-Path (Join-Path $API_REQUESTS 'link-0001.json')), (Test-Path $target)) @('acao', $false, $true)
+} else { Write-Host 'pulou link simbólico (sem privilégio para criar)' }
+
+# ----- 6. limpeza ao abrir e fechar -----
+Reset-Fakes; Clear-Dirs
+[void](New-Pedido 'limpa-0001' (Req 'ping') 0); [void](New-Pedido 'limpa-0002' 'x' 0 '.tmp')
+$a1 = Join-Path $API_ANSWERS 'limpa-0001.json'; $a2 = Join-Path $API_ANSWERS 'limpa-0002.json'
+[IO.File]::WriteAllText($a1, '{}'); [IO.File]::SetLastWriteTimeUtc($a1, [DateTime]::UtcNow.AddSeconds(-10))
+[IO.File]::WriteAllText($a2, '{}'); [IO.File]::SetLastWriteTimeUtc($a2, [DateTime]::UtcNow.AddSeconds(-2))
+Clear-ApiFolders
+Check 'limpeza: pedidos todos saem; resposta de 10 s sai; a de 2 s fica (é de quem pediu agora)' @(@(Get-ChildItem -LiteralPath $API_REQUESTS -File).Count, (Test-Path $a1), (Test-Path $a2)) @(0, $false, $true)
+
+# ----- 7. permissões da pasta -----
+function Rule([string]$sid, [string]$rights, [string]$type = 'Allow') { New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier $sid), $rights, 'ContainerInherit,ObjectInherit', 'None', $type) }
+Check 'acl: só o usuário e os administradores = segura' (Get-ApiAclProblem @((Rule 'S-1-5-21-1-2-3-1001' 'FullControl'), (Rule 'S-1-5-18' 'FullControl'), (Rule 'S-1-5-32-544' 'FullControl'))) $null
+Check 'acl: Todos com escrita = insegura' (Get-ApiAclProblem @((Rule 'S-1-1-0' 'Modify'))) 'escrita liberada para S-1-1-0'
+Check 'acl: Usuários com escrita = insegura' (Get-ApiAclProblem @((Rule 'S-1-5-32-545' 'Write'))) 'escrita liberada para S-1-5-32-545'
+Check 'acl: Usuários Autenticados com controle total = insegura' (Get-ApiAclProblem @((Rule 'S-1-5-11' 'FullControl'))) 'escrita liberada para S-1-5-11'
+Check 'acl: criar arquivos (WriteData) para Todos = insegura' (Get-ApiAclProblem @((Rule 'S-1-1-0' 'CreateFiles'))) 'escrita liberada para S-1-1-0'
+Check 'acl: apagar para Usuários = insegura' (Get-ApiAclProblem @((Rule 'S-1-5-32-545' 'Delete'))) 'escrita liberada para S-1-5-32-545'
+Check 'acl: trocar permissões para Usuários = insegura' (Get-ApiAclProblem @((Rule 'S-1-5-32-545' 'ChangePermissions'))) 'escrita liberada para S-1-5-32-545'
+Check 'acl: Todos só com leitura = segura' (Get-ApiAclProblem @((Rule 'S-1-1-0' 'ReadAndExecute'))) $null
+Check 'acl: Usuários só com leitura e listagem = segura' (Get-ApiAclProblem @((Rule 'S-1-5-32-545' 'ListDirectory, ReadAttributes'))) $null
+Check 'acl: regra "negar" para Todos não conta (mas também não desfaz um "permitir")' (Get-ApiAclProblem @((Rule 'S-1-1-0' 'Write' 'Deny'))) $null
+Check 'acl: sem regras = segura' (Get-ApiAclProblem @()) $null
+$aclBase = (New-Item -ItemType Directory -Force -Path (Join-Path $DATA 'acl-teste')).FullName
+$baseline = Test-ApiFolders @($aclBase)
+if ($baseline) { Write-Host "pulou o ACL de verdade: a pasta temporária desta máquina já nasce insegura ($baseline)" }
+else {
+    Check 'acl: pasta temporária comum = segura' $baseline $null
+    $acl = [IO.Directory]::GetAccessControl($aclBase)
+    $acl.AddAccessRule((Rule 'S-1-1-0' 'Modify'))
+    [IO.Directory]::SetAccessControl($aclBase, $acl)
+    Check 'acl: pasta de verdade com Todos escrevendo = insegura e diz o motivo' ([string](Test-ApiFolders @($aclBase)) -like '*S-1-1-0*') $true
+    $acl = [IO.Directory]::GetAccessControl($aclBase)
+    $acl.RemoveAccessRule((Rule 'S-1-1-0' 'Modify')) | Out-Null
+    [IO.Directory]::SetAccessControl($aclBase, $acl)
+    Check 'acl: tirando a regra, volta a ser segura' (Test-ApiFolders @($aclBase)) $null
+}
+Check 'acl: pasta que não existe = não deu para ler (não liga)' ([string](Test-ApiFolders @((Join-Path $DATA 'nao-existe'))) -like 'não deu para ler*') $true
+
+# ----- 8. o vigia de verdade (Start-Api / Stop-Api com um Dispatcher) -----
+Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $HOST_DIR 'watchers.cs')))
+$script:pumpFrame = $null
+function Pump([int]$ms) {
+    $script:pumpFrame = New-Object System.Windows.Threading.DispatcherFrame
+    $script:pumpTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $script:pumpTimer.Interval = [TimeSpan]::FromMilliseconds($ms)
+    $script:pumpTimer.Add_Tick({ $script:pumpTimer.Stop(); $script:pumpFrame.Continue = $false })
+    $script:pumpTimer.Start()
+    [System.Windows.Threading.Dispatcher]::PushFrame($script:pumpFrame)
+}
+$script:apiOn = $false
+Remove-Item -LiteralPath $API_DIR -Recurse -Force
+$win = [pscustomobject]@{ Dispatcher = [System.Windows.Threading.Dispatcher]::CurrentDispatcher }
+Reset-Fakes
+Check 'vigia: antes de ligar, a capacidade api é falsa' (Test-ApiAvailable) $false
+Start-Api
+Check 'vigia: Start-Api cria as pastas e liga' @((Test-Path $API_REQUESTS), (Test-Path $API_ANSWERS), (Test-ApiAvailable)) @($true, $true, $true)
+Check 'vigia: log de partida' ($script:logLines -join '|') 'API: pronta (ligada)'
+$tmp = Join-Path $API_REQUESTS 'vigia-0001.tmp'
+[IO.File]::WriteAllText($tmp, (Req 'ping' $null 'vigia'))
+[IO.File]::Move($tmp, (Join-Path $API_REQUESTS 'vigia-0001.json'))   # como o cliente faz: grava .tmp e renomeia
+Pump 900
+$a = Get-Answer 'vigia-0001'
+Check 'vigia: o pedido renomeado é lido e respondido sozinho' @($a.ok, $a.resultado.versao, (Test-Path (Join-Path $API_REQUESTS 'vigia-0001.json'))) @($true, '9.9.9', $false)
+$tmp2 = Join-Path $API_REQUESTS 'vigia-0002.tmp'
+[IO.File]::WriteAllText($tmp2, (Req 'windows.lock' $null 'vigia'))
+[IO.File]::Move($tmp2, (Join-Path $API_REQUESTS 'vigia-0002.json'))
+Pump 900
+Check 'vigia: outro pedido depois também' @((Get-Answer 'vigia-0002').ok, $script:ui.Count) @($true, 1)
+# sobrou arquivo: a volta seguinte vem do timer de 250 ms, sem novo aviso do vigia
+$script:notchSettings.api.ligada = $false
+foreach ($i in 1..30) { [IO.File]::WriteAllText((Join-Path $API_REQUESTS ('rajada-{0:d4}.json' -f $i)), (Req 'ping')) }
+Pump 1500
+Check 'vigia: uma rajada de 30 arquivos é toda respondida (20 por volta + timer)' @(@(Get-ChildItem -LiteralPath $API_REQUESTS -File).Count, @(Get-ChildItem -LiteralPath $API_ANSWERS -Filter 'rajada*').Count) @(0, 30)
+$script:notchSettings.api.ligada = $true
+[IO.File]::WriteAllText((Join-Path $API_REQUESTS 'fecha-0001.json'), (Req 'ping'))
+[IO.File]::WriteAllText((Join-Path $API_REQUESTS 'fecha-0002.tmp'), 'x')
+Stop-Api
+Check 'vigia: Stop-Api desliga e esvazia pedidos' @((Test-ApiAvailable), @(Get-ChildItem -LiteralPath $API_REQUESTS -File).Count) @($false, 0)
+[IO.File]::WriteAllText((Join-Path $API_REQUESTS 'fora-0001.json'), (Req 'ping'))
+Pump 500
+Check 'vigia: depois de parar, pedido novo não é lido' @((Test-Path (Join-Path $API_REQUESTS 'fora-0001.json')), (Test-Path (Join-Path $API_ANSWERS 'fora-0001.json'))) @($true, $false)
+[IO.File]::WriteAllText((Join-Path $API_REQUESTS 'sobra-0001.json'), (Req 'ping'))
+Start-Api
+Check 'vigia: ao abrir de novo, pedido de antes é descartado sem rodar' @((Test-Path (Join-Path $API_REQUESTS 'sobra-0001.json')), (Test-Path (Join-Path $API_REQUESTS 'fora-0001.json'))) @($false, $false)
+Stop-Api
+
+# pasta insegura: a API não liga
+Remove-Item -LiteralPath $API_DIR -Recurse -Force
+[void][IO.Directory]::CreateDirectory($API_REQUESTS)
+if (-not $baseline) {
+    $acl = [IO.Directory]::GetAccessControl($API_REQUESTS)
+    $acl.AddAccessRule((Rule 'S-1-5-11' 'Modify'))
+    [IO.Directory]::SetAccessControl($API_REQUESTS, $acl)
+    $script:logLines.Clear()
+    Start-Api
+    Check 'vigia: pasta com escrita para Usuários Autenticados = API não liga' (Test-ApiAvailable) $false
+    Check 'vigia: o log diz por quê' ([string]($script:logLines -join '|') -match 'API: desligada, a pasta não é segura \(.*S-1-5-11') $true
+    [IO.File]::WriteAllText((Join-Path $API_REQUESTS 'insegur-01.json'), (Req 'ping'))
+    Pump 500
+    Check 'vigia: e ninguém lê os pedidos dela' (Test-Path (Join-Path $API_REQUESTS 'insegur-01.json')) $true
+}
+$script:apiOn = $false
+
+# ----- 9. o cliente notch-acao.ps1 -----
+$PS51 = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+$CLIENT_DATA = (New-Item -ItemType Directory -Force -Path (Join-Path $DATA 'cliente')).FullName
+function Invoke-Client([string[]]$ClientArgs) {
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = $PS51
+    $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $CLIENT + '" ' + ($ClientArgs -join ' ')
+    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $psi.EnvironmentVariables['NOTCH_DATA_DIR'] = $CLIENT_DATA
+    $psi.EnvironmentVariables.Remove('PSModulePath')
+    if ($script:beat) { [IO.File]::SetLastWriteTimeUtc($heartbeat, [DateTime]::UtcNow) }   # o notch de mentira "bate" a cada chamada
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $p = [Diagnostics.Process]::Start($psi)
+    $out = $p.StandardOutput.ReadToEnd().Trim(); $err = $p.StandardError.ReadToEnd().Trim()
+    $p.WaitForExit()
+    [pscustomobject]@{ Code = $p.ExitCode; Out = $out; Err = $err; Seconds = $sw.Elapsed.TotalSeconds }
+}
+$heartbeat = Join-Path $CLIENT_DATA 'notch2.vivo'
+$cli = Invoke-Client @('-Acao', 'ping', '-Esperar', '1')
+Check 'cliente: sem batimento do notch = código 2 na hora' @($cli.Code, $cli.Out, ($cli.Seconds -lt 2.5)) @(2, 'o notch não respondeu', $true)
+[IO.File]::WriteAllText($heartbeat, [DateTime]::Now.ToString('o'))
+[IO.File]::SetLastWriteTimeUtc($heartbeat, [DateTime]::UtcNow.AddSeconds(-20))
+$cli = Invoke-Client @('-Acao', 'ping', '-Esperar', '1')
+Check 'cliente: batimento com 20 s = código 2' $cli.Code 2
+[IO.File]::SetLastWriteTimeUtc($heartbeat, [DateTime]::UtcNow)
+$cli = Invoke-Client @('-Acao', 'ping', '-Esperar', '1')
+Check 'cliente: batimento fresco mas sem a pasta api\pedidos (API não pronta) = código 2' $cli.Code 2
+[void][IO.Directory]::CreateDirectory((Join-Path $CLIENT_DATA 'api\pedidos')); [void][IO.Directory]::CreateDirectory((Join-Path $CLIENT_DATA 'api\respostas'))
+$cli = Invoke-Client @('-Acao', 'ping', '-Esperar', '1')
+Check 'cliente: ninguém atende = código 2 depois de ~1 s, sem deixar o pedido' @($cli.Code, $cli.Out, ($cli.Seconds -ge 0.9), @(Get-ChildItem -LiteralPath (Join-Path $CLIENT_DATA 'api\pedidos') -File).Count) @(2, 'o notch não respondeu', $true, 0)
+$cli = Invoke-Client @()
+Check 'cliente: sem -Acao = código 1' @($cli.Code, $cli.Out) @(1, 'falta -Acao')
+
+# com o api.ps1 de verdade noutro processo (sem janela): ping, ação boa e recusas
+$responder = Start-Job -FilePath (Join-Path $PSScriptRoot 'fakes\api-respondedor.ps1') -ArgumentList $HOST_DIR, $CLIENT_DATA, 60
+Start-Sleep -Milliseconds 1500
+$script:beat = $true
+$cli = Invoke-Client @('-Acao', 'ping', '-Origem', 'teste-cli')
+Check 'cliente: ping com resposta = código 0 e a versão' @($cli.Code, $cli.Out) @(0, 'ok 9.9.9')
+Check 'cliente: apagou a resposta depois de ler' @(Get-ChildItem -LiteralPath (Join-Path $CLIENT_DATA 'api\respostas') -File).Count 0
+$cli = Invoke-Client @('-Acao', 'windows.lock', '-Origem', 'kde')
+Check 'cliente: ação boa = código 0' @($cli.Code, $cli.Out) @(0, 'ok')
+$cli = Invoke-Client @('-Acao', 'notch.open', '-Valor', 'tray')
+Check 'cliente: notch.open com valor = código 0' $cli.Code 0
+$cli = Invoke-Client @('-Acao', 'notch.open', '-Valor', 'config')
+Check 'cliente: valor fora da lista = código 1 e o motivo' @($cli.Code, $cli.Out) @(1, 'valor')
+$cli = Invoke-Client @('-Acao', 'apagar.tudo')
+Check 'cliente: ação fora da lista = código 1 e o motivo' @($cli.Code, $cli.Out) @(1, 'acao')
+$cli = Invoke-Client @('-Acao', 'ping', '-Origem', '"Meu Atalho"')
+Check 'cliente: origem fora do padrão vira "script" e o ping segue' $cli.Code 0
+$msgs = if (Test-Path (Join-Path $CLIENT_DATA 'mensagens.log')) { @(Get-Content -LiteralPath (Join-Path $CLIENT_DATA 'mensagens.log') -Encoding UTF8) } else { @() }
+Check 'cliente: o host recebeu só as duas ações boas' @($msgs | ForEach-Object { $m = $_ | ConvertFrom-Json; "$($m.type)/$(if ($m.target) { $m.target } else { $m.part })" }) @('launch/lock', 'shellOpen/tray')
+$rlog = if (Test-Path (Join-Path $CLIENT_DATA 'respondedor.log')) { @(Get-Content -LiteralPath (Join-Path $CLIENT_DATA 'respondedor.log') -Encoding UTF8) } else { @() }
+Check 'cliente: log do host leva a origem do cliente' ($rlog -contains 'API: ping (teste-cli) ok') $true
+[IO.File]::WriteAllText((Join-Path $CLIENT_DATA 'respondedor.parar'), '')
+[void](Wait-Job $responder -Timeout 10)
+if ($responder.State -eq 'Failed') { Write-Host "respondedor falhou: $($responder.ChildJobs[0].JobStateInfo.Reason.Message)" }
+Remove-Job $responder -Force -ErrorAction SilentlyContinue
+
+# ----- 10. configuração (api pt <-> UI en, em settings-extra.ps1) -----
+. (Join-Path $HOST_DIR 'settings-extra.ps1')
+Check 'config: padrão desligada' (ConvertTo-ApiSettings $null).ligada $false
+Check 'config: chave ausente = desligada' (ConvertTo-ApiSettings @{}).ligada $false
+Check 'config: lixo vira padrão' @((ConvertTo-ApiSettings @{ ligada = 'sim' }).ligada, (ConvertTo-ApiSettings @{ ligada = 1 }).ligada, (ConvertTo-ApiSettings 'x').ligada) @($false, $false, $false)
+Check 'config: ligada' (ConvertTo-ApiSettings @{ ligada = $true }).ligada $true
+Check 'config: só a chave ligada sai (o resto é descartado)' (@((ConvertTo-ApiSettings @{ ligada = $true; extra = 1 }).Keys) -join ',') 'ligada'
+Check 'config: UI -> pt' (ConvertFrom-UiApi ([pscustomobject]@{ api = [pscustomobject]@{ enabled = $true } })).ligada $true
+Check 'config: UI sem api -> desligada' (ConvertFrom-UiApi ([pscustomobject]@{})).ligada $false
+Check 'config: UI com lixo -> desligada' (ConvertFrom-UiApi ([pscustomobject]@{ api = [pscustomobject]@{ enabled = 'true' } })).ligada $false
+Check 'config: pt -> UI' @((ConvertTo-UiApi @{ ligada = $true }).enabled, (ConvertTo-UiApi $null).enabled) @($true, $false)
+
+# ----- fim -----
+try { Remove-Item -LiteralPath $DATA -Recurse -Force -ErrorAction Stop } catch { Write-Host "(não consegui apagar $DATA)" }
+if ($script:failures) { Write-Host "`n$($script:failures) falha(s)"; exit 1 }
+Write-Host "`ntudo certo"

@@ -80,6 +80,8 @@ export type HostMessage =
   | { type: 'dockThumbsShown'; ids: string[] }
   /** notificações pendentes por app do dock (só o número, lido do banco da Central de Notificações): chave do app → quantidade, só apps com número > 0; {} quando acabam */
   | { type: 'dockBadges'; counts: Record<string, number> }
+  /** "Recentes" do menu do app `key` (jump list do Windows, só com a capacidade dockJump): até 5 itens, `id` opaco (só vale para dockJumpOpen), `icon` = chave 'app:jump:<tipo>' (ícone chega por 'image') ou null. `items: []` = sem lista (também em Modo Jogo, tela cheia, demora ou erro). Nomes só para a tela. Formato em lib/dock.ts (parseDockJumpItems) */
+  | { type: 'dockJumpList'; key: string; items: unknown[] }
   /** lista "Notificações por app" (Ajustes › Dock): apps com notificação pendente, mapa manual e apps do dock; só enquanto a interface manda dockNotifWatch on. Formato em lib/dock-notif-map.ts */
   | { type: 'dockNotifList'; available: boolean; full: boolean; apps: unknown[]; targets: unknown[] }
   /** notificações do Windows pendentes com título e texto (sino › Windows); só enquanto a interface manda notifFeedWatch on, só quando muda. Título e texto só para a tela. Formato em lib/notif-feed.ts */
@@ -194,6 +196,10 @@ export type UiMessage =
   | { type: 'dockWindow'; id: string; action: DockWindowAction }
   /** miniaturas ao vivo das janelas: a caixa de cada miniatura em px de CSS (viewport); items vazio tira todas. Só com o cartão parado (máx. 6) */
   | { type: 'dockThumbs'; items: DockThumbSlot[] }
+  /** o menu do app `key` abriu (capacidade dockJump): o host lê os recentes do app e responde com dockJumpList */
+  | { type: 'dockJump'; key: string }
+  /** abre o item `id` (o id que o dockJumpList do app `key` devolveu) com o próprio app. O host só aceita `key` e `id` da última lista que mandou; a interface nunca manda caminho */
+  | { type: 'dockJumpOpen'; key: string; id: string }
   /** a linha "Notificações no selo" (com o chip ou a folha) está na tela: o host manda dockNotifList enquanto estiver */
   | { type: 'dockNotifWatch'; on: boolean }
   /** ajuste do mapa de notificações: associar o app do banco a um app do dock (key), esquecer, desfazer ou fixar no dock; o host valida e responde com dockNotifList */

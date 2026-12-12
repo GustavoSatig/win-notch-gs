@@ -122,6 +122,11 @@ export interface PhoneSettings {
   enabled: boolean
 }
 
+/** API local: deixa outros programas (atalhos, KDE Connect, ponte do celular) pedirem ações ao notch por arquivo, sem porta de rede; desligada por padrão. Só existe com a capacidade api */
+export interface ApiSettings {
+  enabled: boolean
+}
+
 /** Módulos que dá para desligar por inteiro (ligado = o host lê e a interface mostra) */
 export type ModuleId = 'claude' | 'claudeDesktop' | 'media' | 'agenda' | 'apps' | 'accessories' | 'docker' | 'agents' | 'usage' | 'queue' | 'chat' | 'work' | 'printer'
 export const MODULE_IDS: ModuleId[] = ['claude', 'claudeDesktop', 'media', 'agenda', 'apps', 'accessories', 'docker', 'agents', 'usage', 'queue', 'chat', 'work', 'printer']
@@ -180,6 +185,8 @@ export interface NotchSettings {
   modules: ModuleSettings
   /** ponte do celular */
   phone: PhoneSettings
+  /** API local (comandos de fora) */
+  api: ApiSettings
   /** fundo, borda e brilho do notch e do dock */
   style: StyleSettings
 }
@@ -205,11 +212,12 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true, printer: true },
   phone: { enabled: false },
+  api: { enabled: false },
   style: DEFAULT_STYLE,
 }
 
 /** Ajustes como o host pode mandar: um host ou preview antigo manda sem as chaves novas (ou com display e hideTaskbar booleano, de antes dos modos) */
-export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'variant' | 'hideTaskbar'>> {
+export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'api' | 'variant' | 'hideTaskbar'>> {
   /** de antes dos modos: dynamic = Neko em repouso nos dois modos */
   display?: 'fixed' | 'dynamic'
   variant?: Partial<LayoutVariants>
@@ -219,6 +227,7 @@ export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' |
   winKey?: Partial<WinKeySettings>
   modules?: Partial<ModuleSettings>
   phone?: Partial<PhoneSettings>
+  api?: Partial<ApiSettings>
   usageAlerts?: Partial<UsageAlertSettings>
   neko?: { glow?: boolean; moods?: Partial<Record<Mood, Partial<NekoMoodSettings>>>; species?: unknown; accessories?: unknown; gestures?: unknown }
 }
@@ -302,6 +311,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     winKey,
     modules,
     phone: { enabled: raw.phone?.enabled === true },
+    api: { enabled: raw.api?.enabled === true },
     style: normalizeStyle(raw.style),
   }
 }

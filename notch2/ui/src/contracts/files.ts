@@ -406,3 +406,30 @@ export interface PhoneRequestView {
   createdAt: string
   answerable: boolean
 }
+
+// ---------- <dados>/api/ (API local: comandos de fora por arquivo; só nesta máquina) ----------
+/** api/pedidos/<id>.json: pedido de UMA ação ao notch por outro programa (atalho, KDE Connect, ponte do celular). `<id>` = `^[a-z0-9-]{8,64}$`;
+ *  gravado como `<id>.tmp` e renomeado; até 2 KB; o host lê e apaga na hora. Lista branca de ações e valores em CONTRATOS.md §3.1 */
+export interface RawApiRequest {
+  formato: 1
+  /** ex.: `ping`, `notch.open`, `media.playPause` (diferencia maiúsculas) */
+  acao: string
+  /** só `notch.open` leva valor (`apps`, `notices`, `device`, `tray`); nas outras vai `null` ou fica de fora */
+  valor?: string | null
+  /** quem pediu (`^[a-z0-9-]{1,24}$`); só vai para o log do notch. Fora do padrão vale `?` */
+  origem?: string
+}
+
+/** Motivo de um pedido recusado: desligada = chave desligada em Ajustes › Sobre · acao = formato, tamanho ou ação desconhecida · valor = valor fora da lista · limite = mais de 10 pedidos em 10 s ·
+ *  velho = pedido com mais de 30 s · jogo = Modo Jogo (ou tela cheia, no notch.open) não deixa esta ação · modulo = módulo desligado ou máquina sem o recurso · falhou = a ação não deu para fazer agora */
+export type ApiError = 'desligada' | 'acao' | 'valor' | 'limite' | 'velho' | 'jogo' | 'modulo' | 'falhou'
+
+/** api/respostas/<id>.json: do host para quem pediu (gravado inteiro de uma vez; apagado por quem lê ou em até 60 s) */
+export interface RawApiAnswer {
+  formato: 1
+  id: string
+  ok: boolean
+  erro: ApiError | null
+  /** só no `ping`: a versão do notch */
+  resultado: { versao: string } | null
+}

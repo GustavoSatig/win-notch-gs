@@ -1,6 +1,8 @@
-import { Download, FileText, FolderOpen, Hammer, LoaderCircle, Power, RefreshCw, RotateCw, ShieldCheck, TriangleAlert, type LucideIcon } from 'lucide-react'
-import { DescribedOption } from './settings-parts'
+import { Download, FileText, FolderOpen, Hammer, LoaderCircle, Power, RefreshCw, RotateCw, ShieldCheck, SquareTerminal, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { DescribedOption, type SettingsPageProps } from './settings-parts'
+import { OptionRow } from './option-row'
 import { useAbout } from '../hooks/use-about'
+import { useCan } from '../hooks/use-capabilities'
 import { send } from '../lib/bridge'
 import type { AboutInfo } from '../lib/about'
 import type { SettingId } from '../lib/settings-pages'
@@ -77,9 +79,10 @@ function watchdogDetail(about: AboutInfo | null): string {
   return 'Começa a vigiar quando o notch abrir.'
 }
 
-// Ajustes › Sobre: versão do notch e manutenção (atualizar, reiniciar, log, vigia)
-export function SettingsAbout() {
+// Ajustes › Sobre: versão do notch, API local e manutenção (atualizar, reiniciar, log, vigia)
+export function SettingsAbout({ settings, onChange }: SettingsPageProps) {
   const { about, run } = useAbout()
+  const canApi = useCan('api') // host sem a API pronta (pasta insegura, Linux): a chave não existe
   const updating = about?.updating ?? false
   const pull = pullDetail(about)
 
@@ -105,6 +108,18 @@ export function SettingsAbout() {
       </section>
 
       <section className="card notch-scroll flex min-h-0 min-w-0 flex-col gap-0.5 overflow-y-auto py-2.5">
+        {canApi && (
+          <OptionRow
+            compact
+            icon={<SquareTerminal size={15} />}
+            label="API local (scripts e atalhos)"
+            detail="Deixa programas do PC (atalhos, KDE Connect, a ponte do celular) pedirem ações ao notch por arquivo. Não abre porta de rede."
+            settingId="about.api"
+            on={settings.api.enabled}
+            disabled={false}
+            onToggle={() => onChange({ ...settings, api: { enabled: !settings.api.enabled } })}
+          />
+        )}
         {updating && (
           <p className="flex items-center gap-2 px-1.5 pb-1 text-[11.5px] text-emerald-300">
             <LoaderCircle size={13} className="animate-spin" />

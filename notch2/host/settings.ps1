@@ -58,6 +58,7 @@ function Get-NotchSettings {
         teclaWin = ConvertTo-WinKeySettings $cfg.teclaWin  # tecla Win: ligada (padrão: não) e quais atalhos
         modulos  = ConvertTo-ModuleSettings $cfg.modulos   # partes do notch ligadas
         celular  = ConvertTo-PhoneSettings $cfg.celular    # ponte do celular (padrão: desligada)
+        api      = ConvertTo-ApiSettings $cfg.api          # API local, comandos de fora (padrão: desligada)
     }
     # posicao: centro x e topo em fração da tela (0 a 1: vale em qualquer monitor) e se é ilha flutuante; sem ela = centralizado no topo
     # Só vale no Modo Notch (o Dock vai sempre para o centro da base da tela escolhida)
@@ -99,6 +100,7 @@ function Send-NotchSettings {
         winKey       = ConvertTo-UiWinKey $s.teclaWin
         modules      = ConvertTo-UiModules $s.modulos
         phone        = ConvertTo-UiPhone $s.celular
+        api          = ConvertTo-UiApi $s.api
     }
 }
 
@@ -156,6 +158,7 @@ function Save-NotchSettings($msg) {
         teclaWin = ConvertFrom-UiWinKey $msg
         modulos  = ConvertFrom-UiModules $msg
         celular  = ConvertFrom-UiPhone $msg
+        api      = ConvertFrom-UiApi $msg
     }
     if ($place) { $script:notchSettings.posicao = $place }
     if ($keptNotifMap -and $keptNotifMap.Count) { $script:notchSettings.dock.notificacoesMapa = $keptNotifMap }

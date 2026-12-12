@@ -132,6 +132,7 @@ export const SETTING_IDS = [
   'modules.work',
   'modules.printer',
   // Sobre
+  'about.api',
   'about.version',
   'about.update',
   'about.pull',

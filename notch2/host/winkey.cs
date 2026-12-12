@@ -14,7 +14,7 @@ namespace Notch2.WinKey {
     public class Decision {
         public bool Swallow;      // true = o Windows não recebe esta tecla
         public int[] Inject;      // teclas a injetar, em ordem: código virtual (| Decider.UP quando é "soltar"); null = nada
-        public int Action;        // 0 nenhuma | 1 apps | 2 notices | 3 device | 4 tray | 11..19 vaga 1..9 do dock (Decider.SLOT_BASE + dígito)
+        public int Action;        // 0 nenhuma | 1 apps | 2 notices | 3 device | 4 tray | 5 visão de tarefas | 11..19 vaga 1..9 do dock (Decider.SLOT_BASE + dígito)
     }
 
     /// <summary>
@@ -25,6 +25,8 @@ namespace Notch2.WinKey {
         public const int VK_LWIN = 0x5B, VK_RWIN = 0x5C, VK_MASK = 0xE8;   // 0xE8 = tecla sem função: cancela o Iniciar do Windows
         public const int VK_A = 0x41, VK_B = 0x42, VK_N = 0x4E, VK_S = 0x53;
         public const int VK_1 = 0x31, VK_9 = 0x39;      // dígitos da fileira de cima (o teclado numérico não entra)
+        public const int VK_TAB = 0x09;
+        public const int ACTION_TASKS = 5;              // Decision.Action de Win+Tab (visão de tarefas do notch)
         public const int SLOT_BASE = 10;                // Decision.Action de Win+1..9 = SLOT_BASE + dígito (11..19)
         public const int UP = 0x10000;                  // somado ao código em Decision.Inject: soltar a tecla
         public const long TEST_MAGIC = 0x4E54434B;      // extraInfo que o teste usa para valer como tecla física (com AcceptTestInjected)
@@ -32,6 +34,7 @@ namespace Notch2.WinKey {
         const int REPEAT_GAP_MS = 1000;                 // Win apertada há mais que isso sem evento = o soltar se perdeu (ex.: Win+L)
 
         public bool MapS, MapN, MapA, MapB;             // atalhos ligados (Win+S, Win+N, Win+A, Win+B)
+        public bool MapTab;                             // Win+Tab abre a visão de tarefas do notch (sem Shift, Ctrl nem Alt)
         public bool MapDigits;                          // Win+1..9 abrem a vaga do dock (só no Modo Dock, com a opção ligada)
         public volatile int DigitSlots;                 // quantas vagas do dock estão à vista (a interface conta); Win+N só vale com N <= isto
         public bool MapWin = true;                      // false = a Win sozinha é do Windows (módulo Apps desligado)
@@ -122,6 +125,17 @@ namespace Notch2.WinKey {
                 n.Swallow = true;
                 if (first) n.Action = SLOT_BASE + digit;
                 return n;
+            }
+
+            // Win+Tab: abre a visão de tarefas na hora (como os dígitos: a Win continua apertada e ao soltar só cancela o Iniciar)
+            if (vk == VK_TAB && MapTab && !bypass && !shift && !ctrl && !alt) {
+                bool firstTab = swallowed.Add(vk);
+                digitUsed = true;
+                pending = 0;
+                Decision t = new Decision();
+                t.Swallow = true;
+                if (firstTab) t.Action = ACTION_TASKS;
+                return t;
             }
 
             int mapped = ActionFor(vk);

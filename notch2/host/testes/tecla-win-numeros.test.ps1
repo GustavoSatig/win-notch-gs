@@ -237,7 +237,7 @@ try {
     Check 'interface -> config: digits false vira numeros false' (ConvertFrom-UiWinKey ([pscustomobject]@{ winKey = [pscustomobject]@{ enabled = $true; digits = $false } })).numeros $false
     Check 'interface -> config: sem digits = padrão (ligado)' (ConvertFrom-UiWinKey ([pscustomobject]@{ winKey = [pscustomobject]@{ enabled = $true } })).numeros $true
     Check 'config -> interface: numeros false vira digits false' (ConvertTo-UiWinKey @{ numeros = $false }).digits $false
-    Check 'config limpa tem as 7 chaves' (@((ConvertTo-WinKeySettings @{}).Keys) -join ' ') 'ligado pesquisar avisos controles bandeja numeros pausarAnticheat'
+    Check 'config limpa tem as 8 chaves' (@((ConvertTo-WinKeySettings @{}).Keys) -join ' ') 'ligado pesquisar avisos controles bandeja numeros tarefas pausarAnticheat'
 
     # ---------- 3. Pedido ao host: shellOpen slot ----------
     $script:sent.Clear()

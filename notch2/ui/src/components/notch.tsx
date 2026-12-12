@@ -59,6 +59,7 @@ import { useDock } from '../hooks/use-dock'
 import { useDropGuard } from '../hooks/use-drop-guard'
 import { useDockJump } from '../hooks/use-dock-jump'
 import { useDockThumbs } from '../hooks/use-dock-thumbs'
+import { useWindowThumbs, useWindowsView } from '../hooks/use-windows-view'
 import { useDockPeek, usePeekSettle } from '../hooks/use-dock-peek'
 import { useCardMenus } from '../hooks/use-card-menus'
 import { useNotchDrag } from '../hooks/use-notch-drag'
@@ -120,6 +121,8 @@ export function Notch() {
   const [settingsPage, setSettingsPage] = useState<{ page: SettingsPage; key: number }>({ page: 'general', key: 0 })
   const [calendarOpen, setCalendarOpen] = useState(false)
   const [noticesOpen, setNoticesOpen] = useState(false)
+  const [windowsOpen, setWindowsOpen] = useState(false) // visão de tarefas do notch (grade de janelas, Win+Tab) por cima das abas
+  const [windowsFallback, setWindowsFallback] = useState(false) // aberta pelo botão do dock: se o host não abre a visão (anti-cheat, jogo, tela cheia), a do Windows toma o lugar
   const [noticesRequest, setNoticesRequest] = useState<NoticesRequest | null>(null) // Avisos abertos pelo selo ou menu de um app do dock: já na seção Windows, filtrada por esse app
   const [dockPeek, setDockPeek] = useState(false) // dock à mostra na exibição dinâmica (mouse em cima do Neko sentado)
   const peeker = useDockPeek() // prévia das janelas de um app do dock
@@ -154,7 +157,7 @@ export function Notch() {
   const pointerIn = useRef(false)
   const focusCheck = useRef<number | undefined>(undefined)
   // O que está na tela agora (o openPart lê daqui para saber se o pedido é da parte que já está aberta)
-  const shown = useRef({ open: false, settings: false, calendar: false, notices: false, tab: 'now' as string, pane: 'windows' as string })
+  const shown = useRef({ open: false, settings: false, calendar: false, notices: false, windows: false, tab: 'now' as string, pane: 'windows' as string })
   const queueSize = useRef(0)
 
   const showDone = useCallback((sessionId: string) => {
@@ -179,6 +182,7 @@ export function Notch() {
   const openSettings = useCallback((page: SettingsPage = 'general') => {
     setSettingsPage((prev) => ({ page, key: prev.key + 1 }))
     setNoticesOpen(false)
+    setWindowsOpen(false)
     setCalendarOpen(false)
     setSettingsOpen(true)
   }, [])
@@ -189,6 +193,7 @@ export function Notch() {
     setSettingsOpen(false)
     setCalendarOpen(false)
     setNoticesOpen(false)
+    setWindowsOpen(false)
     dismissPeek()
     setAppsPane('windows')
     setKeyboardHint(false)
@@ -312,6 +317,9 @@ export function Notch() {
   const dockVisible = docked && resolveSurface(surfaceInput).dockVisible
   const dock = useDock(docked ? dockVisible : canDock && active.apps && open && tab === 'apps' && !settingsOpen && !noticesOpen)
   const dockThumbs = useDockThumbs()
+  // Visão de tarefas: o host só observa as janelas (e desenha as miniaturas) com ela aberta; sem a capacidade, o botão do dock continua sendo o do Windows
+  const windowsView = useWindowsView(open && windowsOpen && can(capabilities, 'windowsView'))
+  const windowThumbs = useWindowThumbs()
   // Blocos com miniatura ao vivo na prévia: ajuste ligado, host com a capacidade e fora do Modo Jogo (nele, sempre a lista)
   const thumbsOn = docked && settings.dock.thumbnails && can(capabilities, 'dockThumbs') && !game
   const appMenuApp = menus.appKey ? dock.apps.find((a) => a.key === menus.appKey) : undefined
@@ -463,11 +471,11 @@ export function Notch() {
   // Abre um destino do notch (botões do dock, chips, hora e pedidos do host, como a tecla Win); keyboard: o pedido veio do teclado
   // (só as partes do host chegam pelo teclado). Destinos: tabela da seção 5 de docs/refatoracao-modos-notch-dock.md
   const openPart = useCallback(
-    (target: PanelTarget, opts?: { keyboard?: boolean }) => {
+    (target: PanelTarget, opts?: { keyboard?: boolean; button?: boolean }) => {
       if (opts?.keyboard) {
         // Win de novo com a mesma parte aberta pelo teclado: fecha (alterna)
         const v = shown.current
-        const current = !v.open || v.settings || v.calendar ? null : v.notices ? 'notices' : v.tab === 'apps' ? (v.pane === 'tray' ? 'tray' : 'apps') : v.tab === 'device' ? 'device' : null
+        const current = !v.open || v.settings || v.calendar ? null : v.windows ? 'windows' : v.notices ? 'notices' : v.tab === 'apps' ? (v.pane === 'tray' ? 'tray' : 'apps') : v.tab === 'device' ? 'device' : null
         if (heldOpen.current && current === target) {
           closePanel()
           return
@@ -487,6 +495,8 @@ export function Notch() {
       setSettingsOpen(false)
       setCalendarOpen(false)
       setNoticesOpen(view.notices)
+      setWindowsOpen(view.windows)
+      setWindowsFallback(view.windows && Boolean(opts?.button))
       if (view.tab) setTab(view.tab)
       if (view.appsPane) setAppsPane(view.appsPane)
       if (view.calendar) setCalendarOpen(true)
@@ -508,7 +518,7 @@ export function Notch() {
     [openPart],
   )
   useEffect(() => {
-    shown.current = { open, settings: settingsOpen, calendar: calendarOpen, notices: noticesOpen, tab, pane: appsPane }
+    shown.current = { open, settings: settingsOpen, calendar: calendarOpen, notices: noticesOpen, windows: windowsOpen, tab, pane: appsPane }
   })
   // Host pede para abrir uma parte (tecla Win): abre e confirma
   useEffect(
@@ -780,6 +790,11 @@ export function Notch() {
           setNoticesOpen={setNoticesOpen}
           noticesRequest={noticesRequest}
           setNoticesRequest={setNoticesRequest}
+          windowsOpen={windowsOpen && can(capabilities, 'windowsView')}
+          setWindowsOpen={setWindowsOpen}
+          windowsView={windowsView}
+          windowThumbs={windowThumbs}
+          windowsFallback={windowsFallback}
           settingsPage={settingsPage}
           openSettings={openSettings}
           openPart={openPart}

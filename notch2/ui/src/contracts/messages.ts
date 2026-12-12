@@ -28,6 +28,7 @@ import type { ShellAckPart, ShellPart } from '../lib/shell'
 import type { TrayCloseState, TrayItem } from '../lib/tray'
 import type { DriveEjectReason, DriveItem, PrivacyUse } from '../lib/system-icons'
 import type { WinKeyReason, WinKeyState } from '../lib/winkey'
+import type { WindowAction, WindowItem, WindowsViewReason } from '../lib/windows-view'
 import type { ChatModel, ChatState } from '../lib/chat'
 import type { WorkMark, WorkState } from '../lib/work'
 import type { PrinterState } from '../lib/printer'
@@ -92,6 +93,10 @@ export type HostMessage =
   | ({ type: 'dockStatus' } & DockStatus)
   /** janelas com miniatura desenhada agora (a interface esconde o ícone dessas); o host manda [] quando tira tudo por conta própria */
   | { type: 'dockThumbsShown'; ids: string[] }
+  /** visão de tarefas do notch (Win+Tab; capacidade windowsView): as janelas abertas, a mais recente primeiro (até 48), só enquanto a interface manda windowsWatch on e só quando muda. `available: false` = não abre agora (`reason`: anticheat, game ou fullscreen; a lista vai vazia). Título só para a tela; `icon` = chave 'app:*' (o ícone chega por 'image'); `screen` = "Tela N" só com 2 ou mais telas. Formato em lib/windows-view.ts */
+  | { type: 'windowsView'; items: WindowItem[]; available: boolean; reason?: WindowsViewReason }
+  /** janelas da visão de tarefas com miniatura desenhada agora (a interface esconde o ícone só dessas) */
+  | { type: 'windowThumbsShown'; ids: string[] }
   /** notificações pendentes por app do dock (só o número, lido do banco da Central de Notificações): chave do app → quantidade, só apps com número > 0; {} quando acabam */
   | { type: 'dockBadges'; counts: Record<string, number> }
   /** "Recentes" do menu do app `key` (jump list do Windows, só com a capacidade dockJump): até 5 itens, `id` opaco (só vale para dockJumpOpen), `icon` = chave 'app:jump:<tipo>' (ícone chega por 'image') ou null. `items: []` = sem lista (também em Modo Jogo, tela cheia, demora ou erro). Nomes só para a tela. Formato em lib/dock.ts (parseDockJumpItems) */
@@ -237,6 +242,12 @@ export type UiMessage =
   | { type: 'dockWindow'; id: string; action: DockWindowAction }
   /** miniaturas ao vivo das janelas: a caixa de cada miniatura em px de CSS (viewport); items vazio tira todas. Só com o cartão parado (máx. 6) */
   | { type: 'dockThumbs'; items: DockThumbSlot[] }
+  /** a visão de tarefas do notch está aberta (on) ou fechou: o host observa as janelas e manda windowsView só enquanto estiver aberta */
+  | { type: 'windowsWatch'; on: boolean }
+  /** miniaturas ao vivo da visão de tarefas: caixas em px de CSS (como dockThumbs, ids da última windowsView, no máximo 8); items vazio tira todas */
+  | { type: 'windowThumbs'; items: DockThumbSlot[] }
+  /** ação sobre uma janela da última lista windowsView: traz à frente, minimiza ou pede para fechar (o app pode perguntar "Salvar?"). Id fora da lista é ignorado */
+  | { type: 'windowAction'; id: string; action: WindowAction }
   /** o menu do app `key` abriu (capacidade dockJump): o host lê os recentes do app e responde com dockJumpList */
   | { type: 'dockJump'; key: string }
   /** abre o item `id` (o id que o dockJumpList do app `key` devolveu) com o próprio app. O host só aceita `key` e `id` da última lista que mandou; a interface nunca manda caminho */

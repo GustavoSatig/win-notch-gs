@@ -182,6 +182,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'monitors.ps1')  # telas: posição por tela, mover para outra tela, tela cheia por tela
 . (Join-Path $PSScriptRoot 'dock.ps1')      # dock: janelas abertas, fixados, status e reserva de espaço na base
 . (Join-Path $PSScriptRoot 'dock-thumbs.ps1')   # miniaturas ao vivo das janelas na prévia do dock (DWM)
+. (Join-Path $PSScriptRoot 'windows-view.ps1')   # visão de tarefas do notch (Win+Tab e botão do dock): grade de janelas
 . (Join-Path $PSScriptRoot 'jumplist.ps1')   # Recentes no menu dos apps do dock (jump list do Windows)
 . (Join-Path $PSScriptRoot 'notifications.ps1')   # selo de notificações pendentes por app no dock (banco da Central de Notificações)
 . (Join-Path $PSScriptRoot 'notification-feed.ps1')   # seção "Windows" dos Avisos: as notificações pendentes com título e texto (só para a tela)
@@ -220,7 +221,7 @@ function Update-ScreenState {
 #                                btWatch | btLink | btScan | btPair | btPairAnswer | btPairCancel | dockerCheck | dockerWatch | dockerAction | dockerLogs | dockerOpen
 #                                quickWatch | quickAction | hotspotPassword (para a interface, quick e hotspotPassword saem do quick-settings.ps1)
 #                                usageStatus | usageInstall | dockerProject | nekoSkins | nekoSkinsFolder
-#                                claudeHealth | claudeFix | vscodeTerminal | dockWatch | dockClick | dockLaunch | dockWindow | dockPin | dockPinMove | dockThumbs | dockNotifWatch | dockNotifMap
+#                                claudeHealth | claudeFix | vscodeTerminal | dockWatch | dockClick | dockLaunch | dockWindow | dockPin | dockPinMove | dockThumbs | windowsWatch | windowThumbs | windowAction | dockNotifWatch | dockNotifMap
 #                                (para a interface, dockBadges { counts } e dockNotifList saem do notifications.ps1: notificações pendentes por app do dock e a lista "Notificações por app")
 #                                notifFeedWatch | notifHide | notifOpen (para a interface, notifFeed sai do notification-feed.ps1: as notificações do Windows nos Avisos)
 #                                wifiScan | wifiJoin | wifiForget | maintenance | shellAck | dockSlots | trayWatch | trayOpen | trayMenu | trayClose | trayKill | sysIcons | driveEject
@@ -236,7 +237,7 @@ function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     if (Test-ModuleBlocked ([string]$msg.type)) { return }   # módulo desligado nos Ajustes (modules.ps1)
     switch ($msg.type) {
-        'ready'      { $script:uiReady = $true; Clear-DockThumbs; Clear-NotificationBadges; Reset-NotificationList; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Set-WinKeyDigitSlots 0; Sync-WinKey; Sync-KeyOsd; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Sync-TraySpy; Send-Capabilities; Sync-NotchModules -Force; Sync-Phone; Send-Phone -Force; Send-RemotePower; Start-Integration; Start-DockWatch; Start-NekoSkinsWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
+        'ready'      { $script:uiReady = $true; Set-WindowsWatch $false; Clear-DockThumbs; Clear-NotificationBadges; Reset-NotificationList; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Set-WinKeyDigitSlots 0; Sync-WinKey; Sync-KeyOsd; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Sync-TraySpy; Send-Capabilities; Sync-NotchModules -Force; Sync-Phone; Send-Phone -Force; Send-RemotePower; Start-Integration; Start-DockWatch; Start-NekoSkinsWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h $msg.rects; Test-DockThumbsInRegion }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
@@ -269,6 +270,9 @@ function Invoke-UiMessage($json) {
         { $_ -in 'claudeHealth', 'claudeFix', 'vscodeTerminal' } { Invoke-IntegrationAction $msg }
         { $_ -in 'dockWatch', 'dockClick', 'dockLaunch', 'dockWindow', 'dockPin', 'dockPinMove' } { Invoke-DockAction $msg }
         'dockThumbs' { Set-DockThumbs $msg }
+        'windowsWatch' { Set-WindowsWatch ([bool]$msg.on) }
+        'windowThumbs' { Set-DockThumbs $msg -Source 'windows' }
+        'windowAction' { Invoke-WindowAction $msg }
         { $_ -in 'dockNotifWatch', 'dockNotifMap' } { Invoke-NotificationMapAction $msg }
         { $_ -in 'notifFeedWatch', 'notifHide', 'notifOpen' } { Invoke-NotificationFeedAction $msg }
         { $_ -in 'wifiScan', 'wifiJoin', 'wifiForget' } { Invoke-WifiAction $msg }
@@ -327,7 +331,7 @@ $wv.Add_CoreWebView2InitializationCompleted({
         $st.IsGeneralAutofillEnabled = $false
 
         $script:core.add_WebMessageReceived({ param($s, $ev) Invoke-UiMessage $ev.WebMessageAsJson })
-        $script:core.add_ProcessFailed({ param($s, $ev) Write-NotchLog "Processo do WebView2 falhou: $($ev.ProcessFailedKind)"; $script:uiReady = $false; Clear-DockThumbs; Clear-NotificationBadges; Stop-WinKey; Stop-KeyOsd; Stop-RemotePower 'interface caiu' })
+        $script:core.add_ProcessFailed({ param($s, $ev) Write-NotchLog "Processo do WebView2 falhou: $($ev.ProcessFailedKind)"; $script:uiReady = $false; Set-WindowsWatch $false; Clear-DockThumbs; Clear-NotificationBadges; Stop-WinKey; Stop-KeyOsd; Stop-RemotePower 'interface caiu' })
         $script:core.add_ProcessFailed({ Stop-ScreenShare 'interface' })   # sem a interface não há aviso "Tela vista": corta a visão do celular
 
         if ($Dev) {

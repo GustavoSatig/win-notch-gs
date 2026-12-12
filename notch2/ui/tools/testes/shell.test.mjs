@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 
 const { panelView } = await import('../../src/lib/shell.ts')
 
-const NOTHING = { tab: null, notices: false, appsPane: null, calendar: false, settings: null, background: false, printer: false }
+const NOTHING = { tab: null, notices: false, appsPane: null, calendar: false, settings: null, background: false, printer: false, windows: false }
 const v = (o) => ({ ...NOTHING, ...o })
 
 test('partes do host (tecla Win) continuam iguais', () => {
@@ -14,6 +14,7 @@ test('partes do host (tecla Win) continuam iguais', () => {
   assert.deepEqual(panelView('tray', true), v({ tab: 'apps', appsPane: 'tray' }))
   assert.deepEqual(panelView('device', true), v({ tab: 'device' }))
   assert.deepEqual(panelView('notices', true), v({ notices: true }))
+  assert.deepEqual(panelView('windows', true), v({ windows: true }))
 })
 
 test('abas: agentes, fila e Agora (limite e música)', () => {

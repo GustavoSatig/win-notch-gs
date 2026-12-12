@@ -13,6 +13,7 @@ export type Capability =
   | 'appBar'
   | 'dockTop'
   | 'dockThumbs'
+  | 'windowsView'
   | 'dockBadges'
   | 'notifList'
   | 'dockJump'

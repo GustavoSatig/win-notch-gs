@@ -16,6 +16,8 @@ import { AppsTab } from './apps-tab'
 import { KeyOsd } from './key-osd'
 import { NoticesView, type NoticesRequest } from './notices-view'
 import { ModuleOffCard } from './module-off-card'
+import { WindowsView } from './windows-view'
+import type { useWindowThumbs, useWindowsView } from '../hooks/use-windows-view'
 import { can, type Capabilities } from '../lib/capabilities'
 import type { ActiveModules } from '../lib/modules'
 import { claudeUsage, describeLook } from '../lib/neko'
@@ -44,6 +46,13 @@ export interface PanelViewProps {
   setNoticesOpen: Dispatch<SetStateAction<boolean>>
   noticesRequest: NoticesRequest | null
   setNoticesRequest: (request: NoticesRequest | null) => void
+  /** visão de tarefas do notch (Win+Tab) por cima das abas */
+  windowsOpen: boolean
+  setWindowsOpen: Dispatch<SetStateAction<boolean>>
+  windowsView: ReturnType<typeof useWindowsView>
+  windowThumbs: ReturnType<typeof useWindowThumbs>
+  /** aberta pelo botão do dock: sem a visão do host, a do Windows toma o lugar */
+  windowsFallback: boolean
   settingsPage: { page: SettingsPage; key: number }
   openSettings: (page?: SettingsPage) => void
   openPart: (target: PanelTarget) => void
@@ -106,7 +115,7 @@ export interface PanelViewProps {
 }
 
 export function PanelView(p: PanelViewProps) {
-  const { keyOsd, tabs, activeTab, setTab, settingsOpen, setSettingsOpen, calendarOpen, setCalendarOpen, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, settingsPage, openSettings, openPart, closePanel, setTyping } = p
+  const { keyOsd, tabs, activeTab, setTab, settingsOpen, setSettingsOpen, calendarOpen, setCalendarOpen, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, windowsOpen, setWindowsOpen, windowsView, windowThumbs, windowsFallback, settingsPage, openSettings, openPart, closePanel, setTyping } = p
   const { workDot, unread, capabilities, active, settings, saveSettings, usageState, usage, clock, now, agenda, agendaActions, notices, sessions, requests, limit, chat, work, queue, appsState, appsPane, setAppsPane, focusRequest, keyboardHint, dockApps, onDockWindow, agentGroups, controls, system, deviceActions, images, accessories, noteRequest, printer, media, nextEvent, mood, look, nekoHint } = p
   const { agendaBetween, queueTargets, queueActions, queueProject, queueOrigin, launcher, onCommand, onNeedDevice, onFocusSession, onMediaAction, onFocusMedia, onDecide, onAnswer } = p
   return (
@@ -123,9 +132,10 @@ export function PanelView(p: PanelViewProps) {
                 setSettingsOpen(false)
                 setCalendarOpen(false)
                 setNoticesOpen(false)
+                setWindowsOpen(false)
               }}
               className={`h-6 rounded-full px-3 text-[12px] font-semibold transition ${
-                activeTab === t.id && !settingsOpen && !noticesOpen ? 'bg-white/[0.14] text-white' : 'text-white/45 hover:text-white/80'
+                activeTab === t.id && !settingsOpen && !noticesOpen && !windowsOpen ? 'bg-white/[0.14] text-white' : 'text-white/45 hover:text-white/80'
               }`}
             >
               {t.id === 'work' && tabs.length > 6 ? 'Trab.' : t.label /* com as 7 abas o rótulo inteiro não cabe ao lado do chip de uso */}
@@ -145,6 +155,7 @@ export function PanelView(p: PanelViewProps) {
           title="Avisos"
           onClick={() => {
             setSettingsOpen(false)
+            setWindowsOpen(false)
             setNoticesRequest(null)
             setNoticesOpen((v) => !v)
           }}
@@ -167,7 +178,9 @@ export function PanelView(p: PanelViewProps) {
           <Settings size={15} />
         </button>
       </header>
-      {noticesOpen ? (
+      {windowsOpen ? (
+        <WindowsView view={windowsView} thumbs={windowThumbs} onDone={closePanel} onBack={() => setWindowsOpen(false)} onTyping={setTyping} focusRequest={focusRequest} fallbackToWindows={windowsFallback} />
+      ) : noticesOpen ? (
         <NoticesView key={noticesRequest?.key ?? 0} notices={notices} now={clock} onJoinCall={agendaActions.joinCall} onBack={() => setNoticesOpen(false)} windows={can(capabilities, 'notifList')} request={noticesRequest} onClosePanel={closePanel} />
       ) : settingsOpen ? (
         <SettingsView key={settingsPage.key} settings={settings} onChange={saveSettings} initialPage={settingsPage.page} usage={usageState} onTyping={setTyping} />

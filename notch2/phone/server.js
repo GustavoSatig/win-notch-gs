@@ -2,7 +2,9 @@
 // Abre: node server.js --parent <pid do host>   (o host abre com o node.exe do Find-NodeExe)
 // Segurança de toda rota /api: Host na lista (.ts.net ou 127.0.0.1:porta) -> cabeçalho Tailscale-User-Login igual ao dono -> Authorization: Bearer
 // (pareamento e health não pedem o Bearer). Sem dono identificado a API fica fechada.
-// Host <-> ponte só por arquivos na pasta celular\ (paths.js). Log nunca tem código, token, hash nem nome da tailnet.
+// Host <-> ponte só por arquivos na pasta celular\ (paths.js). Log nunca tem código, token, hash, nome da tailnet,
+// endereço de push nem conteúdo de pedido do Claude.
+// Parte 2: responder pedidos do Claude (claude.js grava claude\respostas como o host) e push de pedido parado (push.js).
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
@@ -10,7 +12,9 @@ const path = require('path');
 const { createAuth, sha256, writeJsonAtomic } = require('./auth');
 const { createLog } = require('./log');
 const { PORT, phonePaths } = require('./paths');
-const { readPhoneState } = require('./state');
+const { answerRequest, createClaudeNotifier } = require('./claude');
+const { createPusher, createPushStore, loadOrCreateVapid, parseSubscription } = require('./push');
+const { isAlive, isGameMode, readPhoneState } = require('./state');
 const { findExe, readTailscale } = require('./tailscale');
 
 const BODY_MAX = 4096;
@@ -78,12 +82,23 @@ function readBody(req) {
   });
 }
 
+/** Corpo JSON de um POST (até BODY_MAX): { ok: true, data } ou { ok: false, status, body } com o erro pronto */
+async function readJson(req) {
+  const body = await readBody(req);
+  if (body === null) return { ok: false, status: 413, body: { error: 'grande' } };
+  try {
+    return { ok: true, data: JSON.parse(body) };
+  } catch {
+    return { ok: false, status: 400, body: { error: 'json' } };
+  }
+}
+
 /**
  * Cria o servidor (sem abrir a porta). `info` é lido a cada pedido: { owner, dnsName }.
- * @param {{ paths: ReturnType<typeof phonePaths>, auth: ReturnType<typeof createAuth>, info: () => { owner: string | null, dnsName: string | null }, port?: number, log?: (msg: string) => void, now?: () => number, pcName?: string }} opcoes
- * `port` é a porta que vale no Host (a real da ponte; os testes usam uma aleatória).
+ * @param {{ paths: ReturnType<typeof phonePaths>, auth: ReturnType<typeof createAuth>, info: () => { owner: string | null, dnsName: string | null }, port?: number, log?: (msg: string) => void, now?: () => number, pcName?: string, push?: { key: string, store: ReturnType<typeof createPushStore> } }} opcoes
+ * `port` é a porta que vale no Host (a real da ponte; os testes usam uma aleatória). `push` sem valor = rotas de push respondem 404.
  */
-function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName }) {
+function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName, push }) {
   let hostLogged = false;
   const root = (() => {
     try {
@@ -175,6 +190,36 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
       if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
       return send(res, 200, readPhoneState(paths, { now, pcName }));
     }
+    if (route === '/api/claude/answer') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
+      const parsed = await readJson(req);
+      if (!parsed.ok) return send(res, parsed.status, parsed.body, parsed.status === 413 ? { Connection: 'close' } : {});
+      const result = answerRequest(paths, parsed.data, { now, alive: isAlive(paths, now()), gameMode: isGameMode(paths) });
+      // log só com o tipo da decisão: nunca o id, a ferramenta nem o alvo do pedido
+      log(result.status === 200 ? `pedido do Claude respondido pelo celular (${result.decision})` : `resposta ao pedido do Claude recusada (${result.status})`);
+      return send(res, result.status, result.body);
+    }
+    if (push && route === '/api/push/key') {
+      if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
+      return send(res, 200, { key: push.key });
+    }
+    if (push && route === '/api/push/subscribe') {
+      if (req.method === 'DELETE') {
+        if (push.store.remove(device.id)) log('inscrição de push removida');
+        return send(res, 200, { ok: true });
+      }
+      if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST, DELETE' });
+      const parsed = await readJson(req);
+      if (!parsed.ok) return send(res, parsed.status, parsed.body, parsed.status === 413 ? { Connection: 'close' } : {});
+      const sub = parseSubscription(parsed.data);
+      if (!sub) {
+        log('inscrição de push recusada: formato ou servidor de push fora da lista');
+        return send(res, 400, { error: 'inscricao' });
+      }
+      push.store.set(device.id, sub);
+      log('inscrição de push registrada');
+      return send(res, 200, { ok: true });
+    }
     return send(res, 404, { error: 'nao-achado' });
   }
 
@@ -262,9 +307,10 @@ function parentAlive(pid) {
 
 /**
  * Sobe a ponte inteira (servidor, vigia, leitura do Tailscale, estado). Devolve { server, stop } ou rejeita com .code 'EADDRINUSE'.
- * @param {{ paths: ReturnType<typeof phonePaths>, port?: number, parent?: number, now?: () => number, exec?: Function, exe?: string | null, onExit?: (code: number) => void, tickMs?: number, tailscaleEveryMs?: number }} opcoes
+ * Só os testes trocam: `pushTransport` (o POST do push), `pushAfterMs` (20 s), `pushRetryDelaysMs`.
+ * @param {{ paths: ReturnType<typeof phonePaths>, port?: number, parent?: number, now?: () => number, exec?: Function, exe?: string | null, onExit?: (code: number) => void, tickMs?: number, tailscaleEveryMs?: number, pushTransport?: import('./push').Transport, pushAfterMs?: number, pushRetryDelaysMs?: number[] }} opcoes
  */
-async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS }) {
+async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs }) {
   fs.mkdirSync(paths.requests, { recursive: true });
   const log = createLog(paths.log);
   const auth = createAuth({ file: paths.devices, now });
@@ -272,7 +318,22 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   const exePath = exe === undefined ? findExe() : exe;
   let tail = { tailscale: 'missing', serve: 'missing', dnsName: null, owner: null };
   let tailRead = false;
-  const server = createServer({ paths, auth, info: () => tail, port, log, now });
+  // Push: chave VAPID (criada na primeira vez), inscrições e o avisador de pedidos parados. Sem a chave (disco) o push fica desligado
+  const pushStore = createPushStore({ file: paths.push, now });
+  /** @type {{ key: string, store: typeof pushStore } | undefined} */
+  let push;
+  /** @type {ReturnType<typeof createClaudeNotifier> | null} */
+  let notifier = null;
+  try {
+    const vapid = loadOrCreateVapid(paths.vapid);
+    if (vapid.created) log('chave VAPID criada');
+    push = { key: vapid.publicKey, store: pushStore };
+    const pusher = createPusher({ vapid, store: pushStore, transport: pushTransport, log, now, retryDelaysMs: pushRetryDelaysMs });
+    notifier = createClaudeNotifier({ paths, pusher, store: pushStore, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), now, log, afterMs: pushAfterMs });
+  } catch {
+    log('push desligado: não consegui criar a chave VAPID');
+  }
+  const server = createServer({ paths, auth, info: () => tail, port, log, now, push });
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -351,12 +412,18 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
     }
     processRequests(paths, auth, log);
     writeState(false);
+    try {
+      pushStore.prune(auth.list().map((d) => d.id)); // aparelho desconectado leva a inscrição junto
+      if (notifier) notifier.tick();
+    } catch {
+      log('erro ao avisar pedidos do Claude');
+    }
   }, tickMs);
   const tsTimer = setInterval(() => void refreshTailscale(), tailscaleEveryMs);
   tick.unref?.();
   tsTimer.unref?.();
   void refreshTailscale();
-  return { server, stop, port, refreshTailscale };
+  return { server, stop, port, refreshTailscale, notifier, pushStore };
 }
 
 function main() {

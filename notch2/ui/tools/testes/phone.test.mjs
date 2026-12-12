@@ -132,3 +132,134 @@ test('busca: "qr" e "celular" achados com a capacidade; sem ela somem', () => {
   assert.ok(searchSettings('celular', [], all).entries.some((e) => e.id === 'phone.enabled'))
   assert.equal(searchSettings('qr', [], none).entries.some((e) => e.id === 'phone.pair'), false)
 })
+
+// ---------- Celular (parte 2): pedidos do Claude e push na PWA ----------
+
+const baseRequest = { id: 'sess-1-abc', project: 'meu-proj', conversation: 'Conversa', tool: 'Bash', title: 'Rodando comando', target: 'ls -la', kind: 'permission', origin: 'terminal-vscode', createdAt: '2026-12-11T12:00:00.000Z', answerable: true }
+const questionRequest = { ...baseRequest, id: 'sess-1-q', kind: 'question', questions: [{ question: 'Qual banco?', header: 'Banco', multiple: false, options: [{ label: 'Oracle', description: 'o de sempre' }, { label: 'Postgres', description: '' }] }, { question: 'Extras?', header: '', multiple: true, options: [{ label: 'Docker', description: '' }, { label: 'CI', description: '' }] }] }
+const stateWith = (requests) => ({ pc: { name: 'AVELL' }, notch: { alive: true }, gameMode: false, claude: { sessions: [], requests } })
+
+test('PWA: parseState traz os pedidos e a ponte antiga (sem requests) vira lista vazia', () => {
+  const st = logic.parseState(stateWith([baseRequest, questionRequest]))
+  assert.deepEqual(st.claude.requests.map((r) => [r.id, r.kind, r.answerable, r.questions.length]), [['sess-1-abc', 'permission', true, 0], ['sess-1-q', 'question', true, 2]])
+  assert.equal(st.claude.requests[0].target, 'ls -la')
+  assert.deepEqual(logic.parseState({ pc: { name: 'a' }, notch: {}, claude: { sessions: [] } }).claude.requests, [])
+})
+
+test('PWA: parseRequests descarta o que não bate (id, tipo, pergunta sem opção) e limita tamanhos e quantidade', () => {
+  const bad = [null, 'x', 5, { ...baseRequest, id: '../x' }, { ...baseRequest, id: 'a b' }, { ...baseRequest, id: '' }, { ...baseRequest, kind: 'outro' }, { ...baseRequest, kind: 'question', questions: [] }, { ...baseRequest, kind: 'question', questions: [{ question: 'Q', options: [] }] }, { ...baseRequest, id: 'x'.repeat(65) }]
+  assert.deepEqual(logic.parseRequests(bad), [])
+  assert.deepEqual(logic.parseRequests('lixo'), [])
+  const long = logic.parseRequests([{ ...baseRequest, target: 'x'.repeat(900), title: 'T'.repeat(500), answerable: 'sim' }])[0]
+  assert.equal(long.target.length, 300)
+  assert.equal(long.title.length, 120)
+  assert.equal(long.answerable, false, 'só true literal libera os botões')
+  assert.equal(logic.parseRequests(Array.from({ length: 30 }, (_, i) => ({ ...baseRequest, id: `p-${i}` }))).length, 10)
+  // pergunta em pedido que não é pergunta é ignorada
+  assert.deepEqual(logic.parseRequests([{ ...baseRequest, questions: questionRequest.questions }])[0].questions, [])
+})
+
+test('PWA: escolhas de pergunta por índice (simples troca, múltipla liga e desliga) e quando libera "Responder"', () => {
+  const [single, multi] = logic.parseRequests([questionRequest])[0].questions
+  assert.deepEqual(logic.togglePick(single, [], 1), [1])
+  assert.deepEqual(logic.togglePick(single, [1], 0), [0], 'simples: a nova escolha troca a antiga')
+  assert.deepEqual(logic.togglePick(single, [0], 0), [0], 'simples: tocar na escolhida não desmarca')
+  assert.deepEqual(logic.togglePick(multi, [], 1), [1])
+  assert.deepEqual(logic.togglePick(multi, [1], 0), [0, 1], 'múltipla: ordenada')
+  assert.deepEqual(logic.togglePick(multi, [0, 1], 0), [1], 'múltipla: tocar de novo desmarca')
+  assert.deepEqual(logic.togglePick(single, [0], 9), [0], 'índice fora das opções não faz nada')
+  const qs = logic.parseRequests([questionRequest])[0].questions
+  assert.equal(logic.canSubmitAnswers(qs, [[], []]), false)
+  assert.equal(logic.canSubmitAnswers(qs, [[0], []]), false)
+  assert.equal(logic.canSubmitAnswers(qs, [[0], [1]]), true)
+  assert.equal(logic.canSubmitAnswers(qs, [[0]]), false)
+  assert.equal(logic.canSubmitAnswers(qs, [[5], [0]]), false)
+  assert.equal(logic.canSubmitAnswers([], []), false)
+})
+
+test('PWA: erros da resposta ao pedido em palavras (já respondido, notch fechado, revogado)', () => {
+  assert.equal(logic.answerErrorKind(0, null), 'network')
+  assert.equal(logic.answerErrorKind(401, 'token'), 'revoked')
+  assert.equal(logic.answerErrorKind(403, 'dono'), 'owner')
+  assert.equal(logic.answerErrorKind(409, 'sumiu'), 'gone')
+  assert.equal(logic.answerErrorKind(409, 'indisponivel'), 'unavailable')
+  assert.equal(logic.answerErrorKind(400, 'resposta'), 'invalid')
+  assert.equal(logic.answerErrorKind(500, undefined), 'server')
+  assert.match(logic.ERROR_TEXT.gone, /já foi respondido/)
+  assert.match(logic.ERROR_TEXT.unavailable, /Modo Jogo/)
+})
+
+test('PWA: "há X" do pedido, rótulos e fragmento do toque no aviso', () => {
+  const t0 = Date.parse('2026-12-11T12:00:30Z')
+  assert.equal(logic.requestAgeText('2026-12-11T12:00:25Z', t0), 'agora')
+  assert.equal(logic.requestAgeText('2026-12-11T12:00:00Z', t0), 'há 30 s')
+  assert.equal(logic.requestAgeText('2026-12-11T11:57:30Z', t0), 'há 3 min')
+  assert.equal(logic.requestAgeText('2026-12-11T10:00:30Z', t0), 'há 2 h')
+  assert.equal(logic.requestAgeText('2026-12-11T12:05:00Z', t0), 'agora', 'relógio adiantado não vira negativo')
+  assert.equal(logic.requestAgeText('lixo', t0), '')
+  assert.equal(logic.KIND_LABEL.permission, 'Pede permissão')
+  assert.deepEqual(logic.parseRequestHash('#pedido'), { id: '' })
+  assert.deepEqual(logic.parseRequestHash('#pedido=sess-1-abc'), { id: 'sess-1-abc' })
+  for (const h of ['', '#', '#pedido=', '#pedido=../x', '#pedido=a b', '#pedidos', '#parear=' + 'a'.repeat(22), '#pedido=' + 'a'.repeat(65)]) assert.equal(logic.parseRequestHash(h), null, h)
+  assert.equal(logic.parsePairHash('#pedido'), null)
+})
+
+test('PWA: chave VAPID em bytes e de volta; estado do aviso por aparelho', () => {
+  const key = 'BA1Hxzyi1RUM1b5wjxsn7nGxAszw2u61m164i3MrAIxHF6YK5h4SDYic-dRuU_RCPCfA5aq9ojSwk5Y2EmClBPs'
+  const bytes = logic.urlBase64ToBytes(key)
+  assert.equal(bytes.length, 65)
+  assert.equal(bytes[0], 4)
+  assert.equal(logic.bytesToUrlBase64(bytes), key)
+  assert.equal(logic.bytesToUrlBase64(bytes.buffer), key)
+  assert.equal(logic.bytesToUrlBase64(null), '')
+  for (const bad of ['', 'curta', 'tem espaço' + 'a'.repeat(20), '<script>' + 'a'.repeat(20), 'a'.repeat(300)]) assert.equal(logic.urlBase64ToBytes(bad), null, bad)
+  const s = (supported, permission, subscribed) => logic.pushStatus({ supported, permission, subscribed })
+  assert.equal(s(false, 'default', false), 'unsupported')
+  assert.equal(s(true, 'unsupported', false), 'unsupported')
+  assert.equal(s(true, 'denied', true), 'denied')
+  assert.equal(s(true, 'default', false), 'off')
+  assert.equal(s(true, 'granted', false), 'off', 'permissão dada mas sem inscrição: dá para ligar')
+  assert.equal(s(true, 'granted', true), 'on')
+  for (const status of ['unsupported', 'denied', 'off', 'on']) assert.ok(logic.PUSH_TEXT[status].length > 20)
+})
+
+test('PWA: service worker mostra só projeto e contagem, nunca ferramenta ou alvo', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { fileURLToPath } = await import('node:url')
+  const source = readFileSync(fileURLToPath(new URL('../../phone-public/sw.js', import.meta.url)), 'utf8')
+  const shown = []
+  const handlers = {}
+  const registration = { scope: 'https://maquina.falsa.ts.net/', showNotification: async (title, options) => shown.push({ title, ...options }) }
+  const self = { addEventListener: (type, fn) => (handlers[type] = fn), skipWaiting() {}, clients: { claim() {}, matchAll: async () => [], openWindow: async (url) => (self.opened = url) }, registration }
+  new Function('self', source)(self)
+  const push = async (json) => {
+    let waited
+    handlers.push({ data: { json: () => json }, waitUntil: (p) => (waited = p) })
+    await waited
+    return shown.at(-1)
+  }
+  assert.deepEqual((await push({ t: 'claude', n: 1, p: 'meu-proj' })).body, 'meu-proj: um pedido esperando você')
+  assert.equal((await push({ t: 'claude', n: 3, p: 'meu-proj' })).body, '3 pedidos esperando você')
+  assert.equal((await push({ t: 'claude', n: 1, p: '' })).body, 'Um pedido esperando você')
+  const weird = await push({ t: 'claude', n: 'muitos', p: 'x'.repeat(100), alvo: 'SEGREDO', ferramenta: 'Bash' })
+  assert.ok(!JSON.stringify(weird).includes('SEGREDO') && !JSON.stringify(weird).includes('Bash'))
+  assert.ok(weird.body.length < 70)
+  assert.equal(weird.title, 'Claude precisa de você')
+  assert.equal(weird.tag, 'claude')
+  // payload ilegível ainda mostra o aviso (userVisibleOnly)
+  let waited
+  handlers.push({ data: { json: () => { throw new Error('x') } }, waitUntil: (p) => (waited = p) })
+  await waited
+  assert.equal(shown.at(-1).title, 'Claude precisa de você')
+  // clique: sem janela aberta abre /#pedido no escopo; com a janela aberta, foca e avisa
+  const closed = []
+  handlers.notificationclick({ notification: { close: () => closed.push(1) }, waitUntil: (p) => (waited = p) })
+  await waited
+  assert.equal(self.opened, 'https://maquina.falsa.ts.net/#pedido')
+  const messages = []
+  self.clients.matchAll = async () => [{ url: 'https://maquina.falsa.ts.net/', focus: async () => messages.push('focus'), postMessage: (m) => messages.push(m) }]
+  handlers.notificationclick({ notification: { close: () => closed.push(1) }, waitUntil: (p) => (waited = p) })
+  await waited
+  assert.deepEqual(messages, [{ t: 'pedido' }, 'focus'])
+  assert.equal(closed.length, 2)
+})

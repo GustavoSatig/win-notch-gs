@@ -1,0 +1,219 @@
+// Pedidos do Claude pelo celular: lista os pedidos de permissão/pergunta (claude\pedidos) e grava a resposta (claude\respostas)
+// do mesmo jeito que o host (Send-PermissionAnswer): { decisao: permitir | negar | terminal | responder, respostas? }.
+// O hook (notch/claude/hook.js) é quem espera, confere e apaga: aqui só se escreve o arquivo.
+// Fora: pedidos desk-<hash> (espelho da janela do Claude Desktop, "responda no PC"), diff completo, aviso de limite.
+// Regra: o celular nunca manda texto de resposta. Pergunta vai por ÍNDICE da opção e a ponte tira o rótulo do pedido original
+// (o hook compara pergunta e rótulo exatos, sem cortar nem limpar).
+const fs = require('fs');
+const path = require('path');
+
+const ID_RE = /^[\w-]{1,64}$/;
+const LIST_MAX = 10;
+/** Pedido mais velho que isto não aparece (o hook espera no máximo 5 min; sem o hook o arquivo pode ficar para trás) */
+const REQUEST_MAX_AGE_MS = 15 * 60 * 1000;
+/** Passou disto (hook espera 5 min) o pedido já não tem quem espere a resposta */
+const ANSWERABLE_MAX_MS = 5 * 60 * 1000 + 30 * 1000;
+/** Pedido parado há quanto tempo vira push */
+const PUSH_AFTER_MS = 20 * 1000;
+const QUESTION_MAX = 4;
+const OPTION_MAX = 12;
+const ANSWER_BODY_ERROR = 'resposta';
+
+/** @param {unknown} value @param {number} max */
+const text = (value, max) => (typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '');
+
+const isDesktopId = (id) => String(id).startsWith('desk-');
+
+/** @param {string} dir @param {string} id */
+function requestFile(dir, id) {
+  return path.join(dir, `${id}.json`);
+}
+
+/**
+ * Pedido cru -> o que o celular vê. Pergunta e opção só para exibir (cortadas); a escolha é por índice.
+ * @param {any} raw @param {string} id
+ */
+function toPublic(raw, id, { createdAt, answerable }) {
+  const asked = Array.isArray(raw.perguntas) ? raw.perguntas : [];
+  const kind = raw.tipo === 'fila' ? 'queue' : asked.length ? 'question' : 'permission';
+  /** @type {any} */
+  const view = {
+    id,
+    project: text(raw.projeto, 60),
+    conversation: text(raw.conversa, 100),
+    tool: text(raw.ferramenta, 60),
+    title: text(raw.titulo, 120),
+    target: text(raw.alvo, 300),
+    kind,
+    origin: text(raw.origem, 32),
+    createdAt,
+    answerable,
+  };
+  if (kind === 'question') {
+    view.questions = asked.slice(0, QUESTION_MAX).map((q) => ({
+      question: text(q && q.pergunta, 300),
+      header: text(q && q.cabecalho, 40),
+      multiple: Boolean(q && q.multipla),
+      options: (Array.isArray(q && q.opcoes) ? q.opcoes : []).slice(0, OPTION_MAX).map((o) => ({ label: text(o && o.rotulo, 200), description: text(o && o.descricao, 200) })),
+    }));
+  }
+  return view;
+}
+
+/** Quando o pedido nasceu: `criado` do hook, ou a data do arquivo se faltar ou estiver no futuro */
+function createdMs(raw, mtimeMs, now) {
+  const t = Date.parse(raw && raw.criado);
+  return Number.isFinite(t) && t <= now + 60 * 1000 ? t : mtimeMs;
+}
+
+/**
+ * Pedidos pendentes (do mais antigo ao mais novo), sem os desk-.
+ * @param {{ claudeRequests: string }} paths
+ * @param {{ now?: () => number, alive: boolean, gameMode: boolean }} ctx
+ */
+function listRequests(paths, { now = Date.now, alive, gameMode }) {
+  const t = now();
+  let names = [];
+  try {
+    names = fs.readdirSync(paths.claudeRequests);
+  } catch {
+    return [];
+  }
+  const found = [];
+  for (const name of names) {
+    if (!name.endsWith('.json')) continue;
+    const id = name.slice(0, -5);
+    if (!ID_RE.test(id) || isDesktopId(id)) continue;
+    try {
+      const file = requestFile(paths.claudeRequests, id);
+      const stat = fs.statSync(file);
+      if (!stat.isFile() || stat.size > 64 * 1024) continue;
+      const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (!raw || typeof raw !== 'object') continue;
+      const created = createdMs(raw, stat.mtimeMs, t);
+      const age = t - created;
+      if (age > REQUEST_MAX_AGE_MS) continue;
+      found.push({ created, view: toPublic(raw, id, { createdAt: new Date(created).toISOString(), answerable: alive && !gameMode && age <= ANSWERABLE_MAX_MS }) });
+    } catch {
+      // arquivo sumiu ou está pela metade: pula
+    }
+  }
+  found.sort((a, b) => a.created - b.created);
+  return found.slice(0, LIST_MAX).map((f) => f.view);
+}
+
+/**
+ * Das respostas por índice ([[opção, ...], ...], uma lista por pergunta) tira o mapa { pergunta: rótulo } que o hook confere.
+ * Rótulo e pergunta saem do pedido original, sem cortar. null = resposta inválida.
+ */
+function resolveAnswers(raw, picks) {
+  const asked = Array.isArray(raw.perguntas) ? raw.perguntas : [];
+  if (!asked.length || !Array.isArray(picks) || picks.length !== asked.length) return null;
+  /** @type {Record<string, string>} */
+  const map = {};
+  for (let i = 0; i < asked.length; i++) {
+    const q = asked[i];
+    if (!q || typeof q.pergunta !== 'string' || !q.pergunta || Object.prototype.hasOwnProperty.call(map, q.pergunta)) return null;
+    const options = Array.isArray(q.opcoes) ? q.opcoes : [];
+    const list = picks[i];
+    if (!Array.isArray(list) || list.length < 1 || list.length > options.length || (!q.multipla && list.length !== 1)) return null;
+    if (new Set(list).size !== list.length || !list.every((n) => Number.isInteger(n) && n >= 0 && n < options.length)) return null;
+    const labels = list.map((n) => options[n] && options[n].rotulo);
+    // múltipla vira "a, b" e o hook separa por ", ": rótulo vazio ou com ", " não volta inteiro
+    if (!labels.every((l) => typeof l === 'string' && l)) return null;
+    if (q.multipla && labels.some((l) => l.includes(', '))) return null;
+    map[q.pergunta] = labels.join(', ');
+  }
+  return map;
+}
+
+const DECISIONS = { allow: 'permitir', deny: 'negar', terminal: 'terminal', answer: 'responder' };
+const ALLOWED = { permission: ['allow', 'deny', 'terminal'], question: ['answer', 'terminal'], queue: ['allow', 'deny'] };
+
+/**
+ * POST /api/claude/answer { id, decision, answers? }. Devolve { status, body }.
+ *   400 pedido ruim (id, decisão, resposta) · 409 { error: 'sumiu' } pedido que já foi respondido ou terminou · 409 { error: 'indisponivel' } notch fechado ou Modo Jogo
+ * @param {{ claudeRequests: string, claudeAnswers: string }} paths
+ * @param {any} body
+ * @param {{ now?: () => number, alive: boolean, gameMode: boolean }} ctx
+ * @returns {{ status: number, body: any, decision?: string }}
+ */
+function answerRequest(paths, body, { now = Date.now, alive, gameMode }) {
+  if (!body || typeof body !== 'object' || typeof body.id !== 'string' || !ID_RE.test(body.id) || isDesktopId(body.id)) return { status: 400, body: { error: 'pedido' } };
+  const decision = body.decision;
+  if (typeof decision !== 'string' || !Object.prototype.hasOwnProperty.call(DECISIONS, decision)) return { status: 400, body: { error: 'decisao' } };
+  const file = requestFile(paths.claudeRequests, body.id);
+  /** @type {any} */
+  let raw;
+  let mtimeMs = 0;
+  try {
+    mtimeMs = fs.statSync(file).mtimeMs;
+    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return { status: 409, body: { error: 'sumiu' } };
+  }
+  if (!raw || typeof raw !== 'object') return { status: 409, body: { error: 'sumiu' } };
+  const t = now();
+  const age = t - createdMs(raw, mtimeMs, t);
+  if (age > REQUEST_MAX_AGE_MS) return { status: 409, body: { error: 'sumiu' } };
+  if (!alive || gameMode || age > ANSWERABLE_MAX_MS) return { status: 409, body: { error: 'indisponivel' } };
+  const view = toPublic(raw, body.id, { createdAt: '', answerable: true });
+  if (!ALLOWED[view.kind].includes(decision)) return { status: 400, body: { error: 'decisao' } };
+
+  /** @type {{ decisao: string, respostas?: Record<string, string> }} */
+  const reply = { decisao: DECISIONS[decision] };
+  if (decision === 'answer') {
+    const map = resolveAnswers(raw, body.answers);
+    if (!map) return { status: 400, body: { error: ANSWER_BODY_ERROR } };
+    reply.respostas = map;
+  }
+  try {
+    fs.mkdirSync(paths.claudeAnswers, { recursive: true });
+    // 'wx': quem respondeu primeiro (notch ou outro aparelho) vale; o hook relê até o arquivo ficar legível
+    fs.writeFileSync(requestFile(paths.claudeAnswers, body.id), JSON.stringify(reply), { flag: 'wx' });
+  } catch (erro) {
+    if (erro && erro.code === 'EEXIST') return { status: 409, body: { error: 'sumiu' } };
+    return { status: 500, body: { error: 'interno' } };
+  }
+  return { status: 200, body: { ok: true }, decision };
+}
+
+/**
+ * Avisa por push o pedido que fica parado: notch aberto, fora do Modo Jogo, pendente há PUSH_AFTER_MS, um push por pedido.
+ * Payload só { t: 'claude', n, p }: nunca ferramenta, alvo, título nem conversa.
+ * @param {{ paths: any, pusher: ReturnType<typeof import('./push').createPusher>, store: ReturnType<typeof import('./push').createPushStore>, isAlive: () => boolean, isGameMode: () => boolean, now?: () => number, log?: (msg: string) => void, afterMs?: number }} opcoes
+ */
+function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now = Date.now, log = () => {}, afterMs = PUSH_AFTER_MS }) {
+  /** @type {Set<string>} */
+  const notified = new Set();
+  /** @type {Set<Promise<unknown>>} */
+  const inflight = new Set();
+  return {
+    /** Chamada a cada tick da ponte (1 s) */
+    tick() {
+      const pending = listRequests(paths, { now, alive: isAlive(), gameMode: isGameMode() });
+      const present = new Set(pending.map((r) => r.id));
+      for (const id of notified) if (!present.has(id)) notified.delete(id);
+      if (!store.list().length) return;
+      // a fila ("rodar o próximo?") espera só 90 s e não trava o Claude: aparece no celular, mas sem push
+      const blocking = pending.filter((r) => r.answerable && r.kind !== 'queue');
+      for (const request of blocking) {
+        if (notified.has(request.id) || now() - Date.parse(request.createdAt) < afterMs) continue;
+        notified.add(request.id);
+        const payload = { t: 'claude', n: Math.min(blocking.length, 99), p: text(request.project, 40) };
+        const job = pusher
+          .broadcast(payload)
+          .then((count) => log(`push do Claude enviado a ${count} aparelho(s)`))
+          .catch(() => log('push do Claude: erro'))
+          .finally(() => inflight.delete(job));
+        inflight.add(job);
+      }
+    },
+    /** Espera os envios em andamento (teste) */
+    async idle() {
+      await Promise.all([...inflight]);
+    },
+  };
+}
+
+module.exports = { listRequests, answerRequest, resolveAnswers, createClaudeNotifier, toPublic, PUSH_AFTER_MS, ANSWERABLE_MAX_MS, REQUEST_MAX_AGE_MS };

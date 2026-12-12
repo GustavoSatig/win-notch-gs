@@ -311,3 +311,8 @@
   - **Acabamento › Host parado mais leve (4 de 4)** (`Hub - notch #12`): anti-cheat numa vigia só no `StateWatch` (C#, 5 s, avisa só na mudança); espiã avisa o reinício do Explorer por evento; saem 3 timers do PowerShell.
   - Testes: interface 388, Linux 153, celular 21, todas as suítes do host (o item de CPU parada da espiã oscila perto do limite de 30 ms, já no HEAD), `host-lint`. Sem teste no notch real.
   → desfazer: `git revert` do commit, `npm ci && npm run build` e reabrir o notch
+
+## 11/12/2026 — Celular › Claude no celular com aviso (parte 2 de 5)
+- (`Hub - notch #17`) A PWA mostra "Claude precisa de você" com Permitir / Negar / Responder no terminal e as perguntas; responde gravando em `claude/respostas/` como o notch. Aviso por push (Web Push com VAPID e `aes128gcm` só com `node:crypto`) quando o pedido fica 20 s pendente com o notch vivo; payload só tipo, número e projeto. Modo Jogo: sem botões, "Responda no PC".
+- Testes: interface 395, celular 40, Linux 153; preview `celular-pwa` e `celular-pedidos` conferidos. Host não mudou. Teste real só no Avell (Tailscale).
+  → desfazer: `git revert` do commit e `npm run build`

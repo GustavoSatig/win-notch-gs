@@ -306,7 +306,7 @@ Plano completo: `docs/planos/dock-previa-miniaturas-selos.md` (formato do cartã
 - **Busca › Launcher no notch** ✅ (sessão `Hub - notch #4`, só interface): tecla Win + digitar abre app, `=` faz conta, `>` roda comando do notch. Falta o teste no notch real.
 - **Bandeja › Menu e fechar app** ✅ (sessão `Hub - notch #5`): botão direito no app da bandeja abre o menu do próprio app, Abrir e Fechar/Forçar, tudo no notch. Falta o teste no notch real.
 - **Energia › Menu do ⊞** ✅ (`Hub - notch #6`) e **Som › Aviso das teclas** ✅ (`Hub - notch #7`): botão direito no ⊞ com energia e atalhos; barra do notch no lugar do OSD de volume. Falta o teste no notch real.
-- **Central de notificações no sino** ✅ (#8), **Celular › pareamento por QR** ✅ (#9, teste real no Avell), **Acabamento › Ajustes enxutos, Menus no mesmo padrão, Host mais leve** ✅ (#10, #11, #12). Falta o teste no notch real; próxima do acabamento: Desmontar o notch.tsx (3 de 4).
+- **Central de notificações no sino** ✅ (#8), **Celular › pareamento por QR** ✅ (#9, teste real no Avell), **Celular › Claude no celular com aviso** ✅ (#17, teste real no Avell), **Acabamento › Ajustes enxutos, Menus no mesmo padrão, Host mais leve** ✅ (#10, #11, #12). Falta o teste no notch real; próxima do acabamento: Desmontar o notch.tsx (3 de 4).
 - Fora desta leva: abas do navegador (extensão do Opera ou UI Automation), prévia no Modo Notch, botão do meio fechando janela
 
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)

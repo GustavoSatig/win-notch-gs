@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { clearToken, fetchState, loadPcName, loadToken, pair, saveToken } from './phone-api'
-import { ERROR_TEXT, guessDeviceName, parsePairHash, SESSION_LABEL, type ApiErrorKind, type PhoneStateData } from './phone-logic'
+import { answerRequest, clearToken, fetchState, loadPcName, loadToken, pair, saveToken } from './phone-api'
+import { ERROR_TEXT, guessDeviceName, parsePairHash, parseRequestHash, SESSION_LABEL, type AnswerBody, type ApiErrorKind, type PhoneStateData } from './phone-logic'
+import { PushCard } from './push-card'
+import { RequestCard } from './requests'
 
 const POLL_MS = 3000
+const CLOCK_MS = 5000
 
 const DOT = { working: 'bg-sky-400', waiting: 'bg-amber-400', done: 'bg-emerald-400' } as const
 
@@ -47,9 +50,11 @@ function PairScreen({ code, onDone }: { code: string; onDone: () => void }) {
   )
 }
 
-function Dashboard({ token, onRevoked }: { token: string; onRevoked: () => void }) {
+function Dashboard({ token, focusId, onRevoked }: { token: string; focusId: string | null; onRevoked: () => void }) {
   const [data, setData] = useState<PhoneStateData | null>(null)
   const [error, setError] = useState<ApiErrorKind | null>(null)
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set())
+  const [now, setNow] = useState(() => Date.now())
   const alive = useRef(true)
 
   const refresh = useCallback(async () => {
@@ -84,11 +89,51 @@ function Dashboard({ token, onRevoked }: { token: string; onRevoked: () => void 
     }
   }, [refresh])
 
+  // O aviso (push) leva o toque até aqui: o service worker manda uma mensagem e a lista é lida na hora
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if ((event.data as { t?: unknown } | null)?.t === 'pedido') void refresh()
+    }
+    navigator.serviceWorker?.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
+  }, [refresh])
+
+  // Relógio só para o "há 25 s" dos pedidos
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), CLOCK_MS)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  // Responde o pedido; some da lista na hora quando a ponte aceita (a leitura seguinte confirma)
+  const send = useCallback(
+    async (id: string, body: AnswerBody) => {
+      const result = await answerRequest(token, body)
+      if (result.ok) {
+        setHidden((current) => new Set(current).add(id))
+        void refresh()
+      } else if (result.error === 'revoked') {
+        clearToken()
+        onRevoked()
+      } else if (result.error === 'gone' || result.error === 'unavailable') void refresh()
+      return result
+    },
+    [token, refresh, onRevoked],
+  )
+
   const pcName = data?.pc.name || loadPcName() || 'PC'
+  const requests = (data?.claude.requests ?? []).filter((r) => !hidden.has(r.id))
   return (
     <div className="mx-auto flex min-h-screen max-w-sm flex-col gap-3 p-5">
       <h1 className="text-xl font-semibold">{pcName}</h1>
       {error && <p role="alert" className="text-sm text-amber-300">{ERROR_TEXT[error]}</p>}
+      {data && requests.length > 0 && (
+        <section aria-label="Pedidos do Claude" className="flex flex-col gap-3">
+          <p className="text-sm font-semibold text-amber-300">Claude precisa de você{requests.length > 1 ? ` (${requests.length})` : ''}</p>
+          {requests.map((request) => (
+            <RequestCard key={request.id} request={request} now={now} highlight={focusId === request.id} onSend={(body) => send(request.id, body)} />
+          ))}
+        </section>
+      )}
       {data && (
         <>
           <Card>
@@ -122,16 +167,18 @@ function Dashboard({ token, onRevoked }: { token: string; onRevoked: () => void 
         </>
       )}
       {!data && !error && <p className="text-sm text-white/45">Carregando…</p>}
+      {data && <PushCard token={token} onRevoked={onRevoked} />}
     </div>
   )
 }
 
 export function PhoneApp() {
   // O código sai do endereço no primeiro render (replaceState): não fica no histórico nem em Referer
-  const [pairCode] = useState(() => {
+  const [{ pairCode, focusId }] = useState(() => {
     const code = parsePairHash(window.location.hash)
+    const focus = parseRequestHash(window.location.hash)
     if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search)
-    return code
+    return { pairCode: code, focusId: focus?.id || null }
   })
   const [token, setToken] = useState<string | null>(() => loadToken())
   const [code, setCode] = useState<string | null>(pairCode)
@@ -153,6 +200,7 @@ export function PhoneApp() {
     return (
       <Dashboard
         token={token}
+        focusId={focusId}
         onRevoked={() => {
           setToken(null)
           setRevoked(true)

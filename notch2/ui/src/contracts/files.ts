@@ -376,3 +376,33 @@ export interface RawPhoneDevices {
   v: 1
   devices: { id: string; name: string; hash: string; createdAt: string; seenAt: string }[]
 }
+
+/** celular/vapid.json: só a ponte. Chave VAPID do push em JWK (a privada, `d`, nunca sai daqui nem vai para log ou resposta) */
+export interface RawPhoneVapid {
+  v: 1
+  jwk: { kty: 'EC'; crv: 'P-256'; x: string; y: string; d: string }
+}
+
+/** celular/push.json: só a ponte. Uma inscrição de push por aparelho (até 5). O endereço é segredo: nunca em estado.json, log ou resposta da API */
+export interface RawPhonePush {
+  v: 1
+  subs: { deviceId: string; endpoint: string; p256dh: string; auth: string; createdAt: string }[]
+}
+
+/**
+ * Pedido de permissão como o celular vê (GET /api/state, claude.requests; a ponte lê claude/pedidos e nunca devolve o JSON cru).
+ * Sem os pedidos desk-<hash>. A resposta do celular vai por índice de opção e a ponte grava o RawAnswer em claude/respostas.
+ */
+export interface PhoneRequestView {
+  id: string
+  project: string
+  conversation: string
+  tool: string
+  title: string
+  target: string
+  kind: 'permission' | 'question' | 'queue'
+  questions?: { question: string; header: string; multiple: boolean; options: { label: string; description: string }[] }[]
+  origin: string
+  createdAt: string
+  answerable: boolean
+}

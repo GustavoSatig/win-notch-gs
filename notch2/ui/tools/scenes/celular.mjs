@@ -1,6 +1,6 @@
 // Cenas do Celular (parte 1): página Ajustes › Celular (desligado, ligando, pronto, QR, serve faltando, Tailscale parado, aparelhos, sem capacidade)
 // e a PWA de verdade (ponte real numa porta aleatória de 127.0.0.1, dados temporários, Tailscale falso): pareia pelo #parear, mostra o estado, 401 revogado.
-// Slot de preview 65. Dados inventados (maquina.falsa.ts.net, dono@example.com). Recebe os ajudantes de tools/preview.mjs.
+// Slot de preview 65 (parte 1) e 66 (parte 2: celular-pedidos). Dados inventados (maquina.falsa.ts.net, dono@example.com). Recebe os ajudantes de tools/preview.mjs.
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import net from 'node:net'
@@ -179,6 +179,114 @@ export default function scenes(ctx) {
         const manifest = await evaluate(`fetch('./manifest.webmanifest').then((r) => r.json()).then((j) => j.display + ' ' + j.icons.length)`)
         console.log('  manifest instalável:', manifest)
       } finally {
+        await call('Network.setExtraHTTPHeaders', { headers: {} })
+        await call('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: 1.5, mobile: false })
+        bridge.stop()
+        fs.rmSync(base, { recursive: true, force: true })
+      }
+    },
+
+    // Parte 2: pedidos do Claude na PWA (ponte real, hook simulado): Permitir, Negar, pergunta com opções, fila, terminal, sem resposta no PC
+    'celular-pedidos': async () => {
+      console.log('PWA do celular: pedidos do Claude (ponte real em 127.0.0.1, porta aleatória)')
+      const dist = path.join(HERE, '..', '..', 'dist', 'phone')
+      if (!fs.existsSync(path.join(dist, 'index.html'))) return console.log('  dist/phone não existe: rode npm run build')
+      const { startBridge } = require('../../../phone/server.js')
+      const { phonePaths } = require('../../../phone/paths.js')
+      const { sha256, newCode } = require('../../../phone/auth.js')
+      const base = fs.mkdtempSync(path.join(os.tmpdir(), 'celular-pedidos-'))
+      const paths = phonePaths({ env: { NOTCH_DATA_DIR: base }, dist })
+      fs.mkdirSync(paths.claudeRequests, { recursive: true })
+      fs.writeFileSync(paths.heartbeat, '')
+      const beat = setInterval(() => fs.writeFileSync(paths.heartbeat, ''), 1000)
+      const port = await freePort()
+      const status = JSON.stringify({ BackendState: 'Running', Self: { UserID: 1, DNSName: 'maquina.falsa.ts.net.' }, User: { 1: { LoginName: 'dono@example.com' } } })
+      const exec = async (_e, args) => ({ stdout: args.join(' ') === 'status --json' ? status : JSON.stringify({ Web: { x: { Handlers: { '/': { Proxy: `http://127.0.0.1:${port}` } } } } }) })
+      const bridge = await startBridge({ paths, port, exec, exe: 'falso', onExit: () => {}, tickMs: 100 })
+      await bridge.refreshTailscale()
+      const request = (id, extra) => fs.writeFileSync(path.join(paths.claudeRequests, id + '.json'), JSON.stringify({ id, sessao: 's1', projeto: 'note-setup', conversa: 'Plano do celular', origem: 'terminal-vscode', ferramenta: 'Bash', titulo: 'Rodando comando', alvo: 'git push origin claude/celular-parte-2', tipo: 'comando', criado: new Date(Date.now() - 25e3).toISOString(), ...extra }))
+      const answer = (id) => { try { return JSON.parse(fs.readFileSync(path.join(paths.claudeAnswers, id + '.json'), 'utf8')) } catch { return null } }
+      const hookDeletes = (id) => { fs.rmSync(path.join(paths.claudeRequests, id + '.json'), { force: true }); fs.rmSync(path.join(paths.claudeAnswers, id + '.json'), { force: true }) }
+      const pageText = () => evaluate('document.body.innerText')
+      const pickOption = async (label) => {
+        const at = await evaluate(`(() => { const b = [...document.querySelectorAll('[role="radio"],[role="checkbox"]')].find((e) => e.textContent.includes(${JSON.stringify(label)})); if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+        if (!at) return console.log('  opção não achada:', label)
+        await click(...at); await sleep(150)
+      }
+      const fullShot = async (name) => {
+        const h = await evaluate('Math.ceil(document.documentElement.scrollHeight)')
+        await call('Emulation.setDeviceMetricsOverride', { width: 390, height: h, deviceScaleFactor: 2, mobile: true }); await sleep(250)
+        await call('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from(r.data, 'base64')))
+        await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); await sleep(150)
+      }
+      const geometry = async (name) => {
+        const bad = await evaluate(`(() => { const out = []; for (const e of document.querySelectorAll('button,pre,p,legend,span')) { const r = e.getBoundingClientRect(); if (r.width && (r.right > innerWidth + 1 || r.left < -1)) out.push((e.textContent || e.tagName).trim().slice(0, 40)) } if (document.documentElement.scrollWidth > innerWidth + 1) out.push('rolagem lateral'); return [...new Set(out)].slice(0, 6) })()`)
+        console.log(' ', name, bad.length ? '\n    ' + bad.join('\n    ') : 'ok')
+      }
+      try {
+        await call('Network.enable')
+        await call('Network.setExtraHTTPHeaders', { headers: { 'Tailscale-User-Login': 'dono@example.com' } })
+        await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true })
+        fs.writeFileSync(path.join(paths.claude, 'a.json'), JSON.stringify({ estado: 'esperando', projeto: 'note-setup', titulo: 'Plano do celular' }))
+        request('s1-perm', { alvo: 'git push origin claude/celular-parte-2 && npm run build -- --mode production --emptyOutDir --logLevel verbose 2>&1 | tee build.log' })
+        request('s1-perg', { ferramenta: 'AskUserQuestion', titulo: 'Usando AskUserQuestion', alvo: '{}', criado: new Date(Date.now() - 12e3).toISOString(), perguntas: [
+          { pergunta: 'Qual banco usar nos testes?', cabecalho: 'Banco', multipla: false, opcoes: [{ rotulo: 'Oracle', descricao: 'o mesmo da produção, mais lento' }, { rotulo: 'Postgres', descricao: 'sobe rápido em container' }] },
+          { pergunta: 'Quais extras ligar?', cabecalho: 'Extras', multipla: true, opcoes: [{ rotulo: 'Docker', descricao: '' }, { rotulo: 'CI', descricao: 'GitHub Actions' }, { rotulo: 'Cobertura', descricao: '' }] },
+        ] })
+        request('s1-fila', { ferramenta: 'Fila', tipo: 'fila', titulo: 'Rodar o próximo da fila agora?', alvo: 'Agora faz a parte 3: controlar o PC pelo celular', criado: new Date(Date.now() - 5e3).toISOString() })
+        const code = newCode()
+        fs.writeFileSync(path.join(paths.requests, 'p.json'), JSON.stringify({ action: 'pair-start', codeHash: sha256(code), expiresAt: Date.now() + 120000 }))
+        await sleep(400)
+        await call('Page.navigate', { url: `http://127.0.0.1:${port}/#parear=${code}` }); await sleep(900)
+        await clickText('Conectar'); await sleep(1500)
+        const text1 = await pageText()
+        console.log('  três pedidos no topo, com o alvo:', ok(/Claude precisa de você \(3\)/.test(text1) && /git push origin/.test(text1) && /Qual banco usar/.test(text1) && /Rodar o próximo da fila/.test(text1)))
+        await fullShot('celular-pedidos-lista'); await geometry('lista')
+
+        await clickText('Permitir'); await sleep(900)
+        console.log('  Permitir grava permitir:', ok(JSON.stringify(answer('s1-perm')) === '{"decisao":"permitir"}'))
+        console.log('  cartão some na hora:', ok(!/git push origin/.test(await pageText())))
+        hookDeletes('s1-perm')
+
+        await pickOption('Postgres'); await pickOption('Docker'); await pickOption('Cobertura')
+        await fullShot('celular-pedidos-pergunta'); await geometry('pergunta')
+        await clickText('Responder'); await sleep(900)
+        const a = answer('s1-perg')
+        console.log('  pergunta vai por índice e volta com o texto do pedido:', ok(a && a.decisao === 'responder' && a.respostas['Qual banco usar nos testes?'] === 'Postgres' && a.respostas['Quais extras ligar?'] === 'Docker, Cobertura'), JSON.stringify(a))
+        hookDeletes('s1-perg')
+
+        await clickText('Agora não'); await sleep(900)
+        console.log('  fila: Agora não grava negar:', ok(JSON.stringify(answer('s1-fila')) === '{"decisao":"negar"}'))
+        hookDeletes('s1-fila')
+
+        request('s2-term', { alvo: 'rm -rf node_modules', criado: new Date().toISOString() })
+        await sleep(3500)
+        await fullShot('celular-pedidos-permissao')
+        await clickText('Responder no terminal'); await sleep(900)
+        console.log('  Responder no terminal grava terminal:', ok(JSON.stringify(answer('s2-term')) === '{"decisao":"terminal"}'))
+        hookDeletes('s2-term')
+
+        request('s3-jogo', { alvo: 'echo oi', criado: new Date().toISOString() })
+        fs.writeFileSync(paths.gameFlag, '')
+        await sleep(3500)
+        const t2 = await pageText()
+        console.log('  Modo Jogo: sem botões, "Responda no PC":', ok(/Responda no PC/.test(t2) && !/Permitir/.test(t2)))
+        await fullShot('celular-pedidos-modo-jogo')
+        fs.rmSync(paths.gameFlag, { force: true })
+        hookDeletes('s3-jogo')
+
+        // alguém respondeu antes (notch): a ponte devolve 409 e o cartão some na leitura seguinte
+        request('s4-corrida', { alvo: 'echo corrida', criado: new Date().toISOString() })
+        await sleep(3500)
+        fs.writeFileSync(path.join(paths.claudeAnswers, 's4-corrida.json'), '{"decisao":"negar"}')
+        await clickText('Permitir'); await sleep(900)
+        console.log('  respondido antes no notch: aviso em palavras:', ok(/Esse pedido já foi respondido ou terminou/.test(await pageText()) && JSON.stringify(answer('s4-corrida')) === '{"decisao":"negar"}'), '(a resposta do notch não é sobrescrita)')
+        hookDeletes('s4-corrida')
+        await sleep(3500)
+        console.log('  sem pedidos: cartão de avisos e sessões:', ok(!/Claude precisa de você/.test(await pageText()) && /Avisos neste celular/.test(await pageText())))
+        await call('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(path.join(OUT, 'celular-pedidos-vazio.png'), Buffer.from(r.data, 'base64')))
+      } finally {
+        clearInterval(beat)
         await call('Network.setExtraHTTPHeaders', { headers: {} })
         await call('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: 1.5, mobile: false })
         bridge.stop()

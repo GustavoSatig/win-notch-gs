@@ -4,6 +4,10 @@
 //   <dados>\celular\aparelhos.json      só a ponte (hash SHA-256 dos tokens)
 //   <dados>\celular\ponte.log           log curto (~100 KB)
 //   <dados>\celular\parar.pedido        o host pede para a ponte sair
+//   <dados>\celular\vapid.json          chave VAPID do push (só a ponte; a privada nunca sai daqui)
+//   <dados>\celular\push.json           inscrições de push, uma por aparelho (só a ponte)
+//   <dados>\claude\pedidos\<id>.json    pedidos de permissão do Claude (o hook grava; a ponte só lê)
+//   <dados>\claude\respostas\<id>.json  resposta ao pedido (a ponte grava como o host; o hook lê e apaga)
 const path = require('path');
 const { dataDir } = require('../../notch/claude/dados.js');
 
@@ -24,9 +28,13 @@ function phonePaths(opcoes = {}) {
     devices: path.join(dir, 'aparelhos.json'),
     log: path.join(dir, 'ponte.log'),
     stop: path.join(dir, 'parar.pedido'),
+    vapid: path.join(dir, 'vapid.json'),
+    push: path.join(dir, 'push.json'),
     heartbeat: path.join(base, 'notch2.vivo'),
     gameFlag: path.join(base, 'modo-jogo.ativo'),
     claude: path.join(base, 'claude'),
+    claudeRequests: path.join(base, 'claude', 'pedidos'),
+    claudeAnswers: path.join(base, 'claude', 'respostas'),
     dist: opcoes.dist || path.join(__dirname, '..', 'ui', 'dist', 'phone'),
   };
 }

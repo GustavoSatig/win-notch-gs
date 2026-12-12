@@ -402,3 +402,7 @@
 - Testes: interface 601, celular 129, Linux 161, todos do host; previews `notch-tela-vista`, `notch-tela-controlada`, `ajustes-celular-tela`, `celular-tela`, `celular-tela-controle`, `ajustes-celular-notch`, `celular-notch`, `celular-controle`, `celular-painel` sem ERRADO. Clique e digitação reais só no celular.
 - Ajuste "controlar a tela" ligado no ThinkPad (config.json, backup `config.json.bak-tela`).
   → desfazer: `git revert` do commit, `npm run build` e reabrir o notch; ou só desligar o ajuste
+
+## 12/12/2026 — Celular › Painel do notch publicado na tailnet
+- **Painel do notch publicado na tailnet** (12/12, comando rodado pelo Gustavo no PowerShell): HTTPS Certificates ligado no console do Tailscale e `tailscale serve --bg --https=443 http://127.0.0.1:47630` (só a tailnet, sem Funnel). Conferido: `serve status` mostra "tailnet only" com proxy para `127.0.0.1:47630`; a ponte continua escutando só em `127.0.0.1:47630`; nenhuma regra de firewall nova. Endereço: `https://satig-note.tailb1d570.ts.net/`.
+  → desfazer: `& "C:\Program Files\Tailscale\tailscale.exe" serve --https=443 off` (a ponte local continua, mas o celular deixa de alcançar)

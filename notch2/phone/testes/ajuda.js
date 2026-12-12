@@ -169,10 +169,54 @@ function fakeDevice(endpointTail = 'ENDPOINT-SENTINELA-123') {
   return { ecdh, authSecret, subscription, decrypt: (body) => decryptPush(body, ecdh, authSecret) };
 }
 
+/**
+ * Host de mentira da API local (parte 4): vigia api\pedidos, lê e APAGA cada pedido (como o api.ps1) e grava a resposta inteira
+ * (`.tmp` + renomear) em api\respostas. `handle(pedido)` devolve { ok, erro?, resultado? }; `null` = host mudo (não responde).
+ * @param {{ paths: any }} env
+ * @param {(req: any) => ({ ok: boolean, erro?: string | null, resultado?: any } | null | Promise<any>)} handle
+ */
+function fakeApiHost(env, handle) {
+  fs.mkdirSync(env.paths.apiRequests, { recursive: true });
+  fs.mkdirSync(env.paths.apiAnswers, { recursive: true });
+  /** @type {any[]} */
+  const requests = [];
+  /** @type {string[]} */
+  const names = [];
+  let busy = false;
+  const timer = setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      for (const name of fs.readdirSync(env.paths.apiRequests).filter((n) => n.endsWith('.json'))) {
+        const file = path.join(env.paths.apiRequests, name);
+        let req;
+        try {
+          req = JSON.parse(fs.readFileSync(file, 'utf8'));
+        } catch {
+          continue;
+        }
+        fs.rmSync(file, { force: true });
+        requests.push(req);
+        names.push(name);
+        const out = await handle(req);
+        if (!out) continue;
+        const id = name.slice(0, -5);
+        const answer = { formato: 1, id, ok: out.ok, erro: out.erro ?? null, resultado: out.resultado ?? null };
+        const tmp = path.join(env.paths.apiAnswers, `${id}.tmp`);
+        fs.writeFileSync(tmp, JSON.stringify(answer));
+        fs.renameSync(tmp, path.join(env.paths.apiAnswers, `${id}.json`));
+      }
+    } finally {
+      busy = false;
+    }
+  }, 15);
+  return { requests, names, stop: () => clearInterval(timer) };
+}
+
 /** Apaga a pasta temporária da ponte */
 const cleanup = (env) => {
   env.bridge.stop();
   fs.rmSync(env.base, { recursive: true, force: true });
 };
 
-module.exports = { OWNER, sleep, b64u, freePort, request, boot, asOwner, bearer, pairDevice, call, writeRequest, QUESTIONS, fakePushServer, fakeDevice, decryptPush, hkdf, cleanup };
+module.exports = { OWNER, sleep, b64u, freePort, request, boot, asOwner, bearer, pairDevice, call, writeRequest, QUESTIONS, fakePushServer, fakeDevice, decryptPush, hkdf, fakeApiHost, cleanup };

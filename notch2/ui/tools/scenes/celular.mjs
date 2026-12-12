@@ -1,6 +1,6 @@
 // Cenas do Celular (parte 1): página Ajustes › Celular (desligado, ligando, pronto, QR, serve faltando, Tailscale parado, aparelhos, sem capacidade)
 // e a PWA de verdade (ponte real numa porta aleatória de 127.0.0.1, dados temporários, Tailscale falso): pareia pelo #parear, mostra o estado, 401 revogado.
-// Slot de preview 65 (parte 1), 66 (parte 2: celular-pedidos) e 68 (parte 3: celular-painel). Dados inventados (maquina.falsa.ts.net, dono@example.com). Recebe os ajudantes de tools/preview.mjs.
+// Slot de preview 65 (parte 1), 66 (parte 2: celular-pedidos), 68 (parte 3: celular-painel) e 69 (parte 4: celular-controle). Dados inventados (maquina.falsa.ts.net, dono@example.com). Recebe os ajudantes de tools/preview.mjs.
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import net from 'node:net'
@@ -155,7 +155,7 @@ export default function scenes(ctx) {
         console.log('  código fora do endereço depois de abrir:', ok(!url1.includes(code) && !url1.includes('parear')))
         await call('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(path.join(OUT, 'celular-pwa-parear.png'), Buffer.from(r.data, 'base64')))
         await clickText('Conectar'); await sleep(1500)
-        const token = await evaluate(`localStorage.getItem('notch.phone.token')`)
+        const token = await evaluate(`(JSON.parse(localStorage.getItem('notch.panel.v1') || '{}').notes || [])[0]?.token ?? null`)
         console.log('  token guardado só neste aparelho:', ok(typeof token === 'string' && token.length === 43))
         await call('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(path.join(OUT, 'celular-pwa-estado.png'), Buffer.from(r.data, 'base64')))
         const body = await evaluate('document.body.innerText')
@@ -179,7 +179,7 @@ export default function scenes(ctx) {
         await call('Page.navigate', { url: 'about:blank' }); await sleep(200)
         await call('Page.navigate', { url: `http://127.0.0.1:${port}/` }); await sleep(1200)
         await call('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(path.join(OUT, 'celular-pwa-revogado.png'), Buffer.from(r.data, 'base64')))
-        console.log('  revogado: "Conecte de novo pelo QR":', ok(/Conecte de novo pelo QR do notch/.test(await evaluate('document.body.innerText'))), '| token apagado:', ok((await evaluate(`localStorage.getItem('notch.phone.token')`)) === null))
+        console.log('  revogado: "Conecte de novo pelo QR":', ok(/Conecte de novo pelo QR/.test(await evaluate('document.body.innerText'))), '| token apagado:', ok((await evaluate(`localStorage.getItem('notch.phone.token')`)) === null))
         const manifest = await evaluate(`fetch('./manifest.webmanifest').then((r) => r.json()).then((j) => j.display + ' ' + j.icons.length)`)
         console.log('  manifest instalável:', manifest)
       } finally {
@@ -445,6 +445,207 @@ export default function scenes(ctx) {
       } finally {
         clearInterval(beat)
         await call('Page.removeScriptToEvaluateOnNewDocument', { identifier: installed.identifier })
+        await call('Network.setExtraHTTPHeaders', { headers: {} })
+        await call('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: 1.5, mobile: false })
+        bridge.stop()
+        fs.rmSync(base, { recursive: true, force: true })
+      }
+    },
+
+    // Parte 4: controlar o PC. Ponte real em 127.0.0.1 (porta aleatória) e um HOST FALSO que faz o que o api.ps1 faz (lê e apaga o pedido, grava
+    // a resposta): estado, mídia, volume com pausa, mudo, Modo Jogo com confirmação, perfil da Avell/energia, bloquear, Modo Jogo ligado,
+    // notch fechado, API desligada e a cota do Claude. Nada de Tailscale, nada de notch de verdade, nada muda no PC.
+    'celular-controle': async () => {
+      console.log('PWA do celular: controlar o PC (ponte real em 127.0.0.1 + host falso)')
+      const dist = path.join(HERE, '..', '..', 'dist', 'phone')
+      if (!fs.existsSync(path.join(dist, 'index.html'))) return console.log('  dist/phone não existe: rode npm run build')
+      const { startBridge } = require('../../../phone/server.js')
+      const { phonePaths } = require('../../../phone/paths.js')
+      const { sha256, newCode } = require('../../../phone/auth.js')
+      const base = fs.mkdtempSync(path.join(os.tmpdir(), 'celular-controle-'))
+      const paths = phonePaths({ env: { NOTCH_DATA_DIR: base }, dist })
+      fs.mkdirSync(paths.claude, { recursive: true })
+      fs.mkdirSync(paths.apiRequests, { recursive: true })
+      fs.mkdirSync(paths.apiAnswers, { recursive: true })
+      fs.mkdirSync(paths.usage, { recursive: true })
+      fs.writeFileSync(paths.heartbeat, '')
+      let beating = true
+      const beat = setInterval(() => beating && fs.writeFileSync(paths.heartbeat, ''), 1000)
+      // cota do Claude como a status line grava
+      const soon = (min) => new Date(Date.now() + min * 60e3).toISOString()
+      fs.writeFileSync(path.join(paths.usage, 'claude-aaaaaaaaaaaa.json'), JSON.stringify({ versao: 1, fonte: 'claude-aaaaaaaaaaaa', nome: 'Claude', atualizado: new Date().toISOString(), plano: 'Max 20x', conta: 'aaaaaaaaaaaa', janelas: [{ id: '5h', rotulo: '5 h', uso: 42, volta: soon(130) }, { id: 'semana', rotulo: 'Semana', uso: 78, volta: soon(60 * 50) }] }))
+      // host falso: estado do PC que as ações mudam, e o que ele recebeu
+      const pcHost = { cpu: 17, ram: 52, bateria: { pct: 81, tomada: true, carregando: true }, volume: 35, mudo: false, microfoneMudo: false, energia: null, avell: { modo: 'Balance', ocupado: false }, jogoOcupado: false }
+      const received = []
+      const hostMode = { error: null, silent: false }
+      const hostTimer = setInterval(() => {
+        try {
+          for (const name of fs.readdirSync(paths.apiRequests).filter((n) => n.endsWith('.json'))) {
+            const file = path.join(paths.apiRequests, name)
+            const req = JSON.parse(fs.readFileSync(file, 'utf8'))
+            fs.rmSync(file, { force: true })
+            if (req.acao !== 'state.get') received.push(req)
+            if (hostMode.silent) continue
+            let answer = { ok: true, erro: null, resultado: null }
+            if (hostMode.error) answer = { ok: false, erro: hostMode.error, resultado: null }
+            else if (req.acao === 'state.get') answer.resultado = pcHost
+            else if (req.acao === 'sound.muteToggle') pcHost.mudo = !pcHost.mudo
+            else if (req.acao === 'mic.muteToggle') pcHost.microfoneMudo = !pcHost.microfoneMudo
+            else if (req.acao === 'sound.volume') { pcHost.volume = req.valor; pcHost.mudo = false }
+            else if (req.acao.startsWith('power.')) pcHost.energia = req.acao.slice(6)
+            else if (req.acao.startsWith('avell.')) pcHost.avell.modo = req.acao.slice(6, 7).toUpperCase() + req.acao.slice(7)
+            else if (req.acao === 'game.on') fs.writeFileSync(paths.gameFlag, '')
+            else if (req.acao === 'game.off') fs.rmSync(paths.gameFlag, { force: true })
+            const id = name.slice(0, -5)
+            fs.writeFileSync(path.join(paths.apiAnswers, id + '.tmp'), JSON.stringify({ formato: 1, id, ...answer }))
+            fs.renameSync(path.join(paths.apiAnswers, id + '.tmp'), path.join(paths.apiAnswers, id + '.json'))
+          }
+        } catch { /* a próxima volta tenta de novo */ }
+      }, 30)
+      const port = await freePort()
+      const status = JSON.stringify({ BackendState: 'Running', Self: { UserID: 1, DNSName: 'maquina.falsa.ts.net.' }, User: { 1: { LoginName: 'dono@example.com' } } })
+      const exec = async (_e, args) => ({ stdout: args.join(' ') === 'status --json' ? status : JSON.stringify({ Web: { x: { Handlers: { '/': { Proxy: `http://127.0.0.1:${port}` } } } } }) })
+      const bridge = await startBridge({ paths, port, exec, exe: 'falso', onExit: () => {}, tickMs: 100, stateCacheMs: 300, actionWaitMs: 1500 })
+      await bridge.refreshTailscale()
+      const pageText = () => evaluate('document.body.innerText')
+      const buttonState = (label) => evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((e) => e.textContent.trim().includes(${JSON.stringify(label)})); return b ? (b.disabled ? 'desligado' : 'ligado') : 'sem botão' })()`)
+      const fullShot = async (name) => {
+        const h = await evaluate('Math.ceil(document.documentElement.scrollHeight)')
+        await call('Emulation.setDeviceMetricsOverride', { width: 390, height: h, deviceScaleFactor: 2, mobile: true }); await sleep(250)
+        await call('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from(r.data, 'base64')))
+        await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); await sleep(150)
+      }
+      const geometry = async (name) => {
+        const bad = await evaluate(`(() => { const out = []; for (const e of document.querySelectorAll('button,p,input,span,h1')) { const r = e.getBoundingClientRect(); if (r.width && (r.right > innerWidth + 1 || r.left < -1)) out.push((e.textContent || e.tagName).trim().slice(0, 40)) } if (document.documentElement.scrollWidth > innerWidth + 1) out.push('rolagem lateral'); return [...new Set(out)].slice(0, 6) })()`)
+        console.log(' ', name, bad.length ? '\n    ' + bad.join('\n    ') : 'ok')
+      }
+      const setRange = (v) => evaluate(`(() => { const el = document.querySelector('input[type=range]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '${v}'); el.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+      const last = () => received[received.length - 1]
+      // Espera uma condição (a tela leva até 3 s para reler o estado) em vez de dormir um tempo fixo
+      const until = async (fn, ms = 8000) => {
+        const end = Date.now() + ms
+        while (Date.now() < end) {
+          if (await fn()) return true
+          await sleep(120)
+        }
+        return false
+      }
+      const textHas = (re) => async () => re.test(await pageText())
+      // Toca o botão como o dedo: rola até ele (o celular tem 780 px de altura e o painel é mais alto), acha pelo texto inteiro
+      // (sem o ícone do começo ou do fim: "⏯ Play/Pausa" vale "Play/Pausa") e não clica em botão desligado
+      const tap = async (label) => {
+        const find = `(() => { const clean = (s) => s.replace(/[^\\p{L}\\p{N}/:› ]/gu, '').trim(); return [...document.querySelectorAll('button')].find((e) => clean(e.textContent) === ${JSON.stringify(label)} && e.getBoundingClientRect().width) })()`
+        // os botões ficam desligados enquanto um comando está a caminho (poucas centenas de ms): espera até 3 s
+        let there = null
+        await until(async () => {
+          there = await evaluate(`(() => { const b = ${find}; if (!b) return null; b.scrollIntoView({ block: 'center' }); return b.disabled ? 'desligado' : 'ligado' })()`)
+          return there === 'ligado' || there === null
+        }, 3000)
+        if (!there) { console.log('  botão não achado:', label); return false }
+        if (there === 'desligado') { console.log('  botão desligado:', label); return false }
+        await sleep(200)
+        const at = await evaluate(`(() => { const r = ${find}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+        await click(at[0], at[1])
+        return true
+      }
+      try {
+        await call('Network.enable')
+        await call('Network.setExtraHTTPHeaders', { headers: { 'Tailscale-User-Login': 'dono@example.com' } })
+        await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true })
+        const code = newCode()
+        fs.writeFileSync(path.join(paths.requests, 'p.json'), JSON.stringify({ action: 'pair-start', codeHash: sha256(code), expiresAt: Date.now() + 120000 }))
+        await sleep(400)
+        await call('Page.navigate', { url: `http://127.0.0.1:${port}/#parear=${code}` }); await sleep(900)
+        await clickText('Conectar')
+        await until(textHas(/CPU\s*17%/), 10000)
+
+        // 1. Avell: estado, cota e botões (os títulos das seções saem em MAIÚSCULAS no innerText: texto sem diferenciar caixa)
+        const t1 = await pageText()
+        console.log('  estado do PC: CPU, memória e bateria:', ok(/Controlar o PC/.test(t1) && /CPU\s*17%/.test(t1) && /Memória\s*52%/.test(t1) && /81% · na tomada, carregando/.test(t1)))
+        console.log('  cota do Claude com a volta:', ok(/cota do claude/i.test(t1) && /5 h\s*42% · volta em 2 h/.test(t1) && /Semana\s*78%/.test(t1)))
+        const pressed = (label) => evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.getAttribute('aria-pressed') ?? null`)
+        console.log('  perfil da Avell (Balance marcado) e não os modos do Windows:', ok(/perfil da avell/i.test(t1) && !/modo de energia/i.test(t1) && (await pressed('Balance')) === 'true' && (await pressed('Turbo')) === 'false'))
+        await fullShot('celular-controle-avell'); await geometry('avell')
+
+        // 2. mídia, mudo, volume
+        let n = received.length
+        await tap('Play/Pausa'); await until(() => received.length > n, 3000)
+        console.log('  Play/Pausa pede media.playPause com origem celular:', ok(received.length === n + 1 && last().acao === 'media.playPause' && last().origem === 'celular' && last().valor === null))
+        await tap('Silenciar som'); await until(textHas(/Som no mudo/), 4000)
+        console.log('  Silenciar som vira "Som no mudo" depois de ler o estado:', ok(received.some((r) => r.acao === 'sound.muteToggle') && /Som no mudo/.test(await pageText())))
+        await tap('Silenciar microfone'); await until(textHas(/Microfone no mudo/), 4000)
+        console.log('  microfone no mudo:', ok(received.some((r) => r.acao === 'mic.muteToggle') && /Microfone no mudo/.test(await pageText())))
+        n = received.length
+        await setRange(50); await sleep(100); await setRange(60); await sleep(100); await setRange(70)
+        await until(() => received.length > n, 4000); await sleep(900) // espera de sobra: nenhum segundo pedido pode aparecer
+        console.log('  volume: uma só chamada depois da pausa, com o último valor:', ok(received.length === n + 1 && last().acao === 'sound.volume' && last().valor === 70))
+        await until(async () => { const t = await pageText(); return !/Som no mudo/.test(t) && /70%/.test(t) }, 6000)
+        console.log('  volume tirou o mudo (como no notch) e a tela leu:', ok(!/Som no mudo/.test(await pageText()) && /70%/.test(await pageText())))
+
+        // 3. Modo Jogo: confirmação
+        const n0 = received.length
+        await tap('Ligar Modo Jogo'); await until(textHas(/Ligar o Modo Jogo fecha apps/), 2000)
+        console.log('  Modo Jogo pergunta antes e ainda não pediu nada:', ok(/Ligar o Modo Jogo fecha apps/.test(await pageText()) && received.length === n0))
+        await fullShot('celular-controle-confirmar-jogo')
+        await tap('Cancelar'); await sleep(800) // se Cancelar pedisse algo, o pedido apareceria aqui
+        console.log('  Cancelar não pede nada:', ok(received.length === n0 && !/fecha apps/.test(await pageText())))
+        await tap('Ligar Modo Jogo'); await until(textHas(/fecha apps/), 2000)
+        await tap('Ligar'); await until(() => received.length > n0, 4000)
+        console.log('  Ligar pede game.on com confirmação (a ponte só passa com confirm):', ok(last().acao === 'game.on' && received.length === n0 + 1))
+
+        // 4. Modo Jogo ligado: só o leve
+        await until(textHas(/Modo Jogo ligado: desligar/), 9000)
+        const t2 = await pageText()
+        console.log('  Modo Jogo ligado: botão de desligar e energia/Avell/bloquear desligados:', ok(/Modo Jogo ligado: desligar/.test(t2) && (await buttonState('Turbo')) === 'desligado' && (await buttonState('Bloquear o PC')) === 'desligado' && (await buttonState('Play/Pausa')) === 'ligado' && (await buttonState('Silenciar som')) === 'ligado'))
+        await fullShot('celular-controle-modo-jogo'); await geometry('modo jogo')
+        await tap('Modo Jogo ligado: desligar'); await until(textHas(/Ligar Modo Jogo/), 9000)
+        console.log('  desligar o Modo Jogo pede game.off e volta:', ok(received.some((r) => r.acao === 'game.off') && /Ligar Modo Jogo/.test(await pageText())))
+
+        // 5. perfil da Avell e bloquear
+        await tap('Turbo'); await until(async () => (await pressed('Turbo')) === 'true', 5000)
+        console.log('  Turbo pede avell.turbo e fica marcado:', ok(received.some((r) => r.acao === 'avell.turbo') && (await pressed('Turbo')) === 'true' && (await pressed('Balance')) === 'false'))
+        n = received.length
+        await tap('Bloquear o PC'); await until(() => received.length > n, 3000)
+        console.log('  Bloquear pede windows.lock:', ok(received.length === n + 1 && last().acao === 'windows.lock'))
+
+        // 6. máquina sem Avell: modos de energia do Windows
+        pcHost.avell = null; pcHost.energia = 'balanced'; pcHost.bateria = null
+        await until(textHas(/modo de energia/i), 6000)
+        const t3 = await pageText()
+        console.log('  sem Avell: modo de energia do Windows, sem bateria:', ok(/modo de energia/i.test(t3) && /Equilibrado/.test(t3) && (await pressed('Equilibrado')) === 'true' && !/perfil da avell/i.test(t3) && !/Bateria/.test(t3)))
+        await tap('Desempenho'); await until(async () => (await pressed('Desempenho')) === 'true', 5000)
+        console.log('  Desempenho pede power.performance:', ok(received.some((r) => r.acao === 'power.performance') && (await pressed('Desempenho')) === 'true'))
+        await fullShot('celular-controle-energia'); await geometry('energia')
+
+        // 7. erros do host em palavras
+        hostMode.error = 'falhou'
+        await tap('Próxima'); await until(textHas(/não conseguiu fazer isso agora/), 3000)
+        console.log('  erro do host em palavras (não conseguiu agora):', ok(/não conseguiu fazer isso agora/.test(await pageText())))
+        hostMode.error = 'desligada'
+        await until(textHas(/Ajustes › Sobre › API local/), 6000)
+        const t4 = await pageText()
+        console.log('  API local desligada: diz onde ligar e desliga os botões:', ok(/Ajustes › Sobre › API local/.test(t4) && (await buttonState('Play/Pausa')) === 'desligado'))
+        await fullShot('celular-controle-api-desligada')
+        hostMode.error = null
+
+        // 8. notch fechado
+        beating = false
+        fs.utimesSync(paths.heartbeat, new Date(Date.now() - 20e3), new Date(Date.now() - 20e3))
+        await until(textHas(/O notch está fechado no PC/), 8000)
+        const t5 = await pageText()
+        console.log('  notch fechado: aviso e botões desligados; a cota continua:', ok(/O notch está fechado no PC/.test(t5) && (await buttonState('Bloquear o PC')) === 'desligado' && /cota do claude/i.test(t5)))
+        await fullShot('celular-controle-fechado')
+
+        // 9. host mudo (a ponte desiste em 1,5 s nesta cena)
+        beating = true; fs.writeFileSync(paths.heartbeat, ''); hostMode.silent = true
+        await until(textHas(/O notch não respondeu/), 10000)
+        console.log('  host que não responde: "não respondeu":', ok(/O notch não respondeu/.test(await pageText())))
+        hostMode.silent = false
+        const allowed = new Set(['media.playPause', 'media.next', 'media.previous', 'sound.muteToggle', 'sound.volume', 'mic.muteToggle', 'game.on', 'game.off', 'power.efficiency', 'power.balanced', 'power.performance', 'avell.office', 'avell.balance', 'avell.turbo', 'windows.lock'])
+        console.log('  nada fora da lista foi pedido ao host:', ok(received.length > 0 && received.every((r) => r.formato === 1 && r.origem === 'celular' && allowed.has(r.acao))))
+      } finally {
+        clearInterval(beat)
+        clearInterval(hostTimer)
         await call('Network.setExtraHTTPHeaders', { headers: {} })
         await call('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: 1.5, mobile: false })
         bridge.stop()

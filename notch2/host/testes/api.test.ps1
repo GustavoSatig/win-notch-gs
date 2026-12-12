@@ -1,6 +1,7 @@
 ﻿# Teste do api.ps1 (API local: comandos de fora por arquivo em api\pedidos) e do cliente notch2\api\notch-acao.ps1.
 # Sem notch, sem janela, sem rede: Invoke-UiMessage e Send-ToUi são falsos e registram o JSON; tudo numa pasta temporária ($DATA).
-# Cobre: recusas (id inválido, arquivo grande, ação/valor desconhecidos, velho, limite, filtro do Modo Jogo, API desligada), a tradução de cada ação,
+# Cobre: recusas (id inválido, arquivo grande, ação/valor desconhecidos, velho, limite, filtro do Modo Jogo, API desligada), a tradução de cada ação
+# (inclui sound.volume com número de 0 a 100 e o state.get do celular: estado do PC, fora do limitador e do log),
 # resposta gravada de uma vez, ordem e limite de arquivos por volta, limpeza das pastas, ACL (regras em memória e pasta de verdade), o vigia
 # (FolderWatch com um Dispatcher de verdade) e o cliente (sem notch: código 2; com o api.ps1 de verdade noutro processo: 0 e 1).
 # Rodar: powershell -NoProfile -ExecutionPolicy Bypass -File notch2\host\testes\api.test.ps1
@@ -36,17 +37,28 @@ function Test-ModuleOn([string]$key) { $script:modulesOff -notcontains $key }
 function Test-Capability([string]$name) { if ($name -eq 'avell') { $script:capAvell } else { $true } }
 function Test-Running($proc) { $script:gameBusy }
 . (Join-Path $HOST_DIR 'api.ps1')
+# as leituras de verdade do estado do PC, guardadas antes de trocar pelos falsos (testadas na seção "estado do PC")
+$real = @{ AvellMode = ${function:Read-ApiAvellMode}; System = ${function:Read-ApiSystem}; Volume = ${function:Read-ApiVolume}; PowerMode = ${function:Read-ApiPowerMode} }
+$AVELL_FILE = Join-Path $DATA 'avell-modo.txt'
+function Get-PowerMode { 'performance' }
 # leitura do estado do host: trocada pelos falsos
 $script:fakeMuted = $false; $script:fakeMic = $false; $script:fakeMedia = 'spotify'
 function Read-ApiMute { $script:fakeMuted }
 function Read-ApiMicMute { $script:fakeMic }
 function Find-ApiMediaId { $script:fakeMedia }
+# leituras do estado do PC (state.get): trocadas pelos falsos; o Read-ApiState de verdade só junta o que elas devolvem
+$script:fakeSys = @{ cpu = 12; ram = 48; bateria = @{ pct = 81; tomada = $true; carregando = $true } }; $script:fakeVolume = 35; $script:fakePower = 'balanced'; $script:fakeAvellMode = 'Balance'
+function Read-ApiSystem { $script:fakeSys }
+function Read-ApiVolume { $script:fakeVolume }
+function Read-ApiPowerMode { $script:fakePower }
+function Read-ApiAvellMode { $script:fakeAvellMode }
 [void][IO.Directory]::CreateDirectory($API_REQUESTS); [void][IO.Directory]::CreateDirectory($API_ANSWERS)
 
-function New-Ctx { @{ uiReady = $true; fullscreen = $false; gameOn = $false; appsOn = $true; gameBusy = $false; avell = $true; avellBusy = $false; mediaOff = $false; mediaId = 'spotify'; muted = $false; micMuted = $false } }
+function New-Ctx { @{ uiReady = $true; fullscreen = $false; gameOn = $false; appsOn = $true; gameBusy = $false; avell = $true; avellBusy = $false; mediaOff = $false; mediaId = 'spotify'; muted = $false; micMuted = $false; state = $null } }
 function Show-Msg($plan) { if (-not $plan.ok) { return "erro:$($plan.erro)" }; $m = $plan.message; if (-not $m) { return $plan.kind }; $plan.kind + ' ' + (($m.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ';') }
 function Reset-Fakes { $script:ui.Clear(); $script:shell.Clear(); $script:logLines.Clear(); $script:apiStamps.Clear(); $script:gameOn = $false; $script:fullscreen = $false; $script:uiReady = $true
-    $script:notchSettings.api.ligada = $true; $script:modulesOff = @(); $script:blockedTypes = @(); $script:gameBusy = $false; $script:capAvell = $true; $script:fakeMuted = $false; $script:fakeMic = $false; $script:fakeMedia = 'spotify' }
+    $script:notchSettings.api.ligada = $true; $script:modulesOff = @(); $script:blockedTypes = @(); $script:gameBusy = $false; $script:capAvell = $true; $script:fakeMuted = $false; $script:fakeMic = $false; $script:fakeMedia = 'spotify'
+    $script:fakeSys = @{ cpu = 12; ram = 48; bateria = @{ pct = 81; tomada = $true; carregando = $true } }; $script:fakeVolume = 35; $script:fakePower = 'balanced'; $script:fakeAvellMode = 'Balance' }
 function Clear-Dirs { foreach ($d in $API_REQUESTS, $API_ANSWERS) { Get-ChildItem -LiteralPath $d -File | Remove-Item -Force } }
 function New-Pedido([string]$id, [string]$text, [double]$ageS = 0, [string]$ext = '.json') {
     $f = Join-Path $API_REQUESTS "$id$ext"
@@ -83,7 +95,20 @@ Check 'pedido: origem de 25 letras vira ?' (Parsed (Req 'ping' $null ('a' * 25))
 Check 'pedido: origem de 24 letras vale' (Parsed (Req 'ping' $null ('a' * 24))) ('True||ping||' + ('a' * 24))
 Check 'pedido: sem origem vira ?' (Parsed '{"formato":1,"acao":"ping"}') 'True||ping||?'
 Check 'pedido: campos a mais são ignorados' (Parsed '{"formato":1,"acao":"ping","comando":"calc.exe"}') 'True||ping||?'
-Check 'pedido: a lista tem 18 ações' $API_ACTIONS.Count 18
+Check 'pedido: state.get sem valor' (Parsed (Req 'state.get')) 'True||state.get||teste'
+Check 'pedido: state.get com valor' (Parsed (Req 'state.get' 1)) 'False|valor|state.get||teste'
+Check 'pedido: sound.volume 40' (Parsed (Req 'sound.volume' 40)) 'True||sound.volume|40|teste'
+Check 'pedido: sound.volume 0 e 100 valem' @((Parsed (Req 'sound.volume' 0)), (Parsed (Req 'sound.volume' 100))) @('True||sound.volume|0|teste', 'True||sound.volume|100|teste')
+Check 'pedido: sound.volume 100.0 (inteiro escrito com fração) vale' (Parsed '{"formato":1,"acao":"sound.volume","valor":100.0,"origem":"teste"}') 'True||sound.volume|100|teste'
+foreach ($bad in '-1', '101', '50.5', '"50"', 'true', 'null', '[40]', '{"a":1}', '1e3', '"cem"') {
+    Check "pedido: sound.volume com $bad = valor" (Parsed ('{"formato":1,"acao":"sound.volume","valor":' + $bad + ',"origem":"teste"}')) 'False|valor|sound.volume||teste'
+}
+Check 'pedido: sound.volume sem valor = valor' (Parsed '{"formato":1,"acao":"sound.volume","origem":"teste"}') 'False|valor|sound.volume||teste'
+Check 'pedido: valor numérico em ação que não leva (media.next 5) = valor' (Parsed (Req 'media.next' 5)) 'False|valor|media.next||teste'
+Check 'pedido: ação em lista de um item não vale como texto' (Parsed '{"formato":1,"acao":["ping"]}') 'False|acao|||?'
+Check 'pedido: formato em lista de um item não vale' (Parsed '{"formato":[1],"acao":"ping"}') 'False|acao|||?'
+Check 'pedido: valor numérico em notch.open = valor' (Parsed (Req 'notch.open' 5)) 'False|valor|notch.open||teste'
+Check 'pedido: a lista tem 20 ações' $API_ACTIONS.Count 20
 
 # ----- 2. cada ação vira a mensagem certa -----
 $c = New-Ctx
@@ -109,6 +134,10 @@ Check 'ação: módulo Mídia desligado = modulo' (Show-Msg (ConvertTo-ApiMessag
 Check 'ação: sound.muteToggle liga o mudo' (Show-Msg (ConvertTo-ApiMessage 'sound.muteToggle' $null $c)) 'ui on=True;type=mute'
 $cx = New-Ctx; $cx.muted = $true; $cx.micMuted = $true
 Check 'ação: sound.muteToggle tira o mudo' (Show-Msg (ConvertTo-ApiMessage 'sound.muteToggle' $null $cx)) 'ui on=False;type=mute'
+Check 'ação: sound.volume vira a mensagem volume' @((Show-Msg (ConvertTo-ApiMessage 'sound.volume' 40 $c)), (Show-Msg (ConvertTo-ApiMessage 'sound.volume' 0 $c))) @('ui type=volume;value=40', 'ui type=volume;value=0')
+Check 'ação: sound.volume leva o valor como número' ((ConvertTo-ApiMessage 'sound.volume' 40 $c).message.value -is [int]) $true
+$cs = New-Ctx; $cs.state = @{ cpu = 7 }
+Check 'ação: state.get responde sozinho com o estado do contexto' @((Show-Msg (ConvertTo-ApiMessage 'state.get' $null $cs)), (ConvertTo-ApiMessage 'state.get' $null $cs).result.cpu) @('self', 7)
 Check 'ação: mic.muteToggle liga o mudo' (Show-Msg (ConvertTo-ApiMessage 'mic.muteToggle' $null $c)) 'ui on=True;type=micMute'
 Check 'ação: mic.muteToggle tira o mudo' (Show-Msg (ConvertTo-ApiMessage 'mic.muteToggle' $null $cx)) 'ui on=False;type=micMute'
 $cn = New-Ctx; $cn.muted = $null; $cn.micMuted = $null
@@ -161,10 +190,12 @@ foreach ($a in 'notch.open', 'notch.reopen', 'game.on', 'power.efficiency', 'pow
     $r = Invoke-Resolve (Req $a $(if ($a -eq 'notch.open') { 'apps' } else { $null })); $st3.Clear()
     Check "Modo Jogo: $a = jogo" @($r.ok, $r.erro) @($false, 'jogo')
 }
-foreach ($a in 'ping', 'game.off', 'game.toggle', 'media.playPause', 'media.next', 'media.previous', 'sound.muteToggle', 'mic.muteToggle') {
+foreach ($a in 'ping', 'state.get', 'game.off', 'game.toggle', 'media.playPause', 'media.next', 'media.previous', 'sound.muteToggle', 'mic.muteToggle') {
     $r = Invoke-Resolve (Req $a); $st3.Clear()
     Check "Modo Jogo: $a passa" $r.ok $true
 }
+$r = Invoke-Resolve (Req 'sound.volume' 55); $st3.Clear()
+Check 'Modo Jogo: sound.volume passa' $r.ok $true
 $script:gameOn = $false
 $r = Invoke-Resolve '{"formato":1,"acao":"nada.disso"}'
 Check 'pedido inteiro: ação desconhecida = acao' $r.erro 'acao'
@@ -174,9 +205,31 @@ Check 'pedido inteiro: mensagem de módulo bloqueado (Test-ModuleBlocked) = modu
 $script:blockedTypes = @()
 # o que roda de verdade só roda quando o chamador manda: Resolve não tem efeito colateral
 Check 'pedido inteiro: Resolve não executa nada' @($script:ui.Count, $script:shell.Count) @(0, 0)
+# state.get: consulta, fora do limitador e do log; as outras ações continuam limitadas
+$st3.Clear()
+$okState = 0; foreach ($i in 1..30) { if ((Invoke-Resolve (Req 'state.get')).ok) { $okState++ } }
+Check 'pedido inteiro: 30 state.get seguidos passam (fora do limitador)' $okState 30
+Check 'pedido inteiro: state.get não gasta o limitador' $st3.Count 0
+$r = Invoke-Resolve (Req 'state.get')
+Check 'pedido inteiro: state.get devolve o estado em resultado e é quiet' @($r.ok, $r.quiet, $r.resultado.cpu, $r.resultado.ram, $r.resultado.volume, $r.resultado.mudo, $r.resultado.energia, $r.resultado.avell.modo, $r.resultado.bateria.pct) @($true, $true, 12, 48, 35, $false, 'balanced', 'Balance', 81)
+$okRest = 0; foreach ($i in 1..12) { if ((Invoke-Resolve (Req 'media.next')).ok) { $okRest++ } }
+Check 'pedido inteiro: depois de 30 state.get, as outras ações ainda têm os seus 10 por 10 s' $okRest 10
+$st3.Clear()
+$script:notchSettings.api.ligada = $false
+$r = Invoke-Resolve (Req 'state.get')
+Check 'pedido inteiro: state.get com a API desligada = desligada' @($r.ok, $r.erro) @($false, 'desligada')
+$script:notchSettings.api.ligada = $true
+$r = Invoke-Resolve (Req 'state.get') 31
+Check 'pedido inteiro: state.get com 31 s = velho' $r.erro 'velho'
+$r = Invoke-Resolve (Req 'sound.volume' 101); $st3.Clear()
+Check 'pedido inteiro: sound.volume 101 = valor' $r.erro 'valor'
+$r = Invoke-Resolve (Req 'sound.volume' 40); $st3.Clear()
+$ui0 = $script:ui.Count
+& $r.run
+Check 'pedido inteiro: sound.volume manda volume ao Invoke-UiMessage' ($script:ui[$ui0] | ConvertFrom-Json | ForEach-Object { "$($_.type)/$($_.value)" }) 'volume/40'
 $r = Invoke-Resolve (Req 'windows.lock'); $st3.Clear()
 & $r.run
-Check 'pedido inteiro: run manda a mensagem ao Invoke-UiMessage' ($script:ui[0] | ConvertFrom-Json | ForEach-Object { "$($_.type)/$($_.target)" }) 'launch/lock'
+Check 'pedido inteiro: run manda a mensagem ao Invoke-UiMessage' ($script:ui[$script:ui.Count - 1] | ConvertFrom-Json | ForEach-Object { "$($_.type)/$($_.target)" }) 'launch/lock'
 $r = Invoke-Resolve (Req 'notch.open' 'tray'); $st3.Clear()
 & $r.run
 Check 'pedido inteiro: shellOpen vai para a interface (Send-ToUi)' ($script:shell[0] | ConvertFrom-Json | ForEach-Object { "$($_.type)/$($_.part)" }) 'shellOpen/tray'
@@ -306,6 +359,50 @@ $script:fullscreen = $true
 Check 'estado: em tela cheia, notch.open = jogo' (Request-Pass 'estado-011' (Req 'notch.open' 'apps')).erro 'jogo'
 $script:fullscreen = $false; $script:uiReady = $false
 Check 'estado: interface não pronta, notch.open = falhou' (Request-Pass 'estado-012' (Req 'notch.open' 'device')).erro 'falhou'
+
+# state.get pelos arquivos: resposta com o estado, sem linha no log, sem gastar o limitador; volume pelos arquivos
+Reset-Fakes; Clear-Dirs
+$a = Request-Pass 'estado-ps01' (Req 'state.get' $null 'celular')
+Check 'estado do PC: resposta ok com cada campo' @($a.ok, $a.erro, $a.resultado.cpu, $a.resultado.ram, $a.resultado.bateria.pct, $a.resultado.bateria.tomada, $a.resultado.bateria.carregando, $a.resultado.volume, $a.resultado.mudo, $a.resultado.microfoneMudo, $a.resultado.energia, $a.resultado.avell.modo, $a.resultado.avell.ocupado, $a.resultado.jogoOcupado) @($true, '', 12, 48, 81, $true, $true, 35, $false, $false, 'balanced', 'Balance', $false, $false)
+Check 'estado do PC: nenhuma linha no log' $script:logLines.Count 0
+Check 'estado do PC: pedido apagado e sem .tmp' @((Test-Path (Join-Path $API_REQUESTS 'estado-ps01.json')), @(Get-ChildItem -LiteralPath $API_ANSWERS -Filter '*.tmp').Count) @($false, 0)
+foreach ($i in 1..15) { [void](Request-Pass ('estado-q{0:d2}' -f $i) (Req 'state.get' $null 'celular')) }
+Check 'estado do PC: 15 consultas seguidas, todas respondidas ok (fora do limitador)' @(1..15 | ForEach-Object { (Get-Answer ('estado-q{0:d2}' -f $_)).ok } | Where-Object { $_ }).Count 15
+Check 'estado do PC: o limitador ficou vazio' $script:apiStamps.Count 0
+# as leituras de verdade (sem o tipo Notch2.Sys carregado, cada uma devolve null em vez de quebrar)
+$sysReal = & $real.System
+Check 'leitura real: CPU, RAM e bateria sem o tipo do host = null (não quebra)' @(($null -eq $sysReal.cpu), ($null -eq $sysReal.ram), ($null -eq $sysReal.bateria)) @($true, $true, $true)
+Check 'leitura real: volume sem o tipo do host = null' ($null -eq (& $real.Volume)) $true
+[IO.File]::WriteAllText($AVELL_FILE, "Turbo`r`n", (New-Object Text.UTF8Encoding $true))
+Check 'leitura real: perfil Avell da primeira linha do arquivo (com BOM e fim de linha)' (& $real.AvellMode) 'Turbo'
+[IO.File]::WriteAllText($AVELL_FILE, "Hack`n")
+Check 'leitura real: perfil que não é da lista = null' ($null -eq (& $real.AvellMode)) $true
+Remove-Item -LiteralPath $AVELL_FILE -Force
+Check 'leitura real: sem o arquivo = null' ($null -eq (& $real.AvellMode)) $true
+Check 'leitura real: modo de energia = null na Avell (lá valem os perfis da Avell)' ($null -eq (& $real.PowerMode)) $true
+$HAS_AVELL = $false
+Check 'leitura real: modo de energia fora da Avell vem do Windows' (& $real.PowerMode) 'performance'
+$HAS_AVELL = $true
+Reset-Fakes; Clear-Dirs
+$script:notchSettings.api.ligada = $false
+Check 'estado do PC: API desligada = desligada, sem log' @((Request-Pass 'estado-ps02' (Req 'state.get')).erro, $script:logLines.Count) @('desligada', 0)
+$script:notchSettings.api.ligada = $true
+$script:gameOn = $true
+Check 'estado do PC: no Modo Jogo passa' (Request-Pass 'estado-ps03' (Req 'state.get')).ok $true
+$script:gameOn = $false
+$script:fakeSys = @{ cpu = $null; ram = $null; bateria = $null }; $script:fakeVolume = $null; $script:fakeMuted = $null; $script:fakeMic = $null; $script:fakePower = $null; $script:fakeAvellMode = $null; $script:capAvell = $false
+$a = Request-Pass 'estado-ps04' (Req 'state.get')
+Check 'estado do PC: o que não deu para ler vem null (sem Avell: avell null)' @($a.ok, ($null -eq $a.resultado.cpu), ($null -eq $a.resultado.bateria), ($null -eq $a.resultado.volume), ($null -eq $a.resultado.mudo), ($null -eq $a.resultado.microfoneMudo), ($null -eq $a.resultado.energia), ($null -eq $a.resultado.avell), $a.resultado.jogoOcupado) @($true, $true, $true, $true, $true, $true, $true, $true, $false)
+$raw = [IO.File]::ReadAllText((Join-Path $API_ANSWERS 'estado-ps04.json'), [Text.Encoding]::UTF8)
+Check 'estado do PC: JSON com as chaves null explícitas (a ponte confere campo a campo)' @(($raw -match '"cpu":null'), ($raw -match '"bateria":null'), ($raw -match '"avell":null')) @($true, $true, $true)
+Reset-Fakes; Clear-Dirs
+$script:gameBusy = $true
+Check 'estado do PC: script do Modo Jogo rodando vira jogoOcupado' (Request-Pass 'estado-ps05' (Req 'state.get')).resultado.jogoOcupado $true
+$script:gameBusy = $false
+Reset-Fakes; Clear-Dirs
+[void](Request-Pass 'volume-0001' (Req 'sound.volume' 0 'celular')); [void](Request-Pass 'volume-0002' (Req 'sound.volume' 70 'celular')); [void](Request-Pass 'volume-0003' (Req 'sound.volume' 120 'celular'))
+Check 'volume: 0 e 70 viram a mensagem volume; 120 é recusado' @($script:ui | ForEach-Object { $m = $_ | ConvertFrom-Json; "$($m.type)/$($m.value)" }) @('volume/0', 'volume/70')
+Check 'volume: log com o valor (0 também) e a recusa' $script:logLines @('API: sound.volume=0 (celular) ok', 'API: sound.volume=70 (celular) ok', 'API: sound.volume (celular) recusado valor')
 
 # valor no log só se for da lista; origem nunca solta
 Reset-Fakes; Clear-Dirs

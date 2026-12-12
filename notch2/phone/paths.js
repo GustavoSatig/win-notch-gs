@@ -8,6 +8,9 @@
 //   <dados>\celular\push.json           inscrições de push, uma por aparelho (só a ponte)
 //   <dados>\claude\pedidos\<id>.json    pedidos de permissão do Claude (o hook grava; a ponte só lê)
 //   <dados>\claude\respostas\<id>.json  resposta ao pedido (a ponte grava como o host; o hook lê e apaga)
+//   <dados>\api\pedidos\<id>.json       pedido de ação ao notch (API local, CONTRATOS §3.1): a ponte grava, o host lê e apaga
+//   <dados>\api\respostas\<id>.json     resposta do host (a ponte lê e apaga)
+//   <dados>\uso\claude*.json            cota do Claude gravada pela status line (a ponte só lê)
 const path = require('path');
 const { dataDir } = require('../../notch/claude/dados.js');
 
@@ -35,6 +38,9 @@ function phonePaths(opcoes = {}) {
     claude: path.join(base, 'claude'),
     claudeRequests: path.join(base, 'claude', 'pedidos'),
     claudeAnswers: path.join(base, 'claude', 'respostas'),
+    apiRequests: path.join(base, 'api', 'pedidos'),
+    apiAnswers: path.join(base, 'api', 'respostas'),
+    usage: path.join(base, 'uso'),
     dist: opcoes.dist || path.join(__dirname, '..', 'ui', 'dist', 'phone'),
   };
 }

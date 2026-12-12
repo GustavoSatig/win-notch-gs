@@ -416,10 +416,10 @@ export interface PhoneRequestView {
  *  gravado como `<id>.tmp` e renomeado; até 2 KB; o host lê e apaga na hora. Lista branca de ações e valores em CONTRATOS.md §3.1 */
 export interface RawApiRequest {
   formato: 1
-  /** ex.: `ping`, `notch.open`, `media.playPause` (diferencia maiúsculas) */
+  /** ex.: `ping`, `notch.open`, `media.playPause`, `state.get`, `sound.volume` (diferencia maiúsculas) */
   acao: string
-  /** só `notch.open` leva valor (`apps`, `notices`, `device`, `tray`); nas outras vai `null` ou fica de fora */
-  valor?: string | null
+  /** `notch.open` leva texto (`apps`, `notices`, `device`, `tray`); `sound.volume` leva um número inteiro de 0 a 100; nas outras vai `null` ou fica de fora */
+  valor?: string | number | null
   /** quem pediu (`^[a-z0-9-]{1,24}$`); só vai para o log do notch. Fora do padrão vale `?` */
   origem?: string
 }
@@ -428,12 +428,25 @@ export interface RawApiRequest {
  *  velho = pedido com mais de 30 s · jogo = Modo Jogo (ou tela cheia, no notch.open) não deixa esta ação · modulo = módulo desligado ou máquina sem o recurso · falhou = a ação não deu para fazer agora */
 export type ApiError = 'desligada' | 'acao' | 'valor' | 'limite' | 'velho' | 'jogo' | 'modulo' | 'falhou'
 
+/** `resultado` do `state.get`: leitura rápida do PC (campo que a máquina não tem vem `null`; `avell` só no Avell; `energia` só fora do Avell) */
+export interface RawApiState {
+  cpu: number | null
+  ram: number | null
+  bateria: { pct: number; tomada: boolean; carregando: boolean } | null
+  volume: number | null
+  mudo: boolean | null
+  microfoneMudo: boolean | null
+  energia: 'efficiency' | 'balanced' | 'performance' | 'custom' | null
+  avell: { modo: 'Office' | 'Balance' | 'Turbo' | null; ocupado: boolean } | null
+  jogoOcupado: boolean
+}
+
 /** api/respostas/<id>.json: do host para quem pediu (gravado inteiro de uma vez; apagado por quem lê ou em até 60 s) */
 export interface RawApiAnswer {
   formato: 1
   id: string
   ok: boolean
   erro: ApiError | null
-  /** só no `ping`: a versão do notch */
-  resultado: { versao: string } | null
+  /** `ping`: a versão do notch · `state.get`: o estado do PC · as outras ações: `null` */
+  resultado: { versao: string } | RawApiState | null
 }

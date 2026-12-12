@@ -345,3 +345,9 @@
 - (`Hub - notch #13`, refeito sobre 3df12f6) `notch.tsx` de 1451 para ~1000 linhas, sem mudar comportamento: estado único dos menus (`lib/menus.ts` + `use-card-menus.ts`: abrir um fecha os outros), `use-dock-peek`, `use-launcher-commands`, `panel-view.tsx` + `lib/panel-tabs.ts`, `lib/notch-modes.ts`, `quick-menu-card.tsx` e os hooks `use-click-area`, `use-notch-drag`, `use-answers`, `use-device-actions`, `use-panel-close`, `use-dock-attention`. Teste novo `menus.test.mjs`.
 - Testes: interface 501; previews de menus, dock, bandeja, busca, superfície e notch fechado sem diferença de comportamento. O item "menu do ^ fechou" de `bandeja-menu-acoes` dá ERRADO também na main sem o desmonte (já vinha antes; a conferir no notch real).
   → desfazer: `git revert` do commit e `npm run build`
+
+## 12/12/2026 — Celular › Controlar o PC (parte 4 de 5)
+- (`Hub - notch #23`) Tela "Controlar o PC" no detalhe de cada note: estado do PC (CPU, memória, bateria) e cota do Claude, mídia, volume e mudos, Modo Jogo (ligar pede confirmação), perfil do Avell ou modo de energia do Windows, bloquear o PC. A ponte só traduz para a API local (`phone/actions.js` → `api/pedidos` com `origem: 'celular'`, lista branca da API menos `notch.*` e `ping`; 8 ações em 10 s). Rotas `POST /api/action` e `GET /api/pc`. Host: ações novas `state.get` e `sound.volume` (0 a 100). Precisa da "API local" ligada em Ajustes › Sobre.
+- Junção: `preview.mjs` › `clickText` rola até o botão quando ele está fora da tela; cena `celular-pwa` lê o token do painel (`notch.panel.v1`) desde a parte 3.
+- Testes: interface 506, celular 72, `api`/`celular`/`capacidades`/`cs-bundle`/`host-lint`; previews `celular-controle`, `celular-painel`, `celular-pwa` e `celular-pedidos` sem nenhum ERRADO. Teste real só no Avell (Tailscale).
+  → desfazer: `git revert` do commit, `npm run build` e reabrir o notch

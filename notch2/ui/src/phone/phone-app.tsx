@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { answerRequest, fetchState } from './phone-api'
 import { readPushStatus } from './panel-push'
+import { PcControl } from './control'
 import { cleanLabel, type TailnetNote } from './panel-store'
 import { dateText, ERROR_TEXT, guessDeviceName, SESSION_LABEL, type AnswerBody, type ApiErrorKind, type PhoneStateData, type PushStatus } from './phone-logic'
 import { PushCard } from './push-card'
@@ -180,6 +181,7 @@ export function NoteDetail({
     [host, token, refresh],
   )
 
+  const markRevoked = useCallback(() => setError('revoked'), [])
   const requests = (data?.claude.requests ?? []).filter((r) => !hidden.has(r.id))
   return (
     <div className="mx-auto flex min-h-screen max-w-sm flex-col gap-3 p-5">
@@ -214,6 +216,7 @@ export function NoteDetail({
               <span className={data.gameMode ? 'font-semibold text-amber-300' : 'text-white/45'}>{data.gameMode ? 'ligado' : 'desligado'}</span>
             </div>
           </Card>
+          <PcControl key={`pc-${id}-${token}`} note={{ host, token }} gameMode={data.gameMode} onRevoked={markRevoked} />
           <Card>
             <p className="mb-2 text-sm font-semibold text-white/80">Claude</p>
             {data.claude.sessions.length === 0 ? (
@@ -238,7 +241,7 @@ export function NoteDetail({
         </>
       )}
       {!data && !error && <p className="text-sm text-white/45">Carregando…</p>}
-      {data && <PushCard key={id} note={{ id, host, token }} onRevoked={() => setError('revoked')} />}
+      {data && <PushCard key={id} note={{ id, host, token }} onRevoked={markRevoked} />}
       <Connection key={`${id}-${token}`} note={note} onRename={onRename} onRemove={onRemove} onReconnect={onReconnect} revoked={revoked} />
     </div>
   )

@@ -1,3 +1,4 @@
+import { controlErrorKind, parsePc, type ActionBody, type ControlError, type PcData } from './control-logic'
 import { answerErrorKind, errorKind, noteUrl, parseState, type AnswerBody, type ApiErrorKind, type PhoneStateData } from './phone-logic'
 
 // Cliente da ponte de um note. Toda chamada HTTP da PWA passa por aqui: o endereço vem do note (noteUrl só aceita /api/... de um host
@@ -62,6 +63,23 @@ export async function answerRequest(note: NoteTarget, body: AnswerBody): Promise
   const { status, json } = await call(note.host, '/api/claude/answer', { method: 'POST', headers: jsonAuth(note), body: JSON.stringify(body) })
   if (status === 200) return { ok: true, data: null }
   return { ok: false, error: answerErrorKind(status, (json as { error?: unknown } | null)?.error) }
+}
+
+/** Estado do PC (bateria, CPU, volume, energia...) e cota do Claude. Sempre 200 na ponte: o notch fechado vem em `problem` */
+export async function fetchPc(note: NoteTarget): Promise<ApiResult<PcData>> {
+  const { status, json } = await call(note.host, '/api/pc', { headers: auth(note) })
+  if (status === 200) {
+    const data = parsePc(json)
+    return data ? { ok: true, data } : { ok: false, error: 'server' }
+  }
+  return { ok: false, error: errorKind(status, 'state') }
+}
+
+/** Pede UMA ação da lista da ponte (mídia, volume, mudo, Modo Jogo, energia, Avell, bloquear). Só devolve o motivo em palavras; nada do corpo de erro vai à tela */
+export async function sendAction(note: NoteTarget, body: ActionBody): Promise<{ ok: true } | { ok: false; error: ControlError }> {
+  const { status, json } = await call(note.host, '/api/action', { method: 'POST', headers: jsonAuth(note), body: JSON.stringify(body) })
+  if (status === 200) return { ok: true }
+  return { ok: false, error: controlErrorKind(status, (json as { error?: unknown } | null)?.error) }
 }
 
 /** Chave pública VAPID da ponte (para o navegador se inscrever no push) */

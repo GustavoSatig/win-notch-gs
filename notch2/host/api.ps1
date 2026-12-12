@@ -10,11 +10,14 @@
 # Ao abrir e fechar o notch as duas pastas são esvaziadas (pedido feito com o notch fechado nunca roda depois);
 #   respostas com menos de 5 s ficam para quem pediu (inclusive a do notch.reopen) e as de mais de 60 s são apagadas a cada leitura.
 # Ações: cada uma vira a mensagem da interface que o host já entende (Invoke-UiMessage), então valem Test-ModuleBlocked e as validações atuais.
+# Estado: state.get devolve em "resultado" o estado do PC (CPU, RAM, bateria, volume, mudo, microfone, energia, Avell) para a ponte do celular;
+#   é só leitura, fica fora do limitador de pedidos (a ponte já cacheia 2 s) e não deixa linha no log (é uma consulta a cada poucos segundos).
+# Volume: sound.volume leva um número inteiro de 0 a 100 (a mesma mensagem "volume" do notch, que também tira o mudo).
 # Log (notch2.log): uma linha por pedido, "API: <acao>[=<valor>] (<origem>) ok" ou "... recusado <erro>"; o valor só aparece se for da lista permitida.
 # Contrato: CONTRATOS.md §3.1. Cliente: notch2\api\notch-acao.ps1
-# Usa: $DATA, $VERSION, $win, $HAS_AVELL, $POWER_MODES, $script:uiReady, $script:gameOn, $script:fullscreen, $script:gameProc, $script:avellProc,
+# Usa: $DATA, $VERSION, $win, $HAS_AVELL, $AVELL_FILE, $POWER_MODES, $script:uiReady, $script:gameOn, $script:fullscreen, $script:gameProc, $script:avellProc,
 #      $script:mediaSessions, $script:notchSettings, Invoke-UiMessage, Send-ToUi, Write-NotchLog, Test-ModuleBlocked, Test-ModuleOn, Test-Capability,
-#      Test-Running, Notch2.FolderWatch (watchers.cs), Notch2.Audio e Notch2.Sound.Devices (leitura do mudo)
+#      Test-Running, Get-PowerMode, Notch2.FolderWatch (watchers.cs), Notch2.Audio e Notch2.Sound.Devices (volume e mudo), Notch2.Sys (CPU, RAM, bateria)
 
 $API_DIR            = Join-Path $DATA 'api'
 $API_REQUESTS       = Join-Path $API_DIR 'pedidos'
@@ -32,9 +35,11 @@ $API_OPEN_SIDS      = 'S-1-1-0', 'S-1-5-32-545', 'S-1-5-11'   # Todos, Usuários
 # Direitos que dão escrita: WriteData 0x2, AppendData 0x4, DeleteSubdirectoriesAndFiles 0x40, Delete 0x10000, ChangePermissions 0x40000, TakeOwnership 0x80000, GenericAll 0x10000000, GenericWrite 0x40000000
 $API_WRITE_MASK     = 0x2 -bor 0x4 -bor 0x40 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 -bor 0x40000000
 
-# Lista branca: ação -> valores aceitos ($null = não leva valor) e se passa no Modo Jogo. Os ids são em inglês e diferenciam maiúsculas
+# Lista branca: ação -> valores aceitos ($null = não leva valor), intervalo inteiro (range, só no volume), se passa no Modo Jogo e se é "quiet"
+# (consulta: fora do limitador e do log). Os ids são em inglês e diferenciam maiúsculas
 $API_ACTIONS = [ordered]@{
     'ping'              = @{ values = $null; game = $true }
+    'state.get'         = @{ values = $null; game = $true; quiet = $true }
     'notch.open'        = @{ values = @('apps', 'notices', 'device', 'tray'); game = $false }
     'notch.reopen'      = @{ values = $null; game = $false }
     'game.on'           = @{ values = $null; game = $false }
@@ -44,6 +49,7 @@ $API_ACTIONS = [ordered]@{
     'media.next'        = @{ values = $null; game = $true }
     'media.previous'    = @{ values = $null; game = $true }
     'sound.muteToggle'  = @{ values = $null; game = $true }
+    'sound.volume'      = @{ values = $null; range = @(0, 100); game = $true }
     'mic.muteToggle'    = @{ values = $null; game = $true }
     'power.efficiency'  = @{ values = $null; game = $false }
     'power.balanced'    = @{ values = $null; game = $false }
@@ -63,11 +69,11 @@ $script:apiStamps = New-Object System.Collections.Generic.List[double]   # insta
 
 # ---------- funções puras ----------
 
-# Propriedade de um objeto do JSON ($null se não existir)
+# Propriedade de um objeto do JSON ($null se não existir). A vírgula impede que uma lista de um item vire o item (["ping"] não vale como "ping")
 function Get-ApiField($obj, [string]$name) {
     if ($null -eq $obj) { return $null }
     $prop = $obj.PSObject.Properties[$name]
-    if ($prop) { return $prop.Value }
+    if ($prop) { return ,$prop.Value }
     $null
 }
 
@@ -86,10 +92,16 @@ function Test-ApiRequest([string]$text) {
     if ($action -isnot [string] -or $API_ACTIONS.Keys -cnotcontains $action) { return $out }
     $out.acao = $action
     $allowed = $API_ACTIONS[$action].values
+    $range = $API_ACTIONS[$action].range
     $value = Get-ApiField $obj 'valor'
     if ($allowed) {
         if ($value -isnot [string] -or $allowed -cnotcontains $value) { $out.erro = 'valor'; return $out }
         $out.valor = $value
+    } elseif ($range) {
+        # só número inteiro dentro do intervalo (texto, booleano, fracionário e fora da faixa = valor)
+        $isNumber = $value -is [int] -or $value -is [long] -or $value -is [double] -or $value -is [decimal]
+        if (-not $isNumber -or [double]$value -ne [math]::Floor([double]$value) -or [double]$value -lt $range[0] -or [double]$value -gt $range[1]) { $out.erro = 'valor'; return $out }
+        $out.valor = [int]$value
     } elseif ($null -ne $value) {
         $out.erro = 'valor'; return $out
     }
@@ -110,6 +122,7 @@ function ConvertTo-ApiMessage([string]$acao, $valor, $ctx) {
     $ui = { param($message, [bool]$first = $false) @{ ok = $true; kind = 'ui'; message = $message; answerFirst = $first } }
     switch -CaseSensitive ($acao) {
         'ping' { return @{ ok = $true; kind = 'self'; result = @{ versao = [string]$VERSION } } }
+        'state.get' { return @{ ok = $true; kind = 'self'; result = $ctx.state } }
         'notch.open' {
             if (-not $ctx.uiReady) { return New-ApiRefusal 'falhou' }                                    # a interface ainda não carregou
             if ($ctx.fullscreen) { return New-ApiRefusal 'jogo' }                                         # tela cheia: o notch está escondido
@@ -139,6 +152,7 @@ function ConvertTo-ApiMessage([string]$acao, $valor, $ctx) {
             if ($null -eq $ctx.muted) { return New-ApiRefusal 'falhou' }
             return & $ui @{ type = 'mute'; on = (-not $ctx.muted) }
         }
+        'sound.volume' { return & $ui @{ type = 'volume'; value = [int]$valor } }   # o host também tira o mudo ao mexer no volume
         'mic.muteToggle' {
             if ($null -eq $ctx.micMuted) { return New-ApiRefusal 'falhou' }                                # sem microfone
             return & $ui @{ type = 'micMute'; on = (-not $ctx.micMuted) }
@@ -194,18 +208,59 @@ function Find-ApiMediaId {
     $first
 }
 
+# CPU (%), RAM (%) e bateria do PC: @{ cpu; ram; bateria = @{ pct; tomada; carregando } | $null }. O que não deu para ler vem $null.
+# A CPU é "desde a leitura anterior" (a mesma conta do painel do Note e do chip do notch fechado, que dividem o ponto de partida)
+function Read-ApiSystem {
+    $out = @{ cpu = $null; ram = $null; bateria = $null }
+    try { $cpu = [int][Notch2.Sys]::CpuPercent(); if ($cpu -ge 0 -and $cpu -le 100) { $out.cpu = $cpu } } catch {}
+    try { $mem = [Notch2.Sys]::Memory(); if ($mem[1] -gt 0) { $out.ram = [int][math]::Round(100 * $mem[0] / $mem[1]) } } catch {}
+    try { $pow = [Notch2.Sys]::Power(); if ($pow[0] -le 100) { $out.bateria = @{ pct = [int]$pow[0]; tomada = [bool]$pow[1]; carregando = [bool]$pow[2] } } } catch {}
+    $out
+}
+
+# Volume da saída de som, 0 a 100 ($null = não deu para ler)
+function Read-ApiVolume { try { $v = [int][Notch2.Audio]::GetVolume(); if ($v -ge 0 -and $v -le 100) { $v } else { $null } } catch { $null } }
+
+# Modo de energia do Windows (só onde não há o Avell Custom Control: lá o notch mostra os modos da Avell em vez destes)
+function Read-ApiPowerMode { if ($HAS_AVELL) { return $null }; try { Get-PowerMode } catch { $null } }
+
+# Último perfil da Avell aplicado (Office, Balance ou Turbo; $null = ainda nenhum)
+function Read-ApiAvellMode {
+    try {
+        if (-not [IO.File]::Exists($AVELL_FILE)) { return $null }
+        $mode = ([IO.File]::ReadAllLines($AVELL_FILE) | Select-Object -First 1).Trim()
+        if (@('Office', 'Balance', 'Turbo') -ccontains $mode) { return $mode }
+    } catch {}
+    $null
+}
+
+# Estado do PC para o celular (resultado do state.get). Só leitura; sem texto livre (nomes de app, caminhos, rede): só números, booleanos e modos fixos
+function Read-ApiState {
+    $sys = Read-ApiSystem
+    $mic = Read-ApiMicMute
+    $avell = $null
+    if ($HAS_AVELL -and (Test-Capability 'avell')) { $avell = @{ modo = (Read-ApiAvellMode); ocupado = [bool](Test-Running $script:avellProc) } }
+    @{
+        cpu = $sys.cpu; ram = $sys.ram; bateria = $sys.bateria
+        volume = (Read-ApiVolume); mudo = (Read-ApiMute); microfoneMudo = $mic
+        energia = (Read-ApiPowerMode); avell = $avell
+        jogoOcupado = [bool](Test-Running $script:gameProc)
+    }
+}
+
 # Estado de que a ação precisa (só lê o que ela usa)
 function Get-ApiContext([string]$acao) {
     $ctx = @{
         uiReady = [bool]$script:uiReady; fullscreen = [bool]$script:fullscreen; gameOn = [bool]$script:gameOn
         appsOn = [bool](Test-ModuleOn 'apps'); gameBusy = $false; avell = $false; avellBusy = $false
-        mediaOff = $false; mediaId = $null; muted = $null; micMuted = $null
+        mediaOff = $false; mediaId = $null; muted = $null; micMuted = $null; state = $null
     }
     if ($acao -like 'game.*') { $ctx.gameBusy = [bool](Test-Running $script:gameProc) }
     elseif ($acao -like 'avell.*') { $ctx.avell = [bool]$HAS_AVELL -and [bool](Test-Capability 'avell'); $ctx.avellBusy = [bool](Test-Running $script:avellProc) }
     elseif ($acao -like 'media.*') { if (Test-ModuleOn 'midia') { $ctx.mediaId = Find-ApiMediaId } else { $ctx.mediaOff = $true } }
     elseif ($acao -eq 'sound.muteToggle') { $ctx.muted = Read-ApiMute }
     elseif ($acao -eq 'mic.muteToggle') { $ctx.micMuted = Read-ApiMicMute }
+    elseif ($acao -eq 'state.get') { $ctx.state = Read-ApiState }
     $ctx
 }
 
@@ -216,14 +271,15 @@ function Test-ApiEnabled {
     [bool]($s -and $s.api -and [bool]$s.api.ligada)
 }
 
-# Texto do pedido (+ idade em segundos e o limitador) -> @{ ok; erro; resultado; acao; valor; origem; run; answerFirst }
-# run = o que fazer depois de aprovado (scriptblock), $null quando a ação não faz nada
+# Texto do pedido (+ idade em segundos e o limitador) -> @{ ok; erro; resultado; acao; valor; origem; run; answerFirst; quiet }
+# run = o que fazer depois de aprovado (scriptblock), $null quando a ação não faz nada; quiet = consulta (state.get): não conta no limitador nem vai ao log
 function Resolve-ApiRequest([string]$text, [double]$ageS, $stamps, [double]$nowS) {
     $req = Test-ApiRequest $text
-    $out = @{ ok = $false; erro = $req.erro; resultado = $null; acao = $req.acao; valor = $req.valor; origem = $req.origem; run = $null; answerFirst = $false }
+    $quiet = [bool]($req.ok -and $API_ACTIONS[$req.acao].quiet)
+    $out = @{ ok = $false; erro = $req.erro; resultado = $null; acao = $req.acao; valor = $req.valor; origem = $req.origem; run = $null; answerFirst = $false; quiet = $quiet }
     if (-not (Test-ApiEnabled)) { $out.erro = 'desligada'; return $out }
     if ($ageS -gt $API_STALE_S) { $out.erro = 'velho'; return $out }
-    if (-not (Test-ApiRate $stamps $nowS)) { $out.erro = 'limite'; return $out }
+    if (-not $quiet -and -not (Test-ApiRate $stamps $nowS)) { $out.erro = 'limite'; return $out }
     if (-not $req.ok) { return $out }
     if ($script:gameOn -and -not $API_ACTIONS[$req.acao].game) { $out.erro = 'jogo'; return $out }
     $plan = ConvertTo-ApiMessage $req.acao $req.valor (Get-ApiContext $req.acao)
@@ -255,9 +311,10 @@ function Write-ApiAnswer([string]$id, $r) {
     } catch { Write-NotchLog "API (resposta): $($_.Exception.GetType().Name)" }
 }
 
-# Linha do log: só ação e valor da lista branca, origem validada
+# Linha do log: só ação e valor da lista branca, origem validada. Consulta (state.get) não escreve nada: é a tela do celular a cada poucos segundos
 function Write-ApiLog($r) {
-    $what = if ($r.acao) { if ($r.valor) { "$($r.acao)=$($r.valor)" } else { [string]$r.acao } } else { '?' }
+    if ($r.quiet) { return }
+    $what = if ($r.acao) { if ($null -ne $r.valor) { "$($r.acao)=$($r.valor)" } else { [string]$r.acao } } else { '?' }
     $end = if ($r.ok) { 'ok' } else { "recusado $($r.erro)" }
     Write-NotchLog "API: $what ($($r.origem)) $end"
 }

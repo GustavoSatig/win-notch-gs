@@ -8,6 +8,8 @@
 // Parte 3: painel com vários notes. A PWA aberta num note chama os outros por fetch cross-origin: CORS só para a mesma tailnet
 // (cors.js), com `Origin` fora da lista = 403 antes de qualquer outra checagem; OPTIONS responde sem dado; DELETE /api/device
 // deixa o aparelho se remover sozinho ("Remover do painel").
+// Parte 4: controlar o PC. POST /api/action vira um pedido da API local do notch (actions.js, lista branca, sem texto livre) e
+// GET /api/pc devolve o estado do PC (bateria, CPU, volume...) e a cota do Claude; a ponte só passa o pedido por arquivo, nunca mexe no sistema.
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
@@ -16,6 +18,7 @@ const { createAuth, sha256, writeJsonAtomic } = require('./auth');
 const { allowedOrigin, cspFor, preflightHeaders } = require('./cors');
 const { createLog } = require('./log');
 const { PORT, phonePaths } = require('./paths');
+const { createActions } = require('./actions');
 const { answerRequest, createClaudeNotifier } = require('./claude');
 const { createPusher, createPushStore, loadOrCreateVapid, parseSubscription } = require('./push');
 const { isAlive, isGameMode, readPhoneState } = require('./state');
@@ -108,10 +111,10 @@ async function readJson(req) {
 
 /**
  * Cria o servidor (sem abrir a porta). `info` é lido a cada pedido: { owner, dnsName }.
- * @param {{ paths: ReturnType<typeof phonePaths>, auth: ReturnType<typeof createAuth>, info: () => { owner: string | null, dnsName: string | null }, port?: number, log?: (msg: string) => void, now?: () => number, pcName?: string, push?: { key: string, store: ReturnType<typeof createPushStore> } }} opcoes
- * `port` é a porta que vale no Host (a real da ponte; os testes usam uma aleatória). `push` sem valor = rotas de push respondem 404.
+ * @param {{ paths: ReturnType<typeof phonePaths>, auth: ReturnType<typeof createAuth>, info: () => { owner: string | null, dnsName: string | null }, port?: number, log?: (msg: string) => void, now?: () => number, pcName?: string, push?: { key: string, store: ReturnType<typeof createPushStore> }, actions?: ReturnType<typeof createActions> }} opcoes
+ * `port` é a porta que vale no Host (a real da ponte; os testes usam uma aleatória). `push` sem valor = rotas de push respondem 404; `actions` sem valor = /api/action e /api/pc respondem 404.
  */
-function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName, push }) {
+function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName, push, actions }) {
   let hostLogged = false;
   const root = (() => {
     try {
@@ -225,6 +228,19 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
       if (push) push.store.remove(device.id);
       log('aparelho removido pelo próprio celular');
       return sendEmpty(res, 204);
+    }
+    if (actions && route === '/api/action') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
+      const parsed = await readJson(req);
+      if (!parsed.ok) return send(res, parsed.status, parsed.body, parsed.status === 413 ? { Connection: 'close' } : {});
+      const result = await actions.run(parsed.data);
+      // log só com o id da lista branca e o motivo: nunca valor nem corpo do celular
+      if (result.action) log(`ação do celular: ${result.action} ${result.status === 200 ? 'ok' : `recusada (${result.error})`}`);
+      return send(res, result.status, result.body);
+    }
+    if (actions && route === '/api/pc') {
+      if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
+      return send(res, 200, await actions.pcState());
     }
     if (route === '/api/claude/answer') {
       if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
@@ -345,9 +361,10 @@ function parentAlive(pid) {
 /**
  * Sobe a ponte inteira (servidor, vigia, leitura do Tailscale, estado). Devolve { server, stop } ou rejeita com .code 'EADDRINUSE'.
  * Só os testes trocam: `pushTransport` (o POST do push), `pushAfterMs` (20 s), `pushRetryDelaysMs`.
- * @param {{ paths: ReturnType<typeof phonePaths>, port?: number, parent?: number, now?: () => number, exec?: Function, exe?: string | null, onExit?: (code: number) => void, tickMs?: number, tailscaleEveryMs?: number, pushTransport?: import('./push').Transport, pushAfterMs?: number, pushRetryDelaysMs?: number[] }} opcoes
+ * @param {{ paths: ReturnType<typeof phonePaths>, port?: number, parent?: number, now?: () => number, exec?: Function, exe?: string | null, onExit?: (code: number) => void, tickMs?: number, tailscaleEveryMs?: number, pushTransport?: import('./push').Transport, pushAfterMs?: number, pushRetryDelaysMs?: number[], actionWaitMs?: number, stateCacheMs?: number }} opcoes
+ * `actionWaitMs` (espera da resposta do host, 5 s) e `stateCacheMs` (cache do estado do PC, 2 s) só os testes trocam.
  */
-async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs }) {
+async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs }) {
   fs.mkdirSync(paths.requests, { recursive: true });
   const log = createLog(paths.log);
   const auth = createAuth({ file: paths.devices, now });
@@ -370,7 +387,8 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   } catch {
     log('push desligado: não consegui criar a chave VAPID');
   }
-  const server = createServer({ paths, auth, info: () => tail, port, log, now, push });
+  const actions = createActions({ paths, now, log, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), waitMs: actionWaitMs, stateCacheMs });
+  const server = createServer({ paths, auth, info: () => tail, port, log, now, push, actions });
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);

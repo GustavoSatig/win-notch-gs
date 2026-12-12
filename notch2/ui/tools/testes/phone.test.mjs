@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 
 const phone = await import('../../src/lib/phone.ts')
 const logic = await import('../../src/phone/phone-logic.ts')
+const control = await import('../../src/phone/control-logic.ts')
 const { qrShape } = await import('../../src/lib/qr.ts')
 const { normalizeSettings, DEFAULT_SETTINGS } = await import('../../src/lib/settings.ts')
 const { navPages, SETTING_IDS } = await import('../../src/lib/settings-pages.ts')
@@ -552,4 +553,174 @@ test('Ajustes › Celular: PC sem Tailscale diz como aparece no painel e que nã
   assert.match(phone.NO_TAILSCALE_HINT, /fora da rede/)
   assert.match(phone.NO_TAILSCALE_HINT, /não instale o Tailscale/)
   assert.ok(!/funnel/i.test(phone.NO_TAILSCALE_HINT))
+})
+
+// ---------- Celular › Controlar o PC (parte 4) ----------
+
+const PC_OK = {
+  pc: { cpu: 12, ram: 48, battery: { pct: 81, plugged: true, charging: true }, volume: 35, muted: false, micMuted: false, powerMode: 'balanced', avell: { mode: 'Balance', busy: false }, gameBusy: false },
+  problem: null,
+  claude: { accounts: [{ plan: 'Max 20x', windows: [{ id: '5h', label: '5 h', used: 42.3, resetsAt: '2026-12-12T15:00:00.000Z' }, { id: 'semana', label: 'Semana', used: 18, resetsAt: null }] }] },
+}
+
+test('parsePc: estado bom, problema do PC, cota e o que não bate com o formato', () => {
+  const ok = control.parsePc(PC_OK)
+  assert.equal(ok.problem, null)
+  assert.deepEqual(ok.pc.battery, { pct: 81, plugged: true, charging: true })
+  assert.deepEqual([ok.pc.cpu, ok.pc.ram, ok.pc.volume, ok.pc.muted, ok.pc.micMuted, ok.pc.powerMode, ok.pc.avell.mode], [12, 48, 35, false, false, 'balanced', 'Balance'])
+  assert.deepEqual(ok.accounts[0].windows.map((w) => [w.id, w.used, w.resetsAt]), [['5h', 42.3, '2026-12-12T15:00:00.000Z'], ['semana', 18, null]])
+  // notch fechado: sem estado, com o problema, e a cota continua
+  const closed = control.parsePc({ pc: null, problem: 'fechado', claude: PC_OK.claude })
+  assert.deepEqual([closed.pc, closed.problem, closed.accounts.length], [null, 'fechado', 1])
+  for (const problem of ['desligada', 'sem-resposta', 'host']) assert.equal(control.parsePc({ pc: null, problem, claude: { accounts: [] } }).problem, problem)
+  // formato quebrado
+  for (const bad of [null, undefined, 5, 'x', [], {}, { pc: null, problem: null }, { pc: null, problem: 'texto-livre' }, { pc: 'x', problem: null }]) assert.equal(control.parsePc(bad), null, JSON.stringify(bad))
+  // campos fora da faixa viram null, nada de campo desconhecido
+  const odd = control.parsePc({ pc: { cpu: 101, ram: -1, battery: { pct: 200 }, volume: 35.4, muted: 'sim', micMuted: null, powerMode: 'turbo', avell: { mode: 'Hack', busy: 'sim' }, gameBusy: 1, segredo: 'X' }, problem: null, claude: { accounts: [{ plan: 'A'.repeat(40), windows: [{ id: 'estranha', used: 5 }, { id: '5h', used: 'muito' }, { id: '5h', used: 250, resetsAt: 'ontem' }] }, { plan: '', windows: [] }, 'lixo'] } })
+  assert.deepEqual(odd.pc, { cpu: null, ram: null, battery: null, volume: 35, muted: null, micMuted: null, powerMode: null, avell: { mode: null, busy: false }, gameBusy: false })
+  assert.equal(JSON.stringify(odd).includes('segredo'), false)
+  assert.deepEqual(odd.accounts, [{ plan: 'A'.repeat(24), windows: [{ id: '5h', label: '5h', used: 100, resetsAt: null }] }])
+  // sem Avell e sem bateria (desktop)
+  const desk = control.parsePc({ pc: { ...PC_OK.pc, battery: null, avell: null }, problem: null, claude: {} })
+  assert.deepEqual([desk.pc.battery, desk.pc.avell, desk.accounts], [null, null, []])
+})
+
+test('controlErrorKind: cada resposta de erro vira uma frase em palavras', () => {
+  const k = control.controlErrorKind
+  assert.equal(k(0, null), 'network')
+  assert.equal(k(401, { error: 'token' }), 'revoked')
+  assert.equal(k(403, { error: 'dono' }), 'owner')
+  assert.equal(k(409, 'fechado'), 'closed')
+  assert.equal(k(409, 'desligada'), 'off')
+  assert.equal(k(409, 'jogo'), 'game')
+  assert.equal(k(409, 'modulo'), 'module')
+  assert.equal(k(409, 'falhou'), 'failed')
+  assert.equal(k(409, 'qualquer-outra'), 'failed')
+  assert.equal(k(429, 'limite'), 'limit')
+  assert.equal(k(504, 'velho'), 'timeout')
+  assert.equal(k(504, 'sem-resposta'), 'timeout')
+  assert.equal(k(400, 'confirmacao'), 'invalid')
+  assert.equal(k(413, 'grande'), 'invalid')
+  assert.equal(k(502, 'host'), 'server')
+  assert.equal(k(500, 'interno'), 'server')
+  for (const kind of ['revoked', 'network', 'owner', 'closed', 'off', 'game', 'module', 'failed', 'limit', 'timeout', 'invalid', 'server']) {
+    assert.ok(control.CONTROL_ERROR_TEXT[kind].length > 10, kind)
+    assert.ok(!/^(error|erro|undefined)/i.test(control.CONTROL_ERROR_TEXT[kind]), kind)
+  }
+  for (const p of ['fechado', 'desligada', 'sem-resposta', 'host']) assert.ok(control.PROBLEM_TEXT[p].length > 10, p)
+  assert.match(control.CONTROL_ERROR_TEXT.off, /Ajustes › Sobre/)
+  assert.match(control.CONTROL_ERROR_TEXT.game, /Modo Jogo/)
+})
+
+test('clampVolume, batteryText, resetsInText e usageTone', () => {
+  assert.deepEqual([-5, 0, 33.4, 33.6, 100, 140, NaN, Infinity].map(control.clampVolume), [0, 0, 33, 34, 100, 100, 0, 0])
+  assert.equal(control.batteryText({ pct: 81, plugged: true, charging: true }), '81% · na tomada, carregando')
+  assert.equal(control.batteryText({ pct: 100, plugged: true, charging: false }), '100% · na tomada')
+  assert.equal(control.batteryText({ pct: 20, plugged: false, charging: false }), '20% · na bateria')
+  const now = Date.parse('2026-12-12T12:00:00Z')
+  const at = (ms) => new Date(now + ms).toISOString()
+  assert.equal(control.resetsInText(at(30e3), now), '1 min')
+  assert.equal(control.resetsInText(at(12 * 60e3), now), '12 min')
+  assert.equal(control.resetsInText(at(130 * 60e3), now), '2 h 10 min')
+  assert.equal(control.resetsInText(at(5 * 3600e3 + 5 * 60e3), now), '5 h 05 min')
+  assert.equal(control.resetsInText(at(28 * 3600e3), now), '1 d 4 h')
+  assert.equal(control.resetsInText(at(-1000), now), '')
+  assert.equal(control.resetsInText(null, now), '')
+  assert.equal(control.resetsInText('lixo', now), '')
+  assert.deepEqual([0, 69.9, 70, 89.9, 90, 100].map(control.usageTone), ['ok', 'ok', 'warn', 'warn', 'high', 'high'])
+})
+
+test('ações da PWA existem na lista da ponte e no api.ps1 (nada fora da lista branca)', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { fileURLToPath } = await import('node:url')
+  const here = (p) => fileURLToPath(new URL(p, import.meta.url))
+  const bridge = readFileSync(here('../../../phone/actions.js'), 'utf8')
+  const host = readFileSync(here('../../../host/api.ps1'), 'utf8')
+  const ui = readFileSync(here('../../src/phone/control-logic.ts'), 'utf8')
+  const typeBlock = ui.slice(ui.indexOf('export type ControlAction'), ui.indexOf('export interface ActionBody'))
+  const actions = [...typeBlock.matchAll(/'([\w.]+)'/g)].map((m) => m[1])
+  assert.ok(actions.length >= 15, String(actions.length))
+  for (const id of actions) {
+    assert.ok(bridge.includes(`['${id}',`), `${id} falta na lista da ponte`)
+    assert.ok(host.includes(`'${id}'`), `${id} falta no api.ps1`)
+    assert.ok(!id.startsWith('notch.'), id)
+  }
+  // o painel de energia, do Avell, de Modo Jogo, mídia e som: tudo que a tela oferece está no tipo
+  const screen = readFileSync(here('../../src/phone/control.tsx'), 'utf8')
+  for (const id of ['media.previous', 'media.playPause', 'media.next', 'sound.muteToggle', 'sound.volume', 'mic.muteToggle', 'game.on', 'game.off', 'windows.lock']) assert.ok(screen.includes(id), id)
+  assert.ok(screen.includes('confirm: true'), 'ligar o Modo Jogo manda a confirmação')
+  assert.ok(!/game\.toggle/.test(screen), 'a tela nunca usa o toggle (liga sem perguntar)')
+})
+
+test('controlar o PC: cliente HTTP manda só o corpo da lista e o token só ao endereço do note (fetch falso)', async () => {
+  const calls = []
+  const realFetch = globalThis.fetch
+  const realWindow = globalThis.window
+  globalThis.window = { setTimeout: globalThis.setTimeout.bind(globalThis), clearTimeout: globalThis.clearTimeout.bind(globalThis) }
+  /** @type {{ status: number, body: unknown }} */
+  let reply = { status: 200, body: { ok: true } }
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init })
+    return { status: reply.status, json: async () => reply.body }
+  }
+  const note = { host: 'thinkpad.tail1234.ts.net', token: 'T'.repeat(43) }
+  try {
+    // estado do PC
+    reply = { status: 200, body: PC_OK }
+    const pc = await api.fetchPc(note)
+    assert.equal(pc.ok, true)
+    assert.equal(pc.data.pc.cpu, 12)
+    assert.equal(calls[0].url, 'https://thinkpad.tail1234.ts.net/api/pc')
+    assert.equal(calls[0].init.headers.Authorization, `Bearer ${note.token}`)
+    reply = { status: 200, body: { lixo: true } }
+    assert.deepEqual(await api.fetchPc(note), { ok: false, error: 'server' })
+    reply = { status: 401, body: { error: 'token' } }
+    assert.deepEqual(await api.fetchPc(note), { ok: false, error: 'revoked' })
+    reply = { status: 403, body: { error: 'dono' } }
+    assert.deepEqual(await api.fetchPc(note), { ok: false, error: 'owner' })
+
+    // ação: POST com o corpo exato; confirmação só no Modo Jogo
+    calls.length = 0
+    reply = { status: 200, body: { ok: true } }
+    assert.deepEqual(await api.sendAction(note, { action: 'sound.volume', value: 40 }), { ok: true })
+    assert.deepEqual(await api.sendAction(note, { action: 'game.on', confirm: true }), { ok: true })
+    assert.equal(calls[0].url, 'https://thinkpad.tail1234.ts.net/api/action')
+    assert.equal(calls[0].init.method, 'POST')
+    assert.equal(calls[0].init.headers['Content-Type'], 'application/json')
+    assert.equal(calls[0].init.headers.Authorization, `Bearer ${note.token}`)
+    assert.deepEqual(JSON.parse(calls[0].init.body), { action: 'sound.volume', value: 40 })
+    assert.deepEqual(JSON.parse(calls[1].init.body), { action: 'game.on', confirm: true })
+    for (const c of calls) {
+      assert.equal(c.init.credentials, 'omit')
+      assert.equal(c.init.redirect, 'error')
+      assert.equal(c.init.referrerPolicy, 'no-referrer')
+    }
+
+    // erros em palavras
+    const err = async (status, body) => {
+      reply = { status, body }
+      const r = await api.sendAction(note, { action: 'media.next' })
+      assert.equal(r.ok, false)
+      return r.error
+    }
+    assert.equal(await err(409, { error: 'fechado' }), 'closed')
+    assert.equal(await err(409, { error: 'desligada' }), 'off')
+    assert.equal(await err(409, { error: 'jogo' }), 'game')
+    assert.equal(await err(429, { error: 'limite' }), 'limit')
+    assert.equal(await err(504, { error: 'sem-resposta' }), 'timeout')
+    assert.equal(await err(401, { error: 'token' }), 'revoked')
+    assert.equal(await err(502, { error: 'host' }), 'server')
+    // nada do corpo do erro vai parar na tela: o resultado só tem o tipo
+    reply = { status: 409, body: { error: 'jogo', texto: 'SEGREDO' } }
+    assert.deepEqual(await api.sendAction(note, { action: 'media.next' }), { ok: false, error: 'game' })
+
+    // endereço que não é de note: nenhuma chamada, nenhum token enviado
+    const before = calls.length
+    assert.deepEqual(await api.sendAction({ host: 'evil.com', token: note.token }, { action: 'media.next' }), { ok: false, error: 'network' })
+    assert.deepEqual(await api.fetchPc({ host: 'evil.com', token: note.token }), { ok: false, error: 'network' })
+    assert.equal(calls.length, before)
+  } finally {
+    globalThis.fetch = realFetch
+    globalThis.window = realWindow
+  }
 })

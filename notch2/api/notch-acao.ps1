@@ -2,8 +2,8 @@
 # Uso:    powershell -NoProfile -ExecutionPolicy Bypass -File notch-acao.ps1 -Acao <id> [-Valor <valor>] [-Origem <quem>] [-Esperar 3]
 #         (ou notch-acao.cmd -Acao <id>, que limpa o PSModulePath do PowerShell 7)
 # Ações:  ping | notch.open (-Valor apps, notices, device ou tray) | notch.reopen | game.on | game.off | game.toggle | media.playPause | media.next |
-#         media.previous | sound.muteToggle | mic.muteToggle | power.efficiency | power.balanced | power.performance | avell.office | avell.balance |
-#         avell.turbo | windows.lock. A lista e as regras estão em CONTRATOS.md §3.1; a API precisa estar ligada em Ajustes › Sobre
+#         media.previous | sound.muteToggle | sound.volume (-Valor 0 a 100) | mic.muteToggle | power.efficiency | power.balanced | power.performance |
+#         avell.office | avell.balance | avell.turbo | windows.lock. A lista e as regras estão em CONTRATOS.md §3.1; a API precisa estar ligada em Ajustes › Sobre
 # Origem: quem está pedindo (só vai para o log do notch; letras minúsculas, números e "-", até 24); padrão "script"
 # Esperar: segundos até desistir de esperar a resposta (padrão 3)
 # Saída:  0 = feito (o ping escreve "ok <versão>") · 1 = o notch recusou (escreve o motivo: desligada, acao, valor, limite, velho, jogo, modulo, falhou)
@@ -39,7 +39,9 @@ function Test-NotchAlive {
 if (-not (Test-NotchAlive) -or -not [IO.Directory]::Exists($requests)) { Write-Output 'o notch não respondeu'; exit 2 }
 
 $id = [guid]::NewGuid().ToString('N')
-$request = [ordered]@{ formato = 1; acao = $Acao; valor = $(if ($Valor) { $Valor } else { $null }); origem = $Origem } | ConvertTo-Json -Compress
+# O valor é texto (apps, tray...) ou, no volume, um número inteiro de até 3 dígitos (o host confere a faixa)
+$value = if ($Valor -cmatch '^[0-9]{1,3}$') { [int]$Valor } elseif ($Valor) { $Valor } else { $null }
+$request = [ordered]@{ formato = 1; acao = $Acao; valor = $value; origem = $Origem } | ConvertTo-Json -Compress
 $tmp = Join-Path $requests "$id.tmp"
 $final = Join-Path $requests "$id.json"
 $answer = Join-Path $answers "$id.json"

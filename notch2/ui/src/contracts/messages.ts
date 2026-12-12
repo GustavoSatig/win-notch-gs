@@ -132,6 +132,24 @@ export type HostMessage =
   | { type: 'remotePower'; action: RemotePowerAction | null; until?: number; origin?: 'celular' }
   /** O celular está vendo a tela do PC (on) ou parou. until = fim da sessão (ms desde 1970), screen = tela vista (0 = principal), control = o celular também controla (mouse e teclado; ausente = só vendo). Mandada no ready e a cada mudança (só se mudou); nunca leva imagem */
   | { type: 'screenShare'; on: boolean; until?: number; screen?: number; control?: boolean }
+  /** Área de transferência com o celular (só texto, sempre por botão): `out` = o texto que o PC mandou ao celular (reading = lendo a área; waiting = esperando o celular pegar; taken = o celular copiou, by = nome do aparelho; expired = venceu em 2 min; refused = o host não mandou, reason diz por quê); `inbox` = o que o celular mandou ao PC (até 10, só na memória: id, quando e quantos caracteres, nunca o texto). Mandada no ready, ao ligar e desligar e a cada mudança (só se mudou). Nunca leva o texto */
+  | { type: 'phoneTransfer'; out: PhoneTransferOut | null; inbox: PhoneTransferInboxItem[] }
+
+/** Motivos de o host não mandar o texto copiado (phoneClipSend): vazio, grande (mais de 20 000 caracteres), sensivel (o app marcou como senha), sem-aparelho, desligada (celular desligado ou ponte parada) */
+export type PhoneTransferRefusal = 'vazio' | 'grande' | 'sensivel' | 'sem-aparelho' | 'desligada'
+export interface PhoneTransferOut {
+  kind: 'clip'
+  state: 'reading' | 'waiting' | 'taken' | 'expired' | 'refused'
+  reason?: PhoneTransferRefusal
+  by?: string
+}
+export interface PhoneTransferInboxItem {
+  id: string
+  kind: 'clip'
+  /** quando chegou (ISO 8601, UTC) */
+  at: string
+  length: number
+}
 
 export type UiMessage =
   | { type: 'ready' }
@@ -307,4 +325,6 @@ export type UiMessage =
   | { type: 'remotePowerCancel' }
   /** [Parar] do aviso "Tela vista" ou "Tela controlada": encerra a sessão do celular na hora (o host apaga o tela.ativa e manda screenShare on:false) */
   | { type: 'screenShareStop' }
+  /** [Mandar o texto copiado] (Note › Celular): o host lê o texto da área de transferência do PC e deixa para o celular pegar (2 min, uso único); responde com phoneTransfer. Sem conteúdo na mensagem */
+  | { type: 'phoneClipSend' }
   | { type: 'quit' }

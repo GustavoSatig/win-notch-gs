@@ -1,5 +1,6 @@
 import { controlErrorKind, parsePc, type ActionBody, type ControlError, type PcData } from './control-logic'
 import { parseApps, parseRunning, type AppsData, type RunningData } from './apps-logic'
+import { clipErrorKind, parseClipInfo, type ClipErrorKind, type ClipInfo } from './clipboard-logic'
 import { answerErrorKind, errorKind, noteUrl, parseState, type AnswerBody, type ApiErrorKind, type PhoneStateData } from './phone-logic'
 
 // Cliente da ponte de um note. Toda chamada HTTP da PWA passa por aqui: o endereço vem do note (noteUrl só aceita /api/... de um host
@@ -102,6 +103,29 @@ export async function fetchRunning(note: NoteTarget): Promise<ApiResult<RunningD
     return data ? { ok: true, data } : { ok: false, error: 'server' }
   }
   return { ok: false, error: errorKind(status, 'state') }
+}
+
+/** O texto que o PC deixou para este celular (GET /api/clipboard): 200 com { id, length, createdAt } ou 204 (nada esperando). Nunca traz o texto */
+export async function fetchClip(note: NoteTarget): Promise<{ ok: true; data: ClipInfo | null } | { ok: false; error: ClipErrorKind }> {
+  const { status, json } = await call(note.host, '/api/clipboard', { headers: auth(note) })
+  if (status === 204) return { ok: true, data: null }
+  if (status === 200) return { ok: true, data: parseClipInfo(json) }
+  return { ok: false, error: clipErrorKind(status, (json as { error?: unknown } | null)?.error) }
+}
+
+/** Pega o texto (uso único): a ponte entrega uma vez e esquece. 410 = já foi copiado, venceu ou sumiu. O texto fica só na memória de quem chamou */
+export async function takeClip(note: NoteTarget, id: string): Promise<{ ok: true; text: string } | { ok: false; error: ClipErrorKind }> {
+  const { status, json } = await call(note.host, '/api/clipboard/take', { method: 'POST', headers: jsonAuth(note), body: JSON.stringify({ id }) }, 6000)
+  const text = (json as { text?: unknown } | null)?.text
+  if (status === 200 && typeof text === 'string') return { ok: true, text }
+  return { ok: false, error: status === 200 ? 'server' : clipErrorKind(status, (json as { error?: unknown } | null)?.error) }
+}
+
+/** Manda o texto do celular para a área de transferência do PC (POST /api/clipboard); o PC responde em até 3 s */
+export async function sendClip(note: NoteTarget, text: string): Promise<{ ok: true } | { ok: false; error: ClipErrorKind }> {
+  const { status, json } = await call(note.host, '/api/clipboard', { method: 'POST', headers: jsonAuth(note), body: JSON.stringify({ text }) }, 8000)
+  if (status === 200) return { ok: true }
+  return { ok: false, error: clipErrorKind(status, (json as { error?: unknown } | null)?.error) }
 }
 
 /** Chave pública VAPID da ponte (para o navegador se inscrever no push) */

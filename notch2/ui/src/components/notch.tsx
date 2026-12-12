@@ -17,6 +17,7 @@ import { QueueSentPeek } from './queue-sent-peek'
 import { QueueAskPeek } from './queue-ask'
 import { PanelView } from './panel-view'
 import { KeyOsd } from './key-osd'
+import { PhoneClipCard } from './phone-clip-card'
 import { BatteryPeek, DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, QuestionPeek } from './peeks'
 import { QuickMenuCard } from './quick-menu-card'
 import { MeetingPeek } from './meeting-peek'
@@ -33,6 +34,7 @@ import { useMedia } from '../hooks/use-media'
 import { useDevice } from '../hooks/use-device'
 import { useGameMode } from '../hooks/use-game'
 import { useKeyOsd } from '../hooks/use-key-osd'
+import { usePhoneClipCard } from '../hooks/use-phone-transfer'
 import { useFps, useGameSummary, useMiniSystem, useNotchSettings, usePlacement } from '../hooks/use-notch-settings'
 import { useFocusTimer } from '../hooks/use-focus'
 import { useQueue } from '../hooks/use-queue'
@@ -261,6 +263,7 @@ export function Notch() {
   const fps = useFps()
   const { summary, clear: clearSummary } = useGameSummary()
   const keyOsd = useKeyOsd(!game) // teclas de volume e mudo: barra do notch por ~1,5 s (o host só manda com a capacidade keyOsd)
+  const phoneClip = usePhoneClipCard(!game) // o celular mandou um texto para o PC: cartão de 3 s com a contagem de caracteres (nunca o conteúdo)
   const remotePower = useRemotePower() // contagem de energia pedida pelo celular: cartão com Cancelar (o host executa no fim)
   const lastAsk = useRef<string | undefined>(undefined)
   const { items: queue, targets: queueTargetList, sent: queueSent, dismissSent, actions: queueActions } = useQueue()
@@ -299,6 +302,7 @@ export function Notch() {
     sent: Boolean(queueSent),
     focusDone: Boolean(focusDone),
     keyOsd: Boolean(keyOsd),
+    phoneClip: Boolean(phoneClip),
     battery: Boolean(batteryAlert),
     usage: Boolean(usageAlert),
     summary: Boolean(summary),
@@ -749,6 +753,7 @@ export function Notch() {
         />
       )}
       {card === 'volume' && keyOsd && <KeyOsd info={keyOsd} />}
+      {card === 'phoneClip' && phoneClip && <PhoneClipCard item={phoneClip} />}
       {card === 'meeting' && meetingAlert && <MeetingPeek alert={meetingAlert} onJoin={agendaActions.joinCall} onClose={dismissMeeting} />}
       {card === 'battery' && batteryAlert && <BatteryPeek device={batteryAlert} onClose={dismissBattery} />}
       {card === 'usage' && usageAlert && <UsagePeek alert={usageAlert} onClose={dismissUsage} />}

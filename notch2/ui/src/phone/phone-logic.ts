@@ -403,13 +403,15 @@ export function parsePairLink(text: string, panelHost: string, knownHosts: reado
 }
 
 /**
- * Para onde o endereço da página manda: `#nota=<id>` · `#nota=<id>&pedido` · `#nota=<id>&pedido=<pid>` · `#pedido` · `#pedido=<pid>`.
+ * Para onde o endereço da página manda: `#nota=<id>` · `#nota=<id>&pedido` · `#nota=<id>&pedido=<pid>` · `#pedido` · `#pedido=<pid>` · `#area` · `#nota=<id>&area`.
+ * `#area` (toque no aviso "Texto do PC") só abre o note: a faixa do texto aparece sozinha em qualquer aba (request fica null).
  * `note: null` = o note do painel (o do endereço aberto). Outra coisa = null
  */
 export function parseNoteHash(hash: string): { note: string | null; request: string | null } | null {
   const own = parseRequestHash(hash)
   if (own) return { note: null, request: own.id }
-  const match = /^#nota=([a-z0-9]{6,16})(?:&pedido(?:=([\w-]{1,64}))?)?$/.exec(hash)
+  if (hash === '#area') return { note: null, request: null }
+  const match = /^#nota=([a-z0-9]{6,16})(?:&pedido(?:=([\w-]{1,64}))?|&area)?$/.exec(hash)
   if (!match) return null
   return { note: match[1], request: hash.includes('&pedido') ? (match[2] ?? '') : null }
 }

@@ -3,12 +3,13 @@ import { AVELL_LABEL, batteryText, CONTROL_ERROR_TEXT, clampVolume, POWER_LABEL,
 import { fetchPc, sendAction, type NoteTarget } from './phone-api'
 import { BTN, BTN_ON, Section } from './control-parts'
 import { PcApps } from './apps'
+import { ClipSend } from './clipboard'
 import { PcPower } from './power'
 import { PcScreen } from './screen'
 import type { NoteTab } from './phone-logic'
 
 // "Controlar o PC" no detalhe de um note, dividido em abas: linha compacta no topo (CPU · RAM · bateria) e, por aba,
-//   Agora: mídia e cota do Claude · Controle: som, Modo Jogo, energia ou perfil da Avell, Tailscale · Apps · Tela · Energia (bloquear, suspender, reiniciar, desligar, sair).
+//   Agora: mídia e cota do Claude · Controle: som, Modo Jogo, energia ou perfil da Avell, área de transferência (mandar o texto do celular ao PC), Tailscale · Apps · Tela · Energia (bloquear, suspender, reiniciar, desligar, sair).
 // A aba Ajustes é do NoteDetail. O celular só escolhe um comando da lista da ponte; quem faz é o notch do PC (API local).
 // Um componente só: o estado e a consulta de 3 s ficam vivos ao trocar de aba (o volume em ajuste não se perde).
 
@@ -270,6 +271,10 @@ export function PcControl({ note, pcName, gameMode, notchAlive, tab, mirrored, o
             )}
             {gameMode && <p className="text-xs text-white/45">No Modo Jogo a energia fica como está.</p>}
             {avell?.busy && <p className="text-xs text-white/45">Trocando o perfil…</p>}
+          </Section>
+
+          <Section title="Área de transferência">
+            <ClipSend note={note} disabled={problem !== null} onRevoked={onRevoked} />
           </Section>
 
           <Section title="Tailscale">

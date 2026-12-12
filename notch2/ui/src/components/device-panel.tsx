@@ -23,6 +23,7 @@ import {
   Settings,
   Settings2,
   SlidersHorizontal,
+  Smartphone,
   Sun,
   Volume1,
   Volume2,
@@ -71,14 +72,18 @@ interface DevicePanelProps {
   printerDot?: { color: string; label: string } | null
   /** falta configurar a impressora: ícone apagado */
   printerIdle?: boolean
+  /** tela Celular (mandar o texto copiado): só com o celular ligado e ao menos um aparelho pareado */
+  onOpenPhone?: () => void
+  /** ponto do botão do celular (esperando o celular pegar o texto); null = sem ponto */
+  phoneDot?: { color: string; label: string } | null
   accessories: Accessory[]
 }
 
-export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, accessories }: DevicePanelProps) {
+export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, accessories }: DevicePanelProps) {
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] gap-3">
       <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} onOpenNetwork={onOpenNetwork} onOpenBluetooth={onOpenBluetooth} />
-      <SystemCard system={system} hasAvell={Boolean(controls?.avell)} keyboard={controls?.keyboard ?? null} accessories={accessories} onLaunch={actions.launch} onKeyboard={actions.keyboardLayout} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} onOpenPrinter={onOpenPrinter} printerDot={printerDot} printerIdle={printerIdle} />
+      <SystemCard system={system} hasAvell={Boolean(controls?.avell)} keyboard={controls?.keyboard ?? null} accessories={accessories} onLaunch={actions.launch} onKeyboard={actions.keyboardLayout} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} onOpenPrinter={onOpenPrinter} printerDot={printerDot} printerIdle={printerIdle} onOpenPhone={onOpenPhone} phoneDot={phoneDot} />
     </div>
   )
 }
@@ -333,9 +338,11 @@ interface SystemCardProps {
   onOpenPrinter?: () => void
   printerDot?: { color: string; label: string } | null
   printerIdle?: boolean
+  onOpenPhone?: () => void
+  phoneDot?: { color: string; label: string } | null
 }
 
-function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeyboard, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle }: SystemCardProps) {
+function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeyboard, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot }: SystemCardProps) {
   const s = system
   const gpu = s?.gpu
   const canGpu = useCan('gpu')
@@ -422,6 +429,19 @@ function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeybo
           >
             <Printer size={15} className={printerIdle ? 'opacity-45' : undefined} />
             {printerDot && <span className="absolute top-1.5 right-2 size-[7px] rounded-full" aria-label={printerDot.label} style={{ background: printerDot.color }} />}
+          </button>
+        )}
+        {/* Celular: mandar o texto copiado no PC (só com o celular ligado e um aparelho pareado); o ponto mostra que espera o celular pegar */}
+        {onOpenPhone && (
+          <button
+            type="button"
+            title={phoneDot ? `Celular: ${phoneDot.label}` : 'Celular: mandar o texto copiado'}
+            onClick={onOpenPhone}
+            data-phone-open
+            className={`relative grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white ${FOCUS}`}
+          >
+            <Smartphone size={15} />
+            {phoneDot && <span className="absolute top-1.5 right-2 size-[7px] rounded-full" aria-label={phoneDot.label} style={{ background: phoneDot.color }} />}
           </button>
         )}
       </div>

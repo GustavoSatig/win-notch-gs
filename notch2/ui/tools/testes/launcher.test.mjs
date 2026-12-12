@@ -1,4 +1,4 @@
-// Launcher da aba Apps: a conta (= 2,5*4), os prefixos (= e >) e a lista de comandos do notch (> jogo)
+// Launcher da aba Apps: a conta (= 2,5*4), os prefixos (=, > e /) e a lista de comandos do notch (> jogo). A busca de arquivos ("/") tem o teste próprio em busca-arquivos.test.mjs
 // Rodar (em notch2/ui): node --test tools/testes/*.test.mjs
 import './ts.mjs'
 import { test } from 'node:test'
@@ -145,12 +145,13 @@ test('conta: conta enorme é recusada sem estourar a pilha', () => {
 
 // ---------- prefixos ----------
 
-test('prefixos: sem prefixo = apps, "=" = conta, ">" = comandos', () => {
+test('prefixos: sem prefixo = apps, "=" = conta, ">" = comandos, "/" = arquivos', () => {
   assert.deepEqual(parseLauncherQuery('code'), { kind: 'apps', text: 'code' })
   assert.deepEqual(parseLauncherQuery('= 2,5*4'), { kind: 'calc', text: ' 2,5*4' })
   assert.deepEqual(parseLauncherQuery('=2+2'), { kind: 'calc', text: '2+2' })
   assert.deepEqual(parseLauncherQuery('>jogo'), { kind: 'commands', text: 'jogo' })
   assert.deepEqual(parseLauncherQuery('> jogo'), { kind: 'commands', text: ' jogo' })
+  assert.deepEqual(parseLauncherQuery('/relat'), { kind: 'files', text: 'relat' })
 })
 
 test('prefixos: espaços antes do prefixo não atrapalham; ">" e "=" sozinhos', () => {
@@ -170,7 +171,7 @@ const LINUX = {
   platform: 'linux',
   shell: 'electron',
   hostVersion: 't',
-  caps: { avell: false, fps: false, claudeDesktop: false, taskbar: false, appBar: true, dockTop: false, dockThumbs: false, dockBadges: false, startup: false, background: false, winKey: false, tray: false, docker: false, work: false, printer: false, wifiJoin: true, perMonitorDpi: false, bluetooth: true, dock: true, gameMode: true, gpu: false, aiChat: true },
+  caps: { avell: false, fps: false, claudeDesktop: false, taskbar: false, appBar: true, dockTop: false, dockThumbs: false, dockBadges: false, startup: false, background: false, winKey: false, tray: false, docker: false, work: false, printer: false, wifiJoin: true, perMonitorDpi: false, fileSearch: false, bluetooth: true, dock: true, gameMode: true, gpu: false, aiChat: true },
 }
 const ALL_MODULES = { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true, printer: true }
 const ctx = (over = {}) => ({ caps: WIN, modules: ALL_MODULES, game: false, layout: 'notch', powerAvailable: true, muted: false, ...over })

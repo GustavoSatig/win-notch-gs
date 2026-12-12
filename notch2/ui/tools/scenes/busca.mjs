@@ -12,7 +12,7 @@ export default function scenes(ctx) {
   const QUIET = ['deviceWatch', 'keyboard', 'panel', 'shellAck', 'bounds', 'appsWatch', 'dockWatch', 'appIcons', 'icons']
   const caps = (map, platform = 'windows') => ({ type: 'capabilities', platform, shell: platform === 'linux' ? 'electron' : 'wpf-webview2', hostVersion: 'preview', caps: map })
   // O que o host Linux manda em `capabilities` (igual a notch2/linux/capabilities.js)
-  const LINUX_CAPS = { avell: false, fps: false, claudeDesktop: false, taskbar: false, appBar: true, dockTop: false, dockThumbs: false, dockBadges: false, startup: false, background: false, winKey: false, tray: false, docker: false, work: false, printer: false, wifiJoin: true, perMonitorDpi: false, bluetooth: true, dock: true, gameMode: true, gpu: false, aiChat: true }
+  const LINUX_CAPS = { avell: false, fps: false, claudeDesktop: false, taskbar: false, appBar: true, dockTop: false, dockThumbs: false, dockBadges: false, startup: false, background: false, winKey: false, tray: false, docker: false, work: false, printer: false, wifiJoin: true, perMonitorDpi: false, bluetooth: true, dock: true, gameMode: true, gpu: false, aiChat: true, fileSearch: false }
 
   const A = (id, name, icon) => ({ id, name, icon: 'app:' + id, _png: icon })
   const APPS = [A('calc', 'Calculator', 'calc'), A('claude', 'Claude', 'claude'), A('studio', 'Android Studio', 'studio'), A('vscode', 'Visual Studio Code', 'vscode'), A('explorer', 'File Explorer', 'explorer'), A('beam', 'BeamNG.drive', 'beamng'), A('cfg', 'Configurações', null), A('spot', 'Spotify', 'spot'), A('steam', 'Steam', null), A('vlc', 'VLC media player', null), A('mon', 'Monitor de Recursos', null), A('mov', 'Movies & TV', null)]
@@ -66,9 +66,10 @@ export default function scenes(ctx) {
     evaluate(`(() => {
       const box = document.querySelector('section.card .notch-scroll'); if (!box) return null;
       const sections = [...box.querySelectorAll('p')].filter((p) => /^(Apps|Conta|Comandos do notch)$/.test(p.textContent.trim())).map((p) => p.textContent.trim());
-      const rows = [...box.querySelectorAll('div.rounded-xl')].map((d) => ({ text: d.innerText.replace(/\\s+/g, ' ').trim(), active: d.className.includes('bg-white/[0.09]') }));
+      const rows = [...box.querySelectorAll('div.rounded-xl:not([data-files-suggest])')].map((d) => ({ text: d.innerText.replace(/\\s+/g, ' ').trim(), active: d.className.includes('bg-white/[0.09]') }));
       const empty = [...box.querySelectorAll('p')].map((p) => p.textContent.trim()).filter((t) => /^Nenhum/.test(t));
-      return { sections, rows, empty };
+      const suggest = box.querySelector('[data-files-suggest]');
+      return { sections, rows, empty, suggest: suggest ? suggest.innerText.replace(/\\s+/g, ' ').trim() : null };
     })()`)
   const show = async (label) => {
     const s = await snap()
@@ -100,12 +101,13 @@ export default function scenes(ctx) {
       await openApps({ keyboard: true })
       const placeholder = await evaluate(`document.querySelector(${JSON.stringify(SEARCH)})?.placeholder`)
       const hint = await evaluate(`[...document.querySelectorAll('p')].map((p) => p.textContent).find((t) => t.startsWith('Enter abre'))`)
-      console.log('  placeholder:', JSON.stringify(placeholder), ok(placeholder === 'Buscar app, = conta, > comando'))
-      console.log('  dica de teclas:', JSON.stringify(hint), ok(/= conta · > comandos/.test(hint ?? '')))
+      console.log('  placeholder:', JSON.stringify(placeholder), ok(placeholder === 'Buscar app, = conta, > comando, / arquivo'))
+      console.log('  dica de teclas:', JSON.stringify(hint), ok(/= conta · > comandos · \/ arquivos/.test(hint ?? '')))
       console.log('  busca focada pelo teclado?', await evaluate(`document.activeElement === document.querySelector(${JSON.stringify(SEARCH)})`))
       await type('vs')
       const s = await show('"vs"')
       console.log('  só apps, sem título de parte:', ok(s.rows.length === 1 && s.sections.length === 0 && /Visual Studio Code/.test(s.rows[0].text)))
+      console.log('  última linha oferece procurar nos arquivos:', JSON.stringify(s.suggest), ok(s.suggest === 'Procurar “vs” nos arquivos /'))
       await shot('busca-1-apps', 330)
       await type('zzz')
       const none = await show('"zzz"')
@@ -135,7 +137,7 @@ export default function scenes(ctx) {
       const last = await snap()
       // a linha escolhida pelas setas fica à vista dentro da lista (a lista rola sozinha)
       const visible = await evaluate(`(() => { const box = document.querySelector('section.card .notch-scroll'); const row = [...box.querySelectorAll('div.rounded-xl')].find((d) => d.className.includes('bg-white/[0.09]')); const b = box.getBoundingClientRect(), r = row.getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1 })()`)
-      console.log('  ↓ até o fim: a última linha está escolhida:', ok(last.rows[total - 1].active), '| e à vista na lista:', ok(visible), '| ↓ mais uma volta ao topo:', ok((await (async () => { await DOWN(); return (await snap()).rows[0].active })())))
+      console.log('  ↓ até o fim: a última linha está escolhida:', ok(last.rows[total - 1].active), '| e à vista na lista:', ok(visible), '| ↓ depois dos comandos vem a linha "Procurar nos arquivos":', ok((await (async () => { await DOWN(); return (await evaluate(`document.querySelector('[data-files-suggest]')?.className.includes('bg-white/[0.09]')`)) === true })())), '| ↓ mais uma volta ao topo:', ok((await (async () => { await DOWN(); return (await snap()).rows[0].active })())))
       await evaluate(`window.__sent.length = 0`)
       await DOWN() // 2ª linha
       await show('2ª linha escolhida')

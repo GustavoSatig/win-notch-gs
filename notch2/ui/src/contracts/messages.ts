@@ -15,6 +15,7 @@ import type { Accessory } from '../lib/accessories'
 import type { TaskbarKey } from '../lib/taskbar'
 import type { RunningApp, StartupItem } from '../lib/background'
 import type { BluetoothState } from '../lib/bluetooth'
+import type { BluetoothFound, BluetoothPairState } from '../lib/bluetooth-pair'
 import type { ContainerAction, DockerState } from '../lib/docker'
 import type { ScreensState } from '../lib/screens'
 import type { StatusLineState } from '../lib/usage'
@@ -25,11 +26,13 @@ import type { Capabilities } from '../lib/capabilities'
 import type { AboutInfo, MaintenanceAction } from '../lib/about'
 import type { ShellAckPart, ShellPart } from '../lib/shell'
 import type { TrayCloseState, TrayItem } from '../lib/tray'
+import type { DriveEjectReason, DriveItem, PrivacyUse } from '../lib/system-icons'
 import type { WinKeyReason, WinKeyState } from '../lib/winkey'
 import type { ChatModel, ChatState } from '../lib/chat'
 import type { WorkMark, WorkState } from '../lib/work'
 import type { PrinterState } from '../lib/printer'
 import type { PhoneBridgeState, PhoneReason } from '../lib/phone'
+import type { FileItem, FileSearchState } from '../lib/file-search'
 
 // Como as mensagens viajam (WebView2 hoje): lib/transport.ts
 
@@ -62,11 +65,15 @@ export type HostMessage =
   | ({ type: 'network' } & NetworkState)
   | ({ type: 'agenda' } & AgendaState)
   | { type: 'appList'; apps: StartApp[]; pinned: PinnedApp[] }
+  /** resposta da busca de arquivos ("/" na aba Apps): até 12 itens; `seq` é o da pergunta (o de uma pergunta velha a interface descarta); o caminho nunca vem, só `id` (vale para o último resultado) */
+  | { type: 'fileResults'; seq: number; state: FileSearchState; items: FileItem[] }
   | { type: 'windows'; windows: OpenWindow[] }
   | { type: 'battery'; devices: Accessory[] }
   | { type: 'bgStartup'; items: StartupItem[] }
   | { type: 'bgRunning'; apps: RunningApp[] }
   | ({ type: 'bluetooth' } & BluetoothState)
+  | ({ type: 'btFound' } & BluetoothFound)
+  | ({ type: 'btPairState' } & BluetoothPairState)
   | { type: 'dockerInstalled'; installed: boolean }
   | ({ type: 'docker' } & DockerState)
   | ({ type: 'screens' } & ScreensState)
@@ -103,6 +110,12 @@ export type HostMessage =
   | { type: 'tray'; items: TrayItem[]; full?: boolean }
   /** como anda o "Fechar" de um item da bandeja (resposta ao trayClose e ao trayKill) */
   | { type: 'trayCloseState'; id: string; state: TrayCloseState }
+  /** unidades removíveis (pendrive, cartão SD) agora; só com a capacidade drives, depois do sysIcons e a cada mudança */
+  | { type: 'drives'; items: DriveItem[] }
+  /** resposta ao driveEject: ok (pode remover) ou reason (inUse = algum app usa; failed = o Windows recusou); label = o nome da unidade */
+  | { type: 'driveEjectResult'; id: string; ok: boolean; reason: DriveEjectReason; label: string }
+  /** quem usa o microfone e a câmera agora; só com a capacidade privacyUse, depois do sysIcons e só quando muda */
+  | { type: 'privacy'; mic: PrivacyUse[]; cam: PrivacyUse[] }
   | ({ type: 'chatState' } & ChatState)
   | { type: 'chatStream'; turn: string; lines: string[] }
   /** aba Trabalho: mandada no ready, ao ligar e desligar o módulo e a cada mudança (só se mudou) */
@@ -164,12 +177,20 @@ export type UiMessage =
   | { type: 'appLaunch'; id: string }
   | { type: 'windowFocus'; id: string }
   | { type: 'appPin'; id: string; on: boolean }
+  /** busca de arquivos: `text` é o que vem depois da "/" (até 80 caracteres); `''` cancela a consulta pendente e esquenta a conexão com o índice. O texto só vai ao host e à consulta local */
+  | { type: 'fileSearch'; seq: number; text: string }
+  /** abre (`open`; programa e script o host só mostra na pasta) ou mostra na pasta (`reveal`) um item do último `fileResults` */
+  | { type: 'fileOpen'; id: string; action: 'open' | 'reveal' }
   | { type: 'battery' }
   | { type: 'bgWatch'; on: boolean }
   | { type: 'bgStartup'; id: string; on: boolean }
   | { type: 'bgKill'; key: string }
   | { type: 'btWatch'; on: boolean }
   | { type: 'btLink'; id: string; on: boolean }
+  | { type: 'btScan'; on: boolean }
+  | { type: 'btPair'; id: string }
+  | { type: 'btPairAnswer'; id: string; accept: boolean }
+  | { type: 'btPairCancel' }
   | { type: 'dockerCheck' }
   | { type: 'dockerWatch'; on: boolean }
   | { type: 'dockerAction'; id: string; action: ContainerAction }
@@ -239,6 +260,10 @@ export type UiMessage =
   | { type: 'trayClose'; id: string }
   /** força o fim do app do item (só vale logo depois de um trayCloseState `stuck` desse id) */
   | { type: 'trayKill'; id: string }
+  /** pede o estado das unidades removíveis e do microfone/câmera (o host responde drives e privacy) */
+  | { type: 'sysIcons' }
+  /** pede ao Windows para ejetar a unidade uid=197609(Gustavo Satig) gid=197121 groups=197121 da última lista (responde driveEjectResult) */
+  | { type: 'driveEject'; id: string }
   | { type: 'chat' }
   | { type: 'chatSend'; text: string; context: string; contextHash: string | null; model: ChatModel }
   | { type: 'chatCancel' }

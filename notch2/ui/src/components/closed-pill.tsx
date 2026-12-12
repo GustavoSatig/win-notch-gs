@@ -3,6 +3,7 @@ import { Cpu, Gamepad2, Gauge, Hourglass, ListOrdered, MemoryStick, Timer } from
 import { Neko } from './neko'
 import { AgentsChip } from './agents-chip'
 import { UsageChip } from './usage-chip'
+import { PrivacyChip } from './privacy-chip'
 import { MediaArt } from './media-card'
 import { useClock } from '../hooks/use-clock'
 import { MOODS, type Mood } from '../lib/moods'
@@ -89,6 +90,7 @@ export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = fa
 export function ClosedChips({ items, limit, limitLabel, playing, images, system, fps, queueCount, usage, agents, focus, docked, onOpen }: ClosedChipsProps) {
   return (
     <>
+      <PrivacyChip />
       {items.agents && (
         <ChipButton target="agents" label="Subagentes: abrir a aba Agentes" onOpen={onOpen}>
           <AgentsChip groups={agents} />

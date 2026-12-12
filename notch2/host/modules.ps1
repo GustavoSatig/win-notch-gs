@@ -13,8 +13,10 @@
 $MODULE_MESSAGES = @{
     media = 'midia'; mediaFocus = 'midia'
     agenda = 'agenda'; agendaAdd = 'agenda'; agendaEdit = 'agenda'; agendaRemove = 'agenda'; agendaRefresh = 'agenda'; meetingOpen = 'agenda'
+    fileSearch = 'apps'; fileOpen = 'apps'
     appsWatch = 'apps'; appLaunch = 'apps'; windowFocus = 'apps'; appPin = 'apps'
     battery = 'acessorios'; btWatch = 'acessorios'; btLink = 'acessorios'
+    btScan = 'acessorios'; btPair = 'acessorios'; btPairAnswer = 'acessorios'; btPairCancel = 'acessorios'
     dockerCheck = 'docker'; dockerWatch = 'docker'; dockerAction = 'docker'; dockerLogs = 'docker'; dockerOpen = 'docker'; dockerProject = 'docker'
     queue = 'fila'; queueAdd = 'fila'; queuePaste = 'fila'; queueTarget = 'fila'; queueRemove = 'fila'; queueUp = 'fila'; queueUse = 'fila'
     usageStatus = 'uso'; usageInstall = 'uso'

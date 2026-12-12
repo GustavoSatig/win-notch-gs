@@ -6,10 +6,6 @@
 | Sessão | Frente › Fase | Plano |
 | :--- | :--- | :--- |
 | #13 | Acabamento › Desmontar o notch.tsx (parte 3 de 4) | `organizar-o-notch.md` |
-| #18 | Bluetooth › Parear aparelho novo | `parear-bluetooth.md` |
-| #19 | Busca › Arquivos | `busca-arquivos.md` |
-| #21 | Bandeja › Ícones do sistema | `icones-do-sistema.md` |
-| #22 | Celular › Painel de todos os notes (parte 3 de 5) | `celular.md` |
 
 ## Próximas
 1. Celular › Controlar o PC (parte 4 de 5) — liberada (Comandos de fora juntada)
@@ -19,7 +15,7 @@
 Executoras em modo leve (sem `npm ci`, build e preview no worktree); a orquestradora roda tudo na junção.
 
 ## Esperando você (Gustavo)
-- **Teste no notch real** das fases já juntadas e não testadas: barra no topo, botões e atalhos, reordenar arrastando, Win+1…9, ícones da bandeja, Ajustes partes 1, 2 e 3 (Notificações por app, juntada em 11/12), Claude › Previsão da cota, Som › Medidor por app, Busca › Launcher, Bandeja › Menu e fechar app, Energia › Menu do ⊞, Som › Aviso das teclas, Central de notificações, Celular (partes 1 e 2), Dock › Recentes, Conexões › Comandos de fora, Claude › Uso por conta, Configurações rápidas › Botões que faltam, Acabamento (partes 1, 2 e 4), selo com mapa manual, botão do meio, impressora (com a sua chave). Roteiros nos planos.
+- **Teste no notch real** das fases já juntadas e não testadas: barra no topo, botões e atalhos, reordenar arrastando, Win+1…9, ícones da bandeja, Ajustes partes 1, 2 e 3 (Notificações por app, juntada em 11/12), Claude › Previsão da cota, Som › Medidor por app, Busca › Launcher, Bandeja › Menu e fechar app, Energia › Menu do ⊞, Som › Aviso das teclas, Central de notificações, Celular (partes 1 e 2), Dock › Recentes, Conexões › Comandos de fora, Claude › Uso por conta, Configurações rápidas › Botões que faltam, Parear Bluetooth, Busca › Arquivos, Ícones do sistema, Celular (parte 3), Acabamento (partes 1, 2 e 4), selo com mapa manual, botão do meio, impressora (com a sua chave). Roteiros nos planos.
 - **No Avell:** teste do KDE Connect (~5 min, `docs/referencias-ferramentas.md`), Modo Jogo e FPS numa partida de CS2 (em casa, no cabo).
 
 ## Ideias guardadas

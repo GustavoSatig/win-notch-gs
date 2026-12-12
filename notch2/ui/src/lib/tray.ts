@@ -1,5 +1,6 @@
 import { DOCK_MIN_SLOTS, DOCK_SLOT_W } from './dock'
 import { MENU_HEADER_H, MENU_ROW_H } from './menu-confirm'
+import { drivesSectionHeight } from './system-icons'
 
 // Bandeja do Windows no notch: tipos das mensagens do host (tray.ps1) e das ações da interface
 
@@ -60,10 +61,10 @@ export function trayTitle(item: TrayItem): string {
   return item.tooltip && item.tooltip !== item.name ? `${item.name} · ${item.tooltip}` : item.name
 }
 
-/** Altura do menu do "^" (px de CSS) pela quantidade de ícones; null = ainda lendo */
-export function trayMenuHeight(count: number | null): number {
+/** Altura do menu do "^" (px de CSS) pela quantidade de ícones; null = ainda lendo. `drives` = unidades removíveis: a seção delas fica no topo da lista (só quando há ícones; sem ícones o menu mostra só o aviso) */
+export function trayMenuHeight(count: number | null, drives = 0): number {
   const rows = count ? Math.ceil(count / TRAY_COLUMNS) : 0
-  const body = rows ? Math.max(TRAY_MENU_MIN_BODY_H, rows * TRAY_CELL_H + (rows - 1) * TRAY_GAP) : TRAY_MENU_EMPTY_H
+  const body = rows ? Math.max(TRAY_MENU_MIN_BODY_H, drivesSectionHeight(drives) + rows * TRAY_CELL_H + (rows - 1) * TRAY_GAP) : TRAY_MENU_EMPTY_H
   return Math.min(TRAY_MENU_MAX_H, TRAY_MENU_FIXED_H + body)
 }
 

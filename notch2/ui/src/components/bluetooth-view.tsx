@@ -1,33 +1,34 @@
-import type { ReactNode } from 'react'
-import { Bluetooth, BluetoothOff, ChevronLeft, ExternalLink, Gamepad2, Headphones, Keyboard, LoaderCircle, Mouse, Smartphone } from 'lucide-react'
+import { useCallback, useState } from 'react'
+import { Bluetooth, BluetoothOff, ChevronLeft, ExternalLink, LoaderCircle, Plus } from 'lucide-react'
 import { Switch } from './option-row'
+import { BluetoothPairView } from './bluetooth-pair-view'
+import { KIND_ICON } from './bluetooth-kind-icon'
 import { useBluetooth } from '../hooks/use-bluetooth'
-import { useSystemName } from '../hooks/use-capabilities'
-import { BT_KIND_LABEL, btBatteryColor, sortBluetooth, type BluetoothDevice, type BluetoothKind } from '../lib/bluetooth'
+import { useCan, useSystemName } from '../hooks/use-capabilities'
+import { BT_KIND_LABEL, btBatteryColor, sortBluetooth, type BluetoothDevice } from '../lib/bluetooth'
 import { LOW_BATTERY } from '../lib/accessories'
 import type { DeviceActions } from './device-panel'
-
-const KIND_ICON: Record<BluetoothKind, ReactNode> = {
-  mouse: <Mouse size={15} />,
-  keyboard: <Keyboard size={15} />,
-  headset: <Headphones size={15} />,
-  controller: <Gamepad2 size={15} />,
-  phone: <Smartphone size={15} />,
-  other: <Bluetooth size={15} />,
-}
 
 interface BluetoothViewProps {
   actions: DeviceActions
   onBack: () => void
+  /** campo em uso: segura o painel aberto (o pareamento usa enquanto roda) */
+  onTyping: (typing: boolean) => void
 }
 
-// Tela "Bluetooth": aparelhos pareados (conectados primeiro) com tipo e bateria; fone conecta/desconecta com um clique
-export function BluetoothView({ actions, onBack }: BluetoothViewProps) {
+// Tela "Bluetooth": aparelhos pareados (conectados primeiro) com tipo e bateria; fone conecta/desconecta com um clique.
+// "Parear novo" abre a subtela que procura e pareia sem sair do notch (as Configurações ficam como saída de emergência)
+export function BluetoothView({ actions, onBack, onTyping }: BluetoothViewProps) {
   const { state, link, setRadio } = useBluetooth()
   const sys = useSystemName()
+  const canPair = useCan('btPair')
+  const [pairing, setPairing] = useState(false)
+  const closePairing = useCallback(() => setPairing(false), [])
   const radioOn = Boolean(state?.radio.on)
   const devices = state ? sortBluetooth(state.devices) : []
   const connected = devices.filter((d) => d.connected).length
+
+  if (pairing && canPair && radioOn) return <BluetoothPairView actions={actions} onBack={closePairing} onTyping={onTyping} />
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -56,10 +57,22 @@ export function BluetoothView({ actions, onBack }: BluetoothViewProps) {
             <Switch on={radioOn} />
           </button>
         )}
+        {canPair && (
+          <button
+            type="button"
+            disabled={!radioOn}
+            onClick={() => setPairing(true)}
+            title={radioOn ? 'Procurar e parear um aparelho novo' : 'Ligue o Bluetooth primeiro'}
+            className="flex h-6 shrink-0 items-center gap-1 rounded-full bg-white/90 px-2.5 text-[11.5px] font-semibold text-black transition hover:bg-white active:scale-95 disabled:cursor-default disabled:bg-white/10 disabled:text-white/35 disabled:hover:bg-white/10 disabled:active:scale-100"
+          >
+            <Plus size={12} />
+            Parear novo
+          </button>
+        )}
         <button
           type="button"
           onClick={() => actions.launch('bluetooth')}
-          title={`Abrir Bluetooth nas Configurações ${sys} (parear aparelho novo)`}
+          title={canPair ? `Abrir Bluetooth nas Configurações ${sys} (se parear pelo notch não resolver)` : `Abrir Bluetooth nas Configurações ${sys} (parear aparelho novo)`}
           className="flex h-6 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-semibold text-white/55 transition hover:bg-white/10 hover:text-white"
         >
           Configurações
@@ -93,7 +106,9 @@ export function BluetoothView({ actions, onBack }: BluetoothViewProps) {
               </div>
             )}
             {devices.length === 0 ? (
-              <p className="px-1.5 py-1 text-[11.5px] text-white/40">Nenhum aparelho pareado. Pareie pelas Configurações {sys}.</p>
+              <p className="px-1.5 py-1 text-[11.5px] text-white/40">
+                {canPair ? 'Nenhum aparelho pareado. Use "Parear novo" para procurar um.' : `Nenhum aparelho pareado. Pareie pelas Configurações ${sys}.`}
+              </p>
             ) : (
               <div className="notch-scroll -mr-1.5 grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-x-3 gap-y-0.5 overflow-y-auto pr-1.5">
                 {devices.map((d) => (

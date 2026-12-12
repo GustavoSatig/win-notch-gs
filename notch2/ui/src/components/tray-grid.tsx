@@ -6,6 +6,7 @@ import type { TrayApi } from '../hooks/use-tray'
 import { confirmLabel } from '../lib/menu-confirm'
 import { useConfirm } from '../hooks/use-confirm'
 import { MenuRow } from './menu-parts'
+import { DrivesSection } from './drives-section'
 
 interface TrayGridProps {
   items: TrayItem[]
@@ -103,6 +104,7 @@ export function TrayGrid({ items, icons, actions, closing, onNote, onDone }: Tra
   return (
     <div ref={wrapRef} className="relative min-h-0 flex-1">
       <div className="notch-scroll -mr-1.5 h-full overflow-y-auto pr-1.5">
+        <DrivesSection />
         <div className="grid" style={{ gridTemplateColumns: `repeat(${TRAY_COLUMNS}, minmax(0, 1fr))`, gridAutoRows: TRAY_CELL_H, gap: TRAY_GAP }}>
           {items.map((item) => {
             const src = item.icon ? icons.get(item.icon) : undefined

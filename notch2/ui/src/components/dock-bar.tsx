@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
-import { AppWindow, Battery, BatteryCharging, BatteryLow, Bell, Cable, ChevronUp, Gamepad2, Grid2x2, PanelsTopLeft, Volume1, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
+import { AppWindow, Battery, BatteryCharging, BatteryLow, Bell, Cable, ChevronUp, Gamepad2, Grid2x2, PanelsTopLeft, Usb, Volume1, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
 import { Neko } from './neko'
 import { ClosedChips, type ClosedChipsProps } from './closed-pill'
 import { onHostMessage, send } from '../lib/bridge'
@@ -16,6 +16,8 @@ import type { DockApi } from '../hooks/use-dock'
 import type { TrayApi } from '../hooks/use-tray'
 import { useCan } from '../hooks/use-capabilities'
 import { useModule } from '../hooks/use-modules'
+import { useDrives } from '../hooks/use-drives'
+import { dockUsbTitle } from '../lib/system-icons'
 import type { PanelTarget } from '../lib/shell'
 
 const NEKO_WAKE_MS = 300 // parar o mouse na zona do Neko abre o painel
@@ -77,6 +79,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   const icons = useAppIcons()
   const appsOn = useModule('apps') // sem o módulo Apps o ⊞ abre o Iniciar do Windows
   const canTray = useCan('tray')
+  const drives = useDrives() // unidades removíveis: o ícone USB abre o menu do "^", onde ficam as unidades e o Ejetar
   const canTaskbar = useCan('taskbar') // botão direito no ⊞ e Visão de tarefas: atalhos do Windows
   // Notificações pendentes por app (o host só lê com a capacidade e o ajuste ligados, mas a interface também respeita os dois)
   const toastsOn = useCan('dockBadges') && options.notifications
@@ -309,6 +312,19 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
                 />
               ))}
             </div>
+            {canTray && drives.items.length > 0 && (
+              <DockButton
+                label={dockUsbTitle(drives.items.length)}
+                active={trayOpen}
+                onClick={(event) => {
+                  const r = event.currentTarget.getBoundingClientRect()
+                  onTrayMenu(r.x + r.width / 2)
+                }}
+                width={24}
+              >
+                <Usb size={14} />
+              </DockButton>
+            )}
             {canTray && (
               <DockButton
                 label="Bandeja"

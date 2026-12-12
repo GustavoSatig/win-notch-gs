@@ -77,7 +77,7 @@ $btSoon.Interval = [TimeSpan]::FromMilliseconds($BT_AFTER_MS)
 $btSoon.Add_Tick({ $btSoon.Stop(); Start-BluetoothRead })
 
 function Set-BluetoothWatch([bool]$on) {
-    if (-not $on) { $btTimer.Stop(); $btSoon.Stop(); return }
+    if (-not $on) { $btTimer.Stop(); $btSoon.Stop(); Stop-BluetoothPair; return }   # tela fechada: a busca e o pareamento (bluetooth-pair.ps1) param junto
     Initialize-Radios
     if ($script:btList.Count) { Send-Bluetooth }   # mostra a última lista enquanto lê de novo
     Start-BluetoothRead
@@ -104,4 +104,4 @@ function Invoke-BluetoothAction($msg) {
     }
 }
 
-function Stop-BluetoothWatch { $btTimer.Stop(); $btSoon.Stop(); $btPoll.Stop() }
+function Stop-BluetoothWatch { $btTimer.Stop(); $btSoon.Stop(); $btPoll.Stop(); Stop-BluetoothPair }

@@ -14,7 +14,7 @@ test('capacidades do Linux L3: tudo do Windows como false (inclusive trayMenu, d
   assert.equal(c.type, 'capabilities')
   assert.equal(c.platform, 'linux')
   assert.equal(c.shell, 'electron')
-  for (const k of ['avell', 'fps', 'claudeDesktop', 'taskbar', 'startup', 'background', 'winKey', 'tray', 'trayMenu', 'docker', 'work', 'printer', 'phone', 'api', 'dockThumbs', 'dockBadges', 'notifList', 'dockJump', 'dockTop', 'perMonitorDpi', 'gpu']) {
+  for (const k of ['avell', 'fps', 'claudeDesktop', 'taskbar', 'startup', 'background', 'winKey', 'tray', 'trayMenu', 'drives', 'privacyUse', 'docker', 'work', 'printer', 'phone', 'api', 'btPair', 'dockThumbs', 'dockBadges', 'notifList', 'dockJump', 'dockTop', 'perMonitorDpi', 'fileSearch', 'gpu']) {
     assert.equal(c.caps[k], false, k)
   }
   for (const k of ['bluetooth', 'wifiJoin', 'dock', 'appBar', 'gameMode']) assert.equal(c.caps[k], true, k)

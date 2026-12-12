@@ -1,13 +1,14 @@
-// Launcher da aba Apps: o campo de busca entende prefixos. Sem prefixo busca apps; "=" faz conta (lib/calc.ts); ">" lista os comandos do notch.
+// Launcher da aba Apps: o campo de busca entende prefixos. Sem prefixo busca apps; "=" faz conta (lib/calc.ts); ">" lista os comandos do notch;
+// "/" procura arquivos no índice do Windows (lib/file-search.ts).
 // Aqui ficam o prefixo, a lista de comandos e o filtro. Quem executa cada comando é o notch.tsx (runLauncherCommand), com as ações que já existem.
-// O texto digitado nunca vai ao host: só o comando escolhido ou o app aberto.
+// O texto digitado só vai ao host depois da "/" (a consulta ao índice local); nos outros casos só o comando escolhido ou o app aberto.
 import { can, type Capabilities, type Capability } from './capabilities'
 import type { ActiveModules } from './modules'
 import type { ModuleId } from './settings'
 import { normalize, score } from './apps'
 
-/** apps: busca no Menu Iniciar | calc: depois do "=" | commands: depois do ">" */
-export type LauncherKind = 'apps' | 'calc' | 'commands'
+/** apps: busca no Menu Iniciar | calc: depois do "=" | commands: depois do ">" | files: depois do "/" (arquivos do índice do Windows) */
+export type LauncherKind = 'apps' | 'calc' | 'commands' | 'files'
 
 export interface LauncherQuery {
   kind: LauncherKind
@@ -15,11 +16,12 @@ export interface LauncherQuery {
   text: string
 }
 
-/** Separa o prefixo do que foi digitado; espaços antes do prefixo não contam */
-export function parseLauncherQuery(query: string): LauncherQuery {
+/** Separa o prefixo do que foi digitado; espaços antes do prefixo não contam. `files: false` (host sem a capacidade fileSearch): a "/" vira texto comum da busca de apps */
+export function parseLauncherQuery(query: string, opts: { files?: boolean } = {}): LauncherQuery {
   const q = query.trimStart()
   if (q.startsWith('=')) return { kind: 'calc', text: q.slice(1) }
   if (q.startsWith('>')) return { kind: 'commands', text: q.slice(1) }
+  if (q.startsWith('/') && opts.files !== false) return { kind: 'files', text: q.slice(1) }
   return { kind: 'apps', text: query }
 }
 

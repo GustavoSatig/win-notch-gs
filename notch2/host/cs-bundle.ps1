@@ -14,13 +14,14 @@ $CS_BUNDLE = @(
     'apps.cs', 'audio.cs', 'background.cs', 'battery.cs', 'bluetooth.cs', 'claude-desktop.cs', 'claude-usage-cache.cs', 'dock-thumbs.cs',
     'notification-feed.cs',
     'jumplist.cs',
-    'dock.cs', 'docker.cs', 'fps.cs', 'monitors.cs', 'notifications.cs', 'osd-keys.cs', 'printer.cs', 'region.cs', 'system.cs', 'taskbar.cs', 'tray-spy.cs', 'tray.cs',
-    'watchers.cs', 'wifi.cs', 'winkey.cs'
+    'dock.cs', 'docker.cs', 'file-search.cs', 'fps.cs', 'monitors.cs', 'notifications.cs', 'osd-keys.cs', 'printer.cs', 'region.cs', 'system.cs', 'taskbar.cs', 'tray-spy.cs', 'tray.cs',
+    'system-icons.cs', 'watchers.cs', 'wifi.cs', 'winkey.cs'
 )
 # A união do que cada arquivo pedia sozinho (WindowsBase: dock, tecla Win e vigias; UI Automation: Claude Desktop; Web.Extensions: cache de uso)
 $CS_BUNDLE_REFS = @('WindowsBase', 'UIAutomationClient', 'UIAutomationTypes', 'System.Web.Extensions')
 $CS_BUNDLE_REFS += 'System.Xml'   # notification-feed.cs: XmlReader do texto dos toasts
 $CS_BUNDLE += 'quick-settings.cs'   # modo avião e projetar a tela (quick-settings.ps1)
+$CS_BUNDLE_REFS += 'System.Data'   # file-search.cs: OleDb do índice do Windows
 
 $script:csBundled = @()
 

@@ -36,6 +36,8 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false }) {
       keyOsd: false,
       tray: false,
       trayMenu: false, // menu do app e "Fechar" na bandeja (espião da bandeja do Windows): só no Windows; chave ausente valeria "sim"
+      drives: false, // remover hardware com segurança (CM_Request_Device_Eject): só no Windows; chave ausente valeria "sim"
+      privacyUse: false, // chip de microfone/câmera em uso (ConsentStore do registro): só no Windows; chave ausente valeria "sim"
       docker: false,
       work: false, // módulo Trabalho: só no Windows (host/work.ps1)
       printer: false, // módulo Impressora 3D (OctoPrint): só no Windows por enquanto (host/printer.ps1)
@@ -43,7 +45,9 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false }) {
       api: false, // API local (comandos de fora por arquivo): só no Windows por enquanto (host/api.ps1)
       wifiJoin: true,
       perMonitorDpi: false,
+      fileSearch: false, // busca de arquivos (prefixo "/" da aba Apps, índice do Windows Search): só no Windows; chave ausente valeria "sim"
       bluetooth: true,
+      btPair: false, // parear aparelho novo pelo notch (WinRT no host do Windows); no Linux a tela abre as Configurações. Chave ausente valeria "sim"
       dock: true,
       gameMode: true,
       quickSettings: false, // fileira Avião, Hotspot e Projetar da aba Note (IRadioManager, WinRT e SetDisplayConfig): só no Windows; chave ausente valeria "sim"

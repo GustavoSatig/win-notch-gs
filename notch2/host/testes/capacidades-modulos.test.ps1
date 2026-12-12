@@ -52,9 +52,15 @@ foreach ($fn in 'Start-ClaudeWatchers', 'Stop-ClaudeWatchers') { Set-Item -Path 
 $allFalse = @{}
 foreach ($k in $CAPABILITY_DETECTORS.Keys) { $allFalse[$k] = { $false } }
 $caps = Get-HostCapabilities -Detectors $allFalse
-Check 'capacidades: as 29 chaves existem' $caps.Count 29
+Check 'capacidades: as 33 chaves existem' $caps.Count 33
 Check 'capacidades: quickSettings tem detector' $caps.Contains('quickSettings') $true
 Check 'capacidades: dockTop tem detector' $caps.Contains('dockTop') $true
+# btPair (parear aparelho novo): sem o bluetooth-pair.ps1 carregado = falso (sem a função não vira erro); com detector falso = verdadeiro, e só ele
+Check 'capacidades: btPair tem detector' $caps.Contains('btPair') $true
+Check 'capacidades reais: btPair sem o bluetooth-pair.ps1 carregado = falso' (Get-OneCapability 'btPair') $false
+$script:capsCache = @{}
+$btPairTrue = $allFalse.Clone(); $btPairTrue.btPair = { $true }
+Check 'capacidades: btPair verdadeiro com detector falso (e só ele)' @((Get-HostCapabilities -Detectors $btPairTrue).btPair, (Get-HostCapabilities -Detectors $btPairTrue).bluetooth) @($true, $false)
 Check 'capacidades: winKey e tray têm detector' (@($caps.Keys | Where-Object { $_ -in 'winKey', 'tray' }).Count) 2
 Check 'capacidades: todas falsas com detectores falsos' (@($caps.Values | Where-Object { $_ }).Count) 0
 $mixed = $allFalse.Clone(); $mixed.avell = { $true }; $mixed.docker = { throw 'detector quebrado' }
@@ -145,7 +151,20 @@ Check 'mensagem: appIcons nunca é bloqueada (o dock usa)' (Test-ModuleBlocked '
 Check 'mensagem: claudeHealth nunca é bloqueada' (Test-ModuleBlocked 'claudeHealth') $false
 Check 'mensagem: dockerWatch bloqueada com docker desligado' (Test-ModuleBlocked 'dockerWatch') $true
 Check 'mensagem: queueAdd liberada com fila ligada' (Test-ModuleBlocked 'queueAdd') $false
+# busca de arquivos (prefixo "/" da aba Apps): as mensagens são do módulo apps; a capacidade fileSearch é o tipo compilado
+Check 'capacidades reais: fileSearch sem o tipo compilado = falso' (Get-OneCapability 'fileSearch') $false
+$mixedFiles = $allFalse.Clone(); $mixedFiles.fileSearch = { $true }
+Check 'capacidades: fileSearch verdadeiro com detector falso (e só ele)' @((Get-HostCapabilities -Detectors $mixedFiles).fileSearch, (Get-HostCapabilities -Detectors $mixedFiles).perMonitorDpi) @($true, $false)
+foreach ($t in 'fileSearch', 'fileOpen') { Check "mensagem: $t liberada com o módulo apps ligado" (Test-ModuleBlocked $t) $false }
+$script:notchSettings.modulos.apps = $false
+foreach ($t in 'fileSearch', 'fileOpen') { Check "mensagem: $t ignorada com o módulo apps desligado" (Test-ModuleBlocked $t) $true }
+$script:notchSettings.modulos.apps = $true
 $script:notchSettings.modulos.midia = $true; $script:notchSettings.modulos.docker = $true
+# parear Bluetooth pertence ao módulo de acessórios, como btWatch e btLink
+foreach ($t in 'btScan', 'btPair', 'btPairAnswer', 'btPairCancel') { Check "mensagem: $t liberada com acessórios ligado" (Test-ModuleBlocked $t) $false }
+$script:notchSettings.modulos.acessorios = $false
+foreach ($t in 'btWatch', 'btLink', 'btScan', 'btPair', 'btPairAnswer', 'btPairCancel') { Check "mensagem: $t ignorada com acessórios desligado" (Test-ModuleBlocked $t) $true }
+$script:notchSettings.modulos.acessorios = $true
 
 # ----- chat (módulo ia, capacidade aiChat) -----
 Check 'módulo: ia está na lista de módulos e vira chat na interface' @(($MODULE_KEYS -contains 'ia'), $MODULE_UI.ia, $MODULE_CAPABILITY.ia) @($true, 'chat', 'aiChat')

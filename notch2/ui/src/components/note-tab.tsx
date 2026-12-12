@@ -63,7 +63,7 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
   if (view === 'sound') return <SoundView controls={controls} actions={actions} images={images} onBack={back} />
   if (view === 'network') return <NetworkView actions={actions} onBack={back} onTyping={onTyping} />
   if (view === 'background') return <BackgroundView onBack={back} />
-  if (view === 'bluetooth') return <BluetoothView actions={actions} onBack={back} />
+  if (view === 'bluetooth') return <BluetoothView actions={actions} onBack={back} onTyping={onTyping} />
   if (view === 'docker') return <DockerView actions={actions} onBack={back} />
   if (view === 'printer' && printerModule) return <PrinterView printer={printer} onBack={back} />
   return (

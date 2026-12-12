@@ -8,6 +8,9 @@ import { searchApps, type StartApp } from '../lib/apps'
 import { calculate } from '../lib/calc'
 import { copyText, parseLauncherQuery, searchCommands, suggestCommands, type CommandResult, type LauncherCommandId, type LauncherContext } from '../lib/launcher'
 import { CalcRow, CommandRow, LauncherSection } from './launcher-results'
+import { FileRow, FileStatus, FilesSuggestRow } from './file-results'
+import { useFileSearch } from '../hooks/use-file-search'
+import { FILE_SEARCH_MIN_CHARS, fileSearchChars, opensAsReveal, type FileItem } from '../lib/file-search'
 import { DOCK_MENU_W, PEEK_LEAVE_MS, PEEK_OPEN_MS, PEEK_SWITCH_MS, appsPeekPlace, dockIndicator, peekListFit, type DockApp, type DockThumbSlot, type DockWindowAction } from '../lib/dock'
 import type { AppsState } from '../hooks/use-apps'
 import { useTray } from '../hooks/use-tray'
@@ -54,8 +57,8 @@ interface PeekHover {
   rootH: number
 }
 
-/** Uma linha da lista da busca: app, conta ("=") ou comando do notch (">") */
-type Row = { kind: 'app'; app: StartApp } | { kind: 'calc' } | { kind: 'command'; command: CommandResult }
+/** Uma linha da lista da busca: app, conta ("="), comando do notch (">"), arquivo ("/") ou a sugestão "Procurar nos arquivos" (última linha da busca sem prefixo) */
+type Row = { kind: 'app'; app: StartApp } | { kind: 'calc' } | { kind: 'command'; command: CommandResult } | { kind: 'file'; file: FileItem } | { kind: 'files-suggest' }
 
 const COPIED_MS = 1000 // quanto tempo o "Copiado" fica na linha da conta
 
@@ -81,6 +84,7 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
   const canDock = useCan('dock') // sem o dock não há janelas por app: sem prévia
   const canTaskbar = useCan('taskbar') // o menu Windows usa os atalhos da barra do Windows
   const canTray = useCan('tray') // sem a bandeja a aba Bandeja não existe
+  const canFiles = useCan('fileSearch') // sem o índice do Windows (Linux) a "/" é texto comum da busca de apps
   const paneShown = canTray ? pane : 'windows'
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
@@ -91,15 +95,26 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
   const offTimer = useRef<number | undefined>(undefined)
   const { copied, copy, resetCopied } = useCopyFlash()
 
-  // Prefixo: sem = apps (e até 3 comandos depois), "=" = conta, ">" = todos os comandos. O texto digitado fica aqui: só o comando escolhido sai
-  const parsed = useMemo(() => parseLauncherQuery(query), [query])
+  // Prefixo: sem = apps (e até 3 comandos depois), "=" = conta, ">" = todos os comandos, "/" = arquivos. O texto digitado fica aqui: só o comando escolhido sai (e, depois da "/", a busca de arquivos)
+  const parsed = useMemo(() => parseLauncherQuery(query, { files: canFiles }), [query, canFiles])
   const results = useMemo(() => (parsed.kind === 'apps' ? searchApps(apps, query) : []), [apps, query, parsed.kind])
   const calc = useMemo(() => (parsed.kind === 'calc' ? calculate(parsed.text) : null), [parsed])
   const commands = useMemo(() => (parsed.kind === 'commands' ? searchCommands(launcher, parsed.text) : parsed.kind === 'apps' ? suggestCommands(launcher, parsed.text) : []), [launcher, parsed])
+  const files = useFileSearch(parsed.kind === 'files', parsed.text)
+  // Sem prefixo e com 2+ letras, a última linha oferece procurar nos arquivos (Enter troca o campo para "/texto"; o texto só vai ao host depois disso)
+  const suggestFiles = canFiles && parsed.kind === 'apps' && fileSearchChars(parsed.text) >= FILE_SEARCH_MIN_CHARS
+  const emptyText =
+    parsed.kind === 'commands' ? (commands.length === 0 ? 'Nenhum comando com esse nome.' : null) : parsed.kind === 'apps' && results.length === 0 && commands.length === 0 ? 'Nenhum app com esse nome.' : null
   // A lista inteira, na ordem da tela: setas e Enter andam por ela toda
   const rows = useMemo<Row[]>(
-    () => [...results.map((app): Row => ({ kind: 'app', app })), ...(calc ? [{ kind: 'calc' } as const] : []), ...commands.map((command): Row => ({ kind: 'command', command }))],
-    [results, calc, commands],
+    () => [
+      ...results.map((app): Row => ({ kind: 'app', app })),
+      ...(calc ? [{ kind: 'calc' } as const] : []),
+      ...commands.map((command): Row => ({ kind: 'command', command })),
+      ...(suggestFiles ? [{ kind: 'files-suggest' } as const] : []),
+      ...(parsed.kind === 'files' ? files.items.map((file): Row => ({ kind: 'file', file })) : []),
+    ],
+    [results, calc, commands, suggestFiles, parsed.kind, files.items],
   )
   const activeIndex = Math.min(active, rows.length - 1) // a lista pode encolher quando os controles chegam
   const pinnedIds = useMemo(() => new Set(pinned.map((p) => p.id)), [pinned])
@@ -217,12 +232,24 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
     setQuery('')
     onCommand(command.id)
   }
+  // Arquivo: abre (ou mostra na pasta) e fecha o painel; com a lista esmaecida (texto novo ainda sem resposta) nada abre
+  const openFile = (file: FileItem, action: 'open' | 'reveal') => {
+    if (files.stale) return
+    if (action === 'open' && !opensAsReveal(file.name)) files.open(file.id)
+    else files.reveal(file.id) // programa ou script: nunca abre (o host também confere)
+    setQuery('')
+    onDone()
+  }
   // Enter e clique numa linha da lista
   const run = (row: Row | undefined) => {
     if (!row) return
     if (row.kind === 'app') launch(row.app)
     else if (row.kind === 'command') runCommand(row.command)
-    else if (calc?.ok) void copy(calc.text) // conta: copia o resultado e mostra "Copiado" (o painel fica aberto; Esc fecha)
+    else if (row.kind === 'file') openFile(row.file, 'open')
+    else if (row.kind === 'files-suggest') {
+      setQuery('/' + parsed.text.trim()) // o texto passa a ir ao host (busca de arquivos), por escolha de quem digitou
+      setActive(0)
+    } else if (calc?.ok) void copy(calc.text) // conta: copia o resultado e mostra "Copiado" (o painel fica aberto; Esc fecha)
   }
 
   // Cartão da prévia: só com o fixado sob o mouse tendo janelas; a altura cabe na aba (6 linhas no máximo)
@@ -255,13 +282,15 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
                 }
               } else if (event.key === 'Enter' && rows[activeIndex]) {
                 event.preventDefault()
-                run(rows[activeIndex])
+                const row = rows[activeIndex]
+                if (row.kind === 'file' && (event.ctrlKey || event.metaKey)) openFile(row.file, 'reveal') // Ctrl+Enter: mostrar na pasta
+                else run(row)
               } else if (event.key === 'Escape' && query) {
                 event.stopPropagation() // Esc com texto limpa a busca; sem texto, fecha o notch
                 setQuery('')
               }
             }}
-            placeholder="Buscar app, = conta, > comando"
+            placeholder={canFiles ? 'Buscar app, = conta, > comando, / arquivo' : 'Buscar app, = conta, > comando'}
             spellCheck={false}
             className="min-w-0 flex-1 bg-transparent text-[12.5px] text-white/90 outline-none placeholder:text-white/30"
           />
@@ -273,14 +302,14 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
         </label>
         {canTaskbar && <WindowsMenu onDone={onDone} />}
       </div>
-      {keyboardHint && <p className="-mt-1 shrink-0 px-3 text-[11px] text-white/40">Enter abre · ↑↓ escolhe · Esc fecha · = conta · &gt; comandos · Ctrl+Esc abre o Iniciar do Windows</p>}
+      {keyboardHint && <p className="-mt-1 shrink-0 px-3 text-[11px] text-white/40">Enter abre · ↑↓ escolhe · Esc fecha · = conta · &gt; comandos{canFiles ? ' · / arquivos' : ''} · Ctrl+Esc abre o Iniciar do Windows</p>}
 
       {searching ? (
         <section className="card flex min-h-0 flex-1 flex-col py-2">
           <div ref={listRef} className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
-            {rows.length === 0 ? (
-              <p className="px-1.5 py-1 text-[11.5px] text-white/40">{parsed.kind === 'commands' ? 'Nenhum comando com esse nome.' : 'Nenhum app com esse nome.'}</p>
-            ) : (
+            {emptyText && <p className="px-1.5 py-1 text-[11.5px] text-white/40">{emptyText}</p>}
+            {parsed.kind === 'files' && rows.length === 0 && <FileStatus phase={files.phase} />}
+            {rows.length > 0 && (
               rows.map((row, i) => {
                 const first = rows[i - 1]?.kind !== row.kind // primeira linha da parte: ganha o título
                 const hover = () => setActive(i)
@@ -297,6 +326,21 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
                     <div key={'cmd:' + row.command.id} data-row={i}>
                       {first && <LauncherSection>Comandos do notch</LauncherSection>}
                       <CommandRow command={row.command} muted={launcher.muted} active={i === activeIndex} onHover={hover} onRun={() => run(row)} />
+                    </div>
+                  )
+                }
+                if (row.kind === 'files-suggest') {
+                  return (
+                    <div key="files-suggest" data-row={i}>
+                      <FilesSuggestRow text={parsed.text.trim()} active={i === activeIndex} onHover={hover} onRun={() => run(row)} />
+                    </div>
+                  )
+                }
+                if (row.kind === 'file') {
+                  return (
+                    <div key={row.file.id} data-row={i}>
+                      {first && <LauncherSection>Arquivos</LauncherSection>}
+                      <FileRow file={row.file} now={files.at} active={i === activeIndex} stale={files.stale} onHover={hover} onOpen={() => openFile(row.file, 'open')} onReveal={() => openFile(row.file, 'reveal')} />
                     </div>
                   )
                 }

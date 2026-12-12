@@ -7,7 +7,7 @@ export default function scenes(ctx) {
   // O que o host Linux L1 manda em `capabilities` (igual a notch2/linux/capabilities.js; gpu depende do nvidia-smi: aqui, sem GPU Nvidia)
   const LINUX_CAPS = {
     type: 'capabilities', platform: 'linux', shell: 'electron', hostVersion: '0.1.0',
-    caps: { avell: false, fps: false, claudeDesktop: false, taskbar: false, appBar: true, dockTop: false, dockThumbs: false, dockBadges: false, startup: false, background: false, winKey: false, tray: false, docker: false, wifiJoin: true, perMonitorDpi: false, bluetooth: true, dock: true, gameMode: true, gpu: false },
+    caps: { avell: false, fps: false, claudeDesktop: false, taskbar: false, appBar: true, dockTop: false, dockThumbs: false, dockBadges: false, startup: false, background: false, winKey: false, tray: false, docker: false, wifiJoin: true, perMonitorDpi: false, bluetooth: true, dock: true, gameMode: true, gpu: false, fileSearch: false },
   }
   // placement fixo do host Linux (notch2/linux/placement.js)
   const LINUX_PLACEMENT = { type: 'placement', dx: 0, floating: false, up: false, dragging: false, moved: false, bar: false, edgeGap: 30 }

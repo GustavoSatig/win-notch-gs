@@ -99,8 +99,10 @@ Add-Type -Namespace Notch2 -Name Native -MemberDefinition ([IO.File]::ReadAllTex
 # Várias agendas pelo link iCal (Google, Outlook, iCloud...) e "Entrar na call": tudo em agenda.ps1
 . (Join-Path $PSScriptRoot 'agenda.ps1')
 . (Join-Path $PSScriptRoot 'apps.ps1')   # aba Apps: Menu Iniciar, fixados, janelas abertas
+. (Join-Path $PSScriptRoot 'file-search.ps1')   # aba Apps: busca de arquivos pelo índice do Windows (prefixo "/")
 . (Join-Path $PSScriptRoot 'battery.ps1')   # bateria dos acessórios
 . (Join-Path $PSScriptRoot 'bluetooth.ps1')
+. (Join-Path $PSScriptRoot 'bluetooth-pair.ps1')   # procurar e parear aparelho novo (C# em winrt\, compilado sob demanda)
 . (Join-Path $PSScriptRoot 'docker.ps1')
 . (Join-Path $PSScriptRoot 'config.ps1')   # config.json do notch: ler e gravar uma seção
 . (Join-Path $PSScriptRoot 'game.ps1')   # Modo Jogo: apps protegidos e configuração
@@ -194,6 +196,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'winkey.ps1')   # tecla Win: captura e atalhos que abrem partes do notch
 . (Join-Path $PSScriptRoot 'osd-keys.ps1')   # teclas de volume e mudo: barra do notch no lugar do aviso do Windows
 . (Join-Path $PSScriptRoot 'tray.ps1')     # bandeja do Windows: ícones e ações (Apps › Segundo plano)
+. (Join-Path $PSScriptRoot 'system-icons.ps1')   # ícones do sistema: remover hardware com segurança e microfone/câmera em uso
 . (Join-Path $PSScriptRoot 'integration.ps1')   # saúde da integração com o Claude Code (hooks, status line, terminal do VS Code)
 . (Join-Path $PSScriptRoot 'maintenance.ps1')   # Ajustes › Sobre: versão, atualizar, reiniciar, log
 . (Join-Path $PSScriptRoot 'work.ps1')          # aba Trabalho: tickets do workspace e adaptador da máquina
@@ -206,16 +209,16 @@ function Update-ScreenState {
 #                                gameConfig | gameConfigSave | notchConfig | notchConfigSave | dragStart | dragEnd | resetPlace
 #                                keyboard | queue | queueAdd | queuePaste | queueTarget | queueRemove | queueUp | queueUse | sound
 #                                audioWatch | audioDefault | audioApp | micMute | soundTest | micTest | micRecord | netWatch | wifiConnect
-#                                agenda | agendaAdd | agendaEdit | agendaRemove | agendaRefresh | meetingOpen | appsWatch | appIcons | appLaunch | windowFocus | appPin
+#                                agenda | agendaAdd | agendaEdit | agendaRemove | agendaRefresh | meetingOpen | appsWatch | appIcons | appLaunch | windowFocus | appPin | fileSearch | fileOpen
 #                                battery | taskbarKey | screenMove
 #                                bgWatch | bgStartup | bgKill
-#                                btWatch | btLink | dockerCheck | dockerWatch | dockerAction | dockerLogs | dockerOpen
+#                                btWatch | btLink | btScan | btPair | btPairAnswer | btPairCancel | dockerCheck | dockerWatch | dockerAction | dockerLogs | dockerOpen
 #                                quickWatch | quickAction | hotspotPassword (para a interface, quick e hotspotPassword saem do quick-settings.ps1)
 #                                usageStatus | usageInstall | dockerProject | nekoSkins | nekoSkinsFolder
 #                                claudeHealth | claudeFix | vscodeTerminal | dockWatch | dockClick | dockLaunch | dockWindow | dockPin | dockPinMove | dockThumbs | dockNotifWatch | dockNotifMap
 #                                (para a interface, dockBadges { counts } e dockNotifList saem do notifications.ps1: notificações pendentes por app do dock e a lista "Notificações por app")
 #                                notifFeedWatch | notifHide | notifOpen (para a interface, notifFeed sai do notification-feed.ps1: as notificações do Windows nos Avisos)
-#                                wifiScan | wifiJoin | wifiForget | maintenance | shellAck | dockSlots | trayWatch | trayOpen | trayMenu | trayClose | trayKill
+#                                wifiScan | wifiJoin | wifiForget | maintenance | shellAck | dockSlots | trayWatch | trayOpen | trayMenu | trayClose | trayKill | sysIcons | driveEject
 #                                chat | chatSend | chatCancel | chatNew | chatOpen | chatDelete | chatCopy
 #                                workWatch | workRefresh | workOpen | workCopy | workMark
 #                                printerWatch | printerAction
@@ -245,11 +248,13 @@ function Invoke-UiMessage($json) {
         'agendaRefresh' { Start-AgendaFetch; Send-Agenda }
         'meetingOpen'   { Open-Meeting ([string]$msg.url) }
         'appsWatch'     { Set-AppsWatch ([bool]$msg.on) }
+        { $_ -in 'fileSearch', 'fileOpen' } { Invoke-FileSearchAction $msg }
         'bgWatch'       { Set-BgWatch ([bool]$msg.on) }
         { $_ -in 'bgStartup', 'bgKill' } { Invoke-BgAction $msg }
         'battery'       { Request-Battery }
         { $_ -in 'appIcons', 'appLaunch', 'windowFocus', 'appPin' } { Invoke-AppsAction $msg }
         { $_ -in 'btWatch', 'btLink' } { Invoke-BluetoothAction $msg }
+        { $_ -in 'btScan', 'btPair', 'btPairAnswer', 'btPairCancel' } { Invoke-BluetoothPairAction $msg }
         { $_ -in 'usageStatus', 'usageInstall' } { Invoke-UsageAction $msg }
         { $_ -in 'nekoSkins', 'nekoSkinsFolder' } { Invoke-NekoSkinsAction $msg }
         { $_ -in 'dockerCheck', 'dockerWatch', 'dockerAction', 'dockerLogs', 'dockerOpen', 'dockerProject' } { Invoke-DockerAction $msg }
@@ -263,6 +268,7 @@ function Invoke-UiMessage($json) {
         'shellAck'    { Receive-ShellAck ([string]$msg.part) }
         'dockSlots'   { Set-WinKeyDigitSlots ([int]$msg.visible) }
         { $_ -in 'trayWatch', 'trayOpen', 'trayMenu', 'trayClose', 'trayKill' } { Invoke-TrayAction $msg }
+        { $_ -in 'sysIcons', 'driveEject' } { Invoke-SysIconsAction $msg }
         { $_ -in 'chat', 'chatSend', 'chatCancel', 'chatNew', 'chatOpen', 'chatDelete', 'chatCopy' } { Invoke-ChatAction $msg }
         { $_ -in 'workWatch', 'workRefresh', 'workOpen', 'workCopy', 'workMark' } { Invoke-WorkAction $msg }
         { $_ -in 'printerWatch', 'printerAction' } { Invoke-PrinterAction $msg }

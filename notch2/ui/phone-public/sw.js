@@ -1,5 +1,6 @@
-// Service worker do celular. Sem cache (o estado do PC é sempre ao vivo e fica fora de qualquer cache): serve para a PWA ser
-// instalável e para receber o push "Claude precisa de você". O payload do push é só { t: 'claude', n, p, id? } (quantos pedidos, o
+// Service worker do celular. Duas funções: (1) guardar a cópia do app (HTML, JS, CSS, ícones e manifesto da build) para a PWA abrir
+// mesmo com o note de origem desligado; (2) receber o push "Claude precisa de você". O estado do PC é sempre ao vivo: nenhuma resposta
+// de /api (nem de outro endereço) passa por aqui nem é guardada. O payload do push é só { t: 'claude', n, p, id? } (quantos pedidos, o
 // projeto e, só quando há UM pedido de permissão, o id opaco dele); nunca traz ferramenta, alvo nem conversa: isso só aparece depois
 // de abrir o app (com o token).
 // Painel de notes: este mesmo arquivo é registrado uma vez por note. O note do painel (o do endereço aberto) usa o escopo da raiz;
@@ -16,9 +17,174 @@ const NOTE_HOST_RE = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]*
 const ANSWER_TIMEOUT_MS = 8000
 const TITLE = 'Claude precisa de você'
 
-self.addEventListener('install', () => self.skipWaiting())
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
-self.addEventListener('fetch', () => {})
+// ---------- Cópia do app (app shell) ----------
+// O build da PWA (vite.phone.config.ts + tools/sw-shell.mjs) troca as DUAS linhas abaixo: a versão é o hash do conteúdo do build
+// (mudou qualquer arquivo = sw.js diferente = o navegador instala o novo) e a lista tem todo arquivo do build (menos este). Cada linha
+// fica inteira numa linha só: o build as acha por ela. Sem build (teste, dev) valem os valores de aqui.
+const SHELL_VERSION = 'dev'
+const SHELL_FILES = ['./']
+const SHELL_PREFIX = 'notch-shell-'
+const SHELL_CACHE = SHELL_PREFIX + SHELL_VERSION
+/** Sem resposta da rede neste tempo, a navegação abre da cópia (a resposta que chegar depois ainda atualiza a cópia) */
+const NAVIGATION_TIMEOUT_MS = 3000
+/** O que um arquivo da build pode ser (o servidor da ponte só serve estas extensões); qualquer outra coisa nunca é guardada */
+const STATIC_FILE_RE = /\.(?:js|css|png|svg|ico|woff2|webmanifest)$/
+/** Busca na cópia: o endereço e o cabeçalho Vary não contam (a ponte serve o mesmo arquivo para todo mundo) */
+const MATCH = { ignoreSearch: true, ignoreVary: true }
+const TIMED_OUT = Symbol('timeout')
+
+/** CacheStorage, ou null onde ele não existe (a cópia some, o resto segue como era) */
+const cacheStorage = () => (self.caches && typeof self.caches.open === 'function' ? self.caches : null)
+
+/** Endereço do documento do app neste escopo: a chave da cópia do HTML (abrir "/", "/index.html" ou "/?x" é o mesmo documento) */
+const shellRoot = () => new URL('./', self.registration.scope).href
+
+/** Caminho do pedido dentro do escopo ('' = a raiz, 'assets/x.js'); null = outra origem, fora do escopo ou endereço que não decodifica */
+function scopedPath(url) {
+  const scope = new URL(self.registration.scope)
+  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return null
+  try {
+    return decodeURIComponent(url.pathname.slice(scope.pathname.length))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * O que é este pedido para a cópia: 'shell' (navegar para o documento do app), 'asset' (arquivo estático da build) ou null (não é da
+ * cópia: outro endereço, /api, o próprio sw.js, POST...). Só GET da própria origem; /api nunca, nem como arquivo.
+ */
+function classify(request) {
+  if (request.method !== 'GET') return null
+  let url
+  try {
+    url = new URL(request.url)
+  } catch {
+    return null
+  }
+  const rel = scopedPath(url)
+  if (rel === null || /(^|\/)api(\/|$)/.test(rel) || rel === 'sw.js') return null
+  if (request.mode === 'navigate') return rel === '' || rel === 'index.html' ? 'shell' : null
+  return STATIC_FILE_RE.test(rel) ? 'asset' : null
+}
+
+/** Chave de um arquivo estático na cópia: o endereço sem consulta nem fragmento */
+function assetKey(request) {
+  const url = new URL(request.url)
+  url.search = ''
+  url.hash = ''
+  return url.href
+}
+
+const CONNECT_SRC_RE = /(?:^|;)\s*connect-src\b/i
+const cspOf = (response) => response.headers.get('Content-Security-Policy') || ''
+
+/**
+ * Resposta a guardar do documento do app (`copy` já é um clone: ninguém mais lê o corpo). O CSP do servidor só traz `connect-src`
+ * (o que deixa a página chamar os outros notes da tailnet) depois que a ponte descobre o nome da máquina; se este HTML veio sem e a
+ * cópia anterior tinha, guarda com o CSP da anterior. Sem isso, um HTML pego logo na partida da ponte tiraria os outros notes do app aberto da cópia.
+ */
+function withKnownCsp(copy, previous) {
+  if (!previous || CONNECT_SRC_RE.test(cspOf(copy)) || !CONNECT_SRC_RE.test(cspOf(previous))) return copy
+  const headers = new Headers(copy.headers)
+  headers.set('Content-Security-Policy', cspOf(previous))
+  return new Response(copy.body, { status: copy.status, statusText: copy.statusText, headers })
+}
+
+/** Guarda o documento do app (resposta que pode ser consumida: passe um clone) */
+async function storeShell(cache, copy) {
+  const key = shellRoot()
+  await cache.put(key, withKnownCsp(copy, await cache.match(key, MATCH)))
+}
+
+/** Só resposta boa e direta vira cópia (erro de servidor, 404 e redirecionamento não) */
+const usable = (response) => !!response && response.ok && !response.redirected
+
+/** Espera `promise` (que nunca rejeita) por no máximo `ms` */
+function withTimeout(promise, ms) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(TIMED_OUT), ms)
+    promise.then((value) => {
+      clearTimeout(timer)
+      resolve(value)
+    })
+  })
+}
+
+/**
+ * Abrir o app: rede primeiro (a cópia é atualizada a cada resposta boa). Sem rede, com erro da ponte (502 do serve com o PC no ar e
+ * a ponte fora, 404...) ou sem resposta em 3 s, abre da cópia; a resposta que chegar depois do prazo ainda atualiza a cópia.
+ */
+async function shellResponse(event) {
+  const cache = await cacheStorage().open(SHELL_CACHE)
+  const network = self.fetch(event.request).then(
+    (response) => response,
+    () => null,
+  )
+  const first = await withTimeout(network, NAVIGATION_TIMEOUT_MS)
+  if (first !== TIMED_OUT && usable(first)) {
+    event.waitUntil(storeShell(cache, first.clone()).catch(() => {}))
+    return first
+  }
+  const cached = await cache.match(shellRoot(), MATCH)
+  if (first === TIMED_OUT) {
+    if (cached) {
+      event.waitUntil(network.then((late) => (usable(late) ? storeShell(cache, late) : undefined)).catch(() => {}))
+      return cached
+    }
+    const late = await network // sem cópia não há o que fazer: espera a rede
+    if (usable(late)) event.waitUntil(storeShell(cache, late.clone()).catch(() => {}))
+    return late || Response.error()
+  }
+  return cached || first || Response.error()
+}
+
+/** Arquivo da build: a cópia primeiro (o nome leva o hash do conteúdo); o que não está nela vem da rede e entra para a próxima vez */
+async function assetResponse(event) {
+  const cache = await cacheStorage().open(SHELL_CACHE)
+  const key = assetKey(event.request)
+  const hit = await cache.match(key, MATCH)
+  if (hit) return hit
+  const response = await self.fetch(event.request)
+  if (usable(response) && response.type !== 'opaque') event.waitUntil(cache.put(key, response.clone()).catch(() => {}))
+  return response
+}
+
+/** Instalação: baixa a build inteira para a cópia da versão. Qualquer arquivo que falhe derruba a instalação (a versão velha, com a cópia dela inteira, continua valendo) */
+async function precacheShell() {
+  const storage = cacheStorage()
+  if (!storage) return
+  const cache = await storage.open(SHELL_CACHE)
+  await Promise.all(
+    SHELL_FILES.map(async (file) => {
+      const url = new URL(file, self.registration.scope).href
+      const response = await self.fetch(new Request(url, { cache: 'reload' }))
+      if (!usable(response)) throw new Error('arquivo do app indisponível')
+      if (url === shellRoot()) await storeShell(cache, response)
+      else await cache.put(assetKey({ url }), response)
+    }),
+  )
+}
+
+/** Ativação: apaga a cópia das versões antigas (cada versão tem a sua, nunca se misturam) */
+async function dropOldShells() {
+  const storage = cacheStorage()
+  if (!storage || typeof storage.keys !== 'function') return
+  for (const name of await storage.keys()) if (name.startsWith(SHELL_PREFIX) && name !== SHELL_CACHE) await storage.delete(name)
+}
+
+// Só o registro do note do painel (escopo da raiz) guarda cópia e atende os pedidos do app; os registros ./n/<id>/ são só do aviso.
+// skipWaiting só depois da cópia pronta: versão nova entra em vigor na hora, sem esperar o app fechar, e uma instalação que falha não troca nada
+self.addEventListener('install', (event) => {
+  if (noteId()) return self.skipWaiting()
+  event.waitUntil(precacheShell().then(() => self.skipWaiting()))
+})
+self.addEventListener('activate', (event) => event.waitUntil((noteId() ? Promise.resolve() : dropOldShells()).then(() => self.clients.claim())))
+self.addEventListener('fetch', (event) => {
+  if (noteId() || !cacheStorage()) return
+  const kind = classify(event.request)
+  if (kind) event.respondWith(kind === 'shell' ? shellResponse(event) : assetResponse(event))
+})
 
 /** Id do note deste registro, tirado do escopo ./n/<id>/ ('' = o note do painel, escopo da raiz) */
 function noteId() {

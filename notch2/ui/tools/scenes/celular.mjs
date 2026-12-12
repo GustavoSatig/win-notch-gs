@@ -318,7 +318,7 @@ export default function scenes(ctx) {
 
     // Parte 3: painel de todos os notes. Um note real (ponte em 127.0.0.1, a origem da PWA) e os outros simulados por um fetch falso no
     // navegador (o CSP da ponte só libera *.<tailnet>.ts.net, então dois 127.0.0.1 não conversam: a conversa real entre dois notes fica
-    // para o roteiro real com a ponte-extra). Cobre: cards, detalhe com Conexão, adicionar (formato, rede, repetido), sem Tailscale, remover.
+    // para o roteiro real com a ponte-extra). Cobre: cards, origem fora (cópia do app e último estado visto), detalhe com Conexão, adicionar (formato, rede, repetido), sem Tailscale, remover.
     'celular-painel': async () => {
       console.log('PWA do celular: painel de notes (1 ponte real + notes simulados)')
       const dist = path.join(HERE, '..', '..', 'dist', 'phone')
@@ -334,7 +334,8 @@ export default function scenes(ctx) {
       const port = await freePort()
       const status = JSON.stringify({ BackendState: 'Running', Self: { UserID: 1, DNSName: 'avell.falsa.ts.net.' }, User: { 1: { LoginName: 'dono@example.com' } } })
       const exec = async (_e, args) => ({ stdout: args.join(' ') === 'status --json' ? status : JSON.stringify({ Web: { x: { Handlers: { '/': { Proxy: `http://127.0.0.1:${port}` } } } } }) })
-      const bridge = await startBridge({ paths, port, exec, exe: 'falso', onExit: () => {}, tickMs: 100 })
+      // `let`: a cena "origem fora" para esta ponte (o note onde o app foi aberto, "o Avell desligado") e sobe outra na mesma porta
+      let bridge = await startBridge({ paths, port, exec, exe: 'falso', onExit: () => {}, tickMs: 100 })
       await bridge.refreshTailscale()
       const pageText = () => evaluate('document.body.innerText')
       const fullShot = async (name) => {
@@ -352,6 +353,11 @@ export default function scenes(ctx) {
         await sleep(150)
       }
       const fakeCalls = async () => (await evaluate('window.__fakeCalls || []')) ?? []
+      /** Espera o texto da página bater com `test` (a consulta do painel roda a cada 5 s, a de note fora de alcance a cada 15 s) */
+      const waitText = async (test, ms) => {
+        for (let t = 0; t < ms; t += 500) { if (test.test(await pageText())) return true; await sleep(500) }
+        return test.test(await pageText())
+      }
       // notes simulados (*.falsa.ts.net): o fetch da página responde por eles; um que não está na tabela = sem resposta
       const TOKEN_B = 'B'.repeat(43)
       const FAKES = {
@@ -410,6 +416,37 @@ export default function scenes(ctx) {
         const calls1 = await fakeCalls()
         console.log('  cada token só no endereço do próprio note:', ok(calls1.length >= 4 && calls1.every((c) => c.auth === `Bearer ${TOKEN_B}`) && calls1.every((c) => /\.falsa\.ts\.net/.test(c.url))))
         await fullShot('celular-painel-lista'); await geometry('lista')
+
+        // 2b. origem fora: a ponte que serve o app (o note onde ele foi instalado) desliga, como o Avell desligado. O app guardou a cópia do
+        // service worker e o último estado visto: reabre sem a origem, o card dela diz "Fora de alcance · visto há …", a faixa avisa, os outros
+        // notes seguem; ao voltar a ponte (mesma porta, mesmos aparelhos) tudo se atualiza sozinho
+        const originLabel = (await evaluate("JSON.parse(localStorage.getItem('notch.panel.v1')).notes[0].label")) || ''
+        const originId = await evaluate("JSON.parse(localStorage.getItem('notch.panel.v1')).notes[0].id")
+        const seenRaw = (await evaluate("localStorage.getItem('notch.panel.seen.v1')")) || ''
+        console.log('  último estado visto guardado, só com números (sem texto de sessão nem token):', ok(!!JSON.parse(seenRaw || '{}').seen?.[originId] && !/token|title|project|note-setup|Painel de notes/i.test(seenRaw)))
+        const cacheInfo = await evaluate(`(async () => { const out = []; for (const name of await caches.keys()) { const c = await caches.open(name); out.push({ name, urls: (await c.keys()).map((r) => new URL(r.url).pathname) }) } return out })()`)
+        console.log('  cópia do app guardada (HTML, JS, CSS, ícones, manifesto), sem nada de /api:', ok(cacheInfo.length === 1 && /^notch-shell-[a-f0-9]{12}$/.test(cacheInfo[0].name) && cacheInfo[0].urls.includes('/') && cacheInfo[0].urls.some((u) => /^\/assets\/.*\.js$/.test(u)) && cacheInfo[0].urls.some((u) => /\.css$/.test(u)) && cacheInfo[0].urls.includes('/manifest.webmanifest') && !cacheInfo[0].urls.some((u) => u.startsWith('/api'))), cacheInfo[0]?.name ?? '')
+        bridge.stop()
+        await sleep(600)
+        const down = await waitText(/Sem conexão com/, 12000)
+        const listDown = await pageText()
+        console.log('  ponte de origem parada: card "Fora de alcance · visto há …" e a faixa "Sem conexão com <origem>":', ok(down && new RegExp(`Fora de alcance · visto (agora|há \\d+ s|há \\d+ min): notch aberto, 1 trabalhando`).test(listDown) && listDown.includes(`Sem conexão com ${originLabel}`) && /cópia guardada/.test(listDown)))
+        console.log('  os outros notes seguem normais (ThinkPad ok, Modo Jogo, pedido):', ok(/Claude precisa de você/.test(listDown) && /Modo Jogo/.test(listDown)))
+        await fullShot('celular-painel-origem-fora'); await geometry('origem fora')
+        // reabrir o app com a origem desligada: o service worker entrega o HTML, o JS e o CSS da cópia
+        const navigated = await call('Page.navigate', { url: `http://127.0.0.1:${port}/` })
+        await sleep(2500)
+        const reopened = await pageText()
+        console.log('  app reaberto com a origem desligada (da cópia guardada):', ok(!navigated.errorText && /Adicionar note/.test(reopened) && /ThinkPad/.test(reopened)), navigated.errorText ?? '')
+        console.log('  reaberto, o card de origem já mostra o último estado visto:', ok(await waitText(/Fora de alcance · visto há \d+ (s|min): notch aberto/, 8000)))
+        console.log('  faixa de novo e os outros notes seguem normais:', ok(/Sem conexão com/.test(await pageText()) && /git push|Claude precisa de você/.test(await pageText())))
+        await fullShot('celular-painel-origem-fora-reaberto')
+        // a ponte volta: o card e a faixa se atualizam sozinhos (nova tentativa a cada 15 s com a tela visível)
+        bridge = await startBridge({ paths, port, exec, exe: 'falso', onExit: () => {}, tickMs: 100 })
+        await bridge.refreshTailscale()
+        const back = await waitText(/^(?![\s\S]*Sem conexão com)[\s\S]*Adicionar note/, 30000)
+        console.log('  ponte de volta: a faixa some e o card volta ao estado ao vivo, sozinho:', ok(back && !/Fora de alcance · visto/.test(await pageText()) && /Notch aberto/i.test(await pageText())))
+        await fullShot('celular-painel-origem-volta')
 
         // 3. detalhe de um note de fora: sessões, pedido e Conexão
         await clickText('ThinkPad'); await sleep(1500)

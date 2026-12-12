@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { forgetNotePush } from './panel-push'
 import { addOfflineNote, addTailnetNote, loadPanel, MAX_NOTES, panelNote, removeNote, renameNote, savePanel, type PanelNote, type StorageLike, type TailnetNote } from './panel-store'
+import { loadSeen, POLL_MS, pollDue, pruneSeen, saveSeen, seenFromState, shouldPersistSeen, unreachableCardText, type SeenMap, type SeenState } from './panel-seen'
 import { fetchState, removeDevice } from './phone-api'
 import { NoteDetail } from './phone-app'
 import { AddNote, PairScreen, type PairedNote } from './scan'
@@ -8,9 +9,10 @@ import { CARD_TEXT, cardStateFromError, claudeSummary, firstRequestToAnswer, isN
 import { syncSwNotes } from './sw-notes'
 
 // Painel de todos os notes: um card por note (cada um com o próprio token), tocar abre o detalhe. A PWA fica instalada no note onde foi
-// aberta e chama os outros por fetch cross-origin (a ponte de cada note só aceita origens da mesma tailnet).
+// aberta e chama os outros por fetch cross-origin (a ponte de cada note só aceita origens da mesma tailnet). O app abre da cópia guardada
+// pelo service worker mesmo com o note de origem desligado: o card de cada note lembra o último estado visto (panel-seen.ts) e uma faixa avisa
+// quando é o note de origem que está fora.
 
-const POLL_MS = 5000
 const BUTTON = 'h-12 w-full rounded-full text-base font-semibold transition active:scale-[0.98]'
 
 type View = { kind: 'list' } | { kind: 'detail'; id: string; focus: string | null } | { kind: 'add' } | { kind: 'pair'; host: string; code: string }
@@ -32,28 +34,68 @@ function openStorage(): StorageLike {
 
 const isTailnet = (note: PanelNote): note is TailnetNote => note.kind === 'tailnet'
 
-/** Consulta o estado de todos os notes em paralelo a cada 5 s, só com a tela visível e a lista aberta; ao voltar para a tela consulta na hora */
-function usePanelStates(notes: readonly PanelNote[], active: boolean): Record<string, CardInfo> {
+interface PanelStates {
+  states: Record<string, CardInfo>
+  /** Último estado visto de cada note (guardado no aparelho: vale também com o note fora de alcance e depois de fechar o app) */
+  seen: SeenMap
+  /** Hora da última resposta (ou falta de resposta) de um note: o "visto há" do card se mede daqui */
+  now: number
+}
+
+/**
+ * Consulta o estado dos notes só com a tela visível e a lista aberta; ao voltar para a tela consulta todos na hora. Cada note tem o seu
+ * ritmo: o que responde, a cada 5 s; o que está fora de alcance, a cada 15 s (a tentativa sem resposta espera 4 s: tentar toda hora só
+ * gasta bateria). Cada um atualiza o card assim que responde, sem esperar o mais lento. Toda resposta boa vira o "último estado visto".
+ */
+function usePanelStates(notes: readonly PanelNote[], active: boolean, store: StorageLike): PanelStates {
   const [states, setStates] = useState<Record<string, CardInfo>>({})
+  const [seen, setSeen] = useState<SeenMap>(() => loadSeen(store))
+  const [now, setNow] = useState(() => Date.now())
   const targets = useMemo(() => notes.filter(isTailnet).map(({ id, host, token }) => ({ id, host, token })), [notes])
   useEffect(() => {
     if (!active || targets.length === 0) return
     let alive = true
     let timer: number | undefined
-    const run = async () => {
-      const results = await Promise.all(targets.map(async (t) => [t.id, await fetchState(t)] as const))
+    let current = loadSeen(store)
+    const keep = targets.map((t) => t.id)
+    const persisted = new Map<string, SeenState>(Object.entries(current))
+    const inFlight = new Set<string>()
+    const tries = new Map<string, number>()
+    const lastState = new Map<string, CardState>()
+    const poll = async (target: (typeof targets)[number]) => {
+      if (inFlight.has(target.id)) return
+      inFlight.add(target.id)
+      tries.set(target.id, Date.now())
+      const result = await fetchState(target)
+      inFlight.delete(target.id)
       if (!alive) return
-      setStates((previous) => {
-        const next: Record<string, CardInfo> = {}
-        for (const [id, result] of results) next[id] = result.ok ? { state: 'ok', data: result.data } : { state: cardStateFromError(result.error), data: null }
-        return { ...previous, ...next }
-      })
+      const at = Date.now()
+      let info: CardInfo
+      if (result.ok) {
+        const snapshot = seenFromState(result.data, at)
+        current = { ...current, [target.id]: snapshot }
+        setSeen(current)
+        if (shouldPersistSeen(persisted.get(target.id), snapshot)) {
+          persisted.set(target.id, snapshot)
+          saveSeen(store, current, keep)
+        }
+        info = { state: 'ok', data: result.data }
+      } else {
+        info = { state: cardStateFromError(result.error), data: null }
+      }
+      lastState.set(target.id, info.state)
+      setStates((previous) => ({ ...previous, [target.id]: info }))
+      setNow(at)
+    }
+    const tick = (all: boolean) => {
+      const t = Date.now()
+      for (const target of targets) if (all || pollDue(lastState.get(target.id) ?? null, tries.get(target.id), t)) void poll(target)
     }
     const stop = () => window.clearInterval(timer)
     const start = () => {
       stop()
-      void run()
-      timer = window.setInterval(() => void run(), POLL_MS)
+      tick(true)
+      timer = window.setInterval(() => tick(false), POLL_MS)
     }
     const onVisible = () => (document.visibilityState === 'visible' ? start() : stop())
     document.addEventListener('visibilitychange', onVisible)
@@ -63,14 +105,14 @@ function usePanelStates(notes: readonly PanelNote[], active: boolean): Record<st
       stop()
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [active, targets])
-  return states
+  }, [active, targets, store])
+  return { states, seen, now }
 }
 
 const STATE_DOT: Record<CardState, string> = { ok: 'bg-emerald-400', network: 'bg-white/30', revoked: 'bg-rose-400', owner: 'bg-amber-400', offline: 'bg-white/30', error: 'bg-amber-400' }
 
 /** Card de um note. Tocar abre o detalhe; com pedido do Claude esperando, o botão "Responder" abre o detalhe já no pedido (o botão fica fora do card-botão: não se aninha botão) */
-function NoteCard({ note, info, onOpen, onAnswer }: { note: PanelNote; info: CardInfo | undefined; onOpen: () => void; onAnswer: (requestId: string) => void }) {
+function NoteCard({ note, info, seen, now, onOpen, onAnswer }: { note: PanelNote; info: CardInfo | undefined; seen: SeenState | null; now: number; onOpen: () => void; onAnswer: (requestId: string) => void }) {
   const state: CardState | null = note.kind === 'offline' ? 'offline' : (info?.state ?? null)
   const data = info?.data ?? null
   const needs = data?.claude.requests.length ?? 0
@@ -82,8 +124,9 @@ function NoteCard({ note, info, onOpen, onAnswer }: { note: PanelNote; info: Car
           <span className="min-w-0 truncate text-base font-semibold">{note.label}</span>
           <span className={`size-2.5 shrink-0 rounded-full ${state ? STATE_DOT[state] : 'bg-white/20'}`} />
         </div>
-        {state === null && <p className="text-sm text-white/45">Consultando…</p>}
-        {state !== null && state !== 'ok' && <p className={`text-sm ${state === 'revoked' || state === 'owner' || state === 'error' ? 'text-amber-300' : 'text-white/55'}`}>{CARD_TEXT[state]}</p>}
+        {(state === null || state === 'network') && <p className={`text-sm ${state === null ? 'text-white/45' : 'text-white/55'}`}>{unreachableCardText(state, seen, now)}</p>}
+        {state === 'network' && seen && <p className="text-xs text-white/35">Desligado ou sem Tailscale</p>}
+        {state !== null && state !== 'ok' && state !== 'network' && <p className={`text-sm ${state === 'revoked' || state === 'owner' || state === 'error' ? 'text-amber-300' : 'text-white/55'}`}>{CARD_TEXT[state]}</p>}
         {state === 'ok' && data && (
           <>
             <p className="text-sm text-white/65">
@@ -153,6 +196,7 @@ export function PanelApp() {
       notesRef.current = next
       setNotes(next)
       savePanel(store, next)
+      pruneSeen(store, next) // o note removido do painel leva o último estado visto dele
       void syncSwNotes(next) // o service worker lê daqui o nome do note (título do aviso) e o Bearer (Permitir/Negar na notificação)
     },
     [store],
@@ -176,7 +220,11 @@ export function PanelApp() {
     return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
   }, [panelHost])
 
-  const states = usePanelStates(notes, view.kind === 'list')
+  const { states, seen, now } = usePanelStates(notes, view.kind === 'list', store)
+  // Faixa de aviso: só quando o note de ONDE O APP VEIO (o do endereço aberto) está fora de alcance; os outros notes seguem pelo endereço de cada um
+  const originNote = panelNote(notes, panelHost)
+  const originOut = originNote !== undefined && states[originNote.id]?.state === 'network'
+  const othersOk = notes.some((n) => n.kind === 'tailnet' && n.id !== originNote?.id && states[n.id]?.state === 'ok')
 
   const paired = (result: PairedNote) => {
     const added = addTailnetNote(notesRef.current, result)
@@ -247,6 +295,12 @@ export function PanelApp() {
   return (
     <div className="mx-auto flex min-h-screen max-w-sm flex-col gap-3 p-5">
       <h1 className="text-xl font-semibold">Notch</h1>
+      {originNote && originOut && (
+        <div role="status" aria-label="Sem conexão com o note de origem" className="rounded-xl bg-white/[0.05] px-3 py-2 text-xs leading-snug text-white/55">
+          <p className="font-semibold text-white/70">Sem conexão com {originNote.label}</p>
+          <p>O app abriu da cópia guardada neste celular.{othersOk ? " Os outros notes seguem normais." : ""}</p>
+        </div>
+      )}
       {notice && (
         <p role="status" className="rounded-xl bg-amber-300/10 p-3 text-sm text-amber-200" onClick={() => setNotice('')}>
           {notice}
@@ -258,7 +312,7 @@ export function PanelApp() {
         <ul className="flex flex-col gap-3" aria-label="Notes">
           {notes.map((note) => (
             <li key={note.id}>
-              <NoteCard note={note} info={states[note.id]} onOpen={() => setView({ kind: 'detail', id: note.id, focus: null })} onAnswer={(requestId) => setView({ kind: 'detail', id: note.id, focus: requestId })} />
+              <NoteCard note={note} info={states[note.id]} seen={seen[note.id] ?? null} now={now} onOpen={() => setView({ kind: 'detail', id: note.id, focus: null })} onAnswer={(requestId) => setView({ kind: 'detail', id: note.id, focus: requestId })} />
             </li>
           ))}
         </ul>

@@ -368,3 +368,8 @@
 - Junção: conflitos com a chave do Tailscale (api.ps1, notch2.ps1, actions.js, CONTRATOS, control.tsx) resolvidos mantendo os dois; cena `celular-apps-energia` com a busca "configura" (a anterior esperava achar "Configurações" com "configuracao").
 - Testes: interface 535, celular 84, Linux 161, todos do host; previews `celular-apps`, `celular-energia-*`, `notch-energia-remota`, `celular-controle` sem ERRADO. Reiniciar/Desligar de verdade só com o Gustavo.
   → desfazer: `git revert` do commit, `npm run build` e reabrir o notch
+
+## 12/12/2026 — Celular › Abrir com o note desligado
+- (`Hub - notch #28`) O service worker guarda o app (HTML, JS, CSS, ícones, manifesto) com versão por hash da build (`tools/sw-shell.mjs` no build da PWA): navegação com rede = rede primeiro; sem rede, erro ou 3 s sem resposta = cópia. `/api` nunca passa pelo SW. O painel guarda o último estado visto de cada note (`panel-seen.ts`: só `at`, notch, Modo Jogo, esperando, trabalhando) e mostra "Fora de alcance · visto há 2 h: notch aberto, 1 esperando". Faixa "Sem conexão com <origem>" quando o note de onde o app foi instalado está fora. Build nova troca a cópia na próxima abertura com rede (recarrega uma vez).
+- Testes: interface 556, celular 84; previews `celular-painel` (com origem fora, reaberto e volta), `celular-pwa`, `celular-pedidos` sem ERRADO.
+  → desfazer: `git revert` do commit e `npm run build`

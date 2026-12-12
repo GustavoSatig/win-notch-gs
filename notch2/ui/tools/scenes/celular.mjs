@@ -395,6 +395,8 @@ export default function scenes(ctx) {
         fs.writeFileSync(path.join(paths.requests, 'p.json'), JSON.stringify({ action: 'pair-start', codeHash: sha256(code), expiresAt: Date.now() + 120000 }))
         await sleep(400)
         await call('Page.navigate', { url: `http://127.0.0.1:${port}/#parear=${code}` }); await sleep(900)
+        console.log('  primeiro pareamento num endereço novo: dica do outro painel:', ok(/Tem outro painel\? No app antigo: Painel › Levar o painel para outro endereço/.test(await pageText())))
+        await fullShot('celular-painel-parear-dica')
         await clickText('Conectar'); await sleep(1500)
         const t1 = await pageText()
         console.log('  pareou pelo QR e abriu o detalhe do note:', ok(/‹ Painel/.test(t1) && /Conexão/.test(t1) && /Remover do painel/.test(t1)))
@@ -476,9 +478,81 @@ export default function scenes(ctx) {
         await clickText('Remover do painel'); await sleep(600)
         console.log('  remover o note sem Tailscale: só local, sem chamada:', ok(!/ThinkPad da empresa/.test(await pageText()) && (await fakeCalls()).every((c) => c.method !== 'DELETE')))
 
+        // 5b. levar o painel para outro endereço: o link com o pacote cifrado no fragmento e a importação no endereço novo. O endereço novo é uma
+        // segunda ponte em outra porta de 127.0.0.1 (outra origem = painel vazio, como abrir o app pelo endereço do ThinkPad). Os notes de
+        // *.falsa.ts.net são de outra tailnet que 127.0.0.1 e ficam de fora; o note real não responde de outra origem (CORS só vale na tailnet): entra "sem conferir".
+        const port2 = await freePort()
+        const base2 = fs.mkdtempSync(path.join(os.tmpdir(), 'celular-painel2-'))
+        const paths2 = phonePaths({ env: { NOTCH_DATA_DIR: base2 }, dist })
+        fs.mkdirSync(paths2.claudeRequests, { recursive: true })
+        fs.writeFileSync(paths2.heartbeat, '')
+        const beat2 = setInterval(() => fs.writeFileSync(paths2.heartbeat, ''), 1000)
+        const exec2 = async (_e, args) => ({ stdout: args.join(' ') === 'status --json' ? status : JSON.stringify({ Web: { x: { Handlers: { '/': { Proxy: `http://127.0.0.1:${port2}` } } } } }) })
+        const bridge2 = await startBridge({ paths: paths2, port: port2, exec: exec2, exe: 'falso', onExit: () => {}, tickMs: 100 })
+        await bridge2.refreshTailscale()
+        try {
+          const realToken = JSON.parse((await evaluate("localStorage.getItem('notch.panel.v1')")) || '{}').notes[0].token
+          const listNow = await pageText()
+          console.log('  rodapé do painel: "Levar o painel para outro endereço":', ok(/Levar o painel para outro endereço/.test(listNow)))
+          await clickText('Levar o painel para outro endereço'); await sleep(600)
+          const carryText = await pageText()
+          console.log('  tela de levar: destinos do painel, outro endereço, validade de 10 minutos, não enviar a ninguém:', ok(/Levar o painel para outro endereço/.test(carryText) && /ThinkPad/.test(carryText) && /Outro endereço/.test(carryText) && /10 minutos/.test(carryText) && /não envie a ninguém/.test(carryText)))
+          await fullShot('celular-painel-levar'); await geometry('levar o painel')
+          await clickText('Outro endereço'); await sleep(300)
+          await typeInto('maquina.tail1234.ts.net', 'https://outra.rival.ts.net/'); await clickText('Gerar link'); await sleep(300)
+          console.log('  destino de outra tailnet recusado em palavras:', ok(/outra tailnet/.test(await pageText())))
+          await typeInto('maquina.tail1234.ts.net', `127.0.0.1:${port2}`); await clickText('Gerar link'); await sleep(900)
+          const made = await pageText()
+          console.log('  link pronto: validade, "Copiar link" e "Abra no Chrome deste celular":', ok(/Link pronto · vale até \d\d:\d\d/.test(made) && /Copiar link/.test(made) && /Abra no Chrome deste celular/.test(made)))
+          console.log('  o link não aparece na tela (só se copiar falhar):', ok(!/#painel=/.test(made)))
+          await evaluate(`(() => { window.__copied = ''; Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async (t) => { window.__copied = t } }) })()`)
+          await clickText('Copiar link'); await sleep(400)
+          const copied = (await evaluate('window.__copied')) || ''
+          console.log('  copiou o link inteiro: fragmento com pacote e chave, nenhum token em claro:', ok(copied.startsWith(`http://127.0.0.1:${port2}/#painel=`) && /&k=[A-Za-z0-9_-]{43}$/.test(copied) && !copied.includes(realToken) && !copied.includes(TOKEN_B) && /Link copiado/.test(await pageText())))
+          await fullShot('celular-painel-link-pronto'); await geometry('link pronto')
+
+          // abre o link no endereço novo: o fragmento sai do endereço na hora, a tela mostra os notes e a conferência de cada um
+          await call('Page.navigate', { url: copied })
+          await waitText(/Importar 1 note|Nada novo para importar/, 12000)
+          const hashAfter = await evaluate('location.hash')
+          const imp = await pageText()
+          console.log('  link aberto no endereço novo: fragmento limpo do endereço na hora:', ok(hashAfter === '' && /Levar o painel para cá/.test(imp)))
+          console.log('  mostra o note real (sem resposta de outra origem: entra sem conferir) e os de outra tailnet ficam de fora:', ok(new RegExp(`127\\.0\\.0\\.1:${port}`).test(imp) && /Sem resposta agora/.test(imp) && /4 notes de outra tailnet ficaram de fora/.test(imp) && /Importar 1 note/.test(imp)))
+          console.log('  nada do pacote ficou no armazenamento antes de confirmar:', ok((await evaluate("localStorage.getItem('notch.panel.v1')")) === null))
+          await fullShot('celular-painel-importar'); await geometry('importar')
+          await clickText('Importar 1 note'); await sleep(1200)
+          const done = await pageText()
+          const store2 = JSON.parse((await evaluate("localStorage.getItem('notch.panel.v1')")) || '{}')
+          console.log('  importou: aviso com os avisos do Claude e o note na lista, com o token certo só neste endereço:', ok(/Importei 1 note/.test(done) && /ligue de novo no detalhe de cada note/.test(done) && store2.notes?.length === 1 && store2.notes[0].host === `127.0.0.1:${port}` && store2.notes[0].token === realToken))
+          await fullShot('celular-painel-importado'); await geometry('importado')
+          // o mesmo link outra vez (ainda dentro dos 10 minutos): o note já está, nada muda
+          // (about:blank antes: o app lê o fragmento só ao abrir, e trocar só o # não recarrega a página)
+          await call('Page.navigate', { url: 'about:blank' }); await sleep(300)
+          await call('Page.navigate', { url: copied })
+          await waitText(/Nada novo para importar|Importar 1 note/, 12000)
+          const again = await pageText()
+          console.log('  de novo: "Já está neste painel" e nada novo para importar:', ok(/Já está neste painel/.test(again) && /Nada novo para importar/.test(again) && !/Importar \d/.test(again)))
+          // link cortado no fim (sem a chave) não vira importação: a página abre o painel normal
+          await call('Page.navigate', { url: 'about:blank' }); await sleep(300)
+          await call('Page.navigate', { url: copied.replace(/&k=.*$/, '') }); await sleep(1500)
+          console.log('  link sem a chave: abre o painel normal, sem importar nada:', ok(!/Levar o painel para cá/.test(await pageText()) && /Adicionar note/.test(await pageText())))
+          // chave trocada: o pacote não abre
+          const badKey = copied.replace(/&k=.*$/, '&k=' + 'A'.repeat(43))
+          await call('Page.navigate', { url: 'about:blank' }); await sleep(300)
+          await call('Page.navigate', { url: badKey }); await sleep(1500)
+          console.log('  chave errada: "a chave não confere":', ok(/a chave não confere/.test(await pageText())))
+        } finally {
+          clearInterval(beat2)
+          bridge2.stop()
+          fs.rmSync(base2, { recursive: true, force: true })
+        }
+        // volta ao endereço de origem (o painel completo) para os passos seguintes
+        await call('Page.navigate', { url: `http://127.0.0.1:${port}/` }); await sleep(2200)
+
         // 6. remover do painel: note que responde (DELETE e some) e note sem resposta (some só daqui, com aviso)
         await clickText('ThinkPad'); await sleep(1200)
         await clickText('Remover do painel'); await sleep(300)
+        console.log('  note comum (nem o de origem, nem o último): sem aviso de perder pareamentos:', ok(!/Desinstalar o app ou limpar os dados/.test(await pageText())))
         await clickText('Remover'); await sleep(900)
         const t4 = await pageText()
         const deletes = (await fakeCalls()).filter((c) => c.method === 'DELETE')
@@ -494,6 +568,9 @@ export default function scenes(ctx) {
         const label = (await evaluate("JSON.parse(localStorage.getItem('notch.panel.v1')).notes[0].label")) || ''
         await clickText(label); await sleep(1000)
         await clickText('Remover do painel'); await sleep(300)
+        const warn = await pageText()
+        console.log('  remover o note de origem: avisa que desinstalar o app apaga os pareamentos e oferece levar o painel:', ok(/Este é o note de onde o app foi aberto/.test(warn) && /Desinstalar o app ou limpar os dados do navegador apaga todos os pareamentos/.test(warn) && /Levar o painel para outro endereço/.test(warn)))
+        await fullShot('celular-painel-remover-aviso'); await geometry('remover com aviso')
         await clickText('Remover'); await sleep(1200)
         const devices = JSON.parse(fs.readFileSync(paths.devices, 'utf8')).devices
         console.log('  Remover do painel no note real: aparelho sai do aparelhos.json:', ok(devices.length === 0))

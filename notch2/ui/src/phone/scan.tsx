@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { pair } from './phone-api'
 import { ERROR_TEXT, guessDeviceName, LINK_ERROR_TEXT, parsePairLink, type ApiErrorKind } from './phone-logic'
+import { CARRY_HINT } from './panel-carry'
 import { MAX_NOTES, MAX_NOTES_TEXT } from './panel-store'
 
 // Adicionar um note ao painel: ler o QR do notch dele (câmera, quando o navegador tem BarcodeDetector) ou colar o link do QR.
@@ -19,7 +20,7 @@ export interface PairedNote {
 }
 
 /** Troca o código do QR pelo token deste aparelho no note `host` (o nome do aparelho aparece na lista de Ajustes › Celular do PC) */
-export function PairScreen({ host, code, onDone, onCancel }: { host: string; code: string; onDone: (note: PairedNote) => void; onCancel: () => void }) {
+export function PairScreen({ host, code, carryHint, onDone, onCancel }: { host: string; code: string; carryHint: boolean; onDone: (note: PairedNote) => void; onCancel: () => void }) {
   const [name, setName] = useState(() => guessDeviceName(navigator.userAgent))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiErrorKind | null>(null)
@@ -36,6 +37,7 @@ export function PairScreen({ host, code, onDone, onCancel }: { host: string; cod
     <div className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-4 p-5">
       <h1 className="text-xl font-semibold">Conectar ao notch</h1>
       <p className="break-all text-xs text-white/45">{host}</p>
+      {carryHint && <p className="text-sm text-white/60">{CARRY_HINT}</p>}
       <div className={CARD}>
         <label className="flex flex-col gap-2 text-sm text-white/70">
           Nome deste aparelho

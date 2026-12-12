@@ -76,13 +76,22 @@ export function parsePanel(raw: string | null): PanelNote[] {
     if (n.kind === 'offline') {
       out.push({ id: n.id, kind: 'offline', label: cleanLabel(n.label, 'PC sem Tailscale'), addedAt: text(n.addedAt, 40) })
     } else if (n.kind === 'tailnet') {
-      if (!isNoteHost(n.host) || typeof n.token !== 'string' || !TOKEN_RE.test(n.token) || out.some((o) => o.kind === 'tailnet' && o.host === n.host)) continue
-      const deviceId = typeof n.deviceId === 'string' && DEVICE_ID_RE.test(n.deviceId) ? n.deviceId : ''
-      out.push({ id: n.id, kind: 'tailnet', host: n.host, label: cleanLabel(n.label, hostLabel(n.host)), pcName: text(n.pcName, 60), token: n.token, deviceId, deviceName: text(n.deviceName, LABEL_MAX), addedAt: text(n.addedAt, 40) })
+      const fields = readTailnetFields(n)
+      if (!fields || out.some((o) => o.kind === 'tailnet' && o.host === fields.host)) continue
+      out.push({ id: n.id, kind: 'tailnet', ...fields })
     }
     if (out.length >= MAX_NOTES) break
   }
   return out
+}
+
+/** Os campos de um note com conexão, conferidos um a um (endereço de note, token no formato da ponte); o que não bate = null. Usado ao ler o painel e ao importar de outro endereço */
+export function readTailnetFields(raw: unknown): Omit<TailnetNote, 'id' | 'kind'> | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const n = raw as Record<string, unknown>
+  if (!isNoteHost(n.host) || typeof n.token !== 'string' || !TOKEN_RE.test(n.token)) return null
+  const deviceId = typeof n.deviceId === 'string' && DEVICE_ID_RE.test(n.deviceId) ? n.deviceId : ''
+  return { host: n.host, label: cleanLabel(n.label, hostLabel(n.host)), pcName: text(n.pcName, 60), token: n.token, deviceId, deviceName: text(n.deviceName, LABEL_MAX), addedAt: text(n.addedAt, 40) }
 }
 
 /** Grava a lista; false = sem armazenamento (a conexão vale só até recarregar) */
@@ -159,6 +168,18 @@ export const removeNote = (notes: readonly PanelNote[], id: string): PanelNote[]
 
 export const renameNote = (notes: readonly PanelNote[], id: string, label: string): PanelNote[] =>
   notes.map((n) => (n.id === id ? { ...n, label: cleanLabel(label, n.kind === 'tailnet' ? hostLabel(n.host) : 'PC sem Tailscale') } : n))
+
+/**
+ * O que tirar este note do painel faz perder: `last` = é o último note com token deste celular; `origin` = é o note de onde o app foi aberto
+ * (o endereço da página). Os dois casos avisam que desinstalar o app ou limpar os dados apaga os pareamentos e sugerem levar o painel para
+ * outro endereço antes. Note sem Tailscale (sem token) e qualquer outro note não avisam.
+ */
+export type RemovalRisk = 'last' | 'origin'
+export function removalRisk(notes: readonly PanelNote[], note: PanelNote, panelHost: string): RemovalRisk | null {
+  if (note.kind !== 'tailnet') return null
+  if (notes.filter((n) => n.kind === 'tailnet').length <= 1) return 'last'
+  return note.host === panelHost ? 'origin' : null
+}
 
 /** O note que é a origem da página aberta (a PWA foi instalada nele: as chamadas dele são da mesma origem) */
 export const panelNote = (notes: readonly PanelNote[], host: string): TailnetNote | undefined =>

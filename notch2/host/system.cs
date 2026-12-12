@@ -14,12 +14,12 @@ namespace Notch2 {
     interface IMMDevice { int Activate(ref Guid iid, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IMMDeviceEnumerator { int NotImpl1(); int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice dev); }
-    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumerator { }
 
     // Volume da saída de áudio padrão (pega o dispositivo a cada chamada: fone/caixa podem trocar)
     public static class Audio {
         static IAudioEndpointVolume Endpoint() {
-            var en = (IMMDeviceEnumerator)new MMDeviceEnumerator();
+            // Pelo CLSID, como audio.cs, osd-keys.cs e bluetooth.cs: com classe COM própria, "new" pode devolver o objeto de outra classe do host e o cast falha
+            var en = (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")));
             IMMDevice dev;
             Marshal.ThrowExceptionForHR(en.GetDefaultAudioEndpoint(0, 1, out dev));   // 0 = saída, 1 = multimídia
             var iid = typeof(IAudioEndpointVolume).GUID;

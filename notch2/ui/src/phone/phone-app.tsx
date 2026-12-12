@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { answerRequest, fetchState } from './phone-api'
 import { readPushStatus } from './panel-push'
 import { PcControl } from './control'
-import { cleanLabel, type TailnetNote } from './panel-store'
+import { REMOVAL_RISK_TEXT, REMOVAL_RISK_TITLE } from './panel-carry'
+import { cleanLabel, type RemovalRisk, type TailnetNote } from './panel-store'
 import { dateText, ERROR_TEXT, guessDeviceName, SESSION_LABEL, type AnswerBody, type ApiErrorKind, type PhoneStateData, type PushStatus } from './phone-logic'
 import { PushCard } from './push-card'
 import { RequestCard } from './requests'
@@ -29,7 +30,7 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 /** Conexão: endereço, nome deste aparelho, conectado desde, aviso ligado/desligado, renomear e "Remover do painel" */
-function Connection({ note, onRename, onRemove, onReconnect, revoked }: { note: TailnetNote; onRename: (label: string) => void; onRemove: () => Promise<void>; onReconnect: () => void; revoked: boolean }) {
+function Connection({ note, onRename, onRemove, onReconnect, revoked, removeRisk, onCarry }: { note: TailnetNote; onRename: (label: string) => void; onRemove: () => Promise<void>; onReconnect: () => void; revoked: boolean; removeRisk: RemovalRisk | null; onCarry: () => void }) {
   const [label, setLabel] = useState(note.label)
   const [push, setPush] = useState<PushStatus | null>(null)
   const [confirm, setConfirm] = useState(false)
@@ -78,6 +79,15 @@ function Connection({ note, onRename, onRemove, onReconnect, revoked }: { note: 
       </label>
       {confirm ? (
         <div className="mt-4 flex flex-col gap-2">
+          {removeRisk && (
+            <div role="alert" className="flex flex-col gap-2 rounded-xl bg-amber-300/10 p-3 text-sm text-amber-200">
+              <p className="font-semibold">{REMOVAL_RISK_TITLE[removeRisk]}</p>
+              <p>{REMOVAL_RISK_TEXT}</p>
+              <button type="button" disabled={busy} onClick={onCarry} className="h-11 w-full rounded-full bg-amber-300/90 text-sm font-semibold text-black transition active:scale-[0.98] disabled:opacity-40">
+                Levar o painel para outro endereço
+              </button>
+            </div>
+          )}
           <p className="text-sm text-amber-200">Este celular deixa de ver este PC e a conexão dele é desfeita (quando o PC estiver ao alcance).</p>
           <div className="flex gap-3">
             <button type="button" disabled={busy} onClick={() => setConfirm(false)} className="h-11 flex-1 rounded-full bg-white/10 text-sm font-semibold text-white/85 ring-1 ring-white/15 disabled:opacity-40">
@@ -104,6 +114,8 @@ export function NoteDetail({
   onRename,
   onRemove,
   onReconnect,
+  removeRisk,
+  onCarry,
 }: {
   note: TailnetNote
   focusId: string | null
@@ -111,6 +123,9 @@ export function NoteDetail({
   onRename: (label: string) => void
   onRemove: () => Promise<void>
   onReconnect: () => void
+  /** o que remover este note faz perder (último note com token ou o note de origem): avisa antes e sugere levar o painel para outro endereço */
+  removeRisk: RemovalRisk | null
+  onCarry: () => void
 }) {
   const [data, setData] = useState<PhoneStateData | null>(null)
   const [error, setError] = useState<ApiErrorKind | null>(null)
@@ -242,7 +257,7 @@ export function NoteDetail({
       )}
       {!data && !error && <p className="text-sm text-white/45">Carregando…</p>}
       {data && <PushCard key={id} note={{ id, host, token }} onRevoked={markRevoked} />}
-      <Connection key={`${id}-${token}`} note={note} onRename={onRename} onRemove={onRemove} onReconnect={onReconnect} revoked={revoked} />
+      <Connection key={`${id}-${token}`} note={note} onRename={onRename} onRemove={onRemove} onReconnect={onReconnect} revoked={revoked} removeRisk={removeRisk} onCarry={onCarry} />
     </div>
   )
 }

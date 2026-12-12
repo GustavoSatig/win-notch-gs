@@ -228,8 +228,19 @@ function Get-ApiAclProblem($rules) {
 
 # ---------- leitura do estado do host (testes trocam estas três) ----------
 
+# Falha de leitura do som no log: o state.get roda a cada poucos segundos, então vai uma linha por mudança de erro, não uma por consulta
+$script:apiAudioFail = @{}
+function Write-ApiAudioFail([string]$what, $err) {
+    $e = $err.Exception
+    while ($e.InnerException) { $e = $e.InnerException }
+    $text = "$($e.GetType().Name): $($e.Message)"
+    if ($script:apiAudioFail[$what] -ceq $text) { return }
+    $script:apiAudioFail[$what] = $text
+    Write-NotchLog "API: $what do som não lido ($text)"
+}
+
 # Mudo da saída de som agora ($null = não deu para ler)
-function Read-ApiMute { try { [bool][Notch2.Audio]::GetMute() } catch { $null } }
+function Read-ApiMute { try { [bool][Notch2.Audio]::GetMute() } catch { Write-ApiAudioFail 'mudo' $_; $null } }
 
 # Mudo do microfone padrão ($null = sem microfone ou não deu para ler)
 function Read-ApiMicMute { try { $mic = [Notch2.Sound.Devices]::Mic(); if ($mic) { [bool]$mic[1] } else { $null } } catch { $null } }
@@ -255,7 +266,7 @@ function Read-ApiSystem {
 }
 
 # Volume da saída de som, 0 a 100 ($null = não deu para ler)
-function Read-ApiVolume { try { $v = [int][Notch2.Audio]::GetVolume(); if ($v -ge 0 -and $v -le 100) { $v } else { $null } } catch { $null } }
+function Read-ApiVolume { try { $v = [int][Notch2.Audio]::GetVolume(); if ($v -ge 0 -and $v -le 100) { $v } else { $null } } catch { Write-ApiAudioFail 'volume' $_; $null } }
 
 # Modo de energia do Windows (só onde não há o Avell Custom Control: lá o notch mostra os modos da Avell em vez destes)
 function Read-ApiPowerMode { if ($HAS_AVELL) { return $null }; try { Get-PowerMode } catch { $null } }

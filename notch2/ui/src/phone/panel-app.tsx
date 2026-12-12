@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CarryImport, CarryLink } from './carry'
+import { CARRY_HINT, mergeCarried, takeInitialHash, type CarryNote } from './panel-carry'
 import { forgetNotePush } from './panel-push'
-import { addOfflineNote, addTailnetNote, loadPanel, MAX_NOTES, panelNote, removeNote, renameNote, savePanel, type PanelNote, type StorageLike, type TailnetNote } from './panel-store'
+import { addOfflineNote, addTailnetNote, loadPanel, MAX_NOTES, panelNote, removalRisk, removeNote, renameNote, savePanel, type PanelNote, type StorageLike, type TailnetNote } from './panel-store'
 import { loadSeen, POLL_MS, pollDue, pruneSeen, saveSeen, seenFromState, shouldPersistSeen, unreachableCardText, type SeenMap, type SeenState } from './panel-seen'
 import { fetchState, removeDevice } from './phone-api'
 import { NoteDetail } from './phone-app'
 import { AddNote, PairScreen, type PairedNote } from './scan'
-import { CARD_TEXT, cardStateFromError, claudeSummary, firstRequestToAnswer, isNoteHost, parseNoteHash, parsePairHash, type CardState, type PhoneStateData } from './phone-logic'
+import { CARD_TEXT, cardStateFromError, claudeSummary, firstRequestToAnswer, isNoteHost, type CardState, type PhoneStateData } from './phone-logic'
 import { syncSwNotes } from './sw-notes'
 
 // Painel de todos os notes: um card por note (cada um com o próprio token), tocar abre o detalhe. A PWA fica instalada no note onde foi
@@ -15,7 +17,13 @@ import { syncSwNotes } from './sw-notes'
 
 const BUTTON = 'h-12 w-full rounded-full text-base font-semibold transition active:scale-[0.98]'
 
-type View = { kind: 'list' } | { kind: 'detail'; id: string; focus: string | null } | { kind: 'add' } | { kind: 'pair'; host: string; code: string }
+type View =
+  | { kind: 'list' }
+  | { kind: 'detail'; id: string; focus: string | null }
+  | { kind: 'add' }
+  | { kind: 'pair'; host: string; code: string }
+  | { kind: 'carry' }
+  | { kind: 'import'; blob: string; key: string }
 
 interface CardInfo {
   state: CardState
@@ -171,16 +179,12 @@ function OfflineDetail({ note, onBack, onRemove }: { note: PanelNote; onBack: ()
 export function PanelApp() {
   const panelHost = window.location.host
   const [store] = useState(openStorage)
-  // O código e o destino saem do endereço no primeiro render (replaceState): não ficam no histórico nem em Referer
-  const [initial] = useState(() => {
-    const pairCode = parsePairHash(window.location.hash)
-    const target = parseNoteHash(window.location.hash)
-    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search)
-    return { pairCode, target }
-  })
+  // O código do QR, o destino do aviso e o pacote do painel saem do endereço no primeiro render (replaceState): não ficam no histórico nem em Referer
+  const [initial] = useState(() => takeInitialHash(window.location, window.history))
   const [notes, setNotes] = useState<PanelNote[]>(() => loadPanel(store, panelHost))
   const notesRef = useRef(notes)
   const [view, setView] = useState<View>(() => {
+    if (initial.carry) return { kind: 'import', blob: initial.carry.blob, key: initial.carry.key }
     if (initial.pairCode && isNoteHost(panelHost)) return { kind: 'pair', host: panelHost, code: initial.pairCode }
     const { target } = initial
     if (target) {
@@ -250,8 +254,29 @@ export function PanelApp() {
     setView({ kind: 'list' })
   }
 
+  // Importar o pacote de um link "Levar o painel para outro endereço": o que ainda não está aqui entra; repetido não muda
+  const importCarried = (incoming: CarryNote[]) => {
+    const merged = mergeCarried(notesRef.current, incoming)
+    if (merged.added.length > 0) commit(merged.notes)
+    const parts: string[] = []
+    if (merged.added.length > 0) {
+      parts.push(`Importei ${merged.added.length === 1 ? '1 note' : `${merged.added.length} notes`}: ${merged.added.map((n) => n.label).join(', ')}.`)
+      parts.push('Os avisos do Claude são de cada endereço: ligue de novo no detalhe de cada note.')
+    } else parts.push('Nada novo para importar.')
+    if (merged.full.length > 0) parts.push(`O painel já tem ${MAX_NOTES} notes: ${merged.full.length === 1 ? '1 ficou' : `${merged.full.length} ficaram`} de fora.`)
+    setNotice(parts.join(' '))
+    setView({ kind: 'list' })
+  }
+
+  if (view.kind === 'import') {
+    return <CarryImport blob={view.blob} carryKey={view.key} panelHost={panelHost} existing={notes} onImport={importCarried} onCancel={() => setView({ kind: 'list' })} />
+  }
+  if (view.kind === 'carry') {
+    return <CarryLink notes={notes} panelHost={panelHost} onBack={() => setView({ kind: 'list' })} />
+  }
   if (view.kind === 'pair') {
-    return <PairScreen host={view.host} code={view.code} onDone={paired} onCancel={() => setView({ kind: 'list' })} />
+    // endereço sem nenhum note ainda: o painel antigo (em outro endereço) não é visível daqui, então a tela lembra do link que o leva
+    return <PairScreen host={view.host} code={view.code} carryHint={!notes.some(isTailnet)} onDone={paired} onCancel={() => setView({ kind: 'list' })} />
   }
   if (view.kind === 'add') {
     return (
@@ -282,6 +307,8 @@ export function PanelApp() {
           onBack={() => setView({ kind: 'list' })}
           onRename={(label) => commit(renameNote(notesRef.current, note.id, label))}
           onRemove={() => remove(note)}
+          removeRisk={removalRisk(notes, note, panelHost)}
+          onCarry={() => setView({ kind: 'carry' })}
           onReconnect={() => {
             setNotice(`Leia o QR do notch de ${note.label} (Ajustes › Celular no PC) ou cole o link para conectar de novo.`)
             setView({ kind: 'add' })
@@ -307,7 +334,10 @@ export function PanelApp() {
         </p>
       )}
       {notes.length === 0 ? (
-        <p className="text-sm text-white/65">Para conectar, abra Ajustes › Celular no notch do PC e leia o QR com a câmera deste aparelho. Para juntar outro PC aqui, adicione o note dele.</p>
+        <>
+          <p className="text-sm text-white/65">Para conectar, abra Ajustes › Celular no notch do PC e leia o QR com a câmera deste aparelho. Para juntar outro PC aqui, adicione o note dele.</p>
+          <p className="text-sm text-white/55">{CARRY_HINT}</p>
+        </>
       ) : (
         <ul className="flex flex-col gap-3" aria-label="Notes">
           {notes.map((note) => (
@@ -320,6 +350,11 @@ export function PanelApp() {
       <button type="button" onClick={() => setView({ kind: 'add' })} className={`${BUTTON} mt-1 bg-white/10 text-white/90 ring-1 ring-white/15`}>
         Adicionar note
       </button>
+      {notes.some(isTailnet) && (
+        <button type="button" onClick={() => setView({ kind: 'carry' })} className="mt-1 w-full text-center text-sm text-white/55 underline decoration-white/25 underline-offset-4">
+          Levar o painel para outro endereço
+        </button>
+      )}
     </div>
   )
 }

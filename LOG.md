@@ -379,3 +379,10 @@
 - Junção: refeita pela #26 sobre e908bfa (16 conflitos com Tailscale e apps/energia, mantidos os dois lados; `remotePower` continua com a maior prioridade e `screenView` a menor); prévias corrigidas pela #26 (chip reabre o cartão, [Parar], `celular-controle`).
 - Testes: interface 568, celular 104, Linux 161, todos do host, capturador real; previews `notch-tela-vista`, `ajustes-celular-tela`, `celular-tela`, `celular-controle` sem ERRADO. Teste real só com o celular.
   → desfazer: `git revert` do commit, `npm run build` e reabrir o notch
+
+## 12/12/2026 — Celular › Nunca perder os notes do painel
+- (`Hub - notch #29`) "Levar o painel para outro endereço": link `https://<destino>/#painel=<pacote>&k=<chave>` (AES-GCM 256, chave nova por link, tudo no fragmento, 10 min); abrir no endereço novo limpa o fragmento na hora, confere cada note e só grava depois de "Importar N notes". Dica ao parear num endereço vazio; aviso antes de remover o último note ou o de origem (desinstalar o app apaga os pareamentos).
+- Volume "—" no ThinkPad: `Notch2.Audio` (`system.cs`) criava o Core Audio com `new` (quebra com dois `[ComImport]` do mesmo CLSID no processo); agora pelo CLSID. Erro de leitura do som vai ao `notch2.log`. [S] até reiniciar o notch.
+- Junção: conflito em `CONTRATOS.md` (os dois lados mantidos); cena `celular-painel` abria o link de novo só trocando o `#` (o app lê o fragmento só ao abrir) → `about:blank` antes.
+- Testes: interface 583, celular 104, todos do host; preview `celular-painel` sem ERRADO.
+  → desfazer: `git revert` do commit, `npm run build` e reabrir o notch

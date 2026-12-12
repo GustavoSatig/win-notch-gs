@@ -437,3 +437,7 @@
 - Junção: 1 conflito só (`notch2.ps1`, no `add_ProcessFailed` do WebView2): mantive o `Set-WindowsWatch $false` desta fase e o corte do touchpad (`Stop-InputShare 'interface'`) da outra. Contagem de capacidades do `capacidades-modulos.test.ps1` foi de 35 para 36.
 - Testes: interface 668, ponte 176, hooks 79, Linux igual à base (o `misc.test.js` da fase passa; os 7 arquivos que falham são os do módulo `x11`, ausente no Windows), host todos, `host-lint`; prévias `janelas-grade`, `-teclado`, `-fechar`, `-busca`, `-nenhuma`, `-bloqueada` e todas as do celular (162 checagens) sem ERRADO. A testar no notch real: Win+Tab com várias janelas abertas, busca, fechar uma janela, e o bloqueio com o FACEIT aberto.
   → desfazer: `git revert` do commit, `npm run build` e reabrir o notch (a tecla Win volta ao comportamento do Windows; o botão do dock some)
+
+## 12/12/2026 — Celular › Touchpad e teclado: testes reais do injetor
+- Rodados com o app do FACEIT fechado (o `faceit.exe` do app já basta para o injetor e o host recusarem, porque o nome começa em `faceit`): `phone/testes/entrada-real.test.ps1` (39 ok) e `phone/testes/capturador-real.test.ps1` (99 ok) passaram. Eles falhavam antes só por causa do FACEIT aberto, não por regressão da junção. Só o `m` mexe o ponteiro (devolvido ao fim); clique, roda, texto e tecla ficam só nas recusas.
+  → desfazer: só anotação; nada a desfazer. Para rodar de novo: fechar o app do FACEIT, não encostar no mouse nem no teclado por uns 30 s

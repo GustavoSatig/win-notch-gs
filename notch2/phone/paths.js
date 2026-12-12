@@ -8,6 +8,7 @@
 //   <dados>\celular\push.json           inscrições de push, uma por aparelho (só a ponte)
 //   <dados>\celular\espelho.ligado    host: ajuste "Notch inteiro no celular" ligado (vazio); espelho.ativo e espelho\: ver mirror.js
 //   <dados>\celular\interface\<id>.json  ponte -> host: o que o celular fez no notch espelhado (relay.js)
+//   <dados>\celular\area\               área de transferência (só texto): para-celular.json (host -> ponte), para-pc-<id>.json (ponte -> host) e resposta-<id>.json (host -> ponte): ver transfer.js
 //   <dados>\claude\pedidos\<id>.json    pedidos de permissão do Claude (o hook grava; a ponte só lê)
 //   <dados>\claude\respostas\<id>.json  resposta ao pedido (a ponte grava como o host; o hook lê e apaga)
 //   <dados>\api\pedidos\<id>.json       pedido de ação ao notch (API local, CONTRATOS §3.1): a ponte grava, o host lê e apaga
@@ -39,6 +40,7 @@ function phonePaths(opcoes = {}) {
     mirrorLease: path.join(dir, 'espelho.ativo'),
     mirror: path.join(dir, 'espelho'),
     interface: path.join(dir, 'interface'),
+    area: path.join(dir, 'area'),
     heartbeat: path.join(base, 'notch2.vivo'),
     gameFlag: path.join(base, 'modo-jogo.ativo'),
     claude: path.join(base, 'claude'),

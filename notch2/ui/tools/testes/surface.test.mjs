@@ -11,7 +11,7 @@ const NONE = {
   layout: 'notch', variant: { notch: 'strip', dock: 'full' }, floating: false, dragging: false,
   game: false, focusRunning: false, claudeActive: false, dockPeek: false, attention: false,
   open: false, menu: false, appMenu: false, trayMenu: false, powerMenu: false, appPeek: false, request: 'none', done: 'none',
-  meeting: false, sent: false, focusDone: false, keyOsd: false, battery: false, usage: false, summary: false, printer: false, remotePower: false, screenView: false, screenCard: false, shortcutCard: false,
+  meeting: false, sent: false, focusDone: false, keyOsd: false, phoneClip: false, battery: false, usage: false, summary: false, printer: false, remotePower: false, screenView: false, screenCard: false, shortcutCard: false,
 }
 const s = (o) => resolveSurface({ ...NONE, ...o })
 const dockNeko = { layout: 'dock', variant: { notch: 'strip', dock: 'neko' } }
@@ -216,4 +216,25 @@ test('Tela vista (celular vendo a tela): tira o Neko do repouso, mantém o dock 
   // aparece sozinho: os botões só respondem depois de armar
   assert.ok(SELF_CARDS.includes('screenView'))
   assert.ok(NO_AUTO_OPEN.includes('screenView'))
+})
+
+test('texto do celular copiado (cartão de 3 s): vence terminou, reunião, fila, foco, avisos e o cartão da tela vista; perde para volume, pedido, menu e painel', () => {
+  const busy = { phoneClip: true }
+  for (const layout of ['notch', 'dock']) {
+    const at = { layout }
+    assert.equal(s({ ...at, ...busy }).card, 'phoneClip', layout)
+    for (const other of [{ done: 'plain' }, { done: 'next' }, { meeting: true }, { sent: true }, { focusDone: true }, { battery: true }, { usage: true }, { summary: true }, { printer: true }, { screenView: true, screenCard: true }]) {
+      assert.equal(s({ ...at, ...busy, ...other }).card, 'phoneClip', layout + ' ' + JSON.stringify(other))
+    }
+    for (const [other, card] of [[{ keyOsd: true }, 'volume'], [{ request: 'permission' }, 'permission'], [{ request: 'question' }, 'question'], [{ menu: true }, 'menu'], [{ powerMenu: true }, 'powerMenu'], [{ open: true }, 'panel'], [{ remotePower: true }, 'remotePower']]) {
+      assert.equal(s({ ...at, ...busy, ...other }).card, card, layout + ' ' + JSON.stringify(other))
+    }
+  }
+  // sem o cartão, nada muda
+  assert.equal(s({ phoneClip: false }).card, null)
+  // é um aviso sem botões: não está em SELF_CARDS, e passar o mouse não abre o painel por cima dele
+  assert.equal(SELF_CARDS.includes('phoneClip'), false)
+  assert.ok(NO_AUTO_OPEN.includes('phoneClip'))
+  // no Modo Dock o dock aparece junto, como nos outros cartões
+  assert.equal(s({ ...dockNeko, ...busy }).dockVisible, true)
 })

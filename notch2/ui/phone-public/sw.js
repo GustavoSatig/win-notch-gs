@@ -2,7 +2,8 @@
 // mesmo com o note de origem desligado; (2) receber o push "Claude precisa de você". O estado do PC é sempre ao vivo: nenhuma resposta
 // de /api (nem de outro endereço) passa por aqui nem é guardada. O payload do push é só { t: 'claude', n, p, id? } (quantos pedidos, o
 // projeto e, só quando há UM pedido de permissão, o id opaco dele); nunca traz ferramenta, alvo nem conversa: isso só aparece depois
-// de abrir o app (com o token).
+// de abrir o app (com o token). O outro push é { t: 'clip' }: o PC deixou um texto para este celular copiar (botão no notch); o aviso diz só
+// "Texto do PC" e nunca traz o texto nem o tamanho: o texto só chega pelo app, com o token, e uma vez.
 // Painel de notes: este mesmo arquivo é registrado uma vez por note. O note do painel (o do endereço aberto) usa o escopo da raiz;
 // os outros usam ./n/<id>/ (nenhuma página mora ali: o escopo só separa as inscrições e diz de qual note veio o aviso).
 // Notes guardados pelo app (IndexedDB, mesma origem e mesmo nível de segurança do localStorage): { id, host, label, token } por note.
@@ -16,6 +17,7 @@ const ID_RE = /^[\w-]{1,64}$/
 const NOTE_HOST_RE = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.ts\.net(?::8443)?|127\.0\.0\.1:\d{1,5})$/
 const ANSWER_TIMEOUT_MS = 8000
 const TITLE = 'Claude precisa de você'
+const CLIP_TITLE = 'Texto do PC'
 
 // ---------- Cópia do app (app shell) ----------
 // O build da PWA (vite.phone.config.ts + tools/sw-shell.mjs) troca as DUAS linhas abaixo: a versão é o hash do conteúdo do build
@@ -197,14 +199,17 @@ function panelRoot() {
   return noteId() ? new URL('../../', self.registration.scope).href : self.registration.scope
 }
 
-/** Endereço aberto pelo toque na notificação: o único lugar que monta essa URL (o painel, já no note certo e na lista de pedidos) */
-function notificationUrl() {
+/** Endereço aberto pelo toque na notificação: o único lugar que monta essa URL (o painel, já no note certo; na lista de pedidos, ou na faixa do texto do PC quando o aviso é de texto) */
+function notificationUrl(clip) {
   const id = noteId()
-  return new URL(id ? `./#nota=${id}&pedido` : './#pedido', panelRoot()).href
+  const part = clip ? 'area' : 'pedido'
+  return new URL(id ? `./#nota=${id}&${part}` : `./#${part}`, panelRoot()).href
 }
 
 /** Um aviso por note: o de um PC não troca o do outro */
 const notificationTag = () => (noteId() ? `claude-${noteId()}` : 'claude')
+/** O aviso de texto do PC tem a própria tag por note: um texto novo troca o anterior sem apagar o aviso do Claude */
+const clipTag = () => (noteId() ? `clip-${noteId()}` : 'clip')
 
 /** Notes que o app guardou (lista vazia se não há IndexedDB, banco ou dado: o aviso sai sem nome e sem ações) */
 function readNotes() {
@@ -250,6 +255,15 @@ self.addEventListener('push', (event) => {
     data = event.data ? event.data.json() : {}
   } catch {
     data = {}
+  }
+  if (!data || typeof data !== 'object') data = {} // payload "null" ou texto solto: vale como vazio (o aviso sai do mesmo jeito)
+  if (data.t === 'clip') {
+    event.waitUntil(
+      thisNote().then((note) =>
+        self.registration.showNotification(note && note.label ? `${note.label} · ${CLIP_TITLE}` : CLIP_TITLE, { body: 'Toque para copiar', tag: clipTag(), renotify: true, icon: './icon-192.png', data: { kind: 'clip' } }),
+      ),
+    )
+    return
   }
   const count = Number.isInteger(data.n) && data.n > 1 ? Math.min(data.n, 99) : 1
   const project = typeof data.p === 'string' ? data.p.slice(0, 40) : ''
@@ -306,16 +320,18 @@ async function answerFromNotification(decision, requestId) {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const requestId = event.notification.data && event.notification.data.id
+  const clip = !!event.notification.data && event.notification.data.kind === 'clip'
   if ((event.action === 'allow' || event.action === 'deny') && typeof requestId === 'string' && ID_RE.test(requestId)) {
     event.waitUntil(answerFromNotification(event.action, requestId))
     return
   }
-  const target = notificationUrl()
+  const target = notificationUrl(clip)
+  const message = clip ? 'area' : 'pedido'
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
       for (const client of windows) {
         if (client.url.startsWith(panelRoot()) && 'focus' in client) {
-          client.postMessage(noteId() ? { t: 'pedido', note: noteId() } : { t: 'pedido' }) // app aberto: abre o note certo e lê a lista na hora
+          client.postMessage(noteId() ? { t: message, note: noteId() } : { t: message }) // app aberto: abre o note certo e lê a lista (ou o texto do PC) na hora
           return client.focus()
         }
       }

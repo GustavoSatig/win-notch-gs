@@ -136,6 +136,24 @@ export type HostMessage =
   | { type: 'shortcutRun'; name: string; total: number }
   /** O celular está usando o PC como touchpad e teclado (on), sem ver a tela, ou parou. until = fim da sessão (ms desde 1970). Mandada no ready e a cada mudança (só se mudou); nunca leva o que foi digitado */
   | { type: 'inputShare'; on: boolean; until?: number }
+  /** Área de transferência com o celular (só texto, sempre por botão): `out` = o texto que o PC mandou ao celular (reading = lendo a área; waiting = esperando o celular pegar; taken = o celular copiou, by = nome do aparelho; expired = venceu em 2 min; refused = o host não mandou, reason diz por quê); `inbox` = o que o celular mandou ao PC (até 10, só na memória: id, quando e quantos caracteres, nunca o texto). Mandada no ready, ao ligar e desligar e a cada mudança (só se mudou). Nunca leva o texto */
+  | { type: 'phoneTransfer'; out: PhoneTransferOut | null; inbox: PhoneTransferInboxItem[] }
+
+/** Motivos de o host não mandar o texto copiado (phoneClipSend): vazio, grande (mais de 20 000 caracteres), sensivel (o app marcou como senha), sem-aparelho, desligada (celular desligado ou ponte parada) */
+export type PhoneTransferRefusal = 'vazio' | 'grande' | 'sensivel' | 'sem-aparelho' | 'desligada'
+export interface PhoneTransferOut {
+  kind: 'clip'
+  state: 'reading' | 'waiting' | 'taken' | 'expired' | 'refused'
+  reason?: PhoneTransferRefusal
+  by?: string
+}
+export interface PhoneTransferInboxItem {
+  id: string
+  kind: 'clip'
+  /** quando chegou (ISO 8601, UTC) */
+  at: string
+  length: number
+}
 
 export type UiMessage =
   | { type: 'ready' }
@@ -313,4 +331,6 @@ export type UiMessage =
   | { type: 'screenShareStop' }
   /** [Parar] do aviso "Controle pelo celular": encerra a sessão de touchpad na hora (o host apaga o entrada.ativa e manda inputShare on:false) */
   | { type: 'inputShareStop' }
+  /** [Mandar o texto copiado] (Note › Celular): o host lê o texto da área de transferência do PC e deixa para o celular pegar (2 min, uso único); responde com phoneTransfer. Sem conteúdo na mensagem */
+  | { type: 'phoneClipSend' }
   | { type: 'quit' }

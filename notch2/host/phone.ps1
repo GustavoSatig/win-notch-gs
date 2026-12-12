@@ -6,6 +6,7 @@
 # (e no QR da tela de Ajustes). Token e código nunca vão para log nem para arquivo.
 # Config: celular.ligado do config.json (padrão: desligado). Sem node ou sem ui\dist\phone a capacidade phone é falsa.
 # Mensagens: phoneWatch | phonePair | phoneForget (U->H); phone (H->U). Contrato: CONTRATOS.md §2.11 e §9
+# A área de transferência entre o PC e o celular é do phone-transfer.ps1 (pasta celular\area\); este arquivo só passa o estado.json dele
 # Usa: $DATA, $ROOT, $win, Send-ToUi, Write-NotchLog (notch2.ps1), Find-NodeExe (usage.ps1), $script:notchSettings (settings.ps1), Notch2.FolderWatch (watchers.cs)
 
 $PHONE_PORT      = 47630
@@ -171,6 +172,7 @@ function Update-Phone([switch]$Force) {
                     Start-PhoneBridge
                 }
             } elseif (([DateTime]::UtcNow - $script:phoneLastStart).TotalSeconds -gt 60 -and $script:phoneFails -gt 0 -and (Read-PhoneState)) { $script:phoneFails = 0 }
+            if (Get-Command Update-PhoneTransfer -ErrorAction SilentlyContinue) { Update-PhoneTransfer (Read-PhoneState) }   # estado do texto mandado ao celular e pedidos do celular (phone-transfer.ps1)
             $pair = $script:phonePair
             if ($pair) {
                 $state = Read-PhoneState
@@ -204,6 +206,7 @@ function Sync-Phone {
         Send-Phone
     }
     if (Get-Command Sync-PhoneMirror -ErrorAction SilentlyContinue) { Sync-PhoneMirror }   # o espelho do notch no celular segue o mesmo ajuste (phone-mirror.ps1)
+    if (Get-Command Sync-PhoneTransfer -ErrorAction SilentlyContinue) { Sync-PhoneTransfer }   # a área de transferência também (phone-transfer.ps1)
 }
 
 # Parar de vez (janela fechando)
@@ -213,6 +216,7 @@ function Stop-Phone {
     Stop-PhoneBridge
     if ($script:phoneFolderWatch) { try { $script:phoneFolderWatch.Dispose() } catch {}; $script:phoneFolderWatch = $null }
     if (Get-Command Stop-PhoneMirror -ErrorAction SilentlyContinue) { Stop-PhoneMirror }
+    if (Get-Command Stop-PhoneTransfer -ErrorAction SilentlyContinue) { Stop-PhoneTransfer }
 }
 
 $script:phoneTimer = New-Object System.Windows.Threading.DispatcherTimer

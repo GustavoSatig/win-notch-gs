@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { answerRequest, fetchState } from './phone-api'
 import { readPushStatus } from './panel-push'
+import { ClipStrip } from './clipboard'
 import { PcControl } from './control'
 import { REMOVAL_RISK_TEXT, REMOVAL_RISK_TITLE } from './panel-carry'
 import { cleanLabel, type RemovalRisk, type TailnetNote } from './panel-store'
@@ -215,6 +216,8 @@ export function NoteDetail({
           {ERROR_TEXT[error]}
         </p>
       )}
+      {/* texto que o PC deixou para este celular (botão no notch): em qualquer aba, no topo; só aparece quando há um */}
+      {data && <ClipStrip key={`clip-${id}-${token}`} note={{ host, token }} onRevoked={markRevoked} />}
       {data && !mirrored && requests.length > 0 && (
         <section aria-label="Pedidos do Claude" className="flex flex-col gap-3">
           <p className="text-sm font-semibold text-amber-300">Claude precisa de você{requests.length > 1 ? ` (${requests.length})` : ''}</p>

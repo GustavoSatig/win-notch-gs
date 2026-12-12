@@ -7,8 +7,12 @@ import { BackgroundView } from './background-view'
 import { BluetoothView } from './bluetooth-view'
 import { DockerView } from './docker-view'
 import { PrinterView } from './printer-view'
+import { PhoneSendCard } from './phone-send-card'
 import type { PrinterApi } from '../hooks/use-printer'
 import { printerDot } from '../lib/printer'
+import { outDot } from '../lib/phone-transfer'
+import { usePhoneInfo } from '../hooks/use-phone'
+import { usePhoneTransferInfo } from '../hooks/use-phone-transfer'
 import { useDockerInstalled } from '../hooks/use-docker'
 import { useModule } from '../hooks/use-modules'
 import { useCan } from '../hooks/use-capabilities'
@@ -31,7 +35,7 @@ interface NoteTabProps {
   printer: PrinterApi
 }
 
-type NoteView = 'main' | 'game' | 'sound' | 'network' | 'bluetooth' | 'docker' | 'background' | 'printer'
+type NoteView = 'main' | 'game' | 'sound' | 'network' | 'bluetooth' | 'docker' | 'background' | 'printer' | 'phone'
 
 // Último pedido já atendido: a aba desmonta quando o painel fecha ou troca de aba, e o pedido continua guardado no notch
 let handledRequest = 0
@@ -53,12 +57,19 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
   useEffect(() => {
     if (request) handledRequest = Math.max(handledRequest, request.key)
   }, [request])
+  // Celular: a tela de mandar o texto copiado só existe com a ponte de pé e ao menos um aparelho pareado
+  const phone = usePhoneInfo()
+  const phoneDevices = phone.available && phone.state ? phone.state.devices : []
+  const hasPhone = phoneDevices.length > 0
+  const transfer = usePhoneTransferInfo()
   const dockerInstalled = useDockerInstalled()
   const dockerModule = useModule('docker') // módulo ligado e docker.exe presente (a capacidade entra no módulo)
   const hasDocker = dockerInstalled && dockerModule
   const back = () => setView('main')
   // Módulo desligado com a tela da impressora aberta: volta para a principal
   if (view === 'printer' && !printerModule) setView('main')
+  // Celular desligado ou desconectado com a tela aberta: volta para a principal
+  if (view === 'phone' && !hasPhone) setView('main')
   if (view === 'game') return <GameConfigView images={images} onBack={back} />
   if (view === 'sound') return <SoundView controls={controls} actions={actions} images={images} onBack={back} />
   if (view === 'network') return <NetworkView actions={actions} onBack={back} onTyping={onTyping} />
@@ -66,6 +77,7 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
   if (view === 'bluetooth') return <BluetoothView actions={actions} onBack={back} onTyping={onTyping} />
   if (view === 'docker') return <DockerView actions={actions} onBack={back} />
   if (view === 'printer' && printerModule) return <PrinterView printer={printer} onBack={back} />
+  if (view === 'phone' && hasPhone) return <PhoneSendCard devices={phoneDevices} onBack={back} />
   return (
     <DevicePanel
       controls={controls}
@@ -80,6 +92,8 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
       onOpenPrinter={printerModule ? () => setView('printer') : undefined}
       printerDot={printerDot(printer.state)}
       printerIdle={printer.state.status === 'unconfigured'}
+      onOpenPhone={hasPhone ? () => setView('phone') : undefined}
+      phoneDot={hasPhone ? outDot(transfer.out) : null}
       accessories={accessories}
     />
   )

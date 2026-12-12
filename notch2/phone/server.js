@@ -17,6 +17,8 @@
 // (mouse e teclado, só com o ajuste do PC; o texto digitado nunca vai a log).
 // O notch inteiro no celular (mirror.js, relay.js): GET /api/mirror (long-poll, só com o ajuste ligado no PC) entrega o espelho saneado e
 // POST /api/ui devolve ao host o que o celular fez (lista fechada, host valida de novo).
+// Área de transferência (transfer.js): GET /api/clipboard (só id e tamanho do texto que o PC mandou), POST /api/clipboard/take (pega o texto, uso único) e
+// POST /api/clipboard { text } (texto do celular para a área de transferência do PC; corpo de até 96 KB só nesta rota). O texto nunca vai a log, estado nem push.
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
@@ -30,6 +32,7 @@ const { createScreen } = require('./screen');
 const { createInput } = require('./input');
 const { createMirror } = require('./mirror');
 const { createRelay } = require('./relay');
+const { BODY_MAX_CLIPBOARD, createTransfer } = require('./transfer');
 const { answerRequest, createClaudeNotifier } = require('./claude');
 const { createPusher, createPushStore, loadOrCreateVapid, parseSubscription } = require('./push');
 const { isAlive, isGameMode, readPhoneState } = require('./state');
@@ -90,16 +93,16 @@ function sendEmpty(res, status, extra = {}) {
   res.end();
 }
 
-/** Lê o corpo até BODY_MAX; passou disso = null (o chamador responde 413) */
-function readBody(req) {
+/** Lê o corpo até `max` (BODY_MAX, 4 KB; só a área de transferência pede mais); passou disso = null (o chamador responde 413) */
+function readBody(req, max = BODY_MAX) {
   return new Promise((resolve) => {
     const declared = Number(req.headers['content-length']);
-    if (Number.isFinite(declared) && declared > BODY_MAX) return resolve(null);
+    if (Number.isFinite(declared) && declared > max) return resolve(null);
     const chunks = [];
     let size = 0;
     req.on('data', (chunk) => {
       size += chunk.length;
-      if (size > BODY_MAX) {
+      if (size > max) {
         resolve(null);
         req.resume(); // descarta o resto sem derrubar a conexão (o 413 precisa chegar)
       } else chunks.push(chunk);
@@ -109,9 +112,9 @@ function readBody(req) {
   });
 }
 
-/** Corpo JSON de um POST (até BODY_MAX): { ok: true, data } ou { ok: false, status, body } com o erro pronto */
-async function readJson(req) {
-  const body = await readBody(req);
+/** Corpo JSON de um POST (até `max`, BODY_MAX por padrão): { ok: true, data } ou { ok: false, status, body } com o erro pronto */
+async function readJson(req, max = BODY_MAX) {
+  const body = await readBody(req, max);
   if (body === null) return { ok: false, status: 413, body: { error: 'grande' } };
   try {
     return { ok: true, data: JSON.parse(body) };
@@ -125,7 +128,7 @@ async function readJson(req) {
  * @param {{ paths: ReturnType<typeof phonePaths>, auth: ReturnType<typeof createAuth>, info: () => { owner: string | null, dnsName: string | null }, port?: number, log?: (msg: string) => void, now?: () => number, pcName?: string, push?: { key: string, store: ReturnType<typeof createPushStore> }, actions?: ReturnType<typeof createActions> }} opcoes
  * `port` é a porta que vale no Host (a real da ponte; os testes usam uma aleatória). `push` sem valor = rotas de push respondem 404; `actions` sem valor = /api/action e /api/pc respondem 404.
  */
-function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, input, mirror, relay }) {
+function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, input, mirror, relay, transfer }) {
   let hostLogged = false;
   /** Último log de recusa do controle, por motivo (no máximo um a cada 10 s) */
   const inputLogged = new Map();
@@ -357,6 +360,19 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
       if (result.type) log(`celular (notch): ${result.type} ${result.status === 202 ? 'ok' : `recusado (${result.body && result.body.error})`}`);
       return send(res, result.status, result.body);
     }
+    // Área de transferência: o texto só passa depois de Host + dono + Bearer; nada dele (nem o tamanho) vai ao log
+    if (transfer && (route === '/api/clipboard' || route === '/api/clipboard/take')) {
+      const take = route === '/api/clipboard/take';
+      if (!take && req.method === 'GET') {
+        const waiting = transfer.peek();
+        return waiting ? send(res, 200, waiting) : sendEmpty(res, 204);
+      }
+      if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: take ? 'POST' : 'GET, POST' });
+      const parsed = await readJson(req, take ? BODY_MAX : BODY_MAX_CLIPBOARD);
+      if (!parsed.ok) return send(res, parsed.status, parsed.body, parsed.status === 413 ? { Connection: 'close' } : {});
+      const result = take ? transfer.take(parsed.data, device) : await transfer.receive(parsed.data, device);
+      return send(res, result.status, result.body);
+    }
     if (route === '/api/claude/answer') {
       if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
       const parsed = await readJson(req);
@@ -447,7 +463,7 @@ function processRequests(paths, auth, log = () => {}, hooks = {}) {
 }
 
 /** Monta o estado que o host lê (estado.json): sem token, sem hash, sem código */
-function buildState({ auth, tail, startedAt, error, url, now, mirrorViewers = 0 }) {
+function buildState({ auth, tail, startedAt, error, url, now, mirrorViewers = 0, transferOut = null }) {
   const open = auth.pairing();
   return {
     v: 1,
@@ -461,6 +477,8 @@ function buildState({ auth, tail, startedAt, error, url, now, mirrorViewers = 0 
     pairing: open ? { expiresAt: new Date(open.expiresAt).toISOString() } : null,
     devices: auth.list(),
     mirror: { viewers: mirrorViewers },
+    // área de transferência: só o estado do texto que o PC mandou (id, estado, nome do aparelho que levou); nunca o texto
+    transfer: { out: transferOut },
   };
 }
 
@@ -479,9 +497,9 @@ function parentAlive(pid) {
  * Sobe a ponte inteira (servidor, vigia, leitura do Tailscale, estado). Devolve { server, stop } ou rejeita com .code 'EADDRINUSE'.
  * Só os testes trocam: `pushTransport` (o POST do push), `pushAfterMs` (20 s), `pushRetryDelaysMs`.
  * @param {{ paths: ReturnType<typeof phonePaths>, port?: number, parent?: number, now?: () => number, exec?: Function, exe?: string | null, onExit?: (code: number) => void, tickMs?: number, tailscaleEveryMs?: number, pushTransport?: import('./push').Transport, pushAfterMs?: number, pushRetryDelaysMs?: number[], actionWaitMs?: number, stateCacheMs?: number }} opcoes
- * `actionWaitMs` (espera da resposta do host, 5 s), `stateCacheMs` (cache do estado do PC, 2 s) e `mirrorHoldMs` (long-poll do espelho, 25 s) só os testes trocam.
+ * `actionWaitMs` (espera da resposta do host, 5 s), `stateCacheMs` (cache do estado do PC, 2 s) e `mirrorHoldMs` (long-poll do espelho, 25 s) e `transferOptions` (espera da resposta da área de transferência, vencimento do texto) só os testes trocam.
  */
-async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, screenOptions, inputOptions, mirrorHoldMs }) {
+async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, screenOptions, inputOptions, mirrorHoldMs, transferOptions }) {
   fs.mkdirSync(paths.requests, { recursive: true });
   const log = createLog(paths.log);
   const auth = createAuth({ file: paths.devices, now });
@@ -495,11 +513,13 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   let push;
   /** @type {ReturnType<typeof createClaudeNotifier> | null} */
   let notifier = null;
+  /** @type {ReturnType<typeof createPusher> | null} */
+  let pusher = null;
   try {
     const vapid = loadOrCreateVapid(paths.vapid);
     if (vapid.created) log('chave VAPID criada');
     push = { key: vapid.publicKey, store: pushStore };
-    const pusher = createPusher({ vapid, store: pushStore, transport: pushTransport, log, now, retryDelaysMs: pushRetryDelaysMs });
+    pusher = createPusher({ vapid, store: pushStore, transport: pushTransport, log, now, retryDelaysMs: pushRetryDelaysMs });
     notifier = createClaudeNotifier({ paths, pusher, store: pushStore, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), now, log, afterMs: pushAfterMs });
   } catch {
     log('push desligado: não consegui criar a chave VAPID');
@@ -509,7 +529,9 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   const input = createInput({ paths, ask: actions.ask, now, log, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), ...inputOptions });
   const mirror = createMirror({ paths, now, log, alive: () => isAlive(paths, now()), holdMs: mirrorHoldMs });
   const relay = createRelay({ paths, now, alive: () => isAlive(paths, now()) });
-  const server = createServer({ paths, auth, info: () => tail, port, log, now, push, actions, screen, input, mirror, relay });
+  const transfer = createTransfer({ paths, now, log, isAlive: () => isAlive(paths, now()), push: pusher ? { pusher, store: pushStore } : null, ...transferOptions });
+  transfer.clearFolder();
+  const server = createServer({ paths, auth, info: () => tail, port, log, now, push, actions, screen, input, mirror, relay, transfer });
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -534,7 +556,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   let lastWrite = 0;
   function writeState(force) {
     if (!tailRead) return; // só depois da primeira leitura do Tailscale: antes o estado seria "tudo faltando"
-    const state = buildState({ auth, tail, startedAt, error: null, url: tail.tailscale === 'ok' && tail.dnsName ? `https://${tail.dnsName}` : null, now, mirrorViewers: mirror.viewers() });
+    const state = buildState({ auth, tail, startedAt, error: null, url: tail.tailscale === 'ok' && tail.dnsName ? `https://${tail.dnsName}` : null, now, mirrorViewers: mirror.viewers(), transferOut: transfer.state() });
     const comparable = JSON.stringify({ ...state, updatedAt: '' });
     if (!force && comparable === lastJson && now() - lastWrite < STATE_EVERY_MS) return;
     try {
@@ -562,6 +584,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
     screen.shutdown(); // mata o capturador da tela (o tela.ativa é do host)
     input.shutdown(); // mata o injetor do touchpad (o entrada.ativa é do host)
     mirror.shutdown();
+    transfer.shutdown(); // o texto na memória some com o processo; a pasta area\ é esvaziada
     try {
       fs.rmSync(paths.state, { force: true });
     } catch {
@@ -593,6 +616,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
     screen.tick();
     input.tick();
     mirror.tick();
+    transfer.tick();
     writeState(false);
     try {
       pushStore.prune(auth.list().map((d) => d.id)); // aparelho desconectado leva a inscrição junto

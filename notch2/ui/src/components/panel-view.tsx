@@ -1,0 +1,210 @@
+import { type ComponentProps, type Dispatch, type JSXElementConstructor, type SetStateAction } from 'react'
+import { Bell, Settings } from 'lucide-react'
+import { ClaudeCard } from './claude-card'
+import { ClockCard, MascotCard } from './side-cards'
+import { MediaCard } from './media-card'
+import { SettingsView } from './settings-view'
+import { AgentsTab } from './agents-tab'
+import { UsageChip } from './usage-chip'
+import { CalendarView } from './calendar-view'
+import { NoteTab } from './note-tab'
+import { QueueTab } from './queue-tab'
+import { ChatTab } from './chat-tab'
+import { WorkTab } from './work-tab'
+import { AppsTab } from './apps-tab'
+import { KeyOsd } from './key-osd'
+import { NoticesView, type NoticesRequest } from './notices-view'
+import { ModuleOffCard } from './module-off-card'
+import { can, type Capabilities } from '../lib/capabilities'
+import type { ActiveModules } from '../lib/modules'
+import { claudeUsage, describeLook } from '../lib/neko'
+import type { SettingsPage } from '../lib/settings-pages'
+import type { DockApp, DockWindowAction } from '../lib/dock'
+import type { PanelTarget } from '../lib/shell'
+import type { Tab } from '../lib/panel-tabs'
+
+// Tipo de uma prop de outro componente (o painel só repassa)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Props<C extends JSXElementConstructor<any>, K extends keyof ComponentProps<C>> = ComponentProps<C>[K]
+
+// Painel aberto (card === 'panel'): abas, avisos, ajustes, calendário e a aba Agora.
+// Só mostra: o estado e as ações vêm do Notch (nada daqui muda como o notch abre, fecha ou se posiciona)
+export interface PanelViewProps {
+  keyOsd: Props<typeof KeyOsd, 'info'> | null
+  // abas e partes abertas
+  tabs: { id: Tab; label: string }[]
+  activeTab: Tab
+  setTab: (tab: Tab) => void
+  settingsOpen: boolean
+  setSettingsOpen: Dispatch<SetStateAction<boolean>>
+  calendarOpen: boolean
+  setCalendarOpen: Dispatch<SetStateAction<boolean>>
+  noticesOpen: boolean
+  setNoticesOpen: Dispatch<SetStateAction<boolean>>
+  noticesRequest: NoticesRequest | null
+  setNoticesRequest: (request: NoticesRequest | null) => void
+  settingsPage: { page: SettingsPage; key: number }
+  openSettings: (page?: SettingsPage) => void
+  openPart: (target: PanelTarget) => void
+  closePanel: () => void
+  setTyping: (on: boolean) => void
+  // pontos nos rótulos das abas
+  workDot: { color: string; label: string } | null
+  unread: number
+  // dados
+  capabilities: Capabilities
+  active: ActiveModules
+  settings: Props<typeof SettingsView, 'settings'>
+  saveSettings: Props<typeof SettingsView, 'onChange'>
+  usageState: Props<typeof SettingsView, 'usage'>
+  usage: ReturnType<typeof claudeUsage>
+  clock: Props<typeof ChatTab, 'now'>
+  now: number
+  agenda: Props<typeof ChatTab, 'agenda'>
+  agendaBetween: Props<typeof ChatTab, 'between'>
+  agendaActions: Props<typeof CalendarView, 'actions'>
+  notices: Props<typeof ChatTab, 'notices'>
+  sessions: Props<typeof ChatTab, 'sessions'>
+  requests: Props<typeof ClaudeCard, 'requests'>
+  limit: Props<typeof ClaudeCard, 'limit'>
+  chat: Props<typeof ChatTab, 'chat'>
+  work: Props<typeof WorkTab, 'work'>
+  queue: Props<typeof QueueTab, 'items'>
+  queueTargets: Props<typeof QueueTab, 'targets'>
+  queueActions: Props<typeof QueueTab, 'actions'>
+  queueProject: string
+  queueOrigin: Props<typeof QueueTab, 'origin'>
+  appsState: Props<typeof AppsTab, 'state'>
+  appsPane: 'windows' | 'tray'
+  setAppsPane: (pane: 'windows' | 'tray') => void
+  focusRequest: number
+  keyboardHint: boolean
+  dockApps: DockApp[]
+  onDockWindow: (id: string, action: DockWindowAction) => void
+  launcher: Props<typeof AppsTab, 'launcher'>
+  onCommand: Props<typeof AppsTab, 'onCommand'>
+  onNeedDevice: (on: boolean) => void
+  agentGroups: Props<typeof AgentsTab, 'groups'>
+  onFocusSession: Props<typeof AgentsTab, 'onFocus'>
+  controls: Props<typeof NoteTab, 'controls'>
+  system: Props<typeof NoteTab, 'system'>
+  deviceActions: Props<typeof NoteTab, 'actions'>
+  images: Props<typeof NoteTab, 'images'>
+  accessories: Props<typeof NoteTab, 'accessories'>
+  noteRequest: Props<typeof NoteTab, 'request'>
+  printer: Props<typeof NoteTab, 'printer'>
+  media: Props<typeof MediaCard, 'sessions'>
+  onMediaAction: Props<typeof MediaCard, 'onAction'>
+  onFocusMedia: Props<typeof MediaCard, 'onFocus'>
+  onDecide: Props<typeof ClaudeCard, 'onDecide'>
+  onAnswer: Props<typeof ClaudeCard, 'onAnswer'>
+  nextEvent: Props<typeof ClockCard, 'next'>
+  mood: Props<typeof MascotCard, 'mood'>
+  look: Props<typeof MascotCard, 'look'>
+  nekoHint: string
+}
+
+export function PanelView(p: PanelViewProps) {
+  const { keyOsd, tabs, activeTab, setTab, settingsOpen, setSettingsOpen, calendarOpen, setCalendarOpen, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, settingsPage, openSettings, openPart, closePanel, setTyping } = p
+  const { workDot, unread, capabilities, active, settings, saveSettings, usageState, usage, clock, now, agenda, agendaActions, notices, sessions, requests, limit, chat, work, queue, appsState, appsPane, setAppsPane, focusRequest, keyboardHint, dockApps, onDockWindow, agentGroups, controls, system, deviceActions, images, accessories, noteRequest, printer, media, nextEvent, mood, look, nekoHint } = p
+  const { agendaBetween, queueTargets, queueActions, queueProject, queueOrigin, launcher, onCommand, onNeedDevice, onFocusSession, onMediaAction, onFocusMedia, onDecide, onAnswer } = p
+  return (
+    <div className="relative flex h-full flex-col px-5 pt-3 pb-4">
+      {keyOsd && <KeyOsd info={keyOsd} overlay />}
+      <header className="mb-3 flex items-center justify-between">
+        <nav className="flex gap-1 rounded-full bg-white/[0.05] p-0.5">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                setTab(t.id)
+                setSettingsOpen(false)
+                setCalendarOpen(false)
+                setNoticesOpen(false)
+              }}
+              className={`h-6 rounded-full px-3 text-[12px] font-semibold transition ${
+                activeTab === t.id && !settingsOpen && !noticesOpen ? 'bg-white/[0.14] text-white' : 'text-white/45 hover:text-white/80'
+              }`}
+            >
+              {t.id === 'work' && tabs.length > 6 ? 'Trab.' : t.label /* com as 7 abas o rótulo inteiro não cabe ao lado do chip de uso */}
+              {t.id === 'queue' && queue.length > 0 && <span className="ml-1 text-white/40 tabular-nums">{queue.length}</span>}
+              {t.id === 'work' && workDot && <span aria-label={workDot.label} className={`ml-1 inline-block size-[6px] -translate-y-px rounded-full ${workDot.color}`} />}
+              {t.id === 'chat' && chat.unread && <span aria-label="resposta nova" className="ml-1 inline-block size-[6px] -translate-y-px rounded-full bg-sky-300" />}
+            </button>
+          ))}
+        </nav>
+        <span className="flex-1" />
+        {active.usage && settings.closed.usage && (
+          <UsageChip variant="header" sources={usageState.sources} onClick={() => openSettings('usage')} />
+        )}
+        <button
+          type="button"
+          title="Avisos"
+          onClick={() => {
+            setSettingsOpen(false)
+            setNoticesRequest(null)
+            setNoticesOpen((v) => !v)
+          }}
+          className={`relative mr-1 grid size-7 place-items-center rounded-full transition hover:bg-white/10 hover:text-white ${noticesOpen ? 'bg-white/[0.14] text-white' : 'text-white/50'}`}
+        >
+          <Bell size={14.5} />
+          {unread > 0 && <span className="absolute top-1 right-1.5 size-[7px] rounded-full bg-amber-300 ring-2 ring-[color:var(--bg-mid,#0d0d12)]" />}
+        </button>
+        <button
+          type="button"
+          title="Ajustes (salvos na hora)"
+          aria-label="Ajustes"
+          aria-pressed={settingsOpen}
+          onClick={() => {
+            if (settingsOpen) setSettingsOpen(false)
+            else openSettings()
+          }}
+          className={`grid size-7 place-items-center rounded-full transition hover:bg-white/10 hover:text-white ${settingsOpen ? 'bg-white/[0.14] text-white' : 'text-white/50'}`}
+        >
+          <Settings size={15} />
+        </button>
+      </header>
+      {noticesOpen ? (
+        <NoticesView key={noticesRequest?.key ?? 0} notices={notices} now={clock} onJoinCall={agendaActions.joinCall} onBack={() => setNoticesOpen(false)} windows={can(capabilities, 'notifList')} request={noticesRequest} onClosePanel={closePanel} />
+      ) : settingsOpen ? (
+        <SettingsView key={settingsPage.key} settings={settings} onChange={saveSettings} initialPage={settingsPage.page} usage={usageState} onTyping={setTyping} />
+      ) : activeTab === 'chat' ? (
+        <ChatTab agenda={agenda} between={agendaBetween} agendaOn={active.agenda} notices={notices} sessions={sessions} usage={active.usage ? claudeUsage(usageState.sources) : null} now={clock} onTyping={setTyping} chat={chat} />
+      ) : activeTab === 'work' ? (
+        <WorkTab work={work} />
+      ) : activeTab === 'queue' ? (
+        <QueueTab items={queue} targets={queueTargets} actions={queueActions} project={queueProject} origin={queueOrigin} autoSend={settings.autoQueue} onTyping={setTyping} />
+      ) : activeTab === 'apps' ? (
+        <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} dockApps={dockApps} onDockWindow={onDockWindow} launcher={launcher} onCommand={onCommand} onNeedDevice={onNeedDevice} />
+      ) : activeTab === 'agents' ? (
+        <AgentsTab groups={agentGroups} sessions={sessions} now={now} onFocus={onFocusSession} />
+      ) : activeTab === 'device' ? (
+        <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} onTyping={setTyping} request={noteRequest} printer={printer} />
+      ) : calendarOpen ? (
+        <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} onTyping={setTyping} />
+      ) : (
+        <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] grid-rows-[minmax(0,1fr)] gap-3">
+          {active.claude ? (
+            <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={onDecide} onAnswer={onAnswer} onFocus={onFocusSession} limit={limit} agents={agentGroups} onAgents={() => setTab('agents')} onOpenSettings={openSettings} />
+          ) : (
+            <ModuleOffCard module="claude" onOpenSettings={() => openSettings('modules')} />
+          )}
+          <div className="flex min-h-0 min-w-0 flex-col gap-3">
+            <div className="grid min-h-0 flex-1">
+              {active.media ? (
+                <MediaCard sessions={media} images={images} now={now} onAction={onMediaAction} onFocus={onFocusMedia} />
+              ) : (
+                <ModuleOffCard module="media" onOpenSettings={() => openSettings('modules')} />
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <ClockCard now={clock} next={active.agenda ? nextEvent : null} onOpen={() => (active.agenda ? setCalendarOpen(true) : openSettings('modules'))} />
+              <MascotCard mood={mood} look={look} hint={nekoHint} shortHint={describeLook(look, usage, true)} />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

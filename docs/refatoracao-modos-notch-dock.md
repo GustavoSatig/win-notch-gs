@@ -30,20 +30,20 @@ Por que não "Notch–Docked": "docked" já é o nome do modo Dock no código e 
 | Métricas do dock | Folga da borda 6 px (fora do dock: 30) e altura 40 (fora: 34) | `notch2.ps1` `Update-DockMetrics`, `$DOCK_EDGE_GAP`, `$DOCK_PILL_H`; UI `DOCK_H`, `DOCK_R` |
 | Exibição | `exibicao: fixo\|dinamico`. Dinâmico + nada acontecendo + não flutuante (ou dock) = estado `hidden` (Neko pendurado ou sentado) | `notch.tsx` `idleMode`, `busy` |
 | `busy` | Modo Jogo, foco e, **só fora do dock**, Claude trabalhando/esperando | `notch.tsx` |
-| Estados (`Mode`) | `hidden`, `closed`, `permission`, `question`, `done`, `meeting`, `sent`, `focus`, `battery`, `usage`, `summary`, `menu`, `appMenu`, `trayMenu`, `open`; uma caixa só que muda de forma (prioridade no `const mode`) | `notch.tsx` (tamanhos em `SIZES`) |
+| Estados (`Mode`) | `hidden`, `closed`, `permission`, `question`, `done`, `meeting`, `sent`, `focus`, `battery`, `usage`, `summary`, `menu`, `appMenu`, `trayMenu`, `open`; uma caixa só que muda de forma (prioridade no `const mode`) | `notch.tsx` (`const mode`); `lib/notch-modes.ts` (`Mode`, `SIZES`) |
 | Avisos no dock | `done` sem fila, `sent`, `battery`, `usage`, `summary` viram um trecho dentro do dock (`DockNotice`); os outros substituem o dock | `notch.tsx` `dockNotice`, `dock-notice.tsx` |
 | Dinâmico no dock | Neko sentado (30×24). Mouse parado 320 ms mostra o dock (`dockPeek`); ao sair, volta ao Neko em 1,5 s | `notch.tsx` `handleEnter`/`handleLeave`, `mascot.tsx` `SittingMascot` |
 | Abrir o painel | `abrirPainel: passar\|clicar`. No dock só a zona do Neko abre (300 ms) ou clique num vão | `notch.tsx`, `dock-bar.tsx` `startWake` |
-| Painel | 760×310: abas Agora/Fila/Note/Apps/Agentes, chip de uso, sino (Avisos), engrenagem (Ajustes); Agenda pelo card do relógio | `notch.tsx` (`mode === 'open'`) |
+| Painel | 760×310: abas Agora/Fila/Note/Apps/Agentes, chip de uso, sino (Avisos), engrenagem (Ajustes); Agenda pelo card do relógio | `panel-view.tsx` (conteúdo), `lib/panel-tabs.ts` (abas), `notch.tsx` (`mode === 'open'`) |
 | Reserva | AppBar na base: (40 + 6 + 4) × zoom × escala. Só com dock + Fixo + `esconderBarra` + `dock.reservar` | `dock.ps1` `Get-DockReservePx`, `Sync-DockReserve`; `monitors.ps1` desconta a reserva da área útil |
 | Esconder a barra do Windows | `esconderBarra` (bool): oculta automaticamente + faixa de 4 px; volta ao fechar o notch; vigia reabre o notch se ele cair | `taskbar.ps1` `Sync-TaskbarHidden`; `maintenance.ps1` `Sync-Watchdog`; `scripts/vigia.ps1` `Test-BarraEscondida` |
 | "Usar como barra" | Liga `esconderBarra` + `dock.apps` e manda `barPlace`; "Voltar" desliga os dois e manda `resetPlace` | `settings-bar.tsx` |
-| Menu do botão direito | Modo Jogo, Note, Ajustes, Foco, Outra tela, Voltar pro centro, Colocar como barra, Fechar | `quick-menu.tsx`, `notch.tsx` (`menuW`) |
+| Menu do botão direito | Modo Jogo, Note, Ajustes, Foco, Outra tela, Voltar pro centro, Colocar como barra, Fechar | `quick-menu.tsx`, `quick-menu-card.tsx`, `lib/notch-modes.ts` (`quickMenuWidth`); estado único dos menus em `lib/menus.ts` + `hooks/use-card-menus.ts` |
 | Tecla Win | Win e Win+S → Apps; Win+N → Avisos; Win+A → Note; Win+B → Apps › Segundo plano; contrato `shellOpen`/`shellAck` | `winkey.ps1`, `lib/shell.ts`, `notch.tsx` `openPart` |
 | Modo Jogo | Controle verde no lugar do Neko, sem avisos do Claude, chip de FPS (jogo em janela) | `notch.tsx`, `closed-pill.tsx`, `dock-bar.tsx` |
 | Tela cheia | Na tela do notch a janela some (`ShowWindow 0`) e as faixas da barra somem junto | `notch2.ps1` `Update-ScreenState`, `monitors.ps1` `Update-FullscreenHide` |
 | Monitor externo | Troca de telas reinicia o host (`-Reinicio`); "Outra tela" leva o notch/dock junto; a reserva é por monitor | `notch2.ps1` `$displayTimer`, `monitors.ps1` `Move-NotchToScreen` |
-| Região clicável | Um retângulo (`bounds`) → `SetWindowRgn`; recorta também o desenho; cresce antes da animação e encolhe no fim; `tight` = só o notch | `notch.tsx` `reportBounds`; `notch2.ps1` `Set-HitRegion`, `$pointerTimer` |
+| Região clicável | Um retângulo (`bounds`) → `SetWindowRgn`; recorta também o desenho; cresce antes da animação e encolhe no fim; `tight` = só o notch | `hooks/use-click-area.ts` (`reportBounds`); `notch2.ps1` `Set-HitRegion`, `$pointerTimer` |
 | Janela do host | 900×420 DIPs × zoom (P 0,85 / M 1 / G 1,15) | `notch2.ps1` `$WINDOW_W`, `$WINDOW_H`, `$ZOOM` |
 
 ## 3. Modelo-alvo: modo × estado

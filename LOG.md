@@ -340,3 +340,8 @@
 - **Bandeja › Ícones do sistema** (`Hub - notch #21`): "Unidades removíveis" com Ejetar no menu do ^ e em Apps › Bandeja, ícone USB no dock; chip de microfone (âmbar) e câmera (verde) em uso no notch fechado e no dock (lê o `ConsentStore`, só leitura). Capacidades `drives` e `privacyUse`.
 - Testes: interface 496, Linux 161, celular 53, todas as suítes do host (capacidades 33), `host-lint`; previews `parear-bluetooth`, `busca-arquivos*` e `icones-sistema-unidades` conferidos. As cenas `icones-sistema-privacidade` e `icones-sistema-dock` dão erro no próprio roteiro da cena (a página responde normal fora dela): o chip só tem teste de unidade, conferir no notch real.
   → desfazer: `git revert` do commit, `npm run build` e reabrir o notch
+
+## 12/12/2026 — Acabamento › Desmontar o notch.tsx (parte 3 de 4)
+- (`Hub - notch #13`, refeito sobre 3df12f6) `notch.tsx` de 1451 para ~1000 linhas, sem mudar comportamento: estado único dos menus (`lib/menus.ts` + `use-card-menus.ts`: abrir um fecha os outros), `use-dock-peek`, `use-launcher-commands`, `panel-view.tsx` + `lib/panel-tabs.ts`, `lib/notch-modes.ts`, `quick-menu-card.tsx` e os hooks `use-click-area`, `use-notch-drag`, `use-answers`, `use-device-actions`, `use-panel-close`, `use-dock-attention`. Teste novo `menus.test.mjs`.
+- Testes: interface 501; previews de menus, dock, bandeja, busca, superfície e notch fechado sem diferença de comportamento. O item "menu do ^ fechou" de `bandeja-menu-acoes` dá ERRADO também na main sem o desmonte (já vinha antes; a conferir no notch real).
+  → desfazer: `git revert` do commit e `npm run build`

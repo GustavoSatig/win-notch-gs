@@ -1,0 +1,82 @@
+import { useMemo } from 'react'
+import type { Capabilities } from '../lib/capabilities'
+import type { ActiveModules } from '../lib/modules'
+import type { LauncherCommandId, LauncherContext } from '../lib/launcher'
+import type { NotchSettings } from '../lib/settings'
+import type { PanelTarget } from '../lib/shell'
+import { send } from '../lib/bridge'
+import type { DeviceActions } from '../components/device-panel'
+import type { useDevice } from './use-device'
+
+interface Params {
+  capabilities: Capabilities
+  active: ActiveModules
+  game: boolean
+  docked: boolean
+  controls: ReturnType<typeof useDevice>['controls']
+  settings: NotchSettings
+  saveSettings: (next: NotchSettings) => void
+  deviceActions: DeviceActions
+  openPart: (target: PanelTarget) => void
+  closePanel: () => void
+}
+
+// Launcher da aba Apps (> comando): o que decide quais comandos existem agora e o que cada um faz.
+// Só usa o que já existe (botões da aba Note, menu rápido, partes do notch): nenhuma mensagem nova ao host
+export function useLauncherCommands({ capabilities, active, game, docked, controls, settings, saveSettings, deviceActions, openPart, closePanel }: Params) {
+  const launcherContext = useMemo<LauncherContext>(
+    () => ({ caps: capabilities, modules: active, game, layout: docked ? 'dock' : 'notch', powerAvailable: controls?.powerMode != null, muted: Boolean(controls?.muted) }),
+    [capabilities, active, game, docked, controls?.powerMode, controls?.muted],
+  )
+  const runLauncherCommand = (id: LauncherCommandId) => {
+    // Abrem outra parte do notch: o openPart troca a aba e o painel continua aberto
+    switch (id) {
+      case 'printer.open':
+        return openPart('printer')
+      case 'queue.open':
+        return openPart('queue')
+      case 'agents.open':
+        return openPart('agents')
+      case 'calendar.open':
+        return openPart('calendar')
+      case 'notices.open':
+        return openPart('notices')
+      case 'settings.open':
+        return openPart({ settings: 'general' })
+    }
+    // O resto age e fecha o painel (o painel aberto pelo teclado devolve o foco ao app de antes)
+    closePanel()
+    switch (id) {
+      case 'game.toggle':
+        return send({ type: 'gameMode', on: !game })
+      case 'layout.dock':
+      case 'layout.notch':
+        return saveSettings({ ...settings, layout: docked ? 'notch' : 'dock' }) // o host muda a janela de lugar (igual ao "Virar dock/notch" do menu)
+      case 'notch.reopen':
+        return send({ type: 'maintenance', action: 'restart' })
+      case 'power.efficiency':
+        return deviceActions.powerMode('efficiency')
+      case 'power.balanced':
+        return deviceActions.powerMode('balanced')
+      case 'power.performance':
+        return deviceActions.powerMode('performance')
+      case 'avell.office':
+        return deviceActions.avell('Office')
+      case 'avell.balance':
+        return deviceActions.avell('Balance')
+      case 'avell.turbo':
+        return deviceActions.avell('Turbo')
+      case 'windows.lock':
+        return deviceActions.launch('lock')
+      case 'windows.taskmgr':
+        return deviceActions.launch('taskmgr')
+      case 'windows.snip':
+        return deviceActions.launch('snip')
+      case 'windows.settings':
+        return deviceActions.launch('settings')
+      case 'sound.mute':
+        return deviceActions.mute(!controls?.muted)
+    }
+  }
+  return { launcherContext, runLauncherCommand }
+}

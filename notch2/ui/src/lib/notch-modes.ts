@@ -1,0 +1,45 @@
+// Modos do notch: escondido (exibição dinâmica) | fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" |
+// reunião daqui a pouco | item da fila mandado sozinho | foco acabou | bateria baixa de um acessório | uso da IA alto | resumo da partida | menu do botão direito |
+// menu de um app do dock | menu do "^" do dock (apps em segundo plano) | prévia das janelas de um app do dock | painel aberto
+export type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'volume' | 'battery' | 'usage' | 'summary' | 'printer' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'appPeek' | 'open'
+// Tamanhos em px de CSS (o host converte para pixels físicos com a escala de DPI)
+export const QUESTION_MAX_H = 360 // teto do aviso de pergunta (a pergunta rola dentro dele)
+export const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
+  hidden: { w: 30, h: 22, r: 0 }, // mascote pendurado no topo (exibição dinâmica, nada acontecendo)
+  closed: { w: 148, h: 34, r: 15 },
+  permission: { w: 660, h: 62, r: 24 },
+  question: { w: 680, h: 140, r: 26 }, // altura real: medida pelo próprio aviso (QuestionPeek)
+  done: { w: 460, h: 54, r: 22 }, // com prompt na fila: DONE_NEXT_W
+  meeting: { w: 600, h: 58, r: 22 },
+  sent: { w: 520, h: 54, r: 22 },
+  focus: { w: 400, h: 54, r: 22 },
+  volume: { w: 300, h: 46, r: 22 }, // aviso das teclas de volume e mudo
+  battery: { w: 470, h: 54, r: 22 },
+  usage: { w: 520, h: 54, r: 22 },
+  summary: { w: 540, h: 58, r: 22 },
+  printer: { w: 500, h: 54, r: 22 },
+  menu: { w: 522, h: 54, r: 22 }, // com "Voltar pro centro": MENU_MOVED_W
+  appMenu: { w: 320, h: 240, r: 22 }, // menu do botão direito num app do dock (altura real: pelo conteúdo)
+  trayMenu: { w: 320, h: 240, r: 22 }, // menu do "^" do dock (altura real: pelo conteúdo, trayMenuHeight)
+  powerMenu: { w: 320, h: 300, r: 22 }, // menu do botão direito no ⊞ do dock (altura real: powerMenuHeight)
+  appPeek: { w: 320, h: 150, r: 22 }, // prévia das janelas de um app do dock (tamanho real: dockPeekSize)
+  open: { w: 760, h: 310, r: 30 },
+}
+// Modos com botões na tela: passar o mouse não abre o painel por cima deles
+export const NO_AUTO_OPEN: readonly Mode[] = ['permission', 'question', 'menu', 'appMenu', 'trayMenu', 'powerMenu', 'appPeek', 'focus', 'volume', 'summary', 'printer', 'meeting']
+const MENU_MOVED_W = 682
+const MENU_BAR_W = 120 // item "Virar dock" / "Virar notch"
+const MENU_SCREEN_W = 120 // item "Outra tela" (só com mais de uma tela)
+const MENU_ICON_W = 38 // "Voltar pro centro" e "Virar dock/notch" só com ícone (com mais de uma tela)
+const MENU_TASKMGR_W = 134 // item "Gerenciador" (só no Modo Dock); com mais de uma tela ou janela estreita vira só ícone (MENU_ICON_W)
+export const MENU_NARROW_VIEW = 850 // janela (px de CSS) mais estreita que isto = tamanho G (782): o menu rápido não cabe com todos os rótulos
+export const DONE_NEXT_W = 640
+export const CLOSED_MIN_W = 64
+
+// Largura do menu rápido (botão direito): cresce com os itens que existem agora; no tamanho G (janela estreita) o Gerenciador vira só ícone
+export function quickMenuWidth(o: { multipleScreens: boolean; moved: boolean; canLayout: boolean; taskmgrItem: boolean }): number {
+  const compact = o.multipleScreens || window.innerWidth < MENU_NARROW_VIEW
+  return o.multipleScreens
+    ? SIZES.menu.w + MENU_SCREEN_W + (o.moved ? MENU_ICON_W : 0) + (o.canLayout ? MENU_ICON_W : 0) + (o.taskmgrItem ? MENU_ICON_W : 0)
+    : (o.moved ? MENU_MOVED_W : SIZES.menu.w) + (o.canLayout ? MENU_BAR_W : 0) + (o.taskmgrItem ? (compact ? MENU_ICON_W : MENU_TASKMGR_W) : 0)
+}

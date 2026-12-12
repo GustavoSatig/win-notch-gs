@@ -1,0 +1,99 @@
+import { useCallback, useEffect, useRef } from 'react'
+import type { DockStackCard } from '../components/dock-stack'
+import { send } from '../lib/bridge'
+import { boxOf, dockBounds, islandBounds, mergeRects, GLOW_MARGIN, type DockBase, type Rect } from '../lib/bounds'
+import { SIZES, type Mode } from '../lib/notch-modes'
+
+const HIDDEN_TIGHT_MS = 450 // depois da animação, a área clicável encolhe para só o mascote
+
+export const view = () => ({ w: window.innerWidth, h: window.innerHeight })
+
+// Modo Notch: avisa o host qual retângulo da janela é do notch (fora dele os cliques atravessam). Cálculo em lib/bounds.ts
+function reportBounds(w: number, h: number, dx: number, floating: boolean, up: boolean, edge: number, tight = false) {
+  send({ type: 'bounds', ...islandBounds(w, h, dx, floating, up, edge, tight, view()) })
+}
+
+// Modo Dock: base e cartão em retângulos separados (rects); x, y, w, h = o que contém os dois
+function reportDockRects(rects: Rect[]) {
+  send({ type: 'bounds', ...boxOf(rects), rects })
+}
+
+interface Params {
+  docked: boolean
+  mode: Mode
+  size: { w: number; h: number; r: number }
+  /** centro horizontal do notch (deslocamento do meio da janela) */
+  placeDx: number
+  dx: number
+  floating: boolean
+  up: boolean
+  gap: number
+  /** tamanho P/M/G dos Ajustes (muda o zoom: a área é refeita) */
+  sizeSetting: string
+  dockEdge: 'top' | 'bottom'
+  dockBaseKind: 'dock' | 'neko'
+  closedW: number
+  dockCard: DockStackCard | null
+}
+
+// Área clicável da janela (fora dela o clique atravessa): avisa o host. Retorna:
+//   settleDock = fim da animação do dock (a área vira a exata); settleIsland = o mesmo no Modo Notch
+export function useClickArea({ docked, mode, size, placeDx, dx, floating, up, gap, sizeSetting, dockEdge, dockBaseKind, closedW, dockCard }: Params) {
+  // Modo Dock: retângulos do tamanho atual, os exatos do fim da animação e o último mandado
+  const dockShape = useRef<{ rects: Rect[]; exact: Rect[]; sent: string }>({ rects: [], exact: [], sent: '' })
+  const lastSize = useRef(SIZES.closed)
+
+  useEffect(() => {
+    send({ type: 'ready' })
+    reportBounds(SIZES.closed.w, SIZES.closed.h, 0, false, false, GLOW_MARGIN)
+  }, [])
+
+  // Modo Notch: cresce antes da animação; encolhe no fim (settleIsland).
+  // Também é refeita quando o notch muda de lugar ou de tamanho (P/M/G: o host trocou o zoom)
+  useEffect(() => {
+    if (docked) return // Modo Dock: retângulos separados (efeito abaixo)
+    const prev = lastSize.current
+    reportBounds(Math.max(prev.w, size.w), Math.max(prev.h, size.h), placeDx, floating, up, gap)
+    lastSize.current = size
+    // Mascote pendurado: só ele recebe o mouse (o resto do topo fica livre para clicar no que estiver embaixo)
+    if (mode !== 'hidden') return
+    const timer = window.setTimeout(() => reportBounds(size.w, size.h, placeDx, floating, up, gap, true), HIDDEN_TIGHT_MS)
+    return () => window.clearTimeout(timer)
+  }, [size, placeDx, floating, up, gap, sizeSetting, mode, docked])
+  const settleIsland = useCallback(
+    () => reportBounds(lastSize.current.w, lastSize.current.h, placeDx, floating, up, gap, mode === 'hidden'),
+    [placeDx, floating, up, gap, mode],
+  )
+
+  // Modo Dock: base (dock ou Neko sentado) e cartão em retângulos separados; ao lado de um menu estreito o clique atravessa.
+  // Cresce antes da animação (união do tamanho anterior com o novo, peça por peça) e fica exata no fim
+  // (fim da animação do DockStack ou HIDDEN_TIGHT_MS; Neko sentado sozinho: só ele recebe o mouse)
+  const cardW = dockCard ? dockCard.w : 0
+  const cardH = dockCard ? dockCard.h : 0
+  const cardCx = dockCard ? dockCard.cx : null
+  const hasCard = dockCard !== null
+  const sendDockRects = useCallback((rects: Rect[]) => {
+    const key = JSON.stringify(rects)
+    if (!rects.length || key === dockShape.current.sent) return
+    dockShape.current.sent = key
+    reportDockRects(rects)
+  }, [])
+  const settleDock = useCallback(() => sendDockRects(dockShape.current.exact), [sendDockRects])
+  useEffect(() => {
+    if (!docked) {
+      dockShape.current = { rects: [], exact: [], sent: '' }
+      return
+    }
+    const base: DockBase = dockBaseKind === 'dock' ? { kind: 'dock', w: closedW } : { kind: 'neko' }
+    const c = hasCard ? { w: cardW, h: cardH, cx: cardCx } : null
+    const next = dockBounds({ base, card: c, dx, tight: false, view: view(), edge: dockEdge }).rects
+    dockShape.current.exact = dockBounds({ base, card: c, dx, tight: base.kind === 'neko' && !c, view: view(), edge: dockEdge }).rects
+    dockShape.current.sent = '' // muda de tamanho (P/M/G) também refaz: o host aplica o zoom novo
+    sendDockRects(mergeRects(dockShape.current.rects, next))
+    dockShape.current.rects = next
+    const timer = window.setTimeout(settleDock, HIDDEN_TIGHT_MS)
+    return () => window.clearTimeout(timer)
+  }, [docked, dockEdge, dockBaseKind, closedW, hasCard, cardW, cardH, cardCx, dx, sizeSetting, sendDockRects, settleDock])
+
+  return { settleDock, settleIsland }
+}

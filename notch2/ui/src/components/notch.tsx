@@ -40,6 +40,8 @@ import { useChat } from '../hooks/use-chat'
 import { useWork } from '../hooks/use-work'
 import { useWorkNotices } from '../hooks/use-work-notices'
 import { usePrinter } from '../hooks/use-printer'
+import { useScreenShare } from '../hooks/use-screen-share'
+import { ScreenViewCard } from './screen-view-card'
 import { PrinterPeek } from './printer-peek'
 import { RemotePowerCard } from './remote-power-card'
 import { useRemotePower } from '../hooks/use-remote-power'
@@ -240,6 +242,7 @@ export function Notch() {
   }, [open, tab, refreshBattery])
   const game = useGameMode()
   const printer = usePrinter(active.printer, game) // impressora 3D: estado e avisos (esquentando sem imprimir, impressão pronta)
+  const screenShare = useScreenShare() // o celular está vendo a tela do PC: chip vermelho e cartão com o [Parar]
   const agentGroups = useAgents()
   useAgentNotices(agentGroups, sessions)
   const { alert: usageAlert, dismiss: dismissUsage } = useUsageAlerts(usageState.sources, settings.usageAlerts, game)
@@ -301,6 +304,8 @@ export function Notch() {
     summary: Boolean(summary),
     printer: Boolean(printer.alert),
     remotePower: Boolean(remotePower.countdown),
+    screenView: screenShare.share.on,
+    screenCard: screenShare.card,
   }
   // O host só observa as janelas com o dock à mostra (no Dock · Neko, só com o mouse em cima, um aviso ou um cartão)
   // ou, no Modo Notch, com o painel aberto na aba Apps (prévia das janelas dos fixados)
@@ -639,6 +644,7 @@ export function Notch() {
     focus,
     docked,
     onOpen: (target) => openPart(target),
+    onScreenView: screenShare.showCard,
   }
 
   const focusSession = useCallback((project: string, origin: ClaudeSessionOrigin) => send({ type: 'focus', project, origin }), [])
@@ -759,6 +765,7 @@ export function Notch() {
           onClose={printer.dismiss}
         />
       )}
+      {card === 'screenView' && screenShare.share.on && <ScreenViewCard share={screenShare.share} onStop={screenShare.stop} onClose={screenShare.hideCard} />}
       {card === 'panel' && (
         <PanelView
           keyOsd={keyOsd}

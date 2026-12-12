@@ -1,5 +1,6 @@
 import { type ComponentProps, type Dispatch, type JSXElementConstructor, type SetStateAction } from 'react'
 import { Bell, Settings } from 'lucide-react'
+import { ScreenViewStop } from './screen-view-stop'
 import { ClaudeCard } from './claude-card'
 import { ClockCard, MascotCard } from './side-cards'
 import { MediaCard } from './media-card'
@@ -135,6 +136,7 @@ export function PanelView(p: PanelViewProps) {
           ))}
         </nav>
         <span className="flex-1" />
+        <ScreenViewStop />
         {active.usage && settings.closed.usage && (
           <UsageChip variant="header" sources={usageState.sources} onClick={() => openSettings('usage')} />
         )}

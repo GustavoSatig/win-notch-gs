@@ -57,7 +57,8 @@ function preflightHeaders(origin) {
   };
 }
 
-const CSP_BASE = "default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+// img-src com blob: é para o quadro da tela do PC (a PWA transforma o JPEG numa URL local; nada de servidor de imagem de fora)
+const CSP_BASE = "default-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /** Content-Security-Policy: com o sufixo da tailnet, `connect-src` libera os outros notes (https, 443 e 8443); sem ele, só a própria origem */
 function cspFor(dnsName) {

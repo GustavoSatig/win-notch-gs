@@ -1,0 +1,56 @@
+import { useCallback, useSyncExternalStore } from 'react'
+import { onHostMessage, send } from '../lib/bridge'
+import { NO_SCREEN_SHARE, parseScreenShare, SCREEN_CARD_MS, type ScreenShare } from '../lib/screen-share'
+
+// O celular está vendo a tela do PC? O host manda screenShare no ready e a cada mudança. Fica no módulo: o chip e o cartão leem o mesmo estado.
+// O cartão abre sozinho quando começa uma sessão (nova ou de "Continuar vendo") e fecha em SCREEN_CARD_MS; trocar de tela dentro da sessão não reabre
+interface Snapshot {
+  share: ScreenShare
+  /** cartão "O celular está vendo a tela" aberto */
+  card: boolean
+}
+
+let snapshot: Snapshot = { share: NO_SCREEN_SHARE, card: false }
+let cardTimer = 0
+const listeners = new Set<() => void>()
+
+const publish = (next: Snapshot) => {
+  snapshot = next
+  listeners.forEach((l) => l())
+}
+
+const closeCard = () => {
+  window.clearTimeout(cardTimer)
+  if (snapshot.card) publish({ ...snapshot, card: false })
+}
+
+const openCard = () => {
+  window.clearTimeout(cardTimer)
+  cardTimer = window.setTimeout(closeCard, SCREEN_CARD_MS)
+  if (!snapshot.card) publish({ ...snapshot, card: true })
+}
+
+onHostMessage((message) => {
+  if (message.type !== 'screenShare') return
+  const share = parseScreenShare(message)
+  const before = snapshot.share
+  if (before.on === share.on && before.until === share.until && before.screen === share.screen) return
+  const newSession = share.on && (!before.on || before.until !== share.until)
+  publish({ share, card: share.on ? snapshot.card : false })
+  if (newSession) openCard()
+  else if (!share.on) window.clearTimeout(cardTimer)
+})
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+/** Estado do aviso "Tela vista" e as ações: reabrir o cartão, fechá-lo e parar a sessão do celular (o host corta e manda on: false) */
+export function useScreenShare() {
+  const { share, card } = useSyncExternalStore(subscribe, () => snapshot)
+  const stop = useCallback(() => send({ type: 'screenShareStop' }), [])
+  return { share, card: share.on && card, showCard: openCard, hideCard: closeCard, stop }
+}

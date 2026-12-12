@@ -205,6 +205,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'phone.ps1')         # Celular: ponte local (node) e pareamento por QR
 . (Join-Path $PSScriptRoot 'tailscale.ps1')     # Tailscale: ligar e desligar pelo notch (CLI sem admin)
 . (Join-Path $PSScriptRoot 'remote.ps1')        # Celular: abrir apps, fechar e forçar abertos, energia com contagem de 15 s (usado pela API local)
+. (Join-Path $PSScriptRoot 'screen-share.ps1')   # Celular: ver a tela do PC (tela.ativa, prazo, cortes; o capturador roda na ponte)
 . (Join-Path $PSScriptRoot 'api.ps1')           # API local: comandos de fora (atalhos, KDE Connect, ponte do celular) por arquivo em api\pedidos
 
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
@@ -228,6 +229,7 @@ function Update-ScreenState {
 #                                phoneWatch | phonePair | phoneForget
 #                                tailscaleWatch | tailscaleSet (para a interface, tailscale sai do tailscale.ps1)
 #                                remotePowerCancel (para a interface, remotePower sai do remote.ps1: contagem da energia pedida pelo celular)
+#                                screenShareStop (para a interface, screenShare sai do screen-share.ps1: o aviso "Tela vista")
 #                                dockJump | dockJumpOpen (para a interface, dockJumpList sai do jumplist.ps1: os recentes de um app do dock)
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
@@ -279,6 +281,8 @@ function Invoke-UiMessage($json) {
         { $_ -in 'printerWatch', 'printerAction' } { Invoke-PrinterAction $msg }
         { $_ -in 'phoneWatch', 'phonePair', 'phoneForget' } { Invoke-PhoneAction $msg }
         { $_ -in 'tailscaleWatch', 'tailscaleSet' } { Invoke-TailscaleAction $msg }
+        'screenShareStop' { Invoke-ScreenShareAction $msg }
+        'ready'       { Send-ScreenShare -Force }   # o switch roda todos os casos que combinam: este vem depois do 'ready' de cima (screen-share.ps1)
         { $_ -in 'dockJump', 'dockJumpOpen' } { Invoke-DockJumpAction $msg }
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
         'gameConfig'  { Send-GameConfig }
@@ -323,6 +327,7 @@ $wv.Add_CoreWebView2InitializationCompleted({
 
         $script:core.add_WebMessageReceived({ param($s, $ev) Invoke-UiMessage $ev.WebMessageAsJson })
         $script:core.add_ProcessFailed({ param($s, $ev) Write-NotchLog "Processo do WebView2 falhou: $($ev.ProcessFailedKind)"; $script:uiReady = $false; Clear-DockThumbs; Clear-NotificationBadges; Stop-WinKey; Stop-KeyOsd; Stop-RemotePower 'interface caiu' })
+        $script:core.add_ProcessFailed({ Stop-ScreenShare 'interface' })   # sem a interface não há aviso "Tela vista": corta a visão do celular
 
         if ($Dev) {
             $script:core.Navigate('http://127.0.0.1:5173/')
@@ -365,6 +370,7 @@ $win.Add_Closed({
     $chatPoll.Stop(); Stop-ChatTurn -Reason closed   # chat: o claude -p em andamento é encerrado (a pergunta fica com "cancelada")
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era
     foreach ($w in $script:claudeWatch, $script:limitWatch, $script:stateWatch, $script:reopenWatch) { if ($w) { try { $w.Dispose() } catch {} } }
+    try { Stop-ScreenShare 'notch fechando' } catch {}   # tela.ativa apagado: o capturador do celular para
     Stop-QueueDispatch
     if ($script:gpuProc) { try { $script:gpuProc.Dispose() } catch {} }
     Remove-Item $HEARTBEAT -ErrorAction SilentlyContinue   # hook para de esperar clique e volta ao terminal

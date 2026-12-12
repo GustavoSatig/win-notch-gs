@@ -1,6 +1,7 @@
 // Lógica pura de "Controlar o PC" na PWA (testada em tools/testes/phone.test.mjs): estado do PC (GET /api/pc), cota do Claude,
 // corpo e erros do POST /api/action. O celular só escolhe um id da lista da ponte (e o volume de 0 a 100); nada de texto livre.
 import { ERROR_TEXT } from './phone-logic'
+import { parseScreenInfo, type ScreenInfo } from './screen-logic'
 
 export type PowerMode = 'efficiency' | 'balanced' | 'performance' | 'custom'
 export type AvellMode = 'Office' | 'Balance' | 'Turbo'
@@ -26,6 +27,8 @@ export interface PcState {
   gameBusy: boolean
   /** contagem de 15 s de suspender, reiniciar, desligar ou sair em andamento no PC (o `until` é ISO UTC); null = nenhuma */
   pendingPower: PendingPower | null
+  /** "Ver a tela": o ajuste do PC está ligado e quantas telas ele tem (screen-logic.ts) */
+  screen: ScreenInfo
 }
 /** Energia que o celular pediu e que ainda não passou da contagem do notch */
 export interface PendingPower {
@@ -75,6 +78,7 @@ function parsePcState(raw: unknown): PcState | null {
     avell: av ? { mode: typeof av.mode === 'string' && AVELL_MODES.includes(av.mode) ? (av.mode as AvellMode) : null, busy: av.busy === true } : null,
     gameBusy: r.gameBusy === true,
     pendingPower: parsePendingPower(r.pendingPower),
+    screen: parseScreenInfo(r.screen),
   }
 }
 

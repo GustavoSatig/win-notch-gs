@@ -4,13 +4,14 @@ import './ts.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { resolveSurface } = await import('../../src/lib/surface.ts')
+const { resolveSurface, SELF_CARDS } = await import('../../src/lib/surface.ts')
+const { NO_AUTO_OPEN } = await import('../../src/lib/notch-modes.ts')
 
 const NONE = {
   layout: 'notch', variant: { notch: 'strip', dock: 'full' }, floating: false, dragging: false,
   game: false, focusRunning: false, claudeActive: false, dockPeek: false, attention: false,
   open: false, menu: false, appMenu: false, trayMenu: false, powerMenu: false, appPeek: false, request: 'none', done: 'none',
-  meeting: false, sent: false, focusDone: false, keyOsd: false, battery: false, usage: false, summary: false, printer: false, remotePower: false,
+  meeting: false, sent: false, focusDone: false, keyOsd: false, battery: false, usage: false, summary: false, printer: false, remotePower: false, screenView: false, screenCard: false,
 }
 const s = (o) => resolveSurface({ ...NONE, ...o })
 const dockNeko = { layout: 'dock', variant: { notch: 'strip', dock: 'neko' } }
@@ -189,4 +190,30 @@ test('contagem de energia do celular: vence tudo (menus, painel, pedido do Claud
 test('contagem de energia: não é um cartão que aparece sozinho (SELF_CARDS), o clique vale na hora', async () => {
   const { SELF_CARDS } = await import('../../src/lib/surface.ts')
   assert.equal(SELF_CARDS.includes('remotePower'), false)
+})
+
+test('Tela vista (celular vendo a tela): tira o Neko do repouso, mantém o dock à mostra e o cartão é o de menor prioridade', () => {
+  // o chip tem que aparecer: Neko pendurado vira faixa; Dock · Neko mostra o dock
+  assert.equal(s({ ...notchNeko, screenView: true }).rest, 'strip')
+  assert.equal(s({ ...notchNeko }).rest, 'neko')
+  assert.equal(s({ ...dockNeko, screenView: true }).dockVisible, true)
+  assert.equal(s({ ...dockNeko, screenView: true }).rest, 'dock')
+  assert.equal(s({ ...dockNeko }).dockVisible, false)
+  // sem cartão aberto, só o chip (nenhum cartão sozinho)
+  assert.equal(s({ screenView: true }).card, null)
+  assert.equal(s({ layout: 'dock', screenView: true }).card, null)
+  // cartão aberto
+  assert.equal(s({ screenView: true, screenCard: true }).card, 'screenView')
+  assert.equal(s({ layout: 'dock', screenView: true, screenCard: true }).card, 'screenView')
+  assert.equal(s({ layout: 'dock', screenView: true, screenCard: true }).dockNotice, null)
+  // menor prioridade: perde para tudo que já existe nos dois modos
+  for (const [key, card] of [['printer', 'printer'], ['summary', 'summary'], ['usage', 'usage'], ['battery', 'battery'], ['focusDone', 'focus'], ['meeting', 'meeting'], ['keyOsd', 'volume'], ['menu', 'menu'], ['open', 'panel']]) {
+    assert.equal(s({ screenView: true, screenCard: true, [key]: true }).card, card, key)
+  }
+  assert.equal(s({ screenView: true, screenCard: true, request: 'permission' }).card, 'permission')
+  assert.equal(s({ layout: 'dock', screenView: true, screenCard: true, appPeek: true }).card, 'appPeek')
+  assert.equal(s({ layout: 'dock', screenView: true, screenCard: true, meeting: true }).card, 'meeting')
+  // aparece sozinho: os botões só respondem depois de armar
+  assert.ok(SELF_CARDS.includes('screenView'))
+  assert.ok(NO_AUTO_OPEN.includes('screenView'))
 })

@@ -146,6 +146,12 @@ Check 'config: ligado' (ConvertTo-PhoneSettings @{ ligado = $true }).ligado $tru
 Check 'config: UI -> pt' (ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ enabled = $true } })).ligado $true
 Check 'config: UI sem phone -> desligado' (ConvertFrom-UiPhone ([pscustomobject]@{})).ligado $false
 Check 'config: pt -> UI' (ConvertTo-UiPhone @{ ligado = $true }).enabled $true
+# ver a tela do PC (verTela <-> screen): desligado por padrão, valor ruim vira padrão, os dois ajustes não se misturam
+Check 'config: verTela desligado por padrão' @((ConvertTo-PhoneSettings $null).verTela, (ConvertTo-PhoneSettings @{ ligado = $true }).verTela) @($false, $false)
+Check 'config: verTela com lixo vira padrão' (ConvertTo-PhoneSettings @{ verTela = 'sim' }).verTela $false
+Check 'config: verTela ligado, sem ligar o celular' @((ConvertTo-PhoneSettings @{ verTela = $true }).verTela, (ConvertTo-PhoneSettings @{ verTela = $true }).ligado) @($true, $false)
+Check 'config: UI -> pt (screen)' @((ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ enabled = $true; screen = $true } })).verTela, (ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ enabled = $true } })).verTela, (ConvertFrom-UiPhone ([pscustomobject]@{})).verTela) @($true, $false, $false)
+Check 'config: pt -> UI (screen)' @((ConvertTo-UiPhone @{ ligado = $true; verTela = $true }).screen, (ConvertTo-UiPhone @{ ligado = $true }).screen, (ConvertTo-UiPhone $null).screen) @($true, $false, $false)
 
 Stop-Phone
 Remove-Item $DATA -Recurse -Force -ErrorAction SilentlyContinue

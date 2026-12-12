@@ -12,6 +12,8 @@
 // GET /api/pc devolve o estado do PC (bateria, CPU, volume...) e a cota do Claude; a ponte só passa o pedido por arquivo, nunca mexe no sistema.
 // Parte 5: GET /api/apps (apps do Iniciar e fixados) e GET /api/running (apps abertos) vêm do host pelo mesmo caminho; abrir, fechar, forçar e a energia
 // (com contagem de 15 s no notch) são ações da lista de /api/action.
+// Ver a tela do PC (screen.js): POST /api/screen/start|switch|stop e GET /api/screen/frame (um JPEG por consulta); o host autoriza (tela.ativa), o
+// capturador roda num processo à parte e nada de imagem vai para o disco.
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
@@ -21,6 +23,7 @@ const { allowedOrigin, cspFor, preflightHeaders } = require('./cors');
 const { createLog } = require('./log');
 const { PORT, phonePaths } = require('./paths');
 const { createActions } = require('./actions');
+const { createScreen } = require('./screen');
 const { answerRequest, createClaudeNotifier } = require('./claude');
 const { createPusher, createPushStore, loadOrCreateVapid, parseSubscription } = require('./push');
 const { isAlive, isGameMode, readPhoneState } = require('./state');
@@ -116,7 +119,7 @@ async function readJson(req) {
  * @param {{ paths: ReturnType<typeof phonePaths>, auth: ReturnType<typeof createAuth>, info: () => { owner: string | null, dnsName: string | null }, port?: number, log?: (msg: string) => void, now?: () => number, pcName?: string, push?: { key: string, store: ReturnType<typeof createPushStore> }, actions?: ReturnType<typeof createActions> }} opcoes
  * `port` é a porta que vale no Host (a real da ponte; os testes usam uma aleatória). `push` sem valor = rotas de push respondem 404; `actions` sem valor = /api/action e /api/pc respondem 404.
  */
-function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName, push, actions }) {
+function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen }) {
   let hostLogged = false;
   const root = (() => {
     try {
@@ -249,6 +252,33 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
       if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
       return send(res, 200, route === '/api/apps' ? await actions.appsList() : await actions.runningList());
     }
+    if (screen && route.startsWith('/api/screen/')) {
+      const part = route.slice('/api/screen/'.length);
+      if (part === 'frame') {
+        if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
+        const frame = await screen.frame(device);
+        if (frame.status === 200 && frame.jpeg) {
+          res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'Content-Length': frame.jpeg.length });
+          return res.end(frame.jpeg);
+        }
+        if (frame.status === 204) return sendEmpty(res, 204);
+        return send(res, frame.status, frame.body || { error: 'interno' });
+      }
+      if (part === 'start' || part === 'switch' || part === 'stop') {
+        if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
+        let data;
+        if (part !== 'stop') {
+          const parsed = await readJson(req);
+          if (!parsed.ok) return send(res, parsed.status, parsed.body, parsed.status === 413 ? { Connection: 'close' } : {});
+          data = parsed.data;
+        }
+        const result = await screen[part](device, data);
+        // log só com a palavra e o motivo da recusa: nunca valor, sessão nem imagem
+        log(`tela do celular: ${part} ${result.status === 200 ? 'ok' : `recusada (${result.body && result.body.error})`}`);
+        return send(res, result.status, result.body);
+      }
+      return send(res, 404, { error: 'nao-achado' });
+    }
     if (route === '/api/claude/answer') {
       if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
       const parsed = await readJson(req);
@@ -372,7 +402,7 @@ function parentAlive(pid) {
  * @param {{ paths: ReturnType<typeof phonePaths>, port?: number, parent?: number, now?: () => number, exec?: Function, exe?: string | null, onExit?: (code: number) => void, tickMs?: number, tailscaleEveryMs?: number, pushTransport?: import('./push').Transport, pushAfterMs?: number, pushRetryDelaysMs?: number[], actionWaitMs?: number, stateCacheMs?: number }} opcoes
  * `actionWaitMs` (espera da resposta do host, 5 s) e `stateCacheMs` (cache do estado do PC, 2 s) só os testes trocam.
  */
-async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs }) {
+async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, screenOptions }) {
   fs.mkdirSync(paths.requests, { recursive: true });
   const log = createLog(paths.log);
   const auth = createAuth({ file: paths.devices, now });
@@ -396,7 +426,8 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
     log('push desligado: não consegui criar a chave VAPID');
   }
   const actions = createActions({ paths, now, log, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), waitMs: actionWaitMs, stateCacheMs });
-  const server = createServer({ paths, auth, info: () => tail, port, log, now, push, actions });
+  const screen = createScreen({ paths, ask: actions.ask, now, log, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), ...screenOptions });
+  const server = createServer({ paths, auth, info: () => tail, port, log, now, push, actions, screen });
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -446,6 +477,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
     stopped = true;
     clearInterval(tick);
     clearInterval(tsTimer);
+    screen.shutdown(); // mata o capturador da tela (o tela.ativa é do host)
     try {
       fs.rmSync(paths.state, { force: true });
     } catch {
@@ -474,6 +506,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
       return stop(0);
     }
     processRequests(paths, auth, log, { refreshTailscale: () => void refreshTailscale() });
+    screen.tick();
     writeState(false);
     try {
       pushStore.prune(auth.list().map((d) => d.id)); // aparelho desconectado leva a inscrição junto

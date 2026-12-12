@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Copy, Network, Smartphone, Unplug } from 'lucide-react'
 import { Switch } from './option-row'
 import { PhoneQr } from './phone-qr'
+import { SettingsPhoneScreen } from './settings-phone-screen'
 import type { SettingsPageProps } from './settings-parts'
 import { useCan } from '../hooks/use-capabilities'
 import { usePhone } from '../hooks/use-phone'
@@ -71,7 +72,7 @@ export function SettingsPhone({ settings, onChange }: SettingsPageProps) {
             role="switch"
             aria-checked={enabled}
             data-setting="phone.enabled"
-            onClick={() => onChange({ ...settings, phone: { enabled: !enabled } })}
+            onClick={() => onChange({ ...settings, phone: { ...settings.phone, enabled: !enabled } })}
             className={`flex h-9 w-full items-center justify-between rounded-full px-4 text-[12.5px] font-semibold transition active:scale-[0.98] ${
               enabled ? 'bg-emerald-400/20 text-emerald-200 hover:bg-emerald-400/30' : 'bg-white/[0.09] text-white/90 hover:bg-white/[0.16]'
             }`}
@@ -79,6 +80,7 @@ export function SettingsPhone({ settings, onChange }: SettingsPageProps) {
             {enabled ? 'Ligado' : 'Desligado'}
             <Switch on={enabled} />
           </button>
+          <SettingsPhoneScreen settings={settings} onChange={onChange} />
         </div>
 
         <div data-setting="phone.pair" className="flex flex-col gap-1.5 px-1.5">

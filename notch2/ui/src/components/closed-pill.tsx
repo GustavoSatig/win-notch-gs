@@ -4,6 +4,7 @@ import { Neko } from './neko'
 import { AgentsChip } from './agents-chip'
 import { UsageChip } from './usage-chip'
 import { PrivacyChip } from './privacy-chip'
+import { ScreenViewChip } from './screen-view-chip'
 import { MediaArt } from './media-card'
 import { useClock } from '../hooks/use-clock'
 import { MOODS, type Mood } from '../lib/moods'
@@ -36,6 +37,8 @@ export interface ClosedChipsProps {
   docked?: boolean
   /** com ele cada chip vira botão e abre o seu destino no painel (agentes, fila, CPU/RAM, uso, limite e música; foco e FPS não) */
   onOpen?: (target: PanelTarget) => void
+  /** reabre o cartão do chip "Tela vista" (o celular está vendo a tela); sem ele o chip não é clicável */
+  onScreenView?: () => void
 }
 
 interface ClosedPillProps extends ClosedChipsProps {
@@ -87,10 +90,11 @@ export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = fa
 
 // Agentes, FPS, foco, fila, CPU/RAM, uso da IA, limite e mídia (cada um só aparece quando tem o que mostrar).
 // Com onOpen cada um vira botão para o seu destino (seção 5 de docs/refatoracao-modos-notch-dock.md); foco e FPS não têm clique
-export function ClosedChips({ items, limit, limitLabel, playing, images, system, fps, queueCount, usage, agents, focus, docked, onOpen }: ClosedChipsProps) {
+export function ClosedChips({ items, limit, limitLabel, playing, images, system, fps, queueCount, usage, agents, focus, docked, onOpen, onScreenView }: ClosedChipsProps) {
   return (
     <>
       <PrivacyChip />
+      <ScreenViewChip onOpen={onScreenView} />
       {items.agents && (
         <ChipButton target="agents" label="Subagentes: abrir a aba Agentes" onOpen={onOpen}>
           <AgentsChip groups={agents} />

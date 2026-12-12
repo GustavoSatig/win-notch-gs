@@ -4,6 +4,7 @@ import { fetchPc, sendAction, type NoteTarget } from './phone-api'
 import { BTN, BTN_ON, Section } from './control-parts'
 import { PcApps } from './apps'
 import { PcPower } from './power'
+import { PcScreen } from './screen'
 
 // "Controlar o PC" no detalhe de um note: estado (CPU, RAM, bateria), cota do Claude, mídia, volume e mudo, Modo Jogo (com confirmação),
 // energia ou perfil da Avell, apps (abrir, fechar, forçar) e energia do PC (bloquear, suspender, reiniciar, desligar, sair). O celular só escolhe um comando
@@ -263,6 +264,8 @@ export function PcControl({ note, pcName, gameMode, onRevoked }: { note: NoteTar
             {gameMode && <p className="text-xs text-white/45">No Modo Jogo a energia fica como está.</p>}
             {avell?.busy && <p className="text-xs text-white/45">Trocando o perfil…</p>}
           </Section>
+
+          <PcScreen note={note} info={pc?.screen ?? null} gameMode={gameMode} blocked={problem !== null} onRevoked={onRevoked} />
 
           <Section title="Tailscale">
             {confirmTailscale ? (

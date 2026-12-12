@@ -325,19 +325,22 @@ function ConvertTo-UiWinKey($winKey) {
 }
 
 # ---------- Celular ----------
-# celular (pt) <-> phone (UI): { ligado } <-> { enabled }. Padrão: desligado; valor que não é booleano = padrão; chave desconhecida é descartada
+# celular (pt) <-> phone (UI): { ligado, verTela } <-> { enabled, screen }. Padrão: tudo desligado; valor que não é booleano = padrão; chave desconhecida é descartada
+# verTela = "Deixar o celular ver a tela do PC" (screen-share.ps1)
 function ConvertTo-PhoneSettings($raw) {
-    [ordered]@{ ligado = (ConvertTo-ExtraBool (Get-ExtraProp $raw 'ligado') $false) }
+    [ordered]@{ ligado = (ConvertTo-ExtraBool (Get-ExtraProp $raw 'ligado') $false); verTela = (ConvertTo-ExtraBool (Get-ExtraProp $raw 'verTela') $false) }
 }
 
-# UI (en: { enabled }) -> celular (pt) validado; recebe a mensagem inteira (campo phone)
+# UI (en: { enabled, screen }) -> celular (pt) validado; recebe a mensagem inteira (campo phone)
 function ConvertFrom-UiPhone($msg) {
-    ConvertTo-PhoneSettings @{ ligado = (Get-ExtraProp (Get-ExtraProp $msg 'phone') 'enabled') }
+    $phoneUi = Get-ExtraProp $msg 'phone'
+    ConvertTo-PhoneSettings @{ ligado = (Get-ExtraProp $phoneUi 'enabled'); verTela = (Get-ExtraProp $phoneUi 'screen') }
 }
 
 # celular (pt) -> UI (en)
 function ConvertTo-UiPhone($phone) {
-    @{ enabled = [bool](ConvertTo-PhoneSettings $phone).ligado }
+    $clean = ConvertTo-PhoneSettings $phone
+    @{ enabled = [bool]$clean.ligado; screen = [bool]$clean.verTela }
 }
 
 # ---------- API local ----------

@@ -6,7 +6,9 @@
 # Ajuste: notch.api.ligada do config.json (padrão: desligada; chave em Ajustes › Sobre). Desligada, todo pedido recebe "desligada".
 # Proteções: a pasta api\ não pode ter escrita para Todos, Usuários ou Usuários Autenticados (senão a API nem liga);
 #   pedido com mais de 2 KB, de id fora do padrão ou com mais de 30 s é recusado; no máximo 10 pedidos a cada 10 s;
-#   no Modo Jogo só passam as ações leves (ping, game.off, game.toggle, mídia, som e microfone).
+#   no Modo Jogo só passam as ações leves (ping, game.off, game.toggle, mídia, som, microfone e screen.stop).
+# screen.start | screen.switch | screen.stop: ver a tela do PC pelo celular (screen-share.ps1). Tipo de plano "screen": a ação roda e preenche ok, erro
+#   e resultado do próprio pedido ({ sessao, ate, telas, tela }); state.get ganha telas (quantas) e verTela (ajuste ligado).
 # Ao abrir e fechar o notch as duas pastas são esvaziadas (pedido feito com o notch fechado nunca roda depois);
 #   respostas com menos de 5 s ficam para quem pediu (inclusive a do notch.reopen) e as de mais de 60 s são apagadas a cada leitura.
 # Ações: cada uma vira a mensagem da interface que o host já entende (Invoke-UiMessage), então valem Test-ModuleBlocked e as validações atuais.
@@ -73,6 +75,9 @@ $API_ACTIONS = [ordered]@{
     'pc.shutdown'       = @{ values = $null; game = $false }
     'pc.signout'        = @{ values = $null; game = $false }
     'pc.cancel'         = @{ values = $null; game = $true }
+    'screen.start'      = @{ values = $null; range = @(0, 3); game = $false }   # ver a tela pelo celular (screen-share.ps1): valor = índice da tela, 0 = principal
+    'screen.switch'     = @{ values = $null; range = @(0, 3); game = $false }
+    'screen.stop'       = @{ values = $null; game = $true }                      # cortar passa no Modo Jogo
 }
 $API_MEDIA_ACTION = @{ 'media.playPause' = 'playpause'; 'media.next' = 'next'; 'media.previous' = 'prev' }   # ação -> action da mensagem media
 
@@ -195,6 +200,7 @@ function ConvertTo-ApiMessage([string]$acao, $valor, $ctx) {
             if ($acao -cmatch '^(apps|running)\.' -and -not $ctx.appsOn) { return New-ApiRefusal 'modulo' }
             return @{ ok = $true; kind = 'host' }
         }
+        { $_ -cin 'screen.start', 'screen.switch', 'screen.stop' } { return @{ ok = $true; kind = 'screen'; acao = $acao; valor = $valor } }   # as recusas e o resultado vêm do screen-share.ps1 na hora de rodar
     }
     New-ApiRefusal 'acao'
 }
@@ -276,6 +282,8 @@ function Read-ApiState {
         energia = (Read-ApiPowerMode); avell = $avell
         jogoOcupado = [bool](Test-Running $script:gameProc)
         energiaPendente = (Get-RemotePowerPending)   # contagem de energia pedida pelo celular: @{ acao; ate } ou $null (remote.ps1)
+        telas = $(if (Get-Command Get-ScreenCount -ErrorAction SilentlyContinue) { Get-ScreenCount } else { 1 })   # ver a tela pelo celular (screen-share.ps1): quantas telas...
+        verTela = $(if (Get-Command Test-ScreenShareEnabled -ErrorAction SilentlyContinue) { [bool](Test-ScreenShareEnabled) } else { $false })   # ... e se o ajuste está ligado
     }
 }
 
@@ -327,6 +335,7 @@ function Resolve-ApiRequest([string]$text, [double]$ageS, $stamps, [double]$nowS
         'shell' { $message = $plan.message; $out.run = { Send-ToUi $message }.GetNewClosure() }
         'ui'    { $json = $plan.message | ConvertTo-Json -Compress -Depth 4; $out.run = { Invoke-UiMessage $json }.GetNewClosure() }
         'host'  { $acao = [string]$req.acao; $valor = $req.valor; $out.hostRun = $true; $out.run = { Invoke-RemoteAction $acao $valor }.GetNewClosure() }   # remote.ps1: devolve @{ ok; erro; resultado }
+        'screen' { $action = [string]$plan.acao; $value = $plan.valor; $out.hostRun = $true; $out.run = { Invoke-ScreenApi $action $value }.GetNewClosure() }   # screen-share.ps1: as recusas (ajuste, jogo, anti-cheat, limite) e o resultado voltam no @{ ok; erro; resultado }, como no host
     }
     $out
 }

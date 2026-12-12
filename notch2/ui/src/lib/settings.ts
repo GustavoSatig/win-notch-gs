@@ -126,6 +126,8 @@ export const WIN_KEY_FIELDS: (keyof WinKeySettings)[] = ['enabled', 'search', 'n
 /** Celular: liga a ponte local (127.0.0.1:47630) que o Tailscale publica para o celular; desligado por padrão */
 export interface PhoneSettings {
   enabled: boolean
+  /** deixa o celular ver a tela do PC (um quadro por consulta, nada gravado); desligado por padrão e só vale com a ponte ligada */
+  screen: boolean
 }
 
 /** API local: deixa outros programas (atalhos, KDE Connect, ponte do celular) pedirem ações ao notch por arquivo, sem porta de rede; desligada por padrão. Só existe com a capacidade api */
@@ -220,7 +222,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, openFirst: true, tray: false, trayMenu: true, edge: 'bottom' },
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true, printer: true },
-  phone: { enabled: false },
+  phone: { enabled: false, screen: false },
   api: { enabled: false },
   style: DEFAULT_STYLE,
 }
@@ -335,7 +337,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     dock,
     winKey,
     modules,
-    phone: { enabled: raw.phone?.enabled === true },
+    phone: { enabled: raw.phone?.enabled === true, screen: raw.phone?.screen === true },
     api: { enabled: raw.api?.enabled === true },
     style: normalizeStyle(raw.style),
   }

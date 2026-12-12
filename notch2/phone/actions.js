@@ -134,6 +134,7 @@ function normalizePcState(raw) {
     avell: av ? { mode: AVELL_MODES.includes(av.modo) ? av.modo : null, busy: av.ocupado === true } : null,
     gameBusy: r.jogoOcupado === true,
     pendingPower: normalizePendingPower(r.energiaPendente),
+    screen: { enabled: r.verTela === true, count: int(r.telas, 1, 4) ?? 1 }, // ver a tela do PC (screen.js): ajuste ligado e quantas telas
   };
 }
 
@@ -344,6 +345,8 @@ function createActions({ paths, now = Date.now, log = () => {}, isAlive, isGameM
     appsList: () => readList('apps'),
     /** GET /api/running -> { apps: [{ id, name, windows, closing, canForce }], problem } (sempre 200; cache de 2 s) */
     runningList: () => readList('running'),
+    /** Pedido cru ao host, sem lista branca nem limite da ponte: só para quem tem a própria lista (screen.js); nunca recebe texto do celular */
+    ask,
 
     /**
      * POST /api/action { action, value?, confirm? } -> { status, body, action? } (`action` só quando a ação da lista foi aceita para análise)

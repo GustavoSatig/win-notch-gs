@@ -1,7 +1,7 @@
 // Modos do notch: escondido (exibição dinâmica) | fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" |
 // reunião daqui a pouco | item da fila mandado sozinho | foco acabou | bateria baixa de um acessório | uso da IA alto | resumo da partida | menu do botão direito |
 // menu de um app do dock | menu do "^" do dock (apps em segundo plano) | prévia das janelas de um app do dock | painel aberto
-export type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'volume' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'screenView' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'appPeek' | 'open'
+export type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'volume' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'screenView' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'appPeek' | 'open'
 // Tamanhos em px de CSS (o host converte para pixels físicos com a escala de DPI)
 export const QUESTION_MAX_H = 360 // teto do aviso de pergunta (a pergunta rola dentro dele)
 export const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
@@ -20,6 +20,7 @@ export const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   printer: { w: 500, h: 54, r: 22 },
   remotePower: { w: 460, h: 54, r: 22 }, // contagem de energia pedida pelo celular (com o botão Cancelar)
   screenView: { w: 440, h: 54, r: 22 }, // o celular está vendo a tela
+  phoneInbox: { w: 600, h: 58, r: 22 }, // link ou arquivo mandado pelo celular
   menu: { w: 522, h: 54, r: 22 }, // com "Voltar pro centro": MENU_MOVED_W
   appMenu: { w: 320, h: 240, r: 22 }, // menu do botão direito num app do dock (altura real: pelo conteúdo)
   trayMenu: { w: 320, h: 240, r: 22 }, // menu do "^" do dock (altura real: pelo conteúdo, trayMenuHeight)
@@ -28,7 +29,7 @@ export const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   open: { w: 760, h: 310, r: 30 },
 }
 // Modos com botões na tela: passar o mouse não abre o painel por cima deles
-export const NO_AUTO_OPEN: readonly Mode[] = ['permission', 'question', 'menu', 'appMenu', 'trayMenu', 'powerMenu', 'appPeek', 'focus', 'volume', 'summary', 'printer', 'screenView', 'meeting', 'remotePower']
+export const NO_AUTO_OPEN: readonly Mode[] = ['permission', 'question', 'menu', 'appMenu', 'trayMenu', 'powerMenu', 'appPeek', 'focus', 'volume', 'summary', 'printer', 'screenView', 'phoneInbox', 'meeting', 'remotePower']
 const MENU_MOVED_W = 682
 const MENU_BAR_W = 120 // item "Virar dock" / "Virar notch"
 const MENU_SCREEN_W = 120 // item "Outra tela" (só com mais de uma tela)

@@ -9,6 +9,7 @@ import { NoteDetail } from './phone-app'
 import { AddNote, PairScreen, type PairedNote } from './scan'
 import { CARD_TEXT, cardStateFromError, claudeSummary, firstRequestToAnswer, isNoteHost, type CardState, type PhoneStateData } from './phone-logic'
 import { syncSwNotes } from './sw-notes'
+import { ShareScreen } from './share'
 
 // Painel de todos os notes: um card por note (cada um com o próprio token), tocar abre o detalhe. A PWA fica instalada no note onde foi
 // aberta e chama os outros por fetch cross-origin (a ponte de cada note só aceita origens da mesma tailnet). O app abre da cópia guardada
@@ -24,6 +25,7 @@ type View =
   | { kind: 'pair'; host: string; code: string }
   | { kind: 'carry' }
   | { kind: 'import'; blob: string; key: string }
+  | { kind: 'share'; noWorker: boolean }
 
 interface CardInfo {
   state: CardState
@@ -180,10 +182,13 @@ export function PanelApp() {
   const panelHost = window.location.host
   const [store] = useState(openStorage)
   // O código do QR, o destino do aviso e o pacote do painel saem do endereço no primeiro render (replaceState): não ficam no histórico nem em Referer
+  // Compartilhar do Android: o service worker guardou o que veio e abriu `#compartilhar`; `#compartilhar=erro` = a ponte atendeu sem o service worker (share.tsx)
+  const [shareHash] = useState(() => (/^#compartilhar(=erro)?$/.exec(window.location.hash) ?? null))
   const [initial] = useState(() => takeInitialHash(window.location, window.history))
   const [notes, setNotes] = useState<PanelNote[]>(() => loadPanel(store, panelHost))
   const notesRef = useRef(notes)
   const [view, setView] = useState<View>(() => {
+    if (shareHash) return { kind: 'share', noWorker: shareHash[1] !== undefined }
     if (initial.carry) return { kind: 'import', blob: initial.carry.blob, key: initial.carry.key }
     if (initial.pairCode && isNoteHost(panelHost)) return { kind: 'pair', host: panelHost, code: initial.pairCode }
     const { target } = initial
@@ -268,6 +273,9 @@ export function PanelApp() {
     setView({ kind: 'list' })
   }
 
+  if (view.kind === 'share') {
+    return <ShareScreen notes={notes} failedNoWorker={view.noWorker} onClose={() => setView({ kind: 'list' })} />
+  }
   if (view.kind === 'import') {
     return <CarryImport blob={view.blob} carryKey={view.key} panelHost={panelHost} existing={notes} onImport={importCarried} onCancel={() => setView({ kind: 'list' })} />
   }

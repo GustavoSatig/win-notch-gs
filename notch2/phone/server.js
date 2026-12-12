@@ -17,6 +17,8 @@
 // (mouse e teclado, só com o ajuste do PC; o texto digitado nunca vai a log).
 // O notch inteiro no celular (mirror.js, relay.js): GET /api/mirror (long-poll, só com o ajuste ligado no PC) entrega o espelho saneado e
 // POST /api/ui devolve ao host o que o celular fez (lista fechada, host valida de novo).
+// Mandar link e arquivo do celular (inbox.js): POST /api/inbox/link, /api/inbox/start e /api/inbox/<id> (corpo cru, direto ao disco); o Share Target da PWA
+// (POST /compartilhar) é do service worker: sem ele a ponte só devolve 303 para a página, sem ler o corpo.
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
@@ -29,6 +31,7 @@ const { createActions } = require('./actions');
 const { createScreen } = require('./screen');
 const { createMirror } = require('./mirror');
 const { createRelay } = require('./relay');
+const { createInbox } = require('./inbox');
 const { answerRequest, createClaudeNotifier } = require('./claude');
 const { createPusher, createPushStore, loadOrCreateVapid, parseSubscription } = require('./push');
 const { isAlive, isGameMode, readPhoneState } = require('./state');
@@ -39,6 +42,8 @@ const HEARTBEAT_STALE_MS = 30 * 1000;
 const TAILSCALE_EVERY_MS = 60 * 1000;
 const STATE_EVERY_MS = 10 * 1000;
 const TICK_MS = 1000;
+/** Relógio de cada pedido: o corpo tem que chegar inteiro neste tempo (o envio de arquivo tem os relógios dele, em inbox.js) */
+const REQUEST_READ_MS = 15000;
 const REQUEST_FILE_RE = /^[\w-]{1,64}\.json$/;
 const TS_HOST_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.ts\.net(:\d{1,5})?$/;
 
@@ -124,7 +129,7 @@ async function readJson(req) {
  * @param {{ paths: ReturnType<typeof phonePaths>, auth: ReturnType<typeof createAuth>, info: () => { owner: string | null, dnsName: string | null }, port?: number, log?: (msg: string) => void, now?: () => number, pcName?: string, push?: { key: string, store: ReturnType<typeof createPushStore> }, actions?: ReturnType<typeof createActions> }} opcoes
  * `port` é a porta que vale no Host (a real da ponte; os testes usam uma aleatória). `push` sem valor = rotas de push respondem 404; `actions` sem valor = /api/action e /api/pc respondem 404.
  */
-function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, mirror, relay }) {
+function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, mirror, relay, inbox }) {
   let hostLogged = false;
   /** Último log de recusa do controle, por motivo (no máximo um a cada 10 s) */
   const inputLogged = new Map();
@@ -327,6 +332,22 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
       if (result.type) log(`celular (notch): ${result.type} ${result.status === 202 ? 'ok' : `recusado (${result.body && result.body.error})`}`);
       return send(res, result.status, result.body);
     }
+    if (inbox && route.startsWith('/api/inbox/')) {
+      const part = route.slice('/api/inbox/'.length);
+      if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
+      let result;
+      if (part === 'link' || part === 'start') {
+        const parsed = await readJson(req);
+        if (!parsed.ok) return send(res, parsed.status, parsed.body, parsed.status === 413 ? { Connection: 'close' } : {});
+        result = inbox[part](device, parsed.data);
+      } else {
+        result = await inbox.upload(device, part, req);
+        if (result.status === 499) return res.destroy();
+      }
+      // log só com o evento e o motivo: nunca nome, endereço, domínio nem caminho
+      if (result.event) log(`recebido do celular: ${result.event}`);
+      return send(res, result.status, result.body, result.status >= 400 && part !== 'link' && part !== 'start' ? { Connection: 'close' } : {});
+    }
     if (route === '/api/claude/answer') {
       if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
       const parsed = await readJson(req);
@@ -366,6 +387,16 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
     for (const [name, value] of Object.entries(securityHeaders(info().dnsName))) res.setHeader(name, value);
     const pathname = String(req.url || '/').split('?')[0].split('#')[0];
     if (!hostAllowed(host, port)) return send(res, 403, { error: 'host' });
+    // Relógio do corpo: 15 s para chegar inteiro (menos o envio de arquivo, que tem os dele em inbox.js)
+    const hasBody = req.method === 'POST' && (Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding'] !== undefined);
+    if (hasBody && !/^\/api\/inbox\/[0-9a-f]{32}$/.test(pathname)) {
+      const clock = setTimeout(() => req.destroy(), REQUEST_READ_MS);
+      clock.unref?.();
+      req.once('end', () => clearTimeout(clock));
+      res.once('close', () => clearTimeout(clock));
+    }
+    // Share Target sem service worker ativo: a página abre com o aviso, o corpo nem é lido
+    if (pathname === '/compartilhar') return send(res, req.method === 'POST' ? 303 : 405, { error: 'compartilhar' }, req.method === 'POST' ? { Location: '/#compartilhar=erro', Connection: 'close' } : { Allow: 'POST' });
     if (pathname === '/api' || pathname.startsWith('/api/')) {
       api(req, res, pathname).catch((erro) => {
         log(`erro na rota: ${erro && erro.name}`);
@@ -377,7 +408,7 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
   });
   server.maxHeadersCount = 40;
   server.headersTimeout = 10000;
-  server.requestTimeout = 15000;
+  server.requestTimeout = 16 * 60 * 1000; // o envio de arquivo (até 15 min); os outros pedidos têm o relógio de 15 s acima
   server.keepAliveTimeout = 5000;
   return server;
 }
@@ -449,9 +480,9 @@ function parentAlive(pid) {
  * Sobe a ponte inteira (servidor, vigia, leitura do Tailscale, estado). Devolve { server, stop } ou rejeita com .code 'EADDRINUSE'.
  * Só os testes trocam: `pushTransport` (o POST do push), `pushAfterMs` (20 s), `pushRetryDelaysMs`.
  * @param {{ paths: ReturnType<typeof phonePaths>, port?: number, parent?: number, now?: () => number, exec?: Function, exe?: string | null, onExit?: (code: number) => void, tickMs?: number, tailscaleEveryMs?: number, pushTransport?: import('./push').Transport, pushAfterMs?: number, pushRetryDelaysMs?: number[], actionWaitMs?: number, stateCacheMs?: number }} opcoes
- * `actionWaitMs` (espera da resposta do host, 5 s), `stateCacheMs` (cache do estado do PC, 2 s) e `mirrorHoldMs` (long-poll do espelho, 25 s) só os testes trocam.
+ * `actionWaitMs` (espera da resposta do host, 5 s), `stateCacheMs` (cache do estado do PC, 2 s) e `mirrorHoldMs` (long-poll do espelho, 25 s) e `inboxFreeBytes` (espaço livre), `inboxIdleMs` (30 s) e `inboxResultWaitMs` (10 s) só os testes trocam.
  */
-async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, screenOptions, mirrorHoldMs }) {
+async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, screenOptions, mirrorHoldMs, inboxFreeBytes, inboxIdleMs, inboxResultWaitMs }) {
   fs.mkdirSync(paths.requests, { recursive: true });
   const log = createLog(paths.log);
   const auth = createAuth({ file: paths.devices, now });
@@ -478,7 +509,9 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   const screen = createScreen({ paths, ask: actions.ask, now, log, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), ...screenOptions });
   const mirror = createMirror({ paths, now, log, alive: () => isAlive(paths, now()), holdMs: mirrorHoldMs });
   const relay = createRelay({ paths, now, alive: () => isAlive(paths, now()) });
-  const server = createServer({ paths, auth, info: () => tail, port, log, now, push, actions, screen, mirror, relay });
+  const inbox = createInbox({ paths, now, log, alive: () => isAlive(paths, now()), freeBytes: inboxFreeBytes, idleMs: inboxIdleMs, resultWaitMs: inboxResultWaitMs });
+  inbox.clear();
+  const server = createServer({ paths, auth, info: () => tail, port, log, now, push, actions, screen, mirror, relay, inbox });
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -530,6 +563,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
     clearInterval(tsTimer);
     screen.shutdown(); // mata o capturador da tela (o tela.ativa é do host)
     mirror.shutdown();
+    inbox.shutdown();
     try {
       fs.rmSync(paths.state, { force: true });
     } catch {
@@ -560,6 +594,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
     processRequests(paths, auth, log, { refreshTailscale: () => void refreshTailscale() });
     screen.tick();
     mirror.tick();
+    inbox.sweep();
     writeState(false);
     try {
       pushStore.prune(auth.list().map((d) => d.id)); // aparelho desconectado leva a inscrição junto

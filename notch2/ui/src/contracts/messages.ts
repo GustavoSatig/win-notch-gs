@@ -32,6 +32,7 @@ import type { ChatModel, ChatState } from '../lib/chat'
 import type { WorkMark, WorkState } from '../lib/work'
 import type { PrinterState } from '../lib/printer'
 import type { PhoneBridgeState, PhoneReason } from '../lib/phone'
+import type { PhoneInboxItem } from '../lib/phone-inbox'
 import type { FileItem, FileSearchState } from '../lib/file-search'
 import type { TailscaleLinkState, TailscaleReason } from '../lib/tailscale'
 import type { RemotePowerAction } from '../lib/remote-power'
@@ -132,6 +133,8 @@ export type HostMessage =
   | { type: 'remotePower'; action: RemotePowerAction | null; until?: number; origin?: 'celular' }
   /** O celular está vendo a tela do PC (on) ou parou. until = fim da sessão (ms desde 1970), screen = tela vista (0 = principal), control = o celular também controla (mouse e teclado; ausente = só vendo). Mandada no ready e a cada mudança (só se mudou); nunca leva imagem */
   | { type: 'screenShare'; on: boolean; until?: number; screen?: number; control?: boolean }
+  /** Link e arquivo mandados pelo celular (Compartilhar do Android): a lista dos últimos itens (no máximo 10). Link: cartão "Abrir link do celular?" por 2 min (state asking); arquivo: guardado em Downloads\Do celular (state saved) ou falhou. Mandada no ready e a cada mudança; só no PC (nunca no espelho) */
+  | { type: 'phoneInbox'; items: PhoneInboxItem[] }
 
 export type UiMessage =
   | { type: 'ready' }
@@ -307,4 +310,6 @@ export type UiMessage =
   | { type: 'remotePowerCancel' }
   /** [Parar] do aviso "Tela vista" ou "Tela controlada": encerra a sessão do celular na hora (o host apaga o tela.ativa e manda screenShare on:false) */
   | { type: 'screenShareStop' }
+  /** Resposta ao cartão do que o celular mandou: só o id da última lista phoneInbox. open (link: abre no navegador; arquivo comum: abre o arquivo), copy (link), dismiss, reveal (arquivo: mostra na pasta). open em arquivo de programa ou script é recusado pelo host */
+  | { type: 'phoneInboxAct'; id: string; action: 'open' | 'copy' | 'dismiss' | 'reveal' }
   | { type: 'quit' }

@@ -1,28 +1,32 @@
-// Lógica pura de "Ver a tela do PC" na PWA (testada em tools/testes/phone.test.mjs): corpo das respostas da ponte (/api/screen/*), motivos de erro,
-// o que fazer a cada resposta de quadro, zoom e arrasto. O celular só recebe um JPEG por consulta; nada é guardado nem vai a outro lugar.
+// Lógica pura de "Ver e controlar a tela do PC" na PWA (testada em tools/testes/phone.test.mjs): corpo das respostas da ponte (/api/screen/*), motivos de erro,
+// o que fazer a cada resposta de quadro, zoom (pinça), arrasto, conversão do toque em ponto da tela do PC, classificação dos gestos, rolagem, teclas e o texto
+// digitado (diferença entre o que estava e o que ficou no campo). O celular só recebe um JPEG por consulta; nada é guardado nem vai a outro lugar.
 import { ERROR_TEXT } from './phone-logic'
 
-/** Informação do PC (GET /api/pc › pc.screen): o ajuste "Deixar o celular ver a tela" e quantas telas o PC tem */
+/** Informação do PC (GET /api/pc › pc.screen): os ajustes "Deixar o celular ver a tela" e "... controlar a tela" e quantas telas o PC tem */
 export interface ScreenInfo {
   enabled: boolean
   count: number
+  /** o PC deixa o celular controlar (mouse e teclado); só vale com `enabled` */
+  control: boolean
 }
 
-/** Sessão aberta pela ponte: prazo (ms desde 1970), quantas telas e qual está sendo vista (0 = principal) */
+/** Sessão aberta pela ponte: prazo (ms desde 1970), quantas telas, qual está sendo vista (0 = principal) e se o celular está controlando */
 export interface ScreenSession {
   until: number
   screens: number
   screen: number
+  control: boolean
 }
 
 /** Confere o screen do /api/pc (a ponte pode ser de outra versão): só booleano `true` liga e a contagem fica de 1 a 4 */
 export function parseScreenInfo(raw: unknown): ScreenInfo {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   const count = typeof r.count === 'number' && Number.isInteger(r.count) && r.count >= 1 && r.count <= 4 ? r.count : 1
-  return { enabled: r.enabled === true, count }
+  return { enabled: r.enabled === true, count, control: r.enabled === true && r.control === true }
 }
 
-/** Confere a resposta de start e switch ({ until, screens, screen }); fora do formato = null */
+/** Confere a resposta de start, switch e control ({ until, screens, screen, control }); fora do formato = null. Sem `control` (ponte antiga) = só vendo */
 export function parseScreenSession(raw: unknown): ScreenSession | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
@@ -30,7 +34,7 @@ export function parseScreenSession(raw: unknown): ScreenSession | null {
   const screens = typeof r.screens === 'number' && Number.isInteger(r.screens) && r.screens >= 1 && r.screens <= 4 ? r.screens : null
   const screen = typeof r.screen === 'number' && Number.isInteger(r.screen) && r.screen >= 0 ? r.screen : null
   if (until === null || screens === null || screen === null || screen >= screens) return null
-  return { until, screens, screen }
+  return { until, screens, screen, control: r.control === true }
 }
 
 export type ScreenError =
@@ -44,6 +48,9 @@ export type ScreenError =
   | 'busy'
   | 'limit'
   | 'stopped'
+  | 'nocontrol'
+  | 'paused'
+  | 'rate'
   | 'locked'
   | 'capture'
   | 'timeout'
@@ -67,9 +74,11 @@ export function screenErrorKind(status: number, error: unknown): ScreenError {
     if (error === 'ocupada') return 'busy'
     if (error === 'parada') return 'stopped'
     if (error === 'bloqueada') return 'locked'
+    if (error === 'controle-desligado') return 'nocontrol'
+    if (error === 'pausado') return 'paused'
     return 'failed'
   }
-  if (status === 429) return 'limit'
+  if (status === 429) return error === 'ritmo' ? 'rate' : 'limit'
   if (status === 502) return error === 'captura' ? 'capture' : 'server'
   if (status === 504) return 'timeout'
   if (status === 400 || status === 413) return 'invalid'
@@ -87,6 +96,9 @@ export const SCREEN_ERROR_TEXT: Record<ScreenError, string> = {
   busy: 'Outro aparelho está vendo a tela agora.',
   limit: 'Muitas sessões seguidas. Espere alguns minutos.',
   stopped: 'Encerrada no PC.',
+  nocontrol: 'No PC, "Deixar o celular controlar a tela" está desligado (Ajustes › Celular), ou o controle foi cortado lá.',
+  paused: 'Você mexeu no mouse ou no teclado do PC: o controle pausou por alguns segundos.',
+  rate: 'Devagar: o PC aceita no máximo 30 comandos por segundo.',
   locked: 'PC bloqueado.',
   capture: 'O PC não conseguiu capturar a tela agora. Tente de novo.',
   timeout: 'O notch não respondeu a tempo. Veja se o PC está travado.',
@@ -128,19 +140,266 @@ export function frameStep(status: number, error: unknown, contentType: string | 
   return { kind: 'end', error: kind }
 }
 
-/** Zooms do visualizador */
-export const ZOOMS = [1, 2, 3] as const
-export type Zoom = (typeof ZOOMS)[number]
+// ---------- zoom, arrasto e conversão do toque ----------
 
-/** Quanto a imagem pode sair do centro (px) com este zoom numa caixa de `size` px: nunca deixa mostrar o fundo além da borda */
-export function panLimit(zoom: number, size: number): number {
-  return Math.max(0, ((zoom - 1) * size) / 2)
+/** Pinça de 1× a 4×; dois toques rápidos (sem o modo Controlar) alternam 1× e 2,5× */
+export const MIN_ZOOM = 1
+export const MAX_ZOOM = 4
+export const DOUBLE_TAP_ZOOM = 2.5
+
+export interface Point {
+  x: number
+  y: number
+}
+export interface Size {
+  w: number
+  h: number
+}
+/** Enquadramento da imagem: zoom e deslocamento (px, a partir do centro da caixa); a imagem é desenhada em translate(x, y) scale(zoom) em volta do centro */
+export interface View {
+  zoom: number
+  x: number
+  y: number
+}
+export const FIT: View = { zoom: 1, x: 0, y: 0 }
+
+export const clampZoom = (zoom: number): number => (Number.isFinite(zoom) ? Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom)) : MIN_ZOOM)
+
+/** Quanto a imagem pode sair do centro (px) com este zoom: `box` = tamanho da caixa e `content` = tamanho da imagem sem zoom nesse eixo (padrão: a caixa inteira). Nunca mostra o fundo além da borda */
+export function panLimit(zoom: number, box: number, content: number = box): number {
+  return Math.max(0, (zoom * content - box) / 2)
 }
 
 /** Posição do arrasto presa aos limites (px) */
-export function clampPan(offset: number, zoom: number, size: number): number {
-  const limit = panLimit(zoom, size)
+export function clampPan(offset: number, zoom: number, box: number, content: number = box): number {
+  const limit = panLimit(zoom, box, content)
   return Math.max(-limit, Math.min(limit, Number.isFinite(offset) ? offset : 0))
+}
+
+/** Zoom e deslocamento presos aos limites. `shown` = tamanho da imagem sem zoom dentro da caixa (o letterbox fica de fora) */
+export function clampView(view: View, box: Size, shown: Size): View {
+  const zoom = clampZoom(view.zoom)
+  return { zoom, x: clampPan(view.x, zoom, box.w, shown.w), y: clampPan(view.y, zoom, box.h, shown.h) }
+}
+
+/**
+ * Pinça: o ponto da imagem que estava sob `from` (coordenadas da caixa) passa a ficar sob `to` (os dedos andaram) e o zoom vira `zoom`.
+ * Com from = to é "dar zoom em volta do ponto".
+ */
+export function pinchView(view: View, box: Size, shown: Size, from: Point, to: Point, zoom: number): View {
+  const z = clampZoom(zoom)
+  const cx = box.w / 2
+  const cy = box.h / 2
+  // o ponto da imagem (coordenadas da caixa, sem zoom nem deslocamento) que está sob `from`
+  const ox = cx + (from.x - view.x - cx) / view.zoom
+  const oy = cy + (from.y - view.y - cy) / view.zoom
+  return clampView({ zoom: z, x: to.x - cx - z * (ox - cx), y: to.y - cy - z * (oy - cy) }, box, shown)
+}
+
+/** Dois toques rápidos: com zoom volta a 1×; sem zoom vai a 2,5× em volta do toque */
+export function doubleTapView(view: View, box: Size, shown: Size, at: Point): View {
+  return view.zoom > 1.05 ? FIT : pinchView(FIT, box, shown, at, at, DOUBLE_TAP_ZOOM)
+}
+
+/**
+ * Toque na caixa -> ponto do quadro (0 a 1 em cada eixo; é a fração da tela do PC escolhida). Considera o zoom, o deslocamento, o tamanho da caixa e o da
+ * imagem (`shown`, centrada: o que sobra nas bordas é letterbox). Fora da imagem = null (não clica no preto).
+ */
+export function pointToFrame(point: Point, view: View, box: Size, shown: Size): Point | null {
+  if (!(shown.w > 0 && shown.h > 0 && box.w > 0 && box.h > 0 && view.zoom > 0)) return null
+  const cx = box.w / 2
+  const cy = box.h / 2
+  const ox = cx + (point.x - view.x - cx) / view.zoom
+  const oy = cy + (point.y - view.y - cy) / view.zoom
+  const u = (ox - (box.w - shown.w) / 2) / shown.w
+  const v = (oy - (box.h - shown.h) / 2) / shown.h
+  if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1)) return null
+  return { x: u, y: v }
+}
+
+// ---------- gestos ----------
+
+/** O dedo andou menos que isto (px) e soltou antes de LONG_PRESS_MS: é um toque */
+export const TAP_SLOP_PX = 10
+/** Segurar este tempo (ms) sem mexer = clique direito (só no modo Controlar) */
+export const LONG_PRESS_MS = 500
+/** Dois toques com no máximo este intervalo (ms) e esta distância (px) alternam o zoom */
+export const DOUBLE_TAP_MS = 300
+export const DOUBLE_TAP_PX = 40
+/** Dois dedos: a distância entre eles mudou isto (px) = pinça; o centro andou isto (px) com a distância igual = rolagem */
+export const PINCH_PX = 20
+export const SCROLL_PX = 14
+/** Unidades de roda (120 = um dente) por pixel de dedo, na rolagem de dois dedos */
+export const WHEEL_PER_PX = 4
+/** No máximo um comando de rolagem a cada tanto (ms) */
+export const SCROLL_EVERY_MS = 70
+
+export type TwoFingers = 'undecided' | 'pinch' | 'scroll'
+
+export function distance(a: Point, b: Point): number {
+  return Math.hypot(a.x - b.x, a.y - b.y)
+}
+
+/**
+ * O que dois dedos estão fazendo, comparando o começo com agora: a distância entre eles mudou = pinça; o centro andou com a distância quase igual = rolagem
+ * (no modo Controlar) ou pinça com arrasto (sem o modo, é como se move a imagem com dois dedos); antes disso, indeciso.
+ */
+export function classifyTwoFingers(start: { dist: number; center: Point }, now: { dist: number; center: Point }, control: boolean): TwoFingers {
+  if (Math.abs(now.dist - start.dist) >= PINCH_PX) return 'pinch'
+  if (distance(now.center, start.center) >= SCROLL_PX) return control ? 'scroll' : 'pinch'
+  return 'undecided'
+}
+
+/** Dois toques seguidos? (`prev` = o toque anterior) */
+export function isDoubleTap(prev: { t: number; x: number; y: number } | null, now: { t: number; x: number; y: number }): boolean {
+  return prev !== null && now.t - prev.t <= DOUBLE_TAP_MS && now.t >= prev.t && distance(prev, now) <= DOUBLE_TAP_PX
+}
+
+/** Rolagem de dois dedos: `dy` px de dedo -> unidades de roda (negativo = para baixo; o conteúdo acompanha o dedo, como no celular) */
+export function wheelFromDrag(dy: number, zoom: number): number {
+  const wheel = Math.round((dy * WHEEL_PER_PX) / Math.max(1, zoom))
+  return Math.max(-1200, Math.min(1200, wheel))
+}
+
+// ---------- controle: o que vai à ponte ----------
+
+/** Teclas especiais da fileira (a ponte e o capturador aceitam só estas) */
+export const SPECIAL_KEYS = ['enter', 'backspace', 'tab', 'esc', 'left', 'up', 'down', 'right', 'win'] as const
+export type SpecialKey = (typeof SPECIAL_KEYS)[number]
+export const KEY_LABELS: Record<SpecialKey, { label: string; aria: string }> = {
+  enter: { label: 'Enter', aria: 'Enter' },
+  backspace: { label: 'Apagar', aria: 'Apagar (Backspace)' },
+  tab: { label: 'Tab', aria: 'Tab' },
+  esc: { label: 'Esc', aria: 'Esc' },
+  left: { label: '←', aria: 'Seta para a esquerda' },
+  up: { label: '↑', aria: 'Seta para cima' },
+  down: { label: '↓', aria: 'Seta para baixo' },
+  right: { label: '→', aria: 'Seta para a direita' },
+  win: { label: 'Win', aria: 'Tecla Windows' },
+}
+
+/** Corpo de POST /api/screen/input; x e y = fração do quadro (0 a 1), juntos ou nenhum */
+export type InputBody =
+  | { kind: 'move'; x: number; y: number }
+  | { kind: 'click'; x?: number; y?: number; button?: 'left' | 'right' }
+  | { kind: 'scroll'; dy: number; x?: number; y?: number }
+  | { kind: 'text'; text: string }
+  | { kind: 'key'; key: SpecialKey; repeat?: number }
+
+/** Limites que a ponte também confere */
+export const TEXT_MAX = 500
+export const REPEAT_MAX = 30
+
+export type InputStep =
+  | { kind: 'ok' }
+  | { kind: 'slow' }
+  | { kind: 'paused'; ms: number }
+  | { kind: 'off' }
+  | { kind: 'locked' }
+  | { kind: 'drop' }
+  | { kind: 'fail' }
+  | { kind: 'end'; error: ScreenError }
+
+/**
+ * O que fazer com a resposta de POST /api/screen/input: 200 feito · 429 ritmo = tenta de novo daqui a pouco · 409 pausado = você mexeu no PC, perde este comando ·
+ * 409 controle-desligado = o PC cortou o controle · 409 bloqueada = PC bloqueado · 400/413 = comando recusado, descarta · rede, 502 e 504 = falha passageira ·
+ * o resto (parada, jogo, outro aparelho, token...) encerra a visão
+ */
+export function inputStep(status: number, error: unknown, ms?: unknown): InputStep {
+  if (status === 200) return { kind: 'ok' }
+  const kind = screenErrorKind(status, error)
+  if (kind === 'rate') return { kind: 'slow' }
+  if (kind === 'paused') return { kind: 'paused', ms: typeof ms === 'number' && Number.isFinite(ms) ? Math.max(0, Math.min(3000, ms)) : 3000 }
+  if (kind === 'nocontrol') return { kind: 'off' }
+  if (kind === 'locked') return { kind: 'locked' }
+  if (kind === 'invalid') return { kind: 'drop' }
+  if (kind === 'network' || kind === 'capture' || kind === 'timeout' || kind === 'server') return { kind: 'fail' }
+  return { kind: 'end', error: kind }
+}
+
+/** Aviso curto para o que o PC respondeu a um comando (null = nada a avisar) */
+export function inputNotice(step: InputStep): string | null {
+  switch (step.kind) {
+    case 'slow':
+      return SCREEN_ERROR_TEXT.rate
+    case 'paused':
+      return SCREEN_ERROR_TEXT.paused
+    case 'off':
+      return SCREEN_ERROR_TEXT.nocontrol
+    case 'locked':
+      return SCREEN_ERROR_TEXT.locked
+    case 'drop':
+      return SCREEN_ERROR_TEXT.invalid
+    case 'fail':
+      return 'Sem sinal com o PC: o comando não foi.'
+    default:
+      return null
+  }
+}
+
+/** Posição do aviso de zoom: "2,5×" (uma casa, vírgula) */
+export function formatZoom(zoom: number): string {
+  return `${(Math.round(clampZoom(zoom) * 10) / 10).toFixed(1).replace('.', ',')}×`
+}
+
+// ---------- texto digitado ----------
+
+/** O campo de digitação começa com este enchimento de espaços: dá o que apagar mesmo sem nada digitado, e cada tecla Apagar do celular vira um Apagar no PC */
+export const TYPE_PAD = ' '.repeat(24)
+
+const isHigh = (c: number) => c >= 0xd800 && c <= 0xdbff
+
+/** Entre o que o campo tinha e o que ficou: quantos caracteres foram apagados (do fim) e o texto novo. Não parte um emoji ao meio */
+export function diffTyped(prev: string, next: string): { deleted: number; inserted: string } {
+  let i = 0
+  const max = Math.min(prev.length, next.length)
+  while (i < max && prev.charCodeAt(i) === next.charCodeAt(i)) i++
+  if (i > 0 && isHigh(prev.charCodeAt(i - 1))) i-- // parou no meio de um par substituto
+  return { deleted: [...prev.slice(i)].length, inserted: next.slice(i) }
+}
+
+/** Passo da fila de digitação: apagar n vezes, digitar um texto ou apertar uma tecla da fileira (a ordem do que o dedo fez é mantida) */
+export type TypedOp = { kind: 'backspace'; n: number } | { kind: 'text'; text: string } | { kind: 'key'; key: SpecialKey }
+
+/** Junta o que mudou no campo à fila: o que está seguido e é do mesmo tipo vira um passo só (apagar vem antes de digitar) */
+export function pushTyped(ops: TypedOp[], deleted: number, inserted: string): TypedOp[] {
+  const out = ops.slice()
+  if (deleted > 0) {
+    const last = out[out.length - 1]
+    if (last && last.kind === 'backspace') out[out.length - 1] = { kind: 'backspace', n: last.n + deleted }
+    else out.push({ kind: 'backspace', n: deleted })
+  }
+  if (inserted) {
+    const last = out[out.length - 1]
+    if (last && last.kind === 'text') out[out.length - 1] = { kind: 'text', text: last.text + inserted }
+    else out.push({ kind: 'text', text: inserted })
+  }
+  return out
+}
+
+/** Tecla da fileira entra na fila depois do que já foi digitado (Apagar vai por pushTyped, que junta com o apagar do teclado) */
+export function pushKey(ops: TypedOp[], key: SpecialKey): TypedOp[] {
+  return key === 'backspace' ? pushTyped(ops, 1, '') : [...ops, { kind: 'key', key }]
+}
+
+/** Um passo vira um ou mais pedidos à ponte (apagar até 30 por vez, texto até 500 caracteres por vez; um par substituto nunca é partido) */
+export function typedBodies(op: TypedOp): InputBody[] {
+  if (op.kind === 'key') return [{ kind: 'key', key: op.key }]
+  if (op.kind === 'backspace') {
+    const out: InputBody[] = []
+    for (let left = Math.max(0, Math.floor(op.n)); left > 0; left -= REPEAT_MAX) out.push({ kind: 'key', key: 'backspace', repeat: Math.min(left, REPEAT_MAX) })
+    return out
+  }
+  const chars = [...op.text]
+  const out: InputBody[] = []
+  for (let i = 0; i < chars.length; i += TEXT_MAX) out.push({ kind: 'text', text: chars.slice(i, i + TEXT_MAX).join('') })
+  return out
+}
+
+/** O texto tem algo que a ponte recusaria (caractere de controle, separador de linha ou UTF-16 quebrado)? Tira o que não pode ir */
+export function cleanTyped(text: string): string {
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '').replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '')
 }
 
 /** Segundos que faltam (nunca negativo) */

@@ -3,6 +3,10 @@
 # Confere: quadro JPEG (FFD8..FFD9, lado <= 1600, não preto), "igual", pedidos ruins, tela não autorizada, parada ao apagar o tela.ativa,
 # ao vencer, com outra sessão, com modo-jogo.ativo, com o pai morto e com o stdin fechado (< 2 s), e que nada novo ficou no %TEMP% nem na pasta de dados.
 # Imprime os ms por quadro (pior caso: todo quadro é novo) e a CPU do capturador a 2 quadros por segundo.
+# Controle (mouse e teclado): SÓ o `m` mexe de verdade (o ponteiro vai ao ponto certo, conferido com GetCursorPos, e é devolvido ao fim); clique, roda,
+# texto e tecla só são testados nas RECUSAS (sem controle, pedido ruim, anti-cheat fingido, jogo), então nada é clicado nem digitado. Confere também a pausa
+# por input local (o teste mexe o ponteiro por fora), o limite de 30 por segundo, a ordem das respostas e o tamanho das estruturas do SendInput.
+# NÃO mexa no mouse durante o teste (uns 15 s): o capturador entende como input local e pausa.
 # Rodar: powershell -NoProfile -ExecutionPolicy Bypass -File notch2\phone\testes\capturador-real.test.ps1
 # Sai com código 0 se tudo passou
 $ErrorActionPreference = 'Stop'
@@ -36,17 +40,18 @@ $tempBefore = Get-TopLevel ([IO.Path]::GetTempPath())
 $realImagesBefore = Get-Images $REAL_DATA
 
 function New-SessionId { [guid]::NewGuid().ToString('n').Substring(0, 16) }
-function Write-Auth([string]$session, [int]$screen = 0, [int]$seconds = 60) {
+function Write-Auth([string]$session, [int]$screen = 0, [int]$seconds = 60, [bool]$control = $false) {
     $until = [DateTime]::UtcNow.AddSeconds($seconds).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'")
-    $json = @{ v = 1; sessao = $session; tela = $screen; inicio = [DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'"); ate = $until } | ConvertTo-Json -Compress
+    $json = @{ v = 1; sessao = $session; tela = $screen; inicio = [DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'"); ate = $until; controle = $control } | ConvertTo-Json -Compress
     $tmp = "$AUTH.tmp"
     [IO.File]::WriteAllText($tmp, $json, (New-Object Text.UTF8Encoding $false))
     Move-Item -LiteralPath $tmp -Destination $AUTH -Force
 }
 
 # Abre o capturador como a ponte abre: janela escondida, stdin e stdout em pipe, stderr descartado
-function Start-Capturer([string]$session, [int]$parentPid) {
+function Start-Capturer([string]$session, [int]$parentPid, [hashtable]$environment = @{}) {
     $psi = New-Object Diagnostics.ProcessStartInfo
+    foreach ($k in $environment.Keys) { $psi.EnvironmentVariables[$k] = [string]$environment[$k] }
     $psi.FileName = $POWERSHELL
     $psi.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$TELA_PS1`" -Sessao $session -Dados `"$DATA`" -Pai $parentPid"
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.WindowStyle = 'Hidden'
@@ -123,7 +128,35 @@ function Get-JpegBrightness([byte[]]$b) {
     } finally { $img.Dispose(); $ms.Dispose() }
 }
 
+# Ponteiro e tamanho da tela principal em pixels FÍSICOS (o processo do teste também precisa ser "per-monitor v2", como o capturador)
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class TestCursor {
+    [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out PT point);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    public static void Aware() { try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch (Exception) { } }
+    public static int[] Get() { PT p; GetCursorPos(out p); return new int[] { p.X, p.Y }; }
+    public static void Set(int x, int y) { SetCursorPos(x, y); }
+    public static int[] Primary() { return new int[] { GetSystemMetrics(0), GetSystemMetrics(1) }; }
+}
+'@
+[TestCursor]::Aware()
+function Get-Cursor { $c = [TestCursor]::Get(); @{ x = $c[0]; y = $c[1] } }
+function Test-Near($actual, [int]$expectedX, [int]$expectedY, [int]$tolerance = 1) { [math]::Abs($actual.x - $expectedX) -le $tolerance -and [math]::Abs($actual.y - $expectedY) -le $tolerance }
+# Uma linha de controle e a sua resposta: @{ tag; text } (os dados em ASCII)
+function Send-Input($cap, [string]$line, [int]$timeoutMs = 5000) {
+    Send-Line $cap $line
+    $r = Read-Reply $cap $timeoutMs
+    if (-not $r) { return @{ tag = 'sem resposta'; text = '' } }
+    @{ tag = $r.tag; text = [Text.Encoding]::ASCII.GetString([byte[]]$r.data) }
+}
+
 $caps = New-Object System.Collections.Generic.List[object]
+$cursorStart = Get-Cursor
 try {
     # ----- 1. quadros -----
     $session = New-SessionId
@@ -294,6 +327,175 @@ try {
     Check 'pai inexistente: sai sem capturar' (Wait-Exit $cap 20000) $true
     Stop-Capturer $cap
 
+    # ----- 11. controle (mouse e teclado) -----
+    $screenSize = [TestCursor]::Primary(); $cx = $screenSize[0]; $cy = $screenSize[1]
+    Write-Host "info  tela principal (pixels físicos): ${cx}x${cy}; ponteiro ao começar: $($cursorStart.x),$($cursorStart.y)"
+    $b64 = { param([string]$t) [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($t)) }
+
+    # 11.1 só vendo (controle false): tudo recusado, nada se mexe
+    $session = New-SessionId
+    Write-Auth $session 0 120 $false
+    $cap = Start-Capturer $session $PID; $caps.Add($cap)
+    $f = Get-Frame $cap 'f 0 1280 55' 20000
+    Check 'controle: só vendo, o quadro vem normal' (Get-Tag $f) 'JPEG'
+    foreach ($line in 'm 5000 5000', 'c l', 'c r', 'w -120', ('t ' + (& $b64 'oi')), 'k enter', 'k win') {
+        $r = Send-Input $cap $line
+        Check ("controle: só vendo recusa '{0}'" -f $line.Split(' ')[0]) @($r.tag, $r.text) @('NEGA', 'controle')
+    }
+    Check 'controle: só vendo não mexeu no ponteiro' (Test-Near (Get-Cursor) $cursorStart.x $cursorStart.y 0) $true
+    # sem o campo `controle` (arquivo antigo) também é só ver
+    $until = [DateTime]::UtcNow.AddSeconds(60).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'")
+    [IO.File]::WriteAllText($AUTH, ('{{"v":1,"sessao":"{0}","tela":0,"inicio":"{1}","ate":"{2}"}}' -f $session, $until, $until))
+    $r = Send-Input $cap 'm 5000 5000'
+    Check 'controle: arquivo sem o campo controle = só ver' @($r.tag, $r.text) @('NEGA', 'controle')
+    foreach ($weird in '"controle":"true"', '"controle":1', '"controle":null') {
+        [IO.File]::WriteAllText($AUTH, ('{{"v":1,"sessao":"{0}","tela":0,"inicio":"{1}","ate":"{2}",{3}}}' -f $session, $until, $until, $weird))
+        $r = Send-Input $cap 'm 5000 5000'
+        Check "controle: $weird não conta como ligado" $r.tag 'NEGA'
+    }
+    Check 'controle: nenhuma dessas recusas mexeu no ponteiro' (Test-Near (Get-Cursor) $cursorStart.x $cursorStart.y 0) $true
+
+    # 11.2 controle ligado: o `m` leva o ponteiro ao ponto certo da tela autorizada
+    Write-Auth $session 0 120 $true
+    Start-Sleep -Milliseconds 400   # o vigia (300 ms) vê o controle ligado e faz a linha de base do input local
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $r = Send-Input $cap 'm 5000 5000'
+    $sw.Stop()
+    Check 'controle: m 5000 5000 = OKAY' $r.tag 'OKAY'
+    Write-Host ("info  m: {0:N0} ms até a resposta" -f $sw.Elapsed.TotalMilliseconds)
+    $expectX = [int][math]::Round(0.5 * ($cx - 1)); $expectY = [int][math]::Round(0.5 * ($cy - 1))
+    $now = Get-Cursor
+    Check "controle: o ponteiro foi para o meio da tela ($expectX,$expectY ±1)" (Test-Near $now $expectX $expectY) $true
+    if (-not (Test-Near $now $expectX $expectY)) { Write-Host "      ponteiro está em $($now.x),$($now.y)" }
+    foreach ($case in @(@(0, 0, 0, 0), @(10000, 10000, ($cx - 1), ($cy - 1)), @(2500, 7500, [int][math]::Round(0.25 * ($cx - 1)), [int][math]::Round(0.75 * ($cy - 1))), @(10000, 0, ($cx - 1), 0), @(0, 10000, 0, ($cy - 1)))) {
+        Start-Sleep -Milliseconds 40
+        $r = Send-Input $cap ("m {0} {1}" -f $case[0], $case[1])
+        $now = Get-Cursor
+        Check ("controle: m {0} {1} leva o ponteiro a {2},{3}" -f $case[0], $case[1], $case[2], $case[3]) @($r.tag, (Test-Near $now $case[2] $case[3])) @('OKAY', $true)
+    }
+
+    # pedidos ruins: NEGA "pedido" e o ponteiro não sai do lugar (nenhum deles pode injetar nada)
+    $keep = Get-Cursor
+    $badLines = @('m', 'm 1', 'm 1 2 3', 'm -1 0', 'm 0 -1', 'm 10001 0', 'm 0 10001', 'm a b', 'm 1.5 2', 'c', 'c x', 'c lr', 'c l l', 'w', 'w 0', 'w 1201', 'w -1201', 'w abc', 'w 1 2', 't', 't ###', 't a b', ('t ' + (& $b64 "a`nb")), ('t ' + (& $b64 "a$([char]1)b")), ('t ' + (& $b64 ('x' * 1001))), 'k', 'k ctrl', 'k tab 0', 'k tab 31', 'k tab x', 'k tab 1 2', 'k Enter', 'k f4', 'k delete')
+    $sleepBetween = 0
+    $answers = @()
+    foreach ($line in $badLines) {
+        Start-Sleep -Milliseconds 40   # só para não bater no limite de 30 por segundo
+        $r = Send-Input $cap $line
+        $answers += ("{0}={1}" -f $(if ($line.Length -gt 12) { $line.Substring(0, 6) + '…' } else { $line }), $r.tag)
+        if ($r.tag -ne 'NEGA' -or $r.text -ne 'pedido') { Write-Host ("FALHA  pedido ruim '{0}' veio {1} {2}" -f $(if ($line.Length -gt 30) { $line.Substring(0, 30) + '…' } else { $line }), $r.tag, $r.text); $script:failures++ }
+    }
+    Write-Host "ok    controle: $($badLines.Count) pedidos ruins conferidos (cada um com NEGA pedido ou FALHA acima)"
+    Check 'controle: pedido ruim não mexe no ponteiro' (Test-Near (Get-Cursor) $keep.x $keep.y 0) $true
+    $r = Send-Input $cap 'z 1'
+    Check "controle: letra de comando que não existe cai como pedido de quadro ruim (ERRO)" $r.tag 'ERRO'
+
+    # limite de 30 eventos por segundo (31 movimentos de uma vez: 30 passam e os outros recebem LIMI)
+    Start-Sleep -Milliseconds 1200
+    $ok = 0; $lim = 0; $other = 0
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $payload = [Text.Encoding]::ASCII.GetBytes(((1..36 | ForEach-Object { 'm 5000 5000' }) -join "`n") + "`n")
+    $cap.stdin.Write($payload, 0, $payload.Length); $cap.stdin.Flush()
+    for ($i = 0; $i -lt 36; $i++) {
+        $r = Read-Reply $cap 5000
+        switch (Get-Tag $r) { 'OKAY' { $ok++ } 'LIMI' { $lim++ } default { $other++ } }
+    }
+    $sw.Stop()
+    Write-Host ("info  36 movimentos de uma vez: {0} OKAY, {1} LIMI, {2} outros, em {3:N0} ms" -f $ok, $lim, $other, $sw.Elapsed.TotalMilliseconds)
+    Check 'controle: no máximo 30 passam por segundo e os outros recebem LIMI' @(($ok -le 30), ($ok -ge 25), ($lim -ge 1), $other) @($true, $true, $true, 0)
+    Start-Sleep -Milliseconds 1200
+    $r = Send-Input $cap 'm 5000 5000'
+    Check 'controle: depois de 1 s o limite passa' $r.tag 'OKAY'
+
+    # quadro e controle na mesma fila: respostas na ordem, cada uma com a sua etiqueta
+    $payload = [Text.Encoding]::ASCII.GetBytes("f 0 1280 61`nm 5000 5000`nf 0 1280 62`n")
+    $cap.stdin.Write($payload, 0, $payload.Length); $cap.stdin.Flush()
+    $tags = @(1..3 | ForEach-Object { Get-Tag (Read-Reply $cap 10000) })
+    Check 'controle: quadro, controle e quadro voltam na ordem' @((@('JPEG', 'SAME') -contains $tags[0]), $tags[1], (@('JPEG', 'SAME') -contains $tags[2])) @($true, 'OKAY', $true)
+
+    # input local: o teste mexe o ponteiro por fora (como o mouse do PC) e o controle pausa por 3 s
+    Start-Sleep -Milliseconds 100
+    [TestCursor]::Set(120, 130)
+    Start-Sleep -Milliseconds 150
+    $r = Send-Input $cap 'm 5000 5000'
+    Check 'controle: ponteiro mexido por fora = PAUS' $r.tag 'PAUS'
+    $left = 0; [void][int]::TryParse($r.text, [ref]$left)
+    Check 'controle: PAUS diz quantos ms faltam (de 1 a 3000)' ($left -ge 1 -and $left -le 3000) $true
+    Check 'controle: em pausa o ponteiro não é movido pelo celular' (Test-Near (Get-Cursor) 120 130 0) $true
+    Start-Sleep -Milliseconds 1000
+    $r = Send-Input $cap 'm 5000 5000'
+    Check 'controle: 1 s depois ainda está em pausa' $r.tag 'PAUS'
+    Check 'controle: e o ponteiro continua onde o usuário deixou' (Test-Near (Get-Cursor) 120 130 0) $true
+    Start-Sleep -Milliseconds 3300
+    $r = Send-Input $cap 'm 5000 5000'
+    Check 'controle: passados 3 s sem input local volta a obedecer' $r.tag 'OKAY'
+    Check 'controle: e o ponteiro foi ao meio da tela' (Test-Near (Get-Cursor) $expectX $expectY) $true
+
+    # o host desliga e liga o controle (regrava o tela.ativa)
+    Write-Auth $session 0 120 $false
+    $r = Send-Input $cap 'm 100 100'
+    Check 'controle: o host desligou o controle = NEGA controle' @($r.tag, $r.text) @('NEGA', 'controle')
+    Check 'controle: e o ponteiro não saiu do lugar' (Test-Near (Get-Cursor) $expectX $expectY) $true
+    Write-Auth $session 0 120 $true
+    Start-Sleep -Milliseconds 400
+    $r = Send-Input $cap 'm 100 100'
+    Check 'controle: o host ligou de novo = OKAY' $r.tag 'OKAY'
+
+    # tela autorizada diferente da principal que não existe: o `m` falha sem mexer
+    $before = Get-Cursor
+    Write-Auth $session 7 120 $true
+    Start-Sleep -Milliseconds 400
+    $r = Send-Input $cap 'm 5000 5000'
+    Check 'controle: tela autorizada que não existe = NEGA falhou' @($r.tag, $r.text) @('NEGA', 'falhou')
+    Check 'controle: e o ponteiro fica' (Test-Near (Get-Cursor) $before.x $before.y) $true
+    Write-Auth $session 0 120 $true
+
+    # Modo Jogo corta o controle como corta o quadro
+    Start-Sleep -Milliseconds 400
+    [IO.File]::WriteAllText($GAME, '')
+    $r = Send-Input $cap 'm 5000 5000'
+    Check 'controle: modo-jogo.ativo = STOP' $r.tag 'STOP'
+    Check 'controle: e sai' (Wait-Exit $cap 3000) $true
+    Stop-Capturer $cap
+    Remove-Item -LiteralPath $GAME -Force
+    Check 'controle: o STOP do Modo Jogo não moveu o ponteiro' (Test-Near (Get-Cursor) $before.x $before.y) $true
+
+    # tela.ativa apagado: STOP também para o controle
+    Write-Auth $session 0 120 $true
+    $cap = Start-Capturer $session $PID; $caps.Add($cap)
+    $f = Get-Frame $cap 'f 0 1280 55' 20000
+    Remove-Item -LiteralPath $AUTH -Force
+    $r = Send-Input $cap 'm 5000 5000'
+    Check 'controle: tela.ativa apagado = STOP' $r.tag 'STOP'
+    Stop-Capturer $cap
+
+    # anti-cheat (fingido pela variável de teste, que só faz recusar): nada de injetar nem de mover
+    Write-Auth $session 0 120 $true
+    $cap = Start-Capturer $session $PID @{ NOTCH_TELA_ANTICHEAT_FALSO = '1' }; $caps.Add($cap)
+    $f = Get-Frame $cap 'f 0 1280 55' 20000
+    Check 'controle: com anti-cheat o quadro continua (quem corta a visão é o host)' (Get-Tag $f) 'JPEG'
+    Start-Sleep -Milliseconds 400
+    $before = Get-Cursor
+    foreach ($line in 'm 5000 5000', 'm 0 0', 'w -120') {
+        $r = Send-Input $cap $line
+        Check ("controle: com anti-cheat recusa '{0}'" -f $line.Split(' ')[0]) @($r.tag, $r.text) @('NEGA', 'anticheat')
+    }
+    Check 'controle: com anti-cheat o ponteiro não se mexe' (Test-Near (Get-Cursor) $before.x $before.y 0) $true
+    Stop-Capturer $cap
+
+    # estruturas do SendInput (o tamanho errado faria o Windows recusar toda injeção): conferidas por reflexão, sem injetar nada
+    Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path (Split-Path $TELA_PS1 -Parent) 'tela.cs'))) -ReferencedAssemblies 'System.Drawing', 'System.Web.Extensions'
+    $nonPublic = [Reflection.BindingFlags]'NonPublic,Public,Static,Instance'
+    $cap_t = [Notch2.ScreenShare.Capturer]
+    $tInput = $cap_t.GetNestedType('INPUT', $nonPublic); $tMouse = $cap_t.GetNestedType('MOUSEINPUT', $nonPublic); $tKey = $cap_t.GetNestedType('KEYBDINPUT', $nonPublic); $tLast = $cap_t.GetNestedType('LASTINPUTINFO', $nonPublic)
+    $m = [Runtime.InteropServices.Marshal]
+    if ([IntPtr]::Size -eq 8) {
+        Check 'SendInput: INPUT tem 40 bytes (x64), MOUSEINPUT 32, KEYBDINPUT 24, a união começa no byte 8' @($m::SizeOf([Type]$tInput), $m::SizeOf([Type]$tMouse), $m::SizeOf([Type]$tKey), [int]$m::OffsetOf([Type]$tInput, 'u')) @(40, 32, 24, 8)
+    } else {
+        Check 'SendInput: INPUT tem 28 bytes (x86), MOUSEINPUT 24, KEYBDINPUT 16, a união começa no byte 4' @($m::SizeOf([Type]$tInput), $m::SizeOf([Type]$tMouse), $m::SizeOf([Type]$tKey), [int]$m::OffsetOf([Type]$tInput, 'u')) @(28, 24, 16, 4)
+    }
+    Check 'GetLastInputInfo: LASTINPUTINFO tem 8 bytes' $m::SizeOf([Type]$tLast) 8
+
     # ----- 10. argumentos ruins -----
     $psi = New-Object Diagnostics.ProcessStartInfo
     $psi.FileName = $POWERSHELL
@@ -307,6 +509,7 @@ try {
     $p.Dispose()
 } finally {
     foreach ($c in $caps) { Stop-Capturer $c }
+    [TestCursor]::Set($cursorStart.x, $cursorStart.y)   # devolve o ponteiro de onde estava
     Remove-Item -LiteralPath $GAME -Force -ErrorAction SilentlyContinue
     Start-Sleep -Milliseconds 300
 }

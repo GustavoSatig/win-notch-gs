@@ -4,6 +4,9 @@
 # o tela.ativa inteiro (e só ele na pasta), switch que mantém o prazo, parar por todos os motivos (prazo, jogo, tela cheia, anti-cheat a cada 5 s,
 # ajuste desligado, arquivo apagado por fora, Parar no notch, celular, fechar o notch), a mensagem screenShare, o log sem dado nenhum
 # e as ações screen.start/switch/stop pela API (pedido por arquivo, valor, Modo Jogo, resposta com o resultado).
+# Controle (mouse e teclado): ajuste próprio desligado por padrão e só com o "ver a tela" ligado, sessão sempre começa só vendo, screen.control liga e
+# desliga regravando o tela.ativa (controle true/false) sem mudar sessão nem prazo, recusa com Modo Jogo, tela cheia e anti-cheat, corte no meio
+# (ajuste, jogo, tela cheia, anti-cheat, arquivo apagado) e a mensagem screenShare com control.
 # Rodar: powershell -NoProfile -ExecutionPolicy Bypass -File notch2\host\testes\tela.test.ps1
 # Sai com código 0 se tudo passou
 $ErrorActionPreference = 'Stop'
@@ -23,7 +26,7 @@ $HAS_AVELL = $false
 $ANTICHEATS = 'faceitclient', 'faceitservice', 'GCAC'
 $win = $null
 $script:uiReady = $true; $script:gameOn = $false; $script:fullscreen = $false
-$script:notchSettings = @{ api = @{ ligada = $true }; celular = @{ ligado = $true; verTela = $true } }
+$script:notchSettings = @{ api = @{ ligada = $true }; celular = @{ ligado = $true; verTela = $true; controlarTela = $false } }
 $script:logLines = New-Object System.Collections.Generic.List[string]
 $script:ui = New-Object System.Collections.Generic.List[string]        # JSON que foi para o Send-ToUi
 function Write-NotchLog($msg) { $script:logLines.Add([string]$msg) }
@@ -59,7 +62,7 @@ function Advance([double]$seconds) { $script:clockNow = $script:clockNow.AddSeco
 function Reset-Tela {
     Stop-ScreenShare 'teste'
     $script:uiReady = $true; $script:gameOn = $false; $script:fullscreen = $false; $script:anticheat = $false; $script:screens = 2
-    $script:notchSettings.celular.verTela = $true; $script:notchSettings.api.ligada = $true
+    $script:notchSettings.celular.verTela = $true; $script:notchSettings.celular.controlarTela = $false; $script:notchSettings.api.ligada = $true
     $script:screenStamps.Clear(); $script:screenSent = ''; $script:screenCount = @{ n = 1; at = -1000.0 }
     $script:ui.Clear(); $script:logLines.Clear(); $script:anticheatCalls = 0
     $script:apiStamps.Clear()
@@ -289,6 +292,138 @@ Advance 11
 $a = Request-Pass 'tela-api-31' (Req 'state.get')
 Check 'state.get com o ajuste desligado: verTela falso' $a.resultado.verTela $false
 
+# ----- 9b. controle (mouse e teclado) -----
+Reset-Tela; Clear-Dirs
+Check 'controle: ajuste desligado por padrão' (Test-ScreenControlEnabled) $false
+$r = Start-ScreenShare 0
+Check 'sessão começa só vendo: controle falso no arquivo, no resultado e no estado' @((Read-Auth).controle, $r.resultado.controle, (Test-ScreenControlOn)) @($false, $false, $false)
+Check 'a interface recebe control falso' (Last-Ui).control $false
+Check 'ligar com o ajuste desligado = controle (e o arquivo fica como estava)' @((Refusal (Set-ScreenControl $true)), (Read-Auth).controle) @('False|controle', $false)
+$script:notchSettings.celular.Remove('controlarTela')
+Check 'sem a chave controlarTela (padrão) = controle' (Refusal (Set-ScreenControl $true)) 'False|controle'
+$script:notchSettings.celular.controlarTela = $true
+$script:notchSettings.celular.verTela = $false
+Check 'controlarTela sem verTela não vale' (Test-ScreenControlEnabled) $false
+$script:notchSettings.celular.verTela = $true
+Check 'com os dois ajustes, vale' (Test-ScreenControlEnabled) $true
+$idBefore = Get-AuthText 'sessao'; $ateBefore = Get-AuthText 'ate'; $inicioBefore = Get-AuthText 'inicio'
+$script:ui.Clear(); $script:logLines.Clear()
+$c = Set-ScreenControl $true
+Check 'ligar: ok, controle true e a mesma sessão, o mesmo prazo' @($c.ok, $c.resultado.controle, ((Get-AuthText 'sessao') -ceq $idBefore), ((Get-AuthText 'ate') -ceq $ateBefore), ((Get-AuthText 'inicio') -ceq $inicioBefore), $c.resultado.ate.Equals($ateBefore)) @($true, $true, $true, $true, $true, $true)
+Check 'ligar: tela.ativa com controle true' @((Read-Auth).controle, (Read-Auth).v, (Read-Auth).tela) @($true, 1, 0)
+Check 'ligar: o estado diz controlada' (Test-ScreenControlOn) $true
+Check 'ligar: a interface recebe control true' @((Last-Ui).on, (Last-Ui).control) @($true, $true)
+Check 'ligar: log só diz que ligou' ($script:logLines -join '|') 'Tela: controle ligado'
+Check 'ligar: só o tela.ativa na pasta' (Get-CelularFiles) @('tela.ativa')
+$script:logLines.Clear()
+[void](Set-ScreenControl $true)
+Check 'ligar de novo não loga de novo' $script:logLines.Count 0
+$sw = Switch-ScreenShare 1
+Check 'switch mantém o controle (arquivo e resultado)' @($sw.resultado.controle, (Read-Auth).controle, (Read-Auth).tela, ((Get-AuthText 'ate') -ceq $ateBefore)) @($true, $true, 1, $true)
+$script:logLines.Clear()
+$c = Set-ScreenControl $false
+Check 'desligar: ok, controle false, sessão e prazo iguais' @($c.ok, $c.resultado.controle, (Read-Auth).controle, ((Get-AuthText 'sessao') -ceq $idBefore), ((Get-AuthText 'ate') -ceq $ateBefore), (Test-ScreenShareOn)) @($true, $false, $false, $true, $true, $true)
+Check 'desligar: log com o motivo' ($script:logLines -join '|') 'Tela: controle desligado (celular)'
+Check 'desligar: a interface recebe control falso' (Last-Ui).control $false
+# recusas ao ligar: Modo Jogo, tela cheia e anti-cheat (o controle nunca liga nem de relance)
+foreach ($case in @(@('Modo Jogo', { $script:gameOn = $true }, { $script:gameOn = $false }), @('tela cheia', { $script:fullscreen = $true }, { $script:fullscreen = $false }), @('anti-cheat', { $script:anticheat = $true }, { $script:anticheat = $false }))) {
+    & $case[1]
+    Check "ligar com $($case[0]) = jogo (arquivo fica sem controle)" @((Refusal (Set-ScreenControl $true)), (Read-Auth).controle, (Test-ScreenControlOn)) @('False|jogo', $false, $false)
+    & $case[2]
+}
+Stop-ScreenShare 'celular'
+Check 'sem sessão: ligar = falhou e desligar também' @((Refusal (Set-ScreenControl $true)), (Refusal (Set-ScreenControl $false))) @('False|falhou', 'False|falhou')
+Check 'sem sessão não sobra tela.ativa' (Test-Path $SCREEN_FILE) $false
+# cortes no meio da sessão controlada
+function Start-Controlled {
+    Reset-Tela
+    $script:notchSettings.celular.controlarTela = $true
+    [void](Start-ScreenShare 0)
+    [void](Set-ScreenControl $true)
+    $script:logLines.Clear(); $script:ui.Clear()
+}
+Start-Controlled
+$script:notchSettings.celular.controlarTela = $false
+Advance 1; Update-ScreenShare
+Check 'ajuste de controle desligado no meio: só o controle acaba, a visão continua' @((Test-ScreenShareOn), (Test-ScreenControlOn), (Read-Auth).controle, (Last-Ui).on, (Last-Ui).control, $script:logLines[$script:logLines.Count - 1]) @($true, $false, $false, $true, $false, 'Tela: controle desligado (ajuste)')
+Start-Controlled
+$script:notchSettings.celular.verTela = $false
+Advance 1; Update-ScreenShare
+Check 'ajuste de ver a tela desligado: acaba tudo' @((Test-ScreenShareOn), (Test-Path $SCREEN_FILE), (Last-Ui).on) @($false, $false, $false)
+Start-Controlled
+$script:gameOn = $true
+Advance 1; Update-ScreenShare
+Check 'Modo Jogo no meio do controle: acaba tudo e apaga o arquivo' @((Test-ScreenShareOn), (Test-Path $SCREEN_FILE), $script:logLines[$script:logLines.Count - 1]) @($false, $false, 'Tela: encerrada (jogo)')
+Start-Controlled
+$script:fullscreen = $true
+Advance 1; Update-ScreenShare
+Check 'tela cheia no meio do controle: acaba tudo' @((Test-ScreenShareOn), (Test-Path $SCREEN_FILE)) @($false, $false)
+Start-Controlled
+$script:anticheat = $true
+Advance 5; Update-ScreenShare
+Check 'anti-cheat no meio do controle: acaba tudo (na conferência de 5 s)' @((Test-ScreenShareOn), (Test-Path $SCREEN_FILE), $script:logLines[$script:logLines.Count - 1]) @($false, $false, 'Tela: encerrada (anticheat)')
+Start-Controlled
+Remove-Item -LiteralPath $SCREEN_FILE -Force   # o capturador apaga o arquivo no Esc do teclado físico
+Advance 1; Update-ScreenShare
+Check 'Esc no PC (arquivo apagado pelo capturador): acaba tudo' @((Test-ScreenShareOn), (Test-ScreenControlOn), $script:logLines[$script:logLines.Count - 1]) @($false, $false, 'Tela: encerrada (arquivo)')
+Start-Controlled
+Advance 300; Update-ScreenShare
+Check 'o controle acaba junto com a sessão (5 min)' @((Test-ScreenShareOn), (Test-ScreenControlOn), (Test-Path $SCREEN_FILE)) @($false, $false, $false)
+Start-Controlled
+Invoke-ScreenShareAction ([pscustomobject]@{ type = 'screenShareStop' })
+Check 'Parar no notch tira a visão e o controle' @((Test-ScreenShareOn), (Test-ScreenControlOn), (Test-Path $SCREEN_FILE), (Last-Ui).on) @($false, $false, $false, $false)
+$script:notchSettings.celular.controlarTela = $true
+[void](Start-ScreenShare 0)
+Check 'sessão nova depois de uma controlada começa só vendo' @((Read-Auth).controle, (Test-ScreenControlOn), (Last-Ui).control) @($false, $false, $false)
+Stop-ScreenShare 'celular'
+
+# API: screen.control
+Reset-Tela; Clear-Dirs
+$script:notchSettings.celular.controlarTela = $true
+$a = Request-Pass 'tela-ctl-01' (Req 'screen.control' 1)
+Check 'API screen.control sem sessão = falhou' @($a.ok, $a.erro) @($false, 'falhou')
+[void](Start-ScreenShare 0)
+foreach ($bad in @(2, -1, 'a', '1', 1.5, $true)) {
+    $a = Request-Pass ('tela-ctl-b' + [guid]::NewGuid().ToString('N').Substring(0, 6)) (Req 'screen.control' $bad)
+    Check "API screen.control com valor ruim ($bad) = valor" @($a.ok, $a.erro) @($false, 'valor')
+}
+Reset-Tela; Clear-Dirs
+$script:notchSettings.celular.controlarTela = $true
+[void](Start-ScreenShare 0)
+$a = Request-Pass 'tela-ctl-02' (Req 'screen.control' 1)
+Check 'API screen.control 1: ok, resultado com controle true, arquivo regravado' @($a.ok, $a.resultado.controle, $a.resultado.tela, $a.resultado.telas, (Read-Auth).controle, ([string]$a.resultado.sessao).Length) @($true, $true, 0, 2, $true, 16)
+Check 'API screen.control: log com ação, valor e origem, sem a sessão' ($script:logLines | Where-Object { $_ -like 'API:*' }) 'API: screen.control=1 (celular) ok'
+$a = Request-Pass 'tela-ctl-03' (Req 'screen.control' 0)
+Check 'API screen.control 0: ok e o arquivo sem controle' @($a.ok, $a.resultado.controle, (Read-Auth).controle) @($true, $false, $false)
+$script:notchSettings.celular.controlarTela = $false
+$a = Request-Pass 'tela-ctl-04' (Req 'screen.control' 1)
+Check 'API screen.control 1 com o ajuste desligado = controle' @($a.ok, $a.erro, (Read-Auth).controle) @($false, 'controle', $false)
+$script:notchSettings.celular.controlarTela = $true
+$script:gameOn = $true
+$a = Request-Pass 'tela-ctl-05' (Req 'screen.control' 1)
+Check 'API screen.control no Modo Jogo = jogo (filtro da própria API)' @($a.ok, $a.erro) @($false, 'jogo')
+$script:gameOn = $false; $script:anticheat = $true
+$a = Request-Pass 'tela-ctl-06' (Req 'screen.control' 1)
+Check 'API screen.control com anti-cheat = jogo' @($a.ok, $a.erro, (Read-Auth).controle) @($false, 'jogo', $false)
+$script:anticheat = $false
+$script:notchSettings.api.ligada = $false
+$a = Request-Pass 'tela-ctl-07' (Req 'screen.control' 1)
+Check 'API desligada: screen.control = desligada' $a.erro 'desligada'
+$script:notchSettings.api.ligada = $true
+# state.get: o ajuste de controle (só vale com o de ver a tela)
+Reset-Tela; Clear-Dirs
+$script:notchSettings.celular.controlarTela = $true
+$a = Request-Pass 'tela-ctl-10' (Req 'state.get')
+Check 'state.get: controlarTela true com os dois ajustes' @($a.resultado.verTela, $a.resultado.controlarTela) @($true, $true)
+$script:notchSettings.celular.controlarTela = $false
+Advance 11
+$a = Request-Pass 'tela-ctl-11' (Req 'state.get')
+Check 'state.get: controlarTela falso por padrão' $a.resultado.controlarTela $false
+$script:notchSettings.celular.controlarTela = $true; $script:notchSettings.celular.verTela = $false
+Advance 11
+$a = Request-Pass 'tela-ctl-12' (Req 'state.get')
+Check 'state.get: controlarTela sem verTela = falso' @($a.resultado.verTela, $a.resultado.controlarTela) @($false, $false)
+
 # ----- 10. nenhum dado sensível no log nem na interface -----
 Reset-Tela; Clear-Dirs
 $script:notchSettings.celular.verTela = $true
@@ -304,6 +439,8 @@ Check 'a pasta de dados não tem nenhuma imagem' @([IO.Directory]::GetFiles($DAT
 $text = [IO.File]::ReadAllText((Join-Path $HOST_DIR 'screen-share.ps1'))
 Check 'screen-share.ps1 não grava imagem (nada de Save, jpg, png, bmp)' ($text -match '\.Save\(|\.(jpe?g|png|bmp)\b') $false
 Check 'screen-share.ps1 não abre porta nem usa rede' ($text -match 'TcpListener|HttpListener|WebClient|Invoke-WebRequest|Invoke-RestMethod') $false
+Check 'screen-share.ps1 não injeta nada (quem injeta é o capturador)' ($text -match 'SendInput|keybd_event|mouse_event|SetCursorPos|SendKeys|SetWindowsHookEx|WriteProcessMemory|CreateRemoteThread') $false
+Check 'screen-share.ps1 não guarda nem mostra texto digitado' ($text -match 'Write-NotchLog[^\r\n]*\$(text|texto|input|entrada)') $false
 
 Remove-Item -LiteralPath $DATA -Recurse -Force -ErrorAction SilentlyContinue
 if ($script:failures -eq 0) { Write-Host "`nTudo certo." -ForegroundColor Green; exit 0 }

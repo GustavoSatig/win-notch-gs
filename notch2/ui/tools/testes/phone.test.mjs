@@ -814,7 +814,7 @@ test('parsePc: estado bom, problema do PC, cota e o que não bate com o formato'
   assert.equal(ok.problem, null)
   assert.deepEqual(ok.pc.battery, { pct: 81, plugged: true, charging: true })
   assert.deepEqual([ok.pc.cpu, ok.pc.ram, ok.pc.volume, ok.pc.muted, ok.pc.micMuted, ok.pc.powerMode, ok.pc.avell.mode], [12, 48, 35, false, false, 'balanced', 'Balance'])
-  assert.deepEqual(ok.pc.screen, { enabled: true, count: 2 })
+  assert.deepEqual(ok.pc.screen, { enabled: true, count: 2, control: false })
   assert.deepEqual(ok.accounts[0].windows.map((w) => [w.id, w.used, w.resetsAt]), [['5h', 42.3, '2026-12-12T15:00:00.000Z'], ['semana', 18, null]])
   // notch fechado: sem estado, com o problema, e a cota continua
   const closed = control.parsePc({ pc: null, problem: 'fechado', claude: PC_OK.claude })
@@ -824,7 +824,7 @@ test('parsePc: estado bom, problema do PC, cota e o que não bate com o formato'
   for (const bad of [null, undefined, 5, 'x', [], {}, { pc: null, problem: null }, { pc: null, problem: 'texto-livre' }, { pc: 'x', problem: null }]) assert.equal(control.parsePc(bad), null, JSON.stringify(bad))
   // campos fora da faixa viram null, nada de campo desconhecido
   const odd = control.parsePc({ pc: { cpu: 101, ram: -1, battery: { pct: 200 }, volume: 35.4, muted: 'sim', micMuted: null, powerMode: 'turbo', avell: { mode: 'Hack', busy: 'sim' }, gameBusy: 1, segredo: 'X' }, problem: null, claude: { accounts: [{ plan: 'A'.repeat(40), windows: [{ id: 'estranha', used: 5 }, { id: '5h', used: 'muito' }, { id: '5h', used: 250, resetsAt: 'ontem' }] }, { plan: '', windows: [] }, 'lixo'] } })
-  assert.deepEqual(odd.pc, { cpu: null, ram: null, battery: null, volume: 35, muted: null, micMuted: null, powerMode: null, avell: { mode: null, busy: false }, gameBusy: false, pendingPower: null, screen: { enabled: false, count: 1 } })
+  assert.deepEqual(odd.pc, { cpu: null, ram: null, battery: null, volume: 35, muted: null, micMuted: null, powerMode: null, avell: { mode: null, busy: false }, gameBusy: false, pendingPower: null, screen: { enabled: false, count: 1, control: false } })
   assert.equal(JSON.stringify(odd).includes('segredo'), false)
   assert.deepEqual(odd.accounts, [{ plan: 'A'.repeat(24), windows: [{ id: '5h', label: '5h', used: 100, resetsAt: null }] }])
   // sem Avell e sem bateria (desktop)
@@ -1200,19 +1200,43 @@ test('ajuste phone.screen: padrão desligado, só booleano true liga, mexer em e
   assert.ok(src('components/settings-phone-screen.tsx').includes('phone: { ...settings.phone, screen: !on }'))
 })
 
-test('parseScreenInfo: só true liga e a contagem de telas fica de 1 a 4', () => {
-  assert.deepEqual(sl.parseScreenInfo({ enabled: true, count: 2 }), { enabled: true, count: 2 })
-  assert.deepEqual(sl.parseScreenInfo(undefined), { enabled: false, count: 1 })
-  assert.deepEqual(sl.parseScreenInfo(null), { enabled: false, count: 1 })
-  assert.deepEqual(sl.parseScreenInfo('x'), { enabled: false, count: 1 })
-  assert.deepEqual(sl.parseScreenInfo({ enabled: 'sim', count: 9 }), { enabled: false, count: 1 })
-  assert.deepEqual(sl.parseScreenInfo({ enabled: 1, count: 0 }), { enabled: false, count: 1 })
-  assert.deepEqual(sl.parseScreenInfo({ enabled: true, count: 2.5 }), { enabled: true, count: 1 })
-  assert.deepEqual(sl.parseScreenInfo({ enabled: true, count: 4 }), { enabled: true, count: 4 })
+test('ajuste phone.control: padrão desligado, só booleano true liga, independe dos outros, entra na busca e só se mexe com ver a tela ligado', () => {
+  assert.equal(DEFAULT_SETTINGS.phone.control, false)
+  assert.equal(normalizeSettings({}).phone.control, false)
+  assert.equal(normalizeSettings({ phone: { enabled: true, screen: true } }).phone.control, false)
+  assert.equal(normalizeSettings({ phone: { control: true } }).phone.control, true)
+  for (const bad of ['sim', 1, null, 'true']) assert.equal(normalizeSettings({ phone: { control: bad } }).phone.control, false, JSON.stringify(bad))
+  // mexer em um não apaga o outro
+  const n = normalizeSettings({ phone: { enabled: true, screen: true, control: true } })
+  assert.deepEqual(n.phone, { enabled: true, screen: true, mirror: false, control: true })
+  assert.ok(SETTING_IDS.includes('phone.control'))
+  assert.ok(searchSettings('controlar a tela', [], () => true).entries.some((e) => e.id === 'phone.control'))
+  assert.ok(searchSettings('mouse e teclado', [], () => true).entries.some((e) => e.id === 'phone.control'))
+  assert.equal(searchSettings('controlar a tela', [], (c) => c !== 'phone').entries.some((e) => e.id === 'phone.control'), false)
+  const page = src('components/settings-phone-screen.tsx')
+  assert.ok(page.includes('phone: { ...settings.phone, control: !control }'))
+  assert.ok(page.includes('disabled={!bridge || !on}'), 'controlar só com ver a tela ligado')
 })
 
-test('parseScreenSession: prazo, telas e tela vista conferidos; fora do formato = null', () => {
-  assert.deepEqual(sl.parseScreenSession({ until: 1789000000000, screens: 2, screen: 1 }), { until: 1789000000000, screens: 2, screen: 1 })
+test('parseScreenInfo: só true liga, a contagem de telas fica de 1 a 4 e controlar só vale com ver ligado', () => {
+  assert.deepEqual(sl.parseScreenInfo({ enabled: true, count: 2 }), { enabled: true, count: 2, control: false })
+  assert.deepEqual(sl.parseScreenInfo(undefined), { enabled: false, count: 1, control: false })
+  assert.deepEqual(sl.parseScreenInfo(null), { enabled: false, count: 1, control: false })
+  assert.deepEqual(sl.parseScreenInfo('x'), { enabled: false, count: 1, control: false })
+  assert.deepEqual(sl.parseScreenInfo({ enabled: 'sim', count: 9 }), { enabled: false, count: 1, control: false })
+  assert.deepEqual(sl.parseScreenInfo({ enabled: 1, count: 0 }), { enabled: false, count: 1, control: false })
+  assert.deepEqual(sl.parseScreenInfo({ enabled: true, count: 2.5 }), { enabled: true, count: 1, control: false })
+  assert.deepEqual(sl.parseScreenInfo({ enabled: true, count: 4 }), { enabled: true, count: 4, control: false })
+  // controle: só o booleano true liga, e nunca sem o ajuste de ver
+  assert.deepEqual(sl.parseScreenInfo({ enabled: true, count: 1, control: true }), { enabled: true, count: 1, control: true })
+  for (const bad of ['sim', 1, null, 'true', {}]) assert.equal(sl.parseScreenInfo({ enabled: true, count: 1, control: bad }).control, false, JSON.stringify(bad))
+  assert.equal(sl.parseScreenInfo({ enabled: false, count: 1, control: true }).control, false, 'sem ver a tela não controla')
+})
+
+test('parseScreenSession: prazo, telas, tela vista e controle conferidos; fora do formato = null', () => {
+  assert.deepEqual(sl.parseScreenSession({ until: 1789000000000, screens: 2, screen: 1 }), { until: 1789000000000, screens: 2, screen: 1, control: false }, 'ponte antiga (sem control) = só vendo')
+  assert.deepEqual(sl.parseScreenSession({ until: 1789000000000, screens: 2, screen: 1, control: true }), { until: 1789000000000, screens: 2, screen: 1, control: true })
+  assert.equal(sl.parseScreenSession({ until: 1789000000000, screens: 2, screen: 1, control: 'sim' }).control, false)
   for (const bad of [null, undefined, 5, 'x', [], {}, { until: 0, screens: 1, screen: 0 }, { until: 'logo', screens: 1, screen: 0 }, { until: 1e12, screens: 5, screen: 0 }, { until: 1e12, screens: 2, screen: 2 }, { until: 1e12, screens: 2, screen: -1 }, { until: 1e12, screens: 2.5, screen: 0 }, { until: 1e12, screens: 1 }]) {
     assert.equal(sl.parseScreenSession(bad), null, JSON.stringify(bad))
   }
@@ -1232,6 +1256,9 @@ test('screenErrorKind: cada resposta da ponte vira um motivo em palavras', () =>
   assert.equal(k(409, 'bloqueada'), 'locked')
   assert.equal(k(409, 'falhou'), 'failed')
   assert.equal(k(409, 'qualquer-outra'), 'failed')
+  assert.equal(k(409, 'controle-desligado'), 'nocontrol')
+  assert.equal(k(409, 'pausado'), 'paused')
+  assert.equal(k(429, 'ritmo'), 'rate')
   assert.equal(k(429, 'limite'), 'limit')
   assert.equal(k(502, 'captura'), 'capture')
   assert.equal(k(502, 'host'), 'server')
@@ -1270,7 +1297,8 @@ test('frameStep: mostra, mantém, espera bloqueio, tenta de novo e encerra confo
 })
 
 test('zoom e arrasto: o limite cresce com o zoom e a posição nunca passa dele', () => {
-  assert.deepEqual([...sl.ZOOMS], [1, 2, 3])
+  assert.deepEqual([sl.MIN_ZOOM, sl.MAX_ZOOM, sl.DOUBLE_TAP_ZOOM], [1, 4, 2.5])
+  assert.deepEqual([sl.clampZoom(0.3), sl.clampZoom(2), sl.clampZoom(9), sl.clampZoom(NaN)], [1, 2, 4, 1])
   assert.equal(sl.panLimit(1, 400), 0)
   assert.equal(sl.panLimit(2, 400), 200)
   assert.equal(sl.panLimit(3, 400), 400)
@@ -1293,6 +1321,255 @@ test('tempo que falta e rótulos das telas', () => {
   assert.equal(sl.screenLabel(0), 'Tela 1 (principal)')
   assert.equal(sl.screenLabel(1), 'Tela 2')
   assert.equal(sl.screenLabel(3), 'Tela 4')
+})
+
+test('pointToFrame: o toque vira a fração do quadro com zoom, deslocamento e faixas pretas (letterbox)', () => {
+  const box = { w: 400, h: 800 }
+  const shown = { w: 400, h: 250 } // a imagem fica centrada: ocupa y de 275 a 525
+  const at = (x, y, view = sl.FIT) => sl.pointToFrame({ x, y }, view, box, shown)
+  assert.deepEqual(at(200, 400), { x: 0.5, y: 0.5 })
+  assert.deepEqual(at(0, 275), { x: 0, y: 0 })
+  assert.deepEqual(at(400, 525), { x: 1, y: 1 })
+  assert.equal(at(200, 100), null, 'faixa preta de cima não clica')
+  assert.equal(at(200, 700), null, 'faixa preta de baixo não clica')
+  // zoom 2 em volta do centro: o meio continua o meio e 100 px à direita andam 50 px do quadro
+  assert.deepEqual(at(200, 400, { zoom: 2, x: 0, y: 0 }), { x: 0.5, y: 0.5 })
+  assert.deepEqual(at(300, 400, { zoom: 2, x: 0, y: 0 }), { x: 0.625, y: 0.5 })
+  // arrastar a imagem 100 px para a esquerda: o que está embaixo do dedo fica 50 px (do quadro) mais à direita
+  assert.deepEqual(at(200, 400, { zoom: 2, x: -100, y: 0 }), { x: 0.625, y: 0.5 })
+  // o quadro com outro tamanho (tela de 16:10 numa caixa larga): a conta usa o tamanho mostrado, não o da caixa
+  assert.deepEqual(sl.pointToFrame({ x: 300, y: 100 }, sl.FIT, { w: 600, h: 200 }, { w: 320, h: 200 }), { x: (300 - 140) / 320, y: 0.5 })
+  // entradas sem sentido não clicam
+  assert.equal(sl.pointToFrame({ x: 1, y: 1 }, sl.FIT, { w: 0, h: 0 }, shown), null)
+  assert.equal(sl.pointToFrame({ x: 1, y: 1 }, { zoom: 0, x: 0, y: 0 }, box, shown), null)
+  assert.equal(sl.pointToFrame({ x: 1, y: 1 }, sl.FIT, box, { w: 0, h: 0 }), null)
+})
+
+test('pinça e dois toques: o ponto sob os dedos fica onde estava, o zoom vai de 1× a 4× e nunca sobra fundo', () => {
+  const box = { w: 400, h: 800 }
+  const shown = { w: 400, h: 250 }
+  const frame = (p, v) => sl.pointToFrame(p, v, box, shown)
+  const from = { x: 300, y: 400 }
+  const zoomed = sl.pinchView(sl.FIT, box, shown, from, from, 2)
+  assert.deepEqual(zoomed, { zoom: 2, x: -100, y: 0 }, 'a imagem é mais baixa que a caixa: nada de deslocar para cima ou para baixo')
+  assert.deepEqual(frame(from, zoomed), frame(from, sl.FIT), 'o ponto sob o dedo é o mesmo antes e depois')
+  // os dedos andaram junto com a pinça: o ponto acompanha
+  const moved = sl.pinchView(sl.FIT, box, shown, from, { x: 250, y: 400 }, 2)
+  assert.deepEqual(frame({ x: 250, y: 400 }, moved), frame(from, sl.FIT))
+  // limites do zoom
+  assert.equal(sl.pinchView(sl.FIT, box, shown, from, from, 10).zoom, 4)
+  assert.deepEqual(sl.pinchView(zoomed, box, shown, from, from, 0.2), sl.FIT, 'voltando a 1× o deslocamento some')
+  // nunca passa da borda: com zoom 4 e dedo na ponta, a imagem para na borda da caixa
+  assert.equal(sl.pinchView(sl.FIT, box, shown, { x: 390, y: 400 }, { x: 390, y: 400 }, 4).x, -570)
+  const edge = sl.pinchView(sl.FIT, box, shown, { x: 400, y: 400 }, { x: 400, y: 400 }, 4)
+  assert.equal(edge.x, -600, 'limite = (4 × 400 − 400) / 2 = 600 para a esquerda')
+  assert.equal(sl.pinchView(sl.FIT, box, shown, { x: 400, y: 400 }, { x: 100, y: 400 }, 4).x, -600, 'dedos andando além do limite também não passam da borda')
+  assert.deepEqual(sl.clampView({ zoom: 9, x: 5000, y: -5000 }, box, shown), { zoom: 4, x: 600, y: -100 }, 'com 4× a imagem (250 × 4) passa 200 px da caixa (800): 100 para cada lado')
+  assert.deepEqual(sl.clampView({ zoom: NaN, x: NaN, y: NaN }, box, shown), sl.FIT)
+  // dois toques: sem zoom vai a 2,5× em volta do toque; com zoom volta a 1×
+  const dbl = sl.doubleTapView(sl.FIT, box, shown, from)
+  assert.equal(dbl.zoom, sl.DOUBLE_TAP_ZOOM)
+  assert.deepEqual(frame(from, dbl), frame(from, sl.FIT))
+  assert.deepEqual(sl.doubleTapView(dbl, box, shown, from), sl.FIT)
+  assert.deepEqual(sl.doubleTapView({ zoom: 1.02, x: 0, y: 0 }, box, shown, from).zoom, sl.DOUBLE_TAP_ZOOM, 'quase 1× conta como sem zoom')
+  assert.equal(sl.formatZoom(2.5), '2,5×')
+  assert.equal(sl.formatZoom(1), '1,0×')
+  assert.equal(sl.formatZoom(9), '4,0×')
+})
+
+test('gestos: pinça x rolagem de dois dedos, dois toques, rolagem em unidades de roda', () => {
+  const start = { dist: 100, center: { x: 200, y: 400 } }
+  const c = sl.classifyTwoFingers
+  // pinça: a distância muda 20 px ou mais (nos dois modos)
+  assert.equal(c(start, { dist: 125, center: start.center }, true), 'pinch')
+  assert.equal(c(start, { dist: 80, center: start.center }, true), 'pinch')
+  assert.equal(c(start, { dist: 125, center: start.center }, false), 'pinch')
+  // dedos juntos andando: rolagem no modo Controlar, arrasto da imagem fora dele
+  assert.equal(c(start, { dist: 104, center: { x: 200, y: 420 } }, true), 'scroll')
+  assert.equal(c(start, { dist: 104, center: { x: 200, y: 420 } }, false), 'pinch')
+  // ainda não deu para saber
+  assert.equal(c(start, { dist: 110, center: { x: 203, y: 405 } }, true), 'undecided')
+  // dois toques
+  const tap = { t: 1000, x: 10, y: 10 }
+  assert.equal(sl.isDoubleTap(tap, { t: 1250, x: 30, y: 10 }), true)
+  assert.equal(sl.isDoubleTap(tap, { t: 1400, x: 10, y: 10 }), false, 'devagar demais')
+  assert.equal(sl.isDoubleTap(tap, { t: 1100, x: 200, y: 10 }), false, 'longe demais')
+  assert.equal(sl.isDoubleTap(null, { t: 1100, x: 10, y: 10 }), false)
+  assert.equal(sl.isDoubleTap(tap, { t: 900, x: 10, y: 10 }), false, 'relógio voltou')
+  // rolagem: o conteúdo acompanha o dedo (dedo para baixo = roda para cima = positivo); com zoom anda menos
+  assert.equal(sl.wheelFromDrag(10, 1), 40)
+  assert.equal(sl.wheelFromDrag(-10, 1), -40)
+  assert.equal(sl.wheelFromDrag(10, 2), 20)
+  assert.equal(sl.wheelFromDrag(0.1, 1), 0)
+  assert.equal(sl.wheelFromDrag(5000, 1), 1200)
+  assert.equal(sl.wheelFromDrag(-5000, 1), -1200)
+  assert.ok(sl.LONG_PRESS_MS === 500 && sl.SCROLL_EVERY_MS >= 40, 'meio segundo para o botão direito; rolagem no máximo uns 14 comandos por segundo')
+})
+
+test('resposta de um comando: cada status vira um passo (ok, devagar, pausa, desligado, bloqueado, descarta, falha, encerra)', () => {
+  const step = sl.inputStep
+  assert.deepEqual(step(200, null), { kind: 'ok' })
+  assert.deepEqual(step(429, 'ritmo'), { kind: 'slow' })
+  assert.deepEqual(step(409, 'pausado', 1800), { kind: 'paused', ms: 1800 })
+  assert.deepEqual(step(409, 'pausado'), { kind: 'paused', ms: 3000 })
+  assert.deepEqual(step(409, 'pausado', 99999), { kind: 'paused', ms: 3000 })
+  assert.deepEqual(step(409, 'pausado', -5), { kind: 'paused', ms: 0 })
+  assert.deepEqual(step(409, 'controle-desligado'), { kind: 'off' })
+  assert.deepEqual(step(409, 'bloqueada'), { kind: 'locked' })
+  assert.deepEqual(step(400, 'valor'), { kind: 'drop' })
+  assert.deepEqual(step(413, null), { kind: 'drop' })
+  for (const [status, error] of [[0, null], [502, 'captura'], [502, 'host'], [504, 'velho'], [500, null]]) assert.deepEqual(step(status, error), { kind: 'fail' }, `${status} ${error}`)
+  // o resto acaba a visão (a sessão não existe mais)
+  assert.deepEqual(step(409, 'parada'), { kind: 'end', error: 'stopped' })
+  assert.deepEqual(step(409, 'jogo'), { kind: 'end', error: 'game' })
+  assert.deepEqual(step(409, 'ocupada'), { kind: 'end', error: 'busy' })
+  assert.deepEqual(step(401, null), { kind: 'end', error: 'revoked' })
+  assert.deepEqual(step(403, null), { kind: 'end', error: 'owner' })
+  assert.deepEqual(step(409, 'fechado'), { kind: 'end', error: 'closed' })
+  // avisos: nada para "ok" nem para "encerra" (quem encerra mostra o próprio motivo)
+  assert.equal(sl.inputNotice({ kind: 'ok' }), null)
+  assert.equal(sl.inputNotice({ kind: 'end', error: 'stopped' }), null)
+  for (const kind of ['slow', 'paused', 'off', 'locked', 'drop', 'fail']) assert.ok((sl.inputNotice({ kind, ms: 1 }) ?? '').length > 8, kind)
+  assert.match(sl.inputNotice({ kind: 'paused', ms: 1 }), /mouse ou no teclado do PC/)
+})
+
+test('digitar: o que mudou no campo vira apagar + texto, sem partir emoji, em pedidos dentro do limite da ponte', () => {
+  const d = sl.diffTyped
+  const pad = sl.TYPE_PAD
+  assert.equal(pad.length, 24)
+  assert.deepEqual(d(pad, pad + 'a'), { deleted: 0, inserted: 'a' })
+  assert.deepEqual(d(pad + 'abc', pad + 'ab'), { deleted: 1, inserted: '' })
+  assert.deepEqual(d(pad, pad.slice(0, -1)), { deleted: 1, inserted: '' }, 'Apagar do celular com o campo vazio apaga no PC')
+  assert.deepEqual(d('ab', 'xy'), { deleted: 2, inserted: 'xy' })
+  assert.deepEqual(d('olá', 'olá!'), { deleted: 0, inserted: '!' })
+  assert.deepEqual(d('', ''), { deleted: 0, inserted: '' })
+  // o teclado do celular troca a palavra inteira ao corrigir: apaga o que mudou e digita de novo
+  assert.deepEqual(d(pad + 'ol', pad + 'olá'), { deleted: 0, inserted: 'á' })
+  assert.deepEqual(d(pad + 'cassa', pad + 'casa'), { deleted: 2, inserted: 'a' })
+  // emoji não é partido ao meio (par substituto) e conta um caractere só
+  assert.deepEqual(d('a\u{1F600}', 'a\u{1F601}'), { deleted: 1, inserted: '\u{1F601}' })
+  assert.deepEqual(d('ab\u{1F600}', 'ab'), { deleted: 1, inserted: '' })
+  // fila: a ordem do que o dedo fez é mantida e o que é do mesmo tipo e está seguido se junta
+  let ops = []
+  ops = sl.pushTyped(ops, 0, 'ab')
+  ops = sl.pushTyped(ops, 0, 'c')
+  assert.deepEqual(ops, [{ kind: 'text', text: 'abc' }])
+  ops = sl.pushTyped(ops, 2, '')
+  ops = sl.pushTyped(ops, 1, 'x')
+  assert.deepEqual(ops, [{ kind: 'text', text: 'abc' }, { kind: 'backspace', n: 3 }, { kind: 'text', text: 'x' }])
+  ops = sl.pushKey(ops, 'enter')
+  ops = sl.pushKey(ops, 'backspace')
+  ops = sl.pushKey(ops, 'backspace')
+  assert.deepEqual(ops.slice(3), [{ kind: 'key', key: 'enter' }, { kind: 'backspace', n: 2 }])
+  assert.deepEqual(sl.pushTyped([], 0, ''), [], 'nada mudou, nada entra')
+  assert.deepEqual(sl.pushTyped(ops, 0, '').length, ops.length)
+  // pedidos: apagar até 30 por vez, texto até 500 caracteres por vez (nunca partindo um emoji), tecla é um pedido
+  assert.deepEqual(sl.typedBodies({ kind: 'backspace', n: 65 }), [{ kind: 'key', key: 'backspace', repeat: 30 }, { kind: 'key', key: 'backspace', repeat: 30 }, { kind: 'key', key: 'backspace', repeat: 5 }])
+  assert.deepEqual(sl.typedBodies({ kind: 'backspace', n: 1 }), [{ kind: 'key', key: 'backspace', repeat: 1 }])
+  assert.deepEqual(sl.typedBodies({ kind: 'backspace', n: 0 }), [])
+  assert.deepEqual(sl.typedBodies({ kind: 'key', key: 'tab' }), [{ kind: 'key', key: 'tab' }])
+  const long = sl.typedBodies({ kind: 'text', text: 'x'.repeat(1200) })
+  assert.deepEqual(long.map((b) => b.text.length), [500, 500, 200])
+  const emoji = sl.typedBodies({ kind: 'text', text: 'a'.repeat(499) + '\u{1F600}' + 'b' })
+  assert.deepEqual(emoji.map((b) => [...b.text].length), [500, 1])
+  assert.equal(emoji.map((b) => b.text).join(''), 'a'.repeat(499) + '\u{1F600}' + 'b')
+  // o que a ponte recusaria é tirado antes: controle, quebra de linha, par substituto quebrado
+  assert.equal(sl.cleanTyped('a\nb\tc\u0000d\u007fe\u2028f'), 'abcdef')
+  assert.equal(sl.cleanTyped('ok \u{1F600} ç'), 'ok \u{1F600} ç')
+  assert.equal(sl.cleanTyped('a\ud83db'), 'ab', 'metade de um par some')
+  assert.equal(sl.cleanTyped('a\ude00b'), 'ab')
+  // as teclas da fileira são exatamente as que a ponte aceita
+  assert.deepEqual([...sl.SPECIAL_KEYS], ['enter', 'backspace', 'tab', 'esc', 'left', 'up', 'down', 'right', 'win'])
+  for (const k of sl.SPECIAL_KEYS) assert.ok(sl.KEY_LABELS[k].label && sl.KEY_LABELS[k].aria, k)
+})
+
+test('controlar a tela: cliente HTTP manda o corpo certo só ao note, com o token, e nada de texto digitado fica guardado (fetch falso)', async () => {
+  const calls = []
+  const realFetch = globalThis.fetch
+  const realWindow = globalThis.window
+  globalThis.window = { setTimeout: globalThis.setTimeout.bind(globalThis), clearTimeout: globalThis.clearTimeout.bind(globalThis) }
+  let reply = { status: 200, body: { until: 1789000000000, screens: 2, screen: 0, control: true } }
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init })
+    return {
+      status: reply.status,
+      headers: { get: () => 'application/json' },
+      json: async () => {
+        if (reply.body === undefined) throw new Error('sem corpo')
+        return reply.body
+      },
+    }
+  }
+  const note = { host: 'thinkpad.tail1234.ts.net', token: 'T'.repeat(43) }
+  try {
+    assert.deepEqual(await sapi.screenControl(note, true), { ok: true, session: { until: 1789000000000, screens: 2, screen: 0, control: true } })
+    assert.equal(calls[0].url, 'https://thinkpad.tail1234.ts.net/api/screen/control')
+    assert.equal(calls[0].init.method, 'POST')
+    assert.equal(calls[0].init.body, '{"on":true}')
+    assert.equal(calls[0].init.headers.Authorization, `Bearer ${note.token}`)
+    assert.equal(calls[0].init.credentials, 'omit')
+    assert.equal(calls[0].init.referrerPolicy, 'no-referrer')
+    reply = { status: 409, body: { error: 'controle-desligado', texto: 'SEGREDO' } }
+    assert.deepEqual(await sapi.screenControl(note, true), { ok: false, error: 'nocontrol' })
+    reply = { status: 409, body: { error: 'jogo' } }
+    assert.deepEqual(await sapi.screenControl(note, true), { ok: false, error: 'game' })
+
+    // comando: o corpo vai como está, a resposta devolve só o status, o motivo e os ms da pausa
+    calls.length = 0
+    reply = { status: 200, body: { ok: true } }
+    const click = { kind: 'click', x: 0.25, y: 0.5, button: 'right' }
+    assert.deepEqual(await sapi.screenInput(note, click), { status: 200, error: undefined, ms: undefined })
+    assert.equal(calls[0].url, 'https://thinkpad.tail1234.ts.net/api/screen/input')
+    assert.equal(calls[0].init.method, 'POST')
+    assert.deepEqual(JSON.parse(calls[0].init.body), click)
+    assert.equal(calls[0].init.headers.Authorization, `Bearer ${note.token}`)
+    assert.equal(calls[0].init.keepalive, undefined, 'comando de teclado nunca sobrevive à página')
+    reply = { status: 409, body: { error: 'pausado', ms: 1800, texto: 'SEGREDO' } }
+    assert.deepEqual(await sapi.screenInput(note, { kind: 'key', key: 'enter' }), { status: 409, error: 'pausado', ms: 1800 })
+    reply = { status: 429, body: { error: 'ritmo' } }
+    assert.equal((await sapi.screenInput(note, { kind: 'scroll', dy: -40 })).status, 429)
+    reply = { status: 502, body: undefined }
+    assert.deepEqual(await sapi.screenInput(note, { kind: 'text', text: 'segredo' }), { status: 502, error: undefined, ms: undefined }, 'sem corpo de erro')
+    globalThis.fetch = async () => {
+      throw new Error('sem rede')
+    }
+    assert.deepEqual(await sapi.screenInput(note, { kind: 'text', text: 'segredo' }), { status: 0, error: null })
+    assert.deepEqual(await sapi.screenControl(note, false), { ok: false, error: 'network' })
+
+    // endereço que não é de note: nenhuma chamada, nenhum token enviado
+    calls.length = 0
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url, init })
+      return { status: 200, headers: { get: () => null }, json: async () => ({}) }
+    }
+    const evil = { host: 'evil.com', token: note.token }
+    assert.deepEqual(await sapi.screenControl(evil, true), { ok: false, error: 'network' })
+    assert.deepEqual(await sapi.screenInput(evil, { kind: 'key', key: 'enter' }), { status: 0, error: null })
+    assert.equal(calls.length, 0)
+  } finally {
+    globalThis.fetch = realFetch
+    globalThis.window = realWindow
+  }
+})
+
+test('controlar a tela: o código da PWA não guarda o que se digita, não loga e o controle nasce desligado', () => {
+  const files = ['phone/screen.tsx', 'phone/screen-api.ts', 'phone/screen-control.tsx', 'phone/use-screen-input.ts', 'phone/use-view-gestures.ts', 'phone/screen-logic.ts'].map((f) => [f, src(f)])
+  for (const [name, text] of files) {
+    const code = text.replace(/\/\/ .*$/gm, '')
+    assert.ok(!/localStorage|sessionStorage|indexedDB|caches\.|navigator\.clipboard|FormData|console\./.test(code), `${name}: nada de armazenamento, área de transferência nem log`)
+  }
+  const viewer = src('phone/screen.tsx')
+  // cada sessão começa só vendo; o PC é quem liga o controle (screenControl), a pedido da chave
+  assert.ok(viewer.includes('screenControl(note, !control)'))
+  assert.ok(!/useState<ScreenSession>\(\{[^}]*control: true/.test(viewer))
+  // a chave só liga com o ajuste do PC; sem ele, apagada
+  assert.ok(viewer.includes('available={canControl}') && viewer.includes('canControl={info.control}'))
+  // o teclado só existe com o controle ligado e o campo recebe o foco no mesmo toque
+  assert.ok(viewer.includes('{control && keyboard && <ScreenKeyboard') && viewer.includes('flushSync(() => setKeyboard(true))'))
+  // fila de digitação: perde o resto quando o PC pausa, desliga ou bloqueia
+  const input = src('phone/use-screen-input.ts')
+  assert.ok(input.includes("step.kind === 'paused' || step.kind === 'off' || step.kind === 'locked' || step.kind === 'end'"))
+  assert.ok(input.includes('MAX_IN_FLIGHT'))
 })
 
 test('ver a tela: cliente HTTP só fala com o note, manda o token só a ele e nada fica guardado (fetch falso)', async () => {
@@ -1318,7 +1595,7 @@ test('ver a tela: cliente HTTP só fala com o note, manda o token só a ele e na
   try {
     // start / switch: POST com a tela escolhida e o token do note
     const started = await sapi.screenStart(note, 0)
-    assert.deepEqual(started, { ok: true, session: { until: 1789000000000, screens: 2, screen: 0 } })
+    assert.deepEqual(started, { ok: true, session: { until: 1789000000000, screens: 2, screen: 0, control: false } })
     assert.equal(calls[0].url, 'https://thinkpad.tail1234.ts.net/api/screen/start')
     assert.equal(calls[0].init.method, 'POST')
     assert.equal(calls[0].init.body, '{"screen":0}')
@@ -1328,7 +1605,7 @@ test('ver a tela: cliente HTTP só fala com o note, manda o token só a ele e na
     assert.equal(calls[0].init.referrerPolicy, 'no-referrer')
     assert.equal(calls[0].init.cache, 'no-store')
     reply = { status: 200, body: { until: 1789000000000, screens: 2, screen: 1 } }
-    assert.deepEqual(await sapi.screenSwitch(note, 1), { ok: true, session: { until: 1789000000000, screens: 2, screen: 1 } })
+    assert.deepEqual(await sapi.screenSwitch(note, 1), { ok: true, session: { until: 1789000000000, screens: 2, screen: 1, control: false } })
     assert.equal(calls[1].url, 'https://thinkpad.tail1234.ts.net/api/screen/switch')
     assert.equal(calls[1].init.body, '{"screen":1}')
     // resposta fora do formato, recusas e rede
@@ -1400,22 +1677,33 @@ test('ver a tela: o código da PWA não guarda imagem, não baixa nada e só mos
 })
 
 test('aviso "Tela vista": mensagem do host conferida, textos do chip e do cartão', () => {
-  assert.deepEqual(share.NO_SCREEN_SHARE, { on: false, until: 0, screen: 0 })
-  assert.deepEqual(share.parseScreenShare({ on: true, until: 1789000000000, screen: 1 }), { on: true, until: 1789000000000, screen: 1 })
-  assert.deepEqual(share.parseScreenShare({ on: true }), { on: true, until: 0, screen: 0 }, 'sem prazo continua ligado: o aviso não pode sumir')
-  assert.deepEqual(share.parseScreenShare({ on: true, until: -5, screen: 9 }), { on: true, until: 0, screen: 0 })
-  assert.deepEqual(share.parseScreenShare({ on: true, until: 'logo', screen: 1.5 }), { on: true, until: 0, screen: 0 })
+  assert.deepEqual(share.NO_SCREEN_SHARE, { on: false, until: 0, screen: 0, control: false })
+  assert.deepEqual(share.parseScreenShare({ on: true, until: 1789000000000, screen: 1 }), { on: true, until: 1789000000000, screen: 1, control: false })
+  assert.deepEqual(share.parseScreenShare({ on: true }), { on: true, until: 0, screen: 0, control: false }, 'sem prazo continua ligado: o aviso não pode sumir')
+  assert.deepEqual(share.parseScreenShare({ on: true, until: -5, screen: 9 }), { on: true, until: 0, screen: 0, control: false })
+  assert.deepEqual(share.parseScreenShare({ on: true, until: 'logo', screen: 1.5 }), { on: true, until: 0, screen: 0, control: false })
   for (const off of [{}, { on: false }, { on: 'true' }, { on: 1 }, { on: null }]) assert.deepEqual(share.parseScreenShare(off), share.NO_SCREEN_SHARE, JSON.stringify(off))
-  const on = { on: true, until: 10_000, screen: 0 }
+  // controle: só o booleano true marca; desligado nunca leva controle
+  assert.equal(share.parseScreenShare({ on: true, control: true }).control, true)
+  for (const bad of ['sim', 1, null, 'true']) assert.equal(share.parseScreenShare({ on: true, control: bad }).control, false, JSON.stringify(bad))
+  assert.deepEqual(share.parseScreenShare({ on: false, control: true }), share.NO_SCREEN_SHARE)
+  const on = { on: true, until: 10_000, screen: 0, control: false }
   assert.equal(share.screenShareLeft(on, 4_000), 6)
   assert.equal(share.screenShareLeft(on, 99_000), 0)
-  assert.equal(share.screenShareLeft({ on: true, until: 0, screen: 0 }, 1), 0)
+  assert.equal(share.screenShareLeft({ on: true, until: 0, screen: 0, control: false }, 1), 0)
   assert.equal(share.screenShareLeft({ ...on, on: false }, 1_000), 0)
   assert.equal(share.formatScreenLeft(271), '4:31')
   assert.equal(share.formatScreenLeft(-1), '0:00')
   assert.equal(share.screenShareWhich(on), 'Tela principal')
   assert.equal(share.screenShareWhich({ ...on, screen: 1 }), 'Tela 2')
   assert.match(share.screenShareTitle({ ...on, screen: 1 }), /vendo a tela \(Tela 2\)/)
+  // controlando: o chip, o cartão, o título e o botão do painel dizem que é controle
+  const ctl = { ...on, control: true }
+  assert.deepEqual([share.screenShareChipLabel(on), share.screenShareChipLabel(ctl)], ['Tela vista', 'Tela controlada'])
+  assert.deepEqual([share.screenShareHeadline(on), share.screenShareHeadline(ctl)], ['O celular está vendo a tela', 'O celular está controlando a tela'])
+  assert.match(share.screenShareTitle(ctl), /controlando a tela \(mouse e teclado\) \(Tela principal\)/)
+  assert.equal(share.screenShareStopLabel(on), 'Parar: o celular está vendo a tela')
+  assert.equal(share.screenShareStopLabel(ctl), 'Parar: o celular está controlando a tela')
   assert.equal(share.SCREEN_CARD_MS, 6000)
 })
 
@@ -1423,9 +1711,11 @@ test('aviso "Tela vista": chip ao lado da privacidade, cartão com [Parar] e nen
   const pill = src('components/closed-pill.tsx')
   assert.ok(pill.indexOf('<PrivacyChip />') >= 0 && pill.indexOf('<ScreenViewChip onOpen={onScreenView} />') > pill.indexOf('<PrivacyChip />'))
   const card = src('components/screen-view-card.tsx')
-  assert.ok(card.includes('Parar') && card.includes('O celular está vendo a tela'))
+  assert.ok(card.includes('Parar') && card.includes('screenShareHeadline(share)'))
   const hook = src('hooks/use-screen-share.ts')
   assert.ok(hook.includes("type: 'screenShareStop'") && hook.includes("message.type !== 'screenShare'"))
+  // ligar o controle reabre o cartão; desligar ou trocar de tela não
+  assert.ok(hook.includes('const controlStarted = share.on && share.control && !before.control') && hook.includes('if (newSession || controlStarted) openCard()'))
   const stopBtn = src('components/screen-view-stop.tsx')
   assert.ok(!/<img|image\/|blob:|createObjectURL/.test(card + src('components/screen-view-chip.tsx') + stopBtn + hook), 'o notch nunca recebe nem mostra o quadro')
   // passar o mouse (o padrão) abre o painel antes de o chip ser clicável: o painel aberto também tem o Parar, no cabeçalho
@@ -1433,7 +1723,7 @@ test('aviso "Tela vista": chip ao lado da privacidade, cartão com [Parar] e nen
   assert.ok(src('components/panel-view.tsx').includes('<ScreenViewStop />'))
   // o contrato tem as duas mensagens
   const contract = src('contracts/messages.ts')
-  assert.ok(contract.includes("{ type: 'screenShare'; on: boolean; until?: number; screen?: number }"))
+  assert.ok(contract.includes("{ type: 'screenShare'; on: boolean; until?: number; screen?: number; control?: boolean }"))
   assert.ok(contract.includes("{ type: 'screenShareStop' }"))
 })
 

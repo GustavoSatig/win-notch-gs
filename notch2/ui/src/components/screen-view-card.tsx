@@ -1,19 +1,20 @@
-import { Eye, X } from 'lucide-react'
+import { Eye, MousePointer2, X } from 'lucide-react'
 import { useClock } from '../hooks/use-clock'
-import { formatScreenLeft, screenShareLeft, screenShareWhich, type ScreenShare } from '../lib/screen-share'
+import { formatScreenLeft, screenShareHeadline, screenShareLeft, screenShareWhich, type ScreenShare } from '../lib/screen-share'
 
-// Aviso na tela (440x54): "O celular está vendo a tela", qual tela e quanto falta. [Parar] corta a sessão na hora; o × só fecha o aviso
-// (o chip vermelho continua enquanto o celular vê). Aparece por alguns segundos ao começar e reabre pelo chip
+// Aviso na tela (440x54): "O celular está vendo a tela" (ou "...controlando a tela", num vermelho mais forte), qual tela e quanto falta. [Parar] corta a
+// sessão na hora (vista e controle); o × só fecha o aviso (o chip vermelho continua enquanto o celular vê). Aparece por alguns segundos ao começar,
+// ao ligar o controle e reabre pelo chip
 export function ScreenViewCard({ share, onStop, onClose }: { share: ScreenShare; onStop: () => void; onClose: () => void }) {
   const now = useClock(1000)
   const left = screenShareLeft(share, now.getTime())
   return (
     <div className="flex h-full items-center gap-3 pr-3 pl-4">
-      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-red-400/15 text-red-300">
-        <Eye size={17} />
+      <span className={`grid size-8 shrink-0 place-items-center rounded-full ${share.control ? 'bg-red-500/50 text-white' : 'bg-red-400/15 text-red-300'}`}>
+        {share.control ? <MousePointer2 size={17} /> : <Eye size={17} />}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[12.5px] font-semibold text-white">O celular está vendo a tela</p>
+        <p className="truncate text-[12.5px] font-semibold text-white">{screenShareHeadline(share)}</p>
         <p className="truncate text-[11.5px] text-white/55 tabular-nums">
           {screenShareWhich(share)}
           {left > 0 && ` · ${formatScreenLeft(left)}`}

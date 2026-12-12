@@ -13,7 +13,8 @@
 // Parte 5: GET /api/apps (apps do Iniciar e fixados) e GET /api/running (apps abertos) vêm do host pelo mesmo caminho; abrir, fechar, forçar e a energia
 // (com contagem de 15 s no notch) são ações da lista de /api/action.
 // Ver a tela do PC (screen.js): POST /api/screen/start|switch|stop e GET /api/screen/frame (um JPEG por consulta); o host autoriza (tela.ativa), o
-// capturador roda num processo à parte e nada de imagem vai para o disco.
+// capturador roda num processo à parte e nada de imagem vai para o disco. Controlar: POST /api/screen/control { on } e POST /api/screen/input { kind, ... }
+// (mouse e teclado, só com o ajuste do PC; o texto digitado nunca vai a log).
 // O notch inteiro no celular (mirror.js, relay.js): GET /api/mirror (long-poll, só com o ajuste ligado no PC) entrega o espelho saneado e
 // POST /api/ui devolve ao host o que o celular fez (lista fechada, host valida de novo).
 const fs = require('fs');
@@ -125,6 +126,8 @@ async function readJson(req) {
  */
 function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, mirror, relay }) {
   let hostLogged = false;
+  /** Último log de recusa do controle, por motivo (no máximo um a cada 10 s) */
+  const inputLogged = new Map();
   const root = (() => {
     try {
       return fs.realpathSync(paths.dist);
@@ -268,7 +271,7 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
         if (frame.status === 204) return sendEmpty(res, 204);
         return send(res, frame.status, frame.body || { error: 'interno' });
       }
-      if (part === 'start' || part === 'switch' || part === 'stop') {
+      if (part === 'start' || part === 'switch' || part === 'control' || part === 'stop') {
         if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
         let data;
         if (part !== 'stop') {
@@ -279,6 +282,23 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
         const result = await screen[part](device, data);
         // log só com a palavra e o motivo da recusa: nunca valor, sessão nem imagem
         log(`tela do celular: ${part} ${result.status === 200 ? 'ok' : `recusada (${result.body && result.body.error})`}`);
+        return send(res, result.status, result.body);
+      }
+      // Controle (mouse e teclado): POST { kind, ... }. NADA do corpo vai ao log (texto digitado!); o sucesso nem aparece (são até 30 por segundo) e a recusa
+      // entra só com o motivo, no máximo uma vez por motivo a cada 10 s
+      if (part === 'input') {
+        if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
+        const parsed = await readJson(req);
+        if (!parsed.ok) return send(res, parsed.status, parsed.body, parsed.status === 413 ? { Connection: 'close' } : {});
+        const result = await screen.input(device, parsed.data);
+        if (result.status !== 200) {
+          const reason = String(result.body && result.body.error);
+          const t = now();
+          if (!(inputLogged.get(reason) > t - 10000)) {
+            inputLogged.set(reason, t);
+            log(`tela do celular: controle recusado (${reason})`);
+          }
+        }
         return send(res, result.status, result.body);
       }
       return send(res, 404, { error: 'nao-achado' });

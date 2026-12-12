@@ -325,22 +325,27 @@ function ConvertTo-UiWinKey($winKey) {
 }
 
 # ---------- Celular ----------
-# celular (pt) <-> phone (UI): { ligado, verTela, notchInteiro } <-> { enabled, screen, mirror }. Padrão: tudo desligado; valor que não é booleano = padrão; chave desconhecida é descartada
-# verTela = "Deixar o celular ver a tela do PC" (screen-share.ps1); notchInteiro = "Notch inteiro no celular" (phone-mirror.ps1)
+# celular (pt) <-> phone (UI): { ligado, verTela, notchInteiro, controlarTela } <-> { enabled, screen, mirror, control }. Padrão: tudo desligado; valor que não é booleano = padrão; chave desconhecida é descartada
+# verTela = "Deixar o celular ver a tela do PC"; controlarTela = "Deixar o celular controlar a tela" (mouse e teclado; só vale com verTela ligado) (screen-share.ps1); notchInteiro = "Notch inteiro no celular" (phone-mirror.ps1)
 function ConvertTo-PhoneSettings($raw) {
-    [ordered]@{ ligado = (ConvertTo-ExtraBool (Get-ExtraProp $raw 'ligado') $false); verTela = (ConvertTo-ExtraBool (Get-ExtraProp $raw 'verTela') $false); notchInteiro = (ConvertTo-ExtraBool (Get-ExtraProp $raw 'notchInteiro') $false) }
+    [ordered]@{
+        ligado        = (ConvertTo-ExtraBool (Get-ExtraProp $raw 'ligado') $false)
+        verTela       = (ConvertTo-ExtraBool (Get-ExtraProp $raw 'verTela') $false)
+        notchInteiro  = (ConvertTo-ExtraBool (Get-ExtraProp $raw 'notchInteiro') $false)
+        controlarTela = (ConvertTo-ExtraBool (Get-ExtraProp $raw 'controlarTela') $false)
+    }
 }
 
-# UI (en: { enabled, screen, mirror }) -> celular (pt) validado; recebe a mensagem inteira (campo phone)
+# UI (en: { enabled, screen, mirror, control }) -> celular (pt) validado; recebe a mensagem inteira (campo phone)
 function ConvertFrom-UiPhone($msg) {
     $phoneUi = Get-ExtraProp $msg 'phone'
-    ConvertTo-PhoneSettings @{ ligado = (Get-ExtraProp $phoneUi 'enabled'); verTela = (Get-ExtraProp $phoneUi 'screen'); notchInteiro = (Get-ExtraProp $phoneUi 'mirror') }
+    ConvertTo-PhoneSettings @{ ligado = (Get-ExtraProp $phoneUi 'enabled'); verTela = (Get-ExtraProp $phoneUi 'screen'); notchInteiro = (Get-ExtraProp $phoneUi 'mirror'); controlarTela = (Get-ExtraProp $phoneUi 'control') }
 }
 
 # celular (pt) -> UI (en)
 function ConvertTo-UiPhone($phone) {
     $clean = ConvertTo-PhoneSettings $phone
-    @{ enabled = [bool]$clean.ligado; screen = [bool]$clean.verTela; mirror = [bool]$clean.notchInteiro }
+    @{ enabled = [bool]$clean.ligado; screen = [bool]$clean.verTela; mirror = [bool]$clean.notchInteiro; control = [bool]$clean.controlarTela }
 }
 
 # ---------- API local ----------

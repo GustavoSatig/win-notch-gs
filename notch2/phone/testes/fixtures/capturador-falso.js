@@ -5,6 +5,11 @@
 //   parar = STOP e sai   erro = ERRO   mudo = não responde (a ponte tem que desistir)   cair = sai sem responder
 // FALSO_JPEG = caminho de um JPEG que vira o quadro (as cenas de preview usam o desenho tela-falsa.jpg); sem ele, o "JPEG" de mentira abaixo.
 // Grava <dados>\falso-pedidos.log com o que a ponte mandou (uma linha por pedido) e o pid, para os testes conferirem. Nunca grava imagem.
+// Controle (linhas m/c/w/t/k, como o tela.cs): responde OKAY com o tela.ativa válido e `controle: true`; sem isso, NEGA "controle". Cada linha de controle
+// entra em falso-pedidos.log como `controle <linha>` (os quadros continuam `pedido <linha>`). Modo do controle (arquivo <dados>\falso-controle.txt, lido a cada linha):
+//   ok (padrão)   nega-controle / nega-anticheat / nega-pedido / nega-falhou = NEGA com o motivo      pausado = PAUS 2400      limite = LIMI
+//   travado = TRAV      parar = STOP e sai      mudo = não responde      cair = sai sem responder
+// FALSO_ATRASO_MS = quanto o quadro demora a ser respondido (para provar que o quadro e o controle não se misturam).
 const fs = require('fs');
 const path = require('path');
 
@@ -17,6 +22,7 @@ const session = arg('-Sessao');
 const dataDir = arg('-Dados');
 const authFile = path.join(dataDir, 'celular', 'tela.ativa');
 const modeFile = path.join(dataDir, 'falso-modo.txt');
+const controlFile = path.join(dataDir, 'falso-controle.txt');
 const logFile = path.join(dataDir, 'falso-pedidos.log');
 
 const note = (line) => {
@@ -40,15 +46,49 @@ const mode = () => {
     return process.env.FALSO_MODO || 'jpeg';
   }
 };
-/** tela.ativa válido: existe, é desta sessão e não venceu */
-const authorized = () => {
+const controlMode = () => {
   try {
-    const a = JSON.parse(fs.readFileSync(authFile, 'utf8'));
-    return a && a.v === 1 && a.sessao === session && Date.parse(a.ate) > Date.now();
+    return fs.readFileSync(controlFile, 'utf8').trim() || 'ok';
   } catch {
-    return false;
+    return 'ok';
   }
 };
+/** tela.ativa válido: existe, é desta sessão e não venceu */
+const authFor = () => {
+  try {
+    const a = JSON.parse(fs.readFileSync(authFile, 'utf8'));
+    return a && a.v === 1 && a.sessao === session && Date.parse(a.ate) > Date.now() ? a : null;
+  } catch {
+    return null;
+  }
+};
+const authorized = () => Boolean(authFor());
+const DELAY = Number(process.env.FALSO_ATRASO_MS || 0);
+/** Linha de controle: responde como o tela.cs (a ponte já validou o formato; o capturador de verdade confere de novo) */
+function handleInput(line) {
+  note(`controle ${line}`);
+  const auth = authFor();
+  if (!auth) {
+    reply('STOP');
+    setTimeout(() => process.exit(0), 20);
+    return false;
+  }
+  const mode = controlMode();
+  if (mode === 'parar') {
+    reply('STOP');
+    setTimeout(() => process.exit(0), 20);
+    return false;
+  }
+  if (mode === 'cair') process.exit(3);
+  if (mode === 'mudo') return true;
+  if (auth.controle !== true) reply('NEGA', Buffer.from('controle'));
+  else if (mode.startsWith('nega-')) reply('NEGA', Buffer.from(mode.slice(5)));
+  else if (mode === 'pausado') reply('PAUS', Buffer.from('2400'));
+  else if (mode === 'limite') reply('LIMI');
+  else if (mode === 'travado') reply('TRAV');
+  else reply('OKAY');
+  return true;
+}
 
 note(`aberto sessao=${session} pid=${process.pid}`);
 let frame = 0;
@@ -60,6 +100,10 @@ process.stdin.on('data', (chunk) => {
     const line = buffer.slice(0, nl).trim();
     buffer = buffer.slice(nl + 1);
     if (line === 'q') process.exit(0);
+    if (/^[mcwtk]( |$)/.test(line)) {
+      if (!handleInput(line)) return;
+      continue;
+    }
     note(`pedido ${line}`);
     const m = /^f (\d+) (\d+) (\d+)$/.exec(line);
     if (!m) {
@@ -74,6 +118,11 @@ process.stdin.on('data', (chunk) => {
     const current = mode();
     if (current === 'cair') process.exit(3);
     if (current === 'mudo') continue;
+    if (DELAY > 0 && current !== 'erro') {
+      // quadro devagar: as linhas seguintes esperam (o capturador de verdade também é uma coisa só) e a resposta sai depois do atraso
+      const until = Date.now() + DELAY;
+      while (Date.now() < until) { /* espera ocupada curta: o teste quer a ordem das respostas */ }
+    }
     if (current === 'erro') reply('ERRO');
     else if (current === 'igual') reply('SAME');
     else if (current === 'bloqueado') reply('LOCK');

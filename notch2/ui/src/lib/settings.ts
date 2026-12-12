@@ -130,6 +130,8 @@ export interface PhoneSettings {
   screen: boolean
   /** "Notch inteiro no celular": o celular abre o notch do PC (espelho); leva prompts, resumos e diffs das sessões do Claude ao celular; desligado por padrão */
   mirror: boolean
+  /** deixa o celular controlar a tela vista (mouse e teclado); desligado por padrão e só vale com "ver a tela" ligado. O Esc e o mouse do PC cortam na hora */
+  control: boolean
 }
 
 /** API local: deixa outros programas (atalhos, KDE Connect, ponte do celular) pedirem ações ao notch por arquivo, sem porta de rede; desligada por padrão. Só existe com a capacidade api */
@@ -224,7 +226,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, openFirst: true, tray: false, trayMenu: true, edge: 'bottom' },
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true, printer: true },
-  phone: { enabled: false, screen: false, mirror: false },
+  phone: { enabled: false, screen: false, mirror: false, control: false },
   api: { enabled: false },
   style: DEFAULT_STYLE,
 }
@@ -339,7 +341,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     dock,
     winKey,
     modules,
-    phone: { enabled: raw.phone?.enabled === true, screen: raw.phone?.screen === true, mirror: raw.phone?.mirror === true },
+    phone: { enabled: raw.phone?.enabled === true, screen: raw.phone?.screen === true, mirror: raw.phone?.mirror === true, control: raw.phone?.control === true },
     api: { enabled: raw.api?.enabled === true },
     style: normalizeStyle(raw.style),
   }

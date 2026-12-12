@@ -1,4 +1,4 @@
-// Ver a tela do PC pelo celular (CONTRATOS §9, "Ver a tela do PC"). A ponte NÃO decide nada sozinha: quem autoriza é o host.
+// Ver e controlar a tela do PC pelo celular (CONTRATOS §9, "Ver a tela do PC" e "Controlar a tela do PC"). A ponte NÃO decide nada sozinha: quem autoriza é o host.
 // - POST /api/screen/start vira o pedido `screen.start` da API local; o host confere (ajuste ligado, Modo Jogo, tela cheia, anti-cheat, limite),
 //   grava <dados>\celular\tela.ativa e responde { sessao, ate, telas, tela }. Só então a ponte abre o capturador (tela.ps1).
 // - O capturador (processo à parte, PowerShell 5.1) confere o tela.ativa a cada quadro: apagado, vencido ou de outra sessão = ele para.
@@ -6,6 +6,11 @@
 //   Quadro nenhum vai para o disco nem fica na memória depois da resposta; o log nunca tem bytes de imagem.
 // - 15 s sem pedido de quadro, prazo vencido ou tela.ativa apagado = sessão encerrada (o host é avisado com `screen.stop` quando o motivo é daqui).
 // - Um aparelho por vez: a sessão fica presa ao deviceId de quem abriu (outro aparelho recebe `ocupada`).
+// - Controle: toda sessão começa só vendo. POST /api/screen/control { on } vira o pedido `screen.control` (o host confere o ajuste "Deixar o celular controlar a
+//   tela", Modo Jogo, tela cheia e anti-cheat e regrava o tela.ativa com controle: true). POST /api/screen/input { kind, ... } vira UMA linha para o capturador
+//   (m/c/w/t/k), que é quem injeta (SendInput) e quem recusa de novo (controle, anti-cheat, bloqueio, input local, 30 eventos/s). Aqui a ponte só valida o
+//   formato (lista fixa de teclas, coordenadas 0 a 1, texto até 500 caracteres sem caractere de controle) e limita a 30 eventos por segundo.
+//   O texto digitado NUNCA vai a log nem a disco (só passa pela memória, do corpo da chamada ao stdin do capturador).
 // Protocolo do capturador (stdin/stdout): ver o cabeçalho de tela.cs. Log (ponte.log): só "tela: aberta" e "tela: encerrada (motivo)".
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -23,11 +28,26 @@ const FRAME_TIMEOUT_MS = 10 * 1000;
 const FRAME_MAX = 8 * 1024 * 1024;
 const RESPAWN_MAX = 3;
 const SESSION_RE = /^[0-9a-f]{16}$/;
+/** Controle: no máximo 30 eventos por segundo (cada tecla repetida conta uma vez), texto de até 500 caracteres, lista fixa de teclas */
+const INPUT_RATE_MAX = 30;
+const INPUT_RATE_WINDOW_MS = 1000;
+const TEXT_MAX = 500;
+const WHEEL_MAX = 1200;
+const REPEAT_MAX = 30;
+const KEYS = ['enter', 'backspace', 'tab', 'esc', 'up', 'down', 'left', 'right', 'win'];
+const FRACTION = 10000;
+/** Quanto a ponte espera o capturador responder a uma linha de controle (digitar 500 caracteres leva uns 300 ms) */
+const INPUT_TIMEOUT_MS = 4000;
+// caractere de controle (C0, DEL e C1), separadores de linha/parágrafo e substituto sozinho (UTF-16 quebrado)
+const BAD_TEXT_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+/** Etiquetas de resposta do capturador a uma linha de controle (as de quadro são JPEG, SAME, LOCK e ERRO; STOP vale para as duas) */
+const INPUT_TAGS = new Set(['OKAY', 'NEGA', 'PAUS', 'LIMI', 'TRAV']);
 
 /** Erro da resposta do host -> status HTTP e erro da ponte */
 const HOST_ERRORS = {
   modulo: [409, 'tela-desligada'], // o ajuste "Deixar o celular ver a tela" está desligado
   jogo: [409, 'jogo'], // Modo Jogo, tela cheia ou anti-cheat
+  controle: [409, 'controle-desligado'], // o ajuste "Deixar o celular controlar a tela" está desligado
   falhou: [409, 'falhou'], // sem interface no notch ou tela que não existe
   desligada: [409, 'desligada'], // API local desligada em Ajustes › Sobre
   limite: [429, 'limite'], // 6 sessões em 10 min
@@ -52,19 +72,47 @@ function spawnPowerShell({ script, session, dataDir }) {
  */
 function createCapturer(child) {
   let buf = Buffer.alloc(0);
-  /** @type {{ tag: string, data: Buffer }[]} */
-  const queue = [];
-  /** @type {((m: { tag: string, data: Buffer } | null) => void) | null} */
-  let waiter = null;
   let alive = true;
   let broken = false;
-
+  // Duas filas de resposta, cada uma com no máximo um leitor: a dos quadros (JPEG, SAME, LOCK, ERRO) e a do controle (OKAY, NEGA, PAUS, LIMI, TRAV).
+  // O capturador responde uma linha de cada vez, na ordem; STOP (ele vai sair) vale para as duas.
+  const makeChannel = () => {
+    /** @type {{ tag: string, data: Buffer }[]} */
+    const queue = [];
+    /** @type {((m: { tag: string, data: Buffer } | null) => void) | null} */
+    let waiter = null;
+    return {
+      queue,
+      get waiter() {
+        return waiter;
+      },
+      set waiter(w) {
+        waiter = w;
+      },
+      wake(message) {
+        if (!waiter) return false;
+        const w = waiter;
+        waiter = null;
+        w(message);
+        return true;
+      },
+    };
+  };
+  const frames = makeChannel();
+  const inputs = makeChannel();
   const wake = (message) => {
-    if (!waiter) return false;
-    const w = waiter;
-    waiter = null;
-    w(message);
-    return true;
+    frames.wake(message);
+    inputs.wake(message);
+  };
+  const deliver = (message) => {
+    if (message.tag === 'STOP') {
+      // as duas filas veem o STOP (quem espera acorda; quem não espera o encontra ao ler)
+      if (!frames.wake(message)) frames.queue.push(message);
+      if (!inputs.wake(message)) inputs.queue.push(message);
+      return;
+    }
+    const channel = INPUT_TAGS.has(message.tag) ? inputs : frames;
+    if (!channel.wake(message)) channel.queue.push(message);
   };
   child.stdout?.on('data', (chunk) => {
     if (broken) return;
@@ -80,7 +128,7 @@ function createCapturer(child) {
       if (buf.length < 8 + len) break;
       const message = { tag: buf.toString('ascii', 0, 4), data: buf.subarray(8, 8 + len) };
       buf = buf.subarray(8 + len);
-      if (!wake(message)) queue.push(message);
+      deliver(message);
     }
   });
   child.stdout?.on('error', () => {});
@@ -93,6 +141,23 @@ function createCapturer(child) {
     alive = false;
     wake(null);
   });
+
+  function readFrom(channel, ms) {
+    const queued = channel.queue.shift();
+    if (queued) return Promise.resolve(queued);
+    if (!alive) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        if (channel.waiter === onMessage) channel.waiter = null;
+        resolve(null);
+      }, ms);
+      const onMessage = (message) => {
+        clearTimeout(timer);
+        resolve(message);
+      };
+      channel.waiter = onMessage;
+    });
+  }
 
   function kill() {
     alive = false;
@@ -121,34 +186,82 @@ function createCapturer(child) {
         // o 'exit' avisa
       }
     },
-    /** Próxima resposta; null = o capturador saiu ou não respondeu em `ms` */
+    /** Próxima resposta de quadro; null = o capturador saiu ou não respondeu em `ms` */
     read(ms) {
-      const queued = queue.shift();
-      if (queued) return Promise.resolve(queued);
-      if (!alive) return Promise.resolve(null);
-      return new Promise((resolve) => {
-        const timer = setTimeout(() => {
-          if (waiter === onMessage) waiter = null;
-          resolve(null);
-        }, ms);
-        const onMessage = (message) => {
-          clearTimeout(timer);
-          resolve(message);
-        };
-        waiter = onMessage;
-      });
+      return readFrom(frames, ms);
+    },
+    /** Próxima resposta de controle (OKAY, NEGA, PAUS, LIMI, TRAV ou STOP); null = o capturador saiu ou não respondeu em `ms` */
+    readInput(ms) {
+      return readFrom(inputs, ms);
     },
     kill,
   };
 }
 
+/** x ou y de 0 a 1 -> 0 a 10000 (inteiro); fora disso = null */
+const fraction = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1 ? Math.round(v * FRACTION) : null);
+
 /**
- * @param {{ paths: { dir: string, base: string }, ask: (action: string, value: number | null) => Promise<any>, now?: () => number, log?: (msg: string) => void, isAlive: () => boolean, isGameMode: () => boolean, spawnCapturer?: (opts: { script: string, session: string, dataDir: string }) => import('child_process').ChildProcess, script?: string, floorMs?: number, idleMs?: number, frameTimeoutMs?: number, sleep?: (ms: number) => Promise<void> }} opcoes
- * `spawnCapturer`, `script`, `floorMs`, `idleMs`, `frameTimeoutMs` e `sleep` só os testes trocam.
+ * Corpo de POST /api/screen/input -> { lines: linhas para o capturador (m/c/w/t/k), weight: quantos eventos conta } ou null (formato ruim).
+ * move { x, y } · click { x?, y?, button?: 'left'|'right' } · scroll { dy, x?, y? } · text { text } · key { key, repeat? }.
+ * x e y são fração do quadro (0 a 1) e vêm juntos ou nenhum; com eles o ponteiro vai antes (linha `m`). Campo a mais é ignorado e nunca repassado.
+ * @param {unknown} body
+ * @returns {{ lines: string[], weight: number } | null}
  */
-function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isGameMode, spawnCapturer = spawnPowerShell, script = path.join(__dirname, 'tela.ps1'), floorMs = FLOOR_MS, idleMs = IDLE_MS, frameTimeoutMs = FRAME_TIMEOUT_MS, sleep = sleepReal }) {
+function parseInput(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const b = /** @type {Record<string, unknown>} */ (body);
+  const hasX = b.x !== undefined;
+  const hasY = b.y !== undefined;
+  if (hasX !== hasY) return null;
+  let move = null;
+  if (hasX) {
+    const x = fraction(b.x);
+    const y = fraction(b.y);
+    if (x === null || y === null) return null;
+    move = `m ${x} ${y}`;
+  }
+  switch (b.kind) {
+    case 'move':
+      return move ? { lines: [move], weight: 1 } : null;
+    case 'click': {
+      if (b.button !== undefined && b.button !== 'left' && b.button !== 'right') return null;
+      const click = `c ${b.button === 'right' ? 'r' : 'l'}`;
+      return move ? { lines: [move, click], weight: 2 } : { lines: [click], weight: 1 };
+    }
+    case 'scroll': {
+      const dy = b.dy;
+      if (typeof dy !== 'number' || !Number.isInteger(dy) || dy === 0 || dy < -WHEEL_MAX || dy > WHEEL_MAX) return null;
+      return move ? { lines: [move, `w ${dy}`], weight: 2 } : { lines: [`w ${dy}`], weight: 1 };
+    }
+    case 'text': {
+      if (hasX) return null;
+      const text = b.text;
+      if (typeof text !== 'string' || text.length === 0 || text.length > TEXT_MAX * 2 || BAD_TEXT_RE.test(text)) return null;
+      if ([...text].length > TEXT_MAX) return null;
+      return { lines: [`t ${Buffer.from(text, 'utf8').toString('base64')}`], weight: 1 };
+    }
+    case 'key': {
+      if (hasX || typeof b.key !== 'string' || !KEYS.includes(b.key)) return null;
+      let repeat = 1;
+      if (b.repeat !== undefined) {
+        if (typeof b.repeat !== 'number' || !Number.isInteger(b.repeat) || b.repeat < 1 || b.repeat > REPEAT_MAX) return null;
+        repeat = b.repeat;
+      }
+      return { lines: [repeat > 1 ? `k ${b.key} ${repeat}` : `k ${b.key}`], weight: repeat };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * @param {{ paths: { dir: string, base: string }, ask: (action: string, value: number | null) => Promise<any>, now?: () => number, log?: (msg: string) => void, isAlive: () => boolean, isGameMode: () => boolean, spawnCapturer?: (opts: { script: string, session: string, dataDir: string }) => import('child_process').ChildProcess, script?: string, floorMs?: number, idleMs?: number, frameTimeoutMs?: number, inputTimeoutMs?: number, sleep?: (ms: number) => Promise<void> }} opcoes
+ * `spawnCapturer`, `script`, `floorMs`, `idleMs`, `frameTimeoutMs`, `inputTimeoutMs` e `sleep` só os testes trocam.
+ */
+function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isGameMode, spawnCapturer = spawnPowerShell, script = path.join(__dirname, 'tela.ps1'), floorMs = FLOOR_MS, idleMs = IDLE_MS, frameTimeoutMs = FRAME_TIMEOUT_MS, inputTimeoutMs = INPUT_TIMEOUT_MS, sleep = sleepReal }) {
   const authFile = path.join(paths.dir, 'tela.ativa');
-  /** @type {null | { deviceId: string, id: string, screen: number, screens: number, untilMs: number, cap: ReturnType<typeof createCapturer> | null, respawns: number, inFlight: boolean, lastReq: number, lastEnd: number }} */
+  /** @type {null | { deviceId: string, id: string, screen: number, screens: number, control: boolean, untilMs: number, cap: ReturnType<typeof createCapturer> | null, respawns: number, inFlight: boolean, lastReq: number, lastEnd: number, inputChain: Promise<unknown>, inputStamps: number[] }} */
   let session = null;
   // start, switch e stop um de cada vez (cada um espera o host)
   let control = Promise.resolve();
@@ -188,7 +301,7 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
     return { ok: false, ...(mapped ? refuse(mapped[0], mapped[1]) : refuse(502, 'host')) };
   }
 
-  /** O que o host respondeu (sessao, ate, telas, tela) conferido campo a campo; null = não bate */
+  /** O que o host respondeu (sessao, ate, telas, tela, controle) conferido campo a campo; null = não bate. Sem `controle` = só vendo */
   function parseGrant(result) {
     if (!result || typeof result !== 'object') return null;
     const id = typeof result.sessao === 'string' && SESSION_RE.test(result.sessao) ? result.sessao : null;
@@ -196,10 +309,57 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
     const screens = int(result.telas, 1, 4);
     const screen = int(result.tela, 0, 3);
     if (!id || !Number.isFinite(untilMs) || screens === null || screen === null || screen >= screens) return null;
-    return { id, untilMs, screens, screen };
+    return { id, untilMs, screens, screen, control: result.controle === true };
   }
 
-  const view = (s) => ({ until: s.untilMs, screens: s.screens, screen: s.screen });
+  /** Resposta do capturador a uma linha de controle (que não seja OKAY) -> resposta HTTP */
+  function translateInput(s, reply) {
+    switch (reply.tag) {
+      case 'NEGA': {
+        const reason = reply.data.toString('ascii');
+        if (reason === 'controle') {
+          s.control = false; // o tela.ativa diz que o controle acabou (ajuste desligado, Parar...): a ponte para de repassar
+          return refuse(409, 'controle-desligado');
+        }
+        if (reason === 'anticheat') return refuse(409, 'jogo');
+        if (reason === 'pedido') return refuse(400, 'valor');
+        return refuse(502, 'captura');
+      }
+      case 'PAUS': {
+        const ms = Number.parseInt(reply.data.toString('ascii'), 10);
+        return { status: 409, body: { error: 'pausado', ms: Number.isFinite(ms) ? Math.max(0, Math.min(3000, ms)) : 3000 } };
+      }
+      case 'LIMI':
+        return refuse(429, 'ritmo');
+      case 'TRAV':
+        return refuse(409, 'bloqueada');
+      case 'STOP':
+        // o capturador parou: com o tela.ativa ainda lá o host não cortou (ele que decidiu sair), então o host é avisado
+        endSession('capturador parou', fs.existsSync(authFile));
+        return refuse(409, 'parada');
+      default:
+        return refuse(502, 'captura');
+    }
+  }
+
+  /** Manda as linhas de controle ao capturador, uma de cada vez, e para na primeira resposta que não for OKAY */
+  async function sendInput(s, lines) {
+    const cap = s.cap;
+    if (session !== s || !cap || !cap.alive) return session !== s ? refuse(409, 'parada') : refuse(502, 'captura');
+    for (const line of lines) {
+      cap.send(line);
+      const reply = await cap.readInput(inputTimeoutMs);
+      if (session !== s) return refuse(409, 'parada');
+      if (!reply) {
+        cap.kill(); // não respondeu: a próxima consulta de quadro abre outro (até RESPAWN_MAX)
+        return refuse(502, 'captura');
+      }
+      if (reply.tag !== 'OKAY') return translateInput(s, reply);
+    }
+    return { status: 200, body: { ok: true } };
+  }
+
+  const view = (s) => ({ until: s.untilMs, screens: s.screens, screen: s.screen, control: s.control });
 
   /** @param {{ id: string }} device @param {unknown} body */
   function parseScreen(body) {
@@ -233,7 +393,7 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
           return refuse(502, 'captura');
         }
         const t = now();
-        session = { deviceId: device.id, id: grant.id, screen: grant.screen, screens: grant.screens, untilMs: grant.untilMs, cap, respawns: 0, inFlight: false, lastReq: t, lastEnd: 0 };
+        session = { deviceId: device.id, id: grant.id, screen: grant.screen, screens: grant.screens, control: false, untilMs: grant.untilMs, cap, respawns: 0, inFlight: false, lastReq: t, lastEnd: 0, inputChain: Promise.resolve(), inputStamps: [] };   // toda sessão começa só vendo
         log('tela: aberta');
         return { status: 200, body: view(session) };
       });
@@ -252,6 +412,26 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
         if (!session || !grant || grant.id !== session.id) return refuse(409, 'parada');
         session.screen = grant.screen;
         session.screens = grant.screens;
+        session.control = grant.control;
+        return { status: 200, body: view(session) };
+      });
+    },
+
+    /** POST /api/screen/control { on: boolean } -> 200 { until, screens, screen, control }: liga ou desliga o controle (o host decide e regrava o tela.ativa) */
+    control(device, body) {
+      return serial(async () => {
+        const on = body && typeof body === 'object' && !Array.isArray(body) ? /** @type {any} */ (body).on : undefined;
+        if (typeof on !== 'boolean') return refuse(400, 'valor');
+        if (!session) return refuse(409, 'parada');
+        if (session.deviceId !== device.id) return refuse(409, 'ocupada');
+        const asked = await askHost('screen.control', on ? 1 : 0);
+        if (!asked.ok) {
+          if (!on && session) session.control = false; // desligar nunca fica preso: o capturador só obedece ao que o tela.ativa diz
+          return { status: asked.status, body: asked.body };
+        }
+        const grant = parseGrant(asked.answer.resultado);
+        if (!session || !grant || grant.id !== session.id) return refuse(409, 'parada');
+        session.control = grant.control;
         return { status: 200, body: view(session) };
       });
     },
@@ -323,6 +503,38 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
       }
     },
 
+    /**
+     * POST /api/screen/input { kind: 'move'|'click'|'scroll'|'text'|'key', ... } -> 200 { ok: true }.
+     * 400 valor (formato) · 409 parada, ocupada, controle-desligado, jogo, bloqueada, pausado ({ ms }) · 429 ritmo · 502 captura.
+     * Nada do corpo vai ao log; o texto só passa pela memória até o stdin do capturador.
+     * @returns {Promise<{ status: number, body: object }>}
+     */
+    async input(device, body) {
+      const s = session;
+      const parsed = parseInput(body);
+      if (!parsed) return refuse(400, 'valor');
+      if (!s) return refuse(409, 'parada');
+      if (s.deviceId !== device.id) return refuse(409, 'ocupada');
+      if (now() >= s.untilMs) {
+        endSession('prazo', false);
+        return refuse(409, 'parada');
+      }
+      if (isGameMode() || !fs.existsSync(authFile)) {
+        endSession('cortada no PC', false);
+        return refuse(409, 'parada');
+      }
+      if (!s.control) return refuse(409, 'controle-desligado');
+      // 30 eventos por segundo (recusar não grava: a enxurrada não prolonga o bloqueio)
+      const t = now();
+      s.inputStamps = s.inputStamps.filter((stamp) => t - stamp < INPUT_RATE_WINDOW_MS);
+      if (s.inputStamps.length + parsed.weight > INPUT_RATE_MAX) return refuse(429, 'ritmo');
+      for (let i = 0; i < parsed.weight; i++) s.inputStamps.push(t);
+      // um de cada vez, na ordem em que chegaram (mover antes de clicar)
+      const run = s.inputChain.then(() => sendInput(s, parsed.lines));
+      s.inputChain = run.catch(() => {});
+      return run;
+    },
+
     /** Uma volta por segundo (a ponte chama no tick): ociosidade, prazo e tela.ativa apagado */
     tick() {
       const s = session;
@@ -344,4 +556,4 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
   };
 }
 
-module.exports = { createScreen, createCapturer, spawnPowerShell, SIDE, QUALITY, FLOOR_MS, IDLE_MS, FRAME_TIMEOUT_MS, HOST_ERRORS };
+module.exports = { createScreen, createCapturer, spawnPowerShell, parseInput, SIDE, QUALITY, FLOOR_MS, IDLE_MS, FRAME_TIMEOUT_MS, INPUT_TIMEOUT_MS, INPUT_RATE_MAX, KEYS, HOST_ERRORS };

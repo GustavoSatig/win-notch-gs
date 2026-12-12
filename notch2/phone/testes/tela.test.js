@@ -11,6 +11,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { boot, asOwner, bearer, pairDevice, call, fakeApiHost, sleep, cleanup } = require('./ajuda');
 const { normalizePcState } = require('../actions');
+const { parseInput, KEYS } = require('../screen');
 const { CSP_BASE } = require('../cors');
 
 const FAKE = path.join(__dirname, 'fixtures', 'capturador-falso.js');
@@ -18,6 +19,8 @@ const SERVER_TEXT = fs.readFileSync(path.join(__dirname, '..', 'screen.js'), 'ut
 
 /** Capturador falso no lugar do powershell.exe */
 const spawnFake = ({ session, dataDir }) => spawn(process.execPath, [FAKE, '-Sessao', session, '-Dados', dataDir], { stdio: ['pipe', 'pipe', 'ignore'] });
+/** Capturador falso com quadro devagar (FALSO_ATRASO_MS): o quadro e o controle não podem se misturar */
+const spawnSlowFake = ({ session, dataDir }) => spawn(process.execPath, [FAKE, '-Sessao', session, '-Dados', dataDir], { env: { ...process.env, FALSO_ATRASO_MS: '150' }, stdio: ['pipe', 'pipe', 'ignore'] });
 
 const isUp = (pid) => {
   try {
@@ -67,7 +70,7 @@ function screenHost(env, state = {}) {
   state.sessionMs = state.sessionMs ?? 300000;
   const write = (session, screen, until) => {
     fs.mkdirSync(env.paths.dir, { recursive: true });
-    fs.writeFileSync(file, JSON.stringify({ v: 1, sessao: session, tela: screen, inicio: new Date().toISOString(), ate: new Date(until).toISOString() }));
+    fs.writeFileSync(file, JSON.stringify({ v: 1, sessao: session, tela: screen, inicio: new Date().toISOString(), ate: new Date(until).toISOString(), controle: Boolean(state.control) }));
   };
   return async (req) => {
     state.log = state.log || [];
@@ -78,14 +81,22 @@ function screenHost(env, state = {}) {
       state.session = state.badSession ?? crypto.randomBytes(8).toString('hex');
       state.until = Date.now() + state.sessionMs;
       state.screen = req.valor;
+      state.control = false; // toda sessão começa só vendo
       write(state.session, req.valor, state.until);
-      return { ok: true, resultado: { sessao: state.session, ate: new Date(state.until).toISOString(), telas: state.screens, tela: req.valor } };
+      return { ok: true, resultado: { sessao: state.session, ate: new Date(state.until).toISOString(), telas: state.screens, tela: req.valor, controle: false } };
+    }
+    if (req.acao === 'screen.control') {
+      if (!state.session) return { ok: false, erro: 'falhou' };
+      if (req.valor === 1 && state.controlOff) return { ok: false, erro: 'controle' }; // o ajuste "controlar a tela" está desligado
+      state.control = req.valor === 1;
+      write(state.session, state.screen, state.until);
+      return { ok: true, resultado: { sessao: state.session, ate: new Date(state.until).toISOString(), telas: state.screens, tela: state.screen, controle: state.control } };
     }
     if (req.acao === 'screen.switch') {
       if (!state.session) return { ok: false, erro: 'falhou' };
       state.screen = req.valor;
       write(state.session, req.valor, state.until);
-      return { ok: true, resultado: { sessao: state.session, ate: new Date(state.until).toISOString(), telas: state.screens, tela: req.valor } };
+      return { ok: true, resultado: { sessao: state.session, ate: new Date(state.until).toISOString(), telas: state.screens, tela: req.valor, controle: Boolean(state.control) } };
     }
     if (req.acao === 'screen.stop') {
       state.session = null;
@@ -112,7 +123,18 @@ async function setup({ screenOptions = {}, host = {}, boots = {} } = {}) {
     sw: (body) => raw(env, dev.token, { method: 'POST', url: '/api/screen/switch', body }),
     stop: () => raw(env, dev.token, { method: 'POST', url: '/api/screen/stop', body: {} }),
     frame: () => raw(env, dev.token, { url: '/api/screen/frame' }),
+    control: (on) => raw(env, dev.token, { method: 'POST', url: '/api/screen/control', body: { on } }),
+    input: (body) => raw(env, dev.token, { method: 'POST', url: '/api/screen/input', body }),
     mode: (m) => fs.writeFileSync(path.join(env.base, 'falso-modo.txt'), m),
+    ctlMode: (m) => fs.writeFileSync(path.join(env.base, 'falso-controle.txt'), m),
+    /** o que o capturador recebeu como controle (uma linha por pedido) */
+    inputs: () => {
+      try {
+        return fs.readFileSync(path.join(env.base, 'falso-pedidos.log'), 'utf8').split('\n').filter((l) => l.startsWith('controle ')).map((l) => l.slice(9));
+      } catch {
+        return [];
+      }
+    },
     pids: () => {
       try {
         return [...fs.readFileSync(path.join(env.base, 'falso-pedidos.log'), 'utf8').matchAll(/aberto sessao=(\w+) pid=(\d+)/g)].map((m) => ({ session: m[1], pid: Number(m[2]) }));
@@ -149,7 +171,7 @@ const JPEG_OK = (buf) => buf.length > 4 && buf[0] === 0xff && buf[1] === 0xd8 &&
 test('sem Bearer = 401; sem dono = 403; método errado = 405; em todas as rotas da tela', async () => {
   const t = await setup();
   try {
-    for (const [method, url] of [['POST', '/api/screen/start'], ['POST', '/api/screen/switch'], ['POST', '/api/screen/stop'], ['GET', '/api/screen/frame']]) {
+    for (const [method, url] of [['POST', '/api/screen/start'], ['POST', '/api/screen/switch'], ['POST', '/api/screen/control'], ['POST', '/api/screen/input'], ['POST', '/api/screen/stop'], ['GET', '/api/screen/frame']]) {
       const noBearer = await raw(t.env, null, { method, url, body: method === 'POST' ? {} : undefined });
       assert.equal(noBearer.status, 401, `${method} ${url} sem Bearer`);
       const noOwner = await raw(t.env, null, { method, url, headers: { Authorization: `Bearer ${t.token}`, 'Tailscale-User-Login': 'outro@example.com' } });
@@ -157,6 +179,8 @@ test('sem Bearer = 401; sem dono = 403; método errado = 405; em todas as rotas 
     }
     assert.equal((await raw(t.env, t.token, { method: 'POST', url: '/api/screen/frame', body: {} })).status, 405);
     assert.equal((await raw(t.env, t.token, { method: 'GET', url: '/api/screen/start' })).status, 405);
+    assert.equal((await raw(t.env, t.token, { method: 'GET', url: '/api/screen/control' })).status, 405);
+    assert.equal((await raw(t.env, t.token, { method: 'GET', url: '/api/screen/input' })).status, 405);
     assert.equal((await raw(t.env, t.token, { method: 'GET', url: '/api/screen/outra' })).status, 404);
     assert.deepEqual(t.pids(), [], 'nada autorizado = nenhum capturador aberto');
     assert.deepEqual(t.hostCalls(), [], 'e nada foi pedido ao host');
@@ -170,7 +194,8 @@ test('start: pede screen.start ao host (valor 0 por padrão), abre o capturador 
   try {
     const r = await t.start();
     assert.equal(r.status, 200);
-    assert.deepEqual(Object.keys(r.json).sort(), ['screen', 'screens', 'until']);
+    assert.deepEqual(Object.keys(r.json).sort(), ['control', 'screen', 'screens', 'until']);
+    assert.equal(r.json.control, false, 'toda sessão começa só vendo');
     assert.equal(r.json.screen, 0);
     assert.equal(r.json.screens, 2);
     assert.ok(Math.abs(r.json.until - (Date.now() + 300000)) < 5000, 'prazo de 5 min vindo do host');
@@ -291,7 +316,7 @@ test('um aparelho por vez: outro recebe ocupada em start, switch, stop e frame; 
     const first = await t.start();
     assert.equal(first.status, 200);
     const firstSession = t.state.session;
-    for (const [method, url, body] of [['POST', '/api/screen/start', {}], ['POST', '/api/screen/switch', { screen: 1 }], ['POST', '/api/screen/stop', {}], ['GET', '/api/screen/frame']]) {
+    for (const [method, url, body] of [['POST', '/api/screen/start', {}], ['POST', '/api/screen/switch', { screen: 1 }], ['POST', '/api/screen/control', { on: true }], ['POST', '/api/screen/input', { kind: 'key', key: 'tab' }], ['POST', '/api/screen/stop', {}], ['GET', '/api/screen/frame']]) {
       const r = await asOther({ method, url, body });
       assert.equal(r.status, 409, `${method} ${url}`);
       assert.deepEqual(r.json, { error: 'ocupada' });
@@ -321,7 +346,7 @@ test('switch: pede screen.switch ao host, mantém o prazo, o capturador passa a 
     const first = await t.start();
     const r = await t.sw({ screen: 1 });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json, { until: first.json.until, screens: 2, screen: 1 });
+    assert.deepEqual(r.json, { until: first.json.until, screens: 2, screen: 1, control: false });
     assert.equal(t.api.requests[1].acao, 'screen.switch');
     await t.frame();
     assert.equal(t.requests().pop(), 'f 1 1280 55');
@@ -561,13 +586,17 @@ test('CSP libera blob: nas imagens (o quadro vira URL local na PWA) e continua s
   }
 });
 
-test('estado do PC ganha screen { enabled, count } (ajuste verTela e quantas telas), conferido campo a campo', () => {
+test('estado do PC ganha screen { enabled, count, control } (ajustes verTela e controlarTela e quantas telas), conferido campo a campo', () => {
   const base = { cpu: 1, ram: 2, volume: 3 };
-  assert.deepEqual(normalizePcState({ ...base, verTela: true, telas: 2 }).screen, { enabled: true, count: 2 });
-  assert.deepEqual(normalizePcState(base).screen, { enabled: false, count: 1 }, 'host antigo: desligado e 1 tela');
-  assert.deepEqual(normalizePcState({ ...base, verTela: 'sim', telas: 99 }).screen, { enabled: false, count: 1 });
-  assert.deepEqual(normalizePcState({ ...base, verTela: true, telas: 1.5 }).screen, { enabled: true, count: 1 });
-  assert.deepEqual(normalizePcState({ ...base, verTela: true, telas: 4 }).screen, { enabled: true, count: 4 });
+  assert.deepEqual(normalizePcState({ ...base, verTela: true, telas: 2 }).screen, { enabled: true, count: 2, control: false });
+  assert.deepEqual(normalizePcState(base).screen, { enabled: false, count: 1, control: false }, 'host antigo: desligado e 1 tela');
+  assert.deepEqual(normalizePcState({ ...base, verTela: 'sim', telas: 99 }).screen, { enabled: false, count: 1, control: false });
+  assert.deepEqual(normalizePcState({ ...base, verTela: true, telas: 1.5 }).screen, { enabled: true, count: 1, control: false });
+  assert.deepEqual(normalizePcState({ ...base, verTela: true, telas: 4 }).screen, { enabled: true, count: 4, control: false });
+  // controlar: só o booleano true e só com o "ver a tela" também ligado
+  assert.equal(normalizePcState({ ...base, verTela: true, controlarTela: true }).screen.control, true);
+  assert.equal(normalizePcState({ ...base, verTela: false, controlarTela: true }).screen.control, false, 'sem ver a tela não controla');
+  for (const bad of ['sim', 1, null, {}, []]) assert.equal(normalizePcState({ ...base, verTela: true, controlarTela: bad }).screen.control, false, JSON.stringify(bad));
 });
 
 test('a ponte abre o capturador de verdade como o plano manda (powershell 5.1, janela escondida, stderr descartado, pai = a ponte) e nada vai ao disco', () => {
@@ -577,4 +606,377 @@ test('a ponte abre o capturador de verdade como o plano manda (powershell 5.1, j
   assert.match(SERVER_TEXT, /stdio: \['pipe', 'pipe', 'ignore'\]/);
   assert.match(SERVER_TEXT, /'-Pai', String\(process\.pid\)/);
   assert.ok(!/writeFile|createWriteStream|appendFile|\.jpg|\.png|\.bmp/.test(SERVER_TEXT), 'screen.js não grava arquivo nem fala de imagem em disco');
+});
+
+// ---------- Controlar a tela do PC (mouse e teclado) ----------
+
+test('parseInput: formato de cada tipo, coordenadas 0 a 1 viram 0 a 10000, lista fixa de teclas, texto sem caractere de controle', () => {
+  assert.deepEqual(parseInput({ kind: 'move', x: 0.5, y: 0.25 }), { lines: ['m 5000 2500'], weight: 1 });
+  assert.deepEqual(parseInput({ kind: 'move', x: 0, y: 1 }), { lines: ['m 0 10000'], weight: 1 });
+  assert.deepEqual(parseInput({ kind: 'click' }), { lines: ['c l'], weight: 1 });
+  assert.deepEqual(parseInput({ kind: 'click', button: 'right' }), { lines: ['c r'], weight: 1 });
+  assert.deepEqual(parseInput({ kind: 'click', x: 0.1, y: 0.2 }), { lines: ['m 1000 2000', 'c l'], weight: 2 }, 'com ponto: move antes e conta 2 eventos');
+  assert.deepEqual(parseInput({ kind: 'click', x: 1, y: 1, button: 'right' }), { lines: ['m 10000 10000', 'c r'], weight: 2 });
+  assert.deepEqual(parseInput({ kind: 'scroll', dy: -240 }), { lines: ['w -240'], weight: 1 });
+  assert.deepEqual(parseInput({ kind: 'scroll', dy: 120, x: 0.5, y: 0.5 }), { lines: ['m 5000 5000', 'w 120'], weight: 2 });
+  assert.deepEqual(parseInput({ kind: 'text', text: 'olá' }), { lines: [`t ${Buffer.from('olá').toString('base64')}`], weight: 1 });
+  for (const key of KEYS) assert.deepEqual(parseInput({ kind: 'key', key }), { lines: [`k ${key}`], weight: 1 }, key);
+  assert.deepEqual(KEYS, ['enter', 'backspace', 'tab', 'esc', 'up', 'down', 'left', 'right', 'win']);
+  assert.deepEqual(parseInput({ kind: 'key', key: 'backspace', repeat: 7 }), { lines: ['k backspace 7'], weight: 7 });
+  // campo a mais é ignorado e nunca repassado
+  assert.deepEqual(parseInput({ kind: 'key', key: 'tab', extra: 'rm -rf', repeat: 1 }), { lines: ['k tab'], weight: 1 });
+
+  const bad = [
+    null, undefined, 'x', 7, [], {}, { kind: 'drag' }, { kind: 'MOVE', x: 0, y: 0 }, { kind: ['move'], x: 0, y: 0 },
+    // coordenadas
+    { kind: 'move' }, { kind: 'move', x: 0.5 }, { kind: 'move', y: 0.5 }, { kind: 'move', x: -0.01, y: 0 }, { kind: 'move', x: 0, y: 1.01 },
+    { kind: 'move', x: '0.5', y: 0.5 }, { kind: 'move', x: NaN, y: 0 }, { kind: 'move', x: Infinity, y: 0 }, { kind: 'move', x: null, y: 0 }, { kind: 'move', x: [0.5], y: 0.5 },
+    { kind: 'click', x: 0.5 }, { kind: 'click', x: 2, y: 0.5 }, { kind: 'click', button: 'middle' }, { kind: 'click', button: 'LEFT' }, { kind: 'click', button: 1 },
+    // rolar
+    { kind: 'scroll' }, { kind: 'scroll', dy: 0 }, { kind: 'scroll', dy: 1201 }, { kind: 'scroll', dy: -1201 }, { kind: 'scroll', dy: 1.5 }, { kind: 'scroll', dy: '10' }, { kind: 'scroll', dy: NaN },
+    // teclas: só a lista fixa
+    { kind: 'key' }, { kind: 'key', key: 'ctrl' }, { kind: 'key', key: 'Enter' }, { kind: 'key', key: 'delete' }, { kind: 'key', key: 'f4' }, { kind: 'key', key: ['tab'] }, { kind: 'key', key: 'tab', x: 0.5, y: 0.5 },
+    { kind: 'key', key: 'tab', repeat: 0 }, { kind: 'key', key: 'tab', repeat: 31 }, { kind: 'key', key: 'tab', repeat: 1.5 }, { kind: 'key', key: 'tab', repeat: '2' },
+    // texto
+    { kind: 'text' }, { kind: 'text', text: '' }, { kind: 'text', text: 5 }, { kind: 'text', text: 'a\nb' }, { kind: 'text', text: 'a\tb' }, { kind: 'text', text: 'a\r' }, { kind: 'text', text: '\u0000' },
+    { kind: 'text', text: 'a\u001bb' }, { kind: 'text', text: 'a\u007fb' }, { kind: 'text', text: 'a\u0085b' }, { kind: 'text', text: 'a\u009fb' }, { kind: 'text', text: 'a\u2028b' }, { kind: 'text', text: 'a\u2029b' },
+    { kind: 'text', text: 'a\ud800b' }, { kind: 'text', text: '\udc00' }, { kind: 'text', text: 'x'.repeat(501) }, { kind: 'text', text: '😀'.repeat(501) }, { kind: 'text', text: 'oi', x: 0.5, y: 0.5 },
+  ];
+  for (const b of bad) assert.equal(parseInput(b), null, JSON.stringify(b));
+  // limites que passam
+  assert.ok(parseInput({ kind: 'text', text: 'x'.repeat(500) }), '500 caracteres');
+  assert.ok(parseInput({ kind: 'text', text: '😀'.repeat(500) }), '500 emojis (1000 unidades UTF-16)');
+  assert.ok(parseInput({ kind: 'text', text: 'ação 日本語 😀 ünï ‍‍' }), 'acento, CJK, emoji e juntador de largura zero');
+  assert.ok(parseInput({ kind: 'scroll', dy: 1200 }) && parseInput({ kind: 'scroll', dy: -1200 }));
+  assert.ok(parseInput({ kind: 'key', key: 'tab', repeat: 30 }));
+});
+
+test('controle: começa desligado; control liga e desliga pelo host (screen.control 1 e 0); sem sessão = parada; valor ruim = 400', async () => {
+  const t = await setup({ screenOptions: { floorMs: 0 } });
+  try {
+    assert.deepEqual((await t.control(true)).json, { error: 'parada' }, 'sem sessão');
+    assert.deepEqual((await t.input({ kind: 'key', key: 'tab' })).json, { error: 'parada' }, 'input sem sessão');
+    const started = await t.start();
+    assert.equal(started.json.control, false);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(t.env.paths.dir, 'tela.ativa'), 'utf8')).controle, false);
+    for (const bad of [undefined, {}, { on: 1 }, { on: 'true' }, { on: null }, [], 'on']) {
+      const r = await raw(t.env, t.token, { method: 'POST', url: '/api/screen/control', body: bad });
+      assert.equal(r.status, 400, JSON.stringify(bad));
+      assert.ok(['valor', 'json'].includes(r.json.error), JSON.stringify(r.json)); // 'json' = corpo que nem é um objeto JSON
+    }
+    assert.deepEqual(t.hostCalls(), ['screen.start=0'], 'valor ruim nem chega ao host');
+    // ligar
+    const on = await t.control(true);
+    assert.equal(on.status, 200);
+    assert.deepEqual(on.json, { until: started.json.until, screens: 2, screen: 0, control: true });
+    assert.equal(t.api.requests.at(-1).acao, 'screen.control');
+    assert.equal(t.api.requests.at(-1).valor, 1);
+    assert.equal(t.api.requests.at(-1).origem, 'celular');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(t.env.paths.dir, 'tela.ativa'), 'utf8')).controle, true, 'o host regravou o tela.ativa');
+    // trocar de tela mantém o controle e o prazo
+    const sw = await t.sw({ screen: 1 });
+    assert.deepEqual(sw.json, { until: started.json.until, screens: 2, screen: 1, control: true });
+    // desligar
+    const off = await t.control(false);
+    assert.deepEqual(off.json, { until: started.json.until, screens: 2, screen: 1, control: false });
+    assert.equal(t.api.requests.at(-1).valor, 0);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(t.env.paths.dir, 'tela.ativa'), 'utf8')).controle, false);
+    // nova sessão ("Continuar vendo") volta só vendo, mesmo se a anterior controlava
+    await t.control(true);
+    const again = await t.start();
+    assert.equal(again.json.control, false);
+    assert.equal((await t.input({ kind: 'key', key: 'tab' })).status, 409);
+  } finally {
+    t.done();
+  }
+});
+
+test('controle: o host recusa (ajuste desligado, Modo Jogo, sem resposta) e a ponte traduz; desligar nunca fica preso', async () => {
+  const t = await setup({ screenOptions: { floorMs: 0 }, host: { controlOff: true } });
+  try {
+    await t.start();
+    const r = await t.control(true);
+    assert.equal(r.status, 409);
+    assert.deepEqual(r.json, { error: 'controle-desligado' });
+    assert.equal((await t.input({ kind: 'key', key: 'tab' })).status, 409, 'continua sem controle');
+    assert.deepEqual(t.inputs(), [], 'nada chegou ao capturador');
+    t.state.controlOff = false;
+    t.state.refuse = 'jogo';
+    assert.deepEqual((await t.control(true)).json, { error: 'jogo' });
+    t.state.refuse = 'inventado';
+    assert.equal((await t.control(true)).status, 502, 'erro que a ponte não conhece = 502 host');
+    t.state.refuse = null;
+    t.state.silent = true;
+    assert.equal((await t.control(true)).status, 504, 'host mudo');
+    t.state.silent = false;
+    assert.equal((await t.control(true)).status, 200);
+    // se o host recusar o "desligar" a ponte para de repassar do mesmo jeito
+    t.state.refuse = 'falhou';
+    assert.equal((await t.control(false)).status, 409);
+    t.state.refuse = null;
+    assert.deepEqual((await t.input({ kind: 'key', key: 'tab' })).json, { error: 'controle-desligado' });
+  } finally {
+    t.done();
+  }
+});
+
+test('input: cada tipo vira a linha certa no capturador (m, c, w, t, k), na ordem; só com o controle ligado', async () => {
+  const t = await setup({ screenOptions: { floorMs: 0 } });
+  try {
+    await t.start();
+    // desligado: nada vai ao capturador
+    for (const body of [{ kind: 'move', x: 0.5, y: 0.5 }, { kind: 'click' }, { kind: 'scroll', dy: 120 }, { kind: 'text', text: 'oi' }, { kind: 'key', key: 'enter' }]) {
+      const r = await t.input(body);
+      assert.equal(r.status, 409, JSON.stringify(body));
+      assert.deepEqual(r.json, { error: 'controle-desligado' });
+    }
+    assert.deepEqual(t.inputs(), []);
+    await t.control(true);
+    await t.frame(); // o capturador já está de pé
+    const sequence = [
+      [{ kind: 'move', x: 0.5, y: 0.25 }, 'm 5000 2500'],
+      [{ kind: 'click', x: 0.1, y: 0.9 }, ['m 1000 9000', 'c l']],
+      [{ kind: 'click', x: 0.2, y: 0.3, button: 'right' }, ['m 2000 3000', 'c r']],
+      [{ kind: 'click' }, 'c l'],
+      [{ kind: 'scroll', dy: -360 }, 'w -360'],
+      [{ kind: 'scroll', dy: 120, x: 0.5, y: 0.5 }, ['m 5000 5000', 'w 120']],
+      [{ kind: 'key', key: 'enter' }, 'k enter'],
+      [{ kind: 'key', key: 'win' }, 'k win'],
+      [{ kind: 'text', text: 'Olá, mundo! 😀' }, `t ${Buffer.from('Olá, mundo! 😀').toString('base64')}`],
+    ];
+    const expected = [];
+    for (const [body, lines] of sequence) {
+      const r = await t.input(body);
+      assert.equal(r.status, 200, JSON.stringify(body));
+      assert.deepEqual(r.json, { ok: true });
+      expected.push(...[].concat(lines));
+      await sleep(40); // fora do limite de 30 por segundo não importa: cabem todos (12 eventos)
+    }
+    assert.deepEqual(t.inputs(), expected);
+    // o texto chegou inteiro e em UTF-8
+    const typed = Buffer.from(t.inputs().at(-1).slice(2), 'base64').toString('utf8');
+    assert.equal(typed, 'Olá, mundo! 😀');
+  } finally {
+    t.done();
+  }
+});
+
+test('input: formato ruim = 400 valor sem chegar ao capturador; corpo grande = 413; texto de 500 caracteres passa', async () => {
+  const t = await setup({ screenOptions: { floorMs: 0 } });
+  try {
+    await t.start();
+    await t.control(true);
+    for (const bad of [{ kind: 'drag' }, { kind: 'key', key: 'ctrl' }, { kind: 'text', text: 'a\nb' }, { kind: 'text', text: 'x'.repeat(501) }, { kind: 'move', x: 2, y: 0 }, { kind: 'scroll', dy: 5000 }, [], 'tab']) {
+      const r = await t.input(bad);
+      assert.equal(r.status, 400, JSON.stringify(bad).slice(0, 60));
+      assert.deepEqual(r.json, { error: 'valor' });
+    }
+    assert.deepEqual(t.inputs(), []);
+    assert.equal((await t.input({ kind: 'text', text: 'é'.repeat(500) })).status, 200, '500 caracteres de 2 bytes');
+    assert.equal(t.inputs().length, 1);
+    const huge = await raw(t.env, t.token, { method: 'POST', url: '/api/screen/input', body: { kind: 'text', text: 'x'.repeat(6000) } });
+    assert.equal(huge.status, 413);
+  } finally {
+    t.done();
+  }
+});
+
+test('input: no máximo 30 eventos por segundo (tecla repetida conta uma vez cada); recusar não grava; passa de novo depois de 1 s', async () => {
+  const t = await setup({ screenOptions: { floorMs: 0 } });
+  try {
+    await t.start();
+    await t.control(true);
+    assert.equal((await t.input({ kind: 'key', key: 'backspace', repeat: 30 })).status, 200, '30 de uma vez cabem');
+    const over = await t.input({ kind: 'key', key: 'tab' });
+    assert.equal(over.status, 429);
+    assert.deepEqual(over.json, { error: 'ritmo' });
+    assert.equal((await t.input({ kind: 'click', x: 0.5, y: 0.5 })).status, 429, 'clique com ponto conta 2');
+    assert.equal(t.inputs().length, 1, 'o que passou do limite nem chegou ao capturador');
+    await sleep(1100);
+    assert.equal((await t.input({ kind: 'key', key: 'tab' })).status, 200);
+    assert.equal((await t.input({ kind: 'click', x: 0.5, y: 0.5 })).status, 200);
+    // 15 cliques com ponto (30 eventos) cabem; o 16º não
+    await sleep(1100);
+    for (let i = 0; i < 15; i++) assert.equal((await t.input({ kind: 'click', x: 0.5, y: 0.5 })).status, 200, `clique ${i + 1}`);
+    assert.equal((await t.input({ kind: 'click', x: 0.5, y: 0.5 })).status, 429);
+  } finally {
+    t.done();
+  }
+});
+
+test('input: o capturador recusa e a ponte traduz (controle, anti-cheat, pausa por input local, limite, tela segura, pedido)', async () => {
+  const t = await setup({ screenOptions: { floorMs: 0 } });
+  try {
+    await t.start();
+    await t.control(true);
+    await t.frame();
+    const key = { kind: 'key', key: 'tab' };
+    t.ctlMode('pausado');
+    const paused = await t.input(key);
+    assert.equal(paused.status, 409);
+    assert.deepEqual(paused.json, { error: 'pausado', ms: 2400 });
+    t.ctlMode('travado');
+    assert.deepEqual((await t.input(key)).json, { error: 'bloqueada' });
+    t.ctlMode('nega-anticheat');
+    assert.deepEqual((await t.input(key)).json, { error: 'jogo' });
+    t.ctlMode('limite');
+    assert.deepEqual((await t.input(key)).json, { error: 'ritmo' });
+    t.ctlMode('nega-pedido');
+    assert.deepEqual((await t.input(key)).json, { error: 'valor' });
+    t.ctlMode('nega-falhou');
+    assert.deepEqual((await t.input(key)).json, { error: 'captura' });
+    // o capturador diz que o controle acabou (tela.ativa sem controle): a ponte para de repassar
+    t.ctlMode('nega-controle');
+    assert.deepEqual((await t.input(key)).json, { error: 'controle-desligado' });
+    const before = t.inputs().length;
+    t.ctlMode('ok');
+    assert.deepEqual((await t.input(key)).json, { error: 'controle-desligado' });
+    assert.equal(t.inputs().length, before, 'depois do NEGA controle a ponte nem manda mais');
+    assert.equal((await t.control(true)).status, 200, 'ligar de novo pelo host volta a valer');
+    assert.equal((await t.input(key)).status, 200);
+    // não cortou a visão
+    assert.equal((await t.frame()).status, 200);
+  } finally {
+    t.done();
+  }
+});
+
+test('input: capturador que sai por conta própria (Esc no PC) encerra a sessão e avisa o host quando o tela.ativa ainda existe', async () => {
+  const t = await setup({ screenOptions: { floorMs: 0 } });
+  try {
+    await t.start();
+    await t.control(true);
+    await t.frame();
+    t.ctlMode('parar'); // o falso responde STOP e sai com o tela.ativa ainda lá (o host não cortou)
+    const r = await t.input({ kind: 'key', key: 'tab' });
+    assert.equal(r.status, 409);
+    assert.deepEqual(r.json, { error: 'parada' });
+    assert.ok(await waitFor(() => t.hostCalls().includes('screen.stop')), 'a ponte mandou o host parar também');
+    assert.equal((await t.frame()).json.error, 'parada');
+    assert.match(t.logText(), /tela: encerrada \(capturador parou\)/);
+  } finally {
+    t.done();
+  }
+});
+
+test('input: Esc físico apaga o tela.ativa antes do STOP — a ponte só encerra (o host já cortou), sem pedir de novo', async () => {
+  const t = await setup({ screenOptions: { floorMs: 0 } });
+  try {
+    await t.start();
+    await t.control(true);
+    await t.frame();
+    t.ctlMode('parar');
+    fs.rmSync(path.join(t.env.paths.dir, 'tela.ativa'), { force: true });
+    const calls = t.hostCalls().length;
+    const r = await t.input({ kind: 'key', key: 'tab' });
+    assert.equal(r.status, 409);
+    assert.deepEqual(r.json, { error: 'parada' });
+    await sleep(150);
+    assert.equal(t.hostCalls().length, calls, 'sem arquivo, o host já sabe: nada a pedir');
+  } finally {
+    t.done();
+  }
+});
+
+test('input: sessão cortada no PC (tela.ativa apagado), prazo vencido e Modo Jogo = parada; capturador mudo = 502 e é morto', async () => {
+  const t = await setup({ screenOptions: { floorMs: 0, inputTimeoutMs: 400 } });
+  try {
+    await t.start();
+    await t.control(true);
+    await t.frame();
+    // capturador mudo
+    t.ctlMode('mudo');
+    const [first] = t.pids();
+    const mute = await t.input({ kind: 'key', key: 'tab' });
+    assert.equal(mute.status, 502);
+    assert.deepEqual(mute.json, { error: 'captura' });
+    assert.ok(await waitFor(() => !isUp(first.pid)), 'o capturador mudo foi morto');
+    t.ctlMode('ok');
+    // tela.ativa apagado (Parar no notch, jogo, anti-cheat...)
+    fs.rmSync(path.join(t.env.paths.dir, 'tela.ativa'), { force: true });
+    assert.deepEqual((await t.input({ kind: 'key', key: 'tab' })).json, { error: 'parada' });
+    assert.deepEqual((await t.input({ kind: 'key', key: 'tab' })).json, { error: 'parada' }, 'e a sessão acabou');
+  } finally {
+    t.done();
+  }
+});
+
+test('input: Modo Jogo (modo-jogo.ativo) corta a sessão na próxima chamada, sem mandar nada ao capturador', async () => {
+  const t = await setup({ screenOptions: { floorMs: 0 } });
+  try {
+    await t.start();
+    await t.control(true);
+    await t.frame();
+    fs.writeFileSync(path.join(t.env.base, 'modo-jogo.ativo'), '');
+    const before = t.inputs().length;
+    const r = await t.input({ kind: 'key', key: 'tab' });
+    assert.equal(r.status, 409);
+    assert.deepEqual(r.json, { error: 'parada' });
+    assert.equal(t.inputs().length, before);
+  } finally {
+    t.done();
+  }
+});
+
+test('input: quadro e controle ao mesmo tempo não se misturam (respostas em filas separadas)', async () => {
+  const t = await setup({ screenOptions: { floorMs: 0, spawnCapturer: spawnSlowFake } });
+  try {
+    await t.start();
+    await t.control(true);
+    // o quadro leva 150 ms no capturador; o controle chega no meio e espera a vez dele
+    const frame = t.frame();
+    await sleep(30);
+    const key = t.input({ kind: 'key', key: 'tab' });
+    const click = t.input({ kind: 'click', x: 0.5, y: 0.5 });
+    const [f, k, c] = await Promise.all([frame, key, click]);
+    assert.equal(f.status, 200);
+    assert.ok(JPEG_OK(f.buf), 'o quadro é um JPEG inteiro, não uma resposta de controle');
+    assert.equal(k.status, 200);
+    assert.deepEqual(k.json, { ok: true });
+    assert.equal(c.status, 200);
+    assert.deepEqual(t.inputs(), ['k tab', 'm 5000 5000', 'c l']);
+  } finally {
+    t.done();
+  }
+});
+
+test('texto digitado nunca vai ao log da ponte nem ao disco; o log do controle só tem o motivo da recusa (uma vez a cada 10 s)', async () => {
+  const t = await setup({ screenOptions: { floorMs: 0 } });
+  try {
+    const secret = 'senha-super-secreta-ÇÃO-😀-4711';
+    await t.start();
+    await t.control(true);
+    await t.frame();
+    assert.equal((await t.input({ kind: 'text', text: secret })).status, 200);
+    assert.equal((await t.input({ kind: 'key', key: 'enter' })).status, 200);
+    // recusas em enxurrada: uma linha por motivo
+    t.ctlMode('pausado');
+    for (let i = 0; i < 5; i++) await t.input({ kind: 'key', key: 'tab' });
+    t.ctlMode('ok');
+    assert.equal((await t.input({ kind: 'text', text: 'a\nb' })).status, 400);
+    const log = t.logText();
+    assert.ok(!log.includes(secret), 'texto puro no log');
+    assert.ok(!log.includes(Buffer.from(secret).toString('base64')), 'texto em base64 no log');
+    assert.ok(!/senha-super|4711/.test(log), 'pedaço do texto no log');
+    assert.equal((log.match(/controle recusado \(pausado\)/g) || []).length, 1, 'uma linha só para a enxurrada de "pausado"');
+    assert.match(log, /controle recusado \(valor\)/);
+    assert.ok(!/tela do celular: input ok/.test(log), 'sucesso não entra no log (são até 30 por segundo)');
+    assert.ok(!log.includes(t.token), 'sem token');
+    // nem a ponte grava o texto em arquivo nenhum da pasta de dados (o capturador FALSO registra a linha, mas isso é do teste)
+    const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+    const holders = walk(t.env.base).filter((f) => !f.endsWith('falso-pedidos.log') && fs.readFileSync(f).toString('latin1').includes(Buffer.from(secret).toString('base64')));
+    assert.deepEqual(holders, [], 'nenhum arquivo da ponte tem o texto');
+  } finally {
+    t.done();
+  }
+});
+
+test('texto, teclas e coordenadas só passam pelo screen.js: sem gravar arquivo e sem console.log com o corpo', () => {
+  const body = SERVER_TEXT.slice(SERVER_TEXT.indexOf('function parseInput'));
+  assert.ok(!/console\.|writeFile|appendFile|createWriteStream/.test(body), 'screen.js não escreve em lugar nenhum');
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const from = server.indexOf("if (part === 'input')");
+  const route = server.slice(from, server.indexOf("return send(res, 404, { error: 'nao-achado' })", from));
+  assert.ok(route.includes('screen.input(device, parsed.data)'));
+  assert.ok(!/log\([^)]*parsed/.test(route) && !/log\([^)]*data/.test(route), 'a rota nunca põe o corpo no log');
 });

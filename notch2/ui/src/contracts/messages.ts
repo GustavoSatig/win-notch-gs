@@ -130,8 +130,8 @@ export type HostMessage =
   | { type: 'tailscale'; available: boolean; state: TailscaleLinkState; reason: TailscaleReason | null }
   /** Energia pedida pelo celular (suspender, reiniciar, desligar, sair): contagem de 15 s no host. `action` null = não há contagem (o cartão some); `until` = fim da contagem em ms desde 1970 (UTC). Mandada ao começar, ao cancelar, ao terminar e no ready */
   | { type: 'remotePower'; action: RemotePowerAction | null; until?: number; origin?: 'celular' }
-  /** O celular está vendo a tela do PC (on) ou parou. until = fim da sessão (ms desde 1970), screen = tela vista (0 = principal). Mandada no ready e a cada mudança (só se mudou); nunca leva imagem */
-  | { type: 'screenShare'; on: boolean; until?: number; screen?: number }
+  /** O celular está vendo a tela do PC (on) ou parou. until = fim da sessão (ms desde 1970), screen = tela vista (0 = principal), control = o celular também controla (mouse e teclado; ausente = só vendo). Mandada no ready e a cada mudança (só se mudou); nunca leva imagem */
+  | { type: 'screenShare'; on: boolean; until?: number; screen?: number; control?: boolean }
 
 export type UiMessage =
   | { type: 'ready' }
@@ -305,6 +305,6 @@ export type UiMessage =
   | { type: 'tailscaleSet'; on: boolean }
   /** Cancelar na contagem de energia do celular (o host cancela e manda remotePower com action null; sem contagem, não faz nada) */
   | { type: 'remotePowerCancel' }
-  /** [Parar] do aviso "Tela vista": encerra a sessão do celular na hora (o host apaga o tela.ativa e manda screenShare on:false) */
+  /** [Parar] do aviso "Tela vista" ou "Tela controlada": encerra a sessão do celular na hora (o host apaga o tela.ativa e manda screenShare on:false) */
   | { type: 'screenShareStop' }
   | { type: 'quit' }

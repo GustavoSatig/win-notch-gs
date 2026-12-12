@@ -100,6 +100,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'phone.devices': { page: 'phone', label: 'Aparelhos conectados', keywords: 'celular desconectar revogar token aparelho remover esquecer', caps: ['phone'], fallback: 'phone.enabled' },
   'phone.screen': { page: 'phone', label: 'Deixar o celular ver a tela', keywords: 'celular ver tela espelhar monitor remoto captura screenshare olho visualizar pc dados moveis', caps: ['phone'], fallback: 'phone.enabled' },
   'phone.mirror': { page: 'phone', label: 'Notch inteiro no celular', keywords: 'celular notch inteiro espelho espelhar claude sessoes pedidos permitir midia aba agora', caps: ['phone'], fallback: 'phone.enabled' },
+  'phone.control': { page: 'phone', label: 'Deixar o celular controlar a tela', keywords: 'celular controlar tela mouse teclado clicar digitar rolar remoto acesso remoto esc cortar anticheat', caps: ['phone'], fallback: 'phone.enabled' },
   'modules.claude': { page: 'modules', label: 'Módulo Claude', keywords: 'ligar desligar' },
   'modules.claudeDesktop': { page: 'modules', label: 'Módulo Claude Desktop', keywords: 'ligar desligar' },
   'modules.media': { page: 'modules', label: 'Módulo Mídia', keywords: 'musica ligar desligar' },

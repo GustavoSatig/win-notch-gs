@@ -15,3 +15,25 @@ body,
 body {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
+
+/* Marca de clique do visualizador da tela do PC: um anel que cresce e some */
+@keyframes tap-ripple {
+  from {
+    opacity: 0.9;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+.tap-ripple {
+  animation: tap-ripple 0.45s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tap-ripple {
+    animation-duration: 0.01s;
+  }
+}

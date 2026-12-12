@@ -2,8 +2,9 @@ import { useCallback, useSyncExternalStore } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
 import { NO_SCREEN_SHARE, parseScreenShare, SCREEN_CARD_MS, type ScreenShare } from '../lib/screen-share'
 
-// O celular está vendo a tela do PC? O host manda screenShare no ready e a cada mudança. Fica no módulo: o chip e o cartão leem o mesmo estado.
-// O cartão abre sozinho quando começa uma sessão (nova ou de "Continuar vendo") e fecha em SCREEN_CARD_MS; trocar de tela dentro da sessão não reabre
+// O celular está vendo (ou controlando) a tela do PC? O host manda screenShare no ready e a cada mudança. Fica no módulo: o chip e o cartão leem o mesmo estado.
+// O cartão abre sozinho quando começa uma sessão (nova ou de "Continuar vendo") e quando o controle liga, e fecha em SCREEN_CARD_MS; trocar de tela dentro
+// da sessão ou desligar o controle não reabre
 interface Snapshot {
   share: ScreenShare
   /** cartão "O celular está vendo a tela" aberto */
@@ -34,10 +35,11 @@ onHostMessage((message) => {
   if (message.type !== 'screenShare') return
   const share = parseScreenShare(message)
   const before = snapshot.share
-  if (before.on === share.on && before.until === share.until && before.screen === share.screen) return
+  if (before.on === share.on && before.until === share.until && before.screen === share.screen && before.control === share.control) return
   const newSession = share.on && (!before.on || before.until !== share.until)
+  const controlStarted = share.on && share.control && !before.control
   publish({ share, card: share.on ? snapshot.card : false })
-  if (newSession) openCard()
+  if (newSession || controlStarted) openCard()
   else if (!share.on) window.clearTimeout(cardTimer)
 })
 

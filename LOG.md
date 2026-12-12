@@ -394,3 +394,11 @@
 - Junção: conflito em `phone-app.tsx` com a #29 (Conexão com o aviso de remover entrou na aba Ajustes); cena `celular-controle`: o Bloquear agora está em outra aba e passar pelas abas pede a lista de apps antes.
 - Testes: interface 593, celular 114 (uma falha de tempo numa rodada, 3 repetições limpas), Linux 161, todos do host; previews `ajustes-celular-notch`, `celular-notch`, `celular-painel`, `celular-controle`, `celular-pedidos`, `celular-apps`, `celular-tela`, `notch-tela-vista` sem ERRADO. [S]: `tailscale serve` segurar o long-poll de 25 s; custo do espelho.
   → desfazer: `git revert` do commit, `npm run build` e reabrir o notch
+
+## 12/12/2026 — Celular › Controlar a tela do PC (mouse e teclado)
+- (`Hub - notch #31`) No visualizador: pinça de 1× a 4× em volta dos dedos, um dedo arrasta com zoom, dois toques alternam 1×/2,5×. Chave "Controlar" (nasce desligada): toque = clique, segurar 0,5 s = clique direito, dois dedos = rolar, teclado do celular (Unicode) + fileira Enter/Apagar/Tab/Esc/setas/Win.
+- Quem injeta é o capturador (`phone/tela.cs`: `SetCursorPos` + `SendInput`), só com `tela.ativa` válido e `controle: true`. Ajuste próprio desligado por padrão, "Deixar o celular controlar a tela" (`celular.controlarTela`), só vale com "ver a tela". Chip "Tela controlada" + cartão com [Parar]; Esc físico encerra; mouse/teclado do PC pausam 3 s; recusa com Modo Jogo, tela cheia, FACEIT/GCAC. Texto nunca vai a log. 30 eventos/s, texto ≤ 500.
+- Junção: conflitos com o espelho (#30) em `settings*.ts`, `settings-extra.ps1`, `server.js`, `CONTRATOS.md` e na cena `celular-tela` (mantidos os dois; o celular tem agora `enabled`, `screen`, `mirror` e `control`); dois testes que esperavam três chaves passaram a quatro.
+- Testes: interface 601, celular 129, Linux 161, todos do host; previews `notch-tela-vista`, `notch-tela-controlada`, `ajustes-celular-tela`, `celular-tela`, `celular-tela-controle`, `ajustes-celular-notch`, `celular-notch`, `celular-controle`, `celular-painel` sem ERRADO. Clique e digitação reais só no celular.
+- Ajuste "controlar a tela" ligado no ThinkPad (config.json, backup `config.json.bak-tela`).
+  → desfazer: `git revert` do commit, `npm run build` e reabrir o notch; ou só desligar o ajuste

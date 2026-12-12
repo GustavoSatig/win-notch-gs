@@ -1,23 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { screenFrame, screenStart, screenStop, screenSwitch } from './screen-api'
+import { flushSync } from 'react-dom'
+import { screenControl, screenFrame, screenStart, screenStop, screenSwitch } from './screen-api'
+import { ControlSwitch, KeyboardChip, ScreenKeyboard } from './screen-control'
 import {
-  clampPan,
+  clampView,
+  ENDING_ERRORS,
+  FIT,
   formatLeft,
+  formatZoom,
   frameStep,
+  pointToFrame,
   SCREEN_ERROR_TEXT,
   screenLabel,
   screenLeftSeconds,
-  ZOOMS,
+  type InputBody,
+  type Point,
   type ScreenError,
   type ScreenInfo,
   type ScreenSession,
-  type Zoom,
+  type View,
 } from './screen-logic'
+import { useScreenInput } from './use-screen-input'
+import { useViewGestures, viewGeometry } from './use-view-gestures'
 import type { NoteTarget } from './phone-api'
 
-// "Ver a tela do PC" no detalhe de um note: só aparece com o ajuste ligado no PC. Abre uma sessão de 5 min (o PC mostra "Tela vista" no notch) e pede um
-// quadro JPEG por vez, até 2 por segundo; em tela cheia, com zoom 1×/2×/3× e arrasto, chips de tela e [Parar]. Nada é gravado nem guardado: o quadro
-// vira uma URL local (blob:) que é solta no quadro seguinte. Com a aba escondida os pedidos param; recarregar a página nunca religa sozinho.
+// "Ver e controlar a tela do PC" no detalhe de um note: só aparece com o ajuste "ver a tela" ligado no PC. Abre uma sessão de 5 min (o PC mostra "Tela vista" no
+// notch) e pede um quadro JPEG por vez, até 2 por segundo; em tela cheia, com zoom de pinça (1× a 4×), arrasto, chips de tela e [Parar]. Com o ajuste "controlar a
+// tela" também ligado no PC, o visualizador ganha a chave "Controlar" (desligada ao abrir): toque = clique, segurar = botão direito, dois dedos juntos = rolagem,
+// botão Teclado e fileira de teclas. O PC mostra "Tela controlada" e o Esc dele ou o mouse dele cortam o controle na hora. Nada é gravado nem guardado: o quadro
+// vira uma URL local (blob:) que é solta no quadro seguinte e o texto digitado só passa pela fila de envio. Com a aba escondida os pedidos de quadro param;
+// recarregar a página nunca religa sozinho.
 
 const BTN = 'flex h-12 min-w-0 flex-1 items-center justify-center rounded-xl bg-white/10 px-2 text-sm font-semibold ring-1 ring-white/15 transition active:scale-[0.97] disabled:opacity-40'
 const CHIP = 'flex h-9 shrink-0 items-center rounded-full bg-white/10 px-3 text-xs font-semibold text-white/85 ring-1 ring-white/15 transition active:scale-95'
@@ -85,39 +97,99 @@ export function PcScreen({ note, info, gameMode, blocked, onRevoked }: { note: N
         </button>
       </div>
       <p className="text-xs text-white/45">Usa dados móveis: até uns 12 MB por minuto se a tela mexer muito (quadro igual não gasta). O PC avisa que a tela está sendo vista e nada é gravado.</p>
-      {gameMode && <p className="text-xs text-white/45">No Modo Jogo a tela não pode ser vista.</p>}
+      <p className="text-xs text-white/45">
+        {info.control
+          ? 'Dentro da tela, ligue "Controlar" para clicar, rolar e digitar no PC. O PC avisa "Tela controlada"; o Esc ou o mouse do PC cortam o controle na hora.'
+          : 'Para clicar e digitar no PC por aqui, ligue "Deixar o celular controlar a tela" em Ajustes › Celular, no PC.'}
+      </p>
+      {gameMode && <p className="text-xs text-white/45">No Modo Jogo a tela não pode ser vista nem controlada.</p>}
       {ended !== null && (
         <p role="status" className="text-sm text-amber-300">
           {ENDED_TEXT(ended)}
         </p>
       )}
-      {session && <Viewer key={session.until} note={note} initial={session} onEnd={finish} />}
+      {session && <Viewer key={session.until} note={note} initial={session} canControl={info.control} onEnd={finish} />}
     </div>
   )
 }
 
-/** Visualizador em tela cheia: pede os quadros e mostra o último; fecha por onEnd com o motivo */
-function Viewer({ note, initial, onEnd }: { note: NoteTarget; initial: ScreenSession; onEnd: (reason: Ended) => void }) {
+/** Posição e tamanho do visualizador quando o teclado do celular está aberto (o teclado cobre o fim da página: acompanha a área que sobra) */
+function useVisibleArea(active: boolean): { top: number; height: number } | null {
+  const [area, setArea] = useState<{ top: number; height: number } | null>(null)
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!active || !vv) return
+    const update = () => setArea({ top: vv.offsetTop, height: vv.height })
+    update()
+    vv.addEventListener('resize', update)
+    vv.addEventListener('scroll', update)
+    return () => {
+      vv.removeEventListener('resize', update)
+      vv.removeEventListener('scroll', update)
+      setArea(null)
+    }
+  }, [active])
+  return active ? area : null
+}
+
+/** Marca rápida no ponto que foi clicado (verde = esquerdo, vermelho = direito) */
+interface Ripple {
+  id: number
+  x: number
+  y: number
+  right: boolean
+}
+
+/** Visualizador em tela cheia: pede os quadros e mostra o último; fecha por onEnd com o motivo. Com "Controlar" ligado manda cliques, rolagem e teclas */
+function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initial: ScreenSession; canControl: boolean; onEnd: (reason: Ended) => void }) {
   const [session, setSession] = useState(initial)
   const [frameUrl, setFrameUrl] = useState<string | null>(null)
   const [locked, setLocked] = useState(false)
   const [lagging, setLagging] = useState(false)
   const [now, setNow] = useState(() => Date.now())
-  const [zoom, setZoom] = useState<Zoom>(1)
-  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [view, setView] = useState<View>(FIT)
   const [switching, setSwitching] = useState(false)
+  const [toggling, setToggling] = useState(false)
+  const [keyboard, setKeyboard] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [ripples, setRipples] = useState<Ripple[]>([])
   const sessionRef = useRef(session)
   const urlRef = useRef<string | null>(null)
   const boxRef = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null)
+  const imgRef = useRef<HTMLImageElement>(null)
+  const typeRef = useRef<HTMLInputElement>(null)
+  const viewRef = useRef<View>(FIT)
+  const noticeTimer = useRef<number | undefined>(undefined)
+  const rippleId = useRef(0)
   const onEndRef = useRef(onEnd)
   const { host, token } = note
+  const control = session.control
+  const area = useVisibleArea(keyboard)
 
   // As funções do pedido de quadros leem sempre a sessão e o onEnd de agora
   useEffect(() => {
     sessionRef.current = session
     onEndRef.current = onEnd
   })
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), [])
+
+  const flash = useCallback((text: string) => {
+    setNotice(text)
+    window.clearTimeout(noticeTimer.current)
+    noticeTimer.current = window.setTimeout(() => setNotice(null), 4000)
+  }, [])
+
+  const changeView = useCallback((next: View) => {
+    viewRef.current = next
+    setView(next)
+  }, [])
+
+  // O PC cortou o controle (ajuste desligado lá): a visão continua, sem o modo Controlar
+  const controlOff = useCallback(() => {
+    setSession((s) => ({ ...s, control: false }))
+    setKeyboard(false)
+  }, [])
+  const input = useScreenInput(note, { notice: flash, controlOff, end: (error) => onEndRef.current(error) })
 
   // Pede quadros enquanto a aba está visível: um depois do outro, nunca dois ao mesmo tempo
   useEffect(() => {
@@ -183,6 +255,22 @@ function Viewer({ note, initial, onEnd }: { note: NoteTarget; initial: ScreenSes
     return () => window.clearInterval(id)
   }, [])
 
+  // Caixa ou quadro mudaram de tamanho (teclado aberto, giro da tela, outra tela do PC): o enquadramento não pode deixar fundo à mostra
+  const refit = useCallback(() => {
+    const g = viewGeometry(boxRef.current, imgRef.current)
+    if (!g) return
+    const next = clampView(viewRef.current, g.box, g.shown)
+    const cur = viewRef.current
+    if (next.zoom !== cur.zoom || next.x !== cur.x || next.y !== cur.y) changeView(next)
+  }, [changeView])
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(refit)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [refit])
+
   const left = screenLeftSeconds(session.until, now)
 
   const choose = async (index: number) => {
@@ -193,35 +281,82 @@ function Viewer({ note, initial, onEnd }: { note: NoteTarget; initial: ScreenSes
     if (result.ok) {
       setSession(result.session)
       setLocked(false)
+      changeView(FIT)
     } else if (result.error !== 'network' && result.error !== 'timeout' && result.error !== 'capture') onEndRef.current(result.error)
   }
 
-  const setZoomTo = (z: Zoom) => {
-    setZoom(z)
-    const size = boxRef.current?.getBoundingClientRect()
-    setPan((p) => ({ x: clampPan(p.x, z, size?.width ?? 0), y: clampPan(p.y, z, size?.height ?? 0) }))
-  }
-  const onDown = (e: React.PointerEvent) => {
-    if (zoom === 1) return
-    drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }
-    e.currentTarget.setPointerCapture(e.pointerId)
-  }
-  const onMove = (e: React.PointerEvent) => {
-    const d = drag.current
-    if (!d) return
-    const size = boxRef.current?.getBoundingClientRect()
-    setPan({ x: clampPan(d.px + e.clientX - d.x, zoom, size?.width ?? 0), y: clampPan(d.py + e.clientY - d.y, zoom, size?.height ?? 0) })
-  }
-  const onUp = () => {
-    drag.current = null
+  const toggleControl = async () => {
+    if (toggling) return
+    setToggling(true)
+    const result = await screenControl(note, !control)
+    setToggling(false)
+    if (result.ok) {
+      setSession(result.session)
+      if (!result.session.control) {
+        input.reset()
+        setKeyboard(false)
+      }
+    } else if (ENDING_ERRORS.includes(result.error)) onEndRef.current(result.error)
+    else flash(SCREEN_ERROR_TEXT[result.error])
   }
 
+  const openKeyboard = () => {
+    if (keyboard) {
+      setKeyboard(false)
+      return
+    }
+    // O foco no mesmo toque é o que faz o celular abrir o teclado
+    flushSync(() => setKeyboard(true))
+    typeRef.current?.focus()
+  }
+
+  const frameAt = (at: Point): Point | null => {
+    const g = viewGeometry(boxRef.current, imgRef.current)
+    return g ? pointToFrame(at, viewRef.current, g.box, g.shown) : null
+  }
+  const ripple = (at: Point, right: boolean) => {
+    const id = (rippleId.current += 1)
+    setRipples((list) => [...list.slice(-3), { id, x: at.x, y: at.y, right }])
+    window.setTimeout(() => setRipples((list) => list.filter((r) => r.id !== id)), 500)
+  }
+
+  const gestures = useViewGestures({
+    boxRef,
+    imgRef,
+    view,
+    control,
+    onView: changeView,
+    onTap: (at, button) => {
+      if (!control || locked) return
+      const f = frameAt(at)
+      if (!f) return
+      ripple(at, button === 'right')
+      void input.send(button === 'right' ? { kind: 'click', x: f.x, y: f.y, button: 'right' } : { kind: 'click', x: f.x, y: f.y })
+    },
+    onScroll: (wheel, at, first) => {
+      if (!control || locked) return
+      const body: InputBody = { kind: 'scroll', dy: wheel }
+      const f = first ? frameAt(at) : null
+      void input.send(f ? { kind: 'scroll', dy: wheel, x: f.x, y: f.y } : body)
+    },
+  })
+
   return (
-    <div role="dialog" aria-modal="true" aria-label="Tela do PC" className="fixed inset-0 z-50 flex flex-col bg-black pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Tela do PC"
+      data-control={control ? 'on' : 'off'}
+      style={area ? { top: area.top, height: area.height, bottom: 'auto' } : undefined}
+      className={`fixed inset-0 z-50 flex flex-col bg-black pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ${control ? 'ring-4 ring-inset ring-red-500/80' : ''}`}
+    >
       <div className="flex items-center gap-2 px-3 py-2">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-white">{screenLabel(session.screen)}</p>
-          <p className="text-xs tabular-nums text-white/55">{left > 0 ? `Falta ${formatLeft(left)}` : 'Acabando…'}</p>
+          <p className="text-xs tabular-nums text-white/55">
+            {left > 0 ? `Falta ${formatLeft(left)}` : 'Acabando…'}
+            {control && <span className="font-semibold text-red-300"> · Controlando o PC</span>}
+          </p>
         </div>
         <button type="button" onClick={() => onEndRef.current('user')} className="flex h-10 shrink-0 items-center rounded-full bg-red-400/90 px-4 text-sm font-semibold text-black transition active:scale-95">
           Parar
@@ -230,19 +365,21 @@ function Viewer({ note, initial, onEnd }: { note: NoteTarget; initial: ScreenSes
 
       <div
         ref={boxRef}
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={onUp}
-        className="relative flex min-h-0 flex-1 touch-none items-center justify-center overflow-hidden"
+        data-screen-box=""
+        data-zoom={view.zoom.toFixed(2)}
+        {...gestures}
+        className="relative flex min-h-0 flex-1 touch-none items-center justify-center overflow-hidden select-none"
       >
         {frameUrl ? (
-          <div style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: 'center' }} className="flex h-full w-full items-center justify-center">
-            <img src={frameUrl} alt="Tela do PC" draggable={false} className={`max-h-full max-w-full select-none object-contain ${locked ? 'opacity-40' : ''}`} />
+          <div style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`, transformOrigin: 'center' }} className="flex h-full w-full items-center justify-center will-change-transform">
+            <img ref={imgRef} src={frameUrl} alt="Tela do PC" draggable={false} onLoad={refit} className={`max-h-full max-w-full select-none object-contain ${locked ? 'opacity-40' : ''}`} />
           </div>
         ) : (
           <p className="text-sm text-white/55">Abrindo a tela…</p>
         )}
+        {ripples.map((r) => (
+          <span key={r.id} aria-hidden="true" style={{ left: r.x, top: r.y }} className={`tap-ripple pointer-events-none absolute -ml-5 -mt-5 h-10 w-10 rounded-full border-2 ${r.right ? 'border-red-400' : 'border-emerald-300'}`} />
+        ))}
         {locked && (
           <p role="status" className="absolute rounded-full bg-black/70 px-4 py-2 text-sm font-semibold text-amber-300">
             PC bloqueado
@@ -253,14 +390,23 @@ function Viewer({ note, initial, onEnd }: { note: NoteTarget; initial: ScreenSes
             Sem sinal, tentando de novo…
           </p>
         )}
+        {notice && (
+          <p role="status" className="absolute bottom-2 mx-3 rounded-2xl bg-black/80 px-3 py-2 text-center text-xs font-semibold text-amber-300">
+            {notice}
+          </p>
+        )}
       </div>
 
+      {control && keyboard && <ScreenKeyboard inputRef={typeRef} onTyped={input.typed} onKey={input.key} />}
+
       <div className="flex items-center gap-2 overflow-x-auto px-3 py-2">
-        {ZOOMS.map((z) => (
-          <button key={z} type="button" aria-pressed={zoom === z} onClick={() => setZoomTo(z)} className={zoom === z ? CHIP_ON : CHIP}>
-            {z}×
+        <ControlSwitch on={control} available={canControl} busy={toggling} onToggle={() => void toggleControl()} />
+        {control && <KeyboardChip open={keyboard} onToggle={openKeyboard} />}
+        {view.zoom > 1.01 && (
+          <button type="button" aria-label={`Ajustar à tela (zoom ${formatZoom(view.zoom)})`} onClick={() => changeView(FIT)} className={CHIP}>
+            Ajustar · {formatZoom(view.zoom)}
           </button>
-        ))}
+        )}
         {session.screens > 1 && <span className="mx-1 h-5 w-px shrink-0 bg-white/20" role="presentation" />}
         {session.screens > 1 &&
           Array.from({ length: session.screens }, (_, i) => (
@@ -272,4 +418,3 @@ function Viewer({ note, initial, onEnd }: { note: NoteTarget; initial: ScreenSes
     </div>
   )
 }
-

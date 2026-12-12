@@ -5,9 +5,20 @@
 // não ter vencido. O capturador confere a cada quadro e a cada 300 ms; sem ele (ou com modo-jogo.ativo, pai morto, 10 min de vida)
 // responde STOP e sai.
 // stdin  (texto ASCII, uma linha por pedido):  f <tela> <lado maior> <qualidade JPEG>   |   q (sair)
+//   Controle (CONTRATOS §9, "Controlar a tela do PC"; só com "controle": true no tela.ativa, o ajuste do PC ligado e nada de jogo nem anti-cheat):
+//     m <x> <y>        move o ponteiro; x e y de 0 a 10000 = fração do quadro da tela autorizada (0 = canto, 10000 = último pixel)
+//     c l|r            clique esquerdo ou direito onde o ponteiro está          w <dy>  roda a roda (-1200 a 1200; 120 = um dente; negativo = para baixo)
+//     t <base64 utf8>  digita o texto como Unicode (KEYEVENTF_UNICODE; até 1000 unidades, sem caractere de controle)
+//     k <nome> [n]     tecla da lista fixa (enter backspace tab esc up down left right win), n vezes (1 a 30)
+//   Cada linha de controle tem UMA resposta de controle (etiquetas abaixo), na ordem em que chegaram.
 // stdout (cada resposta): etiqueta ASCII de 4 bytes + tamanho de 4 bytes (big-endian) + dados
 //   JPEG = quadro novo (dados = o JPEG)      SAME = igual ao anterior (sem dados)       LOCK = PC bloqueado (sem dados)
 //   STOP = autorização acabou, vou sair      ERRO = pedido ruim ou falha de captura
+//   resposta ao controle:  OKAY = feito      NEGA = recusado (dados = motivo ASCII: controle, anticheat, pedido, falhou)
+//   PAUS = você mexeu no mouse ou no teclado do PC: pausado por 3 s (dados = ms que faltam)      LIMI = mais de 30 eventos por segundo
+//   TRAV = PC bloqueado ou tela segura (UAC, Ctrl+Alt+Del): sem controle
+// Cortes só do controle: Esc no teclado físico (com o controle ligado) apaga o tela.ativa e encerra tudo (STOP); input local (mouse mexido ou tecla no PC)
+// pausa o controle por 3 s. Nada de gancho nem de injeção em processo: só SetCursorPos e SendInput, e o texto digitado nunca vai a log nem a disco.
 // Telas: índice 0 = a principal; as outras da esquerda para a direita (e de cima para baixo).
 // C# 5 (Add-Type do PowerShell 5.1): sem ?., $"" e out var.
 using System;
@@ -39,6 +50,11 @@ namespace Notch2.ScreenShare {
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szDevice;
         }
         delegate bool MonitorEnumProc(IntPtr monitor, IntPtr hdc, ref RECT rect, IntPtr data);
+        [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+        [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+        [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+        [StructLayout(LayoutKind.Explicit)] struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+        [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public INPUTUNION u; }
 
         [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
@@ -62,6 +78,12 @@ namespace Notch2.ScreenShare {
         [DllImport("gdi32.dll")] static extern bool SetBrushOrgEx(IntPtr dc, int x, int y, IntPtr old);
         [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
         [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr process, uint code);
+        [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, INPUT[] inputs, int size);
+        [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT point);
+        [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+        [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
+        [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint mapType);
         [DllImport("gdi32.dll")] static extern bool StretchBlt(IntPtr dst, int dx, int dy, int dw, int dh, IntPtr src, int sx, int sy, int sw, int sh, int rop);
 
         const int SRCCOPY = 0x00CC0020;
@@ -78,7 +100,24 @@ namespace Notch2.ScreenShare {
         const int WATCH_MS = 300;         // a cada quanto confere a autorização, mesmo sem pedido de quadro
         const int SAME_MAX = 20;          // depois de tantos "igual" seguidos manda um JPEG de qualquer jeito (a amostra pode não ver uma mudança pequena)
         const int SIDE_MIN = 320, SIDE_MAX = 3840, QUALITY_MIN = 20, QUALITY_MAX = 90;
-        const int LINE_MAX = 80;
+        const int LINE_MAX = 3200;        // o maior pedido é o texto: 500 caracteres em UTF-8 viram até 2668 em base64
+
+        // controle (mouse e teclado)
+        const int INPUT_MOUSE = 0, INPUT_KEYBOARD = 1;
+        const uint MOUSEEVENTF_LEFTDOWN = 0x0002, MOUSEEVENTF_LEFTUP = 0x0004, MOUSEEVENTF_RIGHTDOWN = 0x0008, MOUSEEVENTF_RIGHTUP = 0x0010, MOUSEEVENTF_WHEEL = 0x0800;
+        const uint KEYEVENTF_EXTENDEDKEY = 0x0001, KEYEVENTF_KEYUP = 0x0002, KEYEVENTF_UNICODE = 0x0004;
+        const int VK_ESCAPE = 0x1B;
+        const int RATE_MAX = 30;          // eventos por segundo (cada tecla repetida conta uma vez)
+        const int RATE_WINDOW_MS = 1000;
+        const int PAUSE_MS = 3000;        // input local (mouse ou teclado do PC) pausa o controle remoto por tanto tempo
+        const int GUARD_MS = 25;          // de quanto em quanto confere Esc e input local
+        const int POS_TOLERANCE = 2;      // pixels de diferença que ainda contam como "o ponteiro está onde eu deixei"
+        const int ANTI_TTL_MS = 500;      // vale a última conferência de anti-cheat (clique, texto e tecla sempre conferem de novo)
+        const int FRACTION_MAX = 10000;
+        const int WHEEL_MAX = 1200;
+        const int TEXT_UNITS_MAX = 1000;  // unidades UTF-16 (500 caracteres, mesmo com emoji)
+        const int TEXT_CHUNK = 40;        // eventos enviados por SendInput; entre um pedaço e outro confere Esc e input local
+        const int KEY_REPEAT_MAX = 30;
 
         static readonly object outLock = new object();
         static Stream stdout;
@@ -114,6 +153,9 @@ namespace Notch2.ScreenShare {
             Thread watch = new Thread(Watch);
             watch.IsBackground = true;
             watch.Start();
+            Thread guard = new Thread(Guard);
+            guard.IsBackground = true;
+            guard.Start();
 
             int errors = 0;
             while (true) {
@@ -121,6 +163,13 @@ namespace Notch2.ScreenShare {
                 if (line == null) return 0;                  // o pai fechou o stdin
                 line = line.Trim();
                 if (line == "q") return 0;
+                if (IsInputLine(line)) {
+                    byte[] reply;
+                    string tag = Input(line, out reply);
+                    if (tag == "STOP") { StopNow(); return 0; }
+                    if (!Send(tag, reply)) return 0;
+                    continue;
+                }
                 int screen, side, quality;
                 if (!ParseFrameRequest(line, out screen, out side, out quality)) { if (!Send("ERRO", null)) return 0; continue; }
                 string answer;
@@ -163,9 +212,18 @@ namespace Notch2.ScreenShare {
 
         // ---------- autorização ----------
 
-        /// <summary>null = pode capturar; senão o motivo de parar (só para depuração). `screen` = tela que o host autorizou.</summary>
-        static string Authorized(out int screen) {
+        /// <summary>null = pode capturar; senão o motivo de parar (só para depuração). `screen` = tela que o host autorizou; `control` = o host também autorizou mouse e teclado.</summary>
+        static string Authorized(out int screen, out bool control) {
             screen = 0;
+            control = false;
+            string why = AuthorizedFile(out screen, out control);
+            NoteControl(why == null && control);
+            return why;
+        }
+
+        static string AuthorizedFile(out int screen, out bool control) {
+            screen = 0;
+            control = false;
             if (life.Elapsed.TotalSeconds > LIFE_MAX_S) return "vida";
             if (parent != null) { try { if (parent.HasExited) return "pai"; } catch (Exception) { return "pai"; } }
             if (File.Exists(gameFlag)) return "jogo";
@@ -191,6 +249,8 @@ namespace Notch2.ScreenShare {
                 !DateTime.TryParse((string)until, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out end)) return "arquivo";
             if (DateTime.UtcNow >= end) return "vencida";
             screen = (int)t;
+            object c;
+            control = obj.TryGetValue("controle", out c) && c is bool && (bool)c;   // sem o campo (arquivo antigo) = só ver
             return null;
         }
 
@@ -198,7 +258,8 @@ namespace Notch2.ScreenShare {
             while (true) {
                 Thread.Sleep(WATCH_MS);
                 int screen;
-                if (Authorized(out screen) != null) { StopNow(); return; }
+                bool control;
+                if (Authorized(out screen, out control) != null) { StopNow(); return; }
             }
         }
 
@@ -226,6 +287,261 @@ namespace Notch2.ScreenShare {
                     return true;
                 } catch (Exception) { return false; }
             }
+        }
+
+        // ---------- controle (mouse e teclado) ----------
+
+        static readonly Stopwatch clock = Stopwatch.StartNew();
+        static readonly object inputLock = new object();          // injeção, conferência de input local e linha de base: um de cada vez
+        static volatile bool controlActive;                       // o tela.ativa pede controle (visto na última conferência)
+        static volatile bool cut;                                 // Esc físico: nada mais é injetado
+        static bool baselined;
+        static POINT expectedPos;                                 // onde o ponteiro deve estar (o que injetei por último)
+        static uint expectedInput;                                // o "último input do sistema" (GetLastInputInfo) logo depois da minha última injeção
+        static long pausedUntil;                                  // ms do relógio: até quando o input local pausa o controle
+        static long escGuardUntil;                                // ms do relógio: até quando o Esc é meu (Interlocked)
+        static readonly Queue<long> rate = new Queue<long>();     // instantes (ms) dos eventos da última janela
+        static long antiAt = -100000;
+        static bool antiOn;
+
+        /// <summary>Liga e desliga o vigia do controle conforme o que o tela.ativa diz</summary>
+        static void NoteControl(bool on) {
+            if (on == controlActive) return;
+            if (on) GetAsyncKeyState(VK_ESCAPE);                  // joga fora o "apertada desde a última consulta" de antes de o controle ligar
+            else lock (inputLock) { baselined = false; }
+            controlActive = on;
+        }
+
+        static bool IsInputLine(string line) {
+            if (line.Length == 0) return false;
+            char c = line[0];
+            return (c == 'm' || c == 'c' || c == 'w' || c == 't' || c == 'k') && (line.Length == 1 || line[1] == ' ');
+        }
+
+        /// <summary>Mouse ou teclado do PC mexeram desde a minha última injeção? Chamar com inputLock. Quem mexeu pausa o controle por PAUSE_MS</summary>
+        static bool CheckLocal() {
+            LASTINPUTINFO li = new LASTINPUTINFO();
+            li.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
+            POINT p;
+            if (!GetLastInputInfo(ref li) || !GetCursorPos(out p)) return false;
+            if (!baselined) { expectedInput = li.dwTime; expectedPos = p; baselined = true; return false; }
+            bool moved = Math.Abs(p.X - expectedPos.X) > POS_TOLERANCE || Math.Abs(p.Y - expectedPos.Y) > POS_TOLERANCE;
+            if (li.dwTime == expectedInput && !moved) return false;
+            pausedUntil = clock.ElapsedMilliseconds + PAUSE_MS;
+            expectedInput = li.dwTime;
+            expectedPos = p;
+            return true;
+        }
+
+        /// <summary>Depois de uma injeção: o input do sistema e o ponteiro de agora são "meus". Chamar com inputLock</summary>
+        static void Rebase() {
+            LASTINPUTINFO li = new LASTINPUTINFO();
+            li.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
+            POINT p;
+            if (GetLastInputInfo(ref li)) expectedInput = li.dwTime;
+            if (GetCursorPos(out p)) expectedPos = p;
+            baselined = true;
+        }
+
+        /// <summary>Vigia de 25 ms enquanto o controle está ligado: Esc no teclado físico corta tudo na hora; mouse ou teclado do PC pausam o controle</summary>
+        static void Guard() {
+            while (true) {
+                Thread.Sleep(GUARD_MS);
+                short esc = GetAsyncKeyState(VK_ESCAPE);          // sempre consulta (limpa o "apertada desde...")
+                if (!controlActive) continue;
+                if ((esc & 0x8001) != 0 && clock.ElapsedMilliseconds >= Interlocked.Read(ref escGuardUntil)) { CutEsc(); return; }
+                lock (inputLock) { CheckLocal(); }
+            }
+        }
+
+        /// <summary>Esc físico: apaga o tela.ativa (o host e a ponte veem o corte) e encerra o capturador</summary>
+        static void CutEsc() {
+            cut = true;
+            try { File.Delete(authFile); } catch (Exception) { }
+            StopNow();
+        }
+
+        /// <summary>FACEIT ou Gamers Club rodando? (nunca injeta com anti-cheat). `fresh` ignora a conferência dos últimos 500 ms</summary>
+        static bool AntiCheatRunning(bool fresh) {
+            // só para teste: com NOTCH_TELA_ANTICHEAT_FALSO=1 finge anti-cheat rodando (só pode fazer RECUSAR; nunca libera nada)
+            if (Environment.GetEnvironmentVariable("NOTCH_TELA_ANTICHEAT_FALSO") == "1") return true;
+            long now = clock.ElapsedMilliseconds;
+            if (!fresh && now - antiAt < ANTI_TTL_MS) return antiOn;
+            antiAt = now;
+            bool on = false;
+            Process[] all = null;
+            try { all = Process.GetProcesses(); } catch (Exception) { return antiOn; }
+            foreach (Process p in all) {
+                try {
+                    if (!on) {
+                        string name = p.ProcessName;
+                        if (name.StartsWith("faceit", StringComparison.OrdinalIgnoreCase) || name.StartsWith("gcac", StringComparison.OrdinalIgnoreCase)) on = true;
+                    }
+                } catch (Exception) { } finally { p.Dispose(); }
+            }
+            antiOn = on;
+            return on;
+        }
+
+        /// <summary>No máximo RATE_MAX eventos por segundo; `weight` = quantos eventos o pedido conta. Aceitar grava, recusar não grava</summary>
+        static bool RateOk(int weight) {
+            long now = clock.ElapsedMilliseconds;
+            while (rate.Count > 0 && now - rate.Peek() >= RATE_WINDOW_MS) rate.Dequeue();
+            if (rate.Count + weight > RATE_MAX) return false;
+            for (int i = 0; i < weight; i++) rate.Enqueue(now);
+            return true;
+        }
+
+        static string Deny(out byte[] data, string reason) { data = Encoding.ASCII.GetBytes(reason); return "NEGA"; }
+
+        /// <summary>Teclas aceitas (lista fixa): nome -> código virtual. As setas e a Win são teclas "estendidas"</summary>
+        static bool TryKey(string name, out ushort vk, out bool extended) {
+            vk = 0; extended = false;
+            switch (name) {
+                case "enter": vk = 0x0D; return true;
+                case "backspace": vk = 0x08; return true;
+                case "tab": vk = 0x09; return true;
+                case "esc": vk = 0x1B; return true;
+                case "left": vk = 0x25; extended = true; return true;
+                case "up": vk = 0x26; extended = true; return true;
+                case "right": vk = 0x27; extended = true; return true;
+                case "down": vk = 0x28; extended = true; return true;
+                case "win": vk = 0x5B; extended = true; return true;
+            }
+            return false;
+        }
+
+        static INPUT MouseEvent(uint flags, uint data) {
+            INPUT i = new INPUT();
+            i.type = INPUT_MOUSE;
+            i.u.mi.dwFlags = flags;
+            i.u.mi.mouseData = data;
+            return i;
+        }
+
+        static INPUT KeyEvent(ushort vk, ushort scan, uint flags) {
+            INPUT i = new INPUT();
+            i.type = INPUT_KEYBOARD;
+            i.u.ki.wVk = vk;
+            i.u.ki.wScan = scan;
+            i.u.ki.dwFlags = flags;
+            return i;
+        }
+
+        static bool Inject(INPUT[] events) {
+            return SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(INPUT))) == (uint)events.Length;
+        }
+
+        static bool ParseInt(string text, bool signed, out int value) {
+            return int.TryParse(text, signed ? NumberStyles.AllowLeadingSign : NumberStyles.None, CultureInfo.InvariantCulture, out value);
+        }
+
+        /// <summary>Texto -> eventos Unicode (uma tecla apertada e solta por unidade UTF-16). null = texto não aceito (grande, com caractere de controle ou UTF-8 ruim)</summary>
+        static string DecodeText(string base64) {
+            try {
+                byte[] raw = Convert.FromBase64String(base64);
+                if (raw.Length == 0 || raw.Length > TEXT_UNITS_MAX * 4) return null;
+                string text = new UTF8Encoding(false, true).GetString(raw);
+                if (text.Length == 0 || text.Length > TEXT_UNITS_MAX) return null;
+                foreach (char ch in text) { if (ch < 0x20 || (ch >= 0x7f && ch <= 0x9f)) return null; }
+                return text;
+            } catch (Exception) { return null; }
+        }
+
+        /// <summary>Uma linha de controle -> etiqueta de resposta (OKAY, NEGA, PAUS, LIMI, TRAV ou STOP) e dados. Só mexe no PC com tudo autorizado</summary>
+        static string Input(string line, out byte[] data) {
+            data = null;
+            int screen;
+            bool control;
+            if (Authorized(out screen, out control) != null) return "STOP";   // jogo, arquivo sumido, vencido, outra sessão...
+            if (!control || cut) return Deny(out data, "controle");
+            string[] p = line.Split(' ');
+            char cmd = p[0][0];
+            if (AntiCheatRunning(cmd != 'm' && cmd != 'w')) return Deny(out data, "anticheat");
+            if (IsLocked()) return "TRAV";
+
+            // confere o pedido inteiro antes de mexer em qualquer coisa
+            int x = 0, y = 0, dy = 0, count = 1;
+            ushort vk = 0;
+            bool extended = false, right = false;
+            string text = null;
+            switch (cmd) {
+                case 'm':
+                    if (p.Length != 3 || !ParseInt(p[1], false, out x) || !ParseInt(p[2], false, out y) || x > FRACTION_MAX || y > FRACTION_MAX) return Deny(out data, "pedido");
+                    break;
+                case 'c':
+                    if (p.Length != 2 || (p[1] != "l" && p[1] != "r")) return Deny(out data, "pedido");
+                    right = p[1] == "r";
+                    break;
+                case 'w':
+                    if (p.Length != 2 || !ParseInt(p[1], true, out dy) || dy == 0 || dy < -WHEEL_MAX || dy > WHEEL_MAX) return Deny(out data, "pedido");
+                    break;
+                case 't':
+                    if (p.Length != 2) return Deny(out data, "pedido");
+                    text = DecodeText(p[1]);
+                    if (text == null) return Deny(out data, "pedido");
+                    break;
+                case 'k':
+                    if (p.Length < 2 || p.Length > 3 || !TryKey(p[1], out vk, out extended)) return Deny(out data, "pedido");
+                    if (p.Length == 3 && (!ParseInt(p[2], false, out count) || count < 1 || count > KEY_REPEAT_MAX)) return Deny(out data, "pedido");
+                    break;
+            }
+
+            lock (inputLock) {
+                CheckLocal();                                      // quem mexeu no PC agora pausa já
+                long now = clock.ElapsedMilliseconds;
+                if (now < pausedUntil) { data = Encoding.ASCII.GetBytes((pausedUntil - now).ToString(CultureInfo.InvariantCulture)); return "PAUS"; }
+                if (!RateOk(cmd == 'k' ? count : 1)) return "LIMI";
+                switch (cmd) {
+                    case 'm': {
+                        List<Mon> mons = ListMonitors();
+                        if (screen >= mons.Count) return Deny(out data, "falhou");
+                        RECT r = mons[screen].R;
+                        int px = r.Left + (int)Math.Round(x / (double)FRACTION_MAX * (r.Right - r.Left - 1));
+                        int py = r.Top + (int)Math.Round(y / (double)FRACTION_MAX * (r.Bottom - r.Top - 1));
+                        if (!SetCursorPos(px, py)) return Deny(out data, "falhou");
+                        break;
+                    }
+                    case 'c':
+                        if (!Inject(new INPUT[] { MouseEvent(right ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_LEFTDOWN, 0) })) return Deny(out data, "falhou");
+                        Thread.Sleep(20);
+                        Inject(new INPUT[] { MouseEvent(right ? MOUSEEVENTF_RIGHTUP : MOUSEEVENTF_LEFTUP, 0) });
+                        break;
+                    case 'w':
+                        if (!Inject(new INPUT[] { MouseEvent(MOUSEEVENTF_WHEEL, unchecked((uint)dy)) })) return Deny(out data, "falhou");
+                        break;
+                    case 'k': {
+                        if (vk == VK_ESCAPE) Interlocked.Exchange(ref escGuardUntil, now + 250);   // este Esc é do celular, não corta
+                        ushort scan = (ushort)MapVirtualKey(vk, 0);
+                        uint ext = extended ? KEYEVENTF_EXTENDEDKEY : 0;
+                        for (int i = 0; i < count; i++) {
+                            if (!Inject(new INPUT[] { KeyEvent(vk, scan, ext), KeyEvent(vk, scan, ext | KEYEVENTF_KEYUP) })) return Deny(out data, "falhou");
+                        }
+                        break;
+                    }
+                }
+                Rebase();
+            }
+            if (cmd != 't') return "OKAY";
+
+            // texto: em pedaços, soltando o inputLock entre eles; Esc físico ou input local no meio do texto interrompe (o que já foi digitado fica)
+            int pos = 0;
+            while (pos < text.Length) {
+                int n = Math.Min(TEXT_CHUNK / 2, text.Length - pos);
+                INPUT[] events = new INPUT[n * 2];
+                for (int i = 0; i < n; i++) {
+                    events[i * 2] = KeyEvent(0, text[pos + i], KEYEVENTF_UNICODE);
+                    events[i * 2 + 1] = KeyEvent(0, text[pos + i], KEYEVENTF_UNICODE | KEYEVENTF_KEYUP);
+                }
+                lock (inputLock) {
+                    if (cut) return Deny(out data, "controle");
+                    if (pos > 0 && CheckLocal()) { data = Encoding.ASCII.GetBytes(PAUSE_MS.ToString(CultureInfo.InvariantCulture)); return "PAUS"; }
+                    if (!Inject(events)) return Deny(out data, "falhou");
+                    Rebase();
+                }
+                pos += n;
+            }
+            return "OKAY";
         }
 
         // ---------- captura ----------
@@ -319,7 +635,8 @@ namespace Notch2.ScreenShare {
         static string Frame(int screen, int side, int quality, out byte[] data) {
             data = null;
             int authScreen;
-            if (Authorized(out authScreen) != null) return "STOP";
+            bool authControl;
+            if (Authorized(out authScreen, out authControl) != null) return "STOP";
             if (screen != authScreen) return "ERRO";          // o host autorizou outra tela
             if (IsLocked()) return "LOCK";
             List<Mon> mons = ListMonitors();

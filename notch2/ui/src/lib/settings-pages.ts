@@ -121,6 +121,7 @@ export const SETTING_IDS = [
   'phone.tailscale',
   'phone.screen',
   'phone.mirror',
+  'phone.control',
   // Módulos
   'modules.claude',
   'modules.claudeDesktop',

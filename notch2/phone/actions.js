@@ -134,7 +134,7 @@ function normalizePcState(raw) {
     avell: av ? { mode: AVELL_MODES.includes(av.modo) ? av.modo : null, busy: av.ocupado === true } : null,
     gameBusy: r.jogoOcupado === true,
     pendingPower: normalizePendingPower(r.energiaPendente),
-    screen: { enabled: r.verTela === true, count: int(r.telas, 1, 4) ?? 1 }, // ver a tela do PC (screen.js): ajuste ligado e quantas telas
+    screen: { enabled: r.verTela === true, count: int(r.telas, 1, 4) ?? 1, control: r.verTela === true && r.controlarTela === true }, // ver e controlar a tela do PC (screen.js): ajustes ligados e quantas telas
   };
 }
 

@@ -152,6 +152,13 @@ Check 'config: verTela com lixo vira padrão' (ConvertTo-PhoneSettings @{ verTel
 Check 'config: verTela ligado, sem ligar o celular' @((ConvertTo-PhoneSettings @{ verTela = $true }).verTela, (ConvertTo-PhoneSettings @{ verTela = $true }).ligado) @($true, $false)
 Check 'config: UI -> pt (screen)' @((ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ enabled = $true; screen = $true } })).verTela, (ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ enabled = $true } })).verTela, (ConvertFrom-UiPhone ([pscustomobject]@{})).verTela) @($true, $false, $false)
 Check 'config: pt -> UI (screen)' @((ConvertTo-UiPhone @{ ligado = $true; verTela = $true }).screen, (ConvertTo-UiPhone @{ ligado = $true }).screen, (ConvertTo-UiPhone $null).screen) @($true, $false, $false)
+# controlar a tela (controlarTela <-> control): desligado por padrão, valor ruim vira padrão, não se mistura com os outros dois
+Check 'config: controlarTela desligado por padrão' @((ConvertTo-PhoneSettings $null).controlarTela, (ConvertTo-PhoneSettings @{ ligado = $true; verTela = $true }).controlarTela) @($false, $false)
+Check 'config: controlarTela com lixo vira padrão' @((ConvertTo-PhoneSettings @{ controlarTela = 'sim' }).controlarTela, (ConvertTo-PhoneSettings @{ controlarTela = 1 }).controlarTela, (ConvertTo-PhoneSettings @{ controlarTela = $null }).controlarTela) @($false, $false, $false)
+Check 'config: controlarTela ligado sem mexer nos outros' @((ConvertTo-PhoneSettings @{ controlarTela = $true }).controlarTela, (ConvertTo-PhoneSettings @{ controlarTela = $true }).verTela, (ConvertTo-PhoneSettings @{ controlarTela = $true }).ligado) @($true, $false, $false)
+Check 'config: UI -> pt (control)' @((ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ enabled = $true; screen = $true; control = $true } })).controlarTela, (ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ enabled = $true; screen = $true } })).controlarTela, (ConvertFrom-UiPhone ([pscustomobject]@{})).controlarTela) @($true, $false, $false)
+Check 'config: pt -> UI (control)' @((ConvertTo-UiPhone @{ ligado = $true; verTela = $true; controlarTela = $true }).control, (ConvertTo-UiPhone @{ ligado = $true }).control, (ConvertTo-UiPhone $null).control) @($true, $false, $false)
+Check 'config: ida e volta mantém os quatro' ((ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ enabled = $true; screen = $true; mirror = $true; control = $true } })).Values -join ',') 'True,True,True,True'
 
 Stop-Phone
 Remove-Item $DATA -Recurse -Force -ErrorAction SilentlyContinue

@@ -6,7 +6,7 @@ import type { SettingsPageProps } from './settings-parts'
 // controlar só vale com ver ligado. O que o celular vê (ou controla), e por quanto tempo, aparece no notch (chip vermelho "Tela vista" / "Tela controlada") e
 // pode ser cortado pelo [Parar] de lá, desligando o ajuste, apertando Esc ou mexendo no mouse do PC. Um não zera o outro: cada botão grava o objeto inteiro
 const ROW =
-  'flex h-8 w-full items-center justify-between gap-2 rounded-full bg-white/[0.06] px-3.5 text-[12px] font-semibold text-white/85 transition enabled:hover:bg-white/[0.12] enabled:active:scale-[0.98] disabled:opacity-40'
+  'flex min-h-8 w-full shrink-0 items-center justify-between gap-2 rounded-full bg-white/[0.06] px-3.5 py-1 text-[12px] font-semibold leading-tight text-white/85 transition enabled:hover:bg-white/[0.12] enabled:active:scale-[0.98] disabled:opacity-40'
 
 export function SettingsPhoneScreen({ settings, onChange }: SettingsPageProps) {
   const on = settings.phone.screen
@@ -24,7 +24,7 @@ export function SettingsPhoneScreen({ settings, onChange }: SettingsPageProps) {
         className={ROW}
       >
         <span className="flex items-center gap-1.5">
-          <Eye size={13} className={on && bridge ? 'text-rose-300' : 'text-white/50'} />
+          <Eye size={13} className={`shrink-0 ${on && bridge ? 'text-rose-300' : 'text-white/50'}`} />
           Deixar o celular ver a tela
         </span>
         <Switch on={on} />
@@ -44,7 +44,7 @@ export function SettingsPhoneScreen({ settings, onChange }: SettingsPageProps) {
         className={ROW}
       >
         <span className="flex items-center gap-1.5">
-          <MousePointer2 size={13} className={control && on && bridge ? 'text-rose-300' : 'text-white/50'} />
+          <MousePointer2 size={13} className={`shrink-0 ${control && on && bridge ? 'text-rose-300' : 'text-white/50'}`} />
           Deixar o celular controlar a tela
         </span>
         <Switch on={control} />

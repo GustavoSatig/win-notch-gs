@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, Network, Smartphone, Unplug } from 'lucide-react'
 import { Switch } from './option-row'
 import { PhoneQr } from './phone-qr'
@@ -20,15 +20,22 @@ export function SettingsPhone({ settings, onChange }: SettingsPageProps) {
   const { info, startPair, cancelPair, forget } = usePhone()
   const [now, setNow] = useState(() => Date.now())
   const [copied, setCopied] = useState(false)
+  const pairRef = useRef<HTMLDivElement>(null)
   const status = phoneStatusText(info, enabled)
   const state = info.state
   const pairing = state?.pairing ?? null
   const left = pairing ? pairingSecondsLeft(pairing.expiresAt, now) : 0
   const ready = enabled && canPair(info)
+  const pairingOn = pairing !== null
   const needServe = enabled && !!state && state.tailscale === 'ok' && state.serve === 'missing'
   const noTailscale = enabled && !!state && state.tailscale === 'missing'
   const canPhone = useCan('phone') // sem node ou sem a interface do celular, sobra só a chave do Tailscale
   const canTailscale = useCan('tailscale')
+
+  // o QR nasce no fim da coluna, que rola: traz ele (e o [Cancelar]) para a vista assim que o pareamento começa
+  useEffect(() => {
+    if (pairingOn && ready) pairRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [pairingOn, ready])
 
   useEffect(() => {
     if (!pairing) return
@@ -56,8 +63,8 @@ export function SettingsPhone({ settings, onChange }: SettingsPageProps) {
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[1fr_1.1fr] gap-3">
-      <section className="card flex min-h-0 min-w-0 flex-col justify-between gap-2 py-2.5">
-        <div className="flex flex-col gap-2 px-1.5">
+      <section className="card notch-scroll flex min-h-0 min-w-0 flex-col justify-between gap-2 overflow-y-auto py-2.5">
+        <div className="flex shrink-0 flex-col gap-2 px-1.5">
           <div className="flex items-center gap-2">
             <span className={`grid size-[26px] shrink-0 place-items-center rounded-full ${enabled && status.tone === 'ok' ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/[0.07] text-white/60'}`}>
               <Smartphone size={15} />
@@ -87,7 +94,7 @@ export function SettingsPhone({ settings, onChange }: SettingsPageProps) {
           <SettingsPhoneMirror settings={settings} onChange={onChange} viewers={state?.mirrorViewers ?? 0} />
         </div>
 
-        <div data-setting="phone.pair" className="flex flex-col gap-1.5 px-1.5">
+        <div ref={pairRef} data-setting="phone.pair" className="flex shrink-0 scroll-mb-4 flex-col gap-1.5 px-1.5">
           {pairing && ready ? (
             <div className="flex items-center gap-2.5">
               <PhoneQr text={pairing.url} size={112} />

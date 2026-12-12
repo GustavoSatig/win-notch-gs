@@ -16,7 +16,7 @@ export function SettingsPhoneMirror({ settings, onChange, viewers }: SettingsPag
         disabled={!bridge}
         data-setting="phone.mirror"
         onClick={() => onChange({ ...settings, phone: { ...settings.phone, mirror: !on } })}
-        className="flex h-8 w-full items-center justify-between gap-2 rounded-full bg-white/[0.06] px-3.5 text-[12px] font-semibold text-white/85 transition enabled:hover:bg-white/[0.12] enabled:active:scale-[0.98] disabled:opacity-40"
+        className="flex min-h-8 w-full shrink-0 items-center justify-between gap-2 rounded-full bg-white/[0.06] px-3.5 py-1 leading-tight text-[12px] font-semibold text-white/85 transition enabled:hover:bg-white/[0.12] enabled:active:scale-[0.98] disabled:opacity-40"
       >
         <span className="flex items-center gap-1.5">
           <MonitorSmartphone size={13} className={on && bridge ? 'text-sky-300' : 'text-white/50'} />

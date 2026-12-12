@@ -441,3 +441,8 @@
 ## 12/12/2026 — Celular › Touchpad e teclado: testes reais do injetor
 - Rodados com o app do FACEIT fechado (o `faceit.exe` do app já basta para o injetor e o host recusarem, porque o nome começa em `faceit`): `phone/testes/entrada-real.test.ps1` (39 ok) e `phone/testes/capturador-real.test.ps1` (99 ok) passaram. Eles falhavam antes só por causa do FACEIT aberto, não por regressão da junção. Só o `m` mexe o ponteiro (devolvido ao fim); clique, roda, texto e tecla ficam só nas recusas.
   → desfazer: só anotação; nada a desfazer. Para rodar de novo: fechar o app do FACEIT, não encostar no mouse nem no teclado por uns 30 s
+
+## 12/12/2026 — Ajustes › Celular: layout corrigido (interruptores espremidos)
+- Com o interruptor do touchpad, a coluna esquerda de Ajustes › Celular passou da altura do painel e os botões eram espremidos uns sobre os outros; os rótulos longos transbordavam do botão. A coluna agora rola (`overflow-y-auto`, blocos com `shrink-0`), os botões crescem com o texto (`min-h-8`, `py-1`) nas quatro opções (ver a tela, controlar a tela, touchpad e notch inteiro) e, ao tocar em "Conectar celular", a coluna rola sozinha até o QR e o [Cancelar] (`scrollIntoView`, `scroll-mb-4`).
+- Testes: interface 668, lint e as cenas `ajustes-celular*` sem ERRADO (a cena do [Cancelar] acusou o QR fora da vista antes de o scroll automático entrar). Visto no notch real depois de reabrir.
+  → desfazer: `git revert` do commit, `npm run build` e reabrir o notch

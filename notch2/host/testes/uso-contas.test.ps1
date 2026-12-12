@@ -31,6 +31,7 @@ $script:usageDesktopErr = $null; $script:usageDesktopLogged = 0; $script:usageCa
 $script:lastJson = $null
 $script:core = New-Object PSObject
 Add-Member -InputObject $script:core -MemberType ScriptMethod -Name PostWebMessageAsJson -Value { param($json) $script:lastJson = $json }
+function Send-ToUiJson([string]$json, [string]$type, [string]$key = '') { $script:core.PostWebMessageAsJson($json) }   # o window.ps1 de verdade também alimenta o espelho do celular
 
 # UUIDs falsos e as chaves que o Node (statusline.js) calcula para eles
 $ORG_A = '00000000-0000-4000-8000-000000000001'; $KEY_A = '11e594f48195'

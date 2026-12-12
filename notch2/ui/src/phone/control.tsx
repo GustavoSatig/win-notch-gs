@@ -5,30 +5,18 @@ import { BTN, BTN_ON, Section } from './control-parts'
 import { PcApps } from './apps'
 import { PcPower } from './power'
 import { PcScreen } from './screen'
+import type { NoteTab } from './phone-logic'
 
-// "Controlar o PC" no detalhe de um note: estado (CPU, RAM, bateria), cota do Claude, mídia, volume e mudo, Modo Jogo (com confirmação),
-// energia ou perfil da Avell, apps (abrir, fechar, forçar) e energia do PC (bloquear, suspender, reiniciar, desligar, sair). O celular só escolhe um comando
-// da lista da ponte; quem faz é o notch do PC (API local).
+// "Controlar o PC" no detalhe de um note, dividido em abas: linha compacta no topo (CPU · RAM · bateria) e, por aba,
+//   Agora: mídia e cota do Claude · Controle: som, Modo Jogo, energia ou perfil da Avell, Tailscale · Apps · Tela · Energia (bloquear, suspender, reiniciar, desligar, sair).
+// A aba Ajustes é do NoteDetail. O celular só escolhe um comando da lista da ponte; quem faz é o notch do PC (API local).
+// Um componente só: o estado e a consulta de 3 s ficam vivos ao trocar de aba (o volume em ajuste não se perde).
 
 const POLL_MS = 3000
 const AFTER_ACTION_MS = 600
 const VOLUME_DEBOUNCE_MS = 350
 
 const BAR_TONE = { ok: 'bg-emerald-400', warn: 'bg-amber-400', high: 'bg-rose-400' } as const
-
-function Meter({ label, value, text }: { label: string; value: number | null; text?: string }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-baseline justify-between text-sm">
-        <span className="text-white/60">{label}</span>
-        <span className="text-white/85">{text ?? (value === null ? '—' : `${value}%`)}</span>
-      </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-white/10" role="presentation">
-        <div className="h-full rounded-full bg-sky-400/80" style={{ width: `${value ?? 0}%` }} />
-      </div>
-    </div>
-  )
-}
 
 function UsageCard({ accounts, now }: { accounts: UsageAccount[]; now: number }) {
   if (accounts.length === 0) return null
@@ -59,7 +47,21 @@ function UsageCard({ accounts, now }: { accounts: UsageAccount[]; now: number })
   )
 }
 
-export function PcControl({ note, pcName, gameMode, onRevoked }: { note: NoteTarget; pcName: string; gameMode: boolean; onRevoked: () => void }) {
+const CARD = 'flex flex-col gap-4 rounded-2xl bg-white/[0.06] p-4'
+
+/** Linha compacta do estado do PC: notch aberto/fechado, Modo Jogo, CPU · RAM · bateria */
+function PcLine({ alive, gameMode, pc }: { alive: boolean; gameMode: boolean; pc: PcData['pc'] | null }) {
+  const parts = pc ? [`CPU ${pc.cpu ?? '—'}%`, `RAM ${pc.ram ?? '—'}%`, ...(pc.battery ? [`bateria ${batteryText(pc.battery)}`] : [])] : []
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-white/[0.06] px-4 py-2.5 text-xs text-white/70" aria-label="Estado do PC">
+      <span className={alive ? 'font-semibold text-emerald-300' : 'text-white/45'}>● Notch {alive ? 'aberto' : 'fechado'}</span>
+      {gameMode && <span className="font-semibold text-amber-300">Modo Jogo</span>}
+      {parts.length > 0 && <span className="tabular-nums">{parts.join(' · ')}</span>}
+    </div>
+  )
+}
+
+export function PcControl({ note, pcName, gameMode, notchAlive, tab, mirrored, onRevoked }: { note: NoteTarget; pcName: string; gameMode: boolean; notchAlive: boolean; tab: NoteTab; mirrored: boolean; onRevoked: () => void }) {
   const { host, token } = note
   const [data, setData] = useState<PcData | null>(null)
   const [now, setNow] = useState(() => Date.now())
@@ -138,40 +140,45 @@ export function PcControl({ note, pcName, gameMode, onRevoked }: { note: NoteTar
   // Modo Jogo ligado: o notch só aceita mídia, volume, mudo e desligar o Modo Jogo
   const heavyOff = gameMode || problem !== null
 
+  const ready = data !== null
   return (
-    <div className="rounded-2xl bg-white/[0.06] p-4">
-      <p className="mb-3 text-sm font-semibold text-white/80">Controlar o PC</p>
-      {!data && <p className="text-sm text-white/45">Carregando…</p>}
+    <div className="flex flex-col gap-3">
+      <PcLine alive={notchAlive} gameMode={gameMode} pc={pc} />
       {problem && (
-        <p role="status" className="mb-3 text-sm text-amber-300">
+        <p role="status" className="text-sm text-amber-300">
           {PROBLEM_TEXT[problem]}
         </p>
       )}
-      {data && (
-        <div className="flex flex-col gap-4">
-          {pc && (
-            <Section title="PC agora">
-              <Meter label="CPU" value={pc.cpu} />
-              <Meter label="Memória" value={pc.ram} />
-              {pc.battery && <Meter label="Bateria" value={pc.battery.pct} text={batteryText(pc.battery)} />}
-            </Section>
-          )}
-          <UsageCard accounts={data.accounts} now={now} />
-
-          <Section title="Mídia">
-            <div className="flex gap-2">
-              <button type="button" disabled={locked || problem !== null} onClick={() => void run('prev', { action: 'media.previous' }, 'Faixa anterior')} className={BTN}>
-                ⏮ Anterior
-              </button>
-              <button type="button" disabled={locked || problem !== null} onClick={() => void run('play', { action: 'media.playPause' }, 'Play/pausa enviado')} className={BTN}>
-                ⏯ Play/Pausa
-              </button>
-              <button type="button" disabled={locked || problem !== null} onClick={() => void run('next', { action: 'media.next' }, 'Próxima faixa')} className={BTN}>
-                Próxima ⏭
-              </button>
+      {!ready && <p className="rounded-2xl bg-white/[0.06] p-4 text-sm text-white/45">Carregando…</p>}
+      {ready && tab === 'now' && (
+        <>
+          {/* com o notch espelhado a mídia já está nele (com capa); sem ele, só os três botões */}
+          {!mirrored && (
+            <div className={CARD}>
+              <Section title="Mídia">
+                <div className="flex gap-2">
+                  <button type="button" disabled={locked || problem !== null} onClick={() => void run('prev', { action: 'media.previous' }, 'Faixa anterior')} className={BTN}>
+                    ⏮ Anterior
+                  </button>
+                  <button type="button" disabled={locked || problem !== null} onClick={() => void run('play', { action: 'media.playPause' }, 'Play/pausa enviado')} className={BTN}>
+                    ⏯ Play/Pausa
+                  </button>
+                  <button type="button" disabled={locked || problem !== null} onClick={() => void run('next', { action: 'media.next' }, 'Próxima faixa')} className={BTN}>
+                    Próxima ⏭
+                  </button>
+                </div>
+              </Section>
             </div>
-          </Section>
-
+          )}
+          {data.accounts.length > 0 && (
+            <div className={CARD}>
+              <UsageCard accounts={data.accounts} now={now} />
+            </div>
+          )}
+        </>
+      )}
+      {ready && tab === 'control' && (
+        <div className={CARD}>
           <Section title="Som">
             <label className="flex items-center gap-3 text-sm text-white/70">
               <span className="w-14 shrink-0">Volume</span>
@@ -265,8 +272,6 @@ export function PcControl({ note, pcName, gameMode, onRevoked }: { note: NoteTar
             {avell?.busy && <p className="text-xs text-white/45">Trocando o perfil…</p>}
           </Section>
 
-          <PcScreen note={note} info={pc?.screen ?? null} gameMode={gameMode} blocked={problem !== null} onRevoked={onRevoked} />
-
           <Section title="Tailscale">
             {confirmTailscale ? (
               <div className="flex flex-col gap-2">
@@ -297,14 +302,27 @@ export function PcControl({ note, pcName, gameMode, onRevoked }: { note: NoteTar
             )}
             <p className="text-xs text-white/45">Para ligar de novo, use o notch no PC (Ajustes › Celular ou a fileira da aba Note).</p>
           </Section>
-
+        </div>
+      )}
+      {ready && tab === 'apps' && (
+        <div className={CARD}>
           <PcApps note={note} gameMode={gameMode} disabled={problem !== null} onRevoked={onRevoked} />
 
+        </div>
+      )}
+      {ready && tab === 'screen' && (
+        <div className={CARD}>
+          <PcScreen note={note} info={pc?.screen ?? null} gameMode={gameMode} blocked={problem !== null} onRevoked={onRevoked} />
+
+        </div>
+      )}
+      {ready && tab === 'power' && (
+        <div className={CARD}>
           <PcPower note={note} pcName={pcName} gameMode={gameMode} problem={problem !== null} pending={pc?.pendingPower ?? null} onChanged={() => void refresh()} onRevoked={onRevoked} />
         </div>
       )}
       {notice && !problem && (
-        <p role="status" className={`mt-3 text-sm ${notice.ok ? 'text-emerald-300' : 'text-amber-300'}`}>
+        <p role="status" className={`text-sm ${notice.ok ? 'text-emerald-300' : 'text-amber-300'}`}>
           {notice.text}
         </p>
       )}

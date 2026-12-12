@@ -101,7 +101,9 @@ test('fluxo completo: parear, estado, revogar; sentinelas fora de estado.json e 
     assert.equal(st.status, 200);
     assert.equal(st.json.notch.alive, true);
     assert.equal(st.json.gameMode, true);
-    assert.deepEqual(st.json.claude.sessions, [{ project: 'meu-proj', state: 'waiting', title: 'Titulo' }]);
+    assert.equal(st.json.claude.sessions.length, 1);
+    const [only] = st.json.claude.sessions;
+    assert.deepEqual({ ...only, since: typeof only.since }, { project: 'meu-proj', state: 'waiting', title: 'Titulo', activity: 'Esperando você', since: 'string' });
     assert.ok(!st.text.includes('SEGREDO'));
     // código não funciona de novo
     const again = await request(env.port, { method: 'POST', url: '/api/pair', headers: asOwner(), body: JSON.stringify({ code, name: 'x' }) });

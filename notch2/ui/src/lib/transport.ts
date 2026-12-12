@@ -4,7 +4,7 @@ import type { HostMessage, UiMessage } from '../contracts/messages'
 // Hoje há o WebView2 (host PowerShell no Windows) e o Electron (host Linux, notch2/linux). O `none` cobre o navegador (npm run dev, preview headless sem host).
 // O resto do código fala só com lib/bridge.ts (send e onHostMessage) e não sabe qual transporte está por baixo.
 export interface Transport {
-  kind: 'webview2' | 'electron' | 'tauri' | 'none'
+  kind: 'webview2' | 'electron' | 'tauri' | 'relay' | 'none'
   /** interface -> host */
   send(message: UiMessage): void
   /** host -> interface; devolve a função que cancela a assinatura */

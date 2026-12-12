@@ -161,6 +161,7 @@ export default function scenes(ctx) {
       const spawnCapturer = ({ session, dataDir }) => spawn(process.execPath, [FAKE_CAPTURER, '-Sessao', session, '-Dados', dataDir], { env: { ...process.env, FALSO_JPEG: FAKE_JPEG }, stdio: ['pipe', 'pipe', 'ignore'] })
       const bridge = await startBridge({ paths, port, exec, exe: 'falso', onExit: () => {}, tickMs: 100, stateCacheMs: 300, actionWaitMs: 1500, screenOptions: { spawnCapturer, floorMs: 100 } })
       await bridge.refreshTailscale()
+      const goTab = async (label) => { await evaluate(`(() => { const b = [...document.querySelectorAll('nav[aria-label="Seções do note"] button')].find((e) => e.textContent.includes(${JSON.stringify(label)})); if (b) b.click() })()`); await sleep(250) }
       const tap = async (label) => {
         const find = `(() => { const clean = (s) => s.replace(/[^\\p{L}\\p{N}/:›× ().]/gu, '').trim(); return [...document.querySelectorAll('button')].find((e) => clean(e.textContent) === ${JSON.stringify(label)} && e.getBoundingClientRect().width) })()`
         const there = await until(async () => evaluate(`!!${find}`), 4000)
@@ -181,6 +182,7 @@ export default function scenes(ctx) {
         await call('Page.navigate', { url: `http://127.0.0.1:${port}/#parear=${code}` }); await sleep(900)
         await clickText('Conectar')
         await until(async () => /CPU\s*17%/.test(await bodyText()), 10000)
+        await goTab('Tela') // "Ver a tela" mora na aba Tela
 
         // 1. o botão só aparece com o ajuste ligado no PC
         console.log('  botão "Ver a tela" com o ajuste ligado:', ok(/Ver a tela/.test(await bodyText()) && /dados móveis/.test(await bodyText())))

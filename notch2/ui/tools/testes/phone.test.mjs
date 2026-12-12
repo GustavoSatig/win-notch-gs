@@ -112,7 +112,7 @@ test('PWA: nome do aparelho e erros', () => {
 test('PWA: parseState aceita o corpo da ponte e descarta o resto', () => {
   const ok = logic.parseState({ pc: { name: 'AVELL' }, notch: { alive: true }, gameMode: true, claude: { sessions: [{ project: 'p', state: 'waiting', title: 't', extra: 'x' }, { project: 'q', state: 'estranho', title: 1 }] } })
   assert.equal(ok.gameMode, true)
-  assert.deepEqual(ok.claude.sessions, [{ project: 'p', state: 'waiting', title: 't' }, { project: 'q', state: 'done', title: '' }])
+  assert.deepEqual(ok.claude.sessions, [{ project: 'p', state: 'waiting', title: 't', activity: null, since: null }, { project: 'q', state: 'done', title: '', activity: null, since: null }])
   for (const bad of [null, 'x', {}, { pc: {}, notch: {}, claude: {} }, { pc: { name: 'a' }, notch: {}, claude: { sessions: 'x' } }]) assert.equal(logic.parseState(bad), null)
 })
 
@@ -1435,4 +1435,23 @@ test('aviso "Tela vista": chip ao lado da privacidade, cartão com [Parar] e nen
   const contract = src('contracts/messages.ts')
   assert.ok(contract.includes("{ type: 'screenShare'; on: boolean; until?: number; screen?: number }"))
   assert.ok(contract.includes("{ type: 'screenShareStop' }"))
+})
+
+test('PWA: atividade da sessão (parseState + sessionLine) e abas do note', () => {
+  const since = new Date(Date.now() - 125e3).toISOString()
+  const st = logic.parseState({ pc: { name: 'a' }, notch: { alive: true }, claude: { sessions: [
+    { project: 'proj', state: 'working', title: 'Conversa', activity: 'Editando arquivo', since },
+    { project: 'x', state: 'working', title: '', activity: 'A'.repeat(90), since: 'lixo' },
+    { project: 'y', state: 'done', title: 't' },
+  ] } })
+  const [a, b, c] = st.claude.sessions
+  assert.equal(a.activity, 'Editando arquivo')
+  assert.equal(b.activity.length, 40)
+  assert.equal(b.since, null)
+  assert.equal(c.activity, null)
+  const now = Date.now()
+  assert.deepEqual(logic.sessionLine(a, now), { name: 'proj · Conversa', detail: 'Editando arquivo · há 2 min' })
+  assert.deepEqual(logic.sessionLine(c, now), { name: 'y · t', detail: 'pronto' })
+  assert.deepEqual(logic.sessionLine({ project: '', state: 'waiting', title: '', activity: 'Esperando você', since: null }, now), { name: 'sessão', detail: 'Esperando você' })
+  assert.deepEqual(logic.NOTE_TABS.map((t) => t.id), ['now', 'control', 'apps', 'screen', 'power', 'settings'])
 })

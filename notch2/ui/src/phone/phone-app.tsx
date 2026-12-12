@@ -4,7 +4,9 @@ import { readPushStatus } from './panel-push'
 import { PcControl } from './control'
 import { REMOVAL_RISK_TEXT, REMOVAL_RISK_TITLE } from './panel-carry'
 import { cleanLabel, type RemovalRisk, type TailnetNote } from './panel-store'
-import { dateText, ERROR_TEXT, guessDeviceName, SESSION_LABEL, type AnswerBody, type ApiErrorKind, type PhoneStateData, type PushStatus } from './phone-logic'
+import { dateText, ERROR_TEXT, guessDeviceName, type AnswerBody, type ApiErrorKind, type NoteTab, type PhoneStateData, type PushStatus } from './phone-logic'
+import { ClaudeSessions, TabBar } from './note-tabs'
+import { PhoneNotch } from './notch-remote'
 import { PushCard } from './push-card'
 import { RequestCard } from './requests'
 
@@ -13,7 +15,6 @@ import { RequestCard } from './requests'
 const POLL_MS = 3000
 const CLOCK_MS = 5000
 
-const DOT = { working: 'bg-sky-400', waiting: 'bg-amber-400', done: 'bg-emerald-400' } as const
 const FIELD = 'h-11 w-full rounded-xl bg-black/40 px-3 text-base text-white outline-none ring-1 ring-white/15 focus:ring-emerald-400/60'
 
 function Card({ children }: { children: React.ReactNode }) {
@@ -131,6 +132,7 @@ export function NoteDetail({
   const [error, setError] = useState<ApiErrorKind | null>(null)
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set())
   const [now, setNow] = useState(() => Date.now())
+  const [tab, setTab] = useState<NoteTab>('now')
   const alive = useRef(true)
   const { id, host, token } = note
   const revoked = error === 'revoked'
@@ -176,7 +178,7 @@ export function NoteDetail({
     return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
   }, [refresh])
 
-  // Relógio só para o "há 25 s" dos pedidos
+  // Relógio só para o "há 25 s" dos pedidos e o tempo da atividade das sessões
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), CLOCK_MS)
     return () => window.clearInterval(timer)
@@ -198,8 +200,10 @@ export function NoteDetail({
 
   const markRevoked = useCallback(() => setError('revoked'), [])
   const requests = (data?.claude.requests ?? []).filter((r) => !hidden.has(r.id))
+  // Com "Notch inteiro no celular" ligado no PC, a aba Agora é o notch espelhado (ele mesmo mostra e responde os pedidos do Claude)
+  const mirrored = data?.mirror === true && tab === 'now'
   return (
-    <div className="mx-auto flex min-h-screen max-w-sm flex-col gap-3 p-5">
+    <div className="mx-auto flex min-h-screen max-w-sm flex-col gap-3 p-5 pb-24">
       <div className="flex items-center gap-3">
         <button type="button" onClick={onBack} aria-label="Voltar ao painel" className="flex h-10 shrink-0 items-center rounded-full bg-white/10 px-4 text-sm font-semibold ring-1 ring-white/15 transition active:scale-[0.98]">
           ‹ Painel
@@ -211,7 +215,7 @@ export function NoteDetail({
           {ERROR_TEXT[error]}
         </p>
       )}
-      {data && requests.length > 0 && (
+      {data && !mirrored && requests.length > 0 && (
         <section aria-label="Pedidos do Claude" className="flex flex-col gap-3">
           <p className="text-sm font-semibold text-amber-300">Claude precisa de você{requests.length > 1 ? ` (${requests.length})` : ''}</p>
           {requests.map((request) => (
@@ -219,45 +223,17 @@ export function NoteDetail({
           ))}
         </section>
       )}
-      {data && (
+      {data && mirrored && <PhoneNotch key={`notch-${id}-${token}`} note={{ host, token }} onRevoked={markRevoked} />}
+      {data && tab === 'now' && !mirrored && <ClaudeSessions sessions={data.claude.sessions} now={now} />}
+      {data && <PcControl key={`pc-${id}-${token}`} note={{ host, token }} pcName={note.pcName || note.label} gameMode={data.gameMode} notchAlive={data.notch.alive} tab={tab} mirrored={mirrored} onRevoked={markRevoked} />}
+      {!data && !error && <p className="text-sm text-white/45">Carregando…</p>}
+      {tab === 'settings' && (
         <>
-          <Card>
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-white/60">Notch</span>
-              <span className={data.notch.alive ? 'font-semibold text-emerald-300' : 'text-white/45'}>{data.notch.alive ? 'aberto' : 'fechado'}</span>
-            </div>
-            <div className="mt-2 flex items-center justify-between text-sm">
-              <span className="text-white/60">Modo Jogo</span>
-              <span className={data.gameMode ? 'font-semibold text-amber-300' : 'text-white/45'}>{data.gameMode ? 'ligado' : 'desligado'}</span>
-            </div>
-          </Card>
-          <PcControl key={`pc-${id}-${token}`} note={{ host, token }} pcName={note.pcName || note.label} gameMode={data.gameMode} onRevoked={markRevoked} />
-          <Card>
-            <p className="mb-2 text-sm font-semibold text-white/80">Claude</p>
-            {data.claude.sessions.length === 0 ? (
-              <p className="text-sm text-white/45">Nenhuma sessão aberta.</p>
-            ) : (
-              <ul className="flex flex-col gap-2">
-                {data.claude.sessions.map((s, i) => (
-                  <li key={`${s.project}-${i}`} className="flex items-start gap-2.5">
-                    <span className={`mt-1.5 size-2.5 shrink-0 rounded-full ${DOT[s.state]}`} />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{s.project || 'sessão'}</p>
-                      <p className="truncate text-xs text-white/50">
-                        {s.title ? `${s.title} · ` : ''}
-                        {SESSION_LABEL[s.state]}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+          {data && <PushCard key={id} note={{ id, host, token }} onRevoked={markRevoked} />}
+          <Connection key={`${id}-${token}`} note={note} onRename={onRename} onRemove={onRemove} onReconnect={onReconnect} revoked={revoked} removeRisk={removeRisk} onCarry={onCarry} />
         </>
       )}
-      {!data && !error && <p className="text-sm text-white/45">Carregando…</p>}
-      {data && <PushCard key={id} note={{ id, host, token }} onRevoked={markRevoked} />}
-      <Connection key={`${id}-${token}`} note={note} onRename={onRename} onRemove={onRemove} onReconnect={onReconnect} revoked={revoked} removeRisk={removeRisk} onCarry={onCarry} />
+      <TabBar tab={tab} onChange={setTab} badge={{ now: requests.length > 0 && tab !== 'now' }} />
     </div>
   )
 }

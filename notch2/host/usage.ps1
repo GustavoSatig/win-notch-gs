@@ -149,7 +149,7 @@ function Update-Usage([switch]$Force) {
         foreach ($t in $script:usageOtherTexts) { $texts.Add($t) }
         # JSON montado com o texto cru dos arquivos (ConvertTo-Json do PS 5.1 estraga listas de 1 item)
         $json = '{"type":"usage","sources":[' + ($texts -join ',') + ']}'
-        if ($script:core) { $script:core.PostWebMessageAsJson($json) }
+        Send-ToUiJson $json 'usage'
     } catch { Write-NotchLog "Uso: $_" }
 }
 

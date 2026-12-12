@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Copy, Network, Smartphone, Unplug } from 'lucide-react'
 import { Switch } from './option-row'
 import { PhoneQr } from './phone-qr'
+import { SettingsPhoneMirror } from './settings-phone-mirror'
 import { SettingsPhoneScreen } from './settings-phone-screen'
 import type { SettingsPageProps } from './settings-parts'
 import { useCan } from '../hooks/use-capabilities'
@@ -81,6 +82,7 @@ export function SettingsPhone({ settings, onChange }: SettingsPageProps) {
             <Switch on={enabled} />
           </button>
           <SettingsPhoneScreen settings={settings} onChange={onChange} />
+          <SettingsPhoneMirror settings={settings} onChange={onChange} viewers={state?.mirrorViewers ?? 0} />
         </div>
 
         <div data-setting="phone.pair" className="flex flex-col gap-1.5 px-1.5">

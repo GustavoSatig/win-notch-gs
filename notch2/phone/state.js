@@ -1,5 +1,6 @@
 // O que o celular pode ver: PC, notch aberto, Modo Jogo, sessões do Claude e os pedidos de permissão pendentes.
-// Sessões: nunca entram mensagem, prompt, alvo de ferramenta nem caminho.
+// Sessões: nunca entram mensagem, prompt, alvo de ferramenta nem caminho. Entra só a atividade: uma categoria fixa
+// (a lista ACTIVITY abaixo, tirada do `atividade.tipo` que o hook grava) e o instante em que ela começou.
 // Pedidos (claude.requests): levam o alvo (até 300 caracteres), porque aprovar sem ver o que o Claude vai fazer não tem sentido;
 // é o mesmo texto que o notch mostra. Só passa por aqui depois do Bearer, do dono e do Host (server.js).
 const fs = require('fs');
@@ -12,6 +13,26 @@ const SESSION_MAX_AGE_MS = 6 * 3600 * 1000;
 const SESSION_MAX = 20;
 const STATES = { trabalhando: 'working', esperando: 'waiting', pronto: 'done' };
 const ORDER = { waiting: 0, working: 1, done: 2 };
+/** `atividade.tipo` do hook -> categoria que o celular mostra. Tipo desconhecido (ou sem ferramenta) = "Pensando" */
+const ACTIVITY = {
+  editar: 'Editando arquivo',
+  escrever: 'Editando arquivo',
+  comando: 'Rodando comando',
+  ler: 'Lendo arquivos',
+  buscar: 'Pesquisando',
+  web: 'Na web',
+  agente: 'Rodando agentes',
+};
+const ACTIVITY_THINKING = 'Pensando';
+const ACTIVITY_WAITING = 'Esperando você';
+
+/** Categoria da sessão: esperando = "Esperando você"; trabalhando = pela ferramenta; pronto = nenhuma */
+function activityOf(raw, state) {
+  if (state === 'done') return null;
+  if (state === 'waiting') return ACTIVITY_WAITING;
+  const kind = raw && raw.atividade && typeof raw.atividade.tipo === 'string' ? raw.atividade.tipo : '';
+  return Object.prototype.hasOwnProperty.call(ACTIVITY, kind) ? ACTIVITY[kind] : ACTIVITY_THINKING;
+}
 
 /** @param {unknown} value @param {number} max */
 const text = (value, max) => (typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '');
@@ -46,7 +67,11 @@ function readPhoneState(paths, opcoes = {}) {
         const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
         const state = raw && STATES[raw.estado];
         if (!state) continue;
-        sessions.push({ project: text(raw.projeto, 60), state, title: text(raw.titulo, 100) });
+        const activity = activityOf(raw, state);
+        // `atualizado` é quando o hook gravou a ferramenta atual; sem ele (ou no futuro) vale a data do arquivo
+        const updated = Date.parse(raw.atualizado);
+        const since = activity ? new Date(Number.isFinite(updated) && updated <= now + 60 * 1000 ? updated : stat.mtimeMs).toISOString() : null;
+        sessions.push({ project: text(raw.projeto, 60), state, title: text(raw.titulo, 100), activity, since });
       } catch {
         // arquivo ilegível ou pela metade: pula
       }
@@ -58,6 +83,8 @@ function readPhoneState(paths, opcoes = {}) {
   return {
     pc: { name: opcoes.pcName || os.hostname() },
     notch: { alive },
+    // "Notch inteiro no celular" ligado no PC (marcador do host): a PWA troca a aba Agora pelo notch espelhado
+    mirror: { enabled: Boolean(paths.mirrorOn) && fs.existsSync(paths.mirrorOn) },
     gameMode,
     claude: { sessions: sessions.slice(0, SESSION_MAX), requests: listRequests(paths, { now: () => now, alive, gameMode }) },
   };

@@ -100,8 +100,12 @@ export default function scenes(ctx) {
     await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); await sleep(150)
   }
   // Toca o botão como o dedo (rola até ele, não clica em botão desligado). `exact`: texto inteiro do botão
+  const goTab = async (label) => { await evaluate(`(() => { const b = [...document.querySelectorAll('nav[aria-label="Seções do note"] button')].find((e) => e.textContent.includes(${JSON.stringify(label)})); if (b) b.click() })()`); await sleep(250) }
+  // O app tem abas embaixo: o botão pode estar em outra aba. Procura na aba aberta e depois nas outras
+  const showButton = async (find) => { for (const t of [null, 'Agora', 'Controle', 'Apps', 'Tela', 'Energia']) { if (t) await goTab(t); if (await evaluate(`!!${find}`)) return true } return false }
   const tap = async (label) => {
     const find = `(() => [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === ${JSON.stringify(label)} && e.getBoundingClientRect().width))()`
+    await showButton(find)
     let state = null
     await until(async () => {
       state = await evaluate(`(() => { const b = ${find}; if (!b) return null; b.scrollIntoView({ block: 'center' }); return b.disabled ? 'desligado' : 'ligado' })()`)
@@ -113,7 +117,7 @@ export default function scenes(ctx) {
     await click(at[0], at[1])
     return true
   }
-  const disabled = (label) => evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === ${JSON.stringify(label)}); return b ? b.disabled : null })()`)
+  const disabled = async (label) => { await showButton(`[...document.querySelectorAll('button')].find((e) => e.textContent.trim() === ${JSON.stringify(label)})`); return evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === ${JSON.stringify(label)}); return b ? b.disabled : null })()`) }
   const setSearch = (v) => evaluate(`(() => { const el = document.querySelector('input[type=search]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(v)}); el.dispatchEvent(new Event('input', { bubbles: true })) })()`)
   async function pair() {
     const b = await bootBridge()
@@ -121,7 +125,7 @@ export default function scenes(ctx) {
     await click(195, 400) // fora de qualquer botão: só garante o foco da página
     const connect = await evaluate(`[...document.querySelectorAll('button')].find((e) => e.textContent.trim() === 'Conectar') ? 1 : 0`)
     if (connect) await tap('Conectar')
-    await until(async () => /Controlar o PC/.test(await pageText()) || (await evaluate(`!!document.body.innerText.match(/CPU/)`)), 10000)
+    await until(async () => /Notch (aberto|fechado)/.test(await pageText()) && /CPU/.test(await pageText()), 10000)
     return b
   }
 
@@ -131,7 +135,7 @@ export default function scenes(ctx) {
       const b = await pair()
       if (!b) return
       try {
-        await until(async () => /Apps/.test(await pageText()), 10000)
+        await goTab('Apps')
         await until(async () => /Bloco de Notas/.test(await pageText()), 6000)
         const t1 = await pageText()
         console.log('  fixados na tela (Bloco de Notas, Calculadora) e lista com 5 apps:', ok(/Bloco de Notas/.test(t1) && /Calculadora/.test(t1) && /Navegador/.test(t1)))
@@ -180,7 +184,8 @@ export default function scenes(ctx) {
       const b = await pair()
       if (!b) return
       try {
-        await until(async () => /Energia/.test(await pageText()), 10000)
+        await goTab('Energia')
+        await until(async () => /Desligar/.test(await pageText()), 10000)
         await fullShot('celular-energia-botoes')
         console.log('  nota "só no PC" sob os botões:', ok(/Para ligar ou acordar de novo, só no PC/.test(await pageText())))
         await tap('Desligar'); await sleep(150)
@@ -215,7 +220,8 @@ export default function scenes(ctx) {
       const b = await pair()
       if (!b) return
       try {
-        await until(async () => /Energia/.test(await pageText()), 10000)
+        await goTab('Energia')
+        await until(async () => /Desligar/.test(await pageText()), 10000)
         // pedido feito de fora (outro celular ou atalho): o banner aparece sozinho na leitura do estado
         b.pc.energiaPendente = { acao: 'shutdown', ate: new Date(Date.now() + 14000).toISOString() }
         console.log('  banner aparece ("Desligando em N s"):', ok(await until(async () => /Desligando em \d+ s/.test(await pageText()), 8000)))

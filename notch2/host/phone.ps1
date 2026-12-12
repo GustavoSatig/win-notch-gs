@@ -145,7 +145,7 @@ function Get-PhoneMessage {
     $devices = @(foreach ($d in @($state.devices)) { if ($d) { @{ id = [string]$d.id; name = [string]$d.name; createdAt = [string]$d.createdAt; seenAt = [string]$d.seenAt } } })
     @{
         type = 'phone'; available = $true
-        state = @{ tailscale = [string]$state.tailscale; serve = [string]$state.serve; url = $(if ($state.url) { [string]$state.url } else { $null }); pairing = $pairing; devices = $devices }
+        state = @{ tailscale = [string]$state.tailscale; serve = [string]$state.serve; url = $(if ($state.url) { [string]$state.url } else { $null }); pairing = $pairing; devices = $devices; mirrorViewers = $(if ($state.mirror) { [int]$state.mirror.viewers } else { 0 }) }
     }
 }
 
@@ -203,6 +203,7 @@ function Sync-Phone {
         }
         Send-Phone
     }
+    if (Get-Command Sync-PhoneMirror -ErrorAction SilentlyContinue) { Sync-PhoneMirror }   # o espelho do notch no celular segue o mesmo ajuste (phone-mirror.ps1)
 }
 
 # Parar de vez (janela fechando)
@@ -211,6 +212,7 @@ function Stop-Phone {
     Clear-PhonePair
     Stop-PhoneBridge
     if ($script:phoneFolderWatch) { try { $script:phoneFolderWatch.Dispose() } catch {}; $script:phoneFolderWatch = $null }
+    if (Get-Command Stop-PhoneMirror -ErrorAction SilentlyContinue) { Stop-PhoneMirror }
 }
 
 $script:phoneTimer = New-Object System.Windows.Threading.DispatcherTimer

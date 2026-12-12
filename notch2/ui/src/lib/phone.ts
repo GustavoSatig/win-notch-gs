@@ -24,6 +24,8 @@ export interface PhoneBridgeState {
   url: string | null
   pairing: PhonePairing | null
   devices: PhoneDevice[]
+  /** quantos celulares estão com o notch aberto (espelho): a ponte conta quem consultou nos últimos 30 s */
+  mirrorViewers: number
 }
 
 export interface PhoneInfo {
@@ -66,6 +68,7 @@ export function parsePhoneMessage(raw: { available?: unknown; reason?: unknown; 
       url: typeof s.url === 'string' && /^https:\/\//.test(s.url) ? s.url.slice(0, 200) : null,
       pairing,
       devices,
+      mirrorViewers: typeof s.mirrorViewers === 'number' && Number.isInteger(s.mirrorViewers) ? Math.max(0, Math.min(5, s.mirrorViewers)) : 0,
     },
   }
 }

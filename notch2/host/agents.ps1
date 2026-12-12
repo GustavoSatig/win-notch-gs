@@ -79,7 +79,7 @@ function Update-Agents([switch]$Force) {
         if (-not [IO.Directory]::Exists($AGENTS_DIR)) {
             if ($Force -or $script:agentsSignature) {
                 $script:agentsSignature = ''
-                if ($script:core) { $script:core.PostWebMessageAsJson('{"type":"agents","sessions":[]}') }
+                Send-ToUiJson '{"type":"agents","sessions":[]}' 'agents'
             }
             return
         }
@@ -125,7 +125,7 @@ function Update-Agents([switch]$Force) {
         $sorted = @($groups | Sort-Object { $_.newest } -Descending | Select-Object -First $AGENTS_MAX_SESSIONS)
         # JSON montado com o texto cru dos arquivos (ConvertTo-Json do PS 5.1 estraga listas de 1 item)
         $json = '{"type":"agents","sessions":[' + (($sorted | ForEach-Object { $_.json }) -join ',') + ']}'
-        if ($script:core) { $script:core.PostWebMessageAsJson($json) }
+        Send-ToUiJson $json 'agents'
     } catch { Write-NotchLog "Agentes: $_" }
 }
 

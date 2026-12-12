@@ -305,7 +305,9 @@ export default function scenes(ctx) {
         console.log('  Responder leva ao detalhe, com o pedido destacado:', ok(opened))
         hookDeletes('s5-mcp'); hookDeletes('s5-edit')
         await sleep(3500)
-        console.log('  sem pedidos: cartão de avisos e sessões:', ok(!/Claude precisa de você/.test(await pageText()) && /Avisos neste celular/.test(await pageText())))
+        const semPedidos = !/Claude precisa de você/.test(await pageText())
+        await evaluate(`[...document.querySelectorAll('nav[aria-label="Seções do note"] button')].find((e) => e.textContent.includes('Ajustes'))?.click()`); await sleep(400)
+        console.log('  sem pedidos: sessões na aba Agora e cartão de avisos na aba Ajustes:', ok(semPedidos && /Avisos neste celular/.test(await pageText())))
         await call('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(path.join(OUT, 'celular-pedidos-vazio.png'), Buffer.from(r.data, 'base64')))
       } finally {
         clearInterval(beat)
@@ -353,6 +355,8 @@ export default function scenes(ctx) {
         await sleep(150)
       }
       const fakeCalls = async () => (await evaluate('window.__fakeCalls || []')) ?? []
+      /** Abas do detalhe de um note (barra de baixo): Agora, Controle, Apps, Tela, Energia, Ajustes */
+      const goTab = async (label) => { await evaluate(`(() => { const b = [...document.querySelectorAll('nav[aria-label="Seções do note"] button')].find((e) => e.textContent.includes(${JSON.stringify(label)})); if (b) b.click() })()`); await sleep(300) }
       /** Espera o texto da página bater com `test` (a consulta do painel roda a cada 5 s, a de note fora de alcance a cada 15 s) */
       const waitText = async (test, ms) => {
         for (let t = 0; t < ms; t += 500) { if (test.test(await pageText())) return true; await sleep(500) }
@@ -398,8 +402,9 @@ export default function scenes(ctx) {
         console.log('  primeiro pareamento num endereço novo: dica do outro painel:', ok(/Tem outro painel\? No app antigo: Painel › Levar o painel para outro endereço/.test(await pageText())))
         await fullShot('celular-painel-parear-dica')
         await clickText('Conectar'); await sleep(1500)
+        await goTab('Ajustes')
         const t1 = await pageText()
-        console.log('  pareou pelo QR e abriu o detalhe do note:', ok(/‹ Painel/.test(t1) && /Conexão/.test(t1) && /Remover do painel/.test(t1)))
+        console.log('  pareou pelo QR e abriu o detalhe do note (Conexão na aba Ajustes):', ok(/‹ Painel/.test(t1) && /Conexão/.test(t1) && /Remover do painel/.test(t1)))
         const store1 = JSON.parse((await evaluate("localStorage.getItem('notch.panel.v1')")) || '{}')
         console.log('  note guardado com token só neste aparelho:', ok(store1.notes?.length === 1 && store1.notes[0].host === `127.0.0.1:${port}` && store1.notes[0].token.length === 43 && (await evaluate("localStorage.getItem('notch.phone.token')")) === null))
         await fullShot('celular-painel-detalhe-real'); await geometry('detalhe do note real')
@@ -452,9 +457,12 @@ export default function scenes(ctx) {
 
         // 3. detalhe de um note de fora: sessões, pedido e Conexão
         await clickText('ThinkPad'); await sleep(1500)
-        const t2 = await pageText()
-        console.log('  detalhe do ThinkPad: pedido, sessões, Conexão:', ok(/git push origin feature\/relatorio/.test(t2) && /systextil-hub/.test(t2) && /thinkpad\.falsa\.ts\.net/.test(t2) && /Xiaomi 2201123G/.test(t2)))
+        const t2a = await pageText()
+        await goTab('Ajustes')
+        const t2 = t2a + '\n' + (await pageText())
+        console.log('  detalhe do ThinkPad: pedido, sessões (aba Agora), Conexão (aba Ajustes):', ok(/git push origin feature\/relatorio/.test(t2) && /systextil-hub/.test(t2) && /thinkpad\.falsa\.ts\.net/.test(t2) && /Xiaomi 2201123G/.test(t2)))
         await fullShot('celular-painel-detalhe'); await geometry('detalhe do ThinkPad')
+        await goTab('Agora'); await fullShot('celular-painel-detalhe-agora')
 
         // 4. adicionar: formato, outra tailnet, note que já existe
         await clickText('‹ Painel'); await sleep(500)
@@ -551,6 +559,7 @@ export default function scenes(ctx) {
 
         // 6. remover do painel: note que responde (DELETE e some) e note sem resposta (some só daqui, com aviso)
         await clickText('ThinkPad'); await sleep(1200)
+        await goTab('Ajustes')
         await clickText('Remover do painel'); await sleep(300)
         console.log('  note comum (nem o de origem, nem o último): sem aviso de perder pareamentos:', ok(!/Desinstalar o app ou limpar os dados/.test(await pageText())))
         await clickText('Remover'); await sleep(900)
@@ -558,6 +567,7 @@ export default function scenes(ctx) {
         const deletes = (await fakeCalls()).filter((c) => c.method === 'DELETE')
         console.log('  Remover do painel: DELETE /api/device no note e sai da lista, sem aviso de desconectar no PC:', ok(deletes.length === 1 && deletes[0].url === 'https://thinkpad.falsa.ts.net/api/device' && !/ThinkPad/.test(t4) && !/Desconecte também/.test(t4)))
         await clickText('Casa'); await sleep(800)
+        await goTab('Ajustes')
         await clickText('Remover do painel'); await sleep(300)
         await clickText('Remover'); await sleep(1500)
         const t5 = await pageText()
@@ -567,6 +577,7 @@ export default function scenes(ctx) {
         // 7. o note real: Remover do painel esvazia o aparelhos.json da ponte
         const label = (await evaluate("JSON.parse(localStorage.getItem('notch.panel.v1')).notes[0].label")) || ''
         await clickText(label); await sleep(1000)
+        await goTab('Ajustes')
         await clickText('Remover do painel'); await sleep(300)
         const warn = await pageText()
         console.log('  remover o note de origem: avisa que desinstalar o app apaga os pareamentos e oferece levar o painel:', ok(/Este é o note de onde o app foi aberto/.test(warn) && /Desinstalar o app ou limpar os dados do navegador apaga todos os pareamentos/.test(warn) && /Levar o painel para outro endereço/.test(warn)))
@@ -640,7 +651,10 @@ export default function scenes(ctx) {
       const bridge = await startBridge({ paths, port, exec, exe: 'falso', onExit: () => {}, tickMs: 100, stateCacheMs: 300, actionWaitMs: 1500 })
       await bridge.refreshTailscale()
       const pageText = () => evaluate('document.body.innerText')
-      const buttonState = (label) => evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((e) => e.textContent.trim().includes(${JSON.stringify(label)})); return b ? (b.disabled ? 'desligado' : 'ligado') : 'sem botão' })()`)
+      const buttonState = async (label) => {
+        await showButton(`[...document.querySelectorAll('button')].find((e) => e.textContent.trim().includes(${JSON.stringify(label)}))`)
+        return evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((e) => e.textContent.trim().includes(${JSON.stringify(label)})); return b ? (b.disabled ? 'desligado' : 'ligado') : 'sem botão' })()`)
+      }
       const fullShot = async (name) => {
         const h = await evaluate('Math.ceil(document.documentElement.scrollHeight)')
         await call('Emulation.setDeviceMetricsOverride', { width: 390, height: h, deviceScaleFactor: 2, mobile: true }); await sleep(250)
@@ -665,8 +679,12 @@ export default function scenes(ctx) {
       const textHas = (re) => async () => re.test(await pageText())
       // Toca o botão como o dedo: rola até ele (o celular tem 780 px de altura e o painel é mais alto), acha pelo texto inteiro
       // (sem o ícone do começo ou do fim: "⏯ Play/Pausa" vale "Play/Pausa") e não clica em botão desligado
+      const goTab = async (label) => { await evaluate(`(() => { const b = [...document.querySelectorAll('nav[aria-label="Seções do note"] button')].find((e) => e.textContent.includes(${JSON.stringify(label)})); if (b) b.click() })()`); await sleep(250) }
+      // O app tem abas embaixo: o botão pode estar em outra aba. Procura na aba aberta e depois nas outras
+      const showButton = async (find) => { for (const t of [null, 'Agora', 'Controle', 'Apps', 'Tela', 'Energia']) { if (t) await goTab(t); if (await evaluate(`!!${find}`)) return true } return false }
       const tap = async (label) => {
         const find = `(() => { const clean = (s) => s.replace(/[^\\p{L}\\p{N}/:› ]/gu, '').trim(); return [...document.querySelectorAll('button')].find((e) => clean(e.textContent) === ${JSON.stringify(label)} && e.getBoundingClientRect().width) })()`
+        await showButton(find)
         // os botões ficam desligados enquanto um comando está a caminho (poucas centenas de ms): espera até 3 s
         let there = null
         await until(async () => {
@@ -693,10 +711,14 @@ export default function scenes(ctx) {
 
         // 1. Avell: estado, cota e botões (os títulos das seções saem em MAIÚSCULAS no innerText: texto sem diferenciar caixa)
         const t1 = await pageText()
-        console.log('  estado do PC: CPU, memória e bateria:', ok(/Controlar o PC/.test(t1) && /CPU\s*17%/.test(t1) && /Memória\s*52%/.test(t1) && /81% · na tomada, carregando/.test(t1)))
+        console.log('  linha do PC no topo: notch aberto, CPU, RAM e bateria:', ok(/Notch aberto/.test(t1) && /CPU\s*17%/.test(t1) && /RAM\s*52%/.test(t1) && /81% · na tomada, carregando/.test(t1)))
         console.log('  cota do Claude com a volta:', ok(/cota do claude/i.test(t1) && /5 h\s*42% · volta em 2 h/.test(t1) && /Semana\s*78%/.test(t1)))
-        const pressed = (label) => evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.getAttribute('aria-pressed') ?? null`)
-        console.log('  perfil da Avell (Balance marcado) e não os modos do Windows:', ok(/perfil da avell/i.test(t1) && !/modo de energia/i.test(t1) && (await pressed('Balance')) === 'true' && (await pressed('Turbo')) === 'false'))
+        await goTab('Controle'); const t1c = await pageText()
+        const pressed = async (label) => {
+          await showButton(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)})`)
+          return evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.getAttribute('aria-pressed') ?? null`)
+        }
+        console.log('  perfil da Avell (Balance marcado) e não os modos do Windows:', ok(/perfil da avell/i.test(t1c) && !/modo de energia/i.test(t1c) && (await pressed('Balance')) === 'true' && (await pressed('Turbo')) === 'false'))
         await fullShot('celular-controle-avell'); await geometry('avell')
 
         // 2. mídia, mudo, volume
@@ -737,11 +759,12 @@ export default function scenes(ctx) {
         await tap('Turbo'); await until(async () => (await pressed('Turbo')) === 'true', 5000)
         console.log('  Turbo pede avell.turbo e fica marcado:', ok(received.some((r) => r.acao === 'avell.turbo') && (await pressed('Turbo')) === 'true' && (await pressed('Balance')) === 'false'))
         n = received.length
-        await tap('Bloquear o PC'); await until(() => received.length > n, 3000)
-        console.log('  Bloquear pede windows.lock:', ok(received.length === n + 1 && last().acao === 'windows.lock'))
+        await tap('Bloquear o PC'); await until(() => received.slice(n).some((r) => r.acao === 'windows.lock'), 5000)
+        console.log('  Bloquear pede windows.lock:', ok(received.slice(n).filter((r) => r.acao === 'windows.lock').length === 1))   // passar pelas abas até achar o botão pode pedir a lista de apps antes
 
         // 6. máquina sem Avell: modos de energia do Windows
         pcHost.avell = null; pcHost.energia = 'balanced'; pcHost.bateria = null
+        await goTab('Controle')
         await until(textHas(/modo de energia/i), 6000)
         const t3 = await pageText()
         console.log('  sem Avell: modo de energia do Windows, sem bateria:', ok(/modo de energia/i.test(t3) && /Equilibrado/.test(t3) && (await pressed('Equilibrado')) === 'true' && !/perfil da avell/i.test(t3) && !/Bateria/.test(t3)))
@@ -764,6 +787,7 @@ export default function scenes(ctx) {
         beating = false
         fs.utimesSync(paths.heartbeat, new Date(Date.now() - 20e3), new Date(Date.now() - 20e3))
         await until(textHas(/O notch está fechado no PC/), 8000)
+        await goTab('Agora')
         const t5 = await pageText()
         console.log('  notch fechado: aviso e botões desligados; a cota continua:', ok(/O notch está fechado no PC/.test(t5) && (await buttonState('Bloquear o PC')) === 'desligado' && /cota do claude/i.test(t5)))
         await fullShot('celular-controle-fechado')

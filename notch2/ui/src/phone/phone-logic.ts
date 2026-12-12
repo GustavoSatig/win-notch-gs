@@ -5,6 +5,10 @@ export interface PhoneSession {
   project: string
   state: SessionState
   title: string
+  /** Categoria fixa da ponte ("Editando arquivo", "Rodando comando"...); null = sessão pronta */
+  activity: string | null
+  /** Quando a atividade começou (ISO); null sem atividade */
+  since: string | null
 }
 
 /** permission = Permitir/Negar · question = pergunta com opções (AskUserQuestion) · queue = "rodar o próximo da fila?" (Sim/Não) */
@@ -33,6 +37,8 @@ export interface PhoneRequest {
 export interface PhoneStateData {
   pc: { name: string }
   notch: { alive: boolean }
+  /** "Notch inteiro no celular" ligado no PC (a aba Agora vira o notch espelhado) */
+  mirror: boolean
   gameMode: boolean
   claude: { sessions: PhoneSession[]; requests: PhoneRequest[] }
 }
@@ -161,9 +167,12 @@ export function parseState(raw: unknown): PhoneStateData | null {
       project: typeof s.project === 'string' ? s.project.slice(0, 60) : '',
       state: (s.state === 'working' || s.state === 'waiting' ? s.state : 'done') as SessionState,
       title: typeof s.title === 'string' ? s.title.slice(0, 100) : '',
+      activity: typeof s.activity === 'string' && s.activity ? s.activity.slice(0, 40) : null,
+      since: typeof s.since === 'string' && Number.isFinite(Date.parse(s.since)) ? s.since : null,
     }))
     .slice(0, 20)
-  return { pc: { name: pc.name.slice(0, 60) }, notch: { alive: notch.alive === true }, gameMode: r.gameMode === true, claude: { sessions, requests: parseRequests(claude.requests) } }
+  const mirror = r.mirror as { enabled?: unknown } | undefined
+  return { pc: { name: pc.name.slice(0, 60) }, notch: { alive: notch.alive === true }, mirror: mirror?.enabled === true, gameMode: r.gameMode === true, claude: { sessions, requests: parseRequests(claude.requests) } }
 }
 
 // ---------- responder o pedido ----------
@@ -196,6 +205,42 @@ export function requestAgeText(createdAt: string, now: number): string {
   if (s < 3600) return `há ${Math.floor(s / 60)} min`
   return `há ${Math.floor(s / 3600)} h`
 }
+
+/**
+ * Respostas do notch (texto da pergunta -> rótulo; múltipla: rótulos separados por ", ") -> escolhas por ÍNDICE da opção, que é o que a ponte aceita
+ * (o rótulo de verdade ela tira do pedido original). null = alguma resposta não bate com as opções do pedido.
+ */
+export function answersToIndexes(questions: readonly { text: string; multi: boolean; options: readonly { label: string }[] }[], answers: Record<string, string>): Picks | null {
+  const picks: Picks = []
+  for (const q of questions) {
+    const answer = answers[q.text]
+    if (typeof answer !== 'string') return null
+    const labels = q.multi ? answer.split(', ') : [answer]
+    const indexes = labels.map((label) => q.options.findIndex((o) => o.label === label))
+    if (indexes.some((i) => i < 0) || new Set(indexes).size !== indexes.length) return null
+    picks.push(indexes)
+  }
+  return picks
+}
+
+/** Linha de uma sessão no card Claude: projeto · título · atividade · tempo (pronta: "pronto", sem tempo) */
+export function sessionLine(session: PhoneSession, now: number): { name: string; detail: string } {
+  const name = [session.project || 'sessão', session.title].filter(Boolean).join(' · ')
+  const ago = session.activity && session.since ? requestAgeText(session.since, now) : ''
+  const detail = [session.activity ?? SESSION_LABEL[session.state], ago].filter(Boolean).join(' · ')
+  return { name, detail }
+}
+
+/** Abas do detalhe de um note */
+export const NOTE_TABS = [
+  { id: 'now', label: 'Agora', icon: '◉' },
+  { id: 'control', label: 'Controle', icon: '☰' },
+  { id: 'apps', label: 'Apps', icon: '▦' },
+  { id: 'screen', label: 'Tela', icon: '▭' },
+  { id: 'power', label: 'Energia', icon: '⏻' },
+  { id: 'settings', label: 'Ajustes', icon: '⚙' },
+] as const
+export type NoteTab = (typeof NOTE_TABS)[number]['id']
 
 /** Rótulo do tipo de pedido no cartão */
 export const KIND_LABEL: Record<RequestKind, string> = { permission: 'Pede permissão', question: 'Pergunta', queue: 'Fila' }

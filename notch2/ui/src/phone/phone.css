@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './notch-remote.css';
 
 html,
 body,

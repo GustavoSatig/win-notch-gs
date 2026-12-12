@@ -46,7 +46,7 @@ function Update-Claude([switch]$Force) {
         $limitJson = 'null'
         try { if ([IO.File]::Exists($LIMIT)) { $t = [IO.File]::ReadAllText($LIMIT); $null = $t | ConvertFrom-Json; $limitJson = $t } } catch {}
         $json = '{"type":"claude","sessions":[' + ($sessions -join ',') + '],"requests":[' + ($requestList -join ',') + '],"limit":' + $limitJson + '}'
-        if ($script:core) { $script:core.PostWebMessageAsJson($json) }
+        Send-ToUiJson $json 'claude'
         Update-QueueDispatch -IfSessionsChanged   # sessão abriu/fechou: destinos da fila
     } catch { Write-NotchLog "Claude: $_" }
 }

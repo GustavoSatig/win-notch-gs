@@ -98,7 +98,19 @@ $win.Content = $wv
 $script:core = $null
 
 function Send-ToUi($obj) {
-    if ($script:core) { $script:core.PostWebMessageAsJson(($obj | ConvertTo-Json -Compress -Depth 5)) }
+    if ($script:core) {
+        $json = ($obj | ConvertTo-Json -Compress -Depth 5)
+        $script:core.PostWebMessageAsJson($json)
+        if ($script:phoneMirrorOn) { try { Add-PhoneMirror ([string]$obj.type) $json ([string]$obj.key) } catch {} }   # espelho no celular (phone-mirror.ps1): só com o ajuste ligado
+    }
+}
+
+# Igual ao Send-ToUi para JSON já montado (texto cru de arquivo): manda à interface e, com o ajuste ligado, ao espelho do celular
+function Send-ToUiJson([string]$json, [string]$type, [string]$key = '') {
+    if ($script:core) {
+        $script:core.PostWebMessageAsJson($json)
+        if ($script:phoneMirrorOn) { try { Add-PhoneMirror $type $json $key } catch {} }
+    }
 }
 
 # RAM (MB) do próprio host e dos processos do WebView2 (navegador + filhos)
@@ -144,7 +156,7 @@ function Set-PanelOpen([bool]$open) {
 function Send-Image($key, [byte[]]$bytes) {
     $mime = if ($bytes.Length -gt 3 -and $bytes[0] -eq 0x89 -and $bytes[1] -eq 0x50) { 'image/png' } else { 'image/jpeg' }
     $json = '{"type":"image","key":' + ($key | ConvertTo-Json) + ',"data":"data:' + $mime + ';base64,' + [Convert]::ToBase64String($bytes) + '"}'
-    if ($script:core) { $script:core.PostWebMessageAsJson($json) }
+    Send-ToUiJson $json 'image' ([string]$key)
 }
 
 # ---------- TECLADO ----------

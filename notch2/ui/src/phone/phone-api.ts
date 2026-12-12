@@ -15,13 +15,14 @@ const TIMEOUT_MS = 4000
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiErrorKind }
 
-async function call(host: string, path: string, init: RequestInit): Promise<{ status: number; json: unknown }> {
+async function call(host: string, path: string, init: RequestInit, timeoutMs = TIMEOUT_MS, query = ''): Promise<{ status: number; json: unknown }> {
   const url = noteUrl(host, path)
   if (!url) return { status: 0, json: null }
   const abort = new AbortController()
-  const timer = window.setTimeout(() => abort.abort(), TIMEOUT_MS)
+  const timer = window.setTimeout(() => abort.abort(), timeoutMs)
+  if (init.signal) init.signal.addEventListener('abort', () => abort.abort(), { once: true })
   try {
-    const res = await fetch(url, { ...init, cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal: abort.signal })
+    const res = await fetch(url + query, { ...init, cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal: abort.signal })
     let json: unknown = null
     try {
       json = await res.json()
@@ -130,4 +131,19 @@ export async function removeDevice(note: NoteTarget): Promise<ApiResult<null>> {
   const { status } = await call(note.host, '/api/device', { method: 'DELETE', headers: auth(note) })
   if (status === 204 || status === 401) return { ok: true, data: null }
   return { ok: false, error: status === 0 ? 'network' : status === 403 ? 'owner' : 'server' }
+}
+
+const MIRROR_WAIT_MS = 35_000 // a ponte segura a consulta até 25 s
+
+/** Long-poll do espelho (GET /api/mirror): devolve o corpo cru e o status; `epoch` só no formato da ponte */
+export async function fetchMirror(note: NoteTarget, epoch: string, since: number, signal: AbortSignal): Promise<{ status: number; json: unknown }> {
+  const query = `?epoch=${/^[0-9a-f]{16}$/.test(epoch) ? epoch : ''}&since=${Number.isInteger(since) && since >= 0 ? since : 0}`
+  return call(note.host, '/api/mirror', { headers: auth(note), signal }, MIRROR_WAIT_MS, query)
+}
+
+/** O que o celular fez no notch espelhado (POST /api/ui). 202 = a ponte passou ao PC; o motivo da recusa vem em `error` */
+export async function postUi(note: NoteTarget, body: unknown): Promise<{ status: number; error: string }> {
+  const { status, json } = await call(note.host, '/api/ui', { method: 'POST', headers: jsonAuth(note), body: JSON.stringify(body) })
+  const error = (json as { error?: unknown } | null)?.error
+  return { status, error: typeof error === 'string' ? error.slice(0, 20) : '' }
 }

@@ -14,6 +14,8 @@
 // (com contagem de 15 s no notch) são ações da lista de /api/action.
 // Ver a tela do PC (screen.js): POST /api/screen/start|switch|stop e GET /api/screen/frame (um JPEG por consulta); o host autoriza (tela.ativa), o
 // capturador roda num processo à parte e nada de imagem vai para o disco.
+// O notch inteiro no celular (mirror.js, relay.js): GET /api/mirror (long-poll, só com o ajuste ligado no PC) entrega o espelho saneado e
+// POST /api/ui devolve ao host o que o celular fez (lista fechada, host valida de novo).
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
@@ -24,6 +26,8 @@ const { createLog } = require('./log');
 const { PORT, phonePaths } = require('./paths');
 const { createActions } = require('./actions');
 const { createScreen } = require('./screen');
+const { createMirror } = require('./mirror');
+const { createRelay } = require('./relay');
 const { answerRequest, createClaudeNotifier } = require('./claude');
 const { createPusher, createPushStore, loadOrCreateVapid, parseSubscription } = require('./push');
 const { isAlive, isGameMode, readPhoneState } = require('./state');
@@ -119,7 +123,7 @@ async function readJson(req) {
  * @param {{ paths: ReturnType<typeof phonePaths>, auth: ReturnType<typeof createAuth>, info: () => { owner: string | null, dnsName: string | null }, port?: number, log?: (msg: string) => void, now?: () => number, pcName?: string, push?: { key: string, store: ReturnType<typeof createPushStore> }, actions?: ReturnType<typeof createActions> }} opcoes
  * `port` é a porta que vale no Host (a real da ponte; os testes usam uma aleatória). `push` sem valor = rotas de push respondem 404; `actions` sem valor = /api/action e /api/pc respondem 404.
  */
-function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen }) {
+function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, mirror, relay }) {
   let hostLogged = false;
   const root = (() => {
     try {
@@ -279,6 +283,30 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
       }
       return send(res, 404, { error: 'nao-achado' });
     }
+    if (mirror && route === '/api/mirror') {
+      if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
+      const params = new URL(req.url || '/', 'http://x').searchParams;
+      const since = Number(params.get('since'));
+      let closed = false;
+      let abort = () => {};
+      res.on('close', () => {
+        closed = true;
+        abort();
+      });
+      const result = await mirror.poll(device.id, { epoch: String(params.get('epoch') || ''), since: Number.isInteger(since) ? since : 0 }, { onAbort: (fn) => (abort = fn) });
+      if (closed) return;
+      if (!result) return send(res, 429, { error: 'limite' });
+      return send(res, 200, result);
+    }
+    if (relay && route === '/api/ui') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
+      const parsed = await readJson(req);
+      if (!parsed.ok) return send(res, parsed.status, parsed.body, parsed.status === 413 ? { Connection: 'close' } : {});
+      const result = relay.send(device.id, parsed.data);
+      // log só com o tipo aceito e o motivo da recusa: nunca o conteúdo
+      if (result.type) log(`celular (notch): ${result.type} ${result.status === 202 ? 'ok' : `recusado (${result.body && result.body.error})`}`);
+      return send(res, result.status, result.body);
+    }
     if (route === '/api/claude/answer') {
       if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
       const parsed = await readJson(req);
@@ -369,7 +397,7 @@ function processRequests(paths, auth, log = () => {}, hooks = {}) {
 }
 
 /** Monta o estado que o host lê (estado.json): sem token, sem hash, sem código */
-function buildState({ auth, tail, startedAt, error, url, now }) {
+function buildState({ auth, tail, startedAt, error, url, now, mirrorViewers = 0 }) {
   const open = auth.pairing();
   return {
     v: 1,
@@ -382,6 +410,7 @@ function buildState({ auth, tail, startedAt, error, url, now }) {
     url: url || null,
     pairing: open ? { expiresAt: new Date(open.expiresAt).toISOString() } : null,
     devices: auth.list(),
+    mirror: { viewers: mirrorViewers },
   };
 }
 
@@ -400,9 +429,9 @@ function parentAlive(pid) {
  * Sobe a ponte inteira (servidor, vigia, leitura do Tailscale, estado). Devolve { server, stop } ou rejeita com .code 'EADDRINUSE'.
  * Só os testes trocam: `pushTransport` (o POST do push), `pushAfterMs` (20 s), `pushRetryDelaysMs`.
  * @param {{ paths: ReturnType<typeof phonePaths>, port?: number, parent?: number, now?: () => number, exec?: Function, exe?: string | null, onExit?: (code: number) => void, tickMs?: number, tailscaleEveryMs?: number, pushTransport?: import('./push').Transport, pushAfterMs?: number, pushRetryDelaysMs?: number[], actionWaitMs?: number, stateCacheMs?: number }} opcoes
- * `actionWaitMs` (espera da resposta do host, 5 s) e `stateCacheMs` (cache do estado do PC, 2 s) só os testes trocam.
+ * `actionWaitMs` (espera da resposta do host, 5 s), `stateCacheMs` (cache do estado do PC, 2 s) e `mirrorHoldMs` (long-poll do espelho, 25 s) só os testes trocam.
  */
-async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, screenOptions }) {
+async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, screenOptions, mirrorHoldMs }) {
   fs.mkdirSync(paths.requests, { recursive: true });
   const log = createLog(paths.log);
   const auth = createAuth({ file: paths.devices, now });
@@ -427,7 +456,9 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   }
   const actions = createActions({ paths, now, log, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), waitMs: actionWaitMs, stateCacheMs });
   const screen = createScreen({ paths, ask: actions.ask, now, log, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), ...screenOptions });
-  const server = createServer({ paths, auth, info: () => tail, port, log, now, push, actions, screen });
+  const mirror = createMirror({ paths, now, log, alive: () => isAlive(paths, now()), holdMs: mirrorHoldMs });
+  const relay = createRelay({ paths, now, alive: () => isAlive(paths, now()) });
+  const server = createServer({ paths, auth, info: () => tail, port, log, now, push, actions, screen, mirror, relay });
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -452,7 +483,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   let lastWrite = 0;
   function writeState(force) {
     if (!tailRead) return; // só depois da primeira leitura do Tailscale: antes o estado seria "tudo faltando"
-    const state = buildState({ auth, tail, startedAt, error: null, url: tail.tailscale === 'ok' && tail.dnsName ? `https://${tail.dnsName}` : null, now });
+    const state = buildState({ auth, tail, startedAt, error: null, url: tail.tailscale === 'ok' && tail.dnsName ? `https://${tail.dnsName}` : null, now, mirrorViewers: mirror.viewers() });
     const comparable = JSON.stringify({ ...state, updatedAt: '' });
     if (!force && comparable === lastJson && now() - lastWrite < STATE_EVERY_MS) return;
     try {
@@ -478,6 +509,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
     clearInterval(tick);
     clearInterval(tsTimer);
     screen.shutdown(); // mata o capturador da tela (o tela.ativa é do host)
+    mirror.shutdown();
     try {
       fs.rmSync(paths.state, { force: true });
     } catch {
@@ -507,6 +539,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
     }
     processRequests(paths, auth, log, { refreshTailscale: () => void refreshTailscale() });
     screen.tick();
+    mirror.tick();
     writeState(false);
     try {
       pushStore.prune(auth.list().map((d) => d.id)); // aparelho desconectado leva a inscrição junto

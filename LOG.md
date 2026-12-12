@@ -386,3 +386,11 @@
 - Junção: conflito em `CONTRATOS.md` (os dois lados mantidos); cena `celular-painel` abria o link de novo só trocando o `#` (o app lê o fragmento só ao abrir) → `about:blank` antes.
 - Testes: interface 583, celular 104, todos do host; preview `celular-painel` sem ERRADO.
   → desfazer: `git revert` do commit, `npm run build` e reabrir o notch
+
+## 12/12/2026 — Celular › O notch inteiro no celular (parte 1 de 4) + o que o Claude está fazendo + app em abas
+- (`Hub - notch #30`) Cada sessão do Claude no celular mostra projeto · título · atividade (categoria fixa: Editando arquivo, Rodando comando, Lendo arquivos, Pesquisando, Na web, Rodando agentes, Pensando, Esperando você) · "há N min"; nunca caminho, comando ou prompt.
+- App do note em abas embaixo: Agora (Claude, mídia, cota), Controle (som, Modo Jogo, energia/Avell, Tailscale), Apps, Tela, Energia (bloquear, desligar), Ajustes (avisos, conexão); "PC agora" virou a linha CPU · RAM · bateria no topo.
+- Espelho (NI1): ponte `phone/mirror.js` + `relay.js` (`GET /api/mirror` long-poll 25 s, `POST /api/ui` só `media`/`notchConfig`), host `phone-mirror.ps1`; com o ajuste "Notch inteiro no celular" (desligado por padrão) a aba Agora vira o notch do PC. Permitir/Negar continuam por `/api/claude/answer`.
+- Junção: conflito em `phone-app.tsx` com a #29 (Conexão com o aviso de remover entrou na aba Ajustes); cena `celular-controle`: o Bloquear agora está em outra aba e passar pelas abas pede a lista de apps antes.
+- Testes: interface 593, celular 114 (uma falha de tempo numa rodada, 3 repetições limpas), Linux 161, todos do host; previews `ajustes-celular-notch`, `celular-notch`, `celular-painel`, `celular-controle`, `celular-pedidos`, `celular-apps`, `celular-tela`, `notch-tela-vista` sem ERRADO. [S]: `tailscale serve` segurar o long-poll de 25 s; custo do espelho.
+  → desfazer: `git revert` do commit, `npm run build` e reabrir o notch

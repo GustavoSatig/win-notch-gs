@@ -32,6 +32,7 @@ import type { ChatModel, ChatState } from '../lib/chat'
 import type { WorkMark, WorkState } from '../lib/work'
 import type { PrinterState } from '../lib/printer'
 import type { PhoneBridgeState, PhoneReason } from '../lib/phone'
+import type { PhoneInboxItem } from '../lib/phone-inbox'
 import type { FileItem, FileSearchState } from '../lib/file-search'
 import type { TailscaleLinkState, TailscaleReason } from '../lib/tailscale'
 import type { RemotePowerAction } from '../lib/remote-power'
@@ -138,6 +139,8 @@ export type HostMessage =
   | { type: 'inputShare'; on: boolean; until?: number }
   /** Área de transferência com o celular (só texto, sempre por botão): `out` = o texto que o PC mandou ao celular (reading = lendo a área; waiting = esperando o celular pegar; taken = o celular copiou, by = nome do aparelho; expired = venceu em 2 min; refused = o host não mandou, reason diz por quê); `inbox` = o que o celular mandou ao PC (até 10, só na memória: id, quando e quantos caracteres, nunca o texto). Mandada no ready, ao ligar e desligar e a cada mudança (só se mudou). Nunca leva o texto */
   | { type: 'phoneTransfer'; out: PhoneTransferOut | null; inbox: PhoneTransferInboxItem[] }
+  /** Link e arquivo mandados pelo celular (Compartilhar do Android): a lista dos últimos itens (no máximo 10). Link: cartão "Abrir link do celular?" por 2 min (state asking); arquivo: guardado em Downloads\Do celular (state saved) ou falhou. Mandada no ready e a cada mudança; só no PC (nunca no espelho) */
+  | { type: 'phoneInbox'; items: PhoneInboxItem[] }
 
 /** Motivos de o host não mandar o texto copiado (phoneClipSend): vazio, grande (mais de 20 000 caracteres), sensivel (o app marcou como senha), sem-aparelho, desligada (celular desligado ou ponte parada) */
 export type PhoneTransferRefusal = 'vazio' | 'grande' | 'sensivel' | 'sem-aparelho' | 'desligada'
@@ -333,4 +336,6 @@ export type UiMessage =
   | { type: 'inputShareStop' }
   /** [Mandar o texto copiado] (Note › Celular): o host lê o texto da área de transferência do PC e deixa para o celular pegar (2 min, uso único); responde com phoneTransfer. Sem conteúdo na mensagem */
   | { type: 'phoneClipSend' }
+  /** Resposta ao cartão do que o celular mandou: só o id da última lista phoneInbox. open (link: abre no navegador; arquivo comum: abre o arquivo), copy (link), dismiss, reveal (arquivo: mostra na pasta). open em arquivo de programa ou script é recusado pelo host */
+  | { type: 'phoneInboxAct'; id: string; action: 'open' | 'copy' | 'dismiss' | 'reveal' }
   | { type: 'quit' }

@@ -2,6 +2,7 @@ import { controlErrorKind, parsePc, type ActionBody, type ControlError, type PcD
 import { parseApps, parseRunning, type AppsData, type RunningData } from './apps-logic'
 import { parseShortcuts, type ShortcutsData } from './shortcuts-logic'
 import { clipErrorKind, parseClipInfo, type ClipErrorKind, type ClipInfo } from './clipboard-logic'
+import { shareErrorKind, type ShareError } from './share-logic'
 import { answerErrorKind, errorKind, noteUrl, parseState, type AnswerBody, type ApiErrorKind, type PhoneStateData } from './phone-logic'
 
 // Cliente da ponte de um note. Toda chamada HTTP da PWA passa por aqui: o endereço vem do note (noteUrl só aceita /api/... de um host
@@ -181,4 +182,60 @@ export async function postUi(note: NoteTarget, body: unknown): Promise<{ status:
   const { status, json } = await call(note.host, '/api/ui', { method: 'POST', headers: jsonAuth(note), body: JSON.stringify(body) })
   const error = (json as { error?: unknown } | null)?.error
   return { status, error: typeof error === 'string' ? error.slice(0, 20) : '' }
+}
+
+// ---------- Compartilhar do Android (link, texto e arquivo para o PC) ----------
+
+export type InboxResult<T> = { ok: true; data: T } | { ok: false; error: ShareError }
+
+const inboxFail = (status: number, json: unknown): { ok: false; error: ShareError } => ({ ok: false, error: shareErrorKind(status, (json as { error?: unknown } | null)?.error) })
+
+/** Manda um link ao PC: vira o cartão "Abrir link do celular?" (nunca abre sozinho) */
+export async function sendInboxLink(note: NoteTarget, url: string): Promise<InboxResult<null>> {
+  const { status, json } = await call(note.host, '/api/inbox/link', { method: 'POST', headers: jsonAuth(note), body: JSON.stringify({ url }) })
+  return status === 202 ? { ok: true, data: null } : inboxFail(status, json)
+}
+
+/** Manda um texto para a área de transferência do PC (a rota é a da fase "Área de transferência"; sem ela o PC responde 404 = notch antigo) */
+export async function sendInboxText(note: NoteTarget, text: string): Promise<InboxResult<null>> {
+  const { status, json } = await call(note.host, '/api/clipboard', { method: 'POST', headers: jsonAuth(note), body: JSON.stringify({ text }) })
+  return status === 200 || status === 202 || status === 204 ? { ok: true, data: null } : inboxFail(status, json)
+}
+
+/** Etapa 1 do arquivo: o PC confere nome e tamanho e devolve o id do envio */
+export async function startInbox(note: NoteTarget, file: { name: string; size: number; type: string }): Promise<InboxResult<{ uploadId: string }>> {
+  const { status, json } = await call(note.host, '/api/inbox/start', { method: 'POST', headers: jsonAuth(note), body: JSON.stringify({ name: file.name, size: file.size, type: file.type || undefined }) })
+  const id = (json as { uploadId?: unknown } | null)?.uploadId
+  if (status === 200 && typeof id === 'string' && /^[0-9a-f]{32}$/.test(id)) return { ok: true, data: { uploadId: id } }
+  return inboxFail(status === 200 ? 500 : status, json)
+}
+
+/** Etapa 2: os bytes crus (XMLHttpRequest só para ter o progresso; mesmo endereço, mesmo Bearer, sem cookie). 15 min no máximo; `abort` cancela */
+export function uploadInbox(note: NoteTarget, uploadId: string, file: Blob, onProgress: (sent: number, total: number) => void, abort?: AbortSignal): Promise<InboxResult<{ saved: boolean; risky: boolean }>> {
+  return new Promise((resolve) => {
+    const url = noteUrl(note.host, `/api/inbox/${uploadId}`)
+    if (!url) return resolve({ ok: false, error: 'falhou' })
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', url)
+    xhr.timeout = 15 * 60 * 1000
+    xhr.setRequestHeader('Authorization', `Bearer ${note.token}`)
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+    xhr.upload.onprogress = (event) => onProgress(event.loaded, event.lengthComputable ? event.total : file.size)
+    xhr.onload = () => {
+      let json: unknown = null
+      try {
+        json = JSON.parse(xhr.responseText)
+      } catch {
+        // sem corpo
+      }
+      const body = json as { saved?: unknown; risky?: unknown } | null
+      if (xhr.status === 200 || xhr.status === 202) resolve({ ok: true, data: { saved: body?.saved === true, risky: body?.risky === true } })
+      else resolve(inboxFail(xhr.status, json))
+    }
+    xhr.onerror = () => resolve({ ok: false, error: 'rede' })
+    xhr.ontimeout = () => resolve({ ok: false, error: 'tempo' })
+    xhr.onabort = () => resolve({ ok: false, error: 'falhou' })
+    abort?.addEventListener('abort', () => xhr.abort(), { once: true })
+    xhr.send(file)
+  })
 }

@@ -207,6 +207,7 @@ function Sync-Phone {
     }
     if (Get-Command Sync-PhoneMirror -ErrorAction SilentlyContinue) { Sync-PhoneMirror }   # o espelho do notch no celular segue o mesmo ajuste (phone-mirror.ps1)
     if (Get-Command Sync-PhoneTransfer -ErrorAction SilentlyContinue) { Sync-PhoneTransfer }   # a área de transferência também (phone-transfer.ps1)
+    if (Get-Command Sync-PhoneInbox -ErrorAction SilentlyContinue) { Sync-PhoneInbox }     # link e arquivo mandados pelo celular (phone-inbox.ps1)
 }
 
 # Parar de vez (janela fechando)
@@ -217,6 +218,7 @@ function Stop-Phone {
     if ($script:phoneFolderWatch) { try { $script:phoneFolderWatch.Dispose() } catch {}; $script:phoneFolderWatch = $null }
     if (Get-Command Stop-PhoneMirror -ErrorAction SilentlyContinue) { Stop-PhoneMirror }
     if (Get-Command Stop-PhoneTransfer -ErrorAction SilentlyContinue) { Stop-PhoneTransfer }
+    if (Get-Command Stop-PhoneInbox -ErrorAction SilentlyContinue) { Stop-PhoneInbox }
 }
 
 $script:phoneTimer = New-Object System.Windows.Threading.DispatcherTimer

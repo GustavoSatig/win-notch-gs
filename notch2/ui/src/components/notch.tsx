@@ -44,6 +44,8 @@ import { useWorkNotices } from '../hooks/use-work-notices'
 import { usePrinter } from '../hooks/use-printer'
 import { useScreenShare } from '../hooks/use-screen-share'
 import { ScreenViewCard } from './screen-view-card'
+import { PhoneInboxCard } from './phone-inbox-card'
+import { usePhoneInbox } from '../hooks/use-phone-inbox'
 import { PrinterPeek } from './printer-peek'
 import { RemotePowerCard } from './remote-power-card'
 import { ShortcutCard } from './shortcut-card'
@@ -246,6 +248,7 @@ export function Notch() {
   }, [open, tab, refreshBattery])
   const game = useGameMode()
   const printer = usePrinter(active.printer, game) // impressora 3D: estado e avisos (esquentando sem imprimir, impressão pronta)
+  const phoneInbox = usePhoneInbox() // o que o celular mandou (link, arquivo): cartão com [Abrir] [Copiar] [Ignorar]
   const screenShare = useScreenShare() // o celular está vendo a tela do PC: chip vermelho e cartão com o [Parar]
   const agentGroups = useAgents()
   useAgentNotices(agentGroups, sessions)
@@ -314,6 +317,7 @@ export function Notch() {
     screenView: screenShare.share.on,
     screenCard: screenShare.card,
     shortcutCard: Boolean(shortcutRun),
+    phoneInbox: phoneInbox.card !== null,
   }
   // O host só observa as janelas com o dock à mostra (no Dock · Neko, só com o mouse em cima, um aviso ou um cartão)
   // ou, no Modo Notch, com o painel aberto na aba Apps (prévia das janelas dos fixados)
@@ -775,6 +779,7 @@ export function Notch() {
         />
       )}
       {card === 'shortcut' && shortcutRun && <ShortcutCard run={shortcutRun} />}
+      {card === 'phoneInbox' && phoneInbox.card && <PhoneInboxCard item={phoneInbox.card} onAct={phoneInbox.act} onClose={phoneInbox.hide} />}
       {card === 'screenView' && screenShare.share.on && <ScreenViewCard share={screenShare.share} onStop={screenShare.stop} onClose={screenShare.hideCard} />}
       {card === 'panel' && (
         <PanelView

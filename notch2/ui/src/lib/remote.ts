@@ -68,6 +68,7 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   inputShare: 'skip',
   screenShare: 'skip',
   shortcutRun: 'skip',
+  phoneInbox: 'skip', // o que o celular mandou para o PC: coisa do PC
   screens: 'skip',
   shellOpen: 'skip',
   stats: 'skip',
@@ -195,6 +196,7 @@ export const RELAY_KIND: Record<UiMessage['type'], RelayKind> = {
   screenMove: 'drop',
   inputShareStop: 'drop',
   screenShareStop: 'drop',
+  phoneInboxAct: 'drop',
   shellAck: 'drop',
   sound: 'drop',
   soundTest: 'drop',

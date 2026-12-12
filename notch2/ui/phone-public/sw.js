@@ -183,10 +183,60 @@ self.addEventListener('install', (event) => {
 })
 self.addEventListener('activate', (event) => event.waitUntil((noteId() ? Promise.resolve() : dropOldShells()).then(() => self.clients.claim())))
 self.addEventListener('fetch', (event) => {
+  // Compartilhar do Android: o ÚNICO POST que passa por aqui é `./compartilhar` (Share Target); o que veio fica no IndexedDB `notch-share` e a página abre
+  if (!noteId() && isShareRequest(event.request)) return event.respondWith(receiveShare(event.request))
   if (noteId() || !cacheStorage()) return
   const kind = classify(event.request)
   if (kind) event.respondWith(kind === 'shell' ? shellResponse(event) : assetResponse(event))
 })
+
+// ---------- Compartilhar do Android (Share Target) ----------
+// O manifesto manda o POST multipart de ./compartilhar. Aqui só se guarda { at, title, text, url, files: File[] } (um registro, store `pending` do banco
+// `notch-share`: nomes repetidos de src/phone/share-logic.ts) e responde 303 para a página, que escolhe o note e manda. Nada sai daqui para a rede.
+const SHARE_DB = 'notch-share'
+const SHARE_STORE = 'pending'
+const SHARE_KEY = 'one'
+const SHARE_FILES_MAX = 10
+const SHARE_TEXT_MAX = 8000
+
+function isShareRequest(request) {
+  if (request.method !== 'POST') return false
+  try {
+    return scopedPath(new URL(request.url)) === 'compartilhar'
+  } catch {
+    return false
+  }
+}
+
+function putShare(record) {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') return reject(new Error('sem IndexedDB'))
+    const open = indexedDB.open(SHARE_DB, 1)
+    open.onupgradeneeded = () => open.result.createObjectStore(SHARE_STORE)
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction(SHARE_STORE, 'readwrite')
+      tx.objectStore(SHARE_STORE).put(record, SHARE_KEY)
+      tx.oncomplete = () => (db.close(), resolve(undefined))
+      tx.onerror = tx.onabort = () => (db.close(), reject(tx.error))
+    }
+  })
+}
+
+const shareText = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '')
+
+async function receiveShare(request) {
+  const back = (hash) => Response.redirect(new URL('./#' + hash, self.registration.scope).href, 303)
+  try {
+    const form = await request.formData()
+    const files = form.getAll('files').filter((f) => typeof File !== 'undefined' && f instanceof File).slice(0, SHARE_FILES_MAX)
+    await putShare({ at: Date.now(), title: shareText(form.get('title'), 500), text: shareText(form.get('text'), SHARE_TEXT_MAX), url: shareText(form.get('url'), 2100), files })
+    return back('compartilhar')
+  } catch {
+    return back('compartilhar=erro')
+  }
+}
 
 /** Id do note deste registro, tirado do escopo ./n/<id>/ ('' = o note do painel, escopo da raiz) */
 function noteId() {

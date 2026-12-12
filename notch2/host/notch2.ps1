@@ -205,6 +205,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'phone.ps1')         # Celular: ponte local (node) e pareamento por QR
 . (Join-Path $PSScriptRoot 'phone-mirror.ps1')  # Celular: espelho do notch (lotes para a ponte) e o que o celular faz nele (interface\)
 . (Join-Path $PSScriptRoot 'phone-transfer.ps1')  # Celular: área de transferência (texto) entre o PC e o celular, só por botão (area\)
+. (Join-Path $PSScriptRoot 'phone-inbox.ps1')   # Celular: link e arquivo mandados pelo celular (Compartilhar do Android)
 . (Join-Path $PSScriptRoot 'tailscale.ps1')     # Tailscale: ligar e desligar pelo notch (CLI sem admin)
 . (Join-Path $PSScriptRoot 'remote.ps1')        # Celular: abrir apps, fechar e forçar abertos, energia com contagem de 15 s (usado pela API local)
 . (Join-Path $PSScriptRoot 'shortcuts.ps1')     # Celular: atalhos (sequências de ações configuradas no PC; usado pela API local e pelos Ajustes)
@@ -230,7 +231,7 @@ function Update-ScreenState {
 #                                chat | chatSend | chatCancel | chatNew | chatOpen | chatDelete | chatCopy
 #                                workWatch | workRefresh | workOpen | workCopy | workMark
 #                                printerWatch | printerAction
-#                                phoneWatch | phonePair | phoneForget | phoneClipSend (para a interface, phoneTransfer sai do phone-transfer.ps1: o texto mandado ao celular e o que chegou dele)
+#                                phoneWatch | phonePair | phoneForget | phoneClipSend | phoneInboxAct (para a interface, phoneTransfer sai do phone-transfer.ps1: o texto mandado ao celular e o que chegou dele; phoneInbox sai do phone-inbox.ps1: link e arquivo do celular)
 #                                tailscaleWatch | tailscaleSet (para a interface, tailscale sai do tailscale.ps1)
 #                                remotePowerCancel (para a interface, remotePower sai do remote.ps1: contagem da energia pedida pelo celular)
 #                                inputShareStop (para a interface, inputShare sai do input-share.ps1: o aviso "Controle pelo celular")
@@ -286,6 +287,7 @@ function Invoke-UiMessage($json) {
         { $_ -in 'printerWatch', 'printerAction' } { Invoke-PrinterAction $msg }
         { $_ -in 'phoneWatch', 'phonePair', 'phoneForget' } { Invoke-PhoneAction $msg }
         'phoneClipSend' { Invoke-PhoneClipSend }
+        'phoneInboxAct' { Invoke-PhoneInboxAction $msg }
         { $_ -in 'tailscaleWatch', 'tailscaleSet' } { Invoke-TailscaleAction $msg }
         'screenShareStop' { Invoke-ScreenShareAction $msg }
         'inputShareStop' { Invoke-InputShareAction $msg }

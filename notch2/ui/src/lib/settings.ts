@@ -50,6 +50,12 @@ export interface UsageAlertSettings {
   levels: UsageLevel[]
 }
 
+/** Chave da conta do Claude: 12 primeiros hex do SHA-256 do organizationUuid (nunca o UUID, e-mail ou nome da conta) */
+export const ACCOUNT_KEY = /^[0-9a-f]{12}$/
+/** Nome que o Gustavo dá a uma conta: até 24 caracteres; no máximo 8 contas com nome */
+export const USAGE_ACCOUNT_LABEL_MAX = 24
+export const USAGE_ACCOUNTS_MAX = 8
+
 /** Um humor do Neko: ligado, cor própria (null = a do humor) e brilho próprio (null = segue o geral) */
 export interface NekoMoodSettings {
   on: boolean
@@ -175,6 +181,8 @@ export interface NotchSettings {
   autoQueue: boolean
   /** avisos do uso da IA (50/75/90/95%) */
   usageAlerts: UsageAlertSettings
+  /** nomes das contas do Claude (Ajustes › Uso da IA): chave da conta -> nome; vale só com 2 ou mais contas */
+  usageAccounts: Record<string, string>
   /** cores, brilho e humores do Neko */
   neko: NekoSettings
   /** dock na base da tela (Modo Dock) */
@@ -207,6 +215,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   meetingAlerts: true,
   autoQueue: true,
   usageAlerts: { on: true, levels: [50, 75, 90, 95] },
+  usageAccounts: {},
   neko: DEFAULT_NEKO,
   dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, openFirst: true, tray: false, trayMenu: true, edge: 'bottom' },
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, pauseAnticheat: true },
@@ -230,6 +239,21 @@ export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' |
   api?: Partial<ApiSettings>
   usageAlerts?: Partial<UsageAlertSettings>
   neko?: { glow?: boolean; moods?: Partial<Record<Mood, Partial<NekoMoodSettings>>>; species?: unknown; accessories?: unknown; gestures?: unknown }
+}
+
+/** Nomes das contas como o host manda: só chave válida com nome de texto (aparado, sem caracteres de controle, até 24); o resto some */
+export function normalizeUsageAccounts(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out
+  for (const key of Object.keys(raw).sort()) {
+    if (Object.keys(out).length >= USAGE_ACCOUNTS_MAX) break
+    const value = (raw as Record<string, unknown>)[key]
+    if (!ACCOUNT_KEY.test(key) || typeof value !== 'string') continue
+    // eslint-disable-next-line no-control-regex
+    const label = value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, USAGE_ACCOUNT_LABEL_MAX).trim()
+    if (label) out[key] = label
+  }
+  return out
 }
 
 // Aparência do Neko (bicho, enfeites, gestos): o que não for válido vira o padrão
@@ -306,6 +330,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     meetingAlerts: raw.meetingAlerts !== false,
     autoQueue: raw.autoQueue ?? true,
     usageAlerts: { on: raw.usageAlerts?.on !== false, levels },
+    usageAccounts: normalizeUsageAccounts(raw.usageAccounts),
     neko: { glow: raw.neko?.glow !== false, moods, ...normalizeNekoLook(raw.neko) },
     dock,
     winKey,

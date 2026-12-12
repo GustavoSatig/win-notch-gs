@@ -1,5 +1,5 @@
 import { formatAgoShort } from './integration'
-import { USAGE_LEVELS, type UsageLevel } from './settings'
+import { ACCOUNT_KEY, USAGE_LEVELS, type UsageLevel } from './settings'
 import { forecastWindow, recordSample, type SampleStore, type UsageForecast } from './usage-forecast'
 
 // Uso da IA (% das janelas de 5 h e da semana), lido de arquivos gravados por cada fonte (hoje: a status line do Claude Code)
@@ -25,7 +25,14 @@ export type UsageVia = 'cache' | 'desktop' | 'statusline'
 
 export interface UsageSource {
   id: string
+  /** nome na interface: "Claude" (uma conta) ou "Claude · <nome da conta>" (duas ou mais; veja nameClaudeAccounts) */
   name: string
+  /** só no Claude: chave da conta (hash do organizationUuid; nunca o UUID, e-mail ou nome); ausente = leitura de conta desconhecida */
+  account?: string
+  /** só no Claude: nome do plano (Ultra, Max 5x…), rótulo padrão da conta */
+  plan?: string
+  /** com 2 ou mais contas do Claude: nome padrão da conta (o plano, se for único entre as visíveis, senão "Conta N") */
+  defaultLabel?: string
   /** de onde veio a leitura */
   via: UsageVia
   /** última leitura (ms) */
@@ -55,7 +62,19 @@ export interface UsageAlert {
 
 export const STALE_MS = 60 * 60_000 // leitura sem atualização há mais que isso fica esmaecida ("pode estar desatualizado")
 const SOURCE_ID = /^[a-z0-9-]{1,32}$/
-const MAX_SOURCES = 8
+const MAX_SOURCES = 12 // até 4 contas do Claude e 8 outras fontes
+const PLAN_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .+-]{0,23}$/u
+const CLAUDE_NAME = 'Claude'
+
+/** O Claude, de qualquer conta? (`claude` de antes da separação por conta ou `claude-<chave>`) */
+export const isClaudeSource = (id: string): boolean => id === 'claude' || id.startsWith('claude-')
+
+/** A leitura mais nova entre as fontes do Claude que passam no filtro (ou null) */
+export function newestClaude(sources: UsageSource[], accept: (s: UsageSource) => boolean = () => true): UsageSource | null {
+  let best: UsageSource | null = null
+  for (const s of sources) if (isClaudeSource(s.id) && accept(s) && (!best || s.updatedAt > best.updatedAt)) best = s
+  return best
+}
 const MAX_PERCENT = 999
 
 /** Cor pelo % usado: verde até 49, amarelo até 74, laranja até 89, vermelho a partir de 90 */
@@ -63,7 +82,7 @@ export function levelColor(percent: number): string {
   return percent < 50 ? '#34D399' : percent < 75 ? '#FBBF24' : percent < 90 ? '#FB923C' : '#F87171'
 }
 
-// Valida os arquivos, tira janelas que já recomeçaram e fontes sem janela. O Claude vem primeiro
+// Valida os arquivos, tira janelas que já recomeçaram e fontes sem janela. O Claude vem primeiro (a conta de leitura mais nova na frente)
 export function parseUsageSources(raw: RawUsageFile[], now: number): UsageSource[] {
   const sources: UsageSource[] = []
   for (const file of raw.slice(0, MAX_SOURCES)) {
@@ -84,9 +103,47 @@ export function parseUsageSources(raw: RawUsageFile[], now: number): UsageSource
       })
     }
     if (!windows.length) continue
-    sources.push({ id: file.fonte, name: typeof file.nome === 'string' && file.nome ? file.nome : file.fonte, updatedAt, via: file.via === 'cache' ? 'cache' : file.via === 'desktop' ? 'desktop' : 'statusline', stale: now - updatedAt > STALE_MS, windows })
+    const claude = isClaudeSource(file.fonte)
+    const account = claude && typeof file.conta === 'string' && ACCOUNT_KEY.test(file.conta) ? file.conta : undefined
+    const plan = claude && typeof file.plano === 'string' && PLAN_NAME.test(file.plano.trim()) ? file.plano.trim() : undefined
+    sources.push({
+      id: file.fonte,
+      name: typeof file.nome === 'string' && file.nome ? file.nome : file.fonte,
+      ...(account ? { account } : {}),
+      ...(plan ? { plan } : {}),
+      updatedAt,
+      via: file.via === 'cache' ? 'cache' : file.via === 'desktop' ? 'desktop' : 'statusline',
+      stale: now - updatedAt > STALE_MS,
+      windows,
+    })
   }
-  return sources.sort((a, b) => Number(b.id === 'claude') - Number(a.id === 'claude') || a.name.localeCompare(b.name))
+  return sources.sort((a, b) => {
+    const ca = isClaudeSource(a.id)
+    const cb = isClaudeSource(b.id)
+    if (ca !== cb) return Number(cb) - Number(ca)
+    return ca ? b.updatedAt - a.updatedAt || a.id.localeCompare(b.id) : a.name.localeCompare(b.name)
+  })
+}
+
+/**
+ * Nome de cada conta do Claude. Uma conta só: "Claude". Duas ou mais: "Claude · <nome>", em que o nome é o que o Gustavo deu à conta nos Ajustes (labels),
+ * senão o plano (se for único entre as contas visíveis), senão "Conta N" (N pela ordem fixa da chave da conta, não pela leitura mais nova).
+ * Devolve cópias das fontes do Claude (o resto passa igual)
+ */
+export function nameClaudeAccounts(sources: UsageSource[], labels: Record<string, string> = {}): UsageSource[] {
+  const claude = sources.filter((s) => isClaudeSource(s.id))
+  if (claude.length < 2) return sources.map((s) => (isClaudeSource(s.id) ? { ...s, name: CLAUDE_NAME } : s))
+  const order = [...claude].sort((a, b) => (a.account ?? '').localeCompare(b.account ?? '') || a.id.localeCompare(b.id))
+  const plans = new Map<string, number>()
+  for (const s of claude) if (s.plan) plans.set(s.plan.toLowerCase(), (plans.get(s.plan.toLowerCase()) ?? 0) + 1)
+  const defaults = new Map<string, string>()
+  for (const s of claude) defaults.set(s.id, s.plan && plans.get(s.plan.toLowerCase()) === 1 ? s.plan : `Conta ${order.indexOf(s) + 1}`)
+  return sources.map((s) => {
+    if (!isClaudeSource(s.id)) return s
+    const defaultLabel = defaults.get(s.id) ?? CLAUDE_NAME
+    const custom = s.account ? labels[s.account]?.trim() : ''
+    return { ...s, name: `${CLAUDE_NAME} · ${custom || defaultLabel}`, defaultLabel }
+  })
 }
 
 /** Guarda a leitura de cada janela como amostra e preenche a previsão (muda as janelas recebidas). A mesma leitura vista de novo não duplica a amostra */

@@ -112,6 +112,7 @@ export const SETTING_IDS = [
   'usage.alerts',
   'usage.levels',
   'usage.readings',
+  'usage.accounts',
   // Celular
   'phone.enabled',
   'phone.status',

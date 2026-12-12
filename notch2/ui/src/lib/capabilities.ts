@@ -18,6 +18,7 @@ export type Capability =
   | 'startup'
   | 'background'
   | 'gameMode'
+  | 'quickSettings'
   | 'wifiJoin'
   | 'perMonitorDpi'
   | 'winKey'

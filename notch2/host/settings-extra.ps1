@@ -60,6 +60,44 @@ function ConvertTo-UiUsageAlerts($alerts) {
     @{ on = $clean.ligado; levels = @($clean.niveis) }
 }
 
+# Nomes que o Gustavo deu às contas do Claude (Ajustes › Uso da IA): chave da conta (12 hex) -> nome (até 24 caracteres), no máximo 8.
+# O que não for chave válida, ou vier com nome vazio, some. A chave é o hash do organizationUuid (nunca o UUID, e-mail ou nome da conta)
+$USAGE_ACCOUNTS_MAX = 8
+$USAGE_ACCOUNT_LABEL_MAX = 24
+
+# Config (pt: contasUso) ou campo da UI (usageAccounts) -> { chave = nome } limpo, em ordem de chave
+function ConvertTo-UsageAccounts($raw) {
+    $clean = [ordered]@{}
+    if ($null -eq $raw -or $raw -is [string] -or $raw -is [ValueType]) { return $clean }
+    $found = @{}
+    if ($raw -is [System.Collections.IDictionary]) { foreach ($k in $raw.Keys) { $found[[string]$k] = $raw[$k] } }
+    else { foreach ($prop in $raw.PSObject.Properties) { $found[[string]$prop.Name] = $prop.Value } }
+    foreach ($key in @($found.Keys | Sort-Object)) {
+        if ($clean.Count -ge $USAGE_ACCOUNTS_MAX) { break }
+        $label = $found[$key]
+        if ($key -cnotmatch '^[0-9a-f]{12}$' -or $label -isnot [string]) { continue }
+        $label = ($label -replace '[\p{C}]', '').Trim()
+        if ($label.Length -gt $USAGE_ACCOUNT_LABEL_MAX) { $label = $label.Substring(0, $USAGE_ACCOUNT_LABEL_MAX).TrimEnd() }
+        if ($label) { $clean[$key] = $label }
+    }
+    $clean
+}
+
+# UI (usageAccounts) -> contasUso (pt) validado; recebe a mensagem inteira. Sem o campo (UI antiga) devolve $null: o host mantém o salvo
+function ConvertFrom-UiUsageAccounts($msg) {
+    $ua = Get-ExtraProp $msg 'usageAccounts'
+    if ($null -eq $ua) { return $null }
+    ConvertTo-UsageAccounts $ua
+}
+
+# contasUso (pt) -> UI (en: usageAccounts)
+function ConvertTo-UiUsageAccounts($accounts) {
+    $clean = ConvertTo-UsageAccounts $accounts
+    $ui = @{}
+    foreach ($k in $clean.Keys) { $ui[$k] = $clean[$k] }
+    $ui
+}
+
 # Cor #RRGGBB (maiúsculas) ou null
 function ConvertTo-ExtraColor($value) {
     if ($value -is [string] -and $value -match '^#[0-9A-Fa-f]{6}$') { return $value.ToUpperInvariant() }

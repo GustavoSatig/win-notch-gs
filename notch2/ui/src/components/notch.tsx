@@ -288,11 +288,11 @@ export function Notch() {
   }, [])
 
   const { sessions, requests: allRequests, limit, tick } = useClaude(showDone)
-  const usageState = useUsage()
+  const { settings, save: saveSettings } = useNotchSettings()
+  const usageState = useUsage(settings.usageAccounts)
   const usage = claudeUsage(usageState.sources)
   const requests = hideDesktopMirrors(allRequests, handedOff, tick).filter((r) => !answered.has(r.id))
   const doneSession = donePeek ? sessions.find((s) => s.id === donePeek && s.state === 'done') : undefined
-  const { settings, save: saveSettings } = useNotchSettings()
   const capabilities = useCapabilities()
   const active = useActiveModules(settings.modules, capabilities) // módulo ligado e capacidade disponível
   const canDock = can(capabilities, 'dock') // "Virar dock" precisa do dock

@@ -34,6 +34,7 @@ import {
 import { Slider } from './slider'
 import { useCan, usePlatform } from '../hooks/use-capabilities'
 import { AccessoryRow } from './accessories'
+import { QuickToggles } from './quick-toggles'
 import type { Accessory } from '../lib/accessories'
 import { usageColor, type AvellMode, type DeviceControls, type KeyboardState, type LaunchTarget, type PowerMode, type RadioKind, type SystemStats } from '../lib/device'
 
@@ -96,6 +97,7 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
   const canBluetooth = useCan('bluetooth')
   const canGame = useCan('gameMode')
   const canAvell = useCan('avell')
+  const canQuick = useCan('quickSettings')
   // Fora do Windows o host não tem modo de energia: sem valor, a linha some
   const hasPower = usePlatform() === 'windows'
   const hasAvell = Boolean(c?.avell) && canAvell
@@ -103,7 +105,8 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
   const VolumeIcon = c?.muted ? VolumeX : volume !== null && volume < 50 ? Volume1 : Volume2
 
   return (
-    <section className="card flex min-w-0 flex-col justify-between gap-2.5 py-3">
+    // Com a fileira Avião, Hotspot e Projetar o cartão ganha uma linha de 28 px: o espaço entre os blocos encolhe 2 px para caber na altura do painel
+    <section className={`card flex min-w-0 flex-col justify-between py-3 ${canQuick ? 'gap-2' : 'gap-2.5'}`}>
       <div className="flex flex-col gap-1.5">
         <Slider value={c?.brightness ?? null} label="Brilho" icon={<Sun size={16} />} iconTitle="Brilho da tela" onChange={actions.brightness} />
         <div className="flex items-center gap-1">
@@ -182,6 +185,9 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
           </div>
         )}
       </div>
+
+      {/* Avião, Hotspot e Projetar (só no Windows: capacidade quickSettings) */}
+      {canQuick && <QuickToggles />}
 
       {c && !hasAvell ? (
         (hasPower || c.powerMode !== null) && <Segmented label="Energia" options={POWER} value={c.powerMode} busy={false} disabled={c.powerMode === null} onPick={actions.powerMode} />

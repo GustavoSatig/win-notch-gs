@@ -1,4 +1,4 @@
-import { levelColor, type UsageSource, type UsageWindow } from './usage'
+import { levelColor, newestClaude, type UsageSource, type UsageWindow } from './usage'
 
 // Limite do Claude na borda: a linha de baixo da faixa e da base do dock vira a barra do % usado
 
@@ -10,18 +10,18 @@ export interface EdgeLimit {
   title: string
 }
 
-const CLAUDE_SOURCE = 'claude'
 const WINDOW_ORDER = ['5h', 'semana'] // a de 5 h; sem ela, a da semana
 
 /**
- * Mesma leitura do chip de uso: leituras velhas só valem sem nenhuma recente; o Claude na frente das outras fontes.
+ * Mesma leitura do chip de uso: leituras velhas só valem sem nenhuma recente; o Claude na frente das outras fontes
+ * (com mais de uma conta do Claude, a de leitura mais nova: a que está sendo usada agora).
  * Sem leitura = null (a linha fica só com o brilho; nunca um 0% inventado). Janela que já recomeçou não chega aqui (parseUsageSources tira).
  */
 export function edgeLimit(sources: UsageSource[], now: number): EdgeLimit | null {
   const fresh = sources.filter((s) => !s.stale)
   const recent = fresh.length ? fresh : sources
-  const claude = recent.filter((s) => s.id === CLAUDE_SOURCE)
-  const pool = claude.length ? claude : recent
+  const claude = newestClaude(recent)
+  const pool = claude ? [claude] : recent
   let best: { source: UsageSource; window: UsageWindow } | null = null
   for (const id of WINDOW_ORDER) {
     for (const source of pool) {

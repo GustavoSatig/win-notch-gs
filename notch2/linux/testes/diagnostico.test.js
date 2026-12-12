@@ -127,3 +127,19 @@ test('summaryLine: uma linha só, sem conta nem caminho', () => {
   assert.match(d.summaryLine({ env: { CLAUDE_CONFIG_DIR: '/x' }, home: path.join(sc.root, 'nada') }), /hooks PROBLEMA.*CLAUDE_CONFIG_DIR definido e ignorado/)
   fs.rmSync(sc.root, { recursive: true, force: true })
 })
+
+test('relatório com duas contas: uma linha "valendo" por conta, sem UUID, chave nem e-mail', () => {
+  const sc = scenario({ cacheUsage: { agoMs: 20 * 60e3, five: 12.5 } })
+  const ORG = '00000000-0000-4000-8000-000000000001'
+  const OTHER_KEY = '642c62760aa5'
+  const claudeJson = JSON.parse(fs.readFileSync(path.join(sc.home, '.claude.json'), 'utf8'))
+  claudeJson.oauthAccount = { accountUuid: 'conta-a', organizationUuid: ORG, planDisplayName: 'Ultra', emailAddress: 'segredo@example.com' }
+  fs.writeFileSync(path.join(sc.home, '.claude.json'), JSON.stringify(claudeJson))
+  fs.writeFileSync(path.join(sc.data, 'uso', `claude-${OTHER_KEY}.json`), JSON.stringify({ versao: 1, fonte: `claude-${OTHER_KEY}`, nome: 'Claude', conta: OTHER_KEY, plano: 'Pro', atualizado: iso(5 * 60e3), janelas: [{ id: '5h', rotulo: '5 h', uso: 33, volta: iso(-3600e3) }] }))
+  const out = sc.run()
+  assert.match(out, /status line \(uso\/claude\*\.json\): 1 arquivo, o mais novo atualizado há 5 min/)
+  assert.match(out, /valendo \(conta 1\): a status line, há 5 min/)
+  assert.match(out, /valendo \(conta 2\): o cache, há 20 min/)
+  for (const proibido of [ORG, OTHER_KEY, 'segredo', 'organizationUuid']) assert.equal(out.includes(proibido), false, `vazou ${proibido}`)
+  fs.rmSync(sc.root, { recursive: true, force: true })
+})

@@ -76,6 +76,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     startup       = { [bool]('Notch2.Background.Startup' -as [type]) }
     background    = { [bool]('Notch2.Background.Running' -as [type]) }
     gameMode      = { [bool]$SCRIPTS -and [IO.File]::Exists((Join-Path $SCRIPTS 'modo-jogo.ps1')) }
+    quickSettings = { [bool]('Notch2.Quick.Airplane' -as [type]) -and [bool]('Notch2.Quick.Display' -as [type]) }   # fileira Avião, Hotspot e Projetar da aba Note (quick-settings.cs)
     wifiJoin      = { Test-WifiJoin }
     perMonitorDpi = { [bool]$PER_MONITOR_DPI }
     winKey        = { [bool]('Notch2.WinKey.Hook' -as [type]) }

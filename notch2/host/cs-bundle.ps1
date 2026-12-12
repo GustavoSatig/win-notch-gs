@@ -20,6 +20,7 @@ $CS_BUNDLE = @(
 # A união do que cada arquivo pedia sozinho (WindowsBase: dock, tecla Win e vigias; UI Automation: Claude Desktop; Web.Extensions: cache de uso)
 $CS_BUNDLE_REFS = @('WindowsBase', 'UIAutomationClient', 'UIAutomationTypes', 'System.Web.Extensions')
 $CS_BUNDLE_REFS += 'System.Xml'   # notification-feed.cs: XmlReader do texto dos toasts
+$CS_BUNDLE += 'quick-settings.cs'   # modo avião e projetar a tela (quick-settings.ps1)
 
 $script:csBundled = @()
 

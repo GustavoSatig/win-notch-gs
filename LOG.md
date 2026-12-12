@@ -322,3 +322,9 @@
 - **Conexões › Comandos de fora** (`Hub - notch #15`, `api-local.md`): API local por arquivo (`<dados>/api/pedidos`), lista branca de ações (ping, abrir partes do notch, mídia…), desligada por padrão (Ajustes › Sobre › "API local"); sem porta de rede. Capacidade `api`.
 - Testes: interface 408, celular 40, Linux 153, todas as suítes do host (capacidades agora 28), `host-lint`; preview `dock-recentes` e `ajustes-sobre-api` conferidos. Sem teste no notch real.
   → desfazer: `git revert` do commit, `npm run build` e reabrir o notch
+
+## 12/12/2026 — Claude › Uso separado por conta e Configurações rápidas › Botões que faltam
+- **Claude › Uso separado por conta** (`Hub - notch #16`, `uso-por-conta.md`): o uso (5 h e semana) vira uma linha por conta, chave = 12 hex do SHA-256 do `organizationUuid` (nunca o UUID, e-mail ou nome); status line grava `uso/claude-<chave>.json`; Ajustes › Claude mostra "Claude · <nome>" com nome editável quando há duas ou mais contas.
+- **Configurações rápidas › Botões que faltam** (`Hub - notch #20`, `config-rapidas-faltando.md`): fileira Modo avião, Hotspot (clientes e "Mostrar senha") e Projetar (4 modos) na aba Note; saem do menu Windows. Capacidade `quickSettings`.
+- Testes: interface 437, celular 40, Linux 161, todas as suítes do host (capacidades 29), `host-lint`; preview `config-rapidas*` e `uso-contas-*` conferidos. Sem teste no notch real (avião, hotspot e projetar só no real).
+  → desfazer: `git revert` do commit, `npm run build` e reabrir o notch

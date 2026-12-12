@@ -172,17 +172,17 @@ export default function scenes(ctx) {
     }
     await away(v, edge); await sleep(1900)
 
-    // Menu "Windows" da aba Apps: os 6 itens novos e o que cada um manda
+    // Menu "Windows" da aba Apps: os 3 itens que só o Windows tem (Win+K, Luz noturna, Acessibilidade) e o que cada um manda; Avião, Hotspot e Projetar saíram (têm botão na aba Note)
     const s2 = await center(label('Apps: buscar e fixados'))
     await click(s2[0], s2[1]); await sleep(900)
     await clickText('Windows'); await sleep(400)
     const items = await evaluate(`[...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent.trim())`)
-    console.log('  menu Windows:', JSON.stringify(items), ok(items.length === 10))
+    console.log('  menu Windows:', JSON.stringify(items), ok(items.length === 7 && !items.includes('Projetar a tela') && !items.includes('Modo avião') && !items.includes('Zona Wi-Fi (hotspot)')))
     await sleep(200)
     const clipped = await evaluate(`(() => { const m = document.querySelector('[role="menu"]'); if (!m) return null; const c = document.querySelector('[data-part="card"]').getBoundingClientRect(); const r = m.getBoundingClientRect(); return { top: Math.round(r.top - c.top), bottom: Math.round(c.bottom - r.bottom), left: Math.round(r.left - c.left), right: Math.round(c.right - r.right), w: Math.round(r.width), h: Math.round(r.height) } })()`)
     console.log('  menu Windows dentro do cartão (folgas):', JSON.stringify(clipped), ok(clipped && clipped.top >= 0 && clipped.bottom >= 8 && clipped.left >= 0 && clipped.right >= 0))
     await shotFull('barra-' + tag + '-4-menu-windows', v)
-    const expect = [['Projetar a tela', 'taskbarKey', 'project'], ['Transmitir para uma tela', 'taskbarKey', 'cast'], ['Modo avião', 'launch', 'airplane'], ['Luz noturna', 'launch', 'nightlight'], ['Zona Wi-Fi (hotspot)', 'launch', 'hotspot'], ['Acessibilidade', 'launch', 'access']]
+    const expect = [['Transmitir para uma tela', 'taskbarKey', 'cast'], ['Luz noturna', 'launch', 'nightlight'], ['Acessibilidade', 'launch', 'access']]
     const got = []
     for (const [text, type, val] of expect) {
       if (!(await has('[role="menu"]'))) {

@@ -3,14 +3,14 @@
 // Diagnóstico do notch no Linux: o que ele enxerga do Claude Code e do sistema, num texto para colar numa conversa.
 //   notch.sh --diagnostico        (ou: node notch2/linux/diagnostico.js)
 // SÓ LEITURA: não grava nem apaga nada e não imprime token, e-mail, id de conta nem caminho de projeto.
-// Mesmas fontes do host: sessões = <dados>/claude/*.json (hook), uso = <dados>/uso/claude.json (status line) e ~/.claude.json (cache).
+// Mesmas fontes do host: sessões = <dados>/claude/*.json (hook), uso = <dados>/uso/claude*.json (status line, um arquivo por conta) e ~/.claude.json (cache).
 // Testes: NOTCH_CLAUDE_JSON e NOTCH_CLAUDE_SETTINGS trocam os arquivos do Claude Code (como em usage.js).
 
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { notchPaths } = require('./paths')
-const { scanClaudeJson, buildFromCache, mergeClaude, readUsageFolder, statusLineState } = require('./usage')
+const { scanClaudeJson, buildFromCache, mergeByAccount, parseAccount, readUsageFolder, statusLineState } = require('./usage')
 const { findClaudeCli } = require('./chat')
 
 const HOOK_MARK = 'notch/claude/hook.js'
@@ -75,19 +75,24 @@ function hooksState(settingsFile) {
   }
 }
 
-/** Cache de uso do ~/.claude.json: { text, usage } (usage = fonte no formato do host ou null) @param {string} jsonFile */
+/**
+ * Cache de uso do ~/.claude.json: { text, usage, account } (usage = fonte no formato do host ou null; account = conta logada: só a chave-hash e o plano)
+ * @param {string} jsonFile
+ */
 function cacheState(jsonFile) {
+  const none = { key: null, plan: null }
   try {
     const st = fs.statSync(jsonFile)
-    if (st.size > CLAUDE_JSON_MAX) return { text: 'arquivo grande demais (acima de 32 MB), ignorado', usage: null }
+    if (st.size > CLAUDE_JSON_MAX) return { text: 'arquivo grande demais (acima de 32 MB), ignorado', usage: null, account: none }
     const scan = scanClaudeJson(fs.readFileSync(jsonFile, 'utf8'))
-    if (!scan.complete) return { text: 'arquivo incompleto (o Claude Code estava gravando)', usage: null }
-    if (!scan.cache) return { text: 'sem cachedUsageUtilization (o Claude Code ainda não consultou o uso nesta conta)', usage: null }
+    if (!scan.complete) return { text: 'arquivo incompleto (o Claude Code estava gravando)', usage: null, account: none }
+    const account = parseAccount(scan.account)
+    if (!scan.cache) return { text: 'sem cachedUsageUtilization (o Claude Code ainda não consultou o uso nesta conta)', usage: null, account }
     const usage = buildFromCache(scan.cache, scan.account)
-    if (!usage) return { text: 'cache de OUTRA conta, ou sem data/janelas: descartado', usage: null }
-    return { text: 'lido', usage }
+    if (!usage) return { text: 'cache de OUTRA conta, ou sem data/janelas: descartado', usage: null, account }
+    return { text: 'lido', usage, account }
   } catch (e) {
-    return { text: e && /** @type {any} */ (e).code === 'ENOENT' ? 'arquivo não existe' : `ilegível (${e instanceof Error ? e.name : 'erro'})`, usage: null }
+    return { text: e && /** @type {any} */ (e).code === 'ENOENT' ? 'arquivo não existe' : `ilegível (${e instanceof Error ? e.name : 'erro'})`, usage: null, account: none }
   }
 }
 
@@ -177,17 +182,20 @@ function report(opts = {}) {
   L.push(...sessionLines(paths.claude, now))
   L.push('')
   L.push('Uso do limite')
-  const { claude } = readUsageFolder(path.join(paths.data, 'uso'))
+  const { claude, claudeFiles } = readUsageFolder(path.join(paths.data, 'uso'))
   const cache = cacheState(jsonFile)
-  L.push(`  status line (uso/claude.json): ${claude ? `atualizado ${ago(claude.atualizado, now)}` : 'sem arquivo'}`)
+  // Cada conta do Claude (chave = hash da organização, nunca o id) tem o seu arquivo e a sua linha no chip
+  L.push(claude
+    ? `  status line (uso/claude*.json): ${claudeFiles.length} ${claudeFiles.length === 1 ? 'arquivo' : 'arquivos (um por conta)'}, o mais novo atualizado ${ago(claude.atualizado, now)}`
+    : '  status line (uso/claude.json): sem arquivo')
   if (claude) L.push(...windowLines(claude, now))
   L.push(`  cache (~/.claude.json): ${cache.text}${cache.usage ? `, atualizado ${ago(cache.usage.atualizado, now)}` : ''}`)
   if (cache.usage) L.push(...windowLines(cache.usage, now))
-  const merged = mergeClaude(claude, cache.usage)
-  if (!merged) L.push('  valendo: nada (o chip de uso fica vazio)')
-  else {
-    const stale = now - (Date.parse(merged.atualizado) || 0) > USAGE_STALE_MS
-    L.push(`  valendo: ${merged === cache.usage ? 'o cache' : 'a status line'}, ${ago(merged.atualizado, now)}${stale ? ' (o notch avisa "pode estar desatualizado" depois de 1 h)' : ''}`)
+  const merged = mergeByAccount(claudeFiles, cache.usage, cache.account.key, cache.account.plan)
+  if (!merged.length) L.push('  valendo: nada (o chip de uso fica vazio)')
+  for (const [i, m] of merged.entries()) {
+    const stale = now - (Date.parse(m.atualizado) || 0) > USAGE_STALE_MS
+    L.push(`  valendo${merged.length > 1 ? ` (conta ${i + 1})` : ''}: ${m.via === 'cache' ? 'o cache' : 'a status line'}, ${ago(m.atualizado, now)}${stale ? ' (o notch avisa "pode estar desatualizado" depois de 1 h)' : ''}`)
   }
   L.push('')
   L.push(`Log (últimas ${LOG_LINES} linhas)`)

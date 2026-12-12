@@ -91,6 +91,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'usage.alerts': { page: 'usage', label: 'Avisar quando o uso subir', keywords: 'alerta limite notificacao' },
   'usage.levels': { page: 'usage', label: 'Níveis de aviso do uso', keywords: '50 75 90 95 porcentagem' },
   'usage.readings': { page: 'usage', label: 'Leituras do uso', keywords: 'janela 5 h semana sessao limite desktop cache' },
+  'usage.accounts': { page: 'usage', label: 'Nome das contas do Claude', keywords: 'conta contas nome rotulo plano ultra max pro trabalho pessoal desktop terminal organizacao', fallback: 'usage.readings' },
 
   'phone.enabled': { page: 'phone', label: 'Celular pelo Tailscale', keywords: 'celular android xiaomi telefone pwa ponte tailscale ligar desligar conexao', caps: ['phone'] },
   'phone.status': { page: 'phone', label: 'Estado do celular', keywords: 'tailscale serve ponte porta 47630 magicdns https administrador comando', caps: ['phone'], fallback: 'phone.enabled' },

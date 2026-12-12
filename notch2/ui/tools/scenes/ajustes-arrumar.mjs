@@ -109,7 +109,7 @@ export default function scenes(ctx) {
   const styleOf = (id) => (id === 'padrao' ? {} : { style: { dockSameAsNotch: true, notch: THEMES[id], dock: THEMES[id] } })
   // As 11 chaves do dock que a interface guarda, todas explícitas (o que a página mexe não pode mudar as outras)
   const DOCK_ALL = { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: false, openFirst: true, tray: true, trayMenu: true, edge: 'bottom' }
-  const SETTINGS_KEYS = ['autoQueue', 'closed', 'desktopClick', 'dock', 'focusMinutes', 'hideTaskbar', 'keyOsd', 'layout', 'meetingAlerts', 'modules', 'neko', 'openPanel', 'size', 'sound', 'style', 'usageAlerts', 'variant', 'winKey']
+  const SETTINGS_KEYS = ['autoQueue', 'closed', 'desktopClick', 'dock', 'focusMinutes', 'hideTaskbar', 'keyOsd', 'layout', 'meetingAlerts', 'modules', 'neko', 'openPanel', 'size', 'sound', 'style', 'usageAccounts', 'usageAlerts', 'variant', 'winKey']
   const dockLayout = (over = {}, themeId = 'padrao') => ({
     ...SETTINGS, layout: 'dock', variant: { notch: 'strip', dock: 'full' }, hideTaskbar: { notch: true, dock: false }, ...styleOf(themeId), ...over, dock: { ...DOCK_ALL, ...(over.dock || {}) },
   })

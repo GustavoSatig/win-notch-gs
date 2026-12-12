@@ -46,6 +46,7 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false }) {
       bluetooth: true,
       dock: true,
       gameMode: true,
+      quickSettings: false, // fileira Avião, Hotspot e Projetar da aba Note (IRadioManager, WinRT e SetDisplayConfig): só no Windows; chave ausente valeria "sim"
       gpu: hasNvidiaSmi,
       aiChat: hasClaude,
     },

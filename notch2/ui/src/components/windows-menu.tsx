@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Accessibility, AppWindow, Bell, Cast, ChevronDown, ChevronUp, Grid2x2, MonitorUp, Moon, Plane, SlidersVertical, Wifi, type LucideIcon } from 'lucide-react'
+import { Accessibility, AppWindow, Bell, Cast, ChevronDown, ChevronUp, Grid2x2, Moon, SlidersVertical, type LucideIcon } from 'lucide-react'
 import { send } from '../lib/bridge'
 import type { LaunchTarget } from '../lib/device'
 import type { TaskbarKey } from '../lib/taskbar'
@@ -7,7 +7,8 @@ import type { TaskbarKey } from '../lib/taskbar'
 type Item = { label: string; icon: LucideIcon } & ({ key: TaskbarKey } | { target: LaunchTarget })
 // Duas colunas (com os itens novos a lista de uma coluna só passaria da altura do painel).
 // Esquerda: tudo que ainda abre o Windows (o que o notch tem no lugar fica fora): o texto sempre diz "do Windows".
-// Direita: atalhos rápidos que só o Windows tem (Win+P, Win+K e as telas de Configurações, por launch)
+// Direita: atalhos rápidos que só o Windows tem (Win+K e as telas de Configurações, por launch).
+// Avião, Hotspot e Projetar saíram daqui: têm botão próprio na aba Note (Win+P continua valendo no teclado)
 const COLUMNS: Item[][] = [
   [
     { key: 'start', label: 'Iniciar do Windows', icon: Grid2x2 },
@@ -16,11 +17,8 @@ const COLUMNS: Item[][] = [
     { key: 'tray', label: 'Bandeja do Windows', icon: ChevronUp },
   ],
   [
-    { key: 'project', label: 'Projetar a tela', icon: MonitorUp },
     { key: 'cast', label: 'Transmitir para uma tela', icon: Cast },
-    { target: 'airplane', label: 'Modo avião', icon: Plane },
     { target: 'nightlight', label: 'Luz noturna', icon: Moon },
-    { target: 'hotspot', label: 'Zona Wi-Fi (hotspot)', icon: Wifi },
     { target: 'access', label: 'Acessibilidade', icon: Accessibility },
   ],
 ]

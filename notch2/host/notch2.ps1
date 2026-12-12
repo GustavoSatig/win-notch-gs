@@ -88,6 +88,7 @@ Add-Type -Namespace Notch2 -Name Native -MemberDefinition ([IO.File]::ReadAllTex
 . (Join-Path $PSScriptRoot 'claude.ps1')   # Claude Code: sessões, pedidos de permissão, vigias em C#
 . (Join-Path $PSScriptRoot 'claude-desktop.ps1')
 . (Join-Path $PSScriptRoot 'device.ps1')   # controles do Note e sistema: brilho, rádios, GPU, modos, teclado
+. (Join-Path $PSScriptRoot 'quick-settings.ps1')   # fileira da aba Note: modo avião, hotspot e projetar a tela
 . (Join-Path $PSScriptRoot 'audio.ps1')   # tela Som: dispositivos, volume por app, teste de microfone, sons de aviso
 . (Join-Path $PSScriptRoot 'network.ps1')   # tela Rede: cabo, Wi-Fi, ping
 
@@ -209,6 +210,7 @@ function Update-ScreenState {
 #                                battery | taskbarKey | screenMove
 #                                bgWatch | bgStartup | bgKill
 #                                btWatch | btLink | dockerCheck | dockerWatch | dockerAction | dockerLogs | dockerOpen
+#                                quickWatch | quickAction | hotspotPassword (para a interface, quick e hotspotPassword saem do quick-settings.ps1)
 #                                usageStatus | usageInstall | dockerProject | nekoSkins | nekoSkinsFolder
 #                                claudeHealth | claudeFix | vscodeTerminal | dockWatch | dockClick | dockLaunch | dockWindow | dockPin | dockPinMove | dockThumbs | dockNotifWatch | dockNotifMap
 #                                (para a interface, dockBadges { counts } e dockNotifList saem do notifications.ps1: notificações pendentes por app do dock e a lista "Notificações por app")
@@ -286,6 +288,7 @@ function Invoke-UiMessage($json) {
         'queueUse'    { Use-PromptQueue ([string]$msg.id) ([string]$msg.project) ([string]$msg.origin);Send-PromptQueue; Update-QueueDispatch }
         'sound'       { Invoke-NotchSound ([string]$msg.kind) }
         { $_ -in 'brightness', 'volume', 'mute', 'radio', 'gameMode', 'avell', 'powerMode', 'launch', 'kbLayout' } { Invoke-DeviceAction $msg }
+        { $_ -in 'quickWatch', 'quickAction', 'hotspotPassword' } { Invoke-QuickAction $msg }
         'quit'       { Set-ClosedByUser; $win.Close() }   # fechado pelo menu: o vigia não reabre (maintenance.ps1)
     }
 }

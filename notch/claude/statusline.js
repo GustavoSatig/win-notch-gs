@@ -6,12 +6,16 @@
 //   só aparece em contas Pro/Max/Ultra (ou gateway), depois da primeira resposta da sessão; cada janela pode faltar
 // Saída:
 //   - linha no terminal: Opus · 5h 42% · sem 18% · ctx 63%
-//   - %LOCALAPPDATA%\gustavo-notch\uso\claude.json (uso da IA; só regrava se o % mudou ou a cada 10 min)
-//       { versao: 1, fonte: "claude", nome: "Claude", atualizado: ISO, janelas: [ { id, rotulo, uso, volta (ISO) } ] }
+//   - %LOCALAPPDATA%\gustavo-notch\uso\claude-<conta>.json (uso da IA; só regrava se o % mudou ou a cada 10 min)
+//       { versao: 1, fonte: "claude-<conta>", nome: "Claude", conta, plano?, atualizado: ISO, janelas: [ { id, rotulo, uso, volta (ISO) } ] }
+//     <conta> = 12 primeiros hex do SHA-256 do organizationUuid (oauthAccount do ~/.claude.json), em minúsculas: cada conta tem o seu arquivo.
+//     Só o hash vai para o arquivo (nunca UUID, e-mail ou nome). Sem login/organização legível grava uso\claude.json (sem conta), como antes
 //   - %LOCALAPPDATA%\gustavo-notch\agentes\<sessao>\sessao.json (modelo, esforço, nome e contexto da sessão)
 // Regra: nunca quebrar a status line. Qualquer erro é engolido e a linha sai mesmo assim
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
 
 // dados.js define a pasta de dados. Se faltar ou der erro, usa o caminho de sempre: a status line nunca pode quebrar
@@ -30,6 +34,8 @@ const USO_ANTIGO = path.join(BASE, 'claude-uso.json');          // formato antig
 const AGENTES = path.join(BASE, 'agentes');
 const ORIGINAL = path.join(BASE, 'statusline-original.json');   // status line que existia antes (para o --encadear)
 const LOG = path.join(BASE, 'statusline.log');                  // uma linha por sessão nova (mostra onde a status line roda)
+const CLAUDE_JSON = process.env.NOTCH_CLAUDE_JSON || path.join(os.homedir(), '.claude.json');   // NOTCH_CLAUDE_JSON só nos testes
+const CLAUDE_JSON_MAX = 8 * 1024 * 1024;   // ~/.claude.json maior que isso não é lido (a status line não pode demorar)
 const REGRAVAR_MS = 10 * 60_000;
 const MESMA_JANELA_MS = 120_000;   // voltas com até 2 min de diferença são a mesma janela
 const BASH = 'C:/Program Files/Git/bin/bash.exe';   // Git Bash: só existe (e só vale) no Windows
@@ -87,19 +93,57 @@ function juntar(antigas, novas, agora) {
   return [...porId.values()].sort((x, y) => ordem.indexOf(x.id) - ordem.indexOf(y.id));
 }
 
+// Chave da conta: 12 primeiros hex do SHA-256 do organizationUuid em minúsculas (null se não parecer um UUID). O host (C#) calcula a mesma
+function chaveDaConta(organizationUuid) {
+  const org = typeof organizationUuid === 'string' ? organizationUuid.trim().toLowerCase() : '';
+  if (!/^[0-9a-f-]{16,64}$/.test(org)) return null;
+  return crypto.createHash('sha256').update(org).digest('hex').slice(0, 12);
+}
+
+// Nome do plano (planDisplayName) como rótulo curto; vazio se não for um nome simples (e-mail e afins nunca passam)
+function nomeDoPlano(valor) {
+  const nome = typeof valor === 'string' ? valor.trim() : '';
+  return /^[\p{L}\p{N}][\p{L}\p{N} .+-]{0,23}$/u.test(nome) ? nome : '';
+}
+
+// Conta que está logada no Claude Code, lida do oauthAccount do ~/.claude.json: { chave, plano } ou null (sem login, arquivo ilegível ou grande demais).
+// Só organizationUuid e planDisplayName são usados; o resto (e-mail, nome) nunca vai para o notch. Nunca lança: a status line não pode quebrar
+function lerConta() {
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    try {
+      if (fs.statSync(CLAUDE_JSON).size > CLAUDE_JSON_MAX) return null;
+      const conta = (JSON.parse(fs.readFileSync(CLAUDE_JSON, 'utf8')) || {}).oauthAccount;
+      const chave = conta && typeof conta === 'object' ? chaveDaConta(conta.organizationUuid) : null;
+      return chave ? { chave, plano: nomeDoPlano(conta.planDisplayName) } : null;
+    } catch (e) {
+      if (e && e.code === 'ENOENT') return null;
+      // o Claude Code pode estar gravando o arquivo agora: espera um instante e tenta mais uma vez
+      if (tentativa === 0) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 8); } catch { /* sem espera */ } }
+    }
+  }
+  return null;
+}
+
 function gravarUso(limites, agora) {
   const novas = janelasDoPayload(limites);
   if (!novas.length) return;
-  const atual = lerJson(USO);
+  const conta = lerConta();
+  const fonte = conta ? `claude-${conta.chave}` : 'claude';
+  const arquivoUso = conta ? path.join(BASE, 'uso', `${fonte}.json`) : USO;
+  if (conta) fs.rmSync(USO, { force: true });   // o uso\claude.json de antes da separação por conta (podia misturar contas)
+  const atual = lerJson(arquivoUso);
   const antigas = atual && Array.isArray(atual.janelas) ? atual.janelas : [];
   const janelas = juntar(antigas, novas, agora);
   if (!janelas.length) return;
   const resumo = (lista) => JSON.stringify((lista || []).map((j) => [j.id, j.uso, j.volta]));
-  const igual = atual && resumo(atual.janelas) === resumo(janelas);
+  const plano = conta && conta.plano ? conta.plano : undefined;
+  const igual = atual && resumo(atual.janelas) === resumo(janelas) && atual.plano === plano;
   if (igual && agora - ms(atual.atualizado) < REGRAVAR_MS) return;
   /** @type {RawUsageFile} */
-  const arquivo = { versao: 1, fonte: 'claude', nome: 'Claude', atualizado: new Date(agora).toISOString(), janelas };
-  gravarJson(USO, arquivo);
+  const arquivo = { versao: 1, fonte, nome: 'Claude', atualizado: new Date(agora).toISOString(), janelas };
+  if (conta) arquivo.conta = conta.chave;
+  if (plano) arquivo.plano = plano;
+  gravarJson(arquivoUso, arquivo);
   fs.rmSync(USO_ANTIGO, { force: true });
 }
 

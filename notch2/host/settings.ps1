@@ -50,6 +50,7 @@ function Get-NotchSettings {
         reunioes = $(if ($null -eq $cfg.reunioes) { $true } else { [bool]$cfg.reunioes })   # aviso 10 e 2 min antes dos eventos da agenda
         filaAuto = $(if ($null -eq $cfg.filaAuto) { $true } else { [bool]$cfg.filaAuto })   # hook Stop pergunta se roda o próximo item da sessão
         avisosUso = ConvertTo-UsageAlerts $cfg.avisosUso   # avisos do uso da IA: ligado e níveis (%)
+        contasUso = ConvertTo-UsageAccounts (Get-ExtraProp $cfg 'contasUso')   # nomes que o Gustavo deu às contas do Claude (chave da conta -> nome)
         neko     = $neko                                   # brilho geral (antigo, só guardado) e, por humor: ligado, cor e brilho
         estilo   = ConvertTo-StyleSettings (Get-ExtraProp $cfg 'estilo') $neko   # fundo, borda e brilho do notch e do dock
         abrirPainel = ConvertTo-OpenPanel $cfg.abrirPainel # 'passar' (ao parar o mouse) ou 'clicar'
@@ -92,6 +93,7 @@ function Send-NotchSettings {
         meetingAlerts = [bool]$s.reunioes
         autoQueue    = [bool]$s.filaAuto
         usageAlerts  = ConvertTo-UiUsageAlerts $s.avisosUso
+        usageAccounts = ConvertTo-UiUsageAccounts $s.contasUso
         neko         = ConvertTo-UiNeko $s.neko
         style        = ConvertTo-UiStyle $s.estilo
         openPanel    = ConvertTo-UiOpenPanel $s.abrirPainel
@@ -150,6 +152,7 @@ function Save-NotchSettings($msg) {
         reunioes = [bool]$msg.meetingAlerts
         filaAuto = [bool]$msg.autoQueue
         avisosUso = ConvertFrom-UiUsageAlerts $msg
+        contasUso = $(if ($null -ne ($ua = ConvertFrom-UiUsageAccounts $msg)) { $ua } else { ConvertTo-UsageAccounts $script:notchSettings.contasUso })   # sem o campo na mensagem: mantém o salvo
         neko     = ConvertFrom-UiNeko $msg
         estilo   = ConvertFrom-UiStyle $msg $script:notchSettings.estilo   # sem style na mensagem: mantém o salvo
         abrirPainel = ConvertFrom-UiOpenPanel $msg

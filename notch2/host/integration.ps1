@@ -185,12 +185,17 @@ function Get-HealthSessions {
     @{ list = $sessions.ToArray(); lastHookAt = $latest }
 }
 
-# Leitura mais nova da status line: agentes\*\sessao.json ou uso\claude.json
+# Leitura mais nova da status line: agentes\*\sessao.json ou uso\claude.json / uso\claude-<conta>.json (um por conta)
 function Get-LastStatusLineAt {
     $newest = $null
     try {
         $candidates = New-Object System.Collections.Generic.List[string]
-        $candidates.Add((Join-Path $DATA 'uso\claude.json'))
+        $usoDir = Join-Path $DATA 'uso'
+        if ([IO.Directory]::Exists($usoDir)) {
+            foreach ($u in [IO.Directory]::GetFiles($usoDir, 'claude*.json')) {
+                if ([IO.Path]::GetFileName($u) -cmatch '^claude(-[0-9a-f]{12})?\.json$') { $candidates.Add($u) }
+            }
+        }
         $agents = Join-Path $DATA 'agentes'
         if ([IO.Directory]::Exists($agents)) { foreach ($d in [IO.Directory]::GetDirectories($agents)) { $candidates.Add((Join-Path $d 'sessao.json')) } }
         foreach ($c in $candidates) {

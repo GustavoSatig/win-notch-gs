@@ -257,3 +257,100 @@ test('agentes no host: avisa quando um agente muda (fs.watch recursivo)', async 
   agents.stop()
   fs.rmSync(data, { recursive: true, force: true })
 })
+
+// ---------- usage.js: uma fonte por conta ----------
+const ORG_A = '00000000-0000-4000-8000-000000000001' // chave 11e594f48195 (o mesmo vetor da status line e do host do Windows)
+const ORG_B = 'aaaaaaaa-1111-4222-8333-bbbbbbbbbbbb' // chave 642c62760aa5
+const KEY_A = '11e594f48195'
+const KEY_B = '642c62760aa5'
+const EMAIL = 'fulano.secreto@example.com'
+const accountText = (org, plan = 'Ultra') => JSON.stringify({ accountUuid: 'AAA', organizationUuid: org, planDisplayName: plan, organizationName: `${EMAIL}'s Organization`, emailAddress: EMAIL })
+const reading = (key, plan, five, at) => ({ versao: 1, fonte: key ? `claude-${key}` : 'claude', nome: 'Claude', ...(key ? { conta: key } : {}), ...(plan ? { plano: plan } : {}), atualizado: new Date(at).toISOString(), janelas: [{ id: '5h', rotulo: '5 h', uso: five, volta: null }] })
+const T0 = Date.parse('2026-12-07T15:00:00Z')
+
+test('conta: chave = SHA-256 do organizationUuid (12 hex); lixo vira sem conta; plano que parece e-mail não vira rótulo', () => {
+  assert.equal(u.accountKey(ORG_A), KEY_A)
+  assert.equal(u.accountKey(ORG_B.toUpperCase()), KEY_B)
+  assert.equal(u.accountKey('isto nao e um uuid'), null)
+  assert.equal(u.accountKey(42), null)
+  assert.deepEqual(u.parseAccount(accountText(ORG_A, 'Max 5x')), { key: KEY_A, plan: 'Max 5x' })
+  assert.deepEqual(u.parseAccount(accountText(ORG_A, EMAIL)), { key: KEY_A, plan: null })
+  assert.deepEqual(u.parseAccount('{ quebrado'), { key: null, plan: null })
+  assert.deepEqual(u.parseAccount(null), { key: null, plan: null })
+})
+
+test('cache com organização: fonte claude-<chave>, conta e plano; nada de UUID, e-mail ou nome na leitura', () => {
+  const r = u.buildFromCache(JSON.stringify(CACHE), accountText(ORG_A))
+  assert.equal(r.fonte, `claude-${KEY_A}`)
+  assert.equal(r.conta, KEY_A)
+  assert.equal(r.plano, 'Ultra')
+  assert.equal(r.nome, 'Claude')
+  const text = JSON.stringify(r)
+  for (const proibido of [ORG_A, EMAIL, 'AAA']) assert.equal(text.includes(proibido), false, `vazou ${proibido}`)
+  // conta diferente (accountUuid) continua descartando o cache
+  assert.equal(u.buildFromCache(JSON.stringify({ ...CACHE, accountUuid: 'OUTRA' }), accountText(ORG_A)), null)
+})
+
+test('junção por conta: mesma conta = uma linha (a mais nova); contas diferentes = duas; claude.json antigo vale para a conta logada', () => {
+  const cacheA = reading(KEY_A, 'Ultra', 40, T0 + 60e3)
+  // mesma conta: status line mais velha que o cache
+  let list = u.mergeByAccount([reading(KEY_A, 'Ultra', 10, T0)], { ...cacheA, via: 'cache' }, KEY_A, 'Ultra')
+  assert.deepEqual(list.map((x) => [x.fonte, x.janelas[0].uso]), [[`claude-${KEY_A}`, 40]])
+  // contas diferentes: B só na status line
+  list = u.mergeByAccount([reading(KEY_B, 'Pro', 77, T0 + 120e3)], { ...cacheA, via: 'cache' }, KEY_A, 'Ultra')
+  assert.deepEqual(list.map((x) => [x.fonte, x.janelas[0].uso]), [[`claude-${KEY_B}`, 77], [`claude-${KEY_A}`, 40]])
+  // claude.json de antes (sem conta) vira a conta logada, com o plano dela
+  list = u.mergeByAccount([reading(null, null, 61, T0)], null, KEY_A, 'Ultra')
+  assert.deepEqual(list.map((x) => [x.fonte, x.conta, x.plano, x.janelas[0].uso]), [[`claude-${KEY_A}`, KEY_A, 'Ultra', 61]])
+  // sem conta logada legível: fica como "claude", como antes
+  list = u.mergeByAccount([reading(null, null, 61, T0)], null, null, null)
+  assert.deepEqual(list.map((x) => [x.fonte, x.conta]), [['claude', undefined]])
+  // o plano que falta na leitura vencedora vem de outra leitura da mesma conta
+  list = u.mergeByAccount([reading(KEY_B, 'Pro', 5, T0)], { ...reading(KEY_B, null, 9, T0 + 1000), via: 'cache' }, KEY_A, 'Ultra')
+  assert.deepEqual(list.map((x) => [x.janelas[0].uso, x.plano]), [[9, 'Pro']])
+  // no máximo 4 contas, as mais novas
+  const keys = ['aaaaaaaaaaa1', 'aaaaaaaaaaa2', 'aaaaaaaaaaa3', 'aaaaaaaaaaa4', 'aaaaaaaaaaa5']
+  list = u.mergeByAccount(keys.map((k, i) => reading(k, null, i, T0 + i * 1000)), null, null, null)
+  assert.deepEqual(list.map((x) => x.janelas[0].uso), [4, 3, 2, 1])
+  // lixo e vazio não quebram
+  assert.deepEqual(u.mergeByAccount([], null, null, null), [])
+  assert.deepEqual(u.mergeByAccount([null, 'x', 5], null, null, null), [])
+})
+
+test('pasta uso/: arquivos do Claude por conta voltam à parte; claude-<chave> com conta de outra chave é ignorado; as outras fontes ficam como antes', () => {
+  const dir = tmp()
+  const w = (name, obj) => fs.writeFileSync(path.join(dir, name), JSON.stringify(obj))
+  w(`claude-${KEY_A}.json`, reading(KEY_A, 'Ultra', 10, T0))
+  w(`claude-${KEY_B}.json`, reading(KEY_B, 'Pro', 20, T0 + 1000))
+  w('claude-aaaaaaaaaaa1.json', reading(KEY_B, 'Pro', 99, T0)) // nome de uma chave, campo conta de outra
+  w('claude-code.json', { versao: 1, fonte: 'claude-code', nome: 'Outro', atualizado: new Date(T0).toISOString(), janelas: [] }) // não é chave: é outra fonte
+  w('codex.json', { versao: 1, fonte: 'codex', nome: 'Codex', atualizado: 'x', janelas: [] })
+  const r = u.readUsageFolder(dir)
+  assert.deepEqual(r.claudeFiles.map((f) => f.fonte).sort(), [`claude-${KEY_A}`, `claude-${KEY_B}`].sort())
+  assert.equal(r.claude.fonte, `claude-${KEY_B}`)
+  assert.deepEqual(r.sources.map((s) => s.fonte), ['claude-code', 'codex'])
+  fs.rmSync(dir, { recursive: true, force: true })
+})
+
+test('uso no host com duas contas: a logada pelo cache e a outra pela status line, sem vazar UUID nem e-mail', async () => {
+  const data = tmp()
+  const paths = notchPaths(data)
+  const home = tmp()
+  const claudeJson = path.join(home, '.claude.json')
+  fs.writeFileSync(claudeJson, JSON.stringify({ oauthAccount: JSON.parse(accountText(ORG_A)), cachedUsageUtilization: CACHE }))
+  fs.mkdirSync(path.join(data, 'uso'), { recursive: true })
+  fs.writeFileSync(path.join(data, 'uso', `claude-${KEY_B}.json`), JSON.stringify(reading(KEY_B, 'Pro', 33, Date.now())))
+  fs.writeFileSync(path.join(data, 'uso', 'claude.json'), JSON.stringify(reading(null, null, 12, T0 - 3600e3)))
+  const sent = []
+  const logs = []
+  const usage = u.createUsage({ paths, send: (m) => sent.push(m), log: (m) => logs.push(m), nodeExe: () => '/usr/bin/node', claudeJson, claudeSettings: path.join(home, 'settings.json'), root: data })
+  usage.start()
+  const sources = sent.find((m) => m.type === 'usage').sources
+  // B (status line, agora) e A (cache; o claude.json antigo, mais velho, vira a mesma conta A e perde para o cache)
+  assert.deepEqual(sources.map((s) => [s.fonte, s.via, s.plano]), [[`claude-${KEY_B}`, undefined, 'Pro'], [`claude-${KEY_A}`, 'cache', 'Ultra']])
+  const everything = JSON.stringify(sent) + logs.join('\n')
+  for (const proibido of [ORG_A, ORG_B, EMAIL, 'organizationUuid']) assert.equal(everything.includes(proibido), false, `vazou ${proibido}`)
+  usage.stop()
+  fs.rmSync(data, { recursive: true, force: true })
+  fs.rmSync(home, { recursive: true, force: true })
+})

@@ -52,7 +52,8 @@ foreach ($fn in 'Start-ClaudeWatchers', 'Stop-ClaudeWatchers') { Set-Item -Path 
 $allFalse = @{}
 foreach ($k in $CAPABILITY_DETECTORS.Keys) { $allFalse[$k] = { $false } }
 $caps = Get-HostCapabilities -Detectors $allFalse
-Check 'capacidades: as 28 chaves existem' $caps.Count 28
+Check 'capacidades: as 29 chaves existem' $caps.Count 29
+Check 'capacidades: quickSettings tem detector' $caps.Contains('quickSettings') $true
 Check 'capacidades: dockTop tem detector' $caps.Contains('dockTop') $true
 Check 'capacidades: winKey e tray têm detector' (@($caps.Keys | Where-Object { $_ -in 'winKey', 'tray' }).Count) 2
 Check 'capacidades: todas falsas com detectores falsos' (@($caps.Values | Where-Object { $_ }).Count) 0
@@ -255,7 +256,7 @@ function Get-HostFunctionText([string]$file, [string[]]$names) {
 Add-Type -TypeDefinition @'
 namespace Notch2 {
     public static class ClaudeUsageCache { public static int Calls; public static string LastError; public static long LastFetchedAtMs; public static string Read(string path) { Calls++; return null; } }
-    public static class ClaudeUsageDesktop { public static int Calls; public static string LastError; public static long LastSampleAtMs; public static string Read(string dir, string cache) { Calls++; return null; } }
+    public static class ClaudeUsageDesktop { public static int Calls; public static string LastError; public static long LastSampleAtMs; public static string[] Read(string dir, System.Collections.Generic.IDictionary<string, string> known) { Calls++; return new string[0]; } }
 }
 '@
 foreach ($text in (Get-HostFunctionText 'usage.ps1' @('Test-UsageModuleOn', 'Read-UsageCache', 'Read-UsageDesktop'))) { . ([scriptblock]::Create($text)) }

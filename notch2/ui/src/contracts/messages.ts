@@ -6,6 +6,7 @@ import type { MediaAction, MediaSession } from '../lib/media'
 import type { GameSummary, NotchSettings, Placement, RawNotchSettings } from '../lib/settings'
 import type { QueueItem } from '../lib/queue'
 import type { AvellMode, DeviceControls, GameConfig, GameSettings, LaunchTarget, PowerMode, RadioKind, SystemStats } from '../lib/device'
+import type { DisplayMode, QuickState } from '../lib/quick-settings'
 import type { AudioPeaks, AudioState, MicTestState } from '../lib/sound'
 import type { NetworkState } from '../lib/network'
 import type { AgendaColor, AgendaState } from '../lib/agenda'
@@ -41,6 +42,10 @@ export type HostMessage =
   | { type: 'media'; sessions: MediaSession[] }
   | { type: 'image'; key: string; data: string }
   | ({ type: 'controls' } & DeviceControls)
+  /** fileira Avião, Hotspot e Projetar da aba Note: só enquanto a interface manda quickWatch on e só quando muda (capacidade quickSettings) */
+  | ({ type: 'quick' } & QuickState)
+  /** resposta ao hotspotPassword: a senha da rede do hotspot (null = o Windows não deu); só a pedido, nunca vai para o log */
+  | { type: 'hotspotPassword'; value: string | null }
   | ({ type: 'system' } & SystemStats)
   | { type: 'game'; on: boolean }
   | ({ type: 'gameConfig' } & GameConfig)
@@ -129,6 +134,13 @@ export type UiMessage =
   | { type: 'powerMode'; mode: PowerMode }
   | { type: 'launch'; target: LaunchTarget }
   | { type: 'kbLayout'; id: string }
+  /** a fileira Avião, Hotspot e Projetar está na tela (on) ou saiu: o host só lê enquanto estiver (a cada 3 s) */
+  | { type: 'quickWatch'; on: boolean }
+  /** liga/desliga o avião ou o hotspot, ou troca a projeção (lista fixa de modos no host); o host responde com quick */
+  | { type: 'quickAction'; action: 'airplane' | 'hotspot'; on: boolean }
+  | { type: 'quickAction'; action: 'display'; mode: DisplayMode }
+  /** pede a senha do hotspot (a folha do hotspot está aberta e o usuário apertou "Mostrar senha") */
+  | { type: 'hotspotPassword' }
   | { type: 'audioWatch'; on: boolean }
   | { type: 'audioDefault'; id: string }
   | { type: 'audioApp'; pid: number; volume?: number; muted?: boolean }

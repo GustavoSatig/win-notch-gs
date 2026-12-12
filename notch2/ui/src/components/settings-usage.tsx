@@ -1,15 +1,19 @@
 import { Bell, Gauge } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { OptionRow } from './option-row'
 import { UsageBar } from './usage-chip'
 import { SettingsLink, SettingsTabs, type SettingsPageProps } from './settings-parts'
 import { UsageDiagnosis } from './usage-diagnosis'
 import { useIntegration } from '../hooks/use-integration'
+import { useTypingField } from '../hooks/use-typing-field'
 import type { UsageApi } from '../hooks/use-usage'
 import { revealSetting } from '../lib/reveal-setting'
 import type { SettingsPage } from '../lib/settings-pages'
-import { USAGE_LEVELS, type UsageLevel } from '../lib/settings'
+import { USAGE_ACCOUNT_LABEL_MAX, USAGE_ACCOUNTS_MAX, USAGE_LEVELS, type NotchSettings, type UsageLevel } from '../lib/settings'
 import { formatAgoShort } from '../lib/integration'
-import { forecastColor, forecastText, forecastTitle, formatReturn, levelColor, type StatusLineState, type UsageVia } from '../lib/usage'
+import { forecastColor, forecastText, forecastTitle, formatReturn, isClaudeSource, levelColor, type StatusLineState, type UsageSource, type UsageVia } from '../lib/usage'
+
+const noTyping = () => {}
 
 interface StateView {
   title: string
@@ -42,9 +46,74 @@ function viaText(via: UsageVia, ageMs: number): string {
   return 'via status line'
 }
 
+// "Nome desta conta" no cartão de cada conta do Claude (só com 2 ou mais contas). Campo de texto dos Ajustes (foco pelo useTypingField);
+// grava ao sair do campo ou no Enter (Esc desfaz), não a cada tecla. Vazio volta ao nome padrão (o plano ou "Conta N"). Quem usa dá a `key` com o nome salvo:
+// o campo recomeça do nome salvo quando ele muda por fora (a configuração chega do host)
+function AccountNameField({ source, settings, onChange, onTyping }: { source: UsageSource; settings: NotchSettings; onChange: (next: NotchSettings) => void; onTyping: (typing: boolean) => void }) {
+  const key = source.account ?? ''
+  const saved = settings.usageAccounts[key] ?? ''
+  const [draft, setDraft] = useState(saved)
+  const typing = useTypingField(onTyping)
+  const undo = useRef(false)
+
+  const commit = () => {
+    const label = draft.trim().slice(0, USAGE_ACCOUNT_LABEL_MAX)
+    setDraft(label)
+    if (label === saved) return
+    const next = { ...settings.usageAccounts }
+    if (label) {
+      if (!(key in next) && Object.keys(next).length >= USAGE_ACCOUNTS_MAX) return
+      next[key] = label
+    } else delete next[key]
+    onChange({ ...settings, usageAccounts: next })
+  }
+
+  return (
+    <label data-setting="usage.accounts" className="flex h-5 items-center gap-1.5 text-[10.5px] text-white/40" title="Como esta conta aparece no chip, na dica e nos avisos de uso">
+      <span className="shrink-0">Nome desta conta</span>
+      <input
+        type="text"
+        value={draft}
+        maxLength={USAGE_ACCOUNT_LABEL_MAX}
+        placeholder={source.defaultLabel}
+        aria-label="Nome desta conta"
+        spellCheck={false}
+        autoComplete="off"
+        onFocus={typing.onFocus}
+        onBlur={() => {
+          typing.onBlur()
+          if (undo.current) {
+            undo.current = false
+            setDraft(saved)
+          } else commit()
+        }}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur()
+          else if (event.key === 'Escape' && draft !== saved) {
+            event.preventDefault()
+            event.stopPropagation()
+            undo.current = true
+            event.currentTarget.blur()
+          }
+        }}
+        className="h-5 min-w-0 flex-1 rounded-md bg-white/[0.07] px-1.5 text-[11px] font-medium text-white outline-none transition placeholder:text-white/30 focus:bg-white/[0.12]"
+      />
+    </label>
+  )
+}
+
 // Ajustes › Claude › Uso da IA (aba): status line do Claude Code (de onde vem a leitura) e avisos por nível
-export function SettingsUsage({ settings, onChange, usage, onNavigate }: SettingsPageProps & { usage: UsageApi; onNavigate: (page: SettingsPage) => void }) {
+export function SettingsUsage({
+  settings,
+  onChange,
+  usage,
+  onNavigate,
+  onTyping = noTyping,
+}: SettingsPageProps & { usage: UsageApi; onNavigate: (page: SettingsPage) => void; onTyping?: (typing: boolean) => void }) {
   const { sources, status, install, now } = usage
+  // Com 2 ou mais contas do Claude, cada cartão dela ganha o campo "Nome desta conta"
+  const manyAccounts = sources.filter((s) => isClaudeSource(s.id)).length >= 2
   // Saúde da integração: só serve para explicar por que não há leitura
   const { health } = useIntegration()
   const view = describeState(status)
@@ -151,6 +220,7 @@ export function SettingsUsage({ settings, onChange, usage, onNavigate }: Setting
                 {s.stale && <span className="font-normal text-white/50"> · pode estar desatualizado</span>}
               </p>
               <p className="text-[10.5px] leading-[14px] text-white/40">{viaText(s.via, now - s.updatedAt)}</p>
+              {manyAccounts && s.account && isClaudeSource(s.id) && <AccountNameField key={s.account + ':' + (settings.usageAccounts[s.account] ?? '')} source={s} settings={settings} onChange={onChange} onTyping={onTyping} />}
               {s.windows.map((w) => {
                 const back = formatReturn(w.resetsAt, now)
                 const forecast = forecastText(w, now)

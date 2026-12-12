@@ -110,13 +110,17 @@ export interface RawUsageWindow {
 
 export interface RawUsageFile {
   versao: number
-  /** igual ao nome do arquivo (^[a-z0-9-]{1,32}$) */
+  /** igual ao nome do arquivo (^[a-z0-9-]{1,32}$); o Claude com conta conhecida é `claude-<conta>` */
   fonte: string
   nome: string
   atualizado: string
   janelas: RawUsageWindow[]
   /** de onde o host leu: 'cache' = cache do Claude Code (~/.claude.json); 'desktop' = histórico do Claude Desktop; sem o campo = status line (statusline.js) */
   via?: 'cache' | 'desktop'
+  /** só no Claude: chave da conta = 12 primeiros hex do SHA-256 do organizationUuid em minúsculas (^[0-9a-f]{12}$). Nunca o UUID, e-mail ou nome */
+  conta?: string
+  /** só no Claude: nome do plano (planDisplayName, até 24 caracteres), usado como rótulo padrão da conta */
+  plano?: string
 }
 
 // ---------- <dados>/agentes/<sessao>/<agente>.json e sessao.json ----------

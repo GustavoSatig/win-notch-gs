@@ -1,5 +1,5 @@
 import type { ClaudeSession } from './claude'
-import type { UsageSource } from './usage'
+import { newestClaude, type UsageSource } from './usage'
 
 // Neko, o mascote do notch: acessórios que mostram o que os agentes (sessões do Claude) estão fazendo
 export const NEKO_NAME = 'Neko'
@@ -34,7 +34,7 @@ export function nekoLook(sessions: ClaudeSession[], musicPlaying: boolean): Neko
   }
 }
 
-// Uso do limite da conta, lido das fontes de uso (a status line do Claude Code grava uso/claude.json)
+// Uso do limite da conta, lido das fontes de uso (a status line do Claude Code grava uso/claude-<conta>.json)
 export interface ClaudeUsage {
   /** maior % usado entre as janelas do Claude que ainda valem (5 h, semana, gasto) */
   percent: number
@@ -43,12 +43,12 @@ export interface ClaudeUsage {
 }
 
 const NEAR_LIMIT_PERCENT = 80 // a partir daqui o Neko fica cansado
-const CLAUDE_SOURCE = 'claude'
 const WINDOW_TEXT: Record<string, string> = { '5h': 'de 5 h', semana: 'da semana', gasto: 'de gasto' }
 
-// Leitura do Claude que vale agora: fonte recente (leitura velha não deixa o Neko cansado à toa) e janela que ainda não recomeçou
+// Leitura do Claude que vale agora: fonte recente (leitura velha não deixa o Neko cansado à toa) e janela que ainda não recomeçou.
+// Com mais de uma conta, vale a de leitura mais nova (a conta que está sendo usada agora)
 export function claudeUsage(sources: UsageSource[]): ClaudeUsage | null {
-  const source = sources.find((s) => s.id === CLAUDE_SOURCE && !s.stale)
+  const source = newestClaude(sources, (s) => !s.stale)
   if (!source) return null
   let best: ClaudeUsage | null = null
   for (const w of source.windows) {

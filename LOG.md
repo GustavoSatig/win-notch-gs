@@ -357,3 +357,8 @@
 - Junção: antes da primeira leitura do host a chave fica travada ("Lendo…"), para um clique cedo não rodar o `up`.
 - Testes: interface 513, celular 73, Linux 161, todos do host; previews `tailscale-rapidas` e `tailscale-ajustes` sem ERRADO. A confirmar no real: `set`/`up` sem admin e `CorpDNS: false`.
   → desfazer: `git revert` do commit, `npm run build` e reabrir o notch
+
+## 12/12/2026 — Celular › Avisos do Claude mais claros e respondíveis
+- (`Hub - notch #27`) Notificação com o nome do note no título ("<nome> · Claude precisa de você"), tirado do painel guardado no service worker (`sw-notes.ts`, IndexedDB). Com um pedido de permissão só: Permitir e Negar direto na notificação (o SW usa o Bearer do note guardado no IndexedDB da mesma origem, apagado quando o note sai do painel; payload ganha só o id opaco do pedido). Cartão com nomes em português ("Pergunta do Claude", "Rodar comando", "Editar arquivo"…). Card do painel com pedido esperando ganha "Responder".
+- Testes: interface 519, celular 74; previews `celular-pedidos`, `celular-painel`, `celular-pwa` sem ERRADO. A testar no Android: ações da notificação.
+  → desfazer: `git revert` do commit e `npm run build`

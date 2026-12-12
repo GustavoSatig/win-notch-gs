@@ -4,7 +4,8 @@ import { addOfflineNote, addTailnetNote, loadPanel, MAX_NOTES, panelNote, remove
 import { fetchState, removeDevice } from './phone-api'
 import { NoteDetail } from './phone-app'
 import { AddNote, PairScreen, type PairedNote } from './scan'
-import { CARD_TEXT, cardStateFromError, claudeSummary, isNoteHost, parseNoteHash, parsePairHash, type CardState, type PhoneStateData } from './phone-logic'
+import { CARD_TEXT, cardStateFromError, claudeSummary, firstRequestToAnswer, isNoteHost, parseNoteHash, parsePairHash, type CardState, type PhoneStateData } from './phone-logic'
+import { syncSwNotes } from './sw-notes'
 
 // Painel de todos os notes: um card por note (cada um com o próprio token), tocar abre o detalhe. A PWA fica instalada no note onde foi
 // aberta e chama os outros por fetch cross-origin (a ponte de cada note só aceita origens da mesma tailnet).
@@ -68,29 +69,38 @@ function usePanelStates(notes: readonly PanelNote[], active: boolean): Record<st
 
 const STATE_DOT: Record<CardState, string> = { ok: 'bg-emerald-400', network: 'bg-white/30', revoked: 'bg-rose-400', owner: 'bg-amber-400', offline: 'bg-white/30', error: 'bg-amber-400' }
 
-function NoteCard({ note, info, onOpen }: { note: PanelNote; info: CardInfo | undefined; onOpen: () => void }) {
+/** Card de um note. Tocar abre o detalhe; com pedido do Claude esperando, o botão "Responder" abre o detalhe já no pedido (o botão fica fora do card-botão: não se aninha botão) */
+function NoteCard({ note, info, onOpen, onAnswer }: { note: PanelNote; info: CardInfo | undefined; onOpen: () => void; onAnswer: (requestId: string) => void }) {
   const state: CardState | null = note.kind === 'offline' ? 'offline' : (info?.state ?? null)
   const data = info?.data ?? null
   const needs = data?.claude.requests.length ?? 0
+  const toAnswer = data ? firstRequestToAnswer(data.claude.requests) : null
   return (
-    <button type="button" onClick={onOpen} className="flex w-full flex-col gap-2 rounded-2xl bg-white/[0.06] p-4 text-left transition active:scale-[0.99]">
-      <div className="flex items-center justify-between gap-3">
-        <span className="min-w-0 truncate text-base font-semibold">{note.label}</span>
-        <span className={`size-2.5 shrink-0 rounded-full ${state ? STATE_DOT[state] : 'bg-white/20'}`} />
-      </div>
-      {state === null && <p className="text-sm text-white/45">Consultando…</p>}
-      {state !== null && state !== 'ok' && <p className={`text-sm ${state === 'revoked' || state === 'owner' || state === 'error' ? 'text-amber-300' : 'text-white/55'}`}>{CARD_TEXT[state]}</p>}
-      {state === 'ok' && data && (
-        <>
-          <p className="text-sm text-white/65">
-            Notch <span className={data.notch.alive ? 'font-semibold text-emerald-300' : 'text-white/45'}>{data.notch.alive ? 'aberto' : 'fechado'}</span>
-            {data.gameMode && <span className="font-semibold text-amber-300"> · Modo Jogo</span>}
-          </p>
-          <p className="text-sm text-white/50">{claudeSummary(data.claude.sessions)}</p>
-          {needs > 0 && <p className="text-sm font-semibold text-amber-300">Claude precisa de você{needs > 1 ? ` (${needs})` : ''}</p>}
-        </>
+    <div className="flex w-full flex-col gap-3 rounded-2xl bg-white/[0.06] p-4">
+      <button type="button" onClick={onOpen} className="flex w-full flex-col gap-2 text-left transition active:scale-[0.99]">
+        <div className="flex w-full items-center justify-between gap-3">
+          <span className="min-w-0 truncate text-base font-semibold">{note.label}</span>
+          <span className={`size-2.5 shrink-0 rounded-full ${state ? STATE_DOT[state] : 'bg-white/20'}`} />
+        </div>
+        {state === null && <p className="text-sm text-white/45">Consultando…</p>}
+        {state !== null && state !== 'ok' && <p className={`text-sm ${state === 'revoked' || state === 'owner' || state === 'error' ? 'text-amber-300' : 'text-white/55'}`}>{CARD_TEXT[state]}</p>}
+        {state === 'ok' && data && (
+          <>
+            <p className="text-sm text-white/65">
+              Notch <span className={data.notch.alive ? 'font-semibold text-emerald-300' : 'text-white/45'}>{data.notch.alive ? 'aberto' : 'fechado'}</span>
+              {data.gameMode && <span className="font-semibold text-amber-300"> · Modo Jogo</span>}
+            </p>
+            <p className="text-sm text-white/50">{claudeSummary(data.claude.sessions)}</p>
+            {needs > 0 && <p className="text-sm font-semibold text-amber-300">Claude precisa de você{needs > 1 ? ` (${needs})` : ''}</p>}
+          </>
+        )}
+      </button>
+      {state === 'ok' && toAnswer && (
+        <button type="button" onClick={() => onAnswer(toAnswer)} className="h-11 w-full rounded-full bg-emerald-400 text-base font-semibold text-black transition active:scale-[0.98]">
+          Responder
+        </button>
       )}
-    </button>
+    </div>
   )
 }
 
@@ -143,9 +153,15 @@ export function PanelApp() {
       notesRef.current = next
       setNotes(next)
       savePanel(store, next)
+      void syncSwNotes(next) // o service worker lê daqui o nome do note (título do aviso) e o Bearer (Permitir/Negar na notificação)
     },
     [store],
   )
+
+  // Ao abrir: entrega ao service worker os notes que já estavam no painel (quem pareou antes desta versão não passa pelo commit)
+  useEffect(() => {
+    void syncSwNotes(notesRef.current)
+  }, [])
 
   // O aviso (push) leva o toque até aqui: o service worker manda { t: 'pedido', note? } e o detalhe daquele note abre
   useEffect(() => {
@@ -242,7 +258,7 @@ export function PanelApp() {
         <ul className="flex flex-col gap-3" aria-label="Notes">
           {notes.map((note) => (
             <li key={note.id}>
-              <NoteCard note={note} info={states[note.id]} onOpen={() => setView({ kind: 'detail', id: note.id, focus: null })} />
+              <NoteCard note={note} info={states[note.id]} onOpen={() => setView({ kind: 'detail', id: note.id, focus: null })} onAnswer={(requestId) => setView({ kind: 'detail', id: note.id, focus: requestId })} />
             </li>
           ))}
         </ul>

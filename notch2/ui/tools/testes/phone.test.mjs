@@ -505,13 +505,13 @@ test('painel: o token de um note só vai para o endereço dele (cliente HTTP com
 })
 
 /** Service worker do arquivo de verdade com um escopo dado (raiz = note do painel; ./n/<id>/ = outro note) */
-async function loadSw(scope) {
+async function loadSw(scope, extra = {}) {
   const { readFileSync } = await import('node:fs')
   const { fileURLToPath } = await import('node:url')
   const source = readFileSync(fileURLToPath(new URL('../../phone-public/sw.js', import.meta.url)), 'utf8')
   const shown = []
   const handlers = {}
-  const self = { opened: null, addEventListener: (type, fn) => (handlers[type] = fn), skipWaiting() {}, clients: { claim() {}, matchAll: async () => [], openWindow: async (url) => (self.opened = url) }, registration: { scope, showNotification: async (title, options) => shown.push({ title, ...options }) } }
+  const self = { opened: null, addEventListener: (type, fn) => (handlers[type] = fn), skipWaiting() {}, clients: { claim() {}, matchAll: async () => [], openWindow: async (url) => (self.opened = url) }, registration: { scope, showNotification: async (title, options) => shown.push({ title, ...options }) }, ...extra }
   new Function('self', source)(self)
   const run = async (name, event) => {
     let waited
@@ -547,6 +547,252 @@ test('painel: service worker de outro note usa o escopo ./n/<id>/ — aviso sepa
   assert.equal(root.self.opened, 'https://avell.tail1234.ts.net/#pedido')
   // o escopo que o app registra e o que o service worker lê são o mesmo: scopeToNoteId concorda
   assert.equal(logic.scopeToNoteId('https://avell.tail1234.ts.net/n/abcd1234/'), 'abcd1234')
+})
+
+// ---------- Celular › Avisos do Claude mais claros e respondíveis ----------
+
+const swSync = await import('../../src/phone/sw-notes.ts')
+
+/** IndexedDB de mentira, só o que o sw.js e o sw-notes.ts usam: open (com upgrade), transaction com getAll/clear/put. A mesma instância serve à página (que grava) e ao SW (que lê) */
+function fakeIndexedDb() {
+  const data = new Map()
+  const keys = new Map()
+  const later = (fn) => setTimeout(fn, 0)
+  const db = {
+    objectStoreNames: { contains: (name) => data.has(name) },
+    createObjectStore(name, options) {
+      data.set(name, new Map())
+      keys.set(name, options.keyPath)
+      return {}
+    },
+    close() {},
+    transaction(name) {
+      const rows = data.get(name)
+      const tx = { oncomplete: null, onerror: null, onabort: null, pending: 0 }
+      const run = (compute) => {
+        const req = { result: undefined, error: null, onsuccess: null, onerror: null }
+        const result = compute()
+        tx.pending++
+        later(() => {
+          req.result = result
+          req.onsuccess?.({ target: req })
+          if (--tx.pending === 0) later(() => tx.oncomplete?.())
+        })
+        return req
+      }
+      const store = {
+        getAll: () => run(() => [...rows.values()].map((v) => structuredClone(v))),
+        clear: () => run(() => void rows.clear()),
+        put: (value) => run(() => void rows.set(value[keys.get(name)], structuredClone(value))),
+      }
+      tx.objectStore = () => store
+      return tx
+    },
+  }
+  return {
+    data,
+    open() {
+      const req = { result: db, error: null, onupgradeneeded: null, onsuccess: null, onerror: null }
+      later(() => {
+        if (!data.has('notes')) req.onupgradeneeded?.({ target: req })
+        req.onsuccess?.({ target: req })
+      })
+      return req
+    },
+  }
+}
+
+const THINKPAD = 'thinkpad.tail1234.ts.net'
+const panelNotes = () => [
+  tailnetNote({ id: 'aaaa1111', host: PANEL, label: 'Avell', token: TOKEN_A }),
+  tailnetNote({ id: 'bbbb2222', host: THINKPAD, label: 'ThinkPad', token: TOKEN_B }),
+  { id: 'cccc3333', kind: 'offline', label: 'PC da empresa', addedAt: '2026-12-11T12:00:00.000Z' },
+]
+const pushOf = (json) => ({ data: { json: () => json } })
+
+test('avisos: o app guarda no IndexedDB só id, endereço, nome e token dos notes com conexão (o sem Tailscale não entra) e o service worker usa os mesmos nomes', async () => {
+  assert.deepEqual(swSync.swNotes(panelNotes()), [
+    { id: 'aaaa1111', host: PANEL, label: 'Avell', token: TOKEN_A },
+    { id: 'bbbb2222', host: THINKPAD, label: 'ThinkPad', token: TOKEN_B },
+  ])
+  const idb = fakeIndexedDb()
+  assert.equal(await swSync.syncSwNotes(panelNotes(), idb), true)
+  assert.deepEqual([...idb.data.get('notes').keys()].sort(), ['aaaa1111', 'bbbb2222'])
+  // o note que sai do painel sai do banco junto; renomear e trocar o token regravam
+  assert.equal(await swSync.syncSwNotes([tailnetNote({ label: 'Avell novo', token: TOKEN_B })], idb), true)
+  assert.deepEqual([...idb.data.get('notes').values()], [{ id: 'aaaa1111', host: PANEL, label: 'Avell novo', token: TOKEN_B }])
+  assert.equal(await swSync.syncSwNotes([], idb), true)
+  assert.equal(idb.data.get('notes').size, 0, 'painel vazio = banco vazio')
+  // sem IndexedDB ou com erro: false, sem lançar
+  assert.equal(await swSync.syncSwNotes(panelNotes(), undefined), false)
+  assert.equal(await swSync.syncSwNotes(panelNotes(), { open: () => { throw new Error('negado') } }), false)
+  // nomes iguais nos dois lados (o sw.js é um arquivo solto: não importa nada do app)
+  const { readFileSync } = await import('node:fs')
+  const { fileURLToPath } = await import('node:url')
+  const sw = readFileSync(fileURLToPath(new URL('../../phone-public/sw.js', import.meta.url)), 'utf8')
+  assert.ok(sw.includes("const DB_NAME = '" + swSync.SW_DB_NAME + "'"))
+  assert.ok(sw.includes('const DB_VERSION = ' + swSync.SW_DB_VERSION))
+  assert.ok(sw.includes("const STORE = '" + swSync.SW_STORE + "'"))
+})
+
+test('avisos: título "<nome do note> · Claude precisa de você" pelo nome guardado; sem nome guardado, o título de antes', async () => {
+  const idb = fakeIndexedDb()
+  await swSync.syncSwNotes(panelNotes(), idb)
+  const root = await loadSw('https://' + PANEL + '/', { indexedDB: idb })
+  await root.run('push', { data: { json: () => ({ t: 'claude', n: 1, p: 'win-notch-gs' }) } })
+  assert.equal(root.shown.at(-1).title, 'Avell · Claude precisa de você', 'o note da raiz é o do endereço da página')
+  assert.equal(root.shown.at(-1).body, 'win-notch-gs: um pedido esperando você')
+  assert.equal(root.shown.at(-1).tag, 'claude')
+  // o aviso do ThinkPad diz ThinkPad (era o endereço do Avell que aparecia no Android)
+  const think = await loadSw('https://' + PANEL + '/n/bbbb2222/', { indexedDB: idb })
+  await think.run('push', { data: { json: () => ({ t: 'claude', n: 2, p: 'x' }) } })
+  assert.equal(think.shown.at(-1).title, 'ThinkPad · Claude precisa de você')
+  assert.equal(think.shown.at(-1).tag, 'claude-bbbb2222')
+  assert.equal(think.shown.at(-1).body, '2 pedidos esperando você')
+  // renomear no painel muda o título do aviso seguinte
+  await swSync.syncSwNotes(panelNotes().map((n) => (n.id === 'bbbb2222' ? { ...n, label: 'Trabalho' } : n)), idb)
+  await think.run('push', { data: { json: () => ({ t: 'claude', n: 1, p: '' }) } })
+  assert.equal(think.shown.at(-1).title, 'Trabalho · Claude precisa de você')
+  // note removido do painel, banco vazio, escopo sem registro e sem IndexedDB: título simples
+  await swSync.syncSwNotes(panelNotes().filter((n) => n.id !== 'bbbb2222'), idb)
+  await think.run('push', { data: { json: () => ({ t: 'claude', n: 1, p: '' }) } })
+  assert.equal(think.shown.at(-1).title, 'Claude precisa de você')
+  const other = await loadSw('https://' + PANEL + '/n/zzzz9999/', { indexedDB: idb })
+  await other.run('push', { data: { json: () => ({ t: 'claude', n: 1, p: '' }) } })
+  assert.equal(other.shown.at(-1).title, 'Claude precisa de você')
+  const broken = await loadSw('https://' + PANEL + '/', { indexedDB: { open: () => { throw new Error('negado') } } })
+  await broken.run('push', { data: { json: () => ({ t: 'claude', n: 1, p: '' }) } })
+  assert.equal(broken.shown.at(-1).title, 'Claude precisa de você')
+  // endereço fora do formato no banco nunca vira nome nem destino
+  idb.data.get('notes').set('aaaa1111', { id: 'aaaa1111', host: 'evil.example.com', label: 'Falso', token: TOKEN_A })
+  await root.run('push', { data: { json: () => ({ t: 'claude', n: 1, p: '', id: 'sess-1-abc' }) } })
+  assert.equal(root.shown.at(-1).title, 'Claude precisa de você')
+  assert.equal(root.shown.at(-1).actions, undefined)
+})
+
+test('avisos: Permitir e Negar só com UM pedido de permissão (id no payload) e o token do note guardado; o aviso nunca leva ferramenta nem alvo', async () => {
+  const idb = fakeIndexedDb()
+  await swSync.syncSwNotes(panelNotes(), idb)
+  const root = await loadSw('https://' + PANEL + '/', { indexedDB: idb })
+  await root.run('push', { data: { json: () => ({ t: 'claude', n: 1, p: 'win-notch-gs', id: 'sess-1-abc', alvo: 'SEGREDO', ferramenta: 'Bash', titulo: 'SEGREDO-TITULO' }) } })
+  const one = root.shown.at(-1)
+  assert.deepEqual(one.actions, [{ action: 'allow', title: 'Permitir' }, { action: 'deny', title: 'Negar' }])
+  assert.deepEqual(one.data, { id: 'sess-1-abc' })
+  assert.ok(!JSON.stringify(one).includes('SEGREDO') && !JSON.stringify(one).includes('Bash'))
+  // sem ações: mais de um pedido (mesmo com id), pergunta/sem id, id ruim
+  for (const payload of [{ t: 'claude', n: 2, p: 'x', id: 'sess-1-abc' }, { t: 'claude', n: 1, p: 'x' }, { t: 'claude', n: 1, p: 'x', id: '../x' }, { t: 'claude', n: 1, p: 'x', id: 7 }, { t: 'claude', n: 1, p: 'x', id: 'a'.repeat(65) }]) {
+    await root.run('push', pushOf(payload))
+    assert.equal(root.shown.at(-1).actions, undefined, JSON.stringify(payload))
+    assert.deepEqual(root.shown.at(-1).data, { id: '' })
+  }
+  // sem o token do note guardado (app ainda não gravou, ou note sem Bearer): só o aviso
+  idb.data.get('notes').set('aaaa1111', { id: 'aaaa1111', host: PANEL, label: 'Avell', token: '' })
+  await root.run('push', pushOf({ t: 'claude', n: 1, p: 'x', id: 'sess-1-abc' }))
+  assert.equal(root.shown.at(-1).actions, undefined)
+  assert.equal(root.shown.at(-1).title, 'Avell · Claude precisa de você')
+  const empty = await loadSw('https://' + PANEL + '/', { indexedDB: fakeIndexedDb() })
+  await empty.run('push', pushOf({ t: 'claude', n: 1, p: 'x', id: 'sess-1-abc' }))
+  assert.equal(empty.shown.at(-1).actions, undefined)
+})
+
+test('avisos: tocar em Permitir/Negar responde pela ponte do note com o Bearer dele; sucesso é silencioso, falha vira "Não deu: abra o app"', async () => {
+  const idb = fakeIndexedDb()
+  await swSync.syncSwNotes(panelNotes(), idb)
+  const calls = []
+  let answer = { status: 200 }
+  const fetchFake = async (url, init) => {
+    calls.push({ url, init })
+    if (answer instanceof Error) throw answer
+    return answer
+  }
+  const tap = async (sw, action, data = { id: 'sess-1-abc' }) => {
+    let closed = 0
+    await sw.run('notificationclick', { action, notification: { close: () => closed++, data } })
+    return closed
+  }
+  const root = await loadSw('https://' + PANEL + '/', { indexedDB: idb, fetch: fetchFake })
+  assert.equal(await tap(root, 'allow'), 1, 'fecha a notificação')
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, 'https://' + PANEL + '/api/claude/answer')
+  assert.equal(calls[0].init.method, 'POST')
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer ' + TOKEN_A)
+  assert.deepEqual(JSON.parse(calls[0].init.body), { id: 'sess-1-abc', decision: 'allow' })
+  assert.deepEqual([calls[0].init.credentials, calls[0].init.redirect, calls[0].init.referrerPolicy, calls[0].init.cache], ['omit', 'error', 'no-referrer', 'no-store'])
+  assert.equal(root.shown.length, 0, 'deu certo: nenhuma notificação nova')
+  assert.equal(root.self.opened, null, 'responder pela notificação não abre o app')
+  // Negar, e o ThinkPad usa o endereço e o token DELE (o do Avell nunca vai para lá)
+  const think = await loadSw('https://' + PANEL + '/n/bbbb2222/', { indexedDB: idb, fetch: fetchFake })
+  await tap(think, 'deny', { id: 'perm-9' })
+  assert.equal(calls[1].url, 'https://' + THINKPAD + '/api/claude/answer')
+  assert.equal(calls[1].init.headers.Authorization, 'Bearer ' + TOKEN_B)
+  assert.deepEqual(JSON.parse(calls[1].init.body), { id: 'perm-9', decision: 'deny' })
+  assert.ok(calls.every((c) => !JSON.stringify(c.init.headers).includes(c.url.includes(THINKPAD) ? TOKEN_A : TOKEN_B)))
+  // falha: 409 (já respondido), 401 (token revogado), erro de rede
+  for (const failure of [{ status: 409 }, { status: 401 }, { status: 500 }, new TypeError('Failed to fetch')]) {
+    answer = failure
+    await tap(think, 'allow')
+    const last = think.shown.at(-1)
+    assert.equal(last.title, 'Não deu: abra o app', String(failure.status ?? failure.message))
+    assert.equal(last.body, 'ThinkPad: o pedido do Claude continua esperando você')
+    assert.equal(last.tag, 'claude-bbbb2222')
+    assert.equal(last.actions, undefined)
+  }
+  // note que o app nunca guardou, e endereço adulterado no banco: nada sai pela rede
+  const before = calls.length
+  const unknown = await loadSw('https://' + PANEL + '/n/zzzz9999/', { indexedDB: idb, fetch: fetchFake })
+  await tap(unknown, 'allow')
+  assert.equal(unknown.shown.at(-1).title, 'Não deu: abra o app')
+  assert.equal(unknown.shown.at(-1).body, 'O pedido do Claude continua esperando você')
+  idb.data.get('notes').set('bbbb2222', { id: 'bbbb2222', host: 'evil.example.com', label: 'ThinkPad', token: TOKEN_B })
+  await tap(think, 'allow')
+  assert.equal(think.shown.at(-1).title, 'Não deu: abra o app')
+  assert.equal(calls.length, before, 'o token não sai para endereço de fora do formato')
+  // toque no corpo da notificação (sem ação), ou ação sem id: abre o app como antes e não responde nada
+  answer = { status: 200 }
+  await tap(root, '')
+  assert.equal(root.self.opened, 'https://' + PANEL + '/#pedido')
+  root.self.opened = null
+  await tap(root, 'allow', { id: '' })
+  await tap(root, 'allow', null)
+  await tap(root, 'allow', { id: '../x' })
+  assert.equal(root.self.opened, 'https://' + PANEL + '/#pedido')
+  assert.equal(calls.length, before, 'sem id válido não há resposta')
+})
+
+// ---------- Celular › cartão do pedido legível e botão Responder ----------
+
+test('pedido: título do cartão em português (pergunta, ferramentas comuns, conector MCP) e o detalhe do comando', () => {
+  const heading = (kind, tool, title = '') => logic.requestHeading({ kind, tool, title })
+  assert.deepEqual(heading('question', 'AskUserQuestion', 'Usando AskUserQuestion'), { heading: 'Pergunta do Claude', detail: '' })
+  assert.deepEqual(heading('permission', 'AskUserQuestion', 'Usando AskUserQuestion'), { heading: 'Pergunta do Claude', detail: '' })
+  assert.equal(heading('permission', 'Bash').heading, 'Rodar comando')
+  assert.equal(heading('permission', 'PowerShell').heading, 'Rodar comando')
+  for (const tool of ['Edit', 'MultiEdit', 'Write', 'NotebookEdit']) assert.equal(heading('permission', tool).heading, 'Editar arquivo', tool)
+  assert.equal(heading('permission', 'WebFetch').heading, 'Abrir página')
+  assert.equal(heading('permission', 'WebSearch').heading, 'Pesquisar na web')
+  assert.equal(heading('permission', 'Read').heading, 'Ler arquivo')
+  assert.equal(heading('permission', 'Grep').heading, 'Procurar nos arquivos')
+  assert.equal(heading('permission', 'Agent').heading, 'Abrir um agente')
+  // a descrição que o Claude deu ao comando vira o detalhe; o título padrão do hook não repete
+  assert.deepEqual(heading('permission', 'Bash', 'Instalar as dependências'), { heading: 'Rodar comando', detail: 'Instalar as dependências' })
+  assert.deepEqual(heading('permission', 'Bash', 'Rodando comando'), { heading: 'Rodar comando', detail: '' })
+  assert.deepEqual(heading('permission', 'Edit', 'Editando phone-logic.ts'), { heading: 'Editar arquivo', detail: '' }, 'o arquivo já aparece no alvo')
+  // conector MCP: <servidor>: <ação>, com _ e - virando espaço; servidor que é só um UUID não aparece
+  assert.deepEqual(heading('permission', 'mcp__claude-artifacts__publish_version', 'Usando claude-artifacts'), { heading: 'claude artifacts: publish version', detail: '' })
+  assert.equal(heading('permission', 'mcp__Claude_Browser__navigate').heading, 'Claude Browser: navigate')
+  assert.equal(heading('permission', 'mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__batch').heading, 'Conector: batch')
+  // fila; ferramenta que não conhecemos: o título do hook (menos o "Usando X" genérico) ou o nome técnico
+  assert.equal(heading('queue', 'Fila', 'Rodar o próximo da fila agora?').heading, 'Rodar o próximo da fila agora?')
+  assert.equal(heading('permission', 'Coisa', 'Fazendo algo').heading, 'Fazendo algo')
+  assert.equal(heading('permission', 'Coisa', 'Usando Coisa').heading, 'Coisa')
+  assert.equal(heading('permission', '', '').heading, 'Pedido do Claude')
+  assert.equal(heading('permission', 'toString', 'Usando toString').heading, 'toString', 'nome de Object.prototype não é ferramenta conhecida')
+})
+
+test('painel: o botão Responder do card abre o primeiro pedido que dá para responder (ou o primeiro, se nenhum dá)', () => {
+  assert.equal(logic.firstRequestToAnswer([]), null)
+  assert.equal(logic.firstRequestToAnswer([{ id: 'a', answerable: false }, { id: 'b', answerable: true }, { id: 'c', answerable: true }]), 'b')
+  assert.equal(logic.firstRequestToAnswer([{ id: 'a', answerable: false }, { id: 'b', answerable: false }]), 'a')
 })
 
 test('Ajustes › Celular: PC sem Tailscale diz como aparece no painel e que não se instala na empresa', () => {

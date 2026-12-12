@@ -180,7 +180,9 @@ function answerRequest(paths, body, { now = Date.now, alive, gameMode }) {
 
 /**
  * Avisa por push o pedido que fica parado: notch aberto, fora do Modo Jogo, pendente há PUSH_AFTER_MS, um push por pedido.
- * Payload só { t: 'claude', n, p }: nunca ferramenta, alvo, título nem conversa.
+ * Payload só { t: 'claude', n, p, id? }: nunca ferramenta, alvo, título nem conversa. O `id` (opaco, sem texto) vai só quando há UM pedido
+ * esperando e ele é de permissão: é o que deixa o celular mostrar Permitir/Negar na própria notificação. Pergunta, ou mais de um pedido, sem `id`:
+ * a notificação só abre o app.
  * @param {{ paths: any, pusher: ReturnType<typeof import('./push').createPusher>, store: ReturnType<typeof import('./push').createPushStore>, isAlive: () => boolean, isGameMode: () => boolean, now?: () => number, log?: (msg: string) => void, afterMs?: number }} opcoes
  */
 function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now = Date.now, log = () => {}, afterMs = PUSH_AFTER_MS }) {
@@ -200,7 +202,9 @@ function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now =
       for (const request of blocking) {
         if (notified.has(request.id) || now() - Date.parse(request.createdAt) < afterMs) continue;
         notified.add(request.id);
+        /** @type {{ t: string, n: number, p: string, id?: string }} */
         const payload = { t: 'claude', n: Math.min(blocking.length, 99), p: text(request.project, 40) };
+        if (blocking.length === 1 && request.kind === 'permission') payload.id = request.id;
         const job = pusher
           .broadcast(payload)
           .then((count) => log(`push do Claude enviado a ${count} aparelho(s)`))

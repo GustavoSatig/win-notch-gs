@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ApiResult } from './phone-api'
-import { canSubmitAnswers, ERROR_TEXT, KIND_LABEL, requestAgeText, togglePick, type AnswerBody, type ApiErrorKind, type Picks, type PhoneRequest } from './phone-logic'
+import { canSubmitAnswers, ERROR_TEXT, KIND_LABEL, requestAgeText, requestHeading, togglePick, type AnswerBody, type ApiErrorKind, type Picks, type PhoneRequest } from './phone-logic'
 
 // Pedidos do Claude esperando resposta: Permitir / Negar / Terminal, perguntas com opções e a fila ("rodar o próximo?")
 
@@ -44,6 +44,7 @@ export function RequestCard({ request, now, highlight, onSend }: { request: Phon
   const disabled = busy || !request.answerable
   const age = requestAgeText(request.createdAt, now)
   const where = [request.project, request.conversation].filter(Boolean).join(' · ')
+  const { heading, detail } = requestHeading(request)
 
   return (
     <div ref={ref} className={`rounded-2xl bg-white/[0.08] p-4 ring-1 ${highlight ? 'ring-emerald-400/70' : 'ring-amber-300/30'}`}>
@@ -52,7 +53,8 @@ export function RequestCard({ request, now, highlight, onSend }: { request: Phon
         <span className="shrink-0 text-white/45">{age}</span>
       </div>
       {where && <p className="mt-1 truncate text-xs text-white/55">{where}</p>}
-      <p className="mt-2 break-words text-base font-semibold">{request.kind === 'queue' ? 'Rodar o próximo da fila agora?' : request.title || request.tool || 'Pedido do Claude'}</p>
+      <p className="mt-2 break-words text-base font-semibold">{heading}</p>
+      {detail && <p className="mt-0.5 break-words text-sm text-white/65">{detail}</p>}
       {request.kind !== 'question' && request.target && <pre className="mt-2 max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-black/40 p-2.5 font-mono text-xs text-white/80">{request.target}</pre>}
 
       {request.kind === 'question' && (

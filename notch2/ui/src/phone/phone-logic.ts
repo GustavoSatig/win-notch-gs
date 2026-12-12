@@ -200,6 +200,66 @@ export function requestAgeText(createdAt: string, now: number): string {
 /** Rótulo do tipo de pedido no cartão */
 export const KIND_LABEL: Record<RequestKind, string> = { permission: 'Pede permissão', question: 'Pergunta', queue: 'Fila' }
 
+/** Nome da ferramenta em português para o título do cartão (o nome técnico do Claude Code, "Bash", "WebFetch", não diz nada no celular) */
+const TOOL_HEADING: Record<string, string> = {
+  Bash: 'Rodar comando',
+  PowerShell: 'Rodar comando',
+  Edit: 'Editar arquivo',
+  MultiEdit: 'Editar arquivo',
+  Write: 'Editar arquivo',
+  NotebookEdit: 'Editar arquivo',
+  Read: 'Ler arquivo',
+  Grep: 'Procurar nos arquivos',
+  Glob: 'Procurar nos arquivos',
+  WebFetch: 'Abrir página',
+  WebSearch: 'Pesquisar na web',
+  Agent: 'Abrir um agente',
+  Task: 'Abrir um agente',
+  TodoWrite: 'Atualizar a lista de tarefas',
+  AskUserQuestion: 'Pergunta do Claude',
+}
+const GENERIC_TITLE = /^Usando /
+/** Título que o hook põe em Bash quando a chamada não traz descrição */
+const BASH_DEFAULT_TITLE = 'Rodando comando'
+
+/** `mcp__<servidor>__<ação>` -> { server, action }; outro nome = null */
+function mcpParts(tool: string): { server: string; action: string } | null {
+  const match = /^mcp__(.+?)__(.+)$/.exec(tool)
+  return match ? { server: match[1], action: match[2] } : null
+}
+const prettyName = (name: string) => name.replace(/[_-]+/g, ' ').trim()
+/** Servidor de conector que só tem um UUID no nome não diz nada: fica só a ação */
+const UUID_SERVER = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
+/**
+ * Título do cartão do pedido e, quando ajuda, uma linha de detalhe. Pergunta = "Pergunta do Claude"; ferramentas comuns têm nome em
+ * português ("Bash" = "Rodar comando", "Edit"/"Write" = "Editar arquivo", "WebFetch" = "Abrir página"); conector MCP = "<servidor>: <ação>".
+ * O detalhe é o que o Claude disse que o comando faz (a descrição do Bash), quando houver. Ferramenta desconhecida: o título do hook,
+ * menos o genérico "Usando X", ou o nome técnico.
+ */
+export function requestHeading(request: Pick<PhoneRequest, 'kind' | 'tool' | 'title'>): { heading: string; detail: string } {
+  if (request.kind === 'queue') return { heading: 'Rodar o próximo da fila agora?', detail: '' }
+  if (request.kind === 'question') return { heading: 'Pergunta do Claude', detail: '' }
+  const tool = request.tool
+  const named = Object.prototype.hasOwnProperty.call(TOOL_HEADING, tool) ? TOOL_HEADING[tool] : ''
+  if (named) {
+    const isCommand = tool === 'Bash' || tool === 'PowerShell'
+    return { heading: named, detail: isCommand && request.title && request.title !== BASH_DEFAULT_TITLE ? request.title : '' }
+  }
+  const mcp = mcpParts(tool)
+  if (mcp) {
+    const action = prettyName(mcp.action)
+    return { heading: UUID_SERVER.test(mcp.server) ? `Conector: ${action}` : `${prettyName(mcp.server)}: ${action}`, detail: '' }
+  }
+  const title = request.title && !GENERIC_TITLE.test(request.title) ? request.title : ''
+  return { heading: title || tool || 'Pedido do Claude', detail: '' }
+}
+
+/** Id do pedido que o botão "Responder" do card do painel abre: o primeiro que dá para responder; sem nenhum, o primeiro da lista; sem pedido, null */
+export function firstRequestToAnswer(requests: readonly Pick<PhoneRequest, 'id' | 'answerable'>[]): string | null {
+  return (requests.find((r) => r.answerable) ?? requests[0])?.id ?? null
+}
+
 // ---------- aviso (push) ----------
 
 /** Chave pública VAPID (base64url) -> bytes para o `applicationServerKey` */

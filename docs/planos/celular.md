@@ -129,3 +129,16 @@
 **Roteiro real (Avell, depois do teste da parte 1 e da junção da parte 2):** PWA abre o painel com o card do Avell sem parear de novo; adicionar "ThinkPad" sem Tailscale; admin avisado `tailscale serve --bg --https=8443 http://127.0.0.1:47631` (desfazer `serve --https=8443 off`, LOG) + `ponte-extra.js`; adicionar pelo QR do `.html` (cross-origin real); fechar a ponte extra → "Fora de alcance"; pedido falso → push do 2º note abre o note certo; `curl` com `Origin` ruim 403, preflight ruim 403, token cruzado 401; "Remover do painel" esvazia o `aparelhos.json`; desfazer o serve 8443.
 
 **Riscos:** serve repassar `Origin` e o 8443 [S]; `BarcodeDetector` no Xiaomi [S] (colar o link); vários SW por escopo recebendo push [S]; tokens de todos os notes num `localStorage` (XSS vaza todos; CSP `self`); MIUI limpar dados obriga a parear de novo; renomear a máquina troca a origem.
+
+---
+
+### Celular › Avisos do Claude mais claros e respondíveis (12/12) — P, sem plano à parte
+> Pedido do Gustavo depois do teste real da parte 2 (o fluxo funcionou, mas o aviso era cru). Mexe só em `phone/claude.js`, `ui/phone-public/sw.js` e na PWA (`sw-notes.ts`, `phone-logic.ts`, `requests.tsx`, `panel-app.tsx`); contratos em `CONTRATOS.md` §9 ("Avisos respondíveis e cartão legível").
+
+1. **Aviso com o nome do PC:** o título vira `<nome do note no painel> · Claude precisa de você` (a origem que o Android mostra é sempre a da PWA, o Avell, mesmo quando o pedido é do ThinkPad). O `sw.js` tira o nome de um IndexedDB que o app regrava a cada mudança do painel.
+2. **Responder pela notificação:** com UM pedido de permissão, a notificação traz **Permitir** e **Negar** (o payload ganha só o `id` opaco; pergunta ou mais de um pedido = só abre o app). O `sw.js` manda `POST /api/claude/answer` com o Bearer do note (também no IndexedDB, apagado junto quando o note sai do painel); falha = "Não deu: abra o app".
+3. **Cartão legível:** "Usando AskUserQuestion" vira "Pergunta do Claude"; Bash = "Rodar comando", Edit/Write = "Editar arquivo", WebFetch = "Abrir página", MCP = "<servidor>: <ação>".
+4. **Painel:** o card do note com pedido esperando ganha o botão "Responder", que abre o detalhe no pedido.
+
+**Roteiro real (Android, só no celular do Gustavo):** abrir o app uma vez depois da atualização (grava os notes no IndexedDB); pedido de permissão no Avell → notificação "Avell · Claude precisa de você" com Permitir/Negar → tocar em Permitir libera o Claude sem abrir o app; o mesmo no ThinkPad (título "ThinkPad · …", resposta na ponte do ThinkPad); pergunta e dois pedidos juntos → sem botões; responder no notch antes e tocar na notificação velha → "Não deu: abra o app"; "Remover do painel" e conferir que o aviso volta a vir sem nome nem botões.
+**Riscos:** [S] o MIUI mostra as ações da notificação do Chrome (até 2); [S] o service worker novo só vale depois que o Chrome o baixa (na próxima abertura do app); Permitir sem ver o alvo (o push nunca leva texto): aceito, quem quer ver abre o app.

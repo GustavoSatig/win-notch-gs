@@ -217,7 +217,7 @@ test('avisador: um push por pedido depois de 20 s, só com notch aberto e fora d
     alive = true;
     await tick();
     assert.equal(calls.length, 1);
-    assert.deepEqual(calls[0], { t: 'claude', n: 1, p: 'P'.repeat(40) });
+    assert.deepEqual(calls[0], { t: 'claude', n: 1, p: 'P'.repeat(40), id: 'p-1' }, 'um pedido de permissão só: leva o id opaco, para Permitir/Negar na notificação');
     assert.ok(!JSON.stringify(calls[0]).includes('SEGREDO'));
     await tick();
     await tick();
@@ -226,7 +226,7 @@ test('avisador: um push por pedido depois de 20 s, só com notch aberto e fora d
     writeRequest(e.paths, 'p-2', { projeto: 'outro', criado: new Date(clock - 25e3).toISOString() });
     await tick();
     assert.equal(calls.length, 2);
-    assert.deepEqual(calls[1], { t: 'claude', n: 2, p: 'outro' });
+    assert.deepEqual(calls[1], { t: 'claude', n: 2, p: 'outro' }, 'mais de um pedido esperando: sem id, a notificação só abre o app');
     // a fila e a pergunta: fila não avisa; pergunta avisa
     writeRequest(e.paths, 'f-1', { ferramenta: 'Fila', tipo: 'fila', criado: new Date(clock - 25e3).toISOString() });
     await tick();
@@ -242,6 +242,44 @@ test('avisador: um push por pedido depois de 20 s, só com notch aberto e fora d
     assert.equal(calls.length, 3);
     subs = [1];
     await tick();
+    assert.equal(calls.length, 4);
+  } finally {
+    e.done();
+  }
+});
+
+test('avisador: o id do pedido só vai quando há UM pedido de permissão; pergunta, fila e mais de um pedido saem sem id e sem texto', async () => {
+  const e = env();
+  try {
+    const calls = [];
+    const clock = Date.now();
+    const pusher = { broadcast: async (p) => (calls.push(p), 1) };
+    const notifier = claude.createClaudeNotifier({ paths: e.paths, pusher: /** @type {any} */ (pusher), store: /** @type {any} */ ({ list: () => [1] }), isAlive: () => true, isGameMode: () => false, now: () => clock });
+    const tick = async () => (notifier.tick(), notifier.idle());
+    const old = () => new Date(clock - 25e3).toISOString();
+    // uma pergunta sozinha: avisa, mas sem id (responder uma pergunta exige o app)
+    writeRequest(e.paths, 'q-1', { ferramenta: 'AskUserQuestion', perguntas: QUESTIONS, projeto: 'proj', criado: old() });
+    await tick();
+    assert.deepEqual(calls, [{ t: 'claude', n: 1, p: 'proj' }]);
+    fs.rmSync(path.join(e.paths.claudeRequests, 'q-1.json'));
+    await tick(); // o pedido sumiu: o avisador esquece dele
+    // uma permissão sozinha: com id
+    writeRequest(e.paths, 'perm-1-abc', { ferramenta: 'Bash', alvo: 'SEGREDO-ALVO', titulo: 'SEGREDO-TITULO', conversa: 'SEGREDO-CONVERSA', projeto: 'proj', criado: old() });
+    await tick();
+    assert.deepEqual(calls[1], { t: 'claude', n: 1, p: 'proj', id: 'perm-1-abc' });
+    assert.deepEqual(Object.keys(calls[1]).sort(), ['id', 'n', 'p', 't']);
+    assert.ok(!JSON.stringify(calls[1]).includes('SEGREDO') && !JSON.stringify(calls[1]).includes('Bash'));
+    // a fila não conta como pedido esperando (não trava o Claude): a permissão continua sozinha
+    fs.rmSync(path.join(e.paths.claudeRequests, 'perm-1-abc.json'));
+    await tick();
+    writeRequest(e.paths, 'fila-1', { ferramenta: 'Fila', tipo: 'fila', criado: old() });
+    writeRequest(e.paths, 'perm-2-abc', { projeto: 'proj', criado: old() });
+    await tick();
+    assert.deepEqual(calls[2], { t: 'claude', n: 1, p: 'proj', id: 'perm-2-abc' });
+    // uma permissão com uma pergunta junto: n = 2 e nenhum id (cada push do par sai sem id)
+    writeRequest(e.paths, 'q-2', { ferramenta: 'AskUserQuestion', perguntas: QUESTIONS, projeto: 'proj', criado: old() });
+    await tick();
+    assert.deepEqual(calls[3], { t: 'claude', n: 2, p: 'proj' });
     assert.equal(calls.length, 4);
   } finally {
     e.done();

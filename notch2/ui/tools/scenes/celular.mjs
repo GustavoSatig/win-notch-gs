@@ -232,7 +232,7 @@ export default function scenes(ctx) {
         await call('Network.setExtraHTTPHeaders', { headers: { 'Tailscale-User-Login': 'dono@example.com' } })
         await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true })
         fs.writeFileSync(path.join(paths.claude, 'a.json'), JSON.stringify({ estado: 'esperando', projeto: 'note-setup', titulo: 'Plano do celular' }))
-        request('s1-perm', { alvo: 'git push origin claude/celular-parte-2 && npm run build -- --mode production --emptyOutDir --logLevel verbose 2>&1 | tee build.log' })
+        request('s1-perm', { titulo: 'Subir a branch e gerar o build', alvo: 'git push origin claude/celular-parte-2 && npm run build -- --mode production --emptyOutDir --logLevel verbose 2>&1 | tee build.log' })
         request('s1-perg', { ferramenta: 'AskUserQuestion', titulo: 'Usando AskUserQuestion', alvo: '{}', criado: new Date(Date.now() - 12e3).toISOString(), perguntas: [
           { pergunta: 'Qual banco usar nos testes?', cabecalho: 'Banco', multipla: false, opcoes: [{ rotulo: 'Oracle', descricao: 'o mesmo da produção, mais lento' }, { rotulo: 'Postgres', descricao: 'sobe rápido em container' }] },
           { pergunta: 'Quais extras ligar?', cabecalho: 'Extras', multipla: true, opcoes: [{ rotulo: 'Docker', descricao: '' }, { rotulo: 'CI', descricao: 'GitHub Actions' }, { rotulo: 'Cobertura', descricao: '' }] },
@@ -245,6 +245,8 @@ export default function scenes(ctx) {
         await clickText('Conectar'); await sleep(1500)
         const text1 = await pageText()
         console.log('  três pedidos no topo, com o alvo:', ok(/Claude precisa de você \(3\)/.test(text1) && /git push origin/.test(text1) && /Qual banco usar/.test(text1) && /Rodar o próximo da fila/.test(text1)))
+        // nomes em português no lugar dos técnicos: "Rodar comando" (com a descrição do comando embaixo) e "Pergunta do Claude"
+        console.log('  títulos em português, sem "Usando AskUserQuestion" nem "Bash":', ok(/Rodar comando/.test(text1) && /Subir a branch e gerar o build/.test(text1) && /Pergunta do Claude/.test(text1) && !/Usando AskUserQuestion/.test(text1) && !/\bBash\b/.test(text1)))
         await fullShot('celular-pedidos-lista'); await geometry('lista')
 
         await clickText('Permitir'); await sleep(900)
@@ -286,6 +288,22 @@ export default function scenes(ctx) {
         await clickText('Permitir'); await sleep(900)
         console.log('  respondido antes no notch: aviso em palavras:', ok(/Esse pedido já foi respondido ou terminou/.test(await pageText()) && JSON.stringify(answer('s4-corrida')) === '{"decisao":"negar"}'), '(a resposta do notch não é sobrescrita)')
         hookDeletes('s4-corrida')
+
+        // conector MCP (<servidor>: <ação>) e edição de arquivo; no painel, o card do note ganha "Responder" e abre direto no pedido
+        request('s5-mcp', { ferramenta: 'mcp__claude-in-chrome__navigate', titulo: 'Usando claude-in-chrome', alvo: '{"url":"https://example.com"}', criado: new Date().toISOString() })
+        request('s5-edit', { ferramenta: 'Edit', titulo: 'Editando phone-logic.ts', alvo: 'phone-logic.ts', criado: new Date().toISOString() })
+        await sleep(3500)
+        const text3 = await pageText()
+        console.log('  conector MCP e edição em português:', ok(/claude in chrome: navigate/.test(text3) && /Editar arquivo/.test(text3) && !/Usando claude-in-chrome/.test(text3)))
+        await fullShot('celular-pedidos-conector')
+        await clickText('Voltar ao painel'); await sleep(1200)
+        const card = await pageText()
+        console.log('  card do note: "Claude precisa de você (2)" e botão Responder:', ok(/Claude precisa de você \(2\)/.test(card) && /Responder/.test(card)))
+        await fullShot('celular-pedidos-card'); await geometry('card do painel')
+        await clickText('Responder'); await sleep(1200)
+        const opened = await evaluate(`!!document.querySelector('section[aria-label="Pedidos do Claude"] [class*="ring-emerald-400/70"]')`)
+        console.log('  Responder leva ao detalhe, com o pedido destacado:', ok(opened))
+        hookDeletes('s5-mcp'); hookDeletes('s5-edit')
         await sleep(3500)
         console.log('  sem pedidos: cartão de avisos e sessões:', ok(!/Claude precisa de você/.test(await pageText()) && /Avisos neste celular/.test(await pageText())))
         await call('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(path.join(OUT, 'celular-pedidos-vazio.png'), Buffer.from(r.data, 'base64')))

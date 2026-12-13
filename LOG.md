@@ -446,3 +446,8 @@
 - Com o interruptor do touchpad, a coluna esquerda de Ajustes › Celular passou da altura do painel e os botões eram espremidos uns sobre os outros; os rótulos longos transbordavam do botão. A coluna agora rola (`overflow-y-auto`, blocos com `shrink-0`), os botões crescem com o texto (`min-h-8`, `py-1`) nas quatro opções (ver a tela, controlar a tela, touchpad e notch inteiro) e, ao tocar em "Conectar celular", a coluna rola sozinha até o QR e o [Cancelar] (`scrollIntoView`, `scroll-mb-4`).
 - Testes: interface 668, lint e as cenas `ajustes-celular*` sem ERRADO (a cena do [Cancelar] acusou o QR fora da vista antes de o scroll automático entrar). Visto no notch real depois de reabrir.
   → desfazer: `git revert` do commit, `npm run build` e reabrir o notch
+
+## 12/12/2026 — Celular › Aba Agora: cartões com o espaçamento certo
+- No app do celular, os cartões da aba Agora (`.card`) saíam sem padding, sem canto arredondado e sem fundo: a regra ficava na camada `components` do Tailwind v4, que ia abaixo do `base` (preflight zera padding e fundo) porque o `@import` do `notch-remote.css` era resolvido antes do Tailwind. O CSS do espelho do notch foi para dentro de `phone.css`, logo depois do `@import 'tailwindcss'`, e `notch-remote.css` foi removido; a ordem das camadas no build ficou theme, base, components, utilities.
+- Cena `celular-notch` passou a conferir que todo `.card` tem padding e canto arredondado (regressão coberta). Testes: interface 669, lint, cenas do celular sem ERRADO.
+  → desfazer: `git revert` do commit e `npm run build` (o app do celular atualiza sozinho, sem reabrir o notch)

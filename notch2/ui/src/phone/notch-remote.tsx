@@ -19,7 +19,6 @@ import { createMirrorTransport, type MirrorStatus } from './mirror-transport'
 import { PROBLEM_TEXT } from './mirror-core'
 import { answerRequest, type NoteTarget } from './phone-api'
 import { answersToIndexes } from './phone-logic'
-import './notch-remote.css'
 
 // O notch do PC dentro do app do celular (aba Agora, com "Notch inteiro no celular" ligado no PC): os MESMOS hooks e cartões do notch,
 // alimentados pelo transporte `relay` (long-poll da ponte) em vez do WebView2. Não roda janela, hover, bounds, dock nem menus.

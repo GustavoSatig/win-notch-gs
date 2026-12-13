@@ -150,6 +150,8 @@ export default function scenes(ctx) {
         console.log('  capa da mídia chegou pelo espelho (data:image/png):', ok(cover))
         console.log('  barra de abas embaixo (Agora, Controle, Apps, Tela, Energia, Ajustes):', ok(['Agora', 'Controle', 'Apps', 'Tela', 'Energia', 'Ajustes'].every((l) => t1.includes(l))))
         await fullShot('celular-notch-agora'); console.log('  sem rolagem lateral:', ok(!(await overflow())))
+        // os cartões vêm do notch: o .card precisa ficar ACIMA do reset do Tailwind (ordem das camadas no phone.css), senão perdem padding, canto e fundo
+        console.log('  cartões com padding e canto arredondado:', ok(await evaluate(`(() => { const cs = [...document.querySelectorAll('.card')]; return cs.length >= 3 && cs.every((c) => { const s = getComputedStyle(c); return parseFloat(s.paddingLeft) >= 10 && parseFloat(s.borderTopLeftRadius) >= 12 }) })()`)))
         const lease = fs.existsSync(paths.mirrorLease) ? JSON.parse(fs.readFileSync(paths.mirrorLease, 'utf8')) : null
         console.log('  espelho.ativo criado pela ponte com a época e 1 aparelho:', ok(lease && /^[0-9a-f]{16}$/.test(lease.epoch) && lease.devices === 1))
 

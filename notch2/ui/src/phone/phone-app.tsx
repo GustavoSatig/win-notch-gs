@@ -3,6 +3,7 @@ import { answerRequest, fetchState } from './phone-api'
 import { readPushStatus } from './panel-push'
 import { ClipStrip } from './clipboard'
 import { PcControl } from './control'
+import type { PcBattery } from './control-logic'
 import { REMOVAL_RISK_TEXT, REMOVAL_RISK_TITLE } from './panel-carry'
 import { cleanLabel, type RemovalRisk, type TailnetNote } from './panel-store'
 import { dateText, ERROR_TEXT, guessDeviceName, type AnswerBody, type ApiErrorKind, type NoteTab, type PhoneStateData, type PushStatus } from './phone-logic'
@@ -200,6 +201,7 @@ export function NoteDetail({
   )
 
   const markRevoked = useCallback(() => setError('revoked'), [])
+  const [battery, setBattery] = useState<PcBattery | null>(null) // bateria do PC, vinda do PcControl, para o ícone da aba Energia
   const requests = (data?.claude.requests ?? []).filter((r) => !hidden.has(r.id))
   // Com "Notch inteiro no celular" ligado no PC, a aba Agora é o notch espelhado (ele mesmo mostra e responde os pedidos do Claude)
   const mirrored = data?.mirror === true && tab === 'now'
@@ -228,7 +230,7 @@ export function NoteDetail({
       )}
       {data && mirrored && <PhoneNotch key={`notch-${id}-${token}`} note={{ host, token }} onRevoked={markRevoked} />}
       {data && tab === 'now' && !mirrored && <ClaudeSessions sessions={data.claude.sessions} now={now} />}
-      {data && <PcControl key={`pc-${id}-${token}`} note={{ host, token }} pcName={note.pcName || note.label} gameMode={data.gameMode} notchAlive={data.notch.alive} tab={tab} mirrored={mirrored} onRevoked={markRevoked} />}
+      {data && <PcControl key={`pc-${id}-${token}`} onBattery={setBattery} note={{ host, token }} pcName={note.pcName || note.label} gameMode={data.gameMode} notchAlive={data.notch.alive} tab={tab} mirrored={mirrored} onRevoked={markRevoked} />}
       {!data && !error && <p className="text-sm text-white/45">Carregando…</p>}
       {tab === 'settings' && (
         <>
@@ -236,7 +238,7 @@ export function NoteDetail({
           <Connection key={`${id}-${token}`} note={note} onRename={onRename} onRemove={onRemove} onReconnect={onReconnect} revoked={revoked} removeRisk={removeRisk} onCarry={onCarry} />
         </>
       )}
-      <TabBar tab={tab} onChange={setTab} badge={{ now: requests.length > 0 && tab !== 'now' }} />
+      <TabBar tab={tab} onChange={setTab} battery={battery} badge={{ now: requests.length > 0 && tab !== 'now' }} />
     </div>
   )
 }

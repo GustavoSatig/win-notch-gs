@@ -233,12 +233,12 @@ export function sessionLine(session: PhoneSession, now: number): { name: string;
 
 /** Abas do detalhe de um note */
 export const NOTE_TABS = [
-  { id: 'now', label: 'Agora', icon: '◉' },
-  { id: 'control', label: 'Controle', icon: '☰' },
-  { id: 'apps', label: 'Apps', icon: '▦' },
-  { id: 'screen', label: 'Tela', icon: '▭' },
-  { id: 'power', label: 'Energia', icon: '⏻' },
-  { id: 'settings', label: 'Ajustes', icon: '⚙' },
+  { id: 'now', label: 'Agora' },
+  { id: 'control', label: 'Controle' },
+  { id: 'apps', label: 'Apps' },
+  { id: 'screen', label: 'Tela' },
+  { id: 'power', label: 'Energia' },
+  { id: 'settings', label: 'Ajustes' },
 ] as const
 export type NoteTab = (typeof NOTE_TABS)[number]['id']
 

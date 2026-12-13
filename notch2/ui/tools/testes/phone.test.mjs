@@ -1745,3 +1745,16 @@ test('PWA: atividade da sessão (parseState + sessionLine) e abas do note', () =
   assert.deepEqual(logic.sessionLine({ project: '', state: 'waiting', title: '', activity: 'Esperando você', since: null }, now), { name: 'sessão', detail: 'Esperando você' })
   assert.deepEqual(logic.NOTE_TABS.map((t) => t.id), ['now', 'control', 'apps', 'screen', 'power', 'settings'])
 })
+
+test('powerTabIcon: raio na tomada, nível fora dela, botão de ligar sem bateria', () => {
+  assert.equal(control.powerTabIcon(null), 'power')
+  assert.equal(control.powerTabIcon({ pct: 100, plugged: true, charging: false }), 'charging', 'na tomada cheia também mostra o raio')
+  assert.equal(control.powerTabIcon({ pct: 5, plugged: true, charging: true }), 'charging', 'tomada vence o nível baixo')
+  assert.equal(control.powerTabIcon({ pct: 100, plugged: false, charging: false }), 'full')
+  assert.equal(control.powerTabIcon({ pct: 70, plugged: false, charging: false }), 'full')
+  assert.equal(control.powerTabIcon({ pct: 69, plugged: false, charging: false }), 'medium')
+  assert.equal(control.powerTabIcon({ pct: 35, plugged: false, charging: false }), 'medium')
+  assert.equal(control.powerTabIcon({ pct: 34, plugged: false, charging: false }), 'low')
+  assert.equal(control.powerTabIcon({ pct: 15, plugged: false, charging: false }), 'low')
+  assert.equal(control.powerTabIcon({ pct: 14, plugged: false, charging: false }), 'critical')
+})

@@ -20,6 +20,7 @@ import {
   type ScreenSession,
   type View,
 } from './screen-logic'
+import { canImmersive, useImmersive } from './use-immersive'
 import { useScreenInput } from './use-screen-input'
 import { useViewGestures, viewGeometry } from './use-view-gestures'
 import type { NoteTarget } from './phone-api'
@@ -155,6 +156,7 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
   const [ripples, setRipples] = useState<Ripple[]>([])
   const sessionRef = useRef(session)
   const urlRef = useRef<string | null>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const imgRef = useRef<HTMLImageElement>(null)
   const typeRef = useRef<HTMLInputElement>(null)
@@ -165,6 +167,11 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
   const { host, token } = note
   const control = session.control
   const area = useVisibleArea(keyboard)
+  // Tela cheia deitada: com ela, o título, o tempo e os botões passam a flutuar por cima do quadro (e podem sumir) para o quadro ocupar o celular todo
+  const immersive = useImmersive(rootRef)
+  const [bars, setBars] = useState(true)
+  const overlay = immersive.on
+  const hideBars = overlay && !bars
 
   // As funções do pedido de quadros leem sempre a sessão e o onEnd de agora
   useEffect(() => {
@@ -300,6 +307,12 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
     else flash(SCREEN_ERROR_TEXT[result.error])
   }
 
+  const toggleImmersive = async () => {
+    if (immersive.on) return immersive.leave()
+    setBars(true)
+    if (!(await immersive.enter())) flash('Este navegador não deixou abrir em tela cheia.')
+  }
+
   const openKeyboard = () => {
     if (keyboard) {
       setKeyboard(false)
@@ -343,14 +356,16 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
 
   return (
     <div
+      ref={rootRef}
       role="dialog"
       aria-modal="true"
       aria-label="Tela do PC"
       data-control={control ? 'on' : 'off'}
+      data-immersive={overlay ? 'on' : 'off'}
       style={area ? { top: area.top, height: area.height, bottom: 'auto' } : undefined}
       className={`fixed inset-0 z-50 flex flex-col bg-black pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ${control ? 'ring-4 ring-inset ring-red-500/80' : ''}`}
     >
-      <div className="flex items-center gap-2 px-3 py-2">
+      <div className={`${hideBars ? 'hidden' : 'flex'} items-center gap-2 px-3 py-2 ${overlay ? 'absolute inset-x-0 top-0 z-10 bg-black/65 backdrop-blur-sm' : ''}`}>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-white">{screenLabel(session.screen)}</p>
           <p className="text-xs tabular-nums text-white/55">
@@ -358,6 +373,11 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
             {control && <span className="font-semibold text-red-300"> · Controlando o PC</span>}
           </p>
         </div>
+        {overlay && (
+          <button type="button" onClick={() => setBars(false)} className={CHIP}>
+            Ocultar barras
+          </button>
+        )}
         <button type="button" onClick={() => onEndRef.current('user')} className="flex h-10 shrink-0 items-center rounded-full bg-red-400/90 px-4 text-sm font-semibold text-black transition active:scale-95">
           Parar
         </button>
@@ -399,9 +419,20 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
 
       {control && keyboard && <ScreenKeyboard inputRef={typeRef} onTyped={input.typed} onKey={input.key} />}
 
-      <div className="flex items-center gap-2 overflow-x-auto px-3 py-2">
+      {hideBars && (
+        <button type="button" onClick={() => setBars(true)} className="absolute left-2 top-2 z-20 flex h-9 items-center rounded-full bg-black/60 px-3 text-xs font-semibold text-white/85 ring-1 ring-white/15 transition active:scale-95">
+          Barras
+        </button>
+      )}
+
+      <div className={`${hideBars ? 'hidden' : 'flex'} items-center gap-2 overflow-x-auto px-3 py-2 ${overlay ? 'absolute inset-x-0 bottom-0 z-10 bg-black/65 backdrop-blur-sm' : ''}`}>
         <ControlSwitch on={control} available={canControl} busy={toggling} onToggle={() => void toggleControl()} />
         {control && <KeyboardChip open={keyboard} onToggle={openKeyboard} />}
+        {(overlay || canImmersive()) && (
+          <button type="button" aria-pressed={overlay} onClick={() => void toggleImmersive()} className={overlay ? CHIP_ON : CHIP}>
+            {overlay ? 'Sair da tela cheia' : 'Tela cheia deitada'}
+          </button>
+        )}
         {view.zoom > 1.01 && (
           <button type="button" aria-label={`Ajustar à tela (zoom ${formatZoom(view.zoom)})`} onClick={() => changeView(FIT)} className={CHIP}>
             Ajustar · {formatZoom(view.zoom)}

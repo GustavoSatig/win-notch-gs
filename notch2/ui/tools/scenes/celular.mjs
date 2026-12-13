@@ -713,6 +713,8 @@ export default function scenes(ctx) {
         const t1 = await pageText()
         console.log('  linha do PC no topo: notch aberto, CPU, RAM e bateria:', ok(/Notch aberto/.test(t1) && /CPU\s*17%/.test(t1) && /RAM\s*52%/.test(t1) && /81% · na tomada, carregando/.test(t1)))
         console.log('  cota do Claude com a volta:', ok(/cota do claude/i.test(t1) && /5 h\s*42% · volta em 2 h/.test(t1) && /Semana\s*78%/.test(t1)))
+        const navIcon = (name) => evaluate(`!!document.querySelector('nav[aria-label="Seções do note"] [data-icon="${name}"]')`)
+        console.log('  aba Energia com o PC na tomada: ícone de bateria carregando (raio):', ok(await navIcon('charging')))
         await goTab('Controle'); const t1c = await pageText()
         const pressed = async (label) => {
           await showButton(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)})`)
@@ -766,6 +768,8 @@ export default function scenes(ctx) {
         pcHost.avell = null; pcHost.energia = 'balanced'; pcHost.bateria = null
         await goTab('Controle')
         await until(textHas(/modo de energia/i), 6000)
+        await until(() => navIcon('power'), 6000)
+        console.log('  aba Energia sem bateria no PC: ícone de ligar:', ok(await navIcon('power')))
         const t3 = await pageText()
         console.log('  sem Avell: modo de energia do Windows, sem bateria:', ok(/modo de energia/i.test(t3) && /Equilibrado/.test(t3) && (await pressed('Equilibrado')) === 'true' && !/perfil da avell/i.test(t3) && !/Bateria/.test(t3)))
         await tap('Desempenho'); await until(async () => (await pressed('Desempenho')) === 'true', 5000)

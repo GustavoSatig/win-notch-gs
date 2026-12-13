@@ -385,6 +385,27 @@ export default function scenes(ctx) {
         env.setFrameMode('jpeg')
         await until(async () => !/PC bloqueado/.test((await viewer())?.text ?? ''), 6000)
 
+        // 4b. Tela cheia deitada: o chip pede tela cheia ao navegador (e trava na horizontal quando ele deixa); com ela as barras flutuam e podem sumir; sair devolve tudo
+        const canFs = await evaluate('document.fullscreenEnabled === true')
+        console.log('  chip "Tela cheia deitada" só existe se o navegador deixa:', ok(canFs === /Tela cheia deitada/.test((await viewer()).text)))
+        if (canFs) {
+          // o Edge da prévia nega tela cheia de verdade ("Permissions check failed"): a cena troca a API por uma falsa, então o que se testa é o fluxo do app (pedir, travar na horizontal, mostrar as barras, sair e destravar)
+          await evaluate(`(() => { let cur = null; Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => cur }); Element.prototype.requestFullscreen = function () { cur = this; document.dispatchEvent(new Event('fullscreenchange')); return Promise.resolve() }; document.exitFullscreen = () => { cur = null; document.dispatchEvent(new Event('fullscreenchange')); return Promise.resolve() }; window.__lock = null; window.__unlocks = 0; screen.orientation.lock = (o) => { window.__lock = o; return Promise.resolve() }; screen.orientation.unlock = () => { window.__unlocks += 1 } })()`)
+          await tap('Tela cheia deitada')
+          const inFs = await until(async () => (await evaluate(`document.querySelector('[role="dialog"]')?.getAttribute('data-immersive')`)) === 'on', 4000)
+          console.log('  tela cheia deitada: o visualizador entra em tela cheia:', ok(inFs && (await evaluate(`document.fullscreenElement === document.querySelector('[role="dialog"]')`))))
+          console.log('  tela cheia deitada: trava o celular na horizontal:', ok((await evaluate('window.__lock')) === 'landscape'))
+          const t = (await viewer()).text
+          console.log('  em tela cheia: [Parar], "Sair da tela cheia" e "Ocultar barras" à mostra:', ok(/Parar/.test(t) && /Sair da tela cheia/.test(t) && /Ocultar barras/.test(t)))
+          await tap('Ocultar barras')
+          const hidden = await until(async () => /^Barras$/m.test((await viewer()).text) && !/Sair da tela cheia/.test((await viewer()).text), 3000)
+          console.log('  Ocultar barras: sobra só o botão "Barras":', ok(hidden))
+          await tap('Barras')
+          await tap('Sair da tela cheia')
+          const out = await until(async () => (await evaluate(`document.querySelector('[role="dialog"]')?.getAttribute('data-immersive')`)) === 'off' && (await evaluate('document.fullscreenElement === null')), 4000)
+          console.log('  Sair da tela cheia: volta ao visualizador normal e destrava a orientação:', ok(out && /Tela cheia deitada/.test((await viewer()).text) && (await evaluate('window.__unlocks')) >= 1))
+        }
+
         // 5. [Parar] do celular: screen.stop e o aviso do PC some (o host falso apaga o arquivo)
         const n = received.length
         await tap('Parar'); await until(() => received.slice(n).some((r) => r.acao === 'screen.stop'), 4000)

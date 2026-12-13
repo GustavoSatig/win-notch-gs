@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AVELL_LABEL, batteryText, CONTROL_ERROR_TEXT, clampVolume, POWER_LABEL, PROBLEM_TEXT, resetsInText, TAILSCALE_DOWN_DONE, TAILSCALE_DOWN_WARNING, usageTone, type ActionBody, type AvellMode, type PcData, type UsageAccount } from './control-logic'
+import { AVELL_LABEL, batteryText, CONTROL_ERROR_TEXT, clampVolume, POWER_LABEL, PROBLEM_TEXT, resetsInText, TAILSCALE_DOWN_DONE, TAILSCALE_DOWN_WARNING, usageTone, type PcBattery, type ActionBody, type AvellMode, type PcData, type UsageAccount } from './control-logic'
 import { fetchPc, sendAction, type NoteTarget } from './phone-api'
 import { BTN, BTN_ON, Section } from './control-parts'
 import { PcApps } from './apps'
@@ -64,7 +64,7 @@ function PcLine({ alive, gameMode, pc }: { alive: boolean; gameMode: boolean; pc
   )
 }
 
-export function PcControl({ note, pcName, gameMode, notchAlive, tab, mirrored, onRevoked }: { note: NoteTarget; pcName: string; gameMode: boolean; notchAlive: boolean; tab: NoteTab; mirrored: boolean; onRevoked: () => void }) {
+export function PcControl({ note, pcName, gameMode, notchAlive, tab, mirrored, onRevoked, onBattery }: { note: NoteTarget; pcName: string; gameMode: boolean; notchAlive: boolean; tab: NoteTab; mirrored: boolean; onRevoked: () => void; onBattery?: (battery: PcBattery | null) => void }) {
   const { host, token } = note
   const [data, setData] = useState<PcData | null>(null)
   const [now, setNow] = useState(() => Date.now())
@@ -75,6 +75,11 @@ export function PcControl({ note, pcName, gameMode, notchAlive, tab, mirrored, o
   const [draft, setDraft] = useState<number | null>(null)
   const alive = useRef(true)
   const volumeTimer = useRef<number | undefined>(undefined)
+  // a barra de abas (fora daqui) desenha o ícone de Energia com a bateria do PC
+  const battery = data?.pc?.battery ?? null
+  useEffect(() => {
+    onBattery?.(battery)
+  }, [battery?.pct, battery?.plugged, battery?.charging, onBattery]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const refresh = useCallback(async () => {
     const result = await fetchPc({ host, token })

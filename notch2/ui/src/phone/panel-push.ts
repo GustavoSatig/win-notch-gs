@@ -77,7 +77,31 @@ async function subscriptionForKey(reg: ServiceWorkerRegistration, key: string, c
   return sub
 }
 
-export type PushResult = { ok: true } | { ok: false; reason: 'denied' | 'unsupported' | ApiErrorKind | 'failed' }
+export type PushResult = { ok: true } | { ok: false; reason: 'denied' | 'unsupported' | ApiErrorKind | 'failed'; detail?: string }
+
+/** Em que passo a inscrição falhou e o que o navegador disse (só nome e mensagem curta do erro: nunca chave, endereço nem token) */
+function failure(step: string, error: unknown): PushResult {
+  const name = error instanceof Error ? error.name : 'Erro'
+  const message = error instanceof Error ? error.message.replace(/\s+/g, ' ').slice(0, 90) : ''
+  return { ok: false, reason: 'failed', detail: `${step}: ${name}${message ? ` (${message})` : ''}` }
+}
+
+/** O service worker pode nunca ficar pronto (app aberto sem registrar): depois de 12 s desiste e diz isso, em vez de deixar o botão girando */
+function within<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error('sem resposta em ' + ms / 1000 + ' s')), ms)
+    promise.then(
+      (value) => {
+        window.clearTimeout(timer)
+        resolve(value)
+      },
+      (error) => {
+        window.clearTimeout(timer)
+        reject(error)
+      },
+    )
+  })
+}
 
 /** Pede a permissão (precisa vir de um toque), inscreve no push do note e entrega a inscrição à ponte dele */
 export async function enablePush(note: PushNote): Promise<PushResult> {
@@ -86,14 +110,24 @@ export async function enablePush(note: PushNote): Promise<PushResult> {
   if (permission !== 'granted') return { ok: false, reason: 'denied' }
   const key = await fetchPushKey(note)
   if (!key.ok) return { ok: false, reason: key.error }
+  let reg: ServiceWorkerRegistration
   try {
-    const reg = await ensureRegistration(note)
-    const sub = await subscriptionForKey(reg, key.data, true)
-    if (!sub) return { ok: false, reason: 'failed' }
+    reg = await within(ensureRegistration(note), 12000)
+  } catch (error) {
+    return failure('serviço do app (service worker)', error)
+  }
+  let sub: PushSubscription | null
+  try {
+    sub = await within(subscriptionForKey(reg, key.data, true), 20000)
+  } catch (error) {
+    return failure('inscrição no push do navegador', error)
+  }
+  if (!sub) return { ok: false, reason: 'failed', detail: 'a chave de push do note não é válida' }
+  try {
     const sent = await sendSubscription(note, sub.toJSON())
     return sent.ok ? { ok: true } : { ok: false, reason: sent.error }
-  } catch {
-    return { ok: false, reason: 'failed' }
+  } catch (error) {
+    return failure('entrega ao note', error)
   }
 }
 

@@ -234,6 +234,17 @@ export const TAILSCALE_DOWN_DONE = 'Desconectado. Para ligar de novo, use o notc
 export const POWER_LABEL: Record<'efficiency' | 'balanced' | 'performance', string> = { efficiency: 'Eficiência', balanced: 'Equilibrado', performance: 'Desempenho' }
 export const AVELL_LABEL: Record<AvellMode, string> = { Office: 'Office', Balance: 'Balance', Turbo: 'Turbo' }
 
+/** Ícone da aba Energia: raio com o PC na tomada, bateria pelo nível fora dela, botão de ligar se o PC não tem bateria */
+export type PowerTabIcon = 'power' | 'charging' | 'full' | 'medium' | 'low' | 'critical'
+export function powerTabIcon(battery: PcBattery | null): PowerTabIcon {
+  if (!battery) return 'power'
+  if (battery.plugged) return 'charging'
+  if (battery.pct >= 70) return 'full'
+  if (battery.pct >= 35) return 'medium'
+  if (battery.pct >= 15) return 'low'
+  return 'critical'
+}
+
 /** "81% · na tomada, carregando" */
 export function batteryText(battery: PcBattery): string {
   const where = battery.plugged ? (battery.charging ? 'na tomada, carregando' : 'na tomada') : 'na bateria'

@@ -1,5 +1,5 @@
 import { useContext } from 'react'
-import { Clock, Cpu, Gauge, Hourglass, ListOrdered, Music, Smile, Timer, Workflow } from 'lucide-react'
+import { Clock, Cpu, Gauge, Hourglass, ListOrdered, Minus, Music, Smile, Timer, Workflow } from 'lucide-react'
 import { OptionRow } from './option-row'
 import type { SettingsPageProps } from './settings-parts'
 import { useCan } from '../hooks/use-capabilities'
@@ -30,7 +30,7 @@ export function SettingsClosed({ settings, onChange }: SettingsPageProps) {
   return (
     <section className="card flex min-h-0 min-w-0 flex-1 flex-col gap-1 py-2.5">
       <p className="px-1.5 text-[11.5px] font-semibold text-white/60">A faixa e o dock mostram</p>
-      <div className="grid min-h-0 flex-1 grid-flow-col grid-cols-2 grid-rows-5 content-around gap-x-3">
+      <div className="grid min-h-min flex-1 grid-flow-col grid-cols-2 grid-rows-5 content-around gap-x-3">
         {CLOSED.map(({ id, label, detail, icon: Icon }) => (
           <OptionRow
             key={id}
@@ -44,6 +44,19 @@ export function SettingsClosed({ settings, onChange }: SettingsPageProps) {
             onToggle={() => toggle(id)}
           />
         ))}
+      </div>
+      {/* Modo fino: não é um item da faixa (vale para os dois modos), mas o lugar dele é aqui; linha só com o título, a explicação fica na dica (o cartão rola se faltar altura) */}
+      <div className="shrink-0 border-t border-white/[0.06] pt-1">
+        <OptionRow
+          compact
+          icon={<Minus size={15} />}
+          label="Modo fino"
+          detail="Só uma linha no topo (no Modo Dock, só o Neko sentado). Os avisos de baixa prioridade somem; com o celular, o aviso de que o Claude terminou vai para ele"
+          settingId="closed.thin"
+          on={settings.thin}
+          disabled={false}
+          onToggle={() => onChange({ ...settings, thin: !settings.thin })}
+        />
       </div>
       <p className="px-1.5 text-[11px] leading-snug text-white/50">No dock o Neko fica sempre: é o botão do painel. Data, ícones de status e da bandeja ficam em Dock.</p>
     </section>

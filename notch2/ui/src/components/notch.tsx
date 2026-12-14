@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { AnimatePresence, motion } from 'motion/react'
 import { ClosedPill, type ClosedChipsProps } from './closed-pill'
 import { HangingMascot, SittingMascot } from './mascot'
+import { ThinLine } from './thin-line'
 import { DockBar } from './dock-bar'
 import { DockStack, type DockStackCard } from './dock-stack'
 import { DockAppMenu } from './dock-app-menu'
@@ -11,7 +12,7 @@ import { PowerMenu } from './power-menu'
 import { DockNotice, type DockNoticeData } from './dock-notice'
 import { UsagePeek } from './usage-peek'
 import { SurfaceLayers } from './surface-layers'
-import { isSolid, styleVars, surfaceFor } from '../lib/style'
+import { isSolid, styleVars, surfaceFor, thinLineColor } from '../lib/style'
 import { edgeLimit } from '../lib/edge-limit'
 import { QueueSentPeek } from './queue-sent-peek'
 import { QueueAskPeek } from './queue-ask'
@@ -82,9 +83,9 @@ import { can } from '../lib/capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
 import { panelView, type PanelTarget } from '../lib/shell'
 import { TABS, TAB_MODULE, type Tab } from '../lib/panel-tabs'
-import { CLOSED_MIN_W, DONE_NEXT_W, MENU_NARROW_VIEW, NO_AUTO_OPEN, QUESTION_MAX_H, SIZES, quickMenuWidth, type Mode } from '../lib/notch-modes'
+import { CLOSED_MIN_W, DONE_NEXT_W, MENU_NARROW_VIEW, NO_AUTO_OPEN, QUESTION_MAX_H, SIZES, THIN_ISLAND, THIN_WAKE_MS, quickMenuWidth, type Mode } from '../lib/notch-modes'
 import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, DOCK_WINDOW_MARGIN, dockJumpFit, dockMenuHeight, dockPeekSize, type DockEdge, type DockWindowAction } from '../lib/dock'
-import { GLOW_MARGIN, NEKO_SEAT, SHOULDER, notchCenter } from '../lib/bounds'
+import { GLOW_MARGIN, NEKO_SEAT, SHOULDER, THIN_GLOW, notchCenter } from '../lib/bounds'
 import { SELF_CARDS, resolveSurface, type SurfaceInput } from '../lib/surface'
 import { trayMenuHeight } from '../lib/tray'
 import { useDrives } from '../hooks/use-drives'
@@ -294,6 +295,7 @@ export function Notch() {
   const surfaceInput: SurfaceInput = {
     layout: docked ? 'dock' : 'notch',
     variant: settings.variant,
+    thin: settings.thin,
     floating,
     dragging,
     game,
@@ -370,7 +372,7 @@ export function Notch() {
                 ? { kind: 'printer', notice: printer.alert, name: printer.state.name }
                 : null
   // Modo Notch: a caixa única mostra o cartão ou, sem cartão, o Neko pendurado (hidden) ou a faixa (closed)
-  const mode: Mode = card ? (card === 'panel' ? 'open' : card) : surface.rest === 'neko' ? 'hidden' : 'closed'
+  const mode: Mode = card ? (card === 'panel' ? 'open' : card) : surface.rest === 'thin' ? 'thin' : surface.rest === 'neko' ? 'hidden' : 'closed'
   const closedW = Math.min(Math.max(CLOSED_MIN_W, pillW), docked ? Math.min(DOCK_WINDOW_W, window.innerWidth - DOCK_WINDOW_MARGIN) : Infinity)
   // Aba Agentes só existe com algum subagente; se sumiram com ela aberta, volta para Agora
   const hasAgents = agentGroups.some((g) => g.agents.length > 0)
@@ -399,6 +401,7 @@ export function Notch() {
   const { settled: peekSettled, markSettled: markPeekSettled } = usePeekSettle(peekShape, card === 'appPeek', reportThumbs)
   const size = useMemo(() => {
     if (mode === 'closed') return docked ? { w: closedW, h: DOCK_H, r: DOCK_R } : { ...SIZES.closed, w: closedW }
+    if (mode === 'thin') return floating ? THIN_ISLAND : SIZES.thin
     if (mode === 'hidden' && docked) return { ...NEKO_SEAT, r: 0 }
     if (mode === 'appMenu' && appMenuApp) return { ...SIZES.appMenu, w: DOCK_MENU_W, h: dockMenuHeight(appMenuApp, jumpRows) }
     if (mode === 'trayMenu') return { ...SIZES.trayMenu, w: DOCK_MENU_W, h: trayMenuHeight(tray.items ? tray.items.length : null, drives.items.length) }
@@ -408,7 +411,7 @@ export function Notch() {
     if (mode === 'menu') return { ...SIZES.menu, w: menuW }
     if (mode === 'done' && nextPrompt) return { ...SIZES.done, w: DONE_NEXT_W }
     return SIZES[mode]
-  }, [mode, closedW, questionH, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform])
+  }, [mode, floating, closedW, questionH, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform])
   // Menu ou prévia de um app (ou menu do "^"): abre centrado no ícone (não no meio do dock), para o mouse ficar em cima dele
   const anchorX = mode === 'appPeek' ? (peek ? peek.x : null) : mode === 'appMenu' || mode === 'trayMenu' || mode === 'powerMenu' ? menus.x : null
   const placeDx = anchorX !== null ? anchorX - window.innerWidth / 2 : dx
@@ -564,7 +567,7 @@ export function Notch() {
     }
     // Abrir por clique: passar o mouse só acorda o Neko pendurado (exibição dinâmica)
     if (settings.openPanel === 'click' && mode !== 'hidden') return
-    openTimer.current = window.setTimeout(openPanel, mode === 'hidden' ? HIDDEN_WAKE_MS : OPEN_DELAY_MS)
+    openTimer.current = window.setTimeout(openPanel, mode === 'hidden' ? HIDDEN_WAKE_MS : mode === 'thin' ? THIN_WAKE_MS : OPEN_DELAY_MS)
   }
   const handleLeave = () => {
     pointerIn.current = false
@@ -975,7 +978,7 @@ export function Notch() {
     ) : (
       <motion.div
         className="fixed -translate-x-1/2 select-none"
-        style={{ paddingInline: SHOULDER, ...(up ? { bottom: gap } : { top: floating ? gap : 0 }) }}
+        style={{ paddingInline: SHOULDER, ...(mode === 'thin' ? (up ? { paddingTop: THIN_GLOW } : { paddingBottom: THIN_GLOW }) : null), ...(up ? { bottom: gap } : { top: floating ? gap : 0 }) }}
         initial={false}
         animate={{ left: center }}
         transition={dragging ? { duration: 0 } : spring}
@@ -992,10 +995,11 @@ export function Notch() {
           className="notch relative"
           data-open={open}
           data-hidden={mode === 'hidden'}
+          data-thin={mode === 'thin'}
           data-floating={floating}
           data-glow={notchGlow}
           data-solid={solid}
-          style={styleVars(notchSurface, moodStyle.color, 'box') as CSSProperties}
+          style={{ ...styleVars(notchSurface, moodStyle.color, 'box'), '--thin-c': thinLineColor(notchSurface) } as CSSProperties}
           initial={false}
           animate={{
             width: size.w,
@@ -1027,6 +1031,7 @@ export function Notch() {
                 }}
               >
                 {mode === 'hidden' && <HangingMascot mood={mood} />}
+                {mode === 'thin' && <ThinLine />}
                 {mode === 'closed' && <ClosedPill {...chips} mood={mood} look={look} nekoHint={nekoHint} game={game} onWidth={setPillW} clickable={settings.openPanel === 'click'} />}
                 {cardContent}
               </motion.div>

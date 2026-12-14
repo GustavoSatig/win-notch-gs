@@ -4,6 +4,8 @@
 // projeto e, só quando há UM pedido de permissão, o id opaco dele); nunca traz ferramenta, alvo nem conversa: isso só aparece depois
 // de abrir o app (com o token). O outro push é { t: 'clip' }: o PC deixou um texto para este celular copiar (botão no notch); o aviso diz só
 // "Texto do PC" e nunca traz o texto nem o tamanho: o texto só chega pelo app, com o token, e uma vez.
+// O terceiro é { t: 'done', p }: o Modo fino do notch avisa que uma sessão do Claude terminou. O aviso diz "Claude terminou" e, no máximo, o
+// nome do projeto (p, até 40 caracteres); nunca resumo nem texto da sessão, e sem botões. Tocar nele só abre o painel (no note certo).
 // Painel de notes: este mesmo arquivo é registrado uma vez por note. O note do painel (o do endereço aberto) usa o escopo da raiz;
 // os outros usam ./n/<id>/ (nenhuma página mora ali: o escopo só separa as inscrições e diz de qual note veio o aviso).
 // Notes guardados pelo app (IndexedDB, mesma origem e mesmo nível de segurança do localStorage): { id, host, label, token } por note.
@@ -18,6 +20,7 @@ const NOTE_HOST_RE = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]*
 const ANSWER_TIMEOUT_MS = 8000
 const TITLE = 'Claude precisa de você'
 const CLIP_TITLE = 'Texto do PC'
+const DONE_TITLE = 'Claude terminou'
 
 // ---------- Cópia do app (app shell) ----------
 // O build da PWA (vite.phone.config.ts + tools/sw-shell.mjs) troca as DUAS linhas abaixo: a versão é o hash do conteúdo do build
@@ -249,10 +252,13 @@ function panelRoot() {
   return noteId() ? new URL('../../', self.registration.scope).href : self.registration.scope
 }
 
-/** Endereço aberto pelo toque na notificação: o único lugar que monta essa URL (o painel, já no note certo; na lista de pedidos, ou na faixa do texto do PC quando o aviso é de texto) */
-function notificationUrl(clip) {
+/**
+ * Endereço aberto pelo toque na notificação: o único lugar que monta essa URL (o painel, já no note certo; na lista de pedidos, ou na faixa
+ * do texto do PC quando o aviso é de texto). `part` é 'pedido', 'area' ou, no aviso de "terminou", '' (só o painel, sem abrir pedido nem texto).
+ */
+function notificationUrl(part) {
   const id = noteId()
-  const part = clip ? 'area' : 'pedido'
+  if (part === '') return new URL(id ? `./#nota=${id}` : './', panelRoot()).href
   return new URL(id ? `./#nota=${id}&${part}` : `./#${part}`, panelRoot()).href
 }
 
@@ -260,6 +266,8 @@ function notificationUrl(clip) {
 const notificationTag = () => (noteId() ? `claude-${noteId()}` : 'claude')
 /** O aviso de texto do PC tem a própria tag por note: um texto novo troca o anterior sem apagar o aviso do Claude */
 const clipTag = () => (noteId() ? `clip-${noteId()}` : 'clip')
+/** O aviso de "terminou" também: não apaga o pedido do Claude que ainda espera */
+const doneTag = () => (noteId() ? `done-${noteId()}` : 'done')
 
 /** Notes que o app guardou (lista vazia se não há IndexedDB, banco ou dado: o aviso sai sem nome e sem ações) */
 function readNotes() {
@@ -311,6 +319,16 @@ self.addEventListener('push', (event) => {
     event.waitUntil(
       thisNote().then((note) =>
         self.registration.showNotification(note && note.label ? `${note.label} · ${CLIP_TITLE}` : CLIP_TITLE, { body: 'Toque para copiar', tag: clipTag(), renotify: true, icon: './icon-192.png', data: { kind: 'clip' } }),
+      ),
+    )
+    return
+  }
+  if (data.t === 'done') {
+    // só o nome do projeto (sem caracteres de controle, até 40); o resto do payload nunca entra no aviso
+    const project = typeof data.p === 'string' ? data.p.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40) : ''
+    event.waitUntil(
+      thisNote().then((note) =>
+        self.registration.showNotification(note && note.label ? `${note.label} · ${DONE_TITLE}` : DONE_TITLE, { body: project || 'Uma sessão acabou', tag: doneTag(), renotify: true, icon: './icon-192.png', data: { kind: 'done' } }),
       ),
     )
     return
@@ -370,13 +388,13 @@ async function answerFromNotification(decision, requestId) {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const requestId = event.notification.data && event.notification.data.id
-  const clip = !!event.notification.data && event.notification.data.kind === 'clip'
-  if ((event.action === 'allow' || event.action === 'deny') && typeof requestId === 'string' && ID_RE.test(requestId)) {
+  const kind = event.notification.data && event.notification.data.kind
+  if (kind !== 'done' && (event.action === 'allow' || event.action === 'deny') && typeof requestId === 'string' && ID_RE.test(requestId)) {
     event.waitUntil(answerFromNotification(event.action, requestId))
     return
   }
-  const target = notificationUrl(clip)
-  const message = clip ? 'area' : 'pedido'
+  const message = kind === 'clip' ? 'area' : kind === 'done' ? 'done' : 'pedido'
+  const target = notificationUrl(message === 'done' ? '' : message)
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
       for (const client of windows) {

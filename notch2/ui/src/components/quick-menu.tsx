@@ -1,5 +1,5 @@
 import { useCan } from '../hooks/use-capabilities'
-import { Activity, Gamepad2, LocateFixed, MonitorUp, PanelBottom, PanelTop, Power, Settings2, SlidersHorizontal, Timer, type LucideIcon } from 'lucide-react'
+import { Activity, Gamepad2, LocateFixed, Minus, MonitorUp, PanelBottom, PanelTop, Power, Settings2, SlidersHorizontal, Timer, type LucideIcon } from 'lucide-react'
 
 interface QuickMenuProps {
   game: boolean
@@ -21,12 +21,16 @@ interface QuickMenuProps {
   onTaskmgr?: () => void
   /** "Gerenciador" só com ícone (janela estreita, tamanho G) */
   taskmgrCompact?: boolean
+  /** Modo fino ligado (o item vira "Modo normal") */
+  thin?: boolean
+  /** liga e desliga o Modo fino (só ícone: a largura do menu conta com ele em quickMenuWidth) */
+  onThin?: () => void
   /** só com mais de uma tela: manda o notch para a próxima (com ele, "centro" e "virar" viram só ícone para caber) */
   screen?: { label: string; title: string; onClick: () => void }
 }
 
 // Menu do botão direito: atalhos rápidos; fechar o notch fica aqui e em Ajustes › Sobre
-export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onNote, onSettings, onFocus, onQuit, onCenter, docked = false, onLayout, onTaskmgr, taskmgrCompact = false, screen }: QuickMenuProps) {
+export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onNote, onSettings, onFocus, onQuit, onCenter, docked = false, onLayout, onTaskmgr, taskmgrCompact = false, thin = false, onThin, screen }: QuickMenuProps) {
   const compact = Boolean(screen)
   const canGame = useCan('gameMode') // o Modo Jogo usa scripts do Windows
   return (
@@ -44,6 +48,7 @@ export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onNote, on
       {screen && <Item icon={MonitorUp} label={screen.label} hint={screen.title} onClick={screen.onClick} />}
       {onCenter && <Item icon={LocateFixed} label="Voltar pro centro" onClick={onCenter} iconOnly={compact} />}
       {onLayout && <Item icon={docked ? PanelTop : PanelBottom} label={docked ? 'Virar notch' : 'Virar dock'} onClick={onLayout} iconOnly={compact} />}
+      {onThin && <Item icon={Minus} label={thin ? 'Modo normal' : 'Modo fino'} hint={thin ? 'Modo fino ligado: voltar ao notch normal' : 'Modo fino: só uma linha no topo'} onClick={onThin} iconOnly className={thin ? 'bg-sky-400/20 text-sky-200 hover:bg-sky-400/30' : ''} />}
       <Item icon={Power} label="Fechar notch" onClick={onQuit} iconOnly className="text-rose-300 hover:bg-rose-500/20" />
     </div>
   )

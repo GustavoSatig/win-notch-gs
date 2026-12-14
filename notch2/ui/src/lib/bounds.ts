@@ -39,6 +39,27 @@ export function islandBounds(w: number, h: number, dx: number, floating: boolean
   }
 }
 
+/** Modo fino: a margem do brilho em volta da linha, dos lados e do lado de dentro da tela (o lado da borda não tem) */
+export const THIN_GLOW = 6
+
+/**
+ * Modo fino (Modo Notch): a área clicável é a linha mais a margem do brilho dela, nada mais (o resto do topo fica livre para clicar no que está embaixo).
+ * A margem de baixo (de cima, na ilha da metade de baixo da tela) é do elemento da interface também (padding do invólucro), então o mouse nela conta como estar na linha.
+ * edge: folga entre a linha e a borda da janela do lado da tela (a mesma de islandBounds)
+ */
+export function thinBounds(w: number, h: number, dx: number, floating: boolean, up: boolean, edge: number, view: View): Rect {
+  const fullW = w + 2 * THIN_GLOW
+  const fullH = h + THIN_GLOW
+  // topo da linha na janela: ilha de baixo = no pé da janela; ilha de cima = a folga da borda; encostada = 0
+  const boxTop = up ? view.h - edge - h : floating ? edge : 0
+  return {
+    x: Math.round(notchCenter(dx, w, view) - fullW / 2),
+    y: Math.max(0, Math.round(up ? boxTop - THIN_GLOW : boxTop)),
+    w: Math.round(fullW),
+    h: Math.round(fullH),
+  }
+}
+
 /** Base do Modo Dock: o dock (largura do conteúdo) ou o Neko sentado (30 x 24) */
 export type DockBase = { kind: 'dock'; w: number } | { kind: 'neko' }
 /** Cartão em cima do dock: tamanho e, nos menus de app e do "^", o centro do ícone (px da janela) */

@@ -411,6 +411,18 @@ function ConvertTo-UiVariants($variants) {
     @{ notch = $VARIANT_TO_UI[$clean.notch]; dock = $VARIANT_TO_UI[$clean.dock] }
 }
 
+# ---------- Modo fino ----------
+# fino (pt) <-> thin (UI): booleano, padrão desligado (valor que não é booleano = padrão). Só manual (menu do botão direito e Ajustes › Fechado):
+# em repouso o notch vira uma linha no topo (no Modo Dock, só o Neko sentado) e os avisos de baixa prioridade somem. Com ele ligado e a ponte do celular de pé,
+# o host cria celular\fino.ativo (phone.ps1) e a ponte manda "Claude terminou" como push
+function ConvertTo-ThinSetting($value) { [bool](ConvertTo-ExtraBool $value $false) }
+
+# UI (thin) -> fino (pt) validado; recebe a mensagem inteira
+function ConvertFrom-UiThin($msg) { ConvertTo-ThinSetting (Get-ExtraProp $msg 'thin') }
+
+# fino (pt) -> UI (en)
+function ConvertTo-UiThin($thin) { ConvertTo-ThinSetting $thin }
+
 # Barra do Windows por modo (pt) -> UI (en: hideTaskbar = { notch; dock }); recebe a seção limpa
 function ConvertTo-UiHideTaskbar($s) {
     @{

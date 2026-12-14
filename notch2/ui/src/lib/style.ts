@@ -254,6 +254,15 @@ export function normalizeStyle(raw: unknown): StyleSettings {
 }
 
 // ---------- Desenho ----------
+/**
+ * Cor da linha do Modo fino: a da borda do Estilo (humor, neutra ou fixa); sem borda no Estilo (tema Minimal), a do humor.
+ * É a única coisa que a linha desenha, então nunca fica sem cor. Valor de CSS (cor ou var(--mood)).
+ */
+export function thinLineColor(s: SurfaceStyle): string {
+  if (!s.border.on || s.border.color === 'mood') return 'var(--mood)'
+  return s.border.color === 'neutral' ? 'rgb(255 255 255 / 0.7)' : s.border.color
+}
+
 /** Sem transparência (Linux sem compositor): variante sólida, sem brilho nem ombros */
 export const isSolid = (caps: Capabilities) => caps.caps.transparency === false
 

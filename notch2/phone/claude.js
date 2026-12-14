@@ -15,6 +15,11 @@ const REQUEST_MAX_AGE_MS = 15 * 60 * 1000;
 const ANSWERABLE_MAX_MS = 5 * 60 * 1000 + 30 * 1000;
 /** Pedido parado há quanto tempo vira push */
 const PUSH_AFTER_MS = 20 * 1000;
+/** Modo fino: no máximo um push "terminou" por sessão neste intervalo */
+const DONE_GAP_MS = 60 * 1000;
+/** Modo fino: um "terminou" cujo `fim` é mais velho que isto já não é "acabou agora" (relógio torto, arquivo parado): não vira push */
+const DONE_FRESH_MS = 5 * 60 * 1000;
+const SESSION_FILE_MAX = 256 * 1024;
 const QUESTION_MAX = 4;
 const OPTION_MAX = 12;
 const ANSWER_BODY_ERROR = 'resposta';
@@ -179,10 +184,58 @@ function answerRequest(paths, body, { now = Date.now, alive, gameMode }) {
 }
 
 /**
+ * Sessões que acabaram (estado "pronto" com `fim`): id -> { fim (ms), project }. Lê claude\\<id>.json, que o hook grava; pedidos, respostas e
+ * o resto da pasta ficam de fora. Só o projeto sai daqui (até 40 caracteres): nunca o resumo, o título nem o prompt da sessão.
+ * `cache` guarda o que já foi lido de cada arquivo (por data de modificação e tamanho): sessão que não mudou não é relida a cada volta.
+ * @param {{ claude: string }} paths
+ * @param {Map<string, { mtimeMs: number, size: number, value: { fim: number, project: string } | null }>} cache
+ * @returns {Map<string, { fim: number, project: string }>}
+ */
+function readFinishedSessions(paths, cache) {
+  /** @type {Map<string, { fim: number, project: string }>} */
+  const out = new Map();
+  let names = [];
+  try {
+    names = fs.readdirSync(paths.claude);
+  } catch {
+    cache.clear();
+    return out;
+  }
+  const present = new Set();
+  for (const name of names) {
+    if (!name.endsWith('.json')) continue;
+    const id = name.slice(0, -5);
+    if (!ID_RE.test(id)) continue;
+    present.add(id);
+    try {
+      const file = path.join(paths.claude, name);
+      const stat = fs.statSync(file);
+      if (!stat.isFile() || stat.size > SESSION_FILE_MAX) continue;
+      let entry = cache.get(id);
+      if (!entry || entry.mtimeMs !== stat.mtimeMs || entry.size !== stat.size) {
+        const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+        const fim = raw && typeof raw === 'object' && raw.estado === 'pronto' ? Date.parse(raw.fim) : NaN;
+        entry = { mtimeMs: stat.mtimeMs, size: stat.size, value: Number.isFinite(fim) ? { fim, project: text(raw.projeto, 40) } : null };
+        cache.set(id, entry);
+      }
+      if (entry.value) out.set(id, entry.value);
+    } catch {
+      // arquivo sumiu ou está pela metade: pula (a próxima volta lê de novo)
+      cache.delete(id);
+    }
+  }
+  for (const id of [...cache.keys()]) if (!present.has(id)) cache.delete(id);
+  return out;
+}
+
+/**
  * Avisa por push o pedido que fica parado: notch aberto, fora do Modo Jogo, pendente há PUSH_AFTER_MS, um push por pedido.
  * Payload só { t: 'claude', n, p, id? }: nunca ferramenta, alvo, título nem conversa. O `id` (opaco, sem texto) vai só quando há UM pedido
  * esperando e ele é de permissão: é o que deixa o celular mostrar Permitir/Negar na própria notificação. Pergunta, ou mais de um pedido, sem `id`:
  * a notificação só abre o app.
+ * Modo fino (só com o marcador celular\\fino.ativo, que o host cria com o fino ligado): "Claude terminou" vira push, `{ t: 'done', p }` e nada mais (p = projeto, até 40
+ * caracteres; nunca o resumo nem texto da sessão), quando uma sessão passa a "pronto" com um `fim` novo; um por sessão a cada 60 s, só com o notch vivo e fora do Modo Jogo.
+ * A primeira volta com o marcador só anota o que já tinha acabado (não avisa o passado).
  * @param {{ paths: any, pusher: ReturnType<typeof import('./push').createPusher>, store: ReturnType<typeof import('./push').createPushStore>, isAlive: () => boolean, isGameMode: () => boolean, now?: () => number, log?: (msg: string) => void, afterMs?: number }} opcoes
  */
 function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now = Date.now, log = () => {}, afterMs = PUSH_AFTER_MS }) {
@@ -190,9 +243,53 @@ function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now =
   const notified = new Set();
   /** @type {Set<Promise<unknown>>} */
   const inflight = new Set();
+  // Modo fino: "terminou" por push
+  /** @type {Map<string, { mtimeMs: number, size: number, value: { fim: number, project: string } | null }>} */
+  const sessionCache = new Map();
+  /** @type {Map<string, number>} sessão -> `fim` (ms) que já foi visto */
+  const seenFim = new Map();
+  /** @type {Map<string, number>} sessão -> quando saiu o último push dela */
+  const lastDone = new Map();
+  let armed = false;
+  function doneTick() {
+    if (!fs.existsSync(paths.thinOn)) {
+      armed = false;
+      seenFim.clear();
+      lastDone.clear();
+      sessionCache.clear();
+      return;
+    }
+    const finished = readFinishedSessions(paths, sessionCache);
+    if (!armed) {
+      for (const [id, s] of finished) seenFim.set(id, s.fim);
+      armed = true;
+      return;
+    }
+    const t = now();
+    for (const id of [...seenFim.keys()]) if (!finished.has(id)) seenFim.delete(id);
+    for (const [id, at] of [...lastDone]) if (t - at >= DONE_GAP_MS) lastDone.delete(id);
+    for (const [id, s] of finished) {
+      if (seenFim.get(id) === s.fim) continue;
+      seenFim.set(id, s.fim);
+      if (!isAlive() || isGameMode() || !store.list().length) continue;
+      if (t - s.fim > DONE_FRESH_MS || s.fim - t > 60 * 1000 || lastDone.has(id)) continue;
+      lastDone.set(id, t);
+      const job = pusher
+        .broadcast({ t: 'done', p: s.project }, { ttl: 300, urgency: 'normal' })
+        .then((count) => log(`push de "terminou" enviado a ${count} aparelho(s)`))
+        .catch(() => log('push de "terminou": erro'))
+        .finally(() => inflight.delete(job));
+      inflight.add(job);
+    }
+  }
   return {
     /** Chamada a cada tick da ponte (1 s) */
     tick() {
+      try {
+        doneTick();
+      } catch {
+        log('push de "terminou": erro ao ler as sessões');
+      }
       const pending = listRequests(paths, { now, alive: isAlive(), gameMode: isGameMode() });
       const present = new Set(pending.map((r) => r.id));
       for (const id of notified) if (!present.has(id)) notified.delete(id);

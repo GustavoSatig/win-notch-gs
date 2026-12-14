@@ -42,6 +42,7 @@ function Get-NotchSettings {
         tamanho  = $size
         modo     = $layout     # 'notch' (topo ou ilha) ou 'dock' (base da tela)
         variante = $variants   # em repouso: notch = 'neko' | 'faixa'; dock = 'neko' | 'completo'
+        fino     = ConvertTo-ThinSetting (Get-ExtraProp $cfg 'fino')   # Modo fino: só a linha em repouso (padrão: desligado; só manual)
         fechado  = $closed
         som      = $(if ($null -eq $cfg.som) { $true } else { [bool]$cfg.som })   # som quando o Claude termina ou pede algo
         foco     = $(if ([int]$cfg.foco -in $FOCUS_MINUTES) { [int]$cfg.foco } else { 25 })   # minutos do timer de foco
@@ -82,6 +83,7 @@ function Send-NotchSettings {
         size    = $s.tamanho
         layout  = ConvertTo-Layout $s.modo
         variant = ConvertTo-UiVariants $s.variante
+        thin    = ConvertTo-UiThin $s.fino
         closed  = $(
             $ui = @{}
             foreach ($k in $CLOSED_ITEMS) { $ui[$CLOSED_UI[$k]] = $c[$k] }
@@ -146,6 +148,7 @@ function Save-NotchSettings($msg) {
         tamanho  = $(if ([string]$msg.size -in $ZOOM.Keys) { [string]$msg.size } else { 'M' })
         modo     = ConvertFrom-UiLayout $msg
         variante = ConvertFrom-UiVariants $msg
+        fino     = ConvertFrom-UiThin $msg
         fechado  = $closed
         som      = [bool]$msg.sound
         foco     = $(if ([int]$msg.focusMinutes -in $FOCUS_MINUTES) { [int]$msg.focusMinutes } else { 25 })

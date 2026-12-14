@@ -14,6 +14,7 @@ $PHONE_DIR       = Join-Path $DATA 'celular'
 $PHONE_REQUESTS  = Join-Path $PHONE_DIR 'pedidos'
 $PHONE_STATE     = Join-Path $PHONE_DIR 'estado.json'
 $PHONE_STOP      = Join-Path $PHONE_DIR 'parar.pedido'
+$PHONE_THIN_ON   = Join-Path $PHONE_DIR 'fino.ativo'   # Modo fino ligado com a ponte de pé (vazio): só então a ponte manda o push "Claude terminou"
 $PHONE_SERVER    = Join-Path $ROOT 'phone\server.js'
 $PHONE_INDEX     = Join-Path $ROOT 'ui\dist\phone\index.html'
 $PHONE_PAIR_MS   = 5 * 60 * 1000   # validade do código
@@ -184,6 +185,31 @@ function Update-Phone([switch]$Force) {
     } catch { Write-NotchLog "Celular (atualizar): $($_.Exception.GetType().Name)" }
 }
 
+# Modo fino ligado (fino do config) e a ponte do celular de pé
+function Test-PhoneThinEnabled {
+    $s = $script:notchSettings
+    [bool]($s -and $s.fino -eq $true) -and (Test-PhoneEnabled)
+}
+
+# Marcador celular\fino.ativo: existe só com o Modo fino ligado e a ponte de pé (a ponte confere a cada volta). Sem conteúdo (nenhum dado vai por ele);
+# a pasta passa pela mesma conferência de permissões da API local antes de o host criar o arquivo. Apaga ao desligar o fino, a ponte ou o notch
+function Sync-PhoneThin {
+    $want = Test-PhoneThinEnabled
+    $exists = [IO.File]::Exists($PHONE_THIN_ON)
+    if ($want -and -not $exists) {
+        try {
+            $problem = $null
+            if (Get-Command Test-ApiFolders -ErrorAction SilentlyContinue) { $problem = Test-ApiFolders @($PHONE_DIR) }
+            if ($problem) { Write-NotchLog "Celular (fino): aviso no celular desligado, a pasta não é segura ($problem)"; return }
+            [IO.File]::WriteAllText($PHONE_THIN_ON, '')
+            Write-NotchLog 'Celular (fino): aviso de "Claude terminou" no celular ligado'
+        } catch { Write-NotchLog "Celular (fino): não ligou ($($_.Exception.GetType().Name))" }
+    } elseif (-not $want -and $exists) {
+        try { [IO.File]::Delete($PHONE_THIN_ON) } catch {}
+        Write-NotchLog 'Celular (fino): aviso de "Claude terminou" no celular desligado'
+    }
+}
+
 # Fica de pé com os Ajustes: liga a ponte e o vigia do estado.json, ou desliga tudo
 function Sync-Phone {
     $want = Test-PhoneEnabled
@@ -205,6 +231,7 @@ function Sync-Phone {
         }
         Send-Phone
     }
+    Sync-PhoneThin   # o marcador do Modo fino (celular\fino.ativo) segue a ponte
     if (Get-Command Sync-PhoneMirror -ErrorAction SilentlyContinue) { Sync-PhoneMirror }   # o espelho do notch no celular segue o mesmo ajuste (phone-mirror.ps1)
     if (Get-Command Sync-PhoneTransfer -ErrorAction SilentlyContinue) { Sync-PhoneTransfer }   # a área de transferência também (phone-transfer.ps1)
     if (Get-Command Sync-PhoneInbox -ErrorAction SilentlyContinue) { Sync-PhoneInbox }     # link e arquivo mandados pelo celular (phone-inbox.ps1)
@@ -216,6 +243,7 @@ function Stop-Phone {
     Clear-PhonePair
     Stop-PhoneBridge
     if ($script:phoneFolderWatch) { try { $script:phoneFolderWatch.Dispose() } catch {}; $script:phoneFolderWatch = $null }
+    try { [IO.File]::Delete($PHONE_THIN_ON) } catch {}   # o notch fechou: o Modo fino não vale mais para a ponte
     if (Get-Command Stop-PhoneMirror -ErrorAction SilentlyContinue) { Stop-PhoneMirror }
     if (Get-Command Stop-PhoneTransfer -ErrorAction SilentlyContinue) { Stop-PhoneTransfer }
     if (Get-Command Stop-PhoneInbox -ErrorAction SilentlyContinue) { Stop-PhoneInbox }

@@ -192,7 +192,8 @@ function Get-DockClickPlan($app, [long]$foreground) {
 # (dock.reservar no Completo, dock.reservarNeko no Neko), com a barra do Windows escondida ou não. A altura é a do dock nas duas
 function Get-DockReservePx($settings, [bool]$dockMode, [double]$zoom, [double]$scale) {
     if (-not $settings -or -not $dockMode) { return 0 }
-    $wanted = $(if ($settings.variante.dock -eq 'neko') { $settings.dock.reservarNeko } else { $settings.dock.reservar })
+    # Modo fino: em repouso só o Neko sentado (como no Dock · Neko), então vale a reserva do Neko
+    $wanted = $(if ($settings.variante.dock -eq 'neko' -or $settings.fino -eq $true) { $settings.dock.reservarNeko } else { $settings.dock.reservar })
     if (-not $wanted) { return 0 }
     # Folga até a borda: 6 px de CSS na base, nenhuma no topo (a barra fica colada)
     $gap = $(if ((Get-DockReserveEdge $settings) -eq 'top') { $DOCK_TOP_GAP } else { $DOCK_EDGE_GAP })

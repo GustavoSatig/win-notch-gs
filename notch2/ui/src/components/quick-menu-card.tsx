@@ -60,6 +60,12 @@ export function QuickMenuCard({ game, focusRunning, settings, saveSettings, star
           : undefined
       }
       taskmgrCompact={taskmgrCompact}
+      thin={settings.thin}
+      onThin={() => {
+        // Liga e desliga o Modo fino (só manual): o menu fecha e o notch vira linha, ou volta ao que era
+        onClose()
+        saveSettings({ ...settings, thin: !settings.thin })
+      }}
       onTaskmgr={
         taskmgrItem
           ? () => {

@@ -1,12 +1,13 @@
-// Modos do notch: escondido (exibição dinâmica) | fechado | pedido de permissão | pergunta do Claude | aviso de "terminou" |
+// Modos do notch: escondido (exibição dinâmica) | fechado | linha do Modo fino | pedido de permissão | pergunta do Claude | aviso de "terminou" |
 // reunião daqui a pouco | item da fila mandado sozinho | foco acabou | bateria baixa de um acessório | uso da IA alto | resumo da partida | menu do botão direito |
 // menu de um app do dock | menu do "^" do dock (apps em segundo plano) | prévia das janelas de um app do dock | painel aberto
-export type Mode = 'hidden' | 'closed' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'volume' | 'phoneClip' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'screenView' | 'shortcut' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'appPeek' | 'open'
+export type Mode = 'hidden' | 'closed' | 'thin' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'volume' | 'phoneClip' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'screenView' | 'shortcut' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'appPeek' | 'open'
 // Tamanhos em px de CSS (o host converte para pixels físicos com a escala de DPI)
 export const QUESTION_MAX_H = 360 // teto do aviso de pergunta (a pergunta rola dentro dele)
 export const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   hidden: { w: 30, h: 22, r: 0 }, // mascote pendurado no topo (exibição dinâmica, nada acontecendo)
   closed: { w: 148, h: 34, r: 15 },
+  thin: { w: 120, h: 6, r: 3 }, // Modo fino: a linha no topo (ilha solta: THIN_ISLAND)
   permission: { w: 660, h: 62, r: 24 },
   question: { w: 680, h: 140, r: 26 }, // altura real: medida pelo próprio aviso (QuestionPeek)
   done: { w: 460, h: 54, r: 22 }, // com prompt na fila: DONE_NEXT_W
@@ -40,11 +41,16 @@ const MENU_TASKMGR_W = 134 // item "Gerenciador" (só no Modo Dock); com mais de
 export const MENU_NARROW_VIEW = 850 // janela (px de CSS) mais estreita que isto = tamanho G (782): o menu rápido não cabe com todos os rótulos
 export const DONE_NEXT_W = 640
 export const CLOSED_MIN_W = 64
+/** Modo fino com o notch solto da borda (ilha): um traço curto e um pouco mais alto, para dar para pegar e arrastar */
+export const THIN_ISLAND = { w: 56, h: 8, r: 4 }
+/** Modo fino: o mouse parado na linha abre o painel depois disto (a linha não tem conteúdo, então não precisa esperar como o notch cheio) */
+export const THIN_WAKE_MS = 320
 
 // Largura do menu rápido (botão direito): cresce com os itens que existem agora; no tamanho G (janela estreita) o Gerenciador vira só ícone
 export function quickMenuWidth(o: { multipleScreens: boolean; moved: boolean; canLayout: boolean; taskmgrItem: boolean }): number {
   const compact = o.multipleScreens || window.innerWidth < MENU_NARROW_VIEW
-  return o.multipleScreens
+  // + MENU_ICON_W: o item "Modo fino" (só o ícone) existe sempre
+  return MENU_ICON_W + (o.multipleScreens
     ? SIZES.menu.w + MENU_SCREEN_W + (o.moved ? MENU_ICON_W : 0) + (o.canLayout ? MENU_ICON_W : 0) + (o.taskmgrItem ? MENU_ICON_W : 0)
-    : (o.moved ? MENU_MOVED_W : SIZES.menu.w) + (o.canLayout ? MENU_BAR_W : 0) + (o.taskmgrItem ? (compact ? MENU_ICON_W : MENU_TASKMGR_W) : 0)
+    : (o.moved ? MENU_MOVED_W : SIZES.menu.w) + (o.canLayout ? MENU_BAR_W : 0) + (o.taskmgrItem ? (compact ? MENU_ICON_W : MENU_TASKMGR_W) : 0))
 }

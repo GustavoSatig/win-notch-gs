@@ -173,6 +173,8 @@ export interface NotchSettings {
   layout: Layout
   /** o que aparece em repouso, por modo */
   variant: LayoutVariants
+  /** Modo fino: em repouso, só uma linha de 6 px no topo (Modo Notch) ou o Neko sentado (Modo Dock); os avisos de baixa prioridade somem. Só manual, padrão desligado, vale para os dois modos e para as duas variantes */
+  thin: boolean
   /** como o painel abre */
   openPanel: OpenPanelMode
   closed: ClosedItems
@@ -218,6 +220,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   size: 'M',
   layout: 'notch',
   variant: { notch: 'strip', dock: 'full' },
+  thin: false,
   openPanel: 'hover',
   closed: { mascot: true, time: true, seconds: true, media: true, limit: true, system: false, queue: true, fps: true, usage: true, agents: true },
   sound: true,
@@ -335,6 +338,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     size: raw.size ?? d.size,
     layout: raw.layout === 'dock' ? 'dock' : 'notch',
     variant,
+    thin: raw.thin === true,
     openPanel: raw.openPanel === 'click' ? 'click' : 'hover',
     closed: { ...d.closed, ...raw.closed },
     sound: raw.sound ?? d.sound,

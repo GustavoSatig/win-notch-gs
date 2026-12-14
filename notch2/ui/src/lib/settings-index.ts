@@ -55,6 +55,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'closed.fps': { page: 'closed', label: 'FPS', keywords: 'jogo quadros modo jogo fechado chips dock' },
   'closed.usage': { page: 'closed', label: 'Uso da IA na faixa', keywords: 'barrinhas chip limite porcentagem fechado chips dock' },
   'closed.agents': { page: 'closed', label: 'Agentes', keywords: 'subagentes bolinhas fechado chips dock' },
+  'closed.thin': { page: 'closed', label: 'Modo fino', keywords: 'linha fina discreto escondido minimo repouso notch neko avisos push celular terminou' },
   'style.theme': { page: 'style', label: 'Tema do notch', keywords: 'cor fundo tema aparencia escuro padrao grafite meia-noite ameixa floresta minimal neon personalizado' },
   'style.same': { page: 'style', label: 'Mesmo estilo no dock', keywords: 'dock notch separado proprio cor aparencia' },
   'style.background': { page: 'style', label: 'Cor do fundo', keywords: 'cor fundo degrade escuro tom humor aparencia vidro' },

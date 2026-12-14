@@ -2,8 +2,8 @@
 // Funções puras (só import type): rodam também no node --test (tools/testes/surface.test.mjs)
 import type { Layout, LayoutVariants } from './settings'
 
-/** Base: Neko pendurado ou sentado | faixa (notch fechado) | dock */
-export type RestKind = 'neko' | 'strip' | 'dock'
+/** Base: Neko pendurado ou sentado | faixa (notch fechado) | dock | linha fina (Modo fino, só no Modo Notch) */
+export type RestKind = 'neko' | 'strip' | 'dock' | 'thin'
 /** Cartão: aviso, menu ou painel (no Modo Notch é a própria caixa do notch; no Modo Dock fica em cima do dock) */
 export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'volume' | 'phoneClip' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'screenView' | 'shortcut' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'appPeek' | 'panel'
 /** Aviso de baixa prioridade que no Modo Dock vira um trecho ao lado do Neko (o dock continua na tela) */
@@ -12,6 +12,8 @@ export type DockNoticeKind = 'done' | 'sent' | 'battery' | 'usage' | 'summary' |
 export interface SurfaceInput {
   layout: Layout
   variant: LayoutVariants
+  /** Modo fino: repouso só com a linha (Modo Notch) ou o Neko sentado (Modo Dock); os avisos de baixa prioridade (THIN_QUIET) não aparecem */
+  thin: boolean
   /** ilha flutuante (arrastada para longe do topo) */
   floating: boolean
   dragging: boolean
@@ -66,6 +68,15 @@ export interface Surface {
   dockVisible: boolean
 }
 
+/**
+ * Modo fino: os avisos de baixa prioridade (terminou, fila mandada, bateria, uso da IA, resumo da partida e impressora) nem entram na disputa por
+ * cartão e pelo trecho ao lado do Neko no Modo Dock. Bateria, uso e impressora já ficam no sino; com o celular, "terminou" vira push (ponte, só com o fino ligado).
+ * Continuam: pedido e pergunta do Claude, reunião, foco, volume, menus, painel, energia pedida pelo celular, tela vista, texto e arquivo do celular, atalho do celular e a prévia do dock.
+ */
+function quiet(i: SurfaceInput): SurfaceInput {
+  return i.thin ? { ...i, done: 'none', sent: false, battery: false, usage: false, summary: false, printer: false } : i
+}
+
 /** Cartões que aparecem sozinhos (sem clique): os botões só respondem CARD_ARM_MS depois de aparecer */
 export const SELF_CARDS: readonly CardKind[] = ['permission', 'question', 'done', 'meeting', 'focus', 'screenView', 'phoneInbox']
 
@@ -109,14 +120,18 @@ function resolveDockNotice(i: SurfaceInput): DockNoticeKind | null {
   return null
 }
 
-export function resolveSurface(i: SurfaceInput): Surface {
+export function resolveSurface(input: SurfaceInput): Surface {
+  const i = quiet(input)
   const card = resolveCard(i)
   const dockNotice = resolveDockNotice(i)
   if (i.layout === 'notch') {
+    // Modo fino: só a linha. O foco rodando, o Modo Jogo e a tela vista precisam do chip da faixa (contagem, FPS, "Tela vista"), então a faixa fica
+    if (i.thin && !i.game && !i.focusRunning && !i.screenView) return { rest: 'thin', card, dockNotice, dockVisible: false }
     const neko = i.variant.notch === 'neko' && !i.game && !i.focusRunning && !i.claudeActive && !i.floating && !i.dragging && !i.screenView
     return { rest: neko ? 'neko' : 'strip', card, dockNotice, dockVisible: false }
   }
   // Modo Dock: Claude trabalhando não mostra o dock (o humor aparece só na cor do Neko)
-  const dockVisible = i.variant.dock === 'full' || card !== null || dockNotice !== null || i.game || i.focusRunning || i.dockPeek || i.attention || i.screenView
+  // (Modo fino: o dock cheio não fica à mostra em repouso, só o Neko sentado, como no Dock · Neko)
+  const dockVisible = (i.variant.dock === 'full' && !i.thin) || card !== null || dockNotice !== null || i.game || i.focusRunning || i.dockPeek || i.attention || i.screenView
   return { rest: dockVisible ? 'dock' : 'neko', card, dockNotice, dockVisible }
 }

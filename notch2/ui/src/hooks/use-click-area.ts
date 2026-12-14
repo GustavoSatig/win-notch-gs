@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { DockStackCard } from '../components/dock-stack'
 import { send } from '../lib/bridge'
-import { boxOf, dockBounds, islandBounds, mergeRects, GLOW_MARGIN, type DockBase, type Rect } from '../lib/bounds'
+import { boxOf, dockBounds, islandBounds, mergeRects, thinBounds, GLOW_MARGIN, type DockBase, type Rect } from '../lib/bounds'
 import { SIZES, type Mode } from '../lib/notch-modes'
 
 const HIDDEN_TIGHT_MS = 450 // depois da animação, a área clicável encolhe para só o mascote
@@ -9,8 +9,9 @@ const HIDDEN_TIGHT_MS = 450 // depois da animação, a área clicável encolhe p
 export const view = () => ({ w: window.innerWidth, h: window.innerHeight })
 
 // Modo Notch: avisa o host qual retângulo da janela é do notch (fora dele os cliques atravessam). Cálculo em lib/bounds.ts
-function reportBounds(w: number, h: number, dx: number, floating: boolean, up: boolean, edge: number, tight = false) {
-  send({ type: 'bounds', ...islandBounds(w, h, dx, floating, up, edge, tight, view()) })
+// thin: Modo fino em repouso, a área é só a linha e o brilho dela (thinBounds)
+function reportBounds(w: number, h: number, dx: number, floating: boolean, up: boolean, edge: number, tight = false, thin = false) {
+  send({ type: 'bounds', ...(thin ? thinBounds(w, h, dx, floating, up, edge, view()) : islandBounds(w, h, dx, floating, up, edge, tight, view())) })
 }
 
 // Modo Dock: base e cartão em retângulos separados (rects); x, y, w, h = o que contém os dois
@@ -55,13 +56,13 @@ export function useClickArea({ docked, mode, size, placeDx, dx, floating, up, ga
     const prev = lastSize.current
     reportBounds(Math.max(prev.w, size.w), Math.max(prev.h, size.h), placeDx, floating, up, gap)
     lastSize.current = size
-    // Mascote pendurado: só ele recebe o mouse (o resto do topo fica livre para clicar no que estiver embaixo)
-    if (mode !== 'hidden') return
-    const timer = window.setTimeout(() => reportBounds(size.w, size.h, placeDx, floating, up, gap, true), HIDDEN_TIGHT_MS)
+    // Mascote pendurado ou linha do Modo fino: só eles recebem o mouse (o resto do topo fica livre para clicar no que estiver embaixo)
+    if (mode !== 'hidden' && mode !== 'thin') return
+    const timer = window.setTimeout(() => reportBounds(size.w, size.h, placeDx, floating, up, gap, true, mode === 'thin'), HIDDEN_TIGHT_MS)
     return () => window.clearTimeout(timer)
   }, [size, placeDx, floating, up, gap, sizeSetting, mode, docked])
   const settleIsland = useCallback(
-    () => reportBounds(lastSize.current.w, lastSize.current.h, placeDx, floating, up, gap, mode === 'hidden'),
+    () => reportBounds(lastSize.current.w, lastSize.current.h, placeDx, floating, up, gap, mode === 'hidden' || mode === 'thin', mode === 'thin'),
     [placeDx, floating, up, gap, mode],
   )
 

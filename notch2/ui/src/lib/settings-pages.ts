@@ -77,6 +77,7 @@ export const SETTING_IDS = [
   'closed.fps',
   'closed.usage',
   'closed.agents',
+  'closed.thin',
   // Estilo
   'style.theme',
   'style.same',

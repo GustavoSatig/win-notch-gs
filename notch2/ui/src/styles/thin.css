@@ -1,0 +1,17 @@
+/* Modo fino (Modo Notch): a linha de repouso de 6 px (120 de largura; ilha solta 56 x 8). Só a cor e o brilho dela */
+
+/* A linha é a própria cor (borda do Estilo ou humor); o canto de baixo arredondado vem do recorte do notch */
+.notch-thin-line {
+  position: absolute;
+  inset: 0;
+  background: var(--thin-c, var(--mood));
+}
+
+/* Sem fundo escuro, curvas nem borda (a linha já é a borda); o brilho do humor fica e vira um halo curto, que cabe na margem da área clicável (THIN_GLOW em lib/bounds.ts).
+   A opacidade do brilho continua a do Estilo e o brilho desligado lá (data-glow) apaga o halo: esta regra só troca a sombra */
+.notch[data-thin='true'] > :is(.notch-shoulder, .notch-surface, .notch-border) {
+  opacity: 0;
+}
+.notch[data-thin='true'] > .notch-glow {
+  box-shadow: 0 0 6px 0 var(--glow-c, var(--mood));
+}

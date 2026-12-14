@@ -188,16 +188,27 @@ body.preview {
     mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
     padding-bottom: 14px;
   }
-  /* Barra de rolagem fina e discreta (listas dentro do painel) */
-  .notch-scroll::-webkit-scrollbar {
+  /* Barra de rolagem fina e discreta (listas dentro do painel, menu e cartões dos Ajustes) */
+  .notch-scroll::-webkit-scrollbar,
+  .notch-nav::-webkit-scrollbar,
+  [data-settings-pane] section.card::-webkit-scrollbar {
     width: 6px;
   }
-  .notch-scroll::-webkit-scrollbar-thumb {
+  .notch-scroll::-webkit-scrollbar-thumb,
+  .notch-nav::-webkit-scrollbar-thumb,
+  [data-settings-pane] section.card::-webkit-scrollbar-thumb {
     border-radius: 9999px;
     background: rgb(255 255 255 / 0.26);
   }
-  .notch-scroll::-webkit-scrollbar-track {
+  .notch-scroll::-webkit-scrollbar-track,
+  .notch-nav::-webkit-scrollbar-track,
+  [data-settings-pane] section.card::-webkit-scrollbar-track {
     background: transparent;
+  }
+  /* Cartões dos Ajustes: o que passar da altura do cartão rola dentro dele (sem sobra, nada muda); a barra só aparece quando precisa */
+  [data-settings-pane] section.card {
+    overflow-x: hidden;
+    overflow-y: auto;
   }
 }
 

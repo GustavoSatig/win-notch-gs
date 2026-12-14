@@ -21,7 +21,7 @@ export function SettingsSearch({ value, onChange, onSubmit, onTyping = noTyping 
   const typing = useTypingField(onTyping)
 
   return (
-    <label className="flex h-[26px] shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.07] px-2 text-white/50 transition focus-within:bg-white/[0.12] focus-within:text-white/80">
+    <label className="flex h-[24px] shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.07] px-2 text-white/50 transition focus-within:bg-white/[0.12] focus-within:text-white/80">
       <Search size={13} className="shrink-0" />
       <input
         type="text"

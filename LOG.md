@@ -459,3 +459,10 @@
 - Uso do Claude parado no notch (diagnóstico, sem mudança de código): o cache do Claude Code está de 07/12 e o histórico do Claude Desktop só atualiza com o menu da bandeja aberto; a status line só roda no terminal. O notch já esmaece a leitura com mais de 1 h.
 - Testes: interface 669 (novo `powerTabIcon`), lint, cenas do celular sem ERRADO. A tela cheia na prévia usa uma API falsa (o Edge da prévia nega tela cheia de verdade): falta ver no Chrome do Android.
   → desfazer: `git revert` do commit e `npm run build` (o app do celular atualiza sozinho, sem reabrir o notch)
+
+## 14/12/2026 — Ajustes › Menu fino e cartões que rolam por dentro
+- O menu lateral dos Ajustes (busca e 11 páginas) passava 13 px do fundo do painel e a última página (Sobre) ficava colada na borda: itens de 20 para 18 px, texto de 12 para 11,5 px, busca de 26 para 24 px; agora sobram 25 px embaixo. Se um dia houver mais páginas, o menu rola (barra fina) em vez de passar do fundo.
+- Todo cartão de toda página dos Ajustes (`[data-settings-pane] section.card`) ganha `overflow-y: auto` com a barra de rolagem fina: o que passar da altura do cartão rola dentro dele, sem empurrar o painel nem cortar; sem sobra nada muda (sem degradê, que só as listas têm).
+- Cena nova `ajustes-cabe` (`tools/scenes/ajustes-cabe.mjs`): passa pelas 11 páginas no Notch e no Dock, em M e G, confere o menu (cabe, sem rolar) e que nada passa do fundo ou do cartão; e injeta um bloco de 400 px no fim de cada cartão para provar que ele rola por dentro (44 verificações, todas ok). O painel aberto continua com tamanho fixo (760 x 310); o que cresce rola dentro do cartão.
+- Testes: interface 669, lint e tipos. As cenas antigas de Ajustes (`ajustes-arrumar`, `organizar-ajustes`) seguem com falhas que já existiam, por esperarem 9 ou 10 páginas na coluna e um conjunto de chaves sem `api`; as de "sobra" do menu passam a dar ok.
+  → desfazer: `git revert` do commit, `npm run build` e reabrir o notch

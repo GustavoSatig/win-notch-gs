@@ -65,7 +65,8 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[120px_1fr] gap-2.5">
-      <nav className="flex min-h-0 flex-col gap-px">
+      {/* Menu fino: busca e 11 páginas cabem na altura do painel sem rolar; se um dia houver mais páginas, o menu rola (barra fina) em vez de passar do fundo */}
+      <nav className="notch-nav flex min-h-0 flex-col gap-px overflow-y-auto">
         <SettingsSearch
           value={query}
           onChange={setQuery}
@@ -85,17 +86,17 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
               setNonce((n) => n + 1)
             }}
             aria-current={!searching && owner === id ? 'page' : undefined}
-            className={`flex h-[20px] shrink-0 items-center gap-2 rounded-lg px-2 text-left text-[12px] font-semibold transition ${
+            className={`flex h-[18px] shrink-0 items-center gap-2 rounded-md px-2 text-left text-[11.5px] leading-none font-semibold transition ${
               !searching && owner === id ? 'bg-white/[0.14] text-white' : 'text-white/50 hover:bg-white/[0.06] hover:text-white/85'
             }`}
           >
-            <Icon size={14} className="shrink-0" />
+            <Icon size={13} className="shrink-0" />
             <span className="truncate">{label}</span>
           </button>
         ))}
       </nav>
 
-      <div key={`${page}-${nonce}`} className="flex min-h-0 min-w-0 flex-col">
+      <div key={`${page}-${nonce}`} data-settings-pane="" className="flex min-h-0 min-w-0 flex-col">
         {searching && <SettingsSearchResults query={query} onPick={pick} hidden={hidden} can={can} />}
         {!searching && page === 'general' && <SettingsGeneral settings={settings} onChange={onChange} onNavigate={setPage} />}
         {!searching && page === 'mode' && <SettingsMode settings={settings} onChange={onChange} onNavigate={setPage} />}

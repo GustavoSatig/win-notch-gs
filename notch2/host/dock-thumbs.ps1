@@ -97,9 +97,10 @@ function Set-DockThumbs($msg, [string]$Source = 'dock') {
     $shownType = $(if ($Source -eq 'windows') { 'windowThumbsShown' } else { 'dockThumbsShown' })
     try {
         if (-not ('Notch2.DockThumbs.Live' -as [type])) { return }
-        $allowed = $(if ($Source -eq 'windows') { Test-WindowThumbsAllowed $script:notchSettings $script:windowsViewOn $script:gameOn $script:fullscreen } else { Test-DockThumbsAllowed $script:notchSettings $script:dockOn $script:gameOn $script:fullscreen })
+        # Fonte 'windows': a visão de tarefas ou a faixa do Alt+Tab (windows-view.ps1); a faixa tem a própria lista de ids
+        $allowed = $(if ($Source -eq 'windows') { Test-WindowThumbsAllowed $script:notchSettings ([bool]($script:windowsViewOn -or $script:altTabOn)) $script:gameOn $script:fullscreen } else { Test-DockThumbsAllowed $script:notchSettings $script:dockOn $script:gameOn $script:fullscreen })
         if ($script:hwnd -eq [IntPtr]::Zero -or -not $allowed) { Clear-DockThumbs; return }
-        $known = $(if ($Source -eq 'windows') { $script:windowViewIds } else { $script:dockWindowIds })
+        $known = $(if ($Source -eq 'windows') { $(if ($script:altTabOn) { $script:altTabIds } else { $script:windowViewIds }) } else { $script:dockWindowIds })
         $cap = $(if ($Source -eq 'windows') { $WINDOW_THUMBS_MAX } else { $DOCK_THUMBS_MAX })
         $rects = @(ConvertTo-DockThumbRects $msg.items $known $script:scale $script:zoomFactor $script:hitRects $cap)
         if ($rects.Count -eq 0) { Clear-DockThumbs; return }

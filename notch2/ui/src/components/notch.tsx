@@ -18,6 +18,7 @@ import { QueueSentPeek } from './queue-sent-peek'
 import { QueueAskPeek } from './queue-ask'
 import { PanelView } from './panel-view'
 import { KeyOsd } from './key-osd'
+import { AltTabStrip } from './alt-tab-strip'
 import { PhoneClipCard } from './phone-clip-card'
 import { BatteryPeek, DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, QuestionPeek } from './peeks'
 import { QuickMenuCard } from './quick-menu-card'
@@ -52,6 +53,8 @@ import { RemotePowerCard } from './remote-power-card'
 import { ShortcutCard } from './shortcut-card'
 import { useShortcutRun } from '../hooks/use-shortcut-run'
 import { useRemotePower } from '../hooks/use-remote-power'
+import { useAltTab } from '../hooks/use-alt-tab'
+import { altTabLayout } from '../lib/alt-tab'
 import { useAgenda } from '../hooks/use-agenda'
 import { useApps } from '../hooks/use-apps'
 import { useAccessories } from '../hooks/use-accessories'
@@ -276,6 +279,7 @@ export function Notch() {
   const keyOsd = useKeyOsd(!game) // teclas de volume e mudo: barra do notch por ~1,5 s (o host só manda com a capacidade keyOsd)
   const phoneClip = usePhoneClipCard(!game) // o celular mandou um texto para o PC: cartão de 3 s com a contagem de caracteres (nunca o conteúdo)
   const remotePower = useRemotePower() // contagem de energia pedida pelo celular: cartão com Cancelar (o host executa no fim)
+  const altTab = useAltTab() // Alt+Tab do notch (opção Ajustes › Teclas): o host manda a lista e a janela marcada; a faixa aparece 120 ms depois
   const shortcutRun = useShortcutRun() // atalho do celular começou: cartão de 3 s com o nome
   const lastAsk = useRef<string | undefined>(undefined)
   const { items: queue, targets: queueTargetList, sent: queueSent, dismissSent, actions: queueActions } = useQueue()
@@ -321,6 +325,7 @@ export function Notch() {
     summary: Boolean(summary),
     printer: Boolean(printer.alert),
     remotePower: Boolean(remotePower.countdown),
+    altTab: altTab.visible,
     screenView: screenShare.share.on,
     screenCard: screenShare.card,
     shortcutCard: Boolean(shortcutRun),
@@ -399,7 +404,11 @@ export function Notch() {
   const peekShape = peek ? `${peek.key}|${peek.x}|${peekW}x${peekH}|${window.innerWidth}x${window.innerHeight}` : ''
   const reportThumbs = dockThumbs.report
   const { settled: peekSettled, markSettled: markPeekSettled } = usePeekSettle(peekShape, card === 'appPeek', reportThumbs)
+  // Faixa do Alt+Tab: o tamanho vem da janela de agora e de quantas janelas há (7 cartões no máximo)
+  const altLayout = altTabLayout(altTab.state.items.length, view())
+  const altTabThumbsOn = settings.dock.thumbnails && can(capabilities, 'dockThumbs') && !game
   const size = useMemo(() => {
+    if (mode === 'altTab') return { ...SIZES.altTab, w: altLayout.w, h: altLayout.h }
     if (mode === 'closed') return docked ? { w: closedW, h: DOCK_H, r: DOCK_R } : { ...SIZES.closed, w: closedW }
     if (mode === 'thin') return floating ? THIN_ISLAND : SIZES.thin
     if (mode === 'hidden' && docked) return { ...NEKO_SEAT, r: 0 }
@@ -411,7 +420,7 @@ export function Notch() {
     if (mode === 'menu') return { ...SIZES.menu, w: menuW }
     if (mode === 'done' && nextPrompt) return { ...SIZES.done, w: DONE_NEXT_W }
     return SIZES[mode]
-  }, [mode, floating, closedW, questionH, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform])
+  }, [mode, floating, closedW, questionH, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform, altLayout.w, altLayout.h])
   // Menu ou prévia de um app (ou menu do "^"): abre centrado no ícone (não no meio do dock), para o mouse ficar em cima dele
   const anchorX = mode === 'appPeek' ? (peek ? peek.x : null) : mode === 'appMenu' || mode === 'trayMenu' || mode === 'powerMenu' ? menus.x : null
   const placeDx = anchorX !== null ? anchorX - window.innerWidth / 2 : dx
@@ -780,6 +789,7 @@ export function Notch() {
       {card === 'usage' && usageAlert && <UsagePeek alert={usageAlert} onClose={dismissUsage} />}
       {card === 'summary' && summary && <GameSummaryPeek summary={summary} onClose={clearSummary} />}
       {card === 'remotePower' && remotePower.countdown && <RemotePowerCard action={remotePower.countdown.action} seconds={remotePower.seconds} onCancel={remotePower.cancel} />}
+      {card === 'altTab' && altTab.state.open && <AltTabStrip state={altTab.state} layout={altLayout} thumbsOn={altTabThumbsOn} thumbs={windowThumbs} onPick={altTab.pick} />}
       {card === 'printer' && printer.alert && (
         <PrinterPeek
           notice={printer.alert}

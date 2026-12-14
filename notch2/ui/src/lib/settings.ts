@@ -120,11 +120,16 @@ export interface WinKeySettings {
   digits: boolean
   /** Win+Tab abre a visão de tarefas do notch (grade de janelas); só vale com a tecla ligada e a capacidade windowsView */
   tasks: boolean
+  /**
+   * Alt+Tab abre a faixa de janelas do notch (desligado por padrão). Vale mesmo com a tecla Win desligada (captura só do Alt+Tab) e com a capacidade windowsView.
+   * Com anti-cheat, Modo Jogo ou tela cheia o Alt+Tab é sempre o do Windows (não depende de `pauseAnticheat`)
+   */
+  altTab: boolean
   /** pausa a captura com anti-cheat aberto */
   pauseAnticheat: boolean
 }
 
-export const WIN_KEY_FIELDS: (keyof WinKeySettings)[] = ['enabled', 'search', 'notices', 'quick', 'tray', 'digits', 'tasks', 'pauseAnticheat']
+export const WIN_KEY_FIELDS: (keyof WinKeySettings)[] = ['enabled', 'search', 'notices', 'quick', 'tray', 'digits', 'tasks', 'altTab', 'pauseAnticheat']
 
 /** Celular: liga a ponte local (127.0.0.1:47630) que o Tailscale publica para o celular; desligado por padrão */
 export interface PhoneSettings {
@@ -237,7 +242,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   usageAutoRefresh: true,
   neko: DEFAULT_NEKO,
   dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, openFirst: true, tray: false, trayMenu: true, edge: 'bottom' },
-  winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, tasks: true, pauseAnticheat: true },
+  winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, tasks: true, altTab: false, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true, printer: true },
   phone: { enabled: false, screen: false, mirror: false, control: false, touchpad: false },
   api: { enabled: false },

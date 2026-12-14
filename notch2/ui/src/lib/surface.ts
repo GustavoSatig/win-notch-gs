@@ -5,7 +5,7 @@ import type { Layout, LayoutVariants } from './settings'
 /** Base: Neko pendurado ou sentado | faixa (notch fechado) | dock | linha fina (Modo fino, só no Modo Notch) */
 export type RestKind = 'neko' | 'strip' | 'dock' | 'thin'
 /** Cartão: aviso, menu ou painel (no Modo Notch é a própria caixa do notch; no Modo Dock fica em cima do dock) */
-export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'volume' | 'phoneClip' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'screenView' | 'shortcut' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'appPeek' | 'panel'
+export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'volume' | 'phoneClip' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'altTab' | 'screenView' | 'shortcut' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'appPeek' | 'panel'
 /** Aviso de baixa prioridade que no Modo Dock vira um trecho ao lado do Neko (o dock continua na tela) */
 export type DockNoticeKind = 'done' | 'sent' | 'battery' | 'usage' | 'summary' | 'printer'
 
@@ -50,6 +50,8 @@ export interface SurfaceInput {
   printer: boolean
   /** contagem de energia pedida pelo celular (suspender, reiniciar, desligar, sair): vence tudo, até o painel e o Modo Jogo */
   remotePower: boolean
+  /** faixa do Alt+Tab do notch aberta (Alt segurado, depois de 120 ms): vence o painel e os menus, só perde para a energia do celular */
+  altTab: boolean
   /** o celular está vendo a tela do PC (sessão aberta): o chip "Tela vista" tem que aparecer, então o Neko sai do repouso e o dock fica à mostra */
   screenView: boolean
   /** o cartão "O celular está vendo a tela" está aberto (6 s ao começar; o chip reabre): o de menor prioridade */
@@ -80,12 +82,13 @@ function quiet(i: SurfaceInput): SurfaceInput {
 /** Cartões que aparecem sozinhos (sem clique): os botões só respondem CARD_ARM_MS depois de aparecer */
 export const SELF_CARDS: readonly CardKind[] = ['permission', 'question', 'done', 'meeting', 'focus', 'screenView', 'phoneInbox']
 
-// Cartão: contagem de energia do celular (vence tudo: é o único jeito de cancelar na tela) > menus (só sem pedido do Claude) > painel (com o volume numa faixa por cima) > pergunta/permissão (fora do Modo Jogo) > teclas de volume > texto do celular copiado > o que o celular mandou (link ou arquivo) > terminou > reunião > fila mandada >
+// Cartão: contagem de energia do celular (vence tudo: é o único jeito de cancelar na tela) > faixa do Alt+Tab (o Alt está segurado agora) > menus (só sem pedido do Claude) > painel (com o volume numa faixa por cima) > pergunta/permissão (fora do Modo Jogo) > teclas de volume > texto do celular copiado > o que o celular mandou (link ou arquivo) > terminou > reunião > fila mandada >
 // foco acabou > prévia das janelas de um app (só no Modo Dock) > bateria, uso, resumo e impressora (no Modo Dock esses quatro viram trecho ao lado do Neko; "terminou" sem próximo também)
 function resolveCard(i: SurfaceInput): CardKind | null {
   const dock = i.layout === 'dock'
   const asking = i.request !== 'none'
   if (i.remotePower) return 'remotePower'
+  if (i.altTab) return 'altTab'
   if (i.menu && !asking) return 'menu'
   if (i.appMenu && !asking) return 'appMenu'
   if (i.trayMenu && !asking) return 'trayMenu'

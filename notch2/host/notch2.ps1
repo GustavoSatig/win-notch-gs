@@ -227,7 +227,7 @@ function Update-ScreenState {
 #                                btWatch | btLink | btScan | btPair | btPairAnswer | btPairCancel | dockerCheck | dockerWatch | dockerAction | dockerLogs | dockerOpen
 #                                quickWatch | quickAction | hotspotPassword (para a interface, quick e hotspotPassword saem do quick-settings.ps1)
 #                                usageStatus | usageInstall | usageRefresh | dockerProject | nekoSkins | nekoSkinsFolder
-#                                claudeHealth | claudeFix | vscodeTerminal | dockWatch | dockClick | dockLaunch | dockWindow | dockPin | dockPinMove | dockThumbs | windowsWatch | windowThumbs | windowAction | dockNotifWatch | dockNotifMap
+#                                claudeHealth | claudeFix | vscodeTerminal | dockWatch | dockClick | dockLaunch | dockWindow | dockPin | dockPinMove | dockThumbs | windowsWatch | windowThumbs | windowAction | altTabAck | altTabPick | dockNotifWatch | dockNotifMap
 #                                (para a interface, dockBadges { counts } e dockNotifList saem do notifications.ps1: notificações pendentes por app do dock e a lista "Notificações por app")
 #                                notifFeedWatch | notifHide | notifOpen (para a interface, notifFeed sai do notification-feed.ps1: as notificações do Windows nos Avisos)
 #                                wifiScan | wifiJoin | wifiForget | maintenance | shellAck | dockSlots | trayWatch | trayOpen | trayMenu | trayClose | trayKill | sysIcons | driveEject
@@ -282,6 +282,8 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         'windowsWatch' { Set-WindowsWatch ([bool]$msg.on) }
         'windowThumbs' { Set-DockThumbs $msg -Source 'windows' }
         'windowAction' { Invoke-WindowAction $msg }
+        'altTabAck'    { Receive-AltTabAck }          # a faixa do Alt+Tab chegou à interface (windows-view.ps1)
+        'altTabPick'   { Receive-AltTabPick $msg }    # clique num cartão da faixa do Alt+Tab
         { $_ -in 'dockNotifWatch', 'dockNotifMap' } { Invoke-NotificationMapAction $msg }
         { $_ -in 'notifFeedWatch', 'notifHide', 'notifOpen' } { Invoke-NotificationFeedAction $msg }
         { $_ -in 'wifiScan', 'wifiJoin', 'wifiForget' } { Invoke-WifiAction $msg }
@@ -302,6 +304,7 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         { $_ -in 'tailscaleWatch', 'tailscaleSet' } { Invoke-TailscaleAction $msg }
         'screenShareStop' { Invoke-ScreenShareAction $msg }
         'inputShareStop' { Invoke-InputShareAction $msg }
+        'ready'       { Reset-AltTab }   # interface recarregou: a faixa do Alt+Tab fecha e a espera da interface recomeça (windows-view.ps1)
         'ready'       { Send-InputShare -Force }   # idem, do input-share.ps1 (aviso "Controle pelo celular")
         'ready'       { Send-ScreenShare -Force }   # o switch roda todos os casos que combinam: este vem depois do 'ready' de cima (screen-share.ps1)
         { $_ -in 'dockJump', 'dockJumpOpen' } { Invoke-DockJumpAction $msg }

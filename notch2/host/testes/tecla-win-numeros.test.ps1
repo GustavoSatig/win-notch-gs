@@ -127,7 +127,7 @@ try {
     Check 'Win+E: a Win ao soltar passa' (Sig (Ev $d $VK_WIN $true)) 'False/0/-'
 
     # ---------- 2. winkey.ps1 com gancho falso: modo, opção, jogo, tela cheia e anti-cheat ----------
-    foreach ($fn in (Import-HostFunctions (Join-Path $HOST_DIR 'winkey.ps1') @('Get-WinKeyWant', 'Sync-WinKey', 'Stop-WinKeyHook', 'Stop-WinKey', 'Set-WinKeyDigitSlots', 'Receive-WinKey', 'Send-WinKeyState', 'Set-WinKeyNoAck'))) { . $fn }
+    foreach ($fn in (Import-HostFunctions (Join-Path $HOST_DIR 'winkey.ps1') @('Get-WinKeyWant', 'Sync-WinKey', 'Stop-WinKeyHook', 'Stop-WinKey', 'Set-WinKeyDigitSlots', 'Receive-WinKey', 'Send-WinKeyState', 'Set-WinKeyNoAck', 'Test-AltTabWanted', 'Set-AltTabCaptureLog'))) { . $fn }
     function Write-NotchLog($msg) { $script:logs.Add([string]$msg) }
     function Send-ToUi($obj) { $script:sent.Add($obj) }
     function New-FakeTimer {
@@ -149,6 +149,7 @@ try {
     $WINKEY_BYPASS = 'mstsc'
     $WINKEY_PARTS = @{ 1 = 'apps'; 2 = 'notices'; 3 = 'device'; 4 = 'tray' }
     $WINKEY_SLOT_BASE = 10
+    $WINKEY_ALT_FIRST = 21; $WINKEY_ALT_LAST = 26
     $script:winKeyAckTimer = New-FakeTimer
     $script:winKeyHook = $null; $script:winKeyNoAck = $false; $script:winKeyWaiting = $false
     $script:winKeyCur = @{ state = 'off'; reason = $null }; $script:winKeySent = $null; $script:winKeySlots = 0
@@ -237,7 +238,8 @@ try {
     Check 'interface -> config: digits false vira numeros false' (ConvertFrom-UiWinKey ([pscustomobject]@{ winKey = [pscustomobject]@{ enabled = $true; digits = $false } })).numeros $false
     Check 'interface -> config: sem digits = padrão (ligado)' (ConvertFrom-UiWinKey ([pscustomobject]@{ winKey = [pscustomobject]@{ enabled = $true } })).numeros $true
     Check 'config -> interface: numeros false vira digits false' (ConvertTo-UiWinKey @{ numeros = $false }).digits $false
-    Check 'config limpa tem as 8 chaves' (@((ConvertTo-WinKeySettings @{}).Keys) -join ' ') 'ligado pesquisar avisos controles bandeja numeros tarefas pausarAnticheat'
+    Check 'config limpa tem as 9 chaves' (@((ConvertTo-WinKeySettings @{}).Keys) -join ' ') 'ligado pesquisar avisos controles bandeja numeros tarefas altTab pausarAnticheat'
+    Check 'config sem "altTab": padrão desligado (o Alt+Tab do notch troca um hábito)' (ConvertTo-WinKeySettings @{ ligado = $true }).altTab $false
 
     # ---------- 3. Pedido ao host: shellOpen slot ----------
     $script:sent.Clear()

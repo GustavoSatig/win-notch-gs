@@ -297,18 +297,18 @@ function ConvertTo-UiModules($modules) {
 
 # ---------- Tecla Win ----------
 # teclaWin (pt) <-> winKey (UI). Padrão: tecla desligada e os atalhos todos ligados; valor que não é booleano = padrão; chave desconhecida é descartada
-$WINKEY_FLAGS = 'ligado', 'pesquisar', 'avisos', 'controles', 'bandeja', 'numeros', 'tarefas', 'pausarAnticheat'   # chaves liga/desliga (pt)
-$WINKEY_DEFAULTS = @{ ligado = $false; pesquisar = $true; avisos = $true; controles = $true; bandeja = $true; numeros = $true; tarefas = $true; pausarAnticheat = $true }
-$WINKEY_UI = @{ ligado = 'enabled'; pesquisar = 'search'; avisos = 'notices'; controles = 'quick'; bandeja = 'tray'; numeros = 'digits'; tarefas = 'tasks'; pausarAnticheat = 'pauseAnticheat' }
+$WINKEY_FLAGS = 'ligado', 'pesquisar', 'avisos', 'controles', 'bandeja', 'numeros', 'tarefas', 'altTab', 'pausarAnticheat'   # chaves liga/desliga (pt)
+$WINKEY_DEFAULTS = @{ ligado = $false; pesquisar = $true; avisos = $true; controles = $true; bandeja = $true; numeros = $true; tarefas = $true; altTab = $false; pausarAnticheat = $true }   # altTab (Alt+Tab do notch) troca um hábito: nasce desligado
+$WINKEY_UI = @{ ligado = 'enabled'; pesquisar = 'search'; avisos = 'notices'; controles = 'quick'; bandeja = 'tray'; numeros = 'digits'; tarefas = 'tasks'; altTab = 'altTab'; pausarAnticheat = 'pauseAnticheat' }
 
-# Config (pt) -> teclaWin limpo: { ligado; pesquisar; avisos; controles; bandeja; numeros; tarefas; pausarAnticheat }
+# Config (pt) -> teclaWin limpo: { ligado; pesquisar; avisos; controles; bandeja; numeros; tarefas; altTab; pausarAnticheat }
 function ConvertTo-WinKeySettings($raw) {
     $clean = [ordered]@{}
     foreach ($k in $WINKEY_FLAGS) { $clean[$k] = ConvertTo-ExtraBool (Get-ExtraProp $raw $k) $WINKEY_DEFAULTS[$k] }
     $clean
 }
 
-# UI (en: { enabled; search; notices; quick; tray; digits; tasks; pauseAnticheat }) -> teclaWin (pt) validado; recebe a mensagem inteira (campo winKey)
+# UI (en: { enabled; search; notices; quick; tray; digits; tasks; altTab; pauseAnticheat }) -> teclaWin (pt) validado; recebe a mensagem inteira (campo winKey)
 function ConvertFrom-UiWinKey($msg) {
     $ui = Get-ExtraProp $msg 'winKey'
     $asPt = [ordered]@{}

@@ -303,7 +303,7 @@ Check 'fila: com a fila desligada o despacho sai antes de ler as sessões' (Take
 $script:notchSettings.modulos.fila = $true
 
 # ----- tecla Win com o módulo Apps desligado (D4): winkey.ps1 + Decider de verdade (compilado só em memória, sem gancho) -----
-foreach ($text in (Get-HostFunctionText 'winkey.ps1' @('Get-WinKeyWant'))) { . ([scriptblock]::Create($text)) }
+foreach ($text in (Get-HostFunctionText 'winkey.ps1' @('Get-WinKeyWant', 'Test-AltTabWanted'))) { . ([scriptblock]::Create($text)) }
 $script:uiReady = $true; $script:gameOn = $false; $script:fullscreen = $false
 $script:notchSettings.teclaWin = @{ ligado = $true; pesquisar = $true; avisos = $true; controles = $true; bandeja = $true; pausarAnticheat = $false }
 Check 'winkey: tudo ligado = ativa' (Get-WinKeyWant).state 'on'

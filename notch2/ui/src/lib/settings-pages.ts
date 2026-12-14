@@ -93,6 +93,7 @@ export const SETTING_IDS = [
   'keys.tray',
   'keys.volume',
   'keys.tasks',
+  'keys.altTab',
   'keys.digits',
   'keys.anticheat',
   'keys.state',

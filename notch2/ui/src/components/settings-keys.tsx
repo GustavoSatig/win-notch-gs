@@ -1,4 +1,4 @@
-import { AppWindow, Bell, Hash, Keyboard, Layers, PanelsTopLeft, Shield, SlidersHorizontal, Volume2 } from 'lucide-react'
+import { AppWindow, Bell, GalleryHorizontal, Hash, Keyboard, Layers, PanelsTopLeft, Shield, SlidersHorizontal, Volume2 } from 'lucide-react'
 import { DescribedOption, type SettingsPageProps } from './settings-parts'
 import { OptionRow, Switch } from './option-row'
 import { useWinKey } from '../hooks/use-win-key'
@@ -86,6 +86,18 @@ export function SettingsKeys({ settings, onChange }: SettingsPageProps) {
                 on={winKey.tasks}
                 disabled={false}
                 onToggle={() => setKey({ tasks: !winKey.tasks })}
+              />
+            )}
+            {canTasks && (
+              <OptionRow
+                compact
+                icon={<GalleryHorizontal size={15} />}
+                label="Alt+Tab → faixa de janelas"
+                detail="Segure o Alt e ande com Tab; soltar traz a janela. Vale sem a tecla Win. Com jogo, tela cheia ou anti-cheat, é o do Windows."
+                settingId="keys.altTab"
+                on={winKey.altTab}
+                disabled={false}
+                onToggle={() => setKey({ altTab: !winKey.altTab })}
               />
             )}
             {canDock && (

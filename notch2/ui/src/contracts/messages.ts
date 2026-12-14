@@ -101,6 +101,8 @@ export type HostMessage =
   | { type: 'windowsView'; items: WindowItem[]; available: boolean; reason?: WindowsViewReason }
   /** janelas da visão de tarefas com miniatura desenhada agora (a interface esconde o ícone só dessas) */
   | { type: 'windowThumbsShown'; ids: string[] }
+  /** faixa do Alt+Tab do notch (opção teclaWin.altTab, capacidades winKey + windowsView): quem decide é o host (o gancho de teclado, parte 2 de 2 das Janelas). `open: true` traz a lista (até 20 janelas, a mais recente primeiro, a mesma `WindowItem` da visão de tarefas) e a janela marcada (`index`); depois só `index` (Tab, Shift+Tab, setas); `open: false` fecha (soltou o Alt, Esc ou 15 s). A interface responde `altTabAck` na hora e só desenha a faixa 120 ms depois (Alt+Tab rápido não pisca). Título só para a tela */
+  | { type: 'altTab'; open?: boolean; items?: WindowItem[]; index?: number }
   /** notificações pendentes por app do dock (só o número, lido do banco da Central de Notificações): chave do app → quantidade, só apps com número > 0; {} quando acabam */
   | { type: 'dockBadges'; counts: Record<string, number> }
   /** "Recentes" do menu do app `key` (jump list do Windows, só com a capacidade dockJump): até 5 itens, `id` opaco (só vale para dockJumpOpen), `icon` = chave 'app:jump:<tipo>' (ícone chega por 'image') ou null. `items: []` = sem lista (também em Modo Jogo, tela cheia, demora ou erro). Nomes só para a tela. Formato em lib/dock.ts (parseDockJumpItems) */
@@ -283,6 +285,10 @@ export type UiMessage =
   | { type: 'windowThumbs'; items: DockThumbSlot[] }
   /** ação sobre uma janela da última lista windowsView: traz à frente, minimiza ou pede para fechar (o app pode perguntar "Salvar?"). Id fora da lista é ignorado */
   | { type: 'windowAction'; id: string; action: WindowAction }
+  /** a interface recebeu o `altTab` aberto e está viva: o host só deixa o Alt+Tab ser do notch enquanto isso chega (sem resposta em 1 s, o Alt+Tab volta a ser do Windows) */
+  | { type: 'altTabAck' }
+  /** clique numa janela da faixa do Alt+Tab: o host traz a janela `index` (da lista do último altTab) à frente e fecha a faixa */
+  | { type: 'altTabPick'; index: number }
   /** o menu do app `key` abriu (capacidade dockJump): o host lê os recentes do app e responde com dockJumpList */
   | { type: 'dockJump'; key: string }
   /** abre o item `id` (o id que o dockJumpList do app `key` devolveu) com o próprio app. O host só aceita `key` e `id` da última lista que mandou; a interface nunca manda caminho */

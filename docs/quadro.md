@@ -3,7 +3,7 @@
 > Lista viva, curta, em português simples: **Frente › Fase (parte X de Y)**. A orquestradora atualiza a cada sessão aberta, juntada ou testada. Atualizado em 14/12/2026. Ponto de retomada completo: `docs/retomada.md`. Histórico detalhado: `LOG.md`; status antigo por fase: `NOTCH2.md`; planos: `docs/planos/`.
 
 ## Fazendo agora
-**14/12 (tarde):** `Hub - notch #42` = **Janelas › Alt+Tab do notch (parte 2 de 2)** (plano `celular-extras.md` § JV2): **juntada na main em 14/12**, esperando o teste no notch real (a opção vem desligada: Ajustes › Teclado). A sessão #42 e o worktree dela ainda existem (arquivar só com o "sim" do Gustavo).
+**14/12 (tarde):** `Hub - notch #42` = **Janelas › Alt+Tab do notch (parte 2 de 2)** (plano `celular-extras.md` § JV2): **juntada na main em 14/12**, esperando o teste no notch real (a opção vem desligada: Ajustes › Teclado). A sessão #42 foi arquivada e o worktree e a branch local apagados em 14/12.
 
 **14/12 (tarde), em paralelo, as duas já juntadas na main e esperando o teste no notch real e no celular:** `Hub - notch #40` = **Celular › O notch inteiro no celular (parte 2 de 4)**: aba Note, som e aparelhos (plano `celular-notch-inteiro.md` § NI2) e `Hub - notch #41` = **Celular › Mandar link e arquivo (parte 2 de 2)**: do PC para o celular (plano `celular-extras.md` § EV2). As sessões #40 e #41 foram arquivadas e os worktrees e as branches locais apagados em 14/12.
 

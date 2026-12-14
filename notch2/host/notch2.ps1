@@ -243,6 +243,7 @@ function Update-ScreenState {
 function Invoke-UiMessage($json) {
     try { $msg = $json | ConvertFrom-Json } catch { return }
     if (Test-ModuleBlocked ([string]$msg.type)) { return }   # módulo desligado nos Ajustes (modules.ps1)
+    if ($msg.type -in $PHONE_WATCH_TYPES -and $msg.on -is [bool]) { $msg.on = Resolve-WatchFlag ([string]$msg.type) 'ui' $msg.on }   # vigia da interface + vigia do celular (phone-mirror.ps1): sem celular é o mesmo valor
     switch ($msg.type) {
         'ready'      { $script:uiReady = $true; Set-WindowsWatch $false; Clear-DockThumbs; Clear-NotificationBadges; Reset-NotificationList; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Set-WinKeyDigitSlots 0; Sync-WinKey; Sync-KeyOsd; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Sync-TraySpy; Send-Capabilities; Sync-NotchModules -Force; Sync-Phone; Send-Phone -Force; Send-RemotePower; Start-Integration; Start-DockWatch; Start-NekoSkinsWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h $msg.rects; Test-DockThumbsInRegion }

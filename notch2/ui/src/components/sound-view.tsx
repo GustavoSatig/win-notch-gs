@@ -4,6 +4,7 @@ import { Slider } from './slider'
 import { SoundTest } from './sound-test'
 import { useSound } from '../hooks/use-sound'
 import { usePlatform } from '../hooks/use-capabilities'
+import { useRemote } from '../hooks/use-remote'
 import { deviceKind, masterPeakOf, peakOf, shownPeak, splitDeviceName, type AudioApp, type AudioDevice, type DeviceKind } from '../lib/sound'
 import type { DeviceControls } from '../lib/device'
 import type { DeviceActions } from './device-panel'
@@ -26,6 +27,8 @@ interface SoundViewProps {
 export function SoundView({ controls, actions, images, onBack }: SoundViewProps) {
   const { state, peaks, setDefault, setApp, setMicMute } = useSound()
   const [testing, setTesting] = useState(false)
+  // No celular: uma coluna que rola por dentro e sem o teste de som e microfone (toca no PC; fica lá)
+  const remote = useRemote()
   // O host do Linux não tem teste de microfone: o teste fica só com o tom
   const withMic = usePlatform() === 'windows'
   const volume = controls?.volume ?? null
@@ -44,20 +47,22 @@ export function SoundView({ controls, actions, images, onBack }: SoundViewProps)
           Som
         </button>
         <span className="min-w-0 flex-1 truncate text-[11.5px] text-white/40">saída, microfone e volume de cada app</span>
-        <button
-          type="button"
-          onClick={() => setTesting(!testing)}
-          title={withMic ? 'Tocar um som de teste e testar o microfone' : 'Tocar um som de teste'}
-          className={`flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-semibold transition ${
-            testing ? 'bg-white/90 text-black hover:bg-white' : 'bg-white/[0.07] text-white/70 hover:bg-white/[0.13] hover:text-white'
-          }`}
-        >
-          <AudioLines size={13} />
-          {withMic ? 'Testar som e microfone' : 'Testar som'}
-        </button>
+        {!remote && (
+          <button
+            type="button"
+            onClick={() => setTesting(!testing)}
+            title={withMic ? 'Tocar um som de teste e testar o microfone' : 'Tocar um som de teste'}
+            className={`flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-semibold transition ${
+              testing ? 'bg-white/90 text-black hover:bg-white' : 'bg-white/[0.07] text-white/70 hover:bg-white/[0.13] hover:text-white'
+            }`}
+          >
+            <AudioLines size={13} />
+            {withMic ? 'Testar som e microfone' : 'Testar som'}
+          </button>
+        )}
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[1fr_1.2fr] gap-3">
+      <div className={`grid min-h-0 flex-1 gap-3 ${remote ? 'grid-cols-1 overflow-y-auto' : 'grid-cols-[1fr_1.2fr]'}`}>
         <section className="card flex min-h-0 min-w-0 flex-col py-3">
           <div className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
             <Heading>Saída</Heading>
@@ -91,7 +96,7 @@ export function SoundView({ controls, actions, images, onBack }: SoundViewProps)
         </section>
 
         <section className="card flex min-h-0 min-w-0 flex-col gap-1.5 py-3">
-          {testing ? (
+          {testing && !remote ? (
             <SoundTest
               state={state}
               controls={controls}

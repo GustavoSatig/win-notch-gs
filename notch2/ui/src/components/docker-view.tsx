@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Boxes, ChevronLeft, Container, ExternalLink, Globe, Layers, LoaderCircle, Play, RotateCw, ScrollText, Square } from 'lucide-react'
 import { useDocker } from '../hooks/use-docker'
+import { useRemote } from '../hooks/use-remote'
 import { containerUrl, formatPorts, formatStatus, groupByProject, projectTargets, shortName, stateColor, translateAgo, type ContainerAction, type DockerContainer, type DockerState, type ProjectGroup } from '../lib/docker'
 import type { DeviceActions } from './device-panel'
 
@@ -12,6 +13,8 @@ interface DockerViewProps {
 // Tela "Docker": containers agrupados por projeto do compose (iniciar, parar, reiniciar o projeto ou cada um, e logs num terminal) à esquerda e imagens à direita
 export function DockerView({ actions, onBack }: DockerViewProps) {
   const { state, act, actProject, logs, open } = useDocker()
+  // No celular: uma coluna que rola por dentro; abrir o Docker Desktop, a URL do container e os logs ficam no PC
+  const remote = useRemote()
   const running = state?.containers.filter((c) => c.state === 'running').length ?? 0
   const groups = groupByProject(state?.containers ?? [])
   // Cabeçalho de grupo só quando existe algum projeto do compose (sem compose a lista fica como era)
@@ -30,7 +33,7 @@ export function DockerView({ actions, onBack }: DockerViewProps) {
           Docker
         </button>
         <span className="min-w-0 flex-1 truncate text-[11.5px] text-white/40">{subtitle(state, running)}</span>
-        {state?.desktop && (
+        {state?.desktop && !remote && (
           <button
             type="button"
             onClick={openDesktop}
@@ -57,7 +60,8 @@ export function DockerView({ actions, onBack }: DockerViewProps) {
           text={state.timedOut ? 'O engine pode estar iniciando. Tento de novo em alguns segundos.' : 'O engine não está rodando. Abra o Docker Desktop para ligar.'}
           detail={state.error}
           action={
-            state.desktop && (
+            state.desktop &&
+            !remote && (
               <button
                 type="button"
                 onClick={openDesktop}
@@ -70,7 +74,7 @@ export function DockerView({ actions, onBack }: DockerViewProps) {
           }
         />
       ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] gap-3">
+        <div className={`grid min-h-0 flex-1 gap-3 ${remote ? 'grid-cols-1 overflow-y-auto' : 'grid-cols-[1.5fr_1fr]'}`}>
           <section className="card flex min-h-0 min-w-0 flex-col py-3">
             <Heading>Containers</Heading>
             <div className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
@@ -209,7 +213,8 @@ interface ContainerRowProps {
 
 // Container: o card inteiro abre a URL no navegador (só com porta publicada no host); ícones para abrir, logs, iniciar, parar e reiniciar
 function ContainerRow({ container: c, label, indent, busy, onAction, onLogs, onOpen }: ContainerRowProps) {
-  const url = containerUrl(c.ports)
+  const remote = useRemote()
+  const url = remote ? null : containerUrl(c.ports) // a URL abriria no navegador do PC, não no celular
   const isRunning = c.state === 'running' || c.state === 'restarting' || c.state === 'paused'
   const ports = formatPorts(c.ports)
   const detail = [formatStatus(c), ports, c.image].filter(Boolean).join(' · ')
@@ -254,9 +259,11 @@ function ContainerRow({ container: c, label, indent, busy, onAction, onLogs, onO
               <Globe size={12.5} />
             </RowButton>
           )}
-          <RowButton title="Logs ao vivo num terminal" onClick={onLogs}>
-            <ScrollText size={12.5} />
-          </RowButton>
+          {!remote && (
+            <RowButton title="Logs ao vivo num terminal" onClick={onLogs}>
+              <ScrollText size={12.5} />
+            </RowButton>
+          )}
         </span>
       )}
     </div>

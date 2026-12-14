@@ -132,7 +132,7 @@ test('espelho: notch fechado vira problema "fechado"', async () => {
   }
 });
 
-test('POST /api/ui: só media e notchConfig, validado, 409 sem ajuste ou com notch fechado, 429 e arquivo para o host', async () => {
+test('POST /api/ui: lista fechada, validado, 409 sem ajuste ou com notch fechado, 429 e arquivo para o host', async () => {
   const env = await boot();
   try {
     const { token } = await pairDevice(env);
@@ -150,7 +150,8 @@ test('POST /api/ui: só media e notchConfig, validado, 409 sem ajuste ou com not
     const bad = async (body) => (await call(env, token, 'POST', '/api/ui', body)).json.error;
     assert.equal(await bad({ message: { type: 'permission', id: 'x', decision: 'permitir' } }), 'tipo');
     assert.equal(await bad({ message: { type: 'bounds' } }), 'tipo');
-    assert.equal(await bad({ message: { type: 'launch', target: 'lock' } }), 'tipo');
+    assert.equal(await bad({ message: { type: 'launch', target: 'taskmgr' } }), 'campo', 'atalho que abre janela no PC não sai do celular');
+    assert.equal(await bad({ message: { type: 'maintenance', action: 'openData' } }), 'tipo');
     assert.equal(await bad({ message: { type: 'media', id: 'x y', action: 'next' } }), 'campo');
     assert.equal(await bad({ message: { type: 'media', id: 'a', action: 'explodir' } }), 'campo');
     assert.equal(await bad({ message: { type: 'media', id: 'a', action: 'next' }, confirm: 'sim' }), 'confirmacao');
@@ -214,5 +215,197 @@ test('mirror: aparelho que some por 30 s apaga o marcador e a época recomeça',
   const second = await mirror.poll('d1', { epoch: first.epoch, since: first.seq });
   assert.notEqual(second.epoch, first.epoch, 'época nova');
   assert.equal(second.reset, true);
+  fs.rmSync(base, { recursive: true, force: true });
+});
+
+test('mirror: sanitize da aba Note — controles sem teclado, som sem ícone de app, impressora sem caminho nem modelo, listas com teto', () => {
+  const controls = sanitize({ type: 'controls', brightness: 40, volume: 20, wifi: { on: true, name: 'N'.repeat(100) }, keyboard: { current: 'ABNT', layouts: [{ id: 'x' }] } });
+  assert.equal(controls.keyboard, null, 'layouts do teclado ficam no PC');
+  assert.equal(controls.wifi.name.length, 40);
+  assert.equal(controls.volume, 20);
+  const audio = sanitize({
+    type: 'audio',
+    outputs: [{ id: 'render:a', name: 'Alto-falante' }],
+    inputs: [],
+    mic: { level: 3 },
+    apps: [
+      { pid: 1, name: 'Spotify', icon: 'app:C:\\Users\\x\\spotify.exe' },
+      { pid: 2, name: 'Chrome', icon: 'chrome' },
+      { pid: 3, name: 'Sem ícone' },
+      ...Array.from({ length: 60 }, (_, i) => ({ pid: 100 + i, name: `app${i}`, icon: null })),
+    ],
+  });
+  assert.equal(audio.apps.length, 40);
+  assert.equal(audio.apps[0].icon, null, 'ícone `app:` (caminho do exe) não sai do PC');
+  assert.equal(audio.apps[1].icon, 'chrome');
+  assert.equal(audio.apps[2].icon, null);
+  const printer = sanitize({ type: 'printer', status: 'unconfigured', name: 'Ender', hasKey: true, configPath: 'C:\\Users\\x\\AppData\\octoprint.json', template: '{ "apiKey": "COLE-AQUI" }', tool: { actual: 20, target: 0 } });
+  assert.equal(printer.configPath, '');
+  assert.equal(printer.template, null);
+  assert.equal(printer.hasKey, true);
+  assert.equal(printer.tool.actual, 20);
+  const docker = sanitize({
+    type: 'docker',
+    installed: true,
+    running: true,
+    containers: Array.from({ length: 150 }, (_, i) => ({ id: `abcdef${String(i).padStart(6, '0')}`, name: `c${i}` })),
+    images: [],
+    busy: ['abcdef000001', 42, 'x'.repeat(200)],
+    segredo: 'SEGREDO',
+  });
+  assert.equal(docker.containers.length, 100);
+  assert.deepEqual(docker.busy.map((id) => id.length), [12, 64]);
+  assert.ok(!('segredo' in docker), 'só os campos conhecidos');
+  assert.equal(sanitize({ type: 'battery', devices: Array.from({ length: 30 }, (_, i) => ({ id: `b${i}`, level: 50 })) }).devices.length, 20);
+  assert.deepEqual(sanitize({ type: 'dockerInstalled', installed: 'sim' }), { type: 'dockerInstalled', installed: false });
+  assert.equal(sanitize({ type: 'bluetooth', radio: null, devices: 'x' }).radio.on, false);
+  // o que não está na lista continua fora
+  assert.equal(sanitize({ type: 'audioPeaks', peaks: [1] }), null);
+  assert.equal(sanitize({ type: 'quick', airplane: false }), null);
+});
+
+/** Ponte de verdade com o espelho ligado e um aparelho já consultando */
+async function withMirror(fn) {
+  const env = await boot({ mirrorHoldMs: 100 });
+  try {
+    const { token } = await pairDevice(env);
+    fs.writeFileSync(env.paths.mirrorOn, '');
+    await mirrorGet(env, token);
+    const post = (message, confirm) => call(env, token, 'POST', '/api/ui', confirm === undefined ? { message } : { message, confirm });
+    const written = () => (fs.existsSync(env.paths.interface) ? fs.readdirSync(env.paths.interface).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(env.paths.interface, f), 'utf8'))) : []);
+    await fn({ env, token, post, written });
+  } finally {
+    await cleanup(env);
+  }
+}
+
+test('POST /api/ui: controles da aba Note saem limpos; Wi-Fi só liga; atalho só bloqueia; campo inválido = 400', async () => {
+  await withMirror(async ({ post, written }) => {
+    assert.equal((await post({ type: 'volume', value: 41.6, extra: 'SEGREDO' })).status, 202);
+    assert.equal((await post({ type: 'brightness', value: 250 })).status, 202);
+    assert.equal((await post({ type: 'radio', kind: 'wifi', on: true })).status, 202);
+    assert.equal((await post({ type: 'radio', kind: 'bluetooth', on: false })).status, 202);
+    assert.equal((await post({ type: 'launch', target: 'lock' })).status, 202);
+    assert.equal((await post({ type: 'audioApp', pid: 4242, volume: 30 })).status, 202);
+    assert.equal((await post({ type: 'dockerAction', id: 'abcdef012345', action: 'restart' })).status, 202);
+    const messages = written().map((w) => w.message);
+    assert.deepEqual(messages.find((m) => m.type === 'volume'), { type: 'volume', value: 42 }, 'só os campos validados');
+    assert.equal(messages.find((m) => m.type === 'brightness').value, 100);
+    assert.deepEqual(messages.find((m) => m.type === 'audioApp'), { type: 'audioApp', pid: 4242, volume: 30 });
+    // recusas
+    const bad = async (message) => (await post(message)).json.error;
+    assert.equal(await bad({ type: 'radio', kind: 'wifi', on: false }), 'campo', 'desligar o Wi-Fi cortaria o caminho de volta');
+    assert.equal(await bad({ type: 'radio', kind: 'airplane', on: true }), 'campo');
+    assert.equal(await bad({ type: 'volume', value: 'alto' }), 'campo');
+    assert.equal(await bad({ type: 'avell', mode: 'Qualquer' }), 'campo');
+    assert.equal(await bad({ type: 'audioApp', pid: -1, volume: 3 }), 'campo');
+    assert.equal(await bad({ type: 'audioApp', pid: 5 }), 'campo', 'sem volume nem mudo');
+    assert.equal(await bad({ type: 'btLink', id: 'qualquer', on: true }), 'campo');
+    assert.equal(await bad({ type: 'dockerAction', id: 'abc', action: 'restart' }), 'campo');
+    assert.equal(await bad({ type: 'dockerAction', id: 'abcdef012345', action: 'rm' }), 'campo');
+    assert.equal(await bad({ type: 'dockerProject', project: '../x', action: 'stop' }), 'campo');
+    assert.equal(await bad({ type: 'printerAction', action: 'copyTemplate' }), 'campo');
+    assert.equal(await bad({ type: 'keyboard' }), 'tipo');
+    assert.equal(await bad({ type: 'kbLayout', id: 'x' }), 'tipo');
+  });
+});
+
+test('POST /api/ui: ligar o Modo Jogo e esfriar a impressora exigem confirm no pedido', async () => {
+  await withMirror(async ({ post, written }) => {
+    assert.equal((await post({ type: 'gameMode', on: true })).json.error, 'confirmacao');
+    assert.equal((await post({ type: 'gameMode', on: true }, false)).json.error, 'confirmacao');
+    assert.equal((await post({ type: 'printerAction', action: 'cool' })).json.error, 'confirmacao');
+    assert.equal(written().length, 0, 'nada gravado sem a confirmação');
+    assert.equal((await post({ type: 'gameMode', on: true }, true)).status, 202);
+    assert.equal((await post({ type: 'printerAction', action: 'cool' }, true)).status, 202);
+    assert.equal((await post({ type: 'gameMode', on: false })).status, 202, 'desligar não pede');
+    assert.equal((await post({ type: 'printerAction', action: 'refresh' })).status, 202);
+    const files = written();
+    const game = files.find((w) => w.message.type === 'gameMode' && w.message.on === true);
+    assert.equal(game.confirm, true);
+    assert.equal(files.find((w) => w.message.type === 'printerAction' && w.message.action === 'cool').message.confirm, true);
+    assert.equal(files.find((w) => w.message.type === 'gameMode' && w.message.on === false).confirm, false);
+  });
+});
+
+test('POST /api/ui: no Modo Jogo só passa o leve (mídia, volume, mudo, desligar o jogo); o resto dá 409 jogo', async () => {
+  await withMirror(async ({ env, post }) => {
+    fs.writeFileSync(env.paths.gameFlag, '');
+    for (const message of [{ type: 'volume', value: 10 }, { type: 'mute', on: true }, { type: 'micMute', on: true }, { type: 'gameMode', on: false }, { type: 'media', id: 'a', action: 'next' }, { type: 'notchConfig' }]) {
+      assert.equal((await post(message)).status, 202, message.type);
+    }
+    for (const message of [{ type: 'brightness', value: 10 }, { type: 'radio', kind: 'bluetooth', on: true }, { type: 'avell', mode: 'Turbo' }, { type: 'powerMode', mode: 'balanced' }, { type: 'launch', target: 'lock' }, { type: 'audioDefault', id: 'render:x' }, { type: 'dockerCheck' }, { type: 'battery' }]) {
+      const r = await post(message);
+      assert.equal(r.status, 409, message.type);
+      assert.equal(r.json.error, 'jogo', message.type);
+    }
+    assert.equal((await post({ type: 'printerAction', action: 'cool' }, true)).status, 409);
+  });
+});
+
+test('POST /api/ui: vigias vão para o espelho.ativo (não viram arquivo), por aparelho, e são aceitos até no Modo Jogo (o host ignora)', async () => {
+  await withMirror(async ({ env, post, written }) => {
+    const lease = () => JSON.parse(fs.readFileSync(env.paths.mirrorLease, 'utf8')).watches;
+    assert.deepEqual(lease(), []);
+    assert.equal((await post({ type: 'audioWatch', on: true })).status, 202);
+    assert.equal((await post({ type: 'btWatch', on: true, extra: 'x' })).status, 202);
+    assert.deepEqual(lease(), ['audioWatch', 'btWatch'], 'na ordem da lista');
+    assert.equal((await post({ type: 'audioWatch', on: false })).status, 202);
+    assert.deepEqual(lease(), ['btWatch']);
+    assert.equal((await post({ type: 'dockerWatch', on: 'sim' })).json.error, 'campo');
+    assert.equal((await post({ type: 'dockerWatch' })).json.error, 'campo');
+    assert.equal(written().length, 0, 'vigia não vira arquivo em interface\\');
+    fs.writeFileSync(env.paths.gameFlag, '');
+    assert.equal((await post({ type: 'deviceWatch', on: true })).status, 202);
+    assert.deepEqual(lease(), ['deviceWatch', 'btWatch']);
+    // espelho desligado ou notch fechado: 409 como os outros pedidos
+    fs.rmSync(env.paths.heartbeat);
+    assert.equal((await post({ type: 'printerWatch', on: true })).json.error, 'fechado');
+    fs.writeFileSync(env.paths.heartbeat, '');
+    fs.rmSync(env.paths.mirrorOn);
+    assert.equal((await post({ type: 'printerWatch', on: true })).json.error, 'desligado');
+  });
+});
+
+test('relay: vigias entram no limite de 30 pedidos em 10 s e chamam onWatch com aparelho, tipo e valor', () => {
+  const base = fs.mkdtempSync(path.join(require('os').tmpdir(), 'relay-'));
+  const paths = { interface: path.join(base, 'interface'), mirrorOn: path.join(base, 'on'), gameFlag: path.join(base, 'jogo') };
+  fs.writeFileSync(paths.mirrorOn, '');
+  const heard = [];
+  const relay = createRelay({ paths, now: () => 1000, alive: () => true, onWatch: (id, type, on) => heard.push([id, type, on]) });
+  assert.equal(relay.send('d1', { message: { type: 'dockerWatch', on: true } }).status, 202);
+  assert.deepEqual(heard, [['d1', 'dockerWatch', true]]);
+  for (let i = 0; i < 29; i++) relay.send('d1', { message: { type: 'deviceWatch', on: true } });
+  assert.equal(relay.send('d1', { message: { type: 'deviceWatch', on: false } }).status, 429);
+  assert.equal(heard.length, 30, 'o pedido barrado não chega ao espelho');
+  fs.rmSync(base, { recursive: true, force: true });
+});
+
+test('mirror: vigias por aparelho; a união vai no marcador e o do aparelho que some (30 s sem consulta nem pedido) cai', async () => {
+  const base = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mirror-'));
+  const paths = { dir: base, mirrorOn: path.join(base, 'on'), mirrorLease: path.join(base, 'ativo'), mirror: path.join(base, 'espelho'), heartbeat: path.join(base, 'vivo') };
+  fs.writeFileSync(paths.mirrorOn, '');
+  let t = 1_000_000;
+  const mirror = createMirror({ paths, now: () => t, alive: () => true, holdMs: 10 });
+  const first = await mirror.poll('d1', {});
+  await mirror.poll('d2', {});
+  const lease = () => JSON.parse(fs.readFileSync(paths.mirrorLease, 'utf8')).watches;
+  assert.equal(mirror.setWatch('d1', 'volume', true), false, 'só os vigias da lista');
+  assert.equal(mirror.setWatch('d1', 'audioWatch', true), true);
+  mirror.setWatch('d2', 'dockerWatch', true);
+  mirror.setWatch('d2', 'audioWatch', true);
+  assert.deepEqual(lease(), ['audioWatch', 'dockerWatch']);
+  mirror.setWatch('d2', 'audioWatch', false);
+  assert.deepEqual(lease(), ['audioWatch', 'dockerWatch'], 'o d1 ainda segura o áudio');
+  mirror.setWatch('d1', 'audioWatch', false);
+  assert.deepEqual(lease(), ['dockerWatch']);
+  mirror.setWatch('d1', 'btWatch', true);
+  // d1 continua consultando; d2 some
+  t += 15000;
+  await mirror.poll('d1', { epoch: first.epoch, since: first.seq });
+  t += 16000;
+  assert.deepEqual(mirror.watches(), ['btWatch'], 'o vigia do d2 caiu com o aparelho');
+  mirror.tick();
+  assert.deepEqual(lease(), ['btWatch']);
   fs.rmSync(base, { recursive: true, force: true });
 });

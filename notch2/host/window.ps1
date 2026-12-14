@@ -149,7 +149,7 @@ function Set-PanelOpen([bool]$open) {
     $script:panelOpen = $open
     $mediaTimer.Interval = [TimeSpan]::FromMilliseconds($(if ($open) { $MEDIA_INTERVAL_MS } else { $MEDIA_CLOSED_MS }))
     if ($open) { $script:pointerInside = $true; $pointerTimer.Start(); $trimTimer.Stop() }
-    else { $pointerTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); Set-MicTest $false; $netTimer.Stop(); $bgTimer.Stop(); $trimTimer.Stop(); $trimTimer.Start(); Set-KeyboardMode $false }
+    else { $pointerTimer.Stop(); Suspend-UiWatches; $netTimer.Stop(); $bgTimer.Stop(); $trimTimer.Stop(); $trimTimer.Start(); Set-KeyboardMode $false }
 }
 
 # Manda uma imagem (bytes) para a interface como data URL

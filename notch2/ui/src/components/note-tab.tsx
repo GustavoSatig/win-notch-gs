@@ -16,6 +16,7 @@ import { usePhoneTransferInfo } from '../hooks/use-phone-transfer'
 import { useDockerInstalled } from '../hooks/use-docker'
 import { useModule } from '../hooks/use-modules'
 import { useCan } from '../hooks/use-capabilities'
+import { useRemote } from '../hooks/use-remote'
 import type { DeviceControls, SystemStats } from '../lib/device'
 import type { Accessory } from '../lib/accessories'
 
@@ -42,6 +43,7 @@ let handledRequest = 0
 
 // Aba "Note": controles + sistema, as telas de som, rede, Bluetooth, Docker e segundo plano ou a config do Modo Jogo (volta ao normal quando o painel fecha)
 export function NoteTab({ controls, system, actions, images, accessories, onTyping = noTyping, request, printer }: NoteTabProps) {
+  const remote = useRemote()
   const canBackground = useCan('background') // sem a lista de apps em segundo plano o pedido fica na tela principal
   const printerModule = useModule('printer') // módulo ligado e capacidade disponível
   // Cada tela só atende o pedido se o que ela precisa existe
@@ -70,6 +72,8 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
   if (view === 'printer' && !printerModule) setView('main')
   // Celular desligado ou desconectado com a tela aberta: volta para a principal
   if (view === 'phone' && !hasPhone) setView('main')
+  // No celular essas telas não existem (config do Modo Jogo, Rede, Segundo plano e o envio de texto são coisa do PC)
+  if (remote && (view === 'game' || view === 'network' || view === 'background' || view === 'phone')) setView('main')
   if (view === 'game') return <GameConfigView images={images} onBack={back} />
   if (view === 'sound') return <SoundView controls={controls} actions={actions} images={images} onBack={back} />
   if (view === 'network') return <NetworkView actions={actions} onBack={back} onTyping={onTyping} />

@@ -203,8 +203,10 @@ export function NoteDetail({
   const markRevoked = useCallback(() => setError('revoked'), [])
   const [battery, setBattery] = useState<PcBattery | null>(null) // bateria do PC, vinda do PcControl, para o ícone da aba Energia
   const requests = (data?.claude.requests ?? []).filter((r) => !hidden.has(r.id))
-  // Com "Notch inteiro no celular" ligado no PC, a aba Agora é o notch espelhado (ele mesmo mostra e responde os pedidos do Claude)
-  const mirrored = data?.mirror === true && tab === 'now'
+  // Com "Notch inteiro no celular" ligado no PC, a aba Agora é o notch espelhado (ele mesmo mostra e responde os pedidos do Claude) e a aba Controle é a aba Note dele
+  const mirrorOn = data?.mirror === true
+  const mirroredNow = mirrorOn && tab === 'now'
+  const mirrored = mirrorOn && (tab === 'now' || tab === 'control')
   return (
     <div className="mx-auto flex min-h-screen max-w-sm flex-col gap-3 p-5 pb-24">
       <div className="flex items-center gap-3">
@@ -220,7 +222,7 @@ export function NoteDetail({
       )}
       {/* texto que o PC deixou para este celular (botão no notch): em qualquer aba, no topo; só aparece quando há um */}
       {data && <ClipStrip key={`clip-${id}-${token}`} note={{ host, token }} onRevoked={markRevoked} />}
-      {data && !mirrored && requests.length > 0 && (
+      {data && !mirroredNow && requests.length > 0 && (
         <section aria-label="Pedidos do Claude" className="flex flex-col gap-3">
           <p className="text-sm font-semibold text-amber-300">Claude precisa de você{requests.length > 1 ? ` (${requests.length})` : ''}</p>
           {requests.map((request) => (
@@ -228,7 +230,7 @@ export function NoteDetail({
           ))}
         </section>
       )}
-      {data && mirrored && <PhoneNotch key={`notch-${id}-${token}`} note={{ host, token }} onRevoked={markRevoked} />}
+      {data && mirrored && <PhoneNotch key={`notch-${id}-${token}`} note={{ host, token }} tab={tab === 'control' ? 'control' : 'now'} onRevoked={markRevoked} />}
       {data && tab === 'now' && !mirrored && <ClaudeSessions sessions={data.claude.sessions} now={now} />}
       {data && <PcControl key={`pc-${id}-${token}`} onBattery={setBattery} note={{ host, token }} pcName={note.pcName || note.label} gameMode={data.gameMode} notchAlive={data.notch.alive} tab={tab} mirrored={mirrored} onRevoked={markRevoked} />}
       {!data && !error && <p className="text-sm text-white/45">Carregando…</p>}

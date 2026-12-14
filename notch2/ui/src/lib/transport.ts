@@ -3,10 +3,15 @@ import type { HostMessage, UiMessage } from '../contracts/messages'
 // Transporte da ponte: o canal por onde a interface troca mensagens JSON com o host.
 // Hoje há o WebView2 (host PowerShell no Windows) e o Electron (host Linux, notch2/linux). O `none` cobre o navegador (npm run dev, preview headless sem host).
 // O resto do código fala só com lib/bridge.ts (send e onHostMessage) e não sabe qual transporte está por baixo.
+/** Opções de um envio. `confirm`: a pessoa confirmou na tela (ligar o Modo Jogo, esfriar a impressora); só o transporte `relay` (celular) leva isso ao PC, os outros ignoram */
+export interface SendOptions {
+  confirm?: boolean
+}
+
 export interface Transport {
   kind: 'webview2' | 'electron' | 'tauri' | 'relay' | 'none'
   /** interface -> host */
-  send(message: UiMessage): void
+  send(message: UiMessage, options?: SendOptions): void
   /** host -> interface; devolve a função que cancela a assinatura */
   subscribe(listener: (message: HostMessage) => void): () => void
 }

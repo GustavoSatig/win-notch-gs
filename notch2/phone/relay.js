@@ -11,12 +11,124 @@ const RATE_MAX = 30;
 const RATE_WINDOW_MS = 10 * 1000;
 const MEDIA_ID_RE = /^[\w.:|-]{1,200}$/;
 const MEDIA_ACTIONS = ['playpause', 'next', 'prev'];
+const AUDIO_ID_RE = /^[\w{}.:|-]{1,200}$/;
+const BT_ID_RE = /^bt:[\w:.-]{1,60}$/;
+const CONTAINER_ID_RE = /^[0-9a-f]{12,64}$/;
+const PROJECT_RE = /^[\w.-]{1,64}$/;
+const CONTAINER_ACTIONS = ['start', 'stop', 'restart'];
+const AVELL_MODES = ['Office', 'Balance', 'Turbo'];
+const POWER_MODES = ['efficiency', 'balanced', 'performance'];
+const WATCH_TYPES = ['deviceWatch', 'audioWatch', 'btWatch', 'dockerWatch', 'printerWatch'];
+
+/** Inteiro de 0 a 100 (volume, brilho); qualquer outra coisa = null */
+const percent = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : null);
 
 /**
- * Regras por tipo: devolve a mensagem limpa (só os campos conhecidos) ou { error: 'campo' }.
- * `light` = continua valendo no Modo Jogo.
+ * Regras por tipo: `build` devolve a mensagem limpa (só os campos conhecidos) ou null (400 campo).
+ * `light` = continua valendo no Modo Jogo (boolean, ou função da mensagem já montada).
+ * `needsConfirm(msg)` = só vale com `confirm: true` no pedido (a pessoa viu a pergunta no celular).
  */
 const RULES = {
+  volume: {
+    light: true,
+    build(m) {
+      const value = percent(m.value);
+      return value === null ? null : { type: 'volume', value };
+    },
+  },
+  brightness: {
+    light: false,
+    build(m) {
+      const value = percent(m.value);
+      return value === null ? null : { type: 'brightness', value };
+    },
+  },
+  mute: {
+    light: true,
+    build: (m) => (typeof m.on === 'boolean' ? { type: 'mute', on: m.on } : null),
+  },
+  micMute: {
+    light: true,
+    build: (m) => (typeof m.on === 'boolean' ? { type: 'micMute', on: m.on } : null),
+  },
+  radio: {
+    light: false,
+    build(m) {
+      if (typeof m.on !== 'boolean' || (m.kind !== 'wifi' && m.kind !== 'bluetooth')) return null;
+      if (m.kind === 'wifi' && m.on !== true) return null; // desligar o Wi-Fi pelo celular cortaria o caminho de volta
+      return { type: 'radio', kind: m.kind, on: m.on };
+    },
+  },
+  gameMode: {
+    // desligar o Modo Jogo é leve; ligar fecha apps do PC e exige a confirmação feita no celular
+    light: (msg) => msg.on === false,
+    needsConfirm: (msg) => msg.on === true,
+    build: (m) => (typeof m.on === 'boolean' ? { type: 'gameMode', on: m.on } : null),
+  },
+  avell: {
+    light: false,
+    build: (m) => (AVELL_MODES.includes(m.mode) ? { type: 'avell', mode: m.mode } : null),
+  },
+  powerMode: {
+    light: false,
+    build: (m) => (POWER_MODES.includes(m.mode) ? { type: 'powerMode', mode: m.mode } : null),
+  },
+  launch: {
+    light: false,
+    // só bloquear a tela; o resto (Configurações, desligar, reiniciar...) não sai do PC
+    build: (m) => (m.target === 'lock' ? { type: 'launch', target: 'lock' } : null),
+  },
+  audioDefault: {
+    light: false,
+    build: (m) => (typeof m.id === 'string' && AUDIO_ID_RE.test(m.id) ? { type: 'audioDefault', id: m.id } : null),
+  },
+  audioApp: {
+    light: false,
+    build(m) {
+      if (!Number.isInteger(m.pid) || m.pid < 0 || m.pid > 4194304) return null;
+      const out = { type: 'audioApp', pid: m.pid };
+      if (m.volume !== undefined) {
+        const volume = percent(m.volume);
+        if (volume === null) return null;
+        out.volume = volume;
+      }
+      if (m.muted !== undefined) {
+        if (typeof m.muted !== 'boolean') return null;
+        out.muted = m.muted;
+      }
+      return out.volume === undefined && out.muted === undefined ? null : out;
+    },
+  },
+  btLink: {
+    light: false,
+    build: (m) => (typeof m.id === 'string' && BT_ID_RE.test(m.id) && typeof m.on === 'boolean' ? { type: 'btLink', id: m.id, on: m.on } : null),
+  },
+  battery: {
+    light: false,
+    build: () => ({ type: 'battery' }),
+  },
+  dockerCheck: {
+    light: false,
+    build: () => ({ type: 'dockerCheck' }),
+  },
+  dockerAction: {
+    light: false,
+    build: (m) => (typeof m.id === 'string' && CONTAINER_ID_RE.test(m.id) && CONTAINER_ACTIONS.includes(m.action) ? { type: 'dockerAction', id: m.id, action: m.action } : null),
+  },
+  dockerProject: {
+    light: false,
+    build: (m) => (typeof m.project === 'string' && PROJECT_RE.test(m.project) && CONTAINER_ACTIONS.includes(m.action) ? { type: 'dockerProject', project: m.project, action: m.action } : null),
+  },
+  printerAction: {
+    light: false,
+    // esfriar a impressora é com a confirmação do celular; o host ainda recusa se estiver imprimindo
+    needsConfirm: (msg) => msg.action === 'cool',
+    build(m) {
+      if (m.action === 'refresh') return { type: 'printerAction', action: 'refresh' };
+      if (m.action === 'cool') return { type: 'printerAction', action: 'cool', confirm: true };
+      return null;
+    },
+  },
   media: {
     light: true,
     build(m) {
@@ -33,9 +145,10 @@ const RULES = {
 };
 
 /**
- * @param {{ paths: { interface: string, mirrorOn: string, gameFlag: string }, now?: () => number, alive: () => boolean }} opts
+ * `onWatch(deviceId, type, on)` guarda o vigia que o celular ligou (mirror.setWatch); vigia não vira arquivo em interface\: vai no espelho.ativo.
+ * @param {{ paths: { interface: string, mirrorOn: string, gameFlag: string }, now?: () => number, alive: () => boolean, onWatch?: (deviceId: string, type: string, on: boolean) => unknown }} opts
  */
-function createRelay({ paths, now = Date.now, alive }) {
+function createRelay({ paths, now = Date.now, alive, onWatch = () => {} }) {
   /** @type {Map<string, number[]>} */
   const hits = new Map();
   function limited(deviceId) {
@@ -57,13 +170,26 @@ function createRelay({ paths, now = Date.now, alive }) {
     send(deviceId, body) {
       if (!body || typeof body !== 'object' || Array.isArray(body) || !body.message || typeof body.message !== 'object' || typeof body.message.type !== 'string') return { status: 400, body: { error: 'tipo' } };
       const type = body.message.type;
-      if (!Object.prototype.hasOwnProperty.call(RULES, type)) return { status: 400, body: { error: 'tipo' }, type: 'recusado' };
+      const isWatch = WATCH_TYPES.includes(type);
+      if (!isWatch && !Object.prototype.hasOwnProperty.call(RULES, type)) return { status: 400, body: { error: 'tipo' }, type: 'recusado' };
       if (body.confirm !== undefined && typeof body.confirm !== 'boolean') return { status: 400, body: { error: 'confirmacao' }, type };
-      const message = RULES[type].build(body.message);
+      if (isWatch) {
+        // vigia: só { on: boolean }; vale sempre (o host ignora no Modo Jogo e em tela cheia e volta a valer depois)
+        if (typeof body.message.on !== 'boolean') return { status: 400, body: { error: 'campo' }, type };
+        if (!fs.existsSync(paths.mirrorOn)) return { status: 409, body: { error: 'desligado' }, type };
+        if (!alive()) return { status: 409, body: { error: 'fechado' }, type };
+        if (limited(deviceId)) return { status: 429, body: { error: 'limite' }, type };
+        onWatch(deviceId, type, body.message.on);
+        return { status: 202, body: { ok: true }, type };
+      }
+      const rule = RULES[type];
+      const message = rule.build(body.message);
       if (!message) return { status: 400, body: { error: 'campo' }, type };
+      if (rule.needsConfirm && rule.needsConfirm(message) && body.confirm !== true) return { status: 400, body: { error: 'confirmacao' }, type };
       if (!fs.existsSync(paths.mirrorOn)) return { status: 409, body: { error: 'desligado' }, type };
       if (!alive()) return { status: 409, body: { error: 'fechado' }, type };
-      if (!RULES[type].light && fs.existsSync(paths.gameFlag)) return { status: 409, body: { error: 'jogo' }, type };
+      const light = typeof rule.light === 'function' ? rule.light(message) : rule.light;
+      if (!light && fs.existsSync(paths.gameFlag)) return { status: 409, body: { error: 'jogo' }, type };
       if (limited(deviceId)) return { status: 429, body: { error: 'limite' }, type };
       const text = JSON.stringify({ v: 1, at: new Date(now()).toISOString(), device: deviceId, confirm: body.confirm === true, message });
       if (Buffer.byteLength(text) > BODY_MAX) return { status: 413, body: { error: 'grande' }, type };
@@ -81,4 +207,4 @@ function createRelay({ paths, now = Date.now, alive }) {
   };
 }
 
-module.exports = { createRelay, RULES, BODY_MAX };
+module.exports = { createRelay, RULES, WATCH_TYPES, BODY_MAX };

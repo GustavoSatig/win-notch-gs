@@ -5,6 +5,7 @@ import { BluetoothPairView } from './bluetooth-pair-view'
 import { KIND_ICON } from './bluetooth-kind-icon'
 import { useBluetooth } from '../hooks/use-bluetooth'
 import { useCan, useSystemName } from '../hooks/use-capabilities'
+import { useRemote } from '../hooks/use-remote'
 import { BT_KIND_LABEL, btBatteryColor, sortBluetooth, type BluetoothDevice } from '../lib/bluetooth'
 import { LOW_BATTERY } from '../lib/accessories'
 import type { DeviceActions } from './device-panel'
@@ -22,6 +23,7 @@ export function BluetoothView({ actions, onBack, onTyping }: BluetoothViewProps)
   const { state, link, setRadio } = useBluetooth()
   const sys = useSystemName()
   const canPair = useCan('btPair')
+  const remote = useRemote() // celular: parear e abrir as Configurações do Windows ficam no PC
   const [pairing, setPairing] = useState(false)
   const closePairing = useCallback(() => setPairing(false), [])
   const radioOn = Boolean(state?.radio.on)
@@ -69,15 +71,17 @@ export function BluetoothView({ actions, onBack, onTyping }: BluetoothViewProps)
             Parear novo
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => actions.launch('bluetooth')}
-          title={canPair ? `Abrir Bluetooth nas Configurações ${sys} (se parear pelo notch não resolver)` : `Abrir Bluetooth nas Configurações ${sys} (parear aparelho novo)`}
-          className="flex h-6 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-semibold text-white/55 transition hover:bg-white/10 hover:text-white"
-        >
-          Configurações
-          <ExternalLink size={11} />
-        </button>
+        {!remote && (
+          <button
+            type="button"
+            onClick={() => actions.launch('bluetooth')}
+            title={canPair ? `Abrir Bluetooth nas Configurações ${sys} (se parear pelo notch não resolver)` : `Abrir Bluetooth nas Configurações ${sys} (parear aparelho novo)`}
+            className="flex h-6 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-semibold text-white/55 transition hover:bg-white/10 hover:text-white"
+          >
+            Configurações
+            <ExternalLink size={11} />
+          </button>
+        )}
       </div>
 
       <section className="card flex min-h-0 flex-1 flex-col py-3">
@@ -110,7 +114,7 @@ export function BluetoothView({ actions, onBack, onTyping }: BluetoothViewProps)
                 {canPair ? 'Nenhum aparelho pareado. Use "Parear novo" para procurar um.' : `Nenhum aparelho pareado. Pareie pelas Configurações ${sys}.`}
               </p>
             ) : (
-              <div className="notch-scroll -mr-1.5 grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-x-3 gap-y-0.5 overflow-y-auto pr-1.5">
+              <div className={`notch-scroll -mr-1.5 grid min-h-0 flex-1 auto-rows-min gap-x-3 gap-y-0.5 overflow-y-auto pr-1.5 ${remote ? 'grid-cols-1' : 'grid-cols-2'}`}>
                 {devices.map((d) => (
                   <DeviceRow
                     key={d.id}
@@ -132,6 +136,7 @@ export function BluetoothView({ actions, onBack, onTyping }: BluetoothViewProps)
 function DeviceRow({ device: d, radioOn, onClick }: { device: BluetoothDevice; radioOn: boolean; onClick: () => void }) {
   const busy = d.busy !== null
   const sys = useSystemName()
+  const remote = useRemote() // celular: aparelho que só conecta pelas Configurações do Windows fica sem ação
   const action = d.canConnect ? (d.connected ? 'Desconectar' : 'Conectar') : 'Configurações'
   const detail = [BT_KIND_LABEL[d.kind], d.connected ? 'conectado' : 'desconectado', d.le ? 'LE' : null].filter(Boolean).join(' · ')
   const title = d.canConnect
@@ -140,7 +145,7 @@ function DeviceRow({ device: d, radioOn, onClick }: { device: BluetoothDevice; r
   return (
     <button
       type="button"
-      disabled={!radioOn || busy}
+      disabled={!radioOn || busy || (remote && !d.canConnect)}
       onClick={onClick}
       title={radioOn ? title : 'Ligue o Bluetooth primeiro'}
       className="group flex w-full min-w-0 items-center gap-2.5 rounded-xl px-1.5 py-[5px] text-left transition enabled:hover:bg-white/[0.06] disabled:cursor-default"
@@ -159,7 +164,8 @@ function DeviceRow({ device: d, radioOn, onClick }: { device: BluetoothDevice; r
           {d.busy === 'connect' ? 'Conectando…' : 'Desconectando…'}
         </span>
       ) : (
-        radioOn && (
+        radioOn &&
+        (d.canConnect || !remote) && (
           <span className="flex shrink-0 items-center gap-1 rounded-full px-2 text-[10.5px] font-semibold text-white/35 transition group-hover:bg-white/[0.08] group-hover:text-white/80">
             {action}
             {!d.canConnect && <ExternalLink size={10} />}

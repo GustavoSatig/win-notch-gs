@@ -1,6 +1,6 @@
 // Ponte com o host: mensagens JSON nos dois sentidos. Os tipos moram em contracts/messages.ts e o transporte em transport.ts
 import type { HostMessage, UiMessage } from '../contracts/messages'
-import { detectTransport, type Transport } from './transport'
+import { detectTransport, type SendOptions, type Transport } from './transport'
 
 export type { HostMessage, UiMessage }
 
@@ -9,8 +9,9 @@ let transport = detectTransport()
 // true quando roda dentro de um host (WebView2); false no navegador (npm run dev). O transporte `relay` (celular) não conta como host
 export const isHosted = transport.kind !== 'none'
 
-export function send(message: UiMessage) {
-  transport.send(message)
+/** `options.confirm`: a pessoa confirmou na tela; no PC não muda nada, o celular manda junto (a ponte e o host exigem para ligar o Modo Jogo e esfriar a impressora) */
+export function send(message: UiMessage, options?: SendOptions) {
+  transport.send(message, options)
 }
 
 export function onHostMessage(listener: (message: HostMessage) => void) {

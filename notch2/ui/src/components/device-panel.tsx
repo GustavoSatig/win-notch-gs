@@ -34,6 +34,7 @@ import {
 } from 'lucide-react'
 import { Slider } from './slider'
 import { useCan, usePlatform } from '../hooks/use-capabilities'
+import { useRemote } from '../hooks/use-remote'
 import { AccessoryRow } from './accessories'
 import { QuickToggles } from './quick-toggles'
 import type { Accessory } from '../lib/accessories'
@@ -80,8 +81,10 @@ interface DevicePanelProps {
 }
 
 export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, accessories }: DevicePanelProps) {
+  // Celular: uma coluna só, que rola por dentro (a tela é estreita demais para os dois cartões lado a lado)
+  const remote = useRemote()
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] grid-rows-[minmax(0,1fr)] gap-3">
+    <div className={remote ? 'notch-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto' : 'grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] grid-rows-[minmax(0,1fr)] gap-3'}>
       <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} onOpenNetwork={onOpenNetwork} onOpenBluetooth={onOpenBluetooth} />
       <SystemCard system={system} hasAvell={Boolean(controls?.avell)} keyboard={controls?.keyboard ?? null} accessories={accessories} onLaunch={actions.launch} onKeyboard={actions.keyboardLayout} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} onOpenPrinter={onOpenPrinter} printerDot={printerDot} printerIdle={printerIdle} onOpenPhone={onOpenPhone} phoneDot={phoneDot} />
     </div>
@@ -102,7 +105,8 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
   const canBluetooth = useCan('bluetooth')
   const canGame = useCan('gameMode')
   const canAvell = useCan('avell')
-  const canQuick = useCan('quickSettings')
+  const canQuick = useCan('quickSettings') // no celular a capacidade vem desligada (remoteCapabilities): a fileira de Avião, Hotspot e Projetar não aparece
+  const remote = useRemote()
   // Fora do Windows o host não tem modo de energia: sem valor, a linha some
   const hasPower = usePlatform() === 'windows'
   const hasAvell = Boolean(c?.avell) && canAvell
@@ -111,7 +115,7 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
 
   return (
     // Cabe na altura do painel (310 px) com tudo ligado: sliders, 3 botões, Avião/Hotspot/Projetar, Tailscale e o modo Avell. Não rola por dentro porque os pop-ups das fileiras (Hotspot, Tailscale, Projetar) abrem para cima, por fora do cartão
-    <section className={`card flex min-h-0 min-w-0 flex-col justify-between py-2.5 ${canQuick ? 'gap-1.5' : 'gap-2'}`}>
+    <section className={`card flex min-h-0 min-w-0 flex-col justify-between py-2.5 ${canQuick ? 'gap-1.5' : 'gap-2'} ${remote ? 'shrink-0 gap-2.5' : ''}`}>
       <div className="flex flex-col gap-1.5">
         <Slider value={c?.brightness ?? null} label="Brilho" icon={<Sun size={16} />} iconTitle="Brilho da tela" onChange={actions.brightness} compact />
         <div className="flex items-center gap-1">
@@ -143,17 +147,20 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
         <div className="relative grid min-w-0">
           <Tile
             on={Boolean(c?.wifi.on)}
-            disabled={!c?.wifi.available}
+            // Celular: só liga o Wi-Fi (desligar cortaria a própria conexão do celular com o note)
+            disabled={!c?.wifi.available || (remote && Boolean(c?.wifi.on))}
             icon={c?.wifi.on ? <Wifi size={16} /> : <WifiOff size={16} />}
             label="Wi-Fi"
             detail={c?.wifi.on ? (c.wifi.name ?? 'Ligado') : c?.cable?.connected ? 'Off · no cabo' : 'Desligado'}
             onClick={() => c && actions.radio('wifi', !c.wifi.on)}
-            className="pr-7"
+            className={remote ? '' : 'pr-7'}
           />
-          {/* Metade direita: abre a tela "Rede" (cabo, ping, Tailscale, trocar de Wi-Fi) */}
-          <SplitButton title="Rede: cabo, Wi-Fi, ping e Tailscale" on={Boolean(c?.wifi.on)} onClick={onOpenNetwork}>
-            <ChevronRight size={16} />
-          </SplitButton>
+          {/* Metade direita: abre a tela "Rede" (cabo, ping, Tailscale, trocar de Wi-Fi); no celular a tela Rede não existe */}
+          {!remote && (
+            <SplitButton title="Rede: cabo, Wi-Fi, ping e Tailscale" on={Boolean(c?.wifi.on)} onClick={onOpenNetwork}>
+              <ChevronRight size={16} />
+            </SplitButton>
+          )}
         </div>
         {canBluetooth && (
           <div className="relative grid min-w-0">
@@ -182,12 +189,14 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
               label="Modo Jogo"
               detail={c?.gameMode.busy ? 'Trocando…' : c?.gameMode.on ? 'Ativo' : 'Desligado'}
               onClick={() => c && actions.gameMode(!c.gameMode.on)}
-              className="pr-7"
+              className={remote ? '' : 'pr-7'}
             />
-            {/* Metade direita: abre a config do Modo Jogo */}
-            <SplitButton title="Configurar o Modo Jogo" on={Boolean(c?.gameMode.on)} onClick={onConfigureGame}>
-              <Settings2 size={15} />
-            </SplitButton>
+            {/* Metade direita: abre a config do Modo Jogo (só no PC: lista de apps e atalhos) */}
+            {!remote && (
+              <SplitButton title="Configurar o Modo Jogo" on={Boolean(c?.gameMode.on)} onClick={onConfigureGame}>
+                <Settings2 size={15} />
+              </SplitButton>
+            )}
           </div>
         )}
       </div>
@@ -350,13 +359,15 @@ function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeybo
   const canAvell = useCan('avell')
   const canBackground = useCan('background')
   const showGpu = s?.hasGpu !== false && canGpu
-  const shortcuts = hasAvell && canAvell ? SHORTCUTS : SHORTCUTS.filter((x) => x.target !== 'avell')
+  const remote = useRemote()
+  // Celular: o host só aceita "Bloquear o note" (os outros atalhos abririam janelas na tela do PC)
+  const shortcuts = remote ? SHORTCUTS.filter((x) => x.target === 'lock') : hasAvell && canAvell ? SHORTCUTS : SHORTCUTS.filter((x) => x.target !== 'avell')
   const bat = s?.battery
   const BatIcon = bat?.charging ? BatteryCharging : bat?.plugged ? Plug : Battery
 
   return (
-    <section className="card card-scroll flex min-h-0 min-w-0 flex-col gap-2.5 py-2.5">
-      <div className="flex flex-1 flex-col justify-around">
+    <section className={`card flex min-h-0 min-w-0 flex-col gap-2.5 py-2.5 ${remote ? 'shrink-0' : 'card-scroll'}`}>
+      <div className={`flex flex-1 flex-col justify-around ${remote ? 'gap-2' : ''}`}>
         <Stat icon={<Cpu size={13} />} label="CPU" pct={s?.cpu} value={s ? `${s.cpu}%` : '–'} />
         <Stat
           icon={<MemoryStick size={13} />}
@@ -385,7 +396,7 @@ function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeybo
       </div>
       <AccessoryRow devices={accessories} />
       <div className="flex justify-between gap-1">
-        {keyboard && keyboard.layouts.length > 0 && <KeyboardChip keyboard={keyboard} onPick={onKeyboard} />}
+        {!remote && keyboard && keyboard.layouts.length > 0 && <KeyboardChip keyboard={keyboard} onPick={onKeyboard} />}
         {shortcuts.map((sc) => (
           <Fragment key={sc.target}>
             {/* Ao lado do Gerenciador de Tarefas: abre a tela "Segundo plano" (inicialização e apps rodando) */}

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Check, ChevronLeft, CircleCheck, Copy, Flame, FolderOpen, LoaderCircle, Printer, RotateCw, Snowflake, TriangleAlert } from 'lucide-react'
 import { useNow } from '../hooks/use-now'
+import { useRemote } from '../hooks/use-remote'
 import type { PrinterApi } from '../hooks/use-printer'
 import { actionErrorText, canCool, configErrorText, formatAge, formatDuration, formatTemp, hotMinutes, netErrorText, phaseLabel, type PrinterState } from '../lib/printer'
 
@@ -60,11 +61,16 @@ export function PrinterView({ printer, onBack }: PrinterViewProps) {
 
 function Body({ state, now, printer }: { state: PrinterState; now: number; printer: PrinterApi }) {
   const { actions } = printer
+  const remote = useRemote() // celular: abrir a pasta de dados e copiar o modelo ficam no PC
   switch (state.status) {
     case 'off':
       return <Notice icon={<Printer size={19} />} title="Módulo desligado" text="Ligue a Impressora 3D em Ajustes › Módulos." />
     case 'unconfigured':
-      return <Configure state={state} actions={actions} />
+      return remote ? (
+        <Notice icon={<Printer size={19} />} title="Impressora sem configuração" text="Crie o octoprint.json no PC para ligar a leitura. O celular só mostra o estado." />
+      ) : (
+        <Configure state={state} actions={actions} />
+      )
     case 'connecting':
       return (
         <section className="card flex min-h-0 flex-1 flex-col py-3">
@@ -80,8 +86,8 @@ function Body({ state, now, printer }: { state: PrinterState; now: number; print
           icon={<TriangleAlert size={19} />}
           title="Chave recusada"
           text="O OctoPrint recusou a chave (401 ou 403). Confira a apiKey no arquivo; ao salvar, o notch lê de novo."
-          detail={state.configPath}
-          action={<FolderButton onClick={actions.openFolder} />}
+          detail={remote ? null : state.configPath}
+          action={remote ? undefined : <FolderButton onClick={actions.openFolder} />}
         />
       )
     case 'disconnected':
@@ -111,6 +117,7 @@ const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
 // Leitura boa: faixa âmbar de aquecida e parada, estado e temperaturas
 function Readings({ state, now, printer, stale = false }: { state: PrinterState; now: number; printer: PrinterApi; stale?: boolean }) {
+  const remote = useRemote() // celular: coluna única que rola por dentro
   const printing = state.phase === 'printing' || state.phase === 'paused'
   const minutes = hotMinutes(state.hotSince, now)
   const hot = minutes !== null && !stale
@@ -121,7 +128,7 @@ function Readings({ state, now, printer, stale = false }: { state: PrinterState;
           <Flame size={13} className="shrink-0" />
         </Band>
       )}
-      <div className={`grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] gap-3 ${stale ? 'opacity-55' : ''}`}>
+      <div className={`grid min-h-0 flex-1 gap-3 ${remote ? 'notch-scroll grid-cols-1 auto-rows-min overflow-y-auto' : 'grid-cols-[1.2fr_1fr]'} ${stale ? 'opacity-55' : ''}`}>
         <section className="card flex min-h-0 min-w-0 flex-col gap-1.5 py-3">
           <Heading>Estado</Heading>
           <p className="truncate px-1.5 text-[19px] leading-6 font-semibold text-white" title={state.stateText ?? undefined}>

@@ -12,7 +12,8 @@ $PHONE_MIRROR_ON    = Join-Path $PHONE_DIR 'espelho.ligado'
 $PHONE_MIRROR_LEASE = Join-Path $PHONE_DIR 'espelho.ativo'
 $PHONE_MIRROR_DIR   = Join-Path $PHONE_DIR 'espelho'
 $PHONE_INTERFACE    = Join-Path $PHONE_DIR 'interface'
-$PHONE_MIRROR_TYPES = @('capabilities', 'notchConfig', 'claude', 'media', 'image', 'usage', 'agents', 'game')
+$PHONE_MIRROR_TYPES = @('capabilities', 'notchConfig', 'claude', 'media', 'image', 'usage', 'agents', 'game', 'controls', 'system', 'audio', 'bluetooth', 'battery', 'docker', 'dockerInstalled', 'printer')
+$PHONE_WATCH_TYPES  = @('deviceWatch', 'audioWatch', 'btWatch', 'dockerWatch', 'printerWatch')   # vigias que o celular também liga (espelho.ativo › watches)
 $PHONE_MIRROR_MSG_MAX  = 900000     # mensagem maior que isto fica fora do espelho (o lote tem 1 MB)
 $PHONE_MIRROR_IMG_MAX  = 32         # imagens guardadas (as mais antigas saem)
 $PHONE_MIRROR_LEASE_S  = 30         # espelho.ativo mais velho que isto = ninguém olhando
@@ -28,6 +29,11 @@ $script:phoneMirrorChecked = [DateTime]::MinValue
 $script:phoneMirrorCache   = New-Object System.Collections.Specialized.OrderedDictionary   # chave -> JSON (tipo; imagem: image:<chave>)
 $script:phoneMirrorPending = New-Object System.Collections.Specialized.OrderedDictionary
 $script:phoneMirrorWatch   = $null                                                 # Notch2.FolderWatch de interface\
+$script:phoneWatchRaw      = @{}                                                   # vigias que o celular segura (lidos do espelho.ativo)
+$script:watchUi            = @{}                                                   # vigias que a interface do PC pediu (window.ps1 também zera ao fechar o painel)
+$script:phoneHold          = @{}                                                   # vigias do celular que valem agora (espelho vivo, fora do Modo Jogo e da tela cheia)
+$script:audioQuiet         = $false                                                # só o celular olha o som: sem medidor de pico (audio.ps1)
+$script:watchMode          = @{ deviceWatch = 'off'; audioWatch = 'off'; btWatch = 'off'; dockerWatch = 'off'; printerWatch = 'off' }   # o que está aplicado: off | on | quiet
 
 function Test-PhoneMirrorEnabled {
     $s = $script:notchSettings
@@ -54,16 +60,78 @@ function Add-PhoneMirror([string]$type, [string]$json, [string]$key) {
 # Lê o marcador da ponte: vivo = renovado há menos de 30 s. Época nova (ou volta de uma pausa) = lote com o cache todo
 function Update-PhoneMirrorLease {
     $script:phoneMirrorChecked = [DateTime]::UtcNow
-    $live = $false; $epoch = ''
+    $live = $false; $epoch = ''; $raw = @{}
     try {
         if ([IO.File]::Exists($PHONE_MIRROR_LEASE) -and (([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($PHONE_MIRROR_LEASE)).TotalSeconds -lt $PHONE_MIRROR_LEASE_S)) {
             $lease = [IO.File]::ReadAllText($PHONE_MIRROR_LEASE) | ConvertFrom-Json
-            if ($lease -and [string]$lease.epoch -match '^[0-9a-f]{16}$') { $live = $true; $epoch = [string]$lease.epoch }
+            if ($lease -and [string]$lease.epoch -match '^[0-9a-f]{16}$') {
+                $live = $true; $epoch = [string]$lease.epoch
+                foreach ($w in @($lease.watches)) { if ($w -is [string] -and $PHONE_WATCH_TYPES -ccontains $w) { $raw[$w] = $true } }   # só os nomes da lista fechada
+            }
         }
-    } catch { $live = $false }
+    } catch { $live = $false; $raw = @{} }
     if ($live -and $epoch -ne $script:phoneMirrorEpoch) { $script:phoneMirrorEpoch = $epoch; $script:phoneMirrorReset = $true }
     if (-not $live) { $script:phoneMirrorEpoch = ''; $script:phoneMirrorPending.Clear() }
     $script:phoneMirrorLive = $live
+    $script:phoneWatchRaw = $raw
+}
+
+# ---------- vigias: a interface do PC e o celular ----------
+# Os vigias (deviceWatch, audioWatch, btWatch, dockerWatch, printerWatch) só leem o PC com alguém olhando. Vale o vigia da interface OU o do celular:
+#   ui    = a interface do PC pediu (passa por Resolve-WatchFlag em Invoke-UiMessage)
+#   phone = o celular pediu (espelho.ativo › watches), SÓ com o espelho vivo e fora do Modo Jogo e da tela cheia (aí o vigia do celular é ignorado)
+# Sem celular segurando nada, o resultado é sempre o que a interface pediu: o comportamento do PC não muda.
+# Painel fechado (Set-PanelOpen, em window.ps1) chama Suspend-UiWatches: a interface fica sem vigia de controles e som, e o que o celular segura continua.
+function Get-WatchMode([string]$name) {
+    if ($script:watchUi[$name]) { return 'on' }
+    if ($script:phoneHold[$name] -and -not (Test-ModuleBlocked $name)) { if ($name -eq 'audioWatch') { return 'quiet' }; return 'on' }   # só o celular no som: sem medidor de pico (audioPeaks não vai ao celular)
+    return 'off'
+}
+
+# Interface do PC (source 'ui') pediu o vigia: guarda e devolve o valor que vale (ui OR celular) para o tratador de sempre usar
+function Resolve-WatchFlag([string]$name, [string]$source, [bool]$on) {
+    if ($source -eq 'ui') { $script:watchUi[$name] = $on }
+    $mode = Get-WatchMode $name
+    if ($name -eq 'audioWatch') { $script:audioQuiet = ($mode -eq 'quiet') }
+    $script:watchMode[$name] = $mode
+    return ($mode -ne 'off')
+}
+
+# Painel do PC fechou (Set-PanelOpen em window.ps1): a interface não olha mais os controles nem o som. Para os timers deles, a menos que o celular os segure
+function Suspend-UiWatches {
+    foreach ($name in 'deviceWatch', 'audioWatch') { [void]$script:watchUi.Remove($name) }
+    $device = Get-WatchMode 'deviceWatch'; $audio = Get-WatchMode 'audioWatch'
+    $script:watchMode['deviceWatch'] = $device; $script:watchMode['audioWatch'] = $audio
+    $script:audioQuiet = ($audio -eq 'quiet')
+    if ($device -eq 'off') { $deviceTimer.Stop() }
+    if ($audio -eq 'off') { $audioTimer.Stop() } else { Stop-PeakMeter }   # só o celular no som: sem medidor
+    Set-MicTest $false
+}
+
+function Set-WatchMode([string]$name, [string]$mode) {
+    $script:watchMode[$name] = $mode
+    $on = ($mode -ne 'off')
+    try {
+        switch ($name) {
+            'deviceWatch'  { Set-DeviceWatch $on }
+            'audioWatch'   { $script:audioQuiet = ($mode -eq 'quiet'); Set-AudioWatch $on -NoPeaks:($mode -eq 'quiet') }
+            'btWatch'      { Set-BluetoothWatch $on }
+            'dockerWatch'  { Set-DockerWatch $on }
+            'printerWatch' { Invoke-PrinterAction ([pscustomobject]@{ type = 'printerWatch'; on = $on }) }
+        }
+    } catch { Write-NotchLog "Celular (vigia $name): $($_.Exception.GetType().Name)" }
+}
+
+# Uma vez por segundo (junto da leitura do espelho.ativo): recalcula o que o celular segura e aplica só o que mudou
+function Sync-PhoneWatches {
+    $allowed = $script:phoneMirrorOn -and $script:phoneMirrorLive -and -not $script:gameOn -and -not $script:fullscreen
+    $hold = @{}
+    if ($allowed) { foreach ($name in @($script:phoneWatchRaw.Keys)) { $hold[$name] = $true } }
+    $script:phoneHold = $hold
+    foreach ($name in $PHONE_WATCH_TYPES) {
+        $mode = Get-WatchMode $name
+        if ($mode -ne [string]$script:watchMode[$name]) { Set-WatchMode $name $mode }
+    }
 }
 
 # Apaga lote que a ponte não leu em 30 s e pedido do celular parado (arquivo velho)
@@ -100,7 +168,7 @@ function Send-PhoneMirrorBatches($source, [bool]$reset) {
 function Invoke-PhoneMirrorTick {
     if (-not $script:phoneMirrorOn) { return }
     try {
-        if (([DateTime]::UtcNow - $script:phoneMirrorChecked).TotalMilliseconds -ge 1000) { Update-PhoneMirrorLease; Clear-PhoneMirrorOld }
+        if (([DateTime]::UtcNow - $script:phoneMirrorChecked).TotalMilliseconds -ge 1000) { Update-PhoneMirrorLease; Clear-PhoneMirrorOld; Sync-PhoneWatches }
         if (-not $script:phoneMirrorLive) { return }
         if ($script:phoneMirrorReset) {
             $script:phoneMirrorReset = $false
@@ -122,18 +190,89 @@ function Invoke-PhoneMirrorTick {
 
 # ---------- volta: o que o celular fez ----------
 
+# Inteiro de 0 a 100 (volume, brilho) como veio do JSON
+function Test-PhonePercent($v) {
+    ($v -is [int] -or $v -is [long] -or $v -is [double] -or $v -is [decimal]) -and ([double]$v -eq [math]::Floor([double]$v)) -and [double]$v -ge 0 -and [double]$v -le 100
+}
+
 # Valida DE NOVO o pedido e remonta só os campos conhecidos. Devolve a mensagem para o Invoke-UiMessage ou $null (motivo em $script:phoneUiWhy)
-function ConvertTo-PhoneUiMessage($message) {
+# $confirm = a pessoa confirmou no celular (ligar o Modo Jogo e esfriar a impressora só passam assim)
+function ConvertTo-PhoneUiMessage($message, [bool]$confirm = $false) {
     $script:phoneUiWhy = ''
     if (-not $message -or -not ($message.PSObject.Properties.Name -contains 'type')) { $script:phoneUiWhy = 'tipo'; return $null }
+    $bad = 'campo'
     switch ([string]$message.type) {
         'media' {
             $id = [string]$message.id; $action = [string]$message.action
-            if ($id -notmatch '^[\w.:|-]{1,200}$' -or @('playpause', 'next', 'prev') -notcontains $action) { $script:phoneUiWhy = 'campo'; return $null }
+            if ($id -notmatch '^[\w.:|-]{1,200}$' -or @('playpause', 'next', 'prev') -notcontains $action) { $script:phoneUiWhy = $bad; return $null }
             return @{ type = 'media'; id = $id; action = $action }
         }
         'notchConfig' { return @{ type = 'notchConfig' } }
+        'volume' { if (-not (Test-PhonePercent $message.value)) { $script:phoneUiWhy = $bad; return $null }; return @{ type = 'volume'; value = [int]$message.value } }
+        'brightness' { if (-not (Test-PhonePercent $message.value)) { $script:phoneUiWhy = $bad; return $null }; return @{ type = 'brightness'; value = [int]$message.value } }
+        'mute' { if ($message.on -isnot [bool]) { $script:phoneUiWhy = $bad; return $null }; return @{ type = 'mute'; on = [bool]$message.on } }
+        'micMute' { if ($message.on -isnot [bool]) { $script:phoneUiWhy = $bad; return $null }; return @{ type = 'micMute'; on = [bool]$message.on } }
+        'radio' {
+            $kind = [string]$message.kind
+            if ($message.on -isnot [bool] -or @('wifi', 'bluetooth') -cnotcontains $kind) { $script:phoneUiWhy = $bad; return $null }
+            if ($kind -eq 'wifi' -and -not $message.on) { $script:phoneUiWhy = $bad; return $null }   # desligar o Wi-Fi pelo celular cortaria o caminho de volta
+            return @{ type = 'radio'; kind = $kind; on = [bool]$message.on }
+        }
+        'gameMode' {
+            if ($message.on -isnot [bool]) { $script:phoneUiWhy = $bad; return $null }
+            if ($message.on -and -not $confirm) { $script:phoneUiWhy = 'confirmacao'; return $null }   # ligar fecha apps do PC: só com a confirmação do celular
+            return @{ type = 'gameMode'; on = [bool]$message.on }
+        }
+        'avell' { $mode = [string]$message.mode; if (@('Office', 'Balance', 'Turbo') -cnotcontains $mode) { $script:phoneUiWhy = $bad; return $null }; return @{ type = 'avell'; mode = $mode } }
+        'powerMode' { $mode = [string]$message.mode; if (@('efficiency', 'balanced', 'performance') -cnotcontains $mode) { $script:phoneUiWhy = $bad; return $null }; return @{ type = 'powerMode'; mode = $mode } }
+        'launch' { if ([string]$message.target -cne 'lock') { $script:phoneUiWhy = $bad; return $null }; return @{ type = 'launch'; target = 'lock' } }   # só bloquear a tela
+        'audioDefault' { $id = [string]$message.id; if ($id -notmatch '^[\w{}.:|-]{1,200}$') { $script:phoneUiWhy = $bad; return $null }; return @{ type = 'audioDefault'; id = $id } }
+        'audioApp' {
+            $props = @($message.PSObject.Properties.Name)
+            $pid2 = $message.pid
+            if (-not ($pid2 -is [int] -or $pid2 -is [long]) -or $pid2 -lt 0 -or $pid2 -gt 4194304) { $script:phoneUiWhy = $bad; return $null }
+            $out = @{ type = 'audioApp'; pid = [int]$pid2 }
+            if ($props -contains 'volume') { if (-not (Test-PhonePercent $message.volume)) { $script:phoneUiWhy = $bad; return $null }; $out.volume = [int]$message.volume }
+            if ($props -contains 'muted') { if ($message.muted -isnot [bool]) { $script:phoneUiWhy = $bad; return $null }; $out.muted = [bool]$message.muted }
+            if (-not ($out.ContainsKey('volume') -or $out.ContainsKey('muted'))) { $script:phoneUiWhy = $bad; return $null }
+            return $out
+        }
+        'btLink' {
+            $id = [string]$message.id
+            if ($id -notmatch '^bt:[\w:.-]{1,60}$' -or $message.on -isnot [bool]) { $script:phoneUiWhy = $bad; return $null }
+            return @{ type = 'btLink'; id = $id; on = [bool]$message.on }
+        }
+        'battery' { return @{ type = 'battery' } }
+        'dockerCheck' { return @{ type = 'dockerCheck' } }
+        'dockerAction' {
+            $id = [string]$message.id; $action = [string]$message.action
+            if ($id -cnotmatch '^[0-9a-f]{12,64}$' -or @('start', 'stop', 'restart') -cnotcontains $action) { $script:phoneUiWhy = $bad; return $null }
+            return @{ type = 'dockerAction'; id = $id; action = $action }
+        }
+        'dockerProject' {
+            $project = [string]$message.project; $action = [string]$message.action
+            if ($project -notmatch '^[\w.-]{1,64}$' -or @('start', 'stop', 'restart') -cnotcontains $action) { $script:phoneUiWhy = $bad; return $null }
+            return @{ type = 'dockerProject'; project = $project; action = $action }
+        }
+        'printerAction' {
+            $action = [string]$message.action
+            if ($action -ceq 'refresh') { return @{ type = 'printerAction'; action = 'refresh' } }
+            if ($action -ceq 'cool') {
+                if (-not $confirm) { $script:phoneUiWhy = 'confirmacao'; return $null }   # esfriar: só com a confirmação do celular (o host ainda recusa imprimindo)
+                return @{ type = 'printerAction'; action = 'cool'; confirm = $true }
+            }
+            $script:phoneUiWhy = $bad; return $null
+        }
         default { $script:phoneUiWhy = 'tipo'; return $null }
+    }
+}
+
+# Tipos que continuam valendo no Modo Jogo e na tela cheia (o resto o host recusa: o celular não mexe no PC de quem está jogando). Mesma lista da ponte (relay.js)
+function Test-PhoneUiLight($msg) {
+    switch ([string]$msg.type) {
+        { $_ -in 'media', 'notchConfig', 'volume', 'mute', 'micMute' } { return $true }
+        'gameMode' { return (-not [bool]$msg.on) }
+        default { return $false }
     }
 }
 
@@ -151,8 +290,10 @@ function Invoke-PhoneUiPass {
             if ($null -eq $text) { Write-NotchLog 'Celular (notch): pedido recusado (velho, grande ou link)'; continue }
             $req = $null; try { $req = $text | ConvertFrom-Json } catch {}
             if (-not $req -or [int]$req.v -ne 1 -or -not $req.message) { Write-NotchLog 'Celular (notch): pedido recusado (formato)'; continue }
-            $msg = ConvertTo-PhoneUiMessage $req.message
+            $msg = ConvertTo-PhoneUiMessage $req.message ($req.confirm -is [bool] -and $req.confirm)
             if (-not $msg) { $what = ([string]$req.message.type) -replace '[^\w]', ''; Write-NotchLog "Celular (notch): $what recusado ($script:phoneUiWhy)"; continue }
+            # Modo Jogo ou tela cheia: só o que é leve (mídia, volume, mudo, microfone, desligar o Modo Jogo); o resto o host recusa mesmo que a ponte tenha deixado passar
+            if (($script:gameOn -or $script:fullscreen) -and -not (Test-PhoneUiLight $msg)) { Write-NotchLog "Celular (notch): $([string]$msg.type) recusado (jogo)"; continue }
             Invoke-UiMessage ($msg | ConvertTo-Json -Compress)
         }
     } catch { Write-NotchLog "Celular (notch): $($_.Exception.GetType().Name)" }
@@ -177,7 +318,7 @@ function Sync-PhoneMirror {
             $script:phoneMirrorTimer.Start()
             Write-NotchLog 'Celular (notch): espelho ligado'
             # a interface já mandou isto antes do ajuste: manda de novo para o cache do espelho
-            if ($script:uiReady) { Send-Capabilities; Send-NotchSettings; Update-Claude -Force; Reset-MediaCache; Update-Media; Update-Usage -Force; Update-Agents -Force; Send-ToUi @{ type = 'game'; on = [bool]$script:gameOn } }
+            if ($script:uiReady) { Send-Capabilities; Send-NotchSettings; Update-Claude -Force; Reset-MediaCache; Update-Media; Update-Usage -Force; Update-Agents -Force; Send-ToUi @{ type = 'game'; on = [bool]$script:gameOn }; Send-DockerInstalled; Send-Battery }
         } catch { Write-NotchLog "Celular (notch): espelho não ligou ($($_.Exception.GetType().Name))" }
     } elseif (-not $want -and ($script:phoneMirrorOn -or [IO.File]::Exists($PHONE_MIRROR_ON))) {
         Stop-PhoneMirror
@@ -190,6 +331,8 @@ function Stop-PhoneMirror {
     try { $script:phoneMirrorTimer.Stop() } catch {}
     if ($script:phoneMirrorWatch) { try { $script:phoneMirrorWatch.Dispose() } catch {}; $script:phoneMirrorWatch = $null }
     $script:phoneMirrorCache.Clear(); $script:phoneMirrorPending.Clear()
+    $script:phoneWatchRaw = @{}
+    try { Sync-PhoneWatches } catch {}   # solta os vigias que só o celular segurava
     try { [IO.File]::Delete($PHONE_MIRROR_ON) } catch {}
     try { [IO.File]::Delete($PHONE_MIRROR_LEASE) } catch {}
     foreach ($dir in @($PHONE_MIRROR_DIR, $PHONE_INTERFACE)) { try { if ([IO.Directory]::Exists($dir)) { foreach ($f in @([IO.Directory]::GetFiles($dir))) { [IO.File]::Delete($f) } } } catch {} }

@@ -12,13 +12,42 @@
   .fade-bottom {
     mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
   }
+
+  /* Telas da aba Note (Som, Bluetooth, Docker, Impressora): listas que rolam por dentro. Mesmas regras do index.css do PC, que a PWA não carrega */
+  .notch-scroll {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+    padding-bottom: 14px;
+  }
+  .notch-scroll::-webkit-scrollbar,
+  .card-scroll::-webkit-scrollbar {
+    width: 6px;
+  }
+  .notch-scroll::-webkit-scrollbar-thumb,
+  .card-scroll::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: rgb(255 255 255 / 0.26);
+  }
+  .notch-scroll::-webkit-scrollbar-track,
+  .card-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .card-scroll {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
 }
 
 /* Dedo, não mouse: alvo de toque maior e nada de efeito de hover preso depois do toque */
 @media (hover: none) {
   .notch-remote button {
     min-height: 32px;
+    min-width: 32px;
   }
+}
+
+/* Barras de brilho e volume: arrastar com o dedo não rola a página nem cancela o gesto */
+.notch-remote [role='slider'] {
+  touch-action: none;
 }
 
 html,

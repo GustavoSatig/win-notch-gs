@@ -1,6 +1,6 @@
 import type { HostMessage, UiMessage } from '../contracts/messages'
-import type { Transport } from '../lib/transport'
-import { applyResponse, newCache, parseMirror, relayBody, replayOf, type MirrorProblem } from './mirror-core'
+import type { SendOptions, Transport } from '../lib/transport'
+import { applyResponse, createSlider, isWatchMessage, newCache, parseMirror, relayBody, replayOf, type MirrorProblem } from './mirror-core'
 import { fetchMirror, postUi, type NoteTarget } from './phone-api'
 
 // Transporte `relay`: faz a interface do notch (hooks e cartões de verdade) falar com o PC pela ponte do note.
@@ -18,6 +18,8 @@ export interface MirrorStatus {
 
 const BACKOFF_MS = [2000, 5000, 10000]
 const PROBLEM_WAIT_MS = 3000
+/** Volume e brilho em rajada (arrastar o controle): no máximo 1 pedido a cada 150 ms, o último valor sempre sai */
+const SLIDER_GAP_MS = 150
 
 export interface MirrorTransport extends Transport {
   start(): void
@@ -32,6 +34,17 @@ export function createMirrorTransport(note: NoteTarget, onStatus: (status: Mirro
   let running = false
   let abort: AbortController | null = null
   let failures = 0
+  /** Vigias ligados por esta tela (deviceWatch, audioWatch...): a ponte os esquece 30 s depois da última consulta, então são repetidos ao voltar */
+  const watches = new Map<string, boolean>()
+  let resync = false
+  const slider = createSlider(SLIDER_GAP_MS, () => Date.now(), (fn, ms) => window.setTimeout(fn, ms), (id) => window.clearTimeout(id as number))
+
+  const post = (body: ReturnType<typeof relayBody>) => {
+    if (body) void postUi(note, body)
+  }
+  const resendWatches = () => {
+    for (const [type, on] of watches) if (on) post(relayBody({ type, on } as UiMessage))
+  }
 
   const setStatus = (next: Partial<MirrorStatus>) => {
     status = { ...status, ...next }
@@ -67,8 +80,15 @@ export function createMirrorTransport(note: NoteTarget, onStatus: (status: Mirro
         await wait(BACKOFF_MS[Math.min(failures - 1, BACKOFF_MS.length - 1)])
         continue
       }
+      if (failures > 0) resync = true // a rede voltou: a ponte pode ter esquecido os vigias
       failures = 0
+      const before = cache.epoch
       deliver(applyResponse(cache, res))
+      if (before && cache.epoch !== before) resync = true // ponte reiniciou ou o espelho recomeçou: época nova
+      if (resync) {
+        resync = false
+        resendWatches()
+      }
       setStatus({ state: 'live', problem: res.problem, ready: status.ready || res.problem === null })
       if (res.problem) await wait(PROBLEM_WAIT_MS) // a ponte responde na hora quando há problema: não gira em falso
     }
@@ -77,15 +97,23 @@ export function createMirrorTransport(note: NoteTarget, onStatus: (status: Mirro
 
   const onVisibility = () => {
     if (stopped) return
-    if (document.visibilityState === 'visible') void loop()
-    else abort?.abort()
+    if (document.visibilityState === 'visible') {
+      resync = true // voltou do segundo plano: a ponte pode ter esquecido os vigias (30 s sem consulta)
+      void loop()
+    } else abort?.abort()
   }
 
   return {
     kind: 'relay',
-    send(message: UiMessage) {
-      const body = relayBody(message)
-      if (body) void postUi(note, body)
+    send(message: UiMessage, options?: SendOptions) {
+      const body = relayBody(message, options)
+      if (!body) return
+      if (isWatchMessage(message)) {
+        watches.set(message.type, (message as { on?: boolean }).on === true)
+        post(body)
+      } else if (message.type === 'volume' || message.type === 'brightness') {
+        slider.push(message.type, body.message, (next) => post(relayBody(next)))
+      } else post(body)
     },
     subscribe(listener) {
       listeners.add(listener)
@@ -102,6 +130,10 @@ export function createMirrorTransport(note: NoteTarget, onStatus: (status: Mirro
     stop() {
       stopped = true
       abort?.abort()
+      slider.clear()
+      // sai da tela: solta os vigias já (senão a ponte os segura até 30 s depois da última consulta)
+      for (const [type, on] of watches) if (on) post(relayBody({ type, on: false } as UiMessage))
+      watches.clear()
       document.removeEventListener('visibilitychange', onVisibility)
     },
   }

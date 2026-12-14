@@ -1,5 +1,6 @@
 import type { HostMessage, UiMessage } from '../contracts/messages'
 import { MIRROR_KIND, RELAY_KIND } from '../lib/remote'
+import type { SendOptions } from '../lib/transport'
 
 // Lógica pura do espelho no celular (testada em tools/testes/notch-remoto.test.mjs): resposta da ponte, cache do último de cada tipo, o que o celular pode pedir
 
@@ -66,10 +67,118 @@ export function replayOf(cache: MirrorCache): HostMessage[] {
   return [...cache.last.values()].map((m, i) => ({ m, i })).sort((a, b) => rank(a.m) - rank(b.m) || a.i - b.i).map((x) => x.m)
 }
 
-/** O que o celular manda ao PC por POST /api/ui; null = a interface do celular não pede isso (fica sem efeito, nada sai do aparelho) */
-export function relayBody(message: UiMessage): { message: UiMessage } | null {
-  if (!Object.prototype.hasOwnProperty.call(RELAY_KIND, message.type) || RELAY_KIND[message.type] !== 'relay') return null
-  if (message.type === 'media') return { message: { type: 'media', id: message.id, action: message.action } }
-  if (message.type === 'notchConfig') return { message: { type: 'notchConfig' } }
-  return null
+/** Corpo de POST /api/ui: a mensagem só com os campos conhecidos e, quando a pessoa confirmou na tela, `confirm: true` */
+export interface RelayBody {
+  message: UiMessage
+  confirm?: boolean
+}
+
+const percent = (v: number): number | null => (Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : null)
+const AVELL_MODES = ['Office', 'Balance', 'Turbo']
+const POWER_MODES = ['efficiency', 'balanced', 'performance']
+const CONTAINER_ACTIONS = ['start', 'stop', 'restart']
+
+/** Os vigias (`watch`): o celular segura o vigia no PC enquanto a tela está aberta (a ponte guarda por aparelho e o host faz ui OR celular) */
+export const isWatchMessage = (message: UiMessage): boolean => Object.prototype.hasOwnProperty.call(RELAY_KIND, message.type) && RELAY_KIND[message.type] === 'watch'
+
+/**
+ * O que o celular manda ao PC por POST /api/ui; null = a interface do celular não pede isso (fica sem efeito, nada sai do aparelho).
+ * Só os campos conhecidos de cada tipo (as mesmas regras da ponte e do host: relay.js e phone-mirror.ps1).
+ * `options.confirm`: a pessoa confirmou na tela. Ligar o Modo Jogo sem isso não sai; esfriar a impressora leva o `confirm: true` da própria mensagem.
+ */
+export function relayBody(message: UiMessage, options?: SendOptions): RelayBody | null {
+  const kind = Object.prototype.hasOwnProperty.call(RELAY_KIND, message.type) ? RELAY_KIND[message.type] : 'drop'
+  if (kind !== 'relay' && kind !== 'watch') return null
+  switch (message.type) {
+    case 'media':
+      return { message: { type: 'media', id: message.id, action: message.action } }
+    case 'notchConfig':
+      return { message: { type: 'notchConfig' } }
+    case 'deviceWatch':
+    case 'audioWatch':
+    case 'btWatch':
+    case 'dockerWatch':
+    case 'printerWatch':
+      return { message: { type: message.type, on: message.on === true } }
+    case 'volume':
+    case 'brightness': {
+      const value = percent(message.value)
+      return value === null ? null : { message: { type: message.type, value } }
+    }
+    case 'mute':
+    case 'micMute':
+      return { message: { type: message.type, on: message.on === true } }
+    case 'radio':
+      if (message.kind !== 'wifi' && message.kind !== 'bluetooth') return null
+      if (message.kind === 'wifi' && message.on !== true) return null // desligar o Wi-Fi pelo celular cortaria o caminho de volta
+      return { message: { type: 'radio', kind: message.kind, on: message.on === true } }
+    case 'gameMode':
+      if (message.on && options?.confirm !== true) return null // ligar fecha apps do PC: só com a confirmação feita no celular
+      return message.on ? { message: { type: 'gameMode', on: true }, confirm: true } : { message: { type: 'gameMode', on: false } }
+    case 'avell':
+      return AVELL_MODES.includes(message.mode) ? { message: { type: 'avell', mode: message.mode } } : null
+    case 'powerMode':
+      return POWER_MODES.includes(message.mode) ? { message: { type: 'powerMode', mode: message.mode } } : null
+    case 'launch':
+      return message.target === 'lock' ? { message: { type: 'launch', target: 'lock' } } : null
+    case 'audioDefault':
+      return typeof message.id === 'string' ? { message: { type: 'audioDefault', id: message.id } } : null
+    case 'audioApp': {
+      const out: Extract<UiMessage, { type: 'audioApp' }> = { type: 'audioApp', pid: message.pid }
+      if (message.volume !== undefined) {
+        const volume = percent(message.volume)
+        if (volume === null) return null
+        out.volume = volume
+      }
+      if (message.muted !== undefined) out.muted = message.muted === true
+      return { message: out }
+    }
+    case 'btLink':
+      return { message: { type: 'btLink', id: message.id, on: message.on === true } }
+    case 'battery':
+      return { message: { type: 'battery' } }
+    case 'dockerCheck':
+      return { message: { type: 'dockerCheck' } }
+    case 'dockerAction':
+      return CONTAINER_ACTIONS.includes(message.action) ? { message: { type: 'dockerAction', id: message.id, action: message.action } } : null
+    case 'dockerProject':
+      return CONTAINER_ACTIONS.includes(message.action) ? { message: { type: 'dockerProject', project: message.project, action: message.action } } : null
+    case 'printerAction':
+      if (message.action === 'refresh') return { message: { type: 'printerAction', action: 'refresh' } }
+      if (message.action === 'cool') return message.confirm === true ? { message: { type: 'printerAction', action: 'cool', confirm: true }, confirm: true } : null
+      return null
+    default:
+      return null
+  }
+}
+
+/** Junta pedidos de volume/brilho que chegam em rajada (arrastar o controle): sai no máximo 1 por `gapMs`, e o último valor sempre sai (a ponte aceita 30 pedidos em 10 s por aparelho) */
+export function createSlider(gapMs: number, now: () => number, setTimer: (fn: () => void, ms: number) => unknown, clearTimer: (id: unknown) => void) {
+  const state = new Map<string, { sentAt: number; timer: unknown; last: UiMessage | null }>()
+  return {
+    /** @param key 'volume' | 'brightness' @param emit envia de verdade */
+    push(key: string, message: UiMessage, emit: (message: UiMessage) => void) {
+      const entry = state.get(key) ?? { sentAt: -Infinity, timer: null, last: null }
+      state.set(key, entry)
+      const wait = entry.sentAt + gapMs - now()
+      if (wait <= 0 && entry.timer === null) {
+        entry.sentAt = now()
+        emit(message)
+        return
+      }
+      entry.last = message
+      if (entry.timer !== null) return
+      entry.timer = setTimer(() => {
+        entry.timer = null
+        entry.sentAt = now()
+        const next = entry.last
+        entry.last = null
+        if (next) emit(next)
+      }, Math.max(0, wait))
+    },
+    clear() {
+      for (const entry of state.values()) if (entry.timer !== null) clearTimer(entry.timer)
+      state.clear()
+    },
+  }
 }

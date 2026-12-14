@@ -105,11 +105,13 @@ function Set-MicTest([bool]$on) {
     } catch {}
 }
 
-function Set-AudioWatch([bool]$on) {
+# -NoPeaks (ou $script:audioQuiet, declarado e ligado por phone-mirror.ps1): só o celular olha o som, então sem medidor de pico nem teste de microfone
+function Set-AudioWatch([bool]$on, [switch]$NoPeaks) {
     if (-not $on) { $audioTimer.Stop(); Stop-PeakMeter; Set-MicTest $false; return }
     $script:audioApps = @{}   # pids podem ter sido reaproveitados
     try { Send-Audio } catch { Write-NotchLog "Som: $_" }
     $audioTimer.Start()
+    if ($NoPeaks -or $script:audioQuiet) { Stop-PeakMeter; Set-MicTest $false; return }
     $script:peaksSent = $null
     $peakTimer.Start()
 }

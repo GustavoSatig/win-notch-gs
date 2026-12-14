@@ -559,7 +559,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   const screen = createScreen({ paths, ask: actions.ask, now, log, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), ...screenOptions });
   const input = createInput({ paths, ask: actions.ask, now, log, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), ...inputOptions });
   const mirror = createMirror({ paths, now, log, alive: () => isAlive(paths, now()), holdMs: mirrorHoldMs });
-  const relay = createRelay({ paths, now, alive: () => isAlive(paths, now()) });
+  const relay = createRelay({ paths, now, alive: () => isAlive(paths, now()), onWatch: mirror.setWatch });
   const transfer = createTransfer({ paths, now, log, isAlive: () => isAlive(paths, now()), push: pusher ? { pusher, store: pushStore } : null, ...transferOptions });
   transfer.clearFolder();
   const inbox = createInbox({ paths, now, log, alive: () => isAlive(paths, now()), freeBytes: inboxFreeBytes, idleMs: inboxIdleMs, resultWaitMs: inboxResultWaitMs });

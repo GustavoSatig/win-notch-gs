@@ -188,6 +188,9 @@ export function PcControl({ note, pcName, gameMode, notchAlive, tab, mirrored, o
       {ready && tab === 'control' && (
         <div className={CARD}>
           <PcShortcuts note={note} progress={pc?.shortcut ?? null} disabled={problem !== null} onRevoked={onRevoked} onStarted={() => window.setTimeout(() => alive.current && void refresh(), AFTER_ACTION_MS)} />
+          {/* Com o notch espelhado, Som, Modo Jogo e energia já estão na aba Note dele (acima): aqui ficam só os atalhos, a área de transferência e o Tailscale */}
+          {!mirrored && (
+            <>
           <Section title="Som">
             <label className="flex items-center gap-3 text-sm text-white/70">
               <span className="w-14 shrink-0">Volume</span>
@@ -280,6 +283,8 @@ export function PcControl({ note, pcName, gameMode, notchAlive, tab, mirrored, o
             {gameMode && <p className="text-xs text-white/45">No Modo Jogo a energia fica como está.</p>}
             {avell?.busy && <p className="text-xs text-white/45">Trocando o perfil…</p>}
           </Section>
+            </>
+          )}
 
           <Section title="Área de transferência">
             <ClipSend note={note} disabled={problem !== null} onRevoked={onRevoked} />

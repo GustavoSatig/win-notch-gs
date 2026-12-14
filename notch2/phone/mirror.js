@@ -3,14 +3,17 @@
 // A ponte lê o lote, apaga o arquivo, SANEIA por tipo (lista fechada), guarda o último de cada tipo e entrega por long-poll em GET /api/mirror.
 // Nada do que não está na lista passa; texto é cortado; imagem só data:image/png|jpeg ≤ 400 KB. Log só com o tipo, nunca o conteúdo.
 //   <dados>\celular\espelho.ligado   host: ajuste ligado (arquivo vazio)
-//   <dados>\celular\espelho.ativo    ponte: { v, epoch, updatedAt, devices, watches } a cada 10 s enquanto alguém consulta; 30 s sem consulta = apagado
+//   <dados>\celular\espelho.ativo    ponte: { v, epoch, updatedAt, devices, watches } a cada 10 s enquanto alguém consulta; 30 s sem consulta = apagado.
+//                                    watches = vigias que os celulares seguram (deviceWatch, audioWatch, btWatch, dockerWatch, printerWatch); o host faz ui OR phone
 //   <dados>\celular\espelho\<seq 12 dígitos>.json  host: { v: 1, epoch, seq, reset, msgs: [ ... ] }
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-/** Tipos que o NI1 espelha (H -> U). Tipo fora desta lista é descartado */
-const MIRROR_TYPES = ['capabilities', 'notchConfig', 'claude', 'media', 'image', 'usage', 'agents', 'game'];
+/** Tipos que o celular espelha (H -> U): NI1 (Agora) e NI2 (Note, Som, Bluetooth, Docker, Impressora). Tipo fora desta lista é descartado */
+const MIRROR_TYPES = ['capabilities', 'notchConfig', 'claude', 'media', 'image', 'usage', 'agents', 'game', 'controls', 'system', 'audio', 'bluetooth', 'battery', 'docker', 'dockerInstalled', 'printer'];
+/** Vigias que o celular liga (U -> H): o host só lê controles, som, Bluetooth, Docker e impressora com alguém olhando; o celular que olha também vale */
+const WATCH_TYPES = ['deviceWatch', 'audioWatch', 'btWatch', 'dockerWatch', 'printerWatch'];
 const LEASE_RENEW_MS = 10 * 1000;
 const LEASE_DEAD_MS = 30 * 1000;
 const POLL_HOLD_MS = 25 * 1000;
@@ -86,6 +89,54 @@ function sanitize(msg) {
       return { type: 'agents', sessions: (Array.isArray(msg.sessions) ? msg.sessions : []).filter(isObject).slice(0, 20).map((s) => clean(s, { str: 400, list: 20 })) };
     case 'game':
       return { type: 'game', on: msg.on === true };
+    case 'controls': {
+      // layouts do teclado ficam no PC; o nome da rede Wi-Fi é cortado
+      const out = clean(msg, { str: 40, list: 10, drop: new Set(['keyboard']) });
+      out.keyboard = null;
+      return out;
+    }
+    case 'system':
+      return clean(msg, { str: 40, list: 10 });
+    case 'audio': {
+      const devices = (list) => (Array.isArray(list) ? list : []).filter(isObject).slice(0, 30).map((d) => clean(d, { str: 120 }));
+      const apps = (Array.isArray(msg.apps) ? msg.apps : [])
+        .filter(isObject)
+        .slice(0, 40)
+        .map((a) => {
+          const app = clean(a, { str: 80 });
+          // ícones de app ficam no PC (a imagem `app:` não é espelhada)
+          if (typeof app.icon !== 'string' || app.icon.startsWith('app:') || !KEY_RE.test(app.icon)) app.icon = null;
+          return app;
+        });
+      return { type: 'audio', outputs: devices(msg.outputs), inputs: devices(msg.inputs), mic: isObject(msg.mic) ? clean(msg.mic, { str: 20 }) : null, apps };
+    }
+    case 'bluetooth':
+      return { type: 'bluetooth', radio: isObject(msg.radio) ? clean(msg.radio, { str: 20 }) : { available: false, on: false }, devices: (Array.isArray(msg.devices) ? msg.devices : []).filter(isObject).slice(0, 40).map((d) => clean(d, { str: 80 })) };
+    case 'battery':
+      return { type: 'battery', devices: (Array.isArray(msg.devices) ? msg.devices : []).filter(isObject).slice(0, 20).map((d) => clean(d, { str: 80 })) };
+    case 'dockerInstalled':
+      return { type: 'dockerInstalled', installed: msg.installed === true };
+    case 'docker':
+      return {
+        type: 'docker',
+        installed: msg.installed === true,
+        running: msg.running === true,
+        timedOut: msg.timedOut === true,
+        error: typeof msg.error === 'string' ? clean(msg.error, { str: 120 }) : null,
+        loading: msg.loading === true,
+        version: typeof msg.version === 'string' ? clean(msg.version, { str: 40 }) : null,
+        desktop: msg.desktop === true,
+        containers: (Array.isArray(msg.containers) ? msg.containers : []).filter(isObject).slice(0, 100).map((c) => clean(c, { str: 200 })),
+        images: (Array.isArray(msg.images) ? msg.images : []).filter(isObject).slice(0, 100).map((i) => clean(i, { str: 120 })),
+        busy: (Array.isArray(msg.busy) ? msg.busy : []).filter((id) => typeof id === 'string').slice(0, 100).map((id) => id.slice(0, 64)),
+      };
+    case 'printer': {
+      // o caminho do octoprint.json e o modelo ficam no PC (a chave de API nunca esteve na mensagem: só hasKey)
+      const out = clean(msg, { str: 200, list: 10, drop: new Set(['configPath', 'template']) });
+      out.configPath = '';
+      out.template = null;
+      return out;
+    }
     default:
       return null;
   }
@@ -113,8 +164,29 @@ function createMirror({ paths, now = Date.now, log = () => {}, alive = () => tru
   const waiters = new Set();
   /** @type {Map<string, number>} aparelho -> consultas abertas */
   const open = new Map();
+  /** @type {Map<string, { names: Set<string>, at: number }>} aparelho -> vigias que ele ligou (somem com o aparelho: 30 s sem consulta nem pedido) */
+  const watchByDevice = new Map();
 
   const enabled = () => fs.existsSync(paths.mirrorOn);
+  /** União dos vigias dos aparelhos vivos, na ordem de WATCH_TYPES (vai no espelho.ativo para o host) */
+  function liveWatches() {
+    const t = now();
+    const all = new Set();
+    for (const [id, entry] of watchByDevice) {
+      if (t - entry.at > LEASE_DEAD_MS) {
+        watchByDevice.delete(id);
+        continue;
+      }
+      for (const name of entry.names) all.add(name);
+    }
+    return WATCH_TYPES.filter((name) => all.has(name));
+  }
+  /** Consulta ou pedido de um aparelho: renova o que ele segura */
+  function touch(deviceId) {
+    viewers.set(deviceId, now());
+    const entry = watchByDevice.get(deviceId);
+    if (entry) entry.at = now();
+  }
   const wake = () => {
     for (const w of [...waiters]) w();
   };
@@ -144,7 +216,7 @@ function createMirror({ paths, now = Date.now, log = () => {}, alive = () => tru
     try {
       fs.mkdirSync(paths.dir, { recursive: true });
       const tmp = `${paths.mirrorLease}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify({ v: 1, epoch, updatedAt: new Date(t).toISOString(), devices: viewers.size, watches: [] }));
+      fs.writeFileSync(tmp, JSON.stringify({ v: 1, epoch, updatedAt: new Date(t).toISOString(), devices: viewers.size, watches: liveWatches() }));
       fs.renameSync(tmp, paths.mirrorLease);
     } catch {
       log('espelho: não consegui gravar o marcador');
@@ -246,6 +318,7 @@ function createMirror({ paths, now = Date.now, log = () => {}, alive = () => tru
           ring = [];
           seq = 0;
           viewers.clear();
+          watchByDevice.clear();
           try {
             fs.rmSync(paths.mirrorLease, { force: true });
           } catch {
@@ -280,7 +353,7 @@ function createMirror({ paths, now = Date.now, log = () => {}, alive = () => tru
       if (total >= POLL_MAX) return null;
       open.set(deviceId, 1);
       try {
-        viewers.set(deviceId, now());
+        touch(deviceId);
         if (enabled() && !epoch) {
           newEpoch();
           writeLease(true);
@@ -302,7 +375,7 @@ function createMirror({ paths, now = Date.now, log = () => {}, alive = () => tru
           waiters.add(done);
           conn.onAbort?.(done);
         });
-        viewers.set(deviceId, now());
+        touch(deviceId);
         return reply(since, Boolean(epoch) && query.epoch === epoch);
       } finally {
         open.delete(deviceId);
@@ -312,6 +385,25 @@ function createMirror({ paths, now = Date.now, log = () => {}, alive = () => tru
       prune();
       return viewers.size;
     },
+    /**
+     * O aparelho liga ou desliga um vigia (deviceWatch, audioWatch, btWatch, dockerWatch, printerWatch). O host decide se vale (Modo Jogo e tela cheia ignoram).
+     * @param {string} deviceId @param {string} type @param {boolean} on
+     */
+    setWatch(deviceId, type, on) {
+      if (!WATCH_TYPES.includes(type)) return false;
+      let entry = watchByDevice.get(deviceId);
+      if (!entry) {
+        entry = { names: new Set(), at: now() };
+        watchByDevice.set(deviceId, entry);
+      }
+      entry.at = now();
+      if (on) entry.names.add(type);
+      else entry.names.delete(type);
+      // aparelho ainda não consultou (o 1ª consulta grava o marcador já com os vigias): só reescreve com o espelho de pé
+      if (epoch && enabled() && watching()) writeLease(true);
+      return true;
+    },
+    watches: liveWatches,
     /** Esvazia tudo (ponte encerrando) */
     shutdown() {
       try {
@@ -327,4 +419,4 @@ function createMirror({ paths, now = Date.now, log = () => {}, alive = () => tru
   };
 }
 
-module.exports = { createMirror, sanitize, clean, MIRROR_TYPES, SETTINGS_KEEP, LEASE_DEAD_MS, LEASE_RENEW_MS, POLL_HOLD_MS };
+module.exports = { createMirror, sanitize, clean, MIRROR_TYPES, WATCH_TYPES, SETTINGS_KEEP, LEASE_DEAD_MS, LEASE_RENEW_MS, POLL_HOLD_MS };

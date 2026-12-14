@@ -2,13 +2,21 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'reac
 import { ClaudeCard } from '../components/claude-card'
 import { MediaCard } from '../components/media-card'
 import { ClockCard, MascotCard } from '../components/side-cards'
+import type { DeviceActions } from '../components/device-panel'
+import { NoteTab } from '../components/note-tab'
 import type { PermissionDecision } from '../components/permission-actions'
+import { useAccessories } from '../hooks/use-accessories'
 import { CapabilitiesContext, useCapabilities } from '../hooks/use-capabilities'
 import { useClaude } from '../hooks/use-claude'
 import { useClock } from '../hooks/use-clock'
+import { useDevice } from '../hooks/use-device'
+import { useDeviceActions } from '../hooks/use-device-actions'
+import { useGameMode } from '../hooks/use-game'
 import { useMedia } from '../hooks/use-media'
+import { ModulesContext, useActiveModules, useModule } from '../hooks/use-modules'
 import { useNotchSettings } from '../hooks/use-notch-settings'
 import { useNow } from '../hooks/use-now'
+import { usePrinter } from '../hooks/use-printer'
 import { RemoteContext } from '../hooks/use-remote'
 import { useUsage } from '../hooks/use-usage'
 import { installTransport, send } from '../lib/bridge'
@@ -17,6 +25,7 @@ import { describeLook, claudeUsage, isNearLimit, nekoLook } from '../lib/neko'
 import { remoteCapabilities } from '../lib/remote'
 import { createMirrorTransport, type MirrorStatus } from './mirror-transport'
 import { PROBLEM_TEXT } from './mirror-core'
+import { ConfirmStep } from './confirm-sheet'
 import { answerRequest, type NoteTarget } from './phone-api'
 import { answersToIndexes } from './phone-logic'
 
@@ -25,6 +34,9 @@ import { answersToIndexes } from './phone-logic'
 // Pedido do Claude continua por POST /api/claude/answer (o relay recusa `permission`). Contrato: docs/planos/celular-notch-inteiro.md.
 
 const NO_OP = () => {}
+
+/** Abas do app que mostram o notch espelhado: Agora (cartões) e Controle (a aba Note do notch) */
+export type RemoteTab = 'now' | 'control'
 
 /** Permitir/Negar/Terminal e respostas de pergunta, pela rota de sempre da ponte; o pedido some na hora e volta se a ponte recusar */
 function useRemoteAnswers(allRequests: PermissionRequest[], note: NoteTarget, onRevoked: () => void) {
@@ -87,8 +99,54 @@ function RemoteAgora({ note, onRevoked }: { note: NoteTarget; onRevoked: () => v
   )
 }
 
+/**
+ * Aba Note (a aba "Controle" do app) com as mesmas telas do notch do PC: controles, sistema, Som, Bluetooth, Docker e Impressora.
+ * Os hooks de dados ficam sempre montados (o estado não se perde ao trocar de aba); a tela só monta com `active`, e é isso que liga os vigias no PC
+ * (deviceWatch, audioWatch, btWatch, dockerWatch, printerWatch): trocar de aba os desliga. Cabe numa altura fixa e cada tela rola por dentro.
+ */
+function RemoteNote({ active }: { active: boolean }) {
+  const { controls, system, patch } = useDevice(active)
+  const { devices: accessories, refresh: refreshBattery } = useAccessories()
+  const { images } = useMedia()
+  const game = useGameMode()
+  const printerModule = useModule('printer')
+  const printer = usePrinter(printerModule, game)
+  const base = useDeviceActions(patch)
+  const [confirmGame, setConfirmGame] = useState(false)
+  // Ligar o Modo Jogo fecha apps no PC: no celular passa por uma tela de confirmação e vai com `confirm` (a ponte recusa sem ele). Desligar vai direto
+  const actions = useMemo<DeviceActions>(() => ({ ...base, gameMode: (on) => (on ? setConfirmGame(true) : send({ type: 'gameMode', on: false })) }), [base])
+  // Saiu da aba com a confirmação aberta: ao voltar, começa de novo
+  if (!active && confirmGame) setConfirmGame(false)
+  // Aba aberta: bateria dos acessórios atualizada (o host só lê de novo se a última leitura estiver velha)
+  useEffect(() => {
+    if (active) refreshBattery()
+  }, [active, refreshBattery])
+  if (!active) return null
+  return (
+    <div className="notch-remote flex h-[calc(100dvh-13rem)] min-h-96 flex-col gap-2">
+      {confirmGame ? (
+        <div className="flex flex-col gap-3">
+          <ConfirmStep
+            title="Ligar o Modo Jogo?"
+            text="Fecha os apps da lista do Modo Jogo no PC e muda o desempenho para jogar. Para desfazer, desligue o Modo Jogo por aqui."
+            cancel="Cancelar"
+            ok="Ligar"
+            onCancel={() => setConfirmGame(false)}
+            onOk={() => {
+              setConfirmGame(false)
+              send({ type: 'gameMode', on: true }, { confirm: true })
+            }}
+          />
+        </div>
+      ) : (
+        <NoteTab controls={controls} system={system} actions={actions} images={images} accessories={accessories} printer={printer} />
+      )}
+    </div>
+  )
+}
+
 /** Moldura do espelho: instala o transporte do note, mostra a faixa de problema e "Conectando…" até o primeiro lote */
-export function PhoneNotch({ note, onRevoked }: { note: NoteTarget; onRevoked: () => void }) {
+export function PhoneNotch({ note, tab, onRevoked }: { note: NoteTarget; tab: RemoteTab; onRevoked: () => void }) {
   const { host, token } = note
   const [status, setStatus] = useState<MirrorStatus>({ state: 'connecting', problem: null, ready: false })
   const transport = useMemo(() => createMirrorTransport({ host, token }, setStatus), [host, token])
@@ -122,7 +180,11 @@ export function PhoneNotch({ note, onRevoked }: { note: NoteTarget; onRevoked: (
       <RemoteContext.Provider value={true}>
         <RemoteCaps>
           <div className={status.ready ? '' : 'hidden'}>
-            <RemoteAgora key={`${host}-${token}`} note={note2} onRevoked={onRevoked} />
+            {/* As duas abas ficam montadas: o estado vem do espelho e não se perde ao trocar (a Agora só fica escondida; a Note só liga os vigias com `active`) */}
+            <div className={tab === 'now' ? '' : 'hidden'}>
+              <RemoteAgora key={`${host}-${token}`} note={note2} onRevoked={onRevoked} />
+            </div>
+            <RemoteNote active={tab === 'control'} />
           </div>
         </RemoteCaps>
       </RemoteContext.Provider>
@@ -130,9 +192,15 @@ export function PhoneNotch({ note, onRevoked }: { note: NoteTarget; onRevoked: (
   )
 }
 
-/** Capacidades como o celular as vê: só as de REMOTE_CAPS = 'keep' valem o que o PC disse */
+/** Capacidades como o celular as vê (só as de REMOTE_CAPS = 'keep' valem o que o PC disse) e os módulos ligados no notch do PC (config espelhada) */
 function RemoteCaps({ children }: { children: React.ReactNode }) {
   const real = useCapabilities()
   const caps = useMemo(() => remoteCapabilities(real), [real])
-  return <CapabilitiesContext.Provider value={caps}>{children}</CapabilitiesContext.Provider>
+  const { settings } = useNotchSettings()
+  const modules = useActiveModules(settings.modules, caps)
+  return (
+    <CapabilitiesContext.Provider value={caps}>
+      <ModulesContext.Provider value={modules}>{children}</ModulesContext.Provider>
+    </CapabilitiesContext.Provider>
+  )
 }

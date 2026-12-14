@@ -14,19 +14,25 @@ export interface Transport {
   send(message: UiMessage, options?: SendOptions): void
   /** host -> interface; devolve a função que cancela a assinatura */
   subscribe(listener: (message: HostMessage) => void): () => void
+  /** interface -> host com arquivos soltos junto (só o WebView2: o host lê o caminho de cada arquivo; a interface nunca o vê) */
+  sendFiles?(message: UiMessage, files: File[]): void
 }
 
 interface WebViewBridge {
   postMessage(message: unknown): void
+  postMessageWithAdditionalObjects?(message: unknown, additionalObjects: ArrayLike<unknown>): void
   addEventListener(type: 'message', listener: (event: MessageEvent) => void): void
   removeEventListener(type: 'message', listener: (event: MessageEvent) => void): void
 }
 
 // WebView2: window.chrome.webview.postMessage(obj) para o host; o host responde com PostWebMessageAsJson (evento 'message', objeto em event.data)
 function webview2(webview: WebViewBridge): Transport {
+  const withFiles = webview.postMessageWithAdditionalObjects
   return {
     kind: 'webview2',
     send: (message) => webview.postMessage(message),
+    // postMessageWithAdditionalObjects(obj, [File]): o host recebe os arquivos em AdditionalObjects (CoreWebView2File.Path)
+    sendFiles: typeof withFiles === 'function' ? (message, files) => withFiles.call(webview, message, files) : undefined,
     subscribe: (listener) => {
       const handler = (event: MessageEvent) => listener(event.data as HostMessage)
       webview.addEventListener('message', handler)

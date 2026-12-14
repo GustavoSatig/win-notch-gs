@@ -4,6 +4,7 @@
 // projeto e, só quando há UM pedido de permissão, o id opaco dele); nunca traz ferramenta, alvo nem conversa: isso só aparece depois
 // de abrir o app (com o token). O outro push é { t: 'clip' }: o PC deixou um texto para este celular copiar (botão no notch); o aviso diz só
 // "Texto do PC" e nunca traz o texto nem o tamanho: o texto só chega pelo app, com o token, e uma vez.
+// Parecido é { t: 'file' }: o PC deixou um arquivo para baixar; o aviso diz só "Arquivo do PC" (nunca o nome nem o tamanho): o arquivo só sai pelo app, com o token, uma vez.
 // O terceiro é { t: 'done', p }: o Modo fino do notch avisa que uma sessão do Claude terminou. O aviso diz "Claude terminou" e, no máximo, o
 // nome do projeto (p, até 40 caracteres); nunca resumo nem texto da sessão, e sem botões. Tocar nele só abre o painel (no note certo).
 // Painel de notes: este mesmo arquivo é registrado uma vez por note. O note do painel (o do endereço aberto) usa o escopo da raiz;
@@ -21,6 +22,7 @@ const ANSWER_TIMEOUT_MS = 8000
 const TITLE = 'Claude precisa de você'
 const CLIP_TITLE = 'Texto do PC'
 const DONE_TITLE = 'Claude terminou'
+const FILE_TITLE = 'Arquivo do PC'
 
 // ---------- Cópia do app (app shell) ----------
 // O build da PWA (vite.phone.config.ts + tools/sw-shell.mjs) troca as DUAS linhas abaixo: a versão é o hash do conteúdo do build
@@ -254,7 +256,7 @@ function panelRoot() {
 
 /**
  * Endereço aberto pelo toque na notificação: o único lugar que monta essa URL (o painel, já no note certo; na lista de pedidos, ou na faixa
- * do texto do PC quando o aviso é de texto). `part` é 'pedido', 'area' ou, no aviso de "terminou", '' (só o painel, sem abrir pedido nem texto).
+ * do texto do PC quando o aviso é de texto, ou na do arquivo do PC quando é de arquivo). `part` é 'pedido', 'area', 'arquivo' ou, no aviso de "terminou", '' (só o painel, sem abrir pedido, texto nem arquivo).
  */
 function notificationUrl(part) {
   const id = noteId()
@@ -268,6 +270,8 @@ const notificationTag = () => (noteId() ? `claude-${noteId()}` : 'claude')
 const clipTag = () => (noteId() ? `clip-${noteId()}` : 'clip')
 /** O aviso de "terminou" também: não apaga o pedido do Claude que ainda espera */
 const doneTag = () => (noteId() ? `done-${noteId()}` : 'done')
+/** E o de arquivo do PC: um arquivo novo troca o aviso do anterior */
+const fileTag = () => (noteId() ? `file-${noteId()}` : 'file')
 
 /** Notes que o app guardou (lista vazia se não há IndexedDB, banco ou dado: o aviso sai sem nome e sem ações) */
 function readNotes() {
@@ -319,6 +323,15 @@ self.addEventListener('push', (event) => {
     event.waitUntil(
       thisNote().then((note) =>
         self.registration.showNotification(note && note.label ? `${note.label} · ${CLIP_TITLE}` : CLIP_TITLE, { body: 'Toque para copiar', tag: clipTag(), renotify: true, icon: './icon-192.png', data: { kind: 'clip' } }),
+      ),
+    )
+    return
+  }
+  if (data.t === 'file') {
+    // o PC deixou um arquivo para baixar: o aviso diz só "Arquivo do PC"; nome, tamanho e o arquivo só chegam pelo app, com o token
+    event.waitUntil(
+      thisNote().then((note) =>
+        self.registration.showNotification(note && note.label ? `${note.label} · ${FILE_TITLE}` : FILE_TITLE, { body: 'Toque para baixar', tag: fileTag(), renotify: true, icon: './icon-192.png', data: { kind: 'file' } }),
       ),
     )
     return
@@ -393,7 +406,7 @@ self.addEventListener('notificationclick', (event) => {
     event.waitUntil(answerFromNotification(event.action, requestId))
     return
   }
-  const message = kind === 'clip' ? 'area' : kind === 'done' ? 'done' : 'pedido'
+  const message = kind === 'clip' ? 'area' : kind === 'file' ? 'arquivo' : kind === 'done' ? 'done' : 'pedido'
   const target = notificationUrl(message === 'done' ? '' : message)
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {

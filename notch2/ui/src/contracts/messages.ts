@@ -145,18 +145,23 @@ export type HostMessage =
   | { type: 'shortcutRun'; name: string; total: number }
   /** O celular está usando o PC como touchpad e teclado (on), sem ver a tela, ou parou. until = fim da sessão (ms desde 1970). Mandada no ready e a cada mudança (só se mudou); nunca leva o que foi digitado */
   | { type: 'inputShare'; on: boolean; until?: number }
-  /** Área de transferência com o celular (só texto, sempre por botão): `out` = o texto que o PC mandou ao celular (reading = lendo a área; waiting = esperando o celular pegar; taken = o celular copiou, by = nome do aparelho; expired = venceu em 2 min; refused = o host não mandou, reason diz por quê); `inbox` = o que o celular mandou ao PC (até 10, só na memória: id, quando e quantos caracteres, nunca o texto). Mandada no ready, ao ligar e desligar e a cada mudança (só se mudou). Nunca leva o texto */
+  /** Área de transferência com o celular (só texto, sempre por botão): `out` = o texto que o PC mandou ao celular (reading = lendo a área; waiting = esperando o celular pegar; taken = o celular copiou, by = nome do aparelho; expired = venceu em 2 min; refused = o host não mandou, reason diz por quê). Com kind 'file', `out` é o arquivo que o PC mandou (name e size, nunca o caminho; waiting = link de 10 min esperando; downloading = o celular está baixando; taken = baixado; expired; canceled; refused); `inbox` = o que o celular mandou ao PC (até 10, só na memória: id, quando e quantos caracteres, nunca o texto). Mandada no ready, ao ligar e desligar e a cada mudança (só se mudou). Nunca leva o texto */
   | { type: 'phoneTransfer'; out: PhoneTransferOut | null; inbox: PhoneTransferInboxItem[] }
   /** Link e arquivo mandados pelo celular (Compartilhar do Android): a lista dos últimos itens (no máximo 10). Link: cartão "Abrir link do celular?" por 2 min (state asking); arquivo: guardado em Downloads\Do celular (state saved) ou falhou. Mandada no ready e a cada mudança; só no PC (nunca no espelho) */
   | { type: 'phoneInbox'; items: PhoneInboxItem[] }
 
-/** Motivos de o host não mandar o texto copiado (phoneClipSend): vazio, grande (mais de 20 000 caracteres), sensivel (o app marcou como senha), sem-aparelho, desligada (celular desligado ou ponte parada) */
-export type PhoneTransferRefusal = 'vazio' | 'grande' | 'sensivel' | 'sem-aparelho' | 'desligada'
+/** Motivos de o host não mandar o texto copiado (phoneClipSend): vazio, grande (mais de 20 000 caracteres), sensivel (o app marcou como senha), sem-aparelho, desligada (celular desligado ou ponte parada).
+ * Arquivo (kind 'file'): grande (mais de 100 MB), pasta, link (atalho, link simbólico ou arquivo só na nuvem), protegido (pasta de dados do notch ou .ssh), sem-leitura (não existe, sem permissão ou caminho de rede), ocupado (já há um arquivo esperando) */
+export type PhoneTransferRefusal = 'vazio' | 'grande' | 'sensivel' | 'sem-aparelho' | 'desligada' | 'pasta' | 'link' | 'protegido' | 'sem-leitura' | 'ocupado'
 export interface PhoneTransferOut {
-  kind: 'clip'
-  state: 'reading' | 'waiting' | 'taken' | 'expired' | 'refused'
+  kind: 'clip' | 'file'
+  /** reading só no texto; downloading e canceled só no arquivo */
+  state: 'reading' | 'waiting' | 'downloading' | 'taken' | 'expired' | 'canceled' | 'refused'
   reason?: PhoneTransferRefusal
   by?: string
+  /** arquivo: o nome (sem a pasta) e o tamanho em bytes. Nunca o caminho */
+  name?: string
+  size?: number
 }
 export interface PhoneTransferInboxItem {
   id: string
@@ -352,6 +357,12 @@ export type UiMessage =
   | { type: 'inputShareStop' }
   /** [Mandar o texto copiado] (Note › Celular): o host lê o texto da área de transferência do PC e deixa para o celular pegar (2 min, uso único); responde com phoneTransfer. Sem conteúdo na mensagem */
   | { type: 'phoneClipSend' }
+  /** Arquivo solto na pílula ou no dock (só no WebView2): a mensagem vai com o arquivo em AdditionalObjects (postMessageWithAdditionalObjects) e o host lê o caminho de lá; o caminho nunca passa pela interface. Responde com phoneTransfer (out.kind 'file') */
+  | { type: 'phoneSendFile' }
+  /** [Mandar arquivo…] (Note › Celular): o host abre a caixa de escolher arquivo do Windows e manda o que for escolhido (mesmas regras do arrasto). Sem conteúdo na mensagem */
+  | { type: 'phoneSendPick' }
+  /** [Cancelar] do arquivo que espera o celular (ou está sendo baixado): o host avisa a ponte, que apaga o link na hora */
+  | { type: 'phoneSendCancel' }
   /** Resposta ao cartão do que o celular mandou: só o id da última lista phoneInbox. open (link: abre no navegador; arquivo comum: abre o arquivo), copy (link), dismiss, reveal (arquivo: mostra na pasta). open em arquivo de programa ou script é recusado pelo host */
   | { type: 'phoneInboxAct'; id: string; action: 'open' | 'copy' | 'dismiss' | 'reveal' }
   | { type: 'quit' }

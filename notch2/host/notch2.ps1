@@ -234,13 +234,13 @@ function Update-ScreenState {
 #                                chat | chatSend | chatCancel | chatNew | chatOpen | chatDelete | chatCopy
 #                                workWatch | workRefresh | workOpen | workCopy | workMark
 #                                printerWatch | printerAction
-#                                phoneWatch | phonePair | phoneForget | phoneClipSend | phoneInboxAct (para a interface, phoneTransfer sai do phone-transfer.ps1: o texto mandado ao celular e o que chegou dele; phoneInbox sai do phone-inbox.ps1: link e arquivo do celular)
+#                                phoneWatch | phonePair | phoneForget | phoneClipSend | phoneInboxAct | phoneSendFile | phoneSendPick | phoneSendCancel (para a interface, phoneTransfer sai do phone-transfer.ps1: o texto mandado ao celular e o que chegou dele; phoneInbox sai do phone-inbox.ps1: link e arquivo do celular)
 #                                tailscaleWatch | tailscaleSet (para a interface, tailscale sai do tailscale.ps1)
 #                                remotePowerCancel (para a interface, remotePower sai do remote.ps1: contagem da energia pedida pelo celular)
 #                                inputShareStop (para a interface, inputShare sai do input-share.ps1: o aviso "Controle pelo celular")
 #                                screenShareStop (para a interface, screenShare sai do screen-share.ps1: o aviso "Tela vista")
 #                                dockJump | dockJumpOpen (para a interface, dockJumpList sai do jumplist.ps1: os recentes de um app do dock)
-function Invoke-UiMessage($json) {
+function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento do WebView2 (só phoneSendFile lê o AdditionalObjects dele; os outros tipos ignoram)
     try { $msg = $json | ConvertFrom-Json } catch { return }
     if (Test-ModuleBlocked ([string]$msg.type)) { return }   # módulo desligado nos Ajustes (modules.ps1)
     if ($msg.type -in $PHONE_WATCH_TYPES -and $msg.on -is [bool]) { $msg.on = Resolve-WatchFlag ([string]$msg.type) 'ui' $msg.on }   # vigia da interface + vigia do celular (phone-mirror.ps1): sem celular é o mesmo valor
@@ -296,6 +296,9 @@ function Invoke-UiMessage($json) {
         { $_ -in 'phoneWatch', 'phonePair', 'phoneForget' } { Invoke-PhoneAction $msg }
         'phoneClipSend' { Invoke-PhoneClipSend }
         'phoneInboxAct' { Invoke-PhoneInboxAction $msg }
+        'phoneSendFile' { Invoke-PhoneSendFile $eventArgs }   # arquivo solto no notch (phone-transfer.ps1): o caminho vem do AdditionalObjects, nunca do JSON
+        'phoneSendPick' { Invoke-PhoneSendPick }
+        'phoneSendCancel' { Invoke-PhoneSendCancel }
         { $_ -in 'tailscaleWatch', 'tailscaleSet' } { Invoke-TailscaleAction $msg }
         'screenShareStop' { Invoke-ScreenShareAction $msg }
         'inputShareStop' { Invoke-InputShareAction $msg }
@@ -343,7 +346,7 @@ $wv.Add_CoreWebView2InitializationCompleted({
         $st.IsPasswordAutosaveEnabled = $false
         $st.IsGeneralAutofillEnabled = $false
 
-        $script:core.add_WebMessageReceived({ param($s, $ev) Invoke-UiMessage $ev.WebMessageAsJson })
+        $script:core.add_WebMessageReceived({ param($s, $ev) Invoke-UiMessage $ev.WebMessageAsJson $ev })
         $script:core.add_ProcessFailed({ param($s, $ev) Write-NotchLog "Processo do WebView2 falhou: $($ev.ProcessFailedKind)"; $script:uiReady = $false; Set-WindowsWatch $false; Clear-DockThumbs; Clear-NotificationBadges; Stop-WinKey; Stop-KeyOsd; Stop-RemotePower 'interface caiu' })
         $script:core.add_ProcessFailed({ Stop-ScreenShare 'interface'; Stop-InputShare 'interface' })   # sem a interface não há aviso "Tela vista": corta a visão do celular
 

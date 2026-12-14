@@ -62,7 +62,7 @@ function Drop-Answers { foreach ($f in @([IO.Directory]::GetFiles($TRANSFER_DIR,
 Check 'antes de ligar, a pasta area não existe' ([IO.Directory]::Exists($TRANSFER_DIR)) $false
 Sync-PhoneTransfer
 Check 'ligado: pasta criada e recurso de pé' @([IO.Directory]::Exists($TRANSFER_DIR), $script:transferOn) @($true, $true)
-Check 'log de partida' ($script:logLines -join '|') 'Área: pronta'
+Check 'log de partida' (($script:logLines | Where-Object { $_ -notlike 'Envio:*' }) -join '|') 'Área: pronta'
 $m = Last-Message
 Check 'mensagem inicial: type phoneTransfer, sem envio e sem entrada' "$($m.type)/$($null -eq $m.out)/$(@($m.inbox).Count)" 'phoneTransfer/True/0'
 Stop-PhoneTransfer
@@ -290,7 +290,7 @@ Check 'parar de novo esvazia a pasta' (Area-Files) @()
 # 8. o log inteiro: nenhuma linha com texto, tamanho ou nome de aparelho
 $log = [IO.File]::ReadAllText((Join-Path $DATA 'notch2.log'))
 Check 'log sem texto, sem SEGREDO e sem o nome do aparelho' ($log -match 'SEGREDO|ação|Xiaomi|texto do celular') $false
-$bad = @($log -split "`n" | Where-Object { $_ -and $_ -notmatch '^(Área|Celular)' })
+$bad = @($log -split "`n" | Where-Object { $_ -and $_ -notmatch '^(Área|Celular|Envio)' })
 Check 'toda linha do log é da área' $bad.Count 0
 
 # 9. a área de transferência de verdade (powershell.exe -Sta separado; guarda e devolve o texto que estava lá)

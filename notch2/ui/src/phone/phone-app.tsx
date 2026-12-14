@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { answerRequest, fetchState } from './phone-api'
 import { readPushStatus } from './panel-push'
 import { ClipStrip } from './clipboard'
+import { FileStrip } from './download'
 import { PcControl } from './control'
 import type { PcBattery } from './control-logic'
 import { REMOVAL_RISK_TEXT, REMOVAL_RISK_TITLE } from './panel-carry'
@@ -222,6 +223,8 @@ export function NoteDetail({
       )}
       {/* texto que o PC deixou para este celular (botão no notch): em qualquer aba, no topo; só aparece quando há um */}
       {data && <ClipStrip key={`clip-${id}-${token}`} note={{ host, token }} onRevoked={markRevoked} />}
+      {/* arquivo que o PC deixou para baixar (arrastar para a pílula ou Note › Celular › Mandar arquivo…): em qualquer aba, no topo */}
+      {data && <FileStrip key={`file-${id}-${token}`} note={{ host, token }} onRevoked={markRevoked} />}
       {data && !mirroredNow && requests.length > 0 && (
         <section aria-label="Pedidos do Claude" className="flex flex-col gap-3">
           <p className="text-sm font-semibold text-amber-300">Claude precisa de você{requests.length > 1 ? ` (${requests.length})` : ''}</p>

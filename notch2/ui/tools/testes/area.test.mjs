@@ -65,7 +65,8 @@ test('textos: tamanho, cartão de 3 s e linha de estado dos quatro estados mais 
 })
 
 test('recusas: cada motivo do host tem um texto, em português, sem jargão', () => {
-  assert.deepEqual(Object.keys(transfer.REFUSAL_TEXT).sort(), ['desligada', 'grande', 'sem-aparelho', 'sensivel', 'vazio'])
+  // os cinco do texto mais os do arquivo (pasta, link, protegido, sem-leitura, ocupado): tools/testes/envio-arquivo.test.mjs
+  assert.deepEqual(Object.keys(transfer.REFUSAL_TEXT).sort(), ['desligada', 'grande', 'link', 'ocupado', 'pasta', 'protegido', 'sem-aparelho', 'sem-leitura', 'sensivel', 'vazio'])
   for (const [reason, text] of Object.entries(transfer.REFUSAL_TEXT)) {
     assert.ok(text.length > 10 && text.length < 70, reason)
     assert.equal(transfer.outLine({ kind: 'clip', state: 'refused', reason }, 0).text, text)

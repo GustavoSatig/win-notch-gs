@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent,
 import { AppWindow, Battery, BatteryCharging, BatteryLow, Bell, Cable, ChevronUp, Gamepad2, Grid2x2, PanelsTopLeft, Usb, Volume1, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
 import { Neko } from './neko'
 import { ClosedChips, type ClosedChipsProps } from './closed-pill'
+import { FileDropHint } from './file-drop-hint'
 import { onHostMessage, send } from '../lib/bridge'
 import { requestAppIcons, useAppIcons } from '../lib/app-icons'
 import { DOCK_MIN_SLOTS, DOCK_NOTICE_MAX_W, DOCK_NOTICE_MIN_W, DOCK_SLOT_W, DRAG_FOCUS_MS, PIN_DRAG_CLICK_GUARD_MS, PIN_DRAG_THRESHOLD, PIN_MOVE_GUARD_MS, applyPinOrder, dockAppTitle, dockDate, dockFlashing, dockIndicator, dockKeyboardLabel, dockMaxWidth, dockOrder, dockSlots, dockStatusTitle, digitSlotCount, slotApp, dragShift, dragTarget, nextLayout, nextVolume, pinMoveFor, reorderPinned, type DockApp, type DockStatus } from '../lib/dock'
@@ -211,7 +212,8 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   const stopWake = () => window.clearTimeout(wake.current)
 
   return (
-    <div className="flex h-full items-center justify-center">
+    <div data-file-drop className="relative flex h-full items-center justify-center">
+      <FileDropHint />
       <div
         ref={contentRef}
         className="flex w-max items-center pr-2 pl-2.5"

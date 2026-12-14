@@ -21,6 +21,7 @@
 // POST /api/clipboard { text } (texto do celular para a área de transferência do PC; corpo de até 96 KB só nesta rota). O texto nunca vai a log, estado nem push.
 // Mandar link e arquivo do celular (inbox.js): POST /api/inbox/link, /api/inbox/start e /api/inbox/<id> (corpo cru, direto ao disco); o Share Target da PWA
 // (POST /compartilhar) é do service worker: sem ele a ponte só devolve 303 para a página, sem ler o corpo.
+// Arquivo do PC para o celular (outbox.js): GET /api/outbox (nome, tamanho e prazo; nunca o caminho) e GET /api/outbox/<id> (o arquivo, uso único, só com o Bearer).
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
@@ -36,6 +37,7 @@ const { createMirror } = require('./mirror');
 const { createRelay } = require('./relay');
 const { BODY_MAX_CLIPBOARD, createTransfer } = require('./transfer');
 const { createInbox } = require('./inbox');
+const { createOutbox } = require('./outbox');
 const { answerRequest, createClaudeNotifier } = require('./claude');
 const { createPusher, createPushStore, loadOrCreateVapid, parseSubscription } = require('./push');
 const { isAlive, isGameMode, readPhoneState } = require('./state');
@@ -133,7 +135,7 @@ async function readJson(req, max = BODY_MAX) {
  * @param {{ paths: ReturnType<typeof phonePaths>, auth: ReturnType<typeof createAuth>, info: () => { owner: string | null, dnsName: string | null }, port?: number, log?: (msg: string) => void, now?: () => number, pcName?: string, push?: { key: string, store: ReturnType<typeof createPushStore> }, actions?: ReturnType<typeof createActions> }} opcoes
  * `port` é a porta que vale no Host (a real da ponte; os testes usam uma aleatória). `push` sem valor = rotas de push respondem 404; `actions` sem valor = /api/action e /api/pc respondem 404.
  */
-function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, input, mirror, relay, transfer, inbox }) {
+function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, input, mirror, relay, transfer, inbox, outbox }) {
   let hostLogged = false;
   /** Último log de recusa do controle, por motivo (no máximo um a cada 10 s) */
   const inputLogged = new Map();
@@ -394,6 +396,15 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
       if (result.event) log(`recebido do celular: ${result.event}`);
       return send(res, result.status, result.body, result.status >= 400 && part !== 'link' && part !== 'start' ? { Connection: 'close' } : {});
     }
+    // Arquivo do PC para o celular: só depois de Host + dono + Bearer; nome e caminho nunca vão ao log nem a uma resposta de erro
+    if (outbox && (route === '/api/outbox' || route.startsWith('/api/outbox/'))) {
+      if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
+      if (route === '/api/outbox') return send(res, 200, outbox.list());
+      const result = outbox.serve(device, route.slice('/api/outbox/'.length), res);
+      if (result === null) return; // o arquivo está saindo (outbox.js escreve a resposta)
+      if (result.event) log(`envio ao celular: ${result.event}`);
+      return send(res, result.status, result.body);
+    }
     if (route === '/api/claude/answer') {
       if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
       const parsed = await readJson(req);
@@ -494,7 +505,7 @@ function processRequests(paths, auth, log = () => {}, hooks = {}) {
 }
 
 /** Monta o estado que o host lê (estado.json): sem token, sem hash, sem código */
-function buildState({ auth, tail, startedAt, error, url, now, mirrorViewers = 0, transferOut = null }) {
+function buildState({ auth, tail, startedAt, error, url, now, mirrorViewers = 0, transferOut = null, transferFiles = [] }) {
   const open = auth.pairing();
   return {
     v: 1,
@@ -509,7 +520,8 @@ function buildState({ auth, tail, startedAt, error, url, now, mirrorViewers = 0,
     devices: auth.list(),
     mirror: { viewers: mirrorViewers },
     // área de transferência: só o estado do texto que o PC mandou (id, estado, nome do aparelho que levou); nunca o texto
-    transfer: { out: transferOut },
+    // arquivo do PC para o celular: `files` só existe com algum item (até 6, { id, kind: 'file', state, by }); nunca nome nem caminho
+    transfer: transferFiles.length > 0 ? { out: transferOut, files: transferFiles } : { out: transferOut },
   };
 }
 
@@ -530,7 +542,7 @@ function parentAlive(pid) {
  * @param {{ paths: ReturnType<typeof phonePaths>, port?: number, parent?: number, now?: () => number, exec?: Function, exe?: string | null, onExit?: (code: number) => void, tickMs?: number, tailscaleEveryMs?: number, pushTransport?: import('./push').Transport, pushAfterMs?: number, pushRetryDelaysMs?: number[], actionWaitMs?: number, stateCacheMs?: number }} opcoes
  * `actionWaitMs` (espera da resposta do host, 5 s), `stateCacheMs` (cache do estado do PC, 2 s) e `mirrorHoldMs` (long-poll do espelho, 25 s) e `transferOptions` (espera da resposta da área de transferência, vencimento do texto) só os testes trocam. Mandar do celular (inbox.js): `inboxFreeBytes` (espaço livre), `inboxIdleMs` (30 s) e `inboxResultWaitMs` (10 s) também só os testes trocam.
  */
-async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, screenOptions, inputOptions, mirrorHoldMs, transferOptions, inboxFreeBytes, inboxIdleMs, inboxResultWaitMs }) {
+async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, screenOptions, inputOptions, mirrorHoldMs, transferOptions, inboxFreeBytes, inboxIdleMs, inboxResultWaitMs, outboxOptions }) {
   fs.mkdirSync(paths.requests, { recursive: true });
   const log = createLog(paths.log);
   const auth = createAuth({ file: paths.devices, now });
@@ -564,7 +576,9 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   transfer.clearFolder();
   const inbox = createInbox({ paths, now, log, alive: () => isAlive(paths, now()), freeBytes: inboxFreeBytes, idleMs: inboxIdleMs, resultWaitMs: inboxResultWaitMs });
   inbox.clear();
-  const server = createServer({ paths, auth, info: () => tail, port, log, now, push, actions, screen, input, mirror, relay, transfer, inbox });
+  const outbox = createOutbox({ paths, now, log, isAlive: () => isAlive(paths, now()), isGame: () => isGameMode(paths), push: pusher ? { pusher, store: pushStore } : null, ...outboxOptions });
+  outbox.clearFolder();
+  const server = createServer({ paths, auth, info: () => tail, port, log, now, push, actions, screen, input, mirror, relay, transfer, inbox, outbox });
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -589,7 +603,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   let lastWrite = 0;
   function writeState(force) {
     if (!tailRead) return; // só depois da primeira leitura do Tailscale: antes o estado seria "tudo faltando"
-    const state = buildState({ auth, tail, startedAt, error: null, url: tail.tailscale === 'ok' && tail.dnsName ? `https://${tail.dnsName}` : null, now, mirrorViewers: mirror.viewers(), transferOut: transfer.state() });
+    const state = buildState({ auth, tail, startedAt, error: null, url: tail.tailscale === 'ok' && tail.dnsName ? `https://${tail.dnsName}` : null, now, mirrorViewers: mirror.viewers(), transferOut: transfer.state(), transferFiles: outbox.state() });
     const comparable = JSON.stringify({ ...state, updatedAt: '' });
     if (!force && comparable === lastJson && now() - lastWrite < STATE_EVERY_MS) return;
     try {
@@ -619,6 +633,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
     mirror.shutdown();
     transfer.shutdown(); // o texto na memória some com o processo; a pasta area\ é esvaziada
     inbox.shutdown();
+    outbox.shutdown(); // corta os downloads em andamento; a lista some da memória e a pasta envios\ é esvaziada
     try {
       fs.rmSync(paths.state, { force: true });
     } catch {
@@ -652,6 +667,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
     mirror.tick();
     transfer.tick();
     inbox.sweep();
+    outbox.tick();
     writeState(false);
     try {
       pushStore.prune(auth.list().map((d) => d.id)); // aparelho desconectado leva a inscrição junto

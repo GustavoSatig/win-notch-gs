@@ -27,11 +27,14 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener)
 }
 
-/** Tela Note › Celular: estado do envio, o que o celular mandou e a ação [Mandar o texto copiado]. O texto nunca passa por aqui: o host lê a área de transferência */
+/** Tela Note › Celular: estado do envio, o que o celular mandou e as ações [Mandar o texto copiado], [Mandar arquivo…] e [Cancelar]. O texto e o caminho do arquivo nunca passam por aqui: o host lê a área de transferência e escolhe o arquivo */
 export function usePhoneTransfer() {
   const snapshot = useSyncExternalStore(subscribe, () => current)
   const sendClip = useCallback(() => send({ type: 'phoneClipSend' }), [])
-  return { info: snapshot.info, at: snapshot.at, sendClip }
+  // Arquivo: [Mandar arquivo…] pede ao host a caixa de escolher do Windows (o caminho nunca passa por aqui); [Cancelar] apaga o link na ponte
+  const sendPick = useCallback(() => send({ type: 'phoneSendPick' }), [])
+  const cancelFile = useCallback(() => send({ type: 'phoneSendCancel' }), [])
+  return { info: snapshot.info, at: snapshot.at, sendClip, sendPick, cancelFile }
 }
 
 /** Só o estado (o ponto do botão na aba Note): sem a ação */

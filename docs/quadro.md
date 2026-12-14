@@ -3,22 +3,21 @@
 > Lista viva, curta, em português simples: **Frente › Fase (parte X de Y)**. A orquestradora atualiza a cada sessão aberta, juntada ou testada. Atualizado em 14/12/2026. Ponto de retomada completo: `docs/retomada.md`. Histórico detalhado: `LOG.md`; status antigo por fase: `NOTCH2.md`; planos: `docs/planos/`.
 
 ## Fazendo agora
-**14/12 (tarde), em paralelo:** `Hub - notch #40` = **Celular › O notch inteiro no celular (parte 2 de 4)**: aba Note, som e aparelhos (plano `celular-notch-inteiro.md` § NI2) e `Hub - notch #41` = **Celular › Mandar link e arquivo (parte 2 de 2)**: do PC para o celular (plano `celular-extras.md` § EV2). Cada uma no seu worktree, juntadas uma por vez.
+**14/12 (tarde), em paralelo, as duas já juntadas na main e esperando o teste no notch real e no celular:** `Hub - notch #40` = **Celular › O notch inteiro no celular (parte 2 de 4)**: aba Note, som e aparelhos (plano `celular-notch-inteiro.md` § NI2) e `Hub - notch #41` = **Celular › Mandar link e arquivo (parte 2 de 2)**: do PC para o celular (plano `celular-extras.md` § EV2). As sessões #40 e #41 e os worktrees ainda existem (arquivar só com o "sim" do Gustavo).
 
 **14/12, em paralelo (cada uma no seu worktree, juntadas uma por vez):** `Hub - notch #38` = **Claude › Uso ao vivo** (plano `claude-uso-ao-vivo.md`, mexe no host): **juntada na main em 14/12**, esperando o teste no notch real e `Hub - notch #39` = **Notch › Modo fino** (plano `celular-notch-inteiro.md` § MF): **juntada na main em 14/12**, esperando o teste no notch real.
 
 Antes disso, nada em andamento. As cinco fases que rodaram em paralelo (Atalhos, Touchpad e teclado, Área de transferência, Mandar link e arquivo do celular, Visão de tarefas) foram **juntadas na main em 12/12**, uma por vez e um commit por fase. As branches `wip/*` seguem no GitHub (podem ser apagadas depois do teste real).
 
 ## Próximas (uma por vez, só quando o Gustavo pedir)
-1. Celular › Mandar link e arquivo (parte 2 de 2): do PC para o celular (EV2)
-2. Janelas › Alt+Tab do notch (parte 2 de 2) (JV2)
-3. Celular › O notch inteiro no celular (parte 2 de 4): aba Note, som e aparelhos (NI2) — plano `celular-notch-inteiro.md`
-4. ~~Notch › Modo fino (MF)~~ — **juntada em 14/12 (#39)**
-5. Celular › O notch inteiro no celular (parte 3 de 4): Claude, Fila, Apps e Tela (NI3)
-6. Celular › O notch inteiro no celular (parte 4 de 4): Ajustes pelo celular (NI4)
-7. Celular › KDE Connect junto do notch (parte 7) — só no Avell
-8. Celular › Acordar o Avell: teste em casa, no cabo (WL1); botão "Acordar" só se passar (WL2)
-9. Segundo monitor pelo celular — **recomendação: não fazer** (se quiser, spacedesk, só no Avell)
+1. Janelas › Alt+Tab do notch (parte 2 de 2) (JV2)
+2. ~~Celular › O notch inteiro no celular (parte 2 de 4): aba Note, som e aparelhos (NI2)~~ — **juntada em 14/12 (#40)**
+3. ~~Notch › Modo fino (MF)~~ — **juntada em 14/12 (#39)**
+4. Celular › O notch inteiro no celular (parte 3 de 4): Claude, Fila, Apps e Tela (NI3)
+5. Celular › O notch inteiro no celular (parte 4 de 4): Ajustes pelo celular (NI4)
+6. Celular › KDE Connect junto do notch (parte 7) — só no Avell
+7. Celular › Acordar o Avell: teste em casa, no cabo (WL1); botão "Acordar" só se passar (WL2)
+8. Segundo monitor pelo celular — **recomendação: não fazer** (se quiser, spacedesk, só no Avell)
 
 Executoras em modo leve (sem `npm ci`, build e preview no worktree); a orquestradora roda tudo na junção.
 

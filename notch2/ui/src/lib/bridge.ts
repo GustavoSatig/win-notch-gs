@@ -14,6 +14,16 @@ export function send(message: UiMessage, options?: SendOptions) {
   transport.send(message, options)
 }
 
+/** O transporte leva arquivos soltos ao host? (só o WebView2; no Electron e no celular não) */
+export function canSendFiles(): boolean {
+  return typeof transport.sendFiles === 'function'
+}
+
+/** Manda uma mensagem junto com arquivos soltos (o host lê o caminho; a interface nunca o vê). Sem suporte no transporte, não faz nada */
+export function sendFiles(message: UiMessage, files: File[]) {
+  transport.sendFiles?.(message, files)
+}
+
 export function onHostMessage(listener: (message: HostMessage) => void) {
   return transport.subscribe(listener)
 }

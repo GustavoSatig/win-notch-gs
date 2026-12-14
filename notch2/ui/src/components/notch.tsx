@@ -224,7 +224,6 @@ export function Notch() {
   const active = useActiveModules(settings.modules, capabilities) // módulo ligado e capacidade disponível
   const canDock = can(capabilities, 'dock') // "Virar dock" precisa do dock
   const canTaskbar = can(capabilities, 'taskbar') // atalhos do Windows (Gerenciador de Tarefas no menu rápido do dock)
-  useDropGuard() // arquivo solto na janela nunca navega a interface
   const mood = moodFor(sessions, requests, tick, limit, isNearLimit(usage), settings.neko)
   // Estilo (fundo, borda e brilho) de cada lado; o brilho geral vem do Estilo e o ajuste por humor do Neko passa na frente
   const notchSurface = surfaceFor(settings.style, 'notch')
@@ -253,6 +252,7 @@ export function Notch() {
     if (open && tab === 'device') refreshBattery()
   }, [open, tab, refreshBattery])
   const game = useGameMode()
+  useDropGuard(!game) // arquivo solto na janela nunca navega a interface; em cima da pílula ou do dock (fora do Modo Jogo) manda ao celular
   const printer = usePrinter(active.printer, game) // impressora 3D: estado e avisos (esquentando sem imprimir, impressão pronta)
   const phoneInbox = usePhoneInbox() // o que o celular mandou (link, arquivo): cartão com [Abrir] [Copiar] [Ignorar]
   const screenShare = useScreenShare() // o celular está vendo a tela do PC: chip vermelho e cartão com o [Parar]

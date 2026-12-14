@@ -11,6 +11,7 @@
 //   <dados>\celular\interface\<id>.json  ponte -> host: o que o celular fez no notch espelhado (relay.js)
 //   <dados>\celular\area\               área de transferência (só texto): para-celular.json (host -> ponte), para-pc-<id>.json (ponte -> host) e resposta-<id>.json (host -> ponte): ver transfer.js
 //   <dados>\celular\recebidos\<id>.json|.part|.res  link e arquivo mandados pelo celular (inbox.js): a ponte grava .part e .json, o host move e responde com .res
+//   <dados>\celular\envios\<id>.json|cancelar-<id>.json  arquivo do PC para o celular (outbox.js): o host grava o pedido (caminho, nome, tamanho, data) e a ponte lê, guarda na memória e apaga
 //   <dados>\claude\pedidos\<id>.json    pedidos de permissão do Claude (o hook grava; a ponte só lê)
 //   <dados>\claude\respostas\<id>.json  resposta ao pedido (a ponte grava como o host; o hook lê e apaga)
 //   <dados>\api\pedidos\<id>.json       pedido de ação ao notch (API local, CONTRATOS §3.1): a ponte grava, o host lê e apaga
@@ -45,6 +46,7 @@ function phonePaths(opcoes = {}) {
     interface: path.join(dir, 'interface'),
     area: path.join(dir, 'area'),
     inbox: path.join(dir, 'recebidos'),
+    outbox: path.join(dir, 'envios'),
     heartbeat: path.join(base, 'notch2.vivo'),
     gameFlag: path.join(base, 'modo-jogo.ativo'),
     claude: path.join(base, 'claude'),

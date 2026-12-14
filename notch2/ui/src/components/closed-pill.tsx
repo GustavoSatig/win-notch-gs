@@ -6,6 +6,7 @@ import { UsageChip } from './usage-chip'
 import { PrivacyChip } from './privacy-chip'
 import { ScreenViewChip } from './screen-view-chip'
 import { MediaArt } from './media-card'
+import { FileDropHint } from './file-drop-hint'
 import { useClock } from '../hooks/use-clock'
 import { MOODS, type Mood } from '../lib/moods'
 import { NEKO_NAME, type NekoLook } from '../lib/neko'
@@ -70,7 +71,8 @@ export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = fa
   }, [onWidth])
 
   return (
-    <div className="flex h-full items-center justify-center">
+    <div data-file-drop className="relative flex h-full items-center justify-center">
+      <FileDropHint />
       <div ref={contentRef} className="flex w-max items-center gap-2.5 px-3.5">
         {game ? (
           <span className="grid size-6 place-items-center text-emerald-400" title="Modo Jogo ativo">

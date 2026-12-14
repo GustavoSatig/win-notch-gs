@@ -55,7 +55,7 @@ await call('Emulation.setDefaultBackgroundColorOverride', { color: { r: 40, g: 4
 await call('Page.addScriptToEvaluateOnNewDocument', { source: `
   const et = new EventTarget(); window.__sent = [];
   window.chrome = window.chrome || {};
-  window.chrome.webview = { postMessage: (m) => window.__sent.push(m), addEventListener: (t, l) => et.addEventListener(t, l), removeEventListener: (t, l) => et.removeEventListener(t, l) };
+  window.chrome.webview = { postMessage: (m) => window.__sent.push(m), postMessageWithAdditionalObjects: (m, objs) => { window.__sent.push(m); window.__sentFiles = [...(window.__sentFiles || []), ...Array.from(objs).map((f) => f.name)] }, addEventListener: (t, l) => et.addEventListener(t, l), removeEventListener: (t, l) => et.removeEventListener(t, l) };
   window.__host = (m) => et.dispatchEvent(new MessageEvent('message', { data: m }));
 ` })
 await call('Page.enable'); await call('Runtime.enable')

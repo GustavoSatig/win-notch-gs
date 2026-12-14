@@ -216,11 +216,11 @@ export function PanelApp() {
     void syncSwNotes(notesRef.current)
   }, [])
 
-  // O aviso (push) leva o toque até aqui: o service worker manda { t: 'pedido' | 'area' | 'done', note? } e o detalhe daquele note abre
+  // O aviso (push) leva o toque até aqui: o service worker manda { t: 'pedido' | 'area' | 'arquivo' | 'done', note? } e o detalhe daquele note abre
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const data = event.data as { t?: unknown; note?: unknown } | null
-      if (data?.t !== 'pedido' && data?.t !== 'area' && data?.t !== 'done') return
+      if (data?.t !== 'pedido' && data?.t !== 'area' && data?.t !== 'arquivo' && data?.t !== 'done') return
       const list = notesRef.current
       const note = typeof data.note === 'string' ? list.find((n) => n.id === data.note) : panelNote(list, panelHost)
       if (note) setView({ kind: 'detail', id: note.id, focus: null })

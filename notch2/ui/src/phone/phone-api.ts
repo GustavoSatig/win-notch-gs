@@ -2,6 +2,7 @@ import { controlErrorKind, parsePc, type ActionBody, type ControlError, type PcD
 import { parseApps, parseRunning, type AppsData, type RunningData } from './apps-logic'
 import { parseShortcuts, type ShortcutsData } from './shortcuts-logic'
 import { clipErrorKind, parseClipInfo, type ClipErrorKind, type ClipInfo } from './clipboard-logic'
+import { downloadErrorKind, parseOutbox, type DownloadErrorKind, type OutboxFile } from './download-logic'
 import { shareErrorKind, type ShareError } from './share-logic'
 import { answerErrorKind, errorKind, noteUrl, parseState, type AnswerBody, type ApiErrorKind, type PhoneStateData } from './phone-logic'
 
@@ -138,6 +139,56 @@ export async function sendClip(note: NoteTarget, text: string): Promise<{ ok: tr
   const { status, json } = await call(note.host, '/api/clipboard', { method: 'POST', headers: jsonAuth(note), body: JSON.stringify({ text }) }, 8000)
   if (status === 200) return { ok: true }
   return { ok: false, error: clipErrorKind(status, (json as { error?: unknown } | null)?.error) }
+}
+
+/** Arquivos que o PC deixou para este celular (GET /api/outbox): nome, tamanho e prazo; nunca o caminho. Lista vazia = nada esperando */
+export async function fetchOutbox(note: NoteTarget): Promise<{ ok: true; data: OutboxFile[] } | { ok: false; error: DownloadErrorKind }> {
+  const { status, json } = await call(note.host, '/api/outbox', { headers: auth(note) })
+  if (status === 200) return { ok: true, data: parseOutbox(json) }
+  return { ok: false, error: downloadErrorKind(status, (json as { error?: unknown } | null)?.error) }
+}
+
+/**
+ * Baixa o arquivo do PC (GET /api/outbox/<id>, uso único): fetch com o Bearer, lê aos pedaços para mostrar o progresso e devolve o Blob.
+ * Sem tempo limite (o arquivo pode ter 100 MB no 4G); `abort` cancela e a ponte deixa o link valer até vencer. Mesmo endereço, sem cookie, sem Referer
+ */
+export async function downloadOutbox(note: NoteTarget, id: string, onProgress: (received: number, total: number) => void, abort?: AbortSignal): Promise<{ ok: true; blob: Blob } | { ok: false; error: DownloadErrorKind }> {
+  const url = /^[0-9a-f]{32}$/.test(id) ? noteUrl(note.host, `/api/outbox/${id}`) : null
+  if (!url) return { ok: false, error: 'gone' }
+  try {
+    const res = await fetch(url, { headers: auth(note), cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal: abort })
+    if (res.status !== 200) {
+      let body: unknown = null
+      try {
+        body = await res.json()
+      } catch {
+        // sem corpo
+      }
+      return { ok: false, error: downloadErrorKind(res.status, (body as { error?: unknown } | null)?.error) }
+    }
+    const total = Number(res.headers.get('Content-Length')) || 0
+    const type = res.headers.get('Content-Type') || 'application/octet-stream'
+    if (!res.body) {
+      const blob = await res.blob()
+      onProgress(blob.size, blob.size)
+      return { ok: true, blob }
+    }
+    const reader = res.body.getReader()
+    const parts: BlobPart[] = []
+    let received = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      parts.push(value as BlobPart)
+      received += value.byteLength
+      onProgress(received, total)
+    }
+    if (total > 0 && received !== total) return { ok: false, error: 'network' } // cortou no meio: não entrega arquivo pela metade
+    return { ok: true, blob: new Blob(parts, { type }) }
+  } catch (error) {
+    if (abort?.aborted) return { ok: false, error: 'network' }
+    return { ok: false, error: error instanceof RangeError ? 'memory' : 'network' }
+  }
 }
 
 /** Chave pública VAPID da ponte (para o navegador se inscrever no push) */

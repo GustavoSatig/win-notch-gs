@@ -1,5 +1,5 @@
-import { Bell, Gauge } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { Bell, Gauge, RefreshCw } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { OptionRow } from './option-row'
 import { UsageBar } from './usage-chip'
 import { SettingsLink, SettingsTabs, type SettingsPageProps } from './settings-parts'
@@ -10,7 +10,8 @@ import type { UsageApi } from '../hooks/use-usage'
 import { revealSetting } from '../lib/reveal-setting'
 import type { SettingsPage } from '../lib/settings-pages'
 import { USAGE_ACCOUNT_LABEL_MAX, USAGE_ACCOUNTS_MAX, USAGE_LEVELS, type NotchSettings, type UsageLevel } from '../lib/settings'
-import { formatAgoShort } from '../lib/integration'
+import { formatAgoShort, TONE_COLOR } from '../lib/integration'
+import { loginWarning, REFRESH_LOCK_MS, refreshButton, refreshStatusText, type UsageRefreshState } from '../lib/usage-refresh'
 import { forecastColor, forecastText, forecastTitle, formatReturn, isClaudeSource, levelColor, type StatusLineState, type UsageSource, type UsageVia } from '../lib/usage'
 
 const noTyping = () => {}
@@ -103,7 +104,65 @@ function AccountNameField({ source, settings, onChange, onTyping }: { source: Us
   )
 }
 
-// Ajustes › Claude › Uso da IA (aba): status line do Claude Code (de onde vem a leitura) e avisos por nível
+// Relógio do botão: o `now` do hook anda de minuto em minuto, então um aviso a mais na hora em que a espera de 60 s depois da última consulta acaba
+function useLockClock(lastTryAt: number | null, now: number): number {
+  const [clock, setClock] = useState(now)
+  useEffect(() => {
+    if (lastTryAt === null) return
+    const left = lastTryAt + REFRESH_LOCK_MS - Date.now()
+    const timer = window.setTimeout(() => setClock(Date.now()), Math.max(left, 0) + 100)
+    return () => window.clearTimeout(timer)
+  }, [lastTryAt])
+  return Math.max(now, clock)
+}
+
+// Consulta do uso ao vivo (só com host que manda usageRefreshState): chave, botão "Atualizar agora", estado em palavras e aviso de login perto de vencer.
+// O texto longo fica à vista porque o cartão rola por dentro; a chave é compacta (a explicação também vai na dica)
+function RefreshBlock({ refresh, settings, onChange, onRefresh, now }: { refresh: UsageRefreshState; settings: NotchSettings; onChange: (next: NotchSettings) => void; onRefresh: () => void; now: number }) {
+  const at = useLockClock(refresh.lastTryAt, now)
+  const button = refreshButton(refresh, at)
+  const status = refreshStatusText(refresh, at)
+  const login = loginWarning(refresh, at)
+  return (
+    <>
+      <OptionRow
+        compact
+        icon={<RefreshCw size={15} />}
+        label="Consultar o uso sozinho"
+        settingId="usage.autoRefresh"
+        detail="A cada 30 min o notch pede o número ao Claude Code deste PC (não gasta cota). Pausa no Modo Jogo, em tela cheia, com anti-cheat aberto e com bateria fraca."
+        on={settings.usageAutoRefresh}
+        disabled={false}
+        onToggle={() => onChange({ ...settings, usageAutoRefresh: !settings.usageAutoRefresh })}
+      />
+      <div className="flex items-start gap-2 px-1.5">
+        <button
+          type="button"
+          data-refresh="now"
+          disabled={button.disabled}
+          title={button.title}
+          onClick={onRefresh}
+          className="h-6.5 shrink-0 rounded-full bg-emerald-400/20 px-3 text-[12px] font-semibold text-emerald-200 transition enabled:hover:bg-emerald-400/30 enabled:active:scale-95 disabled:opacity-45"
+        >
+          {button.label}
+        </button>
+        <p data-refresh="status" data-tone={status.tone} className="min-w-0 flex-1 text-[10.5px] leading-[14px]" style={{ color: TONE_COLOR[status.tone], paddingTop: 5 }}>
+          {status.text}
+        </p>
+      </div>
+      <p className="px-1.5 text-[10.5px] leading-snug text-white/40">
+        A cada 30 min o notch pede o número ao Claude Code deste PC (não gasta cota), da conta que estiver logada nele. Pausa no Modo Jogo, em tela cheia, com anti-cheat aberto e com bateria fraca.
+      </p>
+      {login && (
+        <p data-refresh="login" className="px-1.5 text-[10.5px] leading-snug" style={{ color: TONE_COLOR.warn }}>
+          {login}
+        </p>
+      )}
+    </>
+  )
+}
+
+// Ajustes › Claude › Uso da IA (aba): status line do Claude Code (de onde vem a leitura), consulta sozinha do uso e avisos por nível
 export function SettingsUsage({
   settings,
   onChange,
@@ -111,7 +170,7 @@ export function SettingsUsage({
   onNavigate,
   onTyping = noTyping,
 }: SettingsPageProps & { usage: UsageApi; onNavigate: (page: SettingsPage) => void; onTyping?: (typing: boolean) => void }) {
-  const { sources, status, install, now } = usage
+  const { sources, status, install, refresh, refreshNow, now } = usage
   // Com 2 ou mais contas do Claude, cada cartão dela ganha o campo "Nome desta conta"
   const manyAccounts = sources.filter((s) => isClaudeSource(s.id)).length >= 2
   // Saúde da integração: só serve para explicar por que não há leitura
@@ -158,11 +217,15 @@ export function SettingsUsage({
           O instalador guarda um backup do settings.json antes de mudar.
           {status?.state === 'other' && ' A sua status line continua aparecendo.'}
         </p>
-        <p className="px-1.5 text-[10.5px] leading-snug text-white/40">
-          O uso também vem do cache do Claude Code (~/.claude.json, vale para o Desktop, o VS Code e o terminal), que só atualiza quando ele consulta o uso,
-          e do histórico do Claude Desktop, que só atualiza com o menu da bandeja do Claude aberto nas últimas 24 h. Sem leitura nova há 1 h, o chip fica
-          esmaecido.
-        </p>
+        {refresh ? (
+          <RefreshBlock refresh={refresh} settings={settings} onChange={onChange} onRefresh={refreshNow} now={now} />
+        ) : (
+          <p className="px-1.5 text-[10.5px] leading-snug text-white/40">
+            O uso também vem do cache do Claude Code (~/.claude.json, vale para o Desktop, o VS Code e o terminal), que só atualiza quando ele consulta o uso,
+            e do histórico do Claude Desktop, que só atualiza com o menu da bandeja do Claude aberto nas últimas 24 h. Sem leitura nova há 1 h, o chip fica
+            esmaecido.
+          </p>
+        )}
         <div className="mt-auto">
           <SettingsLink
             icon={<Gauge size={15} />}

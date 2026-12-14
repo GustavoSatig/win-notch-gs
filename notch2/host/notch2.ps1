@@ -175,6 +175,7 @@ function Update-ScreenState {
         Update-FullscreenHide   # o notch some só se a tela cheia é na tela dele (monitors.ps1)
         Sync-WinKey             # Modo Jogo ou tela cheia pausam a tecla Win (winkey.ps1)
         Sync-KeyOsd             # ... e o aviso das teclas de volume (osd-keys.ps1)
+        Sync-UsageRefresh       # ... e a consulta do uso ao vivo (usage-refresh.ps1): mostra a pausa na hora
     } catch { Write-NotchLog "Modo Jogo / tela cheia: $_" }
 }
 
@@ -195,6 +196,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'neko-skins.ps1')   # bichos e enfeites do Neko importados da pasta neko\
 . (Join-Path $PSScriptRoot 'agents.ps1')   # subagentes do Claude Code
 . (Join-Path $PSScriptRoot 'chat.ps1')     # aba Chat: claude -p sem ferramentas, resposta ao vivo e histórico
+. (Join-Path $PSScriptRoot 'usage-refresh.ps1')   # uso ao vivo: o host pede o número ao claude -p /usage sozinho (depois do chat.ps1: usa a busca e o executor dele)
 . (Join-Path $PSScriptRoot 'winkey.ps1')   # tecla Win: captura e atalhos que abrem partes do notch
 . (Join-Path $PSScriptRoot 'osd-keys.ps1')   # teclas de volume e mudo: barra do notch no lugar do aviso do Windows
 . (Join-Path $PSScriptRoot 'tray.ps1')     # bandeja do Windows: ícones e ações (Apps › Segundo plano)
@@ -224,7 +226,7 @@ function Update-ScreenState {
 #                                bgWatch | bgStartup | bgKill
 #                                btWatch | btLink | btScan | btPair | btPairAnswer | btPairCancel | dockerCheck | dockerWatch | dockerAction | dockerLogs | dockerOpen
 #                                quickWatch | quickAction | hotspotPassword (para a interface, quick e hotspotPassword saem do quick-settings.ps1)
-#                                usageStatus | usageInstall | dockerProject | nekoSkins | nekoSkinsFolder
+#                                usageStatus | usageInstall | usageRefresh | dockerProject | nekoSkins | nekoSkinsFolder
 #                                claudeHealth | claudeFix | vscodeTerminal | dockWatch | dockClick | dockLaunch | dockWindow | dockPin | dockPinMove | dockThumbs | windowsWatch | windowThumbs | windowAction | dockNotifWatch | dockNotifMap
 #                                (para a interface, dockBadges { counts } e dockNotifList saem do notifications.ps1: notificações pendentes por app do dock e a lista "Notificações por app")
 #                                notifFeedWatch | notifHide | notifOpen (para a interface, notifFeed sai do notification-feed.ps1: as notificações do Windows nos Avisos)
@@ -270,6 +272,7 @@ function Invoke-UiMessage($json) {
         { $_ -in 'btWatch', 'btLink' } { Invoke-BluetoothAction $msg }
         { $_ -in 'btScan', 'btPair', 'btPairAnswer', 'btPairCancel' } { Invoke-BluetoothPairAction $msg }
         { $_ -in 'usageStatus', 'usageInstall' } { Invoke-UsageAction $msg }
+        'usageRefresh' { Invoke-UsageRefreshAction $msg }   # "Atualizar agora" (usage-refresh.ps1)
         { $_ -in 'nekoSkins', 'nekoSkinsFolder' } { Invoke-NekoSkinsAction $msg }
         { $_ -in 'dockerCheck', 'dockerWatch', 'dockerAction', 'dockerLogs', 'dockerOpen', 'dockerProject' } { Invoke-DockerAction $msg }
         { $_ -in 'claudeHealth', 'claudeFix', 'vscodeTerminal' } { Invoke-IntegrationAction $msg }

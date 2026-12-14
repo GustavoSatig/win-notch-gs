@@ -6,6 +6,7 @@
 # Contas: cada conta do Claude é uma fonte própria (claude-<chave>, chave = hash do organizationUuid); o mais novo vale dentro de cada conta,
 # e o Desktop numa conta e o terminal noutra viram duas linhas. uso\claude.json (sem conta, de antes) conta como da conta logada agora.
 # Mensagens: host -> UI 'usage' { sources } e 'usageStatus' { state; detail }; UI -> host 'usageStatus' e 'usageInstall' { remove }
+# O host também pede o número ao claude -p /usage sozinho (usage-refresh.ps1: 'usageRefresh' U->H, 'usageRefreshState' H->U); o cache que ele regrava entra por aqui
 # Carregado pelo notch2.ps1 ($ROOT, $DATA, $win, Send-ToUi, Write-NotchLog e Notch2.FolderWatch já existem).
 $USAGE_DIR        = Join-Path $DATA 'uso'
 $USAGE_MAX_FILES  = 8            # outras fontes (que não são o Claude) lidas por vez
@@ -228,6 +229,8 @@ function Start-UsageWatch {
         }
     } catch { Write-NotchLog "Uso (vigia do Desktop): $_" }
     try { Update-Usage -Force; Send-UsageStatus } catch { Write-NotchLog "Uso (leitura): $_" }
+    # Consulta sozinha ao claude -p /usage (usage-refresh.ps1)
+    if (Get-Command Start-UsageRefreshSchedule -ErrorAction SilentlyContinue) { Start-UsageRefreshSchedule }
 }
 
 # Para a vigia (chamado no Closed da janela; os scripts node são parados em Stop-Integration)
@@ -236,12 +239,14 @@ function Stop-UsageWatch {
     if ($script:usageCacheWatch) { try { $script:usageCacheWatch.Dispose() } catch {}; $script:usageCacheWatch = $null }
     foreach ($w in @($script:usageDesktopWatches)) { try { $w.Dispose() } catch {} }
     $script:usageDesktopWatches = @()
+    # Para a consulta sozinha (e a em andamento, pelo PID)
+    if (Get-Command Stop-UsageRefreshSchedule -ErrorAction SilentlyContinue) { Stop-UsageRefreshSchedule }
 }
 
-# Mensagens da interface: usageStatus (reenvia leituras e estado da status line) | usageInstall (instala ou remove a status line do notch)
+# Mensagens da interface: usageStatus (reenvia leituras e estado da status line, mais o da consulta sozinha) | usageInstall (instala ou remove a status line do notch)
 function Invoke-UsageAction($msg) {
     switch ($msg.type) {
-        'usageStatus'  { Update-Usage -Force; Send-UsageStatus }
+        'usageStatus'  { Update-Usage -Force; Send-UsageStatus; if (Get-Command Send-UsageRefreshState -ErrorAction SilentlyContinue) { Send-UsageRefreshState -Force } }
         'usageInstall' { Start-UsageInstall ([bool]$msg.remove) }
     }
 }

@@ -50,13 +50,14 @@ test('ritmo recente que caiu (leitura menor) também vale 0', () => {
   assert.equal(forecastWindow(w5(60), [smp(30 * MIN, 61), smp(2 * MIN, 60)], NOW).state, 'lasts')
 })
 
-test('última amostra velha (30 min ou mais) cai no ritmo da janela', () => {
-  const f = forecastWindow(w5(50), [smp(55 * MIN, 45), smp(35 * MIN, 47)], NOW) // última tem 35 min
+test('última amostra velha (40 min ou mais) cai no ritmo da janela', () => {
+  const f = forecastWindow(w5(50), [smp(60 * MIN, 45), smp(45 * MIN, 47)], NOW) // última tem 45 min (as duas cobrem 15 min: só a idade derruba)
   assert.equal(f.basis, 'window')
   assert.equal(f.at, NOW + 2 * H)
-  // exatamente 30 min já é velha; 29 min ainda vale
-  assert.equal(forecastWindow(w5(50), [smp(55 * MIN, 45), smp(30 * MIN, 47)], NOW).basis, 'window')
-  assert.equal(forecastWindow(w5(50), [smp(50 * MIN, 45), smp(29 * MIN, 47)], NOW).basis, 'recent')
+  // exatamente 40 min já é velha; 39 min ainda vale (o host consulta o uso a cada 30 min: a leitura de 35 min atrás ainda é recente)
+  assert.equal(forecastWindow(w5(50), [smp(60 * MIN, 45), smp(40 * MIN, 47)], NOW).basis, 'window')
+  assert.equal(forecastWindow(w5(50), [smp(60 * MIN, 45), smp(39 * MIN, 47)], NOW).basis, 'recent')
+  assert.equal(forecastWindow(w5(50), [smp(60 * MIN, 45), smp(35 * MIN, 47)], NOW).basis, 'recent')
 })
 
 test('amostras que cobrem menos de 15 min não valem como ritmo recente', () => {

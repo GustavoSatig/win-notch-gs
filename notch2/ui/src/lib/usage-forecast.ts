@@ -47,7 +47,7 @@ interface Rule {
 }
 
 const RULES: Record<string, Rule> = {
-  '5h': { length: 5 * HOUR, span: HOUR, cover: 15 * MIN, fresh: 30 * MIN, minElapsed: 10 * MIN },
+  '5h': { length: 5 * HOUR, span: HOUR, cover: 15 * MIN, fresh: 40 * MIN, minElapsed: 10 * MIN }, // fresh 40: o host consulta o uso a cada 30 min (usage-refresh.ps1) e a previsão não pode cair no ritmo da janela inteira no minuto antes da próxima
   semana: { length: 7 * 24 * HOUR, span: 24 * HOUR, cover: 3 * HOUR, fresh: 6 * HOUR, minElapsed: 6 * HOUR },
 }
 

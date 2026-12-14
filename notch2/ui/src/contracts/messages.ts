@@ -19,6 +19,7 @@ import type { BluetoothFound, BluetoothPairState } from '../lib/bluetooth-pair'
 import type { ContainerAction, DockerState } from '../lib/docker'
 import type { ScreensState } from '../lib/screens'
 import type { StatusLineState } from '../lib/usage'
+import type { UsageRefreshState } from '../lib/usage-refresh'
 import type { RawAgentGroup, RawNekoPackError, RawNekoPackFile, RawUsageFile } from './files'
 import type { ClaudeFixResult, ClaudeFixTarget, ClaudeHealth, ClaudeSessionOrigin } from '../lib/integration'
 import type { DockApp, DockStatus, DockThumbSlot, DockWindowAction } from '../lib/dock'
@@ -85,6 +86,8 @@ export type HostMessage =
   /** bichos e enfeites da pasta neko/ (enfeite = tem slot); errors = arquivos que o host recusou */
   | { type: 'nekoSkins'; skins: RawNekoPackFile[]; accessories: RawNekoPackFile[]; errors: RawNekoPackError[] }
   | ({ type: 'usageStatus' } & StatusLineState)
+  /** consulta do uso ao vivo (host: claude -p /usage a cada 30 min, sem gastar cota): só quando muda e na resposta ao usageStatus. Host antigo ou Linux: nunca chega e a interface esconde o bloco */
+  | ({ type: 'usageRefreshState' } & UsageRefreshState)
   | { type: 'agents'; sessions: RawAgentGroup[] }
   | ({ type: 'claudeHealth' } & ClaudeHealth)
   | ({ type: 'claudeFixResult' } & ClaudeFixResult)
@@ -255,6 +258,8 @@ export type UiMessage =
   | { type: 'sound'; kind: 'done' | 'attention' | 'focus' }
   | { type: 'usageStatus' }
   | { type: 'usageInstall'; remove: boolean }
+  /** "Atualizar agora": pede ao host uma consulta do uso na hora (não gasta cota); o host recusa no Modo Jogo e com anti-cheat aberto e espera 60 s entre duas */
+  | { type: 'usageRefresh' }
   /** pede (ou relê) a pasta neko/; nekoSkinsFolder cria a pasta e abre no gerenciador de arquivos */
   | { type: 'nekoSkins' }
   | { type: 'nekoSkinsFolder' }

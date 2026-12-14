@@ -3,7 +3,7 @@
 > Lista viva, curta, em português simples: **Frente › Fase (parte X de Y)**. A orquestradora atualiza a cada sessão aberta, juntada ou testada. Atualizado em 14/12/2026. Ponto de retomada completo: `docs/retomada.md`. Histórico detalhado: `LOG.md`; status antigo por fase: `NOTCH2.md`; planos: `docs/planos/`.
 
 ## Fazendo agora
-**14/12, em paralelo (cada uma no seu worktree, juntadas uma por vez):** `Hub - notch #38` = **Claude › Uso ao vivo** (plano `claude-uso-ao-vivo.md`, mexe no host) e `Hub - notch #39` = **Notch › Modo fino** (plano `celular-notch-inteiro.md` § MF): **juntada na main em 14/12**, esperando o teste no notch real.
+**14/12, em paralelo (cada uma no seu worktree, juntadas uma por vez):** `Hub - notch #38` = **Claude › Uso ao vivo** (plano `claude-uso-ao-vivo.md`, mexe no host): **juntada na main em 14/12**, esperando o teste no notch real e `Hub - notch #39` = **Notch › Modo fino** (plano `celular-notch-inteiro.md` § MF): **juntada na main em 14/12**, esperando o teste no notch real.
 
 Antes disso, nada em andamento. As cinco fases que rodaram em paralelo (Atalhos, Touchpad e teclado, Área de transferência, Mandar link e arquivo do celular, Visão de tarefas) foram **juntadas na main em 12/12**, uma por vez e um commit por fase. As branches `wip/*` seguem no GitHub (podem ser apagadas depois do teste real).
 

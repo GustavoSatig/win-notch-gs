@@ -19,7 +19,7 @@ $MODULE_MESSAGES = @{
     btScan = 'acessorios'; btPair = 'acessorios'; btPairAnswer = 'acessorios'; btPairCancel = 'acessorios'
     dockerCheck = 'docker'; dockerWatch = 'docker'; dockerAction = 'docker'; dockerLogs = 'docker'; dockerOpen = 'docker'; dockerProject = 'docker'
     queue = 'fila'; queueAdd = 'fila'; queuePaste = 'fila'; queueTarget = 'fila'; queueRemove = 'fila'; queueUp = 'fila'; queueUse = 'fila'
-    usageStatus = 'uso'; usageInstall = 'uso'
+    usageStatus = 'uso'; usageInstall = 'uso'; usageRefresh = 'uso'
     chat = 'ia'; chatSend = 'ia'; chatCancel = 'ia'; chatNew = 'ia'; chatOpen = 'ia'; chatDelete = 'ia'; chatCopy = 'ia'
     workWatch = 'trabalho'; workRefresh = 'trabalho'; workOpen = 'trabalho'; workCopy = 'trabalho'; workMark = 'trabalho'
     printerWatch = 'impressora'; printerAction = 'impressora'

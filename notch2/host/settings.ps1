@@ -50,6 +50,7 @@ function Get-NotchSettings {
         desktopClique = [bool]$cfg.desktopClique   # responder a pergunta do Claude Desktop clicando no app (padrão: desligado)
         reunioes = $(if ($null -eq $cfg.reunioes) { $true } else { [bool]$cfg.reunioes })   # aviso 10 e 2 min antes dos eventos da agenda
         filaAuto = $(if ($null -eq $cfg.filaAuto) { $true } else { [bool]$cfg.filaAuto })   # hook Stop pergunta se roda o próximo item da sessão
+        usoAoVivo = $(if ($cfg.usoAoVivo -is [bool]) { [bool]$cfg.usoAoVivo } else { $true })   # o host pede o número do uso ao claude -p /usage sozinho (usage-refresh.ps1); valor inválido = ligado
         avisosUso = ConvertTo-UsageAlerts $cfg.avisosUso   # avisos do uso da IA: ligado e níveis (%)
         contasUso = ConvertTo-UsageAccounts (Get-ExtraProp $cfg 'contasUso')   # nomes que o Gustavo deu às contas do Claude (chave da conta -> nome)
         neko     = $neko                                   # brilho geral (antigo, só guardado) e, por humor: ligado, cor e brilho
@@ -95,6 +96,7 @@ function Send-NotchSettings {
         desktopClick = [bool]$s.desktopClique
         meetingAlerts = [bool]$s.reunioes
         autoQueue    = [bool]$s.filaAuto
+        usageAutoRefresh = $(if ($s.usoAoVivo -is [bool]) { [bool]$s.usoAoVivo } else { $true })
         usageAlerts  = ConvertTo-UiUsageAlerts $s.avisosUso
         usageAccounts = ConvertTo-UiUsageAccounts $s.contasUso
         neko         = ConvertTo-UiNeko $s.neko
@@ -133,6 +135,7 @@ function Use-NotchSettings {
     Sync-Watchdog   # vigia que reabre o notch se cair com a barra escondida (maintenance.ps1)
     Sync-NotchModules   # liga e desliga os módulos que mudaram (modules.ps1)
     if (Get-Command Sync-Phone -ErrorAction SilentlyContinue) { Sync-Phone }   # liga e desliga a ponte do celular (phone.ps1)
+    if (Get-Command Sync-UsageRefresh -ErrorAction SilentlyContinue) { Sync-UsageRefresh }   # "Consultar o uso sozinho" ligou ou desligou: reavalia e manda o estado (usage-refresh.ps1)
     Update-NotificationBadges   # "Notificações no selo" ligou ou desligou (notifications.ps1; sem o vigia ligado não faz nada)
     if ($script:uiReady) { Sync-TraySpy }   # "Menu dos apps da bandeja" ligou ou desligou (tray.ps1); ao abrir, quem liga é o ready
 }
@@ -156,6 +159,7 @@ function Save-NotchSettings($msg) {
         desktopClique = [bool]$msg.desktopClick
         reunioes = [bool]$msg.meetingAlerts
         filaAuto = [bool]$msg.autoQueue
+        usoAoVivo = $(if ($msg.usageAutoRefresh -is [bool]) { [bool]$msg.usageAutoRefresh } elseif ($script:notchSettings.usoAoVivo -is [bool]) { [bool]$script:notchSettings.usoAoVivo } else { $true })   # sem o campo na mensagem: mantém o salvo
         avisosUso = ConvertFrom-UiUsageAlerts $msg
         contasUso = $(if ($null -ne ($ua = ConvertFrom-UiUsageAccounts $msg)) { $ua } else { ConvertTo-UsageAccounts $script:notchSettings.contasUso })   # sem o campo na mensagem: mantém o salvo
         neko     = ConvertFrom-UiNeko $msg

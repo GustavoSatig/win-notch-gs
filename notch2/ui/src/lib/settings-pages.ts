@@ -112,6 +112,7 @@ export const SETTING_IDS = [
   'neko.accessories',
   // Uso da IA
   'usage.statusLine',
+  'usage.autoRefresh',
   'usage.alerts',
   'usage.levels',
   'usage.readings',

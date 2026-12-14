@@ -90,6 +90,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'neko.accessories': { page: 'neko', label: 'Enfeites do Neko', keywords: 'aparencia acessorios chapeu gorro bone coroa oculos escuros laco cachecol' },
 
   'usage.statusLine': { page: 'usage', label: 'Status line do uso', keywords: 'instalar remover leitura claude code' },
+  'usage.autoRefresh': { page: 'usage', label: 'Consultar o uso sozinho', keywords: 'atualizar agora consulta automatica claude code usage cota ao vivo 30 min', fallback: 'usage.statusLine' },
   'usage.alerts': { page: 'usage', label: 'Avisar quando o uso subir', keywords: 'alerta limite notificacao' },
   'usage.levels': { page: 'usage', label: 'Níveis de aviso do uso', keywords: '50 75 90 95 porcentagem' },
   'usage.readings': { page: 'usage', label: 'Leituras do uso', keywords: 'janela 5 h semana sessao limite desktop cache' },

@@ -196,6 +196,8 @@ export interface NotchSettings {
   usageAlerts: UsageAlertSettings
   /** nomes das contas do Claude (Ajustes › Uso da IA): chave da conta -> nome; vale só com 2 ou mais contas */
   usageAccounts: Record<string, string>
+  /** o host pede o número do uso ao Claude Code deste PC sozinho (claude -p /usage, a cada 30 min; Ajustes › Claude › Uso da IA); padrão ligado */
+  usageAutoRefresh: boolean
   /** cores, brilho e humores do Neko */
   neko: NekoSettings
   /** dock na base da tela (Modo Dock) */
@@ -232,6 +234,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   autoQueue: true,
   usageAlerts: { on: true, levels: [50, 75, 90, 95] },
   usageAccounts: {},
+  usageAutoRefresh: true,
   neko: DEFAULT_NEKO,
   dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, openFirst: true, tray: false, trayMenu: true, edge: 'bottom' },
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, tasks: true, pauseAnticheat: true },
@@ -350,6 +353,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     autoQueue: raw.autoQueue ?? true,
     usageAlerts: { on: raw.usageAlerts?.on !== false, levels },
     usageAccounts: normalizeUsageAccounts(raw.usageAccounts),
+    usageAutoRefresh: raw.usageAutoRefresh !== false,
     neko: { glow: raw.neko?.glow !== false, moods, ...normalizeNekoLook(raw.neko) },
     dock,
     winKey,

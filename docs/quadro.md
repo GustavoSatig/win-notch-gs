@@ -3,7 +3,7 @@
 > Lista viva, curta, em português simples: **Frente › Fase (parte X de Y)**. A orquestradora atualiza a cada sessão aberta, juntada ou testada. Atualizado em 14/12/2026. Ponto de retomada completo: `docs/retomada.md`. Histórico detalhado: `LOG.md`; status antigo por fase: `NOTCH2.md`; planos: `docs/planos/`.
 
 ## Fazendo agora
-**14/12 (tarde), em paralelo, as duas já juntadas na main e esperando o teste no notch real e no celular:** `Hub - notch #40` = **Celular › O notch inteiro no celular (parte 2 de 4)**: aba Note, som e aparelhos (plano `celular-notch-inteiro.md` § NI2) e `Hub - notch #41` = **Celular › Mandar link e arquivo (parte 2 de 2)**: do PC para o celular (plano `celular-extras.md` § EV2). As sessões #40 e #41 e os worktrees ainda existem (arquivar só com o "sim" do Gustavo).
+**14/12 (tarde), em paralelo, as duas já juntadas na main e esperando o teste no notch real e no celular:** `Hub - notch #40` = **Celular › O notch inteiro no celular (parte 2 de 4)**: aba Note, som e aparelhos (plano `celular-notch-inteiro.md` § NI2) e `Hub - notch #41` = **Celular › Mandar link e arquivo (parte 2 de 2)**: do PC para o celular (plano `celular-extras.md` § EV2). As sessões #40 e #41 foram arquivadas e os worktrees e as branches locais apagados em 14/12.
 
 **14/12, em paralelo (cada uma no seu worktree, juntadas uma por vez):** `Hub - notch #38` = **Claude › Uso ao vivo** (plano `claude-uso-ao-vivo.md`, mexe no host): **juntada na main em 14/12**, esperando o teste no notch real e `Hub - notch #39` = **Notch › Modo fino** (plano `celular-notch-inteiro.md` § MF): **juntada na main em 14/12**, esperando o teste no notch real.
 

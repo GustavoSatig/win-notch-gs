@@ -83,7 +83,7 @@ export function QuickToggles() {
   const display = q?.display
 
   return (
-    <div ref={rootRef} className="grid grid-cols-[1fr_1.35fr_1.15fr] gap-2" data-part="quick-toggles">
+    <div ref={rootRef} className="grid grid-cols-[1fr_1.35fr_1.15fr] gap-x-2 gap-y-1.5" data-part="quick-toggles">
       <Pill
         on={Boolean(q?.airplane.on)}
         disabled={!q?.airplane.available}

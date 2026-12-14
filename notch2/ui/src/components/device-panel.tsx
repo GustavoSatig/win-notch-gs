@@ -81,7 +81,7 @@ interface DevicePanelProps {
 
 export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, accessories }: DevicePanelProps) {
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] gap-3">
+    <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] grid-rows-[minmax(0,1fr)] gap-3">
       <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} onOpenNetwork={onOpenNetwork} onOpenBluetooth={onOpenBluetooth} />
       <SystemCard system={system} hasAvell={Boolean(controls?.avell)} keyboard={controls?.keyboard ?? null} accessories={accessories} onLaunch={actions.launch} onKeyboard={actions.keyboardLayout} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} onOpenPrinter={onOpenPrinter} printerDot={printerDot} printerIdle={printerIdle} onOpenPhone={onOpenPhone} phoneDot={phoneDot} />
     </div>
@@ -110,10 +110,10 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
   const VolumeIcon = c?.muted ? VolumeX : volume !== null && volume < 50 ? Volume1 : Volume2
 
   return (
-    // Com a fileira Avião, Hotspot e Projetar o cartão ganha uma linha de 28 px: o espaço entre os blocos encolhe 2 px para caber na altura do painel
-    <section className={`card flex min-w-0 flex-col justify-between py-3 ${canQuick ? 'gap-2' : 'gap-2.5'}`}>
+    // Cabe na altura do painel (310 px) com tudo ligado: sliders, 3 botões, Avião/Hotspot/Projetar, Tailscale e o modo Avell. Não rola por dentro porque os pop-ups das fileiras (Hotspot, Tailscale, Projetar) abrem para cima, por fora do cartão
+    <section className={`card flex min-h-0 min-w-0 flex-col justify-between py-2.5 ${canQuick ? 'gap-1.5' : 'gap-2'}`}>
       <div className="flex flex-col gap-1.5">
-        <Slider value={c?.brightness ?? null} label="Brilho" icon={<Sun size={16} />} iconTitle="Brilho da tela" onChange={actions.brightness} />
+        <Slider value={c?.brightness ?? null} label="Brilho" icon={<Sun size={16} />} iconTitle="Brilho da tela" onChange={actions.brightness} compact />
         <div className="flex items-center gap-1">
           <div className="min-w-0 flex-1">
             <Slider
@@ -124,6 +124,7 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
               onIconClick={() => actions.mute(!c?.muted)}
               onChange={actions.volume}
               dimmed={c?.muted}
+              compact
             />
           </div>
           {/* Abre a tela "Som": trocar saída/microfone e volume de cada app */}
@@ -131,7 +132,7 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
             type="button"
             title="Som: saída, microfone e apps"
             onClick={onOpenSound}
-            className={`grid size-8 shrink-0 place-items-center rounded-full bg-white/[0.07] text-white/65 transition hover:bg-white/[0.14] hover:text-white ${FOCUS}`}
+            className={`grid size-7 shrink-0 place-items-center rounded-full bg-white/[0.07] text-white/65 transition hover:bg-white/[0.14] hover:text-white ${FOCUS}`}
           >
             <SlidersHorizontal size={15} />
           </button>
@@ -246,7 +247,7 @@ function Tile({ on, disabled, busy, icon, label, detail, onClick, className = ''
       disabled={disabled}
       onClick={onClick}
       title={`${label}: ${detail}`}
-      className={`flex h-[50px] min-w-0 items-center gap-1 rounded-2xl pl-1.5 pr-2 text-left transition disabled:cursor-default disabled:opacity-45 ${FOCUS} ${className} ${
+      className={`flex h-[44px] min-w-0 items-center gap-1 rounded-2xl pl-1.5 pr-2 text-left transition disabled:cursor-default disabled:opacity-45 ${FOCUS} ${className} ${
         on ? 'bg-white/90 text-black enabled:hover:bg-white' : 'bg-white/[0.06] text-white/85 enabled:hover:bg-white/[0.11]'
       }`}
     >
@@ -303,7 +304,7 @@ function Segmented<T extends string>({ label, options, value, busy, busyHint, di
               type="button"
               disabled={disabled || busy}
               onClick={() => onPick(a.mode)}
-              className={`flex h-7 flex-1 items-center justify-center gap-1.5 rounded-full text-[11.5px] font-semibold transition disabled:cursor-default ${FOCUS} ${
+              className={`flex h-[26px] flex-1 items-center justify-center gap-1.5 rounded-full text-[11.5px] font-semibold transition disabled:cursor-default ${FOCUS} ${
                 active ? 'bg-white/90 text-black' : 'text-white/60 enabled:hover:bg-white/10 enabled:hover:text-white'
               } ${busy && !active ? 'opacity-50' : ''}`}
             >
@@ -354,7 +355,7 @@ function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeybo
   const BatIcon = bat?.charging ? BatteryCharging : bat?.plugged ? Plug : Battery
 
   return (
-    <section className="card flex min-w-0 flex-col gap-2.5 py-3">
+    <section className="card card-scroll flex min-h-0 min-w-0 flex-col gap-2.5 py-2.5">
       <div className="flex flex-1 flex-col justify-around">
         <Stat icon={<Cpu size={13} />} label="CPU" pct={s?.cpu} value={s ? `${s.cpu}%` : '–'} />
         <Stat

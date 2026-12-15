@@ -4,6 +4,8 @@
 > Âncoras internas: **VP1** a **VP4**.
 > Prévia: slots **95** (VP1), **96** (VP2) e **97** (VP3). O último usado nos planos é o 93; confira antes de abrir.
 >
+> **Atualização de 15/12 (tela com todas as conexões): `docs/planos/vpns-tela.md` substitui a §11.3 a §11.6 (partes VP2 a VP6).** A VP1 (ver o FortiClient e o OpenVPN) continua valendo como está aqui.
+>
 > **Atualização de 15/12 (sonda do ThinkPad): a seção 11 prevalece sobre as seções 2 a 8.** O ThinkPad usa FortiClient e OpenVPN, então a parte de VPN nativa do Windows saiu e o controle passou a ser do OpenVPN pelo app dele.
 
 ## 0. O que foi conferido no Avell (só leitura)

@@ -30,7 +30,7 @@ Antes disso, nada em andamento. As cinco fases que rodaram em paralelo (Atalhos,
 8. Segundo monitor pelo celular — **recomendação: não fazer** (se quiser, spacedesk, só no Avell)
 9. Conexões › VPNs ativas e configuradas (plano `docs/planos/vpns.md`, §11): **parte 1 de 4 (ver o FortiClient e o OpenVPN) juntada em 15/12 (#44), esperando o teste no ThinkPad**; parte 2 (liga/desliga o OpenVPN pelo app dele e botão "Abrir FortiClient"), parte 3 (aviso no Modo Jogo, cadeado no dock e celular só leitura) e parte 4 (Linux) só quando o Gustavo pedir
 10. Central › Organização (parte 2 de 3): cartão Sistema com nome em tudo (energia ao lado de CPU/GPU, ferramentas com nome) — só depois da parte 1 juntada
-11. Conexões › VPNs: listar todas as conexões e ligar/desligar por uma tela própria de VPNs (OpenVPN pelo `openvpn-gui`; FortiClient só se houver jeito suportado) — plano em escrita (15/12); entra depois da parte 1 da Central, que cria o `onOpenVpn`
+11. Conexões › VPNs (partes 2 a 6 de 6): tela própria com todas as conexões (OpenVPN pelo `openvpn-gui`, FortiClient: abrir o app e, se a sonda deixar, escolher a conexão) — **plano pronto em `docs/planos/vpns-tela.md` (15/12)**; começa depois da parte 1 da Central (que cria o `onOpenVpn`); antes da VP3, o Gustavo roda `scripts/sonda-vpn2.ps1` no ThinkPad (3 vezes: tudo desligado, OpenVPN ligado, FortiClient ligado)
 
 Executoras em modo leve (sem `npm ci`, build e preview no worktree); a orquestradora roda tudo na junção.
 

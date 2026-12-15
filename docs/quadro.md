@@ -3,6 +3,8 @@
 > Lista viva, curta, em português simples: **Frente › Fase (parte X de Y)**. A orquestradora atualiza a cada sessão aberta, juntada ou testada. Atualizado em 15/12/2026. Ponto de retomada completo: `docs/retomada.md`. Histórico detalhado: `LOG.md`; status antigo por fase: `NOTCH2.md`; planos: `docs/planos/`.
 
 ## Fazendo agora
+**15/12 (tarde):** `Hub - notch #44` = **Conexões › VPNs (parte 1 de 4): ver o FortiClient e o OpenVPN** (plano `docs/planos/vpns.md`, §11; mexe no host): **juntada na main em 15/12** (build, lint, 767 testes, testes do host e prévia das cenas `vpn-*` ok). Pílula "VPN" com folha na aba Note, só leitura; a tela Rede ficou sem seção de VPN porque o cartão está cheio. **Falta o Gustavo testar no ThinkPad** (puxar a main, `npm run build` em `notch2\ui` e reabrir o notch): FortiClient ligado e desligado e, com o OpenVPN ligado, qual placa sobe. A sessão #44 segue aberta até ele testar.
+
 **15/12:** `Hub - notch #43` = **Neko › Mais gestos (leva 1)** (sem plano próprio, pedido direto sobre a base do N4 em `docs/planos/neko-novo.md`): espreguiçar, cochilar com "Zzz", balançar com a música e pulinho duplo (o piscar já existia), e "de vez em quando" ligado por padrão (interface e host). **Juntada na main em 15/12 e vista no notch real pelo Gustavo: "massa"** (build, lint, testes do host e prévia das cenas `n6-*` ok). A sessão #43 foi arquivada e o worktree e a branch local apagados em 15/12. **Mesmo dia, junto:** botão **"Ver os gestos"** em Ajustes › Neko › Aparência › Gestos (toca os 10 gestos em sequência numa prévia e no Neko da barra, para o Gustavo ver tudo sem esperar os gatilhos): juntado e visto no notch real pelo Gustavo. O acenar (pata nova nos 5 bichos) fica para a leva 2, só quando o Gustavo pedir. Separado disso, a correção do dock para o CS (devolver o espaço já com o Modo Jogo ou o anti-cheat abertos) está só no código local da main, sem commit, esperando o teste dele numa partida pela FACEIT.
 
 **14/12 (tarde):** `Hub - notch #42` = **Janelas › Alt+Tab do notch (parte 2 de 2)** (plano `celular-extras.md` § JV2): **juntada na main em 14/12 e testada no notch real pelo Gustavo: ok** (a opção vem desligada: Ajustes › Teclado). A sessão #42 foi arquivada e o worktree e a branch local apagados em 14/12.
@@ -24,7 +26,7 @@ Antes disso, nada em andamento. As cinco fases que rodaram em paralelo (Atalhos,
 6. Celular › KDE Connect junto do notch (parte 7) — só no Avell
 7. Celular › Acordar o Avell: teste em casa, no cabo (WL1); botão "Acordar" só se passar (WL2)
 8. Segundo monitor pelo celular — **recomendação: não fazer** (se quiser, spacedesk, só no Avell)
-9. Conexões › VPNs ativas e configuradas (partes 1 a 4: ver no Windows, ligar e desligar no Windows, aviso no Modo Jogo + cadeado no dock + celular, Linux) — **plano pronto em `docs/planos/vpns.md` (15/12), nada começou**; o ThinkPad usa **FortiClient e OpenVPN**; sonda feita em 15/12 e plano revisado (§11): a VP1 mostra os dois, a VP2 liga e desliga o OpenVPN e abre o FortiClient
+9. Conexões › VPNs ativas e configuradas (plano `docs/planos/vpns.md`, §11): **parte 1 de 4 (ver o FortiClient e o OpenVPN) juntada em 15/12 (#44), esperando o teste no ThinkPad**; parte 2 (liga/desliga o OpenVPN pelo app dele e botão "Abrir FortiClient"), parte 3 (aviso no Modo Jogo, cadeado no dock e celular só leitura) e parte 4 (Linux) só quando o Gustavo pedir
 
 Executoras em modo leve (sem `npm ci`, build e preview no worktree); a orquestradora roda tudo na junção.
 

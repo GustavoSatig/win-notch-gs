@@ -1,4 +1,4 @@
-// Abas do painel cabem: em M e G, com tudo ligado (Tailscale, Avell, Avião/Hotspot/Projetar, celular, impressora), cada aba (Agora, Chat, Fila, Note, Apps) tem os cartões
+// Abas do painel cabem: em M e G, com tudo ligado (Tailscale, Avell, Hotspot, celular, impressora), cada aba (Agora, Chat, Fila, Note, Apps) tem os cartões
 // inteiros dentro do painel: nada passa do fundo nem do cartão sem rolagem própria, e o que não cabe no cartão rola dentro dele.
 // Tamanhos da janela do host em px de CSS: M 900 x 420, G 782 x 365. Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 export default function scenes(ctx) {

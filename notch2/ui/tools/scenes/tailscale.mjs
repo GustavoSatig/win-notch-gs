@@ -1,7 +1,8 @@
 // Cenas do preview: Conexões › Ligar e desligar o Tailscale pelo notch. PREVIEW_SLOT=75.
 // O preview não tem host: a cena manda a mensagem tailscale (e quick/phone) e confere o que a interface mostra e o que ela manda de volta
 // (tailscaleWatch, tailscaleSet). Chave na fileira da aba Note (Conectado, Desconectado, Entrar pelo app, Outro usuário, Conectando, Aguarde),
-// confirmação ao desligar com o celular ligado, e a linha "Tailscale nesta máquina" em Ajustes › Celular (com a ponte e sem ela).
+// confirmação ao desligar com o celular ligado (folha "Desligar o Tailscale" na coluna da direita, por cima do cartão Sistema; Esc, ‹ e Cancelar fecham),
+// e a linha "Tailscale nesta máquina" em Ajustes › Celular (com a ponte e sem ela).
 // Uso: PREVIEW_SLOT=75 node tools/preview.mjs <pasta> tailscale-rapidas,tailscale-ajustes
 export default function scenes(ctx) {
   const { evaluate, host, click, clickText, shot, sleep, load, hoverOpen, CONTROLS, call, SETTINGS } = ctx
@@ -48,7 +49,7 @@ export default function scenes(ctx) {
 
       await host(ts('stopped')); await sleep(250)
       let r = await readRow()
-      console.log('  desconectado:', JSON.stringify([r.text, r.on, r.disabled, r.h]), ok(r.text === 'TailscaleDesconectado' && !r.on && !r.disabled && r.h === 28))
+      console.log('  desconectado:', JSON.stringify([r.text, r.on, r.disabled, r.h]), ok(r.text === 'TailscaleDesconectado' && !r.on && !r.disabled && r.h === 30))
       await shot('tailscale-1-desconectado', 340)
       await clearSent(); await press('[data-part="tailscale-toggle"] > button')
       const on = await sent('tailscaleSet')
@@ -73,7 +74,11 @@ export default function scenes(ctx) {
       await host(PHONE_ON); await host(ts('running')); await sleep(250)
       await clearSent(); await press('[data-part="tailscale-toggle"] > button')
       console.log('  aviso na tela:', ok((await has('[role="alertdialog"]')) && (await evaluate(`document.querySelector('[role="alertdialog"]').textContent.includes('O celular deixa de alcançar este PC')`)) && (await sent('tailscaleSet')).length === 0))
+      console.log('  a confirmação é uma folha na coluna da direita, com o título da folha:', ok((await has('[data-part="sheet-host"] [data-panel-sheet] [role="alertdialog"]')) && (await evaluate(`document.querySelector('[data-panel-sheet] p')?.textContent.trim() === 'Desligar o Tailscale'`))))
       await shot('tailscale-3-confirmar', 340)
+      await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(250)
+      console.log('  Esc fecha só a confirmação (o painel continua e nada é mandado):', ok(!(await has('[role="alertdialog"]')) && (await has('[data-part="tailscale-toggle"]')) && (await sent('tailscaleSet')).length === 0))
+      await press('[data-part="tailscale-toggle"] > button')
       await clickText('Cancelar', '[role="alertdialog"] button'); await sleep(250)
       console.log('  Cancelar fecha e não manda nada:', ok(!(await has('[role="alertdialog"]')) && (await sent('tailscaleSet')).length === 0))
       await press('[data-part="tailscale-toggle"] > button')

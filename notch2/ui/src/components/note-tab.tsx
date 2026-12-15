@@ -15,6 +15,7 @@ import { usePhoneInfo } from '../hooks/use-phone'
 import { usePhoneTransferInfo } from '../hooks/use-phone-transfer'
 import { useDockerInstalled } from '../hooks/use-docker'
 import { useModule } from '../hooks/use-modules'
+import { useEscBack } from '../hooks/use-esc-back'
 import { useCan } from '../hooks/use-capabilities'
 import { useRemote } from '../hooks/use-remote'
 import type { DeviceControls, SystemStats } from '../lib/device'
@@ -68,6 +69,8 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
   const dockerModule = useModule('docker') // módulo ligado e docker.exe presente (a capacidade entra no módulo)
   const hasDocker = dockerInstalled && dockerModule
   const back = () => setView('main')
+  // Esc numa tela de detalhe volta para a principal (o 2º Esc fecha o notch); com um campo em foco o campo cuida
+  useEscBack(view !== 'main', back)
   // Módulo desligado com a tela da impressora aberta: volta para a principal
   if (view === 'printer' && !printerModule) setView('main')
   // Celular desligado ou desconectado com a tela aberta: volta para a principal

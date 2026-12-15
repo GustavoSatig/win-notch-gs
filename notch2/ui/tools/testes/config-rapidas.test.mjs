@@ -1,4 +1,4 @@
-// Configurações rápidas › Botões que faltam: leitura da mensagem do host, respostas na hora, textos e a lista de modos de projeção
+// Configurações rápidas › Botões que faltam: leitura da mensagem do host, respostas na hora e as amarras com a tela (a fileira hoje só tem Hotspot, Tailscale e VPN)
 // Rodar (em notch2/ui): node --test tools/testes/config-rapidas.test.mjs
 import './ts.mjs'
 import { test } from 'node:test'
@@ -63,29 +63,21 @@ test('parseQuick: não carrega a senha nem nada que o host não prometeu', () =>
   assert.equal(JSON.stringify(q.parseQuick(m)).includes('SENHA-FALSA'), false)
 })
 
-test('modos de projeção: 4, na ordem do contrato, com os nomes da interface', () => {
-  assert.deepEqual(q.DISPLAY_MODES.map((m) => m.mode), ['internal', 'clone', 'extend', 'external'])
-  assert.deepEqual(q.DISPLAY_MODES.map((m) => m.label), ['Só esta tela', 'Duplicar', 'Estender', 'Só a segunda'])
-  assert.equal(q.displayLabel('clone'), 'Duplicar')
-  assert.equal(q.displayLabel(null), 'Projetar')
-  assert.equal(q.DISPLAY_UNAVAILABLE, 'Só uma tela ligada')
+test('modos de projeção: o host ainda manda os 4 (a mensagem continua valendo), mas a tela não tem mais o botão Projetar', () => {
+  assert.deepEqual([...q.DISPLAY_MODES], ['internal', 'clone', 'extend', 'external'])
+  for (const mode of q.DISPLAY_MODES) assert.equal(q.parseQuick({ ...good(), display: { available: true, mode, busy: false } }).display.mode, mode, mode)
+  for (const gone of ['displayLabel', 'DISPLAY_UNAVAILABLE', 'withAirplane', 'withDisplayBusy']) assert.equal(gone in q, false, gone)
 })
 
-test('respostas na hora: avião liga, hotspot fica ocupado sem motivo, projetar fica ocupado; o resto não muda', () => {
+test('resposta na hora: o hotspot fica ocupado sem motivo; o resto (avião, projeção) não muda', () => {
   const s = q.parseQuick(good())
-  const a = q.withAirplane(s, true)
-  assert.equal(a.airplane.on, true)
-  assert.deepEqual(a.hotspot, s.hotspot)
-  assert.equal(s.airplane.on, false, 'não mexe no estado original')
-
   const failed = { ...s, hotspot: { ...s.hotspot, on: false, reason: 'failed' } }
   const h = q.withHotspot(failed, true)
   assert.deepEqual([h.hotspot.on, h.hotspot.busy, h.hotspot.reason], [true, true, null])
   assert.equal(h.hotspot.ssid, 'REDE-DO-NOTE')
-
-  const d = q.withDisplayBusy(s)
-  assert.equal(d.display.busy, true)
-  assert.equal(d.display.mode, 'extend')
+  assert.deepEqual(h.airplane, s.airplane)
+  assert.deepEqual(h.display, s.display)
+  assert.equal(s.hotspot.busy, false, 'não mexe no estado original')
 })
 
 test('texto do botão do Hotspot: conectados/máximo só com a zona ligada e parada', () => {
@@ -109,32 +101,33 @@ const read = (rel) => fs.readFileSync(new URL(`../../src/${rel}`, import.meta.ur
 test('device-panel: a fileira vem depois dos botões e antes do modo de energia, e só com a capacidade', () => {
   const src = read('components/device-panel.tsx')
   assert.match(src, /const canQuick = useCan\('quickSettings'\)/)
-  assert.match(src, /\{canQuick && <QuickToggles \/>\}/)
-  assert.ok(src.indexOf('<QuickToggles />') > src.indexOf('Modo Jogo'), 'depois dos botões')
-  assert.ok(src.indexOf('<QuickToggles />') < src.indexOf('<Segmented'), 'antes da energia')
+  assert.match(src, /\{canQuick && <QuickToggles sheetHost=\{sheetHost\} onOpenVpn=\{onOpenVpn\} \/>\}/)
+  assert.ok(src.indexOf('<QuickToggles ') > src.indexOf('Modo Jogo'), 'depois dos botões')
+  assert.ok(src.indexOf('<QuickToggles ') < src.indexOf('<Segmented'), 'antes da energia')
 })
 
-test('use-quick-settings: só as 3 mensagens do contrato, e o vigia liga e desliga com a fileira', () => {
+test('use-quick-settings: só as 3 mensagens do contrato, o vigia liga e desliga com a fileira e a única ação é o hotspot', () => {
   const src = read('hooks/use-quick-settings.ts')
   const types = [...src.matchAll(/send\(\{ type: '(\w+)'/g)].map((m) => m[1])
   assert.deepEqual([...new Set(types)].sort(), ['hotspotPassword', 'quickAction', 'quickWatch'])
   assert.match(src, /send\(\{ type: 'quickWatch', on: true \}\)/)
   assert.match(src, /return \(\) => send\(\{ type: 'quickWatch', on: false \}\)/)
-  for (const action of ['airplane', 'hotspot', 'display']) assert.ok(src.includes(`action: '${action}'`), action)
+  assert.deepEqual([...src.matchAll(/action: '(\w+)'/g)].map((m) => m[1]), ['hotspot'])
 })
 
-test('menu Windows da aba Apps: sem Projetar, Modo avião e Hotspot (agora na aba Note); Win+K, Luz noturna e Acessibilidade ficam', () => {
+test('menu Windows da aba Apps: sem Projetar, Modo avião e Hotspot (o Hotspot tem botão na aba Note; os outros dois ficam só no Windows); Win+K, Luz noturna e Acessibilidade ficam', () => {
   const src = read('components/windows-menu.tsx')
   for (const gone of ["key: 'project'", "target: 'airplane'", "target: 'hotspot'"]) assert.equal(src.includes(gone), false, gone)
   for (const kept of ["key: 'cast'", "target: 'nightlight'", "target: 'access'", "key: 'start'", "key: 'quick'"]) assert.ok(src.includes(kept), kept)
 })
 
 test('a folha do hotspot esconde a senha: só a pedido, nunca guardada no estado do hook além da folha', () => {
-  const comp = read('components/quick-toggles.tsx')
+  const comp = read('components/quick-toggles.tsx') + read('components/quick-sheets.tsx')
   const hook = read('hooks/use-quick-settings.ts')
   assert.match(comp, /Mostrar senha/)
   assert.match(comp, /Ocultar senha/)
   assert.match(comp, /REVEAL_MS/)
+  assert.match(read('components/quick-toggles.tsx'), /clearPassword\(\)/, 'fechar a folha apaga a senha')
   assert.match(hook, /const clearPassword = useCallback\(\(\) => setPassword\(undefined\), \[\]\)/)
   assert.equal(/localStorage|sessionStorage/.test(comp + hook), false, 'a senha não vai para o armazenamento do navegador')
 })

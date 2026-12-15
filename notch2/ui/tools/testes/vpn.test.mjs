@@ -138,19 +138,24 @@ test('o hook conta os assinantes e só manda vpnWatch (nenhum liga/desliga nesta
   assert.ok(!/vpnSet|vpnConnect|vpnDisconnect|vpnLogin/.test(hook + read('../../src/lib/vpn.ts') + read('../../src/components/vpn-list.tsx')))
 })
 
-test('as telas: pílula com folha na aba Note, só com a capacidade e só lendo; a tela Rede não tem seção de VPN (o cartão não tem espaço)', () => {
+test('as telas: pílula com folha na aba Note (coluna da direita), só com a capacidade e só lendo; a tela Rede não tem seção de VPN (o cartão não tem espaço)', () => {
   const network = read('../../src/components/network-view.tsx')
   assert.ok(!/vpn/i.test(network), 'a tela Rede não mostra VPN')
   const quick = read('../../src/components/quick-toggles.tsx')
   assert.match(quick, /useCan\('vpn'\)/)
   assert.match(quick, /useVpn\(canVpn\)/)
   assert.match(quick, /const showVpn = canVpn && vpnInfo\.available && vpnItems\.length > 0/)
-  assert.match(quick, /\{showVpn && \(/)
-  assert.match(quick, /<TailscaleToggle narrow=\{showVpn\} \/>/)
-  assert.match(quick, /narrow \? 'col-span-2' : 'col-span-3'/)
-  assert.match(quick, /canTailscale \? 'col-span-1' : 'col-span-3'/)
+  assert.match(quick, /sheet === 'vpn' && !showVpn\) setSheet\(null\)/)   // as VPNs somem: a folha fecha junto
+  // 3ª coluna da fileira (depois do Hotspot e do Tailscale), sem col-span: cada pílula é uma coluna (central.test.mjs)
+  assert.match(quick, /quickPillIds\(\{ quick: true, tailscale: canTailscale, vpn: showVpn \}\)/)
+  assert.equal(/col-span|narrow/.test(quick), false)
   assert.match(quick, /label="VPN"/)
-  assert.match(quick, /aria-haspopup="menu"/)
+  assert.match(quick, /part="vpn-toggle"/)
+  // a pílula inteira abre (nunca liga nem desliga direto): a folha, ou a tela de VPNs quando o DevicePanel passa onOpenVpn
+  assert.match(quick, /opensSheet/)
+  assert.match(quick, /aria-haspopup=\{opensSheet \? 'dialog' : undefined\}/)
+  assert.match(quick, /<PanelSheet title="VPNs"/)
+  assert.match(quick, /onOpenVpn\?: \(\) => void/)
   // só leitura: sem interruptor e sem botão "Configurações" nesta parte
   const list = read('../../src/components/vpn-list.tsx')
   assert.ok(!/role="switch"|Configurações|onClick/.test(list))

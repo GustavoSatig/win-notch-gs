@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import {
   Activity,
   Battery,
@@ -21,8 +21,6 @@ import {
   Printer,
   Scissors,
   Settings,
-  Settings2,
-  SlidersHorizontal,
   Smartphone,
   Sun,
   Volume1,
@@ -65,6 +63,8 @@ interface DevicePanelProps {
   onOpenNetwork: () => void
   onOpenBluetooth: () => void
   onOpenBackground: () => void
+  /** a pílula VPN abre a tela de VPNs; sem ela abre a folha com a lista, na coluna da direita */
+  onOpenVpn?: () => void
   /** tela Docker (só com docker.exe instalado) */
   onOpenDocker?: () => void
   /** tela Impressora 3D (módulo ligado; aparece até sem o octoprint.json: é o caminho até "Configurar") */
@@ -80,13 +80,26 @@ interface DevicePanelProps {
   accessories: Accessory[]
 }
 
-export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, accessories }: DevicePanelProps) {
+export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenBackground, onOpenVpn, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, accessories }: DevicePanelProps) {
   // Celular: uma coluna só, que rola por dentro (a tela é estreita demais para os dois cartões lado a lado)
   const remote = useRemote()
+  // Suporte das folhas (Hotspot, VPN, confirmação do Tailscale): a coluna da direita, por cima do cartão Sistema. Só no PC
+  const [sheetHost, setSheetHost] = useState<HTMLElement | null>(null)
+  const systemCard = (
+    <SystemCard system={system} hasAvell={Boolean(controls?.avell)} keyboard={controls?.keyboard ?? null} accessories={accessories} onLaunch={actions.launch} onKeyboard={actions.keyboardLayout} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} onOpenPrinter={onOpenPrinter} printerDot={printerDot} printerIdle={printerIdle} onOpenPhone={onOpenPhone} phoneDot={phoneDot} />
+  )
   return (
     <div className={remote ? 'notch-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto' : 'grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] grid-rows-[minmax(0,1fr)] gap-3'}>
-      <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} onOpenNetwork={onOpenNetwork} onOpenBluetooth={onOpenBluetooth} />
-      <SystemCard system={system} hasAvell={Boolean(controls?.avell)} keyboard={controls?.keyboard ?? null} accessories={accessories} onLaunch={actions.launch} onKeyboard={actions.keyboardLayout} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} onOpenPrinter={onOpenPrinter} printerDot={printerDot} printerIdle={printerIdle} onOpenPhone={onOpenPhone} phoneDot={phoneDot} />
+      <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} onOpenNetwork={onOpenNetwork} onOpenBluetooth={onOpenBluetooth} onOpenVpn={onOpenVpn} sheetHost={sheetHost} />
+      {remote ? (
+        systemCard
+      ) : (
+        <div className="relative grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)]">
+          {systemCard}
+          {/* Vazio (sem folha) não pega o mouse: só o que o QuickToggles põe aqui pega */}
+          <div ref={setSheetHost} data-part="sheet-host" className="pointer-events-none absolute inset-0 z-20 [&>*]:pointer-events-auto" />
+        </div>
+      )}
     </div>
   )
 }
@@ -98,14 +111,17 @@ interface ControlsCardProps {
   onOpenSound: () => void
   onOpenNetwork: () => void
   onOpenBluetooth: () => void
+  onOpenVpn?: () => void
+  /** suporte das folhas na coluna da direita (null no celular) */
+  sheetHost: HTMLElement | null
 }
 
-function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth }: ControlsCardProps) {
+function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenVpn, sheetHost }: ControlsCardProps) {
   const c = controls
   const canBluetooth = useCan('bluetooth')
   const canGame = useCan('gameMode')
   const canAvell = useCan('avell')
-  const canQuick = useCan('quickSettings') // no celular a capacidade vem desligada (remoteCapabilities): a fileira de Avião, Hotspot e Projetar não aparece
+  const canQuick = useCan('quickSettings') // no celular a capacidade vem desligada (remoteCapabilities): a fileira "Conexões" (Hotspot, Tailscale, VPN) não aparece
   const remote = useRemote()
   // Fora do Windows o host não tem modo de energia: sem valor, a linha some
   const hasPower = usePlatform() === 'windows'
@@ -114,7 +130,7 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
   const VolumeIcon = c?.muted ? VolumeX : volume !== null && volume < 50 ? Volume1 : Volume2
 
   return (
-    // Cabe na altura do painel (310 px) com tudo ligado: sliders, 3 botões, Avião/Hotspot/Projetar, Tailscale e o modo Avell. Não rola por dentro porque os pop-ups das fileiras (Hotspot, Tailscale, Projetar) abrem para cima, por fora do cartão
+    // Cabe na altura do painel (310 px) com tudo ligado: sliders, 3 blocos, a fileira Hotspot/Tailscale/VPN e o modo Avell. Não rola por dentro: as folhas das pílulas abrem na coluna da direita (PanelSheet), nunca por cima destes controles
     <section className={`card flex min-h-0 min-w-0 flex-col justify-between py-2.5 ${canQuick ? 'gap-1.5' : 'gap-2'} ${remote ? 'shrink-0 gap-2.5' : ''}`}>
       <div className="flex flex-col gap-1.5">
         <Slider value={c?.brightness ?? null} label="Brilho" icon={<Sun size={16} />} iconTitle="Brilho da tela" onChange={actions.brightness} compact />
@@ -138,7 +154,7 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
             onClick={onOpenSound}
             className={`grid size-7 shrink-0 place-items-center rounded-full bg-white/[0.07] text-white/65 transition hover:bg-white/[0.14] hover:text-white ${FOCUS}`}
           >
-            <SlidersHorizontal size={15} />
+            <ChevronRight size={16} />
           </button>
         </div>
       </div>
@@ -194,15 +210,15 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
             {/* Metade direita: abre a config do Modo Jogo (só no PC: lista de apps e atalhos) */}
             {!remote && (
               <SplitButton title="Configurar o Modo Jogo" on={Boolean(c?.gameMode.on)} onClick={onConfigureGame}>
-                <Settings2 size={15} />
+                <ChevronRight size={16} />
               </SplitButton>
             )}
           </div>
         )}
       </div>
 
-      {/* Avião, Hotspot e Projetar (só no Windows: capacidade quickSettings) */}
-      {canQuick && <QuickToggles />}
+      {/* Conexões: Hotspot, Tailscale e VPN (só no Windows: capacidade quickSettings). As folhas abrem na coluna da direita */}
+      {canQuick && <QuickToggles sheetHost={sheetHost} onOpenVpn={onOpenVpn} />}
 
       {c && !hasAvell ? (
         (hasPower || c.powerMode !== null) && <Segmented label="Energia" options={POWER} value={c.powerMode} busy={false} disabled={c.powerMode === null} onPick={actions.powerMode} />

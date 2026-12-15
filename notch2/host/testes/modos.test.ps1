@@ -52,7 +52,7 @@ function Send-ToUi($obj) { $script:sent.Add($obj) }
 foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'monitors.ps1') @('ConvertTo-ScreenPlace', 'Add-NotchScreens'))) { . $fnBlock }
 foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'taskbar.ps1') @('Sync-TaskbarHidden'))) { . $fnBlock }
 foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'maintenance.ps1') @('Sync-Watchdog'))) { . $fnBlock }
-foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'dock.ps1') @('Get-DockReservePx', 'Get-DockReserveEdge'))) { . $fnBlock }
+foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'dock.ps1') @('Get-DockReservePx', 'Get-DockReserveEdge', 'Test-DockReserveHeld'))) { . $fnBlock }
 $DOCK_RESERVE_EXTRA = 4
 
 # Telas: uma principal de 1600x1000 (DIPs)
@@ -349,6 +349,14 @@ Check 'reserva no topo: M (1,0 x 1,5) = 66 px' (Get-DockReservePx $top $true 1.0
 Check 'reserva no topo: G (1,15 x 1,5) = 76 px' (Get-DockReservePx $top $true 1.15 1.5) 76
 Check 'reserva na base continua 75 px (M)' (Get-DockReservePx (Read-Case $cases[0].json) $true 1.0 1.5) 75
 Check 'reserva no topo: Dock · Neko com reservarNeko = 66 px' (Get-DockReservePx (Read-Case '{"modo":"dock","variante":{"dock":"neko"},"dock":{"reservarNeko":true,"borda":"topo"}}') $true 1.0 1.5) 66
+# O espaço fica devolvido com tela cheia, jogo minimizado, Modo Jogo ligado ou anti-cheat aberto (a reserva não pode mudar a área útil quando o jogo troca a resolução)
+Check 'espaço devolvido: nada por perto, reserva ativa' (Test-DockReserveHeld $false $false $false $false) $false
+Check 'espaço devolvido: tela cheia' (Test-DockReserveHeld $true $false $false $false) $true
+Check 'espaço devolvido: jogo minimizado pelo alt-tab' (Test-DockReserveHeld $false $true $false $false) $true
+Check 'espaço devolvido: Modo Jogo ligado, antes do jogo abrir' (Test-DockReserveHeld $false $false $true $false) $true
+Check 'espaço devolvido: anti-cheat aberto, antes do jogo abrir' (Test-DockReserveHeld $false $false $false $true) $true
+$syncText = (Get-HostFunctionText (Join-Path $HOST_DIR 'dock.ps1') @('Sync-DockReserve')) -join "`n"
+Check 'Sync-DockReserve usa Test-DockReserveHeld com Modo Jogo e anti-cheat' ($syncText -match 'Test-DockReserveHeld.*script:gameOn.*AnticheatOn') $true
 Check 'reserva no topo: reservar desligado = 0' (Get-DockReservePx (Read-Case '{"modo":"dock","dock":{"reservar":false,"borda":"topo"}}') $true 1.0 1.5) 0
 Check 'reserva no topo: Modo Notch nunca reserva' (Get-DockReservePx $top $false 1.0 1.5) 0
 Check 'Get-DockReserveEdge: topo, base, lixo, ausente, sem config' @((Get-DockReserveEdge $top), (Get-DockReserveEdge (Read-Case $cases[0].json)), (Get-DockReserveEdge (Read-Case '{"dock":{"borda":"TOPO"}}')), (Get-DockReserveEdge (Read-Case '{}')), (Get-DockReserveEdge $null)) @('top', 'bottom', 'bottom', 'bottom', 'bottom')

@@ -609,6 +609,13 @@ function Set-TraySpyYield([bool]$on) {
     try { if ([Notch2.TraySpy.Spy]::Running) { [Notch2.TraySpy.Spy]::Yield($on) } } catch { Write-NotchLog "Bandeja (espiã de lado): $_" }
 }
 
+# O espaço do dock fica devolvido enquanto houver jogo por perto: tela cheia, jogo minimizado pelo alt-tab, Modo Jogo ligado ou anti-cheat aberto.
+# Modo Jogo e anti-cheat vêm ANTES do jogo abrir: se o espaço só voltasse quando a tela cheia é detectada, a mudança da área útil cairia
+# na hora em que o jogo troca a resolução e o mouse sairia deslocado (CS2 em 4:3 esticado, 14/12). Pura
+function Test-DockReserveHeld([bool]$fullscreen, [bool]$parked, [bool]$game, [bool]$anticheat) {
+    [bool]($fullscreen -or $parked -or $game -or $anticheat)
+}
+
 # Reserva (ou devolve) o espaço do dock na base (ou no topo) da tela, conforme os ajustes. Só mexe no Windows quando algo mudou
 # (ajuste, tela, tamanho do notch ou pedido do Windows/Explorer); o resto é só comparar uma assinatura
 function Sync-DockReserve {
@@ -617,7 +624,9 @@ function Sync-DockReserve {
         $m = $script:monitor
         # Tela cheia: devolve o espaço (a reserva de 50 px na base muda a área útil e pode desalinhar o mouse em jogo com resolução trocada)
         # Jogo minimizado pelo alt-tab também: se a reserva voltar antes dele, a janela dele volta maior que a tela e o mouse sai deslocado
-        $px = $(if ($m -and -not $script:fullscreen -and -not $script:fsParked) { Get-DockReservePx $script:notchSettings (Test-DockMode) $script:zoomFactor $m.scale } else { 0 })
+        # Modo Jogo ligado ou anti-cheat aberto também devolvem, antes de o jogo abrir (ver Test-DockReserveHeld)
+        $held = Test-DockReserveHeld ([bool]$script:fullscreen) ([bool]$script:fsParked) ([bool]$script:gameOn) ([bool]($script:stateWatch -and $script:stateWatch.AnticheatOn))
+        $px = $(if ($m -and -not $held) { Get-DockReservePx $script:notchSettings (Test-DockMode) $script:zoomFactor $m.scale } else { 0 })
         $edge = Get-DockReserveEdge $script:notchSettings   # 'top' ou 'bottom'
         $asked = [Notch2.Dock.AppBar]::TakeChanged()   # o Windows pediu para reaplicar (posição mudou, Explorer reiniciou)
         $sig = $(if ($px -gt 0) { "$($m.handle)|$px|$edge" } else { '' })

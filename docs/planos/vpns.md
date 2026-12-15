@@ -3,6 +3,8 @@
 > Plano do planejador (15/12/2026, base `main` em `88d6365`). **Nada aqui começou**: só roda quando o Gustavo pedir.
 > Âncoras internas: **VP1** a **VP4**.
 > Prévia: slots **95** (VP1), **96** (VP2) e **97** (VP3). O último usado nos planos é o 93; confira antes de abrir.
+>
+> **Atualização de 15/12 (sonda do ThinkPad): a seção 11 prevalece sobre as seções 2 a 8.** O ThinkPad usa FortiClient e OpenVPN, então a parte de VPN nativa do Windows saiu e o controle passou a ser do OpenVPN pelo app dele.
 
 ## 0. O que foi conferido no Avell (só leitura)
 
@@ -530,7 +532,7 @@ VP1, VP2 e VP3 tocam o host e os mesmos `vpn.ps1`/`vpn.test.ps1`: **uma de cada 
    - A VP2 como está escrita (`rasdial`) não serve para esses dois. Vira: **OpenVPN** liga e desliga pelo `openvpn-gui.exe --command connect|disconnect <config>` [S, conferir]; **FortiClient** só mostra o estado (login costuma pedir MFA ou SAML, que fica na janela do próprio app e nunca passa pelo notch).
    - A VP1 precisa listar também as **configuradas** desses dois, não só a placa que está ligada: OpenVPN pelos **nomes** das pastas e arquivos de configuração (`%USERPROFILE%\OpenVPN\config` e `%ProgramFiles%\OpenVPN\config`); FortiClient pelos **nomes** das chaves de túnel no registro (`...\Fortinet\FortiClient\Sslvpn\Tunnels` e `...\IPSec\Tunnels`) [S, conferir]. Nunca ler conteúdo de configuração, servidor nem usuário.
    - O estado "ligada" desses dois vem do adaptador (`Fortinet`, `TAP-Windows`, `Wintun`, `ovpn-dco`). Sem como saber qual perfil está ligado quando há vários: decidir no plano revisado como mostrar isso.
-   - **Antes de revisar a VP1 e a VP2:** uma sonda só de leitura no ThinkPad (descrição e estado das placas, e só a contagem de configurações dos dois clientes, sem nomes) para confirmar esses caminhos.
+   - **Sonda feita em 15/12:** resultado e revisão do plano na seção 11 (que prevalece sobre as seções 2 a 8).
 2. **Ligar ou desligar VPN pelo celular?**
    *Recomendação:* não. O celular só vê "VPN ligada (N)", sem nome.
 3. **Mostrar o nome da VPN na tela do PC (lista e aviso do Modo Jogo)?**
@@ -539,6 +541,68 @@ VP1, VP2 e VP3 tocam o host e os mesmos `vpn.ps1`/`vpn.test.ps1`: **uma de cada 
    *Recomendação:* não (sem exit node, não passa o tráfego do jogo).
 5. **Linux:** tem VPN configurada no Mint?
    *Recomendação:* VP4 só depois do teste das partes 1 a 3 e quando ele pedir.
+
+## 11. Revisão depois da sonda do ThinkPad (15/12) — **prevalece sobre as seções 2 a 8**
+
+### 11.1 O que a sonda mostrou (só leitura, sem nomes de VPN nem servidores)
+
+- **FortiClient** (7.0.x): a placa `Fortinet Virtual Ethernet Adapter (NDIS 6.30)` fica **Up com a VPN ligada** e **Down desligada**. É uma placa só, que serve ao SSL VPN e ao IPsec. No registro há 1 túnel SSL VPN e 1 chave de túnel IPsec. O túnel SSL tem as propriedades de login único (`sso_enabled`, `use_external_browser`, `azure_auto_login`; os valores não foram lidos). Tratar como login que pode abrir navegador: o notch não conecta o FortiClient.
+- **OpenVPN** (GUI 11.62): `openvpn-gui.exe` está em `%ProgramFiles%\OpenVPN\bin` e o serviço interativo (`openvpnserv`, `openvpnserv2`) roda, mas o app `openvpn-gui` **não** estava aberto. Há **vários perfis** em `%USERPROFILE%\OpenVPN\config`, todos no formato **uma subpasta por perfil** (nenhum `.ovpn` solto), e uma subpasta em `%ProgramFiles%\OpenVPN\config`.
+- **Placas do OpenVPN:** cinco, todas Down com ele desligado: `TAP-Windows Adapter V9`, `TAP-Windows Adapter V9 for OpenVPN Connect`, `TAP-Windows Adapter V9 #2`, `OpenVPN Data Channel Offload` e `OpenVPN Data Channel Offload #2`.
+- **Faltou:** a sonda não pegou o OpenVPN **ligado**. Qual placa sobe (TAP ou Data Channel Offload) fica para conferir no teste da VP1.
+- Nenhuma VPN nativa do Windows foi informada (nem no Avell, nem no ThinkPad).
+
+### 11.2 Decisões novas
+
+1. **A linha da lista é o cliente, não o perfil.** `FortiClient` e `OpenVPN` aparecem uma vez cada, com o estado vindo das placas (qualquer placa do cliente em Up = Conectada; as várias placas do OpenVPN viram uma linha). Motivo: o notch não sabe qual perfil está ligado (o OpenVPN não diz isso sem abrir handle em outro processo ou usar WMI), e o FortiClient tem uma placa só para SSL e IPsec.
+2. **VPN nativa do Windows sai do plano:** phonebook `rasphone.pbk`, `RasEnumConnections`, `rasdial`, `rasphone`, `Test-VpnControlName`, `vpnLogin` e os códigos de saída do `rasdial`. Ninguém usa. Se um dia ele usar, vira uma parte nova (VP5).
+3. **VP1 sem C# novo.** Sem a leitura do RAS, não há `vpn.cs`. A leitura das placas (26 ms) roda **a cada 2 s só com `vpnWatch` ligado**. O cadeado do dock (VP3) pega carona na leitura de rede que o `Get-DockStatus` já faz, sem timer novo.
+4. **Tabela de placas real (`$VPN_ADAPTERS`):** `Fortinet` → `fortinet` / `FortiClient`; `TAP-Windows|OpenVPN|ovpn-dco|Data Channel Offload` → `openvpn` / `OpenVPN`. As demais linhas da tabela continuam (WireGuard, Cisco, GlobalProtect etc.), por serem baratas.
+5. **Perfis do OpenVPN:**
+   - Lidos só como **nomes de subpastas** de `%USERPROFILE%\OpenVPN\config` e de `%ProgramFiles%\OpenVPN\config`. Nunca o conteúdo nem os `.ovpn`.
+   - Na VP1 a linha do OpenVPN mostra só o **número** de perfis ("N perfis"). Os nomes aparecem na VP2, na folha de conectar.
+   - Lidos quando o `vpnWatch` liga e só se a data da pasta mudou. Até 40 nomes, cortados em 60 caracteres, sem caractere de controle.
+6. **FortiClient: só estado**, mais um botão **"Abrir FortiClient"** (`$LAUNCH.forticlient` = `%ProgramFiles%\Fortinet\FortiClient\FortiClient.exe`). Login único e MFA ficam no app dele; nada de senha passa pelo notch.
+7. **OpenVPN liga e desliga pelo próprio app (VP2 nova)** [S: conferir no ThinkPad]:
+   - `"%ProgramFiles%\OpenVPN\bin\openvpn-gui.exe" --command connect "<perfil>"` e `--command disconnect_all`, pelo caminho absoluto.
+   - O `<perfil>` só vale se estiver na **lista fechada** lida da pasta e passar na validação (sem `"`, `\`, `/`, controle; não começa com `-`). Nunca texto livre vindo da interface.
+   - **Dispara sem esperar nem matar o processo** (se o app não estava aberto, ele sobe na bandeja e tem de ficar vivo). O resultado vem da placa: Up em até **45 s** = Conectada; passou disso = erro `timeout` ("Demorou demais. Tente de novo.").
+   - Sem usuário nem senha: o app pede senha ou MFA na janela dele. O serviço interativo do OpenVPN (já rodando) deixa um usuário comum conectar sem admin.
+   - Qual perfil está ligado **não aparece** (só "OpenVPN conectada"). Para desligar vale `disconnect_all`. Ideia guardada, não fazer agora: olhar só a **data** de modificação dos arquivos de log por perfil, sem ler o conteúdo.
+8. **Aviso do Modo Jogo e cadeado do dock:** continuam como na §3.6 e §3.7, contando FortiClient e OpenVPN com placa Up (o Tailscale segue de fora).
+9. **Celular:** igual à §3.5, só o número de VPNs ligadas.
+10. **Linux (VP4):** sem mudança; só quando ele pedir e se tiver VPN configurada no Mint.
+
+### 11.3 Partes revisadas (substitui a tabela da §5)
+
+| Parte | Nome | Tamanho | Mexe em `notch2\host`? |
+| :--- | :--- | :--- | :--- |
+| VP1 | Conexões › VPNs (parte 1 de 4): ver o FortiClient e o OpenVPN no Windows | **M pequeno** (sem C#, sem RAS) | sim |
+| VP2 | Conexões › VPNs (parte 2 de 4): ligar e desligar o OpenVPN e abrir o FortiClient | **M pequeno** | sim |
+| VP3 | Conexões › VPNs (parte 3 de 4): aviso no Modo Jogo, cadeado no dock e celular | **M** | sim |
+| VP4 | Conexões › VPNs (parte 4 de 4): VPNs no Linux | **M** | não |
+
+**Ordem:** VP1 → teste no ThinkPad (inclusive com o **OpenVPN ligado**, que a sonda não pegou) → VP2 → VP3 → VP4 só quando ele pedir. As três primeiras tocam o host: uma de cada vez. A regra de resolver a correção do dock do CS antes da VP3 continua valendo.
+
+### 11.4 O que muda nos arquivos e nos testes
+
+- **Sai:** `host/vpn.cs` (e a linha no `$CS_BUNDLE`), `ConvertFrom-VpnPhonebook`, `Merge-VpnItems` nativo, `Test-VpnControlName` e `vpnLogin` (mensagem, contrato e `drop` no relay).
+- **Entra na VP1:** `Get-VpnProfileCount` (nomes das subpastas, com a data da pasta como cache) e o campo `profiles` (número) no item `openvpn`. O `kind` `windows` deixa de ser usado (a lista de `kind` do contrato perde `windows`).
+- **Entra na VP2:** `vpnConnect { profile }` e `vpnDisconnect {}` (no lugar de `vpnSet` e `vpnLogin`), `launch forticlient`, a lista de perfis na folha e o executor trocável `$script:VPN_RUNNER` (dispara e devolve, sem `Kill`).
+- **Testes da VP1:** as seis placas reais da sonda como dados falsos (Fortinet Down e Up; cinco OpenVPN Down; uma OpenVPN Up de cada tipo, uma por vez); pastas falsas de perfis (subpastas, um `.ovpn` solto e um arquivo dentro de uma subpasta, que **não** pode ser lido); nomes-sentinela nunca no log nem no celular; leitor de placas trocável contando chamadas (sem `vpnWatch`, zero).
+- **Testes da VP2:** o executor falso recebe exatamente `--command connect "<perfil>"` e `--command disconnect_all`; perfil fora da lista, vazio, com `"`, `\`, `/`, controle ou começando por `-` é recusado; nunca roda o `openvpn-gui` de verdade.
+
+### 11.5 Para conferir no ThinkPad (uma rodada, depois da VP1 e da VP2)
+
+1. Com o OpenVPN **ligado**: qual placa vai a Up (TAP, Data Channel Offload ou as duas). Basta a primeira parte da sonda.
+2. `openvpn-gui.exe --command connect <perfil>` com o app fechado e com ele aberto, e `--command disconnect_all`. Se o nome do perfil que o app aceita for diferente do nome da subpasta, ajustar na VP2.
+3. O que a pasta de `%ProgramFiles%\OpenVPN\config` tem (se é um perfil de verdade ou só exemplo): só a contagem e o formato, sem nomes.
+4. Que o FortiClient abre pelo botão.
+
+### 11.6 Perguntas (sem resposta vale o padrão)
+
+1. **Mostrar os nomes dos perfis do OpenVPN na folha de conectar (VP2)?** Padrão: sim, só na tela do PC, nunca em log nem no celular.
+2. **O botão "Abrir FortiClient" tem de existir?** Padrão: sim (1 clique, sem senha no notch).
 
 ## Fontes
 

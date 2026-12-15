@@ -24,7 +24,7 @@ Antes disso, nada em andamento. As cinco fases que rodaram em paralelo (Atalhos,
 6. Celular › KDE Connect junto do notch (parte 7) — só no Avell
 7. Celular › Acordar o Avell: teste em casa, no cabo (WL1); botão "Acordar" só se passar (WL2)
 8. Segundo monitor pelo celular — **recomendação: não fazer** (se quiser, spacedesk, só no Avell)
-9. Conexões › VPNs ativas e configuradas (partes 1 a 4: ver no Windows, ligar e desligar no Windows, aviso no Modo Jogo + cadeado no dock + celular, Linux) — **plano pronto em `docs/planos/vpns.md` (15/12), nada começou**; o ThinkPad usa **FortiClient e OpenVPN** (15/12): a VP1 e a VP2 serão revistas depois de uma sonda só de leitura lá
+9. Conexões › VPNs ativas e configuradas (partes 1 a 4: ver no Windows, ligar e desligar no Windows, aviso no Modo Jogo + cadeado no dock + celular, Linux) — **plano pronto em `docs/planos/vpns.md` (15/12), nada começou**; o ThinkPad usa **FortiClient e OpenVPN**; sonda feita em 15/12 e plano revisado (§11): a VP1 mostra os dois, a VP2 liga e desliga o OpenVPN e abre o FortiClient
 
 Executoras em modo leve (sem `npm ci`, build e preview no worktree); a orquestradora roda tudo na junção.
 

@@ -1,7 +1,8 @@
 // Gestos do Neko (N4 e N6, hooks/use-neko-gesture.ts, lib/neko-presence.ts e styles/neko-gestures.css): qual gesto sai em cada troca
 // de humor, as esperas do "de vez em quando" e do balanço, quando o Gustavo "voltou ao note", as amplitudes que cabem na caixa 2..62 e
 // em 2 px em todo bicho embutido com qualquer combinação de enfeites, e o CSS (uma iteração só, até 1 s, só transform e opacity,
-// durações e picos iguais aos do TS).
+// durações e picos iguais aos do TS) e o "Ver os gestos" dos Ajustes (lib/neko-gesture-demo.ts: ordem, esperas, o que se pula, parar,
+// quem toca e a escolha de Gestos que não conta).
 // Rodar (em notch2/ui): node --test tools/testes/*.test.mjs
 import './ts.mjs'
 import { test } from 'node:test'
@@ -11,6 +12,7 @@ import fs from 'node:fs'
 globalThis.window ??= {} // lib/bridge.ts procura o host em window ao carregar (sem host = transporte vazio)
 const G = await import('../../src/hooks/use-neko-gesture.ts')
 const P = await import('../../src/lib/neko-presence.ts')
+const D = await import('../../src/lib/neko-gesture-demo.ts')
 const { finishedWorkMs } = await import('../../src/lib/claude.ts')
 const { NEKO_ACCESSORIES } = await import('../../src/lib/neko-accessories.ts')
 const { SKIN_LIMITS } = await import('../../src/lib/neko-skin.ts')
@@ -301,4 +303,179 @@ test('CSS dos gestos: uma iteração só, até 1 s, só transform e opacity, dur
   assert.ok(css.includes(`translate(-${dx}px, ${dy}px)`) && css.includes(`translate(${dx}px, -${dy}px)`), 'deriva do cochilo')
   // menos movimento no sistema: tudo parado
   assert.match(css, /prefers-reduced-motion: reduce[\s\S]*animation: none !important/)
+})
+
+// ---------- Ver os gestos (Ajustes › Neko › Aparência) ----------
+
+const FULL = { glasses: true, ears: true }
+
+// Relógio de mentira: set/clear como o do navegador; advance anda o tempo e dispara o que vence, na ordem
+function fakeClock() {
+  let now = 0
+  let seq = 0
+  const queue = new Map()
+  return {
+    get now() { return now },
+    pending: () => queue.size,
+    timers: {
+      set: (fn, ms) => { const id = ++seq; queue.set(id, { at: now + ms, fn }); return id },
+      clear: (id) => { queue.delete(id) },
+    },
+    advance(ms) {
+      const end = now + ms
+      for (;;) {
+        const next = [...queue.entries()].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0]
+        if (!next) break
+        queue.delete(next[0])
+        now = next[1].at
+        next[1].fn()
+      }
+      now = end
+    },
+  }
+}
+
+test('ver os gestos: a ordem pedida, um nome em português por gesto, todos os gestos do Neko', () => {
+  assert.deepEqual(D.DEMO_ORDER, ['hop', 'hop2', 'tilt', 'shake', 'glasses', 'look', 'ears', 'stretch', 'snooze', 'sway'])
+  assert.deepEqual([...D.DEMO_ORDER].sort(), Object.keys(G.GESTURE_MS).sort(), 'nenhum gesto fica de fora nem repetido')
+  assert.deepEqual(Object.keys(D.DEMO_LABEL).sort(), Object.keys(G.GESTURE_MS).sort())
+  assert.deepEqual(D.DEMO_ORDER.map((name) => D.DEMO_LABEL[name]), [
+    'Pulinho', 'Pulinho duplo', 'Inclinar com "!"', 'Tremer', 'Óculos descendo', 'Olhar pro lado', 'Mexer as orelhas', 'Espreguiçar', 'Cochilar com "Zzz"', 'Balançar',
+  ])
+  assert.equal(D.DEMO_GAP_MS, 1_500)
+})
+
+test('ver os gestos: pula o que não se aplica ao bicho e a contagem usa só os que tocam', () => {
+  assert.deepEqual(D.demoSteps(FULL), [...D.DEMO_ORDER])
+  assert.deepEqual(D.demoSteps({ glasses: true, ears: false }), D.DEMO_ORDER.filter((name) => name !== 'ears'))
+  assert.deepEqual(D.demoSteps({ glasses: false, ears: true }), D.DEMO_ORDER.filter((name) => name !== 'glasses'))
+  assert.deepEqual(D.demoSteps({ glasses: false, ears: false }), ['hop', 'hop2', 'tilt', 'shake', 'look', 'stretch', 'snooze', 'sway'])
+  assert.equal(D.demoText({ name: 'hop', index: 0, total: 10 }), 'Agora: Pulinho (1 de 10)')
+  const noEars = D.demoSteps({ glasses: true, ears: false })
+  assert.equal(D.demoText({ name: 'stretch', index: noEars.indexOf('stretch'), total: noEars.length }), 'Agora: Espreguiçar (7 de 9)')
+  // cada bicho embutido: as orelhas entram só onde há pivô (earPivot), o resto toca sempre
+  for (const skin of skins) {
+    const steps = D.demoSteps({ glasses: true, ears: G.earPivot(skin) !== null })
+    assert.equal(steps.includes('ears'), G.earPivot(skin) !== null, skin.id)
+    assert.ok(steps.length >= 9, skin.id)
+  }
+})
+
+test('ver os gestos: um por vez, cada um começa 1,5 s depois que o anterior acaba, e termina sozinho', () => {
+  const clock = fakeClock()
+  const log = []
+  let endedAt = null
+  D.runDemo({
+    steps: D.demoSteps(FULL),
+    durationOf: (name) => G.GESTURE_MS[name],
+    play: (name) => log.push(['play', name, clock.now]),
+    onStep: (step) => log.push(['step', step.name, clock.now, step.index, step.total]),
+    onEnd: () => { endedAt = clock.now },
+    timers: clock.timers,
+  })
+  assert.deepEqual(log, [['step', 'hop', 0, 0, 10], ['play', 'hop', 0]], 'o primeiro toca na hora, já com o andamento')
+  clock.advance(60_000)
+  const plays = log.filter((entry) => entry[0] === 'play')
+  let at = 0
+  assert.deepEqual(plays, D.DEMO_ORDER.map((name) => { const entry = ['play', name, at]; at += G.GESTURE_MS[name] + D.DEMO_GAP_MS; return entry }))
+  assert.deepEqual(log.filter((entry) => entry[0] === 'step').map((entry) => [entry[1], entry[3], entry[4]]), D.DEMO_ORDER.map((name, i) => [name, i, 10]))
+  // o andamento sai antes do gesto em cada passo
+  assert.deepEqual(log.map((entry) => entry[0]), D.DEMO_ORDER.flatMap(() => ['step', 'play']))
+  // gesto e espera: nenhum começa antes do anterior acabar
+  for (let i = 1; i < plays.length; i++) assert.equal(plays[i][2] - plays[i - 1][2], G.GESTURE_MS[plays[i - 1][1]] + D.DEMO_GAP_MS)
+  assert.equal(endedAt, plays[9][2] + G.GESTURE_MS.sway, 'termina quando o último gesto acaba')
+  assert.ok(endedAt < 30_000, `o teste inteiro dura ${endedAt} ms`)
+  assert.equal(clock.pending(), 0, 'nada fica agendado')
+})
+
+test('ver os gestos: sem orelhas toca 9 e conta "de 9"', () => {
+  const clock = fakeClock()
+  const seen = []
+  D.runDemo({ steps: D.demoSteps({ glasses: true, ears: false }), durationOf: (name) => G.GESTURE_MS[name], play: () => {}, onStep: (step) => seen.push(D.demoText(step)), onEnd: () => {}, timers: clock.timers })
+  clock.advance(60_000)
+  assert.equal(seen.length, 9)
+  assert.equal(seen[0], 'Agora: Pulinho (1 de 9)')
+  assert.equal(seen[8], 'Agora: Balançar (9 de 9)')
+  assert.ok(!seen.some((text) => text.includes('orelhas')))
+})
+
+test('ver os gestos: parar cancela o que falta e não conta como "terminou"; parar de novo não faz mal', () => {
+  const clock = fakeClock()
+  const played = []
+  let ended = 0
+  const stop = D.runDemo({ steps: D.demoSteps(FULL), durationOf: (name) => G.GESTURE_MS[name], play: (name) => played.push(name), onStep: () => {}, onEnd: () => { ended++ }, timers: clock.timers })
+  clock.advance(G.GESTURE_MS.hop + D.DEMO_GAP_MS + 10)
+  assert.deepEqual(played, ['hop', 'hop2'])
+  stop()
+  stop()
+  clock.advance(60_000)
+  assert.deepEqual(played, ['hop', 'hop2'])
+  assert.equal(ended, 0)
+  assert.equal(clock.pending(), 0)
+  // parar depois de acabar sozinho também não faz mal
+  const again = fakeClock()
+  let endedAgain = 0
+  const stopAgain = D.runDemo({ steps: ['hop'], durationOf: (name) => G.GESTURE_MS[name], play: () => {}, onStep: () => {}, onEnd: () => { endedAgain++ }, timers: again.timers })
+  again.advance(60_000)
+  stopAgain()
+  assert.equal(endedAgain, 1)
+})
+
+test('ver os gestos: o canal entrega o gesto a quem assinou até cancelar a assinatura; a sequência usa o canal', () => {
+  const a = []
+  const b = []
+  const offA = D.subscribeGesturePlay((name) => a.push(name))
+  const offB = D.subscribeGesturePlay((name) => b.push(name))
+  D.playGesture('hop')
+  offA()
+  D.playGesture('sway')
+  offB()
+  D.playGesture('look')
+  assert.deepEqual(a, ['hop'])
+  assert.deepEqual(b, ['hop', 'sway'])
+  // sem "play", a sequência toca pelo canal
+  const heard = []
+  const off = D.subscribeGesturePlay((name) => heard.push(name))
+  const clock = fakeClock()
+  D.runDemo({ steps: ['hop', 'tilt'], durationOf: (name) => G.GESTURE_MS[name], onStep: () => {}, onEnd: () => {}, timers: clock.timers })
+  clock.advance(60_000)
+  off()
+  assert.deepEqual(heard, ['hop', 'tilt'])
+})
+
+test('ver os gestos: quem toca — o Neko à vista, o de prévia dentro do painel; óculos, orelhas e pausas valem', () => {
+  const free = { fit: FULL, preview: false, inPanel: false, paused: false }
+  for (const name of D.DEMO_ORDER) assert.equal(D.demoAccepts(name, free), true, name)
+  // dentro do painel aberto só o Neko de prévia (a lista de bichos e a faixa de humores dos Ajustes ficam parados)
+  assert.equal(D.demoAccepts('hop', { ...free, inPanel: true }), false)
+  assert.equal(D.demoAccepts('hop', { ...free, inPanel: true, preview: true }), true)
+  // janela escondida, menos movimento, Modo Jogo e arrasto (paused) valem para todos
+  assert.equal(D.demoAccepts('hop', { ...free, paused: true }), false)
+  assert.equal(D.demoAccepts('hop', { ...free, inPanel: true, preview: true, paused: true }), false)
+  // óculos sem óculos e orelhas sem pivô não tocam; o resto toca
+  assert.equal(D.demoAccepts('glasses', { ...free, fit: { glasses: false, ears: true } }), false)
+  assert.equal(D.demoAccepts('ears', { ...free, fit: { glasses: true, ears: false } }), false)
+  assert.equal(D.demoAccepts('look', { ...free, fit: { glasses: false, ears: false } }), true)
+})
+
+test('ver os gestos: o gesto do teste aparece com qualquer escolha de Gestos, até "Nenhum"; o de evento não', () => {
+  const forced = { name: 'hop', forced: true }
+  const normal = { name: 'hop', forced: false }
+  for (const gestures of ['none', 'events', 'all']) {
+    const on = gestures !== 'none'
+    assert.equal(G.shownGesture(forced, true, on), 'hop', gestures)
+    assert.equal(G.shownGesture(normal, true, on), on ? 'hop' : null, gestures)
+  }
+  assert.equal(G.shownGesture(forced, false, true), null, 'Neko que não gesticula (painel com animação em loop, sombra) continua parado')
+  assert.equal(G.shownGesture(null, true, true), null)
+})
+
+test('ver os gestos: o assinante do hook não lê a escolha de Gestos nem o "de vez em quando" e respeita as pausas', () => {
+  const src = fs.readFileSync(new URL('../../src/hooks/use-neko-gesture.ts', import.meta.url), 'utf8')
+  const sub = /subscribeGesturePlay\(([\s\S]*?)\}, \[([^\]]*)\]\)/.exec(src)
+  assert.ok(sub, 'assinante do canal no hook')
+  assert.ok(sub[1].includes('paused(true)'), 'janela escondida, menos movimento, Modo Jogo e arrasto valem; o painel é decidido por demoAccepts')
+  assert.ok(sub[1].includes('demoAccepts'))
+  assert.ok(!/\b(gestures|idle|on)\b/.test(sub[1]), 'não depende da escolha de Gestos')
+  assert.equal(sub[2], 'enabled, preview, glasses, ears, target, run', 'dependências do assinante')
 })

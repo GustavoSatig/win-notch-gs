@@ -6,6 +6,7 @@ import { faceFor } from '../lib/neko-skins'
 import { shapesBox } from '../lib/neko-accessories'
 import { NekoStyleContext, NekoWorkContext } from '../lib/neko-style'
 import { createPresence, STRETCH_WAIT_MS } from '../lib/neko-presence'
+import { demoAccepts, subscribeGesturePlay } from '../lib/neko-gesture-demo'
 
 // Gestos do Neko: um movimento curto, uma vez só (≤ 1 s, só transform e opacity, em styles/neko-gestures.css).
 // "Só nos eventos": na troca de humor (Feliz pulinho, ou pulinho duplo depois de um trabalho longo; Curioso inclina com "!";
@@ -13,6 +14,8 @@ import { createPresence, STRETCH_WAIT_MS } from '../lib/neko-presence'
 // "Também de vez em quando": olhar pro lado ou mexer as orelhas a cada 30–60 s; balançar com a música a cada 8–12 s
 //   (com o fone à vista); espreguiçar quando o Gustavo volta ao note (timers em JS, nada em loop no CSS).
 // Pausa com a janela escondida, Modo Jogo, menos movimento no sistema, painel aberto e arrasto.
+// "Ver os gestos" (Ajustes › Neko › Aparência, lib/neko-gesture-demo.ts): toca o gesto pedido em qualquer Neko à vista, mesmo com
+//   "Nenhum" e com o painel aberto (só o Neko de prévia dos Ajustes); as outras pausas valem.
 
 export type GestureName = 'hop' | 'hop2' | 'tilt' | 'shake' | 'glasses' | 'look' | 'ears' | 'stretch' | 'snooze' | 'sway'
 export type Box = [number, number, number, number]
@@ -260,10 +263,13 @@ let shownMood: Mood | null = null
 /** Painel aberto (no modo notch e no dock o .notch do painel fica com data-open="true") */
 const panelOpen = () => document.querySelector('.notch[data-open="true"]') !== null
 
-/** Agora não é hora de gesto: janela escondida, menos movimento, Modo Jogo, arrasto ou painel aberto */
-function paused(): boolean {
-  return pageQuiet() || hostState.game || hostState.dragging || panelOpen()
+/** Agora não é hora de gesto: janela escondida, menos movimento, Modo Jogo, arrasto ou painel aberto (o teste dos gestos ignora o painel) */
+function paused(ignorePanel = false): boolean {
+  return pageQuiet() || hostState.game || hostState.dragging || (!ignorePanel && panelOpen())
 }
+
+/** O teste "Ver os gestos" não toca agora: janela escondida, menos movimento no sistema, Modo Jogo ou arrasto */
+export const demoPaused = (): boolean => paused(true)
 
 interface GestureOptions {
   mood: Mood
@@ -277,13 +283,15 @@ interface GestureOptions {
   ears: [number, number] | null
   /** fone à vista (Claude trabalhando com música): o Neko balança de tempos em tempos */
   music: boolean
+  /** Neko de prévia dos Ajustes: recebe o "Ver os gestos" mesmo dentro do painel aberto (os outros Nekos do painel não) */
+  preview?: boolean
 }
 
-/** Gesto em curso (classe neko-gesture-<nome> no grupo do bicho) ou null */
-export function useNekoGesture({ mood, glasses, enabled, target, ears, music }: GestureOptions): GestureName | null {
+/** Gesto em curso (classe neko-gesture-<nome> no grupo do bicho) ou null; forced = veio do "Ver os gestos" (vale com "Nenhum") */
+export function useNekoGesture({ mood, glasses, enabled, target, ears, music, preview = false }: GestureOptions): GestureName | null {
   const { gestures } = useContext(NekoStyleContext)
   const worked = useContext(NekoWorkContext)
-  const [active, setActive] = useState<GestureName | null>(null)
+  const [active, setActive] = useState<{ name: GestureName; forced: boolean } | null>(null)
   const busy = useRef(false)
   const endTimer = useRef<number | undefined>(undefined)
   const lastMood = useRef<Mood | null>(null)
@@ -294,17 +302,33 @@ export function useNekoGesture({ mood, glasses, enabled, target, ears, music }: 
   const due = useSyncExternalStore(subscribeStretch, () => stretchVersion)
   const on = enabled && gestures !== 'none'
 
-  const start = useCallback((name: GestureName) => {
-    if (busy.current || paused()) return
+  // Põe o gesto em curso (no lugar do que estiver) e tira a classe um pouco depois do fim
+  const run = useCallback((name: GestureName, forced: boolean) => {
+    window.clearTimeout(endTimer.current)
     busy.current = true
-    setActive(name)
+    setActive({ name, forced })
     endTimer.current = window.setTimeout(() => {
       busy.current = false
       setActive(null)
     }, GESTURE_MS[name] + 40)
   }, [])
 
+  const start = useCallback((name: GestureName) => {
+    if (busy.current || paused()) return
+    run(name, false)
+  }, [run])
+
   useEffect(() => () => window.clearTimeout(endTimer.current), [])
+
+  // "Ver os gestos": o gesto pedido toca já, com "Nenhum" e com o painel aberto, mas só nos Nekos que o gesto mexe (óculos no
+  // rosto, orelhas que giram) e fora das outras pausas. Dentro do painel, só o Neko de prévia dos Ajustes
+  useEffect(() => {
+    if (!enabled) return
+    return subscribeGesturePlay((name) => {
+      const inPanel = Boolean(target.current?.closest('.notch[data-open="true"]'))
+      if (demoAccepts(name, { fit: { glasses, ears: ears !== null }, preview, inPanel, paused: paused(true) })) run(name, true)
+    })
+  }, [enabled, preview, glasses, ears, target, run])
 
   // Duração do último trabalho terminado, lida pelo efeito de baixo (declarado antes dele: o valor já é o desta renderização)
   useEffect(() => { workedRef.current = worked }, [worked])
@@ -371,5 +395,13 @@ export function useNekoGesture({ mood, glasses, enabled, target, ears, music }: 
     return () => window.clearTimeout(timer)
   }, [on, gestures, due, start])
 
-  return on ? active : null
+  return shownGesture(active, enabled, on)
+}
+
+/**
+ * Gesto que o Neko mostra: o de evento ou de "de vez em quando" só com a opção ligada (on); o do "Ver os gestos" (forced) vale com
+ * qualquer escolha de Gestos, até "Nenhum", e só some se o Neko deixa de gesticular (enabled: painel com animação em loop, sombras)
+ */
+export function shownGesture(active: { name: GestureName; forced: boolean } | null, enabled: boolean, on: boolean): GestureName | null {
+  return active && (active.forced ? enabled : on) ? active.name : null
 }

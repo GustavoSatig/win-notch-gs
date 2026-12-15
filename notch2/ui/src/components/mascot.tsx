@@ -23,6 +23,8 @@ interface MascotProps {
   ghost?: boolean
   /** sem enfeites: pendurado e sentado (a região da janela cortaria o que passa da caixa) */
   bare?: boolean
+  /** Neko de prévia dos Ajustes: o "Ver os gestos" toca nele mesmo com o painel aberto */
+  preview?: boolean
 }
 
 // Piscada controlada por JS: só gera quadros durante os ~150 ms da piscada
@@ -48,7 +50,7 @@ function useBlink(enabled: boolean) {
 
 // Neko, o mascote do notch: o bicho escolhido (lib/neko-skins.ts) desenhado pelas formas dele, contorno e olhos na cor do humor
 // Animações em CSS (index.css): flutuar, varrer (focado), inclinar (curioso), pular (feliz), zzz (sono)
-export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, animated = true, ghost = false, bare = false }: MascotProps) {
+export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, animated = true, ghost = false, bare = false, preview = false }: MascotProps) {
   const blinking = useBlink(!ghost)
   const id = useId().replace(/:/g, '')
   const { color } = useMoodStyle(mood)
@@ -64,7 +66,7 @@ export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, anim
   const svgRef = useRef<SVGSVGElement>(null)
   const ears = useMemo(() => earPivot(skin), [skin])
   // o fone à vista faz o Neko balançar com a música
-  const gesture = useNekoGesture({ mood, glasses: look.glasses, enabled: !animated && !ghost, target: svgRef, ears, music: look.headphones })
+  const gesture = useNekoGesture({ mood, glasses: look.glasses, enabled: !animated && !ghost, target: svgRef, ears, music: look.headphones, preview })
   const gestureStyle = gesture ? gestureVars(fitGesture(drawnBox(skin, mood, shown), size), ears) : undefined
 
   const motionClass = !animated || ghost

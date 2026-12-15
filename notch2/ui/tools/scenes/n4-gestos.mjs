@@ -2,7 +2,8 @@
 // em todo bicho embutido, com e sem enfeites, no dock (24 px), pendurado e sentado (26 px); a contagem de quadros (animação
 // infinita e requestAnimationFrame) entre gestos e durante um gesto; as pausas (Nenhum, Só nos eventos, Modo Jogo, menos movimento,
 // arrasto, painel aberto) e o gesto que a pílula faz quando volta depois do cartão de "terminou".
-// N6 (mais gestos, leva 1): n6-espreguicar, n6-cochilo, n6-balanco, n6-pulinho-duplo e n6-quadros (prefixo n6-).
+// N6 (mais gestos, leva 1): n6-espreguicar, n6-cochilo, n6-balanco, n6-pulinho-duplo, n6-quadros e n6-ver-gestos (o botão dos Ajustes);
+// prefixo n6-.
 // Relógio parado e Math.random = 0.999 (piscada só depois de ~7 s; "de vez em quando" em ~60 s). Prints com o prefixo n4-.
 // Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 import fs from 'node:fs'
@@ -482,6 +483,132 @@ export default function scenes(ctx) {
         const seen = await evaluate('JSON.stringify(window.__gestures)')
         console.log(`  ${label}: ${seen} (esperado ${want})`)
       }
+    }),
+
+    // Ver os gestos (Ajustes › Neko › Aparência): o botão toca os 10 gestos um por vez no Neko de prévia da página e nos Nekos reais à
+    // vista (no Modo Notch a pílula some com o painel aberto; no Dock a barra fica). A. cada gesto parado no pico, com "Nenhum" e "Parar";
+    // B. rodando sozinho (~21 s): ordem, andamento "Agora: ... (N de M)", robô sem orelhas (de 9); C. sair da aba no meio; D. menos
+    // movimento e Modo Jogo (não toca); E. Modo Dock: o Neko da barra também gesticula
+    'n6-ver-gestos': run(async () => {
+      const ORDER = [['hop', 'neko-hop'], ['hop2', 'neko-hop2'], ['tilt', 'neko-tilt'], ['shake', 'neko-shake'], ['glasses', 'neko-glasses'], ['look', 'neko-look'], ['ears', 'neko-ears'], ['stretch', 'neko-stretch'], ['snooze', 'neko-snooze'], ['sway', 'neko-sway']]
+      const ROW = '[data-setting="neko.gestures"]'
+      const openLook = async (settings, docked = false) => {
+        if (docked) {
+          await dockLoad({ settings })
+          const n = await evaluate(`(() => { const b = document.querySelector('button[aria-label="Abrir o painel"]'); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+          await mouse('mouseMoved', n[0], n[1]); await sleep(1000)
+          const g = await evaluate(`(() => { const b = document.querySelector('button[aria-label="Ajustes"]'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+          if (g) { await click(g[0], g[1]); await sleep(500) } else console.log('  engrenagem não achada')
+        } else {
+          await load({ settings })
+          await click(VW / 2, 15, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500)
+        }
+        await clickText('Neko'); await sleep(400); await clickText('Aparência'); await sleep(400)
+        await evaluate(`document.querySelector(${JSON.stringify(ROW)}).scrollIntoView({ block: 'nearest' })`); await sleep(200)
+      }
+      // Gesto do Neko de prévia, gesto do Neko da barra do dock e a linha de andamento, agora
+      const seenNow = () => evaluate(`(() => {
+        const name = (el) => { const c = el && el.getAttribute('class'); const m = c && /neko-gesture-(hop2|hop|tilt|shake|glasses|look|ears|stretch|snooze|sway)/.exec(c); return m ? m[1] : null };
+        return {
+          preview: name(document.querySelector(${JSON.stringify(ROW + ' svg[role="img"] [class*="neko-gesture-"]')})),
+          dock: name(document.querySelector('button[aria-label="Abrir o painel"] svg [class*="neko-gesture-"]')),
+          status: (document.querySelector(${JSON.stringify(ROW + ' [role="status"]')}) || {}).textContent || '',
+        };
+      })()`)
+      const clickDemo = (label) => evaluate(`[...document.querySelectorAll(${JSON.stringify(ROW + ' button')})].find((b) => b.textContent.trim() === ${JSON.stringify(label)}).click()`)
+      // Neko de prévia com folga, normal e ×6
+      const previewCrop = async (name, pad = 8) => {
+        const r = await evaluate(`(() => { const s = document.querySelector(${JSON.stringify(ROW + ' svg[role="img"]')}); if (!s) return null; const b = s.getBoundingClientRect(); return [b.x, b.y, b.width, b.height] })()`)
+        if (!r) { console.log('  ' + name + ': prévia não achada'); return }
+        for (const [suffix, scale] of [['', 1.5], ['-x6', 6]]) {
+          const { data } = await call('Page.captureScreenshot', { format: 'png', clip: { x: Math.max(0, r[0] - pad), y: Math.max(0, r[1] - pad), width: r[2] + pad * 2, height: r[3] + pad * 2, scale } })
+          fs.writeFileSync(path.join(OUT, name + suffix + '.png'), Buffer.from(data, 'base64'))
+        }
+      }
+      // Deixa o teste rodar sozinho e anota, a cada 80 ms, o gesto da prévia, o do Neko da barra e a linha de andamento
+      const watchRun = async (label) => {
+        const previews = []
+        const docks = []
+        const texts = []
+        const push = (list, v) => { if (v && list[list.length - 1] !== v) list.push(v) }
+        const t0 = Date.now()
+        await clickDemo('Ver os gestos')
+        let ended = null
+        while (Date.now() - t0 < 40000) {
+          const s = await seenNow()
+          push(previews, s.preview); push(docks, s.dock); push(texts, s.status)
+          if (!s.status && texts.length) { ended = Date.now() - t0; break }
+          await sleep(80)
+        }
+        console.log(`  ${label}: terminou sozinho em ${ended} ms (esperado ~21000)`)
+        console.log(`    prévia: ${previews.join(' > ')}`)
+        console.log(`    Neko da barra: ${docks.join(' > ') || '(nenhum)'}`)
+        console.log(`    andamento: ${texts.join(' | ')}`)
+      }
+
+      // A. cada gesto no pico, na prévia (Modo Notch, "Nenhum": o teste toca mesmo assim); __hold segura o fim de cada gesto
+      await openLook(withNeko(STRIP, { gestures: 'none' }))
+      await ctx.shot('n6-ver-gestos-antes', 400); await clipCheck()
+      await evaluate('window.__hold = true; window.__gestures = []')
+      await clickDemo('Ver os gestos')
+      for (const [i, [name, anim]] of ORDER.entries()) {
+        const ok = await waitPeak(anim)
+        const s = await seenNow()
+        console.log(`  ${i + 1}. ${name}: ${ok ? 'no pico' : 'NÃO APARECEU'} · "${s.status}" · óculos na prévia: ${await evaluate(`!!document.querySelector(${JSON.stringify(ROW + ' .neko-glasses')})`)}`)
+        if (ok) await previewCrop(`n6-ver-gestos-${String(i + 1).padStart(2, '0')}-${name}`)
+      }
+      await ctx.shot('n6-ver-gestos-andamento', 400)
+      const before = (await evaluate('window.__gestures')).length
+      await clickDemo('Parar'); await sleep(200)
+      await evaluate('window.__hold = false')
+      await sleep(3500)
+      console.log(`  Parar: ${JSON.stringify(await seenNow())}; gestos novos em 3,5 s: ${(await evaluate('window.__gestures')).length - before} (esperado 0)`)
+      await ctx.shot('n6-ver-gestos-parado', 400)
+
+      // B. sozinho, do começo ao fim (no Modo Notch só a prévia gesticula: o Neko da pílula não está na tela com o painel aberto)
+      await openLook(withNeko(STRIP, { gestures: 'none' }))
+      await watchRun('Modo Notch, "Nenhum"')
+      await ctx.shot('n6-ver-gestos-fim', 400)
+      await openLook(withNeko(STRIP, { species: 'robo', gestures: 'events' }))
+      await watchRun('robô (sem orelhas: 9 gestos, "de 9")')
+
+      // C. sair da aba no meio: o resto não toca e, ao voltar, o botão está no começo
+      await openLook(withNeko(STRIP))
+      await clickDemo('Ver os gestos'); await sleep(2600)
+      await clickText('Humores'); await sleep(300)
+      await evaluate('window.__gestures = []')
+      await sleep(5000)
+      console.log(`  saiu da aba no meio: gestos depois = ${JSON.stringify(await evaluate('window.__gestures'))} (esperado [])`)
+      await clickText('Aparência'); await sleep(400)
+      console.log(`  de volta à aba: ${JSON.stringify(await seenNow())} (esperado sem andamento)`)
+
+      // D. pausas: menos movimento e Modo Jogo (o botão avisa e nada toca)
+      await openLook(withNeko(STRIP))
+      await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await sleep(300)
+      await evaluate('window.__gestures = []')
+      await clickDemo('Ver os gestos'); await sleep(3000)
+      console.log(`  menos movimento: ${JSON.stringify(await seenNow())} gestos=${JSON.stringify(await evaluate('window.__gestures'))} (esperado aviso e nenhum gesto)`)
+      await ctx.shot('n6-ver-gestos-menos-movimento', 400)
+      await call('Emulation.setEmulatedMedia', { features: [] })
+      await host({ type: 'game', on: true }); await sleep(500)
+      const hasRow = await evaluate(`!!document.querySelector(${JSON.stringify(ROW)})`)
+      console.log(`  Modo Jogo: linha Gestos na tela=${hasRow}`)
+      if (hasRow) {
+        await evaluate('window.__gestures = []')
+        await clickDemo('Ver os gestos'); await sleep(3000)
+        console.log(`    ${JSON.stringify(await seenNow())} gestos=${JSON.stringify(await evaluate('window.__gestures'))} (esperado aviso e nenhum gesto)`)
+      }
+      await host({ type: 'game', on: false })
+
+      // E. Modo Dock: a barra fica à vista com o painel aberto, então o Neko dela gesticula junto com a prévia
+      await openLook(withNeko(DOCK, { gestures: 'none' }), true)
+      await evaluate('window.__hold = true; window.__gestures = []')
+      await clickDemo('Ver os gestos')
+      if (await waitPeak('neko-hop')) { await shotBottom('n6-ver-gestos-dock-pe', 60); await previewCrop('n6-ver-gestos-dock-previa') }
+      await clickDemo('Parar')
+      await evaluate('window.__hold = false')
+      await openLook(withNeko(DOCK, { gestures: 'none' }), true)
+      await watchRun('Modo Dock, "Nenhum" (prévia e Neko da barra)')
     }),
 
     // 240 Hz: com o fone à vista (balanço armado), o espreguiçar e os gestos de vez em quando ligados, no dock, pendurado e sentado:

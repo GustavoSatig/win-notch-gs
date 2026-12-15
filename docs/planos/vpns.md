@@ -525,6 +525,12 @@ VP1, VP2 e VP3 tocam o host e os mesmos `vpn.ps1`/`vpn.test.ps1`: **uma de cada 
 
 1. **Que cliente de VPN o ThinkPad usa?** (VPN do próprio Windows, Cisco, GlobalProtect, FortiClient, WireGuard ou outro.)
    *Recomendação:* seguir com o desenho plugável. Depois da VP1, rodar no ThinkPad a leitura das descrições de placa e ajustar a tabela. Se não houver VPN nativa lá, **pular a VP2**.
+
+   **Resposta do Gustavo (15/12): o ThinkPad usa FortiClient e OpenVPN** (nenhuma VPN nativa do Windows). O que muda:
+   - A VP2 como está escrita (`rasdial`) não serve para esses dois. Vira: **OpenVPN** liga e desliga pelo `openvpn-gui.exe --command connect|disconnect <config>` [S, conferir]; **FortiClient** só mostra o estado (login costuma pedir MFA ou SAML, que fica na janela do próprio app e nunca passa pelo notch).
+   - A VP1 precisa listar também as **configuradas** desses dois, não só a placa que está ligada: OpenVPN pelos **nomes** das pastas e arquivos de configuração (`%USERPROFILE%\OpenVPN\config` e `%ProgramFiles%\OpenVPN\config`); FortiClient pelos **nomes** das chaves de túnel no registro (`...\Fortinet\FortiClient\Sslvpn\Tunnels` e `...\IPSec\Tunnels`) [S, conferir]. Nunca ler conteúdo de configuração, servidor nem usuário.
+   - O estado "ligada" desses dois vem do adaptador (`Fortinet`, `TAP-Windows`, `Wintun`, `ovpn-dco`). Sem como saber qual perfil está ligado quando há vários: decidir no plano revisado como mostrar isso.
+   - **Antes de revisar a VP1 e a VP2:** uma sonda só de leitura no ThinkPad (descrição e estado das placas, e só a contagem de configurações dos dois clientes, sem nomes) para confirmar esses caminhos.
 2. **Ligar ou desligar VPN pelo celular?**
    *Recomendação:* não. O celular só vê "VPN ligada (N)", sem nome.
 3. **Mostrar o nome da VPN na tela do PC (lista e aviso do Modo Jogo)?**

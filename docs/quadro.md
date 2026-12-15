@@ -1,8 +1,10 @@
 # Quadro do notch (o que está sendo feito agora)
 
-> Lista viva, curta, em português simples: **Frente › Fase (parte X de Y)**. A orquestradora atualiza a cada sessão aberta, juntada ou testada. Atualizado em 14/12/2026. Ponto de retomada completo: `docs/retomada.md`. Histórico detalhado: `LOG.md`; status antigo por fase: `NOTCH2.md`; planos: `docs/planos/`.
+> Lista viva, curta, em português simples: **Frente › Fase (parte X de Y)**. A orquestradora atualiza a cada sessão aberta, juntada ou testada. Atualizado em 15/12/2026. Ponto de retomada completo: `docs/retomada.md`. Histórico detalhado: `LOG.md`; status antigo por fase: `NOTCH2.md`; planos: `docs/planos/`.
 
 ## Fazendo agora
+**15/12:** `Hub - notch #43` = **Neko › Mais gestos (leva 1)** (sem plano próprio, pedido direto sobre a base do N4 em `docs/planos/neko-novo.md`): piscar, espreguiçar, cochilar com "Zzz", balançar com a música e pulinho duplo, e "de vez em quando" ligado por padrão. **Aberta em 15/12, a executora está trabalhando** (só interface, não mexe no host). O acenar (pata nova nos 5 bichos) fica para a leva 2, só quando o Gustavo pedir. Separado disso, a correção do dock para o CS (devolver o espaço já com o Modo Jogo ou o anti-cheat abertos) está só no código local da main, sem commit, esperando o teste dele numa partida pela FACEIT.
+
 **14/12 (tarde):** `Hub - notch #42` = **Janelas › Alt+Tab do notch (parte 2 de 2)** (plano `celular-extras.md` § JV2): **juntada na main em 14/12 e testada no notch real pelo Gustavo: ok** (a opção vem desligada: Ajustes › Teclado). A sessão #42 foi arquivada e o worktree e a branch local apagados em 14/12.
 
 **14/12 (tarde), em paralelo, as duas já juntadas na main; o Gustavo testou a aba Controle no celular e o arrastar arquivo **mais tarde** (celular: ok na primeira olhada; arquivo: ainda por testar):** `Hub - notch #40` = **Celular › O notch inteiro no celular (parte 2 de 4)**: aba Note, som e aparelhos (plano `celular-notch-inteiro.md` § NI2) e `Hub - notch #41` = **Celular › Mandar link e arquivo (parte 2 de 2)**: do PC para o celular (plano `celular-extras.md` § EV2). As sessões #40 e #41 foram arquivadas e os worktrees e as branches locais apagados em 14/12.

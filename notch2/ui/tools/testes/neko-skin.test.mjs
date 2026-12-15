@@ -161,8 +161,12 @@ test('enfeites escolhidos: catálogo, encaixe e o indicador vence', () => {
 test('config da interface: bicho, enfeites e gestos com lixo viram o padrão', async () => {
   const { normalizeSettings } = await import('../../src/lib/settings.ts')
   const look = (neko) => { const n = normalizeSettings({ neko }).neko; return [n.species, n.accessories.head, n.accessories.face, n.accessories.neck, n.gestures] }
-  assert.deepEqual(look(undefined), ['neko', null, null, null, 'events'])
-  assert.deepEqual(look({ species: '../x', accessories: 5, gestures: 'todos' }), ['neko', null, null, null, 'events'])
+  // padrão dos gestos: "Também de vez em quando" (desde o N6); quem escolheu "Só nos eventos" ou "Nenhum" continua com a escolha
+  assert.deepEqual(look(undefined), ['neko', null, null, null, 'all'])
+  assert.deepEqual(look({ species: '../x', accessories: 5, gestures: 'todos' }), ['neko', null, null, null, 'all'])
+  assert.deepEqual(look({ gestures: 'events' }), ['neko', null, null, null, 'events'])
+  assert.deepEqual(look({ gestures: 'none' }), ['neko', null, null, null, 'none'])
+  assert.equal((await import('../../src/lib/neko-style.ts')).DEFAULT_NEKO.gestures, 'all')
   assert.deepEqual(look({ species: 'Raposa', accessories: { head: 'gorro', face: '<b>', neck: 3 }, gestures: 'all' }), ['neko', 'gorro', null, null, 'all'])
   assert.deepEqual(look({ species: 'raposa', accessories: { head: null, face: 'escuros', neck: 'laco' }, gestures: 'none' }), ['raposa', null, 'escuros', 'laco', 'none'])
   const n = normalizeSettings({ neko: { glow: false, moods: { idle: { on: false } } } }).neko

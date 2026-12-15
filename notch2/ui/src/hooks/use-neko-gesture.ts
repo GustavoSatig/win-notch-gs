@@ -4,21 +4,46 @@ import type { Mood } from '../lib/moods'
 import { SKIN_LIMITS, REFERENCE_ANCHORS, SLOT_ANCHOR, type NekoAccessory, type NekoSkin } from '../lib/neko-skin'
 import { faceFor } from '../lib/neko-skins'
 import { shapesBox } from '../lib/neko-accessories'
-import { NekoStyleContext } from '../lib/neko-style'
+import { NekoStyleContext, NekoWorkContext } from '../lib/neko-style'
+import { createPresence, STRETCH_WAIT_MS } from '../lib/neko-presence'
 
-// Gestos do Neko (N4): um movimento curto, uma vez só (≤ 1 s, só transform e opacity, em styles/neko-gestures.css).
-// "Só nos eventos": na troca de humor (Feliz pulinho, Curioso inclina com "!", Bravo tremida, Focado óculos descem).
-// "Também de vez em quando": olhar pro lado ou mexer as orelhas a cada 30–60 s (timer em JS, nada em loop no CSS).
+// Gestos do Neko: um movimento curto, uma vez só (≤ 1 s, só transform e opacity, em styles/neko-gestures.css).
+// "Só nos eventos": na troca de humor (Feliz pulinho, ou pulinho duplo depois de um trabalho longo; Curioso inclina com "!";
+//   Bravo tremida; Focado óculos descem; Com sono cochila com "Zzz").
+// "Também de vez em quando": olhar pro lado ou mexer as orelhas a cada 30–60 s; balançar com a música a cada 8–12 s
+//   (com o fone à vista); espreguiçar quando o Gustavo volta ao note (timers em JS, nada em loop no CSS).
 // Pausa com a janela escondida, Modo Jogo, menos movimento no sistema, painel aberto e arrasto.
 
-export type GestureName = 'hop' | 'tilt' | 'shake' | 'glasses' | 'look' | 'ears'
+export type GestureName = 'hop' | 'hop2' | 'tilt' | 'shake' | 'glasses' | 'look' | 'ears' | 'stretch' | 'snooze' | 'sway'
 export type Box = [number, number, number, number]
 
-/** Duração de cada gesto (igual ao CSS); a classe sai um pouco depois */
-export const GESTURE_MS: Record<GestureName, number> = { hop: 700, tilt: 900, shake: 520, glasses: 480, look: 900, ears: 560 }
+/** Duração de cada gesto (igual ao CSS); a classe sai um pouco depois. O cochilo são 3 "Z" de SNOOZE_Z_MS, um a cada SNOOZE_STAGGER_MS */
+export const GESTURE_MS: Record<GestureName, number> = { hop: 700, hop2: 900, tilt: 900, shake: 520, glasses: 480, look: 900, ears: 560, stretch: 800, snooze: 900, sway: 900 }
 
-/** Amplitude cheia, em unidades do viewBox 64x64 (graus na inclinação); o fitGesture reduz para caber */
-export const GESTURE_PEAK = { hop: 4, shrink: 0.08, squashX: 0.05, squashY: 0.08, tilt: 6, shake: 1.6, glasses: 5, look: 2, ears: 9 } as const
+/** Amplitude cheia, em unidades do viewBox 64x64 (graus na inclinação e no balanço; fração no esticar); o fitGesture reduz para caber */
+export const GESTURE_PEAK = { hop: 4, shrink: 0.08, squashX: 0.05, squashY: 0.08, tilt: 6, shake: 1.6, glasses: 5, look: 2, ears: 9, stretch: 0.08, sway: 5, snoozeRise: 2, snoozeDrift: 1 } as const
+
+/** Trabalho do Claude que durou isto ou mais (do pedido ao fim) faz o pulinho duplo no lugar do simples */
+export const LONG_WORK_MS = 2 * 60_000
+
+/** Balançar com a música: espera de 8 a 12 s entre um balanço e o próximo */
+export const SWAY_MIN_MS = 8_000
+export const SWAY_SPAN_MS = 4_000
+
+/** Cochilo: os 3 "Z" aparecem um depois do outro (o último termina em GESTURE_MS.snooze) */
+export const SNOOZE_Z_MS = 600
+export const SNOOZE_STAGGER_MS = 150
+/** "Z" do cochilo (canto de cima à direita, em unidades do viewBox, na posição final): lado do Z e canto de cima à esquerda */
+export const SNOOZE_Z = [{ x: 36.5, y: 21, size: 8.5 }, { x: 48, y: 13.5, size: 7 }, { x: 54.5, y: 5.5, size: 5 }] as const
+/** Traço do "Z": contorno escuro por baixo e traço na cor do humor por cima (o contorno passa meia largura do traço do Z) */
+export const SNOOZE_STROKE = { outline: 3, ink: 1.5 } as const
+
+/** Caminho de um "Z" do cochilo */
+export const snoozePath = (z: { x: number; y: number; size: number }) => `M${z.x} ${z.y}h${z.size}l${-z.size} ${z.size}h${z.size}`
+
+/** Espreguiçar devido: espera para a janela e o mouse assentarem antes da primeira tentativa, e entre as tentativas enquanto não há hora livre */
+const STRETCH_DELAY_MS = 400
+const STRETCH_RETRY_MS = 1_500
 
 /** Chão do bicho no viewBox: o pulinho amassa e a inclinação entorta a partir dele (nada sobe nem desce na inclinação) */
 export const GROUND_Y = 58
@@ -29,12 +54,16 @@ export const MAX_SHIFT_PX = 2
 const IDLE_MIN_MS = 30_000
 const IDLE_SPAN_MS = 30_000
 
-/** Gesto da troca de humor (null = nenhum); os óculos só descem se estiverem no rosto */
-export function eventGesture(from: Mood, to: Mood, glasses: boolean): GestureName | null {
+/**
+ * Gesto da troca de humor (null = nenhum); os óculos só descem se estiverem no rosto. workedMs = quanto durou o trabalho que
+ * acabou de terminar (0 = não sei): a partir de LONG_WORK_MS o Feliz faz o pulinho duplo
+ */
+export function eventGesture(from: Mood, to: Mood, glasses: boolean, workedMs = 0): GestureName | null {
   if (from === to) return null
-  if (to === 'done') return 'hop'
+  if (to === 'done') return workedMs >= LONG_WORK_MS ? 'hop2' : 'hop'
   if (to === 'waiting') return 'tilt'
   if (to === 'limit') return 'shake'
+  if (to === 'sleepy') return 'snooze'
   if (to === 'working') return glasses ? 'glasses' : null
   return null
 }
@@ -47,6 +76,11 @@ export function idleGestures(earPivotOf: [number, number] | null): GestureName[]
 /** Próxima espera do "de vez em quando": 30 a 60 s */
 export function idleDelay(random: () => number = Math.random): number {
   return IDLE_MIN_MS + Math.floor(random() * IDLE_SPAN_MS)
+}
+
+/** Próxima espera do balanço com a música: 8 a 12 s */
+export function swayDelay(random: () => number = Math.random): number {
+  return SWAY_MIN_MS + Math.floor(random() * SWAY_SPAN_MS)
 }
 
 const union = (a: Box | null, b: Box): Box => (a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : b)
@@ -90,6 +124,10 @@ export interface GestureFit {
   tilt: number
   /** tremida (unidades para cada lado) */
   shake: number
+  /** esticar: fração a mais na altura (e a metade a menos na largura) a partir do chão, para o alto não passar do topo */
+  stretch: number
+  /** balançar: graus de skew a partir do chão para cada lado (o alto vai e volta) */
+  sway: number
 }
 
 const floor2 = (n: number) => Math.max(0, Math.floor(n * 100) / 100)
@@ -110,6 +148,16 @@ export function fitGesture(box: Box, size: number): GestureFit {
   const squashX = Math.min(GESTURE_PEAK.squashX, (32 - min) / (32 - x0) - 1, (max - 32) / (x1 - 32) - 1, reach / half)
   const squashY = Math.min(GESTURE_PEAK.squashY, reach / tall)
   const tan = Math.min(Math.tan((GESTURE_PEAK.tilt * Math.PI) / 180), (max - x1) / tall, reach / tall, below ? (x0 - min) / below : Infinity)
+  // balanço: o mesmo skew da inclinação, mas para os dois lados (vale o lado mais apertado)
+  const side = Math.min(x0 - min, max - x1)
+  const swayTan = Math.min(Math.tan((GESTURE_PEAK.sway * Math.PI) / 180), side / tall, reach / Math.max(tall, below), below ? side / below : Infinity)
+  // esticar: o topo sobe tall × fração (nunca passa do topo da caixa nem de 2 px); o que passa do chão desce below × fração
+  const stretch = Math.min(
+    GESTURE_PEAK.stretch,
+    (y0 - min) / tall,
+    reach / Math.max(tall, below),
+    below ? Math.max(0, (max - GROUND_Y) / below - 1) : Infinity,
+  )
   return {
     hop,
     lift: Math.round((1 - shrink) * 1000) / 1000,
@@ -117,6 +165,8 @@ export function fitGesture(box: Box, size: number): GestureFit {
     squashY: floor2(squashY),
     tilt: Math.max(0, Math.floor(((Math.atan(Math.max(0, tan)) * 180) / Math.PI) * 4) / 4),
     shake: floor2(Math.min(GESTURE_PEAK.shake, x0 - min, max - x1, reach)),
+    stretch: Math.max(0, Math.floor(stretch * 1000) / 1000),
+    sway: Math.max(0, Math.floor(((Math.atan(Math.max(0, swayTan)) * 180) / Math.PI) * 4) / 4),
   }
 }
 
@@ -129,6 +179,8 @@ export function gestureVars(fit: GestureFit, ears: [number, number] | null): CSS
     '--neko-sy': fit.squashY,
     '--neko-tilt': fit.tilt,
     '--neko-shake': fit.shake,
+    '--neko-stretch': fit.stretch,
+    '--neko-sway': fit.sway,
     ...(ears ? { '--neko-ear-x': `${ears[0]}px`, '--neko-ear-y': `${ears[1]}px` } : null),
   } as CSSProperties
 }
@@ -139,11 +191,39 @@ let hostState = { game: false, dragging: false }
 const hostListeners = new Set<() => void>()
 let hostSubscribed = false
 
+// ---------- Espreguiçar: o Gustavo voltou ao note (fora do React, como o resto) ----------
+
+const presence = createPresence(() => Date.now())
+/** Até quando um espreguiçar devido espera uma hora livre (0 = nenhum devido); stretchVersion acorda quem está montado */
+let stretchUntil = 0
+let stretchVersion = 0
+const stretchListeners = new Set<() => void>()
+
+function dueStretch() {
+  stretchUntil = Date.now() + STRETCH_WAIT_MS
+  stretchVersion++
+  stretchListeners.forEach((l) => l())
+}
+
+function subscribeStretch(listener: () => void) {
+  stretchListeners.add(listener)
+  return () => { stretchListeners.delete(listener) }
+}
+
+/** Janela voltando a ficar à vista e interação com o notch depois de muito tempo parado (só compara horários: nada roda sozinho) */
+function watchPresence() {
+  document.addEventListener('visibilitychange', () => { if (presence.hidden(document.hidden)) dueStretch() })
+  const seen = () => { if (presence.activity()) dueStretch() }
+  for (const type of ['pointermove', 'pointerdown', 'keydown']) document.addEventListener(type, seen, { capture: true, passive: true })
+}
+
 function subscribeHost(listener: () => void) {
   if (!hostSubscribed) {
     hostSubscribed = true
+    watchPresence()
     // Modo Jogo e arrasto vêm do host; o ouvinte fica para sempre (o Neko sempre existe em algum lugar da tela)
     onHostMessage((message) => {
+      if (message.type === 'game' && presence.game(message.on)) dueStretch()
       const next =
         message.type === 'game' ? { ...hostState, game: message.on }
           : message.type === 'placement' ? { ...hostState, dragging: message.dragging }
@@ -195,18 +275,23 @@ interface GestureOptions {
   target: RefObject<SVGSVGElement | null>
   /** pivô das orelhas do bicho (earPivot) */
   ears: [number, number] | null
+  /** fone à vista (Claude trabalhando com música): o Neko balança de tempos em tempos */
+  music: boolean
 }
 
 /** Gesto em curso (classe neko-gesture-<nome> no grupo do bicho) ou null */
-export function useNekoGesture({ mood, glasses, enabled, target, ears }: GestureOptions): GestureName | null {
+export function useNekoGesture({ mood, glasses, enabled, target, ears, music }: GestureOptions): GestureName | null {
   const { gestures } = useContext(NekoStyleContext)
+  const worked = useContext(NekoWorkContext)
   const [active, setActive] = useState<GestureName | null>(null)
   const busy = useRef(false)
   const endTimer = useRef<number | undefined>(undefined)
   const lastMood = useRef<Mood | null>(null)
   const live = useRef(false)
+  const workedRef = useRef(worked)
   const host = useSyncExternalStore(subscribeHost, () => hostState)
   const quiet = useSyncExternalStore(subscribePage, pageQuiet)
+  const due = useSyncExternalStore(subscribeStretch, () => stretchVersion)
   const on = enabled && gestures !== 'none'
 
   const start = useCallback((name: GestureName) => {
@@ -221,6 +306,9 @@ export function useNekoGesture({ mood, glasses, enabled, target, ears }: Gesture
 
   useEffect(() => () => window.clearTimeout(endTimer.current), [])
 
+  // Duração do último trabalho terminado, lida pelo efeito de baixo (declarado antes dele: o valor já é o desta renderização)
+  useEffect(() => { workedRef.current = worked }, [worked])
+
   // Troca de humor: um gesto (no próximo ciclo, fora do efeito). Ao aparecer, o Neko da tela compara com o último humor mostrado
   useEffect(() => {
     if (lastMood.current === null) live.current = enabled && !target.current?.closest('.notch[data-open="true"]')
@@ -228,7 +316,7 @@ export function useNekoGesture({ mood, glasses, enabled, target, ears }: Gesture
     lastMood.current = mood
     if (live.current) shownMood = mood
     if (!on) return
-    const name = eventGesture(from, mood, glasses)
+    const name = eventGesture(from, mood, glasses, workedRef.current)
     if (!name) return
     const timer = window.setTimeout(() => start(name), 0)
     return () => window.clearTimeout(timer)
@@ -249,6 +337,39 @@ export function useNekoGesture({ mood, glasses, enabled, target, ears }: Gesture
     arm()
     return () => window.clearTimeout(timer)
   }, [idle, ears, target, start])
+
+  // Balançar com a música: com o fone à vista, um balanço a cada 8–12 s (timer em JS; para quando a música ou o trabalho param)
+  const swaying = idle && music
+  useEffect(() => {
+    if (!swaying || target.current?.closest('.notch[data-open="true"]')) return
+    let timer: number
+    const arm = () => {
+      timer = window.setTimeout(() => {
+        start('sway')
+        arm()
+      }, swayDelay())
+    }
+    arm()
+    return () => window.clearTimeout(timer)
+  }, [swaying, target, start])
+
+  // Espreguiçar: o Gustavo voltou ao note (janela à vista de novo, Modo Jogo acabou ou mexeu no notch depois de muito tempo parado).
+  // O espreguiçar devido espera uma hora livre (painel fechado, sem arrasto) por até STRETCH_WAIT_MS; sem nada devido, só uma checagem
+  useEffect(() => {
+    if (!on || gestures !== 'all') return
+    let timer: number
+    const attempt = () => {
+      if (Date.now() >= stretchUntil) return
+      if (!busy.current && !paused()) {
+        stretchUntil = 0
+        start('stretch')
+        return
+      }
+      timer = window.setTimeout(attempt, STRETCH_RETRY_MS)
+    }
+    timer = window.setTimeout(attempt, STRETCH_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [on, gestures, due, start])
 
   return on ? active : null
 }

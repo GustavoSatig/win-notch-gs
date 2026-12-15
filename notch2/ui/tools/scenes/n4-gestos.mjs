@@ -2,6 +2,7 @@
 // em todo bicho embutido, com e sem enfeites, no dock (24 px), pendurado e sentado (26 px); a contagem de quadros (animação
 // infinita e requestAnimationFrame) entre gestos e durante um gesto; as pausas (Nenhum, Só nos eventos, Modo Jogo, menos movimento,
 // arrasto, painel aberto) e o gesto que a pílula faz quando volta depois do cartão de "terminou".
+// N6 (mais gestos, leva 1): n6-espreguicar, n6-cochilo, n6-balanco, n6-pulinho-duplo e n6-quadros (prefixo n6-).
 // Relógio parado e Math.random = 0.999 (piscada só depois de ~7 s; "de vez em quando" em ~60 s). Prints com o prefixo n4-.
 // Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 import fs from 'node:fs'
@@ -44,11 +45,13 @@ export default function scenes(ctx) {
       window.__raf = 0;
       const raf = window.requestAnimationFrame.bind(window);
       window.requestAnimationFrame = (cb) => { window.__raf++; return raf(cb) };
-      window.__long = new Set(); window.__fast = ${fast}; window.__hold = false;
+      window.__long = new Set(); window.__fast = ${fast}; window.__hold = false; window.__fastSway = false;
       const st = window.setTimeout.bind(window), ct = window.clearTimeout.bind(window);
       window.setTimeout = (fn, ms = 0, ...a) => {
         const long = ms >= 25000;
-        const wait = long && window.__fast ? ms / 100 : window.__hold && ms >= 500 && ms <= 1000 ? 600000 : ms;
+        const sway = ms >= 8000 && ms <= 12000; // espera do balanço com a música (8–12 s)
+        const held = window.__hold && ms >= 500 && ms <= 1000; // fim do gesto
+        const wait = long && window.__fast ? ms / 100 : sway && window.__fastSway ? ms / 100 : held ? 600000 : ms;
         const id = st((...b) => { window.__long.delete(id); typeof fn === 'function' ? fn(...b) : 0 }, wait, ...a);
         if (long) window.__long.add(id);
         return id;
@@ -59,7 +62,7 @@ export default function scenes(ctx) {
       new MutationObserver((list) => {
         for (const m of list) {
           const c = m.target.getAttribute && m.target.getAttribute('class');
-          const g = c && /neko-gesture-(hop|tilt|shake|glasses|look|ears)/.exec(c);
+          const g = c && /neko-gesture-(hop2|hop|tilt|shake|glasses|look|ears|stretch|snooze|sway)/.exec(c);
           if (g) window.__gestures.push(g[1]);
         }
       }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
@@ -129,11 +132,12 @@ export default function scenes(ctx) {
   }
 
   // Pico de cada gesto (ms) para parar a animação e tirar o print
-  const PEAK = { 'neko-hop': 294, 'neko-tilt': 450, 'neko-shake': 73, 'neko-glasses': 140, 'neko-look': 400, 'neko-ears': 112, 'neko-mark': 450 }
-  const freezeAtPeak = () => evaluate(`(() => {
-    const peak = ${JSON.stringify(PEAK)};
+  // (N6: pulinho duplo no 1º pico, esticar no alto, balanço para um lado, os 3 "Z" já à vista; o "Z" tem atraso próprio)
+  const PEAK = { 'neko-hop': 294, 'neko-hop2': 198, 'neko-tilt': 450, 'neko-shake': 73, 'neko-glasses': 140, 'neko-look': 400, 'neko-ears': 112, 'neko-mark': 450, 'neko-stretch': 400, 'neko-sway': 225, 'neko-snooze': 250 }
+  const freezeAtPeak = (override = {}) => evaluate(`(() => {
+    const peak = ${JSON.stringify({ ...PEAK, ...override })};
     const list = document.getAnimations().filter((a) => a.animationName in peak);
-    for (const a of list) { a.pause(); a.currentTime = peak[a.animationName] }
+    for (const a of list) { a.pause(); a.currentTime = peak[a.animationName] + (a.effect.getTiming().delay || 0) }
     return list.map((a) => a.animationName);
   })()`)
   // Troca o humor e para o gesto no pico (o fim do gesto espera com __hold)
@@ -145,9 +149,23 @@ export default function scenes(ctx) {
     await crop(name)
     if (!paused.length) console.log('    (nenhum gesto rodando)')
   }
-  // Gesto de "de vez em quando" sem esperar 30–60 s: __fast encurta o timer; o sorteio escolhe o gesto (0 = olhar, 0,999 = orelhas)
+  // Espera o gesto <animação> aparecer (até ~4 s) e o para no pico; true se achou (o fim do gesto espera com __hold)
+  const waitPeak = (animation) => evaluate(`new Promise((resolve) => {
+    const t0 = performance.now();
+    const look = () => {
+      const list = document.getAnimations().filter((a) => a.animationName === ${JSON.stringify(animation)});
+      if (list.length) { for (const a of list) { a.pause(); a.currentTime = ${PEAK[animation]} + (a.effect.getTiming().delay || 0) } resolve(true) }
+      else if (performance.now() - t0 > 4000) resolve(false);
+      else setTimeout(look, 5);
+    };
+    look();
+  })`)
+  // Gesto de "de vez em quando" sem esperar 30–60 s: __fast encurta o timer; o sorteio escolhe o gesto pela posição na lista do bicho
+  // (olhar, orelhas só em bicho com orelha espelhada: o meio de cada fatia)
   const idleAt = async (name, want, settings) => {
-    await evaluate(`Math.random = () => ${want === 'look' ? 0 : 0.999}; window.__hold = true; window.__gestures = []; window.__fast = true`)
+    const species = settings.neko.species
+    const options = ['look', ...(species === 'robo' || species === 'neko-retro' ? [] : ['ears'])]
+    await evaluate(`Math.random = () => ${(options.indexOf(want) + 0.5) / options.length}; window.__hold = true; window.__gestures = []; window.__fast = true`)
     // rearma o timer já acelerado: "Só nos eventos" e de volta para "Também de vez em quando"
     await host({ type: 'notchConfig', ...settings, neko: { ...settings.neko, gestures: 'events' } }); await sleep(100)
     await host({ type: 'notchConfig', ...settings })
@@ -308,6 +326,198 @@ export default function scenes(ctx) {
       await sleep(7000)
       { const { data } = await call('Page.captureScreenshot', { format: 'png', clip: { x: VW / 2 - 250, y: 0, width: 500, height: 80, scale: 1.5 } }); fs.writeFileSync(path.join(OUT, 'n4-volta-depois.png'), Buffer.from(data, 'base64')) }
       console.log(`  cartão aberto: neko-na-tela=${during[0]} gestos=${during[1]}; depois que o cartão some: gestos=${JSON.stringify(await evaluate('window.__gestures'))}`)
+    }),
+
+    // ---------- N6 · Mais gestos (leva 1): uma cena por gesto ----------
+
+    // Espreguiçar: o Gustavo volta ao note. (a) janela escondida por 11 min e à vista de novo; (b) 31 min sem mexer no notch e o mouse
+    // chega; controles: janela escondida só 5 min, "Só nos eventos". O relógio da página anda de uma vez (Date.now trocado)
+    'n6-espreguicar': run(async () => {
+      const awayThenBack = (minutes) => evaluate(`(() => {
+        const base = Date.now();
+        window.__hidden = true;
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__hidden });
+        document.dispatchEvent(new Event('visibilitychange'));
+        Date.now = () => base + ${minutes} * 60000;
+        window.__hidden = false;
+        document.dispatchEvent(new Event('visibilitychange'));
+      })()`)
+      const idleThenMouse = (minutes) => evaluate(`(() => { const base = Date.now(); Date.now = () => base + ${minutes} * 60000; document.dispatchEvent(new Event('pointermove')) })()`)
+      for (const species of await skinIds()) {
+        for (const [tag, accessories] of [['', {}], ['-enfeites', ACC]]) {
+          await dockLoad({ settings: withNeko(DOCK, { species, accessories, gestures: 'all' }) })
+          await evaluate('window.__hold = true; window.__gestures = []')
+          await crop(`n6-${species}${tag}-espreguicar-antes`, { zoom: false })
+          await awayThenBack(11)
+          if (await waitPeak('neko-stretch')) await crop(`n6-${species}${tag}-espreguicar`)
+          else console.log(`  ${species}${tag}: espreguiçar não apareceu`)
+        }
+      }
+      const control = async (label, settings, trigger) => {
+        await dockLoad({ settings })
+        await evaluate('window.__hold = true; window.__gestures = []')
+        await trigger()
+        await sleep(2500)
+        console.log(`  ${label}: gestos=${JSON.stringify(await evaluate('window.__gestures'))}`)
+      }
+      const ALL = withNeko(DOCK, { gestures: 'all' })
+      await control('controle: 11 min escondida (deve espreguiçar)', ALL, () => awayThenBack(11))
+      await control('janela escondida só 5 min (não)', ALL, () => awayThenBack(5))
+      await control('31 min parado e o mouse chega (deve espreguiçar)', ALL, () => idleThenMouse(31))
+      await control('29 min parado e o mouse chega (não)', ALL, () => idleThenMouse(29))
+      await control('Só nos eventos, 11 min escondida (não)', withNeko(DOCK, { gestures: 'events' }), () => awayThenBack(11))
+      // devido com o painel aberto: espera e espreguiça quando o painel fecha (até 30 s depois de ficar devido)
+      await dockLoad({ settings: ALL })
+      await evaluate('window.__hold = false; window.__gestures = []')
+      const r = await evaluate(`(() => { const b = document.querySelector(${JSON.stringify(NEKO)}).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2] })()`)
+      await mouse('mouseMoved', r[0], r[1]); await sleep(900)
+      await awayThenBack(11)
+      await sleep(2500)
+      const during = await evaluate('JSON.stringify(window.__gestures)')
+      await mouse('mouseMoved', 5, VH - 5); await sleep(3500)
+      console.log(`  painel aberto e depois fechado: durante=${during} depois=${await evaluate('JSON.stringify(window.__gestures)')} (esperado: nada durante, espreguiçar depois)`)
+    }),
+
+    // Cochilo ("Com sono"): entra no humor de madrugada (o relógio da página passa para 03:10 e uma mensagem do host atualiza o relógio
+    // lento); os 3 "Z" no pico, no dock com e sem enfeites, pendurado e sentado
+    'n6-cochilo': run(async () => {
+      const NIGHT = new Date(2026, 11, 8, 3, 10, 0).getTime()
+      const toNight = async () => {
+        await evaluate(`window.__hold = true; window.__gestures = []; Date.now = () => ${NIGHT}`)
+        await mood('idle')
+        await sleep(150)
+        if (!(await waitPeak('neko-snooze'))) console.log('    (cochilo não apareceu)')
+      }
+      for (const species of await skinIds()) {
+        for (const [tag, accessories] of [['', {}], ['-enfeites', ACC]]) {
+          await dockLoad({ settings: withNeko(DOCK, { species, accessories }) })
+          await crop(`n6-${species}${tag}-cochilo-antes`, { zoom: false })
+          await toNight()
+          await crop(`n6-${species}${tag}-cochilo`)
+        }
+      }
+      for (const species of ['neko', 'raposa', 'robo']) {
+        await load({ settings: withNeko(HANG, { species }) })
+        await toNight()
+        await crop(`n6-${species}-pendurado-cochilo`)
+        const { data } = await call('Page.captureScreenshot', { format: 'png', clip: { x: VW / 2 - 60, y: 0, width: 120, height: 40, scale: 4 } })
+        fs.writeFileSync(path.join(OUT, `n6-${species}-pendurado-cochilo-topo.png`), Buffer.from(data, 'base64'))
+        await dockLoad({ settings: withNeko(SIT, { species }) })
+        await toNight()
+        await crop(`n6-${species}-sentado-cochilo`)
+        await shotBottom(`n6-${species}-sentado-cochilo-pe`, 60)
+      }
+      // "Só nos eventos" também cochila (é troca de humor); "Nenhum" não
+      for (const gestures of ['events', 'none']) {
+        await dockLoad({ settings: withNeko(DOCK, { gestures }) })
+        await evaluate(`window.__gestures = []; Date.now = () => ${NIGHT}`)
+        await mood('idle'); await sleep(1200)
+        console.log(`  ${gestures}: gestos=${JSON.stringify(await evaluate('window.__gestures'))}`)
+      }
+    }),
+
+    // Balançar com a música: Focado + música tocando = fone à vista; o balanço vem a cada 8–12 s (aqui encurtado 100× com __fastSway),
+    // para quando a música para e não vem no Modo Jogo. Dois prints por bicho: um lado e o outro (45% e 75% do gesto)
+    'n6-balanco': run(async () => {
+      const MUSIC = MEDIA.map((m) => ({ ...m, positionAt: DAY }))
+      for (const species of await skinIds()) {
+        await dockLoad({ settings: withNeko(DOCK, { species, gestures: 'all' }), from: 'working' })
+        await evaluate('window.__fastSway = true; window.__hold = true; window.__gestures = []') // antes da música: o timer já nasce curto
+        await host({ type: 'media', sessions: MUSIC })
+        if (await waitPeak('neko-sway')) {
+          await crop(`n6-${species}-balanco-a`)
+          await freezeAtPeak({ 'neko-sway': 675 })
+          await crop(`n6-${species}-balanco-b`)
+        } else console.log(`  ${species}: balanço não apareceu`)
+      }
+      // para quando a música para; não vem com o Modo Jogo ligado
+      await dockLoad({ settings: withNeko(DOCK, { gestures: 'all' }), from: 'working' })
+      await evaluate('window.__fastSway = true; window.__gestures = []')
+      await host({ type: 'media', sessions: MUSIC })
+      await sleep(1500)
+      const playing = await evaluate(`window.__gestures.filter((g) => g === 'sway').length`)
+      await host({ type: 'media', sessions: [] })
+      await sleep(1200) // o que já estava em curso termina
+      await evaluate('window.__gestures = []')
+      await sleep(2500)
+      console.log(`  com música: ${playing} balanços em 1,5 s; depois que a música parou: ${await evaluate(`window.__gestures.filter((g) => g === 'sway').length`)} em 2,5 s (esperado: vários, 0)`)
+      await host({ type: 'media', sessions: MUSIC }); await sleep(800)
+      await host({ type: 'game', on: true }); await sleep(1200)
+      await evaluate('window.__gestures = []')
+      await sleep(2500)
+      console.log(`  Modo Jogo ligado: ${await evaluate(`window.__gestures.filter((g) => g === 'sway').length`)} balanços em 2,5 s (esperado: 0)`)
+      // "Só nos eventos": sem balanço
+      await host({ type: 'game', on: false })
+      await dockLoad({ settings: withNeko(DOCK, { gestures: 'events' }), from: 'working' })
+      await evaluate('window.__fastSway = true; window.__gestures = []')
+      await host({ type: 'media', sessions: MUSIC }); await sleep(2500)
+      console.log(`  Só nos eventos: ${await evaluate(`window.__gestures.filter((g) => g === 'sway').length`)} balanços em 2,5 s (esperado: 0)`)
+    }),
+
+    // Pulinho duplo: o trabalho que terminou durou 5 min 40 s (duplo); prints nos dois picos. Depois, os limites: 1 min 30 s e 1 min 59 s
+    // dão o pulinho simples; 2 min exatos dão o duplo (LONG_WORK_MS)
+    'n6-pulinho-duplo': run(async () => {
+      const done = (inicio) => ({ sessions: [sess('p1', 'pronto', { inicio: at(inicio), fim: at(30000), atualizado: at(30000), resumo: 'Terminei' })], limit: null })
+      const finish = (cfg) => host({ type: 'claude', requests: [], ...cfg })
+      for (const species of await skinIds()) {
+        for (const [tag, accessories] of [['', {}], ['-enfeites', ACC]]) {
+          await dockLoad({ settings: withNeko(DOCK, { species, accessories }), from: 'working' })
+          await evaluate('window.__hold = true; window.__gestures = []')
+          await crop(`n6-${species}${tag}-pulinho-duplo-antes`, { zoom: false })
+          await finish(done(400000))
+          await sleep(80)
+          const paused = await freezeAtPeak()
+          await crop(`n6-${species}${tag}-pulinho-duplo-1`)
+          await freezeAtPeak({ 'neko-hop2': 558 })
+          await crop(`n6-${species}${tag}-pulinho-duplo-2`)
+          if (!paused.includes('neko-hop2')) console.log(`    ${species}${tag}: pulinho duplo não rodou (${JSON.stringify(paused)})`)
+        }
+      }
+      const cases = [['5 min 40 (duplo)', done(370000), 'hop2'], ['1 min 30 (simples)', done(120000), 'hop'], ['2 min exatos (duplo)', done(150000), 'hop2'], ['1 min 59 (simples)', done(149000), 'hop']]
+      for (const [label, cfg, want] of cases) {
+        await dockLoad({ settings: withNeko(DOCK), from: 'working' })
+        await evaluate('window.__gestures = []')
+        await finish(cfg)
+        await sleep(1200)
+        const seen = await evaluate('JSON.stringify(window.__gestures)')
+        console.log(`  ${label}: ${seen} (esperado ${want})`)
+      }
+    }),
+
+    // 240 Hz: com o fone à vista (balanço armado), o espreguiçar e os gestos de vez em quando ligados, no dock, pendurado e sentado:
+    // nada infinito e 0 rAF em 5 s; durante o espreguiçar, o cochilo e o balanço: só animações finitas e 0 rAF; depois, nada sobra
+    'n6-quadros': run(async () => {
+      const all = (s) => withNeko(s, { species: 'raposa', gestures: 'all' })
+      const MUSIC = MEDIA.map((m) => ({ ...m, positionAt: DAY }))
+      await dockLoad({ settings: all(DOCK), from: 'working' })
+      await host({ type: 'media', sessions: MUSIC })
+      await frames('dock com música (balanço armado)')
+      await load({ settings: all(HANG) }); await frames('pendurado')
+      await dockLoad({ settings: all(SIT) }); await frames('sentado')
+      const during = async (label, trigger, wait = 300) => {
+        await dockLoad({ settings: all(DOCK) })
+        await sleep(300)
+        const r0 = await evaluate('window.__raf')
+        await trigger()
+        await sleep(wait)
+        const running = await evaluate(`document.getAnimations().filter((a) => a.playState === 'running').map((a) => { const t = a.effect.getComputedTiming(); return (a.animationName || a.constructor.name) + ':' + t.iterations + 'x' + Math.round(t.duration) + 'ms' })`)
+        await sleep(1500)
+        const r1 = await evaluate('window.__raf')
+        const left = await evaluate(`[document.getAnimations().filter((a) => String(a.animationName).startsWith('neko-')).length, document.querySelectorAll('[class*="neko-gesture-"]').length]`)
+        console.log(`  gesto ${label}: rodando=${JSON.stringify(running)} raf=${r1 - r0} depois: animações-neko=${left[0]} classes=${left[1]}`)
+      }
+      // (o espreguiçar devido espera 400 ms antes da primeira tentativa)
+      await during('espreguiçar', () => evaluate(`(() => { const base = Date.now(); Date.now = () => base + 31 * 60000; document.dispatchEvent(new Event('pointermove')) })()`), 700)
+      await during('cochilo', async () => { await evaluate(`Date.now = () => ${new Date(2026, 11, 8, 3, 10, 0).getTime()}`); await mood('idle') })
+      await during('pulinho duplo', async () => {
+        await mood('working'); await sleep(200)
+        await host({ type: 'claude', requests: [], sessions: [sess('p1', 'pronto', { inicio: at(400000), fim: at(30000), atualizado: at(30000), resumo: 'Terminei' })], limit: null })
+      })
+      await during('balanço', async () => {
+        await evaluate('window.__fastSway = true')
+        await mood('working')
+        await host({ type: 'media', sessions: MUSIC })
+      })
     }),
   }
 }

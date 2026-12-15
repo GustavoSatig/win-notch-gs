@@ -24,9 +24,9 @@ import { BatteryPeek, DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, 
 import { QuickMenuCard } from './quick-menu-card'
 import { MeetingPeek } from './meeting-peek'
 import type { NoticesRequest } from './notices-view'
-import { NekoStyleContext, resolveMoodStyle } from '../lib/neko-style'
+import { NekoStyleContext, NekoWorkContext, resolveMoodStyle } from '../lib/neko-style'
 import { NekoSkinProvider } from './neko-skin-provider'
-import { formatLimitUntil, moodFor, questionPeekHeight } from '../lib/claude'
+import { finishedWorkMs, formatLimitUntil, moodFor, questionPeekHeight } from '../lib/claude'
 import type { ClaudeSessionOrigin } from '../lib/integration'
 import { onHostMessage, send } from '../lib/bridge'
 import { useClock } from '../hooks/use-clock'
@@ -228,6 +228,7 @@ export function Notch() {
   const canDock = can(capabilities, 'dock') // "Virar dock" precisa do dock
   const canTaskbar = can(capabilities, 'taskbar') // atalhos do Windows (Gerenciador de Tarefas no menu rápido do dock)
   const mood = moodFor(sessions, requests, tick, limit, isNearLimit(usage), settings.neko)
+  const workedMs = finishedWorkMs(sessions, tick) // quanto durou o trabalho que acabou de terminar (o Neko faz o pulinho duplo nos longos)
   // Estilo (fundo, borda e brilho) de cada lado; o brilho geral vem do Estilo e o ajuste por humor do Neko passa na frente
   const notchSurface = surfaceFor(settings.style, 'notch')
   const dockSurface = surfaceFor(settings.style, 'dock')
@@ -962,6 +963,7 @@ export function Notch() {
     <CapabilitiesContext.Provider value={capabilities}>
     <ModulesContext.Provider value={active}>
     <NekoStyleContext.Provider value={settings.neko}>
+    <NekoWorkContext.Provider value={workedMs}>
     <NekoSkinProvider neko={settings.neko}>
     {docked ? (
       <DockStack
@@ -1051,6 +1053,7 @@ export function Notch() {
       </motion.div>
     )}
     </NekoSkinProvider>
+    </NekoWorkContext.Provider>
     </NekoStyleContext.Provider>
     </ModulesContext.Provider>
     </CapabilitiesContext.Provider>

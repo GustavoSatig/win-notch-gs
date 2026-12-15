@@ -106,7 +106,7 @@ function ConvertTo-ExtraColor($value) {
 
 $NEKO_SLOTS = 'cabeca', 'rosto', 'pescoco'   # encaixes dos enfeites (pt), na ordem da interface
 $NEKO_SLOT_UI = @{ cabeca = 'head'; rosto = 'face'; pescoco = 'neck' }
-$NEKO_GESTURES = @{ nenhum = 'none'; eventos = 'events'; todos = 'all' }   # gestos (pt -> en); padrão: eventos
+$NEKO_GESTURES = @{ nenhum = 'none'; eventos = 'events'; todos = 'all' }   # gestos (pt -> en); padrão: todos
 
 # Id de bicho ou enfeite (a-z, 0-9 e -, até 32; diferencia maiúsculas) ou null. O host não confere se existe: a interface cai no padrão
 function ConvertTo-NekoId($value) {
@@ -125,7 +125,7 @@ function ConvertTo-NekoMood($raw, [bool]$isBase) {
 }
 
 # Config (pt) -> neko limpo: { brilho; humores = { idle..limit }; bicho; acessorios = { cabeca; rosto; pescoco }; gestos }
-# Humor desconhecido é ignorado; bicho inválido = 'neko'; enfeite inválido = null; gesto inválido = 'eventos'
+# Humor desconhecido é ignorado; bicho inválido = 'neko'; enfeite inválido = null; gesto inválido = 'todos'
 function ConvertTo-NekoSettings($raw) {
     $moods = Get-ExtraProp $raw 'humores'
     $clean = [ordered]@{}
@@ -140,7 +140,7 @@ function ConvertTo-NekoSettings($raw) {
         humores    = $clean
         bicho      = $(if ($species) { $species } else { 'neko' })
         acessorios = $acc
-        gestos     = $(if ($gesture -is [string] -and $NEKO_GESTURES.Keys -ccontains $gesture) { $gesture } else { 'eventos' })
+        gestos     = $(if ($gesture -is [string] -and $NEKO_GESTURES.Keys -ccontains $gesture) { $gesture } else { 'todos' })
     }
 }
 

@@ -1,16 +1,22 @@
-/* Gestos do Neko (N4): a classe neko-gesture-<nome> vem de hooks/use-neko-gesture.ts e sai no fim do gesto.
+/* Gestos do Neko (N4 e N6): a classe neko-gesture-<nome> vem de hooks/use-neko-gesture.ts e sai no fim do gesto.
    Regras dos 240 Hz: uma iteração só, até 1 s, só transform e opacity; nada em loop.
    Amplitudes nas variáveis --neko-* (unidades do viewBox 64x64, já reduzidas para caber na caixa 2..62 e em 2 px).
    Pivô em px do viewBox (transform-box: view-box): o chão do bicho (32, 58), de onde o pulinho amassa e a inclinação entorta */
 
 .neko-gesture-hop,
+.neko-gesture-hop2,
 .neko-gesture-tilt,
-.neko-gesture-shake {
+.neko-gesture-shake,
+.neko-gesture-stretch,
+.neko-gesture-sway {
   transform-box: view-box;
 }
 
 .neko-gesture-hop,
-.neko-gesture-tilt {
+.neko-gesture-hop2,
+.neko-gesture-tilt,
+.neko-gesture-stretch,
+.neko-gesture-sway {
   transform-origin: 32px 58px;
 }
 
@@ -24,6 +30,21 @@
   42% { transform: translateY(calc(var(--neko-hop, 0) * -1px)) scale(var(--neko-lift, 1), var(--neko-lift, 1)); }
   66% { transform: translateY(0) scale(calc(1 + var(--neko-sx, 0) * 0.6), calc(1 - var(--neko-sy, 0) * 0.6)); }
   82% { transform: translateY(0) scale(1, 1); }
+}
+
+/* Feliz depois de um trabalho longo: dois pulinhos seguidos (a mesma amplitude do simples) */
+.neko-gesture-hop2 {
+  animation: neko-hop2 900ms cubic-bezier(0.3, 0.7, 0.4, 1) 1;
+}
+@keyframes neko-hop2 {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  8% { transform: translateY(0) scale(calc(1 + var(--neko-sx, 0)), calc(1 - var(--neko-sy, 0))); }
+  22% { transform: translateY(calc(var(--neko-hop, 0) * -1px)) scale(var(--neko-lift, 1), var(--neko-lift, 1)); }
+  38% { transform: translateY(0) scale(calc(1 + var(--neko-sx, 0) * 0.6), calc(1 - var(--neko-sy, 0) * 0.6)); }
+  46% { transform: translateY(0) scale(calc(1 + var(--neko-sx, 0) * 0.8), calc(1 - var(--neko-sy, 0) * 0.8)); }
+  62% { transform: translateY(calc(var(--neko-hop, 0) * -1px)) scale(var(--neko-lift, 1), var(--neko-lift, 1)); }
+  80% { transform: translateY(0) scale(calc(1 + var(--neko-sx, 0) * 0.6), calc(1 - var(--neko-sy, 0) * 0.6)); }
+  90% { transform: translateY(0) scale(1, 1); }
 }
 
 /* Curioso: entorta o corpo para o lado a partir do chão (o alto anda, nada sobe), segura e volta; o "!" aparece junto */
@@ -76,6 +97,44 @@
   0%, 45%, 100% { transform: rotate(0deg); }
   20% { transform: rotate(9deg); }
   66% { transform: rotate(5deg); }
+}
+
+/* Espreguiçar (o Gustavo voltou ao note): agacha um pouco, estica para cima (mais alto e mais fino, a partir do chão) e volta */
+.neko-gesture-stretch {
+  animation: neko-stretch 800ms ease-in-out 1;
+}
+@keyframes neko-stretch {
+  0%, 100% { transform: scale(1, 1); }
+  20% { transform: scale(calc(1 + var(--neko-sx, 0)), calc(1 - var(--neko-sy, 0))); }
+  50%, 64% { transform: scale(calc(1 - var(--neko-stretch, 0) * 0.5), calc(1 + var(--neko-stretch, 0))); }
+}
+
+/* Balançar com a música: o corpo vai para um lado e para o outro a partir do chão, uma vez (repetido por timer em JS a cada 8–12 s) */
+.neko-gesture-sway {
+  animation: neko-sway 900ms ease-in-out 1;
+}
+@keyframes neko-sway {
+  0%, 100% { transform: skewX(0deg); }
+  25% { transform: skewX(calc(var(--neko-sway, 0) * 1deg)); }
+  75% { transform: skewX(calc(var(--neko-sway, 0) * -1deg)); }
+}
+
+/* Cochilo: os "Z" surgem um depois do outro (150 ms de diferença), sobem um pouco e somem (invisíveis fora do gesto) */
+.neko-gesture-z {
+  opacity: 0;
+  animation: neko-snooze 600ms ease-out 1;
+}
+.neko-gesture-z:nth-child(2) {
+  animation-delay: 150ms;
+}
+.neko-gesture-z:nth-child(3) {
+  animation-delay: 300ms;
+}
+@keyframes neko-snooze {
+  0% { transform: translate(-1px, 2px); opacity: 0; }
+  30% { transform: translate(0, 0); opacity: 1; }
+  70% { transform: translate(1px, -1px); opacity: 1; }
+  100% { transform: translate(1px, -2px); opacity: 0; }
 }
 
 /* "!" do Curioso: surge, fica e some (invisível fora do gesto) */

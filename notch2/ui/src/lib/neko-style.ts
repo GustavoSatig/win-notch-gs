@@ -11,7 +11,7 @@ export const DEFAULT_NEKO: NekoSettings = {
   moods: Object.fromEntries(MOOD_ORDER.map((id) => [id, DEFAULT_MOOD])) as Record<Mood, NekoMoodSettings>,
   species: 'neko',
   accessories: { head: null, face: null, neck: null },
-  gestures: 'events',
+  gestures: 'all',
 }
 
 /** As 10 cores da paleta do Neko */
@@ -41,6 +41,9 @@ export function isMoodOn(mood: Mood, neko: NekoSettings): boolean {
 
 /** Ajustes do Neko para quem desenha o mascote (cor e brilho do humor) */
 export const NekoStyleContext = createContext<NekoSettings>(DEFAULT_NEKO)
+
+/** Quanto durou o último trabalho do Claude que terminou e ainda deixa o Neko Feliz (ms; 0 = nenhum): o pulinho vira duplo nos longos */
+export const NekoWorkContext = createContext<number>(0)
 
 export function useMoodStyle(mood: Mood) {
   return resolveMoodStyle(mood, useContext(NekoStyleContext))

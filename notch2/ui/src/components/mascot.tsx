@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { motion } from 'motion/react'
-import { drawnBox, earPivot, fitGesture, gestureVars, useNekoGesture } from '../hooks/use-neko-gesture'
+import { drawnBox, earPivot, fitGesture, gestureVars, SNOOZE_STROKE, SNOOZE_Z, snoozePath, useNekoGesture } from '../hooks/use-neko-gesture'
 import { MOODS, type Mood } from '../lib/moods'
 import { useMoodStyle } from '../lib/neko-style'
 import { NEKO_NAME, NO_LOOK, type NekoLook } from '../lib/neko'
@@ -63,7 +63,8 @@ export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, anim
   // Gestos (hooks/use-neko-gesture.ts): só onde não há animação em loop; a amplitude cabe na caixa 2..62 e em 2 px
   const svgRef = useRef<SVGSVGElement>(null)
   const ears = useMemo(() => earPivot(skin), [skin])
-  const gesture = useNekoGesture({ mood, glasses: look.glasses, enabled: !animated && !ghost, target: svgRef, ears })
+  // o fone à vista faz o Neko balançar com a música
+  const gesture = useNekoGesture({ mood, glasses: look.glasses, enabled: !animated && !ghost, target: svgRef, ears, music: look.headphones })
   const gestureStyle = gesture ? gestureVars(fitGesture(drawnBox(skin, mood, shown), size), ears) : undefined
 
   const motionClass = !animated || ghost
@@ -131,6 +132,9 @@ export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, anim
       {/* "!" do Curioso: só durante a inclinação (no pendurado ficaria de cabeça pra baixo) */}
       {gesture === 'tilt' && !bare && <WaitMark color={color} />}
 
+      {/* "Zzz" do cochilo: o Z girado meia-volta continua um Z, então vale também no pendurado (de cabeça pra baixo) */}
+      {gesture === 'snooze' && <SnoozeZs color={color} />}
+
       {mood === 'sleepy' && animated && (
         <g fill={color} fontFamily="Segoe UI Variable Display, Segoe UI, sans-serif" fontWeight="700">
           <text x="50" y="16" fontSize="9" className="mascot-z">z</text>
@@ -148,6 +152,21 @@ function WaitMark({ color }: { color: string }) {
       <path d="M6.5 4.4 L6.5 10.2" stroke="#17151F" strokeWidth="3.6" />
       <path d="M6.5 4.4 L6.5 10.2" stroke={color} strokeWidth="2" />
       <circle cx="6.5" cy="14.2" r="1.35" fill={color} stroke="#17151F" strokeWidth="1.1" />
+    </g>
+  )
+}
+
+// Três "Z" no canto de cima à direita (dentro da caixa 2..62), com contorno escuro para aparecer em cima da orelha; surgem um depois do
+// outro, sobem um pouco e somem em opacity (styles/neko-gestures.css)
+function SnoozeZs({ color }: { color: string }) {
+  return (
+    <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+      {SNOOZE_Z.map((z, i) => (
+        <g key={i} className="neko-gesture-z">
+          <path d={snoozePath(z)} stroke="#17151F" strokeWidth={SNOOZE_STROKE.outline} />
+          <path d={snoozePath(z)} stroke={color} strokeWidth={SNOOZE_STROKE.ink} />
+        </g>
+      ))}
     </g>
   )
 }

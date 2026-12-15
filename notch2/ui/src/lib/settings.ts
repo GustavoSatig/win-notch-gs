@@ -291,7 +291,7 @@ function normalizeNekoLook(raw: unknown): Pick<NekoSettings, 'species' | 'access
   return {
     species: id(r.species) ?? 'neko',
     accessories: { head: id(acc.head), face: id(acc.face), neck: id(acc.neck) },
-    gestures: r.gestures === 'none' || r.gestures === 'all' ? r.gestures : 'events',
+    gestures: r.gestures === 'none' || r.gestures === 'events' ? r.gestures : 'all',
   }
 }
 

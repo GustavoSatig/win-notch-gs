@@ -191,6 +191,17 @@ export function moodCandidates(sessions: ClaudeSession[], requests: PermissionRe
   return list
 }
 
+// Quanto durou o último trabalho que terminou e ainda deixa o Neko Feliz (do pedido ao fim, ms); 0 se não há ou falta o horário de início.
+// A mesma regra do humor "done": sessão pronta há menos de DONE_MOOD_MS. O Neko faz o pulinho duplo nos trabalhos longos
+export function finishedWorkMs(sessions: ClaudeSession[], now = Date.now()): number {
+  let last: ClaudeSession | null = null
+  for (const s of sessions) {
+    if (s.state !== 'done' || now - (s.finishedAt ?? s.updatedAt) >= DONE_MOOD_MS) continue
+    if (!last || (s.finishedAt ?? s.updatedAt) > (last.finishedAt ?? last.updatedAt)) last = s
+  }
+  return last?.startedAt && last.finishedAt ? Math.max(0, last.finishedAt - last.startedAt) : 0
+}
+
 // Humor do Neko: o primeiro candidato que não está desligado nos ajustes ("De boa" nunca desliga)
 export function moodFor(sessions: ClaudeSession[], requests: PermissionRequest[], now = Date.now(), limit: ClaudeLimit | null = null, nearLimit = false, neko?: NekoSettings): Mood {
   const list = moodCandidates(sessions, requests, now, limit, nearLimit)

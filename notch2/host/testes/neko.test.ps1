@@ -23,26 +23,26 @@ function Get-UiLook($u) { @($u.species, $u.accessories.head, $u.accessories.face
 
 # 1. Config sem neko (ou de antes da N1, só brilho e humores): padrões
 $n = ConvertTo-NekoSettings $null
-Check 'sem neko: bicho, enfeites, gestos' (Get-Look $n) @('neko', $null, $null, $null, 'eventos')
+Check 'sem neko: bicho, enfeites, gestos' (Get-Look $n) @('neko', $null, $null, $null, 'todos')
 Check 'sem neko: brilho ligado' $n.brilho $true
 Check 'sem neko: De boa ligado' $n.humores.idle.ligado $true
 $old = From-Json '{ "brilho": false, "humores": { "working": { "ligado": false, "cor": "#38bdf8", "brilho": true } } }'
 $n = ConvertTo-NekoSettings $old
-Check 'config antiga: padrões novos' (Get-Look $n) @('neko', $null, $null, $null, 'eventos')
+Check 'config antiga: padrões novos' (Get-Look $n) @('neko', $null, $null, $null, 'todos')
 Check 'config antiga: brilho preservado' $n.brilho $false
 Check 'config antiga: humor preservado' @($n.humores.working.ligado, $n.humores.working.cor, $n.humores.working.brilho) @($false, '#38BDF8', $true)
 Check 'config antiga: chaves na ordem' (@($n.Keys) -join ',') 'brilho,humores,bicho,acessorios,gestos'
 
 # 2. Lixo: padrão sem erro
 $n = ConvertTo-NekoSettings (From-Json '{ "bicho": "../x", "acessorios": 5, "gestos": "pular" }')
-Check 'lixo: bicho ../x, acessorios 5, gestos pular' (Get-Look $n) @('neko', $null, $null, $null, 'eventos')
+Check 'lixo: bicho ../x, acessorios 5, gestos pular' (Get-Look $n) @('neko', $null, $null, $null, 'todos')
 $n = ConvertTo-NekoSettings (From-Json '{ "bicho": "Raposa", "acessorios": { "cabeca": "gorro", "rosto": "../oculos", "pescoco": 3, "rabo": "laco" }, "gestos": "TODOS" }')
-Check 'lixo: maiúscula, caminho, número e encaixe desconhecido' (Get-Look $n) @('neko', 'gorro', $null, $null, 'eventos')
+Check 'lixo: maiúscula, caminho, número e encaixe desconhecido' (Get-Look $n) @('neko', 'gorro', $null, $null, 'todos')
 Check 'lixo: encaixe desconhecido descartado' (@($n.acessorios.Keys) -join ',') 'cabeca,rosto,pescoco'
 $n = ConvertTo-NekoSettings (From-Json ('{ "bicho": "' + ('a' * 33) + '", "acessorios": [ "gorro" ], "gestos": null }'))
-Check 'lixo: id com 33 letras, lista no lugar dos enfeites, gestos null' (Get-Look $n) @('neko', $null, $null, $null, 'eventos')
+Check 'lixo: id com 33 letras, lista no lugar dos enfeites, gestos null' (Get-Look $n) @('neko', $null, $null, $null, 'todos')
 $n = ConvertTo-NekoSettings (From-Json '{ "bicho": true, "acessorios": { "cabeca": "" }, "gestos": 2 }')
-Check 'lixo: bicho true, enfeite vazio, gestos número' (Get-Look $n) @('neko', $null, $null, $null, 'eventos')
+Check 'lixo: bicho true, enfeite vazio, gestos número' (Get-Look $n) @('neko', $null, $null, $null, 'todos')
 $n = ConvertTo-NekoSettings (From-Json '{ "bicho": "neko-retro", "acessorios": { "cabeca": "coroa", "rosto": "oculos-escuros", "pescoco": "cachecol" }, "gestos": "todos" }')
 Check 'válido: tudo preservado' (Get-Look $n) @('neko-retro', 'coroa', 'oculos-escuros', 'cachecol', 'todos')
 Check 'válido: gestos nenhum' (ConvertTo-NekoSettings (From-Json '{ "gestos": "nenhum" }')).gestos 'nenhum'
@@ -52,7 +52,7 @@ $u = ConvertTo-UiNeko (From-Json '{ "bicho": "raposa", "acessorios": { "rosto": 
 Check 'pt -> UI: species, accessories, gestures' (Get-UiLook $u) @('raposa', $null, 'oculos-escuros', $null, 'none')
 Check 'pt -> UI: encaixes em inglês' ((@($u.accessories.Keys) | Sort-Object) -join ',') 'face,head,neck'
 $u = ConvertTo-UiNeko $null
-Check 'pt -> UI sem neko: padrões' (Get-UiLook $u) @('neko', $null, $null, $null, 'events')
+Check 'pt -> UI sem neko: padrões' (Get-UiLook $u) @('neko', $null, $null, $null, 'all')
 Check 'pt -> UI sem neko: glow' $u.glow $true
 
 # 4. Interface -> pt -> interface preservando tudo (salvar pela interface não apaga bicho, enfeites nem gestos)
@@ -80,11 +80,11 @@ Check 'segunda ida e volta igual' ($again | ConvertTo-Json -Depth 8 -Compress) (
 
 # 5. Interface com lixo: padrão sem erro
 $pt = ConvertFrom-UiNeko (From-Ui @{ species = '<script>'; accessories = 'gorro'; gestures = 'todos' })
-Check 'UI lixo: species, accessories texto, gestures em pt' (Get-Look $pt) @('neko', $null, $null, $null, 'eventos')
+Check 'UI lixo: species, accessories texto, gestures em pt' (Get-Look $pt) @('neko', $null, $null, $null, 'todos')
 $pt = ConvertFrom-UiNeko (From-Ui @{ accessories = @{ head = 'gorro'; cabeca = 'coroa' }; gestures = 'None' })
-Check 'UI lixo: chave pt dentro de accessories, gestures com maiúscula' (Get-Look $pt) @('neko', 'gorro', $null, $null, 'eventos')
+Check 'UI lixo: chave pt dentro de accessories, gestures com maiúscula' (Get-Look $pt) @('neko', 'gorro', $null, $null, 'todos')
 $pt = ConvertFrom-UiNeko (From-Ui $null)
-Check 'UI sem neko: padrões' (Get-Look $pt) @('neko', $null, $null, $null, 'eventos')
+Check 'UI sem neko: padrões' (Get-Look $pt) @('neko', $null, $null, $null, 'todos')
 Check 'UI sem neko: brilho ligado' $pt.brilho $true
 
 Write-Host ''

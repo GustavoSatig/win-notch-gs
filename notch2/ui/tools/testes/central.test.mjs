@@ -1,5 +1,5 @@
 // Central › Organização (parte 1: uma regra só para os botões): ordem e filtro das pílulas, grade de 3 colunas, folhas na coluna da direita,
-// Esc que volta nas telas, e Modo avião e Projetar fora da tela. Rodar (em notch2/ui): node --test tools/testes/central.test.mjs
+// Esc que volta nas telas, e Modo avião e Projetar de volta na fileira (parte 1b). Rodar (em notch2/ui): node --test tools/testes/central.test.mjs
 import './ts.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -13,11 +13,11 @@ const quickToggles = read('components/quick-toggles.tsx')
 const quickSheets = read('components/quick-sheets.tsx')
 const noteTab = read('components/note-tab.tsx')
 
-test('quickPillIds: Hotspot, Tailscale e VPN, nessa ordem, só com o que a máquina tem', () => {
-  assert.deepEqual(c.quickPillIds({ quick: true, tailscale: true, vpn: true }), ['hotspot', 'tailscale', 'vpn'])
-  assert.deepEqual(c.quickPillIds({ quick: true, tailscale: true, vpn: false }), ['hotspot', 'tailscale'])
-  assert.deepEqual(c.quickPillIds({ quick: true, tailscale: false, vpn: true }), ['hotspot', 'vpn'])
-  assert.deepEqual(c.quickPillIds({ quick: true, tailscale: false, vpn: false }), ['hotspot'])
+test('quickPillIds: Modo avião, Hotspot, Projetar, Tailscale e VPN, nessa ordem; Tailscale e VPN só com o que a máquina tem', () => {
+  assert.deepEqual(c.quickPillIds({ quick: true, tailscale: true, vpn: true }), ['airplane', 'hotspot', 'display', 'tailscale', 'vpn'])
+  assert.deepEqual(c.quickPillIds({ quick: true, tailscale: true, vpn: false }), ['airplane', 'hotspot', 'display', 'tailscale'])
+  assert.deepEqual(c.quickPillIds({ quick: true, tailscale: false, vpn: true }), ['airplane', 'hotspot', 'display', 'vpn'])
+  assert.deepEqual(c.quickPillIds({ quick: true, tailscale: false, vpn: false }), ['airplane', 'hotspot', 'display'])
 })
 
 test('quickPillIds: sem a capacidade quickSettings (Linux, celular) nenhuma pílula, mesmo com Tailscale e VPN', () => {
@@ -62,7 +62,8 @@ test('um ícone só para "mais detalhes": ChevronRight; ChevronUp, Settings2 e S
 test('a seta abre o detalhe numa divisória de 28 px; VPN leva a seta dentro, sem divisória e sem aria-pressed', () => {
   assert.match(quickToggles, /absolute inset-y-0 right-0 grid w-7 place-items-center rounded-r-full border-l/)
   assert.match(quickToggles, /aria-pressed=\{opensSheet \? undefined : on\}/)
-  assert.match(quickToggles, /aria-haspopup=\{opensSheet \? 'dialog' : undefined\}/)
+  assert.match(quickToggles, /aria-haspopup=\{opensSheet \? popup : undefined\}/)
+  assert.match(quickToggles, /popup = 'dialog'/, 'padrão: caixa de diálogo; o Projetar diz que é uma lista (menu)')
   assert.match(quickToggles, /opensSheet\n?\s*expanded=\{sheet === 'vpn'\}/)
   // o corpo da pílula é o 1º button do invólucro data-part (as cenas usam "> button")
   assert.match(quickToggles, /<div className="relative grid min-w-0" data-part=\{part\}>\s*<button/)
@@ -71,13 +72,15 @@ test('a seta abre o detalhe numa divisória de 28 px; VPN leva a seta dentro, se
 test('folhas: PanelSheet por createPortal na coluna da direita, sem fechar por clique fora e sem cobrir os controles', () => {
   assert.match(quickToggles, /import \{ createPortal \} from 'react-dom'/)
   assert.match(quickToggles, /import \{ PanelSheet \} from '\.\/panel-sheet'/)
-  for (const title of ['Zona Wi-Fi', 'VPNs', 'Desligar o Tailscale']) assert.ok(quickToggles.includes(`<PanelSheet title="${title}"`), title)
-  assert.equal((quickToggles.match(/createPortal\(/g) ?? []).length, 3, 'Hotspot, VPN e a confirmação do Tailscale')
+  for (const title of ['Zona Wi-Fi', 'Projetar', 'VPNs', 'Desligar o Tailscale']) assert.ok(quickToggles.includes(`<PanelSheet title="${title}"`), title)
+  assert.equal((quickToggles.match(/createPortal\(/g) ?? []).length, 4, 'Hotspot, Projetar, VPN e a confirmação do Tailscale')
   assert.equal(/pointerdown/.test(quickToggles), false, 'sem fechar por clique fora (o portal não está dentro da fileira)')
   assert.equal(/POPOVER|bottom-\[calc\(100%\+6px\)\]/.test(quickToggles + quickSheets), false, 'nada abre para cima por cima dos sliders')
   // o conteúdo mantém os papéis e o data-part de antes
   assert.match(quickSheets, /role="dialog" aria-label="Hotspot"/)
   assert.match(quickSheets, /role="dialog" aria-label="VPNs"/)
+  assert.match(quickSheets, /role="menu" aria-label="Projetar"/)
+  assert.match(quickSheets, /role="menuitemradio"/)
   assert.match(quickSheets, /role="alertdialog" aria-label="Desligar o Tailscale"/)
   assert.match(quickSheets, /data-part="hotspot-password"/)
 })
@@ -117,18 +120,23 @@ test('textos preservados (as cenas e o celular dependem deles)', () => {
     'Hotspot: detalhes',
   ]) assert.ok((devicePanel + quickToggles).includes(text), text)
   assert.match(devicePanel, /title=\{`\$\{label\}: \$\{detail\}`\}/, 'o bloco continua com "Wi-Fi: …", "Bluetooth: …", "Modo Jogo: …"')
-  for (const part of ['quick-toggles', 'tailscale-toggle', 'vpn-toggle']) assert.ok(quickToggles.includes(`"${part}"`), part)
+  for (const part of ['quick-toggles', 'airplane-toggle', 'hotspot-toggle', 'display-toggle', 'tailscale-toggle', 'vpn-toggle']) assert.ok(quickToggles.includes(`"${part}"`), part)
   assert.match(quickToggles, /title=\{`Tailscale: \$\{view\.hint\}`\}/)
   assert.match(quickToggles, /title=\{`VPN: \$\{vpnPillDetail\(vpnItems\)\}`\}/)
   assert.match(quickToggles, /label="VPN"/)
 })
 
-test('Modo avião e Projetar saíram da tela (host e contratos ficam)', () => {
-  for (const [name, src] of [['quick-toggles', quickToggles], ['quick-sheets', quickSheets], ['device-panel', devicePanel]]) {
-    for (const gone of ['Modo avião', 'Projetar', 'setAirplane', 'DISPLAY_MODES', 'MonitorUp', 'role="menu"']) assert.equal(src.includes(gone), false, `${gone} em ${name}`)
-  }
+test('Modo avião e Projetar voltaram à fileira (as pílulas, a folha e o hook); o cartão Sistema não os tem', () => {
+  for (const part of ['label="Modo avião"', 'label="Projetar"', 'setAirplane', 'project(mode)', 'MonitorUp', 'DisplaySheetBody']) assert.ok(quickToggles.includes(part), `${part} em quick-toggles`)
+  assert.ok(quickSheets.includes('DISPLAY_MODES'), 'a folha lista os 4 modos')
+  for (const gone of ['Modo avião', 'Projetar', 'setAirplane', 'DISPLAY_MODES', 'MonitorUp']) assert.equal(devicePanel.includes(gone), false, `${gone} em device-panel`)
+  // a pílula de Modo avião só liga e desliga (sem seta); a de Projetar abre a folha inteira e nunca acende
+  assert.match(quickToggles, /part="display-toggle"\s+on=\{false\}/)
+  assert.match(quickToggles, /part="display-toggle"[\s\S]*?opensSheet\s+popup="menu"/)
+  const airplanePill = quickToggles.match(/part="airplane-toggle"[\s\S]*?\n\s*\/>/)?.[0] ?? ''
+  assert.ok(airplanePill.includes('setAirplane') && !airplanePill.includes('opensSheet') && !airplanePill.includes('onDetail'), 'Modo avião: só liga e desliga')
   const hook = read('hooks/use-quick-settings.ts')
-  assert.equal(/setAirplane|project\b|action: 'airplane'|action: 'display'/.test(hook), false)
+  assert.deepEqual([...hook.matchAll(/action: '(\w+)'/g)].map((m) => m[1]).sort(), ['airplane', 'display', 'hotspot'])
   // o contrato do host não muda: a mensagem quick ainda traz os dois e o quickAction ainda os aceita
   const messages = read('contracts/messages.ts')
   assert.match(messages, /action: 'airplane' \| 'hotspot'; on: boolean/)

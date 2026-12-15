@@ -1,8 +1,8 @@
-// Cenas do preview: Central › Organização (parte 1 de 3: uma regra só para os botões). PREVIEW_SLOT=110.
+// Cenas do preview: Central › Organização (parte 1 de 3: uma regra só para os botões, e a 1b que devolve Modo avião e Projetar). PREVIEW_SLOT=110.
 // O preview não tem host: as cenas mandam as mensagens (capabilities, controls, quick, tailscale, vpn, phone, network) e conferem o que a interface faz.
-//  - central-folhas: cada folha (Hotspot, VPN, confirmação do Tailscale) abre na coluna da direita e nunca cruza o slider de Brilho, o de Volume nem os blocos; só uma folha por vez.
+//  - central-folhas: cada folha (Hotspot, Projetar, VPN, confirmação do Tailscale) abre na coluna da direita e nunca cruza o slider de Brilho, o de Volume nem os blocos; só uma folha por vez.
 //  - central-esc: nas telas Rede, Som e Bluetooth o Esc volta para a principal e o notch continua aberto; o 2º Esc fecha; com o campo de senha em foco o Esc volta só para a lista.
-//  - central-grade: as 3 colunas dos blocos e as das pílulas têm as mesmas bordas (±1 px).
+//  - central-grade: as 3 colunas dos blocos e as das pílulas (Avião, Hotspot, Projetar / Tailscale, VPN) têm as mesmas bordas (±1 px).
 // Esc sempre por CDP (Input.dispatchKeyEvent): window.dispatchEvent fecharia o notch todo. Cada cena roda em M e G.
 // Uso: PREVIEW_SLOT=110 node tools/preview.mjs <pasta> central-folhas,central-esc,central-grade
 export default function scenes(ctx) {
@@ -85,9 +85,15 @@ export default function scenes(ctx) {
         await shot(`central-1-hotspot-${size}`, 340)
         console.log('  Hotspot aberto: o corpo do botão liga/desliga e a seta fica marcada:', await evaluate(`document.querySelector('button[aria-label="Hotspot: detalhes"]').getAttribute('aria-expanded')`) === 'true' ? 'ok' : 'ERRADO')
 
+        // Projetar: a lista de modos troca a folha do Hotspot, na mesma coluna
+        await press('[data-part="display-toggle"] > button')
+        console.log('  Projetar fecha a do Hotspot (só uma folha):', ok((await count('[data-panel-sheet]')) === 1 && (await has('[role="menu"][aria-label="Projetar"]')) && !(await has('[role="dialog"][aria-label="Hotspot"]'))))
+        await checkSheet('Projetar', 'Projetar')
+        await shot(`central-1b-projetar-${size}`, 340)
+
         // outra folha: a primeira fecha
         await press('[data-part="vpn-toggle"] > button')
-        console.log('  VPN fecha a do Hotspot (só uma folha):', ok((await count('[data-panel-sheet]')) === 1 && (await has('[role="dialog"][aria-label="VPNs"]')) && !(await has('[role="dialog"][aria-label="Hotspot"]'))))
+        console.log('  VPN fecha a do Projetar (só uma folha):', ok((await count('[data-panel-sheet]')) === 1 && (await has('[role="dialog"][aria-label="VPNs"]')) && !(await has('[role="dialog"][aria-label="Hotspot"]'))))
         await checkSheet('VPN', 'VPNs')
         await shot(`central-2-vpn-${size}`, 340)
 
@@ -164,14 +170,16 @@ export default function scenes(ctx) {
         console.log(`== grade (${size})`)
         await openControl(size)
         const tiles = await evaluate(`['button[title^="Wi-Fi:"]', 'button[title="Bluetooth: Desligado"], button[title="Bluetooth: Ligado"]', 'button[title^="Modo Jogo:"]'].map((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.left * 10) / 10, Math.round(r.right * 10) / 10, Math.round(r.height)] })`)
-        const pills = await evaluate(`[...document.querySelectorAll('[data-part="quick-toggles"] > [data-part]')].map((e) => { const r = e.getBoundingClientRect(); return [e.dataset.part, Math.round(r.left * 10) / 10, Math.round(r.right * 10) / 10, Math.round(r.height)] })`)
+        const pills = await evaluate(`[...document.querySelectorAll('[data-part="quick-toggles"] > [data-part]')].map((e) => { const r = e.getBoundingClientRect(); return [e.dataset.part, Math.round(r.left * 10) / 10, Math.round(r.right * 10) / 10, Math.round(r.height), Math.round(r.top)] })`)
         console.log('  blocos (esq, dir, altura):', JSON.stringify(tiles))
         console.log('  pílulas (parte, esq, dir, altura):', JSON.stringify(pills))
-        const lined = tiles.length === 3 && pills.length === 3 && tiles.every(Boolean) && tiles.every((t, i) => Math.abs(t[0] - pills[i][1]) <= 1 && Math.abs(t[1] - pills[i][2]) <= 1)
+        // 1ª fileira: Avião, Hotspot e Projetar sob os 3 blocos; 2ª fileira: Tailscale e VPN nas 2 primeiras colunas
+        const col = [0, 1, 2, 0, 1]
+        const lined = tiles.length === 3 && pills.length === 5 && tiles.every(Boolean) && pills.every((p, i) => Math.abs(tiles[col[i]][0] - p[1]) <= 1 && Math.abs(tiles[col[i]][1] - p[2]) <= 1)
         console.log('  bordas x iguais nas 2 fileiras (±1 px):', ok(lined))
         console.log('  duas alturas só: blocos 44 px e pílulas 30 px:', ok(tiles.every((t) => t && t[2] === 44) && pills.every((p) => p[3] === 30)))
-        console.log('  ordem Hotspot, Tailscale, VPN:', ok(pills.map((p) => p[0]).join() === 'hotspot-toggle,tailscale-toggle,vpn-toggle'))
-        console.log('  Modo avião e Projetar fora da tela:', ok(!(await evaluate(`document.body.innerText.includes('Projetar') || document.body.innerText.includes('Modo avião')`))))
+        console.log('  ordem Avião, Hotspot, Projetar / Tailscale, VPN:', ok(pills.map((p) => p[0]).join() === 'airplane-toggle,hotspot-toggle,display-toggle,tailscale-toggle,vpn-toggle'))
+        console.log('  duas fileiras: 3 pílulas em cima, 2 embaixo, com o mesmo espaço de uma para a outra:', ok(pills[0][4] === pills[1][4] && pills[1][4] === pills[2][4] && pills[3][4] === pills[4][4] && pills[3][4] - pills[0][4] === 38))
         const card = await evaluate(`(() => { const s = document.querySelector('[data-part="quick-toggles"]').closest('section'); return { overflow: s.scrollHeight > s.clientHeight + 1 } })()`)
         console.log('  o cartão de controles não rola:', ok(!card.overflow))
         await shot(`central-5-grade-${size}`, 340)

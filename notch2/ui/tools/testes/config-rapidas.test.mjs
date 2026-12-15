@@ -1,4 +1,4 @@
-// Configurações rápidas › Botões que faltam: leitura da mensagem do host, respostas na hora e as amarras com a tela (a fileira hoje só tem Hotspot, Tailscale e VPN)
+// Configurações rápidas › Botões que faltam: leitura da mensagem do host, respostas na hora, textos e a lista de modos de projeção (a fileira tem Modo avião, Hotspot e Projetar, e depois Tailscale e VPN)
 // Rodar (em notch2/ui): node --test tools/testes/config-rapidas.test.mjs
 import './ts.mjs'
 import { test } from 'node:test'
@@ -63,21 +63,33 @@ test('parseQuick: não carrega a senha nem nada que o host não prometeu', () =>
   assert.equal(JSON.stringify(q.parseQuick(m)).includes('SENHA-FALSA'), false)
 })
 
-test('modos de projeção: o host ainda manda os 4 (a mensagem continua valendo), mas a tela não tem mais o botão Projetar', () => {
-  assert.deepEqual([...q.DISPLAY_MODES], ['internal', 'clone', 'extend', 'external'])
-  for (const mode of q.DISPLAY_MODES) assert.equal(q.parseQuick({ ...good(), display: { available: true, mode, busy: false } }).display.mode, mode, mode)
-  for (const gone of ['displayLabel', 'DISPLAY_UNAVAILABLE', 'withAirplane', 'withDisplayBusy']) assert.equal(gone in q, false, gone)
+test('modos de projeção: 4, na ordem do contrato, com os nomes da interface e o nome curto da pílula', () => {
+  assert.deepEqual(q.DISPLAY_MODES.map((m) => m.mode), ['internal', 'clone', 'extend', 'external'])
+  assert.deepEqual(q.DISPLAY_MODES.map((m) => m.label), ['Só esta tela', 'Duplicar', 'Estender', 'Só a segunda'])
+  assert.equal(q.displayLabel('clone'), 'Duplicar')
+  assert.equal(q.displayLabel(null), 'Projetar')
+  assert.equal(q.DISPLAY_UNAVAILABLE, 'Só uma tela ligada')
+  // o detalhe da pílula é curto (a coluna tem uns 55 px de texto) e cobre os 4 modos
+  assert.deepEqual(q.DISPLAY_SHORT, { internal: 'Esta tela', clone: 'Duplicar', extend: 'Estender', external: '2ª tela' })
+  for (const text of Object.values(q.DISPLAY_SHORT)) assert.ok(text.length <= 9, text)
+  for (const m of q.DISPLAY_MODES) assert.equal(q.parseQuick({ ...good(), display: { available: true, mode: m.mode, busy: false } }).display.mode, m.mode, m.mode)
 })
 
-test('resposta na hora: o hotspot fica ocupado sem motivo; o resto (avião, projeção) não muda', () => {
+test('respostas na hora: avião liga, hotspot fica ocupado sem motivo, projetar fica ocupado; o resto não muda', () => {
   const s = q.parseQuick(good())
+  const a = q.withAirplane(s, true)
+  assert.equal(a.airplane.on, true)
+  assert.deepEqual(a.hotspot, s.hotspot)
+  assert.equal(s.airplane.on, false, 'não mexe no estado original')
+
   const failed = { ...s, hotspot: { ...s.hotspot, on: false, reason: 'failed' } }
   const h = q.withHotspot(failed, true)
   assert.deepEqual([h.hotspot.on, h.hotspot.busy, h.hotspot.reason], [true, true, null])
   assert.equal(h.hotspot.ssid, 'REDE-DO-NOTE')
-  assert.deepEqual(h.airplane, s.airplane)
-  assert.deepEqual(h.display, s.display)
-  assert.equal(s.hotspot.busy, false, 'não mexe no estado original')
+
+  const d = q.withDisplayBusy(s)
+  assert.equal(d.display.busy, true)
+  assert.equal(d.display.mode, 'extend')
 })
 
 test('texto do botão do Hotspot: conectados/máximo só com a zona ligada e parada', () => {
@@ -106,16 +118,16 @@ test('device-panel: a fileira vem depois dos botões e antes do modo de energia,
   assert.ok(src.indexOf('<QuickToggles ') < src.indexOf('<Segmented'), 'antes da energia')
 })
 
-test('use-quick-settings: só as 3 mensagens do contrato, o vigia liga e desliga com a fileira e a única ação é o hotspot', () => {
+test('use-quick-settings: só as 3 mensagens do contrato, e o vigia liga e desliga com a fileira', () => {
   const src = read('hooks/use-quick-settings.ts')
   const types = [...src.matchAll(/send\(\{ type: '(\w+)'/g)].map((m) => m[1])
   assert.deepEqual([...new Set(types)].sort(), ['hotspotPassword', 'quickAction', 'quickWatch'])
   assert.match(src, /send\(\{ type: 'quickWatch', on: true \}\)/)
   assert.match(src, /return \(\) => send\(\{ type: 'quickWatch', on: false \}\)/)
-  assert.deepEqual([...src.matchAll(/action: '(\w+)'/g)].map((m) => m[1]), ['hotspot'])
+  for (const action of ['airplane', 'hotspot', 'display']) assert.ok(src.includes(`action: '${action}'`), action)
 })
 
-test('menu Windows da aba Apps: sem Projetar, Modo avião e Hotspot (o Hotspot tem botão na aba Note; os outros dois ficam só no Windows); Win+K, Luz noturna e Acessibilidade ficam', () => {
+test('menu Windows da aba Apps: sem Projetar, Modo avião e Hotspot (agora na aba Controle); Win+K, Luz noturna e Acessibilidade ficam', () => {
   const src = read('components/windows-menu.tsx')
   for (const gone of ["key: 'project'", "target: 'airplane'", "target: 'hotspot'"]) assert.equal(src.includes(gone), false, gone)
   for (const kept of ["key: 'cast'", "target: 'nightlight'", "target: 'access'", "key: 'start'", "key: 'quick'"]) assert.ok(src.includes(kept), kept)

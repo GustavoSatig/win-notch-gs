@@ -1,6 +1,6 @@
 // Cenas do preview: Conexões › VPNs (parte 1 de 4: ver o FortiClient e o OpenVPN). PREVIEW_SLOT=95.
 // O preview não tem host: a cena manda a mensagem vpn (e network/quick/capabilities) e confere o que a interface mostra e o que ela manda de volta (vpnWatch).
-// Pílula "VPN" na fileira "Conexões" da aba Note (3ª coluna, depois de Hotspot e Tailscale; só com a capacidade, a leitura disponível e pelo menos 1 VPN),
+// Pílula "VPN" na fileira "Conexões" da aba Controle (2ª fileira, depois do Tailscale; só com a capacidade, a leitura disponível e pelo menos 1 VPN),
 // folha da pílula (abre na coluna da direita, por cima do cartão Sistema) e a lista vazia. Só leitura: nenhuma cena tem interruptor nem botão "Configurações".
 // Uso: PREVIEW_SLOT=95 node tools/preview.mjs <pasta> vpn-pilula,vpn-folha,vpn-vazio
 export default function scenes(ctx) {
@@ -56,7 +56,7 @@ export default function scenes(ctx) {
       await openNote(vpn([]))
       const base = await rect('[data-part="quick-toggles"]')
       const noVpnCols = await cols()
-      console.log('  sem pílula:', ok(!(await has('[data-part="vpn-toggle"]'))), '| Hotspot e Tailscale em 1 coluna cada:', JSON.stringify(noVpnCols), ok(noVpnCols.length === 2 && noVpnCols[0][2] === noVpnCols[1][2]), '| altura da fileira:', Math.round(base.h))
+      console.log('  sem pílula:', ok(!(await has('[data-part="vpn-toggle"]'))), '| Avião, Hotspot, Projetar e Tailscale em 1 coluna cada:', JSON.stringify(noVpnCols), ok(noVpnCols.map((c) => c[0]).join() === 'airplane-toggle,hotspot-toggle,display-toggle,tailscale-toggle' && noVpnCols.every((c) => c[2] === noVpnCols[0][2])), '| altura da fileira:', Math.round(base.h))
       const watch = await sent('vpnWatch')
       console.log('  vpnWatch ligado ao abrir a aba:', JSON.stringify(watch.map((m) => m.on)), ok(watch.length === 1 && watch[0].on === true))
 
@@ -65,7 +65,7 @@ export default function scenes(ctx) {
       let r = await readPill()
       console.log('  pílula:', JSON.stringify([r.text, r.on, r.h, r.w]), ok(r && r.text === 'VPNDesligada' && !r.on && r.h === 30))
       const three = await cols()
-      console.log('  Hotspot, Tailscale e VPN, nessa ordem, em 3 colunas iguais:', JSON.stringify(three), ok(three.map((c) => c[0]).join() === 'hotspot-toggle,tailscale-toggle,vpn-toggle' && three.every((c) => Math.abs(c[2] - three[0][2]) <= 1)), '| à direita do cartão:', ok(r.right <= r.rowRight))
+      console.log('  Avião, Hotspot, Projetar / Tailscale, VPN: 5 pílulas, todas com a largura de 1 das 3 colunas:', JSON.stringify(three), ok(three.map((c) => c[0]).join() === 'airplane-toggle,hotspot-toggle,display-toggle,tailscale-toggle,vpn-toggle' && three.every((c) => Math.abs(c[2] - three[0][2]) <= 1) && three[3][1] === three[0][1] && three[4][1] === three[1][1]), '| à direita do cartão:', ok(r.right <= r.rowRight))
       console.log('  a pílula inteira abre (aria-haspopup, sem aria-pressed) e leva a seta dentro:', JSON.stringify([r.popup, r.pressed, r.arrow]), ok(r.popup === 'dialog' && r.pressed === null && r.arrow))
       console.log('  detalhe truncado na coluna de ~114 px (2ª linha da pílula; "Desligada" cabe, nomes compridos cortam com reticências):', JSON.stringify(r.out))
       const now = await rect('[data-part="quick-toggles"]')
@@ -81,17 +81,17 @@ export default function scenes(ctx) {
       r = await readPill()
       console.log('  duas ligadas:', JSON.stringify([r.text, r.on]), ok(r.on && r.text.startsWith('VPN2')))
 
-      console.log('== sem Tailscale: a VPN sobe para a 2ª coluna (a largura da coluna não muda)')
+      console.log('== sem Tailscale: a VPN ocupa o lugar dele (a largura da coluna não muda)')
       await host({ type: 'capabilities', ...CAPS, caps: { ...CAPS.caps, tailscale: false } }); await sleep(300)
       r = await readPill()
       const two = await cols()
-      console.log('  Hotspot e VPN, colunas iguais às de antes:', JSON.stringify(two), ok(r && two.map((c) => c[0]).join() === 'hotspot-toggle,vpn-toggle' && two[0][2] === three[0][2] && two[1][2] === three[2][2]), JSON.stringify([r.text, r.w, r.out]))
+      console.log('  a VPN ocupa o lugar do Tailscale (1ª coluna da 2ª fileira), colunas iguais às de antes:', JSON.stringify(two), ok(r && two.map((c) => c[0]).join() === 'airplane-toggle,hotspot-toggle,display-toggle,vpn-toggle' && two.every((c) => c[2] === three[0][2]) && two[3][1] === three[3][1]), JSON.stringify([r.text, r.w, r.out]))
       await shot('vpn-5-pilula-sozinha', 340)
 
       console.log('== leitura indisponível: a pílula some')
       await host({ type: 'capabilities', ...CAPS }); await sleep(200)
       await host({ type: 'vpn', available: false, reason: 'error', items: [] }); await sleep(250)
-      console.log('  sem pílula e o Tailscale continua na 2ª coluna:', ok(!(await has('[data-part="vpn-toggle"]')) && (await has('[data-part="tailscale-toggle"]')) && (await cols()).length === 2))
+      console.log('  sem pílula e o Tailscale continua na 2ª fileira:', ok(!(await has('[data-part="vpn-toggle"]')) && (await has('[data-part="tailscale-toggle"]')) && (await cols()).length === 4))
     },
 
     // Folha da pílula

@@ -1,5 +1,4 @@
-// Configurações rápidas da aba Note como o host manda (só com a aba na tela). A tela só usa o Hotspot: o host ainda lê Modo avião e Projetar
-// (mensagem quick e quickAction ficam no contrato), mas os botões saíram da interface
+// Configurações rápidas da aba Controle (Modo avião, Hotspot e Projetar), como o host manda (só com a aba na tela)
 
 export type HotspotReason = 'noInternet' | 'policy' | 'hardware' | 'wifiOff' | 'failed'
 /** Só esta tela, Duplicar, Estender, Só a segunda */
@@ -22,8 +21,21 @@ export interface QuickState {
   display: { available: boolean; mode: DisplayMode | null; busy: boolean }
 }
 
-/** Os 4 modos que o host entende (só serve para validar a mensagem: a tela não tem mais o botão Projetar) */
-export const DISPLAY_MODES: readonly DisplayMode[] = ['internal', 'clone', 'extend', 'external']
+export const DISPLAY_MODES: { mode: DisplayMode; label: string }[] = [
+  { mode: 'internal', label: 'Só esta tela' },
+  { mode: 'clone', label: 'Duplicar' },
+  { mode: 'extend', label: 'Estender' },
+  { mode: 'external', label: 'Só a segunda' },
+]
+
+export const DISPLAY_UNAVAILABLE = 'Só uma tela ligada'
+
+/** Nome curto do modo para o detalhe da pílula (a coluna tem uns 55 px de texto: 'Só esta tela' não cabe) */
+export const DISPLAY_SHORT: Record<DisplayMode, string> = { internal: 'Esta tela', clone: 'Duplicar', extend: 'Estender', external: '2ª tela' }
+
+export function displayLabel(mode: DisplayMode | null): string {
+  return DISPLAY_MODES.find((m) => m.mode === mode)?.label ?? 'Projetar'
+}
 
 const HOTSPOT_REASON_TEXT: Record<HotspotReason, string> = {
   noInternet: 'Sem internet para compartilhar',
@@ -42,7 +54,9 @@ export function hotspotInline(hotspot: QuickState['hotspot'] | null): string {
 }
 
 /** Resposta na hora, antes do host confirmar (a próxima mensagem do host vale mais) */
+export const withAirplane = (state: QuickState, on: boolean): QuickState => ({ ...state, airplane: { ...state.airplane, on } })
 export const withHotspot = (state: QuickState, on: boolean): QuickState => ({ ...state, hotspot: { ...state.hotspot, on, busy: true, reason: null } })
+export const withDisplayBusy = (state: QuickState): QuickState => ({ ...state, display: { ...state.display, busy: true } })
 
 /** Tira o que o host mandou de formato inesperado (host antigo ou mensagem quebrada): devolve null se não dá para usar */
 export function parseQuick(raw: unknown): QuickState | null {
@@ -67,7 +81,7 @@ export function parseQuick(raw: unknown): QuickState | null {
     },
     display: {
       available: dis.available === true,
-      mode: DISPLAY_MODES.some((d) => d === mode) ? (mode as DisplayMode) : null,
+      mode: DISPLAY_MODES.some((d) => d.mode === mode) ? (mode as DisplayMode) : null,
       busy: dis.busy === true,
     },
   }

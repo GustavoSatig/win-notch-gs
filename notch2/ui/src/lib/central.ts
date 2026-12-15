@@ -1,7 +1,7 @@
 // Central de controle (aba Note, id `device`): regras puras da tela, sem React
 
-/** As pílulas da fileira "Conexões", na ordem em que aparecem */
-export type QuickPillId = 'hotspot' | 'tailscale' | 'vpn'
+/** As pílulas da fileira "Conexões", na ordem em que aparecem (3 colunas: Avião, Hotspot, Projetar / Tailscale, VPN) */
+export type QuickPillId = 'airplane' | 'hotspot' | 'display' | 'tailscale' | 'vpn'
 
 export interface QuickPillCaps {
   /** capacidade `quickSettings` (Windows): sem ela a fileira inteira some */
@@ -12,10 +12,10 @@ export interface QuickPillCaps {
   vpn: boolean
 }
 
-/** Pílulas de "Conexões": Hotspot, Tailscale e VPN, nessa ordem, cada uma só com o que a máquina tem. Sem `quickSettings` nenhuma */
+/** Pílulas de "Conexões": Modo avião, Hotspot, Projetar, Tailscale e VPN, nessa ordem; Tailscale e VPN só com o que a máquina tem. Sem `quickSettings` nenhuma */
 export function quickPillIds({ quick, tailscale, vpn }: QuickPillCaps): QuickPillId[] {
   if (!quick) return []
-  const ids: QuickPillId[] = ['hotspot']
+  const ids: QuickPillId[] = ['airplane', 'hotspot', 'display']
   if (tailscale) ids.push('tailscale')
   if (vpn) ids.push('vpn')
   return ids

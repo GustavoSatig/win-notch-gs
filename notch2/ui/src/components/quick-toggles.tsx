@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronRight, LoaderCircle, Network, Router, Shield, ShieldCheck } from 'lucide-react'
+import { ChevronRight, LoaderCircle, MonitorUp, Network, Plane, Router, Shield, ShieldCheck } from 'lucide-react'
 import { PanelSheet } from './panel-sheet'
-import { HotspotSheetBody, TailscaleSheetBody, VpnSheetBody } from './quick-sheets'
+import { DisplaySheetBody, HotspotSheetBody, TailscaleSheetBody, VpnSheetBody } from './quick-sheets'
 import { useQuickSettings } from '../hooks/use-quick-settings'
 import { useCan } from '../hooks/use-capabilities'
 import { useTailscale } from '../hooks/use-tailscale'
 import { useVpn } from '../hooks/use-vpn'
 import { quickPillIds } from '../lib/central'
 import { activeVpnCount, vpnPillDetail } from '../lib/vpn'
-import { hotspotInline, hotspotReasonText } from '../lib/quick-settings'
+import { DISPLAY_SHORT, DISPLAY_UNAVAILABLE, hotspotInline, hotspotReasonText } from '../lib/quick-settings'
 
 // Anel de foco do teclado
 const FOCUS = 'focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none'
 const REVEAL_MS = 20000 // a senha do hotspot some da tela sozinha
 
-type Sheet = 'hotspot' | 'vpn' | null
+type Sheet = 'hotspot' | 'display' | 'vpn' | null
 
 interface QuickTogglesProps {
   /** coluna da direita do painel (o DevicePanel cria): as folhas abrem lá, por cima do cartão Sistema, sem cobrir os controles. Sem ela (celular) nenhuma folha abre */
@@ -24,11 +24,11 @@ interface QuickTogglesProps {
   onOpenVpn?: () => void
 }
 
-// Fileira "Conexões" da aba Note: Hotspot (nome da rede, conectados, senha), Tailscale e VPN, em 3 colunas iguais, as mesmas dos blocos de cima.
+// Fileira "Conexões" da aba Controle, em 3 colunas iguais (as mesmas dos blocos de cima): Modo avião, Hotspot (nome da rede, conectados, senha) e Projetar na 1ª fileira; Tailscale e VPN na 2ª.
 // Só entra com a capacidade quickSettings (Windows); o host lê o estado enquanto ela está na tela.
-// Pílula sem seta = só liga/desliga (Tailscale). Com divisória `│›` = o corpo liga/desliga e a seta abre o detalhe (Hotspot). `›` dentro, sem divisória = a pílula inteira abre (VPN)
+// Pílula sem seta = só liga/desliga (Modo avião, Tailscale). Com divisória `│›` = o corpo liga/desliga e a seta abre o detalhe (Hotspot). `›` dentro, sem divisória = a pílula inteira abre (Projetar, VPN)
 export function QuickToggles({ sheetHost, onOpenVpn }: QuickTogglesProps) {
-  const { state, password, setHotspot, requestPassword, clearPassword } = useQuickSettings()
+  const { state, password, setAirplane, setHotspot, project, requestPassword, clearPassword } = useQuickSettings()
   const [sheet, setSheet] = useState<Sheet>(null)
   const [revealed, setRevealed] = useState(false)
   const canTailscale = useCan('tailscale') // sem o tailscale.exe a chave não aparece
@@ -76,10 +76,45 @@ export function QuickToggles({ sheetHost, onOpenVpn }: QuickTogglesProps) {
   }
 
   const hotspot = state?.hotspot
+  const display = state?.display
+  const displayDetail = display?.busy ? 'Aplicando…' : display?.mode && display.available ? DISPLAY_SHORT[display.mode] : ''
 
   return (
     <div className="grid grid-cols-3 gap-2" data-part="quick-toggles">
       {ids.map((id) => {
+        if (id === 'airplane') {
+          return (
+            <Pill
+              key={id}
+              part="airplane-toggle"
+              on={Boolean(state?.airplane.on)}
+              disabled={!state?.airplane.available}
+              icon={<Plane size={14} />}
+              label="Modo avião"
+              title={state ? `Modo avião: ${state.airplane.on ? 'ligado' : 'desligado'}` : 'Modo avião'}
+              onClick={() => state && setAirplane(!state.airplane.on)}
+            />
+          )
+        }
+        if (id === 'display') {
+          return (
+            <Pill
+              key={id}
+              part="display-toggle"
+              on={false}
+              disabled={!display}
+              busy={display?.busy}
+              icon={<MonitorUp size={14} />}
+              label="Projetar"
+              detail={displayDetail}
+              title={display ? (display.available ? 'Projetar a tela' : `Projetar: ${DISPLAY_UNAVAILABLE}`) : 'Projetar a tela'}
+              opensSheet
+              popup="menu"
+              expanded={sheet === 'display'}
+              onClick={() => toggleSheet('display')}
+            />
+          )
+        }
         if (id === 'hotspot') {
           return (
             <Pill
@@ -131,6 +166,19 @@ export function QuickToggles({ sheetHost, onOpenVpn }: QuickTogglesProps) {
           </PanelSheet>,
           sheetHost,
         )}
+      {sheetHost && sheet === 'display' && display &&
+        createPortal(
+          <PanelSheet title="Projetar" onClose={closeSheet}>
+            <DisplaySheetBody
+              display={display}
+              onPick={(mode) => {
+                closeSheet()
+                project(mode)
+              }}
+            />
+          </PanelSheet>,
+          sheetHost,
+        )}
       {sheetHost && sheet === 'vpn' && showVpn &&
         createPortal(
           <PanelSheet title="VPNs" onClose={closeSheet}>
@@ -144,7 +192,7 @@ export function QuickToggles({ sheetHost, onOpenVpn }: QuickTogglesProps) {
 
 interface TailscalePillProps {
   sheetHost: HTMLElement | null
-  /** outra folha (Hotspot ou VPN) está aberta */
+  /** outra folha (Hotspot, Projetar ou VPN) está aberta */
   otherSheet: boolean
   /** a chave foi apertada: fecha a outra folha */
   onAsk: () => void
@@ -203,14 +251,16 @@ interface PillProps {
   detailLabel?: string
   detailTitle?: string
   detailOpen?: boolean
-  /** a pílula inteira abre uma folha (VPN): `›` dentro, sem divisória, nunca liga nem desliga direto, sem aria-pressed */
+  /** a pílula inteira abre uma folha (Projetar, VPN): `›` dentro, sem divisória, nunca liga nem desliga direto, sem aria-pressed */
   opensSheet?: boolean
+  /** o que a folha é, para leitores de tela: lista de opções (Projetar) ou caixa de diálogo (padrão) */
+  popup?: 'menu' | 'dialog'
   expanded?: boolean
 }
 
 // Pílula de 30 px (rounded-full), a mesma largura de coluna dos blocos de cima. Acesa (branca) = está ligado, nunca "clicável".
 // O detalhe (conectados, estado, nome da VPN) vai numa 2ª linha pequena: a coluna tem ~114 px e numa linha só ele sumia
-function Pill({ part, on, disabled, busy, icon, label, detail, title, onClick, onDetail, detailLabel, detailTitle, detailOpen, opensSheet, expanded }: PillProps) {
+function Pill({ part, on, disabled, busy, icon, label, detail, title, onClick, onDetail, detailLabel, detailTitle, detailOpen, opensSheet, popup = 'dialog', expanded }: PillProps) {
   return (
     <div className="relative grid min-w-0" data-part={part}>
       <button
@@ -219,7 +269,7 @@ function Pill({ part, on, disabled, busy, icon, label, detail, title, onClick, o
         title={title}
         aria-label={label}
         aria-pressed={opensSheet ? undefined : on}
-        aria-haspopup={opensSheet ? 'dialog' : undefined}
+        aria-haspopup={opensSheet ? popup : undefined}
         aria-expanded={opensSheet ? expanded : undefined}
         onClick={onClick}
         className={`flex h-[30px] min-w-0 items-center gap-1.5 rounded-full pl-2.5 text-left tracking-tight transition disabled:cursor-default disabled:opacity-45 ${FOCUS} ${onDetail ? 'pr-9' : 'pr-2.5'} ${

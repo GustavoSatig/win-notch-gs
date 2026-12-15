@@ -8,7 +8,7 @@ type Item = { label: string; icon: LucideIcon } & ({ key: TaskbarKey } | { targe
 // Duas colunas (com os itens novos a lista de uma coluna só passaria da altura do painel).
 // Esquerda: tudo que ainda abre o Windows (o que o notch tem no lugar fica fora): o texto sempre diz "do Windows".
 // Direita: atalhos rápidos que só o Windows tem (Win+K e as telas de Configurações, por launch).
-// Avião, Hotspot e Projetar saíram daqui: o Hotspot tem botão na aba Note; Avião e Projetar ficam só pelo Windows (central de ações e Win+P)
+// Avião, Hotspot e Projetar saíram daqui: têm botão próprio na aba Controle (Win+P continua valendo no teclado)
 const COLUMNS: Item[][] = [
   [
     { key: 'start', label: 'Iniciar do Windows', icon: Grid2x2 },

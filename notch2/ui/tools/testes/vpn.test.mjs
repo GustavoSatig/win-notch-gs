@@ -153,7 +153,7 @@ test('as telas: pílula com folha na aba Note (coluna da direita), só com a cap
   assert.match(quick, /part="vpn-toggle"/)
   // a pílula inteira abre (nunca liga nem desliga direto): a folha, ou a tela de VPNs quando o DevicePanel passa onOpenVpn
   assert.match(quick, /opensSheet/)
-  assert.match(quick, /aria-haspopup=\{opensSheet \? 'dialog' : undefined\}/)
+  assert.match(quick, /aria-haspopup=\{opensSheet \? popup : undefined\}/)
   assert.match(quick, /<PanelSheet title="VPNs"/)
   assert.match(quick, /onOpenVpn\?: \(\) => void/)
   // só leitura: sem interruptor e sem botão "Configurações" nesta parte

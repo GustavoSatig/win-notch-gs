@@ -1,11 +1,14 @@
-import { Eye, EyeOff } from 'lucide-react'
+import { Check, Columns2, Copy, Eye, EyeOff, Laptop, MonitorUp, type LucideIcon } from 'lucide-react'
+import { MenuRow } from './menu-parts'
 import { VpnList } from './vpn-list'
 import { TAILSCALE_PHONE_WARNING } from '../lib/tailscale'
-import { hotspotReasonText, type QuickState } from '../lib/quick-settings'
+import { DISPLAY_MODES, DISPLAY_UNAVAILABLE, hotspotReasonText, type DisplayMode, type QuickState } from '../lib/quick-settings'
 import type { VpnItem } from '../lib/vpn'
 
 // Anel de foco do teclado
 const FOCUS = 'focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none'
+
+const MODE_ICON: Record<DisplayMode, LucideIcon> = { internal: Laptop, clone: Copy, extend: Columns2, external: MonitorUp }
 
 // Conteúdo das folhas das pílulas de "Conexões". O invólucro (PanelSheet: ‹, título, Esc) e o portal para a coluna da direita ficam no quick-toggles
 
@@ -58,6 +61,39 @@ export function HotspotSheetBody({ hotspot, revealed, password, onTogglePassword
           )}
         </>
       )}
+    </div>
+  )
+}
+
+interface DisplaySheetProps {
+  display: QuickState['display']
+  /** escolheu um modo (o atual não chama: não há o que trocar) */
+  onPick: (mode: DisplayMode) => void
+}
+
+// Projetar: as 4 formas de usar as telas, com a atual marcada. Com uma tela só (ou aplicando) as opções ficam travadas e a folha diz por quê
+export function DisplaySheetBody({ display, onPick }: DisplaySheetProps) {
+  return (
+    <div role="menu" aria-label="Projetar" className="flex flex-col gap-0.5">
+      {!display.available && <p className="px-2.5 py-1.5 text-[11px] text-white/55">{DISPLAY_UNAVAILABLE}</p>}
+      {DISPLAY_MODES.map((m) => {
+        const Icon = MODE_ICON[m.mode]
+        const current = display.mode === m.mode
+        return (
+          <MenuRow
+            key={m.mode}
+            role="menuitemradio"
+            aria-checked={current}
+            icon={current ? <Check size={14} /> : <Icon size={14} />}
+            label={m.label}
+            active={current}
+            disabled={!display.available || display.busy}
+            onClick={() => {
+              if (!current) onPick(m.mode)
+            }}
+          />
+        )
+      })}
     </div>
   )
 }

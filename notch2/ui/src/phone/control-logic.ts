@@ -229,7 +229,7 @@ export const PROBLEM_TEXT: Record<PcProblem, string> = {
 
 /** Depois de `tailscale.down`: o PC sai da tailnet e o celular perde o acesso; só liga de novo no PC (o celular não consegue pedir) */
 export const TAILSCALE_DOWN_WARNING = 'Desconectar tira este note da sua rede Tailscale. O celular só volta a alcançá-lo quando alguém ligar o Tailscale no PC.'
-export const TAILSCALE_DOWN_DONE = 'Desconectado. Para ligar de novo, use o notch no PC (Ajustes › Celular ou a fileira da aba Note).'
+export const TAILSCALE_DOWN_DONE = 'Desconectado. Para ligar de novo, use o notch no PC (Ajustes › Celular ou a fileira da aba Controle).'
 
 export const POWER_LABEL: Record<'efficiency' | 'balanced' | 'performance', string> = { efficiency: 'Eficiência', balanced: 'Equilibrado', performance: 'Desempenho' }
 export const AVELL_LABEL: Record<AvellMode, string> = { Office: 'Office', Balance: 'Balance', Turbo: 'Turbo' }

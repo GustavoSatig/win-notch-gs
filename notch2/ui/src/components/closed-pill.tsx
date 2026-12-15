@@ -98,7 +98,7 @@ export function ClosedChips({ items, limit, limitLabel, playing, images, system,
       <PrivacyChip />
       <ScreenViewChip onOpen={onScreenView} />
       {items.agents && (
-        <ChipButton target="agents" label="Subagentes: abrir a aba Agentes" onOpen={onOpen}>
+        <ChipButton target="agents" label="Subagentes: ver os agentes" onOpen={onOpen}>
           <AgentsChip groups={agents} />
         </ChipButton>
       )}
@@ -118,7 +118,7 @@ export function ClosedChips({ items, limit, limitLabel, playing, images, system,
         </ChipButton>
       )}
       {items.system && system && (
-        <ChipButton target="background" label="CPU e RAM: abrir Note › Segundo plano" onOpen={onOpen}>
+        <ChipButton target="background" label="CPU e RAM: abrir Controle › Segundo plano" onOpen={onOpen}>
           <span className="flex items-center gap-1.5 text-[11px] font-semibold text-white/70 tabular-nums" title="CPU e RAM em uso">
             <span className="flex items-center gap-0.5">
               <Cpu size={11} className="text-white/40" />

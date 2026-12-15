@@ -28,7 +28,7 @@ export default function scenes(ctx) {
   async function openNote(message, caps = CAPS) {
     await load()
     await host({ type: 'capabilities', ...caps })
-    await hoverOpen(); await clickText('Note'); await sleep(300)
+    await hoverOpen(); await clickText('Controle'); await sleep(300)
     await host({ type: 'controls', ...CONTROLS })
     await host(quick)
     await host(ts('stopped'))

@@ -19,9 +19,9 @@ export default function scenes(ctx) {
   const IDLE = [SESSIONS[1]]
   // Botões de cada destino (aria-label) e o que o painel tem que mostrar
   const TARGETS = [
-    ['Subagentes', 'button[aria-label^="Subagentes"]', 'aba=Agentes'],
+    ['Subagentes', 'button[aria-label^="Subagentes"]', 'aba=Agora agentes'],
     ['Fila', 'button[aria-label^="Fila:"]', 'aba=Fila'],
-    ['CPU e RAM', 'button[aria-label^="CPU e RAM"]', 'aba=Note segundo-plano'],
+    ['CPU e RAM', 'button[aria-label^="CPU e RAM"]', 'aba=Controle segundo-plano'],
     ['Uso da IA', 'button[aria-label^="Uso da IA"]', 'aba=- ajustes=Claude aba-claude=Uso da IA'],
     ['Limite', 'button[aria-label^="Limite do Claude"]', 'aba=Agora'],
     ['Música', 'button[aria-label^="Música"]', 'aba=Agora'],
@@ -58,6 +58,7 @@ export default function scenes(ctx) {
       const page = root.querySelector('[aria-current="page"]'); if (page) out.push('ajustes=' + page.textContent.trim());
       if ([...root.querySelectorAll('button[aria-pressed="true"]')].some((b) => b.textContent.trim() === 'Uso da IA')) out.push('aba-claude=Uso da IA');
       if (root.querySelector('.grid-cols-7')) out.push('agenda');
+      if (root.querySelector('[data-part="agents-view"]')) out.push('agentes');
       const texts = [...root.querySelectorAll('button')].map((b) => b.textContent.trim());
       if (texts.includes('Segundo plano')) out.push('segundo-plano');
       if (texts.includes('Avisos')) out.push('avisos');
@@ -69,6 +70,8 @@ export default function scenes(ctx) {
     await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
     await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
     await sleep(600)
+    // Com a tela dos Agentes aberta o 1º Esc só volta para a Agora: o 2º fecha o notch
+    if (await evaluate(`!!document.querySelector('[data-part="agents-view"]')`)) return escape()
   }
   const sentTypes = async (re) => (await evaluate('window.__sent')).map((m) => m.type).filter((t) => re.test(t))
   const report = (label, got, want) => console.log(`  ${label}: ${got}${want === undefined ? '' : got === want ? ' ok' : ` PROBLEMA (esperado: ${want})`}`)
@@ -97,12 +100,12 @@ export default function scenes(ctx) {
       // Pedido de Segundo plano não fica preso: Agora → Note mostra a tela principal da Note
       await escape()
       await press(TARGETS[2], null)
-      await clickText('Agora'); await sleep(300); await clickText('Note'); await sleep(500)
-      report('Note depois do Segundo plano', await probe(), 'aba=Note')
+      await clickText('Agora'); await sleep(300); await clickText('Controle'); await sleep(500)
+      report('Controle depois do Segundo plano', await probe(), 'aba=Controle')
       // fechar e reabrir pelo Neko: a Note volta na principal
       await escape()
       const neko = await center('button[aria-label="Abrir o painel"]'); await click(neko[0], neko[1]); await sleep(750)
-      report('reabrir pelo Neko', await probe(), 'aba=Note')
+      report('reabrir pelo Neko', await probe(), 'aba=Controle')
       console.log('  mandou ao host:', JSON.stringify([...new Set(await sentTypes(/^(dragStart|shellAck|taskbarKey|keyboard)$/))]))
     },
 
@@ -149,7 +152,7 @@ export default function scenes(ctx) {
     },
     async 'botoes-sem-background'() {
       await dock({ caps: { background: false } })
-      await press(['CPU sem background', 'button[aria-label^="CPU e RAM"]', 'aba=Note'], 'b6-sem-background', dockShot)
+      await press(['CPU sem background', 'button[aria-label^="CPU e RAM"]', 'aba=Controle'], 'b6-sem-background', dockShot)
     },
 
     // Tecla Win (shellOpen) nas 4 partes: igual à base; apps duas vezes pelo teclado fecha. Rodar também no dist da base para comparar

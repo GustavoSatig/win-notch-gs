@@ -60,7 +60,7 @@ export function SettingsMode({ settings, onChange, onNavigate }: SettingsPagePro
       label="Esconder a barra do Windows"
       detail={
         layout === 'notch'
-          ? 'Some enquanto o notch está ligado (com ele fechado também) e volta quando você usa Fechar notch. Sem ela: apps e bandeja no painel › Apps; rede, som e bateria na aba Note.'
+          ? 'Some enquanto o notch está ligado (com ele fechado também) e volta quando você usa Fechar notch. Sem ela: apps e bandeja no painel › Apps; rede, som e bateria na aba Controle.'
           : 'Só volta ao usar Fechar notch.'
       }
       settingId="mode.hideTaskbar"

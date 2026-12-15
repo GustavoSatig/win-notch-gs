@@ -139,7 +139,7 @@ export function SettingsKeys({ settings, onChange }: SettingsPageProps) {
           <DescribedOption icon={<Bell size={15} />} label="Win+N → Avisos" detail="Abre os avisos do notch." settingId="keys.notices" on={winKey.notices} onToggle={() => setKey({ notices: !winKey.notices })} />
         )}
         {canWin && (
-          <DescribedOption icon={<SlidersHorizontal size={15} />} label="Win+A → aba Note" detail="Controles: som, brilho e rede." settingId="keys.quick" on={winKey.quick} onToggle={() => setKey({ quick: !winKey.quick })} />
+          <DescribedOption icon={<SlidersHorizontal size={15} />} label="Win+A → aba Controle" detail="Controles: som, brilho e rede." settingId="keys.quick" on={winKey.quick} onToggle={() => setKey({ quick: !winKey.quick })} />
         )}
         {canWin && appsOn && canTray && (
           <DescribedOption icon={<Layers size={15} />} label="Win+B → Bandeja" detail="Abre os ícones da bandeja." settingId="keys.tray" on={winKey.tray} onToggle={() => setKey({ tray: !winKey.tray })} />

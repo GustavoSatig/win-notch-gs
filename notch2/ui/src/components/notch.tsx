@@ -85,7 +85,7 @@ import { ModulesContext, useActiveModules } from '../hooks/use-modules'
 import { can } from '../lib/capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
 import { panelView, type PanelTarget } from '../lib/shell'
-import { TABS, TAB_MODULE, type Tab } from '../lib/panel-tabs'
+import { visibleTabs, type Tab } from '../lib/panel-tabs'
 import { CLOSED_MIN_W, DONE_NEXT_W, MENU_NARROW_VIEW, NO_AUTO_OPEN, QUESTION_MAX_H, SIZES, THIN_ISLAND, THIN_WAKE_MS, quickMenuWidth, type Mode } from '../lib/notch-modes'
 import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, DOCK_WINDOW_MARGIN, dockJumpFit, dockMenuHeight, dockPeekSize, type DockEdge, type DockWindowAction } from '../lib/dock'
 import { GLOW_MARGIN, NEKO_SEAT, SHOULDER, THIN_GLOW, notchCenter } from '../lib/bounds'
@@ -130,6 +130,7 @@ export function Notch() {
   // Página aberta nos Ajustes; key muda a cada abertura para a página pedida valer mesmo com os Ajustes já abertos
   const [settingsPage, setSettingsPage] = useState<{ page: SettingsPage; key: number }>({ page: 'general', key: 0 })
   const [calendarOpen, setCalendarOpen] = useState(false)
+  const [agentsOpen, setAgentsOpen] = useState(false) // tela dos Agentes dentro da aba Agora (como a Agenda)
   const [noticesOpen, setNoticesOpen] = useState(false)
   const [windowsOpen, setWindowsOpen] = useState(false) // visão de tarefas do notch (grade de janelas, Win+Tab) por cima das abas
   const [windowsFallback, setWindowsFallback] = useState(false) // aberta pelo botão do dock: se o host não abre a visão (anti-cheat, jogo, tela cheia), a do Windows toma o lugar
@@ -194,6 +195,7 @@ export function Notch() {
     setNoticesOpen(false)
     setWindowsOpen(false)
     setCalendarOpen(false)
+    setAgentsOpen(false)
     setSettingsOpen(true)
   }, [])
 
@@ -202,6 +204,7 @@ export function Notch() {
     closeMenu()
     setSettingsOpen(false)
     setCalendarOpen(false)
+    setAgentsOpen(false)
     setNoticesOpen(false)
     setWindowsOpen(false)
     dismissPeek()
@@ -380,14 +383,16 @@ export function Notch() {
   // Modo Notch: a caixa única mostra o cartão ou, sem cartão, o Neko pendurado (hidden) ou a faixa (closed)
   const mode: Mode = card ? (card === 'panel' ? 'open' : card) : surface.rest === 'thin' ? 'thin' : surface.rest === 'neko' ? 'hidden' : 'closed'
   const closedW = Math.min(Math.max(CLOSED_MIN_W, pillW), docked ? Math.min(DOCK_WINDOW_W, window.innerWidth - DOCK_WINDOW_MARGIN) : Infinity)
-  // Aba Agentes só existe com algum subagente; se sumiram com ela aberta, volta para Agora
+  // A tela dos Agentes (dentro da Agora) só existe com o módulo ligado e algum subagente; se sumiram com ela aberta, volta para a Agora
   const hasAgents = agentGroups.some((g) => g.agents.length > 0)
+  const agentsShown = agentsOpen && hasAgents && active.agents
+  if (agentsOpen && !agentsShown) setAgentsOpen(false) // ajuste durante a renderização: sem isso a tela reabriria sozinha quando um subagente voltasse
   // Trabalho: estado do host (a aba só aparece com a config da máquina); o host consulta o que está velho quando a aba aparece
   const work = useWork(open && tab === 'work' && !settingsOpen && !noticesOpen, active.work)
   useWorkNotices(work.state.items, active.work)
   // Ponto fixo no rótulo da aba (sem animação): vermelho sem login, âmbar com build rodando
   const workDot = work.state.error?.code === 'login' ? { color: 'bg-red-400', label: 'sem login no trabalho' } : anyRunning(work.state) ? { color: 'bg-amber-300', label: 'build rodando' } : null
-  const tabs = TABS.filter((t) => (t.id !== 'agents' || hasAgents) && (t.id !== 'work' || work.state.configured) && (t.id === 'now' || t.id === 'device' || active[TAB_MODULE[t.id]]))
+  const tabs = visibleTabs({ active, workConfigured: work.state.configured })
   const activeTab: Tab = tabs.some((t) => t.id === tab) ? tab : 'now'
   // Chat: estado do host e resposta ao vivo; pede o estado quando a aba aparece (ponto na aba se a resposta chegou escondida)
   const chat = useChat(open && activeTab === 'chat' && !settingsOpen && !noticesOpen, active.chat)
@@ -519,6 +524,7 @@ export function Notch() {
       const view = panelView(target, active.agenda)
       setSettingsOpen(false)
       setCalendarOpen(false)
+      setAgentsOpen(view.agents)
       setNoticesOpen(view.notices)
       setWindowsOpen(view.windows)
       setWindowsFallback(view.windows && Boolean(opts?.button))
@@ -815,6 +821,8 @@ export function Notch() {
           setSettingsOpen={setSettingsOpen}
           calendarOpen={calendarOpen}
           setCalendarOpen={setCalendarOpen}
+          agentsOpen={agentsShown}
+          setAgentsOpen={setAgentsOpen}
           noticesOpen={noticesOpen}
           setNoticesOpen={setNoticesOpen}
           noticesRequest={noticesRequest}

@@ -19,7 +19,7 @@ interface ClaudeCardProps {
   limit?: ClaudeLimit | null
   /** subagentes por sessão: mostra "↳ 3 agentes · 2 rodando" na sessão atual */
   agents?: SessionAgents[]
-  /** abre a aba Agentes */
+  /** abre a tela dos Agentes (dentro da aba Agora) */
   onAgents?: () => void
   /** abre os Ajustes (na página dada); usado pelos avisos de "sem sessão" */
   onOpenSettings?: (page?: SettingsPage) => void
@@ -127,7 +127,7 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocu
   )
 }
 
-// Resumo dos subagentes da sessão: abre a aba Agentes; ao lado, o modelo e o esforço da sessão principal quando se sabe
+// Resumo dos subagentes da sessão: abre a tela dos Agentes; ao lado, o modelo e o esforço da sessão principal quando se sabe
 function AgentsLine({ group, onOpen }: { group: SessionAgents; onOpen?: () => void }) {
   const total = group.agents.length
   const running = runningCount(group)

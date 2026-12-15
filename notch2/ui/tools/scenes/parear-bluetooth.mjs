@@ -24,7 +24,7 @@ export default function scenes(ctx) {
   // Abre a tela Bluetooth (aba Note) com a lista de pareados
   async function openBluetooth({ btPair = true, on = true } = {}) {
     await load(); await host(caps(btPair)); await hoverOpen()
-    await clickText('Note'); await sleep(300)
+    await clickText('Controle'); await sleep(300)
     await clickText('Bluetooth: aparelhos pareados e bateria'); await sleep(200)
     await host(radio(on)); await sleep(300)
   }

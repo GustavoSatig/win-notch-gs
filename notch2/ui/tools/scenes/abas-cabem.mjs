@@ -4,7 +4,7 @@
 export default function scenes(ctx) {
   const { fs, path, OUT, call, evaluate, host, clickText, sleep, load, hoverOpen, SETTINGS, SESSIONS, QUEUE } = ctx
   const VIEWS = { M: { w: 900, h: 420 }, G: { w: 782, h: 365 } }
-  const TABS = ['Agora', 'Chat', 'Fila', 'Note', 'Apps']
+  const TABS = ['Agora', 'Chat', 'Fila', 'Controle', 'Apps']
   const ok = (cond) => (cond ? 'ok' : 'ERRADO')
   const setView = (v) => call('Emulation.setDeviceMetricsOverride', { width: v.w, height: v.h, deviceScaleFactor: 1.5 * (v.w === 782 ? 1.15 : 1), mobile: false })
   const resetView = () => call('Emulation.setDeviceMetricsOverride', { width: ctx.VW, height: ctx.VH, deviceScaleFactor: 1.5, mobile: false })
@@ -62,7 +62,7 @@ export default function scenes(ctx) {
           console.log('== Telas do painel, tamanho ' + size)
           for (const [name, sel] of VIEWS_NOTE) {
             await open(v)
-            await clickText('Note', 'header button'); await sleep(400)
+            await clickText('Controle', 'header button'); await sleep(400)
             const at = await evaluate(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
             if (!at) { console.log('  ' + name + ': botão não achado'); continue }
             await ctx.click(at[0], at[1]); await sleep(700)

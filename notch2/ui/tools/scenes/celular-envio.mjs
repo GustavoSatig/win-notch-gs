@@ -58,7 +58,7 @@ export default function scenes(ctx) {
 
   async function openPhoneView() {
     await hoverOpen()
-    await clickText('Note'); await sleep(350)
+    await clickText('Controle'); await sleep(350)
     const b = await center('[data-phone-open]')
     if (!b) { console.log('  botão do celular não achado na aba Note'); return false }
     await click(...b); await sleep(450)

@@ -197,7 +197,7 @@ export function dockStatusTitle(s: DockStatus): string {
   const vol = s.volume === null ? '' : s.muted ? ' · som mudo' : ` · som ${s.volume}%`
   const bat = s.battery === null ? '' : ` · bateria ${s.battery}%${s.charging ? ' (carregando)' : ''}`
   const wheel = s.volume === null ? '' : ' · roda do mouse: volume'
-  return `${net}${vol}${bat}\nClique para abrir a aba Note${wheel}`
+  return `${net}${vol}${bat}\nClique para abrir a aba Controle${wheel}`
 }
 
 /** Passo do volume por clique da roda do mouse (pontos percentuais) */

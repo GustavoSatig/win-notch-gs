@@ -318,7 +318,7 @@ export function PcControl({ note, pcName, gameMode, notchAlive, tab, mirrored, o
                 </button>
               </div>
             )}
-            <p className="text-xs text-white/45">Para ligar de novo, use o notch no PC (Ajustes › Celular ou a fileira da aba Note).</p>
+            <p className="text-xs text-white/45">Para ligar de novo, use o notch no PC (Ajustes › Celular ou a fileira da aba Controle).</p>
           </Section>
         </div>
       )}

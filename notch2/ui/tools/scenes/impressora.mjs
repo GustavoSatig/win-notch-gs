@@ -38,7 +38,7 @@ export default function scenes(ctx) {
   const center = (sel, index = 0) => evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(sel)})][${index}]; if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
   async function openPrinter() {
     await hoverOpen()
-    await clickText('Note'); await sleep(350)
+    await clickText('Controle'); await sleep(350)
     const b = await center('button[title^="Impressora 3D"]')
     if (!b) { console.log('  botão da impressora não achado'); return }
     await click(...b); await sleep(450)
@@ -162,7 +162,7 @@ export default function scenes(ctx) {
     // O botão com ponto na fileira da aba Note (9 botões): âmbar, azul, vermelho e sem configurar (ícone apagado)
     'impressora-botao': each(async () => {
       await printerLoad({ state: msg({ ...HOT }) })
-      await hoverOpen(); await clickText('Note'); await sleep(350)
+      await hoverOpen(); await clickText('Controle'); await sleep(350)
       await snap('impressora-botao-ambar')
       for (const [name, state] of [['azul', msg({ ...PRINTING })], ['vermelho', msg({ status: 'auth', phase: null })], ['apagado', msg({ status: 'unconfigured', phase: null, hasKey: false, template: TEMPLATE })]]) {
         await host(state); await sleep(250); await snap('impressora-botao-' + name)
@@ -182,7 +182,7 @@ export default function scenes(ctx) {
     'impressora-linux': each(async () => {
       const caps = { avell: false, fps: false, claudeDesktop: false, taskbar: false, appBar: false, startup: false, background: false, winKey: false, tray: false, docker: false, wifiJoin: true, perMonitorDpi: false, bluetooth: true, dock: false, gameMode: false, gpu: false, printer: false }
       await printerLoad({ state: null, caps })
-      await hoverOpen(); await clickText('Note'); await sleep(350)
+      await hoverOpen(); await clickText('Controle'); await sleep(350)
       console.log('  botão da impressora no Linux?', Boolean(await center('button[title^="Impressora 3D"]')))
       await clickText('Ajustes (salvos na hora)'); await sleep(300); await clickText('Módulos'); await sleep(350)
       await snap('impressora-linux-modulos')

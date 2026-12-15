@@ -135,8 +135,8 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
 
 export const SETTINGS_INDEX: SettingEntry[] = (Object.keys(ENTRIES) as SettingId[]).map((id) => ({ id, ...ENTRIES[id] }))
 
-// Wi-Fi e rede não são ajuste: ficam na aba Note
-export const SETTING_HINTS: SettingHint[] = [{ text: 'Wi-Fi e rede ficam em Note › Rede', keywords: 'wifi wi-fi rede internet senha conectar' }]
+// Wi-Fi e rede não são ajuste: ficam na aba Controle
+export const SETTING_HINTS: SettingHint[] = [{ text: 'Wi-Fi e rede ficam em Controle › Rede', keywords: 'wifi wi-fi rede internet senha conectar' }]
 
 const pageLabel = (page: SettingsPage) => SETTINGS_PAGES.find((p) => p.id === page)?.label ?? ''
 

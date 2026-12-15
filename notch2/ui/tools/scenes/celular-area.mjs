@@ -41,7 +41,7 @@ export default function scenes(ctx) {
 
   async function openPhoneView() {
     await hoverOpen()
-    await clickText('Note'); await sleep(350)
+    await clickText('Controle'); await sleep(350)
     const b = await center('[data-phone-open]')
     if (!b) { console.log('  botão do celular não achado na aba Note'); return false }
     await click(...b); await sleep(450)
@@ -143,7 +143,7 @@ export default function scenes(ctx) {
       await load({ settings: settingsFor(), sessions: [] })
       await host({ type: 'capabilities', ...caps })
       await host(phoneMsg([])); await sleep(250)
-      await hoverOpen(); await clickText('Note'); await sleep(350)
+      await hoverOpen(); await clickText('Controle'); await sleep(350)
       console.log('  sem aparelho pareado, o botão do celular não aparece:', ok(!(await center('[data-phone-open]'))))
       await host(phoneMsg()); await sleep(300)
       await shot('area-nota-com-botao', 330)

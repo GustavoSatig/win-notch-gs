@@ -5,7 +5,8 @@ import { ClaudeCard } from './claude-card'
 import { ClockCard, MascotCard } from './side-cards'
 import { MediaCard } from './media-card'
 import { SettingsView } from './settings-view'
-import { AgentsTab } from './agents-tab'
+import type { AgentsTab } from './agents-tab'
+import { AgentsView } from './agents-view'
 import { UsageChip } from './usage-chip'
 import { CalendarView } from './calendar-view'
 import { NoteTab } from './note-tab'
@@ -42,6 +43,9 @@ export interface PanelViewProps {
   setSettingsOpen: Dispatch<SetStateAction<boolean>>
   calendarOpen: boolean
   setCalendarOpen: Dispatch<SetStateAction<boolean>>
+  /** tela dos Agentes dentro da aba Agora (a linha "N agentes" do cartão do Claude abre) */
+  agentsOpen: boolean
+  setAgentsOpen: Dispatch<SetStateAction<boolean>>
   noticesOpen: boolean
   setNoticesOpen: Dispatch<SetStateAction<boolean>>
   noticesRequest: NoticesRequest | null
@@ -115,7 +119,7 @@ export interface PanelViewProps {
 }
 
 export function PanelView(p: PanelViewProps) {
-  const { keyOsd, tabs, activeTab, setTab, settingsOpen, setSettingsOpen, calendarOpen, setCalendarOpen, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, windowsOpen, setWindowsOpen, windowsView, windowThumbs, windowsFallback, settingsPage, openSettings, openPart, closePanel, setTyping } = p
+  const { keyOsd, tabs, activeTab, setTab, settingsOpen, setSettingsOpen, calendarOpen, setCalendarOpen, agentsOpen, setAgentsOpen, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, windowsOpen, setWindowsOpen, windowsView, windowThumbs, windowsFallback, settingsPage, openSettings, openPart, closePanel, setTyping } = p
   const { workDot, unread, capabilities, active, settings, saveSettings, usageState, usage, clock, now, agenda, agendaActions, notices, sessions, requests, limit, chat, work, queue, appsState, appsPane, setAppsPane, focusRequest, keyboardHint, dockApps, onDockWindow, agentGroups, controls, system, deviceActions, images, accessories, noteRequest, printer, media, nextEvent, mood, look, nekoHint } = p
   const { agendaBetween, queueTargets, queueActions, queueProject, queueOrigin, launcher, onCommand, onNeedDevice, onFocusSession, onMediaAction, onFocusMedia, onDecide, onAnswer } = p
   return (
@@ -127,10 +131,12 @@ export function PanelView(p: PanelViewProps) {
             <button
               key={t.id}
               type="button"
+              data-tab={t.id}
               onClick={() => {
                 setTab(t.id)
                 setSettingsOpen(false)
                 setCalendarOpen(false)
+                setAgentsOpen(false)
                 setNoticesOpen(false)
                 setWindowsOpen(false)
               }}
@@ -138,7 +144,7 @@ export function PanelView(p: PanelViewProps) {
                 activeTab === t.id && !settingsOpen && !noticesOpen && !windowsOpen ? 'bg-white/[0.14] text-white' : 'text-white/45 hover:text-white/80'
               }`}
             >
-              {t.id === 'work' && tabs.length > 6 ? 'Trab.' : t.label /* com as 7 abas o rótulo inteiro não cabe ao lado do chip de uso */}
+              {t.label}
               {t.id === 'queue' && queue.length > 0 && <span className="ml-1 text-white/40 tabular-nums">{queue.length}</span>}
               {t.id === 'work' && workDot && <span aria-label={workDot.label} className={`ml-1 inline-block size-[6px] -translate-y-px rounded-full ${workDot.color}`} />}
               {t.id === 'chat' && chat.unread && <span aria-label="resposta nova" className="ml-1 inline-block size-[6px] -translate-y-px rounded-full bg-sky-300" />}
@@ -192,16 +198,16 @@ export function PanelView(p: PanelViewProps) {
         <QueueTab items={queue} targets={queueTargets} actions={queueActions} project={queueProject} origin={queueOrigin} autoSend={settings.autoQueue} onTyping={setTyping} />
       ) : activeTab === 'apps' ? (
         <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} dockApps={dockApps} onDockWindow={onDockWindow} launcher={launcher} onCommand={onCommand} onNeedDevice={onNeedDevice} />
-      ) : activeTab === 'agents' ? (
-        <AgentsTab groups={agentGroups} sessions={sessions} now={now} onFocus={onFocusSession} />
       ) : activeTab === 'device' ? (
         <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} onTyping={setTyping} request={noteRequest} printer={printer} />
       ) : calendarOpen ? (
         <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} onTyping={setTyping} />
+      ) : agentsOpen ? (
+        <AgentsView groups={agentGroups} sessions={sessions} now={now} onFocus={onFocusSession} onBack={() => setAgentsOpen(false)} />
       ) : (
         <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] grid-rows-[minmax(0,1fr)] gap-3">
           {active.claude ? (
-            <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={onDecide} onAnswer={onAnswer} onFocus={onFocusSession} limit={limit} agents={agentGroups} onAgents={() => setTab('agents')} onOpenSettings={openSettings} />
+            <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={onDecide} onAnswer={onAnswer} onFocus={onFocusSession} limit={limit} agents={agentGroups} onAgents={active.agents ? () => setAgentsOpen(true) : undefined} onOpenSettings={openSettings} />
           ) : (
             <ModuleOffCard module="claude" onOpenSettings={() => openSettings('modules')} />
           )}

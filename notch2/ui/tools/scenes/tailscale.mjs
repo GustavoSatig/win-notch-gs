@@ -32,7 +32,7 @@ export default function scenes(ctx) {
     await load()
     await host({ type: 'capabilities', ...CAPS })
     await host(phoneMessage)
-    await hoverOpen(); await clickText('Note'); await sleep(300)
+    await hoverOpen(); await clickText('Controle'); await sleep(300)
     await host({ type: 'controls', ...CONTROLS })
     await host(quick)
     await sleep(250)

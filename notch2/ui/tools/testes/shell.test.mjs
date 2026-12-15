@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 
 const { panelView } = await import('../../src/lib/shell.ts')
 
-const NOTHING = { tab: null, notices: false, appsPane: null, calendar: false, settings: null, background: false, printer: false, windows: false }
+const NOTHING = { tab: null, notices: false, appsPane: null, calendar: false, agents: false, settings: null, background: false, printer: false, windows: false }
 const v = (o) => ({ ...NOTHING, ...o })
 
 test('partes do host (tecla Win) continuam iguais', () => {
@@ -17,8 +17,9 @@ test('partes do host (tecla Win) continuam iguais', () => {
   assert.deepEqual(panelView('windows', true), v({ windows: true }))
 })
 
-test('abas: agentes, fila e Agora (limite e música)', () => {
-  assert.deepEqual(panelView('agents', true), v({ tab: 'agents' }))
+test('abas: fila e Agora (limite e música); agentes é uma tela dentro da Agora', () => {
+  assert.deepEqual(panelView('agents', true), v({ tab: 'now', agents: true }))
+  assert.deepEqual(panelView('agents', false), v({ tab: 'now', agents: true }), 'não depende do módulo Agenda')
   assert.deepEqual(panelView('queue', true), v({ tab: 'queue' }))
   assert.deepEqual(panelView('now', true), v({ tab: 'now' }))
 })
@@ -28,11 +29,11 @@ test('hora: Agenda na aba Agora; sem o módulo Agenda, Ajustes › Módulos', ()
   assert.deepEqual(panelView('calendar', false), v({ settings: 'modules' }))
 })
 
-test('CPU/RAM: aba Note com pedido de Segundo plano', () => {
+test('CPU/RAM: aba Controle com pedido de Segundo plano', () => {
   assert.deepEqual(panelView('background', true), v({ tab: 'device', background: true }))
 })
 
-test('impressora: aba Note com pedido da tela da impressora', () => {
+test('impressora: aba Controle com pedido da tela da impressora', () => {
   assert.deepEqual(panelView('printer', true), v({ tab: 'device', printer: true }))
 })
 

@@ -8,7 +8,7 @@ export default function scenes(ctx) {
     type: 'capabilities', platform, shell: 'wpf-webview2', hostVersion: 'preview',
     caps: Object.fromEntries(off.map((k) => [k, false])),
   })
-  const openNote = async () => { await hoverOpen(); await clickText('Note'); await sleep(350) }
+  const openNote = async () => { await hoverOpen(); await clickText('Controle'); await sleep(350) }
   const openSettings = async (page) => {
     await hoverOpen(); await clickText('Ajustes (salvos na hora)'); await sleep(300)
     if (page) { await clickText(page); await sleep(300) }

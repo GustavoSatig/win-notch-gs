@@ -20,8 +20,8 @@ export default function scenes(ctx) {
   const openSom = async (apps, capsPlatform = null, settings = undefined) => {
     await load(settings ? { settings } : {}); await hoverOpen()
     // a primeira cena depois de subir o Edge às vezes abre devagar: tenta de novo até a aba Note aparecer
-    for (let i = 0; i < 4 && !(await evaluate("document.body.innerText.includes('Note')")); i++) { await load(settings ? { settings } : {}); await hoverOpen(); await sleep(300) }
-    await clickText('Note'); await sleep(300); await clickText('Som: saída, microfone e apps'); await sleep(200)
+    for (let i = 0; i < 4 && !(await evaluate("document.body.innerText.includes('Controle')")); i++) { await load(settings ? { settings } : {}); await hoverOpen(); await sleep(300) }
+    await clickText('Controle'); await sleep(300); await clickText('Som: saída, microfone e apps'); await sleep(200)
     if (capsPlatform) await host({ type: 'capabilities', platform: capsPlatform, shell: 'preview', hostVersion: 'preview', caps: {} })
     await host({ type: 'audio', outputs: OUTPUTS, inputs: INPUTS, mic: { volume: 83, muted: false }, apps })
     await sleep(300)

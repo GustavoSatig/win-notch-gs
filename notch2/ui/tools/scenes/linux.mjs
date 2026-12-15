@@ -41,7 +41,7 @@ export default function scenes(ctx) {
   return {
     async linuxFechado() { await loadLinux(); await shot('L1-fechado', 80) },
     async linuxAgora() { await loadLinux(); await hoverOpen(); await shot('L2-agora'); await windowsLeaks('Agora') },
-    async linuxNote() { await loadLinux(); await hoverOpen(); await clickText('Note'); await sleep(400); await shot('L3-note'); await windowsLeaks('Note') },
+    async linuxNote() { await loadLinux(); await hoverOpen(); await clickText('Controle'); await sleep(400); await shot('L3-note'); await windowsLeaks('Note') },
     async linuxApps() { await loadLinux(); await hoverOpen(); await clickText('Apps'); await sleep(400); await shot('L4-apps'); await windowsLeaks('Apps') },
     async linuxAjustes() {
       await loadLinux(); await hoverOpen(); await clickText('Ajustes (salvos na hora)'); await sleep(300)

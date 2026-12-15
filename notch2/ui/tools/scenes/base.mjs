@@ -8,8 +8,8 @@ export default function scenes(ctx) {
   async agora() { await load(); await hoverOpen(); await shot('02-agora') },
   async fila() { await load(); await hoverOpen(); await clickText('Fila'); await shot('03-fila') },
   async filaVazia() { await load({ queue: [] }); await hoverOpen(); await clickText('Fila'); await shot('04-fila-vazia') },
-  async note() { await load(); await hoverOpen(); await clickText('Note'); await sleep(300); await shot('05-note') },
-  async modoJogo() { await load(); await hoverOpen(); await clickText('Note'); await clickText('Configurar o Modo Jogo'); await host({ type: 'gameConfig', ...GAMECFG }); await sleep(400); await shot('06-modo-jogo') },
+  async note() { await load(); await hoverOpen(); await clickText('Controle'); await sleep(300); await shot('05-note') },
+  async modoJogo() { await load(); await hoverOpen(); await clickText('Controle'); await clickText('Configurar o Modo Jogo'); await host({ type: 'gameConfig', ...GAMECFG }); await sleep(400); await shot('06-modo-jogo') },
   async ajustes() { await load(); await click(VW / 2, 15, 'right'); await sleep(500); await shot('07-menu', 120); await clickText('Ajustes'); await sleep(500); await shot('08-ajustes') },
   async ajustesDinamico() { await load({ settings: { ...SETTINGS, display: 'dynamic' } }); await click(VW / 2, 15, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500); await clickText('Modo'); await sleep(300); await shot('09-ajustes-dinamico') },
   async menuMovido() { await load({ placement: { dx: 0, floating: true, up: false, dragging: false, moved: true } }); await click(VW / 2, 50, 'right'); await sleep(500); await shot('10-menu-movido', 140) },
@@ -55,7 +55,7 @@ export default function scenes(ctx) {
   },
   async ajustesP() { await load(); await click(VW / 2, 15, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500); await shot('25-ajustes') },
   async som() {
-    await load(); await hoverOpen(); await clickText('Note'); await sleep(300); await clickText('Som: saída, microfone e apps'); await sleep(200)
+    await load(); await hoverOpen(); await clickText('Controle'); await sleep(300); await clickText('Som: saída, microfone e apps'); await sleep(200)
     await host({
       type: 'audio',
       outputs: [
@@ -95,7 +95,7 @@ export default function scenes(ctx) {
     console.log('  enviado:', JSON.stringify((await evaluate('window.__sent')).filter((m) => /Test|micRecord|sound/i.test(m.type))))
   },
   async rede() {
-    await load(); await hoverOpen(); await clickText('Note'); await sleep(300); await clickText('Rede: cabo, Wi-Fi, ping e Tailscale'); await sleep(200)
+    await load(); await hoverOpen(); await clickText('Controle'); await sleep(300); await clickText('Rede: cabo, Wi-Fi, ping e Tailscale'); await sleep(200)
     const base = { cable: { connected: true, ip: '192.168.1.93', speed: 100, name: 'Controlador Ethernet' }, tailscale: { installed: true, connected: false, ip: null }, ping: { internet: 3, router: 2 }, saved: ['Rede A', 'Casa 5G', 'Casa 2.4G', 'Celular', 'Vizinho_5G', 'Escritorio 5G', 'Cafe'] }
     await host({ type: 'network', ...base, wifi: { available: true, on: false, connected: false, ssid: null, signal: null, band: null, ip: null, speed: null }, nearby: [] })
     await sleep(400); await shot('31-rede-cabo')
@@ -155,14 +155,14 @@ export default function scenes(ctx) {
       { id: 'dev:headset', name: 'Headset USB', kind: 'headset', level: 78, charging: true },
       { id: 'dev:controller', name: 'Controle sem fio', kind: 'controller', level: 32, charging: false },
     ]
-    await load(); await host({ type: 'battery', devices: devs }); await hoverOpen(); await clickText('Note'); await sleep(400); await shot('42-note-bateria')
+    await load(); await host({ type: 'battery', devices: devs }); await hoverOpen(); await clickText('Controle'); await sleep(400); await shot('42-note-bateria')
     await host({ type: 'battery', devices: devs.map((d) => (d.kind === 'controller' ? { ...d, level: 12 } : d)) })
     await sleep(300); await shot('43-note-controle-baixo')
     await load(); await host({ type: 'battery', devices: devs.map((d) => (d.kind === 'mouse' ? { ...d, level: 9 } : d)) }); await sleep(700); await shot('44-aviso-bateria', 120)
     console.log('  enviado:', JSON.stringify((await evaluate('window.__sent')).filter((m) => /battery|sound/i.test(m.type))))
   },
   async semAvell() {
-    await load(); await hoverOpen(); await clickText('Note'); await sleep(300)
+    await load(); await hoverOpen(); await clickText('Controle'); await sleep(300)
     await host({ type: 'controls', ...CONTROLS, avell: null, powerMode: 'balanced' })
     await host({ type: 'system', ...SYSTEM, gpu: null, hasGpu: false })
     await sleep(300); await shot('g1-note-sem-avell')
@@ -231,7 +231,7 @@ export default function scenes(ctx) {
     await clickText('Já está aberto?'); await sleep(500); await shot('ah-agora-vazio-clique')
   },
   async focoTeclado() {
-    await load(); await hoverOpen(); await clickText('Note'); await sleep(300)
+    await load(); await hoverOpen(); await clickText('Controle'); await sleep(300)
     await evaluate(`document.activeElement && document.activeElement.blur()`)
     for (let i = 0; i < 9; i++) { await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); await sleep(120); if (i === 4 || i === 6 || i === 8) await shot('ah-foco-' + i) }
   },

@@ -48,7 +48,7 @@ export default function scenes(ctx) {
   async function openNote(opts = {}) {
     await load()
     await host({ type: 'capabilities', ...(opts.caps ?? WINDOWS_CAPS) })
-    await hoverOpen(); await clickText('Note'); await sleep(300)
+    await hoverOpen(); await clickText('Controle'); await sleep(300)
     if (opts.controls) await host({ type: 'controls', ...opts.controls })
     await sleep(200)
   }

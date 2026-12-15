@@ -36,7 +36,7 @@ export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onNote, on
   return (
     <div className="flex h-full items-center justify-center gap-1.5 px-3">
       {canGame && <Item icon={Gamepad2} label={game ? 'Modo Jogo ligado' : 'Modo Jogo'} onClick={onGame} className={game ? 'bg-emerald-400/20 text-emerald-300 hover:bg-emerald-400/30' : ''} />}
-      <Item icon={SlidersHorizontal} label="Note" onClick={onNote} />
+      <Item icon={SlidersHorizontal} label="Controle" onClick={onNote} />
       <Item icon={Settings2} label="Ajustes" onClick={onSettings} />
       <Item
         icon={Timer}

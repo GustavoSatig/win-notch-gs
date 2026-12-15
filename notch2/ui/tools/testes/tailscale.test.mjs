@@ -103,7 +103,7 @@ test('celular: "Desconectar este note" só com confirmação, e a ponte e o host
   assert.match(screen, /Desconectar este note/)
   const logic = read('../../src/phone/control-logic.ts')
   assert.match(logic, /\| 'tailscale\.down'/)
-  assert.match(logic, /ligar de novo, use o notch no PC \(Ajustes › Celular ou a fileira da aba Note\)/)
+  assert.match(logic, /ligar de novo, use o notch no PC \(Ajustes › Celular ou a fileira da aba Controle\)/)
   assert.ok(!/tailscale\.up/.test(screen + logic), 'o celular nunca liga: com o PC fora da tailnet nenhum pedido chega')
   assert.match(read('../../../phone/actions.js'), /\['tailscale\.down', \{ game: false, confirm: true \}\]/)
   assert.match(read('../../../host/api.ps1'), /'tailscale\.down'\s+= @\{ values = \$null; game = \$false \}/)

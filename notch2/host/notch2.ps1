@@ -210,6 +210,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'phone-transfer.ps1')  # Celular: área de transferência (texto) entre o PC e o celular, só por botão (area\)
 . (Join-Path $PSScriptRoot 'phone-inbox.ps1')   # Celular: link e arquivo mandados pelo celular (Compartilhar do Android)
 . (Join-Path $PSScriptRoot 'tailscale.ps1')     # Tailscale: ligar e desligar pelo notch (CLI sem admin)
+. (Join-Path $PSScriptRoot 'vpn.ps1')           # VPNs: ver o FortiClient, o OpenVPN e outros clientes e quais estão ligadas (só leitura, só com a lista à mostra)
 . (Join-Path $PSScriptRoot 'remote.ps1')        # Celular: abrir apps, fechar e forçar abertos, energia com contagem de 15 s (usado pela API local)
 . (Join-Path $PSScriptRoot 'shortcuts.ps1')     # Celular: atalhos (sequências de ações configuradas no PC; usado pela API local e pelos Ajustes)
 . (Join-Path $PSScriptRoot 'screen-share.ps1')   # Celular: ver a tela do PC (tela.ativa, prazo, cortes; o capturador roda na ponte)
@@ -236,6 +237,7 @@ function Update-ScreenState {
 #                                printerWatch | printerAction
 #                                phoneWatch | phonePair | phoneForget | phoneClipSend | phoneInboxAct | phoneSendFile | phoneSendPick | phoneSendCancel (para a interface, phoneTransfer sai do phone-transfer.ps1: o texto mandado ao celular e o que chegou dele; phoneInbox sai do phone-inbox.ps1: link e arquivo do celular)
 #                                tailscaleWatch | tailscaleSet (para a interface, tailscale sai do tailscale.ps1)
+#                                vpnWatch (para a interface, vpn sai do vpn.ps1: as VPNs de cliente e quais estão ligadas)
 #                                remotePowerCancel (para a interface, remotePower sai do remote.ps1: contagem da energia pedida pelo celular)
 #                                inputShareStop (para a interface, inputShare sai do input-share.ps1: o aviso "Controle pelo celular")
 #                                screenShareStop (para a interface, screenShare sai do screen-share.ps1: o aviso "Tela vista")
@@ -302,6 +304,8 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         'phoneSendPick' { Invoke-PhoneSendPick }
         'phoneSendCancel' { Invoke-PhoneSendCancel }
         { $_ -in 'tailscaleWatch', 'tailscaleSet' } { Invoke-TailscaleAction $msg }
+        'vpnWatch'    { Invoke-VpnAction $msg }
+        'ready'       { Reset-VpnWatch }   # interface recarregou: quem assinava a lista de VPNs sumiu (vpn.ps1)
         'screenShareStop' { Invoke-ScreenShareAction $msg }
         'inputShareStop' { Invoke-InputShareAction $msg }
         'ready'       { Reset-AltTab }   # interface recarregou: a faixa do Alt+Tab fecha e a espera da interface recomeça (windows-view.ps1)
@@ -388,7 +392,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-KeyOsd; Stop-TrayWatch; Stop-Work; Stop-Printer; Stop-Phone; Stop-Tailscale
+    try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-KeyOsd; Stop-TrayWatch; Stop-Work; Stop-Printer; Stop-Phone; Stop-Tailscale; Stop-Vpn
     try { Stop-RemotePower 'notch fechando' } catch {}   # energia pedida pelo celular: a contagem nunca sobrevive ao notch (remote.ps1)
     try { Stop-Api } catch {}   # API local: para o vigia e esvazia api\pedidos e api\respostas
     $chatPoll.Stop(); Stop-ChatTurn -Reason closed   # chat: o claude -p em andamento é encerrado (a pergunta fica com "cancelada")

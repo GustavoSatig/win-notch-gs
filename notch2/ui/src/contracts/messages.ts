@@ -37,6 +37,7 @@ import type { PhoneBridgeState, PhoneReason } from '../lib/phone'
 import type { PhoneInboxItem } from '../lib/phone-inbox'
 import type { FileItem, FileSearchState } from '../lib/file-search'
 import type { TailscaleLinkState, TailscaleReason } from '../lib/tailscale'
+import type { VpnItem, VpnReason } from '../lib/vpn'
 import type { RemotePowerAction } from '../lib/remote-power'
 
 // Como as mensagens viajam (WebView2 hoje): lib/transport.ts
@@ -139,6 +140,8 @@ export type HostMessage =
   | { type: 'phone'; available: boolean; reason?: PhoneReason; state: PhoneBridgeState | null }
   /** Chave do Tailscale (capacidade tailscale): só com tailscaleWatch ligado e só quando muda. Só o estado (BackendState) e o motivo da falha; nunca IP, e-mail nem nome de máquina. busy = ligando ou desligando */
   | { type: 'tailscale'; available: boolean; state: TailscaleLinkState; reason: TailscaleReason | null }
+  /** VPNs de cliente (FortiClient, OpenVPN e outros; capacidade vpn): só com vpnWatch ligado, lida a cada 2 s e mandada só quando muda. `items`: até 20, ligadas primeiro. `id` opaco (v1, v2...); `name` só para a tela (nunca vai a log, disco, celular nem espelho); `control` é sempre none e `error` sempre null por enquanto; `profiles` só no OpenVPN (contagem de subpastas de perfis). O Tailscale nunca entra. Só nome e estado: servidor, usuário, chave e certificado nunca são lidos */
+  | { type: 'vpn'; available: boolean; reason: VpnReason | null; items: VpnItem[] }
   /** Energia pedida pelo celular (suspender, reiniciar, desligar, sair): contagem de 15 s no host. `action` null = não há contagem (o cartão some); `until` = fim da contagem em ms desde 1970 (UTC). Mandada ao começar, ao cancelar, ao terminar e no ready */
   | { type: 'remotePower'; action: RemotePowerAction | null; until?: number; origin?: 'celular' }
   /** O celular está vendo a tela do PC (on) ou parou. until = fim da sessão (ms desde 1970), screen = tela vista (0 = principal), control = o celular também controla (mouse e teclado; ausente = só vendo). Mandada no ready e a cada mudança (só se mudou); nunca leva imagem */
@@ -355,6 +358,8 @@ export type UiMessage =
   | { type: 'tailscaleWatch'; on: boolean }
   /** Liga (set --accept-dns=false e up) ou desliga (down) o Tailscale como o usuário, sem admin; um comando por vez */
   | { type: 'tailscaleSet'; on: boolean }
+  /** A lista de VPNs está na tela (tela Rede ou pílula VPN da aba Note) ou saiu dela: com on o host lê as placas na hora e a cada 2 s; sem assinante não lê nada. A interface conta os assinantes (o primeiro liga, o último desliga) e o host zera no ready */
+  | { type: 'vpnWatch'; on: boolean }
   /** Cancelar na contagem de energia do celular (o host cancela e manda remotePower com action null; sem contagem, não faz nada) */
   | { type: 'remotePowerCancel' }
   /** [Parar] do aviso "Tela vista" ou "Tela controlada": encerra a sessão do celular na hora (o host apaga o tela.ativa e manda screenShare on:false) */

@@ -36,6 +36,7 @@ export type Capability =
   | 'printer'
   | 'phone'
   | 'tailscale'
+  | 'vpn'
   | 'api'
   | 'shortcuts'
 

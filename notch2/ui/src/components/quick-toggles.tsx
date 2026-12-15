@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronUp, Columns2, Copy, Eye, EyeOff, Laptop, LoaderCircle, MonitorUp, Network, Plane, Router, type LucideIcon } from 'lucide-react'
+import { Check, ChevronUp, Columns2, Copy, Eye, EyeOff, Laptop, LoaderCircle, MonitorUp, Network, Plane, Router, Shield, ShieldCheck, type LucideIcon } from 'lucide-react'
 import { MenuRow } from './menu-parts'
+import { VpnList } from './vpn-list'
 import { useQuickSettings } from '../hooks/use-quick-settings'
 import { useCan } from '../hooks/use-capabilities'
 import { useTailscale } from '../hooks/use-tailscale'
+import { useVpn } from '../hooks/use-vpn'
 import { TAILSCALE_PHONE_WARNING } from '../lib/tailscale'
+import { activeVpnCount, vpnPillDetail } from '../lib/vpn'
 import { DISPLAY_MODES, DISPLAY_UNAVAILABLE, hotspotInline, hotspotReasonText, type DisplayMode, type QuickState } from '../lib/quick-settings'
 
 // Anel de foco do teclado
@@ -14,7 +17,7 @@ const REVEAL_MS = 20000 // a senha do hotspot some da tela sozinha
 
 const MODE_ICON: Record<DisplayMode, LucideIcon> = { internal: Laptop, clone: Copy, extend: Columns2, external: MonitorUp }
 
-type Popover = 'hotspot' | 'display' | null
+type Popover = 'hotspot' | 'display' | 'vpn' | null
 
 // Fileira da aba Note: Modo avião, Hotspot (nome da rede, conectados, senha) e Projetar (Só esta tela, Duplicar, Estender, Só a segunda).
 // Só entra com a capacidade quickSettings (Windows); o host lê o estado enquanto ela está na tela.
@@ -24,6 +27,10 @@ export function QuickToggles() {
   const [revealed, setRevealed] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const canTailscale = useCan('tailscale') // sem o tailscale.exe a chave não aparece
+  const canVpn = useCan('vpn')
+  const { info: vpnInfo } = useVpn(canVpn) // o host só lê as placas enquanto esta fileira está na tela
+  const vpnItems = vpnInfo.items
+  const showVpn = canVpn && vpnInfo.available && vpnItems.length > 0 // sem nenhuma VPN na máquina a pílula não aparece e a fileira fica como era
 
   const closePopover = useCallback(() => {
     setOpen(null)
@@ -163,16 +170,41 @@ export function QuickToggles() {
         )}
       </div>
 
-      {canTailscale && <TailscaleToggle />}
+      {canTailscale && <TailscaleToggle narrow={showVpn} />}
+
+      {/* VPN: a pílula acende se alguma está ligada; a folha lista todas (só leitura, o controle é pelo app da VPN) */}
+      {showVpn && (
+        <div className={`relative grid min-w-0 ${canTailscale ? 'col-span-1' : 'col-span-3'}`} data-part="vpn-toggle">
+          <Pill
+            on={activeVpnCount(vpnItems) > 0}
+            icon={activeVpnCount(vpnItems) > 0 ? <ShieldCheck size={14} /> : <Shield size={14} />}
+            label="VPN"
+            detail={vpnPillDetail(vpnItems)}
+            title={`VPN: ${vpnPillDetail(vpnItems)}`}
+            aria-haspopup="menu"
+            aria-expanded={open === 'vpn'}
+            onClick={() => toggleOpen('vpn')}
+          />
+          {open === 'vpn' && (
+            <div role="dialog" aria-label="VPNs" className={`${POPOVER} right-0 flex w-[250px] flex-col gap-1 p-2`}>
+              <span className="px-1.5 text-[12.5px] font-semibold text-white">VPNs</span>
+              <div className="notch-scroll max-h-[152px] overflow-y-auto">
+                <VpnList items={vpnItems} compact />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
 
-// Liga e desliga o Tailscale sem abrir o app (sem admin). Desligar com o celular ligado nos Ajustes pede confirmação
-function TailscaleToggle() {
+// Liga e desliga o Tailscale sem abrir o app (sem admin). Desligar com o celular ligado nos Ajustes pede confirmação.
+// `narrow`: a pílula VPN divide a fileira com ele (ele ocupa 2 colunas e a VPN 1); sozinho ele ocupa as 3
+function TailscaleToggle({ narrow }: { narrow: boolean }) {
   const { view, confirming, press, confirm, cancel } = useTailscale()
   return (
-    <div className="relative col-span-3 grid min-w-0" data-part="tailscale-toggle">
+    <div className={`relative grid min-w-0 ${narrow ? 'col-span-2' : 'col-span-3'}`} data-part="tailscale-toggle">
       <Pill
         on={view.on}
         busy={view.busy}

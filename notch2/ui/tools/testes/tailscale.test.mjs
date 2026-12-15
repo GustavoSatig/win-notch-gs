@@ -82,7 +82,7 @@ test('o host e a interface falam as mesmas mensagens', () => {
 test('as telas: a chave só entra com a capacidade, a linha dos Ajustes sobrevive sem a ponte', () => {
   const quick = read('../../src/components/quick-toggles.tsx')
   assert.match(quick, /useCan\('tailscale'\)/)
-  assert.match(quick, /\{canTailscale && <TailscaleToggle \/>\}/)
+  assert.match(quick, /\{canTailscale && <TailscaleToggle narrow=\{showVpn\} \/>\}/)   // narrow: a pílula VPN divide a fileira com ele (vpn.test.mjs)
   assert.match(quick, /role="alertdialog"/)
   const settings = read('../../src/components/settings-phone.tsx')
   assert.match(settings, /useCan\('tailscale'\)/)

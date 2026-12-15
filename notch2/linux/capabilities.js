@@ -44,6 +44,7 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false }) {
       printer: false, // módulo Impressora 3D (OctoPrint): só no Windows por enquanto (host/printer.ps1)
       phone: false, // Celular (ponte local + Tailscale): só no Windows por enquanto; a ponte é Node e o Electron pode abri-la depois
       tailscale: false, // chave do Tailscale (tailscale.exe, sem admin): só no Windows por enquanto (host/tailscale.ps1)
+      vpn: false, // lista de VPNs (placas do FortiClient e do OpenVPN): só no Windows por enquanto (host/vpn.ps1); chave ausente valeria "sim"
       shortcuts: false, // atalhos do celular (sequências de ações): só no Windows por enquanto (host/shortcuts.ps1)
       api: false, // API local (comandos de fora por arquivo): só no Windows por enquanto (host/api.ps1)
       wifiJoin: true,

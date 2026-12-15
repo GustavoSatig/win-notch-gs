@@ -77,6 +77,7 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   stats: 'skip',
   system: 'mirror',
   tailscale: 'skip',
+  vpn: 'skip',
   tray: 'skip',
   trayCloseState: 'skip',
   usage: 'mirror',
@@ -226,6 +227,7 @@ export const RELAY_KIND: Record<UiMessage['type'], RelayKind> = {
   usageRefresh: 'drop',
   usageStatus: 'drop',
   volume: 'relay',
+  vpnWatch: 'drop',
   vscodeTerminal: 'drop',
   wifiConnect: 'drop',
   wifiForget: 'drop',
@@ -277,6 +279,7 @@ export const REMOTE_CAPS: Record<Capability, RemoteCap> = {
   printer: 'keep',
   phone: 'off',
   tailscale: 'off',
+  vpn: 'off',
   api: 'off',
   shortcuts: 'off',
 }

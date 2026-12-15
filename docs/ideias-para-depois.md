@@ -26,3 +26,15 @@
 
 ## 4. Ferramentas de referência
 - Seelen UI, Windhawk, Flow Launcher, phonebox e EarTrumpet: o que aproveitar, licença e o que fica fora em `docs/referencias-ferramentas.md` (11/12/2026).
+
+## 5. Central configurável: o que aparece, onde fica e o que cada botão abre (anotada em 15/12/2026)
+- **Origem:** um amigo do Gustavo que usa o notch no Linux (Flameshot na captura de tela e um gerenciador de tarefas feito por ele) pediu poder escolher qual app abre em cada botão do cartão Sistema. O Gustavo ampliou: deixar **configurável tudo da aba Controle**.
+- **Ideia inicial (sem plano ainda):**
+  - **O que aparece:** ligar e desligar cada botão e cada bloco da aba Controle (Hotspot, Tailscale, VPN, Modo avião, Projetar, Captura, Gerenciador, Segundo plano, Docker, Impressora, Celular, teclado...).
+  - **Disposição:** ver uma **prévia** de como vai ficar e, se couber, **arrastar para mudar a ordem e aumentar ou diminuir** o tamanho do bloco ("seria muito foda").
+  - **O que cada um executa:** escolher o app que cada botão abre, no Windows e no Linux (ex.: Captura → Flameshot ou ShareX; Gerenciador → app próprio). Padrão continua sendo o app do sistema.
+- **O que já existe e pesa na decisão:**
+  - No Linux os comandos saem de uma **lista fixa** (`notch2/linux/launch.js`: a interface só manda o nome do atalho e vale o primeiro programa que existir no PATH; ex.: `gnome-screenshot` vem antes do `flameshot`). No Windows os atalhos também vão por nome. Hoje não existe "comando livre".
+  - A aba Controle foi reorganizada em 15/12 (`docs/planos/central-organizacao.md`): a regra dos botões, a grade de 3 colunas e as folhas na direita é a base natural para isso.
+- **Cuidados que já valem:** o app de cada botão só pode ser definido pela tela de Ajustes **do PC**, nunca pelo celular nem pela API local (senão vira "executar comando" por controle remoto); nada de passar pelo shell; quando o programa não existe, o botão avisa em vez de falhar calado.
+- **Decisão do Gustavo (15/12):** **nada sai da tela por enquanto** (Modo avião, Projetar, Captura e Gerenciador de Tarefas ficam). Primeiro termina a fila de hoje; depois essa frente é planejada (`planejador`) e só então executada.

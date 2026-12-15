@@ -2,11 +2,17 @@
 
 Plano de 15/12/2026 (planejador Opus, esforço alto; base: main `0af6502`). Pedido do Gustavo: "essa central de controle está meio conturbada, meio desorganizada, dava pra deixar mais foda; tanto isso quanto as abas de cima, mais organizada e fácil de usar".
 
+> **Revisão de 15/12 (noite): ninguém sai da tela por enquanto.** O Gustavo decidiu deixar Modo avião, Projetar, Captura de tela e Gerenciador de Tarefas como estavam e tornar a disposição e a ação de cada botão configuráveis mais tarde (`docs/ideias-para-depois.md` §5). **O item 4 e o item 5 da §0 abaixo estão revogados** (ficam só como histórico). O que vale agora:
+> - fileira "Conexões" com **Avião, Hotspot, Projetar, Tailscale e VPN** (ordem de `quickPillIds`), 3 colunas, duas fileiras de 30 px: Avião | Hotspot │› | Projetar › e Tailscale | VPN ›;
+> - linha "abre no Windows" do cartão Sistema: **Config ↗, Gerenciador ↗, Captura ↗, Bloquear, Avell ↗** (5 células); `toolRows` devolve `taskmgr` e `snip`;
+> - o botão Segundo plano continua na linha de telas do notch;
+> - a devolução de Avião e Projetar é a **parte 1b** (§6), em sessão separada da parte 2.
+
 ## 0. Decisões do Gustavo (15/12, valem sobre o resto)
 1. **Direção B** ("Controles | Sistema"), feita em 3 partes.
 2. **Aba "Note" vira "Controle"** (mesmo nome do celular). O id interno continua `device`; Win+A, `notch.open`, `shellOpen part=device` e os ids do launcher não mudam.
 3. **A aba "Agentes" vira uma tela dentro da "Agora"** (barra fixa, no máximo 6 abas, "Trabalho" sempre com o nome inteiro).
-4. **Saem da tela** (ele não usa): **Modo avião**, **Projetar**, **Captura de tela** e **Gerenciador de Tarefas**.
+4. ~~**Saem da tela**: Modo avião, Projetar, Captura de tela e Gerenciador de Tarefas.~~ **Revogado em 15/12 (noite): ficam** (ver o aviso no topo). O que está abaixo, até o item 5, é histórico.
    - Só a **interface** sai. Host, contratos e mensagens ficam como estão (nada de limpar o host nesta frente).
    - `> Gerenciador de tarefas` e `> Recortar a tela` **continuam no launcher** (`windows.taskmgr`, `windows.snip`) e no menu rápido.
    - **Modo avião e Projetar não têm comando no launcher**: ficam só pelo Windows (central de ações e Win+P). Se ele sentir falta, a gente cria `> Modo avião` e `> Projetar` depois.
@@ -122,6 +128,22 @@ Ordem: **parte 1 ∥ parte 3** → **parte 2 ∥ tela de VPNs**. Na junção ent
 **Prévia (orquestradora, na junção), M e G, temas Padrão e Floresta:** cenas existentes `note`, `modoJogo`, `config-rapidas`, `config-rapidas-uma-tela`, `config-rapidas-linux`, `tailscale-rapidas`, `vpn-pilula`, `vpn-folha`, `vpn-vazio`, `abas-cabem-telas`, `abas-cabem`, `celular-notch-note`, `linuxNote`; cenas novas: `central-folhas` (cada folha abre na coluna da direita e o retângulo do slider de Brilho e o do bloco Wi-Fi **não** cruzam o da folha), `central-esc` (na tela Rede, Esc volta e o notch continua aberto; o 2º Esc fecha; com o campo de senha em foco, Esc volta só para a lista), `central-grade` (as bordas x das 3 colunas são iguais nas fileiras de blocos e de pílulas, ±1 px).
 
 **Roteiro no notch real (orquestradora):** Hotspot (ligar pelo corpo, abrir a folha pela `›`, ver que Brilho e Volume continuam à mostra, Mostrar senha e conferir que some em 20 s); VPN abre a lista na direita; Tailscale com o celular ligado (a confirmação aparece na direita); em Rede, Som e Bluetooth, Esc volta e o 2º Esc fecha; nos dois notes (ThinkPad sem Avell e Avell com Modo Avell).
+
+### Central › Organização (parte 1b): devolver Modo avião e Projetar (P/M, só interface, `PREVIEW_SLOT=113`, depois da parte 1)
+**Objetivo:** desfazer só a saída de Modo avião e Projetar da fileira "Conexões" (a parte 1 os tirou), já dentro da regra nova (pílulas de 30 px em 3 colunas, folhas na coluna da direita).
+**Fora:** o cartão Sistema (parte 2, outra sessão em `device-panel.tsx`), abas, host e contratos (nada mudou lá).
+
+**Arquivos:** `src/components/quick-toggles.tsx`, `src/components/quick-sheets.tsx` (folha do Projetar), `src/hooks/use-quick-settings.ts` (volta `setAirplane` e `project`), `src/lib/quick-settings.ts` (voltam `withAirplane`, `withDisplayBusy`, `displayLabel`, `DISPLAY_UNAVAILABLE`; `DISPLAY_MODES` volta com os rótulos), `src/lib/central.ts` (só `quickPillIds`: ordem `airplane, hotspot, display, tailscale, vpn`), testes e cenas que a parte 1 trocou (`config-rapidas`, `tailscale`, `vpn`, `central`). O código de antes da parte 1 está em `git show 5e256d4:<arquivo>`: use como ponto de partida, adaptando à pílula e à folha novas.
+
+**Passos:**
+1. `quickPillIds` devolve `airplane`, `hotspot`, `display`, `tailscale`, `vpn`, cada um só com o que a máquina tem (`quickSettings` para os três primeiros, como antes).
+2. **Modo avião:** pílula só liga/desliga, sem seta, como antes (estado `quick.airplane`, ocupado enquanto muda).
+3. **Projetar:** pílula com `›` dentro (a pílula inteira abre, nunca acende), a folha **"Projetar"** abre na coluna da direita pelo `PanelSheet` (`role="menu"`, os modos de `DISPLAY_MODES`, com o atual marcado, ocupado e indisponível como antes); o detalhe da pílula mostra o modo atual.
+4. A grade fica `grid-cols-3`: Avião | Hotspot │› | Projetar › na 1ª fileira e Tailscale | VPN › na 2ª. Altura do cartão esquerdo: ~212 de 226 px, conferir que nada passa do cartão.
+5. Recolocar nos testes e nas cenas o que a parte 1 tirou (Avião, Projetar, "uma tela só" na cena `config-rapidas-uma-tela`), adaptado às invariantes novas; sem apagar checagem.
+6. Cenas novas ou ajustadas em `central.mjs` (`central-grade`: as bordas das 3 colunas iguais nas duas fileiras de pílulas; `central-folhas`: a folha do Projetar abre na direita sem cruzar o slider de Brilho nem o bloco Wi-Fi).
+
+**Testes que o executor roda:** `npx tsc -b --noEmit`, `npm run lint`, `node --test tools/testes/*.test.mjs`.
 
 ### Central › Organização (parte 2 de 3): cartão Sistema com nome em tudo (M, só interface, `PREVIEW_SLOT=111`, depois da parte 1)
 **Objetivo:** o cartão direito da B (energia em cima, números em 2 colunas, ferramentas com nome) e a legenda "Conexões" na esquerda.

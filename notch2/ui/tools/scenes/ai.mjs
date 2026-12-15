@@ -9,6 +9,9 @@ export default function scenes(ctx) {
     caps: Object.fromEntries(off.map((k) => [k, false])),
   })
   const openNote = async () => { await hoverOpen(); await clickText('Controle'); await sleep(350) }
+  // Nomes dos botões do cartão Sistema (as duas linhas) e a legenda da energia ("Energia", "Modo Avell" ou "Trocando…")
+  const toolLabels = () => evaluate(`[...document.querySelectorAll('[data-part="tools"] button')].map((b) => b.textContent.trim())`)
+  const powerLegend = () => evaluate(`document.querySelector('[data-part="power"] > p')?.textContent.trim() ?? null`)
   const openSettings = async (page) => {
     await hoverOpen(); await clickText('Ajustes (salvos na hora)'); await sleep(300)
     if (page) { await clickText(page); await sleep(300) }
@@ -19,22 +22,27 @@ export default function scenes(ctx) {
   })
 
   return {
-    // Máquina sem Docker: a aba Note não mostra o botão do Docker
+    // Máquina sem Docker: a aba Controle não mostra o botão "Docker" do cartão Sistema
     async 'sem-docker'() {
-      await load(); await host(caps()); await host({ type: 'dockerInstalled', installed: true })
-      await openNote(); await shot('ai1a-note-com-docker')
+      await load(); await host(caps())
+      await openNote(); await host({ type: 'dockerInstalled', installed: true }); await sleep(300)   // o hook só ouve depois de montar
+      await shot('ai1a-note-com-docker')
+      console.log('  com Docker: botão "Docker" nas ferramentas:', (await toolLabels()).includes('Docker') ? 'ok' : 'ERRADO')
       await load(); await host(caps(['docker'])); await host({ type: 'dockerInstalled', installed: false })
       await openNote(); await shot('ai1b-note-sem-docker')
+      console.log('  sem Docker: sem o botão "Docker" (e a linha do notch continua só com o que existe):', (await toolLabels()).includes('Docker') ? 'ERRADO' : 'ok', JSON.stringify(await toolLabels()))
       await openSettings('Módulos'); await shot('ai1c-modulos-docker-indisponivel', 330); await clipCheck()
     },
 
     // Máquina sem o painel do fabricante nem GPU dedicada: só o modo de energia do sistema, sem linhas da GPU
     async 'sem-avell'() {
       await load(); await host(caps()); await openNote(); await shot('ai2a-note-com-avell')
+      console.log('  com Avell: "Modo Avell" no topo do cartão Sistema e botão "Avell":', (await powerLegend()) === 'Modo Avell' && (await toolLabels()).includes('Avell') ? 'ok' : 'ERRADO')
       await load(); await host(caps(['avell', 'gpu', 'bluetooth']))
       await host({ type: 'controls', ...CONTROLS, avell: null, powerMode: 'balanced', bluetooth: { available: false, on: false } })
       await host({ type: 'system', ...SYSTEM, gpu: null, hasGpu: false })
       await openNote(); await shot('ai2b-note-sem-avell')
+      console.log('  sem Avell nem GPU: "Energia" no lugar do Modo Avell, sem o botão "Avell", sem GPU/VRAM:', (await powerLegend()) === 'Energia' && !(await toolLabels()).includes('Avell') && !(await evaluate(`/GPU|VRAM/.test(document.querySelector('[data-part="stats"]')?.textContent ?? '')`)) ? 'ok' : 'ERRADO')
     },
 
     // Máquina sem barra de tarefas própria nem dock: a aba Apps sem os botões da barra e Ajustes › Modo só com os quadros Notch

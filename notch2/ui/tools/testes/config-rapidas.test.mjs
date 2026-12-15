@@ -110,12 +110,14 @@ test('capacidade quickSettings: chave ausente vale "sim" (host antigo); false es
 // Ligação no código: a fileira só entra com a capacidade; o hook só fala o que o contrato tem; as 3 saídas do menu Windows sumiram
 const read = (rel) => fs.readFileSync(new URL(`../../src/${rel}`, import.meta.url), 'utf8')
 
-test('device-panel: a fileira vem depois dos botões e antes do modo de energia, e só com a capacidade', () => {
+test('device-panel: a fileira "Conexões" vem depois dos botões, no cartão da esquerda, e só com a capacidade; a energia mora no cartão Sistema', () => {
   const src = read('components/device-panel.tsx')
   assert.match(src, /const canQuick = useCan\('quickSettings'\)/)
-  assert.match(src, /\{canQuick && <QuickToggles sheetHost=\{sheetHost\} onOpenVpn=\{onOpenVpn\} \/>\}/)
+  assert.match(src, /\{canQuick && \(\s*<div className="flex flex-col">\s*<GroupTitle>Conexões<\/GroupTitle>\s*<QuickToggles sheetHost=\{sheetHost\} onOpenVpn=\{onOpenVpn\} \/>\s*<\/div>\s*\)\}/)
   assert.ok(src.indexOf('<QuickToggles ') > src.indexOf('Modo Jogo'), 'depois dos botões')
-  assert.ok(src.indexOf('<QuickToggles ') < src.indexOf('<Segmented'), 'antes da energia')
+  const controlsCard = src.slice(src.indexOf('function ControlsCard('), src.indexOf('function SystemCard('))
+  assert.equal(controlsCard.includes('<Segmented'), false, 'a energia saiu do cartão da esquerda')
+  assert.ok(src.indexOf('<QuickToggles ') < src.indexOf('<PowerSection'), 'a energia vem depois, no cartão da direita')
 })
 
 test('use-quick-settings: só as 3 mensagens do contrato, e o vigia liga e desliga com a fileira', () => {

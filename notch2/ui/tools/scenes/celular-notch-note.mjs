@@ -166,6 +166,10 @@ export default function scenes(ctx) {
         console.log('  sistema do PC (CPU, RAM, bateria) e o mouse com 72%:', ok(/CPU/.test(t1) && /RAM/.test(t1) && /72%/.test(t1)))
         console.log('  fora do que o celular pode: sem "Rede", sem "Configurar o Modo Jogo", sem Segundo plano, sem Modo avião:', ok(!(await hasTitle('Rede:')) && !(await hasTitle('Configurar o Modo Jogo')) && !(await hasTitle('Segundo plano')) && !/Modo avião/.test(t1)))
         console.log('  atalhos: só Bloquear o note (nada de Configurações, Gerenciador, captura):', ok((await hasTitle('Bloquear o note')) && !(await hasTitle('Configurações')) && !(await hasTitle('Gerenciador de Tarefas')) && !(await hasTitle('Captura de tela'))))
+        // Ferramentas com nome (parte 2 da Central): só Docker e Impressora na linha das telas, só Bloquear na do Windows; nada de 2º plano, Celular, teclado, Config. nem Avell
+        const tools = await evaluate(`({ notch: [...document.querySelectorAll('[data-part="tools-notch"] > button')].map((b) => b.textContent.trim()), windows: [...document.querySelectorAll('[data-part="tools-windows"] > button')].map((b) => b.textContent.trim()) })`)
+        console.log('  ferramentas com nome no celular:', JSON.stringify(tools), ok(JSON.stringify(tools.notch) === JSON.stringify(['Docker', 'Impressora']) && JSON.stringify(tools.windows) === JSON.stringify(['Bloquear'])))
+        console.log('  no celular a legenda "Conexões" não aparece (sem pílulas):', ok(!/Conexões/.test(t1)))
         console.log('  Wi-Fi ligado não desliga pelo celular (botão desativado):', ok(await evaluate(`[...document.querySelectorAll('button')].find((e) => (e.getAttribute('title') ?? '').startsWith('Wi-Fi:'))?.disabled === true`)))
         console.log('  duplicados do app saem: sem "Perfil da Avell", sem "Modo de energia" do app; ficam Área de transferência e Tailscale:', ok(!/Perfil da Avell|Modo de energia/.test(t1) && /Área de transferência/i.test(t1) && /Tailscale/i.test(t1)))
         console.log('  cabe na largura e na altura, sem rolagem lateral:', ok((await fits()) && !(await overflow())))

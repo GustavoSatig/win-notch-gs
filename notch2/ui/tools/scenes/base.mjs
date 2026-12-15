@@ -8,7 +8,12 @@ export default function scenes(ctx) {
   async agora() { await load(); await hoverOpen(); await shot('02-agora') },
   async fila() { await load(); await hoverOpen(); await clickText('Fila'); await shot('03-fila') },
   async filaVazia() { await load({ queue: [] }); await hoverOpen(); await clickText('Fila'); await shot('04-fila-vazia') },
-  async note() { await load(); await hoverOpen(); await clickText('Controle'); await sleep(300); await shot('05-note') },
+  async note() {
+    await load(); await hoverOpen(); await clickText('Controle'); await sleep(300); await shot('05-note')
+    // Cartão Sistema: energia em cima, ferramentas com nome (Tarefas e Captura ficam na linha do Windows)
+    const t = await evaluate(`[...document.querySelectorAll('[data-part="tools"] button')].map((b) => b.textContent.trim())`)
+    console.log('  ferramentas com nome:', JSON.stringify(t), t.includes('Config.') && t.includes('Bloquear') && t.includes('2º plano') && t.includes('Tarefas') && t.includes('Captura') ? 'ok' : 'ERRADO')
+  },
   async modoJogo() { await load(); await hoverOpen(); await clickText('Controle'); await clickText('Configurar o Modo Jogo'); await host({ type: 'gameConfig', ...GAMECFG }); await sleep(400); await shot('06-modo-jogo') },
   async ajustes() { await load(); await click(VW / 2, 15, 'right'); await sleep(500); await shot('07-menu', 120); await clickText('Ajustes'); await sleep(500); await shot('08-ajustes') },
   async ajustesDinamico() { await load({ settings: { ...SETTINGS, display: 'dynamic' } }); await click(VW / 2, 15, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500); await clickText('Modo'); await sleep(300); await shot('09-ajustes-dinamico') },
@@ -151,11 +156,15 @@ export default function scenes(ctx) {
   },
   async bateria() {
     const devs = [
-      { id: 'dev:mouse', name: 'Mouse sem fio', kind: 'mouse', level: 25, charging: false },
-      { id: 'dev:headset', name: 'Headset USB', kind: 'headset', level: 78, charging: true },
-      { id: 'dev:controller', name: 'Controle sem fio', kind: 'controller', level: 32, charging: false },
+      { id: 'dev:mouse', name: 'Mouse sem fio', kind: 'mouse', level: 25, charging: false, hasBattery: true },
+      { id: 'dev:headset', name: 'Headset USB', kind: 'headset', level: 78, charging: true, hasBattery: true },
+      { id: 'dev:controller', name: 'Controle sem fio', kind: 'controller', level: 32, charging: false, hasBattery: true },
     ]
     await load(); await host({ type: 'battery', devices: devs }); await hoverOpen(); await clickText('Controle'); await sleep(400); await shot('42-note-bateria')
+    // Acessórios nas células livres da grade de números do cartão Sistema (um por célula, 21 px); 3 acessórios no Avell passam dos 226 px e o cartão rola
+    const acc = await evaluate(`[...document.querySelectorAll('[data-part="accessory"]')].map((e) => e.textContent.trim())`)
+    const card = await evaluate(`(() => { const s = document.querySelector('[data-part="stats"]').closest('section'); return { rola: s.scrollHeight > s.clientHeight + 1, auto: getComputedStyle(s).overflowY } })()`)
+    console.log('  acessórios (células):', JSON.stringify(acc), acc.length === 3 && acc.every((t) => /%/.test(t)) ? 'ok' : 'ERRADO', '| cartão Sistema rola por dentro com 3:', JSON.stringify(card), card.rola ? (card.auto === 'auto' ? 'ok (rola)' : 'ERRADO (corta)') : 'ok (cabe)')
     await host({ type: 'battery', devices: devs.map((d) => (d.kind === 'controller' ? { ...d, level: 12 } : d)) })
     await sleep(300); await shot('43-note-controle-baixo')
     await load(); await host({ type: 'battery', devices: devs.map((d) => (d.kind === 'mouse' ? { ...d, level: 9 } : d)) }); await sleep(700); await shot('44-aviso-bateria', 120)
@@ -166,6 +175,9 @@ export default function scenes(ctx) {
     await host({ type: 'controls', ...CONTROLS, avell: null, powerMode: 'balanced' })
     await host({ type: 'system', ...SYSTEM, gpu: null, hasGpu: false })
     await sleep(300); await shot('g1-note-sem-avell')
+    // Sem Avell e sem GPU: energia do Windows no topo do cartão Sistema, sem o botão Avell e sem GPU/VRAM
+    const sa = await evaluate(`(() => { const p = document.querySelector('[data-part="power"]'); const t = [...document.querySelectorAll('[data-part="tools"] button')].map((b) => b.textContent.trim()); const st = [...document.querySelectorAll('[data-part="stats"] > div')].map((e) => e.textContent.trim()); return { power: p ? p.textContent.trim() : null, avellBtn: t.includes('Avell'), stats: st } })()`)
+    console.log('  sem Avell:', JSON.stringify(sa), sa.power && sa.power.startsWith('Energia') && !sa.avellBtn && !sa.stats.some((x) => /GPU|VRAM/.test(x)) ? 'ok' : 'ERRADO')
     await clickText('Turbo'); await sleep(300); await shot('g2-turbo')
     console.log('sent', JSON.stringify(await evaluate('window.__sent && window.__sent.filter(m => m.type === "powerMode")')))
     await clickText('Configurar o Modo Jogo'); await host({ type: 'gameConfig', ...GAMECFG, hasAvell: false }); await sleep(400); await shot('g3-modo-jogo')

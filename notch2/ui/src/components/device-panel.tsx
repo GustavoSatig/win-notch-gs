@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   Activity,
   Battery,
@@ -33,10 +33,12 @@ import {
 import { Slider } from './slider'
 import { useCan, usePlatform } from '../hooks/use-capabilities'
 import { useRemote } from '../hooks/use-remote'
-import { AccessoryRow } from './accessories'
+import { AccessoryCell } from './accessories'
 import { QuickToggles } from './quick-toggles'
+import { GAP, GroupTitle, StatCell, SYSTEM_ICON } from './system-cells'
 import type { Accessory } from '../lib/accessories'
-import { usageColor, type AvellMode, type DeviceControls, type KeyboardState, type LaunchTarget, type PowerMode, type RadioKind, type SystemStats } from '../lib/device'
+import { toolRows, type ToolId } from '../lib/central'
+import { type AvellMode, type DeviceControls, type LaunchTarget, type PowerMode, type RadioKind, type SystemStats } from '../lib/device'
 
 // Anel de foco do teclado nos botões do painel
 const FOCUS = 'focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none'
@@ -53,7 +55,7 @@ export interface DeviceActions {
   keyboardLayout: (id: string) => void
 }
 
-// Aba "Note": controles à esquerda, números do sistema e atalhos à direita
+// Aba "Controle" (id `device`): à esquerda o que liga e desliga (sliders, blocos, Conexões); à direita o Sistema (energia, números, ferramentas com nome)
 interface DevicePanelProps {
   controls: DeviceControls | null
   system: SystemStats | null
@@ -86,7 +88,7 @@ export function DevicePanel({ controls, system, actions, onConfigureGame, onOpen
   // Suporte das folhas (Hotspot, VPN, confirmação do Tailscale): a coluna da direita, por cima do cartão Sistema. Só no PC
   const [sheetHost, setSheetHost] = useState<HTMLElement | null>(null)
   const systemCard = (
-    <SystemCard system={system} hasAvell={Boolean(controls?.avell)} keyboard={controls?.keyboard ?? null} accessories={accessories} onLaunch={actions.launch} onKeyboard={actions.keyboardLayout} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} onOpenPrinter={onOpenPrinter} printerDot={printerDot} printerIdle={printerIdle} onOpenPhone={onOpenPhone} phoneDot={phoneDot} />
+    <SystemCard system={system} controls={controls} actions={actions} accessories={accessories} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} onOpenPrinter={onOpenPrinter} printerDot={printerDot} printerIdle={printerIdle} onOpenPhone={onOpenPhone} phoneDot={phoneDot} />
   )
   return (
     <div className={remote ? 'notch-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto' : 'grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] grid-rows-[minmax(0,1fr)] gap-3'}>
@@ -120,17 +122,13 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
   const c = controls
   const canBluetooth = useCan('bluetooth')
   const canGame = useCan('gameMode')
-  const canAvell = useCan('avell')
   const canQuick = useCan('quickSettings') // no celular a capacidade vem desligada (remoteCapabilities): a fileira "Conexões" (Hotspot, Tailscale, VPN) não aparece
   const remote = useRemote()
-  // Fora do Windows o host não tem modo de energia: sem valor, a linha some
-  const hasPower = usePlatform() === 'windows'
-  const hasAvell = Boolean(c?.avell) && canAvell
   const volume = c?.volume ?? null
   const VolumeIcon = c?.muted ? VolumeX : volume !== null && volume < 50 ? Volume1 : Volume2
 
   return (
-    // Cabe na altura do painel (310 px) com tudo ligado: sliders, 3 blocos, a fileira Hotspot/Tailscale/VPN e o modo Avell. Não rola por dentro: as folhas das pílulas abrem na coluna da direita (PanelSheet), nunca por cima destes controles
+    // Só o que liga e desliga: sliders (62 px), 3 blocos (44) e "Conexões" com Hotspot/Tailscale/VPN (14 + 30). Sobram ~54 de 226 px de folga. A energia (Eficiência/Equilíbrio/Turbo, Modo Avell) mora no cartão Sistema. Não rola por dentro: as folhas das pílulas abrem na coluna da direita (PanelSheet), nunca por cima destes controles
     <section className={`card flex min-h-0 min-w-0 flex-col justify-between py-2.5 ${canQuick ? 'gap-1.5' : 'gap-2'} ${remote ? 'shrink-0 gap-2.5' : ''}`}>
       <div className="flex flex-col gap-1.5">
         <Slider value={c?.brightness ?? null} label="Brilho" icon={<Sun size={16} />} iconTitle="Brilho da tela" onChange={actions.brightness} compact />
@@ -217,21 +215,12 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
         )}
       </div>
 
-      {/* Conexões: Hotspot, Tailscale e VPN (só no Windows: capacidade quickSettings). As folhas abrem na coluna da direita */}
-      {canQuick && <QuickToggles sheetHost={sheetHost} onOpenVpn={onOpenVpn} />}
-
-      {c && !hasAvell ? (
-        (hasPower || c.powerMode !== null) && <Segmented label="Energia" options={POWER} value={c.powerMode} busy={false} disabled={c.powerMode === null} onPick={actions.powerMode} />
-      ) : (
-        <Segmented
-          label="Modo Avell"
-          options={AVELL}
-          value={c?.avell?.mode ?? null}
-          busy={Boolean(c?.avell?.busy || c?.gameMode.busy)}
-          busyHint="O app da Avell abre rapidinho para trocar o modo"
-          onPick={actions.avell}
-          disabled={!c}
-        />
+      {/* Conexões: Hotspot, Tailscale e VPN (só no Windows: capacidade quickSettings; sem ela, e no celular, nem a legenda aparece). As folhas abrem na coluna da direita */}
+      {canQuick && (
+        <div className="flex flex-col">
+          <GroupTitle>Conexões</GroupTitle>
+          <QuickToggles sheetHost={sheetHost} onOpenVpn={onOpenVpn} />
+        </div>
       )}
     </section>
   )
@@ -293,16 +282,16 @@ interface ModeOption<T extends string> {
 
 // Modo de desempenho da Avell (o script abre o app da Avell por uns segundos para trocar)
 const AVELL: ModeOption<AvellMode>[] = [
-  { mode: 'Office', label: 'Office', icon: <Leaf size={13} /> },
-  { mode: 'Balance', label: 'Balance', icon: <Gauge size={13} /> },
-  { mode: 'Turbo', label: 'Turbo', icon: <Zap size={13} /> },
+  { mode: 'Office', label: 'Office', icon: <Leaf size={SYSTEM_ICON} /> },
+  { mode: 'Balance', label: 'Balance', icon: <Gauge size={SYSTEM_ICON} /> },
+  { mode: 'Turbo', label: 'Turbo', icon: <Zap size={SYSTEM_ICON} /> },
 ]
 
 // Modo de energia do Windows: o mesmo controle em qualquer note sem a Avell
 const POWER: ModeOption<PowerMode>[] = [
-  { mode: 'efficiency', label: 'Eficiência', icon: <Leaf size={13} /> },
-  { mode: 'balanced', label: 'Equilíbrio', icon: <Gauge size={13} /> },
-  { mode: 'performance', label: 'Turbo', icon: <Zap size={13} /> },
+  { mode: 'efficiency', label: 'Eficiência', icon: <Leaf size={SYSTEM_ICON} /> },
+  { mode: 'balanced', label: 'Equilíbrio', icon: <Gauge size={SYSTEM_ICON} /> },
+  { mode: 'performance', label: 'Turbo', icon: <Zap size={SYSTEM_ICON} /> },
 ]
 
 interface SegmentedProps<T extends string> {
@@ -315,12 +304,12 @@ interface SegmentedProps<T extends string> {
   onPick: (mode: T) => void
 }
 
-// Fileira de modos (um aceso por vez)
+// Fileira de modos (um aceso por vez), no topo do cartão Sistema: o título do grupo (14 px) fica acima e vira "Trocando…" enquanto o modo muda. Pílula de 32 px (botões de 24 px)
 function Segmented<T extends string>({ label, options, value, busy, busyHint, disabled, onPick }: SegmentedProps<T>) {
   return (
-    <div className="flex items-center gap-2.5">
-      <span className="w-[62px] shrink-0 text-[11px] leading-tight text-white/50">{busy ? 'Trocando…' : label}</span>
-      <div className="flex flex-1 gap-1 rounded-full bg-white/[0.06] p-1" title={busy ? busyHint : undefined}>
+    <div className="flex shrink-0 flex-col" data-part="power">
+      <GroupTitle busy={busy}>{busy ? 'Trocando…' : label}</GroupTitle>
+      <div className="flex gap-1 rounded-full bg-white/[0.06] p-1" title={busy ? busyHint : undefined}>
         {options.map((a) => {
           const active = a.mode === value
           return (
@@ -329,7 +318,7 @@ function Segmented<T extends string>({ label, options, value, busy, busyHint, di
               type="button"
               disabled={disabled || busy}
               onClick={() => onPick(a.mode)}
-              className={`flex h-[26px] flex-1 items-center justify-center gap-1.5 rounded-full text-[11.5px] font-semibold transition disabled:cursor-default ${FOCUS} ${
+              className={`flex h-6 flex-1 items-center justify-center gap-1.5 rounded-full text-[11.5px] font-semibold transition disabled:cursor-default ${FOCUS} ${
                 active ? 'bg-white/90 text-black' : 'text-white/60 enabled:hover:bg-white/10 enabled:hover:text-white'
               } ${busy && !active ? 'opacity-50' : ''}`}
             >
@@ -343,22 +332,11 @@ function Segmented<T extends string>({ label, options, value, busy, busyHint, di
   )
 }
 
-const SHORTCUTS: { target: LaunchTarget; title: string; icon: ReactNode }[] = [
-  { target: 'avell', title: 'Avell Custom Control', icon: <Zap size={15} /> },
-  { target: 'settings', title: 'Configurações', icon: <Settings size={15} /> },
-  { target: 'taskmgr', title: 'Gerenciador de Tarefas', icon: <Activity size={15} /> },
-  { target: 'snip', title: 'Captura de tela', icon: <Scissors size={15} /> },
-  { target: 'lock', title: 'Bloquear o note', icon: <Lock size={15} /> },
-]
-
 interface SystemCardProps {
   system: SystemStats | null
-  /** app da Avell instalado (atalho para ele) */
-  hasAvell: boolean
-  keyboard: KeyboardState | null
+  controls: DeviceControls | null
+  actions: DeviceActions
   accessories: Accessory[]
-  onLaunch: (target: LaunchTarget) => void
-  onKeyboard: (id: string) => void
   onOpenBackground: () => void
   onOpenDocker?: () => void
   onOpenPrinter?: () => void
@@ -368,149 +346,229 @@ interface SystemCardProps {
   phoneDot?: { color: string; label: string } | null
 }
 
-function SystemCard({ system, hasAvell, keyboard, accessories, onLaunch, onKeyboard, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot }: SystemCardProps) {
+// Cartão Sistema: energia em cima (ao lado de CPU e GPU), números em 2 colunas (os acessórios ocupam as células livres) e, embaixo, as ferramentas com nome.
+// Um gap só (GAP = 4 px) entre colunas, fileiras e grupos; ícones de 14 px; células de número de 19 px e de ferramenta de 32 px; títulos de grupo de 14 px.
+// Avell com GPU: 46 (energia) + 65 (números) + 46 (Telas) + 46 (Windows) + 12 (3 gaps) = 215 de 226 px com 0 ou 1 acessório; com 2 ou mais o cartão rola por dentro (card-scroll)
+function SystemCard({ system, controls, actions, accessories, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot }: SystemCardProps) {
   const s = system
   const gpu = s?.gpu
   const canGpu = useCan('gpu')
-  const canAvell = useCan('avell')
-  const canBackground = useCan('background')
   const showGpu = s?.hasGpu !== false && canGpu
   const remote = useRemote()
-  // Celular: o host só aceita "Bloquear o note" (os outros atalhos abririam janelas na tela do PC)
-  const shortcuts = remote ? SHORTCUTS.filter((x) => x.target === 'lock') : hasAvell && canAvell ? SHORTCUTS : SHORTCUTS.filter((x) => x.target !== 'avell')
   const bat = s?.battery
   const BatIcon = bat?.charging ? BatteryCharging : bat?.plugged ? Plug : Battery
 
   return (
-    <section className={`card flex min-h-0 min-w-0 flex-col gap-2.5 py-2.5 ${remote ? 'shrink-0' : 'card-scroll'}`}>
-      <div className={`flex flex-1 flex-col justify-around ${remote ? 'gap-2' : ''}`}>
-        <Stat icon={<Cpu size={13} />} label="CPU" pct={s?.cpu} value={s ? `${s.cpu}%` : '–'} />
-        <Stat
-          icon={<MemoryStick size={13} />}
+    <section className={`card flex min-h-0 min-w-0 flex-col py-2.5 ${GAP} ${remote ? 'shrink-0' : 'card-scroll'}`}>
+      <PowerSection controls={controls} actions={actions} />
+      <div className={`grid shrink-0 grid-cols-2 ${GAP}`} data-part="stats">
+        <StatCell icon={<Cpu size={SYSTEM_ICON} />} label="CPU" pct={s?.cpu} value={s ? `${s.cpu}%` : '–'} />
+        <StatCell
+          icon={<MemoryStick size={SYSTEM_ICON} />}
           label="RAM"
           pct={s ? (s.ramUsed / s.ramTotal) * 100 : undefined}
           value={s ? `${s.ramUsed.toFixed(1)} / ${Math.round(s.ramTotal)} GB` : '–'}
         />
         {showGpu && (
           <>
-            <Stat icon={<Gauge size={13} />} label="GPU" pct={gpu?.use} value={gpu ? `${gpu.use}% · ${gpu.temp}°C` : s ? 'n/d' : '–'} />
-            <Stat
-              icon={<Layers size={13} />}
+            <StatCell icon={<Gauge size={SYSTEM_ICON} />} label="GPU" pct={gpu?.use} value={gpu ? `${gpu.use}% · ${gpu.temp}°C` : s ? 'n/d' : '–'} />
+            <StatCell
+              icon={<Layers size={SYSTEM_ICON} />}
               label="VRAM"
               pct={gpu ? (gpu.memUsed / gpu.memTotal) * 100 : undefined}
               value={gpu ? `${(gpu.memUsed / 1024).toFixed(1)} / ${Math.round(gpu.memTotal / 1024)} GB` : s ? 'n/d' : '–'}
             />
           </>
         )}
-        <Stat
-          icon={<BatIcon size={13} />}
+        <StatCell
+          icon={<BatIcon size={SYSTEM_ICON} />}
           label="Bateria"
+          title={bat ? `Bateria: ${bat.pct}%${bat.charging ? ' · carregando' : bat.plugged ? ' · na tomada' : ''}` : undefined}
           pct={bat?.pct}
           color={bat ? (bat.pct < 20 ? '#F87171' : '#34D399') : undefined}
-          value={bat ? `${bat.pct}%${bat.charging ? ' · carregando' : bat.plugged ? ' · na tomada' : ''}` : s ? 'sem bateria' : '–'}
+          low={Boolean(bat && bat.pct < 20)}
+          value={bat ? `${bat.pct}%` : s ? 'sem bateria' : '–'}
         />
-      </div>
-      <AccessoryRow devices={accessories} />
-      <div className="flex justify-between gap-1">
-        {!remote && keyboard && keyboard.layouts.length > 0 && <KeyboardChip keyboard={keyboard} onPick={onKeyboard} />}
-        {shortcuts.map((sc) => (
-          <Fragment key={sc.target}>
-            {/* Ao lado do Gerenciador de Tarefas: abre a tela "Segundo plano" (inicialização e apps rodando) */}
-            {sc.target === 'taskmgr' && canBackground && (
-              <button
-                type="button"
-                title="Segundo plano: o que abre com o Windows e o que está rodando"
-                onClick={onOpenBackground}
-                className={`grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white ${FOCUS}`}
-              >
-                <ListChecks size={15} />
-              </button>
-            )}
-            <button
-              type="button"
-              title={sc.title}
-              onClick={() => onLaunch(sc.target)}
-              className={`grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white ${FOCUS}`}
-            >
-              {sc.icon}
-            </button>
-          </Fragment>
+        {accessories.map((d) => (
+          <AccessoryCell key={d.id} device={d} />
         ))}
-        {/* Docker: só com o docker.exe instalado */}
-        {onOpenDocker && (
-          <button
-            type="button"
-            title="Docker: containers e imagens"
-            onClick={onOpenDocker}
-            className={`grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white ${FOCUS}`}
-          >
-            <Container size={15} />
-          </button>
-        )}
-        {/* Impressora 3D (OctoPrint): sempre que o módulo está ligado; o ponto mostra aquecida e parada, imprimindo ou erro */}
-        {onOpenPrinter && (
-          <button
-            type="button"
-            title={printerDot ? `Impressora 3D: ${printerDot.label}` : printerIdle ? 'Impressora 3D: falta configurar' : 'Impressora 3D'}
-            onClick={onOpenPrinter}
-            className={`relative grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white ${FOCUS}`}
-          >
-            <Printer size={15} className={printerIdle ? 'opacity-45' : undefined} />
-            {printerDot && <span className="absolute top-1.5 right-2 size-[7px] rounded-full" aria-label={printerDot.label} style={{ background: printerDot.color }} />}
-          </button>
-        )}
-        {/* Celular: mandar o texto copiado no PC (só com o celular ligado e um aparelho pareado); o ponto mostra que espera o celular pegar */}
-        {onOpenPhone && (
-          <button
-            type="button"
-            title={phoneDot ? `Celular: ${phoneDot.label}` : 'Celular: mandar o texto copiado'}
-            onClick={onOpenPhone}
-            data-phone-open
-            className={`relative grid h-8 flex-1 place-items-center rounded-xl bg-white/[0.06] text-white/65 transition hover:bg-white/[0.12] hover:text-white ${FOCUS}`}
-          >
-            <Smartphone size={15} />
-            {phoneDot && <span className="absolute top-1.5 right-2 size-[7px] rounded-full" aria-label={phoneDot.label} style={{ background: phoneDot.color }} />}
-          </button>
-        )}
       </div>
+      <Tools
+        controls={controls}
+        actions={actions}
+        onOpenBackground={onOpenBackground}
+        onOpenDocker={onOpenDocker}
+        onOpenPrinter={onOpenPrinter}
+        printerDot={printerDot}
+        printerIdle={printerIdle}
+        onOpenPhone={onOpenPhone}
+        phoneDot={phoneDot}
+      />
     </section>
   )
 }
 
-// Idioma do teclado da janela em que você digita (US / ABNT); clique troca para o próximo (como o Win+Espaço)
-function KeyboardChip({ keyboard, onPick }: { keyboard: KeyboardState | null; onPick: (id: string) => void }) {
-  const layouts = keyboard?.layouts ?? []
-  const index = layouts.findIndex((l) => l.id === keyboard?.current)
-  const current = index >= 0 ? layouts[index] : null
-  const next = layouts.length > 1 ? layouts[(index + 1) % layouts.length] : null
+// Energia do Windows (qualquer note) ou Modo Avell (note com o app da Avell). Fora do Windows o host não tem modo de energia: sem valor, a linha some
+function PowerSection({ controls: c, actions }: { controls: DeviceControls | null; actions: DeviceActions }) {
+  const canAvell = useCan('avell')
+  const hasPower = usePlatform() === 'windows'
+  const hasAvell = Boolean(c?.avell) && canAvell
+  if (c && !hasAvell) {
+    if (!hasPower && c.powerMode === null) return null
+    return <Segmented label="Energia" options={POWER} value={c.powerMode} busy={false} disabled={c.powerMode === null} onPick={actions.powerMode} />
+  }
   return (
-    <button
-      type="button"
-      disabled={!next}
-      onClick={() => next && onPick(next.id)}
-      title={current ? `Teclado: ${current.label} (${current.name})${next ? ` · clique para ${next.label}` : ''}` : 'Teclado'}
-      className={`flex h-8 flex-[1.3] items-center justify-center gap-1.5 rounded-xl bg-white/[0.06] text-white/65 transition enabled:hover:bg-white/[0.12] enabled:hover:text-white disabled:opacity-50 ${FOCUS}`}
-    >
-      <Keyboard size={14} />
-      <span className="text-[11px] font-bold tracking-wide">{current?.label ?? '–'}</span>
-    </button>
+    <Segmented
+      label="Modo Avell"
+      options={AVELL}
+      value={c?.avell?.mode ?? null}
+      busy={Boolean(c?.avell?.busy || c?.gameMode.busy)}
+      busyHint="O app da Avell abre rapidinho para trocar o modo"
+      onPick={actions.avell}
+      disabled={!c}
+    />
   )
 }
 
-// Linha do sistema: ícone, nome, barra fina colorida pelo uso e valor
-function Stat({ icon, label, pct, value, color }: { icon: ReactNode; label: string; pct?: number; value: string; color?: string }) {
-  const width = pct === undefined ? 0 : Math.max(2, Math.min(100, pct))
+interface ToolsProps {
+  controls: DeviceControls | null
+  actions: DeviceActions
+  onOpenBackground: () => void
+  onOpenDocker?: () => void
+  onOpenPrinter?: () => void
+  printerDot?: { color: string; label: string } | null
+  printerIdle?: boolean
+  onOpenPhone?: () => void
+  phoneDot?: { color: string; label: string } | null
+}
+
+// Ferramentas com nome, em dois grupos de 5 colunas iguais: "Telas" (as telas do próprio notch e o teclado) e "Windows ↗" (o que abre no Windows e o bloqueio).
+// A lista de cada grupo vem de `toolRows` (lib/central.ts): no celular só Docker e Impressora em "Telas" e Bloquear em "Windows ↗"
+function Tools({ controls, actions, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot }: ToolsProps) {
+  const canAvell = useCan('avell')
+  const canBackground = useCan('background')
+  const remote = useRemote()
+  // Fora do Windows o "Config." e o "Bloquear" abrem o sistema da máquina, não o Windows
+  const windowsTitle = usePlatform() === 'windows' ? 'Windows ↗' : 'Sistema ↗'
+  const keyboard = controls?.keyboard ?? null
+  const layouts = keyboard?.layouts ?? []
+  const rows = toolRows({
+    remote,
+    hasAvell: Boolean(controls?.avell),
+    canAvell,
+    canBackground,
+    docker: Boolean(onOpenDocker),
+    printer: Boolean(onOpenPrinter),
+    phone: Boolean(onOpenPhone),
+    keyboard: layouts.length > 0,
+  })
+  // Teclado: idioma da janela em que você digita (US / ABNT); clique troca para o próximo (como o Win+Espaço)
+  const kbIndex = layouts.findIndex((l) => l.id === keyboard?.current)
+  const kbCurrent = kbIndex >= 0 ? layouts[kbIndex] : null
+  const kbNext = layouts.length > 1 ? layouts[(kbIndex + 1) % layouts.length] : null
+
+  const tool = (id: ToolId): ReactNode => {
+    switch (id) {
+      case 'background':
+        return <ToolButton key={id} icon={<ListChecks size={SYSTEM_ICON} />} label="2º plano" title="Segundo plano: o que abre com o Windows e o que está rodando" onClick={onOpenBackground} />
+      case 'docker':
+        return <ToolButton key={id} icon={<Container size={SYSTEM_ICON} />} label="Docker" title="Docker: containers e imagens" onClick={() => onOpenDocker?.()} />
+      case 'printer':
+        // Impressora 3D (OctoPrint): sempre que o módulo está ligado; o ponto mostra aquecida e parada, imprimindo ou erro
+        return (
+          <ToolButton
+            key={id}
+            icon={<Printer size={SYSTEM_ICON} className={printerIdle ? 'opacity-45' : undefined} />}
+            label="Impressora"
+            title={printerDot ? `Impressora 3D: ${printerDot.label}` : printerIdle ? 'Impressora 3D: falta configurar' : 'Impressora 3D'}
+            dot={printerDot}
+            onClick={() => onOpenPrinter?.()}
+          />
+        )
+      case 'phone':
+        // Celular: mandar o texto copiado no PC (só com o celular ligado e um aparelho pareado); o ponto mostra que espera o celular pegar
+        return (
+          <ToolButton
+            key={id}
+            icon={<Smartphone size={SYSTEM_ICON} />}
+            label="Celular"
+            title={phoneDot ? `Celular: ${phoneDot.label}` : 'Celular: mandar o texto copiado'}
+            dot={phoneDot}
+            phoneOpen
+            onClick={() => onOpenPhone?.()}
+          />
+        )
+      case 'keyboard':
+        return (
+          <ToolButton
+            key={id}
+            icon={<Keyboard size={SYSTEM_ICON} />}
+            label={kbCurrent?.label ?? '–'}
+            title={kbCurrent ? `Teclado: ${kbCurrent.label} (${kbCurrent.name})${kbNext ? ` · clique para ${kbNext.label}` : ''}` : 'Teclado'}
+            disabled={!kbNext}
+            onClick={() => kbNext && actions.keyboardLayout(kbNext.id)}
+          />
+        )
+      case 'settings':
+        return <ToolButton key={id} icon={<Settings size={SYSTEM_ICON} />} label="Config." title="Configurações" onClick={() => actions.launch('settings')} />
+      case 'taskmgr':
+        return <ToolButton key={id} icon={<Activity size={SYSTEM_ICON} />} label="Tarefas" title="Gerenciador de Tarefas" onClick={() => actions.launch('taskmgr')} />
+      case 'snip':
+        return <ToolButton key={id} icon={<Scissors size={SYSTEM_ICON} />} label="Captura" title="Captura de tela" onClick={() => actions.launch('snip')} />
+      case 'lock':
+        return <ToolButton key={id} icon={<Lock size={SYSTEM_ICON} />} label="Bloquear" title="Bloquear o note" onClick={() => actions.launch('lock')} />
+      case 'avell':
+        return <ToolButton key={id} icon={<Zap size={SYSTEM_ICON} />} label="Avell" title="Avell Custom Control" onClick={() => actions.launch('avell')} />
+    }
+  }
+
   return (
-    <div className="grid grid-cols-[14px_52px_1fr_auto] items-center gap-2 text-[11.5px]">
-      <span className="text-white/45">{icon}</span>
-      <span className="font-medium text-white/70">{label}</span>
-      <div className="h-1 overflow-hidden rounded-full bg-white/10">
-        <div
-          className="h-full rounded-full transition-[width] duration-700 ease-out"
-          style={{ width: `${width}%`, background: color ?? (pct === undefined ? 'transparent' : usageColor(pct)) }}
-        />
+    <div className={`mt-auto flex shrink-0 flex-col ${GAP}`} data-part="tools">
+      {rows.notch.length > 0 && (
+        <div className="min-w-0" data-part="tools-notch-group">
+          <GroupTitle>Telas</GroupTitle>
+          <div className={`grid grid-cols-5 ${GAP}`} data-part="tools-notch">
+            {rows.notch.map(tool)}
+          </div>
+        </div>
+      )}
+      <div className="min-w-0" data-part="tools-windows-group">
+        <GroupTitle>{windowsTitle}</GroupTitle>
+        <div className={`grid grid-cols-5 ${GAP}`} data-part="tools-windows">
+          {rows.windows.map(tool)}
+        </div>
       </div>
-      <span className="min-w-[78px] text-right font-medium text-white/80 tabular-nums">{value}</span>
     </div>
+  )
+}
+
+interface ToolButtonProps {
+  icon: ReactNode
+  /** nome embaixo do ícone (10 px, uma linha: o nome curto cabe; `truncate` é só rede de segurança) */
+  label: string
+  title: string
+  onClick: () => void
+  disabled?: boolean
+  /** ponto de estado ao lado do ícone (impressora, celular); null = sem ponto */
+  dot?: { color: string; label: string } | null
+  /** é o botão da tela Celular (as cenas procuram por `data-phone-open`) */
+  phoneOpen?: boolean
+}
+
+// Botão de ferramenta: 32 px de altura (ícone de 14 px + 1 + nome de 11 px, 3 px de respiro em cima e embaixo), uma das 5 colunas iguais do grupo (~55 px no PC)
+function ToolButton({ icon, label, title, onClick, disabled, dot, phoneOpen }: ToolButtonProps) {
+  return (
+    <button
+      type="button"
+      title={title}
+      disabled={disabled}
+      onClick={onClick}
+      data-phone-open={phoneOpen ? '' : undefined}
+      className={`relative flex h-8 min-w-0 flex-col items-center justify-center gap-px rounded-xl bg-white/[0.06] px-0.5 text-white/65 transition enabled:hover:bg-white/[0.12] enabled:hover:text-white disabled:opacity-50 ${FOCUS}`}
+    >
+      {icon}
+      <span className="block max-w-full truncate text-[10px] leading-[11px] tracking-tight">{label}</span>
+      {dot && <span className="absolute top-[3px] left-1/2 ml-[6px] size-[7px] rounded-full" aria-label={dot.label} style={{ background: dot.color }} />}
+    </button>
   )
 }

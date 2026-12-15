@@ -172,14 +172,16 @@ export default function scenes(ctx) {
       console.log('  sair da aba manda quickWatch off:', JSON.stringify(off), ok(off.length === 1 && off[0].on === false))
     },
 
-    // Uma tela só e sem Avell: a linha de energia do Windows ocupa o lugar do Modo Avell, Projetar abre com a explicação e as 4 opções travadas
+    // Uma tela só e sem Avell: a energia do Windows ocupa o lugar do Modo Avell, agora no topo do cartão Sistema (à direita); a esquerda só tem o que liga e desliga e tudo continua cabendo. Projetar abre com a explicação e as 4 opções travadas
     async 'config-rapidas-uma-tela'() {
-      console.log('== Uma tela só, sem Avell (energia do Windows no lugar do Modo Avell)')
+      console.log('== Uma tela só, sem Avell (energia do Windows no lugar do Modo Avell, no cartão Sistema)')
       await openNote({ controls: { ...CONTROLS, avell: null, powerMode: 'balanced' } })
       await host(quick({ hotspot: { on: true, clients: 1 }, display: { available: false, mode: 'internal' } })); await sleep(300)
       const r = await read()
       console.log('  cabe:', JSON.stringify({ out: r.out, overflow: r.overflow, gap: r.cardBottomGap }), ok(r.out.length === 0 && !r.overflow && r.cardBottomGap >= 8))
       await shot('config-rapidas-10-sem-avell', 340)
+      const where = await evaluate(`(() => { const left = document.querySelector('[data-part="quick-toggles"]').closest('section'); const p = document.querySelector('[data-part="power"]'); return { leftHasPower: !!left.querySelector('[data-part="power"]'), power: p ? p.textContent.trim() : null, legend: left.innerText.includes('Conexões') } })()`)
+      console.log('  energia no cartão Sistema e não na esquerda; legenda "Conexões" na esquerda:', JSON.stringify(where), ok(!where.leftHasPower && !!where.power && where.power.startsWith('Energia') && where.legend))
       await press('button[aria-label="Hotspot: detalhes"]')
       const s = await sheetFit()
       console.log('  folha na coluna da direita:', JSON.stringify(s?.text), ok(s && s.inside && s.inHost))

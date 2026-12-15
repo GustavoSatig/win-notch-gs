@@ -150,7 +150,8 @@ export default function scenes(ctx) {
       const b = await center('[data-phone-open]')
       console.log('  com um aparelho, o botão do celular aparece na aba Note:', ok(!!b))
       const widths = await evaluate(`[...document.querySelectorAll('[data-phone-open]')].map((e) => Math.round(e.getBoundingClientRect().width))`)
-      console.log('  largura do botão (px de CSS, o resto da fileira é parecido):', JSON.stringify(widths))
+      console.log('  largura do botão (px de CSS; é uma das 5 colunas da linha das ferramentas):', JSON.stringify(widths))
+      console.log('  o botão tem nome ("Celular"):', ok((await evaluate(`document.querySelector('[data-phone-open]')?.textContent.trim()`)) === 'Celular'))
       if (!b) return
       await click(...b); await sleep(450)
       await shot('area-vista-repouso', 330)

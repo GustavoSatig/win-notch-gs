@@ -649,3 +649,10 @@
 - Saíram `Close-RemoteApp`, `Stop-RemoteApp` e o leitor antigo. Log: só `Celular: fechar app (N processos)` e `Celular: fechar de vez (N processos, negado)`, sem nome.
 - Testes: host (`celular-fechar` novo, `celular-abertos`, `remoto`, `api`, `cs-bundle`, `host-lint`, celular*, capacidades) e `test:phone` 208 passaram. **Falta o notch real** (§5 do plano): WhatsApp e Steam de verdade, reabrindo o notch.
   → desfazer: `git revert` do commit e reabrir o notch
+
+## 16/12/2026 — Celular › Fechar apps do PC (parte 4 de 5): aviso no notch do PC
+
+- `Hub - notch #57`. Só interface. Quando o celular manda fechar um app, o host manda `phoneAppClose` ({ name, step }) e o notch mostra por 3 s, no lugar do cartão de atalho, "Celular pediu para fechar X" ou "Celular fechou X de vez" (ícone de energia âmbar; Notch, Dock e fino; o Fechar de vez reinicia os 3 s). Sem modo novo.
+- **Defesas:** nome que não é texto (o `{}` do PowerShell 5.1) ou vazio e `step` fora de `close`/`kill` não mostram nada; nome cortado em 40 caracteres; o nome só fica em memória (nem log nem disco). `phoneAppClose: skip` no `MIRROR_KIND`: nunca vai ao celular.
+- Testes: `tsc`, lint, 843 testes da interface (7 novos em `celular-fechou`) e build; cena nova `notch-celular-fechou` (PREVIEW_SLOT 115) sem ERRADO nem CORTE; conferido na imagem o nome longo (termina em reticências, sem cortar o ícone).
+  → desfazer: `git revert` do commit, `npm run build` em `notch2/ui` e reabrir o notch

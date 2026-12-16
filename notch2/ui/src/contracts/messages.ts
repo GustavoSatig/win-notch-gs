@@ -148,6 +148,8 @@ export type HostMessage =
   | { type: 'screenShare'; on: boolean; until?: number; screen?: number; control?: boolean }
   /** Um atalho do celular começou a rodar no PC (host/shortcuts.ps1): o notch mostra um cartão de 3 s com o nome. `total` = quantos passos tem */
   | { type: 'shortcutRun'; name: string; total: number }
+  /** O celular pediu para fechar um app do PC (host/remote-apps.ps1): o notch mostra um cartão de 3 s. step 'close' = pediu para fechar; 'kill' = fechou de vez. `name` tem até 40 caracteres e só aparece no cartão */
+  | { type: 'phoneAppClose'; name: string; step: 'close' | 'kill' }
   /** O celular está usando o PC como touchpad e teclado (on), sem ver a tela, ou parou. until = fim da sessão (ms desde 1970). Mandada no ready e a cada mudança (só se mudou); nunca leva o que foi digitado */
   | { type: 'inputShare'; on: boolean; until?: number }
   /** Área de transferência com o celular (só texto, sempre por botão): `out` = o texto que o PC mandou ao celular (reading = lendo a área; waiting = esperando o celular pegar; taken = o celular copiou, by = nome do aparelho; expired = venceu em 2 min; refused = o host não mandou, reason diz por quê). Com kind 'file', `out` é o arquivo que o PC mandou (name e size, nunca o caminho; waiting = link de 10 min esperando; downloading = o celular está baixando; taken = baixado; expired; canceled; refused); `inbox` = o que o celular mandou ao PC (até 10, só na memória: id, quando e quantos caracteres, nunca o texto). Mandada no ready, ao ligar e desligar e a cada mudança (só se mudou). Nunca leva o texto */

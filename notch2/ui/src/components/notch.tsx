@@ -51,6 +51,7 @@ import { usePhoneInbox } from '../hooks/use-phone-inbox'
 import { PrinterPeek } from './printer-peek'
 import { RemotePowerCard } from './remote-power-card'
 import { ShortcutCard } from './shortcut-card'
+import { usePhoneAppClose } from '../hooks/use-phone-app-close'
 import { useShortcutRun } from '../hooks/use-shortcut-run'
 import { useRemotePower } from '../hooks/use-remote-power'
 import { useAltTab } from '../hooks/use-alt-tab'
@@ -284,6 +285,7 @@ export function Notch() {
   const remotePower = useRemotePower() // contagem de energia pedida pelo celular: cartão com Cancelar (o host executa no fim)
   const altTab = useAltTab() // Alt+Tab do notch (opção Ajustes › Teclas): o host manda a lista e a janela marcada; a faixa aparece 120 ms depois
   const shortcutRun = useShortcutRun() // atalho do celular começou: cartão de 3 s com o nome
+  const appClose = usePhoneAppClose() // celular pediu para fechar um app do PC: mesmo cartão de 3 s (nome só em memória)
   const lastAsk = useRef<string | undefined>(undefined)
   const { items: queue, targets: queueTargetList, sent: queueSent, dismissSent, actions: queueActions } = useQueue()
   const appsState = useApps()
@@ -331,7 +333,7 @@ export function Notch() {
     altTab: altTab.visible,
     screenView: screenShare.share.on,
     screenCard: screenShare.card,
-    shortcutCard: Boolean(shortcutRun),
+    shortcutCard: Boolean(shortcutRun || appClose),
     phoneInbox: phoneInbox.card !== null,
   }
   // O host só observa as janelas com o dock à mostra (no Dock · Neko, só com o mouse em cima, um aviso ou um cartão)
@@ -794,7 +796,7 @@ export function Notch() {
           onClose={printer.dismiss}
         />
       )}
-      {card === 'shortcut' && shortcutRun && <ShortcutCard run={shortcutRun} />}
+      {card === 'shortcut' && (appClose || shortcutRun) && <ShortcutCard run={shortcutRun} appClose={appClose} />}
       {card === 'phoneInbox' && phoneInbox.card && <PhoneInboxCard item={phoneInbox.card} onAct={phoneInbox.act} onClose={phoneInbox.hide} />}
       {card === 'screenView' && screenShare.share.on && <ScreenViewCard share={screenShare.share} onStop={screenShare.stop} onClose={screenShare.hideCard} />}
       {card === 'panel' && (

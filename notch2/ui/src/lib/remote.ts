@@ -71,6 +71,7 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   inputShare: 'skip',
   screenShare: 'skip',
   shortcutRun: 'skip',
+  phoneAppClose: 'skip', // o celular pediu para fechar um app do PC: aviso só no notch
   phoneInbox: 'skip', // o que o celular mandou para o PC: coisa do PC
   screens: 'skip',
   shellOpen: 'skip',

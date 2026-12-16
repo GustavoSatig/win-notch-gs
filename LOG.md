@@ -620,3 +620,11 @@
 - **Pendência:** o menu de energia do notch (`PowerMenu`, `lib/power-menu.ts`) só abria pelo botão direito no ⊞ e ficou sem entrada (o cartão e os testes continuam). Decidir: ligar em outro lugar ou apagar.
 - Testes: `tsc`, lint, 828 testes da interface e build ok. Prévia das 37 cenas mexidas (`barra-atalhos*`, `apps-dock`, `dock-meio`, `apps-previa*`, `energia-menu`, `menus-padrao`, `superficie-*`, `ai` (9), `janelas-*`, `tecla-win-numeros*`) sem ERRADO.
   → desfazer: `git revert` do commit, `npm run build` em `notch2/ui` e reabrir o notch
+
+## 16/12/2026 — Celular › Controle: tela preta (causa achada)
+
+- **Causa:** o aviso da rede de segurança mostrou "Minified React error #31 (object with keys {})" em `span › span › button`, que é o bloco Wi-Fi do painel de controles. O host montava `wifi.name` com `$(if ($wifiOn) { $script:wifiName })` e, com o Wi-Fi ligado mas sem rede (note no cabo), o PowerShell 5.1 escreve `{}` no JSON em vez de `null`. A interface fazia `name ?? 'Ligado'`, `{}` não é nulo e o React tentou desenhar o objeto. Confirmado rodando o mesmo trecho no PowerShell 5.1.
+- **Conserto (3 camadas):** (1) host `device.ps1`: nome do Wi-Fi, velocidade do cabo, Avell, modo de energia, layout atual do teclado e bateria do sistema passam por variável `$null` antes da tabela; (2) interface: `normalizeControls` e `normalizeSystem` (`lib/device.ts`, usados em `use-device.ts`) trocam qualquer objeto onde se espera texto, número ou nulo por nulo; (3) a cena `celular-notch-note` agora manda `wifi.name = {}` e confere que a tela não quebra e o bloco diz "Ligado". Teste novo `controles-nulo.test.mjs` (8 casos).
+- **Para valer:** o celular só precisa recarregar o app (a ponte lê o `dist/phone` do disco); a correção do host vale na próxima vez que o notch abrir. A interface do PC também ganha a defesa ao reabrir.
+- **Risco que sobrou:** ~170 outros `= $(if` no host seguem o mesmo padrão; só os de `controls` e `system` foram trocados. Trocar os outros quando alguém mexer neles (anotado no `CLAUDE.md`).
+  → desfazer: `git revert` do commit, `npm run build` em `notch2/ui` e reabrir o notch

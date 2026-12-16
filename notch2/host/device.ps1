@@ -173,8 +173,11 @@ function Get-KeyboardState {
     $layouts = [Notch2.KeyboardLayouts]::List()
     $lang = [Notch2.KeyboardLayouts]::Current() -band 0xFFFF
     $current = $layouts | Where-Object { ($_ -band 0xFFFF) -eq $lang } | Select-Object -First 1
+    # Valor ausente = variável $null (um $(if ...) sem valor vira {} no JSON do PowerShell 5.1)
+    $currentId = $null
+    if ($null -ne $current) { $currentId = '{0:X}' -f $current }
     @{
-        current = $(if ($null -ne $current) { '{0:X}' -f $current } else { $null })
+        current = $currentId
         layouts = @($layouts | ForEach-Object {
             $name = try { ([Globalization.CultureInfo]::GetCultureInfo([int]($_ -band 0xFFFF))).DisplayName } catch { '' }
             @{ id = ('{0:X}' -f $_); label = (Get-LayoutLabel $_); name = $name }
@@ -193,17 +196,26 @@ function Send-Controls([switch]$Full) {
     $bt   = if ($script:radios) { $script:radios['Bluetooth'] }
     $wifiOn = [bool]($wifi -and "$($wifi.State)" -eq 'On')
     $avellMode = if (Test-Path $AVELL_FILE) { (Get-Content $AVELL_FILE -TotalCount 1 -ErrorAction SilentlyContinue).Trim() }
+    # Valor ausente = variável $null (um $(if ...) sem valor vira {} no JSON do PowerShell 5.1 e a interface esperava texto ou número)
+    $wifiNameOut = $null
+    if ($wifiOn -and $script:wifiName) { $wifiNameOut = [string]$script:wifiName }
+    $cableSpeed = $null
+    if ($script:cable -and $script:cable.connected) { $cableSpeed = $script:cable.speed }
+    $avellOut = $null
+    if ($HAS_AVELL) { $avellOut = @{ mode = $avellMode; busy = (Test-Running $script:avellProc) } }
+    $powerOut = $null
+    if (-not $HAS_AVELL) { $powerOut = Get-PowerMode }
     Send-ToUi @{
         type       = 'controls'
         brightness = $script:brightness
         volume     = $volume
         muted      = $muted
-        wifi       = @{ available = [bool]$wifi; on = $wifiOn; name = $(if ($wifiOn) { $script:wifiName }) }
-        cable      = @{ connected = [bool]($script:cable -and $script:cable.connected); speed = $(if ($script:cable -and $script:cable.connected) { $script:cable.speed } else { $null }) }
+        wifi       = @{ available = [bool]$wifi; on = $wifiOn; name = $wifiNameOut }
+        cable      = @{ connected = [bool]($script:cable -and $script:cable.connected); speed = $cableSpeed }
         bluetooth  = @{ available = [bool]$bt; on = [bool]($bt -and "$($bt.State)" -eq 'On') }
         gameMode   = @{ on = (Test-Path $GAME_FLAG); busy = (Test-Running $script:gameProc) }
-        avell      = $(if ($HAS_AVELL) { @{ mode = $avellMode; busy = (Test-Running $script:avellProc) } } else { $null })
-        powerMode  = $(if ($HAS_AVELL) { $null } else { Get-PowerMode })
+        avell      = $avellOut
+        powerMode  = $powerOut
         keyboard   = $(try { Get-KeyboardState } catch { $null })
     }
 }
@@ -211,6 +223,8 @@ function Send-Controls([switch]$Full) {
 function Send-System {
     $mem = [Notch2.Sys]::Memory()
     $pow = [Notch2.Sys]::Power()
+    $batteryOut = $null
+    if ($pow[0] -le 100) { $batteryOut = @{ pct = $pow[0]; plugged = [bool]$pow[1]; charging = [bool]$pow[2] } }
     Send-ToUi @{
         type     = 'system'
         cpu      = [Notch2.Sys]::CpuPercent()
@@ -218,7 +232,7 @@ function Send-System {
         ramTotal = [math]::Round($mem[1] / 1GB, 1)
         gpu      = $script:gpu
         hasGpu   = [bool]$NVIDIA_SMI
-        battery  = $(if ($pow[0] -le 100) { @{ pct = $pow[0]; plugged = [bool]$pow[1]; charging = [bool]$pow[2] } })
+        battery  = $batteryOut
     }
 }
 

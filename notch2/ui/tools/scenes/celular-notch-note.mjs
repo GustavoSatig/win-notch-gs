@@ -29,7 +29,7 @@ export default function scenes(ctx) {
   const settingsFor = (over = {}) => ({ ...SETTINGS, layout: 'notch', variant: { notch: 'neko', dock: 'full' }, phone: { enabled: true, screen: false, mirror: true }, ...over })
 
   // ---------- o que o host falso espelha na aba Note ----------
-  const CONTROLS = { type: 'controls', brightness: 60, volume: 35, muted: false, micMuted: false, wifi: { available: true, on: true, name: 'Casa 5G' }, bluetooth: { available: true, on: true }, gameMode: { on: false, busy: false }, avell: null, powerMode: 'balanced', keyboard: null }
+  const CONTROLS = { type: 'controls', brightness: 60, volume: 35, muted: false, micMuted: false, wifi: { available: true, on: true, name: {} }, bluetooth: { available: true, on: true }, gameMode: { on: false, busy: false }, avell: null, powerMode: 'balanced', keyboard: null }
   const SYSTEM = { type: 'system', cpu: 17, ramUsed: 16.4, ramTotal: 31.7, gpu: { use: 8, temp: 48, memUsed: 900, memTotal: 8188 }, hasGpu: true, battery: { pct: 80, plugged: true, charging: false } }
   const AUDIO = {
     type: 'audio',
@@ -163,6 +163,8 @@ export default function scenes(ctx) {
         await until(() => hasTitle('Som: saída'), 8000)
         const t1 = await bodyText()
         console.log('  Note espelhado: Wi-Fi, Bluetooth, Modo Jogo e as barras de brilho e volume:', ok(/Wi-Fi/.test(t1) && /Bluetooth/.test(t1) && /Modo Jogo/.test(t1) && (await centerOf('[role=slider][aria-label=Volume]')) !== null && (await centerOf('[role=slider][aria-label=Brilho]')) !== null))
+        // O host (PowerShell 5.1) escreve {} no lugar do nome quando o Wi-Fi está ligado sem rede (note no cabo): a tela não pode quebrar e o bloco diz "Ligado"
+        console.log('  Wi-Fi ligado sem rede (name {} do host): a tela não quebra e o bloco diz Ligado:', ok(!/Esta tela quebrou/.test(t1) && /Wi-Fi\s*Ligado/.test(t1.replace(/\n/g, ' '))))
         console.log('  sistema do PC (CPU, RAM, bateria) e o mouse com 72%:', ok(/CPU/.test(t1) && /RAM/.test(t1) && /72%/.test(t1)))
         console.log('  fora do que o celular pode: sem "Rede", sem "Configurar o Modo Jogo", sem Segundo plano, sem Modo avião:', ok(!(await hasTitle('Rede:')) && !(await hasTitle('Configurar o Modo Jogo')) && !(await hasTitle('Segundo plano')) && !/Modo avião/.test(t1)))
         console.log('  atalhos: só Bloquear o note (nada de Configurações, Gerenciador, captura):', ok((await hasTitle('Bloquear o note')) && !(await hasTitle('Configurações')) && !(await hasTitle('Gerenciador de Tarefas')) && !(await hasTitle('Captura de tela'))))

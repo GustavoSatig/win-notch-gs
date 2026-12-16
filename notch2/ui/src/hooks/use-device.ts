@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
-import type { DeviceControls, SystemStats } from '../lib/device'
+import { normalizeControls, normalizeSystem, type DeviceControls, type SystemStats } from '../lib/device'
 
 // Controles e sistema: o host só lê enquanto "watch" for true (aba Note na tela)
 export function useDevice(watch: boolean) {
@@ -10,8 +10,8 @@ export function useDevice(watch: boolean) {
   useEffect(
     () =>
       onHostMessage((message) => {
-        if (message.type === 'controls') setControls(message)
-        else if (message.type === 'system') setSystem(message)
+        if (message.type === 'controls') setControls(normalizeControls(message))
+        else if (message.type === 'system') setSystem(normalizeSystem(message))
       }),
     [],
   )

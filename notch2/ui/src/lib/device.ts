@@ -66,6 +66,56 @@ export interface GameConfig extends GameSettings {
   hasAvell?: boolean
 }
 
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const text = (v: unknown): string | null => (typeof v === 'string' ? v : null)
+const count = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+const flag = (v: unknown): boolean => v === true
+const AVELL_MODES: readonly string[] = ['Office', 'Balance', 'Turbo']
+const POWER_MODES: readonly string[] = ['efficiency', 'balanced', 'performance', 'custom']
+
+/**
+ * Controles como a interface os usa: o PowerShell 5.1 escreve `{}` no lugar de `null` (ex.: `$(if (...) { $null })`), e um objeto no lugar de
+ * texto derruba a tela inteira ("Objects are not valid as a React child"). Aqui tudo que não tem o tipo certo vira nulo.
+ */
+export function normalizeControls<T extends DeviceControls>(c: T): T {
+  const none: Record<string, unknown> = {}
+  const wifi: Record<string, unknown> = isObj(c.wifi) ? c.wifi : none
+  const cable: Record<string, unknown> = isObj(c.cable) ? c.cable : none
+  const bluetooth: Record<string, unknown> = isObj(c.bluetooth) ? c.bluetooth : none
+  const gameMode: Record<string, unknown> = isObj(c.gameMode) ? c.gameMode : none
+  const avell = isObj(c.avell) && 'busy' in c.avell ? c.avell : null
+  const keyboard = isObj(c.keyboard) && Array.isArray(c.keyboard.layouts) ? c.keyboard : null
+  return {
+    ...c,
+    brightness: count(c.brightness),
+    volume: count(c.volume),
+    muted: flag(c.muted),
+    wifi: { available: flag(wifi.available), on: flag(wifi.on), name: text(wifi.name) },
+    cable: { connected: flag(cable.connected), speed: count(cable.speed) },
+    bluetooth: { available: flag(bluetooth.available), on: flag(bluetooth.on) },
+    gameMode: { on: flag(gameMode.on), busy: flag(gameMode.busy) },
+    avell: avell ? { mode: typeof avell.mode === 'string' && AVELL_MODES.includes(avell.mode) ? avell.mode : null, busy: flag(avell.busy) } : null,
+    powerMode: typeof c.powerMode === 'string' && POWER_MODES.includes(c.powerMode) ? c.powerMode : null,
+    keyboard: keyboard
+      ? {
+          current: text(keyboard.current),
+          layouts: keyboard.layouts.filter(isObj).map((l) => ({ id: text(l.id) ?? '', label: text(l.label) ?? '', name: text(l.name) ?? '' })),
+        }
+      : null,
+  }
+}
+
+/** Números do sistema com o mesmo cuidado: bateria e GPU só existem como objeto completo */
+export function normalizeSystem<T extends SystemStats>(s: T): T {
+  const battery = isObj(s.battery) && count(s.battery.pct) !== null ? { pct: count(s.battery.pct) as number, plugged: flag(s.battery.plugged), charging: flag(s.battery.charging) } : null
+  const g = s.gpu
+  const gpu =
+    isObj(g) && count(g.use) !== null && count(g.temp) !== null && count(g.memUsed) !== null && count(g.memTotal) !== null
+      ? { use: g.use, temp: g.temp, memUsed: g.memUsed, memTotal: g.memTotal }
+      : null
+  return { ...s, battery, gpu }
+}
+
 // Cor da barra pelo uso: verde, amarelo, vermelho
 export function usageColor(pct: number) {
   return pct < 60 ? '#34D399' : pct < 85 ? '#FBBF24' : '#F87171'

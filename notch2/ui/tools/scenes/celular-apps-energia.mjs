@@ -1,5 +1,5 @@
 // Cenas do Celular (parte 5): apps e energia pelo celular. PREVIEW_SLOT=71 (qualquer slot livre serve).
-//   celular-apps                  PWA (ponte real em 127.0.0.1 + host falso): abrir (fixados, busca sem acento), abertos, fechar com confirmação, forçar
+//   celular-apps                  PWA (ponte real em 127.0.0.1 + host falso): abrir (fixados, busca sem acento), abertos, fechar com confirmação, fechar de vez
 //   celular-energia-confirmacao   PWA: Desligar com as 3 confirmações (botão travado no começo), cancelar no meio e pedido enviado com confirm
 //   celular-energia-pendente      PWA: banner "Desligando em N s" com Cancelar enquanto o PC conta (pendingPower) e Cancelar manda pc.cancel
 //   notch-energia-remota          notch: cartão "Desligando em N s · pedido pelo celular" com Cancelar, nos dois modos e por cima do painel aberto
@@ -36,7 +36,7 @@ export default function scenes(ctx) {
     const received = []
     const pc = { cpu: 17, ram: 52, bateria: { pct: 81, tomada: true, carregando: true }, volume: 35, mudo: false, microfoneMudo: false, energia: null, avell: null, jogoOcupado: false, energiaPendente: null }
     // abertos: o Bloco de Notas com "Salvar?" aberto no PC (fecha e não fecha), a Calculadora normal
-    const running = [{ id: ID.notas, nome: 'Bloco de Notas', janelas: 1, fechando: false, forcar: false }, { id: ID.calc, nome: 'Calculadora', janelas: 1, fechando: false, forcar: false }]
+    const running = [{ id: ID.notas, nome: 'Bloco de Notas', janelas: 1, fechando: false, forcar: false, onde: 'janela', processos: 1, ramMb: 12, estado: null, soFechar: false }, { id: ID.calc, nome: 'Calculadora', janelas: 1, fechando: false, forcar: false, onde: 'janela', processos: 1, ramMb: 30, estado: null, soFechar: false }]
     let pendingTimer = null
     const hostTimer = setInterval(() => {
       try {
@@ -48,8 +48,8 @@ export default function scenes(ctx) {
           let answer = { ok: true, erro: null, resultado: null }
           if (req.acao === 'state.get') answer.resultado = pc
           else if (req.acao === 'apps.list') answer.resultado = APPS
-          else if (req.acao === 'running.list') answer.resultado = { apps: running }
-          else if (req.acao === 'running.close') { const r = running.find((x) => x.id === req.valor); if (r) { r.fechando = true; setTimeout(() => { r.forcar = true }, 5000) } }
+          else if (req.acao === 'running.list') answer.resultado = { apps: running, protegidos: 0 }
+          else if (req.acao === 'running.close') { const r = running.find((x) => x.id === req.valor); if (r) { r.fechando = true; r.estado = 'fechando'; setTimeout(() => { r.forcar = true; r.estado = 'continua' }, 5000) } }
           else if (req.acao === 'running.kill') { const i = running.findIndex((x) => x.id === req.valor); if (i >= 0) running.splice(i, 1) }
           else if (/^pc\.(sleep|restart|shutdown|signout)$/.test(req.acao)) {
             pc.energiaPendente = { acao: req.acao.slice(3), ate: new Date(Date.now() + 15000).toISOString() }
@@ -153,24 +153,24 @@ export default function scenes(ctx) {
         await evaluate(`(${row})?.scrollIntoView({ block: 'center' })`); await sleep(200)
         const at = await evaluate(`(() => { const r = (${row}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
         await click(at[0], at[1]); await sleep(150)
-        console.log('  Fechar pede confirmação ("pode perguntar no PC"), botão travado no começo:', ok(/pode perguntar no PC/.test(await pageText()) && (await disabled('Fechar')) === true))
+        console.log('  Fechar pede confirmação ("o app pergunta no PC"), botão travado no começo:', ok(/o app pergunta no PC/.test(await pageText()) && (await disabled('Fechar')) === true))
         await fullShot('celular-apps-fechar-confirmar')
         await sleep(500)
         await tap('Fechar'); await sleep(900)
         console.log('  Fechar manda running.close com o id e sem nome:', ok(b.received.some((r) => r.acao === 'running.close' && r.valor === ID.notas && !JSON.stringify(r).includes('Bloco'))))
         await until(async () => /Fechando/.test(await pageText()), 8000)
         await fullShot('celular-apps-fechando')
-        // 5 s depois o "Forçar" aparece (o host falso libera a flag `forcar`)
-        const forceShown = await until(async () => /Forçar/.test(await pageText()), 14000)
-        console.log('  depois de 5 s aparece "Forçar":', ok(forceShown))
+        // 5 s depois o "Fechar de vez" aparece (o host falso libera a flag `forcar`)
+        const forceShown = await until(async () => /Fechar de vez/.test(await pageText()), 14000)
+        console.log('  depois de 5 s aparece "Fechar de vez":', ok(forceShown))
         if (forceShown) {
-          await tap('Forçar'); await sleep(150)
-          console.log('  Forçar pede outra confirmação ("se perde"):', ok(/se perde/.test(await pageText())))
+          await tap('Fechar de vez'); await sleep(150)
+          console.log('  Fechar de vez pede outra confirmação ("se perde"):', ok(/se perde/.test(await pageText())))
           await fullShot('celular-apps-forcar-confirmar')
           await sleep(900)
-          await tap('Forçar'); await sleep(900)
+          await tap('Fechar de vez'); await sleep(900)
           const kill = b.received.find((r) => r.acao === 'running.kill')
-          console.log('  forçar manda running.kill com o id (a ponte exigiu confirm):', ok(kill && kill.valor === ID.notas))
+          console.log('  fechar de vez manda running.kill com o id (a ponte exigiu confirm):', ok(kill && kill.valor === ID.notas))
         }
         const allowed = new Set(['apps.launch', 'running.close', 'running.kill'])
         console.log('  nada fora da lista foi pedido ao host:', ok(b.received.every((r) => r.formato === 1 && r.origem === 'celular' && allowed.has(r.acao))))

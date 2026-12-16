@@ -656,3 +656,12 @@
 - **Defesas:** nome que não é texto (o `{}` do PowerShell 5.1) ou vazio e `step` fora de `close`/`kill` não mostram nada; nome cortado em 40 caracteres; o nome só fica em memória (nem log nem disco). `phoneAppClose: skip` no `MIRROR_KIND`: nunca vai ao celular.
 - Testes: `tsc`, lint, 843 testes da interface (7 novos em `celular-fechou`) e build; cena nova `notch-celular-fechou` (PREVIEW_SLOT 115) sem ERRADO nem CORTE; conferido na imagem o nome longo (termina em reticências, sem cortar o ícone).
   → desfazer: `git revert` do commit, `npm run build` em `notch2/ui` e reabrir o notch
+
+## 16/12/2026 — Celular › Fechar apps do PC (parte 3 de 5): tela "Abertos" nova no celular
+
+- `Hub - notch #58`. Só a PWA do celular. Aba Apps › Abertos virou `running-list.tsx` (no lugar do `RunningTab`): busca sem acento, "N apps abertos", seções "Com janela", "Na bandeja" e "Segundo plano" (recolhida, abre sozinha quando a busca acha algo dela) e o rodapé "N apps protegidos não aparecem".
+- **Cartão por app:** "2 janelas · 320 MB", "Na bandeja · 4 processos · 180 MB" ou o estado ("Fechando… pode estar perguntando no PC", "Continua aberto (foi para a bandeja)", "Sem permissão: roda como administrador", "Abriu de novo sozinho"). Tocar no cartão não faz nada; só os botões pedem.
+- **Fechar** pede a 1ª confirmação (botão travado ~350 ms); depois de 5 s, se o app continuar, aparece **Fechar de vez** (vermelho) com a 2ª confirmação ("o que não foi salvo se perde") e só ela manda `confirm: true`. App `closeOnly` (Docker) só tem Fechar. Quando o app some da lista a tela diz "X fechou." / "X fechado de vez."; esquece o pedido em 2 min; consulta a cada 4 s só com a aba à vista.
+- `parseRunning` com os campos novos e padrão seguro (`{}` do PowerShell 5.1 nunca é desenhado), `RUNNING_MAX` 40 → 80. O nome do app só fica na tela (nada em `console.log` nem no aparelho).
+- Testes: `tsc`, lint, 853 testes da interface (10 novos em `celular-abertos`), `test:phone` 208, build; prévia (slot 114) das 7 cenas novas e da `celular-apps` sem ERRADO nem CORTE; conferidas as imagens a 390 px (sem rolagem para o lado, botões grandes).
+  → desfazer: `git revert` do commit, `npm run build` em `notch2/ui` e recarregar o app no celular

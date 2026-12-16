@@ -901,9 +901,9 @@ test('ações da PWA existem na lista da ponte e no api.ps1 (nada fora da lista 
   assert.ok(screen.includes('confirm: true'), 'ligar o Modo Jogo manda a confirmação')
   assert.ok(!/game\.toggle/.test(screen), 'a tela nunca usa o toggle (liga sem perguntar)')
   // apps e energia: cada ação aparece na tela que a usa, e a ponte exige a confirmação das que apagam
-  const appsScreen = readFileSync(here('../../src/phone/apps.tsx'), 'utf8')
+  const appsScreen = readFileSync(here('../../src/phone/apps.tsx'), 'utf8') + readFileSync(here('../../src/phone/running-list.tsx'), 'utf8')
   for (const id of ['apps.launch', 'running.close', 'running.kill']) assert.ok(appsScreen.includes(id), id)
-  assert.match(appsScreen, /action: 'running\.kill', value: c\.id, confirm: true/, 'forçar manda a confirmação')
+  assert.match(appsScreen, /action: 'running\.kill', value: app\.id, confirm: true/, 'fechar de vez manda a confirmação')
   const powerScreen = readFileSync(here('../../src/phone/power.tsx'), 'utf8')
   for (const id of ['windows.lock', 'pc.cancel']) assert.ok(powerScreen.includes(id), id)
   const confirmFile = readFileSync(here('../../src/phone/power-confirm.ts'), 'utf8')
@@ -1035,13 +1035,15 @@ test('parseRunning: janelas, fechando e forçar só quando está fechando; id e 
     ],
     problem: null,
   })
+  const rest = { where: 'background', processes: 1, ramMb: null, state: null, closeOnly: false }
   assert.deepEqual(data.apps, [
-    { id: ID_A, name: 'Bloco de Notas', windows: 2, closing: false, canForce: false },
-    { id: ID_B, name: 'Calculadora', windows: 1, closing: true, canForce: true },
-    { id: ID_C, name: 'Outro', windows: 1, closing: true, canForce: false },
+    { id: ID_A, name: 'Bloco de Notas', windows: 2, closing: false, canForce: false, ...rest },
+    { id: ID_B, name: 'Calculadora', windows: 1, closing: true, canForce: true, ...rest },
+    { id: ID_C, name: 'Outro', windows: 0, closing: true, canForce: false, ...rest },
   ])
+  assert.equal(data.hidden, 0)
   for (const bad of [null, 'x', [], {}, { apps: 7 }]) assert.equal(appsLogic.parseRunning(bad), null, JSON.stringify(bad))
-  assert.equal(appsLogic.parseRunning({ apps: Array.from({ length: 80 }, (_, i) => ({ id: i.toString(16).padStart(12, '0'), name: `A${i}`, windows: 1 })) }).apps.length, 40)
+  assert.equal(appsLogic.parseRunning({ apps: Array.from({ length: 80 }, (_, i) => ({ id: i.toString(16).padStart(12, '0'), name: `A${i}`, windows: 1 })) }).apps.length, 80)
 })
 
 test('busca de apps: sem acento nem maiúscula, quem começa com o texto vem primeiro', () => {
@@ -1056,8 +1058,10 @@ test('busca de apps: sem acento nem maiúscula, quem começa com o texto vem pri
 })
 
 test('textos de apps: confirmações citam o app e o risco; cada problema da lista tem frase', () => {
-  assert.match(appsLogic.closeConfirmText('Bloco de Notas'), /^Fechar Bloco de Notas\? Se houver algo sem salvar, o app pode perguntar no PC/)
-  assert.match(appsLogic.forceConfirmText('Bloco de Notas'), /^Forçar o fim de Bloco de Notas\? O que não foi salvo se perde/)
+  assert.equal(appsLogic.closeConfirmTitle('Bloco de Notas'), 'Fechar Bloco de Notas?')
+  assert.match(appsLogic.CLOSE_CONFIRM_TEXT, /o app pergunta no PC/)
+  assert.equal(appsLogic.killConfirmTitle('Bloco de Notas'), 'Fechar Bloco de Notas de vez?')
+  assert.match(appsLogic.killConfirmText(3), /\(3\).*O que não foi salvo se perde/)
   for (const p of ['fechado', 'desligada', 'sem-resposta', 'host', 'jogo', 'modulo']) assert.ok(appsLogic.LIST_PROBLEM_TEXT[p].length > 10, p)
   assert.match(appsLogic.LIST_PROBLEM_TEXT.jogo, /Modo Jogo/)
 })
@@ -1159,7 +1163,7 @@ test('telas de apps e energia: id e confirmação do jeito certo, três etapas, 
   const { fileURLToPath } = await import('node:url')
   const here = (p) => fileURLToPath(new URL(p, import.meta.url))
   const power = readFileSync(here('../../src/phone/power.tsx'), 'utf8')
-  const apps = readFileSync(here('../../src/phone/apps.tsx'), 'utf8')
+  const apps = readFileSync(here('../../src/phone/apps.tsx'), 'utf8') + readFileSync(here('../../src/phone/running-list.tsx'), 'utf8')
   const sheet = readFileSync(here('../../src/phone/confirm-sheet.tsx'), 'utf8')
   const control = readFileSync(here('../../src/phone/control.tsx'), 'utf8')
   assert.match(power, /step < 2/, 'três etapas (0, 1 e 2)')

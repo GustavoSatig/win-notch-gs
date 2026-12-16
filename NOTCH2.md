@@ -18,7 +18,7 @@ Limites: visual travado (WPF em PowerShell), código num arquivo só de ~700 lin
 - **Ponte sistema ↔ interface:** PowerShell expõe ações (mídia, brilho, Avell, Claude, etc.) via `postMessage`/`WebMessageReceived` em JSON
 - **Módulos (plugins):** cada integração numa pasta, com `manifest` + código; liga/desliga na tela de configurações
 - **Configuração:** `%LOCALAPPDATA%\gustavo-notch\config.json` (antes `notch-config.json` na raiz) + aba de configurações no próprio notch
-- **Leveza:** meta < 1% CPU parado, < 200 MB RAM; nada atualiza com o notch fechado além do necessário; pausa total no Modo Jogo
+- **Leveza:** meta < 1% CPU parado, < 200 MB RAM (**200 MB é a meta atual**; os 150 MB do `PLAN.md` foram superados; medido em 02/12: ~234 MB de working set, host + WebView2, então a meta de RAM segue "a rever" abaixo); nada atualiza com o notch fechado além do necessário; pausa total no Modo Jogo
 
 ## Módulos desejados (prioridade)
 1. **Claude Code** — sessões, estado, resumo, aviso (mini agente), idealmente aprovar/negar permissão pelo notch
@@ -44,7 +44,7 @@ Limites: visual travado (WPF em PowerShell), código num arquivo só de ~700 lin
 - Transparência por pixel: `DwmEnableBlurBehindWindow` com região vazia + `AllowsTransparency=False` (AllowsTransparency quebra o WebView2)
 - Cliques atravessam: `SetWindowRgn` com o retângulo que a interface informa (`bounds`); cresce antes de abrir, encolhe no fim da animação
 - Ponte JSON: `ready/hello`, `ping/pong` (~25 ms), `stats`, `panel`, `quit`
-- Medido parado (fechado): **CPU 0,12%** do note; RAM ~160 MB host + ~280 MB WebView2 (working set). Meta de 200 MB não é realista com WebView2 → rever meta
+- Medido parado (fechado): **CPU 0,12%** do note; RAM ~160 MB host + ~280 MB WebView2 (working set). Meta de 200 MB não é realista com WebView2 → rever meta (a meta atual segue 200 MB; a do `PLAN.md`, 150 MB, foi superada)
 - Tela é **240 Hz**: animação em loop = 240 quadros/s. Regra: fechado não anima em loop (piscada do mascote é JS, ~150 ms)
 
 ## Status (02/12/2026) — Fase 2 (módulo Claude Code) ✅ (falta o Gustavo testar com sessão real)
@@ -87,7 +87,7 @@ Limites: visual travado (WPF em PowerShell), código num arquivo só de ~700 lin
   - Apps com janela vão para `fecharApps` (fecha educadamente); Docker, OneDrive, Teams, Epic e Opera Assistant (sem janela) vão para `encerrarSegundoPlano`
   - Apps já marcados aparecem mesmo fechados ("não está aberto"); chaves "Avell em Turbo" e "Desligar o WSL"
   - Protegidos nem aparecem (Steam, CS2, Discord, FACEIT, Gamers Club, anti-cheats, Spotify, Razer, NVIDIA, Avell, Windows, terminais); o host confere os nomes antes de gravar
-  - Salva na hora em `notch-config.json` (indentação de 2 espaços, mantém outras seções)
+  - Salva na hora em `config.json` (indentação de 2 espaços, mantém outras seções)
 - **Durante o Modo Jogo:** sem barra de permissão e sem aviso de "terminou"; notch fechado mostra um controle verde no lugar do mascote
   - `hook.js` não espera clique no notch com `modo-jogo.ativo` presente → o pedido fica no terminal
 - **Tela cheia (jogo, vídeo):** o notch some (`SHQueryUserNotificationState`, checado a cada 1 s) e volta quando sai da tela cheia
@@ -136,7 +136,7 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - WebView2 sem atualização de componentes, rede de fundo, sync, extensões, tradutor e autofill
 
 ## Status (02/12/2026) — B. Ajustes ✅
-- Botão direito → **Ajustes**: cada mudança salva na hora na seção `notch` do `notch-config.json` (sem a seção = padrão: Médio, Fixo, tudo ligado menos CPU/RAM)
+- Botão direito → **Ajustes**: cada mudança salva na hora na seção `notch` do `config.json` (sem a seção = padrão: Médio, Fixo, tudo ligado menos CPU/RAM)
 - **Tamanho** Pequeno/Médio/Grande (85/100/115%): zoom do WebView2 + janela e área clicável escaladas junto
 - **Exibição**: Fixo (sempre visível) ou Dinâmico (vira um tracinho quando o Claude está parado, sem Modo Jogo e sem limite; volta ao passar o mouse)
 - **Notch fechado mostra**: mascote, hora, capa da música, aviso de limite e chip de CPU/RAM (leitura a cada 3 s, só quando ligado). A largura do notch fechado acompanha o que está ligado
@@ -144,7 +144,7 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 ## Status (02/12/2026) — C. Mover e arrastar ✅
 - Apertar e arrastar o notch (em qualquer parte que não seja botão/controle; menos de 6 px é clique): o host segue o cursor até soltar o botão
 - Perto do topo (< 60 DIPs) desliza grudado na borda; mais para baixo vira **ilha flutuante** (cantos redondos em volta, sem as curvas do topo)
-- Solto no topo perto do centro volta a ser "centralizado"; senão a posição fica em `notch.posicao` do `notch-config.json`
+- Solto no topo perto do centro volta a ser "centralizado"; senão a posição fica em `notch.posicao` do `config.json`
 - Botão direito → **Voltar pro centro** (só aparece quando o notch saiu do centro)
 - Perto da borda da tela a janela para e o notch anda dentro dela: o painel aberto continua inteiro na tela
 - Ilha na metade de baixo da tela abre o painel **para cima** (notch no pé da janela): dá para pôr a ilha em qualquer altura
@@ -190,7 +190,7 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - `scripts/instalar-notch.ps1` instala tudo sem admin (com `-Verificar` só confere); guia em `notch2/INSTALAR.md`
 - O que não existe na máquina some: app da Avell → modo de energia do Windows; sem NVIDIA → sem GPU/VRAM; acessórios só aparecem se conectados
 - Config em `%LOCALAPPDATA%\gustavo-notch\config.json` (fora do repo); máquina nova começa limpa
-- Ideia (não feita): tela nos Ajustes para ligar/desligar módulos (Claude, agenda, apps, acessórios)
+- ✅ Tela nos Ajustes para ligar/desligar módulos (Claude, agenda, apps, acessórios): feita como **Ajustes › Módulos** na AI-2 (07/12, `note-setup #3`; 10 módulos)
 
 ## Status (03/12/2026) — Sem terminal e abertura mais leve ✅ (falta o Gustavo sentir no ThinkPad)
 - **Sem janela de terminal:** tudo que abre PowerShell (atalho de inicialização/Menu Iniciar, instalador, reinício por troca de monitor, scripts do Modo Jogo) passa pelo `conhost.exe --headless`. Com o Windows Terminal como terminal padrão, o `-WindowStyle Hidden` sozinho pode abrir a janela dele
@@ -277,7 +277,7 @@ Desenvolvimento com recarga ao vivo: `npm run dev` em `notch2\ui` + host com `-D
 - Uso pelo histórico do Claude Desktop ✅ (complemento; testado: "via Claude Desktop · há X min")
 - AI (contratos, módulos e capacidades): **AI-1** ✅ 07/12 (sessão `note-setup #2`): `notch2/CONTRATOS.md`, `ui/src/contracts/` (`messages.ts`, `files.ts`), `lib/transport.ts` (único lugar que fala com o WebView2), `notch/claude/dados.js` (pasta de dados por sistema, `NOTCH_DATA_DIR` vence), testes do hook (`npm run check:hooks` e `test:hooks`, 65) e preview headless em `notch2/ui/tools/`. **AI-2** ✅ 07/12 (sessão `note-setup #3`): Ajustes › Módulos com 10 módulos (`modules.ps1`), capacidades `winKey` e `tray`, módulo desligado para o vigia/timer e a interface esconde as telas; Apps desligado → Win, Win+S, Win+B e ⊞ voltam para o Windows (`Decider.MapWin`); Claude desligado → `notch2.vivo` some (`StateWatch.BeatOn`) e o pedido vai para o terminal. Teste: `notch2/host/testes/capacidades-modulos.test.ps1`.
 - **CPU no modo Dock (resolvido pela #6, 07/12: ~2,4% parado com Dock e reserva; histórico abaixo):** com Dock e reserva ligados, o host fica em ~13% de um núcleo no ThinkPad, constante (~120 ms por segundo na thread da interface), com o host de antes e de depois da AI-2. No modo notch eram ~2,6%. Medido: `Get-DockStatus` ~181 ms a cada 5 s e `Update-Dock` ~157 ms mesmo sem mudança (`New-DockStartIndex` refeito toda vez); o resto (~9%) sem causa achada. Vai na sessão `note-setup #6`, junto com o clique no app minimizado que pisca e mostra a barra do Windows e o painel que reabre por cima de tudo. AJ (dividir o `notch2.ps1`): ✅ 07/12 (sessão `note-setup #1`): entrada de 301 linhas + 14 módulos + `native.cs`/`watchers.cs`/`system.cs`; `host-lint.ps1` e `host-snapshot.ps1` em `notch2/host/testes/`. Ordem das próximas: "Roteiro e perguntas pendentes" abaixo
-- Ideias em aberto: Neko novo (formatos, poses, acessórios, editor); tecla Win abrir a aba Apps; destino do `^` da bandeja e do canto de área de trabalho; 1ª release `v0.5.0`
+- Ideias em aberto (04/12; **todas feitas, conferido em 16/12**): ✅ Neko novo (N1 a N5, 07 e 08/12); ✅ tecla Win abrir a aba Apps (tecla Win do notch, desligada por padrão; Apps desligado devolve a Win ao Windows); ✅ destino do `^` da bandeja e do canto da área de trabalho (AM e "Bandeja › Menu e fechar app"); ✅ 1ª release `v0.5.0` (08/12) e `v0.5.1` (10/12)
 - Retomada detalhada (privada): nota `sessoes/2026-12-05-notch-retomada.md` no cérebro
 
 ## Status (10/12/2026) — Dock: prévia das janelas, miniaturas e selos por app (em andamento)
@@ -306,20 +306,21 @@ Plano completo: `docs/planos/dock-previa-miniaturas-selos.md` (formato do cartã
 - **Busca › Launcher no notch** ✅ (sessão `Hub - notch #4`, só interface): tecla Win + digitar abre app, `=` faz conta, `>` roda comando do notch. Falta o teste no notch real.
 - **Bandeja › Menu e fechar app** ✅ (sessão `Hub - notch #5`): botão direito no app da bandeja abre o menu do próprio app, Abrir e Fechar/Forçar, tudo no notch. Falta o teste no notch real.
 - **Energia › Menu do ⊞** ✅ (`Hub - notch #6`) e **Som › Aviso das teclas** ✅ (`Hub - notch #7`): botão direito no ⊞ com energia e atalhos; barra do notch no lugar do OSD de volume. Falta o teste no notch real.
-- **Central de notificações no sino** ✅ (#8), **Celular › pareamento por QR** ✅ (#9, teste real no Avell), **Celular › Claude no celular com aviso** ✅ (#17, teste real no Avell), **Acabamento › Ajustes enxutos, Menus no mesmo padrão, Host mais leve** ✅ (#10, #11, #12). Falta o teste no notch real; próxima do acabamento: Desmontar o notch.tsx (3 de 4).
-- Fora desta leva: abas do navegador (extensão do Opera ou UI Automation), prévia no Modo Notch, botão do meio fechando janela
+- **Central de notificações no sino** ✅ (#8), **Celular › pareamento por QR** ✅ (#9, teste real no Avell), **Celular › Claude no celular com aviso** ✅ (#17, teste real no Avell), **Acabamento › Ajustes enxutos, Menus no mesmo padrão, Host mais leve** ✅ (#10, #11, #12). Falta o teste no notch real. ✅ O acabamento está completo: Desmontar o `notch.tsx` (parte 3 de 4) saiu em 12/12 (`Hub - notch #13`) e o "Host mais leve" (parte 4 de 4) é a #12 acima.
+- Fora desta leva: abas do navegador (extensão do Opera ou UI Automation) — **segue fora, "não por ora"**. A prévia no Modo Notch e o botão do meio fechando janela ✅ saíram logo depois (`note-setup #30`, 10/12)
 
 ## Status (12/12/2026) — Celular, Tailscale e extras (juntado; testes reais só os marcados)
-Ponto de retomada completo: `docs/retomada.md`. Plano do celular: `docs/planos/celular.md` (partes renumeradas: apps e energia = 5, ver a tela = 6, controlar a tela e KDE Connect = 7). Detalhe de cada junção: `LOG.md`.
+Ponto de retomada completo: `docs/retomada.md`. Plano do celular: `docs/planos/celular.md` (partes renumeradas: apps e energia = 5, ver a tela = 6, controlar a tela e KDE Connect = 7).
+- **Decisões do Gustavo em 16/12/2026 (faxina dos docs):** o **KDE Connect (parte 7) está arquivado** e o **Wake-on-LAN (WL1 e WL2) está arquivado**; do "alcançar o note suspenso" fica só a parte 1 (ajuste de plano de energia, sem código), se ele sentir falta. O conteúdo dos planos fica como histórico. ⚠️ **Decisão pendente (pente-fino §9, item 9):** Tailscale no ThinkPad, "só de vez em quando, pela chave" (`docs/retomada.md`, 12/12) ou "nunca" (`celular-suspender.md`, também 12/12): os dois são do mesmo dia e não dá para saber qual é o mais novo. Detalhe de cada junção: `LOG.md`.
 - **Celular partes 1 e 2** ✅ (testadas no Avell): ponte e pareamento por QR; Claude no celular com aviso. Depois: avisos com o nome do PC e Permitir/Negar na notificação (#27, falta testar no Android).
 - **Celular › Painel de todos os notes (parte 3)** ✅ e **Controlar o PC (parte 4)** ✅ (falta o teste no Android).
 - **Conexões › Tailscale pelo notch** ✅ (#24): chave na aba Note e nos Ajustes, sem admin, `--accept-dns=false`, sem exit node e sem subnet; no celular só "Desconectar este note". Falta testar no Avell e no ThinkPad.
 - **Conexões › VPNs (parte 1 de 4: ver o FortiClient e o OpenVPN)** ✅ (#44, 15/12): pílula "VPN" na aba Note e folha com uma linha por cliente (FortiClient, OpenVPN, outros), só leitura, pelas placas de rede e só com a pílula na tela; OpenVPN mostra "N perfis". Plano: `docs/planos/vpns.md` (a §11 prevalece). A tela Rede ficou sem seção de VPN (o cartão está cheio). Falta testar no ThinkPad. Partes 2 a 4 (liga/desliga o OpenVPN e abre o FortiClient; aviso no Modo Jogo, cadeado no dock e celular; Linux) só quando ele pedir.
 - **Dock › Espaço devolvido já no Modo Jogo e com anti-cheat aberto** (15/12, correção do mouse deslocado no CS2 aberto pela FACEIT): o espaço de 50 px do dock sai antes de o jogo trocar a resolução (`Test-DockReserveHeld` em `dock.ps1`). Subido antes do teste real; falta o Gustavo abrir o CS pela FACEIT com o notch aberto e conferir o mouse (se der de novo, `scripts/diag-clique-jogo.ps1`).
 - **Central › Organização (partes 1, 1b, 2 e 3 de 3)** ✅ (#45, orquestradora, #47 e #46, 15/12): aba Note virou **Controle**; fileira "Conexões" (Modo avião, Hotspot, Projetar / Tailscale, VPN) em 3 colunas com a mesma regra de seta; folhas abrem na coluna da direita sem cobrir os sliders; Esc volta nas telas; Modo avião e Projetar saíram na parte 1 e **voltaram na parte 1b** (nada sai da tela por enquanto); Agentes virou tela dentro da Agora e a barra ficou fixa em até 6 abas. Cartão Sistema (parte 2): energia no topo ("Modo Avell"/"Energia"), números em 2 colunas e ferramentas com nome em 2 linhas de até 5 botões (Telas e "Windows ↗"). Plano: `docs/planos/central-organizacao.md` (a tela de VPNs fica em `docs/planos/vpns-tela.md`). Falta o Gustavo ver no notch real.
-- **Celular › Apps e energia (parte 5)** ✅ (#25), **Ver a tela do PC (parte 6)** ✅ (#26), **Abrir com o note desligado** ✅ (#28), **Nunca perder os notes do painel** ✅ (#29, inclui o volume do ThinkPad, [S] até reiniciar o notch), **O notch inteiro no celular (parte 1 de 4)** ✅ (#30: atividade do Claude, app em abas, espelho com ajuste desligado) e **Controlar a tela (parte 7, só mouse e teclado; falta o KDE Connect)** ✅ (#31). Falta o teste no Android de todos.
+- **Celular › Apps e energia (parte 5)** ✅ (#25), **Ver a tela do PC (parte 6)** ✅ (#26), **Abrir com o note desligado** ✅ (#28), **Nunca perder os notes do painel** ✅ (#29, inclui o volume do ThinkPad, [S] até reiniciar o notch), **O notch inteiro no celular (parte 1 de 4)** ✅ (#30: atividade do Claude, app em abas, espelho com ajuste desligado) e **Controlar a tela (parte 7, só mouse e teclado; o KDE Connect, também "parte 7", foi arquivado em 16/12)** ✅ (#31). Falta o teste no Android de todos.
 - **Celular › Atalhos** ✅, **Touchpad e teclado** ✅, **Área de transferência** ✅, **Mandar link e arquivo (parte 1 de 2: do celular para o PC)** ✅ e **Janelas › Visão de tarefas (parte 1 de 2)** ✅ (executoras #32 a #36 em paralelo, juntadas na main **uma por vez** em 12/12, um commit por fase: Atalhos, Touchpad, Área de transferência, Mandar do celular e Visão de tarefas; detalhe no `LOG.md`; planos em `docs/planos/celular-extras.md`). Falta o teste no Android e no notch real (Win+Tab). `#37` = a documentação de retomada. As branches `wip/*` seguem no GitHub.
-- **Depois:** EV2, JV2, NI2, Modo fino (MF), NI3, NI4, KDE Connect (só no Avell), Wake-on-LAN (WL1 em casa), segundo monitor (recomendação: não fazer; spacedesk se ele quiser).
+- **Depois:** ✅ EV2 (Mandar do PC para o celular), JV2 (Alt+Tab), NI2 (aba Controle e som) e Modo fino (MF) já foram feitos em 14/12. O que falta e a ordem estão em **`docs/quadro.md` › "Próximas"** (a única fonte do roteiro): NI3, NI4, VPNs, Central configurável e os itens novos. KDE Connect e Wake-on-LAN foram **arquivados em 16/12**.
 
 ## Roteiro: notch como barra de tarefas e central dos agentes (03/12/2026)
 Ordem combinada; cada fase: mostra o plano, implementa, Gustavo testa, um commit.
@@ -401,19 +402,19 @@ Alvos: Windows (como hoje) e **Linux Mint (Cinnamon) + i3wm**, os dois em X11. C
 | 6 | Neko N2 (bichos) (#15) ∥ N3 (enfeites) (#16): juntadas na main em 07/12, esperando o teste do Gustavo | `docs/planos/neko-novo.md` | — |
 | 7 | Neko N4 (gestos) (#17) ∥ N5 (pacotes) (#18): juntadas na main em 08/12, esperando o teste do Gustavo | `docs/planos/neko-novo.md` | — |
 | 8 | Conectar a conta pessoal do GitHub e dar push ✅ 07/12 (alias SSH `github-pessoal` no ThinkPad) | — | — |
-| 9 | Release v0.5.0 (só quando o Gustavo mandar) | `docs/planos/release-v0-5-0.md` | — |
+| 9 | Release v0.5.0 ✅ publicada em 08/12 (e a v0.5.1 em 10/12) | `docs/planos/release-v0-5-0.md` | — |
 | 10 | Barra sobreposta (#20) ∥ Q1, aba Chat e contexto do dia (#21): juntadas na main em 08/12 → Q2, chat pelo `claude -p` (#22): juntada em 08/12; as três esperando o teste do Gustavo | `docs/planos/barra-sobreposta.md`, `docs/planos/fase-q-chat.md` | — |
 | 11 | N2, ambientes do trabalho: levantamento (#19) e respostas ✅ 08/12; comando de lista no serviço do trabalho (#23, PR aberto, fora deste repo) → N2a, aba Trabalho (#24): juntada em 08/12, esperando o teste do Gustavo → N2b (quando o comando estiver instalado) | `docs/planos/fase-n2-trabalho.md` | — |
 | 12 | Celular e Conexões (a numeração das sessões `Hub - notch` recomeçou em #1 em 11/12; abaixo vale a de 12/12): Tailscale pelo notch (#24), Apps e energia (#25), Ver a tela (#26), Avisos do Claude (#27), Abrir com o note desligado (#28), Nunca perder os notes (#29), Notch inteiro parte 1 + abas e atividade (#30), Controlar a tela (#31): ✅ juntadas em 12/12, esperando o teste no Android | `docs/planos/celular.md`, `celular-mais-controles.md`, `celular-notch-inteiro.md` | — |
 | 13 | Atalhos (#35, AS), Touchpad e teclado (#36, TP), Área de transferência (#32, AT), Mandar do celular para o PC (#33, EV1) e Visão de tarefas (#34, JV1): ✅ juntadas em 12/12, uma por vez, esperando o teste no celular e no notch real | `docs/planos/celular-extras.md` | — |
-| 14 | Em ordem, cada uma só quando o Gustavo pedir: Mandar do PC para o celular (EV2) → Alt+Tab (JV2) → Notch inteiro parte 2 (NI2) → Modo fino (MF) → Notch inteiro partes 3 e 4 (NI3, NI4). À parte: KDE Connect (só no Avell), Wake-on-LAN (WL1 em casa, no cabo; WL2 só se passar), segundo monitor (não fazer; spacedesk se ele quiser) | `docs/planos/celular-extras.md`, `celular-notch-inteiro.md` | — |
+| 14 | ✅ Mandar do PC para o celular (EV2), Alt+Tab (JV2), Notch inteiro parte 2 (NI2) e Modo fino (MF): juntados em 14/12. **O que vem depois (NI3, NI4, VPNs, Central configurável e os itens novos) está só em `docs/quadro.md` › "Próximas"**; KDE Connect e Wake-on-LAN estão arquivados (16/12) | `docs/planos/celular-extras.md`, `celular-notch-inteiro.md` | — |
 
-Avulsos: bug Modo Jogo + CS2 e FPS em partida real (só no Avell, em casa, no cabo); bateria do mouse 2.4 GHz (falta marca/modelo). Ideias para depois (doc única organizada, notch + KDE Connect + OctoPrint, app Android): `docs/ideias-para-depois.md`.
+Avulsos: bug Modo Jogo + CS2 e FPS em partida real (só no Avell, em casa, no cabo); bateria do mouse 2.4 GHz (falta marca/modelo). Ideias para depois (doc única organizada, Central configurável, Modo Jogo abre apps; KDE Connect e app Android já resolvidos ou arquivados): `docs/ideias-para-depois.md`.
 Janela maximizada com a barra escondida não conta mais como tela cheia: nem para esconder o notch (`monitors.cs`) nem no `StateWatch` (`watchers.cs`), corrigido em 07/12.
 
 **Perguntas pendentes** (recomendação em negrito; respondidas quando a fase chegar)
-- **Celular** (12/12): nenhuma aberta. Por decisão do Gustavo, **sem perguntas: assume-se a recomendação** (`docs/retomada.md` §4). Valem: sem APK (PWA); ver e controlar a tela e o espelho com ajustes próprios desligados; Tailscale no ThinkPad só de vez em quando, `--accept-dns=false`, sem exit node e sem subnet; a parada nos 85% de uso foi removida; executoras em paralelo quando ele pede.
-- **Ainda dele (não são perguntas para travar fase):** medir/testar WL1 em casa; se quer o spacedesk (recomendação: não); ligar o espelho no ThinkPad sabendo que sessões do Claude da empresa vão ao celular pessoal.
+- **Celular** (12/12): nenhuma aberta. Por decisão do Gustavo, **sem perguntas: assume-se a recomendação** (`docs/retomada.md` §4). Valem: sem APK (PWA); ver e controlar a tela e o espelho com ajustes próprios desligados; Tailscale no ThinkPad só de vez em quando, `--accept-dns=false`, sem exit node e sem subnet (⚠️ decisão pendente, pente-fino §9, item 9: o `celular-suspender.md` diz "fora do escopo"); a parada nos 85% de uso foi removida; executoras em paralelo quando ele pede.
+- **Ainda dele (não são perguntas para travar fase):** ~~medir/testar WL1 em casa~~ (Wake-on-LAN arquivado em 16/12); se quer o spacedesk (recomendação: não); ligar o espelho no ThinkPad sabendo que sessões do Claude da empresa vão ao celular pessoal.
 - **AI** (plano §9): ✅ respondidas em 07/12: AI-1 + AI-2; Apps desligado → tecla Win e ⊞ voltam para o Windows; demais recomendações aceitas.
 - **Linux** (plano §9): 07/12: usuário é um amigo do Gustavo no i3wm; só VM por enquanto; picom e WSL sim; ambiente dele (Mint 22.3 + i3, polybar no topo, Claude Desktop) no plano › 8b → escopo L1 + L2, alvo i3, sem dock; 4 perguntas ainda com ele. Recomendações originais:
   1. Máquina: **VM Hyper-V com Mint para desenvolver**, dual boot no Avell para o dia a dia.
@@ -456,7 +457,6 @@ Janela maximizada com a barra escondida não conta mais como tela cheia: nem par
   - Falta: marca e modelo do mouse (etiqueta embaixo ou caixa) e se tem app do fabricante → procurar o protocolo dele
   - Já testado: relatórios de leitura vêm zerados; feature `05` (6 bytes) + `06` (520 bytes) parece Sinowealth, mas o `0x01` (identificação) não teve eco
   - Não mandar comandos sem documentação ao firmware (risco de estragar a config do mouse); nunca `0x75` (DFU) nem comandos de escrita
-- **Segundo monitor**: o notch fica só na tela principal do Windows (posição calculada com `PrimaryScreenWidth`)
-  - Hoje dá para mudar marcando o outro monitor como principal no Windows
-  - Ideia: arrastar o notch de uma tela para a outra (posição salva por tela, escala de DPI da tela onde está)
+- ✅ **Segundo monitor** (feito em 04/12: "Outra tela", arrastar de uma tela para a outra, posição salva por tela e escala de DPI por monitor; ver P. Multi-monitor e "Escala por tela" acima). O texto original: o notch ficava só na tela principal do Windows (`PrimaryScreenWidth`)
+  - Falta só conferir no ThinkPad (LG 100% + note 125%), como anotado em "Escala por tela"
 - **Conferir no uso real** se a abertura do painel ficou fluida no ThinkPad (Ryzen com GPU integrada)

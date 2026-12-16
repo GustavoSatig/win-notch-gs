@@ -1,10 +1,13 @@
 # Conexões › Celular
 
 > Plano do planejador (11/12/2026, só leitura). **[V]** conferido; **[S]** suposição. Perguntas respondidas pela recomendação. Slots de preview 65 a 67.
+>
+> **Decisões de 16/12/2026 (faxina dos docs):** o **KDE Connect junto do notch (parte 7) está arquivado**: o teste de 5 min e a integração não serão feitos (a PWA já cobre touchpad, área de transferência e arquivos); o conteúdo abaixo fica como histórico. Numeração única: **KDE Connect = parte 7** (os "parte 4 de 4" e "parte 5" abaixo são títulos antigos).
 
 ## 0. O que já existe [V]
 - Celular **Android Xiaomi**. No Avell: **Tailscale** (note e celular), **KDE Connect da Store** (assinado, roda com o SAC, pareado pelo IP `100.x`), 11 botões "Executar comando" (`scripts/celular*.ps1`), teste pelo 4G ok em 02/12. Regras de firewall do KDE só na interface do Tailscale.
 - No ThinkPad (empresa) não há Tailscale nem KDE: o recurso fica desligado. **Não instalar Tailscale em máquina da empresa.**
+  - ⚠️ **Decisão pendente (pente-fino §9, item 9):** esta frase é de 11/12, a mais antiga. Em 12/12 a `docs/retomada.md` e o `NOTCH2.md` passaram a dizer "Tailscale no ThinkPad só de vez em quando, pela chave do notch" e o `celular-suspender.md` diz "fora do escopo (12/12)". Os dois são do mesmo dia e não dá para saber qual é o mais novo: o Gustavo precisa dizer se vale "só de vez em quando, pela chave" ou "nunca".
 - **Conexões › Comandos de fora** (`api-local.md`) ainda não foi feita.
 - O hook do Claude espera resposta por 5 min, só com `notch2.vivo` < 15 s e sem Modo Jogo (`hook.js`).
 
@@ -72,7 +75,7 @@
 - **Contratos:** `POST /api/action { action, value?, confirm? }` (lista branca da API menos `notch.*`; `game.on` exige `confirm`); grava `api/pedidos/<id>.json` com `origem: 'celular'`, espera `api/respostas` até 5 s; `velho` = 504; `state.get` cacheado 2 s, fora do limitador.
 - **Testes:** host com `Invoke-UiMessage` falso; ponte com respondedor falso; ação/valor recusados; confirmação.
 
-### Celular › KDE Connect junto do notch (parte 4 de 4) — P (M se a CLI rodar)
+### Celular › KDE Connect junto do notch (parte 7; antes "parte 4 de 4") — **arquivado (16/12/2026)** — P (M se a CLI rodar)
 1. Teste de ~5 min no Avell (`docs/referencias-ferramentas.md`): `InstallLocation`, `Get-AuthenticodeSignature` em `bin\kdeconnect-cli.exe`, `-l`.
 2. `scripts/celular-comandos.ps1`: Modo Jogo/Normal pelo `notch2/api/notch-acao.cmd`.
 3. Se a CLI rodar: capacidade `kde`; na aba Note "Tocar o celular" (`--ring`) e "Mandar para o celular" (`--share`); `-d <id>` da pasta de configuração do KDE.
@@ -91,11 +94,11 @@
 ---
 
 ## Renumeração (11/12, pedido do Gustavo: painel com todos os notes)
-1. Ponte e pareamento por QR · 2. Claude no celular com aviso · **3. Painel de todos os notes** · 4. Controlar o PC (era 3; depois de "Comandos de fora") · 5. KDE Connect junto do notch (era 4).
+1. Ponte e pareamento por QR · 2. Claude no celular com aviso · **3. Painel de todos os notes** · 4. Controlar o PC (era 3; depois de "Comandos de fora") · 5. KDE Connect junto do notch (era 4; depois virou a parte 7 e foi **arquivado em 16/12**).
 
 ### Renumeração final (12/12, de 5 para 7 partes)
 Entraram duas fases pedidas pelo Gustavo (`celular-mais-controles.md`) e o KDE Connect foi para o fim. **Valem estes números** (os títulos antigos "parte X de 4/5" abaixo e nos commits são histórico):
-1. Ponte e pareamento por QR · 2. Claude no celular com aviso · 3. Painel de todos os notes · 4. Controlar o PC · **5. Apps e energia** · **6. Ver a tela do PC** · **7. Controlar a tela (mouse e teclado) e KDE Connect junto do notch** (a tela entrou em 12/12; o KDE Connect continua pendente, só no Avell).
+1. Ponte e pareamento por QR · 2. Claude no celular com aviso · 3. Painel de todos os notes · 4. Controlar o PC · **5. Apps e energia** · **6. Ver a tela do PC** · **7. Controlar a tela (mouse e teclado) e KDE Connect junto do notch** (a tela entrou em 12/12; o KDE Connect ficou pendente e foi **arquivado em 16/12**).
 Também em 12/12, fora da contagem: "O notch inteiro no celular" (4 partes, `celular-notch-inteiro.md`) e os extras `celular-extras.md` (área de transferência, mandar link e arquivo, atalhos, touchpad, Wake-on-LAN). Ponto de retomada: `docs/retomada.md`.
 
 ### Celular › Painel de todos os notes (parte 3 de 5) — M, não mexe no host

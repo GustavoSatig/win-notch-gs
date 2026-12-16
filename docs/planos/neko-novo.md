@@ -1,6 +1,6 @@
 # Neko novo: plano
 
-Status: **só planejado**. Nenhuma onda começa sem o Gustavo pedir. Base: `main` em `99ef2f6`.
+Status: **implementado**: N1 (`note-setup #14`), N2 (`#15`) e N3 (`#16`) em 07/12/2026; N4, gestos (`#17`) e N5, pacotes (`#18`) em 07/12 e 08/12; mais gestos (leva 1) e "Ver os gestos" em 15/12 (`Hub - notch #43`). Falta só o acenar (leva 2), quando o Gustavo pedir. O texto abaixo é o plano original e fica como histórico. Base: `main` em `99ef2f6`.
 
 ## 1. Como o Neko funciona hoje
 **Desenho (SVG inline em React)**

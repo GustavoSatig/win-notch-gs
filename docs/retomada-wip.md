@@ -1,3 +1,5 @@
+> **Histórico, concluído (marcado em 16/12/2026).** Este arquivo é só registro: o estado atual está em `docs/retomada.md` e `docs/quadro.md`. Não use como ponto de retomada.
+
 # Retomada das fases em andamento (WIP de 12/12/2026, 17:47): CONCLUÍDA em 12/12
 
 > **Concluída.** As cinco fases foram juntadas na main em 12/12 (Atalhos `af4b799`, Touchpad `5926987`, Área de transferência `1792127`, Mandar link e arquivo `284fef9`, Visão de tarefas `23d7edf`). Este arquivo fica só como histórico; as branches `wip/*` seguem no GitHub até o Gustavo decidir apagar.

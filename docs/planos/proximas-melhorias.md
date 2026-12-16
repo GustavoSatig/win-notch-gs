@@ -1,6 +1,8 @@
 # Próximas melhorias do Notch 2.0 (proposta de 10/12/2026)
 
-> Rascunho para o Gustavo escolher. Nada aqui foi começado: cada item só vira sessão `note-setup #N` (a partir da #29) quando ele pedir. Base: `main` em `a87e4ea`, F1 a F5 do Dock já na main.
+> **Status (16/12/2026): itens 2, 3 e 4 implementados** (selo com mapa manual, impressora OctoPrint e botão do meio com prévia no Modo Notch, em 10/12; ver `LOG.md` e `NOTCH2.md`). O **item 1** foi resolvido de outro jeito: a tarefa agendada de logon (11/12, `iniciar-com-windows.ps1 -Tarefa`). **Seguem pendentes** os itens 5 (abas do navegador, "não por ora"), 6 (log do uso com data) e 7 (testes do Linux sem o módulo `x11`): 6 e 7 estão no quadro como consertos de carona.
+>
+> Rascunho para o Gustavo escolher. Cada item só vira sessão `note-setup #N` (a partir da #29) quando ele pedir. Base: `main` em `a87e4ea`, F1 a F5 do Dock já na main.
 
 ## 1. O que já foi ajustado hoje
 - **Teste `edgeLimit` (style.test.mjs):** falhava porque o texto da dica de leitura velha mudou em `26a14ba` ("pode estar desatualizado (leitura de N h atrás)") e o teste ficou com o texto antigo. Ajustei o teste, o código estava certo. Resultado: 155 de 155 passam.

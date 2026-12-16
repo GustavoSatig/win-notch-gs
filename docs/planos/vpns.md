@@ -1,4 +1,6 @@
-# Conexões › VPNs ativas e configuradas (partes 1 a 4)
+# Conexões › VPNs ativas e configuradas (parte 1 de 6 aqui; partes 2 a 6 em `vpns-tela.md`)
+
+> **Numeração única (16/12/2026):** vale "parte 1 de 6": a parte 1 (ver o FortiClient e o OpenVPN) é a daqui e já está na main (#44); as **partes 2 a 6 são as de `docs/planos/vpns-tela.md`**. Os "partes 1 a 4" e "parte X de 4" deste arquivo são histórico.
 
 > Plano do planejador (15/12/2026, base `main` em `88d6365`). **Nada aqui começou**: só roda quando o Gustavo pedir.
 > Âncoras internas: **VP1** a **VP4**.
@@ -575,7 +577,7 @@ VP1, VP2 e VP3 tocam o host e os mesmos `vpn.ps1`/`vpn.test.ps1`: **uma de cada 
 9. **Celular:** igual à §3.5, só o número de VPNs ligadas.
 10. **Linux (VP4):** sem mudança; só quando ele pedir e se tiver VPN configurada no Mint.
 
-### 11.3 Partes revisadas (substitui a tabela da §5)
+### 11.3 Partes revisadas (substitui a tabela da §5) — **substituída por `vpns-tela.md` (16/12/2026)**
 
 | Parte | Nome | Tamanho | Mexe em `notch2\host`? |
 | :--- | :--- | :--- | :--- |
@@ -586,7 +588,7 @@ VP1, VP2 e VP3 tocam o host e os mesmos `vpn.ps1`/`vpn.test.ps1`: **uma de cada 
 
 **Ordem:** VP1 → teste no ThinkPad (inclusive com o **OpenVPN ligado**, que a sonda não pegou) → VP2 → VP3 → VP4 só quando ele pedir. As três primeiras tocam o host: uma de cada vez. A regra de resolver a correção do dock do CS antes da VP3 continua valendo.
 
-### 11.4 O que muda nos arquivos e nos testes
+### 11.4 O que muda nos arquivos e nos testes — **substituída por `vpns-tela.md`**
 
 - **Sai:** `host/vpn.cs` (e a linha no `$CS_BUNDLE`), `ConvertFrom-VpnPhonebook`, `Merge-VpnItems` nativo, `Test-VpnControlName` e `vpnLogin` (mensagem, contrato e `drop` no relay).
 - **Entra na VP1:** `Get-VpnProfileCount` (nomes das subpastas, com a data da pasta como cache) e o campo `profiles` (número) no item `openvpn`. O `kind` `windows` deixa de ser usado (a lista de `kind` do contrato perde `windows`).
@@ -594,14 +596,14 @@ VP1, VP2 e VP3 tocam o host e os mesmos `vpn.ps1`/`vpn.test.ps1`: **uma de cada 
 - **Testes da VP1:** as seis placas reais da sonda como dados falsos (Fortinet Down e Up; cinco OpenVPN Down; uma OpenVPN Up de cada tipo, uma por vez); pastas falsas de perfis (subpastas, um `.ovpn` solto e um arquivo dentro de uma subpasta, que **não** pode ser lido); nomes-sentinela nunca no log nem no celular; leitor de placas trocável contando chamadas (sem `vpnWatch`, zero).
 - **Testes da VP2:** o executor falso recebe exatamente `--command connect "<perfil>"` e `--command disconnect_all`; perfil fora da lista, vazio, com `"`, `\`, `/`, controle ou começando por `-` é recusado; nunca roda o `openvpn-gui` de verdade.
 
-### 11.5 Para conferir no ThinkPad (uma rodada, depois da VP1 e da VP2)
+### 11.5 Para conferir no ThinkPad (uma rodada, depois da VP1 e da VP2) — **substituída por `vpns-tela.md`**
 
 1. Com o OpenVPN **ligado**: qual placa vai a Up (TAP, Data Channel Offload ou as duas). Basta a primeira parte da sonda.
 2. `openvpn-gui.exe --command connect <perfil>` com o app fechado e com ele aberto, e `--command disconnect_all`. Se o nome do perfil que o app aceita for diferente do nome da subpasta, ajustar na VP2.
 3. O que a pasta de `%ProgramFiles%\OpenVPN\config` tem (se é um perfil de verdade ou só exemplo): só a contagem e o formato, sem nomes.
 4. Que o FortiClient abre pelo botão.
 
-### 11.6 Perguntas (sem resposta vale o padrão)
+### 11.6 Perguntas (sem resposta vale o padrão) — **substituída por `vpns-tela.md`**
 
 1. **Mostrar os nomes dos perfis do OpenVPN na folha de conectar (VP2)?** Padrão: sim, só na tela do PC, nunca em log nem no celular.
 2. **O botão "Abrir FortiClient" tem de existir?** Padrão: sim (1 clique, sem senha no notch).

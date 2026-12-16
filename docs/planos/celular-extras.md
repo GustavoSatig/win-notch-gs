@@ -9,14 +9,14 @@
 | EV1 | Celular › Mandar link e arquivo (parte 1 de 2): do celular para o PC | G |
 | EV2 | Celular › Mandar link e arquivo (parte 2 de 2): do PC para o celular | M |
 | AS | Celular › Atalhos | M |
-| WL1 | Celular › Acordar o Avell (parte 1 de 2): teste no Avell, sem código | P |
-| WL2 | Celular › Acordar o Avell (parte 2 de 2): botão "Acordar" no painel | M |
+| WL1 | Celular › Acordar o Avell (parte 1 de 2): teste no Avell, sem código — **arquivado (16/12)** | P |
+| WL2 | Celular › Acordar o Avell (parte 2 de 2): botão "Acordar" no painel — **arquivado (16/12)** | M |
 | JV1 | Janelas › Visão de tarefas do notch (parte 1 de 2): Win+Tab | G |
 | JV2 | Janelas › Alt+Tab do notch (parte 2 de 2) | M |
 | TP | Celular › Touchpad e teclado | M |
 | SM | Celular › Celular como segundo monitor | só avaliação: **não fazer** |
 
-**Ordem recomendada:** AT → EV1 → JV1 → EV2 → AS → TP → JV2, uma por vez (todas mexem no host). WL1 pode rodar a qualquer hora (Avell, em casa, no cabo, com o Gustavo); WL2 só se a WL1 passar.
+**Ordem recomendada:** AT → EV1 → JV1 → EV2 → AS → TP → JV2, uma por vez (todas mexem no host). ~~WL1 pode rodar a qualquer hora (Avell, em casa, no cabo, com o Gustavo); WL2 só se a WL1 passar.~~ **Wake-on-LAN (WL1 e WL2) foi arquivado em 16/12/2026** (decisão do Gustavo; o note vive na tomada).
 
 ## 0. O que já existe [V]
 - **Ponte** (`phone/server.js`): `readBody` corta em 4 KB (`BODY_MAX`) em toda rota; `server.requestTimeout = 15000`; ordem Host → Origin → dono → Bearer; `send` sempre JSON; `processRequests` lê `celular\pedidos\*.json` (host → ponte). `createPusher` (`push.js`) já manda a todas as inscrições (`store.list()`, ~linha 294).
@@ -432,7 +432,8 @@ Configurados em **Ajustes › Atalhos do celular**, no PC.
 
 ---
 
-## WL — Celular › Acordar o Avell (Wake-on-LAN)
+## WL — Celular › Acordar o Avell (Wake-on-LAN) — **arquivado (16/12/2026)**
+> **Arquivado em 16/12/2026** por decisão do Gustavo: o teste (WL1) e o botão (WL2) não serão feitos. O conteúdo abaixo fica como histórico.
 
 **Ideia:** com o Avell suspenso ou desligado, o celular pede a **outro note ligado na mesma rede local** (o ThinkPad em casa) que mande o "pacote mágico" (UDP broadcast, **só saída**: nenhuma porta de entrada, nenhuma regra de firewall, regra 4 mantida).
 

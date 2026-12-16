@@ -1,6 +1,6 @@
 # Release v0.5.0 do Notch 2.0: plano
 
-Status: **só planejado**, nada foi publicado. Base: `main` em `99ef2f6`.
+Status: **implementado**: a `v0.5.0` foi publicada em 08/12/2026 e a `v0.5.1` em 10/12/2026 (tags no repositório). A `v0.5.1` está uns 130 commits atrás da main: release nova está no quadro. O texto abaixo é o plano original e fica como histórico. Base: `main` em `99ef2f6`.
 
 ## 1. O que é uma release aqui e por quê
 - Uma release é uma **tag `vX.Y.Z` com uma Release no GitHub**. Ela recebe os anexos `notch-ui-dist.zip` (a interface React já compilada) e `notch-ui-dist.zip.sha256`.

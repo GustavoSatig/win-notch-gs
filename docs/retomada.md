@@ -1,65 +1,42 @@
-# Retomada do Notch (12/12/2026)
+# Retomada do Notch (16/12/2026)
 
-> Ponto de retomada para **qualquer orquestrador** (o do ThinkPad ou o do Avell) continuar sem a conversa de 11 e 12/12. Escrito na sessão `Hub - notch #37`. Quadro vivo: `docs/quadro.md`. Histórico: `LOG.md`. Roteiro: `NOTCH2.md`. Regras: `CLAUDE.md`.
+> Ponto de retomada para **qualquer orquestrador** (o do ThinkPad ou o do Avell) continuar sem a conversa dos últimos dias. Reescrito em 16/12 pela sessão `Hub - notch #48` (faxina dos docs); a versão anterior era de 12/12. Quadro vivo: `docs/quadro.md` (**única fonte do "o que vem"**). Histórico: `LOG.md`. Roteiro antigo: `NOTCH2.md`. Regras: `CLAUDE.md`. Relatório do pente fino: `docs/planos/pente-fino.md`.
 > Ao assumir: leia `CLAUDE.md`, este arquivo, `docs/quadro.md` e rode `git log --oneline -20` para ver o que já entrou.
 
-## 1. Estado da main (até `00135c2`)
-Tudo abaixo está **juntado e commitado** na `main`, mas **nenhuma parte do celular foi testada num Android de verdade além das que dizem "teste real"**. Testes automáticos (interface 601, celular 129, Linux 161, host) passam.
+## 1. Estado da main (até `2922eb2`, 15/12)
+Tudo abaixo está **juntado e commitado** na `main`, mas **boa parte nunca foi testada no aparelho real** (umas 45 fases estão na main sem teste real; lista em `docs/planos/pente-fino.md` §6). Testes automáticos: **interface 808** (eram 601 em 12/12), ponte do celular 206 de 207 (a falha é o `recebidos.test.js` com `ECONNRESET`, que já existia), hooks 79, testes do host `.ps1` e `host-lint` ok. Os testes do Linux pulam ou falham no Windows quando falta o módulo `x11` (conserto de carona no quadro).
 
-**Celular** (PWA do notch pelo Tailscale; plano `docs/planos/celular.md`)
-- Celular › Ponte e pareamento por QR (parte 1 de 7) ✅ teste real no Avell.
-- Celular › Claude no celular com aviso (parte 2 de 7) ✅ teste real no Avell. Depois: avisos com o nome do PC, Permitir/Negar na notificação e nomes em português (`e3f74e0`).
-- Celular › Painel de todos os notes (parte 3 de 7).
-- Celular › Controlar o PC (parte 4 de 7): mídia, som, Modo Jogo, energia, Avell, bloquear.
-- Celular › Apps e energia (parte 5 de 7): abrir, fechar e forçar apps; suspender, reiniciar, desligar e sair com 3 confirmações e contagem de 15 s no notch.
-- Celular › Ver a tela do PC (parte 6 de 7): só ver, aviso no notch com Parar, sessão de 5 min, nada gravado.
-- Celular › Controlar a tela do PC (parte 7 de 7, junto com o KDE Connect, que continua pendente): pinça, clique, rolagem e teclado; Esc e mouse do PC cortam.
-- Celular › Abrir com o note desligado: app guardado no celular e último estado visto de cada note.
-- Celular › Nunca perder os notes do painel: "Levar o painel para outro endereço", aviso antes de perder e volume do ThinkPad.
-- Celular › O notch inteiro no celular (parte 1 de 4): o que o Claude está fazendo (atividade), app em abas e espelho do notch (ajuste desligado por padrão).
+**O que entrou desde 12/12** (detalhe em `LOG.md`, entradas de 12 a 15/12)
+- **Celular** (PWA do notch pelo Tailscale; plano `docs/planos/celular.md`): partes 1 a 7 (ponte e QR, Claude com aviso, painel de todos os notes, controlar o PC, apps e energia, ver a tela, controlar a tela), abrir com o note desligado, nunca perder os notes, Atalhos, Touchpad e teclado, Área de transferência, Mandar link e arquivo (partes 1 e 2: do celular para o PC e do PC para o celular), **O notch inteiro no celular partes 1 e 2** (aba Controle, som e aparelhos). Falta o teste no Android da maior parte.
+- **Janelas:** Visão de tarefas (Win+Tab) e **Alt+Tab do notch** (opção desligada por padrão; testado no notch real).
+- **Notch:** **Modo fino** (testado, ok), **Claude › Uso ao vivo** (lê o limite pelo `claude -p /usage`, sem gastar cota), **Neko › Mais gestos** e "Ver os gestos" (vistos no notch real: "massa").
+- **Conexões:** Tailscale pelo notch, Comandos de fora (API local), e **VPNs parte 1 de 6** (ver o FortiClient e o OpenVPN; #44).
+- **Central › Organização** (plano `docs/planos/central-organizacao.md`): a aba Note virou **Controle**; uma regra só para os botões; folhas na coluna da direita; Esc volta; barra de abas fixa; Modo avião e Projetar de volta; cartão Sistema com nome em tudo. Nada sai da tela por enquanto.
+- **Dock:** devolve o espaço já no Modo Jogo e com anti-cheat aberto (`0af6502`, mouse deslocado no CS2). **Falta uma partida inteira pela FACEIT.**
+- **Docs:** pente fino (`docs/planos/pente-fino.md`) e esta faxina.
 
-**Outras frentes**
-- Conexões › Ligar e desligar o Tailscale pelo notch (chave na aba Note e nos Ajustes; no celular só "Desconectar este note").
-- Conexões › Comandos de fora (API local por arquivo), Dock › Recentes no menu dos apps, Claude › Uso por conta, Configurações rápidas › Botões que faltam, Parear Bluetooth, Busca › Arquivos, Ícones do sistema.
-- Acabamento › Desmontar o notch.tsx (parte 3 de 4).
-- Planos escritos e ainda sem código: área de transferência, mandar link e arquivo, atalhos, Wake-on-LAN, visão de tarefas, Alt+Tab, touchpad e segundo monitor (`celular-extras.md`); notch inteiro e Modo fino (`celular-notch-inteiro.md`).
+**Antes de 12/12** (ver as notas antigas do `NOTCH2.md`): notch como barra e dock, Ajustes, Neko novo, chat, aba Trabalho, Linux L1 a L3, `v0.5.0` e `v0.5.1`, e as fases "Notch no lugar do Windows" (bandeja, menu do ⊞, central de notificações, busca, ícones do sistema, Bluetooth, launcher).
 
-## 2. O que está rodando agora (sessões executoras)
-Cinco sessões abertas em **paralelo** (o Gustavo pediu para aproveitar o limite). Plano: `docs/planos/celular-extras.md`. Cada uma foi aberta no worktree próprio, **sem commit**; a orquestradora junta **uma por vez**. Quem retomar confere no `git log` quais já entraram e usa `mcp__ccd_session_mgmt__list_sessions` para ver as que ainda trabalham.
+## 2. O que está rodando agora (sessões)
+Nenhuma executora trabalhando. Estão **abertas esperando o teste do Gustavo no notch real** (Avell e ThinkPad): `Hub - notch #44` (VPNs parte 1, testar no ThinkPad), `#45` (Central › Organização parte 1), `#46` (parte 3, abas do topo) e `#47` (parte 2, cartão Sistema). Só arquivar depois do teste (regra do quadro: ficam abertas até ele testar).
+- `Hub - notch #48` = esta faxina dos docs (só documentação, sem commit: a orquestradora junta).
+- Quem retomar confere `git log` e usa `mcp__ccd_session_mgmt__list_sessions` ({ "linked": true }) para ver o estado.
+- Executoras em paralelo só quando o Gustavo pede para aproveitar o limite; o que toca `notch2\host` roda uma de cada vez.
 
-| Sessão | Frente › Fase | Código no plano |
-| :--- | :--- | :--- |
-| #32 | Celular › Área de transferência entre o PC e o celular | AT |
-| #33 | Celular › Mandar link e arquivo (parte 1 de 2): do celular para o PC | EV1 |
-| #34 | Janelas › Visão de tarefas do notch (parte 1 de 2) | JV1 |
-| #35 | Celular › Atalhos | AS |
-| #36 | Celular › Touchpad e teclado | TP |
-
-- Todas mexem em `phone/server.js` e/ou no host: **esperar conflito** na junção e resolver mantendo os dois lados (§6).
-- Slots de preview do plano: AT 84, EV1 85, AS 87, JV1 89, TP 91 (EV2 86, WL2 88, JV2 90 ainda livres).
-- Sessão `#37` = esta documentação.
-
-## 3. O que vem depois, em ordem
-Uma por vez; **só abrir a que o Gustavo pedir na hora** (regra do `CLAUDE.md`).
-1. **Celular › Mandar link e arquivo (parte 2 de 2): do PC para o celular** (EV2).
-2. **Janelas › Alt+Tab do notch (parte 2 de 2)** (JV2).
-3. **Celular › O notch inteiro no celular (parte 2 de 4): aba Note, som e aparelhos** (NI2).
-4. **Notch › Modo fino** (MF): repouso vira uma linha; push "Claude terminou" só nesse modo.
-5. **Celular › O notch inteiro no celular (parte 3 de 4): Claude, Fila, Apps e Tela** (NI3).
-6. **Celular › O notch inteiro no celular (parte 4 de 4): Ajustes pelo celular** (NI4).
-7. **Celular › KDE Connect junto do notch** (parte 7): **só no Avell**, começa por um teste de ~5 min (`docs/referencias-ferramentas.md`).
-8. **Celular › Acordar o Avell** (Wake-on-LAN): **WL1** é teste sem código, **em casa, no cabo, com o Gustavo** (admin avisado um comando por vez, `Checkpoint-Computer` antes, tudo no `LOG.md`); **WL2** (botão "Acordar") só se a WL1 acordar o PC.
-9. **Segundo monitor (celular como tela extra): recomendação = não fazer.** Se o Gustavo quiser, **spacedesk** (`Datronicsoft.SpacedeskDriver.Server`) só no Avell, com o ok dele; ver a tela + touchpad já cobrem "olhar e mexer de longe" (`celular-extras.md`, seção SM).
-
-Ordem de plano: NI1 → NI2 → MF → NI3 → NI4 (todas tocam `host/phone-mirror.ps1` ou `phone/server.js`, uma por vez). Ordem recomendada das extras: AT → EV1 → JV1 → EV2 → AS → TP → JV2.
+## 3. O que vem depois
+**A ordem e a lista completa estão só em `docs/quadro.md` › "Próximas"** (e a ordem sugerida das ondas em `docs/planos/pente-fino.md` §7). Uma por vez; **só abrir a que o Gustavo pedir na hora** (regra do `CLAUDE.md`). Em resumo do que existe lá: Celular › O notch inteiro (partes 3 e 4), Conexões › VPNs (partes 2 a 6, plano `vpns-tela.md`, com a sonda de 3 rodadas no ThinkPad antes), Central configurável, Modo Jogo abre Steam e FACEIT, brilho do monitor externo (DDC/CI), release nova da interface, limite de carga da Avell e os consertos de carona.
+**Arquivados em 16/12:** KDE Connect junto do notch e Wake-on-LAN (e do "alcançar o note suspenso" só a parte 1, sem código, se ele sentir falta). **Segundo monitor pelo celular: recomendação = não fazer** (spacedesk só se ele quiser).
 
 ## 4. Decisões do Gustavo (e o motivo)
 - **Sem APK: fica a PWA.** Instala pela tela inicial, atualiza com o PC e não exige assinatura (Smart App Control) nem loja.
 - **Sem perguntas: assumir a recomendação e seguir.** Ele sai e volta; pergunta parada trava o trabalho. Registrar a premissa no plano. (Só perguntar o que nenhum doc resolve e que seja dele de verdade.)
-- **A parada nos 85% de uso foi removida.** Antes a orquestradora parava de abrir sessões com a cota em 85%; ele quer aproveitar o limite todo.
-- **Executoras em paralelo quando ele pede para aproveitar o limite** (como as #32 a #36). Sem esse pedido, vale a regra antiga: o que toca `notch2\host` roda uma por vez.
-- **Tailscale no ThinkPad só de vez em quando**, ligado pela chave do notch com `--accept-dns=false`, **sem exit node e sem subnet**. Motivo: não quebrar o DNS e a VPN da empresa. Política da empresa e conflito da faixa 100.64.0.0/10 com a VPN ficam por conta dele. Sem Funnel nem túnel.
-- **Ver a tela e controlar a tela têm ajustes próprios, desligados por padrão** (Ajustes › Celular › "Deixar o celular ver a tela" / "controlar a tela"). Controlar só vale com ver. Motivo: é o recurso mais sensível; deve ser uma escolha clara por PC.
+- **A parada nos 85% de uso foi removida.** Ele quer aproveitar o limite todo.
+- **Executoras em paralelo quando ele pede para aproveitar o limite.** Sem esse pedido, o que toca `notch2\host` roda uma por vez.
+- **Nada sai da tela por enquanto (15/12):** Modo avião, Projetar, Captura e Gerenciador ficam; a disposição e o app de cada botão ficam para a Central configurável.
+- **Pente fino aceito (16/12):** ele aceitou as recomendações da §9 do `docs/planos/pente-fino.md` (rodada de testes e faxina antes de VPNs e Central configurável; Modo Jogo abre apps e brilho do monitor externo entram na fila; FPS fica pausado com o anti-cheat aberto; etc.).
+- **KDE Connect e Wake-on-LAN arquivados (16/12):** a PWA cobre o que ele queria e o note vive na tomada.
+- **Tailscale no ThinkPad:** ⚠️ **decisão pendente (pente-fino §9, item 9).** Há duas frases do mesmo dia (12/12) que divergem: aqui e no `NOTCH2.md` valia "só de vez em quando, pela chave do notch, com `--accept-dns=false`, sem exit node e sem subnet (motivo: não quebrar o DNS e a VPN da empresa)"; o `celular-suspender.md` diz "Tailscale no ThinkPad da firma: fora do escopo" e o `celular.md` (11/12, o mais velho) diz "não instalar Tailscale em máquina da empresa". Não deu para saber qual é a mais nova: **o Gustavo precisa dizer** se vale "só de vez em quando, pela chave" ou "nunca". Enquanto isso o código (chave do notch) continua como está. Política da empresa e conflito da faixa 100.64.0.0/10 com a VPN ficam por conta dele. Sem Funnel nem túnel.
+- **Ver a tela e controlar a tela têm ajustes próprios, desligados por padrão** (Ajustes › Celular). Controlar só vale com ver. É o recurso mais sensível; deve ser uma escolha clara por PC.
 - **O espelho do notch ("Notch inteiro no celular") nasce desligado.** Ele leva prompts, resumos e diffs do Claude ao celular; no ThinkPad isso manda sessões da empresa ao celular pessoal (o dado `work` nunca vai).
 - **O notch substitui o Windows:** nunca resolver mandando para a UI do Windows; trazer a função para o notch.
 - **Fases com nome em português simples** (Frente › Fase (parte X de Y)); códigos só dentro dos planos.
@@ -78,19 +55,19 @@ Ordem de plano: NI1 → NI2 → MF → NI3 → NI4 (todas tocam `host/phone-mirr
 - Energia (desligar etc.): 3 confirmações no celular + contagem de 15 s com Cancelar no notch + limite de 3 em 10 min.
 - Aprovar pedido do Claude pelo celular continua por `POST /api/claude/answer`; o espelho recusa `permission`.
 
-## 6. Para o Gustavo fazer no Avell
-O Avell ficou para trás: roda a UI velha de todos os cards até atualizar (veja §7).
-1. Atualizar e compilar:
+## 6. Para o Gustavo fazer
+1. **Atualizar o Avell e o ThinkPad** (a main andou muito desde 12/12):
    ```powershell
    git pull
    cd notch2\ui; npm ci; npm run build
    ```
    e **reabrir o Notch** (Menu Iniciar › "Notch", que roda com `-Reabrir`).
-2. **Religar a API local**, se preciso (Ajustes › Sobre › "API local (scripts e atalhos)", desligada por padrão; as ações novas do celular, como `apps.*` e `pc.*`, passam por ela).
-3. **Parear de novo pelo QR** (Ajustes › Celular › Conectar celular), ou usar **Painel › Levar o painel para outro endereço** no app antigo do celular (vale 10 min).
-4. **Ligar os ajustes da tela**, se quiser: "Deixar o celular ver a tela" e "controlar a tela". E "Notch inteiro no celular", se quiser o espelho.
-5. **Testes reais no Android:** notificação com Permitir/Negar, apps e energia (sem desligar de verdade na primeira vez), ver e controlar a tela (pinça, clique, teclado), abrir o app com o note desligado, levar o painel para outro endereço, espelho do notch. Roteiros: no fim de cada fase em `celular*.md`.
-6. No Avell ainda: teste do KDE Connect (~5 min), WL1 (em casa, no cabo) e Modo Jogo/FPS numa partida de CS2.
+2. **Testar no notch real** o que está esperando (as sessões #44 a #47 e as fases de 12 a 14/12): lista em `docs/quadro.md` › "Esperando você" e no pente fino §6. No ThinkPad: FortiClient e OpenVPN ligados e desligados (qual placa sobe).
+3. **Renovar o `claude auth login` do Avell: vence entre 19 e 22/12.** O notch já avisa; sem isso o "Uso ao vivo" dá erro de login.
+4. Se ainda não fez: religar a API local (Ajustes › Sobre, desligada por padrão), **parear de novo pelo QR** (Ajustes › Celular › Conectar celular) e ligar os ajustes que vêm desligados (ver e controlar a tela, espelho, touchpad e teclado).
+5. **Testes reais no Android** (notificação com Permitir/Negar, apps e energia, ver e controlar a tela, abrir o app com o note desligado, levar o painel para outro endereço, espelho, Atalhos, Área de transferência, Mandar link e arquivo nos dois sentidos). Roteiros no fim de cada fase em `celular*.md`.
+6. **Uma partida de CS2 pela FACEIT** com o notch aberto (mouse deslocado: dock) e conferir o Modo Jogo. O FPS não mede o CS2 com o anti-cheat aberto (pausa de propósito).
+7. **Impressora:** só testa de verdade com a chave do OctoPrint (o módulo nunca rodou).
 
 ## 7. O porquê de coisas não óbvias
 - **A PWA é servida pela origem onde foi instalada.** Se o app do celular foi instalado pelo endereço do Avell, ele roda a UI que o **Avell** serve. Avell desatualizado = UI velha em **todos** os cards (inclusive os do ThinkPad). Atualizar o PC de origem é o que atualiza o app. O service worker troca a cópia na abertura seguinte com rede.
@@ -106,7 +83,7 @@ O Avell ficou para trás: roda a UI velha de todos os cards até atualizar (veja
 1. `start_session` com o `model` da máquina (`claude-sonnet-5-5` neste repo), nome `Hub - notch #N` e o pedido **"responda só aguardando"**.
 2. `set_session_effort` para **xhigh**.
 3. Mandar **"comece"** com o pedido curto: seção do plano (`docs/planos/<x>.md` §N) + `.claude/agents/executor.md`. Sem recontar o plano.
-- A orquestradora diz no chat e no `NOTCH2.md` qual fase cada #N pegou. Executora que trava duas vezes na mesma fase ou cai no filtro de segurança: reabrir a fase com Opus, esforço alto.
+- A orquestradora diz no chat e no `docs/quadro.md` qual fase cada #N pegou. Executora que trava duas vezes na mesma fase ou cai no filtro de segurança: reabrir a fase com Opus, esforço alto.
 
 **Junção (uma sessão por vez):**
 1. No worktree da executora: `git add -A && git diff --cached --binary > x.patch`; na main: `git apply -3 x.patch`.
@@ -114,7 +91,7 @@ O Avell ficou para trás: roda a UI velha de todos os cards até atualizar (veja
 3. Ler o `git diff --stat`, os testes e a entrega; abrir só os trechos de risco (host, C#, contratos).
 4. **Testes completos:** em `notch2/ui`: `npm run build` (já roda `tsc --noEmit` e gera a PWA), `npm run lint`, os `node --test` de `tools/testes`, `npm run test:hooks`; ponte: `npm run test:phone`; Linux: `node --test` em `notch2/linux`; host: parser dos `.ps1`, `*.test.ps1`, `host-lint.ps1`, `cs-bundle.test.ps1`.
 5. **Prévias** com `PREVIEW_SLOT=<n>` (cada fase tem o dela no plano; conferir se outra sessão não usou o mesmo) e `NOTCH_DIST` próprio: tem de dar "sem ERRADO".
-6. Atualizar `LOG.md` (o que mudou e como desfazer), `NOTCH2.md`, `docs/quadro.md`, `CONTRATOS.md` se a executora não o fez.
+6. Atualizar `LOG.md` (o que mudou e como desfazer), `docs/quadro.md` (a única fonte do roteiro), `NOTCH2.md` (só o status da fase), `CONTRATOS.md` se a executora não o fez.
 7. **Commit local, um por fase** (autor local do repo; ver `CLAUDE.md`), **push** (no ThinkPad: `origin` = `git@github-pessoal:GustavoSatig/win-notch-gs.git`).
 8. **Arquivar a sessão executora juntada na hora, sempre.**
 9. **Reabrir o notch** (`-Reabrir`) e pedir o teste ao Gustavo; testes no notch real se juntam em rodadas.

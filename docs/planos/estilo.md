@@ -1,6 +1,6 @@
 # Fase Estilo: cor, borda e brilho do notch e do dock
 
-> Plano apenas. Nada disso foi implementado. Base: main `58de7d7`.
+> **Status: implementado (07/12/2026**, E1 → E2 → E3 na sessão `note-setup #13`, junto da onda B; ver `LOG.md`). O texto abaixo é o plano original e fica como histórico. Base: main `58de7d7`.
 > **Pré-requisito:** refatoração dos modos (`docs/refatoracao-modos-notch-dock.md`). Este plano usa os nomes que vêm dela (`lib/surface.ts`, `lib/bounds.ts`, `components/dock-stack.tsx`, `bounds.rects`, Notch · Neko/Faixa, Dock · Neko/Completo). O executor confere esses arquivos na main antes de começar.
 
 ## 1. O que existe hoje (conferido no código)

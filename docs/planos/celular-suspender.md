@@ -3,6 +3,10 @@
 > Plano do planejador (12/12/2026, só leitura, rodado em Sonnet por causa do limite da semana). **[medido]** = lido nesta máquina, sem admin. **[doc]** = Microsoft Learn ou Tailscale (link junto). **[S]** = suposição, a validar no teste.
 > **Fora do escopo, por decisão do Gustavo (12/12):** hibernação, Wake-on-LAN, hardware extra (Raspberry, ESP32, roteador com WoL) e Tailscale no ThinkPad da firma. Hibernado ou desligado, o celular não alcança o note: ver `celular-extras.md` §WL (parado).
 > **Nada aqui começou.** Cada parte só roda quando o Gustavo pedir.
+>
+> **Decisões de 16/12/2026:** o **Wake-on-LAN está arquivado** (ver `celular-extras.md` §WL) e do "alcançar o suspenso" **fica só a parte 1** (o ajuste de plano de energia, sem código), se ele sentir falta; as partes 2 e 3 estão **arquivadas**. O conteúdo abaixo fica como histórico.
+>
+> ⚠️ **Decisão pendente (pente-fino §9, item 9):** a frase acima "Tailscale no ThinkPad da firma fora do escopo (12/12)" diverge da `docs/retomada.md` (12/12: "só de vez em quando, pela chave do notch"). Os dois são do mesmo dia: o Gustavo precisa dizer qual vale.
 
 | Parte | Nome para o Gustavo | Tamanho |
 | :--- | :--- | :--- |

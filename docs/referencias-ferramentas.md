@@ -21,7 +21,7 @@ O notch é MIT (`LICENSE`): código MIT de terceiros pode entrar mantendo o avis
 | Ideia | Fonte | Onde entra | Tamanho |
 | :--- | :--- | :--- | :--- |
 | Mixer de áudio por app (volume, mudo, pico) e trocar a saída padrão | EarTrumpet | módulo de mídia/áudio | M |
-| Teste do KDE Connect pela CLI (abaixo) | — | decide a ideia 2 de `ideias-para-depois.md` | P |
+| Teste do KDE Connect pela CLI (abaixo) — **arquivado (16/12)** | — | decide a ideia 2 de `ideias-para-depois.md` | P |
 | API local do notch: ações por ID (arquivo de pedido ou pipe), só local | phonebox | host | M |
 | Busca/launcher no notch: apps (`shell:AppsFolder`), cálculo, comandos do notch | Flow, Seelen | aba Buscar + atalho | M/G |
 | Previsão de quando a cota do Claude acaba (ritmo de uso) e hora do reset | phonebox | Claude › Uso da IA | P |
@@ -31,6 +31,8 @@ O notch é MIT (`LICENSE`): código MIT de terceiros pode entrar mantendo o avis
 Fora: instalar Seelen, Windhawk, Flow ou o agente do phonebox; copiar código GPL/AGPL. Mandar um app para outro dispositivo de saída usa API não documentada que pode quebrar no Insider [S].
 
 ## Conexões (ideias 2 e 3 de `ideias-para-depois.md`)
+> **Atualização (16/12/2026):** o **KDE Connect foi arquivado** e o "app Android próprio" virou a **PWA** (decisão "sem APK"). O texto desta seção é histórico.
+
 - **KDE Connect no Windows:**
   - A config fica em `%LOCALAPPDATA%\Packages\KDEe.V.KDEConnect_*\LocalCache\Local\kdeconnect\<aparelho>\` (já usada em `scripts/celular*.ps1`).
   - A `kdeconnect-cli` tem `-l`, `--ping-msg`, `--ring`, `--share`, `--list-notifications` e no Windows fala com o `dbus-daemon.exe` do pacote [V parcial]. Se o SAC deixar executar de dentro do pacote da Store [S], o notch mostra o celular conectado e ganha "tocar o celular" e "mandar arquivo".
@@ -42,8 +44,9 @@ Fora: instalar Seelen, Windhawk, Flow ou o agente do phonebox; copiar código GP
 - **App Android próprio:** seguir o modelo do phonebox: pareamento por QR com código de conferência, TLS fixado, celular só pede "ação por ID" (comandos e chaves ficam no PC), porta só na interface do Tailscale (regra 4). A API local do notch é o passo comum ao KDE Connect, à busca e ao app.
 
 ## Ordem recomendada
-1. Teste do KDE Connect (P, no Avell)
-2. Mixer de áudio por app (M)
-3. Previsão da cota do Claude (P)
-4. API local do notch (M)
-5. Busca/launcher (M/G)
+**Estado em 16/12/2026:** todos os itens abaixo já foram feitos ou decididos.
+1. ~~Teste do KDE Connect (P, no Avell)~~ — **arquivado em 16/12** (decisão do Gustavo: a PWA do celular cobre o que ele queria). O texto da seção "Conexões" acima fica como histórico.
+2. ~~Mixer de áudio por app (M)~~ — ✅ feito (Som, volume e mudo por app; medidor de pico em `Hub - notch #2`).
+3. ~~Previsão da cota do Claude (P)~~ — ✅ feito (`Hub - notch #3`).
+4. ~~API local do notch (M)~~ — ✅ feito (Conexões › Comandos de fora, 12/12).
+5. ~~Busca/launcher (M/G)~~ — ✅ feito (Busca › Launcher no notch, `Hub - notch #4`).

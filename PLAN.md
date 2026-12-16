@@ -28,23 +28,24 @@ Objetivo: touchpad gostoso de usar quando estiver sem mouse.
    - **3 dedos** deslizar: Nada (reservado pro ThreeFingerDrag) · toque com 3 dedos: abrir pesquisa (mantido)
    - **4 dedos** deslizar: alternar apps (←→), visão de tarefas (↑), mostrar área de trabalho (↓)
    - Sensibilidade: média (mantida, evita toque acidental com a palma)
-2. [ ] Instalar **ThreeFingerDragOnWindows** (arrastar janelas/selecionar texto com 3 dedos, estilo macOS)
+2. [x] ✅ (instalado; confere no `LOG.md` de 02/12: convive com o toque duplo e arrastar, não abre mais com o Windows) Instalar **ThreeFingerDragOnWindows** (arrastar janelas/selecionar texto com 3 dedos, estilo macOS)
    `winget install --id ClémentGrennerat.ThreeFingerDrag -e`
    - Abrir pelo ícone da bandeja → ativar "iniciar com o Windows"
 3. [ ] (G) Testar: arrastar janela com 3 dedos, alternar apps com 4 dedos.
 
 ---
 
-## Fase 2 — Notch / barra de dados
+## Fase 2 — Notch / barra de dados ✅ (superada pelo Notch 2.0; o YASB foi descartado em 02/12)
+> **Estado (16/12/2026):** esta fase foi **superada**: o notch próprio (`notch2/`) fez o papel da barra de dados. Os passos de YASB abaixo ficam só como histórico e não serão feitos.
 > **Atualização (02/12):** Notch 2.0 (WebView2 + React) em andamento em `notch2/` → ver `NOTCH2.md`. Fase 1 (prova de conceito) ✅, Fase 2 (Claude Code) ✅, Fase 3 (mídia) ✅, Fase 4 (controles + sistema) ✅, Fase 5 (Modo Jogo + iniciar com o Windows) ✅.
 > **Decisão (02/12):** Dynamic Island bloqueado pelo **Smart App Control** (ligado, Gustavo mantém). YASB descartado (ele quer notch, não barra).
 > **Caminho escolhido: notch próprio** em `notch/notch.ps1` — **PowerShell + WPF** (só componentes assinados pela Microsoft).
 > Electron testado e descartado: SAC bloqueia DLLs não assinadas dele (ffmpeg.dll, vk_swiftshader.dll, binding nativo do extract-zip). Código antigo em `notch/_electron-antigo/`.
 > Protótipo v0.2: pílula no topo com hora + CPU, expande no hover com CPU/RAM. Rodar: `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File notch\notch.ps1`
-> ⚠️ Não usar `Add-Type` com código C# (compila DLL temporária sem assinatura → SAC pode barrar).
+> ⚠️ ~~Não usar `Add-Type` com código C#~~ **Regra antiga, vale o contrário hoje (16/12):** `Add-Type` compila em memória e passa no Smart App Control; o host do Notch 2.0 depende disso (ver `CLAUDE.md` › Lições aprendidas). O que o SAC barra é exe/dll **sem assinatura gravado em disco**.
 > Próximos módulos: GPU/temperatura (`nvidia-smi`), música (controles de mídia do Windows), sessões do Claude Code (hooks → HTTP local 127.0.0.1), botões Modo Jogo/Normal/Turbo.
 > v0.6: abas Agora/Controles/Sistema, ícone real do app quando não há capa, brilho/volume/Wi-Fi/Bluetooth/Modo Jogo/Avell, e **mini agente**: aviso automático quando sessão do Claude pede algo (vermelho) ou termina (verde, com resumo da última resposta lido do transcript pelo hook.js).
-> Meta de leveza: <1% CPU parado, <150 MB RAM. Fecha no Modo Jogo.
+> Meta de leveza: <1% CPU parado, <150 MB RAM. Fecha no Modo Jogo. (16/12: a meta de RAM do notch hoje é **200 MB**, em `NOTCH2.md`; os 150 MB daqui foram superados, porque o WebView2 sozinho passa disso.)
 > ⚠️ Evitar módulos npm nativos (.node sem assinatura podem ser barrados pelo SAC) — preferir chamar ferramentas assinadas (nvidia-smi, powershell).
 
 ### (histórico) opções avaliadas
@@ -67,6 +68,8 @@ Plano B sem terceiros: YASB + widget de mídia + widget custom lendo um arquivo 
   - Solução: registrar um URI scheme próprio (ex.: `notesetup:`) que chama os scripts → permissão `launch:notesetup:`
 - `modo-jogo.ps1` / `modo-normal.ps1` avisam o notch via `POST /notify` (ex.: "Modo Jogo ativo")
 - Fork (GPL-3.0) só se precisar mudar o núcleo do app — uso pessoal é livre; se distribuir, tem que manter GPL e abrir o código
+
+> ✅ Superada pelo Notch 2.0 (16/12): os itens 1 a 7 abaixo não serão feitos.
 
 1. [ ] Confirmar id e instalar: `winget search yasb` → `winget install --id <id> -e`
 2. [ ] Ler a documentação oficial (github.com/amnweb/yasb) para os nomes certos de widgets
@@ -132,20 +135,20 @@ Scripts: `scripts/modo-jogo.ps1` (aceita `-Simular`) e `scripts/modo-normal.ps1`
 - **Regra (Gustavo):** fecha tudo, **menos** Steam, Discord, FACEIT, Gamers Club, anti-cheats, o jogo, Spotify, Razer, NVIDIA, Avell, Windows, terminais e o notch
 - Apps com janela: `CloseMainWindow()` (fecha educadamente, app pergunta se tiver algo não salvo) · Docker/Notion/Teams/ThreeFingerDrag: encerrados · `wsl --shutdown`
 - Marcador `%LOCALAPPDATA%\gustavo-notch\modo-jogo.ativo` → notch para de atualizar e mostra 🎮
-- ⚠️ Troca de modo de energia via `Add-Type` (P/Invoke) **removida**: SAC tende a barrar DLL compilada sem assinatura
+- ⚠️ Troca de modo de energia via `Add-Type` (P/Invoke) **removida** (histórico; hoje `Add-Type` em memória passa no SAC e o notch usa isso)
 - Modo Jogo: fecha YASB, ThreeFingerDrag, Docker, Notion, Teams · `wsl --shutdown` · Windows em **Melhor desempenho**
 - Modo Normal: volta energia para Equilibrado e reabre a barra e o gesto
 
 1. [ ] Completar a lista de processos em `modo-jogo.ps1` com o nome real dos executáveis depois das fases 1–3 (`Get-Process`)
 2. [ ] Preencher os caminhos em `modo-normal.ps1`
-3. [ ] **Turbo da Avell** — investigar nesta ordem, parar no primeiro que funcionar:
+3. [x] ✅ **Turbo da Avell** (feito: `scripts/avell-modo.ps1`, no notch e no celular) — investigar nesta ordem, parar no primeiro que funcionar:
    a. (G) Atalho físico: procurar tecla/Fn de modo de desempenho no teclado (ícone de velocímetro/ventoinha) ou botão perto do power
    b. Testar se o Avell Custom Control reage ao modo de energia do Windows (trocar o slider e ver se o perfil da Avell muda junto)
    c. Automação da interface do Avell Custom Control (UI Automation via PowerShell) para clicar em "Turbo" — último recurso, pode quebrar com update do app
    ✅ **Implementado (a calibrar):** `scripts/avell-modo.ps1 -Modo Office|Balance|Turbo` via UI Automation (assinada). `-Listar` salva os elementos em `avell-elementos.txt` para calibrar os nomes. Modo Jogo → Turbo, Modo Normal → Balance; chips no notch (aba Controles).
    d. **Menu da bandeja da Avell** (ícone na bandeja → Mode Selecting → Office / Balance / Turbo / Custom): automatizar esse menu é mais estável que a janela do app
    ⚠️ **Nunca** usar ferramentas que escrevem direto no EC/BIOS (controle de ventoinha de terceiros) — risco de travar hardware
-4. [ ] Gatilhos (escolher com o Gustavo):
+4. [x] ✅ Gatilhos (feitos em parte, 16/12: botão Modo Jogo no notch e no celular existem; o atalho de teclado pelo PowerToys e a detecção automática do `cs2.exe` **não** foram feitos e não estão no quadro) (escolher com o Gustavo):
    - Atalho de teclado via **PowerToys → Keyboard Manager → Atalho → Executar programa** (ex.: Ctrl+Alt+J = modo jogo, Ctrl+Alt+N = normal)
    - Botões no **KDE Connect** (Fase 3) → acionar do celular
    - (opcional) Automático: tarefa que detecta `cs2.exe` abrindo e roda o modo jogo
@@ -153,6 +156,6 @@ Scripts: `scripts/modo-jogo.ps1` (aceita `-Simular`) e `scripts/modo-normal.ps1`
 
 ---
 
-## Fase 5 — Barra de tarefas mais bonita (depois)
+## Fase 5 — Barra de tarefas mais bonita (depois) — **obsoleta (16/12)**: o dock e a barra do próprio notch substituíram o Windhawk e o Seelen UI (`docs/referencias-ferramentas.md` os deixa de fora)
 - [ ] (G) Escolher: **Windhawk** (mods pontuais, ex. Taskbar Styler — mantém o Windows) ou **Seelen UI** (troca tudo: dock + barra + menu; substitui o YASB)
 - [ ] Atenção: build Insider pode quebrar mods de taskbar após updates — preferir o que for fácil de desligar

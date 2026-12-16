@@ -188,3 +188,24 @@ Fora do repo: duas memórias velhas (`orquestracao-worktrees` e `orquestracao-pa
 8. **Celular:** o espelho vira o padrão (some a versão própria de Agora e Controle) e o "Desconectar este note" sai? *Recomendo sim aos dois.*
 9. **Tailscale no ThinkPad:** vale "só de vez em quando, pela chave" ou "nunca"? *Recomendo a decisão mais nova (de vez em quando) e corrigir o `celular.md`.*
 10. **Linux:** perguntar ao amigo o que ele usa de verdade (Docker, impressora, celular, VPN: NetworkManager ou app próprio?) e se o outro amigo (Plank) vai usar, antes de qualquer paridade.
+
+## 10. Resolvido na faxina (16/12/2026, sessão `Hub - notch #48`)
+Só documentação, sem commit (a orquestradora junta). Cada marca foi conferida no `LOG.md`, no `git log` ou nos planos antes de entrar.
+
+**Feito**
+- `docs/retomada.md` reescrito para 16/12 (estado, sessões abertas #44 a #47 mais a #48, decisões, ritual); `retomada-wip.md` marcado como histórico.
+- `docs/quadro.md`: o item do dock para o CS agora diz `0af6502`; VPNs com numeração única ("parte 1 de 6" aqui, partes 2 a 6 em `vpns-tela.md`; a §11.3 a §11.6 do `vpns.md` marcada como substituída); **Próximas** ganhou Modo Jogo abre Steam e FACEIT, brilho do monitor externo, release nova, limite de carga e os consertos de carona; é a única fonte do "o que vem".
+- Roteiro único: `NOTCH2.md` (passo 9, passo 14, "Depois") e `retomada.md` §3 viraram ponteiro para o quadro, sem perder nada que só existia lá.
+- `NOTCH2.md`: marcados como feitos tela de módulos, tecla Win abrindo Apps, `v0.5.0`/`v0.5.1`, acabamento (o `notch.tsx` e o host mais leve), prévia no Modo Notch, botão do meio, segundo monitor, Alt+Tab, Modo fino e Mandar do PC para o celular; `notch-config.json` virou `config.json`; a meta de RAM diz que 200 MB é a atual e que os 150 MB do `PLAN.md` foram superados.
+- `PLAN.md`: ThreeFingerDrag, Turbo da Avell e Fase 6 (gatilhos, em parte) marcados; Fase 2 (YASB) superada; Fase 5 obsoleta; a regra do `Add-Type` corrigida para o que vale hoje.
+- Cabeçalhos "só planejado" trocados por "implementado" com data e sessão: modos, estilo, neko novo, fase AJ, fase AI, fase Linux, release v0.5.0, uso ao vivo, notch no lugar do Windows e próximas melhorias.
+- `referencias-ferramentas.md` (Ordem) e `ideias-para-depois.md` §2 e §3 atualizados; a ideia **Modo Jogo abre apps** entrou como §6.
+- **KDE Connect arquivado** e **Wake-on-LAN arquivado** (e do suspenso só a parte 1) em `celular.md`, `celular-extras.md`, `celular-suspender.md`, `quadro.md` e `NOTCH2.md`; KDE Connect numerado como "parte 7" em todos.
+
+**Ficou pendente ou incerto**
+- **Decisão 9 (Tailscale no ThinkPad): não escolhi.** O `celular.md` (11/12) diz "não instalar"; a `retomada.md` e o `NOTCH2.md` (12/12) dizem "só de vez em quando, pela chave"; o `celular-suspender.md` (também "12/12") diz "fora do escopo". Os dois últimos são do mesmo dia e não dá para saber qual vale. Deixei a nota "decisão pendente (pente-fino §9, item 9)" nos quatro docs.
+- A §8 dizia "desmontar o `notch.tsx` (parte 4 de 4)" como feito; no `LOG.md` só existe a **parte 3 de 4**. Pelo plano `organizar-o-notch.md`, a parte 4 de 4 é o "Host parado mais leve", que também está feita (#12). Marquei os dois como feitos e anotei isso.
+- Fase 6 do `PLAN.md`: só o botão do notch e o do celular existem. O atalho de teclado pelo PowerToys e a detecção automática do `cs2.exe` **não** estão no `LOG.md` nem no quadro; marquei "feito em parte" e não risquei nada.
+- Não mexi em `LOG.md` e `CLAUDE.md` (regra do executor e pedido). A seção "Esperando você" do quadro e os "Pendentes do Linux/ThinkPad" do `NOTCH2.md` ainda têm texto antigo fora do que a faxina pediu.
+- As decisões 2, 3, 4, 5, 8 e 10 da §9 (Chat/Foco/Alt+Tab, cartão Neko da Agora, Controle só por padrão, FPS pausado, espelho como padrão, Linux) **não viraram mudança de doc** nesta faxina: ficam para as fases que as aplicarem. As memórias fora do repo (`orquestracao-worktrees`, `orquestracao-papeis-modelos`) também não foram tocadas.
+- "Doc única e `docs/` organizada" continua no fim da fila.

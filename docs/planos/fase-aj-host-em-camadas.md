@@ -1,6 +1,6 @@
 # Fase AJ: host do notch em camadas
 
-> Plano apenas. Nada disso foi implementado. Base: main `99ef2f6`.
+> **Status: implementado (07/12/2026**, sessão `note-setup #1`; ver `LOG.md`). O texto abaixo é o plano original e fica como histórico. Base: main `99ef2f6`.
 
 ## 1. O que é e por quê
 

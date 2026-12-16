@@ -39,17 +39,20 @@ function Get-HostParts([string]$file, [string[]]$functions, [string[]]$variables
     if (@($found).Count -ne ($functions.Count + $variables.Count)) { throw "Trecho de $file não achado (veio $(@($found).Count) de $($functions.Count + $variables.Count))" }
     foreach ($n in $found) { [scriptblock]::Create($n.Extent.Text) }   # quem chama carrega no escopo do script (dentro da função o ponto só vale nela)
 }
-foreach ($part in (Get-HostParts 'tray.ps1' @('Test-TrayCloseProtected', 'Get-TraySelfPids', 'Get-TrayFreshPids') @('TRAY_CLOSE_PROTECTED', 'TRAY_BLOCK_EXES'))) { . $part }
+foreach ($part in (Get-HostParts 'tray.ps1' @('Test-TrayCloseProtected', 'Get-TraySelfPids', 'Get-TrayFreshPids', 'Find-TrayStartApp') @('TRAY_CLOSE_PROTECTED', 'TRAY_BLOCK_EXES'))) { . $part }
+foreach ($part in (Get-HostParts 'dock.ps1' @('Get-DockPackageFamily') @())) { . $part }
 foreach ($part in (Get-HostParts 'apps.ps1' @('Get-ExeName') @('exeNames'))) { . $part }
 . (Join-Path $HOST_DIR 'remote.ps1')
+. (Join-Path $HOST_DIR 'remote-apps.ps1')
 
 # relógio falso (segundos) e leitores falsos
 $script:now = 1000.0
 $script:REMOTE_CLOCK = { $script:now }
 $script:wall = [DateTime]::new(2026, 12, 12, 12, 0, 0, [DateTimeKind]::Utc)
 $script:REMOTE_WALL = { $script:wall }
-$script:fakeWindows = @(); $script:windowReads = 0
-$script:REMOTE_WINDOWS = { $script:windowReads++; $script:fakeWindows }
+$script:fakeWindows = @(); $script:windowReads = 0; $script:snapBlocked = $false   # fakeWindows = linhas de processo (Pid, ParentPid, Created, Name, Path, PrivateBytes, Windows)
+$script:REMOTE_SNAPSHOT = { $script:windowReads++; @{ blocked = $script:snapBlocked; rows = $script:fakeWindows } }
+$script:REMOTE_TRAYEXES = { @() }; $script:REMOTE_TRAYLIVE = { $null }
 $script:anticheat = $false
 $script:REMOTE_ANTICHEAT = { $script:anticheat }
 $script:fakePids = [int[]]@(); $script:pidReads = 0
@@ -62,11 +65,11 @@ $script:REMOTE_LAUNCHER = { param($aumid) $script:calls.Add("aumid:$aumid") }
 function Reset-Fakes {
     $script:logs.Clear(); $script:sent.Clear(); $script:calls.Clear(); $script:closed.Clear(); $script:killed.Clear()
     $script:uiReady = $true; $script:gameOn = $false; $script:fullscreen = $false; $script:anticheat = $false; $script:killDenied = $false
-    $script:windowReads = 0; $script:pidReads = 0; $script:fakePids = [int[]]@(); $script:fakeWindows = @()
+    $script:windowReads = 0; $script:pidReads = 0; $script:fakePids = [int[]]@(); $script:fakeWindows = @(); $script:snapBlocked = $false
     $script:remoteApps = @{}; $script:remoteRunning = @{}; $script:remoteClosing = @{}; $script:remotePower = $null; $script:remotePowerStamps.Clear()
     $script:now = 1000.0
 }
-function New-Win([int]$pid1, [string]$path, [string]$title = 'janela') { [pscustomobject]@{ Pid = $pid1; Path = $path; Title = $title; Handle = [long]$pid1 } }
+function New-Win([int]$pid1, [string]$path, [string]$title = 'janela', [int]$windows = 1) { [pscustomobject]@{ Pid = $pid1; ParentPid = 1; Created = [long]$pid1 * 1000; Name = [IO.Path]::GetFileNameWithoutExtension($path); Path = $path; PrivateBytes = [long]5MB; Windows = $windows } }   # uma linha de processo com janela (o título nunca chega ao host)
 $WIN = $env:WINDIR
 
 # ---------- 1. ids ----------
@@ -116,28 +119,29 @@ foreach ($p in 'C:\Program Files\Notepad++\notepad++.exe', 'C:\Users\g\AppData\L
 # ---------- 4. lista de abertos ----------
 $closing = @{}
 $wins = @(
-    (New-Win 10 'C:\Program Files\Notepad++\notepad++.exe' 'segredo.txt - Notepad++'), (New-Win 10 'C:\Program Files\Notepad++\notepad++.exe' 'outro.txt - Notepad++'),
+    (New-Win 10 'C:\Program Files\Notepad++\notepad++.exe' 'segredo.txt - Notepad++' 2),
     (New-Win 20 'C:\Program Files\Opera GX\opera.exe' 'Banco do Brasil'), (New-Win 30 "$WIN\explorer.exe" 'Pasta'), (New-Win 31 'C:\notch2\Notch.exe' 'Notch'),
     (New-Win 32 'C:\GC\GCAC.exe' 'gc'), (New-Win 33 'C:\Jogos\cs2.exe' 'CS2'), (New-Win 34 'C:\Program Files\nodejs\node.exe' 'node'), (New-Win 35 '' 'sem caminho'),
     (New-Win 36 'D:\SteamLibrary\steamapps\common\X\x.exe' 'x'), (New-Win 11 'C:\program files\notepad++\NOTEPAD++.EXE' 'terceira')
 )
-$nameOf = { param($exe) switch -wildcard ($exe.ToLowerInvariant()) { '*notepad++*' { 'Notepad++' } '*opera*' { 'Opera GX' } default { 'Outro' } } }
-$r = ConvertTo-RemoteRunningList $wins ([int[]]@(34)) $closing 1000.0 $nameOf
-Check 'abertos: só os dois apps normais' (@($r.items | ForEach-Object { $_.nome }) -join '|') 'Notepad++|Opera GX'
+$PROT = Read-ProtectedApps
+$r = ConvertTo-RemoteAppGroups $wins @() $null @() ([int[]]@(34)) $PROT $closing 1000.0
+Check 'abertos: só os dois apps normais (o nome vem do .exe)' (@($r.items | ForEach-Object { $_.nome }) -join '|') 'notepad++|opera'
+Check 'abertos: notch, anti-cheat, jogos e o node da ponte contam como protegidos; o Windows e o sem caminho não' $r.protegidos 5
 Check 'abertos: janelas por .exe (caixa do caminho não separa)' (@($r.items | ForEach-Object { $_.janelas }) -join ',') '3,1'
 Check 'abertos: id é o de "run|<caminho minúsculo>"' $r.items[0].id (Get-RemoteId 'run' 'c:\program files\notepad++\notepad++.exe')
-Check 'abertos: campos do item' (@($r.items[0].Keys | Sort-Object) -join ',') 'fechando,forcar,id,janelas,nome'
+Check 'abertos: campos do item' (@($r.items[0].Keys | Sort-Object) -join ',') 'estado,fechando,forcar,id,janelas,nome,onde,processos,ramMb,soFechar'
 $json = ($r.items | ConvertTo-Json -Depth 6 -Compress)
 Check 'abertos: nenhum título nem caminho vai à lista' (($json -match 'segredo|Banco do Brasil|Program Files|opera\.exe') -or ($json -match 'outro\.txt')) $false
 Check 'abertos: o mapa guarda o .exe de cada id' $r.exes[$r.items[1].id].exe 'C:\Program Files\Opera GX\opera.exe'
 $idN = $r.items[0].id
 foreach ($case in @(@(0, $true, $false), @(4.9, $true, $false), @(5, $true, $true), @(119, $true, $true), @(120, $true, $true), @(121, $false, $false))) {
     $c = @{ $idN = @{ exe = 'x'; at = 1000.0 - $case[0] } }
-    $q = ConvertTo-RemoteRunningList $wins ([int[]]@(34)) $c 1000.0 $nameOf
+    $q = ConvertTo-RemoteAppGroups $wins @() $null @() ([int[]]@(34)) $PROT $c 1000.0
     Check "fechando há $($case[0]) s: fechando/forçar" ("$($q.items[0].fechando)/$($q.items[0].forcar)") "$($case[1])/$($case[2])"
 }
-$wins45 = @(1..60 | ForEach-Object { New-Win (1000 + $_) ("C:\Apps\app$_.exe") })
-Check 'abertos: no máximo 40' @((ConvertTo-RemoteRunningList $wins45 ([int[]]@()) @{} 1000.0 { param($e) [IO.Path]::GetFileNameWithoutExtension($e) }).items).Count 40
+$wins45 = @(1..100 | ForEach-Object { New-Win (1000 + $_) ("C:\Apps\app$_.exe") })
+Check 'abertos: no máximo 80' @((ConvertTo-RemoteAppGroups $wins45 @() $null @() ([int[]]@()) $PROT @{} 1000.0).items).Count 80
 
 # ---------- 5. Modo Jogo, tela cheia e anti-cheat: a lista de janelas nem é lida ----------
 foreach ($mode in 'gameOn', 'fullscreen', 'anticheat') {
@@ -146,7 +150,7 @@ foreach ($mode in 'gameOn', 'fullscreen', 'anticheat') {
     if ($mode -eq 'anticheat') { $script:anticheat = $true } elseif ($mode -eq 'gameOn') { $script:gameOn = $true } else { $script:fullscreen = $true }
     $x = Invoke-RemoteAction 'running.list' $null
     Check "running.list com $mode = jogo" "$($x.ok)/$($x.erro)" 'False/jogo'
-    Check "running.list com $mode não lê as janelas" $script:windowReads 0
+    Check "running.list com $mode não lê os processos" $script:windowReads 0
     $x = Invoke-RemoteAction 'running.close' $idN
     Check "running.close com $mode = jogo, sem ler processos" "$($x.erro)/$($script:pidReads)/$($script:closed.Count)" 'jogo/0/0'
     $x = Invoke-RemoteAction 'running.kill' $idN
@@ -293,9 +297,9 @@ Reset-Fakes
 Check 'ação fora da lista = acao' (Invoke-RemoteAction 'pc.hibernate' $null).erro 'acao'
 Check 'ação em outra caixa = acao' (Invoke-RemoteAction 'PC.SHUTDOWN' $null).erro 'acao'
 $script:fakeWindows = $wins; [void](Invoke-RemoteAction 'running.list' $null)
-$script:REMOTE_WINDOWS = { throw 'falha de leitura' }
+$script:REMOTE_SNAPSHOT = { throw 'falha de leitura' }
 Check 'leitura que falha = falhou (nunca lança)' (Invoke-RemoteAction 'running.list' $null).erro 'falhou'
-$script:REMOTE_WINDOWS = { $script:windowReads++; $script:fakeWindows }
+$script:REMOTE_SNAPSHOT = { $script:windowReads++; @{ blocked = $script:snapBlocked; rows = $script:fakeWindows } }
 $logText = $script:logs -join "`n"
 Check 'log sem nome de app, título, caminho nem id' ($logText -match 'Notepad|Opera|segredo|Banco|Program Files|[0-9a-f]{12}') $false
 Reset-Fakes; [void](Invoke-RemoteAction 'pc.shutdown' $null); Stop-RemotePower 'notch'

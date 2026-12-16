@@ -212,6 +212,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'tailscale.ps1')     # Tailscale: ligar e desligar pelo notch (CLI sem admin)
 . (Join-Path $PSScriptRoot 'vpn.ps1')           # VPNs: ver o FortiClient, o OpenVPN e outros clientes e quais estão ligadas (só leitura, só com a lista à mostra)
 . (Join-Path $PSScriptRoot 'remote.ps1')        # Celular: abrir apps, fechar e forçar abertos, energia com contagem de 15 s (usado pela API local)
+. (Join-Path $PSScriptRoot 'remote-apps.ps1')   # Celular: a lista certa dos abertos (janela, bandeja e segundo plano, agrupados por app)
 . (Join-Path $PSScriptRoot 'shortcuts.ps1')     # Celular: atalhos (sequências de ações configuradas no PC; usado pela API local e pelos Ajustes)
 . (Join-Path $PSScriptRoot 'screen-share.ps1')   # Celular: ver a tela do PC (tela.ativa, prazo, cortes; o capturador roda na ponte)
 . (Join-Path $PSScriptRoot 'input-share.ps1')    # Celular: touchpad e teclado sem ver a tela (entrada.ativa, prazo, cortes; o injetor roda na ponte)

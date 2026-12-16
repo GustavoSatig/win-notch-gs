@@ -4,7 +4,8 @@
 # nenhum nome de função, caminho ou comando vem do pedido.
 # Ids: o celular só vê um id opaco (12 primeiros hex do SHA-256 de "app|<AUMID>" ou "run|<caminho do .exe em minúsculas>"); o mapa id -> alvo
 #   da última lista fica só na memória deste processo. Nada de nome de app, título de janela ou caminho no log.
-# Abertos: processos com janela do Alt+Tab, agrupados por .exe, sem o que o notch nunca fecha (Test-TrayCloseProtected, a ponte do celular, jogos).
+# Abertos: tudo o que roda na sessão (janela, bandeja e segundo plano) agrupado por app, sem o que o notch nunca fecha (lista em protected-apps.json,
+#   a ponte do celular, jogos). A lista e o agrupamento ficam em remote-apps.ps1 (carregado logo depois deste arquivo).
 #   Modo Jogo, tela cheia ou anti-cheat rodando: nada é lido (erro "jogo" antes de abrir qualquer processo).
 # Forçar: só para quem recebeu "Fechar" há 5 a 120 s e continua vivo. Acesso negado (app de admin) = erro "negado".
 # Energia: contagem de 15 s no notch (mensagem remotePower) com Cancelar; um pedido por vez; no máximo 3 em 10 min (Cancelar não conta).
@@ -12,14 +13,14 @@
 # Mensagens: host -> UI { type = 'remotePower'; action = 'sleep'|'restart'|'shutdown'|'signout'|$null; until (ms); origin }; UI -> host: remotePowerCancel
 # Contrato: CONTRATOS.md §3.1 (ações) e §2.5 (mensagens)
 # Usa: Write-NotchLog, Send-ToUi, Invoke-PowerAction (device.ps1), Update-StartApps, Get-PinnedApps, Get-ExeName, Invoke-AppsAction, $script:startApps (apps.ps1),
-#      Test-TrayCloseProtected, Get-TrayFreshPids, Get-TraySelfPids, $TRAY_BLOCK_EXES (tray.ps1), [Notch2.Apps.Windows], [Notch2.Tray.Procs],
+#      Test-TrayCloseProtected, Get-TrayFreshPids, Get-TraySelfPids, $TRAY_BLOCK_EXES (tray.ps1), [Notch2.Tray.Procs],
 #      $script:phoneProc (phone.ps1), $script:uiReady, $script:gameOn, $script:fullscreen
 # Expõe: Invoke-RemoteAction, Stop-RemotePower, Send-RemotePower, Get-RemotePowerPending, $script:remotePowerTimer
 
 $REMOTE_ID_PATTERN     = '^[0-9a-f]{12}\z'   # id opaco de app (\z: o $ do .NET aceitaria uma quebra de linha no fim)
 $REMOTE_APPS_MAX       = 500                # apps do Iniciar na lista do celular
 $REMOTE_PINNED_MAX     = 24                 # fixados na lista do celular
-$REMOTE_RUNNING_MAX    = 40                 # apps abertos na lista do celular
+$REMOTE_RUNNING_MAX    = 80                 # apps abertos na lista do celular (o mesmo limite da ponte)
 $REMOTE_NAME_MAX       = 60                 # tamanho máximo do nome mostrado no celular
 $REMOTE_LIST_VALID_S   = 60                 # a última lista de abertos vale tanto para pedir "Fechar"
 $REMOTE_FORCE_MIN_S    = 5                  # "Forçar" só depois deste tempo do "Fechar"...
@@ -38,7 +39,9 @@ $script:remotePower       = $null # contagem em andamento: @{ action; deadline; 
 $script:remotePowerStamps = New-Object System.Collections.Generic.List[double]   # instantes (s) dos pedidos de energia aceitos
 
 # Leituras e efeitos trocáveis: os testes põem dados e gravadores falsos (nenhum processo real é lido, fechado ou morto)
-$script:REMOTE_WINDOWS   = { [Notch2.Apps.Windows]::List($PID) }                 # janelas do Alt+Tab (@{ Pid; Path; Title; Handle })
+$script:REMOTE_SNAPSHOT  = { Read-RemoteSnapshot }                               # processos da sessão sem handle (remote-apps.ps1): @{ blocked; rows = @(Pid, ParentPid, Created, Name, Path, PrivateBytes, Windows) }
+$script:REMOTE_TRAYEXES  = { Get-RemoteTrayExes }                                # .exe com ícone registrado na bandeja (minúsculas, sem ler as fotos)
+$script:REMOTE_TRAYLIVE  = { Get-RemoteTrayLivePids }                            # pids com ícone ao vivo na bandeja; $null = espiã desligada
 $script:REMOTE_ANTICHEAT = { Test-RemoteAnticheat }                              # anti-cheat rodando? (Toolhelp, sem abrir processo)
 $script:REMOTE_PIDS      = { param($exe) Get-TrayFreshPids $exe }                # processos de hoje do .exe; $null = anti-cheat rodando
 $script:REMOTE_CLOSER    = { param($pids) [void][Notch2.Tray.Procs]::PostClose([int[]]$pids) }   # WM_CLOSE (como o taskkill sem /F)
@@ -112,43 +115,6 @@ function Test-RemoteHidden([string]$exe, [int[]]$pids = @(), [int[]]$selfPids = 
     $false
 }
 
-# Janelas do Alt+Tab (@{ Pid; Path }) -> @{ items = @(@{ id; nome; janelas; fechando; forcar }); exes = id -> @{ exe; at } }
-#   $selfPids processos que nunca aparecem; $closing = id -> @{ exe; at } de quem recebeu "Fechar"; $nowS = agora (s); $nameOf = nome do app a partir do .exe
-function ConvertTo-RemoteRunningList($windows, [int[]]$selfPids, $closing, [double]$nowS, [scriptblock]$nameOf) {
-    $groups = [ordered]@{}
-    foreach ($w in @($windows)) {
-        $path = [string]$w.Path
-        if (-not $path) { continue }
-        $key = $path.ToLowerInvariant()
-        if (-not $groups.Contains($key)) { $groups[$key] = @{ exe = $path; pids = New-Object System.Collections.Generic.List[int]; windows = 0 } }
-        $g = $groups[$key]
-        $g.windows++
-        if (-not $g.pids.Contains([int]$w.Pid)) { $g.pids.Add([int]$w.Pid) }
-    }
-    $items = New-Object System.Collections.Generic.List[object]
-    $exes = @{}
-    foreach ($key in $groups.Keys) {
-        $g = $groups[$key]
-        if (Test-RemoteHidden $g.exe ([int[]]$g.pids.ToArray()) $selfPids) { continue }
-        $name = ConvertTo-RemoteName ([string](& $nameOf $g.exe))
-        if (-not $name) { continue }
-        $id = Get-RemoteId 'run' $key
-        if ($exes.ContainsKey($id)) { continue }
-        $exes[$id] = @{ exe = $g.exe; at = $nowS }
-        $closingNow = $false; $force = $false
-        $c = $closing[$id]
-        if ($c) {
-            $age = $nowS - [double]$c.at
-            $closingNow = ($age -le $REMOTE_FORCE_MAX_S)
-            $force = ($closingNow -and $age -ge $REMOTE_FORCE_MIN_S)
-        }
-        $items.Add(@{ id = $id; nome = $name; janelas = [int]$g.windows; fechando = $closingNow; forcar = $force })
-    }
-    $sorted = @(Sort-RemoteByName $items.ToArray())
-    if ($sorted.Count -gt $REMOTE_RUNNING_MAX) { $sorted = @($sorted[0..($REMOTE_RUNNING_MAX - 1)]) }
-    @{ items = $sorted; exes = $exes }
-}
-
 # Resposta de erro das ações do celular (erro da lista do contrato: jogo, modulo, falhou, ocupado, limite, negado)
 function New-RemoteFail([string]$erro) { @{ ok = $false; erro = $erro; resultado = $null } }
 function New-RemoteOk($resultado = $null) { @{ ok = $true; erro = $null; resultado = $resultado } }
@@ -203,15 +169,7 @@ function Start-RemoteApp([string]$id) {
 
 # ---------- apps abertos ----------
 
-# Apps abertos agora (com janela); guarda o mapa id -> .exe da lista e esquece fechamentos velhos
-function Get-RemoteRunning {
-    $now = Get-RemoteNow
-    foreach ($id in @($script:remoteClosing.Keys)) { if (($now - [double]$script:remoteClosing[$id].at) -gt $REMOTE_FORCE_MAX_S) { $script:remoteClosing.Remove($id) } }
-    $windows = @(& $script:REMOTE_WINDOWS)
-    $list = ConvertTo-RemoteRunningList $windows (Get-RemoteSelfPids) $script:remoteClosing $now { param($exe) Get-ExeName $exe }
-    $script:remoteRunning = $list.exes
-    @{ apps = $list.items }
-}
+# Apps abertos agora (janela, bandeja e segundo plano, agrupados por app): Get-RemoteRunning, em remote-apps.ps1
 
 # Fechar: WM_CLOSE em todas as janelas do app (ele pode perguntar "Salvar?" no PC); depois o celular vê "Fechando…" e, passados 5 s, "Forçar"
 function Close-RemoteApp([string]$id) {
@@ -329,7 +287,7 @@ function Invoke-RemoteAction([string]$acao, $valor) {
         switch -CaseSensitive ($acao) {
             'apps.list'     { return New-RemoteOk (Get-RemoteAppList) }
             'apps.launch'   { return Start-RemoteApp ([string]$valor) }
-            'running.list'  { if (Test-RemoteBlocked) { return New-RemoteFail 'jogo' }; return New-RemoteOk (Get-RemoteRunning) }
+            'running.list'  { if (Test-RemoteBlocked) { return New-RemoteFail 'jogo' }; $running = Get-RemoteRunning; if ($null -eq $running) { return New-RemoteFail 'jogo' }; return New-RemoteOk $running }   # $null = a leitura achou anti-cheat ou jogo rodando
             'running.close' { return Close-RemoteApp ([string]$valor) }
             'running.kill'  { return Stop-RemoteApp ([string]$valor) }
             'pc.cancel'     { Stop-RemotePower 'celular'; return New-RemoteOk }

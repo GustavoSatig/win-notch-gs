@@ -31,7 +31,10 @@ const RUNNING_CACHE_MS = 2000;
 const ANSWER_MAX_CHARS = 256 * 1024;
 const APPS_MAX = 500;
 const PINNED_MAX = 24;
-const RUNNING_MAX = 40;
+const RUNNING_MAX = 80;
+/** Abertos: onde o app está e em que pé está o pedido de fechar (nomes do host -> nomes da ponte); fora da tabela cai no padrão */
+const RUNNING_WHERE = { janela: 'window', bandeja: 'tray', fundo: 'background' };
+const RUNNING_STATE = { fechando: 'closing', continua: 'stillOpen', negado: 'denied', voltou: 'reopened' };
 const NAME_MAX = 60;
 const POWER_KINDS = ['sleep', 'restart', 'shutdown', 'signout'];
 /** Atalhos (shortcuts.ps1): id de 8 letras/números, lista do host em cache e andamento no state.get */
@@ -222,7 +225,9 @@ function normalizeApps(raw) {
 }
 
 /**
- * Apps abertos do host ({ apps: [{ id, nome, janelas, fechando, forcar }] }) -> { apps: [{ id, name, windows, closing, canForce }] }.
+ * Apps abertos do host ({ apps: [{ id, nome, janelas, fechando, forcar, onde, processos, ramMb, estado, soFechar }], protegidos }) ->
+ * { apps: [{ id, name, windows, closing, canForce, where, processes, ramMb, state, closeOnly }], hidden }.
+ * Campo fora da regra cai no padrão seguro (where 'background', state null, closeOnly false, processes 1, ramMb null, windows 1); host antigo, sem os campos novos, continua valendo.
  * @param {unknown} raw
  */
 function normalizeRunning(raw) {
@@ -237,10 +242,23 @@ function normalizeRunning(raw) {
     const name = cleanName(item.nome);
     if (!name) continue;
     seen.add(item.id);
-    const windows = int(item.janelas, 1, 999);
-    apps.push({ id: item.id, name, windows: windows === null ? 1 : windows, closing: item.fechando === true, canForce: item.fechando === true && item.forcar === true });
+    const windows = int(item.janelas, 0, 999);
+    const processes = int(item.processos, 1, 999);
+    const closeOnly = item.soFechar === true;
+    apps.push({
+      id: item.id,
+      name,
+      windows: windows === null ? 1 : windows,
+      closing: item.fechando === true,
+      canForce: item.fechando === true && item.forcar === true && !closeOnly,
+      where: typeof item.onde === 'string' && Object.prototype.hasOwnProperty.call(RUNNING_WHERE, item.onde) ? RUNNING_WHERE[item.onde] : 'background',
+      processes: processes === null ? 1 : processes,
+      ramMb: int(item.ramMb, 0, 999999),
+      state: typeof item.estado === 'string' && Object.prototype.hasOwnProperty.call(RUNNING_STATE, item.estado) ? RUNNING_STATE[item.estado] : null,
+      closeOnly,
+    });
   }
-  return { apps };
+  return { apps, hidden: int(r.protegidos, 0, 999) ?? 0 };
 }
 
 /**
@@ -299,7 +317,7 @@ function createActions({ paths, now = Date.now, log = () => {}, isAlive, isGameM
   /** @type {Record<'apps' | 'running' | 'shortcuts', { cache: { at: number, value: any, ttl: number } | null, pending: Promise<any> | null, ttl: number }>} */
   const lists = { apps: { cache: null, pending: null, ttl: APPS_CACHE_MS }, running: { cache: null, pending: null, ttl: RUNNING_CACHE_MS }, shortcuts: { cache: null, pending: null, ttl: SHORTCUTS_CACHE_MS } };
   const LIST_ASK = { apps: 'apps.list', running: 'running.list', shortcuts: 'shortcuts.list' };
-  const LIST_EMPTY = { apps: { pinned: [], apps: [] }, running: { apps: [] }, shortcuts: { items: [] } };
+  const LIST_EMPTY = { apps: { pinned: [], apps: [] }, running: { apps: [], hidden: 0 }, shortcuts: { items: [] } };
 
   /** Limite da ponte: no máximo RATE_MAX ações em RATE_WINDOW_MS; recusar não conta (a enxurrada não prolonga o bloqueio) */
   function allowRate() {
@@ -390,7 +408,7 @@ function createActions({ paths, now = Date.now, log = () => {}, isAlive, isGameM
   return {
     /** GET /api/apps -> { pinned, apps: [{ id, name }], problem } (sempre 200; cache de 30 s) */
     appsList: () => readList('apps'),
-    /** GET /api/running -> { apps: [{ id, name, windows, closing, canForce }], problem } (sempre 200; cache de 2 s) */
+    /** GET /api/running -> { apps: [{ id, name, windows, closing, canForce, where, processes, ramMb, state, closeOnly }], hidden, problem } (sempre 200; cache de 2 s) */
     runningList: () => readList('running'),
     /** GET /api/shortcuts -> { items: [{ id, name, icon, confirm }], problem } (sempre 200; cache de 30 s) */
     shortcutsList: () => readList('shortcuts'),

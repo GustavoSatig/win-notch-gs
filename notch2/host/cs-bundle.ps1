@@ -22,6 +22,7 @@ $CS_BUNDLE_REFS = @('WindowsBase', 'UIAutomationClient', 'UIAutomationTypes', 'S
 $CS_BUNDLE_REFS += 'System.Xml'   # notification-feed.cs: XmlReader do texto dos toasts
 $CS_BUNDLE += 'phone-inbox.cs'   # link e arquivo mandados pelo celular: cópia em segundo plano e marca da internet (phone-inbox.ps1)
 $CS_BUNDLE += 'quick-settings.cs'   # modo avião e projetar a tela (quick-settings.ps1)
+$CS_BUNDLE += 'running-apps.cs'   # apps abertos do celular: processos sem handle e janelas (remote-apps.ps1)
 $CS_BUNDLE_REFS += 'System.Data'   # file-search.cs: OleDb do índice do Windows
 
 $script:csBundled = @()

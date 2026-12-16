@@ -534,6 +534,19 @@ const ID_C = 'cccccccccccc';
 /** Resposta do apps.list do host (campos em português) */
 const APPS_RAW = { fixados: [ID_B, ID_A, 'ffffffffffff', ID_B, 42], apps: [{ id: ID_A, nome: '  Bloco\u0000 de   Notas ' }, { id: ID_B, nome: 'Calculadora' }, { id: 'ZZZZZZZZZZZZ', nome: 'Id ruim' }, { id: ID_A, nome: 'Repetido' }, { id: ID_C, nome: '   ' }, { id: ID_C, nome: 'x'.repeat(100), extra: 'SENTINELA' }, 'texto', null] };
 const RUNNING_RAW = { apps: [{ id: ID_A, nome: 'Bloco de Notas', janelas: 2, fechando: false, forcar: true }, { id: ID_B, nome: 'Calculadora', janelas: 1, fechando: true, forcar: true }, { id: ID_C, nome: 'Outro', janelas: 0, fechando: true, forcar: false }, { id: 'curto', nome: 'Ruim', janelas: 1 }] };
+/** Resposta do running.list de um host desta versão (onde, processos, ramMb, estado e soFechar) */
+const RUNNING_NEW_RAW = {
+  apps: [
+    { id: ID_A, nome: 'Bloco de Notas', janelas: 2, fechando: false, forcar: false, onde: 'janela', processos: 1, ramMb: 31, estado: null, soFechar: false },
+    { id: ID_B, nome: 'WhatsApp', janelas: 0, fechando: true, forcar: true, onde: 'bandeja', processos: 4, ramMb: 190, estado: 'continua', soFechar: false },
+    { id: ID_C, nome: 'Docker Desktop', janelas: 1, fechando: true, forcar: true, onde: 'janela', processos: 9, ramMb: 1200, estado: 'continua', soFechar: true },
+    { id: 'dddddddddddd', nome: 'Atualizador', janelas: 0, fechando: false, forcar: false, onde: 'fundo', processos: 2, ramMb: 12, estado: null, soFechar: false },
+    { id: 'eeeeeeeeeeee', nome: 'Voltou', janelas: 0, fechando: false, forcar: false, onde: 'fundo', processos: 1, ramMb: 4, estado: 'voltou', soFechar: false },
+    { id: 'ffffffffffff', nome: 'Negado', janelas: 1, fechando: true, forcar: true, onde: 'janela', processos: 1, ramMb: 4, estado: 'negado', soFechar: false },
+    { id: '111111111111', nome: 'Fechando', janelas: 1, fechando: true, forcar: false, onde: 'janela', processos: 1, ramMb: 4, estado: 'fechando', soFechar: false },
+  ],
+  protegidos: 12,
+};
 
 test('normalizeApps / normalizeRunning: id fora do padrão, repetido e sem nome saem; nome limpo e cortado; fixado só se estiver na lista', () => {
   assert.equal(normalizeApps(null), null);
@@ -554,13 +567,61 @@ test('normalizeApps / normalizeRunning: id fora do padrão, repetido e sem nome 
   assert.equal(normalizeRunning('x'), null);
   assert.equal(normalizeRunning({}), null);
   const run = normalizeRunning(RUNNING_RAW);
-  assert.deepEqual(run.apps, [
-    { id: ID_A, name: 'Bloco de Notas', windows: 2, closing: false, canForce: false },
-    { id: ID_B, name: 'Calculadora', windows: 1, closing: true, canForce: true },
-    { id: ID_C, name: 'Outro', windows: 1, closing: true, canForce: false },
+  // host sem os campos novos (versão antiga): campos de hoje iguais; os novos caem no padrão seguro; janelas 0 vale
+  assert.deepEqual(run, {
+    apps: [
+      { id: ID_A, name: 'Bloco de Notas', windows: 2, closing: false, canForce: false, where: 'background', processes: 1, ramMb: null, state: null, closeOnly: false },
+      { id: ID_B, name: 'Calculadora', windows: 1, closing: true, canForce: true, where: 'background', processes: 1, ramMb: null, state: null, closeOnly: false },
+      { id: ID_C, name: 'Outro', windows: 0, closing: true, canForce: false, where: 'background', processes: 1, ramMb: null, state: null, closeOnly: false },
+    ],
+    hidden: 0,
+  });
+  const cap = normalizeRunning({ apps: Array.from({ length: 120 }, (_, i) => ({ id: i.toString(16).padStart(12, '0'), nome: `A${i}`, janelas: 1 })) });
+  assert.equal(cap.apps.length, 80);
+});
+
+test('normalizeRunning: campos novos (onde, processos, RAM, estado, só fechar, protegidos) conferidos; fora da regra cai no padrão', () => {
+  const run = normalizeRunning(RUNNING_NEW_RAW);
+  assert.equal(run.hidden, 12);
+  assert.deepEqual(run.apps.map((a) => [a.name, a.windows, a.where, a.processes, a.ramMb, a.state, a.closing, a.canForce, a.closeOnly]), [
+    ['Bloco de Notas', 2, 'window', 1, 31, null, false, false, false],
+    ['WhatsApp', 0, 'tray', 4, 190, 'stillOpen', true, true, false],
+    ['Docker Desktop', 1, 'window', 9, 1200, 'stillOpen', true, false, true], // só fechar: nunca "pode forçar"
+    ['Atualizador', 0, 'background', 2, 12, null, false, false, false],
+    ['Voltou', 0, 'background', 1, 4, 'reopened', false, false, false],
+    ['Negado', 1, 'window', 1, 4, 'denied', true, true, false],
+    ['Fechando', 1, 'window', 1, 4, 'closing', true, false, false],
   ]);
-  const cap = normalizeRunning({ apps: Array.from({ length: 80 }, (_, i) => ({ id: i.toString(16).padStart(12, '0'), nome: `A${i}`, janelas: 1 })) });
-  assert.equal(cap.apps.length, 40);
+  // valor fora da regra: cada campo cai no padrão, sem derrubar o item
+  const bad = normalizeRunning({
+    apps: [
+      { id: ID_A, nome: 'Ruim', janelas: -1, onde: 'janela\n', processos: 0, ramMb: -5, estado: 'inventado', soFechar: 'sim', fechando: 'true', forcar: 1 },
+      { id: ID_B, nome: 'Fração', janelas: 1.5, onde: 5, processos: 1000, ramMb: 1.5, estado: { x: 1 }, soFechar: null },
+      { id: ID_C, nome: 'Enorme', janelas: 1000, onde: 'constructor', processos: '3', ramMb: 1000000, estado: 'toString' },
+    ],
+    protegidos: 5000,
+  });
+  assert.deepEqual(bad.apps.map((a) => [a.windows, a.where, a.processes, a.ramMb, a.state, a.closeOnly, a.closing, a.canForce]), [
+    [1, 'background', 1, null, null, false, false, false],
+    [1, 'background', 1, null, null, false, false, false],
+    [1, 'background', 1, null, null, false, false, false],
+  ]);
+  assert.equal(bad.hidden, 0, 'protegidos fora de 0..999 cai em 0');
+  assert.equal(normalizeRunning({ apps: [], protegidos: 999 }).hidden, 999);
+  assert.equal(normalizeRunning({ apps: [], protegidos: 1.5 }).hidden, 0);
+  assert.equal(normalizeRunning({ apps: [], protegidos: '3' }).hidden, 0);
+  assert.equal(normalizeRunning({ apps: [] }).hidden, 0);
+  // limites exatos
+  const edge = normalizeRunning({ apps: [{ id: ID_A, nome: 'x', janelas: 999, processos: 999, ramMb: 999999 }, { id: ID_B, nome: 'y', janelas: 0, processos: 1, ramMb: 0 }] });
+  assert.deepEqual(edge.apps.map((a) => [a.windows, a.processes, a.ramMb]), [[999, 999, 999999], [0, 1, 0]]);
+  // nada além dos campos conhecidos passa (caminho, título, texto livre)
+  const leak = normalizeRunning({ apps: [{ id: ID_A, nome: 'x', janelas: 1, caminho: 'C:\\segredo', titulo: 'SENTINELA', extra: { a: 1 } }], outro: 'SENTINELA' });
+  assert.ok(!JSON.stringify(leak).includes('SENTINELA') && !JSON.stringify(leak).includes('segredo'));
+  assert.deepEqual(Object.keys(leak), ['apps', 'hidden']);
+  assert.deepEqual(Object.keys(leak.apps[0]), ['id', 'name', 'windows', 'closing', 'canForce', 'where', 'processes', 'ramMb', 'state', 'closeOnly']);
+  // 80 itens: o 81º sai
+  const eighty = normalizeRunning({ apps: Array.from({ length: 81 }, (_, i) => ({ id: i.toString(16).padStart(12, '0'), nome: `A${i}` })) });
+  assert.equal(eighty.apps.length, 80);
 });
 
 test('GET /api/apps e /api/running: lista conferida, sempre 200, cache e um pedido só em chamadas juntas', async () => {
@@ -585,7 +646,9 @@ test('GET /api/apps e /api/running: lista conferida, sempre 200, cache e um pedi
     const run = await call(t.env, t.token, 'GET', '/api/running');
     assert.equal(run.status, 200);
     assert.equal(run.json.problem, null);
-    assert.deepEqual(run.json.apps.map((a) => [a.id, a.windows, a.closing, a.canForce]), [[ID_A, 2, false, false], [ID_B, 1, true, true], [ID_C, 1, true, false]]);
+    assert.deepEqual(run.json.apps.map((a) => [a.id, a.windows, a.closing, a.canForce]), [[ID_A, 2, false, false], [ID_B, 1, true, true], [ID_C, 0, true, false]]);
+    assert.equal(run.json.hidden, 0);
+    assert.deepEqual(Object.keys(run.json).sort(), ['apps', 'hidden', 'problem']);
     // cache: nada novo para o host
     await call(t.env, t.token, 'GET', '/api/apps');
     await call(t.env, t.token, 'GET', '/api/running');
@@ -714,7 +777,7 @@ test('GET /api/apps e /api/running: problemas do host viram problem (200) com li
     const res = await call(t.env, t.token, 'GET', '/api/apps');
     assert.deepEqual([res.status, res.json], [200, { pinned: [], apps: [], problem: 'jogo' }]);
     const res2 = await call(t.env, t.token, 'GET', '/api/running');
-    assert.deepEqual([res2.status, res2.json], [200, { apps: [], problem: 'jogo' }]);
+    assert.deepEqual([res2.status, res2.json], [200, { apps: [], hidden: 0, problem: 'jogo' }]);
   } finally {
     t.done();
   }

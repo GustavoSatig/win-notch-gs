@@ -628,3 +628,14 @@
 - **Para valer:** o celular só precisa recarregar o app (a ponte lê o `dist/phone` do disco); a correção do host vale na próxima vez que o notch abrir. A interface do PC também ganha a defesa ao reabrir.
 - **Risco que sobrou:** ~170 outros `= $(if` no host seguem o mesmo padrão; só os de `controls` e `system` foram trocados. Trocar os outros quando alguém mexer neles (anotado no `CLAUDE.md`).
   → desfazer: `git revert` do commit, `npm run build` em `notch2/ui` e reabrir o notch
+
+## 16/12/2026 — Celular › Fechar apps do PC (parte 1 de 5): a lista certa do que está aberto
+
+- **Plano:** `docs/planos/celular-fechar-apps.md` (FA1 a FA5). `Hub - notch #55`. Pedido do Gustavo: ver e fechar do celular tudo que está aberto no PC, até o WhatsApp da bandeja.
+- **Leitura (`host/running-apps.cs`, novo):** uma chamada `NtQuerySystemInformation` lê todos os processos sem abrir handle. Com anti-cheat ou `cs2` rodando devolve vazio e `blocked` antes de qualquer `OpenProcess`; `faceit*`, `gcac*`, `emac*`, `vgc*`, `vgtray`, `easyanticheat*`, `beservice*` e `cs2` nunca recebem handle. Janelas por `EnumWindows` lendo só o tamanho do título (nunca o texto); a janela do `ApplicationFrameHost` conta para o app da Store.
+- **Agrupar (`host/remote-apps.ps1`, novo):** um app por linha (Steam com o `steamwebhelper`, WhatsApp com os WebView2, Discord), onde está (janela, bandeja ou fundo), nome do Menu Iniciar ou do .exe, ordem e limite de 80. Sistema, auxiliares soltos, o próprio notch e jogos não aparecem.
+- **Proteção (`host/protected-apps.json`, novo):** notch, Windows, anti-cheat e jogo, trabalho aberto (VS Code, Windows Terminal, Claude, node, Docker...), conexões (Tailscale, FortiClient, OpenVPN) e hardware (Avell, Razer, NVIDIA, Realtek). Docker Desktop fica à mostra, mas só com Fechar. Arquivo ilegível = lista mínima embutida e uma linha no log.
+- **Ponte:** `normalizeRunning` com os campos novos (`where`, `processes`, `ramMb`, `state`, `closeOnly`, `hidden`) e padrão seguro; `windows` aceita 0; limite 80 (a interface do celular ainda corta em 40 até a parte 3). Os campos de hoje continuam, então a PWA atual segue funcionando.
+- **Medido:** 188 processos da sessão bateram 100% com o Toolhelp (pai e nome), leitura de 6 ms de mediana; agrupamento de ~45 ms (a 1ª chamada leva ~300 ms). Testes: host (`celular-abertos`, `remoto`, `api`, `cs-bundle`, `host-lint`, celular*, capacidades), `test:phone` 208, `tsc`, lint, 836 testes da interface, build e cenas `celular-apps`, `celular-pwa`, `celular-notch-note` sem ERRADO.
+- **Falta:** o roteiro no notch real (§5 do plano), reabrindo o notch para carregar o host novo. Partes 2 a 5 ainda não abertas.
+  → desfazer: `git revert` do commit, reabrir o notch (o `protected-apps.json` e o `running-apps.cs` saem junto)

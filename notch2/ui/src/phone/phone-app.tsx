@@ -9,6 +9,7 @@ import { REMOVAL_RISK_TEXT, REMOVAL_RISK_TITLE } from './panel-carry'
 import { cleanLabel, type RemovalRisk, type TailnetNote } from './panel-store'
 import { dateText, ERROR_TEXT, guessDeviceName, type AnswerBody, type ApiErrorKind, type NoteTab, type PhoneStateData, type PushStatus } from './phone-logic'
 import { ClaudeSessions, TabBar } from './note-tabs'
+import { PhoneErrorBoundary } from './error-boundary'
 import { PhoneNotch } from './notch-remote'
 import { PushCard } from './push-card'
 import { RequestCard } from './requests'
@@ -233,9 +234,13 @@ export function NoteDetail({
           ))}
         </section>
       )}
-      {data && mirrored && <PhoneNotch key={`notch-${id}-${token}`} note={{ host, token }} tab={tab === 'control' ? 'control' : 'now'} onRevoked={markRevoked} />}
+      {data && mirrored && (
+        <PhoneErrorBoundary key={`notchb-${id}-${token}`} resetKey={tab} name={tab === 'control' ? 'Controle' : 'Agora'}>
+          <PhoneNotch key={`notch-${id}-${token}`} note={{ host, token }} tab={tab === 'control' ? 'control' : 'now'} onRevoked={markRevoked} />
+        </PhoneErrorBoundary>
+      )}
       {data && tab === 'now' && !mirrored && <ClaudeSessions sessions={data.claude.sessions} now={now} />}
-      {data && <PcControl key={`pc-${id}-${token}`} onBattery={setBattery} note={{ host, token }} pcName={note.pcName || note.label} gameMode={data.gameMode} notchAlive={data.notch.alive} tab={tab} mirrored={mirrored} onRevoked={markRevoked} />}
+      {data && <PhoneErrorBoundary key={`pcb-${id}-${token}`} resetKey={tab} name={`Controlar o PC (${tab})`}><PcControl key={`pc-${id}-${token}`} onBattery={setBattery} note={{ host, token }} pcName={note.pcName || note.label} gameMode={data.gameMode} notchAlive={data.notch.alive} tab={tab} mirrored={mirrored} onRevoked={markRevoked} /></PhoneErrorBoundary>}
       {!data && !error && <p className="text-sm text-white/45">Carregando…</p>}
       {tab === 'settings' && (
         <>

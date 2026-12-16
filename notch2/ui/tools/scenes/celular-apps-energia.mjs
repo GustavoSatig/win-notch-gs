@@ -172,7 +172,7 @@ export default function scenes(ctx) {
           const kill = b.received.find((r) => r.acao === 'running.kill')
           console.log('  fechar de vez manda running.kill com o id (a ponte exigiu confirm):', ok(kill && kill.valor === ID.notas))
         }
-        const allowed = new Set(['apps.launch', 'running.close', 'running.kill'])
+        const allowed = new Set(['apps.launch', 'running.close', 'running.kill', 'running.icon']) // running.icon: a tela Abertos pede o ícone de cada app
         console.log('  nada fora da lista foi pedido ao host:', ok(b.received.every((r) => r.formato === 1 && r.origem === 'celular' && allowed.has(r.acao))))
       } finally {
         await b.stop()

@@ -18,7 +18,7 @@
 # shortcuts.list | shortcut.run: atalhos do celular (shortcuts.ps1). Tipo de plano "shortcut": a ação roda e responde com o próprio ok, erro e resultado; state.get ganha atalho.
 # Tailscale: tailscale.down (sem valor) desliga o Tailscale desta máquina; responde antes e desliga 1,5 s depois (a rede do celular cai junto). Ligar não existe aqui: com o PC fora da tailnet nenhum pedido chegaria.
 # Apps e energia (remote.ps1, kind "host"): apps.list e running.list (consultas, como o state.get), apps.launch, running.close e running.kill (valor = id opaco
-#   de 12 hex, "pattern"), pc.sleep|restart|shutdown|signout (contagem de 15 s no notch) e pc.cancel. Valem para qualquer cliente da API; o id nunca vai ao log.
+#   de 12 hex, "pattern"), running.icon (consulta como as listas: devolve { png } de um id da última lista), pc.sleep|restart|shutdown|signout (contagem de 15 s no notch) e pc.cancel. Valem para qualquer cliente da API; o id nunca vai ao log.
 # Volume: sound.volume leva um número inteiro de 0 a 100 (a mesma mensagem "volume" do notch, que também tira o mudo).
 # Log (notch2.log): uma linha por pedido, "API: <acao>[=<valor>] (<origem>) ok" ou "... recusado <erro>"; o valor só aparece se for da lista permitida.
 # Contrato: CONTRATOS.md §3.1. Cliente: notch2\api\notch-acao.ps1
@@ -70,6 +70,7 @@ $API_ACTIONS = [ordered]@{
     'apps.list'         = @{ values = $null; game = $false; quiet = $true }
     'apps.launch'       = @{ values = $null; game = $false; pattern = '^[0-9a-f]{12}\z' }
     'running.list'      = @{ values = $null; game = $false; quiet = $true }
+    'running.icon'      = @{ values = $null; game = $false; quiet = $true; pattern = '^[0-9a-f]{12}\z' }   # ícone de um app da lista (consulta: fora do limitador e do log)
     'running.close'     = @{ values = $null; game = $false; pattern = '^[0-9a-f]{12}\z' }
     'running.kill'      = @{ values = $null; game = $false; pattern = '^[0-9a-f]{12}\z' }
     'pc.sleep'          = @{ values = $null; game = $false }
@@ -203,7 +204,7 @@ function ConvertTo-ApiMessage([string]$acao, $valor, $ctx) {
             # responde antes (answerFirst) e desliga 1,5 s depois: com a rede fora, a resposta não chegaria ao celular
             return & $ui @{ type = 'tailscaleSet'; on = $false; delayMs = 1500; origin = $(if ($ctx.origem) { [string]$ctx.origem } else { 'api' }) } $true
         }
-        { $_ -cin 'apps.list', 'apps.launch', 'running.list', 'running.close', 'running.kill', 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout', 'pc.cancel' } {
+        { $_ -cin 'apps.list', 'apps.launch', 'running.list', 'running.icon', 'running.close', 'running.kill', 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout', 'pc.cancel' } {
             # remote.ps1 faz e responde (kind 'host'); apps e abertos são do módulo Apps
             if ($acao -cmatch '^(apps|running)\.' -and -not $ctx.appsOn) { return New-ApiRefusal 'modulo' }
             return @{ ok = $true; kind = 'host' }

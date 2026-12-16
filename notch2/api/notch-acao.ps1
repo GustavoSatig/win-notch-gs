@@ -3,7 +3,7 @@
 #         (ou notch-acao.cmd -Acao <id>, que limpa o PSModulePath do PowerShell 7)
 # Ações:  ping | notch.open (-Valor apps, notices, device ou tray) | notch.reopen | game.on | game.off | game.toggle | media.playPause | media.next |
 #         media.previous | sound.muteToggle | sound.volume (-Valor 0 a 100) | mic.muteToggle | power.efficiency | power.balanced | power.performance |
-#         avell.office | avell.balance | avell.turbo | windows.lock | apps.list | apps.launch (-Valor <id de app>) | running.list | running.close (-Valor <id>) |
+#         avell.office | avell.balance | avell.turbo | windows.lock | apps.list | apps.launch (-Valor <id de app>) | running.list | running.icon (-Valor <id>) | running.close (-Valor <id>) |
 #         running.kill (-Valor <id>) | pc.sleep | pc.restart | pc.shutdown | pc.signout (começam uma contagem de 15 s com Cancelar no notch) | pc.cancel.
 #         A lista e as regras estão em CONTRATOS.md §3.1; a API precisa estar ligada em Ajustes › Sobre
 # Origem: quem está pedindo (só vai para o log do notch; letras minúsculas, números e "-", até 24); padrão "script"

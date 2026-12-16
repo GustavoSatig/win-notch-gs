@@ -7,6 +7,7 @@
 # Abertos: tudo o que roda na sessão (janela, bandeja e segundo plano) agrupado por app, sem o que o notch nunca fecha (lista em protected-apps.json,
 #   a ponte do celular, jogos). A lista e o agrupamento ficam em remote-apps.ps1 (carregado logo depois deste arquivo).
 #   Modo Jogo, tela cheia ou anti-cheat rodando: nada é lido (erro "jogo" antes de abrir qualquer processo).
+# Ícone (running.icon): PNG de 32 px de um id da última lista, depois da mesma trava (jogo/anti-cheat: nada é aberto); Get-RemoteAppIcon, em remote-apps.ps1.
 # Fechar: WM_CLOSE em todos os processos do grupo do app (também o da bandeja); o celular vê "Fechando…" e, passados 5 s, "Continua aberto".
 # Fechar de vez: só para quem recebeu "Fechar" há 5 a 120 s e fora da lista "só fechar" (Docker); encerra o grupo todo (TerminateChecked: pid + hora de início).
 #   Acesso negado (app de admin) = erro "negado". Os dois avisam a interface do PC (phoneAppClose { name; step: 'close'|'kill' }).
@@ -49,6 +50,7 @@ $script:REMOTE_TRAYLIVE  = { Get-RemoteTrayLivePids }                           
 $script:REMOTE_ANTICHEAT = { Test-RemoteAnticheat }                              # anti-cheat rodando? (Toolhelp, sem abrir processo)
 $script:REMOTE_CLOSER    = { param($pids) [void][Notch2.Tray.Procs]::PostClose([int[]]$pids) }   # WM_CLOSE em todas as janelas (pede para fechar, como o X)
 $script:REMOTE_KILLER    = { param($procId, $created) [Notch2.RunningApps.Snapshot]::TerminateChecked([int]$procId, [long]$created) }   # encerra se ainda for o mesmo processo: 0 ok, 5 negado, 1 sumiu ou outro
+$script:REMOTE_ICON      = { param($source) Get-RemoteIconPng $source }          # PNG (bytes) do ícone de shell:AppsFolder\<AUMID> ou de um .exe; $null se não deu
 $script:REMOTE_LAUNCHER  = { param($aumid) Invoke-AppsAction ([pscustomobject]@{ type = 'appLaunch'; id = $aumid }) }
 $script:REMOTE_CLOCK     = { [Diagnostics.Stopwatch]::GetTimestamp() / [double][Diagnostics.Stopwatch]::Frequency }   # segundos desde um ponto qualquer
 $script:REMOTE_WALL      = { [DateTime]::UtcNow }                                # hora de parede (só para o "até" mostrado)
@@ -255,6 +257,7 @@ function Invoke-RemoteAction([string]$acao, $valor) {
             'running.list'  { if (Test-RemoteBlocked) { return New-RemoteFail 'jogo' }; $running = Get-RemoteRunning; if ($null -eq $running) { return New-RemoteFail 'jogo' }; return New-RemoteOk $running }   # $null = a leitura achou anti-cheat ou jogo rodando
             'running.close' { return Close-RemoteAppGroup ([string]$valor) }
             'running.kill'  { return Stop-RemoteAppGroup ([string]$valor) }
+            'running.icon'  { return Get-RemoteAppIcon ([string]$valor) }   # { png: base64 } de um id da última lista; nunca caminho
             'pc.cancel'     { Stop-RemotePower 'celular'; return New-RemoteOk }
             { $_ -cin 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout' } { return Start-RemotePower $acao.Substring(3) }   # sleep | restart | shutdown | signout (o que o Get-PowerCommand entende)
             default { return New-RemoteFail 'acao' }

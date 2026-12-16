@@ -11,7 +11,7 @@
 // Parte 4: controlar o PC. POST /api/action vira um pedido da API local do notch (actions.js, lista branca, sem texto livre) e
 // GET /api/pc devolve o estado do PC (bateria, CPU, volume...) e a cota do Claude; a ponte só passa o pedido por arquivo, nunca mexe no sistema.
 // Parte 5: GET /api/apps (apps do Iniciar e fixados) e GET /api/running (apps abertos) vêm do host pelo mesmo caminho; abrir, fechar, forçar e a energia
-// (com contagem de 15 s no notch) são ações da lista de /api/action.
+// (com contagem de 15 s no notch) são ações da lista de /api/action. GET /api/running/icon?id=<12 hex> devolve o PNG do ícone de um app da última lista.
 // Ver a tela do PC (screen.js): POST /api/screen/start|switch|stop e GET /api/screen/frame (um JPEG por consulta); o host autoriza (tela.ativa), o
 // capturador roda num processo à parte e nada de imagem vai para o disco. Controlar: POST /api/screen/control { on } e POST /api/screen/input { kind, ... }
 // (mouse e teclado, só com o ajuste do PC; o texto digitado nunca vai a log).
@@ -264,6 +264,18 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
     if (actions && route === '/api/pc') {
       if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
       return send(res, 200, await actions.pcState());
+    }
+    // Ícone de um app aberto (Celular › Fechar apps do PC, parte 5): PNG de 32 px de um id da última lista de /api/running. Mesma cadeia de toda rota (Host, Origin, dono, Bearer);
+    // 400 id fora do padrão, 404 fora da lista. Nada vai ao log (nem id, nem nome)
+    if (actions && route === '/api/running/icon') {
+      if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
+      const ids = new URL(req.url || '/', 'http://x').searchParams.getAll('id');
+      const icon = await actions.runningIcon(ids.length === 1 ? ids[0] : null); // sem id, ou id repetido = valor fora do padrão (400)
+      if (icon.status === 200 && icon.png) {
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'Content-Length': icon.png.length });
+        return res.end(icon.png);
+      }
+      return send(res, icon.status, icon.body || { error: 'interno' });
     }
     // Apps e energia (parte 5): listas do Iniciar e dos apps abertos; sempre 200 (o problema do host vai em `problem`); nada vai ao log
     if (actions && (route === '/api/apps' || route === '/api/running')) {

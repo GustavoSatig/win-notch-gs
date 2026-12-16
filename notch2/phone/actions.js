@@ -36,6 +36,13 @@ const RUNNING_MAX = 80;
 const RUNNING_WHERE = { janela: 'window', bandeja: 'tray', fundo: 'background' };
 const RUNNING_STATE = { fechando: 'closing', continua: 'stillOpen', negado: 'denied', voltou: 'reopened' };
 const NAME_MAX = 60;
+/** Ícones dos abertos (running.icon): o id vale 60 s depois da última lista que a ponte viu (o mesmo prazo do host); PNG de até 24 KB, 100 guardados (o mais antigo sai) */
+const RUNNING_IDS_VALID_MS = 60 * 1000;
+const ICON_MAX_BYTES = 24 * 1024;
+const ICON_CACHE_MAX = 100;
+const ICON_IN_FLIGHT_MAX = 4;
+const ICON_B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const POWER_KINDS = ['sleep', 'restart', 'shutdown', 'signout'];
 /** Atalhos (shortcuts.ps1): id de 8 letras/números, lista do host em cache e andamento no state.get */
 const SHORTCUT_ID_RE = /^[a-z0-9]{8}$/;
@@ -262,6 +269,19 @@ function normalizeRunning(raw) {
 }
 
 /**
+ * PNG do ícone vindo do host (`resultado.png`, base64) -> Buffer, ou null se não for um PNG de até ICON_MAX_BYTES (texto estranho, tamanho, assinatura).
+ * @param {unknown} raw
+ */
+function normalizeIcon(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const text = /** @type {Record<string, any>} */ (raw).png;
+  if (typeof text !== 'string' || text.length === 0 || text.length > Math.ceil((ICON_MAX_BYTES * 4) / 3) + 4 || text.length % 4 !== 0 || !ICON_B64_RE.test(text)) return null;
+  const bytes = Buffer.from(text, 'base64');
+  if (bytes.length <= PNG_SIGNATURE.length || bytes.length > ICON_MAX_BYTES || !bytes.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) return null;
+  return bytes;
+}
+
+/**
  * Cota do Claude por conta, lida dos arquivos da status line (uso\claude*.json). Só conta, janela, % e hora da volta:
  * o rótulo vem de uma tabela fixa e o plano é limpo (nunca texto livre do arquivo). Janela cuja volta já passou fica de fora (o número é velho).
  * Fonte: só a status line; o cache do Claude Code e o histórico do Desktop só o host junta [S].
@@ -318,6 +338,12 @@ function createActions({ paths, now = Date.now, log = () => {}, isAlive, isGameM
   const lists = { apps: { cache: null, pending: null, ttl: APPS_CACHE_MS }, running: { cache: null, pending: null, ttl: RUNNING_CACHE_MS }, shortcuts: { cache: null, pending: null, ttl: SHORTCUTS_CACHE_MS } };
   const LIST_ASK = { apps: 'apps.list', running: 'running.list', shortcuts: 'shortcuts.list' };
   const LIST_EMPTY = { apps: { pinned: [], apps: [] }, running: { apps: [], hidden: 0 }, shortcuts: { items: [] } };
+  /** Ids da última lista de abertos que a ponte leu (só eles têm ícone); lista com problema ou vazia = nenhum id */
+  let runningSeen = { at: 0, ids: /** @type {Set<string>} */ (new Set()) };
+  /** Ícones: id -> PNG (o Map guarda a ordem de uso: o primeiro é o mais antigo), pedidos juntos do mesmo id e quantos estão no host agora */
+  const icons = /** @type {Map<string, Buffer>} */ (new Map());
+  const iconPending = /** @type {Map<string, Promise<any>>} */ (new Map());
+  let iconInFlight = 0;
 
   /** Limite da ponte: no máximo RATE_MAX ações em RATE_WINDOW_MS; recusar não conta (a enxurrada não prolonga o bloqueio) */
   function allowRate() {
@@ -393,6 +419,7 @@ function createActions({ paths, now = Date.now, log = () => {}, isAlive, isGameM
             const e = result.answer.erro;
             value = { ...empty, problem: e === 'desligada' || e === 'jogo' || e === 'modulo' ? e : 'host' };
           }
+          if (kind === 'running') runningSeen = { at: now(), ids: new Set(value.problem ? [] : value.apps.map((a) => a.id)) };
           // com problema (notch fechado, sem resposta...) o cache é curto: quando o notch volta, a lista volta logo
           slot.cache = { at: now(), value, ttl: value.problem ? Math.min(slot.ttl, RUNNING_CACHE_MS) : slot.ttl };
           return value;
@@ -410,6 +437,47 @@ function createActions({ paths, now = Date.now, log = () => {}, isAlive, isGameM
     appsList: () => readList('apps'),
     /** GET /api/running -> { apps: [{ id, name, windows, closing, canForce, where, processes, ramMb, state, closeOnly }], hidden, problem } (sempre 200; cache de 2 s) */
     runningList: () => readList('running'),
+    /**
+     * GET /api/running/icon?id=<12 hex> -> { status: 200, png } ou { status, body: { error } }.
+     * 400 id fora do padrão · 404 id que não está na última lista que a ponte leu (60 s) ou ícone que o host não deu · 409 jogo/fechado/desligada · 429 limite · 502 host · 504 sem-resposta.
+     * Modo Jogo = 409 sem ir ao host (e sem servir o guardado). Guardado por id (LRU de 100); nunca log, nome nem caminho.
+     * @param {unknown} id
+     */
+    async runningIcon(id) {
+      if (typeof id !== 'string' || !APP_ID_RE.test(id)) return { status: 400, body: { error: 'valor' } };
+      if (isGameMode()) return { status: 409, body: { error: 'jogo' } };
+      const t = now();
+      if (!runningSeen.ids.has(id) || t - runningSeen.at > RUNNING_IDS_VALID_MS || runningSeen.at > t) return { status: 404, body: { error: 'nao-achado' } };
+      const hit = icons.get(id);
+      if (hit) {
+        icons.delete(id); // volta para o fim: o mais antigo é o que sai
+        icons.set(id, hit);
+        return { status: 200, png: hit };
+      }
+      let running = iconPending.get(id);
+      if (!running) {
+        if (iconInFlight >= ICON_IN_FLIGHT_MAX) return { status: 429, body: { error: 'limite' } };
+        iconInFlight++;
+        running = (async () => {
+          const result = await ask('running.icon', id);
+          if (result.kind === 'closed') return { status: 409, body: { error: 'fechado' } };
+          if (result.kind === 'off') return { status: 409, body: { error: 'desligada' } };
+          if (result.kind === 'timeout') return { status: 504, body: { error: 'sem-resposta' } };
+          if (result.kind === 'bad') return { status: 502, body: { error: 'host' } };
+          if (!result.answer.ok) return result.answer.erro === 'jogo' ? { status: 409, body: { error: 'jogo' } } : { status: 404, body: { error: 'nao-achado' } };
+          const png = normalizeIcon(result.answer.resultado);
+          if (!png) return { status: 404, body: { error: 'nao-achado' } }; // resposta fora do formato (grande demais, não é PNG): sem ícone
+          icons.set(id, png);
+          while (icons.size > ICON_CACHE_MAX) icons.delete(/** @type {string} */ (icons.keys().next().value));
+          return { status: 200, png };
+        })().finally(() => {
+          iconInFlight--;
+          iconPending.delete(id);
+        });
+        iconPending.set(id, running);
+      }
+      return await running;
+    },
     /** GET /api/shortcuts -> { items: [{ id, name, icon, confirm }], problem } (sempre 200; cache de 30 s) */
     shortcutsList: () => readList('shortcuts'),
     /** Pedido cru ao host, sem lista branca nem limite da ponte: só para quem tem a própria lista (screen.js); nunca recebe texto do celular */
@@ -488,4 +556,4 @@ function createActions({ paths, now = Date.now, log = () => {}, isAlive, isGameM
   };
 }
 
-module.exports = { createActions, validateAction, normalizePcState, normalizeApps, normalizeRunning, normalizeShortcuts, normalizeShortcutState, readUsage, SHORTCUTS_CACHE_MS, ACTIONS, APPS_CACHE_MS, RUNNING_CACHE_MS, ANSWER_MAX_CHARS, ANSWER_WAIT_MS, STATE_CACHE_MS, RATE_MAX, RATE_WINDOW_MS, MAX_IN_FLIGHT };
+module.exports = { createActions, validateAction, normalizePcState, normalizeApps, normalizeRunning, normalizeIcon, normalizeShortcuts, ICON_MAX_BYTES, ICON_CACHE_MAX, ICON_IN_FLIGHT_MAX, RUNNING_IDS_VALID_MS, normalizeShortcutState, readUsage, SHORTCUTS_CACHE_MS, ACTIONS, APPS_CACHE_MS, RUNNING_CACHE_MS, ANSWER_MAX_CHARS, ANSWER_WAIT_MS, STATE_CACHE_MS, RATE_MAX, RATE_WINDOW_MS, MAX_IN_FLIGHT };

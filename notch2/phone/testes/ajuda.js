@@ -31,14 +31,15 @@ function request(port, { method = 'GET', url = '/', headers = {}, body, host }) 
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => {
-        const text = Buffer.concat(chunks).toString('utf8');
+        const buffer = Buffer.concat(chunks);
+        const text = buffer.toString('utf8');
         let json = null;
         try {
           json = JSON.parse(text);
         } catch {
           // estático
         }
-        resolve({ status: res.statusCode, headers: res.headers, text, json });
+        resolve({ status: res.statusCode, headers: res.headers, text, json, buffer });
       });
     });
     req.on('error', reject);

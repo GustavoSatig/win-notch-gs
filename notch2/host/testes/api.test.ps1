@@ -109,7 +109,7 @@ Check 'pedido: valor numérico em ação que não leva (media.next 5) = valor' (
 Check 'pedido: ação em lista de um item não vale como texto' (Parsed '{"formato":1,"acao":["ping"]}') 'False|acao|||?'
 Check 'pedido: formato em lista de um item não vale' (Parsed '{"formato":[1],"acao":"ping"}') 'False|acao|||?'
 Check 'pedido: valor numérico em notch.open = valor' (Parsed (Req 'notch.open' 5)) 'False|valor|notch.open||teste'
-Check 'pedido: a lista tem 39 ações' $API_ACTIONS.Count 39
+Check 'pedido: a lista tem 40 ações' $API_ACTIONS.Count 40
 
 # ----- 2. cada ação vira a mensagem certa -----
 $c = New-Ctx
@@ -445,18 +445,23 @@ foreach ($a in 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout', 'pc.cancel
     Check "pedido: $a com valor = valor" (Parsed (Req $a 'agora')) "False|valor|$a||teste"
 }
 Check 'pedido: maiúscula na ação (PC.Shutdown) = acao' (Parsed (Req 'PC.Shutdown')) 'False|acao|||teste'
-foreach ($a in 'apps.list', 'apps.launch', 'running.list', 'running.close', 'running.kill', 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout') { Check "lista branca: $a fora do Modo Jogo" $API_ACTIONS[$a].game $false }
+Check 'pedido: running.icon com id' (Parsed (Req 'running.icon' $ID1)) "True||running.icon|$ID1|teste"
+foreach ($bad in '"0123456789AB"', '"0123456789a"', '"0123456789abc"', '"0123456789ab\n"', '12', 'null', '["0123456789ab"]') {
+    Check "pedido: running.icon com $bad = valor" (Parsed ('{"formato":1,"acao":"running.icon","valor":' + $bad + ',"origem":"teste"}')) 'False|valor|running.icon||teste'
+}
+Check 'pedido: running.icon sem valor = valor' (Parsed (Req 'running.icon')) 'False|valor|running.icon||teste'
+foreach ($a in 'apps.list', 'apps.launch', 'running.list', 'running.icon', 'running.close', 'running.kill', 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout') { Check "lista branca: $a fora do Modo Jogo" $API_ACTIONS[$a].game $false }
 Check 'lista branca: pc.cancel passa no Modo Jogo' $API_ACTIONS['pc.cancel'].game $true
-Check 'lista branca: as duas listas são consultas (quiet)' @($API_ACTIONS['apps.list'].quiet, $API_ACTIONS['running.list'].quiet, [bool]$API_ACTIONS['apps.launch'].quiet, [bool]$API_ACTIONS['pc.shutdown'].quiet) @($true, $true, $false, $false)
-Check 'lista branca: só as ações com id têm pattern' (@($API_ACTIONS.Keys | Where-Object { $API_ACTIONS[$_].pattern }) -join ',') 'apps.launch,running.close,running.kill,shortcut.run'
-Check 'lista branca: 39 ações' $API_ACTIONS.Count 39
+Check 'lista branca: as listas e o ícone são consultas (quiet)' @($API_ACTIONS['apps.list'].quiet, $API_ACTIONS['running.list'].quiet, $API_ACTIONS['running.icon'].quiet, [bool]$API_ACTIONS['apps.launch'].quiet, [bool]$API_ACTIONS['running.close'].quiet, [bool]$API_ACTIONS['pc.shutdown'].quiet) @($true, $true, $true, $false, $false, $false)
+Check 'lista branca: só as ações com id têm pattern' (@($API_ACTIONS.Keys | Where-Object { $API_ACTIONS[$_].pattern }) -join ',') 'apps.launch,running.icon,running.close,running.kill,shortcut.run'
+Check 'lista branca: 40 ações' $API_ACTIONS.Count 40
 
 $c = New-Ctx
 foreach ($a in 'apps.list', 'running.list', 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout', 'pc.cancel') { Check "ação: $a vira kind host" (Show-Msg (ConvertTo-ApiMessage $a $null $c)) 'host' }
-foreach ($a in 'apps.launch', 'running.close', 'running.kill') { Check "ação: $a vira kind host" (Show-Msg (ConvertTo-ApiMessage $a $ID1 $c)) 'host' }
+foreach ($a in 'apps.launch', 'running.icon', 'running.close', 'running.kill') { Check "ação: $a vira kind host" (Show-Msg (ConvertTo-ApiMessage $a $ID1 $c)) 'host' }
 $co = New-Ctx; $co.appsOn = $false
 foreach ($a in 'apps.list', 'running.list') { Check "ação: $a sem o módulo Apps = modulo" (Show-Msg (ConvertTo-ApiMessage $a $null $co)) 'erro:modulo' }
-foreach ($a in 'apps.launch', 'running.close', 'running.kill') { Check "ação: $a sem o módulo Apps = modulo" (Show-Msg (ConvertTo-ApiMessage $a $ID1 $co)) 'erro:modulo' }
+foreach ($a in 'apps.launch', 'running.icon', 'running.close', 'running.kill') { Check "ação: $a sem o módulo Apps = modulo" (Show-Msg (ConvertTo-ApiMessage $a $ID1 $co)) 'erro:modulo' }
 Check 'ação: energia não depende do módulo Apps' (Show-Msg (ConvertTo-ApiMessage 'pc.shutdown' $null $co)) 'host'
 
 # pedido inteiro: o resultado do remote.ps1 volta inteiro, o limitador e o log
@@ -469,9 +474,12 @@ $okList = 0; foreach ($i in 1..30) { if ((Invoke-Resolve (Req 'apps.list')).ok -
 Check 'pedido inteiro: 30 apps.list e 30 running.list seguidos passam (fora do limitador)' @($okList, $st3.Count) @(30, 0)
 $st3.Clear()
 Check 'pedido inteiro: Resolve não chamou o remote.ps1' $script:remoteCalls.Count 0
+$okIcon = 0; foreach ($i in 1..30) { $ri = Invoke-Resolve (Req 'running.icon' $ID1); if ($ri.ok -and $ri.quiet -and $ri.hostRun) { $okIcon++ } }
+Check 'pedido inteiro: 30 running.icon seguidos passam (quiet, fora do limitador e do log)' @($okIcon, $st3.Count) @(30, 0)
+$st3.Clear()
 $script:gameOn = $true
 foreach ($a in 'apps.list', 'running.list', 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout') { $r = Invoke-Resolve (Req $a); $st3.Clear(); Check "Modo Jogo: $a = jogo" @($r.ok, $r.erro) @($false, 'jogo') }
-foreach ($a in 'apps.launch', 'running.close', 'running.kill') { $r = Invoke-Resolve (Req $a $ID1); $st3.Clear(); Check "Modo Jogo: $a = jogo" @($r.ok, $r.erro) @($false, 'jogo') }
+foreach ($a in 'apps.launch', 'running.icon', 'running.close', 'running.kill') { $r = Invoke-Resolve (Req $a $ID1); $st3.Clear(); Check "Modo Jogo: $a = jogo" @($r.ok, $r.erro) @($false, 'jogo') }
 $r = Invoke-Resolve (Req 'pc.cancel'); $st3.Clear()
 Check 'Modo Jogo: pc.cancel passa' $r.ok $true
 $script:gameOn = $false

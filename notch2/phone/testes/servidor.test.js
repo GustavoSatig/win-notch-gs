@@ -143,6 +143,36 @@ test('401 sem Bearer / 403 sem login, login errado e Host fora', async () => {
   }
 });
 
+test('GET /api/running/icon: passa pela mesma cadeia das outras rotas (Host, Origin, dono, Bearer); sem token 401, mesmo sendo imagem', async () => {
+  const env = await boot();
+  try {
+    const { res } = await pairDevice(env);
+    const token = res.json.token;
+    const url = '/api/running/icon?id=0123456789ab';
+    const icon = (opts) => request(env.port, { url, ...opts });
+    assert.equal((await icon({ headers: asOwner() })).status, 401, 'sem Bearer');
+    assert.equal((await icon({ headers: asOwner(bearer('x'.repeat(43))) })).status, 401, 'Bearer que não existe');
+    assert.equal((await icon({ headers: asOwner({ Authorization: 'Basic abc' }) })).status, 401, 'outro esquema de autenticação');
+    assert.equal((await request(env.port, { url: '/api/running/icon', headers: asOwner() })).status, 401, 'sem id e sem token: 401 antes do 400');
+    assert.equal((await icon({ headers: bearer(token) })).status, 403, 'sem o cabeçalho do dono');
+    assert.equal((await icon({ headers: { ...bearer(token), 'Tailscale-User-Login': 'outro@x.com' } })).status, 403, 'dono errado');
+    assert.equal((await icon({ headers: asOwner(bearer(token)), host: 'evil.example.com' })).status, 403, 'Host fora da lista');
+    assert.equal((await icon({ headers: asOwner({ ...bearer(token), Origin: 'https://evil.example.com' }) })).status, 403, 'Origin fora da tailnet');
+    // com tudo certo: 400 para id fora do padrão e 404 para id que nenhuma lista trouxe (nada de ícone sem lista); nunca 200 sem a lista
+    const ok = asOwner(bearer(token));
+    assert.equal((await request(env.port, { url: '/api/running/icon?id=ABC', headers: ok })).status, 400);
+    assert.equal((await request(env.port, { url: '/api/running/icon', headers: ok })).status, 400);
+    const none = await icon({ headers: ok });
+    assert.deepEqual([none.status, none.json, none.headers['content-type']], [404, { error: 'nao-achado' }, 'application/json; charset=utf-8']);
+    assert.equal((await request(env.port, { url: `${url}`.replace('/icon', '/icon/'), headers: ok })).status, 404, 'com a barra no fim é a mesma rota');
+    assert.equal((await request(env.port, { method: 'POST', url, headers: ok, body: '{}' })).status, 405);
+    // o id da consulta nunca vai ao log
+    assert.ok(!fs.readFileSync(env.paths.log, 'utf8').includes('0123456789ab'));
+  } finally {
+    env.bridge.stop();
+  }
+});
+
 test('sem dono identificado a API fica fechada', async () => {
   const env = await boot({ status: fx('status-stopped.json') });
   try {

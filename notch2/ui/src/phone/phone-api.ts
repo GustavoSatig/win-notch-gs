@@ -1,5 +1,6 @@
 import { controlErrorKind, parsePc, type ActionBody, type ControlError, type PcData } from './control-logic'
 import { parseApps, parseRunning, type AppsData, type RunningData } from './apps-logic'
+import { ICON_MAX_BYTES } from './icon-logic'
 import { parseShortcuts, type ShortcutsData } from './shortcuts-logic'
 import { clipErrorKind, parseClipInfo, type ClipErrorKind, type ClipInfo } from './clipboard-logic'
 import { downloadErrorKind, parseOutbox, type DownloadErrorKind, type OutboxFile } from './download-logic'
@@ -106,6 +107,32 @@ export async function fetchRunning(note: NoteTarget): Promise<ApiResult<RunningD
     return data ? { ok: true, data } : { ok: false, error: 'server' }
   }
   return { ok: false, error: errorKind(status, 'state') }
+}
+
+/**
+ * Ícone (PNG de 32 px, até 24 KB) de um app da lista de abertos: GET /api/running/icon?id= com o Bearer. Um <img src> direto não manda o token, por isso
+ * a tela busca aqui e usa uma URL de blob. Qualquer falha (404, jogo, rede, resposta que não é PNG pequeno) = `null`: a tela fica na letra do nome.
+ * O id vai na URL, que não carrega nome nem token; mesma regra de endereço, sem cookie, sem Referer.
+ */
+export async function fetchRunningIcon(note: NoteTarget, id: string, signal?: AbortSignal): Promise<Blob | null> {
+  const url = /^[0-9a-f]{12}$/.test(id) ? noteUrl(note.host, '/api/running/icon') : null
+  if (!url) return null
+  const abort = new AbortController()
+  const timer = window.setTimeout(() => abort.abort(), TIMEOUT_MS)
+  if (signal) {
+    if (signal.aborted) abort.abort()
+    else signal.addEventListener('abort', () => abort.abort(), { once: true })
+  }
+  try {
+    const res = await fetch(`${url}?id=${id}`, { headers: auth(note), cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal: abort.signal })
+    if (res.status !== 200 || !/^image\/png\b/i.test(res.headers.get('Content-Type') ?? '')) return null
+    const blob = await res.blob()
+    return blob.size > 0 && blob.size <= ICON_MAX_BYTES ? new Blob([blob], { type: 'image/png' }) : null
+  } catch {
+    return null
+  } finally {
+    window.clearTimeout(timer)
+  }
 }
 
 /** Atalhos configurados no PC (id, nome, ícone e se pedem confirmação). Sempre 200 na ponte: o motivo da falta vem em `problem` */

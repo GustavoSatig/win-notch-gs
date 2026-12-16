@@ -240,7 +240,102 @@ Check 'leitura que falha = falhou (nunca lança)' (Invoke-RemoteAction 'running.
 $script:REMOTE_SNAPSHOT = { $script:snapReads++; @{ blocked = $script:snapBlocked; rows = $script:fakeRows } }
 Check 'o log da falha não leva nome' (($script:logs -join '|') -match 'leitura falhou|AppSecreto') $false
 
-# ---------- 7. o arquivo ----------
+# ---------- 7. o ícone do app (running.icon) ----------
+# Extrator falso: grava a origem pedida (shell:AppsFolder\<AUMID> ou .exe) e devolve os bytes combinados; nenhum ícone nem app de verdade
+$script:iconCalls = New-Object System.Collections.Generic.List[string]
+$script:iconBytes = [byte[]](1..40); $script:iconThrow = $false
+$script:REMOTE_ICON = { param($source) $script:iconCalls.Add($source); if ($script:iconThrow) { throw 'AppSecreto explodiu' }; , $script:iconBytes }
+function Reset-Icons { Reset-Fakes; $script:remoteIcons = @{}; $script:iconCalls.Clear(); $script:iconBytes = [byte[]](1..40); $script:iconThrow = $false; $script:remoteProtection = $PROT }
+function Ask-Icon([string]$id) { Invoke-RemoteAction 'running.icon' $id }
+function Id-Named([string]$nome) { @((Invoke-RemoteAction 'running.list' $null).resultado.apps | Where-Object { $_.nome -ceq $nome })[0].id }
+
+Reset-Icons
+$script:fakeRows = @((Row 2 1 'C:\Apps\Visivel\visivel.exe' 11 1 40MB), (Row 3 1 'C:\Program Files\nodejs\node.exe' 12 0))
+$idVis = Id-Named 'visivel'
+$x = Ask-Icon $idVis
+Check 'ícone: id da última lista = ok e { png } em base64' "$($x.ok)/$(@($x.resultado.Keys) -join ',')/$($x.resultado.png -ceq [Convert]::ToBase64String([byte[]](1..40)))" 'True/png/True'
+Check 'ícone: app comum = o .exe do grupo, uma extração só' ($script:iconCalls -join '|') 'C:\Apps\Visivel\visivel.exe'
+$x = Ask-Icon $idVis
+Check 'ícone: segunda vez vem do que ficou guardado (nenhuma extração nova)' "$($x.ok)/$($script:iconCalls.Count)" 'True/1'
+Check 'ícone: nada de caminho no resultado e nenhum nome no log' ((($x.resultado | ConvertTo-Json -Compress) + ($script:logs -join '|')) -match 'Apps|Visivel|\\') $false
+$script:now = 1061.0
+Check 'ícone: lista de mais de 60 s = falhou, sem extrair' "$((Ask-Icon $idVis).erro)/$($script:iconCalls.Count)" 'falhou/1'
+$script:now = 1000.0
+$idNode = Get-RemoteId 'run' 'c:\program files\nodejs\node.exe'
+Check 'ícone: app escondido (node, protegido) nunca está na lista = falhou, sem extrair' "$((Ask-Icon $idNode).erro)/$($script:iconCalls.Count)" 'falhou/1'
+Check 'ícone: id fora da última lista = falhou, sem extrair' "$((Ask-Icon 'aaaaaaaaaaaa').erro)/$($script:iconCalls.Count)" 'falhou/1'
+foreach ($bad in 'ABC', '0123456789AB', '0123456789abc', '', "0123456789ab`n") { Check "ícone: id fora do padrão ($($bad -replace "`n", '\n')) = falhou" (Ask-Icon $bad).erro 'falhou' }
+$script:fakeRows = @((Row 3 1 'C:\Program Files\nodejs\node.exe' 12 0))
+[void](Invoke-RemoteAction 'running.list' $null)
+Check 'ícone: o app saiu da lista = o ícone guardado some e o id vira falhou' "$($script:remoteIcons.Count)/$((Ask-Icon $idVis).erro)" '0/falhou'
+
+# app da Store: o ícone do Iniciar pelo AUMID; sem o app no Iniciar, o .exe
+Reset-Icons
+$script:fakeRows = $wa; $script:startApps = $waApps
+$idWa = Id-Named 'WhatsApp'
+$x = Ask-Icon $idWa
+Check 'ícone da Store: shell:AppsFolder\<AUMID> (não o caminho do pacote)' "$($x.ok)/$($script:iconCalls -join '|')" 'True/shell:AppsFolder\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App'
+Reset-Icons
+$script:fakeRows = $wa; $script:startApps = @()
+$idWa2 = Id-Named 'WhatsApp.Root'
+[void](Ask-Icon $idWa2)
+Check 'ícone da Store sem o app no Iniciar: tenta o .exe do pacote' ($script:iconCalls -join '|') $whats
+
+# trava: Modo Jogo, tela cheia e anti-cheat = jogo, sem extrair nada (nem o ícone guardado sai)
+Reset-Icons
+$script:fakeRows = @((Row 2 1 'C:\Apps\Visivel\visivel.exe' 11 1 40MB)); $idVis = Id-Named 'visivel'; [void](Ask-Icon $idVis); $script:iconCalls.Clear()
+$script:gameOn = $true;  Check 'ícone no Modo Jogo = jogo, sem extrair' "$((Ask-Icon $idVis).erro)/$($script:iconCalls.Count)" 'jogo/0'
+$script:gameOn = $false; $script:fullscreen = $true;  Check 'ícone com tela cheia = jogo, sem extrair' "$((Ask-Icon $idVis).erro)/$($script:iconCalls.Count)" 'jogo/0'
+$script:fullscreen = $false; $script:REMOTE_ANTICHEAT = { $true }
+Check 'ícone com anti-cheat rodando = jogo, sem extrair (e o ícone guardado também não sai: a trava vem antes)' "$((Ask-Icon $idVis).erro)/$($script:iconCalls.Count)/$($script:remoteIcons.Count)" 'jogo/0/1'
+$script:REMOTE_ANTICHEAT = { $false }
+Check 'ícone: pedir ícone não lê a lista de processos (só o running.list de antes leu)' $script:snapReads 1
+Check 'ícone: sem a trava, o ícone guardado volta a sair' (Ask-Icon $idVis).ok $true
+
+# nomes da lista de "não abrir" e jogos nunca são abertos para o ícone, mesmo que um id desses chegasse ao mapa
+Reset-Icons
+foreach ($bad in 'C:\Program Files\FACEIT AC\faceit.exe', 'C:\Program Files\FACEIT AC\faceitclient.exe', 'C:\GC\GCAC.exe', 'C:\GC\emac_x.exe', 'C:\Riot\vgc.exe', 'C:\Riot\vgtray.exe', 'C:\EAC\EasyAntiCheat_EOS.exe', 'C:\BE\BEService.exe', 'C:\Jogos\cs2.exe', 'D:\SteamLibrary\steamapps\common\Jogo\jogo.exe', 'C:\Program Files\Epic Games\Fortnite\f.exe') {
+    $script:remoteRunning = @{ 'bbbbbbbbbbbb' = @{ exe = $bad; at = 1000.0; key = $bad.ToLowerInvariant(); nome = 'x' } }
+    Check "ícone: $([IO.Path]::GetFileName($bad)) nunca é aberto" "$((Ask-Icon 'bbbbbbbbbbbb').erro)/$($script:iconCalls.Count)" 'falhou/0'
+}
+
+# tamanho, falha e erro do extrator
+Reset-Icons
+$script:fakeRows = @((Row 2 1 'C:\Apps\Visivel\visivel.exe' 11 1 40MB)); $idVis = Id-Named 'visivel'
+$script:iconBytes = New-Object byte[] (24 * 1024 + 1)
+Check 'ícone de 24 KB + 1 byte = falhou (e não fica guardado)' "$((Ask-Icon $idVis).erro)/$($script:remoteIcons.Count)" 'falhou/0'
+$script:iconBytes = New-Object byte[] (24 * 1024)
+Check 'ícone de exatamente 24 KB = ok' (Ask-Icon $idVis).ok $true
+$script:remoteIcons = @{}; $script:iconBytes = [byte[]]@()
+Check 'extrator sem bytes = falhou' (Ask-Icon $idVis).erro 'falhou'
+$script:REMOTE_ICON = { param($source) $script:iconCalls.Add($source); $null }
+Check 'extrator sem ícone ($null) = falhou' (Ask-Icon $idVis).erro 'falhou'
+$script:REMOTE_ICON = { param($source) $script:iconCalls.Add($source); throw 'AppSecreto explodiu' }
+$script:logs.Clear()
+$x = Ask-Icon $idVis
+Check 'extrator que lança = falhou, nunca lança, e o log só leva o tipo do erro' "$($x.erro)/$($script:logs -join '|')" 'falhou/Celular (ícone): RuntimeException'
+Check 'extrator que lança: nenhum nome no log' (($script:logs -join '|') -match 'AppSecreto|Visivel') $false
+$script:REMOTE_ICON = { param($source) $script:iconCalls.Add($source); if ($script:iconThrow) { throw 'AppSecreto explodiu' }; , $script:iconBytes }
+
+# guardados: no máximo 120 (passou, recomeça)
+Reset-Icons
+$script:fakeRows = @((Row 2 1 'C:\Apps\Visivel\visivel.exe' 11 1 40MB)); $idVis = Id-Named 'visivel'
+foreach ($i in 1..$REMOTE_ICON_CACHE_MAX) { $script:remoteIcons["{0:x12}" -f $i] = 'AAAA' }
+[void](Ask-Icon $idVis)
+Check 'ícones guardados passam de 120 = recomeça só com o novo' "$($script:remoteIcons.Count)/$($script:remoteIcons.ContainsKey($idVis))" '1/True'
+
+# o extrator de verdade (só lê o ícone de um arquivo do Windows: nenhum app é aberto): PNG de 32 px, até 24 KB
+Add-Type -AssemblyName PresentationCore
+Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $HOST_DIR 'apps.cs')))
+$png = Get-RemoteIconPng "$env:WINDIR\explorer.exe"
+$sig = if ($png) { ($png[0..7] -join ',') } else { '' }
+Check 'ícone de verdade: assinatura PNG' $sig '137,80,78,71,13,10,26,10'
+Check 'ícone de verdade: até 24 KB' ($png.Length -gt 0 -and $png.Length -le (24 * 1024)) $true
+$dec = New-Object System.Windows.Media.Imaging.PngBitmapDecoder((New-Object IO.MemoryStream (, [byte[]]$png)), 'PreservePixelFormat', 'None')
+Check 'ícone de verdade: 32 x 32' "$($dec.Frames[0].PixelWidth)x$($dec.Frames[0].PixelHeight)" '32x32'
+Check 'ícone de verdade: arquivo que não existe = $null' ($null -eq (Get-RemoteIconPng 'C:\naoexiste\nada.exe')) $true
+
+# ---------- 8. o arquivo ----------
 $apps = [IO.File]::ReadAllText((Join-Path $HOST_DIR 'remote-apps.ps1'))
 $cs = [IO.File]::ReadAllText((Join-Path $HOST_DIR 'running-apps.cs'))
 Check 'remote-apps.ps1 tem BOM UTF-8' ([IO.File]::ReadAllBytes((Join-Path $HOST_DIR 'remote-apps.ps1'))[0..2] -join ',') '239,187,191'

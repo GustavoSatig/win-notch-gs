@@ -42,9 +42,9 @@ test('lista da ponte: só ações do api.ps1, sem notch.*, sem ping, filtro do M
     assert.equal(spec.game, host.get(id).game, `${id}: o Modo Jogo diz outra coisa no host`);
   }
   for (const id of ACTIONS.keys()) assert.ok(!id.startsWith('notch.') && id !== 'ping' && id !== 'state.get', id);
-  // tudo que o host aceita e a ponte não é decisão consciente: notch.*, ping, state.get e as duas listas (rotas próprias: GET /api/apps e /api/running)
+  // tudo que o host aceita e a ponte não é decisão consciente: notch.*, ping, state.get e as duas listas e o ícone dos abertos (rotas próprias: GET /api/apps, /api/running e /api/running/icon)
   const left = [...host.keys()].filter((id) => !ACTIONS.has(id)).sort();
-  assert.deepEqual(left, ['apps.list', 'input.start', 'input.stop', 'notch.open', 'notch.reopen', 'ping', 'running.list', 'screen.control', 'screen.start', 'screen.stop', 'screen.switch', 'shortcuts.list', 'state.get']);
+  assert.deepEqual(left, ['apps.list', 'input.start', 'input.stop', 'notch.open', 'notch.reopen', 'ping', 'running.icon', 'running.list', 'screen.control', 'screen.start', 'screen.stop', 'screen.switch', 'shortcuts.list', 'state.get']);
   // ligar o Modo Jogo (fecha apps) nunca passa sem confirmação
   assert.equal(ACTIONS.get('game.on').confirm, true);
   assert.equal(ACTIONS.get('game.toggle').confirm, true);
@@ -134,7 +134,8 @@ test('POST /api/action: pedido por arquivo no formato da API local, origem celul
     const log = fs.readFileSync(t.env.paths.log, 'utf8');
     assert.match(log, /ação do celular: media\.playPause ok/);
     assert.match(log, /ação do celular: sound\.volume ok/);
-    assert.ok(!/40|Bearer|token/i.test(log.split('\n').filter((l) => l.includes('ação do celular')).join('\n')), 'valor e token fora do log');
+    // só a mensagem de cada linha (o carimbo de hora do começo pode conter "40" e dava falha de vez em quando)
+    assert.ok(!/40|Bearer|token/i.test(log.split('\n').filter((l) => l.includes('ação do celular')).map((l) => l.slice(l.indexOf('ação do celular'))).join('\n')), 'valor e token fora do log');
   } finally {
     t.done();
   }
@@ -900,6 +901,291 @@ test('pedido ao host: id do app e ação de energia chegam como valor/ação, e 
     assert.match(log, /ação do celular: running\.kill ok/);
     assert.match(log, /ação do celular: pc\.shutdown ok/);
     assert.match(log, /ação do celular: pc\.cancel ok/);
+  } finally {
+    t.done();
+  }
+});
+
+// ---------- Ícones dos abertos (GET /api/running/icon, ação running.icon do host) ----------
+const { normalizeIcon, ICON_MAX_BYTES, ICON_CACHE_MAX, ICON_IN_FLIGHT_MAX, RUNNING_IDS_VALID_MS } = require('../actions');
+const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+/** PNG de mentira: a assinatura e `extra` bytes (a ponte só confere assinatura e tamanho) */
+const pngOf = (extra = 40, fill = 7) => Buffer.concat([PNG_SIG, Buffer.alloc(extra, fill)]);
+const iconAnswer = (buf) => ({ ok: true, resultado: { png: buf.toString('base64') } });
+const hex12 = (i) => i.toString(16).padStart(12, '0');
+/** Lista de abertos do host com `n` apps (ids hex12(0..n-1)) */
+const runningOf = (n) => ({ apps: Array.from({ length: n }, (_, i) => ({ id: hex12(i), nome: `App ${i}`, janelas: 1, onde: 'janela', processos: 1, ramMb: 10 })), protegidos: 0 });
+
+test('normalizeIcon: só PNG de até 24 KB em base64 limpo; o resto vira null', () => {
+  const good = pngOf(100);
+  assert.deepEqual(normalizeIcon({ png: good.toString('base64') }), good);
+  assert.deepEqual(normalizeIcon({ png: good.toString('base64'), caminho: 'C:\\segredo' }), good, 'campo extra é ignorado');
+  const edge = pngOf(ICON_MAX_BYTES - PNG_SIG.length);
+  assert.equal(edge.length, ICON_MAX_BYTES);
+  assert.equal(normalizeIcon({ png: edge.toString('base64') }).length, ICON_MAX_BYTES, 'exatamente 24 KB vale');
+  assert.equal(normalizeIcon({ png: pngOf(ICON_MAX_BYTES - PNG_SIG.length + 1).toString('base64') }), null, '24 KB + 1 byte não');
+  assert.equal(normalizeIcon({ png: Buffer.alloc(200000, 1).toString('base64') }), null, 'enorme não');
+  for (const bad of [null, undefined, 'png', [], {}, { png: '' }, { png: 5 }, { png: ['AAAA'] }, { png: 'não é base64!!' }, { png: `data:image/png;base64,${good.toString('base64')}` }, { png: good.toString('base64').slice(0, -1) }, { png: `${good.toString('base64')}\n` }, { png: Buffer.alloc(40, 1).toString('base64') }, { png: PNG_SIG.toString('base64') }, { png: Buffer.from('GIF89a-isto-nao-e-png-nem-de-longe').toString('base64') }]) {
+    assert.equal(normalizeIcon(bad), null, JSON.stringify(bad));
+  }
+});
+
+test('GET /api/running/icon: só id da última lista, PNG de verdade, host pedido uma vez por id, 400/404/405 e 401 sem token', async () => {
+  const png = pngOf(300, 9);
+  let iconCalls = 0;
+  const t = await setup((req) => {
+    if (req.acao === 'running.list') return { ok: true, resultado: RUNNING_NEW_RAW };
+    if (req.acao === 'running.icon') {
+      iconCalls++;
+      return iconAnswer(png);
+    }
+    return { ok: true };
+  });
+  try {
+    const icon = (id, headers) => request(t.env.port, { method: 'GET', url: `/api/running/icon?id=${id}`, headers: headers || asOwner(bearer(t.token)) });
+    // nenhuma lista lida ainda: nenhum id vale
+    let res = await icon(ID_A);
+    assert.deepEqual([res.status, res.json], [404, { error: 'nao-achado' }]);
+    assert.equal(t.host.requests.length, 0, 'sem lista, nada vai ao host');
+    // a lista de abertos (a mesma rota da tela) é o que dá o direito ao ícone
+    assert.equal((await call(t.env, t.token, 'GET', '/api/running')).status, 200);
+    res = await icon(ID_A);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers['content-type'], 'image/png');
+    assert.equal(res.headers['cache-control'], 'no-store');
+    assert.equal(res.headers['content-length'], String(png.length));
+    assert.equal(res.headers['x-content-type-options'], 'nosniff');
+    assert.deepEqual(res.buffer, png, 'os bytes do PNG chegam inteiros');
+    assert.deepEqual(t.host.requests.at(-1), { formato: 1, acao: 'running.icon', valor: ID_A, origem: 'celular' });
+    // segunda vez: da memória da ponte (o host não é perguntado de novo)
+    const again = await icon(ID_A);
+    assert.deepEqual([again.status, again.buffer.equals(png), iconCalls], [200, true, 1]);
+    // outro id da lista: outra pergunta
+    assert.equal((await icon(ID_B)).status, 200);
+    assert.equal(iconCalls, 2);
+    // id que não está na lista que a ponte viu: 404 e o host nem é perguntado
+    for (const other of ['123456789abc', 'abcdefabcdef']) {
+      res = await icon(other);
+      assert.deepEqual([res.status, res.json], [404, { error: 'nao-achado' }], other);
+    }
+    assert.equal(iconCalls, 2);
+    // id fora do padrão (ou sem id, ou repetido de forma estranha) = 400
+    for (const bad of ['', 'ABC', '0123456789AB', '0123456789a', '0123456789abc', '0123456789ab%0A', '0123456789ag', `${ID_A}&id=${ID_B}x`, '..%2F..%2Fx', '%00']) {
+      res = await icon(bad);
+      assert.deepEqual([res.status, res.json], [400, { error: 'valor' }], JSON.stringify(bad));
+    }
+    res = await request(t.env.port, { url: '/api/running/icon', headers: asOwner(bearer(t.token)) });
+    assert.deepEqual([res.status, res.json], [400, { error: 'valor' }], 'sem id');
+    assert.equal(iconCalls, 2, 'nenhuma recusa chegou ao host');
+    // só GET
+    for (const method of ['POST', 'PUT', 'DELETE']) {
+      res = await request(t.env.port, { method, url: `/api/running/icon?id=${ID_A}`, headers: asOwner(bearer(t.token)), body: method === 'DELETE' ? undefined : '{}' });
+      assert.equal(res.status, 405, method);
+      assert.equal(res.headers.allow, 'GET');
+    }
+    // 401 sem token (nem para imagem), com token errado ou revogado; 403 sem o dono
+    assert.equal((await icon(ID_A, asOwner())).status, 401);
+    assert.equal((await icon(ID_A, asOwner(bearer('x'.repeat(43))))).status, 401);
+    assert.equal((await icon(ID_A, bearer(t.token))).status, 403, 'sem o cabeçalho do dono');
+    assert.equal((await icon(ID_A, { ...bearer(t.token), 'Tailscale-User-Login': 'outro@x.com' })).status, 403);
+    assert.equal((await request(t.env.port, { url: `/api/running/icon?id=${ID_A}`, headers: asOwner(bearer(t.token)), host: 'evil.example.com' })).status, 403, 'Host fora da lista');
+    assert.equal((await request(t.env.port, { url: `/api/running/icon?id=${ID_A}`, headers: asOwner({ ...bearer(t.token), Origin: 'https://evil.example.com' }) })).status, 403, 'Origin fora da tailnet');
+    assert.equal(iconCalls, 2);
+    // sem nada de id, nome ou valor no log
+    const log = fs.readFileSync(t.env.paths.log, 'utf8');
+    for (const secret of [ID_A, ID_B, 'Bloco de Notas', 'WhatsApp']) assert.ok(!log.includes(secret), `${secret} fora do log`);
+  } finally {
+    t.done();
+  }
+});
+
+test('GET /api/running/icon: resposta ruim do host (grande, não-PNG, sem png) = 404 e nada fica guardado; erros do host viram status', async () => {
+  let out = iconAnswer(pngOf(ICON_MAX_BYTES - PNG_SIG.length + 1));
+  let calls = 0;
+  const t = await setup((req) => {
+    if (req.acao === 'running.list') return { ok: true, resultado: RUNNING_NEW_RAW };
+    if (req.acao === 'running.icon') {
+      calls++;
+      return out;
+    }
+    return { ok: true };
+  });
+  try {
+    await call(t.env, t.token, 'GET', '/api/running');
+    const icon = (id = ID_A) => request(t.env.port, { url: `/api/running/icon?id=${id}`, headers: asOwner(bearer(t.token)) });
+    const cases = [
+      [iconAnswer(pngOf(ICON_MAX_BYTES - PNG_SIG.length + 1)), 404], // 24 KB + 1
+      [{ ok: true, resultado: { png: Buffer.from('isto não é um PNG, é texto').toString('base64') } }, 404],
+      [{ ok: true, resultado: { png: 'AAAA!!!' } }, 404],
+      [{ ok: true, resultado: { png: 123 } }, 404],
+      [{ ok: true, resultado: null }, 404],
+      [{ ok: true, resultado: 'texto' }, 404],
+      [{ ok: false, erro: 'falhou' }, 404],
+      [{ ok: false, erro: 'texto-livre-do-host' }, 404],
+      [{ ok: false, erro: 'jogo' }, 409],
+    ];
+    for (const [answer, status] of cases) {
+      out = answer;
+      const res = await icon();
+      assert.equal(res.status, status, JSON.stringify(answer).slice(0, 80));
+    }
+    assert.equal(calls, cases.length, 'nenhuma falha foi guardada (cada pedido foi ao host)');
+    out = iconAnswer(pngOf(ICON_MAX_BYTES - PNG_SIG.length)); // exatamente 24 KB
+    assert.equal((await icon()).status, 200);
+    out = null; // host mudo: o cache de ID_A já vale, outro id espera e dá 504
+    assert.equal((await icon()).status, 200);
+    assert.deepEqual([(await icon(ID_B)).status], [504]);
+  } finally {
+    t.done();
+  }
+});
+
+test('GET /api/running/icon: Modo Jogo = 409 sem ir ao host (nem o guardado sai); a lista com problema tira o direito de todos os ids', async () => {
+  let listOut = { ok: true, resultado: RUNNING_NEW_RAW };
+  let calls = 0;
+  const t = await setup((req) => {
+    if (req.acao === 'running.list') return listOut;
+    if (req.acao === 'running.icon') {
+      calls++;
+      return iconAnswer(pngOf(50));
+    }
+    return { ok: true };
+  });
+  try {
+    const icon = (id = ID_A) => request(t.env.port, { url: `/api/running/icon?id=${id}`, headers: asOwner(bearer(t.token)) });
+    await call(t.env, t.token, 'GET', '/api/running');
+    assert.equal((await icon()).status, 200);
+    fs.writeFileSync(t.env.paths.gameFlag, '');
+    for (const id of [ID_A, ID_B]) {
+      const res = await icon(id);
+      assert.deepEqual([res.status, res.json], [409, { error: 'jogo' }], id);
+    }
+    assert.equal(calls, 1, 'no Modo Jogo nada foi ao host');
+    fs.rmSync(t.env.paths.gameFlag);
+    assert.equal((await icon()).status, 200);
+    // o host passa a dizer "jogo" na lista: ninguém tem mais direito ao ícone
+    listOut = { ok: false, erro: 'jogo' };
+    await sleep(2100); // o cache da lista com problema dura 2 s, o da lista boa também
+    const list = await call(t.env, t.token, 'GET', '/api/running');
+    assert.equal(list.json.problem, 'jogo');
+    const res = await icon();
+    assert.deepEqual([res.status, res.json], [404, { error: 'nao-achado' }]);
+    assert.equal(calls, 1);
+  } finally {
+    t.done();
+  }
+});
+
+test('running.icon: o id vale 60 s depois da última lista; LRU de 100; pedidos juntos do mesmo id = uma pergunta só; no máximo 4 ao mesmo tempo', async () => {
+  let clock = 1_800_000_000_000;
+  let calls = [];
+  const t = await setup(async (req) => {
+    if (req.acao === 'running.list') return { ok: true, resultado: runningOf(110) };
+    if (req.acao === 'running.icon') {
+      calls.push(req.valor);
+      return iconAnswer(pngOf(20, Number.parseInt(req.valor.slice(-2), 16) & 0xff));
+    }
+    return { ok: true };
+  });
+  try {
+    const actions = createActions({ paths: t.env.paths, now: () => clock, isAlive: () => true, isGameMode: () => false, waitMs: 2000, pollMs: 10 });
+    assert.deepEqual([(await actions.runningIcon(hex12(0))).status], [404], 'antes de qualquer lista');
+    assert.equal((await actions.runningList()).apps.length, 80, 'a lista da ponte tem no máximo 80');
+    // só os 80 primeiros têm direito (o resto passou do limite da lista)
+    assert.equal((await actions.runningIcon(hex12(90))).status, 404);
+    assert.equal((await actions.runningIcon(hex12(0))).status, 200);
+    assert.deepEqual(calls, [hex12(0)]);
+    // a validade: 60 s depois da lista
+    clock += RUNNING_IDS_VALID_MS;
+    assert.equal((await actions.runningIcon(hex12(0))).status, 200, 'no limite ainda vale');
+    clock += 1;
+    assert.equal((await actions.runningIcon(hex12(0))).status, 404, 'passou de 60 s: sem lista nova não há ícone (nem o guardado)');
+    assert.equal((await actions.runningIcon(hex12(1))).status, 404);
+    await actions.runningList(); // lista nova (o cache da lista já passou)
+    assert.equal((await actions.runningIcon(hex12(0))).status, 200);
+    assert.equal(calls.length, 1, 'o ícone guardado volta a valer sem ir ao host');
+    // relógio que anda para trás: nada vale
+    clock -= 10 * 60 * 1000;
+    assert.equal((await actions.runningIcon(hex12(0))).status, 404);
+  } finally {
+    t.done();
+  }
+});
+
+test('running.icon: o 101º ícone tira o mais antigo (LRU); usar um ícone o rejuvenesce', async () => {
+  // a lista da ponte tem no máximo 80 ids; para passar de 100 ícones a lista troca de ids entre as rodadas (a ponte guarda os ícones, não a lista)
+  let clock = 1_800_000_000_000;
+  const calls = [];
+  let batch = 0;
+  const t = await setup((req) => {
+    if (req.acao === 'running.list') {
+      const ids = Array.from({ length: 80 }, (_, i) => ({ id: hex12(batch * 80 + i), nome: `App ${batch * 80 + i}`, janelas: 1, onde: 'janela', processos: 1, ramMb: 1 }));
+      return { ok: true, resultado: { apps: ids, protegidos: 0 } };
+    }
+    if (req.acao === 'running.icon') {
+      calls.push(req.valor);
+      return iconAnswer(pngOf(10));
+    }
+    return { ok: true };
+  });
+  try {
+    const actions = createActions({ paths: t.env.paths, now: () => clock, isAlive: () => true, isGameMode: () => false, waitMs: 2000, pollMs: 10 });
+    /** Troca a lista do host (lote 0 = ids 0..79, lote 1 = ids 80..159) e a lê de novo (o relógio passa o cache de 2 s da lista) */
+    const listBatch = async (n) => {
+      batch = n;
+      clock += 3000;
+      return actions.runningList();
+    };
+    assert.equal(ICON_CACHE_MAX, 100);
+    await listBatch(0);
+    for (let i = 0; i < 80; i++) assert.equal((await actions.runningIcon(hex12(i))).status, 200);
+    assert.equal(calls.length, 80);
+    await listBatch(1);
+    for (let i = 80; i < 100; i++) assert.equal((await actions.runningIcon(hex12(i))).status, 200); // 100 guardados: 0..99
+    assert.equal(calls.length, 100);
+    await listBatch(0);
+    assert.equal((await actions.runningIcon(hex12(0))).status, 200); // usar o 0 o põe no fim da fila: o mais antigo passa a ser o 1
+    assert.equal(calls.length, 100, 'o 0 estava guardado');
+    await listBatch(1);
+    assert.equal((await actions.runningIcon(hex12(100))).status, 200); // o 101º guardado: sai o 1
+    assert.equal(calls.length, 101);
+    assert.equal((await actions.runningIcon(hex12(80))).status, 200);
+    assert.equal(calls.length, 101, 'o 80 continua guardado');
+    await listBatch(0);
+    assert.equal((await actions.runningIcon(hex12(0))).status, 200);
+    assert.equal(calls.length, 101, 'o 0 foi rejuvenescido e ficou');
+    assert.equal((await actions.runningIcon(hex12(1))).status, 200);
+    assert.equal(calls.length, 102, 'o 1 era o mais antigo e saiu: o host foi perguntado de novo');
+    assert.equal(calls.at(-1), hex12(1));
+  } finally {
+    t.done();
+  }
+});
+
+test('running.icon: pedidos juntos do mesmo id = uma pergunta só; mais de 4 ao mesmo tempo = 429', async () => {
+  const calls = [];
+  const t = await setup(async (req) => {
+    if (req.acao === 'running.list') return { ok: true, resultado: runningOf(10) };
+    if (req.acao === 'running.icon') {
+      calls.push(req.valor);
+      await sleep(250);
+      return iconAnswer(pngOf(10));
+    }
+    return { ok: true };
+  });
+  try {
+    const actions = createActions({ paths: t.env.paths, now: Date.now, isAlive: () => true, isGameMode: () => false, waitMs: 3000, pollMs: 10 });
+    await actions.runningList();
+    const same = await Promise.all([actions.runningIcon(hex12(0)), actions.runningIcon(hex12(0)), actions.runningIcon(hex12(0))]);
+    assert.deepEqual(same.map((r) => r.status), [200, 200, 200]);
+    assert.deepEqual(calls, [hex12(0)], 'três pedidos juntos viraram uma pergunta');
+    calls.length = 0;
+    assert.equal(ICON_IN_FLIGHT_MAX, 4);
+    const many = await Promise.all([1, 2, 3, 4, 5, 6].map((i) => actions.runningIcon(hex12(i))));
+    assert.deepEqual(many.map((r) => r.status).sort(), [200, 200, 200, 200, 429, 429]);
+    // passado o aperto, os que sobraram passam
+    const rest = await Promise.all(many.map((r, i) => (r.status === 429 ? actions.runningIcon(hex12(i + 1)) : Promise.resolve(r))));
+    assert.ok(rest.every((r) => r.status === 200));
   } finally {
     t.done();
   }

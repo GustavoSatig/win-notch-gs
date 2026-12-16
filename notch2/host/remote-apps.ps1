@@ -12,11 +12,13 @@
 # Fechar (Close-RemoteAppGroup): WM_CLOSE em todos os processos do grupo; Fechar de vez (Stop-RemoteAppGroup): só 5 a 120 s depois do Fechar e fora da lista "só fechar",
 #   encerra o grupo todo conferindo pid + hora de início (Snapshot.TerminateChecked). Os dois repetem a trava e a foto antes de agir e avisam a interface do PC (phoneAppClose).
 # Estado de cada item (Get-RemoteAppState): fechando, continua, negado, voltou.
+# Ícone (Get-RemoteAppIcon, ação running.icon): PNG de 32 px (até 24 KB) só de um id da última lista (60 s); app da Store pelo shell:AppsFolder\<AUMID>, senão o .exe do grupo.
+#   Depois da trava (Modo Jogo, tela cheia, anti-cheat) e nunca para nome da lista de "não abrir" (anti-cheat, jogo). Nunca devolve caminho; guardado por id.
 # Usa: Write-NotchLog, Send-ToUi, Get-RemoteId, ConvertTo-RemoteName, Sort-RemoteByName, Get-RemoteNow, Get-RemoteSelfPids, Test-RemoteBlocked, New-RemoteOk/Fail,
 #      $REMOTE_GAME_EXES, $REMOTE_GAME_PATHS, $REMOTE_ID_PATTERN, $REMOTE_RUNNING_MAX, $REMOTE_LIST_VALID_S, $REMOTE_FORCE_MIN_S, $REMOTE_FORCE_MAX_S, $REMOTE_REOPEN_S,
 #      $script:REMOTE_SNAPSHOT/TRAYEXES/TRAYLIVE/CLOSER/KILLER, $script:remoteClosing/remoteKilled/remoteRunning (remote.ps1),
 #      Find-TrayStartApp, Test-TraySpyRunning, Get-TrayLive (tray.ps1), Get-ExeName, Update-StartApps, $script:startApps (apps.ps1), [Notch2.Tray.Registry] (tray.cs)
-# Expõe: Get-RemoteRunning, Close-RemoteAppGroup, Stop-RemoteAppGroup, Get-RemoteAppState, ConvertTo-RemoteAppGroups, Read-ProtectedApps, Read-RemoteSnapshot, Get-RemoteTrayExes, Get-RemoteTrayLivePids
+# Expõe: Get-RemoteRunning, Close-RemoteAppGroup, Stop-RemoteAppGroup, Get-RemoteAppIcon, Get-RemoteIconPng, Get-RemoteAppState, ConvertTo-RemoteAppGroups, Read-ProtectedApps, Read-RemoteSnapshot, Get-RemoteTrayExes, Get-RemoteTrayLivePids
 # Contrato: CONTRATOS.md §3.1 (running.*) e §2.5 (phoneAppClose)
 if ($script:csBundled -notcontains 'running-apps.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'running-apps.cs'))) } catch { Write-NotchLog "Celular (abertos, compilar): $_" } }
 
@@ -39,6 +41,11 @@ $REMOTE_PROTECTED_MIN  = @{
     pacotes    = @('Microsoft.WindowsTerminal*', 'Claude*')
     soFechar   = @()
 }
+
+# Ícone do app na lista do celular (running.icon)
+$REMOTE_ICON_PX        = 32          # lado do ícone em pixels
+$REMOTE_ICON_MAX_BYTES = 24 * 1024   # tamanho máximo do PNG
+$REMOTE_ICON_CACHE_MAX = 120         # ícones guardados (id -> PNG em base64)
 
 $script:remoteProtection = $null   # lista de proteção lida (Read-ProtectedApps); lida na primeira lista
 $script:remoteClassCache = @{}; $script:remoteClassProtection = $null   # Get-RemoteNodeClass: classe por .exe, guardada
@@ -66,6 +73,8 @@ function Test-RemotePattern($set, [string]$name) {
 }
 
 $script:remoteHelperSet = New-RemotePatternSet $REMOTE_SHARED_HELPERS
+$script:remoteSkipSet = New-RemotePatternSet $REMOTE_SKIP_NAMES   # nomes que nunca são abertos (nem para pegar o ícone)
+$script:remoteIcons = @{}                                         # id -> PNG de 32 px em base64 (só de ids da última lista)
 
 # Lê o protected-apps.json: @{ names; packages; only (conjuntos de padrões); count }. Arquivo ilegível ou fora do formato = lista mínima e uma linha no log
 function Read-ProtectedApps([string]$path = $REMOTE_PROTECTED_FILE) {
@@ -350,7 +359,56 @@ function Get-RemoteRunning {
     $list = ConvertTo-RemoteAppGroups @($snap.rows) @(& $script:REMOTE_TRAYEXES) $live $script:startApps (Get-RemoteSelfPids) $script:remoteProtection $script:remoteClosing $now $script:remoteKilled
     Clear-RemoteClosingRecords $now $list.groups
     $script:remoteRunning = $list.exes
+    foreach ($iconId in @($script:remoteIcons.Keys)) { if (-not $list.exes.ContainsKey($iconId)) { $script:remoteIcons.Remove($iconId) } }   # ícone de app que saiu da lista
     @{ apps = $list.items; protegidos = $list.protegidos }
+}
+
+# ---------- ícone do app ----------
+
+# PNG de 32 px do ícone de $source (shell:AppsFolder\<AUMID> ou caminho de .exe), em bytes; $null se o Windows não deu o ícone.
+# É o que o $script:REMOTE_ICON faz de verdade (os testes trocam por um falso). Pixels (apps.cs) já devolve pré-multiplicado; ícone de outro tamanho é redimensionado
+function Get-RemoteIconPng([string]$source) {
+    $w = 0; $h = 0
+    $px = [Notch2.Apps.Icons]::Pixels($source, $REMOTE_ICON_PX, [ref]$w, [ref]$h)
+    if (-not $px -or $w -le 0 -or $h -le 0) { return $null }
+    $bmp = [System.Windows.Media.Imaging.BitmapSource]::Create($w, $h, 96, 96, [System.Windows.Media.PixelFormats]::Pbgra32, $null, $px, $w * 4)
+    if ($w -ne $REMOTE_ICON_PX -or $h -ne $REMOTE_ICON_PX) {
+        $scale = New-Object System.Windows.Media.ScaleTransform(([double]$REMOTE_ICON_PX / $w), ([double]$REMOTE_ICON_PX / $h))
+        $bmp = New-Object System.Windows.Media.Imaging.TransformedBitmap($bmp, $scale)
+    }
+    $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
+    $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($bmp))
+    $mem = New-Object System.IO.MemoryStream
+    try { $enc.Save($mem); , $mem.ToArray() } finally { $mem.Dispose() }
+}
+
+# running.icon: ícone de um app da última lista (até 60 s). Ordem: id válido > trava (Modo Jogo, tela cheia, anti-cheat: nada é aberto) > id na última lista >
+# nome fora da lista de "não abrir" e fora de jogo > ícone guardado > extração. Falha = "falhou" (nunca caminho, nunca nome no log)
+function Get-RemoteAppIcon([string]$id) {
+    if ($id -cnotmatch $REMOTE_ID_PATTERN) { return New-RemoteFail 'falhou' }
+    if (Test-RemoteBlocked) { return New-RemoteFail 'jogo' }
+    $info = $script:remoteRunning[$id]
+    $now = Get-RemoteNow
+    if (-not $info -or ($now - [double]$info.at) -gt $REMOTE_LIST_VALID_S) { return New-RemoteFail 'falhou' }
+    $exe = [string]$info.exe
+    if (-not $exe -or -not $exe.Trim()) { return New-RemoteFail 'falhou' }
+    $name = [IO.Path]::GetFileNameWithoutExtension($exe)
+    if ((Test-RemotePattern $script:remoteSkipSet $name) -or (Test-RemoteGameNode $name $exe.ToLowerInvariant())) { return New-RemoteFail 'falhou' }   # anti-cheat e jogo nunca são abertos
+    $cached = $script:remoteIcons[$id]
+    if ($cached) { return New-RemoteOk @{ png = [string]$cached } }
+    $source = $exe
+    if ([string]$info.key -like 'pkg:*') {   # app da Store: o ícone do Iniciar (AUMID); sem ele, tenta o .exe
+        Update-StartApps
+        $app = Find-TrayStartApp $exe $script:startApps
+        if ($app) { $source = 'shell:AppsFolder\' + [string]$app.id }
+    }
+    $png = $null
+    try { $png = & $script:REMOTE_ICON $source } catch { Write-NotchLog "Celular (ícone): $($_.Exception.GetType().Name)" }
+    if ($null -eq $png -or $png.Length -eq 0 -or $png.Length -gt $REMOTE_ICON_MAX_BYTES) { return New-RemoteFail 'falhou' }
+    $text = [Convert]::ToBase64String([byte[]]$png)
+    if ($script:remoteIcons.Count -ge $REMOTE_ICON_CACHE_MAX) { $script:remoteIcons = @{} }
+    $script:remoteIcons[$id] = $text
+    New-RemoteOk @{ png = $text }
 }
 
 # ---------- fechar e fechar de vez ----------

@@ -1,5 +1,5 @@
 import { Dock, PanelBottomClose, Ruler } from 'lucide-react'
-import { DescribedOption, SettingsLink, type SettingsPageProps } from './settings-parts'
+import { DescribedOption, SettingsLink, SettingsTabs, type SettingsPageProps } from './settings-parts'
 import { useCan } from '../hooks/use-capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
 import { dockReserveKey, type DockSettings, type DockVariant, type Layout, type NotchSettings, type NotchVariant } from '../lib/settings'
@@ -14,7 +14,7 @@ const CHOICES: (ModeChoice & { label: string; detail: string })[] = [
     label: 'Notch · Neko',
     detail: 'Só o Neko pendurado no topo. Pare o mouse nele para abrir o painel; quando algo acontece (Claude trabalhando, foco, Modo Jogo), aparece a faixa.',
   },
-  { layout: 'notch', variant: 'strip', label: 'Notch · Faixa', detail: 'Faixa no topo com o Neko, a hora e os chips que você escolher em Faixa.' },
+  { layout: 'notch', variant: 'strip', label: 'Notch · Faixa', detail: 'Faixa no topo com o Neko, a hora e os chips que você escolher em Indicadores.' },
   { layout: 'dock', variant: 'neko', label: 'Dock · Neko', detail: 'Só o Neko sentado na base. Pare o mouse nele para ver o dock inteiro.' },
   { layout: 'dock', variant: 'full', label: 'Dock · Completo', detail: 'Dock inteiro na base: apps, bandeja, status, hora e avisos.' },
 ]
@@ -37,7 +37,7 @@ function ModeSketch({ layout, variant, on, reserved, top = false }: { layout: La
   )
 }
 
-// Ajustes › Modo: os 4 jeitos do notch (Notch ou Dock, cada um com 2 variantes) e onde ele fica (barra do Windows, reservar espaço).
+// Ajustes › Aparência › Modo: os 4 jeitos do notch (Notch ou Dock, cada um com 2 variantes) e onde ele fica (barra do Windows, reservar espaço).
 // O que o dock mostra (apps, ícones, selo) fica em Ajustes › Dock
 export function SettingsMode({ settings, onChange, onNavigate }: SettingsPageProps & { onNavigate: (page: SettingsPage) => void }) {
   const { dock, layout } = settings
@@ -130,16 +130,22 @@ export function SettingsMode({ settings, onChange, onNavigate }: SettingsPagePro
       </section>
 
       {layout === 'notch' ? (
-        <section className="card flex min-h-0 min-w-0 flex-col justify-around gap-2 py-2.5">
+        <section className="card flex min-h-0 min-w-0 flex-col justify-around gap-1.5 py-2">
+        <div className="flex shrink-0 items-center px-1.5">
+          <SettingsTabs page="mode" onNavigate={onNavigate} />
+        </div>
           {hideOption}
           <p className="px-1.5 text-[11px] leading-snug text-white/50">Arraste o notch para mudar de lugar. Botão direito › Voltar pro centro.</p>
           {canDock && canDockTop && (
-            <p className="px-1.5 text-[11px] leading-snug text-white/40">Quer apps, bandeja e hora sempre no topo? Escolha um Dock e a posição No topo.</p>
+            <p className="px-1.5 text-[11px] leading-snug text-white/40">Apps e hora sempre no topo? Dock › No topo.</p>
           )}
           {canDock && <SettingsLink icon={<Dock size={15} />} label="Opções do dock" detail="Apps, ícones e selo do Dock" onOpen={() => onNavigate('dock')} />}
         </section>
       ) : (
         <section className="card flex min-h-0 min-w-0 flex-col justify-between py-2.5">
+        <div className="flex shrink-0 items-center px-1.5">
+          <SettingsTabs page="mode" onNavigate={onNavigate} />
+        </div>
           {hideOption}
           {canAppBar && (
             <DescribedOption

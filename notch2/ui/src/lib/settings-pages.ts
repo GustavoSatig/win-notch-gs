@@ -1,4 +1,4 @@
-import { Bot, Cat, Dock, Gauge, Info, Keyboard, Palette, PanelBottom, PanelTop, Puzzle, Smartphone, SlidersHorizontal, Zap, type LucideIcon } from 'lucide-react'
+import { Bot, Cat, Dock, Gauge, Info, Keyboard, Paintbrush, Palette, PanelTop, Puzzle, Smartphone, SlidersHorizontal, Zap, type LucideIcon } from 'lucide-react'
 
 // Páginas da coluna lateral dos Ajustes (na ordem em que aparecem)
 export type SettingsPage = 'general' | 'mode' | 'dock' | 'closed' | 'style' | 'keys' | 'claude' | 'neko' | 'usage' | 'phone' | 'shortcuts' | 'modules' | 'about'
@@ -15,17 +15,17 @@ export interface SettingsPageInfo {
 
 export const SETTINGS_PAGES: SettingsPageInfo[] = [
   { id: 'general', label: 'Geral', icon: SlidersHorizontal, tabLabel: 'Geral' },
-  { id: 'mode', label: 'Modo', icon: PanelBottom },
+  { id: 'modules', label: 'Módulos', icon: Puzzle, parent: 'general' },
+  { id: 'mode', label: 'Aparência', icon: Palette, tabLabel: 'Modo' },
+  { id: 'closed', label: 'Indicadores', icon: PanelTop, parent: 'mode' },
+  { id: 'style', label: 'Estilo', icon: Paintbrush, parent: 'mode' },
+  { id: 'neko', label: 'Neko', icon: Cat },
   { id: 'dock', label: 'Dock', icon: Dock },
-  { id: 'closed', label: 'Faixa', icon: PanelTop },
-  { id: 'style', label: 'Estilo', icon: Palette },
   { id: 'keys', label: 'Teclado', icon: Keyboard },
   { id: 'claude', label: 'Claude', icon: Bot, tabLabel: 'Integração' },
-  { id: 'neko', label: 'Neko', icon: Cat },
   { id: 'usage', label: 'Uso da IA', icon: Gauge, parent: 'claude' },
   { id: 'phone', label: 'Celular', icon: Smartphone },
   { id: 'shortcuts', label: 'Atalhos', icon: Zap },
-  { id: 'modules', label: 'Módulos', icon: Puzzle, parent: 'general' },
   { id: 'about', label: 'Sobre', icon: Info },
 ]
 
@@ -35,12 +35,16 @@ export const navPages = (hidden: SettingsPage[] = []): SettingsPageInfo[] => SET
 /** Página da coluna que fica acesa para esta (a mãe, se for aba) */
 export const navOwner = (page: SettingsPage): SettingsPage => SETTINGS_PAGES.find((p) => p.id === page)?.parent ?? page
 
-/** Abas da página (a mãe e as filhas, na ordem); vazio se ela não tem abas */
-export function pageTabs(page: SettingsPage): SettingsPageInfo[] {
+/** Abas da página (a mãe e as filhas, na ordem, sem as escondidas); vazio se sobra uma só */
+export function pageTabs(page: SettingsPage, hidden: SettingsPage[] = []): SettingsPageInfo[] {
   const owner = navOwner(page)
-  const tabs = SETTINGS_PAGES.filter((p) => p.id === owner || p.parent === owner)
+  const tabs = SETTINGS_PAGES.filter((p) => (p.id === owner || p.parent === owner) && !hidden.includes(p.id))
   return tabs.length > 1 ? tabs : []
 }
+
+/** As escondidas mais as filhas delas: página-mãe escondida leva as abas junto */
+export const withHiddenChildren = (hidden: SettingsPage[]): SettingsPage[] =>
+  SETTINGS_PAGES.filter((p) => hidden.includes(p.id) || (p.parent !== undefined && hidden.includes(p.parent))).map((p) => p.id)
 
 // Identificador de cada ajuste: a linha dele na página leva data-setting="<id>" (a busca rola até ela).
 // Ajuste novo = id novo aqui + entrada no índice da busca (lib/settings-index.ts)
@@ -66,7 +70,7 @@ export const SETTING_IDS = [
   'dock.tray',
   'dock.trayMenu',
   'dock.date',
-  // Faixa
+  // Indicadores
   'closed.mascot',
   'closed.time',
   'closed.seconds',

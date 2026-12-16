@@ -196,7 +196,7 @@ export default function scenes(ctx) {
       await shot('e-ajustes-5-solido-claro', 420); await pageCheck('Estilo (sólido + claro)')
       console.log('  avisos:', await evaluate(`[...document.querySelectorAll('section p, section span')].map((p) => p.textContent).filter((t) => /compositor|escurecida/.test(t)).join(' / ') || 'NENHUM'`))
     },
-    // As 9 páginas da coluna (Dock é página própria; Uso da IA é aba de Claude; Módulos é aba de Geral) cabem (Notch e Dock, com e sem a página Teclado) e a coluna mostra todas.
+    // As 9 páginas da coluna (Aparência tem as abas Modo, Indicadores e Estilo; Uso da IA é aba de Claude; Módulos é aba de Geral) cabem (Notch e Dock, com e sem a página Teclado) e a coluna mostra todas.
     // Sem Teclado = sem a tecla Win e sem o aviso de volume (a página aparece com qualquer um dos dois)
     async 'estilo-paginas'() {
       for (const docked of [false, true]) {
@@ -211,6 +211,8 @@ export default function scenes(ctx) {
             await pageCheck(`${label} › ${page}`, docked)
             // Uso da IA é a aba de Claude (não tem página própria na coluna)
             if (page === 'Claude') { await clickText('Uso da IA'); await sleep(250); await pageCheck(`${label} › Claude › Uso da IA`, docked) }
+            // Indicadores e Estilo são abas de Aparência (não têm página própria na coluna)
+            if (page === 'Aparência') for (const tab of ['Indicadores', 'Estilo']) { await clickText(tab, '[data-settings-tab]'); await sleep(250); await pageCheck(`${label} › Aparência › ${tab}`, docked) }
             // Módulos é a aba de Geral (não tem página própria na coluna)
             if (page === 'Geral') { await clickText('Módulos'); await sleep(250); await pageCheck(`${label} › Geral › Módulos`, docked) }
           }
@@ -234,7 +236,8 @@ export default function scenes(ctx) {
       if (off.length) { await caps(Object.fromEntries(off.map((k) => [k, false]))); await sleep(200) }
       await openAjustes(); await sleep(500)
     }
-    await clickText('Estilo', NAV); await sleep(300)
+    await clickText('Aparência', NAV); await sleep(300)
+    await clickText('Estilo', '[data-settings-tab]'); await sleep(300)
   }
   async function lastStyle() {
     return (await evaluate(`window.__sent.filter((m) => m.type === 'notchConfigSave').slice(-1)`))[0]?.style ?? null
@@ -256,5 +259,5 @@ export default function scenes(ctx) {
     console.log(`  ${label}:`, r.length ? 'CORTE ' + r.join(' | ') : 'ok')
   }
 }
-const PAGES = ['Geral', 'Modo', 'Dock', 'Faixa', 'Estilo', 'Teclado', 'Claude', 'Neko', 'Sobre']
+const PAGES = ['Geral', 'Aparência', 'Neko', 'Dock', 'Teclado', 'Claude', 'Sobre']
 const NAV = '[class*="grid-cols-[120px"] > nav > button'

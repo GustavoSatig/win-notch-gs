@@ -31,7 +31,7 @@ export default function scenes(ctx) {
     await host(caps(capsMap)); await sleep(200)
     const y = placement.layout === 'notch' || placement.edge === 'top' ? 20 : v.h - 20
     await openAjustes(); await sleep(500)
-    await clickText('Modo'); await sleep(300)
+    await clickText('Aparência'); await sleep(300)
     for (const a of ['claude', 'vscode', 'calc', 'explorer', 'studio']) await host({ type: 'image', key: 'app:' + a, data: pngIcon(a) })
   }
   const edgeRow = () =>
@@ -120,7 +120,7 @@ export default function scenes(ctx) {
 
         // Notch: a linha não aparece (a coluna do quadro Notch · Neko não comporta) e a dica da direita manda escolher um Dock
         await openModo(v, { ...dockSettings(), layout: 'notch' }, NOTCH_PLACEMENT)
-        const hint = await evaluate(`document.body.innerText.includes('No topo') && document.body.innerText.includes('Quer apps, bandeja e hora sempre no topo?')`)
+        const hint = await evaluate(`document.body.innerText.includes('No topo') && document.body.innerText.includes('Apps e hora sempre no topo?')`)
         const rowNotch = await edgeRow()
         console.log('== Modo Notch\n  dica do topo:', ok(hint), '| linha ausente:', ok(rowNotch === null))
         await shotFull('modo-topo-notch-dica', v)

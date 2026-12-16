@@ -1,32 +1,37 @@
-// Arrumação dos Ajustes (AR1 e AR2) e Ajustes enxutos (Organizar o notch, parte 1): páginas com pai (Uso da IA é aba de Claude, Módulos é aba de Geral),
-// página Dock, índice da busca com capacidades, a opção do chip de uso só em Faixa e o aviso das teclas de volume em Teclado
+// Arrumação dos Ajustes (AR1 e AR2), Ajustes enxutos (Organizar o notch, parte 1) e Organização das abas (parte 4): páginas com pai (Uso da IA é aba de Claude,
+// Módulos é aba de Geral, Indicadores e Estilo são abas de Aparência), página Dock, índice da busca com capacidades, a opção do chip de uso só em Indicadores
+// e o aviso das teclas de volume em Teclado
 // Rodar (em notch2/ui): node --test tools/testes/*.test.mjs
 import './ts.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { SETTING_IDS, SETTINGS_PAGES, navPages, navOwner, pageTabs } = await import('../../src/lib/settings-pages.ts')
+const { SETTING_IDS, SETTINGS_PAGES, navPages, navOwner, pageTabs, withHiddenChildren } = await import('../../src/lib/settings-pages.ts')
 const { SETTINGS_INDEX, searchSettings, firstResult } = await import('../../src/lib/settings-index.ts')
 const { normalizeSettings } = await import('../../src/lib/settings.ts')
 
-test('navPages: 11 páginas, Dock depois de Modo, sem Uso da IA (aba de Claude) e sem Módulos (aba de Geral)', () => {
+test('navPages: 9 páginas, Aparência no lugar de Modo, Faixa e Estilo; sem Uso da IA, Módulos, Indicadores e Estilo (abas de outra)', () => {
   const ids = navPages([]).map((p) => p.id)
-  assert.deepEqual(ids, ['general', 'mode', 'dock', 'closed', 'style', 'keys', 'claude', 'neko', 'phone', 'shortcuts', 'about'])
-  assert.equal(ids.length, 11)
-  assert.ok(!ids.includes('modules') && !ids.includes('usage'))
+  assert.deepEqual(ids, ['general', 'mode', 'neko', 'dock', 'keys', 'claude', 'phone', 'shortcuts', 'about'])
+  assert.equal(ids.length, 9)
+  assert.ok(!ids.includes('modules') && !ids.includes('usage') && !ids.includes('closed') && !ids.includes('style'))
+  assert.equal(SETTINGS_PAGES.find((p) => p.id === 'mode')?.label, 'Aparência')
+  assert.equal(SETTINGS_PAGES.find((p) => p.id === 'closed')?.label, 'Indicadores')
 })
 
 test('navPages: as escondidas saem (Teclado sem a tecla Win e sem o aviso de volume, Dock sem o dock)', () => {
   assert.ok(!navPages(['keys']).some((p) => p.id === 'keys'))
-  assert.equal(navPages(['keys']).length, 10)
+  assert.equal(navPages(['keys']).length, 8)
   assert.ok(!navPages(['dock']).some((p) => p.id === 'dock'))
-  assert.deepEqual(navPages(['dock']).map((p) => p.id).slice(0, 3), ['general', 'mode', 'closed'])
-  assert.equal(navPages(['keys', 'dock']).length, 9)
-  assert.equal(navPages().length, 11, 'sem argumento: nenhuma escondida')
+  assert.deepEqual(navPages(['dock']).map((p) => p.id).slice(0, 3), ['general', 'mode', 'neko'])
+  assert.equal(navPages(['keys', 'dock']).length, 7)
+  assert.equal(navPages().length, 9, 'sem argumento: nenhuma escondida')
 })
 
-test('navOwner: Uso da IA acende Claude e Módulos acende Geral; as outras acendem a si mesmas', () => {
+test('navOwner: Uso da IA acende Claude, Módulos acende Geral, Indicadores e Estilo acendem Aparência; as outras acendem a si mesmas', () => {
   assert.equal(navOwner('usage'), 'claude')
+  assert.equal(navOwner('closed'), 'mode')
+  assert.equal(navOwner('style'), 'mode')
   assert.equal(navOwner('claude'), 'claude')
   assert.equal(navOwner('modules'), 'general')
   assert.equal(navOwner('general'), 'general')
@@ -42,7 +47,38 @@ test('pageTabs: Claude e Uso da IA têm as mesmas duas abas; Geral e Módulos ta
   assert.equal(pageTabs('general')[0].tabLabel, 'Geral')
   assert.equal(pageTabs('modules')[1].label, 'Módulos')
   assert.equal(SETTINGS_PAGES.find((p) => p.id === 'modules')?.parent, 'general')
-  for (const p of ['mode', 'dock', 'closed', 'style', 'keys', 'neko', 'about']) assert.deepEqual(pageTabs(p), [], p)
+  // Aparência: Modo | Indicadores | Estilo (a primeira aba usa o tabLabel da mãe, as outras o rótulo)
+  for (const page of ['mode', 'closed', 'style']) assert.deepEqual(pageTabs(page).map((p) => p.id), ['mode', 'closed', 'style'], page)
+  assert.equal(pageTabs('style')[0].tabLabel, 'Modo')
+  assert.equal(pageTabs('style')[1].label, 'Indicadores')
+  assert.equal(pageTabs('style')[2].label, 'Estilo')
+  for (const p of ['dock', 'keys', 'neko', 'about']) assert.deepEqual(pageTabs(p), [], p)
+})
+
+test('pageTabs com páginas escondidas e withHiddenChildren: a mãe escondida leva as filhas, e uma aba só não vira barra de abas', () => {
+  assert.deepEqual(pageTabs('mode', ['style']).map((p) => p.id), ['mode', 'closed'])
+  assert.deepEqual(pageTabs('closed', ['closed', 'style']), [], 'sobra só a mãe: sem abas')
+  assert.deepEqual(pageTabs('claude', ['usage']), [])
+  assert.deepEqual(pageTabs('general', []).map((p) => p.id), ['general', 'modules'])
+  assert.deepEqual([...withHiddenChildren(['mode'])].sort(), ['closed', 'mode', 'style'])
+  assert.deepEqual(withHiddenChildren(['dock']), ['dock'])
+  assert.deepEqual(withHiddenChildren([]), [])
+  assert.deepEqual([...withHiddenChildren(['claude', 'keys'])].sort(), ['claude', 'keys', 'usage'])
+  // a busca deixa de mostrar as linhas das filhas de uma mãe escondida
+  assert.ok(!searchSettings('faixa', withHiddenChildren(['mode'])).entries.some((e) => e.page === 'closed'))
+})
+
+test('busca na Aparência: "faixa" acha os closed.*, "modo" abre o quadro do Modo, "cor do humor" vai ao Neko e "estilo" acha os style.*', () => {
+  const faixa = searchSettings('faixa').entries.map((e) => e.id)
+  for (const id of SETTING_IDS.filter((id) => id.startsWith('closed.'))) assert.ok(faixa.includes(id), id)
+  assert.equal(firstResult('modo')?.id, 'mode.layout')
+  assert.equal(firstResult('cor do humor')?.id, 'neko.color')
+  const estilo = searchSettings('estilo').entries.map((e) => e.id)
+  for (const id of SETTING_IDS.filter((id) => id.startsWith('style.'))) assert.ok(estilo.includes(id), id)
+  // as linhas do Modo achadas por "modo" são as mesmas de antes (nenhum id mudou de página)
+  for (const id of ['mode.dockEdge', 'mode.hideTaskbar', 'mode.reserve']) assert.ok(searchSettings('modo').entries.some((e) => e.id === id), id)
+  assert.equal(SETTINGS_INDEX.find((e) => e.id === 'closed.thin')?.page, 'closed')
+  assert.equal(SETTINGS_INDEX.find((e) => e.id === 'style.limit')?.page, 'style')
 })
 
 test('SETTING_IDS e o índice da busca têm os mesmos ids, e cada entrada aponta para uma página que existe', () => {

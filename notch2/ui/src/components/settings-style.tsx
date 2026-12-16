@@ -1,10 +1,11 @@
 import { useContext, useState, type ReactNode } from 'react'
 import { Check, Layers, Paintbrush, RectangleHorizontal, RotateCcw, Sparkles } from 'lucide-react'
 import { Switch } from './option-row'
-import { Field, Segmented, type SettingsPageProps } from './settings-parts'
+import { Field, Segmented, SettingsTabs, type SettingsPageProps } from './settings-parts'
 import { StylePreview } from './style-preview'
 import { CapabilitiesContext } from '../hooks/use-capabilities'
 import { ACCENT_SWATCHES, BACKGROUND_SWATCHES, DEFAULT_STYLE, STYLE_PRESETS, clampDark, gradientTop, isSolid, presetOf, surfaceFor } from '../lib/style'
+import type { SettingsPage } from '../lib/settings-pages'
 import type { GlowStrength, SurfaceStyle } from '../lib/settings'
 
 type Side = 'notch' | 'dock'
@@ -66,8 +67,8 @@ function Toggle({ on, label, onClick, disabled = false }: { on: boolean; label: 
   )
 }
 
-// Ajustes › Estilo: prévia, temas, notch e dock (mesmo estilo ou cada um o seu) e as linhas Fundo, Borda e Brilho
-export function SettingsStyle({ settings, onChange }: SettingsPageProps) {
+// Ajustes › Aparência › Estilo: abas, prévia, temas, notch e dock (mesmo estilo ou cada um o seu) e as linhas Fundo, Borda e Brilho
+export function SettingsStyle({ settings, onChange, onNavigate }: SettingsPageProps & { onNavigate: (page: SettingsPage) => void }) {
   const solid = isSolid(useContext(CapabilitiesContext))
   const style = settings.style
   const [pickedSide, setSide] = useState<Side>('notch')
@@ -86,7 +87,28 @@ export function SettingsStyle({ settings, onChange }: SettingsPageProps) {
   const note = [dockNote, clamped ? 'Cor clara demais no config: aparece escurecida' : ''].filter(Boolean).join(' · ')
 
   return (
-    <section className="card flex min-h-0 min-w-0 flex-1 flex-col gap-[6px] py-2.5">
+    <section className="card notch-scroll flex min-h-0 min-w-0 flex-1 flex-col gap-[4px] overflow-y-auto py-1.5">
+      {/* abas e, à direita, o tema Personalizado (nenhum bate com os valores deste lado) e o botão Padrão */}
+      <div className="flex shrink-0 items-center gap-2 px-1.5">
+        <SettingsTabs page="style" onNavigate={onNavigate} />
+        <span className="flex-1" />
+        {!note && (
+          <button type="button" onClick={() => onNavigate('neko')} className="min-w-0 truncate text-[11px] text-white/45 transition hover:text-white/80">
+            Cores dos humores: Ajustes › Neko
+          </button>
+        )}
+        {preset === null && <span className="flex h-[21px] shrink-0 items-center rounded-full bg-white/[0.18] px-2 text-[11px] font-semibold text-white">Personalizado</span>}
+        <button
+          type="button"
+          disabled={!changed}
+          onClick={() => onChange({ ...settings, style: DEFAULT_STYLE })}
+          className="flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.07] px-2.5 text-[11.5px] font-semibold text-white/75 transition enabled:hover:bg-white/[0.14] disabled:opacity-40"
+        >
+          <RotateCcw size={12} />
+          Padrão
+        </button>
+      </div>
+
       <StylePreview style={style} neko={settings.neko} solid={solid} />
 
       {/* temas: o aceso é deduzido dos valores (Personalizado quando nenhum bate) */}
@@ -121,16 +143,18 @@ export function SettingsStyle({ settings, onChange }: SettingsPageProps) {
           <Segmented options={SIDES} value={side} onChange={setSide} />
         </div>
         <span className="flex-1" />
-        {/* nenhum tema bate com os valores deste lado */}
-        {preset === null && <span className="flex h-[21px] shrink-0 items-center rounded-full bg-white/[0.18] px-2 text-[11px] font-semibold text-white">Personalizado</span>}
+        {/* limite do Claude na linha de baixo (vale para os dois lados) */}
         <button
           type="button"
-          disabled={!changed}
-          onClick={() => onChange({ ...settings, style: DEFAULT_STYLE })}
-          className="flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.07] px-2.5 text-[11.5px] font-semibold text-white/75 transition enabled:hover:bg-white/[0.14] disabled:opacity-40"
+          role="switch"
+          aria-checked={style.limitOnEdge}
+          data-setting="style.limit"
+          title="A linha de baixo da faixa e do dock mostra o % usado da janela de 5 h"
+          onClick={() => onChange({ ...settings, style: { ...style, limitOnEdge: !style.limitOnEdge } })}
+          className="flex shrink-0 items-center gap-2 rounded-full pr-1 text-[12px] font-medium whitespace-nowrap text-white/85"
         >
-          <RotateCcw size={12} />
-          Padrão
+          <Switch on={style.limitOnEdge} />
+          Limite do Claude na borda
         </button>
       </div>
 
@@ -191,28 +215,13 @@ export function SettingsStyle({ settings, onChange }: SettingsPageProps) {
         </div>
       </Field>
 
-      {/* limite do Claude na linha de baixo (vale para os dois lados) e, à direita, as notas */}
-      <div className="flex shrink-0 items-center gap-2 px-1.5">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={style.limitOnEdge}
-          data-setting="style.limit"
-          title="A linha de baixo da faixa e do dock mostra o % usado da janela de 5 h"
-          onClick={() => onChange({ ...settings, style: { ...style, limitOnEdge: !style.limitOnEdge } })}
-          className="flex shrink-0 items-center gap-2 rounded-full pr-1 text-[12px] font-medium text-white/85"
-        >
-          <Switch on={style.limitOnEdge} />
-          Limite do Claude na borda
-        </button>
-        <span className="flex-1" />
-        {note && (
-          <p className="flex min-w-0 items-center gap-1.5 text-[11px] text-white/45" title={note}>
-            <Layers size={12} className="shrink-0" />
-            <span className="truncate">{note}</span>
-          </p>
-        )}
-      </div>
+      {/* a nota (dock ou cor escurecida) só aparece quando existe; sem ela, o link das cores dos humores fica na linha das abas */}
+      {note && (
+        <p className="flex h-[12px] shrink-0 items-center gap-1.5 px-1.5 text-[11px] leading-none text-white/45" title={note}>
+          <Layers size={12} className="shrink-0" />
+          <span className="truncate">{note}</span>
+        </p>
+      )}
     </section>
   )
 }

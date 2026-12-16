@@ -78,7 +78,7 @@ export default function scenes(ctx) {
       await dockLoad({ settings: { ...DOCK_SETTINGS, hideTaskbar: { notch: false, dock: true } }, sessions: IDLE })
       const [cx, cy] = dockCenter()
       await openAjustes(); await sleep(600)
-      await clickText('Modo'); await sleep(300); await shot('m6-ajustes-modo-dock', VH); await clipCheck()
+      await clickText('Aparência'); await sleep(300); await shot('m6-ajustes-modo-dock', VH); await clipCheck()
       await clickText('Esconder a barra'); await sleep(300)
       console.log('  Esconder a barra (no Dock):', JSON.stringify((await lastSave())?.hideTaskbar))
       await clickText('Dock · Neko'); await sleep(300)

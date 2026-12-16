@@ -74,7 +74,16 @@ export default function scenes(ctx) {
       const s = await fitCheck(docked)
       console.log(`    com ${n} cartão(ões) crescendo 400 px:`, s.out.length ? 'CORTE ' + s.out.join(' | ') : 'ok', '| áreas que rolam:', s.rolam, ok(s.out.length === 0 && s.rolam >= n))
       await clickText(label, NAV_BTN); await sleep(300)
-      if (label === 'Celular' || label === 'Geral') await shotFull(`ajustes-cabe-${where.toLowerCase()}-${sizeName.toLowerCase()}-${slug(label)}`, v)
+      // cada aba da página (Geral › Módulos, Aparência › Indicadores e Estilo, Claude › Uso da IA): a mesma conferência, a primeira aba já foi
+      const tabs = await evaluate(`[...document.querySelectorAll('[data-settings-pane] [data-settings-tab]')].map((b) => [b.dataset.settingsTab, b.textContent.trim()])`)
+      for (const [tabId, tabLabel] of tabs.slice(1)) {
+        await evaluate(`document.querySelector('[data-settings-pane] [data-settings-tab="${tabId}"]').click()`); await sleep(350)
+        const t = await fitCheck(docked)
+        console.log(`    aba ${label} › ${tabLabel}:`, t.out.length ? 'CORTE ' + t.out.join(' | ') : 'ok', '| áreas que rolam:', t.rolam, '| menu', t.itens, 'itens, sobra', t.sobra, 'px')
+        if (label === 'Aparência') await shotFull(`ajustes-cabe-${where.toLowerCase()}-${sizeName.toLowerCase()}-aparencia-${slug(tabLabel)}`, v)
+      }
+      if (tabs.length > 1) { await clickText(label, NAV_BTN); await sleep(300) }
+      if (label === 'Celular' || label === 'Geral' || label === 'Aparência') await shotFull(`ajustes-cabe-${where.toLowerCase()}-${sizeName.toLowerCase()}-${slug(label)}`, v)
     }
   }
 

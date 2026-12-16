@@ -1,4 +1,4 @@
-// Cenas da Onda 2B dos Modos: Ajustes › Modo (4 quadros, barra do Windows, reservar espaço e o atalho para a página Dock), Geral sem Exibição, Faixa, Teclado e a busca.
+// Cenas da Onda 2B dos Modos: Ajustes › Aparência › Modo (4 quadros, barra do Windows, reservar espaço e o atalho para a página Dock), Geral sem Exibição, Indicadores, Teclado e a busca.
 // Conferem o que a interface manda ao host (notchConfigSave com layout e variant; hideTaskbar não muda) e que nada passa do fundo.
 // Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 export default function scenes(ctx) {
@@ -37,7 +37,7 @@ export default function scenes(ctx) {
 
   // Clica num quadro, confere o notchConfigSave e devolve ao host (que responde com notchConfig)
   const pickTile = async (name, from, label, want) => {
-    await openSettings(from, 'Modo')
+    await openSettings(from, 'Aparência')
     await evaluate('window.__sent.length = 0')
     await clickText(label); await sleep(300)
     const save = await lastSave()
@@ -94,7 +94,7 @@ export default function scenes(ctx) {
       ]
       const texts = []
       for (const [name, settings, key, want, keep] of cases) {
-        await openSettings(settings, 'Modo')
+        await openSettings(settings, 'Aparência')
         const r = await reserve()
         texts.push(r?.text)
         const tiles = await reservedTiles()
@@ -117,7 +117,7 @@ export default function scenes(ctx) {
 
     // Sem AppBar (Dock sem reserva possível): sem "Reservar espaço" e sem faixa nos quadros
     async 'ajustes-modo-sem-appbar'() {
-      await openSettings(base('dock', { notch: 'strip', dock: 'full' }, { dock: { openApps: true, reserve: true, reserveNeko: true, status: true, date: true } }), 'Modo', ['appBar'])
+      await openSettings(base('dock', { notch: 'strip', dock: 'full' }, { dock: { openApps: true, reserve: true, reserveNeko: true, status: true, date: true } }), 'Aparência', ['appBar'])
       const r = await evaluate(`({ reserve: !!document.querySelector('[data-setting="mode.reserve"]'), reserved: document.querySelectorAll('[data-reserved]').length })`)
       console.log('  sem appBar:', JSON.stringify(r), !r.reserve && r.reserved === 0 ? 'ok' : 'ERRADO')
       await shot('am5d-sem-appbar', 330); await clipCheck()
@@ -125,7 +125,7 @@ export default function scenes(ctx) {
 
     // Sem dock, sem barra do Windows e sem AppBar (tipo Linux): só os quadros Notch, sem "Esconder a barra"
     async 'ajustes-modo-sem-dock'() {
-      await openSettings(base('notch', { notch: 'strip', dock: 'full' }), 'Modo', ['dock', 'taskbar', 'appBar'])
+      await openSettings(base('notch', { notch: 'strip', dock: 'full' }), 'Aparência', ['dock', 'taskbar', 'appBar'])
       console.log('  página:', JSON.stringify(await modeState()))
       const before = await saves()
       await clickText('Dock · Completo'); await sleep(250)
@@ -133,7 +133,7 @@ export default function scenes(ctx) {
       await shot('am6-sem-dock', 330); await clipCheck()
     },
 
-    // Geral sem Exibição e sem o aviso das teclas de volume (foi para Teclado), com as abas Geral | Módulos; Faixa com o título novo e a nota; Teclado com "Win+B → Bandeja" e "Teclas de volume"
+    // Geral sem Exibição e sem o aviso das teclas de volume (foi para Teclado), com as abas Geral | Módulos; Indicadores (aba de Aparência) com o título novo e a nota; Teclado com "Win+B → Bandeja" e "Teclas de volume"
     async 'ajustes-geral'() {
       await openSettings(base('notch', { notch: 'strip', dock: 'full' }), 'Geral')
       console.log('  tem Exibição?', await evaluate(`!!document.querySelector('[data-setting="general.display"]') || document.body.innerText.includes('Exibição')`))
@@ -142,7 +142,8 @@ export default function scenes(ctx) {
       await shot('am7-geral', 330); await clipCheck()
     },
     async 'ajustes-faixa'() {
-      await openSettings(base('notch', { notch: 'strip', dock: 'full' }), 'Faixa')
+      await openSettings(base('notch', { notch: 'strip', dock: 'full' }), 'Aparência')
+      await clickText('Indicadores', '[data-settings-tab]'); await sleep(300)
       console.log('  título:', await evaluate(`document.querySelector('section.card p')?.textContent`))
       await shot('am8-faixa', 330); await clipCheck()
     },
@@ -159,15 +160,17 @@ export default function scenes(ctx) {
     async 'busca-dock'() { await search('am13-busca-dock', 'dock') },
     async 'busca-sobreposta'() { await search('am15-busca-sobreposta', 'sobreposta') },
 
-    // As 9 páginas da coluna (Dock é página própria, Uso da IA é aba de Claude, Módulos é aba de Geral), nos dois modos salvos (a página Modo muda com o modo), sem nada passando do fundo
+    // As 9 páginas da coluna (Aparência tem as abas Modo, Indicadores e Estilo; Uso da IA é aba de Claude, Módulos é aba de Geral), nos dois modos salvos (a página Modo muda com o modo), sem nada passando do fundo
     async 'ajustes-9-paginas'() {
-      const pages = [['Geral', 'geral'], ['Modo', 'modo'], ['Dock', 'dock'], ['Faixa', 'faixa'], ['Estilo', 'estilo'], ['Teclado', 'teclado'], ['Claude', 'claude'], ['Neko', 'neko'], ['Sobre', 'sobre']]
+      const pages = [['Geral', 'geral'], ['Aparência', 'modo'], ['Neko', 'neko'], ['Dock', 'dock'], ['Teclado', 'teclado'], ['Claude', 'claude'], ['Sobre', 'sobre']]
       for (const [layout, settings] of [['notch', base('notch', { notch: 'neko', dock: 'full' })], ['dock', base('dock', { notch: 'strip', dock: 'full' })]]) {
         await openSettings(settings)
         for (const [label, file] of pages) {
-          if (layout === 'dock' && label !== 'Modo' && label !== 'Dock') continue
+          if (layout === 'dock' && label !== 'Aparência' && label !== 'Dock') continue
           await clickText(label, '[class*="grid-cols-[120px"] > nav > button'); await sleep(250)
           await shot(`am14-${layout}-${file}`, 330); await clipCheck()
+          // Indicadores e Estilo são abas de Aparência
+          if (label === 'Aparência') for (const [tab, file2] of [['Indicadores', 'faixa'], ['Estilo', 'estilo']]) { await clickText(tab, '[data-settings-tab]'); await sleep(250); await shot(`am14-${layout}-${file2}`, 330); await clipCheck() }
           // Uso da IA é a aba de Claude
           if (label === 'Claude') { await clickText('Uso da IA'); await sleep(250); await shot(`am14-${layout}-uso`, 330); await clipCheck() }
           // Módulos é a aba de Geral

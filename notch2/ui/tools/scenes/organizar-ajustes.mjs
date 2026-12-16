@@ -188,7 +188,7 @@ export default function scenes(ctx) {
           const settings = layoutOf(false, themeId)
           await openAt(v, settings, {}, 'Teclado')
           const cards = await cardLabels(); const rows = await rowsOf('keys.')
-          console.log('  cartões:', JSON.stringify(cards), ok(same(cards, ['Tecla Win', 'Atalhos'])), '| linhas:', rows.join(' '), ok(same(rows, ['keys.state', 'keys.enabled', 'keys.digits', 'keys.anticheat', 'keys.search', 'keys.notices', 'keys.quick', 'keys.tray', 'keys.volume'])))
+          console.log('  cartões:', JSON.stringify(cards), ok(same(cards, ['Tecla Win', 'Teclas do notch'])), '| linhas:', rows.join(' '), ok(same(rows, ['keys.state', 'keys.enabled', 'keys.digits', 'keys.anticheat', 'keys.search', 'keys.notices', 'keys.quick', 'keys.tray', 'keys.volume'])))
           const text = await pageText()
           console.log('  rodapé novo:', ok(text.includes('Win+L, Win+D, Win+E e os outros seguem do Windows. Ctrl+Esc: Iniciar do Windows.')), '| volume sem aviso do Windows em Geral', ok(/Teclas de volume/.test(text)))
           await shotFull('organizar-teclado-' + tag + '-1', v); await pageCheck('Teclado (' + tag + ')', false)
@@ -210,7 +210,7 @@ export default function scenes(ctx) {
         const v = VIEWS.M
         await openAt(v, layoutOf(false, 'padrao'), { winKey: false }, 'Teclado')
         let cards = await cardLabels(); let rows = await rowsOf('keys.'); let nav = await navOf(false)
-        console.log('  só keyOsd:', 'coluna', nav.labels.length, 'páginas', ok(nav.labels.includes('Teclado')), '| cartões', JSON.stringify(cards), '| linhas', rows.join(' '), ok(same(rows, ['keys.volume']) && same(cards, ['Atalhos'])))
+        console.log('  só keyOsd:', 'coluna', nav.labels.length, 'páginas', ok(nav.labels.includes('Teclado')), '| cartões', JSON.stringify(cards), '| linhas', rows.join(' '), ok(same(rows, ['keys.volume']) && same(cards, ['Teclas do notch'])))
         await shotFull('organizar-teclado-so-volume', v); await pageCheck('Teclado só com o aviso de volume', false)
         // Só a Win (sem o aviso de volume): sem a linha de volume
         await openAt(v, layoutOf(false, 'padrao'), { keyOsd: false }, 'Teclado')

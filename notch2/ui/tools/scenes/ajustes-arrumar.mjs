@@ -1,5 +1,5 @@
-// Cenas da arrumação dos Ajustes (AR1, AR2 e AR3): Uso da IA vira aba de Claude, o chip de uso fica só em Faixa, a busca não leva a linha ausente,
-// o dock ganha a página Dock (coluna de 10 páginas) e Modo fica enxuto (ajustes-dock, ajustes-dock-notch, ajustes-dock-linux, ajustes-modo-enxuto).
+// Cenas da arrumação dos Ajustes (AR1, AR2 e AR3): Uso da IA vira aba de Claude, o chip de uso fica só em Indicadores (aba de Aparência), a busca não leva a linha ausente,
+// o dock ganha a página Dock e Modo (hoje Aparência › Modo) fica enxuto (ajustes-dock, ajustes-dock-notch, ajustes-dock-linux, ajustes-modo-enxuto).
 // Organizar o notch, parte 1: Módulos vira aba de Geral (coluna de 9 páginas, a vaga é do Celular) e a página Dock ganha os cartões "Apps na barra" e "Bandeja, status e hora".
 // AR3: a linha "Notificações por app ›" abre a folha com caminho e Voltar (ajustes-dock, dock-notif-mapa) e a folha também abre no Modo Notch (ajustes-dock-folha-notch).
 // Conferem a coluna (10 páginas com Dock, sobra ≥ 8 px), as abas, o atalho "Chip de uso na faixa ›", o chip do cabeçalho e a busca por capacidade e por
@@ -212,9 +212,9 @@ export default function scenes(ctx) {
     console.log('== tamanho ' + sizeName + (themed ? ' (tema Floresta)' : ' (tema Padrão)'))
     await openSettingsView(v, settingsFor(themed))
 
-    // Coluna com 9 páginas, sem "Uso da IA" e sem "Módulos" (abas de Claude e de Geral)
+    // Coluna com 9 páginas, sem "Uso da IA", "Módulos", "Faixa" e "Estilo" (abas de Claude, de Geral e de Aparência)
     let nav = await navState()
-    console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.length === 9 && nav.labels[2] === 'Dock' && !nav.labels.includes('Uso da IA') && !nav.labels.includes('Módulos')), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
+    console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.length === 9 && nav.labels[3] === 'Dock' && nav.labels[1] === 'Aparência' && !nav.labels.includes('Uso da IA') && !nav.labels.includes('Módulos') && !nav.labels.includes('Faixa') && !nav.labels.includes('Estilo')), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
 
     // Claude: abas Integração | Uso da IA, Integração marcada
     await clickText('Claude', NAV); await sleep(300)
@@ -229,15 +229,15 @@ export default function scenes(ctx) {
     console.log('  aba Uso da IA:', JSON.stringify(tabs), 'coluna acesa:', nav.current.join(), ok(nav.current.join() === 'Claude' && tabs.pressed.join() === 'Uso da IA'))
     await shotFull('ajustes-claude-' + tag + '-2-uso', v); await pageCheck('Claude › Uso da IA')
 
-    // "Chip de uso na faixa ›" leva à Faixa e acende closed.usage (uma vez, sem loop)
+    // "Chip de uso na faixa ›" leva a Aparência › Indicadores e acende closed.usage (uma vez, sem loop)
     await evaluate('window.__sent.length = 0')
     await evaluate(`(() => { const o = Element.prototype.animate; window.__anims = []; Element.prototype.animate = function (...a) { window.__anims.push(this.dataset.setting || this.tagName); return o.apply(this, a) } })()`)
     await clickText('Chip de uso na faixa'); await sleep(700)
     nav = await navState()
     const anims = await evaluate('window.__anims')
-    console.log('  atalho do chip: página', nav.current.join(), '| acendeu', JSON.stringify(anims), ok(nav.current.join() === 'Faixa' && anims.includes('closed.usage')))
-    const row = await evaluate(`!!document.querySelector('[data-setting="closed.usage"]')`)
-    console.log('  linha closed.usage na Faixa:', ok(row), '| nada salvo ao navegar:', ok((await evaluate(`window.__sent.filter((m) => m.type === 'notchConfigSave').length`)) === 0))
+    console.log('  atalho do chip: página', nav.current.join(), '| acendeu', JSON.stringify(anims), ok(nav.current.join() === 'Aparência' && anims.includes('closed.usage')))
+    const row = await evaluate(`!!document.querySelector('[data-setting="closed.usage"]') && document.querySelector('[data-settings-tab="closed"]')?.getAttribute('aria-pressed') === 'true'`)
+    console.log('  linha closed.usage em Indicadores:', ok(row), '| nada salvo ao navegar:', ok((await evaluate(`window.__sent.filter((m) => m.type === 'notchConfigSave').length`)) === 0))
     await shotFull('ajustes-claude-' + tag + '-3-faixa', v)
 
     // Clicar em "Claude" na coluna (aba Uso da IA aberta) remonta: volta à Integração; clicar de novo na aberta também
@@ -297,7 +297,7 @@ export default function scenes(ctx) {
           if (q === 'bandeja') await shotFull('ajustes-busca-caps-sem-bandeja', v)
           await clear()
         }
-        // Modo Notch: "no topo" abre Modo e acende os quadros (a linha do topo não está na tela)
+        // Modo Notch: "no topo" abre Aparência › Modo e acende os quadros (a linha do topo não está na tela)
         await openSettingsView(v, settingsFor(false))
         await evaluate(`(() => { const o = Element.prototype.animate; window.__anims = []; Element.prototype.animate = function (...a) { window.__anims.push(this.dataset.setting || this.tagName); return o.apply(this, a) } })()`)
         const r = await typeQuery('no topo')
@@ -306,7 +306,7 @@ export default function scenes(ctx) {
         await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
         await sleep(900)
         const nav = await navState(); const anims = await evaluate('window.__anims')
-        console.log('  Enter: página', nav.current.join(), '| acendeu', JSON.stringify(anims), ok(nav.current.join() === 'Modo' && anims.length === 1 && anims[0] === 'mode.layout'))
+        console.log('  Enter: página', nav.current.join(), '| acendeu', JSON.stringify(anims), ok(nav.current.join() === 'Aparência' && anims.length === 1 && anims[0] === 'mode.layout'))
         await shotFull('ajustes-busca-caps-no-topo-notch', v)
       } finally { await resetView() }
     },
@@ -323,7 +323,7 @@ export default function scenes(ctx) {
           await openAt(v, settings)
           const nav = await navOf(true)
           const rows = await dockRows(); const cards = await cardLabels()
-          console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.length === 9 && nav.labels[2] === 'Dock' && nav.labels[1] === 'Modo' && nav.current.join() === 'Dock'), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
+          console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.length === 9 && nav.labels[3] === 'Dock' && nav.labels[1] === 'Aparência' && nav.current.join() === 'Dock'), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
           console.log('  cartões:', JSON.stringify(cards), ok(same(cards, ['Apps na barra', 'Bandeja, status e hora'])), '| linhas:', rows.join(' '), ok(same(rows, DOCK_ROWS_ORDER)))
           const notice = await evaluate(`!!document.querySelector('[data-dock-notice]')`)
           console.log('  sem aviso no layout Dock:', ok(!notice))
@@ -398,14 +398,14 @@ export default function scenes(ctx) {
           await host({ type: 'capabilities', platform: real.platform, shell: real.shell, hostVersion: real.hostVersion, caps: real.caps }); await sleep(250)
           await openAjustes(); await sleep(500)
           const nav = await navOf(true)
-          console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.includes('Dock') && !nav.labels.includes('Teclado') && nav.labels.length === 8), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
+          console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.includes('Dock') && !nav.labels.includes('Teclado') && nav.labels.length === 6), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
           await clickText('Dock', NAV_BTN); await sleep(300)
           const rows = await dockRows(); const text = await pageText()
           console.log('  linhas:', rows.join(' '), ok(same(rows, ['dock.openApps', 'dock.openFirst', 'dock.status', 'dock.date'])))
           console.log('  palavras de Windows na página:', WIN_WORDS.test(text) ? 'ERRADO ' + text.match(WIN_WORDS)[0] : 'nenhuma', '| sem rodapé velho:', ok(!/Arraste um fixado/.test(text)))
           await shotFull('ajustes-dock-linux-' + tag + '-1', v); await pageCheckIn('Dock no Linux (' + tag + ')', true)
           await checkToggles(settings, ['dock.openApps', 'dock.openFirst', 'dock.status', 'dock.date'])
-          await clickText('Modo', NAV_BTN); await sleep(300)
+          await clickText('Aparência', NAV_BTN); await sleep(300)
           const mode = await modeRows(); const mtext = await pageText()
           console.log('  Modo:', mode.join(' '), ok(same(mode, ['mode.layout', 'mode.reserve'])), '| atalho', ok(/Apps, ícones e selo do dock/.test(mtext)), '| sem Embaixo/No topo', ok(!/No topo/.test(mtext)), '| sem palavras de Windows (fora a descrição do quadro Dock · Completo, que cita a bandeja)', ok(!WIN_WORDS.test(mtext.replace(/Dock inteiro na base: apps, bandeja, status, hora e avisos\./, ''))))
           await shotFull('ajustes-dock-linux-' + tag + '-2-modo', v); await pageCheckIn('Modo no Linux (' + tag + ')', true)
@@ -421,7 +421,7 @@ export default function scenes(ctx) {
           const v = VIEWS[sizeName]; const tag = themeId + '-' + sizeName.toLowerCase()
           console.log('== Modo enxuto, tamanho ' + sizeName + ', tema ' + themeId)
           // Dock: Esconder a barra, Embaixo/No topo, Reservar espaço com texto e o atalho; nenhuma linha dock.*
-          await openAt(v, dockLayout({}, themeId), {}, 'Modo')
+          await openAt(v, dockLayout({}, themeId), {}, 'Aparência')
           let mode = await modeRows(); let text = await pageText(); let docks = await dockRows()
           const reserve = await evaluate(`(() => { const e = document.querySelector('[data-setting="mode.reserve"]'); const p = e && e.querySelector('p'); return p ? { text: p.textContent, h: Math.round(p.getBoundingClientRect().height), btn: e.querySelector('button').getAttribute('title') } : null })()`)
           console.log('  Dock: linhas', mode.join(' '), ok(same(mode, ['mode.layout', 'mode.dockEdge', 'mode.hideTaskbar', 'mode.reserve'])), '| sem dock.*', ok(docks.length === 0), '| atalho', ok(REST(text).short && !REST(text).opts))
@@ -431,21 +431,21 @@ export default function scenes(ctx) {
           let nav = await navOf(true)
           console.log('  atalho leva à página Dock:', nav.current.join(), ok(nav.current.join() === 'Dock' && same(await dockRows(), DOCK_ROWS_ORDER)))
           // Notch: Esconder a barra, dica de arrastar, dica do topo e "Opções do dock ›"
-          await openAt(v, notchLayout({}, themeId), {}, 'Modo')
+          await openAt(v, notchLayout({}, themeId), {}, 'Aparência')
           mode = await modeRows(); text = await pageText(); docks = await dockRows()
-          console.log('  Notch: linhas', mode.join(' '), ok(same(mode, ['mode.layout', 'mode.hideTaskbar'])), '| sem dock.*', ok(docks.length === 0), '| dica do topo', ok(text.includes('Quer apps, bandeja e hora sempre no topo? Escolha um Dock e a posição No topo.')), '| atalho', ok(REST(text).opts && !REST(text).short), '| sem a dica velha', ok(!text.includes('No Modo Dock aparecem aqui')))
+          console.log('  Notch: linhas', mode.join(' '), ok(same(mode, ['mode.layout', 'mode.hideTaskbar'])), '| sem dock.*', ok(docks.length === 0), '| dica do topo', ok(text.includes('Apps e hora sempre no topo? Dock › No topo.')), '| atalho', ok(REST(text).opts && !REST(text).short), '| sem a dica velha', ok(!text.includes('No Modo Dock aparecem aqui')))
           await shotFull('ajustes-modo-enxuto-' + tag + '-2-notch', v); await pageCheckIn('Modo no Notch (' + tag + ')', false)
           await clickText('Opções do dock'); await sleep(400)
           nav = await navOf(false)
           console.log('  atalho leva à página Dock:', nav.current.join(), ok(nav.current.join() === 'Dock'))
           if (themeId === 'padrao') {
             // sem appBar: a reserva some, o atalho continua
-            await openAt(v, dockLayout({}, themeId), { appBar: false }, 'Modo')
+            await openAt(v, dockLayout({}, themeId), { appBar: false }, 'Aparência')
             mode = await modeRows(); text = await pageText()
             console.log('  sem appBar:', mode.join(' '), ok(!mode.includes('mode.reserve') && REST(text).short))
             await shotFull('ajustes-modo-enxuto-' + tag + '-3-sem-appbar', v); await pageCheckIn('Modo sem appBar (' + tag + ')', true)
             // sem dock: a página some da coluna e o atalho do Notch também
-            await openAt(v, notchLayout({}, themeId), { dock: false }, 'Modo')
+            await openAt(v, notchLayout({}, themeId), { dock: false }, 'Aparência')
             nav = await navOf(false); text = await pageText()
             console.log('  sem dock: coluna', nav.labels.join(' | '), ok(!nav.labels.includes('Dock') && nav.labels.length === 8), '| sem atalho', ok(!REST(text).opts && !REST(text).short), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
             await shotFull('ajustes-modo-enxuto-' + tag + '-4-sem-dock', v); await pageCheckIn('Modo sem dock (' + tag + ')', false)

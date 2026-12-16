@@ -13,7 +13,8 @@ import { SettingsShortcuts } from './settings-shortcuts'
 import { SettingsModules } from './settings-modules'
 import { SettingsAbout } from './settings-about'
 import { SettingsSearch, SettingsSearchResults } from './settings-search'
-import { navOwner, navPages, type SettingsPage } from '../lib/settings-pages'
+import { SettingsHiddenContext } from '../hooks/use-settings-hidden'
+import { navOwner, navPages, withHiddenChildren, type SettingsPage } from '../lib/settings-pages'
 import { can as hasCapability, type Capability } from '../lib/capabilities'
 import { CapabilitiesContext, useCan } from '../hooks/use-capabilities'
 import { firstResult, type SettingEntry } from '../lib/settings-index'
@@ -45,7 +46,11 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
   const canShortcuts = hasShortcuts && canPhoneBridge // os atalhos são botões do celular: sem a ponte ou sem o host do Windows a página não se aplica
   // Teclado só some sem a tecla Win E sem o aviso de volume (cada linha dele já some sozinha sem a capacidade dela)
   const hasKeys = canWinKey || canKeyOsd
-  const hidden = useMemo<SettingsPage[]>(() => [...(hasKeys ? [] : (['keys'] as const)), ...(canDock ? [] : (['dock'] as const)), ...(canPhone ? [] : (['phone'] as const)), ...(canShortcuts ? [] : (['shortcuts'] as const))], [hasKeys, canDock, canPhone, canShortcuts])
+  // as filhas das escondidas também saem (a busca, a coluna e as abas usam esta mesma lista)
+  const hidden = useMemo<SettingsPage[]>(
+    () => withHiddenChildren([...(hasKeys ? [] : (['keys'] as const)), ...(canDock ? [] : (['dock'] as const)), ...(canPhone ? [] : (['phone'] as const)), ...(canShortcuts ? [] : (['shortcuts'] as const))]),
+    [hasKeys, canDock, canPhone, canShortcuts],
+  )
   const capabilities = useContext(CapabilitiesContext)
   const can = useMemo(() => (capability: Capability) => hasCapability(capabilities, capability), [capabilities])
   const pages = navPages(hidden)
@@ -64,8 +69,9 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
   }
 
   return (
+    <SettingsHiddenContext.Provider value={hidden}>
     <div className="grid min-h-0 flex-1 grid-cols-[120px_1fr] gap-2.5">
-      {/* Menu fino: busca e 11 páginas cabem na altura do painel sem rolar; se um dia houver mais páginas, o menu rola (barra fina) em vez de passar do fundo */}
+      {/* Menu fino: busca e 8 páginas cabem na altura do painel sem rolar; se um dia houver mais páginas, o menu rola (barra fina) em vez de passar do fundo */}
       <nav className="notch-nav flex min-h-0 flex-col gap-px overflow-y-auto">
         <SettingsSearch
           value={query}
@@ -102,8 +108,8 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
         {!searching && page === 'mode' && <SettingsMode settings={settings} onChange={onChange} onNavigate={setPage} />}
         {!searching && page === 'dock' && <SettingsDock settings={settings} onChange={onChange} />}
         {!searching && page === 'keys' && <SettingsKeys settings={settings} onChange={onChange} />}
-        {!searching && page === 'closed' && <SettingsClosed settings={settings} onChange={onChange} />}
-        {!searching && page === 'style' && <SettingsStyle settings={settings} onChange={onChange} />}
+        {!searching && page === 'closed' && <SettingsClosed settings={settings} onChange={onChange} onNavigate={setPage} />}
+        {!searching && page === 'style' && <SettingsStyle settings={settings} onChange={onChange} onNavigate={setPage} />}
         {!searching && page === 'claude' && <SettingsClaude settings={settings} onChange={onChange} onNavigate={setPage} />}
         {!searching && page === 'neko' && <SettingsNeko settings={settings} onChange={onChange} />}
         {!searching && page === 'usage' && <SettingsUsage settings={settings} onChange={onChange} usage={usage} onNavigate={setPage} onTyping={onTyping} />}
@@ -113,5 +119,6 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
         {!searching && page === 'about' && <SettingsAbout settings={settings} onChange={onChange} />}
       </div>
     </div>
+    </SettingsHiddenContext.Provider>
   )
 }

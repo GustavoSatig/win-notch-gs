@@ -1,7 +1,8 @@
 import { ChevronRight } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { OptionRow } from './option-row'
 import type { NotchSettings } from '../lib/settings'
+import { SettingsHiddenContext } from '../hooks/use-settings-hidden'
 import { pageTabs, type SettingId, type SettingsPage } from '../lib/settings-pages'
 
 /** Props de toda página dos Ajustes: o que está salvo e como mudar (salva na hora) */
@@ -96,9 +97,10 @@ export function SettingsLink({ icon, label, detail, badge, onOpen, settingId }: 
   )
 }
 
-// Abas de uma página que tem páginas-filhas (hoje: Claude | Uso da IA); some se a página não tem abas
+// Abas de uma página que tem páginas-filhas (Geral | Módulos, Modo | Indicadores | Estilo, Claude | Uso da IA); some se a página não tem abas
 export function SettingsTabs({ page, onNavigate }: { page: SettingsPage; onNavigate: (page: SettingsPage) => void }) {
-  const tabs = pageTabs(page)
+  const hidden = useContext(SettingsHiddenContext)
+  const tabs = pageTabs(page, hidden)
   if (tabs.length === 0) return null
   return (
     <div className="ml-1 flex h-6.5 shrink-0 gap-1 rounded-full bg-white/[0.05] p-0.5">
@@ -107,6 +109,7 @@ export function SettingsTabs({ page, onNavigate }: { page: SettingsPage; onNavig
           key={tab.id}
           type="button"
           aria-pressed={tab.id === page}
+          data-settings-tab={tab.id}
           onClick={() => onNavigate(tab.id)}
           className={`rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap transition ${tab.id === page ? 'bg-white/[0.16] text-white' : 'text-white/45 hover:text-white/80'}`}
         >

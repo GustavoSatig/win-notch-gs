@@ -223,7 +223,7 @@ export default function scenes(ctx) {
     await host({ type: 'notchConfig', ...settings }); await sleep(300)
     await host(list()); await sleep(250)
     await clearSent()
-    await clickText('Estilo'); await sleep(300)
+    await clickText('Aparência'); await sleep(300)
     console.log('  saiu da página Dock: vigia desligado:', JSON.stringify(await watchState()), '(esperado [false])')
   }
 

@@ -131,7 +131,7 @@ export function SettingsKeys({ settings, onChange }: SettingsPageProps) {
         </section>
       )}
 
-      <section aria-label="Atalhos" className="card flex min-h-0 min-w-0 flex-col justify-between py-2.5">
+      <section aria-label="Teclas do notch" className="card flex min-h-0 min-w-0 flex-col justify-between py-2.5">
         {canWin && appsOn && (
           <DescribedOption icon={<AppWindow size={15} />} label="Win+S → Apps" detail="Busca de apps; a Win sozinha também." settingId="keys.search" on={winKey.search} onToggle={() => setKey({ search: !winKey.search })} />
         )}

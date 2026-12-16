@@ -9,7 +9,7 @@ import type { DockSettings } from '../lib/settings'
 // Ajustes › Dock: o que aparece na barra, em dois cartões: "Apps na barra" (apps, miniaturas e o selo de notificações) e
 // "Bandeja, status e hora" (ícones da bandeja, menu dela, ícones de status e data).
 // Vale quando o modo é Dock, mas a página existe também no Modo Notch para configurar antes de trocar; só o menu da bandeja vale nos dois.
-// Onde o dock fica e quanto espaço ele reserva é de Ajustes › Modo
+// Onde o dock fica e quanto espaço ele reserva é de Ajustes › Aparência › Modo
 export function SettingsDock({ settings, onChange }: SettingsPageProps) {
   const { dock, layout } = settings
   const canThumbs = useCan('dockThumbs')

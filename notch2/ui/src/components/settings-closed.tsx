@@ -1,9 +1,10 @@
 import { useContext } from 'react'
 import { Clock, Cpu, Gauge, Hourglass, ListOrdered, Minus, Music, Smile, Timer, Workflow } from 'lucide-react'
 import { OptionRow } from './option-row'
-import type { SettingsPageProps } from './settings-parts'
+import { SettingsTabs, type SettingsPageProps } from './settings-parts'
 import { useCan } from '../hooks/use-capabilities'
 import { ModulesContext } from '../hooks/use-modules'
+import type { SettingsPage } from '../lib/settings-pages'
 import type { ClosedItems } from '../lib/settings'
 
 const CLOSED: { id: keyof ClosedItems; label: string; detail: string; icon: typeof Smile }[] = [
@@ -19,8 +20,8 @@ const CLOSED: { id: keyof ClosedItems; label: string; detail: string; icon: type
   { id: 'agents', label: 'Agentes', detail: 'Uma bolinha por subagente do Claude rodando', icon: Workflow },
 ]
 
-// Ajustes › Faixa: o que a faixa do Modo Notch e o dock mostram
-export function SettingsClosed({ settings, onChange }: SettingsPageProps) {
+// Ajustes › Aparência › Indicadores: o que a faixa do Modo Notch e o dock mostram
+export function SettingsClosed({ settings, onChange, onNavigate }: SettingsPageProps & { onNavigate: (page: SettingsPage) => void }) {
   const modules = useContext(ModulesContext)
   const canFps = useCan('fps') // sem permissão para os eventos do Windows não há FPS
   // itens que dependem de um módulo desligado ou de uma capacidade ausente: aparecem desligados e travados
@@ -29,7 +30,10 @@ export function SettingsClosed({ settings, onChange }: SettingsPageProps) {
 
   return (
     <section className="card flex min-h-0 min-w-0 flex-1 flex-col gap-1 py-2.5">
-      <p className="px-1.5 text-[11.5px] font-semibold text-white/60">A faixa e o dock mostram</p>
+      <div className="flex shrink-0 items-center gap-2 px-1.5">
+        <SettingsTabs page="closed" onNavigate={onNavigate} />
+        <p className="min-w-0 truncate text-[11.5px] font-semibold text-white/60">o que a faixa e o dock mostram</p>
+      </div>
       <div className="grid min-h-min flex-1 grid-flow-col grid-cols-2 grid-rows-5 content-around gap-x-3">
         {CLOSED.map(({ id, label, detail, icon: Icon }) => (
           <OptionRow

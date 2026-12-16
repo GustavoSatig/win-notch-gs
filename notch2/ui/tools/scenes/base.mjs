@@ -16,7 +16,7 @@ export default function scenes(ctx) {
   },
   async modoJogo() { await load(); await hoverOpen(); await clickText('Controle'); await clickText('Configurar o Modo Jogo'); await host({ type: 'gameConfig', ...GAMECFG }); await sleep(400); await shot('06-modo-jogo') },
   async ajustes() { await load(); await click(VW / 2, 15, 'right'); await sleep(500); await shot('07-menu', 120); await click(VW / 2, 15, 'right'); await sleep(500); await openAjustes(); await sleep(500); await shot('08-ajustes') },
-  async ajustesDinamico() { await load({ settings: { ...SETTINGS, display: 'dynamic' } }); await openAjustes(); await sleep(500); await clickText('Modo'); await sleep(300); await shot('09-ajustes-dinamico') },
+  async ajustesDinamico() { await load({ settings: { ...SETTINGS, display: 'dynamic' } }); await openAjustes(); await sleep(500); await clickText('Aparência'); await sleep(300); await shot('09-ajustes-dinamico') },
   async menuMovido() { await load({ placement: { dx: 0, floating: true, up: false, dragging: false, moved: true } }); await click(VW / 2, 50, 'right'); await sleep(500); await shot('10-menu-movido', 140) },
   async permissao() {
     await load({ requests: [{ id: 'r1', sessao: 's1', projeto: 'note-setup', ferramenta: 'Bash', titulo: 'Rodar comando', alvo: 'npm run build && npm run lint', tipo: 'bash', criado: iso(1000) }] })
@@ -200,13 +200,15 @@ export default function scenes(ctx) {
       console.log('   cortes:', r.length ? '\n    ' + r.join('\n    ') : 'nenhum')
     }
     await load(); await hoverOpen(); await clickText('Ajustes (salvos na hora)'); await sleep(300)
-    const pages = [['Geral', 'a1-geral'], ['Modo', 'a2-modo'], ['Faixa', 'a3-faixa'], ['Claude', 'a4-claude'], ['Neko', 'a5-neko'], ['Sobre', 'a8-sobre']]
+    const pages = [['Geral', 'a1-geral'], ['Aparência', 'a2-modo'], ['Claude', 'a4-claude'], ['Neko', 'a5-neko'], ['Sobre', 'a8-sobre']]
     for (const [label, name] of pages) {
       await clickText(label); await sleep(250); await shot(name, 330); await clip()
       // Uso da IA é a aba de Claude
       if (label === 'Claude') { await clickText('Uso da IA'); await sleep(250); await shot('a6-uso', 330); await clip() }
       // Módulos é a aba de Geral
       if (label === 'Geral') { await clickText('Módulos'); await sleep(250); await shot('a7-modulos', 330); await clip() }
+      // Indicadores (a antiga Faixa) é a aba de Aparência
+      if (label === 'Aparência') { await clickText('Indicadores', '[data-settings-tab]'); await sleep(250); await shot('a3-faixa', 330); await clip() }
     }
   },
   async cabecalho() { await load(); await hoverOpen(); await shot('b1-cabecalho', 90); await clickText('Ajustes (salvos na hora)'); await sleep(300); await shot('b2-cabecalho-ajustes', 90) },

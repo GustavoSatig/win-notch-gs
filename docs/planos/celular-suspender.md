@@ -1,12 +1,12 @@
 # Celular › Alcançar o note com o Windows suspenso (3 partes)
 
 > Plano do planejador (12/12/2026, só leitura, rodado em Sonnet por causa do limite da semana). **[medido]** = lido nesta máquina, sem admin. **[doc]** = Microsoft Learn ou Tailscale (link junto). **[S]** = suposição, a validar no teste.
-> **Fora do escopo, por decisão do Gustavo (12/12):** hibernação, Wake-on-LAN, hardware extra (Raspberry, ESP32, roteador com WoL) e Tailscale no ThinkPad da firma. Hibernado ou desligado, o celular não alcança o note: ver `celular-extras.md` §WL (parado).
+> **Fora do escopo, por decisão do Gustavo (12/12):** hibernação, Wake-on-LAN, hardware extra (Raspberry, ESP32, roteador com WoL) e deixar o Tailscale sempre ligado no ThinkPad da firma (ali ele só liga de vez em quando, pela chave do notch: decidido em 16/12). Hibernado ou desligado, o celular não alcança o note: ver `celular-extras.md` §WL (parado).
 > **Nada aqui começou.** Cada parte só roda quando o Gustavo pedir.
 >
 > **Decisões de 16/12/2026:** o **Wake-on-LAN está arquivado** (ver `celular-extras.md` §WL) e do "alcançar o suspenso" **fica só a parte 1** (o ajuste de plano de energia, sem código), se ele sentir falta; as partes 2 e 3 estão **arquivadas**. O conteúdo abaixo fica como histórico.
 >
-> ⚠️ **Decisão pendente (pente-fino §9, item 9):** a frase acima "Tailscale no ThinkPad da firma fora do escopo (12/12)" diverge da `docs/retomada.md` (12/12: "só de vez em quando, pela chave do notch"). Os dois são do mesmo dia: o Gustavo precisa dizer qual vale.
+> **Decidido em 16/12 (pente-fino §9, item 9):** no ThinkPad da firma o Tailscale é só "de vez em quando, pela chave do notch" (como diz a `docs/retomada.md`); o que está fora do escopo é deixá-lo sempre ligado para alcançar o note suspenso.
 
 | Parte | Nome para o Gustavo | Tamanho |
 | :--- | :--- | :--- |
@@ -52,7 +52,7 @@ Caminho a alcançar: celular → Tailscale → `tailscale serve` (só tailnet, s
    - Só vale se o plano mudar (por exemplo suspender em 15 min na tomada) ou se algo resetar o plano. Hoje seria redundante.
    - Consumo: PC ativo com a tela apagada, i9-12900HX ocioso ≈ 10 a 20 W [S], ventoinha parada. Na bateria o pedido **não** é segurado (vale o padrão de 3 min).
 3. **Aviso no app** (parte 3). Não faz o note acordar, só explica a ausência.
-4. **Fora do escopo** (decisão do Gustavo): Wake-on-LAN, hibernação, hardware extra, Tailscale no ThinkPad.
+4. **Fora do escopo** (decisão do Gustavo): Wake-on-LAN, hibernação, hardware extra, Tailscale sempre ligado no ThinkPad (ali é só de vez em quando, decidido em 16/12).
 
 ## 3. Recomendação
 

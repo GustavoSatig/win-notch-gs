@@ -7,7 +7,7 @@
 ## 0. O que já existe [V]
 - Celular **Android Xiaomi**. No Avell: **Tailscale** (note e celular), **KDE Connect da Store** (assinado, roda com o SAC, pareado pelo IP `100.x`), 11 botões "Executar comando" (`scripts/celular*.ps1`), teste pelo 4G ok em 02/12. Regras de firewall do KDE só na interface do Tailscale.
 - No ThinkPad (empresa) não há Tailscale nem KDE: o recurso fica desligado. **Não instalar Tailscale em máquina da empresa.**
-  - ⚠️ **Decisão pendente (pente-fino §9, item 9):** esta frase é de 11/12, a mais antiga. Em 12/12 a `docs/retomada.md` e o `NOTCH2.md` passaram a dizer "Tailscale no ThinkPad só de vez em quando, pela chave do notch" e o `celular-suspender.md` diz "fora do escopo (12/12)". Os dois são do mesmo dia e não dá para saber qual é o mais novo: o Gustavo precisa dizer se vale "só de vez em quando, pela chave" ou "nunca".
+  - **Decidido em 16/12 (pente-fino §9, item 9):** a frase acima é de 11/12 e foi superada. No ThinkPad o Tailscale é usado **só de vez em quando, ligado pelo Gustavo pela chave do notch** (ele não fica sempre ligado), com `--accept-dns=false`, sem exit node e sem subnet (ver `docs/retomada.md` §4). O KDE Connect continua fora do ThinkPad (e está arquivado).
 - **Conexões › Comandos de fora** (`api-local.md`) ainda não foi feita.
 - O hook do Claude espera resposta por 5 min, só com `notch2.vivo` < 15 s e sem Modo Jogo (`hook.js`).
 

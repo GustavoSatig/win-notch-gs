@@ -186,7 +186,7 @@ Fora do repo: duas memórias velhas (`orquestracao-worktrees` e `orquestracao-pa
 6. **Arquivar** KDE Connect e Wake-on-LAN (e do suspenso só a parte 1)? *Recomendo arquivar.*
 7. **Entram na fila:** brilho do monitor externo (começando por um teste de DDC/CI) e Modo Jogo abrir Steam e FACEIT? *Recomendo sim aos dois, depois dos testes.*
 8. **Celular:** o espelho vira o padrão (some a versão própria de Agora e Controle) e o "Desconectar este note" sai? *Recomendo sim aos dois.*
-9. **Tailscale no ThinkPad:** vale "só de vez em quando, pela chave" ou "nunca"? *Recomendo a decisão mais nova (de vez em quando) e corrigir o `celular.md`.*
+9. **Tailscale no ThinkPad:** vale "só de vez em quando, pela chave" ou "nunca"? *Decidido em 16/12: de vez em quando (o Gustavo nem sempre deixa ligado).*
 10. **Linux:** perguntar ao amigo o que ele usa de verdade (Docker, impressora, celular, VPN: NetworkManager ou app próprio?) e se o outro amigo (Plank) vai usar, antes de qualquer paridade.
 
 ## 10. Resolvido na faxina (16/12/2026, sessão `Hub - notch #48`)
@@ -203,7 +203,7 @@ Só documentação, sem commit (a orquestradora junta). Cada marca foi conferida
 - **KDE Connect arquivado** e **Wake-on-LAN arquivado** (e do suspenso só a parte 1) em `celular.md`, `celular-extras.md`, `celular-suspender.md`, `quadro.md` e `NOTCH2.md`; KDE Connect numerado como "parte 7" em todos.
 
 **Ficou pendente ou incerto**
-- **Decisão 9 (Tailscale no ThinkPad): não escolhi.** O `celular.md` (11/12) diz "não instalar"; a `retomada.md` e o `NOTCH2.md` (12/12) dizem "só de vez em quando, pela chave"; o `celular-suspender.md` (também "12/12") diz "fora do escopo". Os dois últimos são do mesmo dia e não dá para saber qual vale. Deixei a nota "decisão pendente (pente-fino §9, item 9)" nos quatro docs.
+- **Decisão 9 (Tailscale no ThinkPad): decidida em 16/12** pelo Gustavo ("eu nem sempre vou estar com o tailscale ligado no thinkpad"): vale "só de vez em quando, pela chave do notch". As notas de "decisão pendente" foram trocadas por "decidido" na `retomada.md`, no `NOTCH2.md`, no `celular.md` e no `celular-suspender.md`.
 - A §8 dizia "desmontar o `notch.tsx` (parte 4 de 4)" como feito; no `LOG.md` só existe a **parte 3 de 4**. Pelo plano `organizar-o-notch.md`, a parte 4 de 4 é o "Host parado mais leve", que também está feita (#12). Marquei os dois como feitos e anotei isso.
 - Fase 6 do `PLAN.md`: só o botão do notch e o do celular existem. O atalho de teclado pelo PowerToys e a detecção automática do `cs2.exe` **não** estão no `LOG.md` nem no quadro; marquei "feito em parte" e não risquei nada.
 - Não mexi em `LOG.md` e `CLAUDE.md` (regra do executor e pedido). A seção "Esperando você" do quadro e os "Pendentes do Linux/ThinkPad" do `NOTCH2.md` ainda têm texto antigo fora do que a faxina pediu.

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Accessibility, AppWindow, Bell, Cast, ChevronDown, ChevronUp, Grid2x2, Moon, SlidersVertical, type LucideIcon } from 'lucide-react'
+import { Accessibility, AppWindow, Bell, Cast, ChevronDown, Grid2x2, Moon, SlidersVertical, type LucideIcon } from 'lucide-react'
 import { send } from '../lib/bridge'
 import type { LaunchTarget } from '../lib/device'
 import type { TaskbarKey } from '../lib/taskbar'
@@ -14,7 +14,6 @@ const COLUMNS: Item[][] = [
     { key: 'start', label: 'Iniciar do Windows', icon: Grid2x2 },
     { key: 'notifications', label: 'Notificações do Windows', icon: Bell },
     { key: 'quick', label: 'Configurações rápidas do Windows', icon: SlidersVertical },
-    { key: 'tray', label: 'Bandeja do Windows', icon: ChevronUp },
   ],
   [
     { key: 'cast', label: 'Transmitir para uma tela', icon: Cast },

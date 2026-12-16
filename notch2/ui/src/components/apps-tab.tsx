@@ -4,7 +4,7 @@ import { send } from '../lib/bridge'
 import { WindowsMenu } from './windows-menu'
 import { TrayGrid } from './tray-grid'
 import { DockPeek } from './dock-peek'
-import { searchApps, type StartApp } from '../lib/apps'
+import { appsBody, searchApps, type StartApp } from '../lib/apps'
 import { calculate } from '../lib/calc'
 import { copyText, parseLauncherQuery, searchCommands, suggestCommands, type CommandResult, type LauncherCommandId, type LauncherContext } from '../lib/launcher'
 import { CalcRow, CommandRow, LauncherSection } from './launcher-results'
@@ -22,6 +22,8 @@ interface AppsTabProps {
   onTyping: (typing: boolean) => void
   /** abriu um app ou trouxe uma janela: fecha o painel */
   onDone: () => void
+  /** Modo Dock: o dock já mostra fixados e janelas, então a aba só tem a busca e a Bandeja (`pane` e `onPane` não valem) */
+  docked?: boolean
   /** parte aberta no card da direita: janelas (padrão) ou Bandeja (ícones da bandeja) */
   pane?: 'windows' | 'tray'
   /** o usuário trocou de aba no card da direita */
@@ -79,7 +81,7 @@ function useCopyFlash() {
 
 // Aba Apps: busca (launcher) nos apps do Menu Iniciar (Enter abre), "= conta" e "> comando do notch", mais fixados e janelas abertas
 // (clique traz para frente). Parar o mouse num fixado com janelas abre a prévia delas (a mesma do dock) ao lado da coluna
-export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onNote, focusRequest, keyboardHint, dockApps, onDockWindow, launcher, onCommand, onNeedDevice }: AppsTabProps) {
+export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windows', onPane, onNote, focusRequest, keyboardHint, dockApps, onDockWindow, launcher, onCommand, onNeedDevice }: AppsTabProps) {
   const { apps, pinned, windows, icons, actions } = state
   const canDock = useCan('dock') // sem o dock não há janelas por app: sem prévia
   const canTaskbar = useCan('taskbar') // o menu Windows usa os atalhos da barra do Windows
@@ -119,6 +121,7 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
   const activeIndex = Math.min(active, rows.length - 1) // a lista pode encolher quando os controles chegam
   const pinnedIds = useMemo(() => new Set(pinned.map((p) => p.id)), [pinned])
   const searching = query.trim().length > 0
+  const body = appsBody({ docked, searching, canTray })
   // Os comandos de energia e som dependem dos controles do host: ele só os lê com a aba Note... ou com algo digitado aqui
   useEffect(() => {
     onNeedDevice(searching)
@@ -130,8 +133,8 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
     followActive.current = false
     listRef.current?.querySelector(`[data-row="${activeIndex}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [activeIndex])
-  // O host só lê a bandeja enquanto a lista está à mostra (aba Bandeja e sem busca)
-  const tray = useTray(paneShown === 'tray' && !searching ? 'full' : 'off')
+  // O host só lê a bandeja enquanto a lista está à mostra (no Dock, a Bandeja sem busca; no Notch, a parte Bandeja sem busca)
+  const tray = useTray(body === 'dockTray' || (body === 'notch' && paneShown === 'tray') ? 'full' : 'off')
 
   // Janelas de cada fixado (o mesmo apps.json do dock: DockApp.pinId = PinnedApp.id)
   const dockByPin = useMemo(() => new Map(dockApps.filter((a) => a.pinned && a.pinId).map((a) => [a.pinId as string, a])), [dockApps])
@@ -167,16 +170,17 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
   // O cartão e o temporizador não sobrevivem à aba
   useEffect(() => () => window.clearTimeout(peekTimer.current), [])
 
-  // Lê as janelas só com a aba aberta
+  // Lê as janelas só com a aba aberta (no Dock a aba não mostra janelas: o host não lê à toa)
   useEffect(() => {
+    if (docked) return
     actions.watch(true)
     return () => actions.watch(false)
-  }, [actions])
+  }, [actions, docked])
 
-  // Ícones do que está na tela
+  // Ícones do que está na tela (no Dock sem busca só há a Bandeja, que pede os próprios ícones)
   useEffect(() => {
-    actions.icons(searching ? results.map((r) => r.icon) : [...pinned.map((p) => p.icon), ...windows.map((w) => w.icon), ...dockApps.filter((a) => a.pinId).map((a) => a.icon)])
-  }, [actions, searching, results, pinned, windows, dockApps])
+    actions.icons(searching ? results.map((r) => r.icon) : docked ? [] : [...pinned.map((p) => p.icon), ...windows.map((w) => w.icon), ...dockApps.filter((a) => a.pinId).map((a) => a.icon)])
+  }, [actions, searching, docked, results, pinned, windows, dockApps])
 
   // Teclado do notch: liga ao focar a busca; desliga só se o foco não voltar logo (ativar a janela tira e devolve o foco)
   const keyboardOnFocus = () => {
@@ -304,7 +308,7 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
       </div>
       {keyboardHint && <p className="-mt-1 shrink-0 px-3 text-[11px] text-white/40">Enter abre · ↑↓ escolhe · Esc fecha · = conta · &gt; comandos{canFiles ? ' · / arquivos' : ''} · Ctrl+Esc abre o Iniciar do Windows</p>}
 
-      {searching ? (
+      {body === 'results' ? (
         <section className="card flex min-h-0 flex-1 flex-col py-2">
           <div ref={listRef} className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
             {emptyText && <p className="px-1.5 py-1 text-[11.5px] text-white/40">{emptyText}</p>}
@@ -359,7 +363,7 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
                       <button
                         type="button"
                         onClick={() => actions.pin(app.id, !isPinned)}
-                        title={isPinned ? 'Desafixar' : 'Fixar na aba Apps'}
+                        title={docked ? (isPinned ? 'Tirar do dock' : 'Fixar no dock') : isPinned ? 'Desafixar' : 'Fixar na aba Apps'}
                         className={`grid size-6 shrink-0 place-items-center rounded-full transition hover:bg-white/10 ${isPinned ? 'text-sky-300' : 'text-white/35 hover:text-white'}`}
                       >
                         {isPinned ? <PinOff size={12.5} /> : <Pin size={12.5} />}
@@ -370,6 +374,23 @@ export function AppsTab({ state, onTyping, onDone, pane = 'windows', onPane, onN
               })
             )}
           </div>
+        </section>
+      ) : body === 'dockTray' ? (
+        // Modo Dock: o dock já tem fixados e janelas abertas; aqui só a Bandeja, em largura inteira
+        <section className="card flex min-h-0 min-w-0 flex-1 flex-col py-3">
+          <div className="mb-1 flex shrink-0 items-baseline gap-1.5 px-1.5">
+            <p className="text-[11.5px] font-semibold text-white/60">Bandeja</p>
+            {tray.items && tray.items.length > 0 && <span className="text-[11.5px] font-normal text-white/40 tabular-nums">{tray.items.length}</span>}
+          </div>
+          {tray.items && tray.items.length > 0 ? (
+            <TrayGrid items={tray.items} icons={icons} actions={tray.actions} closing={tray.closing} onNote={onNote ?? onDone} onDone={onDone} />
+          ) : (
+            <p className="px-1 text-[11px] text-white/35">{tray.items ? 'Nenhum app com ícone na bandeja.' : 'Lendo a bandeja…'}</p>
+          )}
+        </section>
+      ) : body === 'dockHint' ? (
+        <section className="card flex min-h-0 min-w-0 flex-1 flex-col py-3">
+          <p className="px-1 text-[11px] leading-snug text-white/35">Busque um app acima. Os fixados e as janelas abertas ficam no dock.</p>
         </section>
       ) : (
         <div className="grid min-h-0 flex-1 grid-cols-[1fr_1.25fr] gap-3">

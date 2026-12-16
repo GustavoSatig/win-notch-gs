@@ -1,6 +1,6 @@
 // Cenas do preview: Central › Organização (parte 3 de 3: abas do topo). PREVIEW_SLOT=112.
 // O preview não tem host: a cena manda as mensagens (trabalho, uso, subagentes) e confere o que a interface mostra.
-// A barra tem no máximo 6 abas (Agora, Chat, Trabalho, Fila, Controle, Apps), "Trabalho" com o nome inteiro ao lado do chip de uso, e não pula
+// A barra tem no máximo 6 abas (Agora, Fila, Trabalho, Controle, Apps, Chat), "Trabalho" com o nome inteiro ao lado do chip de uso, e não pula
 // quando um subagente começa ou termina. Os Agentes são uma tela dentro da Agora: abrem pela linha "N agentes" do cartão do Claude, pela bolinha
 // do notch fechado e por `> Agentes`; ‹ e Esc voltam (o 2º Esc fecha o notch). O Esc vai por CDP (Input.dispatchKeyEvent), nunca por window.dispatchEvent.
 // Uso: PREVIEW_SLOT=112 node tools/preview.mjs <pasta> abas-topo
@@ -80,7 +80,7 @@ export default function scenes(ctx) {
           // Sem subagente: 6 abas na ordem, "Trabalho" inteiro e o chip de uso ao lado, sem sobrepor
           const sem = await tabRects()
           const names = sem.map((t) => t.text.replace(/\d+$/, ''))
-          console.log('  abas:', JSON.stringify(names), ok(JSON.stringify(sem.map((t) => t.id)) === '["now","chat","work","queue","device","apps"]' && sem.length <= 6))
+          console.log('  abas:', JSON.stringify(names), ok(JSON.stringify(sem.map((t) => t.id)) === '["now","queue","work","device","apps","chat"]' && sem.length <= 6))
           console.log('  "Controle" no lugar de "Note":', ok(names.includes('Controle') && !names.includes('Note')), '| sem aba "Agentes":', ok(!names.includes('Agentes')))
           console.log('  "Trabalho" com o nome inteiro:', ok(sem.find((t) => t.id === 'work')?.text === 'Trabalho'))
           const h = await header()

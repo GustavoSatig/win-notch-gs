@@ -2,7 +2,7 @@
 // O preview não tem host nem DWM: a cena confere o que a interface PEDE (dockThumbs) e responde com o dockThumbsShown que o host mandaria.
 // Tamanhos da janela do host em px de CSS: M 900 x 420, G 782 x 365 (zoom 1,15).
 export default function scenes(ctx) {
-  const { fs, path, OUT, VW, VH, call, evaluate, host, mouse, click, clickText, shotBottom, sleep, load, dockLoad, DOCK_SETTINGS, SETTINGS, SESSIONS, W, dApp, baseApps } = ctx
+  const { fs, path, OUT, VW, VH, call, evaluate, host, mouse, click, clickText, openAjustes, shotBottom, sleep, load, dockLoad, DOCK_SETTINGS, SETTINGS, SESSIONS, W, dApp, baseApps } = ctx
   const VIEWS = { M: { w: 900, h: 420 }, G: { w: 782, h: 365 } }
 
   const setView = (v) => call('Emulation.setDeviceMetricsOverride', { width: v.w, height: v.h, deviceScaleFactor: 1.5 * (v.w === 782 ? 1.15 : 1), mobile: false })
@@ -128,8 +128,7 @@ export default function scenes(ctx) {
       const open = async (settings, map) => {
         await load({ settings, sessions: [SESSIONS[1]], placement })
         await host(caps(map)); await sleep(200)
-        await click(VW / 2, VH - 20, 'right'); await sleep(500)
-        await clickText('Ajustes'); await sleep(500)
+        await openAjustes(); await sleep(500)
         await clickText('Dock', '[class*="grid-cols-[120px"] > nav > button'); await sleep(300)
       }
       const option = () => evaluate(`(() => { const e = document.querySelector('[data-setting="dock.thumbnails"]'); if (!e) return null; return { text: e.textContent.replace(/\\s+/g, ' ').trim(), on: e.getAttribute('aria-checked'), tooltip: e.title } })()`)

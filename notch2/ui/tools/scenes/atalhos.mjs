@@ -8,7 +8,7 @@ import os from 'node:os'
 import net from 'node:net'
 import { fileURLToPath } from 'node:url'
 export default function scenes(ctx) {
-  const { fs, path, OUT, VW, VH, call, evaluate, host, click, clickText, sleep, load, SETTINGS, SESSIONS } = ctx
+  const { fs, path, OUT, VW, VH, call, evaluate, host, click, clickText, openAjustes, sleep, load, SETTINGS, SESSIONS } = ctx
   const require = createRequire(import.meta.url)
   const HERE = path.dirname(fileURLToPath(import.meta.url))
   const ok = (cond) => (cond ? 'ok' : 'ERRADO')
@@ -117,7 +117,7 @@ export default function scenes(ctx) {
 
   const settingsWith = (shortcuts) => ({ ...SETTINGS, layout: 'notch', variant: { notch: 'neko', dock: 'full' }, shortcuts })
   const openPage = async (label) => {
-    await clickText('Ajustes'); await sleep(500)
+    await openAjustes(); await sleep(500)
     const nav = await evaluate(`(() => { const b = [...document.querySelectorAll('${NAV}')].find((e) => e.textContent.trim() === ${JSON.stringify(label)}); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
     if (!nav) return false
     await click(...nav); await sleep(400)
@@ -132,7 +132,6 @@ export default function scenes(ctx) {
         await load({ settings: settingsWith(SHORTCUTS), sessions: [SESSIONS[1]], placement: NOTCH })
         await host({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: { shortcuts: true, phone: true } })
         await sleep(300)
-        await click(VIEW.w / 2, 20, 'right'); await sleep(500)
         const found = await openPage('Atalhos')
         console.log('  página "Atalhos" na navegação:', ok(found))
         if (!found) return

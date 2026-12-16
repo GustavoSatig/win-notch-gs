@@ -86,7 +86,7 @@ import { can } from '../lib/capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
 import { panelView, type PanelTarget } from '../lib/shell'
 import { visibleTabs, type Tab } from '../lib/panel-tabs'
-import { CLOSED_MIN_W, DONE_NEXT_W, MENU_NARROW_VIEW, NO_AUTO_OPEN, QUESTION_MAX_H, SIZES, THIN_ISLAND, THIN_WAKE_MS, quickMenuWidth, type Mode } from '../lib/notch-modes'
+import { CLOSED_MIN_W, DONE_NEXT_W, NO_AUTO_OPEN, QUESTION_MAX_H, SIZES, THIN_ISLAND, THIN_WAKE_MS, quickMenuWidth, type Mode } from '../lib/notch-modes'
 import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, DOCK_WINDOW_MARGIN, dockJumpFit, dockMenuHeight, dockPeekSize, type DockEdge, type DockWindowAction } from '../lib/dock'
 import { GLOW_MARGIN, NEKO_SEAT, SHOULDER, THIN_GLOW, notchCenter } from '../lib/bounds'
 import { SELF_CARDS, resolveSurface, type SurfaceInput } from '../lib/surface'
@@ -228,8 +228,8 @@ export function Notch() {
   const doneSession = donePeek ? sessions.find((s) => s.id === donePeek && s.state === 'done') : undefined
   const capabilities = useCapabilities()
   const active = useActiveModules(settings.modules, capabilities) // módulo ligado e capacidade disponível
+  const canGame = can(capabilities, 'gameMode') // o item "Modo Jogo" do menu rápido só existe com ela
   const canDock = can(capabilities, 'dock') // "Virar dock" precisa do dock
-  const canTaskbar = can(capabilities, 'taskbar') // atalhos do Windows (Gerenciador de Tarefas no menu rápido do dock)
   const mood = moodFor(sessions, requests, tick, limit, isNearLimit(usage), settings.neko)
   const workedMs = finishedWorkMs(sessions, tick) // quanto durou o trabalho que acabou de terminar (o Neko faz o pulinho duplo nos longos)
   // Estilo (fundo, borda e brilho) de cada lado; o brilho geral vem do Estilo e o ajuste por humor do Neko passa na frente
@@ -399,9 +399,7 @@ export function Notch() {
   // Altura do aviso de pergunta: a medida pelo próprio aviso (estimativa até medir), com teto
   const [questionMeasured, setQuestionMeasured] = useState(0)
   const questionH = asking ? Math.min(docked ? DOCK_QUESTION_MAX_H : QUESTION_MAX_H, questionMeasured || questionPeekHeight(asking)) : 0
-  const taskmgrItem = docked && canTaskbar
-  const taskmgrCompact = screens.multiple || window.innerWidth < MENU_NARROW_VIEW // janela estreita (G): só o ícone
-  const menuW = quickMenuWidth({ multipleScreens: screens.multiple, moved: placement.moved, canLayout, taskmgrItem })
+  const menuW = quickMenuWidth({ multipleScreens: screens.multiple, moved: placement.moved, canLayout, canGame })
   // Prévia: o tamanho vem da janela de agora (P, M ou G mudam o zoom e, com ele, a largura e a altura em px de CSS)
   const peekSize = peekApp ? dockPeekSize(peekApp, thumbsOn, view()) : null
   const peekW = peekSize ? peekSize.w : 0
@@ -751,19 +749,9 @@ export function Notch() {
           startFocus={startFocus}
           stopFocus={stopFocus}
           onClose={() => closeMenu('quick')}
-          onNote={() => {
-            setTab('device')
-            openPanel()
-          }}
-          onSettings={() => {
-            openSettings()
-            openPanel()
-          }}
           moved={placement.moved}
           docked={docked}
           canLayout={canLayout}
-          taskmgrItem={taskmgrItem}
-          taskmgrCompact={taskmgrCompact}
           screens={screens}
         />
       )}
@@ -814,6 +802,7 @@ export function Notch() {
       {card === 'panel' && (
         <PanelView
           keyOsd={keyOsd}
+          docked={docked}
           tabs={tabs}
           activeTab={activeTab}
           setTab={setTab}
@@ -886,9 +875,6 @@ export function Notch() {
           onDecide={decide}
           onAnswer={answer}
           nextEvent={nextEvent}
-          mood={mood}
-          look={look}
-          nekoHint={nekoHint}
         />
       )}
     </>

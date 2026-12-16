@@ -2,7 +2,7 @@
 // Conferem o que a interface manda ao host (notchConfigSave com layout e variant; hideTaskbar não muda) e que nada passa do fundo.
 // Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 export default function scenes(ctx) {
-  const { VW, VH, call, evaluate, host, click, clickText, shot, sleep, load, clipCheck, SETTINGS, SESSIONS } = ctx
+  const { VW, VH, call, evaluate, host, click, clickText, openAjustes, shot, sleep, load, clipCheck, SETTINGS, SESSIONS } = ctx
 
   const NOTCH_PLACEMENT = { dx: 0, floating: false, up: false, dragging: false, moved: false, layout: 'notch' }
   const IDLE = [SESSIONS[1]]
@@ -15,7 +15,7 @@ export default function scenes(ctx) {
   const openSettings = async (settings, page, off = null) => {
     await load({ settings, sessions: IDLE, placement: NOTCH_PLACEMENT })
     if (off) { await host(caps(off)); await sleep(200) }
-    await click(VW / 2, 15, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500)
+    await openAjustes(); await sleep(500)
     if (page) { await clickText(page); await sleep(300) }
   }
   const lastSave = async () => {

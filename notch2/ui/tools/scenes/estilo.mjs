@@ -3,7 +3,7 @@
 // brilho cabendo na área clicável e nada animando em loop com o notch parado; Ajustes › Estilo e as 10 páginas dos Ajustes sem corte.
 // Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 export default function scenes(ctx) {
-  const { VW, VH, evaluate, host, mouse, click, clickText, shot, shotBottom, sleep, iso, load, hoverOpen, dockLoad, SETTINGS, SESSIONS, DOCK_SETTINGS } = ctx
+  const { VW, VH, evaluate, host, mouse, click, clickText, openAjustes, shot, shotBottom, sleep, iso, load, hoverOpen, dockLoad, SETTINGS, SESSIONS, DOCK_SETTINGS } = ctx
 
   // Temas como a interface os conhece (lib/style.ts › STYLE_PRESETS), no formato da mensagem notchConfig
   const side = (color, top, moodTint, border, glow) => ({ background: { color, top, moodTint }, border, glow })
@@ -232,7 +232,7 @@ export default function scenes(ctx) {
     } else {
       await notchLoad(st, { sessions: IDLE })
       if (off.length) { await caps(Object.fromEntries(off.map((k) => [k, false]))); await sleep(200) }
-      await click(VW / 2, 15, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500)
+      await openAjustes(); await sleep(500)
     }
     await clickText('Estilo', NAV); await sleep(300)
   }

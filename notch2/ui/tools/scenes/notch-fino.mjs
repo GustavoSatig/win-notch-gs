@@ -3,7 +3,7 @@
 // Neko sentado; temas claro, escuro e Estilo sem borda. Rodar (em notch2/ui, depois do build): PREVIEW_SLOT=78 node tools/preview.mjs <pasta-saida> notch-fino-repouso,notch-fino-avisos,notch-fino-ilha,notch-fino-menu,notch-fino-dock,notch-fino-temas
 // Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 export default function scenes(ctx) {
-  const { VW, VH, call, evaluate, host, mouse, click, clickText, shot, shotBottom, sleep, iso, load, dockLoad, SETTINGS, SESSIONS, DOCK_SETTINGS } = ctx
+  const { VW, VH, call, evaluate, host, mouse, click, clickText, openAjustes, shot, shotBottom, sleep, iso, load, dockLoad, SETTINGS, SESSIONS, DOCK_SETTINGS } = ctx
   const IDLE = [SESSIONS[1]] // Claude parado
   const NOTCH_PLACEMENT = { dx: 0, floating: false, up: false, dragging: false, moved: false, layout: 'notch', edgeGap: 30 }
   const FLOATING_PLACEMENT = { dx: 0, floating: true, up: false, dragging: false, moved: true, layout: 'notch', edgeGap: 30 }
@@ -103,8 +103,7 @@ export default function scenes(ctx) {
       } else console.log('  item "Modo fino" não achado no menu: ERRADO')
       // Ajustes › Fechado com a linha nova
       await load({ settings: { ...SETTINGS, thin: false }, sessions: IDLE, placement: NOTCH_PLACEMENT }); await sleep(700)
-      await click(VW / 2, 12, 'right'); await sleep(500)
-      await clickText('Ajustes'); await sleep(700)
+      await openAjustes(); await sleep(700)
       await clickText('Faixa', '[class*="grid-cols-[120px"] > nav > button'); await sleep(500)
       const fit = await evaluate(`(() => {
         const n = document.querySelector('.notch'); const nb = n.getBoundingClientRect(); const limit = nb.bottom - 14; const out = [];

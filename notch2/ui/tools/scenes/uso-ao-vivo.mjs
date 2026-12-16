@@ -3,7 +3,7 @@
 // Confere que o bloco cabe: nada passa do fundo do painel nem dos lados, e o que não cabe no cartão rola por dentro dele (convenção de 14/12).
 // Tamanhos da janela do host em px de CSS: M 900 x 420, G 782 x 365. Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 export default function scenes(ctx) {
-  const { fs, path, OUT, call, evaluate, host, click, clickText, sleep, load, SETTINGS, SESSIONS } = ctx
+  const { fs, path, OUT, call, evaluate, host, click, clickText, openAjustes, sleep, load, SETTINGS, SESSIONS } = ctx
   const MIN = 60_000, H = 3_600_000, D = 86_400_000
   const VIEWS = { M: { w: 900, h: 420 }, G: { w: 782, h: 365 } }
   const NAV = '[class*="grid-cols-[120px"] > nav > button'
@@ -43,8 +43,7 @@ export default function scenes(ctx) {
     await host(capsMsg()); await sleep(200)
     await host({ type: 'usage', sources: [reading()] }); await sleep(150)
     if (state) { await host(state); await sleep(150) }
-    await click(v.w / 2, 20, 'right'); await sleep(500)
-    await clickText('Ajustes'); await sleep(500)
+    await openAjustes(); await sleep(500)
     await clickText('Claude', NAV); await sleep(300)
     await clickText('Uso da IA'); await sleep(400)
   }

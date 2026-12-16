@@ -5,7 +5,7 @@
 // e a linha "Tailscale nesta máquina" em Ajustes › Celular (com a ponte e sem ela).
 // Uso: PREVIEW_SLOT=75 node tools/preview.mjs <pasta> tailscale-rapidas,tailscale-ajustes
 export default function scenes(ctx) {
-  const { evaluate, host, click, clickText, shot, sleep, load, hoverOpen, CONTROLS, call, SETTINGS } = ctx
+  const { evaluate, host, click, clickText, openAjustes, shot, sleep, load, hoverOpen, CONTROLS, call, SETTINGS } = ctx
 
   const ok = (cond) => (cond ? 'ok' : 'ERRADO')
   const clearSent = () => evaluate('window.__sent.length = 0')
@@ -113,8 +113,7 @@ export default function scenes(ctx) {
         await load({ settings: { ...SETTINGS, phone: { enabled: false } } })
         await host({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps })
         await sleep(200)
-        await click(450, 20, 'right'); await sleep(500)
-        await clickText('Ajustes'); await sleep(500)
+        await openAjustes(); await sleep(500)
         await clickText('Celular'); await sleep(400)
       }
       const rowText = () => evaluate(`document.querySelector('[data-setting="phone.tailscale"]')?.innerText ?? null`)
@@ -142,7 +141,7 @@ export default function scenes(ctx) {
       console.log('== sem nenhum dos dois: a página Celular some')
       await load({ settings: { ...SETTINGS, phone: { enabled: false } } })
       await host({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: { phone: false, tailscale: false } })
-      await click(450, 20, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500)
+      await openAjustes(); await sleep(500)
       console.log('  sem entrada Celular na coluna:', ok(!(await evaluate(`[...document.querySelectorAll('nav button')].some((b) => b.textContent.trim() === 'Celular')`))))
       void call
     },

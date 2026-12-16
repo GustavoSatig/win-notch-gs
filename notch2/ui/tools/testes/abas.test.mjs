@@ -20,11 +20,11 @@ test('barra completa: 6 abas, nesta ordem e com o nome inteiro', () => {
     all.map((t) => [t.id, t.label]),
     [
       ['now', 'Agora'],
-      ['chat', 'Chat'],
-      ['work', 'Trabalho'],
       ['queue', 'Fila'],
+      ['work', 'Trabalho'],
       ['device', 'Controle'],
       ['apps', 'Apps'],
+      ['chat', 'Chat'],
     ],
   )
   assert.ok(all.length <= 6, 'no máximo 6 abas')
@@ -46,13 +46,13 @@ test('Trabalho só aparece com a config da máquina E o módulo ligado', () => {
   assert.ok(!ids({ active: { ...ALL_ON, work: false }, workConfigured: true }).includes('work'))
   assert.ok(ids({ active: ALL_ON, workConfigured: true }).includes('work'))
   // sem a config (Avell): 5 abas
-  assert.deepEqual(ids({ active: ALL_ON, workConfigured: false }), ['now', 'chat', 'queue', 'device', 'apps'])
+  assert.deepEqual(ids({ active: ALL_ON, workConfigured: false }), ['now', 'queue', 'device', 'apps', 'chat'])
 })
 
 test('módulo desligado tira a aba (Chat, Fila, Apps); Agora e Controle ficam sempre', () => {
-  assert.deepEqual(ids({ active: { ...ALL_ON, chat: false }, workConfigured: true }), ['now', 'work', 'queue', 'device', 'apps'])
-  assert.deepEqual(ids({ active: { ...ALL_ON, queue: false }, workConfigured: true }), ['now', 'chat', 'work', 'device', 'apps'])
-  assert.deepEqual(ids({ active: { ...ALL_ON, apps: false }, workConfigured: true }), ['now', 'chat', 'work', 'queue', 'device'])
+  assert.deepEqual(ids({ active: { ...ALL_ON, chat: false }, workConfigured: true }), ['now', 'queue', 'work', 'device', 'apps'])
+  assert.deepEqual(ids({ active: { ...ALL_ON, queue: false }, workConfigured: true }), ['now', 'work', 'device', 'apps', 'chat'])
+  assert.deepEqual(ids({ active: { ...ALL_ON, apps: false }, workConfigured: true }), ['now', 'queue', 'work', 'device', 'chat'])
   assert.deepEqual(ids({ active: { chat: false, work: false, queue: false, apps: false }, workConfigured: true }), ['now', 'device'])
 })
 
@@ -121,7 +121,7 @@ test('textos: nada visível chama a aba de "Note"/"Agentes aba"', () => {
   assert.match(read('../../src/lib/launcher.ts'), /hint: 'Abre a Impressora na aba Controle'/)
   assert.match(read('../../src/lib/settings-index.ts'), /Wi-Fi e rede ficam em Controle › Rede/)
   assert.match(read('../../src/components/settings-keys.tsx'), /label="Win\+A → aba Controle"/)
-  assert.match(read('../../src/components/quick-menu.tsx'), /label="Controle" onClick=\{onNote\}/)
+  assert.ok(!/label="(Controle|Ajustes|Gerenciador)"/.test(read('../../src/components/quick-menu.tsx')), 'o menu rápido não tem mais Controle, Ajustes nem Gerenciador')
   assert.match(read('../../src/lib/dock.ts'), /Clique para abrir a aba Controle/)
   assert.ok(!/aba Agentes/.test(read('../../src/lib/modules.ts')), 'o módulo Agentes não fala mais em aba')
   assert.match(read('../../src/lib/modules.ts'), /some a entrada do Docker na aba Controle/)

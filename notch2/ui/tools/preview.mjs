@@ -194,9 +194,21 @@ async function clipCheck() {
   console.log('   cortes:', r.length ? '\n    ' + r.join('\n    ') : 'nenhum')
 }
 
+// Abre os Ajustes pela engrenagem do painel (o menu rápido não tem mais "Ajustes"): no dock clica no botão que abre o painel;
+// no notch passa o mouse no topo; se o painel não abrir (modo "clicar"), clica no topo
+const openAjustes = async () => {
+  const w = await evaluate('innerWidth')
+  const gear = 'header button[aria-label="Ajustes"]'
+  if (await evaluate(`!!document.querySelector('button[aria-label="Abrir o painel"]')`)) await clickText('Abrir o painel')
+  else { await mouse('mouseMoved', w / 2, 12); await sleep(250); await mouse('mouseMoved', w / 2, 60) }
+  await sleep(700)
+  if (!(await evaluate(`!!document.querySelector(${JSON.stringify(gear)})`))) { await click(w / 2, 12); await sleep(700) }
+  await clickText('Ajustes', gear)
+}
+
 // Ajudantes entregues às cenas
 const ctx = {
-  fs, path, VW, VH, OUT, call, evaluate, host, mouse, click, clickText, shot, shotBottom, sleep, iso, load, hoverOpen, clipCheck, dockCheck, dockLoad, dockShot,
+  fs, path, VW, VH, OUT, call, evaluate, host, mouse, click, clickText, openAjustes, shot, shotBottom, sleep, iso, load, hoverOpen, clipCheck, dockCheck, dockLoad, dockShot,
   SETTINGS, SESSIONS, MEDIA, CONTROLS, SYSTEM, GAMECFG, QUEUE, DOCK_SETTINGS, DOCK_PLACEMENT, pngIcon, W, dApp, baseApps, manyApps,
 }
 const scenes = {}

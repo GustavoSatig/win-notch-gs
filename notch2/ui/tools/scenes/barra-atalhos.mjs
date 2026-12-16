@@ -1,5 +1,5 @@
 // Cenas do preview: botões e atalhos da barra no dock (T2). Botão direito no ⊞ (Win+X), Visão de tarefas, Shift+clique (nova instância),
-// roda do mouse no volume, indicador do teclado, arquivo arrastado sobre um ícone, "Gerenciador" no menu rápido e os atalhos novos do menu
+// roda do mouse no volume, indicador do teclado, arquivo arrastado sobre um ícone, menu rápido sem "Gerenciador" e os atalhos novos do menu
 // "Windows" da aba Apps; com a capacidade taskbar desligada nada disso aparece. M e G, tema Padrão e Floresta, dock embaixo e no topo.
 // O preview não tem host: a cena confere o que a interface manda. Tamanhos da janela do host em px de CSS: M 900 x 420, G 782 x 365.
 export default function scenes(ctx) {
@@ -159,17 +159,12 @@ export default function scenes(ctx) {
     const over = await dragEvent('body', 'dragover'); const drop = await dragEvent('button[aria-label^="Visual Studio Code"]', 'drop')
     console.log('  dragover e drop cancelados:', over, drop, ok(over && drop))
 
-    // Menu rápido no dock: "Gerenciador" (Gerenciador de Tarefas); o menu cabe na janela
+    // Menu rápido no dock: sem "Gerenciador" (ele fica no menu do ⊞, na Controle e no launcher); o menu cabe na janela
     const clock = await center('button[aria-label="Abrir a Agenda"]')
     await clearSent(); await click(clock[0], clock[1], 'right'); await sleep(700)
-    const qm = await evaluate(`(() => { const b = document.querySelector('button[aria-label="Gerenciador"]'); if (!b) return null; const c = document.querySelector('[data-part="card"]').getBoundingClientRect(); const r = b.getBoundingClientRect(); return { title: b.title, inside: r.left >= c.left && r.right <= c.right, card: Math.round(c.width), win: innerWidth } })()`)
-    console.log('  menu rápido:', JSON.stringify(qm), ok(qm && qm.inside && qm.card <= qm.win))
+    const qm = await evaluate(`(() => { const b = document.querySelector('button[aria-label="Fechar notch"]'); if (!b) return null; const c = document.querySelector('[data-part="card"]').getBoundingClientRect(); const r = b.getBoundingClientRect(); return { taskmgr: !!document.querySelector('button[aria-label="Gerenciador"]'), inside: r.left >= c.left && r.right <= c.right, card: Math.round(c.width), win: innerWidth } })()`)
+    console.log('  menu rápido:', JSON.stringify(qm), ok(qm && !qm.taskmgr && qm.inside && qm.card <= qm.win))
     await shotFull('barra-' + tag + '-3-menu-rapido', v)
-    if (qm) {
-      const g = await center('button[aria-label="Gerenciador"]')
-      await clearSent(); await click(g[0], g[1]); await sleep(400)
-      console.log('  clique no Gerenciador:', JSON.stringify(await sent('launch')), ok((await sent('launch'))[0]?.target === 'taskmgr'))
-    }
     await away(v, edge); await sleep(1900)
 
     // Menu "Windows" da aba Apps: os 3 itens que só o Windows tem (Win+K, Luz noturna, Acessibilidade) e o que cada um manda; Avião, Hotspot e Projetar saíram (têm botão na aba Note)
@@ -177,7 +172,7 @@ export default function scenes(ctx) {
     await click(s2[0], s2[1]); await sleep(900)
     await clickText('Windows'); await sleep(400)
     const items = await evaluate(`[...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent.trim())`)
-    console.log('  menu Windows:', JSON.stringify(items), ok(items.length === 7 && !items.includes('Projetar a tela') && !items.includes('Modo avião') && !items.includes('Zona Wi-Fi (hotspot)')))
+    console.log('  menu Windows:', JSON.stringify(items), ok(items.length === 6 && !items.includes('Projetar a tela') && !items.includes('Modo avião') && !items.includes('Zona Wi-Fi (hotspot)')))
     await sleep(200)
     const clipped = await evaluate(`(() => { const m = document.querySelector('[role="menu"]'); if (!m) return null; const c = document.querySelector('[data-part="card"]').getBoundingClientRect(); const r = m.getBoundingClientRect(); return { top: Math.round(r.top - c.top), bottom: Math.round(c.bottom - r.bottom), left: Math.round(r.left - c.left), right: Math.round(c.right - r.right), w: Math.round(r.width), h: Math.round(r.height) } })()`)
     console.log('  menu Windows dentro do cartão (folgas):', JSON.stringify(clipped), ok(clipped && clipped.top >= 0 && clipped.bottom >= 8 && clipped.left >= 0 && clipped.right >= 0))

@@ -13,18 +13,14 @@ interface Props {
   stopFocus: () => void
   /** fecha o menu rápido */
   onClose: () => void
-  onNote: () => void
-  onSettings: () => void
   moved: boolean
   docked: boolean
   canLayout: boolean
-  taskmgrItem: boolean
-  taskmgrCompact: boolean
   screens: ReturnType<typeof useScreens>
 }
 
 // Menu do botão direito no cartão do notch: liga cada item do QuickMenu à ação (todo item que age fecha o menu)
-export function QuickMenuCard({ game, focusRunning, settings, saveSettings, startFocus, stopFocus, onClose, onNote, onSettings, moved, docked, canLayout, taskmgrItem, taskmgrCompact, screens }: Props) {
+export function QuickMenuCard({ game, focusRunning, settings, saveSettings, startFocus, stopFocus, onClose, moved, docked, canLayout, screens }: Props) {
   return (
     <QuickMenu
       game={game}
@@ -39,8 +35,6 @@ export function QuickMenuCard({ game, focusRunning, settings, saveSettings, star
         onClose()
         send({ type: 'gameMode', on: !game })
       }}
-      onNote={onNote}
-      onSettings={onSettings}
       onCenter={
         moved
           ? () => {
@@ -59,21 +53,12 @@ export function QuickMenuCard({ game, focusRunning, settings, saveSettings, star
             }
           : undefined
       }
-      taskmgrCompact={taskmgrCompact}
       thin={settings.thin}
       onThin={() => {
         // Liga e desliga o Modo fino (só manual): o menu fecha e o notch vira linha, ou volta ao que era
         onClose()
         saveSettings({ ...settings, thin: !settings.thin })
       }}
-      onTaskmgr={
-        taskmgrItem
-          ? () => {
-              onClose()
-              send({ type: 'launch', target: 'taskmgr' })
-            }
-          : undefined
-      }
       screen={
         screens.multiple
           ? {

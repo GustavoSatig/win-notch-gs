@@ -2,7 +2,7 @@ import { type ComponentProps, type Dispatch, type JSXElementConstructor, type Se
 import { Bell, Settings } from 'lucide-react'
 import { ScreenViewStop } from './screen-view-stop'
 import { ClaudeCard } from './claude-card'
-import { ClockCard, MascotCard } from './side-cards'
+import { TodayCard } from './today-card'
 import { MediaCard } from './media-card'
 import { SettingsView } from './settings-view'
 import type { AgentsTab } from './agents-tab'
@@ -21,7 +21,9 @@ import { WindowsView } from './windows-view'
 import type { useWindowThumbs, useWindowsView } from '../hooks/use-windows-view'
 import { can, type Capabilities } from '../lib/capabilities'
 import type { ActiveModules } from '../lib/modules'
-import { claudeUsage, describeLook } from '../lib/neko'
+import type { CalendarEvent } from '../lib/ical'
+import { claudeUsage } from '../lib/neko'
+import { agentsSummary } from '../lib/today'
 import type { SettingsPage } from '../lib/settings-pages'
 import type { DockApp, DockWindowAction } from '../lib/dock'
 import type { PanelTarget } from '../lib/shell'
@@ -94,6 +96,8 @@ export interface PanelViewProps {
   focusRequest: number
   keyboardHint: boolean
   dockApps: DockApp[]
+  /** Modo Dock: a aba Apps só tem a busca e a Bandeja */
+  docked: boolean
   onDockWindow: (id: string, action: DockWindowAction) => void
   launcher: Props<typeof AppsTab, 'launcher'>
   onCommand: Props<typeof AppsTab, 'onCommand'>
@@ -112,15 +116,13 @@ export interface PanelViewProps {
   onFocusMedia: Props<typeof MediaCard, 'onFocus'>
   onDecide: Props<typeof ClaudeCard, 'onDecide'>
   onAnswer: Props<typeof ClaudeCard, 'onAnswer'>
-  nextEvent: Props<typeof ClockCard, 'next'>
-  mood: Props<typeof MascotCard, 'mood'>
-  look: Props<typeof MascotCard, 'look'>
-  nekoHint: string
+  /** próximo evento de hoje (cartão "Hoje" da Agora) */
+  nextEvent: CalendarEvent | null
 }
 
 export function PanelView(p: PanelViewProps) {
   const { keyOsd, tabs, activeTab, setTab, settingsOpen, setSettingsOpen, calendarOpen, setCalendarOpen, agentsOpen, setAgentsOpen, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, windowsOpen, setWindowsOpen, windowsView, windowThumbs, windowsFallback, settingsPage, openSettings, openPart, closePanel, setTyping } = p
-  const { workDot, unread, capabilities, active, settings, saveSettings, usageState, usage, clock, now, agenda, agendaActions, notices, sessions, requests, limit, chat, work, queue, appsState, appsPane, setAppsPane, focusRequest, keyboardHint, dockApps, onDockWindow, agentGroups, controls, system, deviceActions, images, accessories, noteRequest, printer, media, nextEvent, mood, look, nekoHint } = p
+  const { workDot, unread, capabilities, active, settings, saveSettings, usageState, clock, now, agenda, agendaActions, notices, sessions, requests, limit, chat, work, queue, appsState, appsPane, setAppsPane, focusRequest, keyboardHint, dockApps, onDockWindow, agentGroups, controls, system, deviceActions, images, accessories, noteRequest, printer, media, nextEvent } = p
   const { agendaBetween, queueTargets, queueActions, queueProject, queueOrigin, launcher, onCommand, onNeedDevice, onFocusSession, onMediaAction, onFocusMedia, onDecide, onAnswer } = p
   return (
     <div className="relative flex h-full flex-col px-5 pt-3 pb-4">
@@ -197,7 +199,7 @@ export function PanelView(p: PanelViewProps) {
       ) : activeTab === 'queue' ? (
         <QueueTab items={queue} targets={queueTargets} actions={queueActions} project={queueProject} origin={queueOrigin} autoSend={settings.autoQueue} onTyping={setTyping} />
       ) : activeTab === 'apps' ? (
-        <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} dockApps={dockApps} onDockWindow={onDockWindow} launcher={launcher} onCommand={onCommand} onNeedDevice={onNeedDevice} />
+        <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} docked={p.docked} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} dockApps={dockApps} onDockWindow={onDockWindow} launcher={launcher} onCommand={onCommand} onNeedDevice={onNeedDevice} />
       ) : activeTab === 'device' ? (
         <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} onTyping={setTyping} request={noteRequest} printer={printer} />
       ) : calendarOpen ? (
@@ -219,10 +221,16 @@ export function PanelView(p: PanelViewProps) {
                 <ModuleOffCard module="media" onOpenSettings={() => openSettings('modules')} />
               )}
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <ClockCard now={clock} next={active.agenda ? nextEvent : null} onOpen={() => (active.agenda ? setCalendarOpen(true) : openSettings('modules'))} />
-              <MascotCard mood={mood} look={look} hint={nekoHint} shortHint={describeLook(look, usage, true)} />
-            </div>
+            <TodayCard
+              now={clock}
+              next={active.agenda ? nextEvent : null}
+              agendaOn={active.agenda}
+              usage={active.usage ? usageState.sources : null}
+              agents={active.agents ? agentsSummary(agentGroups) : null}
+              onAgenda={() => (active.agenda ? setCalendarOpen(true) : openSettings('modules'))}
+              onUsage={() => openSettings('usage')}
+              onAgents={active.agents ? () => setAgentsOpen(true) : undefined}
+            />
           </div>
         </div>
       )}

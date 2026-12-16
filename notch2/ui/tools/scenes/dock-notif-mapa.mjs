@@ -2,7 +2,7 @@
 // Imita a cena dock-notificacoes-ajustes: o preview não tem host, então a cena confere o que a interface manda (__sent) e injeta o dockNotifList
 // que o host mandaria. Tamanhos da janela do host em px de CSS: M 900 x 420, G 782 x 365. Recebe os ajudantes de tools/preview.mjs.
 export default function scenes(ctx) {
-  const { fs, path, OUT, call, evaluate, host, click, clickText, sleep, load, SETTINGS, SESSIONS, pngIcon } = ctx
+  const { fs, path, OUT, call, evaluate, host, click, clickText, openAjustes, sleep, load, SETTINGS, SESSIONS, pngIcon } = ctx
   const VIEWS = { M: { w: 900, h: 420 }, G: { w: 782, h: 365 } }
 
   const setView = (v) => call('Emulation.setDeviceMetricsOverride', { width: v.w, height: v.h, deviceScaleFactor: 1.5 * (v.w === 782 ? 1.15 : 1), mobile: false })
@@ -50,8 +50,7 @@ export default function scenes(ctx) {
     await setView(v)
     await load({ settings, sessions: [SESSIONS[1]], placement })
     await host(caps(map)); await sleep(200)
-    await click(v.w / 2, v.h - 20, 'right'); await sleep(500)
-    await clickText('Ajustes'); await sleep(500)
+    await openAjustes(); await sleep(500)
     await clickText('Dock', '[class*="grid-cols-[120px"] > nav > button'); await sleep(300)
     for (const a of ['claude', 'vscode', 'calc', 'explorer', 'studio']) await host({ type: 'image', key: 'app:' + a, data: pngIcon(a) })
   }

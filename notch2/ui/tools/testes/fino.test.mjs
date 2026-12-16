@@ -143,8 +143,13 @@ test('ajuste thin: padrão desligado; só o booleano true liga', () => {
 test('menu rápido: o item "Modo fino" soma só a largura de um ícone', () => {
   globalThis.window = { innerWidth: 1200 }
   try {
-    const base = { multipleScreens: false, moved: false, canLayout: false, taskmgrItem: false }
+    const base = { multipleScreens: false, moved: false, canLayout: false }
+    assert.equal(quickMenuWidth(base), 286 + 38)
     assert.equal(quickMenuWidth(base), SIZES.menu.w + 38)
+    assert.equal(quickMenuWidth({ ...base, moved: true }), 432 + 38)
+    assert.equal(quickMenuWidth({ ...base, canLayout: true }), 286 + 120 + 38)
+    assert.equal(quickMenuWidth({ ...base, multipleScreens: true }), 286 + 120 + 38)
+    assert.equal(quickMenuWidth({ multipleScreens: true, moved: true, canLayout: true }), 286 + 120 + 38 + 38 + 38)
   } finally {
     delete globalThis.window
   }

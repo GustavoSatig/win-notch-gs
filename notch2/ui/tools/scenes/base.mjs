@@ -1,7 +1,7 @@
 // Cenas do preview: telas gerais (notch fechado, abas, Ajustes, mídia, rede, agenda, apps, bateria). Cada cena monta o estado da interface com o host falso e tira os prints.
 // Recebe os ajudantes de tools/preview.mjs (host, load, shot, clickText...) e devolve { nomeDaCena: async () => {} }.
 export default function scenes(ctx) {
-  const { fs, path, VW, VH, call, evaluate, host, mouse, click, clickText, shot, shotBottom, sleep, iso, load, hoverOpen, clipCheck, dockCheck, dockLoad, dockShot,
+  const { fs, path, VW, VH, call, evaluate, host, mouse, click, clickText, openAjustes, shot, shotBottom, sleep, iso, load, hoverOpen, clipCheck, dockCheck, dockLoad, dockShot,
     SETTINGS, SESSIONS, MEDIA, CONTROLS, SYSTEM, GAMECFG, QUEUE, DOCK_SETTINGS, DOCK_PLACEMENT, pngIcon, W, dApp, baseApps, manyApps } = ctx
   return {
   async fechado() { await load(); await shot('01-fechado', 80) },
@@ -15,8 +15,8 @@ export default function scenes(ctx) {
     console.log('  ferramentas com nome:', JSON.stringify(t), t.includes('Config.') && t.includes('Bloquear') && t.includes('2º plano') && t.includes('Tarefas') && t.includes('Captura') ? 'ok' : 'ERRADO')
   },
   async modoJogo() { await load(); await hoverOpen(); await clickText('Controle'); await clickText('Configurar o Modo Jogo'); await host({ type: 'gameConfig', ...GAMECFG }); await sleep(400); await shot('06-modo-jogo') },
-  async ajustes() { await load(); await click(VW / 2, 15, 'right'); await sleep(500); await shot('07-menu', 120); await clickText('Ajustes'); await sleep(500); await shot('08-ajustes') },
-  async ajustesDinamico() { await load({ settings: { ...SETTINGS, display: 'dynamic' } }); await click(VW / 2, 15, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500); await clickText('Modo'); await sleep(300); await shot('09-ajustes-dinamico') },
+  async ajustes() { await load(); await click(VW / 2, 15, 'right'); await sleep(500); await shot('07-menu', 120); await click(VW / 2, 15, 'right'); await sleep(500); await openAjustes(); await sleep(500); await shot('08-ajustes') },
+  async ajustesDinamico() { await load({ settings: { ...SETTINGS, display: 'dynamic' } }); await openAjustes(); await sleep(500); await clickText('Modo'); await sleep(300); await shot('09-ajustes-dinamico') },
   async menuMovido() { await load({ placement: { dx: 0, floating: true, up: false, dragging: false, moved: true } }); await click(VW / 2, 50, 'right'); await sleep(500); await shot('10-menu-movido', 140) },
   async permissao() {
     await load({ requests: [{ id: 'r1', sessao: 's1', projeto: 'note-setup', ferramenta: 'Bash', titulo: 'Rodar comando', alvo: 'npm run build && npm run lint', tipo: 'bash', criado: iso(1000) }] })
@@ -58,7 +58,7 @@ export default function scenes(ctx) {
     await host({ type: 'claude', sessions: [SESSIONS[1]], requests: [], limit: { desde: iso(60000), volta: new Date(Date.now() + 2 * 3600e3).toISOString() } })
     await sleep(900); await shot('24-limite-pendurado', 60)
   },
-  async ajustesP() { await load(); await click(VW / 2, 15, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500); await shot('25-ajustes') },
+  async ajustesP() { await load(); await openAjustes(); await sleep(500); await shot('25-ajustes') },
   async som() {
     await load(); await hoverOpen(); await clickText('Controle'); await sleep(300); await clickText('Som: saída, microfone e apps'); await sleep(200)
     await host({

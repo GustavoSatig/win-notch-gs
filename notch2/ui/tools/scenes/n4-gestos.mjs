@@ -20,7 +20,7 @@ async function skinIds() {
 }
 
 export default function scenes(ctx) {
-  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickText, sleep, shotBottom, clipCheck } = ctx
+  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickText, openAjustes, sleep, shotBottom, clipCheck } = ctx
   const { SETTINGS, DOCK_SETTINGS, DOCK_PLACEMENT, MEDIA, CONTROLS, SYSTEM, GAMECFG, baseApps, pngIcon } = ctx
 
   const DAY = new Date(2026, 11, 7, 14, 48, 0).getTime()
@@ -286,7 +286,7 @@ export default function scenes(ctx) {
     // Ajustes › Neko › Aparência: a linha "Gestos" (3 opções), salvar "Também de vez em quando" e a busca achando "gestos"
     'n4-ajustes': run(async () => {
       await load({ settings: withNeko(STRIP) })
-      await click(VW / 2, 15, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500)
+      await openAjustes(); await sleep(500)
       await clickText('Neko'); await sleep(400); await clickText('Aparência'); await sleep(400)
       await evaluate(`document.head.insertAdjacentHTML('beforeend', '<style>*, *::before, *::after { animation: none !important; transition: none !important }</style>')`)
       await ctx.shot('n4-ajustes-aparencia', 400); await clipCheck()
@@ -501,7 +501,7 @@ export default function scenes(ctx) {
           if (g) { await click(g[0], g[1]); await sleep(500) } else console.log('  engrenagem não achada')
         } else {
           await load({ settings })
-          await click(VW / 2, 15, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500)
+          await openAjustes(); await sleep(500)
         }
         await clickText('Neko'); await sleep(400); await clickText('Aparência'); await sleep(400)
         await evaluate(`document.querySelector(${JSON.stringify(ROW)}).scrollIntoView({ block: 'nearest' })`); await sleep(200)

@@ -2,7 +2,7 @@
 // Conferem também o que a interface manda ao host (notchConfigSave com layout, variant e hideTaskbar por modo; sem dragStart no dock).
 // Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 export default function scenes(ctx) {
-  const { VW, VH, evaluate, host, mouse, click, clickText, shot, sleep, load, clipCheck, dockLoad, dockShot, dockCheck, SETTINGS, SESSIONS, DOCK_SETTINGS, DOCK_PLACEMENT } = ctx
+  const { VW, VH, evaluate, host, mouse, click, clickText, openAjustes, shot, sleep, load, clipCheck, dockLoad, dockShot, dockCheck, SETTINGS, SESSIONS, DOCK_SETTINGS, DOCK_PLACEMENT } = ctx
 
   const NOTCH_PLACEMENT = { dx: 0, floating: false, up: false, dragging: false, moved: false, layout: 'notch' }
   const IDLE = [SESSIONS[1]] // Claude parado (sem atividade): o Neko pode ficar sozinho
@@ -77,7 +77,7 @@ export default function scenes(ctx) {
     async 'modos-ajustes-dock'() {
       await dockLoad({ settings: { ...DOCK_SETTINGS, hideTaskbar: { notch: false, dock: true } }, sessions: IDLE })
       const [cx, cy] = dockCenter()
-      await click(cx, cy, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(600)
+      await openAjustes(); await sleep(600)
       await clickText('Modo'); await sleep(300); await shot('m6-ajustes-modo-dock', VH); await clipCheck()
       await clickText('Esconder a barra'); await sleep(300)
       console.log('  Esconder a barra (no Dock):', JSON.stringify((await lastSave())?.hideTaskbar))

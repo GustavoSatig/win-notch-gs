@@ -242,20 +242,15 @@ export default function scenes(ctx) {
       console.log('  sem a capacidade dock: cartão?', await hasPeek(), '(esperado false) | dockWatch ligado', await watchOn(), 'vez(es) (esperado 0)')
     },
 
-    // Painel da aba Apps no Modo Dock: o mesmo cartão, dentro do cartão do painel
+    // Painel da aba Apps no Modo Dock: não tem mais fixados nem janelas (o dock já tem), então não existe a prévia (a cena apps-dock confere o resto)
     async 'apps-previa-dock'() {
       await dockLoad({ settings: LIST, apps: appsWith(three()) })
-      await listenMiddle()
       await feedApps(); await sleep(300)
       await clickText('Apps: buscar e fixados'); await sleep(700)
       console.log('  painel da aba Apps aberto?', Boolean(await center(searchInput)))
-      await hoverTile('Visual Studio Code')
-      await placeCheck('apps-previa-dock', '[data-part="card"]')
+      const fixados = await evaluate(`[...document.querySelectorAll('section')].some((s) => s.textContent.startsWith('Fixados'))`)
+      console.log('  coluna "Fixados" no Dock (esperado false):', fixados, '| cartão da prévia:', await hasPeek(), '(esperado false)')
       await shotBottom('apps-previa-dock', 440)
-      // meio na linha também fecha por aqui
-      const pos = await center('[data-apps-peek] button[title="LOG.md - note-setup"]')
-      if (pos) { await middle(pos[0], pos[1]); await sleep(400) }
-      console.log('  meio na linha:', JSON.stringify((await sent('dockWindow')).slice(-1)), '| cartão continua?', await hasPeek())
     },
   }
 }

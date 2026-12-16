@@ -1,14 +1,14 @@
-// Abas do painel aberto (no máximo 6, na ordem da barra): Agora (Claude, mídia, relógio; os Agentes são uma tela dentro dela) | Chat (conversa com o contexto do dia) | Trabalho (tickets, builds e containers) | Fila (prompts para depois) | Controle (controles e sistema; id interno `device`) | Apps (busca, fixados, janelas)
+// Abas do painel aberto (no máximo 6, na ordem da barra): Agora (Claude, mídia e o cartão "Hoje"; os Agentes são uma tela dentro dela) | Fila (prompts para depois) | Trabalho (tickets, builds e containers) | Controle (controles e sistema; id interno `device`) | Apps (busca, fixados, janelas) | Chat (conversa com o contexto do dia)
 export type Tab = 'now' | 'chat' | 'work' | 'queue' | 'device' | 'apps'
 // Módulo que liga cada aba (Agora e Controle não dependem de módulo)
 export const TAB_MODULE = { chat: 'chat', work: 'work', queue: 'queue', apps: 'apps' } as const
 export const TABS: { id: Tab; label: string }[] = [
   { id: 'now', label: 'Agora' },
-  { id: 'chat', label: 'Chat' },
-  { id: 'work', label: 'Trabalho' },
   { id: 'queue', label: 'Fila' },
+  { id: 'work', label: 'Trabalho' },
   { id: 'device', label: 'Controle' },
   { id: 'apps', label: 'Apps' },
+  { id: 'chat', label: 'Chat' },
 ]
 
 /**

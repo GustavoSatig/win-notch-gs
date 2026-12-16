@@ -49,3 +49,12 @@ export function searchApps(apps: StartApp[], query: string) {
     .slice(0, MAX_RESULTS)
     .map((x) => x.app)
 }
+
+/** O que o corpo da aba Apps mostra: resultados da busca; no Modo Notch, fixados e janelas; no Dock, só a Bandeja (ou a dica, sem ela) */
+export type AppsBody = 'results' | 'notch' | 'dockTray' | 'dockHint'
+
+export function appsBody({ docked, searching, canTray }: { docked: boolean; searching: boolean; canTray: boolean }): AppsBody {
+  if (searching) return 'results'
+  if (!docked) return 'notch'
+  return canTray ? 'dockTray' : 'dockHint'
+}

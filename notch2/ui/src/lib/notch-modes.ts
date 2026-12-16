@@ -25,7 +25,7 @@ export const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   screenView: { w: 440, h: 54, r: 22 }, // o celular está vendo a tela
   shortcut: { w: 440, h: 54, r: 22 }, // um atalho do celular começou (3 s)
   phoneInbox: { w: 600, h: 58, r: 22 }, // link ou arquivo mandado pelo celular
-  menu: { w: 522, h: 54, r: 22 }, // com "Voltar pro centro": MENU_MOVED_W
+  menu: { w: 286, h: 54, r: 22 }, // com "Voltar pro centro": MENU_MOVED_W
   appMenu: { w: 320, h: 240, r: 22 }, // menu do botão direito num app do dock (altura real: pelo conteúdo)
   trayMenu: { w: 320, h: 240, r: 22 }, // menu do "^" do dock (altura real: pelo conteúdo, trayMenuHeight)
   powerMenu: { w: 320, h: 300, r: 22 }, // menu do botão direito no ⊞ do dock (altura real: powerMenuHeight)
@@ -34,12 +34,11 @@ export const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
 }
 // Modos com botões na tela: passar o mouse não abre o painel por cima deles
 export const NO_AUTO_OPEN: readonly Mode[] = ['permission', 'question', 'menu', 'appMenu', 'trayMenu', 'powerMenu', 'appPeek', 'focus', 'volume', 'phoneClip', 'summary', 'printer', 'screenView', 'phoneInbox', 'meeting', 'remotePower', 'altTab']
-const MENU_MOVED_W = 682
+const MENU_MOVED_W = 432
 const MENU_BAR_W = 120 // item "Virar dock" / "Virar notch"
 const MENU_SCREEN_W = 120 // item "Outra tela" (só com mais de uma tela)
+const MENU_GAME_W = 116 // item "Modo Jogo" (só com a capacidade gameMode: sem ela, no Linux, o menu encolhe)
 const MENU_ICON_W = 38 // "Voltar pro centro" e "Virar dock/notch" só com ícone (com mais de uma tela)
-const MENU_TASKMGR_W = 134 // item "Gerenciador" (só no Modo Dock); com mais de uma tela ou janela estreita vira só ícone (MENU_ICON_W)
-export const MENU_NARROW_VIEW = 850 // janela (px de CSS) mais estreita que isto = tamanho G (782): o menu rápido não cabe com todos os rótulos
 export const DONE_NEXT_W = 640
 export const CLOSED_MIN_W = 64
 /** Modo fino com o notch solto da borda (ilha): um traço curto e um pouco mais alto, para dar para pegar e arrastar */
@@ -47,11 +46,10 @@ export const THIN_ISLAND = { w: 56, h: 8, r: 4 }
 /** Modo fino: o mouse parado na linha abre o painel depois disto (a linha não tem conteúdo, então não precisa esperar como o notch cheio) */
 export const THIN_WAKE_MS = 320
 
-// Largura do menu rápido (botão direito): cresce com os itens que existem agora; no tamanho G (janela estreita) o Gerenciador vira só ícone
-export function quickMenuWidth(o: { multipleScreens: boolean; moved: boolean; canLayout: boolean; taskmgrItem: boolean }): number {
-  const compact = o.multipleScreens || window.innerWidth < MENU_NARROW_VIEW
-  // + MENU_ICON_W: o item "Modo fino" (só o ícone) existe sempre
-  return MENU_ICON_W + (o.multipleScreens
-    ? SIZES.menu.w + MENU_SCREEN_W + (o.moved ? MENU_ICON_W : 0) + (o.canLayout ? MENU_ICON_W : 0) + (o.taskmgrItem ? MENU_ICON_W : 0)
-    : (o.moved ? MENU_MOVED_W : SIZES.menu.w) + (o.canLayout ? MENU_BAR_W : 0) + (o.taskmgrItem ? (compact ? MENU_ICON_W : MENU_TASKMGR_W) : 0))
+// Largura do menu rápido (botão direito): cresce com os itens que existem agora
+export function quickMenuWidth(o: { multipleScreens: boolean; moved: boolean; canLayout: boolean; canGame?: boolean }): number {
+  // + MENU_ICON_W: o item "Modo fino" (só o ícone) existe sempre; canGame ausente conta como com Modo Jogo
+  return MENU_ICON_W - (o.canGame === false ? MENU_GAME_W : 0) + (o.multipleScreens
+    ? SIZES.menu.w + MENU_SCREEN_W + (o.moved ? MENU_ICON_W : 0) + (o.canLayout ? MENU_ICON_W : 0)
+    : (o.moved ? MENU_MOVED_W : SIZES.menu.w) + (o.canLayout ? MENU_BAR_W : 0))
 }

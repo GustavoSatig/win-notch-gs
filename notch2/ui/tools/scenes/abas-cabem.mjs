@@ -4,7 +4,7 @@
 export default function scenes(ctx) {
   const { fs, path, OUT, call, evaluate, host, clickText, sleep, load, hoverOpen, SETTINGS, SESSIONS, QUEUE } = ctx
   const VIEWS = { M: { w: 900, h: 420 }, G: { w: 782, h: 365 } }
-  const TABS = ['Agora', 'Chat', 'Fila', 'Controle', 'Apps']
+  const TABS = ['Agora', 'Fila', 'Controle', 'Apps', 'Chat']
   const ok = (cond) => (cond ? 'ok' : 'ERRADO')
   const setView = (v) => call('Emulation.setDeviceMetricsOverride', { width: v.w, height: v.h, deviceScaleFactor: 1.5 * (v.w === 782 ? 1.15 : 1), mobile: false })
   const resetView = () => call('Emulation.setDeviceMetricsOverride', { width: ctx.VW, height: ctx.VH, deviceScaleFactor: 1.5, mobile: false })

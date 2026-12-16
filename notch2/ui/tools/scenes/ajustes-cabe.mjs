@@ -2,7 +2,7 @@
 // rolagem própria: o que não cabe no cartão rola dentro do cartão (`notch-scroll`). Passa por todas as páginas da coluna, no Notch e no Dock.
 // Tamanhos da janela do host em px de CSS: M 900 x 420, G 782 x 365. Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 export default function scenes(ctx) {
-  const { fs, path, OUT, call, evaluate, host, click, clickText, sleep, load, SETTINGS, SESSIONS } = ctx
+  const { fs, path, OUT, call, evaluate, host, click, clickText, openAjustes, sleep, load, SETTINGS, SESSIONS } = ctx
   const VIEWS = { M: { w: 900, h: 420 }, G: { w: 782, h: 365 } }
   const NAV_BTN = '[class*="grid-cols-[120px"] > nav > button'
   const NOTCH_PLACEMENT = { dx: 0, floating: false, up: false, dragging: false, moved: false, layout: 'notch', edgeGap: 30 }
@@ -23,8 +23,7 @@ export default function scenes(ctx) {
     await setView(v)
     await load({ settings, sessions: [SESSIONS[1]], placement: docked ? DOCK_PLACEMENT : NOTCH_PLACEMENT })
     await host(capsMsg({})); await sleep(200)
-    await click(v.w / 2, docked ? v.h - 20 : 20, 'right'); await sleep(500)
-    await clickText('Ajustes'); await sleep(600)
+    await openAjustes(); await sleep(600)
   }
 
   // Confere a página aberta: menu que cabe, nada além do fundo/lados do painel e do cartão fora de uma área que rola

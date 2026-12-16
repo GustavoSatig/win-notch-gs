@@ -11,7 +11,7 @@ const MOODS = ['idle', 'working', 'waiting', 'done', 'sleepy', 'tired', 'limit']
 const SCALES = [1, 1.275, 1.5]
 
 export default function scenes(ctx) {
-  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickText, sleep, hoverOpen, clipCheck } = ctx
+  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickText, openAjustes, sleep, hoverOpen, clipCheck } = ctx
   const { SETTINGS, DOCK_SETTINGS, DOCK_PLACEMENT, MEDIA, CONTROLS, SYSTEM, GAMECFG, QUEUE, baseApps, pngIcon } = ctx
   const PORT = 4317 + Number(process.env.PREVIEW_SLOT || 0) * 10
 
@@ -235,7 +235,7 @@ export default function scenes(ctx) {
         await setScale(1.5); await freeze(DAY)
         const openNeko = async (id) => {
           await nekoLoad({ settings: STRIP(id) })
-          await click(VW / 2, 15, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500)
+          await openAjustes(); await sleep(500)
           await clickText('Neko'); await sleep(400)
           await evaluate(`document.head.insertAdjacentHTML('beforeend', '<style>*, *::before, *::after { animation: none !important; transition: none !important }</style>')`)
         }

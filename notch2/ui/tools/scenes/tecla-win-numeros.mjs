@@ -3,7 +3,7 @@
 // host usa para deixar passar o dígito sem vaga, e Ajustes › Teclado com a opção nova (M e G, tema Padrão e Floresta, sem cortar).
 // O preview não tem host: a cena confere o que a interface manda. Tamanhos da janela do host em px de CSS: M 900 x 420, G 782 x 365.
 export default function scenes(ctx) {
-  const { fs, path, OUT, call, evaluate, host, click, clickText, sleep, load, SETTINGS, SESSIONS, DOCK_SETTINGS, pngIcon, baseApps } = ctx
+  const { fs, path, OUT, call, evaluate, host, click, clickText, openAjustes, sleep, load, SETTINGS, SESSIONS, DOCK_SETTINGS, pngIcon, baseApps } = ctx
   const VIEWS = { M: { w: 900, h: 420 }, G: { w: 782, h: 365 } }
   const FOREST = { background: { color: '#132219', top: '#050A07', moodTint: true }, border: { on: true, color: 'mood', width: 1 }, glow: { on: true, color: 'mood', strength: 'medium' } }
   const forestStyle = { dockSameAsNotch: true, notch: FOREST, dock: FOREST, limitOnEdge: true }
@@ -111,8 +111,7 @@ export default function scenes(ctx) {
     await setView(v)
     await load({ settings: { ...DOCK_SETTINGS, ...(themed ? { style: forestStyle } : {}) }, placement: BASE_PLACEMENT, sessions: IDLE })
     await host(caps({})); await sleep(200)
-    await click(v.w / 2, v.h - 20, 'right'); await sleep(500)
-    await clickText('Ajustes'); await sleep(500)
+    await openAjustes(); await sleep(500)
     await clickText('Teclado'); await sleep(400)
     const row = await digitsRow()
     console.log('  Ajustes › Teclado, linha Win+1…9:', JSON.stringify(row), ok(row && /Win\+1…9/.test(row.text)))

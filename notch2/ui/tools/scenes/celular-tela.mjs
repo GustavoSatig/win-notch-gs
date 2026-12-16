@@ -12,7 +12,7 @@ import net from 'node:net'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 export default function scenes(ctx) {
-  const { fs, path, OUT, VW, VH, call, evaluate, host, click, clickText, sleep, load, dockLoad, SETTINGS, SESSIONS, DOCK_SETTINGS } = ctx
+  const { fs, path, OUT, VW, VH, call, evaluate, host, click, clickText, openAjustes, sleep, load, dockLoad, SETTINGS, SESSIONS, DOCK_SETTINGS } = ctx
   const require = createRequire(import.meta.url)
   const HERE = path.dirname(fileURLToPath(import.meta.url))
   const ok = (cond) => (cond ? 'ok' : 'ERRADO')
@@ -300,8 +300,7 @@ export default function scenes(ctx) {
       await host({ type: 'capabilities', ...caps })
       await host({ type: 'phone', available: true, state: { tailscale: 'ok', serve: 'ok', url: 'https://maquina.falsa.ts.net', pairing: null, devices: [] } })
       await sleep(250)
-      await click(VW / 2, 20, 'right'); await sleep(500)
-      await clickText('Ajustes'); await sleep(500)
+      await openAjustes(); await sleep(500)
       await clickText('Celular'); await sleep(400)
       await shot('ajustes-celular-tela-desligado')
       const t = await bodyText()

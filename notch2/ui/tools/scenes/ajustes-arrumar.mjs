@@ -7,7 +7,7 @@
 // Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 import { createRequire } from 'node:module'
 export default function scenes(ctx) {
-  const { fs, path, OUT, call, evaluate, host, click, clickText, hoverOpen, sleep, load, iso, SETTINGS, SESSIONS } = ctx
+  const { fs, path, OUT, call, evaluate, host, click, clickText, openAjustes, hoverOpen, sleep, load, iso, SETTINGS, SESSIONS } = ctx
   const VIEWS = { M: { w: 900, h: 420 }, G: { w: 782, h: 365 } }
   const NAV = '[class*="grid-cols-[120px"] > nav > button'
 
@@ -38,15 +38,14 @@ export default function scenes(ctx) {
     dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true }, ...(themed ? { style: forestStyle } : {}), ...over,
   })
 
-  // Abre os Ajustes pelo menu do botão direito do notch
-  async function openAjustes(v, settings, capsMap = {}) {
+  // Abre os Ajustes pela engrenagem do painel
+  async function openSettingsView(v, settings, capsMap = {}) {
     await setView(v)
     await load({ settings, sessions: IDLE, placement: NOTCH_PLACEMENT })
     await host(capsMsg(capsMap)); await sleep(200)
     await host({ type: 'usage', sources: USAGE })
     await host(HEALTH)
-    await click(v.w / 2, 20, 'right'); await sleep(500)
-    await clickText('Ajustes'); await sleep(500)
+    await openAjustes(); await sleep(500)
   }
   const navState = () =>
     evaluate(`(() => {
@@ -123,8 +122,7 @@ export default function scenes(ctx) {
     await setView(v)
     await load({ settings, sessions: IDLE, placement: docked ? DOCK_PLACEMENT : NOTCH_PLACEMENT })
     await host(capsMsg(capsMap)); await sleep(200)
-    await click(v.w / 2, docked ? v.h - 20 : 20, 'right'); await sleep(500)
-    await clickText('Ajustes'); await sleep(500)
+    await openAjustes(); await sleep(500)
     if (page) { await clickText(page, NAV_BTN); await sleep(300) }
   }
   // A coluna: rótulos, página acesa e sobra embaixo (o painel é o .notch no Notch e o cartão no Dock)
@@ -212,7 +210,7 @@ export default function scenes(ctx) {
     const v = VIEWS[sizeName]
     const tag = (themed ? 'floresta-' : 'padrao-') + sizeName.toLowerCase()
     console.log('== tamanho ' + sizeName + (themed ? ' (tema Floresta)' : ' (tema Padrão)'))
-    await openAjustes(v, settingsFor(themed))
+    await openSettingsView(v, settingsFor(themed))
 
     // Coluna com 9 páginas, sem "Uso da IA" e sem "Módulos" (abas de Claude e de Geral)
     let nav = await navState()
@@ -285,14 +283,14 @@ export default function scenes(ctx) {
       const DOCK_ROWS = { miniaturas: 'Miniaturas das janelas', selo: 'Notificações do Windows', bandeja: 'Ícones da bandeja' }
       try {
         // Com tudo disponível as linhas aparecem
-        await openAjustes(v, settingsFor(false, { layout: 'dock', variant: { notch: 'strip', dock: 'full' } }))
+        await openSettingsView(v, settingsFor(false, { layout: 'dock', variant: { notch: 'strip', dock: 'full' } }))
         for (const [q, label] of Object.entries(DOCK_ROWS)) {
           const r = await typeQuery(q)
           console.log(`  "${q}" com tudo disponível:`, ok(r.some((t) => t.startsWith(label))))
           await clear()
         }
         // Sem as capacidades: as linhas não são resultado (a de Win+B some junto com "tray")
-        await openAjustes(v, settingsFor(false, { layout: 'dock', variant: { notch: 'strip', dock: 'full' } }), { dockThumbs: false, dockBadges: false, tray: false })
+        await openSettingsView(v, settingsFor(false, { layout: 'dock', variant: { notch: 'strip', dock: 'full' } }), { dockThumbs: false, dockBadges: false, tray: false })
         for (const [q, label] of Object.entries(DOCK_ROWS)) {
           const r = await typeQuery(q)
           console.log(`  "${q}" sem a capacidade:`, JSON.stringify(r), ok(!r.some((t) => t.startsWith(label)) && !r.some((t) => t.startsWith('Win+B'))))
@@ -300,7 +298,7 @@ export default function scenes(ctx) {
           await clear()
         }
         // Modo Notch: "no topo" abre Modo e acende os quadros (a linha do topo não está na tela)
-        await openAjustes(v, settingsFor(false))
+        await openSettingsView(v, settingsFor(false))
         await evaluate(`(() => { const o = Element.prototype.animate; window.__anims = []; Element.prototype.animate = function (...a) { window.__anims.push(this.dataset.setting || this.tagName); return o.apply(this, a) } })()`)
         const r = await typeQuery('no topo')
         console.log('  "no topo" no Modo Notch:', JSON.stringify(r.slice(0, 3)), ok(r.some((t) => t.startsWith('Dock: embaixo ou no topo'))))
@@ -398,8 +396,7 @@ export default function scenes(ctx) {
           await setView(v)
           await load({ settings, sessions: IDLE, placement: DOCK_PLACEMENT })
           await host({ type: 'capabilities', platform: real.platform, shell: real.shell, hostVersion: real.hostVersion, caps: real.caps }); await sleep(250)
-          await click(v.w / 2, v.h - 20, 'right'); await sleep(500)
-          await clickText('Ajustes'); await sleep(500)
+          await openAjustes(); await sleep(500)
           const nav = await navOf(true)
           console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.includes('Dock') && !nav.labels.includes('Teclado') && nav.labels.length === 8), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
           await clickText('Dock', NAV_BTN); await sleep(300)

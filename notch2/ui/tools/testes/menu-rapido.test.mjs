@@ -1,0 +1,53 @@
+// Menu rápido (botão direito) enxuto: sem Controle, Ajustes nem Gerenciador. Rodar (em notch2/ui): node --test tools/testes/menu-rapido.test.mjs
+import './ts.mjs'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+const { SIZES, quickMenuWidth } = await import('../../src/lib/notch-modes.ts')
+const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8')
+const menu = read('../../src/components/quick-menu.tsx')
+const card = read('../../src/components/quick-menu-card.tsx')
+const notch = read('../../src/components/notch.tsx')
+
+test('os itens do menu rápido estão nesta ordem', () => {
+  let from = 0
+  for (const needle of ['Modo Jogo', 'Foco', 'screen.label', 'Voltar pro centro', 'Virar dock', 'Modo fino', 'Fechar notch']) {
+    const at = menu.indexOf(needle, from)
+    assert.ok(at >= 0, `falta "${needle}" na ordem esperada`)
+    from = at + needle.length
+  }
+})
+
+test('o menu rápido não tem Controle, Ajustes nem Gerenciador', () => {
+  assert.ok(!/label="(Controle|Ajustes|Gerenciador)"/.test(menu))
+  assert.ok(!/\b(onNote|onSettings|onTaskmgr|taskmgrCompact)\b/.test(menu))
+  assert.ok(!/\b(onNote|onSettings|taskmgrItem|taskmgrCompact|onTaskmgr)\b/.test(card))
+})
+
+test('notch.tsx não monta mais o item Gerenciador do menu rápido', () => {
+  assert.ok(!/taskmgrItem|taskmgrCompact|MENU_NARROW_VIEW/.test(notch))
+  assert.match(notch, /quickMenuWidth\(\{ multipleScreens: screens\.multiple, moved: placement\.moved, canLayout, canGame \}\)/)
+})
+
+test('larguras do menu: 286 no centro, 432 fora do centro, mais 120 por "Virar dock" e por "Outra tela", 38 por ícone', () => {
+  globalThis.window = { innerWidth: 1200 }
+  try {
+    assert.equal(SIZES.menu.w, 286)
+    const base = { multipleScreens: false, moved: false, canLayout: false }
+    assert.equal(quickMenuWidth(base), 286 + 38)
+    assert.equal(quickMenuWidth({ ...base, moved: true }), 432 + 38)
+    assert.equal(quickMenuWidth({ ...base, canLayout: true }), 286 + 120 + 38)
+    assert.equal(quickMenuWidth({ ...base, multipleScreens: true }), 286 + 120 + 38)
+    assert.equal(quickMenuWidth({ multipleScreens: true, moved: true, canLayout: true }), 286 + 120 + 38 * 3)
+    // sem Modo Jogo (Linux) o menu encolhe o item
+    assert.equal(quickMenuWidth({ ...base, canLayout: true, canGame: false }), 286 + 120 + 38 - 116)
+    assert.equal(quickMenuWidth({ ...base, canLayout: true, canGame: true }), 286 + 120 + 38)
+    // a janela estreita (tamanho G) não muda mais a largura
+    window.innerWidth = 782
+    assert.equal(quickMenuWidth({ ...base, canLayout: true }), 286 + 120 + 38)
+  } finally {
+    delete globalThis.window
+  }
+})

@@ -49,7 +49,7 @@ function pngMaxDiff(fileA, fileB) {
 }
 
 export default function scenes(ctx) {
-  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickText, shot, shotBottom, sleep, hoverOpen, clipCheck } = ctx
+  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickText, openAjustes, shot, shotBottom, sleep, hoverOpen, clipCheck } = ctx
   const { SETTINGS, DOCK_SETTINGS, DOCK_PLACEMENT, MEDIA, CONTROLS, SYSTEM, GAMECFG, QUEUE, baseApps, pngIcon } = ctx
 
   // Endereço: o servidor do preview (NOTCH_DIST) ou, na comparação, o servidor daqui, que serve a pasta da passada
@@ -305,7 +305,7 @@ export default function scenes(ctx) {
     // Ajustes › Neko: aba Humores (a faixa dos 7 humores em 22 px e a prévia em 44 px) e aba Aparência
     'neko-ajustes': scene(async () => {
       await nekoLoad({})
-      await click(VW / 2, 15, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500)
+      await openAjustes(); await sleep(500)
       await clickText('Neko'); await sleep(400)
       await stopAnimations('ajustes')
       // recortes antes do print inteiro: tudo antes da primeira piscada (~7 s depois de abrir)

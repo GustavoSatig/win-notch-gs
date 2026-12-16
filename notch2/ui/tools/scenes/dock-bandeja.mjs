@@ -3,7 +3,7 @@
 // Largura (M e G, muitos apps), opção desligada, Modo Jogo e sem a capacidade tray. M e G, tema Padrão e Floresta, dock embaixo e no topo.
 // O preview não tem host: a cena confere o que a interface manda. Tamanhos da janela do host em px de CSS: M 900 x 420, G 782 x 365.
 export default function scenes(ctx) {
-  const { fs, path, OUT, call, evaluate, host, click, clickText, sleep, load, SETTINGS, SESSIONS, DOCK_SETTINGS, pngIcon, baseApps, manyApps } = ctx
+  const { fs, path, OUT, call, evaluate, host, click, clickText, openAjustes, sleep, load, SETTINGS, SESSIONS, DOCK_SETTINGS, pngIcon, baseApps, manyApps } = ctx
   const VIEWS = { M: { w: 900, h: 420 }, G: { w: 782, h: 365 } }
   const FOREST = { background: { color: '#132219', top: '#050A07', moodTint: true }, border: { on: true, color: 'mood', width: 1 }, glow: { on: true, color: 'mood', strength: 'medium' } }
   const forestStyle = { dockSameAsNotch: true, notch: FOREST, dock: FOREST, limitOnEdge: true }
@@ -114,8 +114,7 @@ export default function scenes(ctx) {
     await load({ settings, sessions: IDLE, placement })
     await host(caps({})); await sleep(200)
     const y = placement.edge === 'top' ? 20 : v.h - 20
-    await click(v.w / 2, y, 'right'); await sleep(500)
-    await clickText('Ajustes'); await sleep(500)
+    await openAjustes(); await sleep(500)
     await clickText('Dock', '[class*="grid-cols-[120px"] > nav > button'); await sleep(300)
   }
   const settingsClip = async (name) => {

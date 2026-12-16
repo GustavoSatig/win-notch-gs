@@ -6,7 +6,7 @@
 // Tamanhos da janela do host em px de CSS: M 900 x 420, G 782 x 365.
 // Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 export default function scenes(ctx) {
-  const { fs, path, OUT, call, evaluate, host, click, clickText, hoverOpen, sleep, load, SETTINGS, SESSIONS } = ctx
+  const { fs, path, OUT, call, evaluate, host, click, clickText, openAjustes, hoverOpen, sleep, load, SETTINGS, SESSIONS } = ctx
   const VIEWS = { M: { w: 900, h: 420 }, G: { w: 782, h: 365 } }
   const NAV = '[class*="grid-cols-[120px"] > nav > button'
   const PAGE = '[class*="grid-cols-[120px"] > div'
@@ -43,8 +43,7 @@ export default function scenes(ctx) {
     await setView(v)
     await load({ settings, sessions: IDLE, placement: docked ? DOCK_PLACEMENT : NOTCH_PLACEMENT })
     await host(capsMsg(capsMap)); await sleep(200)
-    await click(v.w / 2, docked ? v.h - 20 : 20, 'right'); await sleep(500)
-    await clickText('Ajustes'); await sleep(500)
+    await openAjustes(); await sleep(500)
     if (page) { await clickText(page, NAV); await sleep(300) }
   }
   const panelOf = (docked) => (docked ? '[data-part="card"]' : '.notch')

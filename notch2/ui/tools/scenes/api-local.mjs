@@ -2,7 +2,7 @@
 // (desligada, ligada, o clique grava `api.enabled` e sem a capacidade a linha some). Slot de preview 59.
 // Recebe os ajudantes de tools/preview.mjs.
 export default function scenes(ctx) {
-  const { fs, path, OUT, VW, VH, call, evaluate, host, click, clickText, sleep, load, SETTINGS, SESSIONS } = ctx
+  const { fs, path, OUT, VW, VH, call, evaluate, host, click, clickText, openAjustes, sleep, load, SETTINGS, SESSIONS } = ctx
 
   const VIEW = { w: 900, h: 420 }
   const NAV = '[class*="grid-cols-[120px"] > nav > button'
@@ -20,8 +20,7 @@ export default function scenes(ctx) {
     await load({ settings: settingsFor(enabled), sessions: [SESSIONS[1]], placement: NOTCH_PLACEMENT })
     await host({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps })
     await sleep(200)
-    await click(VIEW.w / 2, 20, 'right'); await sleep(500)
-    await clickText('Ajustes'); await sleep(500)
+    await openAjustes(); await sleep(500)
     const nav = await evaluate(`(() => { const b = [...document.querySelectorAll('${NAV}')].find((e) => e.textContent.trim() === 'Sobre'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
     if (!nav) return false
     await click(...nav); await sleep(400)
@@ -72,7 +71,7 @@ export default function scenes(ctx) {
 
       await load({ settings: settingsFor(true), sessions: [SESSIONS[1]], placement: NOTCH_PLACEMENT })
       await host({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: { api: true } })
-      await click(VIEW.w / 2, 20, 'right'); await sleep(500); await clickText('Ajustes'); await sleep(500); await clickText('Sobre'); await sleep(400)
+      await openAjustes(); await sleep(500); await clickText('Sobre'); await sleep(400)
       await shot('api-sobre-ligada', VIEW.w, VIEW.h); await check('ligada')
       const on = await row()
       console.log('  ligada: chave acesa:', ok(on && on.on === true))

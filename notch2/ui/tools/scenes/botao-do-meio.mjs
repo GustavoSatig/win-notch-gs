@@ -246,7 +246,7 @@ export default function scenes(ctx) {
     async 'apps-previa-dock'() {
       await dockLoad({ settings: LIST, apps: appsWith(three()) })
       await feedApps(); await sleep(300)
-      await clickText('Apps: buscar e fixados'); await sleep(700)
+      await host({ type: 'shellOpen', part: 'apps' }); await sleep(700) // a Win abre a aba Apps (o dock não tem mais o botão ⊞)
       console.log('  painel da aba Apps aberto?', Boolean(await center(searchInput)))
       const fixados = await evaluate(`[...document.querySelectorAll('section')].some((s) => s.textContent.startsWith('Fixados'))`)
       console.log('  coluna "Fixados" no Dock (esperado false):', fixados, '| cartão da prévia:', await hasPeek(), '(esperado false)')

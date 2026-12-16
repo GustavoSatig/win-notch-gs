@@ -58,7 +58,6 @@ export interface PanelViewProps {
   windowsView: ReturnType<typeof useWindowsView>
   windowThumbs: ReturnType<typeof useWindowThumbs>
   /** aberta pelo botão do dock: sem a visão do host, a do Windows toma o lugar */
-  windowsFallback: boolean
   settingsPage: { page: SettingsPage; key: number }
   openSettings: (page?: SettingsPage) => void
   openPart: (target: PanelTarget) => void
@@ -121,7 +120,7 @@ export interface PanelViewProps {
 }
 
 export function PanelView(p: PanelViewProps) {
-  const { keyOsd, tabs, activeTab, setTab, settingsOpen, setSettingsOpen, calendarOpen, setCalendarOpen, agentsOpen, setAgentsOpen, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, windowsOpen, setWindowsOpen, windowsView, windowThumbs, windowsFallback, settingsPage, openSettings, openPart, closePanel, setTyping } = p
+  const { keyOsd, tabs, activeTab, setTab, settingsOpen, setSettingsOpen, calendarOpen, setCalendarOpen, agentsOpen, setAgentsOpen, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, windowsOpen, setWindowsOpen, windowsView, windowThumbs, settingsPage, openSettings, openPart, closePanel, setTyping } = p
   const { workDot, unread, capabilities, active, settings, saveSettings, usageState, clock, now, agenda, agendaActions, notices, sessions, requests, limit, chat, work, queue, appsState, appsPane, setAppsPane, focusRequest, keyboardHint, dockApps, onDockWindow, agentGroups, controls, system, deviceActions, images, accessories, noteRequest, printer, media, nextEvent } = p
   const { agendaBetween, queueTargets, queueActions, queueProject, queueOrigin, launcher, onCommand, onNeedDevice, onFocusSession, onMediaAction, onFocusMedia, onDecide, onAnswer } = p
   return (
@@ -187,7 +186,7 @@ export function PanelView(p: PanelViewProps) {
         </button>
       </header>
       {windowsOpen ? (
-        <WindowsView view={windowsView} thumbs={windowThumbs} onDone={closePanel} onBack={() => setWindowsOpen(false)} onTyping={setTyping} focusRequest={focusRequest} fallbackToWindows={windowsFallback} />
+        <WindowsView view={windowsView} thumbs={windowThumbs} onDone={closePanel} onBack={() => setWindowsOpen(false)} onTyping={setTyping} focusRequest={focusRequest} />
       ) : noticesOpen ? (
         <NoticesView key={noticesRequest?.key ?? 0} notices={notices} now={clock} onJoinCall={agendaActions.joinCall} onBack={() => setNoticesOpen(false)} windows={can(capabilities, 'notifList')} request={noticesRequest} onClosePanel={closePanel} />
       ) : settingsOpen ? (

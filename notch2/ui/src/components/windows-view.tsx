@@ -20,12 +20,10 @@ interface WindowsViewProps {
   onTyping: (typing: boolean) => void
   /** muda a cada pedido do teclado (Win+Tab): a busca ganha o foco e o teclado liga */
   focusRequest: number
-  /** aberta pelo botão do dock: se o host não abre a visão (anti-cheat, jogo, tela cheia), a do Windows toma o lugar */
-  fallbackToWindows: boolean
 }
 
 // Visão de tarefas do notch: grade 4×2 com as janelas abertas (miniatura ao vivo do DWM), busca, fechar. Escolher = trazer à frente
-export function WindowsView({ view, thumbs, onDone, onBack, onTyping, focusRequest, fallbackToWindows }: WindowsViewProps) {
+export function WindowsView({ view, thumbs, onDone, onBack, onTyping, focusRequest }: WindowsViewProps) {
   const { state, actions } = view
   const icons = useAppIcons()
   const [query, setQuery] = useState('')
@@ -47,13 +45,8 @@ export function WindowsView({ view, thumbs, onDone, onBack, onTyping, focusReque
     requestAppIcons(visible.map((item) => item.icon))
   }, [visible])
 
-  // Anti-cheat, jogo ou tela cheia: o host não lista as janelas. Pelo botão do dock a visão do Windows toma o lugar
+  // Anti-cheat, jogo ou tela cheia: o host não lista as janelas
   const blocked = state.loaded && !state.available
-  useEffect(() => {
-    if (!blocked || !fallbackToWindows) return
-    send({ type: 'taskbarKey', key: 'taskview' })
-    onDone()
-  }, [blocked, fallbackToWindows, onDone])
 
   // Teclado do notch: liga ao focar a busca; desliga só se o foco não voltar logo (ativar a janela tira e devolve o foco)
   const keyboardOnFocus = () => {
@@ -200,7 +193,7 @@ export function WindowsView({ view, thumbs, onDone, onBack, onTyping, focusReque
         )}
       </div>
 
-      {blocked && !fallbackToWindows ? (
+      {blocked ? (
         <p className="grid min-h-0 flex-1 place-items-center px-6 text-center text-[12.5px] text-white/50">{unavailableText(state.reason)}</p>
       ) : !state.loaded ? (
         <p className="grid min-h-0 flex-1 place-items-center text-[12.5px] text-white/40">Lendo as janelas…</p>

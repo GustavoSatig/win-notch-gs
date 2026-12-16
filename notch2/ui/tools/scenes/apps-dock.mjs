@@ -72,7 +72,7 @@ export default function scenes(ctx) {
     await host({ type: 'dockStatus', net: 'wifi', volume: 40, muted: false, battery: 80, charging: false })
     await feed()
     await sleep(500)
-    await clickText('Apps: buscar e fixados'); await sleep(700)
+    await host({ type: 'shellOpen', part: 'apps' }); await sleep(700) // a Win abre a aba Apps (o dock não tem mais o botão ⊞)
   }
 
   async function runSize(sizeName) {

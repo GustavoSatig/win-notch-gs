@@ -67,8 +67,8 @@ test('dockMaxWidth: 800 na janela M (900), menos na janela G (782) para o dock n
   assert.equal(dockMaxWidth(1200), DOCK_MAX_W, 'janela maior que a de hoje não passa dos 800')
 })
 
-test('dockSlots: com o resto do dock mais largo (botões novos) tira vagas de app, e na janela G tira mais; nunca menos de 4', () => {
-  const chrome = 608 // dock com Visão de tarefas e o indicador de teclado
+test('dockSlots: com o resto do dock mais largo (indicador de teclado, ícones da bandeja) tira vagas de app, e na janela G tira mais; nunca menos de 4', () => {
+  const chrome = 608 // dock largo: indicador de teclado, USB e ícones da bandeja promovidos
   assert.equal(dockSlots(10, chrome).shown, Math.floor((DOCK_MAX_W - chrome) / DOCK_SLOT_W))
   assert.equal(dockSlots(10, chrome, dockMaxWidth(782)).shown, 4)
   assert.equal(dockSlots(10, 700, dockMaxWidth(782)).shown, 4)

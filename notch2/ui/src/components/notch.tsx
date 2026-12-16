@@ -133,7 +133,6 @@ export function Notch() {
   const [agentsOpen, setAgentsOpen] = useState(false) // tela dos Agentes dentro da aba Agora (como a Agenda)
   const [noticesOpen, setNoticesOpen] = useState(false)
   const [windowsOpen, setWindowsOpen] = useState(false) // visão de tarefas do notch (grade de janelas, Win+Tab) por cima das abas
-  const [windowsFallback, setWindowsFallback] = useState(false) // aberta pelo botão do dock: se o host não abre a visão (anti-cheat, jogo, tela cheia), a do Windows toma o lugar
   const [noticesRequest, setNoticesRequest] = useState<NoticesRequest | null>(null) // Avisos abertos pelo selo ou menu de um app do dock: já na seção Windows, filtrada por esse app
   const [dockPeek, setDockPeek] = useState(false) // dock à mostra na exibição dinâmica (mouse em cima do Neko sentado)
   const peeker = useDockPeek() // prévia das janelas de um app do dock
@@ -340,7 +339,7 @@ export function Notch() {
   const dockVisible = docked && resolveSurface(surfaceInput).dockVisible
   const dock = useDock(docked ? dockVisible : canDock && active.apps && open && tab === 'apps' && !settingsOpen && !noticesOpen)
   const dockThumbs = useDockThumbs()
-  // Visão de tarefas: o host só observa as janelas (e desenha as miniaturas) com ela aberta; sem a capacidade, o botão do dock continua sendo o do Windows
+  // Visão de tarefas: o host só observa as janelas (e desenha as miniaturas) com ela aberta
   const windowsView = useWindowsView(open && windowsOpen && can(capabilities, 'windowsView'))
   const windowThumbs = useWindowThumbs()
   // Blocos com miniatura ao vivo na prévia: ajuste ligado, host com a capacidade e fora do Modo Jogo (nele, sempre a lista)
@@ -499,7 +498,7 @@ export function Notch() {
   // Abre um destino do notch (botões do dock, chips, hora e pedidos do host, como a tecla Win); keyboard: o pedido veio do teclado
   // (só as partes do host chegam pelo teclado). Destinos: tabela da seção 5 de docs/refatoracao-modos-notch-dock.md
   const openPart = useCallback(
-    (target: PanelTarget, opts?: { keyboard?: boolean; button?: boolean }) => {
+    (target: PanelTarget, opts?: { keyboard?: boolean }) => {
       if (opts?.keyboard) {
         // Win de novo com a mesma parte aberta pelo teclado: fecha (alterna)
         const v = shown.current
@@ -525,7 +524,6 @@ export function Notch() {
       setAgentsOpen(view.agents)
       setNoticesOpen(view.notices)
       setWindowsOpen(view.windows)
-      setWindowsFallback(view.windows && Boolean(opts?.button))
       if (view.tab) setTab(view.tab)
       if (view.appsPane) setAppsPane(view.appsPane)
       if (view.calendar) setCalendarOpen(true)
@@ -820,7 +818,6 @@ export function Notch() {
           setWindowsOpen={setWindowsOpen}
           windowsView={windowsView}
           windowThumbs={windowThumbs}
-          windowsFallback={windowsFallback}
           settingsPage={settingsPage}
           openSettings={openSettings}
           openPart={openPart}
@@ -925,11 +922,6 @@ export function Notch() {
         trayIcons={showTrayIcons ? (tray.promoted ?? []) : []}
         trayActions={trayActions}
         unread={unread}
-        onPowerMenu={(x) => {
-          window.clearTimeout(closeTimer.current)
-          dismissPeek()
-          openMenu({ kind: 'power', x })
-        }}
         onTrayMenu={(x) => {
           window.clearTimeout(closeTimer.current)
           dismissPeek()

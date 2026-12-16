@@ -611,3 +611,12 @@
 - **Junção:** o patch entrou sem conflito. A cena nova `ajustes-claude-celular` não alimentava o `claudeHealth` depois de abrir a página (o cartão ficava em "Verificando…"): corrigido. Na prévia, `celular-touchpad` deu 5 ERRADO de gesto quando rodou junto de outra prévia (carga) e 0 rodando sozinha, igual à versão anterior.
 - Testes: `tsc`, lint, 828 testes da interface e build ok. Prévia: `ajustes-claude-celular`, `ajustes-cabe`, `ajustes-aparencia`, `ajustes-claude-uso`, `ajustes-9-paginas`, `ajustes-modo-enxuto`, `ajustes-dock-linux`, `organizar-ajustes-*`, `ajustes-celular*`, `celular-*`, `notch-tela-*`, `ajustes-atalhos`, `celular-atalhos` sem ERRADO nem CORTE novos. Já existiam e continuam: Teclado com 262 px e "Claude › Uso da IA" com 244 px.
   → desfazer: `git revert` do commit, `npm run build` em `notch2/ui` e reabrir o notch
+
+## 16/12/2026 — Dock › sem os botões ⊞ (Apps/Iniciar) e Visão de tarefas
+
+- **Pedido do Gustavo:** os dois botões do começo do dock saem; o teclado continua abrindo tudo. `Hub - notch #54`.
+- **Dock:** sem `DockButton` de Apps/Iniciar e de Visão de tarefas (e sem o código que só eles usavam: `useModule('apps')`, `useCan('taskbar')`, `useCan('windowsView')`, ícones, `onPowerMenu`). O dock vai do Neko e do aviso direto para os apps. Saiu também o `windowsFallback`/`fallbackToWindows` e a opção `button` do `openPart`, que só existiam para o botão.
+- **Teclado (lido no código):** Win sozinha e Win+S mandam `shellOpen apps`; Win+Tab manda `shellOpen windows` (a visão de tarefas do notch; sem a capacidade a tecla fica com o Windows); Ctrl+Esc e Win+X nem passam pelo gancho (abrem o Iniciar e o menu nativo do Windows). Não foi testado com a tecla de verdade no notch real.
+- **Pendência:** o menu de energia do notch (`PowerMenu`, `lib/power-menu.ts`) só abria pelo botão direito no ⊞ e ficou sem entrada (o cartão e os testes continuam). Decidir: ligar em outro lugar ou apagar.
+- Testes: `tsc`, lint, 828 testes da interface e build ok. Prévia das 37 cenas mexidas (`barra-atalhos*`, `apps-dock`, `dock-meio`, `apps-previa*`, `energia-menu`, `menus-padrao`, `superficie-*`, `ai` (9), `janelas-*`, `tecla-win-numeros*`) sem ERRADO.
+  → desfazer: `git revert` do commit, `npm run build` em `notch2/ui` e reabrir o notch

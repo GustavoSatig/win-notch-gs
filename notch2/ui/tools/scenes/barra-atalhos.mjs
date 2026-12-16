@@ -1,6 +1,7 @@
-// Cenas do preview: botões e atalhos da barra no dock (T2). Botão direito no ⊞ (Win+X), Visão de tarefas, Shift+clique (nova instância),
-// roda do mouse no volume, indicador do teclado, arquivo arrastado sobre um ícone, menu rápido sem "Gerenciador" e os atalhos novos do menu
-// "Windows" da aba Apps; com a capacidade taskbar desligada nada disso aparece. M e G, tema Padrão e Floresta, dock embaixo e no topo.
+// Cenas do preview: botões e atalhos da barra no dock (T2). O dock não tem mais o ⊞ nem a Visão de tarefas (a Win e a Win+Tab seguem no teclado:
+// a cena abre a aba Apps por shellOpen). Shift+clique (nova instância), roda do mouse no volume, indicador do teclado, arquivo arrastado sobre um
+// ícone, menu rápido sem "Gerenciador" e os atalhos novos do menu "Windows" da aba Apps; com a capacidade taskbar desligada o menu "Windows" some.
+// M e G, tema Padrão e Floresta, dock embaixo e no topo.
 // O preview não tem host: a cena confere o que a interface manda. Tamanhos da janela do host em px de CSS: M 900 x 420, G 782 x 365.
 export default function scenes(ctx) {
   const { fs, path, OUT, call, evaluate, host, click, clickText, sleep, load, SETTINGS, SESSIONS, DOCK_SETTINGS, pngIcon, baseApps } = ctx
@@ -85,24 +86,13 @@ export default function scenes(ctx) {
     const tag = (themed ? 'floresta-' : 'padrao-') + sizeName.toLowerCase() + '-' + (edge === 'top' ? 'topo' : 'base')
     console.log('== tamanho ' + sizeName + (themed ? ' (Floresta)' : ' (Padrão)') + ', dock ' + (edge === 'top' ? 'no topo' : 'embaixo'))
     await loadDock(v, edge, { themed })
-    await fit('dock com os botões novos', v)
+    await fit('dock sem os botões ⊞ e Visão de tarefas', v)
     await shotEdge('barra-' + tag + '-1-dock', v, edge, 110)
 
-    // Botão direito no ⊞: Win+X, e o menu rápido do notch NÃO abre junto
-    const start = await center(label('Apps: buscar e fixados'))
-    await clearSent(); await click(start[0], start[1], 'right'); await sleep(500)
-    const keys = await sent('taskbarKey')
-    console.log('  botão direito no ⊞:', JSON.stringify(keys), ok(keys.length === 1 && keys[0].key === 'powerMenu'), '| menu rápido aberto?', await has('button[aria-label="Fechar notch"]'))
-    const title = await evaluate(`document.querySelector(${JSON.stringify(label('Apps: buscar e fixados'))}).title`)
-    console.log('  dica do ⊞:', JSON.stringify(title), ok(/botão direito: menu do Windows/.test(title)))
-
-    // Visão de tarefas fica logo depois do ⊞
-    const order = await evaluate(`[...document.querySelectorAll('.notch button[data-dock-item]')].slice(0, 4).map((b) => b.getAttribute('aria-label'))`)
-    console.log('  ordem dos primeiros botões:', JSON.stringify(order), ok(order[1] === 'Apps: buscar e fixados' && order[2] === 'Visão de tarefas'))
-    const tv = await center(label('Visão de tarefas'))
-    await clearSent(); await click(tv[0], tv[1]); await sleep(400)
-    const tvk = await sent('taskbarKey')
-    console.log('  Visão de tarefas:', JSON.stringify(tvk), ok(tvk.length === 1 && tvk[0].key === 'taskview'))
+    // O dock não tem mais o ⊞ nem a Visão de tarefas: depois do Neko e do aviso vêm direto os apps (a Win e a Win+Tab ficam no teclado)
+    const order = await evaluate(`[...document.querySelectorAll('.notch button[data-dock-item]')].slice(0, 3).map((b) => b.getAttribute('aria-label'))`)
+    console.log('  ordem dos primeiros botões:', JSON.stringify(order), ok(order[0] === 'Abrir o painel' && !order.includes('Apps: buscar e fixados') && !order.includes('Visão de tarefas')))
+    console.log('  botões ⊞ e Visão de tarefas existem?', await has(label('Apps: buscar e fixados')), await has(label('Visão de tarefas')), '(esperado false false)')
 
     // Shift+clique: nova instância nos apps que dá (dockLaunch); sem entrada no Iniciar o clique é o normal
     const vs = await center('button[aria-label^="Visual Studio Code"]')
@@ -159,7 +149,7 @@ export default function scenes(ctx) {
     const over = await dragEvent('body', 'dragover'); const drop = await dragEvent('button[aria-label^="Visual Studio Code"]', 'drop')
     console.log('  dragover e drop cancelados:', over, drop, ok(over && drop))
 
-    // Menu rápido no dock: sem "Gerenciador" (ele fica no menu do ⊞, na Controle e no launcher); o menu cabe na janela
+    // Menu rápido no dock: sem "Gerenciador" (ele fica na Controle e no launcher); o menu cabe na janela
     const clock = await center('button[aria-label="Abrir a Agenda"]')
     await clearSent(); await click(clock[0], clock[1], 'right'); await sleep(700)
     const qm = await evaluate(`(() => { const b = document.querySelector('button[aria-label="Fechar notch"]'); if (!b) return null; const c = document.querySelector('[data-part="card"]').getBoundingClientRect(); const r = b.getBoundingClientRect(); return { taskmgr: !!document.querySelector('button[aria-label="Gerenciador"]'), inside: r.left >= c.left && r.right <= c.right, card: Math.round(c.width), win: innerWidth } })()`)
@@ -168,8 +158,7 @@ export default function scenes(ctx) {
     await away(v, edge); await sleep(1900)
 
     // Menu "Windows" da aba Apps: os 3 itens que só o Windows tem (Win+K, Luz noturna, Acessibilidade) e o que cada um manda; Avião, Hotspot e Projetar saíram (têm botão na aba Note)
-    const s2 = await center(label('Apps: buscar e fixados'))
-    await click(s2[0], s2[1]); await sleep(900)
+    await host({ type: 'shellOpen', part: 'apps' }); await sleep(900) // a Win abre a aba Apps
     await clickText('Windows'); await sleep(400)
     const items = await evaluate(`[...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent.trim())`)
     console.log('  menu Windows:', JSON.stringify(items), ok(items.length === 6 && !items.includes('Projetar a tela') && !items.includes('Modo avião') && !items.includes('Zona Wi-Fi (hotspot)')))
@@ -183,8 +172,7 @@ export default function scenes(ctx) {
       if (!(await has('[role="menu"]'))) {
         // cada item fecha o painel (onDone): reabre a aba Apps e o menu
         await away(v, edge); await sleep(1900)
-        const again = await center(label('Apps: buscar e fixados'))
-        await click(again[0], again[1]); await sleep(900)
+        await host({ type: 'shellOpen', part: 'apps' }); await sleep(900)
         await clickText('Windows'); await sleep(300)
       }
       await clearSent()
@@ -205,28 +193,21 @@ export default function scenes(ctx) {
       } finally { await resetView() }
     },
 
-    // Sem a capacidade taskbar (Linux ou host antigo): nenhum botão do Windows, sem Gerenciador e sem o menu "Windows"; o ⊞ não tem botão direito
+    // Sem a capacidade taskbar (Linux ou host antigo): sem Gerenciador e sem o menu "Windows"
     async 'barra-atalhos-sem-taskbar'() {
       try {
         const v = VIEWS.M
         await loadDock(v, 'bottom', { capsMap: { taskbar: false }, status: { ...STATUS } })
         await fit('dock sem taskbar', v)
         await shotEdge('barra-sem-taskbar-1-dock', v, 'bottom', 110)
-        console.log('  Visão de tarefas existe?', await has(label('Visão de tarefas')), '(esperado false)')
-        const start = await center(label('Apps: buscar e fixados'))
-        await clearSent(); await click(start[0], start[1], 'right'); await sleep(500)
-        console.log('  botão direito no ⊞:', JSON.stringify(await sent('taskbarKey')), '(esperado vazio)')
-        const title = await evaluate(`document.querySelector(${JSON.stringify(label('Apps: buscar e fixados'))}).title`)
-        console.log('  dica do ⊞:', JSON.stringify(title), ok(title === 'Apps: buscar e fixados'))
-        // o botão direito no ⊞ sem a capacidade cai no menu rápido do notch (nada de Win+X)
-        await away(v, 'bottom'); await sleep(1900)
+        console.log('  Visão de tarefas e ⊞ existem?', await has(label('Visão de tarefas')), await has(label('Apps: buscar e fixados')), '(esperado false false)')
+        await away(v, 'bottom'); await sleep(900)
         const clock = await center('button[aria-label="Abrir a Agenda"]')
         await click(clock[0], clock[1], 'right'); await sleep(700)
         console.log('  menu rápido: Gerenciador?', await has('button[aria-label="Gerenciador"]'), '(esperado false) | Fechar notch?', await has('button[aria-label="Fechar notch"]'))
         await shotFull('barra-sem-taskbar-2-menu-rapido', v)
         await away(v, 'bottom'); await sleep(1900)
-        const s2 = await center(label('Apps: buscar e fixados'))
-        await click(s2[0], s2[1]); await sleep(900)
+        await host({ type: 'shellOpen', part: 'apps' }); await sleep(900)
         console.log('  aba Apps: botão "Windows"?', await evaluate(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Windows')`), '(esperado false)')
         await shotFull('barra-sem-taskbar-3-apps', v)
       } finally { await resetView() }

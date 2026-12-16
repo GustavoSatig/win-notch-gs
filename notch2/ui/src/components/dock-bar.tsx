@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
-import { AppWindow, Battery, BatteryCharging, BatteryLow, Bell, Cable, ChevronUp, Gamepad2, Grid2x2, PanelsTopLeft, Usb, Volume1, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
+import { AppWindow, Battery, BatteryCharging, BatteryLow, Bell, Cable, ChevronUp, Gamepad2, Usb, Volume1, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
 import { Neko } from './neko'
 import { ClosedChips, type ClosedChipsProps } from './closed-pill'
 import { FileDropHint } from './file-drop-hint'
@@ -16,7 +16,6 @@ import { useClock } from '../hooks/use-clock'
 import type { DockApi } from '../hooks/use-dock'
 import type { TrayApi } from '../hooks/use-tray'
 import { useCan } from '../hooks/use-capabilities'
-import { useModule } from '../hooks/use-modules'
 import { useDrives } from '../hooks/use-drives'
 import { dockUsbTitle } from '../lib/system-icons'
 import type { PanelTarget } from '../lib/shell'
@@ -42,8 +41,8 @@ interface DockBarProps {
   onWidth: (width: number) => void
   /** abre o painel; via 'hover' = o mouse parou na zona do Neko (o notch pode recusar logo depois de levar a outro app) */
   onOpen: (via?: 'hover') => void
-  /** botões que abrem partes do próprio notch, no lugar do Iniciar e das telas do Windows (keyboard: abre pronto para digitar) */
-  onOpenPart: (part: DockPart, opts?: { keyboard?: boolean; button?: boolean }) => void
+  /** botões que abrem partes do próprio notch (keyboard: abre pronto para digitar) */
+  onOpenPart: (part: DockPart, opts?: { keyboard?: boolean }) => void
   /** clique no selo de notificações de um app (ou "Notificações" no menu dele): abre os Avisos na seção Windows, só com as notificações desse app (chave do app no dock) */
   onOpenNotifs?: (key: string) => void
   /** canto da área de trabalho: chamado antes de mostrar a área de trabalho */
@@ -52,8 +51,6 @@ interface DockBarProps {
   onAppMenu: (key: string, x: number) => void
   /** o mouse entrou (chave e centro do ícone, px da janela) ou saiu (null) de um app: a prévia das janelas */
   onAppHover: (key: string | null, x: number) => void
-  /** botão direito no ⊞: abre o menu de energia e atalhos, centrado neste ponto (px da janela) */
-  onPowerMenu: (x: number) => void
   /** "^": abre o menu da Bandeja, centrado neste ponto (px da janela) */
   onTrayMenu: (x: number) => void
   /** o menu do "^" está aberto (o botão fica destacado) */
@@ -71,18 +68,15 @@ const slotOwners: object[] = []
 
 const pressKey = (key: TaskbarKey) => send({ type: 'taskbarKey', key })
 
-/** Destinos dos botões do dock: apps = busca e fixados (no lugar do Iniciar); device = aba Note (rede, som, bateria); notices = central de avisos; calendar = Agenda (hora) */
+/** Destinos dos botões do dock: apps = busca e fixados; device = aba Note (rede, som, bateria); notices = central de avisos; calendar = Agenda (hora) */
 export type DockPart = PanelTarget
 
-// Dock dentro do notch fechado: Neko (abre o painel), Iniciar, apps fixados e abertos, chips, status, hora e data
-export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onOpenNotifs, onAppMenu, onAppHover, onTrayMenu, onPowerMenu, trayOpen, trayIcons, trayActions, unread, onDesktop }: DockBarProps) {
+// Dock dentro do notch fechado: Neko (abre o painel), apps fixados e abertos, chips, status, hora e data
+export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onOpenNotifs, onAppMenu, onAppHover, onTrayMenu, trayOpen, trayIcons, trayActions, unread, onDesktop }: DockBarProps) {
   const { apps, foreground, status, badges, actions } = dock
   const icons = useAppIcons()
-  const appsOn = useModule('apps') // sem o módulo Apps o ⊞ abre o Iniciar do Windows
   const canTray = useCan('tray')
   const drives = useDrives() // unidades removíveis: o ícone USB abre o menu do "^", onde ficam as unidades e o Ejetar
-  const canTaskbar = useCan('taskbar') // botão direito no ⊞ e Visão de tarefas: atalhos do Windows
-  const canWindowsView = useCan('windowsView') // Visão de tarefas do próprio notch (grade de janelas)
   // Notificações pendentes por app (o host só lê com a capacidade e o ajuste ligados, mas a interface também respeita os dois)
   const toastsOn = useCan('dockBadges') && options.notifications
   const canFeed = useCan('notifList') // a lista das notificações do Windows nos Avisos: o selo vira botão para ela
@@ -121,7 +115,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   const trayShown = dockTrayItems(trayIcons, dockTrayFit(maxW, trayBase, count))
 
   // Win+1…9: o host conta a vaga N só se ela está à vista; o pedido (shellOpen slot) faz o mesmo que o clique nela, na ordem que aparece.
-  // O botão ⊞ e os outros não entram na conta: a vaga 1 é o primeiro app
+  // Só os apps contam: a vaga 1 é o primeiro app
   const canWinKey = useCan('winKey')
   const slotsVisible = digitSlotCount(shown)
   const slotView = useRef({ list, shown, actions })
@@ -242,26 +236,6 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
           <div ref={noticeRef} className="flex shrink-0">
             {notice?.(noticeMax)}
           </div>
-          <DockButton
-            label={appsOn ? 'Apps: buscar e fixados' : 'Iniciar do Windows'}
-            hint={`${appsOn ? 'Apps: buscar e fixados' : 'Iniciar do Windows'} (botão direito: energia e atalhos)`}
-            onClick={() => (appsOn ? onOpenPart('apps', { keyboard: true }) : pressKey('start'))}
-            onContextMenu={(event) => {
-              // Menu de energia e atalhos do próprio notch (no lugar do Win+X); o que estava aberto fecha antes
-              event.preventDefault()
-              event.stopPropagation()
-              const r = event.currentTarget.getBoundingClientRect()
-              onDesktop?.()
-              onPowerMenu(r.x + r.width / 2)
-            }}
-          >
-            <Grid2x2 size={15} />
-          </DockButton>
-          {(canTaskbar || canWindowsView) && (
-            <DockButton label="Visão de tarefas" onClick={() => (canWindowsView ? onOpenPart('windows', { keyboard: true, button: true }) : pressKey('taskview'))}>
-              <PanelsTopLeft size={15} />
-            </DockButton>
-          )}
           {list.length > 0 && <Separator />}
         </div>
 
@@ -406,18 +380,13 @@ const Separator = () => <span className="mx-1.5 h-[18px] w-px shrink-0 bg-white/
 
 function DockButton({
   label,
-  hint,
   onClick,
-  onContextMenu,
   children,
   width = 28,
   active = false,
 }: {
   label: string
-  /** dica ao passar o mouse, se for mais longa que o nome do botão */
-  hint?: string
   onClick: (event: MouseEvent<HTMLButtonElement>) => void
-  onContextMenu?: (event: MouseEvent<HTMLButtonElement>) => void
   children: ReactNode
   width?: number
   active?: boolean
@@ -426,11 +395,10 @@ function DockButton({
     <button
       type="button"
       data-dock-item
-      title={hint ?? label}
+      title={label}
       aria-label={label}
       aria-pressed={active || undefined}
       onClick={onClick}
-      onContextMenu={onContextMenu}
       className={`grid h-8 shrink-0 place-items-center rounded-lg transition hover:bg-white/10 hover:text-white active:scale-95 ${active ? 'bg-white/[0.14] text-white' : 'text-white/65'}`}
       style={{ width }}
     >

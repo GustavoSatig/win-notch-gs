@@ -104,7 +104,7 @@ export default function scenes(ctx) {
       await clickText('Módulo Mídia'); await sleep(400); await shot('ai8c-clique-leva-aos-modulos', 330)
     },
 
-    // Módulo Apps desligado (D4): a aba Apps some, o ⊞ do dock abre o Iniciar do Windows e a página Teclado avisa
+    // Módulo Apps desligado (D4): a aba Apps some, o dock não tem botão de Iniciar e a página Teclado avisa
     async 'apps-desligado'() {
       const settings = { ...SETTINGS, modules: allModules({ apps: false }) }
       await load({ settings }); await host(caps()); await hoverOpen(); await shot('ai9a-abas-sem-apps')
@@ -113,11 +113,13 @@ export default function scenes(ctx) {
       await openSettings('Teclado'); await shot('ai9b-teclado-apps-desligado', 330); await clipCheck()
       await dockLoad({ settings: { ...DOCK_SETTINGS, modules: allModules({ apps: false }) } }); await host(caps()); await sleep(300)
       await dockShot('ai9c-dock-sem-apps')
-      await evaluate('window.__sent.length = 0'); await clickText('Iniciar do Windows'); await sleep(300)
-      console.log('  ⊞ com Apps desligado enviou:', JSON.stringify(await evaluate(`window.__sent.filter((m) => m.type === 'taskbarKey')`)), '(esperado start; nada de ready/tab)')
+      const startButtons = () => evaluate(`document.querySelectorAll('button[aria-label="Iniciar do Windows"], button[aria-label="Apps: buscar e fixados"]').length`)
+      console.log('  botão ⊞ no dock com Apps desligado (esperado 0, o dock não tem mais o botão):', await startButtons())
       await dockLoad(); await host(caps()); await sleep(300); await dockShot('ai9d-dock-com-apps')
-      await evaluate('window.__sent.length = 0'); await clickText('Apps: buscar e fixados'); await sleep(500)
-      console.log('  ⊞ com Apps ligado enviou taskbarKey:', JSON.stringify(await evaluate(`window.__sent.filter((m) => m.type === 'taskbarKey')`)), '(esperado vazio: abre a aba)')
+      console.log('  botão ⊞ no dock com Apps ligado (esperado 0):', await startButtons())
+      // A Win (shellOpen apps) abre a aba Apps pelo teclado, sem mandar atalho do Windows
+      await evaluate('window.__sent.length = 0'); await host({ type: 'shellOpen', part: 'apps' }); await sleep(500)
+      console.log('  Win com Apps ligado enviou taskbarKey:', JSON.stringify(await evaluate(`window.__sent.filter((m) => m.type === 'taskbarKey')`)), '(esperado vazio) | shellAck:', JSON.stringify(await evaluate(`window.__sent.filter((m) => m.type === 'shellAck')`)))
     },
   }
 }

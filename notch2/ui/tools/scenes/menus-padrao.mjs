@@ -1,6 +1,6 @@
 // Cena do preview: menus e avisos no mesmo padrão (Acabamento › Organizar o notch, parte 2). PREVIEW_SLOT=67.
-// Confere nos três menus (energia do ⊞, app do dock, bandeja "^"): cabeçalho de 30 px, linhas de 28 px, o mesmo vermelho de perigo e a mesma
-// confirmação "<Ação>? Clique de novo" (energia, fechar janela do app, fechar app da bandeja). Depois a barra de volume: com "terminou" na tela
+// Confere nos dois menus (app do dock, bandeja "^"): cabeçalho de 30 px, linhas de 28 px, o mesmo vermelho de perigo e a mesma
+// confirmação "<Ação>? Clique de novo" (fechar janela do app, fechar app da bandeja). Depois a barra de volume: com "terminou" na tela
 // ela aparece (antes ficava escondida) e com o painel aberto vira uma faixa de 260 x 30 no topo, sem pegar o mouse.
 // Dock embaixo, tamanhos M (900 x 420) e G (782 x 365).
 export default function scenes(ctx) {
@@ -30,7 +30,6 @@ export default function scenes(ctx) {
   // altura do cabeçalho (primeiro filho do menu) e das linhas dentro do menu
   const metrics = (scope, rowSel) =>
     evaluate(`(() => { const m = document.querySelector(${JSON.stringify(scope)}); if (!m) return null; const h = m.firstElementChild.getBoundingClientRect().height; const rows = [...m.querySelectorAll(${JSON.stringify(rowSel)})].map((e) => Math.round(e.getBoundingClientRect().height * 10) / 10); return { header: Math.round(h * 10) / 10, rows } })()`)
-  const dangerBg = (sel) => evaluate(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? getComputedStyle(e).backgroundColor : null })()`)
 
   async function loadDock(v) {
     await setView(v)
@@ -52,19 +51,9 @@ export default function scenes(ctx) {
     await loadDock(v)
     const found = {}
 
-    // Energia
-    let at = await center('button[aria-label="Apps: buscar e fixados"], button[aria-label="Iniciar do Windows"]')
-    await click(at[0], at[1], 'right'); await sleep(600)
-    found.power = await metrics('[data-power-menu]', '[data-power-item]')
-    console.log('  energia: cabeçalho', found.power?.header, '| linhas', JSON.stringify([...new Set(found.power?.rows)]))
-    await shotBase(`menus-${tag}-1-energia`, v, 330)
-    let r = await textCenter('[data-power-menu]', 'Reiniciar'); await click(r[0], r[1]); await sleep(300)
-    found.powerDanger = await dangerBg('[data-power-item="restart"]')
-    await shotBase(`menus-${tag}-1b-energia-armado`, v, 330)
-    await key('Escape'); await sleep(250); await key('Escape'); await sleep(400)
-
-    // App do dock (VS Code: 2 janelas)
-    at = await center('button[aria-label^="Visual Studio Code"]')
+    // App do dock (VS Code: 2 janelas); o menu de energia do ⊞ saiu junto com o botão
+    let r
+    let at = await center('button[aria-label^="Visual Studio Code"]')
     await click(at[0], at[1], 'right'); await sleep(600)
     found.app = await metrics('[data-menu="app"]', 'button[role="menuitem"]')
     console.log('  app do dock: cabeçalho', found.app?.header, '| linhas de ação', JSON.stringify([...new Set(found.app?.rows)]))
@@ -96,9 +85,9 @@ export default function scenes(ctx) {
     r = await textCenter('[data-tray-menu]', 'Fechar? Clique de novo'); await click(r[0], r[1]); await sleep(300)
     console.log('  2º clique manda o fechamento:', ok((await sent('trayClose')).length === 1))
 
-    console.log('  cabeçalho igual nos três (30 px):', ok(found.power?.header === 30 && found.app?.header === 30 && found.tray?.header === 30))
-    console.log('  linhas de 28 px (energia e app):', ok(found.power?.rows.every((h) => h === 28) && found.app?.rows.every((h) => h === 28)))
-    console.log('  mesmo vermelho de perigo nos três:', ok(found.powerDanger && found.powerDanger === found.appDanger && found.appDanger === found.trayDanger), JSON.stringify([found.powerDanger, found.appDanger, found.trayDanger]))
+    console.log('  cabeçalho igual nos dois (30 px):', ok(found.app?.header === 30 && found.tray?.header === 30))
+    console.log('  linhas de 28 px (app):', ok(found.app?.rows.every((h) => h === 28)))
+    console.log('  mesmo vermelho de perigo nos dois:', ok(found.appDanger && found.appDanger === found.trayDanger), JSON.stringify([found.appDanger, found.trayDanger]))
     await away(v)
   }
 

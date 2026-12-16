@@ -128,7 +128,7 @@ export default function scenes(ctx) {
       } finally { await resetView() }
     },
 
-    // Anti-cheat, jogo ou tela cheia: pelo atalho a tela explica; pelo botão do dock a visão do Windows toma o lugar
+    // Anti-cheat, jogo ou tela cheia: a tela explica; o dock não tem botão de Visão de tarefas
     async 'janelas-bloqueada'() {
       try {
         await openView({ type: 'windowsView', items: [], available: false, reason: 'anticheat' })
@@ -144,15 +144,16 @@ export default function scenes(ctx) {
         await host({ type: 'dockStatus', net: 'wifi', volume: 40, muted: false, battery: 80, charging: false })
         await sleep(700)
         await clearSent()
-        const pos = await evaluate(`(() => { const b = document.querySelector('button[aria-label="Visão de tarefas"]'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
-        if (!pos) { console.log('janelas-botao-dock ERRADO: botão não achado'); return }
-        await click(pos[0], pos[1]); await sleep(900)
+        const hasButton = await evaluate(`!!document.querySelector('button[aria-label="Visão de tarefas"]')`)
+        console.log('janelas-dock-sem-botao', ok(!hasButton), JSON.stringify({ botao: hasButton }))
+        // Win+Tab (shellOpen windows) abre a visão do notch; bloqueada, a tela só explica (nada de taskview do Windows)
+        await host({ type: 'shellOpen', part: 'windows' }); await sleep(900)
         const watch = await sent('windowsWatch')
-        console.log('janelas-botao-dock-abre-a-do-notch', ok(watch.some((m) => m.on === true) && (await sent('taskbarKey')).length === 0), JSON.stringify({ windowsWatch: watch.map((m) => m.on) }))
+        console.log('janelas-atalho-abre-a-do-notch', ok(watch.some((m) => m.on === true) && (await sent('taskbarKey')).length === 0), JSON.stringify({ windowsWatch: watch.map((m) => m.on) }))
         await host({ type: 'windowsView', items: [], available: false, reason: 'anticheat' })
         await sleep(600)
         const task = await sent('taskbarKey')
-        console.log('janelas-botao-dock-anticheat-cai-no-windows', ok(task.length === 1 && task[0].key === 'taskview'), JSON.stringify(task))
+        console.log('janelas-atalho-anticheat-so-explica', ok(task.length === 0 && (await evaluate(`document.body.innerText.includes('Anti-cheat aberto')`))), JSON.stringify(task))
       } finally { await resetView() }
     },
   }

@@ -173,12 +173,12 @@ export default function scenes(ctx) {
       console.log('  depois de ir e voltar pelo vão: aberto?', await cardOpen(), '| painel fechou no caminho:', (await closes()) - before, 'vez(es)')
     },
 
-    // ⊞ abre Apps com a busca focada (como o Iniciar)
+    // A Win (shellOpen apps) abre Apps com a busca focada (como o Iniciar); o dock não tem mais o botão ⊞
     async 'superficie-iniciar'() {
       await open('dock-completo')
-      const start = await center('button[aria-label="Apps: buscar e fixados"]')
-      await click(start[0], start[1]); await sleep(700)
-      const st = await evaluate(`(() => { const a = document.activeElement; return { card: !!document.querySelector('[data-part="card"][data-open="true"]'), focused: a && a.tagName === 'INPUT' ? a.placeholder : (a && a.tagName) } })()`)
+      console.log('  botão ⊞ no dock (esperado false):', await evaluate(`!!document.querySelector('button[aria-label="Apps: buscar e fixados"], button[aria-label="Iniciar do Windows"]')`))
+      await host({ type: 'shellOpen', part: 'apps' }); await sleep(700)
+      const st =await evaluate(`(() => { const a = document.activeElement; return { card: !!document.querySelector('[data-part="card"][data-open="true"]'), focused: a && a.tagName === 'INPUT' ? a.placeholder : (a && a.tagName) } })()`)
       console.log('  ⊞:', JSON.stringify(st), '| keyboard:', JSON.stringify((await sent(/^keyboard$/)).slice(-1)))
       await shotBottom('s-iniciar', 440)
     },

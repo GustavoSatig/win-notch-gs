@@ -76,7 +76,7 @@ export default function scenes(ctx) {
     console.log('  vagas no DOM:', keys.length, '| dockSlots mandado:', JSON.stringify(counts.map((m) => m.visible)), ok(visible === Math.min(9, keys.length) || (visible > 0 && visible <= keys.length)))
     await shotEdge('numeros-' + tag + '-1-dock', v, 110)
 
-    // Win+2: a 2ª vaga (o ⊞ e a Visão de tarefas não contam)
+    // Win+2: a 2ª vaga (só os apps contam)
     await clearSent()
     await host({ type: 'shellOpen', part: 'slot', index: 2 }); await sleep(400)
     const ack = await sent('shellAck'); const clicks = await sent('dockClick')
@@ -88,7 +88,7 @@ export default function scenes(ctx) {
     console.log('  Win+2 = clique do mouse na 2ª vaga:', JSON.stringify(clicks.map((m) => m.key)), JSON.stringify(mouse2.map((m) => m.key)), ok(clicks.length === 1 && mouse2.length === 1 && clicks[0].key === mouse2[0].key))
     console.log('  shellOpen slot 2 → shellAck:', JSON.stringify(ack), ok(ack.length === 1 && ack[0].part === 'slot'), '| dockClick:', JSON.stringify(clicks), ok(clicks.length === 1))
 
-    // Win+1: o primeiro app, não o botão ⊞
+    // Win+1: o primeiro app
     await clearSent()
     await host({ type: 'shellOpen', part: 'slot', index: 1 }); await sleep(300)
     const c1 = await sent('dockClick'); const t1 = await sent('taskbarKey')

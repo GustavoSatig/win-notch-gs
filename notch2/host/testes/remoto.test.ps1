@@ -55,18 +55,16 @@ $script:REMOTE_SNAPSHOT = { $script:windowReads++; @{ blocked = $script:snapBloc
 $script:REMOTE_TRAYEXES = { @() }; $script:REMOTE_TRAYLIVE = { $null }
 $script:anticheat = $false
 $script:REMOTE_ANTICHEAT = { $script:anticheat }
-$script:fakePids = [int[]]@(); $script:pidReads = 0
-$script:REMOTE_PIDS = { param($exe) $script:pidReads++; if ($null -eq $script:fakePids) { $null } else { , $script:fakePids } }
 $script:closed = New-Object System.Collections.Generic.List[string]
 $script:REMOTE_CLOSER = { param($pids) $script:closed.Add(($pids -join '+')) }
 $script:killed = New-Object System.Collections.Generic.List[int]; $script:killDenied = $false
-$script:REMOTE_KILLER = { param($owner) if ($script:killDenied) { throw 'Acesso negado' }; $script:killed.Add($owner) }
+$script:REMOTE_KILLER = { param($procId, $created) $script:killed.Add($procId); if ($script:killDenied) { 5 } else { 0 } }   # 0 ok, 5 negado, 1 sumiu
 $script:REMOTE_LAUNCHER = { param($aumid) $script:calls.Add("aumid:$aumid") }
 function Reset-Fakes {
     $script:logs.Clear(); $script:sent.Clear(); $script:calls.Clear(); $script:closed.Clear(); $script:killed.Clear()
     $script:uiReady = $true; $script:gameOn = $false; $script:fullscreen = $false; $script:anticheat = $false; $script:killDenied = $false
-    $script:windowReads = 0; $script:pidReads = 0; $script:fakePids = [int[]]@(); $script:fakeWindows = @(); $script:snapBlocked = $false
-    $script:remoteApps = @{}; $script:remoteRunning = @{}; $script:remoteClosing = @{}; $script:remotePower = $null; $script:remotePowerStamps.Clear()
+    $script:windowReads = 0; $script:fakeWindows = @(); $script:snapBlocked = $false; $script:phoneProc = $null
+    $script:remoteApps = @{}; $script:remoteRunning = @{}; $script:remoteClosing = @{}; $script:remoteKilled = @{}; $script:remotePower = $null; $script:remotePowerStamps.Clear()
     $script:now = 1000.0
 }
 function New-Win([int]$pid1, [string]$path, [string]$title = 'janela', [int]$windows = 1) { [pscustomobject]@{ Pid = $pid1; ParentPid = 1; Created = [long]$pid1 * 1000; Name = [IO.Path]::GetFileNameWithoutExtension($path); Path = $path; PrivateBytes = [long]5MB; Windows = $windows } }   # uma linha de processo com janela (o título nunca chega ao host)
@@ -152,16 +150,16 @@ foreach ($mode in 'gameOn', 'fullscreen', 'anticheat') {
     Check "running.list com $mode = jogo" "$($x.ok)/$($x.erro)" 'False/jogo'
     Check "running.list com $mode não lê os processos" $script:windowReads 0
     $x = Invoke-RemoteAction 'running.close' $idN
-    Check "running.close com $mode = jogo, sem ler processos" "$($x.erro)/$($script:pidReads)/$($script:closed.Count)" 'jogo/0/0'
+    Check "running.close com $mode = jogo, sem ler processos" "$($x.erro)/$($script:windowReads)/$($script:closed.Count)" 'jogo/0/0'
     $x = Invoke-RemoteAction 'running.kill' $idN
-    Check "running.kill com $mode = jogo, sem ler processos" "$($x.erro)/$($script:pidReads)/$($script:killed.Count)" 'jogo/0/0'
+    Check "running.kill com $mode = jogo, sem ler processos" "$($x.erro)/$($script:windowReads)/$($script:killed.Count)" 'jogo/0/0'
 }
 Reset-Fakes
 $script:fullscreen = $true
 $x = Invoke-RemoteAction 'apps.launch' $a1
 Check 'apps.launch em tela cheia = jogo' "$($x.erro)/$($script:calls.Count)" 'jogo/0'
 
-# ---------- 6. fechar e forçar ----------
+# ---------- 6. fechar e fechar de vez ----------
 Reset-Fakes
 $script:fakeWindows = $wins; $script:startApps = @()
 $script:phoneProc = [pscustomobject]@{ Id = 34; HasExited = $false }   # a ponte do celular (node) nunca aparece
@@ -171,39 +169,42 @@ $idN = ($x.resultado.apps | Where-Object { $_.nome -like 'notepad*' }).id
 $idO = ($x.resultado.apps | Where-Object { $_.nome -like 'opera*' }).id
 Check 'running.close: id fora da última lista = falhou' (Invoke-RemoteAction 'running.close' 'aaaaaaaaaaaa').erro 'falhou'
 Check 'running.close: id fora do padrão = falhou' (Invoke-RemoteAction 'running.close' 'ABC').erro 'falhou'
-$script:fakePids = [int[]]@(10, 11)
 $x = Invoke-RemoteAction 'running.close' $idN
-Check 'running.close: ok e WM_CLOSE nos processos de hoje' "$($x.ok)/$($script:closed -join ';')" 'True/10+11'
+Check 'running.close: ok e WM_CLOSE em todos os processos do grupo' "$($x.ok)/$($script:closed -join ';')" 'True/10+11'
+Check 'running.close: a interface do PC recebe phoneAppClose com o nome e o passo' "$($script:sent[-1].type)/$($script:sent[-1].name)/$($script:sent[-1].step)" 'phoneAppClose/notepad++/close'
 $script:now = 1002.0
-Check 'running.list logo depois: fechando, ainda sem forçar' ((Invoke-RemoteAction 'running.list' $null).resultado.apps | Where-Object { $_.id -ceq $idN } | ForEach-Object { "$($_.fechando)/$($_.forcar)" }) 'True/False'
+Check 'running.list logo depois: fechando, ainda sem forçar' ((Invoke-RemoteAction 'running.list' $null).resultado.apps | Where-Object { $_.id -ceq $idN } | ForEach-Object { "$($_.estado)/$($_.fechando)/$($_.forcar)" }) 'fechando/True/False'
 Check 'running.kill aos 2 s = falhou (cedo)' (Invoke-RemoteAction 'running.kill' $idN).erro 'falhou'
 Check 'running.kill: nada foi morto cedo' $script:killed.Count 0
 $script:now = 1006.0
-Check 'running.list aos 6 s: pode forçar' ((Invoke-RemoteAction 'running.list' $null).resultado.apps | Where-Object { $_.id -ceq $idN } | ForEach-Object { "$($_.fechando)/$($_.forcar)" }) 'True/True'
+Check 'running.list aos 6 s: continua e pode forçar' ((Invoke-RemoteAction 'running.list' $null).resultado.apps | Where-Object { $_.id -ceq $idN } | ForEach-Object { "$($_.estado)/$($_.fechando)/$($_.forcar)" }) 'continua/True/True'
 Check 'running.kill: um app que nunca recebeu "Fechar" = falhou' (Invoke-RemoteAction 'running.kill' $idO).erro 'falhou'
 $script:killDenied = $true
 Check 'running.kill: acesso negado = negado' (Invoke-RemoteAction 'running.kill' $idN).erro 'negado'
-$script:killDenied = $false
+Check 'running.kill negado: o estado do item é negado e ainda pode tentar' ((Invoke-RemoteAction 'running.list' $null).resultado.apps | Where-Object { $_.id -ceq $idN } | ForEach-Object { "$($_.estado)/$($_.forcar)" }) 'negado/True'
+$script:killDenied = $false; $script:killed.Clear(); $script:sent.Clear()
 $x = Invoke-RemoteAction 'running.kill' $idN
-Check 'running.kill aos 6 s: ok, mata os dois processos' "$($x.ok)/$($script:killed -join ',')" 'True/10,11'
-Check 'running.kill de novo = falhou (o fechamento acabou)' (Invoke-RemoteAction 'running.kill' $idN).erro 'falhou'
+Check 'running.kill aos 6 s: ok, encerra os dois processos do grupo' "$($x.ok)/$($script:killed -join ',')" 'True/10,11'
+Check 'running.kill: a interface do PC recebe phoneAppClose kill' "$($script:sent[-1].type)/$($script:sent[-1].name)/$($script:sent[-1].step)" 'phoneAppClose/notepad++/kill'
+$script:fakeWindows = @($wins | Where-Object { $_.Pid -notin 10, 11 })
+$x = Invoke-RemoteAction 'running.kill' $idN
+Check 'running.kill depois que o grupo já saiu = falhou (nada a forçar)' "$($x.erro)/$($script:remoteClosing.ContainsKey($idN))" 'falhou/False'
 $script:now = 1500.0
+$script:fakeWindows = $wins
 Check 'running.close com a lista de 8 min atrás = falhou' (Invoke-RemoteAction 'running.close' $idO).erro 'falhou'
-$script:fakeWindows = $wins; [void](Invoke-RemoteAction 'running.list' $null)
-$script:fakePids = [int[]]@(); $script:closed.Clear()
+[void](Invoke-RemoteAction 'running.list' $null)
+$script:fakeWindows = @($wins | Where-Object { $_.Pid -ne 20 }); $script:closed.Clear()
 Check 'running.close de app que já saiu: ok sem fechar nada' "$((Invoke-RemoteAction 'running.close' $idO).ok)/$($script:closed.Count)" 'True/0'
-$script:fakePids = $null
-Check 'running.close com anti-cheat que apareceu depois da lista = jogo' (Invoke-RemoteAction 'running.close' $idO).erro 'jogo'
-$script:fakePids = [int[]]@($PID)
-Check 'running.close de processo protegido (pid do próprio notch) = falhou' (Invoke-RemoteAction 'running.close' $idO).erro 'falhou'
-$script:fakePids = [int[]]@(20); $script:closed.Clear()
+$script:fakeWindows = $wins; $script:snapBlocked = $true
+Check 'running.close com anti-cheat que apareceu depois da lista = jogo' "$((Invoke-RemoteAction 'running.close' $idO).erro)/$($script:closed.Count)" 'jogo/0'
+$script:snapBlocked = $false; $script:phoneProc = [pscustomobject]@{ Id = 20; HasExited = $false }
+Check 'running.close de processo do próprio notch (pid da ponte) = falhou' "$((Invoke-RemoteAction 'running.close' $idO).erro)/$($script:closed.Count)" 'falhou/0'
+$script:phoneProc = [pscustomobject]@{ Id = 34; HasExited = $false }
 [void](Invoke-RemoteAction 'running.close' $idO)
 $script:now = 1503.0
-Check 'running.kill com 3 s e depois do prazo de 120 s' ((Invoke-RemoteAction 'running.kill' $idO).erro) 'falhou'
+Check 'running.kill aos 3 s = falhou' ((Invoke-RemoteAction 'running.kill' $idO).erro) 'falhou'
 $script:now = 1500.0 + 125.0
 Check 'running.kill depois de 120 s = falhou' (Invoke-RemoteAction 'running.kill' $idO).erro 'falhou'
-$script:now = 1500.0 + 10.0; $script:fakePids = [int[]]@()
-Check 'running.kill de quem já não está vivo = falhou' (Invoke-RemoteAction 'running.kill' $idO).erro 'falhou'
 
 # ---------- 7. abrir app ----------
 Reset-Fakes
@@ -309,7 +310,7 @@ Check 'log da energia: só ação e motivo' ($script:logs -join '|') 'Energia: s
 $path = Join-Path $HOST_DIR 'remote.ps1'
 $text = [IO.File]::ReadAllText($path)
 Check 'remote.ps1 não executa energia por conta própria (só o Invoke-PowerAction do device.ps1)' ($text -match 'shutdown\.exe|Stop-Computer|Restart-Computer|rundll32|SetSuspendState|Start-Process') $false
-Check 'remote.ps1 só fecha e mata pelos executores trocáveis' ((@([regex]::Matches($text, 'Stop-Process')).Count)) 1
+Check 'remote.ps1 só fecha e mata pelos executores trocáveis (nenhum Stop-Process nem TerminateProcess direto)' ((@([regex]::Matches($text, 'Stop-Process|TerminateProcess|taskkill')).Count)) 0
 $errs = $null
 [void][Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$errs)
 Check 'remote.ps1 sem erro de parser' $errs.Count 0

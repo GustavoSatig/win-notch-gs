@@ -21,8 +21,11 @@ namespace Notch2.RunningApps {
 
     public static class Snapshot {
         [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int infoClass, IntPtr buffer, int length, out int returnLength);
-        [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+        [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
         [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+        [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateProcess(IntPtr process, uint exitCode);
+        [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr process, out uint code);
+        [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder path, ref int size);
         [DllImport("kernel32.dll")] static extern bool ProcessIdToSessionId(int pid, out int session);
         [DllImport("kernel32.dll")] static extern int GetCurrentProcessId();
@@ -47,6 +50,9 @@ namespace Notch2.RunningApps {
 
         // Caminho do .exe por processo (pid + hora de início), lido uma vez; some quando o processo some
         static readonly Dictionary<string, string> paths = new Dictionary<string, string>();
+
+        // "pid:hora de início" dos processos de anti-cheat e jogo da última leitura (skipPatterns): TerminateChecked nunca abre handle neles
+        static HashSet<string> untouchable = new HashSet<string>();
 
         // Todos os processos de uma vez (SYSTEM_PROCESS_INFORMATION, x64), sem abrir nenhum.
         // Deslocamentos: WorkingSetPrivateSize 8, CreateTime 32, ImageName (tamanho em 56, ponteiro em 64), UniqueProcessId 80,
@@ -180,6 +186,7 @@ namespace Notch2.RunningApps {
             var windows = CountWindows();
             var rows = new List<ProcRow>();
             var alive = new HashSet<string>();
+            var skipped = new HashSet<string>();
             foreach (var r in all) {
                 if (r.Pid <= 4 || r.Session != session) continue;
                 string tag = r.Pid + ":" + r.Created;
@@ -189,7 +196,7 @@ namespace Notch2.RunningApps {
                     lock (paths) {
                         if (!paths.TryGetValue(tag, out path)) { path = ProcessPath(r.Pid); paths[tag] = path; }
                     }
-                }
+                } else skipped.Add(tag);
                 int n;
                 rows.Add(new ProcRow {
                     Pid = r.Pid, ParentPid = r.Parent, Created = r.Created, Name = r.Name, Path = path ?? "",
@@ -201,7 +208,33 @@ namespace Notch2.RunningApps {
                 foreach (var tag in paths.Keys) if (!alive.Contains(tag)) gone.Add(tag);
                 foreach (var tag in gone) paths.Remove(tag);
             }
+            lock (untouchable) { untouchable = skipped; }
             return rows;
+        }
+
+        static bool StillRunning(IntPtr h) {
+            uint code;
+            return GetExitCodeProcess(h, out code) && code == 259;   // 259 = STILL_ACTIVE
+        }
+
+        /// <summary>
+        /// Encerra UM processo se ele ainda for o mesmo da foto (pid + hora de início): confere GetProcessTimes = created antes do
+        /// TerminateProcess, para nunca matar um pid reaproveitado. Devolve 0 = encerrado, 5 = negado (sem permissão, anti-cheat/jogo,
+        /// o próprio notch), 1 = sumiu ou já é outro processo. Processo da lista de não abrir (skipPatterns da última leitura) nem recebe handle.
+        /// </summary>
+        public static int TerminateChecked(int pid, long created) {
+            if (pid <= 4 || pid == GetCurrentProcessId()) return 5;
+            lock (untouchable) { if (untouchable.Contains(pid + ":" + created)) return 5; }
+            IntPtr h = OpenProcess(0x0001 | 0x1000, false, pid);   // PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION
+            if (h == IntPtr.Zero) return Marshal.GetLastWin32Error() == 5 ? 5 : 1;
+            try {
+                long c, e, k, u;
+                if (!GetProcessTimes(h, out c, out e, out k, out u) || c != created) return 1;   // outro processo no mesmo pid
+                if (!StillRunning(h)) return 1;                                                  // já saiu (alguém ainda segura o handle, então a foto o lista)
+                if (TerminateProcess(h, 1)) return 0;
+                int err = Marshal.GetLastWin32Error();
+                return (err == 5 && StillRunning(h)) ? 5 : 1;   // o Windows também devolve "acesso negado" para quem acabou de sair
+            } finally { CloseHandle(h); }
         }
 
         const long TRAY_TTL_MS = 30000;

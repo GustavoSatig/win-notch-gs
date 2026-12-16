@@ -7,7 +7,9 @@
 # Abertos: tudo o que roda na sessão (janela, bandeja e segundo plano) agrupado por app, sem o que o notch nunca fecha (lista em protected-apps.json,
 #   a ponte do celular, jogos). A lista e o agrupamento ficam em remote-apps.ps1 (carregado logo depois deste arquivo).
 #   Modo Jogo, tela cheia ou anti-cheat rodando: nada é lido (erro "jogo" antes de abrir qualquer processo).
-# Forçar: só para quem recebeu "Fechar" há 5 a 120 s e continua vivo. Acesso negado (app de admin) = erro "negado".
+# Fechar: WM_CLOSE em todos os processos do grupo do app (também o da bandeja); o celular vê "Fechando…" e, passados 5 s, "Continua aberto".
+# Fechar de vez: só para quem recebeu "Fechar" há 5 a 120 s e fora da lista "só fechar" (Docker); encerra o grupo todo (TerminateChecked: pid + hora de início).
+#   Acesso negado (app de admin) = erro "negado". Os dois avisam a interface do PC (phoneAppClose { name; step: 'close'|'kill' }).
 # Energia: contagem de 15 s no notch (mensagem remotePower) com Cancelar; um pedido por vez; no máximo 3 em 10 min (Cancelar não conta).
 #   Sem aviso visível (interface fora, Modo Jogo, tela cheia) não executa. Quem executa é o Invoke-PowerAction do device.ps1.
 # Mensagens: host -> UI { type = 'remotePower'; action = 'sleep'|'restart'|'shutdown'|'signout'|$null; until (ms); origin }; UI -> host: remotePowerCancel
@@ -25,6 +27,7 @@ $REMOTE_NAME_MAX       = 60                 # tamanho máximo do nome mostrado n
 $REMOTE_LIST_VALID_S   = 60                 # a última lista de abertos vale tanto para pedir "Fechar"
 $REMOTE_FORCE_MIN_S    = 5                  # "Forçar" só depois deste tempo do "Fechar"...
 $REMOTE_FORCE_MAX_S    = 120                # ... e só até este
+$REMOTE_REOPEN_S       = 15                 # app que abre de novo até tanto tempo depois do "Fechar de vez" = "voltou"
 $REMOTE_POWER_S        = 15                 # contagem da energia (segundos)
 $REMOTE_POWER_MAX      = 3                  # pedidos de energia ...
 $REMOTE_POWER_WINDOW_S = 600                # ... a cada tantos segundos
@@ -33,8 +36,9 @@ $REMOTE_GAME_EXES      = 'cs2'
 $REMOTE_GAME_PATHS     = '\steamapps\common\', '\epic games\', '\riot games\', '\ea games\', '\ubisoft game launcher\games\'
 
 $script:remoteApps        = @{}   # id -> AUMID da última lista do Iniciar
-$script:remoteRunning     = @{}   # id -> @{ exe; at } da última lista de abertos
-$script:remoteClosing     = @{}   # id -> @{ exe; at } de quem recebeu "Fechar"
+$script:remoteRunning     = @{}   # id -> @{ exe; at; key; nome; protectedPids } da última lista de abertos
+$script:remoteClosing     = @{}   # id -> @{ key; at; name; exe } de quem recebeu "Fechar"
+$script:remoteKilled      = @{}   # id -> @{ key; at; denied; maxCreated } de quem recebeu "Fechar de vez"
 $script:remotePower       = $null # contagem em andamento: @{ action; deadline; stamp; until }
 $script:remotePowerStamps = New-Object System.Collections.Generic.List[double]   # instantes (s) dos pedidos de energia aceitos
 
@@ -43,9 +47,8 @@ $script:REMOTE_SNAPSHOT  = { Read-RemoteSnapshot }                              
 $script:REMOTE_TRAYEXES  = { Get-RemoteTrayExes }                                # .exe com ícone registrado na bandeja (minúsculas, sem ler as fotos)
 $script:REMOTE_TRAYLIVE  = { Get-RemoteTrayLivePids }                            # pids com ícone ao vivo na bandeja; $null = espiã desligada
 $script:REMOTE_ANTICHEAT = { Test-RemoteAnticheat }                              # anti-cheat rodando? (Toolhelp, sem abrir processo)
-$script:REMOTE_PIDS      = { param($exe) Get-TrayFreshPids $exe }                # processos de hoje do .exe; $null = anti-cheat rodando
-$script:REMOTE_CLOSER    = { param($pids) [void][Notch2.Tray.Procs]::PostClose([int[]]$pids) }   # WM_CLOSE (como o taskkill sem /F)
-$script:REMOTE_KILLER    = { param($owner) Stop-Process -Id $owner -Force -ErrorAction Stop }
+$script:REMOTE_CLOSER    = { param($pids) [void][Notch2.Tray.Procs]::PostClose([int[]]$pids) }   # WM_CLOSE em todas as janelas (pede para fechar, como o X)
+$script:REMOTE_KILLER    = { param($procId, $created) [Notch2.RunningApps.Snapshot]::TerminateChecked([int]$procId, [long]$created) }   # encerra se ainda for o mesmo processo: 0 ok, 5 negado, 1 sumiu ou outro
 $script:REMOTE_LAUNCHER  = { param($aumid) Invoke-AppsAction ([pscustomobject]@{ type = 'appLaunch'; id = $aumid }) }
 $script:REMOTE_CLOCK     = { [Diagnostics.Stopwatch]::GetTimestamp() / [double][Diagnostics.Stopwatch]::Frequency }   # segundos desde um ponto qualquer
 $script:REMOTE_WALL      = { [DateTime]::UtcNow }                                # hora de parede (só para o "até" mostrado)
@@ -171,45 +174,7 @@ function Start-RemoteApp([string]$id) {
 
 # Apps abertos agora (janela, bandeja e segundo plano, agrupados por app): Get-RemoteRunning, em remote-apps.ps1
 
-# Fechar: WM_CLOSE em todas as janelas do app (ele pode perguntar "Salvar?" no PC); depois o celular vê "Fechando…" e, passados 5 s, "Forçar"
-function Close-RemoteApp([string]$id) {
-    if ($id -cnotmatch $REMOTE_ID_PATTERN) { return New-RemoteFail 'falhou' }
-    if (Test-RemoteBlocked) { return New-RemoteFail 'jogo' }
-    $info = $script:remoteRunning[$id]
-    $now = Get-RemoteNow
-    if (-not $info -or ($now - [double]$info.at) -gt $REMOTE_LIST_VALID_S) { return New-RemoteFail 'falhou' }
-    $pids = & $script:REMOTE_PIDS $info.exe
-    if ($null -eq $pids) { return New-RemoteFail 'jogo' }        # um anti-cheat apareceu
-    $pids = @($pids)
-    if ($pids.Count -eq 0) { return New-RemoteOk }               # já fechou
-    if (Test-RemoteHidden $info.exe ([int[]]$pids) (Get-RemoteSelfPids)) { return New-RemoteFail 'falhou' }
-    & $script:REMOTE_CLOSER ([int[]]$pids)
-    $script:remoteClosing[$id] = @{ exe = $info.exe; at = $now }
-    New-RemoteOk
-}
-
-# Forçar: só para quem recebeu "Fechar" há 5 a 120 s e ainda está vivo. Acesso negado = o app roda como admin
-function Stop-RemoteApp([string]$id) {
-    if ($id -cnotmatch $REMOTE_ID_PATTERN) { return New-RemoteFail 'falhou' }
-    if (Test-RemoteBlocked) { return New-RemoteFail 'jogo' }
-    $c = $script:remoteClosing[$id]
-    $now = Get-RemoteNow
-    if (-not $c) { return New-RemoteFail 'falhou' }
-    $age = $now - [double]$c.at
-    if ($age -lt $REMOTE_FORCE_MIN_S -or $age -gt $REMOTE_FORCE_MAX_S) { return New-RemoteFail 'falhou' }
-    $pids = & $script:REMOTE_PIDS $c.exe
-    if ($null -eq $pids) { return New-RemoteFail 'jogo' }
-    $pids = @($pids)
-    if ($pids.Count -eq 0) { $script:remoteClosing.Remove($id); return New-RemoteFail 'falhou' }   # já saiu: não há o que forçar
-    if (Test-RemoteHidden $c.exe ([int[]]$pids) (Get-RemoteSelfPids)) { return New-RemoteFail 'falhou' }
-    $denied = $false
-    foreach ($owner in $pids) {
-        try { & $script:REMOTE_KILLER ([int]$owner) } catch { if ($_.Exception.Message -match 'denied|negad') { $denied = $true } }
-    }
-    if ($denied) { return New-RemoteFail 'negado' }
-    $script:remoteClosing.Remove($id)
-    New-RemoteOk
-}
+# Fechar e Fechar de vez (o grupo inteiro do app, com a trava e a foto nova de antes): Close-RemoteAppGroup e Stop-RemoteAppGroup, em remote-apps.ps1
 
 # ---------- energia com contagem ----------
 
@@ -288,8 +253,8 @@ function Invoke-RemoteAction([string]$acao, $valor) {
             'apps.list'     { return New-RemoteOk (Get-RemoteAppList) }
             'apps.launch'   { return Start-RemoteApp ([string]$valor) }
             'running.list'  { if (Test-RemoteBlocked) { return New-RemoteFail 'jogo' }; $running = Get-RemoteRunning; if ($null -eq $running) { return New-RemoteFail 'jogo' }; return New-RemoteOk $running }   # $null = a leitura achou anti-cheat ou jogo rodando
-            'running.close' { return Close-RemoteApp ([string]$valor) }
-            'running.kill'  { return Stop-RemoteApp ([string]$valor) }
+            'running.close' { return Close-RemoteAppGroup ([string]$valor) }
+            'running.kill'  { return Stop-RemoteAppGroup ([string]$valor) }
             'pc.cancel'     { Stop-RemotePower 'celular'; return New-RemoteOk }
             { $_ -cin 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout' } { return Start-RemotePower $acao.Substring(3) }   # sleep | restart | shutdown | signout (o que o Get-PowerCommand entende)
             default { return New-RemoteFail 'acao' }

@@ -9,11 +9,15 @@
 #   - auxiliar compartilhado nunca vira app sozinho; grupo protegido (protected-apps.json), do próprio notch ou de jogo fica escondido e conta em "protegidos".
 # Onde está: janela (algum processo do grupo tem janela) > bandeja (ícone ao vivo da espiã, ou .exe registrado na bandeja sem espiã) > fundo.
 # Ordem: janela (A-Z), bandeja (A-Z), fundo (RAM, maior primeiro); até $REMOTE_RUNNING_MAX itens (remote.ps1).
-# Usa: Write-NotchLog, Get-RemoteId, ConvertTo-RemoteName, Sort-RemoteByName, Get-RemoteNow, Get-RemoteSelfPids, $REMOTE_GAME_EXES, $REMOTE_GAME_PATHS,
-#      $REMOTE_RUNNING_MAX, $REMOTE_FORCE_MIN_S, $REMOTE_FORCE_MAX_S, $script:REMOTE_SNAPSHOT/TRAYEXES/TRAYLIVE, $script:remoteClosing, $script:remoteRunning (remote.ps1),
+# Fechar (Close-RemoteAppGroup): WM_CLOSE em todos os processos do grupo; Fechar de vez (Stop-RemoteAppGroup): só 5 a 120 s depois do Fechar e fora da lista "só fechar",
+#   encerra o grupo todo conferindo pid + hora de início (Snapshot.TerminateChecked). Os dois repetem a trava e a foto antes de agir e avisam a interface do PC (phoneAppClose).
+# Estado de cada item (Get-RemoteAppState): fechando, continua, negado, voltou.
+# Usa: Write-NotchLog, Send-ToUi, Get-RemoteId, ConvertTo-RemoteName, Sort-RemoteByName, Get-RemoteNow, Get-RemoteSelfPids, Test-RemoteBlocked, New-RemoteOk/Fail,
+#      $REMOTE_GAME_EXES, $REMOTE_GAME_PATHS, $REMOTE_ID_PATTERN, $REMOTE_RUNNING_MAX, $REMOTE_LIST_VALID_S, $REMOTE_FORCE_MIN_S, $REMOTE_FORCE_MAX_S, $REMOTE_REOPEN_S,
+#      $script:REMOTE_SNAPSHOT/TRAYEXES/TRAYLIVE/CLOSER/KILLER, $script:remoteClosing/remoteKilled/remoteRunning (remote.ps1),
 #      Find-TrayStartApp, Test-TraySpyRunning, Get-TrayLive (tray.ps1), Get-ExeName, Update-StartApps, $script:startApps (apps.ps1), [Notch2.Tray.Registry] (tray.cs)
-# Expõe: Get-RemoteRunning, ConvertTo-RemoteAppGroups, Read-ProtectedApps, Read-RemoteSnapshot, Get-RemoteTrayExes, Get-RemoteTrayLivePids
-# Contrato: CONTRATOS.md §3.1 (running.list)
+# Expõe: Get-RemoteRunning, Close-RemoteAppGroup, Stop-RemoteAppGroup, Get-RemoteAppState, ConvertTo-RemoteAppGroups, Read-ProtectedApps, Read-RemoteSnapshot, Get-RemoteTrayExes, Get-RemoteTrayLivePids
+# Contrato: CONTRATOS.md §3.1 (running.*) e §2.5 (phoneAppClose)
 if ($script:csBundled -notcontains 'running-apps.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'running-apps.cs'))) } catch { Write-NotchLog "Celular (abertos, compilar): $_" } }
 
 # Se algum destes nomes (sem .exe, "*" vale) estiver rodando em qualquer sessão: a leitura devolve vazio sem abrir handle (anti-cheat e CS2)
@@ -145,9 +149,10 @@ function Get-RemoteNodeClass([string]$low, [string]$name, $protection) {
 # Processos (@{ Pid; ParentPid; Created; Name; Path; PrivateBytes; Windows }) -> a lista do celular
 #   $trayExes   .exe com ícone registrado na bandeja (minúsculas); $trayLivePids pids com ícone ao vivo ($null = sem espiã: vale o registro)
 #   $startApps  apps do Menu Iniciar @{ id; name } (nome dos apps da Store); $selfPids processos do próprio notch; $protection = Read-ProtectedApps
-#   $closing    id -> @{ exe; at } de quem recebeu "Fechar"; $nowS agora (s)
-# Devolve @{ items = @(@{ id; nome; janelas; fechando; forcar; onde; processos; ramMb; estado; soFechar }); exes = id -> @{ exe; at; protectedPids }; protegidos }
-function ConvertTo-RemoteAppGroups($rows, $trayExes, $trayLivePids, $startApps, [int[]]$selfPids, $protection, $closing = @{}, [double]$nowS = 0.0) {
+#   $closing    id -> @{ at } de quem recebeu "Fechar"; $killed id -> @{ at; denied; maxCreated } de quem recebeu "Fechar de vez"; $nowS agora (s)
+# Devolve @{ items = @(@{ id; nome; janelas; fechando; forcar; onde; processos; ramMb; estado; soFechar }); exes = id -> @{ exe; at; key; nome; protectedPids };
+#   groups = chave -> @{ key; hidden; onlyClose; members = @(@{ pid; created; protected }) } (todos os grupos, até os escondidos); protegidos }
+function ConvertTo-RemoteAppGroups($rows, $trayExes, $trayLivePids, $startApps, [int[]]$selfPids, $protection, $closing = @{}, [double]$nowS = 0.0, $killed = @{}) {
     $selfSet = New-Object 'System.Collections.Generic.HashSet[int]'
     foreach ($s in @($selfPids)) { [void]$selfSet.Add([int]$s) }
     $traySet = New-Object 'System.Collections.Generic.HashSet[string]'
@@ -197,11 +202,14 @@ function ConvertTo-RemoteAppGroups($rows, $trayExes, $trayLivePids, $startApps, 
         if (-not $groups.Contains($key)) {
             $groups[$key] = @{ key = $key; root = $root; pids = New-Object System.Collections.Generic.List[int]; windows = 0; ram = 0L
                 helperRoot = $root.helper; rootProtected = $false; memberProtected = $false; self = $false; game = $false; onlyClose = $false
-                inTrayExes = $false; live = $false; windowNode = $null; protectedPids = New-Object System.Collections.Generic.List[int] }
+                inTrayExes = $false; live = $false; windowNode = $null; protectedPids = New-Object System.Collections.Generic.List[int]
+                created = New-Object System.Collections.Generic.List[long]; members = New-Object System.Collections.Generic.List[object] }
         }
         $g = $groups[$key]
         if ($root.created -lt $g.root.created) { $g.root = $root }   # o dono é o processo mais velho
         $g.pids.Add($n.pid)
+        $g.created.Add($n.created)
+        $g.members.Add(@{ pid = $n.pid; created = $n.created; protected = [bool]$n.protected })
         $g.windows += $n.windows
         $g.ram += $n.ram
         if ($n.windows -gt 0 -and -not $n.helper -and (-not $g.windowNode -or $n.created -lt $g.windowNode.created)) { $g.windowNode = $n }   # quem tem janela dá o nome (Discord: Update.exe é o dono, Discord.exe tem a janela)
@@ -246,17 +254,12 @@ function ConvertTo-RemoteAppGroups($rows, $trayExes, $trayLivePids, $startApps, 
         elseif ($null -ne $liveSet) { if ($g.live) { $onde = 'bandeja' } else { $onde = 'fundo' } }
         elseif ($g.inTrayExes) { $onde = 'bandeja' }
         else { $onde = 'fundo' }
-        $estado = $null
-        $c = $closing[$id]
-        if ($c) {
-            $age = $nowS - [double]$c.at
-            if ($age -ge 0 -and $age -le $REMOTE_FORCE_MAX_S) { if ($age -lt $REMOTE_FORCE_MIN_S) { $estado = 'fechando' } else { $estado = 'continua' } }
-        }
+        $estado = Get-RemoteAppState $closing[$id] $killed[$id] ([long[]]$g.created.ToArray()) $nowS
         $ram = [int][math]::Min(999999, [math]::Max(0, [math]::Round($g.ram / 1MB)))
         $item = @{ id = $id; nome = $nome; janelas = [int][math]::Min(999, $g.windows); fechando = ($null -ne $estado)
             forcar = ((($estado -eq 'continua') -or ($estado -eq 'negado')) -and -not $g.onlyClose); onde = $onde
             processos = [int][math]::Min(999, [math]::Max(1, $g.pids.Count)); ramMb = $ram; estado = $estado; soFechar = [bool]$g.onlyClose }
-        $byId[$id] = @{ group = $g; exe = $named.path }
+        $byId[$id] = @{ group = $g; exe = $named.path; nome = $nome }
         if ($onde -eq 'janela') { $janela.Add($item) } elseif ($onde -eq 'bandeja') { $bandeja.Add($item) } else { $fundo.Add($item) }
     }
     $ordered = New-Object System.Collections.Generic.List[object]
@@ -266,8 +269,45 @@ function ConvertTo-RemoteAppGroups($rows, $trayExes, $trayLivePids, $startApps, 
     $items = @($ordered.ToArray())
     if ($items.Count -gt $REMOTE_RUNNING_MAX) { $items = @($items[0..($REMOTE_RUNNING_MAX - 1)]) }
     $exes = @{}
-    foreach ($i in $items) { $exes[$i.id] = @{ exe = $byId[$i.id].exe; at = $nowS; protectedPids = [int[]]$byId[$i.id].group.protectedPids.ToArray() } }
-    @{ items = $items; exes = $exes; protegidos = [int][math]::Min(999, $protectedCount) }
+    foreach ($i in $items) { $exes[$i.id] = @{ exe = $byId[$i.id].exe; at = $nowS; key = $byId[$i.id].group.key; nome = $byId[$i.id].nome; protectedPids = [int[]]$byId[$i.id].group.protectedPids.ToArray() } }
+    # todos os grupos pela chave (inclusive os escondidos): é daqui que o Fechar confere de novo se o app virou protegido
+    $all = @{}
+    foreach ($key in $groups.Keys) {
+        $g = $groups[$key]
+        $all[$key] = @{ key = $key; hidden = [bool]($g.helperRoot -or $g.self -or $g.game -or $g.rootProtected -or ($g.memberProtected -and -not $g.onlyClose))
+            onlyClose = [bool]$g.onlyClose; members = @($g.members.ToArray()) }
+    }
+    @{ items = $items; exes = $exes; groups = $all; protegidos = [int][math]::Min(999, $protectedCount) }
+}
+
+# Estado de um item da lista (função pura). $closeRec = @{ at } do "Fechar", $killRec = @{ at; denied; maxCreated } do "Fechar de vez" (ou $null),
+# $created = hora de início de cada processo do grupo agora, $nowS = agora (s).
+#   voltou   morto há até 15 s e o grupo tem processo criado depois do que foi morto
+#   negado   morto e ainda há processo antigo vivo, e algum recusou o encerramento
+#   continua morto (ou "Fechar" há 5 s ou mais) e ainda há processo antigo vivo
+#   fechando pedido de fechar há menos de 5 s
+function Get-RemoteAppState($closeRec, $killRec, [long[]]$created, [double]$nowS) {
+    if ($killRec) {
+        $age = $nowS - [double]$killRec.at
+        if ($age -ge 0 -and $age -le $REMOTE_FORCE_MAX_S) {
+            $max = [long]$killRec.maxCreated
+            $newer = $false; $old = $false
+            foreach ($c in @($created)) { if ($c -gt $max) { $newer = $true } else { $old = $true } }
+            if ($newer -and $age -le $REMOTE_REOPEN_S) { return 'voltou' }
+            if ($old) { if ($killRec.denied) { return 'negado' } else { return 'continua' } }
+        }
+    }
+    if ($closeRec) {
+        $age = $nowS - [double]$closeRec.at
+        # o pedido só vale para os processos que existiam nele: se só há processo criado depois, o app foi aberto de novo (não é "continua")
+        $applies = $true
+        if ($null -ne $closeRec.maxCreated -and @($created).Count -gt 0) {
+            $applies = $false
+            foreach ($c in @($created)) { if ($c -le [long]$closeRec.maxCreated) { $applies = $true } }
+        }
+        if ($applies -and $age -ge 0 -and $age -le $REMOTE_FORCE_MAX_S) { if ($age -lt $REMOTE_FORCE_MIN_S) { return 'fechando' } else { return 'continua' } }
+    }
+    $null
 }
 
 # ---------- leituras do Windows ----------
@@ -301,13 +341,116 @@ function Get-RemoteTrayLivePids {
 # $null = anti-cheat ou jogo rodando (a leitura nem abriu processo): quem chama devolve o erro "jogo"
 function Get-RemoteRunning {
     $now = Get-RemoteNow
-    foreach ($id in @($script:remoteClosing.Keys)) { if (($now - [double]$script:remoteClosing[$id].at) -gt $REMOTE_FORCE_MAX_S) { $script:remoteClosing.Remove($id) } }
+    Clear-RemoteClosingRecords $now $null
     $snap = & $script:REMOTE_SNAPSHOT
     if ($snap.blocked) { return $null }
     if (-not $script:remoteProtection) { $script:remoteProtection = Read-ProtectedApps }
     Update-StartApps
     $live = & $script:REMOTE_TRAYLIVE
-    $list = ConvertTo-RemoteAppGroups @($snap.rows) @(& $script:REMOTE_TRAYEXES) $live $script:startApps (Get-RemoteSelfPids) $script:remoteProtection $script:remoteClosing $now
+    $list = ConvertTo-RemoteAppGroups @($snap.rows) @(& $script:REMOTE_TRAYEXES) $live $script:startApps (Get-RemoteSelfPids) $script:remoteProtection $script:remoteClosing $now $script:remoteKilled
+    Clear-RemoteClosingRecords $now $list.groups
     $script:remoteRunning = $list.exes
     @{ apps = $list.items; protegidos = $list.protegidos }
+}
+
+# ---------- fechar e fechar de vez ----------
+
+# Esquece pedidos velhos: "Fechar" e "Fechar de vez" valem 120 s. Com $groups (a foto nova): "Fechar" de grupo que sumiu é apagado; "Fechar de vez"
+# fica mais 15 s (para dar "voltou" se o app reabrir sozinho) e depois só enquanto ainda há processo antigo vivo (continua/negado)
+function Clear-RemoteClosingRecords([double]$now, $groups) {
+    foreach ($id in @($script:remoteClosing.Keys)) {
+        $c = $script:remoteClosing[$id]
+        if (($now - [double]$c.at) -gt $REMOTE_FORCE_MAX_S -or ($null -ne $groups -and -not $groups.ContainsKey([string]$c.key))) { $script:remoteClosing.Remove($id) }
+    }
+    foreach ($id in @($script:remoteKilled.Keys)) {
+        $k = $script:remoteKilled[$id]
+        $age = $now - [double]$k.at
+        $drop = ($age -gt $REMOTE_FORCE_MAX_S)
+        if (-not $drop -and $null -ne $groups -and $age -gt $REMOTE_REOPEN_S) {
+            $g = $groups[[string]$k.key]
+            $old = $false
+            if ($g) { foreach ($m in @($g.members)) { if ([long]$m.created -le [long]$k.maxCreated) { $old = $true } } }
+            if (-not $old) { $drop = $true }   # o grupo sumiu ou só tem processo novo: não há mais o que mostrar
+        }
+        if ($drop) { $script:remoteKilled.Remove($id) }
+    }
+}
+
+# Foto nova do grupo de um id da última lista: @{ blocked }, ou @{ group = $null | @{ hidden; onlyClose; members }; nome }. Ordem: trava (leitura inteira) >
+# reagrupa com a lista de proteção atual. Nenhum processo é aberto aqui
+function Get-RemoteGroupNow($info, [string]$id) {
+    $snap = & $script:REMOTE_SNAPSHOT
+    if ($snap.blocked) { return @{ blocked = $true } }
+    if (-not $script:remoteProtection) { $script:remoteProtection = Read-ProtectedApps }
+    Update-StartApps
+    $list = ConvertTo-RemoteAppGroups @($snap.rows) @(& $script:REMOTE_TRAYEXES) (& $script:REMOTE_TRAYLIVE) $script:startApps (Get-RemoteSelfPids) $script:remoteProtection @{} (Get-RemoteNow) @{}
+    $nome = [string]$info.nome
+    if (-not $nome) { $nome = [string]$info.name }
+    foreach ($i in $list.items) { if ($i.id -ceq $id) { $nome = [string]$i.nome } }
+    @{ blocked = $false; group = $list.groups[[string]$info.key]; nome = $nome }
+}
+
+# Aviso para a interface do PC (cartão de 3 s): só o nome (até 40 caracteres) e o passo; nunca derruba o pedido
+function Send-RemotePhoneClose([string]$nome, [string]$step) {
+    $short = ConvertTo-RemoteName $nome
+    if ($short.Length -gt 40) { $short = $short.Substring(0, 40).TrimEnd() }
+    try { Send-ToUi @{ type = 'phoneAppClose'; name = $short; step = $step } } catch {}
+}
+
+# Fechar: WM_CLOSE em todas as janelas de TODOS os processos do app (o grupo inteiro, também o da bandeja). Ele pode perguntar "Salvar?" no PC.
+# Ordem: id da última lista (até 60 s) > trava (Modo Jogo, tela cheia, anti-cheat) > foto nova (com a trava) > reagrupa > protegido de novo = falhou
+function Close-RemoteAppGroup([string]$id) {
+    if ($id -cnotmatch $REMOTE_ID_PATTERN) { return New-RemoteFail 'falhou' }
+    if (Test-RemoteBlocked) { return New-RemoteFail 'jogo' }
+    $info = $script:remoteRunning[$id]
+    $now = Get-RemoteNow
+    if (-not $info -or ($now - [double]$info.at) -gt $REMOTE_LIST_VALID_S -or -not $info.key) { return New-RemoteFail 'falhou' }
+    $fresh = Get-RemoteGroupNow $info $id
+    if ($fresh.blocked) { return New-RemoteFail 'jogo' }
+    $g = $fresh.group
+    if (-not $g) { return New-RemoteOk }                                   # já fechou
+    if ($g.hidden) { return New-RemoteFail 'falhou' }                      # virou protegido, do notch ou de jogo desde a lista
+    $pids = New-Object System.Collections.Generic.List[int]
+    foreach ($m in @($g.members)) { if (-not $m.protected) { $pids.Add([int]$m.pid) } }   # o que a lista protege (filho do Docker) nunca recebe WM_CLOSE
+    if ($pids.Count -eq 0) { return New-RemoteFail 'falhou' }
+    $maxCreated = 0L
+    foreach ($m in @($g.members)) { if ([long]$m.created -gt $maxCreated) { $maxCreated = [long]$m.created } }
+    & $script:REMOTE_CLOSER ([int[]]$pids.ToArray())
+    $script:remoteClosing[$id] = @{ key = [string]$info.key; at = $now; name = $fresh.nome; exe = [string]$info.exe; maxCreated = $maxCreated }
+    Write-NotchLog "Celular: fechar app ($($pids.Count) processos)"
+    Send-RemotePhoneClose $fresh.nome 'close'
+    New-RemoteOk
+}
+
+# Fechar de vez: só para quem recebeu "Fechar" há 5 a 120 s, fora da lista "só fechar" (Docker). Encerra o app inteiro (pacote e filhos) conferindo
+# pid + hora de início de cada um. Acesso negado em algum = "negado" (app de administrador)
+function Stop-RemoteAppGroup([string]$id) {
+    if ($id -cnotmatch $REMOTE_ID_PATTERN) { return New-RemoteFail 'falhou' }
+    if (Test-RemoteBlocked) { return New-RemoteFail 'jogo' }
+    $c = $script:remoteClosing[$id]
+    $now = Get-RemoteNow
+    if (-not $c) { return New-RemoteFail 'falhou' }
+    $age = $now - [double]$c.at
+    if ($age -lt $REMOTE_FORCE_MIN_S -or $age -gt $REMOTE_FORCE_MAX_S) { return New-RemoteFail 'falhou' }
+    $fresh = Get-RemoteGroupNow $c $id
+    if ($fresh.blocked) { return New-RemoteFail 'jogo' }
+    $g = $fresh.group
+    if (-not $g) { $script:remoteClosing.Remove($id); return New-RemoteFail 'falhou' }   # já saiu: não há o que forçar
+    if ($g.hidden -or $g.onlyClose) { return New-RemoteFail 'falhou' }
+    $maxOld = [long]::MaxValue
+    if ($null -ne $c.maxCreated) { $maxOld = [long]$c.maxCreated }
+    $targets = @(@($g.members) | Where-Object { -not $_.protected -and [long]$_.created -le $maxOld })   # só quem já existia no "Fechar": app aberto de novo não é morto
+    if ($targets.Count -eq 0) { return New-RemoteFail 'falhou' }
+    $denied = $false; $killedAny = $false; $maxCreated = 0L
+    foreach ($m in @($g.members)) { if ([long]$m.created -gt $maxCreated) { $maxCreated = [long]$m.created } }
+    foreach ($m in $targets) {
+        $code = 1
+        try { $code = [int](& $script:REMOTE_KILLER ([int]$m.pid) ([long]$m.created)) } catch { $code = 1 }
+        if ($code -eq 5) { $denied = $true } elseif ($code -eq 0) { $killedAny = $true }
+    }
+    $script:remoteKilled[$id] = @{ key = [string]$c.key; at = $now; denied = $denied; maxCreated = $maxCreated }
+    if ($denied) { Write-NotchLog "Celular: fechar de vez ($($targets.Count) processos, negado)" } else { Write-NotchLog "Celular: fechar de vez ($($targets.Count) processos)" }
+    if ($killedAny) { Send-RemotePhoneClose $fresh.nome 'kill' }   # nada encerrado (tudo negado) = nada a avisar no PC
+    if ($denied) { return New-RemoteFail 'negado' }
+    New-RemoteOk
 }

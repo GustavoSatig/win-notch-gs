@@ -639,3 +639,13 @@
 - **Medido:** 188 processos da sessão bateram 100% com o Toolhelp (pai e nome), leitura de 6 ms de mediana; agrupamento de ~45 ms (a 1ª chamada leva ~300 ms). Testes: host (`celular-abertos`, `remoto`, `api`, `cs-bundle`, `host-lint`, celular*, capacidades), `test:phone` 208, `tsc`, lint, 836 testes da interface, build e cenas `celular-apps`, `celular-pwa`, `celular-notch-note` sem ERRADO.
 - **Falta:** o roteiro no notch real (§5 do plano), reabrindo o notch para carregar o host novo. Partes 2 a 5 ainda não abertas.
   → desfazer: `git revert` do commit, reabrir o notch (o `protected-apps.json` e o `running-apps.cs` saem junto)
+
+## 16/12/2026 — Celular › Fechar apps do PC (parte 2 de 5): fechar de verdade, até da bandeja
+
+- `Hub - notch #56`. **Fechar** (`running.close`): confere a trava do anti-cheat e a lista de protegidos de novo, lê uma foto nova, reagrupa e manda `WM_CLOSE` a todas as janelas de todos os processos do app (o WhatsApp depois do X deixa de ser caso à parte). **Fechar de vez** (`running.kill`): só de 5 a 120 s depois do Fechar e fora de `soFechar` (Docker); encerra o pacote inteiro e os filhos, conferindo a hora de início de cada processo (pid reaproveitado nunca é morto).
+- **Estado de cada item na lista:** `fechando`, `continua` (foi para a bandeja), `negado` (app como administrador) e `voltou` (abriu de novo sozinho, por 15 s); a lista traz `estado`, `forcar` e `soFechar`.
+- **Anti-cheat:** `TerminateChecked` (`running-apps.cs`) não abre handle nos nomes da lista de não abrir da última leitura, nem em pid <= 4 nem no próprio host; processo que já saiu devolve "sumiu", não um falso "negado".
+- **Acréscimos da executora:** o pedido de fechar guarda a hora de início dos processos que existiam (o Fechar de vez só mata esses, nunca o app que reabriu); o aviso `phoneAppClose` do Fechar de vez só vai ao PC se algo foi encerrado. NtQuery e `GetProcessTimes` dão a mesma hora de início (conferido com um `ping` do próprio teste).
+- Saíram `Close-RemoteApp`, `Stop-RemoteApp` e o leitor antigo. Log: só `Celular: fechar app (N processos)` e `Celular: fechar de vez (N processos, negado)`, sem nome.
+- Testes: host (`celular-fechar` novo, `celular-abertos`, `remoto`, `api`, `cs-bundle`, `host-lint`, celular*, capacidades) e `test:phone` 208 passaram. **Falta o notch real** (§5 do plano): WhatsApp e Steam de verdade, reabrindo o notch.
+  → desfazer: `git revert` do commit e reabrir o notch

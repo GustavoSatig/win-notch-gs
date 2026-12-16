@@ -249,7 +249,7 @@ Check 'remote-apps.ps1 sem erro de parser' $errs.Count 0
 Check 'o notch2.ps1 carrega o remote-apps.ps1 logo depois do remote.ps1' (([IO.File]::ReadAllText((Join-Path $HOST_DIR 'notch2.ps1')) -replace '(?s).*?(remote\.ps1).*?(remote-apps\.ps1).*?(api\.ps1).*', '$1 $2 $3')) 'remote.ps1 remote-apps.ps1 api.ps1'
 Check 'remote-apps.ps1 não fecha, não mata e não abre processo' ($apps -match 'Stop-Process|taskkill|CloseMainWindow|Get-Process|Start-Process|TerminateProcess') $false
 Check 'running-apps.cs nunca lê título de janela (só o tamanho)' ($cs -match 'GetWindowText\(') $false
-Check 'running-apps.cs: o único OpenProcess é o do caminho, que só roda depois da trava' ([regex]::Matches($cs, 'OpenProcess\(').Count) 2   # declaração + a chamada em ProcessPath
+Check 'running-apps.cs: só dois OpenProcess de verdade, o do caminho (depois da trava) e o do TerminateChecked' ([regex]::Matches($cs, 'OpenProcess\(').Count) 3   # declaração + ProcessPath + TerminateChecked
 Check 'running-apps.cs: a trava vem antes de qualquer caminho lido' ($cs.IndexOf('blocked = true; return') -lt $cs.IndexOf('ProcessPath(r.Pid)')) $true
 Check 'running-apps.cs: o OpenProcess só é chamado dentro de ProcessPath' ([regex]::Matches($cs, 'ProcessPath\(').Count) 2   # definição + a chamada de Read
 Check 'o cs-bundle.ps1 lista o running-apps.cs' ([IO.File]::ReadAllText((Join-Path $HOST_DIR 'cs-bundle.ps1')).Contains("'running-apps.cs'")) $true

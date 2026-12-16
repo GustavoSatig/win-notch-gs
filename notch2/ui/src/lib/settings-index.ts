@@ -27,7 +27,6 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'general.size': { page: 'general', label: 'Tamanho do notch', keywords: 'pequeno medio grande p m g largura zoom escala' },
   'general.openPanel': { page: 'general', label: 'Abrir o painel', keywords: 'passar mouse clicar clique hover click aba navegador' },
   'general.focus': { page: 'general', label: 'Foco', keywords: 'pomodoro timer 25 50 minutos concentracao' },
-  'general.sound': { page: 'general', label: 'Som do Claude', keywords: 'audio aviso terminou pedido barulho mudo' },
   'general.meetings': { page: 'general', label: 'Avisar reuniões', keywords: 'agenda call evento calendario entrar' },
 
   'mode.layout': { page: 'mode', label: 'Modo: notch ou dock', keywords: 'barra dock taskbar dinamico fixo exibicao neko pendurado sentado faixa completo base topo modo notch' },
@@ -80,6 +79,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'claude.hooks': { page: 'claude', label: 'Hooks do Claude', keywords: 'instalar gancho settings.json' },
   'claude.statusLine': { page: 'claude', label: 'Status line (integração)', keywords: 'statusline linha de status instalar' },
   'claude.terminal': { page: 'claude', label: 'Terminal do VS Code', keywords: 'painel useterminal vscode code' },
+  'claude.sound': { page: 'claude', label: 'Som do Claude', keywords: 'audio aviso terminou pedido barulho mudo' },
   'claude.desktopClick': { page: 'claude', label: 'Responder no Claude Desktop', keywords: 'app pergunta clicar opcao' },
   'claude.autoQueue': { page: 'claude', label: 'Oferecer a fila ao terminar', keywords: 'proximo item automatico' },
 
@@ -102,10 +102,11 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'phone.pair': { page: 'phone', label: 'Conectar celular (QR)', keywords: 'qr code parear pareamento camera codigo conectar celular telefone', caps: ['phone'], fallback: 'phone.enabled' },
   'phone.tailscale': { page: 'phone', label: 'Tailscale nesta máquina', keywords: 'tailscale vpn tailnet ligar desligar conectar desconectar chave sem admin', caps: ['tailscale'] },
   'phone.devices': { page: 'phone', label: 'Aparelhos conectados', keywords: 'celular desconectar revogar token aparelho remover esquecer', caps: ['phone'], fallback: 'phone.enabled' },
-  'phone.screen': { page: 'phone', label: 'Deixar o celular ver a tela', keywords: 'celular ver tela espelhar monitor remoto captura screenshare olho visualizar pc dados moveis', caps: ['phone'], fallback: 'phone.enabled' },
-  'phone.mirror': { page: 'phone', label: 'Notch inteiro no celular', keywords: 'celular notch inteiro espelho espelhar claude sessoes pedidos permitir midia aba agora', caps: ['phone'], fallback: 'phone.enabled' },
-  'phone.touchpad': { page: 'phone', label: 'Usar o celular como touchpad e teclado', keywords: 'celular touchpad teclado mouse controle remoto sofá deitado sem ver a tela rolar clicar digitar', caps: ['phone'], fallback: 'phone.enabled' },
-  'phone.control': { page: 'phone', label: 'Deixar o celular controlar a tela', keywords: 'celular controlar tela mouse teclado clicar digitar rolar remoto acesso remoto esc cortar anticheat', caps: ['phone'], fallback: 'phone.enabled' },
+  // as quatro linhas da aba Tela aparecem sempre (apagadas, se a ponte está desligada): não precisam de fallback
+  'phone.screen': { page: 'phoneRemote', label: 'Deixar o celular ver a tela', keywords: 'celular ver tela espelhar monitor remoto captura screenshare olho visualizar pc dados moveis', caps: ['phone'] },
+  'phone.mirror': { page: 'phoneRemote', label: 'Notch inteiro no celular', keywords: 'celular notch inteiro espelho espelhar claude sessoes pedidos permitir midia aba agora', caps: ['phone'] },
+  'phone.touchpad': { page: 'phoneRemote', label: 'Usar o celular como touchpad e teclado', keywords: 'celular touchpad teclado mouse controle remoto sofá deitado sem ver a tela rolar clicar digitar', caps: ['phone'] },
+  'phone.control': { page: 'phoneRemote', label: 'Deixar o celular controlar a tela', keywords: 'celular controlar tela mouse teclado clicar digitar rolar remoto acesso remoto esc cortar anticheat', caps: ['phone'] },
   'shortcuts.list': { page: 'shortcuts', label: 'Atalhos do celular', keywords: 'atalho atalhos sequencia passos botao celular modo trabalho modo jogo avell volume abrir app macro rotina', caps: ['shortcuts', 'phone'] },
   'modules.claude': { page: 'modules', label: 'Módulo Claude', keywords: 'ligar desligar' },
   'modules.claudeDesktop': { page: 'modules', label: 'Módulo Claude Desktop', keywords: 'ligar desligar' },

@@ -212,9 +212,9 @@ export default function scenes(ctx) {
     console.log('== tamanho ' + sizeName + (themed ? ' (tema Floresta)' : ' (tema Padrão)'))
     await openSettingsView(v, settingsFor(themed))
 
-    // Coluna com 9 páginas, sem "Uso da IA", "Módulos", "Faixa" e "Estilo" (abas de Claude, de Geral e de Aparência)
+    // Coluna com 8 páginas, sem "Uso da IA", "Módulos", "Faixa" e "Estilo" (abas de Claude, de Geral e de Aparência)
     let nav = await navState()
-    console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.length === 9 && nav.labels[3] === 'Dock' && nav.labels[1] === 'Aparência' && !nav.labels.includes('Uso da IA') && !nav.labels.includes('Módulos') && !nav.labels.includes('Faixa') && !nav.labels.includes('Estilo')), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
+    console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.length === 8 && nav.labels[3] === 'Dock' && nav.labels[1] === 'Aparência' && !nav.labels.includes('Atalhos') && !nav.labels.includes('Uso da IA') && !nav.labels.includes('Módulos') && !nav.labels.includes('Faixa') && !nav.labels.includes('Estilo')), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
 
     // Claude: abas Integração | Uso da IA, Integração marcada
     await clickText('Claude', NAV); await sleep(300)
@@ -323,7 +323,7 @@ export default function scenes(ctx) {
           await openAt(v, settings)
           const nav = await navOf(true)
           const rows = await dockRows(); const cards = await cardLabels()
-          console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.length === 9 && nav.labels[3] === 'Dock' && nav.labels[1] === 'Aparência' && nav.current.join() === 'Dock'), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
+          console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.length === 8 && nav.labels[3] === 'Dock' && nav.labels[1] === 'Aparência' && nav.current.join() === 'Dock'), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
           console.log('  cartões:', JSON.stringify(cards), ok(same(cards, ['Apps na barra', 'Bandeja, status e hora'])), '| linhas:', rows.join(' '), ok(same(rows, DOCK_ROWS_ORDER)))
           const notice = await evaluate(`!!document.querySelector('[data-dock-notice]')`)
           console.log('  sem aviso no layout Dock:', ok(!notice))
@@ -364,7 +364,7 @@ export default function scenes(ctx) {
           const nav = await navOf(false)
           const notice = await evaluate(`document.querySelector('[data-dock-notice]')?.textContent.trim() ?? null`)
           console.log('  aviso:', JSON.stringify(notice), ok(notice === 'Valem no Modo Dock (agora: Notch). O menu da bandeja vale nos dois.'))
-          console.log('  coluna:', nav.labels.length, 'páginas, acesa', nav.current.join(), ok(nav.labels.length === 9 && nav.current.join() === 'Dock'), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
+          console.log('  coluna:', nav.labels.length, 'páginas, acesa', nav.current.join(), ok(nav.labels.length === 8 && nav.current.join() === 'Dock'), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
           console.log('  linhas:', (await dockRows()).join(' '), ok(same(await dockRows(), DOCK_ROWS_ORDER)))
           await shotFull('ajustes-dock-notch-' + tag + '-1', v); await pageCheckIn('Dock no Notch (' + tag + ')', false)
           await checkToggles(settings, DOCK_IDS)
@@ -447,7 +447,7 @@ export default function scenes(ctx) {
             // sem dock: a página some da coluna e o atalho do Notch também
             await openAt(v, notchLayout({}, themeId), { dock: false }, 'Aparência')
             nav = await navOf(false); text = await pageText()
-            console.log('  sem dock: coluna', nav.labels.join(' | '), ok(!nav.labels.includes('Dock') && nav.labels.length === 8), '| sem atalho', ok(!REST(text).opts && !REST(text).short), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
+            console.log('  sem dock: coluna', nav.labels.join(' | '), ok(!nav.labels.includes('Dock') && nav.labels.length === 7), '| sem atalho', ok(!REST(text).opts && !REST(text).short), '| sobra', nav.sobra, 'px', ok(nav.sobra >= 30))
             await shotFull('ajustes-modo-enxuto-' + tag + '-4-sem-dock', v); await pageCheckIn('Modo sem dock (' + tag + ')', false)
           }
         }

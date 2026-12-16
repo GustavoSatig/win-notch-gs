@@ -1,7 +1,7 @@
-import { Bot, Cat, Dock, Gauge, Info, Keyboard, Paintbrush, Palette, PanelTop, Puzzle, Smartphone, SlidersHorizontal, Zap, type LucideIcon } from 'lucide-react'
+import { Bot, Cat, Dock, Gauge, Info, Keyboard, MonitorSmartphone, Paintbrush, Palette, PanelTop, Puzzle, Smartphone, SlidersHorizontal, Zap, type LucideIcon } from 'lucide-react'
 
 // Páginas da coluna lateral dos Ajustes (na ordem em que aparecem)
-export type SettingsPage = 'general' | 'mode' | 'dock' | 'closed' | 'style' | 'keys' | 'claude' | 'neko' | 'usage' | 'phone' | 'shortcuts' | 'modules' | 'about'
+export type SettingsPage = 'general' | 'mode' | 'dock' | 'closed' | 'style' | 'keys' | 'claude' | 'neko' | 'usage' | 'phone' | 'phoneRemote' | 'shortcuts' | 'modules' | 'about'
 
 export interface SettingsPageInfo {
   id: SettingsPage
@@ -24,8 +24,9 @@ export const SETTINGS_PAGES: SettingsPageInfo[] = [
   { id: 'keys', label: 'Teclado', icon: Keyboard },
   { id: 'claude', label: 'Claude', icon: Bot, tabLabel: 'Integração' },
   { id: 'usage', label: 'Uso da IA', icon: Gauge, parent: 'claude' },
-  { id: 'phone', label: 'Celular', icon: Smartphone },
-  { id: 'shortcuts', label: 'Atalhos', icon: Zap },
+  { id: 'phone', label: 'Celular', icon: Smartphone, tabLabel: 'Conexão' },
+  { id: 'phoneRemote', label: 'Tela', icon: MonitorSmartphone, parent: 'phone' },
+  { id: 'shortcuts', label: 'Atalhos', icon: Zap, parent: 'phone' },
   { id: 'about', label: 'Sobre', icon: Info },
 ]
 
@@ -53,7 +54,6 @@ export const SETTING_IDS = [
   'general.size',
   'general.openPanel',
   'general.focus',
-  'general.sound',
   'general.meetings',
   // Modo
   'mode.layout',
@@ -106,6 +106,7 @@ export const SETTING_IDS = [
   'claude.hooks',
   'claude.statusLine',
   'claude.terminal',
+  'claude.sound',
   'claude.desktopClick',
   'claude.autoQueue',
   // Neko

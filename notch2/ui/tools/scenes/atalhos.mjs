@@ -126,15 +126,17 @@ export default function scenes(ctx) {
 
   return {
     'ajustes-atalhos': async () => {
-      console.log('Ajustes › Atalhos')
+      console.log('Ajustes › Celular › Atalhos')
       await call('Emulation.setDeviceMetricsOverride', { width: VIEW.w, height: VIEW.h, deviceScaleFactor: 1.5, mobile: false })
       try {
         await load({ settings: settingsWith(SHORTCUTS), sessions: [SESSIONS[1]], placement: NOTCH })
         await host({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: { shortcuts: true, phone: true } })
         await sleep(300)
-        const found = await openPage('Atalhos')
-        console.log('  página "Atalhos" na navegação:', ok(found))
+        const found = await openPage('Celular')
+        console.log('  página "Celular" na navegação (Atalhos é aba dela, não item da coluna):', ok(found && !(await evaluate(`[...document.querySelectorAll('${NAV}')].some((e) => e.textContent.trim() === 'Atalhos')`))))
         if (!found) return
+        await evaluate(`document.querySelector('[data-settings-pane] [data-settings-tab="shortcuts"]')?.click()`); await sleep(400)
+        console.log('  aba Atalhos ao lado de Conexão e Tela:', ok((await evaluate(`[...document.querySelectorAll('[data-settings-pane] [data-settings-tab]')].map((b) => b.textContent.trim()).join()`)) === 'Conexão,Tela,Atalhos'))
         const t = await evaluate('document.querySelector(\'[class*="grid-cols-[120px"]\').innerText')
         console.log('  lista com os 3 atalhos:', ok(/Modo trabalho/.test(t) && /Hora de jogar/.test(t) && /Sair de casa/.test(t)))
         await shot('atalhos-ajustes-lista', VIEW.w, VIEW.h)
@@ -146,8 +148,9 @@ export default function scenes(ctx) {
         await shot('atalhos-ajustes-passo', VIEW.w, VIEW.h)
         // sem a capacidade a página some
         await host({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: { shortcuts: false, phone: true } }); await sleep(300)
-        const hidden = await evaluate(`![...document.querySelectorAll('${NAV}')].some((e) => e.textContent.trim() === 'Atalhos')`)
-        console.log('  sem a capacidade "shortcuts" a página some:', ok(hidden))
+        await clickText('Celular', NAV); await sleep(300)
+        const hidden = await evaluate(`![...document.querySelectorAll('[data-settings-pane] [data-settings-tab]')].some((e) => e.dataset.settingsTab === 'shortcuts')`)
+        console.log('  sem a capacidade "shortcuts" a aba Atalhos some:', ok(hidden))
         const saves = await sent('notchConfigSave')
         console.log('  gravações enviadas (só com atalho válido):', saves.length)
       } finally {

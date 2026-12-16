@@ -28,12 +28,13 @@ function useConfirm() {
   return { armed, arm: () => setArmed(true), disarm: () => setArmed(false) }
 }
 
-function StatusRow({ label, row, setting }: { label: string; row: Row; setting?: 'claude.hooks' | 'claude.statusLine' }) {
+function StatusRow({ label, row, setting, action }: { label: string; row: Row; setting?: 'claude.hooks' | 'claude.statusLine'; /** botão à direita da linha (ex.: Instalar/Remover) */ action?: ReactNode }) {
   return (
     <div data-setting={setting} title={row.detail} className="flex h-[19px] items-center gap-2 px-1.5">
       <span className="size-2 shrink-0 rounded-full" style={{ background: TONE_COLOR[row.tone] }} />
       <span className="w-[88px] shrink-0 truncate text-[11.5px] text-white/55">{label}</span>
       <span className="min-w-0 flex-1 truncate text-[11.5px] font-medium text-white/90">{row.text}</span>
+      {action}
     </div>
   )
 }
@@ -57,7 +58,17 @@ function FixNote({ result }: { result: ClaudeFixResult | null }) {
 }
 
 // Ajustes › Claude › Integração: o que está instalado, de onde vem cada sessão e o botão Corrigir
-export function IntegrationCard({ api, tabs }: { api: IntegrationApi; /** abas da página Claude: ocupam o lugar do título para não gastar altura */ tabs?: ReactNode }) {
+export function IntegrationCard({
+  api,
+  tabs,
+  statusLineAction,
+}: {
+  api: IntegrationApi
+  /** abas da página Claude: ocupam o lugar do título para não gastar altura */
+  tabs?: ReactNode
+  /** botão Instalar/Remover da linha "Status line" */
+  statusLineAction?: ReactNode
+}) {
   const { health, fixResult, actions } = api
   const now = useNow(30_000, true)
   const confirm = useConfirm()
@@ -104,7 +115,7 @@ export function IntegrationCard({ api, tabs }: { api: IntegrationApi; /** abas d
         <>
           {!health.node.found && <StatusRow label="Node.js" row={{ tone: 'bad', text: 'não encontrado', detail: 'Sem o Node.js o notch não consegue instalar nem conferir a integração.' }} />}
           <StatusRow label="Hooks" row={describeHooks(health)} setting="claude.hooks" />
-          <StatusRow label="Status line" row={describeStatusLine(health)} setting="claude.statusLine" />
+          <StatusRow label="Status line" row={describeStatusLine(health)} setting="claude.statusLine" action={statusLineAction} />
           <StatusRow label="Atividade" row={timeRow(health.lastHookAt, now, 30 * 60_000, 'nenhuma ainda')} />
           <StatusRow label="Leitura de uso" row={timeRow(health.lastStatusLineAt, now, STALE_READING_MS, 'nenhuma ainda')} />
 

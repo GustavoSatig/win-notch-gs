@@ -9,6 +9,7 @@ import { SettingsClaude } from './settings-claude'
 import { SettingsNeko } from './settings-neko'
 import { SettingsUsage } from './settings-usage'
 import { SettingsPhone } from './settings-phone'
+import { SettingsPhoneRemote } from './settings-phone-remote'
 import { SettingsShortcuts } from './settings-shortcuts'
 import { SettingsModules } from './settings-modules'
 import { SettingsAbout } from './settings-about'
@@ -48,8 +49,8 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
   const hasKeys = canWinKey || canKeyOsd
   // as filhas das escondidas também saem (a busca, a coluna e as abas usam esta mesma lista)
   const hidden = useMemo<SettingsPage[]>(
-    () => withHiddenChildren([...(hasKeys ? [] : (['keys'] as const)), ...(canDock ? [] : (['dock'] as const)), ...(canPhone ? [] : (['phone'] as const)), ...(canShortcuts ? [] : (['shortcuts'] as const))]),
-    [hasKeys, canDock, canPhone, canShortcuts],
+    () => withHiddenChildren([...(hasKeys ? [] : (['keys'] as const)), ...(canDock ? [] : (['dock'] as const)), ...(canPhone ? [] : (['phone'] as const)), ...(canPhoneBridge ? [] : (['phoneRemote'] as const)), ...(canShortcuts ? [] : (['shortcuts'] as const))]),
+    [hasKeys, canDock, canPhone, canPhoneBridge, canShortcuts],
   )
   const capabilities = useContext(CapabilitiesContext)
   const can = useMemo(() => (capability: Capability) => hasCapability(capabilities, capability), [capabilities])
@@ -110,11 +111,12 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
         {!searching && page === 'keys' && <SettingsKeys settings={settings} onChange={onChange} />}
         {!searching && page === 'closed' && <SettingsClosed settings={settings} onChange={onChange} onNavigate={setPage} />}
         {!searching && page === 'style' && <SettingsStyle settings={settings} onChange={onChange} onNavigate={setPage} />}
-        {!searching && page === 'claude' && <SettingsClaude settings={settings} onChange={onChange} onNavigate={setPage} />}
+        {!searching && page === 'claude' && <SettingsClaude settings={settings} onChange={onChange} onNavigate={setPage} usage={usage} />}
         {!searching && page === 'neko' && <SettingsNeko settings={settings} onChange={onChange} />}
         {!searching && page === 'usage' && <SettingsUsage settings={settings} onChange={onChange} usage={usage} onNavigate={setPage} onTyping={onTyping} />}
-        {!searching && page === 'phone' && <SettingsPhone settings={settings} onChange={onChange} />}
-        {!searching && page === 'shortcuts' && <SettingsShortcuts settings={settings} onChange={onChange} onTyping={onTyping ?? noTyping} />}
+        {!searching && page === 'phone' && <SettingsPhone settings={settings} onChange={onChange} onNavigate={setPage} />}
+        {!searching && page === 'phoneRemote' && <SettingsPhoneRemote settings={settings} onChange={onChange} onNavigate={setPage} />}
+        {!searching && page === 'shortcuts' && <SettingsShortcuts settings={settings} onChange={onChange} onNavigate={setPage} onTyping={onTyping ?? noTyping} />}
         {!searching && page === 'modules' && <SettingsModules settings={settings} onChange={onChange} onNavigate={setPage} />}
         {!searching && page === 'about' && <SettingsAbout settings={settings} onChange={onChange} />}
       </div>

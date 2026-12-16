@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BedDouble, Briefcase, ChevronDown, ChevronUp, Code, Coffee, Film, Gamepad2, Headphones, House, Minus, Moon, Music, Plus, Sun, Trash2, X, Zap, type LucideIcon } from 'lucide-react'
-import type { SettingsPageProps } from './settings-parts'
+import { SettingsTabs, type SettingsPageProps } from './settings-parts'
+import type { SettingsPage } from '../lib/settings-pages'
 import { useApps } from '../hooks/use-apps'
 import { useTypingField } from '../hooks/use-typing-field'
 import {
@@ -21,7 +22,7 @@ import {
   type ShortcutStep,
 } from '../lib/shortcuts'
 
-// Ajustes › Atalhos: sequências de ações que viram botões no celular (a aba Controle do app). Lista à esquerda, editor à direita.
+// Ajustes › Celular › Atalhos (aba): sequências de ações que viram botões no celular (a aba Controle do app). Lista à esquerda, editor à direita.
 // Cada mudança que deixa o atalho válido grava na hora; enquanto ele estiver inválido o editor mostra o motivo e NÃO grava (o host descartaria o item).
 // O nome grava ao sair do campo ou no Enter (Esc desfaz). "Abrir app" guarda o AppID do Menu Iniciar; na tela só aparece o nome do app.
 
@@ -29,7 +30,7 @@ const ICON: Record<ShortcutIcon, LucideIcon> = { briefcase: Briefcase, gamepad: 
 const PILL = 'flex h-6 items-center gap-1 rounded-full bg-white/[0.08] px-2.5 text-[11px] font-semibold text-white/85 transition enabled:hover:bg-white/[0.16] enabled:active:scale-[0.97] disabled:opacity-35'
 const ICON_BTN = 'grid size-5 shrink-0 place-items-center rounded-full text-white/60 transition enabled:hover:bg-white/[0.14] enabled:hover:text-white disabled:opacity-30'
 
-export function SettingsShortcuts({ settings, onChange, onTyping }: SettingsPageProps & { onTyping: (typing: boolean) => void }) {
+export function SettingsShortcuts({ settings, onChange, onNavigate, onTyping }: SettingsPageProps & { onNavigate: (page: SettingsPage) => void; onTyping: (typing: boolean) => void }) {
   const list = settings.shortcuts
   const [selected, setSelected] = useState<string | null>(list[0]?.id ?? null)
   const current = list.find((s) => s.id === selected) ?? null
@@ -85,7 +86,11 @@ export function SettingsShortcuts({ settings, onChange, onTyping }: SettingsPage
         </div>
       </section>
 
-      <section className="card flex min-h-0 min-w-0 flex-col py-2.5">
+      <section className="card flex min-h-0 min-w-0 flex-col gap-2 py-2.5">
+        {/* abas Conexão | Tela | Atalhos: no cartão da esquerda (190 px) não cabem, então ficam aqui */}
+        <div className="flex items-center px-1.5">
+          <SettingsTabs page="shortcuts" onNavigate={onNavigate} />
+        </div>
         {current ? (
           <ShortcutEditor key={current.id} shortcut={current} list={list} onSave={save} onRemove={() => remove(current.id)} apps={apps.apps} onTyping={onTyping} />
         ) : (

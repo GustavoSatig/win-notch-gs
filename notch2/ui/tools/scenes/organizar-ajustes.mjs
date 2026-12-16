@@ -121,10 +121,10 @@ export default function scenes(ctx) {
           const settings = layoutOf(false, themeId)
           await openAt(v, settings)
           const nav = await navOf(false)
-          console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.length === 9 && !nav.labels.includes('Módulos') && !nav.labels.includes('Uso da IA') && nav.current.join() === 'Geral'), '| sobra', nav.sobra, 'px (a vaga do Celular cabe se ≥ 29)', ok(nav.sobra >= 29))
+          console.log('  coluna:', nav.labels.join(' | '), ok(nav.labels.length === 8 && !nav.labels.includes('Atalhos') && !nav.labels.includes('Módulos') && !nav.labels.includes('Uso da IA') && nav.current.join() === 'Geral'), '| sobra', nav.sobra, 'px (a vaga do Celular cabe se ≥ 29)', ok(nav.sobra >= 29))
           let tabs = await tabsOf(); const rows = await rowsOf('general.')
           console.log('  abas:', JSON.stringify(tabs), ok(same(tabs.tabs, ['Geral', 'Módulos']) && same(tabs.pressed, ['Geral']) && tabs.h === 26))
-          console.log('  linhas de Geral:', rows.join(' '), ok(same(rows, ['general.size', 'general.openPanel', 'general.focus', 'general.sound', 'general.meetings'])), '| sem o aviso das teclas:', ok(!(await centerOf('general.keyOsd')) && !(await centerOf('keys.volume'))))
+          console.log('  linhas de Geral:', rows.join(' '), ok(same(rows, ['general.size', 'general.openPanel', 'general.focus', 'general.meetings'])), '| sem o aviso das teclas:', ok(!(await centerOf('general.keyOsd')) && !(await centerOf('keys.volume'))))
           await shotFull('organizar-geral-' + tag + '-1', v); await pageCheck('Geral (' + tag + ')', false)
 
           // aba Módulos: 13 linhas em duas colunas (6 + 7, as abas ocupam a primeira vaga da esquerda), coluna acesa continua Geral
@@ -220,7 +220,7 @@ export default function scenes(ctx) {
         // Sem as duas capacidades: a página some (como no Linux)
         await openAt(v, layoutOf(false, 'padrao'), { winKey: false, keyOsd: false })
         nav = await navOf(false)
-        console.log('  sem as duas:', nav.labels.join(' | '), ok(nav.labels.length === 8 && !nav.labels.includes('Teclado')))
+        console.log('  sem as duas:', nav.labels.join(' | '), ok(nav.labels.length === 7 && !nav.labels.includes('Teclado')))
         await shotFull('organizar-teclado-nenhuma', v)
         // sem Apps/bandeja: as linhas Win+S e Win+B somem, o rodapé muda e o volume fica
         await openAt(v, layoutOf(false, 'padrao', { modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: false, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true, printer: true } }), {}, 'Teclado')

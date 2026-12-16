@@ -22,6 +22,9 @@ export default function scenes(ctx) {
   const shot = async (name, clip) =>
     fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from((await call('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { ...clip, scale: 1.5 } } : {}) })).data, 'base64'))
   const bodyText = () => evaluate('document.body.innerText')
+  // Celular tem abas Conexão | Tela | Atalhos: o ajuste desta cena fica na aba Tela; o interruptor do celular (phone.enabled) fica na Conexão
+  const goTab = async (id) => { await evaluate(`document.querySelector('[data-settings-pane] [data-settings-tab="${id}"]')?.click()`); await sleep(350) }
+  const bridgeOn = async () => { await goTab('phone'); const v = await evaluate(`document.querySelector('[data-setting="phone.enabled"]')?.getAttribute('aria-checked')`); await goTab('phoneRemote'); return v }
   const sent = async (type) => ((await evaluate('window.__sent')) ?? []).filter((m) => m.type === type)
   const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)) }) })
   const until = async (fn, ms = 8000) => {
@@ -301,14 +304,14 @@ export default function scenes(ctx) {
       await host({ type: 'phone', available: true, state: { tailscale: 'ok', serve: 'ok', url: 'https://maquina.falsa.ts.net', pairing: null, devices: [] } })
       await sleep(250)
       await openAjustes(); await sleep(500)
-      await clickText('Celular'); await sleep(400)
+      await clickText('Celular'); await sleep(400); await goTab('phoneRemote')
       await shot('ajustes-celular-tela-desligado')
       const t = await bodyText()
       console.log('  linha do ajuste com a explicação:', ok(/Deixar o celular ver a tela/.test(t) && /Nada é gravado/.test(t)))
       const state = () => evaluate(`document.querySelector('[data-setting="phone.screen"]')?.getAttribute('aria-checked') ?? null`)
       console.log('  desligado por padrão:', ok((await state()) === 'false'))
       await evaluate(`document.querySelector('[data-setting="phone.screen"]').click()`); await sleep(300)
-      console.log('  clicar liga (e não apaga o interruptor do celular):', ok((await state()) === 'true' && (await evaluate(`document.querySelector('[data-setting="phone.enabled"]')?.getAttribute('aria-checked')`)) === 'true'))
+      console.log('  clicar liga (e não apaga o interruptor do celular):', ok((await state()) === 'true' && (await bridgeOn()) === 'true'))
       await shot('ajustes-celular-tela-ligado')
 
       // "controlar a tela": só vale com ver a tela ligado; começa desligado; um não zera o outro

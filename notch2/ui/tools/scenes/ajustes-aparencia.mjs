@@ -1,5 +1,5 @@
 // Organização das abas, parte 4 de 5: Ajustes › Aparência (abas Modo | Indicadores | Estilo), com Neko como página própria.
-// Confere, em M e G, no Notch e no Dock: a coluna de 9 itens na ordem nova; as 3 abas de Aparência sem corte; a busca "faixa" (acende Aparência, aperta a aba
+// Confere, em M e G, no Notch e no Dock: a coluna de 8 itens na ordem nova (Atalhos virou aba de Celular na parte 5); as 3 abas de Aparência sem corte; a busca "faixa" (acende Aparência, aperta a aba
 // Indicadores e acende a linha); "modo fino" leva a closed.thin; o link "Chip de uso na faixa" (em Uso da IA) cai em Indicadores; Esc fecha como antes.
 // Tamanhos da janela do host em px de CSS: M 900 x 420, G 782 x 365. Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 export default function scenes(ctx) {
@@ -7,7 +7,7 @@ export default function scenes(ctx) {
   const VIEWS = { M: { w: 900, h: 420 }, G: { w: 782, h: 365 } }
   const NAV_BTN = '[class*="grid-cols-[120px"] > nav > button'
   const TAB = '[data-settings-pane] [data-settings-tab]'
-  const COLUMN = ['Geral', 'Aparência', 'Neko', 'Dock', 'Teclado', 'Claude', 'Celular', 'Atalhos', 'Sobre']
+  const COLUMN = ['Geral', 'Aparência', 'Neko', 'Dock', 'Teclado', 'Claude', 'Celular', 'Sobre']
   const NOTCH_PLACEMENT = { dx: 0, floating: false, up: false, dragging: false, moved: false, layout: 'notch', edgeGap: 30 }
   const DOCK_PLACEMENT = { dx: 0, floating: true, up: true, dragging: false, moved: false, layout: 'dock', edgeGap: 6 }
   const DOCK_ALL = { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: false, openFirst: true, tray: true, trayMenu: true, edge: 'bottom' }
@@ -80,7 +80,7 @@ export default function scenes(ctx) {
     console.log(`== ${where}, tamanho ${sizeName}`)
     await openAt(v, docked)
 
-    // 1. a coluna: 9 itens na ordem nova, sem Faixa, Estilo, Módulos nem Uso da IA
+    // 1. a coluna: 8 itens na ordem nova, sem Faixa, Estilo, Módulos nem Uso da IA
     let col = await columnState()
     console.log('  coluna:', col.labels.join(' | '), ok(JSON.stringify(col.labels) === JSON.stringify(COLUMN)))
 

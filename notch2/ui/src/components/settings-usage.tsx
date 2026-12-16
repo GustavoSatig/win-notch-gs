@@ -1,4 +1,4 @@
-import { Bell, Gauge, RefreshCw } from 'lucide-react'
+import { Bell, Gauge, RefreshCw, Terminal } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { OptionRow } from './option-row'
 import { UsageBar } from './usage-chip'
@@ -176,8 +176,6 @@ export function SettingsUsage({
   // Saúde da integração: só serve para explicar por que não há leitura
   const { health } = useIntegration()
   const view = describeState(status)
-  const installed = status?.state === 'ours' || status?.state === 'chained'
-  const canInstall = status?.state === 'none' || status?.state === 'other'
   const alerts = settings.usageAlerts
 
   const toggleLevel = (level: UsageLevel) => {
@@ -191,32 +189,18 @@ export function SettingsUsage({
         <div className="flex h-6.5 items-center px-1.5">
           <SettingsTabs page="usage" onNavigate={onNavigate} />
         </div>
-        <div data-setting="usage.statusLine" title="Status line do Claude Code" className="flex items-center gap-2.5 px-1.5">
-          <span className="size-2 shrink-0 rounded-full" style={{ background: view.color }} />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[12.5px] font-medium text-white/90">{view.title}</p>
-            {view.detail && (
-              <p className="truncate text-[10.5px] text-white/40" title={view.detail}>
-                {view.detail}
-              </p>
-            )}
-          </div>
-          {(installed || canInstall) && (
-            <button
-              type="button"
-              onClick={() => install(installed)}
-              className={`h-6.5 shrink-0 rounded-full px-3 text-[12px] font-semibold transition active:scale-95 ${
-                installed ? 'bg-white/[0.08] text-white/70 hover:bg-white/[0.14]' : 'bg-emerald-400/20 text-emerald-200 hover:bg-emerald-400/30'
-              }`}
-            >
-              {installed ? 'Remover' : 'Instalar'}
-            </button>
-          )}
-        </div>
-        <p className="px-1.5 text-[10.5px] leading-snug text-white/40">
-          O instalador guarda um backup do settings.json antes de mudar.
-          {status?.state === 'other' && ' A sua status line continua aparecendo.'}
-        </p>
+        {/* instalar e remover ficam na linha "Status line" de Claude › Integração; aqui só o estado e o caminho até lá */}
+        <SettingsLink
+          icon={<Terminal size={15} />}
+          label="Status line do Claude Code"
+          detail={view.title}
+          badge={<span className="size-2 shrink-0 rounded-full" style={{ background: view.color }} />}
+          settingId="usage.statusLine"
+          onOpen={() => {
+            onNavigate('claude')
+            revealSetting('claude.statusLine', 'claude.integration')
+          }}
+        />
         {refresh ? (
           <RefreshBlock refresh={refresh} settings={settings} onChange={onChange} onRefresh={refreshNow} now={now} />
         ) : (

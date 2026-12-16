@@ -19,6 +19,9 @@ export default function scenes(ctx) {
   const shot = async (name, clip) =>
     fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from((await call('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { ...clip, scale: 1.5 } } : {}) })).data, 'base64'))
   const bodyText = () => evaluate('document.body.innerText')
+  // Celular tem abas Conexão | Tela | Atalhos: o ajuste desta cena fica na aba Tela; o interruptor do celular (phone.enabled) fica na Conexão
+  const goTab = async (id) => { await evaluate(`document.querySelector('[data-settings-pane] [data-settings-tab="${id}"]')?.click()`); await sleep(350) }
+  const bridgeOn = async () => { await goTab('phone'); const v = await evaluate(`document.querySelector('[data-setting="phone.enabled"]')?.getAttribute('aria-checked')`); await goTab('phoneRemote'); return v }
   const sent = async (type) => ((await evaluate('window.__sent')) ?? []).filter((m) => m.type === type)
   const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)) }) })
   const until = async (fn, ms = 8000) => {
@@ -158,11 +161,11 @@ export default function scenes(ctx) {
       await host({ type: 'capabilities', ...caps })
       await host({ type: 'phone', available: true, state: { tailscale: 'ok', serve: 'ok', url: 'https://maquina.falsa.ts.net', pairing: null, devices: [] } })
       await openAjustes(); await sleep(500)
-      await clickText('Celular'); await sleep(400)
+      await clickText('Celular'); await sleep(400); await goTab('phoneRemote')
       await shot('ajustes-celular-toque')
       console.log('  Ajustes › Celular tem "Usar o celular como touchpad e teclado":', ok(/Usar o celular como touchpad e teclado/.test(await bodyText())))
       await evaluate(`document.querySelector('[data-setting="phone.touchpad"]').click()`); await sleep(300)
-      console.log('  clicar liga (e não apaga o interruptor do celular):', ok((await evaluate(`document.querySelector('[data-setting="phone.touchpad"]')?.getAttribute('aria-checked')`)) === 'true' && (await evaluate(`document.querySelector('[data-setting="phone.enabled"]')?.getAttribute('aria-checked')`)) === 'true'))
+      console.log('  clicar liga (e não apaga o interruptor do celular):', ok((await evaluate(`document.querySelector('[data-setting="phone.touchpad"]')?.getAttribute('aria-checked')`)) === 'true' && (await bridgeOn()) === 'true'))
     },
 
     // PWA de verdade: aba Tela > "Usar como touchpad"; toque curto = clique, segurar = arrastar, dois dedos = rolar, teclado, teclas, Alt+F4 pede confirmação, Parar

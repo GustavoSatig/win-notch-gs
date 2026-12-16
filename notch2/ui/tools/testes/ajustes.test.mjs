@@ -1,5 +1,5 @@
-// Arrumação dos Ajustes (AR1 e AR2), Ajustes enxutos (Organizar o notch, parte 1) e Organização das abas (parte 4): páginas com pai (Uso da IA é aba de Claude,
-// Módulos é aba de Geral, Indicadores e Estilo são abas de Aparência), página Dock, índice da busca com capacidades, a opção do chip de uso só em Indicadores
+// Arrumação dos Ajustes (AR1 e AR2), Ajustes enxutos (Organizar o notch, parte 1) e Organização das abas (partes 4 e 5): páginas com pai (Uso da IA é aba de Claude,
+// Módulos é aba de Geral, Indicadores e Estilo são abas de Aparência, Tela e Atalhos são abas de Celular), página Dock, índice da busca com capacidades, a opção do chip de uso só em Indicadores
 // e o aviso das teclas de volume em Teclado
 // Rodar (em notch2/ui): node --test tools/testes/*.test.mjs
 import './ts.mjs'
@@ -10,22 +10,22 @@ const { SETTING_IDS, SETTINGS_PAGES, navPages, navOwner, pageTabs, withHiddenChi
 const { SETTINGS_INDEX, searchSettings, firstResult } = await import('../../src/lib/settings-index.ts')
 const { normalizeSettings } = await import('../../src/lib/settings.ts')
 
-test('navPages: 9 páginas, Aparência no lugar de Modo, Faixa e Estilo; sem Uso da IA, Módulos, Indicadores e Estilo (abas de outra)', () => {
+test('navPages: 8 páginas, Aparência no lugar de Modo, Faixa e Estilo; sem Uso da IA, Módulos, Indicadores, Estilo, Tela e Atalhos (abas de outra)', () => {
   const ids = navPages([]).map((p) => p.id)
-  assert.deepEqual(ids, ['general', 'mode', 'neko', 'dock', 'keys', 'claude', 'phone', 'shortcuts', 'about'])
-  assert.equal(ids.length, 9)
-  assert.ok(!ids.includes('modules') && !ids.includes('usage') && !ids.includes('closed') && !ids.includes('style'))
+  assert.deepEqual(ids, ['general', 'mode', 'neko', 'dock', 'keys', 'claude', 'phone', 'about'])
+  assert.equal(ids.length, 8)
+  assert.ok(!ids.includes('modules') && !ids.includes('usage') && !ids.includes('closed') && !ids.includes('style') && !ids.includes('phoneRemote') && !ids.includes('shortcuts'))
   assert.equal(SETTINGS_PAGES.find((p) => p.id === 'mode')?.label, 'Aparência')
   assert.equal(SETTINGS_PAGES.find((p) => p.id === 'closed')?.label, 'Indicadores')
 })
 
 test('navPages: as escondidas saem (Teclado sem a tecla Win e sem o aviso de volume, Dock sem o dock)', () => {
   assert.ok(!navPages(['keys']).some((p) => p.id === 'keys'))
-  assert.equal(navPages(['keys']).length, 8)
+  assert.equal(navPages(['keys']).length, 7)
   assert.ok(!navPages(['dock']).some((p) => p.id === 'dock'))
   assert.deepEqual(navPages(['dock']).map((p) => p.id).slice(0, 3), ['general', 'mode', 'neko'])
-  assert.equal(navPages(['keys', 'dock']).length, 7)
-  assert.equal(navPages().length, 9, 'sem argumento: nenhuma escondida')
+  assert.equal(navPages(['keys', 'dock']).length, 6)
+  assert.equal(navPages().length, 8, 'sem argumento: nenhuma escondida')
 })
 
 test('navOwner: Uso da IA acende Claude, Módulos acende Geral, Indicadores e Estilo acendem Aparência; as outras acendem a si mesmas', () => {
@@ -34,6 +34,8 @@ test('navOwner: Uso da IA acende Claude, Módulos acende Geral, Indicadores e Es
   assert.equal(navOwner('style'), 'mode')
   assert.equal(navOwner('claude'), 'claude')
   assert.equal(navOwner('modules'), 'general')
+  assert.equal(navOwner('phoneRemote'), 'phone')
+  assert.equal(navOwner('shortcuts'), 'phone')
   assert.equal(navOwner('general'), 'general')
   for (const p of SETTINGS_PAGES.filter((p) => !p.parent)) assert.equal(navOwner(p.id), p.id)
 })
@@ -52,6 +54,11 @@ test('pageTabs: Claude e Uso da IA têm as mesmas duas abas; Geral e Módulos ta
   assert.equal(pageTabs('style')[0].tabLabel, 'Modo')
   assert.equal(pageTabs('style')[1].label, 'Indicadores')
   assert.equal(pageTabs('style')[2].label, 'Estilo')
+  // Celular: Conexão | Tela | Atalhos (a primeira aba usa o tabLabel da mãe)
+  for (const page of ['phone', 'phoneRemote', 'shortcuts']) assert.deepEqual(pageTabs(page).map((p) => p.id), ['phone', 'phoneRemote', 'shortcuts'], page)
+  assert.equal(pageTabs('phone')[0].tabLabel, 'Conexão')
+  assert.equal(pageTabs('phone')[1].label, 'Tela')
+  assert.equal(pageTabs('phone')[2].label, 'Atalhos')
   for (const p of ['dock', 'keys', 'neko', 'about']) assert.deepEqual(pageTabs(p), [], p)
 })
 
@@ -64,6 +71,12 @@ test('pageTabs com páginas escondidas e withHiddenChildren: a mãe escondida le
   assert.deepEqual(withHiddenChildren(['dock']), ['dock'])
   assert.deepEqual(withHiddenChildren([]), [])
   assert.deepEqual([...withHiddenChildren(['claude', 'keys'])].sort(), ['claude', 'keys', 'usage'])
+  // Celular: sem Atalhos sobram Conexão e Tela; sem Tela e sem Atalhos (só o Tailscale) não há barra de abas; a mãe escondida leva as duas filhas
+  assert.deepEqual(pageTabs('phone', ['shortcuts']).map((p) => p.id), ['phone', 'phoneRemote'])
+  assert.deepEqual(pageTabs('phone', ['phoneRemote']).map((p) => p.id), ['phone', 'shortcuts'])
+  assert.deepEqual(pageTabs('phone', ['phoneRemote', 'shortcuts']), [])
+  assert.deepEqual([...withHiddenChildren(['phone'])].sort(), ['phone', 'phoneRemote', 'shortcuts'])
+  assert.deepEqual(withHiddenChildren(['shortcuts']), ['shortcuts'])
   // a busca deixa de mostrar as linhas das filhas de uma mãe escondida
   assert.ok(!searchSettings('faixa', withHiddenChildren(['mode'])).entries.some((e) => e.page === 'closed'))
 })
@@ -191,7 +204,38 @@ test('aviso das teclas de volume: sai de Geral e vira keys.volume em Teclado; a 
   assert.equal(firstResult('volume', [], (c) => c !== 'keyOsd')?.id, 'dock.status')
   // a página Geral ficou com os ajustes do dia a dia
   const general = SETTING_IDS.filter((id) => id.startsWith('general.'))
-  assert.deepEqual(general, ['general.size', 'general.openPanel', 'general.focus', 'general.sound', 'general.meetings'])
+  assert.deepEqual(general, ['general.size', 'general.openPanel', 'general.focus', 'general.meetings'])
+})
+
+test('Som do Claude: general.sound virou claude.sound na página Claude, e a busca "som do claude" leva a ele', () => {
+  assert.ok(!SETTING_IDS.includes('general.sound'))
+  assert.ok(SETTING_IDS.includes('claude.sound'))
+  assert.equal(SETTINGS_INDEX.find((e) => e.id === 'claude.sound')?.page, 'claude')
+  assert.equal(firstResult('som do claude')?.id, 'claude.sound')
+  assert.equal(firstResult('barulho')?.id, 'claude.sound')
+})
+
+test('Celular em abas: as linhas da aba Tela vão para phoneRemote sem fallback; Conexão, Tailscale e Atalhos ficam onde estavam; a busca por "touchpad" abre a Tela', () => {
+  const byId = Object.fromEntries(SETTINGS_INDEX.map((e) => [e.id, e]))
+  for (const id of ['phone.screen', 'phone.control', 'phone.touchpad', 'phone.mirror']) {
+    assert.equal(byId[id].page, 'phoneRemote', id)
+    assert.equal(byId[id].fallback, undefined, id)
+    assert.deepEqual(byId[id].caps, ['phone'], id)
+  }
+  for (const id of ['phone.enabled', 'phone.status', 'phone.pair', 'phone.tailscale', 'phone.devices']) assert.equal(byId[id].page, 'phone', id)
+  assert.equal(byId['shortcuts.list'].page, 'shortcuts')
+  assert.equal(firstResult('touchpad')?.id, 'phone.touchpad')
+  assert.equal(navOwner(firstResult('touchpad').page), 'phone')
+  assert.equal(SETTINGS_PAGES.find((p) => p.id === 'phoneRemote')?.parent, 'phone')
+  // sem a ponte (hidden com phoneRemote e Atalhos) a busca não leva à aba Tela
+  assert.equal(searchSettings('touchpad', ['phoneRemote', 'shortcuts']).entries.length, 0)
+})
+
+test('status line do Uso: a linha vira link para Claude e continua sendo o fallback de "Consultar o uso sozinho"', () => {
+  const byId = Object.fromEntries(SETTINGS_INDEX.map((e) => [e.id, e]))
+  assert.equal(byId['usage.statusLine'].page, 'usage')
+  assert.equal(byId['usage.autoRefresh'].fallback, 'usage.statusLine')
+  assert.equal(byId['claude.statusLine'].page, 'claude')
 })
 
 test('Teclado aparece com a tecla Win ou com o aviso de volume: as linhas da Win dependem de winKey, a de volume de keyOsd', () => {

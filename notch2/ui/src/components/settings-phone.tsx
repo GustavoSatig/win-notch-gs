@@ -2,20 +2,19 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, Network, Smartphone, Unplug } from 'lucide-react'
 import { Switch } from './option-row'
 import { PhoneQr } from './phone-qr'
-import { SettingsPhoneMirror } from './settings-phone-mirror'
-import { SettingsPhoneScreen } from './settings-phone-screen'
-import { SettingsPhoneTouchpad } from './settings-phone-touchpad'
-import type { SettingsPageProps } from './settings-parts'
+import { SettingsTabs, type SettingsPageProps } from './settings-parts'
 import { useCan } from '../hooks/use-capabilities'
 import { usePhone } from '../hooks/use-phone'
 import { useTailscale } from '../hooks/use-tailscale'
 import { TAILSCALE_PHONE_WARNING } from '../lib/tailscale'
 import { canPair, formatCountdown, NO_TAILSCALE_HINT, pairingSecondsLeft, phoneStatusText, seenText, SERVE_COMMAND } from '../lib/phone'
+import type { SettingsPage } from '../lib/settings-pages'
 
 const TONE = { ok: 'text-emerald-300', warn: 'text-amber-300', bad: 'text-rose-300', idle: 'text-white/45' } as const
 
-// Ajustes › Celular: liga a ponte, mostra o estado do Tailscale e do serve, o QR de pareamento e os aparelhos conectados
-export function SettingsPhone({ settings, onChange }: SettingsPageProps) {
+// Ajustes › Celular (aba Conexão): liga a ponte, mostra o estado do Tailscale e do serve, o QR de pareamento e os aparelhos conectados.
+// Abas no topo do cartão da esquerda: Conexão | Tela | Atalhos (ver a tela, touchpad e espelho ficam na aba Tela)
+export function SettingsPhone({ settings, onChange, onNavigate }: SettingsPageProps & { onNavigate: (page: SettingsPage) => void }) {
   const enabled = settings.phone.enabled
   const { info, startPair, cancelPair, forget } = usePhone()
   const [now, setNow] = useState(() => Date.now())
@@ -64,7 +63,10 @@ export function SettingsPhone({ settings, onChange }: SettingsPageProps) {
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[1fr_1.1fr] gap-3">
       <section className="card notch-scroll flex min-h-0 min-w-0 flex-col justify-between gap-2 overflow-y-auto py-2.5">
-        <div className="flex shrink-0 flex-col gap-2 px-1.5">
+        <div className="flex shrink-0 flex-col gap-1.5 px-1.5">
+          <div className="flex items-center">
+            <SettingsTabs page="phone" onNavigate={onNavigate} />
+          </div>
           <div className="flex items-center gap-2">
             <span className={`grid size-[26px] shrink-0 place-items-center rounded-full ${enabled && status.tone === 'ok' ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/[0.07] text-white/60'}`}>
               <Smartphone size={15} />
@@ -89,9 +91,6 @@ export function SettingsPhone({ settings, onChange }: SettingsPageProps) {
             {enabled ? 'Ligado' : 'Desligado'}
             <Switch on={enabled} />
           </button>
-          <SettingsPhoneScreen settings={settings} onChange={onChange} />
-          <SettingsPhoneTouchpad settings={settings} onChange={onChange} />
-          <SettingsPhoneMirror settings={settings} onChange={onChange} viewers={state?.mirrorViewers ?? 0} />
         </div>
 
         <div ref={pairRef} data-setting="phone.pair" className="flex shrink-0 scroll-mb-4 flex-col gap-1.5 px-1.5">

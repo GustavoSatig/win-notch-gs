@@ -1,4 +1,4 @@
-import { Bell, CalendarClock, Maximize2, MousePointer2, TimerReset } from 'lucide-react'
+import { CalendarClock, Maximize2, MousePointer2, TimerReset } from 'lucide-react'
 import { DescribedOption, Field, Segmented, SettingsTabs, type SettingsPageProps } from './settings-parts'
 import type { FocusMinutes, NotchSize, OpenPanelMode } from '../lib/settings'
 import type { SettingsPage } from '../lib/settings-pages'
@@ -39,14 +39,6 @@ export function SettingsGeneral({ settings, onChange, onNavigate }: SettingsPage
       </section>
 
       <section className="card flex min-h-0 min-w-0 flex-col justify-around py-2.5">
-        <DescribedOption
-          icon={<Bell size={15} />}
-          label="Som do Claude"
-          detail="Som do Windows quando o Claude termina, pede algo ou o foco acaba (mudo no Modo Jogo)."
-          settingId="general.sound"
-          on={settings.sound}
-          onToggle={() => onChange({ ...settings, sound: !settings.sound })}
-        />
         <DescribedOption
           icon={<CalendarClock size={15} />}
           label="Avisar reuniões"

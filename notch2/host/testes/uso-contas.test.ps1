@@ -222,6 +222,24 @@ Check 'sem vazamento: nenhum UUID na saída nem no log' ($everything -match '[0-
 Check 'sem vazamento: nenhum e-mail, nome ou @ na saída nem no log' ($everything -match '@|Fulano|secreto|example\.com') $false
 Check 'sem vazamento: o log do Desktop foi escrito (sem valores)' @($script:logLines | Where-Object { $_ -like 'Uso: histórico do Claude Desktop de *' }).Count 1
 
+# ----- 11b. horário no log: de hoje só HH:mm, de outro dia leva a data (dd/MM HH:mm); continua sem valores e sem conta -----
+$INV = [Globalization.CultureInfo]::InvariantCulture
+$OLD_MINUTES = 2 * 24 * 60
+$oldAt = $NOW.AddMinutes(-$OLD_MINUTES).LocalDateTime
+New-Scenario
+Write-ClaudeJson $ORG_A 'Ultra' 40.5 12.5 $OLD_MINUTES
+Write-Desktop 'pasta1' @(@{ org = $ORG_A; ago = $OLD_MINUTES; fh = 44; sd = 13 })
+[void](Invoke-Usage)
+Check 'log: cache de 2 dias atrás leva a data' @($script:logLines | Where-Object { $_ -like 'Uso: cache do Claude Code de *' }) @('Uso: cache do Claude Code de ' + $oldAt.ToString('dd/MM HH:mm', $INV))
+Check 'log: Desktop de 2 dias atrás leva a data' @($script:logLines | Where-Object { $_ -like 'Uso: histórico do Claude Desktop de *' }) @('Uso: histórico do Claude Desktop de ' + $oldAt.ToString('dd/MM HH:mm', $INV))
+New-Scenario
+Write-ClaudeJson $ORG_A 'Ultra' 40.5 12.5 0
+Write-Desktop 'pasta1' @(@{ org = $ORG_A; ago = 0; fh = 44; sd = 13 })
+[void](Invoke-Usage)
+$todayAt = $NOW.LocalDateTime
+Check 'log: cache de hoje só tem HH:mm' @($script:logLines | Where-Object { $_ -like 'Uso: cache do Claude Code de *' }) @('Uso: cache do Claude Code de ' + $todayAt.ToString('HH:mm', $INV))
+Check 'log: Desktop de hoje só tem HH:mm' @($script:logLines | Where-Object { $_ -like 'Uso: histórico do Claude Desktop de *' }) @('Uso: histórico do Claude Desktop de ' + $todayAt.ToString('HH:mm', $INV))
+
 # ----- 12. MergeByAccount e KnownByAccount direto: lixo e null não quebram -----
 Check 'MergeByAccount com null e lixo devolve vazio' @([Notch2.ClaudeUsageCache]::MergeByAccount($null, $null, $null, 4)).Count 0
 Check 'MergeByAccount ignora texto que não é JSON' @([Notch2.ClaudeUsageCache]::MergeByAccount([string[]]@('{quebrado', 'lixo'), '', [string[]]@(), 4)).Count 0

@@ -5,7 +5,10 @@
 
 const fs = require('node:fs')
 const net = require('node:net')
-const x11 = require('x11')
+
+// O pacote `x11` só entra ao conectar no servidor X: as funções puras (WM_HINTS, listas, mensagens) e os testes delas
+// funcionam sem ele instalado
+function loadX11() { return require('x11') }
 
 // Átomos fixos do protocolo X (não precisam de InternAtom)
 const ATOM = { ATOM: 4, CARDINAL: 6, STRING: 31, WINDOW: 33, WM_HINTS: 35 }
@@ -105,7 +108,7 @@ class XConnection {
   static open(displayName) {
     return new Promise((resolve, reject) => {
       const name = displayName || process.env.DISPLAY || ':0'
-      const client = x11.createClient(connectOptions(name), (err, display) => {
+      const client = loadX11().createClient(connectOptions(name), (err, display) => {
         if (err) return reject(err)
         const conn = new XConnection(display, display.client)
         // Erro de uma requisição (janela que sumiu, por exemplo) não pode derrubar o host

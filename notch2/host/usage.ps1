@@ -61,7 +61,9 @@ function Read-UsageCache {
         $stamp = [Notch2.ClaudeUsageCache]::LastFetchedAtMs
         if ($text -and $stamp -ne $script:usageCacheLogged) {
             $script:usageCacheLogged = $stamp
-            Write-NotchLog ('Uso: cache do Claude Code de ' + [DateTimeOffset]::FromUnixTimeMilliseconds($stamp).LocalDateTime.ToString('HH:mm'))
+            $at = [DateTimeOffset]::FromUnixTimeMilliseconds($stamp).LocalDateTime
+            $fmt = if ($at.Date -eq [DateTime]::Today) { 'HH:mm' } else { 'dd/MM HH:mm' }   # leitura de outro dia leva a data
+            Write-NotchLog ('Uso: cache do Claude Code de ' + $at.ToString($fmt, [Globalization.CultureInfo]::InvariantCulture))
         }
         $text
     } catch { Write-NotchLog "Uso (cache): $_"; $null }
@@ -78,7 +80,9 @@ function Read-UsageDesktop($Known) {
         $stamp = [Notch2.ClaudeUsageDesktop]::LastSampleAtMs
         if ($texts.Count -and $stamp -ne $script:usageDesktopLogged) {
             $script:usageDesktopLogged = $stamp
-            Write-NotchLog ('Uso: histórico do Claude Desktop de ' + [DateTimeOffset]::FromUnixTimeMilliseconds($stamp).LocalDateTime.ToString('HH:mm'))
+            $at = [DateTimeOffset]::FromUnixTimeMilliseconds($stamp).LocalDateTime
+            $fmt = if ($at.Date -eq [DateTime]::Today) { 'HH:mm' } else { 'dd/MM HH:mm' }   # leitura de outro dia leva a data
+            Write-NotchLog ('Uso: histórico do Claude Desktop de ' + $at.ToString($fmt, [Globalization.CultureInfo]::InvariantCulture))
         }
         $texts
     } catch { Write-NotchLog "Uso (Desktop): $_"; @() }

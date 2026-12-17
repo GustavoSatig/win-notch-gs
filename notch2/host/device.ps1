@@ -195,7 +195,8 @@ function Send-Controls([switch]$Full) {
     $wifi = if ($script:radios) { $script:radios['WiFi'] }
     $bt   = if ($script:radios) { $script:radios['Bluetooth'] }
     $wifiOn = [bool]($wifi -and "$($wifi.State)" -eq 'On')
-    $avellMode = if (Test-Path $AVELL_FILE) { (Get-Content $AVELL_FILE -TotalCount 1 -ErrorAction SilentlyContinue).Trim() }
+    $avellMode = $null
+    if (Test-Path $AVELL_FILE) { $avellMode = (Get-Content $AVELL_FILE -TotalCount 1 -ErrorAction SilentlyContinue).Trim() }
     # Valor ausente = variável $null (um $(if ...) sem valor vira {} no JSON do PowerShell 5.1 e a interface esperava texto ou número)
     $wifiNameOut = $null
     if ($wifiOn -and $script:wifiName) { $wifiNameOut = [string]$script:wifiName }

@@ -35,11 +35,13 @@ function Send-Audio {
     }
     if ($system) { $apps += $system }   # sons do sistema por último
     $device = { param($d) @{ id = $d.Id; name = $d.Name; default = $d.IsDefault } }
+    $micOut = $null   # sem microfone = null (um $(if ...) sem valor dentro da tabela vira {} no JSON do PowerShell 5.1)
+    if ($mic) { $micOut = @{ volume = $mic[0]; muted = [bool]$mic[1] } }
     Send-ToUi @{
         type    = 'audio'
         outputs = @($outputs | ForEach-Object { & $device $_ })
         inputs  = @($inputs | ForEach-Object { & $device $_ })
-        mic     = $(if ($mic) { @{ volume = $mic[0]; muted = [bool]$mic[1] } })
+        mic     = $micOut
         apps    = $apps
     }
 }

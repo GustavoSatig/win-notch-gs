@@ -129,7 +129,8 @@ test('link e envio: Modo Jogo recusa; notch fechado recusa', async () => {
     fs.rmSync(env.paths.heartbeat);
     // sem batimento: a ponte conta 30 s a partir da partida, mas o `alive` do notch usa 15 s
     await sleep(10);
-    const old = new Date(Date.now() - 60000);
+    // 20 s = notch fechado (15 s) e a ponte continua de pé; com 30 s ou mais a própria ponte se encerra (HEARTBEAT_STALE_MS) no próximo tick e derruba a conexão (ECONNRESET)
+    const old = new Date(Date.now() - 20000);
     fs.writeFileSync(env.paths.heartbeat, '');
     fs.utimesSync(env.paths.heartbeat, old, old);
     const closed = await call(env, token, 'POST', '/api/inbox/link', { url: 'https://a.com/' });

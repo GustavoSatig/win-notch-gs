@@ -13,6 +13,7 @@
 #   8. todo módulo .ps1 da pasta é carregado por alguém
 #   9. imprime a sequência de Add-Type; com -Base, ela tem que ser igual à do commit (o texto C# entra pelo hash,
 #      então mudar o C# de lugar - here-string para .cs - não conta como diferença)
+#  10. nenhuma tabela @{ } com valor que vira {} no JSON do 5.1: "chave = $(if (...) { ... })" sem else, ou "$x = if ..." sem else usado direto como valor
 # Sai com 0 se passou, 1 se algo falhou.
 param(
     [string]$HostDir,
@@ -46,6 +47,11 @@ $TCommand  = [type]"$AstNs.CommandAst"
 $TForEach  = [type]"$AstNs.ForEachStatementAst"
 $TConvert  = [type]"$AstNs.ConvertExpressionAst"
 $TPipeline = [type]"$AstNs.PipelineAst"
+$TCommandExpr = [type]"$AstNs.CommandExpressionAst"
+$TParen    = [type]"$AstNs.ParenExpressionAst"
+$TSubExpr  = [type]"$AstNs.SubExpressionAst"
+$TIf       = [type]"$AstNs.IfStatementAst"
+$THash     = [type]"$AstNs.HashtableAst"
 $TDot      = [System.Management.Automation.Language.TokenKind]::Dot
 
 function Read-HostScript([string]$path) {
@@ -258,6 +264,41 @@ foreach ($s in $scripts) {
     foreach ($c in @($s.Ast.FindAll({ param($n) $n -is $TCommand -and $n.InvocationOperator -eq $TDot }, $true))) {
         $allowed = $ALLOW_LOAD_FROM_MODULE[$s.Name]
         if (-not ($allowed -and $c.Extent.Text.Contains($allowed))) { Add-LintError "$($s.Name):$($c.Extent.StartLineNumber): módulo carregando outro módulo ($($c.Extent.Text)); só o notch2.ps1 carrega" }
+    }
+}
+
+# ---------- 10: valor de tabela que vira {} no JSON ----------
+# No 5.1, um "if" sem "else" que não tem valor (condição falsa) vira {} no ConvertTo-Json, não null. Vale para
+# "chave = $(if (...) { ... })" e também para "$x = if (...) { ... }" cujo $x entra direto como valor de uma tabela.
+# Conserto: "$x = $null" antes e o "if" só atribui; ou "else { $null }"
+function Test-IfWithoutElse($rhs) {
+    $r = $rhs
+    if ($r -is $TPipeline -and $r.PipelineElements.Count -eq 1 -and $r.PipelineElements[0] -is $TCommandExpr) { $r = $r.PipelineElements[0].Expression }
+    if ($r -is $TParen) { $r = $r.Pipeline; if ($r -is $TPipeline -and $r.PipelineElements.Count -eq 1 -and $r.PipelineElements[0] -is $TCommandExpr) { $r = $r.PipelineElements[0].Expression } }
+    if ($r -is $TSubExpr) { $st = @($r.SubExpression.Statements); if ($st.Count -eq 1) { $r = $st[0] } else { return $false } }
+    if ($r -is $TPipeline -and $r.PipelineElements.Count -eq 1 -and $r.PipelineElements[0] -is $TCommandExpr) { $r = $r.PipelineElements[0].Expression }
+    ($r -is $TIf) -and (-not $r.ElseClause)
+}
+foreach ($s in $scripts) {
+    $noElseVars = @{}   # variável -> linha da atribuição "$x = if (...) { ... }" sem else (escopo: o arquivo)
+    foreach ($a in @($s.Ast.FindAll({ param($n) $n -is $TAssign }, $true))) {
+        $t = Get-AssignTarget $a
+        if ($t -and $a.Operator -eq 'Equals' -and (Test-IfWithoutElse $a.Right)) { $n = Get-VarName $t; if ($n) { $noElseVars[$n] = $a.Extent.StartLineNumber } }
+    }
+    foreach ($h in @($s.Ast.FindAll({ param($n) $n -is $THash }, $true))) {
+        foreach ($kv in $h.KeyValuePairs) {
+            $key = $kv.Item1.Extent.Text
+            $val = $kv.Item2
+            $inner = $val
+            if ($inner -is $TPipeline -and $inner.PipelineElements.Count -eq 1 -and $inner.PipelineElements[0] -is $TCommandExpr) { $inner = $inner.PipelineElements[0].Expression }
+            if (Test-IfWithoutElse $val) {
+                Add-LintError "$($s.Name):$($val.Extent.StartLineNumber): chave '$key' recebe um 'if' sem 'else': com a condição falsa vira {} no JSON (use uma variável `$null antes ou 'else { `$null }')"
+            }
+            elseif ($inner -is $TVariable) {
+                $n = Get-VarName $inner
+                if ($n -and $noElseVars.ContainsKey($n)) { Add-LintError "$($s.Name):$($inner.Extent.StartLineNumber): chave '$key' recebe `$$n, atribuída por um 'if' sem 'else' na linha $($noElseVars[$n]): sem valor vira {} no JSON (comece com `$$n = `$null)" }
+            }
+        }
     }
 }
 

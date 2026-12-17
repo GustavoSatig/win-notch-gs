@@ -8,7 +8,7 @@
 | NI1 | Celular › O notch inteiro no celular (parte 1 de 4): espelho e aba Agora | G |
 | NI2 | Celular › O notch inteiro no celular (parte 2 de 4): aba Note, som e aparelhos | M |
 | MF | Notch › Modo fino | M |
-| NI3 | Celular › O notch inteiro no celular (parte 3 de 4): Claude, Fila, Apps e Tela | M |
+| NI3 | Celular › O notch inteiro no celular (parte 3 de 4): Fila e Agentes | M |
 | NI4 | Celular › O notch inteiro no celular (parte 4 de 4): Ajustes pelo celular | M |
 
 **Ordem: NI1 → NI2 → MF → NI3 → NI4, uma por vez** (todas tocam `host/phone-mirror.ps1` ou `phone/server.js`).
@@ -79,9 +79,8 @@
 - **Alterados:** `host/settings.ps1`, `settings-extra.ps1` (`fino`), `phone.ps1` (`fino.ativo`); config do Linux; `ui/src/lib/settings.ts` (`thin`), `surface.ts` (`SurfaceInput.thin`, `RestKind 'thin'`), `notch-modes.ts` (`SIZES.thin`), `notch.tsx`, `quick-menu-card.tsx`, `settings-closed.tsx`, `settings-index.ts`, `surface.test.mjs`, `ajustes.test.mjs`; `phone/claude.js` (push `done`), `paths.js`, `ui/phone-public/sw.js` (`t: 'done'` → "Claude terminou"); `CONTRATOS.md` §2.2, §3, §5, §9.
 - **Testes:** prioridades no fino (pedido aparece; `done`/`battery`/`usage`/`summary`/`printer` não; reunião e volume sim); push só com `fino.ativo`, 1 por `fim` e 60 s, payload exatamente `{ t, p }`.
 
-## NI3 — Claude, Fila, Apps e Tela — M
-- Aba **Claude** (`AgentsTab` sem "trazer para a frente", `QueueTab` sem "Usar"/"Colar"); **Apps** = `PcApps`; **Energia** = `PcPower` no fim da Note; **Tela** = `PcScreen` (com `verTela`). Apps, Energia e Tela continuam nas rotas HTTP delas.
-- Host `queue {}`, `queueAdd { text ≤ 2000 sem controle, session ^[\w-]{0,64}$ }`, `queueRemove`/`queueUp { id }`, `queueTarget { id, session }` (passam no Modo Jogo; log sem o texto). Cena `celular-notch-claude.mjs`.
+## NI3 — Fila e Agentes — M
+**Refeito em 17/12/2026: o plano completo está em `docs/planos/celular-notch-inteiro-parte3.md`** (a Organização das abas e o Fechar apps mudaram o terreno: Apps, Tela e Energia já existem nas abas do celular e saíram da NI3; sobraram a Fila e os Agentes dentro da aba Agora). Slot de prévia 79.
 
 ## NI4 — Ajustes pelo celular — M
 - Engrenagem com `SettingsView` (Geral, Modo, Fechado, Claude, Neko, Estilo, Módulos) e botão "PC fino/normal" no cabeçalho.

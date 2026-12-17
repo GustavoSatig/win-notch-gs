@@ -34,6 +34,29 @@ export function queueTargets(sessions: RawSession[]): QueueTarget[] {
     .map((s) => ({ id: s.id, label: cleanText(s.titulo) || s.projeto || 'Claude Code', project: s.projeto || 'Claude Code', origin: originFromRaw(s.origem, s.entrada), working: s.estado !== 'pronto' }))
 }
 
+/** Lista de itens como veio do host (ou do espelho do celular): só id e texto em string valem; sessão ausente ou fora do formato vira vazio. Lista que não é lista = vazia */
+export function parseQueueItems(raw: unknown): QueueItem[] {
+  if (!Array.isArray(raw)) return []
+  const items: QueueItem[] = []
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue
+    const { id, text, session } = entry as Record<string, unknown>
+    if (typeof id !== 'string' || typeof text !== 'string') continue
+    items.push({ id, text, session: typeof session === 'string' ? session : '' })
+  }
+  return items
+}
+
+/** A ponte corta o texto da fila neste tamanho (phone/mirror.js): o celular compara o que anotou com isto */
+export const QUEUE_MIRROR_TEXT_MAX = 1000
+
+/** Quantos itens da fila têm este texto, do jeito que ele volta no espelho (o host tira os espaços das pontas e a ponte corta em 1000). O celular só limpa o campo quando este número sobe */
+export function countWithText(items: QueueItem[], text: string): number {
+  const wanted = text.replace(/\r\n?/g, '\n').trim().slice(0, QUEUE_MIRROR_TEXT_MAX)
+  if (!wanted) return 0
+  return items.filter((item) => item.text === wanted).length
+}
+
 // Próximo item para uma sessão que terminou: o primeiro dela ou de "qualquer sessão"
 export function nextForSession(items: QueueItem[], sessionId: string) {
   return items.find((item) => !item.session || item.session === sessionId)

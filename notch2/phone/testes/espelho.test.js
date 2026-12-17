@@ -343,6 +343,103 @@ test('POST /api/ui: no Modo Jogo só passa o leve (mídia, volume, mudo, desliga
   });
 });
 
+test('mirror: sanitize da fila — só { id, text, session }, 50 itens, texto cortado em 1000, id e sessão ruins caem', () => {
+  assert.deepEqual(sanitize({ type: 'queue', items: {} }), { type: 'queue', items: [] }, '{} do PowerShell vira lista vazia');
+  assert.deepEqual(sanitize({ type: 'queue' }), { type: 'queue', items: [] });
+  const out = sanitize({
+    type: 'queue',
+    items: [
+      { id: 'a1b2c3d4e5f6', text: 'linha 1\nlinha 2', session: 'sessao-1', criado: '2026-12-17T10:00:00', texto: 'SEGREDO-FILA', extra: 'SEGREDO-FILA' },
+      { id: 'b1', text: 'z'.repeat(5000), session: 'a/b' },
+      { id: 'c1', text: 'sem sessão' },
+      { id: 'a b', text: 'id com espaço' },
+      { id: '', text: 'id vazio' },
+      { id: 'd1', text: 7 },
+      { id: 'e1', text: 'sessão longa', session: 's'.repeat(65) },
+      { id: 'f1', text: 'controle\u0007aqui' },
+      null,
+      'texto solto',
+    ],
+  });
+  assert.deepEqual(out.items.map((i) => i.id), ['a1b2c3d4e5f6', 'b1', 'c1', 'e1', 'f1']);
+  assert.deepEqual(Object.keys(out.items[0]), ['id', 'text', 'session']);
+  assert.equal(out.items[0].text, 'linha 1\nlinha 2', 'a quebra de linha fica');
+  assert.equal(out.items[0].session, 'sessao-1');
+  assert.equal(out.items[1].text.length, 1000);
+  assert.equal(out.items[1].session, '', 'sessão fora do formato vira vazia');
+  assert.equal(out.items[2].session, '');
+  assert.equal(out.items[3].session, '');
+  assert.equal(out.items[4].text, 'controle aqui', 'controle vira espaço');
+  assert.ok(!JSON.stringify(out).includes('SEGREDO-FILA'), 'campos fora dos três não passam');
+  const many = sanitize({ type: 'queue', items: Array.from({ length: 80 }, (_, i) => ({ id: `i${i}`, text: 'x', session: '' })) });
+  assert.equal(many.items.length, 50);
+});
+
+test('espelho: a fila do host chega saneada pelo long-poll e o pior caso cabe no lote', async () => {
+  const env = await boot({ mirrorHoldMs: 100 });
+  try {
+    const { token } = await pairDevice(env);
+    fs.writeFileSync(env.paths.mirrorOn, '');
+    const p1 = await mirrorGet(env, token, '?epoch=&since=0');
+    hostBatch(env.paths, [{ type: 'queue', items: Array.from({ length: 60 }, (_, i) => ({ id: `id${i}`, text: 'ç'.repeat(2000), session: i % 2 ? 'sessao' : '', texto: 'SEGREDO-FILA' })) }, { type: 'queueSent', id: 'id1', session: '', text: 'SEGREDO-FILA' }]);
+    const p2 = await mirrorGet(env, token, `?epoch=${p1.json.epoch}&since=${p1.json.seq}`);
+    assert.deepEqual(p2.json.msgs.map((m) => m.type), ['queue'], 'queueSent (aviso do hook) continua no PC');
+    assert.equal(p2.json.msgs[0].items.length, 50);
+    assert.equal(p2.json.msgs[0].items[0].text.length, 1000);
+    assert.ok(!p2.text.includes('SEGREDO-FILA'));
+    const log = fs.readFileSync(env.paths.log, 'utf8');
+    assert.ok(!log.includes('SEGREDO-FILA') && !log.includes('ççç'), 'o log nunca leva o texto da fila');
+  } finally {
+    await cleanup(env);
+  }
+});
+
+test('POST /api/ui: fila — 5 tipos leves (valem no Modo Jogo), campos exatos, recusas e o texto nunca no log', async () => {
+  await withMirror(async ({ env, post, written }) => {
+    fs.writeFileSync(env.paths.gameFlag, ''); // Modo Jogo ligado: a fila só mexe no fila.json, então passa
+    assert.equal((await post({ type: 'queue', extra: 'SEGREDO-FILA' })).status, 202);
+    assert.equal((await post({ type: 'queueAdd', text: 'SEGREDO-FILA linha 1\nlinha 2', session: '', extra: 'SEGREDO-FILA' })).status, 202);
+    assert.equal((await post({ type: 'queueRemove', id: 'a1b2c3d4e5f6', extra: 1 })).status, 202);
+    assert.equal((await post({ type: 'queueUp', id: 'a1b2c3d4e5f6' })).status, 202);
+    assert.equal((await post({ type: 'queueTarget', id: 'a1b2c3d4e5f6', session: 'sessao-1', extra: 1 })).status, 202);
+    const messages = written().map((w) => w.message);
+    assert.deepEqual(messages.map((m) => m.type).sort(), ['queue', 'queueAdd', 'queueRemove', 'queueTarget', 'queueUp']);
+    assert.deepEqual(messages.find((m) => m.type === 'queue'), { type: 'queue' });
+    assert.deepEqual(messages.find((m) => m.type === 'queueAdd'), { type: 'queueAdd', text: 'SEGREDO-FILA linha 1\nlinha 2', session: '' }, 'exatamente type, text e session');
+    assert.deepEqual(messages.find((m) => m.type === 'queueRemove'), { type: 'queueRemove', id: 'a1b2c3d4e5f6' });
+    assert.deepEqual(messages.find((m) => m.type === 'queueUp'), { type: 'queueUp', id: 'a1b2c3d4e5f6' });
+    assert.deepEqual(messages.find((m) => m.type === 'queueTarget'), { type: 'queueTarget', id: 'a1b2c3d4e5f6', session: 'sessao-1' });
+    // recusas: 400 campo
+    const bad = async (message) => (await post(message)).json.error;
+    assert.equal(await bad({ type: 'queueAdd', text: 'x'.repeat(2001), session: '' }), 'campo', '2001 caracteres');
+    assert.equal(await bad({ type: 'queueAdd', text: 'SEGREDO-FILA\u0007', session: '' }), 'campo', 'controle');
+    assert.equal(await bad({ type: 'queueAdd', text: 'SEGREDO-FILA\r\nmais', session: '' }), 'campo', '\\r não passa (a interface já troca por \\n)');
+    assert.equal(await bad({ type: 'queueAdd', text: '   \n ', session: '' }), 'campo', 'só espaços');
+    assert.equal(await bad({ type: 'queueAdd', text: 12345, session: '' }), 'campo', 'texto que não é string');
+    assert.equal(await bad({ type: 'queueAdd', text: 'ok' }), 'campo', 'sem session');
+    assert.equal(await bad({ type: 'queueAdd', text: 'ok', session: 'a/b' }), 'campo');
+    assert.equal(await bad({ type: 'queueAdd', text: 'ok', session: 'a\n' }), 'campo', 'sessão com \\n no fim');
+    assert.equal(await bad({ type: 'queueAdd', text: 'ok', session: 'a'.repeat(65) }), 'campo');
+    assert.equal(await bad({ type: 'queueRemove', id: '' }), 'campo');
+    assert.equal(await bad({ type: 'queueUp', id: 'a b' }), 'campo');
+    assert.equal(await bad({ type: 'queueTarget', id: 'abc', session: 'a/b' }), 'campo');
+    assert.equal(await bad({ type: 'queueTarget', id: 'abc' }), 'campo');
+    // colar e usar mexem na área de transferência e nas janelas do PC: nunca saem do celular
+    assert.equal(await bad({ type: 'queuePaste', session: '' }), 'tipo');
+    assert.equal(await bad({ type: 'queueUse', id: 'abc', project: 'x' }), 'tipo');
+    assert.equal(written().length, 5, 'nada além dos 5 válidos foi gravado');
+    // 409 desligado e fechado valem para a fila (e não existe 409 jogo para ela: já passou acima com o jogo ligado)
+    fs.rmSync(env.paths.heartbeat);
+    assert.equal(await bad({ type: 'queueAdd', text: 'SEGREDO-FILA', session: '' }), 'fechado');
+    fs.writeFileSync(env.paths.heartbeat, '');
+    fs.rmSync(env.paths.mirrorOn);
+    assert.equal(await bad({ type: 'queueAdd', text: 'SEGREDO-FILA', session: '' }), 'desligado');
+    // sentinela: aceito ou recusado, o texto da fila nunca aparece no ponte.log
+    const log = fs.readFileSync(env.paths.log, 'utf8');
+    assert.ok(!log.includes('SEGREDO-FILA'), 'o log vazou o texto da fila');
+  });
+});
+
 test('POST /api/ui: vigias vão para o espelho.ativo (não viram arquivo), por aparelho, e são aceitos até no Modo Jogo (o host ignora)', async () => {
   await withMirror(async ({ env, post, written }) => {
     const lease = () => JSON.parse(fs.readFileSync(env.paths.mirrorLease, 'utf8')).watches;

@@ -78,6 +78,21 @@ const AVELL_MODES = ['Office', 'Balance', 'Turbo']
 const POWER_MODES = ['efficiency', 'balanced', 'performance']
 const CONTAINER_ACTIONS = ['start', 'stop', 'restart']
 
+/** Fila de prompts pelo celular: no máximo 2000 caracteres (UTF-16, como `length`), sem controle além de \n e \t (as mesmas regras de relay.js e phone-mirror.ps1) */
+export const QUEUE_TEXT_MAX = 2000
+const QUEUE_ID_RE = /^[\w-]{1,64}$/
+const QUEUE_SESSION_RE = /^[\w-]{0,64}$/
+// eslint-disable-next-line no-control-regex -- é exatamente a lista de controles que a ponte e o host recusam
+const QUEUE_CONTROL_RE =/[\u0000-\u0008\u000B-\u001F\u007F]/
+
+/** Texto do prompt como a ponte e o host aceitam: \r\n e \r viram \n, não pode ser só espaço nem passar do limite nem ter controle; null = recusado */
+export function queueTextOf(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const text = value.replace(/\r\n?/g, '\n')
+  if (!text.trim() || text.length > QUEUE_TEXT_MAX || QUEUE_CONTROL_RE.test(text)) return null
+  return text
+}
+
 /** Os vigias (`watch`): o celular segura o vigia no PC enquanto a tela está aberta (a ponte guarda por aparelho e o host faz ui OR celular) */
 export const isWatchMessage = (message: UiMessage): boolean => Object.prototype.hasOwnProperty.call(RELAY_KIND, message.type) && RELAY_KIND[message.type] === 'watch'
 
@@ -143,6 +158,17 @@ export function relayBody(message: UiMessage, options?: SendOptions): RelayBody 
       return CONTAINER_ACTIONS.includes(message.action) ? { message: { type: 'dockerAction', id: message.id, action: message.action } } : null
     case 'dockerProject':
       return CONTAINER_ACTIONS.includes(message.action) ? { message: { type: 'dockerProject', project: message.project, action: message.action } } : null
+    case 'queue':
+      return { message: { type: 'queue' } }
+    case 'queueAdd': {
+      const text = queueTextOf(message.text)
+      return text !== null && typeof message.session === 'string' && QUEUE_SESSION_RE.test(message.session) ? { message: { type: 'queueAdd', text, session: message.session } } : null
+    }
+    case 'queueRemove':
+    case 'queueUp':
+      return typeof message.id === 'string' && QUEUE_ID_RE.test(message.id) ? { message: { type: message.type, id: message.id } } : null
+    case 'queueTarget':
+      return typeof message.id === 'string' && QUEUE_ID_RE.test(message.id) && typeof message.session === 'string' && QUEUE_SESSION_RE.test(message.session) ? { message: { type: 'queueTarget', id: message.id, session: message.session } } : null
     case 'printerAction':
       if (message.action === 'refresh') return { message: { type: 'printerAction', action: 'refresh' } }
       if (message.action === 'cool') return message.confirm === true ? { message: { type: 'printerAction', action: 'cool', confirm: true }, confirm: true } : null

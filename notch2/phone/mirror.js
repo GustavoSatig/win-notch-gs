@@ -11,7 +11,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 /** Tipos que o celular espelha (H -> U): NI1 (Agora) e NI2 (Note, Som, Bluetooth, Docker, Impressora). Tipo fora desta lista é descartado */
-const MIRROR_TYPES = ['capabilities', 'notchConfig', 'claude', 'media', 'image', 'usage', 'agents', 'game', 'controls', 'system', 'audio', 'bluetooth', 'battery', 'docker', 'dockerInstalled', 'printer'];
+const MIRROR_TYPES = ['capabilities', 'notchConfig', 'claude', 'media', 'image', 'usage', 'agents', 'queue', 'game', 'controls', 'system', 'audio', 'bluetooth', 'battery', 'docker', 'dockerInstalled', 'printer'];
 /** Vigias que o celular liga (U -> H): o host só lê controles, som, Bluetooth, Docker e impressora com alguém olhando; o celular que olha também vale */
 const WATCH_TYPES = ['deviceWatch', 'audioWatch', 'btWatch', 'dockerWatch', 'printerWatch'];
 const LEASE_RENEW_MS = 10 * 1000;
@@ -27,6 +27,9 @@ const NO_ANSWER_MS = 10 * 1000;
 /** Chaves de ajuste que o celular vê (o resto - phone, api, winKey, hideTaskbar, dock, keyOsd, desktopClick - nunca sai do PC) */
 const SETTINGS_KEEP = ['size', 'layout', 'variant', 'thin', 'openPanel', 'closed', 'sound', 'focusMinutes', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'usageAccounts', 'neko', 'style', 'modules'];
 const KEY_RE = /^[\w.:|-]{1,200}$/;
+const QUEUE_ITEMS_MAX = 50;
+const QUEUE_ID_RE = /^[\w-]{1,64}$/;
+const QUEUE_SESSION_RE = /^[\w-]{0,64}$/;
 const IMAGE_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
 
 /**
@@ -87,6 +90,16 @@ function sanitize(msg) {
       return { type: 'usage', sources: (Array.isArray(msg.sources) ? msg.sources : []).filter(isObject).slice(0, 6).map((s) => clean(s, { str: 120, list: 10 })) };
     case 'agents':
       return { type: 'agents', sessions: (Array.isArray(msg.sessions) ? msg.sessions : []).filter(isObject).slice(0, 20).map((s) => clean(s, { str: 400, list: 20 })) };
+    case 'queue': {
+      // fila de prompts: só { id, text, session } de cada item (no máximo 50); id e sessão só no formato do host, o texto é cortado em 1000
+      const items = [];
+      for (const item of Array.isArray(msg.items) ? msg.items : []) {
+        if (items.length >= QUEUE_ITEMS_MAX) break;
+        if (!isObject(item) || typeof item.id !== 'string' || !QUEUE_ID_RE.test(item.id) || typeof item.text !== 'string') continue;
+        items.push({ id: item.id, text: clean(item.text, { str: 1000 }), session: typeof item.session === 'string' && QUEUE_SESSION_RE.test(item.session) ? item.session : '' });
+      }
+      return { type: 'queue', items };
+    }
     case 'game':
       return { type: 'game', on: msg.on === true };
     case 'controls': {

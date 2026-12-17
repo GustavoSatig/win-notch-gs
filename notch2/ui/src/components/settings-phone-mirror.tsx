@@ -3,7 +3,7 @@ import { Switch } from './option-row'
 import type { SettingsPageProps } from './settings-parts'
 
 // Ajustes › Celular: "Notch inteiro no celular". Desligado por padrão; só vale com a ponte ligada. Liga o espelho: o celular abre o notch do PC
-// (aba Agora com Claude e mídia) pelo Tailscale. Leva prompts, resumos e diffs das sessões do Claude ao celular pareado.
+// (abas Agora e Controle) pelo Tailscale. Leva prompts, a fila de prompts, resumos e diffs das sessões do Claude ao celular pareado.
 export function SettingsPhoneMirror({ settings, onChange, viewers }: SettingsPageProps & { viewers: number }) {
   const on = settings.phone.mirror
   const bridge = settings.phone.enabled
@@ -28,8 +28,8 @@ export function SettingsPhoneMirror({ settings, onChange, viewers }: SettingsPag
         {!bridge
           ? 'Ligue o celular acima para poder usar.'
           : on
-            ? `${viewers > 0 ? `${viewers} celular${viewers > 1 ? 'es' : ''} com o notch aberto. ` : ''}Leva os prompts, resumos e diffs das sessões do Claude ao celular pareado. Neste PC, isso inclui as da empresa.`
-            : 'O celular abre o notch do PC (Claude e mídia). Leva prompts, resumos e diffs das sessões do Claude ao celular pareado.'}
+            ? `${viewers > 0 ? `${viewers} celular${viewers > 1 ? 'es' : ''} com o notch aberto. ` : ''}Leva os prompts, a fila de prompts, resumos e diffs das sessões do Claude ao celular pareado. Neste PC, isso inclui as da empresa.`
+            : 'O celular abre o notch do PC (Claude e mídia). Leva prompts, a fila de prompts, resumos e diffs das sessões do Claude ao celular pareado.'}
       </p>
     </div>
   )

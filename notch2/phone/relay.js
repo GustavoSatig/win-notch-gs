@@ -15,6 +15,10 @@ const AUDIO_ID_RE = /^[\w{}.:|-]{1,200}$/;
 const BT_ID_RE = /^bt:[\w:.-]{1,60}$/;
 const CONTAINER_ID_RE = /^[0-9a-f]{12,64}$/;
 const PROJECT_RE = /^[\w.-]{1,64}$/;
+const QUEUE_TEXT_MAX = 2000;
+const QUEUE_ID_RE = /^[\w-]{1,64}$/;
+const QUEUE_SESSION_RE = /^[\w-]{0,64}$/;
+const QUEUE_CONTROL_RE = /[\u0000-\u0008\u000B-\u001F\u007F]/;
 const CONTAINER_ACTIONS = ['start', 'stop', 'restart'];
 const AVELL_MODES = ['Office', 'Balance', 'Turbo'];
 const POWER_MODES = ['efficiency', 'balanced', 'performance'];
@@ -141,6 +145,32 @@ const RULES = {
     build() {
       return { type: 'notchConfig' };
     },
+  },
+  // Fila de prompts: só mexe no fila.json e nos marcadores .proximo (nenhum processo, janela, foco ou área de transferência), por isso vale no Modo Jogo e em tela cheia.
+  // "Usar" (queueUse) e "Colar" (queuePaste) ficam de fora: mexem na área de transferência e no foco do PC. O texto nunca vai para log.
+  queue: {
+    light: true,
+    build: () => ({ type: 'queue' }),
+  },
+  queueAdd: {
+    light: true,
+    build(m) {
+      if (typeof m.text !== 'string' || m.text.length > QUEUE_TEXT_MAX || !m.text.trim() || QUEUE_CONTROL_RE.test(m.text)) return null;
+      if (typeof m.session !== 'string' || !QUEUE_SESSION_RE.test(m.session)) return null;
+      return { type: 'queueAdd', text: m.text, session: m.session };
+    },
+  },
+  queueRemove: {
+    light: true,
+    build: (m) => (typeof m.id === 'string' && QUEUE_ID_RE.test(m.id) ? { type: 'queueRemove', id: m.id } : null),
+  },
+  queueUp: {
+    light: true,
+    build: (m) => (typeof m.id === 'string' && QUEUE_ID_RE.test(m.id) ? { type: 'queueUp', id: m.id } : null),
+  },
+  queueTarget: {
+    light: true,
+    build: (m) => (typeof m.id === 'string' && QUEUE_ID_RE.test(m.id) && typeof m.session === 'string' && QUEUE_SESSION_RE.test(m.session) ? { type: 'queueTarget', id: m.id, session: m.session } : null),
   },
 };
 

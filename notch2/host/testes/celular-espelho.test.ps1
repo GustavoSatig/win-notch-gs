@@ -127,6 +127,60 @@ Invoke-PhoneUiPass
 Check 'com o espelho desligado nada passa' $script:ui.Count 0
 Remove-Item (Join-Path $PHONE_INTERFACE 'h.json') -Force
 
+# 9b. fila de prompts: 5 tipos leves, regras com \z, Modo Jogo, cache e log sem o texto
+function Conv($hash) { ConvertTo-PhoneUiMessage ($hash | ConvertTo-Json -Compress | ConvertFrom-Json) }
+function Fields($m) { if (-not $m) { return 'null:' + $script:phoneUiWhy }; (@($m.Keys | Sort-Object | ForEach-Object { "$_=$($m[$_])" })) -join ';' }
+Check 'queue: sem campos' (Fields (Conv @{ type = 'queue'; lixo = 'x' })) 'type=queue'
+Check 'queueAdd: só type, text e session' (Fields (Conv @{ type = 'queueAdd'; text = 'SEGREDO-FILA'; session = 'abc-1'; lixo = 'x' })) 'session=abc-1;text=SEGREDO-FILA;type=queueAdd'
+Check 'queueAdd: session vazia = qualquer sessão' (Fields (Conv @{ type = 'queueAdd'; text = 'oi'; session = '' })) 'session=;text=oi;type=queueAdd'
+Check 'queueAdd: quebra de linha e tab passam' ((Conv @{ type = 'queueAdd'; text = "linha 1`nlinha 2`tok"; session = '' }).text) "linha 1`nlinha 2`tok"
+Check 'queueAdd: 2000 caracteres passam' ((Conv @{ type = 'queueAdd'; text = ('x' * 2000); session = '' }).text.Length) 2000
+Check 'queueAdd: 2001 caracteres recusados' (Fields (Conv @{ type = 'queueAdd'; text = ('x' * 2001); session = '' })) 'null:campo'
+Check 'queueAdd: controle recusado' (Fields (Conv @{ type = 'queueAdd'; text = "a`a" + 'b'; session = '' })) 'null:campo'
+Check 'queueAdd: \r recusado (a interface troca por \n)' (Fields (Conv @{ type = 'queueAdd'; text = "a`r`nb"; session = '' })) 'null:campo'
+Check 'queueAdd: só espaços recusado' (Fields (Conv @{ type = 'queueAdd'; text = "  `n`t "; session = '' })) 'null:campo'
+Check 'queueAdd: texto que não é string recusado' (Fields (Conv @{ type = 'queueAdd'; text = 12345; session = '' })) 'null:campo'
+Check 'queueAdd: sem session recusado' (Fields (Conv @{ type = 'queueAdd'; text = 'oi' })) 'null:campo'
+Check 'queueAdd: session com / recusada' (Fields (Conv @{ type = 'queueAdd'; text = 'oi'; session = 'a/b' })) 'null:campo'
+Check 'queueAdd: session com 65 caracteres recusada' (Fields (Conv @{ type = 'queueAdd'; text = 'oi'; session = ('a' * 65) })) 'null:campo'
+Check 'queueAdd: session com \n no fim recusada (\z e não $)' (Fields (Conv @{ type = 'queueAdd'; text = 'oi'; session = "abc`n" })) 'null:campo'
+Check 'queueAdd: session que não é string recusada' (Fields (Conv @{ type = 'queueAdd'; text = 'oi'; session = 7 })) 'null:campo'
+Check 'queueRemove: só type e id' (Fields (Conv @{ type = 'queueRemove'; id = 'a1b2c3d4e5f6'; lixo = 1 })) 'id=a1b2c3d4e5f6;type=queueRemove'
+Check 'queueUp: só type e id' (Fields (Conv @{ type = 'queueUp'; id = 'a1b2c3d4e5f6' })) 'id=a1b2c3d4e5f6;type=queueUp'
+foreach ($bad in @('', 'a b', 'a/b', "abc`n", ('a' * 65))) { Check "queueRemove: id inválido recusado ($($bad.Length))" (Fields (Conv @{ type = 'queueRemove'; id = $bad })) 'null:campo' }
+Check 'queueUp: id que não é string recusado' (Fields (Conv @{ type = 'queueUp'; id = 5 })) 'null:campo'
+Check 'queueTarget: type, id e session' (Fields (Conv @{ type = 'queueTarget'; id = 'a1b2c3d4e5f6'; session = 'sessao-1'; lixo = 1 })) 'id=a1b2c3d4e5f6;session=sessao-1;type=queueTarget'
+Check 'queueTarget: session vazia vale' (Fields (Conv @{ type = 'queueTarget'; id = 'abc'; session = '' })) 'id=abc;session=;type=queueTarget'
+Check 'queueTarget: session com \n no fim recusada' (Fields (Conv @{ type = 'queueTarget'; id = 'abc'; session = "x`n" })) 'null:campo'
+Check 'queueTarget: id com \n no fim recusado' (Fields (Conv @{ type = 'queueTarget'; id = "abc`n"; session = '' })) 'null:campo'
+Check 'queueTarget: sem session recusado' (Fields (Conv @{ type = 'queueTarget'; id = 'abc' })) 'null:campo'
+Check 'queuePaste e queueUse nunca vêm do celular' ((Fields (Conv @{ type = 'queuePaste'; session = '' })) + '/' + (Fields (Conv @{ type = 'queueUse'; id = 'abc'; project = 'x' }))) 'null:tipo/null:tipo'
+foreach ($type in @('queue', 'queueAdd', 'queueRemove', 'queueUp', 'queueTarget')) { Check "Test-PhoneUiLight: $type vale no Modo Jogo" (Test-PhoneUiLight ([pscustomobject]@{ type = $type })) $true }
+Check 'Test-PhoneUiLight: queueUse e queuePaste não' ((Test-PhoneUiLight ([pscustomobject]@{ type = 'queueUse' })) -or (Test-PhoneUiLight ([pscustomobject]@{ type = 'queuePaste' }))) $false
+Check 'ligar o espelho reenvia a fila ao cache (Send-PromptQueue no Sync-PhoneMirror)' ((Get-Command Sync-PhoneMirror).ScriptBlock.ToString() -match 'Send-PromptQueue') $true
+# Modo Jogo ligado: a fila passa (só mexe no fila.json); o brilho o host recusa
+$script:phoneMirrorOn = $true
+$script:gameOn = $true
+$script:ui.Clear(); $script:logLines.Clear()
+Put-Ui 'q1.json' '{"v":1,"at":"x","device":"d","confirm":false,"message":{"type":"queueAdd","text":"SEGREDO-FILA","session":"","lixo":"SEGREDO-FILA"}}'
+Put-Ui 'q2.json' '{"v":1,"at":"x","device":"d","confirm":false,"message":{"type":"brightness","value":10}}'
+Put-Ui 'q3.json' '{"v":1,"at":"x","device":"d","confirm":false,"message":{"type":"queueAdd","text":"SEGREDO-FILA\u0007","session":""}}'
+Invoke-PhoneUiPass
+$script:gameOn = $false
+Check 'Modo Jogo: queueAdd chega ao Invoke-UiMessage, brilho e texto inválido não' (($script:ui | ForEach-Object { ($_ | ConvertFrom-Json).type }) -join ',') 'queueAdd'
+Check 'Modo Jogo: queueAdd chega só com os 3 campos' (($script:ui | ConvertFrom-Json).PSObject.Properties.Name | Sort-Object) @('session', 'text', 'type')
+# a fila entra no cache e vai no lote reset
+$EPOCH = '1111222233334444'
+Add-PhoneMirror 'queue' '{"type":"queue","items":[{"id":"a1b2c3d4e5f6","text":"SEGREDO-FILA","session":""}]}' ''
+Add-PhoneMirror 'queueSent' '{"type":"queueSent","id":"a","session":"","text":"SEGREDO-FILA"}' ''
+Check 'queue entra no cache e queueSent (aviso do hook) fica de fora' ($script:phoneMirrorCache.Contains('queue') -and -not $script:phoneMirrorCache.Contains('queueSent')) $true
+Clear-Batches; Lease; Tick
+$b = @(Batches)
+Check 'a fila vai no lote reset' (($b | ForEach-Object { $_.msgs | ForEach-Object { $_.type } }) -contains 'queue') $true
+Clear-Batches
+Check 'o log do host nunca leva o texto da fila' (($script:logLines -join "`n") -match 'SEGREDO-FILA') $false
+foreach ($f in @([IO.Directory]::GetFiles($PHONE_INTERFACE))) { [IO.File]::Delete($f) }
+
 # 10. desligar esvazia tudo
 $script:phoneMirrorOn = $true
 [IO.File]::WriteAllText($PHONE_MIRROR_ON, '')

@@ -12,13 +12,14 @@ $PHONE_MIRROR_ON    = Join-Path $PHONE_DIR 'espelho.ligado'
 $PHONE_MIRROR_LEASE = Join-Path $PHONE_DIR 'espelho.ativo'
 $PHONE_MIRROR_DIR   = Join-Path $PHONE_DIR 'espelho'
 $PHONE_INTERFACE    = Join-Path $PHONE_DIR 'interface'
-$PHONE_MIRROR_TYPES = @('capabilities', 'notchConfig', 'claude', 'media', 'image', 'usage', 'agents', 'game', 'controls', 'system', 'audio', 'bluetooth', 'battery', 'docker', 'dockerInstalled', 'printer')
+$PHONE_MIRROR_TYPES = @('capabilities', 'notchConfig', 'claude', 'media', 'image', 'usage', 'agents', 'queue', 'game', 'controls', 'system', 'audio', 'bluetooth', 'battery', 'docker', 'dockerInstalled', 'printer')
 $PHONE_WATCH_TYPES  = @('deviceWatch', 'audioWatch', 'btWatch', 'dockerWatch', 'printerWatch')   # vigias que o celular também liga (espelho.ativo › watches)
 $PHONE_MIRROR_MSG_MAX  = 900000     # mensagem maior que isto fica fora do espelho (o lote tem 1 MB)
 $PHONE_MIRROR_IMG_MAX  = 32         # imagens guardadas (as mais antigas saem)
 $PHONE_MIRROR_LEASE_S  = 30         # espelho.ativo mais velho que isto = ninguém olhando
 $PHONE_MIRROR_UI_MAX   = 16384      # tamanho máximo de um pedido do celular (interface\<id>.json)
 $PHONE_MIRROR_UI_AGE_S = 10         # pedido do celular mais velho que isto é descartado
+$PHONE_QUEUE_TEXT_MAX  = 2000       # tamanho máximo de um prompt da fila vindo do celular (no PC vale 8000)
 
 $script:phoneMirrorOn      = $false                                                # ajuste ligado e pastas seguras (o tee do Send-ToUi só olha isto)
 $script:phoneMirrorLive    = $false                                                # a ponte renovou espelho.ativo há pouco
@@ -263,6 +264,21 @@ function ConvertTo-PhoneUiMessage($message, [bool]$confirm = $false) {
             }
             $script:phoneUiWhy = $bad; return $null
         }
+        # fila de prompts: só mexe no fila.json (nada de janela, foco ou área de transferência). \z e não $: no .NET o $ aceita um \n no fim
+        'queue' { return @{ type = 'queue' } }
+        'queueAdd' {
+            if ($message.text -isnot [string] -or $message.session -isnot [string]) { $script:phoneUiWhy = $bad; return $null }
+            $text = [string]$message.text; $session = [string]$message.session
+            if ($text.Length -gt $PHONE_QUEUE_TEXT_MAX -or $text.Trim().Length -eq 0 -or $text -match '[\x00-\x08\x0B-\x1F\x7F]' -or $session -cnotmatch '^[A-Za-z0-9_-]{0,64}\z') { $script:phoneUiWhy = $bad; return $null }
+            return @{ type = 'queueAdd'; text = $text; session = $session }
+        }
+        'queueRemove' { if ($message.id -isnot [string] -or $message.id -cnotmatch '^[A-Za-z0-9_-]{1,64}\z') { $script:phoneUiWhy = $bad; return $null }; return @{ type = 'queueRemove'; id = [string]$message.id } }
+        'queueUp' { if ($message.id -isnot [string] -or $message.id -cnotmatch '^[A-Za-z0-9_-]{1,64}\z') { $script:phoneUiWhy = $bad; return $null }; return @{ type = 'queueUp'; id = [string]$message.id } }
+        'queueTarget' {
+            if ($message.id -isnot [string] -or $message.session -isnot [string]) { $script:phoneUiWhy = $bad; return $null }
+            if ($message.id -cnotmatch '^[A-Za-z0-9_-]{1,64}\z' -or $message.session -cnotmatch '^[A-Za-z0-9_-]{0,64}\z') { $script:phoneUiWhy = $bad; return $null }
+            return @{ type = 'queueTarget'; id = [string]$message.id; session = [string]$message.session }
+        }
         default { $script:phoneUiWhy = 'tipo'; return $null }
     }
 }
@@ -270,7 +286,7 @@ function ConvertTo-PhoneUiMessage($message, [bool]$confirm = $false) {
 # Tipos que continuam valendo no Modo Jogo e na tela cheia (o resto o host recusa: o celular não mexe no PC de quem está jogando). Mesma lista da ponte (relay.js)
 function Test-PhoneUiLight($msg) {
     switch ([string]$msg.type) {
-        { $_ -in 'media', 'notchConfig', 'volume', 'mute', 'micMute' } { return $true }
+        { $_ -in 'media', 'notchConfig', 'volume', 'mute', 'micMute', 'queue', 'queueAdd', 'queueRemove', 'queueUp', 'queueTarget' } { return $true }
         'gameMode' { return (-not [bool]$msg.on) }
         default { return $false }
     }
@@ -318,7 +334,7 @@ function Sync-PhoneMirror {
             $script:phoneMirrorTimer.Start()
             Write-NotchLog 'Celular (notch): espelho ligado'
             # a interface já mandou isto antes do ajuste: manda de novo para o cache do espelho
-            if ($script:uiReady) { Send-Capabilities; Send-NotchSettings; Update-Claude -Force; Reset-MediaCache; Update-Media; Update-Usage -Force; Update-Agents -Force; Send-ToUi @{ type = 'game'; on = [bool]$script:gameOn }; Send-DockerInstalled; Send-Battery }
+            if ($script:uiReady) { Send-Capabilities; Send-NotchSettings; Update-Claude -Force; Reset-MediaCache; Update-Media; Update-Usage -Force; Update-Agents -Force; Send-PromptQueue; Send-ToUi @{ type = 'game'; on = [bool]$script:gameOn }; Send-DockerInstalled; Send-Battery }
         } catch { Write-NotchLog "Celular (notch): espelho não ligou ($($_.Exception.GetType().Name))" }
     } elseif (-not $want -and ($script:phoneMirrorOn -or [IO.File]::Exists($PHONE_MIRROR_ON))) {
         Stop-PhoneMirror

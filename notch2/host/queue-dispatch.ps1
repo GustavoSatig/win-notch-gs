@@ -138,7 +138,7 @@ function Update-QueueDispatch([switch]$IfSessionsChanged) {
         }
 
         if ($changed) { Send-PromptQueue }
-    } catch { Write-NotchLog "Fila (envio): $_" }
+    } catch { Write-NotchLog "Fila (envio): $($_.Exception.GetType().Name)" }   # só o tipo do erro: a mensagem pode trazer um pedaço do texto da fila
 }
 
 # Vigia os .enviado (Sim no notch: o hook acabou de mandar um item); chamado no Loaded

@@ -49,6 +49,11 @@ test('os records cobrem todo tipo do contrato (e só ele)', () => {
 test('nada perigoso vai nem volta: texto de notificação, senha do hotspot, pareamento, permissão', () => {
   for (const t of ['notifFeed', 'hotspotPassword', 'phone', 'work', 'fileResults', 'tray', 'dock', 'about', 'chatStream', 'agenda', 'audioPeaks', 'windows', 'appList']) assert.equal(remote.MIRROR_KIND[t], 'skip', t)
   for (const t of ['permission', 'ready', 'bounds', 'panel', 'keyboard', 'sound', 'soundTest', 'focus', 'mediaFocus', 'maintenance', 'phonePair', 'phoneForget', 'chatSend', 'notchConfigSave']) assert.equal(remote.RELAY_KIND[t], 'drop', t)
+  // a fila: o aviso do hook Stop fica no PC; colar e usar mexem na área de transferência e nas janelas do PC
+  assert.equal(remote.MIRROR_KIND.queue, 'mirror')
+  assert.equal(remote.MIRROR_KIND.queueSent, 'skip')
+  assert.equal(remote.RELAY_KIND.queuePaste, 'drop')
+  assert.equal(remote.RELAY_KIND.queueUse, 'drop')
   // o que a aba Note espelha não leva o que abre janela ou pasta no PC, nem o teclado
   for (const t of ['keyboard', 'hotspotPassword', 'notifFeed']) assert.notEqual(remote.MIRROR_KIND[t], 'mirror', t)
 })
@@ -149,6 +154,85 @@ test('relayBody: vigias levam só o tipo e o booleano', () => {
     assert.deepEqual(core.relayBody({ type, on: 'sim' }), { message: { type, on: false } }, type)
   }
   assert.equal(core.isWatchMessage({ type: 'volume', value: 1 }), false)
+})
+
+test('relayBody: fila de prompts (adicionar, tirar, subir, destino) com os campos exatos e as mesmas regras da ponte', () => {
+  assert.deepEqual(core.relayBody({ type: 'queue' }), { message: { type: 'queue' } })
+  // texto com quebra de linha passa; \r\n vira \n; session vazio = qualquer sessão; campo extra some
+  assert.deepEqual(core.relayBody({ type: 'queueAdd', text: 'linha 1\nlinha 2\tok', session: '', extra: 1 }), { message: { type: 'queueAdd', text: 'linha 1\nlinha 2\tok', session: '' } })
+  assert.deepEqual(core.relayBody({ type: 'queueAdd', text: 'a\r\nb\rc', session: 'abc-123_X' }), { message: { type: 'queueAdd', text: 'a\nb\nc', session: 'abc-123_X' } })
+  assert.deepEqual(core.relayBody({ type: 'queueAdd', text: 'x'.repeat(2000), session: 'a'.repeat(64) }), { message: { type: 'queueAdd', text: 'x'.repeat(2000), session: 'a'.repeat(64) } })
+  // recusados
+  for (const text of ['x'.repeat(2001), 'a\u0007b', 'a\u0000b', 'a\u007fb', '   \n\t ', '', 5, null, undefined]) assert.equal(core.relayBody({ type: 'queueAdd', text, session: '' }), null, String(text).slice(0, 12))
+  for (const session of ['a/b', 'a'.repeat(65), 'a b', 'a\nb', 'é', 7, null, undefined]) assert.equal(core.relayBody({ type: 'queueAdd', text: 'ok', session }), null, String(session).slice(0, 12))
+  for (const type of ['queueRemove', 'queueUp']) {
+    assert.deepEqual(core.relayBody({ type, id: 'a1b2c3d4e5f6', extra: 1 }), { message: { type, id: 'a1b2c3d4e5f6' } }, type)
+    for (const id of ['', 'a'.repeat(65), 'a/b', 'a\nb', 3, null, undefined]) assert.equal(core.relayBody({ type, id }), null, `${type} ${String(id).slice(0, 8)}`)
+  }
+  assert.deepEqual(core.relayBody({ type: 'queueTarget', id: 'a1b2c3d4e5f6', session: '' }), { message: { type: 'queueTarget', id: 'a1b2c3d4e5f6', session: '' } })
+  assert.deepEqual(core.relayBody({ type: 'queueTarget', id: 'a1b2c3d4e5f6', session: 'sessao-1' }), { message: { type: 'queueTarget', id: 'a1b2c3d4e5f6', session: 'sessao-1' } })
+  assert.equal(core.relayBody({ type: 'queueTarget', id: '', session: 'x' }), null)
+  assert.equal(core.relayBody({ type: 'queueTarget', id: 'a1b2c3d4e5f6', session: 'a/b' }), null)
+  assert.equal(core.relayBody({ type: 'queueTarget', id: 'a1b2c3d4e5f6' }), null)
+  // colar e usar nunca saem do celular (área de transferência e janelas do PC)
+  assert.equal(core.relayBody({ type: 'queuePaste', session: '' }), null)
+  assert.equal(core.relayBody({ type: 'queueUse', id: 'a1b2c3d4e5f6', project: 'x' }), null)
+})
+
+test('relayBody da fila = regras da ponte (relay.js): o que um lado recusa o outro recusa', () => {
+  const samples = [
+    { type: 'queueAdd', text: 'oi', session: '' },
+    { type: 'queueAdd', text: 'x'.repeat(2001), session: '' },
+    { type: 'queueAdd', text: 'a\u0001b', session: '' },
+    { type: 'queueAdd', text: '  ', session: '' },
+    { type: 'queueAdd', text: 'oi', session: 'a/b' },
+    { type: 'queueAdd', text: 'oi' },
+    { type: 'queueRemove', id: 'abc' },
+    { type: 'queueRemove', id: '' },
+    { type: 'queueUp', id: 'a b' },
+    { type: 'queueTarget', id: 'abc', session: 'def' },
+    { type: 'queueTarget', id: 'abc', session: 'd e' },
+    { type: 'queueTarget', id: 'abc', session: 1 },
+  ]
+  for (const message of samples) {
+    const ts = core.relayBody(message)
+    const bridgeSide = RULES[message.type].build(message)
+    assert.equal(ts === null, bridgeSide === null, JSON.stringify(message).slice(0, 60))
+    if (ts) assert.deepEqual(ts.message, bridgeSide)
+  }
+  for (const type of ['queue', 'queueAdd', 'queueRemove', 'queueUp', 'queueTarget']) assert.equal(RULES[type].light, true, `${type} vale no Modo Jogo`)
+})
+
+test('parseMirror mantém a fila (mirror) e descarta o aviso queueSent (skip)', () => {
+  const parsed = core.parseMirror({ seq: 1, epoch: 'aaaaaaaaaaaaaaaa', reset: false, msgs: [{ type: 'queue', items: [{ id: 'a', text: 'x', session: '' }] }, { type: 'queueSent', id: 'a', session: '', text: 'segredo' }] })
+  assert.deepEqual(parsed.msgs.map((m) => m.type), ['queue'])
+})
+
+test('countWithText: o campo do celular só limpa quando sobe a contagem de itens com aquele texto', async () => {
+  const queue = await import('../../src/lib/queue.ts')
+  const item = (id, text) => ({ id, text, session: '' })
+  const items = [item('a', 'rodar testes'), item('b', 'outro'), item('c', 'rodar testes')]
+  assert.equal(queue.countWithText(items, 'rodar testes'), 2, 'texto repetido conta todos')
+  assert.equal(queue.countWithText(items, '  rodar testes \r\n'), 2, 'o host tira os espaços das pontas')
+  assert.equal(queue.countWithText(items, 'nada'), 0)
+  assert.equal(queue.countWithText(items, '   '), 0)
+  // a ponte corta em 1000: o item volta cortado e ainda conta
+  const long = 'z'.repeat(1500)
+  assert.equal(queue.countWithText([item('d', 'z'.repeat(1000))], long), 1)
+  // antes de enviar havia 2; com o terceiro de volta, sobe para 3 = confirmou; sem ele continua 2 = ainda não chegou
+  const before = queue.countWithText(items, 'rodar testes')
+  assert.equal(queue.countWithText([...items, item('e', 'rodar testes')], 'rodar testes') > before, true)
+  assert.equal(queue.countWithText(items, 'rodar testes') > before, false)
+})
+
+test('parseQueueItems: a lista do host se defende do formato ({} do PowerShell, item torto, sessão ausente)', async () => {
+  const queue = await import('../../src/lib/queue.ts')
+  assert.deepEqual(queue.parseQueueItems({}), [])
+  assert.deepEqual(queue.parseQueueItems(null), [])
+  assert.deepEqual(queue.parseQueueItems([{ id: 'a', text: 'x' }, { id: 1, text: 'y' }, { id: 'b', text: 5 }, null, 'z', { id: 'c', text: 'w', session: 's' }]), [
+    { id: 'a', text: 'x', session: '' },
+    { id: 'c', text: 'w', session: 's' },
+  ])
 })
 
 test('createSlider: um pedido por intervalo e o último valor sempre sai', () => {

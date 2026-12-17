@@ -4,6 +4,7 @@ import { effortLabel, modelColor, modelLabel, runningCount, type AgentRun, type 
 import { formatAgo, formatDuration, type ClaudeSession } from '../lib/claude'
 import type { ClaudeSessionOrigin } from '../lib/integration'
 import { useNow } from '../hooks/use-now'
+import { useRemote } from '../hooks/use-remote'
 
 interface AgentsTabProps {
   groups: SessionAgents[]
@@ -84,14 +85,25 @@ function elapsed(agent: AgentRun, now: number) {
 const clock = (ms: number) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
 function Row({ agent, now, open, onToggle }: { agent: AgentRun; now: number; open: boolean; onToggle: () => void }) {
+  const remote = useRemote()
   const time = elapsed(agent, now)
+  const timeLabel = (
+    <span className="w-[58px] shrink-0 text-right text-[11.5px] text-white/45 tabular-nums" title={agent.finishedAt ? `Terminou ${formatAgo(now - agent.finishedAt)}` : undefined}>
+      {time}
+    </span>
+  )
   return (
     <div>
       <button
         type="button"
         onClick={onToggle}
         title={open ? 'Recolher' : 'Ver o pedido e o resultado'}
-        className="flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition hover:bg-white/[0.05]"
+        // celular: modelo e tempo descem para uma segunda linha (a linha inteira não cabe em 360 px)
+        className={
+          remote
+            ? 'grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2.5 gap-y-1 rounded-lg px-2 py-1.5 text-left transition hover:bg-white/[0.05]'
+            : 'flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition hover:bg-white/[0.05]'
+        }
       >
         <StateIcon agent={agent} />
         <span className="min-w-0 flex-1">
@@ -110,13 +122,21 @@ function Row({ agent, now, open, onToggle }: { agent: AgentRun; now: number; ope
             <AgentLine agent={agent} now={now} />
           </span>
         </span>
-        <ModelChip model={agent.model} effort={agent.effort} />
-        <span className="w-[58px] shrink-0 text-right text-[11.5px] text-white/45 tabular-nums" title={agent.finishedAt ? `Terminou ${formatAgo(now - agent.finishedAt)}` : undefined}>
-          {time}
-        </span>
+        {remote ? (
+          <span className="col-start-2 flex min-w-0 items-center gap-2">
+            <ModelChip model={agent.model} effort={agent.effort} />
+            <span className="flex-1" />
+            {timeLabel}
+          </span>
+        ) : (
+          <>
+            <ModelChip model={agent.model} effort={agent.effort} />
+            {timeLabel}
+          </>
+        )}
       </button>
       {open && (
-        <div className="mt-0.5 mb-1 ml-[33px] flex flex-col gap-1.5 rounded-lg bg-black/30 px-3 py-2 text-[11.5px] leading-snug shadow-[inset_0_0_0_1px_rgb(255_255_255/0.04)]">
+        <div className={`mt-0.5 mb-1 ml-[33px] flex flex-col gap-1.5 rounded-lg bg-black/30 px-3 py-2 text-[11.5px] leading-snug shadow-[inset_0_0_0_1px_rgb(255_255_255/0.04)] ${remote ? '[overflow-wrap:anywhere]' : ''}`}>
           {agent.prompt && (
             <p className="text-white/60">
               <span className="mr-1.5 font-semibold text-white/35">Pedido</span>
@@ -142,10 +162,37 @@ function Row({ agent, now, open, onToggle }: { agent: AgentRun; now: number; ope
 
 // Sessão (orquestradora): título, modelo e esforço, contexto e quantos agentes rodam
 function SessionHeader({ group, session, running }: { group: SessionAgents; session?: ClaudeSession; running: number }) {
+  const remote = useRemote()
   const info: SessionInfo | null = group.info
   const title = session?.topic || info?.name || session?.project || 'Sessão do Claude Code'
   const sub = session && session.topic ? session.project : ''
   const total = group.agents.length
+  if (remote) {
+    // celular: duas linhas (título; depois modelo, contexto e quantos rodam), sem rolagem lateral em 360 px
+    return (
+      <div className="flex min-w-0 flex-col gap-1 px-2 pb-1.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Workflow size={15} className={`shrink-0 ${running ? 'text-violet-300' : 'text-white/35'}`} />
+          <span className="min-w-0 truncate text-[13px] font-semibold text-white">{title}</span>
+          {sub && <span className="max-w-[35%] shrink-0 truncate text-[11.5px] text-white/35">{sub}</span>}
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 pl-[25px]">
+          {info && (info.modelId || info.model) && <ModelChip model={info.modelId || info.model} effort={info.effort} title={`Sessão principal: ${modelLabel(info.modelId || info.model)}${info.effort ? ` · esforço ${effortLabel(info.effort)}` : ''}`} />}
+          {info && info.context !== null && (
+            <span className="flex shrink-0 items-center gap-1.5 text-[10.5px] text-white/40 tabular-nums">
+              <span className="h-[3px] w-[60px] overflow-hidden rounded-full bg-white/12">
+                <span className="block h-full rounded-full" style={{ width: `${info.context}%`, background: contextColor(info.context) }} />
+              </span>
+              {info.context}%
+            </span>
+          )}
+          <span className={`ml-auto shrink-0 text-right text-[11.5px] font-semibold tabular-nums ${running ? 'text-violet-300' : 'text-white/40'}`}>
+            {running ? `${running}/${total} rodando` : `${total} ${total === 1 ? 'agente' : 'agentes'}`}
+          </span>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="flex min-w-0 items-center gap-2.5 px-2 pb-1.5">
       <Workflow size={15} className={`shrink-0 ${running ? 'text-violet-300' : 'text-white/35'}`} />
@@ -172,6 +219,7 @@ function SessionHeader({ group, session, running }: { group: SessionAgents; sess
 
 // Aba Agentes do painel: subagentes por sessão (quem é quem, modelo, o que faz, tempo e como terminou)
 export function AgentsTab({ groups, sessions, now, onFocus }: AgentsTabProps) {
+  const remote = useRemote()
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const anyRunning = groups.some((g) => g.agents.some((a) => a.state === 'running'))
   // Cronômetro dos agentes: relógio próprio só com a aba na tela e agente rodando (o `now` do painel só anda com sessão trabalhando)
@@ -202,7 +250,7 @@ export function AgentsTab({ groups, sessions, now, onFocus }: AgentsTabProps) {
         const header = <SessionHeader group={group} session={session} running={running} />
         return (
           <section key={group.sessionId} className="card shrink-0 px-2 py-2.5">
-            {session ? (
+            {session && !remote ? (
               <div className="cursor-pointer rounded-lg transition hover:bg-white/[0.04]" title={session.origin === 'desktop' ? 'Abrir no Claude Desktop' : `Abrir ${session.project}`} onClick={() => onFocus(session.project, session.origin)}>
                 {header}
               </div>

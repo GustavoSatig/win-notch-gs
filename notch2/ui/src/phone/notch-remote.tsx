@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { AgentsTab } from '../components/agents-tab'
 import { ClaudeCard } from '../components/claude-card'
 import { MediaCard } from '../components/media-card'
+import { QueueTab } from '../components/queue-tab'
 import { ClockCard, MascotCard } from '../components/side-cards'
 import type { DeviceActions } from '../components/device-panel'
 import { NoteTab } from '../components/note-tab'
 import type { PermissionDecision } from '../components/permission-actions'
 import { useAccessories } from '../hooks/use-accessories'
+import { useAgents } from '../hooks/use-agents'
 import { CapabilitiesContext, useCapabilities } from '../hooks/use-capabilities'
 import { useClaude } from '../hooks/use-claude'
 import { useClock } from '../hooks/use-clock'
@@ -17,19 +20,22 @@ import { ModulesContext, useActiveModules, useModule } from '../hooks/use-module
 import { useNotchSettings } from '../hooks/use-notch-settings'
 import { useNow } from '../hooks/use-now'
 import { usePrinter } from '../hooks/use-printer'
+import { useQueue } from '../hooks/use-queue'
 import { RemoteContext } from '../hooks/use-remote'
 import { useUsage } from '../hooks/use-usage'
 import { installTransport, send } from '../lib/bridge'
 import { moodFor, type PermissionRequest, type QuestionAnswers } from '../lib/claude'
 import { describeLook, claudeUsage, isNearLimit, nekoLook } from '../lib/neko'
 import { remoteCapabilities } from '../lib/remote'
+import { agentsSummary } from '../lib/today'
 import { createMirrorTransport, type MirrorStatus } from './mirror-transport'
 import { PROBLEM_TEXT } from './mirror-core'
 import { ConfirmStep } from './confirm-sheet'
 import { answerRequest, type NoteTarget } from './phone-api'
 import { answersToIndexes } from './phone-logic'
+import { RemoteScreen, ViewButtons, type AgoraView } from './remote-views'
 
-// O notch do PC dentro do app do celular (aba Agora, com "Notch inteiro no celular" ligado no PC): os MESMOS hooks e cartões do notch,
+// O notch do PC dentro do app do celular (abas Agora e Controle, com "Notch inteiro no celular" ligado no PC): os MESMOS hooks e cartões do notch,
 // alimentados pelo transporte `relay` (long-poll da ponte) em vez do WebView2. Não roda janela, hover, bounds, dock nem menus.
 // Pedido do Claude continua por POST /api/claude/answer (o relay recusa `permission`). Contrato: docs/planos/celular-notch-inteiro.md.
 
@@ -75,7 +81,20 @@ function useRemoteAnswers(allRequests: PermissionRequest[], note: NoteTarget, on
   return { requests, decide, answer }
 }
 
-function RemoteAgora({ note, onRevoked }: { note: NoteTarget; onRevoked: () => void }) {
+/**
+ * Aba Agora: os cartões e, por cima deles, a Fila e os Agentes (como a Fila e os Agentes do notch do PC). Os hooks de dados ficam sempre montados
+ * para o número do botão andar ao vivo; saiu da aba (ou o módulo foi desligado no PC) volta para os cartões.
+ */
+function RemoteAgora({ note, active, onRevoked }: { note: NoteTarget; active: boolean; onRevoked: () => void }) {
+  const [view, setView] = useState<AgoraView>('cards')
+  const agentGroups = useAgents()
+  const queue = useQueue()
+  const queueModule = useModule('queue')
+  const claudeModule = useModule('claude')
+  const queueOn = queueModule && claudeModule
+  const agentsOn = useModule('agents')
+  const shown: AgoraView = !active || (view === 'queue' && !queueOn) || (view === 'agents' && !agentsOn) ? 'cards' : view
+  if (view !== shown) setView(shown)
   const { sessions, requests: allRequests, limit, tick } = useClaude()
   const { settings } = useNotchSettings()
   const usage = claudeUsage(useUsage(settings.usageAccounts).sources)
@@ -87,9 +106,24 @@ function RemoteAgora({ note, onRevoked }: { note: NoteTarget; onRevoked: () => v
   const mood = moodFor(sessions, requests, tick, limit, isNearLimit(usage), settings.neko)
   const look = nekoLook(sessions, Boolean(playing))
   const mediaAction = useCallback((id: string, action: 'playpause' | 'next' | 'prev') => send({ type: 'media', id, action }), [])
+  if (shown === 'queue') {
+    return (
+      <RemoteScreen title="Fila" onBack={() => setView('cards')}>
+        <QueueTab items={queue.items} targets={queue.targets} actions={queue.actions} project="" autoSend={settings.autoQueue} onTyping={NO_OP} />
+      </RemoteScreen>
+    )
+  }
+  if (shown === 'agents') {
+    return (
+      <RemoteScreen title="Agentes" onBack={() => setView('cards')}>
+        <AgentsTab groups={agentGroups} sessions={sessions} now={now} onFocus={NO_OP} />
+      </RemoteScreen>
+    )
+  }
   return (
     <div className="notch-remote flex flex-col gap-3">
-      <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onAnswer={answer} onFocus={NO_OP} limit={limit} />
+      <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={decide} onAnswer={answer} onFocus={NO_OP} limit={limit} agents={agentGroups} onAgents={agentsOn ? () => setView('agents') : undefined} />
+      <ViewButtons queue={queueOn} queueCount={queue.items.length} agents={agentsOn} agentsSummary={agentsSummary(agentGroups)} onOpen={setView} />
       <MediaCard sessions={media} images={images} now={now} onAction={mediaAction} onFocus={NO_OP} />
       <div className="grid grid-cols-[1fr_1.4fr] gap-3">
         <ClockCard now={clock} next={null} onOpen={NO_OP} />
@@ -182,7 +216,7 @@ export function PhoneNotch({ note, tab, onRevoked }: { note: NoteTarget; tab: Re
           <div className={status.ready ? '' : 'hidden'}>
             {/* As duas abas ficam montadas: o estado vem do espelho e não se perde ao trocar (a Agora só fica escondida; a Note só liga os vigias com `active`) */}
             <div className={tab === 'now' ? '' : 'hidden'}>
-              <RemoteAgora key={`${host}-${token}`} note={note2} onRevoked={onRevoked} />
+              <RemoteAgora key={`${host}-${token}`} note={note2} active={tab === 'now'} onRevoked={onRevoked} />
             </div>
             <RemoteNote active={tab === 'control'} />
           </div>

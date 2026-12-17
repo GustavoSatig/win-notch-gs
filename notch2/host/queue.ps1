@@ -10,7 +10,7 @@ $QUEUE_TEXT_MAX = 8000   # caracteres por prompt
 function Get-PromptQueue {
     if (-not (Test-Path $QUEUE_FILE)) { return @() }
     try { @(Get-Content $QUEUE_FILE -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.id -and $_.texto }) }
-    catch { Write-NotchLog "Fila: $_"; @() }
+    catch { Write-NotchLog "Fila: $($_.Exception.GetType().Name)"; @() }   # só o tipo do erro: a mensagem pode trazer um pedaço do texto da fila
 }
 
 function Save-PromptQueue($entries) {

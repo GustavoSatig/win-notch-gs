@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
 import type { RawSession } from '../lib/claude'
 import type { ClaudeSessionOrigin } from '../lib/integration'
-import { queueTargets, type QueueItem, type QueueSent } from '../lib/queue'
+import { parseQueueItems, queueTargets, type QueueItem, type QueueSent } from '../lib/queue'
 
 const SENT_PEEK_MS = 6000 // aviso "Fila → sessão" fica alguns segundos
 
@@ -16,7 +16,7 @@ export function useQueue() {
   useEffect(
     () =>
       onHostMessage((message) => {
-        if (message.type === 'queue') setItems(message.items.map((item) => ({ ...item, session: item.session ?? '' })))
+        if (message.type === 'queue') setItems(parseQueueItems(message.items))
         else if (message.type === 'claude') setSessions(message.sessions)
         else if (message.type === 'queueSent') setSent({ id: message.id, session: message.session, text: message.text })
       }),

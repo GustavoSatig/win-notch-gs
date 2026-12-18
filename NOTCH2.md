@@ -402,7 +402,7 @@ Alvos: Windows (como hoje) e **Linux Mint (Cinnamon) + i3wm**, os dois em X11. C
 | 6 | Neko N2 (bichos) (#15) ∥ N3 (enfeites) (#16): juntadas na main em 07/12, esperando o teste do Gustavo | `docs/planos/neko-novo.md` | — |
 | 7 | Neko N4 (gestos) (#17) ∥ N5 (pacotes) (#18): juntadas na main em 08/12, esperando o teste do Gustavo | `docs/planos/neko-novo.md` | — |
 | 8 | Conectar a conta pessoal do GitHub e dar push ✅ 07/12 (alias SSH `github-pessoal` no ThinkPad) | — | — |
-| 9 | Release v0.5.0 ✅ publicada em 08/12 (e a v0.5.1 em 10/12) | `docs/planos/release-v0-5-0.md` | — |
+| 9 | Release v0.5.0 ✅ publicada em 08/12 (a v0.5.1 em 10/12 e a v0.6.0 em 18/12) | `docs/planos/release-v0-5-0.md` | — |
 | 10 | Barra sobreposta (#20) ∥ Q1, aba Chat e contexto do dia (#21): juntadas na main em 08/12 → Q2, chat pelo `claude -p` (#22): juntada em 08/12; as três esperando o teste do Gustavo | `docs/planos/barra-sobreposta.md`, `docs/planos/fase-q-chat.md` | — |
 | 11 | N2, ambientes do trabalho: levantamento (#19) e respostas ✅ 08/12; comando de lista no serviço do trabalho (#23, PR aberto, fora deste repo) → N2a, aba Trabalho (#24): juntada em 08/12, esperando o teste do Gustavo → N2b (quando o comando estiver instalado) | `docs/planos/fase-n2-trabalho.md` | — |
 | 12 | Celular e Conexões (a numeração das sessões `Hub - notch` recomeçou em #1 em 11/12; abaixo vale a de 12/12): Tailscale pelo notch (#24), Apps e energia (#25), Ver a tela (#26), Avisos do Claude (#27), Abrir com o note desligado (#28), Nunca perder os notes (#29), Notch inteiro parte 1 + abas e atividade (#30), Controlar a tela (#31): ✅ juntadas em 12/12, esperando o teste no Android | `docs/planos/celular.md`, `celular-mais-controles.md`, `celular-notch-inteiro.md` | — |

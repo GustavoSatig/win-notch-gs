@@ -52,7 +52,7 @@ Antes disso, nada em andamento. As cinco fases que rodaram em paralelo (Atalhos,
 12. Central configurável: escolher o que aparece na aba Controle, ver prévia, arrastar e redimensionar, e o app que cada botão abre (Windows e Linux) — ideia registrada em `docs/ideias-para-depois.md` §5; **planejar só depois da fila de hoje**
 13. Jogo › Modo Jogo abre Steam e FACEIT ao ligar (lista "abrir ao ligar" na config do notch, vale também no botão do celular; o anti-cheat só liga pelo app da FACEIT) — ideia em `docs/ideias-para-depois.md` §6; **só planejar quando o Gustavo pedir**
 14. Tela › Brilho do monitor externo (DDC/CI): hoje o slider só mexe na tela interna e o Avell vive no AOC; **começar por um teste de viabilidade** (tamanho M)
-15. Notch › Release nova da interface: a `v0.5.1` (10/12) está uns 130 commits atrás da main; vale se alguém instala sem Node (tamanho P)
+15. ~~Notch › Release nova da interface (tamanho P)~~ ✅ **`v0.6.0` publicada em 18/12** (orquestradora), com os comandos de instalar e atualizar do Windows e do Linux nas notas
 16. Energia › Limite de carga da Avell (bateria com ~66% de saúde, sempre na tomada; hoje só aparece como "(G) ativar limite de carga" no `PLAN.md`, Fase 0) (tamanho P)
 17. ~~Consertos de carona (tamanho P)~~ ✅ **juntada em 17/12 (#60)**; sobra só a release e o limite de carga como itens à parte: log do uso com data quando a leitura é de outro dia (`notch2/host/usage.ps1`) e testes do Linux que pulam sozinhos quando falta o módulo `x11`
 

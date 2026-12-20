@@ -766,7 +766,7 @@ Mesmos formatos de mensagem do Windows (`ui/src/lib/media.ts`, `device.ts`, `sou
 | Acessórios (`accessories`) | UPower `EnumerateDevices` (mouse, teclado, fone, controle) | a cada 2 min e no `battery` |
 | Wi-Fi e cabo (`controls`, `network`) | NetworkManager: `GetDevices`, `WirelessEnabled`, ponto de acesso ativo, `Wired.Speed`, `RequestScan`, `ActivateConnection` (rede salva), `AddAndActivateConnection` (senha; WPA2 ou WPA3 conforme o AP; oculta), `Delete` (`wifiForget`). Entrar espera a conexão ativar por até 15 s; falhou, apaga só a conexão que criou. A senha não vai para log nem mensagem. Ping pelo `ping`; Tailscale pela interface `tailscale0` | com `netWatch` (a cada 3 s; listas a cada 5 leituras); `scanError` sempre `null` |
 | Bluetooth (`controls`, `bluetooth`) | BlueZ: `Adapter1.Powered` (rádio travado: `rfkill unblock bluetooth` e tenta de novo), `Device1` pareados, `Battery1.Percentage` (só conectado), `Connect`/`Disconnect` em qualquer tipo (`canConnect: true`); id `bt:<mac em minúsculas>` | sinais do BlueZ só com `btWatch` |
-| Atalhos (`launch`) | lista fixa por WM em `launch.js` (Configurações, monitor do sistema, print, bloquear; Wi-Fi e Bluetooth abrem `nm-connection-editor`/`blueman-manager`). Programa ausente só gera log | no clique |
+| Atalhos (`launch`) | lista fixa por WM em `launch.js` (Configurações, monitor do sistema, print, bloquear, suspender, hibernar; Wi-Fi e Bluetooth abrem `nm-connection-editor`/`blueman-manager`). `hibernate` = `systemctl hibernate`, e o `main.js` só deixa passar com a capacidade `hibernate` (8.9); sem ela o pedido é recusado e logado. Programa ausente só gera log | no clique |
 | Fila (`queue`) | `fila.json` e o protocolo `.proximo`/`.perguntando`/`.enviado` da seção 3, portado de `queue-dispatch.ps1`; `.proximo` gravado sem sobrescrever um existente; `.perguntando` parado há 150 s é apagado | `fs.watch` na pasta `claude/` (sessões e `.enviado`); o `fila.json` só o host grava |
 | Uso (`usage`) | `~/.claude.json` › `cachedUsageUtilization` (varredura do texto, só essa chave; nunca o resto do arquivo) junto com os `uso/claude*.json` (um por conta; mesma separação por conta da seção 3); `usageInstall` roda `notch/claude/instalar-statusline.js` com o Node do `PATH` (senão o do Electron) | `fs.watch` (1 s de espera) |
 | Chat de IA (`chat`, `chatSend`, `chatStream`, `chatCancel`, `chatNew`, `chatOpen`, `chatDelete`, `chatCopy`, `chatState`) | `linux/chat.js`: os mesmos argumentos, arquivos e regras da seção 2.8; `spawn` com `detached` (grupo próprio) + `readline`; Parar = `SIGTERM` no grupo e `SIGKILL` 3 s depois; copiar pelo `clipboard` do Electron. Módulo `chat` desligado ou fechar o host encerram o turno | só durante a resposta: as linhas juntadas a cada 50 ms |
@@ -815,6 +815,24 @@ Mesmos formatos de mensagem do Windows (`ui/src/lib/dock.ts`, `apps.ts`, `screen
 | Modo Jogo (`gameMode`, `game`, `gameConfig`) | só o arquivo `modo-jogo.ativo` na pasta de dados (criado atômico, apagado ao desligar); `game {on}` e `controls.gameMode.on` seguem o arquivo, inclusive criado ou apagado por fora. `gameConfig` responde `{ closeApps: [], killApps: [], stopWsl: false, avellTurbo: false, anticheatPause: false, apps: [], hasAvell: false }` e `gameConfigSave` não grava nada | `fs.watch` da pasta (filtrando o nome) + conferência a cada 15 s |
 
 Ao fechar, o host devolve a reserva (espera no máximo 1,5 s) antes de sair.
+
+### 8.9 Energia pelo notch (`power.js`)
+
+Mesmas mensagens do host do Windows (seção 2.11 e plano `docs/planos/acabamento-final.md` §2 e §3.1); aqui só o que muda no Linux.
+
+| Mensagem | O que o host Linux faz |
+| :--- | :--- |
+| `powerAsk { action: 'restart'\|'shutdown'\|'signout' }` (U->H) | começa a contagem de **10 s** com origem `notch` e manda `remotePower { action, until, origin: 'notch' }` (`until` em ms desde 1970). Outra ação (`sleep`, `hibernate`, `lock`, texto livre) é ignorada e logada. Já há contagem: ignora e loga. **Recusa** sem a interface carregada (o cartão não apareceria) e com tela cheia na tela do notch. Modo Jogo não bloqueia |
+| `powerNow {}` (U->H) | executa já a contagem em andamento (só origem `notch`); sem contagem, ignora |
+| `remotePowerCancel {}` (U->H) | cancela e manda `remotePower { action: null }`; sem contagem não faz nada |
+| `remotePower` (H->U) | ao começar (`origin: 'notch'`), ao cancelar e ao terminar (`action: null`). No `ready` (interface recarregou) o host manda de novo a contagem em andamento, com o mesmo `until`; sem contagem não manda nada. O Linux nunca cria origem `celular` (não há ponte do celular) |
+
+- **Executar:** ao fim dos 10 s ou em `powerNow`, manda `remotePower` com `action: null` e chama o `launch` da ação: `systemctl reboot`, `systemctl poweroff`, ou `i3-msg exit` / `cinnamon-session-quit` (8.6). Comando ausente do PATH só vira log. Se o timer disparar mais de 5 s depois do prazo (o notebook dormiu no meio), **cancela** em vez de desligar.
+- **Cancelamentos automáticos:** tela cheia na tela do notch (`fullscreen.js`, a mesma regra do 8.8) e fechar o notch (`before-quit`).
+- **Não passam por contagem:** Suspender (`systemctl suspend`), Hibernar (`systemctl hibernate`) e Bloquear; a interface manda `launch` direto.
+- **Capacidades:** `powerCountdown` = `true` sempre; `hibernate` = logind `org.freedesktop.login1.Manager.CanHibernate` (barramento do sistema, `/org/freedesktop/login1`) respondeu `yes`. `challenge`, `no`, `na`, erro ou 2 s sem resposta = `false`. Lido **uma vez** no começo do host (`dbus.js` › `logindCan`); o `ready` espera o que faltar dos 2 s antes de mandar `capabilities`.
+- **Log:** `Energia: hibernar disponível` ou `indisponível (logind: <resposta>)` uma vez; `Energia: <ação> em 10 s (notch)`; `Energia: <ação> (notch)`; `Energia: <ação> agora (notch)`; `Energia: <ação> cancelada (<motivo>)`.
+- **Testes:** `linux/testes/energia.test.js` (relógio, timer, lançador e barramento falsos; nada desliga de verdade). Roteiro no notch real (só para quem estiver num Linux de verdade): abrir o menu de energia, Reiniciar… e Cancelar na contagem; deixar a contagem de Desligar acontecer só em máquina que pode desligar.
 
 Para escrever **outro** host (ex.: Tauri, Wayland com layer-shell): (1) implementar o transporte (seção 1), (2) mandar `capabilities` com `false` para o que não existir, (3) ler e escrever os arquivos da seção 3 na pasta de `dataDir()`. Wayland não deixa capturar tecla global nem listar janelas sem o IPC do compositor, e o GNOME não implementa `wlr-layer-shell`.
 

@@ -710,3 +710,8 @@
 - Arquivos: `host/device.ps1`, `remote.ps1`, `notch2.ps1`, `capabilities.ps1`; testes `energia`, `remoto`, `api`, `capacidades-modulos`; `CONTRATOS.md` §2.5 e §6.
   → desfazer: `git revert` do commit e reabrir o notch pelo Menu Iniciar
 - Testes na junção: `energia`, `api`, `capacidades-modulos`, `cs-bundle`, `host-lint` e parser ok; `remoto` com as 3 falhas do Notepad++ que já falhavam na main (nome do `.exe` desta máquina). **Não testado de verdade:** suspender, hibernar e desligar (só gravadores); vai no roteiro §7 do plano.
+## 20/12/2026 — Energia › Desligar pelo notch (parte 3 de 3): Linux
+- `Hub - notch #64` (Sonnet, esforço alto). `notch2/linux/power.js` (novo): contagem de 10 s (`powerAsk`, `powerNow`, `remotePowerCancel`), uma por vez, cancela em tela cheia, ao fechar e se o timer disparar mais de 5 s atrasado (o note dormiu no meio); recusada sem a interface carregada. Hibernar por `systemctl hibernate` só com o `CanHibernate` do logind = `yes` (lido uma vez, 2 s de prazo).
+- Arquivos: `linux/power.js`, `launch.js`, `capabilities.js`, `dbus.js`, `main.js`, `testes/energia.test.js` (17 testes); `CONTRATOS.md` §8.6 e §8.9.
+  → desfazer: `git revert` do commit
+- Testes na junção: `energia.test.js` 17/17; a suíte do Linux 177/178 (o teste do chat falha de vez em quando com a máquina carregada: `EBUSY` na pasta temporária, sem relação com a fase). **Não testado no Linux real.**

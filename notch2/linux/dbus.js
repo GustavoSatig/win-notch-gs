@@ -196,4 +196,18 @@ function createBus(kind, { log, connect }) {
 
 /** @typedef {ReturnType<typeof createBus>} Bus */
 
-module.exports = { createBus, unwrap, matchRule, signalMatches }
+const LOGIND_CAN_TIMEOUT_MS = 2000
+
+/**
+ * Pergunta ao logind se a ação é possível (CanHibernate, CanSuspend...): devolve o texto ("yes", "no", "na", "challenge")
+ * ou null se o barramento falhar ou não responder em 2 s.
+ * @param {{ call: Bus['call'] }} bus barramento do sistema
+ * @param {'CanHibernate' | 'CanSuspend' | 'CanReboot' | 'CanPowerOff'} member
+ * @returns {Promise<string | null>}
+ */
+async function logindCan(bus, member) {
+  const r = await bus.call({ destination: 'org.freedesktop.login1', path: '/org/freedesktop/login1', interface: 'org.freedesktop.login1.Manager', member }, { timeoutMs: LOGIND_CAN_TIMEOUT_MS })
+  return r && typeof r[0] === 'string' ? r[0] : null
+}
+
+module.exports = { createBus, unwrap, matchRule, signalMatches, logindCan }

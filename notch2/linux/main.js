@@ -4,7 +4,8 @@
 // e faz a ponte com o hook do Claude Code. Lançador: notch2/linux/notch.sh (força --ozone-platform=x11).
 // Arquivos: window.js (janela e foco), claude.js (sessões e pedidos), settings.js (config.json), wm/* (X11, i3), preload.js (ponte).
 // L2 (sistema): media.js (MPRIS), device.js (aba Note) com audio.js, brightness.js, system.js, network.js, bluetooth.js e launch.js;
-// queue.js (Fila), usage.js (uso da IA), agents.js (subagentes); dbus.js (barramentos da sessão e do sistema).
+// queue.js (Fila), usage.js (uso da IA), agents.js (subagentes); dbus.js (barramentos da sessão e do sistema);
+// power.js (contagem de 10 s de Reiniciar, Desligar e Sair; Suspender, Hibernar e Bloquear vão direto pelo launch.js).
 // L3: placement.js (lugar da janela, arrastar, ilha, telas; contas em drag.js e screens.js), dock.js (dock e aba Apps, com windows.js
 // e apps.js), reserve.js (espaço na base no Modo Dock), fullscreen.js (some com tela cheia) e game.js (Modo Jogo simples).
 // Contrato de mensagens: notch2/CONTRATOS.md e notch2/ui/src/contracts/messages.ts.
@@ -23,7 +24,7 @@ const { createClaude } = require('./claude')
 const { createSound } = require('./sound')
 const { focusProject, focusApp } = require('./focus')
 const { zoomFor } = require('./geometry')
-const { createBus } = require('./dbus')
+const { createBus, logindCan } = require('./dbus')
 const { createMedia } = require('./media')
 const { createAudio } = require('./audio')
 const { createBrightness } = require('./brightness')
@@ -31,6 +32,7 @@ const { createSystem } = require('./system')
 const { createNetwork } = require('./network')
 const { createBluetooth } = require('./bluetooth')
 const { createLauncher } = require('./launch')
+const { createPowerCountdown, hibernateAllowed } = require('./power')
 const { createDevice } = require('./device')
 const { createQueue } = require('./queue')
 const { createUsage } = require('./usage')
@@ -120,6 +122,24 @@ function main() {
   const systemBus = createBus('system', { log })
   /** @type {(target: unknown) => boolean} trocado depois que o WM é detectado (a lista de atalhos depende dele) */
   let launcher = () => false
+  /** logind `CanHibernate` = yes (lido uma vez, no começo; capacidade `hibernate`) */
+  let canHibernate = false
+  /** @type {Promise<void> | null} */
+  let canHibernateRead = null
+  /** Lê o CanHibernate uma vez (2 s no máximo); erro ou "challenge" = não hibernar */
+  function readCanHibernate() {
+    if (!canHibernateRead) {
+      canHibernateRead = logindCan(systemBus, 'CanHibernate')
+        .then((v) => { canHibernate = hibernateAllowed(v); log(`Energia: hibernar ${canHibernate ? 'disponível' : `indisponível (logind: ${v === null ? 'sem resposta' : v})`}`) })
+        .catch((e) => { canHibernate = false; log(`Energia: CanHibernate falhou: ${e instanceof Error ? e.message : e}`) })
+    }
+    return canHibernateRead
+  }
+  /** Atalhos (launch): hibernar só passa com a capacidade, senão a interface antiga ou um pedido torto hibernaria sem poder */
+  function launchGuarded(/** @type {unknown} */ target) {
+    if (String(target) === 'hibernate' && !canHibernate) { log('Abrir hibernate: recusado (o logind não permite hibernar)'); return false }
+    return launcher(target)
+  }
   const nvidiaSmi = findOnPath('nvidia-smi', process.env.PATH, fs.existsSync) ? 'nvidia-smi' : null
   const media = createMedia({
     bus: sessionBus, send, log,
@@ -131,7 +151,8 @@ function main() {
   const network = createNetwork({ bus: systemBus, send, log, onControlsChange: () => { if (device.watching) device.sendControls(true) } })
   const bluetooth = createBluetooth({ bus: systemBus, send, log, onControlsChange: () => { if (device.watching) device.sendControls(true) } })
   const game = createGame({ flag: paths.gameFlag, send, log, onChange: () => { if (device.watching) device.sendControls() } })
-  const device = createDevice({ send, log, brightness, audio, network, bluetooth, system, launch: (t) => launcher(t), gameOn: () => game.isOn() })
+  const device = createDevice({ send, log, brightness, audio, network, bluetooth, system, launch: (t) => launchGuarded(t), gameOn: () => game.isOn() })
+  const power = createPowerCountdown({ send, launch: (t) => launchGuarded(t), log, uiReady: () => uiReady, fullscreen: () => Boolean(fullscreen && fullscreen.hidden) })
   const queue = createQueue({
     paths, send, log,
     enabled: () => moduleOn('queue') && moduleOn('claude'),
@@ -296,15 +317,17 @@ function main() {
     if (owner && (!moduleOn(owner) || (owner === 'queue' && !moduleOn('claude')))) return
     switch (msg.type) {
       case 'ready':
+        await readCanHibernate() // já lido no início; espera no máximo o que faltar dos 2 s
         uiReady = true
         send({ type: 'hello', version: VERSION, webview: process.versions.chrome, dpi: screen.getPrimaryDisplay().scaleFactor })
-        send(buildCapabilities({ version: VERSION, hasNvidiaSmi: findOnPath('nvidia-smi', process.env.PATH, fs.existsSync), hasClaude: Boolean(findClaudeCli()) }))
+        send(buildCapabilities({ version: VERSION, hasNvidiaSmi: findOnPath('nvidia-smi', process.env.PATH, fs.existsSync), hasClaude: Boolean(findClaudeCli()), canHibernate }))
         sendNotchSettings()
         if (placement) placement.resend()
         if (dock) dock.reset()
         game.check(true)
         claude.refresh(true)
         media.reset()
+        power.resend()
         syncModules(true)
         nekoSkins.start()
         break
@@ -381,6 +404,10 @@ function main() {
         else if (msg.action === 'openLog') shell.openPath(paths.log)
         else if (msg.action === 'openData') shell.openPath(paths.data)
         break
+      // Energia pelo notch: contagem de 10 s (power.js)
+      case 'powerAsk': power.ask(msg.action); break
+      case 'powerNow': power.now(); break
+      case 'remotePowerCancel': power.cancel(); break
       case 'quit': app.quit(); break
       default:
         if (!unknownLogged.has(msg.type)) { unknownLogged.add(msg.type); log(`mensagem da interface ignorada: ${msg.type}`) }
@@ -426,6 +453,7 @@ function main() {
     }
     log(`WM: ${wm.name || 'nenhum'} (${wm.kind}); compositor: ${compositor ? 'sim' : 'não'}; i3 ipc: ${i3Socket || '-'}`)
     launcher = createLauncher({ wm: wm.kind, log })
+    readCanHibernate() // em segundo plano; o ready espera o resultado
     log(`Som: ${audio.tool || 'sem pactl/wpctl'}; brilho: ${brightness.device || 'sem backlight'}; GPU: ${nvidiaSmi ? 'nvidia-smi' : 'sem nvidia-smi'}`)
     log(summaryLine())
 
@@ -482,6 +510,7 @@ function main() {
         display: notchScreenPixels,
         onChange: (hide) => {
           if (hide) send({ type: 'pointer', inside: false }) // recolhe o painel se estiver aberto
+          power.onFullscreen(hide) // tela cheia cancela a contagem de energia
           own.setHidden(hide).catch((e) => log(`Tela cheia: ${e}`))
         },
       })
@@ -526,6 +555,7 @@ function main() {
     }
     released = true
     quitting = true
+    power.stop() // contagem de energia em andamento é cancelada ao fechar
     claude.stop()
     chat.stop('closed') // o claude -p em andamento é encerrado (a pergunta fica com "cancelada")
     if (displayTimer) clearTimeout(displayTimer)

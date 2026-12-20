@@ -42,6 +42,8 @@ function launchTable(wm) {
     lock,
     // Energia (menu do ⊞): a interface já confirmou; aqui só o comando
     sleep: [{ cmd: 'systemctl', args: ['suspend'] }],
+    // Hibernar: o main.js só deixa passar com o logind dizendo CanHibernate = yes (capacidade hibernate)
+    hibernate: [{ cmd: 'systemctl', args: ['hibernate'] }],
     restart: [{ cmd: 'systemctl', args: ['reboot'] }],
     shutdown: [{ cmd: 'systemctl', args: ['poweroff'] }],
     signout,

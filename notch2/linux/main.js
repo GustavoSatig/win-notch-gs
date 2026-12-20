@@ -5,7 +5,8 @@
 // Arquivos: window.js (janela e foco), claude.js (sessões e pedidos), settings.js (config.json), wm/* (X11, i3), preload.js (ponte).
 // L2 (sistema): media.js (MPRIS), device.js (aba Note) com audio.js, brightness.js, system.js, network.js, bluetooth.js e launch.js;
 // queue.js (Fila), usage.js (uso da IA), agents.js (subagentes); dbus.js (barramentos da sessão e do sistema);
-// power.js (contagem de 10 s de Reiniciar, Desligar e Sair; Suspender, Hibernar e Bloquear vão direto pelo launch.js).
+// power.js (contagem de 10 s de Reiniciar, Desligar e Sair; Suspender, Hibernar e Bloquear vão direto pelo launch.js);
+// install-info.js (pacote ou clone e o atualizar do Ajustes › Sobre; o instalador é instalar-linux.sh).
 // L3: placement.js (lugar da janela, arrastar, ilha, telas; contas em drag.js e screens.js), dock.js (dock e aba Apps, com windows.js
 // e apps.js), reserve.js (espaço na base no Modo Dock), fullscreen.js (some com tela cheia) e game.js (Modo Jogo simples).
 // Contrato de mensagens: notch2/CONTRATOS.md e notch2/ui/src/contracts/messages.ts.
@@ -37,6 +38,7 @@ const { createDevice } = require('./device')
 const { createQueue } = require('./queue')
 const { createUsage } = require('./usage')
 const { summaryLine } = require('./diagnostico')
+const { readInstall, createUpdater } = require('./install-info')
 const { createAgents } = require('./agents')
 const { createChat, findClaudeCli } = require('./chat')
 const { createNekoSkins } = require('./neko-skins')
@@ -61,6 +63,8 @@ const DIST = path.resolve(process.env.NOTCH_DIST || path.join(__dirname, '..', '
 const paths = notchPaths()
 const log = createLog(paths.log)
 const ROOT = path.resolve(__dirname, '..', '..')
+// Raiz estável (NOTCH_APP_DIR, que o notch.sh exporta): no pacote é a ligação "atual"; ROOT já é a pasta da versão (o Node resolve o link)
+const APP_DIR = path.resolve(process.env.NOTCH_APP_DIR || ROOT)
 
 // Mensagem da interface -> módulo dono dela (ids de lib/settings.ts). Com o módulo desligado o host ignora a mensagem, como no Windows
 /** @type {Record<string, string>} */
@@ -304,10 +308,13 @@ function main() {
     return { hostMb: mb(host), webviewMb: mb(web) }
   }
 
+  // Pacote ou clone (pacote.json na raiz) e as ações de atualizar do Sobre (install-info.js); no clone elas são ignoradas
+  const updater = createUpdater({ install: readInstall(APP_DIR), appDir: APP_DIR, dataDir: paths.data, log, onChange: () => send(aboutInfo()) })
+
   function aboutInfo() {
     let builtAt = null
     try { builtAt = fs.statSync(path.join(DIST, 'index.html')).mtime.toISOString() } catch {}
-    return { type: 'about', version: VERSION, webview: process.versions.chrome, commit: null, builtAt, root: path.resolve(__dirname, '..', '..'), dataDir: paths.data, updating: false }
+    return { type: 'about', version: VERSION, webview: process.versions.chrome, builtAt, root: path.resolve(__dirname, '..', '..'), dataDir: paths.data, ...updater.fields() }
   }
 
   /** Roteador das mensagens da interface. Tipo desconhecido é ignorado, com uma linha no log por tipo. @param {any} msg */
@@ -399,7 +406,10 @@ function main() {
         sendNotchSettings()
         break
       case 'maintenance':
-        if (msg.action === 'about') send(aboutInfo())
+        if (msg.action === 'about') { send(aboutInfo()); updater.autoCheck() }
+        else if (msg.action === 'checkUpdate') updater.check()
+        else if (msg.action === 'installUpdate') updater.installUpdate()
+        else if (msg.action === 'update' || msg.action === 'pullUpdate') { if (updater.fields().install.kind === 'package') log(`maintenance ${msg.action} recusado: a instalação é por pacote (atualize pelo Sobre)`) }
         else if (msg.action === 'restart') { app.relaunch(); app.exit(0) }
         else if (msg.action === 'openLog') shell.openPath(paths.log)
         else if (msg.action === 'openData') shell.openPath(paths.data)

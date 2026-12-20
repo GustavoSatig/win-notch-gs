@@ -47,7 +47,8 @@
       "**/tipos-node.d.ts",
       "notch2/linux/tools/**",
       "notch2/linux/tsconfig.json",
-      "notch2/linux/montar-pacote.*"
+      "notch2/linux/montar-pacote.*",
+      "notch2/linux/instalar.sh"
     ],
     "gerados": [
       "notch2/ui/dist",

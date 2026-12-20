@@ -12,6 +12,7 @@ const path = require('node:path')
 const { notchPaths } = require('./paths')
 const { scanClaudeJson, buildFromCache, mergeByAccount, parseAccount, readUsageFolder, statusLineState } = require('./usage')
 const { findClaudeCli } = require('./chat')
+const { readInstall, installLine } = require('./install-info')
 
 const HOOK_MARK = 'notch/claude/hook.js'
 const SESSION_STALE_MS = 6 * 3600 * 1000
@@ -67,8 +68,8 @@ function hooksState(settingsFile) {
       }
       if (hit) events++
     }
-    if (!events) return { ok: false, text: 'nenhum hook do notch no settings.json (rode o instalar.sh de novo)' }
-    if (missing.size) return { ok: false, text: `${events} eventos, mas o hook.js apontado NÃO existe: ${[...missing][0]} (repo movido? rode o instalar.sh de novo)` }
+    if (!events) return { ok: false, text: 'nenhum hook do notch no settings.json (rode o instalador de novo)' }
+    if (missing.size) return { ok: false, text: `${events} eventos, mas o hook.js apontado NÃO existe: ${[...missing][0]} (pasta movida? rode o instalador de novo)` }
     return { ok: true, text: `${events} eventos apontando para um hook.js que existe` }
   } catch (e) {
     return { ok: false, text: `settings.json ilegível (${e instanceof Error ? e.name : 'erro'})` }
@@ -148,7 +149,7 @@ function logTail(file) {
 
 /**
  * Relatório completo (texto).
- * @param {{ env?: NodeJS.ProcessEnv, home?: string, dataDir?: string, now?: number, version?: string }} [opts] só os testes trocam
+ * @param {{ env?: NodeJS.ProcessEnv, home?: string, dataDir?: string, now?: number, version?: string, appDir?: string }} [opts] só os testes trocam
  */
 function report(opts = {}) {
   const env = opts.env || process.env
@@ -166,6 +167,8 @@ function report(opts = {}) {
   L.push('Sistema')
   L.push(`  sessão: ${env.XDG_SESSION_TYPE || '?'} (Wayland não funciona); desktop: ${env.XDG_CURRENT_DESKTOP || '?'}; DISPLAY=${env.DISPLAY || '-'}; WAYLAND_DISPLAY=${env.WAYLAND_DISPLAY || '-'}`)
   L.push(`  node ${process.version}; ${process.platform} ${process.arch}`)
+  const appDir = opts.appDir || path.resolve(env.NOTCH_APP_DIR || path.join(__dirname, '..', '..'))
+  L.push(`  ${installLine(readInstall(appDir), appDir)}`)
   L.push(`  pasta de dados: ${paths.data}`)
   L.push(runningLine(paths, now).replace(/^ {2}/, '  notch: '))
   L.push('')

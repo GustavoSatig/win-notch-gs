@@ -8,22 +8,29 @@ Mesma interface do Windows (`notch2/ui/dist`) numa janela do Electron, no topo d
 
 **Fase L3 (dock, janelas, tela cheia, Modo Jogo):** Modo Dock (o notch vira barra de tarefas na base, com apps fixados e abertos, janelas agrupadas por app e status de rede, som e bateria), reserva de espaço na base (janela maximizada para acima do dock), aba Apps (apps dos `.desktop`, fixados e janelas abertas), arrastar o notch no topo ou soltar como ilha, "Outra tela" com dois monitores, o notch some com vídeo/jogo em tela cheia na tela dele (maximizada não conta) e Modo Jogo simples (só o arquivo `modo-jogo.ativo`: não fecha apps nem mede FPS).
 
-## Instalar (sem root)
+## Instalar (um comando, sem root, sem Node)
 
-Precisa de Node 22+ e de um X11 (i3 ou Cinnamon). Wayland não funciona. Não precisa de `git` nem de root.
+Precisa de um X11 (i3 ou Cinnamon; **Wayland não funciona**), de `curl` (ou `wget`), `tar` e `unzip` (ou `python3`). Não precisa de Node, de `git` nem de root.
 
 ```sh
-mkdir -p ~/note-setup
-curl -L https://github.com/GustavoSatig/win-notch-gs/archive/refs/heads/main.tar.gz | tar xz -C ~/note-setup --strip-components=1
-~/note-setup/notch2/linux/instalar.sh
+curl -fsSL https://github.com/GustavoSatig/win-notch-gs/releases/latest/download/instalar-linux.sh | sh
 ```
 
-O `instalar.sh` compila a interface, instala o Electron (`npm ci` + download conferido por SHA256), instala os hooks do Claude Code (`notch/claude/instalar-hooks.js`, com backup do `~/.claude/settings.json`) e cria o `.desktop` de início automático e o atalho "Notch (reabrir)". **Não edita** o config do i3 nem do picom: ele imprime as linhas.
+O comando baixa o pacote da última release (`notch-linux.tar.gz`, com a interface pronta) e confere o sha256 dele e de cada arquivo; baixa o **Electron oficial** (sha256 conferido) só se aquela versão do Electron ainda não estiver na pasta; instala os hooks do Claude Code (`notch/claude/instalar-hooks.js`, com backup do `~/.claude/settings.json`; a status line só é refeita se já era a do notch); cria o `.desktop` de início automático e o atalho "Notch (reabrir)"; e abre o notch. **Não edita** o config do i3 nem do picom: só imprime o que falta.
 
-No `~/.config/i3/config` (o i3 não lê `~/.config/autostart`):
+Onde fica tudo (nada precisa de root):
+
+| O quê | Onde |
+| :--- | :--- |
+| Programa | `~/.local/share/gustavo-notch/` (`atual` → `versoes/<versão>`, `electron/<versão>`, o lançador `notch`) |
+| Seus dados (config, log, fila, conversas) | `~/.local/state/gustavo-notch/` (nunca é tocado pela atualização) |
+
+Os hooks do Claude Code rodam pelo `notch/claude/notch-node`: com `node` no PATH usa ele; sem, usa o próprio Electron como node.
+
+No `~/.config/i3/config` (o i3 não lê `~/.config/autostart`; o instalador diz se a linha já está certa, se há uma velha para trocar ou se o `dex --autostart` já abre o notch):
 
 ```
-exec --no-startup-id "/caminho/do/repo/notch2/linux/notch.sh"
+exec --no-startup-id "$HOME/.local/share/gustavo-notch/notch"
 ```
 
 Recarregue o i3 (`mod+Shift+r`). Com picom, para o notch não ganhar sombra nem animação, no `picom.conf`:
@@ -33,27 +40,31 @@ shadow-exclude = [ "class_g = 'notch-linux'" ];
 fade-exclude = [ "class_g = 'notch-linux'" ];
 ```
 
+Opções (depois do `sh -s --`): `--versao v0.7.0` (instala ou volta para uma versão), `--so-verificar` (só diz se há versão nova, numa linha JSON), `--sem-abrir`, `--desinstalar [--apagar-dados]`, `--ajuda`. Exemplo: `curl -fsSL .../instalar-linux.sh | sh -s -- --versao v0.7.0`.
+
+**Já usava pelo `~/note-setup`?** O mesmo comando migra: os hooks, a status line e os `.desktop` passam a apontar para a instalação nova, o notch antigo fecha e o novo abre. A pasta `~/note-setup` **não é apagada** (o instalador só avisa que ela não é mais usada). Se o i3 ainda abre o notch pela pasta antiga, o instalador mostra a linha para trocar.
+
 ## Atualizar
 
-É o mesmo comando da instalação: extrai por cima da pasta e roda o instalador de novo. Para fixar uma versão, troque `refs/heads/main` por `refs/tags/vX.Y.Z`.
+- **Pelo notch:** Ajustes › Sobre confere sozinho (no máximo a cada 6 h, ao abrir a página) e mostra "Atualizar para X". Um clique instala e o notch reabre sozinho (a saída fica em `~/.local/state/gustavo-notch/atualizar.log`).
+- **Pelo terminal:** o mesmo comando de instalar. Se já está na última versão, ele diz "nada a fazer".
+- Troca a ligação `atual` de uma vez e guarda a versão anterior (o Electron só é baixado de novo quando a versão dele muda). **Nada seu se perde:** o instalador não mexe nos dados, na linha do i3 nem no `picom.conf`.
+- Depois de atualizar, `~/.local/share/gustavo-notch/notch --diagnostico` confere se tudo foi lido (a linha "Instalação" diz a versão do pacote).
+
+## Desinstalar
 
 ```sh
-curl -L https://github.com/GustavoSatig/win-notch-gs/archive/refs/heads/main.tar.gz | tar xz -C ~/note-setup --strip-components=1
-~/note-setup/notch2/linux/instalar.sh
-~/note-setup/notch2/linux/notch.sh --reabrir
+sh ~/.local/share/gustavo-notch/atual/notch2/linux/instalar-linux.sh --desinstalar
 ```
 
-- **Nada seu se perde:** `config.json`, apps fixados, fila e conversas ficam em `~/.local/state/gustavo-notch/`, fora da pasta do programa, e o instalador não mexe neles. A linha do i3 e o `picom.conf` também não são tocados.
-- O `instalar.sh` refaz os hooks do Claude Code (com backup do `settings.json` antes) e reescreve os dois `.desktop` com o mesmo conteúdo.
-- Arquivo que você editou dentro da pasta do programa é sobrescrito; arquivo que sumiu numa versão nova continua lá, sem efeito.
-- Depois de atualizar, `notch.sh --diagnostico` confere se tudo foi lido.
+Fecha o notch, tira os hooks (e a status line, se for a do notch) do Claude Code, apaga os `.desktop` que apontam para esta instalação e a pasta `~/.local/share/gustavo-notch`. **Seus dados ficam** (`--apagar-dados` apaga também). Tire a linha do i3 à mão (o instalador a mostra).
 
 ## Usar
 
 | Comando | O que faz |
 | :--- | :--- |
 | `notch.sh` | abre o notch (se já houver um aberto, a segunda cópia sai) |
-| `notch.sh --reabrir` | fecha o aberto e abre de novo (sem resposta em 15 s, encerra à força) |
+| `notch.sh --reabrir` | fecha o aberto (SIGTERM; sem sair em 15 s, encerra à força) e abre **esta** versão: é o que o instalador e o atalho "Notch (reabrir)" usam |
 | `notch.sh --dev` | usa a interface do `npm run dev` em `http://127.0.0.1:5173/` |
 | `notch.sh --diagnostico` | não abre janela: imprime o que o notch enxerga (sistema, hooks, sessões, uso, log) para colar numa conversa |
 
@@ -118,6 +129,15 @@ Com o notch fechado nada é consultado em ciclo (a tela cheia vem por evento do 
 
 ## Desenvolver
 
+Para mexer no código, use o clone do repositório (o pacote não tem testes nem fontes de desenvolvimento). Precisa de Node 22+; o `instalar.sh` do clone compila a interface, instala o Electron (`npm ci` + download conferido por SHA256) e os hooks, e liga o início automático apontando para o clone (o `notch.sh` do clone usa o `node_modules/electron`):
+
+```sh
+git clone https://github.com/GustavoSatig/win-notch-gs.git ~/note-setup
+~/note-setup/notch2/linux/instalar.sh
+```
+
+Se instalar o clone e depois o pacote (ou o contrário), o último a instalar fica com os atalhos e os hooks. Testes e checagem:
+
 ```sh
 cd notch2/linux
 npm ci
@@ -129,4 +149,6 @@ No Windows dá para rodar `check` e `test` sem baixar o Electron: `ELECTRON_SKIP
 
 Teste com D-Bus de verdade sem mexer no sistema (ex.: WSL): um `dbus-daemon --session` e outro com `testes/fakes/barramento.conf` (exporte `DBUS_SYSTEM_BUS_ADDRESS`), e neles `testes/fakes/mpris-falso.js <capa.png>` e `testes/fakes/sistema-falso.js` (NetworkManager, UPower, BlueZ e logind falsos). `testes/fakes/pactl` faz o papel do `pactl` (ponha a pasta no `PATH`). Variáveis só de teste: `NOTCH_BACKLIGHT_DIR` (pasta no lugar de `/sys/class/backlight`), `NOTCH_CLAUDE_JSON` e `NOTCH_CLAUDE_SETTINGS` (no lugar de `~/.claude.json` e `~/.claude/settings.json`), `NOTCH_FAKE_AUDIO` (estado do `pactl` falso).
 
-Arquivos: `main.js` (roteador e ciclo de vida), `window.js` (janela, foco, recorte), `pointer.js` (devolve o foco sem o ponteiro saltar de monitor), `diagnostico.js` (`notch.sh --diagnostico`), `geometry.js`, `wm/` (X11 e i3), `claude.js`, `settings.js`, `capabilities.js`, `focus.js`, `sound.js`, `preload.js`, `opaque.css`, `dbus.js` (D-Bus), `media.js` (MPRIS), `audio.js` (pactl/wpctl), `brightness.js`, `system.js` (CPU, RAM, GPU, bateria, acessórios), `network.js` (NetworkManager), `bluetooth.js` (BlueZ), `launch.js` (atalhos), `device.js` (aba Note), `queue.js` (fila), `usage.js` (limite de uso), `agents.js`, `placement.js` (lugar da janela, telas, arrastar), `drag.js` e `screens.js` (contas), `dock.js` (dock e aba Apps), `windows.js` (janelas pelo X), `apps.js` (`.desktop`), `reserve.js` (espaço na base), `fullscreen.js` (tela cheia), `game.js` (Modo Jogo), `tools/spike-janela.js` (teste manual da janela).
+Teste do instalador (precisa de um Linux ou do WSL e de uma cópia do repositório como repositório git; usa pastas temporárias, `file://` e um Electron falso): `bash notch2/linux/testes/instalar-linux.test.sh`. O pacote da release é montado por `notch2/linux/montar-pacote.sh`; o teste de fumaça do CI é `testes/pacote-linux.smoke.sh`.
+
+Arquivos: `instalar-linux.sh` (o comando de instalar, atualizar e desinstalar do pacote), `install-info.js` (pacote ou clone e o atualizar do Sobre), `montar-pacote.sh` (monta o pacote da release), `main.js` (roteador e ciclo de vida), `window.js` (janela, foco, recorte), `pointer.js` (devolve o foco sem o ponteiro saltar de monitor), `diagnostico.js` (`notch.sh --diagnostico`), `geometry.js`, `wm/` (X11 e i3), `claude.js`, `settings.js`, `capabilities.js`, `focus.js`, `sound.js`, `preload.js`, `opaque.css`, `dbus.js` (D-Bus), `media.js` (MPRIS), `audio.js` (pactl/wpctl), `brightness.js`, `system.js` (CPU, RAM, GPU, bateria, acessórios), `network.js` (NetworkManager), `bluetooth.js` (BlueZ), `launch.js` (atalhos), `device.js` (aba Note), `queue.js` (fila), `usage.js` (limite de uso), `agents.js`, `placement.js` (lugar da janela, telas, arrastar), `drag.js` e `screens.js` (contas), `dock.js` (dock e aba Apps), `windows.js` (janelas pelo X), `apps.js` (`.desktop`), `reserve.js` (espaço na base), `fullscreen.js` (tela cheia), `game.js` (Modo Jogo), `tools/spike-janela.js` (teste manual da janela).

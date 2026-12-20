@@ -749,3 +749,9 @@
 - Arquivos: `ui/src/lib/in-call.ts` (novo), `hooks/use-privacy.ts`, `lib/surface.ts`, `components/notch.tsx`, `peeks.tsx`, `queue-ask.tsx`; testes `chamada` e `surface`, cena `chamada-discreta` (slot 123).
   → desfazer: `git revert` do commit, `npm run build` em `notch2/ui` e reabrir o notch
 - Testes na junção (os três retoques juntos na main): build, lint, 904/904 testes; cenas dos slots 121, 122 e 123 e a da energia (120) sem nenhum ERRADO. **Falta o teste no notch real.**
+
+## 20/12/2026 — Busca › Os apps que você mais abre primeiro (retoque 4)
+- `Hub - notch #72`. A busca de apps guarda quantas vezes cada app foi aberto (`localStorage` `notch.launchHistory.v1`, até 200, só o id) e usa isso **só para desempatar apps com a mesma nota de texto**: nunca põe na frente um app que casa pior. Conta a busca e os fixados da aba Apps; no espelho do celular não lê nem grava.
+- Arquivos: `ui/src/lib/launch-history.ts` (novo), `lib/apps.ts`, `components/apps-tab.tsx`, `tools/preview.mjs` (cada cena começa sem histórico); teste `busca-frequentes`, cena `busca-frequentes` (slot 124).
+  → desfazer: `git revert` do commit, `npm run build` em `notch2/ui` e reabrir o notch
+- Testes na junção: build, lint, 916/916; cenas 124, 120 (energia) e 122 (chip de uso) sem ERRADO. **Falta o teste no notch real.**

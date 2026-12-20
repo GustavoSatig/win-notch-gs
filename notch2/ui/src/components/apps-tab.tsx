@@ -15,6 +15,8 @@ import { DOCK_MENU_W, PEEK_LEAVE_MS, PEEK_OPEN_MS, PEEK_SWITCH_MS, appsPeekPlace
 import type { AppsState } from '../hooks/use-apps'
 import { useTray } from '../hooks/use-tray'
 import { useCan } from '../hooks/use-capabilities'
+import { useRemote } from '../hooks/use-remote'
+import { NO_USAGE, loadHistory, recordLaunch, saveHistory, toUsage, type LaunchEntry } from '../lib/launch-history'
 
 interface AppsTabProps {
   state: AppsState
@@ -88,6 +90,9 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
   const canTray = useCan('tray') // sem a bandeja a aba Bandeja não existe
   const canFiles = useCan('fileSearch') // sem o índice do Windows (Linux) a "/" é texto comum da busca de apps
   const paneShown = canTray ? pane : 'windows'
+  const remote = useRemote() // celular: o histórico de aberturas é do PC (nem lê nem grava; a busca fica só pelo texto)
+  const [history, setHistory] = useState<LaunchEntry[]>(() => (remote ? [] : loadHistory()))
+  const usage = useMemo(() => (remote ? NO_USAGE : toUsage(history)), [remote, history])
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -99,7 +104,7 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
 
   // Prefixo: sem = apps (e até 3 comandos depois), "=" = conta, ">" = todos os comandos, "/" = arquivos. O texto digitado fica aqui: só o comando escolhido sai (e, depois da "/", a busca de arquivos)
   const parsed = useMemo(() => parseLauncherQuery(query, { files: canFiles }), [query, canFiles])
-  const results = useMemo(() => (parsed.kind === 'apps' ? searchApps(apps, query) : []), [apps, query, parsed.kind])
+  const results = useMemo(() => (parsed.kind === 'apps' ? searchApps(apps, query, usage) : []), [apps, query, usage, parsed.kind])
   const calc = useMemo(() => (parsed.kind === 'calc' ? calculate(parsed.text) : null), [parsed])
   const commands = useMemo(() => (parsed.kind === 'commands' ? searchCommands(launcher, parsed.text) : parsed.kind === 'apps' ? suggestCommands(launcher, parsed.text) : []), [launcher, parsed])
   const files = useFileSearch(parsed.kind === 'files', parsed.text)
@@ -224,6 +229,12 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
 
   const launch = (app: StartApp) => {
     actions.launch(app.id)
+    if (!remote) {
+      // conta uma abertura (só o AppID); a ordem da busca muda na próxima vez, o campo já foi limpo
+      const next = recordLaunch(history, app.id, Date.now())
+      setHistory(next)
+      saveHistory(next)
+    }
     setQuery('')
     onDone()
   }

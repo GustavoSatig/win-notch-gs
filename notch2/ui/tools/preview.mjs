@@ -115,6 +115,7 @@ async function load({ settings = SETTINGS, sessions = SESSIONS, requests = [], q
   await sleep(700)
   await evaluate(focus ? `localStorage.setItem('notch.focus', ${JSON.stringify(JSON.stringify(focus))})` : `localStorage.removeItem('notch.focus')`)
   if (focus) { await call('Page.reload'); await sleep(700) }
+  await evaluate(`localStorage.removeItem('notch.launchHistory.v1')`) // histórico da busca de apps começa vazio em toda cena
   await host({ type: 'hello', version: '0.4.0', webview: 'x', dpi: 1.5 })
   await host({ type: 'notchConfig', ...settings })
   await host({ type: 'placement', ...placement })

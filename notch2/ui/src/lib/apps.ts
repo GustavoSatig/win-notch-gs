@@ -1,4 +1,5 @@
 // Aba Apps: apps do Menu Iniciar, fixados e janelas abertas (o host lê; a interface busca e mostra)
+import { NO_USAGE, compareUsage, type LaunchUsage } from './launch-history'
 
 export interface StartApp {
   id: string
@@ -39,13 +40,14 @@ export function score(name: string, query: string) {
   return 0
 }
 
-export function searchApps(apps: StartApp[], query: string) {
+// usage (histórico de aberturas): só desempata dentro da MESMA nota de texto, antes do tamanho do nome; nunca põe na frente quem casa pior
+export function searchApps(apps: StartApp[], query: string, usage: LaunchUsage = NO_USAGE) {
   const q = normalize(query.trim())
   if (!q) return []
   return apps
     .map((app) => ({ app, s: score(app.name, q) }))
     .filter((x) => x.s > 0)
-    .sort((a, b) => b.s - a.s || a.app.name.length - b.app.name.length || a.app.name.localeCompare(b.app.name))
+    .sort((a, b) => b.s - a.s || compareUsage(a.app.id, b.app.id, usage) || a.app.name.length - b.app.name.length || a.app.name.localeCompare(b.app.name))
     .slice(0, MAX_RESULTS)
     .map((x) => x.app)
 }

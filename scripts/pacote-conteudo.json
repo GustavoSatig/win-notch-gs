@@ -21,7 +21,8 @@
       "notch2/phone",
       "notch2/api",
       "notch2/exemplos",
-      "notch2/INSTALAR.md"
+      "notch2/INSTALAR.md",
+      "notch2/notch.ico"
     ],
     "excluir": [
       "**/testes/**",

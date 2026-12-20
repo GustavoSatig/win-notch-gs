@@ -27,22 +27,35 @@ function Get-NotchHostCommandLine([string]$repoRoot, [string]$extra = '') {
     "`"$NOTCH_CONHOST`" " + (Get-NotchHeadlessArgs $host2 $extra)
 }
 
+# Ícone dos atalhos: notch2\notch.ico da raiz ("<arquivo>,0"); $null se a raiz não tem o arquivo (aí o atalho fica com o ícone padrão)
+function Get-NotchShortcutIcon([string]$repoRoot) {
+    $ico = Join-Path $repoRoot 'notch2\notch.ico'
+    if ([IO.File]::Exists($ico)) { return "$ico,0" }
+    $null
+}
+
 # Os atalhos que existem: onde ficam, para onde apontam e como aparecem
 function Get-NotchShortcutSpecs([string]$repoRoot) {
     $host2 = Join-Path $repoRoot 'notch2\host\notch2.ps1'
+    $icon = Get-NotchShortcutIcon $repoRoot
     $notchPs1 = Join-Path $repoRoot 'scripts\notch.ps1'
     $cmdFile = Join-Path $repoRoot 'Notch.cmd'
     $startup = Get-NotchShortcutDir 'Startup'
     $programs = Get-NotchShortcutDir 'Programs'
     @(
-        @{ name = 'Notch (abre com o Windows)'; path = (Join-Path $startup 'Notch.lnk');   target = $NOTCH_CONHOST; args = (Get-NotchHeadlessArgs $host2);              dir = (Split-Path $host2 -Parent); style = 7; desc = 'Notch 2.0' }
-        @{ name = 'Notch (Menu Iniciar)';         path = (Join-Path $programs 'Notch.lnk'); target = $NOTCH_CONHOST; args = (Get-NotchHeadlessArgs $host2 ' -Reabrir');   dir = (Split-Path $host2 -Parent); style = 7; desc = 'Abre o Notch 2.0 (se já estiver aberto, fecha e abre de novo)' }
-        @{ name = 'Notch - manutenção';           path = (Join-Path $programs 'Notch - manutenção.lnk'); target = $NOTCH_CMD; args = "/c `"$cmdFile`""; dir = $repoRoot; style = 1; desc = 'Instalar, atualizar, verificar ou desinstalar o Notch 2.0' }
-        @{ name = 'Notch - devolver a barra';     path = (Join-Path $programs 'Notch - devolver a barra.lnk'); target = $NOTCH_CONHOST; args = (Get-NotchHeadlessArgs $notchPs1 ' -Acao DevolverBarra -Sim'); dir = $repoRoot; style = 7; desc = 'Devolve a barra de tarefas do Windows se o notch a deixou escondida' }
+        @{ name = 'Notch (abre com o Windows)'; path = (Join-Path $startup 'Notch.lnk');   target = $NOTCH_CONHOST; args = (Get-NotchHeadlessArgs $host2);              dir = (Split-Path $host2 -Parent); style = 7; desc = 'Notch 2.0'; icon = $icon }
+        @{ name = 'Notch (Menu Iniciar)';         path = (Join-Path $programs 'Notch.lnk'); target = $NOTCH_CONHOST; args = (Get-NotchHeadlessArgs $host2 ' -Reabrir');   dir = (Split-Path $host2 -Parent); style = 7; desc = 'Abre o Notch 2.0 (se já estiver aberto, fecha e abre de novo)'; icon = $icon }
+        @{ name = 'Notch - manutenção';           path = (Join-Path $programs 'Notch - manutenção.lnk'); target = $NOTCH_CMD; args = "/c `"$cmdFile`""; dir = $repoRoot; style = 1; desc = 'Instalar, atualizar, verificar ou desinstalar o Notch 2.0'; icon = $icon }
+        @{ name = 'Notch - devolver a barra';     path = (Join-Path $programs 'Notch - devolver a barra.lnk'); target = $NOTCH_CONHOST; args = (Get-NotchHeadlessArgs $notchPs1 ' -Acao DevolverBarra -Sim'); dir = $repoRoot; style = 7; desc = 'Devolve a barra de tarefas do Windows se o notch a deixou escondida'; icon = $icon }
     )
 }
 
-# Estado de cada atalho: ok (existe e aponta para esta raiz) | errado (existe, mas aponta para outro lugar) | falta
+# Ícone de um atalho já gravado, no mesmo formato de Get-NotchShortcutIcon ("<arquivo>,0")
+function Get-LinkIcon($link) {
+    ([string]$link.IconLocation) -replace '\s*,\s*', ','
+}
+
+# Estado de cada atalho: ok (existe, aponta para esta raiz e tem o ícone do notch) | errado (existe, mas aponta para outro lugar ou tem outro ícone) | falta
 function Get-NotchShortcutStatus([string]$repoRoot) {
     $shell = New-Object -ComObject WScript.Shell
     foreach ($s in (Get-NotchShortcutSpecs $repoRoot)) {
@@ -50,7 +63,8 @@ function Get-NotchShortcutStatus([string]$repoRoot) {
         if ([IO.File]::Exists($s.path)) {
             try {
                 $l = $shell.CreateShortcut($s.path)
-                $state = $(if ($l.TargetPath -ieq $s.target -and $l.Arguments -ieq $s.args) { 'ok' } else { 'errado' })
+                $iconOk = (-not $s.icon) -or ((Get-LinkIcon $l) -ieq $s.icon)
+                $state = $(if ($l.TargetPath -ieq $s.target -and $l.Arguments -ieq $s.args -and $iconOk) { 'ok' } else { 'errado' })
             } catch { $state = 'errado' }
         }
         @{ name = $s.name; path = $s.path; state = $state }
@@ -73,23 +87,40 @@ function Install-NotchShortcuts([string]$repoRoot, [switch]$Simulate) {
             $l.WorkingDirectory = $s.dir
             $l.WindowStyle = $s.style
             $l.Description = $s.desc
+            if ($s.icon) { $l.IconLocation = $s.icon }
             $l.Save()
         }
         @{ name = $s.name; state = $(if ($was -eq 'falta') { 'criado' } else { 'atualizado' }) }
     }
 }
 
-# Apaga os atalhos do notch (só os que ele criou) e a tarefa de logon, se existir. Devolve os nomes removidos
-function Remove-NotchShortcuts([string]$repoRoot, [switch]$Simulate) {
+# Apaga os atalhos do notch (só os que ele criou) e a tarefa de logon, se existir. Devolve os nomes removidos.
+# OnlyUnder (pasta): só apaga o atalho e a tarefa cujo comando passa por essa pasta (a instalada não leva embora os atalhos do clone)
+function Remove-NotchShortcuts([string]$repoRoot, [switch]$Simulate, [string]$OnlyUnder = '') {
+    $shell = $null
     foreach ($s in (Get-NotchShortcutSpecs $repoRoot)) {
         if ([IO.File]::Exists($s.path)) {
+            if ($OnlyUnder) {
+                if (-not $shell) { $shell = New-Object -ComObject WScript.Shell }
+                $linkArgs = ''
+                try { $linkArgs = [string]$shell.CreateShortcut($s.path).Arguments } catch {}
+                if ($linkArgs.IndexOf($OnlyUnder, [StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
+            }
             if (-not $Simulate) { Remove-Item $s.path -ErrorAction SilentlyContinue }
             $s.name
         }
     }
-    if (Get-NotchLogonTask) {
-        if (-not $Simulate) { [void](Remove-NotchLogonTask) }
-        $NOTCH_TASK_NAME
+    $tarefa = Get-NotchLogonTask
+    if ($tarefa) {
+        $minha = $true
+        if ($OnlyUnder) {
+            $acao = @($tarefa.Actions)[0]
+            $minha = [bool]($acao -and ([string]$acao.Arguments).IndexOf($OnlyUnder, [StringComparison]::OrdinalIgnoreCase) -ge 0)
+        }
+        if ($minha) {
+            if (-not $Simulate) { [void](Remove-NotchLogonTask) }
+            $NOTCH_TASK_NAME
+        }
     }
 }
 

@@ -526,6 +526,17 @@ function Step-Shortcuts([string]$alvo = $RAIZ) {
     }
 }
 
+# Pacote: entrada do notch em Configurações > Aplicativos > Aplicativos instalados (a cada Instalar ou Atualizar)
+function Step-UninstallEntry {
+    Write-Step 'Aplicativos instalados (Configurações)'
+    try {
+        $versao = Get-NotchVersion
+        $e = Set-UninstallEntry $INSTALL_DIR $versao
+        Write-Host "  Notch 2.0 v$versao registrado ($([Math]::Round([double]$e['EstimatedSize'] / 1024, 1)) MB): Configurações > Aplicativos > Aplicativos instalados" -ForegroundColor Green
+        if ($env:NOTCH_FAKE_REGISTRY) { Write-Host "  (registro de teste: $($env:NOTCH_FAKE_REGISTRY))" -ForegroundColor DarkGray }
+    } catch { Write-Check 'Aplicativos instalados' aviso "não consegui gravar a entrada: $($_.Exception.Message). O notch funciona, só não aparece na lista" }
+}
+
 function Write-InstallInfo([hashtable]$claude) {
     # tudo calculado antes, começando em $null (o PowerShell 5.1 grava {} no lugar de null para "$(if ...)" sem valor numa tabela)
     $tipo = 'clone'; $commit = $null; $tag = $null; $pasta = $null; $versaoPasta = $null; $anterior = $null; $pacoteSha = $null
@@ -690,6 +701,7 @@ function Invoke-InstalarPacote {
     Write-Step 'Registro da instalação'
     Write-InstallInfo $claude
     Write-Host "  gravado em $ARQ_INSTALACAO" -ForegroundColor DarkGray
+    Step-UninstallEntry
 
     Write-Step 'Versões guardadas'
     $manter = @($nome)
@@ -815,6 +827,10 @@ function Invoke-Verificar {
         elseif ([string]$inst.tipo -ne 'pacote') { Write-Check 'Registro (instalacao.json)' aviso "diz tipo '$($inst.tipo)': o Notch.cmd (opção 1) regrava" }
         elseif ($inst.versao -ne $pi.versao) { Write-Check 'Registro (instalacao.json)' aviso "diz versão $($inst.versao); o pacote é $($pi.versao): o Notch.cmd (opção 1) regrava" }
         else { Write-Check 'Registro (instalacao.json)' ok "versão $($inst.versao) em $($inst.quando)" }
+        $probEntrada = $null
+        try { $probEntrada = Get-UninstallEntryProblem $INSTALL_DIR ([string]$pi.versao) } catch { $probEntrada = "não consegui ler: $($_.Exception.Message)" }
+        if ($probEntrada) { Write-Check 'Aplicativos instalados' aviso "${probEntrada}: o Notch.cmd (opção 1) regrava" }
+        else { Write-Check 'Aplicativos instalados' ok "Notch 2.0 $($pi.versao) em Configurações > Aplicativos > Aplicativos instalados" }
     } else {
         $srcHash = Get-UiSourceHash
         $uiInfo = Read-JsonFile (Join-Path $DIST '.notch-build.json')
@@ -935,6 +951,41 @@ function Close-Notch {
     -not (Test-MutexOpen $MUTEX_HOST)
 }
 
+# Pacote, passos 5 e 6 do Desinstalar: a pasta do programa (atual, versoes, node) e a entrada em Aplicativos instalados.
+# Os dados (passo 4) já foram tratados. Devolve o código de saída
+function Remove-PacoteProgramaEEntrada {
+    Write-Step '5. Programa'
+    # esta pasta pode ser a cwd de quem chamou (ou a que vai ser apagada): sai dela antes
+    try { Set-Location -LiteralPath ([IO.Path]::GetTempPath()) } catch {}
+    $r = $null
+    $temPrograma = (Test-PathEntry (Join-Path $INSTALL_DIR 'atual')) -or (Test-PathEntry (Join-Path $INSTALL_DIR 'versoes')) -or (Test-PathEntry (Join-Path $INSTALL_DIR 'node'))
+    if (-not $temPrograma) { Write-Host "  ok, nada a fazer (não há programa em $INSTALL_DIR)" -ForegroundColor Green }
+    else {
+        $r = Remove-InstallProgram $INSTALL_DIR
+        if ($r.removidos.Count -gt 0) { Write-Host "  removido: $($r.removidos -join ', ')" -ForegroundColor Green }
+        if ($r.pastaSaiu) { Write-Host "  pasta $INSTALL_DIR apagada" -ForegroundColor Green }
+    }
+    # a descrição da instalação some junto com o programa (os dados de uso ficam)
+    $info = Read-JsonFile $ARQ_INSTALACAO
+    if ($info -and [string]$info.tipo -eq 'pacote' -and $info.pasta -and ([string]$info.pasta).TrimEnd('\') -ieq $INSTALL_DIR.TrimEnd('\')) {
+        Remove-Item -LiteralPath $ARQ_INSTALACAO -ErrorAction SilentlyContinue
+    }
+
+    Write-Step '6. Aplicativos instalados (Configurações)'
+    try {
+        if (Remove-UninstallEntry) { Write-Host '  entrada do Notch 2.0 removida da lista' -ForegroundColor Green }
+        else { Write-Host '  ok, nada a fazer (não havia entrada)' -ForegroundColor Green }
+    } catch { Write-Check 'Aplicativos instalados' aviso "não consegui remover a entrada: $($_.Exception.Message)" }
+
+    Write-Host "`nDesinstalado. Os dados do notch ficaram (se você não pediu para apagar)." -ForegroundColor Green
+    if ($r -and $r.sobras.Count -gt 0) {
+        Write-Host '  Ficou para apagar depois (arquivo em uso ou fora do que é do notch); feche o que estiver usando e apague à mão:' -ForegroundColor Yellow
+        foreach ($x in $r.sobras) { Write-Host "    $x" -ForegroundColor Yellow }
+    }
+    Write-Host 'Para instalar de novo: o comando de instalar do GitHub.' -ForegroundColor DarkGray
+    0
+}
+
 function Invoke-Desinstalar {
     Write-Host "`nNotch 2.0 - desinstalar" -ForegroundColor Cyan
     if (-not $PACOTE) { Write-Host 'Nunca apaga o repositório (esta pasta).' -ForegroundColor DarkGray }
@@ -948,12 +999,15 @@ function Invoke-Desinstalar {
     if ([IO.File]::Exists($ARQ_BARRA)) { Write-Host '  A barra do Windows ficou escondida: devolvendo' -ForegroundColor Yellow; [void](Invoke-DevolverBarra) }
 
     Write-Step '2. Atalhos'
-    $existentes = @(Remove-NotchShortcuts $APP -Simulate)
+    # no pacote só saem os atalhos e a tarefa que passam pela pasta da instalação (os do clone ficam)
+    $soDaPasta = $(if ($PACOTE) { $INSTALL_DIR } else { '' })
+    $existentes = @(Remove-NotchShortcuts $APP -Simulate -OnlyUnder $soDaPasta)
     if ($existentes.Count -eq 0) { Write-Host '  ok, nada a fazer (não há atalhos)' -ForegroundColor Green }
-    elseif (Read-YesNo "  Apagar os atalhos ($($existentes -join ', '))?" $true) { [void](Remove-NotchShortcuts $APP); Write-Host '  atalhos apagados' -ForegroundColor Green }
+    elseif (Read-YesNo "  Apagar os atalhos ($($existentes -join ', '))?" $true) { [void](Remove-NotchShortcuts $APP -OnlyUnder $soDaPasta); Write-Host '  atalhos apagados' -ForegroundColor Green }
 
     Write-Step '3. Hooks e status line do Claude Code'
-    if (-not $script:node) { Write-Check 'Claude Code' aviso 'sem Node não dá para remover: depois de instalar o Node, rode node notch\claude\instalar-hooks.js --remover e instalar-statusline.js --remover' }
+    if ($PACOTE -and -not [IO.File]::Exists((Join-Path $CLAUDE_TOOLS 'instalar-hooks.js'))) { Write-Host '  ok, nada a fazer (a instalação já não tem as ferramentas do Claude Code)' -ForegroundColor Green }
+    elseif (-not $script:node) { Write-Check 'Claude Code' aviso 'sem Node não dá para remover: depois de instalar o Node, rode node notch\claude\instalar-hooks.js --remover e instalar-statusline.js --remover' }
     elseif (-not (Test-ClaudePresent)) { Write-Host '  ok, nada a fazer (sem Claude Code)' -ForegroundColor Green }
     elseif (Read-YesNo '  Remover os hooks e a status line do notch (faz backup do settings.json)?' $true) {
         foreach ($t in 'instalar-hooks.js', 'instalar-statusline.js') {
@@ -968,13 +1022,7 @@ function Invoke-Desinstalar {
     elseif (Read-YesNo "  Apagar $DADOS ?" $false) { Remove-Item $DADOS -Recurse -Force; Write-Host '  dados apagados' -ForegroundColor Green }
     else { Write-Host '  mantidos' -ForegroundColor DarkGray }
 
-    if ($PACOTE) {
-        # a remoção da pasta do programa (atual, versoes, node) e da entrada em Aplicativos instalados chega numa parte seguinte
-        Write-Step '5. Programa'
-        Write-Host "  A pasta $INSTALL_DIR não foi apagada (a remoção dela pelo notch chega numa próxima versão): com o notch fechado, apague-a à mão se quiser." -ForegroundColor Yellow
-        Write-Host "`nAtalhos e hooks tirados. Para instalar de novo: o comando de instalar do GitHub." -ForegroundColor Green
-        return 0
-    }
+    if ($PACOTE) { return (Remove-PacoteProgramaEEntrada) }
     Write-Step '5. node_modules e dist'
     $temBuild = (Test-Path (Join-Path $UI 'node_modules')) -or (Test-Path $DIST)
     if (-not $temBuild) { Write-Host '  ok, nada a fazer' -ForegroundColor Green }

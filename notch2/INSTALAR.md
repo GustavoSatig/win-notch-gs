@@ -140,8 +140,7 @@ O que o comando faz:
 1. Confere o Windows (64 bits), o PowerShell liberado (`FullLanguage`) e o TLS 1.2.
 2. Descobre a última release (API pública do GitHub, sem token) e baixa o `notch-windows.zip` e o `.sha256` numa pasta temporária.
 3. Confere o **sha256** (sem hash, não instala), recusa zip com caminho fora da pasta (`../x`), extrai em `versoes\<versão>.novo`, confere o `pacote.json` e todos os arquivos pelo `arquivos.sha256`, tira a marca da internet (`Unblock-File`) e só então renomeia para `versoes\<versão>`.
-4. Entrega para o `scripts
-otch.ps1` do pacote (`-Acao Instalar`), que confere as DLLs (assinatura da Microsoft), troca a junção `atual`, instala os hooks e a status line do Claude Code (com o Node do sistema; **sem Node a integração fica desligada**, o notch abre normalmente), cria os 4 atalhos, grava o `instalacao.json`, apaga as versões velhas (fica a ativa e a anterior) e abre o notch.
+4. Entrega para o `scripts\notch.ps1` do pacote (`-Acao Instalar`), que confere as DLLs (assinatura da Microsoft), troca a junção `atual`, instala os hooks e a status line do Claude Code (com o Node do sistema; **sem Node a integração fica desligada**, o notch abre normalmente), cria os 4 atalhos (com o ícone do notch), grava o `instalacao.json`, registra o **Notch 2.0 em Configurações › Aplicativos › Aplicativos instalados**, apaga as versões velhas (fica a ativa e a anterior) e abre o notch.
 
 Onde fica (`%LOCALAPPDATA%\Programs\Notch`):
 ```
@@ -156,7 +155,8 @@ Os dados (config, agenda, fixados, fila) ficam, como sempre, em `%LOCALAPPDATA%\
 - **Verificar:** `Notch.cmd` da pasta `atual` → 2. Confere os arquivos do pacote contra o `arquivos.sha256`, a junção, as versões guardadas, os atalhos e os hooks.
 - **Quem já instalou pelo clone** (Windows): o comando troca os atalhos e os hooks para a pasta instalada e avisa que a pasta do clone não é mais usada (nunca apaga). Interativo, pergunta antes; com `NOTCH_SIM=1` troca direto. O contrário também avisa: rodando o `Notch.cmd` de um clone com uma versão instalada na máquina, o aviso diz que os atalhos voltam para o clone.
 - **Pacote baixado pelo navegador:** extraia o zip e dê dois cliques no `Notch.cmd` da pasta extraída: ele copia para `versoes\<versão>` e segue de lá (a pasta extraída fica onde está). A marca da internet do zip passa para os arquivos extraídos pelo Explorer: rode antes `Get-ChildItem -Recurse -File "<pasta extraída>" | Unblock-File`. **Não verificado** se o Smart App Control barra o `Notch.cmd` e os `.ps1` com a marca; por isso o comando (que não grava arquivo antes de conferir) é o caminho recomendado.
-- **Desinstalar:** a remoção completa (Aplicativos instalados, pasta e Node portátil) chega numa próxima versão do instalador. Por enquanto o `Notch.cmd` → 4 tira os atalhos e os hooks (e pergunta pelos dados) e **não** apaga a pasta `%LOCALAPPDATA%\Programs\Notch`: com o notch fechado, apague-a à mão se quiser.
+- **Aplicativos instalados:** o notch aparece na lista do Windows (Configurações › Aplicativos › Aplicativos instalados), com versão, tamanho, ícone e o botão **Desinstalar**. A entrada é só do seu usuário (`HKCU`, sem admin), é regravada a cada Instalar ou Atualizar e o **Verificar** (`Notch.cmd` → 2) confere se ela está certa.
+- **Desinstalar:** pelo botão da lista do Windows, pelo atalho "Notch - manutenção" ou por `Notch.cmd` → 4 (veja "Desinstalar" abaixo). Tira atalhos, hooks, a pasta `%LOCALAPPDATA%\Programs\Notch` inteira e a entrada da lista; **os dados ficam** (só saem se você responder sim).
 - **Antivírus ou TI barrando o `irm | iex`:** não contorne. Use o caminho do zip acima e fale com o TI; o que o comando faz está listado aqui.
 - **Testes sem mexer no sistema:** `NOTCH_TESTE=1` trava o teste: exige as pastas de teste (`NOTCH_DATA_DIR`, `NOTCH_INSTALL_DIR`, `NOTCH_STARTUP_DIR`, `NOTCH_PROGRAMS_DIR`, `NOTCH_CLAUDE_SETTINGS`, `NOTCH_FAKE_REGISTRY`, `NOTCH_TASK_NAME`, `NOTCH_MUTEX_NAME`) e o `NOTCH_SEM_ABRIR=1`; faltou uma, sai antes de criar qualquer pasta. Os testes estão em `scripts\testes\` (`instalador.test.ps1`, `pacote-windows.smoke.ps1`).
 
@@ -181,4 +181,14 @@ Os dados (config, agenda, fixados, fila) ficam, como sempre, em `%LOCALAPPDATA%\
 4. Apagar dados (config, agenda, fixados, fila)? (s/N)
 5. Apagar `node_modules` e `dist` da interface? (s/N)
 
-Nunca apaga o repositório.
+No clone, nunca apaga o repositório.
+
+**Instalado por pacote** (o comando do caminho A): o mesmo menu (`Notch.cmd` da pasta `atual`, opção 4), o botão Desinstalar de Aplicativos instalados ou `scripts\notch.ps1 -Acao Desinstalar` (com `-Sim` não pergunta nada, e os dados ficam). Em ordem:
+1. Fecha o notch (e devolve a barra do Windows, se ela ficou escondida).
+2. Apaga os atalhos e a tarefa de logon **que apontam para a pasta instalada** (os de um clone ficam).
+3. Remove os hooks e a status line do notch do Claude Code (com backup do `settings.json`; antes de apagar o Node portátil).
+4. Apagar dados (config, agenda, fixados, fila)? (s/N)
+5. Apaga o programa: a junção `atual`, `versoes\` e `node\`, sem nunca seguir junção, e a pasta `Programs\Notch` se ficar vazia (arquivo seu lá dentro fica). Arquivo em uso não derruba o resto: aparece na lista **"Ficou para apagar depois"** no fim; feche o que o está usando e apague à mão.
+6. Tira o Notch 2.0 de Aplicativos instalados.
+
+Para instalar de novo, rode o comando de instalar do GitHub.

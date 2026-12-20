@@ -4,6 +4,8 @@
 # e pacotes montados com montar-pacote.ps1 -VersaoFalsa. Nada de %LOCALAPPDATA%\Programs real, shell:startup, Menu Iniciar,
 # registro ou ~/.claude reais, e o notch aberto não é tocado (todo teste roda com NOTCH_SEM_ABRIR=1).
 # Precisa de notch2\ui\dist e notch2\host\lib prontos na raiz do repositório (num worktree: copie da main) e do Node na máquina.
+# Parte "Aplicativos instalados e desinstalar": a entrada vai para o NOTCH_FAKE_REGISTRY (JSON), nunca para o HKCU de verdade
+# (o teste compara a chave real antes e depois); o Desinstalar roda pelo QuietUninstallString gravado, como o Windows faria.
 # Rodar: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\testes\instalador.test.ps1
 # Sai com código 0 se tudo passou
 $ErrorActionPreference = 'Stop'
@@ -109,6 +111,14 @@ function Invoke-NotchFrom([string]$raizScripts, $env_, [string]$args2) {
     Invoke-Proc $PS51 ('-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $raizScripts 'scripts\notch.ps1') + '" ' + $args2) $env_
 }
 
+# Roda o QuietUninstallString que está no registro falso, como o Windows rodaria
+function Invoke-QuietUninstall($env_) {
+    $reg = Get-Json $env_.NOTCH_FAKE_REGISTRY
+    $q = [string]$reg.uninstall.QuietUninstallString
+    if ($q -match '^"([^"]+)" (.*)$') { return (Invoke-Proc $Matches[1] $Matches[2] $env_) }
+    throw "QuietUninstallString inesperada: $q"
+}
+
 function Get-Json([string]$f) { Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json }
 function Get-Versions([string]$inst) { $d = Join-Path $inst 'versoes'; if (Test-Path -LiteralPath $d) { @([IO.Directory]::GetDirectories($d) | ForEach-Object { Split-Path $_ -Leaf } | Sort-Object) } else { @() } }
 
@@ -119,6 +129,7 @@ $real = @{
     programs = $(try { (Get-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'Notch.lnk') -ErrorAction Stop).LastWriteTimeUtc.Ticks } catch { 0 })
     claude = $(try { (Get-FileHash (Join-Path $env:USERPROFILE '.claude\settings.json') -Algorithm SHA256 -ErrorAction Stop).Hash } catch { '' })
     instalacao = $(try { (Get-Item (Join-Path $env:LOCALAPPDATA 'gustavo-notch\instalacao.json') -ErrorAction Stop).LastWriteTimeUtc.Ticks } catch { 0 })
+    registro = $(try { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\GustavoSatig.Notch' -ErrorAction Stop) | ConvertTo-Json -Compress } catch { '' })
 }
 
 try {
@@ -205,6 +216,26 @@ try {
     }
     Assert 'a: nada em %LOCALAPPDATA%\Programs\Notch real' ((Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\Notch')) -eq $real.prog)
 
+    # ---------- p: entrada em Aplicativos instalados (registro falso) ----------
+    Write-Host '# p: entrada em Aplicativos instalados'
+    Assert 'p: registro falso criado' (Test-Path -LiteralPath $A.NOTCH_FAKE_REGISTRY)
+    $u = (Get-Json $A.NOTCH_FAKE_REGISTRY).uninstall
+    Check 'p: DisplayName' $u.DisplayName 'Notch 2.0'
+    Check 'p: DisplayVersion' $u.DisplayVersion '0.6.0'
+    Check 'p: Publisher' $u.Publisher 'GustavoSatig'
+    Check 'p: InstallLocation' $u.InstallLocation $instA
+    Check 'p: DisplayIcon' $u.DisplayIcon (Join-Path $atualA 'notch2\notch.ico')
+    Assert 'p: o DisplayIcon existe (pelo atual)' (Test-Path -LiteralPath $u.DisplayIcon)
+    $cmdDes = '"' + $PS51 + '" -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $atualA 'scripts\notch.ps1') + '" -Acao Desinstalar'
+    Check 'p: UninstallString' $u.UninstallString $cmdDes
+    Check 'p: QuietUninstallString' $u.QuietUninstallString ($cmdDes + ' -Sim')
+    Check 'p: NoModify' $u.NoModify 1
+    Check 'p: NoRepair' $u.NoRepair 1
+    Assert 'p: EstimatedSize em KB (maior que 100)' ([int]$u.EstimatedSize -gt 100) "veio $($u.EstimatedSize)"
+    Check 'p: InstallDate' $u.InstallDate (Get-Date).ToString('yyyyMMdd')
+    Assert 'p: URLInfoAbout e HelpLink' ($u.URLInfoAbout -like 'https://github.com/GustavoSatig/*' -and $u.HelpLink -like '*/releases')
+    Assert 'p: o instalar.ps1 mostra o registro da entrada' ($r.out -match 'Aplicativos instalados')
+
     # ---------- b: de novo ----------
     Write-Host '# b: rodar de novo (sem baixar)'
     Move-Item (Join-Path $SRV 'v0.6.0') (Join-Path $SRV 'v0.6.0-fora')   # se tentasse baixar, falharia
@@ -274,6 +305,18 @@ try {
     Check 'f: Verificar com arquivo mexido, código' $r.code 1
     Assert 'f: acusa o arquivo' ($r.out -match 'mexido.*notch2/INSTALAR\.md') $r.out
     [IO.File]::WriteAllBytes($mexido, $orig)
+    Assert 'f: Verificar mostra a entrada de Aplicativos instalados' ($r.out -match 'Aplicativos instalados') $r.out
+    $r = Invoke-NotchFrom $atualA $A '-Acao Verificar'
+    Assert 'f: entrada certa: [ok]' ($r.out -match '\[ok\]\s+Aplicativos instalados') $r.out
+    $regF = $A.NOTCH_FAKE_REGISTRY; $regOrig = [IO.File]::ReadAllText($regF)
+    $jf = Get-Json $regF; $jf.uninstall.DisplayVersion = '0.0.1'; [IO.File]::WriteAllText($regF, (ConvertTo-Json $jf -Depth 5))
+    $r = Invoke-NotchFrom $atualA $A '-Acao Verificar'
+    Assert 'f: entrada com versão errada: aviso' ($r.out -match '\[aviso\]\s+Aplicativos instalados.*0\.0\.1') $r.out
+    Check 'f: entrada com versão errada: não é falha (código)' $r.code 0
+    [IO.File]::WriteAllText($regF, "{}`n")
+    $r = Invoke-NotchFrom $atualA $A '-Acao Verificar'
+    Assert 'f: sem entrada: aviso' ($r.out -match '\[aviso\]\s+Aplicativos instalados.*n.o existe') $r.out
+    [IO.File]::WriteAllText($regF, $regOrig)
 
     # ---------- o: versão ativa estragada vira <v>-2 ----------
     Write-Host '# o: ativa estragada, reinstalar'
@@ -303,6 +346,7 @@ try {
     Check 'c: a mais velha sai, a 0.6.1 fica' (Get-Versions $instA) @('0.6.1', '0.6.2')
     Check 'c: anterior' (Get-Json (Join-Path $A.NOTCH_DATA_DIR 'instalacao.json')).anterior '0.6.1'
     Assert 'c: hooks seguem apontando para atual (não para a versão)' ((Get-Content $A.NOTCH_CLAUDE_SETTINGS -Raw) -notmatch '/versoes/')
+    Check 'c: a entrada acompanha a versão' (Get-Json $A.NOTCH_FAKE_REGISTRY).uninstall.DisplayVersion '0.6.2'
 
     # ---------- m: Atualizar pelo notch.ps1 do pacote ----------
     Write-Host '# m: Atualizar pelo pacote (notch.ps1 -Acao Atualizar)'
@@ -408,6 +452,102 @@ try {
     Assert 'l: com instalada, mostra o aviso' ($r.out -match 'vers.o instalada em') $r.out
     Assert 'l: os atalhos do clone aparecem na seção Atalhos' ($r.out -match 'Atalhos')
 
+    # ---------- q: Desinstalar pelo QuietUninstallString (o que o Windows roda) ----------
+    Write-Host '# q: Desinstalar (-Sim) pelo comando gravado no registro'
+    $dadosCfg = Join-Path $A.NOTCH_DATA_DIR 'config.json'
+    [IO.File]::WriteAllText($dadosCfg, '{"meus":"dados"}')
+    $sentQ = Join-Path $A._raiz 'sentinela-q'; $null = New-Item -ItemType Directory -Force -Path $sentQ
+    [IO.File]::WriteAllText((Join-Path $sentQ 'sentinela.txt'), 'nao apague')
+    $null = New-Item -ItemType Directory -Force -Path (Join-Path $instA 'node\sub')
+    [IO.File]::WriteAllText((Join-Path $instA 'node\node.exe'), 'falso')
+    [IO.File]::WriteAllText((Join-Path $instA 'node\sub\x.txt'), 'falso')
+    $comHooks = (Get-Content $A.NOTCH_CLAUDE_SETTINGS -Raw).Contains('notch/claude/hook.js')
+    foreach ($k in $lnks.Keys) { Assert "q: antes, atalho $k existe" (Test-Path -LiteralPath $lnks[$k]) }
+    $r = Invoke-QuietUninstall $A
+    Check 'q: código 0' $r.code 0
+    Assert 'q: diz que desinstalou' ($r.out -match 'Desinstalado') $r.out
+    Assert 'q: RESULTADO: ok' ($r.out -match 'RESULTADO: ok') $r.out
+    Assert 'q: a entrada saiu do registro falso' (-not ((Get-Json $A.NOTCH_FAKE_REGISTRY).PSObject.Properties.Name -contains 'uninstall'))
+    foreach ($k in $lnks.Keys) { Assert "q: atalho $k apagado" (-not (Test-Path -LiteralPath $lnks[$k])) }
+    Assert 'q: a pasta da instalação sumiu (atual, versoes, node)' (-not (Test-Path -LiteralPath $instA)) (($r.out -split "`n" | Select-Object -Last 12) -join ' | ')
+    if ($comHooks) { Assert 'q: hooks tirados do settings.json' (-not (Get-Content $A.NOTCH_CLAUDE_SETTINGS -Raw).Contains('notch/claude/hook.js')) } else { Write-Host 'pulado: q hooks (sem Node nesta máquina)' }
+    Assert 'q: os dados ficaram (config.json)' ((Test-Path -LiteralPath $dadosCfg) -and (Get-Content $dadosCfg -Raw) -match 'meus')
+    Assert 'q: instalacao.json (descreve a instalação) saiu' (-not (Test-Path (Join-Path $A.NOTCH_DATA_DIR 'instalacao.json')))
+    Assert 'q: sentinela fora da pasta intacta' (Test-Path -LiteralPath (Join-Path $sentQ 'sentinela.txt'))
+    Assert 'q: nada de sobra na lista "apague depois"' ($r.out -notmatch 'apagar depois')
+
+    # ---------- r: arquivo travado vai para a lista "apague depois" ----------
+    Write-Host '# r: arquivo em uso no Desinstalar'
+    $ENVR = New-TestEnv 'r'; Set-Latest '0.6.0'
+    $r = Invoke-OneLiner $ENVR
+    Check 'r: instalou (código 0)' $r.code 0
+    $travado = Join-Path $ENVR.NOTCH_INSTALL_DIR 'versoes\0.6.0\LICENSE'
+    Assert 'r: o pacote tem o LICENSE' (Test-Path -LiteralPath $travado)
+    $lock = [IO.File]::Open($travado, 'Open', 'Read', 'None')
+    try {
+        $r = Invoke-QuietUninstall $ENVR
+    } finally { $lock.Dispose() }
+    Check 'r: código 0 mesmo com arquivo travado' $r.code 0
+    Assert 'r: a entrada saiu' (-not ((Get-Json $ENVR.NOTCH_FAKE_REGISTRY).PSObject.Properties.Name -contains 'uninstall')) $r.out
+    Assert 'r: atalhos apagados' (-not (Test-Path -LiteralPath (Join-Path $ENVR.NOTCH_STARTUP_DIR 'Notch.lnk')) -and -not (Test-Path -LiteralPath (Join-Path $ENVR.NOTCH_PROGRAMS_DIR 'Notch.lnk')))
+    Assert 'r: a junção atual saiu' (-not (Test-Path -LiteralPath (Join-Path $ENVR.NOTCH_INSTALL_DIR 'atual')))
+    Assert 'r: o resto da versão saiu (scripts)' (-not (Test-Path -LiteralPath (Join-Path $ENVR.NOTCH_INSTALL_DIR 'versoes\0.6.0\scripts')))
+    Assert 'r: o arquivo travado ficou' (Test-Path -LiteralPath $travado)
+    Assert 'r: a lista "apague depois" cita o arquivo' ($r.out -match 'apagar depois' -and $r.out -match 'LICENSE') $r.out
+    Assert 'r: a pasta da instalação ficou (não está vazia)' (Test-Path -LiteralPath $ENVR.NOTCH_INSTALL_DIR)
+
+    # ---------- s: junção de outro dono dentro de versoes\ ----------
+    Write-Host '# s: Desinstalar com junção estranha em versoes\ (a da etapa i)'
+    $r = Invoke-QuietUninstall $I
+    Check 's: código 0' $r.code 0
+    Assert 's: a sentinela continua lá' (Test-Path -LiteralPath (Join-Path $sent 'sentinela.txt'))
+    Assert 's: a junção 0.5.0 não foi seguida: sentinela dentro dela intacta' (Test-Path -LiteralPath (Join-Path $I.NOTCH_INSTALL_DIR 'versoes\0.5.0\sentinela.txt'))
+    Assert 's: avisa da junção que deixou' ($r.out -match '0\.5\.0' -and $r.out -match 'jun..o') $r.out
+    Assert 's: as versões do notch saíram' (-not (Test-Path -LiteralPath (Join-Path $I.NOTCH_INSTALL_DIR 'versoes\0.6.2')) -and -not (Test-Path -LiteralPath (Join-Path $I.NOTCH_INSTALL_DIR 'atual')))
+    cmd /c rmdir "`"$(Join-Path $I.NOTCH_INSTALL_DIR 'versoes\0.5.0')`"" | Out-Null   # o teste tira a junção estranha antes da limpeza geral
+
+    # ---------- t: os atalhos do clone não saem junto ----------
+    Write-Host '# t: Desinstalar a instalada não leva os atalhos do clone'
+    $T = New-TestEnv 't'; Set-Latest '0.6.0'
+    $r = Invoke-OneLiner $T
+    Check 't: instalou (código 0)' $r.code 0
+    $cloneT = Join-Path $T._raiz 'clone'; $null = New-Item -ItemType Directory -Force -Path (Join-Path $cloneT '.git')
+    $salvo = @{}; foreach ($k in 'NOTCH_STARTUP_DIR', 'NOTCH_PROGRAMS_DIR') { $salvo[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $T[$k]) }
+    [void](Install-NotchShortcuts $cloneT)   # regrava os atalhos apontando para o clone
+    foreach ($k in $salvo.Keys) { [Environment]::SetEnvironmentVariable($k, $salvo[$k]) }
+    $r = Invoke-QuietUninstall $T
+    Check 't: código 0' $r.code 0
+    Assert 't: os atalhos do clone ficaram' ((Test-Path -LiteralPath (Join-Path $T.NOTCH_STARTUP_DIR 'Notch.lnk')) -and (Test-Path -LiteralPath (Join-Path $T.NOTCH_PROGRAMS_DIR 'Notch.lnk')))
+    Assert 't: a pasta instalada saiu' (-not (Test-Path -LiteralPath $T.NOTCH_INSTALL_DIR))
+
+    # ---------- u: atalhos com o ícone do notch ----------
+    Write-Host '# u: ícone dos atalhos (Get-NotchShortcutStatus com e sem o notch.ico)'
+    $U = New-TestEnv 'u'
+    $salvo = @{}; foreach ($k in 'NOTCH_STARTUP_DIR', 'NOTCH_PROGRAMS_DIR') { $salvo[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $U[$k]) }
+    try {
+        $semIco = Join-Path $U._raiz 'raiz-sem-ico'; $null = New-Item -ItemType Directory -Force -Path (Join-Path $semIco 'notch2\host')
+        $comIco = Join-Path $U._raiz 'raiz-com-ico'; $null = New-Item -ItemType Directory -Force -Path (Join-Path $comIco 'notch2\host')
+        Copy-Item (Join-Path $REPO 'notch2\notch.ico') (Join-Path $comIco 'notch2\notch.ico')
+        Assert 'u: o notch2\notch.ico existe no repositório' (Test-Path (Join-Path $REPO 'notch2\notch.ico'))
+        Assert 'u: ícone da raiz sem o arquivo é nulo' ($null -eq (Get-NotchShortcutIcon $semIco))
+        Check 'u: ícone da raiz com o arquivo' (Get-NotchShortcutIcon $comIco) ((Join-Path $comIco 'notch2\notch.ico') + ',0')
+        Check 'u: os 4 specs trazem o ícone' @(Get-NotchShortcutSpecs $comIco | Where-Object { $_.icon -eq ((Join-Path $comIco 'notch2\notch.ico') + ',0') }).Count 4
+        [void](Install-NotchShortcuts $semIco)
+        Check 'u: sem ícone na raiz: os 4 ok' (@(Get-NotchShortcutStatus $semIco | ForEach-Object { $_.state }) -join ',') 'ok,ok,ok,ok'
+        $lnkU = Join-Path $U.NOTCH_STARTUP_DIR 'Notch.lnk'
+        Assert 'u: sem ícone na raiz: o atalho fica sem o notch.ico' ($shell.CreateShortcut($lnkU).IconLocation -notlike '*notch.ico*')
+        $res = @(Install-NotchShortcuts $comIco | ForEach-Object { $_.state })
+        Check 'u: com ícone na raiz: os 4 regravados' ($res -join ',') 'atualizado,atualizado,atualizado,atualizado'
+        Check 'u: com ícone na raiz: os 4 ok' (@(Get-NotchShortcutStatus $comIco | ForEach-Object { $_.state }) -join ',') 'ok,ok,ok,ok'
+        Assert 'u: o atalho gravou o notch.ico' ($shell.CreateShortcut($lnkU).IconLocation -like '*raiz-com-ico\notch2\notch.ico*')
+        # só o ícone diferente: o estado acusa e o Install regrava (é o que acontece uma vez no Avell)
+        $l = $shell.CreateShortcut($lnkU); $l.IconLocation = "$env:WINDIR\System32\cmd.exe,0"; $l.Save()
+        Check 'u: ícone diferente: errado só nesse atalho' (@(Get-NotchShortcutStatus $comIco | ForEach-Object { $_.state }) -join ',') 'errado,ok,ok,ok'
+        $res = @(Install-NotchShortcuts $comIco | ForEach-Object { $_.state })
+        Check 'u: Install regrava só o atalho de ícone diferente' ($res -join ',') 'atualizado,ok,ok,ok'
+        Check 'u: depois, os 4 ok' (@(Get-NotchShortcutStatus $comIco | ForEach-Object { $_.state }) -join ',') 'ok,ok,ok,ok'
+    } finally { foreach ($k in $salvo.Keys) { [Environment]::SetEnvironmentVariable($k, $salvo[$k]) } }
+
     # ---------- o sistema real não mudou ----------
     Write-Host '# sistema real intacto'
     Assert 'real: Programs\Notch' ((Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\Notch')) -eq $real.prog)
@@ -419,6 +559,8 @@ try {
     Check 'real: ~/.claude/settings.json' $hc $real.claude
     $ticks = $(try { (Get-Item (Join-Path $env:LOCALAPPDATA 'gustavo-notch\instalacao.json') -ErrorAction Stop).LastWriteTimeUtc.Ticks } catch { 0 })
     Check 'real: instalacao.json' $ticks $real.instalacao
+    $regAgora = $(try { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\GustavoSatig.Notch' -ErrorAction Stop) | ConvertTo-Json -Compress } catch { '' })
+    Check 'real: HKCU ...\Uninstall\GustavoSatig.Notch' $regAgora $real.registro
 } catch {
     Write-Host "FALHA inesperada: $($_.Exception.Message)`n$($_.ScriptStackTrace)"
     $script:failures++

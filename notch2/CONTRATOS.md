@@ -1013,7 +1013,7 @@ node\             Node portátil (parte seguinte), fora das versões
 - **Instalar** (sem baixar, sem npm, sem git, sem build), em ordem: requisitos; `arquivos.sha256` (diferente = falha e para); assinatura das 3 DLLs (Microsoft) e `versao.txt`; migração; ativar (grava `anterior`); Node (só o do sistema nesta parte: sem ele a integração fica desligada e o instalador explica); `Step-Claude`; atalhos apontando para `atual` (e a tarefa de logon, **só se já existir**); `instalacao.json`; limpeza das versões (fica a ativa e a `anterior`); abrir pelo `atual`.
 - **Migração:** `instalacao.json` com `tipo` `clone` (ou sem `tipo`) e outra `raiz`: interativo pergunta "Trocar a instalação do clone (<raiz>) pela instalada? (S/n)"; `-Sim` troca; recusou = nada muda, código 0. Depois avisa que a pasta do clone não é mais usada (nunca apaga).
 - **Atualizar** (menu opção 1 no pacote): roda `scripts\instalar.ps1` como filho 5.1 (sem `PSModulePath`), repassando `-Sim`, `-SemAbrir`, `-SemClaude`, `-Versao`; com `-Log` repete a saída do filho em vez de passar o `-Log`.
-- **Verificar:** pacote e `arquivos.sha256`, junção (alvo), versões guardadas, atalhos no `$APP`, hooks, `instalacao.json`. **Desinstalar:** fecha, tira atalhos, hooks e (se pedido) dados; **não** apaga a pasta da instalação nesta parte (vem na seguinte); nunca mexe em `node_modules`/`dist` do pacote.
+- **Verificar:** pacote e `arquivos.sha256`, junção (alvo), versões guardadas, atalhos no `$APP`, hooks, `instalacao.json`. **Desinstalar:** ver 10.8 (fecha, tira atalhos, hooks, dados se pedido, a pasta da instalação e a entrada em Aplicativos instalados); nunca mexe em `node_modules`/`dist` do pacote.
 - **Clone:** sem mudança, mais o aviso "há uma versão instalada em <pasta>; os atalhos voltam para o clone..." no `Instalar` e no `Verificar` quando existe `<pasta>\atual\pacote.json`.
 
 ### 10.6 `instalacao.json` (Windows)
@@ -1051,3 +1051,32 @@ curl -fsSL https://github.com/GustavoSatig/win-notch-gs/releases/latest/download
 - **`instalacao.json`** (pasta de dados; o Linux grava a partir da IN4): `versao`, `commit`, `quando`, `raiz` (`<instalação>/atual`), `node` (`node -v` ou `null`), `claude: { hooks, statusline }` e os campos do pacote `tipo: "pacote"`, `tag`, `pasta`, `versaoPasta` (`<instalação>/versoes/<v>`), `anterior`, `nodeOrigem` (`sistema` ou `sem`; no Linux `sem` = os hooks usam o Electron como node) e `pacoteSha256`.
 - **Sobre:** ver 8.5. Instalação por pacote = existe `pacote.json` na raiz estável (`NOTCH_APP_DIR`, que o `notch.sh` exporta); `install.dir` é o pai de `atual`. O instalador roda do próprio pacote (`<raiz>/notch2/linux/instalar-linux.sh`) com `NOTCH_INSTALL_DIR` = essa pasta.
 - **Testes:** `notch2/linux/testes/instalar-linux.test.sh` (WSL ou Linux, Electron falso, `file://`), `install-info.test.js` e `pacote-linux.smoke.sh` (CI, anexos de verdade, casos de instalar, de novo e desinstalar).
+
+### 10.8 Windows: Aplicativos instalados e Desinstalar do pacote (`scripts/notch-pacote.ps1`, `scripts/notch.ps1`, `scripts/notch-atalhos.ps1`)
+
+**Entrada em Configurações › Aplicativos › Aplicativos instalados** (só do usuário, sem admin). Chave `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\GustavoSatig.Notch`, gravada a cada `Instalar`/`Atualizar` do pacote (passo "Aplicativos instalados", depois do `instalacao.json`; falha vira `[aviso]`, nunca derruba a instalação) e apagada no `Desinstalar` (só essa chave):
+| Valor | Conteúdo |
+| :--- | :--- |
+| `DisplayName` / `DisplayVersion` / `Publisher` | `Notch 2.0` / versão do `pacote.json` / `GustavoSatig` |
+| `InstallLocation` | a pasta da instalação (`NOTCH_INSTALL_DIR`) |
+| `DisplayIcon` | `<pasta>\atual\notch2\notch.ico` |
+| `UninstallString` | `"<WINDIR>\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "<pasta>\atual\scripts\notch.ps1" -Acao Desinstalar` (caminho do `powershell.exe` já expandido: `REG_SZ` não expande `%WINDIR%` em todo lugar) |
+| `QuietUninstallString` | o mesmo com ` -Sim` (não pergunta nada: atalhos e hooks saem, **os dados ficam**) |
+| `NoModify` / `NoRepair` | `1` / `1` (`REG_DWORD`) |
+| `EstimatedSize` | KB da versão ativa (o que `atual` aponta) mais `node\`, sem seguir junção (`REG_DWORD`) |
+| `InstallDate` | `yyyyMMdd` do último Instalar/Atualizar |
+| `URLInfoAbout` / `HelpLink` | o repositório / `<repositório>/releases` |
+
+- `Verificar` (pacote) mostra `Aplicativos instalados`: `[ok]` se `DisplayVersion`, `UninstallString` e `InstallLocation` batem; `[aviso]` (nunca falha) se faltam ou diferem ("o Notch.cmd (opção 1) regrava").
+- **Registro falso:** com `NOTCH_FAKE_REGISTRY` (arquivo JSON) nada vai para o registro. O arquivo guarda `{ "uninstall": { <valor>: <conteúdo> }, "path": ... }` (a chave `path` é do PATH do usuário, usada pelo Node portátil); as funções preservam as chaves que não são delas. `NOTCH_TESTE=1` sem `NOTCH_FAKE_REGISTRY` recusa antes de qualquer coisa (10.5) e, por garantia, `Get/Set/Remove-UninstallEntry` também lançam erro em vez de tocar o `HKCU` real.
+- **Ícone:** `notch2/notch.ico` (pílula preta com aro cinza e um ponto; PNG dentro do ICO, 16 a 256 px) entra no pacote (`pacote-conteudo.json`). Os 4 atalhos (`notch-atalhos.ps1`) ganham `IconLocation = <raiz>\notch2\notch.ico,0` quando a raiz tem o arquivo; `Get-NotchShortcutStatus` compara o ícone também (atalho com outro ícone = `errado`; no Avell os atalhos do clone são regravados uma vez).
+
+**Desinstalar no pacote** (`Notch.cmd` → 4, o atalho "Notch - manutenção", Aplicativos instalados ou `-Acao Desinstalar [-Sim]`), nesta ordem:
+1. Fecha o notch (como no clone) e devolve a barra se ela ficou escondida.
+2. **Atalhos e tarefa de logon**, só os que passam pela pasta da instalação (`Remove-NotchShortcuts -OnlyUnder <pasta>`): os atalhos do clone ficam.
+3. **Hooks e status line** (`instalar-hooks.js --remover` e `instalar-statusline.js --remover`, **antes** de apagar o `node\`). Sem Node, só avisa.
+4. **Dados** (`%LOCALAPPDATA%\gustavo-notch`): pergunta, padrão **não** (`-Sim` mantém). Mantidos, só sai o `instalacao.json` quando descreve esta instalação (`tipo` pacote e `pasta` igual): ele descreve o programa, não é dado de uso.
+5. **Programa** (`Remove-InstallProgram`): `Set-Location` para o TEMP; tira a junção `atual` (e `atual.novo`) só por `cmd /c rmdir`; apaga `versoes\` e `node\` arquivo por arquivo **sem nunca seguir junção** (`Remove-TreeBestEffort`; junção de outro dono lá dentro fica e é avisada, e o conteúdo do alvo não é tocado); a pasta da instalação só sai se ficar **vazia**. Mexe apenas em `atual`, `atual.novo`, `versoes` e `node` (qualquer outro arquivo que a pessoa tenha posto ali fica). Arquivo em uso (ou sem permissão) não derruba o resto: entra na lista **"Ficou para apagar depois"** impressa no fim, e o código de saída continua 0.
+6. **Entrada em Aplicativos instalados:** removida (também se o passo 5 deixou sobras).
+- O `notch.ps1` que roda pode ser o da própria `atual\scripts` (é assim que o Windows o chama): o PowerShell já leu o script inteiro antes de executar, então apagar a pasta dele no meio não o derruba.
+- "Nunca apaga o repositório" continua só no clone.

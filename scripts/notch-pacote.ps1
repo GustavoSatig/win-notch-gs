@@ -6,6 +6,8 @@
 # Regra de ouro: nunca Remove-Item -Recurse em junção nem em pasta que contenha uma (no 5.1 ele segue a junção e apaga o
 # conteúdo do alvo). A junção sai só por "cmd /c rmdir", e toda remoção recursiva confere antes que o caminho está dentro
 # de <pasta>\versoes\ e que não há ponto de nova análise (junção) lá dentro.
+# Também aqui: a entrada em Configurações > Aplicativos instalados (HKCU, ou o arquivo NOTCH_FAKE_REGISTRY nos testes) e a
+# remoção do programa no Desinstalar (arquivo em uso não derruba o resto: vai para a lista "apague depois").
 
 # Variáveis que a trava de teste (NOTCH_TESTE=1) exige: todas apontam para pastas ou nomes de teste
 $NOTCH_TESTE_VARS = @('NOTCH_DATA_DIR', 'NOTCH_INSTALL_DIR', 'NOTCH_STARTUP_DIR', 'NOTCH_PROGRAMS_DIR', 'NOTCH_CLAUDE_SETTINGS', 'NOTCH_FAKE_REGISTRY', 'NOTCH_TASK_NAME', 'NOTCH_MUTEX_NAME')
@@ -207,6 +209,208 @@ function Remove-OldVersions([string]$installDir, [string[]]$manter) {
         if (Test-ReparsePoint $d) { Write-Host "  deixei $d (é uma junção, não é do notch)" -ForegroundColor Yellow; continue }
         if (Remove-VersionDir $d $installDir) { $nome }
     }
+}
+
+# ---------- Aplicativos instalados (Configurações) ----------
+# Entrada em HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\GustavoSatig.Notch (só do usuário, sem admin).
+# Nos testes (NOTCH_FAKE_REGISTRY = arquivo JSON) nada vai para o registro de verdade: o arquivo guarda { "uninstall": { Nome: valor } }
+# (e a chave "path", do PATH do usuário, que o Node portátil usa).
+
+$NOTCH_UNINSTALL_KEY = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\GustavoSatig.Notch'
+$NOTCH_REPO_URL = 'https://github.com/GustavoSatig/win-notch-gs'
+
+# Conteúdo do registro falso como tabela (vazia se o arquivo não existe)
+function Read-FakeRegistry {
+    $r = [ordered]@{}
+    try {
+        if ([IO.File]::Exists($env:NOTCH_FAKE_REGISTRY)) {
+            $j = Get-Content -LiteralPath $env:NOTCH_FAKE_REGISTRY -Raw -Encoding UTF8 | ConvertFrom-Json
+            foreach ($p in $j.PSObject.Properties) { $r[$p.Name] = $p.Value }
+        }
+    } catch {}
+    $r
+}
+
+function Write-FakeRegistry($dados) {
+    $pasta = Split-Path $env:NOTCH_FAKE_REGISTRY -Parent
+    if ($pasta) { $null = New-Item -ItemType Directory -Force -Path $pasta }
+    [IO.File]::WriteAllText($env:NOTCH_FAKE_REGISTRY, ((ConvertTo-Json $dados -Depth 6) + "`n"), (New-Object System.Text.UTF8Encoding $false))
+}
+
+# Antes de tocar no registro de verdade: teste (NOTCH_TESTE=1) sem o registro falso nunca chega aqui
+function Assert-RealRegistryAllowed {
+    if ($env:NOTCH_TESTE -eq '1' -and -not $env:NOTCH_FAKE_REGISTRY) { throw 'NOTCH_TESTE=1 sem NOTCH_FAKE_REGISTRY: não mexo no registro de verdade' }
+}
+
+# Tamanho em KB da versão ativa (o que a junção "atual" aponta) mais o node\ (sem seguir junção lá dentro)
+function Get-InstallSizeKb([string]$installDir) {
+    $total = [long]0
+    $raizes = New-Object System.Collections.Generic.List[string]
+    $alvo = Get-JunctionTarget (Join-Path $installDir 'atual')
+    if ($alvo -and [IO.Directory]::Exists($alvo)) { $raizes.Add($alvo) }
+    $node = Join-Path $installDir 'node'
+    if ([IO.Directory]::Exists($node) -and -not (Test-ReparsePoint $node)) { $raizes.Add($node) }
+    foreach ($r in $raizes) {
+        $pilha = New-Object System.Collections.Generic.Stack[string]
+        $pilha.Push($r)
+        while ($pilha.Count -gt 0) {
+            $d = $pilha.Pop()
+            try {
+                foreach ($f in [IO.Directory]::GetFiles($d)) { try { $total += ([IO.FileInfo]$f).Length } catch {} }
+                foreach ($s in [IO.Directory]::GetDirectories($d)) { if (-not (Test-ReparsePoint $s)) { $pilha.Push($s) } }
+            } catch {}
+        }
+    }
+    [long][Math]::Ceiling($total / 1024.0)
+}
+
+# Os valores da entrada (§4.6 do plano), como lista de { nome; valor; tipo }
+function Get-UninstallEntryValues([string]$installDir, [string]$versao, [long]$sizeKb) {
+    $atual = Join-Path $installDir 'atual'
+    $ps1 = Join-Path $atual 'scripts\notch.ps1'
+    $comando = '"' + $NOTCH_PS51 + '" -NoProfile -ExecutionPolicy Bypass -File "' + $ps1 + '" -Acao Desinstalar'
+    @(
+        @{ nome = 'DisplayName'; valor = 'Notch 2.0'; tipo = 'String' }
+        @{ nome = 'DisplayVersion'; valor = $versao; tipo = 'String' }
+        @{ nome = 'Publisher'; valor = 'GustavoSatig'; tipo = 'String' }
+        @{ nome = 'InstallLocation'; valor = $installDir; tipo = 'String' }
+        @{ nome = 'DisplayIcon'; valor = (Join-Path $atual 'notch2\notch.ico'); tipo = 'String' }
+        @{ nome = 'UninstallString'; valor = $comando; tipo = 'String' }
+        @{ nome = 'QuietUninstallString'; valor = ($comando + ' -Sim'); tipo = 'String' }
+        @{ nome = 'NoModify'; valor = 1; tipo = 'DWord' }
+        @{ nome = 'NoRepair'; valor = 1; tipo = 'DWord' }
+        @{ nome = 'EstimatedSize'; valor = [int]$sizeKb; tipo = 'DWord' }
+        @{ nome = 'InstallDate'; valor = (Get-Date).ToString('yyyyMMdd'); tipo = 'String' }
+        @{ nome = 'URLInfoAbout'; valor = $NOTCH_REPO_URL; tipo = 'String' }
+        @{ nome = 'HelpLink'; valor = "$NOTCH_REPO_URL/releases"; tipo = 'String' }
+    )
+}
+
+# Lê a entrada: tabela nome -> valor, ou $null se não existe
+function Get-UninstallEntry {
+    if ($env:NOTCH_FAKE_REGISTRY) {
+        $reg = Read-FakeRegistry
+        if (-not $reg.Contains('uninstall') -or -not $reg['uninstall']) { return $null }
+        $r = [ordered]@{}
+        foreach ($p in $reg['uninstall'].PSObject.Properties) { $r[$p.Name] = $p.Value }
+        return $r
+    }
+    Assert-RealRegistryAllowed
+    $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($NOTCH_UNINSTALL_KEY)
+    if (-not $k) { return $null }
+    try {
+        $r = [ordered]@{}
+        foreach ($n in $k.GetValueNames()) { $r[$n] = $k.GetValue($n) }
+        $r
+    } finally { $k.Dispose() }
+}
+
+# Grava ou atualiza a entrada (a cada Instalar ou Atualizar). Devolve a tabela gravada
+function Set-UninstallEntry([string]$installDir, [string]$versao) {
+    $valores = Get-UninstallEntryValues $installDir $versao (Get-InstallSizeKb $installDir)
+    if ($env:NOTCH_FAKE_REGISTRY) {
+        $reg = Read-FakeRegistry
+        $u = [ordered]@{}
+        foreach ($v in $valores) { $u[$v.nome] = $v.valor }
+        $reg['uninstall'] = $u
+        Write-FakeRegistry $reg
+        return $u
+    }
+    Assert-RealRegistryAllowed
+    $k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($NOTCH_UNINSTALL_KEY)
+    try {
+        $u = [ordered]@{}
+        foreach ($v in $valores) { $k.SetValue($v.nome, $v.valor, [Microsoft.Win32.RegistryValueKind]$v.tipo); $u[$v.nome] = $v.valor }
+        $u
+    } finally { $k.Dispose() }
+}
+
+# Apaga só a entrada do notch (nenhuma outra chave). Devolve $true se existia
+function Remove-UninstallEntry {
+    if ($env:NOTCH_FAKE_REGISTRY) {
+        $reg = Read-FakeRegistry
+        if (-not $reg.Contains('uninstall')) { return $false }
+        $reg.Remove('uninstall')
+        Write-FakeRegistry $reg
+        return $true
+    }
+    Assert-RealRegistryAllowed
+    $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($NOTCH_UNINSTALL_KEY)
+    if (-not $k) { return $false }
+    $k.Dispose()
+    [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($NOTCH_UNINSTALL_KEY, $false)
+    $true
+}
+
+# O que está errado na entrada ($null = certa): versão, comando de desinstalar e pasta
+function Get-UninstallEntryProblem([string]$installDir, [string]$versao) {
+    $e = Get-UninstallEntry
+    if (-not $e) { return 'não existe' }
+    $esperado = @{}
+    foreach ($v in (Get-UninstallEntryValues $installDir $versao 0)) { $esperado[$v.nome] = $v.valor }
+    if ([string]$e['DisplayVersion'] -ne $versao) { return "diz versão $($e['DisplayVersion']); o pacote é $versao" }
+    if ([string]$e['UninstallString'] -ine [string]$esperado['UninstallString']) { return 'o comando de desinstalar aponta para outro lugar' }
+    if ([string]$e['InstallLocation'] -ine $installDir) { return "a pasta registrada ($($e['InstallLocation'])) não é $installDir" }
+    $null
+}
+
+# ---------- remover o programa (Desinstalar) ----------
+
+# Apaga uma pasta e tudo dentro, arquivo por arquivo, sem nunca seguir junção. O que não deu (arquivo em uso, junção, sem
+# permissão) entra em $left (lista "apague depois") e o resto segue. Devolve $true se a pasta sumiu
+function Remove-TreeBestEffort([string]$path, $left) {
+    if (-not (Test-PathEntry $path)) { return $true }
+    if (Test-ReparsePoint $path) { $left.Add("$path (é uma junção: deixei, só tirei o que é do notch)"); return $false }
+    $dirs = New-Object System.Collections.Generic.List[string]
+    $pilha = New-Object System.Collections.Generic.Stack[string]
+    $pilha.Push($path)
+    while ($pilha.Count -gt 0) {
+        $d = $pilha.Pop()
+        $dirs.Add($d)
+        try {
+            foreach ($f in [IO.Directory]::GetFiles($d)) {
+                try { [IO.File]::SetAttributes($f, [IO.FileAttributes]::Normal); [IO.File]::Delete($f) } catch { $left.Add($f) }
+            }
+            foreach ($s in [IO.Directory]::GetDirectories($d)) {
+                if (Test-ReparsePoint $s) { $left.Add("$s (é uma junção: deixei)"); continue }
+                $pilha.Push($s)
+            }
+        } catch { $left.Add("$d (não consegui ler a pasta)") }
+    }
+    for ($i = $dirs.Count - 1; $i -ge 0; $i--) { try { [IO.Directory]::Delete($dirs[$i], $false) } catch {} }
+    -not (Test-PathEntry $path)
+}
+
+# Tira o programa da pasta da instalação: a junção atual, versoes\ e node\ (nada mais: o que a pessoa pôs ali fica).
+# A própria pasta só sai se ficar vazia. Devolve { removidos[]; sobras[]; pastaSaiu }
+function Remove-InstallProgram([string]$installDir) {
+    $sobras = New-Object System.Collections.Generic.List[string]
+    $removidos = New-Object System.Collections.Generic.List[string]
+    if (-not (Test-PathEntry $installDir)) { return @{ removidos = @(); sobras = @(); pastaSaiu = $true } }
+    if (Test-ReparsePoint $installDir) { throw "$installDir é uma junção: não apago" }
+    foreach ($nome in 'atual', 'atual.novo') {
+        $j = Join-Path $installDir $nome
+        if (-not (Test-PathEntry $j)) { continue }
+        if (-not (Test-ReparsePoint $j)) { $sobras.Add("$j (não é uma junção: não mexi)"); continue }
+        try { Remove-Junction $j; $removidos.Add($nome) } catch { $sobras.Add("$j ($($_.Exception.Message))") }
+    }
+    $versoes = Join-Path $installDir 'versoes'
+    if (Test-PathEntry $versoes) {
+        if (Test-ReparsePoint $versoes) { $sobras.Add("$versoes (é uma junção: não mexi)") }
+        else {
+            foreach ($d in [IO.Directory]::GetDirectories($versoes)) {
+                if (-not (Test-InsideVersions $d $installDir)) { $sobras.Add($d); continue }
+                [void](Remove-TreeBestEffort $d $sobras)
+            }
+            foreach ($f in [IO.Directory]::GetFiles($versoes)) { try { [IO.File]::SetAttributes($f, [IO.FileAttributes]::Normal); [IO.File]::Delete($f) } catch { $sobras.Add($f) } }
+            try { [IO.Directory]::Delete($versoes, $false) } catch {}
+            if (-not (Test-PathEntry $versoes)) { $removidos.Add('versoes') }
+        }
+    }
+    $node = Join-Path $installDir 'node'
+    if (Test-PathEntry $node) { if (Remove-TreeBestEffort $node $sobras) { $removidos.Add('node') } }
+    try { [IO.Directory]::Delete($installDir, $false) } catch {}
+    @{ removidos = @($removidos); sobras = @($sobras); pastaSaiu = (-not (Test-PathEntry $installDir)) }
 }
 
 # ---------- rodar o PowerShell 5.1 de fora ----------

@@ -909,3 +909,57 @@ Para escrever **outro** host (ex.: Tauri, Wayland com layer-shell): (1) implemen
   - **Push "Claude terminou" (Modo fino, `phone/claude.js` `doneTick`, `sw.js`):** **só com o `celular\fino.ativo`** (seção 3). Quando uma sessão do Claude (`claude\<id>.json`, o que o hook grava) passa a `pronto` com um `fim` **novo**, a ponte manda **um push por sessão a cada 60 s**, a todas as inscrições, **só com o notch vivo (`notch2.vivo`), fora do Modo Jogo** e só se o `fim` é de até 5 min atrás (relógio torto ou arquivo parado não avisa). A primeira volta com o marcador só anota o que já tinha acabado (não avisa o passado), e o que acabou com o notch fechado, no Modo Jogo ou sem aparelho inscrito **não volta depois**. **Payload exatamente `{ t: 'done', p }`** (`p` = projeto, até 40 caracteres, sem controle): nunca resumo, título, prompt, conversa nem caminho; `TTL: 300`, urgência normal. O service worker mostra "<nome do note> · Claude terminou" com o projeto no corpo, `tag` `done` (`done-<id>` por note), **sem botões** (nada de Permitir/Negar); o toque só abre o painel (`./`, ou `./#nota=<id>`), e com o app aberto foca e manda `{ t: 'done', note? }` para abrir o note certo. Log da ponte só "push de terminou enviado a N aparelho(s)" (nunca o projeto). O sino do notch não ganha entrada de "terminou" (o aviso some do PC no fino)
   - **Push por note:** o note do painel usa o service worker da raiz; os outros usam o mesmo `sw.js` registrado com o escopo `./n/<id>/` (nenhuma página mora ali; o escopo separa as inscrições e o `sw.js` tira o id dele) e `subscribe` com a chave VAPID do note. Payload igual (`{ t, n, p, id? }`), `tag` `claude-<id>`, o toque abre `/#nota=<id>&pedido`. Mesma regra de segurança do push da parte 2.
 - **Teste real com dois notes:** `notch2/phone/testes/ponte-extra.js` sobe uma 2ª ponte em `127.0.0.1:47631` (pasta temporária, batimento, QR num `.html` temporário); o `serve` do 2º note usa a porta 8443 (`tailscale serve --bg --https=8443 http://127.0.0.1:47631`; desfazer: `--https=8443 off`).
+
+## 10. Instalação por pacote
+
+Instalar e atualizar sem clonar o repositório: a release monta um pacote por plataforma e um script pequeno que o baixa. Plano: `docs/planos/instalador.md`. Cada parte do plano escreve só a sua subseção (10.1 e 10.2: pacotes; 10.3 e 10.4: Claude Code com caminho fixo; 10.5 em diante: instaladores).
+
+### 10.1 Anexos da release
+
+Montados por `.github/workflows/release-ui.yml` ("Release (pacotes)", dispara ao publicar a release ou por `workflow_dispatch` com a tag). Jobs: `versao` (a tag bate com o `$VERSION` de `notch2/host/notch2.ps1`, o `notch2/ui/package.json` e o `notch2/linux/package.json`) → `ui-dist` (build e `notch-ui-dist.zip`; guarda o `dist` para os dois pacotes) → `windows` e `linux` (montam, testam e anexam) → `notas` (só avisa).
+
+| Anexo | Para quê |
+| :--- | :--- |
+| `notch-ui-dist.zip` + `.sha256` | **continua**: clones antigos sem Node (`Step-UiWithoutNode`) |
+| `notch-windows.zip` + `.sha256` | pacote do Windows (`scripts/montar-pacote.ps1`) |
+| `notch-linux.tar.gz` + `.sha256` | pacote do Linux (`notch2/linux/montar-pacote.sh`) |
+| `instalar.ps1` + `.sha256` | o comando do Windows (cópia de `scripts/instalar.ps1`; só sai se o arquivo existir) |
+| `instalar-linux.sh` + `.sha256` | o comando do Linux (cópia de `notch2/linux/instalar-linux.sh`; só sai se o arquivo existir) |
+
+- `.sha256`: formato do `sha256sum` em modo texto (`<hash>  <nome>`, dois espaços, minúsculas, LF).
+- Os pacotes **não têm pasta de topo**: `pacote.json` fica na raiz. O zip do Windows não tem entrada com `\` nem com `./` (gravado pelo `tar` do Windows, não pelo `Compress-Archive`); o `tar.gz` do Linux tem as entradas como `./caminho`.
+- **Nunca trocar o anexo de uma tag publicada.** Corrigiu, sai tag nova. Refazer por queda de infraestrutura: `gh workflow run release-ui.yml -f tag=vX`.
+- O que entra em cada pacote está em `scripts/pacote-conteudo.json` (uma seção por plataforma): `incluir` (arquivos e pastas do git), `excluir` (globs: `**` = qualquer coisa inclusive `/`, `*` = qualquer coisa menos `/`) e `gerados` (pastas que não estão no git e que o montador exige: `notch2/ui/dist` e `notch2/host/lib` no Windows; `notch2/ui/dist` e `notch2/linux/node_modules` no Linux). Entrada de `incluir` sem nenhum arquivo é erro. Os montadores copiam da árvore de trabalho (`git ls-files -co --exclude-standard`), não do commit.
+- Windows: `Notch.cmd` e `.bat` saem em CRLF; as três DLLs do WebView2 precisam de Authenticode `Valid` com `O=Microsoft Corporation` e `notch2/host/lib/versao.txt`. Linux: `notch2/linux/*.sh` e `notch/claude/notch-node` saem em LF e executáveis; `node_modules` leva só as dependências sem `dev: true` no `package-lock.json` (o `electron` nunca entra).
+- `notch2/ui/dist/.notch-build.json` do pacote: `{"origem":"release","release":"vX","commit":"<sha>","quando":"<ISO UTC>"}`.
+- `notch2/host/node-portatil.json` (`versao`, `arquivo`, `sha256`): o Node portátil oficial que o pacote do Windows indica no `pacote.json`. O workflow confere o `sha256` contra `https://nodejs.org/dist/v<versao>/SHASUMS256.txt`; diferente = a release falha.
+- Os passos "se existir" do workflow (`scripts/instalar.ps1`, `notch2/linux/instalar-linux.sh`, `scripts/testes/pacote-windows.smoke.ps1`, `notch2/linux/testes/pacote-linux.smoke.sh`) são pulados enquanto o arquivo não existe. Os testes de fumaça recebem `NOTCH_PACOTE_DIR` (pasta com os anexos montados) e `TAG` (a tag) no ambiente.
+
+### 10.2 `pacote.json` e `arquivos.sha256`
+
+`pacote.json` fica na raiz do pacote: JSON **plano, uma chave por linha, sem objetos** (o `sh` lê com `sed`). Campos que não se aplicam à plataforma vão como `null`.
+
+```json
+{
+  "formato": 1,
+  "plataforma": "windows",
+  "versao": "0.7.0",
+  "tag": "v0.7.0",
+  "commit": "<sha completo>",
+  "quando": "2026-12-20T12:00:00Z",
+  "webview2": "1.0.4370.26",
+  "nodeVersao": "24.24.0",
+  "nodeArquivo": "node-v24.24.0-win-x64.zip",
+  "nodeUrl": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip",
+  "nodeSha256": "<64 hex>",
+  "electronVersao": null,
+  "electronUrl": null,
+  "electronSha256": null
+}
+```
+
+- Linux: `plataforma: "linux"`, `webview2` e os campos `node*` em `null`, e os `electron*` preenchidos: `electronVersao` e `electronSha256` vêm do pacote npm `electron` do build (`package.json` e `checksums.json`, chave `electron-v<versão>-linux-x64.zip`); `electronUrl` = `https://github.com/electron/electron/releases/download/v<versão>/electron-v<versão>-linux-x64.zip`. O pacote **não leva** o Electron: o instalador baixa e confere o sha256.
+- `versao` = a tag sem o `v`. `quando` e `commit` do momento da montagem.
+- `arquivos.sha256` (também na raiz): formato `sha256sum` (`<hash>  <caminho>`, caminhos relativos com `/`, ordem bytewise), de **todos os arquivos do pacote menos ele mesmo e o `pacote.json`**. Serve para conferir a integridade depois de extrair e para o "Verificar" achar arquivo mexido.
+- O repositório **nunca** tem `pacote.json` nem `arquivos.sha256` na raiz (`.gitignore`: `/pacote.json`, `/arquivos.sha256`). **É assim que tudo distingue pacote de clone.**
+- Montar localmente (teste): `powershell -File scripts\montar-pacote.ps1 -Plataforma windows -Tag v0.6.0 -Saida <pasta> [-Raiz <repo>] [-VersaoFalsa 9.9.9] [-NodeUrl <url>]` e `bash notch2/linux/montar-pacote.sh --tag v0.6.0 --saida <pasta> [--node-modules <dir>] [--versao-falsa 9.9.9] [--electron-url <url> --electron-sha <sha>]`. Precisam de `notch2/ui/dist` pronto (e `notch2/host/lib` no Windows, `npm ci` em `notch2/linux` no Linux). `-VersaoFalsa`/`--versao-falsa` troca a versão **e** a tag do pacote; `-NodeUrl` e `--electron-*` só trocam o endereço gravado.

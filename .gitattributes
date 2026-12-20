@@ -1,3 +1,7 @@
 # Notch.cmd e outros .cmd/.bat em CRLF (o zip "Source code" da release vem do índice; o resto segue LF)
 *.cmd text eol=crlf
 *.bat text eol=crlf
+
+# Scripts de shell sempre em LF (no Avell o checkout vira CRLF e o sh quebra)
+*.sh text eol=lf
+notch/claude/notch-node text eol=lf

@@ -26,3 +26,7 @@ notch-config.json
 
 # Instruções do Claude só desta máquina
 CLAUDE.local.md
+
+# Pacotes da release: montar-pacote.* grava estes dois na raiz; o repositório nunca tem (é assim que se distingue pacote de clone)
+/pacote.json
+/arquivos.sha256

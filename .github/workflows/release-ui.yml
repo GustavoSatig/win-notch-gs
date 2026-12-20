@@ -1,6 +1,11 @@
-# Interface pronta do Notch 2.0: a cada Release publicada, builda notch2/ui e anexa notch-ui-dist.zip (+ .sha256) à release.
-# O scripts/notch.ps1 baixa esse zip quando a máquina não tem Node (confere o sha256 antes de extrair em notch2/ui/dist).
-name: Interface pronta (release)
+# Release (pacotes): a cada Release publicada, anexa à release
+#   - notch-ui-dist.zip (+ .sha256): interface pronta; o scripts/notch.ps1 baixa quando o clone não tem Node
+#   - notch-windows.zip (+ .sha256) e instalar.ps1 (+ .sha256): pacote do Windows e o comando de instalar/atualizar
+#   - notch-linux.tar.gz (+ .sha256) e instalar-linux.sh (+ .sha256): pacote do Linux e o comando de instalar/atualizar
+# Os scripts instalar.ps1 e instalar-linux.sh só vão se já existirem no repositório (chegam nas partes seguintes).
+# Contrato dos anexos: notch2/CONTRATOS.md §10.1. Nunca trocar o anexo de uma tag publicada: corrigiu, sai tag nova.
+# Para refazer uma release que caiu por infraestrutura: Actions > Release (pacotes) > Run workflow, com a tag.
+name: Release (pacotes)
 
 on:
   release:
@@ -8,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag da release que vai receber o zip (já precisa existir)
+        description: Tag da release que vai receber os anexos (já precisa existir)
         required: true
         type: string
 
@@ -19,24 +24,44 @@ concurrency:
   group: release-ui-${{ github.event.release.tag_name || inputs.tag }}
   cancel-in-progress: false
 
+env:
+  # a tag vem sempre por variável de ambiente, nunca direto dentro do script de um "run"
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  GH_TOKEN: ${{ github.token }}
+
 jobs:
-  ui-dist:
+  # A tag, o $VERSION do host e as versões dos dois package.json precisam ser a mesma
+  versao:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      # tag vem sempre por variável de ambiente, nunca direto no script
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
-      GH_TOKEN: ${{ github.token }}
+    timeout-minutes: 5
     steps:
       - name: Código da tag
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.release.tag_name || inputs.tag }}
 
-      - name: Versão do host bate com a tag
+      - name: Versão igual em todo lugar
         run: |
+          falhou=0
           v=$(sed -n "s/^[$]VERSION *= *'\([^']*\)'.*/\1/p" notch2/host/notch2.ps1)
-          test "v$v" = "$TAG" || { echo "notch2.ps1 diz $v, a tag é $TAG"; exit 1; }
+          ui=$(node -p "require('./notch2/ui/package.json').version")
+          linux=$(node -p "require('./notch2/linux/package.json').version")
+          echo "tag=$TAG  notch2.ps1=$v  ui=$ui  linux=$linux"
+          test -n "$v" || { echo "não achei o \$VERSION em notch2/host/notch2.ps1"; exit 1; }
+          test "v$v" = "$TAG" || { echo "notch2.ps1 diz $v, a tag é $TAG"; falhou=1; }
+          test "v$ui" = "$TAG" || { echo "notch2/ui/package.json diz $ui, a tag é $TAG"; falhou=1; }
+          test "v$linux" = "$TAG" || { echo "notch2/linux/package.json diz $linux, a tag é $TAG"; falhou=1; }
+          exit $falhou
+
+  ui-dist:
+    needs: versao
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Código da tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
 
       - name: Node
         uses: actions/setup-node@v4
@@ -68,3 +93,169 @@ jobs:
 
       - name: Anexar à release
         run: gh release upload "$TAG" notch-ui-dist.zip notch-ui-dist.zip.sha256 --clobber --repo "$GITHUB_REPOSITORY"
+
+      # os pacotes do Windows e do Linux reaproveitam este mesmo dist (o build não roda de novo)
+      - name: Guardar o dist para os pacotes
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-dist
+          path: notch2/ui/dist
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+  windows:
+    needs: ui-dist
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell   # Windows PowerShell 5.1, o mesmo do notch
+    steps:
+      # sem conversão de fim de linha no checkout: o pacote sai igual em qualquer runner (.cmd em CRLF o montar-pacote garante)
+      - name: Fim de linha
+        run: git config --global core.autocrlf false
+
+      - name: Código da tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Interface pronta
+        uses: actions/download-artifact@v4
+        with:
+          name: ui-dist
+          path: notch2/ui/dist
+
+      - name: DLLs do WebView2 (assinadas pela Microsoft)
+        run: |
+          & powershell -NoProfile -ExecutionPolicy Bypass -File notch2/host/baixar-webview2.ps1
+          if ($LASTEXITCODE -ne 0) { throw "baixar-webview2.ps1 falhou ($LASTEXITCODE)" }
+
+      - name: Node portátil bate com o SHASUMS256 do nodejs.org
+        run: |
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $n = Get-Content notch2/host/node-portatil.json -Raw | ConvertFrom-Json
+          $url = "https://nodejs.org/dist/v$($n.versao)/SHASUMS256.txt"
+          $txt = (Invoke-WebRequest -UseBasicParsing -Uri $url).Content
+          $linha = @($txt -split "`n" | Where-Object { $_ -match ('\s' + [regex]::Escape($n.arquivo) + '\s*$') })
+          if ($linha.Count -ne 1) { throw "não achei $($n.arquivo) em $url" }
+          $oficial = ($linha[0].Trim() -split '\s+')[0].ToLower()
+          if ($oficial -ne $n.sha256.ToLower()) { throw "node-portatil.json diz $($n.sha256), o nodejs.org diz $oficial" }
+          Write-Host "Node $($n.versao): sha256 confere ($oficial)"
+
+      # o instalar.ps1 é lido pelo iex como texto sem charset: só ASCII, sem BOM, e tem de ser um script válido
+      - name: instalar.ps1 é ASCII e passa no parser (se existir)
+        run: |
+          $f = 'scripts/instalar.ps1'
+          if (-not (Test-Path $f)) { Write-Host "sem $f ainda: pulado"; exit 0 }
+          $b = [IO.File]::ReadAllBytes($f)
+          if ($b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF) { throw "$f tem BOM" }
+          $ruins = @($b | Where-Object { $_ -gt 0x7F }).Count
+          if ($ruins -gt 0) { throw "$f tem $ruins bytes acima de 0x7F (só ASCII)" }
+          $erros = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f).Path, [ref]$null, [ref]$erros)
+          if ($erros.Count -gt 0) { $erros | ForEach-Object { Write-Host $_.Message }; throw "$f não passa no parser" }
+          Write-Host "$f ok"
+
+      - name: Montar o pacote
+        run: |
+          & powershell -NoProfile -ExecutionPolicy Bypass -File scripts/montar-pacote.ps1 -Plataforma windows -Tag $env:TAG -Saida "$env:RUNNER_TEMP\pacotes"
+          if ($LASTEXITCODE -ne 0) { throw "montar-pacote.ps1 falhou ($LASTEXITCODE)" }
+
+      # o instalar.ps1 vai como anexo à parte (é ele que o comando "irm ... | iex" baixa)
+      - name: Anexos do comando de instalar (se existir)
+        run: |
+          $f = 'scripts/instalar.ps1'
+          if (-not (Test-Path $f)) { Write-Host "sem $f ainda: pulado"; exit 0 }
+          $dest = Join-Path $env:RUNNER_TEMP 'pacotes\instalar.ps1'
+          Copy-Item $f $dest
+          $h = (Get-FileHash -Algorithm SHA256 $dest).Hash.ToLower()
+          [IO.File]::WriteAllText("$dest.sha256", "$h  instalar.ps1`n", (New-Object System.Text.UTF8Encoding($false)))
+
+      # o teste de fumaça (parte seguinte) acha os anexos em NOTCH_PACOTE_DIR e a tag em TAG
+      - name: Teste de fumaça do pacote (se existir)
+        if: ${{ hashFiles('scripts/testes/pacote-windows.smoke.ps1') != '' }}
+        env:
+          NOTCH_PACOTE_DIR: ${{ runner.temp }}\pacotes
+        run: |
+          & powershell -NoProfile -ExecutionPolicy Bypass -File scripts/testes/pacote-windows.smoke.ps1
+          if ($LASTEXITCODE -ne 0) { throw "pacote-windows.smoke.ps1 falhou ($LASTEXITCODE)" }
+
+      - name: Anexar à release
+        run: |
+          $pasta = Join-Path $env:RUNNER_TEMP 'pacotes'
+          $arquivos = @(Get-ChildItem $pasta -File | ForEach-Object { $_.FullName })
+          Write-Host ($arquivos -join "`n")
+          gh release upload $env:TAG @arquivos --clobber --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { throw "gh release upload falhou ($LASTEXITCODE)" }
+
+  linux:
+    needs: ui-dist
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Código da tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Interface pronta
+        uses: actions/download-artifact@v4
+        with:
+          name: ui-dist
+          path: notch2/ui/dist
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: notch2/linux/package-lock.json
+
+      # sem baixar o binário do Electron: o pacote só leva a versão e o sha256 (checksums.json do pacote npm)
+      - name: Dependências do host Linux
+        working-directory: notch2/linux
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: npm ci --no-audit --no-fund
+
+      - name: instalar-linux.sh passa no shellcheck e no sh -n (se existir)
+        run: |
+          f=notch2/linux/instalar-linux.sh
+          if [ ! -f "$f" ]; then echo "sem $f ainda: pulado"; exit 0; fi
+          sh -n "$f"
+          shellcheck -s sh "$f"
+
+      - name: Montar o pacote
+        run: bash notch2/linux/montar-pacote.sh --tag "$TAG" --saida "$RUNNER_TEMP/pacotes"
+
+      - name: Anexos do comando de instalar (se existir)
+        run: |
+          f=notch2/linux/instalar-linux.sh
+          if [ ! -f "$f" ]; then echo "sem $f ainda: pulado"; exit 0; fi
+          cp "$f" "$RUNNER_TEMP/pacotes/instalar-linux.sh"
+          (cd "$RUNNER_TEMP/pacotes" && sha256sum --text instalar-linux.sh > instalar-linux.sh.sha256)
+
+      # o teste de fumaça (parte seguinte) acha os anexos em NOTCH_PACOTE_DIR e a tag em TAG
+      - name: Teste de fumaça do pacote (se existir)
+        run: |
+          f=notch2/linux/testes/pacote-linux.smoke.sh
+          if [ ! -f "$f" ]; then echo "sem $f ainda: pulado"; exit 0; fi
+          NOTCH_PACOTE_DIR="$RUNNER_TEMP/pacotes" bash "$f"
+
+      - name: Anexar à release
+        run: gh release upload "$TAG" "$RUNNER_TEMP"/pacotes/* --clobber --repo "$GITHUB_REPOSITORY"
+
+  # Só avisa (não falha): o corpo da release deveria ter as duas linhas de instalar (docs/release-notas-modelo.md)
+  notas:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Corpo da release tem as linhas de instalar?
+        continue-on-error: true
+        run: |
+          corpo=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+          printf '%s' "$corpo" | grep -q 'releases/latest/download/instalar.ps1' || echo "::warning::O corpo da release $TAG não tem a linha com releases/latest/download/instalar.ps1 (veja docs/release-notas-modelo.md)"
+          printf '%s' "$corpo" | grep -q 'releases/latest/download/instalar-linux.sh' || echo "::warning::O corpo da release $TAG não tem a linha com releases/latest/download/instalar-linux.sh (veja docs/release-notas-modelo.md)"

@@ -1,0 +1,55 @@
+{
+  "formato": 1,
+  "windows": {
+    "incluir": [
+      "Notch.cmd",
+      "LICENSE",
+      "README.md",
+      "scripts/notch.ps1",
+      "scripts/notch-atalhos.ps1",
+      "scripts/vigia.ps1",
+      "scripts/iniciar-com-windows.ps1",
+      "scripts/instalar-notch.ps1",
+      "scripts/modo-jogo.ps1",
+      "scripts/modo-normal.ps1",
+      "scripts/avell-modo.ps1",
+      "scripts/fps-permissao.ps1",
+      "notch/claude",
+      "notch2/host",
+      "notch2/phone",
+      "notch2/api",
+      "notch2/exemplos",
+      "notch2/INSTALAR.md"
+    ],
+    "excluir": [
+      "**/testes/**",
+      "**/jsconfig.json",
+      "**/tipos-node.d.ts"
+    ],
+    "gerados": [
+      "notch2/ui/dist",
+      "notch2/host/lib"
+    ]
+  },
+  "linux": {
+    "incluir": [
+      "LICENSE",
+      "README.md",
+      "notch/claude",
+      "notch2/linux",
+      "notch2/exemplos"
+    ],
+    "excluir": [
+      "**/testes/**",
+      "**/jsconfig.json",
+      "**/tipos-node.d.ts",
+      "notch2/linux/tools/**",
+      "notch2/linux/tsconfig.json",
+      "notch2/linux/montar-pacote.*"
+    ],
+    "gerados": [
+      "notch2/ui/dist",
+      "notch2/linux/node_modules"
+    ]
+  }
+}

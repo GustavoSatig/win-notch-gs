@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import { ClipboardCopy, Gamepad2, Timer } from 'lucide-react'
+import { AppWindow, ClipboardCopy, Eye, Gamepad2, SquareTerminal, Timer } from 'lucide-react'
 import { AccessoryIcon } from './accessories'
 import { KIND_LABEL, type Accessory } from '../lib/accessories'
 import { Mascot } from './mascot'
@@ -9,13 +9,30 @@ import { PermissionActions, type PermissionDecision } from './permission-actions
 import { QuestionForm } from './question-form'
 import type { ClaudeSession, PermissionRequest, QuestionAnswers } from '../lib/claude'
 import { agentPrefix } from '../lib/agents'
+import { discreetLabel } from '../lib/in-call'
 
 // Avisos que o notch mostra sozinho, sem abrir o painel
 
 const PEEK_PADDING_Y = 26 // pt-3 + pb-3.5 do aviso de pergunta
 
 // Pedido de permissão: fica até você responder (aqui, no painel ou no terminal)
-export function PermissionPeek({ request, onDecide, onOpen }: { request: PermissionRequest; onDecide: (d: PermissionDecision) => void; onOpen: () => void }) {
+// discreet (em chamada): só o projeto e a ferramenta, sem o comando nem o caminho; clicar no aviso abre o painel com tudo
+export function PermissionPeek({ request, onDecide, onOpen, discreet = false }: { request: PermissionRequest; onDecide: (d: PermissionDecision) => void; onOpen: () => void; discreet?: boolean }) {
+  if (discreet) {
+    const label = discreetLabel(request)
+    return (
+      <div className="flex h-full items-center gap-3 pr-3 pl-4" data-discreet="permission" onClick={onOpen}>
+        <Mascot mood="waiting" size={34} animated={false} className="shrink-0" />
+        <div className="min-w-0 flex-1 cursor-pointer" title="Em chamada: o comando fica oculto. Clique para ver no painel">
+          <p className="truncate text-[11.5px] text-white/50">
+            <span className="font-semibold text-sky-300">{label.project}</span> · pede permissão
+          </p>
+          <p className="truncate font-mono text-[12.5px] text-white/95">{label.tool}</p>
+        </div>
+        <PermissionActions onDecide={onDecide} where={request.origin === 'desktop' ? 'app' : 'terminal'} />
+      </div>
+    )
+  }
   return (
     <div className="flex h-full items-center gap-3 pr-3 pl-4" onClick={onOpen}>
       <Mascot mood="waiting" size={34} animated={false} className="shrink-0" />
@@ -59,6 +76,46 @@ export function QuestionPeek({ request, onAnswer, onTerminal, onHeight }: Questi
       <Mascot mood="waiting" size={34} animated={false} className="mt-0.5 shrink-0" />
       <div ref={content} className="min-w-0 flex-1">
         <QuestionForm questions={request.questions ?? []} onAnswer={onAnswer} onTerminal={onTerminal} label={request.project} where={request.origin === 'desktop' ? 'app' : 'terminal'} />
+      </div>
+    </div>
+  )
+}
+
+// Pergunta do Claude em chamada: sem o texto nem as opções (podem estar na tela compartilhada); "Ver" abre o painel, onde se responde
+export function DiscreetQuestionPeek({ request, onOpen, onTerminal }: { request: PermissionRequest; onOpen: () => void; onTerminal: () => void }) {
+  const label = discreetLabel(request)
+  return (
+    <div className="flex h-full items-center gap-3 pr-3 pl-4" data-discreet="question" onClick={onOpen}>
+      <Mascot mood="waiting" size={34} animated={false} className="shrink-0" />
+      <div className="min-w-0 flex-1 cursor-pointer" title="Em chamada: a pergunta fica oculta. Clique para ver no painel">
+        <p className="truncate text-[11.5px] text-white/50">
+          <span className="font-semibold text-sky-300">{label.project}</span> · pergunta
+        </p>
+        <p className="truncate font-mono text-[12.5px] text-white/95">{label.tool}</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation()
+            onOpen()
+          }}
+          className="flex h-8 items-center gap-1.5 rounded-full bg-white/[0.12] px-3.5 text-[12.5px] font-semibold text-white/90 transition hover:bg-white/[0.2] active:scale-95"
+        >
+          <Eye size={14} />
+          Ver
+        </button>
+        <button
+          type="button"
+          title={request.origin === 'desktop' ? 'Responder no Claude Desktop' : 'Responder no terminal'}
+          onClick={(event) => {
+            event.stopPropagation()
+            onTerminal()
+          }}
+          className="grid size-8 place-items-center rounded-full text-white/45 transition hover:bg-white/10 hover:text-white active:scale-95"
+        >
+          {request.origin === 'desktop' ? <AppWindow size={15} /> : <SquareTerminal size={15} />}
+        </button>
       </div>
     </div>
   )

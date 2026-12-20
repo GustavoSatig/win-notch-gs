@@ -60,6 +60,8 @@ export interface SurfaceInput {
   shortcutCard: boolean
   /** algo que o celular mandou espera no cartão (link para abrir, arquivo que acabou de chegar): abaixo dos pedidos do Claude, acima de "terminou", nos dois modos */
   phoneInbox: boolean
+  /** em chamada: outro app usa o microfone ou a câmera (lib/in-call.ts). Os avisos de baixa prioridade somem, como no Modo fino */
+  inCall: boolean
 }
 
 export interface Surface {
@@ -71,12 +73,13 @@ export interface Surface {
 }
 
 /**
- * Modo fino: os avisos de baixa prioridade (terminou, fila mandada, bateria, uso da IA, resumo da partida e impressora) nem entram na disputa por
+ * Modo fino e em chamada: os avisos de baixa prioridade (terminou, fila mandada, bateria, uso da IA, resumo da partida e impressora) nem entram na disputa por
  * cartão e pelo trecho ao lado do Neko no Modo Dock. Bateria, uso e impressora já ficam no sino; com o celular, "terminou" vira push (ponte, só com o fino ligado).
+ * Em chamada só esses avisos somem (a tela pode estar compartilhada): o pedido e a pergunta do Claude continuam, mas o aviso mostra só a ferramenta e o projeto.
  * Continuam: pedido e pergunta do Claude, reunião, foco, volume, menus, painel, energia pedida pelo celular, tela vista, texto e arquivo do celular, atalho do celular e a prévia do dock.
  */
 function quiet(i: SurfaceInput): SurfaceInput {
-  return i.thin ? { ...i, done: 'none', sent: false, battery: false, usage: false, summary: false, printer: false } : i
+  return i.thin || i.inCall ? { ...i, done: 'none', sent: false, battery: false, usage: false, summary: false, printer: false } : i
 }
 
 /** Cartões que aparecem sozinhos (sem clique): os botões só respondem CARD_ARM_MS depois de aparecer */

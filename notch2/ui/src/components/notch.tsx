@@ -20,7 +20,7 @@ import { PanelView } from './panel-view'
 import { KeyOsd } from './key-osd'
 import { AltTabStrip } from './alt-tab-strip'
 import { PhoneClipCard } from './phone-clip-card'
-import { BatteryPeek, DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, QuestionPeek } from './peeks'
+import { BatteryPeek, DiscreetQuestionPeek, DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, QuestionPeek } from './peeks'
 import { QuickMenuCard } from './quick-menu-card'
 import { MeetingPeek } from './meeting-peek'
 import type { NoticesRequest } from './notices-view'
@@ -76,6 +76,7 @@ import { useCardMenus } from '../hooks/use-card-menus'
 import { useNotchDrag } from '../hooks/use-notch-drag'
 import { usePanelClose } from '../hooks/use-panel-close'
 import { useDockAttention } from '../hooks/use-dock-attention'
+import { useInCall } from '../hooks/use-privacy'
 import { useClickArea, view } from '../hooks/use-click-area'
 import { useAnswers } from '../hooks/use-answers'
 import { useDeviceActions } from '../hooks/use-device-actions'
@@ -171,9 +172,17 @@ export function Notch() {
   const shown = useRef({ open: false, settings: false, calendar: false, notices: false, windows: false, tab: 'now' as string, pane: 'windows' as string })
   const queueSize = useRef(0)
 
+  // Em chamada (outro app usando o microfone ou a câmera): sem som de aviso e avisos discretos (lib/in-call.ts). O ref é para os callbacks lerem o valor de agora
+  const capabilities = useCapabilities()
+  const inCall = useInCall(can(capabilities, 'privacyUse'))
+  const inCallNow = useRef(inCall)
+  useEffect(() => {
+    inCallNow.current = inCall
+  }, [inCall])
+
   const showDone = useCallback((sessionId: string) => {
     window.clearTimeout(doneTimer.current)
-    send({ type: 'sound', kind: 'done' })
+    if (!inCallNow.current) send({ type: 'sound', kind: 'done' })
     setDonePeek(sessionId)
     doneTimer.current = window.setTimeout(() => setDonePeek(null), queueSize.current ? DONE_NEXT_PEEK_MS : DONE_PEEK_MS)
   }, [])
@@ -226,7 +235,6 @@ export function Notch() {
   const usage = claudeUsage(usageState.sources)
   const { requests, decide, answer } = useAnswers(allRequests, tick)
   const doneSession = donePeek ? sessions.find((s) => s.id === donePeek && s.state === 'done') : undefined
-  const capabilities = useCapabilities()
   const active = useActiveModules(settings.modules, capabilities) // módulo ligado e capacidade disponível
   const canGame = can(capabilities, 'gameMode') // o item "Modo Jogo" do menu rápido só existe com ela
   const canDock = can(capabilities, 'dock') // "Virar dock" precisa do dock
@@ -335,6 +343,7 @@ export function Notch() {
     screenCard: screenShare.card,
     shortcutCard: Boolean(shortcutRun || appClose),
     phoneInbox: phoneInbox.card !== null,
+    inCall,
   }
   // O host só observa as janelas com o dock à mostra (no Dock · Neko, só com o mouse em cima, um aviso ou um cartão)
   // ou, no Modo Notch, com o painel aberto na aba Apps (prévia das janelas dos fixados)
@@ -423,11 +432,11 @@ export function Notch() {
     // Aberto pelo ⏻ do menu rápido (menus.x nulo): do tamanho do menu rápido, no mínimo. Mais estreito, o mouse (que estava no ⏻, na ponta do menu rápido) ficaria fora do cartão novo e o notch fecharia sozinho
     if (mode === 'powerMenu') return { ...SIZES.powerMenu, w: menus.x === null ? Math.max(DOCK_MENU_W, menuW) : DOCK_MENU_W, h: powerMenuHeight(capabilities.platform, powerOpts) }
     if (mode === 'appPeek' && peekW) return { ...SIZES.appPeek, w: peekW, h: peekH }
-    if (mode === 'question') return { ...SIZES.question, h: questionH }
+    if (mode === 'question') return inCall ? SIZES.permission : { ...SIZES.question, h: questionH }  // em chamada a pergunta vira uma linha só (sem texto nem opções)
     if (mode === 'menu') return { ...SIZES.menu, w: menuW }
     if (mode === 'done' && nextPrompt) return { ...SIZES.done, w: DONE_NEXT_W }
     return SIZES[mode]
-  }, [mode, floating, closedW, questionH, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform, powerOpts, menus.x, altLayout.w, altLayout.h])
+  }, [mode, floating, closedW, questionH, inCall, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform, powerOpts, menus.x, altLayout.w, altLayout.h])
   // Menu ou prévia de um app (ou menu do "^"): abre centrado no ícone (não no meio do dock), para o mouse ficar em cima dele
   const anchorX = mode === 'appPeek' ? (peek ? peek.x : null) : mode === 'appMenu' || mode === 'trayMenu' || mode === 'powerMenu' ? menus.x : null
   const placeDx = anchorX !== null ? anchorX - window.innerWidth / 2 : dx
@@ -436,7 +445,7 @@ export function Notch() {
   // Pedido ou pergunta nova do Claude: som (o host só toca com "som" ligado e fora do Modo Jogo)
   const askId = requests[0]?.id
   useEffect(() => {
-    if (askId && askId !== lastAsk.current) send({ type: 'sound', kind: 'attention' })
+    if (askId && askId !== lastAsk.current && !inCallNow.current) send({ type: 'sound', kind: 'attention' })
     lastAsk.current = askId
   }, [askId])
 
@@ -736,11 +745,12 @@ export function Notch() {
       )}
       {card === 'permission' &&
         (requests[0].queue ? (
-          <QueueAskPeek request={requests[0]} onAnswer={(yes) => decide(requests[0], yes ? 'permitir' : 'negar')} onOpen={openNow} />
+          <QueueAskPeek request={requests[0]} onAnswer={(yes) => decide(requests[0], yes ? 'permitir' : 'negar')} onOpen={openNow} discreet={inCall} />
         ) : (
-          <PermissionPeek request={requests[0]} onDecide={(d) => decide(requests[0], d)} onOpen={openNow} />
+          <PermissionPeek request={requests[0]} onDecide={(d) => decide(requests[0], d)} onOpen={openNow} discreet={inCall} />
         ))}
-      {card === 'question' && (
+      {card === 'question' && inCall && <DiscreetQuestionPeek request={requests[0]} onOpen={openNow} onTerminal={() => decide(requests[0], 'terminal')} />}
+      {card === 'question' && !inCall && (
         <QuestionPeek key={requests[0].id} request={requests[0]} onAnswer={(a) => answer(requests[0], a)} onTerminal={() => decide(requests[0], 'terminal')} onHeight={setQuestionMeasured} />
       )}
       {card === 'menu' && (

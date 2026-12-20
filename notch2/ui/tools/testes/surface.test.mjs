@@ -11,7 +11,7 @@ const NONE = {
   layout: 'notch', variant: { notch: 'strip', dock: 'full' }, thin: false, floating: false, dragging: false,
   game: false, focusRunning: false, claudeActive: false, dockPeek: false, attention: false,
   open: false, menu: false, appMenu: false, trayMenu: false, powerMenu: false, appPeek: false, request: 'none', done: 'none',
-  meeting: false, sent: false, focusDone: false, keyOsd: false, phoneClip: false, battery: false, usage: false, summary: false, printer: false, remotePower: false, screenView: false, screenCard: false, shortcutCard: false,
+  meeting: false, sent: false, focusDone: false, keyOsd: false, phoneClip: false, battery: false, usage: false, summary: false, printer: false, remotePower: false, screenView: false, screenCard: false, shortcutCard: false, inCall: false,
 }
 const s = (o) => resolveSurface({ ...NONE, ...o })
 const dockNeko = { layout: 'dock', variant: { notch: 'strip', dock: 'neko' } }
@@ -237,4 +237,24 @@ test('texto do celular copiado (cartão de 3 s): vence terminou, reunião, fila,
   assert.ok(NO_AUTO_OPEN.includes('phoneClip'))
   // no Modo Dock o dock aparece junto, como nos outros cartões
   assert.equal(s({ ...dockNeko, ...busy }).dockVisible, true)
+})
+
+test('em chamada: os avisos de baixa prioridade somem, o resto continua (nos dois modos)', () => {
+  for (const base of [{}, dockNeko, { layout: 'dock', variant: { notch: 'strip', dock: 'full' } }]) {
+    for (const quiet of [{ done: 'plain' }, { done: 'next' }, { sent: true }, { battery: true }, { usage: true }, { summary: true }, { printer: true }]) {
+      const out = s({ ...base, ...quiet, inCall: true })
+      assert.equal(out.card, null, JSON.stringify(quiet))
+      assert.equal(out.dockNotice, null, JSON.stringify(quiet))
+      // fora de chamada o mesmo aviso aparece (o cartão ou o trecho do dock)
+      const normal = s({ ...base, ...quiet })
+      assert.ok(normal.card || normal.dockNotice, JSON.stringify(quiet))
+    }
+    assert.equal(s({ ...base, request: 'permission', inCall: true }).card, 'permission')
+    assert.equal(s({ ...base, request: 'question', inCall: true }).card, 'question')
+    assert.equal(s({ ...base, meeting: true, inCall: true }).card, 'meeting')
+    assert.equal(s({ ...base, focusDone: true, inCall: true }).card, 'focus')
+    assert.equal(s({ ...base, remotePower: true, inCall: true }).card, 'remotePower')
+  }
+  // com um aviso de baixa prioridade e outro que continua, o que continua aparece
+  assert.equal(s({ done: 'plain', meeting: true, inCall: true }).card, 'meeting')
 })

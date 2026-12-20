@@ -33,7 +33,8 @@ export function QueueAskActions({ onAnswer, size = 'md' }: { onAnswer: (yes: boo
 }
 
 // Aviso no notch fechado: "<sessão> terminou. Rodar o próximo da fila agora?" com o texto do item
-export function QueueAskPeek({ request, onAnswer, onOpen }: { request: PermissionRequest; onAnswer: (yes: boolean) => void; onOpen: () => void }) {
+// discreet (em chamada): sem o texto do item da fila
+export function QueueAskPeek({ request, onAnswer, onOpen, discreet = false }: { request: PermissionRequest; onAnswer: (yes: boolean) => void; onOpen: () => void; discreet?: boolean }) {
   return (
     <div className="flex h-full cursor-pointer items-center gap-3 pr-3 pl-4" onClick={onOpen}>
       <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sky-400/15 text-sky-300">
@@ -41,11 +42,18 @@ export function QueueAskPeek({ request, onAnswer, onOpen }: { request: Permissio
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-[12px] text-white/55">
-          <span className="font-semibold text-white">{request.topic || request.project}</span> <span className="text-emerald-300">terminou.</span> {request.title}
+          <span className="font-semibold text-white">{discreet ? request.project : request.topic || request.project}</span> <span className="text-emerald-300">terminou.</span>
+          {!discreet && ` ${request.title}`}
         </p>
-        <p className="truncate text-[12.5px] text-white/95" title={request.target}>
-          {request.target}
-        </p>
+        {discreet ? (
+          <p className="truncate text-[12.5px] text-white/95" data-discreet="queue">
+            Rodar o próximo da fila agora?
+          </p>
+        ) : (
+          <p className="truncate text-[12.5px] text-white/95" title={request.target}>
+            {request.target}
+          </p>
+        )}
       </div>
       <QueueAskActions onAnswer={onAnswer} />
     </div>

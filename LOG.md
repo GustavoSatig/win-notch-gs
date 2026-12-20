@@ -742,3 +742,10 @@
 - Arquivos: `ui/src/lib/closed-limit.ts` (novo), `components/usage-chip.tsx`, `closed-pill.tsx`, `settings-closed.tsx`, `lib/settings-index.ts`; teste `chip-uso-limite`, cena `chip-uso-limite` (slot 122). Config não muda.
   → desfazer: `git revert` do commit, `npm run build` em `notch2/ui` e reabrir o notch
 - Testes na junção (os três retoques juntos na main): build, lint, 904/904 testes; cenas dos slots 121, 122 e 123 e a da energia (120) sem nenhum ERRADO. **Falta o teste no notch real.**
+
+## 20/12/2026 — Avisos › Discreto em chamada (retoque 3)
+- `Hub - notch #69`. Com outro app usando o microfone ou a câmera (fora o teste de microfone do notch): sem som e sem o cartão "terminou"; o pedido de permissão mostra só o projeto e a ferramenta (sem o comando nem o diff), a pergunta vira uma linha com "Ver" e a fila esconde o texto. Os botões Permitir e Negar continuam.
+- O notch agora assina os ícones do sistema sozinho para receber o `privacy` no Modo Notch (sem mexer no host).
+- Arquivos: `ui/src/lib/in-call.ts` (novo), `hooks/use-privacy.ts`, `lib/surface.ts`, `components/notch.tsx`, `peeks.tsx`, `queue-ask.tsx`; testes `chamada` e `surface`, cena `chamada-discreta` (slot 123).
+  → desfazer: `git revert` do commit, `npm run build` em `notch2/ui` e reabrir o notch
+- Testes na junção (os três retoques juntos na main): build, lint, 904/904 testes; cenas dos slots 121, 122 e 123 e a da energia (120) sem nenhum ERRADO. **Falta o teste no notch real.**

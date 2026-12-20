@@ -9,9 +9,24 @@ const os = require('os');
 
 // NOTCH_CLAUDE_SETTINGS troca o arquivo (para testar sem mexer no ~/.claude real)
 const ARQUIVO = process.env.NOTCH_CLAUDE_SETTINGS || path.join(os.homedir(), '.claude', 'settings.json');
-const HOOK = path.join(__dirname, 'hook.js').replace(/\\/g, '/');   // caminho do hook.js com barras /
 const REMOVER = process.argv.includes('--remover');
 const VERIFICAR = process.argv.includes('--verificar');
+// Raiz estável (pasta com notch/claude): NOTCH_APP_DIR (pacote: a junção "atual", que sobrevive à troca de versão) ou, sem ela, esta pasta do clone.
+// O Node resolve junção e link no __dirname, então só a variável faz o comando gravado apontar para o caminho estável.
+const APP_DIR = process.env.NOTCH_APP_DIR ? path.resolve(process.env.NOTCH_APP_DIR) : '';
+const HOOK = (APP_DIR ? path.join(APP_DIR, 'notch', 'claude', 'hook.js') : path.join(__dirname, 'hook.js')).replace(/\\/g, '/');   // caminho do hook.js com barras /
+// Executável do começo do comando: NOTCH_NODE_CMD (ex.: o lançador notch-node) ou "node". Com espaço, / ou \ vai entre aspas, com barras /.
+const NODE_PEDIDO = String(process.env.NOTCH_NODE_CMD || '').trim();
+const NODE_CMD = /[\s/\\]/.test(NODE_PEDIDO) ? `"${NODE_PEDIDO.replace(/\\/g, '/')}"` : (NODE_PEDIDO || 'node');
+// Variável mal configurada: não grava nada (o hook gravado não rodaria). Remover não usa o comando e passa sempre.
+const ERRO_AMBIENTE = REMOVER ? '' : NODE_PEDIDO.includes('"') ? 'NOTCH_NODE_CMD não pode ter aspas'
+  : (APP_DIR && !fs.existsSync(path.join(APP_DIR, 'notch', 'claude', 'hook.js'))) ? `NOTCH_APP_DIR sem notch/claude/hook.js: ${APP_DIR}` : '';
+if (ERRO_AMBIENTE) {
+  console.error(ERRO_AMBIENTE + '; nada foi alterado.');
+  if (VERIFICAR) console.log(JSON.stringify({ valido: false, arquivo: ARQUIVO, hookJs: HOOK, erro: ERRO_AMBIENTE }));
+  process.exitCode = 1;
+  return;   // o módulo do Node é uma função: encerra aqui sem process.exit
+}
 const MARCA = 'notch/claude/hook.js';   // identifica um hook do notch, em qualquer pasta (repo movido, outro worktree)
 const norm = (texto) => String(texto || '').replace(/\\/g, '/').toLowerCase();
 
@@ -58,7 +73,7 @@ function verificar() {
     if (!todos.length) { eventos[evento] = 'falta'; continue; }
     if (!meus.length) { eventos[evento] = 'caminho-errado'; continue; }
     const { g, h } = meus[0];
-    const igual = norm(h.command) === norm(`node "${HOOK}" ${evento}`)
+    const igual = norm(h.command) === norm(`${NODE_CMD} "${HOOK}" ${evento}`)
       && Boolean(h.async) === Boolean(opcoes.async)
       && (h.timeout || 0) === (opcoes.timeout || 0)
       && (g.matcher || '') === (opcoes.matcher || '');
@@ -103,7 +118,7 @@ for (const evento of TODOS) {
     .filter((g) => g.hooks.length > 0);
 
   if (!REMOVER && opcoes) {
-    const hook = { type: 'command', command: `node "${HOOK}" ${evento}` };
+    const hook = { type: 'command', command: `${NODE_CMD} "${HOOK}" ${evento}` };
     if (opcoes.async) hook.async = true;
     if (opcoes.timeout) hook.timeout = opcoes.timeout;
     const grupo = { hooks: [hook] };

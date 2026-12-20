@@ -365,7 +365,10 @@ function createUsage({ paths, send, log, nodeExe, claudeJson, claudeSettings, ro
     installing = true
     const script = path.join(root, 'notch', 'claude', 'instalar-statusline.js')
     try {
-      const child = spawnImpl(node, [script, ...(remove ? ['--remover'] : [])], { stdio: 'ignore', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } })
+      // Raiz estável (a pasta "atual" do pacote, ou o clone) e o lançador de node: é isso que a status line grava no settings.json
+      const appDir = process.env.NOTCH_APP_DIR || root
+      const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', NOTCH_APP_DIR: appDir, NOTCH_NODE_CMD: path.join(appDir, 'notch', 'claude', 'notch-node') }
+      const child = spawnImpl(node, [script, ...(remove ? ['--remover'] : [])], { stdio: 'ignore', env })
       const done = () => { installing = false; sendStatus(); update(true) }
       child.on('exit', (code) => { if (code) log(`Uso: instalar-statusline saiu com ${code}`); done() })
       child.on('error', (e) => { log(`Uso (instalar): ${e.message}`); done() })

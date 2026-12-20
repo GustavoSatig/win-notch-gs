@@ -7,6 +7,9 @@
 # --ozone-platform=x11: o Electron recente tenta Wayland sozinho; o notch só funciona no X11.
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ELECTRON="$DIR/node_modules/electron/dist/electron"
+# Raiz estável da instalação (pasta com notch/claude; no pacote, a ligação "atual"): o host grava ela nos hooks e na status line
+NOTCH_APP_DIR=$(CDPATH= cd -- "$DIR/../.." && pwd)
+export NOTCH_APP_DIR
 
 if [ "$1" = "--diagnostico" ]; then
   # não abre janela: usa o node do PATH ou, sem ele, o próprio Electron rodando como node

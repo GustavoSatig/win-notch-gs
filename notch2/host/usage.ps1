@@ -158,11 +158,23 @@ function Update-Usage([switch]$Force) {
     } catch { Write-NotchLog "Uso: $_" }
 }
 
-# node.exe: PATH ou pasta padrão do instalador do Node ($false = não achou)
+# Pasta da versão em uso quando o notch roda de um pacote (a pasta "atual", com pacote.json ao lado de notch2); $null no clone de desenvolvimento
+function Get-PackageDir {
+    try {
+        $dir = Split-Path $ROOT -Parent
+        if ($dir -and [IO.File]::Exists((Join-Path $dir 'pacote.json'))) { return $dir }
+    } catch {}
+    return $null
+}
+
+# node.exe: PATH, pasta padrão do instalador do Node ou, no pacote, o Node portátil da instalação ($false = não achou)
 function Find-NodeExe {
     if ($null -ne $script:nodeExe) { return $script:nodeExe }
     $found = $false
     $dirs = @(($env:PATH -split ';') | Where-Object { $_ }) + @(Join-Path $env:ProgramFiles 'nodejs')
+    # pacote: <pasta da instalação>\node (a pasta da instalação é o pai da junção "atual")
+    $package = Get-PackageDir
+    if ($package) { $dirs += @(Join-Path (Split-Path $package -Parent) 'node') }
     foreach ($d in $dirs) {
         try { $p = Join-Path $d.Trim('"') 'node.exe'; if ([IO.File]::Exists($p)) { $found = $p; break } } catch {}
     }

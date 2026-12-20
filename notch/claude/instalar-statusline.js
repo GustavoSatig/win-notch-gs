@@ -22,12 +22,27 @@ try { dataDir = require('./dados').dataDir; } catch { dataDir = () => path.join(
 const ARQUIVO = process.env.NOTCH_CLAUDE_SETTINGS || path.join(os.homedir(), '.claude', 'settings.json');
 const BASE = dataDir();
 const ORIGINAL = path.join(BASE, 'statusline-original.json');
-const SCRIPT = path.join(__dirname, 'statusline.js').replace(/\\/g, '/');   // caminho com barras /: o Git Bash come as invertidas
 const MARCA = 'notch/claude/statusline.js';
 const REMOVER = process.argv.includes('--remover');
 const VERIFICAR = process.argv.includes('--verificar');
+// Raiz estável (pasta com notch/claude): NOTCH_APP_DIR (pacote: a junção "atual", que sobrevive à troca de versão) ou, sem ela, esta pasta do clone.
+// O Node resolve junção e link no __dirname, então só a variável faz o comando gravado apontar para o caminho estável.
+const APP_DIR = process.env.NOTCH_APP_DIR ? path.resolve(process.env.NOTCH_APP_DIR) : '';
+const SCRIPT = (APP_DIR ? path.join(APP_DIR, 'notch', 'claude', 'statusline.js') : path.join(__dirname, 'statusline.js')).replace(/\\/g, '/');   // caminho com barras /: o Git Bash come as invertidas
+// Executável do começo do comando: NOTCH_NODE_CMD (ex.: o lançador notch-node) ou "node". Com espaço, / ou \ vai entre aspas, com barras /.
+const NODE_PEDIDO = String(process.env.NOTCH_NODE_CMD || '').trim();
+const NODE_CMD = /[\s/\\]/.test(NODE_PEDIDO) ? `"${NODE_PEDIDO.replace(/\\/g, '/')}"` : (NODE_PEDIDO || 'node');
+// Variável mal configurada: não grava nada (a status line gravada não rodaria). Remover não usa o comando e passa sempre.
+const ERRO_AMBIENTE = REMOVER ? '' : NODE_PEDIDO.includes('"') ? 'NOTCH_NODE_CMD não pode ter aspas'
+  : (APP_DIR && !fs.existsSync(path.join(APP_DIR, 'notch', 'claude', 'statusline.js'))) ? `NOTCH_APP_DIR sem notch/claude/statusline.js: ${APP_DIR}` : '';
+if (ERRO_AMBIENTE) {
+  console.error(ERRO_AMBIENTE + '; nada foi alterado.');
+  if (VERIFICAR) console.log(JSON.stringify({ estado: 'error', comando: '', caminhoCerto: false, projetos: [], erro: ERRO_AMBIENTE }));
+  process.exitCode = 1;
+  return;   // o módulo do Node é uma função: encerra aqui sem process.exit
+}
 
-const comandoNosso = (encadear) => `node "${SCRIPT}"${encadear ? ' --encadear' : ''}`;
+const comandoNosso = (encadear) => `${NODE_CMD} "${SCRIPT}"${encadear ? ' --encadear' : ''}`;
 const ehNosso = (sl) => Boolean(sl && typeof sl.command === 'string' && sl.command.replace(/\\/g, '/').toLowerCase().includes(MARCA));
 const temComando = (sl) => Boolean(sl && typeof sl === 'object' && typeof sl.command === 'string' && sl.command.trim());
 
@@ -38,7 +53,7 @@ function lerJson(arquivo) {
 // Status lines de projeto (.claude/settings.json ou settings.local.json) que não são a do notch: valem mais que a do usuário nesse projeto
 function statusLinesDeProjeto() {
   const achadas = [];
-  const pastas = new Set([process.cwd(), path.resolve(__dirname, '..', '..')]);
+  const pastas = new Set([process.cwd(), path.resolve(__dirname, '..', '..'), ...(APP_DIR ? [APP_DIR] : [])]);
   for (const pasta of pastas) {
     for (const nome of ['settings.json', 'settings.local.json']) {
       const projeto = path.join(pasta, '.claude', nome);

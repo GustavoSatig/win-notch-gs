@@ -1,0 +1,19 @@
+#!/bin/sh
+# Lançador do node dos hooks e da status line do Claude Code no Linux: "notch-node <script.js> [argumentos]".
+# 1) node do PATH; 2) sem ele, o Electron do notch rodando como node (ELECTRON_RUN_AS_NODE=1):
+#    <raiz>/electron/electron (pacote) e <raiz>/notch2/linux/node_modules/electron/dist/electron (clone).
+# 3) sem nenhum dos dois: avisa no stderr e sai com 0 (um hook que falha não pode atrapalhar o Claude Code).
+# A raiz vem do caminho pelo qual este arquivo foi chamado (sem resolver link), então a junção "atual" do pacote vale.
+if command -v node >/dev/null 2>&1; then
+  exec node "$@"
+fi
+# sem dirname (só comandos internos do sh): funciona até com o PATH vazio
+case "$0" in */*) DIR=${0%/*} ;; *) DIR=. ;; esac
+RAIZ=$(CDPATH= cd -- "$DIR/../.." && pwd)
+for ELECTRON in "$RAIZ/electron/electron" "$RAIZ/notch2/linux/node_modules/electron/dist/electron"; do
+  if [ -x "$ELECTRON" ]; then
+    ELECTRON_RUN_AS_NODE=1 exec "$ELECTRON" "$@"
+  fi
+done
+echo "notch-node: nem node nem o Electron do notch foram encontrados (procurei em $RAIZ/electron e $RAIZ/notch2/linux/node_modules)." >&2
+exit 0

@@ -1,0 +1,2 @@
+# Lançador em sh: sempre LF (com CRLF o "sh" não acha o interpretador)
+notch-node text eol=lf

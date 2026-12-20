@@ -3,7 +3,7 @@
 # Mensagens: UI -> host 'claudeHealth' | 'claudeFix' { target: hooks|statusLine|all } | 'vscodeTerminal' { action: copy|enable }
 #            host -> UI 'claudeHealth' (veja lib/integration.ts) e 'claudeFixResult' { target, ok, output }
 # A conferência roda só a pedido (ao abrir a página e depois de corrigir): nada periódico.
-# Usa: $ROOT, $DATA, Send-ToUi, Write-NotchLog, Find-NodeExe, Get-StatusLineState, Send-UsageStatus (usage.ps1)
+# Usa: $ROOT, $DATA, Send-ToUi, Write-NotchLog, Find-NodeExe, Get-PackageDir, Get-StatusLineState, Send-UsageStatus (usage.ps1)
 $INTEGRATION_TOOLS_DIR   = Join-Path (Split-Path $ROOT -Parent) 'notch\claude'   # scripts node do repositório (a interface não escolhe o que roda)
 $INTEGRATION_TOOL_MS     = 20000    # tempo máximo de cada script node
 $INTEGRATION_SESSIONS    = 12       # sessões listadas
@@ -68,6 +68,9 @@ function Start-NodeTool([string]$ScriptName, [string[]]$ToolArgs, [scriptblock]$
         $psi.RedirectStandardError = $true
         $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
         $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+        # pacote: os instaladores gravam o caminho estável ("atual"), não o da pasta da versão (o Node resolve a junção no __dirname)
+        $package = Get-PackageDir
+        if ($package) { $psi.EnvironmentVariables['NOTCH_APP_DIR'] = $package }
         $proc = [System.Diagnostics.Process]::Start($psi)
         $job = @{ Name = "$ScriptName$argText"; Proc = $proc; Tasks = @($proc.StandardOutput.ReadToEndAsync(), $proc.StandardError.ReadToEndAsync()); Start = [DateTime]::UtcNow; OnDone = $OnDone; Context = $Context }
     } catch {

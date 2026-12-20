@@ -24,9 +24,11 @@ fi
 echo "== Host Electron (notch2/linux)"
 (cd "$DIR" && npm ci --no-audit --no-fund && node node_modules/electron/install.js)
 
-# 4. Hooks do Claude Code (settings.json; faz backup antes)
+# 4. Hooks do Claude Code (settings.json; faz backup antes). Os comandos gravados usam o lançador notch-node
+#    (node do PATH ou, sem ele, o Electron do notch como node) e a raiz do clone.
 echo "== Hooks do Claude Code"
-node "$REPO/notch/claude/instalar-hooks.js"
+chmod +x "$REPO/notch/claude/notch-node" 2>/dev/null || true
+NOTCH_APP_DIR="$REPO" NOTCH_NODE_CMD="$REPO/notch/claude/notch-node" node "$REPO/notch/claude/instalar-hooks.js"
 
 # 5. Início automático (sessão do Cinnamon/GNOME/XFCE) e atalho no menu para reabrir
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"

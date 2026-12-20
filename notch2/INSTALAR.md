@@ -4,9 +4,22 @@ Guia para o Claude Code (ou para quem for instalar) num note que **não** é o A
 Exemplo: o ThinkPad do trabalho.
 
 ## Resumo
+Dois caminhos. O primeiro é o recomendado para quem só quer usar o notch; o segundo é o de quem desenvolve (o Avell fica nele).
+
+**A. Instalar com um comando, sem clonar** (Windows 10 ou 11, 64 bits, sem admin): cole numa janela do cmd ou do PowerShell (5.1 ou 7), ou no Win+R:
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol='Tls12'; irm https://github.com/GustavoSatig/win-notch-gs/releases/latest/download/instalar.ps1 | iex"
+```
+
+O mesmo comando instala e atualiza ("nada a baixar" quando já está na última versão). Detalhes na seção "Instalado por pacote" abaixo.
+
+**B. Clonar o repositório** (desenvolvimento):
 1. Clone o repositório (`GustavoSatig/win-notch-gs`, público).
 2. Dois cliques no **`Notch.cmd`** (na raiz) e escolha **1 Instalar ou atualizar**.
 3. O notch abre sozinho no topo da tela. Rodar de novo só refaz o que mudou ("ok, nada a fazer").
+
+Daqui até "Instalado por pacote" tudo descreve o caminho B (o clone).
 
 ## Leia antes
 - Aqui só se instala o **Notch 2.0** (`notch2/` + hooks do Claude em `notch/claude/`).
@@ -119,6 +132,33 @@ Config, agenda, apps fixados e fila ficam em `%LOCALAPPDATA%\gustavo-notch\`, fo
 Uma máquina nova começa limpa.
 - **Agenda**: o link secreto do Google Agenda se cola pelo próprio notch. Clique no relógio na aba Agora.
 - **Modo Jogo**: por padrão não fecha nada. Configure na engrenagem do botão.
+
+## Instalado por pacote (o comando do caminho A)
+A release do GitHub traz o `notch-windows.zip` (host, scripts, interface pronta, DLLs do WebView2 assinadas pela Microsoft e os hooks) e o `instalar.ps1`. O comando acima baixa o `instalar.ps1` e roda; ele não grava arquivo nenhum no disco antes de conferir o pacote.
+
+O que o comando faz:
+1. Confere o Windows (64 bits), o PowerShell liberado (`FullLanguage`) e o TLS 1.2.
+2. Descobre a última release (API pública do GitHub, sem token) e baixa o `notch-windows.zip` e o `.sha256` numa pasta temporária.
+3. Confere o **sha256** (sem hash, não instala), recusa zip com caminho fora da pasta (`../x`), extrai em `versoes\<versão>.novo`, confere o `pacote.json` e todos os arquivos pelo `arquivos.sha256`, tira a marca da internet (`Unblock-File`) e só então renomeia para `versoes\<versão>`.
+4. Entrega para o `scripts
+otch.ps1` do pacote (`-Acao Instalar`), que confere as DLLs (assinatura da Microsoft), troca a junção `atual`, instala os hooks e a status line do Claude Code (com o Node do sistema; **sem Node a integração fica desligada**, o notch abre normalmente), cria os 4 atalhos, grava o `instalacao.json`, apaga as versões velhas (fica a ativa e a anterior) e abre o notch.
+
+Onde fica (`%LOCALAPPDATA%\Programs\Notch`):
+```
+atual\          junção para versoes\<versão> (atalhos, hooks e registro apontam sempre para cá)
+versoes\0.7.0\  o conteúdo do zip (pacote.json e arquivos.sha256 na raiz)
+versoes\0.6.2\  a anterior (uma só, para voltar)
+```
+Os dados (config, agenda, fixados, fila) ficam, como sempre, em `%LOCALAPPDATA%\gustavo-notch\`.
+
+- **Atualizar:** rode o mesmo comando, ou o `Notch.cmd` da pasta `atual` (opção 1, "Atualizar"). Mesma versão e arquivos íntegros: "nada a baixar". Versão ativa com arquivo faltando ou mexido: baixa de novo e instala em `versoes\<versão>-2`. Uma versão específica: `... -Versao 0.7.0` (com `-File`; o `iex` não recebe parâmetro, use as variáveis `NOTCH_SIM=1` e `NOTCH_SEM_ABRIR=1`).
+- **Só ver se há versão nova:** `instalar.ps1 -SoVerificar` imprime uma linha JSON (`atual`, `nova`, `tag`, `temNova`, `erro`).
+- **Verificar:** `Notch.cmd` da pasta `atual` → 2. Confere os arquivos do pacote contra o `arquivos.sha256`, a junção, as versões guardadas, os atalhos e os hooks.
+- **Quem já instalou pelo clone** (Windows): o comando troca os atalhos e os hooks para a pasta instalada e avisa que a pasta do clone não é mais usada (nunca apaga). Interativo, pergunta antes; com `NOTCH_SIM=1` troca direto. O contrário também avisa: rodando o `Notch.cmd` de um clone com uma versão instalada na máquina, o aviso diz que os atalhos voltam para o clone.
+- **Pacote baixado pelo navegador:** extraia o zip e dê dois cliques no `Notch.cmd` da pasta extraída: ele copia para `versoes\<versão>` e segue de lá (a pasta extraída fica onde está). A marca da internet do zip passa para os arquivos extraídos pelo Explorer: rode antes `Get-ChildItem -Recurse -File "<pasta extraída>" | Unblock-File`. **Não verificado** se o Smart App Control barra o `Notch.cmd` e os `.ps1` com a marca; por isso o comando (que não grava arquivo antes de conferir) é o caminho recomendado.
+- **Desinstalar:** a remoção completa (Aplicativos instalados, pasta e Node portátil) chega numa próxima versão do instalador. Por enquanto o `Notch.cmd` → 4 tira os atalhos e os hooks (e pergunta pelos dados) e **não** apaga a pasta `%LOCALAPPDATA%\Programs\Notch`: com o notch fechado, apague-a à mão se quiser.
+- **Antivírus ou TI barrando o `irm | iex`:** não contorne. Use o caminho do zip acima e fale com o TI; o que o comando faz está listado aqui.
+- **Testes sem mexer no sistema:** `NOTCH_TESTE=1` trava o teste: exige as pastas de teste (`NOTCH_DATA_DIR`, `NOTCH_INSTALL_DIR`, `NOTCH_STARTUP_DIR`, `NOTCH_PROGRAMS_DIR`, `NOTCH_CLAUDE_SETTINGS`, `NOTCH_FAKE_REGISTRY`, `NOTCH_TASK_NAME`, `NOTCH_MUTEX_NAME`) e o `NOTCH_SEM_ABRIR=1`; faltou uma, sai antes de criar qualquer pasta. Os testes estão em `scripts\testes\` (`instalador.test.ps1`, `pacote-windows.smoke.ps1`).
 
 ## Máquina da empresa: o que pode barrar
 - **PowerShell em `ConstrainedLanguage`** (AppLocker/WDAC): o host não roda. Precisa de exceção do TI.

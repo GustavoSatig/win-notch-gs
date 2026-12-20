@@ -9,13 +9,19 @@
 #   -Pull         (Atualizar) puxa do GitHub sem perguntar (só com repositório limpo e upstream)
 #   -Simular      só mostra o que faria (vale para DevolverBarra; nas outras ações roda como Verificar)
 #   -Log <arquivo> grava a saída num arquivo (usado pelo botão de atualizar do notch)
+#   -Versao <x>   (Atualizar no pacote) instala essa versão em vez da última
 # Cada etapa só refaz o que mudou e diz "ok, nada a fazer" quando não há o que fazer.
+# Dois modos: CLONE (pasta do git: o que o Avell usa) e PACOTE (existe pacote.json na raiz: instalado por scripts\instalar.ps1
+#   em %LOCALAPPDATA%\Programs\Notch\versoes\<versão>, com a junção "atual"; veja scripts\notch-pacote.ps1).
 # Variáveis de ambiente para testes (sem mexer no sistema): NOTCH_STARTUP_DIR, NOTCH_PROGRAMS_DIR, NOTCH_CLAUDE_SETTINGS,
-#   NOTCH_DATA_DIR; NOTCH_RELEASE_API troca o endereço da última release do GitHub; NOTCH_SEM_NODE=1 finge que não há Node.
+#   NOTCH_DATA_DIR, NOTCH_INSTALL_DIR, NOTCH_MUTEX_NAME, NOTCH_TASK_NAME; NOTCH_RELEASE_API troca o endereço da última release do GitHub;
+#   NOTCH_SEM_NODE=1 finge que não há Node; NOTCH_SEM_ABRIR=1 = -SemAbrir; NOTCH_TESTE=1 trava o teste: exige as pastas de teste
+#   (NOTCH_DATA_DIR, NOTCH_INSTALL_DIR, NOTCH_STARTUP_DIR, NOTCH_PROGRAMS_DIR, NOTCH_CLAUDE_SETTINGS, NOTCH_FAKE_REGISTRY,
+#   NOTCH_TASK_NAME, NOTCH_MUTEX_NAME) e o "sem abrir"; faltou uma, sai antes de tocar em qualquer coisa.
 param(
     [ValidateSet('Menu', 'Instalar', 'Atualizar', 'Verificar', 'Desinstalar', 'DevolverBarra')][string]$Acao = 'Menu',
     [switch]$Sim, [switch]$SemClaude, [switch]$SemIniciar, [switch]$SemAbrir, [switch]$Pull, [switch]$Simular,
-    [string]$Log = ''
+    [string]$Log = '', [string]$Versao = ''
 )
 
 $PS51 = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -25,6 +31,7 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') {
     $reexec = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-Acao', $Acao)
     foreach ($n in 'Sim', 'SemClaude', 'SemIniciar', 'SemAbrir', 'Pull', 'Simular') { if ($PSBoundParameters[$n]) { $reexec += "-$n" } }
     if ($Log) { $reexec += @('-Log', $Log) }
+    if ($Versao) { $reexec += @('-Versao', $Versao) }
     & $PS51 @reexec | Out-Host
     exit $LASTEXITCODE
 }
@@ -44,11 +51,41 @@ $NODE_MIN = [version]'20.19'
 $RELEASE_REPO = 'GustavoSatig/win-notch-gs'
 $RELEASE_ASSET = 'notch-ui-dist.zip'
 $RELEASE_API = $(if ($env:NOTCH_RELEASE_API) { $env:NOTCH_RELEASE_API } else { "https://api.github.com/repos/$RELEASE_REPO/releases/latest" })
-$MUTEX_HOST = 'Local\gustavo-notch2'
+$MUTEX_HOST = $(if ($env:NOTCH_MUTEX_NAME) { $env:NOTCH_MUTEX_NAME } else { 'Local\gustavo-notch2' })   # NOTCH_MUTEX_NAME: testes não enxergam o notch real
 $MUTEX_VIGIA = 'Local\gustavo-notch-vigia'
 
 . (Join-Path $PSScriptRoot 'notch-atalhos.ps1')
+. (Join-Path $PSScriptRoot 'notch-pacote.ps1')
 . (Join-Path $RAIZ 'notch2\host\git-head.ps1')
+
+# NOTCH_SEM_ABRIR=1 vale o mesmo que -SemAbrir (o iex do instalar.ps1 não recebe parâmetro)
+if ($env:NOTCH_SEM_ABRIR -eq '1') { $SemAbrir = [switch]$true }
+# Trava de teste: antes de criar ou tocar em qualquer coisa
+$problemasTeste = @(Get-TestIsolationProblems ([bool]$SemAbrir))
+if ($problemasTeste.Count -gt 0) {
+    Write-Host "[FALHA] NOTCH_TESTE=1 sem isolamento: $($problemasTeste -join '; '). Nada foi tocado." -ForegroundColor Red
+    exit 3
+}
+# Teste que não abre o notch também não precisa do WebView2 Runtime (só o host usa; ex.: o CI não tem)
+$TESTE_SEM_ABRIR = ($env:NOTCH_TESTE -eq '1' -and $env:NOTCH_TESTE_ABRIR -ne '1')
+
+# Modo pacote: existe pacote.json na raiz. $APP = raiz que atalhos, hooks e registro usam (clone: a própria pasta; pacote: a junção "atual")
+$PACOTE = [IO.File]::Exists((Join-Path $RAIZ 'pacote.json'))
+$INSTALL_DIR = Get-NotchInstallDir
+$APP = $RAIZ
+$PACOTE_FORA = $false   # pacote extraído à mão, fora da pasta de instalação
+$PACOTE_ATIVO = $false  # esta cópia É a junção "atual"
+if ($PACOTE) {
+    $raizCheia = [IO.Path]::GetFullPath($RAIZ).TrimEnd('\')
+    $atualCheia = [IO.Path]::GetFullPath((Join-Path $INSTALL_DIR 'atual')).TrimEnd('\')
+    $paiCheio = [IO.Path]::GetFullPath((Split-Path $raizCheia -Parent)).TrimEnd('\')
+    $naPasta = ((Split-Path $paiCheio -Leaf) -ieq 'versoes') -and ([IO.Path]::GetFullPath((Split-Path $paiCheio -Parent)).TrimEnd('\') -ieq $INSTALL_DIR)
+    $APP = $atualCheia
+    if ($raizCheia -ieq $atualCheia) { $PACOTE_ATIVO = $true; $APP = $RAIZ }
+    elseif (-not $naPasta) { $PACOTE_FORA = $true }
+    $CLAUDE_TOOLS = Join-Path $APP 'notch\claude'
+    $env:NOTCH_APP_DIR = $APP   # os hooks e a status line gravam o caminho estável (a junção), não o da versão
+}
 
 $script:falhas = 0
 $script:avisos = 0
@@ -107,6 +144,7 @@ function ConvertFrom-LastJsonLine([string]$text) {
 }
 
 function Get-NotchVersion {
+    if ($PACOTE) { $pi = Read-PackageInfo $RAIZ; if ($pi -and $pi.versao) { return [string]$pi.versao } }   # pacote: a versão vem do pacote.json
     try { if ((Get-Content $HOST_PS -TotalCount 40 -Encoding UTF8 | Out-String) -match "\`$VERSION\s*=\s*'([^']+)'") { return $Matches[1] } } catch {}
     'desconhecida'
 }
@@ -176,7 +214,7 @@ function Test-Requirements {
         "HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$wvId"
     ) | ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv } | Where-Object { $_ -and $_ -ne '0.0.0.0' } | Select-Object -First 1
     if ($wv) { Write-Check 'WebView2 Runtime' ok $wv }
-    else { Write-Check 'WebView2 Runtime' falha 'instalar: winget install --id Microsoft.EdgeWebView2Runtime -e' }
+    else { Write-Check 'WebView2 Runtime' $(if ($TESTE_SEM_ABRIR) { 'aviso' } else { 'falha' }) 'instalar: winget install --id Microsoft.EdgeWebView2Runtime -e' }
 
     if (Find-NodeTool) { Write-Check 'Node.js' ok "v$($script:nodeVersao) ($($script:node))" }
     elseif ($script:nodeVersao) { Write-Check 'Node.js' aviso "v$($script:nodeVersao) é velho (precisa de 20.19 ou mais): tratado como sem Node" }
@@ -475,23 +513,53 @@ function Step-Claude([hashtable]$result) {
 
 # ---------- atalhos, registro, abrir ----------
 
-function Step-Shortcuts {
+function Step-Shortcuts([string]$alvo = $RAIZ) {
     Write-Step 'Atalhos (abrir com o Windows e Menu Iniciar)'
     if ($SemIniciar) { Write-Host '  pulado (-SemIniciar)' -ForegroundColor DarkGray; return }
-    $feitos = @(Install-NotchShortcuts $RAIZ)
-    if (@($feitos | Where-Object { $_.state -ne 'ok' }).Count -eq 0) { Write-Host '  ok, nada a fazer (os 4 atalhos já apontam para esta pasta)' -ForegroundColor Green; return }
-    foreach ($f in $feitos) { Write-Host ("  {0,-11} {1}" -f $f.state, $f.name) -ForegroundColor $(if ($f.state -eq 'ok') { 'DarkGray' } else { 'Green' }) }
+    $feitos = @(Install-NotchShortcuts $alvo)
+    if (@($feitos | Where-Object { $_.state -ne 'ok' }).Count -eq 0) { Write-Host '  ok, nada a fazer (os 4 atalhos já apontam para esta pasta)' -ForegroundColor Green }
+    else { foreach ($f in $feitos) { Write-Host ("  {0,-11} {1}" -f $f.state, $f.name) -ForegroundColor $(if ($f.state -eq 'ok') { 'DarkGray' } else { 'Green' }) } }
+    # No pacote a tarefa de logon só é atualizada se a pessoa já a tinha (o clone não mexe nela aqui)
+    if ($PACOTE -and (Get-NotchLogonTask)) {
+        $t = Install-NotchLogonTask $alvo
+        if ($t -eq 'ok') { Write-Host "  tarefa '$NOTCH_TASK_NAME': ok, nada a fazer" -ForegroundColor DarkGray } else { Write-Host "  tarefa '$NOTCH_TASK_NAME': $t" -ForegroundColor Green }
+    }
 }
 
 function Write-InstallInfo([hashtable]$claude) {
+    # tudo calculado antes, começando em $null (o PowerShell 5.1 grava {} no lugar de null para "$(if ...)" sem valor numa tabela)
+    $tipo = 'clone'; $commit = $null; $tag = $null; $pasta = $null; $versaoPasta = $null; $anterior = $null; $pacoteSha = $null
+    $nodeOrigem = 'sem'
+    if ($script:node) { $nodeOrigem = 'sistema' }
+    $nodeTexto = $null
+    if ($script:node) { $nodeTexto = "v$($script:nodeVersao)" }
     $head = Get-GitHeadInfo $RAIZ
+    if ($head) { $commit = $head.commit }
+    if ($PACOTE) {
+        $pi = Read-PackageInfo $RAIZ
+        $tipo = 'pacote'
+        if ($pi) { $commit = [string]$pi.commit; $tag = [string]$pi.tag }
+        $pasta = $INSTALL_DIR
+        $alvoAtual = Get-JunctionTarget (Join-Path $INSTALL_DIR 'atual')
+        if ($alvoAtual) { $versaoPasta = Split-Path $alvoAtual -Leaf }
+        if ($script:anterior) { $anterior = [string]$script:anterior }
+        $shaArq = Join-Path $RAIZ '.pacote-sha256'
+        if ([IO.File]::Exists($shaArq)) { $pacoteSha = ([IO.File]::ReadAllText($shaArq)).Trim() }
+    }
     Write-JsonFile $ARQ_INSTALACAO ([ordered]@{
         versao = (Get-NotchVersion)
-        commit = $(if ($head) { $head.commit } else { $null })
+        commit = $commit
         quando = (Get-Date).ToString('s')
-        raiz = $RAIZ
-        node = $(if ($script:node) { "v$($script:nodeVersao)" } else { $null })
+        raiz = $APP
+        node = $nodeTexto
         claude = [ordered]@{ hooks = $claude.hooks; statusline = $claude.statusline }
+        tipo = $tipo
+        tag = $tag
+        pasta = $pasta
+        versaoPasta = $versaoPasta
+        anterior = $anterior
+        nodeOrigem = $nodeOrigem
+        pacoteSha256 = $pacoteSha
     })
 }
 
@@ -499,7 +567,7 @@ function Write-InstallInfo([hashtable]$claude) {
 function Open-Notch {
     Write-Step 'Abrir o notch'
     if ($SemAbrir) { Write-Host '  pulado (-SemAbrir)' -ForegroundColor DarkGray; return }
-    $linha = Get-NotchHostCommandLine $RAIZ ' -Reabrir'
+    $linha = Get-NotchHostCommandLine $APP ' -Reabrir'
     $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $linha }
     if ($r.ReturnValue -ne 0) { throw "Não consegui abrir o notch (código $($r.ReturnValue))" }
     Write-Host '  Notch abrindo (leva uns 10 s). Log: ' -NoNewline; Write-Host (Join-Path $DADOS 'notch2.log') -ForegroundColor DarkGray
@@ -542,12 +610,143 @@ function Step-GitPull {
 
 # ---------- ações ----------
 
+# Clone: avisa se há uma versão instalada por pacote (os atalhos e os hooks vão para o clone)
+function Write-InstalledPackageWarning {
+    if ([IO.File]::Exists((Join-Path $INSTALL_DIR 'atual\pacote.json'))) {
+        Write-Check 'Versão instalada' aviso "há uma versão instalada em $INSTALL_DIR; os atalhos voltam para o clone ao instalar daqui. Para tirar a instalada: Aplicativos instalados"
+    }
+}
+
+# Pacote: roda a partir da pasta da versão (ou da "atual"); não baixa nada (quem baixa é o scripts\instalar.ps1)
+function Invoke-InstalarPacote {
+    Write-Host "`nNotch 2.0 - instalação (pacote)" -ForegroundColor Cyan
+    Write-Host "Pacote: $RAIZ" -ForegroundColor DarkGray
+    Write-Host "Instalação: $INSTALL_DIR" -ForegroundColor DarkGray
+    Write-Step 'Requisitos'
+    Test-Requirements
+    if ($script:falhas -gt 0) { Write-Host "`n$($script:falhas) requisito(s) com falha. Resolva e rode de novo." -ForegroundColor Red; return 1 }
+
+    Write-Step 'Conferir o pacote'
+    $conf = Test-PackageFiles $RAIZ
+    if ($conf.problemas.Count -gt 0) {
+        Write-Check 'Arquivos do pacote' falha "$($conf.problemas.Count) problema(s); o pacote foi mexido ou veio incompleto. Baixe de novo (comando de instalar)"
+        foreach ($p in ($conf.problemas | Select-Object -First 5)) { Write-Host "         $p" -ForegroundColor DarkGray }
+        return 1
+    }
+    Write-Check 'Arquivos do pacote' ok "$($conf.total) arquivos conferem com o arquivos.sha256"
+    $sigs = @(Test-PackageDllSignatures $RAIZ)
+    if ($sigs.Count -gt 0) { foreach ($s in $sigs) { Write-Check 'DLLs do WebView2' falha $s }; return 1 }
+    Write-Check 'DLLs do WebView2' ok 'assinadas pela Microsoft'
+    Step-WebView2
+
+    # Migração: quem instalou pelo clone troca pela instalada (os atalhos e os hooks passam a apontar para a "atual")
+    $raizAntiga = $null
+    $ant = Read-JsonFile $ARQ_INSTALACAO
+    if ($ant -and $ant.raiz -and (@($ant.PSObject.Properties.Name) -notcontains 'tipo' -or [string]$ant.tipo -eq 'clone')) {
+        $r0 = [IO.Path]::GetFullPath([string]$ant.raiz).TrimEnd('\')
+        if ($r0 -ine ([IO.Path]::GetFullPath($APP).TrimEnd('\'))) { $raizAntiga = $r0 }
+    }
+    if ($raizAntiga) {
+        Write-Step 'Instalação anterior (clone)'
+        if (-not (Read-YesNo "  Trocar a instalação do clone ($raizAntiga) pela instalada?" $true)) {
+            Write-Host '  Mantive a instalação do clone: nada foi trocado.' -ForegroundColor Yellow
+            return 0
+        }
+    }
+
+    Write-Step 'Ativar a versão'
+    $prev = Read-JsonFile $ARQ_INSTALACAO
+    $anteriorGravado = $null
+    if ($prev -and $prev.PSObject.Properties.Name -contains 'anterior' -and $prev.anterior) { $anteriorGravado = [string]$prev.anterior }
+    $atualAlvo = Get-JunctionTarget (Join-Path $INSTALL_DIR 'atual')
+    $ativaAgora = $null
+    if ($atualAlvo) { $ativaAgora = Split-Path $atualAlvo -Leaf }
+    if ($PACOTE_ATIVO) { $nome = $ativaAgora } else { $nome = Split-Path ([IO.Path]::GetFullPath($RAIZ).TrimEnd('\')) -Leaf }
+    if (-not $nome) { Write-Check 'Versão ativa' falha 'a junção "atual" não existe: rode o comando de instalar de novo'; return 1 }
+    $nomeAnterior = $null
+    if ($ativaAgora -and $ativaAgora -ieq $nome) {
+        Write-Host "  ok, nada a fazer (atual já aponta para versoes\$nome)" -ForegroundColor Green
+        $nomeAnterior = $anteriorGravado
+    } else {
+        $nomeAnterior = Set-ActiveVersion $INSTALL_DIR $nome
+        $infoNova = Read-PackageInfo $RAIZ
+        if ($nomeAnterior) {   # reinstalar a mesma versão (estragada) não deixa a cópia ruim como "anterior"
+            $ai = Read-PackageInfo (Join-Path $INSTALL_DIR "versoes\$nomeAnterior")
+            if ($ai -and $infoNova -and [string]$ai.versao -eq [string]$infoNova.versao) { $nomeAnterior = $null }
+        }
+        if (-not $nomeAnterior) { $nomeAnterior = $anteriorGravado }
+        Write-Host "  atual -> versoes\$nome$(if ($ativaAgora) { " (era $ativaAgora)" })" -ForegroundColor Green
+    }
+    if ($nomeAnterior -and ($nomeAnterior -ieq $nome -or -not [IO.Directory]::Exists((Join-Path $INSTALL_DIR "versoes\$nomeAnterior")))) { $nomeAnterior = $null }
+    $script:anterior = $nomeAnterior
+
+    $claude = @{ hooks = 'pulado'; statusline = 'pulado' }
+    if (-not $script:node) {
+        Write-Host '  Sem o Node.js 20.19+ a integração com o Claude Code fica desligada (o notch abre normalmente).' -ForegroundColor Yellow
+        Write-Host '  Para ligar: winget install --id OpenJS.NodeJS.LTS -e (abra um terminal novo) e rode o comando de instalar de novo.' -ForegroundColor DarkGray
+    }
+    Step-Claude $claude
+    Step-Shortcuts $APP
+    Write-Step 'Registro da instalação'
+    Write-InstallInfo $claude
+    Write-Host "  gravado em $ARQ_INSTALACAO" -ForegroundColor DarkGray
+
+    Write-Step 'Versões guardadas'
+    $manter = @($nome)
+    if ($nomeAnterior) { $manter += $nomeAnterior }
+    $apagadas = @(Remove-OldVersions $INSTALL_DIR $manter)
+    if ($apagadas.Count -gt 0) { Write-Host "  apagada(s): $($apagadas -join ', ')" -ForegroundColor DarkGray } else { Write-Host '  ok, nada a apagar' -ForegroundColor Green }
+    Write-Host "  guardadas: $($manter -join ', ')" -ForegroundColor DarkGray
+    Open-Notch
+
+    Write-Host "`nPronto!" -ForegroundColor Green
+    if ($raizAntiga) { Write-Host "A pasta do clone ($raizAntiga) não é mais usada pelo notch; pode apagar quando quiser." -ForegroundColor Yellow }
+    if ($script:avisos -gt 0) { Write-Host "$($script:avisos) aviso(s) acima." -ForegroundColor Yellow }
+    0
+}
+
+# Pacote, Atualizar: o scripts\instalar.ps1 baixa a versão nova, confere e chama o Instalar dela. Sem argumento de terminal no filho (usa este console)
+function Invoke-AtualizarPacote {
+    Write-Host "`nNotch 2.0 - atualização (pacote)" -ForegroundColor Cyan
+    $instalador = Join-Path $RAIZ 'scripts\instalar.ps1'
+    if (-not [IO.File]::Exists($instalador)) { Write-Check 'instalar.ps1' falha "não está em $instalador"; return 1 }
+    $a = @()
+    foreach ($n in 'Sim', 'SemAbrir', 'SemClaude') { if ([bool](Get-Variable -Name $n -ValueOnly)) { $a += "-$n" } }
+    if ($Versao) { $a += @('-Versao', $Versao) }
+    # com -Log este processo já grava a saída: repete a do filho aqui em vez de dois processos no mesmo arquivo
+    [int](@(Invoke-Ps51File $instalador $a -Capture:([bool]$Log)) | Select-Object -Last 1)
+}
+
+# Pacote extraído à mão (fora da pasta de instalação): copia para versoes\<versão> e roda de novo de lá
+function Invoke-InstalarDeFora {
+    Write-Host "`nNotch 2.0 - instalação (pacote extraído à mão)" -ForegroundColor Cyan
+    Write-Host "Esta cópia ($RAIZ) está fora da pasta de instalação ($INSTALL_DIR): vou copiá-la para lá e seguir de lá." -ForegroundColor DarkGray
+    $pi = Read-PackageInfo $RAIZ
+    $versao = $(if ($pi) { [string]$pi.versao } else { '' })
+    if ($versao -notmatch '^\d+\.\d+\.\d+$') { Write-Check 'pacote.json' falha 'versão ilegível'; return 1 }
+    $nome = Get-VersionFolderName $INSTALL_DIR $versao
+    $destino = Join-Path $INSTALL_DIR "versoes\$nome"
+    $null = New-Item -ItemType Directory -Force -Path (Join-Path $INSTALL_DIR 'versoes')
+    if (Test-PathEntry $destino) {
+        if (-not (Remove-VersionDir $destino $INSTALL_DIR)) { Write-Check 'Pasta da versão' falha "não consegui apagar $destino (arquivo em uso?)"; return 1 }
+    }
+    $null = New-Item -ItemType Directory -Force -Path $destino
+    Copy-Item -Path (Join-Path $RAIZ '*') -Destination $destino -Recurse -Force
+    try { Get-ChildItem -LiteralPath $destino -Recurse -File -Force | Unblock-File } catch {}
+    Write-Host "  copiado para $destino" -ForegroundColor Green
+    $a = @('-Acao', 'Instalar')
+    foreach ($n in 'Sim', 'SemClaude', 'SemIniciar', 'SemAbrir') { if ([bool](Get-Variable -Name $n -ValueOnly)) { $a += "-$n" } }
+    [int](@(Invoke-Ps51File (Join-Path $destino 'scripts\notch.ps1') $a -Capture:([bool]$Log)) | Select-Object -Last 1)
+}
+
 function Invoke-Instalar([string]$modo) {
+    if ($PACOTE) { return [int](@(Invoke-InstalarPacote) | Select-Object -Last 1) }
     Write-Host "`nNotch 2.0 - $(if ($modo -eq 'Atualizar') { 'atualização' } else { 'instalação' })" -ForegroundColor Cyan
     Write-Host "Pasta: $RAIZ" -ForegroundColor DarkGray
     Write-Step 'Requisitos'
     Test-Requirements
     if ($script:falhas -gt 0) { Write-Host "`n$($script:falhas) requisito(s) com falha. Resolva e rode de novo." -ForegroundColor Red; return 1 }
+    Write-InstalledPackageWarning
 
     if ($modo -eq 'Atualizar' -or $Pull) {
         $changed = Step-GitPull
@@ -592,34 +791,60 @@ function Invoke-Verificar {
         'outra versao' { Write-Check 'DLLs do WebView2' aviso "versão diferente da esperada ($(Get-WebView2WantedVersion)): o Notch.cmd corrige" }
         default { Write-Check 'DLLs do WebView2' falha 'faltam em notch2\host\lib: rode o Notch.cmd (opção 1)' }
     }
-    $srcHash = Get-UiSourceHash
-    $uiInfo = Read-JsonFile (Join-Path $DIST '.notch-build.json')
-    switch (Get-UiState $srcHash) {
-        'ok' { Write-Check 'Interface (dist)' ok "atualizada ($($uiInfo.quando))" }
-        'release' { Write-Check 'Interface (dist)' ok "pacote pronto da release $($uiInfo.release)" }
-        'velha' { Write-Check 'Interface (dist)' aviso 'o código mudou depois do último build: rode o Notch.cmd (opção 1)' }
-        default { Write-Check 'Interface (dist)' falha 'não buildada: rode o Notch.cmd (opção 1)' }
-    }
-    $lockMarker = Join-Path $UI 'node_modules\.notch-lock-hash'
-    if (-not (Test-Path (Join-Path $UI 'node_modules'))) { Write-Check 'node_modules' info 'não instalado (só é preciso para compilar a interface)' }
-    elseif (([IO.File]::Exists($lockMarker)) -and ([IO.File]::ReadAllText($lockMarker)).Trim() -eq (Get-LockHash)) { Write-Check 'node_modules' ok 'bate com o lock' }
-    else { Write-Check 'node_modules' aviso 'não bate com o lock: o Notch.cmd roda o npm ci' }
-
     $inst = Read-JsonFile $ARQ_INSTALACAO
-    $head = Get-GitHeadInfo $RAIZ
-    if (-not $inst) { Write-Check 'Registro (instalacao.json)' aviso 'não existe: o Notch.cmd (opção 1) grava' }
-    elseif ($head -and $inst.commit -and $inst.commit -ne $head.commit) { Write-Check 'Registro (instalacao.json)' aviso "instalado no commit $($inst.commit.Substring(0, 7)); o código está em $($head.commit.Substring(0, 7))" }
-    else { Write-Check 'Registro (instalacao.json)' ok "versão $($inst.versao) em $($inst.quando)" }
+    if ($PACOTE) {
+        Write-Step 'Pacote'
+        $pi = Read-PackageInfo $RAIZ
+        Write-Check 'Pacote' ok "versão $($pi.versao) ($($pi.tag)), commit $(([string]$pi.commit).Substring(0, [Math]::Min(7, ([string]$pi.commit).Length)))"
+        if ($PACOTE_FORA) { Write-Check 'Pasta' aviso "esta cópia está fora da pasta de instalação ($INSTALL_DIR): rode o Notch.cmd (opção 1) para instalar" }
+        $conf = Test-PackageFiles $RAIZ
+        if ($conf.problemas.Count -eq 0) { Write-Check 'Arquivos do pacote' ok "$($conf.total) arquivos conferem com o arquivos.sha256" }
+        else {
+            Write-Check 'Arquivos do pacote' falha "$($conf.problemas.Count) arquivo(s) faltando ou mexido(s); baixe de novo com o comando de instalar (Notch.cmd, opção 1)"
+            foreach ($p in ($conf.problemas | Select-Object -First 5)) { Write-Host "         $p" -ForegroundColor DarkGray }
+        }
+        $atualAlvo = Get-JunctionTarget (Join-Path $INSTALL_DIR 'atual')
+        if (-not $atualAlvo) { Write-Check 'Junção atual' falha "$(Join-Path $INSTALL_DIR 'atual') não existe ou não é uma junção" }
+        else {
+            Write-Check 'Junção atual' ok "-> $atualAlvo"
+            if (-not $PACOTE_FORA -and -not $PACOTE_ATIVO -and [IO.Path]::GetFullPath($atualAlvo).TrimEnd('\') -ine [IO.Path]::GetFullPath($RAIZ).TrimEnd('\')) { Write-Check 'Versão ativa' aviso "esta cópia ($RAIZ) não é a ativa" }
+        }
+        $guardadas = @($(if ([IO.Directory]::Exists((Join-Path $INSTALL_DIR 'versoes'))) { [IO.Directory]::GetDirectories((Join-Path $INSTALL_DIR 'versoes')) | ForEach-Object { Split-Path $_ -Leaf } }))
+        Write-Check 'Versões guardadas' info $(if ($guardadas.Count) { $guardadas -join ', ' } else { 'nenhuma' })
+        if (-not $inst) { Write-Check 'Registro (instalacao.json)' aviso 'não existe: o Notch.cmd (opção 1) grava' }
+        elseif ([string]$inst.tipo -ne 'pacote') { Write-Check 'Registro (instalacao.json)' aviso "diz tipo '$($inst.tipo)': o Notch.cmd (opção 1) regrava" }
+        elseif ($inst.versao -ne $pi.versao) { Write-Check 'Registro (instalacao.json)' aviso "diz versão $($inst.versao); o pacote é $($pi.versao): o Notch.cmd (opção 1) regrava" }
+        else { Write-Check 'Registro (instalacao.json)' ok "versão $($inst.versao) em $($inst.quando)" }
+    } else {
+        $srcHash = Get-UiSourceHash
+        $uiInfo = Read-JsonFile (Join-Path $DIST '.notch-build.json')
+        switch (Get-UiState $srcHash) {
+            'ok' { Write-Check 'Interface (dist)' ok "atualizada ($($uiInfo.quando))" }
+            'release' { Write-Check 'Interface (dist)' ok "pacote pronto da release $($uiInfo.release)" }
+            'velha' { Write-Check 'Interface (dist)' aviso 'o código mudou depois do último build: rode o Notch.cmd (opção 1)' }
+            default { Write-Check 'Interface (dist)' falha 'não buildada: rode o Notch.cmd (opção 1)' }
+        }
+        $lockMarker = Join-Path $UI 'node_modules\.notch-lock-hash'
+        if (-not (Test-Path (Join-Path $UI 'node_modules'))) { Write-Check 'node_modules' info 'não instalado (só é preciso para compilar a interface)' }
+        elseif (([IO.File]::Exists($lockMarker)) -and ([IO.File]::ReadAllText($lockMarker)).Trim() -eq (Get-LockHash)) { Write-Check 'node_modules' ok 'bate com o lock' }
+        else { Write-Check 'node_modules' aviso 'não bate com o lock: o Notch.cmd roda o npm ci' }
+
+        $head = Get-GitHeadInfo $RAIZ
+        if (-not $inst) { Write-Check 'Registro (instalacao.json)' aviso 'não existe: o Notch.cmd (opção 1) grava' }
+        elseif ($head -and $inst.commit -and $inst.commit -ne $head.commit) { Write-Check 'Registro (instalacao.json)' aviso "instalado no commit $($inst.commit.Substring(0, 7)); o código está em $($head.commit.Substring(0, 7))" }
+        else { Write-Check 'Registro (instalacao.json)' ok "versão $($inst.versao) em $($inst.quando)" }
+        Write-InstalledPackageWarning
+    }
 
     Write-Step 'Atalhos'
-    foreach ($s in (Get-NotchShortcutStatus $RAIZ)) {
+    foreach ($s in (Get-NotchShortcutStatus $APP)) {
         switch ($s.state) {
             'ok' { Write-Check $s.name ok }
             'errado' { Write-Check $s.name aviso 'aponta para outra pasta ou está diferente: o Notch.cmd corrige' }
             default { Write-Check $s.name aviso 'não existe' }
         }
     }
-    switch (Get-NotchLogonTaskState $RAIZ) {
+    switch (Get-NotchLogonTaskState $APP) {
         'ok' { Write-Check $NOTCH_TASK_NAME ok 'abre o notch ~3 s depois do login' }
         'errado' { Write-Check $NOTCH_TASK_NAME aviso 'aponta para outra pasta: rode scripts\iniciar-com-windows.ps1 -Tarefa' }
         default { Write-Check $NOTCH_TASK_NAME info 'não existe (opcional: scripts\iniciar-com-windows.ps1 -Tarefa abre o notch ~10 s mais cedo)' }
@@ -712,7 +937,7 @@ function Close-Notch {
 
 function Invoke-Desinstalar {
     Write-Host "`nNotch 2.0 - desinstalar" -ForegroundColor Cyan
-    Write-Host 'Nunca apaga o repositório (esta pasta).' -ForegroundColor DarkGray
+    if (-not $PACOTE) { Write-Host 'Nunca apaga o repositório (esta pasta).' -ForegroundColor DarkGray }
 
     Write-Step '1. Fechar o notch'
     if (-not (Test-MutexOpen $MUTEX_HOST)) { Write-Host '  ok, o notch não está aberto' -ForegroundColor Green }
@@ -723,9 +948,9 @@ function Invoke-Desinstalar {
     if ([IO.File]::Exists($ARQ_BARRA)) { Write-Host '  A barra do Windows ficou escondida: devolvendo' -ForegroundColor Yellow; [void](Invoke-DevolverBarra) }
 
     Write-Step '2. Atalhos'
-    $existentes = @(Remove-NotchShortcuts $RAIZ -Simulate)
+    $existentes = @(Remove-NotchShortcuts $APP -Simulate)
     if ($existentes.Count -eq 0) { Write-Host '  ok, nada a fazer (não há atalhos)' -ForegroundColor Green }
-    elseif (Read-YesNo "  Apagar os atalhos ($($existentes -join ', '))?" $true) { [void](Remove-NotchShortcuts $RAIZ); Write-Host '  atalhos apagados' -ForegroundColor Green }
+    elseif (Read-YesNo "  Apagar os atalhos ($($existentes -join ', '))?" $true) { [void](Remove-NotchShortcuts $APP); Write-Host '  atalhos apagados' -ForegroundColor Green }
 
     Write-Step '3. Hooks e status line do Claude Code'
     if (-not $script:node) { Write-Check 'Claude Code' aviso 'sem Node não dá para remover: depois de instalar o Node, rode node notch\claude\instalar-hooks.js --remover e instalar-statusline.js --remover' }
@@ -743,6 +968,13 @@ function Invoke-Desinstalar {
     elseif (Read-YesNo "  Apagar $DADOS ?" $false) { Remove-Item $DADOS -Recurse -Force; Write-Host '  dados apagados' -ForegroundColor Green }
     else { Write-Host '  mantidos' -ForegroundColor DarkGray }
 
+    if ($PACOTE) {
+        # a remoção da pasta do programa (atual, versoes, node) e da entrada em Aplicativos instalados chega numa parte seguinte
+        Write-Step '5. Programa'
+        Write-Host "  A pasta $INSTALL_DIR não foi apagada (a remoção dela pelo notch chega numa próxima versão): com o notch fechado, apague-a à mão se quiser." -ForegroundColor Yellow
+        Write-Host "`nAtalhos e hooks tirados. Para instalar de novo: o comando de instalar do GitHub." -ForegroundColor Green
+        return 0
+    }
     Write-Step '5. node_modules e dist'
     $temBuild = (Test-Path (Join-Path $UI 'node_modules')) -or (Test-Path $DIST)
     if (-not $temBuild) { Write-Host '  ok, nada a fazer' -ForegroundColor Green }
@@ -758,7 +990,7 @@ function Invoke-Desinstalar {
 function Show-Menu {
     Write-Host "`nNotch 2.0" -ForegroundColor Cyan
     Write-Host "Pasta: $RAIZ`n" -ForegroundColor DarkGray
-    Write-Host '  1  Instalar ou atualizar (recomendado)'
+    if ($PACOTE) { Write-Host '  1  Atualizar (baixa a versão nova do GitHub)' } else { Write-Host '  1  Instalar ou atualizar (recomendado)' }
     Write-Host '  2  Só verificar'
     Write-Host '  3  Devolver a barra do Windows'
     Write-Host '  4  Desinstalar'
@@ -780,7 +1012,9 @@ try {
     # Simular só tem efeito na devolução da barra: nas outras ações roda a verificação
     if ($Simular -and $acaoFinal -in 'Instalar', 'Atualizar', 'Desinstalar') { Write-Host '-Simular: nada será alterado; mostrando só a verificação.' -ForegroundColor Yellow; $acaoFinal = 'Verificar' }
     if ($acaoFinal -in 'Verificar', 'Desinstalar', 'DevolverBarra') { [void](Find-NodeTool) }
-    if ($acaoFinal -eq 'Instalar' -or $acaoFinal -eq 'Atualizar') { $exitCode = [int](@(Invoke-Instalar $acaoFinal) | Select-Object -Last 1) }
+    if ($PACOTE -and $acaoFinal -in 'Instalar', 'Atualizar' -and $PACOTE_FORA) { $exitCode = [int](@(Invoke-InstalarDeFora) | Select-Object -Last 1) }
+    elseif ($PACOTE -and $acaoFinal -eq 'Atualizar') { $exitCode = [int](@(Invoke-AtualizarPacote) | Select-Object -Last 1) }
+    elseif ($acaoFinal -eq 'Instalar' -or $acaoFinal -eq 'Atualizar') { $exitCode = [int](@(Invoke-Instalar $acaoFinal) | Select-Object -Last 1) }
     elseif ($acaoFinal -eq 'Verificar') { $exitCode = [int](@(Invoke-Verificar) | Select-Object -Last 1) }
     elseif ($acaoFinal -eq 'Desinstalar') { $exitCode = [int](@(Invoke-Desinstalar) | Select-Object -Last 1) }
     elseif ($acaoFinal -eq 'DevolverBarra') { $exitCode = [int](@(Invoke-DevolverBarra) | Select-Object -Last 1) }

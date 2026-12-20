@@ -980,3 +980,50 @@ No Windows, o host (`Start-NodeTool`) define `NOTCH_APP_DIR` = a pasta com `paco
 - **Linux (clone e pacote):** `"<raiz>/notch/claude/notch-node" "<raiz>/notch/claude/hook.js" <Evento>` (e o mesmo para `statusline.js`, com ` --encadear` quando encadeada).
   - `notch/claude/notch-node` (sh, LF): roda `node` se existir no PATH; senão `ELECTRON_RUN_AS_NODE=1` com o primeiro Electron que achar, nesta ordem: `<raiz>/electron/electron` e `<raiz>/notch2/linux/node_modules/electron/dist/electron`; sem nenhum dos dois escreve no stderr e **sai com 0** (hook que falha não pode atrapalhar o Claude Code). A raiz vem do caminho da chamada, **sem resolver link** (vale a ligação `atual`). Usa só comandos internos do `sh` (funciona até com PATH vazio).
 - A marca `notch/claude/hook.js` (e `notch/claude/statusline.js`) continua valendo: reinstalar tira os comandos antigos, de qualquer pasta (migração automática). Mudar o executável (`node` ↔ lançador) faz o `--verificar` dar `opcoes-diferentes`; reinstalar conserta sem duplicar.
+
+### 10.5 Instalar no Windows com um comando (`scripts/instalar.ps1`, `scripts/notch-pacote.ps1`, modo pacote do `scripts/notch.ps1`)
+
+**Comando** (cmd, PowerShell 5.1 ou 7, Win+R): `powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol='Tls12'; irm https://github.com/GustavoSatig/win-notch-gs/releases/latest/download/instalar.ps1 | iex"`. O mesmo comando instala e atualiza.
+
+**Layout** (`NOTCH_INSTALL_DIR`, padrão `%LOCALAPPDATA%\Programs\Notch`):
+```
+atual\            junção -> versoes\<pasta da versão> (atalhos, hooks e registro apontam sempre para cá)
+versoes\0.7.0\    conteúdo do zip (pacote.json e arquivos.sha256 na raiz; .pacote-sha256 = sha256 do zip, gravado pelo instalar.ps1)
+versoes\0.6.2\    a anterior (fica uma, para voltar)
+node\             Node portátil (parte seguinte), fora das versões
+```
+- A **pasta da versão** é a versão (`0.7.0`); só vira `0.7.0-2` quando a ativa é a mesma versão e está estragada (arquivo faltando ou mexido): instala ao lado, troca a junção e a estragada sai (não vira "anterior"). Sobra de tentativa interrompida: `versoes\<v>.novo`, apagada na tentativa seguinte.
+- Troca de versão = `mklink /J atual.novo`, `cmd /c rmdir atual`, rename. Nunca se mexe em arquivo aberto: o host antigo segue rodando da pasta dele até fechar pelo `-Reabrir`, e o caminho gravado nos hooks nunca muda.
+- **Regra de ouro:** nenhum `Remove-Item -Recurse` em junção nem em pasta que contenha uma (no 5.1 ele segue a junção e apaga o alvo). A junção sai só por `cmd /c rmdir`; toda remoção recursiva confere antes que o caminho está dentro de `<pasta>\versoes\` e que não há ponto de nova análise lá dentro (se houver, deixa a pasta e avisa).
+
+**`instalar.ps1`** (ASCII puro, sem BOM e sem acento: o anexo da release chega como `application/octet-stream` sem charset e o `iex` lê como Latin-1; o lint está no workflow e em `testes/instalador.test.ps1`). Parâmetros `-Versao <x>`, `-Sim`, `-SoVerificar`, `-SemAbrir`, `-SemClaude`, `-Log <arquivo>`; `NOTCH_SIM=1` e `NOTCH_SEM_ABRIR=1` valem o mesmo (o `iex` não recebe parâmetro). Por `iex` **nunca** dá `exit` (fecharia o terminal de quem colou a linha): falha vira `throw` (código 1 no `-Command`); por `-File` sai com o código.
+1. Windows 64 bits, `FullLanguage`, TLS 1.2.
+2. Release: `NOTCH_RELEASE_API` (aceita `file:`), senão `releases/latest`, ou `releases/tags/v<Versao>`. A tag só vale se for `vX.Y.Z` (vira nome de pasta). Sem `notch-windows.zip` e `.sha256` nos anexos: "a release ainda está montando o pacote".
+3. `-SoVerificar`: uma linha JSON `{"atual":"0.7.0","nova":"0.7.1","tag":"v0.7.1","temNova":true,"erro":null}` e código 0 mesmo com erro (vai em `erro`). `temNova` só é `true` com o zip **e** o `.sha256` na release e versão maior (ou nada instalado). Não cria pasta nenhuma.
+4. Mesma versão ativa e íntegra (`arquivos.sha256`): não baixa ("nada a baixar") e segue para o passo 6.
+5. Baixa para uma pasta temporária nova, confere o sha256 por .NET (o hash vem do `.sha256`; se a API traz `digest` e ele difere, recusa; sem hash não instala), recusa antes de gravar qualquer entrada do zip que saia da pasta (`..`, caminho absoluto), extrai em `versoes\<v>.novo`, confere `pacote.json` (`plataforma` windows, `versao` = a da release) e o `arquivos.sha256`, `Unblock-File` (em `try`) e renomeia. Qualquer falha apaga o `.novo` e a temporária e deixa `atual` como estava.
+6. Abre o `powershell.exe` 5.1 **sem `PSModulePath`** (o 7 limpa o dele ao abrir o 5.1 direto; quem vem de um processo no meio herda o do 7 e o 5.1 não acha os módulos) com `-NoProfile -ExecutionPolicy Bypass -File <versoes\v>\scripts\notch.ps1 -Acao Instalar [-Sim] [-SemAbrir] [-SemClaude]`, no mesmo console (as perguntas aparecem). Com `-Log` o `instalar.ps1` grava a saída (a do filho é lida e repetida, para não haver dois processos no mesmo arquivo). Imprime `[FALHA] <motivo>` e `RESULTADO: falha` nas falhas dele; o `notch.ps1` imprime `RESULTADO: ok|falha` (as marcas que o Sobre lê).
+
+**Trava de teste (`NOTCH_TESTE=1`)**, em `instalar.ps1` e `notch.ps1`, antes de criar ou tocar em qualquer coisa: exige `NOTCH_DATA_DIR`, `NOTCH_INSTALL_DIR`, `NOTCH_STARTUP_DIR`, `NOTCH_PROGRAMS_DIR`, `NOTCH_CLAUDE_SETTINGS`, `NOTCH_FAKE_REGISTRY`, `NOTCH_TASK_NAME`, `NOTCH_MUTEX_NAME` e o "sem abrir" (`-SemAbrir` ou `NOTCH_SEM_ABRIR=1`); recusa `NOTCH_INSTALL_DIR` e `NOTCH_DATA_DIR` iguais às pastas reais. Falta algo: mensagem `[FALHA] NOTCH_TESTE=1 sem isolamento: ...`, código 3 nos dois (no `instalar.ps1` antes do `try`; por `iex` vira erro do comando), nada criado. Por que o "sem abrir": o host usa o mutex fixo `Local\gustavo-notch2` e não lê `NOTCH_MUTEX_NAME`; abrir um notch de teste fecharia (`-Reabrir`) o notch real. **`NOTCH_TESTE_ABRIR=1`** libera só o "sem abrir", para o ensaio no Avell com o notch real fechado (roteiro do plano §7.1). Com `NOTCH_TESTE=1` e sem `NOTCH_TESTE_ABRIR`, o WebView2 Runtime ausente vira `[aviso]` em vez de `[FALHA]` (só o host precisa dele; o CI não tem).
+
+**`notch.ps1` no modo pacote** (existe `pacote.json` na raiz; `$APP` = a junção `atual`; `NOTCH_APP_DIR=$APP` é posta no ambiente para os hooks e a status line gravarem o caminho estável):
+- Onde está: dentro de `...\versoes\<v>` (`$APP` = `...\atual`), na própria `atual` (`$APP` = a raiz) ou fora da pasta de instalação (zip extraído à mão: `Instalar` e `Atualizar` copiam a árvore para `versoes\<v>` com `Unblock-File` e rodam de novo de lá; `Verificar` avisa).
+- **Instalar** (sem baixar, sem npm, sem git, sem build), em ordem: requisitos; `arquivos.sha256` (diferente = falha e para); assinatura das 3 DLLs (Microsoft) e `versao.txt`; migração; ativar (grava `anterior`); Node (só o do sistema nesta parte: sem ele a integração fica desligada e o instalador explica); `Step-Claude`; atalhos apontando para `atual` (e a tarefa de logon, **só se já existir**); `instalacao.json`; limpeza das versões (fica a ativa e a `anterior`); abrir pelo `atual`.
+- **Migração:** `instalacao.json` com `tipo` `clone` (ou sem `tipo`) e outra `raiz`: interativo pergunta "Trocar a instalação do clone (<raiz>) pela instalada? (S/n)"; `-Sim` troca; recusou = nada muda, código 0. Depois avisa que a pasta do clone não é mais usada (nunca apaga).
+- **Atualizar** (menu opção 1 no pacote): roda `scripts\instalar.ps1` como filho 5.1 (sem `PSModulePath`), repassando `-Sim`, `-SemAbrir`, `-SemClaude`, `-Versao`; com `-Log` repete a saída do filho em vez de passar o `-Log`.
+- **Verificar:** pacote e `arquivos.sha256`, junção (alvo), versões guardadas, atalhos no `$APP`, hooks, `instalacao.json`. **Desinstalar:** fecha, tira atalhos, hooks e (se pedido) dados; **não** apaga a pasta da instalação nesta parte (vem na seguinte); nunca mexe em `node_modules`/`dist` do pacote.
+- **Clone:** sem mudança, mais o aviso "há uma versão instalada em <pasta>; os atalhos voltam para o clone..." no `Instalar` e no `Verificar` quando existe `<pasta>\atual\pacote.json`.
+
+### 10.6 `instalacao.json` (Windows)
+`RawInstallInfo` (`ui/src/contracts/files.ts`). Os campos de sempre ficam (`versao`, `commit`, `quando`, `raiz`, `node`, `claude`) e entram, todos opcionais na leitura (arquivo antigo continua válido):
+| Campo | Clone | Pacote |
+| :--- | :--- | :--- |
+| `tipo` | `"clone"` | `"pacote"` |
+| `versao` / `commit` | `$VERSION` do host / HEAD do git | `versao` / `commit` do `pacote.json` |
+| `tag` | `null` | `"v0.7.0"` |
+| `raiz` | a pasta do clone | `<pasta>\atual` |
+| `pasta` | `null` | a pasta da instalação |
+| `versaoPasta` | `null` | nome da pasta ativa (`0.7.0`, ou `0.7.0-2`) |
+| `anterior` | `null` | nome da pasta da versão que estava ativa (guardada para voltar); `null` se não há |
+| `nodeOrigem` | `"sistema"` ou `"sem"` | `"sistema"` ou `"sem"` (o portátil e o `recusado` chegam na parte do Node) |
+| `pacoteSha256` | `null` | sha256 do `notch-windows.zip` instalado (`null` se veio de zip extraído à mão) |

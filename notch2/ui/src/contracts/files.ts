@@ -196,7 +196,7 @@ export interface RawTaskbarBackup {
   pid: number
 }
 
-/** <dados>/instalacao.json: gravado por scripts/notch.ps1 ao instalar ou atualizar */
+/** <dados>/instalacao.json: gravado por scripts/notch.ps1 ao instalar ou atualizar (contrato: CONTRATOS.md §10.6) */
 export interface RawInstallInfo {
   versao: string
   commit: string | null
@@ -204,6 +204,20 @@ export interface RawInstallInfo {
   raiz: string
   node: string | null
   claude: { hooks: string; statusline: string }
+  /** clone (pasta do git) ou pacote (instalado por scripts/instalar.ps1); ausente = arquivo antigo, clone */
+  tipo?: 'clone' | 'pacote'
+  /** tag da release (pacote) */
+  tag?: string | null
+  /** pasta da instalação (pacote; null no clone) */
+  pasta?: string | null
+  /** nome da pasta da versão ativa em versoes\ (pacote) */
+  versaoPasta?: string | null
+  /** nome da pasta da versão que estava ativa, guardada para voltar (pacote) */
+  anterior?: string | null
+  /** de onde vem o Node da integração com o Claude Code */
+  nodeOrigem?: 'sistema' | 'portatil' | 'recusado' | 'sem' | null
+  /** sha256 do notch-windows.zip instalado */
+  pacoteSha256?: string | null
 }
 
 /** notch2/ui/dist/.notch-build.json: o que gerou o dist atual (o instalador só recompila se algo mudou) */

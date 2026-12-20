@@ -154,7 +154,7 @@ export const SETTING_IDS = [
   'about.api',
   'about.version',
   'about.update',
-  'about.pull',
+  'about.checkUpdate',
   'about.restart',
   'about.reload',
   'about.quit',

@@ -1,10 +1,11 @@
-import { Download, FileText, FolderOpen, Hammer, LoaderCircle, Power, RefreshCw, RotateCw, ShieldCheck, SquareTerminal, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { CircleCheck, Download, FileText, FolderOpen, Hammer, LoaderCircle, Power, RefreshCw, RotateCw, Search, ShieldCheck, SquareTerminal, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { DescribedOption, type SettingsPageProps } from './settings-parts'
 import { OptionRow } from './option-row'
 import { useAbout } from '../hooks/use-about'
 import { useCan } from '../hooks/use-capabilities'
 import { send } from '../lib/bridge'
 import type { AboutInfo } from '../lib/about'
+import { commitLabel, folderLabel, isPackage, updateRow, type UpdateRow, type UpdateTone } from '../lib/about-update'
 import type { SettingId } from '../lib/settings-pages'
 
 function Action({
@@ -15,6 +16,8 @@ function Action({
   onClick,
   danger = false,
   disabled = false,
+  tone = 'neutral',
+  spin = false,
 }: {
   id: SettingId
   icon: LucideIcon
@@ -23,7 +26,11 @@ function Action({
   onClick: () => void
   danger?: boolean
   disabled?: boolean
+  tone?: UpdateTone
+  spin?: boolean
 }) {
+  const labelColor = danger || tone === 'error' ? 'text-rose-300' : tone === 'new' || tone === 'ok' ? 'text-emerald-300' : 'text-white/90'
+  const iconColor = danger || tone === 'error' ? 'text-rose-300' : tone === 'new' || tone === 'ok' ? 'text-emerald-300' : tone === 'warn' ? 'text-amber-300/80' : 'text-white/55'
   return (
     <button
       type="button"
@@ -33,11 +40,11 @@ function Action({
       title={detail}
       className="flex h-[26px] w-full shrink-0 items-center gap-2.5 rounded-xl px-1.5 text-left transition enabled:hover:bg-white/[0.05] enabled:active:scale-[0.99] disabled:opacity-45"
     >
-      <span className={`grid size-[22px] shrink-0 place-items-center ${danger ? 'text-rose-300' : 'text-white/55'}`}>
-        <Icon size={15} />
+      <span className={`grid size-[22px] shrink-0 place-items-center ${iconColor}`}>
+        <Icon size={15} className={spin ? 'animate-spin' : ''} />
       </span>
-      <span className={`shrink-0 text-[12.5px] font-medium ${danger ? 'text-rose-300' : 'text-white/90'}`}>{label}</span>
-      <span className="min-w-0 flex-1 truncate text-[11px] text-white/45">{detail}</span>
+      <span className={`shrink-0 text-[12.5px] font-medium ${labelColor}`}>{label}</span>
+      <span className={`min-w-0 flex-1 truncate text-[11px] ${tone === 'warn' ? 'text-amber-300/70' : 'text-white/45'}`}>{detail}</span>
     </button>
   )
 }
@@ -61,13 +68,20 @@ function formatBuilt(iso: string | null): string {
   return date.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
-function pullDetail(about: AboutInfo | null): { text: string; allowed: boolean } {
-  const git = about?.git
-  if (!git || !git.repo) return { text: 'Esta pasta não é um repositório git', allowed: false }
-  if (git.clean === null || git.upstream === null) return { text: 'Conferindo o repositório…', allowed: false }
-  if (!git.clean) return { text: 'Há alterações no repositório: não puxo', allowed: false }
-  if (!git.upstream) return { text: 'A branch não tem upstream', allowed: false }
-  return { text: 'git pull --ff-only e recompila', allowed: true }
+// Ícone da linha de atualizar: o spinner enquanto procura, o visto quando está em dia, o aviso no erro
+function updateIcon(row: UpdateRow, pack: boolean, about: AboutInfo | null): LucideIcon {
+  if (row.busy) return LoaderCircle
+  if (!pack) return row.action === 'update' ? Hammer : Download
+  switch (about?.update?.state) {
+    case 'current':
+      return CircleCheck
+    case 'error':
+      return TriangleAlert
+    case 'available':
+      return Download
+    default:
+      return Search
+  }
 }
 
 function watchdogDetail(about: AboutInfo | null): string {
@@ -84,7 +98,8 @@ export function SettingsAbout({ settings, onChange }: SettingsPageProps) {
   const { about, run } = useAbout()
   const canApi = useCan('api') // host sem a API pronta (pasta insegura, Linux): a chave não existe
   const updating = about?.updating ?? false
-  const pull = pullDetail(about)
+  const pack = isPackage(about)
+  const row = updateRow(about)
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[212px_1fr] gap-3">
@@ -93,9 +108,9 @@ export function SettingsAbout({ settings, onChange }: SettingsPageProps) {
           <p className="px-1.5 pb-0.5 text-[12.5px] font-semibold text-white/90">Notch 2.0</p>
           <InfoRow label="Versão" value={about?.version ?? '—'} />
           <InfoRow label="WebView2" value={about?.webview || '—'} />
-          <InfoRow label="Commit" value={about?.commit ? `${about.commit.slice(0, 7)}${about.branch ? ` · ${about.branch}` : ''}` : 'sem git'} mono />
+          <InfoRow label="Commit" value={commitLabel(about)} mono />
           <InfoRow label="Interface" value={formatBuilt(about?.builtAt ?? null)} />
-          <InfoRow label="Pasta" value={about?.root ?? '—'} />
+          <InfoRow label="Pasta" value={folderLabel(about)} />
         </div>
         <DescribedOption
           icon={<ShieldCheck size={15} />}
@@ -132,8 +147,16 @@ export function SettingsAbout({ settings, onChange }: SettingsPageProps) {
             <span className="min-w-0 truncate">Atualização falhou: {about.updateError}</span>
           </p>
         )}
-        <Action id="about.update" icon={Hammer} label="Recompilar e reabrir" detail="Refaz a interface e abre de novo" disabled={updating} onClick={() => run('update')} />
-        <Action id="about.pull" icon={Download} label="Puxar do GitHub" detail={pull.text} disabled={updating || !pull.allowed} onClick={() => run('pullUpdate')} />
+        <Action
+          id={pack ? 'about.checkUpdate' : 'about.update'}
+          icon={updateIcon(row, pack, about)}
+          label={row.label}
+          detail={row.detail}
+          tone={row.tone}
+          spin={row.busy}
+          disabled={row.disabled}
+          onClick={() => row.action && run(row.action)}
+        />
         <Action id="about.restart" icon={RotateCw} label="Reiniciar" detail="Fecha e abre o notch de novo" disabled={updating} onClick={() => run('restart')} />
         <Action id="about.log" icon={FileText} label="Abrir o log" detail="notch2.log no Bloco de Notas" onClick={() => run('openLog')} />
         <Action id="about.data" icon={FolderOpen} label="Pasta de dados" detail="Config, agenda, fixados e fila" onClick={() => run('openData')} />

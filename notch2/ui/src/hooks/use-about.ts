@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
 import type { AboutInfo, MaintenanceAction } from '../lib/about'
+import { optimisticAbout } from '../lib/about-update'
 
 // Última resposta do host: a página mostra isto na hora e troca quando a nova chega
 let lastAbout: AboutInfo | null = null
 
-// Dados do Ajustes › Sobre: pede ao abrir a página; o host manda de novo quando algo muda (git conferido, atualização acabou)
+// Dados do Ajustes › Sobre: pede ao abrir a página; o host manda de novo quando algo muda (git conferido, versão nova achada, atualização acabou)
 export function useAbout() {
   const [about, setAbout] = useState<AboutInfo | null>(lastAbout)
 
@@ -21,8 +22,8 @@ export function useAbout() {
   }, [])
 
   const run = useCallback((action: MaintenanceAction) => {
-    // atualizar: mostra "atualizando" na hora, sem esperar o host
-    if (action === 'update' || action === 'pullUpdate') setAbout((current) => (current ? { ...current, updating: true, updateError: null } : current))
+    // atualizar e procurar versão nova: mostra "atualizando" / "procurando" na hora, sem esperar o host
+    setAbout((current) => (current ? optimisticAbout(current, action) : current))
     send({ type: 'maintenance', action })
   }, [])
 

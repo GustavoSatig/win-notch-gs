@@ -444,6 +444,7 @@ foreach ($a in 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout', 'pc.cancel
     Check "pedido: $a sem valor vale" (Parsed (Req $a)) "True||$a||teste"
     Check "pedido: $a com valor = valor" (Parsed (Req $a 'agora')) "False|valor|$a||teste"
 }
+Check 'pedido: pc.hibernate pela API = acao (hibernar só pelo menu do notch)' (Parsed (Req 'pc.hibernate')) 'False|acao|||teste'
 Check 'pedido: maiúscula na ação (PC.Shutdown) = acao' (Parsed (Req 'PC.Shutdown')) 'False|acao|||teste'
 Check 'pedido: running.icon com id' (Parsed (Req 'running.icon' $ID1)) "True||running.icon|$ID1|teste"
 foreach ($bad in '"0123456789AB"', '"0123456789a"', '"0123456789abc"', '"0123456789ab\n"', '12', 'null', '["0123456789ab"]') {

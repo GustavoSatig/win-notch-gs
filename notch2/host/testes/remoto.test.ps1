@@ -293,6 +293,80 @@ Reset-Fakes
 foreach ($i in 1..5) { $script:now = 1000.0 + $i; [void](Invoke-RemoteAction 'pc.restart' $null); Stop-RemotePower 'notch' }
 Check 'limite: 5 cancelamentos seguidos não contam' (Invoke-RemoteAction 'pc.restart' $null).ok $true
 
+# ---------- 8b. energia pedida pelo próprio notch (origem notch): 10 s, sem limite, Agora ----------
+Reset-Fakes
+$x = Start-RemotePower 'shutdown' 'notch'
+Check 'notch: ok e a interface recebe origem notch' "$($x.ok)/$($script:sent[0].type)/$($script:sent[0].action)/$($script:sent[0].origin)" 'True/remotePower/shutdown/notch'
+Check 'notch: o "até" é daqui a 10 s' $script:sent[0].until (ConvertTo-RemoteEpochMs ($script:wall.AddSeconds(10)))
+Check 'notch: o log diz 10 s (notch)' ($script:logs -join '|') 'Energia: shutdown em 10 s (notch)'
+$script:now = 1009.9; Update-RemotePower
+Check 'notch: aos 9,9 s não executa' $script:calls.Count 0
+$script:now = 1010.0; Update-RemotePower
+Check 'notch: aos 10 s executa uma vez com origem notch' ($script:calls -join ';') 'power:shutdown|notch'
+Check 'notch: depois de executar o cartão some' "$($null -eq $script:remotePower)/$($script:sent[-1].action)" 'True/'
+# só as três ações da contagem; o resto é recusado sem começar nada
+Reset-Fakes
+foreach ($bad in 'sleep', 'hibernate', 'lock', 'Shutdown', '') { Check "notch: '$bad' recusado" "$((Start-RemotePower $bad 'notch').ok)/$($null -eq $script:remotePower)/$($script:sent.Count)" 'False/True/0' }
+# sem limite: 5 pedidos seguidos (cada um executado) passam
+Reset-Fakes
+foreach ($i in 1..5) { $script:now = 1000.0 + $i * 11; Check "notch: pedido $i sem limite" (Start-RemotePower 'restart' 'notch').ok $true; $script:now += 10; Update-RemotePower }
+Check 'notch: os pedidos não entram na conta do celular' $script:remotePowerStamps.Count 0
+$script:now = 2000.0
+Check 'notch: depois de 5 pedidos o celular ainda passa' (Invoke-RemoteAction 'pc.restart' $null).ok $true
+# um pedido por vez, de qualquer origem
+Reset-Fakes
+[void](Start-RemotePower 'shutdown' 'notch'); $script:logs.Clear()
+Check 'notch: segundo pedido durante a contagem = ocupado, ignorado e logado' "$((Start-RemotePower 'restart' 'notch').erro)/$($script:remotePower.action)/$($script:logs -join '|')" 'ocupado/shutdown/Energia: restart ignorada (notch): já há contagem'
+Check 'celular durante a contagem do notch = ocupado' (Invoke-RemoteAction 'pc.sleep' $null).erro 'ocupado'
+# Agora
+Reset-Fakes
+[void](Start-RemotePower 'signout' 'notch'); $script:now = 1002.0
+Check 'powerNow executa já, uma vez, com origem notch' "$(Invoke-PowerNow)/$($script:calls -join ';')" 'True/power:signout|notch'
+Check 'powerNow: o cartão some e o log diz "agora"' "$($null -eq $script:remotePower)/$($script:sent[-1].action)/$($script:logs[-1] -eq 'Energia: signout agora (notch)' -or $script:logs[-2] -eq 'Energia: signout agora (notch)')" 'True//True'
+$script:now = 1100.0; Update-RemotePower
+Check 'powerNow: o tempo vencendo depois não executa de novo' $script:calls.Count 1
+Check 'powerNow sem contagem = falso' (Invoke-PowerNow) $false
+# a contagem do celular não aceita powerNow
+Reset-Fakes
+[void](Invoke-RemoteAction 'pc.shutdown' $null); $script:logs.Clear()
+Check 'powerNow na contagem do celular: ignorado e a contagem segue' "$(Invoke-PowerNow)/$($script:calls.Count)/$($script:remotePower.action)/$($script:logs -join '|')" 'False/0/shutdown/Energia: agora ignorado (shutdown): contagem do celular'
+Check 'celular: continua 15 s e origem celular' "$($script:remotePower.origin)/$([int]($script:remotePower.deadline - $script:remotePower.stamp))" 'celular/15'
+# Modo Jogo: a do notch segue, a do celular cancela; tela cheia cancela as duas e não deixa começar
+Reset-Fakes
+[void](Start-RemotePower 'restart' 'notch'); $script:gameOn = $true
+Stop-RemotePower 'Modo Jogo' 'celular'
+Check 'Modo Jogo: Stop com origem celular não cancela a do notch' $script:remotePower.action 'restart'
+$script:now = 1005.0; Update-RemotePower
+Check 'Modo Jogo: Update não cancela a do notch' $script:remotePower.action 'restart'
+$script:now = 1010.0; Update-RemotePower
+Check 'Modo Jogo: a do notch executa no fim' ($script:calls -join ';') 'power:restart|notch'
+Reset-Fakes; $script:gameOn = $true
+Check 'Modo Jogo: o notch pode começar' (Start-RemotePower 'shutdown' 'notch').ok $true
+Reset-Fakes; [void](Invoke-RemoteAction 'pc.restart' $null); $script:gameOn = $true
+Stop-RemotePower 'Modo Jogo' 'celular'
+Check 'Modo Jogo: Stop com origem celular cancela a do celular' "$($null -eq $script:remotePower)/$($script:calls.Count)" 'True/0'
+Reset-Fakes
+[void](Start-RemotePower 'shutdown' 'notch'); $script:fullscreen = $true; $script:now = 1003.0; Update-RemotePower
+Check 'tela cheia cancela a do notch' "$($null -eq $script:remotePower)/$($script:calls.Count)" 'True/0'
+Reset-Fakes; [void](Start-RemotePower 'shutdown' 'notch'); $script:fullscreen = $true
+Stop-RemotePower 'tela cheia'
+Check 'Stop sem origem (tela cheia) cancela a do notch' ($null -eq $script:remotePower) $true
+Reset-Fakes; $script:fullscreen = $true
+Check 'tela cheia: o notch não começa' "$((Start-RemotePower 'shutdown' 'notch').erro)/$($script:sent.Count)" 'jogo/0'
+Reset-Fakes; [void](Start-RemotePower 'shutdown' 'notch'); $script:fullscreen = $true
+Check 'tela cheia: powerNow não executa' "$(Invoke-PowerNow)/$($script:calls.Count)/$($null -eq $script:remotePower)" 'False/0/True'
+Reset-Fakes; $script:uiReady = $false
+Check 'sem interface: o notch não começa' "$((Start-RemotePower 'shutdown' 'notch').erro)/$($script:sent.Count)" 'falhou/0'
+# Cancelar e notch fechando valem para as duas origens
+Reset-Fakes; [void](Start-RemotePower 'shutdown' 'notch'); Stop-RemotePower 'notch'
+Check 'Cancelar cancela a do notch, sem executar' "$($null -eq $script:remotePower)/$($script:calls.Count)/$($script:sent[-1].action)" 'True/0/'
+Reset-Fakes; [void](Start-RemotePower 'shutdown' 'notch'); Stop-RemotePower 'notch fechando'
+Check 'notch fechando cancela a do notch' ($null -eq $script:remotePower) $true
+Reset-Fakes
+Check 'origem desconhecida vira celular' (Start-RemotePower 'restart' 'outra').ok $true
+Check 'origem desconhecida: 15 s e origem celular' "$($script:remotePower.origin)/$([int]($script:remotePower.deadline - $script:remotePower.stamp))" 'celular/15'
+Check 'pc.hibernate continua fora da lista do celular' (Invoke-RemoteAction 'pc.hibernate' $null).erro 'acao'
+
 # ---------- 9. resposta, erros e log ----------
 Reset-Fakes
 Check 'ação fora da lista = acao' (Invoke-RemoteAction 'pc.hibernate' $null).erro 'acao'

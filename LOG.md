@@ -704,3 +704,9 @@
 - Notas da release com os comandos de instalar e atualizar do Windows (`git clone --branch v0.6.0 --depth 1` + `Notch.cmd -Acao Instalar`) e do Linux (tarball da tag + `instalar.sh`), e as novidades por área desde a v0.5.1.
   → desfazer: esconder com `gh release edit v0.6.0 --draft=true` (a instalação sem Node volta a pegar a v0.5.1); máquina já instalada: `git checkout v0.5.1`, apagar `notch2/ui/dist` e `Notch.cmd` → 1
 - Testes: `npm run build` e `npm run lint` em `notch2/ui`, parser do `notch2.ps1` e `host-lint` passaram antes da tag.
+## 20/12/2026 — Energia › Desligar pelo notch (parte 1 de 3): host do Windows
+- `Hub - notch #62` (Sonnet, esforço alto), plano `docs/planos/acabamento-final.md` §4. Contagem de energia com origem: `powerAsk` (Reiniciar, Desligar e Sair do notch, 10 s, sem limite, segue no Modo Jogo, cancela em tela cheia) e `powerNow` (Agora, só na origem notch); a do celular continua 15 s, 3 em 10 min. `remotePower` ganhou `origin`.
+- Hibernar (`launch` `hibernate`) só com S4 e arquivo de hibernação; capacidades `powerCountdown` e `hibernate`. Suspender lê `GetPwrCapabilities` uma vez (log `Energia: S3=n S0=s S4=s`): com Modern Standby e sem S3 apaga a tela pela janela do notch (`SC_MONITORPOWER`); com S3 usa `SetSuspendState` e, se ele recusar, apaga a tela (antes a falha passava calada).
+- Arquivos: `host/device.ps1`, `remote.ps1`, `notch2.ps1`, `capabilities.ps1`; testes `energia`, `remoto`, `api`, `capacidades-modulos`; `CONTRATOS.md` §2.5 e §6.
+  → desfazer: `git revert` do commit e reabrir o notch pelo Menu Iniciar
+- Testes na junção: `energia`, `api`, `capacidades-modulos`, `cs-bundle`, `host-lint` e parser ok; `remoto` com as 3 falhas do Notepad++ que já falhavam na main (nome do `.exe` desta máquina). **Não testado de verdade:** suspender, hibernar e desligar (só gravadores); vai no roteiro §7 do plano.

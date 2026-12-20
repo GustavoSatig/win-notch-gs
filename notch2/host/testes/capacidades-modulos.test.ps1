@@ -52,7 +52,7 @@ foreach ($fn in 'Start-ClaudeWatchers', 'Stop-ClaudeWatchers') { Set-Item -Path 
 $allFalse = @{}
 foreach ($k in $CAPABILITY_DETECTORS.Keys) { $allFalse[$k] = { $false } }
 $caps = Get-HostCapabilities -Detectors $allFalse
-Check 'capacidades: as 37 chaves existem' $caps.Count 37
+Check 'capacidades: as 39 chaves existem' $caps.Count 39
 Check 'capacidades: quickSettings tem detector' $caps.Contains('quickSettings') $true
 Check 'capacidades: dockTop tem detector' $caps.Contains('dockTop') $true
 # btPair (parear aparelho novo): sem o bluetooth-pair.ps1 carregado = falso (sem a função não vira erro); com detector falso = verdadeiro, e só ele
@@ -84,6 +84,13 @@ Check 'capacidades: dockThumbs verdadeiro com detector falso' (Get-HostCapabilit
 Check 'capacidades reais: dockJump sem o tipo compilado = falso' $real.dockJump $false
 $mixedJump = $allFalse.Clone(); $mixedJump.dockJump = { $true }
 Check 'capacidades: dockJump verdadeiro com detector falso (e só ele)' @((Get-HostCapabilities -Detectors $mixedJump).dockJump, (Get-HostCapabilities -Detectors $mixedJump).dockThumbs) @($true, $false)
+# powerCountdown e hibernate (Energia): sem remote.ps1/device.ps1 carregados = falso; com detector falso = verdadeiro (e só ele)
+Check 'capacidades reais: powerCountdown sem o remote.ps1 carregado = falso' $real.powerCountdown $false
+Check 'capacidades reais: hibernate sem o device.ps1 carregado = falso' $real.hibernate $false
+$mixedPower = $allFalse.Clone(); $mixedPower.powerCountdown = { $true }
+Check 'capacidades: powerCountdown verdadeiro com detector falso (e só ele)' @((Get-HostCapabilities -Detectors $mixedPower).powerCountdown, (Get-HostCapabilities -Detectors $mixedPower).hibernate) @($true, $false)
+$mixedHib = $allFalse.Clone(); $mixedHib.hibernate = { $true }
+Check 'capacidades: hibernate verdadeiro com detector falso (e só ele)' @((Get-HostCapabilities -Detectors $mixedHib).hibernate, (Get-HostCapabilities -Detectors $mixedHib).powerCountdown) @($true, $false)
 # dockTop (dock no topo): sem os tipos do dock compilados = falso; com detector falso = verdadeiro
 Check 'capacidades reais: dockTop sem os tipos do dock = falso' (Get-OneCapability 'dockTop') $false
 $mixedTop = $allFalse.Clone(); $mixedTop.dockTop = { $true }

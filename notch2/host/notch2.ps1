@@ -171,7 +171,7 @@ function Update-ScreenState {
             Update-NotificationBadges                                     # tela cheia: sem leitura nem selo; ao sair, volta a ler
             Write-NotchLog "Tela cheia: $fs"
         }
-        if ($script:gameOn -or $script:fullscreen) { Stop-RemotePower 'Modo Jogo ou tela cheia' }   # energia pedida pelo celular: sem aviso visível, cancela (remote.ps1)
+        if ($script:fullscreen) { Stop-RemotePower 'tela cheia' } elseif ($script:gameOn) { Stop-RemotePower 'Modo Jogo' 'celular' }   # energia: sem aviso visível, cancela; no Modo Jogo só a do celular, a do notch segue (remote.ps1)
         Update-FullscreenHide   # o notch some só se a tela cheia é na tela dele (monitors.ps1)
         Sync-WinKey             # Modo Jogo ou tela cheia pausam a tecla Win (winkey.ps1)
         Sync-KeyOsd             # ... e o aviso das teclas de volume (osd-keys.ps1)
@@ -239,7 +239,7 @@ function Update-ScreenState {
 #                                phoneWatch | phonePair | phoneForget | phoneClipSend | phoneInboxAct | phoneSendFile | phoneSendPick | phoneSendCancel (para a interface, phoneTransfer sai do phone-transfer.ps1: o texto mandado ao celular e o que chegou dele; phoneInbox sai do phone-inbox.ps1: link e arquivo do celular)
 #                                tailscaleWatch | tailscaleSet (para a interface, tailscale sai do tailscale.ps1)
 #                                vpnWatch (para a interface, vpn sai do vpn.ps1: as VPNs de cliente e quais estão ligadas)
-#                                remotePowerCancel (para a interface, remotePower sai do remote.ps1: contagem da energia pedida pelo celular)
+#                                remotePowerCancel | powerAsk | powerNow (para a interface, remotePower sai do remote.ps1: contagem da energia, pedida pelo celular ou pelo próprio notch)
 #                                inputShareStop (para a interface, inputShare sai do input-share.ps1: o aviso "Controle pelo celular")
 #                                screenShareStop (para a interface, screenShare sai do screen-share.ps1: o aviso "Tela vista")
 #                                dockJump | dockJumpOpen (para a interface, dockJumpList sai do jumplist.ps1: os recentes de um app do dock)
@@ -334,7 +334,9 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         'sound'       { Invoke-NotchSound ([string]$msg.kind) }
         { $_ -in 'brightness', 'volume', 'mute', 'radio', 'gameMode', 'avell', 'powerMode', 'launch', 'kbLayout' } { Invoke-DeviceAction $msg }
         { $_ -in 'quickWatch', 'quickAction', 'hotspotPassword' } { Invoke-QuickAction $msg }
-        'remotePowerCancel' { Stop-RemotePower 'notch' }   # Cancelar no aviso de energia pedida pelo celular (remote.ps1)
+        'remotePowerCancel' { Stop-RemotePower 'notch' }   # Cancelar no aviso de energia, de qualquer origem (remote.ps1)
+        'powerAsk'  { [void](Start-RemotePower ([string]$msg.action) 'notch') }   # Reiniciar…, Desligar… e Sair… do menu do notch: contagem de 10 s (remote.ps1 valida a ação)
+        'powerNow'  { [void](Invoke-PowerNow) }   # "Agora" no cartão da contagem do notch (a do celular é ignorada)
         'quit'       { Set-ClosedByUser; $win.Close() }   # fechado pelo menu: o vigia não reabre (maintenance.ps1)
     }
 }

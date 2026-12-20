@@ -11,14 +11,16 @@
 # Fechar: WM_CLOSE em todos os processos do grupo do app (também o da bandeja); o celular vê "Fechando…" e, passados 5 s, "Continua aberto".
 # Fechar de vez: só para quem recebeu "Fechar" há 5 a 120 s e fora da lista "só fechar" (Docker); encerra o grupo todo (TerminateChecked: pid + hora de início).
 #   Acesso negado (app de admin) = erro "negado". Os dois avisam a interface do PC (phoneAppClose { name; step: 'close'|'kill' }).
-# Energia: contagem de 15 s no notch (mensagem remotePower) com Cancelar; um pedido por vez; no máximo 3 em 10 min (Cancelar não conta).
-#   Sem aviso visível (interface fora, Modo Jogo, tela cheia) não executa. Quem executa é o Invoke-PowerAction do device.ps1.
-# Mensagens: host -> UI { type = 'remotePower'; action = 'sleep'|'restart'|'shutdown'|'signout'|$null; until (ms); origin }; UI -> host: remotePowerCancel
+# Energia: contagem no notch (mensagem remotePower) com Cancelar; um pedido por vez. Origem 'celular': 15 s, no máximo 3 em 10 min (Cancelar não conta),
+#   sem aviso visível (interface fora, Modo Jogo, tela cheia) não executa. Origem 'notch' (menu do próprio notch, só reiniciar, desligar e sair): 10 s, sem limite,
+#   com "Agora"; vale no Modo Jogo, mas não em tela cheia (interface fora também não). Quem executa é o Invoke-PowerAction do device.ps1.
+# Mensagens: host -> UI { type = 'remotePower'; action = 'sleep'|'restart'|'shutdown'|'signout'|$null; until (ms); origin = 'celular'|'notch' };
+#            UI -> host: remotePowerCancel (qualquer origem), powerAsk { action = 'restart'|'shutdown'|'signout' } e powerNow {} (só origem notch)
 # Contrato: CONTRATOS.md §3.1 (ações) e §2.5 (mensagens)
 # Usa: Write-NotchLog, Send-ToUi, Invoke-PowerAction (device.ps1), Update-StartApps, Get-PinnedApps, Get-ExeName, Invoke-AppsAction, $script:startApps (apps.ps1),
 #      Test-TrayCloseProtected, Get-TrayFreshPids, Get-TraySelfPids, $TRAY_BLOCK_EXES (tray.ps1), [Notch2.Tray.Procs],
 #      $script:phoneProc (phone.ps1), $script:uiReady, $script:gameOn, $script:fullscreen
-# Expõe: Invoke-RemoteAction, Stop-RemotePower, Send-RemotePower, Get-RemotePowerPending, $script:remotePowerTimer
+# Expõe: Invoke-RemoteAction, Start-RemotePower, Stop-RemotePower, Invoke-PowerNow, Send-RemotePower, Get-RemotePowerPending, $script:remotePowerTimer
 
 $REMOTE_ID_PATTERN     = '^[0-9a-f]{12}\z'   # id opaco de app (\z: o $ do .NET aceitaria uma quebra de linha no fim)
 $REMOTE_APPS_MAX       = 500                # apps do Iniciar na lista do celular
@@ -29,7 +31,9 @@ $REMOTE_LIST_VALID_S   = 60                 # a última lista de abertos vale ta
 $REMOTE_FORCE_MIN_S    = 5                  # "Forçar" só depois deste tempo do "Fechar"...
 $REMOTE_FORCE_MAX_S    = 120                # ... e só até este
 $REMOTE_REOPEN_S       = 15                 # app que abre de novo até tanto tempo depois do "Fechar de vez" = "voltou"
-$REMOTE_POWER_S        = 15                 # contagem da energia (segundos)
+$REMOTE_POWER_S        = 15                 # contagem da energia pedida pelo celular (segundos)
+$LOCAL_POWER_S         = 10                 # contagem da energia pedida pelo próprio notch (segundos)
+$LOCAL_POWER_ACTIONS   = 'restart', 'shutdown', 'signout'   # o que o notch pede com contagem (sleep, hibernate e lock são na hora)
 $REMOTE_POWER_MAX      = 3                  # pedidos de energia ...
 $REMOTE_POWER_WINDOW_S = 600                # ... a cada tantos segundos
 # Jogos nunca aparecem nem fecham: o .exe do CS2 e qualquer caminho de biblioteca de jogos
@@ -40,7 +44,7 @@ $script:remoteApps        = @{}   # id -> AUMID da última lista do Iniciar
 $script:remoteRunning     = @{}   # id -> @{ exe; at; key; nome; protectedPids } da última lista de abertos
 $script:remoteClosing     = @{}   # id -> @{ key; at; name; exe } de quem recebeu "Fechar"
 $script:remoteKilled      = @{}   # id -> @{ key; at; denied; maxCreated } de quem recebeu "Fechar de vez"
-$script:remotePower       = $null # contagem em andamento: @{ action; deadline; stamp; until }
+$script:remotePower       = $null # contagem em andamento: @{ action; origin; deadline; stamp; until }
 $script:remotePowerStamps = New-Object System.Collections.Generic.List[double]   # instantes (s) dos pedidos de energia aceitos
 
 # Leituras e efeitos trocáveis: os testes põem dados e gravadores falsos (nenhum processo real é lido, fechado ou morto)
@@ -197,32 +201,45 @@ function ConvertTo-RemoteEpochMs([DateTime]$utc) {
 function Send-RemotePower {
     $p = $script:remotePower
     try {
-        if ($p) { Send-ToUi @{ type = 'remotePower'; action = [string]$p.action; until = (ConvertTo-RemoteEpochMs ([DateTime]$p.until)); origin = 'celular' } }
+        if ($p) { Send-ToUi @{ type = 'remotePower'; action = [string]$p.action; until = (ConvertTo-RemoteEpochMs ([DateTime]$p.until)); origin = [string]$p.origin } }
         else { Send-ToUi @{ type = 'remotePower'; action = $null } }
     } catch {}
 }
 
-# Começa a contagem de uma ação de energia. Sem aviso visível (interface fora, Modo Jogo, tela cheia) não executa
-function Start-RemotePower([string]$action) {
+# Esta contagem não pode ser vista (e por isso não pode seguir)? Celular: Modo Jogo ou tela cheia; notch: só tela cheia (no Modo Jogo o cartão continua à vista)
+function Test-RemotePowerBlocked($p) {
+    if ([string]$p.origin -ceq 'notch') { return [bool]$script:fullscreen }
+    Test-RemoteScreenBusy
+}
+
+# Começa a contagem de uma ação de energia ($origin 'celular' = 15 s com limite; 'notch' = 10 s, sem limite, só reiniciar/desligar/sair). Sem aviso visível não executa
+function Start-RemotePower([string]$action, [string]$origin = 'celular') {
+    if ($origin -cne 'notch') { $origin = 'celular' }
+    if ($origin -ceq 'notch' -and $LOCAL_POWER_ACTIONS -cnotcontains $action) { Write-NotchLog 'Energia: pedido do notch recusado (ação)'; return New-RemoteFail 'acao' }
     if (-not $script:uiReady) { return New-RemoteFail 'falhou' }
-    if (Test-RemoteScreenBusy) { return New-RemoteFail 'jogo' }
-    if ($script:remotePower) { return New-RemoteFail 'ocupado' }
+    if ($origin -ceq 'notch') { if ($script:fullscreen) { return New-RemoteFail 'jogo' } } elseif (Test-RemoteScreenBusy) { return New-RemoteFail 'jogo' }
+    if ($script:remotePower) { if ($origin -ceq 'notch') { Write-NotchLog "Energia: $action ignorada ($origin): já há contagem" }; return New-RemoteFail 'ocupado' }
     $now = Get-RemoteNow
-    while ($script:remotePowerStamps.Count -gt 0 -and $script:remotePowerStamps[0] -le ($now - $REMOTE_POWER_WINDOW_S)) { $script:remotePowerStamps.RemoveAt(0) }
-    if ($script:remotePowerStamps.Count -ge $REMOTE_POWER_MAX) { return New-RemoteFail 'limite' }
-    $script:remotePowerStamps.Add($now)
-    $until = ([DateTime](& $script:REMOTE_WALL)).AddSeconds($REMOTE_POWER_S)
-    $script:remotePower = @{ action = $action; deadline = $now + $REMOTE_POWER_S; stamp = $now; until = $until }
+    if ($origin -ceq 'celular') {
+        while ($script:remotePowerStamps.Count -gt 0 -and $script:remotePowerStamps[0] -le ($now - $REMOTE_POWER_WINDOW_S)) { $script:remotePowerStamps.RemoveAt(0) }
+        if ($script:remotePowerStamps.Count -ge $REMOTE_POWER_MAX) { return New-RemoteFail 'limite' }
+        $script:remotePowerStamps.Add($now)
+    }
+    $secs = if ($origin -ceq 'notch') { $LOCAL_POWER_S } else { $REMOTE_POWER_S }
+    $until = ([DateTime](& $script:REMOTE_WALL)).AddSeconds($secs)
+    $script:remotePower = @{ action = $action; origin = $origin; deadline = $now + $secs; stamp = $now; until = $until }
     Send-RemotePower
     try { $script:remotePowerTimer.Start() } catch {}
-    Write-NotchLog "Energia: $action em $REMOTE_POWER_S s (celular)"
+    Write-NotchLog "Energia: $action em $secs s ($origin)"
     New-RemoteOk
 }
 
-# Cancela a contagem (Cancelar no notch, pc.cancel, notch fechando, interface caindo, tela cheia, Modo Jogo). Cancelar não conta no limite de 3 em 10 min
-function Stop-RemotePower([string]$reason = '') {
-    try { $script:remotePowerTimer.Stop() } catch {}
+# Cancela a contagem (Cancelar no notch, pc.cancel, notch fechando, interface caindo, tela cheia, Modo Jogo). Cancelar não conta no limite de 3 em 10 min.
+# $onlyOrigin ('celular') = só cancela se a contagem for dessa origem (o Modo Jogo não cancela a do notch)
+function Stop-RemotePower([string]$reason = '', [string]$onlyOrigin = '') {
     $p = $script:remotePower
+    if ($p -and $onlyOrigin -and [string]$p.origin -cne $onlyOrigin) { return }
+    try { $script:remotePowerTimer.Stop() } catch {}
     if (-not $p) { return }
     $script:remotePower = $null
     [void]$script:remotePowerStamps.Remove([double]$p.stamp)
@@ -230,16 +247,30 @@ function Stop-RemotePower([string]$reason = '') {
     Write-NotchLog "Energia: $($p.action) cancelada ($reason)"
 }
 
+# "Agora" do cartão: executa já a contagem em andamento, só se for do notch (a do celular é ignorada)
+function Invoke-PowerNow {
+    $p = $script:remotePower
+    if (-not $p) { return $false }
+    if ([string]$p.origin -cne 'notch') { Write-NotchLog "Energia: agora ignorado ($($p.action)): contagem do celular"; return $false }
+    if (-not $script:uiReady -or (Test-RemotePowerBlocked $p)) { Stop-RemotePower 'sem aviso'; return $false }
+    $script:remotePower = $null
+    try { $script:remotePowerTimer.Stop() } catch {}
+    Send-RemotePower
+    Write-NotchLog "Energia: $($p.action) agora (notch)"
+    [void](Invoke-PowerAction ([string]$p.action) 'notch')
+    $true
+}
+
 # A cada 250 ms enquanto há contagem: tempo acabou = executa; aviso impossível de ver = cancela
 function Update-RemotePower {
     $p = $script:remotePower
     if (-not $p) { try { $script:remotePowerTimer.Stop() } catch {}; return }
-    if (-not $script:uiReady -or (Test-RemoteScreenBusy)) { Stop-RemotePower 'sem aviso'; return }
+    if (-not $script:uiReady -or (Test-RemotePowerBlocked $p)) { Stop-RemotePower 'sem aviso'; return }
     if ((Get-RemoteNow) -lt [double]$p.deadline) { return }
     $script:remotePower = $null
     try { $script:remotePowerTimer.Stop() } catch {}
     Send-RemotePower
-    [void](Invoke-PowerAction ([string]$p.action) 'celular')
+    [void](Invoke-PowerAction ([string]$p.action) ([string]$p.origin))
 }
 
 $script:remotePowerTimer = New-Object System.Windows.Threading.DispatcherTimer

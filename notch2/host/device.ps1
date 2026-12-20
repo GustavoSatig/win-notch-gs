@@ -1,5 +1,5 @@
 ﻿# Usa:       Send-ToUi (window.ps1); Wait-WinRt (media.ps1); Get-NetLinks (network.ps1); Write-NotchLog, $DATA, $ROOT, $PS51, $CONHOST (notch2.ps1)
-# Expõe:     Notch2.Audio, Notch2.Sys, Notch2.KeyboardLayouts, Notch2.Power, $LAUNCH (wifi, bluetooth e docker acrescentam chaves depois), $POWER_ACTIONS, Get-PowerCommand, Invoke-PowerAction, $script:POWER_RUNNER, $script:SLEEP_RUNNER, $GAME_FLAG, $HAS_AVELL, $SCRIPTS,
+# Expõe:     Notch2.Audio, Notch2.Sys, Notch2.KeyboardLayouts, Notch2.Power, $LAUNCH (wifi, bluetooth e docker acrescentam chaves depois), $POWER_ACTIONS, Get-PowerCommand, Invoke-PowerAction, $script:POWER_RUNNER, $script:SLEEP_RUNNER, $script:HIBERNATE_RUNNER, $script:SCREEN_OFF_RUNNER, Get-PowerCaps, Test-PowerHibernate, $GAME_FLAG, $HAS_AVELL, $SCRIPTS,
 #            Initialize-Radios, Update-Gpu, Send-Controls, Send-System, Send-MiniSystem, $script:radios, $script:gpu, $script:cable, $deviceTimer, $miniSystemTimer
 # Mensagens: deviceWatch, brightness, volume, mute, radio, gameMode, avell, powerMode, launch, kbLayout
 # ---------- CONTROLES DO NOTE E SISTEMA ----------
@@ -21,6 +21,8 @@ $HAS_AVELL = Test-Path (Join-Path $env:LOCALAPPDATA 'Packages\ControlCenter3_h32
 Add-Type -Namespace Notch2 -Name Power -MemberDefinition @'
 [DllImport("powrprof.dll")] public static extern uint PowerGetEffectiveOverlayScheme(out Guid scheme);
 [DllImport("powrprof.dll")] public static extern uint PowerSetActiveOverlayScheme(Guid scheme);
+[DllImport("powrprof.dll")] [return: MarshalAs(UnmanagedType.U1)] public static extern bool GetPwrCapabilities(byte[] caps);
+[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 '@
 $POWER_MODES = [ordered]@{
     efficiency  = [Guid]'961cc777-2547-4f9d-8174-7d86181b8a7a'   # Melhor eficiência de energia
@@ -55,13 +57,14 @@ $LAUNCH = @{
 
 # ---------- ENERGIA (menu do ⊞ do dock) ----------
 # A interface só manda o nome da ação (e já confirmou com o usuário); o comando sai desta lista fixa.
-$POWER_ACTIONS = 'sleep', 'restart', 'shutdown', 'signout'
+$POWER_ACTIONS = 'sleep', 'hibernate', 'restart', 'shutdown', 'signout'
 
 # Comando de cada ação: @{ File; Args } para um programa, 'suspend' para suspender (API do Windows); outra coisa = $null
 # restart e shutdown sem /f: os apps com documento aberto ainda podem avisar. shutdown completo (sem /hybrid)
 function Get-PowerCommand([string]$action) {
     switch -CaseSensitive ($action) {
-        'sleep'    { 'suspend' }
+        'sleep'     { 'suspend' }
+        'hibernate' { 'hibernate' }
         'restart'  { @{ File = 'shutdown.exe'; Args = '/r /t 0' } }
         'shutdown' { @{ File = 'shutdown.exe'; Args = '/s /t 0' } }
         'signout'  { @{ File = 'shutdown.exe'; Args = '/l' } }
@@ -78,18 +81,59 @@ $script:POWER_RUNNER = {
     $psi.CreateNoWindow = $true
     [void][System.Diagnostics.Process]::Start($psi)
 }
-# Suspender pela API (nunca rundll32 powrprof.dll,SetSuspendState: hiberna quando a hibernação está ligada)
-$script:SLEEP_RUNNER = {
+# Capacidades de energia da máquina (GetPwrCapabilities, SYSTEM_POWER_CAPABILITIES de 76 bytes; offsets do winnt.h: SystemS3 = 5, SystemS4 = 6, HiberFilePresent = 8, AoAc = 20)
+# Lê uma vez e guarda: @{ s3; s4; hiberFile; aoac } (booleanos) ou $null se a leitura falhar. O leitor é trocável nos testes
+$script:POWER_CAPS_READER = {
+    $buf = New-Object byte[] 76
+    if (-not [Notch2.Power]::GetPwrCapabilities($buf)) { return $null }
+    @{ s3 = ($buf[5] -ne 0); s4 = ($buf[6] -ne 0); hiberFile = ($buf[8] -ne 0); aoac = ($buf[20] -ne 0) }
+}
+$script:powerCaps = $null
+$script:powerCapsRead = $false
+function Get-PowerCaps {
+    if (-not $script:powerCapsRead) {
+        $script:powerCapsRead = $true
+        try { $script:powerCaps = & $script:POWER_CAPS_READER } catch { $script:powerCaps = $null; Write-NotchLog "Energia (capacidades): $_" }
+        if ($script:powerCaps) {
+            $c = $script:powerCaps
+            Write-NotchLog ('Energia: S3={0} S0={1} S4={2}' -f $(if ($c.s3) { 's' } else { 'n' }), $(if ($c.aoac) { 's' } else { 'n' }), $(if ($c.s4 -and $c.hiberFile) { 's' } else { 'n' }))
+        }
+    }
+    $script:powerCaps
+}
+# Hibernar existe nesta máquina? (S4 e arquivo de hibernação; sem leitura = não)
+function Test-PowerHibernate { $c = Get-PowerCaps; [bool]($c -and $c.s4 -and $c.hiberFile) }
+
+# Apaga a tela do notch (WM_SYSCOMMAND, SC_MONITORPOWER, 2 = desligar); no Modern Standby o Windows entra em espera sozinho. Nunca HWND_BROADCAST (pode travar)
+$script:SCREEN_OFF_RUNNER = {
+    if ($script:hwnd -eq [IntPtr]::Zero) { throw 'sem janela' }
+    [void][Notch2.Power]::SendMessage($script:hwnd, 0x0112, [IntPtr]0xF170, [IntPtr]2)
+}
+# Hibernar pela API; devolve falso se o Windows recusou
+$script:HIBERNATE_RUNNER = {
     Add-Type -AssemblyName System.Windows.Forms
-    [void][System.Windows.Forms.Application]::SetSuspendState([System.Windows.Forms.PowerState]::Suspend, $false, $false)
+    [bool][System.Windows.Forms.Application]::SetSuspendState([System.Windows.Forms.PowerState]::Hibernate, $false, $false)
+}
+# Suspender: com S3, pela API (nunca rundll32 powrprof.dll,SetSuspendState: hiberna quando a hibernação está ligada), e se ela recusar apaga a tela;
+# só com Modern Standby (AoAc, sem S3) a API não serve: apaga a tela. Devolve verdadeiro se pediu
+$script:SLEEP_RUNNER = {
+    $c = Get-PowerCaps
+    if ($c -and $c.aoac -and -not $c.s3) { Write-NotchLog 'Energia: sleep pela tela apagada (Modern Standby)'; & $script:SCREEN_OFF_RUNNER; return $true }
+    Add-Type -AssemblyName System.Windows.Forms
+    $ok = [bool][System.Windows.Forms.Application]::SetSuspendState([System.Windows.Forms.PowerState]::Suspend, $false, $false)
+    if (-not $ok) { Write-NotchLog 'Energia: SetSuspendState recusou, sleep pela tela apagada'; & $script:SCREEN_OFF_RUNNER }
+    $true
 }
 
 function Invoke-PowerAction([string]$action, [string]$from = 'menu') {   # $from só vai para o log: menu (⊞ do dock) ou celular (remote.ps1, depois da contagem de 15 s)
     $cmd = Get-PowerCommand $action
     if ($null -eq $cmd) { return $false }
+    if ($action -ceq 'hibernate' -and -not (Test-PowerHibernate)) { Write-NotchLog "Energia: hibernate recusada ($from): sem a capacidade"; return $false }
     Write-NotchLog "Energia: $action ($from)"
     try {
-        if ($cmd -is [string]) { & $script:SLEEP_RUNNER } else { & $script:POWER_RUNNER $cmd.File $cmd.Args }
+        $done = $true
+        if ($cmd -is [string]) { $done = if ($cmd -ceq 'hibernate') { & $script:HIBERNATE_RUNNER } else { & $script:SLEEP_RUNNER } } else { & $script:POWER_RUNNER $cmd.File $cmd.Args }
+        if ($done -is [bool] -and -not $done) { Write-NotchLog "Energia: $action recusada pelo Windows"; return $false }   # gravadores dos testes não devolvem nada: contam como feito
         $true
     } catch { Write-NotchLog "Energia $action : $_"; $false }
 }

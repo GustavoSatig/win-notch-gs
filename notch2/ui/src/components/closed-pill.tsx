@@ -8,6 +8,7 @@ import { ScreenViewChip } from './screen-view-chip'
 import { MediaArt } from './media-card'
 import { FileDropHint } from './file-drop-hint'
 import { useClock } from '../hooks/use-clock'
+import { limitChipText, limitPlace } from '../lib/closed-limit'
 import { MOODS, type Mood } from '../lib/moods'
 import { NEKO_NAME, type NekoLook } from '../lib/neko'
 import type { ClaudeLimit } from '../lib/claude'
@@ -93,6 +94,9 @@ export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = fa
 // Agentes, FPS, foco, fila, CPU/RAM, uso da IA, limite e mídia (cada um só aparece quando tem o que mostrar).
 // Com onOpen cada um vira botão para o seu destino (seção 5 de docs/refatoracao-modos-notch-dock.md); foco e FPS não têm clique
 export function ClosedChips({ items, limit, limitLabel, playing, images, system, fps, queueCount, usage, agents, focus, docked, onOpen, onScreenView }: ClosedChipsProps) {
+  // O limite tem um lugar só: dentro do chip de uso; o chip "Limite" separado só aparece com o de uso escondido
+  const place = limitPlace(Boolean(limit), items.limit, items.usage)
+  const limitTitle = limit?.detail || 'Limite de uso do Claude acabou'
   return (
     <>
       <PrivacyChip />
@@ -131,12 +135,20 @@ export function ClosedChips({ items, limit, limitLabel, playing, images, system,
           </span>
         </ChipButton>
       )}
-      {items.usage && <UsageChip variant="pill" sources={usage} docked={docked} onClick={onOpen ? () => onOpen({ settings: 'usage' }) : undefined} />}
-      {items.limit && limitLabel && (
+      {items.usage && (
+        <UsageChip
+          variant="pill"
+          sources={usage}
+          docked={docked}
+          limit={place === 'chip' ? { text: limitChipText(limitLabel), title: limitTitle } : undefined}
+          onClick={onOpen ? () => onOpen(place === 'chip' ? 'now' : { settings: 'usage' }) : undefined}
+        />
+      )}
+      {place === 'separate' && (
         <ChipButton target="now" label="Limite do Claude: abrir a aba Agora" onOpen={onOpen}>
           <span
             className="flex items-center gap-1 rounded-full bg-red-400/15 px-1.5 py-[3px] text-[11px] font-semibold text-red-300 tabular-nums"
-            title={limit?.detail || 'Limite de uso do Claude acabou'}
+            title={limitTitle}
           >
             <Hourglass size={11} />
             {limitLabel}

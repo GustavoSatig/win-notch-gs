@@ -12,7 +12,7 @@ const CLOSED: { id: keyof ClosedItems; label: string; detail: string; icon: type
   { id: 'time', label: 'Hora', detail: 'Relógio', icon: Clock },
   { id: 'seconds', label: 'Segundos', detail: 'Mostra 14:48:07 em vez de 14:48', icon: Timer },
   { id: 'media', label: 'Música', detail: 'Capa do que está tocando', icon: Music },
-  { id: 'limit', label: 'Limite', detail: 'Ampulheta quando o limite do Claude acaba', icon: Hourglass },
+  { id: 'limit', label: 'Limite', detail: 'Ampulheta e a hora da volta quando o limite do Claude acaba, no chip de Uso da IA', icon: Hourglass },
   { id: 'system', label: 'CPU e RAM', detail: 'Uso atual, atualizado a cada 3 s', icon: Cpu },
   { id: 'queue', label: 'Fila', detail: 'Quantos prompts tem na fila', icon: ListOrdered },
   { id: 'fps', label: 'FPS', detail: 'FPS ao vivo no Modo Jogo com o jogo em janela (em tela cheia: resumo ao sair)', icon: Gauge },

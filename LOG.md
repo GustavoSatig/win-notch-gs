@@ -736,3 +736,9 @@
 - Arquivos: `ui/src/lib/dock.ts`, `hooks/use-dock.ts`, `components/dock-bar.tsx`, `index.css`; teste `dock-abrindo`, cena `dock-abrindo` (slot 121). Só interface, sem contrato.
   → desfazer: `git revert` do commit, `npm run build` em `notch2/ui` e reabrir o notch
 - Testes na junção (os três retoques juntos na main): build, lint, 904/904 testes; cenas dos slots 121, 122 e 123 e a da energia (120) sem nenhum ERRADO. **Falta o teste no notch real.**
+
+## 20/12/2026 — Notch fechado › Uso e limite num chip só (retoque 2)
+- `Hub - notch #68`. Limite acabado aparece **dentro do chip de uso**: ampulheta e "volta 17h" em rosa, com as barrinhas; o chip vermelho "Limite" separado só aparece com o chip de uso escondido. Com o limite no chip, o clique abre a aba Agora; com leitura velha o chip não esmaece.
+- Arquivos: `ui/src/lib/closed-limit.ts` (novo), `components/usage-chip.tsx`, `closed-pill.tsx`, `settings-closed.tsx`, `lib/settings-index.ts`; teste `chip-uso-limite`, cena `chip-uso-limite` (slot 122). Config não muda.
+  → desfazer: `git revert` do commit, `npm run build` em `notch2/ui` e reabrir o notch
+- Testes na junção (os três retoques juntos na main): build, lint, 904/904 testes; cenas dos slots 121, 122 e 123 e a da energia (120) sem nenhum ERRADO. **Falta o teste no notch real.**

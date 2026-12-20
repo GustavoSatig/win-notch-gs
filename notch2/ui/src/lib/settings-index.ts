@@ -48,7 +48,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'closed.time': { page: 'closed', label: 'Hora', keywords: 'relogio fechado chips dock faixa' },
   'closed.seconds': { page: 'closed', label: 'Segundos', keywords: 'hora relogio fechado chips dock faixa' },
   'closed.media': { page: 'closed', label: 'Música', keywords: 'capa tocando spotify midia fechado chips dock faixa' },
-  'closed.limit': { page: 'closed', label: 'Limite do Claude', keywords: 'ampulheta acabou fechado chips dock faixa' },
+  'closed.limit': { page: 'closed', label: 'Limite do Claude', keywords: 'ampulheta acabou volta rosa chip uso fechado chips dock faixa' },
   'closed.system': { page: 'closed', label: 'CPU e RAM', keywords: 'memoria processador desempenho sistema fechado chips dock faixa' },
   'closed.queue': { page: 'closed', label: 'Fila', keywords: 'prompts fechado chips dock faixa' },
   'closed.fps': { page: 'closed', label: 'FPS', keywords: 'jogo quadros modo jogo fechado chips dock faixa' },

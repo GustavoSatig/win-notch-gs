@@ -93,7 +93,7 @@ import { GLOW_MARGIN, NEKO_SEAT, SHOULDER, THIN_GLOW, notchCenter } from '../lib
 import { SELF_CARDS, resolveSurface, type SurfaceInput } from '../lib/surface'
 import { trayMenuHeight } from '../lib/tray'
 import { useDrives } from '../hooks/use-drives'
-import { powerMenuHeight, type PowerItemId } from '../lib/power-menu'
+import { powerItemMessage, powerMenuHeight, powerOptions } from '../lib/power-menu'
 import { useAppIcons } from '../lib/app-icons'
 import { claudeUsage, describeLook, isNearLimit, nekoLook } from '../lib/neko'
 import { nextToday } from '../lib/ical'
@@ -400,6 +400,7 @@ export function Notch() {
   // Altura do aviso de pergunta: a medida pelo próprio aviso (estimativa até medir), com teto
   const [questionMeasured, setQuestionMeasured] = useState(0)
   const questionH = asking ? Math.min(docked ? DOCK_QUESTION_MAX_H : QUESTION_MAX_H, questionMeasured || questionPeekHeight(asking)) : 0
+  const powerOpts = useMemo(() => powerOptions(capabilities), [capabilities]) // Hibernar e a contagem de 10 s dependem do host
   const menuW = quickMenuWidth({ multipleScreens: screens.multiple, moved: placement.moved, canLayout, canGame })
   // Prévia: o tamanho vem da janela de agora (P, M ou G mudam o zoom e, com ele, a largura e a altura em px de CSS)
   const peekSize = peekApp ? dockPeekSize(peekApp, thumbsOn, view()) : null
@@ -419,13 +420,14 @@ export function Notch() {
     if (mode === 'hidden' && docked) return { ...NEKO_SEAT, r: 0 }
     if (mode === 'appMenu' && appMenuApp) return { ...SIZES.appMenu, w: DOCK_MENU_W, h: dockMenuHeight(appMenuApp, jumpRows) }
     if (mode === 'trayMenu') return { ...SIZES.trayMenu, w: DOCK_MENU_W, h: trayMenuHeight(tray.items ? tray.items.length : null, drives.items.length) }
-    if (mode === 'powerMenu') return { ...SIZES.powerMenu, w: DOCK_MENU_W, h: powerMenuHeight(capabilities.platform) }
+    // Aberto pelo ⏻ do menu rápido (menus.x nulo): do tamanho do menu rápido, no mínimo. Mais estreito, o mouse (que estava no ⏻, na ponta do menu rápido) ficaria fora do cartão novo e o notch fecharia sozinho
+    if (mode === 'powerMenu') return { ...SIZES.powerMenu, w: menus.x === null ? Math.max(DOCK_MENU_W, menuW) : DOCK_MENU_W, h: powerMenuHeight(capabilities.platform, powerOpts) }
     if (mode === 'appPeek' && peekW) return { ...SIZES.appPeek, w: peekW, h: peekH }
     if (mode === 'question') return { ...SIZES.question, h: questionH }
     if (mode === 'menu') return { ...SIZES.menu, w: menuW }
     if (mode === 'done' && nextPrompt) return { ...SIZES.done, w: DONE_NEXT_W }
     return SIZES[mode]
-  }, [mode, floating, closedW, questionH, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform, altLayout.w, altLayout.h])
+  }, [mode, floating, closedW, questionH, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform, powerOpts, menus.x, altLayout.w, altLayout.h])
   // Menu ou prévia de um app (ou menu do "^"): abre centrado no ícone (não no meio do dock), para o mouse ficar em cima dele
   const anchorX = mode === 'appPeek' ? (peek ? peek.x : null) : mode === 'appMenu' || mode === 'trayMenu' || mode === 'powerMenu' ? menus.x : null
   const placeDx = anchorX !== null ? anchorX - window.innerWidth / 2 : dx
@@ -724,9 +726,10 @@ export function Notch() {
       {card === 'powerMenu' && (
         <PowerMenu
           platform={capabilities.platform}
-          onRun={(id: PowerItemId) => {
+          {...powerOpts}
+          onRun={(item) => {
             closeMenu('power')
-            deviceActions.launch(id)
+            send(powerItemMessage(item))
           }}
           onClose={() => closeMenu('power')}
         />
@@ -749,6 +752,7 @@ export function Notch() {
           startFocus={startFocus}
           stopFocus={stopFocus}
           onClose={() => closeMenu('quick')}
+          onPower={() => openMenu({ kind: 'power', x: null })}
           moved={placement.moved}
           docked={docked}
           canLayout={canLayout}
@@ -783,7 +787,7 @@ export function Notch() {
       {card === 'battery' && batteryAlert && <BatteryPeek device={batteryAlert} onClose={dismissBattery} />}
       {card === 'usage' && usageAlert && <UsagePeek alert={usageAlert} onClose={dismissUsage} />}
       {card === 'summary' && summary && <GameSummaryPeek summary={summary} onClose={clearSummary} />}
-      {card === 'remotePower' && remotePower.countdown && <RemotePowerCard action={remotePower.countdown.action} seconds={remotePower.seconds} onCancel={remotePower.cancel} />}
+      {card === 'remotePower' && remotePower.countdown && <RemotePowerCard action={remotePower.countdown.action} seconds={remotePower.seconds} origin={remotePower.origin} onCancel={remotePower.cancel} onNow={remotePower.now} />}
       {card === 'altTab' && altTab.state.open && <AltTabStrip state={altTab.state} layout={altLayout} thumbsOn={altTabThumbsOn} thumbs={windowThumbs} onPick={altTab.pick} />}
       {card === 'printer' && printer.alert && (
         <PrinterPeek

@@ -12,6 +12,7 @@ const open = (menu) => ({ type: 'open', menu })
 const APP = { kind: 'app', key: 'chrome', x: 120 }
 const TRAY = { kind: 'tray', x: 300 }
 const POWER = { kind: 'power', x: 40 }
+const POWER_CENTER = { kind: 'power', x: null } // aberto pelo ⏻ do menu rápido: sem botão de origem, centrado
 
 test('abrir um menu fecha os outros', () => {
   assert.deepEqual(run(null, open(APP), open(TRAY)), TRAY)
@@ -39,6 +40,14 @@ test('menuView: os valores derivados que o notch lê', () => {
   assert.deepEqual(menuView(TRAY), { quick: false, appKey: null, tray: true, power: false, x: 300 })
   assert.deepEqual(menuView(POWER), { quick: false, appKey: null, tray: false, power: true, x: 40 })
   assert.deepEqual(menuView({ kind: 'quick' }), { quick: true, appKey: null, tray: false, power: false, x: null })
+  assert.deepEqual(menuView(POWER_CENTER), { quick: false, appKey: null, tray: false, power: true, x: null })
+})
+
+test('o ⏻ do menu rápido troca o menu rápido pelo "Desligar e mais" centrado (x nulo); botão direito de novo volta ao rápido', () => {
+  assert.deepEqual(run({ kind: 'quick' }, open(POWER_CENTER)), POWER_CENTER)
+  assert.deepEqual(run(POWER_CENTER, { type: 'toggleQuick' }), { kind: 'quick' })
+  assert.equal(run(POWER_CENTER, { type: 'close', kind: 'power' }), null)
+  assert.deepEqual(run(POWER_CENTER, { type: 'close', kind: 'quick' }), POWER_CENTER)
 })
 
 test('pedido do Claude não apaga o menu guardado: passa na frente e o menu volta quando o pedido some', () => {

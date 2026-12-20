@@ -152,7 +152,7 @@ export default function scenes(ctx) {
     // Menu rápido no dock: sem "Gerenciador" (ele fica na Controle e no launcher); o menu cabe na janela
     const clock = await center('button[aria-label="Abrir a Agenda"]')
     await clearSent(); await click(clock[0], clock[1], 'right'); await sleep(700)
-    const qm = await evaluate(`(() => { const b = document.querySelector('button[aria-label="Fechar notch"]'); if (!b) return null; const c = document.querySelector('[data-part="card"]').getBoundingClientRect(); const r = b.getBoundingClientRect(); return { taskmgr: !!document.querySelector('button[aria-label="Gerenciador"]'), inside: r.left >= c.left && r.right <= c.right, card: Math.round(c.width), win: innerWidth } })()`)
+    const qm = await evaluate(`(() => { const b = document.querySelector('button[aria-label="Desligar e mais"]'); if (!b) return null; const c = document.querySelector('[data-part="card"]').getBoundingClientRect(); const r = b.getBoundingClientRect(); return { taskmgr: !!document.querySelector('button[aria-label="Gerenciador"]'), inside: r.left >= c.left && r.right <= c.right, card: Math.round(c.width), win: innerWidth } })()`)
     console.log('  menu rápido:', JSON.stringify(qm), ok(qm && !qm.taskmgr && qm.inside && qm.card <= qm.win))
     await shotFull('barra-' + tag + '-3-menu-rapido', v)
     await away(v, edge); await sleep(1900)
@@ -204,7 +204,7 @@ export default function scenes(ctx) {
         await away(v, 'bottom'); await sleep(900)
         const clock = await center('button[aria-label="Abrir a Agenda"]')
         await click(clock[0], clock[1], 'right'); await sleep(700)
-        console.log('  menu rápido: Gerenciador?', await has('button[aria-label="Gerenciador"]'), '(esperado false) | Fechar notch?', await has('button[aria-label="Fechar notch"]'))
+        console.log('  menu rápido: Gerenciador?', await has('button[aria-label="Gerenciador"]'), '(esperado false) | Desligar e mais?', await has('button[aria-label="Desligar e mais"]'))
         await shotFull('barra-sem-taskbar-2-menu-rapido', v)
         await away(v, 'bottom'); await sleep(1900)
         await host({ type: 'shellOpen', part: 'apps' }); await sleep(900)

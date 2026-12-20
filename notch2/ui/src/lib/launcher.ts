@@ -52,6 +52,12 @@ export type LauncherCommandId =
   | 'windows.snip'
   | 'windows.settings'
   | 'sound.mute'
+  | 'system.sleep'
+  | 'system.hibernate'
+  | 'system.restart'
+  | 'system.shutdown'
+  | 'system.signout'
+  | 'notch.quit'
 
 /** O que decide se um comando aparece e como se chama agora */
 export interface LauncherContext {
@@ -65,6 +71,10 @@ export interface LauncherContext {
   powerAvailable: boolean
   /** saída de áudio no mudo */
   muted: boolean
+  /** o host sabe hibernar (capacidade `hibernate`); ausente = não */
+  hibernate?: boolean
+  /** o host faz a contagem de 10 s de Reiniciar, Desligar e Sair (capacidade `powerCountdown`); ausente = não: sem ela esses comandos não aparecem (a busca não tem segundo clique) */
+  countdown?: boolean
 }
 
 type Dynamic = string | ((ctx: LauncherContext) => string)
@@ -82,6 +92,8 @@ export interface LauncherCommand {
   module?: ModuleId
   /** condição extra (estado do notch) */
   when?: (ctx: LauncherContext) => boolean
+  /** só aparece com o prefixo ">": fora dele (as sugestões depois dos apps) nunca entra */
+  prefixOnly?: boolean
 }
 
 // Rótulos sem o verbo "Abrir" no começo de propósito: sem prefixo, "ab" não deve trazer meia dúzia de comandos
@@ -124,6 +136,20 @@ export const LAUNCHER_COMMANDS: LauncherCommand[] = [
     hint: (c) => (c.muted ? 'Volta o som da saída de áudio' : 'Silencia a saída de áudio'),
     keywords: ['mudo', 'mute', 'audio', 'volume', 'silencio', 'som'],
   },
+  // Energia: só com ">" (sem o prefixo "desl" não sugere Desligar). Suspender e Hibernar rodam na hora; os outros três abrem a contagem de 10 s no notch, com Cancelar
+  { id: 'system.sleep', label: 'Suspender', hint: 'Suspende o computador agora', keywords: ['dormir', 'repouso', 'sleep', 'suspend'], prefixOnly: true },
+  { id: 'system.hibernate', label: 'Hibernar', hint: 'Hiberna o computador agora', keywords: ['hibernacao', 'hibernate'], prefixOnly: true, when: (c) => c.hibernate === true },
+  { id: 'system.restart', label: 'Reiniciar o computador', hint: 'Contagem de 10 s, com Cancelar', keywords: ['reboot', 'restart', 'reiniciar', 'pc'], prefixOnly: true, when: (c) => c.countdown === true },
+  { id: 'system.shutdown', label: 'Desligar o computador', hint: 'Contagem de 10 s, com Cancelar', keywords: ['shutdown', 'poweroff', 'desligar', 'pc'], prefixOnly: true, when: (c) => c.countdown === true },
+  {
+    id: 'system.signout',
+    label: (c) => (c.caps.platform === 'linux' ? 'Sair da sessão' : 'Sair da conta'),
+    hint: 'Contagem de 10 s, com Cancelar',
+    keywords: ['logout', 'logoff', 'signout', 'encerrar sessao'],
+    prefixOnly: true,
+    when: (c) => c.countdown === true,
+  },
+  { id: 'notch.quit', label: 'Fechar o notch', hint: 'Encerra o notch (reabre pelo Menu Iniciar)', keywords: ['quit', 'encerrar', 'fechar', 'exit'], prefixOnly: true },
 ]
 
 /** O comando como a tela mostra: rótulo e dica já resolvidos para o estado de agora */
@@ -160,12 +186,14 @@ function commandScore(label: string, keywords: string[], q: string): number {
 
 /**
  * Filtra os comandos disponíveis. Texto vazio = todos (o ">" sozinho). Melhor casamento primeiro; empate fica na ordem da tabela.
- * limit: quantos no máximo | minScore: nota mínima (a busca sem prefixo pede 2, para "odo" dentro de "Modo" não trazer nada)
+ * limit: quantos no máximo | minScore: nota mínima (a busca sem prefixo pede 2, para "odo" dentro de "Modo" não trazer nada) | prefix: false = busca sem o ">" (os comandos `prefixOnly` ficam de fora)
  */
-export function searchCommands(ctx: LauncherContext, text: string, opts: { limit?: number; minScore?: number } = {}): CommandResult[] {
+export function searchCommands(ctx: LauncherContext, text: string, opts: { limit?: number; minScore?: number; prefix?: boolean } = {}): CommandResult[] {
   const q = normalize(text.trim())
-  const { limit = Infinity, minScore = 1 } = opts
-  const pool = availableCommands(ctx).map((command, order) => ({ command, order, label: resolve(command.label, ctx) }))
+  const { limit = Infinity, minScore = 1, prefix = true } = opts
+  const pool = availableCommands(ctx)
+    .filter((c) => prefix || !c.prefixOnly)
+    .map((command, order) => ({ command, order, label: resolve(command.label, ctx) }))
   const ranked = q
     ? pool
         .map((item) => ({ ...item, s: commandScore(item.label, item.command.keywords, q) }))
@@ -178,7 +206,7 @@ export function searchCommands(ctx: LauncherContext, text: string, opts: { limit
 /** Sem prefixo: os comandos que aparecem depois dos apps (2+ letras, até 3, só bom casamento) */
 export function suggestCommands(ctx: LauncherContext, text: string): CommandResult[] {
   if (normalize(text.trim()).length < APP_SUGGESTION_MIN_CHARS) return []
-  return searchCommands(ctx, text, { limit: APP_SUGGESTION_MAX, minScore: APP_SUGGESTION_MIN_SCORE })
+  return searchCommands(ctx, text, { limit: APP_SUGGESTION_MAX, minScore: APP_SUGGESTION_MIN_SCORE, prefix: false })
 }
 
 /** Copia o texto: a área de transferência do navegador e, se ela recusar (WebView2 sem foco), o comando de copiar da página */

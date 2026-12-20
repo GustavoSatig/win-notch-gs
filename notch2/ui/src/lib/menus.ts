@@ -1,7 +1,7 @@
 // Menus de cartão do notch (botão direito, menu de um app do dock, "^" e ⊞): um só aberto por vez.
-// kind: quick = menu rápido do botão direito | app = menu de um app do dock (key) | tray = "^" do dock | power = ⊞ do dock
-// x: centro (px da janela) do botão clicado; o menu abre embaixo dele
-export type OpenMenu = { kind: 'quick' } | { kind: 'app'; key: string; x: number } | { kind: 'tray'; x: number } | { kind: 'power'; x: number }
+// kind: quick = menu rápido do botão direito | app = menu de um app do dock (key) | tray = "^" do dock | power = "Desligar e mais" (⏻ do menu rápido)
+// x: centro (px da janela) do botão clicado; o menu abre embaixo dele (power: null = centrado, sem botão de origem)
+export type OpenMenu = { kind: 'quick' } | { kind: 'app'; key: string; x: number } | { kind: 'tray'; x: number } | { kind: 'power'; x: number | null }
 export type MenuKind = OpenMenu['kind']
 
 // open: abre um e fecha os outros | toggleQuick: botão direito de novo fecha o menu rápido | close: fecha tudo ou só o tipo dado

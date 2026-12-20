@@ -3,6 +3,7 @@
 import './ts.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 
 const { calculate, CALC_MESSAGES, CALC_MAX_LENGTH } = await import('../../src/lib/calc.ts')
 const { parseLauncherQuery, LAUNCHER_COMMANDS, searchCommands, availableCommands, suggestCommands, APP_SUGGESTION_MAX } = await import('../../src/lib/launcher.ts')
@@ -309,4 +310,57 @@ test('comandos: a lista traz id, rótulo e dica de cada comando, sem repetição
     assert.ok(typeof c.label === 'string' || typeof c.label === 'function')
     assert.ok(Array.isArray(c.keywords))
   }
+})
+
+// Energia pelo notch (parte 2): comandos de sistema só com ">", contagem e hibernar dependem do host
+const SYS = ['system.sleep', 'system.hibernate', 'system.restart', 'system.shutdown', 'system.signout', 'notch.quit']
+const withHost = (over = {}) => ctx({ hibernate: true, countdown: true, ...over })
+
+test('energia: com ">" aparecem Suspender, Hibernar, Reiniciar, Desligar, Sair e Fechar o notch (nesta ordem, no fim da tabela)', () => {
+  const list = ids(searchCommands(withHost(), ''))
+  assert.deepEqual(list.filter((id) => SYS.includes(id)), SYS)
+  assert.deepEqual(list.slice(-SYS.length), SYS)
+  const byId = Object.fromEntries(searchCommands(withHost(), '').map((c) => [c.id, c]))
+  assert.equal(byId['system.shutdown'].label, 'Desligar o computador')
+  assert.equal(byId['system.signout'].label, 'Sair da conta')
+  assert.equal(byId['notch.quit'].label, 'Fechar o notch')
+})
+
+test('energia: "desl" com ">" acha Desligar; sem ">" não sugere Desligar (nem nenhum comando de energia)', () => {
+  assert.equal(searchCommands(withHost(), 'desl')[0].id, 'system.shutdown')
+  for (const q of ['desl', 'des', 'susp', 'hib', 'reini', 'sair', 'fechar', 'fe', 'logout', 'shutdown']) {
+    assert.deepEqual(ids(suggestCommands(withHost(), q)).filter((id) => SYS.includes(id)), [], q + ' sem ">"')
+  }
+})
+
+test('energia: Hibernar só com a capacidade; contagem ausente esconde Reiniciar, Desligar e Sair (a busca não tem segundo clique)', () => {
+  assert.ok(!ids(availableCommands(ctx())).includes('system.hibernate'), 'host sem a chave hibernate')
+  assert.ok(ids(availableCommands(withHost())).includes('system.hibernate'))
+  assert.ok(!ids(availableCommands(withHost({ hibernate: false }))).includes('system.hibernate'))
+  const semContagem = ids(availableCommands(withHost({ countdown: false })))
+  for (const id of ['system.restart', 'system.shutdown', 'system.signout']) assert.ok(!semContagem.includes(id), id)
+  for (const id of ['system.sleep', 'notch.quit']) assert.ok(semContagem.includes(id), id)
+})
+
+test('energia: no Linux o rótulo é "Sair da sessão"; "sair" com ">" acha Sair antes de Fechar o notch, e "Bloquear" continua achando por "sair"', () => {
+  const linux = withHost({ caps: LINUX })
+  assert.equal(searchCommands(linux, 'sessao').find((c) => c.id === 'system.signout').label, 'Sair da sessão')
+  const sair = ids(searchCommands(withHost(), 'sair'))
+  assert.ok(sair.includes('system.signout'))
+  assert.ok(!sair.includes('notch.quit'), '"sair" nunca leva a fechar o notch')
+  assert.deepEqual(sair.slice(0, 2), ['windows.lock', 'system.signout'], 'Bloquear (palavra-chave "sair", como antes) e a contagem de Sair')
+  assert.ok(ids(searchCommands(withHost(), 'fechar')).includes('notch.quit'))
+})
+
+test('energia: o hook manda powerAsk, launch (sleep e hibernate) e quit; mensagens novas nunca saem do celular', () => {
+  const hook = fs.readFileSync(new URL('../../src/hooks/use-launcher-commands.ts', import.meta.url), 'utf8')
+  for (const [id, call] of [
+    ['system.sleep', "deviceActions.launch('sleep')"],
+    ['system.hibernate', "deviceActions.launch('hibernate')"],
+    ['system.restart', "send({ type: 'powerAsk', action: 'restart' })"],
+    ['system.shutdown', "send({ type: 'powerAsk', action: 'shutdown' })"],
+    ['system.signout', "send({ type: 'powerAsk', action: 'signout' })"],
+    ['notch.quit', "send({ type: 'quit' })"],
+  ]) assert.ok(hook.includes(`case '${id}':\n        return ${call}`), id)
+  assert.match(hook, /hibernate: canHibernate\(capabilities\), countdown: can\(capabilities, 'powerCountdown'\)/)
 })

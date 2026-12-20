@@ -13,6 +13,8 @@ interface Props {
   stopFocus: () => void
   /** fecha o menu rápido */
   onClose: () => void
+  /** abre o menu "Desligar e mais" no lugar dele (centrado: o menu rápido não tem um botão de onde sair) */
+  onPower: () => void
   moved: boolean
   docked: boolean
   canLayout: boolean
@@ -20,7 +22,7 @@ interface Props {
 }
 
 // Menu do botão direito no cartão do notch: liga cada item do QuickMenu à ação (todo item que age fecha o menu)
-export function QuickMenuCard({ game, focusRunning, settings, saveSettings, startFocus, stopFocus, onClose, moved, docked, canLayout, screens }: Props) {
+export function QuickMenuCard({ game, focusRunning, settings, saveSettings, startFocus, stopFocus, onClose, onPower, moved, docked, canLayout, screens }: Props) {
   return (
     <QuickMenu
       game={game}
@@ -71,7 +73,7 @@ export function QuickMenuCard({ game, focusRunning, settings, saveSettings, star
             }
           : undefined
       }
-      onQuit={() => send({ type: 'quit' })}
+      onPower={onPower}
     />
   )
 }

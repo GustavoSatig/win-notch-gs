@@ -13,7 +13,7 @@ const notch = read('../../src/components/notch.tsx')
 
 test('os itens do menu rápido estão nesta ordem', () => {
   let from = 0
-  for (const needle of ['Modo Jogo', 'Foco', 'screen.label', 'Voltar pro centro', 'Virar dock', 'Modo fino', 'Fechar notch']) {
+  for (const needle of ['Modo Jogo', 'Foco', 'screen.label', 'Voltar pro centro', 'Virar dock', 'Modo fino', 'Desligar e mais']) {
     const at = menu.indexOf(needle, from)
     assert.ok(at >= 0, `falta "${needle}" na ordem esperada`)
     from = at + needle.length
@@ -50,4 +50,16 @@ test('larguras do menu: 286 no centro, 432 fora do centro, mais 120 por "Virar d
   } finally {
     delete globalThis.window
   }
+})
+
+test('o ⏻ do menu rápido é neutro e abre "Desligar e mais" (centrado); fechar o notch saiu do menu rápido', () => {
+  assert.match(menu, /<Item icon=\{Power\} label="Desligar e mais"[^>]*onClick=\{onPower\} iconOnly \/>/)
+  assert.ok(!/text-rose|rose-500|Fechar notch|onQuit/.test(menu), 'sem vermelho nem "Fechar notch"')
+  assert.ok(!/onQuit|type: 'quit'/.test(card), 'o cartão do menu rápido não fecha mais o notch')
+  assert.match(card, /onPower=\{onPower\}/)
+  assert.match(notch, /onPower=\{\(\) => openMenu\(\{ kind: 'power', x: null \}\)\}/)
+})
+
+test('"Desligar e mais" aberto pelo ⏻ tem a largura do menu rápido, no mínimo: mais estreito, o mouse ficaria fora do cartão novo e o notch fecharia sozinho', () => {
+  assert.match(notch, /w: menus\.x === null \? Math\.max\(DOCK_MENU_W, menuW\) : DOCK_MENU_W/)
 })

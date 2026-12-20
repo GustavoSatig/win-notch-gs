@@ -187,7 +187,9 @@ export const RELAY_KIND: Record<UiMessage['type'], RelayKind> = {
   phonePair: 'drop',
   phoneWatch: 'drop',
   ping: 'drop',
+  powerAsk: 'drop', // contagem de energia do menu do PC: nunca sai do celular (o celular tem a dele, com 3 confirmações)
   powerMode: 'relay',
+  powerNow: 'drop',
   printerAction: 'relay',
   printerWatch: 'watch',
   queue: 'relay',
@@ -283,6 +285,8 @@ export const REMOTE_CAPS: Record<Capability, RemoteCap> = {
   vpn: 'off',
   api: 'off',
   shortcuts: 'off',
+  powerCountdown: 'off', // a energia do celular tem a tela e a contagem dela
+  hibernate: 'off',
 }
 
 /** Capacidades como o celular vê: só as de REMOTE_CAPS = 'keep' valem o que o host disse; o resto é `false` */

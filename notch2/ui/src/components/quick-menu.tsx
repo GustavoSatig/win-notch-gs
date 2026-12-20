@@ -8,7 +8,8 @@ interface QuickMenuProps {
   focusMinutes: number
   onGame: () => void
   onFocus: () => void
-  onQuit: () => void
+  /** abre o menu "Desligar e mais" (energia, atalhos e notch; fechar o notch fica dentro dele, com dois cliques) */
+  onPower: () => void
   /** só quando o notch foi arrastado para fora do centro do topo */
   onCenter?: () => void
   /** está no Modo Dock (o item vira "Virar notch") */
@@ -23,8 +24,8 @@ interface QuickMenuProps {
   screen?: { label: string; title: string; onClick: () => void }
 }
 
-// Menu do botão direito: atalhos rápidos; fechar o notch fica aqui e em Ajustes › Sobre
-export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onFocus, onQuit, onCenter, docked = false, onLayout, thin = false, onThin, screen }: QuickMenuProps) {
+// Menu do botão direito: atalhos rápidos; o ⏻ abre "Desligar e mais" (fechar o notch fica lá dentro e em Ajustes › Sobre)
+export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onFocus, onPower, onCenter, docked = false, onLayout, thin = false, onThin, screen }: QuickMenuProps) {
   const compact = Boolean(screen)
   const canGame = useCan('gameMode') // o Modo Jogo usa scripts do Windows
   return (
@@ -40,7 +41,7 @@ export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onFocus, o
       {onCenter && <Item icon={LocateFixed} label="Voltar pro centro" onClick={onCenter} iconOnly={compact} />}
       {onLayout && <Item icon={docked ? PanelTop : PanelBottom} label={docked ? 'Virar notch' : 'Virar dock'} onClick={onLayout} iconOnly={compact} />}
       {onThin && <Item icon={Minus} label={thin ? 'Modo normal' : 'Modo fino'} hint={thin ? 'Modo fino ligado: voltar ao notch normal' : 'Modo fino: só uma linha no topo'} onClick={onThin} iconOnly className={thin ? 'bg-sky-400/20 text-sky-200 hover:bg-sky-400/30' : ''} />}
-      <Item icon={Power} label="Fechar notch" onClick={onQuit} iconOnly className="text-rose-300 hover:bg-rose-500/20" />
+      <Item icon={Power} label="Desligar e mais" hint="Bloquear, suspender, reiniciar, desligar e o notch" onClick={onPower} iconOnly />
     </div>
   )
 }

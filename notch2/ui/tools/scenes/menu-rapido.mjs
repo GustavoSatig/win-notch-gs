@@ -16,7 +16,7 @@ export default function scenes(ctx) {
   const shotEdge = async (name, v, dock, h = 90) =>
     fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from((await call('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: dock ? v.h - h : 0, width: v.w, height: h, scale: 1.5 } })).data, 'base64'))
   const menuState = () => evaluate(`(() => {
-    const card = document.querySelector('[data-part="card"]') || document.querySelector('.notch'); if (!card || !card.querySelector('button[aria-label="Fechar notch"]')) return null
+    const card = document.querySelector('[data-part="card"]') || document.querySelector('.notch'); if (!card || !card.querySelector('button[aria-label="Desligar e mais"]')) return null
     const c = card.getBoundingClientRect()
     const btns = [...card.querySelectorAll('button')]
     if (!btns.length) return null
@@ -36,7 +36,7 @@ export default function scenes(ctx) {
     ...(game ? ['Modo Jogo'] : []), 'Foco 25 min',
     ...(screens === 2 ? ['Outra tela'] : []),
     ...(moved ? ['Voltar pro centro'] : []),
-    docked ? 'Virar notch' : 'Virar dock', 'Modo fino', 'Fechar notch',
+    docked ? 'Virar notch' : 'Virar dock', 'Modo fino', 'Desligar e mais',
   ]
 
   async function open({ docked, size, screens, moved, game }) {

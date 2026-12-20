@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { Capabilities } from '../lib/capabilities'
+import { can, canHibernate, type Capabilities } from '../lib/capabilities'
 import type { ActiveModules } from '../lib/modules'
 import type { LauncherCommandId, LauncherContext } from '../lib/launcher'
 import type { NotchSettings } from '../lib/settings'
@@ -25,7 +25,7 @@ interface Params {
 // Só usa o que já existe (botões da aba Note, menu rápido, partes do notch): nenhuma mensagem nova ao host
 export function useLauncherCommands({ capabilities, active, game, docked, controls, settings, saveSettings, deviceActions, openPart, closePanel }: Params) {
   const launcherContext = useMemo<LauncherContext>(
-    () => ({ caps: capabilities, modules: active, game, layout: docked ? 'dock' : 'notch', powerAvailable: controls?.powerMode != null, muted: Boolean(controls?.muted) }),
+    () => ({ caps: capabilities, modules: active, game, layout: docked ? 'dock' : 'notch', powerAvailable: controls?.powerMode != null, muted: Boolean(controls?.muted), hibernate: canHibernate(capabilities), countdown: can(capabilities, 'powerCountdown') }),
     [capabilities, active, game, docked, controls?.powerMode, controls?.muted],
   )
   const runLauncherCommand = (id: LauncherCommandId) => {
@@ -76,6 +76,19 @@ export function useLauncherCommands({ capabilities, active, game, docked, contro
         return deviceActions.launch('settings')
       case 'sound.mute':
         return deviceActions.mute(!controls?.muted)
+      // Energia (só com ">"): Suspender e Hibernar na hora; os outros três pedem a contagem de 10 s ao host (cartão com Agora e Cancelar)
+      case 'system.sleep':
+        return deviceActions.launch('sleep')
+      case 'system.hibernate':
+        return deviceActions.launch('hibernate')
+      case 'system.restart':
+        return send({ type: 'powerAsk', action: 'restart' })
+      case 'system.shutdown':
+        return send({ type: 'powerAsk', action: 'shutdown' })
+      case 'system.signout':
+        return send({ type: 'powerAsk', action: 'signout' })
+      case 'notch.quit':
+        return send({ type: 'quit' })
     }
   }
   return { launcherContext, runLauncherCommand }

@@ -39,6 +39,8 @@ export type Capability =
   | 'vpn'
   | 'api'
   | 'shortcuts'
+  | 'powerCountdown'
+  | 'hibernate'
 
 export type CapabilityMap = Partial<Record<Capability, boolean>>
 
@@ -54,4 +56,12 @@ export const DEFAULT_CAPABILITIES: Capabilities = { platform: 'windows', shell: 
 
 export function can(capabilities: Capabilities, capability: Capability): boolean {
   return capabilities.caps[capability] !== false
+}
+
+/**
+ * Hibernar só aparece quando o host diz que o PC hiberna: aqui a chave ausente vale false (host antigo não sabe hibernar),
+ * ao contrário das outras capacidades
+ */
+export function canHibernate(capabilities: Capabilities): boolean {
+  return capabilities.caps.hibernate === true
 }

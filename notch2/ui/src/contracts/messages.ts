@@ -38,7 +38,7 @@ import type { PhoneInboxItem } from '../lib/phone-inbox'
 import type { FileItem, FileSearchState } from '../lib/file-search'
 import type { TailscaleLinkState, TailscaleReason } from '../lib/tailscale'
 import type { VpnItem, VpnReason } from '../lib/vpn'
-import type { RemotePowerAction } from '../lib/remote-power'
+import type { PowerAskAction, RemotePowerAction, RemotePowerOrigin } from '../lib/remote-power'
 
 // Como as mensagens viajam (WebView2 hoje): lib/transport.ts
 
@@ -142,8 +142,8 @@ export type HostMessage =
   | { type: 'tailscale'; available: boolean; state: TailscaleLinkState; reason: TailscaleReason | null }
   /** VPNs de cliente (FortiClient, OpenVPN e outros; capacidade vpn): só com vpnWatch ligado, lida a cada 2 s e mandada só quando muda. `items`: até 20, ligadas primeiro. `id` opaco (v1, v2...); `name` só para a tela (nunca vai a log, disco, celular nem espelho); `control` é sempre none e `error` sempre null por enquanto; `profiles` só no OpenVPN (contagem de subpastas de perfis). O Tailscale nunca entra. Só nome e estado: servidor, usuário, chave e certificado nunca são lidos */
   | { type: 'vpn'; available: boolean; reason: VpnReason | null; items: VpnItem[] }
-  /** Energia pedida pelo celular (suspender, reiniciar, desligar, sair): contagem de 15 s no host. `action` null = não há contagem (o cartão some); `until` = fim da contagem em ms desde 1970 (UTC). Mandada ao começar, ao cancelar, ao terminar e no ready */
-  | { type: 'remotePower'; action: RemotePowerAction | null; until?: number; origin?: 'celular' }
+  /** Contagem de energia (suspender, reiniciar, desligar, sair) pedida pelo celular (15 s) ou pelo menu do notch (10 s, `powerAsk`). `action` null = não há contagem (o cartão some); `until` = fim da contagem em ms desde 1970 (UTC); `origin` = quem pediu (ausente em host antigo = celular; o "Agora" só existe com origem notch). Mandada ao começar, ao cancelar, ao terminar e no ready */
+  | { type: 'remotePower'; action: RemotePowerAction | null; until?: number; origin?: RemotePowerOrigin }
   /** O celular está vendo a tela do PC (on) ou parou. until = fim da sessão (ms desde 1970), screen = tela vista (0 = principal), control = o celular também controla (mouse e teclado; ausente = só vendo). Mandada no ready e a cada mudança (só se mudou); nunca leva imagem */
   | { type: 'screenShare'; on: boolean; until?: number; screen?: number; control?: boolean }
   /** Um atalho do celular começou a rodar no PC (host/shortcuts.ps1): o notch mostra um cartão de 3 s com o nome. `total` = quantos passos tem */
@@ -364,6 +364,10 @@ export type UiMessage =
   | { type: 'vpnWatch'; on: boolean }
   /** Cancelar na contagem de energia do celular (o host cancela e manda remotePower com action null; sem contagem, não faz nada) */
   | { type: 'remotePowerCancel' }
+  /** Reiniciar…, Desligar… ou Sair da conta… no menu do notch (capacidade `powerCountdown`): o host começa a contagem de 10 s com origem notch e responde com `remotePower`. Já há contagem: ignora. Nunca sai do celular */
+  | { type: 'powerAsk'; action: PowerAskAction }
+  /** "Agora" no cartão da contagem: o host executa já, só se a contagem for de origem notch (a do celular ignora). Nunca sai do celular */
+  | { type: 'powerNow' }
   /** [Parar] do aviso "Tela vista" ou "Tela controlada": encerra a sessão do celular na hora (o host apaga o tela.ativa e manda screenShare on:false) */
   | { type: 'screenShareStop' }
   /** [Parar] do aviso "Controle pelo celular": encerra a sessão de touchpad na hora (o host apaga o entrada.ativa e manda inputShare on:false) */

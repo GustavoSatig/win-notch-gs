@@ -1,4 +1,4 @@
-import { Activity, Bell, CalendarDays, Calculator, CornerDownLeft, Cpu, Gamepad2, Gauge, Leaf, ListOrdered, Lock, PanelBottom, PanelTop, Printer, RotateCw, Scale, Scissors, SlidersHorizontal, Volume2, VolumeX, Workflow, Wrench, type LucideIcon } from 'lucide-react'
+import { Activity, Bell, CalendarDays, Calculator, CornerDownLeft, Cpu, Gamepad2, Gauge, Leaf, ListOrdered, Lock, LogOut, Moon, PanelBottom, PanelTop, Power, Printer, RotateCw, Scale, Scissors, SlidersHorizontal, Snowflake, Volume2, VolumeX, Workflow, Wrench, X, type LucideIcon } from 'lucide-react'
 import type { CalcResult } from '../lib/calc'
 import type { CommandResult, LauncherCommandId } from '../lib/launcher'
 
@@ -26,6 +26,12 @@ const COMMAND_ICONS: Record<LauncherCommandId, LucideIcon> = {
   'windows.snip': Scissors,
   'windows.settings': Wrench,
   'sound.mute': Volume2,
+  'system.sleep': Moon,
+  'system.hibernate': Snowflake,
+  'system.restart': RotateCw,
+  'system.shutdown': Power,
+  'system.signout': LogOut,
+  'notch.quit': X,
 }
 
 /** Título pequeno de uma parte da lista ("Apps", "Conta", "Comandos do notch") */

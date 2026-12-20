@@ -1,6 +1,7 @@
 import { type ComponentProps, type Dispatch, type JSXElementConstructor, type SetStateAction } from 'react'
 import { Bell, Settings } from 'lucide-react'
 import { ScreenViewStop } from './screen-view-stop'
+import { PanelPower } from './panel-power'
 import { ClaudeCard } from './claude-card'
 import { TodayCard } from './today-card'
 import { MediaCard } from './media-card'
@@ -184,6 +185,7 @@ export function PanelView(p: PanelViewProps) {
         >
           <Settings size={15} />
         </button>
+        <PanelPower capabilities={capabilities} onPicked={closePanel} />
       </header>
       {windowsOpen ? (
         <WindowsView view={windowsView} thumbs={windowThumbs} onDone={closePanel} onBack={() => setWindowsOpen(false)} onTyping={setTyping} focusRequest={focusRequest} />

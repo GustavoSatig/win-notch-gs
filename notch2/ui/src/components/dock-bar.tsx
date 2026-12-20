@@ -73,7 +73,7 @@ export type DockPart = PanelTarget
 
 // Dock dentro do notch fechado: Neko (abre o painel), apps fixados e abertos, chips, status, hora e data
 export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onOpenNotifs, onAppMenu, onAppHover, onTrayMenu, trayOpen, trayIcons, trayActions, unread, onDesktop }: DockBarProps) {
-  const { apps, foreground, status, badges, actions } = dock
+  const { apps, foreground, status, badges, launching, actions } = dock
   const icons = useAppIcons()
   const canTray = useCan('tray')
   const drives = useDrives() // unidades removíveis: o ícone USB abre o menu do "^", onde ficam as unidades e o Ejetar
@@ -258,6 +258,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
               toasts={toastsOn ? (badges.get(app.key) ?? 0) : 0}
               onNotifs={canFeed ? onOpenNotifs : undefined}
               foreground={foreground}
+              launching={app.key in launching}
               actions={actions}
               onMenu={onAppMenu}
               onHover={onAppHover}
@@ -415,6 +416,8 @@ interface DockSlotProps {
   /** clique no selo (só com notificações do Windows pendentes): abre a lista delas, filtrada por este app */
   onNotifs?: (key: string) => void
   foreground: string | null
+  /** acabou de ser aberto e a janela ainda não apareceu: o ícone pula duas vezes e o ponto fica apagado */
+  launching: boolean
   actions: DockApi['actions']
   onMenu: (key: string, x: number) => void
   onHover: (key: string | null, x: number) => void
@@ -429,7 +432,7 @@ interface DockSlotProps {
 // Uma vaga de app: clique alterna (abre / foca / minimiza), Shift+clique e meio abrem outra instância, direito abre o menu.
 // Fixado: arrastar o ícone (ponteiro com captura, a partir de PIN_DRAG_THRESHOLD px) muda a ordem; Esc cancela. O clique curto continua sendo clique.
 // Arquivo arrastado e parado em cima traz a janela do app para a frente (soltar aqui não faz nada: useDropGuard)
-function DockSlot({ app, icon, toasts, onNotifs, foreground, actions, onMenu, onHover, shift, onDragMove, onDragEnd }: DockSlotProps) {
+function DockSlot({ app, icon, toasts, onNotifs, foreground, launching, actions, onMenu, onHover, shift, onDragMove, onDragEnd }: DockSlotProps) {
   const state = dockIndicator(app, foreground)
   const badge = appBadge(app, toasts)
   const openFeed = toasts > 0 ? onNotifs : undefined // o selo só é botão com notificação pendente
@@ -551,10 +554,11 @@ function DockSlot({ app, icon, toasts, onNotifs, foreground, actions, onMenu, on
       }}
     >
       {icon ? (
-        <img src={icon} alt="" draggable={false} className="size-[22px] object-contain" />
+        <img src={icon} alt="" draggable={false} className={`size-[22px] object-contain ${launching ? 'dock-launching' : ''}`} />
       ) : (
-        <span className="grid size-[22px] place-items-center rounded-md bg-white/10 text-[11px] font-bold text-white/70">{app.name.slice(0, 1).toUpperCase()}</span>
+        <span className={`grid size-[22px] place-items-center rounded-md bg-white/10 text-[11px] font-bold text-white/70 ${launching ? 'dock-launching' : ''}`}>{app.name.slice(0, 1).toUpperCase()}</span>
       )}
+      {launching && state === 'none' && <span data-launching-dot className="absolute bottom-[1.5px] left-1/2 h-[2px] w-2 -translate-x-1/2 rounded-full bg-white/20" />}
       {state !== 'none' && (
         <span
           className={`absolute bottom-[1.5px] left-1/2 h-[2px] -translate-x-1/2 rounded-full ${

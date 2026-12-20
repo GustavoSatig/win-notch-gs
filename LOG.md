@@ -731,3 +731,8 @@
 - `notch/claude/notch-node` (novo, sh em LF): no Linux roda o `node` do PATH, senão o Electron do pacote ou do clone como node; sem nenhum, sai calado. Windows: `usage.ps1` acha também o Node portátil do pacote (`node\node.exe`) e o `Start-NodeTool` passa `NOTCH_APP_DIR`. Linux: `usage.js`, `instalar.sh` e `notch.sh` exportam as variáveis. `CONTRATOS.md` §10.3 e §10.4.
   → desfazer: `git revert` do commit e rodar `node notch/claude/instalar-hooks.js` de novo
 - Testes na junção: `instaladores` 8/8 e `notch-node` 5/5 (Git Bash; o do link simbólico é do WSL, que a executora rodou), Linux 180/180, `check:hooks` ok, host 46/49 + `host-lint` ok. As 3 falhas não são da fase: `remoto` (Notepad++), `bandeja-menu` (CPU 30,4 ms contra 30 com a máquina carregada; falha igual sem a fase) e `parear-bluetooth` (passou nas 2 repetições). Nada instalado no `settings.json` de verdade.
+## 20/12/2026 — Dock › Retorno ao abrir um app (retoque 1)
+- `Hub - notch #67`. Clicar num fixado fechado faz o ícone dar **2 pulinhos** (700 ms cada, nada em loop; com movimento reduzido, sem animação) e deixa um ponto apagado até a janela abrir ou passar 12 s. Vale também no Shift+clique, no botão do meio e em "Nova janela" do menu; um 2º clique não reinicia o prazo.
+- Arquivos: `ui/src/lib/dock.ts`, `hooks/use-dock.ts`, `components/dock-bar.tsx`, `index.css`; teste `dock-abrindo`, cena `dock-abrindo` (slot 121). Só interface, sem contrato.
+  → desfazer: `git revert` do commit, `npm run build` em `notch2/ui` e reabrir o notch
+- Testes na junção (os três retoques juntos na main): build, lint, 904/904 testes; cenas dos slots 121, 122 e 123 e a da energia (120) sem nenhum ERRADO. **Falta o teste no notch real.**

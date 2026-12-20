@@ -304,8 +304,19 @@ body.preview {
   100% { transform: translate(4px, -6px) scale(1); opacity: 0; }
 }
 
+/* Dock: app que acabou de ser aberto pula duas vezes (~700 ms cada) e para; nada em loop (a tela é de 240 Hz) */
+@keyframes dock-launch-hop {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-6px); }
+  70% { transform: translateY(0); }
+}
+.dock-launching {
+  animation: dock-launch-hop 700ms ease-out 2;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .notch-glow,
+  .dock-launching,
   [class^='mascot-'] {
     animation: none !important;
   }

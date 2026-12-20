@@ -110,6 +110,40 @@ export function dockIndicator(app: DockApp, foreground: string | null): DockIndi
 
 export const dockFlashing = (app: DockApp) => app.windows.some((w) => w.flashing)
 
+// ---------- Abrindo um app (retorno ao clicar num fixado fechado) ----------
+
+/** Quanto tempo o dock espera a janela de um app que acabou de ser aberto (Steam e Discord levam segundos); passado isso, o ponto some */
+export const LAUNCH_TIMEOUT_MS = 12000
+
+/** Apps "abrindo": chave do app → instante (ms) em que o clique armou o estado */
+export type LaunchState = Readonly<Record<string, number>>
+
+/** Arma o estado "abrindo" do app clicado. Só vale com o app sem janelas (com janela o clique foca ou minimiza, não abre); já armado, mantém o instante de antes (o prazo não se estende) */
+export function startLaunch(state: LaunchState, app: DockApp | undefined, now: number): LaunchState {
+  if (!app || app.windows.length > 0 || app.key in state) return state
+  return { ...state, [app.key]: now }
+}
+
+/** Tira do estado o que já não está abrindo: o app ganhou janela, saiu da lista ou passou o prazo. Nada a tirar = devolve o mesmo objeto */
+export function settleLaunch(state: LaunchState, apps: DockApp[], now: number): LaunchState {
+  const byKey = new Map(apps.map((a) => [a.key, a]))
+  let next: Record<string, number> | null = null
+  for (const [key, since] of Object.entries(state)) {
+    const app = byKey.get(key)
+    if (app && app.windows.length === 0 && now - since < LAUNCH_TIMEOUT_MS) continue
+    next ??= { ...state }
+    delete next[key]
+  }
+  return next ?? state
+}
+
+/** Quando o estado precisa ser conferido de novo: ms até o prazo do mais antigo (null = ninguém abrindo) */
+export function launchWait(state: LaunchState, now: number): number | null {
+  const times = Object.values(state)
+  if (!times.length) return null
+  return Math.max(0, Math.min(...times) + LAUNCH_TIMEOUT_MS - now)
+}
+
 /** Dica ao passar o mouse: "Nome · 3 novas · 2 janelas" (as novas vêm do número no título ou, sem ele, das notificações pendentes `toastCount`) */
 export function dockAppTitle(app: DockApp, toastCount = 0): string {
   const n = app.windows.length

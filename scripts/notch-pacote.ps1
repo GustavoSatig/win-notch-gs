@@ -436,3 +436,247 @@ function Invoke-Ps51File([string]$arquivo, [string[]]$argumentos, [switch]$Captu
     } else { $p.WaitForExit() }
     $p.ExitCode
 }
+
+# ---------- Node portátil ----------
+# Sem Node 20.19+ no sistema, o instalador baixa o zip oficial do nodejs.org (endereço e sha256 vêm do pacote.json), extrai SÓ o
+# node.exe para <instalação>\node e só o usa se o sha256 do zip bate e a assinatura (Authenticode) é válida e da OpenJS Foundation.
+# A pasta node\ entra no PATH do usuário (HKCU\Environment\Path, sem expandir e sem mudar o tipo; nos testes, a chave "path" do
+# NOTCH_FAKE_REGISTRY: { valor, tipo }). Desinstalar tira a entrada.
+
+$NODE_ASSINANTE = '(^|, )O=(OpenJS Foundation|Node\.js Foundation)(,|$)'
+
+# O node.exe é o do Node portátil desta instalação (está dentro de <instalação>\node\)?
+function Test-IsPortableNode([string]$exe, [string]$installDir) {
+    if (-not $exe) { return $false }
+    try {
+        $base = [IO.Path]::GetFullPath([IO.Path]::Combine($installDir, 'node')).TrimEnd('\') + '\'
+        return [IO.Path]::GetFullPath($exe).StartsWith($base, [StringComparison]::OrdinalIgnoreCase)
+    } catch { return $false }
+}
+
+# Texto que vai no PATH: a pasta padrão da instalação vai como %LOCALAPPDATA%\Programs\Notch\node (literal, o Windows expande);
+# pasta trocada (NOTCH_INSTALL_DIR) vai por extenso
+function Get-NodePathEntry([string]$installDir) {
+    $cheio = [IO.Path]::GetFullPath($installDir).TrimEnd('\')
+    if ($env:LOCALAPPDATA) {
+        $padrao = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'Programs\Notch')).TrimEnd('\')
+        if ($cheio -ieq $padrao) { return '%LOCALAPPDATA%\Programs\Notch\node' }
+    }
+    [IO.Path]::Combine($cheio, 'node')   # Join-Path falha numa unidade que não existe
+}
+
+# Uma entrada do PATH como chave de comparação: sem aspas, variáveis expandidas, sem barra no fim, minúsculas
+function ConvertTo-PathKey([string]$entrada) {
+    $e = [Environment]::ExpandEnvironmentVariables($entrada.Trim().Trim('"')).TrimEnd('\', '/')
+    $e.ToLowerInvariant()
+}
+
+# Acrescenta a entrada ao fim do texto do PATH, se ainda não está (literal ou expandida). Devolve { texto; mudou }
+function Add-PathEntryText([string]$path, [string]$entrada) {
+    $chave = ConvertTo-PathKey $entrada
+    if ($path) {
+        foreach ($p in ($path -split ';')) { if ($p.Trim() -and (ConvertTo-PathKey $p) -eq $chave) { return @{ texto = $path; mudou = $false } } }
+    }
+    $base = ([string]$path).TrimEnd(';')
+    $texto = $entrada
+    if ($base) { $texto = "$base;$entrada" }
+    @{ texto = $texto; mudou = $true }
+}
+
+# Tira do texto do PATH as entradas iguais à informada (literal ou expandida); o resto fica byte a byte. Devolve { texto; mudou }
+function Remove-PathEntryText([string]$path, [string]$entrada) {
+    if (-not $path) { return @{ texto = ''; mudou = $false } }
+    $chave = ConvertTo-PathKey $entrada
+    $fica = New-Object System.Collections.Generic.List[string]
+    $mudou = $false
+    foreach ($p in ($path -split ';')) {
+        if ($p.Trim() -and (ConvertTo-PathKey $p) -eq $chave) { $mudou = $true } else { $fica.Add($p) }
+    }
+    @{ texto = ($fica -join ';'); mudou = $mudou }
+}
+
+# PATH do usuário SEM expandir as variáveis: { existe; valor; tipo } (tipo: String ou ExpandString)
+function Get-UserPathValue {
+    if ($env:NOTCH_FAKE_REGISTRY) {
+        $reg = Read-FakeRegistry
+        if ($reg.Contains('path') -and $reg['path']) {
+            $tipoFalso = [string]$reg['path'].tipo
+            if (-not $tipoFalso) { $tipoFalso = 'ExpandString' }
+            return @{ existe = $true; valor = [string]$reg['path'].valor; tipo = $tipoFalso }
+        }
+        return @{ existe = $false; valor = ''; tipo = 'ExpandString' }
+    }
+    Assert-RealRegistryAllowed
+    $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+    if (-not $k) { return @{ existe = $false; valor = ''; tipo = 'ExpandString' } }
+    try {
+        $v = $k.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        if ($null -eq $v) { return @{ existe = $false; valor = ''; tipo = 'ExpandString' } }
+        @{ existe = $true; valor = [string]$v; tipo = $k.GetValueKind('Path').ToString() }
+    } finally { $k.Dispose() }
+}
+
+# Grava o PATH do usuário com o tipo dado (nunca por [Environment]::SetEnvironmentVariable: ele vira REG_SZ e expande tudo)
+function Set-UserPathValue([string]$valor, [string]$tipo) {
+    if ($env:NOTCH_FAKE_REGISTRY) {
+        $reg = Read-FakeRegistry
+        $reg['path'] = [ordered]@{ valor = $valor; tipo = $tipo }
+        Write-FakeRegistry $reg
+        return
+    }
+    Assert-RealRegistryAllowed
+    $k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+    try { $k.SetValue('Path', $valor, [Microsoft.Win32.RegistryValueKind]$tipo) } finally { $k.Dispose() }
+}
+
+# Avisa os programas abertos de que o ambiente mudou (WM_SETTINGCHANGE "Environment"). Nos testes (registro falso) não faz nada
+function Send-EnvironmentChange {
+    if ($env:NOTCH_FAKE_REGISTRY) { return }
+    try {
+        if (-not ('NotchInstall.EnvBroadcast' -as [type])) { Add-Type -TypeDefinition (Get-EnvBroadcastSource) -ErrorAction Stop }
+        [NotchInstall.EnvBroadcast]::Send()
+    } catch {}
+}
+
+# C# 5 (o Add-Type do PowerShell 5.1 compila C# 5)
+function Get-EnvBroadcastSource {
+@'
+using System;
+using System.Runtime.InteropServices;
+namespace NotchInstall {
+    public static class EnvBroadcast {
+        [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
+        static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+        // HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG, 5 s por janela
+        public static void Send() {
+            UIntPtr resultado;
+            SendMessageTimeout(new IntPtr(0xffff), 0x001A, UIntPtr.Zero, "Environment", 2, 5000, out resultado);
+        }
+    }
+}
+'@
+}
+
+# Acrescenta a pasta do Node portátil ao PATH do usuário (uma vez só) e ao PATH deste processo. Devolve { estado; entrada; tipo }
+# estado: 'adicionado' | 'ja-estava'
+function Add-NodeToUserPath([string]$installDir) {
+    $atual = Get-UserPathValue
+    $tipo = $atual.tipo
+    if ($tipo -notin 'String', 'ExpandString') { $tipo = 'ExpandString' }
+    $entrada = Get-NodePathEntry $installDir
+    # REG_SZ não expande %VAR%: com esse tipo vai o caminho por extenso (o tipo do que a pessoa tinha não muda)
+    if ($tipo -eq 'String' -and $entrada.Contains('%')) { $entrada = [Environment]::ExpandEnvironmentVariables($entrada) }
+    $r = Add-PathEntryText $atual.valor $entrada
+    $estado = 'ja-estava'
+    if ($r.mudou) {
+        Set-UserPathValue $r.texto $tipo
+        Send-EnvironmentChange
+        $estado = 'adicionado'
+    }
+    $dir = [IO.Path]::Combine([IO.Path]::GetFullPath($installDir).TrimEnd('\'), 'node')
+    $chaveDir = ConvertTo-PathKey $dir
+    if (@(($env:PATH -split ';') | Where-Object { $_.Trim() -and (ConvertTo-PathKey $_) -eq $chaveDir }).Count -eq 0) { $env:PATH = "$dir;$env:PATH" }
+    @{ estado = $estado; entrada = $entrada; tipo = $tipo }
+}
+
+# Tira a pasta do Node portátil do PATH do usuário (o resto do PATH e o tipo ficam como estão). $true se tirou
+function Remove-NodeFromUserPath([string]$installDir) {
+    $atual = Get-UserPathValue
+    if (-not $atual.existe) { return $false }
+    $tipo = $atual.tipo
+    if ($tipo -notin 'String', 'ExpandString') { $tipo = 'ExpandString' }
+    $r = Remove-PathEntryText $atual.valor (Get-NodePathEntry $installDir)
+    if (-not $r.mudou) { return $false }
+    Set-UserPathValue $r.texto $tipo
+    Send-EnvironmentChange
+    $true
+}
+
+# Primeiro node.exe do PATH (fora a pasta do portátil): é o que "node" acha num terminal novo. Se for velho demais, ele vence o
+# portátil. Devolve { caminho; versao } ou $null. $versaoDe recebe o caminho e devolve [version] ($null = não rodou: pula)
+function Find-ShadowingNode([string]$portableDir, [version]$minimo, [scriptblock]$versaoDe) {
+    $chavePortatil = ConvertTo-PathKey $portableDir
+    foreach ($d in ($env:PATH -split ';')) {
+        if (-not $d.Trim()) { continue }
+        $exe = $null
+        try {
+            if ((ConvertTo-PathKey $d) -eq $chavePortatil) { continue }
+            $exe = [IO.Path]::Combine([Environment]::ExpandEnvironmentVariables($d.Trim().Trim('"')), 'node.exe')
+        } catch { continue }
+        if (-not [IO.File]::Exists($exe)) { continue }
+        $v = $null
+        try { $v = & $versaoDe $exe } catch {}
+        if ($null -eq $v) { continue }
+        if ($v -lt $minimo) { return @{ caminho = $exe; versao = $v } }
+        return $null
+    }
+    $null
+}
+
+# Confere o que o pacote.json diz do Node portátil. Devolve { ok; motivo; versao; arquivo; url; sha256 }
+# Só vale o endereço oficial (https://nodejs.org/dist/v<x>/node-v<x>-win-x64.zip); nos testes (NOTCH_TESTE=1), também http://127.0.0.1:<porta>/...zip
+function Get-PortableNodeSpec($pi) {
+    $versao = $(if ($pi) { [string]$pi.nodeVersao } else { '' })
+    $arquivo = $(if ($pi) { [string]$pi.nodeArquivo } else { '' })
+    $url = $(if ($pi) { [string]$pi.nodeUrl } else { '' })
+    $sha = $(if ($pi) { [string]$pi.nodeSha256 } else { '' })
+    $ruim = { param($m) @{ ok = $false; motivo = $m; versao = $versao; arquivo = $arquivo; url = $url; sha256 = $sha } }
+    if (-not $versao -or -not $url -or -not $sha) { return (& $ruim 'o pacote.json não traz o Node portátil (nodeVersao, nodeUrl e nodeSha256)') }
+    if ($versao -notmatch '^\d+\.\d+\.\d+$') { return (& $ruim "nodeVersao inválida: $versao") }
+    if ($arquivo -ne "node-v$versao-win-x64.zip") { return (& $ruim "nodeArquivo inesperado: $arquivo") }
+    if ($sha -notmatch '^[0-9a-fA-F]{64}$') { return (& $ruim 'nodeSha256 inválido') }
+    $oficial = ($url -ceq "https://nodejs.org/dist/v$versao/$arquivo")
+    $teste = ($env:NOTCH_TESTE -eq '1' -and $url -match '^http://127\.0\.0\.1:\d+/[A-Za-z0-9._/-]+\.zip$')
+    if (-not $oficial -and -not $teste) { return (& $ruim "o endereço do Node não é o oficial do nodejs.org: $url") }
+    @{ ok = $true; motivo = ''; versao = $versao; arquivo = $arquivo; url = $url; sha256 = $sha.ToLower() }
+}
+
+# Baixa o zip do Node, confere o sha256, extrai SÓ node-v<x>-win-x64/node.exe para <instalação>\node\node.exe.novo, confere a
+# assinatura (Authenticode Valid, OpenJS Foundation) e troca pelo node.exe de lá. Nada é executado antes de passar nas conferências.
+# Devolve { ok; motivo }. Falha deixa o que já havia como estava (e apaga o .novo e a pasta temporária)
+function Install-PortableNode($spec, [string]$installDir) {
+    $nodeDir = Join-Path $installDir 'node'
+    if ((Test-PathEntry $nodeDir) -and (Test-ReparsePoint $nodeDir)) { return @{ ok = $false; motivo = "$nodeDir é uma junção: não mexo" } }
+    $work = Join-Path ([IO.Path]::GetTempPath()) ('notch-node-' + [guid]::NewGuid().ToString('N'))
+    $novo = Join-Path $nodeDir 'node.exe.novo'
+    $destino = Join-Path $nodeDir 'node.exe'
+    try {
+        $null = New-Item -ItemType Directory -Force -Path $work
+        $zipFile = Join-Path $work $spec.arquivo
+        Write-Host "  Baixando o Node.js $($spec.versao) ($($spec.url))"
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+            Invoke-WebRequest -Uri $spec.url -OutFile $zipFile -UseBasicParsing -Headers @{ 'User-Agent' = 'notch-installer' } -TimeoutSec 600
+        } catch { return @{ ok = $false; motivo = "não consegui baixar o Node.js: $($_.Exception.Message). Se a rede é de empresa, o proxy pode estar barrando o nodejs.org" } }
+        if ((Get-FileSha256Hex $zipFile) -ne $spec.sha256) { return @{ ok = $false; motivo = 'o sha256 do Node.js baixado não bate com o do pacote: arquivo descartado, nada foi instalado' } }
+        Write-Host '  sha256 conferido' -ForegroundColor Green
+
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $entradaNome = ($spec.arquivo -replace '\.zip$', '') + '/node.exe'
+        $zip = [IO.Compression.ZipFile]::OpenRead($zipFile)
+        try {
+            $entrada = @($zip.Entries | Where-Object { ($_.FullName -replace '\\', '/') -ieq $entradaNome }) | Select-Object -First 1
+            if (-not $entrada) { return @{ ok = $false; motivo = "o zip do Node não tem $entradaNome" } }
+            $null = New-Item -ItemType Directory -Force -Path $nodeDir
+            if (Test-PathEntry $novo) { [IO.File]::Delete($novo) }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entrada, $novo, $true)
+        } finally { $zip.Dispose() }
+
+        $sig = Get-AuthenticodeSignature -LiteralPath $novo
+        if ($sig.Status -ne 'Valid') { return @{ ok = $false; motivo = "o node.exe baixado está com a assinatura $($sig.Status) (esperado Valid): apaguei, nada foi instalado" } }
+        if ($sig.SignerCertificate.Subject -notmatch $NODE_ASSINANTE) { return @{ ok = $false; motivo = "o node.exe baixado é assinado por $($sig.SignerCertificate.Subject) (esperado OpenJS Foundation): apaguei, nada foi instalado" } }
+        Write-Host '  assinatura conferida (OpenJS Foundation)' -ForegroundColor Green
+
+        if (Test-PathEntry $destino) {
+            try { [IO.File]::Delete($destino) }
+            catch { return @{ ok = $false; motivo = 'o node.exe que já está em node\ está em uso e não serve (velho ou quebrado): ficou ele. Feche o que o usa e rode de novo' } }
+        }
+        [IO.File]::Move($novo, $destino)
+        [IO.File]::WriteAllText((Join-Path $nodeDir 'versao.txt'), $spec.versao + "`n", (New-Object System.Text.UTF8Encoding $false))
+        @{ ok = $true; motivo = '' }
+    } finally {
+        if (Test-PathEntry $novo) { try { [IO.File]::Delete($novo) } catch {} }
+        try { [IO.Directory]::Delete($nodeDir, $false) } catch {}   # só sai se ficou vazia
+        if ((Test-PathEntry $work) -and (Split-Path $work -Leaf) -like 'notch-node-*') { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}

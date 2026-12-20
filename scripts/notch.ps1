@@ -15,7 +15,8 @@
 #   em %LOCALAPPDATA%\Programs\Notch\versoes\<versão>, com a junção "atual"; veja scripts\notch-pacote.ps1).
 # Variáveis de ambiente para testes (sem mexer no sistema): NOTCH_STARTUP_DIR, NOTCH_PROGRAMS_DIR, NOTCH_CLAUDE_SETTINGS,
 #   NOTCH_DATA_DIR, NOTCH_INSTALL_DIR, NOTCH_MUTEX_NAME, NOTCH_TASK_NAME; NOTCH_RELEASE_API troca o endereço da última release do GitHub;
-#   NOTCH_SEM_NODE=1 finge que não há Node; NOTCH_SEM_ABRIR=1 = -SemAbrir; NOTCH_TESTE=1 trava o teste: exige as pastas de teste
+#   NOTCH_SEM_NODE=1 finge que o sistema não tem Node (o portátil de <instalação>\node ainda vale); NOTCH_NODE_RESPOSTA=s|n responde a
+#   pergunta do Node portátil (só com NOTCH_TESTE=1); NOTCH_SEM_ABRIR=1 = -SemAbrir; NOTCH_TESTE=1 trava o teste: exige as pastas de teste
 #   (NOTCH_DATA_DIR, NOTCH_INSTALL_DIR, NOTCH_STARTUP_DIR, NOTCH_PROGRAMS_DIR, NOTCH_CLAUDE_SETTINGS, NOTCH_FAKE_REGISTRY,
 #   NOTCH_TASK_NAME, NOTCH_MUTEX_NAME) e o "sem abrir"; faltou uma, sai antes de tocar em qualquer coisa.
 param(
@@ -91,6 +92,7 @@ $script:falhas = 0
 $script:avisos = 0
 $script:node = $null           # caminho do node.exe (null = sem Node utilizável)
 $script:nodeVersao = $null
+$script:nodeRecusado = $false  # a pessoa recusou o Node portátil (vai para o instalacao.json: nodeOrigem 'recusado')
 $script:interativo = (-not $Sim) -and (-not [Console]::IsInputRedirected)
 
 # ---------- saída e perguntas ----------
@@ -158,14 +160,17 @@ function Test-MutexOpen([string]$name) {
 
 # ---------- requisitos ----------
 
-# Procura um node.exe válido (20.19+). Define $script:node e $script:nodeVersao; devolve $true se achou
+# Procura um node.exe válido (20.19+). Define $script:node e $script:nodeVersao; devolve $true se achou.
+# Ordem: o do sistema (PATH, Program Files, Programs\nodejs) e, no pacote, o portátil de <instalação>\node\node.exe
 function Find-NodeTool {
     $script:node = $null; $script:nodeVersao = $null
-    if ($env:NOTCH_SEM_NODE) { return $false }   # teste: finge que a máquina não tem Node
     $candidates = @()
-    $cmd = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($cmd) { $candidates += $cmd.Source }
-    $candidates += (Join-Path $env:ProgramFiles 'nodejs\node.exe'), (Join-Path $env:LOCALAPPDATA 'Programs\nodejs\node.exe')
+    if (-not $env:NOTCH_SEM_NODE) {   # teste: finge que o sistema não tem Node (o portátil continua valendo)
+        $cmd = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($cmd) { $candidates += $cmd.Source }
+        $candidates += (Join-Path $env:ProgramFiles 'nodejs\node.exe'), (Join-Path $env:LOCALAPPDATA 'Programs\nodejs\node.exe')
+    }
+    if ($PACOTE) { $candidates += (Join-Path $INSTALL_DIR 'node\node.exe') }
     foreach ($c in $candidates) {
         if (-not $c -or -not [IO.File]::Exists($c)) { continue }
         try {
@@ -218,6 +223,7 @@ function Test-Requirements {
 
     if (Find-NodeTool) { Write-Check 'Node.js' ok "v$($script:nodeVersao) ($($script:node))" }
     elseif ($script:nodeVersao) { Write-Check 'Node.js' aviso "v$($script:nodeVersao) é velho (precisa de 20.19 ou mais): tratado como sem Node" }
+    elseif ($PACOTE) { Write-Check 'Node.js' aviso 'não encontrado: o instalador oferece o Node.js portátil oficial (sem admin); sem ele a integração com o Claude Code e o celular fica desligada' }
     else { Write-Check 'Node.js' aviso 'não encontrado: a interface vem pronta do GitHub e a integração do Claude fica desligada' }
 
     $sac = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -ErrorAction SilentlyContinue).VerifiedAndReputablePolicyState
@@ -250,6 +256,78 @@ function Resolve-MissingNode {
         Write-Host '  Para instalar: winget install --id OpenJS.NodeJS.LTS -e (abra um terminal novo depois).' -ForegroundColor DarkGray
     }
     $false
+}
+
+# Pacote: resposta à pergunta do Node portátil. $true ou $false; $null = não perguntar (a pessoa recusou antes e não há terminal
+# para responder, ou -Sim). Só com NOTCH_TESTE=1, NOTCH_NODE_RESPOSTA=s|n responde no lugar da pessoa
+function Get-PortableNodeConsent([string]$versao, $anterior) {
+    if ($env:NOTCH_TESTE -eq '1' -and $env:NOTCH_NODE_RESPOSTA -in 's', 'n') { return ($env:NOTCH_NODE_RESPOSTA -eq 's') }
+    $recusadoAntes = [bool]($anterior -and [string]$anterior.nodeOrigem -eq 'recusado')
+    if ($recusadoAntes -and -not $script:interativo) { return $null }
+    Read-YesNo "  A integração com o Claude Code e o celular precisam do Node.js. Baixar o Node.js portátil oficial (nodejs.org, v$versao, ~35 MB, sem admin)?" $true
+}
+
+# Pacote: a pasta do Node portátil no PATH do usuário (uma vez só) e o aviso de um Node velho que vence o portátil
+function Step-NodePath {
+    $portatilDir = Join-Path $INSTALL_DIR 'node'
+    try {
+        $r = Add-NodeToUserPath $INSTALL_DIR
+        if ($r.estado -eq 'adicionado') {
+            Write-Host "  PATH do usuário: acrescentei $($r.entrada)" -ForegroundColor Green
+            Write-Host '  Feche e abra de novo o VS Code, os terminais e o Claude Desktop (só os abertos depois enxergam o Node).' -ForegroundColor Yellow
+        } else { Write-Host '  PATH do usuário: ok, nada a fazer (a pasta do Node portátil já está lá)' -ForegroundColor Green }
+        if ($env:NOTCH_FAKE_REGISTRY) { Write-Host "  (registro de teste: $($env:NOTCH_FAKE_REGISTRY))" -ForegroundColor DarkGray }
+    } catch { Write-Check 'PATH do usuário' aviso "não consegui acrescentar: $($_.Exception.Message). Os hooks podem não achar o Node em programas abertos fora do notch" }
+    $velho = $null
+    try {
+        $velho = Find-ShadowingNode $portatilDir $NODE_MIN { param($exe) $x = Invoke-Capture $exe @('--version') 10000; try { [version](($x.out -split "`n" | Select-Object -First 1).Trim() -replace '^v', '') } catch { $null } }
+    } catch {}
+    if ($velho) { Write-Check 'Node.js no PATH' aviso "o Node.js v$($velho.versao) em $(Split-Path $velho.caminho -Parent) vem antes do portátil e vence: os hooks vão usar ele e não funcionam (precisa de 20.19 ou mais). Atualize ou tire esse Node do PATH" }
+}
+
+# Pacote: sem Node 20.19+ no sistema, oferece o Node.js portátil oficial (zip do nodejs.org conferido por sha256 e Authenticode).
+# Com o portátil já em uso, só garante o PATH. Define $script:node (e $script:nodeRecusado quando a pessoa disse não)
+function Step-PortableNode {
+    Write-Step 'Node.js (integração com o Claude Code e o celular)'
+    if ($script:node) {
+        if (Test-IsPortableNode $script:node $INSTALL_DIR) {
+            Write-Host "  ok, nada a fazer (Node.js portátil v$($script:nodeVersao) em $(Split-Path $script:node -Parent))" -ForegroundColor Green
+            Step-NodePath
+        } else { Write-Host "  ok, nada a fazer (Node.js v$($script:nodeVersao) do sistema: $($script:node))" -ForegroundColor Green }
+        return
+    }
+    $pi = Read-PackageInfo $RAIZ
+    $spec = Get-PortableNodeSpec $pi
+    if (-not $spec.ok) {
+        Write-Check 'Node portátil' aviso "$($spec.motivo). A integração com o Claude Code e o celular fica desligada"
+        return
+    }
+    $resposta = Get-PortableNodeConsent $spec.versao (Read-JsonFile $ARQ_INSTALACAO)
+    if ($null -eq $resposta) {
+        $script:nodeRecusado = $true
+        Write-Host '  Você recusou o Node.js portátil antes: não pergunto de novo com -Sim. A integração com o Claude Code e o celular segue desligada.' -ForegroundColor Yellow
+        Write-Host '  Para reconsiderar: rode o Notch.cmd (opção 1) e responda S.' -ForegroundColor DarkGray
+        return
+    }
+    if (-not $resposta) {
+        $script:nodeRecusado = $true
+        Write-Host '  Mantive sem Node.js: a integração com o Claude Code e o celular fica desligada (o notch abre normalmente).' -ForegroundColor Yellow
+        Write-Host '  Para ligar depois: rode o Notch.cmd (opção 1) e responda S, ou instale com winget install --id OpenJS.NodeJS.LTS -e.' -ForegroundColor DarkGray
+        return
+    }
+    $r = $null
+    try { $r = Install-PortableNode $spec $INSTALL_DIR }
+    catch { $r = @{ ok = $false; motivo = $_.Exception.Message } }
+    if (-not $r.ok) {
+        Write-Check 'Node portátil' aviso "$($r.motivo). A integração com o Claude Code e o celular fica desligada; rode de novo para tentar outra vez"
+        return
+    }
+    if (-not (Find-NodeTool)) {
+        Write-Check 'Node portátil' aviso "instalado em $(Join-Path $INSTALL_DIR 'node'), mas não passou como Node 20.19+ ($(if ($script:nodeVersao) { "v$($script:nodeVersao)" } else { 'não rodou' }))"
+        return
+    }
+    Write-Check 'Node.js' ok "portátil v$($script:nodeVersao) instalado em $(Split-Path $script:node -Parent)"
+    Step-NodePath
 }
 
 # ---------- DLLs do WebView2 ----------
@@ -541,7 +619,10 @@ function Write-InstallInfo([hashtable]$claude) {
     # tudo calculado antes, começando em $null (o PowerShell 5.1 grava {} no lugar de null para "$(if ...)" sem valor numa tabela)
     $tipo = 'clone'; $commit = $null; $tag = $null; $pasta = $null; $versaoPasta = $null; $anterior = $null; $pacoteSha = $null
     $nodeOrigem = 'sem'
-    if ($script:node) { $nodeOrigem = 'sistema' }
+    if ($script:node) {
+        $nodeOrigem = 'sistema'
+        if (Test-IsPortableNode $script:node $INSTALL_DIR) { $nodeOrigem = 'portatil' }
+    } elseif ($script:nodeRecusado) { $nodeOrigem = 'recusado' }
     $nodeTexto = $null
     if ($script:node) { $nodeTexto = "v$($script:nodeVersao)" }
     $head = Get-GitHeadInfo $RAIZ
@@ -692,10 +773,7 @@ function Invoke-InstalarPacote {
     $script:anterior = $nomeAnterior
 
     $claude = @{ hooks = 'pulado'; statusline = 'pulado' }
-    if (-not $script:node) {
-        Write-Host '  Sem o Node.js 20.19+ a integração com o Claude Code fica desligada (o notch abre normalmente).' -ForegroundColor Yellow
-        Write-Host '  Para ligar: winget install --id OpenJS.NodeJS.LTS -e (abra um terminal novo) e rode o comando de instalar de novo.' -ForegroundColor DarkGray
-    }
+    Step-PortableNode
     Step-Claude $claude
     Step-Shortcuts $APP
     Write-Step 'Registro da instalação'
@@ -831,6 +909,16 @@ function Invoke-Verificar {
         try { $probEntrada = Get-UninstallEntryProblem $INSTALL_DIR ([string]$pi.versao) } catch { $probEntrada = "não consegui ler: $($_.Exception.Message)" }
         if ($probEntrada) { Write-Check 'Aplicativos instalados' aviso "${probEntrada}: o Notch.cmd (opção 1) regrava" }
         else { Write-Check 'Aplicativos instalados' ok "Notch 2.0 $($pi.versao) em Configurações > Aplicativos > Aplicativos instalados" }
+        $nodePortatil = Join-Path $INSTALL_DIR 'node\node.exe'
+        if ([IO.File]::Exists($nodePortatil)) {
+            $verNode = $(try { ([IO.File]::ReadAllText((Join-Path $INSTALL_DIR 'node\versao.txt'))).Trim() } catch { '' })
+            $noPath = $null
+            try { $noPath = -not (Add-PathEntryText (Get-UserPathValue).valor (Get-NodePathEntry $INSTALL_DIR)).mudou } catch { $noPath = $null }
+            if ($noPath -eq $false) { Write-Check 'Node portátil' aviso "$(if ($verNode) { "v$verNode, " })a pasta node\ não está no PATH do usuário: o Notch.cmd (opção 1) acrescenta" }
+            else { Write-Check 'Node portátil' ok "$(if ($verNode) { "v$verNode, " })$(Join-Path $INSTALL_DIR 'node')$(if ($noPath) { ', no PATH do usuário' })" }
+        } elseif ($inst -and [string]$inst.nodeOrigem -eq 'recusado') {
+            Write-Check 'Node portátil' info 'recusado na instalação: a integração com o Claude Code e o celular está desligada (Notch.cmd, opção 1, para reconsiderar)'
+        }
     } else {
         $srcHash = Get-UiSourceHash
         $uiInfo = Read-JsonFile (Join-Path $DIST '.notch-build.json')
@@ -957,6 +1045,9 @@ function Remove-PacoteProgramaEEntrada {
     Write-Step '5. Programa'
     # esta pasta pode ser a cwd de quem chamou (ou a que vai ser apagada): sai dela antes
     try { Set-Location -LiteralPath ([IO.Path]::GetTempPath()) } catch {}
+    # a pasta do Node portátil sai do PATH do usuário (o resto do PATH não muda)
+    try { if (Remove-NodeFromUserPath $INSTALL_DIR) { Write-Host '  PATH do usuário: tirei a pasta do Node portátil' -ForegroundColor Green } }
+    catch { Write-Check 'PATH do usuário' aviso "não consegui tirar a pasta do Node portátil: $($_.Exception.Message). Tire à mão em Variáveis de ambiente" }
     $r = $null
     $temPrograma = (Test-PathEntry (Join-Path $INSTALL_DIR 'atual')) -or (Test-PathEntry (Join-Path $INSTALL_DIR 'versoes')) -or (Test-PathEntry (Join-Path $INSTALL_DIR 'node'))
     if (-not $temPrograma) { Write-Host "  ok, nada a fazer (não há programa em $INSTALL_DIR)" -ForegroundColor Green }

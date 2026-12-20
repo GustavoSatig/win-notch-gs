@@ -6,12 +6,17 @@
 # Precisa de notch2\ui\dist e notch2\host\lib prontos na raiz do repositório (num worktree: copie da main) e do Node na máquina.
 # Parte "Aplicativos instalados e desinstalar": a entrada vai para o NOTCH_FAKE_REGISTRY (JSON), nunca para o HKCU de verdade
 # (o teste compara a chave real antes e depois); o Desinstalar roda pelo QuietUninstallString gravado, como o Windows faria.
+# Parte "Node portátil" (w e v): o servidor local serve um zip no formato do nodejs.org com uma CÓPIA do node.exe assinado da máquina
+# (OpenJS Foundation, 20.19+; sem ele a parte v é pulada) e um zip com um "node.exe" de texto (nunca executado). O pacote.json de teste
+# traz o sha256 desses zips; NOTCH_SEM_NODE=1 faz o instalador ignorar o Node do sistema. O PATH do usuário vai para a chave "path" do
+# NOTCH_FAKE_REGISTRY (o teste compara o PATH de verdade antes e depois). NOTCH_NODE_RESPOSTA=s|n responde a pergunta (só com NOTCH_TESTE=1).
 # Rodar: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\testes\instalador.test.ps1
 # Sai com código 0 se tudo passou
 $ErrorActionPreference = 'Stop'
 $REPO = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $PS51 = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
 $script:failures = 0
+$script:inicio = Get-Date
 function Check([string]$name, $actual, $expected) {
     $ok = ($actual -join ',') -ceq ($expected -join ',')
     if ($ok) { Write-Host "ok    $name" } else { Write-Host "FALHA $name`n      esperado: $($expected -join ',')`n      veio:     $($actual -join ',')"; $script:failures++ }
@@ -122,6 +127,56 @@ function Invoke-QuietUninstall($env_) {
 function Get-Json([string]$f) { Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json }
 function Get-Versions([string]$inst) { $d = Join-Path $inst 'versoes'; if (Test-Path -LiteralPath $d) { @([IO.Directory]::GetDirectories($d) | ForEach-Object { Split-Path $_ -Leaf } | Sort-Object) } else { @() } }
 
+# ---------- apoio do Node portátil ----------
+function Write-TestEntry($zip, [string]$nome, [string]$texto) {
+    $e = $zip.CreateEntry($nome); $w = New-Object IO.StreamWriter($e.Open()); $w.Write($texto); $w.Dispose()
+}
+# Zip no formato do nodejs.org (node-v<x>-win-x64/...). $exeFonte = um node.exe de verdade (copiado); vazio = um "node.exe" de texto (nunca executado)
+function New-NodeZip([string]$dest, [string]$versao, [string]$exeFonte) {
+    $raiz = "node-v$versao-win-x64"
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent)
+    $z = [IO.Compression.ZipFile]::Open($dest, 'Create')
+    try {
+        if ($exeFonte) { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z, $exeFonte, "$raiz/node.exe", [IO.Compression.CompressionLevel]::Fastest) }
+        else { Write-TestEntry $z "$raiz/node.exe" 'isto nao e um executavel' }
+        Write-TestEntry $z "$raiz/npm.cmd" 'echo npm'
+        Write-TestEntry $z "$raiz/README.md" 'leia-me'
+        Write-TestEntry $z "$raiz/evil.dll" 'nao extraia'
+    } finally { $z.Dispose() }
+}
+# Release de teste: o pacote 0.6.0 com o Node do pacote.json trocado (o pacote.json não entra no arquivos.sha256; o zip é refeito)
+function New-NodeRelease([string]$nome, [string]$nodeVersao, [string]$nodeUrl, [string]$nodeSha) {
+    $dir = Join-Path $SRV $nome; $null = New-Item -ItemType Directory -Force -Path $dir
+    $pkg = Join-Path $BASE "pkg-$nome"
+    [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $SRV 'v0.6.0\notch-windows.zip'), $pkg)
+    $pj = Join-Path $pkg 'pacote.json'
+    $txt = [IO.File]::ReadAllText($pj)
+    $txt = $txt -replace '"nodeVersao": "[^"]*"', ('"nodeVersao": "' + $nodeVersao + '"')
+    $txt = $txt -replace '"nodeArquivo": "[^"]*"', ('"nodeArquivo": "node-v' + $nodeVersao + '-win-x64.zip"')
+    $txt = $txt -replace '"nodeUrl": "[^"]*"', ('"nodeUrl": "' + $nodeUrl + '"')
+    $txt = $txt -replace '"nodeSha256": "[^"]*"', ('"nodeSha256": "' + $nodeSha + '"')
+    [IO.File]::WriteAllText($pj, $txt, (New-Object Text.UTF8Encoding $false))
+    $zipOut = Join-Path $dir 'notch-windows.zip'
+    [IO.Compression.ZipFile]::CreateFromDirectory($pkg, $zipOut, [IO.Compression.CompressionLevel]::Fastest, $false)
+    $h = (Get-FileHash $zipOut -Algorithm SHA256).Hash.ToLower()
+    [IO.File]::WriteAllText("$zipOut.sha256", "$h  notch-windows.zip`n", (New-Object Text.UTF8Encoding $false))
+    Remove-TestTree $pkg
+}
+# PATH do usuário no registro falso: { valor, tipo }
+function Set-FakeUserPath($env_, [string]$valor, [string]$tipo) {
+    [IO.File]::WriteAllText($env_.NOTCH_FAKE_REGISTRY, (ConvertTo-Json @{ path = @{ valor = $valor; tipo = $tipo } } -Depth 5), (New-Object Text.UTF8Encoding $false))
+}
+function Get-FakeUserPath($env_) { $j = Get-Json $env_.NOTCH_FAKE_REGISTRY; if ($j.PSObject.Properties.Name -contains 'path') { $j.path } else { $null } }
+# PATH do usuário de verdade, sem expandir (só para provar que o teste não mexeu nele)
+function Get-RealUserPath {
+    try {
+        $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+        $v = $k.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $t = $k.GetValueKind('Path').ToString(); $k.Dispose()
+        "$t|$v"
+    } catch { '' }
+}
+
 # ---------- o que não pode mudar no sistema real ----------
 $real = @{
     prog = (Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\Notch'))
@@ -130,6 +185,7 @@ $real = @{
     claude = $(try { (Get-FileHash (Join-Path $env:USERPROFILE '.claude\settings.json') -Algorithm SHA256 -ErrorAction Stop).Hash } catch { '' })
     instalacao = $(try { (Get-Item (Join-Path $env:LOCALAPPDATA 'gustavo-notch\instalacao.json') -ErrorAction Stop).LastWriteTimeUtc.Ticks } catch { 0 })
     registro = $(try { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\GustavoSatig.Notch' -ErrorAction Stop) | ConvertTo-Json -Compress } catch { '' })
+    userPath = (Get-RealUserPath)
 }
 
 try {
@@ -548,6 +604,247 @@ try {
         Check 'u: depois, os 4 ok' (@(Get-NotchShortcutStatus $comIco | ForEach-Object { $_.state }) -join ',') 'ok,ok,ok,ok'
     } finally { foreach ($k in $salvo.Keys) { [Environment]::SetEnvironmentVariable($k, $salvo[$k]) } }
 
+    # ---------- w: funções do Node portátil (sem instalar nada) ----------
+    Write-Host '# w: PATH, endereço oficial e Node velho na frente (funções puras, num escopo à parte)'
+    $salvoEnv = @{}; foreach ($k in 'NOTCH_FAKE_REGISTRY', 'NOTCH_TESTE', 'PATH') { $salvoEnv[$k] = [Environment]::GetEnvironmentVariable($k) }
+    try {
+        $fakeW = Join-Path $BASE 'registro-w.json'
+        & {
+            . (Join-Path $REPO 'scripts\notch-pacote.ps1')
+            $env:NOTCH_FAKE_REGISTRY = $fakeW
+            # entrada do PATH
+            $padrao = Join-Path $env:LOCALAPPDATA 'Programs\Notch'
+            Check 'w: pasta padrão vai com %LOCALAPPDATA% literal' (Get-NodePathEntry $padrao) '%LOCALAPPDATA%\Programs\Notch\node'
+            Check 'w: pasta padrão com barra no fim: igual' (Get-NodePathEntry ($padrao + '\')) '%LOCALAPPDATA%\Programs\Notch\node'
+            Check 'w: pasta trocada vai por extenso' (Get-NodePathEntry 'D:\Meu Notch') 'D:\Meu Notch\node'
+            # texto do PATH
+            $r = Add-PathEntryText 'C:\a;%USERPROFILE%\bin' 'C:\n\node'
+            Check 'w: acrescenta no fim' $r.texto 'C:\a;%USERPROFILE%\bin;C:\n\node'; Check 'w: acrescentou' $r.mudou $true
+            $r = Add-PathEntryText 'C:\a;' 'C:\n\node'; Check 'w: PATH que termina em ; não duplica o ;' $r.texto 'C:\a;C:\n\node'
+            $r = Add-PathEntryText '' 'C:\n\node'; Check 'w: PATH vazio' $r.texto 'C:\n\node'
+            $r = Add-PathEntryText 'C:\a;C:\N\NODE\' 'C:\n\node'; Check 'w: já está (maiúsculas e barra final): não muda' $r.mudou $false
+            $r = Add-PathEntryText ('C:\a;' + '%LOCALAPPDATA%\Programs\Notch\node') ((Join-Path $env:LOCALAPPDATA 'Programs\Notch') + '\node')
+            Check 'w: já está (literal x por extenso): não muda' $r.mudou $false
+            $r = Remove-PathEntryText 'C:\a;%USERPROFILE%\bin;C:\n\node;C:\z;' 'C:\n\node'
+            Check 'w: tira só a entrada; o resto fica igual' $r.texto 'C:\a;%USERPROFILE%\bin;C:\z;'; Check 'w: tirou' $r.mudou $true
+            $r = Remove-PathEntryText 'C:\a;C:\z' 'C:\n\node'; Check 'w: sem a entrada: não muda' $r.mudou $false
+            # registro falso: o tipo é preservado
+            $instW = Join-Path $BASE 'inst-w'
+            Set-UserPathValue 'C:\Ferramentas;%USERPROFILE%\bin' 'ExpandString'
+            $r = Add-NodeToUserPath $instW
+            Check 'w: ExpandString: adicionado' $r.estado 'adicionado'; Check 'w: ExpandString: tipo' $r.tipo 'ExpandString'
+            $g = Get-UserPathValue
+            Check 'w: ExpandString: valor' $g.valor ('C:\Ferramentas;%USERPROFILE%\bin;' + (Join-Path $instW 'node')); Check 'w: ExpandString: tipo gravado' $g.tipo 'ExpandString'
+            Check 'w: de novo: já estava' (Add-NodeToUserPath $instW).estado 'ja-estava'
+            Check 'w: de novo: valor igual' (Get-UserPathValue).valor $g.valor
+            Check 'w: tirar: tirou' (Remove-NodeFromUserPath $instW) $true
+            Check 'w: tirar: valor de antes, igual' (Get-UserPathValue).valor 'C:\Ferramentas;%USERPROFILE%\bin'; Check 'w: tirar: tipo de antes' (Get-UserPathValue).tipo 'ExpandString'
+            Check 'w: tirar de novo: nada' (Remove-NodeFromUserPath $instW) $false
+            Set-UserPathValue 'C:\Ferramentas' 'String'
+            $r = Add-NodeToUserPath $padrao
+            Check 'w: REG_SZ não ganha %LOCALAPPDATA%: vai por extenso' $r.entrada ((Join-Path $padrao 'node')); Check 'w: REG_SZ: o tipo não muda' (Get-UserPathValue).tipo 'String'
+            [void](Remove-NodeFromUserPath $padrao); Check 'w: REG_SZ: tirar volta ao de antes' (Get-UserPathValue).valor 'C:\Ferramentas'
+            Set-UserPathValue 'C:\Ferramentas' 'ExpandString'
+            $r = Add-NodeToUserPath $padrao
+            Check 'w: pasta padrão em ExpandString: vai o literal' $r.entrada '%LOCALAPPDATA%\Programs\Notch\node'
+            Check 'w: pasta padrão: o literal está no PATH gravado' (Get-UserPathValue).valor 'C:\Ferramentas;%LOCALAPPDATA%\Programs\Notch\node'
+            [void](Remove-NodeFromUserPath $padrao)
+            Remove-Item -LiteralPath $fakeW -ErrorAction SilentlyContinue
+            $r = Add-NodeToUserPath $instW
+            Check 'w: sem PATH no registro: cria ExpandString' (Get-UserPathValue).tipo 'ExpandString'; Check 'w: sem PATH no registro: só a pasta' (Get-UserPathValue).valor (Join-Path $instW 'node')
+            # o registro falso guarda as outras chaves
+            $reg = Read-FakeRegistry; $reg['uninstall'] = [ordered]@{ DisplayName = 'x' }; Write-FakeRegistry $reg
+            [void](Remove-NodeFromUserPath $instW)
+            Check 'w: mexer no PATH preserva a chave uninstall' (Read-FakeRegistry)['uninstall'].DisplayName 'x'
+
+            # Node velho na frente do PATH
+            $velhoDir = Join-Path $BASE 'velho-w'; $novoDir = Join-Path $BASE 'novo-w'; $portDir = Join-Path $BASE 'port-w'
+            foreach ($d in $velhoDir, $novoDir, $portDir) { $null = New-Item -ItemType Directory -Force -Path $d; [IO.File]::WriteAllText((Join-Path $d 'node.exe'), 'x') }
+            $v18 = { param($e) [version]'18.20.4' }; $v22 = { param($e) [version]'22.21.1' }; $vnada = { param($e) $null }
+            $env:PATH = "$velhoDir;$portDir"
+            $s = Find-ShadowingNode $portDir ([version]'20.19') $v18
+            Check 'w: node 18 antes do portátil: vence' $s.caminho (Join-Path $velhoDir 'node.exe'); Check 'w: versão do que vence' $s.versao.ToString() '18.20.4'
+            Assert 'w: node 22 antes do portátil: não é problema' ($null -eq (Find-ShadowingNode $portDir ([version]'20.19') $v22))
+            $env:PATH = "$portDir;$velhoDir"
+            # o instalador põe a pasta do portátil na frente do PATH do processo; num terminal novo ela fica no FIM do PATH do usuário
+            # (por isso a função ignora a pasta do portátil onde quer que ela esteja e olha os outros node.exe)
+            Assert 'w: portátil na frente do PATH do processo: o node velho de depois ainda é apontado' ($null -ne (Find-ShadowingNode $portDir ([version]'20.19') $v18))
+            $env:PATH = "$portDir"
+            Assert 'w: só o portátil no PATH: nada vence' ($null -eq (Find-ShadowingNode $portDir ([version]'20.19') $v18))
+            $env:PATH = "$velhoDir;$novoDir;$portDir"
+            $s = Find-ShadowingNode $portDir ([version]'20.19') { param($e) if ($e -like "$velhoDir*") { $null } else { [version]'22.1.0' } }
+            Assert 'w: o que não roda é pulado; o seguinte (22) decide: sem problema' ($null -eq $s)
+            Assert 'w: sem node nenhum no PATH: nada' ($null -eq (Find-ShadowingNode $portDir ([version]'20.19') $vnada))
+
+            # endereço e dados do pacote.json
+            $ok = [pscustomobject]@{ nodeVersao = '24.24.0'; nodeArquivo = 'node-v24.24.0-win-x64.zip'; nodeUrl = 'https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip'; nodeSha256 = ('a' * 64) }
+            Check 'w: spec oficial: ok' (Get-PortableNodeSpec $ok).ok $true
+            $x = $ok.PSObject.Copy(); $x.nodeUrl = 'https://example.com/dist/v24.24.0/node-v24.24.0-win-x64.zip'; Check 'w: spec: outro site recusado' (Get-PortableNodeSpec $x).ok $false
+            $x = $ok.PSObject.Copy(); $x.nodeUrl = 'http://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip'; Check 'w: spec: http recusado' (Get-PortableNodeSpec $x).ok $false
+            $x = $ok.PSObject.Copy(); $x.nodeUrl = 'https://nodejs.org.evil.com/dist/v24.24.0/node-v24.24.0-win-x64.zip'; Check 'w: spec: domínio parecido recusado' (Get-PortableNodeSpec $x).ok $false
+            $x = $ok.PSObject.Copy(); $x.nodeUrl = 'http://127.0.0.1:9/node/node-v24.24.0-win-x64.zip'; $env:NOTCH_TESTE = ''
+            Check 'w: spec: 127.0.0.1 fora do teste recusado' (Get-PortableNodeSpec $x).ok $false
+            $env:NOTCH_TESTE = '1'; Check 'w: spec: 127.0.0.1 com NOTCH_TESTE=1 vale' (Get-PortableNodeSpec $x).ok $true
+            $x = $ok.PSObject.Copy(); $x.nodeUrl = 'http://192.168.0.5:9/node/node-v24.24.0-win-x64.zip'; Check 'w: spec: outro IP, mesmo no teste, recusado' (Get-PortableNodeSpec $x).ok $false
+            $env:NOTCH_TESTE = ''
+            $x = $ok.PSObject.Copy(); $x.nodeSha256 = 'xyz'; Check 'w: spec: sha inválido' (Get-PortableNodeSpec $x).ok $false
+            $x = $ok.PSObject.Copy(); $x.nodeArquivo = 'node-v24.0.0-win-x64.zip'; Check 'w: spec: arquivo de outra versão' (Get-PortableNodeSpec $x).ok $false
+            $x = $ok.PSObject.Copy(); $x.nodeUrl = $null; Check 'w: spec: pacote sem o Node' (Get-PortableNodeSpec $x).ok $false
+            Check 'w: spec: sem pacote.json' (Get-PortableNodeSpec $null).ok $false
+            Check 'w: Test-IsPortableNode: dentro de node\' (Test-IsPortableNode 'D:\i\node\node.exe' 'D:\i') $true
+            Check 'w: Test-IsPortableNode: nodejs do sistema' (Test-IsPortableNode 'C:\Program Files\nodejs\node.exe' 'D:\i') $false
+            Check 'w: Test-IsPortableNode: pasta parecida (node2)' (Test-IsPortableNode 'D:\i\node2\node.exe' 'D:\i') $false
+        }
+    } finally { foreach ($k in $salvoEnv.Keys) { [Environment]::SetEnvironmentVariable($k, $salvoEnv[$k]) } }
+    # o C# do aviso (WM_SETTINGCHANGE) compila no PowerShell 5.1 (C# 5), em processo separado; só compila, não manda aviso nenhum
+    $cmdCs = "& { . '" + (Join-Path $REPO 'scripts\notch-pacote.ps1') + "'; Add-Type -TypeDefinition (Get-EnvBroadcastSource); if ([NotchInstall.EnvBroadcast]::Send) { 'compilou' } }"
+    $r = Invoke-Proc $PS51 ('-NoProfile -ExecutionPolicy Bypass -Command "' + ($cmdCs -replace '"', '\"') + '"') @{}
+    Assert 'w: o C# do WM_SETTINGCHANGE compila (C# 5)' ($r.code -eq 0 -and $r.out -match 'compilou') $r.out
+
+    # ---------- v: Node portátil instalado de verdade (zip falso servido em 127.0.0.1) ----------
+    Write-Host '# v: Node portátil (sem Node no sistema)'
+    $nodeFonte = $null
+    foreach ($c in @(Get-Command node.exe -All -CommandType Application -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })) {
+        $s = Get-AuthenticodeSignature -LiteralPath $c
+        $vv = $null; try { $vv = [version]((& $c --version).Trim().TrimStart('v')) } catch {}
+        if ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match 'O=OpenJS Foundation' -and $vv -and $vv -ge [version]'20.19') { $nodeFonte = $c; $nodeVer = $vv.ToString(); break }
+    }
+    if (-not $nodeFonte) { Write-Host 'pulado: v (nenhum node.exe assinado pela OpenJS Foundation, 20.19+, nesta máquina)' }
+    else {
+        $bs = "http://127.0.0.1:$($script:port)"
+        New-NodeZip (Join-Path $SRV "node\ok\node-v$nodeVer-win-x64.zip") $nodeVer $nodeFonte
+        New-NodeZip (Join-Path $SRV "node\ruim\node-v$nodeVer-win-x64.zip") $nodeVer ''
+        $shaOk = (Get-FileHash (Join-Path $SRV "node\ok\node-v$nodeVer-win-x64.zip") -Algorithm SHA256).Hash.ToLower()
+        $shaRuim = (Get-FileHash (Join-Path $SRV "node\ruim\node-v$nodeVer-win-x64.zip") -Algorithm SHA256).Hash.ToLower()
+        New-NodeRelease 'rel-node-ok' $nodeVer "$bs/node/ok/node-v$nodeVer-win-x64.zip" $shaOk
+        New-NodeRelease 'rel-node-ruim' $nodeVer "$bs/node/ruim/node-v$nodeVer-win-x64.zip" $shaRuim
+        New-NodeRelease 'rel-node-sha' $nodeVer "$bs/node/ok/node-v$nodeVer-win-x64.zip" ('a' * 64)
+        $seedPath = 'C:\Ferramentas;%USERPROFILE%\bin'
+
+        # v1: instala (sem Node no sistema)
+        $V = New-TestEnv 'v'; $V.NOTCH_SEM_NODE = '1'; Set-FakeUserPath $V $seedPath 'ExpandString'
+        Set-Latest '0.6.0' 'rel-node-ok'
+        $r = Invoke-OneLiner $V
+        Check 'v1: código 0' $r.code 0
+        Write-Host ('      (passo do Node) ' + (($r.out -split "`n" | Where-Object { $_ -match 'Node|PATH|assinatura|sha256' } | ForEach-Object { $_.Trim() }) -join ' | '))
+        Assert 'v1: baixou o Node e conferiu o sha256' ($r.out -match 'Baixando o Node\.js' -and $r.out -match 'sha256 conferido') $r.out
+        Assert 'v1: conferiu a assinatura' ($r.out -match 'assinatura conferida \(OpenJS Foundation\)') $r.out
+        $nodeDirV = Join-Path $V.NOTCH_INSTALL_DIR 'node'
+        Assert 'v1: node\node.exe existe' (Test-Path -LiteralPath (Join-Path $nodeDirV 'node.exe'))
+        Check 'v1: só o node.exe e o versao.txt (nada do resto do zip)' @([IO.Directory]::GetFileSystemEntries($nodeDirV) | ForEach-Object { Split-Path $_ -Leaf } | Sort-Object) @('node.exe', 'versao.txt')
+        Check 'v1: versao.txt' ((Get-Content (Join-Path $nodeDirV 'versao.txt') -Raw).Trim()) $nodeVer
+        Check 'v1: o node.exe é o do zip (tamanho)' (Get-Item (Join-Path $nodeDirV 'node.exe')).Length (Get-Item $nodeFonte).Length
+        Check 'v1: o node.exe tem assinatura válida' (Get-AuthenticodeSignature -LiteralPath (Join-Path $nodeDirV 'node.exe')).Status.ToString() 'Valid'
+        $pv = Get-FakeUserPath $V
+        Check 'v1: PATH do usuário (falso): a pasta no fim' $pv.valor ($seedPath + ';' + $nodeDirV)
+        Check 'v1: PATH do usuário (falso): o tipo REG_EXPAND_SZ continua' $pv.tipo 'ExpandString'
+        Assert 'v1: pede para fechar e abrir os programas' ($r.out -match 'Feche e abra de novo o VS Code') $r.out
+        $infoV = Get-Json (Join-Path $V.NOTCH_DATA_DIR 'instalacao.json')
+        Check 'v1: instalacao.json nodeOrigem' $infoV.nodeOrigem 'portatil'
+        Check 'v1: instalacao.json node' $infoV.node "v$nodeVer"
+        Assert 'v1: os hooks foram instalados (o Node portátil rodou o instalador)' ((Get-Content $V.NOTCH_CLAUDE_SETTINGS -Raw).Contains('notch/claude/hook.js'))
+        $hooksV1 = [regex]::Matches((Get-Content $V.NOTCH_CLAUDE_SETTINGS -Raw), 'notch/claude/hook\.js').Count
+        Assert 'v1: sobrou nada da pasta temporária do Node' (@(Get-ChildItem ([IO.Path]::GetTempPath()) -Directory -Filter 'notch-node-*' -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -gt $script:inicio }).Count -eq 0)
+        Assert 'v1: o PATH de verdade do usuário não mudou' ((Get-RealUserPath) -eq $real.userPath)
+
+        # v2: de novo (nada a baixar, PATH uma vez só)
+        Move-Item (Join-Path $SRV 'node') (Join-Path $SRV 'node-fora')   # se tentasse baixar o Node, falharia
+        $r = Invoke-OneLiner $V
+        Check 'v2: código 0' $r.code 0
+        Assert 'v2: não baixou o Node' ($r.out -notmatch 'Baixando o Node') $r.out
+        Assert 'v2: diz que o portátil já está em uso' ($r.out -match 'Node\.js port.til v' -and $r.out -match 'nada a fazer') $r.out
+        Assert 'v2: PATH: nada a fazer' ($r.out -match 'PATH do usu.rio: ok, nada a fazer') $r.out
+        $pv2 = Get-FakeUserPath $V
+        Check 'v2: PATH não duplicou' $pv2.valor ($seedPath + ';' + $nodeDirV)
+        Check 'v2: PATH: a pasta aparece uma vez' @(($pv2.valor -split ';') | Where-Object { $_ -eq $nodeDirV }).Count 1
+        Check 'v2: nodeOrigem continua portatil' (Get-Json (Join-Path $V.NOTCH_DATA_DIR 'instalacao.json')).nodeOrigem 'portatil'
+        Check 'v2: hooks sem duplicar' ([regex]::Matches((Get-Content $V.NOTCH_CLAUDE_SETTINGS -Raw), 'notch/claude/hook\.js').Count) $hooksV1
+        # Verificar mostra o portátil e acusa o PATH sem a pasta
+        $atualV = Join-Path $V.NOTCH_INSTALL_DIR 'atual'
+        $r = Invoke-NotchFrom $atualV $V '-Acao Verificar'
+        Assert 'v2: Verificar: Node portátil [ok] e no PATH' ($r.out -match '\[ok\]\s+Node port.til.*no PATH do usu.rio') $r.out
+        Set-FakeUserPath $V $seedPath 'ExpandString'
+        $r = Invoke-NotchFrom $atualV $V '-Acao Verificar'
+        Assert 'v2: Verificar: PATH sem a pasta: aviso' ($r.out -match '\[aviso\]\s+Node port.til.*n.o est. no PATH') $r.out
+        Check 'v2: Verificar com aviso não é falha' $r.code 0
+        # a instalação de novo recoloca no PATH
+        $r = Invoke-OneLiner $V
+        Check 'v2: PATH sem a pasta + instalar: volta uma vez' (Get-FakeUserPath $V).valor ($seedPath + ';' + $nodeDirV)
+        Move-Item (Join-Path $SRV 'node-fora') (Join-Path $SRV 'node')
+
+        # v3: node.exe sem assinatura
+        $V3 = New-TestEnv 'v-ruim'; $V3.NOTCH_SEM_NODE = '1'; Set-FakeUserPath $V3 $seedPath 'ExpandString'
+        Set-Latest '0.6.0' 'rel-node-ruim'
+        $r = Invoke-OneLiner $V3
+        Check 'v3: a instalação segue (código 0)' $r.code 0
+        Write-Host ('      (passo do Node) ' + (($r.out -split "`n" | Where-Object { $_ -match 'Node|assinatura' } | ForEach-Object { $_.Trim() }) -join ' | '))
+        Assert 'v3: recusa o node.exe sem assinatura válida' ($r.out -match 'assinatura') $r.out
+        Assert 'v3: avisa que a integração fica desligada' ($r.out -match 'integra..o com o Claude Code e o celular fica desligada') $r.out
+        Assert 'v3: nenhum node.exe ficou (nem .novo): a pasta node\ nem existe' (-not (Test-Path -LiteralPath (Join-Path $V3.NOTCH_INSTALL_DIR 'node')))
+        Check 'v3: PATH do usuário (falso) não mudou' (Get-FakeUserPath $V3).valor $seedPath
+        $iv3 = Get-Json (Join-Path $V3.NOTCH_DATA_DIR 'instalacao.json')
+        Check 'v3: nodeOrigem sem' $iv3.nodeOrigem 'sem'; Check 'v3: hooks sem-node' $iv3.claude.hooks 'sem-node'
+        Assert 'v3: nenhum hook gravado' (-not (Get-Content $V3.NOTCH_CLAUDE_SETTINGS -Raw).Contains('hook.js'))
+
+        # v4: sha256 do pacote.json não bate com o zip do Node
+        $V4 = New-TestEnv 'v-sha'; $V4.NOTCH_SEM_NODE = '1'; Set-FakeUserPath $V4 $seedPath 'ExpandString'
+        Set-Latest '0.6.0' 'rel-node-sha'
+        $r = Invoke-OneLiner $V4
+        Check 'v4: a instalação segue (código 0)' $r.code 0
+        Assert 'v4: recusa pelo sha256' ($r.out -match 'sha256 do Node\.js baixado n.o bate') $r.out
+        Assert 'v4: nada instalado' (-not (Test-Path -LiteralPath (Join-Path $V4.NOTCH_INSTALL_DIR 'node')))
+        Check 'v4: PATH não mudou' (Get-FakeUserPath $V4).valor $seedPath
+
+        # v5: recusar (interativo simulado) e depois -Sim: não pergunta de novo; depois aceitar
+        $V5 = New-TestEnv 'v-recusa'; $V5.NOTCH_SEM_NODE = '1'; Set-FakeUserPath $V5 $seedPath 'ExpandString'
+        Set-Latest '0.6.0' 'rel-node-ok'
+        $V5r = $V5.Clone(); $V5r.NOTCH_NODE_RESPOSTA = 'n'
+        $r = Invoke-OneLiner $V5r
+        Check 'v5: recusar: código 0' $r.code 0
+        Assert 'v5: recusar: mensagem' ($r.out -match 'Mantive sem Node\.js') $r.out
+        Assert 'v5: recusar: nada baixado' ($r.out -notmatch 'Baixando o Node' -and -not (Test-Path -LiteralPath (Join-Path $V5.NOTCH_INSTALL_DIR 'node')))
+        Check 'v5: recusar: nodeOrigem recusado' (Get-Json (Join-Path $V5.NOTCH_DATA_DIR 'instalacao.json')).nodeOrigem 'recusado'
+        Check 'v5: recusar: PATH não mudou' (Get-FakeUserPath $V5).valor $seedPath
+        Move-Item (Join-Path $SRV 'node') (Join-Path $SRV 'node-fora')   # se perguntasse e aceitasse, o download falharia
+        $r = Invoke-OneLiner $V5   # NOTCH_SIM=1, sem NOTCH_NODE_RESPOSTA: como o -Sim do botão de atualizar
+        Check 'v5: -Sim depois de recusar: código 0' $r.code 0
+        Assert 'v5: -Sim depois de recusar: não pergunta nem baixa' ($r.out -match 'n.o pergunto de novo' -and $r.out -notmatch 'Baixando o Node') $r.out
+        Check 'v5: -Sim depois de recusar: continua recusado' (Get-Json (Join-Path $V5.NOTCH_DATA_DIR 'instalacao.json')).nodeOrigem 'recusado'
+        $r = Invoke-NotchFrom (Join-Path $V5.NOTCH_INSTALL_DIR 'atual') $V5 '-Acao Verificar'
+        Assert 'v5: Verificar mostra o recusado' ($r.out -match 'Node port.til.*recusado') $r.out
+        Move-Item (Join-Path $SRV 'node-fora') (Join-Path $SRV 'node')
+        $V5s = $V5.Clone(); $V5s.NOTCH_NODE_RESPOSTA = 's'
+        $r = Invoke-OneLiner $V5s
+        Check 'v5: mudou de ideia (S): código 0' $r.code 0
+        Assert 'v5: mudou de ideia: instalou' (Test-Path -LiteralPath (Join-Path $V5.NOTCH_INSTALL_DIR 'node\node.exe'))
+        Check 'v5: mudou de ideia: nodeOrigem portatil' (Get-Json (Join-Path $V5.NOTCH_DATA_DIR 'instalacao.json')).nodeOrigem 'portatil'
+        Check 'v5: mudou de ideia: PATH' (Get-FakeUserPath $V5).valor ($seedPath + ';' + (Join-Path $V5.NOTCH_INSTALL_DIR 'node'))
+
+        # v6: Node do sistema (22) não pede o portátil
+        $V6 = New-TestEnv 'v-sistema'; Set-FakeUserPath $V6 $seedPath 'ExpandString'
+        Set-Latest '0.6.0' 'rel-node-ok'
+        $r = Invoke-OneLiner $V6
+        Check 'v6: código 0' $r.code 0
+        Assert 'v6: usa o Node do sistema, não baixa' ($r.out -match 'do sistema' -and $r.out -notmatch 'Baixando o Node') $r.out
+        Check 'v6: nodeOrigem sistema' (Get-Json (Join-Path $V6.NOTCH_DATA_DIR 'instalacao.json')).nodeOrigem 'sistema'
+        Check 'v6: PATH não mudou' (Get-FakeUserPath $V6).valor $seedPath
+        Assert 'v6: sem pasta node\' (-not (Test-Path -LiteralPath (Join-Path $V6.NOTCH_INSTALL_DIR 'node')))
+
+        # v7: Desinstalar tira o Node, a pasta e a entrada do PATH, e ainda remove os hooks com o Node portátil
+        Assert 'v7: antes, o PATH tem a pasta' ((Get-FakeUserPath $V).valor.EndsWith($nodeDirV))
+        Assert 'v7: antes, os hooks estão no settings' ((Get-Content $V.NOTCH_CLAUDE_SETTINGS -Raw).Contains('notch/claude/hook.js'))
+        $r = Invoke-QuietUninstall $V
+        Check 'v7: código 0' $r.code 0
+        Assert 'v7: avisa que tirou do PATH' ($r.out -match 'tirei a pasta do Node port.til') $r.out
+        $pvf = Get-FakeUserPath $V
+        Check 'v7: PATH de antes, igual (sem a pasta)' $pvf.valor $seedPath
+        Check 'v7: PATH: o tipo REG_EXPAND_SZ continua' $pvf.tipo 'ExpandString'
+        Assert 'v7: a pasta node\ saiu (a instalação inteira saiu)' (-not (Test-Path -LiteralPath $V.NOTCH_INSTALL_DIR))
+        Assert 'v7: os hooks saíram do settings (o Node portátil rodou antes de ser apagado)' (-not (Get-Content $V.NOTCH_CLAUDE_SETTINGS -Raw).Contains('notch/claude/hook.js')) $r.out
+        Assert 'v7: a entrada de Aplicativos instalados saiu e a chave path ficou' (((Get-Json $V.NOTCH_FAKE_REGISTRY).PSObject.Properties.Name -notcontains 'uninstall') -and ((Get-Json $V.NOTCH_FAKE_REGISTRY).PSObject.Properties.Name -contains 'path'))
+        Set-Latest '0.6.0'
+    }
+
     # ---------- o sistema real não mudou ----------
     Write-Host '# sistema real intacto'
     Assert 'real: Programs\Notch' ((Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\Notch')) -eq $real.prog)
@@ -561,6 +858,7 @@ try {
     Check 'real: instalacao.json' $ticks $real.instalacao
     $regAgora = $(try { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\GustavoSatig.Notch' -ErrorAction Stop) | ConvertTo-Json -Compress } catch { '' })
     Check 'real: HKCU ...\Uninstall\GustavoSatig.Notch' $regAgora $real.registro
+    Check 'real: HKCU\Environment\Path (valor e tipo)' (Get-RealUserPath) $real.userPath
 } catch {
     Write-Host "FALHA inesperada: $($_.Exception.Message)`n$($_.ScriptStackTrace)"
     $script:failures++

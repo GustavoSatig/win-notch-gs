@@ -47,7 +47,8 @@ Daqui até "Instalado por pacote" tudo descreve o caminho B (o clone).
   - a interface pronta (GitHub Releases), se **não** houver Node.
 - **Node.js 20.19 ou mais novo** é opcional:
   - com Node: compila a interface na máquina e instala a integração com o Claude Code;
-  - sem Node: o instalador explica e oferece `winget install --id OpenJS.NodeJS.LTS -e`; se você recusar, baixa a interface pronta e **deixa a integração do Claude desligada** (avisa).
+  - sem Node: o instalador explica e oferece `winget install --id OpenJS.NodeJS.LTS -e`; se você recusar, baixa a interface pronta e **deixa a integração do Claude desligada** (avisa);
+  - **instalado por pacote** (o comando do caminho A): sem Node 20.19+ ele oferece o **Node.js portátil oficial**, sem admin e sem winget (veja "Node.js portátil" abaixo).
 
 ## O menu do `Notch.cmd`
 ```
@@ -140,17 +141,26 @@ O que o comando faz:
 1. Confere o Windows (64 bits), o PowerShell liberado (`FullLanguage`) e o TLS 1.2.
 2. Descobre a última release (API pública do GitHub, sem token) e baixa o `notch-windows.zip` e o `.sha256` numa pasta temporária.
 3. Confere o **sha256** (sem hash, não instala), recusa zip com caminho fora da pasta (`../x`), extrai em `versoes\<versão>.novo`, confere o `pacote.json` e todos os arquivos pelo `arquivos.sha256`, tira a marca da internet (`Unblock-File`) e só então renomeia para `versoes\<versão>`.
-4. Entrega para o `scripts\notch.ps1` do pacote (`-Acao Instalar`), que confere as DLLs (assinatura da Microsoft), troca a junção `atual`, instala os hooks e a status line do Claude Code (com o Node do sistema; **sem Node a integração fica desligada**, o notch abre normalmente), cria os 4 atalhos (com o ícone do notch), grava o `instalacao.json`, registra o **Notch 2.0 em Configurações › Aplicativos › Aplicativos instalados**, apaga as versões velhas (fica a ativa e a anterior) e abre o notch.
+4. Entrega para o `scripts\notch.ps1` do pacote (`-Acao Instalar`), que confere as DLLs (assinatura da Microsoft), troca a junção `atual`, oferece o Node.js portátil se a máquina não tem Node 20.19+, instala os hooks e a status line do Claude Code (**sem Node a integração fica desligada**, o notch abre normalmente), cria os 4 atalhos (com o ícone do notch), grava o `instalacao.json`, registra o **Notch 2.0 em Configurações › Aplicativos › Aplicativos instalados**, apaga as versões velhas (fica a ativa e a anterior) e abre o notch.
 
 Onde fica (`%LOCALAPPDATA%\Programs\Notch`):
 ```
 atual\          junção para versoes\<versão> (atalhos, hooks e registro apontam sempre para cá)
 versoes\0.7.0\  o conteúdo do zip (pacote.json e arquivos.sha256 na raiz)
 versoes\0.6.2\  a anterior (uma só, para voltar)
+node\          o Node.js portátil (só se a máquina não tinha Node 20.19+), fora das versões
 ```
 Os dados (config, agenda, fixados, fila) ficam, como sempre, em `%LOCALAPPDATA%\gustavo-notch\`.
 
 - **Atualizar:** rode o mesmo comando, ou o `Notch.cmd` da pasta `atual` (opção 1, "Atualizar"). Mesma versão e arquivos íntegros: "nada a baixar". Versão ativa com arquivo faltando ou mexido: baixa de novo e instala em `versoes\<versão>-2`. Uma versão específica: `... -Versao 0.7.0` (com `-File`; o `iex` não recebe parâmetro, use as variáveis `NOTCH_SIM=1` e `NOTCH_SEM_ABRIR=1`).
+- **Node.js portátil:** só se a máquina não tem Node 20.19+ (o do sistema vale sempre). O instalador pergunta `Baixar o Node.js portátil oficial (nodejs.org, v<x>, ~35 MB, sem admin)? (S/n)` (com `-Sim`, vale o padrão S). Ele não usa winget nem pede admin, e nada é executado antes das conferências:
+  1. baixa o zip oficial do **nodejs.org** (o endereço e o **sha256** vêm do `pacote.json`, fixados na release; endereço de outro site é recusado) e confere o sha256;
+  2. extrai **só** `node.exe` para `node\node.exe.novo` e confere a assinatura Authenticode: tem de ser `Valid` e da **OpenJS Foundation** (ou Node.js Foundation); senão apaga e avisa, e a integração fica desligada;
+  3. troca pelo `node\node.exe` (se o antigo está em uso, fica o antigo, com aviso) e grava `node\versao.txt`;
+  4. põe a pasta `node\` no **PATH do usuário** (`HKCU\Environment\Path`, sem admin, uma vez só, no fim, mantendo o tipo do valor; o `%LOCALAPPDATA%` fica literal) e avisa o Windows da mudança. **Feche e abra de novo o VS Code, os terminais e o Claude Desktop**: só os abertos depois enxergam o Node. Se há um Node velho (< 20.19) antes dele no PATH, o instalador avisa que ele vence o portátil.
+  - **Recusou?** Fica `nodeOrigem: "recusado"` no `instalacao.json`: com `-Sim` (o botão de atualizar do notch) ele não pergunta de novo. Para reconsiderar, rode o `Notch.cmd` (opção 1) e responda S.
+  - O host (`usage.ps1`) e o Verificar acham o `node\node.exe` mesmo antes de o PATH valer. **Verificar** mostra "Node portátil" e acusa se a pasta não está no PATH.
+  - Atualizar o Node portátil por si só não é feito: o instalador só baixa quando **não há** Node 20.19+.
 - **Só ver se há versão nova:** `instalar.ps1 -SoVerificar` imprime uma linha JSON (`atual`, `nova`, `tag`, `temNova`, `erro`).
 - **Verificar:** `Notch.cmd` da pasta `atual` → 2. Confere os arquivos do pacote contra o `arquivos.sha256`, a junção, as versões guardadas, os atalhos e os hooks.
 - **Quem já instalou pelo clone** (Windows): o comando troca os atalhos e os hooks para a pasta instalada e avisa que a pasta do clone não é mais usada (nunca apaga). Interativo, pergunta antes; com `NOTCH_SIM=1` troca direto. O contrário também avisa: rodando o `Notch.cmd` de um clone com uma versão instalada na máquina, o aviso diz que os atalhos voltam para o clone.
@@ -158,7 +168,7 @@ Os dados (config, agenda, fixados, fila) ficam, como sempre, em `%LOCALAPPDATA%\
 - **Aplicativos instalados:** o notch aparece na lista do Windows (Configurações › Aplicativos › Aplicativos instalados), com versão, tamanho, ícone e o botão **Desinstalar**. A entrada é só do seu usuário (`HKCU`, sem admin), é regravada a cada Instalar ou Atualizar e o **Verificar** (`Notch.cmd` → 2) confere se ela está certa.
 - **Desinstalar:** pelo botão da lista do Windows, pelo atalho "Notch - manutenção" ou por `Notch.cmd` → 4 (veja "Desinstalar" abaixo). Tira atalhos, hooks, a pasta `%LOCALAPPDATA%\Programs\Notch` inteira e a entrada da lista; **os dados ficam** (só saem se você responder sim).
 - **Antivírus ou TI barrando o `irm | iex`:** não contorne. Use o caminho do zip acima e fale com o TI; o que o comando faz está listado aqui.
-- **Testes sem mexer no sistema:** `NOTCH_TESTE=1` trava o teste: exige as pastas de teste (`NOTCH_DATA_DIR`, `NOTCH_INSTALL_DIR`, `NOTCH_STARTUP_DIR`, `NOTCH_PROGRAMS_DIR`, `NOTCH_CLAUDE_SETTINGS`, `NOTCH_FAKE_REGISTRY`, `NOTCH_TASK_NAME`, `NOTCH_MUTEX_NAME`) e o `NOTCH_SEM_ABRIR=1`; faltou uma, sai antes de criar qualquer pasta. Os testes estão em `scripts\testes\` (`instalador.test.ps1`, `pacote-windows.smoke.ps1`).
+- **Testes sem mexer no sistema:** `NOTCH_TESTE=1` trava o teste: exige as pastas de teste (`NOTCH_DATA_DIR`, `NOTCH_INSTALL_DIR`, `NOTCH_STARTUP_DIR`, `NOTCH_PROGRAMS_DIR`, `NOTCH_CLAUDE_SETTINGS`, `NOTCH_FAKE_REGISTRY`, `NOTCH_TASK_NAME`, `NOTCH_MUTEX_NAME`) e o `NOTCH_SEM_ABRIR=1`; faltou uma, sai antes de criar qualquer pasta. Nos testes do Node portátil, `NOTCH_SEM_NODE=1` faz o instalador ignorar o Node do sistema (o portátil de `<instalação>\node` ainda vale) e `NOTCH_NODE_RESPOSTA=s|n` responde a pergunta (só vale com `NOTCH_TESTE=1`); o PATH do usuário vai para a chave `path` do `NOTCH_FAKE_REGISTRY`. Os testes estão em `scripts\testes\` (`instalador.test.ps1`, `pacote-windows.smoke.ps1`).
 
 ## Máquina da empresa: o que pode barrar
 - **PowerShell em `ConstrainedLanguage`** (AppLocker/WDAC): o host não roda. Precisa de exceção do TI.
@@ -186,9 +196,9 @@ No clone, nunca apaga o repositório.
 **Instalado por pacote** (o comando do caminho A): o mesmo menu (`Notch.cmd` da pasta `atual`, opção 4), o botão Desinstalar de Aplicativos instalados ou `scripts\notch.ps1 -Acao Desinstalar` (com `-Sim` não pergunta nada, e os dados ficam). Em ordem:
 1. Fecha o notch (e devolve a barra do Windows, se ela ficou escondida).
 2. Apaga os atalhos e a tarefa de logon **que apontam para a pasta instalada** (os de um clone ficam).
-3. Remove os hooks e a status line do notch do Claude Code (com backup do `settings.json`; antes de apagar o Node portátil).
+3. Remove os hooks e a status line do notch do Claude Code (com backup do `settings.json`; antes de apagar o Node portátil, que é quem roda isso).
 4. Apagar dados (config, agenda, fixados, fila)? (s/N)
-5. Apaga o programa: a junção `atual`, `versoes\` e `node\`, sem nunca seguir junção, e a pasta `Programs\Notch` se ficar vazia (arquivo seu lá dentro fica). Arquivo em uso não derruba o resto: aparece na lista **"Ficou para apagar depois"** no fim; feche o que o está usando e apague à mão.
+5. Tira a pasta `node\` do PATH do usuário (o resto do PATH não muda) e apaga o programa: a junção `atual`, `versoes\` e `node\`, sem nunca seguir junção, e a pasta `Programs\Notch` se ficar vazia (arquivo seu lá dentro fica). Arquivo em uso não derruba o resto: aparece na lista **"Ficou para apagar depois"** no fim; feche o que o está usando e apague à mão.
 6. Tira o Notch 2.0 de Aplicativos instalados.
 
 Para instalar de novo, rode o comando de instalar do GitHub.

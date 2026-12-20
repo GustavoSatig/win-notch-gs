@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
-import { Cpu, Gamepad2, Gauge, Hourglass, ListOrdered, MemoryStick, Timer } from 'lucide-react'
+import { BatteryFull, BatteryLow, BatteryMedium, Cpu, Gamepad2, Gauge, Hourglass, ListOrdered, MemoryStick, Timer } from 'lucide-react'
 import { Neko } from './neko'
 import { AgentsChip } from './agents-chip'
 import { UsageChip } from './usage-chip'
@@ -8,6 +8,7 @@ import { ScreenViewChip } from './screen-view-chip'
 import { MediaArt } from './media-card'
 import { FileDropHint } from './file-drop-hint'
 import { useClock } from '../hooks/use-clock'
+import { batteryChip } from '../lib/closed-battery'
 import { limitChipText, limitPlace } from '../lib/closed-limit'
 import { MOODS, type Mood } from '../lib/moods'
 import { NEKO_NAME, type NekoLook } from '../lib/neko'
@@ -15,7 +16,7 @@ import type { ClaudeLimit } from '../lib/claude'
 import type { MediaSession } from '../lib/media'
 import type { SessionAgents } from '../lib/agents'
 import type { UsageSource } from '../lib/usage'
-import type { ClosedItems, MiniSystem } from '../lib/settings'
+import type { ClosedItems, MiniPower, MiniSystem } from '../lib/settings'
 import type { FocusTimer } from '../hooks/use-focus'
 import type { PanelTarget } from '../lib/shell'
 
@@ -27,6 +28,8 @@ export interface ClosedChipsProps {
   playing?: MediaSession
   images: ReadonlyMap<string, string>
   system: MiniSystem | null
+  /** bateria (o chip só aparece fora da tomada; sem bateria o host não manda) */
+  power: MiniPower | null
   /** FPS ao vivo (Modo Jogo, jogo em janela) */
   fps: number | null
   queueCount: number
@@ -93,10 +96,12 @@ export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = fa
 
 // Agentes, FPS, foco, fila, CPU/RAM, uso da IA, limite e mídia (cada um só aparece quando tem o que mostrar).
 // Com onOpen cada um vira botão para o seu destino (seção 5 de docs/refatoracao-modos-notch-dock.md); foco e FPS não têm clique
-export function ClosedChips({ items, limit, limitLabel, playing, images, system, fps, queueCount, usage, agents, focus, docked, onOpen, onScreenView }: ClosedChipsProps) {
+export function ClosedChips({ items, limit, limitLabel, playing, images, system, power, fps, queueCount, usage, agents, focus, docked, onOpen, onScreenView }: ClosedChipsProps) {
   // O limite tem um lugar só: dentro do chip de uso; o chip "Limite" separado só aparece com o de uso escondido
   const place = limitPlace(Boolean(limit), items.limit, items.usage)
   const limitTitle = limit?.detail || 'Limite de uso do Claude acabou'
+  const battery = items.battery ? batteryChip(power) : null
+  const BatteryIcon = battery?.level === 'low' ? BatteryLow : battery?.level === 'medium' ? BatteryMedium : BatteryFull
   return (
     <>
       <PrivacyChip />
@@ -132,6 +137,17 @@ export function ClosedChips({ items, limit, limitLabel, playing, images, system,
               <MemoryStick size={11} className="text-white/40" />
               {system.ram}%
             </span>
+          </span>
+        </ChipButton>
+      )}
+      {battery && (
+        <ChipButton target="device" label="Bateria: abrir a aba Note" onOpen={onOpen}>
+          <span
+            className={`flex items-center gap-1 text-[11px] font-semibold tabular-nums ${battery.low ? 'rounded-full bg-red-400/15 px-1.5 py-0.5 text-red-300' : 'text-white/70'}`}
+            title={battery.title}
+          >
+            <BatteryIcon size={12} className={battery.low ? undefined : 'text-white/40'} />
+            {battery.text}
           </span>
         </ChipButton>
       )}

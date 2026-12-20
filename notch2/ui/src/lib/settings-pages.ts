@@ -77,6 +77,7 @@ export const SETTING_IDS = [
   'closed.media',
   'closed.limit',
   'closed.system',
+  'closed.battery',
   'closed.queue',
   'closed.fps',
   'closed.usage',

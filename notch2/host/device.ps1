@@ -1,7 +1,7 @@
 ﻿# Usa:       Send-ToUi (window.ps1); Wait-WinRt (media.ps1); Get-NetLinks (network.ps1); Write-NotchLog, $DATA, $ROOT, $PS51, $CONHOST (notch2.ps1)
 # Expõe:     Notch2.Audio, Notch2.Sys, Notch2.KeyboardLayouts, Notch2.Power, $LAUNCH (wifi, bluetooth e docker acrescentam chaves depois), $POWER_ACTIONS, Get-PowerCommand, Invoke-PowerAction, $script:POWER_RUNNER, $script:SLEEP_RUNNER, $script:HIBERNATE_RUNNER, $script:SCREEN_OFF_RUNNER, Get-PowerCaps, Test-PowerHibernate, $GAME_FLAG, $HAS_AVELL, $SCRIPTS,
-#            Initialize-Radios, Update-Gpu, Send-Controls, Send-System, Send-MiniSystem, $script:radios, $script:gpu, $script:cable, $deviceTimer, $miniSystemTimer
-# Mensagens: deviceWatch, brightness, volume, mute, radio, gameMode, avell, powerMode, launch, kbLayout
+#            Initialize-Radios, Update-Gpu, Send-Controls, Send-System, Send-MiniSystem, Send-MiniPower, $MINI_POWER_EVERY_S, $script:MINI_POWER_READER, $script:radios, $script:gpu, $script:cable, $deviceTimer, $miniSystemTimer, $miniPowerTimer
+# Mensagens: deviceWatch, brightness, volume, mute, radio, gameMode, avell, powerMode, launch, kbLayout; miniPower (H->U, bateria do notch fechado)
 # ---------- CONTROLES DO NOTE E SISTEMA ----------
 # Só lê enquanto a aba "Note" está na tela (mensagem deviceWatch); fechado não custa nada
 # Volume (Core Audio), CPU (GetSystemTimes), RAM (GlobalMemoryStatusEx) e bateria (GetSystemPowerStatus): chamadas diretas, sem WMI
@@ -392,3 +392,17 @@ function Send-MiniSystem {
     } catch { Write-NotchLog "Mini sistema: $_" }
 }
 $miniSystemTimer.Add_Tick({ Send-MiniSystem })
+
+# Bateria para o chip do notch fechado (a cada 30 s; só se o item "bateria" estiver ligado). Só manda com bateria (pct <= 100); desktop não manda nada
+$MINI_POWER_EVERY_S = 30
+$script:MINI_POWER_READER = { $p = [Notch2.Sys]::Power(); @{ pct = [int]$p[0]; plugged = ([int]$p[1] -eq 1); charging = ([int]$p[2] -eq 1) } }   # os testes trocam por um leitor falso
+$miniPowerTimer = New-Object System.Windows.Threading.DispatcherTimer
+$miniPowerTimer.Interval = [TimeSpan]::FromSeconds($MINI_POWER_EVERY_S)
+function Send-MiniPower {
+    try {
+        $power = & $script:MINI_POWER_READER
+        if ($null -eq $power -or [int]$power.pct -gt 100) { return }   # 255 = sem bateria
+        Send-ToUi @{ type = 'miniPower'; pct = [int]$power.pct; plugged = [bool]$power.plugged; charging = [bool]$power.charging }
+    } catch { Write-NotchLog "Mini bateria: $_" }
+}
+$miniPowerTimer.Add_Tick({ Send-MiniPower })

@@ -60,6 +60,7 @@ export type HostMessage =
   | ({ type: 'gameConfig' } & GameConfig)
   | ({ type: 'notchConfig' } & RawNotchSettings)
   | { type: 'miniSystem'; cpu: number; ram: number }
+  | { type: 'miniPower'; pct: number; plugged: boolean; charging: boolean }
   | ({ type: 'placement' } & Placement)
   | { type: 'queue'; items: QueueItem[] }
   | { type: 'queueSent'; id: string; session: string; text: string }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
-import { DEFAULT_PLACEMENT, DEFAULT_SETTINGS, normalizeSettings, type GameSummary, type MiniSystem, type NotchSettings, type Placement } from '../lib/settings'
+import { DEFAULT_PLACEMENT, DEFAULT_SETTINGS, normalizeSettings, type GameSummary, type MiniPower, type MiniSystem, type NotchSettings, type Placement } from '../lib/settings'
 
 // Ajustes do notch: o host manda ao iniciar; cada mudança salva na hora (sem botão "salvar")
 export function useNotchSettings() {
@@ -47,6 +47,19 @@ export function useMiniSystem() {
     [],
   )
   return stats
+}
+
+// Bateria para o chip do notch fechado (o host manda a cada 30 s com o item "bateria" ligado, e só em máquina com bateria)
+export function useMiniPower() {
+  const [power, setPower] = useState<MiniPower | null>(null)
+  useEffect(
+    () =>
+      onHostMessage((message) => {
+        if (message.type === 'miniPower') setPower({ pct: message.pct, plugged: message.plugged, charging: message.charging })
+      }),
+    [],
+  )
+  return power
 }
 
 // FPS ao vivo (Modo Jogo, jogo em janela); null = nada medindo

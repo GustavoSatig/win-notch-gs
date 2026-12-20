@@ -1,5 +1,5 @@
 import { useContext } from 'react'
-import { Clock, Cpu, Gauge, Hourglass, ListOrdered, Minus, Music, Smile, Timer, Workflow } from 'lucide-react'
+import { BatteryMedium, Clock, Cpu, Gauge, Hourglass, ListOrdered, Minus, Music, Smile, Timer, Workflow } from 'lucide-react'
 import { OptionRow } from './option-row'
 import { SettingsTabs, type SettingsPageProps } from './settings-parts'
 import { useCan } from '../hooks/use-capabilities'
@@ -14,6 +14,7 @@ const CLOSED: { id: keyof ClosedItems; label: string; detail: string; icon: type
   { id: 'media', label: 'Música', detail: 'Capa do que está tocando', icon: Music },
   { id: 'limit', label: 'Limite', detail: 'Ampulheta e a hora da volta quando o limite do Claude acaba, no chip de Uso da IA', icon: Hourglass },
   { id: 'system', label: 'CPU e RAM', detail: 'Uso atual, atualizado a cada 3 s', icon: Cpu },
+  { id: 'battery', label: 'Bateria', detail: 'Porcentagem só fora da tomada, vermelha com 20% ou menos (no dock vale só com os ícones de status desligados)', icon: BatteryMedium },
   { id: 'queue', label: 'Fila', detail: 'Quantos prompts tem na fila', icon: ListOrdered },
   { id: 'fps', label: 'FPS', detail: 'FPS ao vivo no Modo Jogo com o jogo em janela (em tela cheia: resumo ao sair)', icon: Gauge },
   { id: 'usage', label: 'Uso da IA', detail: 'Barrinhas com o % usado das janelas de 5 h e da semana', icon: Gauge },
@@ -34,7 +35,7 @@ export function SettingsClosed({ settings, onChange, onNavigate }: SettingsPageP
         <SettingsTabs page="closed" onNavigate={onNavigate} />
         <p className="min-w-0 truncate text-[11.5px] font-semibold text-white/60">o que a faixa e o dock mostram</p>
       </div>
-      <div className="grid min-h-min flex-1 grid-flow-col grid-cols-2 grid-rows-5 content-around gap-x-3">
+      <div className="grid min-h-min flex-1 grid-flow-col grid-cols-2 grid-rows-6 content-around gap-x-3">
         {CLOSED.map(({ id, label, detail, icon: Icon }) => (
           <OptionRow
             key={id}
@@ -48,9 +49,7 @@ export function SettingsClosed({ settings, onChange, onNavigate }: SettingsPageP
             onToggle={() => toggle(id)}
           />
         ))}
-      </div>
-      {/* Modo fino: não é um item da faixa (vale para os dois modos), mas o lugar dele é aqui; linha só com o título, a explicação fica na dica (o cartão rola se faltar altura) */}
-      <div className="shrink-0 border-t border-white/[0.06] pt-1">
+        {/* Modo fino: não é um item da faixa (vale para os dois modos), mas o lugar dele é aqui, no fim da grade; linha só com o título, a explicação fica na dica (o cartão rola se faltar altura) */}
         <OptionRow
           compact
           icon={<Minus size={15} />}

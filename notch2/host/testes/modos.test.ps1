@@ -76,6 +76,8 @@ function Test-MaintMutex($name) { $false }
 function Start-WatchdogProcess { $script:calls.Add('Start-WatchdogProcess') }
 # Resto do Use-NotchSettings: só registra
 $miniSystemTimer = New-FakeTimer 'miniSystemTimer'
+$miniPowerTimer = New-FakeTimer 'miniPowerTimer'
+function Send-MiniPower { $script:calls.Add('Send-MiniPower') }
 foreach ($fn in 'Set-NotchZoom', 'Update-FpsNeed', 'Sync-WinKey', 'Sync-KeyOsd', 'Sync-NotchModules', 'Sync-DockReserve', 'Update-QueueDispatch', 'Update-NotificationBadges', 'Sync-TraySpy') {
     Set-Item -Path "function:script:$fn" -Value ([scriptblock]::Create("`$script:calls.Add('$fn')"))
 }

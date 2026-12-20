@@ -34,10 +34,11 @@ import { useClaude } from '../hooks/use-claude'
 import { useNow } from '../hooks/use-now'
 import { useMedia } from '../hooks/use-media'
 import { useDevice } from '../hooks/use-device'
+import { batteryItemOn } from '../lib/closed-battery'
 import { useGameMode } from '../hooks/use-game'
 import { useKeyOsd } from '../hooks/use-key-osd'
 import { usePhoneClipCard } from '../hooks/use-phone-transfer'
-import { useFps, useGameSummary, useMiniSystem, useNotchSettings, usePlacement } from '../hooks/use-notch-settings'
+import { useFps, useGameSummary, useMiniPower, useMiniSystem, useNotchSettings, usePlacement } from '../hooks/use-notch-settings'
 import { useFocusTimer } from '../hooks/use-focus'
 import { useQueue } from '../hooks/use-queue'
 import { useChat } from '../hooks/use-chat'
@@ -277,6 +278,7 @@ export function Notch() {
   const { alert: meetingAlert, dismiss: dismissMeeting } = useMeetingAlerts(agendaBetween, settings.meetingAlerts && active.agenda, game)
   const { notices, unread } = useNotices()
   const miniSystem = useMiniSystem()
+  const miniPower = useMiniPower()
   const placement = usePlacement()
   const { dx, floating, up, dragging } = placement
   const gap = placement.edgeGap ?? GLOW_MARGIN
@@ -681,12 +683,13 @@ export function Notch() {
   }
   // Os mesmos chips do notch fechado do topo (o dock reaproveita)
   const chips: ClosedChipsProps = {
-    items: { ...settings.closed, media: settings.closed.media && active.media, queue: settings.closed.queue && active.queue, usage: settings.closed.usage && active.usage, agents: settings.closed.agents && active.agents },
+    items: { ...settings.closed, media: settings.closed.media && active.media, queue: settings.closed.queue && active.queue, usage: settings.closed.usage && active.usage, agents: settings.closed.agents && active.agents, battery: batteryItemOn(settings.closed.battery, docked, settings.dock.status) },
     limit,
     limitLabel,
     playing,
     images,
     system: miniSystem,
+    power: miniPower,
     fps,
     queueCount: queue.length,
     usage: usageState.sources,

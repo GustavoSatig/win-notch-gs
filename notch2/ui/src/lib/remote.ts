@@ -52,6 +52,7 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   keyOsd: 'skip',
   media: 'mirror',
   micTest: 'skip',
+  miniPower: 'skip',
   miniSystem: 'skip',
   nekoSkins: 'skip',
   network: 'skip',

@@ -40,6 +40,8 @@ export interface ClosedItems {
   usage: boolean
   /** chip com os subagentes do Claude */
   agents: boolean
+  /** chip com a bateria, só fora da tomada (no dock só com os ícones de status desligados) */
+  battery: boolean
 }
 
 /** Níveis (%) em que o notch avisa o uso da IA */
@@ -229,7 +231,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   variant: { notch: 'strip', dock: 'full' },
   thin: false,
   openPanel: 'hover',
-  closed: { mascot: true, time: true, seconds: true, media: true, limit: true, system: false, queue: true, fps: true, usage: true, agents: true },
+  closed: { mascot: true, time: true, seconds: true, media: true, limit: true, system: false, queue: true, fps: true, usage: true, agents: true, battery: true },
   sound: true,
   keyOsd: true,
   focusMinutes: 25,
@@ -374,6 +376,15 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
 export interface MiniSystem {
   cpu: number
   ram: number
+}
+
+/** Bateria para o chip do notch fechado (o host só manda em máquina com bateria) */
+export interface MiniPower {
+  /** carga, 0 a 100 */
+  pct: number
+  /** na tomada */
+  plugged: boolean
+  charging: boolean
 }
 
 /** Onde o notch está: dx = deslocamento (px) do centro da janela; floating = ilha solta da borda de cima */

@@ -1,6 +1,6 @@
 ﻿# Usa:       Read-NoteConfig (config.ps1); conversões de settings-extra.ps1; Add-NotchScreens e Save-NotchSection (monitors.ps1); Restore-NotchPlace (placement.ps1);
 #            Update-FpsNeed (fps.ps1); Sync-TaskbarHidden (taskbar.ps1); Sync-DockReserve (dock.ps1); Sync-WinKey e $script:uiReady (winkey.ps1); Sync-Watchdog (maintenance.ps1);
-#            Update-QueueDispatch (queue-dispatch.ps1); $win, $wv, $script:zoomFactor, Send-ToUi (window.ps1); $miniSystemTimer (device.ps1); $WINDOW_W, $WINDOW_H (notch2.ps1)
+#            Update-QueueDispatch (queue-dispatch.ps1); $win, $wv, $script:zoomFactor, Send-ToUi (window.ps1); $miniSystemTimer, $miniPowerTimer, Send-MiniPower (device.ps1); $WINDOW_W, $WINDOW_H (notch2.ps1)
 # Expõe:     $script:notchSettings (aqui só começa $null: o notch2.ps1 grava o valor real no ciclo de vida), $ZOOM, Get/Send/Use/Save-NotchSettings, Set-NotchZoom
 # Mensagens: notchConfig, notchConfigSave
 # ---------- AJUSTES DO NOTCH ----------
@@ -8,8 +8,8 @@
 # avisos de uso da IA, Neko e estilo (fundo, borda e brilho). Config sem modo (de antes dos modos) migra na leitura (Resolve-LegacyLayout) e grava no formato novo no próximo salvamento
 
 $ZOOM = @{ P = 0.85; M = 1.0; G = 1.15 }
-$CLOSED_ITEMS = 'mascote', 'hora', 'segundos', 'musica', 'limite', 'sistema', 'fila', 'fps', 'uso', 'agentes'
-$CLOSED_UI = @{ mascote = 'mascot'; hora = 'time'; segundos = 'seconds'; musica = 'media'; limite = 'limit'; sistema = 'system'; fila = 'queue'; fps = 'fps'; uso = 'usage'; agentes = 'agents' }
+$CLOSED_ITEMS = 'mascote', 'hora', 'segundos', 'musica', 'limite', 'sistema', 'fila', 'fps', 'uso', 'agentes', 'bateria'
+$CLOSED_UI = @{ mascote = 'mascot'; hora = 'time'; segundos = 'seconds'; musica = 'media'; limite = 'limit'; sistema = 'system'; fila = 'queue'; fps = 'fps'; uso = 'usage'; agentes = 'agents'; bateria = 'battery' }
 $FOCUS_MINUTES = 25, 50   # durações do timer de foco
 $script:notchSettings = $null
 
@@ -127,6 +127,8 @@ function Set-NotchZoom([string]$size) {
 function Use-NotchSettings {
     Set-NotchZoom $script:notchSettings.tamanho
     if ($script:notchSettings.fechado.sistema) { [void][Notch2.Sys]::CpuPercent(); $miniSystemTimer.Start() } else { $miniSystemTimer.Stop() }
+    # Bateria do notch fechado: liga o timer (a cada 30 s) e já manda a leitura; desligada, o timer para
+    if ($script:notchSettings.fechado.bateria) { $miniPowerTimer.Start(); if ($script:uiReady) { Send-MiniPower } } else { $miniPowerTimer.Stop() }
     Update-FpsNeed
     Sync-TaskbarHidden   # barra do Windows conforme a escolha do modo atual (trocar de modo aplica a do modo novo)
     if ($script:uiReady) { Sync-DockReserve }   # reserva só no Dock · Completo (dock.ps1); ao abrir, quem aplica é o Start-DockWatch do ready

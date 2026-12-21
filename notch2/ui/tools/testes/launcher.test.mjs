@@ -353,7 +353,7 @@ test('energia: no Linux o rótulo é "Sair da sessão"; "sair" com ">" acha Sair
 })
 
 test('energia: o hook manda powerAsk, launch (sleep e hibernate) e quit; mensagens novas nunca saem do celular', () => {
-  const hook = fs.readFileSync(new URL('../../src/hooks/use-launcher-commands.ts', import.meta.url), 'utf8')
+  const hook = fs.readFileSync(new URL('../../src/hooks/use-launcher-commands.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   for (const [id, call] of [
     ['system.sleep', "deviceActions.launch('sleep')"],
     ['system.hibernate', "deviceActions.launch('hibernate')"],

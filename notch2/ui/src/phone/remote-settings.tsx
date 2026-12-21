@@ -5,13 +5,14 @@ import { useGameMode } from '../hooks/use-game'
 import { NOT_ARRIVED_TEXT, useRemoteSettingsSave } from '../hooks/use-remote-settings-save'
 import { PAGES, PAGE_TITLE, type SettingsPage } from '../lib/remote-settings'
 import { ChoiceRow, ClaudePage, GeneralPage, LookPage, ModulesPage, PageRow, type PageProps } from './remote-settings-pages'
+import { ClosedPage, NekoPage, StylePage } from './remote-settings-look'
 
 // Ajustes do notch pelo celular (aba Ajustes › "Notch do PC"): manda só as chaves que mudaram (notchConfigPatch, juntando rajadas em 400 ms), mostra o
 // valor novo na hora e confere se o PC confirmou (chegou um notchConfig novo). Sem confirmação em 5 s o valor volta e aparece o aviso.
 
-const PAGE_VIEW: Record<SettingsPage, (props: PageProps) => React.ReactElement> = { general: GeneralPage, look: LookPage, claude: ClaudePage, modules: ModulesPage }
+const PAGE_VIEW: Record<SettingsPage, (props: PageProps) => React.ReactElement> = { general: GeneralPage, look: LookPage, closed: ClosedPage, style: StylePage, neko: NekoPage, claude: ClaudePage, modules: ModulesPage }
 
-/** Bloco "Notch do PC": as quatro linhas e, por cima delas, a tela aberta ("‹ Notch do PC" volta) */
+/** Bloco "Notch do PC": as sete linhas e, por cima delas, a tela aberta ("‹ Notch do PC" volta) */
 export function RemoteSettings() {
   const { shown, change, failed } = useRemoteSettingsSave()
   const caps = useCapabilities()

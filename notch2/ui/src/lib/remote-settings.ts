@@ -172,7 +172,7 @@ export function sanitizePatch(raw: unknown, confirmed: boolean): PhoneSettingsPa
 }
 
 /** Telas do bloco "Notch do PC" no celular (Ajustes) */
-export type SettingsPage = 'general' | 'look' | 'claude' | 'modules'
-export const PAGES: SettingsPage[] = ['general', 'look', 'claude', 'modules']
-export const PAGE_TITLE: Record<SettingsPage, string> = { general: 'Geral', look: 'Aparência', claude: 'Claude e uso', modules: 'Módulos' }
-export const PAGE_DETAIL: Record<SettingsPage, string> = { general: 'Tamanho, painel, foco, reuniões', look: 'Notch ou Dock, em repouso, fino', claude: 'Som, fila, avisos de uso', modules: 'Ligar e desligar partes do notch' }
+export type SettingsPage = 'general' | 'look' | 'closed' | 'style' | 'neko' | 'claude' | 'modules'
+export const PAGES: SettingsPage[] = ['general', 'look', 'closed', 'style', 'neko', 'claude', 'modules']
+export const PAGE_TITLE: Record<SettingsPage, string> = { general: 'Geral', look: 'Aparência', closed: 'Indicadores', style: 'Estilo', neko: 'Neko', claude: 'Claude e uso', modules: 'Módulos' }
+export const PAGE_DETAIL: Record<SettingsPage, string> = { general: 'Tamanho, painel, foco, reuniões', look: 'Notch ou Dock, em repouso, fino', closed: 'O que a faixa e o dock mostram', style: 'Tema, fundo, borda e brilho', neko: 'Bicho, humores, gestos, brilho', claude: 'Som, fila, avisos de uso', modules: 'Ligar e desligar partes do notch' }

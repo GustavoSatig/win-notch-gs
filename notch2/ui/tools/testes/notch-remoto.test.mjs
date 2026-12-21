@@ -389,3 +389,23 @@ test('mergePatch junta rajadas e applyPatch não altera o original', () => {
   assert.equal(applied.closed.time, false)
   assert.equal(rs.applyPatch(base, null), base)
 })
+
+test('telas do bloco "Notch do PC": sete, com título e detalhe, e os patches das telas novas passam no validador', () => {
+  assert.deepEqual(rs.PAGES, ['general', 'look', 'closed', 'style', 'neko', 'claude', 'modules'])
+  for (const p of rs.PAGES) assert.ok(rs.PAGE_TITLE[p] && rs.PAGE_DETAIL[p], `título e detalhe de ${p}`)
+  const base = settingsLib.normalizeSettings({})
+  // Indicadores: só o item que mudou
+  assert.deepEqual(rs.sanitizePatch({ closed: { time: false } }, false), { closed: { time: false } })
+  assert.equal(rs.sanitizePatch({ closed: { time: 'não' } }, false), null)
+  // Estilo e Neko saem inteiros e passam no raso; chave estranha recusa
+  assert.deepEqual(rs.sanitizePatch({ style: base.style }, false), { style: base.style })
+  assert.equal(rs.sanitizePatch({ style: { ...base.style, extra: 1 } }, false), null)
+  assert.deepEqual(rs.sanitizePatch({ neko: { ...base.neko, species: 'raposa' } }, false).neko.species, 'raposa')
+  assert.equal(rs.sanitizePatch({ neko: { ...base.neko, hack: 1 } }, false), null)
+  // a camada que mostra o valor na hora cobre as três chaves novas
+  const shown = rs.applyPatch(base, { closed: { fps: false }, style: { ...base.style, limitOnEdge: false }, neko: { ...base.neko, gestures: 'none' } })
+  assert.equal(shown.closed.fps, false)
+  assert.equal(shown.style.limitOnEdge, false)
+  assert.equal(shown.neko.gestures, 'none')
+  assert.equal(base.style.limitOnEdge, true, 'original intacto')
+})

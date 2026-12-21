@@ -436,6 +436,7 @@ function Set-DockWatch([bool]$on) {
 # Rede do status: relê as placas só quando o Windows avisou que a rede mudou (NetWatch) ou a cada $DOCK_NET_MAX_S
 function Get-DockNet {
     $changed = try { [Notch2.Dock.NetWatch]::TakeChanged() } catch { $true }
+    if ($changed) { $script:vpnCountStale = $true }   # a rede mudou: a contagem de VPNs ligadas (vpn.ps1) relê as placas
     $now = [datetime]::UtcNow
     if ($changed -or $null -eq $script:dockNet -or ($now - $script:dockNetAt).TotalSeconds -ge $DOCK_NET_MAX_S) {
         $script:dockNet = try { Resolve-DockNet (Get-NetLinks) } catch { 'none' }
@@ -457,7 +458,14 @@ function Get-DockStatus {
     $s = @{ type = 'dockStatus'; net = $net; volume = $volume; muted = $muted; battery = $battery; charging = $charging }
     $kb = Get-DockKeyboard
     if ($kb) { $s.kb = $kb }   # sem a chave quando só há um layout (nada a trocar)
+    $vpn = Get-DockVpn
+    if ($vpn -gt 0) { $s.vpn = $vpn }   # sem a chave sem VPN ligada: o cadeado do dock só existe com ela
     $s
+}
+
+# Quantas VPNs de cliente estão ligadas (cadeado no canto do ícone de rede). Pega carona na leitura de rede: vpn.ps1 só relê as placas quando a rede mudou ou a cada 30 s (nunca por tempo no Modo Jogo)
+function Get-DockVpn {
+    try { return [int](Get-VpnActiveCount).count } catch { return 0 }
 }
 
 # Layouts do teclado ({ current, layouts }, formato de Get-KeyboardState em device.ps1); $null com menos de dois layouts instalados
@@ -472,7 +480,7 @@ function Get-DockKeyboard {
 function Send-DockStatus([switch]$Force) {
     if (-not $script:dockOn -or -not (Test-DockMode) -or -not $script:notchSettings.dock.status) { return }
     $s = Get-DockStatus
-    $sig = "$($s.net)|$($s.volume)|$($s.muted)|$($s.battery)|$($s.charging)|$($s.kb.current)|$(@($s.kb.layouts).Count)"
+    $sig = "$($s.net)|$($s.volume)|$($s.muted)|$($s.battery)|$($s.charging)|$($s.kb.current)|$(@($s.kb.layouts).Count)|$($s.vpn)"
     if ($Force -or $sig -ne $script:dockStatusSig) { $script:dockStatusSig = $sig; Send-ToUi $s }
 }
 

@@ -219,6 +219,15 @@ Check 'pedido inteiro: 30 state.get seguidos passam (fora do limitador)' $okStat
 Check 'pedido inteiro: state.get não gasta o limitador' $st3.Count 0
 $r = Invoke-Resolve (Req 'state.get')
 Check 'pedido inteiro: state.get devolve o estado em resultado e é quiet' @($r.ok, $r.quiet, $r.resultado.cpu, $r.resultado.ram, $r.resultado.volume, $r.resultado.mudo, $r.resultado.energia, $r.resultado.avell.modo, $r.resultado.bateria.pct) @($true, $true, 12, 48, 35, $false, 'balanced', 'Balance', 81)
+# VPNs ligadas (vpn.ps1): sem a função = null; com ela, só o número de ativas (nunca nome); leitura que falha = null
+Check 'state.get: sem a leitura de VPN (vpn.ps1 não carregado) o campo vpn é null' $r.resultado.vpn $null
+function Get-VpnActiveCount { @{ count = 2; labels = @('SENTINELA-CLIENTE', 'OpenVPN') } }
+$r = Invoke-Resolve (Req 'state.get')
+Check 'state.get: vpn = só { ativas }, sem rótulo de cliente nem nome' @($r.resultado.vpn.ativas, @($r.resultado.vpn.Keys).Count, (($r.resultado | ConvertTo-Json -Compress -Depth 5) -match 'SENTINELA|OpenVPN')) @(2, 1, $false)
+function Get-VpnActiveCount { throw [System.InvalidOperationException]::new('falhou') }
+$r = Invoke-Resolve (Req 'state.get')
+Check 'state.get: leitura de VPN que falha = vpn null, o resto do estado segue' @($r.ok, $r.resultado.vpn, $r.resultado.cpu) @($true, $null, 12)
+Remove-Item Function:\Get-VpnActiveCount
 $okRest = 0; foreach ($i in 1..12) { if ((Invoke-Resolve (Req 'media.next')).ok) { $okRest++ } }
 Check 'pedido inteiro: depois de 30 state.get, as outras ações ainda têm os seus 10 por 10 s' $okRest 10
 $st3.Clear()

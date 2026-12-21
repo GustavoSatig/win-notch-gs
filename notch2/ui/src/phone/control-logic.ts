@@ -33,6 +33,8 @@ export interface PcState {
   shortcut: ShortcutProgress | null
   /** "Touchpad e teclado": o ajuste do PC está ligado (touchpad.tsx) */
   touchpad: boolean
+  /** VPNs de cliente ligadas no PC (o Tailscale não conta): só a quantidade, nunca nome de VPN, perfil ou túnel; null = o host não lê VPN */
+  vpn: { active: number } | null
 }
 /** Andamento de um atalho: "passo 2 de 4"; `error` quando ele parou */
 export interface ShortcutProgress {
@@ -94,7 +96,15 @@ function parsePcState(raw: unknown): PcState | null {
     screen: parseScreenInfo(r.screen),
     shortcut: parseShortcutProgress(r.shortcut),
     touchpad: r.touchpad === true,
+    vpn: parseVpnState(r.vpn),
   }
+}
+
+/** { active } da ponte -> VPNs ligadas; inteiro de 0 a 20, qualquer outra coisa = null */
+function parseVpnState(raw: unknown): { active: number } | null {
+  if (!raw || typeof raw !== 'object') return null
+  const active = (raw as Record<string, unknown>).active
+  return typeof active === 'number' && Number.isInteger(active) && active >= 0 && active <= 20 ? { active } : null
 }
 
 /** { id, step, total, error } da ponte -> andamento do atalho; fora do formato = null */

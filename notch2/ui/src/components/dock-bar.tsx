@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
-import { AppWindow, Battery, BatteryCharging, BatteryLow, Bell, Cable, ChevronUp, Gamepad2, Usb, Volume1, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
+import { AppWindow, Battery, BatteryCharging, BatteryLow, Bell, Cable, ChevronUp, Gamepad2, Lock, Usb,Volume1, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
 import { Neko } from './neko'
 import { ClosedChips, type ClosedChipsProps } from './closed-pill'
 import { FileDropHint } from './file-drop-hint'
@@ -623,7 +623,11 @@ function DockStatusIcons({ status, onClick }: { status: DockStatus; onClick: () 
       }}
       className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-1.5 text-white/70 transition hover:bg-white/10 hover:text-white active:scale-95"
     >
-      <Net size={14} className={status.net === 'none' ? 'text-white/35' : undefined} />
+      <span className="relative flex">
+        <Net size={14} className={status.net === 'none' ? 'text-white/35' : undefined} />
+        {/* VPN de cliente ligada: cadeado de 8 px no canto do ícone de rede (a contagem fica na dica) */}
+        {(status.vpn ?? 0) > 0 && <Lock size={8} strokeWidth={3} data-dock-vpn className="absolute -right-1 -bottom-0.5 rounded-[2px] bg-black/70 text-emerald-300" />}
+      </span>
       {status.volume !== null && <Vol size={14} className={status.muted ? 'text-white/35' : undefined} />}
       {status.battery !== null && (
         <span className={`flex items-center gap-0.5 ${low ? 'text-rose-300' : ''}`}>

@@ -1,7 +1,7 @@
 // Modos do notch: escondido (exibição dinâmica) | fechado | linha do Modo fino | pedido de permissão | pergunta do Claude | aviso de "terminou" |
 // reunião daqui a pouco | item da fila mandado sozinho | foco acabou | bateria baixa de um acessório | uso da IA alto | resumo da partida | menu do botão direito |
 // menu de um app do dock | menu do "^" do dock (apps em segundo plano) | prévia das janelas de um app do dock | painel aberto
-export type Mode = 'hidden' | 'closed' | 'thin' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'volume' | 'phoneClip' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'altTab' | 'screenView' | 'shortcut' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'appPeek' | 'open'
+export type Mode = 'hidden' | 'closed' | 'thin' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'vpnGame' | 'volume' | 'phoneClip' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'altTab' | 'screenView' | 'shortcut' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'appPeek' | 'open'
 // Tamanhos em px de CSS (o host converte para pixels físicos com a escala de DPI)
 export const QUESTION_MAX_H = 360 // teto do aviso de pergunta (a pergunta rola dentro dele)
 export const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
@@ -14,6 +14,7 @@ export const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   meeting: { w: 600, h: 58, r: 22 },
   sent: { w: 520, h: 54, r: 22 },
   focus: { w: 400, h: 54, r: 22 },
+  vpnGame: { w: 440, h: 54, r: 22 }, // o Modo Jogo ligou com VPN ligada (6 s)
   volume: { w: 300, h: 46, r: 22 }, // aviso das teclas de volume e mudo
   phoneClip: { w: 380, h: 46, r: 22 }, // o texto que o celular mandou já está na área de transferência (3 s, sem botões)
   battery: { w: 470, h: 54, r: 22 },

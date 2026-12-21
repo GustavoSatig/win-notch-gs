@@ -159,7 +159,15 @@ function normalizePcState(raw) {
     shortcut: normalizeShortcutState(r.atalho), // atalho do celular rodando agora (ou terminado há pouco): id, passo, total, erro
     screen: { enabled: r.verTela === true, count: int(r.telas, 1, 4) ?? 1, control: r.verTela === true && r.controlarTela === true }, // ver e controlar a tela do PC (screen.js): ajustes ligados e quantas telas
     touchpad: r.touchpad === true, // touchpad e teclado sem ver a tela (input.js): o ajuste está ligado
+    vpn: normalizeVpnState(r.vpn), // VPNs de cliente ligadas no PC: só a quantidade (sem nome de VPN, perfil ou túnel)
   };
+}
+
+/** VPNs ligadas ({ ativas }) -> { active } (inteiro de 0 a 20); qualquer outra coisa (ou o host sem a leitura) = null */
+function normalizeVpnState(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const active = int(/** @type {Record<string, any>} */ (raw).ativas, 0, 20);
+  return active === null ? null : { active };
 }
 
 /** Andamento de um atalho ({ id, passo, total, erro, fim }) -> { id, step, total, error, done }; qualquer outra coisa = null */

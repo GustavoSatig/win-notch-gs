@@ -5,9 +5,9 @@ import type { Layout, LayoutVariants } from './settings'
 /** Base: Neko pendurado ou sentado | faixa (notch fechado) | dock | linha fina (Modo fino, só no Modo Notch) */
 export type RestKind = 'neko' | 'strip' | 'dock' | 'thin'
 /** Cartão: aviso, menu ou painel (no Modo Notch é a própria caixa do notch; no Modo Dock fica em cima do dock) */
-export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'volume' | 'phoneClip' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'altTab' | 'screenView' | 'shortcut' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'appPeek' | 'panel'
+export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'vpnGame' | 'volume' | 'phoneClip' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'altTab' | 'screenView' | 'shortcut' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'appPeek' | 'panel'
 /** Aviso de baixa prioridade que no Modo Dock vira um trecho ao lado do Neko (o dock continua na tela) */
-export type DockNoticeKind = 'done' | 'sent' | 'battery' | 'usage' | 'summary' | 'printer'
+export type DockNoticeKind = 'vpnGame' | 'done' | 'sent' | 'battery' | 'usage' | 'summary' | 'printer'
 
 export interface SurfaceInput {
   layout: Layout
@@ -39,6 +39,8 @@ export interface SurfaceInput {
   meeting: boolean
   sent: boolean
   focusDone: boolean
+  /** o Modo Jogo acabou de ligar com VPN ligada (6 s): o ping pode subir. Raro e acionável: não some no Modo fino nem em chamada (o texto só leva rótulos de cliente) */
+  vpnGame: boolean
   /** teclas de volume ou mudo apertadas agora (barra do notch por ~1,5 s) */
   keyOsd: boolean
   /** o celular mandou um texto e ele já está na área de transferência do PC (cartão de 3 s, sem botões) */
@@ -86,7 +88,7 @@ function quiet(i: SurfaceInput): SurfaceInput {
 export const SELF_CARDS: readonly CardKind[] = ['permission', 'question', 'done', 'meeting', 'focus', 'screenView', 'phoneInbox']
 
 // Cartão: contagem de energia do celular (vence tudo: é o único jeito de cancelar na tela) > faixa do Alt+Tab (o Alt está segurado agora) > menus (só sem pedido do Claude) > painel (com o volume numa faixa por cima) > pergunta/permissão (fora do Modo Jogo) > teclas de volume > texto do celular copiado > o que o celular mandou (link ou arquivo) > terminou > reunião > fila mandada >
-// foco acabou > prévia das janelas de um app (só no Modo Dock) > bateria, uso, resumo e impressora (no Modo Dock esses quatro viram trecho ao lado do Neko; "terminou" sem próximo também)
+// foco acabou > VPN ligada no Modo Jogo (só no Modo Notch) > prévia das janelas de um app (só no Modo Dock) > bateria, uso, resumo e impressora (no Modo Dock esses quatro viram trecho ao lado do Neko; "terminou" sem próximo também)
 function resolveCard(i: SurfaceInput): CardKind | null {
   const dock = i.layout === 'dock'
   const asking = i.request !== 'none'
@@ -105,6 +107,7 @@ function resolveCard(i: SurfaceInput): CardKind | null {
   if (i.meeting) return 'meeting'
   if (!i.game && i.sent && !dock) return 'sent'
   if (i.focusDone) return 'focus'
+  if (i.vpnGame && !dock) return 'vpnGame' // no Modo Dock vira trecho ao lado do Neko (resolveDockNotice)
   if (i.shortcutCard) return 'shortcut'
   if (dock) return i.appPeek ? 'appPeek' : i.screenCard ? 'screenView' : null
   if (i.battery) return 'battery'
@@ -117,6 +120,7 @@ function resolveCard(i: SurfaceInput): CardKind | null {
 
 function resolveDockNotice(i: SurfaceInput): DockNoticeKind | null {
   if (i.layout !== 'dock') return null
+  if (i.vpnGame) return 'vpnGame'
   if (!i.game && i.done === 'plain') return 'done'
   if (!i.game && i.sent) return 'sent'
   if (i.battery) return 'battery'

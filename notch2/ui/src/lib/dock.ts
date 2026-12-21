@@ -2,6 +2,7 @@
 import { appBadge, badgeLabel } from './dock-badge'
 import type { KeyboardState } from './device'
 import { MENU_HEADER_H, MENU_ROW_H } from './menu-confirm'
+import { vpnCountText } from './vpn'
 
 /** Uma janela aberta de um app do dock (mais recente primeiro dentro do app) */
 export interface DockWindow {
@@ -38,6 +39,8 @@ export interface DockStatus {
   charging: boolean
   /** layouts do teclado e o da janela em primeiro plano; ausente com um layout só (ou fora do Windows) */
   kb?: KeyboardState
+  /** VPNs de cliente ligadas (sem o Tailscale); ausente = nenhuma (o cadeado só aparece com `vpn > 0`) */
+  vpn?: number
 }
 
 export type DockWindowAction = 'focus' | 'minimize' | 'close'
@@ -231,7 +234,8 @@ export function dockStatusTitle(s: DockStatus): string {
   const vol = s.volume === null ? '' : s.muted ? ' · som mudo' : ` · som ${s.volume}%`
   const bat = s.battery === null ? '' : ` · bateria ${s.battery}%${s.charging ? ' (carregando)' : ''}`
   const wheel = s.volume === null ? '' : ' · roda do mouse: volume'
-  return `${net}${vol}${bat}\nClique para abrir a aba Controle${wheel}`
+  const vpn = vpnCountText(s.vpn ?? 0)
+  return `${net}${vol}${bat}${vpn ? ` · ${vpn}` : ''}\nClique para abrir a aba Controle${wheel}`
 }
 
 /** Passo do volume por clique da roda do mouse (pontos percentuais) */

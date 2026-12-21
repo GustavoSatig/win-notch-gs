@@ -80,6 +80,7 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   system: 'mirror',
   tailscale: 'skip',
   vpn: 'skip',
+  vpnNotice: 'skip', // aviso do Modo Jogo: só o PC (o celular vê só o número de VPNs ligadas, em state.get)
   tray: 'skip',
   trayCloseState: 'skip',
   usage: 'mirror',

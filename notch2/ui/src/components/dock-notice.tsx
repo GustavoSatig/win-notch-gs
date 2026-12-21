@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CircleCheck, Flame, Gamepad2, Gauge, SendHorizontal, X } from 'lucide-react'
+import { CircleCheck, Flame, Gamepad2, Gauge, SendHorizontal, ShieldAlert, X } from 'lucide-react'
 import { AccessoryIcon } from './accessories'
 import { KIND_LABEL, type Accessory } from '../lib/accessories'
 import type { ClaudeSession } from '../lib/claude'
@@ -8,6 +8,7 @@ import type { GameSummary } from '../lib/settings'
 import { alertTitle, levelColor, type UsageAlert } from '../lib/usage'
 import { DOCK_NOTICE_MAX_W } from '../lib/dock'
 import { noticeText, noticeTitle, type PrinterNotice } from '../lib/printer'
+import { VPN_NOTICE_TITLE, vpnCountText, vpnNoticeDetail, type VpnNotice } from '../lib/vpn'
 
 /** Aviso de baixa prioridade: no modo dock ele vira um trecho ao lado do Neko, sem tirar o dock da tela */
 export type DockNoticeData =
@@ -17,6 +18,7 @@ export type DockNoticeData =
   | { kind: 'usage'; alert: UsageAlert }
   | { kind: 'summary'; summary: GameSummary }
   | { kind: 'printer'; notice: PrinterNotice; name: string }
+  | { kind: 'vpnGame'; notice: VpnNotice }
 
 // lead e tail ficam inteiros; só o main encolhe (com reticências) quando falta espaço
 interface NoticeParts {
@@ -29,6 +31,13 @@ interface NoticeParts {
 
 function describe(data: DockNoticeData): NoticeParts {
   switch (data.kind) {
+    case 'vpnGame':
+      return {
+        icon: <ShieldAlert size={14} className="text-amber-300" />,
+        // O trecho é estreito: só a contagem (os clientes e o aviso do ping vão na dica)
+        main: vpnCountText(data.notice.count),
+        title: `${VPN_NOTICE_TITLE}\n${vpnNoticeDetail(data.notice)}`,
+      }
     case 'done': {
       const name = data.session.topic || data.session.project
       return {

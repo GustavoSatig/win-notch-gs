@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import { AppWindow, ClipboardCopy, Eye, Gamepad2, SquareTerminal, Timer } from 'lucide-react'
+import { AppWindow, ClipboardCopy, Eye, Gamepad2, ShieldAlert, SquareTerminal, Timer } from 'lucide-react'
 import { AccessoryIcon } from './accessories'
 import { KIND_LABEL, type Accessory } from '../lib/accessories'
 import { Mascot } from './mascot'
@@ -10,6 +10,7 @@ import { QuestionForm } from './question-form'
 import type { ClaudeSession, PermissionRequest, QuestionAnswers } from '../lib/claude'
 import { agentPrefix } from '../lib/agents'
 import { discreetLabel } from '../lib/in-call'
+import { VPN_NOTICE_TITLE, vpnNoticeDetail, type VpnNotice } from '../lib/vpn'
 
 // Avisos que o notch mostra sozinho, sem abrir o painel
 
@@ -216,6 +217,21 @@ export function BatteryPeek({ device, onClose }: { device: Accessory; onClose: (
         {KIND_LABEL[device.kind]} com <span className="text-rose-300">{device.level}% de bateria</span>
         <span className="font-normal text-white/45"> · {device.name}</span>
       </p>
+    </div>
+  )
+}
+
+// O Modo Jogo ligou com VPN ligada (6 s): o ping pode subir. Só rótulos de cliente (FortiClient, OpenVPN), nunca nome de perfil; clique dispensa
+export function VpnGamePeek({ notice, onClose }: { notice: VpnNotice; onClose: () => void }) {
+  return (
+    <div className="flex h-full cursor-pointer items-center gap-3 pr-4 pl-4" onClick={onClose} title="Fechar" role="status" data-vpn-game>
+      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-amber-400/15 text-amber-300">
+        <ShieldAlert size={17} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[12.5px] font-semibold text-white">{VPN_NOTICE_TITLE}</p>
+        <p className="truncate text-[11.5px] text-white/60">{vpnNoticeDetail(notice)}</p>
+      </div>
     </div>
   )
 }

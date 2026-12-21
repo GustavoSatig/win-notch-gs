@@ -9,6 +9,7 @@ import { PcScreen } from './screen'
 import { PcShortcuts } from './shortcuts'
 import { PcTouchpad } from './touchpad'
 import type { NoteTab } from './phone-logic'
+import { vpnCountText } from '../lib/vpn'
 
 // "Controlar o PC" no detalhe de um note, dividido em abas: linha compacta no topo (CPU · RAM · bateria) e, por aba,
 //   Agora: mídia e cota do Claude · Controle: som, Modo Jogo, energia ou perfil da Avell, área de transferência (mandar o texto do celular ao PC), Tailscale · Apps · Tela · Energia (bloquear, suspender, reiniciar, desligar, sair).
@@ -58,6 +59,11 @@ function PcLine({ alive, gameMode, pc }: { alive: boolean; gameMode: boolean; pc
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-white/[0.06] px-4 py-2.5 text-xs text-white/70" aria-label="Estado do PC">
       <span className={alive ? 'font-semibold text-emerald-300' : 'text-white/45'}>● Notch {alive ? 'aberto' : 'fechado'}</span>
       {gameMode && <span className="font-semibold text-amber-300">Modo Jogo</span>}
+      {pc?.vpn && pc.vpn.active > 0 && (
+        <span className="font-semibold text-emerald-300" data-pc-vpn>
+          {vpnCountText(pc.vpn.active)}
+        </span>
+      )}
       {parts.length > 0 && <span className="tabular-nums">{parts.join(' · ')}</span>}
     </div>
   )

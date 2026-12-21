@@ -202,6 +202,49 @@ export function vpnPillDetail(items: VpnItem[], connections: VpnConnection[] = [
   return `${active.length} ligadas`
 }
 
+/** Texto da contagem de VPNs ligadas (cadeado do dock, aviso do Modo Jogo): "VPN ligada" ou "N VPNs ligadas"; vazio sem nenhuma */
+export function vpnCountText(count: number): string {
+  if (!Number.isInteger(count) || count < 1) return ''
+  return count === 1 ? 'VPN ligada' : `${count} VPNs ligadas`
+}
+
+/** Aviso do Modo Jogo (mensagem `vpnNotice`): quantas VPNs estão ligadas e quais clientes (rótulos como FortiClient e OpenVPN; nunca perfil nem túnel) */
+export interface VpnNotice {
+  count: number
+  names: string[]
+}
+
+/** Quantos rótulos de cliente o aviso leva */
+export const VPN_NOTICE_NAMES_MAX = 3
+/** Quanto tempo o cartão do Modo Jogo fica na tela */
+export const VPN_NOTICE_CARD_MS = 6000
+/** Primeira linha do aviso do Modo Jogo */
+export const VPN_NOTICE_TITLE = 'VPN ligada: o ping pode subir'
+
+/**
+ * Mensagem `vpnNotice` do host -> aviso. Lixo vira null: contagem fora de 1 a 99 não avisa; rótulo só entra se for texto curto de uma linha
+ * (sem controle, até 24 caracteres, no máximo 3), então nome comprido de perfil ou túnel nunca passa por engano
+ */
+export function parseVpnNotice(raw: { count?: unknown; names?: unknown }): VpnNotice | null {
+  const count = raw.count
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > 99) return null
+  const names: string[] = []
+  if (Array.isArray(raw.names)) {
+    for (const name of raw.names) {
+      if (names.length >= VPN_NOTICE_NAMES_MAX) break
+      if (typeof name !== 'string') continue
+      const clean = name.replace(/\p{Cc}/gu, '').trim()
+      if (clean && clean.length <= 24 && !names.includes(clean)) names.push(clean)
+    }
+  }
+  return { count, names }
+}
+
+/** Segunda linha do aviso: os clientes ligados ("FortiClient, OpenVPN") ou, sem eles, só a contagem */
+export function vpnNoticeDetail(notice: VpnNotice): string {
+  return notice.names.length > 0 ? notice.names.join(', ') : vpnCountText(notice.count)
+}
+
 /** Troca os nomes por "Conexão 1…N" (a tela e a pílula enquanto o celular vê a tela do PC). Clientes de nome fixo (FortiClient, OpenVPN, Cisco...) ficam; o nome de um túnel (WireGuard, Wintun) e o de cada conexão não */
 export function maskNames(info: VpnInfo): VpnInfo {
   let n = 0

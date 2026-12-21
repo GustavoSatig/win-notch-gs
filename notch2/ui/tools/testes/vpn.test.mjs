@@ -355,3 +355,65 @@ test('a tela do OpenVPN: botões por estado, um pedido por vez, cancelar no cone
   // FortiClient e os outros clientes não ganham botão de liga/desliga
   assert.match(view, /controllable=\{toggle\}/)
 })
+
+// ---------- Conexões › VPNs, parte 5: aviso no Modo Jogo, cadeado no dock e celular ----------
+
+test('vpnCountText: "VPN ligada" ou "N VPNs ligadas"; sem nenhuma ou lixo, vazio', () => {
+  assert.equal(v.vpnCountText(1), 'VPN ligada')
+  assert.equal(v.vpnCountText(2), '2 VPNs ligadas')
+  for (const bad of [0, -1, 1.5, NaN, '2', null, undefined]) assert.equal(v.vpnCountText(bad), '', String(bad))
+})
+
+test('parseVpnNotice: contagem de 1 a 99 e até 3 rótulos curtos de uma linha; o resto é descartado', () => {
+  assert.deepEqual(v.parseVpnNotice({ count: 2, names: ['FortiClient', 'OpenVPN'] }), { count: 2, names: ['FortiClient', 'OpenVPN'] })
+  assert.deepEqual(v.parseVpnNotice({ count: 1 }), { count: 1, names: [] })
+  for (const bad of [{}, { count: 0 }, { count: 100 }, { count: 1.5 }, { count: '2' }, { count: null }]) assert.equal(v.parseVpnNotice(bad), null, JSON.stringify(bad))
+  // no máximo 3, sem repetido, sem controle, sem texto comprido (nome de perfil ou de túnel nunca passa por engano)
+  assert.deepEqual(v.parseVpnNotice({ count: 4, names: ['A', 'A', 'B\n', 'C', 'D', 'E'] }).names, ['A', 'B', 'C'])
+  assert.deepEqual(v.parseVpnNotice({ count: 1, names: [1, null, '', 'x'.repeat(25), 'ok'] }).names, ['ok'])
+  assert.deepEqual(v.parseVpnNotice({ count: 1, names: 'FortiClient' }).names, [])
+})
+
+test('vpnNoticeDetail: os clientes ou, sem eles, só a contagem', () => {
+  assert.equal(v.vpnNoticeDetail({ count: 2, names: ['FortiClient', 'OpenVPN'] }), 'FortiClient, OpenVPN')
+  assert.equal(v.vpnNoticeDetail({ count: 2, names: [] }), '2 VPNs ligadas')
+  assert.equal(v.VPN_NOTICE_TITLE, 'VPN ligada: o ping pode subir')
+})
+
+test('dockStatusTitle: acrescenta "VPN ligada" ou "N VPNs ligadas" só com VPN', async () => {
+  const { dockStatusTitle } = await import('../../src/lib/dock.ts')
+  const base = { net: 'wifi', volume: 40, muted: false, battery: 80, charging: false }
+  assert.doesNotMatch(dockStatusTitle(base), /VPN/)
+  assert.doesNotMatch(dockStatusTitle({ ...base, vpn: 0 }), /VPN/)
+  assert.match(dockStatusTitle({ ...base, vpn: 1 }), /bateria 80% · VPN ligada\n/)
+  assert.match(dockStatusTitle({ ...base, vpn: 2 }), /2 VPNs ligadas/)
+})
+
+test('VP5: o aviso do Modo Jogo é um cartão de 6 s, vai ao sino só com rótulos de cliente e nunca ao espelho do celular', () => {
+  const hook = read('../../src/hooks/use-vpn-notice.ts')
+  assert.equal(v.VPN_NOTICE_CARD_MS, 6000)
+  assert.match(hook, /message\.type !== 'vpnNotice'/)
+  assert.match(hook, /source: 'vpn'/)
+  assert.match(hook, /text: vpnNoticeDetail\(next\)/)
+  // o texto do sino só vem do aviso já conferido (rótulos), nunca de uma lista de conexões
+  assert.doesNotMatch(hook, /connections|useVpn\b|\.items/)
+  assert.equal(remote.MIRROR_KIND.vpnNotice, 'skip')
+  assert.match(read('../../src/components/notch.tsx'), /card === 'vpnGame' && vpnNotice\.notice/)
+  assert.match(read('../../src/components/notices-view.tsx'), /vpn: ShieldAlert/)
+  assert.match(read('../../src/components/dock-bar.tsx'), /\(status\.vpn \?\? 0\) > 0 && <Lock size=\{8\}/)
+})
+
+test('VP5: o celular só recebe o número de VPNs ligadas (control-logic) e o chip não leva nome', async () => {
+  const control = await import('../../src/phone/control-logic.ts')
+  const base = { pc: { cpu: 1, ram: 1 }, problem: null, claude: { accounts: [] } }
+  assert.deepEqual(control.parsePc({ ...base, pc: { ...base.pc, vpn: { active: 2, names: ['SENTINELA'] } } }).pc.vpn, { active: 2 })
+  assert.equal(control.parsePc({ ...base, pc: { ...base.pc, vpn: { active: 21 } } }).pc.vpn, null)
+  assert.equal(control.parsePc({ ...base, pc: { ...base.pc, vpn: 'x' } }).pc.vpn, null)
+  assert.equal(control.parsePc(base).pc.vpn, null)
+  assert.ok(!JSON.stringify(control.parsePc({ ...base, pc: { ...base.pc, vpn: { active: 1, names: ['SENTINELA'] } } })).includes('SENTINELA'))
+  assert.match(read('../../src/phone/control.tsx'), /vpnCountText\(pc\.vpn\.active\)/)
+})
+
+test('VP5: o hook do dock repassa vpn do dockStatus (sem isso o cadeado nunca aparece)', () => {
+  assert.match(read('../../src/hooks/use-dock.ts'), /kb: message\.kb, vpn: message\.vpn/)
+})

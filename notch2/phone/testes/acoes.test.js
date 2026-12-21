@@ -377,7 +377,7 @@ test('GET /api/pc: estado do host em inglês, só campos conferidos; cache de 2 
     const first = await call(t.env, t.token, 'GET', '/api/pc');
     assert.equal(first.status, 200);
     assert.deepEqual(first.json, {
-      pc: { cpu: 12, ram: 48, battery: { pct: 81, plugged: true, charging: true }, volume: 35, muted: false, micMuted: false, powerMode: 'balanced', avell: { mode: 'Balance', busy: false }, gameBusy: false, pendingPower: null, screen: { enabled: false, count: 1, control: false }, shortcut: null, touchpad: false },
+      pc: { cpu: 12, ram: 48, battery: { pct: 81, plugged: true, charging: true }, volume: 35, muted: false, micMuted: false, powerMode: 'balanced', avell: { mode: 'Balance', busy: false }, gameBusy: false, pendingPower: null, screen: { enabled: false, count: 1, control: false }, shortcut: null, touchpad: false, vpn: null },
       problem: null,
       claude: { accounts: [] },
     });
@@ -447,8 +447,13 @@ test('normalizePcState: fora da faixa vira null, campo desconhecido não passa, 
   assert.equal(normalizePcState('x'), null);
   assert.equal(normalizePcState([]), null);
   const n = normalizePcState({ ...PC, cpu: 101, ram: -1, volume: 35.5, mudo: 'sim', microfoneMudo: null, energia: 'turbo', avell: { modo: 'Hack', ocupado: 'sim' }, bateria: { pct: 200 }, segredo: 'SENTINELA', jogoOcupado: 1 });
-  assert.deepEqual(n, { cpu: null, ram: null, battery: null, volume: null, muted: null, micMuted: null, powerMode: null, avell: { mode: null, busy: false }, gameBusy: false, pendingPower: null, screen: { enabled: false, count: 1, control: false }, shortcut: null, touchpad: false });
+  assert.deepEqual(n, { cpu: null, ram: null, battery: null, volume: null, muted: null, micMuted: null, powerMode: null, avell: { mode: null, busy: false }, gameBusy: false, pendingPower: null, screen: { enabled: false, count: 1, control: false }, shortcut: null, touchpad: false, vpn: null });
   assert.ok(!JSON.stringify(n).includes('SENTINELA'));
+  // VPNs ligadas: só a quantidade (inteiro de 0 a 20); nome de VPN, perfil ou túnel nunca passa
+  assert.deepEqual(normalizePcState({ ...PC, vpn: { ativas: 2, nomes: ['SENTINELA'], perfil: 'SENTINELA' } }).vpn, { active: 2 });
+  assert.deepEqual(normalizePcState({ ...PC, vpn: { ativas: 0 } }).vpn, { active: 0 });
+  for (const bad of [null, 'x', 3, [], {}, { ativas: -1 }, { ativas: 21 }, { ativas: 1.5 }, { ativas: '2' }]) assert.equal(normalizePcState({ ...PC, vpn: bad }).vpn, null, JSON.stringify(bad));
+  assert.ok(!JSON.stringify(normalizePcState({ ...PC, vpn: { ativas: 2, nomes: ['SENTINELA'] } })).includes('SENTINELA'));
   // sem Avell e sem bateria (desktop): campos nulos mas válidos
   const d = normalizePcState({ ...PC, bateria: null, avell: null, energia: 'efficiency' });
   assert.deepEqual([d.battery, d.avell, d.powerMode], [null, null, 'efficiency']);

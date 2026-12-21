@@ -299,7 +299,11 @@ function Read-ApiState {
     $mic = Read-ApiMicMute
     $avell = $null
     if ($HAS_AVELL -and (Test-Capability 'avell')) { $avell = @{ modo = (Read-ApiAvellMode); ocupado = [bool](Test-Running $script:avellProc) } }
+    # VPNs de cliente ligadas (vpn.ps1): só o número (nunca nome de VPN, de perfil nem de túnel); $null sem a leitura
+    $vpn = $null
+    try { if (Get-Command Get-VpnActiveCount -ErrorAction SilentlyContinue) { $vpn = @{ ativas = [int](Get-VpnActiveCount).count } } } catch { $vpn = $null }
     @{
+        vpn = $vpn
         cpu = $sys.cpu; ram = $sys.ram; bateria = $sys.bateria
         volume = (Read-ApiVolume); mudo = (Read-ApiMute); microfoneMudo = $mic
         energia = (Read-ApiPowerMode); avell = $avell

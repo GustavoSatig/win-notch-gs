@@ -581,6 +581,66 @@ Check 'Stop-Vpn: zera o pedido e para os dois timers' @($script:vpnPending.Count
 $script:VPN_PROC_READERS = $REAL_PROC
 $script:fakeApps = @{}; $script:fakeRoots = @(); $script:fakeForti = @()
 
+# ----- VP5: contagem de VPNs ligadas (cadeado do dock, aviso do Modo Jogo, celular) -----
+function Reset-Count { $script:vpnActive = $null; $script:vpnActiveAt = $null; $script:vpnCountStale = $true; $script:nicCalls = 0; $script:gameOn = $null; $script:logLines.Clear(); $script:sent.Clear(); $script:sentJson.Clear() }
+$script:VPN_READERS.nics = { $script:nicCalls++; $script:fakeNics }
+Reset-Count
+$script:fakeNics = Get-Probe 'Up' 'Up' 'Up'
+$c = Get-VpnActiveCount
+Check 'contagem: soma as placas Up por cliente (FortiClient 1 + OpenVPN 2), o Tailscale e o ruído não entram' @($c.count, ($c.labels -join '+')) @(3, 'FortiClient+OpenVPN')
+$script:fakeNics = Get-Probe; $c = Get-VpnActiveCount -Force
+Check 'contagem: tudo desligado = 0, sem rótulos' @($c.count, @($c.labels).Count) @(0, 0)
+$script:fakeNics = @((New-Nic 'WireGuard Tunnel' 'Up' $SENT_TUNNEL 'Unknown'), (New-Nic 'Cisco AnyConnect Secure Mobility Client Virtual Miniport Adapter' 'Up' 'Ethernet 8'), (New-Nic 'Tailscale Tunnel' 'Up' 'Tailscale' 'Unknown')) + (Get-Noise)
+$c = Get-VpnActiveCount -Force
+Check 'rótulos são do CLIENTE (WireGuard, Cisco Secure Client), nunca o nome do túnel' @($c.count, ($c.labels -join '+'), (($c | ConvertTo-Json -Compress) -match $SENT_TUNNEL)) @(2, 'WireGuard+Cisco Secure Client', $false)
+$script:fakeNics = Get-Probe 'Up'
+Reset-Count; $null = Get-VpnActiveCount; $null = Get-VpnActiveCount; $null = Get-VpnActiveCount
+Check 'cache: três chamadas seguidas leem as placas uma vez só' $script:nicCalls 1
+Tick-Seconds 20; $null = Get-VpnActiveCount
+Check 'cache: 20 s depois ainda vale' $script:nicCalls 1
+Tick-Seconds 11; $null = Get-VpnActiveCount
+Check 'cache: passou de 30 s, relê' $script:nicCalls 2
+$script:vpnCountStale = $true; $null = Get-VpnActiveCount
+Check 'bandeira da rede (o dock levanta): relê na hora e a abaixa' @($script:nicCalls, $script:vpnCountStale) @(3, $false)
+$null = Get-VpnActiveCount -Force
+Check '-Force: relê mesmo com o cache fresco' $script:nicCalls 4
+$script:gameOn = $true; Tick-Seconds 120; $null = Get-VpnActiveCount
+Check 'Modo Jogo ligado: nunca relê por tempo (nada roda no fundo)' $script:nicCalls 4
+$script:vpnCountStale = $true; $null = Get-VpnActiveCount
+Check 'Modo Jogo ligado: a mudança de rede ainda relê' $script:nicCalls 5
+$script:gameOn = $null
+$script:VPN_READERS.nics = { $script:nicCalls++; throw [System.InvalidOperationException]::new("falhou $SENT_TUNNEL") }
+Reset-Count
+Check 'leitor que falha: a contagem lança (o dock e a API pegam e mostram 0 / null), sem nome no log' @((& { try { Get-VpnActiveCount; 'sem erro' } catch { $_.Exception.GetType().Name } }), (($script:logLines -join "`n") -match 'SENTINELA')) @('InvalidOperationException', $false)
+$script:VPN_READERS.nics = { $script:nicCalls++; $script:fakeNics }
+
+# quando avisar: só desligado -> ligado (o ready zera para $null: não repete)
+Check 'Test-VpnGameStart: $false -> $true avisa; $null -> $true, $true -> $true e desligar não' @((Test-VpnGameStart $false $true), (Test-VpnGameStart $null $true), (Test-VpnGameStart $true $true), (Test-VpnGameStart $true $false), (Test-VpnGameStart $false $false)) @($true, $false, $false, $false, $false)
+
+# o aviso em si
+Reset-Count; $script:fakeNics = Get-Probe 'Up' 'Up' 'Up'; Send-VpnGameNotice
+$n = @($script:sent | Where-Object { $_.type -eq 'vpnNotice' })
+Check 'aviso do Modo Jogo: uma mensagem vpnNotice com a contagem e os rótulos de cliente' @($n.Count, $n[0].count, (@($n[0].names) -join '+')) @(1, 3, 'FortiClient+OpenVPN')
+Check 'aviso: log só com o número' @($script:logLines -join '|') 'VPN: aviso do Modo Jogo (3 ligadas)'
+Reset-Count; $script:fakeNics = Get-Probe; Send-VpnGameNotice
+Check 'sem VPN ligada: nada é mandado nem logado' @($script:sent.Count, $script:logLines.Count) @(0, 0)
+Reset-Count; $script:fakeNics = @((New-Nic 'Tailscale Tunnel' 'Up' 'Tailscale' 'Unknown')) + (Get-Noise); Send-VpnGameNotice
+Check 'só com o Tailscale ligado: não avisa' $script:sent.Count 0
+Reset-Count; $script:fakeNics = @((New-Nic 'WireGuard Tunnel' 'Up' $SENT_TUNNEL 'Unknown'), (New-Nic 'Zscaler Network Adapter' 'Up' 'Ethernet 8'), (New-Nic 'Cloudflare WARP Virtual Adapter' 'Up' 'Ethernet 9'), (New-Nic 'ZeroTier Virtual Port' 'Up' 'Ethernet 10')) + (Get-Noise); Send-VpnGameNotice
+$n = @($script:sent | Where-Object { $_.type -eq 'vpnNotice' })
+Check 'aviso: até 3 rótulos, e nunca o nome do túnel' @($n[0].count, @($n[0].names).Count, ($script:sentJson -join '' -match $SENT_TUNNEL), ($script:logLines -join '' -match $SENT_TUNNEL)) @(4, 3, $false, $false)
+Reset-Count; $script:fakeNics = Get-Probe 'Up'; Send-VpnGameNotice
+Check 'um rótulo só: names continua uma lista (JSON com colchetes)' ($script:sentJson -join '' -match '"names":\["FortiClient"\]') $true
+
+# ligação com o notch2.ps1 e o dock (texto: esses arquivos não carregam sozinhos)
+$notchSrc = [IO.File]::ReadAllText((Join-Path $HOST_DIR 'notch2.ps1'))
+Check 'Update-ScreenState: guarda o valor de antes e só chama o aviso quando o Modo Jogo liga' ($notchSrc -match '\$gameWasOff = \$script:gameOn' -and $notchSrc -match 'if \(Test-VpnGameStart \$gameWasOff \$on\) \{ try \{ Send-VpnGameNotice \}') $true
+$dockSrc = [IO.File]::ReadAllText((Join-Path $HOST_DIR 'dock.ps1'))
+Check 'dock: a mudança de rede levanta a bandeira e o status leva vpn só quando é maior que 0' ($dockSrc -match 'if \(\$changed\) \{ \$script:vpnCountStale = \$true \}' -and $dockSrc -match 'if \(\$vpn -gt 0\) \{ \$s\.vpn = \$vpn \}' -and $dockSrc -match '\$\(\$s\.vpn\)"') $true
+$countSrc = (([IO.File]::ReadAllText((Join-Path $HOST_DIR 'vpn.ps1')) -split 'function Get-VpnActiveCount')[1] -split 'function Send-VpnGameNotice')[0]
+Check 'vpn.ps1: a contagem não abre processo de outro (só placas do .NET)' ($countSrc -match 'GetProcess|ProcCmd|procPids|procCmd') $false
+$script:fakeNics = @(); Reset-Count
+
 # C# real (só leitura do próprio processo): a mesma chamada que o notch faz no openvpn.exe
 $ownCmd = [Notch2.Vpn.ProcCmd]::Read($PID)
 Check 'ProcCmd.Read no próprio processo: devolve a linha de comando dele' @(($ownCmd -is [string]), ($ownCmd -match 'powershell')) @($true, $true)

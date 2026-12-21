@@ -14,7 +14,8 @@
 # O Tailscale nunca entra (ele tem a linha e a mensagem dele: tailscale.ps1).
 # O nome de uma VPN ou conexão só vai à tela do PC: nunca para log, disco, celular ou espelho. O log só leva números e o TIPO das exceções.
 # Sem interface assinando (vpnWatch), nada roda: sem timer, sem leitura. A interface liga na primeira tela que mostra a lista e desliga na última.
-# Mensagens: vpnWatch { on }, vpnOpenApp { id }, vpnConnect { id }, vpnDisconnect { id }, vpnCancel { id } (U->H); vpn { available, reason, items, connections } (H->U). Contrato: CONTRATOS.md §2.4
+# Mensagens: vpnWatch { on }, vpnOpenApp { id }, vpnConnect { id }, vpnDisconnect { id }, vpnCancel { id } (U->H); vpn { available, reason, items, connections } e vpnNotice { count, names } (H->U). Contrato: CONTRATOS.md §2.4
+# Contagem (Get-VpnActiveCount): dockStatus.vpn (cadeado do dock), vpnNotice (aviso ao ligar o Modo Jogo) e state.get.vpn (celular, só o número). Sem nome de perfil nem de túnel: só rótulos de cliente
 # Usa: Send-ToUi, Write-NotchLog, $script:uiReady (notch2.ps1 e window.ps1), $DATA e $GAME_FLAG (device.ps1; opcionais), Notch2.Vpn.ProcCmd (vpn.cs; opcional: sem ele só vale a leitura A)
 
 $VPN_EVERY_MS   = 2000    # leitura das placas com a lista à mostra
@@ -35,6 +36,8 @@ $VPN_PEND_EVERY_MS = 1000   # tique da pendência (só enquanto há pedido em an
 $VPN_READ_PROCS    = $true  # leitura B: o nome do arquivo --config da linha de comando do openvpn.exe (cai na leitura A se o tipo C# ou o acesso faltar)
 $VPN_BLOCK_PATTERN = '^(faceit|gcac|emac|vgc|vgtray|easyanticheat|beservice)'   # processo de anti-cheat rodando: a leitura B nem lista processos de outros
 $VPN_NAME_LIMIT    = 255    # tamanho máximo do nome de perfil que vai para a linha de comando do GUI
+$VPN_ACTIVE_MAX_S  = 30     # a contagem de VPNs ligadas (cadeado do dock, aviso do Modo Jogo, celular) vale por 30 s, ou até a rede mudar (o dock avisa)
+$VPN_NOTICE_NAMES  = 3      # rótulos de cliente no aviso do Modo Jogo
 if ($script:csBundled -notcontains 'vpn.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'vpn.cs'))) } catch { Write-NotchLog "VPN (compilar): $($_.Exception.GetType().Name)" } }
 # Descrição de placa que nunca é VPN (filtros do Windows, pseudo-placas, máquinas virtuais, o Tailscale). Termina em "-0000" = filtro do Windows
 $VPN_ADAPTER_SKIP  = 'Tailscale|WAN Miniport|Teredo|IP-HTTPS|6to4|Hyper-V|Loopback|Npcap|WSL|VirtualBox|VMware|Bluetooth|Wi-Fi Direct|Kernel Debug|-\d{4}$'
@@ -84,6 +87,9 @@ $script:vpnConnErrors  = @{}          # nome do perfil (minúsculas) -> @{ error
 $script:vpnUntracked   = @{}          # id do cliente -> placas ligadas cujo perfil o notch não sabe (da última leitura)
 $script:vpnProcWarned  = $false       # o aviso "leitura do processo indisponível" já foi para o log
 $script:vpnLast        = $null        # @{ salt; last = @{ openvpn; fortinet } }: última usada (E1), só hashes; lido no vpnWatch on
+$script:vpnActive      = $null        # @{ count; labels } da última contagem de VPNs ligadas (só números e rótulos de cliente)
+$script:vpnActiveAt    = $null        # quando a contagem foi feita
+$script:vpnCountStale  = $true        # a rede mudou (o dock avisa): a próxima contagem lê as placas de novo
 
 # Relógio (os testes trocam)
 $script:VPN_NOW = { [DateTime]::UtcNow }
@@ -224,7 +230,7 @@ function ConvertTo-VpnAdapterItems($nics) {
             if ($isOn) { $found[$dedupKey].state = 'on'; $found[$dedupKey].active = [int]$found[$dedupKey].active + 1 }
             continue
         }
-        $found[$dedupKey] = @{ key = "vpn|$dedupKey"; name = (Format-VpnName $label); kind = [string]$rule.kind; state = $(if ($isOn) { 'on' } else { 'off' }); active = [int]$isOn }
+        $found[$dedupKey] = @{ key = "vpn|$dedupKey"; name = (Format-VpnName $label); kind = [string]$rule.kind; client = [string]$rule.label; state = $(if ($isOn) { 'on' } else { 'off' }); active = [int]$isOn }
     }
     $found.Values
 }
@@ -701,6 +707,45 @@ function Invoke-VpnOpenVpn([string]$action, [string]$id) {
         if (-not $script:vpnPendTimer.IsEnabled) { $script:vpnPendTimer.Start() }
     }
     if ($script:vpnWatching) { Send-Vpn -Force }
+}
+
+# ----- contagem de VPNs ligadas (cadeado do dock, aviso do Modo Jogo e celular) -----
+
+# Quantas VPNs de cliente estão ligadas agora e quais clientes são. @{ count; labels }
+#   count  = soma das placas Up de cada cliente (o OpenVPN com 2 conexões tem 2 placas Up); o Tailscale nunca entra (filtro das placas)
+#   labels = RÓTULOS dos clientes ligados (FortiClient, OpenVPN, WireGuard...), nunca nome de perfil nem de túnel: vão ao sino, que grava em disco
+# Só as placas do .NET (nenhum handle em processo de outro; sem timer próprio). A resposta vale por 30 s, ou até a rede mudar ($script:vpnCountStale, que o dock levanta);
+# com o Modo Jogo ligado não relê por tempo (só pela bandeira ou com -Force). -Force relê na hora
+function Get-VpnActiveCount([switch]$Force) {
+    $now = & $script:VPN_NOW
+    if (-not $Force -and $script:vpnActive -and $script:vpnActiveAt -and -not $script:vpnCountStale) {
+        if ($script:gameOn -or ($now - $script:vpnActiveAt).TotalSeconds -lt $VPN_ACTIVE_MAX_S) { return $script:vpnActive }
+    }
+    $count = 0
+    $labels = @()
+    foreach ($entry in @(ConvertTo-VpnAdapterItems @(& $script:VPN_READERS.nics))) {
+        if ([int]$entry.active -le 0) { continue }
+        $count += [int]$entry.active
+        $label = [string]$entry.client
+        if ($label -and $labels -notcontains $label) { $labels += $label }
+    }
+    $script:vpnActive = @{ count = [int][math]::Min(99, $count); labels = @($labels) }
+    $script:vpnActiveAt = $now
+    $script:vpnCountStale = $false
+    $script:vpnActive
+}
+
+# $was = o Modo Jogo de antes ($null = ainda não se sabia, como depois do ready), $on = o de agora. Só desligado -> ligado conta como "acabou de ligar"
+function Test-VpnGameStart($was, $on) { ($was -is [bool]) -and (-not $was) -and ($on -eq $true) }
+
+# O Modo Jogo acabou de ligar: com VPN ligada o ping pode subir, então avisa (vpnNotice, uma vez por ligada). Só contagem e rótulos de cliente
+function Send-VpnGameNotice {
+    $info = Get-VpnActiveCount -Force
+    $count = [int]$info.count
+    if ($count -lt 1) { return }
+    $names = @($info.labels | Select-Object -First $VPN_NOTICE_NAMES)
+    Send-ToUi @{ type = 'vpnNotice'; count = $count; names = $names }
+    Write-NotchLog "VPN: aviso do Modo Jogo ($count ligadas)"
 }
 
 # ----- vigia -----

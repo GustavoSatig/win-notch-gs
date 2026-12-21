@@ -149,7 +149,11 @@ function Update-ScreenState {
         if ($null -eq $script:displayKey) { $script:displayKey = $display; $script:displayKeyBase = $display }
         elseif ($display -ne $script:displayKey) { $script:displayKey = $display; $displayTimer.Stop(); $displayTimer.Start() }
         $on = $script:stateWatch.GameOn
-        if ($on -ne $script:gameOn) { $script:gameOn = $on; if ($on) { Clear-DockThumbs }; Send-ToUi @{ type = 'game'; on = $on }; Update-FpsNeed; Update-NotificationBadges }
+        if ($on -ne $script:gameOn) {
+            $gameWasOff = $script:gameOn   # o valor de antes: só desligado -> ligado avisa (o ready zera para $null: recarregar a interface não repete)
+            $script:gameOn = $on; if ($on) { Clear-DockThumbs }; Send-ToUi @{ type = 'game'; on = $on }; Update-FpsNeed; Update-NotificationBadges
+            if (Test-VpnGameStart $gameWasOff $on) { try { Send-VpnGameNotice } catch { Write-NotchLog "VPN (aviso do Modo Jogo): $($_.Exception.GetType().Name)" } }   # VPN ligada: o ping pode subir (vpn.ps1)
+        }
         $parked = [bool]$script:stateWatch.Parked
         if ($parked -ne $script:fsParked) {
             $script:fsParked = $parked

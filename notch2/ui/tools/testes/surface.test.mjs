@@ -258,3 +258,29 @@ test('em chamada: os avisos de baixa prioridade somem, o resto continua (nos doi
   // com um aviso de baixa prioridade e outro que continua, o que continua aparece
   assert.equal(s({ done: 'plain', meeting: true, inCall: true }).card, 'meeting')
 })
+
+test('VPN ligada no Modo Jogo (vpnGame): cartão no Modo Notch, trecho ao lado do Neko no Modo Dock; vence o Modo Jogo, o Modo fino e a chamada; cede a pedido, menu, painel e foco', () => {
+  const busy = { vpnGame: true, game: true }
+  // Modo Notch: é o cartão (só os cartões acima dele ganham)
+  assert.equal(s(busy).card, 'vpnGame')
+  assert.equal(s({ ...busy, thin: true }).card, 'vpnGame')
+  assert.equal(s({ ...busy, inCall: true }).card, 'vpnGame')
+  assert.equal(s({ ...busy, focusDone: true }).card, 'focus')
+  assert.equal(s({ ...busy, meeting: true }).card, 'meeting')
+  assert.equal(s({ ...busy, shortcutCard: true }).card, 'vpnGame')
+  assert.equal(s({ ...busy, battery: true, usage: true, summary: true, printer: true }).card, 'vpnGame')
+  for (const [other, card] of [[{ keyOsd: true }, 'volume'], [{ menu: true }, 'menu'], [{ open: true }, 'panel'], [{ remotePower: true }, 'remotePower'], [{ phoneClip: true }, 'phoneClip']]) {
+    assert.equal(s({ ...busy, ...other }).card, card, JSON.stringify(other))
+  }
+  assert.equal(s({ vpnGame: false, game: true }).card, null)
+  // Modo Dock: não vira cartão; é o trecho ao lado do Neko, o primeiro da lista, e o dock aparece
+  const dock = s({ ...busy, layout: 'dock', variant: { notch: 'strip', dock: 'neko' } })
+  assert.equal(dock.card, null)
+  assert.equal(dock.dockNotice, 'vpnGame')
+  assert.equal(dock.dockVisible, true)
+  assert.equal(s({ layout: 'dock', variant: { notch: 'strip', dock: 'neko' }, vpnGame: true, battery: true, summary: true }).dockNotice, 'vpnGame')
+  assert.equal(s({ layout: 'dock', variant: { notch: 'strip', dock: 'neko' }, thin: true, vpnGame: true }).dockNotice, 'vpnGame')
+  // sem botões: não está em SELF_CARDS, e passar o mouse não é bloqueado
+  assert.equal(SELF_CARDS.includes('vpnGame'), false)
+  assert.equal(NO_AUTO_OPEN.includes('vpnGame'), false)
+})

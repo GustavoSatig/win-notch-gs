@@ -20,7 +20,7 @@ import { PanelView } from './panel-view'
 import { KeyOsd } from './key-osd'
 import { AltTabStrip } from './alt-tab-strip'
 import { PhoneClipCard } from './phone-clip-card'
-import { BatteryPeek, DiscreetQuestionPeek, DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, QuestionPeek } from './peeks'
+import { BatteryPeek, DiscreetQuestionPeek, DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, QuestionPeek, VpnGamePeek } from './peeks'
 import { QuickMenuCard } from './quick-menu-card'
 import { MeetingPeek } from './meeting-peek'
 import type { NoticesRequest } from './notices-view'
@@ -54,6 +54,7 @@ import { RemotePowerCard } from './remote-power-card'
 import { ShortcutCard } from './shortcut-card'
 import { usePhoneAppClose } from '../hooks/use-phone-app-close'
 import { useShortcutRun } from '../hooks/use-shortcut-run'
+import { useVpnNotice } from '../hooks/use-vpn-notice'
 import { useRemotePower } from '../hooks/use-remote-power'
 import { useAltTab } from '../hooks/use-alt-tab'
 import { useWake } from '../hooks/use-wake'
@@ -296,6 +297,7 @@ export function Notch() {
   const phoneClip = usePhoneClipCard(!game) // o celular mandou um texto para o PC: cartão de 3 s com a contagem de caracteres (nunca o conteúdo)
   const remotePower = useRemotePower() // contagem de energia pedida pelo celular: cartão com Cancelar (o host executa no fim)
   const altTab = useAltTab() // Alt+Tab do notch (opção Ajustes › Teclas): o host manda a lista e a janela marcada; a faixa aparece 120 ms depois
+  const vpnNotice = useVpnNotice() // o Modo Jogo ligou com VPN ligada: cartão de 6 s (só rótulos de cliente) e uma linha no sino
   const shortcutRun = useShortcutRun() // atalho do celular começou: cartão de 3 s com o nome
   const appClose = usePhoneAppClose() // celular pediu para fechar um app do PC: mesmo cartão de 3 s (nome só em memória)
   const lastAsk = useRef<string | undefined>(undefined)
@@ -335,6 +337,7 @@ export function Notch() {
     meeting: Boolean(meetingAlert),
     sent: Boolean(queueSent),
     focusDone: Boolean(focusDone),
+    vpnGame: Boolean(vpnNotice.notice),
     keyOsd: Boolean(keyOsd),
     phoneClip: Boolean(phoneClip),
     battery: Boolean(batteryAlert),
@@ -380,7 +383,7 @@ export function Notch() {
   const peekGone = peek !== null && (Boolean(card && card !== 'appPeek') || !peekApp || peekApp.windows.length === 0)
   if (peekGone) peeker.setPeek(null)
   // Modo Dock: avisos de baixa prioridade viram um trecho ao lado do Neko (o dock continua na tela)
-  const dockNotice: DockNoticeData | null =
+  const dockNoticeOther: DockNoticeData | null =
     surface.dockNotice === 'done' && doneSession
       ? { kind: 'done', session: doneSession }
       : surface.dockNotice === 'sent' && queueSent
@@ -394,6 +397,7 @@ export function Notch() {
               : surface.dockNotice === 'printer' && printer.alert
                 ? { kind: 'printer', notice: printer.alert, name: printer.state.name }
                 : null
+  const dockNotice: DockNoticeData | null = surface.dockNotice === 'vpnGame' && vpnNotice.notice ? { kind: 'vpnGame', notice: vpnNotice.notice } : dockNoticeOther
   // Modo Notch: a caixa única mostra o cartão ou, sem cartão, o Neko pendurado (hidden) ou a faixa (closed)
   const mode: Mode = card ? (card === 'panel' ? 'open' : card) : surface.rest === 'thin' ? 'thin' : surface.rest === 'neko' ? 'hidden' : 'closed'
   const closedW = Math.min(Math.max(CLOSED_MIN_W, pillW), docked ? Math.min(DOCK_WINDOW_W, window.innerWidth - DOCK_WINDOW_MARGIN) : Infinity)
@@ -674,7 +678,8 @@ export function Notch() {
   // Aviso do dock: clicar abre o painel e dispensa o aviso; o × só dispensa
   const dismissDockNotice = () => {
     if (!dockNotice) return
-    if (dockNotice.kind === 'done') {
+    if (dockNotice.kind === 'vpnGame') vpnNotice.dismiss()
+    else if (dockNotice.kind === 'done') {
       window.clearTimeout(doneTimer.current)
       setDonePeek(null)
     } else if (dockNotice.kind === 'sent') dismissSent()
@@ -815,6 +820,7 @@ export function Notch() {
           onClose={printer.dismiss}
         />
       )}
+      {card === 'vpnGame' && vpnNotice.notice && <VpnGamePeek notice={vpnNotice.notice} onClose={vpnNotice.dismiss} />}
       {card === 'shortcut' && (appClose || shortcutRun) && <ShortcutCard run={shortcutRun} appClose={appClose} />}
       {card === 'phoneInbox' && phoneInbox.card && <PhoneInboxCard item={phoneInbox.card} onAct={phoneInbox.act} onClose={phoneInbox.hide} />}
       {card === 'screenView' && screenShare.share.on && <ScreenViewCard share={screenShare.share} onStop={screenShare.stop} onClose={screenShare.hideCard} />}
@@ -919,6 +925,7 @@ export function Notch() {
                   maxWidth={maxWidth}
                   onOpen={() => {
                     dismissDockNotice()
+                    if (dockNotice.kind === 'vpnGame') return // só informa: clicar dispensa
                     if (dockNotice.kind === 'done') openNow()
                     else if (dockNotice.kind === 'printer') openPart('printer')
                     else openPanel()

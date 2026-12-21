@@ -25,7 +25,7 @@ export function useDock(watch: boolean) {
           setForeground(message.foreground)
           setLaunching((state) => settleLaunch(state, message.apps, Date.now())) // a janela apareceu (ou o app saiu da lista): deixa de abrir
         } else if (message.type === 'dockStatus') {
-          setStatus({ net: message.net, volume: message.volume, muted: message.muted, battery: message.battery, charging: message.charging, kb: message.kb })
+          setStatus({ net: message.net, volume: message.volume, muted: message.muted, battery: message.battery, charging: message.charging, kb: message.kb, vpn: message.vpn })
         }
       }),
     [],

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { answerRequest, fetchState, linkHealth } from './phone-api'
-import { linkState, phoneBanner, RETRYING_TEXT, SLOW_TEXT, type LinkState } from './link-health'
+import { useCallback, useEffect, useState } from 'react'
+import { answerRequest } from './phone-api'
+import { useNoteLive } from './note-live'
+import { phoneBanner, RETRYING_TEXT, SLOW_TEXT } from './link-health'
 import { TailscaleBanner } from './tailscale-banner'
 import { useOnline } from './use-online'
 import { readPushStatus } from './panel-push'
@@ -10,7 +11,7 @@ import { PcControl } from './control'
 import type { PcBattery } from './control-logic'
 import { REMOVAL_RISK_TEXT, REMOVAL_RISK_TITLE } from './panel-carry'
 import { cleanLabel, type RemovalRisk, type TailnetNote } from './panel-store'
-import { dateText, ERROR_TEXT, guessDeviceName, type AnswerBody, type ApiErrorKind, type NoteTab, type PhoneStateData, type PushStatus } from './phone-logic'
+import { dateText, ERROR_TEXT, guessDeviceName, type AnswerBody, type NoteTab, type PushStatus } from './phone-logic'
 import { ClaudeSessions, TabBar } from './note-tabs'
 import { PhoneErrorBoundary } from './error-boundary'
 import { ConnectionSeal } from './connection'
@@ -20,7 +21,6 @@ import { RequestCard } from './requests'
 
 // Detalhe de um note: as telas das partes 1 e 2 (estado do PC, sessões, pedidos do Claude, avisos) mais a Conexão deste aparelho com ele
 
-const POLL_MS = 3000
 const CLOCK_MS = 5000
 
 const FIELD = 'h-11 w-full rounded-xl bg-black/40 px-3 text-base text-white outline-none ring-1 ring-white/15 focus:ring-emerald-400/60'
@@ -136,69 +136,16 @@ export function NoteDetail({
   removeRisk: RemovalRisk | null
   onCarry: () => void
 }) {
-  const [data, setData] = useState<PhoneStateData | null>(null)
-  const [error, setError] = useState<ApiErrorKind | null>(null)
+  // Tudo o que muda sozinho (estado, pedidos do Claude, números do PC, texto e arquivo do PC) vem de uma consulta só (note-live.ts)
+  const live = useNoteLive({ host: note.host, token: note.token })
+  const { error, link, refresh } = live
+  const data = live.summary?.state ?? null
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set())
   const [now, setNow] = useState(() => Date.now())
   const [tab, setTab] = useState<NoteTab>('now')
-  // estado da conexão com este note (link-health.ts): "Reconectando…" na 1ª falha, sem apagar o que já está na tela
-  const [link, setLink] = useState<LinkState>('ok')
   const online = useOnline()
-  const alive = useRef(true)
   const { id, host, token } = note
   const revoked = error === 'revoked'
-
-  const refresh = useCallback(async () => {
-    const result = await fetchState({ host, token })
-    if (!alive.current) return
-    const state = linkState(linkHealth(host), Date.now())
-    setLink(state)
-    if (result.ok) {
-      setData(result.data)
-      setError(null)
-    } else if ((result.error === 'network' || result.error === 'starting') && state === 'retrying') {
-      setError(null) // 1ª ou 2ª falha: faixa "Reconectando…", o que já estava na tela fica
-    } else {
-      if (result.error === 'revoked') setData(null)
-      setError(result.error)
-    }
-  }, [host, token])
-
-  // Consulta a cada 3 s, só com a tela visível; ao voltar para a tela consulta na hora
-  useEffect(() => {
-    alive.current = true
-    let timer: number | undefined
-    const stop = () => window.clearInterval(timer)
-    const start = () => {
-      stop()
-      void refresh()
-      timer = window.setInterval(() => void refresh(), POLL_MS)
-    }
-    const onVisible = () => (document.visibilityState === 'visible' ? start() : stop())
-    const onBack = () => {
-      if (document.visibilityState === 'visible') start() // a internet voltou ou a página saiu do cache: tenta na hora
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener('online', onBack)
-    window.addEventListener('pageshow', onBack)
-    onVisible()
-    return () => {
-      alive.current = false
-      stop()
-      document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener('online', onBack)
-      window.removeEventListener('pageshow', onBack)
-    }
-  }, [refresh])
-
-  // O aviso (push) leva o toque até aqui: o service worker manda uma mensagem e a lista é lida na hora
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if ((event.data as { t?: unknown } | null)?.t === 'pedido') void refresh()
-    }
-    navigator.serviceWorker?.addEventListener('message', onMessage)
-    return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
-  }, [refresh])
 
   // Relógio só para o "há 25 s" dos pedidos e o tempo da atividade das sessões
   useEffect(() => {
@@ -213,14 +160,14 @@ export function NoteDetail({
       if (result.ok) {
         setHidden((current) => new Set(current).add(requestId))
         void refresh()
-      } else if (result.error === 'revoked') setError('revoked')
-      else if (result.error === 'gone' || result.error === 'unavailable') void refresh()
+      } else if (result.error === 'revoked' || result.error === 'gone' || result.error === 'unavailable') void refresh()
       return result
     },
     [host, token, refresh],
   )
 
-  const markRevoked = useCallback(() => setError('revoked'), [])
+  // 401 numa ação: o app pede de novo a leitura e a resposta traz o motivo (desconectado)
+  const markRevoked = refresh
   const [battery, setBattery] = useState<PcBattery | null>(null) // bateria do PC, vinda do PcControl, para o ícone da aba Energia
   const requests = (data?.claude.requests ?? []).filter((r) => !hidden.has(r.id))
   // Com "Notch inteiro no celular" ligado no PC, a aba Agora é o notch espelhado (ele mesmo mostra e responde os pedidos do Claude) e a aba Controle é a aba Note dele
@@ -258,9 +205,9 @@ export function NoteDetail({
       {/* na 1ª falha da conexão o que já estava na tela fica, esmaecido, sob a faixa "Reconectando…" */}
       <div className={`flex flex-col gap-3 transition-opacity ${link === 'retrying' && !error ? 'opacity-50' : ''}`}>
       {/* texto que o PC deixou para este celular (botão no notch): em qualquer aba, no topo; só aparece quando há um */}
-      {data && <ClipStrip key={`clip-${id}-${token}`} note={{ host, token }} onRevoked={markRevoked} />}
+      {data && <ClipStrip key={`clip-${id}-${token}`} note={{ host, token }} clip={live.summary?.clipboard ?? null} onRefresh={refresh} onRevoked={markRevoked} />}
       {/* arquivo que o PC deixou para baixar (arrastar para a pílula ou Note › Celular › Mandar arquivo…): em qualquer aba, no topo */}
-      {data && <FileStrip key={`file-${id}-${token}`} note={{ host, token }} onRevoked={markRevoked} />}
+      {data && <FileStrip key={`file-${id}-${token}`} note={{ host, token }} outbox={live.summary?.outbox ?? []} onRefresh={refresh} onRevoked={markRevoked} />}
       {data && !mirroredNow && requests.length > 0 && (
         <section aria-label="Pedidos do Claude" className="flex flex-col gap-3">
           <p className="text-sm font-semibold text-amber-300">Claude precisa de você{requests.length > 1 ? ` (${requests.length})` : ''}</p>
@@ -275,7 +222,7 @@ export function NoteDetail({
         </PhoneErrorBoundary>
       )}
       {data && tab === 'now' && !mirrored && <ClaudeSessions sessions={data.claude.sessions} now={now} />}
-      {data && <PhoneErrorBoundary key={`pcb-${id}-${token}`} resetKey={tab} name={`Controlar o PC (${tab})`}><PcControl key={`pc-${id}-${token}`} onBattery={setBattery} note={{ host, token }} pcName={note.pcName || note.label} gameMode={data.gameMode} notchAlive={data.notch.alive} tab={tab} mirrored={mirrored} onRevoked={markRevoked} /></PhoneErrorBoundary>}
+      {data && <PhoneErrorBoundary key={`pcb-${id}-${token}`} resetKey={tab} name={`Controlar o PC (${tab})`}><PcControl key={`pc-${id}-${token}`} onBattery={setBattery} note={{ host, token }} pcData={live.summary?.pc ?? null} onRefresh={refresh} pcName={note.pcName || note.label} gameMode={data.gameMode} notchAlive={data.notch.alive} tab={tab} mirrored={mirrored} onRevoked={markRevoked} /></PhoneErrorBoundary>}
       {!data && !error && <p className="text-sm text-white/45">Carregando…</p>}
       </div>
       {tab === 'settings' && (

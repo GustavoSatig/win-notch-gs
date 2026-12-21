@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CarryImport, CarryLink } from './carry'
 import { CARRY_HINT, mergeCarried, takeInitialHash, type CarryNote } from './panel-carry'
 import { forgetNotePush } from './panel-push'
-import { addOfflineNote, addTailnetNote, loadPanel, MAX_NOTES, panelNote, removalRisk, removeNote, renameNote, savePanel, type PanelNote, type StorageLike, type TailnetNote } from './panel-store'
+import { addOfflineNote, addTailnetNote, isInstalledApp, loadLast, loadPanel, MAX_NOTES, panelNote, removalRisk, removeNote, renameNote, saveLast, savePanel, startNote, type PanelNote, type StorageLike, type TailnetNote } from './panel-store'
 import { loadSeen, pollDue, pruneSeen, saveSeen, seenFromState, shouldPersistSeen, unreachableCardText, type SeenMap, type SeenState } from './panel-seen'
 import { fetchState, linkHealth, removeDevice } from './phone-api'
 import { linkState, phoneBanner, retryDelayMs, SLOW_TEXT } from './link-health'
@@ -225,6 +225,11 @@ export function PanelApp() {
       const note = target.note ? notes.find((n) => n.id === target.note) : panelNote(notes, panelHost)
       if (note) return { kind: 'detail', id: note.id, focus: target.request || null }
     }
+    // App instalado: abre direto no note de sempre (o único do painel, ou o usado nos últimos 10 min); "‹ Painel" leva à lista
+    if (isInstalledApp({ matchMedia: window.matchMedia?.bind(window), navigatorStandalone: (navigator as { standalone?: boolean }).standalone })) {
+      const direct = startNote(notes, loadLast(store), Date.now())
+      if (direct) return { kind: 'detail', id: direct.id, focus: null }
+    }
     return { kind: 'list' }
   })
   const [notice, setNotice] = useState(() => (initial.pairCode && !isNoteHost(panelHost) ? 'Abra o link do QR pelo endereço do notch (https://…ts.net), não por outro.' : ''))
@@ -257,6 +262,22 @@ export function PanelApp() {
     navigator.serviceWorker?.addEventListener('message', onMessage)
     return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
   }, [panelHost])
+
+  // Anota o note aberto no detalhe (e de novo ao sair ou esconder a tela): é o que o app abre da próxima vez
+  const detailId = view.kind === 'detail' ? view.id : null
+  useEffect(() => {
+    if (!detailId) return
+    const mark = () => saveLast(store, detailId, Date.now())
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') mark()
+    }
+    mark()
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      mark()
+    }
+  }, [detailId, store])
 
   const { states, seen, now } = usePanelStates(notes, view.kind === 'list', store)
   const online = useOnline()

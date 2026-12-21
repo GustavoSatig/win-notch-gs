@@ -22,6 +22,7 @@
 // Mandar link e arquivo do celular (inbox.js): POST /api/inbox/link, /api/inbox/start e /api/inbox/<id> (corpo cru, direto ao disco); o Share Target da PWA
 // (POST /compartilhar) é do service worker: sem ele a ponte só devolve 303 para a página, sem ler o corpo.
 // Arquivo do PC para o celular (outbox.js): GET /api/outbox (nome, tamanho e prazo; nunca o caminho) e GET /api/outbox/<id> (o arquivo, uso único, só com o Bearer).
+// Resumo numa consulta só (summary.js): GET /api/summary?since=<etag> junta estado, números do PC, texto e arquivo do PC; segura até 20 s sem novidade; as rotas separadas continuam.
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
@@ -38,6 +39,7 @@ const { createRelay } = require('./relay');
 const { BODY_MAX_CLIPBOARD, createTransfer } = require('./transfer');
 const { createInbox } = require('./inbox');
 const { createOutbox } = require('./outbox');
+const { createSummary } = require('./summary');
 const { answerRequest, createClaudeNotifier } = require('./claude');
 const { createPusher, createPushStore, loadOrCreateVapid, parseSubscription } = require('./push');
 const { isAlive, isGameMode, readPhoneState } = require('./state');
@@ -140,7 +142,7 @@ async function readJson(req, max = BODY_MAX) {
  * `port` é a porta que vale no Host (a real da ponte; os testes usam uma aleatória). `push` sem valor = rotas de push respondem 404; `actions` sem valor = /api/action e /api/pc respondem 404.
  * `gate` (owner-gate.js) decide o dono; sem ele vale só o `info().owner` (sem dono = 403, nunca 503).
  */
-function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, input, mirror, relay, transfer, inbox, outbox, link }) {
+function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, input, mirror, relay, transfer, inbox, outbox, link, summary }) {
   const ownerGate = gate || {
     check: (login) => {
       const { owner } = info();
@@ -255,6 +257,21 @@ function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, no
     if (route === '/api/state') {
       if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
       return send(res, 200, readPhoneState(paths, { now, pcName }));
+    }
+    if (summary && route === '/api/summary') {
+      // Resumo do note (summary.js): a consulta fica aberta até haver novidade (20 s no máximo). Nada dele vai ao log
+      if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
+      const since = new URL(req.url || '/', 'http://x').searchParams.get('since') || '';
+      let closed = false;
+      let abort = () => {};
+      res.on('close', () => {
+        closed = true;
+        abort();
+      });
+      const result = await summary.poll(device.id, { since }, { onAbort: (fn) => (abort = fn) });
+      if (closed) return;
+      if (!result) return send(res, 429, { error: 'limite' });
+      return send(res, 200, result);
     }
     if (link && route === '/api/link') {
       // Como este celular chega ao PC (direto ou pelo relé) e o que está de pé: só códigos, nunca IP, nome nem login (link.js)
@@ -607,7 +624,7 @@ function parentAlive(pid) {
  * @param {{ paths: ReturnType<typeof phonePaths>, port?: number, parent?: number, now?: () => number, exec?: Function, exe?: string | null, onExit?: (code: number) => void, tickMs?: number, tailscaleEveryMs?: number, pushTransport?: import('./push').Transport, pushAfterMs?: number, pushRetryDelaysMs?: number[], actionWaitMs?: number, stateCacheMs?: number, linkCacheMs?: number }} opcoes
  * `actionWaitMs` (espera da resposta do host, 5 s), `stateCacheMs` (cache do estado do PC, 2 s) e `mirrorHoldMs` (long-poll do espelho, 25 s) e `transferOptions` (espera da resposta da área de transferência, vencimento do texto) só os testes trocam. Mandar do celular (inbox.js): `inboxFreeBytes` (espaço livre), `inboxIdleMs` (30 s) e `inboxResultWaitMs` (10 s) também só os testes trocam.
  */
-async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, tailscaleRetryMs = TAILSCALE_RETRY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, linkCacheMs, screenOptions, inputOptions, mirrorHoldMs, transferOptions, inboxFreeBytes, inboxIdleMs, inboxResultWaitMs, outboxOptions }) {
+async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, tailscaleRetryMs = TAILSCALE_RETRY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, linkCacheMs, screenOptions, inputOptions, mirrorHoldMs, transferOptions, inboxFreeBytes, inboxIdleMs, inboxResultWaitMs, outboxOptions, summaryOptions }) {
   fs.mkdirSync(paths.requests, { recursive: true });
   const log = createLog(paths.log);
   const auth = createAuth({ file: paths.devices, now });
@@ -651,7 +668,8 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   // Dono e nome da máquina que valem: aguentam um soluço da leitura do Tailscale (owner-gate.js); `check` pede nova leitura quando o dono ainda é desconhecido
   const gate = createOwnerGate({ now, refresh: () => void refreshTailscale() });
   const link = createLink({ exe: exePath, exec, now, log, cacheMs: linkCacheMs });
-  const server = createServer({ paths, auth, info: () => gate.effective(), gate, port, log, now, push, actions, screen, input, mirror, relay, transfer, inbox, outbox, link });
+  const summary = createSummary({ now, readState: () => readPhoneState(paths, { now, pcName: undefined }), peekClip: () => transfer.peek(), listOutbox: () => outbox.list(), pcState: () => actions.pcState(), ...summaryOptions });
+  const server = createServer({ paths, auth, info: () => gate.effective(), gate, port, log, now, push, actions, screen, input, mirror, relay, transfer, inbox, outbox, link, summary });
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -721,6 +739,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
     screen.shutdown(); // mata o capturador da tela (o tela.ativa é do host)
     input.shutdown(); // mata o injetor do touchpad (o entrada.ativa é do host)
     mirror.shutdown();
+    summary.shutdown(); // solta quem espera o resumo
     transfer.shutdown(); // o texto na memória some com o processo; a pasta area\ é esvaziada
     inbox.shutdown();
     outbox.shutdown(); // corta os downloads em andamento; a lista some da memória e a pasta envios\ é esvaziada

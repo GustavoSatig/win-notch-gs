@@ -184,3 +184,59 @@ export function removalRisk(notes: readonly PanelNote[], note: PanelNote, panelH
 /** O note que é a origem da página aberta (a PWA foi instalada nele: as chamadas dele são da mesma origem) */
 export const panelNote = (notes: readonly PanelNote[], host: string): TailnetNote | undefined =>
   notes.find((n): n is TailnetNote => n.kind === 'tailnet' && n.host === host)
+
+// ---------- abrir direto no note de sempre ----------
+
+/** Último note aberto no detalhe: só { id, at } (nenhum texto, token nem endereço) */
+export const LAST_KEY = 'notch.panel.last.v1'
+/** Um note usado há menos disso abre direto, mesmo com vários no painel */
+export const LAST_FRESH_MS = 10 * 60 * 1000
+
+export interface LastNote {
+  id: string
+  /** Quando foi usado (ms desde 1970) */
+  at: number
+}
+
+/** Lê o último note usado; qualquer coisa fora do formato (JSON quebrado, id estranho, hora inválida) = null */
+export function loadLast(store: StorageLike): LastNote | null {
+  try {
+    const raw = store.getItem(LAST_KEY)
+    if (!raw) return null
+    const json = JSON.parse(raw) as { id?: unknown; at?: unknown } | null
+    if (!json || typeof json.id !== 'string' || !ID_RE.test(json.id) || typeof json.at !== 'number' || !Number.isFinite(json.at) || json.at <= 0) return null
+    return { id: json.id, at: json.at }
+  } catch {
+    return null
+  }
+}
+
+/** Anota que este note foi usado agora (o armazenamento negado só faz o app abrir na lista, como antes) */
+export function saveLast(store: StorageLike, id: string, now: number): void {
+  if (!ID_RE.test(id)) return
+  try {
+    store.setItem(LAST_KEY, JSON.stringify({ id, at: Math.round(now) }))
+  } catch {
+    // sem armazenamento: segue sem lembrar
+  }
+}
+
+/**
+ * O note em que o app abre direto: o único note com Tailscale do painel, ou o último usado há menos de 10 min (e que ainda está no painel).
+ * Qualquer outro caso = null (abre na lista). Hora no futuro (relógio mexido) não conta.
+ */
+export function startNote(notes: readonly PanelNote[], last: LastNote | null, now: number): TailnetNote | null {
+  const tailnet = notes.filter((n): n is TailnetNote => n.kind === 'tailnet')
+  if (notes.length === 1 && tailnet.length === 1) return tailnet[0]
+  if (!last || last.at > now + 60_000 || now - last.at > LAST_FRESH_MS) return null
+  return tailnet.find((n) => n.id === last.id) ?? null
+}
+
+/** Aplicativo instalado (tela inicial do Android): só nele o app abre direto no note; numa aba do navegador a lista continua sendo a porta de entrada */
+export function isInstalledApp(env: { matchMedia?: (query: string) => { matches: boolean }; navigatorStandalone?: boolean }): boolean {
+  try {
+    return env.navigatorStandalone === true || env.matchMedia?.('(display-mode: standalone)').matches === true
+  } catch {
+    return false
+  }
+}

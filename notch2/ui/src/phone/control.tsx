@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AVELL_LABEL, batteryText, CONTROL_ERROR_TEXT, clampVolume, POWER_LABEL, PROBLEM_TEXT, resetsInText, TAILSCALE_DOWN_DONE, TAILSCALE_DOWN_WARNING, usageTone, type PcBattery, type ActionBody, type AvellMode, type PcData, type UsageAccount } from './control-logic'
-import { fetchPc, sendAction, type NoteTarget } from './phone-api'
+import { sendAction, type NoteTarget } from './phone-api'
 import { BTN, BTN_ON, Section } from './control-parts'
 import { PcApps } from './apps'
 import { ClipSend } from './clipboard'
@@ -13,9 +13,8 @@ import type { NoteTab } from './phone-logic'
 // "Controlar o PC" no detalhe de um note, dividido em abas: linha compacta no topo (CPU · RAM · bateria) e, por aba,
 //   Agora: mídia e cota do Claude · Controle: som, Modo Jogo, energia ou perfil da Avell, área de transferência (mandar o texto do celular ao PC), Tailscale · Apps · Tela · Energia (bloquear, suspender, reiniciar, desligar, sair).
 // A aba Ajustes é do NoteDetail. O celular só escolhe um comando da lista da ponte; quem faz é o notch do PC (API local).
-// Um componente só: o estado e a consulta de 3 s ficam vivos ao trocar de aba (o volume em ajuste não se perde).
+// Um componente só: o estado fica vivo ao trocar de aba (o volume em ajuste não se perde). Os números do PC chegam prontos (pcData, do resumo de note-live.ts).
 
-const POLL_MS = 3000
 const AFTER_ACTION_MS = 600
 const VOLUME_DEBOUNCE_MS = 350
 
@@ -64,9 +63,9 @@ function PcLine({ alive, gameMode, pc }: { alive: boolean; gameMode: boolean; pc
   )
 }
 
-export function PcControl({ note, pcName, gameMode, notchAlive, tab, mirrored, onRevoked, onBattery }: { note: NoteTarget; pcName: string; gameMode: boolean; notchAlive: boolean; tab: NoteTab; mirrored: boolean; onRevoked: () => void; onBattery?: (battery: PcBattery | null) => void }) {
+export function PcControl({ note, pcData, onRefresh, pcName, gameMode, notchAlive, tab, mirrored, onRevoked, onBattery }: { note: NoteTarget; pcData: PcData | null; onRefresh: () => void; pcName: string; gameMode: boolean; notchAlive: boolean; tab: NoteTab; mirrored: boolean; onRevoked: () => void; onBattery?: (battery: PcBattery | null) => void }) {
   const { host, token } = note
-  const [data, setData] = useState<PcData | null>(null)
+  const data = pcData
   const [now, setNow] = useState(() => Date.now())
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
@@ -81,34 +80,18 @@ export function PcControl({ note, pcName, gameMode, notchAlive, tab, mirrored, o
     onBattery?.(battery)
   }, [battery?.pct, battery?.plugged, battery?.charging, onBattery]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const refresh = useCallback(async () => {
-    const result = await fetchPc({ host, token })
-    if (!alive.current) return
-    setNow(Date.now())
-    if (result.ok) setData(result.data)
-    else if (result.error === 'revoked') onRevoked()
-  }, [host, token, onRevoked])
-
-  // Consulta a cada 3 s, só com a tela visível (a ponte guarda 2 s: abrir várias telas não pesa no PC)
+  // Relógio só para o "volta em" da cota (a ponte manda a hora de voltar, não quanto falta)
   useEffect(() => {
     alive.current = true
-    let timer: number | undefined
-    const stop = () => window.clearInterval(timer)
-    const start = () => {
-      stop()
-      void refresh()
-      timer = window.setInterval(() => void refresh(), POLL_MS)
-    }
-    const onVisible = () => (document.visibilityState === 'visible' ? start() : stop())
-    document.addEventListener('visibilitychange', onVisible)
-    onVisible()
+    const clock = window.setInterval(() => setNow(Date.now()), 15_000)
     return () => {
       alive.current = false
-      stop()
+      window.clearInterval(clock)
       window.clearTimeout(volumeTimer.current)
-      document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [refresh])
+  }, [])
+
+  const refresh = onRefresh
 
   // Manda um comando; o resultado vira uma frase curta e, no sucesso, o estado é relido logo depois
   const run = useCallback(

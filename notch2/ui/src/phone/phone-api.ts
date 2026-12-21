@@ -6,6 +6,8 @@ import { clipErrorKind, parseClipInfo, type ClipErrorKind, type ClipInfo } from 
 import { downloadErrorKind, parseOutbox, type DownloadErrorKind, type OutboxFile } from './download-logic'
 import { shareErrorKind, type ShareError } from './share-logic'
 import { parseLink, type LinkInfo } from './connection-logic'
+import { buzz } from './haptic'
+import { parseSummary, sinceQuery, SUMMARY_WAIT_MS, type LiveSummary } from './summary-logic'
 import { classifyFailure, EMPTY_HEALTH, recordFailure, recordSuccess, requestTimeoutMs, type LinkHealth } from './link-health'
 import { answerErrorKind, errorKind, noteUrl, parseState, type AnswerBody, type ApiErrorKind, type PhoneStateData } from './phone-logic'
 
@@ -40,11 +42,12 @@ export function resetLinkHealth(host?: string): void {
 /**
  * Uma chamada à ponte. `timeoutMs` omitido = tempo adaptativo (4 a 10 s) e a consulta conta para a saúde da conexão; com tempo próprio (long-poll do espelho,
  * texto da área de transferência) não conta. 502/503/504 sem o JSON da ponte (o `serve` não achou a ponte) viram 503 "iniciando", igual ao que a ponte manda.
+ * `health` troca isso: 'full' = conta o tempo e as falhas · 'alive' = só zera as falhas no sucesso e conta as falhas (consulta que fica aberta: o tempo dela não diz nada da rede) · 'none'.
  */
-async function call(host: string, path: string, init: RequestInit, timeoutMs?: number, query = ''): Promise<{ status: number; json: unknown }> {
+async function call(host: string, path: string, init: RequestInit, timeoutMs?: number, query = '', health?: 'full' | 'alive' | 'none'): Promise<{ status: number; json: unknown }> {
   const url = noteUrl(host, path)
   if (!url) return { status: 0, json: null }
-  const track = timeoutMs === undefined
+  const mode = health ?? (timeoutMs === undefined ? 'full' : 'none')
   const abort = new AbortController()
   const timer = window.setTimeout(() => abort.abort(), timeoutMs ?? requestTimeoutMs(linkHealth(host)))
   const startedAt = Date.now()
@@ -68,7 +71,8 @@ async function call(host: string, path: string, init: RequestInit, timeoutMs?: n
   }
   const failure = classifyFailure(result.status, result.json)
   if (failure === 'starting') result = { status: 503, json: { error: 'iniciando' } }
-  if (track) links.set(host, failure ? recordFailure(linkHealth(host), failure, Date.now()) : recordSuccess(linkHealth(host), Date.now() - startedAt))
+  if (mode === 'full') links.set(host, failure ? recordFailure(linkHealth(host), failure, Date.now()) : recordSuccess(linkHealth(host), Date.now() - startedAt))
+  else if (mode === 'alive') links.set(host, failure ? recordFailure(linkHealth(host), failure, Date.now()) : { ...linkHealth(host), failures: 0, firstFailAt: 0, lastFailAt: 0, kind: null })
   return result
 }
 
@@ -95,6 +99,23 @@ export async function fetchState(note: NoteTarget): Promise<ApiResult<PhoneState
   return { ok: false, error: errorKind(status, 'state') }
 }
 
+/**
+ * Resumo do note numa consulta só (GET /api/summary): estado, números do PC, texto e arquivo do PC. Com `since` (o etag da resposta anterior) a ponte segura a consulta
+ * até haver novidade (20 s no máximo); sem ele responde na hora. 'old' = a ponte não tem a rota (404): quem chama volta às rotas separadas; 'busy' = já há uma consulta
+ * aberta deste aparelho (429, a anterior ainda não foi solta). Consulta sem `since` conta o tempo de resposta; a que ficou aberta só conta as falhas.
+ */
+export async function fetchSummary(note: NoteTarget, since: string | null, signal?: AbortSignal): Promise<{ ok: true; data: LiveSummary } | { ok: false; error: ApiErrorKind | 'old' | 'busy' }> {
+  const query = sinceQuery(since)
+  const { status, json } = await call(note.host, '/api/summary', { headers: auth(note), signal }, query ? SUMMARY_WAIT_MS : undefined, query, query ? 'alive' : 'full')
+  if (status === 200) {
+    const data = parseSummary(json)
+    return data ? { ok: true, data } : { ok: false, error: 'server' }
+  }
+  if (status === 404) return { ok: false, error: 'old' }
+  if (status === 429) return { ok: false, error: 'busy' }
+  return { ok: false, error: errorKind(status, 'state') }
+}
+
 /** Como este celular chega ao PC (direta ou pelo relé) e o que está de pé no PC: só códigos, nunca IP nem nome. 404 = notch de versão sem esta rota (vira erro 'server') */
 export async function fetchLink(note: NoteTarget): Promise<ApiResult<LinkInfo>> {
   const { status, json } = await call(note.host, '/api/link', { headers: auth(note) })
@@ -107,6 +128,7 @@ export async function fetchLink(note: NoteTarget): Promise<ApiResult<LinkInfo>> 
 
 /** Responde um pedido do Claude. 409 = já respondido, sumiu ou notch fechado/Modo Jogo */
 export async function answerRequest(note: NoteTarget, body: AnswerBody): Promise<ApiResult<null>> {
+  buzz() // toque leve ao responder (Permitir, Negar...)
   const { status, json } = await call(note.host, '/api/claude/answer', { method: 'POST', headers: jsonAuth(note), body: JSON.stringify(body) })
   if (status === 200) return { ok: true, data: null }
   return { ok: false, error: answerErrorKind(status, (json as { error?: unknown } | null)?.error) }
@@ -124,6 +146,7 @@ export async function fetchPc(note: NoteTarget): Promise<ApiResult<PcData>> {
 
 /** Pede UMA ação da lista da ponte (mídia, volume, mudo, Modo Jogo, energia, Avell, bloquear). Só devolve o motivo em palavras; nada do corpo de erro vai à tela */
 export async function sendAction(note: NoteTarget, body: ActionBody): Promise<{ ok: true } | { ok: false; error: ControlError }> {
+  if (body.action !== 'sound.volume') buzz() // toque leve em energia e ações (o volume muda aos poucos: sem vibrar a cada passo)
   const { status, json } = await call(note.host, '/api/action', { method: 'POST', headers: jsonAuth(note), body: JSON.stringify(body) })
   if (status === 200) return { ok: true }
   return { ok: false, error: controlErrorKind(status, (json as { error?: unknown } | null)?.error) }

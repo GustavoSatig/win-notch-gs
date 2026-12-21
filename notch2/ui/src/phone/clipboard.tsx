@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchClip, sendClip, takeClip, type NoteTarget } from './phone-api'
+import { useEffect, useRef, useState } from 'react'
+import { sendClip, takeClip, type NoteTarget } from './phone-api'
 import { BTN, BTN_ON } from './control-parts'
 import { canCopyWithPromise, CLIP_ERROR_TEXT, COPIED_TEXT, DONE_MS, FALLBACK_HINT, PASTE_HINT, SEND_PROBLEM_TEXT, SENT_TEXT, sendProblem, stripTitle, visibleClip, type ClipInfo } from './clipboard-logic'
 
 // Área de transferência no celular. Dois pedaços:
 //   ClipStrip: a faixa "Texto do PC (123 caracteres) [Copiar] [Descartar]" no topo do note, em qualquer aba. Só aparece quando o PC mandou um texto (botão no notch);
 //     [Copiar] pega o texto na ponte (uso único) e o põe na área de transferência do celular. O texto fica só na memória desta página.
+//     Quem avisa que há um texto é o resumo do note (note-live.ts): a faixa não consulta nada sozinha.
 //   ClipSend: a seção "Área de transferência" da aba Controle: [Mandar para o PC] lê a área de transferência do celular e manda ao PC.
 
-const POLL_MS = 3000
 const FIELD = 'min-h-24 w-full rounded-xl bg-black/40 px-3 py-2 text-base text-white outline-none ring-1 ring-white/15 focus:ring-emerald-400/60'
 
 /** Texto em memória para o campo "Toque e segure para copiar" (o navegador não deixou copiar pelo botão) */
@@ -16,7 +16,7 @@ interface Fallback {
   text: string
 }
 
-export function ClipStrip({ note, onRevoked }: { note: NoteTarget; onRevoked: () => void }) {
+export function ClipStrip({ note, clip, onRefresh, onRevoked }: { note: NoteTarget; clip: ClipInfo | null; onRefresh: () => void; onRevoked: () => void }) {
   const { host, token } = note
   const [info, setInfo] = useState<ClipInfo | null>(null)
   const [busy, setBusy] = useState(false)
@@ -27,37 +27,17 @@ export function ClipStrip({ note, onRevoked }: { note: NoteTarget; onRevoked: ()
   const busyRef = useRef(false)
   const field = useRef<HTMLTextAreaElement>(null)
 
-  const refresh = useCallback(async () => {
-    const result = await fetchClip({ host, token })
-    if (!alive.current || busyRef.current) return
-    if (result.ok) setInfo(visibleClip(result.data, dismissed.current))
-    else if (result.error === 'revoked') onRevoked()
-  }, [host, token, onRevoked])
+  // Texto novo (ou que sumiu) no PC: a faixa acompanha o resumo, menos enquanto o Copiar está pegando o texto
+  useEffect(() => {
+    if (!busyRef.current) setInfo(visibleClip(clip, dismissed.current))
+  }, [clip])
 
-  // Consulta a cada 3 s, só com a tela visível; ao voltar para a tela, e quando o aviso (push) leva o toque até aqui, consulta na hora
   useEffect(() => {
     alive.current = true
-    let timer: number | undefined
-    const stop = () => window.clearInterval(timer)
-    const start = () => {
-      stop()
-      void refresh()
-      timer = window.setInterval(() => void refresh(), POLL_MS)
-    }
-    const onVisible = () => (document.visibilityState === 'visible' ? start() : stop())
-    const onMessage = (event: MessageEvent) => {
-      if ((event.data as { t?: unknown } | null)?.t === 'area') void refresh()
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    navigator.serviceWorker?.addEventListener('message', onMessage)
-    onVisible()
     return () => {
       alive.current = false
-      stop()
-      document.removeEventListener('visibilitychange', onVisible)
-      navigator.serviceWorker?.removeEventListener('message', onMessage)
     }
-  }, [refresh])
+  }, [])
 
   // O campo de "Toque e segure" nasce com o texto selecionado
   useEffect(() => {
@@ -88,6 +68,7 @@ export function ClipStrip({ note, onRevoked }: { note: NoteTarget; onRevoked: ()
     dismissed.current.add(info.id)
     setInfo(null)
     const taken = takeClip({ host, token }, info.id)
+    void taken.then(() => alive.current && onRefresh()) // o texto foi usado (ou venceu): o resumo seguinte já vem sem ele
     const failed = (error: keyof typeof CLIP_ERROR_TEXT) => {
       if (error === 'revoked') onRevoked()
       finish(false, CLIP_ERROR_TEXT[error])

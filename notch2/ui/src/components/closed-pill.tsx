@@ -9,6 +9,7 @@ import { MediaArt } from './media-card'
 import { FileDropHint } from './file-drop-hint'
 import { useClock } from '../hooks/use-clock'
 import { batteryChip } from '../lib/closed-battery'
+import { closedClockSeconds } from '../lib/closed-clock'
 import { limitChipText, limitPlace } from '../lib/closed-limit'
 import { MOODS, type Mood } from '../lib/moods'
 import { NEKO_NAME, type NekoLook } from '../lib/neko'
@@ -88,7 +89,7 @@ export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = fa
           )
         )}
         <ClosedChips {...chips} />
-        {chips.items.time && <ClosedClock seconds={chips.items.seconds} onOpen={open} />}
+        {chips.items.time && <ClosedClock seconds={closedClockSeconds(chips.items.seconds, game)} onOpen={open} />}
       </div>
     </div>
   )
@@ -198,11 +199,16 @@ function ChipButton({ target, label, title, onOpen, children }: { target: PanelT
 }
 
 // Relógio do notch fechado; com segundos só ele redesenha a cada segundo (o resto do notch não)
+// Largura estável (dígitos tabulares) e contido (layout/paint/style): trocar o texto não refaz o resto do notch
 // Com onOpen ("Painel: clicar") vira botão que abre a Agenda, com a data por extenso na dica
 function ClosedClock({ seconds, onOpen }: { seconds: boolean; onOpen?: (target: PanelTarget) => void }) {
   const now = useClock(seconds ? 1000 : 60_000)
   const text = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: seconds ? '2-digit' : undefined })
-  const clock = <span className="text-[13px] font-semibold tracking-wide text-white/90 tabular-nums">{text}</span>
+  const clock = (
+    <span data-closed-clock className="inline-block whitespace-nowrap text-[13px] font-semibold tracking-wide text-white/90 tabular-nums [contain:layout_paint_style]">
+      {text}
+    </span>
+  )
   if (!onOpen) return clock
   return (
     <button

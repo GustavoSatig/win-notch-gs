@@ -71,7 +71,7 @@ body.preview {
   pointer-events: none;
 }
 
-/* Brilho em volta na cor do brilho, "respirando" devagar (só opacidade: roda na GPU). Sombras de cada força: GLOW_TABLE */
+/* Brilho em volta na cor do brilho, parado (nada em loop, aberto ou fechado: a tela do Avell é de 240 Hz). Sombras de cada força: GLOW_TABLE */
 .notch-glow {
   position: absolute;
   inset: 0;
@@ -81,15 +81,9 @@ body.preview {
   pointer-events: none;
 }
 
-/* Fechado: brilho parado (nada em loop = zero quadros por segundo parado) */
-.notch[data-open='true'] > .notch-glow {
-  animation: notch-breathe 5s ease-in-out infinite;
-}
-
 /* Brilho desligado nos ajustes: some o brilho (a borda continua colorida) */
 .notch[data-glow='false'] > .notch-glow {
   opacity: 0;
-  animation: none;
 }
 
 /* Curvas invertidas nos cantos de cima, ligando o notch à borda da tela */
@@ -216,17 +210,6 @@ body.preview {
   }
 }
 
-/* Em volta da opacidade da força (no Médio, 0,6: de 0,45 a 0,85) */
-@keyframes notch-breathe {
-  0%,
-  100% {
-    opacity: calc(var(--glow-a, 0.6) * 0.75);
-  }
-  50% {
-    opacity: calc(var(--glow-a, 0.6) * 1.4167);
-  }
-}
-
 /* ---------- Mascote ---------- */
 .mascot-float,
 .mascot-hop,
@@ -304,6 +287,11 @@ body.preview {
   100% { transform: translate(4px, -6px) scale(1); opacity: 0; }
 }
 
+/* Painel aberto: o mascote faz o movimento uma vez ao aparecer (ou ao mudar de humor) e para (a tela de 240 Hz não pode ter loop) */
+.notch[data-open='true'] :is(.mascot-float, .mascot-hop, .mascot-tilt, .mascot-breathe, .mascot-scan, .mascot-z) {
+  animation-iteration-count: 1;
+}
+
 /* Dock: app que acabou de ser aberto pula duas vezes (~700 ms cada) e para; nada em loop (a tela é de 240 Hz) */
 @keyframes dock-launch-hop {
   0%, 100% { transform: translateY(0); }
@@ -315,7 +303,6 @@ body.preview {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .notch-glow,
   .dock-launching,
   [class^='mascot-'] {
     animation: none !important;

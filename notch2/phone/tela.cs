@@ -4,7 +4,8 @@
 // Quem autoriza é o host: o arquivo <dados>\celular\tela.ativa ({ v: 1, sessao, tela, inicio, ate }) precisa existir, ser desta sessão e
 // não ter vencido. O capturador confere a cada quadro e a cada 300 ms; sem ele (ou com modo-jogo.ativo, pai morto, 10 min de vida)
 // responde STOP e sai.
-// stdin  (texto ASCII, uma linha por pedido):  f <tela> <lado maior> <qualidade JPEG>   |   q (sair)
+// stdin  (texto ASCII, uma linha por pedido):  f <tela> <lado maior> <qualidade JPEG> [<x> <y> <w> <h>]   |   q (sair)
+//   x y w h (opcionais, inteiros de 0 a 10000 = fração da tela; w e h >= 500; x+w e y+h <= 10000) pedem só esse pedaço, reduzido para caber em <lado maior> (zoom nítido)
 //   Controle (CONTRATOS §9, "Controlar a tela do PC"; só com "controle": true no tela.ativa, o ajuste do PC ligado e nada de jogo nem anti-cheat):
 //     m <x> <y>        move o ponteiro; x e y de 0 a 10000 = fração do quadro da tela autorizada (0 = canto, 10000 = último pixel)
 //     c l|r            clique esquerdo ou direito onde o ponteiro está          w <dy>  roda a roda (-1200 a 1200; 120 = um dente; negativo = para baixo)
@@ -12,7 +13,8 @@
 //     k <nome> [n]     tecla da lista fixa (enter backspace tab esc up down left right win), n vezes (1 a 30)
 //   Cada linha de controle tem UMA resposta de controle (etiquetas abaixo), na ordem em que chegaram.
 // stdout (cada resposta): etiqueta ASCII de 4 bytes + tamanho de 4 bytes (big-endian) + dados
-//   JPEG = quadro novo (dados = o JPEG)      SAME = igual ao anterior (sem dados)       LOCK = PC bloqueado (sem dados)
+//   JPEG = quadro novo (dados = o JPEG)      SAME = igual ao anterior do mesmo tipo (inteiro ou recorte; sem dados)       LOCK = PC bloqueado (sem dados)
+//   JPGR = quadro novo de um recorte (dados = x, y, w, h em uint16 big-endian, 8 bytes, e depois o JPEG)
 //   STOP = autorização acabou, vou sair      ERRO = pedido ruim ou falha de captura
 //   resposta ao controle:  OKAY = feito      NEGA = recusado (dados = motivo ASCII: controle, anticheat, pedido, falhou)
 //   PAUS = você mexeu no mouse ou no teclado do PC: pausado por 3 s (dados = ms que faltam)      LIMI = mais de 30 eventos por segundo
@@ -114,6 +116,9 @@ namespace Notch2.ScreenShare {
         const int POS_TOLERANCE = 2;      // pixels de diferença que ainda contam como "o ponteiro está onde eu deixei"
         const int ANTI_TTL_MS = 500;      // vale a última conferência de anti-cheat (clique, texto e tecla sempre conferem de novo)
         const int FRACTION_MAX = 10000;
+        const int REGION_MIN = 500;       // menor pedaço pedido: 5% da tela em cada lado
+        // CAPTUREBLT inclui janelas em camadas, mas pode fazer o ponteiro piscar no PC. Só para teste: NOTCH_TELA_SEM_CAPTUREBLT=1 captura sem ele (o padrão não muda)
+        static readonly int CAPTURE_ROP = SRCCOPY | (Environment.GetEnvironmentVariable("NOTCH_TELA_SEM_CAPTUREBLT") == "1" ? 0 : CAPTUREBLT);
         const int WHEEL_MAX = 1200;
         const int TEXT_UNITS_MAX = 1000;  // unidades UTF-16 (500 caracteres, mesmo com emoji)
         const int TEXT_CHUNK = 40;        // eventos enviados por SendInput; entre um pedaço e outro confere Esc e input local
@@ -131,10 +136,9 @@ namespace Notch2.ScreenShare {
         // DIB reaproveitada enquanto o tamanho não muda
         static IntPtr memDc = IntPtr.Zero, dib = IntPtr.Zero, oldBitmap = IntPtr.Zero, bits = IntPtr.Zero;
         static int dibW, dibH, dibStride;
-        // "igual ao anterior"
-        static uint lastHash;
-        static string lastKey = "";
-        static int sameCount;
+        // "igual ao anterior": um para o quadro inteiro e outro para o recorte (se alternam na corrente com zoom, e cada um só vale contra o pedido anterior dele)
+        class SameState { public string Key = ""; public uint Hash; public int Count; }
+        static readonly SameState sameFull = new SameState(), sameRegion = new SameState();
 
         /// <summary>Roda o capturador até acabar. Devolve o código de saída (0 = saiu pelo motivo normal).</summary>
         public static int Run(string sessionId, string dataDir, int parentPid) {
@@ -171,10 +175,11 @@ namespace Notch2.ScreenShare {
                     continue;
                 }
                 int screen, side, quality;
-                if (!ParseFrameRequest(line, out screen, out side, out quality)) { if (!Send("ERRO", null)) return 0; continue; }
+                int[] region;
+                if (!ParseFrameRequest(line, out screen, out side, out quality, out region)) { if (!Send("ERRO", null)) return 0; continue; }
                 string answer;
                 byte[] data;
-                try { answer = Frame(screen, side, quality, out data); errors = 0; }
+                try { answer = Frame(screen, side, quality, region, out data); errors = 0; }
                 catch (Exception) { answer = "ERRO"; data = null; errors++; }
                 if (answer == "STOP") { StopNow(); return 0; }
                 if (!Send(answer, data)) return 0;           // pipe quebrado = o pai se foi
@@ -184,15 +189,24 @@ namespace Notch2.ScreenShare {
 
         // ---------- pedido ----------
 
-        static bool ParseFrameRequest(string line, out int screen, out int side, out int quality) {
-            screen = 0; side = 0; quality = 0;
+        /// <summary>`f tela lado qualidade` (quadro inteiro; region = null) ou `f tela lado qualidade x y w h` (só um pedaço; region = {x, y, w, h}, frações de 0 a 10000 da tela)</summary>
+        static bool ParseFrameRequest(string line, out int screen, out int side, out int quality, out int[] region) {
+            screen = 0; side = 0; quality = 0; region = null;
             string[] p = line.Split(' ');
-            if (p.Length != 4 || p[0] != "f") return false;
+            if ((p.Length != 4 && p.Length != 8) || p[0] != "f") return false;
             if (!int.TryParse(p[1], NumberStyles.None, CultureInfo.InvariantCulture, out screen) || screen > 7) return false;
             if (!int.TryParse(p[2], NumberStyles.None, CultureInfo.InvariantCulture, out side)) return false;
             if (!int.TryParse(p[3], NumberStyles.None, CultureInfo.InvariantCulture, out quality)) return false;
             side = Math.Max(SIDE_MIN, Math.Min(SIDE_MAX, side));
             quality = Math.Max(QUALITY_MIN, Math.Min(QUALITY_MAX, quality));
+            if (p.Length == 8) {
+                int[] r = new int[4];
+                for (int i = 0; i < 4; i++) {
+                    if (!int.TryParse(p[4 + i], NumberStyles.None, CultureInfo.InvariantCulture, out r[i]) || r[i] > FRACTION_MAX) return false;
+                }
+                if (r[2] < REGION_MIN || r[3] < REGION_MIN || r[0] + r[2] > FRACTION_MAX || r[1] + r[3] > FRACTION_MAX) return false;
+                region = r;
+            }
             return true;
         }
 
@@ -631,8 +645,9 @@ namespace Notch2.ScreenShare {
             return h;
         }
 
-        /// <summary>Um quadro: devolve a etiqueta (JPEG, SAME, LOCK, STOP ou ERRO) e os dados</summary>
-        static string Frame(int screen, int side, int quality, out byte[] data) {
+        /// <summary>Um quadro: devolve a etiqueta (JPEG, JPGR, SAME, LOCK, STOP ou ERRO) e os dados.
+        /// `region` (x, y, w, h de 0 a 10000 da tela) pede só o pedaço, reduzido para caber em `side`: a etiqueta é JPGR e os dados = 8 bytes (x, y, w, h em uint16 big-endian) + o JPEG</summary>
+        static string Frame(int screen, int side, int quality, int[] region, out byte[] data) {
             data = null;
             int authScreen;
             bool authControl;
@@ -644,31 +659,48 @@ namespace Notch2.ScreenShare {
             RECT r = mons[screen].R;
             int sw = r.Right - r.Left, sh = r.Bottom - r.Top;
             if (sw <= 0 || sh <= 0) return "ERRO";
-            double scale = Math.Min(1.0, (double)side / Math.Max(sw, sh));
-            int dw = Math.Max(1, (int)Math.Round(sw * scale)), dh = Math.Max(1, (int)Math.Round(sh * scale));
+            // pedaço da tela que vai para a imagem (em pixels da tela): ela toda ou só o recorte
+            RECT src = r;
+            int srcW = sw, srcH = sh;
+            string regionKey = "";
+            if (region != null) {
+                int left = (int)Math.Round((double)sw * region[0] / FRACTION_MAX), top = (int)Math.Round((double)sh * region[1] / FRACTION_MAX);
+                srcW = Math.Max(1, (int)Math.Round((double)sw * region[2] / FRACTION_MAX));
+                srcH = Math.Max(1, (int)Math.Round((double)sh * region[3] / FRACTION_MAX));
+                left = Math.Max(0, Math.Min(sw - srcW, left));
+                top = Math.Max(0, Math.Min(sh - srcH, top));
+                src.Left = r.Left + left; src.Top = r.Top + top; src.Right = src.Left + srcW; src.Bottom = src.Top + srcH;
+                regionKey = "|" + region[0] + "," + region[1] + "," + region[2] + "," + region[3];
+            }
+            double scale = Math.Min(1.0, (double)side / Math.Max(srcW, srcH));
+            int dw = Math.Max(1, (int)Math.Round(srcW * scale)), dh = Math.Max(1, (int)Math.Round(srcH * scale));
             IntPtr screenDc = GetDC(IntPtr.Zero);
             if (screenDc == IntPtr.Zero) return "ERRO";
             try {
                 EnsureDib(screenDc, dw, dh);
                 SetStretchBltMode(memDc, HALFTONE);
                 SetBrushOrgEx(memDc, 0, 0, IntPtr.Zero);
-                if (!StretchBlt(memDc, 0, 0, dw, dh, screenDc, r.Left, r.Top, sw, sh, SRCCOPY | CAPTUREBLT)) return IsLocked() ? "LOCK" : "ERRO";
+                if (!StretchBlt(memDc, 0, 0, dw, dh, screenDc, src.Left, src.Top, srcW, srcH, CAPTURE_ROP)) return IsLocked() ? "LOCK" : "ERRO";
             } finally { ReleaseDC(IntPtr.Zero, screenDc); }
-            DrawCursor(r, scale);
+            DrawCursor(src, scale);
 
-            string key = screen + "|" + dw + "x" + dh + "|" + quality;
+            string key = screen + "|" + dw + "x" + dh + "|" + quality + regionKey;
             uint hash = SampleHash(dibStride * dh);
-            if (key == lastKey && hash == lastHash && sameCount < SAME_MAX) { sameCount++; return "SAME"; }
-            lastKey = key; lastHash = hash; sameCount = 0;
+            SameState same = region != null ? sameRegion : sameFull;
+            if (key == same.Key && hash == same.Hash && same.Count < SAME_MAX) { same.Count++; return "SAME"; }
+            same.Key = key; same.Hash = hash; same.Count = 0;
 
             using (Bitmap bmp = new Bitmap(dw, dh, dibStride, PixelFormat.Format24bppRgb, bits))
             using (MemoryStream ms = new MemoryStream(128 * 1024))
             using (EncoderParameters ep = new EncoderParameters(1)) {
+                if (region != null) {
+                    for (int i = 0; i < 4; i++) { ms.WriteByte((byte)(region[i] >> 8)); ms.WriteByte((byte)region[i]); }
+                }
                 ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, (long)quality);
                 bmp.Save(ms, jpeg, ep);
                 data = ms.ToArray();
             }
-            return "JPEG";
+            return region != null ? "JPGR" : "JPEG";
         }
     }
 }

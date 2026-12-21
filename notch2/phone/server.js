@@ -13,7 +13,7 @@
 // Parte 5: GET /api/apps (apps do Iniciar e fixados) e GET /api/running (apps abertos) vêm do host pelo mesmo caminho; abrir, fechar, forçar e a energia
 // (com contagem de 15 s no notch) são ações da lista de /api/action. GET /api/running/icon?id=<12 hex> devolve o PNG do ícone de um app da última lista.
 // Ver a tela do PC (screen.js): POST /api/screen/start|switch|stop, GET /api/screen/stream (quadros em fluxo contínuo) e GET /api/screen/frame (um JPEG por consulta, plano B); o host autoriza (tela.ativa), o
-// capturador roda num processo à parte e nada de imagem vai para o disco. Controlar: POST /api/screen/control { on } e POST /api/screen/input { kind, ... }
+// capturador roda num processo à parte e nada de imagem vai para o disco. Zoom nítido: POST /api/screen/view { x, y, w, h } | { full: true }. Controlar: POST /api/screen/control { on } e POST /api/screen/input { kind, ... }
 // (mouse e teclado, só com o ajuste do PC; o texto digitado nunca vai a log).
 // O notch inteiro no celular (mirror.js, relay.js): GET /api/mirror (long-poll, só com o ajuste ligado no PC) entrega o espelho saneado e
 // POST /api/ui devolve ao host o que o celular fez (lista fechada, host valida de novo).
@@ -348,6 +348,21 @@ function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, no
         const result = await screen[part](device, data);
         // log só com a palavra e o motivo da recusa: nunca valor, sessão nem imagem
         log(`tela do celular: ${part} ${result.status === 200 ? 'ok' : `recusada (${result.body && result.body.error})`}`);
+        return send(res, result.status, result.body);
+      }
+      // Zoom nítido: POST { x, y, w, h } (frações de 0 a 1) ou { full: true } -> 204. O valor nunca vai ao log; a recusa entra só com o motivo, uma vez por motivo a cada 10 s
+      if (part === 'view') {
+        if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
+        const parsed = await readJson(req);
+        if (!parsed.ok) return send(res, parsed.status, parsed.body, parsed.status === 413 ? { Connection: 'close' } : {});
+        const result = screen.view(device, parsed.data);
+        if (result.status === 204) return sendEmpty(res, 204);
+        const reason = `vista ${String(result.body && result.body.error)}`;
+        const t = now();
+        if (!(inputLogged.get(reason) > t - 10000)) {
+          inputLogged.set(reason, t);
+          log(`tela do celular: ${reason}`);
+        }
         return send(res, result.status, result.body);
       }
       // Controle (mouse e teclado): POST { kind, ... }. NADA do corpo vai ao log (texto digitado!); o sucesso nem aparece (são até 30 por segundo) e a recusa

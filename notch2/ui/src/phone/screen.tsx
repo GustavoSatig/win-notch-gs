@@ -10,6 +10,7 @@ import {
   formatZoom,
   frameStep,
   pointToFrame,
+  regionBox,
   SCREEN_ERROR_TEXT,
   screenLabel,
   screenLeftSeconds,
@@ -23,6 +24,7 @@ import {
 import { canStreamBody, createMeter, footerText, loadSave, noteStreamFailure, recordStep, storeSave, STREAM_FIRST_MS, STREAM_RETRY_MS } from './screen-stream'
 import { canImmersive, useImmersive } from './use-immersive'
 import { useScreenInput } from './use-screen-input'
+import { useSharpRegion, type SharpGeometry } from './use-sharp-region'
 import { useViewGestures, viewGeometry } from './use-view-gestures'
 import { useWakeLock } from './use-wake-lock'
 import type { NoteTarget } from './phone-api'
@@ -31,7 +33,8 @@ import type { NoteTarget } from './phone-api'
 // notch) e recebe os quadros JPEG em fluxo contínuo (até 5 por segundo; sem o fluxo, um por consulta); em tela cheia, com zoom de pinça (1× a 4×), arrasto, chips de tela e [Parar]. Com o ajuste "controlar a
 // tela" também ligado no PC, o visualizador ganha a chave "Controlar" (desligada ao abrir): toque = clique, segurar = botão direito, dois dedos juntos = rolagem,
 // botão Teclado e fileira de teclas. O PC mostra "Tela controlada" e o Esc dele ou o mouse dele cortam o controle na hora. Nada é gravado nem guardado: o quadro
-// vira uma URL local (blob:) que é solta no quadro seguinte e o texto digitado só passa pela fila de envio. Com a aba escondida os pedidos de quadro param;
+// vira uma URL local (blob:) que é solta no quadro seguinte. Com zoom de 1,5× ou mais o PC manda só o pedaço à vista em resolução alta (use-sharp-region.ts) e ele é desenhado por cima do quadro;
+// o texto digitado só passa pela fila de envio. Com a aba escondida os pedidos de quadro param;
 // recarregar a página nunca religa sozinho.
 
 const BTN = 'flex h-12 min-w-0 flex-1 items-center justify-center rounded-xl bg-white/10 px-2 text-sm font-semibold ring-1 ring-white/15 transition active:scale-[0.97] disabled:opacity-40'
@@ -160,6 +163,8 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
   const [save, setSave] = useState(loadSave)
   const [streaming, setStreaming] = useState(false)
   const [stats, setStats] = useState({ rate: 0, bytes: 0 })
+  // Tamanho da caixa e do quadro sem zoom (para posicionar o pedaço em alta resolução e saber o que está à vista)
+  const [geo, setGeo] = useState<SharpGeometry | null>(null)
   const saveRef = useRef(save)
   const meter = useRef(createMeter())
   const sessionRef = useRef(session)
@@ -208,6 +213,12 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
     setKeyboard(false)
   }, [])
   const input = useScreenInput(note, { notice: flash, controlOff, end: (error) => onEndRef.current(error) })
+  // Zoom nítido (1,5× ou mais): o PC manda só o pedaço à vista em resolução alta; só vale com a corrente de quadros
+  const sharp = useSharpRegion(note, view, geo, streaming)
+  const sharpRef = useRef(sharp)
+  useEffect(() => {
+    sharpRef.current = sharp
+  })
 
   // Quadros enquanto a aba está visível. O caminho normal é a corrente (um fluxo só, a ponte empurra cada quadro novo); se ela não passar (navegador sem leitura em
   // fluxo, nada chegando em 3 s, 2 falhas em 10 s) cai para o plano B: um quadro por consulta, como antes. A economia de dados reabre a corrente com o teto da ponte.
@@ -294,6 +305,9 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
           if (step.kind === 'frame') {
             setLocked(false)
             show(new Blob([step.data as BlobPart], { type: 'image/jpeg' }))
+          } else if (step.kind === 'region') {
+            setLocked(false)
+            if (sharpRef.current.accept(step.rect, step.data)) meter.current.add(step.data.length, Date.now())
           } else if (step.kind === 'locked') setLocked(true)
           else if (step.kind === 'end') ending = step.error
         },
@@ -358,6 +372,7 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
   const refit = useCallback(() => {
     const g = viewGeometry(boxRef.current, imgRef.current)
     if (!g) return
+    setGeo((old) => (old && old.box.w === g.box.w && old.box.h === g.box.h && old.shown.w === g.shown.w && old.shown.h === g.shown.h ? old : { box: g.box, shown: g.shown }))
     const next = clampView(viewRef.current, g.box, g.shown)
     const cur = viewRef.current
     if (next.zoom !== cur.zoom || next.x !== cur.x || next.y !== cur.y) changeView(next)
@@ -381,6 +396,7 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
       setSession(result.session)
       setLocked(false)
       changeView(FIT)
+      sharp.reset() // a ponte também esquece o pedaço ao trocar de tela
     } else if (result.error !== 'network' && result.error !== 'timeout' && result.error !== 'capture') onEndRef.current(result.error)
   }
 
@@ -486,12 +502,24 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
         ref={boxRef}
         data-screen-box=""
         data-zoom={view.zoom.toFixed(2)}
+        data-sharp={sharp.region ? 'on' : 'off'}
         {...gestures}
         className="relative flex min-h-0 flex-1 touch-none items-center justify-center overflow-hidden select-none"
       >
         {frameUrl ? (
-          <div style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`, transformOrigin: 'center' }} className="flex h-full w-full items-center justify-center will-change-transform">
+          <div style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`, transformOrigin: 'center' }} className="relative flex h-full w-full items-center justify-center will-change-transform">
             <img ref={imgRef} src={frameUrl} alt="Tela do PC" draggable={false} onLoad={refit} className={`max-h-full max-w-full select-none object-contain ${locked ? 'opacity-40' : ''}`} />
+            {sharp.region && geo && (
+              <img
+                src={sharp.region.url}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                data-sharp-region=""
+                style={regionBox(sharp.region.rect, geo.box, geo.shown)}
+                className={`pointer-events-none absolute max-w-none select-none ${locked ? 'opacity-40' : ''}`}
+              />
+            )}
           </div>
         ) : (
           <p className="text-sm text-white/55">Abrindo a tela…</p>

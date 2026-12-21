@@ -217,6 +217,76 @@ export function pointToFrame(point: Point, view: View, box: Size, shown: Size): 
   return { x: u, y: v }
 }
 
+// ---------- zoom nítido: o pedaço da tela que o PC manda em alta resolução ----------
+
+/** Pedaço da tela do PC em frações de 0 a 1 do quadro (x, y = canto de cima à esquerda) */
+export interface Region {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+/** Abaixo deste zoom o quadro inteiro basta; daqui para cima a PWA pede só o que está à vista */
+export const SHARP_ZOOM = 1.5
+/** O pedaço pedido é a vista mais isto de cada lado (fração do tamanho da vista), para o arrasto curto não mostrar borrado */
+export const SHARP_MARGIN = 0.1
+/** Espera o zoom ou o arrasto parar por este tempo antes de pedir o pedaço novo */
+export const SHARP_DEBOUNCE_MS = 250
+/** Menor pedaço que a ponte aceita (5% em cada lado) */
+export const SHARP_MIN = 0.05
+const floor4 = (v: number): number => Math.floor(v * 10000 + 1e-9) / 10000
+
+/**
+ * O que está à vista com este enquadramento, mais a margem, em frações do quadro; null abaixo de SHARP_ZOOM (ou sem nada do quadro à vista).
+ * `box` = caixa que recebe os dedos e `shown` = tamanho do quadro sem zoom dentro dela (o que sobra é letterbox), como no pointToFrame.
+ */
+export function visibleRegion(view: View, box: Size, shown: Size, margin: number = SHARP_MARGIN): Region | null {
+  if (!(shown.w > 0 && shown.h > 0 && box.w > 0 && box.h > 0) || !(view.zoom >= SHARP_ZOOM)) return null
+  const cx = box.w / 2
+  const cy = box.h / 2
+  const toU = (px: number) => (cx + (px - view.x - cx) / view.zoom - (box.w - shown.w) / 2) / shown.w
+  const toV = (py: number) => (cy + (py - view.y - cy) / view.zoom - (box.h - shown.h) / 2) / shown.h
+  let u0 = Math.max(0, toU(0))
+  let u1 = Math.min(1, toU(box.w))
+  let v0 = Math.max(0, toV(0))
+  let v1 = Math.min(1, toV(box.h))
+  if (!(u1 > u0 && v1 > v0)) return null
+  const mu = (u1 - u0) * margin
+  const mv = (v1 - v0) * margin
+  u0 = Math.max(0, u0 - mu)
+  u1 = Math.min(1, u1 + mu)
+  v0 = Math.max(0, v0 - mv)
+  v1 = Math.min(1, v1 + mv)
+  let w = Math.max(SHARP_MIN, u1 - u0)
+  let h = Math.max(SHARP_MIN, v1 - v0)
+  const x = Math.min(Math.max(0, u0), 1 - w)
+  const y = Math.min(Math.max(0, v0), 1 - h)
+  w = Math.min(w, 1 - x)
+  h = Math.min(h, 1 - y)
+  // tudo arredondado para baixo: x + w e y + h nunca passam de 1 por causa da casa decimal
+  return { x: floor4(x), y: floor4(y), w: floor4(w), h: floor4(h) }
+}
+
+/**
+ * Precisa pedir outro pedaço? Sim se ainda não há um pedido (ou não se sabe o que a ponte tem: `undefined`), se a vista saiu do que já foi pedido
+ * ou se o pedido está bem maior que o necessário (deu mais zoom: o pedaço menor sai mais nítido).
+ */
+export function needsNewRegion(current: Region | null | undefined, desired: Region): boolean {
+  if (!current) return true
+  const eps = 0.0005
+  const inside = desired.x >= current.x - eps && desired.y >= current.y - eps && desired.x + desired.w <= current.x + current.w + eps && desired.y + desired.h <= current.y + current.h + eps
+  if (!inside) return true
+  return current.w * current.h > desired.w * desired.h * 2.2
+}
+
+/** Onde o pedaço em alta resolução fica, em px dentro da caixa sem zoom (o zoom e o arrasto vêm da transformação em volta, a mesma do quadro de baixo) */
+export function regionBox(rect: Region, box: Size, shown: Size): { left: number; top: number; width: number; height: number } {
+  return { left: (box.w - shown.w) / 2 + rect.x * shown.w, top: (box.h - shown.h) / 2 + rect.y * shown.h, width: rect.w * shown.w, height: rect.h * shown.h }
+}
+
+/** O corpo de POST /api/screen/view */
+export type ViewBody = { full: true } | Region
+
 // ---------- gestos ----------
 
 /** O dedo andou menos que isto (px) e soltou antes de LONG_PRESS_MS: é um toque */

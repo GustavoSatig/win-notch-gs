@@ -1,5 +1,5 @@
 import { noteUrl } from './phone-logic'
-import { parseScreenSession, screenErrorKind, type InputBody, type ScreenError, type ScreenSession } from './screen-logic'
+import { parseScreenSession, screenErrorKind, type InputBody, type ScreenError, type ScreenSession, type ViewBody } from './screen-logic'
 import { FrameReader, type FrameRecord } from './screen-stream'
 import type { NoteTarget } from './phone-api'
 
@@ -78,6 +78,25 @@ export async function screenInput(note: NoteTarget, body: InputBody): Promise<In
     return { status: res.status, error: json?.error, ms: json?.ms }
   } catch {
     return { status: 0, error: null }
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+/**
+ * Zoom nítido: diz à ponte qual pedaço da tela mandar em alta resolução (frações de 0 a 1) ou `{ full: true }` para voltar ao quadro inteiro. Devolve só o status
+ * (204 feito · 400 valor · 409 parada/ocupada/jogo · 429 ritmo · 404/405 ponte antiga sem a rota · 0 sem resposta). Nada do corpo é guardado.
+ */
+export async function screenView(note: NoteTarget, body: ViewBody): Promise<number> {
+  const url = noteUrl(note.host, '/api/screen/view')
+  if (!url) return 0
+  const abort = new AbortController()
+  const timer = window.setTimeout(() => abort.abort(), INPUT_TIMEOUT_MS)
+  try {
+    const res = await fetch(url, { ...INIT, method: 'POST', headers: { ...auth(note), 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: abort.signal })
+    return res.status
+  } catch {
+    return 0
   } finally {
     window.clearTimeout(timer)
   }

@@ -48,6 +48,14 @@ const INPUT_TIMEOUT_MS = 4000;
 const BAD_TEXT_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 /** Etiquetas de resposta do capturador a uma linha de controle (as de quadro são JPEG, SAME, LOCK e ERRO; STOP vale para as duas) */
 const INPUT_TAGS = new Set(['OKAY', 'NEGA', 'PAUS', 'LIMI', 'TRAV']);
+/** Zoom nítido: com um recorte pedido, a cada tanto sai o quadro inteiro pequeno (o fundo sob o recorte); no máximo 10 mudanças de vista por segundo */
+const BASE_EVERY_MS = 3000;
+const BASE_SIDE = 640;
+const BASE_QUALITY = 40;
+const VIEW_RATE_MAX = 10;
+const VIEW_RATE_WINDOW_MS = 1000;
+/** Menor recorte: 5% da tela em cada lado (o capturador recusa abaixo disso) */
+const VIEW_MIN = 0.05;
 /** Corrente de quadros: sem registro por tanto tempo, a ponte manda um PING (a corrente parada não parece morta) */
 const PING_MS = 5 * 1000;
 /** Motivo do STOP da corrente por motivo de fim da sessão (o que não está aqui vira `parada`) */
@@ -210,6 +218,31 @@ function createCapturer(child) {
   };
 }
 
+/**
+ * Corpo de POST /api/screen/view: { full: true } (quadro inteiro) ou { x, y, w, h } em frações de 0 a 1 da tela. Devolve { region: null } ou { region: { x, y, w, h } } em inteiros de 0 a 10000; inválido = null
+ * @returns {{ region: null | { x: number, y: number, w: number, h: number } } | null}
+ */
+function parseView(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const b = /** @type {Record<string, unknown>} */ (body);
+  if (b.full === true) return Object.keys(b).length === 1 ? { region: null } : null;
+  const keys = Object.keys(b);
+  if (keys.length !== 4 || !['x', 'y', 'w', 'h'].every((k) => keys.includes(k))) return null;
+  const nums = [b.x, b.y, b.w, b.h];
+  if (!nums.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1)) return null;
+  const [x, y, w, h] = /** @type {number[]} */ (nums);
+  if (w < VIEW_MIN - 1e-9 || h < VIEW_MIN - 1e-9 || x + w > 1 + 1e-6 || y + h > 1 + 1e-6) return null;
+  const region = {
+    w: Math.max(FRACTION * VIEW_MIN, Math.round(w * FRACTION)),
+    h: Math.max(FRACTION * VIEW_MIN, Math.round(h * FRACTION)),
+    x: Math.round(x * FRACTION),
+    y: Math.round(y * FRACTION),
+  };
+  region.x = Math.min(region.x, FRACTION - region.w); // o arredondamento nunca passa da borda
+  region.y = Math.min(region.y, FRACTION - region.h);
+  return { region };
+}
+
 /** x ou y de 0 a 1 -> 0 a 10000 (inteiro); fora disso = null */
 const fraction = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1 ? Math.round(v * FRACTION) : null);
 
@@ -271,9 +304,9 @@ function parseInput(body) {
  * @param {{ paths: { dir: string, base: string }, ask: (action: string, value: number | null) => Promise<any>, now?: () => number, log?: (msg: string) => void, isAlive: () => boolean, isGameMode: () => boolean, spawnCapturer?: (opts: { script: string, session: string, dataDir: string }) => import('child_process').ChildProcess, script?: string, floorMs?: number, idleMs?: number, frameTimeoutMs?: number, inputTimeoutMs?: number, sleep?: (ms: number) => Promise<void> }} opcoes
  * `spawnCapturer`, `script`, `floorMs`, `idleMs`, `frameTimeoutMs`, `inputTimeoutMs`, `sleep`, `paceOptions` (números do screen-pace.js) e `pingMs` só os testes trocam.
  */
-function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isGameMode, spawnCapturer = spawnPowerShell, script = path.join(__dirname, 'tela.ps1'), floorMs = FLOOR_MS, idleMs = IDLE_MS, frameTimeoutMs = FRAME_TIMEOUT_MS, inputTimeoutMs = INPUT_TIMEOUT_MS, sleep = sleepReal, paceOptions = {}, pingMs = PING_MS }) {
+function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isGameMode, spawnCapturer = spawnPowerShell, script = path.join(__dirname, 'tela.ps1'), floorMs = FLOOR_MS, idleMs = IDLE_MS, frameTimeoutMs = FRAME_TIMEOUT_MS, inputTimeoutMs = INPUT_TIMEOUT_MS, sleep = sleepReal, paceOptions = {}, pingMs = PING_MS, baseEveryMs = BASE_EVERY_MS }) {
   const authFile = path.join(paths.dir, 'tela.ativa');
-  /** @type {null | { deviceId: string, id: string, screen: number, screens: number, control: boolean, untilMs: number, cap: ReturnType<typeof createCapturer> | null, respawns: number, inFlight: boolean, lastReq: number, lastEnd: number, inputChain: Promise<unknown>, inputStamps: number[], stream: ReturnType<typeof runStream> | null, hadStream: boolean, fallbackLogged: boolean }} */
+  /** @type {null | { deviceId: string, id: string, screen: number, screens: number, control: boolean, untilMs: number, cap: ReturnType<typeof createCapturer> | null, respawns: number, inFlight: boolean, lastReq: number, lastEnd: number, inputChain: Promise<unknown>, inputStamps: number[], stream: ReturnType<typeof runStream> | null, hadStream: boolean, fallbackLogged: boolean, view: null | { x: number, y: number, w: number, h: number }, viewStamps: number[] }} */
   let session = null;
   // start, switch e stop um de cada vez (cada um espera o host)
   let control = Promise.resolve();
@@ -397,6 +430,9 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
     let lastWrite = now();
     let lastKind = '';
     let errors = 0;
+    /** hora do último quadro inteiro pequeno mandado por baixo do recorte */
+    let lastBase = 0;
+    let hadView = false;
     /** @type {null | (() => void)} */
     let wakeSleep = null;
     /** @type {null | (() => void)} */
@@ -515,9 +551,19 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
         s.inFlight = true; // o capturador é desta captura até a resposta (o /frame e a próxima corrente esperam)
         let reply;
         const t0 = now();
+        // zoom nítido: o recorte vai no ritmo normal; de tempos em tempos o quadro inteiro pequeno (fora do ritmo, só para o fundo não ficar velho)
+        const region = s.view;
+        if (region && !hadView) lastBase = t0; // o quadro inteiro de antes ainda vale: o primeiro de baixo sai daqui a baseEveryMs
+        hadView = Boolean(region);
+        const base = Boolean(region) && t0 - lastBase >= baseEveryMs;
         try {
-          pace.started(t0);
-          cap.send(`f ${s.screen} ${side} ${quality}`);
+          if (base) {
+            lastBase = t0;
+            cap.send(`f ${s.screen} ${BASE_SIDE} ${BASE_QUALITY}`);
+          } else {
+            pace.started(t0);
+            cap.send(region ? `f ${s.screen} ${side} ${quality} ${region.x} ${region.y} ${region.w} ${region.h}` : `f ${s.screen} ${side} ${quality}`);
+          }
           reply = await cap.read(frameTimeoutMs);
         } finally {
           s.inFlight = false;
@@ -529,20 +575,24 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
           cap.kill(); // mudo: a volta seguinte abre outro (até RESPAWN_MAX)
           continue;
         }
-        if (reply.tag === 'JPEG' && reply.data.length > 0) {
+        // o quadro inteiro pequeno por baixo do recorte não mexe no ritmo (o que manda nele é o recorte)
+        const captured = (changed) => {
+          if (!base) pace.captured(t1, { changed, captureMs: t1 - t0 });
+        };
+        if ((reply.tag === 'JPEG' || reply.tag === 'JPGR') && reply.data.length > (reply.tag === 'JPGR' ? 8 : 0)) {
           errors = 0;
           lastKind = 'jpeg';
-          pace.captured(t1, { changed: true, captureMs: t1 - t0 });
+          captured(true);
           const sentAt = now();
-          write(record('JPEG', reply.data), () => {
-            if (!closed) pace.sent(now() - sentAt);
+          write(record(reply.tag, reply.data), () => {
+            if (!closed && !base) pace.sent(now() - sentAt);
           });
         } else if (reply.tag === 'SAME') {
           errors = 0;
-          pace.captured(t1, { changed: false, captureMs: t1 - t0 });
+          captured(false);
         } else if (reply.tag === 'LOCK') {
           errors = 0;
-          pace.captured(t1, { changed: false, captureMs: t1 - t0 });
+          captured(false);
           if (lastKind !== 'lock') {
             lastKind = 'lock';
             write(record('LOCK'));
@@ -550,7 +600,7 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
         } else if (reply.tag === 'STOP') {
           return void endSession('capturador parou', false); // arquivo apagado, vencido ou Modo Jogo: o host já cortou
         } else {
-          pace.captured(t1, { changed: false, captureMs: t1 - t0 });
+          captured(false);
           if (++errors >= STREAM_ERRORS_MAX) {
             close('captura', true);
             break;
@@ -593,7 +643,7 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
           return refuse(502, 'captura');
         }
         const t = now();
-        session = { deviceId: device.id, id: grant.id, screen: grant.screen, screens: grant.screens, control: false, untilMs: grant.untilMs, cap, respawns: 0, inFlight: false, lastReq: t, lastEnd: 0, inputChain: Promise.resolve(), inputStamps: [], stream: null, hadStream: false, fallbackLogged: false };   // toda sessão começa só vendo
+        session = { deviceId: device.id, id: grant.id, screen: grant.screen, screens: grant.screens, control: false, untilMs: grant.untilMs, cap, respawns: 0, inFlight: false, lastReq: t, lastEnd: 0, inputChain: Promise.resolve(), inputStamps: [], stream: null, hadStream: false, fallbackLogged: false, view: null, viewStamps: [] };   // toda sessão começa só vendo
         log('tela: aberta');
         return { status: 200, body: view(session) };
       });
@@ -613,6 +663,7 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
         session.screen = grant.screen;
         session.screens = grant.screens;
         session.control = grant.control;
+        session.view = null; // outra tela: o recorte de antes não vale
         return { status: 200, body: view(session) };
       });
     },
@@ -730,6 +781,35 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
     },
 
     /**
+     * POST /api/screen/view { x, y, w, h } (frações de 0 a 1) | { full: true } -> 204. O recorte que a corrente manda em alta resolução (zoom nítido); vale o último, até 10 por segundo.
+     * 400 valor · 409 parada, ocupada, jogo · 429 ritmo. O valor nunca vai ao log.
+     * @returns {{ status: number, body?: object }}
+     */
+    view(device, body) {
+      const s = session;
+      const parsed = parseView(body);
+      if (!parsed) return refuse(400, 'valor');
+      if (!s) return refuse(409, 'parada');
+      if (s.deviceId !== device.id) return refuse(409, 'ocupada');
+      if (now() >= s.untilMs) {
+        endSession('prazo', false);
+        return refuse(409, 'parada');
+      }
+      if (isGameMode() || !fs.existsSync(authFile)) {
+        endSession('cortada no PC', false);
+        return refuse(409, 'parada');
+      }
+      const t = now();
+      s.viewStamps = s.viewStamps.filter((stamp) => t - stamp < VIEW_RATE_WINDOW_MS);
+      if (s.viewStamps.length >= VIEW_RATE_MAX) return refuse(429, 'ritmo');
+      s.viewStamps.push(t);
+      s.lastReq = t;
+      s.view = parsed.region;
+      if (s.stream) s.stream.poke(); // a próxima captura sai logo, já com a vista nova
+      return { status: 204 };
+    },
+
+    /**
      * POST /api/screen/input { kind: 'move'|'click'|'scroll'|'text'|'key', ... } -> 200 { ok: true }.
      * 400 valor (formato) · 409 parada, ocupada, controle-desligado, jogo, bloqueada, pausado ({ ms }) · 429 ritmo · 502 captura.
      * Nada do corpo vai ao log; o texto só passa pela memória até o stdin do capturador.
@@ -784,4 +864,4 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
   };
 }
 
-module.exports = { createScreen, createCapturer, spawnPowerShell, parseInput, SIDE, QUALITY, FLOOR_MS, IDLE_MS, PING_MS, FRAME_TIMEOUT_MS, INPUT_TIMEOUT_MS, INPUT_RATE_MAX, KEYS, HOST_ERRORS };
+module.exports = { createScreen, createCapturer, spawnPowerShell, parseInput, parseView, BASE_EVERY_MS, SIDE, QUALITY, FLOOR_MS, IDLE_MS, PING_MS, FRAME_TIMEOUT_MS, INPUT_TIMEOUT_MS, INPUT_RATE_MAX, KEYS, HOST_ERRORS };

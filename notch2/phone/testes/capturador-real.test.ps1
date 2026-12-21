@@ -2,6 +2,7 @@
 # Captura a tela real do PC (só em memória: confere o JPEG lá mesmo), mas não grava nenhuma imagem, não abre janela e não mexe no sistema.
 # Confere: quadro JPEG (FFD8..FFD9, lado <= 1600, não preto), "igual", pedidos ruins, tela não autorizada, parada ao apagar o tela.ativa,
 # ao vencer, com outra sessão, com modo-jogo.ativo, com o pai morto e com o stdin fechado (< 2 s), e que nada novo ficou no %TEMP% nem na pasta de dados.
+# Recorte (zoom nítido, `f 0 1280 55 x y w h`): cabeçalho JPGR de 8 bytes, tamanho, proporção, o "igual" do recorte e os pedidos de recorte inválidos (ERRO).
 # Imprime os ms por quadro (pior caso: todo quadro é novo) e a CPU do capturador a 2 quadros por segundo.
 # Controle (mouse e teclado): SÓ o `m` mexe de verdade (o ponteiro vai ao ponto certo, conferido com GetCursorPos, e é devolvido ao fim); clique, roda,
 # texto e tecla só são testados nas RECUSAS (sem controle, pedido ruim, anti-cheat fingido, jogo), então nada é clicado nem digitado. Confere também a pausa
@@ -235,8 +236,38 @@ try {
     Check 'pedido repetido só devolve SAME ou JPEG' (@($tags | Where-Object { $_ -ne 'SAME' -and $_ -ne 'JPEG' }).Count) 0
     Check 'nenhum JPEG idêntico ao anterior (o igual tem que vir como SAME)' $dupes 0
 
+    # ----- 1b. recorte (zoom nítido): f <tela> <lado> <q> <x> <y> <w> <h>, frações de 0 a 10000 -----
+    $r = Get-Frame $cap "f 0 1280 55 2500 2500 5000 5000"
+    Check "recorte: veio JPGR" (Get-Tag $r) "JPGR"
+    if ($r -and $r.tag -eq "JPGR") {
+        $d = [byte[]]$r.data
+        $head = @(0, 2, 4, 6 | ForEach-Object { ([int]$d[$_] -shl 8) -bor $d[$_ + 1] })
+        Check "recorte: cabeçalho de 8 bytes = x, y, w, h pedidos (uint16 big-endian)" $head @(2500, 2500, 5000, 5000)
+        Check "recorte: o JPEG depois do cabeçalho começa com FFD8 e termina com FFD9" ("{0:X2}{1:X2}-{2:X2}{3:X2}" -f $d[8], $d[9], $d[$d.Length - 2], $d[$d.Length - 1]) "FFD8-FFD9"
+        $jpg = New-Object byte[] ($d.Length - 8); [Array]::Copy($d, 8, $jpg, 0, $jpg.Length)
+        $rs = Get-JpegSize $jpg; $ps = [TestCursor]::Primary()
+        Check "recorte: lado maior <= 1280" ($rs -and [math]::Max($rs.w, $rs.h) -le 1280) $true
+        Check "recorte quadrado da tela (50% x 50%) sai com proporção da tela" ($rs -and [math]::Abs(($rs.w / $rs.h) - ($ps[0] / $ps[1])) -lt 0.05) $true
+        $br = Get-JpegBrightness $jpg
+        Check "recorte não é preto" ($br.mean -gt 0 -or $br.sd -gt 0) $true
+        Write-Host ("info  recorte 50%: {0}x{1}, {2:N0} KB, {3:N0} ms" -f $rs.w, $rs.h, ($d.Length / 1KB), $r.ms)
+    }
+    $r = Get-Frame $cap "f 0 1280 55 2500 2500 5000 5000"
+    Check "recorte repetido: JPGR ou SAME" ($r -and @("JPGR", "SAME") -contains $r.tag) $true
+    $r = Get-Frame $cap "f 0 640 40"
+    Check "quadro inteiro pequeno no meio do zoom: JPEG ou SAME" ($r -and @("JPEG", "SAME") -contains $r.tag) $true
+    $r = Get-Frame $cap "f 0 1280 55 2500 2500 5000 5000"
+    Check "recorte depois do inteiro: o igual do recorte continua (JPGR ou SAME)" ($r -and @("JPGR", "SAME") -contains $r.tag) $true
+    $r = Get-Frame $cap "f 0 1280 55 0 0 10000 10000"
+    Check "recorte da tela toda (0 0 10000 10000): JPGR" (Get-Tag $r) "JPGR"
+    $r = Get-Frame $cap "f 0 1280 55 9500 9500 500 500"
+    Check "recorte no canto, no tamanho mínimo (500): JPGR" (Get-Tag $r) "JPGR"
+    $t = @()
+    for ($i = 0; $i -lt 12; $i++) { $f = Get-Frame $cap ("f 0 1280 {0} 2500 2500 5000 5000" -f (30 + ($i % 2) * 5 + ($i % 3) * 11)); if ($f -and $f.tag -eq "JPGR") { $t += $f.ms } ; $w = 250 - [int]$f.ms; if ($w -gt 0) { Start-Sleep -Milliseconds $w } }
+    if ($t.Count) { $st = @($t | Sort-Object); Write-Host ("info  ms por recorte (1280 px, 50% da tela): mediana {0:N0} · máximo {1:N0} ({2} amostras)" -f $st[[int]($st.Count / 2)], $st[-1], $t.Count) }
+
     # ----- 2. pedidos ruins e tela não autorizada -----
-    foreach ($bad in 'x', 'f', 'f a b c', 'f 0 1600', 'f -1 1600 55', 'f 99 1600 55', 'f 0 1600 55 9', ('f ' + ('9' * 200))) {
+    foreach ($bad in 'x', 'f', 'f a b c', 'f 0 1600', 'f -1 1600 55', 'f 99 1600 55', 'f 0 1600 55 9', 'f 0 1280 55 0 0 10000', 'f 0 1280 55 0 0 499 5000', 'f 0 1280 55 0 0 5000 499', 'f 0 1280 55 6000 0 5000 5000', 'f 0 1280 55 0 6000 5000 5000', 'f 0 1280 55 0 0 10001 5000', 'f 0 1280 55 0 0 5000 5000 1', 'f 0 1280 55 -1 0 5000 5000', 'f 0 1280 55 a 0 5000 5000', ('f ' + ('9' * 200))) {
         $r = Get-Frame $cap $bad
         Check ("pedido ruim '{0}' = ERRO" -f $(if ($bad.Length -gt 20) { $bad.Substring(0, 6) + '...' } else { $bad })) (Get-Tag $r) 'ERRO'
     }

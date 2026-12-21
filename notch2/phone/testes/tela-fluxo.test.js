@@ -9,6 +9,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { boot, asOwner, bearer, pairDevice, fakeApiHost, sleep, cleanup } = require('./ajuda');
 const { createPace, LADDER } = require('../screen-pace');
+const { parseView } = require('../screen');
 
 const FAKE = path.join(__dirname, 'fixtures', 'capturador-falso.js');
 const spawnFake = ({ session, dataDir }) => spawn(process.execPath, [FAKE, '-Sessao', session, '-Dados', dataDir], { stdio: ['pipe', 'pipe', 'ignore'] });
@@ -164,6 +165,11 @@ function screenHost(env, state = {}) {
       write(state.session, req.valor, state.until);
       return { ok: true, resultado: { sessao: state.session, ate: new Date(state.until).toISOString(), telas: state.screens, tela: req.valor, controle: false } };
     }
+    if (req.acao === 'screen.switch') {
+      state.screen = req.valor;
+      write(state.session, state.screen, state.until);
+      return { ok: true, resultado: { sessao: state.session, ate: new Date(state.until).toISOString(), telas: state.screens, tela: state.screen, controle: Boolean(state.control) } };
+    }
     if (req.acao === 'screen.control') {
       state.control = req.valor === 1;
       write(state.session, state.screen, state.until);
@@ -277,6 +283,8 @@ async function setup({ screenOptions = {}, spawnCapturer = spawnFake } = {}) {
     frame: () => req('GET', '/api/screen/frame'),
     control: (on) => req('POST', '/api/screen/control', { on }),
     input: (body) => req('POST', '/api/screen/input', body),
+    view: (body) => req('POST', '/api/screen/view', body),
+    post: (url, body) => req('POST', url, body),
     stream: (opts) => openStream(env, dev.token, opts),
     mode: (m) => fs.writeFileSync(path.join(env.base, 'falso-modo.txt'), m),
     requests: () => {
@@ -649,6 +657,168 @@ test('stream: a ponte saindo mata o capturador e fecha a corrente', async () => 
         return true;
       }
     }, 3000));
+  } finally {
+    t.done();
+  }
+});
+
+// ---------- zoom nítido (parte 4): POST /api/screen/view e a corrente com recorte ----------
+
+test('vista: parseView converte frações em inteiros de 0 a 10000 e recusa o resto', () => {
+  assert.deepEqual(parseView({ full: true }), { region: null });
+  assert.deepEqual(parseView({ x: 0.25, y: 0.25, w: 0.5, h: 0.5 }), { region: { x: 2500, y: 2500, w: 5000, h: 5000 } });
+  assert.deepEqual(parseView({ x: 0, y: 0, w: 1, h: 1 }), { region: { x: 0, y: 0, w: 10000, h: 10000 } });
+  assert.deepEqual(parseView({ x: 0.95, y: 0.95, w: 0.05, h: 0.05 }), { region: { x: 9500, y: 9500, w: 500, h: 500 } }, 'canto, no tamanho mínimo (5%)');
+  assert.deepEqual(parseView({ x: 0.3333333, y: 0.1, w: 0.6666667, h: 0.9 }), { region: { x: 3333, y: 1000, w: 6667, h: 9000 } }, 'o arredondamento nunca passa da borda: x + w <= 10000');
+  for (const bad of [null, undefined, 5, 'x', [], {}, { full: false }, { full: true, x: 0 }, { x: 0, y: 0, w: 0.04, h: 0.5 }, { x: 0, y: 0, w: 0.5, h: 0.04 }, { x: 0.6, y: 0, w: 0.5, h: 0.5 }, { x: 0, y: 0.6, w: 0.5, h: 0.5 }, { x: -0.1, y: 0, w: 0.5, h: 0.5 }, { x: 0, y: 0, w: 1.1, h: 0.5 }, { x: 0, y: 0, w: 0.5 }, { x: 0, y: 0, w: 0.5, h: 0.5, z: 1 }, { x: '0', y: 0, w: 0.5, h: 0.5 }, { x: NaN, y: 0, w: 0.5, h: 0.5 }, { x: Infinity, y: 0, w: 0.5, h: 0.5 }]) {
+    assert.equal(parseView(bad), null, JSON.stringify(bad));
+  }
+});
+
+test('vista: recusas (sem sessão 409 parada, valor ruim 400, método errado 405, sem Bearer 401) e 204 com a sessão', async () => {
+  const t = await setup({ screenOptions: { paceOptions: FAST } });
+  try {
+    assert.equal((await t.view({ full: true })).status, 409);
+    assert.equal((await t.view({ full: true })).json.error, 'parada');
+    await t.start();
+    assert.equal((await t.view({ x: 0, y: 0, w: 0.04, h: 0.5 })).status, 400);
+    assert.equal((await t.view({ x: 0, y: 0, w: 0.04, h: 0.5 })).json.error, 'valor');
+    assert.equal((await t.view('lixo')).status, 400);
+    const ok = await t.view({ x: 0.1, y: 0.1, w: 0.5, h: 0.5 });
+    assert.equal(ok.status, 204);
+    assert.equal(ok.buf.length, 0, 'sem corpo');
+    assert.equal((await t.view({ full: true })).status, 204);
+    const get = await new Promise((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port: t.env.port, path: '/api/screen/view', headers: { Host: `127.0.0.1:${t.env.port}`, ...asOwner(bearer(t.token)) }, setHost: false }, (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode));
+      }).on('error', reject);
+    });
+    assert.equal(get, 405);
+    const noAuth = await new Promise((resolve, reject) => {
+      const r = http.request({ host: '127.0.0.1', port: t.env.port, method: 'POST', path: '/api/screen/view', headers: { Host: `127.0.0.1:${t.env.port}`, ...asOwner(), 'Content-Type': 'application/json' }, setHost: false }, (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode));
+      });
+      r.on('error', reject);
+      r.end('{"full":true}');
+    });
+    assert.ok(noAuth === 401 || noAuth === 403, `sem Bearer: ${noAuth}`);
+  } finally {
+    t.done();
+  }
+});
+
+test('vista: no máximo 10 por segundo (a 11ª é 429 ritmo) e o valor nunca vai ao log', async () => {
+  const t = await setup({ screenOptions: { paceOptions: FAST } });
+  try {
+    await t.start();
+    const answers = [];
+    for (let i = 0; i < 11; i++) answers.push((await t.view({ x: 0.1234567, y: 0.1, w: 0.5, h: 0.5 })).status);
+    assert.deepEqual(answers.slice(0, 10), Array(10).fill(204));
+    assert.equal(answers[10], 429);
+    const log = t.logText();
+    assert.ok(!/1234|0\.1234567|vista \{|"x"/.test(log), 'nenhum valor da vista no log');
+  } finally {
+    t.done();
+  }
+});
+
+test('vista: com um recorte a corrente pede `f <tela> <lado> <q> x y w h`, recebe JPGR e, com { full: true }, volta ao quadro inteiro', async () => {
+  const t = await setup({ screenOptions: { paceOptions: FAST, baseEveryMs: 60000 } });
+  try {
+    await t.start({ screen: 1 });
+    const s = await t.stream();
+    assert.ok(await waitFor(() => s.tags().includes('JPEG')));
+    assert.equal((await t.view({ x: 0.25, y: 0.25, w: 0.5, h: 0.5 })).status, 204);
+    assert.ok(await waitFor(() => s.tags().includes('JPGR')));
+    const grs = s.records.filter((r) => r.tag === 'JPGR');
+    assert.deepEqual([0, 2, 4, 6].map((i) => grs[0].data.readUInt16BE(i)), [2500, 2500, 5000, 5000], 'cabeçalho de 8 bytes passa direto');
+    assert.equal(grs[0].data[8], 0xff);
+    assert.equal(grs[0].data[9], 0xd8);
+    assert.equal(grs[0].data[grs[0].data.length - 1], 0xd9);
+    assert.ok(t.requests().some((r) => r === 'f 1 1280 55 2500 2500 5000 5000'), 'o pedido leva o recorte, com a tela e a escada de sempre');
+    // volta ao inteiro
+    assert.equal((await t.view({ full: true })).status, 204);
+    const before = s.records.length;
+    assert.ok(await waitFor(() => s.records.slice(before).some((r) => r.tag === 'JPEG')));
+    const after = t.requests();
+    assert.equal(after[after.length - 1], 'f 1 1280 55', 'sem recorte de novo');
+    s.close();
+  } finally {
+    t.done();
+  }
+});
+
+test('vista: a vista nova antecipa a captura (não espera o ritmo parado de 1 s)', async () => {
+  const t = await setup({ screenOptions: { paceOptions: { baseMs: 20, sameMaxMs: 1000 }, baseEveryMs: 60000 } });
+  try {
+    await t.start();
+    t.mode('igual'); // a tela parada: o intervalo sobe para 1000 ms
+    const s = await t.stream();
+    assert.ok(await waitFor(() => t.requests().length >= 5, 4000));
+    await sleep(300);
+    const n = t.requests().length;
+    t.mode('jpeg');
+    const t0 = Date.now();
+    await t.view({ x: 0, y: 0, w: 0.5, h: 0.5 });
+    assert.ok(await waitFor(() => s.tags().includes('JPGR'), 3000));
+    assert.ok(Date.now() - t0 < 600, `o recorte chegou em ${Date.now() - t0} ms (esperava < 600)`);
+    assert.ok(t.requests().length > n);
+    s.close();
+  } finally {
+    t.done();
+  }
+});
+
+test('vista: com recorte, de tempos em tempos sai o quadro inteiro pequeno (f <tela> 640 40) como JPEG, fora do ritmo do recorte', async () => {
+  const t = await setup({ screenOptions: { paceOptions: FAST, baseEveryMs: 150 } });
+  try {
+    await t.start();
+    const s = await t.stream();
+    assert.ok(await waitFor(() => s.tags().includes('JPEG')));
+    await t.view({ x: 0.25, y: 0.25, w: 0.5, h: 0.5 });
+    assert.ok(await waitFor(() => t.requests().filter((r) => r === 'f 0 640 40').length >= 2, 4000), 'o quadro inteiro pequeno repete');
+    const reqs = t.requests().slice(t.requests().indexOf('f 0 1280 55 2500 2500 5000 5000'));
+    assert.ok(reqs.filter((r) => r.startsWith('f 0 1280 55 2500')).length >= 3, 'e o recorte segue no ritmo normal entre eles');
+    const small = s.records.filter((r) => r.tag === 'JPEG').at(-1);
+    assert.match(small.data.toString('latin1'), /lado-640-q-40/, 'o inteiro pequeno chega como JPEG (sem cabeçalho de região)');
+    s.close();
+  } finally {
+    t.done();
+  }
+});
+
+test('vista: trocar de tela (switch) apaga o recorte', async () => {
+  const t = await setup({ screenOptions: { paceOptions: FAST, baseEveryMs: 60000 } });
+  try {
+    await t.start();
+    const s = await t.stream();
+    await t.view({ x: 0.25, y: 0.25, w: 0.5, h: 0.5 });
+    assert.ok(await waitFor(() => s.tags().includes('JPGR')));
+    assert.equal((await t.post('/api/screen/switch', { screen: 1 })).status, 200);
+    await sleep(100);
+    const mark = t.requests().length;
+    assert.ok(await waitFor(() => t.requests().length > mark + 2));
+    const later = t.requests().slice(mark);
+    assert.ok(later.every((r) => r.startsWith('f 1 ') && r.split(' ').length === 4), `depois do switch só quadro inteiro da tela 1: ${later.join(' | ')}`);
+    s.close();
+  } finally {
+    t.done();
+  }
+});
+
+test('vista: SAME no recorte não conta como quadro novo (nada vai à rede) e o recorte inválido que chegar ao capturador seria ERRO', async () => {
+  const t = await setup({ screenOptions: { paceOptions: FAST, baseEveryMs: 60000 } });
+  try {
+    await t.start();
+    t.mode('igual');
+    const s = await t.stream();
+    await t.view({ x: 0.25, y: 0.25, w: 0.5, h: 0.5 });
+    assert.ok(await waitFor(() => t.requests().some((r) => r.endsWith('2500 2500 5000 5000'))));
+    await sleep(200);
+    assert.deepEqual(s.tags().filter((tag) => tag !== 'PING'), [], 'só SAME: nenhum quadro nem recorte foi escrito');
+    s.close();
   } finally {
     t.done();
   }

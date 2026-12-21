@@ -1,15 +1,16 @@
 // Corrente de quadros da tela do PC na PWA (CONTRATOS §9, GET /api/screen/stream): leitor dos registros, o que fazer com cada um, a conta de quadros e bytes do
 // rodapé, o plano B (quadro a quadro) e a preferência "Economia de dados". Tudo puro (testado em tools/testes/tela-fluxo.test.mjs); o pedido de rede fica em screen-api.ts.
-// Cada registro é `etiqueta (4 ASCII) | tamanho (uint32 BE) | dados`: JPEG (um quadro), LOCK (PC bloqueado), PING (a corrente está viva) e STOP (acabou, com o motivo).
+// Cada registro é `etiqueta (4 ASCII) | tamanho (uint32 BE) | dados`: JPEG (um quadro), JPGR (um pedaço da tela em alta resolução: 8 bytes x, y, w, h em uint16 BE de 0 a 10000 e o JPEG),
+// LOCK (PC bloqueado), PING (a corrente está viva) e STOP (acabou, com o motivo).
 // O quadro só passa pela memória até virar uma URL local (blob:); nada é guardado.
-import type { ScreenError } from './screen-logic'
+import type { Region, ScreenError } from './screen-logic'
 
 /** Nenhum registro da ponte passa disto (o capturador também recusa); acima o leitor desiste da corrente */
 export const MAX_RECORD_BYTES = 8 * 1024 * 1024
 
 export type StopReason = 'parada' | 'tempo' | 'jogo' | 'captura' | 'outra'
 
-export type FrameRecord = { tag: 'JPEG'; data: Uint8Array } | { tag: 'LOCK' } | { tag: 'PING' } | { tag: 'STOP'; reason: StopReason | null }
+export type FrameRecord = { tag: 'JPEG'; data: Uint8Array } | { tag: 'JPGR'; rect: Region; data: Uint8Array } | { tag: 'LOCK' } | { tag: 'PING' } | { tag: 'STOP'; reason: StopReason | null }
 
 /** A corrente trouxe algo fora do contrato (registro maior que o limite) */
 export class FrameStreamError extends Error {}
@@ -20,6 +21,15 @@ function ascii(bytes: Uint8Array): string {
   let text = ''
   for (const b of bytes) text += String.fromCharCode(b)
   return text
+}
+
+/** Cabeçalho de 8 bytes de um JPGR (x, y, w, h em uint16 BE, 0 a 10000) -> o pedaço em frações e o JPEG que vem depois; fora do contrato = null */
+export function parseRegionHeader(data: Uint8Array): { rect: Region; jpeg: Uint8Array } | null {
+  if (data.length <= 8) return null
+  const view = new DataView(data.buffer, data.byteOffset, 8)
+  const [x, y, w, h] = [0, 2, 4, 6].map((at) => view.getUint16(at))
+  if (w < 1 || h < 1 || x + w > 10000 || y + h > 10000) return null
+  return { rect: { x: x / 10000, y: y / 10000, w: w / 10000, h: h / 10000 }, jpeg: data.subarray(8) }
 }
 
 /**
@@ -44,6 +54,10 @@ export class FrameReader {
       const data = this.buf.slice(this.start + 8, this.start + 8 + size)
       this.start += 8 + size
       if (tag === 'JPEG') out.push({ tag, data })
+      else if (tag === 'JPGR') {
+        const region = parseRegionHeader(data)
+        if (region) out.push({ tag, rect: region.rect, data: region.jpeg })
+      }
       else if (tag === 'LOCK' || tag === 'PING') out.push({ tag })
       else if (tag === 'STOP') {
         const reason = ascii(data)
@@ -81,6 +95,8 @@ export class FrameReader {
 
 export type RecordStep =
   | { kind: 'frame'; data: Uint8Array }
+  /** um pedaço da tela em alta resolução (zoom nítido), com a posição dele no quadro */
+  | { kind: 'region'; rect: Region; data: Uint8Array }
   | { kind: 'locked' }
   | { kind: 'alive' }
   /** a sessão acabou por este motivo (`time` = os 5 minutos) */
@@ -93,6 +109,8 @@ export function recordStep(record: FrameRecord): RecordStep {
   switch (record.tag) {
     case 'JPEG':
       return { kind: 'frame', data: record.data }
+    case 'JPGR':
+      return { kind: 'region', rect: record.rect, data: record.data }
     case 'LOCK':
       return { kind: 'locked' }
     case 'PING':

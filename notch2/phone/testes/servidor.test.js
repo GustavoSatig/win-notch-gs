@@ -176,7 +176,8 @@ test('GET /api/running/icon: passa pela mesma cadeia das outras rotas (Host, Ori
 test('sem dono identificado a API fica fechada', async () => {
   const env = await boot({ status: fx('status-stopped.json') });
   try {
-    assert.equal((await request(env.port, { url: '/api/health', headers: asOwner() })).status, 403);
+    // dono ainda desconhecido com login presente = 503 "iniciando" (o app tenta de novo); sem login = 403. Nunca entra
+    assert.equal((await request(env.port, { url: '/api/health', headers: asOwner() })).status, 503);
     assert.equal((await request(env.port, { url: '/api/health', headers: { 'Tailscale-User-Login': '' } })).status, 403);
     const st = JSON.parse(fs.readFileSync(env.paths.state, 'utf8'));
     assert.equal(st.tailscale, 'stopped');

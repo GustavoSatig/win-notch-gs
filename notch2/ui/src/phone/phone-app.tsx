@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { answerRequest, fetchState } from './phone-api'
+import { answerRequest, fetchState, linkHealth } from './phone-api'
+import { linkState, phoneBanner, RETRYING_TEXT, SLOW_TEXT, type LinkState } from './link-health'
+import { TailscaleBanner } from './tailscale-banner'
+import { useOnline } from './use-online'
 import { readPushStatus } from './panel-push'
 import { ClipStrip } from './clipboard'
 import { FileStrip } from './download'
@@ -137,6 +140,9 @@ export function NoteDetail({
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set())
   const [now, setNow] = useState(() => Date.now())
   const [tab, setTab] = useState<NoteTab>('now')
+  // estado da conexão com este note (link-health.ts): "Reconectando…" na 1ª falha, sem apagar o que já está na tela
+  const [link, setLink] = useState<LinkState>('ok')
+  const online = useOnline()
   const alive = useRef(true)
   const { id, host, token } = note
   const revoked = error === 'revoked'
@@ -144,9 +150,13 @@ export function NoteDetail({
   const refresh = useCallback(async () => {
     const result = await fetchState({ host, token })
     if (!alive.current) return
+    const state = linkState(linkHealth(host), Date.now())
+    setLink(state)
     if (result.ok) {
       setData(result.data)
       setError(null)
+    } else if ((result.error === 'network' || result.error === 'starting') && state === 'retrying') {
+      setError(null) // 1ª ou 2ª falha: faixa "Reconectando…", o que já estava na tela fica
     } else {
       if (result.error === 'revoked') setData(null)
       setError(result.error)
@@ -164,12 +174,19 @@ export function NoteDetail({
       timer = window.setInterval(() => void refresh(), POLL_MS)
     }
     const onVisible = () => (document.visibilityState === 'visible' ? start() : stop())
+    const onBack = () => {
+      if (document.visibilityState === 'visible') start() // a internet voltou ou a página saiu do cache: tenta na hora
+    }
     document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', onBack)
+    window.addEventListener('pageshow', onBack)
     onVisible()
     return () => {
       alive.current = false
       stop()
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', onBack)
+      window.removeEventListener('pageshow', onBack)
     }
   }, [refresh])
 
@@ -217,11 +234,27 @@ export function NoteDetail({
         </button>
         <h1 className="min-w-0 truncate text-xl font-semibold">{note.label}</h1>
       </div>
+      {link === 'retrying' && !error && (
+        <p role="status" className="rounded-xl bg-white/[0.06] px-3 py-2 text-sm text-white/70">
+          {RETRYING_TEXT}
+        </p>
+      )}
+      {link === 'slow' && !error && (
+        <p role="status" className="text-xs text-white/45">
+          {SLOW_TEXT}
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-sm text-amber-300">
           {ERROR_TEXT[error]}
         </p>
       )}
+      {error === 'network' && (() => {
+        const problem = phoneBanner(['network'], online)
+        return problem ? <TailscaleBanner kind={problem} /> : null
+      })()}
+      {/* na 1ª falha da conexão o que já estava na tela fica, esmaecido, sob a faixa "Reconectando…" */}
+      <div className={`flex flex-col gap-3 transition-opacity ${link === 'retrying' && !error ? 'opacity-50' : ''}`}>
       {/* texto que o PC deixou para este celular (botão no notch): em qualquer aba, no topo; só aparece quando há um */}
       {data && <ClipStrip key={`clip-${id}-${token}`} note={{ host, token }} onRevoked={markRevoked} />}
       {/* arquivo que o PC deixou para baixar (arrastar para a pílula ou Note › Celular › Mandar arquivo…): em qualquer aba, no topo */}
@@ -242,6 +275,7 @@ export function NoteDetail({
       {data && tab === 'now' && !mirrored && <ClaudeSessions sessions={data.claude.sessions} now={now} />}
       {data && <PhoneErrorBoundary key={`pcb-${id}-${token}`} resetKey={tab} name={`Controlar o PC (${tab})`}><PcControl key={`pc-${id}-${token}`} onBattery={setBattery} note={{ host, token }} pcName={note.pcName || note.label} gameMode={data.gameMode} notchAlive={data.notch.alive} tab={tab} mirrored={mirrored} onRevoked={markRevoked} /></PhoneErrorBoundary>}
       {!data && !error && <p className="text-sm text-white/45">Carregando…</p>}
+      </div>
       {tab === 'settings' && (
         <>
           {data && <PushCard key={id} note={{ id, host, token }} onRevoked={markRevoked} />}

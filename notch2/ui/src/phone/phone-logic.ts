@@ -1,3 +1,5 @@
+import { RETRYING_TEXT, STARTING_TEXT } from './link-health'
+
 // Lógica pura da PWA do celular (testada em tools/testes/phone.test.mjs): fragmento de pareamento, textos de erro, pedidos do Claude e push
 
 export type SessionState = 'working' | 'waiting' | 'done'
@@ -65,7 +67,7 @@ export function guessDeviceName(userAgent: string): string {
   return 'Celular'
 }
 
-export type ApiErrorKind = 'code' | 'rate' | 'limit' | 'owner' | 'revoked' | 'network' | 'server' | 'gone' | 'unavailable' | 'invalid'
+export type ApiErrorKind = 'code' | 'rate' | 'limit' | 'owner' | 'revoked' | 'network' | 'starting' | 'server' | 'gone' | 'unavailable' | 'invalid'
 
 /** Texto para a pessoa por tipo de erro */
 export const ERROR_TEXT: Record<ApiErrorKind, string> = {
@@ -75,6 +77,7 @@ export const ERROR_TEXT: Record<ApiErrorKind, string> = {
   owner: 'Esta conta do Tailscale não é a dona deste PC.',
   revoked: 'Conecte de novo pelo QR do notch (Ajustes › Celular).',
   network: 'Sem conexão com o PC. Confira se o Tailscale está ligado no celular e o notch aberto no PC.',
+  starting: `${STARTING_TEXT}. Tentando de novo…`,
   server: 'O notch respondeu com erro. Tente de novo.',
   gone: 'Esse pedido já foi respondido ou terminou.',
   unavailable: 'O notch está fechado ou em Modo Jogo. Responda no PC.',
@@ -84,6 +87,7 @@ export const ERROR_TEXT: Record<ApiErrorKind, string> = {
 /** Status HTTP + rota -> tipo de erro */
 export function errorKind(status: number, route: 'pair' | 'state'): ApiErrorKind {
   if (status === 0) return 'network'
+  if (status === 503) return 'starting' // a ponte ainda lê o Tailscale, ou o `serve` não achou a ponte (phone-api.ts normaliza os dois para 503)
   if (route === 'state' && status === 401) return 'revoked'
   if (status === 401) return 'code'
   if (status === 429) return 'rate'
@@ -427,11 +431,13 @@ export function scopeToNoteId(scope: string): string | null {
   }
 }
 
-/** Como o card de um note aparece: ok · network (sem resposta) · revoked (token revogado) · owner (outra conta do Tailscale) · offline (sem Tailscale, PC da empresa) · error (a ponte respondeu com erro) */
-export type CardState = 'ok' | 'network' | 'revoked' | 'owner' | 'offline' | 'error'
+/** Como o card de um note aparece: ok · retrying (falhou há pouco, tentando de novo: "Reconectando…") · starting (o PC responde, o notch está fechado ou reiniciando) · network (sem resposta) · revoked (token revogado) · owner (outra conta do Tailscale) · offline (sem Tailscale, PC da empresa) · error (a ponte respondeu com erro) */
+export type CardState = 'ok' | 'retrying' | 'starting' | 'network' | 'revoked' | 'owner' | 'offline' | 'error'
 
 export const CARD_TEXT: Record<CardState, string> = {
   ok: '',
+  retrying: RETRYING_TEXT,
+  starting: STARTING_TEXT,
   network: 'Fora de alcance (desligado ou sem Tailscale)',
   revoked: 'Este aparelho foi desconectado. Conecte de novo pelo QR',
   owner: 'Conta do Tailscale diferente',
@@ -442,6 +448,7 @@ export const CARD_TEXT: Record<CardState, string> = {
 /** Erro da consulta de estado -> estado do card */
 export function cardStateFromError(error: ApiErrorKind): CardState {
   if (error === 'network') return 'network'
+  if (error === 'starting') return 'starting'
   if (error === 'revoked') return 'revoked'
   if (error === 'owner') return 'owner'
   return 'error'

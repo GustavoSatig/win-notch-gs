@@ -5,10 +5,12 @@ import { parseShortcuts, type ShortcutsData } from './shortcuts-logic'
 import { clipErrorKind, parseClipInfo, type ClipErrorKind, type ClipInfo } from './clipboard-logic'
 import { downloadErrorKind, parseOutbox, type DownloadErrorKind, type OutboxFile } from './download-logic'
 import { shareErrorKind, type ShareError } from './share-logic'
+import { classifyFailure, EMPTY_HEALTH, recordFailure, recordSuccess, requestTimeoutMs, type LinkHealth } from './link-health'
 import { answerErrorKind, errorKind, noteUrl, parseState, type AnswerBody, type ApiErrorKind, type PhoneStateData } from './phone-logic'
 
 // Cliente da ponte de um note. Toda chamada HTTP da PWA passa por aqui: o endereço vem do note (noteUrl só aceita /api/... de um host
-// de note) e o token do note só entra no cabeçalho da chamada ao endereço DELE. Sem cookie, sem seguir redirecionamento, sem Referer, 4 s.
+// de note) e o token do note só entra no cabeçalho da chamada ao endereço DELE. Sem cookie, sem seguir redirecionamento, sem Referer.
+// Tempo limite: de 4 a 10 s conforme a latência medida (link-health.ts); cada consulta de tempo padrão alimenta a saúde da conexão do note.
 
 /** O que uma chamada precisa saber do note: o endereço e o token dele */
 export interface NoteTarget {
@@ -20,12 +22,33 @@ const TIMEOUT_MS = 4000
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiErrorKind }
 
-async function call(host: string, path: string, init: RequestInit, timeoutMs = TIMEOUT_MS, query = ''): Promise<{ status: number; json: unknown }> {
+// Saúde da conexão por endereço de note (só na memória da página): todas as consultas de tempo padrão dos cards, do detalhe e das abas alimentam a mesma
+const links = new Map<string, LinkHealth>()
+
+/** Saúde da conexão com o note (EMPTY_HEALTH se ainda não houve consulta) */
+export function linkHealth(host: string): LinkHealth {
+  return links.get(host) ?? EMPTY_HEALTH
+}
+
+/** Esquece o que se sabe da conexão com o note (o aparelho foi removido; também usado pelos testes) */
+export function resetLinkHealth(host?: string): void {
+  if (host === undefined) links.clear()
+  else links.delete(host)
+}
+
+/**
+ * Uma chamada à ponte. `timeoutMs` omitido = tempo adaptativo (4 a 10 s) e a consulta conta para a saúde da conexão; com tempo próprio (long-poll do espelho,
+ * texto da área de transferência) não conta. 502/503/504 sem o JSON da ponte (o `serve` não achou a ponte) viram 503 "iniciando", igual ao que a ponte manda.
+ */
+async function call(host: string, path: string, init: RequestInit, timeoutMs?: number, query = ''): Promise<{ status: number; json: unknown }> {
   const url = noteUrl(host, path)
   if (!url) return { status: 0, json: null }
+  const track = timeoutMs === undefined
   const abort = new AbortController()
-  const timer = window.setTimeout(() => abort.abort(), timeoutMs)
+  const timer = window.setTimeout(() => abort.abort(), timeoutMs ?? requestTimeoutMs(linkHealth(host)))
+  const startedAt = Date.now()
   if (init.signal) init.signal.addEventListener('abort', () => abort.abort(), { once: true })
+  let result: { status: number; json: unknown }
   try {
     const res = await fetch(url + query, { ...init, cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal: abort.signal })
     let json: unknown = null
@@ -34,12 +57,18 @@ async function call(host: string, path: string, init: RequestInit, timeoutMs = T
     } catch {
       // corpo vazio ou não JSON
     }
-    return { status: res.status, json }
+    result = { status: res.status, json }
   } catch {
-    return { status: 0, json: null }
+    // quem cancelou foi o chamador (troca de tela): não é falha de conexão
+    if (init.signal?.aborted) return { status: 0, json: null }
+    result = { status: 0, json: null }
   } finally {
     window.clearTimeout(timer)
   }
+  const failure = classifyFailure(result.status, result.json)
+  if (failure === 'starting') result = { status: 503, json: { error: 'iniciando' } }
+  if (track) links.set(host, failure ? recordFailure(linkHealth(host), failure, Date.now()) : recordSuccess(linkHealth(host), Date.now() - startedAt))
+  return result
 }
 
 const auth = (note: NoteTarget) => ({ Authorization: `Bearer ${note.token}` })

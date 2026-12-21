@@ -128,8 +128,11 @@ export function unreachableCardText(state: 'network' | null, seen: SeenState | n
   return seen ? `${base} · ${seenText(seen, now)}` : base
 }
 
-/** Vale consultar o note agora? Os que respondem a cada 5 s; o que está fora de alcance, a cada 15 s; sem tentativa anterior, sempre */
-export function pollDue(state: string | null, lastTry: number | undefined, now: number): boolean {
+/**
+ * Vale consultar o note agora? Os que respondem a cada 5 s; o que está fora de alcance, a cada 15 s; sem tentativa anterior, sempre.
+ * `retryMs` (link-health.ts: 2 s, 5 s, depois 15 s) vale no lugar disso enquanto o note está falhando.
+ */
+export function pollDue(state: string | null, lastTry: number | undefined, now: number, retryMs?: number): boolean {
   if (lastTry === undefined) return true
-  return now - lastTry >= (state === 'network' ? RETRY_MS : POLL_MS) - SLACK_MS
+  return now - lastTry >= (retryMs && retryMs > 0 ? retryMs : state === 'network' ? RETRY_MS : POLL_MS) - SLACK_MS
 }

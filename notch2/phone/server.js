@@ -42,10 +42,13 @@ const { answerRequest, createClaudeNotifier } = require('./claude');
 const { createPusher, createPushStore, loadOrCreateVapid, parseSubscription } = require('./push');
 const { isAlive, isGameMode, readPhoneState } = require('./state');
 const { findExe, readTailscale } = require('./tailscale');
+const { createOwnerGate } = require('./owner-gate');
 
 const BODY_MAX = 4096;
 const HEARTBEAT_STALE_MS = 30 * 1000;
 const TAILSCALE_EVERY_MS = 60 * 1000;
+/** Depois de uma leitura do Tailscale com erro: relê em 5, 10 e 20 s e só então volta ao ritmo normal */
+const TAILSCALE_RETRY_MS = [5000, 10000, 20000];
 const STATE_EVERY_MS = 10 * 1000;
 const TICK_MS = 1000;
 /** Relógio de cada pedido: o corpo tem que chegar inteiro neste tempo (o envio de arquivo tem os relógios dele, em inbox.js) */
@@ -134,8 +137,15 @@ async function readJson(req, max = BODY_MAX) {
  * Cria o servidor (sem abrir a porta). `info` é lido a cada pedido: { owner, dnsName }.
  * @param {{ paths: ReturnType<typeof phonePaths>, auth: ReturnType<typeof createAuth>, info: () => { owner: string | null, dnsName: string | null }, port?: number, log?: (msg: string) => void, now?: () => number, pcName?: string, push?: { key: string, store: ReturnType<typeof createPushStore> }, actions?: ReturnType<typeof createActions> }} opcoes
  * `port` é a porta que vale no Host (a real da ponte; os testes usam uma aleatória). `push` sem valor = rotas de push respondem 404; `actions` sem valor = /api/action e /api/pc respondem 404.
+ * `gate` (owner-gate.js) decide o dono; sem ele vale só o `info().owner` (sem dono = 403, nunca 503).
  */
-function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, input, mirror, relay, transfer, inbox, outbox }) {
+function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, input, mirror, relay, transfer, inbox, outbox }) {
+  const ownerGate = gate || {
+    check: (login) => {
+      const { owner } = info();
+      return owner && login && login.toLowerCase() === owner ? 'ok' : 'owner';
+    },
+  };
   let hostLogged = false;
   /** Último log de recusa do controle, por motivo (no máximo um a cada 10 s) */
   const inputLogged = new Map();
@@ -206,10 +216,11 @@ function createServer({ paths, auth, info, port = PORT, log = () => {}, now = Da
       if (!allowed) return send(res, 403, { error: 'origem' });
       return sendEmpty(res, 204, preflightHeaders(allowed));
     }
-    // Dono: sem ele identificado a API fica fechada; pedido local direto não traz o cabeçalho e é recusado
-    const { owner } = info();
-    const login = String(req.headers['tailscale-user-login'] || '').toLowerCase();
-    if (!owner || !login || login !== owner) return send(res, 403, { error: 'dono' });
+    // Dono: sem ele identificado a API fica fechada; pedido local direto não traz o cabeçalho e é recusado (403).
+    // Dono ainda desconhecido (Tailscale acabou de voltar, CLI lenta) com login presente = 503 "iniciando": o app tenta de novo em 2 s, sem dizer "conta diferente"
+    const verdict = ownerGate.check(String(req.headers['tailscale-user-login'] || ''));
+    if (verdict === 'starting') return send(res, 503, { error: 'iniciando' }, { 'Retry-After': '2' });
+    if (verdict !== 'ok') return send(res, 403, { error: 'dono' });
 
     if (route === '/api/health') {
       if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
@@ -568,7 +579,7 @@ function parentAlive(pid) {
  * @param {{ paths: ReturnType<typeof phonePaths>, port?: number, parent?: number, now?: () => number, exec?: Function, exe?: string | null, onExit?: (code: number) => void, tickMs?: number, tailscaleEveryMs?: number, pushTransport?: import('./push').Transport, pushAfterMs?: number, pushRetryDelaysMs?: number[], actionWaitMs?: number, stateCacheMs?: number }} opcoes
  * `actionWaitMs` (espera da resposta do host, 5 s), `stateCacheMs` (cache do estado do PC, 2 s) e `mirrorHoldMs` (long-poll do espelho, 25 s) e `transferOptions` (espera da resposta da área de transferência, vencimento do texto) só os testes trocam. Mandar do celular (inbox.js): `inboxFreeBytes` (espaço livre), `inboxIdleMs` (30 s) e `inboxResultWaitMs` (10 s) também só os testes trocam.
  */
-async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, screenOptions, inputOptions, mirrorHoldMs, transferOptions, inboxFreeBytes, inboxIdleMs, inboxResultWaitMs, outboxOptions }) {
+async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, tailscaleRetryMs = TAILSCALE_RETRY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, screenOptions, inputOptions, mirrorHoldMs, transferOptions, inboxFreeBytes, inboxIdleMs, inboxResultWaitMs, outboxOptions }) {
   fs.mkdirSync(paths.requests, { recursive: true });
   const log = createLog(paths.log);
   const auth = createAuth({ file: paths.devices, now });
@@ -576,6 +587,11 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   const exePath = exe === undefined ? findExe() : exe;
   let tail = { tailscale: 'missing', serve: 'missing', dnsName: null, owner: null };
   let tailRead = false;
+  // leitura do Tailscale em andamento, erros seguidos, relógio da próxima leitura e ponte encerrada (declarados antes de abrir a porta: um pedido logo na partida já pode pedir a leitura)
+  let reading = null;
+  let errorStreak = 0;
+  let tsTimer = null;
+  let stopped = false;
   // Push: chave VAPID (criada na primeira vez), inscrições e o avisador de pedidos parados. Sem a chave (disco) o push fica desligado
   const pushStore = createPushStore({ file: paths.push, now });
   /** @type {{ key: string, store: typeof pushStore } | undefined} */
@@ -604,7 +620,9 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   inbox.clear();
   const outbox = createOutbox({ paths, now, log, isAlive: () => isAlive(paths, now()), isGame: () => isGameMode(paths), push: pusher ? { pusher, store: pushStore } : null, ...outboxOptions });
   outbox.clearFolder();
-  const server = createServer({ paths, auth, info: () => tail, port, log, now, push, actions, screen, input, mirror, relay, transfer, inbox, outbox });
+  // Dono e nome da máquina que valem: aguentam um soluço da leitura do Tailscale (owner-gate.js); `check` pede nova leitura quando o dono ainda é desconhecido
+  const gate = createOwnerGate({ now, refresh: () => void refreshTailscale() });
+  const server = createServer({ paths, auth, info: () => gate.effective(), gate, port, log, now, push, actions, screen, input, mirror, relay, transfer, inbox, outbox });
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -640,20 +658,37 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
       log('não consegui gravar o estado');
     }
   }
-  async function refreshTailscale() {
-    const before = `${tail.tailscale}|${tail.serve}`;
-    tail = await readTailscale({ exe: exePath, port, exec });
-    tailRead = true;
-    if (before !== `${tail.tailscale}|${tail.serve}`) log(`tailscale: ${tail.tailscale}, serve: ${tail.serve}`);
-    writeState(true);
+  // Uma leitura por vez (quem chega durante ela espera a mesma). Depois de `error` relê em 5, 10 e 20 s; nos outros casos, no ritmo normal.
+  // Log só quando o estado muda; login e nome da máquina nunca vão a log
+  function scheduleTailscale() {
+    if (stopped) return;
+    clearTimeout(tsTimer);
+    const retry = tail.tailscale === 'error' && errorStreak >= 1 && errorStreak <= tailscaleRetryMs.length ? tailscaleRetryMs[errorStreak - 1] : tailscaleEveryMs;
+    tsTimer = setTimeout(() => void refreshTailscale(), Math.min(retry, tailscaleEveryMs));
+    tsTimer.unref?.();
+  }
+  function refreshTailscale() {
+    if (reading) return reading;
+    reading = (async () => {
+      const before = `${tail.tailscale}|${tail.serve}`;
+      tail = await readTailscale({ exe: exePath, port, exec });
+      tailRead = true;
+      errorStreak = tail.tailscale === 'error' ? errorStreak + 1 : 0;
+      gate.update(tail);
+      if (before !== `${tail.tailscale}|${tail.serve}`) log(`tailscale: ${tail.tailscale}, serve: ${tail.serve}`);
+      writeState(true);
+      scheduleTailscale();
+    })().finally(() => {
+      reading = null;
+    });
+    return reading;
   }
 
-  let stopped = false;
   function stop(code = 0) {
     if (stopped) return;
     stopped = true;
     clearInterval(tick);
-    clearInterval(tsTimer);
+    clearTimeout(tsTimer);
     screen.shutdown(); // mata o capturador da tela (o tela.ativa é do host)
     input.shutdown(); // mata o injetor do touchpad (o entrada.ativa é do host)
     mirror.shutdown();
@@ -702,9 +737,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
       log('erro ao avisar pedidos do Claude');
     }
   }, tickMs);
-  const tsTimer = setInterval(() => void refreshTailscale(), tailscaleEveryMs);
   tick.unref?.();
-  tsTimer.unref?.();
   void refreshTailscale();
   return { server, stop, port, refreshTailscale, notifier, pushStore };
 }

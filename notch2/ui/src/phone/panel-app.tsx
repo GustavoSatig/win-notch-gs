@@ -3,8 +3,11 @@ import { CarryImport, CarryLink } from './carry'
 import { CARRY_HINT, mergeCarried, takeInitialHash, type CarryNote } from './panel-carry'
 import { forgetNotePush } from './panel-push'
 import { addOfflineNote, addTailnetNote, loadPanel, MAX_NOTES, panelNote, removalRisk, removeNote, renameNote, savePanel, type PanelNote, type StorageLike, type TailnetNote } from './panel-store'
-import { loadSeen, POLL_MS, pollDue, pruneSeen, saveSeen, seenFromState, shouldPersistSeen, unreachableCardText, type SeenMap, type SeenState } from './panel-seen'
-import { fetchState, removeDevice } from './phone-api'
+import { loadSeen, pollDue, pruneSeen, saveSeen, seenFromState, shouldPersistSeen, unreachableCardText, type SeenMap, type SeenState } from './panel-seen'
+import { fetchState, linkHealth, removeDevice } from './phone-api'
+import { linkState, phoneBanner, retryDelayMs, SLOW_TEXT } from './link-health'
+import { TailscaleBanner } from './tailscale-banner'
+import { useOnline } from './use-online'
 import { NoteDetail } from './phone-app'
 import { AddNote, PairScreen, type PairedNote } from './scan'
 import { CARD_TEXT, cardStateFromError, claudeSummary, firstRequestToAnswer, isNoteHost, type CardState, type PhoneStateData } from './phone-logic'
@@ -15,6 +18,9 @@ import { ShareScreen } from './share'
 // aberta e chama os outros por fetch cross-origin (a ponte de cada note só aceita origens da mesma tailnet). O app abre da cópia guardada
 // pelo service worker mesmo com o note de origem desligado: o card de cada note lembra o último estado visto (panel-seen.ts) e uma faixa avisa
 // quando é o note de origem que está fora.
+
+/** Batida do relógio da lista: só confere quem pode ser consultado de novo; POLL_MS (5 s) continua sendo o ritmo de um note que responde */
+const TICK_MS = 1000
 
 const BUTTON = 'h-12 w-full rounded-full text-base font-semibold transition active:scale-[0.98]'
 
@@ -30,6 +36,8 @@ type View =
 interface CardInfo {
   state: CardState
   data: PhoneStateData | null
+  /** Resposta boa, mas devagar (mediana dos últimos tempos acima de 1,5 s): o card avisa "Conexão lenta" */
+  slow?: boolean
 }
 
 /** localStorage, ou uma cópia só em memória quando o navegador nega o acesso (a conexão vale só até recarregar) */
@@ -53,9 +61,9 @@ interface PanelStates {
 }
 
 /**
- * Consulta o estado dos notes só com a tela visível e a lista aberta; ao voltar para a tela consulta todos na hora. Cada note tem o seu
- * ritmo: o que responde, a cada 5 s; o que está fora de alcance, a cada 15 s (a tentativa sem resposta espera 4 s: tentar toda hora só
- * gasta bateria). Cada um atualiza o card assim que responde, sem esperar o mais lento. Toda resposta boa vira o "último estado visto".
+ * Consulta o estado dos notes só com a tela visível e a lista aberta; ao voltar para a tela (ou quando a internet volta) consulta todos na hora. Cada note tem
+ * o seu ritmo: o que responde, a cada 5 s; o que acabou de falhar, em 2 s e 5 s ("Reconectando…", com o que se via antes esmaecido); o que está fora de alcance
+ * (3 falhas ou 12 s sem resposta), a cada 15 s. Cada um atualiza o card assim que responde, sem esperar o mais lento. Toda resposta boa vira o "último estado visto".
  */
 function usePanelStates(notes: readonly PanelNote[], active: boolean, store: StorageLike): PanelStates {
   const [states, setStates] = useState<Record<string, CardInfo>>({})
@@ -72,6 +80,7 @@ function usePanelStates(notes: readonly PanelNote[], active: boolean, store: Sto
     const inFlight = new Set<string>()
     const tries = new Map<string, number>()
     const lastState = new Map<string, CardState>()
+    const lastData = new Map<string, PhoneStateData>()
     const poll = async (target: (typeof targets)[number]) => {
       if (inFlight.has(target.id)) return
       inFlight.add(target.id)
@@ -80,6 +89,7 @@ function usePanelStates(notes: readonly PanelNote[], active: boolean, store: Sto
       inFlight.delete(target.id)
       if (!alive) return
       const at = Date.now()
+      const link = linkState(linkHealth(target.host), at)
       let info: CardInfo
       if (result.ok) {
         const snapshot = seenFromState(result.data, at)
@@ -89,37 +99,54 @@ function usePanelStates(notes: readonly PanelNote[], active: boolean, store: Sto
           persisted.set(target.id, snapshot)
           saveSeen(store, current, keep)
         }
-        info = { state: 'ok', data: result.data }
+        info = { state: 'ok', data: result.data, slow: link === 'slow' }
+      } else if ((result.error === 'network' || result.error === 'starting') && link === 'retrying') {
+        // falhou agora, mas ainda não é "Fora de alcance": segue mostrando o que se via antes, esmaecido
+        info = { state: 'retrying', data: lastData.get(target.id) ?? null }
+      } else if (result.error === 'network' || result.error === 'starting') {
+        info = { state: link === 'starting' ? 'starting' : 'network', data: null }
       } else {
         info = { state: cardStateFromError(result.error), data: null }
       }
+      if (info.data) lastData.set(target.id, info.data)
       lastState.set(target.id, info.state)
       setStates((previous) => ({ ...previous, [target.id]: info }))
       setNow(at)
     }
     const tick = (all: boolean) => {
       const t = Date.now()
-      for (const target of targets) if (all || pollDue(lastState.get(target.id) ?? null, tries.get(target.id), t)) void poll(target)
+      for (const target of targets) {
+        const retry = retryDelayMs(linkHealth(target.host)) // 0 = o note está bem: vale o ritmo normal
+        if (all || pollDue(lastState.get(target.id) ?? null, tries.get(target.id), t, retry)) void poll(target)
+      }
     }
     const stop = () => window.clearInterval(timer)
+    // o relógio bate a cada 1 s só para conferir quem já pode ser consultado de novo (2 s depois da 1ª falha); a consulta em si segue o ritmo de cada note
     const start = () => {
       stop()
       tick(true)
-      timer = window.setInterval(() => tick(false), POLL_MS)
+      timer = window.setInterval(() => tick(false), TICK_MS)
     }
     const onVisible = () => (document.visibilityState === 'visible' ? start() : stop())
+    const onBack = () => {
+      if (document.visibilityState === 'visible') start() // a internet voltou ou a página saiu do cache: tenta na hora
+    }
     document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', onBack)
+    window.addEventListener('pageshow', onBack)
     onVisible()
     return () => {
       alive = false
       stop()
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', onBack)
+      window.removeEventListener('pageshow', onBack)
     }
   }, [active, targets, store])
   return { states, seen, now }
 }
 
-const STATE_DOT: Record<CardState, string> = { ok: 'bg-emerald-400', network: 'bg-white/30', revoked: 'bg-rose-400', owner: 'bg-amber-400', offline: 'bg-white/30', error: 'bg-amber-400' }
+const STATE_DOT: Record<CardState, string> = { ok: 'bg-emerald-400', retrying: 'bg-amber-400', starting: 'bg-amber-400', network: 'bg-white/30', revoked: 'bg-rose-400', owner: 'bg-amber-400', offline: 'bg-white/30', error: 'bg-amber-400' }
 
 /** Card de um note. Tocar abre o detalhe; com pedido do Claude esperando, o botão "Responder" abre o detalhe já no pedido (o botão fica fora do card-botão: não se aninha botão) */
 function NoteCard({ note, info, seen, now, onOpen, onAnswer }: { note: PanelNote; info: CardInfo | undefined; seen: SeenState | null; now: number; onOpen: () => void; onAnswer: (requestId: string) => void }) {
@@ -127,6 +154,7 @@ function NoteCard({ note, info, seen, now, onOpen, onAnswer }: { note: PanelNote
   const data = info?.data ?? null
   const needs = data?.claude.requests.length ?? 0
   const toAnswer = data ? firstRequestToAnswer(data.claude.requests) : null
+  const retrying = state === 'retrying'
   return (
     <div className="flex w-full flex-col gap-3 rounded-2xl bg-white/[0.06] p-4">
       <button type="button" onClick={onOpen} className="flex w-full flex-col gap-2 text-left transition active:scale-[0.99]">
@@ -136,16 +164,17 @@ function NoteCard({ note, info, seen, now, onOpen, onAnswer }: { note: PanelNote
         </div>
         {(state === null || state === 'network') && <p className={`text-sm ${state === null ? 'text-white/45' : 'text-white/55'}`}>{unreachableCardText(state, seen, now)}</p>}
         {state === 'network' && seen && <p className="text-xs text-white/35">Desligado ou sem Tailscale</p>}
-        {state !== null && state !== 'ok' && state !== 'network' && <p className={`text-sm ${state === 'revoked' || state === 'owner' || state === 'error' ? 'text-amber-300' : 'text-white/55'}`}>{CARD_TEXT[state]}</p>}
-        {state === 'ok' && data && (
-          <>
+        {state !== null && state !== 'ok' && state !== 'network' && <p className={`text-sm ${state === 'revoked' || state === 'owner' || state === 'error' || state === 'starting' ? 'text-amber-300' : 'text-white/55'}`}>{CARD_TEXT[state]}</p>}
+        {state === 'ok' && info?.slow && <p className="text-xs text-white/45">{SLOW_TEXT}</p>}
+        {(state === 'ok' || retrying) && data && (
+          <div className={`flex flex-col gap-2 transition-opacity ${retrying ? 'opacity-50' : ''}`}>
             <p className="text-sm text-white/65">
               Notch <span className={data.notch.alive ? 'font-semibold text-emerald-300' : 'text-white/45'}>{data.notch.alive ? 'aberto' : 'fechado'}</span>
               {data.gameMode && <span className="font-semibold text-amber-300"> · Modo Jogo</span>}
             </p>
             <p className="text-sm text-white/50">{claudeSummary(data.claude.sessions)}</p>
             {needs > 0 && <p className="text-sm font-semibold text-amber-300">Claude precisa de você{needs > 1 ? ` (${needs})` : ''}</p>}
-          </>
+          </div>
         )}
       </button>
       {state === 'ok' && toAnswer && (
@@ -230,6 +259,9 @@ export function PanelApp() {
   }, [panelHost])
 
   const { states, seen, now } = usePanelStates(notes, view.kind === 'list', store)
+  const online = useOnline()
+  // Nenhum note com Tailscale responde: o problema pode ser do celular (sem internet, ou o Tailscale dele desligado)
+  const phoneProblem = phoneBanner(notes.filter(isTailnet).map((n) => states[n.id]?.state ?? null), online)
   // Faixa de aviso: só quando o note de ONDE O APP VEIO (o do endereço aberto) está fora de alcance; os outros notes seguem pelo endereço de cada um
   const originNote = panelNote(notes, panelHost)
   const originOut = originNote !== undefined && states[originNote.id]?.state === 'network'
@@ -336,6 +368,7 @@ export function PanelApp() {
           <p>O app abriu da cópia guardada neste celular.{othersOk ? " Os outros notes seguem normais." : ""}</p>
         </div>
       )}
+      {phoneProblem && <TailscaleBanner kind={phoneProblem} />}
       {notice && (
         <p role="status" className="rounded-xl bg-amber-300/10 p-3 text-sm text-amber-200" onClick={() => setNotice('')}>
           {notice}

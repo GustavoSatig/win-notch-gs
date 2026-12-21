@@ -45,7 +45,7 @@ export function useClickArea({ docked, mode, size, placeDx, dx, floating, up, ga
   const lastSize = useRef(SIZES.closed)
 
   useEffect(() => {
-    send({ type: 'ready' })
+    send({ type: 'ready', wakeAck: true }) // responde o wake do host depois do sono (use-wake.ts)
     reportBounds(SIZES.closed.w, SIZES.closed.h, 0, false, false, GLOW_MARGIN)
   }, [])
 

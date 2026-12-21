@@ -184,9 +184,13 @@ function Update-FullscreenHide {
     $script:notchFsHidden = $hide
     if ($hide) {
         Send-ToUi @{ type = 'pointer'; inside = $false }       # recolhe o painel se estiver aberto
+        Enter-UiHidden ((Get-CurrentSleep $true).level -eq 'deep')   # sono (sleep.ps1): WebView2 escondido e, se for jogo, suspenso
         [void][Notch2.Native]::ShowWindow($script:hwnd, 0)    # 0 = esconde
     } else {
+        $woke = Exit-UiHidden                                  # sono: WebView2 de volta antes de a janela aparecer
         [void][Notch2.Native]::ShowWindow($script:hwnd, 4)    # 4 = mostra sem roubar o foco
+        if ($woke) { Start-UiWake }                            # manda o wake e cobra o awake
     }
     Write-NotchLog "Tela cheia na tela do notch: $hide"
+    Update-NotchSleep                                          # timers pausados ou espaçados pelo nível novo (sleep.ps1)
 }

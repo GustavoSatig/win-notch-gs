@@ -1,5 +1,5 @@
 ﻿# Usa:       Read-NoteConfig (config.ps1, na carga: config antes); Update-Gpu e $script:gpu (device.ps1); $script:notchSettings (settings.ps1); $script:gameOn e $script:fullscreen (notch2.ps1); Send-ToUi (window.ps1); fps.cs
-# Expõe:     Update-FpsNeed, Start-GameRun, Stop-GameRun, Stop-FpsMeter, Test-AnticheatBlock, $ANTICHEATS, $script:anticheatPause, $fpsTimer, $gameGpuTimer
+# Expõe:     Update-FpsNeed, Start-GameRun, Stop-GameRun, Stop-FpsMeter, Test-AnticheatBlock, $ANTICHEATS, $script:anticheatPause, $fpsTimer, $gameGpuTimer, $script:fsGame (o app em tela cheia é jogo: o sono, sleep.ps1, decide por ele)
 # Mensagens: nenhuma (quem chama é o estado da tela, no notch2.ps1)
 # ---------- FPS ----------
 # Medidor por eventos do Windows (fps.cs). Só fica ligado quando precisa:
@@ -13,6 +13,7 @@ $SUMMARY_MIN_S = 60     # partida mais curta que isso não gera resumo
 $script:fpsMeter = $null
 $script:fpsDenied = $false   # sem permissão: não tenta de novo até reiniciar o host
 $script:fpsRun = $null       # partida em tela cheia sendo medida
+$script:fsGame = $false      # o app em tela cheia é jogo (fora de $NOT_GAMES); o sono decide por ele
 $script:fpsSent = -1
 # Anti-cheats (processos que só rodam com o anti-cheat ativo): FACEIT AC e Gamers Club AC
 $ANTICHEATS = 'faceitclient', 'faceitservice', 'GCAC'
@@ -20,8 +21,11 @@ $script:anticheatPause = [bool](Read-NoteConfig).modoJogo.pausarFpsComAnticheat 
 $script:fpsTicks = 0
 
 # Opção ligada e algum anti-cheat aberto: o notch não abre sessão de eventos (nenhuma leitura de FPS)
+# (a vigia em C# já confere os anti-cheats a cada 5 s: sem ela, a leitura direta)
 function Test-AnticheatBlock {
-    $script:anticheatPause -and [bool](Get-Process -Name $ANTICHEATS -ErrorAction SilentlyContinue)
+    if (-not $script:anticheatPause) { return $false }
+    if ($script:stateWatch) { return [bool]$script:stateWatch.AnticheatOn }
+    [bool](Get-Process -Name $ANTICHEATS -ErrorAction SilentlyContinue)
 }
 
 # Abre a sessão de eventos (devolve $true se está aberta)
@@ -72,9 +76,9 @@ $fpsTimer.Add_Tick({
     } catch { Write-NotchLog "FPS ao vivo: $_" }
 })
 
-# Temperatura máxima da GPU durante a partida (nvidia-smi a cada 10 s)
+# Temperatura máxima da GPU durante a partida (nvidia-smi a cada 30 s: um processo novo por leitura; a leitura sem processo vem na parte 5)
 $gameGpuTimer = New-Object System.Windows.Threading.DispatcherTimer
-$gameGpuTimer.Interval = [TimeSpan]::FromSeconds(10)
+$gameGpuTimer.Interval = [TimeSpan]::FromSeconds(30)
 $gameGpuTimer.Add_Tick({
     Update-Gpu
     $temp = $script:gpu.temp
@@ -87,10 +91,10 @@ function Start-GameRun {
         $gamePid = [Notch2.FpsMeter]::ForegroundPid()
         $proc = Get-Process -Id $gamePid -ErrorAction SilentlyContinue
         if (-not $proc -or $proc.ProcessName -in $NOT_GAMES) { return }
+        $script:fsGame = $true                   # o app da frente é jogo: o sono (sleep.ps1) usa, mesmo sem medir o FPS
         if (Test-AnticheatBlock) { Write-NotchLog "FPS: anti-cheat aberto, sem medir $($proc.ProcessName)"; return }
         if (-not (Start-FpsMeter)) { return }
-        $title = $proc.ProcessName
-        try { if ($proc.MainModule.FileVersionInfo.FileDescription) { $title = $proc.MainModule.FileVersionInfo.FileDescription } } catch {}
+        $title = $proc.ProcessName               # nome do processo: nunca abre handle no jogo (MainModule abria no cs2.exe com o FACEIT ligado)
         $script:fpsMeter.TargetPid = 0           # zera mesmo se já media este processo
         $script:fpsMeter.TargetPid = $gamePid
         $script:fpsRun = @{ app = $title; gpuMax = $null }
@@ -101,6 +105,7 @@ function Start-GameRun {
 
 # Saiu da tela cheia: manda o resumo (se durou o suficiente)
 function Stop-GameRun {
+    $script:fsGame = $false
     $run = $script:fpsRun
     if ($run) {
         $gameGpuTimer.Stop()

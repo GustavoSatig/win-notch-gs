@@ -173,6 +173,7 @@ function Update-ScreenState {
         }
         if ($script:fullscreen) { Stop-RemotePower 'tela cheia' } elseif ($script:gameOn) { Stop-RemotePower 'Modo Jogo' 'celular' }   # energia: sem aviso visível, cancela; no Modo Jogo só a do celular, a do notch segue (remote.ps1)
         Update-FullscreenHide   # o notch some só se a tela cheia é na tela dele (monitors.ps1)
+        Update-NotchSleep       # e dorme conforme o Modo Jogo e a tela cheia (sleep.ps1); a ordem importa: o Start-GameRun já marcou fsGame
         Sync-WinKey             # Modo Jogo ou tela cheia pausam a tecla Win (winkey.ps1)
         Sync-KeyOsd             # ... e o aviso das teclas de volume (osd-keys.ps1)
         Sync-UsageRefresh       # ... e a consulta do uso ao vivo (usage-refresh.ps1): mostra a pausa na hora
@@ -217,6 +218,15 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'screen-share.ps1')   # Celular: ver a tela do PC (tela.ativa, prazo, cortes; o capturador roda na ponte)
 . (Join-Path $PSScriptRoot 'input-share.ps1')    # Celular: touchpad e teclado sem ver a tela (entrada.ativa, prazo, cortes; o injetor roda na ponte)
 . (Join-Path $PSScriptRoot 'api.ps1')           # API local: comandos de fora (atalhos, KDE Connect, ponte do celular) por arquivo em api\pedidos
+. (Join-Path $PSScriptRoot 'sleep.ps1')         # Sono em jogo e tela cheia: pausa timers, esconde e suspende o WebView2 (wake/awake ao voltar)
+# Sono sem resposta ao acordar duas vezes: reinicia o host como o displayTimer (a nova instância espera esta fechar)
+$script:SleepRestart = {
+    try {
+        $cmd = "`"$CONHOST`" --headless `"$PS51`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Reinicio"
+        [void](Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd })
+        $win.Close()
+    } catch { Write-NotchLog "Reinício (sono): $_" }
+}
 
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
 #                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | powerMode | launch | kbLayout
@@ -230,6 +240,7 @@ function Update-ScreenState {
 #                                quickWatch | quickAction | hotspotPassword (para a interface, quick e hotspotPassword saem do quick-settings.ps1)
 #                                usageStatus | usageInstall | usageRefresh | dockerProject | nekoSkins | nekoSkinsFolder
 #                                claudeHealth | claudeFix | vscodeTerminal | dockWatch | dockClick | dockLaunch | dockWindow | dockPin | dockPinMove | dockThumbs | windowsWatch | windowThumbs | windowAction | altTabAck | altTabPick | dockNotifWatch | dockNotifMap
+#                                awake (para a interface, wake sai do sleep.ps1: acordar depois do sono)
 #                                (para a interface, dockBadges { counts } e dockNotifList saem do notifications.ps1: notificações pendentes por app do dock e a lista "Notificações por app")
 #                                notifFeedWatch | notifHide | notifOpen (para a interface, notifFeed sai do notification-feed.ps1: as notificações do Windows nos Avisos)
 #                                wifiScan | wifiJoin | wifiForget | maintenance | shellAck | dockSlots | trayWatch | trayOpen | trayMenu | trayClose | trayKill | sysIcons | driveEject
@@ -248,9 +259,10 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
     if (Test-ModuleBlocked ([string]$msg.type)) { return }   # módulo desligado nos Ajustes (modules.ps1)
     if ($msg.type -in $PHONE_WATCH_TYPES -and $msg.on -is [bool]) { $msg.on = Resolve-WatchFlag ([string]$msg.type) 'ui' $msg.on }   # vigia da interface + vigia do celular (phone-mirror.ps1): sem celular é o mesmo valor
     switch ($msg.type) {
-        'ready'      { $script:uiReady = $true; Set-WindowsWatch $false; Clear-DockThumbs; Clear-NotificationBadges; Reset-NotificationList; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Set-WinKeyDigitSlots 0; Sync-WinKey; Sync-KeyOsd; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Sync-TraySpy; Send-Capabilities; Sync-NotchModules -Force; Sync-Phone; Send-Phone -Force; Send-RemotePower; Start-Integration; Start-DockWatch; Start-NekoSkinsWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem }; if ($script:notchSettings.fechado.bateria) { Send-MiniPower } }
+        'ready'      { $script:uiReady = $true; $script:wakeAckOn = [bool]$msg.wakeAck; Set-WindowsWatch $false; Clear-DockThumbs; Clear-NotificationBadges; Reset-NotificationList; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Set-WinKeyDigitSlots 0; Sync-WinKey; Sync-KeyOsd; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Sync-TraySpy; Send-Capabilities; Sync-NotchModules -Force; Sync-Phone; Send-Phone -Force; Send-RemotePower; Start-Integration; Start-DockWatch; Start-NekoSkinsWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem }; if ($script:notchSettings.fechado.bateria) { Send-MiniPower } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h $msg.rects; Test-DockThumbsInRegion }
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
+        'awake'      { Receive-UiAwake ([int]$msg.id) }   # o primeiro quadro depois do wake foi desenhado (sleep.ps1)
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
         'panel'      { Set-PanelOpen ([bool]$msg.open) }
         'permission' { if (Test-DesktopRequest $msg.id) { Invoke-DesktopAnswer $msg } else { Send-PermissionAnswer $msg.id $msg.decision $msg.answers }; Update-Claude -Force }
@@ -395,7 +407,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
-    try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $miniPowerTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-KeyOsd; Stop-TrayWatch; Stop-Work; Stop-Printer; Stop-Phone; Stop-Tailscale; Stop-Vpn
+    try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $wakeTimer.Stop(); $script:suspendCheck.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $miniPowerTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-KeyOsd; Stop-TrayWatch; Stop-Work; Stop-Printer; Stop-Phone; Stop-Tailscale; Stop-Vpn
     try { Stop-RemotePower 'notch fechando' } catch {}   # energia pedida pelo celular: a contagem nunca sobrevive ao notch (remote.ps1)
     try { Stop-Api } catch {}   # API local: para o vigia e esvazia api\pedidos e api\respostas
     $chatPoll.Stop(); Stop-ChatTurn -Reason closed   # chat: o claude -p em andamento é encerrado (a pergunta fica com "cancelada")

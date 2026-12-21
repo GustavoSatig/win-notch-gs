@@ -48,6 +48,8 @@ export type HostMessage =
   | { type: 'stats'; hostMb: number; webviewMb: number }
   | { type: 'claude'; sessions: RawSession[]; requests: RawRequest[]; limit: RawLimit | null }
   | { type: 'pointer'; inside: boolean }
+  /** o notch voltou depois de dormir (tela cheia, jogo): desenhe um quadro e responda `awake` com o mesmo `id`. O host só manda se o `ready` trouxe `wakeAck: true` e, sem o `awake` em 4 s, esconde e mostra a janela de novo e, na segunda falta, reinicia o host (Sono, CONTRATOS §2.1) */
+  | { type: 'wake'; id: number }
   | { type: 'media'; sessions: MediaSession[] }
   | { type: 'image'; key: string; data: string }
   | ({ type: 'controls' } & DeviceControls)
@@ -180,7 +182,10 @@ export interface PhoneTransferInboxItem {
 }
 
 export type UiMessage =
-  | { type: 'ready' }
+  /** `wakeAck: true` = esta interface responde `awake` ao `wake` do host (sem ele o host não cobra a resposta; Electron e celular não mandam) */
+  | { type: 'ready'; wakeAck?: boolean }
+  /** o primeiro quadro depois do `wake` foi desenhado: devolve o `id` do `wake` */
+  | { type: 'awake'; id: number }
   /** x, y, w, h = retângulo que contém tudo; rects (só no Modo Dock, 1 ou 2: base e cartão) = união, px de CSS */
   | { type: 'bounds'; x: number; y: number; w: number; h: number; rects?: { x: number; y: number; w: number; h: number }[] }
   | { type: 'ping'; id: number }

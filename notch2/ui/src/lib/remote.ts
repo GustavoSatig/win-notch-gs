@@ -85,6 +85,7 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   usage: 'mirror',
   usageStatus: 'skip',
   usageRefreshState: 'skip',
+  wake: 'skip', // acordar do sono do PC (tela cheia): só o WebView2 do PC
   wifiJoinResult: 'skip',
   winKeyState: 'skip',
   windows: 'skip',
@@ -143,6 +144,7 @@ export const RELAY_KIND: Record<UiMessage['type'], RelayKind> = {
   windowThumbs: 'drop',
   windowAction: 'drop',
   altTabAck: 'drop',
+  awake: 'drop', // resposta ao wake do host: nunca sai do celular
   altTabPick: 'drop',
   dockWatch: 'drop',
   dockWindow: 'drop',

@@ -2,6 +2,7 @@
 #            Restore-NotchPlace e $script:dragging (placement.ps1);
 #            Set-PanelOpen para os timers pelo nome: $mediaTimer (media), $deviceTimer (device), $audioTimer e Set-MicTest (audio), $netTimer (network), $bgTimer (background)
 # Miniaturas: Clear-DockThumbs (dock-thumbs.ps1) no DpiChanged
+# Sono:      Send-ToUi e Send-ToUiJson guardam a mensagem em Add-SleepQueue enquanto $script:uiAsleep; Set-PanelOpen usa Get-MediaIntervalMs (sleep.ps1)
 # Expõe:     $win, $wv, $script:core, $script:hwnd, $script:scale, $script:zoomFactor, $script:hitRect, $script:hitRects, Send-ToUi, Send-Image, Set-HitRegion, Get-MemoryStats, Set-PanelOpen, Set-KeyboardMode
 # Mensagens: bounds, stats, panel, keyboard (o roteador Invoke-UiMessage fica no notch2.ps1)
 # ---------- JANELA ----------
@@ -100,7 +101,7 @@ $script:core = $null
 function Send-ToUi($obj) {
     if ($script:core) {
         $json = ($obj | ConvertTo-Json -Compress -Depth 5)
-        $script:core.PostWebMessageAsJson($json)
+        if ($script:uiAsleep) { Add-SleepQueue ([string]$obj.type) $json ([string]$obj.key) } else { $script:core.PostWebMessageAsJson($json) }   # interface dormindo (sleep.ps1): guarda a última de cada tipo
         if ($script:phoneMirrorOn) { try { Add-PhoneMirror ([string]$obj.type) $json ([string]$obj.key) } catch {} }   # espelho no celular (phone-mirror.ps1): só com o ajuste ligado
     }
 }
@@ -108,7 +109,7 @@ function Send-ToUi($obj) {
 # Igual ao Send-ToUi para JSON já montado (texto cru de arquivo): manda à interface e, com o ajuste ligado, ao espelho do celular
 function Send-ToUiJson([string]$json, [string]$type, [string]$key = '') {
     if ($script:core) {
-        $script:core.PostWebMessageAsJson($json)
+        if ($script:uiAsleep) { Add-SleepQueue $type $json $key } else { $script:core.PostWebMessageAsJson($json) }   # interface dormindo (sleep.ps1)
         if ($script:phoneMirrorOn) { try { Add-PhoneMirror $type $json $key } catch {} }
     }
 }
@@ -147,7 +148,7 @@ $trimTimer.Add_Tick({ $trimTimer.Stop(); if (-not $script:panelOpen) { try { [No
 # O WebView2 fica sempre em memória Normal: no nível Low ele descarta o que já desenhou e a abertura seguinte engasga
 function Set-PanelOpen([bool]$open) {
     $script:panelOpen = $open
-    $mediaTimer.Interval = [TimeSpan]::FromMilliseconds($(if ($open) { $MEDIA_INTERVAL_MS } else { $MEDIA_CLOSED_MS }))
+    $mediaTimer.Interval = [TimeSpan]::FromMilliseconds((Get-MediaIntervalMs $open))   # sleep.ps1: 10 s no Modo Jogo com o painel fechado
     if ($open) { $script:pointerInside = $true; $pointerTimer.Start(); $trimTimer.Stop() }
     else { $pointerTimer.Stop(); Suspend-UiWatches; $netTimer.Stop(); $bgTimer.Stop(); $trimTimer.Stop(); $trimTimer.Start(); Set-KeyboardMode $false }
 }

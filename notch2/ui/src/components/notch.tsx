@@ -56,6 +56,7 @@ import { usePhoneAppClose } from '../hooks/use-phone-app-close'
 import { useShortcutRun } from '../hooks/use-shortcut-run'
 import { useRemotePower } from '../hooks/use-remote-power'
 import { useAltTab } from '../hooks/use-alt-tab'
+import { useWake } from '../hooks/use-wake'
 import { altTabLayout } from '../lib/alt-tab'
 import { useAgenda } from '../hooks/use-agenda'
 import { useApps } from '../hooks/use-apps'
@@ -268,6 +269,7 @@ export function Notch() {
     if (open && tab === 'device') refreshBattery()
   }, [open, tab, refreshBattery])
   const game = useGameMode()
+  useWake() // acordou do sono do host (tela cheia, jogo): responde awake no próximo quadro
   useDropGuard(!game) // arquivo solto na janela nunca navega a interface; em cima da pílula ou do dock (fora do Modo Jogo) manda ao celular
   const printer = usePrinter(active.printer, game) // impressora 3D: estado e avisos (esquentando sem imprimir, impressão pronta)
   const phoneInbox = usePhoneInbox() // o que o celular mandou (link, arquivo): cartão com [Abrir] [Copiar] [Ignorar]

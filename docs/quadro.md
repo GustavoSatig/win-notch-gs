@@ -47,6 +47,7 @@
 Antes disso, nada em andamento. As cinco fases que rodaram em paralelo (Atalhos, Touchpad e teclado, Área de transferência, Mandar link e arquivo do celular, Visão de tarefas) foram **juntadas na main em 12/12**, uma por vez e um commit por fase. As branches `wip/*` seguem no GitHub (podem ser apagadas depois do teste real).
 
 ## Próximas (uma por vez, só quando o Gustavo pedir)
+0. **Celular › Conexão mais firme e app melhor (7 partes) + Desempenho › O notch quase não gastar nada (6 partes):** planos prontos em 20/12, **para rodar no Avell de uma vez quando o Gustavo pedir**. Ondas, dependências, medição de base e os pedidos prontos de cada executora: `docs/planos/ondas-celular-desempenho.md`. Estimativa: 10 a 12 h. Depois: `v0.8.0`.
 1. ~~Janelas › Alt+Tab do notch (parte 2 de 2) (JV2)~~ — **juntada em 14/12 (#42)**
 2. ~~Celular › O notch inteiro no celular (parte 2 de 4): aba Note, som e aparelhos (NI2)~~ — **juntada em 14/12 (#40)**
 3. ~~Notch › Modo fino (MF)~~ — **juntada em 14/12 (#39)**

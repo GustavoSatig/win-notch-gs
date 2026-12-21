@@ -4,7 +4,7 @@
 > **[V]** = conferido no código, no log ou medido. **[S]** = suspeita ou estimativa, a confirmar.
 > Slots de prévia: **128 a 134**, um por parte. Âncoras internas: CX1 a CX7.
 > Fica de fora: Linux (`phone: false` em `notch2/linux/capabilities.js`), ThinkPad sem Tailscale e o desempenho durante jogos (`docs/planos/desempenho.md`).
-> Status: aguardando o ok do Gustavo para começar (pedido de planejar em 20/12).
+> Status: aguardando o ok do Gustavo para começar (pedido de planejar em 20/12). Vai rodar no Avell junto com o `desempenho.md`: ordem, dependências e pedidos prontos em `docs/planos/ondas-celular-desempenho.md`.
 
 ## 0. Resumo
 - **A conexão é lenta hoje principalmente pelo caminho da rede.** No teste de 20/12 o celular falou com o PC só pelo relé DERP de São Paulo, com 276 a 1277 ms de ida e volta, nunca direto. O app piora isso: uma consulta lenta já põe o card em "Fora de alcance" por 15 s; dois erros de 403 aparecem como "Conta do Tailscale diferente" sem ser verdade; vendo a tela, o celular apaga sozinho e a sessão cai.

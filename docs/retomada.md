@@ -1,4 +1,6 @@
-# Retomada do Notch (16/12/2026)
+# Retomada do Notch (16/12/2026, com o resumo de 20/12 logo abaixo)
+
+> **20/12/2026 (ThinkPad, noite): leia isto primeiro.** Entraram na main e subiram: Energia › Desligar pelo notch (3 partes), Acabamento › Retoques 1 a 6, **Instalador completo (7 partes)**, Central › Aba Controle editável e o ajuste do host para a aba não abrir vazia. **`v0.7.0` publicada** (a primeira com o comando de instalar; anexos e o teste de fumaça do workflow ok; `instalar.ps1 -SoVerificar` contra o GitHub real ok). Nenhuma executora aberta (só a `#66`, que o app não deixa arquivar). **Próximo:** as duas frentes planejadas, **Celular › Conexão mais firme e app melhor** e **Desempenho › O notch quase não gastar nada**, para rodar no Avell quando o Gustavo pedir: roteiro completo, ondas, dependências e os pedidos prontos de cada executora em **`docs/planos/ondas-celular-desempenho.md`**. Sessões continuam em `Hub - notch #78`. Regra nova: **sessão juntada é arquivada e tem o worktree apagado na hora** (`archive_session` e `discard_kept_worktree`). O que ainda espera teste no notch real está no `docs/quadro.md` › "Fazendo agora".
 
 > Ponto de retomada para **qualquer orquestrador** (o do ThinkPad ou o do Avell) continuar sem a conversa dos últimos dias. Reescrito em 16/12 pela sessão `Hub - notch #48` (faxina dos docs); a versão anterior era de 12/12. Quadro vivo: `docs/quadro.md` (**única fonte do "o que vem"**). Histórico: `LOG.md`. Roteiro antigo: `NOTCH2.md`. Regras: `CLAUDE.md`. Relatório do pente fino: `docs/planos/pente-fino.md`.
 > Ao assumir: leia `CLAUDE.md`, este arquivo, `docs/quadro.md` e rode `git log --oneline -20` para ver o que já entrou.
@@ -93,7 +95,7 @@ Nenhuma executora trabalhando. Estão **abertas esperando o teste do Gustavo no 
 5. **Prévias** com `PREVIEW_SLOT=<n>` (cada fase tem o dela no plano; conferir se outra sessão não usou o mesmo) e `NOTCH_DIST` próprio: tem de dar "sem ERRADO".
 6. Atualizar `LOG.md` (o que mudou e como desfazer), `docs/quadro.md` (a única fonte do roteiro), `NOTCH2.md` (só o status da fase), `CONTRATOS.md` se a executora não o fez.
 7. **Commit local, um por fase** (autor local do repo; ver `CLAUDE.md`), **push** (no ThinkPad: `origin` = `git@github-pessoal:GustavoSatig/win-notch-gs.git`).
-8. **Arquivar a sessão executora juntada na hora, sempre.**
+8. **Arquivar a sessão executora juntada na hora, sempre, e apagar o worktree dela** (`discard_kept_worktree`: o arquivamento guarda o worktree por 30 dias quando há mudança não commitada, que é o caso de toda executora).
 9. **Reabrir o notch** (`-Reabrir`) e pedir o teste ao Gustavo; testes no notch real se juntam em rodadas.
 - Executoras trabalham em **modo leve** (sem `npm ci`, build e preview no worktree; `node_modules` por junção, apagada antes da entrega).
 - Nunca começar fase que o Gustavo não pediu agora.

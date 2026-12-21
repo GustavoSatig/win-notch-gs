@@ -37,9 +37,9 @@ test('parseVpnMessage: lixo, tipos desconhecidos e campos a mais são descartado
   // id fora do formato ou nome vazio: a linha some
   const dropped = v.parseVpnMessage({ available: true, items: [item({ id: 'x1' }), item({ id: 'v12345' }), item({ id: 7 }), item({ id: 'v3', name: '   ' }), item({ id: 'v4', name: 7 }), item({ id: 'v5' })] })
   assert.deepEqual(dropped.items.map((i) => i.id), ['v5'])
-  // tipo e estado fora da lista viram "other" e "off"; control é none ou app (toggle só chega na parte 3) e error é sempre null por enquanto
+  // tipo e estado fora da lista viram "other" e "off"; control é none, app ou toggle e error é sempre null
   const odd = v.parseVpnMessage({ available: true, items: [item({ kind: 'windows', state: 'quebrada', control: 'toggle', error: 'failed' })] }).items[0]
-  assert.deepEqual([odd.kind, odd.state, odd.control, odd.error], ['other', 'off', 'none', null])
+  assert.deepEqual([odd.kind, odd.state, odd.control, odd.error], ['other', 'off', 'toggle', null])
   assert.equal(v.parseVpnMessage({ available: true, items: [item({ control: 'app' })] }).items[0].control, 'app')
   assert.equal(v.parseVpnMessage({ available: true, items: [item({ control: 'qualquer' })] }).items[0].control, 'none')
   // campos desconhecidos (servidor, usuário) nunca passam para o estado
@@ -130,19 +130,25 @@ test('o host e a interface falam as mesmas mensagens', () => {
   assert.match(contratos, /^\| `vpnWatch` \| U->H \|/m)
   assert.match(contratos, /^\| `vpnOpenApp` \| U->H \|/m)
   assert.match(contratos, /^\| `vpn` \| fixo `true` no Windows/m)
-  // sem C# novo nesta parte e sem leitura do RAS
-  assert.ok(!/vpn/.test(read('../../../host/cs-bundle.ps1')))
+  assert.match(hostMain, /\{ \$_ -in 'vpnConnect', 'vpnDisconnect', 'vpnCancel' \} \{ Invoke-VpnAction/)
+  for (const m of ["type: 'vpnConnect'", "type: 'vpnDisconnect'", "type: 'vpnCancel'"]) assert.ok(messages.includes(m), m)
+  for (const t of ['vpnConnect', 'vpnDisconnect', 'vpnCancel']) assert.match(contratos, new RegExp('^\\| `' + t + '` \\| U->H \\|', 'm'))
+  // o C# da leitura B (linha de comando do openvpn.exe) entra no bundle; sem leitura do RAS
+  assert.match(read('../../../host/cs-bundle.ps1'), /'vpn\.cs'/)
 })
 
-test('o hook conta os assinantes e só manda vpnWatch e vpnOpenApp (nenhum liga/desliga nesta parte)', () => {
+test('o hook conta os assinantes e só manda vpnWatch, vpnOpenApp, vpnConnect, vpnDisconnect e vpnCancel (só com id, nunca nome)', () => {
   const hook = read('../../src/hooks/use-vpn.ts')
   assert.match(hook, /watchers\+\+ === 0\) send\(\{ type: 'vpnWatch', on: true \}\)/)
   assert.match(hook, /--watchers === 0\) send\(\{ type: 'vpnWatch', on: false \}\)/)
   assert.match(hook, /send\(\{ type: 'vpnOpenApp', id \}\)/)
-  assert.equal((hook.match(/send\(/g) ?? []).length, 3)
+  assert.match(hook, /send\(\{ type: 'vpnConnect', id \}\)/)
+  assert.match(hook, /send\(\{ type: 'vpnDisconnect', id \}\)/)
+  assert.match(hook, /send\(\{ type: 'vpnCancel', id \}\)/)
+  assert.equal((hook.match(/send\(/g) ?? []).length, 6)
   assert.match(hook, /if \(!enabled\) return/, 'sem a capacidade não assina')
-  assert.ok(!/vpnSet|vpnConnect|vpnDisconnect|vpnLogin|vpnCancel/.test(hook + read('../../src/lib/vpn.ts') + read('../../src/components/vpn-list.tsx') + read('../../src/components/vpn-view.tsx')))
-  assert.equal(remote.RELAY_KIND.vpnOpenApp, 'drop', 'o celular nunca pede para abrir o app')
+  assert.ok(!/vpnSet|vpnLogin/.test(hook + read('../../src/lib/vpn.ts') + read('../../src/components/vpn-list.tsx') + read('../../src/components/vpn-view.tsx')))
+  for (const t of ['vpnOpenApp', 'vpnConnect', 'vpnDisconnect', 'vpnCancel']) assert.equal(remote.RELAY_KIND[t], 'drop', `o celular nunca manda ${t}`)
 })
 
 test('as telas: pílula abre a tela de VPNs (sem folha), só com a capacidade; a tela Rede não tem seção de VPN', () => {
@@ -169,7 +175,10 @@ test('as telas: pílula abre a tela de VPNs (sem folha), só com a capacidade; a
   // a tela nunca grava nome: nada de storage, log nem notificação
   assert.ok(!/localStorage|sessionStorage|console\.|pushNotice|indexedDB/.test(view + read('../../src/components/vpn-list.tsx') + read('../../src/lib/vpn.ts') + read('../../src/hooks/use-vpn.ts')))
   const list = read('../../src/components/vpn-list.tsx')
-  assert.ok(!/role="switch"|Configurações|onClick/.test(list), 'as linhas são só leitura')
+  assert.ok(!/role="switch"|Configurações/.test(list), 'as linhas não têm interruptor nem abrem configurações')
+  // os botões mandam só o id da conexão (o nome nunca volta ao host)
+  assert.match(view, /onConnect=\{\(\) => onConnect\(c\.id\)\}/)
+  assert.match(view, /onDisconnect\(item\.id\)/)
   const note = read('../../src/components/note-tab.tsx')
   assert.match(note, /'vpn'/)
 })
@@ -269,4 +278,80 @@ test('vpnPillDetail com conexões: o nome do perfil quando o notch sabe qual é;
   assert.equal(v.vpnSummary(clients), '1 ligada')
   assert.equal(v.vpnSummary([]), 'Nenhuma ligada')
   assert.equal(v.vpnSummary(clients.map((c) => ({ ...c, state: 'on' }))), '2 ligadas')
+})
+
+test('parseVpnMessage: toggle, untracked e last passam; lixo some', () => {
+  const info = withConns(
+    [conn({ id: 'c1', last: true }), conn({ id: 'c2', name: 'outro', last: 'sim' }), conn({ id: 'c3', name: 'x', state: 'connecting', error: 'waitingApp' })],
+    [item({ id: 'v1', name: 'OpenVPN', kind: 'openvpn', control: 'toggle', untracked: 2 }), item({ id: 'v2', name: 'FortiClient', control: 'app', untracked: 3 })],
+  )
+  assert.deepEqual(info.items.map((i) => [i.control, i.untracked]), [['toggle', 2], ['app', undefined]], 'untracked só no OpenVPN')
+  assert.equal(info.connections.length, 3)
+  const ov = v.parseVpnMessage({ available: true, items: [item({ id: 'v2', kind: 'openvpn', name: 'OpenVPN', control: 'toggle' })], connections: [conn({ last: true }), conn({ id: 'c2', name: 'b', last: 1 })] })
+  assert.deepEqual(ov.connections.map((c) => c.last), [true, undefined])
+  for (const bad of [0, -1, 1.5, '2', null]) assert.equal(v.parseVpnMessage({ available: true, items: [item({ kind: 'openvpn', untracked: bad })] }).items[0].untracked, undefined, String(bad))
+  assert.equal(v.parseVpnMessage({ available: true, items: [item({ kind: 'openvpn', untracked: 40 })] }).items[0].untracked, 9)
+})
+
+test('sortConnections: ligadas primeiro, depois a última usada, depois por nome', () => {
+  const list = [conn({ id: 'c1', name: 'beta' }), conn({ id: 'c2', name: 'alfa' }), conn({ id: 'c3', name: 'zeta', last: true }), conn({ id: 'c4', name: 'omega', state: 'on' })]
+  assert.deepEqual(v.sortConnections(list).map((c) => c.name), ['omega', 'zeta', 'alfa', 'beta'])
+})
+
+test('describeConnection: selo "última" e falhas do liga/desliga; canRetry', () => {
+  assert.equal(v.describeConnection(conn({ last: true })).last, true)
+  assert.equal(v.describeConnection(conn()).last, false)
+  assert.equal(v.describeConnection(conn({ error: 'timeout' })).error, 'Sem resposta; tente de novo.')
+  assert.equal(v.describeConnection(conn({ error: 'waitingApp' })).error, 'Esperando a janela do app.')
+  assert.equal(v.describeConnection(conn({ error: 'appMissing' })).error, 'O app da VPN não foi encontrado.')
+  assert.equal(v.describeConnection(conn({ state: 'connecting' })).busy, true)
+  assert.equal(v.describeConnection(conn({ state: 'disconnecting' })).on, true)
+  assert.equal(v.canRetry(conn({ error: 'timeout' })), true)
+  assert.equal(v.canRetry(conn({ error: 'failed' })), true)
+  assert.equal(v.canRetry(conn({ error: 'appMissing' })), false)
+  assert.equal(v.canRetry(conn()), false)
+  assert.equal(v.canRetry(conn({ state: 'on', error: 'timeout' })), false)
+})
+
+test('clientStatus, clientBusy e connectingText', () => {
+  const ov = item({ id: 'v2', name: 'OpenVPN', kind: 'openvpn', control: 'toggle' })
+  assert.equal(v.clientStatus(ov, [conn()]), '')
+  assert.equal(v.clientStatus(ov, [conn({ state: 'on' })]), '1 ligada')
+  assert.equal(v.clientStatus({ ...ov, untracked: 1 }, [conn({ state: 'on' }), conn({ id: 'c2', state: 'on' })]), '2 ligadas · 1 fora do notch')
+  assert.equal(v.clientStatus({ ...ov, untracked: 1 }, [conn()]), '1 fora do notch')
+  assert.equal(v.clientBusy(ov, [conn(), conn({ id: 'c2', state: 'on' })]), false)
+  assert.equal(v.clientBusy(ov, [conn({ state: 'connecting' })]), true)
+  assert.equal(v.clientBusy(ov, [conn({ state: 'disconnecting' })]), true)
+  assert.equal(v.clientBusy({ ...ov, state: 'connecting' }, []), true)
+  assert.equal(v.connectingText(0), 'Conectando…')
+  assert.equal(v.connectingText(12), 'Conectando… 12 s')
+})
+
+test('vpnPillDetail: conectando mostra "Conectando…" e a pílula gira', () => {
+  const connecting = [item({ id: 'v1', name: 'OpenVPN', kind: 'openvpn', state: 'connecting', control: 'toggle' })]
+  assert.equal(v.vpnPillDetail(connecting), 'Conectando…')
+  assert.equal(v.vpnPillDetail([...connecting, item({ id: 'v2', state: 'on' })]), 'Conectando…')
+  assert.match(read('../../src/components/quick-toggles.tsx'), /busy=\{vpnItems\.some\(\(i\) => i\.state === 'connecting'\)\}/)
+})
+
+test('maskNames: o celular vendo a tela esconde os nomes também dos botões, e o selo "última" não revela qual', () => {
+  const info = withConns([conn({ id: 'c1', name: 'segredo', last: true }), conn({ id: 'c2', name: 'outro' })], [item({ id: 'v1' }), item({ id: 'v2', name: 'OpenVPN', kind: 'openvpn', control: 'toggle' })])
+  const masked = v.maskNames(info)
+  assert.deepEqual(masked.connections.map((c) => c.name), ['Conexão 1', 'Conexão 2'])
+  assert.ok(!JSON.stringify(masked).includes('segredo'))
+})
+
+test('a tela do OpenVPN: botões por estado, um pedido por vez, cancelar no conectando, "Desligar todas" no cabeçalho', () => {
+  const list = read('../../src/components/vpn-list.tsx')
+  const view = read('../../src/components/vpn-view.tsx')
+  assert.match(list, /connection\.state === 'connecting' \? \(\s*<RowButton label="Cancelar"/)
+  assert.match(list, /label="Desconectar"/)
+  assert.match(list, /retry \? 'Tentar de novo' : 'Conectar'/)
+  assert.match(list, /disabled=\{clientBusy\}/)
+  assert.match(list, /VPN_BUSY_HINT/)
+  assert.match(view, /Desligar todas/)
+  assert.match(view, /\(item\.active \?\? 0\) > 0/)
+  assert.match(view, /toggle = item\.control === 'toggle'/)
+  // FortiClient e os outros clientes não ganham botão de liga/desliga
+  assert.match(view, /controllable=\{toggle\}/)
 })

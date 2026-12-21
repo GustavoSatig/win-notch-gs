@@ -67,6 +67,7 @@ $script:fakeExt = 'ovpn'
 $script:fakeForti = @()
 $script:fakeApps = @{}
 $script:opened = New-Object System.Collections.Generic.List[string]
+$script:ran = New-Object System.Collections.Generic.List[string]   # o que o executor falso do OpenVPN GUI recebeu: "exe|argumentos"
 $script:VPN_READERS = @{
     nics         = { $script:nicCalls++; $script:fakeNics }
     ovpnSettings = { @{ roots = @($script:fakeRoots); ext = $script:fakeExt } }
@@ -75,12 +76,15 @@ $script:VPN_READERS = @{
     appPath      = { param([string]$client) $script:fakeApps[$client] }
 }
 $script:VPN_OPENER = { param([string]$exe) $script:opened.Add($exe) }
+$script:VPN_RUNNER = { param([string]$exe, [string]$arguments) $script:ran.Add("$exe|$arguments"); @{ ok = $true } }
 $script:clock = [DateTime]::UtcNow
 $script:VPN_NOW = { $script:clock }
 function Reset-Test {
     $script:logLines.Clear(); $script:sentJson.Clear(); $script:sent.Clear(); $script:nicCalls = 0
     $script:vpnLastJson = ''; $script:vpnCountsSeen = ''; $script:vpnErrorSeen = ''; $script:vpnErrorKinds = @{}
     $script:vpnFortiCache = $null; $script:vpnOpenAt = @{}; $script:opened.Clear()
+    $script:vpnPending = @{}; $script:vpnAttrib = @{}; $script:vpnConnErrors = @{}; $script:vpnUntracked = @{}; $script:vpnConnRaw = @{}; $script:vpnProcWarned = $false
+    $script:vpnPendTimer.Stop(); $script:ran.Clear()
     $script:uiReady = $true
     Reset-VpnWatch
 }
@@ -352,21 +356,25 @@ Update-Vpn
 Stop-Vpn
 Check 'log: só linhas de números (nenhum nome)' (@($script:logLines | Where-Object { $_ -cnotmatch '^VPN: \d+ na lista, \d+ ligadas, \d+ conexões$' }).Count) 0
 Check 'log: o nome do túnel nunca aparece' (($script:logLines -join "`n") -match [regex]::Escape($SENT_TUNNEL)) $false
+$lastFns = @('Initialize-VpnLast', 'Save-VpnLast') | ForEach-Object { $name = $_; $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true).Extent.Text }   # a "última usada" (E1) lê e grava o vpn.json: só ela
 $code = (Get-Content -LiteralPath (Join-Path $HOST_DIR 'vpn.ps1') -Encoding UTF8 | Where-Object { $_.Trim() -notmatch '^#' } | ForEach-Object { ($_ -split '\s#\s')[0] }) -join "`n"
+$code = ($code -split "`n" | Where-Object { $_ -notmatch 'Add-Type -TypeDefinition' }) -join "`n"   # a linha que compila o vpn.cs lê o arquivo C# do próprio notch
+foreach ($fn in $lastFns) { $code = $code.Replace((($fn.Replace("`r", '') -split "`n") | Where-Object { $_.Trim() -notmatch '^#' } | ForEach-Object { ($_ -split '\s#\s')[0] }) -join "`n", '') }
 Check 'código sem leitura de conteúdo de arquivo, WMI, Get-NetAdapter nem processo externo (fora o abridor)' ([regex]::IsMatch($code, 'ReadAll|Get-Content|StreamReader|OpenRead|File\]::Open|Select-String|ConvertFrom-Json|Get-ChildItem|Process\]::Start|ProcessStartInfo|Get-NetAdapter|Get-CimInstance|Get-WmiObject|Win32_|Invoke-Expression|\biex\b|rasdial|rasphone|Get-VpnConnection\b|Get-ItemProperty')) $false
-Check 'código: Start-Process só no abridor, uma vez' ([regex]::Matches($code, 'Start-Process').Count) 1
+Check 'código: Start-Process só no abridor e no executor do OpenVPN GUI (uma vez cada)' ([regex]::Matches($code, 'Start-Process').Count) 2
+Check 'código: a última usada (E1) só mexe no vpn.json da pasta de dados e nunca grava o nome' @(([regex]::Matches(($lastFns -join ''), 'ReadAllText|WriteAllText').Count), (($lastFns -join '') -match 'Get-VpnLastPath'), (($lastFns -join '') -match 'v = 1;.*\$name')) @(2, $true, $false)
 Check 'código: GetFiles e GetDirectories só na listagem de pasta (o nome do arquivo, nunca o conteúdo)' @(([regex]::Matches($code, 'GetFiles').Count), ([regex]::Matches($code, 'GetDirectories').Count)) @(1, 1)
 $regFn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-VpnRegText' }, $true).Extent.Text
 Check 'código: GetValue só em Get-VpnRegText (configuração do OpenVPN GUI), nunca no FortiClient' @(([regex]::Matches($code, 'GetValue').Count), ([regex]::Matches($regFn, 'GetValue').Count)) @(1, 1)
 Check 'código lê placas pelo .NET' ($code -match 'NetworkInterface\]::GetAllNetworkInterfaces') $true
 $head = [IO.File]::ReadAllBytes((Join-Path $HOST_DIR 'vpn.ps1'))[0..2]
 Check 'vpn.ps1 tem BOM UTF-8' (($head | ForEach-Object { '{0:X2}' -f $_ }) -join '') 'EFBBBF'
-Check 'sem C# novo: cs-bundle.ps1 não conhece o vpn' ((Get-Content -LiteralPath (Join-Path $HOST_DIR 'cs-bundle.ps1') -Raw) -match 'vpn') $false
-Check 'sem C# novo: não existe vpn.cs' (Test-Path -LiteralPath (Join-Path $HOST_DIR 'vpn.cs')) $false
+Check 'C# da leitura B: vpn.cs existe, está no cs-bundle e o vpn.ps1 só compila se não veio no bundle' @((Test-Path -LiteralPath (Join-Path $HOST_DIR 'vpn.cs')), ((Get-Content -LiteralPath (Join-Path $HOST_DIR 'cs-bundle.ps1') -Raw) -match "'vpn\.cs'"), ((Get-Content -LiteralPath (Join-Path $HOST_DIR 'vpn.ps1') -Raw) -match "csBundled -notcontains 'vpn\.cs'")) @($true, $true, $true)
 
 # ----- 10. capacidade e ligação no host -----
 Check 'capacidade vpn: fixa em true no Windows' (Get-OneCapability 'vpn') $true
 $main = Get-Content -LiteralPath (Join-Path $HOST_DIR 'notch2.ps1') -Raw
+Check 'notch2.ps1: trata vpnConnect, vpnDisconnect e vpnCancel' ($main -match "'vpnConnect', 'vpnDisconnect', 'vpnCancel' \} \{ Invoke-VpnAction") $true
 Check 'notch2.ps1: carrega o vpn.ps1, trata vpnWatch, zera no ready e para ao fechar' @(($main -match "'vpn\.ps1'"), ($main -match "'vpnWatch'\s+\{ Invoke-VpnAction"), ($main -match "'ready'\s+\{ Reset-VpnWatch"), ($main -match 'Stop-Tailscale; Stop-Vpn')) @($true, $true, $true, $true)
 
 # ----- 11. leitores de verdade (só leitura das placas do .NET, ~26 ms; nada é ligado, aberto nem gravado) -----
@@ -379,6 +387,205 @@ $realApp = & $REAL_READERS.appPath 'forticlient'
 Check 'leitor real do app: caminho do .exe ou nada (só olha se o arquivo existe)' (($null -eq $realApp) -or ([string]$realApp -match 'FortiClient\.exe$')) $true
 $realForti = @(& $REAL_READERS.fortiTunnels)
 Check 'leitor real do FortiClient: não dá erro (só nomes de subchaves)' ($realForti.Count -ge 0) $true
+
+# ----- 12. VP3: ligar e desligar o OpenVPN pelo OpenVPN GUI (executor, processos e trava falsos: nunca roda o openvpn-gui nem lê processo de verdade) -----
+Check 'Test-VpnProfileName: nomes bons' @((Test-VpnProfileName 'trabalho'), (Test-VpnProfileName 'Filial São Paulo 2'), (Test-VpnProfileName ('x' * 255))) @($true, $true, $true)
+Check 'Test-VpnProfileName: vazio, aspas, controle, barra no fim, começa com "-" e 256 caracteres' @((Test-VpnProfileName ''), (Test-VpnProfileName 'a"b'), (Test-VpnProfileName "a`tb"), (Test-VpnProfileName 'abc\'), (Test-VpnProfileName '-x'), (Test-VpnProfileName ('x' * 256))) @($false, $false, $false, $false, $false, $false)
+Check 'linha de comando: --config entre aspas, caminho e extensão saem' (Get-VpnProfileFromCommandLine '"C:\Program Files\OpenVPN\bin\openvpn.exe" --config "C:\Users\g\OpenVPN\config\Filial SP\filial sp.ovpn" --service x 0') 'filial sp'
+Check 'linha de comando: --config sem aspas e com barra normal' (Get-VpnProfileFromCommandLine 'openvpn.exe --config C:/cfg/um.ovpn --verb 3') 'um'
+Check 'linha de comando: sem --config ou vazia = nada' @((Get-VpnProfileFromCommandLine 'openvpn.exe --version'), (Get-VpnProfileFromCommandLine ''), (Get-VpnProfileFromCommandLine $null)) @($null, $null, $null)
+
+Reset-Test
+$vp3Root = Join-Path $DATA 'vp3\OpenVPN\config'
+$null = New-Item -ItemType Directory -Force -Path $vp3Root
+Put (Join-Path $vp3Root 'um.ovpn'); Put (Join-Path $vp3Root 'dois.ovpn'); Put (Join-Path $vp3Root '-inicio.ovpn')
+$script:fakeRoots = @($vp3Root); $script:vpnProfileCache = @{}
+$script:fakeForti = @(@{ name = 'trabalho'; type = 'ssl' }); $script:vpnFortiCache = $null
+$GUI = 'C:\falso\OpenVPN\bin\openvpn-gui.exe'
+$script:fakeApps = @{ openvpn = $GUI; forticlient = 'C:\falso\FortiClient.exe' }
+$script:fakeNics = Get-Probe
+# trava e processos falsos (a leitura B)
+$REAL_PROC = $script:VPN_PROC_READERS
+$script:procBlocked = $false; $script:procList = @{}; $script:procCalls = 0
+$script:VPN_PROC_READERS = @{
+    blocked  = { $script:procBlocked }
+    procPids = { @($script:procList.Keys) }
+    procCmd  = { param([int]$procId) $script:procCalls++; $script:procList[$procId] }
+}
+function Req([string]$type, [string]$id) { Invoke-VpnAction ([pscustomobject]@{ type = $type; id = $id }) }
+function Conn([string]$name) { @((Last-Vpn).connections | Where-Object { $_.name -ceq $name })[0] }
+function OvItem { @((Last-Vpn).items | Where-Object { $_.kind -eq 'openvpn' })[0] }
+function Tick-Seconds([int]$s) { $script:clock = $script:clock.AddSeconds($s) }
+
+Set-Watch $true
+Check 'control: toggle no OpenVPN com o openvpn-gui.exe; app no FortiClient' (((Last-Vpn).items | ForEach-Object { "$($_.kind):$($_.control)" }) -join ',') 'fortinet:app,openvpn:toggle'
+Check 'sem o openvpn-gui.exe: o OpenVPN fica none' (& { $script:fakeApps = @{}; $r = (@(Get-VpnItems (Get-Probe)) | Where-Object { $_.kind -eq 'openvpn' }).control; $script:fakeApps = @{ openvpn = $GUI; forticlient = 'C:\falso\FortiClient.exe' }; $r }) 'none'
+$um = (Conn 'um').id; $dois = (Conn 'dois').id; $ovId = (OvItem).id; $fcConn = @((Last-Vpn).connections | Where-Object { $_.type -eq 'ssl' })[0].id
+
+# ligar: pedido, "conectando", placa sobe, "ligada" (leitura A)
+Req 'vpnConnect' $um
+Check 'ligar: o executor recebe exatamente --command connect "um" e o exe do GUI' ($script:ran -join '|') "$GUI|--command connect `"um`""
+Check 'ligar: a conexão e o cliente ficam conectando na hora; a mensagem manda só ids' @((Conn 'um').state, (OvItem).state, $script:vpnPendTimer.IsEnabled, $script:vpnPendTimer.Interval.TotalMilliseconds) @('connecting', 'connecting', $true, 1000)
+Check 'ligar: a outra conexão continua desligada' (Conn 'dois').state 'off'
+$script:fakeNics = Get-Probe 'Down' 'Up'
+Tick-Seconds 7; Update-Vpn
+Check 'ligar: placa subiu = a conexão pedida está ligada, a outra não, nada fora do notch' @((Conn 'um').state, (Conn 'dois').state, (OvItem).state, ($null -eq (OvItem).untracked), $script:vpnPending.Count) @('on', 'off', 'on', $true, 0)
+Check 'ligar: o log diz o pedido e o resultado em segundos, sem nome' (($script:logLines | Where-Object { $_ -like 'VPN: ligar*' }) -join '|') 'VPN: ligar OpenVPN (notch) pedido|VPN: ligar OpenVPN (notch) ok em 7s'
+Update-VpnPending
+Check 'pendência resolvida: o timer de 1 s para sozinho' $script:vpnPendTimer.IsEnabled $false
+
+# um pedido por vez e ids que não valem
+$script:ran.Clear()
+Req 'vpnConnect' $dois
+Req 'vpnConnect' $um
+Check 'durante um pedido, o outro é ignorado' @($script:ran.Count, ($script:logLines -contains 'VPN: pedido ignorado (outro em andamento)')) @(1, $true)
+Req 'vpnCancel' $um
+Check 'cancelar conexão que não está conectando: ignorado' ($script:logLines -contains 'VPN: pedido ignorado (nada em andamento)') $true
+$script:ran.Clear(); $script:vpnPending = @{}
+Req 'vpnConnect' 'c9999'; Req 'vpnConnect' $ovId; Req 'vpnConnect' 'x1'; Req 'vpnConnect' 'v1; calc'; Req 'vpnConnect' ''; Req 'vpnDisconnect' 'x1'
+Invoke-VpnAction ([pscustomobject]@{ type = 'vpnConnect' }); Invoke-VpnAction ([pscustomobject]@{ type = 'vpnConnect'; id = 7 })
+Check 'id desconhecido, de cliente (no ligar), fora do formato, sem id ou número: nada roda' @($script:ran.Count, @($script:logLines | Where-Object { $_ -eq 'VPN: pedido ignorado (id desconhecido)' }).Count) @(0, 8)
+Req 'vpnConnect' $fcConn
+Check 'ligar numa conexão do FortiClient: sem controle, nada roda' @($script:ran.Count, ($script:logLines -contains 'VPN: pedido ignorado (sem controle)')) @(0, $true)
+Check 'o nome "-inicio" (começa com hífen) não vai para o GUI: ignorado e a linha mostra falha' (& { $id = (Conn '-inicio').id; Req 'vpnConnect' $id; @($script:ran.Count, (Conn '-inicio').error) }) @(0, 'failed')
+$script:vpnConnRaw[$um] = 'a"b'; Req 'vpnConnect' $um
+Check 'nome com aspas (na memória) não vai para o GUI' $script:ran.Count 0
+$script:vpnConnRaw[$um] = 'um'
+
+# desligar uma conexão e todas
+$script:ran.Clear(); Tick-Seconds 1
+Req 'vpnDisconnect' $um
+Check 'desligar: --command disconnect "um"; a conexão fica desconectando' @(($script:ran -join '|'), (Conn 'um').state, (OvItem).state) @("$GUI|--command disconnect `"um`"", 'disconnecting', 'disconnecting')
+$script:fakeNics = Get-Probe 'Down' 'Down'
+Tick-Seconds 3; Update-Vpn
+Check 'desligar: placa caiu = desligada e a atribuição sumiu' @((Conn 'um').state, (OvItem).state, $script:vpnAttrib.Count, $script:vpnPending.Count) @('off', 'off', 0, 0)
+Req 'vpnDisconnect' $um
+Check 'desligar o que não está ligado: ignorado' ($script:logLines -contains 'VPN: pedido ignorado (nada ligado)') $true
+Req 'vpnDisconnect' $ovId
+Check 'desligar todas sem nada ligado: ignorado e nada roda' $script:ran.Count 1
+Req 'vpnConnect' $um; $script:fakeNics = Get-Probe 'Down' 'Up'; Tick-Seconds 2; Update-Vpn
+$script:ran.Clear()
+Req 'vpnDisconnect' $ovId
+Check 'desligar todas (id do cliente): --command disconnect_all' ($script:ran -join '|') "$GUI|--command disconnect_all"
+$script:fakeNics = Get-Probe 'Down' 'Down'; Tick-Seconds 2; Update-Vpn
+Check 'desligar todas: tudo desligado' @((Conn 'um').state, (OvItem).state, $script:vpnPending.Count) @('off', 'off', 0)
+
+# cancelar quem está conectando
+$script:ran.Clear(); Tick-Seconds 1
+Req 'vpnConnect' $dois; Req 'vpnCancel' $dois
+Check 'cancelar: manda disconnect do mesmo perfil e encerra a espera' @(($script:ran -join '|'), $script:vpnPending.Count, (Conn 'dois').state, ($script:logLines -contains 'VPN: cancelar')) @("$GUI|--command connect `"dois`"|$GUI|--command disconnect `"dois`"", 0, 'off', $true)
+
+# prazos: 45 s ligando (timeout, ou esperando a janela com a leitura B), 15 s desligando
+Tick-Seconds 1; $script:ran.Clear()
+Req 'vpnConnect' $um
+Tick-Seconds 44; Update-Vpn
+Check 'ligar: aos 44 s ainda conectando' (Conn 'um').state 'connecting'
+Tick-Seconds 2; Update-Vpn
+Check 'ligar: passou de 45 s sem placa e sem processo: timeout na conexão, o cliente volta a desligado' @((Conn 'um').state, (Conn 'um').error, (OvItem).state, $script:vpnPending.Count, ($script:logLines -contains 'VPN: ligar OpenVPN (notch) sem resposta em 45 s')) @('off', 'timeout', 'off', 0, $true)
+Tick-Seconds 16; Update-Vpn
+Check 'a falha some depois de ~15 s' ($null -eq (Conn 'um').error) $true
+Req 'vpnConnect' $um
+$script:procList = @{ 4242 = '"C:\Program Files\OpenVPN\bin\openvpn.exe" --config "C:\x\um.ovpn"' }
+Tick-Seconds 46; Update-Vpn
+Check 'ligar: passou de 45 s com o openvpn.exe do perfil vivo: waitingApp (o GUI espera a senha)' @((Conn 'um').error, ($script:logLines -contains 'VPN: ligar OpenVPN (notch) esperando a janela do app')) @('waitingApp', $true)
+$script:procList = @{}; Tick-Seconds 16; Update-Vpn
+# desligar sem resposta
+$script:fakeNics = Get-Probe; Req 'vpnConnect' $um; $script:fakeNics = Get-Probe 'Down' 'Up'; Tick-Seconds 2; Update-Vpn
+Req 'vpnDisconnect' $um
+Tick-Seconds 16; Update-Vpn
+Check 'desligar: passou de 15 s com a placa ainda Up: timeout' @((Conn 'um').error, ($script:logLines -contains 'VPN: desligar (notch) sem resposta'), $script:vpnPending.Count) @('timeout', $true, 0)
+
+# sem a tela aberta o timer de pendência resolve sozinho, lendo só as placas
+Set-Watch $false; Reset-Test
+$script:fakeNics = Get-Probe; $script:fakeRoots = @($vp3Root); $script:vpnProfileCache = @{}
+Set-Watch $true; $um = (Conn 'um').id; Set-Watch $false
+$script:vpnLastClients = @{}; Set-Watch $true; $um = (Conn 'um').id; $ovId = (OvItem).id
+Req 'vpnConnect' $um
+Set-Watch $false
+$before = $script:sent.Count
+$script:fakeNics = Get-Probe 'Down' 'Up'; Tick-Seconds 5
+Update-VpnPending
+Check 'sem a tela aberta: o tique da pendência resolve, o timer para e nada é mandado à interface' @($script:vpnPending.Count, $script:vpnPendTimer.IsEnabled, ($script:sent.Count -eq $before), $script:vpnAttrib.ContainsKey('um')) @(0, $false, $true, $true)
+Set-Watch $true
+Check 'ao reabrir a tela: o perfil ligado pelo notch continua ligado' (Conn 'um').state 'on'
+
+# atribuição vale 3 min; depois vira "fora do notch" (2 perfis, sem leitura B)
+Tick-Seconds 170; Update-Vpn
+Check 'atribuição: aos 170 s ainda vale' (Conn 'um').state 'on'
+Tick-Seconds 20; Send-Vpn -Force
+Check 'atribuição: passou de 3 min: nenhum perfil ligado e 1 placa fora do notch' @((Conn 'um').state, (Conn 'dois').state, (OvItem).untracked, (OvItem).state) @('off', 'off', 1, 'on')
+$script:fakeNics = Get-Probe; Send-Vpn -Force
+Check 'placa desligada: fora do notch some' ($null -eq (OvItem).untracked) $true
+Check 'ligado por fora, com 2 perfis e sem leitura B (sem processos): 1 fora do notch' (& { $script:fakeNics = Get-Probe 'Down' 'Up'; Send-Vpn -Force; $r = (OvItem).untracked; $script:fakeNics = Get-Probe; $r }) 1
+Check 'ligado por fora, perfil único: é ele' (& { $script:fakeRoots = @($cleanRoot); $script:vpnProfileCache = @{}; $script:fakeNics = Get-Probe 'Down' 'Up'; $one = Join-Path $DATA 'um-so'; $null = New-Item -ItemType Directory -Force -Path $one; Put (Join-Path $one 'unico.ovpn'); $script:fakeRoots = @($one); $script:vpnProfileCache = @{}; Send-Vpn -Force; $r = (Conn 'unico').state; $script:fakeRoots = @($vp3Root); $script:vpnProfileCache = @{}; $script:fakeNics = Get-Probe; $r }) 'on'
+
+# leitura B
+$script:fakeNics = Get-Probe 'Down' 'Up'; Reset-Test
+$script:procList = @{ 4242 = '"C:\Program Files\OpenVPN\bin\openvpn.exe" --config "C:\Users\g\OpenVPN\config\dois.ovpn" --service x 0' }
+Set-Watch $true
+Check 'leitura B: o perfil do --config do openvpn.exe é o ligado, sem pedido do notch' @((Conn 'dois').state, (Conn 'um').state, ($null -eq (OvItem).untracked)) @('on', 'off', $true)
+$script:procCalls = 0; $script:procBlocked = $true; Send-Vpn -Force
+Check 'Modo Jogo ou anti-cheat: a leitura B nem chama o leitor de processo e cai na leitura A (fora do notch)' @($script:procCalls, (OvItem).untracked) @(0, 1)
+$script:procBlocked = $false
+$script:procList = @{ 4242 = $null }; $script:procCalls = 0; Send-Vpn -Force
+Check 'processo ilegível: cai na leitura A e o log avisa uma vez só' @((OvItem).untracked, @($script:logLines | Where-Object { $_ -eq 'VPN: perfil ligado não identificado (leitura do processo indisponível)' }).Count) @(1, 1)
+Send-Vpn -Force
+Check 'o aviso de processo ilegível não repete' @($script:logLines | Where-Object { $_ -like 'VPN: perfil ligado*' }).Count 1
+$script:procList = @{}; $script:procCalls = 0
+Set-Watch $false; Reset-VpnWatch
+Check 'sem a tela e sem pedido: Get-VpnLiveProfiles não lê processo algum' @((Get-VpnLiveProfiles).ok, $script:procCalls) @($false, 0)
+$script:procList = @{ 1 = 'openvpn.exe --config a.ovpn' }
+Check 'sem a tela e sem pedido, mesmo com processo: continua sem ler' @((Get-VpnLiveProfiles).ok, $script:procCalls) @($false, 0)
+$script:procList = @{}
+$VPN_READ_PROCS_OLD = $VPN_READ_PROCS; $VPN_READ_PROCS = $false; $script:vpnWatching = $true
+Check 'leitura B desligada pela constante: não lê' (Get-VpnLiveProfiles).ok $false
+$VPN_READ_PROCS = $VPN_READ_PROCS_OLD; $script:vpnWatching = $false
+Check 'o leitor de processo de verdade falha sem o tipo carregado e a leitura cai no caminho seguro (sem exceção)' (& { $script:VPN_PROC_READERS = @{ blocked = { $false }; procPids = { @(4242) }; procCmd = { param([int]$procId) throw [System.InvalidOperationException]::new('sem tipo SENTINELA-PROC') } }; $script:vpnWatching = $true; $script:vpnProcWarned = $false; $r = (Get-VpnLiveProfiles).ok; $script:vpnWatching = $false; $r }) $false
+Check 'exceção do leitor de processo: o log leva só o tipo' (($script:logLines -join "`n") -match 'SENTINELA-PROC') $false
+
+# última usada (E1)
+Reset-Test
+$script:VPN_PROC_READERS = @{ blocked = { $script:procBlocked }; procPids = { @($script:procList.Keys) }; procCmd = { param([int]$procId) $script:procCalls++; $script:procList[$procId] } }
+$script:fakeNics = Get-Probe; $script:fakeRoots = @($vp3Root); $script:vpnProfileCache = @{}; $script:vpnLast = $null
+Remove-Item -LiteralPath (Join-Path $DATA 'vpn.json') -ErrorAction SilentlyContinue
+Set-Watch $true
+Check 'E1: sem ação do Gustavo o vpn.json não existe e nenhuma conexão tem "última"' @((Test-Path -LiteralPath (Join-Path $DATA 'vpn.json')), @((Last-Vpn).connections | Where-Object { $_.PSObject.Properties.Name -contains 'last' }).Count) @($false, 0)
+$um = (Conn 'um').id
+Req 'vpnConnect' $um
+$vpnJson = Join-Path $DATA 'vpn.json'
+$text = [IO.File]::ReadAllText($vpnJson)
+$obj = $text | ConvertFrom-Json
+Check 'E1: vpn.json = versão, sal e dois hashes de 16 hexadecimais (o do FortiClient vazio)' @($obj.v, ([Convert]::FromBase64String($obj.salt).Length), ($obj.last.openvpn -cmatch '^[0-9a-f]{16}$'), ($null -eq $obj.last.fortinet)) @(1, 16, $true, $true)
+Check 'E1: o arquivo nunca tem o nome do perfil, nem o caminho' (($text -match 'ovpn|inicio|SENTINELA|dois|\\') -or ($obj.last.openvpn -eq 'um')) $false
+Check 'E1: a conexão usada ganha last: true e só ela' ((@((Last-Vpn).connections | Where-Object { $_.last -eq $true } | ForEach-Object { $_.name })) -join ',') 'um'
+$h1 = Get-VpnNameHash 'openvpn' 'um'
+$script:vpnLast = $null; Initialize-VpnLast
+Check 'E1: relido do arquivo, o mesmo sal dá o mesmo hash, e o hash de outro nome é outro' @((Get-VpnNameHash 'openvpn' 'um'), ((Get-VpnNameHash 'openvpn' 'dois') -ne $h1), ($h1 -eq $obj.last.openvpn)) @($h1, $true, $true)
+[IO.File]::WriteAllText($vpnJson, 'lixo{'); $script:vpnLast = $null; Initialize-VpnLast
+Check 'E1: arquivo estragado vira sal novo na memória, sem exceção' ([Convert]::FromBase64String($script:vpnLast.salt).Length) 16
+
+# privacidade e prazos no log
+Reset-Test
+$script:VPN_RUNNER = { param([string]$exe, [string]$arguments) throw [System.InvalidOperationException]::new("falhou $arguments") }
+$script:fakeNics = Get-Probe; Set-Watch $true
+Req 'vpnConnect' (Conn 'um').id
+Check 'executor que falha: só o tipo no log, a conexão mostra falha e não fica pendente' @(($script:logLines | Where-Object { $_ -like 'VPN: OpenVPN não respondeu*' }), (Conn 'um').error, $script:vpnPending.Count) @('VPN: OpenVPN não respondeu (InvalidOperationException)', 'failed', 0)
+$script:VPN_RUNNER = { param([string]$exe, [string]$arguments) $script:ran.Add("$exe|$arguments"); @{ ok = $true } }
+$script:fakeApps = @{ forticlient = 'C:\falso\FortiClient.exe' }
+Check 'app do OpenVPN sumiu depois da lista: não roda e mostra appMissing' (& { Tick-Seconds 20; Send-Vpn -Force; $script:vpnLastClients[(OvItem).id].control = 'toggle'; Req 'vpnConnect' (Conn 'dois').id; @($script:ran.Count, (Conn 'dois').error) }) @(0, 'appMissing')
+$raw = (Get-VpnMessage) | ConvertTo-Json -Compress -Depth 6
+Check 'mensagem: nenhum argumento de linha de comando, caminho do GUI nem processo' ($raw -match '--command|--config|openvpn-gui|openvpn\.exe|\\') $false
+Check 'log inteiro dos pedidos: nenhum nome de perfil' (($script:logLines -join "`n") -match '\bum\b|\bdois\b|inicio') $false
+Stop-Vpn
+Check 'Stop-Vpn: zera o pedido e para os dois timers' @($script:vpnPending.Count, $script:vpnTimer.IsEnabled, $script:vpnPendTimer.IsEnabled) @(0, $false, $false)
+$script:VPN_PROC_READERS = $REAL_PROC
+$script:fakeApps = @{}; $script:fakeRoots = @(); $script:fakeForti = @()
+
+# C# real (só leitura do próprio processo): a mesma chamada que o notch faz no openvpn.exe
+$ownCmd = [Notch2.Vpn.ProcCmd]::Read($PID)
+Check 'ProcCmd.Read no próprio processo: devolve a linha de comando dele' @(($ownCmd -is [string]), ($ownCmd -match 'powershell')) @($true, $true)
+Check 'ProcCmd.Read: pid inválido ou inexistente = nulo, sem exceção' @(([Notch2.Vpn.ProcCmd]::Read(0) -eq $null), ([Notch2.Vpn.ProcCmd]::Read(-5) -eq $null), ([Notch2.Vpn.ProcCmd]::Read(2147483000) -eq $null)) @($true, $true, $true)
+Check 'leitor real de processos: lista pids de openvpn.exe (nenhum aqui) e a trava consulta só nomes' @((@(& $REAL_PROC.procPids).Count), ((& $REAL_PROC.blocked) -is [bool])) @(0, $true)
 
 Remove-Item -Recurse -Force $DATA -ErrorAction SilentlyContinue
 if ($script:failures -gt 0) { Write-Host "`n$($script:failures) falha(s)" -ForegroundColor Red; exit 1 }

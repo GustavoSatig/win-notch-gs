@@ -5,11 +5,14 @@ import { useVpn } from '../hooks/use-vpn'
 import { useScreenShare } from '../hooks/use-screen-share'
 import { useTypingField } from '../hooks/use-typing-field'
 import {
+  clientBusy,
+  clientStatus,
   filterConnections,
   maskNames,
   profilesText,
   sortConnections,
   vpnSummary,
+  VPN_BUSY_HINT,
   VPN_EMPTY_TEXT,
   VPN_MASKED_TEXT,
   VPN_NO_CONNECTIONS_TEXT,
@@ -28,7 +31,6 @@ interface VpnViewProps {
 const SEARCH_ABOVE = 6
 /** Clientes que têm lista de conexões (o resto é uma linha só) */
 const LISTED_KINDS = ['openvpn', 'fortinet']
-const OPENVPN_HINT = 'Ligar pelo notch chega na próxima parte'
 
 interface Group {
   item: VpnItem
@@ -38,10 +40,10 @@ interface Group {
   shown: VpnConnection[]
 }
 
-// Tela "VPNs": todas as conexões de cada cliente (OpenVPN, FortiClient...), com busca. Só leitura: o notch abre o app do FortiClient, mas não liga nem desliga nada.
+// Tela "VPNs": todas as conexões de cada cliente (OpenVPN, FortiClient...), com busca. O notch liga e desliga os perfis do OpenVPN (pelo OpenVPN GUI, que pede a senha na janela dele) e abre o app do FortiClient.
 // Com o celular vendo a tela do PC os nomes viram "Conexão 1…N" e a busca desliga.
 export function VpnView({ onBack, onTyping }: VpnViewProps) {
-  const { info: raw, openApp } = useVpn()
+  const { info: raw, openApp, connect, disconnect, cancel } = useVpn()
   const { share } = useScreenShare()
   const masked = share.on
   const info = useMemo(() => (masked ? maskNames(raw) : raw), [raw, masked])
@@ -90,7 +92,7 @@ export function VpnView({ onBack, onTyping }: VpnViewProps) {
   ) : null
 
   const body = (group: Group, columns: boolean) => (
-    <GroupBlock key={group.item.id} group={group} columns={columns} filtering={needle.trim().length > 0} onOpenApp={() => openApp(group.item.id)} />
+    <GroupBlock key={group.item.id} group={group} columns={columns} filtering={needle.trim().length > 0} onOpenApp={() => openApp(group.item.id)} onConnect={connect} onDisconnect={disconnect} onCancel={cancel} />
   )
 
   let content: ReactNode
@@ -146,12 +148,18 @@ interface GroupBlockProps {
   /** a busca está filtrando (muda o texto de "nada achado") */
   filtering: boolean
   onOpenApp: () => void
+  onConnect: (id: string) => void
+  onDisconnect: (id: string) => void
+  onCancel: (id: string) => void
 }
 
 // Um cliente: cabeçalho (nome, quantos perfis, botão do app) e as conexões dele
-function GroupBlock({ group, columns, filtering, onOpenApp }: GroupBlockProps) {
+function GroupBlock({ group, columns, filtering, onOpenApp, onConnect, onDisconnect, onCancel }: GroupBlockProps) {
   const { item, all, shown } = group
   const listed = LISTED_KINDS.includes(item.kind)
+  const toggle = item.control === 'toggle'
+  const busy = clientBusy(item, all)
+  const status = toggle ? clientStatus(item, all) : ''
   const sub = item.kind === 'openvpn' && item.profiles ? profilesText(item.profiles) : item.kind === 'fortinet' && all.length > 0 ? `${all.length} ${all.length === 1 ? 'conexão' : 'conexões'}` : ''
   return (
     <div className="flex flex-col gap-0.5" data-part="vpn-group" data-client={item.kind}>
@@ -159,7 +167,20 @@ function GroupBlock({ group, columns, filtering, onOpenApp }: GroupBlockProps) {
         <span className="min-w-0 truncate">
           {item.name}
           {sub && <span className="ml-1.5 font-normal text-white/35">{sub}</span>}
+          {status && <span className="ml-1.5 font-normal text-white/50" data-part="vpn-status">{status}</span>}
         </span>
+        {toggle && (item.active ?? 0) > 0 && (
+          <button
+            type="button"
+            title={busy ? VPN_BUSY_HINT : 'Desliga todas as conexões do OpenVPN'}
+            disabled={busy}
+            onClick={() => onDisconnect(item.id)}
+            data-part="vpn-disconnect-all"
+            className="flex h-5 shrink-0 items-center rounded-full px-2 text-[10.5px] font-semibold text-white/60 transition enabled:hover:bg-white/10 enabled:hover:text-white disabled:cursor-default disabled:opacity-40"
+          >
+            Desligar todas
+          </button>
+        )}
         {item.control === 'app' && (
           <button
             type="button"
@@ -184,7 +205,15 @@ function GroupBlock({ group, columns, filtering, onOpenApp }: GroupBlockProps) {
       ) : (
         <ul className={`gap-0.5 ${columns ? 'grid grid-cols-2' : 'flex flex-col'}`} data-part="vpn-list">
           {shown.map((c) => (
-            <ConnectionRow key={c.id} connection={c} hint={item.kind === 'openvpn' ? OPENVPN_HINT : undefined} />
+            <ConnectionRow
+              key={c.id}
+              connection={c}
+              controllable={toggle}
+              clientBusy={busy}
+              onConnect={() => onConnect(c.id)}
+              onDisconnect={() => onDisconnect(c.id)}
+              onCancel={() => onCancel(c.id)}
+            />
           ))}
         </ul>
       )}

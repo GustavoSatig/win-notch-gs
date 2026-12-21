@@ -1,8 +1,10 @@
-// Cenas do preview: Conexões › VPNs (parte 1: ver o FortiClient e o OpenVPN, PREVIEW_SLOT=95; parte 2: tela com todas as conexões, PREVIEW_SLOT=96).
+// Cenas do preview: Conexões › VPNs (parte 1: ver o FortiClient e o OpenVPN, PREVIEW_SLOT=95; parte 2: tela com todas as conexões, PREVIEW_SLOT=96;
+// parte 3: ligar e desligar o OpenVPN pelo notch, PREVIEW_SLOT=97: vpn-ligando, vpn-prazo, vpn-fora-do-notch).
 // O preview não tem host: a cena manda a mensagem vpn (e network/quick/capabilities) e confere o que a interface mostra e o que ela manda de volta (vpnWatch, vpnOpenApp).
 // Pílula "VPN" na fileira "Conexões" da aba Controle (2ª fileira, depois do Tailscale; só com a capacidade, a leitura disponível e pelo menos 1 VPN) e a lista vazia.
 // A pílula inteira abre a tela de VPNs (não há mais folha): a tela mostra as conexões de cada cliente, com busca, e o botão "Abrir no FortiClient".
 // Nomes de teste com SENTINELA-: a cena do celular vendo a tela confere que nenhum aparece no DOM.
+// Uso (parte 3): PREVIEW_SLOT=97 node tools/preview.mjs <pasta> vpn-ligando,vpn-prazo,vpn-fora-do-notch
 // Uso: PREVIEW_SLOT=96 node tools/preview.mjs <pasta> vpn-pilula,vpn-tela,vpn-tela-um-grupo,vpn-busca,vpn-mascara,vpn-pilula-abre-tela,vpn-voltar,vpn-vazio
 export default function scenes(ctx) {
   const { call, evaluate, host, click, clickText, shot, sleep, load, hoverOpen, CONTROLS } = ctx
@@ -26,6 +28,18 @@ export default function scenes(ctx) {
   const vpn = (items, connections = [], extra = {}) => ({ type: 'vpn', available: true, reason: null, items, connections, ...extra })
   const formiApp = (state, over = {}) => ({ ...forti(state), control: 'app', active: state === 'on' ? 1 : 0, ...over })
   const openActive = (state, profiles = 12) => ({ ...open(state, profiles), active: state === 'on' ? 1 : 0 })
+  // parte 3: OpenVPN com o openvpn-gui.exe (control toggle)
+  const openToggle = (state = 'off', over = {}) => ({ ...openActive(state), control: 'toggle', ...over })
+  // nomes do OpenVPN com um estado (e erro) só em algumas conexões: byName = { 'filial-sp': { state, error, last } }
+  const toggleConns = (byName = {}) => OPEN_NAMES.map((name, i) => ({ ...conn(i + 1, 'v2', name, 'ovpn'), ...(byName[name] ?? {}) }))
+  // Aperta o botão (Conectar, Cancelar, Desconectar, Tentar de novo) da linha do perfil `name`
+  const pressRowButton = async (name, label) => {
+    const at = await evaluate(`(() => { const li = [...document.querySelectorAll('[data-part="vpn-conn"]')].find((e) => e.title === ${JSON.stringify(name)}); const b = li && [...li.querySelectorAll('[data-part="vpn-action"]')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (!b) return null; li.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, b.disabled] })()`)
+    if (!at) { console.log('  não achei o botão', label, 'de', name); return false }
+    await click(at[0], at[1]); await sleep(300)
+    return !at[2]
+  }
+  const rowButtons = (name) => evaluate(`(() => { const li = [...document.querySelectorAll('[data-part="vpn-conn"]')].find((e) => e.title === ${JSON.stringify(name)}); return li ? [...li.querySelectorAll('[data-part="vpn-action"]')].map((b) => b.textContent.trim() + (b.disabled ? ' (desativado)' : '')) : null })()`)
   const conn = (n, client, name, type, state = 'off') => ({ id: `c${n}`, client, name, type, state, error: null })
   const OPEN_NAMES = ['Escritório Matriz', 'filial-sp', 'filial-rj', 'cliente-ação', 'homologação', 'produção', 'backup noturno', 'suporte', 'laboratório', 'parceiros', 'SENTINELA-A', 'SENTINELA-B']
   const openConns = (state = 'off') => OPEN_NAMES.map((name, i) => conn(i + 1, 'v2', name, 'ovpn', state))
@@ -283,6 +297,99 @@ export default function scenes(ctx) {
       await openNote(vpn([forti('on')]), { ...CAPS, caps: { ...CAPS.caps, vpn: false } })
       console.log('  sem pílula:', ok(!(await has('[data-part="vpn-toggle"]'))))
       console.log('  nenhum vpnWatch ligado:', JSON.stringify((await sent('vpnWatch')).map((m) => m.on)), ok(!(await sent('vpnWatch')).some((m) => m.on === true)))
+    },
+
+    // Parte 3: ligar, cancelar e desligar um perfil do OpenVPN (o host manda só o estado; a interface manda só o id)
+    async 'vpn-ligando'() {
+      console.log('== OpenVPN com o GUI: cada perfil tem o botão Conectar; o FortiClient não')
+      await openVpnView(vpn([formiApp('off'), openToggle('off')], [...toggleConns(), ...fortiConns()]))
+      const target = OPEN_NAMES[1]
+      console.log('  botões de', target, ':', JSON.stringify(await rowButtons(target)), ok((await rowButtons(target))?.join() === 'Conectar'))
+      console.log('  linha do FortiClient sem botão de liga/desliga:', ok((await evaluate(`document.querySelectorAll('[data-part="vpn-group"][data-client="fortinet"] [data-part="vpn-action"]').length`)) === 0))
+      console.log('  sem "Desligar todas" com nada ligado:', ok(!(await has('[data-part="vpn-disconnect-all"]'))))
+      await shot('vpn-20-ligar-botoes', 340)
+
+      console.log('== Conectar: a interface manda só o id da conexão')
+      await clearSent()
+      await pressRowButton(target, 'Conectar')
+      const sentConnect = await sent('vpnConnect')
+      const id = toggleConns()[1].id
+      console.log('  vpnConnect:', JSON.stringify(sentConnect), ok(sentConnect.length === 1 && sentConnect[0].id === id && Object.keys(sentConnect[0]).sort().join() === 'id,type'))
+
+      console.log('== o host diz "conectando": spinner, segundos, Cancelar; os outros Conectar ficam desativados')
+      await host(vpn([formiApp('off'), openToggle('connecting')], [...toggleConns({ [target]: { state: 'connecting' } }), ...fortiConns()])); await sleep(2300)
+      const txt = await viewText()
+      console.log('  "Conectando… N s" na linha:', ok(/Conectando… \d s/.test(txt)))
+      console.log('  botões da linha:', JSON.stringify(await rowButtons(target)), ok((await rowButtons(target))?.join() === 'Cancelar'))
+      console.log('  outro perfil:', JSON.stringify(await rowButtons(OPEN_NAMES[2])), ok((await rowButtons(OPEN_NAMES[2]))?.join() === 'Conectar (desativado)'))
+      await shot('vpn-21-ligando', 340)
+      await clearSent()
+      await pressRowButton(target, 'Cancelar')
+      const cancel = await sent('vpnCancel')
+      console.log('  Cancelar manda vpnCancel só com o id:', JSON.stringify(cancel), ok(cancel.length === 1 && cancel[0].id === id))
+
+      console.log('== ligada: o botão vira Desconectar; "Desligar todas" e o resumo aparecem no cabeçalho')
+      await host(vpn([formiApp('off'), openToggle('on')], [...toggleConns({ [target]: { state: 'on', last: true } }), ...fortiConns()])); await sleep(300)
+      console.log('  botões:', JSON.stringify(await rowButtons(target)), ok((await rowButtons(target))?.join() === 'Desconectar'))
+      console.log('  cabeçalho "1 ligada":', ok(/1 ligada/.test(await viewText())), '| "Desligar todas":', ok(await has('[data-part="vpn-disconnect-all"]')))
+      await shot('vpn-22-ligada', 340)
+      await clearSent()
+      await pressRowButton(target, 'Desconectar')
+      const off = await sent('vpnDisconnect')
+      console.log('  Desconectar manda vpnDisconnect só com o id da conexão:', JSON.stringify(off), ok(off.length === 1 && off[0].id === id))
+
+      console.log('== desconectando: sem botão na linha')
+      await host(vpn([formiApp('off'), openToggle('on', { state: 'disconnecting' })], [...toggleConns({ [target]: { state: 'disconnecting' } }), ...fortiConns()])); await sleep(300)
+      console.log('  botões:', JSON.stringify(await rowButtons(target)), ok((await rowButtons(target))?.length === 0))
+      console.log('  texto "Desconectando…":', ok((await viewText()).includes('Desconectando…')))
+
+      console.log('== a pílula (voltar para a aba Note): "Conectando…" com spinner')
+      await host(vpn([formiApp('off'), openToggle('connecting')], toggleConns({ [target]: { state: 'connecting' } }))); await sleep(250)
+      await press('[data-part="vpn-view"] button'); await sleep(300)
+      const pill = await readPill()
+      console.log('  pílula:', JSON.stringify(pill?.text), ok(pill && pill.text.includes('Conectando…')), '| gira:', ok(await has('[data-part="vpn-toggle"] svg.animate-spin')))
+    },
+
+    // Parte 3: falhas do liga/desliga ficam na linha por ~15 s, com "Tentar de novo"
+    async 'vpn-prazo'() {
+      const [a, b, c] = OPEN_NAMES
+      console.log('== passou de 45 s: timeout e waitingApp na linha, com Tentar de novo')
+      await openVpnView(vpn([formiApp('off'), openToggle('off')], [...toggleConns({ [a]: { error: 'timeout' }, [b]: { error: 'waitingApp' }, [c]: { error: 'failed' } }), ...fortiConns()]))
+      const txt = await viewText()
+      console.log('  "Sem resposta; tente de novo.":', ok(txt.includes('Sem resposta; tente de novo.')), '| "Esperando a janela do app.":', ok(txt.includes('Esperando a janela do app.')), '| "Não deu certo; tente de novo.":', ok(txt.includes('Não deu certo; tente de novo.')))
+      console.log('  botões:', JSON.stringify(await rowButtons(a)), ok((await rowButtons(a))?.join() === 'Tentar de novo'))
+      console.log('  falha sem truncar e sem passar do cartão:', JSON.stringify(await fits('[data-part="vpn-view"]')), ok((await fits('[data-part="vpn-view"]')).length === 0))
+      await shot('vpn-23-prazo', 340)
+      await clearSent()
+      await pressRowButton(a, 'Tentar de novo')
+      const again = await sent('vpnConnect')
+      console.log('  Tentar de novo manda vpnConnect:', JSON.stringify(again), ok(again.length === 1 && again[0].id === toggleConns()[0].id))
+      console.log('== a falha some quando o host para de mandar')
+      await host(vpn([formiApp('off'), openToggle('off')], [...toggleConns(), ...fortiConns()])); await sleep(300)
+      console.log('  sem texto de falha:', ok(!(await viewText()).includes('tente de novo')))
+      console.log('== app do OpenVPN sumiu: appMissing sem Tentar de novo')
+      await host(vpn([formiApp('off'), openToggle('off')], toggleConns({ [a]: { error: 'appMissing' } }))); await sleep(300)
+      console.log('  texto:', ok((await viewText()).includes('O app da VPN não foi encontrado.')), '| botões:', JSON.stringify(await rowButtons(a)), ok((await rowButtons(a))?.join() === 'Conectar'))
+    },
+
+    // Parte 3: placa do OpenVPN ligada por fora do notch ("1 fora do notch") e "Desligar todas"
+    async 'vpn-fora-do-notch'() {
+      console.log('== uma placa ligada e nenhum perfil identificado')
+      await openVpnView(vpn([formiApp('off'), openToggle('on', { untracked: 1 })], [...toggleConns(), ...fortiConns()]))
+      const txt = await viewText()
+      console.log('  cabeçalho "1 fora do notch":', ok(/1 fora do notch/.test(txt)), '| nenhuma linha ligada:', ok((await evaluate(`document.querySelectorAll('[data-part="vpn-conn"][data-state="on"]').length`)) === 0))
+      console.log('  "Desligar todas" no cabeçalho:', ok(await has('[data-part="vpn-disconnect-all"]')))
+      console.log('  cabeçalho sem truncar:', JSON.stringify(await fits('[data-part="vpn-view"]')), ok((await fits('[data-part="vpn-view"]')).length === 0))
+      await shot('vpn-24-fora-do-notch', 340)
+      await clearSent()
+      await press('[data-part="vpn-disconnect-all"]')
+      const all = await sent('vpnDisconnect')
+      console.log('  Desligar todas manda vpnDisconnect com o id do cliente:', JSON.stringify(all), ok(all.length === 1 && all[0].id === 'v2'))
+      console.log('== com o celular vendo a tela: nomes escondidos e nenhum aparece no DOM')
+      await host(SHARE_ON); await sleep(300)
+      const html = await evaluate('document.body.innerHTML')
+      console.log('  sem SENTINELA no DOM:', ok(!html.includes('SENTINELA')), '| botões continuam:', ok(await has('[data-part="vpn-disconnect-all"]')))
+      await host(SHARE_OFF)
     },
   }
 

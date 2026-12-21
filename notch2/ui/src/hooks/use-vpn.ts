@@ -33,6 +33,12 @@ export interface VpnList {
   info: VpnInfo
   /** abre o app do FortiClient (`id` = cliente com `control: 'app'` ou uma conexão dele); o host confere o id contra a última lista */
   openApp: (id: string) => void
+  /** liga um perfil do OpenVPN (`id` de conexão de cliente com `control: 'toggle'`); o host abre o OpenVPN GUI e a senha é pedida na janela dele */
+  connect: (id: string) => void
+  /** desliga um perfil (`id` de conexão) ou todos os do cliente (`id` do cliente) */
+  disconnect: (id: string) => void
+  /** cancela um perfil que está conectando */
+  cancel: (id: string) => void
 }
 
 /** As VPNs da máquina, as conexões de cada uma e quais estão ligadas. `enabled` = a capacidade `vpn` existe: sem ela nada é pedido ao host */
@@ -40,5 +46,8 @@ export function useVpn(enabled = true): VpnList {
   useWatch(enabled)
   const info = useSyncExternalStore(subscribe, () => current)
   const openApp = useCallback((id: string) => send({ type: 'vpnOpenApp', id }), [])
-  return { info, openApp }
+  const connect = useCallback((id: string) => send({ type: 'vpnConnect', id }), [])
+  const disconnect = useCallback((id: string) => send({ type: 'vpnDisconnect', id }), [])
+  const cancel = useCallback((id: string) => send({ type: 'vpnCancel', id }), [])
+  return { info, openApp, connect, disconnect, cancel }
 }

@@ -1,4 +1,4 @@
-// Conexões › VPNs (parte 2: tela com todas as conexões): o que o host manda na mensagem vpn e os textos da tela.
+// Conexões › VPNs (partes 2 e 3: tela com todas as conexões e liga/desliga do OpenVPN): o que o host manda na mensagem vpn e os textos da tela.
 // Contrato: CONTRATOS.md §2.4. O host manda o nome e o estado de cada cliente (FortiClient, OpenVPN...) e de cada conexão salva dele: servidor, usuário e chave nunca.
 // O nome só vai para a tela do PC: nunca para log, disco, celular nem espelho (e a tela troca por "Conexão N" enquanto o celular vê a tela).
 
@@ -8,7 +8,7 @@ export type VpnState = 'on' | 'off' | 'connecting' | 'disconnecting'
 export type VpnConnState = VpnState | 'unknown'
 /** Tipo de uma conexão: perfil do OpenVPN, SSL VPN ou IPsec do FortiClient, ou do NetworkManager (Linux, parte 6) */
 export type VpnConnType = 'ovpn' | 'ssl' | 'ipsec' | 'nm'
-/** Falha da última ação sobre a conexão (dura ~15 s); na parte 2 o host ainda não manda nenhuma */
+/** Falha da última ação sobre a conexão (dura ~15 s) */
 export type VpnConnError = 'timeout' | 'waitingApp' | 'failed' | 'appMissing' | 'pickFailed'
 /** Por que o host não lê VPN: `noManager` = sem NetworkManager (Linux), `error` = a leitura falhou */
 export type VpnReason = 'noManager' | 'error'
@@ -20,14 +20,16 @@ export interface VpnItem {
   name: string
   kind: VpnKind
   state: VpnState
-  /** `app` = o notch abre o app do cliente (FortiClient); `none` = só mostra. O liga/desliga do OpenVPN (`toggle`) chega na parte 3 */
-  control: 'none' | 'app'
+  /** `app` = o notch abre o app do cliente (FortiClient); `toggle` = o notch liga e desliga as conexões (OpenVPN, pelo OpenVPN GUI); `none` = só mostra */
+  control: 'none' | 'app' | 'toggle'
   /** última falha do item: ainda não existe (sempre null) */
   error: null
   /** só no OpenVPN: quantos perfis distintos existem (nomes de .ovpn, como o OpenVPN GUI lista) */
   profiles?: number
   /** placas do cliente em Up (0 a 9) */
   active?: number
+  /** só no OpenVPN: placas ligadas cujo perfil o notch não sabe qual é ("ligada fora do notch"); ausente = 0 */
+  untracked?: number
 }
 
 /** Uma conexão salva de um cliente (perfil do OpenVPN, SSL VPN ou IPsec do FortiClient) */
@@ -41,6 +43,8 @@ export interface VpnConnection {
   type: VpnConnType
   state: VpnConnState
   error: VpnConnError | null
+  /** é a última conexão usada do cliente (ganha o selo "última" e vem primeiro entre as desligadas) */
+  last?: true
 }
 
 export interface VpnInfo {
@@ -87,6 +91,8 @@ export const VPN_EMPTY_TEXT = 'Nenhuma VPN neste computador.'
 export const VPN_MASKED_TEXT = 'Nomes ocultos enquanto o celular vê a tela'
 /** Cliente instalado sem nenhuma conexão salva */
 export const VPN_NO_CONNECTIONS_TEXT = 'Nenhuma conexão salva.'
+/** Dica dos botões de um cliente que já está atendendo um pedido (o host faz um por vez) */
+export const VPN_BUSY_HINT = 'Espere a outra terminar'
 /** Dica do botão que abre o app do FortiClient */
 export const VPN_OPEN_APP_HINT = 'Abre o app do FortiClient para conectar'
 
@@ -112,9 +118,10 @@ export function parseVpnMessage(raw: { available?: unknown; reason?: unknown; it
     if (typeof e.id !== 'string' || !ID_PATTERN.test(e.id) || !name) continue
     const kind: VpnKind = typeof e.kind === 'string' && KINDS.includes(e.kind) ? (e.kind as VpnKind) : 'other'
     const state: VpnState = typeof e.state === 'string' && STATES.includes(e.state) ? (e.state as VpnState) : 'off'
-    const item: VpnItem = { id: e.id, name, kind, state, control: e.control === 'app' ? 'app' : 'none', error: null }
+    const item: VpnItem = { id: e.id, name, kind, state, control: e.control === 'app' ? 'app' : e.control === 'toggle' ? 'toggle' : 'none', error: null }
     if (kind === 'openvpn' && typeof e.profiles === 'number' && Number.isInteger(e.profiles) && e.profiles >= 0) item.profiles = Math.min(e.profiles, PROFILES_MAX)
     if (typeof e.active === 'number' && Number.isInteger(e.active) && e.active >= 0) item.active = Math.min(e.active, ACTIVE_MAX)
+    if (kind === 'openvpn' && typeof e.untracked === 'number' && Number.isInteger(e.untracked) && e.untracked > 0) item.untracked = Math.min(e.untracked, ACTIVE_MAX)
     items.push(item)
   }
   const clients = new Set(items.map((i) => i.id))
@@ -133,7 +140,9 @@ export function parseVpnMessage(raw: { available?: unknown; reason?: unknown; it
     perClient.set(e.client, count + 1)
     const state: VpnConnState = typeof e.state === 'string' && CONN_STATES.includes(e.state) ? (e.state as VpnConnState) : 'off'
     const error: VpnConnError | null = typeof e.error === 'string' && CONN_ERRORS.includes(e.error) ? (e.error as VpnConnError) : null
-    connections.push({ id: e.id, client: e.client, name, type: e.type as VpnConnType, state, error })
+    const conn: VpnConnection = { id: e.id, client: e.client, name, type: e.type as VpnConnType, state, error }
+    if (e.last === true) conn.last = true
+    connections.push(conn)
   }
   return { available: true, reason: null, items, connections }
 }
@@ -183,6 +192,7 @@ export function activeVpnCount(items: VpnItem[]): number {
 
 /** Segunda palavra da pílula "VPN": `Desligada`, o nome da única ligada (o perfil, se o notch sabe qual é) ou `N ligadas` */
 export function vpnPillDetail(items: VpnItem[], connections: VpnConnection[] = []): string {
+  if (items.some((i) => i.state === 'connecting')) return 'Conectando…'
   const active = items.filter(isActive)
   if (active.length === 0) return 'Desligada'
   if (active.length === 1) {
@@ -213,10 +223,10 @@ export function filterConnections(connections: VpnConnection[], query: string): 
   return connections.filter((c) => foldText(c.name).includes(needle))
 }
 
-/** Ordem da tela: ligadas e trocando de estado primeiro, depois por nome */
+/** Ordem da tela: ligadas e trocando de estado primeiro, depois a última usada, depois por nome */
 export function sortConnections(connections: VpnConnection[]): VpnConnection[] {
   const rank = (c: VpnConnection) => (c.state === 'on' || c.state === 'connecting' || c.state === 'disconnecting' || c.state === 'unknown' ? 0 : 1)
-  return [...connections].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'pt-BR'))
+  return [...connections].sort((a, b) => rank(a) - rank(b) || Number(b.last === true) - Number(a.last === true) || a.name.localeCompare(b.name, 'pt-BR'))
 }
 
 const CONN_STATE_LABEL: Record<VpnConnState, string> = {
@@ -251,6 +261,8 @@ export interface ConnectionView {
   busy: boolean
   /** texto da falha, ou null */
   error: string | null
+  /** é a última conexão usada do cliente (selo "última") */
+  last: boolean
 }
 
 /** Conexão -> textos da linha */
@@ -265,6 +277,7 @@ export function describeConnection(conn: VpnConnection): ConnectionView {
     unknown: conn.state === 'unknown',
     busy: conn.state === 'connecting' || conn.state === 'disconnecting',
     error: conn.error ? CONN_ERROR_TEXT[conn.error] : null,
+    last: conn.last === true,
   }
 }
 
@@ -272,4 +285,29 @@ export function describeConnection(conn: VpnConnection): ConnectionView {
 export function vpnSummary(items: VpnItem[]): string {
   const count = activeVpnCount(items)
   return count === 0 ? 'Nenhuma ligada' : count === 1 ? '1 ligada' : `${count} ligadas`
+}
+
+/** Falha que pede "Tentar de novo" na linha (o pedido não chegou a ligar) */
+export function canRetry(conn: VpnConnection): boolean {
+  return conn.state === 'off' && conn.error !== null && conn.error !== 'appMissing'
+}
+
+/** Resumo do cliente com liga/desliga no cabeçalho do grupo: "1 ligada · 1 fora do notch" (vazio se nada está ligado) */
+export function clientStatus(item: VpnItem, connections: VpnConnection[]): string {
+  const on = connections.filter((c) => c.state === 'on' || c.state === 'disconnecting').length
+  const loose = item.untracked ?? 0
+  const parts: string[] = []
+  if (on > 0) parts.push(on === 1 ? '1 ligada' : `${on} ligadas`)
+  if (loose > 0) parts.push(`${loose} fora do notch`)
+  return parts.join(' · ')
+}
+
+/** O cliente está atendendo um pedido (ligando ou desligando): o host faz um por vez, então os outros botões ficam desativados */
+export function clientBusy(item: VpnItem, connections: VpnConnection[]): boolean {
+  return item.state === 'connecting' || item.state === 'disconnecting' || connections.some((c) => c.state === 'connecting' || c.state === 'disconnecting')
+}
+
+/** Texto do estado "Conectando…" com os segundos desde o pedido ("Conectando… 12 s") */
+export function connectingText(seconds: number): string {
+  return seconds > 0 ? `Conectando… ${seconds} s` : 'Conectando…'
 }

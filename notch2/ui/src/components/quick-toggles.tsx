@@ -150,6 +150,7 @@ export function QuickToggles({ edit, sheetHost, onOpenVpn }: QuickTogglesProps) 
       <Pill
         part="vpn-toggle"
         on={active}
+        busy={vpnItems.some((i) => i.state === 'connecting')}
         icon={active ? <ShieldCheck size={14} /> : <Shield size={14} />}
         label="VPN"
         detail={vpnPillDetail(vpnItems, vpnInfo.connections)}

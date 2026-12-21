@@ -131,6 +131,9 @@ Remove-Item (Join-Path $PHONE_INTERFACE 'h.json') -Force
 function Conv($hash) { ConvertTo-PhoneUiMessage ($hash | ConvertTo-Json -Compress | ConvertFrom-Json) }
 function Fields($m) { if (-not $m) { return 'null:' + $script:phoneUiWhy }; (@($m.Keys | Sort-Object | ForEach-Object { "$_=$($m[$_])" })) -join ';' }
 Check 'queue: sem campos' (Fields (Conv @{ type = 'queue'; lixo = 'x' })) 'type=queue'
+foreach ($vpnType in 'vpnWatch', 'vpnOpenApp', 'vpnConnect', 'vpnDisconnect', 'vpnCancel') {
+    Check "VPN: $vpnType do celular é recusado (a VPN só se liga no PC)" ($null -eq (Conv @{ type = $vpnType; id = 'c1'; on = $true })) $true
+}
 Check 'queueAdd: só type, text e session' (Fields (Conv @{ type = 'queueAdd'; text = 'SEGREDO-FILA'; session = 'abc-1'; lixo = 'x' })) 'session=abc-1;text=SEGREDO-FILA;type=queueAdd'
 Check 'queueAdd: session vazia = qualquer sessão' (Fields (Conv @{ type = 'queueAdd'; text = 'oi'; session = '' })) 'session=;text=oi;type=queueAdd'
 Check 'queueAdd: quebra de linha e tab passam' ((Conv @{ type = 'queueAdd'; text = "linha 1`nlinha 2`tok"; session = '' }).text) "linha 1`nlinha 2`tok"

@@ -1,6 +1,9 @@
 ﻿# ---------- VPNs (Conexões › VPNs, parte 2: tela com todas as conexões) ----------
 # Lista as VPNs de cliente que o notch conhece (FortiClient, OpenVPN e alguns outros), diz quais estão ligadas e lista as CONEXÕES de cada cliente.
-# O notch só liga uma coisa aqui: abrir o app do FortiClient (vpnOpenApp). Não liga nem desliga VPN.
+# O notch abre o app do FortiClient (vpnOpenApp) e liga/desliga o OpenVPN pelo próprio OpenVPN GUI (vpnConnect, vpnDisconnect, vpnCancel):
+#   openvpn-gui.exe --command connect|disconnect "<perfil>" | disconnect_all. O notch dispara e nunca espera nem encerra o processo; senha e OTP o GUI pede na janela dele.
+#   O <perfil> sai da lista fechada do host (a interface só manda o id). Qual perfil está ligado: (A) o que o notch pediu e a placa subiu (vale 3 min) e
+#   (B) o nome do arquivo --config da linha de comando do openvpn.exe (só o nome; só com a lista à mostra ou pedido em andamento; nunca no Modo Jogo nem com anti-cheat).
 # Estado = só as placas de rede do .NET (System.Net.NetworkInformation.NetworkInterface, ~26 ms). Nunca Get-NetAdapter, WMI nem processo externo.
 # A linha de "items" é o CLIENTE: qualquer placa do cliente em Up = ligada; as várias placas do OpenVPN viram uma linha só (active = quantas placas Up).
 # Conexões ("connections"):
@@ -11,8 +14,8 @@
 # O Tailscale nunca entra (ele tem a linha e a mensagem dele: tailscale.ps1).
 # O nome de uma VPN ou conexão só vai à tela do PC: nunca para log, disco, celular ou espelho. O log só leva números e o TIPO das exceções.
 # Sem interface assinando (vpnWatch), nada roda: sem timer, sem leitura. A interface liga na primeira tela que mostra a lista e desliga na última.
-# Mensagens: vpnWatch { on }, vpnOpenApp { id } (U->H); vpn { available, reason, items, connections } (H->U). Contrato: CONTRATOS.md §2.4
-# Usa: Send-ToUi, Write-NotchLog, $script:uiReady (notch2.ps1 e window.ps1)
+# Mensagens: vpnWatch { on }, vpnOpenApp { id }, vpnConnect { id }, vpnDisconnect { id }, vpnCancel { id } (U->H); vpn { available, reason, items, connections } (H->U). Contrato: CONTRATOS.md §2.4
+# Usa: Send-ToUi, Write-NotchLog, $script:uiReady (notch2.ps1 e window.ps1), $DATA e $GAME_FLAG (device.ps1; opcionais), Notch2.Vpn.ProcCmd (vpn.cs; opcional: sem ele só vale a leitura A)
 
 $VPN_EVERY_MS   = 2000    # leitura das placas com a lista à mostra
 $VPN_CONN_EVERY_MS = 10000 # releitura das conexões (pastas do OpenVPN e registro do FortiClient) com a lista à mostra
@@ -24,6 +27,15 @@ $VPN_MAX_VISITED = 500    # pastas visitadas por raiz de perfis (trava contra á
 $VPN_OPEN_GAP_MS = 3000   # intervalo mínimo entre dois pedidos de abrir o app do mesmo cliente
 $VPN_NAME_MAX   = 60      # caracteres do nome mostrado
 $VPN_ID_MAX     = 9999    # ids opacos: v1 a v9999 (a interface aceita até 4 dígitos)
+$VPN_CONNECT_MS    = 45000  # prazo para o OpenVPN ligar (inclui digitar a senha na janela do GUI)
+$VPN_DISCONNECT_MS = 15000  # prazo para o OpenVPN desligar
+$VPN_ATTRIB_MS     = 180000 # quanto tempo vale "o notch pediu X e a placa subiu, então X está ligado" (leitura A)
+$VPN_ERROR_MS      = 15000  # quanto tempo a falha de uma conexão fica na tela
+$VPN_PEND_EVERY_MS = 1000   # tique da pendência (só enquanto há pedido em andamento)
+$VPN_READ_PROCS    = $true  # leitura B: o nome do arquivo --config da linha de comando do openvpn.exe (cai na leitura A se o tipo C# ou o acesso faltar)
+$VPN_BLOCK_PATTERN = '^(faceit|gcac|emac|vgc|vgtray|easyanticheat|beservice)'   # processo de anti-cheat rodando: a leitura B nem lista processos de outros
+$VPN_NAME_LIMIT    = 255    # tamanho máximo do nome de perfil que vai para a linha de comando do GUI
+if ($script:csBundled -notcontains 'vpn.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'vpn.cs'))) } catch { Write-NotchLog "VPN (compilar): $($_.Exception.GetType().Name)" } }
 # Descrição de placa que nunca é VPN (filtros do Windows, pseudo-placas, máquinas virtuais, o Tailscale). Termina em "-0000" = filtro do Windows
 $VPN_ADAPTER_SKIP  = 'Tailscale|WAN Miniport|Teredo|IP-HTTPS|6to4|Hyper-V|Loopback|Npcap|WSL|VirtualBox|VMware|Bluetooth|Wi-Fi Direct|Kernel Debug|-\d{4}$'
 $VPN_SKIP_TYPES    = @('Ppp', 'Loopback')                       # tipo de placa que fica de fora
@@ -65,6 +77,13 @@ $script:vpnLastClients = @{}          # id do cliente -> item da última lista m
 $script:vpnLastConns   = @{}          # id da conexão -> @{ client } da última lista
 $script:vpnOpenAt      = @{}          # id do cliente -> quando o app foi aberto pela última vez (limite de repetição)
 $script:vpnErrorKinds  = @{}          # leitor -> último tipo de exceção registrado no log
+$script:vpnConnRaw     = @{}          # id da conexão -> nome cru do perfil do OpenVPN (da última lista; só na memória; é o que vai para o GUI)
+$script:vpnPending     = @{}          # cliente ('openvpn') -> pedido em andamento @{ action; name; connId; baseline; at } (um por cliente)
+$script:vpnAttrib      = @{}          # nome do perfil (minúsculas) -> @{ at }: "o notch pediu e a placa subiu" (leitura A)
+$script:vpnConnErrors  = @{}          # nome do perfil (minúsculas) -> @{ error; until }: falha mostrada por ~15 s
+$script:vpnUntracked   = @{}          # id do cliente -> placas ligadas cujo perfil o notch não sabe (da última leitura)
+$script:vpnProcWarned  = $false       # o aviso "leitura do processo indisponível" já foi para o log
+$script:vpnLast        = $null        # @{ salt; last = @{ openvpn; fortinet } }: última usada (E1), só hashes; lido no vpnWatch on
 
 # Relógio (os testes trocam)
 $script:VPN_NOW = { [DateTime]::UtcNow }
@@ -141,6 +160,27 @@ $script:VPN_READERS = @{
 # Quem abre o app (os testes trocam: nunca abre nada de verdade). Recebe o caminho do exe; app de janela, o notch não espera nem fecha
 $script:VPN_OPENER = { param([string]$exe) Start-Process -FilePath $exe | Out-Null }
 
+# Quem manda o comando ao OpenVPN GUI (os testes trocam: nunca roda o openvpn-gui de verdade). Recebe o exe e a linha de argumentos INTEIRA numa string só
+# (o -ArgumentList com lista do PowerShell 5.1 não põe aspas). App de janela: o notch dispara e nunca espera nem encerra o processo
+$script:VPN_RUNNER = { param([string]$exe, [string]$arguments) Start-Process -FilePath $exe -ArgumentList $arguments | Out-Null; @{ ok = $true } }
+
+# Leitores da leitura B e da trava (os testes trocam por falsos):
+#   blocked  = $true com o Modo Jogo ligado ou com processo de anti-cheat rodando (só nomes de processo; nenhum é aberto)
+#   procPids = pids dos openvpn.exe da sessão (só a lista de processos de mesmo nome)
+#   procCmd  = linha de comando de UM openvpn.exe (Notch2.Vpn.ProcCmd.Read: handle só de leitura limitada, sem ler memória nem WMI); $null se não deu
+$script:VPN_PROC_READERS = @{
+    blocked = {
+        if ($GAME_FLAG -and [IO.File]::Exists([string]$GAME_FLAG)) { return $true }
+        $found = $false
+        foreach ($proc in [Diagnostics.Process]::GetProcesses()) {
+            try { if (-not $found -and $proc.ProcessName.ToLowerInvariant() -match $VPN_BLOCK_PATTERN) { $found = $true } } catch {} finally { $proc.Dispose() }
+        }
+        $found
+    }
+    procPids = { foreach ($proc in [Diagnostics.Process]::GetProcessesByName('openvpn')) { try { $proc.Id } finally { $proc.Dispose() } } }
+    procCmd  = { param([int]$procId) [Notch2.Vpn.ProcCmd]::Read($procId) }
+}
+
 # ----- funções puras (testáveis com dados falsos) -----
 
 # Nome para a tela: sem caractere de controle, sem espaço nas pontas, até 60 caracteres
@@ -202,6 +242,99 @@ function Get-VpnConnId([string]$key) {
 function Write-VpnReaderError([string]$reader, $err) {
     $kind = $err.Exception.GetType().Name
     if ($script:vpnErrorKinds[$reader] -ne $kind) { $script:vpnErrorKinds[$reader] = $kind; Write-NotchLog "VPN: leitor $reader falhou ($kind)" }
+}
+
+# O nome do perfil pode ir para a linha de comando do OpenVPN GUI? 1 a 255 caracteres, sem aspas, sem controle, sem barra invertida no fim, sem começar com "-"
+function Test-VpnProfileName([string]$name) {
+    if (-not $name -or $name.Length -gt $VPN_NAME_LIMIT) { return $false }
+    if ($name.Contains('"') -or $name -match '\p{Cc}') { return $false }
+    if ($name.EndsWith('\') -or $name.StartsWith('-')) { return $false }
+    $true
+}
+
+# Nome do perfil (sem pasta nem extensão) que está em "--config <arquivo>" na linha de comando de um openvpn.exe; $null se não tem. O resto do texto é descartado
+function Get-VpnProfileFromCommandLine([string]$commandLine) {
+    if (-not $commandLine) { return $null }
+    $match = [regex]::Match($commandLine, '(?:^|\s)--config\s+(?:"([^"]+)"|(\S+))')
+    if (-not $match.Success) { return $null }
+    $path = $(if ($match.Groups[1].Success) { $match.Groups[1].Value } else { $match.Groups[2].Value })
+    $file = ($path -replace '^.*[\\/]', '') -replace '\.[A-Za-z0-9]{1,10}$', ''
+    if ($file) { $file } else { $null }
+}
+
+# Leitura B: quais perfis têm um openvpn.exe rodando. Devolve @{ ok; names } (nomes em minúsculas). ok = $false quando não dá para saber:
+# desligada, Modo Jogo, anti-cheat rodando, tipo C# ausente ou nenhum processo legível. Nunca no Modo Jogo nem com anti-cheat; só com a lista à mostra ou pedido em andamento
+function Get-VpnLiveProfiles {
+    $result = @{ ok = $false; names = @() }
+    if (-not $VPN_READ_PROCS) { return $result }
+    if (-not ($script:vpnWatching -or $script:vpnPending.Count -gt 0)) { return $result }
+    try { if (& $script:VPN_PROC_READERS.blocked) { return $result } } catch { return $result }   # sem certeza = não lê
+    try {
+        $pids = @(& $script:VPN_PROC_READERS.procPids)
+        $names = @(); $readable = 0
+        foreach ($procId in $pids) {
+            $cmd = & $script:VPN_PROC_READERS.procCmd ([int]$procId)
+            if ($null -eq $cmd) { continue }
+            $readable++
+            $name = Get-VpnProfileFromCommandLine ([string]$cmd)
+            if ($name) { $names += $name.ToLowerInvariant() }
+        }
+        if ($readable -eq 0) {   # nenhum processo legível (ou nenhum openvpn.exe à vista): não dá para saber, vale a leitura A
+            if ($pids.Count -gt 0 -and -not $script:vpnProcWarned) { $script:vpnProcWarned = $true; Write-NotchLog 'VPN: perfil ligado não identificado (leitura do processo indisponível)' }
+            return $result
+        }
+        $result.ok = $true; $result.names = @($names)
+    } catch {
+        if (-not $script:vpnProcWarned) { $script:vpnProcWarned = $true; Write-NotchLog 'VPN: perfil ligado não identificado (leitura do processo indisponível)' }
+        Write-VpnReaderError 'processo' $_
+    }
+    $result
+}
+
+# ----- última usada (E1): só HMAC-SHA256 com sal do arquivo, 16 caracteres hexadecimais; nunca o nome. Arquivo: vpn.json na pasta de dados -----
+
+function Get-VpnLastPath { if ($DATA) { Join-Path $DATA 'vpn.json' } else { $null } }
+
+# Lê o vpn.json (sal e hashes). Arquivo ausente, ilegível ou fora do formato: sal novo na memória (só vai para o disco depois de uma ação do Gustavo)
+function Initialize-VpnLast {
+    $loaded = $null
+    $path = Get-VpnLastPath
+    try {
+        if ($path -and [IO.File]::Exists($path)) {
+            $json = [IO.File]::ReadAllText($path, [Text.Encoding]::UTF8) | ConvertFrom-Json
+            $saltBytes = [Convert]::FromBase64String([string]$json.salt)
+            if ($json.v -eq 1 -and $saltBytes.Length -eq 16) {
+                $loaded = @{ salt = [string]$json.salt; last = @{ openvpn = $null; fortinet = $null } }
+                foreach ($kind in @('openvpn', 'fortinet')) { $value = [string]$json.last.$kind; if ($value -cmatch '^[0-9a-f]{16}$') { $loaded.last[$kind] = $value } }
+            }
+        }
+    } catch { Write-VpnReaderError 'ultima' $_ }
+    if (-not $loaded) {
+        $bytes = New-Object byte[] 16
+        $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($bytes); $rng.Dispose()
+        $loaded = @{ salt = [Convert]::ToBase64String($bytes); last = @{ openvpn = $null; fortinet = $null } }
+    }
+    $script:vpnLast = $loaded
+}
+
+# HMAC do nome do perfil (16 hexadecimais) com o sal do arquivo
+function Get-VpnNameHash([string]$kind, [string]$name) {
+    if (-not $script:vpnLast) { Initialize-VpnLast }
+    $hmac = New-Object Security.Cryptography.HMACSHA256 -ArgumentList (, [Convert]::FromBase64String([string]$script:vpnLast.salt))
+    try { $bytes = $hmac.ComputeHash([Text.Encoding]::UTF8.GetBytes("$kind|$name")) } finally { $hmac.Dispose() }
+    (($bytes[0..7] | ForEach-Object { $_.ToString('x2') }) -join '')
+}
+
+# Guarda qual foi a última conexão usada do cliente (só o hash). Falha de gravação vai ao log só pelo tipo
+function Save-VpnLast([string]$kind, [string]$name) {
+    $path = Get-VpnLastPath
+    if (-not $path) { return }
+    try {
+        if (-not $script:vpnLast) { Initialize-VpnLast }
+        $script:vpnLast.last[$kind] = Get-VpnNameHash $kind $name
+        $json = @{ v = 1; salt = [string]$script:vpnLast.salt; last = @{ openvpn = $script:vpnLast.last.openvpn; fortinet = $script:vpnLast.last.fortinet } } | ConvertTo-Json -Compress -Depth 4
+        [IO.File]::WriteAllText($path, $json, (New-Object Text.UTF8Encoding($false)))
+    } catch { Write-VpnReaderError 'ultima' $_ }
 }
 
 # Perfis do OpenVPN, com a mesma regra do OpenVPN GUI: pasta do usuário e depois a global; dentro de cada pasta, arquivos antes das subpastas;
@@ -287,7 +420,7 @@ function Get-VpnFortiTunnels([switch]$Force) {
 }
 
 # Lista final dos clientes: ligadas primeiro, depois por nome; até 20. Um cliente com o app instalado aparece mesmo sem placa
-# Cada item: id, name, kind, state, control ('app' = o notch abre o app; 'none' = só mostra), error ($null), active (placas Up, até 9) e, no OpenVPN, profiles (número)
+# Cada item: id, name, kind, state, control ('app' = o notch abre o app; 'toggle' = o notch liga e desliga (OpenVPN com o openvpn-gui.exe); 'none' = só mostra), error ($null), active (placas Up, até 9) e, no OpenVPN, profiles (número)
 function Get-VpnItems($nics) {
     $entries = @(ConvertTo-VpnAdapterItems $nics)
     foreach ($app in @(@{ kind = 'openvpn'; label = 'OpenVPN'; client = 'openvpn' }, @{ kind = 'fortinet'; label = 'FortiClient'; client = 'forticlient' })) {
@@ -303,6 +436,10 @@ function Get-VpnItems($nics) {
             $forti = $null
             try { $forti = & $script:VPN_READERS.appPath 'forticlient' } catch { Write-VpnReaderError 'app' $_ }
             if ($forti) { $control = 'app' }
+        } elseif ($entry.kind -eq 'openvpn') {
+            $gui = $null
+            try { $gui = & $script:VPN_READERS.appPath 'openvpn' } catch { Write-VpnReaderError 'app' $_ }
+            if ($gui) { $control = 'toggle' }
         }
         $item = @{ id = (Get-VpnId ([string]$entry.key)); name = [string]$entry.name; kind = [string]$entry.kind; state = [string]$entry.state; control = $control; error = $null; active = [int][math]::Min(9, [int]$entry.active) }
         if ($entry.kind -eq 'openvpn') { $item.profiles = [int]@((Get-VpnOpenVpnProfiles).names).Count }
@@ -330,14 +467,63 @@ function Get-VpnConnections($items, [switch]$Force) {
         $ordered.Sort([Comparison[object]]{ param($x, $y) $c = [string]::CompareOrdinal($x.raw.ToLowerInvariant(), $y.raw.ToLowerInvariant()); if ($c -eq 0) { $c = [string]::CompareOrdinal($x.type, $y.type) }; $c })
         $state = 'off'
         if ([int]$client.active -gt 0) { $state = $(if ($rows.Count -eq 1) { 'on' } else { 'unknown' }) }
+        $live = $null
+        if ($client.kind -eq 'openvpn') { $live = Get-VpnOpenVpnLive $client @($ordered | ForEach-Object { $_.raw }) }
+        $now = & $script:VPN_NOW
+        $pending = $script:vpnPending['openvpn']
+        $lastHash = $null
+        if ($script:vpnLast) { $lastHash = $script:vpnLast.last[[string]$client.kind] }
         foreach ($row in @($ordered | Select-Object -First $VPN_MAX_CONN_CLIENT)) {
             if ($result.Count -ge $VPN_MAX_CONN_TOTAL) { break }
             $name = Format-VpnName $row.raw
             if (-not $name) { continue }
-            $result += @{ id = (Get-VpnConnId "conn|$($client.id)|$($row.type)|$($row.raw.ToLowerInvariant())"); client = [string]$client.id; name = $name; type = [string]$row.type; state = $state; error = $null }
+            $lower = $row.raw.ToLowerInvariant()
+            $connState = $state; $connError = $null
+            if ($live) {
+                # OpenVPN: o notch sabe qual perfil está ligado (leitura A ou B); sem saber, o perfil fica desligado e a placa ligada vira "fora do notch"
+                $connState = $(if ($live.on.ContainsKey($lower)) { 'on' } else { 'off' })
+                if ($pending -and $pending.name -and $pending.name -eq $lower) { $connState = $(if ($pending.action -eq 'connect') { 'connecting' } else { 'disconnecting' }) }
+                elseif ($pending -and $pending.action -eq 'disconnectAll' -and $connState -eq 'on') { $connState = 'disconnecting' }
+                $failure = $script:vpnConnErrors[$lower]
+                if ($failure) { if ($failure.until -gt $now) { $connError = [string]$failure.error } else { $script:vpnConnErrors.Remove($lower) } }
+            }
+            $connId = Get-VpnConnId "conn|$($client.id)|$($row.type)|$lower"
+            if ($client.kind -eq 'openvpn') { $script:vpnConnRaw[$connId] = [string]$row.raw }
+            $conn = @{ id = $connId; client = [string]$client.id; name = $name; type = [string]$row.type; state = $connState; error = $connError }
+            if ($lastHash -and (Get-VpnNameHash ([string]$client.kind) ([string]$row.raw)) -eq $lastHash) { $conn.last = $true }
+            $result += $conn
         }
     }
     $result
+}
+
+# Quais perfis do OpenVPN estão ligados: @{ on = tabela com o nome em minúsculas; untracked = placas Up sem perfil conhecido }.
+#   Leitura B (nome do --config dos openvpn.exe) quando dá; senão a leitura A (o que o notch pediu e a placa subiu, por até 3 min).
+#   Com um perfil só e a placa Up, é ele. Placa em Down: nada ligado, e a atribuição da leitura A some (se não há pedido de ligar em andamento)
+function Get-VpnOpenVpnLive($client, $names) {
+    $on = @{}
+    $untracked = 0
+    $active = [int]$client.active
+    $now = & $script:VPN_NOW
+    $connecting = ($script:vpnPending['openvpn'] -and $script:vpnPending['openvpn'].action -eq 'connect')
+    if ($active -gt 0) {
+        $known = @{}
+        foreach ($name in @($names)) { $known[([string]$name).ToLowerInvariant()] = $true }
+        $source = $null
+        $live = Get-VpnLiveProfiles
+        if ($live.ok) { $source = @($live.names) }
+        else {
+            $source = @()
+            foreach ($key in @($script:vpnAttrib.Keys)) {
+                if (($now - $script:vpnAttrib[$key].at).TotalMilliseconds -lt $VPN_ATTRIB_MS) { $source += $key } else { $script:vpnAttrib.Remove($key) }
+            }
+        }
+        foreach ($key in $source) { if ($known.ContainsKey($key)) { $on[$key] = $true } }
+        if ($on.Count -eq 0 -and $known.Count -eq 1) { foreach ($key in $known.Keys) { $on[$key] = $true } }
+        $untracked = [math]::Max(0, $active - $on.Count)
+    } elseif (-not $connecting) { $script:vpnAttrib.Clear() }
+    $script:vpnUntracked[[string]$client.id] = $untracked
+    @{ on = $on; untracked = $untracked }
 }
 
 # ----- leitura e mensagem -----
@@ -348,9 +534,21 @@ function Read-VpnState {
     try {
         $nics = @(& $script:VPN_READERS.nics)
         $state.items = @(Get-VpnItems $nics)
+        Resolve-VpnPending $state.items
         $force = $script:vpnForceConn
         $script:vpnForceConn = $false
         $state.connections = @(Get-VpnConnections $state.items -Force:$force)
+        # OpenVPN: placas ligadas sem perfil conhecido (untracked) e o estado do cliente enquanto há pedido em andamento
+        foreach ($item in $state.items) {
+            if ($item.kind -ne 'openvpn') { continue }
+            $loose = [int]$script:vpnUntracked[[string]$item.id]
+            if ($loose -gt 0) { $item.untracked = [int][math]::Min(9, $loose) }
+            $pending = $script:vpnPending['openvpn']
+            if ($pending) {
+                if ($pending.action -eq 'connect') { if ([int]$item.active -eq 0) { $item.state = 'connecting' } }
+                else { $item.state = 'disconnecting' }
+            }
+        }
         $script:vpnErrorSeen = ''
         # O que a interface pode pedir: só ids da última lista mandada (a mesma que ela está vendo)
         $script:vpnLastClients = @{}
@@ -387,6 +585,124 @@ function Send-Vpn([switch]$Force) {
     Send-ToUi $message
 }
 
+# ----- pedidos ao OpenVPN GUI (ligar, desligar, cancelar) -----
+
+# Resolve o pedido em andamento do OpenVPN: ligar deu certo se há mais placas Up que antes; desligar, se há menos (desligar todas: nenhuma).
+# Passou o prazo (45 s ligando, 15 s desligando): vira falha (timeout, ou waitingApp se o processo do perfil existe, só com a leitura B). $items = lista de clientes da leitura
+function Resolve-VpnPending($items) {
+    $pending = $script:vpnPending['openvpn']
+    if (-not $pending) { return }
+    $up = 0
+    foreach ($item in @($items)) { if ($item.kind -eq 'openvpn') { $up = [int]$item.active } }
+    $now = & $script:VPN_NOW
+    $elapsed = ($now - $pending.at).TotalMilliseconds
+    $seconds = [int][math]::Floor($elapsed / 1000)
+    $key = [string]$pending.name
+    if ($pending.action -eq 'connect') {
+        if ($up -gt [int]$pending.baseline) {
+            $script:vpnAttrib[$key] = @{ at = $now }
+            $script:vpnPending.Remove('openvpn')
+            Write-NotchLog "VPN: ligar OpenVPN (notch) ok em ${seconds}s"
+        } elseif ($elapsed -ge $VPN_CONNECT_MS) {
+            $script:vpnPending.Remove('openvpn')
+            $live = Get-VpnLiveProfiles
+            $waiting = ($live.ok -and @($live.names) -contains $key)
+            $script:vpnConnErrors[$key] = @{ error = $(if ($waiting) { 'waitingApp' } else { 'timeout' }); until = $now.AddMilliseconds($VPN_ERROR_MS) }
+            Write-NotchLog $(if ($waiting) { 'VPN: ligar OpenVPN (notch) esperando a janela do app' } else { 'VPN: ligar OpenVPN (notch) sem resposta em 45 s' })
+        }
+        return
+    }
+    $done = $(if ($pending.action -eq 'disconnectAll') { $up -eq 0 } else { $up -lt [int]$pending.baseline })
+    if ($done) {
+        if ($pending.action -eq 'disconnectAll') { $script:vpnAttrib.Clear() } elseif ($key) { $script:vpnAttrib.Remove($key) }
+        $script:vpnPending.Remove('openvpn')
+        Write-NotchLog 'VPN: desligar (notch) ok'
+    } elseif ($elapsed -ge $VPN_DISCONNECT_MS) {
+        $script:vpnPending.Remove('openvpn')
+        if ($key) { $script:vpnConnErrors[$key] = @{ error = 'timeout'; until = $now.AddMilliseconds($VPN_ERROR_MS) } }
+        Write-NotchLog 'VPN: desligar (notch) sem resposta'
+    }
+}
+
+# Tique da pendência (1 s): roda mesmo sem a tela aberta, só até resolver. Com a tela aberta a leitura normal já resolve; sem ela lê só as placas
+function Update-VpnPending {
+    if ($script:vpnPending.Count -eq 0) { $script:vpnPendTimer.Stop(); return }
+    if ($script:vpnWatching) { Send-Vpn }
+    else {
+        $nics = @(& $script:VPN_READERS.nics)
+        Resolve-VpnPending @(ConvertTo-VpnAdapterItems $nics | Where-Object { $_.kind -eq 'openvpn' } | ForEach-Object { @{ kind = 'openvpn'; active = $_.active } })
+    }
+    if ($script:vpnPending.Count -eq 0) { $script:vpnPendTimer.Stop() }
+}
+
+$script:vpnPendTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:vpnPendTimer.Interval = [TimeSpan]::FromMilliseconds($VPN_PEND_EVERY_MS)
+$script:vpnPendTimer.Add_Tick({ try { Update-VpnPending } catch { Write-NotchLog "VPN (pendência): $($_.Exception.GetType().Name)" } })
+
+# Quantas placas do OpenVPN estão em Up agora (leitura das placas do .NET)
+function Get-VpnOpenVpnUp {
+    $up = 0
+    foreach ($entry in @(ConvertTo-VpnAdapterItems @(& $script:VPN_READERS.nics))) { if ($entry.kind -eq 'openvpn') { $up = [int]$entry.active } }
+    $up
+}
+
+# Pedido da interface ao OpenVPN GUI. $action = connect | disconnect | cancel; $id = conexão (c<N>) ou, no disconnect, o cliente (v<N>: desligar todas).
+# Só vale id da última lista, de cliente com control toggle e nome de perfil válido; um pedido por vez (o cancel é a exceção). Log só com o motivo, nunca o nome
+function Invoke-VpnOpenVpn([string]$action, [string]$id) {
+    $conn = $null; $client = $null
+    if ($script:vpnLastConns.ContainsKey($id)) { $conn = $script:vpnLastConns[$id]; $client = $script:vpnLastClients[[string]$conn.client] }
+    elseif ($action -eq 'disconnect' -and $script:vpnLastClients.ContainsKey($id)) { $client = $script:vpnLastClients[$id] }
+    if (-not $client) { Write-NotchLog 'VPN: pedido ignorado (id desconhecido)'; return }
+    if ($client.control -ne 'toggle') { Write-NotchLog 'VPN: pedido ignorado (sem controle)'; return }
+    $pending = $script:vpnPending['openvpn']
+    $raw = $null; $lower = $null
+    if ($conn) {
+        $raw = [string]$script:vpnConnRaw[$id]
+        $lower = $raw.ToLowerInvariant()
+        if (-not (Test-VpnProfileName $raw)) {
+            Write-NotchLog 'VPN: pedido ignorado (sem controle)'
+            $script:vpnConnErrors[$lower] = @{ error = 'failed'; until = (& $script:VPN_NOW).AddMilliseconds($VPN_ERROR_MS) }
+            if ($script:vpnWatching) { Send-Vpn -Force }
+            return
+        }
+    }
+    if ($action -eq 'cancel') {
+        if (-not ($conn -and $pending -and $pending.action -eq 'connect' -and $pending.name -eq $lower)) { Write-NotchLog 'VPN: pedido ignorado (nada em andamento)'; return }
+    } elseif ($pending) { Write-NotchLog 'VPN: pedido ignorado (outro em andamento)'; return }
+    if ($action -eq 'disconnect' -and $conn -and $conn.state -eq 'off') { Write-NotchLog 'VPN: pedido ignorado (nada ligado)'; return }
+    if ($action -eq 'disconnect' -and -not $conn -and [int]$client.active -eq 0) { Write-NotchLog 'VPN: pedido ignorado (nada ligado)'; return }
+    $exe = $null
+    try { $exe = & $script:VPN_READERS.appPath 'openvpn' } catch { Write-VpnReaderError 'app' $_ }
+    $now = & $script:VPN_NOW
+    if (-not $exe) {
+        Write-NotchLog 'VPN: OpenVPN não abriu (app não encontrado)'
+        if ($lower) { $script:vpnConnErrors[$lower] = @{ error = 'appMissing'; until = $now.AddMilliseconds($VPN_ERROR_MS) } }
+        if ($script:vpnWatching) { Send-Vpn -Force }
+        return
+    }
+    $arguments = $(if ($action -eq 'connect') { "--command connect `"$raw`"" } elseif ($conn) { "--command disconnect `"$raw`"" } else { '--command disconnect_all' })
+    $baseline = 0
+    try { $baseline = Get-VpnOpenVpnUp } catch { Write-VpnReaderError 'placas' $_ }
+    try { $null = & $script:VPN_RUNNER $exe $arguments }
+    catch {
+        Write-NotchLog "VPN: OpenVPN não respondeu ($($_.Exception.GetType().Name))"
+        if ($lower) { $script:vpnConnErrors[$lower] = @{ error = 'failed'; until = $now.AddMilliseconds($VPN_ERROR_MS) } }
+        if ($script:vpnWatching) { Send-Vpn -Force }
+        return
+    }
+    if ($lower) { $script:vpnConnErrors.Remove($lower) }
+    if ($action -eq 'cancel') {
+        $script:vpnPending.Remove('openvpn')
+        Write-NotchLog 'VPN: cancelar'
+    } else {
+        $script:vpnPending['openvpn'] = @{ action = $(if ($action -eq 'connect') { 'connect' } elseif ($conn) { 'disconnect' } else { 'disconnectAll' }); name = $lower; connId = $(if ($conn) { [string]$conn.id } else { $null }); baseline = $baseline; at = $now }
+        Write-NotchLog $(if ($action -eq 'connect') { 'VPN: ligar OpenVPN (notch) pedido' } else { 'VPN: desligar OpenVPN (notch) pedido' })
+        if ($action -eq 'connect') { Save-VpnLast 'openvpn' $raw }
+        if (-not $script:vpnPendTimer.IsEnabled) { $script:vpnPendTimer.Start() }
+    }
+    if ($script:vpnWatching) { Send-Vpn -Force }
+}
+
 # ----- vigia -----
 
 # Um tique do vigia: sem assinante, não lê nada
@@ -399,7 +715,7 @@ $script:vpnTimer = New-Object System.Windows.Threading.DispatcherTimer
 $script:vpnTimer.Interval = [TimeSpan]::FromMilliseconds($VPN_EVERY_MS)
 $script:vpnTimer.Add_Tick({ try { Update-Vpn } catch { Write-NotchLog "VPN (ler): $($_.Exception.GetType().Name)" } })
 
-# A interface recarregou (ready): os assinantes dela sumiram e ela liga de novo quando precisar
+# A interface recarregou (ready): os assinantes dela sumiram e ela liga de novo quando precisar. O pedido em andamento continua (o timer dele segue até resolver)
 function Reset-VpnWatch {
     $script:vpnWatching = $false
     $script:vpnLastJson = ''
@@ -410,7 +726,9 @@ function Reset-VpnWatch {
 # Parar de vez (janela fechando)
 function Stop-Vpn {
     $script:vpnWatching = $false
+    $script:vpnPending = @{}
     try { $script:vpnTimer.Stop() } catch {}
+    try { $script:vpnPendTimer.Stop() } catch {}
 }
 
 # Abre o app do cliente (hoje só o FortiClient). $id = id de um cliente com control 'app' ou de uma conexão dele (da última lista).
@@ -436,12 +754,14 @@ function Invoke-VpnOpenApp([string]$id) {
 
 # vpnWatch { on }: a lista de VPNs está na tela (a interface conta os assinantes; o primeiro liga, o último desliga)
 # vpnOpenApp { id }: abre o app do FortiClient (cliente com control app, ou uma conexão dele)
+# vpnConnect { id } / vpnDisconnect { id } / vpnCancel { id }: liga, desliga (conexão ou cliente = todas) ou cancela um perfil do OpenVPN pelo OpenVPN GUI
 function Invoke-VpnAction($msg) {
     switch ([string]$msg.type) {
         'vpnWatch' {
             if ($msg.on -isnot [bool]) { return }
             $script:vpnWatching = [bool]$msg.on
             if ($script:vpnWatching) {
+                if (-not $script:vpnLast) { Initialize-VpnLast }
                 $script:vpnForceConn = $true
                 if (-not $script:vpnTimer.IsEnabled) { $script:vpnTimer.Start() }
                 Send-Vpn -Force
@@ -450,6 +770,11 @@ function Invoke-VpnAction($msg) {
         'vpnOpenApp' {
             if ($msg.id -isnot [string] -or $msg.id -cnotmatch '^[vc]\d{1,4}$') { Write-NotchLog 'VPN: pedido ignorado (id desconhecido)'; return }
             Invoke-VpnOpenApp ([string]$msg.id)
+        }
+        { $_ -in 'vpnConnect', 'vpnDisconnect', 'vpnCancel' } {
+            $pattern = $(if ([string]$msg.type -eq 'vpnDisconnect') { '^[vc]\d{1,4}$' } else { '^c\d{1,4}$' })
+            if ($msg.id -isnot [string] -or $msg.id -cnotmatch $pattern) { Write-NotchLog 'VPN: pedido ignorado (id desconhecido)'; return }
+            Invoke-VpnOpenVpn ([string]$msg.type).Substring(3).ToLowerInvariant() ([string]$msg.id)
         }
     }
 }

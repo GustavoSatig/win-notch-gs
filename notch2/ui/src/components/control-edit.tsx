@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { Minus, Plus } from 'lucide-react'
+import { AppWindow, Minus, Plus } from 'lucide-react'
 import { useConfirm } from '../hooks/use-confirm'
 import { useRemote } from '../hooks/use-remote'
 import { CONTROL_GROUPS, dropSlot, isDefaultLayout, moveByStep, moveItem, toggleHidden, type ControlGroupId, type ControlItemId, type ControlLayout } from '../lib/control-layout'
 import { isActiveControlDrag, setActiveControlDrag } from '../lib/control-drag'
 import { PIN_DRAG_CLICK_GUARD_MS, PIN_DRAG_THRESHOLD } from '../lib/dock'
+import type { ButtonApps } from '../lib/button-apps'
 
 // Modo de edição da aba Controle: cada item ganha uma camada-botão (esconde e mostra com o clique, muda de lugar com o arrasto ou as setas) e um selo − ou +.
 // Sem animação em loop: só a transição curta ao soltar. Só existe no PC (no celular a aba segue o desenho do PC e não tem lápis)
@@ -18,6 +19,10 @@ export interface ControlEdit {
   onLayoutChange?: (next: ControlLayout) => void
   /** arrastando: o painel não fecha se o mouse sair */
   onTyping?: (typing: boolean) => void
+  /** app que Config., Tarefas e Captura abrem (a escolha do selo "app"); sem isso abrem o padrão */
+  buttonApps?: ButtonApps
+  /** salva a nova escolha de app (só o PC grava) */
+  onButtonAppsChange?: (next: ButtonApps) => void
 }
 
 interface EditSlotProps {
@@ -36,6 +41,10 @@ interface EditSlotProps {
   className?: string
   /** onde fica o selo: no canto de cima à direita (padrão) ou no meio da esquerda (números: o valor fica à direita e não pode ser coberto) */
   badge?: 'corner' | 'left'
+  /** só nos botões que podem abrir outro app: ganha o selo "app" (canto de baixo à esquerda), que abre a folha de escolha sem esconder o item */
+  onPickApp?: () => void
+  /** já há um app escolhido (o selo "app" fica aceso) */
+  appChosen?: boolean
   children: ReactNode
 }
 
@@ -46,7 +55,7 @@ export function EditSlot(props: EditSlotProps) {
   return <EditSlotLive {...props} />
 }
 
-function EditSlotLive({ edit, group, id, hidden, siblings, label, note, className = '', badge = 'corner', children }: EditSlotProps) {
+function EditSlotLive({ edit, group, id, hidden, siblings, label, note, className = '', badge = 'corner', onPickApp, appChosen, children }: EditSlotProps) {
   const spec = CONTROL_GROUPS[group]
   const slot = useRef<HTMLDivElement>(null)
   const press = useRef<{ pointer: number; x: number; y: number; started: boolean; cancelled: boolean; rects: DOMRect[]; els: HTMLElement[] } | null>(null)
@@ -188,6 +197,22 @@ function EditSlotLive({ edit, group, id, hidden, siblings, label, note, classNam
       <span aria-hidden className={`pointer-events-none absolute z-10 grid size-[14px] place-items-center rounded-full bg-neutral-100 text-neutral-900 shadow ${badge === 'left' ? 'top-1/2 -left-[5px] -translate-y-1/2' : '-top-[3px] -right-[3px]'}`}>
         {hidden ? <Plus size={10} strokeWidth={3} /> : <Minus size={10} strokeWidth={3} />}
       </span>
+      {onPickApp && !hidden && (
+        <button
+          type="button"
+          data-edit-app={id}
+          aria-label={`Escolher o app que ${label} abre`}
+          title="Escolher o app que abre"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation()
+            onPickApp()
+          }}
+          className={`absolute -bottom-[3px] -left-[3px] z-20 grid size-[14px] place-items-center rounded-full shadow focus-visible:ring-1 focus-visible:ring-white/60 focus-visible:outline-none ${appChosen ? 'bg-sky-300 text-neutral-900' : 'bg-neutral-100 text-neutral-900'}`}
+        >
+          <AppWindow size={9} strokeWidth={2.6} />
+        </button>
+      )}
     </div>
   )
 }
@@ -204,7 +229,7 @@ export function EditHint({ layout, onReset }: EditHintProps) {
   const custom = !isDefaultLayout(layout)
   return (
     <span data-part="control-edit-hint" className="mr-2 flex min-w-0 items-center gap-2">
-      <span className="truncate text-[11px] text-white/50">Clique esconde · arraste muda de lugar</span>
+      <span className="truncate text-[11px] text-white/50">Clique esconde · arraste muda de lugar · ▢ troca o app</span>
       {custom && (
         <button
           type="button"

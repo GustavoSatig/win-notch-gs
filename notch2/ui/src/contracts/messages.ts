@@ -62,6 +62,10 @@ export type HostMessage =
   | { type: 'game'; on: boolean }
   | ({ type: 'gameConfig' } & GameConfig)
   | ({ type: 'notchConfig' } & RawNotchSettings)
+  /** o app escolhido para Config., Tarefas ou Captura não abriu (sumiu do sistema ou deu erro); `fallback` = o host abriu o padrão no lugar. `app` = nome que o usuário escolheu (null se o host não sabe). Só vem depois de um `launch` */
+  | { type: 'launchResult'; target: 'settings' | 'taskmgr' | 'snip'; ok: false; reason: 'missing' | 'failed'; app: string | null; fallback: boolean }
+  /** só o Linux: programas conhecidos (lista fixa do host) que existem no PATH, por botão, junto com cada notchConfig; a falta vale `{}`. Formato em lib/button-apps.ts */
+  | { type: 'launchOptions'; options: Partial<Record<'settings' | 'taskmgr' | 'snip', { id: string; name: string }[]>> }
   | { type: 'miniSystem'; cpu: number; ram: number }
   | { type: 'miniPower'; pct: number; plugged: boolean; charging: boolean }
   | ({ type: 'placement' } & Placement)

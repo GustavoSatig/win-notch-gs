@@ -56,6 +56,8 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   miniSystem: 'skip',
   nekoSkins: 'skip',
   network: 'skip',
+  launchOptions: 'skip', // programas conhecidos do Linux para o lápis da aba Controle: coisa do PC
+  launchResult: 'skip', // aviso "app não achado" do botão: só no PC
   notchConfig: 'mirror',
   notifFeed: 'skip',
   phone: 'skip',

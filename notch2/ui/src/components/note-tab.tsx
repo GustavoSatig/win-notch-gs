@@ -23,6 +23,7 @@ import type { DeviceControls, SystemStats } from '../lib/device'
 import type { Accessory } from '../lib/accessories'
 import { cancelControlDrag } from '../lib/control-drag'
 import { DEFAULT_CONTROL_LAYOUT, type ControlLayout } from '../lib/control-layout'
+import type { ButtonApps } from '../lib/button-apps'
 
 const noTyping = () => {}
 
@@ -46,6 +47,9 @@ interface NoteTabProps {
   onExitEditing?: () => void
   /** cada mudança de desenho já vem pronta para salvar */
   onLayoutChange?: (next: ControlLayout) => void
+  /** app que Config., Tarefas e Captura abrem e como trocar (selo "app" da edição) */
+  buttonApps?: ButtonApps
+  onButtonAppsChange?: (next: ButtonApps) => void
 }
 
 type NoteView = 'main' | 'game' | 'sound' | 'network' | 'vpn' | 'bluetooth' | 'docker' | 'background' | 'printer' | 'phone'
@@ -54,7 +58,7 @@ type NoteView = 'main' | 'game' | 'sound' | 'network' | 'vpn' | 'bluetooth' | 'd
 let handledRequest = 0
 
 // Aba "Note": controles + sistema, as telas de som, rede, VPNs, Bluetooth, Docker e segundo plano ou a config do Modo Jogo (volta ao normal quando o painel fecha)
-export function NoteTab({ controls, system, actions, images, accessories, onTyping = noTyping, request, printer, layout = DEFAULT_CONTROL_LAYOUT, editing = false, onExitEditing, onLayoutChange }: NoteTabProps) {
+export function NoteTab({ controls, system, actions, images, accessories, onTyping = noTyping, request, printer, layout = DEFAULT_CONTROL_LAYOUT, editing = false, onExitEditing, onLayoutChange, buttonApps, onButtonAppsChange }: NoteTabProps) {
   const remote = useRemote()
   const canBackground = useCan('background') // sem a lista de apps em segundo plano o pedido fica na tela principal
   const printerModule = useModule('printer') // módulo ligado e capacidade disponível
@@ -126,6 +130,8 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
       layout={layout}
       editing={editing && !remote}
       onLayoutChange={onLayoutChange}
+      buttonApps={buttonApps}
+      onButtonAppsChange={onButtonAppsChange}
       onTyping={onTyping}
     />
   )

@@ -1,4 +1,5 @@
 import { Fragment, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import {
   Activity,
   Battery,
@@ -33,12 +34,15 @@ import {
 import { Slider } from './slider'
 import { useCan, usePlatform } from '../hooks/use-capabilities'
 import { useRemote } from '../hooks/use-remote'
+import { useLaunchNotice, useLaunchOptions } from '../hooks/use-launch-info'
 import { AccessoryCell } from './accessories'
 import { EditSlot, type ControlEdit } from './control-edit'
+import { ButtonAppSheet } from './button-app-sheet'
 import { QuickToggles } from './quick-toggles'
 import { GAP, GroupTitle, StatCell, SYSTEM_ICON } from './system-cells'
 import type { Accessory } from '../lib/accessories'
 import { toolRows, type ToolId } from '../lib/central'
+import { buttonTitle, isButtonTarget, setButtonApp, type ButtonApps, type ButtonApp, type ButtonTarget } from '../lib/button-apps'
 import { arrangeGroup, powerKind, type ControlItemId, type ControlLayout } from '../lib/control-layout'
 import { type AvellMode, type DeviceControls, type LaunchTarget, type PowerMode, type RadioKind, type SystemStats } from '../lib/device'
 
@@ -88,18 +92,21 @@ interface DevicePanelProps {
   editing: boolean
   /** cada mudança já vem pronta para salvar */
   onLayoutChange?: (next: ControlLayout) => void
+  /** app que Config., Tarefas e Captura abrem (escolhido no selo "app" da edição) e como trocar; no celular nunca vem */
+  buttonApps?: ButtonApps
+  onButtonAppsChange?: (next: ButtonApps) => void
   /** arrastando um item: o painel não fecha se o mouse sair */
   onTyping?: (typing: boolean) => void
 }
 
-export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenBackground, onOpenVpn, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, accessories, layout, editing, onLayoutChange, onTyping }: DevicePanelProps) {
+export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenBackground, onOpenVpn, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, accessories, layout, editing, onLayoutChange, buttonApps, onButtonAppsChange, onTyping }: DevicePanelProps) {
   // Celular: uma coluna só, que rola por dentro (a tela é estreita demais para os dois cartões lado a lado)
   const remote = useRemote()
-  const edit: ControlEdit = { layout, editing, onLayoutChange, onTyping }
+  const edit: ControlEdit = { layout, editing, onLayoutChange, onTyping, buttonApps, onButtonAppsChange }
   // Suporte das folhas (Hotspot, VPN, confirmação do Tailscale): a coluna da direita, por cima do cartão Sistema. Só no PC
   const [sheetHost, setSheetHost] = useState<HTMLElement | null>(null)
   const systemCard = (
-    <SystemCard system={system} controls={controls} actions={actions} accessories={accessories} edit={edit} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} onOpenPrinter={onOpenPrinter} printerDot={printerDot} printerIdle={printerIdle} onOpenPhone={onOpenPhone} phoneDot={phoneDot} />
+    <SystemCard system={system} controls={controls} actions={actions} accessories={accessories} edit={edit} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} onOpenPrinter={onOpenPrinter} printerDot={printerDot} printerIdle={printerIdle} onOpenPhone={onOpenPhone} phoneDot={phoneDot} sheetHost={sheetHost} />
   )
   return (
     <div className={remote ? 'notch-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto' : 'grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] grid-rows-[minmax(0,1fr)] gap-3'}>
@@ -407,12 +414,14 @@ interface SystemCardProps {
   printerIdle?: boolean
   onOpenPhone?: () => void
   phoneDot?: { color: string; label: string } | null
+  /** suporte das folhas na coluna da direita (null no celular) */
+  sheetHost: HTMLElement | null
 }
 
 // Cartão Sistema: energia em cima (ao lado de CPU e GPU), números em 2 colunas (os acessórios ocupam as células livres) e, embaixo, as ferramentas com nome.
 // Um gap só (GAP = 4 px) entre colunas, fileiras e grupos; ícones de 14 px; células de número de 19 px e de ferramenta de 32 px; títulos de grupo de 14 px.
 // Avell com GPU: 46 (energia) + 65 (números) + 46 (Telas) + 46 (Windows) + 12 (3 gaps) = 215 de 226 px com 0 ou 1 acessório; com 2 ou mais o cartão rola por dentro (card-scroll)
-function SystemCard({ edit, system, controls, actions, accessories, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot }: SystemCardProps) {
+function SystemCard({ edit, system, controls, actions, accessories, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, sheetHost }: SystemCardProps) {
   const s = system
   const gpu = s?.gpu
   const canGpu = useCan('gpu')
@@ -509,6 +518,7 @@ function SystemCard({ edit, system, controls, actions, accessories, onOpenBackgr
         printerIdle={printerIdle}
         onOpenPhone={onOpenPhone}
         phoneDot={phoneDot}
+        sheetHost={sheetHost}
       />
     </section>
   )
@@ -554,16 +564,26 @@ interface ToolsProps {
   printerIdle?: boolean
   onOpenPhone?: () => void
   phoneDot?: { color: string; label: string } | null
+  sheetHost: HTMLElement | null
 }
 
 // Ferramentas com nome, em dois grupos de 5 colunas iguais: "Telas" (as telas do próprio notch e o teclado) e "Windows ↗" (o que abre no Windows e o bloqueio).
 // A lista de cada grupo vem de `toolRows` (lib/central.ts): no celular só Docker e Impressora em "Telas" e Bloquear em "Windows ↗"
-function Tools({ edit, controls, actions, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot }: ToolsProps) {
+function Tools({ edit, controls, actions, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, sheetHost }: ToolsProps) {
+  const platform = usePlatform()
   const canAvell = useCan('avell')
   const canBackground = useCan('background')
   const remote = useRemote()
   // Fora do Windows o "Config." e o "Bloquear" abrem o sistema da máquina, não o Windows
-  const windowsTitle = usePlatform() === 'windows' ? 'Windows ↗' : 'Sistema ↗'
+  const windowsTitle = platform === 'windows' ? 'Windows ↗' : 'Sistema ↗'
+  // Selo "app" da edição: qual botão está escolhendo o app (a folha abre na coluna da direita). Só no PC; sair da edição fecha
+  const [pickTarget, setPickTarget] = useState<ButtonTarget | null>(null)
+  if (pickTarget && (!edit.editing || remote)) setPickTarget(null)
+  const launchNotice = useLaunchNotice()
+  const launchOptions = useLaunchOptions()
+  const buttonApps = edit.buttonApps ?? {}
+  // O selo "app" só existe na edição, no PC e com como salvar
+  const canPickApp = !remote && Boolean(edit.onButtonAppsChange)
   const keyboard = controls?.keyboard ?? null
   const layouts = keyboard?.layouts ?? []
   const rows = toolRows({
@@ -629,11 +649,11 @@ function Tools({ edit, controls, actions, onOpenBackground, onOpenDocker, onOpen
           />
         )
       case 'settings':
-        return <ToolButton key={id} icon={<Settings size={SYSTEM_ICON} />} label="Config." title="Configurações" onClick={() => actions.launch('settings')} />
+        return <ToolButton key={id} icon={<Settings size={SYSTEM_ICON} />} label="Config." title={buttonTitle('settings', buttonApps.settings)} onClick={() => actions.launch('settings')} />
       case 'taskmgr':
-        return <ToolButton key={id} icon={<Activity size={SYSTEM_ICON} />} label="Tarefas" title="Gerenciador de Tarefas" onClick={() => actions.launch('taskmgr')} />
+        return <ToolButton key={id} icon={<Activity size={SYSTEM_ICON} />} label="Tarefas" title={buttonTitle('taskmgr', buttonApps.taskmgr)} onClick={() => actions.launch('taskmgr')} />
       case 'snip':
-        return <ToolButton key={id} icon={<Scissors size={SYSTEM_ICON} />} label="Captura" title="Captura de tela" onClick={() => actions.launch('snip')} />
+        return <ToolButton key={id} icon={<Scissors size={SYSTEM_ICON} />} label="Captura" title={buttonTitle('snip', buttonApps.snip)} onClick={() => actions.launch('snip')} />
       case 'lock':
         return <ToolButton key={id} icon={<Lock size={SYSTEM_ICON} />} label="Bloquear" title="Bloquear o note" onClick={() => actions.launch('lock')} />
       case 'avell':
@@ -642,7 +662,7 @@ function Tools({ edit, controls, actions, onOpenBackground, onOpenDocker, onOpen
   }
 
   const slot = (group: 'screens' | 'windows', id: ControlItemId, hidden: boolean, siblings: ControlItemId[]) => (
-    <EditSlot key={id} edit={edit} group={group} id={id} hidden={hidden} siblings={siblings} label={TOOL_NAME[id as ToolId]} className="rounded-xl">
+    <EditSlot key={id} edit={edit} group={group} id={id} hidden={hidden} siblings={siblings} label={TOOL_NAME[id as ToolId]} className="rounded-xl" onPickApp={canPickApp && isButtonTarget(id) ? () => setPickTarget(id) : undefined} appChosen={isButtonTarget(id) && Boolean(buttonApps[id])}>
       {tool(id as ToolId)}
     </EditSlot>
   )
@@ -659,12 +679,25 @@ function Tools({ edit, controls, actions, onOpenBackground, onOpenDocker, onOpen
       )}
       {windows.length > 0 && (
         <div className="min-w-0" data-part="tools-windows-group">
-          <GroupTitle>{windowsTitle}</GroupTitle>
+          <GroupTitle warn={launchNotice !== null}>{launchNotice ?? windowsTitle}</GroupTitle>
           <div className={`grid grid-cols-5 ${GAP}`} data-part="tools-windows">
             {windows.map(({ id, hidden }) => slot('windows', id, hidden, windowOrder))}
           </div>
         </div>
       )}
+      {sheetHost && pickTarget && edit.onButtonAppsChange &&
+        createPortal(
+          <ButtonAppSheet
+            target={pickTarget}
+            current={buttonApps[pickTarget] ?? null}
+            platform={platform}
+            options={launchOptions[pickTarget] ?? []}
+            onPick={(app: ButtonApp | null) => edit.onButtonAppsChange?.(setButtonApp(buttonApps, pickTarget, app))}
+            onClose={() => setPickTarget(null)}
+            onTyping={(typing) => edit.onTyping?.(typing)}
+          />,
+          sheetHost,
+        )}
     </div>
   )
 }

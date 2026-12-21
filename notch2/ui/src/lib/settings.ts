@@ -5,6 +5,7 @@ import { DEFAULT_NEKO } from './neko-style'
 import { DEFAULT_STYLE, normalizeStyle } from './style'
 import { normalizeShortcuts, type Shortcut } from './shortcuts'
 import { DEFAULT_CONTROL_LAYOUT, normalizeControlLayout, type ControlLayout } from './control-layout'
+import { normalizeButtonApps, type ButtonApps } from './button-apps'
 
 // Ajustes do notch (seção "notch" do config.json, traduzida pelo host)
 export type NotchSize = 'P' | 'M' | 'G'
@@ -226,6 +227,8 @@ export interface NotchSettings {
   style: StyleSettings
   /** aba Controle: o que fica escondido e a ordem dos itens (lápis da aba); o padrão mostra tudo na ordem de sempre */
   control: ControlLayout
+  /** app que Captura, Tarefas e Config. abrem no lugar do padrão do sistema (lápis da aba Controle); sem a chave abre o padrão */
+  buttonApps: ButtonApps
 }
 
 export type FocusMinutes = 25 | 50
@@ -256,10 +259,11 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   shortcuts: [],
   style: DEFAULT_STYLE,
   control: DEFAULT_CONTROL_LAYOUT,
+  buttonApps: {},
 }
 
 /** Ajustes como o host pode mandar: um host ou preview antigo manda sem as chaves novas (ou com display e hideTaskbar booleano, de antes dos modos) */
-export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'api' | 'shortcuts' | 'variant' | 'hideTaskbar' | 'control'>> {
+export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'api' | 'shortcuts' | 'variant' | 'hideTaskbar' | 'control' | 'buttonApps'>> {
   /** de antes dos modos: dynamic = Neko em repouso nos dois modos */
   display?: 'fixed' | 'dynamic'
   variant?: Partial<LayoutVariants>
@@ -272,6 +276,7 @@ export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' |
   api?: Partial<ApiSettings>
   shortcuts?: unknown
   control?: unknown
+  buttonApps?: unknown
   usageAlerts?: Partial<UsageAlertSettings>
   neko?: { glow?: boolean; moods?: Partial<Record<Mood, Partial<NekoMoodSettings>>>; species?: unknown; accessories?: unknown; gestures?: unknown }
 }
@@ -377,6 +382,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     shortcuts: normalizeShortcuts(raw.shortcuts),
     style: normalizeStyle(raw.style),
     control: normalizeControlLayout(raw.control),
+    buttonApps: normalizeButtonApps(raw.buttonApps),
   }
 }
 

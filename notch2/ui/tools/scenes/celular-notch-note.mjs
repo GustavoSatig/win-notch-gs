@@ -180,6 +180,11 @@ export default function scenes(ctx) {
         console.log('  celular sem o lápis de editar e sem botão de edição:', ok(!(await evaluate(`!!document.querySelector('[data-part="control-edit"], [data-edit-item]')`))))
         batch([{ type: 'notchConfig', ...settingsFor() }], false)
         console.log('  layout padrão volta Docker e Bloquear:', ok(await until(async () => { const t = await toolsNames(); return t.notch.includes('Docker') && t.windows.includes('Bloquear') }, 5000)))
+        // Central › App de cada botão: o celular nunca escolhe nem vê o app (buttonApps fora do espelho); sem selo "app" e a dica dos botões não muda
+        batch([{ type: 'notchConfig', ...settingsFor({ buttonApps: { snip: { kind: 'app', id: 'x\\y.exe', name: 'ShareX' } } }) }], false)
+        await sleep(600)
+        console.log('  botoes-celular: buttonApps não chega ao celular (sem selo "app", sem título do app):', ok(!(await evaluate(`!!document.querySelector('[data-edit-app]')`)) && !/ShareX/.test(await bodyText())))
+        batch([{ type: 'notchConfig', ...settingsFor() }], false)
         console.log('  no celular a legenda "Conexões" não aparece (sem pílulas):', ok(!/Conexões/.test(t1)))
         console.log('  Wi-Fi ligado não desliga pelo celular (botão desativado):', ok(await evaluate(`[...document.querySelectorAll('button')].find((e) => (e.getAttribute('title') ?? '').startsWith('Wi-Fi:'))?.disabled === true`)))
         console.log('  duplicados do app saem: sem "Perfil da Avell", sem "Modo de energia" do app; ficam Área de transferência e Tailscale:', ok(!/Perfil da Avell|Modo de energia/.test(t1) && /Área de transferência/i.test(t1) && /Tailscale/i.test(t1)))

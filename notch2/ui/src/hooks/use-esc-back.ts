@@ -10,6 +10,8 @@ export function useEscBack(active: boolean, onBack: () => void) {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       if (isEditableTarget(document.activeElement)) return
+      // folha aberta (PanelSheet): ela fecha primeiro e o próximo Esc volta a tela (os dois ouvintes são de captura: sem isto vale o mais antigo)
+      if (document.querySelector('[data-panel-sheet]')) return
       event.stopImmediatePropagation()
       onBack()
     }

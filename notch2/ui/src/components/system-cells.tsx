@@ -10,10 +10,10 @@ export const SYSTEM_ICON = 14
 /** O único espaçamento do cartão Sistema: entre as 2 colunas dos números, entre as fileiras, entre as 5 colunas das ferramentas e entre os grupos */
 export const GAP = 'gap-1'
 
-/** Título de grupo ("Modo Avell", "Telas", "Windows ↗", "Conexões"): sempre este estilo. `busy` só acende o texto ("Trocando…") */
-export function GroupTitle({ children, busy = false }: { children: ReactNode; busy?: boolean }) {
+/** Título de grupo ("Modo Avell", "Telas", "Windows ↗", "Conexões"): sempre este estilo. `busy` só acende o texto ("Trocando…"); `warn` pinta de âmbar (aviso curto no lugar do título) */
+export function GroupTitle({ children, busy = false, warn = false }: { children: ReactNode; busy?: boolean; warn?: boolean }) {
   return (
-    <p data-part="group-title" className={`mb-0.5 truncate text-[10px] leading-3 ${busy ? 'text-white/70' : 'text-white/40'}`}>
+    <p data-part="group-title" className={`mb-0.5 truncate text-[10px] leading-3 ${warn ? 'text-amber-300' : busy ? 'text-white/70' : 'text-white/40'}`}>
       {children}
     </p>
   )

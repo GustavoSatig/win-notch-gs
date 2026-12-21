@@ -256,11 +256,11 @@ test('ícones do cartão Sistema: todos de 14 px (números, energia, ferramentas
 })
 
 test('títulos de grupo: um componente só (10 px, 14 px de linha com o respiro), usado em Conexões, energia, Telas e Windows ↗', () => {
-  assert.match(cells, /mb-0\.5 truncate text-\[10px\] leading-3 \$\{busy \? 'text-white\/70' : 'text-white\/40'\}/)
+  assert.match(cells, /mb-0\.5 truncate text-\[10px\] leading-3 \$\{warn \? 'text-amber-300' : busy \? 'text-white\/70' : 'text-white\/40'\}/)
   assert.equal((devicePanel.match(/<GroupTitle[ >]/g) ?? []).length, 4)
   assert.match(devicePanel, /<GroupTitle>Telas<\/GroupTitle>/)
-  assert.match(devicePanel, /<GroupTitle>\{windowsTitle\}<\/GroupTitle>/)
-  assert.match(devicePanel, /usePlatform\(\) === 'windows' \? 'Windows ↗' : 'Sistema ↗'/)
+  assert.match(devicePanel, /<GroupTitle warn=\{launchNotice !== null\}>\{launchNotice \?\? windowsTitle\}<\/GroupTitle>/) // o aviso "app não achado" ocupa o lugar do título por 5 s
+  assert.match(devicePanel, /platform === 'windows' \? 'Windows ↗' : 'Sistema ↗'/)
   // ninguém mais escreve um título à mão
   assert.equal(/text-\[10px\] leading-\[14px\]/.test(devicePanel), false)
 })
@@ -295,7 +295,7 @@ test('ferramentas: 2 grupos de 5 colunas iguais, célula de 32 px com ícone de 
   for (const label of ['2º plano', 'Docker', 'Impressora', 'Celular', 'Config.', 'Tarefas', 'Captura', 'Bloquear', 'Avell']) assert.ok(devicePanel.includes(`label="${label}"`), label)
   assert.equal(/label="[^"]*↗/.test(devicePanel), false, 'sem seta nos botões')
   assert.match(devicePanel, /label=\{kbCurrent\?\.label \?\? '–'\}/, 'o rótulo do teclado é o layout (US / ABNT)')
-  for (const title of ['Segundo plano: o que abre com o Windows e o que está rodando', 'Docker: containers e imagens', 'Impressora 3D: falta configurar', "'Impressora 3D'", 'Celular: mandar o texto copiado', 'Configurações', 'Gerenciador de Tarefas', 'Captura de tela', 'Bloquear o note', 'Avell Custom Control']) assert.ok(devicePanel.includes(title), title)
+  for (const title of ['Segundo plano: o que abre com o Windows e o que está rodando', 'Docker: containers e imagens', 'Impressora 3D: falta configurar', "'Impressora 3D'", 'Celular: mandar o texto copiado', 'Bloquear o note', 'Avell Custom Control']) assert.ok(devicePanel.includes(title), title)
   assert.match(devicePanel, /`Teclado: \$\{kbCurrent\.label\} \(\$\{kbCurrent\.name\}\)\$\{kbNext \? ` · clique para \$\{kbNext\.label\}` : ''\}`/)
   // pontos da impressora e do celular e o gancho das cenas
   assert.match(devicePanel, /dot=\{printerDot\}/)
@@ -309,8 +309,8 @@ test('ferramentas: 2 grupos de 5 colunas iguais, célula de 32 px com ícone de 
 
 test('Gerenciador de Tarefas e Captura de tela continuam na tela (linha Windows ↗, ícones de antes); o Segundo plano fica no grupo das telas do notch', () => {
   // os dois ícones de antes (Atividade e Tesoura) e os launch de antes; os atalhos soltos e o chip de teclado antigos não voltam
-  assert.match(devicePanel, /case 'taskmgr':\s*return <ToolButton key=\{id\} icon=\{<Activity size=\{SYSTEM_ICON\} \/>\} label="Tarefas" title="Gerenciador de Tarefas" onClick=\{\(\) => actions\.launch\('taskmgr'\)\}/)
-  assert.match(devicePanel, /case 'snip':\s*return <ToolButton key=\{id\} icon=\{<Scissors size=\{SYSTEM_ICON\} \/>\} label="Captura" title="Captura de tela" onClick=\{\(\) => actions\.launch\('snip'\)\}/)
+  assert.match(devicePanel, /case 'taskmgr':\s*return <ToolButton key=\{id\} icon=\{<Activity size=\{SYSTEM_ICON\} \/>\} label="Tarefas" title=\{buttonTitle\('taskmgr', buttonApps\.taskmgr\)\} onClick=\{\(\) => actions\.launch\('taskmgr'\)\}/)
+  assert.match(devicePanel, /case 'snip':\s*return <ToolButton key=\{id\} icon=\{<Scissors size=\{SYSTEM_ICON\} \/>\} label="Captura" title=\{buttonTitle\('snip', buttonApps\.snip\)\} onClick=\{\(\) => actions\.launch\('snip'\)\}/)
   for (const gone of ['SHORTCUTS', 'KeyboardChip']) assert.equal(devicePanel.includes(gone), false, gone)
   assert.match(devicePanel, /<ToolButton key=\{id\} icon=\{<ListChecks size=\{SYSTEM_ICON\} \/>\} label="2º plano"[^>]*onClick=\{onOpenBackground\}/)
   assert.equal(/sc\.target/.test(devicePanel), false, 'o Segundo plano não depende mais de outro botão')

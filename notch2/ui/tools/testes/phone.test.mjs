@@ -1212,7 +1212,7 @@ test('ajuste phone.control: padrão desligado, só booleano true liga, independe
   for (const bad of ['sim', 1, null, 'true']) assert.equal(normalizeSettings({ phone: { control: bad } }).phone.control, false, JSON.stringify(bad))
   // mexer em um não apaga o outro
   const n = normalizeSettings({ phone: { enabled: true, screen: true, control: true } })
-  assert.deepEqual(n.phone, { enabled: true, screen: true, mirror: false, control: true, touchpad: false })
+  assert.deepEqual(n.phone, { enabled: true, screen: true, mirror: false, control: true, touchpad: false, screenMinutes: 5 })
   assert.ok(SETTING_IDS.includes('phone.control'))
   assert.ok(searchSettings('controlar a tela', [], () => true).entries.some((e) => e.id === 'phone.control'))
   assert.ok(searchSettings('mouse e teclado', [], () => true).entries.some((e) => e.id === 'phone.control'))

@@ -17,7 +17,7 @@ const auth = (note: NoteTarget) => ({ Authorization: `Bearer ${note.token}` })
 
 export type ScreenResult = { ok: true; session: ScreenSession } | { ok: false; error: ScreenError }
 
-async function control(note: NoteTarget, part: 'start' | 'switch' | 'control', payload: { screen: number } | { on: boolean }): Promise<ScreenResult> {
+async function control(note: NoteTarget, part: 'start' | 'switch' | 'control' | 'renew', payload: { screen: number } | { on: boolean } | Record<string, never>): Promise<ScreenResult> {
   const url = noteUrl(note.host, `/api/screen/${part}`)
   if (!url) return { ok: false, error: 'network' }
   const abort = new AbortController()
@@ -42,7 +42,10 @@ async function control(note: NoteTarget, part: 'start' | 'switch' | 'control', p
   }
 }
 
-/** Abre uma sessão de 5 min na tela `screen` (0 = principal). O PC mostra o aviso "Tela vista" */
+/** Renova a sessão aberta (o "Continuar" dos últimos 30 s): mesma sessão e mesma imagem, prazo novo; o PC mostra o aviso de novo */
+export const screenRenew = (note: NoteTarget) => control(note, 'renew', {})
+
+/** Abre uma sessão (5, 15 ou 30 min, como o PC estiver ajustado) na tela `screen` (0 = principal). O PC mostra o aviso "Tela vista" */
 export const screenStart = (note: NoteTarget, screen: number) => control(note, 'start', { screen })
 
 /** Troca de tela na mesma sessão (o prazo continua o mesmo) */

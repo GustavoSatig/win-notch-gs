@@ -171,7 +171,7 @@ test('ajuste phone.touchpad: desligado por padrão, só booleano true liga, inde
   assert.equal(DEFAULT_SETTINGS.phone.touchpad, false)
   assert.equal(normalizeSettings({}).phone.touchpad, false)
   for (const bad of ['sim', 1, null, 'true']) assert.equal(normalizeSettings({ phone: { touchpad: bad } }).phone.touchpad, false, JSON.stringify(bad))
-  assert.deepEqual(normalizeSettings({ phone: { enabled: true, touchpad: true } }).phone, { enabled: true, screen: false, mirror: false, control: false, touchpad: true })
+  assert.deepEqual(normalizeSettings({ phone: { enabled: true, touchpad: true } }).phone, { enabled: true, screen: false, mirror: false, control: false, touchpad: true, screenMinutes: 5 })
   assert.ok(SETTING_IDS.includes('phone.touchpad'))
   assert.ok(searchSettings('touchpad', [], () => true).entries.some((e) => e.id === 'phone.touchpad'))
   assert.equal(searchSettings('touchpad', [], (c) => c !== 'phone').entries.some((e) => e.id === 'phone.touchpad'), false)

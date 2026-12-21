@@ -602,6 +602,20 @@ export function cleanTyped(text: string): string {
   return text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '').replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '')
 }
 
+/** Quando o celular oferece [Continuar]: nos últimos tantos segundos da sessão */
+export const RENEW_OFFER_S = 30
+
+/** Quanto dura a sessão (5, 15 ou 30 min), pelo que falta logo depois de abrir ou renovar: o mais perto dos três */
+export function sessionMinutes(untilMs: number, nowMs: number): 5 | 15 | 30 {
+  const min = (untilMs - nowMs) / 60000
+  return min > 22.5 ? 30 : min > 10 ? 15 : 5
+}
+
+/** O [Continuar +N min] aparece? Só nos últimos 30 s e antes de acabar */
+export function canOfferRenew(leftSeconds: number): boolean {
+  return leftSeconds > 0 && leftSeconds <= RENEW_OFFER_S
+}
+
 /** Segundos que faltam (nunca negativo) */
 export function screenLeftSeconds(until: number, now: number): number {
   return Math.max(0, Math.ceil((until - now) / 1000))

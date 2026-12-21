@@ -99,7 +99,7 @@ namespace Notch2.ScreenShare {
         const int UOI_NAME = 2;
         const uint MONITORINFOF_PRIMARY = 1;
 
-        const int LIFE_MAX_S = 600;       // vida máxima do processo (a sessão do celular é de 5 min)
+        const int LIFE_MAX_S = 2100;      // vida máxima do processo: 35 min (a sessão do celular é de 5, 15 ou 30 min)
         const int WATCH_MS = 300;         // a cada quanto confere a autorização, mesmo sem pedido de quadro
         const int SAME_MAX = 20;          // depois de tantos "igual" seguidos manda um JPEG de qualquer jeito (a amostra pode não ver uma mudança pequena)
         const int SIDE_MIN = 320, SIDE_MAX = 3840, QUALITY_MIN = 20, QUALITY_MAX = 90;

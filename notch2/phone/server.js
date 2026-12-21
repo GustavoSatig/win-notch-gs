@@ -12,7 +12,7 @@
 // GET /api/pc devolve o estado do PC (bateria, CPU, volume...) e a cota do Claude; a ponte só passa o pedido por arquivo, nunca mexe no sistema.
 // Parte 5: GET /api/apps (apps do Iniciar e fixados) e GET /api/running (apps abertos) vêm do host pelo mesmo caminho; abrir, fechar, forçar e a energia
 // (com contagem de 15 s no notch) são ações da lista de /api/action. GET /api/running/icon?id=<12 hex> devolve o PNG do ícone de um app da última lista.
-// Ver a tela do PC (screen.js): POST /api/screen/start|switch|stop, GET /api/screen/stream (quadros em fluxo contínuo) e GET /api/screen/frame (um JPEG por consulta, plano B); o host autoriza (tela.ativa), o
+// Ver a tela do PC (screen.js): POST /api/screen/start|switch|renew|stop, GET /api/screen/stream (quadros em fluxo contínuo) e GET /api/screen/frame (um JPEG por consulta, plano B); o host autoriza (tela.ativa), o
 // capturador roda num processo à parte e nada de imagem vai para o disco. Zoom nítido: POST /api/screen/view { x, y, w, h } | { full: true }. Controlar: POST /api/screen/control { on } e POST /api/screen/input { kind, ... }
 // (mouse e teclado, só com o ajuste do PC; o texto digitado nunca vai a log).
 // O notch inteiro no celular (mirror.js, relay.js): GET /api/mirror (long-poll, só com o ajuste ligado no PC) entrega o espelho saneado e
@@ -354,10 +354,10 @@ function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, no
         opened.attach(res);
         return;
       }
-      if (part === 'start' || part === 'switch' || part === 'control' || part === 'stop') {
+      if (part === 'start' || part === 'switch' || part === 'control' || part === 'renew' || part === 'stop') {
         if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
         let data;
-        if (part !== 'stop') {
+        if (part !== 'stop' && part !== 'renew') {
           const parsed = await readJson(req);
           if (!parsed.ok) return send(res, parsed.status, parsed.body, parsed.status === 413 ? { Connection: 'close' } : {});
           data = parsed.data;

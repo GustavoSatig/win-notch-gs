@@ -133,6 +133,7 @@ export const SETTING_IDS = [
   'phone.screen',
   'phone.mirror',
   'phone.control',
+  'phone.screenMinutes',
   // Atalhos do celular
   'shortcuts.list',
   'phone.touchpad',

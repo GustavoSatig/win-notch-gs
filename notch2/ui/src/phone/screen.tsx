@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { screenControl, screenFrame, screenStart, screenStop, screenStream, screenSwitch } from './screen-api'
+import { screenControl, screenFrame, screenRenew, screenStart, screenStop, screenStream, screenSwitch } from './screen-api'
 import { ControlSwitch, KeyboardChip, ModeChips, ScreenKeyboard } from './screen-control'
 import {
+  canOfferRenew,
   clampView,
   ENDING_ERRORS,
   FIT,
@@ -17,6 +18,7 @@ import {
   SCREEN_ERROR_TEXT,
   screenLabel,
   screenLeftSeconds,
+  sessionMinutes,
   type InputBody,
   type Point,
   type ScreenError,
@@ -33,7 +35,7 @@ import { useViewGestures, viewGeometry } from './use-view-gestures'
 import { useWakeLock } from './use-wake-lock'
 import type { NoteTarget } from './phone-api'
 
-// "Ver e controlar a tela do PC" no detalhe de um note: só aparece com o ajuste "ver a tela" ligado no PC. Abre uma sessão de 5 min (o PC mostra "Tela vista" no
+// "Ver e controlar a tela do PC" no detalhe de um note: só aparece com o ajuste "ver a tela" ligado no PC. Abre uma sessão de 5, 15 ou 30 min ("Cada sessão dura", no PC; o PC mostra "Tela vista" no
 // notch) e recebe os quadros JPEG em fluxo contínuo (até 5 por segundo; sem o fluxo, um por consulta); em tela cheia, com zoom de pinça (1× a 4×), arrasto, chips de tela e [Parar]. Com o ajuste "controlar a
 // tela" também ligado no PC, o visualizador ganha a chave "Controlar" (desligada ao abrir): toque = clique, segurar = botão direito, dois dedos juntos = rolagem,
 // botão Teclado e fileira de teclas e combinações (Ctrl+C, Alt+Tab...). No modo "Touchpad" o dedo move um ponteiro desenhado aqui na hora (e o PC acompanha), um toque clica,
@@ -49,10 +51,10 @@ const CHIP_ON = 'flex h-9 shrink-0 items-center rounded-full bg-emerald-400 px-3
 /** Motivos depois dos quais "Continuar vendo" não adianta (é preciso mexer no PC ou no painel antes) */
 const NO_CONTINUE: readonly ScreenError[] = ['revoked', 'owner', 'closed', 'apioff', 'off', 'game', 'busy', 'limit']
 
-/** Por que a sessão acabou: um motivo da ponte, o prazo de 5 min ou o próprio [Parar] (esse não mostra aviso) */
+/** Por que a sessão acabou: um motivo da ponte, o prazo da sessão ou o próprio [Parar] (esse não mostra aviso) */
 type Ended = ScreenError | 'time' | 'user'
 
-const ENDED_TEXT = (reason: Exclude<Ended, 'user'>): string => (reason === 'time' ? 'Passaram os 5 minutos. Toque em "Continuar vendo" para abrir outra sessão (o PC avisa de novo).' : SCREEN_ERROR_TEXT[reason])
+const ENDED_TEXT = (reason: Exclude<Ended, 'user'>): string => (reason === 'time' ? 'A sessão acabou. Toque em "Continuar vendo" para abrir outra sessão (o PC avisa de novo).' : SCREEN_ERROR_TEXT[reason])
 
 export function PcScreen({ note, info, gameMode, blocked, onRevoked }: { note: NoteTarget; info: ScreenInfo | null; gameMode: boolean; blocked: boolean; onRevoked: () => void }) {
   const { host, token } = note
@@ -169,6 +171,9 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
   const [now, setNow] = useState(() => Date.now())
   const [view, setView] = useState<View>(FIT)
   const [switching, setSwitching] = useState(false)
+  const [renewing, setRenewing] = useState(false)
+  // quanto dura cada renovação (5, 15 ou 30 min): vem do tamanho da sessão logo depois de abrir ou renovar
+  const [minutes, setMinutes] = useState(() => sessionMinutes(initial.until, Date.now()))
   const [toggling, setToggling] = useState(false)
   const [keyboard, setKeyboard] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -422,6 +427,20 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
     } else if (result.error !== 'network' && result.error !== 'timeout' && result.error !== 'capture') onEndRef.current(result.error)
   }
 
+  // [Continuar +N min] nos últimos 30 s (o aviso fica dentro da caixa dos gestos, que captura o ponteiro: ele corta o pointerdown para o toque virar clique): o PC regrava o prazo da mesma sessão; a imagem não fecha nem pisca
+  const renew = async () => {
+    if (renewing) return
+    setRenewing(true)
+    const result = await screenRenew(note)
+    setRenewing(false)
+    if (result.ok) {
+      setSession(result.session)
+      setMinutes(sessionMinutes(result.session.until, Date.now()))
+      setNow(Date.now())
+    } else if (ENDING_ERRORS.includes(result.error)) onEndRef.current(result.error)
+    else flash(SCREEN_ERROR_TEXT[result.error]) // limite e falhas: a sessão segue até o prazo de antes, com o aviso na tela
+  }
+
   const toggleControl = async () => {
     if (toggling) return
     setToggling(true)
@@ -603,6 +622,14 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
           <p role="status" className="absolute top-2 rounded-full bg-black/70 px-3 py-1 text-xs font-semibold text-amber-300">
             Sem sinal, tentando de novo…
           </p>
+        )}
+        {canOfferRenew(left) && (
+          <div data-screen-renew="" role="status" onPointerDown={(e) => e.stopPropagation()} className="absolute bottom-12 flex items-center gap-2 rounded-2xl bg-black/80 py-1.5 pl-3 pr-1.5 text-xs font-semibold text-white/85 ring-1 ring-white/15">
+            <span className="tabular-nums">Acaba em {formatLeft(left)}</span>
+            <button type="button" disabled={renewing} onClick={() => void renew()} className="flex h-9 items-center rounded-full bg-emerald-400 px-3 text-xs font-semibold text-black transition active:scale-95 disabled:opacity-50">
+              {renewing ? 'Renovando…' : `Continuar +${minutes} min`}
+            </button>
+          </div>
         )}
         {notice && (
           <p role="status" className="absolute bottom-2 mx-3 rounded-2xl bg-black/80 px-3 py-2 text-center text-xs font-semibold text-amber-300">

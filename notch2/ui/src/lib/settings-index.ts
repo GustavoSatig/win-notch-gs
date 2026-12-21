@@ -108,6 +108,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'phone.mirror': { page: 'phoneRemote', label: 'Notch inteiro no celular', keywords: 'celular notch inteiro espelho espelhar claude sessoes pedidos permitir midia aba agora', caps: ['phone'] },
   'phone.touchpad': { page: 'phoneRemote', label: 'Usar o celular como touchpad e teclado', keywords: 'celular touchpad teclado mouse controle remoto sofá deitado sem ver a tela rolar clicar digitar', caps: ['phone'] },
   'phone.control': { page: 'phoneRemote', label: 'Deixar o celular controlar a tela', keywords: 'celular controlar tela mouse teclado clicar digitar rolar remoto acesso remoto esc cortar anticheat', caps: ['phone'] },
+  'phone.screenMinutes': { page: 'phoneRemote', label: 'Cada sessão da tela dura', keywords: 'celular tela sessao duracao tempo minutos 5 15 30 continuar renovar mais longa ver controlar', caps: ['phone'] },
   'shortcuts.list': { page: 'shortcuts', label: 'Atalhos do celular', keywords: 'atalho atalhos sequencia passos botao celular modo trabalho modo jogo avell volume abrir app macro rotina', caps: ['shortcuts', 'phone'] },
   'modules.claude': { page: 'modules', label: 'Módulo Claude', keywords: 'ligar desligar' },
   'modules.claudeDesktop': { page: 'modules', label: 'Módulo Claude Desktop', keywords: 'ligar desligar' },

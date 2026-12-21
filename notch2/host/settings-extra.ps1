@@ -325,8 +325,18 @@ function ConvertTo-UiWinKey($winKey) {
 }
 
 # ---------- Celular ----------
-# celular (pt) <-> phone (UI): { ligado, verTela, notchInteiro, controlarTela, touchpad } <-> { enabled, screen, mirror, control, touchpad }. Padrão: tudo desligado; valor que não é booleano = padrão; chave desconhecida é descartada
+# celular (pt) <-> phone (UI): { ligado, verTela, notchInteiro, controlarTela, touchpad, minutosTela } <-> { enabled, screen, mirror, control, touchpad, screenMinutes }. Padrão: tudo desligado; valor que não é booleano = padrão; chave desconhecida é descartada
 # verTela = "Deixar o celular ver a tela do PC"; controlarTela = "Deixar o celular controlar a tela" (mouse e teclado; só vale com verTela ligado) (screen-share.ps1); notchInteiro = "Notch inteiro no celular" (phone-mirror.ps1); touchpad = "Usar o celular como touchpad e teclado" (sem ver a tela; input-share.ps1)
+# minutosTela = "Cada sessão da tela dura": 5, 15 ou 30 minutos (screen-share.ps1); ausente, texto ou outro número = 5
+function ConvertTo-PhoneScreenMinutes($v) {
+    if ($null -eq $v -or $v -is [bool] -or $v -is [string]) { return 5 }
+    $n = 0
+    try { $n = [int]$v } catch { return 5 }
+    if ([double]$v -ne [double]$n) { return 5 }
+    if ($n -in 5, 15, 30) { return $n }
+    5
+}
+
 function ConvertTo-PhoneSettings($raw) {
     [ordered]@{
         ligado        = (ConvertTo-ExtraBool (Get-ExtraProp $raw 'ligado') $false)
@@ -334,19 +344,20 @@ function ConvertTo-PhoneSettings($raw) {
         notchInteiro  = (ConvertTo-ExtraBool (Get-ExtraProp $raw 'notchInteiro') $false)
         controlarTela = (ConvertTo-ExtraBool (Get-ExtraProp $raw 'controlarTela') $false)
         touchpad      = (ConvertTo-ExtraBool (Get-ExtraProp $raw 'touchpad') $false)
+        minutosTela   = (ConvertTo-PhoneScreenMinutes (Get-ExtraProp $raw 'minutosTela'))
     }
 }
 
 # UI (en: { enabled, screen, mirror, control, touchpad }) -> celular (pt) validado; recebe a mensagem inteira (campo phone)
 function ConvertFrom-UiPhone($msg) {
     $phoneUi = Get-ExtraProp $msg 'phone'
-    ConvertTo-PhoneSettings @{ ligado = (Get-ExtraProp $phoneUi 'enabled'); verTela = (Get-ExtraProp $phoneUi 'screen'); notchInteiro = (Get-ExtraProp $phoneUi 'mirror'); controlarTela = (Get-ExtraProp $phoneUi 'control'); touchpad = (Get-ExtraProp $phoneUi 'touchpad') }
+    ConvertTo-PhoneSettings @{ ligado = (Get-ExtraProp $phoneUi 'enabled'); verTela = (Get-ExtraProp $phoneUi 'screen'); notchInteiro = (Get-ExtraProp $phoneUi 'mirror'); controlarTela = (Get-ExtraProp $phoneUi 'control'); touchpad = (Get-ExtraProp $phoneUi 'touchpad'); minutosTela = (Get-ExtraProp $phoneUi 'screenMinutes') }
 }
 
 # celular (pt) -> UI (en)
 function ConvertTo-UiPhone($phone) {
     $clean = ConvertTo-PhoneSettings $phone
-    @{ enabled = [bool]$clean.ligado; screen = [bool]$clean.verTela; mirror = [bool]$clean.notchInteiro; control = [bool]$clean.controlarTela; touchpad = [bool]$clean.touchpad }
+    @{ enabled = [bool]$clean.ligado; screen = [bool]$clean.verTela; mirror = [bool]$clean.notchInteiro; control = [bool]$clean.controlarTela; touchpad = [bool]$clean.touchpad; screenMinutes = [int]$clean.minutosTela }
 }
 
 # ---------- API local ----------

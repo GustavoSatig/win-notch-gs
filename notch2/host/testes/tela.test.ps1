@@ -62,7 +62,7 @@ function Advance([double]$seconds) { $script:clockNow = $script:clockNow.AddSeco
 function Reset-Tela {
     Stop-ScreenShare 'teste'
     $script:uiReady = $true; $script:gameOn = $false; $script:fullscreen = $false; $script:anticheat = $false; $script:screens = 2
-    $script:notchSettings.celular.verTela = $true; $script:notchSettings.celular.controlarTela = $false; $script:notchSettings.api.ligada = $true
+    $script:notchSettings.celular.verTela = $true; $script:notchSettings.celular.controlarTela = $false; $script:notchSettings.celular.Remove("minutosTela"); $script:notchSettings.api.ligada = $true
     $script:screenStamps.Clear(); $script:screenSent = ''; $script:screenCount = @{ n = 1; at = -1000.0 }
     $script:ui.Clear(); $script:logLines.Clear(); $script:anticheatCalls = 0
     $script:apiStamps.Clear()
@@ -423,6 +423,78 @@ $script:notchSettings.celular.controlarTela = $true; $script:notchSettings.celul
 Advance 11
 $a = Request-Pass 'tela-ctl-12' (Req 'state.get')
 Check 'state.get: controlarTela sem verTela = falso' @($a.resultado.verTela, $a.resultado.controlarTela) @($false, $false)
+
+# ----- 9b. sessão mais longa (celular.minutosTela) e screen.renew (o "Continuar" do celular) -----
+Reset-Tela
+$script:notchSettings.celular.Remove('minutosTela')
+$r = Start-ScreenShare 0
+Check 'sem minutosTela: a sessão dura 5 min' (((ConvertTo-Utc (Get-AuthText 'ate')) - (ConvertTo-Utc (Get-AuthText 'inicio'))).TotalSeconds) 300
+foreach ($case in @(@(5, 300), @(15, 900), @(30, 1800), @(7, 300), @(0, 300), @('15', 300), @($true, 300), @($null, 300), @(60, 300))) {
+    Reset-Tela
+    $script:notchSettings.celular.minutosTela = $case[0]
+    [void](Start-ScreenShare 0)
+    Check "minutosTela $($case[0]): a sessão dura $($case[1]) s" (((ConvertTo-Utc (Get-AuthText 'ate')) - (ConvertTo-Utc (Get-AuthText 'inicio'))).TotalSeconds) $case[1]
+}
+Reset-Tela
+Check 'renovar sem sessão = falhou' (Refusal (Update-ScreenShareDeadline)) 'False|falhou'
+$script:notchSettings.celular.minutosTela = 15
+$script:notchSettings.celular.controlarTela = $true
+$r = Start-ScreenShare 1
+[void](Set-ScreenControl $true)
+$id = (Read-Auth).sessao
+Advance 870
+$script:logLines.Clear(); $script:ui.Clear()
+$n = Update-ScreenShareDeadline
+Check 'renovar aos 14:30: ok, mesma sessão, mesma tela, controle mantido' @($n.ok, $n.resultado.sessao, $n.resultado.tela, $n.resultado.controle) @($true, $id, 1, $true)
+Check 'renovar: arquivo com o prazo novo (15 min a partir de agora) e sem trocar nada mais' @((Get-AuthText 'sessao'), (Read-Auth).tela, (Read-Auth).controle, (((ConvertTo-Utc (Get-AuthText 'ate')) - $script:clockNow).TotalSeconds)) @($id, 1, $true, 900)
+Check 'renovar: o início da sessão não muda' ((ConvertTo-Utc (Get-AuthText 'inicio')) -eq $script:clockNow.AddSeconds(-870)) $true
+Check 'renovar: a interface recebe screenShare de novo com o prazo novo' @((Last-Ui).on, (Last-Ui).screen, (Last-Ui).control, ([long](Last-Ui).until -eq (ConvertTo-ScreenMs $script:clockNow.AddSeconds(900)))) @($true, 1, $true, $true)
+Check 'renovar: log só com a palavra e a origem' @($script:logLines) @('Tela: sessão renovada (celular)')
+Advance 100; Update-ScreenShare
+Check 'depois do prazo antigo a sessão continua (o timer usa o prazo novo)' @((Test-ScreenShareOn), (Test-Path $SCREEN_FILE)) @($true, $true)
+Advance 800; Update-ScreenShare
+Check 'no prazo novo a sessão acaba' @((Test-ScreenShareOn), (Test-Path $SCREEN_FILE)) @($false, $false)
+# renovar conta no limite de 6 sessões em 10 min
+Reset-Tela
+$script:notchSettings.celular.minutosTela = 30
+[void](Start-ScreenShare 0)
+foreach ($i in 1..5) { [void](Update-ScreenShareDeadline) }
+Check 'renovar conta no limite: a sexta marca passou' $script:screenStamps.Count 6
+$stamp = (Read-Auth).ate
+Check 'renovar acima do limite = limite, e o prazo fica como estava' @((Refusal (Update-ScreenShareDeadline)), (Read-Auth).ate, (Test-ScreenShareOn)) @('False|limite', $stamp, $true)
+Advance 601
+Check 'passada a janela de 10 min, renovar volta a valer' (Refusal (Update-ScreenShareDeadline)) 'True|'
+# recusas: jogo, tela cheia, anti-cheat, ajuste desligado, vencida
+foreach ($case in @(
+    @('Modo Jogo', { $script:gameOn = $true }, { $script:gameOn = $false }),
+    @('tela cheia', { $script:fullscreen = $true }, { $script:fullscreen = $false }),
+    @('anti-cheat', { $script:anticheat = $true }, { $script:anticheat = $false }))) {
+    Reset-Tela
+    [void](Start-ScreenShare 0)
+    $before = (Read-Auth).ate
+    & $case[1]
+    Check "renovar com $($case[0]) = jogo (prazo intacto)" @((Refusal (Update-ScreenShareDeadline)), (Read-Auth).ate) @('False|jogo', $before)
+    & $case[2]
+}
+Reset-Tela
+[void](Start-ScreenShare 0)
+$script:notchSettings.celular.verTela = $false
+Check 'renovar com o ajuste de ver a tela desligado = modulo' (Refusal (Update-ScreenShareDeadline)) 'False|modulo'
+$script:notchSettings.celular.verTela = $true
+Advance 301
+Check 'renovar depois do prazo = falhou (não ressuscita)' (Refusal (Update-ScreenShareDeadline)) 'False|falhou'
+Reset-Tela
+# pela API
+Clear-Dirs
+[void](Start-ScreenShare 0)
+$a = Request-Pass 'tela-renew-01' (Req 'screen.renew')
+Check 'API screen.renew: ok, mesma sessão' @($a.ok, ([string]$a.resultado.sessao).Length, ([string]$a.resultado.sessao -ceq (Get-AuthText 'sessao'))) @($true, 16, $true)
+Check 'API screen.renew: log com a ação e a origem' ($script:logLines | Where-Object { $_ -like 'API:*' }) 'API: screen.renew (celular) ok'
+$script:gameOn = $true
+$a = Request-Pass 'tela-renew-02' (Req 'screen.renew')
+Check 'API screen.renew no Modo Jogo = jogo (não passa)' @($a.ok, $a.erro) @($false, 'jogo')
+$script:gameOn = $false
+Reset-Tela
 
 # ----- 10. nenhum dado sensível no log nem na interface -----
 Reset-Tela; Clear-Dirs

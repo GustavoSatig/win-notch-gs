@@ -174,7 +174,11 @@ Check 'config: controlarTela com lixo vira padrão' @((ConvertTo-PhoneSettings @
 Check 'config: controlarTela ligado sem mexer nos outros' @((ConvertTo-PhoneSettings @{ controlarTela = $true }).controlarTela, (ConvertTo-PhoneSettings @{ controlarTela = $true }).verTela, (ConvertTo-PhoneSettings @{ controlarTela = $true }).ligado) @($true, $false, $false)
 Check 'config: UI -> pt (control)' @((ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ enabled = $true; screen = $true; control = $true } })).controlarTela, (ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ enabled = $true; screen = $true } })).controlarTela, (ConvertFrom-UiPhone ([pscustomobject]@{})).controlarTela) @($true, $false, $false)
 Check 'config: pt -> UI (control)' @((ConvertTo-UiPhone @{ ligado = $true; verTela = $true; controlarTela = $true }).control, (ConvertTo-UiPhone @{ ligado = $true }).control, (ConvertTo-UiPhone $null).control) @($true, $false, $false)
-Check 'config: ida e volta mantém os cinco' ((ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ enabled = $true; screen = $true; mirror = $true; control = $true; touchpad = $true } })).Values -join ',') 'True,True,True,True,True'
+Check 'config: ida e volta mantém os cinco (e os minutos da tela, 5 por padrão)' ((ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ enabled = $true; screen = $true; mirror = $true; control = $true; touchpad = $true } })).Values -join ',') 'True,True,True,True,True,5'
+foreach ($case in @(@(5, 5), @(15, 15), @(30, 30), @(7, 5), @(0, 5), @(60, 5), @('15', 5), @($true, 5), @($null, 5), @(15.5, 5))) {
+    Check "config: screenMinutes $($case[0]) vira $($case[1]) e volta igual" @((ConvertFrom-UiPhone ([pscustomobject]@{ phone = [pscustomobject]@{ screenMinutes = $case[0] } })).minutosTela, (ConvertTo-UiPhone @{ minutosTela = $case[0] }).screenMinutes) @($case[1], $case[1])
+}
+Check 'config: sem minutosTela no arquivo = 5' (ConvertTo-PhoneSettings @{ ligado = $true }).minutosTela 5
 
 Stop-Phone
 Remove-Item $DATA -Recurse -Force -ErrorAction SilentlyContinue

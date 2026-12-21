@@ -8,7 +8,7 @@
 #   pedido com mais de 2 KB, de id fora do padrão ou com mais de 30 s é recusado; no máximo 10 pedidos a cada 10 s;
 #   no Modo Jogo só passam as ações leves (ping, game.off, game.toggle, mídia, som, microfone e screen.stop).
 # input.start | input.stop: touchpad e teclado pelo celular, sem ver a tela (input-share.ps1; tipo de plano "input", mesmo caminho do "screen").
-# screen.start | screen.switch | screen.control | screen.stop: ver e controlar a tela do PC pelo celular (screen-share.ps1). Tipo de plano "screen": a ação roda e
+# screen.start | screen.switch | screen.control | screen.renew | screen.stop: ver e controlar a tela do PC pelo celular (screen-share.ps1). Tipo de plano "screen": a ação roda e
 #   preenche ok, erro e resultado do próprio pedido ({ sessao, ate, telas, tela, controle }); state.get ganha telas (quantas), verTela e controlarTela (os dois ajustes).
 # Ao abrir e fechar o notch as duas pastas são esvaziadas (pedido feito com o notch fechado nunca roda depois);
 #   respostas com menos de 5 s ficam para quem pediu (inclusive a do notch.reopen) e as de mais de 60 s são apagadas a cada leitura.
@@ -81,6 +81,7 @@ $API_ACTIONS = [ordered]@{
     'screen.start'      = @{ values = $null; range = @(0, 3); game = $false }   # ver a tela pelo celular (screen-share.ps1): valor = índice da tela, 0 = principal
     'screen.switch'     = @{ values = $null; range = @(0, 3); game = $false }
     'screen.control'    = @{ values = $null; range = @(0, 1); game = $false }   # liga (1) ou desliga (0) o controle de mouse e teclado da sessão aberta
+    'screen.renew'      = @{ values = $null; game = $false }                     # "Continuar": renova o prazo da sessão aberta (valor ignorado)
     'screen.stop'       = @{ values = $null; game = $true }                      # cortar passa no Modo Jogo
     # Atalhos do celular (shortcuts.ps1): shortcuts.list é consulta; shortcut.run leva o id do atalho (8 letras/números). No Modo Jogo o host decide pelo 1º passo do atalho
     'shortcuts.list'    = @{ values = $null; game = $true; quiet = $true }
@@ -210,7 +211,7 @@ function ConvertTo-ApiMessage([string]$acao, $valor, $ctx) {
             return @{ ok = $true; kind = 'host' }
         }
         { $_ -cin 'shortcuts.list', 'shortcut.run' } { return @{ ok = $true; kind = 'shortcut'; acao = $acao; valor = $valor } }   # shortcuts.ps1 confere o atalho e responde na hora de rodar
-        { $_ -cin 'screen.start', 'screen.switch', 'screen.control', 'screen.stop' } { return @{ ok = $true; kind = 'screen'; acao = $acao; valor = $valor } }   # as recusas e o resultado vêm do screen-share.ps1 na hora de rodar
+        { $_ -cin 'screen.start', 'screen.switch', 'screen.control', 'screen.renew', 'screen.stop' } { return @{ ok = $true; kind = 'screen'; acao = $acao; valor = $valor } }   # as recusas e o resultado vêm do screen-share.ps1 na hora de rodar
         { $_ -cin 'input.start', 'input.stop' } { return @{ ok = $true; kind = 'input'; acao = $acao } }   # as recusas e o resultado vêm do input-share.ps1 na hora de rodar   # as recusas e o resultado vêm do screen-share.ps1 na hora de rodar
     }
     New-ApiRefusal 'acao'

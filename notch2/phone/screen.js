@@ -724,6 +724,22 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
       });
     },
 
+    /** POST /api/screen/renew -> 200 { until, screens, screen, control }: o "Continuar" aos 30 s do fim. O host regrava o tela.ativa com o prazo novo (mesma sessão) e a ponte só atualiza o prazo: a imagem e o capturador continuam */
+    renew(device) {
+      return serial(async () => {
+        if (!session) return refuse(409, 'parada');
+        if (session.deviceId !== device.id) return refuse(409, 'ocupada');
+        const asked = await askHost('screen.renew', null);
+        if (!asked.ok) return { status: asked.status, body: asked.body };
+        const grant = parseGrant(asked.answer.resultado);
+        if (!session || !grant || grant.id !== session.id) return refuse(409, 'parada');
+        session.untilMs = grant.untilMs;
+        session.control = grant.control;
+        log('tela: renovada');
+        return { status: 200, body: view(session) };
+      });
+    },
+
     /** POST /api/screen/stop -> 200 { ok: true } (sem sessão também: parar é idempotente) */
     stop(device) {
       return serial(async () => {

@@ -92,6 +92,12 @@ function screenHost(env, state = {}) {
       write(state.session, state.screen, state.until);
       return { ok: true, resultado: { sessao: state.session, ate: new Date(state.until).toISOString(), telas: state.screens, tela: state.screen, controle: state.control } };
     }
+    if (req.acao === 'screen.renew') {
+      if (!state.session) return { ok: false, erro: 'falhou' };
+      state.until = Date.now() + state.sessionMs; // mesma sessão, prazo novo
+      write(state.session, state.screen, state.until);
+      return { ok: true, resultado: { sessao: state.session, ate: new Date(state.until).toISOString(), telas: state.screens, tela: state.screen, controle: Boolean(state.control) } };
+    }
     if (req.acao === 'screen.switch') {
       if (!state.session) return { ok: false, erro: 'falhou' };
       state.screen = req.valor;
@@ -121,6 +127,7 @@ async function setup({ screenOptions = {}, host = {}, boots = {} } = {}) {
     api,
     start: (body = {}) => raw(env, dev.token, { method: 'POST', url: '/api/screen/start', body }),
     sw: (body) => raw(env, dev.token, { method: 'POST', url: '/api/screen/switch', body }),
+    renew: () => raw(env, dev.token, { method: 'POST', url: '/api/screen/renew', body: {} }),
     stop: () => raw(env, dev.token, { method: 'POST', url: '/api/screen/stop', body: {} }),
     frame: () => raw(env, dev.token, { url: '/api/screen/frame' }),
     control: (on) => raw(env, dev.token, { method: 'POST', url: '/api/screen/control', body: { on } }),
@@ -171,7 +178,7 @@ const JPEG_OK = (buf) => buf.length > 4 && buf[0] === 0xff && buf[1] === 0xd8 &&
 test('sem Bearer = 401; sem dono = 403; método errado = 405; em todas as rotas da tela', async () => {
   const t = await setup();
   try {
-    for (const [method, url] of [['POST', '/api/screen/start'], ['POST', '/api/screen/switch'], ['POST', '/api/screen/control'], ['POST', '/api/screen/input'], ['POST', '/api/screen/stop'], ['GET', '/api/screen/frame']]) {
+    for (const [method, url] of [['POST', '/api/screen/start'], ['POST', '/api/screen/switch'], ['POST', '/api/screen/control'], ['POST', '/api/screen/renew'], ['POST', '/api/screen/input'], ['POST', '/api/screen/stop'], ['GET', '/api/screen/frame']]) {
       const noBearer = await raw(t.env, null, { method, url, body: method === 'POST' ? {} : undefined });
       assert.equal(noBearer.status, 401, `${method} ${url} sem Bearer`);
       const noOwner = await raw(t.env, null, { method, url, headers: { Authorization: `Bearer ${t.token}`, 'Tailscale-User-Login': 'outro@example.com' } });
@@ -357,6 +364,44 @@ test('switch: pede screen.switch ao host, mantém o prazo, o capturador passa a 
     const refused = await t.sw({ screen: 1 });
     assert.equal(refused.status, 409);
     assert.deepEqual(refused.json, { error: 'falhou' });
+  } finally {
+    t.done();
+  }
+});
+
+test('renew: sem sessão = parada; com sessão pede screen.renew, estende o prazo sem fechar nem reabrir o capturador, mantém tela e controle; o host recusa = status traduzido', async () => {
+  const t = await setup({ host: { sessionMs: 1500 }, screenOptions: { floorMs: 0 } });
+  try {
+    assert.deepEqual((await t.renew()).json, { error: 'parada' });
+    assert.deepEqual(t.hostCalls(), [], 'sem sessão nada vai ao host');
+    const first = await t.start({ screen: 1 });
+    assert.ok(await waitFor(() => t.pids().length === 1), 'capturador aberto');
+    const pid = t.pids()[0].pid;
+    await t.control(true);
+    t.state.sessionMs = 300000;
+    const r = await t.renew();
+    assert.equal(r.status, 200);
+    assert.deepEqual(Object.keys(r.json).sort(), ['control', 'screen', 'screens', 'until']);
+    assert.ok(r.json.until > first.json.until + 100000, 'prazo novo');
+    assert.equal(r.json.screen, 1);
+    assert.equal(r.json.control, true);
+    assert.deepEqual(t.api.requests.pop(), { formato: 1, acao: 'screen.renew', valor: null, origem: 'celular' });
+    // passado o prazo antigo a sessão continua: o mesmo capturador, a mesma imagem
+    await new Promise((resolve) => setTimeout(resolve, 1700));
+    assert.ok(isUp(pid), 'o capturador é o mesmo e continua');
+    assert.equal(t.pids().length, 1, 'nenhum capturador novo');
+    assert.equal((await t.frame()).status, 200);
+    assert.doesNotMatch(t.logText(), /tela: encerrada/);
+    assert.match(t.logText(), /tela tela: renovada|tela: renovada/);
+    // recusas do host
+    for (const [erro, status, error] of [['limite', 429, 'limite'], ['jogo', 409, 'jogo'], ['modulo', 409, 'tela-desligada']]) {
+      t.state.refuse = erro;
+      const refused = await t.renew();
+      assert.equal(refused.status, status, erro);
+      assert.deepEqual(refused.json, { error });
+    }
+    t.state.refuse = null;
+    assert.equal((await t.frame()).status, 200, 'recusar a renovação não derruba a sessão');
   } finally {
     t.done();
   }

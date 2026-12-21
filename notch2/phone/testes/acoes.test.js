@@ -44,7 +44,7 @@ test('lista da ponte: só ações do api.ps1, sem notch.*, sem ping, filtro do M
   for (const id of ACTIONS.keys()) assert.ok(!id.startsWith('notch.') && id !== 'ping' && id !== 'state.get', id);
   // tudo que o host aceita e a ponte não é decisão consciente: notch.*, ping, state.get e as duas listas e o ícone dos abertos (rotas próprias: GET /api/apps, /api/running e /api/running/icon)
   const left = [...host.keys()].filter((id) => !ACTIONS.has(id)).sort();
-  assert.deepEqual(left, ['apps.list', 'input.start', 'input.stop', 'notch.open', 'notch.reopen', 'ping', 'running.icon', 'running.list', 'screen.control', 'screen.start', 'screen.stop', 'screen.switch', 'shortcuts.list', 'state.get']);
+  assert.deepEqual(left, ['apps.list', 'input.start', 'input.stop', 'notch.open', 'notch.reopen', 'ping', 'running.icon', 'running.list', 'screen.control', 'screen.renew', 'screen.start', 'screen.stop', 'screen.switch', 'shortcuts.list', 'state.get']);
   // ligar o Modo Jogo (fecha apps) nunca passa sem confirmação
   assert.equal(ACTIONS.get('game.on').confirm, true);
   assert.equal(ACTIONS.get('game.toggle').confirm, true);

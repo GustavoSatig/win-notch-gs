@@ -116,7 +116,7 @@ Se o notch cair, a barra continua escondida (nem encostando o mouse na borda ela
 | Recurso | Com | Sem |
 | :--- | :--- | :--- |
 | Modo de desempenho | App Avell Custom Control: Office / Balance / Turbo | Modo de energia do Windows: Eficiência / Equilíbrio / Turbo (o mesmo de Configurações → Energia) |
-| GPU / VRAM | `nvidia-smi` no PATH | As linhas somem |
+| GPU / VRAM | Driver da NVIDIA (`nvml.dll` assinado) ou `nvidia-smi` no PATH | As linhas somem |
 | Atalho da Avell e "Avell em Turbo" no Modo Jogo | App da Avell | Somem |
 | Bateria de acessórios | Razer (mouse e fone) e GameSir Nova (receptor); qualquer aparelho Bluetooth conectado que informa bateria ao Windows (fone, mouse, teclado); mouse USB genérico (receptor 2.4 GHz ou com fio) aparece só como "conectado" | Nada aparece |
 | Bateria do note | Note com bateria | "sem bateria" |

@@ -1,6 +1,6 @@
 ﻿# Usa:       Send-ToUi (window.ps1); Wait-WinRt (media.ps1); Get-NetLinks (network.ps1); Write-NotchLog, $DATA, $ROOT, $PS51, $CONHOST (notch2.ps1)
 # Expõe:     Notch2.Audio, Notch2.Sys, Notch2.KeyboardLayouts, Notch2.Power, $LAUNCH (wifi, bluetooth e docker acrescentam chaves depois), $POWER_ACTIONS, Get-PowerCommand, Invoke-PowerAction, $script:POWER_RUNNER, $script:SLEEP_RUNNER, $script:HIBERNATE_RUNNER, $script:SCREEN_OFF_RUNNER, Get-PowerCaps, Test-PowerHibernate, $GAME_FLAG, $HAS_AVELL, $SCRIPTS,
-#            Initialize-Radios, Update-Gpu, Find-NvmlPath, Test-NvmlSignature, Send-Controls, Send-System, Send-MiniSystem, Send-MiniPower, $MINI_POWER_EVERY_S, $script:MINI_POWER_READER, $script:radios, $script:gpu, $script:nvmlState, $script:cable, $deviceTimer, $miniSystemTimer, $miniPowerTimer
+#            Initialize-Radios, Update-Gpu, Find-NvmlPath, Test-NvmlSignature, Test-GpuPresent, Send-Controls, Send-System, Send-MiniSystem, Send-MiniPower, $MINI_POWER_EVERY_S, $script:MINI_POWER_READER, $script:radios, $script:gpu, $script:nvmlState, $script:gpuPresent, $script:cable, $deviceTimer, $miniSystemTimer, $miniPowerTimer
 # Mensagens: deviceWatch, brightness, volume, mute, radio, gameMode, avell, powerMode, launch, kbLayout; miniPower (H->U, bateria do notch fechado)
 # ---------- CONTROLES DO NOTE E SISTEMA ----------
 # Só lê enquanto a aba "Note" está na tela (mensagem deviceWatch); fechado não custa nada
@@ -16,7 +16,7 @@ $DEVICE_MS    = 2000                                             # leitura com a
 $SLOW_EVERY   = 3                                                # brilho e nome do Wi-Fi: a cada 3 leituras (são mais lentos)
 $NVIDIA_SMI   = (Get-Command nvidia-smi -ErrorAction SilentlyContinue).Source
 
-# O notch mostra só o que existe na máquina: Avell (app Avell Custom Control instalado) e GPU NVIDIA (nvidia-smi)
+# O notch mostra só o que existe na máquina: Avell (app Avell Custom Control instalado) e GPU NVIDIA (nvidia-smi ou nvml.dll válido: Test-GpuPresent)
 $HAS_AVELL = Test-Path (Join-Path $env:LOCALAPPDATA 'Packages\ControlCenter3_h329z55cwnj8g')
 
 # Modo de energia do Windows (Configurações -> Energia): o mesmo controle em qualquer note; aparece no lugar dos modos da Avell
@@ -147,6 +147,7 @@ $script:wifiName   = $null
 $script:cable      = $null   # cabo de rede (Get-NetLinks), lido junto com o brilho
 $script:gpu        = $null   # última leitura da GPU (NVML ou nvidia-smi)
 $script:nvmlState  = $null   # $null = ainda não escolheu; 'on' = lê pelo NVML; 'off' = reserva (nvidia-smi)
+$script:gpuPresent = $null   # $null = ainda não conferiu; $true/$false = há GPU NVIDIA para ler (Test-GpuPresent)
 $script:gpuProc    = $null   # nvidia-smi rodando (lido na próxima volta, sem travar a janela)
 $script:avellProc  = $null   # avell-modo.ps1 rodando
 $script:gameProc   = $null   # modo-jogo.ps1 / modo-normal.ps1 rodando
@@ -205,6 +206,19 @@ function Test-NvmlSignature([string]$path) {
         if ($subject -match 'Microsoft Windows Hardware Compatibility Publisher') { return ([string](Get-Item -LiteralPath $path).VersionInfo.CompanyName -match 'NVIDIA') }
         $false
     } catch { $false }
+}
+
+# Esta máquina tem GPU NVIDIA para ler? Sim com nvidia-smi achado, ou com o leitor NVML compilado e um nvml.dll válido da NVIDIA
+# (a leitura pelo NVML não precisa do nvidia-smi). Calcula uma vez e guarda: a conferência da assinatura não roda a cada mensagem
+function Test-GpuPresent {
+    if ($null -eq $script:gpuPresent) {
+        $found = [bool]$NVIDIA_SMI
+        if (-not $found -and ('Notch2.Gpu.Nvml' -as [type])) {
+            try { $path = Find-NvmlPath; $found = [bool]($path -and (Test-NvmlSignature $path)) } catch { $found = $false }
+        }
+        $script:gpuPresent = $found
+    }
+    $script:gpuPresent
 }
 
 # Escolhe uma vez como ler a GPU: 'on' = NVML (sem processo), 'off' = nvidia-smi como antes. Cada motivo de reserva vai para o log
@@ -338,7 +352,7 @@ function Send-System {
         ramUsed  = [math]::Round($mem[0] / 1GB, 1)
         ramTotal = [math]::Round($mem[1] / 1GB, 1)
         gpu      = $script:gpu
-        hasGpu   = [bool]$NVIDIA_SMI
+        hasGpu   = (Test-GpuPresent)
         battery  = $batteryOut
     }
 }

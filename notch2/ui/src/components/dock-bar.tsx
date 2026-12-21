@@ -7,6 +7,7 @@ import { onHostMessage, send } from '../lib/bridge'
 import { requestAppIcons, useAppIcons } from '../lib/app-icons'
 import { DOCK_MIN_SLOTS, DOCK_NOTICE_MAX_W, DOCK_NOTICE_MIN_W, DOCK_SLOT_W, DRAG_FOCUS_MS, PIN_DRAG_CLICK_GUARD_MS, PIN_DRAG_THRESHOLD, PIN_MOVE_GUARD_MS, applyPinOrder, dockAppTitle, dockDate, dockFlashing, dockIndicator, dockKeyboardLabel, dockMaxWidth, dockOrder, dockSlots, dockStatusTitle, digitSlotCount, slotApp, dragShift, dragTarget, nextLayout, nextVolume, pinMoveFor, reorderPinned, type DockApp, type DockStatus } from '../lib/dock'
 import { appBadge, badgeLabel } from '../lib/dock-badge'
+import { closedClockSeconds } from '../lib/closed-clock'
 import { MOODS, type Mood } from '../lib/moods'
 import { DOCK_TRAY_W, dockTrayFit, dockTrayItems, trayTitle, type TrayItem } from '../lib/tray'
 import { NEKO_NAME, type NekoLook } from '../lib/neko'
@@ -319,7 +320,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
             {options.status && status && <DockStatusIcons status={status} onClick={() => onOpenPart('device')} />}
             {options.status && status?.kb && <DockKeyboard kb={status.kb} />}
           </div>
-          {chips.items.time && <DockClock seconds={chips.items.seconds} date={options.date} onClick={() => onOpenPart('calendar')} />}
+          {chips.items.time && <DockClock seconds={closedClockSeconds(chips.items.seconds, game)} date={options.date} onClick={() => onOpenPart('calendar')} />}
           <div className="flex items-center">
             <DockButton label={unread > 0 ? `Avisos do notch (${unread} ${unread === 1 ? 'novo' : 'novos'})` : 'Avisos do notch'} onClick={() => onOpenPart('notices')}>
               <span className="relative grid place-items-center">
@@ -655,7 +656,7 @@ function DockKeyboard({ kb }: { kb: NonNullable<DockStatus['kb']> }) {
   )
 }
 
-// Hora (e data embaixo): só este trecho redesenha a cada minuto (ou segundo). Clique abre a Agenda; a dica tem a data por extenso
+// Hora (e data embaixo): só este trecho redesenha a cada minuto (ou segundo; no Modo Jogo o `seconds` já chega falso). Clique abre a Agenda; a dica tem a data por extenso
 function DockClock({ seconds, date, onClick }: { seconds: boolean; date: boolean; onClick: () => void }) {
   const now = useClock(seconds ? 1000 : 60_000)
   const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: seconds ? '2-digit' : undefined })

@@ -76,6 +76,31 @@ export default function scenes(ctx) {
       console.log('  animações em loop:', ok(l.length === 0), l.join(',') || 'nenhuma')
     },
 
+    // Dock (PREVIEW_SLOT=137): o relógio do dock segue a regra do notch fechado
+    async 'desempenho-relogio-dock'() {
+      const DOCK_PLACEMENT = { dx: 0, floating: true, up: true, dragging: false, moved: false, layout: 'dock', edgeGap: 6 }
+      const dockClock = () => evaluate(`document.querySelector('.notch button[aria-label="Abrir a Agenda"] span')?.textContent.trim() ?? null`)
+      const openDock = async (game) => {
+        await load({ settings: { ...settings({ seconds: true }), layout: 'dock' }, sessions: IDLE, placement: DOCK_PLACEMENT })
+        await host({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: {} })
+        if (game) await host({ type: 'game', on: true })
+        await sleep(900)
+      }
+      console.log('== 1) dock com segundos (fora do Modo Jogo)')
+      await openDock(false)
+      let t = await dockClock()
+      console.log('  HH:MM:SS:', ok(t && /^\d{2}:\d{2}:\d{2}$/.test(t)), t)
+      console.log('== 2) Modo Jogo: o dock também perde os segundos')
+      await openDock(true)
+      t = await dockClock()
+      console.log('  HH:MM:', ok(t && /^\d{2}:\d{2}$/.test(t)), t)
+      await shot('desempenho-relogio-dock-modo-jogo')
+      console.log('== 3) saiu do Modo Jogo: os segundos voltam')
+      await host({ type: 'game', on: false }); await sleep(600)
+      t = await dockClock()
+      console.log('  HH:MM:SS de novo:', ok(t && /^\d{2}:\d{2}:\d{2}$/.test(t)), t)
+    },
+
     async 'desempenho-painel'() {
       console.log('== 1) fechado: brilho parado e nada em loop')
       await openClosed({ seconds: false })

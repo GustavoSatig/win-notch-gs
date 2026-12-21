@@ -45,7 +45,7 @@ try {
     Check 'depois do Load falho continua sem nada carregado' $nvmlType::Loaded $false
 
     # ----- funções do device.ps1 (sem carregar o arquivo inteiro: abriria áudio e timers de verdade) -----
-    $fns = 'Find-NvmlPath', 'Test-NvmlSignature', 'Initialize-Nvml', 'Update-GpuNvml', 'Update-Gpu', 'Update-GpuSmi'
+    $fns = 'Find-NvmlPath', 'Test-NvmlSignature', 'Initialize-Nvml', 'Update-GpuNvml', 'Update-Gpu', 'Update-GpuSmi', 'Test-GpuPresent'
     foreach ($b in (Import-HostFunctions (Join-Path $HOST_DIR 'device.ps1') $fns)) { . $b }
     $NVIDIA_SMI = $null; $script:gpuProc = $null; $script:gpu = $null; $script:nvmlState = $null
 
@@ -75,6 +75,24 @@ try {
     $script:logged.Clear(); $script:nvmlState = $null
     Update-Gpu
     Check 'DLL que não carrega: estado off, uma linha de log com o motivo' @($script:nvmlState, $script:logged.Count, ($script:logged[0] -match 'NVML não carregou')) @('off', 1, $true)
+
+    # capacidade/hasGpu (Test-GpuPresent): vale com nvidia-smi OU com nvml.dll válido, e a conferência da assinatura roda uma vez só
+    $script:sigCalls = 0
+    function Find-NvmlPath { $null }
+    $NVIDIA_SMI = $null; $script:gpuPresent = $null
+    Check 'GPU presente: sem nvidia-smi e sem nvml.dll = não' (Test-GpuPresent) $false
+    function Find-NvmlPath { $fakeDll }
+    function Test-NvmlSignature([string]$path) { $false }
+    $script:gpuPresent = $null
+    Check 'GPU presente: nvml.dll sem assinatura da NVIDIA e sem nvidia-smi = não' (Test-GpuPresent) $false
+    function Test-NvmlSignature([string]$path) { $script:sigCalls++; $true }
+    $script:gpuPresent = $null
+    Check 'GPU presente: nvml.dll válido e sem nvidia-smi = sim' (Test-GpuPresent) $true
+    Check 'GPU presente: a assinatura é conferida uma vez e a resposta fica guardada' @((Test-GpuPresent), (Test-GpuPresent), $script:sigCalls) @($true, $true, 1)
+    function Find-NvmlPath { $null }
+    $NVIDIA_SMI = 'C:\falso\nvidia-smi.exe'; $script:gpuPresent = $null
+    Check 'GPU presente: nvidia-smi achado e sem nvml.dll = sim' (Test-GpuPresent) $true
+    $NVIDIA_SMI = $null; $script:gpuPresent = $null
 
     # ----- máquina com NVIDIA: números e processos (só roda onde o nvml.dll de verdade existe e é da NVIDIA) -----
     Remove-Item Function:\Find-NvmlPath, Function:\Test-NvmlSignature

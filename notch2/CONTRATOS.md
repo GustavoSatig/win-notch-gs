@@ -631,7 +631,7 @@ Regras de qualquer host:
 | Chave | Detector no Windows | O que a interface faz sem ela |
 | :--- | :--- | :--- |
 | `avell` | app Avell Custom Control instalado (`$HAS_AVELL`) | some o atalho e o modo de energia do Avell (aba Note) |
-| `gpu` | `nvidia-smi` achado (`$NVIDIA_SMI`) | some o cartão da GPU |
+| `gpu` | `nvidia-smi` achado (`$NVIDIA_SMI`) **ou** leitor NVML compilado com um `nvml.dll` válido da NVIDIA (`Test-GpuPresent` no `device.ps1`: `Find-NvmlPath` + `Test-NvmlSignature`; calculado uma vez). O mesmo valor vai em `hasGpu` da mensagem `system`. A leitura pelo NVML não precisa do `nvidia-smi` | some o cartão da GPU |
 | `docker` | `docker.exe` na pasta do Docker Desktop ou no PATH | o módulo Docker fica "Indisponível" (seção 7) |
 | `bluetooth` | rádio Bluetooth (ou adaptador no registro) | some o botão Bluetooth do cartão de controles (aba Note) |
 | `btPair` | os `.winmd` do Windows (`Windows.Devices.winmd`, `Windows.Foundation.winmd`) e o `host/winrt/bluetooth-pair.cs` existem, e a compilação sob demanda não falhou (`Test-BluetoothPairAvailable`; o detector não compila nada, e uma falha no primeiro `btScan` refaz a capacidade e manda `capabilities`); Linux: sempre `false` | some o botão "Parear novo" da tela Bluetooth (só fica o atalho para as Configurações) |

@@ -58,10 +58,12 @@ export default function scenes(ctx) {
           const file = path.join(paths.apiRequests, name)
           const req = JSON.parse(fs.readFileSync(file, 'utf8'))
           fs.rmSync(file, { force: true })
-          if (!['state.get', 'apps.list', 'running.list'].includes(req.acao)) received.push(req)
+          // running.icon é consulta da própria tela Abertos (ícone de cada cartão): sem resposta de PNG, o cartão fica com a letra inicial
+          if (!['state.get', 'apps.list', 'running.list', 'running.icon'].includes(req.acao)) received.push(req)
           const answer = { ok: true, erro: null, resultado: null }
           if (req.acao === 'state.get') answer.resultado = pc
           else if (req.acao === 'apps.list') answer.resultado = { fixados: [], apps: [] }
+          else if (req.acao === 'running.icon') { answer.ok = false; answer.erro = game.on ? 'jogo' : 'falhou' }
           else if (req.acao === 'running.list') {
             if (game.on) { answer.ok = false; answer.erro = 'jogo' }
             else answer.resultado = { apps: running.map(({ scenario, ...shown }) => shown), protegidos: opts.hidden ?? 0 }

@@ -60,7 +60,7 @@ function Test-PhoneCapability { if (-not (Get-Command Test-PhoneAvailable -Error
 # nome -> scriptblock que devolve $true/$false
 $CAPABILITY_DETECTORS = [ordered]@{
     avell         = { [bool]$HAS_AVELL }
-    gpu           = { [bool]$NVIDIA_SMI }
+    gpu           = { if (Get-Command Test-GpuPresent -ErrorAction SilentlyContinue) { [bool](Test-GpuPresent) } else { [bool]$NVIDIA_SMI } }   # nvidia-smi ou nvml.dll válido (device.ps1)
     docker        = { Test-DockerInstalled }
     bluetooth     = { Test-BluetoothRadio }
     btPair        = { [bool](Get-Command Test-BluetoothPairAvailable -ErrorAction SilentlyContinue) -and [bool](Test-BluetoothPairAvailable) }   # parear aparelho novo: winmd do Windows presentes e a compilação sob demanda não falhou (bluetooth-pair.ps1)

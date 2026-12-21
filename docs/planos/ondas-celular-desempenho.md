@@ -1,7 +1,7 @@
 # Ondas: Celular › Conexão e app + Desempenho (para rodar no Avell)
 
 > Roteiro de execução das duas frentes planejadas em 20/12/2026, pronto para a orquestradora do Avell rodar tudo de uma vez quando o Gustavo pedir. Planos: `docs/planos/celular-conexao.md` (7 partes, âncoras CX1 a CX7) e `docs/planos/desempenho.md` (6 partes, DS1 a DS6). As perguntas dos dois planos ficaram sem resposta: **vale a recomendação de cada um** (o Gustavo pode vetar na hora). Estimativa: **10 a 12 h de relógio** para as 13 partes, contando as junções.
-> Modelos no Avell: os do `CLAUDE.md` (executoras Sonnet `claude-sonnet-5-5` **xhigh**; o `CLAUDE.local.md` de esforço alto é só do ThinkPad). Numeração das sessões continua em **`Hub - notch #78`**.
+> Modelos no Avell: os do `CLAUDE.md` (desde 21/12: executoras Sonnet `claude-sonnet-5-5` esforço **alto**, planejador Opus médio). Numeração das sessões continua em **`Hub - notch #78`**.
 
 ## 0. Antes de abrir a 1ª onda (no Avell)
 1. `git pull` na main (tem que ter o `1dc64bc` ou depois), `cd notch2\ui; npm ci; npm run build` e reabrir o Notch (Menu Iniciar › Notch).

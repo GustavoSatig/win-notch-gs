@@ -75,7 +75,7 @@ Nenhuma executora trabalhando. Estão **abertas esperando o teste do Gustavo no 
 - **A PWA é servida pela origem onde foi instalada.** Se o app do celular foi instalado pelo endereço do Avell, ele roda a UI que o **Avell** serve. Avell desatualizado = UI velha em **todos** os cards (inclusive os do ThinkPad). Atualizar o PC de origem é o que atualiza o app. O service worker troca a cópia na abertura seguinte com rede.
 - **Os tokens ficam por origem** (`localStorage` e IndexedDB). Abrir o painel por outro endereço = outra origem = sem notes. Desinstalar o app ou limpar dados apaga os pareamentos. Por isso existe "Levar o painel para outro endereço" e o aviso antes de remover o último note.
 - **O app não deixa abrir sessão num turno que não começou com mensagem do Gustavo** (`start_session` é recusado em turno disparado por outra sessão ou evento): nesse caso, **propor** (card) e esperar ele; ou ele mesmo pede e aí abre "user_asked". Sessão que a orquestradora abre sem pedido dele não sobe.
-- **Executora Sonnet precisa de esforço xhigh**, e o esforço novo só vale no turno seguinte: por isso o ritual (§8).
+- **Executora Sonnet roda em esforço alto (high, desde 21/12; antes xhigh)**, e o esforço novo só vale no turno seguinte: por isso o ritual (§8).
 - **O hook de permissão não pode usar o estado da sessão** para saber se foi respondido (o `PreToolUse` async grava "trabalhando" depois); usa o marcador `claude\<sessao>.passo`.
 - **Volume "—" no ThinkPad** era `new` de uma classe COM duplicada; o certo é criar pelo CLSID. [S] confirmar no notch real do ThinkPad.
 - **Fim de linha:** o repo é LF; o Avell converte (`autocrlf=true`) e o ThinkPad não. Edit tool, nunca troca por script; confira com `git ls-files --eol`.
@@ -83,7 +83,7 @@ Nenhuma executora trabalhando. Estão **abertas esperando o teste do Gustavo no 
 ## 8. Como a orquestradora trabalha
 **Abrir uma executora (o app não deixa o esforço mudar no mesmo turno):**
 1. `start_session` com o `model` da máquina (`claude-sonnet-5-5` neste repo), nome `Hub - notch #N` e o pedido **"responda só aguardando"**.
-2. `set_session_effort` para **xhigh**.
+2. `set_session_effort` para **high** (desde 21/12).
 3. Mandar **"comece"** com o pedido curto: seção do plano (`docs/planos/<x>.md` §N) + `.claude/agents/executor.md`. Sem recontar o plano.
 - A orquestradora diz no chat e no `docs/quadro.md` qual fase cada #N pegou. Executora que trava duas vezes na mesma fase ou cai no filtro de segurança: reabrir a fase com Opus, esforço alto.
 

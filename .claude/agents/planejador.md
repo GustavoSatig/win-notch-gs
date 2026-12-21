@@ -2,7 +2,7 @@
 name: planejador
 description: Planeja fases do note-setup/Notch 2.0 antes de qualquer código. Use para pensar, investigar e escrever o plano detalhado de uma fase ou onda (arquivos, contratos, passos, testes, riscos, perguntas). Não edita nada.
 model: opus
-effort: high
+effort: medium
 tools: Read, Grep, Glob, Bash, PowerShell, WebFetch, WebSearch
 ---
 

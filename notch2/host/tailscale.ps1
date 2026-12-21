@@ -38,6 +38,7 @@ $script:tsStateSeen    = ''        # último estado registrado no log
 $script:tsLastJson     = ''
 $script:tsWatching     = $false
 $script:tsLastRead     = [DateTime]::MinValue
+$script:tsEverRead     = $false    # já houve uma leitura (até lá a interface mostra "Lendo…", não "Sem resposta")
 $script:tsFastUntil    = [DateTime]::MinValue
 $script:tsDelayTimer   = $null
 $script:tsDelayOn      = $false   # o que o pedido com espera vai fazer quando o timer disparar
@@ -85,6 +86,7 @@ function ConvertTo-TailscaleReason($result) {
 function Get-TailscaleMessage {
     if (-not (Test-Capability 'tailscale')) { return @{ type = 'tailscale'; available = $false; state = 'error'; reason = $null } }
     if ($script:tsJob -or $script:tsPlan.Count -gt 0) { return @{ type = 'tailscale'; available = $true; state = 'busy'; reason = $null } }
+    if (-not $script:tsEverRead) { return @{ type = 'tailscale'; available = $false; state = 'error'; reason = $null } }
     @{ type = 'tailscale'; available = $true; state = $script:tsState; reason = $script:tsReason }
 }
 
@@ -187,6 +189,7 @@ function Complete-TailscaleStep([string]$kind, $result) {
     switch ($kind) {
         { $_ -in 'status', 'check' } {
             $script:tsLastRead = [DateTime]::UtcNow
+            $script:tsEverRead = $true
             if ($ok) { $script:tsState = ConvertTo-TailscaleState ([string]$result.stdout); $script:tsReason = $null }
             else { $script:tsState = 'error'; $script:tsReason = ConvertTo-TailscaleReason $result }
             $result = $null   # a saída inteira (IPs, e-mail, nomes) é descartada aqui

@@ -199,6 +199,12 @@ Check 'sem a capacidade: nada roda' $script:calls.Count 0
 Check 'sem a capacidade: mensagem available false' ((Get-TailscaleMessage).available) $false
 $script:caps.tailscale = $true
 
+# ----- 14b. antes da 1ª leitura: "Lendo…" (available false), nunca "Sem resposta" -----
+Reset-Fake; $everRead = $script:tsEverRead; $script:tsEverRead = $false
+Check 'antes de ler: available false' ((Get-TailscaleMessage).available) $false
+$script:tsEverRead = $everRead
+Check 'depois de ler: available true' ((Get-TailscaleMessage).available) $true
+
 # ----- 15. a saída da CLI nunca aparece -----
 $all = ($script:sentJson -join "`n") + "`n" + ($script:logLines -join "`n")
 Reset-Fake; $script:fake.status.stdout = New-StatusJson 'Stopped'; $script:fake.up = @{ exitCode = 1; stdout = (New-StatusJson 'Running'); stderr = "$SENT_IP $SENT_MAIL $SENT_HOST" }

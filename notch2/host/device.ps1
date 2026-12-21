@@ -149,8 +149,12 @@ $script:avellProc  = $null   # avell-modo.ps1 rodando
 $script:gameProc   = $null   # modo-jogo.ps1 / modo-normal.ps1 rodando
 $script:deviceTick = 0
 
+$script:radiosTries = 0   # tentativas de achar os rádios (a espera do WinRT pode estourar logo depois do boot)
+
+# Sem rádio achado tenta de novo nas próximas aberturas, até 3 vezes (PC sem Wi-Fi nem Bluetooth não espera para sempre)
 function Initialize-Radios {
-    if ($null -ne $script:radios) { return }
+    if ($null -ne $script:radios -and ($script:radios.Count -gt 0 -or $script:radiosTries -ge 3)) { return }
+    $script:radiosTries++
     $script:radios = @{}
     try {
         $null = [Windows.Devices.Radios.Radio, Windows.System.Devices, ContentType = WindowsRuntime]
@@ -309,8 +313,9 @@ $scriptWatch.Add_Tick({
 
 function Set-DeviceWatch([bool]$on) {
     if (-not $on) { $deviceTimer.Stop(); return }
+    # CPU, RAM e bateria vão na hora (a 1ª leitura da CPU é a média desde a última vez); o resto (rádios, brilho, netsh) demora
+    Send-System
     Initialize-Radios
-    [void][Notch2.Sys]::CpuPercent()   # marca o ponto de partida do uso de CPU
     Update-Gpu
     # 1ª leitura da GPU: espera o nvidia-smi (~80 ms) para não mostrar "n/d" ao abrir
     if (-not $script:gpu -and $script:gpuProc) { [void]$script:gpuProc.WaitForExit(400); Update-Gpu }

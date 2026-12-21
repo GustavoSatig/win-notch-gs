@@ -1,8 +1,8 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
 import { EMPTY_VPN, parseVpnMessage, type VpnInfo } from '../lib/vpn'
 
-// Lista de VPNs que o host mandou. Fica no módulo: a pílula e a folha da aba Note mostram a mesma lista na hora
+// Lista de VPNs que o host mandou. Fica no módulo: a pílula da aba Note e a tela de VPNs mostram a mesma lista na hora
 let current: VpnInfo = EMPTY_VPN
 let watchers = 0
 const listeners = new Set<() => void>()
@@ -31,11 +31,14 @@ function useWatch(enabled: boolean) {
 
 export interface VpnList {
   info: VpnInfo
+  /** abre o app do FortiClient (`id` = cliente com `control: 'app'` ou uma conexão dele); o host confere o id contra a última lista */
+  openApp: (id: string) => void
 }
 
-/** As VPNs da máquina e quais estão ligadas (só leitura). `enabled` = a capacidade `vpn` existe: sem ela nada é pedido ao host */
+/** As VPNs da máquina, as conexões de cada uma e quais estão ligadas. `enabled` = a capacidade `vpn` existe: sem ela nada é pedido ao host */
 export function useVpn(enabled = true): VpnList {
   useWatch(enabled)
   const info = useSyncExternalStore(subscribe, () => current)
-  return { info }
+  const openApp = useCallback((id: string) => send({ type: 'vpnOpenApp', id }), [])
+  return { info, openApp }
 }

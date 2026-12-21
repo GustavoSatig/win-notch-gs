@@ -37,7 +37,7 @@ import type { PhoneBridgeState, PhoneReason } from '../lib/phone'
 import type { PhoneInboxItem } from '../lib/phone-inbox'
 import type { FileItem, FileSearchState } from '../lib/file-search'
 import type { TailscaleLinkState, TailscaleReason } from '../lib/tailscale'
-import type { VpnItem, VpnReason } from '../lib/vpn'
+import type { VpnConnection, VpnItem, VpnReason } from '../lib/vpn'
 import type { PowerAskAction, RemotePowerAction, RemotePowerOrigin } from '../lib/remote-power'
 
 // Como as mensagens viajam (WebView2 hoje): lib/transport.ts
@@ -143,8 +143,8 @@ export type HostMessage =
   | { type: 'phone'; available: boolean; reason?: PhoneReason; state: PhoneBridgeState | null }
   /** Chave do Tailscale (capacidade tailscale): só com tailscaleWatch ligado e só quando muda. Só o estado (BackendState) e o motivo da falha; nunca IP, e-mail nem nome de máquina. busy = ligando ou desligando */
   | { type: 'tailscale'; available: boolean; state: TailscaleLinkState; reason: TailscaleReason | null }
-  /** VPNs de cliente (FortiClient, OpenVPN e outros; capacidade vpn): só com vpnWatch ligado, lida a cada 2 s e mandada só quando muda. `items`: até 20, ligadas primeiro. `id` opaco (v1, v2...); `name` só para a tela (nunca vai a log, disco, celular nem espelho); `control` é sempre none e `error` sempre null por enquanto; `profiles` só no OpenVPN (contagem de subpastas de perfis). O Tailscale nunca entra. Só nome e estado: servidor, usuário, chave e certificado nunca são lidos */
-  | { type: 'vpn'; available: boolean; reason: VpnReason | null; items: VpnItem[] }
+  /** VPNs de cliente (FortiClient, OpenVPN e outros; capacidade vpn): só com vpnWatch ligado, lida a cada 2 s e mandada só quando muda. `items`: até 20, ligadas primeiro. `id` opaco (v1, v2...); `name` só para a tela (nunca vai a log, disco, celular nem espelho); `control` = none | app (o notch abre o app do FortiClient; toggle chega na parte 3) e `error` sempre null por enquanto; `profiles` só no OpenVPN (nº de perfis distintos: nomes de .ovpn pela regra do OpenVPN GUI); `active` = placas do cliente em Up. `connections`: até 60 (40 por cliente), cada uma { id c<N>, client (id do item), name (só para a tela), type ovpn | ssl | ipsec | nm, state on | off | connecting | disconnecting | unknown, error }; o nome sai do arquivo .ovpn (sem a extensão) ou da subchave do registro do FortiClient, nunca do conteúdo. O Tailscale nunca entra. Só nome e estado: servidor, usuário, chave e certificado nunca são lidos */
+  | { type: 'vpn'; available: boolean; reason: VpnReason | null; items: VpnItem[]; connections: VpnConnection[] }
   /** Contagem de energia (suspender, reiniciar, desligar, sair) pedida pelo celular (15 s) ou pelo menu do notch (10 s, `powerAsk`). `action` null = não há contagem (o cartão some); `until` = fim da contagem em ms desde 1970 (UTC); `origin` = quem pediu (ausente em host antigo = celular; o "Agora" só existe com origem notch). Mandada ao começar, ao cancelar, ao terminar e no ready */
   | { type: 'remotePower'; action: RemotePowerAction | null; until?: number; origin?: RemotePowerOrigin }
   /** O celular está vendo a tela do PC (on) ou parou. until = fim da sessão (ms desde 1970), screen = tela vista (0 = principal), control = o celular também controla (mouse e teclado; ausente = só vendo). Mandada no ready e a cada mudança (só se mudou); nunca leva imagem */
@@ -368,6 +368,8 @@ export type UiMessage =
   | { type: 'tailscaleSet'; on: boolean }
   /** A lista de VPNs está na tela (tela Rede ou pílula VPN da aba Note) ou saiu dela: com on o host lê as placas na hora e a cada 2 s; sem assinante não lê nada. A interface conta os assinantes (o primeiro liga, o último desliga) e o host zera no ready */
   | { type: 'vpnWatch'; on: boolean }
+  /** Abre o app do FortiClient: `id` = cliente com `control: 'app'` ou uma conexão dele (da última lista `vpn`). O host ignora id desconhecido ou de cliente sem controle, e repetido em menos de 3 s. Nunca leva nome, usuário nem senha. Classe do espelho: `drop` */
+  | { type: 'vpnOpenApp'; id: string }
   /** Cancelar na contagem de energia do celular (o host cancela e manda remotePower com action null; sem contagem, não faz nada) */
   | { type: 'remotePowerCancel' }
   /** Reiniciar…, Desligar… ou Sair da conta… no menu do notch (capacidade `powerCountdown`): o host começa a contagem de 10 s com origem notch e responde com `remotePower`. Já há contagem: ignora. Nunca sai do celular */

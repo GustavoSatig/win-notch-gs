@@ -3,6 +3,7 @@ import { DevicePanel, type DeviceActions } from './device-panel'
 import { GameConfigView } from './game-config'
 import { SoundView } from './sound-view'
 import { NetworkView } from './network-view'
+import { VpnView } from './vpn-view'
 import { BackgroundView } from './background-view'
 import { BluetoothView } from './bluetooth-view'
 import { DockerView } from './docker-view'
@@ -47,12 +48,12 @@ interface NoteTabProps {
   onLayoutChange?: (next: ControlLayout) => void
 }
 
-type NoteView = 'main' | 'game' | 'sound' | 'network' | 'bluetooth' | 'docker' | 'background' | 'printer' | 'phone'
+type NoteView = 'main' | 'game' | 'sound' | 'network' | 'vpn' | 'bluetooth' | 'docker' | 'background' | 'printer' | 'phone'
 
 // Último pedido já atendido: a aba desmonta quando o painel fecha ou troca de aba, e o pedido continua guardado no notch
 let handledRequest = 0
 
-// Aba "Note": controles + sistema, as telas de som, rede, Bluetooth, Docker e segundo plano ou a config do Modo Jogo (volta ao normal quando o painel fecha)
+// Aba "Note": controles + sistema, as telas de som, rede, VPNs, Bluetooth, Docker e segundo plano ou a config do Modo Jogo (volta ao normal quando o painel fecha)
 export function NoteTab({ controls, system, actions, images, accessories, onTyping = noTyping, request, printer, layout = DEFAULT_CONTROL_LAYOUT, editing = false, onExitEditing, onLayoutChange }: NoteTabProps) {
   const remote = useRemote()
   const canBackground = useCan('background') // sem a lista de apps em segundo plano o pedido fica na tela principal
@@ -92,10 +93,11 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
   // Celular desligado ou desconectado com a tela aberta: volta para a principal
   if (view === 'phone' && !hasPhone) setView('main')
   // No celular essas telas não existem (config do Modo Jogo, Rede, Segundo plano e o envio de texto são coisa do PC)
-  if (remote && (view === 'game' || view === 'network' || view === 'background' || view === 'phone')) setView('main')
+  if (remote && (view === 'game' || view === 'network' || view === 'vpn' || view === 'background' || view === 'phone')) setView('main')
   if (view === 'game') return <GameConfigView images={images} onBack={back} />
   if (view === 'sound') return <SoundView controls={controls} actions={actions} images={images} onBack={back} />
   if (view === 'network') return <NetworkView actions={actions} onBack={back} onTyping={onTyping} />
+  if (view === 'vpn') return <VpnView onBack={back} onTyping={onTyping} />
   if (view === 'background') return <BackgroundView onBack={back} />
   if (view === 'bluetooth') return <BluetoothView actions={actions} onBack={back} onTyping={onTyping} />
   if (view === 'docker') return <DockerView actions={actions} onBack={back} />
@@ -109,6 +111,7 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
       onConfigureGame={() => setView('game')}
       onOpenSound={() => setView('sound')}
       onOpenNetwork={() => setView('network')}
+      onOpenVpn={remote ? undefined : () => setView('vpn')}
       onOpenBackground={() => setView('background')}
       onOpenBluetooth={() => setView('bluetooth')}
       onOpenDocker={hasDocker ? () => setView('docker') : undefined}

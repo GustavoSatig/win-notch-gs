@@ -64,10 +64,10 @@ test('um ícone só para "mais detalhes": ChevronRight; ChevronUp, Settings2 e S
 
 test('a seta abre o detalhe numa divisória de 28 px; VPN leva a seta dentro, sem divisória e sem aria-pressed', () => {
   assert.match(quickToggles, /absolute inset-y-0 right-0 grid w-7 place-items-center rounded-r-full border-l/)
-  assert.match(quickToggles, /aria-pressed=\{opensSheet \? undefined : on\}/)
+  assert.match(quickToggles, /aria-pressed=\{opensSheet \|\| opensScreen \? undefined : on\}/)
   assert.match(quickToggles, /aria-haspopup=\{opensSheet \? popup : undefined\}/)
   assert.match(quickToggles, /popup = 'dialog'/, 'padrão: caixa de diálogo; o Projetar diz que é uma lista (menu)')
-  assert.match(quickToggles, /opensSheet\n?\s*expanded=\{sheet === 'vpn'\}/)
+  assert.match(quickToggles, /opensScreen\n?\s*onClick/, 'a pílula VPN abre uma tela: sem aria-haspopup nem folha')
   // o corpo da pílula é o 1º button do invólucro data-part (as cenas usam "> button")
   assert.match(quickToggles, /<div className="relative grid min-w-0" data-part=\{part\}>\s*<button/)
 })
@@ -75,13 +75,14 @@ test('a seta abre o detalhe numa divisória de 28 px; VPN leva a seta dentro, se
 test('folhas: PanelSheet por createPortal na coluna da direita, sem fechar por clique fora e sem cobrir os controles', () => {
   assert.match(quickToggles, /import \{ createPortal \} from 'react-dom'/)
   assert.match(quickToggles, /import \{ PanelSheet \} from '\.\/panel-sheet'/)
-  for (const title of ['Zona Wi-Fi', 'Projetar', 'VPNs', 'Desligar o Tailscale']) assert.ok(quickToggles.includes(`<PanelSheet title="${title}"`), title)
-  assert.equal((quickToggles.match(/createPortal\(/g) ?? []).length, 4, 'Hotspot, Projetar, VPN e a confirmação do Tailscale')
+  for (const title of ['Zona Wi-Fi', 'Projetar', 'Desligar o Tailscale']) assert.ok(quickToggles.includes(`<PanelSheet title="${title}"`), title)
+  assert.equal(quickToggles.includes('<PanelSheet title="VPNs"'), false, 'a VPN não abre mais folha: abre a tela de VPNs')
+  assert.equal((quickToggles.match(/createPortal\(/g) ?? []).length, 3, 'Hotspot, Projetar e a confirmação do Tailscale')
   assert.equal(/pointerdown/.test(quickToggles), false, 'sem fechar por clique fora (o portal não está dentro da fileira)')
   assert.equal(/POPOVER|bottom-\[calc\(100%\+6px\)\]/.test(quickToggles + quickSheets), false, 'nada abre para cima por cima dos sliders')
   // o conteúdo mantém os papéis e o data-part de antes
   assert.match(quickSheets, /role="dialog" aria-label="Hotspot"/)
-  assert.match(quickSheets, /role="dialog" aria-label="VPNs"/)
+  assert.equal(quickSheets.includes('aria-label="VPNs"'), false)
   assert.match(quickSheets, /role="menu" aria-label="Projetar"/)
   assert.match(quickSheets, /role="menuitemradio"/)
   assert.match(quickSheets, /role="alertdialog" aria-label="Desligar o Tailscale"/)
@@ -97,11 +98,13 @@ test('suporte da folha: só no PC, em cima do cartão Sistema, e vazio não pega
   assert.match(devicePanel, /\{canQuick && \(\s*<div className="hidden flex-col has-\[\[data-part=quick-toggles\]\]:flex">\s*<GroupTitle>Conexões<\/GroupTitle>\s*<QuickToggles/)
 })
 
-test('gancho da tela de VPNs: onOpenVpn nos dois componentes; com ele a pílula chama a tela, sem ele abre a folha', () => {
+test('gancho da tela de VPNs: onOpenVpn nos dois componentes e no note-tab; a pílula chama a tela (no celular não há pílula)', () => {
   assert.match(devicePanel, /onOpenVpn\?: \(\) => void/)
   assert.match(quickToggles, /onOpenVpn\?: \(\) => void/)
-  assert.match(quickToggles, /if \(onOpenVpn\) \{\s*closeSheet\(\)\s*onOpenVpn\(\)\s*\} else toggleSheet\('vpn'\)/)
-  assert.equal(/onOpenVpn/.test(noteTab), false, 'quem liga o gancho à tela é a fase da tela de VPNs')
+  assert.match(quickToggles, /closeSheet\(\)\s*onOpenVpn\?\.\(\)/)
+  assert.match(quickToggles, /Boolean\(onOpenVpn\)/, 'sem o gancho a pílula não aparece')
+  assert.match(noteTab, /onOpenVpn=\{remote \? undefined : \(\) => setView\('vpn'\)\}/)
+  assert.match(noteTab, /if \(view === 'vpn'\) return <VpnView onBack=\{back\} onTyping=\{onTyping\} \/>/)
 })
 
 test('Esc nas telas: useEscBack no note-tab, antes de qualquer retorno, só fora da tela principal', () => {
@@ -126,7 +129,7 @@ test('textos preservados (as cenas e o celular dependem deles)', () => {
   assert.match(devicePanel, /title=\{`\$\{label\}: \$\{detail\}`\}/, 'o bloco continua com "Wi-Fi: …", "Bluetooth: …", "Modo Jogo: …"')
   for (const part of ['quick-toggles', 'airplane-toggle', 'hotspot-toggle', 'display-toggle', 'tailscale-toggle', 'vpn-toggle']) assert.ok(quickToggles.includes(`"${part}"`), part)
   assert.match(quickToggles, /title=\{`Tailscale: \$\{view\.hint\}`\}/)
-  assert.match(quickToggles, /title=\{`VPN: \$\{vpnPillDetail\(vpnItems\)\}`\}/)
+  assert.match(quickToggles, /title=\{`VPN: \$\{vpnPillDetail\(vpnItems, vpnInfo\.connections\)\}`\}/)
   assert.match(quickToggles, /label="VPN"/)
 })
 

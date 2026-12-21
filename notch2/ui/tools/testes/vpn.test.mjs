@@ -1,5 +1,5 @@
-// Conexões › VPNs (parte 1: ver o FortiClient e o OpenVPN): leitura da mensagem do host, textos da lista e da pílula, e as amarras entre as peças
-// (capacidade, mensagens, espelho do celular, telas, host, Linux). Rodar (em notch2/ui): node --test tools/testes/vpn.test.mjs
+// Conexões › VPNs (partes 1 e 2: ver o FortiClient e o OpenVPN e a tela com todas as conexões): leitura da mensagem do host, textos da tela e da pílula,
+// busca, máscara de nomes e as amarras entre as peças (capacidade, mensagens, espelho do celular, telas, host, Linux). Rodar (em notch2/ui): node --test tools/testes/vpn.test.mjs
 import './ts.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -28,8 +28,8 @@ test('parseVpnMessage: a mensagem do host vira a lista limpa', () => {
 
 test('parseVpnMessage: lixo, tipos desconhecidos e campos a mais são descartados', () => {
   assert.deepEqual(v.parseVpnMessage({}), v.EMPTY_VPN)
-  assert.deepEqual(v.parseVpnMessage({ available: 'sim', items: [item()] }), { available: false, reason: null, items: [] }, 'available tem de ser true')
-  assert.deepEqual(v.parseVpnMessage({ available: false, reason: 'error', items: [item()] }), { available: false, reason: 'error', items: [] })
+  assert.deepEqual(v.parseVpnMessage({ available: 'sim', items: [item()] }), { available: false, reason: null, items: [], connections: [] }, 'available tem de ser true')
+  assert.deepEqual(v.parseVpnMessage({ available: false, reason: 'error', items: [item()] }), { available: false, reason: 'error', items: [], connections: [] })
   assert.equal(v.parseVpnMessage({ available: false, reason: 'noManager' }).reason, 'noManager')
   assert.equal(v.parseVpnMessage({ available: false, reason: 'qualquer' }).reason, null)
   assert.deepEqual(v.parseVpnMessage({ available: true, items: 'texto' }).items, [])
@@ -37,9 +37,11 @@ test('parseVpnMessage: lixo, tipos desconhecidos e campos a mais são descartado
   // id fora do formato ou nome vazio: a linha some
   const dropped = v.parseVpnMessage({ available: true, items: [item({ id: 'x1' }), item({ id: 'v12345' }), item({ id: 7 }), item({ id: 'v3', name: '   ' }), item({ id: 'v4', name: 7 }), item({ id: 'v5' })] })
   assert.deepEqual(dropped.items.map((i) => i.id), ['v5'])
-  // tipo e estado fora da lista viram "other" e "off"; control e error são sempre none e null por enquanto
+  // tipo e estado fora da lista viram "other" e "off"; control é none ou app (toggle só chega na parte 3) e error é sempre null por enquanto
   const odd = v.parseVpnMessage({ available: true, items: [item({ kind: 'windows', state: 'quebrada', control: 'toggle', error: 'failed' })] }).items[0]
   assert.deepEqual([odd.kind, odd.state, odd.control, odd.error], ['other', 'off', 'none', null])
+  assert.equal(v.parseVpnMessage({ available: true, items: [item({ control: 'app' })] }).items[0].control, 'app')
+  assert.equal(v.parseVpnMessage({ available: true, items: [item({ control: 'qualquer' })] }).items[0].control, 'none')
   // campos desconhecidos (servidor, usuário) nunca passam para o estado
   const dirty = v.parseVpnMessage({ available: true, items: [{ ...item(), server: 'vpn.exemplo.invalid', user: 'fulano', config: 'x' }] }).items[0]
   assert.deepEqual(Object.keys(dirty).sort(), ['control', 'error', 'id', 'kind', 'name', 'state'])
@@ -113,50 +115,158 @@ test('espelho do celular: a lista de VPNs fica no PC e o celular não assina', (
 
 test('o host e a interface falam as mesmas mensagens', () => {
   const messages = read('../../src/contracts/messages.ts')
-  for (const m of ["type: 'vpn'", "type: 'vpnWatch'"]) assert.ok(messages.includes(m), m)
+  for (const m of ["type: 'vpn'", "type: 'vpnWatch'", "type: 'vpnOpenApp'"]) assert.ok(messages.includes(m), m)
+  assert.match(messages, /connections: VpnConnection\[\]/)
   const hostMain = read('../../../host/notch2.ps1')
   assert.match(hostMain, /'vpnWatch'\s+\{ Invoke-VpnAction/)
+  assert.match(hostMain, /'vpnOpenApp'\s+\{ Invoke-VpnAction/)
   assert.match(hostMain, /'vpn\.ps1'/)
   assert.match(hostMain, /'ready'\s+\{ Reset-VpnWatch/)
   assert.match(hostMain, /Stop-Vpn/)
   assert.match(read('../../../host/capabilities.ps1'), /vpn\s+=\s+\{ \$true \}/)
-  // o contrato descreve as duas mensagens e a capacidade
+  // o contrato descreve as mensagens e a capacidade
   const contratos = read('../../../CONTRATOS.md')
   assert.match(contratos, /^\| `vpn` \| H->U \|/m)
   assert.match(contratos, /^\| `vpnWatch` \| U->H \|/m)
+  assert.match(contratos, /^\| `vpnOpenApp` \| U->H \|/m)
   assert.match(contratos, /^\| `vpn` \| fixo `true` no Windows/m)
-  // sem C# novo e sem leitura do RAS (nativas do Windows saíram do plano)
+  // sem C# novo nesta parte e sem leitura do RAS
   assert.ok(!/vpn/.test(read('../../../host/cs-bundle.ps1')))
 })
 
-test('o hook conta os assinantes e só manda vpnWatch (nenhum liga/desliga nesta parte)', () => {
+test('o hook conta os assinantes e só manda vpnWatch e vpnOpenApp (nenhum liga/desliga nesta parte)', () => {
   const hook = read('../../src/hooks/use-vpn.ts')
   assert.match(hook, /watchers\+\+ === 0\) send\(\{ type: 'vpnWatch', on: true \}\)/)
   assert.match(hook, /--watchers === 0\) send\(\{ type: 'vpnWatch', on: false \}\)/)
-  assert.equal((hook.match(/send\(/g) ?? []).length, 2)
+  assert.match(hook, /send\(\{ type: 'vpnOpenApp', id \}\)/)
+  assert.equal((hook.match(/send\(/g) ?? []).length, 3)
   assert.match(hook, /if \(!enabled\) return/, 'sem a capacidade não assina')
-  assert.ok(!/vpnSet|vpnConnect|vpnDisconnect|vpnLogin/.test(hook + read('../../src/lib/vpn.ts') + read('../../src/components/vpn-list.tsx')))
+  assert.ok(!/vpnSet|vpnConnect|vpnDisconnect|vpnLogin|vpnCancel/.test(hook + read('../../src/lib/vpn.ts') + read('../../src/components/vpn-list.tsx') + read('../../src/components/vpn-view.tsx')))
+  assert.equal(remote.RELAY_KIND.vpnOpenApp, 'drop', 'o celular nunca pede para abrir o app')
 })
 
-test('as telas: pílula com folha na aba Note (coluna da direita), só com a capacidade e só lendo; a tela Rede não tem seção de VPN (o cartão não tem espaço)', () => {
+test('as telas: pílula abre a tela de VPNs (sem folha), só com a capacidade; a tela Rede não tem seção de VPN', () => {
   const network = read('../../src/components/network-view.tsx')
   assert.ok(!/vpn/i.test(network), 'a tela Rede não mostra VPN')
   const quick = read('../../src/components/quick-toggles.tsx')
   assert.match(quick, /useCan\('vpn'\)/)
   assert.match(quick, /useVpn\(canVpn\)/)
-  assert.match(quick, /const showVpn = canVpn && vpnInfo\.available && vpnItems\.length > 0/)
-  assert.match(quick, /sheet === 'vpn' && !showVpn\) setSheet\(null\)/)   // as VPNs somem: a folha fecha junto
-  // 3ª coluna da fileira (depois do Hotspot e do Tailscale), sem col-span: cada pílula é uma coluna (central.test.mjs)
+  assert.match(quick, /const showVpn = canVpn && Boolean\(onOpenVpn\) && vpnInfo\.available && vpnItems\.length > 0/)
   assert.match(quick, /quickPillIds\(\{ quick: true, tailscale: canTailscale, vpn: showVpn \}\)/)
   assert.equal(/col-span|narrow/.test(quick), false)
   assert.match(quick, /label="VPN"/)
   assert.match(quick, /part="vpn-toggle"/)
-  // a pílula inteira abre (nunca liga nem desliga direto): a folha, ou a tela de VPNs quando o DevicePanel passa onOpenVpn
-  assert.match(quick, /opensSheet/)
-  assert.match(quick, /aria-haspopup=\{opensSheet \? popup : undefined\}/)
-  assert.match(quick, /<PanelSheet title="VPNs"/)
-  assert.match(quick, /onOpenVpn\?: \(\) => void/)
-  // só leitura: sem interruptor e sem botão "Configurações" nesta parte
+  // a pílula inteira abre a tela: sem folha, sem aria-haspopup e sem interruptor
+  assert.match(quick, /opensScreen/)
+  assert.equal(/PanelSheet title="VPNs"|VpnSheetBody|sheet === 'vpn'/.test(quick), false)
+  assert.match(quick, /maskNames\(vpnRaw\)/, 'com o celular vendo a tela a pílula não diz o nome')
+  const view = read('../../src/components/vpn-view.tsx')
+  assert.match(view, /useScreenShare\(\)/)
+  assert.match(view, /useTypingField\(onTyping\)/)
+  assert.match(view, /event\.key !== 'Escape'/)
+  assert.match(view, /SEARCH_ABOVE = 6/)
+  assert.match(view, /grid-cols-\[1fr_1\.4fr\]/)
+  // a tela nunca grava nome: nada de storage, log nem notificação
+  assert.ok(!/localStorage|sessionStorage|console\.|pushNotice|indexedDB/.test(view + read('../../src/components/vpn-list.tsx') + read('../../src/lib/vpn.ts') + read('../../src/hooks/use-vpn.ts')))
   const list = read('../../src/components/vpn-list.tsx')
-  assert.ok(!/role="switch"|Configurações|onClick/.test(list))
+  assert.ok(!/role="switch"|Configurações|onClick/.test(list), 'as linhas são só leitura')
+  const note = read('../../src/components/note-tab.tsx')
+  assert.match(note, /'vpn'/)
+})
+
+const conn = (over = {}) => ({ id: 'c1', client: 'v2', name: 'trabalho', type: 'ovpn', state: 'off', error: null, ...over })
+const withConns = (connections, items = [item({ id: 'v1' }), item({ id: 'v2', name: 'OpenVPN', kind: 'openvpn', profiles: 3 })]) => v.parseVpnMessage({ available: true, items, connections })
+
+test('parseVpnMessage: conexões válidas, com o cliente certo', () => {
+  const info = withConns([conn(), conn({ id: 'c2', client: 'v1', name: 'filial', type: 'ipsec', state: 'unknown' }), conn({ id: 'c3', name: 'x', type: 'ssl', state: 'on', error: 'timeout' })])
+  assert.deepEqual(info.connections.map((c) => [c.id, c.client, c.name, c.type, c.state, c.error]), [['c1', 'v2', 'trabalho', 'ovpn', 'off', null], ['c2', 'v1', 'filial', 'ipsec', 'unknown', null], ['c3', 'v2', 'x', 'ssl', 'on', 'timeout']])
+})
+
+test('parseVpnMessage: conexão com lixo some (id, cliente que não existe, tipo, nome) e campos a mais não passam', () => {
+  const bad = [conn({ id: 'x1' }), conn({ id: 'c12345' }), conn({ id: 'c5', client: 'v9' }), conn({ id: 'c6', client: 3 }), conn({ id: 'c7', type: 'wireguard' }), conn({ id: 'c8', name: '   ' }), conn({ id: 'c9', name: 7 }), null, 3, 'x', []]
+  assert.deepEqual(withConns(bad).connections, [])
+  const odd = withConns([conn({ id: 'c1', state: 'quebrada', error: 'qualquer', server: 'vpn.exemplo.invalid', user: 'fulano' })]).connections[0]
+  assert.deepEqual([odd.state, odd.error], ['off', null])
+  assert.deepEqual(Object.keys(odd).sort(), ['client', 'error', 'id', 'name', 'state', 'type'])
+  assert.deepEqual(v.parseVpnMessage({ available: true, items: [item({ id: 'v2' })], connections: 'texto' }).connections, [])
+  const name = withConns([conn({ name: `\u0000 a\tb\nc ${'x'.repeat(100)}` })]).connections[0].name
+  assert.equal(/[\u0000-\u001f]/.test(name), false)
+  assert.ok(name.length <= 60 && name.startsWith('abc'))
+})
+
+test('parseVpnMessage: no máximo 40 conexões por cliente e 60 no total; item novo traz active (0 a 9) e control app', () => {
+  const items = [item({ id: 'v1' }), item({ id: 'v2', name: 'OpenVPN', kind: 'openvpn' }), item({ id: 'v3', name: 'WireGuard', kind: 'wireguard' })]
+  const many = (client, from, count) => Array.from({ length: count }, (_, i) => conn({ id: `c${from + i}`, client, name: `n${from + i}` }))
+  assert.equal(withConns(many('v2', 1, 50), items).connections.length, 40)
+  assert.equal(withConns([...many('v1', 1, 40), ...many('v2', 100, 40), ...many('v3', 200, 40)], items).connections.length, 60)
+  const act = (value) => v.parseVpnMessage({ available: true, items: [item({ active: value, control: 'app' })] }).items[0]
+  assert.equal(act(2).active, 2)
+  assert.equal(act(40).active, 9)
+  for (const bad of [-1, 1.5, '2', null]) assert.equal(act(bad).active, undefined, String(bad))
+  assert.equal(act(1).control, 'app')
+})
+
+test('filterConnections: sem diferença de maiúscula nem de acento; vazio = tudo', () => {
+  const list = [conn({ id: 'c1', name: 'Escritório Matriz' }), conn({ id: 'c2', name: 'filial-SP' }), conn({ id: 'c3', name: 'cliente_ação' })]
+  assert.deepEqual(v.filterConnections(list, '').map((c) => c.id), ['c1', 'c2', 'c3'])
+  assert.deepEqual(v.filterConnections(list, '   ').map((c) => c.id), ['c1', 'c2', 'c3'])
+  assert.deepEqual(v.filterConnections(list, 'escritorio').map((c) => c.id), ['c1'])
+  assert.deepEqual(v.filterConnections(list, 'ESCRITÓRIO m').map((c) => c.id), ['c1'])
+  assert.deepEqual(v.filterConnections(list, 'acao').map((c) => c.id), ['c3'])
+  assert.deepEqual(v.filterConnections(list, 'sp').map((c) => c.id), ['c2'])
+  assert.deepEqual(v.filterConnections(list, 'nada'), [])
+})
+
+test('sortConnections: ligadas e trocando primeiro, depois por nome (pt-BR)', () => {
+  const list = [conn({ id: 'c1', name: 'zeta' }), conn({ id: 'c2', name: 'Alfa' }), conn({ id: 'c3', name: 'meio', state: 'on' }), conn({ id: 'c4', name: 'beta', state: 'connecting' }), conn({ id: 'c5', name: 'ágata' })]
+  assert.deepEqual(v.sortConnections(list).map((c) => c.id), ['c4', 'c3', 'c5', 'c2', 'c1'])
+})
+
+test('maskNames: conexões e túneis viram "Conexão N"; os clientes de nome fixo ficam; nada vaza', () => {
+  const info = v.parseVpnMessage({
+    available: true,
+    items: [item({ id: 'v1', name: 'FortiClient' }), item({ id: 'v2', name: 'OpenVPN', kind: 'openvpn' }), item({ id: 'v3', name: 'SENTINELA-TUNEL', kind: 'wireguard' }), item({ id: 'v4', name: 'NordVPN', kind: 'wireguard' })],
+    connections: [conn({ id: 'c1', client: 'v1', name: 'SENTINELA-A', type: 'ssl' }), conn({ id: 'c2', client: 'v2', name: 'SENTINELA-B' })],
+  })
+  const masked = v.maskNames(info)
+  assert.deepEqual(masked.items.map((i) => i.name), ['FortiClient', 'OpenVPN', 'Conexão 1', 'NordVPN'])
+  assert.deepEqual(masked.connections.map((c) => c.name), ['Conexão 2', 'Conexão 3'])
+  assert.equal(JSON.stringify(masked).includes('SENTINELA'), false)
+  assert.equal(JSON.stringify(info).includes('SENTINELA-A'), true, 'o original não muda')
+  assert.deepEqual(masked.connections.map((c) => [c.id, c.client, c.state]), info.connections.map((c) => [c.id, c.client, c.state]))
+})
+
+test('describeConnection: estado, tipo e erro de cada conexão', () => {
+  const view = (over) => v.describeConnection(conn(over))
+  assert.deepEqual([view({ state: 'on' }).label, view({ state: 'on' }).on, view({ state: 'on' }).busy], ['Conectada', true, false])
+  assert.deepEqual([view({ state: 'off' }).label, view({ state: 'off' }).on], ['Desconectada', false])
+  assert.deepEqual([view({ state: 'connecting' }).label, view({ state: 'connecting' }).busy, view({ state: 'connecting' }).on], ['Conectando…', true, false])
+  assert.deepEqual([view({ state: 'disconnecting' }).label, view({ state: 'disconnecting' }).busy, view({ state: 'disconnecting' }).on], ['Desconectando…', true, true])
+  assert.deepEqual([view({ state: 'unknown' }).label, view({ state: 'unknown' }).unknown, view({ state: 'unknown' }).on], ['Uma delas está ligada (veja no app)', true, false])
+  assert.equal(view({ type: 'ovpn', state: 'off' }).subtitle, 'Desconectada', 'o OpenVPN não tem tipo')
+  assert.equal(view({ type: 'ssl', state: 'on' }).subtitle, 'SSL · Conectada')
+  assert.equal(view({ type: 'ipsec', state: 'off' }).subtitle, 'IPsec · Desconectada')
+  assert.equal(view().error, null)
+  assert.equal(view({ error: 'timeout' }).error, 'Sem resposta; tente de novo.')
+  assert.equal(view({ error: 'waitingApp' }).error, 'Esperando a janela do app.')
+  assert.equal(view({ error: 'failed' }).error, 'Não deu certo; tente de novo.')
+  assert.equal(view({ error: 'appMissing' }).error, 'O app da VPN não foi encontrado.')
+  assert.equal(view({ error: 'pickFailed' }).error, 'Abri o FortiClient; escolha a conexão lá.')
+})
+
+test('vpnPillDetail com conexões: o nome do perfil quando o notch sabe qual é; senão o do cliente', () => {
+  const clients = [item({ id: 'v1', name: 'FortiClient', state: 'on' }), item({ id: 'v2', name: 'OpenVPN', kind: 'openvpn', state: 'off' })]
+  const one = [conn({ id: 'c1', client: 'v1', name: 'trabalho', type: 'ssl', state: 'on' }), conn({ id: 'c2', client: 'v1', name: 'filial', type: 'ssl', state: 'off' })]
+  assert.equal(v.vpnPillDetail(clients, one), 'trabalho')
+  assert.equal(v.vpnPillDetail(clients, [conn({ id: 'c1', client: 'v1', state: 'unknown' })]), 'FortiClient', 'não sabe qual: o nome do cliente')
+  assert.equal(v.vpnPillDetail(clients, []), 'FortiClient')
+  assert.equal(v.vpnPillDetail([item({ id: 'v1', state: 'off' })], one), 'Desligada')
+  assert.equal(v.vpnPillDetail([...clients.map((c) => ({ ...c, state: 'on' }))], one), '2 ligadas')
+  assert.equal(v.vpnPillDetail(clients), 'FortiClient', 'sem a lista de conexões (como na parte 1)')
+  // com o celular vendo a tela: o nome da conexão nunca aparece
+  const masked = v.maskNames({ available: true, reason: null, items: clients, connections: one })
+  assert.equal(v.vpnPillDetail(masked.items, masked.connections), 'Conexão 1')
+  assert.equal(v.vpnSummary(clients), '1 ligada')
+  assert.equal(v.vpnSummary([]), 'Nenhuma ligada')
+  assert.equal(v.vpnSummary(clients.map((c) => ({ ...c, state: 'on' }))), '2 ligadas')
 })

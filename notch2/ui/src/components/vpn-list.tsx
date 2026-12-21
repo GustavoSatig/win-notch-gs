@@ -1,33 +1,49 @@
-import { LoaderCircle, Shield, ShieldCheck } from 'lucide-react'
-import { describeVpn, VPN_EMPTY_TEXT, type VpnItem } from '../lib/vpn'
+import { LoaderCircle, Shield, ShieldCheck, ShieldQuestion, TriangleAlert } from 'lucide-react'
+import { describeConnection, describeVpn, type VpnConnection, type VpnItem } from '../lib/vpn'
 
-interface VpnListProps {
-  items: VpnItem[]
-  /** versão da folha da aba Note: linhas um pouco mais baixas */
-  compact?: boolean
+// Linhas da tela de VPNs. Só leitura: a parte 2 não liga nem desliga nada (o botão "Abrir no FortiClient" fica no cabeçalho do grupo)
+
+interface ConnectionRowProps {
+  connection: VpnConnection
+  /** dica ao passar o mouse (ex.: o que ainda não existe nesta parte) */
+  hint?: string
 }
 
-// As VPNs da máquina e quais estão ligadas (folha da pílula VPN da aba Note). Só leitura: sem interruptor, a dica explica
-export function VpnList({ items, compact = false }: VpnListProps) {
-  if (items.length === 0) return <p className="px-1.5 py-1 text-[11.5px] text-white/40">{VPN_EMPTY_TEXT}</p>
+/** Uma conexão salva (perfil do OpenVPN, SSL VPN ou IPsec do FortiClient): nome, tipo e estado */
+export function ConnectionRow({ connection, hint }: ConnectionRowProps) {
+  const view = describeConnection(connection)
   return (
-    <ul className="flex flex-col gap-0.5" data-part="vpn-list">
-      {items.map((item) => (
-        <VpnRow key={item.id} item={item} compact={compact} />
-      ))}
-    </ul>
+    <li
+      title={hint ? `${connection.name}: ${hint}` : connection.name}
+      data-part="vpn-conn"
+      data-state={connection.state}
+      className="flex min-w-0 items-center gap-2.5 rounded-xl px-1.5 py-[3px]"
+    >
+      <span className={`grid size-6 shrink-0 place-items-center rounded-full ${view.on ? 'bg-emerald-400/15 text-emerald-300' : view.unknown ? 'bg-amber-300/15 text-amber-200' : 'bg-white/[0.06] text-white/40'}`}>
+        {view.busy ? <LoaderCircle size={14} className="animate-spin" /> : view.on ? <ShieldCheck size={15} /> : view.unknown ? <ShieldQuestion size={15} /> : <Shield size={15} />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={`block truncate text-[12.5px] font-medium ${view.on ? 'text-white' : view.unknown ? 'text-white/85' : 'text-white/60'}`}>{connection.name}</span>
+        <span className={`block truncate text-[10.5px] tabular-nums ${view.error ? 'text-amber-200/90' : 'text-white/40'}`}>
+          {view.error ? (
+            <span className="inline-flex items-center gap-1">
+              <TriangleAlert size={10} />
+              {view.error}
+            </span>
+          ) : (
+            view.subtitle
+          )}
+        </span>
+      </span>
+    </li>
   )
 }
 
-function VpnRow({ item, compact }: { item: VpnItem; compact: boolean }) {
+/** Um cliente sem lista de conexões (WireGuard, Cisco, GlobalProtect...): a linha é o próprio cliente */
+export function ClientRow({ item }: { item: VpnItem }) {
   const view = describeVpn(item)
   return (
-    <li
-      title={`${item.name}: ${view.hint}`}
-      data-part="vpn-row"
-      data-state={item.state}
-      className={`flex items-center gap-2.5 rounded-xl px-1.5 ${compact ? 'py-[2px]' : 'py-[3px]'}`}
-    >
+    <li title={item.name} data-part="vpn-row" data-state={item.state} className="flex min-w-0 items-center gap-2.5 rounded-xl px-1.5 py-[3px]">
       <span className={`grid size-6 shrink-0 place-items-center rounded-full ${view.on ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/[0.06] text-white/40'}`}>
         {view.busy ? <LoaderCircle size={14} className="animate-spin" /> : view.on ? <ShieldCheck size={15} /> : <Shield size={15} />}
       </span>

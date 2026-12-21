@@ -1,9 +1,7 @@
 import { Check, Columns2, Copy, Eye, EyeOff, Laptop, MonitorUp, type LucideIcon } from 'lucide-react'
 import { MenuRow } from './menu-parts'
-import { VpnList } from './vpn-list'
 import { TAILSCALE_PHONE_WARNING } from '../lib/tailscale'
 import { DISPLAY_MODES, DISPLAY_UNAVAILABLE, hotspotReasonText, type DisplayMode, type QuickState } from '../lib/quick-settings'
-import type { VpnItem } from '../lib/vpn'
 
 // Anel de foco do teclado
 const FOCUS = 'focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none'
@@ -94,15 +92,6 @@ export function DisplaySheetBody({ display, onPick }: DisplaySheetProps) {
           />
         )
       })}
-    </div>
-  )
-}
-
-// Lista das VPNs (só leitura; o controle é pelo app da VPN). A rolagem é do PanelSheet
-export function VpnSheetBody({ items }: { items: VpnItem[] }) {
-  return (
-    <div role="dialog" aria-label="VPNs">
-      <VpnList items={items} compact />
     </div>
   )
 }

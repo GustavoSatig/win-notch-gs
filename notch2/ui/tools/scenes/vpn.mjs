@@ -1,8 +1,9 @@
-// Cenas do preview: Conexões › VPNs (parte 1 de 4: ver o FortiClient e o OpenVPN). PREVIEW_SLOT=95.
-// O preview não tem host: a cena manda a mensagem vpn (e network/quick/capabilities) e confere o que a interface mostra e o que ela manda de volta (vpnWatch).
-// Pílula "VPN" na fileira "Conexões" da aba Controle (2ª fileira, depois do Tailscale; só com a capacidade, a leitura disponível e pelo menos 1 VPN),
-// folha da pílula (abre na coluna da direita, por cima do cartão Sistema) e a lista vazia. Só leitura: nenhuma cena tem interruptor nem botão "Configurações".
-// Uso: PREVIEW_SLOT=95 node tools/preview.mjs <pasta> vpn-pilula,vpn-folha,vpn-vazio
+// Cenas do preview: Conexões › VPNs (parte 1: ver o FortiClient e o OpenVPN, PREVIEW_SLOT=95; parte 2: tela com todas as conexões, PREVIEW_SLOT=96).
+// O preview não tem host: a cena manda a mensagem vpn (e network/quick/capabilities) e confere o que a interface mostra e o que ela manda de volta (vpnWatch, vpnOpenApp).
+// Pílula "VPN" na fileira "Conexões" da aba Controle (2ª fileira, depois do Tailscale; só com a capacidade, a leitura disponível e pelo menos 1 VPN) e a lista vazia.
+// A pílula inteira abre a tela de VPNs (não há mais folha): a tela mostra as conexões de cada cliente, com busca, e o botão "Abrir no FortiClient".
+// Nomes de teste com SENTINELA-: a cena do celular vendo a tela confere que nenhum aparece no DOM.
+// Uso: PREVIEW_SLOT=96 node tools/preview.mjs <pasta> vpn-pilula,vpn-tela,vpn-tela-um-grupo,vpn-busca,vpn-mascara,vpn-pilula-abre-tela,vpn-voltar,vpn-vazio
 export default function scenes(ctx) {
   const { call, evaluate, host, click, clickText, shot, sleep, load, hoverOpen, CONTROLS } = ctx
 
@@ -22,7 +23,34 @@ export default function scenes(ctx) {
   const forti = (state) => ({ id: 'v1', name: 'FortiClient', kind: 'fortinet', state, control: 'none', error: null })
   const open = (state, profiles = 7) => ({ id: 'v2', name: 'OpenVPN', kind: 'openvpn', state, control: 'none', error: null, profiles })
   const wire = (n, state = 'off') => ({ id: `v${n + 2}`, name: `tunel-${n}`, kind: 'wireguard', state, control: 'none', error: null })
-  const vpn = (items, extra = {}) => ({ type: 'vpn', available: true, reason: null, items, ...extra })
+  const vpn = (items, connections = [], extra = {}) => ({ type: 'vpn', available: true, reason: null, items, connections, ...extra })
+  const formiApp = (state, over = {}) => ({ ...forti(state), control: 'app', active: state === 'on' ? 1 : 0, ...over })
+  const openActive = (state, profiles = 12) => ({ ...open(state, profiles), active: state === 'on' ? 1 : 0 })
+  const conn = (n, client, name, type, state = 'off') => ({ id: `c${n}`, client, name, type, state, error: null })
+  const OPEN_NAMES = ['Escritório Matriz', 'filial-sp', 'filial-rj', 'cliente-ação', 'homologação', 'produção', 'backup noturno', 'suporte', 'laboratório', 'parceiros', 'SENTINELA-A', 'SENTINELA-B']
+  const openConns = (state = 'off') => OPEN_NAMES.map((name, i) => conn(i + 1, 'v2', name, 'ovpn', state))
+  const fortiConns = (state = 'off') => [conn(20, 'v1', 'SENTINELA-SSL', 'ssl', state), conn(21, 'v1', 'SENTINELA-IPSEC', 'ipsec', state)]
+  const SHARE_ON = { type: 'screenShare', on: true, until: Date.now() + 600e3, screen: 0 }
+  const SHARE_OFF = { type: 'screenShare', on: false }
+  const viewText = () => evaluate(`document.querySelector('[data-part="vpn-view"]')?.innerText ?? ''`)
+  const rows = (client) => evaluate(`[...document.querySelectorAll('[data-part="vpn-group"][data-client="${client}"] [data-part="vpn-conn"], [data-part="vpn-group"][data-client="${client}"] [data-part="vpn-row"]')].map((r) => r.innerText.replace(/\\n/g, ' | '))`)
+  // Abre a aba Note com as VPNs e aperta a pílula: a tela de VPNs
+  async function openVpnView(message, caps = CAPS) {
+    await openNote(message, caps)
+    await press('[data-part="vpn-toggle"] > button')
+    await sleep(300)
+  }
+  const esc = async () => {
+    await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+    await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+    await sleep(250)
+  }
+  // Nada passou do cartão nem ficou truncado onde não devia: devolve as linhas problemáticas
+  const fits = (sel) =>
+    evaluate(`(() => { const root = document.querySelector(${JSON.stringify(sel)}); if (!root) return ['sem tela']; const box = root.getBoundingClientRect(); const out = [];
+      for (const e of root.querySelectorAll('[data-part="vpn-summary"], [data-part="vpn-group"] > p')) { if (e.scrollWidth > e.clientWidth + 1) out.push('cabecalho truncado: ' + e.textContent.trim()) }
+      for (const e of root.querySelectorAll('section.card')) { const r = e.getBoundingClientRect(); if (r.right > box.right + 1 || r.bottom > box.bottom + 1) out.push('cartão fora da tela') }
+      return out })()`)
 
   // Abre a aba Note com a fileira rápida e o que o host mandou de VPN
   async function openNote(message, caps = CAPS) {
@@ -66,7 +94,7 @@ export default function scenes(ctx) {
       console.log('  pílula:', JSON.stringify([r.text, r.on, r.h, r.w]), ok(r && r.text === 'VPNDesligada' && !r.on && r.h === 30))
       const three = await cols()
       console.log('  Avião, Hotspot, Projetar / Tailscale, VPN: 5 pílulas, todas com a largura de 1 das 3 colunas:', JSON.stringify(three), ok(three.map((c) => c[0]).join() === 'airplane-toggle,hotspot-toggle,display-toggle,tailscale-toggle,vpn-toggle' && three.every((c) => Math.abs(c[2] - three[0][2]) <= 1) && three[3][1] === three[0][1] && three[4][1] === three[1][1]), '| à direita do cartão:', ok(r.right <= r.rowRight))
-      console.log('  a pílula inteira abre (aria-haspopup, sem aria-pressed) e leva a seta dentro:', JSON.stringify([r.popup, r.pressed, r.arrow]), ok(r.popup === 'dialog' && r.pressed === null && r.arrow))
+      console.log('  a pílula inteira abre a tela (sem aria-haspopup nem aria-pressed) e leva a seta dentro:', JSON.stringify([r.popup, r.pressed, r.arrow]), ok(r.popup === null && r.pressed === null && r.arrow))
       console.log('  detalhe truncado na coluna de ~114 px (2ª linha da pílula; "Desligada" cabe, nomes compridos cortam com reticências):', JSON.stringify(r.out))
       const now = await rect('[data-part="quick-toggles"]')
       console.log('  altura da fileira não mudou:', Math.round(now.h), ok(Math.abs(now.h - base.h) < 1))
@@ -94,38 +122,147 @@ export default function scenes(ctx) {
       console.log('  sem pílula e o Tailscale continua na 2ª fileira:', ok(!(await has('[data-part="vpn-toggle"]')) && (await has('[data-part="tailscale-toggle"]')) && (await cols()).length === 4))
     },
 
-    // Folha da pílula
-    async 'vpn-folha'() {
-      console.log('== folha com FortiClient e OpenVPN (abre na coluna da direita)')
-      await openNote(vpn([forti('on'), open('off')]))
-      await press('[data-part="vpn-toggle"] > button')
-      console.log('  folha aberta, no suporte da coluna da direita, com o título VPNs:', ok((await has('[data-part="sheet-host"] [role="dialog"][aria-label="VPNs"]')) && (await evaluate(`document.querySelector('[data-panel-sheet] p')?.textContent.trim() === 'VPNs'`))))
-      const rows = await evaluate(`[...document.querySelectorAll('[role="dialog"][aria-label="VPNs"] [data-part="vpn-row"]')].map((r) => r.textContent.trim())`)
-      console.log('  linhas:', JSON.stringify(rows), ok(rows.length === 2 && rows[0] === 'FortiClientConectada' && rows[1] === 'OpenVPN7 perfis · Desconectada'))
-      console.log('  sem interruptor nem botão "Configurações":', ok(!(await has('[role="dialog"][aria-label="VPNs"] [role="switch"]')) && !(await evaluate(`document.querySelector('[role="dialog"][aria-label="VPNs"]').innerText.includes('Configurações')`))))
-      const sheet = await rect('[data-panel-sheet]')
-      const hostBox = await rect('[data-part="sheet-host"]')
-      console.log('  a folha cabe na coluna da direita:', JSON.stringify([Math.round(sheet.x), Math.round(sheet.y), Math.round(sheet.right), Math.round(sheet.bottom)]), ok(sheet.x >= hostBox.x - 1 && sheet.y >= hostBox.y - 1 && sheet.right <= hostBox.right + 1 && sheet.bottom <= hostBox.bottom + 1))
-      await shot('vpn-6-folha', 340)
-      await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
-      await sleep(250)
-      console.log('  Esc fecha só a folha (o notch continua aberto):', ok(!(await has('[role="dialog"][aria-label="VPNs"]')) && (await has('[data-part="vpn-toggle"]'))))
-      await press('[data-part="vpn-toggle"] > button')
-      await press('[data-part="sheet-host"] button[aria-label="Voltar"]')
-      console.log('  o ‹ da folha fecha:', ok(!(await has('[role="dialog"][aria-label="VPNs"]'))))
-      await press('[data-part="vpn-toggle"] > button'); await press('[data-part="vpn-toggle"] > button')
-      console.log('  apertar a pílula de novo fecha:', ok(!(await has('[role="dialog"][aria-label="VPNs"]'))))
+    // A tela de VPNs: 12 perfis do OpenVPN e 2 conexões do FortiClient em 760 x 310
+    async 'vpn-tela'() {
+      console.log('== FortiClient (2 conexões) e OpenVPN (12 perfis), tudo desligado')
+      await clearSent()
+      await openVpnView(vpn([formiApp('off'), openActive('off')], [...openConns(), ...fortiConns()]))
+      console.log('  a tela abriu e a fileira de pílulas saiu:', ok((await has('[data-part="vpn-view"]')) && !(await has('[data-part="quick-toggles"]'))))
+      console.log('  sem folha por cima:', ok(!(await has('[data-panel-sheet]'))))
+      const ov = await rows('openvpn')
+      const fc = await rows('fortinet')
+      console.log('  OpenVPN: 12 linhas, ordenadas por nome, sem botão de ligar:', ov.length, ok(ov.length === 12 && !(await has('[data-part="vpn-group"][data-client="openvpn"] button'))))
+      console.log('  FortiClient: 2 linhas com o tipo SSL e IPsec:', JSON.stringify(fc), ok(fc.length === 2 && fc.some((l) => l.includes('SSL · Desconectada')) && fc.some((l) => l.includes('IPsec · Desconectada'))))
+      const text = await viewText()
+      console.log('  cabeçalho "VPNs" e resumo "Nenhuma ligada":', ok(text.startsWith('VPNs') && text.includes('Nenhuma ligada')))
+      const cards = await evaluate(`[...document.querySelectorAll('[data-part="vpn-view"] section.card')].map((c) => { const r = c.getBoundingClientRect(); return [c.querySelector('[data-part="vpn-group"]').dataset.client, Math.round(r.x), Math.round(r.width)] })`)
+      console.log('  dois cartões: FortiClient à esquerda (1fr) e OpenVPN à direita (1,4fr):', JSON.stringify(cards), ok(cards.length === 2 && cards[0][0] === 'fortinet' && cards[1][0] === 'openvpn' && cards[1][2] > cards[0][2]))
+      console.log('  busca visível (12 perfis, mais que 6):', ok(await has('[data-part="vpn-search"] input')))
+      console.log('  nada passa do cartão nem do cabeçalho:', JSON.stringify(await fits('[data-part="vpn-view"]')), ok((await fits('[data-part="vpn-view"]')).length === 0))
+      const scroll = await evaluate(`(() => { const l = document.querySelector('[data-part="vpn-group"][data-client="openvpn"]').closest('.notch-scroll'); return [Math.round(l.clientHeight), Math.round(l.scrollHeight)] })()`)
+      console.log('  o cartão do OpenVPN rola (12 linhas):', JSON.stringify(scroll), ok(scroll[1] > scroll[0]))
+      console.log('  vpnWatch ligado e nenhum pedido de ligar:', JSON.stringify((await sent('vpnWatch')).map((m) => m.on)), ok((await sent('vpnWatch')).some((m) => m.on === true) && (await sent('vpnConnect')).length === 0))
+      await shot('vpn-9-tela', 340)
 
-      console.log('== muitas VPNs: a lista rola dentro da folha')
-      await openNote(vpn([forti('on'), open('on'), wire(1), wire(2), wire(3), wire(4), wire(5)]))   // abre de novo: o clique fora da cena de cima deixa o notch recolhendo
-      await press('[data-part="vpn-toggle"] > button')
-      const box = await evaluate(`(() => { const s = document.querySelector('[role="dialog"][aria-label="VPNs"]'); const l = s.closest('.notch-scroll'); return { client: Math.round(l.clientHeight), scroll: Math.round(l.scrollHeight), top: Math.round(s.getBoundingClientRect().top) } })()`)
-      console.log('  rolagem na folha:', JSON.stringify(box), ok(box.scroll > box.client && box.top >= 0))
-      await shot('vpn-7-folha-muitas', 340)
+      console.log('== "Abrir no FortiClient ↗"')
+      await clearSent()
+      await press('[data-part="vpn-open-app"]')
+      const opened = await sent('vpnOpenApp')
+      console.log('  manda vpnOpenApp só com o id do cliente (nunca o nome):', JSON.stringify(opened), ok(opened.length === 1 && opened[0].id === 'v1' && Object.keys(opened[0]).sort().join() === 'id,type'))
+      console.log('  o OpenVPN não tem o botão:', ok(!(await has('[data-part="vpn-group"][data-client="openvpn"] [data-part="vpn-open-app"]'))))
 
-      console.log('== a folha fecha sozinha se as VPNs somem')
+      console.log('== FortiClient ligado com 2 conexões: não sabe qual; com 1 só: aquela')
+      await host(vpn([formiApp('on'), openActive('off')], [...openConns(), ...fortiConns('unknown')])); await sleep(300)
+      let fl = await rows('fortinet')
+      console.log('  "Uma delas está ligada (veja no app)":', JSON.stringify(fl), ok(fl.length === 2 && fl.every((l) => l.includes('Uma delas está ligada'))))
+      console.log('  resumo "1 ligada":', ok((await viewText()).includes('1 ligada')))
+      await shot('vpn-10-tela-uma-delas', 340)
+      await host(vpn([formiApp('on'), openActive('off')], [...openConns(), conn(20, 'v1', 'SENTINELA-SSL', 'ssl', 'on')])); await sleep(300)
+      fl = await rows('fortinet')
+      console.log('  uma conexão só ligada:', JSON.stringify(fl), ok(fl.length === 1 && fl[0].includes('SSL · Conectada')))
+    },
+
+    // Um grupo só: um cartão na largura toda, linhas em duas colunas
+    async 'vpn-tela-um-grupo'() {
+      console.log('== só o OpenVPN (5 perfis): um cartão e linhas em duas colunas')
+      await openVpnView(vpn([openActive('off', 5)], openConns().slice(0, 5)))
+      const cards = await evaluate(`[...document.querySelectorAll('[data-part="vpn-view"] section.card')].map((c) => Math.round(c.getBoundingClientRect().width))`)
+      const list = await evaluate(`getComputedStyle(document.querySelector('[data-part="vpn-list"]')).gridTemplateColumns.split(' ').length`)
+      console.log('  um cartão:', JSON.stringify(cards), ok(cards.length === 1), '| duas colunas de linhas:', list, ok(list === 2))
+      console.log('  sem busca (5 perfis, até 6):', ok(!(await has('[data-part="vpn-search"]'))))
+      console.log('  nada passa do cartão:', JSON.stringify(await fits('[data-part="vpn-view"]')), ok((await fits('[data-part="vpn-view"]')).length === 0))
+      await shot('vpn-11-tela-um-grupo', 340)
+      console.log('== FortiClient sem conexão salva e OpenVPN com perfis')
+      await host(vpn([formiApp('off'), openActive('off', 5)], openConns().slice(0, 5))); await sleep(300)
+      console.log('  "Nenhuma conexão salva." no FortiClient:', ok((await viewText()).includes('Nenhuma conexão salva.')))
+      console.log('== um WireGuard junto: uma linha só dele no cartão da esquerda')
+      await host(vpn([formiApp('off'), openActive('off', 5), wire(1, 'on')], openConns().slice(0, 5))); await sleep(300)
+      const wg = await rows('wireguard')
+      console.log('  linha do WireGuard ligada:', JSON.stringify(wg), ok(wg.length === 1 && wg[0].includes('Conectada')))
+      await shot('vpn-12-tela-wireguard', 340)
+    },
+
+    // Busca: filtra sem diferença de maiúscula e acento; Esc limpa e solta o foco
+    async 'vpn-busca'() {
+      console.log('== busca')
+      await openVpnView(vpn([formiApp('off'), openActive('off')], [...openConns(), ...fortiConns()]))
+      await clearSent()
+      await press('[data-part="vpn-search"] input')
+      await call('Input.insertText', { text: 'ESCRITORIO' }); await sleep(300)
+      let ov = await rows('openvpn')
+      console.log('  "ESCRITORIO" acha "Escritório Matriz":', JSON.stringify(ov), ok(ov.length === 1 && ov[0].startsWith('Escritório Matriz')))
+      console.log('  o teclado do host liga ao focar:', JSON.stringify((await sent('keyboard')).map((m) => m.on)), ok((await sent('keyboard')).some((m) => m.on === true)))
+      await evaluate(`(() => { const i = document.querySelector('[data-part="vpn-search"] input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'cliente-aca'); i.dispatchEvent(new Event('input', { bubbles: true })) })()`); await sleep(300)
+      ov = await rows('openvpn')
+      console.log('  "cliente-aca" acha "cliente-ação":', JSON.stringify(ov), ok(ov.length === 1 && ov[0].startsWith('cliente-ação')))
+      await evaluate(`(() => { const i = document.querySelector('[data-part="vpn-search"] input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'zzz'); i.dispatchEvent(new Event('input', { bubbles: true })) })()`); await sleep(300)
+      console.log('  sem resultado: "Nada com esse nome.":', ok((await viewText()).includes('Nada com esse nome.')))
+      await shot('vpn-13-busca-vazia', 340)
+      await esc()
+      const after = await evaluate(`({ value: document.querySelector('[data-part="vpn-search"] input').value, focused: document.activeElement?.tagName === 'INPUT', view: !!document.querySelector('[data-part="vpn-view"]') })`)
+      console.log('  Esc no campo limpa a busca, solta o foco e fica na tela:', JSON.stringify(after), ok(after.value === '' && !after.focused && after.view && (await rows('openvpn')).length === 12))
+    },
+
+    // Celular vendo a tela: nomes viram "Conexão N" e a busca some; nada de SENTINELA no DOM
+    async 'vpn-mascara'() {
+      console.log('== com o celular vendo a tela')
+      await openVpnView(vpn([formiApp('off'), openActive('off')], [...openConns(), ...fortiConns()]))
+      console.log('  sem a máscara os nomes aparecem (controle):', ok((await viewText()).includes('SENTINELA-A')))
+      await host(SHARE_ON); await sleep(400)
+      const html = await evaluate(`document.documentElement.innerHTML + ' ' + document.documentElement.innerText + ' ' + [...document.querySelectorAll('[title]')].map((e) => e.title).join(' ')`)
+      console.log('  nenhum nome no DOM (texto, atributos e dicas):', ok(!/SENTINELA|Escritório|filial|homologação/.test(html)))
+      const ov = await rows('openvpn')
+      console.log('  linhas "Conexão N":', JSON.stringify(ov.slice(0, 3)), ok(ov.length === 12 && ov.every((l) => l.startsWith('Conexão '))))
+      console.log('  aviso "Nomes ocultos enquanto o celular vê a tela" e sem busca:', ok((await viewText()).includes('Nomes ocultos enquanto o celular vê a tela') && !(await has('[data-part="vpn-search"]'))))
+      await shot('vpn-14-mascara', 340)
+      console.log('== a pílula também não diz o nome (FortiClient ligado com uma conexão só)')
+      await host(vpn([formiApp('on'), openActive('off')], [...openConns(), conn(20, 'v1', 'SENTINELA-SSL', 'ssl', 'on')])); await sleep(300)
+      await press('[data-part="vpn-view"] button')   // ‹ VPNs
+      await sleep(300)
+      const pill = await readPill()
+      console.log('  pílula:', JSON.stringify(pill && pill.text), ok(pill && pill.text.includes('Conexão ') && !pill.text.includes('SENTINELA')))
+      await host(SHARE_OFF); await sleep(400)
+      const back = await readPill()
+      console.log('  sem o celular vendo, a pílula diz o nome da conexão ligada:', JSON.stringify(back && back.text), ok(back && back.text.includes('SENTINELA-SSL')))
+      await shot('vpn-15-pilula-nome', 340)
+    },
+
+    // A pílula abre a tela (sem folha), e o vpnWatch fica ligado
+    async 'vpn-pilula-abre-tela'() {
+      console.log('== apertar a pílula')
+      await clearSent()
+      await openNote(vpn([formiApp('off'), openActive('off')], [...openConns(), ...fortiConns()]))
+      await press('[data-part="vpn-toggle"] > button')
+      console.log('  abre a tela de VPNs, sem folha e sem aria-haspopup:', ok((await has('[data-part="vpn-view"]')) && !(await has('[data-panel-sheet]'))))
+      const watch = await sent('vpnWatch')
+      console.log('  vpnWatch termina ligado (a pílula desmonta e a tela assina):', JSON.stringify(watch.map((m) => m.on)), ok(watch.length > 0 && watch[watch.length - 1].on === true))
+      console.log('  nunca liga nem desliga nada:', ok((await sent('vpnConnect')).length === 0 && (await sent('vpnDisconnect')).length === 0))
+    },
+
+    // ‹ e Esc voltam para a aba Controle
+    async 'vpn-voltar'() {
+      console.log('== voltar')
+      await openVpnView(vpn([formiApp('off'), openActive('off')], [...openConns(), ...fortiConns()]))
+      await press('[data-part="vpn-view"] button')
+      console.log('  ‹ VPNs volta para a fileira de pílulas:', ok(!(await has('[data-part="vpn-view"]')) && (await has('[data-part="vpn-toggle"]'))))
+      await press('[data-part="vpn-toggle"] > button')
+      await esc()
+      console.log('  Esc volta (o notch continua aberto):', ok(!(await has('[data-part="vpn-view"]')) && (await has('[data-part="vpn-toggle"]'))))
+      await clearSent()
+      await press('[data-part="vpn-toggle"] > button'); await press('[data-part="vpn-view"] button')
+      await sleep(200)
+      console.log('  sair da tela e voltar mantém o vigia ligado no fim:', JSON.stringify((await sent('vpnWatch')).map((m) => m.on)), ok((await sent('vpnWatch')).length === 0 || (await sent('vpnWatch')).at(-1).on === true))
+    },
+
+    // Sem VPN: a pílula não aparece; com a leitura que falha a tela avisa
+    async 'vpn-tela-vazia'() {
+      console.log('== a tela aberta e as VPNs somem')
+      await openVpnView(vpn([formiApp('off'), openActive('off')], [...openConns(), ...fortiConns()]))
       await host(vpn([])); await sleep(300)
-      console.log('  sem pílula nem folha:', ok(!(await has('[data-part="vpn-toggle"]')) && !(await has('[role="dialog"][aria-label="VPNs"]'))))
+      console.log('  "Nenhuma VPN neste computador.":', ok((await viewText()).includes('Nenhuma VPN neste computador.')))
+      await shot('vpn-16-tela-vazia', 340)
+      await host({ type: 'vpn', available: false, reason: 'error', items: [], connections: [] }); await sleep(300)
+      console.log('  leitura que falha: "Não consegui ler as VPNs agora.":', ok((await viewText()).includes('Não consegui ler as VPNs agora.')))
     },
 
     // Lista vazia, leitura indisponível e sem a capacidade: a pílula não aparece

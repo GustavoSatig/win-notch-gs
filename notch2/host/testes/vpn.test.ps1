@@ -1,7 +1,7 @@
-﻿# Teste do vpn.ps1 (Conexões › VPNs, parte 1: ver o FortiClient e o OpenVPN) com placas e pastas falsas: nunca lê o sistema de verdade.
+﻿# Teste do vpn.ps1 (Conexões › VPNs, partes 1 e 2: ver o FortiClient e o OpenVPN e listar as conexões de cada um) com placas, pastas e registro falsos: nunca lê o sistema de verdade.
 # Confere: as seis placas reais da sonda do ThinkPad (Fortinet e cinco do OpenVPN), uma linha por cliente, o que fica de fora (Tailscale, filtros, Hyper-V, Ppp),
-# ids estáveis, ordem e limites, contagem de perfis do OpenVPN só pelas subpastas (com cache pela data da pasta e arquivo trancado que ninguém pode abrir),
-# vigia (sem vpnWatch o leitor nunca é chamado), só manda quando muda, o zerar do ready, leitura que falha, e que nenhum nome vai para o log.
+# ids estáveis, ordem e limites, perfis do OpenVPN pela regra do GUI (duas raízes, primeiro nome vence, arquivos antes das subpastas, só listagem: .ovpn trancado que ninguém pode abrir),
+# conexões do FortiClient (só os nomes das subchaves, numa chave temporária), estado por conexão, abrir o app com um abridor falso, vigia (sem vpnWatch o leitor nunca é chamado), só manda quando muda, o zerar do ready, leitura que falha, e que nenhum nome vai para o log.
 # Rodar: powershell -NoProfile -ExecutionPolicy Bypass -File notch2\host\testes\vpn.test.ps1
 # Sai com código 0 se tudo passou
 $ErrorActionPreference = 'Stop'
@@ -63,13 +63,24 @@ $REAL_READERS = $script:VPN_READERS   # os leitores de verdade (a seção 11 cha
 $script:nicCalls = 0
 $script:fakeNics = @()
 $script:fakeRoots = @()
+$script:fakeExt = 'ovpn'
+$script:fakeForti = @()
+$script:fakeApps = @{}
+$script:opened = New-Object System.Collections.Generic.List[string]
 $script:VPN_READERS = @{
     nics         = { $script:nicCalls++; $script:fakeNics }
-    profileRoots = { $script:fakeRoots }
+    ovpnSettings = { @{ roots = @($script:fakeRoots); ext = $script:fakeExt } }
+    ovpnList     = $REAL_READERS.ovpnList        # listagem de pasta de verdade (só em pastas temporárias)
+    fortiTunnels = { @($script:fakeForti) }
+    appPath      = { param([string]$client) $script:fakeApps[$client] }
 }
+$script:VPN_OPENER = { param([string]$exe) $script:opened.Add($exe) }
+$script:clock = [DateTime]::UtcNow
+$script:VPN_NOW = { $script:clock }
 function Reset-Test {
     $script:logLines.Clear(); $script:sentJson.Clear(); $script:sent.Clear(); $script:nicCalls = 0
-    $script:vpnLastJson = ''; $script:vpnCountsSeen = ''; $script:vpnErrorSeen = ''
+    $script:vpnLastJson = ''; $script:vpnCountsSeen = ''; $script:vpnErrorSeen = ''; $script:vpnErrorKinds = @{}
+    $script:vpnFortiCache = $null; $script:vpnOpenAt = @{}; $script:opened.Clear()
     $script:uiReady = $true
     Reset-VpnWatch
 }
@@ -110,42 +121,125 @@ $ugly = "  nome`tcom`r`ncontrole " + ('x' * 80)
 $cleaned = @(Get-VpnItems @((New-Nic 'WireGuard Tunnel' 'Up' $ugly)))[0].name
 Check 'nome: sem controle e até 60 caracteres' @(($cleaned -cmatch '\p{Cc}'), ($cleaned.Length -le 60), $cleaned.StartsWith('nomecomcontrole')) @($false, $true, $true)
 Check 'perfis só no OpenVPN' ((@(Get-VpnItems (Get-Probe)) | Where-Object { $_.ContainsKey('profiles') } | ForEach-Object { $_.kind }) -join ',') 'openvpn'
+Check 'active: quantas placas do cliente estão Up (OpenVPN com TAP e DCO ligadas = 2)' ((@(Get-VpnItems (Get-Probe 'Down' 'Up' 'Up')) | ForEach-Object { "$($_.kind):$($_.active)" }) -join ',') 'openvpn:2,fortinet:0'
+Check 'control: none sem o app do FortiClient; app com o FortiClient.exe presente' @((@(Get-VpnItems (Get-Probe))[0].control), (& { $script:fakeApps = @{ forticlient = 'C:\falso\FortiClient.exe' }; $r = @(Get-VpnItems (Get-Probe))[0].control; $script:fakeApps = @{}; $r })) @('none', 'app')
+Check 'cliente com o app instalado aparece sem placa (OpenVPN e FortiClient)' (& { $script:fakeApps = @{ openvpn = 'C:\falso\openvpn-gui.exe'; forticlient = 'C:\falso\FortiClient.exe' }; $r = Summary (Get-VpnItems (Get-Noise)); $script:fakeApps = @{}; $r }) @('fortinet:FortiClient:off', 'openvpn:OpenVPN:off')
 
-# ----- 4. perfis do OpenVPN: só as subpastas, só a contagem, cache pela data da pasta -----
+# ----- 4. perfis do OpenVPN: regra do GUI (duas raízes, primeiro nome vence, arquivos antes das subpastas), só listagem -----
 $userRoot = Join-Path $DATA 'user\OpenVPN\config'; $sysRoot = Join-Path $DATA 'sys\OpenVPN\config'; $missing = Join-Path $DATA 'nao-existe\config'
-$null = New-Item -ItemType Directory -Force -Path (Join-Path $userRoot 'perfil-a'), (Join-Path $userRoot 'perfil-b'), (Join-Path $sysRoot 'perfil-c')
-[IO.File]::WriteAllText((Join-Path $userRoot 'solto.ovpn'), "remote $SENT_SERVER 1194")                      # .ovpn solto: não conta e não é lido
-$locked = [IO.File]::Open((Join-Path $userRoot 'perfil-a\config.ovpn'), [IO.FileMode]::Create, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)   # trancado: quem abrir leva erro
+$null = New-Item -ItemType Directory -Force -Path (Join-Path $userRoot 'SENTINELA-A'), (Join-Path $userRoot 'B'), (Join-Path $userRoot 'C'), (Join-Path $userRoot 'n1\n2\n3'), (Join-Path $sysRoot 'D')
+function Put([string]$path, [string]$text = "remote $SENT_SERVER 1194") { [IO.File]::WriteAllText($path, $text) }
+Put (Join-Path $userRoot 'solto.ovpn')                                   # .ovpn solto na raiz
+Put (Join-Path $userRoot 'SENTINELA-A\SENTINELA-A.ovpn')                 # o nome é o do arquivo, não o da pasta
+Put (Join-Path $userRoot 'B\client.ovpn'); Put (Join-Path $userRoot 'C\client.ovpn')   # nome repetido: o primeiro vence
+Put (Join-Path $userRoot 'n1\n2\n3\fundo.ovpn')                         # 3 níveis
+Put (Join-Path $userRoot 'leia-me.txt')                                  # não é .ovpn
+Put (Join-Path $userRoot 'MAIUSCULA.OVPN')                               # a extensão não diferencia maiúscula
+Put (Join-Path $sysRoot 'D\global.ovpn'); Put (Join-Path $sysRoot 'solto.ovpn')            # global; "solto" repete o do usuário (vence o do usuário)
+Put (Join-Path $sysRoot 'gaveta.conf')                                   # só vale com ext = conf
+$lockedPath = Join-Path $userRoot 'trancado.ovpn'
+$locked = [IO.File]::Open($lockedPath, [IO.FileMode]::Create, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)   # trancado: quem abrir leva erro
 $bytes = [Text.Encoding]::UTF8.GetBytes("remote $SENT_SERVER 1194 $SENT_FILE"); $locked.Write($bytes, 0, $bytes.Length); $locked.Flush()
 try {
     $script:fakeRoots = @($userRoot, $sysRoot, $missing)
     $script:vpnProfileCache = @{}; $script:vpnProfileScans = 0
-    Check 'perfis: subpastas das duas pastas (o .ovpn solto e o arquivo de dentro não contam)' (Get-VpnProfileCount) 3
-    Check 'perfis: o item do OpenVPN leva a contagem (a pasta que não existe vale 0, sem erro)' (@(Get-VpnItems (Get-Probe))[1].profiles) 3
-    Check 'perfis: cada pasta foi listada uma vez só (cache)' $script:vpnProfileScans 2
+    $prof = Get-VpnOpenVpnProfiles
+    Check 'perfis: usuário primeiro (arquivos antes das subpastas), depois a global; repetido some; .txt não conta; trancado listado sem abrir' (@($prof.names) -join '|') 'MAIUSCULA|solto|trancado|client|fundo|SENTINELA-A|global'
+    Check 'perfis: nomes repetidos que ficaram de fora (client da C e solto da global)' $prof.dups 2
+    Check 'perfis: a contagem do item do OpenVPN = nomes distintos' (@(Get-VpnItems (Get-Probe))[1].profiles) 7
+    Check 'perfis: cada raiz existente foi varrida uma vez só (cache pela data das pastas)' $script:vpnProfileScans 3
     Check 'perfis: o log não leva nada' ($script:logLines -join '|') ''
-    $null = New-Item -ItemType Directory -Force -Path (Join-Path $userRoot 'perfil-d')
-    [IO.Directory]::SetLastWriteTimeUtc($userRoot, [DateTime]::UtcNow.AddMinutes(5))                          # a data da pasta mudou
-    Check 'perfis: pasta nova e data nova relê só aquela pasta' @((Get-VpnProfileCount), $script:vpnProfileScans) @(4, 3)
-    Check 'perfis: sem mudança não lista de novo' @((Get-VpnProfileCount), $script:vpnProfileScans) @(4, 3)
+    $null = Get-VpnOpenVpnProfiles
+    Check 'perfis: sem mudança não varre de novo' $script:vpnProfileScans 3
+    Put (Join-Path $userRoot 'n1\n2\n3\novo.ovpn')
+    [IO.Directory]::SetLastWriteTimeUtc((Join-Path $userRoot 'n1\n2\n3'), [DateTime]::UtcNow.AddMinutes(5))   # a data de uma pasta de 3 níveis mudou
+    Check 'perfis: mudou a data de uma subpasta funda: relê só aquela raiz e acha o perfil novo' @((Get-VpnOpenVpnProfiles).names.Count, $script:vpnProfileScans) @(8, 4)
+    $script:fakeExt = 'conf'
+    Check 'perfis: ext conf (config_ext) usa só os .conf' (@((Get-VpnOpenVpnProfiles).names) -join '|') 'gaveta'
+    $script:fakeExt = 'ovpn'
     $script:fakeRoots = @($missing)
-    Check 'perfis: sem pasta nenhuma, zero' (Get-VpnProfileCount) 0
+    Check 'perfis: sem pasta nenhuma, zero e sem erro' @((Get-VpnOpenVpnProfiles).names.Count) 0
+    # limites: 20 níveis e 500 pastas
+    $deep = $userRoot; 1..22 | ForEach-Object { $deep = Join-Path $deep "p$_" }
+    $null = New-Item -ItemType Directory -Force -Path $deep
+    $at = $userRoot; 1..22 | ForEach-Object { $at = Join-Path $at "p$_"; Put (Join-Path $at "nivel$_.ovpn") }
+    $script:fakeRoots = @($userRoot); $script:vpnProfileCache = @{}
+    $names = @((Get-VpnOpenVpnProfiles).names)
+    Check 'perfis: desce até 20 níveis (o 20 entra, o 21 não)' @(($names -contains 'nivel20'), ($names -contains 'nivel21')) @($true, $false)
 } finally { $locked.Dispose() }
+
+# ----- 4b. conexões do FortiClient: só os nomes das subchaves, numa chave temporária -----
+$fortiBase = "Software\notch-vpn-teste-" + [guid]::NewGuid().ToString('N').Substring(0, 8)
+try {
+    $hk = [Microsoft.Win32.Registry]::CurrentUser
+    $ssl = $hk.CreateSubKey("$fortiBase\FortiClient\Sslvpn\Tunnels\SENTINELA-SSL"); $ssl.SetValue('Server', $SENT_SERVER); $ssl.SetValue('Username', 'SENTINELA-USUARIO'); $ssl.Dispose()
+    $ipsec = $hk.CreateSubKey("$fortiBase\FortiClient\IPSec\Tunnels\SENTINELA-IPSEC"); $ipsec.SetValue('Server', $SENT_SERVER); $ipsec.Dispose()
+    $read = @(Read-VpnFortiTunnelNames @(@{ hive = 'CurrentUser'; path = "$fortiBase\FortiClient" }, @{ hive = 'LocalMachine'; path = "SOFTWARE\notch-vpn-nao-existe-$([guid]::NewGuid().ToString('N'))" }))
+    Check 'FortiClient: lê só os nomes das subchaves SSL e IPsec (chave inexistente não dá erro)' (@($read | ForEach-Object { "$($_.type):$($_.name)" } | Sort-Object) -join '|') 'ipsec:SENTINELA-IPSEC|ssl:SENTINELA-SSL'
+    Check 'FortiClient: nenhum valor (servidor, usuário) chega ao resultado' (($read | ConvertTo-Json -Compress) -match "$SENT_SERVER|SENTINELA-USUARIO") $false
+} finally { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($fortiBase, $false) }
+Check 'FortiClient: a chave temporária foi apagada' ($null -eq [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($fortiBase)) $true
+$ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $HOST_DIR 'vpn.ps1'), [ref]$null, [ref]$null)
+$fortiFn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Read-VpnFortiTunnelNames' }, $true).Extent.Text
+Check 'FortiClient: a função dos túneis não tem GetValue nem Get-ItemProperty' ($fortiFn -match 'GetValue|Get-ItemProperty|ItemProperty') $false
+Check 'FortiClient: só GetSubKeyNames' ($fortiFn -match 'GetSubKeyNames') $true
+
+# ----- 4c. conexões: estado, ids, ordem e limites -----
+Reset-Test
+$script:fakeForti = @(@{ name = 'zeta'; type = 'ssl' }, @{ name = 'Alfa'; type = 'ipsec' }, @{ name = 'Alfa'; type = 'ipsec' }, @{ name = 'alfa'; type = 'ssl' })
+$script:fakeRoots = @($userRoot); $script:vpnProfileCache = @{}
+$script:fakeApps = @{ forticlient = 'C:\falso\FortiClient.exe' }
+$items = @(Get-VpnItems (Get-Probe))
+$conns = @(Get-VpnConnections $items)
+$fortiId = ($items | Where-Object { $_.kind -eq 'fortinet' }).id
+$fortiConns = @($conns | Where-Object { $_.client -eq $fortiId })
+Check 'conexões do FortiClient: repetido por tipo+nome some (o mesmo nome em SSL e IPsec fica), ordem por nome' (($fortiConns | ForEach-Object { "$($_.type):$($_.name)" }) -join '|') 'ipsec:Alfa|ssl:alfa|ssl:zeta'
+Check 'conexões: ids c<N>, únicos e iguais entre duas leituras' @((($conns | Where-Object { $_.id -cmatch '^c\d{1,4}$' }).Count -eq $conns.Count), (@($conns | ForEach-Object { $_.id } | Select-Object -Unique).Count -eq $conns.Count), (((@(Get-VpnConnections $items) | ForEach-Object { $_.id }) -join ',') -eq (($conns | ForEach-Object { $_.id }) -join ','))) @($true, $true, $true)
+Check 'conexões: campos de cada uma' ((@($conns)[0].Keys | Sort-Object) -join ',') 'client,error,id,name,state,type'
+Check 'conexões: todas desligadas com as placas Down' (@($conns | Where-Object { $_.state -ne 'off' }).Count) 0
+Check 'conexões: FortiClient Up com várias = unknown; o OpenVPN continua off' ((@(Get-VpnConnections @(Get-VpnItems (Get-Probe 'Up'))) | ForEach-Object { $_.state } | Select-Object -Unique) -join ',') 'unknown,off'
+$script:fakeForti = @(@{ name = 'unica'; type = 'ssl' })
+$script:vpnFortiCache = $null
+Check 'conexões: Up com uma conexão só = on' ((@(Get-VpnConnections @(Get-VpnItems (Get-Probe 'Up')) | Where-Object { $_.type -eq 'ssl' }) | ForEach-Object { $_.state }) -join ',') 'on'
+Check 'conexões: o OpenVPN lista os nomes dos .ovpn (tipo ovpn)' ((@($conns | Where-Object { $_.type -eq 'ovpn' }) | Select-Object -First 2 | ForEach-Object { $_.name }) -join '|') 'client|fundo'
+# cache do registro: 10 s
+$script:fakeForti = @(@{ name = 'nova'; type = 'ssl' })
+Check 'FortiClient: dentro de 10 s usa o cache; -Force ou 10 s depois relê' @((@(Get-VpnFortiTunnels).Count), (@(Get-VpnFortiTunnels -Force)[0].name), (& { $script:clock = $script:clock.AddSeconds(11); $script:fakeForti = @(@{ name = 'a'; type = 'ssl' }, @{ name = 'b'; type = 'ssl' }); @(Get-VpnFortiTunnels).Count })) @(1, 'nova', 2)
+# limites: 40 por cliente, 60 no total, nome limpo
+$script:fakeForti = 1..50 | ForEach-Object { @{ name = ('f{0:00}' -f $_); type = 'ssl' } }
+$script:vpnFortiCache = $null
+$script:fakeRoots = @($userRoot); $script:vpnProfileCache = @{}
+$big = @(Get-VpnConnections @(Get-VpnItems (Get-Probe)) -Force)
+Check 'limite: até 40 conexões por cliente' (@($big | Where-Object { $_.client -eq $fortiId }).Count) 40
+Check 'limite: até 60 no total' ($big.Count -le 60) $true
+$script:fakeForti = @(@{ name = "  feio`tcom`r`ncontrole " + ('x' * 80); type = 'ssl' }); $script:vpnFortiCache = $null
+$ugly = @(Get-VpnConnections @(Get-VpnItems (Get-Probe)) -Force | Where-Object { $_.type -eq 'ssl' })[0].name
+Check 'nome da conexão: sem controle e até 60 caracteres' @(($ugly -cmatch '\p{Cc}'), ($ugly.Length -le 60), $ugly.StartsWith('feio')) @($false, $true, $true)
+$script:fakeForti = @(); $script:fakeApps = @{}; $script:fakeRoots = @(); $script:vpnFortiCache = $null; $script:vpnProfileCache = @{}
 
 # ----- 5. mensagem: só nome e estado -----
 Reset-Test
-$script:fakeRoots = @($userRoot, $sysRoot)
-$script:vpnProfileCache = @{}
+$cleanRoot = Join-Path $DATA 'limpa\OpenVPN\config'
+$null = New-Item -ItemType Directory -Force -Path $cleanRoot
+Put (Join-Path $cleanRoot 'um.ovpn'); Put (Join-Path $cleanRoot 'dois.ovpn')
+$script:fakeRoots = @($cleanRoot)
+$script:fakeForti = @(@{ name = 'trabalho'; type = 'ssl' }, @{ name = 'filial'; type = 'ipsec' })
+$script:fakeApps = @{ forticlient = 'C:\falso\FortiClient.exe' }
+$script:vpnProfileCache = @{}; $script:vpnFortiCache = $null
 $script:fakeNics = (Get-Probe 'Up') + @((New-Nic 'WireGuard Tunnel' 'Down' $SENT_TUNNEL))
 $msg = (Get-VpnMessage) | ConvertTo-Json -Compress -Depth 6 | ConvertFrom-Json
 Check 'mensagem: tipo, disponível e sem motivo' @($msg.type, $msg.available, ($null -eq $msg.reason)) @('vpn', $true, $true)
 Check 'mensagem: três linhas, ligada primeiro' (@($msg.items | ForEach-Object { "$($_.kind):$($_.state)" })) @('fortinet:on', 'openvpn:off', 'wireguard:off')
-Check 'mensagem: control sempre none e error sempre null' (@($msg.items | Where-Object { $_.control -ne 'none' -or $null -ne $_.error }).Count) 0
-Check 'mensagem: campos de cada linha' ((@($msg.items)[0].PSObject.Properties.Name | Sort-Object) -join ',') 'control,error,id,kind,name,state'
-Check 'mensagem: o OpenVPN leva o número de perfis (4: perfil-a, b, d e c)' (@($msg.items | Where-Object { $_.kind -eq 'openvpn' })[0].profiles) 4
+Check 'mensagem: control app só no FortiClient (com o app) e error sempre null' (@($msg.items | ForEach-Object { "$($_.kind):$($_.control):$($_.error)" })) @('fortinet:app:', 'openvpn:none:', 'wireguard:none:')
+Check 'mensagem: campos de cada linha' ((@($msg.items)[0].PSObject.Properties.Name | Sort-Object) -join ',') 'active,control,error,id,kind,name,state'
+Check 'mensagem: o OpenVPN leva o número de perfis (2) e o WireGuard não leva' @((@($msg.items | Where-Object { $_.kind -eq 'openvpn' })[0].profiles), (@($msg.items | Where-Object { $_.kind -eq 'wireguard' })[0].PSObject.Properties.Name -contains 'profiles')) @(2, $false)
+Check 'mensagem: as 4 conexões (2 do FortiClient e 2 do OpenVPN), cada uma com o id do cliente dela' ((@($msg.connections) | ForEach-Object { $c = $_; "$(@($msg.items | Where-Object { $_.id -eq $c.client })[0].kind):$($c.type):$($c.name):$($c.state)" } | Sort-Object) -join '|') 'fortinet:ipsec:filial:unknown|fortinet:ssl:trabalho:unknown|openvpn:ovpn:dois:off|openvpn:ovpn:um:off'
+Check 'mensagem: campos de cada conexão' ((@($msg.connections)[0].PSObject.Properties.Name | Sort-Object) -join ',') 'client,error,id,name,state,type'
 $raw = (Get-VpnMessage) | ConvertTo-Json -Compress -Depth 6
-Check 'mensagem: nenhum servidor, arquivo nem Tailscale' ($raw -match "$SENT_SERVER|$SENT_FILE|Tailscale|\.ovpn|perfil-") $false
-Check 'mensagem sem VPN nenhuma: disponível e vazia' (& { $script:fakeNics = @(Get-Noise); $m = (Get-VpnMessage) | ConvertTo-Json -Compress -Depth 6 | ConvertFrom-Json; @($m.available, @($m.items).Count) }) @($true, 0)
+Check 'mensagem: nenhum servidor, arquivo nem Tailscale, nem caminho' ($raw -match "$SENT_SERVER|$SENT_FILE|Tailscale|\.ovpn|\\|[A-Za-z]:/|notch-vpn-teste") $false
+Check 'mensagem sem VPN nenhuma: disponível e vazia' (& { $script:fakeNics = @(Get-Noise); $script:fakeApps = @{}; $m = (Get-VpnMessage) | ConvertTo-Json -Compress -Depth 6 | ConvertFrom-Json; @($m.available, @($m.items).Count, @($m.connections).Count) }) @($true, 0, 0)
+Check 'mensagem em JSON: connections sempre é lista (vazia vira [])' ((Get-VpnMessage | ConvertTo-Json -Compress -Depth 6) -match '"connections":\[\]') $true
+$script:fakeApps = @{ forticlient = 'C:\falso\FortiClient.exe' }
 
 # ----- 6. vigia: sem vpnWatch nada é lido -----
 Reset-Test
@@ -164,7 +258,7 @@ Check 'tique sem mudança: lê mas não manda de novo' @($script:nicCalls, $scri
 $script:fakeNics = Get-Probe 'Up'
 Update-Vpn
 Check 'tique com mudança: manda' @($script:nicCalls, $script:sent.Count, (Last-Vpn).items[0].state) @(3, 2, 'on')
-Check 'log: só números, uma linha por mudança' ($script:logLines -join '|') 'VPN: 2 na lista, 0 ligadas|VPN: 2 na lista, 1 ligadas'
+Check 'log: só números, uma linha por mudança' ($script:logLines -join '|') 'VPN: 2 na lista, 0 ligadas, 4 conexões|VPN: 2 na lista, 1 ligadas, 4 conexões'
 Set-Watch $false
 Check 'vpnWatch off: timer parado' $script:vpnTimer.IsEnabled $false
 $calls = $script:nicCalls
@@ -204,6 +298,51 @@ Update-Vpn
 Check 'voltou a ler: disponível de novo' @((Last-Vpn).available, @((Last-Vpn).items).Count) @($true, 2)
 Stop-Vpn
 
+# ----- 8b. vpnOpenApp: abre o app do FortiClient com um abridor falso -----
+Reset-Test
+$script:fakeNics = Get-Probe 'Down'
+$script:fakeForti = @(@{ name = $SENT_TUNNEL; type = 'ssl' })
+$script:fakeApps = @{ forticlient = 'C:\falso\FortiClient.exe' }
+$script:fakeRoots = @($cleanRoot); $script:vpnProfileCache = @{}
+Set-Watch $true
+$last = Last-Vpn
+$fcId = @($last.items | Where-Object { $_.kind -eq 'fortinet' })[0].id
+$ovId = @($last.items | Where-Object { $_.kind -eq 'openvpn' })[0].id
+$fcConn = @($last.connections | Where-Object { $_.client -eq $fcId })[0].id
+$ovConn = @($last.connections | Where-Object { $_.client -eq $ovId })[0].id
+function Open-App($id) { Invoke-VpnAction ([pscustomobject]@{ type = 'vpnOpenApp'; id = $id }) }
+Open-App $fcId
+Check 'vpnOpenApp com o id do cliente: abre o exe do FortiClient' @($script:opened.Count, $script:opened[0]) @(1, 'C:\falso\FortiClient.exe')
+Check 'vpnOpenApp: o log só diz que abriu' ($script:logLines | Where-Object { $_ -like 'VPN: Forti*' }) 'VPN: FortiClient aberto (notch)'
+Open-App $fcConn
+Check 'vpnOpenApp repetido em menos de 3 s: ignorado' @($script:opened.Count, ($script:logLines -contains 'VPN: pedido ignorado (outro em andamento)')) @(1, $true)
+$script:clock = $script:clock.AddSeconds(4)
+Open-App $fcConn
+Check 'vpnOpenApp com o id de uma conexão do FortiClient (depois de 3 s): abre' $script:opened.Count 2
+$script:clock = $script:clock.AddSeconds(4)
+Open-App $ovId; Open-App $ovConn
+Check 'vpnOpenApp no OpenVPN (sem controle app), cliente ou conexão: ignorado' @($script:opened.Count, @($script:logLines | Where-Object { $_ -eq 'VPN: pedido ignorado (sem controle)' }).Count) @(2, 2)
+Open-App 'v999'; Open-App 'c999'; Open-App 'x1'; Open-App 'v1; calc'; Open-App ''
+Invoke-VpnAction ([pscustomobject]@{ type = 'vpnOpenApp' })
+Invoke-VpnAction ([pscustomobject]@{ type = 'vpnOpenApp'; id = 7 })
+Check 'vpnOpenApp com id desconhecido ou fora do formato (ou sem id, ou número): ignorado' @($script:opened.Count, @($script:logLines | Where-Object { $_ -eq 'VPN: pedido ignorado (id desconhecido)' }).Count) @(2, 7)
+$script:clock = $script:clock.AddSeconds(4)
+$script:VPN_OPENER = { param([string]$exe) throw [System.InvalidOperationException]::new("falhou $SENT_TUNNEL em $exe") }
+Open-App $fcId
+Check 'abridor que falha: só o tipo da exceção no log' ($script:logLines | Where-Object { $_ -like 'VPN: FortiClient não abriu*' }) 'VPN: FortiClient não abriu (InvalidOperationException)'
+$script:VPN_OPENER = { param([string]$exe) $script:opened.Add($exe) }
+$script:clock = $script:clock.AddSeconds(4)
+$script:fakeApps = @{}
+Open-App $fcId
+Check 'app que sumiu depois da lista: não abre e o log diz' @($script:opened.Count, ($script:logLines -contains 'VPN: FortiClient não abriu (app não encontrado)')) @(2, $true)
+Check 'log do abrir: nunca o nome da conexão' (($script:logLines -join "`n") -match [regex]::Escape($SENT_TUNNEL)) $false
+Reset-VpnWatch
+Open-App $fcId
+Check 'depois do ready (lista zerada) o pedido antigo é ignorado' $script:opened.Count 2
+Check 'sem vpnWatch não abre nada de verdade (o abridor é o falso)' @($script:vpnWatching) @($false)
+Stop-Vpn
+$script:fakeForti = @(); $script:fakeApps = @{}; $script:fakeRoots = @()
+
 # ----- 9. nenhum nome no log, nada de arquivo, processo ou WMI no código -----
 $script:fakeNics = (Get-Probe 'Up') + @((New-Nic 'WireGuard Tunnel' 'Up' $SENT_TUNNEL))
 Reset-Test
@@ -211,10 +350,14 @@ Set-Watch $true; Update-Vpn
 $script:fakeNics = Get-Probe
 Update-Vpn
 Stop-Vpn
-Check 'log: só linhas de números (nenhum nome)' (@($script:logLines | Where-Object { $_ -cnotmatch '^VPN: \d+ na lista, \d+ ligadas$' }).Count) 0
+Check 'log: só linhas de números (nenhum nome)' (@($script:logLines | Where-Object { $_ -cnotmatch '^VPN: \d+ na lista, \d+ ligadas, \d+ conexões$' }).Count) 0
 Check 'log: o nome do túnel nunca aparece' (($script:logLines -join "`n") -match [regex]::Escape($SENT_TUNNEL)) $false
 $code = (Get-Content -LiteralPath (Join-Path $HOST_DIR 'vpn.ps1') -Encoding UTF8 | Where-Object { $_.Trim() -notmatch '^#' } | ForEach-Object { ($_ -split '\s#\s')[0] }) -join "`n"
-Check 'código sem leitura de arquivo, processo, WMI nem Get-NetAdapter' ([regex]::IsMatch($code, 'ReadAll|Get-Content|StreamReader|OpenRead|File\]::Open|GetFiles|EnumerateFiles|Get-ChildItem|Select-String|ConvertFrom-Json|Start-Process|Process\]::Start|ProcessStartInfo|Get-NetAdapter|Get-CimInstance|Get-WmiObject|Win32_|Invoke-Expression|\biex\b|rasdial|rasphone|Get-VpnConnection|Registry')) $false
+Check 'código sem leitura de conteúdo de arquivo, WMI, Get-NetAdapter nem processo externo (fora o abridor)' ([regex]::IsMatch($code, 'ReadAll|Get-Content|StreamReader|OpenRead|File\]::Open|Select-String|ConvertFrom-Json|Get-ChildItem|Process\]::Start|ProcessStartInfo|Get-NetAdapter|Get-CimInstance|Get-WmiObject|Win32_|Invoke-Expression|\biex\b|rasdial|rasphone|Get-VpnConnection\b|Get-ItemProperty')) $false
+Check 'código: Start-Process só no abridor, uma vez' ([regex]::Matches($code, 'Start-Process').Count) 1
+Check 'código: GetFiles e GetDirectories só na listagem de pasta (o nome do arquivo, nunca o conteúdo)' @(([regex]::Matches($code, 'GetFiles').Count), ([regex]::Matches($code, 'GetDirectories').Count)) @(1, 1)
+$regFn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-VpnRegText' }, $true).Extent.Text
+Check 'código: GetValue só em Get-VpnRegText (configuração do OpenVPN GUI), nunca no FortiClient' @(([regex]::Matches($code, 'GetValue').Count), ([regex]::Matches($regFn, 'GetValue').Count)) @(1, 1)
 Check 'código lê placas pelo .NET' ($code -match 'NetworkInterface\]::GetAllNetworkInterfaces') $true
 $head = [IO.File]::ReadAllBytes((Join-Path $HOST_DIR 'vpn.ps1'))[0..2]
 Check 'vpn.ps1 tem BOM UTF-8' (($head | ForEach-Object { '{0:X2}' -f $_ }) -join '') 'EFBBBF'
@@ -230,7 +373,12 @@ Check 'notch2.ps1: carrega o vpn.ps1, trata vpnWatch, zera no ready e para ao fe
 $real = @(& $REAL_READERS.nics)
 Check 'leitor real de placas: devolve placas com os cinco campos, tudo texto' @(($real.Count -gt 0), ((@($real[0].PSObject.Properties.Name) -join ',') -ceq 'Id,Name,Description,Type,Status'), ($real[0].Description -is [string])) @($true, $true, $true)
 Check 'leitor real de placas: o Tailscale nunca vira linha' (@(ConvertTo-VpnAdapterItems $real | Where-Object { $_.name -match 'Tailscale' }).Count) 0
-Check 'leitor real de pastas: as duas pastas do OpenVPN' ((@(& $REAL_READERS.profileRoots) | ForEach-Object { $_ -replace '^.*\\(OpenVPN\\config)$', '$1' }) -join ',') 'OpenVPN\config,OpenVPN\config'
+$realSettings = & $REAL_READERS.ovpnSettings
+Check 'leitor real do OpenVPN GUI: duas pastas e uma extensão válida' @(@($realSettings.roots).Count, ([string]$realSettings.ext -match '^[A-Za-z0-9]{1,10}$')) @(2, $true)
+$realApp = & $REAL_READERS.appPath 'forticlient'
+Check 'leitor real do app: caminho do .exe ou nada (só olha se o arquivo existe)' (($null -eq $realApp) -or ([string]$realApp -match 'FortiClient\.exe$')) $true
+$realForti = @(& $REAL_READERS.fortiTunnels)
+Check 'leitor real do FortiClient: não dá erro (só nomes de subchaves)' ($realForti.Count -ge 0) $true
 
 Remove-Item -Recurse -Force $DATA -ErrorAction SilentlyContinue
 if ($script:failures -gt 0) { Write-Host "`n$($script:failures) falha(s)" -ForegroundColor Red; exit 1 }

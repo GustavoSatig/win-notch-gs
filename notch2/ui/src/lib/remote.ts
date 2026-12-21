@@ -233,6 +233,7 @@ export const RELAY_KIND: Record<UiMessage['type'], RelayKind> = {
   usageRefresh: 'drop',
   usageStatus: 'drop',
   volume: 'relay',
+  vpnOpenApp: 'drop',
   vpnWatch: 'drop',
   vscodeTerminal: 'drop',
   wifiConnect: 'drop',

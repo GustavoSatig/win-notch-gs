@@ -211,7 +211,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'phone-transfer.ps1')  # Celular: área de transferência (texto) entre o PC e o celular, só por botão (area\)
 . (Join-Path $PSScriptRoot 'phone-inbox.ps1')   # Celular: link e arquivo mandados pelo celular (Compartilhar do Android)
 . (Join-Path $PSScriptRoot 'tailscale.ps1')     # Tailscale: ligar e desligar pelo notch (CLI sem admin)
-. (Join-Path $PSScriptRoot 'vpn.ps1')           # VPNs: ver o FortiClient, o OpenVPN e outros clientes e quais estão ligadas (só leitura, só com a lista à mostra)
+. (Join-Path $PSScriptRoot 'vpn.ps1')           # VPNs: ver o FortiClient, o OpenVPN e outros clientes, as conexões de cada um e quais estão ligadas (só abre o app do FortiClient; só lê com a lista à mostra)
 . (Join-Path $PSScriptRoot 'remote.ps1')        # Celular: abrir apps, fechar e forçar abertos, energia com contagem de 15 s (usado pela API local)
 . (Join-Path $PSScriptRoot 'remote-apps.ps1')   # Celular: a lista certa dos abertos (janela, bandeja e segundo plano, agrupados por app)
 . (Join-Path $PSScriptRoot 'shortcuts.ps1')     # Celular: atalhos (sequências de ações configuradas no PC; usado pela API local e pelos Ajustes)
@@ -249,7 +249,7 @@ $script:SleepRestart = {
 #                                printerWatch | printerAction
 #                                phoneWatch | phonePair | phoneForget | phoneClipSend | phoneInboxAct | phoneSendFile | phoneSendPick | phoneSendCancel (para a interface, phoneTransfer sai do phone-transfer.ps1: o texto mandado ao celular e o que chegou dele; phoneInbox sai do phone-inbox.ps1: link e arquivo do celular)
 #                                tailscaleWatch | tailscaleSet (para a interface, tailscale sai do tailscale.ps1)
-#                                vpnWatch (para a interface, vpn sai do vpn.ps1: as VPNs de cliente e quais estão ligadas)
+#                                vpnWatch | vpnOpenApp (para a interface, vpn sai do vpn.ps1: as VPNs de cliente, as conexões de cada uma e quais estão ligadas)
 #                                remotePowerCancel | powerAsk | powerNow (para a interface, remotePower sai do remote.ps1: contagem da energia, pedida pelo celular ou pelo próprio notch)
 #                                inputShareStop (para a interface, inputShare sai do input-share.ps1: o aviso "Controle pelo celular")
 #                                screenShareStop (para a interface, screenShare sai do screen-share.ps1: o aviso "Tela vista")
@@ -318,6 +318,7 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         'phoneSendCancel' { Invoke-PhoneSendCancel }
         { $_ -in 'tailscaleWatch', 'tailscaleSet' } { Invoke-TailscaleAction $msg }
         'vpnWatch'    { Invoke-VpnAction $msg }
+        'vpnOpenApp'  { Invoke-VpnAction $msg }   # abrir o app do FortiClient (vpn.ps1; só id de cliente ou conexão da última lista)
         'ready'       { Reset-VpnWatch }   # interface recarregou: quem assinava a lista de VPNs sumiu (vpn.ps1)
         'screenShareStop' { Invoke-ScreenShareAction $msg }
         'inputShareStop' { Invoke-InputShareAction $msg }

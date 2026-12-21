@@ -3,21 +3,22 @@ import { createPortal } from 'react-dom'
 import { ChevronRight, LoaderCircle, MonitorUp, Network, Plane, Router, Shield, ShieldCheck } from 'lucide-react'
 import { PanelSheet } from './panel-sheet'
 import { EditSlot, type ControlEdit } from './control-edit'
-import { DisplaySheetBody, HotspotSheetBody, TailscaleSheetBody, VpnSheetBody } from './quick-sheets'
+import { DisplaySheetBody, HotspotSheetBody, TailscaleSheetBody } from './quick-sheets'
 import { useQuickSettings } from '../hooks/use-quick-settings'
 import { useCan } from '../hooks/use-capabilities'
 import { useTailscale } from '../hooks/use-tailscale'
 import { useVpn } from '../hooks/use-vpn'
+import { useScreenShare } from '../hooks/use-screen-share'
 import { quickPillIds } from '../lib/central'
 import { arrangeGroup, type ControlItemId } from '../lib/control-layout'
-import { activeVpnCount, vpnPillDetail } from '../lib/vpn'
+import { activeVpnCount, maskNames, vpnPillDetail } from '../lib/vpn'
 import { DISPLAY_SHORT, DISPLAY_UNAVAILABLE, hotspotInline, hotspotReasonText } from '../lib/quick-settings'
 
 // Anel de foco do teclado
 const FOCUS = 'focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none'
 const REVEAL_MS = 20000 // a senha do hotspot some da tela sozinha
 
-type Sheet = 'hotspot' | 'display' | 'vpn' | null
+type Sheet = 'hotspot' | 'display' | null
 
 // Nome de cada pílula nas dicas da edição
 const PILL_NAME: Record<string, string> = { airplane: 'Modo avião', hotspot: 'Hotspot', display: 'Projetar', tailscale: 'Tailscale', vpn: 'VPN' }
@@ -27,7 +28,7 @@ interface QuickTogglesProps {
   edit: ControlEdit
   /** coluna da direita do painel (o DevicePanel cria): as folhas abrem lá, por cima do cartão Sistema, sem cobrir os controles. Sem ela (celular) nenhuma folha abre */
   sheetHost: HTMLElement | null
-  /** a pílula VPN abre a tela de VPNs em vez da folha com a lista */
+  /** a pílula VPN abre a tela de VPNs (a pílula inteira abre; nunca liga nem desliga nada). Sem ela (celular) a pílula não aparece */
   onOpenVpn?: () => void
 }
 
@@ -40,17 +41,16 @@ export function QuickToggles({ edit, sheetHost, onOpenVpn }: QuickTogglesProps) 
   const [revealed, setRevealed] = useState(false)
   const canTailscale = useCan('tailscale') // sem o tailscale.exe a chave não aparece
   const canVpn = useCan('vpn')
-  const { info: vpnInfo } = useVpn(canVpn) // o host só lê as placas enquanto esta fileira está na tela
+  const { info: vpnRaw } = useVpn(canVpn) // o host só lê as placas enquanto esta fileira (ou a tela de VPNs) está na tela
+  const { share } = useScreenShare()
+  const vpnInfo = share.on ? maskNames(vpnRaw) : vpnRaw // com o celular vendo a tela, a pílula não diz o nome da conexão
   const vpnItems = vpnInfo.items
-  const showVpn = canVpn && vpnInfo.available && vpnItems.length > 0 // sem nenhuma VPN na máquina a pílula não aparece
+  const showVpn = canVpn && Boolean(onOpenVpn) && vpnInfo.available && vpnItems.length > 0 // sem nenhuma VPN na máquina a pílula não aparece
   const ids = quickPillIds({ quick: true, tailscale: canTailscale, vpn: showVpn }) // este componente só monta com quickSettings
 
   // O desenho salvo manda na ordem e no que fica escondido; o que a máquina não tem (`ids`) continua sumindo, também na edição
   const pills = arrangeGroup('connections', ids, edit.layout, edit.editing)
   const order = pills.map((p) => p.id)
-
-  // As VPNs sumiram com a folha aberta: ela fecha junto
-  if (sheet === 'vpn' && !showVpn) setSheet(null)
 
   const closeSheet = useCallback(() => {
     setSheet(null)
@@ -152,15 +152,12 @@ export function QuickToggles({ edit, sheetHost, onOpenVpn }: QuickTogglesProps) 
         on={active}
         icon={active ? <ShieldCheck size={14} /> : <Shield size={14} />}
         label="VPN"
-        detail={vpnPillDetail(vpnItems)}
-        title={`VPN: ${vpnPillDetail(vpnItems)}`}
-        opensSheet
-        expanded={sheet === 'vpn'}
+        detail={vpnPillDetail(vpnItems, vpnInfo.connections)}
+        title={`VPN: ${vpnPillDetail(vpnItems, vpnInfo.connections)}`}
+        opensScreen
         onClick={() => {
-          if (onOpenVpn) {
-            closeSheet()
-            onOpenVpn()
-          } else toggleSheet('vpn')
+          closeSheet()
+          onOpenVpn?.()
         }}
       />
     )
@@ -197,13 +194,6 @@ export function QuickToggles({ edit, sheetHost, onOpenVpn }: QuickTogglesProps) 
           </PanelSheet>,
           sheetHost,
         )}
-      {sheetHost && sheet === 'vpn' && showVpn &&
-        createPortal(
-          <PanelSheet title="VPNs" onClose={closeSheet}>
-            <VpnSheetBody items={vpnItems} />
-          </PanelSheet>,
-          sheetHost,
-        )}
     </div>
   )
 }
@@ -212,7 +202,7 @@ interface TailscalePillProps {
   /** modo de edição: a confirmação aberta fecha */
   editing: boolean
   sheetHost: HTMLElement | null
-  /** outra folha (Hotspot, Projetar ou VPN) está aberta */
+  /** outra folha (Hotspot ou Projetar) está aberta */
   otherSheet: boolean
   /** a chave foi apertada: fecha a outra folha */
   onAsk: () => void
@@ -271,8 +261,10 @@ interface PillProps {
   detailLabel?: string
   detailTitle?: string
   detailOpen?: boolean
-  /** a pílula inteira abre uma folha (Projetar, VPN): `›` dentro, sem divisória, nunca liga nem desliga direto, sem aria-pressed */
+  /** a pílula inteira abre uma folha (Projetar): `›` dentro, sem divisória, nunca liga nem desliga direto, sem aria-pressed */
   opensSheet?: boolean
+  /** a pílula inteira abre uma tela (VPN): `›` dentro, sem divisória, nunca liga nem desliga, sem aria-pressed nem aria-haspopup */
+  opensScreen?: boolean
   /** o que a folha é, para leitores de tela: lista de opções (Projetar) ou caixa de diálogo (padrão) */
   popup?: 'menu' | 'dialog'
   expanded?: boolean
@@ -280,7 +272,7 @@ interface PillProps {
 
 // Pílula de 30 px (rounded-full), a mesma largura de coluna dos blocos de cima. Acesa (branca) = está ligado, nunca "clicável".
 // O detalhe (conectados, estado, nome da VPN) vai numa 2ª linha pequena: a coluna tem ~114 px e numa linha só ele sumia
-function Pill({ part, on, disabled, busy, icon, label, detail, title, onClick, onDetail, detailLabel, detailTitle, detailOpen, opensSheet, popup = 'dialog', expanded }: PillProps) {
+function Pill({ part, on, disabled, busy, icon, label, detail, title, onClick, onDetail, detailLabel, detailTitle, detailOpen, opensSheet, opensScreen, popup = 'dialog', expanded }: PillProps) {
   return (
     <div className="relative grid min-w-0" data-part={part}>
       <button
@@ -288,7 +280,7 @@ function Pill({ part, on, disabled, busy, icon, label, detail, title, onClick, o
         disabled={disabled}
         title={title}
         aria-label={label}
-        aria-pressed={opensSheet ? undefined : on}
+        aria-pressed={opensSheet || opensScreen ? undefined : on}
         aria-haspopup={opensSheet ? popup : undefined}
         aria-expanded={opensSheet ? expanded : undefined}
         onClick={onClick}
@@ -301,7 +293,7 @@ function Pill({ part, on, disabled, busy, icon, label, detail, title, onClick, o
           <span className="block truncate text-[11.5px] leading-[13px] font-semibold">{label}</span>
           {detail && <span className={`block truncate text-[10px] leading-[11px] font-normal tabular-nums ${on ? 'text-black/60' : 'text-white/50'}`}>{detail}</span>}
         </span>
-        {opensSheet && <ChevronRight size={14} className={`shrink-0 ${on ? 'text-black/55' : 'text-white/50'}`} />}
+        {(opensSheet || opensScreen) && <ChevronRight size={14} className={`shrink-0 ${on ? 'text-black/55' : 'text-white/50'}`} />}
       </button>
       {onDetail && (
         <button

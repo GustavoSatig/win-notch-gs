@@ -152,6 +152,8 @@ function createDock({ apps, windows, pinsFile, send, log, toPng, settings, foreg
   /** chave do ícone -> de onde vem @type {Map<string, { desktop?: string, window?: number }>} */ const iconSources = new Map()
   /** @type {Set<string>} */ const iconsSent = new Set()
   /** @type {NodeJS.Timeout | null} */ let statusTimer = null
+  /** sono profundo: sem status periódico */
+  let sleeping = false
   let statusSig = ''
 
   const dockSettings = () => {
@@ -272,7 +274,7 @@ function createDock({ apps, windows, pinsFile, send, log, toPng, settings, foreg
     if (statusTimer) { clearInterval(statusTimer); statusTimer = null }
     await syncWatch()
     if (!on) return
-    statusTimer = setInterval(() => sendStatus(), STATUS_MS)
+    if (!sleeping) statusTimer = setInterval(() => sendStatus(), STATUS_MS)
     sendStatus(true)
     await update(true)
   }
@@ -393,13 +395,27 @@ function createDock({ apps, windows, pinsFile, send, log, toPng, settings, foreg
     dockSig = ''; windowsSig = ''; statusSig = ''
   }
 
+  /** Sono profundo: para o status do dock; ao acordar, religa (se o dock está visível) e manda o status na hora @param {boolean} on */
+  function setSleeping(on) {
+    if (on === sleeping) return
+    sleeping = on
+    if (on) {
+      if (statusTimer) { clearInterval(statusTimer); statusTimer = null }
+      return
+    }
+    if (dockOn && !statusTimer) {
+      statusTimer = setInterval(() => sendStatus(), STATUS_MS)
+      sendStatus(true)
+    }
+  }
+
   function stop() {
     dockOn = false; appsOn = false
     if (statusTimer) { clearInterval(statusTimer); statusTimer = null }
     if (windows && windows.watching) windows.stop()
   }
 
-  return { handle, update, reset, stop, sendStatus, get dockOn() { return dockOn }, get appsOn() { return appsOn } }
+  return { handle, update, reset, stop, setSleeping, sendStatus, get dockOn() { return dockOn }, get appsOn() { return appsOn } }
 }
 
 module.exports = { MAX_PINNED, classKey, buildDock, clickPlan, dockStatusFrom, readPins, writePins, movePin, createDock }

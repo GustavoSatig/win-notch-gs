@@ -1,0 +1,5 @@
+## 21/12/2026 — Desempenho › Linux dorme junto (parte 6 de 6)
+- `Hub - notch #81` (Sonnet, esforço alto), plano `docs/planos/desempenho.md` §3 DS6. No Linux, com tela cheia na tela do notch (sono `deep`) o notch para os timers da aba Note, do chip, do status do dock e da posição da mídia, e a janela escondida passa a ser estrangulada pelo Electron (`setBackgroundThrottling(true)`); ao acordar tudo religa e relê na hora. No Modo Jogo (sono `light`) só para o timer da bateria dos acessórios. Eventos (D-Bus, X, tela cheia, Claude, celular) nunca param. `NOTCH_SLEEP=0` desliga o sono para diagnóstico.
+- Arquivos: `notch2/linux/sono.js` (novo), `window.js`, `device.js`, `dock.js`, `media.js`, `main.js`; testes `sono.test.js` (novo) e `media.test.js`; `CONTRATOS.md` §8.8 (linha "Sono").
+  → desfazer: `git revert` do commit
+- Testes na junção: Linux 190 de 196; as 6 falhas são as de antes no Windows sem `node_modules` do Linux (`claude`, `claude-l2`, `neko-skins`, `CanHibernate`, dois `wifiJoin`). **Não testado:** Electron real no Linux (vídeo em tela cheia, `top` caindo e o notch voltando a desenhar).

@@ -196,6 +196,8 @@ function createNotchWindow(o) {
   async function setHidden(hide) {
     if (hide === hidden || !managed) { hidden = hide; return }
     hidden = hide
+    // Escondido: o Chromium segura timers e desenho da página; ao mostrar, volta ao normal
+    if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(hide)
     if (hide) {
       if (pointerTimer) { clearInterval(pointerTimer); pointerTimer = null }
       if (keyboardOn) await setKeyboard(false, { restore: false })

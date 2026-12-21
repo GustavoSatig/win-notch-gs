@@ -144,3 +144,19 @@ test('host: posição só com o painel aberto (sem timer com o notch fechado)', 
   assert.ok(bus.calls.filter((c) => c.member === 'Get').length > before)
   media.stop()
 })
+
+test('host: sono profundo para a posição mesmo com o painel aberto; acordar relê e religa', async () => {
+  const bus = spotifyBus()
+  const media = m.createMedia({ bus, send: () => {}, log: () => {} })
+  await media.start()
+  media.setSleeping(true)
+  media.setPanelOpen(true)
+  const gets = () => bus.calls.filter((c) => c.member === 'Get').length
+  const before = gets()
+  await wait(1700)
+  assert.equal(gets(), before, 'dormindo: nenhuma leitura de posição')
+  media.setSleeping(false)
+  await wait(1700)
+  assert.ok(gets() > before, 'acordou: posição volta')
+  media.stop()
+})

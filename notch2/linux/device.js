@@ -23,6 +23,11 @@ function createDevice({ send, log, brightness, audio, network, bluetooth, system
   /** @type {NodeJS.Timeout | null} */ let miniTimer = null
   /** @type {NodeJS.Timeout | null} */ let soonTimer = null
   let tick = 0
+  /** o que a interface pediu (vale mesmo com o timer parado pelo sono) */
+  let watchWanted = false
+  let miniWanted = false
+  /** sono profundo (tela cheia na tela do notch): sem leitura periódica; a saída religa o que estava pedido */
+  let sleeping = false
   /** valores lentos guardados entre as leituras */
   /** @type {{ brightness: number | null, wifi: { available: boolean, on: boolean, name: string | null }, cable: { connected: boolean, speed: number | null }, bluetooth: { available: boolean, on: boolean } }} */
   const slow = { brightness: null, wifi: { available: false, on: false, name: null }, cable: { connected: false, speed: null }, bluetooth: { available: false, on: false } }
@@ -67,7 +72,9 @@ function createDevice({ send, log, brightness, audio, network, bluetooth, system
 
   /** Aba Note na tela? @param {boolean} on */
   function setWatch(on) {
+    watchWanted = on
     if (!on) { if (timer) { clearInterval(timer); timer = null } return }
+    if (sleeping) return
     system.primeCpu()
     tick = 0
     sendControls(true)
@@ -83,8 +90,9 @@ function createDevice({ send, log, brightness, audio, network, bluetooth, system
 
   /** Chip CPU/RAM do notch fechado @param {boolean} on */
   function setMini(on) {
+    miniWanted = on
     if (!on) { if (miniTimer) { clearInterval(miniTimer); miniTimer = null } return }
-    if (miniTimer) return
+    if (miniTimer || sleeping) return
     system.primeCpu()
     miniTimer = setInterval(() => { try { send(system.mini()) } catch (e) { log(`Mini sistema: ${e}`) } }, MINI_MS)
   }
@@ -109,13 +117,27 @@ function createDevice({ send, log, brightness, audio, network, bluetooth, system
     } catch (e) { log(`Controles (${msg.type}): ${e}`) }
   }
 
+  /** Sono profundo: para os timers (o que a interface pediu fica guardado); ao acordar, religa e relê na hora @param {boolean} on */
+  function setSleeping(on) {
+    if (on === sleeping) return
+    sleeping = on
+    if (on) {
+      if (timer) { clearInterval(timer); timer = null }
+      if (miniTimer) { clearInterval(miniTimer); miniTimer = null }
+      if (soonTimer) { clearTimeout(soonTimer); soonTimer = null }
+      return
+    }
+    if (watchWanted) setWatch(true)
+    if (miniWanted) setMini(true)
+  }
+
   function stop() {
     setWatch(false)
     setMini(false)
     if (soonTimer) { clearTimeout(soonTimer); soonTimer = null }
   }
 
-  return { setWatch, setMini, handle, sendControls, soon, stop, get watching() { return Boolean(timer) }, get miniOn() { return Boolean(miniTimer) } }
+  return { setWatch, setMini, setSleeping, handle, sendControls, soon, stop, get watching() { return Boolean(timer) }, get miniOn() { return Boolean(miniTimer) } }
 }
 
 module.exports = { createDevice }

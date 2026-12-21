@@ -48,6 +48,7 @@ const { createWindows } = require('./windows')
 const { createDock, dockStatusFrom } = require('./dock')
 const { createReserve, reserveDip } = require('./reserve')
 const { createFullscreenWatch } = require('./fullscreen')
+const { createSleep } = require('./sono')
 const { toPixels } = require('./screens')
 const { createNotchWindow } = require('./window')
 const { XConnection } = require('./wm/x11')
@@ -154,7 +155,7 @@ function main() {
   const system = createSystem({ bus: systemBus, log, nvidiaSmi })
   const network = createNetwork({ bus: systemBus, send, log, onControlsChange: () => { if (device.watching) device.sendControls(true) } })
   const bluetooth = createBluetooth({ bus: systemBus, send, log, onControlsChange: () => { if (device.watching) device.sendControls(true) } })
-  const game = createGame({ flag: paths.gameFlag, send, log, onChange: () => { if (device.watching) device.sendControls() } })
+  const game = createGame({ flag: paths.gameFlag, send, log, onChange: () => { updateSleep(); if (device.watching) device.sendControls() } })
   const device = createDevice({ send, log, brightness, audio, network, bluetooth, system, launch: (t) => launchGuarded(t), gameOn: () => game.isOn() })
   const power = createPowerCountdown({ send, launch: (t) => launchGuarded(t), log, uiReady: () => uiReady, fullscreen: () => Boolean(fullscreen && fullscreen.hidden) })
   const queue = createQueue({
@@ -171,6 +172,35 @@ function main() {
   const chat = createChat({ paths, send, log, options: { copy: (t) => clipboard.writeText(t) } })
   /** @type {NodeJS.Timeout | null} */
   let accessoriesTimer = null
+  /** módulo de acessórios ligado nos Ajustes (vale mesmo com o timer parado pelo sono) */
+  let accessoriesWanted = false
+  /** nível de sono (sono.js): deep = tela cheia na tela do notch; light = Modo Jogo. NOTCH_SLEEP=0 desliga */
+  const sleep = createSleep({
+    disabled: process.env.NOTCH_SLEEP === '0',
+    log,
+    apply: (level) => {
+      const deep = level === 'deep'
+      device.setSleeping(deep)
+      media.setSleeping(deep)
+      if (dock) dock.setSleeping(deep)
+      syncAccessories()
+    },
+  })
+  /** Confere tela cheia e Modo Jogo e aplica o nível de sono (só age se mudou) */
+  function updateSleep() {
+    sleep.update({ hidden: Boolean(fullscreen && fullscreen.hidden), gameOn: game.isOn() })
+  }
+  /** Timer da bateria dos acessórios: só com o módulo ligado e fora do sono (light e deep) */
+  function syncAccessories() {
+    const run = accessoriesWanted && sleep.level === 'awake'
+    if (run && !accessoriesTimer) {
+      accessoriesTimer = setInterval(sendAccessories, ACCESSORIES_MS)
+      sendAccessories()
+    } else if (!run && accessoriesTimer) {
+      clearInterval(accessoriesTimer)
+      accessoriesTimer = null
+    }
+  }
   /** @type {Record<string, boolean>} último estado aplicado de cada módulo */
   const applied = {}
 
@@ -246,10 +276,13 @@ function main() {
         break
       case 'accessories':
         if (on) {
-          if (!accessoriesTimer) accessoriesTimer = setInterval(sendAccessories, ACCESSORIES_MS)
-          sendAccessories()
+          const running = Boolean(accessoriesTimer)
+          accessoriesWanted = true
+          syncAccessories() // liga o timer e já lê; se já estava ligado, lê de novo aqui
+          if (running) sendAccessories()
         } else {
-          if (accessoriesTimer) { clearInterval(accessoriesTimer); accessoriesTimer = null }
+          accessoriesWanted = false
+          syncAccessories()
           bluetooth.stop()
           send({ type: 'battery', devices: [] })
         }
@@ -419,6 +452,7 @@ function main() {
       case 'powerNow': power.now(); break
       case 'remotePowerCancel': power.cancel(); break
       case 'quit': app.quit(); break
+      case 'wakeAck': break // o Linux não manda `wake` (sono.js); a resposta, se vier, não faz nada
       default:
         if (!unknownLogged.has(msg.type)) { unknownLogged.add(msg.type); log(`mensagem da interface ignorada: ${msg.type}`) }
     }
@@ -521,6 +555,7 @@ function main() {
         onChange: (hide) => {
           if (hide) send({ type: 'pointer', inside: false }) // recolhe o painel se estiver aberto
           power.onFullscreen(hide) // tela cheia cancela a contagem de energia
+          updateSleep()
           own.setHidden(hide).catch((e) => log(`Tela cheia: ${e}`))
         },
       })

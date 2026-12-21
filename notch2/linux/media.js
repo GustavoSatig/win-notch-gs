@@ -154,6 +154,8 @@ function createMedia({ bus, send, log, now = Date.now, fetchImpl, raise }) {
   let signatureSent = ''
   let running = false
   let panelOpen = false
+  /** sono profundo: sem timer de posição */
+  let sleeping = false
   /** @type {(() => void)[]} */
   let unsubscribe = []
   /** @type {NodeJS.Timeout | null} */
@@ -253,7 +255,7 @@ function createMedia({ bus, send, log, now = Date.now, fetchImpl, raise }) {
   }
 
   function syncPositionTimer() {
-    const want = running && panelOpen
+    const want = running && panelOpen && !sleeping
     if (want && !positionTimer) {
       positionTimer = setInterval(() => { readPositions().then(publish).catch((e) => log(`Mídia (posição): ${e}`)) }, POSITION_MS)
     } else if (!want && positionTimer) {
@@ -317,6 +319,14 @@ function createMedia({ bus, send, log, now = Date.now, fetchImpl, raise }) {
     if (running) refreshAll().catch((e) => log(`Mídia: ${e}`))
   }
 
+  /** Sono profundo: para o timer de posição (os sinais do D-Bus continuam, não custam nada); ao acordar, relê a posição @param {boolean} on */
+  function setSleeping(on) {
+    if (on === sleeping) return
+    sleeping = on
+    syncPositionTimer()
+    if (!on && running && panelOpen) readPositions().then(publish).catch(() => {})
+  }
+
   /** @param {boolean} open */
   function setPanelOpen(open) {
     panelOpen = open
@@ -345,7 +355,7 @@ function createMedia({ bus, send, log, now = Date.now, fetchImpl, raise }) {
     return raise ? raise(id, p.identity, p.desktopEntry) : false
   }
 
-  return { start, stop, reset, setPanelOpen, action, focus, get running() { return running } }
+  return { start, stop, reset, setPanelOpen, setSleeping, action, focus, get running() { return running } }
 }
 
 module.exports = { createMedia, isPlayerName, appFromBusName, buildSession, pickSessions, mediaSignature, drifted, imageMime, coverSource, coverKey, loadCover, seconds }

@@ -797,3 +797,8 @@
 - Arquivos: `notch2/host/device.ps1`, `notch2/host/tailscale.ps1`, `notch2/host/testes/tailscale.test.ps1`.
   → desfazer: `git revert` do commit e reabrir o notch
 - Testes: parser e BOM ok; `tailscale` (com 2 conferências novas), `barra`, `bateria-fechada`, `capacidades-modulos`, `config-rapidas`, `energia` e `host-lint` ok; `remoto` com as 3 falhas de antes (caixa do `Notepad++`).
+## 21/12/2026 — Desempenho › Medir o notch (parte 1 de 6)
+- `Hub - notch #80` (Sonnet, esforço alto), plano `docs/planos/desempenho.md` §3 DS1. `scripts/medir-notch.ps1` (só leitura): acha o host do notch e todos os processos filhos e mede, numa janela de `-Segundos`, CPU em % de um núcleo, trocas de contexto/s, memória, threads, handles e GPU 3D por papel (host, WebView2, Node...). Anota filhos que aparecem no meio, `modo-jogo.ativo`, `notch.modo` e as linhas `Sono:`/`Tela cheia`/`FPS:` do log. Grava um JSON em `%TEMP%\notch-medicao` (`-Saida` troca); `-Comparar a.json,b.json` só compara. Nunca grava linha de comando nem caminho do usuário.
+- Arquivos: `scripts/medir-notch.ps1`, `scripts/testes/medir-notch.test.ps1` (novos).
+  → desfazer: `git revert` do commit
+- Testes na junção: `medir-notch.test.ps1` tudo certo (85 conferências). Na executora: rodada de 10 s contra o notch aberto no Avell (host ~3,9 % de um núcleo e ~205 trocas/s; total ~5,2 % e ~566 MB). **Não testado:** `-Comparar` com duas medições reais (vem na medição de base).

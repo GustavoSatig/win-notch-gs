@@ -10,13 +10,14 @@
 try { if ($script:csBundled -notcontains 'claude-desktop.cs') { Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'claude-desktop.cs'))) } }
 catch { Write-NotchLog "Claude Desktop (compilar): $_" }
 
-$DESKTOP_SCAN_MS = 2500   # intervalo da procura pelo card (só lê a árvore se a janela do app existir)
+$DESKTOP_SCAN_MS = 2500   # intervalo da procura pelo card até 2 min depois de achar um (só lê a árvore se a janela do app existir e não estiver em primeiro plano sem pergunta)
+$DESKTOP_IDLE_MS = 6000   # intervalo da procura sem card recente (a pergunta com o app escondido chega em até ~6 s)
 $script:desktopAsk = $null
 
 # Liga a procura (uma vez; o 'ready' da interface pode vir de novo)
 function Start-DesktopQuestions {
     if ($script:desktopAsk) { return }
-    try { $script:desktopAsk = New-Object Notch2.ClaudeDesktop($REQUESTS, $GAME_FLAG, $DESKTOP_SCAN_MS, $win.Dispatcher, [Action]{ Complete-DesktopAnswer }) }
+    try { $script:desktopAsk = New-Object Notch2.ClaudeDesktop($REQUESTS, $GAME_FLAG, $DESKTOP_SCAN_MS, $DESKTOP_IDLE_MS, $win.Dispatcher, [Action]{ Complete-DesktopAnswer }) }
     catch { Write-NotchLog "Claude Desktop: $_" }
 }
 

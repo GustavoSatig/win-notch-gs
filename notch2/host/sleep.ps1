@@ -30,7 +30,7 @@ $SLEEP_PAUSE = [ordered]@{
 }
 # Nunca param (o teste confere que nenhum está na tabela acima): vigia de estado e tela cheia, vigias do Claude, ponte do celular,
 # API local, reserva do dock (o mouse do CS2) e a espiã da bandeja
-$SLEEP_KEEP = 'screenFsTimer', 'claudeTimer', 'phoneTimer', 'apiTimer', 'dockReserveTimer', 'traySpyRefresh', 'fpsTimer', 'gameGpuTimer', 'displayTimer', 'wakeTimer'
+$SLEEP_KEEP = 'screenFsTimer', 'claudeTimer', 'phoneTimer', 'phoneMirrorIdleTimer', 'apiTimer', 'dockReserveTimer', 'traySpyRefresh', 'fpsTimer', 'gameGpuTimer', 'displayTimer', 'wakeTimer'
 $SLEEP_QUEUE_IMAGES_MAX = 50    # imagens guardadas enquanto a interface dorme
 $SLEEP_QUEUE_EVENTS_MAX = 200   # eventos (todos entregues, na ordem) guardados no sono
 # Tipos que são evento, não estado: guardam todas as ocorrências em vez de só a última

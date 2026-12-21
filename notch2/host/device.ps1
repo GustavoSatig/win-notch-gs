@@ -390,10 +390,26 @@ function Invoke-DeviceAction($msg) {
 # CPU e RAM para o chip do notch fechado (a cada 3 s; só se o item "sistema" estiver ligado)
 $miniSystemTimer = New-Object System.Windows.Threading.DispatcherTimer
 $miniSystemTimer.Interval = [TimeSpan]::FromSeconds(3)
+# Só manda se CPU ou RAM mudou pelo menos 1 ponto desde o último envio (a interface guarda o último valor), mais um reenvio a cada 30 s
+# para quem abriu depois (a interface recarregou). Sem mudança nada vai para a interface nem para o espelho do celular
+$MINI_SYSTEM_RESEND_S = 30
+$script:miniSystemLast = $null
+$script:miniSystemAt = [DateTime]::MinValue
+function Test-MiniSystemChanged($cpu, $ram) {
+    $last = $script:miniSystemLast
+    if ($null -eq $last) { return $true }
+    if (([DateTime]::UtcNow - $script:miniSystemAt).TotalSeconds -ge $MINI_SYSTEM_RESEND_S) { return $true }
+    ([math]::Abs([double]$cpu - [double]$last.cpu) -ge 1) -or ([math]::Abs([double]$ram - [double]$last.ram) -ge 1)
+}
 function Send-MiniSystem {
     try {
         $mem = [Notch2.Sys]::Memory()
-        Send-ToUi @{ type = 'miniSystem'; cpu = [Notch2.Sys]::CpuPercent(); ram = [math]::Round(100 * $mem[0] / $mem[1]) }
+        $cpu = [Notch2.Sys]::CpuPercent()
+        $ram = [math]::Round(100 * $mem[0] / $mem[1])
+        if (-not (Test-MiniSystemChanged $cpu $ram)) { return }
+        $script:miniSystemLast = @{ cpu = $cpu; ram = $ram }
+        $script:miniSystemAt = [DateTime]::UtcNow
+        Send-ToUi @{ type = 'miniSystem'; cpu = $cpu; ram = $ram }
     } catch { Write-NotchLog "Mini sistema: $_" }
 }
 $miniSystemTimer.Add_Tick({ Send-MiniSystem })

@@ -64,6 +64,22 @@ Check 'ligado: disponível com estado' @((Last-Phone).available, (Last-Phone).st
 Check 'ligado: url do serve' (Last-Phone).state.url 'https://maquina.falsa.ts.net'
 Check 'sem tela aberta: sem pareamento' ($null -eq (Last-Phone).state.pairing) $true
 
+# ----- 3b. reserva de 15 s e o estado.json lido uma vez por chamada -----
+Check 'reserva do $phoneTimer: 15 s (o vigia do estado.json acorda na hora)' $script:phoneTimer.Interval.TotalSeconds 15
+$script:readOriginal = (Get-Command Read-PhoneState).ScriptBlock
+$script:stateReads = 0
+function Read-PhoneState { $script:stateReads++; & $script:readOriginal }
+Pump
+Check 'Update-Phone lê o estado.json uma vez (tinha até 3 leituras)' $script:stateReads 1
+$script:stateReads = 0
+Update-Phone -Force
+Check 'Update-Phone -Force também lê uma vez' $script:stateReads 1
+Check 'a mensagem continua com o estado' @((Last-Phone).available, (Last-Phone).state.serve) @($true, 'ok')
+$script:stateReads = 0
+$null = Get-PhoneMessage
+Check 'Get-PhoneMessage sozinho (sem estado passado) ainda lê' $script:stateReads 1
+Set-Item -Path function:Read-PhoneState -Value $script:readOriginal
+
 # ----- 4. QR / pareamento -----
 Invoke-PhoneAction ([pscustomobject]@{ type = 'phoneWatch'; on = $true })
 Invoke-PhoneAction ([pscustomobject]@{ type = 'phonePair'; action = 'start' })

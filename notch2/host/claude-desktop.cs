@@ -4,7 +4,9 @@
 // (botões com a classe HTML "epitaxy-answer-option", que o Chromium expõe como ClassName)
 // e grava um pedido no mesmo formato do hook.js em claude\pedidos\desk-<hash>.json; o notch mostra como pergunta.
 // Responder: Answer() clica (Toggle/Invoke) nas opções e no botão de enviar; só é chamado com a opção ligada nos Ajustes.
-// Custo: sem janela do Claude = só EnumWindows; com janela = um FindAll de botões (~50 ms) a cada intervalo.
+// Custo: sem janela do Claude = só EnumWindows; com janela = um FindAll de botões (~30 ms medidos) a cada intervalo.
+// Intervalo adaptativo: rápido (intervalMs) até 2 min depois de achar um card de pergunta; sem card, o lento (idleIntervalMs, 6 s).
+// Com a janela do Claude em primeiro plano e sem pergunta na tela, não lê: pergunta nova que você já está vendo nunca avisa.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -40,6 +42,8 @@ namespace Notch2 {
         // Opção "Outro" (texto livre) não vira botão no notch
         static readonly Regex OTHER = new Regex(@"^\s*(other|outr[oa])\b", RegexOptions.IgnoreCase);
         const int REFRESH_MS = 5 * 60 * 1000;   // regrava o pedido (o host apaga pedido parado há 15 min)
+        public const int FAST_WINDOW_MS = 2 * 60 * 1000;   // depois de achar um card, mantém o intervalo rápido por este tempo
+        public const int DEFAULT_IDLE_MS = 6000;           // intervalo sem card recente
 
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc cb, IntPtr l);
         delegate bool EnumWindowsProc(IntPtr h, IntPtr l);
@@ -51,9 +55,14 @@ namespace Notch2 {
         [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p, int flags, StringBuilder sb, ref int size);
         [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+        [DllImport("kernel32.dll")] static extern IntPtr OpenThread(uint access, bool inherit, uint tid);
+        [DllImport("kernel32.dll")] static extern bool QueryThreadCycleTime(IntPtr thread, out ulong cycles);
 
         readonly string requestsDir, gameFlag;
-        readonly int intervalMs;
+        readonly int intervalMs, idleIntervalMs;
+        uint loopThreadId;
+        DateTime lastCard = DateTime.MinValue;   // última vez que o card de pergunta foi visto (UTC)
         readonly Dispatcher dispatcher;
         readonly Action onAnswered;
         readonly Dictionary<uint, bool> claudePids = new Dictionary<uint, bool>();
@@ -71,8 +80,17 @@ namespace Notch2 {
         public string LastAnswer { get; private set; }
         public string LastError { get; private set; }
 
-        public ClaudeDesktop(string requestsDir, string gameFlag, int intervalMs, Dispatcher dispatcher, Action onAnswered) {
+        /// <summary>Quantas vezes a janela do app foi lida (FindAll de botões); só para testes e medição</summary>
+        public int Scans { get; private set; }
+        /// <summary>Quantas vezes a leitura foi pulada por a janela estar em primeiro plano sem pergunta; só para testes</summary>
+        public int Skips { get; private set; }
+
+        public ClaudeDesktop(string requestsDir, string gameFlag, int intervalMs, Dispatcher dispatcher, Action onAnswered)
+            : this(requestsDir, gameFlag, intervalMs, DEFAULT_IDLE_MS, dispatcher, onAnswered) { }
+
+        public ClaudeDesktop(string requestsDir, string gameFlag, int intervalMs, int idleIntervalMs, Dispatcher dispatcher, Action onAnswered) {
             this.requestsDir = requestsDir; this.gameFlag = gameFlag; this.intervalMs = intervalMs;
+            this.idleIntervalMs = Math.Max(intervalMs, idleIntervalMs);
             this.dispatcher = dispatcher; this.onAnswered = onAnswered;
             thread = new Thread(Loop);
             thread.IsBackground = true;
@@ -81,9 +99,30 @@ namespace Notch2 {
         }
 
         void Loop() {
-            while (!stop.WaitOne(intervalMs)) {
+            loopThreadId = GetCurrentThreadId();
+            while (!stop.WaitOne(NextWaitMs(lastCard, DateTime.UtcNow, intervalMs, idleIntervalMs))) {
                 try { Tick(); } catch (Exception e) { LastError = e.Message; }
             }
+        }
+
+        /// <summary>Espera até a próxima leitura: o intervalo rápido por 2 min depois do último card visto, senão o lento</summary>
+        public static int NextWaitMs(DateTime lastCard, DateTime now, int fastMs, int idleMs) {
+            if (lastCard != DateTime.MinValue && (now - lastCard).TotalMilliseconds < FAST_WINDOW_MS) return fastMs;
+            return Math.Max(fastMs, idleMs);
+        }
+
+        /// <summary>Pula a leitura quando a janela está em primeiro plano e não há pergunta na tela: pergunta nova que você já vê nunca avisa</summary>
+        public static bool ShouldSkipRead(bool foreground, bool hasCurrent) {
+            return foreground && !hasCurrent;
+        }
+
+        /// <summary>Ciclos de CPU gastos até agora pela thread da leitura (0 se ainda não começou); só para testes e medição</summary>
+        public ulong ThreadCycles() {
+            uint tid = loopThreadId;
+            if (tid == 0) return 0;
+            IntPtr h = OpenThread(0x0800, false, tid);   // THREAD_QUERY_LIMITED_INFORMATION
+            if (h == IntPtr.Zero) return 0;
+            try { ulong c; return QueryThreadCycleTime(h, out c) ? c : 0; } finally { CloseHandle(h); }
         }
 
         void Tick() {
@@ -92,10 +131,16 @@ namespace Notch2 {
             var windows = FindClaudeWindows();
             Window = windows.Count > 0 ? windows[0] : IntPtr.Zero;
             DesktopQuestion found = null;
+            IntPtr fore = GetForegroundWindow();
+            bool hasCurrent;
+            lock (gate) hasCurrent = Current != null;
             foreach (var h in windows) {
+                if (ShouldSkipRead(h == fore, hasCurrent)) { Skips++; continue; }
+                Scans++;
                 found = ReadQuestion(h);
                 if (found != null) break;
             }
+            if (found != null) lastCard = DateTime.UtcNow;
             lock (gate) {
                 if (found == null) { Clear(); return; }
                 Window = found.Window;

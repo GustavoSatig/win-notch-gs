@@ -19,6 +19,7 @@ $PHONE_SERVER    = Join-Path $ROOT 'phone\server.js'
 $PHONE_INDEX     = Join-Path $ROOT 'ui\dist\phone\index.html'
 $PHONE_PAIR_MS   = 5 * 60 * 1000   # validade do código
 $PHONE_STALE_S   = 25              # estado.json mais velho que isso = a ponte não está respondendo
+$PHONE_TICK_S    = 15              # reserva do $phoneTimer (a ponte grava o estado.json a cada ≤ 10 s e o vigia acorda o host na hora)
 $PHONE_RETRY_S   = 30              # depois de a ponte cair, espera isso para abrir de novo
 $PHONE_MAX_FAILS = 3               # quedas seguidas antes de desistir (reason "error")
 
@@ -131,10 +132,10 @@ function Clear-PhonePair([switch]$Notify) {
 }
 
 # Mensagem phone para a interface
-function Get-PhoneMessage {
+function Get-PhoneMessage($State = $null, [switch]$HasState) {
     if (-not (Test-Capability 'phone')) { return @{ type = 'phone'; available = $false; reason = 'node'; state = $null } }
     if (-not (Test-PhoneEnabled)) { return @{ type = 'phone'; available = $false; reason = 'off'; state = $null } }
-    $state = Read-PhoneState
+    $state = $(if ($HasState) { $State } else { Read-PhoneState })   # -HasState: quem chama já leu o estado.json nesta rodada
     if (-not $state) {
         $reason = $(if ($script:phoneFails -ge $PHONE_MAX_FAILS -or ($script:phoneExitCode -eq 3)) { 'error' } else { 'starting' })
         return @{ type = 'phone'; available = $false; reason = $reason; state = $null }
@@ -152,9 +153,9 @@ function Get-PhoneMessage {
 }
 
 # Manda a mensagem phone (só quando mudou, ou com -Force)
-function Send-Phone([switch]$Force) {
+function Send-Phone([switch]$Force, $State = $null, [switch]$HasState) {
     if (-not $script:uiReady) { return }
-    $message = Get-PhoneMessage
+    $message = $(if ($HasState) { Get-PhoneMessage $State -HasState } else { Get-PhoneMessage })
     $json = $message | ConvertTo-Json -Compress -Depth 6
     if (-not $Force -and $json -eq $script:phoneLastJson) { return }
     $script:phoneLastJson = $json
@@ -164,6 +165,8 @@ function Send-Phone([switch]$Force) {
 # Confere pareamento (venceu ou foi usado), a ponte (caiu?) e manda o estado
 function Update-Phone([switch]$Force) {
     try {
+        $state = $null
+        $stateRead = $false   # o estado.json é lido uma vez por chamada e passa adiante (era até 3 leituras)
         if (Test-PhoneEnabled) {
             if (-not (Test-PhoneRunning)) {
                 if ($script:phoneProc) { $script:phoneExitCode = $script:phoneProc.ExitCode; $script:phoneProc = $null; Write-NotchLog "Celular: a ponte saiu (código $($script:phoneExitCode))" }
@@ -172,16 +175,17 @@ function Update-Phone([switch]$Force) {
                     if ($script:phoneLastStart -ne [DateTime]::MinValue) { $script:phoneFails++ }
                     Start-PhoneBridge
                 }
-            } elseif (([DateTime]::UtcNow - $script:phoneLastStart).TotalSeconds -gt 60 -and $script:phoneFails -gt 0 -and (Read-PhoneState)) { $script:phoneFails = 0 }
-            if (Get-Command Update-PhoneTransfer -ErrorAction SilentlyContinue) { Update-PhoneTransfer (Read-PhoneState) }   # estado do texto mandado ao celular e pedidos do celular (phone-transfer.ps1)
+            }
+            $state = Read-PhoneState; $stateRead = $true   # depois de (re)iniciar a ponte: ela ainda não gravou, então vem $null como antes
+            if (([DateTime]::UtcNow - $script:phoneLastStart).TotalSeconds -gt 60 -and $script:phoneFails -gt 0 -and $state -and (Test-PhoneRunning)) { $script:phoneFails = 0 }
+            if (Get-Command Update-PhoneTransfer -ErrorAction SilentlyContinue) { Update-PhoneTransfer $state }   # estado do texto mandado ao celular e pedidos do celular (phone-transfer.ps1)
             $pair = $script:phonePair
             if ($pair) {
-                $state = Read-PhoneState
                 if ((Get-PhoneNow) -ge $pair.expiresAt) { Clear-PhonePair }                                   # venceu
                 elseif ($state -and @($state.devices).Count -gt $pair.devices) { Clear-PhonePair }              # um aparelho entrou: código gasto
             }
         }
-        Send-Phone -Force:$Force
+        if ($stateRead) { Send-Phone -Force:$Force -State $state -HasState } else { Send-Phone -Force:$Force }
     } catch { Write-NotchLog "Celular (atualizar): $($_.Exception.GetType().Name)" }
 }
 
@@ -250,7 +254,7 @@ function Stop-Phone {
 }
 
 $script:phoneTimer = New-Object System.Windows.Threading.DispatcherTimer
-$script:phoneTimer.Interval = [TimeSpan]::FromSeconds(5)
+$script:phoneTimer.Interval = [TimeSpan]::FromSeconds($PHONE_TICK_S)
 $script:phoneTimer.Add_Tick({ Update-Phone })
 
 # phoneWatch { on } | phonePair { action: 'start' | 'cancel' } | phoneForget { id }

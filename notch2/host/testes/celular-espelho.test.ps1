@@ -181,6 +181,61 @@ Clear-Batches
 Check 'o log do host nunca leva o texto da fila' (($script:logLines -join "`n") -match 'SEGREDO-FILA') $false
 foreach ($f in @([IO.Directory]::GetFiles($PHONE_INTERFACE))) { [IO.File]::Delete($f) }
 
+# 9c. o timer de 250 ms só roda com o marcador vivo (e fora do sono); sem celular olhando só a reserva de 5 s e o vigia do marcador
+function New-FakeTimer {
+    $t = New-Object psobject -Property @{ IsEnabled = $false; Starts = 0; Stops = 0 }
+    $t | Add-Member -MemberType ScriptMethod -Name Start -Value { $this.IsEnabled = $true; $this.Starts++ }
+    $t | Add-Member -MemberType ScriptMethod -Name Stop -Value { $this.IsEnabled = $false; $this.Stops++ }
+    $t
+}
+$realTimer = $script:phoneMirrorTimer
+Check 'reserva sem ninguém olhando: 5 s' $script:phoneMirrorIdleTimer.Interval.TotalSeconds 5
+Check 'timer do espelho: 250 ms' $realTimer.Interval.TotalMilliseconds 250
+$script:phoneMirrorTimer = New-FakeTimer
+$script:phoneMirrorOn = $true
+$script:sleepLevel = 'awake'
+foreach ($f in @([IO.Directory]::GetFiles($PHONE_MIRROR_DIR)) + @($PHONE_MIRROR_LEASE | Where-Object { [IO.File]::Exists($_) })) { [IO.File]::Delete($f) }
+$script:phoneMirrorLive = $false; $script:phoneMirrorEpoch = ''
+Update-PhoneMirrorState
+Check 'sem marcador: o timer de 250 ms continua parado' @($script:phoneMirrorTimer.IsEnabled, $script:phoneMirrorTimer.Starts) @($false, 0)
+Invoke-PhoneMirrorTick
+Check 'tique sem marcador não liga nada' $script:phoneMirrorTimer.IsEnabled $false
+Lease
+Update-PhoneMirrorState
+Check 'marcador vivo (o vigia ou a reserva chamaram): liga o timer' @($script:phoneMirrorLive, $script:phoneMirrorTimer.IsEnabled) @($true, $true)
+Update-PhoneMirrorState
+Check 'chamar de novo não reinicia o timer' $script:phoneMirrorTimer.Starts 1
+Clear-Batches
+Tick
+Check 'com o timer ligado o lote reset sai no próximo tique' (@(Batches).Count) 1
+Clear-Batches
+[IO.File]::SetLastWriteTimeUtc($PHONE_MIRROR_LEASE, [DateTime]::UtcNow.AddSeconds(-40))
+Tick
+Check 'marcador velho (30 s sem renovar): o próprio tique para o timer' @($script:phoneMirrorLive, $script:phoneMirrorTimer.IsEnabled) @($false, $false)
+Lease
+Update-PhoneMirrorState
+Check 'marcador volta: liga de novo' $script:phoneMirrorTimer.IsEnabled $true
+foreach ($level in 'light', 'hidden', 'deep') {
+    $script:phoneMirrorTimer.Stop(); $script:sleepLevel = $level
+    Update-PhoneMirrorState
+    Check "sono $level com marcador vivo: não liga o timer de 250 ms" $script:phoneMirrorTimer.IsEnabled $false
+}
+$script:sleepLevel = 'awake'
+Update-PhoneMirrorState
+Check 'acordou: a reserva religa o timer' $script:phoneMirrorTimer.IsEnabled $true
+$script:phoneMirrorOn = $false
+$script:phoneMirrorTimer.Stop()
+Update-PhoneMirrorState
+Check 'espelho desligado: não liga nada' $script:phoneMirrorTimer.IsEnabled $false
+$script:phoneMirrorOn = $true
+$text = [IO.File]::ReadAllText((Join-Path $HOST_DIR 'phone-mirror.ps1'))
+Check 'ligar o espelho cria o vigia do marcador e a reserva; o timer de 250 ms só liga num lugar (Sync-PhoneMirrorTimer)' @(($text -match "FolderWatch\(\`$PHONE_DIR, 'espelho\.ativo'"), ($text -match 'phoneMirrorIdleTimer\.Start\(\)'), ([regex]::Matches($text, 'phoneMirrorTimer\.Start\(\)').Count)) @($true, $true, 1)
+Check 'desligar solta o vigia do marcador e para a reserva' @(($text -match 'phoneMirrorLeaseWatch\.Dispose\(\)'), ($text -match 'phoneMirrorIdleTimer\.Stop\(\)')) @($true, $true)
+$script:phoneMirrorTimer = $realTimer
+$script:phoneMirrorLive = $false; $script:phoneMirrorEpoch = ''
+foreach ($f in @([IO.Directory]::GetFiles($PHONE_MIRROR_DIR))) { [IO.File]::Delete($f) }
+if ([IO.File]::Exists($PHONE_MIRROR_LEASE)) { [IO.File]::Delete($PHONE_MIRROR_LEASE) }
+
 # 10. desligar esvazia tudo
 $script:phoneMirrorOn = $true
 [IO.File]::WriteAllText($PHONE_MIRROR_ON, '')

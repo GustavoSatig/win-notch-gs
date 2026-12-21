@@ -506,3 +506,40 @@ test('mirror: vigias por aparelho; a união vai no marcador e o do aparelho que 
   assert.deepEqual(lease(), ['btWatch']);
   fs.rmSync(base, { recursive: true, force: true });
 });
+
+test('POST /api/ui: notchConfigPatch — campos exatos, layout com confirm, nada no Modo Jogo, chaves de fora = 400 e o log só com tipo e motivo', async () => {
+  await withMirror(async ({ env, post, written }) => {
+    assert.equal((await post({ type: 'notchConfigPatch', patch: { thin: true, extra: 1 } })).json.error, 'campo', 'chave fora da lista recusa o pedido inteiro');
+    assert.equal((await post({ type: 'notchConfigPatch', patch: { thin: true, style: { notch: 'SEGREDO-AJUSTE' } } })).status, 202, 'style com texto vai (o host valida o resto)');
+    assert.equal((await post({ type: 'notchConfigPatch', patch: { size: 'G', modules: { docker: false }, junk: 1, ...{} }, extra: 'SEGREDO-AJUSTE' })).json.error, 'campo');
+    assert.equal((await post({ type: 'notchConfigPatch', patch: { size: 'G', modules: { docker: false } }, extra: 'SEGREDO-AJUSTE' })).status, 202);
+    const files = written().map((w) => w.message).filter((m) => m.type === 'notchConfigPatch');
+    assert.deepEqual(files.find((m) => m.patch.size), { type: 'notchConfigPatch', patch: { size: 'G', modules: { docker: false } } }, 'exatamente type e patch, só as chaves enviadas');
+    assert.deepEqual(Object.keys(files.find((m) => m.patch.style).patch).sort(), ['style', 'thin']);
+    // layout só com confirm
+    assert.equal((await post({ type: 'notchConfigPatch', patch: { layout: 'dock' } })).json.error, 'confirmacao');
+    assert.equal((await post({ type: 'notchConfigPatch', patch: { layout: 'dock' } }, false)).json.error, 'confirmacao');
+    assert.equal((await post({ type: 'notchConfigPatch', patch: { layout: 'dock' } }, true)).status, 202);
+    const dock = written().find((w) => w.message.type === 'notchConfigPatch' && w.message.patch.layout);
+    assert.equal(dock.confirm, true);
+    // chaves proibidas e módulos que só o PC mexe
+    for (const patch of [{ phone: { on: true } }, { Phone: {} }, { api: {} }, { winKey: {} }, { dock: {} }, { shortcuts: [] }, { control: {} }, { usageAccounts: {} }, JSON.parse('{"__proto__":{"x":1}}'), { modules: { chat: false } }, { modules: { work: false } }, {}, [], 'x']) {
+      assert.equal((await post({ type: 'notchConfigPatch', patch })).json.error, 'campo', JSON.stringify(patch));
+    }
+    assert.equal((await post({ type: 'notchConfigPatch', patch: { style: { notch: 'x'.repeat(17000) } } })).status, 413);
+    // Modo Jogo: 409 jogo, mesmo sendo um pedido válido
+    fs.writeFileSync(env.paths.gameFlag, '');
+    assert.equal((await post({ type: 'notchConfigPatch', patch: { thin: true } })).json.error, 'jogo');
+    fs.rmSync(env.paths.gameFlag);
+    // 409 fechado e desligado
+    fs.rmSync(env.paths.heartbeat);
+    assert.equal((await post({ type: 'notchConfigPatch', patch: { thin: true } })).json.error, 'fechado');
+    fs.writeFileSync(env.paths.heartbeat, '');
+    fs.rmSync(env.paths.mirrorOn);
+    assert.equal((await post({ type: 'notchConfigPatch', patch: { thin: true } })).json.error, 'desligado');
+    // sentinela: aceito ou recusado, o conteúdo nunca aparece no ponte.log; o tipo e o motivo sim
+    const log = fs.readFileSync(env.paths.log, 'utf8');
+    assert.ok(!log.includes('SEGREDO-AJUSTE'), 'o log vazou o valor do ajuste');
+    assert.ok(log.includes('celular (notch): notchConfigPatch ok') && log.includes('notchConfigPatch recusado (campo)'));
+  });
+});

@@ -34,6 +34,7 @@ import { ConfirmStep } from './confirm-sheet'
 import { answerRequest, type NoteTarget } from './phone-api'
 import { answersToIndexes } from './phone-logic'
 import { RemoteScreen, ViewButtons, type AgoraView } from './remote-views'
+import { RemoteSettings, ThinRow } from './remote-settings'
 
 // O notch do PC dentro do app do celular (abas Agora e Controle, com "Notch inteiro no celular" ligado no PC): os MESMOS hooks e cartões do notch,
 // alimentados pelo transporte `relay` (long-poll da ponte) em vez do WebView2. Não roda janela, hover, bounds, dock nem menus.
@@ -41,8 +42,8 @@ import { RemoteScreen, ViewButtons, type AgoraView } from './remote-views'
 
 const NO_OP = () => {}
 
-/** Abas do app que mostram o notch espelhado: Agora (cartões) e Controle (a aba Note do notch) */
-export type RemoteTab = 'now' | 'control'
+/** Abas do app que mostram o notch espelhado: Agora (cartões), Controle (a aba Note do notch) e Ajustes (o bloco "Notch do PC") */
+export type RemoteTab = 'now' | 'control' | 'settings'
 
 /** Permitir/Negar/Terminal e respostas de pergunta, pela rota de sempre da ponte; o pedido some na hora e volta se a ponte recusar */
 function useRemoteAnswers(allRequests: PermissionRequest[], note: NoteTarget, onRevoked: () => void) {
@@ -215,6 +216,11 @@ export function PhoneNotch({ note, tab, onRevoked }: { note: NoteTarget; tab: Re
       <RemoteContext.Provider value={true}>
         <RemoteCaps>
           <div className={status.ready ? '' : 'hidden'}>
+            {tab === 'now' && (
+              <div className="mb-3">
+                <ThinRow />
+              </div>
+            )}
             {/* As duas abas ficam montadas: o estado vem do espelho e não se perde ao trocar (a Agora só fica escondida; a Note só liga os vigias com `active`) */}
             <div className={tab === 'now' ? '' : 'hidden'}>
               <RemoteAgora key={`${host}-${token}`} note={note2} active={tab === 'now'} onRevoked={onRevoked} />
@@ -222,6 +228,8 @@ export function PhoneNotch({ note, tab, onRevoked }: { note: NoteTarget; tab: Re
             <RemoteNote active={tab === 'control'} />
           </div>
         </RemoteCaps>
+        {/* os Ajustes ficam fora do RemoteCaps: precisam das capacidades de verdade do PC (Dock, módulos indisponíveis) */}
+        {tab === 'settings' && status.ready && <RemoteSettings />}
       </RemoteContext.Provider>
     </div>
   )

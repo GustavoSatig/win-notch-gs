@@ -186,6 +186,11 @@ function Save-NotchSettings($msg) {
     if ($keptNotifMap -and $keptNotifMap.Count) { $script:notchSettings.dock.notificacoesMapa = $keptNotifMap }
     if ($screenPlaces) { $script:notchSettings.telas = $screenPlaces }
     if ($screenKey) { $script:notchSettings.tela = $screenKey }
+    Complete-NotchSettingsSave
+}
+
+# Fim de todo salvamento (o da interface do PC e o do celular, phone-settings.ps1): grava o config.json, aplica, manda a interface e reavalia a fila
+function Complete-NotchSettingsSave {
     Save-NotchSection
     Use-NotchSettings
     Send-NotchSettings

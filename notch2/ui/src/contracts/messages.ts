@@ -5,6 +5,7 @@ import type { RawLimit, RawRequest, RawSession } from './files'
 import type { MediaAction, MediaSession } from '../lib/media'
 import type { GameSummary, NotchSettings, Placement, RawNotchSettings } from '../lib/settings'
 import type { QueueItem } from '../lib/queue'
+import type { PhoneSettingsPatch } from '../lib/remote-settings'
 import type { AvellMode, DeviceControls, GameConfig, GameSettings, LaunchTarget, PowerMode, RadioKind, SystemStats } from '../lib/device'
 import type { DisplayMode, QuickState } from '../lib/quick-settings'
 import type { AudioPeaks, AudioState, MicTestState } from '../lib/sound'
@@ -262,6 +263,7 @@ export type UiMessage =
   | ({ type: 'gameConfigSave' } & GameSettings)
   | { type: 'notchConfig' }
   | ({ type: 'notchConfigSave' } & NotchSettings)
+  | { type: 'notchConfigPatch'; patch: PhoneSettingsPatch }
   | { type: 'dragStart' }
   | { type: 'dragEnd' }
   | { type: 'resetPlace' }

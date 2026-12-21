@@ -298,3 +298,94 @@ test('installTransport: troca para o relay, assina nele e restaura', () => {
   assert.deepEqual(heard, [['send', 'notchConfig'], ['host', 'game']])
   assert.equal(heard.length, 2)
 })
+
+// ---------- Ajustes do notch pelo celular (notchConfigPatch) ----------
+const rs = await import('../../src/lib/remote-settings.ts')
+const settingsLib = await import('../../src/lib/settings.ts')
+const phoneSettingsSource = fs.readFileSync(new URL('../../../host/phone-settings.ps1', import.meta.url), 'utf8')
+const relaySource = fs.readFileSync(new URL('../../../phone/relay.js', import.meta.url), 'utf8')
+const listOf = (text, re) => re.exec(text)[1].match(/'(\w+)'/g).map((s) => s.slice(1, -1))
+
+test('notchConfigPatch: as listas de chaves (TS, ponte, host) são iguais e o tipo está nas três listas de relay', () => {
+  const ts = [...rs.PHONE_SETTINGS_KEYS]
+  assert.deepEqual(listOf(relaySource, /const SETTINGS_KEYS = \[([^\]]*)\]/), ts)
+  assert.deepEqual(listOf(phoneSettingsSource, /\$PHONE_SETTINGS_KEYS\s*=\s*@\(([^)]*)\)/), ts)
+  assert.equal(remote.RELAY_KIND.notchConfigPatch, 'relay')
+  assert.ok(RULES.notchConfigPatch)
+  assert.equal(RULES.notchConfigPatch.light, false, 'não vale no Modo Jogo')
+  assert.ok(/'notchConfigPatch'\s*\{/.test(hostSource))
+  assert.equal(core.isWatchMessage({ type: 'notchConfigPatch', patch: { thin: true } }), false)
+  // módulos: a ponte e o host deixam de fora chat e work
+  assert.deepEqual(listOf(phoneSettingsSource, /\$PHONE_SETTINGS_MODULES_OUT\s*=\s*@\(([^)]*)\)/), ['chat', 'work'])
+  assert.deepEqual(listOf(relaySource, /const SETTINGS_MODULES = \[([^\]]*)\]/), settingsLib.MODULE_IDS.filter((m) => m !== 'chat' && m !== 'work'))
+})
+
+const body = (patch, options) => core.relayBody({ type: 'notchConfigPatch', patch }, options)
+const fromJson = (text) => JSON.parse(text)
+
+test('relayBody do notchConfigPatch: o que vale', () => {
+  assert.deepEqual(body({ thin: true }), { message: { type: 'notchConfigPatch', patch: { thin: true } } })
+  assert.deepEqual(body({ size: 'G' }).message.patch, { size: 'G' })
+  assert.deepEqual(body({ modules: { docker: false } }).message.patch, { modules: { docker: false } })
+  assert.deepEqual(body({ layout: 'dock' }, { confirm: true }), { message: { type: 'notchConfigPatch', patch: { layout: 'dock' } }, confirm: true })
+  assert.deepEqual(body({ usageAlerts: { on: true, levels: [90] } }).message.patch, { usageAlerts: { on: true, levels: [90] } })
+})
+
+test('relayBody do notchConfigPatch: o que nunca sai', () => {
+  const nulls = [{}, { phone: { mirror: true } }, { api: {} }, { Phone: {} }, fromJson('{"__proto__":{"x":1}}'), { modules: { chat: false } }, { modules: { work: false } }, { layout: 'dock' },
+    { variant: { notch: 'neko' } }, { focusMinutes: 30 }, { thin: 'sim' }, { usageAlerts: { on: true, levels: [60] } }, { usageAlerts: { on: true, levels: [90, 90] } },
+    { thin: true, dock: {} }, { size: 'X' }, { closed: { foo: true } }, { neko: { lixo: 1 } }, { style: { lixo: 1 } }, 'x', null, [1]]
+  for (const patch of nulls) {
+    assert.equal(body(patch), null, JSON.stringify(patch))
+    if (!(patch && patch.layout)) assert.equal(RULES.notchConfigPatch.build({ patch }), null, `ponte: ${JSON.stringify(patch)}`) // layout: a ponte recusa pela confirmação (needsConfirm)
+  }
+  assert.equal(core.relayBody({ type: 'notchConfigSave', size: 'G' }), null, 'o salvar inteiro do PC continua drop')
+})
+
+test('notchConfigPatch: TS e ponte aceitam e recusam os mesmos patches', () => {
+  const samples = [{ thin: true }, { size: 'P' }, { size: 'p' }, { openPanel: 'click' }, { openPanel: 'x' }, { focusMinutes: 50 }, { sound: false }, { meetingAlerts: true }, { autoQueue: false },
+    { variant: { notch: 'strip', dock: 'full' } }, { variant: { notch: 'strip', dock: 'neko', x: 1 } }, { closed: { time: false, fps: true } }, { closed: { time: 1 } },
+    { modules: { claude: false, printer: true } }, { modules: { ia: false } }, { usageAlerts: { on: false, levels: [] } }, { usageAlerts: { on: true, levels: [50, 75, 90, 95] } },
+    { neko: { glow: 0.5, moods: {} } }, { neko: { glow: 1, extra: 1 } }, { style: { limitOnEdge: true } }, { style: { notch: {}, dockSameAsNotch: false } },
+    { thin: true, size: 'G', sound: true }]
+  for (const patch of samples) {
+    const ts = body(patch)
+    const bridgeSide = RULES.notchConfigPatch.build({ patch })
+    assert.equal(ts === null, bridgeSide === null, JSON.stringify(patch))
+    if (ts) assert.deepEqual(ts.message, bridgeSide, JSON.stringify(patch))
+  }
+  // a ponte só pede a confirmação quando há layout
+  assert.equal(RULES.notchConfigPatch.needsConfirm({ patch: { layout: 'dock' } }), true)
+  assert.equal(RULES.notchConfigPatch.needsConfirm({ patch: { thin: true } }), false)
+  // objeto novo: não devolve o mesmo objeto que veio
+  const input = { neko: { glow: 1 } }
+  assert.notEqual(RULES.notchConfigPatch.build({ patch: input }).patch.neko, input.neko)
+})
+
+test('settingsPatch: só o que mudou, só das chaves da lista, sem chat e work', () => {
+  const base = settingsLib.normalizeSettings({})
+  const other = (edit) => ({ ...base, ...edit })
+  assert.equal(rs.settingsPatch(base, base), null)
+  assert.deepEqual(rs.settingsPatch(base, other({ phone: { ...base.phone, mirror: !base.phone.mirror }, size: 'G' })), { size: 'G' }, 'phone fora; size dentro')
+  assert.equal(rs.settingsPatch(base, other({ phone: { ...base.phone, mirror: !base.phone.mirror } })), null)
+  assert.equal(rs.settingsPatch(base, other({ modules: { ...base.modules, chat: !base.modules.chat } })), null, 'chat não sai')
+  assert.equal(rs.settingsPatch(base, other({ modules: { ...base.modules, work: !base.modules.work } })), null, 'work não sai')
+  assert.deepEqual(rs.settingsPatch(base, other({ modules: { ...base.modules, docker: !base.modules.docker, chat: !base.modules.chat } })), { modules: { docker: !base.modules.docker } })
+  assert.deepEqual(rs.settingsPatch(base, other({ closed: { ...base.closed, time: !base.closed.time } })), { closed: { time: !base.closed.time } })
+  assert.deepEqual(rs.settingsPatch(base, other({ thin: !base.thin, sound: !base.sound })), { sound: !base.sound, thin: !base.thin })
+  assert.equal(rs.settingsPatch(base, other({ keyOsd: !base.keyOsd, hideTaskbar: { notch: true, dock: true }, usageAutoRefresh: !base.usageAutoRefresh })), null, 'o que nunca sai do PC não vira patch')
+})
+
+test('mergePatch junta rajadas e applyPatch não altera o original', () => {
+  const merged = rs.mergePatch(rs.mergePatch(null, { size: 'G', modules: { docker: false } }), { size: 'P', modules: { claude: false }, thin: true })
+  assert.deepEqual(merged, { size: 'P', modules: { docker: false, claude: false }, thin: true })
+  const base = settingsLib.normalizeSettings({})
+  const frozen = JSON.stringify(base)
+  const applied = rs.applyPatch(base, { size: 'G', modules: { docker: false }, closed: { time: false } })
+  assert.equal(JSON.stringify(base), frozen, 'original intacto')
+  assert.equal(applied.size, 'G')
+  assert.equal(applied.modules.docker, false)
+  assert.equal(applied.modules.claude, base.modules.claude)
+  assert.equal(applied.closed.time, false)
+  assert.equal(rs.applyPatch(base, null), base)
+})

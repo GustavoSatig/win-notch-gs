@@ -28,8 +28,8 @@ export function SettingsPhoneMirror({ settings, onChange, viewers }: SettingsPag
         {!bridge
           ? 'Ligue o celular acima para poder usar.'
           : on
-            ? `${viewers > 0 ? `${viewers} celular${viewers > 1 ? 'es' : ''} com o notch aberto. ` : ''}Leva os prompts, a fila de prompts, resumos e diffs das sessões do Claude ao celular pareado. Neste PC, isso inclui as da empresa.`
-            : 'O celular abre o notch do PC (Claude e mídia). Leva prompts, a fila de prompts, resumos e diffs das sessões do Claude ao celular pareado.'}
+            ? `${viewers > 0 ? `${viewers} celular${viewers > 1 ? 'es' : ''} com o notch aberto. ` : ''}Leva os prompts, a fila de prompts, resumos e diffs das sessões do Claude ao celular pareado, e deixa o celular mudar a aparência, o Neko e os módulos do notch (nunca os ajustes do Celular, do Teclado, do Dock nem a API). Neste PC, isso inclui as da empresa.`
+            : 'O celular abre o notch do PC (Claude e mídia). Leva prompts, a fila de prompts, resumos e diffs das sessões do Claude ao celular pareado, e deixa o celular mudar a aparência, o Neko e os módulos do notch (nunca os ajustes do Celular, do Teclado, do Dock nem a API).'}
       </p>
     </div>
   )

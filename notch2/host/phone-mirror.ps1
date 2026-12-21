@@ -226,6 +226,7 @@ function ConvertTo-PhoneUiMessage($message, [bool]$confirm = $false) {
             return @{ type = 'media'; id = $id; action = $action }
         }
         'notchConfig' { return @{ type = 'notchConfig' } }
+        'notchConfigPatch' { $patch = ConvertTo-PhoneSettingsPatch $message.patch $confirm; if (-not $patch) { return $null }; return @{ type = 'notchConfigPatch'; patch = $patch } }   # phone-settings.ps1; ajustes pelo celular (nunca no Modo Jogo)
         'volume' { if (-not (Test-PhonePercent $message.value)) { $script:phoneUiWhy = $bad; return $null }; return @{ type = 'volume'; value = [int]$message.value } }
         'brightness' { if (-not (Test-PhonePercent $message.value)) { $script:phoneUiWhy = $bad; return $null }; return @{ type = 'brightness'; value = [int]$message.value } }
         'mute' { if ($message.on -isnot [bool]) { $script:phoneUiWhy = $bad; return $null }; return @{ type = 'mute'; on = [bool]$message.on } }
@@ -327,6 +328,7 @@ function Invoke-PhoneUiPass {
             if (-not $msg) { $what = ([string]$req.message.type) -replace '[^\w]', ''; Write-NotchLog "Celular (notch): $what recusado ($script:phoneUiWhy)"; continue }
             # Modo Jogo ou tela cheia: só o que é leve (mídia, volume, mudo, microfone, desligar o Modo Jogo); o resto o host recusa mesmo que a ponte tenha deixado passar
             if (($script:gameOn -or $script:fullscreen) -and -not (Test-PhoneUiLight $msg)) { Write-NotchLog "Celular (notch): $([string]$msg.type) recusado (jogo)"; continue }
+            if ([string]$msg.type -ceq 'notchConfigPatch') { Merge-PhoneSettings $msg.patch; continue }   # ajustes do notch: junta em cima do salvo, não passa pelo Invoke-UiMessage (phone-settings.ps1)
             Invoke-UiMessage ($msg | ConvertTo-Json -Compress)
         }
     } catch { Write-NotchLog "Celular (notch): $($_.Exception.GetType().Name)" }

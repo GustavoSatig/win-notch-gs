@@ -180,6 +180,7 @@ export const RELAY_KIND: Record<UiMessage['type'], RelayKind> = {
   nekoSkinsFolder: 'drop',
   netWatch: 'drop',
   notchConfig: 'relay',
+  notchConfigPatch: 'relay',
   notchConfigSave: 'drop',
   notifFeedWatch: 'drop',
   notifHide: 'drop',

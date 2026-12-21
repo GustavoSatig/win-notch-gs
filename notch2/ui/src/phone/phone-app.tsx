@@ -173,7 +173,7 @@ export function NoteDetail({
   // Com "Notch inteiro no celular" ligado no PC, a aba Agora é o notch espelhado (ele mesmo mostra e responde os pedidos do Claude) e a aba Controle é a aba Note dele
   const mirrorOn = data?.mirror === true
   const mirroredNow = mirrorOn && tab === 'now'
-  const mirrored = mirrorOn && (tab === 'now' || tab === 'control')
+  const mirrored = mirrorOn && (tab === 'now' || tab === 'control' || tab === 'settings')
   return (
     <div className="mx-auto flex min-h-screen max-w-sm flex-col gap-3 p-5 pb-24">
       <div className="flex items-center gap-3">
@@ -217,8 +217,8 @@ export function NoteDetail({
         </section>
       )}
       {data && mirrored && (
-        <PhoneErrorBoundary key={`notchb-${id}-${token}`} resetKey={tab} name={tab === 'control' ? 'Controle' : 'Agora'}>
-          <PhoneNotch key={`notch-${id}-${token}`} note={{ host, token }} tab={tab === 'control' ? 'control' : 'now'} onRevoked={markRevoked} />
+        <PhoneErrorBoundary key={`notchb-${id}-${token}`} resetKey={tab} name={tab === 'control' ? 'Controle' : tab === 'settings' ? 'Ajustes' : 'Agora'}>
+          <PhoneNotch key={`notch-${id}-${token}`} note={{ host, token }} tab={tab === 'control' ? 'control' : tab === 'settings' ? 'settings' : 'now'} onRevoked={markRevoked} />
         </PhoneErrorBoundary>
       )}
       {data && tab === 'now' && !mirrored && <ClaudeSessions sessions={data.claude.sessions} now={now} />}
@@ -227,6 +227,9 @@ export function NoteDetail({
       </div>
       {tab === 'settings' && (
         <>
+          {data && !mirrorOn && (
+            <p className="rounded-2xl bg-white/[0.06] p-4 text-sm text-white/55">Para mudar os ajustes do notch daqui, ligue "Notch inteiro no celular" no PC (Ajustes › Celular).</p>
+          )}
           {data && <PushCard key={id} note={{ id, host, token }} onRevoked={markRevoked} />}
           <Connection key={`${id}-${token}`} note={note} onRename={onRename} onRemove={onRemove} onReconnect={onReconnect} revoked={revoked} removeRisk={removeRisk} onCarry={onCarry} />
         </>

@@ -212,6 +212,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'printer.ps1')       # Impressora 3D: OctoPrint (estado, avisos, esfriar)
 . (Join-Path $PSScriptRoot 'phone.ps1')         # Celular: ponte local (node) e pareamento por QR
 . (Join-Path $PSScriptRoot 'phone-mirror.ps1')  # Celular: espelho do notch (lotes para a ponte) e o que o celular faz nele (interface\)
+. (Join-Path $PSScriptRoot 'phone-settings.ps1')  # Celular: ajustes do notch pelo celular (notchConfigPatch)
 . (Join-Path $PSScriptRoot 'phone-transfer.ps1')  # Celular: área de transferência (texto) entre o PC e o celular, só por botão (area\)
 . (Join-Path $PSScriptRoot 'phone-inbox.ps1')   # Celular: link e arquivo mandados pelo celular (Compartilhar do Android)
 . (Join-Path $PSScriptRoot 'tailscale.ps1')     # Tailscale: ligar e desligar pelo notch (CLI sem admin)

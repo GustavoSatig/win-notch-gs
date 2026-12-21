@@ -1,5 +1,6 @@
 import type { HostMessage, UiMessage } from '../contracts/messages'
 import { MIRROR_KIND, RELAY_KIND } from '../lib/remote'
+import { sanitizePatch } from '../lib/remote-settings'
 import type { SendOptions } from '../lib/transport'
 
 // Lógica pura do espelho no celular (testada em tools/testes/notch-remoto.test.mjs): resposta da ponte, cache do último de cada tipo, o que o celular pode pedir
@@ -109,6 +110,11 @@ export function relayBody(message: UiMessage, options?: SendOptions): RelayBody 
       return { message: { type: 'media', id: message.id, action: message.action } }
     case 'notchConfig':
       return { message: { type: 'notchConfig' } }
+    case 'notchConfigPatch': {
+      const patch = sanitizePatch(message.patch, options?.confirm === true) // layout sem a confirmação feita no celular não sai
+      if (!patch) return null
+      return 'layout' in patch ? { message: { type: 'notchConfigPatch', patch }, confirm: true } : { message: { type: 'notchConfigPatch', patch } }
+    }
     case 'deviceWatch':
     case 'audioWatch':
     case 'btWatch':

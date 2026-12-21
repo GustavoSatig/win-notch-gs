@@ -41,6 +41,8 @@ Ryzen 7 7735HS (16 threads), Radeon integrada, escala 125 %. Notch aberto às 20
 
 GPU 3D 0,11 %, 36 MB dedicados; 270 threads, 5338 handles; nenhum filho novo na janela. **Cenas que dependem do Gustavo** (aberto com o mouse em cima, sem segundos, sem Claude Desktop, sem espelho, tela cheia com vídeo e com CS2, Modo Jogo) ficaram para a rodada de testes com ele; DS2 e DS4 abriram comparando com o `fechado`.
 
+**Depois das partes DS1 a DS6 (21/12, 15h46, cena `fechado-ondas`, 60 s, notch reaberto às 15h44, fora da janela da consulta de uso do Claude) [V]:** total **1,94 % de 1 núcleo** (−30 %), **137 trocas/s** (−57 %), 638 MB WS (452 privada; +43 MB, notch recém-aberto). Host 1,24 % e 90 trocas/s (era 175); WebView2 GPU 0,21 % (era 0,75) e 22 trocas/s (era 71); renderer 0,10 % (era 0,41) e 11 trocas/s (era 61); ponte 0,36 %. GPU 3D 0,02 % (era 0,11), 22 MB dedicados; nenhum filho novo. A medição das 11h30 (`fechado-ds234`, 7,71 %) não vale: a consulta `claude /usage` rodou dentro da janela.
+
 ## 1. Onde está o gasto
 1. **Ninguém dorme em jogo nem em tela cheia [V].** Pausam só uso ao vivo, Trabalho, notificações, tecla Win, Alt+Tab e aviso das teclas. O WebView2 nunca é avisado de que está escondido.
 2. **Leitura da tela do Claude Desktop [V]** (`claude-desktop.cs`): `FindAll` de botões a cada 2,5 s (~50 ms pelo comentário). Para só no Modo Jogo, não em tela cheia. Um cliente UIA lendo um app Chromium também costuma deixar a acessibilidade dele ligada, pesando no próprio Claude Desktop [S].

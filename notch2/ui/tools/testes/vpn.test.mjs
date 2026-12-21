@@ -100,8 +100,8 @@ test('capacidade vpn: chave ausente vale "sim" (host antigo); false esconde; o c
   assert.equal(caps.can({ ...base, caps: { vpn: false } }, 'vpn'), false)
   assert.equal(remote.REMOTE_CAPS.vpn, 'off')
   assert.equal(remote.remoteCapabilities({ ...base, caps: { vpn: true } }).caps.vpn, false)
-  // o Linux declara false (a leitura é só do Windows até a parte 4)
-  assert.match(read('../../../linux/capabilities.js'), /vpn: false/)
+  // o Linux declara true desde a parte 6 (NetworkManager pelo D-Bus, vpn.js)
+  assert.match(read('../../../linux/capabilities.js'), /vpn: true/)
 })
 
 test('espelho do celular: a lista de VPNs fica no PC e o celular não assina', () => {

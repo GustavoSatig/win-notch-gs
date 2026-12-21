@@ -265,7 +265,7 @@ $startRun = $fpsText.Substring($fpsText.IndexOf('function Start-GameRun'), $fpsT
 Check 'Start-GameRun marca fsGame antes dos returns do anti-cheat e do medidor' @(($startRun.IndexOf('$script:fsGame = $true') -gt 0), ($startRun.IndexOf('$script:fsGame = $true') -lt $startRun.IndexOf('Test-AnticheatBlock')), ($startRun.IndexOf('$script:fsGame = $true') -lt $startRun.IndexOf('Start-FpsMeter'))) @($true, $true, $true)
 $stopRun = $fpsText.Substring($fpsText.IndexOf('function Stop-GameRun'))
 Check 'Stop-GameRun zera o fsGame' $stopRun.Contains('$script:fsGame = $false') $true
-Check 'timer de GPU da partida a 30 s' $fpsText.Contains('$gameGpuTimer.Interval = [TimeSpan]::FromSeconds(30)') $true
+Check 'timer de GPU da partida a 10 s (a leitura é pelo NVML, sem processo)' $fpsText.Contains('$gameGpuTimer.Interval = [TimeSpan]::FromSeconds(10)') $true
 # Test-AnticheatBlock com e sem a vigia em C#
 foreach ($b in (& { $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $HOST_DIR 'fps.ps1'), [ref]$null, [ref]$null); $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-AnticheatBlock' }, $true) | ForEach-Object { [scriptblock]::Create($_.Extent.Text) } })) { . $b }
 $ANTICHEATS = 'processo-que-nao-existe-notch-teste'

@@ -76,9 +76,9 @@ $fpsTimer.Add_Tick({
     } catch { Write-NotchLog "FPS ao vivo: $_" }
 })
 
-# Temperatura máxima da GPU durante a partida (nvidia-smi a cada 30 s: um processo novo por leitura; a leitura sem processo vem na parte 5)
+# Temperatura máxima da GPU durante a partida (a cada 10 s, pelo NVML: nenhum processo novo; sem NVML cai no nvidia-smi, um processo por leitura)
 $gameGpuTimer = New-Object System.Windows.Threading.DispatcherTimer
-$gameGpuTimer.Interval = [TimeSpan]::FromSeconds(30)
+$gameGpuTimer.Interval = [TimeSpan]::FromSeconds(10)
 $gameGpuTimer.Add_Tick({
     Update-Gpu
     $temp = $script:gpu.temp

@@ -1,11 +1,13 @@
 ﻿# Usa:       Send-ToUi (window.ps1); Wait-WinRt (media.ps1); Get-NetLinks (network.ps1); Write-NotchLog, $DATA, $ROOT, $PS51, $CONHOST (notch2.ps1)
 # Expõe:     Notch2.Audio, Notch2.Sys, Notch2.KeyboardLayouts, Notch2.Power, $LAUNCH (wifi, bluetooth e docker acrescentam chaves depois), $POWER_ACTIONS, Get-PowerCommand, Invoke-PowerAction, $script:POWER_RUNNER, $script:SLEEP_RUNNER, $script:HIBERNATE_RUNNER, $script:SCREEN_OFF_RUNNER, Get-PowerCaps, Test-PowerHibernate, $GAME_FLAG, $HAS_AVELL, $SCRIPTS,
-#            Initialize-Radios, Update-Gpu, Send-Controls, Send-System, Send-MiniSystem, Send-MiniPower, $MINI_POWER_EVERY_S, $script:MINI_POWER_READER, $script:radios, $script:gpu, $script:cable, $deviceTimer, $miniSystemTimer, $miniPowerTimer
+#            Initialize-Radios, Update-Gpu, Find-NvmlPath, Test-NvmlSignature, Send-Controls, Send-System, Send-MiniSystem, Send-MiniPower, $MINI_POWER_EVERY_S, $script:MINI_POWER_READER, $script:radios, $script:gpu, $script:nvmlState, $script:cable, $deviceTimer, $miniSystemTimer, $miniPowerTimer
 # Mensagens: deviceWatch, brightness, volume, mute, radio, gameMode, avell, powerMode, launch, kbLayout; miniPower (H->U, bateria do notch fechado)
 # ---------- CONTROLES DO NOTE E SISTEMA ----------
 # Só lê enquanto a aba "Note" está na tela (mensagem deviceWatch); fechado não custa nada
 # Volume (Core Audio), CPU (GetSystemTimes), RAM (GlobalMemoryStatusEx) e bateria (GetSystemPowerStatus): chamadas diretas, sem WMI
 if ($script:csBundled -notcontains 'system.cs') { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'system.cs'))) }
+# GPU NVIDIA pelo nvml.dll do driver, sem abrir processo (gpu.cs); se não compilar, a leitura volta ao nvidia-smi
+if ($script:csBundled -notcontains 'gpu.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'gpu.cs'))) } catch { Write-NotchLog "GPU (compilar): $_" } }
 
 $SCRIPTS      = Join-Path (Split-Path $ROOT -Parent) 'scripts'   # scripts do note (modo Avell, Modo Jogo)
 $GAME_FLAG    = Join-Path $DATA 'modo-jogo.ativo'                # existe enquanto o Modo Jogo está ativo
@@ -143,7 +145,8 @@ $script:radios     = $null   # Kind ('WiFi'/'Bluetooth') -> rádio do Windows
 $script:brightness = $null
 $script:wifiName   = $null
 $script:cable      = $null   # cabo de rede (Get-NetLinks), lido junto com o brilho
-$script:gpu        = $null   # última leitura do nvidia-smi
+$script:gpu        = $null   # última leitura da GPU (NVML ou nvidia-smi)
+$script:nvmlState  = $null   # $null = ainda não escolheu; 'on' = lê pelo NVML; 'off' = reserva (nvidia-smi)
 $script:gpuProc    = $null   # nvidia-smi rodando (lido na próxima volta, sem travar a janela)
 $script:avellProc  = $null   # avell-modo.ps1 rodando
 $script:gameProc   = $null   # modo-jogo.ps1 / modo-normal.ps1 rodando
@@ -184,8 +187,63 @@ function Get-WifiName {
     } catch { $null }
 }
 
-# GPU NVIDIA: lê a saída do nvidia-smi anterior (se terminou) e dispara o próximo
+# nvml.dll do driver NVIDIA: System32 primeiro, depois a pasta do nvidia-smi antigo
+function Find-NvmlPath {
+    $dirs = @((Join-Path $env:SystemRoot 'System32'), (Join-Path $env:ProgramFiles 'NVIDIA Corporation\NVSMI'))
+    foreach ($d in $dirs) { $f = Join-Path $d 'nvml.dll'; if (Test-Path -LiteralPath $f) { return $f } }
+    $null
+}
+
+# Só carrega o nvml.dll se a assinatura for válida e for da NVIDIA: assinada por ela mesma ou pelo catálogo do driver
+# (Microsoft Windows Hardware Compatibility Publisher) com o arquivo dizendo que é da NVIDIA
+function Test-NvmlSignature([string]$path) {
+    try {
+        $sig = Get-AuthenticodeSignature -LiteralPath $path
+        if ($sig.Status -ne 'Valid' -or -not $sig.SignerCertificate) { return $false }
+        $subject = [string]$sig.SignerCertificate.Subject
+        if ($subject -match 'NVIDIA') { return $true }
+        if ($subject -match 'Microsoft Windows Hardware Compatibility Publisher') { return ([string](Get-Item -LiteralPath $path).VersionInfo.CompanyName -match 'NVIDIA') }
+        $false
+    } catch { $false }
+}
+
+# Escolhe uma vez como ler a GPU: 'on' = NVML (sem processo), 'off' = nvidia-smi como antes. Cada motivo de reserva vai para o log
+function Initialize-Nvml {
+    $script:nvmlState = 'off'
+    if (-not ('Notch2.Gpu.Nvml' -as [type])) { Write-NotchLog 'GPU: leitor NVML não compilou, uso o nvidia-smi'; return }
+    $path = Find-NvmlPath
+    if (-not $path) { return }   # sem driver NVIDIA: nada a logar (o nvidia-smi também não existe)
+    if (-not (Test-NvmlSignature $path)) { Write-NotchLog 'GPU: nvml.dll sem assinatura da NVIDIA, uso o nvidia-smi'; return }
+    try {
+        if ([Notch2.Gpu.Nvml]::Load($path)) { $script:nvmlState = 'on'; Write-NotchLog 'GPU: lendo pelo NVML (sem processo)' }
+        else { Write-NotchLog "GPU: NVML não carregou ($([Notch2.Gpu.Nvml]::LastError)), uso o nvidia-smi" }
+    } catch { Write-NotchLog "GPU: NVML ($_), uso o nvidia-smi" }
+}
+
+# GPU pelo NVML: pega a leitura pronta (feita em segundo plano) e dispara a próxima. Devolve $false se o NVML falhou de vez
+function Update-GpuNvml {
+    $nvml = [Notch2.Gpu.Nvml]
+    if ($nvml::Busy) { return $true }
+    $v = $nvml::Take()
+    if ($v) { $script:gpu = @{ use = [int]$v[0]; temp = [int]$v[1]; memUsed = [int]$v[2]; memTotal = [int]$v[3] } }
+    if ($nvml::Failures -ge $nvml::FailLimit) {
+        Write-NotchLog "GPU: NVML falhou $($nvml::Failures) vezes ($($nvml::LastError)), volto ao nvidia-smi"
+        $script:nvmlState = 'off'; $script:gpu = $null; $nvml::Unload()
+        return $false
+    }
+    [void]$nvml::Start()
+    $true
+}
+
+# GPU NVIDIA: NVML quando dá; senão (sem NVML, sem assinatura ou com erro) o nvidia-smi como antes
 function Update-Gpu {
+    if ($null -eq $script:nvmlState) { Initialize-Nvml }
+    if ($script:nvmlState -eq 'on') { if (Update-GpuNvml) { return } }
+    Update-GpuSmi
+}
+
+# GPU pelo nvidia-smi: lê a saída do anterior (se terminou) e dispara o próximo
+function Update-GpuSmi {
     $p = $script:gpuProc
     if ($p) {
         if (-not $p.HasExited) { return }
@@ -317,8 +375,9 @@ function Set-DeviceWatch([bool]$on) {
     Send-System
     Initialize-Radios
     Update-Gpu
-    # 1ª leitura da GPU: espera o nvidia-smi (~80 ms) para não mostrar "n/d" ao abrir
-    if (-not $script:gpu -and $script:gpuProc) { [void]$script:gpuProc.WaitForExit(400); Update-Gpu }
+    # 1ª leitura da GPU: espera a leitura (NVML ou nvidia-smi, ~80 ms) para não mostrar "n/d" ao abrir
+    if (-not $script:gpu -and $script:nvmlState -eq 'on') { [void][Notch2.Gpu.Nvml]::Wait(400); Update-Gpu }
+    elseif (-not $script:gpu -and $script:gpuProc) { [void]$script:gpuProc.WaitForExit(400); Update-Gpu }
     Send-Controls -Full
     Send-System
     $script:deviceTick = 0

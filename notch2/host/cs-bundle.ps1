@@ -14,7 +14,7 @@ $CS_BUNDLE = @(
     'apps.cs', 'audio.cs', 'background.cs', 'battery.cs', 'bluetooth.cs', 'claude-desktop.cs', 'claude-usage-cache.cs', 'dock-thumbs.cs',
     'notification-feed.cs',
     'jumplist.cs',
-    'dock.cs', 'docker.cs', 'file-search.cs', 'fps.cs', 'monitors.cs', 'notifications.cs', 'osd-keys.cs', 'printer.cs', 'region.cs', 'system.cs', 'taskbar.cs', 'tray-spy.cs', 'tray.cs',
+    'dock.cs', 'docker.cs', 'file-search.cs', 'fps.cs', 'gpu.cs', 'monitors.cs', 'notifications.cs', 'osd-keys.cs', 'printer.cs', 'region.cs', 'system.cs', 'taskbar.cs', 'tray-spy.cs', 'tray.cs',
     'system-icons.cs', 'watchers.cs', 'wifi.cs', 'winkey.cs'
 )
 # A união do que cada arquivo pedia sozinho (WindowsBase: dock, tecla Win e vigias; UI Automation: Claude Desktop; Web.Extensions: cache de uso)

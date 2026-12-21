@@ -113,7 +113,7 @@ const read = (rel) => fs.readFileSync(new URL(`../../src/${rel}`, import.meta.ur
 test('device-panel: a fileira "Conexões" vem depois dos botões, no cartão da esquerda, e só com a capacidade; a energia mora no cartão Sistema', () => {
   const src = read('components/device-panel.tsx')
   assert.match(src, /const canQuick = useCan\('quickSettings'\)/)
-  assert.match(src, /\{canQuick && \(\s*<div className="flex flex-col">\s*<GroupTitle>Conexões<\/GroupTitle>\s*<QuickToggles sheetHost=\{sheetHost\} onOpenVpn=\{onOpenVpn\} \/>\s*<\/div>\s*\)\}/)
+  assert.match(src, /\{canQuick && \(\s*<div className="hidden flex-col has-\[\[data-part=quick-toggles\]\]:flex">\s*<GroupTitle>Conexões<\/GroupTitle>\s*<QuickToggles edit=\{edit\} sheetHost=\{sheetHost\} onOpenVpn=\{onOpenVpn\} \/>\s*<\/div>\s*\)\}/)
   assert.ok(src.indexOf('<QuickToggles ') > src.indexOf('Modo Jogo'), 'depois dos botões')
   const controlsCard = src.slice(src.indexOf('function ControlsCard('), src.indexOf('function SystemCard('))
   assert.equal(controlsCard.includes('<Segmented'), false, 'a energia saiu do cartão da esquerda')

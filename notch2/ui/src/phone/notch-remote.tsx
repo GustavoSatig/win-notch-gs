@@ -146,6 +146,7 @@ function RemoteNote({ active }: { active: boolean }) {
   const printerModule = useModule('printer')
   const printer = usePrinter(printerModule, game)
   const base = useDeviceActions(patch)
+  const { settings } = useNotchSettings() // a aba segue o desenho do PC (o que ele escondeu e a ordem)
   const [confirmGame, setConfirmGame] = useState(false)
   // Ligar o Modo Jogo fecha apps no PC: no celular passa por uma tela de confirmação e vai com `confirm` (a ponte recusa sem ele). Desligar vai direto
   const actions = useMemo<DeviceActions>(() => ({ ...base, gameMode: (on) => (on ? setConfirmGame(true) : send({ type: 'gameMode', on: false })) }), [base])
@@ -173,7 +174,7 @@ function RemoteNote({ active }: { active: boolean }) {
           />
         </div>
       ) : (
-        <NoteTab controls={controls} system={system} actions={actions} images={images} accessories={accessories} printer={printer} />
+        <NoteTab controls={controls} system={system} actions={actions} images={images} accessories={accessories} printer={printer} layout={settings.control} />
       )}
     </div>
   )

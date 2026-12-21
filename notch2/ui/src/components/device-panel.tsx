@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import {
   Activity,
   Battery,
@@ -34,10 +34,12 @@ import { Slider } from './slider'
 import { useCan, usePlatform } from '../hooks/use-capabilities'
 import { useRemote } from '../hooks/use-remote'
 import { AccessoryCell } from './accessories'
+import { EditSlot, type ControlEdit } from './control-edit'
 import { QuickToggles } from './quick-toggles'
 import { GAP, GroupTitle, StatCell, SYSTEM_ICON } from './system-cells'
 import type { Accessory } from '../lib/accessories'
 import { toolRows, type ToolId } from '../lib/central'
+import { arrangeGroup, powerKind, type ControlItemId, type ControlLayout } from '../lib/control-layout'
 import { type AvellMode, type DeviceControls, type LaunchTarget, type PowerMode, type RadioKind, type SystemStats } from '../lib/device'
 
 // Anel de foco do teclado nos botões do painel
@@ -80,19 +82,28 @@ interface DevicePanelProps {
   /** ponto do botão do celular (esperando o celular pegar o texto); null = sem ponto */
   phoneDot?: { color: string; label: string } | null
   accessories: Accessory[]
+  /** desenho da aba (o que fica escondido e a ordem); no celular vem do espelho do PC */
+  layout: ControlLayout
+  /** modo de edição (lápis do cabeçalho; nunca no celular) */
+  editing: boolean
+  /** cada mudança já vem pronta para salvar */
+  onLayoutChange?: (next: ControlLayout) => void
+  /** arrastando um item: o painel não fecha se o mouse sair */
+  onTyping?: (typing: boolean) => void
 }
 
-export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenBackground, onOpenVpn, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, accessories }: DevicePanelProps) {
+export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenBackground, onOpenVpn, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, accessories, layout, editing, onLayoutChange, onTyping }: DevicePanelProps) {
   // Celular: uma coluna só, que rola por dentro (a tela é estreita demais para os dois cartões lado a lado)
   const remote = useRemote()
+  const edit: ControlEdit = { layout, editing, onLayoutChange, onTyping }
   // Suporte das folhas (Hotspot, VPN, confirmação do Tailscale): a coluna da direita, por cima do cartão Sistema. Só no PC
   const [sheetHost, setSheetHost] = useState<HTMLElement | null>(null)
   const systemCard = (
-    <SystemCard system={system} controls={controls} actions={actions} accessories={accessories} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} onOpenPrinter={onOpenPrinter} printerDot={printerDot} printerIdle={printerIdle} onOpenPhone={onOpenPhone} phoneDot={phoneDot} />
+    <SystemCard system={system} controls={controls} actions={actions} accessories={accessories} edit={edit} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} onOpenPrinter={onOpenPrinter} printerDot={printerDot} printerIdle={printerIdle} onOpenPhone={onOpenPhone} phoneDot={phoneDot} />
   )
   return (
     <div className={remote ? 'notch-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto' : 'grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] grid-rows-[minmax(0,1fr)] gap-3'}>
-      <ControlsCard controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} onOpenNetwork={onOpenNetwork} onOpenBluetooth={onOpenBluetooth} onOpenVpn={onOpenVpn} sheetHost={sheetHost} />
+      <ControlsCard edit={edit} controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} onOpenNetwork={onOpenNetwork} onOpenBluetooth={onOpenBluetooth} onOpenVpn={onOpenVpn} sheetHost={sheetHost} />
       {remote ? (
         systemCard
       ) : (
@@ -107,6 +118,7 @@ export function DevicePanel({ controls, system, actions, onConfigureGame, onOpen
 }
 
 interface ControlsCardProps {
+  edit: ControlEdit
   controls: DeviceControls | null
   actions: DeviceActions
   onConfigureGame: () => void
@@ -118,7 +130,17 @@ interface ControlsCardProps {
   sheetHost: HTMLElement | null
 }
 
-function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenVpn, sheetHost }: ControlsCardProps) {
+// Nome e aviso de cada bloco nas dicas da edição
+const TILE_NAME: Record<string, { label: string; note?: string }> = {
+  wifi: { label: 'Wi-Fi', note: 'esconder também tira a entrada para a tela Rede' },
+  bluetooth: { label: 'Bluetooth', note: 'esconder também tira a entrada para a tela Bluetooth' },
+  gameMode: { label: 'Modo Jogo', note: 'esconder também tira a entrada para a config do Modo Jogo' },
+}
+
+// Colunas da grade dos blocos: uma por bloco à mostra (na edição, inclusive os escondidos)
+const TILE_COLS: Record<number, string> = { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3' }
+
+function ControlsCard({ edit, controls, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenVpn, sheetHost }: ControlsCardProps) {
   const c = controls
   const canBluetooth = useCan('bluetooth')
   const canGame = useCan('gameMode')
@@ -126,38 +148,19 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
   const remote = useRemote()
   const volume = c?.volume ?? null
   const VolumeIcon = c?.muted ? VolumeX : volume !== null && volume < 50 ? Volume1 : Volume2
+  // O desenho salvo manda na ordem e no que fica escondido; o que a máquina não tem continua sumindo (não aparece nem na edição)
+  const sliders = arrangeGroup('sliders', ['brightness', 'volume'], edit.layout, edit.editing)
+  const tileIds: ControlItemId[] = ['wifi']
+  if (canBluetooth) tileIds.push('bluetooth')
+  if (canGame) tileIds.push('gameMode')
+  const tiles = arrangeGroup('tiles', tileIds, edit.layout, edit.editing)
+  const sliderIds = sliders.map((i) => i.id)
+  const tileOrder = tiles.map((i) => i.id)
+  const pending = !c // antes da 1ª leitura do host: "…" e "Lendo…" em vez de "n/d" e "Desligado"
 
-  return (
-    // Só o que liga e desliga: sliders (62 px), 3 blocos (44) e "Conexões" com Hotspot/Tailscale/VPN (14 + 30). Sobram ~54 de 226 px de folga. A energia (Eficiência/Equilíbrio/Turbo, Modo Avell) mora no cartão Sistema. Não rola por dentro: as folhas das pílulas abrem na coluna da direita (PanelSheet), nunca por cima destes controles
-    <section className={`card flex min-h-0 min-w-0 flex-col justify-between py-2.5 ${canQuick ? 'gap-1.5' : 'gap-2'} ${remote ? 'shrink-0 gap-2.5' : ''}`}>
-      <div className="flex flex-col gap-1.5">
-        <Slider value={c?.brightness ?? null} label="Brilho" icon={<Sun size={16} />} iconTitle="Brilho da tela" onChange={actions.brightness} compact />
-        <div className="flex items-center gap-1">
-          <div className="min-w-0 flex-1">
-            <Slider
-              value={volume}
-              label={c?.muted ? 'Mudo' : 'Volume'}
-              icon={<VolumeIcon size={16} />}
-              iconTitle={c?.muted ? 'Tirar do mudo' : 'Mudo'}
-              onIconClick={() => actions.mute(!c?.muted)}
-              onChange={actions.volume}
-              dimmed={c?.muted}
-              compact
-            />
-          </div>
-          {/* Abre a tela "Som": trocar saída/microfone e volume de cada app */}
-          <button
-            type="button"
-            title="Som: saída, microfone e apps"
-            onClick={onOpenSound}
-            className={`grid size-7 shrink-0 place-items-center rounded-full bg-white/[0.07] text-white/65 transition hover:bg-white/[0.14] hover:text-white ${FOCUS}`}
-          >
-            <ChevronRight size={16} />
-          </button>
-        </div>
-      </div>
-
-      <div className={`grid gap-2 ${canBluetooth && canGame ? 'grid-cols-3' : canBluetooth || canGame ? 'grid-cols-2' : 'grid-cols-1'}`}>
+  const tile = (id: ControlItemId): ReactNode => {
+    if (id === 'wifi') {
+      return (
         <div className="relative grid min-w-0">
           <Tile
             on={Boolean(c?.wifi.on)}
@@ -165,7 +168,7 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
             disabled={!c?.wifi.available || (remote && Boolean(c?.wifi.on))}
             icon={c?.wifi.on ? <Wifi size={16} /> : <WifiOff size={16} />}
             label="Wi-Fi"
-            detail={c?.wifi.on ? (c.wifi.name ?? 'Ligado') : c?.cable?.connected ? 'Off · no cabo' : 'Desligado'}
+            detail={pending ? 'Lendo…' : c.wifi.on ? (c.wifi.name ?? 'Ligado') : c.cable?.connected ? 'Off · no cabo' : 'Desligado'}
             onClick={() => c && actions.radio('wifi', !c.wifi.on)}
             className={remote ? '' : 'pr-7'}
           />
@@ -176,52 +179,109 @@ function ControlsCard({ controls, actions, onConfigureGame, onOpenSound, onOpenN
             </SplitButton>
           )}
         </div>
-        {canBluetooth && (
-          <div className="relative grid min-w-0">
-            <Tile
-              on={Boolean(c?.bluetooth.on)}
-              disabled={!c?.bluetooth.available}
-              icon={c?.bluetooth.on ? <Bluetooth size={16} /> : <BluetoothOff size={16} />}
-              label="Bluetooth"
-              detail={c?.bluetooth.on ? 'Ligado' : 'Desligado'}
-              onClick={() => c && actions.radio('bluetooth', !c.bluetooth.on)}
-              className="pr-7"
-            />
-            {/* Metade direita: abre a tela "Bluetooth" (aparelhos pareados, bateria, conectar fone) */}
-            <SplitButton title="Bluetooth: aparelhos pareados e bateria" on={Boolean(c?.bluetooth.on)} onClick={onOpenBluetooth}>
-              <ChevronRight size={16} />
-            </SplitButton>
-          </div>
-        )}
-        {canGame && (
-          <div className="relative grid min-w-0">
-            <Tile
-              on={Boolean(c?.gameMode.on)}
-              disabled={!c || c.gameMode.busy}
-              busy={c?.gameMode.busy}
-              icon={<Gamepad2 size={16} />}
-              label="Modo Jogo"
-              detail={c?.gameMode.busy ? 'Trocando…' : c?.gameMode.on ? 'Ativo' : 'Desligado'}
-              onClick={() => c && actions.gameMode(!c.gameMode.on)}
-              className={remote ? '' : 'pr-7'}
-            />
-            {/* Metade direita: abre a config do Modo Jogo (só no PC: lista de apps e atalhos) */}
-            {!remote && (
-              <SplitButton title="Configurar o Modo Jogo" on={Boolean(c?.gameMode.on)} onClick={onConfigureGame}>
-                <ChevronRight size={16} />
-              </SplitButton>
-            )}
-          </div>
+      )
+    }
+    if (id === 'bluetooth') {
+      return (
+        <div className="relative grid min-w-0">
+          <Tile
+            on={Boolean(c?.bluetooth.on)}
+            disabled={!c?.bluetooth.available}
+            icon={c?.bluetooth.on ? <Bluetooth size={16} /> : <BluetoothOff size={16} />}
+            label="Bluetooth"
+            detail={pending ? 'Lendo…' : c.bluetooth.on ? 'Ligado' : 'Desligado'}
+            onClick={() => c && actions.radio('bluetooth', !c.bluetooth.on)}
+            className="pr-7"
+          />
+          {/* Metade direita: abre a tela "Bluetooth" (aparelhos pareados, bateria, conectar fone) */}
+          <SplitButton title="Bluetooth: aparelhos pareados e bateria" on={Boolean(c?.bluetooth.on)} onClick={onOpenBluetooth}>
+            <ChevronRight size={16} />
+          </SplitButton>
+        </div>
+      )
+    }
+    return (
+      <div className="relative grid min-w-0">
+        <Tile
+          on={Boolean(c?.gameMode.on)}
+          disabled={!c || c.gameMode.busy}
+          busy={c?.gameMode.busy}
+          icon={<Gamepad2 size={16} />}
+          label="Modo Jogo"
+          detail={pending ? 'Lendo…' : c.gameMode.busy ? 'Trocando…' : c.gameMode.on ? 'Ativo' : 'Desligado'}
+          onClick={() => c && actions.gameMode(!c.gameMode.on)}
+          className={remote ? '' : 'pr-7'}
+        />
+        {/* Metade direita: abre a config do Modo Jogo (só no PC: lista de apps e atalhos) */}
+        {!remote && (
+          <SplitButton title="Configurar o Modo Jogo" on={Boolean(c?.gameMode.on)} onClick={onConfigureGame}>
+            <ChevronRight size={16} />
+          </SplitButton>
         )}
       </div>
-
-      {/* Conexões: Hotspot, Tailscale e VPN (só no Windows: capacidade quickSettings; sem ela, e no celular, nem a legenda aparece). As folhas abrem na coluna da direita */}
-      {canQuick && (
-        <div className="flex flex-col">
-          <GroupTitle>Conexões</GroupTitle>
-          <QuickToggles sheetHost={sheetHost} onOpenVpn={onOpenVpn} />
+    )
+  }
+  return (
+    // Só o que liga e desliga: sliders (62 px), 3 blocos (44) e "Conexões" com Hotspot/Tailscale/VPN (14 + 30). Sobram ~54 de 226 px de folga. A energia (Eficiência/Equilíbrio/Turbo, Modo Avell) mora no cartão Sistema. Não rola por dentro: as folhas das pílulas abrem na coluna da direita (PanelSheet), nunca por cima destes controles
+    <section className={`card flex min-h-0 min-w-0 flex-col justify-between py-2.5 [&:not(:has([data-part=sliders],[data-part=tiles],[data-part=quick-toggles]))>[data-part=empty]]:block ${canQuick ? 'gap-1.5' : 'gap-2'} ${remote ? 'shrink-0 gap-2.5' : ''}`}>
+      {sliders.length > 0 && (
+        <div className="flex flex-col gap-1.5" data-part="sliders">
+          {sliders.map(({ id, hidden }) => (
+            <EditSlot key={id} edit={edit} group="sliders" id={id} hidden={hidden} siblings={sliderIds} label={id === 'brightness' ? 'Brilho' : 'Volume'} note={id === 'volume' ? 'esconder também tira a entrada para a tela Som' : undefined} className="rounded-full">
+              {id === 'brightness' ? (
+                <Slider value={c?.brightness ?? null} pending={pending} label="Brilho" icon={<Sun size={16} />} iconTitle="Brilho da tela" onChange={actions.brightness} compact />
+              ) : (
+                <div className="flex items-center gap-1">
+                  <div className="min-w-0 flex-1">
+                    <Slider
+                      value={volume}
+                      pending={pending}
+                      label={c?.muted ? 'Mudo' : 'Volume'}
+                      icon={<VolumeIcon size={16} />}
+                      iconTitle={c?.muted ? 'Tirar do mudo' : 'Mudo'}
+                      onIconClick={() => actions.mute(!c?.muted)}
+                      onChange={actions.volume}
+                      dimmed={c?.muted}
+                      compact
+                    />
+                  </div>
+                  {/* Abre a tela "Som": trocar saída/microfone e volume de cada app */}
+                  <button
+                    type="button"
+                    title="Som: saída, microfone e apps"
+                    onClick={onOpenSound}
+                    className={`grid size-7 shrink-0 place-items-center rounded-full bg-white/[0.07] text-white/65 transition hover:bg-white/[0.14] hover:text-white ${FOCUS}`}
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              )}
+            </EditSlot>
+          ))}
         </div>
       )}
+
+      {tiles.length > 0 && (
+        <div className={`grid gap-2 ${TILE_COLS[tiles.length]}`} data-part="tiles">
+          {tiles.map(({ id, hidden }) => (
+            <EditSlot key={id} edit={edit} group="tiles" id={id} hidden={hidden} siblings={tileOrder} label={TILE_NAME[id].label} note={TILE_NAME[id].note} className="rounded-2xl">
+              {tile(id)}
+            </EditSlot>
+          ))}
+        </div>
+      )}
+
+      {/* Conexões: Hotspot, Tailscale, VPN... (só no Windows: capacidade quickSettings; sem ela, e no celular, nem a legenda aparece). As folhas abrem na coluna da direita.
+          Tudo escondido: o QuickToggles não desenha a fileira e o título some junto (a caixa só aparece com a fileira dentro) */}
+      {canQuick && (
+        <div className="hidden flex-col has-[[data-part=quick-toggles]]:flex">
+          <GroupTitle>Conexões</GroupTitle>
+          <QuickToggles edit={edit} sheetHost={sheetHost} onOpenVpn={onOpenVpn} />
+        </div>
+      )}
+
+      {/* Nada à mostra (tudo escondido): o aviso só aparece quando o cartão não tem nenhum dos três grupos */}
+      <p data-part="empty" className="m-auto hidden text-center text-[11.5px] text-white/45">{remote ? 'Nada à mostra aqui (escondido no PC)' : 'Nada à mostra aqui. Use o lápis para mostrar'}</p>
     </section>
   )
 }
@@ -301,15 +361,17 @@ interface SegmentedProps<T extends string> {
   busy: boolean
   busyHint?: string
   disabled: boolean
+  /** o 1º valor do host ainda não chegou */
+  loading?: boolean
   onPick: (mode: T) => void
 }
 
 // Fileira de modos (um aceso por vez), no topo do cartão Sistema: o título do grupo (14 px) fica acima e vira "Trocando…" enquanto o modo muda. Pílula de 32 px (botões de 24 px)
-function Segmented<T extends string>({ label, options, value, busy, busyHint, disabled, onPick }: SegmentedProps<T>) {
+function Segmented<T extends string>({ label, options, value, busy, busyHint, disabled, loading = false, onPick }: SegmentedProps<T>) {
   return (
     <div className="flex shrink-0 flex-col" data-part="power">
       <GroupTitle busy={busy}>{busy ? 'Trocando…' : label}</GroupTitle>
-      <div className="flex gap-1 rounded-full bg-white/[0.06] p-1" title={busy ? busyHint : undefined}>
+      <div className="flex gap-1 rounded-full bg-white/[0.06] p-1" title={busy ? busyHint : loading ? 'Lendo…' : undefined}>
         {options.map((a) => {
           const active = a.mode === value
           return (
@@ -333,6 +395,7 @@ function Segmented<T extends string>({ label, options, value, busy, busyHint, di
 }
 
 interface SystemCardProps {
+  edit: ControlEdit
   system: SystemStats | null
   controls: DeviceControls | null
   actions: DeviceActions
@@ -349,7 +412,7 @@ interface SystemCardProps {
 // Cartão Sistema: energia em cima (ao lado de CPU e GPU), números em 2 colunas (os acessórios ocupam as células livres) e, embaixo, as ferramentas com nome.
 // Um gap só (GAP = 4 px) entre colunas, fileiras e grupos; ícones de 14 px; células de número de 19 px e de ferramenta de 32 px; títulos de grupo de 14 px.
 // Avell com GPU: 46 (energia) + 65 (números) + 46 (Telas) + 46 (Windows) + 12 (3 gaps) = 215 de 226 px com 0 ou 1 acessório; com 2 ou mais o cartão rola por dentro (card-scroll)
-function SystemCard({ system, controls, actions, accessories, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot }: SystemCardProps) {
+function SystemCard({ edit, system, controls, actions, accessories, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot }: SystemCardProps) {
   const s = system
   const gpu = s?.gpu
   const canGpu = useCan('gpu')
@@ -357,43 +420,86 @@ function SystemCard({ system, controls, actions, accessories, onOpenBackground, 
   const remote = useRemote()
   const bat = s?.battery
   const BatIcon = bat?.charging ? BatteryCharging : bat?.plugged ? Plug : Battery
+  const statIds: ControlItemId[] = ['cpu', 'ram']
+  if (showGpu) statIds.push('gpu')
+  statIds.push('battery')
+  const stats = arrangeGroup('stats', statIds, edit.layout, edit.editing)
+  const statOrder = stats.map((i) => i.id)
+  // Cada número numa vaga; GPU e VRAM andam juntas (duas células, a mesma escolha). Na edição a vaga leva a divisória da 2ª coluna (o item de dentro fica sozinho e não a recebe)
+  const slot = (key: string, id: ControlItemId, hidden: boolean, label: string, cell: ReactNode) => (
+    <EditSlot key={key} edit={edit} group="stats" id={id} hidden={hidden} siblings={statOrder} label={label} badge="left" className="even:border-l even:border-white/[0.07] even:pl-2">
+      {cell}
+    </EditSlot>
+  )
+  const statCells = (id: ControlItemId, hidden: boolean): ReactNode => {
+    switch (id) {
+      case 'cpu':
+        return slot(id, id, hidden, 'CPU', <StatCell icon={<Cpu size={SYSTEM_ICON} />} label="CPU" pct={s?.cpu} value={s ? `${s.cpu}%` : '–'} />)
+      case 'ram':
+        return slot(
+          id,
+          id,
+          hidden,
+          'RAM',
+          <StatCell
+            icon={<MemoryStick size={SYSTEM_ICON} />}
+            label="RAM"
+            pct={s ? (s.ramUsed / s.ramTotal) * 100 : undefined}
+            value={s ? `${s.ramUsed.toFixed(1)} / ${Math.round(s.ramTotal)} GB` : '–'}
+          />,
+        )
+      case 'gpu':
+        return (
+          <>
+            {slot('gpu', id, hidden, 'GPU e VRAM', <StatCell icon={<Gauge size={SYSTEM_ICON} />} label="GPU" pct={gpu?.use} value={gpu ? `${gpu.use}% · ${gpu.temp}°C` : s ? 'n/d' : '–'} />)}
+            {slot(
+              'vram',
+              id,
+              hidden,
+              'GPU e VRAM',
+              <StatCell
+                icon={<Layers size={SYSTEM_ICON} />}
+                label="VRAM"
+                pct={gpu ? (gpu.memUsed / gpu.memTotal) * 100 : undefined}
+                value={gpu ? `${(gpu.memUsed / 1024).toFixed(1)} / ${Math.round(gpu.memTotal / 1024)} GB` : s ? 'n/d' : '–'}
+              />,
+            )}
+          </>
+        )
+      default:
+        return slot(
+          id,
+          id,
+          hidden,
+          'Bateria',
+          <StatCell
+            icon={<BatIcon size={SYSTEM_ICON} />}
+            label="Bateria"
+            title={bat ? `Bateria: ${bat.pct}%${bat.charging ? ' · carregando' : bat.plugged ? ' · na tomada' : ''}` : undefined}
+            pct={bat?.pct}
+            color={bat ? (bat.pct < 20 ? '#F87171' : '#34D399') : undefined}
+            low={Boolean(bat && bat.pct < 20)}
+            value={bat ? `${bat.pct}%` : s ? 'sem bateria' : '–'}
+          />,
+        )
+    }
+  }
 
   return (
     <section className={`card flex min-h-0 min-w-0 flex-col py-2.5 ${GAP} ${remote ? 'shrink-0' : 'card-scroll'}`}>
-      <PowerSection controls={controls} actions={actions} />
-      <div className={`grid shrink-0 grid-cols-2 ${GAP}`} data-part="stats">
-        <StatCell icon={<Cpu size={SYSTEM_ICON} />} label="CPU" pct={s?.cpu} value={s ? `${s.cpu}%` : '–'} />
-        <StatCell
-          icon={<MemoryStick size={SYSTEM_ICON} />}
-          label="RAM"
-          pct={s ? (s.ramUsed / s.ramTotal) * 100 : undefined}
-          value={s ? `${s.ramUsed.toFixed(1)} / ${Math.round(s.ramTotal)} GB` : '–'}
-        />
-        {showGpu && (
-          <>
-            <StatCell icon={<Gauge size={SYSTEM_ICON} />} label="GPU" pct={gpu?.use} value={gpu ? `${gpu.use}% · ${gpu.temp}°C` : s ? 'n/d' : '–'} />
-            <StatCell
-              icon={<Layers size={SYSTEM_ICON} />}
-              label="VRAM"
-              pct={gpu ? (gpu.memUsed / gpu.memTotal) * 100 : undefined}
-              value={gpu ? `${(gpu.memUsed / 1024).toFixed(1)} / ${Math.round(gpu.memTotal / 1024)} GB` : s ? 'n/d' : '–'}
-            />
-          </>
-        )}
-        <StatCell
-          icon={<BatIcon size={SYSTEM_ICON} />}
-          label="Bateria"
-          title={bat ? `Bateria: ${bat.pct}%${bat.charging ? ' · carregando' : bat.plugged ? ' · na tomada' : ''}` : undefined}
-          pct={bat?.pct}
-          color={bat ? (bat.pct < 20 ? '#F87171' : '#34D399') : undefined}
-          low={Boolean(bat && bat.pct < 20)}
-          value={bat ? `${bat.pct}%` : s ? 'sem bateria' : '–'}
-        />
-        {accessories.map((d) => (
-          <AccessoryCell key={d.id} device={d} />
-        ))}
-      </div>
+      <PowerSection edit={edit} controls={controls} actions={actions} />
+      {(stats.length > 0 || accessories.length > 0) && (
+        <div className={`grid shrink-0 grid-cols-2 ${GAP}`} data-part="stats">
+          {stats.map(({ id, hidden }) => (
+            <Fragment key={id}>{statCells(id, hidden)}</Fragment>
+          ))}
+          {accessories.map((d) => (
+            <AccessoryCell key={d.id} device={d} />
+          ))}
+        </div>
+      )}
       <Tools
+        edit={edit}
         controls={controls}
         actions={actions}
         onOpenBackground={onOpenBackground}
@@ -408,29 +514,37 @@ function SystemCard({ system, controls, actions, accessories, onOpenBackground, 
   )
 }
 
-// Energia do Windows (qualquer note) ou Modo Avell (note com o app da Avell). Fora do Windows o host não tem modo de energia: sem valor, a linha some
-function PowerSection({ controls: c, actions }: { controls: DeviceControls | null; actions: DeviceActions }) {
+// Energia do Windows (qualquer note) ou Modo Avell (note com o app da Avell). Fora do Windows o host não tem modo de energia: sem valor, a linha some.
+// Antes da 1ª leitura do host (`controls` nulo) quem decide é a capacidade `avell`: num note sem a Avell nunca aparece "Modo Avell"
+function PowerSection({ edit, controls: c, actions }: { edit: ControlEdit; controls: DeviceControls | null; actions: DeviceActions }) {
   const canAvell = useCan('avell')
-  const hasPower = usePlatform() === 'windows'
-  const hasAvell = Boolean(c?.avell) && canAvell
-  if (c && !hasAvell) {
-    if (!hasPower && c.powerMode === null) return null
-    return <Segmented label="Energia" options={POWER} value={c.powerMode} busy={false} disabled={c.powerMode === null} onPick={actions.powerMode} />
-  }
+  const kind = powerKind(c, canAvell, usePlatform())
+  const power = arrangeGroup('power', kind ? ['power'] : [], edit.layout, edit.editing)
+  if (!power.length) return null
+  const body =
+    kind === 'avell' ? (
+      <Segmented
+        label="Modo Avell"
+        options={AVELL}
+        value={c?.avell?.mode ?? null}
+        busy={Boolean(c?.avell?.busy || c?.gameMode.busy)}
+        busyHint="O app da Avell abre rapidinho para trocar o modo"
+        onPick={actions.avell}
+        disabled={!c}
+        loading={!c}
+      />
+    ) : (
+      <Segmented label="Energia" options={POWER} value={c?.powerMode ?? null} busy={false} disabled={!c || c.powerMode === null} loading={!c} onPick={actions.powerMode} />
+    )
   return (
-    <Segmented
-      label="Modo Avell"
-      options={AVELL}
-      value={c?.avell?.mode ?? null}
-      busy={Boolean(c?.avell?.busy || c?.gameMode.busy)}
-      busyHint="O app da Avell abre rapidinho para trocar o modo"
-      onPick={actions.avell}
-      disabled={!c}
-    />
+    <EditSlot edit={edit} group="power" id="power" hidden={power[0].hidden} siblings={['power']} label={kind === 'avell' ? 'Modo Avell' : 'Energia'} className="shrink-0 rounded-3xl">
+      {body}
+    </EditSlot>
   )
 }
 
 interface ToolsProps {
+  edit: ControlEdit
   controls: DeviceControls | null
   actions: DeviceActions
   onOpenBackground: () => void
@@ -444,7 +558,7 @@ interface ToolsProps {
 
 // Ferramentas com nome, em dois grupos de 5 colunas iguais: "Telas" (as telas do próprio notch e o teclado) e "Windows ↗" (o que abre no Windows e o bloqueio).
 // A lista de cada grupo vem de `toolRows` (lib/central.ts): no celular só Docker e Impressora em "Telas" e Bloquear em "Windows ↗"
-function Tools({ controls, actions, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot }: ToolsProps) {
+function Tools({ edit, controls, actions, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot }: ToolsProps) {
   const canAvell = useCan('avell')
   const canBackground = useCan('background')
   const remote = useRemote()
@@ -462,6 +576,11 @@ function Tools({ controls, actions, onOpenBackground, onOpenDocker, onOpenPrinte
     phone: Boolean(onOpenPhone),
     keyboard: layouts.length > 0,
   })
+  // O desenho salvo manda na ordem e no que fica escondido; as listas de `toolRows` são o que a máquina tem
+  const screens = arrangeGroup('screens', rows.notch, edit.layout, edit.editing)
+  const windows = arrangeGroup('windows', rows.windows, edit.layout, edit.editing)
+  const screenOrder = screens.map((i) => i.id)
+  const windowOrder = windows.map((i) => i.id)
   // Teclado: idioma da janela em que você digita (US / ABNT); clique troca para o próximo (como o Win+Espaço)
   const kbIndex = layouts.findIndex((l) => l.id === keyboard?.current)
   const kbCurrent = kbIndex >= 0 ? layouts[kbIndex] : null
@@ -522,24 +641,46 @@ function Tools({ controls, actions, onOpenBackground, onOpenDocker, onOpenPrinte
     }
   }
 
+  const slot = (group: 'screens' | 'windows', id: ControlItemId, hidden: boolean, siblings: ControlItemId[]) => (
+    <EditSlot key={id} edit={edit} group={group} id={id} hidden={hidden} siblings={siblings} label={TOOL_NAME[id as ToolId]} className="rounded-xl">
+      {tool(id as ToolId)}
+    </EditSlot>
+  )
+
   return (
     <div className={`mt-auto flex shrink-0 flex-col ${GAP}`} data-part="tools">
-      {rows.notch.length > 0 && (
+      {screens.length > 0 && (
         <div className="min-w-0" data-part="tools-notch-group">
           <GroupTitle>Telas</GroupTitle>
           <div className={`grid grid-cols-5 ${GAP}`} data-part="tools-notch">
-            {rows.notch.map(tool)}
+            {screens.map(({ id, hidden }) => slot('screens', id, hidden, screenOrder))}
           </div>
         </div>
       )}
-      <div className="min-w-0" data-part="tools-windows-group">
-        <GroupTitle>{windowsTitle}</GroupTitle>
-        <div className={`grid grid-cols-5 ${GAP}`} data-part="tools-windows">
-          {rows.windows.map(tool)}
+      {windows.length > 0 && (
+        <div className="min-w-0" data-part="tools-windows-group">
+          <GroupTitle>{windowsTitle}</GroupTitle>
+          <div className={`grid grid-cols-5 ${GAP}`} data-part="tools-windows">
+            {windows.map(({ id, hidden }) => slot('windows', id, hidden, windowOrder))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
+}
+
+// Nome de cada ferramenta nas dicas da edição
+const TOOL_NAME: Record<ToolId, string> = {
+  background: '2º plano',
+  docker: 'Docker',
+  printer: 'Impressora',
+  phone: 'Celular',
+  keyboard: 'Teclado',
+  settings: 'Config.',
+  taskmgr: 'Tarefas',
+  snip: 'Captura',
+  lock: 'Bloquear',
+  avell: 'Avell',
 }
 
 interface ToolButtonProps {

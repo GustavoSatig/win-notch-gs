@@ -1,5 +1,5 @@
-import { type ComponentProps, type Dispatch, type JSXElementConstructor, type SetStateAction } from 'react'
-import { Bell, Settings } from 'lucide-react'
+import { useState, type ComponentProps, type Dispatch, type JSXElementConstructor, type SetStateAction } from 'react'
+import { Bell, Pencil, Settings } from 'lucide-react'
 import { ScreenViewStop } from './screen-view-stop'
 import { PanelPower } from './panel-power'
 import { ClaudeCard } from './claude-card'
@@ -11,6 +11,7 @@ import { AgentsView } from './agents-view'
 import { UsageChip } from './usage-chip'
 import { CalendarView } from './calendar-view'
 import { NoteTab } from './note-tab'
+import { EditHint } from './control-edit'
 import { QueueTab } from './queue-tab'
 import { ChatTab } from './chat-tab'
 import { WorkTab } from './work-tab'
@@ -24,6 +25,8 @@ import { can, type Capabilities } from '../lib/capabilities'
 import type { ActiveModules } from '../lib/modules'
 import type { CalendarEvent } from '../lib/ical'
 import { claudeUsage } from '../lib/neko'
+import { compactLayout, DEFAULT_CONTROL_LAYOUT, type ControlLayout } from '../lib/control-layout'
+import { useRemote } from '../hooks/use-remote'
 import { agentsSummary } from '../lib/today'
 import type { SettingsPage } from '../lib/settings-pages'
 import type { DockApp, DockWindowAction } from '../lib/dock'
@@ -124,6 +127,12 @@ export function PanelView(p: PanelViewProps) {
   const { keyOsd, tabs, activeTab, setTab, settingsOpen, setSettingsOpen, calendarOpen, setCalendarOpen, agentsOpen, setAgentsOpen, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, windowsOpen, setWindowsOpen, windowsView, windowThumbs, settingsPage, openSettings, openPart, closePanel, setTyping } = p
   const { workDot, unread, capabilities, active, settings, saveSettings, usageState, clock, now, agenda, agendaActions, notices, sessions, requests, limit, chat, work, queue, appsState, appsPane, setAppsPane, focusRequest, keyboardHint, dockApps, onDockWindow, agentGroups, controls, system, deviceActions, images, accessories, noteRequest, printer, media, nextEvent } = p
   const { agendaBetween, queueTargets, queueActions, queueProject, queueOrigin, launcher, onCommand, onNeedDevice, onFocusSession, onMediaAction, onFocusMedia, onDecide, onAnswer } = p
+  // Modo de edição da aba Controle (lápis do cabeçalho): só no PC e só com a aba Controle à vista; trocar de aba ou abrir Ajustes, Avisos ou Janelas sai dele
+  const remote = useRemote()
+  const [controlEditing, setControlEditing] = useState(false)
+  const onControlTab = activeTab === 'device' && !settingsOpen && !noticesOpen && !windowsOpen
+  if (controlEditing && (!onControlTab || remote)) setControlEditing(false)
+  const saveControl = (next: ControlLayout) => saveSettings({ ...settings, control: compactLayout(next) })
   return (
     <div className="relative flex h-full flex-col px-5 pt-3 pb-4">
       {keyOsd && <KeyOsd info={keyOsd} overlay />}
@@ -155,8 +164,23 @@ export function PanelView(p: PanelViewProps) {
         </nav>
         <span className="flex-1" />
         <ScreenViewStop />
-        {active.usage && settings.closed.usage && (
-          <UsageChip variant="header" sources={usageState.sources} onClick={() => openSettings('usage')} />
+        {controlEditing ? (
+          <EditHint layout={settings.control} onReset={() => saveControl(DEFAULT_CONTROL_LAYOUT)} />
+        ) : (
+          active.usage && settings.closed.usage && <UsageChip variant="header" sources={usageState.sources} onClick={() => openSettings('usage')} />
+        )}
+        {onControlTab && !remote && (
+          <button
+            type="button"
+            data-part="control-edit"
+            title={controlEditing ? 'Concluir' : 'Editar a aba Controle'}
+            aria-label={controlEditing ? 'Concluir a edição da aba Controle' : 'Editar a aba Controle'}
+            aria-pressed={controlEditing}
+            onClick={() => setControlEditing((v) => !v)}
+            className={`mr-1 grid size-7 place-items-center rounded-full transition hover:bg-white/10 hover:text-white ${controlEditing ? 'bg-white/[0.14] text-white' : 'text-white/50'}`}
+          >
+            <Pencil size={14} />
+          </button>
         )}
         <button
           type="button"
@@ -202,7 +226,7 @@ export function PanelView(p: PanelViewProps) {
       ) : activeTab === 'apps' ? (
         <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} docked={p.docked} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} dockApps={dockApps} onDockWindow={onDockWindow} launcher={launcher} onCommand={onCommand} onNeedDevice={onNeedDevice} />
       ) : activeTab === 'device' ? (
-        <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} onTyping={setTyping} request={noteRequest} printer={printer} />
+        <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} onTyping={setTyping} request={noteRequest} printer={printer} layout={settings.control} editing={controlEditing} onExitEditing={() => setControlEditing(false)} onLayoutChange={saveControl} />
       ) : calendarOpen ? (
         <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} onTyping={setTyping} />
       ) : agentsOpen ? (

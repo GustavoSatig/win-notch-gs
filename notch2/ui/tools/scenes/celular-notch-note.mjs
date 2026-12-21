@@ -171,6 +171,15 @@ export default function scenes(ctx) {
         // Ferramentas com nome (parte 2 da Central): só Docker e Impressora na linha das telas, só Bloquear na do Windows; nada de 2º plano, Celular, teclado, Config. nem Avell
         const tools = await evaluate(`({ notch: [...document.querySelectorAll('[data-part="tools-notch"] > button')].map((b) => b.textContent.trim()), windows: [...document.querySelectorAll('[data-part="tools-windows"] > button')].map((b) => b.textContent.trim()) })`)
         console.log('  ferramentas com nome no celular:', JSON.stringify(tools), ok(JSON.stringify(tools.notch) === JSON.stringify(['Docker', 'Impressora']) && JSON.stringify(tools.windows) === JSON.stringify(['Bloquear'])))
+        // Aba Controle editável: o celular segue o layout do PC (escondidos somem), sem o lápis; voltar ao padrão traz tudo de volta
+        const toolsNames = () => evaluate(`({ notch: [...document.querySelectorAll('[data-part="tools-notch"] > button')].map((b) => b.textContent.trim()), windows: [...document.querySelectorAll('[data-part="tools-windows"] > button')].map((b) => b.textContent.trim()) })`)
+        batch([{ type: 'notchConfig', ...settingsFor({ control: { order: {}, hidden: ['docker', 'lock'] } }) }], false)
+        const hid = await until(async () => JSON.stringify((await toolsNames()).notch) === JSON.stringify(['Impressora']), 5000)
+        const hidTools = await toolsNames()
+        console.log('  layout do PC no celular (Docker e Bloquear escondidos):', JSON.stringify(hidTools), ok(hid && hidTools.windows.length === 0))
+        console.log('  celular sem o lápis de editar e sem botão de edição:', ok(!(await evaluate(`!!document.querySelector('[data-part="control-edit"], [data-edit-item]')`))))
+        batch([{ type: 'notchConfig', ...settingsFor() }], false)
+        console.log('  layout padrão volta Docker e Bloquear:', ok(await until(async () => { const t = await toolsNames(); return t.notch.includes('Docker') && t.windows.includes('Bloquear') }, 5000)))
         console.log('  no celular a legenda "Conexões" não aparece (sem pílulas):', ok(!/Conexões/.test(t1)))
         console.log('  Wi-Fi ligado não desliga pelo celular (botão desativado):', ok(await evaluate(`[...document.querySelectorAll('button')].find((e) => (e.getAttribute('title') ?? '').startsWith('Wi-Fi:'))?.disabled === true`)))
         console.log('  duplicados do app saem: sem "Perfil da Avell", sem "Modo de energia" do app; ficam Área de transferência e Tailscale:', ok(!/Perfil da Avell|Modo de energia/.test(t1) && /Área de transferência/i.test(t1) && /Tailscale/i.test(t1)))

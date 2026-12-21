@@ -4,6 +4,7 @@ import type { AccessorySlot } from './neko-skin'
 import { DEFAULT_NEKO } from './neko-style'
 import { DEFAULT_STYLE, normalizeStyle } from './style'
 import { normalizeShortcuts, type Shortcut } from './shortcuts'
+import { DEFAULT_CONTROL_LAYOUT, normalizeControlLayout, type ControlLayout } from './control-layout'
 
 // Ajustes do notch (seção "notch" do config.json, traduzida pelo host)
 export type NotchSize = 'P' | 'M' | 'G'
@@ -221,6 +222,8 @@ export interface NotchSettings {
   shortcuts: Shortcut[]
   /** fundo, borda e brilho do notch e do dock */
   style: StyleSettings
+  /** aba Controle: o que fica escondido e a ordem dos itens (lápis da aba); o padrão mostra tudo na ordem de sempre */
+  control: ControlLayout
 }
 
 export type FocusMinutes = 25 | 50
@@ -250,10 +253,11 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   api: { enabled: false },
   shortcuts: [],
   style: DEFAULT_STYLE,
+  control: DEFAULT_CONTROL_LAYOUT,
 }
 
 /** Ajustes como o host pode mandar: um host ou preview antigo manda sem as chaves novas (ou com display e hideTaskbar booleano, de antes dos modos) */
-export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'api' | 'shortcuts' | 'variant' | 'hideTaskbar'>> {
+export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'api' | 'shortcuts' | 'variant' | 'hideTaskbar' | 'control'>> {
   /** de antes dos modos: dynamic = Neko em repouso nos dois modos */
   display?: 'fixed' | 'dynamic'
   variant?: Partial<LayoutVariants>
@@ -265,6 +269,7 @@ export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' |
   phone?: Partial<PhoneSettings>
   api?: Partial<ApiSettings>
   shortcuts?: unknown
+  control?: unknown
   usageAlerts?: Partial<UsageAlertSettings>
   neko?: { glow?: boolean; moods?: Partial<Record<Mood, Partial<NekoMoodSettings>>>; species?: unknown; accessories?: unknown; gestures?: unknown }
 }
@@ -369,6 +374,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     api: { enabled: raw.api?.enabled === true },
     shortcuts: normalizeShortcuts(raw.shortcuts),
     style: normalizeStyle(raw.style),
+    control: normalizeControlLayout(raw.control),
   }
 }
 

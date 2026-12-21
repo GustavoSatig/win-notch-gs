@@ -64,6 +64,9 @@ function Get-NotchSettings {
         api      = ConvertTo-ApiSettings $cfg.api          # API local, comandos de fora (padrão: desligada)
         atalhos  = ConvertTo-ShortcutList (Get-ExtraProp $cfg 'atalhos')   # atalhos do celular: sequências de ações (shortcuts.ps1)
     }
+    # controle: aba Controle editável (o que fica escondido e a ordem dos itens). Só existe fora do padrão: vazio a chave nem entra
+    $control = ConvertTo-ControlLayout (Get-ExtraProp $cfg 'controle')
+    if (Test-ControlLayoutSet $control) { $s.controle = $control }
     # posicao: centro x e topo em fração da tela (0 a 1: vale em qualquer monitor) e se é ilha flutuante; sem ela = centralizado no topo
     # Só vale no Modo Notch (o Dock vai sempre para o centro da base da tela escolhida)
     $p = $cfg.posicao
@@ -109,6 +112,7 @@ function Send-NotchSettings {
         phone        = ConvertTo-UiPhone $s.celular
         api          = ConvertTo-UiApi $s.api
         shortcuts    = ConvertTo-UiShortcuts $s.atalhos
+        control      = ConvertTo-UiControlLayout $s.controle   # sempre com order e hidden (vazios no padrão)
     }
 }
 
@@ -149,6 +153,8 @@ function Save-NotchSettings($msg) {
     $place = $script:notchSettings.posicao   # a posição não vem da interface: mantém a salva
     $screenPlaces = $script:notchSettings.telas; $screenKey = $script:notchSettings.tela
     $keptNotifMap = $script:notchSettings.dock.notificacoesMapa   # o mapa de notificações não vem da interface: mantém o salvo
+    $control = ConvertFrom-UiControlLayout $msg   # sem o campo na mensagem: mantém o salvo
+    if ($null -eq $control) { $control = ConvertTo-ControlLayout $script:notchSettings.controle }
     $script:notchSettings = [ordered]@{
         tamanho  = $(if ([string]$msg.size -in $ZOOM.Keys) { [string]$msg.size } else { 'M' })
         modo     = ConvertFrom-UiLayout $msg
@@ -176,6 +182,7 @@ function Save-NotchSettings($msg) {
         atalhos  = $(if (Test-UiShortcuts $msg) { ConvertFrom-UiShortcuts $msg } else { ConvertTo-ShortcutList $script:notchSettings.atalhos })   # sem o campo na mensagem: mantém os salvos
     }
     if ($place) { $script:notchSettings.posicao = $place }
+    if (Test-ControlLayoutSet $control) { $script:notchSettings.controle = $control }   # vazio (o "Padrão") não grava: a chave some do config.json
     if ($keptNotifMap -and $keptNotifMap.Count) { $script:notchSettings.dock.notificacoesMapa = $keptNotifMap }
     if ($screenPlaces) { $script:notchSettings.telas = $screenPlaces }
     if ($screenKey) { $script:notchSettings.tela = $screenKey }

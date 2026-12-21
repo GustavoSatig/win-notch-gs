@@ -20,6 +20,8 @@ import { useCan } from '../hooks/use-capabilities'
 import { useRemote } from '../hooks/use-remote'
 import type { DeviceControls, SystemStats } from '../lib/device'
 import type { Accessory } from '../lib/accessories'
+import { cancelControlDrag } from '../lib/control-drag'
+import { DEFAULT_CONTROL_LAYOUT, type ControlLayout } from '../lib/control-layout'
 
 const noTyping = () => {}
 
@@ -35,6 +37,14 @@ interface NoteTabProps {
   request?: { view: 'background' | 'printer'; key: number }
   /** impressora 3D (estado do host e ações) */
   printer: PrinterApi
+  /** desenho da aba (o que fica escondido e a ordem); sem ele vale o padrão */
+  layout?: ControlLayout
+  /** modo de edição ligado pelo lápis do cabeçalho (só no PC) */
+  editing?: boolean
+  /** o Esc saiu da edição */
+  onExitEditing?: () => void
+  /** cada mudança de desenho já vem pronta para salvar */
+  onLayoutChange?: (next: ControlLayout) => void
 }
 
 type NoteView = 'main' | 'game' | 'sound' | 'network' | 'bluetooth' | 'docker' | 'background' | 'printer' | 'phone'
@@ -43,7 +53,7 @@ type NoteView = 'main' | 'game' | 'sound' | 'network' | 'bluetooth' | 'docker' |
 let handledRequest = 0
 
 // Aba "Note": controles + sistema, as telas de som, rede, Bluetooth, Docker e segundo plano ou a config do Modo Jogo (volta ao normal quando o painel fecha)
-export function NoteTab({ controls, system, actions, images, accessories, onTyping = noTyping, request, printer }: NoteTabProps) {
+export function NoteTab({ controls, system, actions, images, accessories, onTyping = noTyping, request, printer, layout = DEFAULT_CONTROL_LAYOUT, editing = false, onExitEditing, onLayoutChange }: NoteTabProps) {
   const remote = useRemote()
   const canBackground = useCan('background') // sem a lista de apps em segundo plano o pedido fica na tela principal
   const printerModule = useModule('printer') // módulo ligado e capacidade disponível
@@ -71,6 +81,12 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
   const back = () => setView('main')
   // Esc numa tela de detalhe volta para a principal (o 2º Esc fecha o notch); com um campo em foco o campo cuida
   useEscBack(view !== 'main', back)
+  // Esc na edição: cancela o arrasto em andamento; sem arrasto, sai da edição (o 2º Esc fecha o notch)
+  useEscBack(editing, () => {
+    if (!cancelControlDrag()) onExitEditing?.()
+  })
+  // Editar sempre na tela principal: uma tela interna (Som, Rede...) volta para ela
+  if (editing && view !== 'main') setView('main')
   // Módulo desligado com a tela da impressora aberta: volta para a principal
   if (view === 'printer' && !printerModule) setView('main')
   // Celular desligado ou desconectado com a tela aberta: volta para a principal
@@ -102,6 +118,10 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
       onOpenPhone={hasPhone ? () => setView('phone') : undefined}
       phoneDot={hasPhone ? outDot(transfer.out) : null}
       accessories={accessories}
+      layout={layout}
+      editing={editing && !remote}
+      onLayoutChange={onLayoutChange}
+      onTyping={onTyping}
     />
   )
 }

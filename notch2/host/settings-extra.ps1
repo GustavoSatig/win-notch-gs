@@ -628,3 +628,74 @@ function ConvertTo-UiStyle($style) {
     $clean = ConvertTo-StyleSettings $style $null
     @{ dockSameAsNotch = $clean.dockIgual; notch = ConvertTo-UiSurface $clean.notch; dock = ConvertTo-UiSurface $clean.dock; limitOnEdge = $clean.limiteNaBorda }
 }
+
+# ---------- Aba Controle editável ----------
+# controle (pt) <-> control (UI): { ordem = { <grupo> = [ids] }; escondidos = [ids] } <-> { order; hidden }. O host só confere o formato: quem sabe quais grupos e itens existem é a interface.
+# Grupo: 1 a 16 letras minúsculas, até 8; id: 1 a 24 letras, até 12 por grupo e até 48 em escondidos; sem repetição. Entrada inválida sai; seção que não é um objeto, ou com ordem/escondidos do tipo errado, vale vazio
+$CONTROL_GROUP_MAX = 8
+$CONTROL_IDS_PER_GROUP = 12
+$CONTROL_HIDDEN_MAX = 48
+
+# Lista de ids válidos (letras, sem repetir, em ordem), cortada em $max. Devolve $null se o valor não é uma lista (texto solto, objeto, número)
+function ConvertTo-ControlIdList($value, [int]$max) {
+    if ($null -eq $value -or $value -is [string] -or $value -is [ValueType] -or $value -is [System.Collections.IDictionary] -or $value -is [pscustomobject] -or $value -isnot [System.Collections.IEnumerable]) { return $null }
+    $ids = New-Object System.Collections.ArrayList
+    foreach ($item in $value) {
+        if ($ids.Count -ge $max) { break }
+        if ($item -isnot [string] -or $item -cnotmatch '^[A-Za-z]{1,24}$' -or $ids.Contains($item)) { continue }
+        [void]$ids.Add($item)
+    }
+    return ,([object[]]$ids.ToArray())
+}
+
+# Config (pt) ou campo da UI já em pt -> { ordem; escondidos } limpo. Os dois sempre existem (vazios no padrão)
+function ConvertTo-ControlLayout($raw) {
+    $clean = [ordered]@{ ordem = [ordered]@{}; escondidos = [object[]]@() }
+    if ($null -eq $raw -or $raw -is [string] -or $raw -is [ValueType] -or ($raw -isnot [System.Collections.IDictionary] -and $raw -isnot [pscustomobject])) { return $clean }
+    $order = Get-ExtraProp $raw 'ordem'
+    $hidden = Get-ExtraProp $raw 'escondidos'
+    $hiddenIds = [object[]]@()
+    if ($null -ne $hidden) {
+        $list = ConvertTo-ControlIdList $hidden $CONTROL_HIDDEN_MAX
+        if ($null -eq $list) { return $clean }
+        $hiddenIds = [object[]]$list
+    }
+    $groups = [ordered]@{}
+    if ($null -ne $order) {
+        if ($order -is [string] -or $order -is [ValueType] -or ($order -isnot [System.Collections.IDictionary] -and $order -isnot [pscustomobject])) { return $clean }
+        $found = @{}
+        if ($order -is [System.Collections.IDictionary]) { foreach ($k in $order.Keys) { $found[[string]$k] = $order[$k] } }
+        else { foreach ($prop in $order.PSObject.Properties) { $found[[string]$prop.Name] = $prop.Value } }
+        foreach ($group in @($found.Keys | Sort-Object)) {
+            if ($groups.Count -ge $CONTROL_GROUP_MAX) { break }
+            if ($group -cnotmatch '^[a-z]{1,16}$') { continue }
+            $ids = ConvertTo-ControlIdList $found[$group] $CONTROL_IDS_PER_GROUP
+            if ($null -eq $ids -or -not $ids.Count) { continue }
+            $groups[$group] = [object[]]$ids
+        }
+    }
+    $clean.ordem = $groups
+    $clean.escondidos = $hiddenIds
+    $clean
+}
+
+# controle (pt) tem algo fora do padrão? Vazio não se grava no config.json
+function Test-ControlLayoutSet($layout) {
+    $clean = ConvertTo-ControlLayout $layout
+    [bool]($clean.ordem.Count -or $clean.escondidos.Count)
+}
+
+# UI (en: control = { order; hidden }) -> controle (pt) validado; recebe a mensagem inteira. Sem o campo (UI antiga) devolve $null: o host mantém o salvo
+function ConvertFrom-UiControlLayout($msg) {
+    $ui = Get-ExtraProp $msg 'control'
+    if ($null -eq $ui) { return $null }
+    ConvertTo-ControlLayout ([ordered]@{ ordem = (Get-ExtraProp $ui 'order'); escondidos = (Get-ExtraProp $ui 'hidden') })
+}
+
+# controle (pt) -> UI (en: control). Sempre com os dois campos: { order = {}; hidden = [] } no padrão
+function ConvertTo-UiControlLayout($layout) {
+    $clean = ConvertTo-ControlLayout $layout
+    $order = @{}
+    foreach ($group in $clean.ordem.Keys) { $order[$group] = [object[]]$clean.ordem[$group] }
+    @{ order = $order; hidden = [object[]]$clean.escondidos }
+}

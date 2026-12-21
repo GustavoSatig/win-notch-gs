@@ -92,9 +92,9 @@ test('suporte da folha: só no PC, em cima do cartão Sistema, e vazio não pega
   assert.match(devicePanel, /const \[sheetHost, setSheetHost\] = useState<HTMLElement \| null>\(null\)/)
   assert.match(devicePanel, /<div ref=\{setSheetHost\} data-part="sheet-host" className="pointer-events-none absolute inset-0 z-20 \[&>\*\]:pointer-events-auto" \/>/)
   assert.match(devicePanel, /\{remote \? \(\s*systemCard\s*\) : \(/, 'no celular o cartão fica sem o suporte')
-  assert.match(devicePanel, /<QuickToggles sheetHost=\{sheetHost\} onOpenVpn=\{onOpenVpn\} \/>/)
-  // a fileira (com a legenda "Conexões") só entra com a capacidade quickSettings
-  assert.match(devicePanel, /\{canQuick && \(\s*<div className="flex flex-col">\s*<GroupTitle>Conexões<\/GroupTitle>\s*<QuickToggles/)
+  assert.match(devicePanel, /<QuickToggles edit=\{edit\} sheetHost=\{sheetHost\} onOpenVpn=\{onOpenVpn\} \/>/)
+  // a fileira (com a legenda "Conexões") só entra com a capacidade quickSettings; tudo escondido: a caixa só aparece com a fileira dentro (o título some junto)
+  assert.match(devicePanel, /\{canQuick && \(\s*<div className="hidden flex-col has-\[\[data-part=quick-toggles\]\]:flex">\s*<GroupTitle>Conexões<\/GroupTitle>\s*<QuickToggles/)
 })
 
 test('gancho da tela de VPNs: onOpenVpn nos dois componentes; com ele a pílula chama a tela, sem ele abre a folha', () => {
@@ -216,7 +216,7 @@ test('cartão Sistema: a energia sobe para o topo (antes dos números e das ferr
   // a regra de quando aparece não mudou: Windows ou powerMode lido; Modo Avell com a capacidade e o app
   assert.match(system, /label="Energia"/)
   assert.match(system, /label="Modo Avell"/)
-  assert.match(system, /if \(!hasPower && c\.powerMode === null\) return null/)
+  assert.match(system, /powerKind\(c, canAvell, usePlatform\(\)\)/) // a regra mora em lib/control-layout.ts (testada em controle-editavel.test.mjs)
   assert.match(system, /busy=\{Boolean\(c\?\.avell\?\.busy \|\| c\?\.gameMode\.busy\)\}/)
   // o título do grupo vira "Trocando…"; a pílula tem botões de 24 px
   assert.match(devicePanel, /<GroupTitle busy=\{busy\}>\{busy \? 'Trocando…' : label\}<\/GroupTitle>/)
@@ -262,7 +262,7 @@ test('títulos de grupo: um componente só (10 px, 14 px de linha com o respiro)
 })
 
 test('números: uma célula só para CPU, RAM, GPU, VRAM, Bateria e acessórios (rótulo à esquerda, valor à direita, barra de 3 px); a bateria mostra só o %', () => {
-  const stats = devicePanel.slice(devicePanel.indexOf('data-part="stats"'), devicePanel.indexOf('<Tools\r\n') > 0 ? devicePanel.indexOf('<Tools\r\n') : devicePanel.indexOf('<Tools\n'))
+  const stats = devicePanel.slice(devicePanel.indexOf('const statCells'), devicePanel.indexOf('<Tools\r\n') > 0 ? devicePanel.indexOf('<Tools\r\n') : devicePanel.indexOf('<Tools\n'))
   assert.ok(stats.indexOf('label="Bateria"') < stats.indexOf('<AccessoryCell'), 'acessórios depois da bateria, nas células que sobram')
   assert.equal(/<Stat\b/.test(devicePanel), false, 'não há mais uma célula só do device-panel')
   assert.equal((stats.match(/<StatCell/g) ?? []).length, 5)
@@ -299,8 +299,8 @@ test('ferramentas: 2 grupos de 5 colunas iguais, célula de 32 px com ícone de 
   assert.match(devicePanel, /data-phone-open=\{phoneOpen \? '' : undefined\}/)
   // as ferramentas vêm de toolRows e ninguém mais filtra por conta própria
   assert.match(devicePanel, /toolRows\(\{/)
-  assert.match(devicePanel, /rows\.notch\.map\(tool\)/)
-  assert.match(devicePanel, /rows\.windows\.map\(tool\)/)
+  assert.match(devicePanel, /arrangeGroup\('screens', rows\.notch, edit\.layout, edit\.editing\)/) // a ordem e o que fica escondido vêm do desenho salvo
+  assert.match(devicePanel, /arrangeGroup\('windows', rows\.windows, edit\.layout, edit\.editing\)/)
 })
 
 test('Gerenciador de Tarefas e Captura de tela continuam na tela (linha Windows ↗, ícones de antes); o Segundo plano fica no grupo das telas do notch', () => {

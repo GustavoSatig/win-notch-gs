@@ -25,7 +25,7 @@ const IMAGE_MAX = 400 * 1024;
 const BATCH_MAX = 1024 * 1024;
 const NO_ANSWER_MS = 10 * 1000;
 /** Chaves de ajuste que o celular vê (o resto - phone, api, winKey, hideTaskbar, dock, keyOsd, desktopClick - nunca sai do PC) */
-const SETTINGS_KEEP = ['size', 'layout', 'variant', 'thin', 'openPanel', 'closed', 'sound', 'focusMinutes', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'usageAccounts', 'neko', 'style', 'modules'];
+const SETTINGS_KEEP = ['size', 'layout', 'variant', 'thin', 'openPanel', 'closed', 'sound', 'focusMinutes', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'usageAccounts', 'neko', 'style', 'modules', 'control'];
 const KEY_RE = /^[\w.:|-]{1,200}$/;
 const QUEUE_ITEMS_MAX = 50;
 const QUEUE_ID_RE = /^[\w-]{1,64}$/;

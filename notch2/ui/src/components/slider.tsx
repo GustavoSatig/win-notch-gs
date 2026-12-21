@@ -13,28 +13,30 @@ interface SliderProps {
   dimmed?: boolean
   /** menor (lista de apps) */
   compact?: boolean
+  /** o 1º valor do host ainda não chegou: mostra "…" em vez de "n/d" */
+  pending?: boolean
 }
 
 const clamp = (v: number) => Math.max(0, Math.min(100, Math.round(v)))
 
 // Barra grossa (estilo central de controle): arrastar, clicar, rodinha do mouse ou setas
-export function Slider({ value, label, icon, iconTitle, onIconClick, onChange, dimmed, compact = false }: SliderProps) {
+export function Slider({ value, label, icon, iconTitle, onIconClick, onChange, dimmed, compact = false, pending = false }: SliderProps) {
   const [local, setLocal] = useState<number | null>(null)
   const track = useRef<HTMLDivElement>(null)
   const lastSent = useRef(0)
-  const pending = useRef<number | undefined>(undefined)
+  const sendTimer = useRef<number | undefined>(undefined)
   const release = useRef<number | undefined>(undefined)
   const disabled = value === null
   const shown = local ?? value ?? 0
 
   const emit = (v: number, force: boolean) => {
     const t = performance.now()
-    window.clearTimeout(pending.current)
+    window.clearTimeout(sendTimer.current)
     if (force || t - lastSent.current >= SEND_EVERY_MS) {
       lastSent.current = t
       onChange(v)
     } else {
-      pending.current = window.setTimeout(() => {
+      sendTimer.current = window.setTimeout(() => {
         lastSent.current = performance.now()
         onChange(v)
       }, SEND_EVERY_MS - (t - lastSent.current))
@@ -110,7 +112,7 @@ export function Slider({ value, label, icon, iconTitle, onIconClick, onChange, d
           <span className="truncate">{label}</span>
         </span>
         <span className="absolute inset-y-0 right-3 flex items-center text-[11.5px] font-semibold text-white tabular-nums mix-blend-difference">
-          {disabled ? 'n/d' : `${shown}%`}
+          {disabled ? (pending ? '…' : 'n/d') : `${shown}%`}
         </span>
       </div>
     </div>

@@ -84,7 +84,7 @@ test('as telas: a chave só entra com a capacidade, a linha dos Ajustes sobreviv
   assert.match(quick, /useCan\('tailscale'\)/)
   // a pílula só entra com a capacidade (quickPillIds, central.test.mjs); sozinha ou com a VPN ela ocupa 1 das 3 colunas
   assert.match(quick, /quickPillIds\(\{ quick: true, tailscale: canTailscale, vpn: showVpn \}\)/)
-  assert.match(quick, /<TailscalePill key=\{id\}/)
+  assert.match(quick, /<TailscalePill editing=\{edit\.editing\}/) // a pílula mora numa vaga editável (EditSlot com key)
   // a confirmação é uma folha na coluna da direita (PanelSheet), com o papel de alertdialog no conteúdo
   assert.match(quick, /<PanelSheet title="Desligar o Tailscale"/)
   assert.match(read('../../src/components/quick-sheets.tsx'), /role="alertdialog"/)

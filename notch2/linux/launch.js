@@ -57,6 +57,11 @@ function launchTable(wm) {
       { cmd: 'cinnamon-settings', args: ['network'] },
       { cmd: 'gnome-control-center', args: ['wifi'] },
     ],
+    vpn: [
+      { cmd: 'nm-connection-editor', args: [] },
+      { cmd: 'cinnamon-settings', args: ['network'] },
+      { cmd: 'gnome-control-center', args: ['network'] },
+    ],
     bluetooth: [
       { cmd: 'blueman-manager', args: [] },
       { cmd: 'cinnamon-settings', args: ['bluetooth'] },

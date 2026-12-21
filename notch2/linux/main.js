@@ -31,6 +31,7 @@ const { createAudio } = require('./audio')
 const { createBrightness } = require('./brightness')
 const { createSystem } = require('./system')
 const { createNetwork } = require('./network')
+const { createVpn } = require('./vpn')
 const { createBluetooth } = require('./bluetooth')
 const { createLauncher } = require('./launch')
 const { createPowerCountdown, hibernateAllowed } = require('./power')
@@ -154,8 +155,9 @@ function main() {
   const brightness = createBrightness({ bus: systemBus, log })
   const system = createSystem({ bus: systemBus, log, nvidiaSmi })
   const network = createNetwork({ bus: systemBus, send, log, onControlsChange: () => { if (device.watching) device.sendControls(true) } })
+  const vpn = createVpn({ bus: systemBus, send, log })
   const bluetooth = createBluetooth({ bus: systemBus, send, log, onControlsChange: () => { if (device.watching) device.sendControls(true) } })
-  const game = createGame({ flag: paths.gameFlag, send, log, onChange: () => { updateSleep(); if (device.watching) device.sendControls() } })
+  const game = createGame({ flag: paths.gameFlag, send, log, onChange: (on) => { updateSleep(); if (device.watching) device.sendControls(); if (on) vpn.sendGameNotice().catch(() => {}) } })
   const device = createDevice({ send, log, brightness, audio, network, bluetooth, system, launch: (t) => launchGuarded(t), gameOn: () => game.isOn() })
   const power = createPowerCountdown({ send, launch: (t) => launchGuarded(t), log, uiReady: () => uiReady, fullscreen: () => Boolean(fullscreen && fullscreen.hidden) })
   const queue = createQueue({
@@ -364,6 +366,7 @@ function main() {
         sendNotchSettings()
         if (placement) placement.resend()
         if (dock) dock.reset()
+        vpn.reset()
         game.check(true)
         claude.refresh(true)
         media.reset()
@@ -395,6 +398,7 @@ function main() {
       case 'wifiScan': case 'wifiJoin': case 'wifiForget': case 'wifiConnect':
         await network.handle(msg)
         break
+      case 'vpnWatch': case 'vpnConnect': case 'vpnDisconnect': case 'vpnCancel': await vpn.handle(msg); break
       case 'btWatch': case 'btLink': await bluetooth.handle(msg); break
       case 'battery': await sendAccessories(); break
       // Claude completo
@@ -542,7 +546,7 @@ function main() {
         return a === own.xid ? own.lastActive || 0 : a
       },
       keyboardOff: () => own.setKeyboard(false, { restore: false }),
-      status: async () => dockStatusFrom(await network.controls().catch(() => null), await audio.controls().catch(() => null), await system.readBattery().catch(() => null)),
+      status: async () => dockStatusFrom(await network.controls().catch(() => null), await audio.controls().catch(() => null), await system.readBattery().catch(() => null), await vpn.activeCount().catch(() => 0)),
       canMinimize: wm.kind !== 'i3',
     })
     reserve = createReserve({ wm: wm.kind, conn, xid: () => own.xid, i3Socket, stateFile: path.join(paths.data, 'i3-gaps.json'), log })
@@ -605,7 +609,7 @@ function main() {
     chat.stop('closed') // o claude -p em andamento é encerrado (a pergunta fica com "cancelada")
     if (displayTimer) clearTimeout(displayTimer)
     if (reservePlaceTimer) clearTimeout(reservePlaceTimer)
-    for (const stop of [() => placement && placement.stop(), () => dock && dock.stop(), () => fullscreen && fullscreen.stop(), () => game.stop(), () => media.stop(), () => device.stop(), () => audio.stop(), () => network.stop(), () => bluetooth.stop(), () => queue.stop(), () => usage.stop(), () => agents.stop(), () => nekoSkins.stop()]) {
+    for (const stop of [() => placement && placement.stop(), () => dock && dock.stop(), () => fullscreen && fullscreen.stop(), () => game.stop(), () => media.stop(), () => device.stop(), () => audio.stop(), () => network.stop(), () => vpn.stop(), () => bluetooth.stop(), () => queue.stop(), () => usage.stop(), () => agents.stop(), () => nekoSkins.stop()]) {
       try { stop() } catch (e) { log(`encerrar: ${e}`) }
     }
     if (accessoriesTimer) clearInterval(accessoriesTimer)

@@ -86,9 +86,10 @@ function clickPlan(app, foreground) {
  * @param {{ volume: number | null, muted: boolean } | null} audio
  * @param {{ pct: number, charging: boolean } | null} battery
  */
-function dockStatusFrom(net, audio, battery) {
+function dockStatusFrom(net, audio, battery, vpn = 0) {
   const kind = net && net.cable && net.cable.connected ? 'cable' : net && net.wifi && net.wifi.name ? 'wifi' : 'none'
   return {
+    ...(vpn > 0 ? { vpn: Math.min(Math.floor(vpn), 99) } : {}), // cadeado no ícone de rede; sem a chave = nenhuma VPN ligada
     type: 'dockStatus',
     net: kind,
     volume: audio && typeof audio.volume === 'number' ? audio.volume : null,

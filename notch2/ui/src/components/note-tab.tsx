@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DevicePanel, type DeviceActions } from './device-panel'
 import { GameConfigView } from './game-config'
 import { SoundView } from './sound-view'
@@ -80,8 +80,10 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
   const dockerModule = useModule('docker') // módulo ligado e docker.exe presente (a capacidade entra no módulo)
   const hasDocker = dockerInstalled && dockerModule
   const back = () => setView('main')
-  // Esc numa tela de detalhe volta para a principal (o 2º Esc fecha o notch); com um campo em foco o campo cuida
-  useEscBack(view !== 'main', back)
+  // Esc numa tela de detalhe volta para a principal (o 2º Esc fecha o notch); com um campo em foco o campo cuida.
+  // Na config do Modo Jogo o Esc primeiro fecha a escolha de app (gameEsc devolve true), só depois volta
+  const gameEsc = useRef<(() => boolean) | null>(null)
+  useEscBack(view !== 'main', view === 'game' ? () => (gameEsc.current?.() ? undefined : back()) : back)
   // Esc na edição: cancela o arrasto em andamento; sem arrasto, sai da edição (o 2º Esc fecha o notch)
   useEscBack(editing, () => {
     if (!cancelControlDrag()) onExitEditing?.()
@@ -94,7 +96,7 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
   if (view === 'phone' && !hasPhone) setView('main')
   // No celular essas telas não existem (config do Modo Jogo, Rede, Segundo plano e o envio de texto são coisa do PC)
   if (remote && (view === 'game' || view === 'network' || view === 'vpn' || view === 'background' || view === 'phone')) setView('main')
-  if (view === 'game') return <GameConfigView images={images} onBack={back} />
+  if (view === 'game') return <GameConfigView images={images} onBack={back} escRef={gameEsc} />
   if (view === 'sound') return <SoundView controls={controls} actions={actions} images={images} onBack={back} />
   if (view === 'network') return <NetworkView actions={actions} onBack={back} onTyping={onTyping} />
   if (view === 'vpn') return <VpnView onBack={back} onTyping={onTyping} />

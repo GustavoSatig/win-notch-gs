@@ -1,11 +1,33 @@
-import { AppWindow, ChevronLeft, Cog, Gauge, LoaderCircle, ShieldCheck, Terminal, Zap } from 'lucide-react'
+import { useEffect, useState, type RefObject } from 'react'
+import { AppWindow, ChevronLeft, Cog, Gauge, LoaderCircle, ShieldCheck, Terminal, TriangleAlert, Zap } from 'lucide-react'
 import { OptionRow, Switch } from './option-row'
+import { GameOpenList } from './game-open-list'
 import { useGameConfig } from '../hooks/use-game'
+import { isCs2 } from '../lib/game-apps'
 import type { GameApp, GameSettings } from '../lib/device'
 
-// Tela de config do Modo Jogo: apps para fechar ao jogar + Turbo + WSL + FPS com anti-cheat (salva no config.json do notch)
-export function GameConfigView({ images, onBack }: { images: ReadonlyMap<string, string>; onBack: () => void }) {
+type GameTab = 'close' | 'open'
+
+// Tela de config do Modo Jogo: apps para fechar ao jogar e para abrir ao ligar + Turbo + WSL + FPS com anti-cheat (salva no config.json do notch).
+// `escRef`: o Esc do painel chama isto antes de voltar; devolve true quando já resolveu (fechou a escolha de app)
+export function GameConfigView({ images, onBack, escRef }: { images: ReadonlyMap<string, string>; onBack: () => void; escRef?: RefObject<(() => boolean) | null> }) {
   const { config, save } = useGameConfig()
+  const [tab, setTab] = useState<GameTab>('close')
+  const [picking, setPicking] = useState(false)
+  const canOpenApps = config?.canOpenApps === true
+  const showOpen = canOpenApps && tab === 'open'
+  const choosing = showOpen && picking
+  useEffect(() => {
+    if (!escRef) return
+    escRef.current = () => {
+      if (!choosing) return false
+      setPicking(false)
+      return true
+    }
+    return () => {
+      escRef.current = null
+    }
+  }, [escRef, choosing])
 
   const settings: GameSettings | null = config
     ? { closeApps: config.closeApps, killApps: config.killApps, stopWsl: config.stopWsl, avellTurbo: config.avellTurbo, anticheatPause: config.anticheatPause }
@@ -19,6 +41,12 @@ export function GameConfigView({ images, onBack }: { images: ReadonlyMap<string,
     save({ ...settings, [key]: list.includes(app.process) ? list.filter((p) => p !== app.process) : [...list, app.process] })
   }
   const count = settings ? settings.closeApps.length + settings.killApps.length : 0
+  const openCount = config?.openApps.length ?? 0
+  const hasCs2 = Boolean(config?.openApps.some((a) => isCs2(a.id)))
+  const selectTab = (next: GameTab) => {
+    setTab(next)
+    setPicking(false)
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -35,13 +63,22 @@ export function GameConfigView({ images, onBack }: { images: ReadonlyMap<string,
       </div>
 
       <div className="grid min-h-0 flex-1 grid-cols-[1.45fr_1fr] gap-3">
-        <section className="card flex min-h-0 min-w-0 flex-col py-3">
-          <p className="mb-1.5 flex items-center justify-between px-1 text-[11.5px] font-semibold text-white/60">
-            Fechar ao jogar
-            <span className="font-medium text-white/35 tabular-nums">{count ? `${count} marcado${count > 1 ? 's' : ''}` : 'nenhum'}</span>
-          </p>
+        <section data-part="game-left" className="card flex min-h-0 min-w-0 flex-col py-3">
+          {canOpenApps ? (
+            <div role="tablist" className="mb-1.5 flex items-center gap-1">
+              <TabPill active={tab === 'close'} onClick={() => selectTab('close')} label="Fechar ao jogar" count={count} />
+              <TabPill active={tab === 'open'} onClick={() => selectTab('open')} label="Abrir ao ligar" count={openCount} />
+            </div>
+          ) : (
+            <p className="mb-1.5 flex items-center justify-between px-1 text-[11.5px] font-semibold text-white/60">
+              Fechar ao jogar
+              <span className="font-medium text-white/35 tabular-nums">{count ? `${count} marcado${count > 1 ? 's' : ''}` : 'nenhum'}</span>
+            </p>
+          )}
           <div className="notch-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
-            {!config ? (
+            {config && showOpen ? (
+              <GameOpenList config={config} picking={picking} onPicking={setPicking} onChange={(next) => settings && save(settings, next)} />
+            ) : !config ? (
               <p className="flex items-center gap-2 px-1 py-2 text-[12px] text-white/40">
                 <LoaderCircle size={14} className="animate-spin" /> Lendo os apps abertos…
               </p>
@@ -51,6 +88,20 @@ export function GameConfigView({ images, onBack }: { images: ReadonlyMap<string,
               config.apps.map((app) => <AppRow key={app.process} app={app} on={marked(app)} images={images} onToggle={() => toggleApp(app)} />)
             )}
           </div>
+          {config && showOpen && (
+            <div data-part="game-open-notes" className="mt-1.5 flex flex-col gap-1 text-[10.5px] leading-snug text-white/35">
+              <p className="flex gap-1.5">
+                <ShieldCheck size={13} className="mt-px shrink-0" />
+                Abre na ordem{config.hasAvell === false ? '' : ', depois do Turbo'}. O que já estiver aberto fica como está. Anti-cheat não entra: a FACEIT liga o dela quando você clica em jogar.
+              </p>
+              {hasCs2 && (
+                <p data-part="game-open-cs2" className="flex gap-1.5 text-amber-200/70">
+                  <TriangleAlert size={13} className="mt-px shrink-0" />
+                  Abrir o CS2 por aqui joga sem o anti-cheat da FACEIT.
+                </p>
+              )}
+            </div>
+          )}
         </section>
 
         <section className="card flex min-h-0 min-w-0 flex-col gap-1 py-3">
@@ -87,6 +138,21 @@ export function GameConfigView({ images, onBack }: { images: ReadonlyMap<string,
         </section>
       </div>
     </div>
+  )
+}
+
+function TabPill({ active, onClick, label, count }: { active: boolean; onClick: () => void; label: string; count: number }) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={`flex h-6 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-semibold transition ${active ? 'bg-white/[0.14] text-white' : 'text-white/50 hover:bg-white/[0.06] hover:text-white/80'}`}
+    >
+      {label}
+      <span className="font-medium text-white/40 tabular-nums">· {count}</span>
+    </button>
   )
 }
 

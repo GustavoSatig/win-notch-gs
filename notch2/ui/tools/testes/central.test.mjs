@@ -109,7 +109,8 @@ test('gancho da tela de VPNs: onOpenVpn nos dois componentes e no note-tab; a pÃ
 
 test('Esc nas telas: useEscBack no note-tab, antes de qualquer retorno, sÃ³ fora da tela principal', () => {
   assert.match(noteTab, /import \{ useEscBack \} from '\.\.\/hooks\/use-esc-back'/)
-  assert.match(noteTab, /useEscBack\(view !== 'main', back\)/)
+  // na config do Modo Jogo o Esc fecha antes a escolha de app (gameEsc); nas outras telas volta direto
+  assert.match(noteTab, /useEscBack\(view !== 'main', view === 'game' \? \(\) => \(gameEsc\.current\?\.\(\) \? undefined : back\(\)\) : back\)/)
   assert.ok(noteTab.indexOf('useEscBack(') < noteTab.indexOf("if (view === 'game') return"), 'hook antes dos retornos (ordem dos hooks)')
   const hook = read('hooks/use-esc-back.ts')
   assert.match(hook, /addEventListener\('keydown', onKey, true\)/, 'captura, como o PanelSheet')

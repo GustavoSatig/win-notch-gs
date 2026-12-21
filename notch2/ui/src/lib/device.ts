@@ -58,12 +58,27 @@ export interface GameSettings {
   avellTurbo: boolean
   /** não mede FPS com o FACEIT AC ou o Gamers Club AC aberto */
   anticheatPause: boolean
+  /** AppIDs do Iniciar que o Modo Jogo abre ao ligar, na ordem (ausente = o host mantém a lista salva) */
+  openApps?: string[]
 }
 
-export interface GameConfig extends GameSettings {
+// App do Iniciar na lista "Abrir ao ligar" (missing = sumiu do Iniciar: aparece, mas não abre)
+export interface GameOpenApp {
+  id: string
+  name: string
+  missing: boolean
+}
+
+export interface GameConfig extends Omit<GameSettings, 'openApps'> {
   apps: GameApp[]
   /** app da Avell instalado (senão some a opção "Avell em Turbo") */
   hasAvell?: boolean
+  /** o que o Modo Jogo abre ao ligar (host sem a função: ausente) */
+  openApps?: GameOpenApp[]
+  /** AppIDs do Iniciar que são anti-cheat (a tela não oferece) */
+  openBlocked?: string[]
+  /** a tela "Abrir ao ligar" só existe com isto (Windows com o script do Modo Jogo) */
+  canOpenApps?: boolean
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)

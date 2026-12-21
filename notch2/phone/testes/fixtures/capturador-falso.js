@@ -10,6 +10,7 @@
 //   ok (padrão)   nega-controle / nega-anticheat / nega-pedido / nega-falhou = NEGA com o motivo      pausado = PAUS 2400      limite = LIMI
 //   travado = TRAV      parar = STOP e sai      mudo = não responde      cair = sai sem responder
 // FALSO_ATRASO_MS = quanto o quadro demora a ser respondido (para provar que o quadro e o controle não se misturam).
+// FALSO_TAMANHO = tamanho em bytes do "JPEG" de mentira (para encher os buffers da rede nos testes da corrente de quadros).
 const fs = require('fs');
 const path = require('path');
 
@@ -130,7 +131,12 @@ process.stdin.on('data', (chunk) => {
       frame++;
       // "JPEG" de mentira: começa com FFD8 e termina com FFD9, com o número do quadro no meio
       if (process.env.FALSO_JPEG) reply('JPEG', fs.readFileSync(process.env.FALSO_JPEG));
-      else reply('JPEG', Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.from(`quadro-${frame}-tela-${m[1]}-lado-${m[2]}-q-${m[3]}`), Buffer.from([0xff, 0xd9])]));
+      else {
+        const label = Buffer.from(`quadro-${frame}-tela-${m[1]}-lado-${m[2]}-q-${m[3]}`);
+        // FALSO_TAMANHO = tamanho do "JPEG" em bytes (enche com um padrão que muda a cada quadro): os testes da corrente precisam de quadros grandes para encher os buffers da rede
+        const pad = Number(process.env.FALSO_TAMANHO || 0) > label.length + 4 ? Buffer.alloc(Number(process.env.FALSO_TAMANHO) - label.length - 4, frame % 251) : Buffer.alloc(0);
+        reply('JPEG', Buffer.concat([Buffer.from([0xff, 0xd8]), label, pad, Buffer.from([0xff, 0xd9])]));
+      }
     }
   }
 });

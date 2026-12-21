@@ -11,10 +11,16 @@
 //   (m/c/w/t/k), que é quem injeta (SendInput) e quem recusa de novo (controle, anti-cheat, bloqueio, input local, 30 eventos/s). Aqui a ponte só valida o
 //   formato (lista fixa de teclas, coordenadas 0 a 1, texto até 500 caracteres sem caractere de controle) e limita a 30 eventos por segundo.
 //   O texto digitado NUNCA vai a log nem a disco (só passa pela memória, do corpo da chamada ao stdin do capturador).
-// Protocolo do capturador (stdin/stdout): ver o cabeçalho de tela.cs. Log (ponte.log): só "tela: aberta" e "tela: encerrada (motivo)".
+// - GET /api/screen/stream[?save=1] é a mesma captura em fluxo contínuo (CONTRATOS §9): uma resposta só, sem Content-Length, com registros `etiqueta (4 ASCII) | tamanho
+//   (uint32 BE) | dados` (JPEG, LOCK, PING, STOP). O ritmo é do screen-pace.js (200 ms de base, igual espaça, comando antecipa, rede lenta desce a escada de qualidade) e a
+//   ponte só pede uma captura quando o res.write está livre. O capturador não muda: é a mesma linha `f <tela> <lado> <qualidade>`. Uma corrente por sessão (a nova fecha a
+//   anterior com STOP `outra`); corrente aberta conta como atividade e fechada por 15 s encerra a sessão. O /frame continua como plano B.
+// Protocolo do capturador (stdin/stdout): ver o cabeçalho de tela.cs. Log (ponte.log): "tela: aberta", "tela: encerrada (motivo)", "tela: fluxo aberto",
+// "tela: fluxo fechado (motivo)" e "tela: plano B (quadro a quadro)". Nunca bytes de imagem, sessão ou tela.
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { createPace } = require('./screen-pace');
 
 /** Lado maior e qualidade JPEG pedidos ao capturador. 1280 e não 1600: medido, o capturador passa de 5% de um núcleo a 1600 px e fica abaixo a 1280 (regra do plano); o JPEG também encolhe uns 30% */
 const SIDE = 1280;
@@ -42,6 +48,12 @@ const INPUT_TIMEOUT_MS = 4000;
 const BAD_TEXT_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 /** Etiquetas de resposta do capturador a uma linha de controle (as de quadro são JPEG, SAME, LOCK e ERRO; STOP vale para as duas) */
 const INPUT_TAGS = new Set(['OKAY', 'NEGA', 'PAUS', 'LIMI', 'TRAV']);
+/** Corrente de quadros: sem registro por tanto tempo, a ponte manda um PING (a corrente parada não parece morta) */
+const PING_MS = 5 * 1000;
+/** Motivo do STOP da corrente por motivo de fim da sessão (o que não está aqui vira `parada`) */
+const STOP_FOR = { prazo: 'tempo', 'capturador caiu': 'captura' };
+/** Erros seguidos do capturador (ERRO) que fecham a corrente */
+const STREAM_ERRORS_MAX = 3;
 
 /** Erro da resposta do host -> status HTTP e erro da ponte */
 const HOST_ERRORS = {
@@ -257,11 +269,11 @@ function parseInput(body) {
 
 /**
  * @param {{ paths: { dir: string, base: string }, ask: (action: string, value: number | null) => Promise<any>, now?: () => number, log?: (msg: string) => void, isAlive: () => boolean, isGameMode: () => boolean, spawnCapturer?: (opts: { script: string, session: string, dataDir: string }) => import('child_process').ChildProcess, script?: string, floorMs?: number, idleMs?: number, frameTimeoutMs?: number, inputTimeoutMs?: number, sleep?: (ms: number) => Promise<void> }} opcoes
- * `spawnCapturer`, `script`, `floorMs`, `idleMs`, `frameTimeoutMs`, `inputTimeoutMs` e `sleep` só os testes trocam.
+ * `spawnCapturer`, `script`, `floorMs`, `idleMs`, `frameTimeoutMs`, `inputTimeoutMs`, `sleep`, `paceOptions` (números do screen-pace.js) e `pingMs` só os testes trocam.
  */
-function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isGameMode, spawnCapturer = spawnPowerShell, script = path.join(__dirname, 'tela.ps1'), floorMs = FLOOR_MS, idleMs = IDLE_MS, frameTimeoutMs = FRAME_TIMEOUT_MS, inputTimeoutMs = INPUT_TIMEOUT_MS, sleep = sleepReal }) {
+function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isGameMode, spawnCapturer = spawnPowerShell, script = path.join(__dirname, 'tela.ps1'), floorMs = FLOOR_MS, idleMs = IDLE_MS, frameTimeoutMs = FRAME_TIMEOUT_MS, inputTimeoutMs = INPUT_TIMEOUT_MS, sleep = sleepReal, paceOptions = {}, pingMs = PING_MS }) {
   const authFile = path.join(paths.dir, 'tela.ativa');
-  /** @type {null | { deviceId: string, id: string, screen: number, screens: number, control: boolean, untilMs: number, cap: ReturnType<typeof createCapturer> | null, respawns: number, inFlight: boolean, lastReq: number, lastEnd: number, inputChain: Promise<unknown>, inputStamps: number[] }} */
+  /** @type {null | { deviceId: string, id: string, screen: number, screens: number, control: boolean, untilMs: number, cap: ReturnType<typeof createCapturer> | null, respawns: number, inFlight: boolean, lastReq: number, lastEnd: number, inputChain: Promise<unknown>, inputStamps: number[], stream: ReturnType<typeof runStream> | null, hadStream: boolean, fallbackLogged: boolean }} */
   let session = null;
   // start, switch e stop um de cada vez (cada um espera o host)
   let control = Promise.resolve();
@@ -277,11 +289,12 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
     return createCapturer(child);
   }
 
-  /** Fecha a sessão daqui (mata o capturador). `tellHost`: pede ao host para cortar também (o tela.ativa some e o chip do notch com ele) */
-  function endSession(reason, tellHost) {
+  /** Fecha a sessão daqui (mata o capturador). `tellHost`: pede ao host para cortar também (o tela.ativa some e o chip do notch com ele). `stopTag`: motivo do STOP da corrente (padrão: pelo motivo da sessão) */
+  function endSession(reason, tellHost, stopTag) {
     const s = session;
     if (!s) return;
     session = null;
+    if (s.stream) s.stream.close(stopTag || STOP_FOR[reason] || 'parada', true);
     if (s.cap) s.cap.kill();
     log(`tela: encerrada (${reason})`);
     if (tellHost) void ask('screen.stop', null).catch(() => {});
@@ -356,10 +369,197 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
       }
       if (reply.tag !== 'OKAY') return translateInput(s, reply);
     }
+    if (s.stream) s.stream.poke(); // o comando mexeu na tela: a próxima captura sai logo
     return { status: 200, body: { ok: true } };
   }
 
   const view = (s) => ({ until: s.untilMs, screens: s.screens, screen: s.screen, control: s.control });
+
+  /** Registro da corrente: etiqueta de 4 bytes + tamanho de 4 bytes (big-endian) + dados */
+  function record(tag, data) {
+    const body = data || Buffer.alloc(0);
+    const head = Buffer.alloc(8);
+    head.write(tag, 0, 'ascii');
+    head.writeUInt32BE(body.length, 4);
+    return Buffer.concat([head, body]);
+  }
+
+  /**
+   * A corrente de quadros de uma sessão (GET /api/screen/stream). Um laço pede uma captura de cada vez ao capturador, no ritmo do screen-pace.js, e só quando o
+   * `res.write` está livre; o quadro vai como registro JPEG. Fecha por conta própria quando o celular sai, o res fica sem escoar por `idleMs`, a sessão acaba
+   * ou outra corrente a substitui (STOP `outra`). Nada de imagem fica guardado: o quadro só passa pela memória até o write.
+   * @param {NonNullable<typeof session>} s @param {import('http').ServerResponse} res @param {boolean} save
+   */
+  function runStream(s, res, save) {
+    if (s.stream) s.stream.close('outra', true);
+    const pace = createPace({ ...paceOptions, save });
+    let closed = false;
+    let lastWrite = now();
+    let lastKind = '';
+    let errors = 0;
+    /** @type {null | (() => void)} */
+    let wakeSleep = null;
+    /** @type {null | (() => void)} */
+    let wakeDrain = null;
+
+    const write = (buffer, cb) => {
+      lastWrite = now();
+      try {
+        return res.write(buffer, cb);
+      } catch {
+        return false; // já fechada: o 'close' avisa
+      }
+    };
+    const pingTimer = setInterval(() => {
+      if (!closed && now() - lastWrite >= pingMs && !res.writableNeedDrain) write(record('PING'));
+    }, Math.max(20, Math.floor(pingMs / 4)));
+    pingTimer.unref();
+
+    /** `stop`: a ponte fecha e avisa com um STOP (reason = motivo do contrato); sem ele é o celular que saiu ou a rede que não escoou (a resposta só é cortada) */
+    function close(reason, stop) {
+      if (closed) return;
+      closed = true;
+      clearInterval(pingTimer);
+      if (s.stream === st) s.stream = null;
+      s.lastReq = now(); // fechada, os 15 s de ociosidade começam daqui
+      try {
+        if (stop) {
+          res.write(record('STOP', Buffer.from(reason, 'ascii')));
+          res.end();
+        } else res.destroy();
+      } catch {
+        // já fechada
+      }
+      log(`tela: fluxo fechado (${reason})`);
+      if (wakeSleep) wakeSleep();
+      if (wakeDrain) wakeDrain();
+    }
+    const st = {
+      close,
+      /** Um comando de controle foi aceito: a próxima captura sai logo */
+      poke() {
+        pace.input(now());
+        if (wakeSleep) wakeSleep();
+      },
+    };
+    s.stream = st;
+    s.hadStream = true;
+    s.lastReq = now();
+    res.on('close', () => close('celular', false));
+    res.on('error', () => {});
+    log('tela: fluxo aberto');
+    write(record('PING')); // avisa de cara que a corrente está viva (o celular desiste do fluxo se nem isto chegar em 3 s)
+
+    /** Espera a hora da próxima captura (acorda antes se um comando antecipar ou a corrente fechar) */
+    const untilDue = () =>
+      new Promise((resolve) => {
+        let timer;
+        const check = () => {
+          clearTimeout(timer);
+          const ms = pace.wait(now());
+          if (closed || ms <= 0) {
+            wakeSleep = null;
+            return resolve(undefined);
+          }
+          timer = setTimeout(check, ms);
+        };
+        wakeSleep = check;
+        check();
+      });
+    /** Espera o res esvaziar; false = passou `idleMs` sem escoar ou a corrente fechou */
+    const untilDrained = () =>
+      new Promise((resolve) => {
+        if (!res.writableNeedDrain) return resolve(true);
+        const done = (ok) => {
+          clearTimeout(timer);
+          res.off('drain', onDrain);
+          wakeDrain = null;
+          resolve(ok);
+        };
+        const onDrain = () => done(true);
+        const timer = setTimeout(() => done(false), idleMs);
+        wakeDrain = () => done(false);
+        res.once('drain', onDrain);
+      });
+
+    void (async () => {
+      while (!closed && session === s) {
+        await untilDue();
+        if (closed || session !== s) break;
+        if (res.writableNeedDrain) {
+          if (!(await untilDrained())) {
+            close('rede', false);
+            break;
+          }
+          continue;
+        }
+        if (s.inFlight) {
+          await sleepReal(25); // um /frame (plano B) ou a corrente anterior ainda espera o capturador
+          continue;
+        }
+        s.lastReq = now();
+        if (now() >= s.untilMs) return void endSession('prazo', false);
+        if (isGameMode()) return void endSession('cortada no PC', false, 'jogo');
+        if (!fs.existsSync(authFile)) return void endSession('cortada no PC', false);
+        if (!s.cap || !s.cap.alive) {
+          if (s.respawns >= RESPAWN_MAX) return void endSession('capturador caiu', true);
+          s.respawns++;
+          try {
+            s.cap = open(s.id);
+          } catch {
+            return void endSession('capturador caiu', true);
+          }
+        }
+        const cap = s.cap;
+        const { side, quality } = pace.params();
+        s.inFlight = true; // o capturador é desta captura até a resposta (o /frame e a próxima corrente esperam)
+        let reply;
+        const t0 = now();
+        try {
+          pace.started(t0);
+          cap.send(`f ${s.screen} ${side} ${quality}`);
+          reply = await cap.read(frameTimeoutMs);
+        } finally {
+          s.inFlight = false;
+        }
+        const t1 = now();
+        s.lastEnd = t1;
+        if (closed || session !== s) break;
+        if (!reply) {
+          cap.kill(); // mudo: a volta seguinte abre outro (até RESPAWN_MAX)
+          continue;
+        }
+        if (reply.tag === 'JPEG' && reply.data.length > 0) {
+          errors = 0;
+          lastKind = 'jpeg';
+          pace.captured(t1, { changed: true, captureMs: t1 - t0 });
+          const sentAt = now();
+          write(record('JPEG', reply.data), () => {
+            if (!closed) pace.sent(now() - sentAt);
+          });
+        } else if (reply.tag === 'SAME') {
+          errors = 0;
+          pace.captured(t1, { changed: false, captureMs: t1 - t0 });
+        } else if (reply.tag === 'LOCK') {
+          errors = 0;
+          pace.captured(t1, { changed: false, captureMs: t1 - t0 });
+          if (lastKind !== 'lock') {
+            lastKind = 'lock';
+            write(record('LOCK'));
+          }
+        } else if (reply.tag === 'STOP') {
+          return void endSession('capturador parou', false); // arquivo apagado, vencido ou Modo Jogo: o host já cortou
+        } else {
+          pace.captured(t1, { changed: false, captureMs: t1 - t0 });
+          if (++errors >= STREAM_ERRORS_MAX) {
+            close('captura', true);
+            break;
+          }
+        }
+      }
+    })().catch(() => close('captura', true));
+    return st;
+  }
 
   /** @param {{ id: string }} device @param {unknown} body */
   function parseScreen(body) {
@@ -393,7 +593,7 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
           return refuse(502, 'captura');
         }
         const t = now();
-        session = { deviceId: device.id, id: grant.id, screen: grant.screen, screens: grant.screens, control: false, untilMs: grant.untilMs, cap, respawns: 0, inFlight: false, lastReq: t, lastEnd: 0, inputChain: Promise.resolve(), inputStamps: [] };   // toda sessão começa só vendo
+        session = { deviceId: device.id, id: grant.id, screen: grant.screen, screens: grant.screens, control: false, untilMs: grant.untilMs, cap, respawns: 0, inFlight: false, lastReq: t, lastEnd: 0, inputChain: Promise.resolve(), inputStamps: [], stream: null, hadStream: false, fallbackLogged: false };   // toda sessão começa só vendo
         log('tela: aberta');
         return { status: 200, body: view(session) };
       });
@@ -464,7 +664,12 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
         endSession('cortada no PC', false); // o host já apagou o tela.ativa (jogo, Parar no notch, anti-cheat...)
         return refuse(409, 'parada');
       }
-      if (s.inFlight) return refuse(429, 'ocupado');
+      // com a corrente aberta o capturador é dela (uma linha de cada vez): quem cai para o plano B fecha a corrente antes e tenta de novo
+      if (s.inFlight || s.stream) return refuse(429, 'ocupado');
+      if (s.hadStream && !s.fallbackLogged) {
+        s.fallbackLogged = true;
+        log('tela: plano B (quadro a quadro)');
+      }
       s.inFlight = true;
       try {
         const wait = s.lastEnd + floorMs - now();
@@ -501,6 +706,27 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
       } finally {
         s.inFlight = false;
       }
+    },
+
+    /**
+     * GET /api/screen/stream[?save=1]: antes de começar as recusas são as do /frame (409 parada/ocupada). Com a sessão certa devolve { status: 200, attach(res) }:
+     * a rota escreve os cabeçalhos (200, application/vnd.notch.frames, sem Content-Length) e entrega o `res`; dali em diante a corrente é desta camada.
+     * @returns {{ status: number, body?: object, attach?: (res: import('http').ServerResponse) => void }}
+     */
+    stream(device, { save = false } = {}) {
+      const s = session;
+      if (!s) return refuse(409, 'parada');
+      if (s.deviceId !== device.id) return refuse(409, 'ocupada');
+      s.lastReq = now();
+      if (now() >= s.untilMs) {
+        endSession('prazo', false);
+        return refuse(409, 'parada');
+      }
+      if (isGameMode() || !fs.existsSync(authFile)) {
+        endSession('cortada no PC', false);
+        return refuse(409, 'parada');
+      }
+      return { status: 200, attach: (res) => runStream(s, res, save) };
     },
 
     /**
@@ -541,7 +767,9 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
       if (!s) return;
       if (now() >= s.untilMs) return endSession('prazo', false);
       if (!fs.existsSync(authFile)) return endSession('cortada no PC', false);
-      if (!s.inFlight && now() - s.lastReq > idleMs) endSession('ocioso', true);
+      if (s.stream && isGameMode()) return endSession('cortada no PC', false, 'jogo');
+      // corrente aberta conta como atividade: o relógio de ociosidade só corre sem ela (e sem quadro em andamento)
+      if (!s.inFlight && !s.stream && now() - s.lastReq > idleMs) endSession('ocioso', true);
     },
 
     /** A ponte vai sair: mata o capturador (o tela.ativa é do host) */
@@ -556,4 +784,4 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
   };
 }
 
-module.exports = { createScreen, createCapturer, spawnPowerShell, parseInput, SIDE, QUALITY, FLOOR_MS, IDLE_MS, FRAME_TIMEOUT_MS, INPUT_TIMEOUT_MS, INPUT_RATE_MAX, KEYS, HOST_ERRORS };
+module.exports = { createScreen, createCapturer, spawnPowerShell, parseInput, SIDE, QUALITY, FLOOR_MS, IDLE_MS, PING_MS, FRAME_TIMEOUT_MS, INPUT_TIMEOUT_MS, INPUT_RATE_MAX, KEYS, HOST_ERRORS };

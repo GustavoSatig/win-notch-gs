@@ -199,17 +199,23 @@ try {
         Write-Host ("info  CPU do capturador a 2 quadros/s (pior caso, 1600 px): {0:N1}% de um núcleo ({1:N2}% da máquina); alvo do plano: abaixo de 5%, medido no Avell" -f $cpuOne, $cpuAll)
         Check 'CPU do capturador abaixo de 15% de um núcleo (sanidade; o alvo de 5% se mede no Avell)' ($cpuOne -lt 15) $true
     }
-    # lados menores: o custo é quase todo da leitura da tela (não muda com o lado), e o JPEG sai menor
-    foreach ($side in 1280, 960) {
-        $t = @(); $sizes = @()
+    # os dois degraus de cima da escada da corrente de quadros (CONTRATOS §9, screen-pace.js): 1280×55 e 960×45. O pedido exato (f 0 1280 55 e f 0 960 45) é o que se mede;
+    # o pedido vizinho (qualidade + 1) só existe para o seguinte nunca ser "igual". O custo é quase todo da leitura da tela (não muda com o lado), e o JPEG sai menor
+    foreach ($step in @(@{ side = 1280; q = 55 }, @{ side = 960; q = 45 })) {
+        $t = @(); $sizes = @(); $request = ('f 0 {0} {1}' -f $step.side, $step.q)
         $c0 = $cap.proc.TotalProcessorTime; $w0 = [Diagnostics.Stopwatch]::StartNew()
-        for ($i = 0; $i -lt 12; $i++) {
-            $f = Get-Frame $cap ("f 0 $side " + (55 + ($i % 2)))
-            if ($f -and $f.tag -eq 'JPEG') { $t += $f.ms; $sizes += $f.len }
-            $wait = 500 - [int]$f.ms; if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
+        for ($i = 0; $i -lt 24; $i++) {
+            $exact = (($i % 2) -eq 0)
+            $f = Get-Frame $cap ('f 0 {0} {1}' -f $step.side, ($step.q + [int](-not $exact)))
+            if ($exact -and $f -and $f.tag -eq 'JPEG') { $t += $f.ms; $sizes += $f.len }
+            $wait = 250 - [int]$f.ms; if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }   # ~4 pedidos/s, perto dos 5 quadros/s da corrente
         }
         $w0.Stop(); $c1 = $cap.proc.TotalProcessorTime
-        if ($t.Count) { Write-Host ("info  lado {0}: média {1:N0} ms por quadro, JPEG médio {2:N0} KB, CPU {3:N1}% de um núcleo ({4} amostras)" -f $side, ($t | Measure-Object -Average).Average, (($sizes | Measure-Object -Average).Average / 1KB), (100 * ($c1 - $c0).TotalMilliseconds / $w0.Elapsed.TotalMilliseconds), $t.Count) }
+        if ($t.Count) {
+            $sortedT = @($t | Sort-Object)
+            Write-Host ("info  ms por quadro em '{0}': média {1:N0} · mediana {2:N0} · máximo {3:N0} ({4} amostras), JPEG médio {5:N0} KB, CPU do capturador {6:N1}% de um núcleo a ~4 pedidos/s" -f $request, ($t | Measure-Object -Average).Average, $sortedT[[int]($sortedT.Count / 2)], $sortedT[-1], $t.Count, (($sizes | Measure-Object -Average).Average / 1KB), (100 * ($c1 - $c0).TotalMilliseconds / $w0.Elapsed.TotalMilliseconds))
+            Check ("'{0}': os quadros exatos vieram como JPEG" -f $request) $t.Count 12
+        } else { Check ("'{0}': os quadros exatos vieram como JPEG" -f $request) 0 12 }
     }
     # tela parada: o "igual" não gasta JPEG
     # (a tela do PC pode estar mexendo; o que não pode é vir JPEG idêntico ao anterior em vez de SAME)

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { screenControl, screenFrame, screenStart, screenStop, screenSwitch } from './screen-api'
+import { screenControl, screenFrame, screenStart, screenStop, screenStream, screenSwitch } from './screen-api'
 import { ControlSwitch, KeyboardChip, ScreenKeyboard } from './screen-control'
 import {
   clampView,
@@ -20,13 +20,15 @@ import {
   type ScreenSession,
   type View,
 } from './screen-logic'
+import { canStreamBody, createMeter, footerText, loadSave, noteStreamFailure, recordStep, storeSave, STREAM_FIRST_MS, STREAM_RETRY_MS } from './screen-stream'
 import { canImmersive, useImmersive } from './use-immersive'
 import { useScreenInput } from './use-screen-input'
 import { useViewGestures, viewGeometry } from './use-view-gestures'
+import { useWakeLock } from './use-wake-lock'
 import type { NoteTarget } from './phone-api'
 
 // "Ver e controlar a tela do PC" no detalhe de um note: só aparece com o ajuste "ver a tela" ligado no PC. Abre uma sessão de 5 min (o PC mostra "Tela vista" no
-// notch) e pede um quadro JPEG por vez, até 2 por segundo; em tela cheia, com zoom de pinça (1× a 4×), arrasto, chips de tela e [Parar]. Com o ajuste "controlar a
+// notch) e recebe os quadros JPEG em fluxo contínuo (até 5 por segundo; sem o fluxo, um por consulta); em tela cheia, com zoom de pinça (1× a 4×), arrasto, chips de tela e [Parar]. Com o ajuste "controlar a
 // tela" também ligado no PC, o visualizador ganha a chave "Controlar" (desligada ao abrir): toque = clique, segurar = botão direito, dois dedos juntos = rolagem,
 // botão Teclado e fileira de teclas. O PC mostra "Tela controlada" e o Esc dele ou o mouse dele cortam o controle na hora. Nada é gravado nem guardado: o quadro
 // vira uma URL local (blob:) que é solta no quadro seguinte e o texto digitado só passa pela fila de envio. Com a aba escondida os pedidos de quadro param;
@@ -97,7 +99,7 @@ export function PcScreen({ note, info, gameMode, blocked, onRevoked }: { note: N
           {label}
         </button>
       </div>
-      <p className="text-xs text-white/45">Usa dados móveis: até uns 12 MB por minuto se a tela mexer muito (quadro igual não gasta). O PC avisa que a tela está sendo vista e nada é gravado.</p>
+      <p className="text-xs text-white/45">Usa dados móveis: até uns 15 MB por minuto se a tela mexer muito (quadro igual não gasta); "Economia de dados", dentro da tela, gasta bem menos. O PC avisa que a tela está sendo vista e nada é gravado.</p>
       <p className="text-xs text-white/45">
         {info.control
           ? 'Dentro da tela, ligue "Controlar" para clicar, rolar e digitar no PC. O PC avisa "Tela controlada"; o Esc ou o mouse do PC cortam o controle na hora.'
@@ -154,6 +156,12 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
   const [keyboard, setKeyboard] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [ripples, setRipples] = useState<Ripple[]>([])
+  // Economia de dados: guardada neste aparelho; sem nada guardado liga sozinha com "economizar dados" do sistema ou no 4G/5G, quando o navegador avisa
+  const [save, setSave] = useState(loadSave)
+  const [streaming, setStreaming] = useState(false)
+  const [stats, setStats] = useState({ rate: 0, bytes: 0 })
+  const saveRef = useRef(save)
+  const meter = useRef(createMeter())
   const sessionRef = useRef(session)
   const urlRef = useRef<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -173,11 +181,14 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
   const overlay = immersive.on
   const hideBars = overlay && !bars
 
-  // As funções do pedido de quadros leem sempre a sessão e o onEnd de agora
+  // As funções do pedido de quadros leem sempre a sessão, o onEnd e a economia de agora
   useEffect(() => {
     sessionRef.current = session
     onEndRef.current = onEnd
+    saveRef.current = save
   })
+  // Celular aceso enquanto o visualizador está aberto (apagar esconde a aba e a sessão cai)
+  useWakeLock(true)
   useEffect(() => () => window.clearTimeout(noticeTimer.current), [])
 
   const flash = useCallback((text: string) => {
@@ -198,23 +209,32 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
   }, [])
   const input = useScreenInput(note, { notice: flash, controlOff, end: (error) => onEndRef.current(error) })
 
-  // Pede quadros enquanto a aba está visível: um depois do outro, nunca dois ao mesmo tempo
+  // Quadros enquanto a aba está visível. O caminho normal é a corrente (um fluxo só, a ponte empurra cada quadro novo); se ela não passar (navegador sem leitura em
+  // fluxo, nada chegando em 3 s, 2 falhas em 10 s) cai para o plano B: um quadro por consulta, como antes. A economia de dados reabre a corrente com o teto da ponte.
   useEffect(() => {
     let cancelled = false
     let timer: number | undefined
     let abort: AbortController | null = null
     let fails = 0
+    let failures: number[] = []
     const target = { host, token }
 
-    const schedule = (ms: number) => {
-      timer = window.setTimeout(() => void tick(), ms)
-    }
     const show = (blob: Blob) => {
+      meter.current.add(blob.size, Date.now())
       const url = URL.createObjectURL(blob)
       const old = urlRef.current
       urlRef.current = url
       setFrameUrl(url)
       if (old) window.setTimeout(() => URL.revokeObjectURL(old), 1000)
+    }
+    const stopAll = () => {
+      window.clearTimeout(timer)
+      abort?.abort()
+    }
+
+    // ---- plano B: um quadro por consulta ----
+    const schedule = (ms: number) => {
+      timer = window.setTimeout(() => void tick(), ms)
     }
     async function tick() {
       if (cancelled) return
@@ -235,30 +255,102 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
       if (step.kind === 'show' && res.blob) show(res.blob)
       schedule(step.delay)
     }
-    const pause = () => {
-      window.clearTimeout(timer)
-      abort?.abort()
+
+    // ---- corrente ----
+    const fallback = () => {
+      setStreaming(false)
+      setLagging(false)
+      void tick()
+    }
+    const failStream = () => {
+      const noted = noteStreamFailure(failures, Date.now())
+      failures = noted.history
+      if (noted.fallback) return fallback()
+      setLagging(true)
+      timer = window.setTimeout(() => void runStream(), STREAM_RETRY_MS)
+    }
+    async function runStream() {
+      if (cancelled) return
+      if (Date.now() >= sessionRef.current.until) return onEndRef.current('time')
+      abort = new AbortController()
+      const mine = abort
+      let received = false
+      let silent = false
+      // nem o PING do começo chegou: o fluxo não passa por aqui (proxy segurando a resposta)
+      const first = window.setTimeout(() => {
+        if (received) return
+        silent = true
+        mine.abort()
+      }, STREAM_FIRST_MS)
+      let ending: ScreenError | 'time' | null = null
+      const done = await screenStream(target, {
+        save: saveRef.current,
+        signal: mine.signal,
+        onRecord: (record) => {
+          received = true
+          window.clearTimeout(first)
+          setLagging(false)
+          const step = recordStep(record)
+          if (step.kind === 'frame') {
+            setLocked(false)
+            show(new Blob([step.data as BlobPart], { type: 'image/jpeg' }))
+          } else if (step.kind === 'locked') setLocked(true)
+          else if (step.kind === 'end') ending = step.error
+        },
+      })
+      window.clearTimeout(first)
+      if (cancelled) return
+      if (ending) return onEndRef.current(ending)
+      if (silent || done.kind === 'unsupported') return fallback()
+      if (done.kind === 'aborted') return
+      if (done.kind === 'status') {
+        // as recusas do início são as do quadro avulso: 409 acaba, 429 ocupado espera um pouco
+        const step = frameStep(done.status, done.error, null, 0)
+        if (step.kind === 'end') return onEndRef.current(step.error)
+        if (step.kind === 'retry' && done.status === 429) {
+          timer = window.setTimeout(() => void runStream(), step.delay)
+          return
+        }
+      }
+      failStream() // acabou sem a sessão acabar (STOP `captura`, conexão fechada, rede): conta como falha; a segunda em 10 s vai para o plano B
+    }
+
+    const start = () => {
+      if (canStreamBody()) {
+        setStreaming(true)
+        void runStream()
+      } else void tick()
     }
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
-        pause()
-        void tick()
-      } else pause()
+        stopAll()
+        start()
+      } else stopAll()
     }
     document.addEventListener('visibilitychange', onVisible)
     onVisible()
     return () => {
       cancelled = true
-      pause()
+      stopAll()
       document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [host, token, save])
+  // O último quadro fica na tela enquanto a corrente reabre (economia de dados); só ao sair do visualizador a URL local é solta
+  useEffect(
+    () => () => {
       if (urlRef.current) URL.revokeObjectURL(urlRef.current)
       urlRef.current = null
-    }
-  }, [host, token])
+    },
+    [],
+  )
 
-  // Relógio do tempo que falta
+  // Relógio do tempo que falta e o rodapé de quadros por segundo e dados
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 1000)
+    const id = window.setInterval(() => {
+      const t = Date.now()
+      setNow(t)
+      setStats({ rate: meter.current.rate(t), bytes: meter.current.bytes })
+    }, 1000)
     return () => window.clearInterval(id)
   }, [])
 
@@ -305,6 +397,13 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
       }
     } else if (ENDING_ERRORS.includes(result.error)) onEndRef.current(result.error)
     else flash(SCREEN_ERROR_TEXT[result.error])
+  }
+
+  const toggleSave = () => {
+    const next = !save
+    storeSave(next)
+    saveRef.current = next
+    setSave(next)
   }
 
   const toggleImmersive = async () => {
@@ -419,6 +518,13 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
 
       {control && keyboard && <ScreenKeyboard inputRef={typeRef} onTyped={input.typed} onKey={input.key} />}
 
+      {!hideBars && (
+        <p data-screen-stats="" className={`px-3 text-center text-[11px] tabular-nums text-white/45 ${overlay ? 'absolute inset-x-0 bottom-14 z-10' : ''}`}>
+          {footerText(stats.rate, stats.bytes)}
+          {streaming ? '' : ' · quadro a quadro'}
+        </p>
+      )}
+
       {hideBars && (
         <button type="button" onClick={() => setBars(true)} className="absolute left-2 top-2 z-20 flex h-9 items-center rounded-full bg-black/60 px-3 text-xs font-semibold text-white/85 ring-1 ring-white/15 transition active:scale-95">
           Barras
@@ -428,6 +534,9 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
       <div className={`${hideBars ? 'hidden' : 'flex'} items-center gap-2 overflow-x-auto px-3 py-2 ${overlay ? 'absolute inset-x-0 bottom-0 z-10 bg-black/65 backdrop-blur-sm' : ''}`}>
         <ControlSwitch on={control} available={canControl} busy={toggling} onToggle={() => void toggleControl()} />
         {control && <KeyboardChip open={keyboard} onToggle={openKeyboard} />}
+        <button type="button" aria-pressed={save} onClick={toggleSave} className={save ? CHIP_ON : CHIP}>
+          Economia de dados
+        </button>
         {(overlay || canImmersive()) && (
           <button type="button" aria-pressed={overlay} onClick={() => void toggleImmersive()} className={overlay ? CHIP_ON : CHIP}>
             {overlay ? 'Sair da tela cheia' : 'Tela cheia deitada'}

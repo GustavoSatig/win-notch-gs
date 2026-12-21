@@ -1,8 +1,9 @@
 import { noteUrl } from './phone-logic'
 import { parseScreenSession, screenErrorKind, type InputBody, type ScreenError, type ScreenSession } from './screen-logic'
+import { FrameReader, type FrameRecord } from './screen-stream'
 import type { NoteTarget } from './phone-api'
 
-// Cliente da ponte para "Ver e controlar a tela do PC": start, switch, control, input, stop e o quadro (um JPEG por consulta). Mesmas regras do phone-api.ts: o endereço vem do note
+// Cliente da ponte para "Ver e controlar a tela do PC": start, switch, control, input, stop, a corrente de quadros (stream) e o quadro avulso (um JPEG por consulta, plano B). Mesmas regras do phone-api.ts: o endereço vem do note
 // (noteUrl), o token só vai no cabeçalho da chamada a ele, sem cookie, sem seguir redirecionamento e sem Referer. Nada é guardado: o quadro vira um Blob
 // que a tela mostra e solta
 
@@ -123,5 +124,58 @@ export async function screenFrame(note: NoteTarget, signal: AbortSignal): Promis
   } finally {
     window.clearTimeout(timer)
     signal.removeEventListener('abort', stopOuter)
+  }
+}
+
+/** Como a corrente de quadros acabou (o que fazer com cada caso é do Viewer, com o screen-stream.ts) */
+export type StreamEnd =
+  /** a ponte mandou STOP (já foi entregue por onRecord) */
+  | { kind: 'stopped' }
+  /** a conexão fechou sem STOP */
+  | { kind: 'closed' }
+  /** a ponte recusou antes de começar (409 parada, 429 ocupado...) */
+  | { kind: 'status'; status: number; error: unknown }
+  /** sem rede, sem endereço ou registro fora do contrato */
+  | { kind: 'network' }
+  /** este navegador não lê a resposta aos poucos, ou a ponte não respondeu como corrente: vai para o quadro a quadro */
+  | { kind: 'unsupported' }
+  /** o `signal` cancelou (aba escondida, parar, trocar a economia, desmontar) */
+  | { kind: 'aborted' }
+
+/**
+ * Abre a corrente de quadros (GET /api/screen/stream) e entrega cada registro a `onRecord` assim que chega. Só retorna quando ela acaba. `save` liga a economia de dados
+ * (a ponte limita a 960×45 e a no máximo 3 quadros por segundo). Nada é guardado: o quadro só passa por `onRecord`.
+ */
+export async function screenStream(note: NoteTarget, opts: { save: boolean; signal: AbortSignal; onRecord: (record: FrameRecord) => void }): Promise<StreamEnd> {
+  const base = noteUrl(note.host, '/api/screen/stream')
+  if (!base) return { kind: 'network' }
+  const url = opts.save ? `${base}?save=1` : base
+  try {
+    const res = await fetch(url, { ...INIT, headers: auth(note), signal: opts.signal })
+    if (res.status !== 200) {
+      let error: unknown = null
+      try {
+        error = ((await res.json()) as { error?: unknown } | null)?.error
+      } catch {
+        // corpo vazio ou não JSON
+      }
+      return { kind: 'status', status: res.status, error }
+    }
+    if (!res.body || !/^application\/vnd\.notch\.frames\b/i.test(res.headers.get('Content-Type') ?? '')) return { kind: 'unsupported' }
+    const reader = res.body.getReader()
+    const parser = new FrameReader()
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return { kind: 'closed' }
+      for (const record of parser.push(value)) {
+        opts.onRecord(record)
+        if (record.tag === 'STOP') {
+          void reader.cancel().catch(() => {})
+          return { kind: 'stopped' }
+        }
+      }
+    }
+  } catch {
+    return opts.signal.aborted ? { kind: 'aborted' } : { kind: 'network' }
   }
 }

@@ -23,6 +23,7 @@ import {
   type TouchError,
 } from './touchpad-logic'
 import { diffTyped, formatLeft, screenLeftSeconds, TYPE_PAD } from './screen-logic'
+import { useWakeLock } from './use-wake-lock'
 
 // "Touchpad e teclado" no detalhe de um note (aba Tela): o celular vira touchpad e teclado do PC, SEM ver a tela. Um dedo move (toque = clique, segurar = arrastar),
 // dois dedos rolam (toque com dois = botão direito), teclado do celular, fileira de teclas e botões de mídia e volume. O PC mostra "Controle pelo celular" no notch e
@@ -50,6 +51,8 @@ export function PcTouchpad({ note, enabled, volume, gameMode, blocked, onRevoked
   const gesture = useRef(newGesture())
   const inputRef = useRef<HTMLInputElement | null>(null)
   const mirror = useRef(TYPE_PAD)
+  // Com o touchpad aberto o celular não apaga (apagar esconde a aba e a sessão cai)
+  useWakeLock(until !== null)
 
   const finish = useCallback(
     (reason: TouchError | 'time' | 'idle' | 'user') => {

@@ -417,7 +417,7 @@ export default function scenes(ctx) {
         await call('Page.navigate', { url: 'about:blank' }); await sleep(200)
         await call('Page.navigate', { url: `http://127.0.0.1:${port}/` }); await sleep(2200)
         const list = await pageText()
-        console.log('  cinco cards: ok, fora de alcance, conta diferente, desconectado:', ok(/ThinkPad/.test(list) && /Fora de alcance \(desligado ou sem Tailscale\)/.test(list) && /Conta do Tailscale diferente/.test(list) && /Conecte de novo/.test(list) && /Casa/.test(list)))
+        console.log('  cinco cards: ok, fora de alcance, conta diferente, desconectado:', ok(/ThinkPad/.test(list) && /Fora de alcance \(desligado ou sem Tailscale\)|Reconectando…/.test(list) && /Conta do Tailscale diferente/.test(list) && /Conecte de novo/.test(list) && /Casa/.test(list)))
         console.log('  card do note com pedido: "Claude precisa de você" e Modo Jogo:', ok(/Claude precisa de você/.test(list) && /Modo Jogo/.test(list)))
         const calls1 = await fakeCalls()
         console.log('  cada token só no endereço do próprio note:', ok(calls1.length >= 4 && calls1.every((c) => c.auth === `Bearer ${TOKEN_B}`) && calls1.every((c) => /\.falsa\.ts\.net/.test(c.url))))

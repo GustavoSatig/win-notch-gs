@@ -42,6 +42,7 @@ const { answerRequest, createClaudeNotifier } = require('./claude');
 const { createPusher, createPushStore, loadOrCreateVapid, parseSubscription } = require('./push');
 const { isAlive, isGameMode, readPhoneState } = require('./state');
 const { findExe, readTailscale } = require('./tailscale');
+const { createLink } = require('./link');
 const { createOwnerGate } = require('./owner-gate');
 
 const BODY_MAX = 4096;
@@ -139,7 +140,7 @@ async function readJson(req, max = BODY_MAX) {
  * `port` é a porta que vale no Host (a real da ponte; os testes usam uma aleatória). `push` sem valor = rotas de push respondem 404; `actions` sem valor = /api/action e /api/pc respondem 404.
  * `gate` (owner-gate.js) decide o dono; sem ele vale só o `info().owner` (sem dono = 403, nunca 503).
  */
-function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, input, mirror, relay, transfer, inbox, outbox }) {
+function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, input, mirror, relay, transfer, inbox, outbox, link }) {
   const ownerGate = gate || {
     check: (login) => {
       const { owner } = info();
@@ -254,6 +255,18 @@ function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, no
     if (route === '/api/state') {
       if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
       return send(res, 200, readPhoneState(paths, { now, pcName }));
+    }
+    if (link && route === '/api/link') {
+      // Como este celular chega ao PC (direto ou pelo relé) e o que está de pé: só códigos, nunca IP, nome nem login (link.js)
+      if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
+      const way = await link.lookup(String(req.headers['x-forwarded-for'] || ''));
+      let apiDir = false;
+      try {
+        apiDir = fs.statSync(paths.apiRequests).isDirectory();
+      } catch {
+        // sem pasta = API local desligada
+      }
+      return send(res, 200, { path: way.path, region: way.region, checks: { notch: isAlive(paths, now()), api: apiDir, mirror: Boolean(paths.mirrorOn) && fs.existsSync(paths.mirrorOn) } });
     }
     if (route === '/api/device') {
       // "Remover do painel": o aparelho do Bearer se revoga sozinho (depois disso o token dá 401) e leva a inscrição de push
@@ -576,10 +589,10 @@ function parentAlive(pid) {
 /**
  * Sobe a ponte inteira (servidor, vigia, leitura do Tailscale, estado). Devolve { server, stop } ou rejeita com .code 'EADDRINUSE'.
  * Só os testes trocam: `pushTransport` (o POST do push), `pushAfterMs` (20 s), `pushRetryDelaysMs`.
- * @param {{ paths: ReturnType<typeof phonePaths>, port?: number, parent?: number, now?: () => number, exec?: Function, exe?: string | null, onExit?: (code: number) => void, tickMs?: number, tailscaleEveryMs?: number, pushTransport?: import('./push').Transport, pushAfterMs?: number, pushRetryDelaysMs?: number[], actionWaitMs?: number, stateCacheMs?: number }} opcoes
+ * @param {{ paths: ReturnType<typeof phonePaths>, port?: number, parent?: number, now?: () => number, exec?: Function, exe?: string | null, onExit?: (code: number) => void, tickMs?: number, tailscaleEveryMs?: number, pushTransport?: import('./push').Transport, pushAfterMs?: number, pushRetryDelaysMs?: number[], actionWaitMs?: number, stateCacheMs?: number, linkCacheMs?: number }} opcoes
  * `actionWaitMs` (espera da resposta do host, 5 s), `stateCacheMs` (cache do estado do PC, 2 s) e `mirrorHoldMs` (long-poll do espelho, 25 s) e `transferOptions` (espera da resposta da área de transferência, vencimento do texto) só os testes trocam. Mandar do celular (inbox.js): `inboxFreeBytes` (espaço livre), `inboxIdleMs` (30 s) e `inboxResultWaitMs` (10 s) também só os testes trocam.
  */
-async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, tailscaleRetryMs = TAILSCALE_RETRY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, screenOptions, inputOptions, mirrorHoldMs, transferOptions, inboxFreeBytes, inboxIdleMs, inboxResultWaitMs, outboxOptions }) {
+async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, tailscaleRetryMs = TAILSCALE_RETRY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, linkCacheMs, screenOptions, inputOptions, mirrorHoldMs, transferOptions, inboxFreeBytes, inboxIdleMs, inboxResultWaitMs, outboxOptions }) {
   fs.mkdirSync(paths.requests, { recursive: true });
   const log = createLog(paths.log);
   const auth = createAuth({ file: paths.devices, now });
@@ -622,7 +635,8 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   outbox.clearFolder();
   // Dono e nome da máquina que valem: aguentam um soluço da leitura do Tailscale (owner-gate.js); `check` pede nova leitura quando o dono ainda é desconhecido
   const gate = createOwnerGate({ now, refresh: () => void refreshTailscale() });
-  const server = createServer({ paths, auth, info: () => gate.effective(), gate, port, log, now, push, actions, screen, input, mirror, relay, transfer, inbox, outbox });
+  const link = createLink({ exe: exePath, exec, now, log, cacheMs: linkCacheMs });
+  const server = createServer({ paths, auth, info: () => gate.effective(), gate, port, log, now, push, actions, screen, input, mirror, relay, transfer, inbox, outbox, link });
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);

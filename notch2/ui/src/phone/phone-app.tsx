@@ -13,6 +13,7 @@ import { cleanLabel, type RemovalRisk, type TailnetNote } from './panel-store'
 import { dateText, ERROR_TEXT, guessDeviceName, type AnswerBody, type ApiErrorKind, type NoteTab, type PhoneStateData, type PushStatus } from './phone-logic'
 import { ClaudeSessions, TabBar } from './note-tabs'
 import { PhoneErrorBoundary } from './error-boundary'
+import { ConnectionSeal } from './connection'
 import { PhoneNotch } from './notch-remote'
 import { PushCard } from './push-card'
 import { RequestCard } from './requests'
@@ -234,6 +235,7 @@ export function NoteDetail({
         </button>
         <h1 className="min-w-0 truncate text-xl font-semibold">{note.label}</h1>
       </div>
+      <ConnectionSeal key={`seal-${id}-${token}`} note={{ host, token }} />
       {link === 'retrying' && !error && (
         <p role="status" className="rounded-xl bg-white/[0.06] px-3 py-2 text-sm text-white/70">
           {RETRYING_TEXT}

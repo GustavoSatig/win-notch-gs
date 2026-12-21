@@ -1,0 +1,49 @@
+{
+ "Version": "1.80.0",
+ "BackendState": "Running",
+ "Self": {
+  "ID": "n1",
+  "UserID": 4242,
+  "HostName": "avell",
+  "DNSName": "avell.tail1234.ts.net.",
+  "Online": true
+ },
+ "User": {
+  "4242": {
+   "ID": 4242,
+   "LoginName": "Dono@Example.com",
+   "DisplayName": "Dono"
+  }
+ },
+ "Peer": {
+  "k1": {
+   "ID": "n2",
+   "HostName": "celular-falso",
+   "DNSName": "celular-falso.tail1234.ts.net.",
+   "OS": "android",
+   "UserID": 4242,
+   "TailscaleIPs": [
+    "100.101.102.103",
+    "fd7a:115c:a1e0::1234:5678"
+   ],
+   "Online": true,
+   "Active": true,
+   "CurAddr": "203.0.113.5:41641",
+   "Relay": "sao"
+  },
+  "k2": {
+   "ID": "n3",
+   "HostName": "SEGREDO-NOTE",
+   "DNSName": "segredo-note.tail1234.ts.net.",
+   "OS": "windows",
+   "UserID": 4242,
+   "TailscaleIPs": [
+    "100.101.102.104"
+   ],
+   "Online": true,
+   "Active": false,
+   "CurAddr": "",
+   "Relay": ""
+  }
+ }
+}

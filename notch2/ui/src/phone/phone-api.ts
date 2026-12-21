@@ -5,6 +5,7 @@ import { parseShortcuts, type ShortcutsData } from './shortcuts-logic'
 import { clipErrorKind, parseClipInfo, type ClipErrorKind, type ClipInfo } from './clipboard-logic'
 import { downloadErrorKind, parseOutbox, type DownloadErrorKind, type OutboxFile } from './download-logic'
 import { shareErrorKind, type ShareError } from './share-logic'
+import { parseLink, type LinkInfo } from './connection-logic'
 import { classifyFailure, EMPTY_HEALTH, recordFailure, recordSuccess, requestTimeoutMs, type LinkHealth } from './link-health'
 import { answerErrorKind, errorKind, noteUrl, parseState, type AnswerBody, type ApiErrorKind, type PhoneStateData } from './phone-logic'
 
@@ -89,6 +90,16 @@ export async function fetchState(note: NoteTarget): Promise<ApiResult<PhoneState
   const { status, json } = await call(note.host, '/api/state', { headers: auth(note) })
   if (status === 200) {
     const data = parseState(json)
+    return data ? { ok: true, data } : { ok: false, error: 'server' }
+  }
+  return { ok: false, error: errorKind(status, 'state') }
+}
+
+/** Como este celular chega ao PC (direta ou pelo relé) e o que está de pé no PC: só códigos, nunca IP nem nome. 404 = notch de versão sem esta rota (vira erro 'server') */
+export async function fetchLink(note: NoteTarget): Promise<ApiResult<LinkInfo>> {
+  const { status, json } = await call(note.host, '/api/link', { headers: auth(note) })
+  if (status === 200) {
+    const data = parseLink(json)
     return data ? { ok: true, data } : { ok: false, error: 'server' }
   }
   return { ok: false, error: errorKind(status, 'state') }

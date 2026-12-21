@@ -48,8 +48,8 @@ function request(port, { method = 'GET', url = '/', headers = {}, body, host }) 
   });
 }
 
-/** Sobe a ponte. extra: { pushTransport, pushAfterMs, pushRetryDelaysMs, dnsName } (dnsName troca o nome da máquina do Tailscale falso) */
-async function boot({ dnsName, ...extra } = {}) {
+/** Sobe a ponte. extra: { pushTransport, pushAfterMs, pushRetryDelaysMs, dnsName, statusJson } (dnsName troca o nome da máquina do Tailscale falso; statusJson é o texto inteiro do `status --json`) */
+async function boot({ dnsName, statusJson, ...extra } = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'celular-p2-'));
   const dist = path.join(base, 'dist');
   fs.mkdirSync(dist, { recursive: true });
@@ -60,7 +60,7 @@ async function boot({ dnsName, ...extra } = {}) {
   const port = await freePort();
   const exec = async (_e, args) => {
     const k = args.join(' ');
-    if (k === 'status --json') return { stdout: dnsName ? fx('status-ok.json').replace('avell.tail1234.ts.net', dnsName) : fx('status-ok.json') };
+    if (k === 'status --json') return { stdout: statusJson ? statusJson : dnsName ? fx('status-ok.json').replace('avell.tail1234.ts.net', dnsName) : fx('status-ok.json') };
     if (k === 'serve status --json') return { stdout: fx('serve-ok.json').replace('47630', String(port)) };
     throw new Error('?');
   };
@@ -220,4 +220,4 @@ const cleanup = (env) => {
   fs.rmSync(env.base, { recursive: true, force: true });
 };
 
-module.exports = { OWNER, sleep, b64u, freePort, request, boot, asOwner, bearer, pairDevice, call, writeRequest, QUESTIONS, fakePushServer, fakeDevice, decryptPush, hkdf, fakeApiHost, cleanup };
+module.exports = { OWNER, fx, sleep, b64u, freePort, request, boot, asOwner, bearer, pairDevice, call, writeRequest, QUESTIONS, fakePushServer, fakeDevice, decryptPush, hkdf, fakeApiHost, cleanup };

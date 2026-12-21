@@ -93,4 +93,39 @@ async function readTailscale({ exe, port, exec = defaultExec }) {
   return { tailscale: 'ok', serve, dnsName: status.dnsName, owner: status.owner };
 }
 
-module.exports = { findExe, readTailscale, parseStatus, parseServe, defaultExec, WIN_EXE };
+/**
+ * `tailscale status --json` -> os outros aparelhos da tailnet e como cada um chega aqui (só na memória: IPs e nomes nunca saem da ponte).
+ * `path`: 'direct' = `CurAddr` preenchido · 'relay' = sem endereço direto e `Relay` é um código de relé (ex.: `sao`) · 'idle' = nenhum dos dois (sem tráfego).
+ * @param {string} text
+ * @returns {{ selfUserId: number | null, peers: { ips: string[], path: 'direct' | 'relay' | 'idle', region: string | null, active: boolean, os: string, userId: number | null }[] } | null} null = não é o JSON esperado
+ */
+function parsePeers(text) {
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!json || typeof json !== 'object' || typeof json.BackendState !== 'string') return null;
+  const self = json.Self && typeof json.Self === 'object' ? json.Self : null;
+  const selfUserId = self && Number.isInteger(self.UserID) ? self.UserID : null;
+  const raw = json.Peer && typeof json.Peer === 'object' ? Object.values(json.Peer) : [];
+  const peers = [];
+  for (const peer of raw) {
+    if (!peer || typeof peer !== 'object') continue;
+    const relay = typeof peer.Relay === 'string' ? peer.Relay.trim().toLowerCase() : '';
+    const direct = typeof peer.CurAddr === 'string' && peer.CurAddr.trim() !== '';
+    const region = /^[a-z0-9-]{2,12}$/.test(relay) ? relay : null;
+    peers.push({
+      ips: Array.isArray(peer.TailscaleIPs) ? peer.TailscaleIPs.filter((ip) => typeof ip === 'string').slice(0, 4) : [],
+      path: direct ? 'direct' : region ? 'relay' : 'idle',
+      region: direct ? null : region,
+      active: peer.Active === true,
+      os: typeof peer.OS === 'string' ? peer.OS.toLowerCase().slice(0, 16) : '',
+      userId: Number.isInteger(peer.UserID) ? peer.UserID : null,
+    });
+  }
+  return { selfUserId, peers };
+}
+
+module.exports = { findExe, readTailscale, parseStatus, parseServe, parsePeers, defaultExec, WIN_EXE };

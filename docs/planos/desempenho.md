@@ -28,6 +28,19 @@ Ryzen 7 7735HS (16 threads), Radeon integrada, escala 125 %. Notch aberto às 20
 - **Modo Jogo:** criar o `modo-jogo.ativo` à mão manda os pedidos de todas as sessões do Claude para o terminal; não foi criado. Pelo código seguem ligados: mídia a cada 3 s, chip a cada 3 s, espelho a 4 Hz, bateria HID a cada 2 min, agenda, impressora, celular a cada 5 s, relógio e FPS a 1 Hz [V].
 - **Tela cheia:** o host só esconde a janela (`ShowWindow 0`, `monitors.ps1` l. 184-189); não há `IsVisible`, `TrySuspendAsync` nem `MemoryUsageTargetLevel` [V]. O renderer provavelmente continua com relógio, timers e desenho [S].
 
+**Base no Avell (21/12, `scripts/medir-notch.ps1`) [V]:** i9-12900HX (24 threads), notch aberto às ~9h35 com `-Reabrir`, cena `fechado` medida às 9h54 por 60 s, ajustes como estão no Avell. JSON fora do repo em `C:\Projetos\Pessoal\notch-medicao\`.
+
+| Papel | CPU (% de 1 núcleo) | Trocas/s | WS MB (privada) |
+| :--- | ---: | ---: | ---: |
+| host | **1,24** | **175** | 121 (235) |
+| WebView2 GPU | 0,75 | 71 | 95 (98) |
+| WebView2 renderer | 0,41 | 61 | 117 (60) |
+| WebView2 browser, utilitários, crashpad | 0 | ~3 | 125 + 34 + 22 + 13 |
+| ponte do celular (node + conhost) | 0,36 | 7 | 54 + 16 |
+| **Total (10 processos)** | **2,76** | **316** | **595 (505)** |
+
+GPU 3D 0,11 %, 36 MB dedicados; 270 threads, 5338 handles; nenhum filho novo na janela. **Cenas que dependem do Gustavo** (aberto com o mouse em cima, sem segundos, sem Claude Desktop, sem espelho, tela cheia com vídeo e com CS2, Modo Jogo) ficaram para a rodada de testes com ele; DS2 e DS4 abriram comparando com o `fechado`.
+
 ## 1. Onde está o gasto
 1. **Ninguém dorme em jogo nem em tela cheia [V].** Pausam só uso ao vivo, Trabalho, notificações, tecla Win, Alt+Tab e aviso das teclas. O WebView2 nunca é avisado de que está escondido.
 2. **Leitura da tela do Claude Desktop [V]** (`claude-desktop.cs`): `FindAll` de botões a cada 2,5 s (~50 ms pelo comentário). Para só no Modo Jogo, não em tela cheia. Um cliente UIA lendo um app Chromium também costuma deixar a acessibilidade dele ligada, pesando no próprio Claude Desktop [S].

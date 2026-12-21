@@ -10,6 +10,7 @@
 // entra em falso-pedidos.log como `controle <linha>` (os quadros continuam `pedido <linha>`). Modo do controle (arquivo <dados>\falso-controle.txt, lido a cada linha):
 //   ok (padrão)   nega-controle / nega-anticheat / nega-pedido / nega-falhou = NEGA com o motivo      pausado = PAUS 2400      limite = LIMI
 //   travado = TRAV      parar = STOP e sai      mudo = não responde      cair = sai sem responder
+//   apos-<n>-<modo> (ex.: apos-2-pausado) = as n primeiras linhas depois de escrever o modo dão OKAY, as outras seguem o <modo> (lote que para no meio)
 // FALSO_ATRASO_MS = quanto o quadro demora a ser respondido (para provar que o quadro e o controle não se misturam).
 // FALSO_TAMANHO = tamanho em bytes do "JPEG" de mentira (para encher os buffers da rede nos testes da corrente de quadros).
 const fs = require('fs');
@@ -67,6 +68,8 @@ const authFor = () => {
 const authorized = () => Boolean(authFor());
 const DELAY = Number(process.env.FALSO_ATRASO_MS || 0);
 /** Linha de controle: responde como o tela.cs (a ponte já validou o formato; o capturador de verdade confere de novo) */
+let lastLater = '';
+let laterCount = 0;
 function handleInput(line) {
   note(`controle ${line}`);
   const auth = authFor();
@@ -75,7 +78,16 @@ function handleInput(line) {
     setTimeout(() => process.exit(0), 20);
     return false;
   }
-  const mode = controlMode();
+  let mode = controlMode();
+  // apos-<n>-<modo>: as n primeiras linhas depois de o modo ser escrito dão OKAY, as seguintes seguem o <modo> (testa o lote que para no meio)
+  const later = /^apos-(\d+)-(.+)$/.exec(mode);
+  if (later) {
+    if (mode !== lastLater) {
+      lastLater = mode;
+      laterCount = 0;
+    }
+    mode = laterCount++ >= Number(later[1]) ? later[2] : 'ok';
+  }
   if (mode === 'parar') {
     reply('STOP');
     setTimeout(() => process.exit(0), 20);

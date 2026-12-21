@@ -9,6 +9,7 @@ import {
   pinchView,
   SCROLL_EVERY_MS,
   TAP_SLOP_PX,
+  TWO_TAP_MS,
   wheelFromDrag,
   type Point,
   type Size,
@@ -23,6 +24,8 @@ import {
 //   um dedo andando, com zoom > 1×   = arrasta a imagem
 //   dois dedos abrindo ou fechando   = pinça (zoom de 1× a 4× em volta do ponto entre os dedos)
 //   dois dedos juntos e andando      = rolagem no modo Controlar; arrasto da imagem fora dele
+// Modo Touchpad (`pad`, só com o Controlar ligado): um dedo andando move o ponteiro (onPadMove com o quanto o dedo andou), um toque clica onde o ponteiro está (onPadTap),
+// dois dedos que tocam e soltam rápido = clique direito (onPadRightTap), dois dedos andando = rolagem; segurar não faz nada.
 // Um terceiro dedo, ou o dedo que sobra depois de dois, não faz nada até soltar tudo.
 
 export interface ViewGestureOptions {
@@ -37,11 +40,17 @@ export interface ViewGestureOptions {
   onTap: (at: Point, button: 'left' | 'right') => void
   /** `wheel` em unidades de roda (negativo = para baixo); `first` = primeiro comando deste gesto (leva a posição dos dedos) */
   onScroll: (wheel: number, at: Point, first: boolean) => void
+  /** Touchpad: o dedo anda e o ponteiro anda junto; os toques não dependem de onde o dedo está */
+  pad?: boolean
+  /** quanto o dedo andou desde o último aviso (px na caixa) */
+  onPadMove?: (dx: number, dy: number) => void
+  onPadTap?: () => void
+  onPadRightTap?: () => void
 }
 
 type Gesture =
-  | { kind: 'one'; start: Point; t0: number; view0: View; moved: boolean; longPressed: boolean }
-  | { kind: 'two'; start: { dist: number; center: Point }; view0: View; mode: TwoFingers; lastY: number; pending: number; lastSentAt: number; sent: boolean }
+  | { kind: 'one'; start: Point; last: Point; t0: number; view0: View; moved: boolean; longPressed: boolean }
+  | { kind: 'two'; start: { dist: number; center: Point }; t0: number; view0: View; mode: TwoFingers; lastY: number; pending: number; lastSentAt: number; sent: boolean }
   | { kind: 'idle' }
 
 export interface Geometry {
@@ -113,9 +122,9 @@ export function useViewGestures(options: ViewGestureOptions) {
     pointers.current.set(e.pointerId, p)
     const count = pointers.current.size
     if (count === 1) {
-      const one: Gesture = { kind: 'one', start: p, t0: Date.now(), view0: view.current, moved: false, longPressed: false }
+      const one: Gesture = { kind: 'one', start: p, last: p, t0: Date.now(), view0: view.current, moved: false, longPressed: false }
       gesture.current = one
-      if (latest.current.control) {
+      if (latest.current.control && !latest.current.pad) {
         longTimer.current = window.setTimeout(() => {
           if (gesture.current === one && !one.moved) {
             one.longPressed = true
@@ -129,7 +138,7 @@ export function useViewGestures(options: ViewGestureOptions) {
       const two = pair()
       if (!two) return
       const center = middle(two[0], two[1])
-      gesture.current = { kind: 'two', start: { dist: distance(two[0], two[1]), center }, view0: view.current, mode: 'undecided', lastY: center.y, pending: 0, lastSentAt: 0, sent: false }
+      gesture.current = { kind: 'two', start: { dist: distance(two[0], two[1]), center }, t0: Date.now(), view0: view.current, mode: 'undecided', lastY: center.y, pending: 0, lastSentAt: 0, sent: false }
     } else {
       clearLong()
       gesture.current = { kind: 'idle' }
@@ -146,7 +155,16 @@ export function useViewGestures(options: ViewGestureOptions) {
     if (gst.kind === 'one') {
       if (!gst.moved && distance(p, gst.start) > TAP_SLOP_PX) {
         gst.moved = true
+        gst.last = gst.start // o que o dedo andou até passar da folga também conta
         clearLong()
+      }
+      if (gst.moved && latest.current.control && latest.current.pad) {
+        // Touchpad: o ponteiro anda o que o dedo andou (a imagem não se arrasta com um dedo)
+        const dx = p.x - gst.last.x
+        const dy = p.y - gst.last.y
+        gst.last = p
+        if (dx !== 0 || dy !== 0) latest.current.onPadMove?.(dx, dy)
+        return
       }
       if (gst.moved && gst.view0.zoom > 1.001) emit(clampView({ zoom: gst.view0.zoom, x: gst.view0.x + p.x - gst.start.x, y: gst.view0.y + p.y - gst.start.y }, g.box, g.shown))
       return
@@ -194,6 +212,8 @@ export function useViewGestures(options: ViewGestureOptions) {
     if (pointers.current.size > 0) {
       // Sobrou um dedo depois de dois (ou de três): nada até soltar todos
       clearLong()
+      // Touchpad: dois dedos que tocaram e soltaram rápido, sem pinça nem rolagem = clique direito
+      if (!cancelled && gst && gst.kind === 'two' && gst.mode === 'undecided' && pointers.current.size === 1 && latest.current.control && latest.current.pad && Date.now() - gst.t0 <= TWO_TAP_MS) latest.current.onPadRightTap?.()
       gesture.current = { kind: 'idle' }
       return
     }
@@ -202,6 +222,11 @@ export function useViewGestures(options: ViewGestureOptions) {
     if (cancelled || !gst || gst.kind !== 'one' || gst.moved || gst.longPressed) return
     const now = Date.now()
     if (now - gst.t0 >= LONG_PRESS_MS && latest.current.control) return
+    if (latest.current.control && latest.current.pad) {
+      lastTap.current = null
+      latest.current.onPadTap?.()
+      return
+    }
     if (latest.current.control) {
       lastTap.current = null
       latest.current.onTap(p, 'left')

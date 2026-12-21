@@ -333,8 +333,14 @@ export function wheelFromDrag(dy: number, zoom: number): number {
 
 // ---------- controle: o que vai à ponte ----------
 
-/** Teclas especiais da fileira (a ponte e o capturador aceitam só estas) */
-export const SPECIAL_KEYS = ['enter', 'backspace', 'tab', 'esc', 'left', 'up', 'down', 'right', 'win'] as const
+/**
+ * Teclas e combinações que a ponte e o capturador aceitam (a MESMA lista de phone/screen.js `KEYS` e de phone/tela.cs; um teste compara as três, na mesma ordem).
+ * As simples podem repetir (`repeat`); as combinações (com `+`) saem num SendInput só, com o modificador sempre solto no fim, e não repetem. Sem Win+qualquer coisa nem Ctrl+Alt+Del.
+ */
+export const SPECIAL_KEYS = [
+  'enter', 'backspace', 'tab', 'esc', 'up', 'down', 'left', 'right', 'win', 'delete', 'home', 'end', 'pageup', 'pagedown', 'space', 'f5', 'f11',
+  'shift+tab', 'alt+tab', 'alt+f4', 'ctrl+a', 'ctrl+c', 'ctrl+v', 'ctrl+x', 'ctrl+z', 'ctrl+y', 'ctrl+f', 'ctrl+s', 'ctrl+w', 'ctrl+t', 'ctrl+l',
+] as const
 export type SpecialKey = (typeof SPECIAL_KEYS)[number]
 export const KEY_LABELS: Record<SpecialKey, { label: string; aria: string }> = {
   enter: { label: 'Enter', aria: 'Enter' },
@@ -346,7 +352,39 @@ export const KEY_LABELS: Record<SpecialKey, { label: string; aria: string }> = {
   down: { label: '↓', aria: 'Seta para baixo' },
   right: { label: '→', aria: 'Seta para a direita' },
   win: { label: 'Win', aria: 'Tecla Windows' },
+  delete: { label: 'Del', aria: 'Delete' },
+  home: { label: 'Home', aria: 'Home' },
+  end: { label: 'End', aria: 'End' },
+  pageup: { label: 'PgUp', aria: 'Página para cima' },
+  pagedown: { label: 'PgDn', aria: 'Página para baixo' },
+  space: { label: 'Espaço', aria: 'Espaço' },
+  f5: { label: 'F5', aria: 'F5, atualizar' },
+  f11: { label: 'F11', aria: 'F11, tela cheia' },
+  'shift+tab': { label: 'Shift+Tab', aria: 'Shift mais Tab, campo anterior' },
+  'alt+tab': { label: 'Alt+Tab', aria: 'Alt mais Tab, trocar de janela' },
+  'alt+f4': { label: 'Alt+F4', aria: 'Alt mais F4, fechar a janela' },
+  'ctrl+a': { label: 'Ctrl+A', aria: 'Control mais A, selecionar tudo' },
+  'ctrl+c': { label: 'Ctrl+C', aria: 'Control mais C, copiar' },
+  'ctrl+v': { label: 'Ctrl+V', aria: 'Control mais V, colar' },
+  'ctrl+x': { label: 'Ctrl+X', aria: 'Control mais X, recortar' },
+  'ctrl+z': { label: 'Ctrl+Z', aria: 'Control mais Z, desfazer' },
+  'ctrl+y': { label: 'Ctrl+Y', aria: 'Control mais Y, refazer' },
+  'ctrl+f': { label: 'Ctrl+F', aria: 'Control mais F, procurar' },
+  'ctrl+s': { label: 'Ctrl+S', aria: 'Control mais S, salvar' },
+  'ctrl+w': { label: 'Ctrl+W', aria: 'Control mais W, fechar a aba' },
+  'ctrl+t': { label: 'Ctrl+T', aria: 'Control mais T, nova aba' },
+  'ctrl+l': { label: 'Ctrl+L', aria: 'Control mais L, barra de endereço' },
 }
+
+/** Fileira de teclas sempre à mão (duas linhas); o resto fica atrás de "Mais teclas" */
+export const KEY_ROWS: readonly (readonly SpecialKey[])[] = [
+  ['esc', 'tab', 'left', 'up', 'down', 'right', 'delete'],
+  ['ctrl+c', 'ctrl+v', 'ctrl+z', 'ctrl+a', 'alt+tab'],
+]
+export const MORE_KEYS: readonly SpecialKey[] = ['enter', 'backspace', 'space', 'home', 'end', 'pageup', 'pagedown', 'f5', 'f11', 'shift+tab', 'ctrl+x', 'ctrl+y', 'ctrl+f', 'ctrl+s', 'ctrl+t', 'ctrl+l', 'ctrl+w', 'alt+f4', 'win']
+/** Teclas que fecham coisas: o primeiro toque pede confirmação (o segundo, em até CLOSE_CONFIRM_MS, manda) */
+export const CLOSING_KEYS: readonly SpecialKey[] = ['alt+f4', 'ctrl+w']
+export const CLOSE_CONFIRM_MS = 3000
 
 /** Corpo de POST /api/screen/input; x e y = fração do quadro (0 a 1), juntos ou nenhum */
 export type InputBody =
@@ -355,6 +393,98 @@ export type InputBody =
   | { kind: 'scroll'; dy: number; x?: number; y?: number }
   | { kind: 'text'; text: string }
   | { kind: 'key'; key: SpecialKey; repeat?: number }
+/** Vários comandos num pedido só (1 a BATCH_MAX); a ponte faz em ordem e para no primeiro que falhar */
+export type BatchBody = { events: InputBody[] }
+
+// ---------- lote: os comandos do dedo juntados a cada 40 ms ----------
+
+/** Quanto a ponte aceita por pedido: no máximo 32 comandos e peso 30 (o limite de 30 eventos por segundo) */
+export const BATCH_MAX = 32
+export const BATCH_WEIGHT_MAX = 30
+/** Os comandos soltos esperam até tanto (ms) para sair juntos; o primeiro de uma pausa sai na hora */
+export const BATCH_MS = 40
+/** Um comando solto que esperou mais que isto (ms) é descartado: um clique atrasado cairia no lugar errado */
+export const STALE_MS = 1500
+
+/** Quantos eventos o comando conta nos 30 por segundo (a ponte usa a mesma conta): ponto + clique/rolagem = 2, tecla repetida = repeat */
+export function inputWeight(body: InputBody): number {
+  if (body.kind === 'key') return body.repeat ?? 1
+  if ((body.kind === 'click' || body.kind === 'scroll') && body.x !== undefined) return 2
+  return 1
+}
+
+export interface Queued {
+  body: InputBody
+  /** quando entrou na fila (ms) */
+  at: number
+}
+
+/** Põe o comando na fila: entre dois cliques (ou rolagens) vale só o último movimento; um movimento novo troca o que estava no fim da fila */
+export function pushLoose(queue: Queued[], body: InputBody, at: number): Queued[] {
+  const last = queue[queue.length - 1]
+  if (body.kind === 'move' && last && last.body.kind === 'move') return [...queue.slice(0, -1), { body, at }]
+  return [...queue, { body, at }]
+}
+
+/** O próximo lote da fila: tira o que esperou demais e leva comandos até BATCH_MAX e peso BATCH_WEIGHT_MAX (o resto fica) */
+export function takeBatch(queue: Queued[], now: number): { items: Queued[]; rest: Queued[] } {
+  const fresh = queue.filter((q) => now - q.at <= STALE_MS)
+  const items: Queued[] = []
+  let weight = 0
+  for (const q of fresh) {
+    const w = inputWeight(q.body)
+    if (items.length >= BATCH_MAX || weight + w > BATCH_WEIGHT_MAX) break
+    items.push(q)
+    weight += w
+  }
+  return { items, rest: fresh.slice(items.length) }
+}
+
+/** Corpo do pedido: um comando sozinho vai como sempre (ponte antiga entende); dois ou mais vão em `events` */
+export function batchBody(bodies: InputBody[]): InputBody | BatchBody {
+  return bodies.length === 1 ? bodies[0] : { events: bodies }
+}
+
+// ---------- touchpad dentro da tela ----------
+
+export type ScreenMode = 'direct' | 'pad'
+
+/** Um dedo anda `dx`, `dy` (px na caixa) e o ponteiro anda o mesmo sobre o que se vê: dividido pelo zoom. `pos` e o resultado são frações do quadro (0 a 1), presas às bordas */
+export function padMove(pos: Point, dx: number, dy: number, shown: Size, zoom: number): Point {
+  if (!(shown.w > 0 && shown.h > 0) || !(zoom > 0)) return pos
+  const clamp = (v: number) => Math.max(0, Math.min(1, v))
+  return { x: clamp(pos.x + dx / (shown.w * zoom)), y: clamp(pos.y + dy / (shown.h * zoom)) }
+}
+
+/** O contrário de pointToFrame: onde o ponto do quadro (0 a 1) aparece na caixa (px), com o zoom e o deslocamento */
+export function frameToPoint(frame: Point, view: View, box: Size, shown: Size): Point {
+  const cx = box.w / 2
+  const cy = box.h / 2
+  const ox = (box.w - shown.w) / 2 + frame.x * shown.w
+  const oy = (box.h - shown.h) / 2 + frame.y * shown.h
+  return { x: cx + view.x + view.zoom * (ox - cx), y: cy + view.y + view.zoom * (oy - cy) }
+}
+
+/** Fica este tanto (px) de folga entre o ponteiro e a borda da caixa quando a imagem acompanha o ponteiro */
+export const FOLLOW_MARGIN_PX = 28
+
+/** Com zoom, o ponteiro não pode sair da caixa: a imagem se desloca só o que falta para ele voltar à vista (com folga) */
+export function followPointer(view: View, box: Size, shown: Size, frame: Point): View {
+  if (view.zoom <= 1.001) return view
+  const at = frameToPoint(frame, view, box, shown)
+  const margin = Math.min(FOLLOW_MARGIN_PX, box.w / 4, box.h / 4)
+  let dx = 0
+  let dy = 0
+  if (at.x < margin) dx = margin - at.x
+  else if (at.x > box.w - margin) dx = box.w - margin - at.x
+  if (at.y < margin) dy = margin - at.y
+  else if (at.y > box.h - margin) dy = box.h - margin - at.y
+  if (dx === 0 && dy === 0) return view
+  return clampView({ zoom: view.zoom, x: view.x + dx, y: view.y + dy }, box, shown)
+}
+
+/** Dois dedos que tocam e soltam rápido (sem andar nem abrir) = clique direito no modo Touchpad */
+export const TWO_TAP_MS = 350
 
 /** Limites que a ponte também confere */
 export const TEXT_MAX = 500

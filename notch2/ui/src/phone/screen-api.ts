@@ -1,5 +1,5 @@
 import { noteUrl } from './phone-logic'
-import { parseScreenSession, screenErrorKind, type InputBody, type ScreenError, type ScreenSession, type ViewBody } from './screen-logic'
+import { parseScreenSession, screenErrorKind, type BatchBody, type InputBody, type ScreenError, type ScreenSession, type ViewBody } from './screen-logic'
 import { FrameReader, type FrameRecord } from './screen-stream'
 import type { NoteTarget } from './phone-api'
 
@@ -56,26 +56,29 @@ export interface InputResponse {
   status: number
   error: unknown
   ms?: unknown
+  /** só no lote: quantos comandos a ponte já tinha feito quando respondeu (antes do erro, se houve) */
+  done?: number
 }
 
 /**
- * Manda UM comando de mouse ou teclado (move, click, scroll, text, key). Só funciona com o controle ligado. O texto vai só no corpo desta chamada:
- * nada é guardado aqui nem no celular depois da resposta. Sem resposta em 6 s = status 0
+ * Manda UM comando de mouse ou teclado (move, click, scroll, text, key) ou um lote ({ events: [...] }, 1 a 32). Só funciona com o controle ligado. O texto vai só
+ * no corpo desta chamada: nada é guardado aqui nem no celular depois da resposta. Sem resposta em 6 s = status 0
  */
-export async function screenInput(note: NoteTarget, body: InputBody): Promise<InputResponse> {
+export async function screenInput(note: NoteTarget, body: InputBody | BatchBody): Promise<InputResponse> {
   const url = noteUrl(note.host, '/api/screen/input')
   if (!url) return { status: 0, error: null }
   const abort = new AbortController()
   const timer = window.setTimeout(() => abort.abort(), INPUT_TIMEOUT_MS)
   try {
     const res = await fetch(url, { ...INIT, method: 'POST', headers: { ...auth(note), 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: abort.signal })
-    let json: { error?: unknown; ms?: unknown } | null = null
+    let json: { error?: unknown; ms?: unknown; done?: unknown } | null = null
     try {
-      json = (await res.json()) as { error?: unknown; ms?: unknown } | null
+      json = (await res.json()) as { error?: unknown; ms?: unknown; done?: unknown } | null
     } catch {
       // corpo vazio ou não JSON
     }
-    return { status: res.status, error: json?.error, ms: json?.ms }
+    const done = typeof json?.done === 'number' && Number.isInteger(json.done) && json.done >= 0 ? json.done : undefined
+    return done === undefined ? { status: res.status, error: json?.error, ms: json?.ms } : { status: res.status, error: json?.error, ms: json?.ms, done }
   } catch {
     return { status: 0, error: null }
   } finally {

@@ -1,14 +1,32 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { screenInput } from './screen-api'
-import { inputNotice, inputStep, pushKey, pushTyped, typedBodies, cleanTyped, type InputBody, type InputStep, type ScreenError, type SpecialKey, type TypedOp } from './screen-logic'
+import {
+  batchBody,
+  BATCH_MS,
+  inputNotice,
+  inputStep,
+  pushKey,
+  pushLoose,
+  pushTyped,
+  takeBatch,
+  typedBodies,
+  cleanTyped,
+  type InputBody,
+  type InputStep,
+  type Queued,
+  type ScreenError,
+  type SpecialKey,
+  type TypedOp,
+} from './screen-logic'
 import type { NoteTarget } from './phone-api'
 
-// Envio dos comandos de mouse e teclado do visualizador. Toque e rolagem vão soltos (se a rede estiver devagar, o que passa de 3 em andamento é descartado: um
-// clique atrasado cairia no lugar errado). O que se digita entra numa fila e vai em ordem, um pedido por vez; quando o PC pede calma (429) tenta de novo, e quando
-// o controle pausa, desliga ou o PC bloqueia, o resto da fila é descartado: digitar mais tarde, em outra janela, é pior que perder. Nada do que se digita é
-// guardado: o texto só passa por esta fila e pelo corpo do pedido.
+// Envio dos comandos de mouse e teclado do visualizador. Toque, movimento e rolagem entram numa fila que sai em lote a cada 40 ms (o primeiro depois de uma pausa
+// sai na hora; entre dois cliques vale o último movimento); só um pedido de lote anda por vez e o que esperou demais é descartado (um clique atrasado cairia no
+// lugar errado). O que se digita entra em outra fila e vai em ordem, um pedido por vez; quando o PC pede calma (429) tenta de novo, e quando o controle pausa,
+// desliga ou o PC bloqueia, o resto das duas filas é descartado: digitar mais tarde, em outra janela, é pior que perder. Nada do que se digita é guardado: o
+// texto só passa por esta fila e pelo corpo do pedido.
 
-const MAX_IN_FLIGHT = 3
+const MAX_IN_FLIGHT = 1
 const SLOW_RETRY_MS = 150
 const FAIL_RETRY_MS = 400
 const FAIL_TRIES = 2
@@ -29,9 +47,13 @@ export function useScreenInput(note: NoteTarget, events: ScreenInputEvents) {
   const alive = useRef(true)
   const latest = useRef(events)
   const queue = useRef<TypedOp[]>([])
+  const loose = useRef<Queued[]>([])
   const pumping = useRef(false)
   const pausedUntil = useRef(0)
   const inFlight = useRef(0)
+  const lastSent = useRef(0)
+  /** ponte antiga: não conhece `events` (recusa o lote com 400); passa a mandar um comando por pedido */
+  const single = useRef(false)
 
   useEffect(() => {
     latest.current = events
@@ -41,6 +63,7 @@ export function useScreenInput(note: NoteTarget, events: ScreenInputEvents) {
     return () => {
       alive.current = false
       queue.current = []
+      loose.current = []
     }
   }, [])
 
@@ -55,26 +78,73 @@ export function useScreenInput(note: NoteTarget, events: ScreenInputEvents) {
   }, [])
 
   const request = useCallback(
-    async (body: InputBody): Promise<InputStep> => {
+    async (body: InputBody | { events: InputBody[] }): Promise<InputStep & { done?: number }> => {
       const r = await screenInput({ host, token }, body)
-      return inputStep(r.status, r.error, r.ms)
+      const step = inputStep(r.status, r.error, r.ms)
+      return r.done === undefined ? step : { ...step, done: r.done }
     },
     [host, token],
   )
 
-  /** Um comando solto (clique, rolagem): sem fila, sem nova tentativa */
-  const send = useCallback(
-    async (body: InputBody) => {
-      if (Date.now() < pausedUntil.current || inFlight.current >= MAX_IN_FLIGHT) return
-      inFlight.current += 1
-      try {
-        const step = await request(body)
-        if (alive.current && step.kind !== 'ok') handle(step)
-      } finally {
-        inFlight.current -= 1
+  /** Esvazia a fila dos comandos soltos em lotes, um pedido por vez */
+  const flush = useCallback(async () => {
+    if (inFlight.current >= MAX_IN_FLIGHT) return
+    inFlight.current += 1
+    try {
+      while (alive.current && loose.current.length > 0) {
+        // o primeiro depois de uma pausa sai na hora; os seguintes esperam o fim da janela de 40 ms (os movimentos se juntam nela)
+        const wait = lastSent.current + BATCH_MS - Date.now()
+        if (wait > 0) await sleep(wait)
+        if (!alive.current) return
+        if (Date.now() < pausedUntil.current) {
+          loose.current = []
+          return
+        }
+        const taken = takeBatch(loose.current, Date.now())
+        let items = taken.items
+        loose.current = taken.rest
+        if (items.length === 0) continue
+        if (single.current && items.length > 1) {
+          // ponte antiga: um comando por pedido
+          loose.current = [...items.slice(1), ...loose.current]
+          items = items.slice(0, 1)
+        }
+        lastSent.current = Date.now()
+        const step = await request(batchBody(items.map((q) => q.body)))
+        if (!alive.current) return
+        if (step.kind === 'ok') continue
+        if (step.kind === 'slow') {
+          // o PC pediu calma: o que não foi volta ao começo da fila e tenta de novo daqui a pouco
+          handle(step)
+          loose.current = [...items.slice(step.done ?? 0), ...loose.current]
+          await sleep(SLOW_RETRY_MS)
+          continue
+        }
+        if (step.kind === 'drop' && items.length > 1) {
+          // a ponte recusou o lote inteiro: provavelmente é uma ponte antiga sem `events`; tenta um por vez
+          single.current = true
+          loose.current = [...items, ...loose.current]
+          continue
+        }
+        if (handle(step)) {
+          loose.current = []
+          queue.current = []
+          return
+        }
       }
+    } finally {
+      inFlight.current -= 1
+    }
+  }, [request, handle])
+
+  /** Um comando solto (clique, movimento, rolagem): entra na fila e sai no próximo lote */
+  const send = useCallback(
+    (body: InputBody) => {
+      if (Date.now() < pausedUntil.current) return
+      loose.current = pushLoose(loose.current, body, Date.now())
+      void flush()
     },
-    [request, handle],
+    [flush],
   )
 
   const pump = useCallback(async () => {
@@ -109,6 +179,7 @@ export function useScreenInput(note: NoteTarget, events: ScreenInputEvents) {
           }
           if (stop) {
             queue.current = []
+            loose.current = []
             break
           }
         }
@@ -127,7 +198,7 @@ export function useScreenInput(note: NoteTarget, events: ScreenInputEvents) {
     [pump],
   )
 
-  /** Tecla da fileira (Enter, Tab, Esc, setas, Win; Apagar junta com o apagar do teclado) */
+  /** Tecla ou combinação da fileira (Apagar junta com o apagar do teclado) */
   const key = useCallback(
     (name: SpecialKey) => {
       queue.current = pushKey(queue.current, name)
@@ -139,6 +210,7 @@ export function useScreenInput(note: NoteTarget, events: ScreenInputEvents) {
   /** Joga fora o que ainda não foi (o controle foi desligado) */
   const reset = useCallback(() => {
     queue.current = []
+    loose.current = []
   }, [])
 
   return { send, typed, key, reset }

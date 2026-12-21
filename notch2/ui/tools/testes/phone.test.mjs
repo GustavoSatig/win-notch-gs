@@ -1483,7 +1483,7 @@ test('digitar: o que mudou no campo vira apagar + texto, sem partir emoji, em pe
   assert.equal(sl.cleanTyped('a\ud83db'), 'ab', 'metade de um par some')
   assert.equal(sl.cleanTyped('a\ude00b'), 'ab')
   // as teclas da fileira são exatamente as que a ponte aceita
-  assert.deepEqual([...sl.SPECIAL_KEYS], ['enter', 'backspace', 'tab', 'esc', 'left', 'up', 'down', 'right', 'win'])
+  assert.deepEqual([...sl.SPECIAL_KEYS], ['enter', 'backspace', 'tab', 'esc', 'up', 'down', 'left', 'right', 'win', 'delete', 'home', 'end', 'pageup', 'pagedown', 'space', 'f5', 'f11', 'shift+tab', 'alt+tab', 'alt+f4', 'ctrl+a', 'ctrl+c', 'ctrl+v', 'ctrl+x', 'ctrl+z', 'ctrl+y', 'ctrl+f', 'ctrl+s', 'ctrl+w', 'ctrl+t', 'ctrl+l'])
   for (const k of sl.SPECIAL_KEYS) assert.ok(sl.KEY_LABELS[k].label && sl.KEY_LABELS[k].aria, k)
 })
 

@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { screenControl, screenFrame, screenStart, screenStop, screenStream, screenSwitch } from './screen-api'
-import { ControlSwitch, KeyboardChip, ScreenKeyboard } from './screen-control'
+import { ControlSwitch, KeyboardChip, ModeChips, ScreenKeyboard } from './screen-control'
 import {
   clampView,
   ENDING_ERRORS,
   FIT,
   formatLeft,
+  followPointer,
   formatZoom,
   frameStep,
+  frameToPoint,
+  padMove,
   pointToFrame,
   regionBox,
   SCREEN_ERROR_TEXT,
@@ -17,11 +20,12 @@ import {
   type InputBody,
   type Point,
   type ScreenError,
+  type ScreenMode,
   type ScreenInfo,
   type ScreenSession,
   type View,
 } from './screen-logic'
-import { canStreamBody, createMeter, footerText, loadSave, noteStreamFailure, recordStep, storeSave, STREAM_FIRST_MS, STREAM_RETRY_MS } from './screen-stream'
+import { canStreamBody, createMeter, footerText, loadMode, loadSave, noteStreamFailure, recordStep, storeMode, storeSave, STREAM_FIRST_MS, STREAM_RETRY_MS } from './screen-stream'
 import { canImmersive, useImmersive } from './use-immersive'
 import { useScreenInput } from './use-screen-input'
 import { useSharpRegion, type SharpGeometry } from './use-sharp-region'
@@ -32,7 +36,8 @@ import type { NoteTarget } from './phone-api'
 // "Ver e controlar a tela do PC" no detalhe de um note: só aparece com o ajuste "ver a tela" ligado no PC. Abre uma sessão de 5 min (o PC mostra "Tela vista" no
 // notch) e recebe os quadros JPEG em fluxo contínuo (até 5 por segundo; sem o fluxo, um por consulta); em tela cheia, com zoom de pinça (1× a 4×), arrasto, chips de tela e [Parar]. Com o ajuste "controlar a
 // tela" também ligado no PC, o visualizador ganha a chave "Controlar" (desligada ao abrir): toque = clique, segurar = botão direito, dois dedos juntos = rolagem,
-// botão Teclado e fileira de teclas. O PC mostra "Tela controlada" e o Esc dele ou o mouse dele cortam o controle na hora. Nada é gravado nem guardado: o quadro
+// botão Teclado e fileira de teclas e combinações (Ctrl+C, Alt+Tab...). No modo "Touchpad" o dedo move um ponteiro desenhado aqui na hora (e o PC acompanha), um toque clica,
+// dois dedos que tocam clicam com o direito e dois dedos andando rolam; os comandos saem em lote a cada 40 ms. O PC mostra "Tela controlada" e o Esc dele ou o mouse dele cortam o controle na hora. Nada é gravado nem guardado: o quadro
 // vira uma URL local (blob:) que é solta no quadro seguinte. Com zoom de 1,5× ou mais o PC manda só o pedaço à vista em resolução alta (use-sharp-region.ts) e ele é desenhado por cima do quadro;
 // o texto digitado só passa pela fila de envio. Com a aba escondida os pedidos de quadro param;
 // recarregar a página nunca religa sozinho.
@@ -138,6 +143,15 @@ function useVisibleArea(active: boolean): { top: number; height: number } | null
   return active ? area : null
 }
 
+/** O ponteiro do touchpad, desenhado na hora no ponto onde o dedo o levou (a ponta da seta é o ponto) */
+function PadPointer({ at }: { at: Point }) {
+  return (
+    <svg data-pad-pointer="" aria-hidden="true" width="18" height="26" viewBox="0 0 18 26" style={{ left: at.x, top: at.y }} className="pointer-events-none absolute drop-shadow">
+      <path d="M1 1 L1 20 L5.5 15.5 L9 24 L12.2 22.6 L8.7 14.4 L15 14.4 Z" fill="white" stroke="black" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 /** Marca rápida no ponto que foi clicado (verde = esquerdo, vermelho = direito) */
 interface Ripple {
   id: number
@@ -159,6 +173,12 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
   const [keyboard, setKeyboard] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [ripples, setRipples] = useState<Ripple[]>([])
+  // Modo do controle: toque direto (padrão) ou touchpad; no touchpad o ponteiro é desenhado aqui (fração do quadro) e o PC o segue
+  const [mode, setMode] = useState<ScreenMode>(loadMode)
+  const [padPos, setPadPos] = useState<Point>({ x: 0.5, y: 0.5 })
+  const padRef = useRef<Point>({ x: 0.5, y: 0.5 })
+  /** o ponteiro do PC já foi levado até o desenhado aqui? (o primeiro toque ou rolagem do touchpad começa por um movimento) */
+  const padSynced = useRef(false)
   // Economia de dados: guardada neste aparelho; sem nada guardado liga sozinha com "economizar dados" do sistema ou no 4G/5G, quando o navegador avisa
   const [save, setSave] = useState(loadSave)
   const [streaming, setStreaming] = useState(false)
@@ -211,6 +231,7 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
   const controlOff = useCallback(() => {
     setSession((s) => ({ ...s, control: false }))
     setKeyboard(false)
+    padSynced.current = false
   }, [])
   const input = useScreenInput(note, { notice: flash, controlOff, end: (error) => onEndRef.current(error) })
   // Zoom nítido (1,5× ou mais): o PC manda só o pedaço à vista em resolução alta; só vale com a corrente de quadros
@@ -397,6 +418,7 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
       setLocked(false)
       changeView(FIT)
       sharp.reset() // a ponte também esquece o pedaço ao trocar de tela
+      padSynced.current = false
     } else if (result.error !== 'network' && result.error !== 'timeout' && result.error !== 'capture') onEndRef.current(result.error)
   }
 
@@ -407,12 +429,20 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
     setToggling(false)
     if (result.ok) {
       setSession(result.session)
+      padSynced.current = false
       if (!result.session.control) {
         input.reset()
         setKeyboard(false)
       }
     } else if (ENDING_ERRORS.includes(result.error)) onEndRef.current(result.error)
     else flash(SCREEN_ERROR_TEXT[result.error])
+  }
+
+  const chooseMode = (next: ScreenMode) => {
+    if (next === mode) return
+    storeMode(next)
+    setMode(next)
+    padSynced.current = false
   }
 
   const toggleSave = () => {
@@ -448,25 +478,61 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
     window.setTimeout(() => setRipples((list) => list.filter((r) => r.id !== id)), 500)
   }
 
+  // Touchpad: o ponteiro desenhado (fração do quadro) anda o que o dedo andou; o PC recebe o ponto absoluto. A primeira ação leva o do PC até o desenhado
+  const pad = control && mode === 'pad'
+  const syncPad = () => {
+    if (padSynced.current) return
+    padSynced.current = true
+    input.send({ kind: 'move', x: padRef.current.x, y: padRef.current.y })
+  }
+  const padClick = (button: 'left' | 'right') => {
+    if (!control || locked) return
+    syncPad()
+    const g = viewGeometry(boxRef.current, imgRef.current)
+    if (g) ripple(frameToPoint(padRef.current, viewRef.current, g.box, g.shown), button === 'right')
+    input.send(button === 'right' ? { kind: 'click', button: 'right' } : { kind: 'click' })
+  }
+
   const gestures = useViewGestures({
     boxRef,
     imgRef,
     view,
     control,
+    pad,
     onView: changeView,
     onTap: (at, button) => {
       if (!control || locked) return
       const f = frameAt(at)
       if (!f) return
       ripple(at, button === 'right')
-      void input.send(button === 'right' ? { kind: 'click', x: f.x, y: f.y, button: 'right' } : { kind: 'click', x: f.x, y: f.y })
+      input.send(button === 'right' ? { kind: 'click', x: f.x, y: f.y, button: 'right' } : { kind: 'click', x: f.x, y: f.y })
     },
     onScroll: (wheel, at, first) => {
       if (!control || locked) return
+      if (pad) {
+        // rola onde o ponteiro do PC está (sem ponto no comando)
+        syncPad()
+        input.send({ kind: 'scroll', dy: wheel })
+        return
+      }
       const body: InputBody = { kind: 'scroll', dy: wheel }
       const f = first ? frameAt(at) : null
-      void input.send(f ? { kind: 'scroll', dy: wheel, x: f.x, y: f.y } : body)
+      input.send(f ? { kind: 'scroll', dy: wheel, x: f.x, y: f.y } : body)
     },
+    onPadMove: (dx, dy) => {
+      if (!control || locked) return
+      const g = viewGeometry(boxRef.current, imgRef.current)
+      if (!g) return
+      const next = padMove(padRef.current, dx, dy, g.shown, viewRef.current.zoom)
+      padRef.current = next
+      setPadPos(next)
+      padSynced.current = true
+      input.send({ kind: 'move', x: next.x, y: next.y })
+      const followed = followPointer(viewRef.current, g.box, g.shown, next)
+      if (followed !== viewRef.current) changeView(followed)
+    },
+    onPadTap: () => padClick('left'),
+    onPadRightTap: () => padClick('right'),
   })
 
   return (
@@ -527,6 +593,7 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
         {ripples.map((r) => (
           <span key={r.id} aria-hidden="true" style={{ left: r.x, top: r.y }} className={`tap-ripple pointer-events-none absolute -ml-5 -mt-5 h-10 w-10 rounded-full border-2 ${r.right ? 'border-red-400' : 'border-emerald-300'}`} />
         ))}
+        {pad && geo && frameUrl && <PadPointer at={frameToPoint(padPos, view, geo.box, geo.shown)} />}
         {locked && (
           <p role="status" className="absolute rounded-full bg-black/70 px-4 py-2 text-sm font-semibold text-amber-300">
             PC bloqueado
@@ -561,6 +628,7 @@ function Viewer({ note, initial, canControl, onEnd }: { note: NoteTarget; initia
 
       <div className={`${hideBars ? 'hidden' : 'flex'} items-center gap-2 overflow-x-auto px-3 py-2 ${overlay ? 'absolute inset-x-0 bottom-0 z-10 bg-black/65 backdrop-blur-sm' : ''}`}>
         <ControlSwitch on={control} available={canControl} busy={toggling} onToggle={() => void toggleControl()} />
+        {control && <ModeChips mode={mode} onChange={chooseMode} />}
         {control && <KeyboardChip open={keyboard} onToggle={openKeyboard} />}
         <button type="button" aria-pressed={save} onClick={toggleSave} className={save ? CHIP_ON : CHIP}>
           Economia de dados

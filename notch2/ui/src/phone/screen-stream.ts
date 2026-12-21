@@ -246,3 +246,33 @@ export function loadSave(): boolean {
 export function storeSave(on: boolean): void {
   writeSave(deviceStorage(), on)
 }
+
+// ---------- Modo do controle (toque direto ou touchpad) ----------
+
+export const MODE_KEY = 'notch.screen.mode.v1'
+
+/** 'pad' = touchpad dentro da tela; qualquer outra coisa (ou nada guardado) = toque direto, o padrão de sempre */
+export function readMode(storage: Pick<Storage, 'getItem'> | null): 'direct' | 'pad' {
+  try {
+    return storage?.getItem(MODE_KEY) === 'pad' ? 'pad' : 'direct'
+  } catch {
+    return 'direct' // armazenamento bloqueado
+  }
+}
+
+export function writeMode(storage: Pick<Storage, 'setItem'> | null, mode: 'direct' | 'pad'): void {
+  try {
+    storage?.setItem(MODE_KEY, mode)
+  } catch {
+    // armazenamento bloqueado: vale só até fechar a tela
+  }
+}
+
+/** O modo de controle deste aparelho (a única outra coisa guardada aqui, além da economia de dados) */
+export function loadMode(): 'direct' | 'pad' {
+  return readMode(deviceStorage())
+}
+
+export function storeMode(mode: 'direct' | 'pad'): void {
+  writeMode(deviceStorage(), mode)
+}

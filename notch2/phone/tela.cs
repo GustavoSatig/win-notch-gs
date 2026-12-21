@@ -10,7 +10,8 @@
 //     m <x> <y>        move o ponteiro; x e y de 0 a 10000 = fração do quadro da tela autorizada (0 = canto, 10000 = último pixel)
 //     c l|r            clique esquerdo ou direito onde o ponteiro está          w <dy>  roda a roda (-1200 a 1200; 120 = um dente; negativo = para baixo)
 //     t <base64 utf8>  digita o texto como Unicode (KEYEVENTF_UNICODE; até 1000 unidades, sem caractere de controle)
-//     k <nome> [n]     tecla da lista fixa (enter backspace tab esc up down left right win), n vezes (1 a 30)
+//     k <nome> [n]     tecla da lista fixa (enter backspace tab esc up down left right win delete home end pageup pagedown space f5 f11), n vezes (1 a 30)
+//     k <combo>        combinação da lista fixa, um SendInput só com o modificador solto no fim (shift+tab alt+tab alt+f4 ctrl+a c v x z y f s w t l); não repete
 //   Cada linha de controle tem UMA resposta de controle (etiquetas abaixo), na ordem em que chegaram.
 // stdout (cada resposta): etiqueta ASCII de 4 bytes + tamanho de 4 bytes (big-endian) + dados
 //   JPEG = quadro novo (dados = o JPEG)      SAME = igual ao anterior do mesmo tipo (inteiro ou recorte; sem dados)       LOCK = PC bloqueado (sem dados)
@@ -109,6 +110,8 @@ namespace Notch2.ScreenShare {
         const uint MOUSEEVENTF_LEFTDOWN = 0x0002, MOUSEEVENTF_LEFTUP = 0x0004, MOUSEEVENTF_RIGHTDOWN = 0x0008, MOUSEEVENTF_RIGHTUP = 0x0010, MOUSEEVENTF_WHEEL = 0x0800;
         const uint KEYEVENTF_EXTENDEDKEY = 0x0001, KEYEVENTF_KEYUP = 0x0002, KEYEVENTF_UNICODE = 0x0004;
         const int VK_ESCAPE = 0x1B;
+        const ushort VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12;
+        static ushort pendingMod;         // modificador apertado e ainda não solto (só dura o tempo de um SendInput; solto ao sair se sobrar)
         const int RATE_MAX = 30;          // eventos por segundo (cada tecla repetida conta uma vez)
         const int RATE_WINDOW_MS = 1000;
         const int PAUSE_MS = 3000;        // input local (mouse ou teclado do PC) pausa o controle remoto por tanto tempo
@@ -142,6 +145,11 @@ namespace Notch2.ScreenShare {
 
         /// <summary>Roda o capturador até acabar. Devolve o código de saída (0 = saiu pelo motivo normal).</summary>
         public static int Run(string sessionId, string dataDir, int parentPid) {
+            try { return RunLoop(sessionId, dataDir, parentPid); }
+            finally { if (pendingMod != 0) { try { ReleaseModifier(pendingMod); } catch (Exception) { } } }   // nunca sai com Ctrl, Alt ou Shift preso
+        }
+
+        static int RunLoop(string sessionId, string dataDir, int parentPid) {
             // primeira coisa: coordenadas em pixels físicos de cada tela (sem isso o Windows entrega pixels virtualizados)
             try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch (Exception) { try { SetProcessDPIAware(); } catch (Exception) { } }
             session = sessionId;
@@ -421,8 +429,54 @@ namespace Notch2.ScreenShare {
                 case "right": vk = 0x27; extended = true; return true;
                 case "down": vk = 0x28; extended = true; return true;
                 case "win": vk = 0x5B; extended = true; return true;
+                case "delete": vk = 0x2E; extended = true; return true;
+                case "home": vk = 0x24; extended = true; return true;
+                case "end": vk = 0x23; extended = true; return true;
+                case "pageup": vk = 0x21; extended = true; return true;
+                case "pagedown": vk = 0x22; extended = true; return true;
+                case "space": vk = 0x20; return true;
+                case "f5": vk = 0x74; return true;
+                case "f11": vk = 0x7A; return true;
             }
             return false;
+        }
+
+        /// <summary>Combinações aceitas (lista fixa): nome -> modificador + tecla. Sem Win+qualquer coisa e sem Ctrl+Alt+Del</summary>
+        static bool TryCombo(string name, out ushort mod, out ushort vk) {
+            mod = 0; vk = 0;
+            switch (name) {
+                case "shift+tab": mod = VK_SHIFT; vk = 0x09; return true;
+                case "alt+tab": mod = VK_MENU; vk = 0x09; return true;
+                case "alt+f4": mod = VK_MENU; vk = 0x73; return true;
+                case "ctrl+a": mod = VK_CONTROL; vk = 0x41; return true;
+                case "ctrl+c": mod = VK_CONTROL; vk = 0x43; return true;
+                case "ctrl+v": mod = VK_CONTROL; vk = 0x56; return true;
+                case "ctrl+x": mod = VK_CONTROL; vk = 0x58; return true;
+                case "ctrl+z": mod = VK_CONTROL; vk = 0x5A; return true;
+                case "ctrl+y": mod = VK_CONTROL; vk = 0x59; return true;
+                case "ctrl+f": mod = VK_CONTROL; vk = 0x46; return true;
+                case "ctrl+s": mod = VK_CONTROL; vk = 0x53; return true;
+                case "ctrl+w": mod = VK_CONTROL; vk = 0x57; return true;
+                case "ctrl+t": mod = VK_CONTROL; vk = 0x54; return true;
+                case "ctrl+l": mod = VK_CONTROL; vk = 0x4C; return true;
+            }
+            return false;
+        }
+
+        /// <summary>Solta um modificador (usado se o SendInput da combinação falhar no meio, e ao sair)</summary>
+        static void ReleaseModifier(ushort mod) {
+            Inject(new INPUT[] { KeyEvent(mod, (ushort)MapVirtualKey(mod, 0), KEYEVENTF_KEYUP) });
+        }
+
+        /// <summary>Combinação = UM SendInput (modificador, tecla, tecla solta, modificador solto); `pendingMod` guarda o modificador até a sequência fechar</summary>
+        static bool InjectCombo(ushort mod, ushort vk) {
+            ushort modScan = (ushort)MapVirtualKey(mod, 0);
+            ushort scan = (ushort)MapVirtualKey(vk, 0);
+            pendingMod = mod;
+            bool ok = Inject(new INPUT[] { KeyEvent(mod, modScan, 0), KeyEvent(vk, scan, 0), KeyEvent(vk, scan, KEYEVENTF_KEYUP), KeyEvent(mod, modScan, KEYEVENTF_KEYUP) });
+            if (!ok) ReleaseModifier(mod);
+            pendingMod = 0;
+            return ok;
         }
 
         static INPUT MouseEvent(uint flags, uint data) {
@@ -476,7 +530,7 @@ namespace Notch2.ScreenShare {
 
             // confere o pedido inteiro antes de mexer em qualquer coisa
             int x = 0, y = 0, dy = 0, count = 1;
-            ushort vk = 0;
+            ushort vk = 0, mod = 0;
             bool extended = false, right = false;
             string text = null;
             switch (cmd) {
@@ -496,7 +550,12 @@ namespace Notch2.ScreenShare {
                     if (text == null) return Deny(out data, "pedido");
                     break;
                 case 'k':
-                    if (p.Length < 2 || p.Length > 3 || !TryKey(p[1], out vk, out extended)) return Deny(out data, "pedido");
+                    if (p.Length < 2 || p.Length > 3) return Deny(out data, "pedido");
+                    if (p[1].IndexOf('+') >= 0) {
+                        if (p.Length != 2 || !TryCombo(p[1], out mod, out vk)) return Deny(out data, "pedido");   // combinação não repete
+                        break;
+                    }
+                    if (!TryKey(p[1], out vk, out extended)) return Deny(out data, "pedido");
                     if (p.Length == 3 && (!ParseInt(p[2], false, out count) || count < 1 || count > KEY_REPEAT_MAX)) return Deny(out data, "pedido");
                     break;
             }
@@ -526,6 +585,10 @@ namespace Notch2.ScreenShare {
                         break;
                     case 'k': {
                         if (vk == VK_ESCAPE) Interlocked.Exchange(ref escGuardUntil, now + 250);   // este Esc é do celular, não corta
+                        if (mod != 0) {
+                            if (!InjectCombo(mod, vk)) return Deny(out data, "falhou");
+                            break;
+                        }
                         ushort scan = (ushort)MapVirtualKey(vk, 0);
                         uint ext = extended ? KEYEVENTF_EXTENDEDKEY : 0;
                         for (int i = 0; i < count; i++) {

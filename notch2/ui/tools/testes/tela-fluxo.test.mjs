@@ -332,7 +332,8 @@ test('só a economia de dados fica no aparelho: o visualizador não toca em arma
   assert.ok(!/localStorage|sessionStorage|indexedDB|caches\./.test(read('screen.tsx')), 'screen.tsx não guarda nada')
   assert.ok(!/localStorage|sessionStorage|indexedDB|caches\./.test(read('use-wake-lock.ts')))
   const stream = read('screen-stream.ts')
-  assert.deepEqual([...stream.matchAll(/(?:get|set)Item\(([^)]*)\)/g)].map((m) => m[1].trim()).sort(), ['SAVE_KEY', "SAVE_KEY, on ? '1' : '0'"].sort())
+  // desde a parte 5 também fica o modo do controle (toque direto ou touchpad), na chave notch.screen.mode.v1
+  assert.deepEqual([...stream.matchAll(/(?:get|set)Item\(([^)]*)\)/g)].map((m) => m[1].trim()).sort(), ['MODE_KEY', 'MODE_KEY, mode', 'SAVE_KEY', "SAVE_KEY, on ? '1' : '0'"].sort())
   assert.ok(!/sessionStorage|indexedDB|caches\.|FileReader|navigator\.share|\.download\b|createElement\('a'\)|window\.open|FormData|console\./.test(stream + read('screen-api.ts')))
   assert.ok(read('screen.tsx').includes('URL.createObjectURL') && read('screen.tsx').includes('URL.revokeObjectURL'), 'o quadro vira URL local e é solto')
 })

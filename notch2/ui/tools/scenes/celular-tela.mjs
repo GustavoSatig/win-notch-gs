@@ -608,7 +608,11 @@ export default function scenes(ctx) {
         await until(async () => (await evaluate(`document.activeElement?.getAttribute('aria-label')`)) === 'Digitar no PC', 3000)
         console.log('  botão Teclado põe o foco no campo (o celular abre o teclado):', ok((await evaluate(`document.activeElement?.getAttribute('aria-label')`)) === 'Digitar no PC'))
         const keys = await evaluate(`[...document.querySelectorAll('[role="dialog"] button')].map((b) => b.getAttribute('aria-label')).filter(Boolean)`)
-        console.log('  as 9 teclas especiais estão na tela:', ok(['Enter', 'Apagar (Backspace)', 'Tab', 'Esc', 'Seta para a esquerda', 'Seta para cima', 'Seta para baixo', 'Seta para a direita', 'Tecla Windows'].every((a) => keys.includes(a))))
+        // desde a parte 5 a fileira tem Esc, Tab, setas e Del / Ctrl+C, Ctrl+V, Ctrl+Z, Ctrl+A, Alt+Tab; o resto (Enter, Apagar, Win...) fica em "Mais teclas"
+        console.log('  a fileira de teclas está na tela:', ok(['Tab', 'Esc', 'Seta para a esquerda', 'Seta para cima', 'Seta para baixo', 'Seta para a direita', 'Delete'].every((a) => keys.includes(a)) && keys.some((a) => /Control mais C/.test(a)) && keys.some((a) => /Alt mais Tab/.test(a))))
+        await evaluate(`[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Mais teclas')?.click()`); await sleep(250)
+        const moreKeys = await evaluate(`[...document.querySelectorAll('[role="dialog"] button')].map((b) => b.getAttribute('aria-label')).filter(Boolean)`)
+        console.log('  "Mais teclas" abre Enter, Apagar e Win:', ok(['Enter', 'Apagar (Backspace)', 'Tecla Windows'].every((a) => moreKeys.includes(a))))
         await shot('celular-tela-controle-teclado')
         n = lines().length
         await call('Input.insertText', { text: 'Olá, mundo ✓' })

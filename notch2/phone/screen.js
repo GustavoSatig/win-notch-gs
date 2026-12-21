@@ -40,7 +40,12 @@ const INPUT_RATE_WINDOW_MS = 1000;
 const TEXT_MAX = 500;
 const WHEEL_MAX = 1200;
 const REPEAT_MAX = 30;
-const KEYS = ['enter', 'backspace', 'tab', 'esc', 'up', 'down', 'left', 'right', 'win'];
+const SIMPLE_KEYS = ['enter', 'backspace', 'tab', 'esc', 'up', 'down', 'left', 'right', 'win', 'delete', 'home', 'end', 'pageup', 'pagedown', 'space', 'f5', 'f11'];
+/** Combinações (um SendInput só, modificador solto no fim; sem repetir; sem Win+qualquer coisa nem Ctrl+Alt+Del). Mesma lista no capturador (tela.cs) e na interface (screen-logic.ts) */
+const COMBO_KEYS = ['shift+tab', 'alt+tab', 'alt+f4', 'ctrl+a', 'ctrl+c', 'ctrl+v', 'ctrl+x', 'ctrl+z', 'ctrl+y', 'ctrl+f', 'ctrl+s', 'ctrl+w', 'ctrl+t', 'ctrl+l'];
+const KEYS = [...SIMPLE_KEYS, ...COMBO_KEYS];
+/** Lote: de 1 a 32 comandos por pedido */
+const BATCH_MAX = 32;
 const FRACTION = 10000;
 /** Quanto a ponte espera o capturador responder a uma linha de controle (digitar 500 caracteres leva uns 300 ms) */
 const INPUT_TIMEOUT_MS = 4000;
@@ -250,10 +255,33 @@ const fraction = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 &
  * Corpo de POST /api/screen/input -> { lines: linhas para o capturador (m/c/w/t/k), weight: quantos eventos conta } ou null (formato ruim).
  * move { x, y } · click { x?, y?, button?: 'left'|'right' } · scroll { dy, x?, y? } · text { text } · key { key, repeat? }.
  * x e y são fração do quadro (0 a 1) e vêm juntos ou nenhum; com eles o ponteiro vai antes (linha `m`). Campo a mais é ignorado e nunca repassado.
+ * Em lote: { events: [comando, ...] } (1 a 32 comandos, cada um no formato acima; sem `kind` no mesmo corpo). Devolve também `groups` = quantas linhas cada comando gera
+ * (o `done` da resposta conta comandos, não linhas). O peso do lote é a soma e não pode passar de 30 (nunca caberia no ritmo): formato ruim, 400.
  * @param {unknown} body
- * @returns {{ lines: string[], weight: number } | null}
+ * @returns {{ lines: string[], weight: number, groups?: number[] } | null}
  */
 function parseInput(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const batch = /** @type {Record<string, unknown>} */ (body);
+  if (batch.events === undefined) return parseOne(body);
+  if (batch.kind !== undefined || !Array.isArray(batch.events) || batch.events.length < 1 || batch.events.length > BATCH_MAX) return null;
+  const lines = [];
+  const groups = [];
+  let weight = 0;
+  for (const event of batch.events) {
+    if (event && typeof event === 'object' && !Array.isArray(event) && /** @type {Record<string, unknown>} */ (event).events !== undefined) return null; // sem lote dentro de lote
+    const one = parseOne(event);
+    if (!one) return null;
+    lines.push(...one.lines);
+    groups.push(one.lines.length);
+    weight += one.weight;
+  }
+  if (weight > INPUT_RATE_MAX) return null;
+  return { lines, weight, groups };
+}
+
+/** Um comando só (formato de parseInput sem `events`) */
+function parseOne(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
   const b = /** @type {Record<string, unknown>} */ (body);
   const hasX = b.x !== undefined;
@@ -290,6 +318,7 @@ function parseInput(body) {
       if (hasX || typeof b.key !== 'string' || !KEYS.includes(b.key)) return null;
       let repeat = 1;
       if (b.repeat !== undefined) {
+        if (COMBO_KEYS.includes(b.key)) return null; // combinação não repete
         if (typeof b.repeat !== 'number' || !Number.isInteger(b.repeat) || b.repeat < 1 || b.repeat > REPEAT_MAX) return null;
         repeat = b.repeat;
       }
@@ -389,21 +418,29 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
   }
 
   /** Manda as linhas de controle ao capturador, uma de cada vez, e para na primeira resposta que não for OKAY */
-  async function sendInput(s, lines) {
+  async function sendInput(s, lines, groups) {
+    /** Lote: o erro leva `done` (quantos comandos já foram feitos antes dele) */
+    const fail = (result, done) => (groups ? { status: result.status, body: { ...result.body, done } } : result);
     const cap = s.cap;
-    if (session !== s || !cap || !cap.alive) return session !== s ? refuse(409, 'parada') : refuse(502, 'captura');
+    if (session !== s || !cap || !cap.alive) return fail(session !== s ? refuse(409, 'parada') : refuse(502, 'captura'), 0);
+    let done = 0; // comandos completos (lote)
+    let left = groups ? groups[0] : 0; // linhas que faltam para fechar o comando atual
     for (const line of lines) {
       cap.send(line);
       const reply = await cap.readInput(inputTimeoutMs);
-      if (session !== s) return refuse(409, 'parada');
+      if (session !== s) return fail(refuse(409, 'parada'), done);
       if (!reply) {
         cap.kill(); // não respondeu: a próxima consulta de quadro abre outro (até RESPAWN_MAX)
-        return refuse(502, 'captura');
+        return fail(refuse(502, 'captura'), done);
       }
-      if (reply.tag !== 'OKAY') return translateInput(s, reply);
+      if (reply.tag !== 'OKAY') return fail(translateInput(s, reply), done);
+      if (groups && --left === 0) {
+        done++;
+        left = groups[done] || 0;
+      }
     }
     if (s.stream) s.stream.poke(); // o comando mexeu na tela: a próxima captura sai logo
-    return { status: 200, body: { ok: true } };
+    return { status: 200, body: groups ? { ok: true, done } : { ok: true } };
   }
 
   const view = (s) => ({ until: s.untilMs, screens: s.screens, screen: s.screen, control: s.control });
@@ -810,7 +847,8 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
     },
 
     /**
-     * POST /api/screen/input { kind: 'move'|'click'|'scroll'|'text'|'key', ... } -> 200 { ok: true }.
+     * POST /api/screen/input { kind: 'move'|'click'|'scroll'|'text'|'key', ... } -> 200 { ok: true }. Em lote { events: [comando, ...] } (1 a 32) -> 200 { ok: true, done }
+     * ou o mesmo erro com `done` (comandos feitos antes dele); para no primeiro que não for OKAY.
      * 400 valor (formato) · 409 parada, ocupada, controle-desligado, jogo, bloqueada, pausado ({ ms }) · 429 ritmo · 502 captura.
      * Nada do corpo vai ao log; o texto só passa pela memória até o stdin do capturador.
      * @returns {Promise<{ status: number, body: object }>}
@@ -819,24 +857,26 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
       const s = session;
       const parsed = parseInput(body);
       if (!parsed) return refuse(400, 'valor');
-      if (!s) return refuse(409, 'parada');
-      if (s.deviceId !== device.id) return refuse(409, 'ocupada');
+      // lote: toda recusa antes de começar diz `done: 0`
+      const no = (status, error) => (parsed.groups ? { status, body: { error, done: 0 } } : refuse(status, error));
+      if (!s) return no(409, 'parada');
+      if (s.deviceId !== device.id) return no(409, 'ocupada');
       if (now() >= s.untilMs) {
         endSession('prazo', false);
-        return refuse(409, 'parada');
+        return no(409, 'parada');
       }
       if (isGameMode() || !fs.existsSync(authFile)) {
         endSession('cortada no PC', false);
-        return refuse(409, 'parada');
+        return no(409, 'parada');
       }
-      if (!s.control) return refuse(409, 'controle-desligado');
+      if (!s.control) return no(409, 'controle-desligado');
       // 30 eventos por segundo (recusar não grava: a enxurrada não prolonga o bloqueio)
       const t = now();
       s.inputStamps = s.inputStamps.filter((stamp) => t - stamp < INPUT_RATE_WINDOW_MS);
-      if (s.inputStamps.length + parsed.weight > INPUT_RATE_MAX) return refuse(429, 'ritmo');
+      if (s.inputStamps.length + parsed.weight > INPUT_RATE_MAX) return no(429, 'ritmo');
       for (let i = 0; i < parsed.weight; i++) s.inputStamps.push(t);
       // um de cada vez, na ordem em que chegaram (mover antes de clicar)
-      const run = s.inputChain.then(() => sendInput(s, parsed.lines));
+      const run = s.inputChain.then(() => sendInput(s, parsed.lines, parsed.groups));
       s.inputChain = run.catch(() => {});
       return run;
     },
@@ -864,4 +904,4 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
   };
 }
 
-module.exports = { createScreen, createCapturer, spawnPowerShell, parseInput, parseView, BASE_EVERY_MS, SIDE, QUALITY, FLOOR_MS, IDLE_MS, PING_MS, FRAME_TIMEOUT_MS, INPUT_TIMEOUT_MS, INPUT_RATE_MAX, KEYS, HOST_ERRORS };
+module.exports = { createScreen, createCapturer, spawnPowerShell, parseInput, parseView, BASE_EVERY_MS, SIDE, QUALITY, FLOOR_MS, IDLE_MS, PING_MS, FRAME_TIMEOUT_MS, INPUT_TIMEOUT_MS, INPUT_RATE_MAX, KEYS, SIMPLE_KEYS, COMBO_KEYS, BATCH_MAX, HOST_ERRORS };

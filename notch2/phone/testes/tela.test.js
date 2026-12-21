@@ -11,7 +11,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { boot, asOwner, bearer, pairDevice, call, fakeApiHost, sleep, cleanup } = require('./ajuda');
 const { normalizePcState } = require('../actions');
-const { parseInput, KEYS } = require('../screen');
+const { parseInput, KEYS, SIMPLE_KEYS, COMBO_KEYS } = require('../screen');
 const { CSP_BASE } = require('../cors');
 
 const FAKE = path.join(__dirname, 'fixtures', 'capturador-falso.js');
@@ -621,7 +621,7 @@ test('parseInput: formato de cada tipo, coordenadas 0 a 1 viram 0 a 10000, lista
   assert.deepEqual(parseInput({ kind: 'scroll', dy: 120, x: 0.5, y: 0.5 }), { lines: ['m 5000 5000', 'w 120'], weight: 2 });
   assert.deepEqual(parseInput({ kind: 'text', text: 'olá' }), { lines: [`t ${Buffer.from('olá').toString('base64')}`], weight: 1 });
   for (const key of KEYS) assert.deepEqual(parseInput({ kind: 'key', key }), { lines: [`k ${key}`], weight: 1 }, key);
-  assert.deepEqual(KEYS, ['enter', 'backspace', 'tab', 'esc', 'up', 'down', 'left', 'right', 'win']);
+  assert.deepEqual(KEYS, ['enter', 'backspace', 'tab', 'esc', 'up', 'down', 'left', 'right', 'win', 'delete', 'home', 'end', 'pageup', 'pagedown', 'space', 'f5', 'f11', 'shift+tab', 'alt+tab', 'alt+f4', 'ctrl+a', 'ctrl+c', 'ctrl+v', 'ctrl+x', 'ctrl+z', 'ctrl+y', 'ctrl+f', 'ctrl+s', 'ctrl+w', 'ctrl+t', 'ctrl+l']);
   assert.deepEqual(parseInput({ kind: 'key', key: 'backspace', repeat: 7 }), { lines: ['k backspace 7'], weight: 7 });
   // campo a mais é ignorado e nunca repassado
   assert.deepEqual(parseInput({ kind: 'key', key: 'tab', extra: 'rm -rf', repeat: 1 }), { lines: ['k tab'], weight: 1 });
@@ -635,7 +635,7 @@ test('parseInput: formato de cada tipo, coordenadas 0 a 1 viram 0 a 10000, lista
     // rolar
     { kind: 'scroll' }, { kind: 'scroll', dy: 0 }, { kind: 'scroll', dy: 1201 }, { kind: 'scroll', dy: -1201 }, { kind: 'scroll', dy: 1.5 }, { kind: 'scroll', dy: '10' }, { kind: 'scroll', dy: NaN },
     // teclas: só a lista fixa
-    { kind: 'key' }, { kind: 'key', key: 'ctrl' }, { kind: 'key', key: 'Enter' }, { kind: 'key', key: 'delete' }, { kind: 'key', key: 'f4' }, { kind: 'key', key: ['tab'] }, { kind: 'key', key: 'tab', x: 0.5, y: 0.5 },
+    { kind: 'key' }, { kind: 'key', key: 'ctrl' }, { kind: 'key', key: 'Enter' }, { kind: 'key', key: 'f4' }, { kind: 'key', key: 'win+d' }, { kind: 'key', key: 'ctrl+alt+delete' }, { kind: 'key', key: 'ctrl+alt+del' }, { kind: 'key', key: 'win+l' }, { kind: 'key', key: 'ctrl+shift+a' }, { kind: 'key', key: 'alt+f5' }, { kind: 'key', key: 'Ctrl+C' }, { kind: 'key', key: 'ctrl+c', repeat: 2 }, { kind: 'key', key: 'alt+tab', repeat: 1 }, { kind: 'key', key: ['tab'] }, { kind: 'key', key: 'tab', x: 0.5, y: 0.5 },
     { kind: 'key', key: 'tab', repeat: 0 }, { kind: 'key', key: 'tab', repeat: 31 }, { kind: 'key', key: 'tab', repeat: 1.5 }, { kind: 'key', key: 'tab', repeat: '2' },
     // texto
     { kind: 'text' }, { kind: 'text', text: '' }, { kind: 'text', text: 5 }, { kind: 'text', text: 'a\nb' }, { kind: 'text', text: 'a\tb' }, { kind: 'text', text: 'a\r' }, { kind: 'text', text: '\u0000' },
@@ -979,4 +979,131 @@ test('texto, teclas e coordenadas só passam pelo screen.js: sem gravar arquivo 
   const route = server.slice(from, server.indexOf("return send(res, 404, { error: 'nao-achado' })", from));
   assert.ok(route.includes('screen.input(device, parsed.data)'));
   assert.ok(!/log\([^)]*parsed/.test(route) && !/log\([^)]*data/.test(route), 'a rota nunca põe o corpo no log');
+});
+
+// ---------- Controle em lote e teclas novas (CX5) ----------
+
+test('parseInput em lote: linhas em ordem, groups por comando, peso somado, 1 a 32 comandos, sem lote dentro de lote', () => {
+  const batch = parseInput({
+    events: [
+      { kind: 'move', x: 0.5, y: 0.5 },
+      { kind: 'click', x: 0.1, y: 0.2, button: 'right' },
+      { kind: 'key', key: 'ctrl+c' },
+      { kind: 'key', key: 'backspace', repeat: 3 },
+      { kind: 'scroll', dy: -120 },
+    ],
+  });
+  assert.deepEqual(batch, { lines: ['m 5000 5000', 'm 1000 2000', 'c r', 'k ctrl+c', 'k backspace 3', 'w -120'], weight: 8, groups: [1, 2, 1, 1, 1] });
+  assert.deepEqual(parseInput({ events: [{ kind: 'key', key: 'alt+tab' }] }), { lines: ['k alt+tab'], weight: 1, groups: [1] });
+  // um comando sozinho continua com o formato de antes (sem groups)
+  assert.deepEqual(parseInput({ kind: 'key', key: 'ctrl+v' }), { lines: ['k ctrl+v'], weight: 1 });
+  assert.ok(parseInput({ events: Array.from({ length: 30 }, () => ({ kind: 'click' })) }), '30 comandos de peso 1 cabem (peso 30)');
+  assert.equal(parseInput({ events: Array.from({ length: 31 }, () => ({ kind: 'click' })) }), null, '31 de peso 1 passam do peso 30: nunca caberiam nos 30 por segundo');
+  assert.equal(parseInput({ events: Array.from({ length: 32 }, () => ({ kind: 'click' })) }), null);
+  const move = { kind: 'move', x: 0, y: 0 };
+  const bad = [
+    { events: [] }, { events: 'x' }, { events: {} }, { events: null }, { events: [null] }, { events: [[]] }, { events: ['move'] }, { events: [{}] },
+    { events: Array.from({ length: 33 }, () => move) },
+    { events: [move, { kind: 'drag' }] }, { events: [move, { kind: 'key', key: 'win+d' }] }, { events: [move, { kind: 'key', key: 'ctrl+c', repeat: 2 }] },
+    { events: [{ events: [move] }] }, { events: [move], kind: 'move' }, { events: [move], kind: 'click' },
+    // peso: passa de 30 nunca caberia no ritmo
+    { events: [{ kind: 'key', key: 'tab', repeat: 30 }, move] }, { events: [{ kind: 'key', key: 'tab', repeat: 16 }, { kind: 'key', key: 'tab', repeat: 15 }] },
+  ];
+  for (const b of bad) assert.equal(parseInput(b), null, JSON.stringify(b).slice(0, 80));
+  assert.ok(parseInput({ events: [{ kind: 'key', key: 'tab', repeat: 30 }] }), 'peso 30 exato passa');
+  assert.ok(parseInput({ events: [{ kind: 'key', key: 'tab', repeat: 15 }, { kind: 'key', key: 'tab', repeat: 15 }] }), 'peso 30 em dois comandos passa');
+});
+
+test('as listas de teclas são iguais: screen.js (KEYS), tela.cs (TryKey e TryCombo) e a interface (SPECIAL_KEYS)', () => {
+  const cs = fs.readFileSync(path.join(__dirname, '..', 'tela.cs'), 'utf8');
+  const csKeys = (from, to) => {
+    const i = cs.indexOf(from);
+    const block = cs.slice(i, cs.indexOf(to, i));
+    return [...block.matchAll(/case "([a-z0-9+]+)":/g)].map((m) => m[1]);
+  };
+  const csSimple = csKeys('static bool TryKey(', 'static bool TryCombo(');
+  const csCombo = csKeys('static bool TryCombo(', 'static void ReleaseModifier(');
+  const sorted = (list) => [...list].sort();
+  assert.deepEqual(sorted(csSimple), sorted(SIMPLE_KEYS), 'tela.cs TryKey');
+  assert.deepEqual(sorted(csCombo), sorted(COMBO_KEYS), 'tela.cs TryCombo');
+  assert.deepEqual([...SIMPLE_KEYS, ...COMBO_KEYS], KEYS);
+  const ui = fs.readFileSync(path.join(__dirname, '..', '..', 'ui', 'src', 'phone', 'screen-logic.ts'), 'utf8');
+  const decl = ui.slice(ui.indexOf('export const SPECIAL_KEYS'), ui.indexOf('as const', ui.indexOf('export const SPECIAL_KEYS')));
+  assert.deepEqual(sorted([...decl.matchAll(/'([a-z0-9+]+)'/g)].map((m) => m[1])), sorted(KEYS), 'screen-logic.ts SPECIAL_KEYS');
+  // sem Win+qualquer coisa, sem Ctrl+Alt+Del, e a combinação não repete
+  for (const k of COMBO_KEYS) assert.ok(/^(ctrl|alt|shift)\+[a-z0-9]+$/.test(k) && !/win|del/.test(k), k);
+  assert.match(cs, /p\.Length != 2 \|\| !TryCombo/, 'combinação não aceita repetição no capturador');
+  // o modificador sai solto: um SendInput só com os quatro eventos e soltura no erro e na saída
+  assert.match(cs, /ReleaseModifier\(mod\)/);
+  assert.match(cs, /finally \{ if \(pendingMod != 0\)/);
+});
+
+test('input em lote: todos os comandos em ordem no capturador, 200 { ok, done }; os de antes seguem sem done', async () => {
+  const t = await setup({ screenOptions: { floorMs: 0 } });
+  try {
+    await t.start();
+    await t.control(true);
+    await t.frame();
+    const r = await t.input({ events: [{ kind: 'move', x: 0.25, y: 0.5 }, { kind: 'click', x: 0.5, y: 0.5 }, { kind: 'key', key: 'ctrl+c' }, { kind: 'scroll', dy: -120 }] });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, { ok: true, done: 4 });
+    assert.deepEqual(t.inputs(), ['m 2500 5000', 'm 5000 5000', 'c l', 'k ctrl+c', 'w -120']);
+    await sleep(1100);
+    assert.deepEqual((await t.input({ kind: 'key', key: 'alt+tab' })).json, { ok: true }, 'comando sozinho: sem done');
+    assert.equal(t.inputs().at(-1), 'k alt+tab');
+  } finally {
+    t.done();
+  }
+});
+
+test('input em lote: para no primeiro que não for OKAY, o erro leva done e o resto nem chega ao capturador', async () => {
+  const t = await setup({ screenOptions: { floorMs: 0 } });
+  try {
+    await t.start();
+    await t.control(true);
+    await t.frame();
+    const events = [{ kind: 'move', x: 0.1, y: 0.1 }, { kind: 'click', x: 0.2, y: 0.2 }, { kind: 'key', key: 'tab' }, { kind: 'key', key: 'enter' }];
+    t.ctlMode('apos-2-pausado'); // linhas: m (1º comando), m (2º, sua 1ª linha) = OKAY; c = PAUS
+    const before = t.inputs().length;
+    const r = await t.input({ events });
+    assert.equal(r.status, 409);
+    assert.deepEqual(r.json, { error: 'pausado', ms: 2400, done: 1 }, 'o clique só fez o move: 1 comando completo');
+    assert.deepEqual(t.inputs().slice(before), ['m 1000 1000', 'm 2000 2000', 'c l'], 'a tecla e o Enter não foram mandados');
+    await sleep(1100);
+    t.ctlMode('apos-0-nega-anticheat');
+    assert.deepEqual((await t.input({ events: [{ kind: 'key', key: 'ctrl+v' }, { kind: 'key', key: 'tab' }] })).json, { error: 'jogo', done: 0 });
+    await sleep(1100);
+    t.ctlMode('apos-1-travado');
+    assert.deepEqual((await t.input({ events: [{ kind: 'key', key: 'tab' }, { kind: 'key', key: 'alt+tab' }] })).json, { error: 'bloqueada', done: 1 });
+    t.ctlMode('ok');
+  } finally {
+    t.done();
+  }
+});
+
+test('input em lote: o peso soma nos 30 por segundo, a recusa antes de começar diz done 0 e não grava; corpo acima de 4 KB = 413', async () => {
+  const t = await setup({ screenOptions: { floorMs: 0 } });
+  try {
+    assert.deepEqual((await t.input({ events: [{ kind: 'key', key: 'tab' }] })).json, { error: 'parada', done: 0 }, 'sem sessão');
+    await t.start();
+    assert.deepEqual((await t.input({ events: [{ kind: 'key', key: 'tab' }] })).json, { error: 'controle-desligado', done: 0 });
+    await t.control(true);
+    await t.frame();
+    const clicks = (n) => ({ events: Array.from({ length: n }, () => ({ kind: 'click' })) });
+    assert.equal((await t.input(clicks(20))).status, 200);
+    const over = await t.input(clicks(11));
+    assert.equal(over.status, 429);
+    assert.deepEqual(over.json, { error: 'ritmo', done: 0 });
+    assert.equal(t.inputs().length, 20, 'o lote recusado nem chegou ao capturador');
+    assert.equal((await t.input(clicks(10))).status, 200, 'a recusa não gravou: os 10 restantes cabem');
+    assert.equal((await t.input({ kind: 'key', key: 'tab' })).status, 429, 'agora a janela está cheia (30)');
+    // formato ruim continua 400 sem done
+    assert.deepEqual((await t.input({ events: [] })).json, { error: 'valor' });
+    assert.deepEqual((await t.input({ events: Array.from({ length: 33 }, () => ({ kind: 'click' })) })).json, { error: 'valor' });
+    await sleep(1100);
+    const huge = await raw(t.env, t.token, { method: 'POST', url: '/api/screen/input', body: { events: Array.from({ length: 32 }, () => ({ kind: 'text', text: 'x'.repeat(200) })) } });
+    assert.equal(huge.status, 413, 'corpo de lote acima de 4 KB');
+  } finally {
+    t.done();
+  }
 });

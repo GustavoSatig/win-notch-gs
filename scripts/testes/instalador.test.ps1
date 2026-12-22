@@ -452,6 +452,11 @@ try {
     $estados = @(Get-NotchShortcutStatus $atualH | ForEach-Object { $_.state })
     Check 'h: os 4 atalhos agora apontam para atual' ($estados -join ',') 'ok,ok,ok,ok'
     Assert 'h: aviso da pasta antiga' ($r.out -match 'n.o . mais usada pelo notch') $r.out
+    $avisoH = @(($r.out -split "`r?`n") | Where-Object { $_ -match 'n.o . mais usada pelo notch' }) | Select-Object -First 1
+    Assert 'h: o aviso diz que é um repositório git e que o instalador não mexeu' ($avisoH -match 'reposit.rio git' -and $avisoH -match 'n.o mexeu nela') $avisoH
+    Assert 'h: o aviso nunca manda apagar a pasta' ($avisoH -notmatch '(?i)apag') $avisoH
+    $opcH = (Get-Json (Join-Path $H.NOTCH_DATA_DIR 'instalacao.json')).opcoes
+    Check 'h: opcoes gravadas, sem escolha (-Sim não escolhe nada)' "$($null -eq $opcH.iniciar)/$($null -eq $opcH.claude)" 'True/True'
     Check 'h: instalacao.json agora é pacote' (Get-Json (Join-Path $H.NOTCH_DATA_DIR 'instalacao.json')).tipo 'pacote'
     foreach ($k in $salvo.Keys) { [Environment]::SetEnvironmentVariable($k, $salvo[$k]) }
 

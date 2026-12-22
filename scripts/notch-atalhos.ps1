@@ -43,7 +43,7 @@ function Get-NotchShortcutSpecs([string]$repoRoot) {
     $startup = Get-NotchShortcutDir 'Startup'
     $programs = Get-NotchShortcutDir 'Programs'
     @(
-        @{ name = 'Notch (abre com o Windows)'; path = (Join-Path $startup 'Notch.lnk');   target = $NOTCH_CONHOST; args = (Get-NotchHeadlessArgs $host2);              dir = (Split-Path $host2 -Parent); style = 7; desc = 'Notch 2.0'; icon = $icon }
+        @{ name = 'Notch (abre com o Windows)'; inicializar = $true; path = (Join-Path $startup 'Notch.lnk');   target = $NOTCH_CONHOST; args = (Get-NotchHeadlessArgs $host2);              dir = (Split-Path $host2 -Parent); style = 7; desc = 'Notch 2.0'; icon = $icon }
         @{ name = 'Notch (Menu Iniciar)';         path = (Join-Path $programs 'Notch.lnk'); target = $NOTCH_CONHOST; args = (Get-NotchHeadlessArgs $host2 ' -Reabrir');   dir = (Split-Path $host2 -Parent); style = 7; desc = 'Abre o Notch 2.0 (se já estiver aberto, fecha e abre de novo)'; icon = $icon }
         @{ name = 'Notch - manutenção';           path = (Join-Path $programs 'Notch - manutenção.lnk'); target = $NOTCH_CMD; args = "/c `"$cmdFile`""; dir = $repoRoot; style = 1; desc = 'Instalar, atualizar, verificar ou desinstalar o Notch 2.0'; icon = $icon }
         @{ name = 'Notch - devolver a barra';     path = (Join-Path $programs 'Notch - devolver a barra.lnk'); target = $NOTCH_CONHOST; args = (Get-NotchHeadlessArgs $notchPs1 ' -Acao DevolverBarra -Sim'); dir = $repoRoot; style = 7; desc = 'Devolve a barra de tarefas do Windows se o notch a deixou escondida'; icon = $icon }
@@ -72,11 +72,13 @@ function Get-NotchShortcutStatus([string]$repoRoot) {
 }
 
 # Cria ou atualiza só o que mudou. Devolve a lista { name; state = ok | criado | atualizado } ; Simulate = só calcula
-function Install-NotchShortcuts([string]$repoRoot, [switch]$Simulate) {
+# SemInicializar: não cria nem atualiza o atalho da pasta Inicializar (abrir com o Windows); os outros 3 seguem
+function Install-NotchShortcuts([string]$repoRoot, [switch]$Simulate, [switch]$SemInicializar) {
     $shell = New-Object -ComObject WScript.Shell
     $current = @{}
     foreach ($c in (Get-NotchShortcutStatus $repoRoot)) { $current[$c.path] = $c.state }
     foreach ($s in (Get-NotchShortcutSpecs $repoRoot)) {
+        if ($SemInicializar -and $s.inicializar) { continue }
         $was = $current[$s.path]
         if ($was -eq 'ok') { @{ name = $s.name; state = 'ok' }; continue }
         if (-not $Simulate) {
@@ -120,6 +122,28 @@ function Remove-NotchShortcuts([string]$repoRoot, [switch]$Simulate, [string]$On
         if ($minha) {
             if (-not $Simulate) { [void](Remove-NotchLogonTask) }
             $NOTCH_TASK_NAME
+        }
+    }
+}
+
+# Tira o "abrir com o Windows" (o Notch.lnk da pasta Inicializar e a tarefa de logon), mas só o que abre o host do notch
+# (o comando passa por notch2\host\notch2.ps1): atalho de outra coisa com o mesmo nome fica. Devolve os nomes removidos
+function Remove-NotchAutostart {
+    $marca = 'notch2\host\notch2.ps1'
+    $lnk = Join-Path (Get-NotchShortcutDir 'Startup') 'Notch.lnk'
+    if ([IO.File]::Exists($lnk)) {
+        $linkArgs = ''
+        try { $linkArgs = [string](New-Object -ComObject WScript.Shell).CreateShortcut($lnk).Arguments } catch {}
+        if ($linkArgs.IndexOf($marca, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+            Remove-Item -LiteralPath $lnk -ErrorAction SilentlyContinue
+            'Notch (abre com o Windows)'
+        }
+    }
+    $tarefa = Get-NotchLogonTask
+    if ($tarefa) {
+        $acao = @($tarefa.Actions)[0]
+        if ($acao -and ([string]$acao.Arguments).IndexOf($marca, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+            if (Remove-NotchLogonTask) { $NOTCH_TASK_NAME }
         }
     }
 }

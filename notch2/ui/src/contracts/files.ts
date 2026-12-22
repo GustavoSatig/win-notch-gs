@@ -218,6 +218,13 @@ export interface RawInstallInfo {
   nodeOrigem?: 'sistema' | 'portatil' | 'recusado' | 'sem' | null
   /** sha256 do notch-windows.zip instalado */
   pacoteSha256?: string | null
+  /** escolhas da janela de instalação, lembradas nas atualizações pelo Sobre; null = nunca escolheu; ausente = arquivo antigo */
+  opcoes?: {
+    /** abrir junto com o Windows (atalho da pasta Inicializar) */
+    iniciar: boolean | null
+    /** mostrar o Claude Code no notch (hooks, status line e Node portátil) */
+    claude: boolean | null
+  }
 }
 
 /** notch2/ui/dist/.notch-build.json: o que gerou o dist atual (o instalador só recompila se algo mudou) */

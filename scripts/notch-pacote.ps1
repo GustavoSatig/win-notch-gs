@@ -680,3 +680,63 @@ function Install-PortableNode($spec, [string]$installDir) {
         if ((Test-PathEntry $work) -and (Split-Path $work -Leaf) -like 'notch-node-*') { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
     }
 }
+
+# ---------- progresso e escolhas da janela de instalação ----------
+# NOTCH_PROGRESSO = arquivo que recebe uma linha por evento (veja notch2\CONTRATOS.md 10.11); sem a variável nada muda.
+# NOTCH_OPCAO_INICIAR (sim|nao) e NOTCH_OPCAO_CLAUDE (sim|nao|auto) trazem a escolha da janela; sem elas vale a escolha lembrada
+# no instalacao.json (campo "opcoes") e, sem ela, o que o instalador fazia antes.
+
+# Acrescenta uma linha "tipo<TAB>id<TAB>texto" ao arquivo de NOTCH_PROGRESSO (UTF-8 sem BOM). TAB e quebra de linha viram espaço.
+# Falha ao gravar (arquivo preso pelo leitor, pasta sumiu) é ignorada: o progresso nunca derruba a instalação.
+function Send-NotchProgress([string]$tipo, [string]$id, [string]$texto = '') {
+    $arq = $env:NOTCH_PROGRESSO
+    if (-not $arq) { return }
+    $limpa = { param($s) ([string]$s) -replace '[\t\r\n]+', ' ' }
+    $linha = (& $limpa $tipo) + "`t" + (& $limpa $id) + "`t" + (& $limpa $texto) + "`n"
+    for ($i = 0; $i -lt 4; $i++) {
+        try {
+            $pasta = Split-Path $arq -Parent
+            if ($pasta -and -not [IO.Directory]::Exists($pasta)) { $null = [IO.Directory]::CreateDirectory($pasta) }
+            [IO.File]::AppendAllText($arq, $linha, (New-Object System.Text.UTF8Encoding $false))
+            return
+        } catch { Start-Sleep -Milliseconds 30 }
+    }
+}
+
+# Escolhas guardadas no instalacao.json: { iniciar; claude }, cada uma $true, $false ou $null (nunca escolheu).
+# Arquivo antigo sem o campo "opcoes" e com claude.hooks = "recusado" conta como claude = $false
+function Read-StoredOptions($instalacao) {
+    $r = @{ iniciar = $null; claude = $null }
+    if (-not $instalacao) { return $r }
+    $temOpcoes = (@($instalacao.PSObject.Properties.Name) -contains 'opcoes') -and $instalacao.opcoes
+    if ($temOpcoes) {
+        foreach ($n in 'iniciar', 'claude') {
+            if (@($instalacao.opcoes.PSObject.Properties.Name) -contains $n -and $instalacao.opcoes.$n -is [bool]) { $r[$n] = [bool]$instalacao.opcoes.$n }
+        }
+    } elseif ($instalacao.claude -and [string]$instalacao.claude.hooks -eq 'recusado') { $r.claude = $false }
+    $r
+}
+
+# Escolha de uma opção ('iniciar' ou 'claude'): primeiro a variável de ambiente, depois a lembrada, senão vazio.
+# Devolve { valor = 'sim'|'nao'|'auto'|''; origem = 'ambiente'|'lembrada'|'' }. 'auto' só existe para o Claude (PC sem ~/.claude)
+function Get-InstallChoice([string]$nome, $instalacao) {
+    $validos = $(if ($nome -eq 'claude') { @('sim', 'nao', 'auto') } else { @('sim', 'nao') })
+    $env_ = [Environment]::GetEnvironmentVariable($(if ($nome -eq 'claude') { 'NOTCH_OPCAO_CLAUDE' } else { 'NOTCH_OPCAO_INICIAR' }))
+    if ($env_) {
+        $v = $env_.Trim().ToLower()
+        if ($validos -contains $v) { return @{ valor = $v; origem = 'ambiente' } }
+    }
+    $guardada = (Read-StoredOptions $instalacao)[$nome]
+    if ($guardada -is [bool]) { return @{ valor = $(if ($guardada) { 'sim' } else { 'nao' }); origem = 'lembrada' } }
+    @{ valor = ''; origem = '' }
+}
+
+# Texto sobre a pasta do clone que o instalador deixou para trás. Nunca sugere apagar. A presença do .git (pasta, ou arquivo no
+# caso de worktree) basta: não roda git
+function Get-OldFolderMessage([string]$pasta) {
+    $git = Join-Path $pasta '.git'
+    if ([IO.Directory]::Exists($git) -or [IO.File]::Exists($git)) {
+        return "A pasta do clone ($pasta) não é mais usada pelo notch. Ela é um repositório git: o instalador não mexeu nela, continue usando para desenvolver."
+    }
+    "A pasta antiga ($pasta) não é mais usada pelo notch. O instalador não mexeu nela."
+}

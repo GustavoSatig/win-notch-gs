@@ -19,6 +19,9 @@
 #   pergunta do Node portátil (só com NOTCH_TESTE=1); NOTCH_SEM_ABRIR=1 = -SemAbrir; NOTCH_TESTE=1 trava o teste: exige as pastas de teste
 #   (NOTCH_DATA_DIR, NOTCH_INSTALL_DIR, NOTCH_STARTUP_DIR, NOTCH_PROGRAMS_DIR, NOTCH_CLAUDE_SETTINGS, NOTCH_FAKE_REGISTRY,
 #   NOTCH_TASK_NAME, NOTCH_MUTEX_NAME) e o "sem abrir"; faltou uma, sai antes de tocar em qualquer coisa.
+# Janela de instalação (só no pacote; veja notch2\CONTRATOS.md 10.11): NOTCH_PROGRESSO=<arquivo> recebe uma linha por etapa, aviso e erro;
+#   NOTCH_OPCAO_INICIAR=sim|nao (abrir com o Windows) e NOTCH_OPCAO_CLAUDE=sim|nao|auto (hooks, status line e Node portátil; auto = PC sem
+#   ~/.claude, não baixa o Node e não registra recusa) trazem a escolha da janela. Sem elas vale a escolha lembrada no instalacao.json ("opcoes").
 param(
     [ValidateSet('Menu', 'Instalar', 'Atualizar', 'Verificar', 'Desinstalar', 'DevolverBarra')][string]$Acao = 'Menu',
     [switch]$Sim, [switch]$SemClaude, [switch]$SemIniciar, [switch]$SemAbrir, [switch]$Pull, [switch]$Simular,
@@ -97,16 +100,24 @@ $script:interativo = (-not $Sim) -and (-not [Console]::IsInputRedirected)
 
 # ---------- saída e perguntas ----------
 
-function Write-Check([string]$nome, [string]$estado, [string]$detalhe = '') {
+# codigo (só para falha): o tipo do erro que a janela de instalação traduz (sistema, politica, webview2, pacote, em-uso; vazio = geral)
+function Write-Check([string]$nome, [string]$estado, [string]$detalhe = '', [string]$codigo = '') {
     $cor = @{ ok = 'Green'; aviso = 'Yellow'; falha = 'Red'; info = 'Gray' }[$estado]
     $marca = @{ ok = '[ok]   '; aviso = '[aviso]'; falha = '[FALHA]'; info = '[info] ' }[$estado]
     Write-Host "$marca $nome" -ForegroundColor $cor -NoNewline
     if ($detalhe) { Write-Host " - $detalhe" -ForegroundColor DarkGray } else { Write-Host '' }
-    if ($estado -eq 'falha') { $script:falhas++ }
-    if ($estado -eq 'aviso') { $script:avisos++ }
+    if ($estado -eq 'falha') {
+        $script:falhas++
+        Send-NotchProgress 'erro' $(if ($codigo) { $codigo } else { 'geral' }) $(if ($detalhe) { "$nome - $detalhe" } else { $nome })
+    }
+    if ($estado -eq 'aviso') { $script:avisos++; Send-NotchProgress 'aviso' $nome $detalhe }
 }
 
-function Write-Step([string]$titulo) { Write-Host "`n> $titulo" -ForegroundColor Cyan }
+# id (opcional): a etapa que a janela de instalação marca (requisitos, pacote, webview2, clone, ativar, node, claude, atalhos, registro, aplicativos, limpeza, abrir)
+function Write-Step([string]$titulo, [string]$id = '') {
+    Write-Host "`n> $titulo" -ForegroundColor Cyan
+    if ($id) { Send-NotchProgress 'etapa' $id }
+}
 
 # Pergunta sim/não. Sem terminal para responder (ou com -Sim), vale o padrão
 function Read-YesNo([string]$pergunta, [bool]$padrao) {
@@ -192,26 +203,26 @@ function Find-NodeTool {
 function Test-Requirements {
     $os = Get-CimInstance Win32_OperatingSystem
     if ([Environment]::Is64BitOperatingSystem) { Write-Check 'Windows 64 bits' ok "$($os.Caption) (build $($os.BuildNumber))" }
-    else { Write-Check 'Windows 64 bits' falha 'o WebView2Loader usado é x64' }
+    else { Write-Check 'Windows 64 bits' falha 'o WebView2Loader usado é x64' 'sistema' }
 
     $modo = $ExecutionContext.SessionState.LanguageMode
     if ($modo -eq 'FullLanguage') { Write-Check 'PowerShell liberado' ok 'FullLanguage' }
-    else { Write-Check 'PowerShell liberado' falha "$modo (política da empresa: AppLocker/WDAC). Precisa de liberação do TI" }
+    else { Write-Check 'PowerShell liberado' falha "$modo (política da empresa: AppLocker/WDAC). Precisa de liberação do TI" 'politica' }
 
     $gpo = @(try { Get-ExecutionPolicy -List -ErrorAction Stop } catch { @() }) | Where-Object { $_.Scope -in 'MachinePolicy', 'UserPolicy' -and $_.ExecutionPolicy -ne 'Undefined' }
     $gpo = @($gpo)
     $gpoTexto = ($gpo | ForEach-Object { "$($_.Scope)=$($_.ExecutionPolicy)" }) -join ', '
-    if ($gpo | Where-Object { $_.ExecutionPolicy -in 'AllSigned', 'Restricted' }) { Write-Check 'Política de execução' falha "GPO: $gpoTexto" }
+    if ($gpo | Where-Object { $_.ExecutionPolicy -in 'AllSigned', 'Restricted' }) { Write-Check 'Política de execução' falha "GPO: $gpoTexto" 'politica' }
     elseif ($gpo.Count -gt 0) { Write-Check 'Política de execução' ok "GPO: $gpoTexto (scripts locais rodam)" }
     else { Write-Check 'Política de execução' ok 'sem GPO (os atalhos usam -ExecutionPolicy Bypass)' }
 
     try {
         Add-Type -TypeDefinition 'namespace NotchInstall { public static class Probe { public static int One() { return 1; } } }' -ErrorAction Stop
         if ([NotchInstall.Probe]::One() -eq 1) { Write-Check 'Add-Type (C# em memória)' ok }
-    } catch { Write-Check 'Add-Type (C# em memória)' falha "$($_.Exception.Message)" }
+    } catch { Write-Check 'Add-Type (C# em memória)' falha "$($_.Exception.Message)" 'politica' }
 
     try { Add-Type -AssemblyName PresentationFramework -ErrorAction Stop; Write-Check 'WPF' ok }
-    catch { Write-Check 'WPF' falha "$($_.Exception.Message)" }
+    catch { Write-Check 'WPF' falha "$($_.Exception.Message)" 'sistema' }
 
     $wvId = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
     $wv = @(
@@ -219,7 +230,7 @@ function Test-Requirements {
         "HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$wvId"
     ) | ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv } | Where-Object { $_ -and $_ -ne '0.0.0.0' } | Select-Object -First 1
     if ($wv) { Write-Check 'WebView2 Runtime' ok $wv }
-    else { Write-Check 'WebView2 Runtime' $(if ($TESTE_SEM_ABRIR) { 'aviso' } else { 'falha' }) 'instalar: winget install --id Microsoft.EdgeWebView2Runtime -e' }
+    else { Write-Check 'WebView2 Runtime' $(if ($TESTE_SEM_ABRIR) { 'aviso' } else { 'falha' }) 'instalar: winget install --id Microsoft.EdgeWebView2Runtime -e' 'webview2' }
 
     if (Find-NodeTool) { Write-Check 'Node.js' ok "v$($script:nodeVersao) ($($script:node))" }
     elseif ($script:nodeVersao) { Write-Check 'Node.js' aviso "v$($script:nodeVersao) é velho (precisa de 20.19 ou mais): tratado como sem Node" }
@@ -262,6 +273,8 @@ function Resolve-MissingNode {
 # para responder, ou -Sim). Só com NOTCH_TESTE=1, NOTCH_NODE_RESPOSTA=s|n responde no lugar da pessoa
 function Get-PortableNodeConsent([string]$versao, $anterior) {
     if ($env:NOTCH_TESTE -eq '1' -and $env:NOTCH_NODE_RESPOSTA -in 's', 'n') { return ($env:NOTCH_NODE_RESPOSTA -eq 's') }
+    $daJanela = Get-InstallChoice 'claude' $null   # a janela com o Claude ligado: baixa sem perguntar (mesmo se recusou antes)
+    if ($daJanela.origem -eq 'ambiente' -and $daJanela.valor -eq 'sim') { return $true }
     $recusadoAntes = [bool]($anterior -and [string]$anterior.nodeOrigem -eq 'recusado')
     if ($recusadoAntes -and -not $script:interativo) { return $null }
     Read-YesNo "  A integração com o Claude Code e o celular precisam do Node.js. Baixar o Node.js portátil oficial (nodejs.org, v$versao, ~35 MB, sem admin)?" $true
@@ -275,6 +288,7 @@ function Step-NodePath {
         if ($r.estado -eq 'adicionado') {
             Write-Host "  PATH do usuário: acrescentei $($r.entrada)" -ForegroundColor Green
             Write-Host '  Feche e abra de novo o VS Code, os terminais e o Claude Desktop (só os abertos depois enxergam o Node).' -ForegroundColor Yellow
+            Send-NotchProgress 'nota' 'reabrir-apps'
         } else { Write-Host '  PATH do usuário: ok, nada a fazer (a pasta do Node portátil já está lá)' -ForegroundColor Green }
         if ($env:NOTCH_FAKE_REGISTRY) { Write-Host "  (registro de teste: $($env:NOTCH_FAKE_REGISTRY))" -ForegroundColor DarkGray }
     } catch { Write-Check 'PATH do usuário' aviso "não consegui acrescentar: $($_.Exception.Message). Os hooks podem não achar o Node em programas abertos fora do notch" }
@@ -288,12 +302,23 @@ function Step-NodePath {
 # Pacote: sem Node 20.19+ no sistema, oferece o Node.js portátil oficial (zip do nodejs.org conferido por sha256 e Authenticode).
 # Com o portátil já em uso, só garante o PATH. Define $script:node (e $script:nodeRecusado quando a pessoa disse não)
 function Step-PortableNode {
-    Write-Step 'Node.js (integração com o Claude Code e o celular)'
+    Write-Step 'Node.js (integração com o Claude Code e o celular)' 'node'
     if ($script:node) {
         if (Test-IsPortableNode $script:node $INSTALL_DIR) {
             Write-Host "  ok, nada a fazer (Node.js portátil v$($script:nodeVersao) em $(Split-Path $script:node -Parent))" -ForegroundColor Green
             Step-NodePath
         } else { Write-Host "  ok, nada a fazer (Node.js v$($script:nodeVersao) do sistema: $($script:node))" -ForegroundColor Green }
+        return
+    }
+    # a janela com o Claude desligado não baixa o Node: "nao" conta como recusa, "auto" (PC sem ~/.claude) não conta
+    $daJanela = Get-InstallChoice 'claude' $null
+    if ($daJanela.origem -eq 'ambiente' -and $daJanela.valor -eq 'nao') {
+        $script:nodeRecusado = $true
+        Write-Host '  pulado: o Claude Code está desligado no notch, então o Node.js portátil não é baixado. A integração com o celular fica desligada.' -ForegroundColor Yellow
+        return
+    }
+    if ($daJanela.origem -eq 'ambiente' -and $daJanela.valor -eq 'auto') {
+        Write-Host '  pulado: este PC não tem o Claude Code, então o Node.js portátil não é baixado. A integração com o celular fica desligada.' -ForegroundColor Yellow
         return
     }
     $pi = Read-PackageInfo $RAIZ
@@ -349,7 +374,7 @@ function Get-WebView2State {
 }
 
 function Step-WebView2 {
-    Write-Step 'DLLs do WebView2'
+    Write-Step 'DLLs do WebView2' 'webview2'
     $state = Get-WebView2State
     if ($state -eq 'ok') { Write-Host "  ok, nada a fazer (SDK $(Get-WebView2WantedVersion))" -ForegroundColor Green; return }
     Write-Host "  Baixando o SDK $(Get-WebView2WantedVersion) (nuget.org; a assinatura da Microsoft é conferida)"
@@ -550,12 +575,66 @@ function Get-StatusLineSummary {
     $r.obj
 }
 
+# Escolhas da janela de instalação (iniciar, claude): $true, $false ou $null. Lidas do instalacao.json anterior na primeira vez
+# (antes de qualquer gravação) e gravadas no fim pelo Write-InstallInfo
+function Get-OptionState {
+    if (-not $script:opcoes) { $script:opcoes = Read-StoredOptions (Read-JsonFile $ARQ_INSTALACAO) }
+    $script:opcoes
+}
+
+# Escolha de uma opção só no pacote (no clone nada muda: vazio)
+function Get-PackageChoice([string]$nome) {
+    if (-not $PACOTE) { return @{ valor = ''; origem = '' } }
+    Get-InstallChoice $nome (Read-JsonFile $ARQ_INSTALACAO)
+}
+
+# Claude desligado na janela: tira os hooks e a status line do notch (com backup, como o Desinstalar), só o que for dele
+function Remove-ClaudeIntegration([hashtable]$result) {
+    $h = Get-HooksSummary
+    $temHooks = $false
+    if (-not $h) { Write-Check 'Hooks' aviso 'não consegui conferir (instalar-hooks.js --verificar falhou): não removi' }
+    elseif (-not $h.valido) { Write-Check 'Hooks' aviso 'o settings.json do Claude está inválido: não mexo' }
+    else { $temHooks = ($h.ok -gt 0) -or (@($h.faltam | Where-Object { $_ -notmatch '\(falta\)$' }).Count -gt 0) -or ($h.duplicados.Count -gt 0) }
+    $s = Get-StatusLineSummary
+    $temStatus = [bool]($s -and $s.estado -in 'ours', 'chained')
+    if (-not $temHooks -and -not $temStatus) { Write-Host '  ok, nada a fazer (o notch não tem hooks nem status line no Claude Code)' -ForegroundColor Green; return }
+    foreach ($t in @(@{ nome = 'hooks'; arq = 'instalar-hooks.js'; tem = $temHooks }, @{ nome = 'statusline'; arq = 'instalar-statusline.js'; tem = $temStatus })) {
+        if (-not $t.tem) { continue }
+        $r = Invoke-Capture $script:node @((Join-Path $CLAUDE_TOOLS $t.arq), '--remover') 30000
+        if ($r.out) { Write-Host "  $($r.out -replace "`n", "`n  ")" -ForegroundColor DarkGray }
+        if ($r.code -ne 0) { Write-Check $t.arq aviso "saiu com código $($r.code): $($r.err)"; $result[$t.nome] = 'erro' }
+    }
+}
+
 function Step-Claude([hashtable]$result) {
-    Write-Step 'Claude Code (hooks e status line)'
+    Write-Step 'Claude Code (hooks e status line)' 'claude'
     $result.hooks = 'pulado'; $result.statusline = 'pulado'
     if ($SemClaude) { Write-Host '  pulado (-SemClaude)' -ForegroundColor DarkGray; return }
+    $opcoes = Get-OptionState
+    $escolha = Get-PackageChoice 'claude'
+    $daJanela = ($escolha.origem -eq 'ambiente')
+
+    # Janela com o Claude desligado: remove o que o notch pôs lá (a escolha vale para as próximas atualizações)
+    if ($daJanela -and $escolha.valor -eq 'nao') {
+        $opcoes.claude = $false
+        $result.hooks = 'recusado'; $result.statusline = 'recusado'
+        if (-not (Test-ClaudePresent)) { Write-Host '  Claude Code não encontrado (~/.claude): nada a remover' -ForegroundColor DarkGray; return }
+        if (-not $script:node) { Write-Check 'Integração do Claude' aviso 'sem o Node.js 20.19+ não dá para tirar os hooks e a status line do notch: ficaram como estavam'; $result.hooks = 'sem-node'; $result.statusline = 'sem-node'; return }
+        Remove-ClaudeIntegration $result
+        return
+    }
+    $forcaSim = ($daJanela -and $escolha.valor -eq 'sim')
+    if ($forcaSim) { $opcoes.claude = $true }
+
     if (-not $script:node) { Write-Check 'Integração do Claude' aviso 'desligada: precisa do Node.js 20.19+. Instale e rode o Notch.cmd de novo'; $result.hooks = 'sem-node'; $result.statusline = 'sem-node'; return }
     if (-not (Test-ClaudePresent)) { Write-Host '  Claude Code não encontrado (~/.claude): nada a instalar' -ForegroundColor DarkGray; $result.hooks = 'sem-claude'; $result.statusline = 'sem-claude'; return }
+    # Atualizar pelo Sobre (-Sim) respeita a recusa lembrada: não reinstala o que a pessoa desligou
+    if ($escolha.origem -eq 'lembrada' -and $escolha.valor -eq 'nao' -and -not $script:interativo) {
+        Write-Host '  pulado: você desligou o Claude Code no notch (para ligar de novo, use a janela de instalação ou rode o Notch.cmd e responda S)' -ForegroundColor DarkGray
+        $result.hooks = 'recusado'; $result.statusline = 'recusado'
+        return
+    }
+    $perguntou = $false
 
     $h = Get-HooksSummary
     if (-not $h) { Write-Check 'Hooks' aviso 'não consegui conferir (instalar-hooks.js --verificar falhou)'; $result.hooks = 'erro' }
@@ -563,7 +642,9 @@ function Step-Claude([hashtable]$result) {
     elseif ($h.ok -eq $h.total -and $h.duplicados.Count -eq 0) { Write-Host "  hooks: ok, nada a fazer ($($h.ok) de $($h.total))" -ForegroundColor Green; $result.hooks = 'ok' }
     else {
         Write-Host "  hooks: $($h.ok) de $($h.total) instalados$(if ($h.faltam.Count) { '; faltam: ' + ($h.faltam -join ', ') })" -ForegroundColor Yellow
-        if (Read-YesNo '  Instalar hooks? (faz backup do ~/.claude/settings.json)' $true) {
+        $quer = $forcaSim
+        if (-not $forcaSim) { $quer = Read-YesNo '  Instalar hooks? (faz backup do ~/.claude/settings.json)' $true; $perguntou = $script:interativo; if ($perguntou) { $opcoes.claude = $quer } }
+        if ($quer) {
             $r = Invoke-Capture $script:node @((Join-Path $CLAUDE_TOOLS 'instalar-hooks.js')) 30000
             if ($r.out) { Write-Host "  $($r.out -replace "`n", "`n  ")" -ForegroundColor DarkGray }
             if ($r.code -eq 0) { $result.hooks = 'instalados' } else { Write-Check 'Hooks' aviso "o instalador saiu com código $($r.code): $($r.err)"; $result.hooks = 'erro' }
@@ -581,7 +662,9 @@ function Step-Claude([hashtable]$result) {
             default { 'não instalada' }
         }
         Write-Host "  status line: $texto" -ForegroundColor Yellow
-        if (Read-YesNo '  Instalar status line? Ela só funciona em sessões no terminal, não no painel do VS Code' $true) {
+        $quer = $forcaSim
+        if (-not $forcaSim) { $quer = Read-YesNo '  Instalar status line? Ela só funciona em sessões no terminal, não no painel do VS Code' $true }
+        if ($quer) {
             $r = Invoke-Capture $script:node @((Join-Path $CLAUDE_TOOLS 'instalar-statusline.js')) 30000
             if ($r.out) { Write-Host "  $($r.out -replace "`n", "`n  ")" -ForegroundColor DarkGray }
             if ($r.code -eq 0) { $result.statusline = 'instalada' } else { Write-Check 'Status line' aviso "o instalador saiu com código $($r.code): $($r.err)"; $result.statusline = 'erro' }
@@ -592,11 +675,21 @@ function Step-Claude([hashtable]$result) {
 # ---------- atalhos, registro, abrir ----------
 
 function Step-Shortcuts([string]$alvo = $RAIZ) {
-    Write-Step 'Atalhos (abrir com o Windows e Menu Iniciar)'
+    Write-Step 'Atalhos (abrir com o Windows e Menu Iniciar)' 'atalhos'
     if ($SemIniciar) { Write-Host '  pulado (-SemIniciar)' -ForegroundColor DarkGray; return }
-    $feitos = @(Install-NotchShortcuts $alvo)
-    if (@($feitos | Where-Object { $_.state -ne 'ok' }).Count -eq 0) { Write-Host '  ok, nada a fazer (os 4 atalhos já apontam para esta pasta)' -ForegroundColor Green }
+    $opcoes = Get-OptionState
+    $escolha = Get-PackageChoice 'iniciar'
+    $daJanela = ($escolha.origem -eq 'ambiente')
+    if ($daJanela) { $opcoes.iniciar = ($escolha.valor -eq 'sim') }
+    # "nao" (da janela ou lembrado, com -Sim) não cria o atalho de abrir com o Windows; só a escolha da janela tira o que já existe
+    $semInicializar = ($escolha.valor -eq 'nao')
+    $feitos = @(Install-NotchShortcuts $alvo -SemInicializar:$semInicializar)
+    if (@($feitos | Where-Object { $_.state -ne 'ok' }).Count -eq 0) { Write-Host "  ok, nada a fazer (os $($feitos.Count) atalhos já apontam para esta pasta)" -ForegroundColor Green }
     else { foreach ($f in $feitos) { Write-Host ("  {0,-11} {1}" -f $f.state, $f.name) -ForegroundColor $(if ($f.state -eq 'ok') { 'DarkGray' } else { 'Green' }) } }
+    if ($semInicializar) {
+        if ($daJanela) { foreach ($t in @(Remove-NotchAutostart)) { Write-Host "  desligado    $t" -ForegroundColor Green } }
+        Write-Host '  abrir com o Windows: desligado por escolha (não criei esse atalho)' -ForegroundColor DarkGray
+    }
     # No pacote a tarefa de logon só é atualizada se a pessoa já a tinha (o clone não mexe nela aqui)
     if ($PACOTE -and (Get-NotchLogonTask)) {
         $t = Install-NotchLogonTask $alvo
@@ -606,7 +699,7 @@ function Step-Shortcuts([string]$alvo = $RAIZ) {
 
 # Pacote: entrada do notch em Configurações > Aplicativos > Aplicativos instalados (a cada Instalar ou Atualizar)
 function Step-UninstallEntry {
-    Write-Step 'Aplicativos instalados (Configurações)'
+    Write-Step 'Aplicativos instalados (Configurações)' 'aplicativos'
     try {
         $versao = Get-NotchVersion
         $e = Set-UninstallEntry $INSTALL_DIR $versao
@@ -625,6 +718,10 @@ function Write-InstallInfo([hashtable]$claude) {
     } elseif ($script:nodeRecusado) { $nodeOrigem = 'recusado' }
     $nodeTexto = $null
     if ($script:node) { $nodeTexto = "v$($script:nodeVersao)" }
+    $opcIniciar = $null; $opcClaude = $null   # $null = nunca escolheu (calculado antes: "$(if ...)" sem valor numa tabela vira {})
+    $opc = Get-OptionState
+    if ($opc.iniciar -is [bool]) { $opcIniciar = [bool]$opc.iniciar }
+    if ($opc.claude -is [bool]) { $opcClaude = [bool]$opc.claude }
     $head = Get-GitHeadInfo $RAIZ
     if ($head) { $commit = $head.commit }
     if ($PACOTE) {
@@ -652,12 +749,13 @@ function Write-InstallInfo([hashtable]$claude) {
         anterior = $anterior
         nodeOrigem = $nodeOrigem
         pacoteSha256 = $pacoteSha
+        opcoes = [ordered]@{ iniciar = $opcIniciar; claude = $opcClaude }
     })
 }
 
 # (Re)abre o notch fora deste terminal. -Reabrir: o que estiver aberto fecha sozinho e o novo abre com a interface nova
 function Open-Notch {
-    Write-Step 'Abrir o notch'
+    Write-Step 'Abrir o notch' 'abrir'
     if ($SemAbrir) { Write-Host '  pulado (-SemAbrir)' -ForegroundColor DarkGray; return }
     $linha = Get-NotchHostCommandLine $APP ' -Reabrir'
     $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $linha }
@@ -714,20 +812,20 @@ function Invoke-InstalarPacote {
     Write-Host "`nNotch 2.0 - instalação (pacote)" -ForegroundColor Cyan
     Write-Host "Pacote: $RAIZ" -ForegroundColor DarkGray
     Write-Host "Instalação: $INSTALL_DIR" -ForegroundColor DarkGray
-    Write-Step 'Requisitos'
+    Write-Step 'Requisitos' 'requisitos'
     Test-Requirements
     if ($script:falhas -gt 0) { Write-Host "`n$($script:falhas) requisito(s) com falha. Resolva e rode de novo." -ForegroundColor Red; return 1 }
 
-    Write-Step 'Conferir o pacote'
+    Write-Step 'Conferir o pacote' 'pacote'
     $conf = Test-PackageFiles $RAIZ
     if ($conf.problemas.Count -gt 0) {
-        Write-Check 'Arquivos do pacote' falha "$($conf.problemas.Count) problema(s); o pacote foi mexido ou veio incompleto. Baixe de novo (comando de instalar)"
+        Write-Check 'Arquivos do pacote' falha "$($conf.problemas.Count) problema(s); o pacote foi mexido ou veio incompleto. Baixe de novo (comando de instalar)" 'pacote'
         foreach ($p in ($conf.problemas | Select-Object -First 5)) { Write-Host "         $p" -ForegroundColor DarkGray }
         return 1
     }
     Write-Check 'Arquivos do pacote' ok "$($conf.total) arquivos conferem com o arquivos.sha256"
     $sigs = @(Test-PackageDllSignatures $RAIZ)
-    if ($sigs.Count -gt 0) { foreach ($s in $sigs) { Write-Check 'DLLs do WebView2' falha $s }; return 1 }
+    if ($sigs.Count -gt 0) { foreach ($s in $sigs) { Write-Check 'DLLs do WebView2' falha $s 'pacote' }; return 1 }
     Write-Check 'DLLs do WebView2' ok 'assinadas pela Microsoft'
     Step-WebView2
 
@@ -739,14 +837,14 @@ function Invoke-InstalarPacote {
         if ($r0 -ine ([IO.Path]::GetFullPath($APP).TrimEnd('\'))) { $raizAntiga = $r0 }
     }
     if ($raizAntiga) {
-        Write-Step 'Instalação anterior (clone)'
+        Write-Step 'Instalação anterior (clone)' 'clone'
         if (-not (Read-YesNo "  Trocar a instalação do clone ($raizAntiga) pela instalada?" $true)) {
             Write-Host '  Mantive a instalação do clone: nada foi trocado.' -ForegroundColor Yellow
             return 0
         }
     }
 
-    Write-Step 'Ativar a versão'
+    Write-Step 'Ativar a versão' 'ativar'
     $prev = Read-JsonFile $ARQ_INSTALACAO
     $anteriorGravado = $null
     if ($prev -and $prev.PSObject.Properties.Name -contains 'anterior' -and $prev.anterior) { $anteriorGravado = [string]$prev.anterior }
@@ -776,12 +874,12 @@ function Invoke-InstalarPacote {
     Step-PortableNode
     Step-Claude $claude
     Step-Shortcuts $APP
-    Write-Step 'Registro da instalação'
+    Write-Step 'Registro da instalação' 'registro'
     Write-InstallInfo $claude
     Write-Host "  gravado em $ARQ_INSTALACAO" -ForegroundColor DarkGray
     Step-UninstallEntry
 
-    Write-Step 'Versões guardadas'
+    Write-Step 'Versões guardadas' 'limpeza'
     $manter = @($nome)
     if ($nomeAnterior) { $manter += $nomeAnterior }
     $apagadas = @(Remove-OldVersions $INSTALL_DIR $manter)
@@ -790,7 +888,7 @@ function Invoke-InstalarPacote {
     Open-Notch
 
     Write-Host "`nPronto!" -ForegroundColor Green
-    if ($raizAntiga) { Write-Host "A pasta do clone ($raizAntiga) não é mais usada pelo notch; pode apagar quando quiser." -ForegroundColor Yellow }
+    if ($raizAntiga) { Write-Host (Get-OldFolderMessage $raizAntiga) -ForegroundColor Yellow }
     if ($script:avisos -gt 0) { Write-Host "$($script:avisos) aviso(s) acima." -ForegroundColor Yellow }
     0
 }
@@ -813,12 +911,12 @@ function Invoke-InstalarDeFora {
     Write-Host "Esta cópia ($RAIZ) está fora da pasta de instalação ($INSTALL_DIR): vou copiá-la para lá e seguir de lá." -ForegroundColor DarkGray
     $pi = Read-PackageInfo $RAIZ
     $versao = $(if ($pi) { [string]$pi.versao } else { '' })
-    if ($versao -notmatch '^\d+\.\d+\.\d+$') { Write-Check 'pacote.json' falha 'versão ilegível'; return 1 }
+    if ($versao -notmatch '^\d+\.\d+\.\d+$') { Write-Check 'pacote.json' falha 'versão ilegível' 'pacote'; return 1 }
     $nome = Get-VersionFolderName $INSTALL_DIR $versao
     $destino = Join-Path $INSTALL_DIR "versoes\$nome"
     $null = New-Item -ItemType Directory -Force -Path (Join-Path $INSTALL_DIR 'versoes')
     if (Test-PathEntry $destino) {
-        if (-not (Remove-VersionDir $destino $INSTALL_DIR)) { Write-Check 'Pasta da versão' falha "não consegui apagar $destino (arquivo em uso?)"; return 1 }
+        if (-not (Remove-VersionDir $destino $INSTALL_DIR)) { Write-Check 'Pasta da versão' falha "não consegui apagar $destino (arquivo em uso?)" 'em-uso'; return 1 }
     }
     $null = New-Item -ItemType Directory -Force -Path $destino
     Copy-Item -Path (Join-Path $RAIZ '*') -Destination $destino -Recurse -Force
@@ -858,7 +956,7 @@ function Invoke-Instalar([string]$modo) {
     else { [void]$semNodeOk; Step-UiWithoutNode $srcHash }
     Step-Claude $claude
     Step-Shortcuts
-    Write-Step 'Registro da instalação'
+    Write-Step 'Registro da instalação' 'registro'
     Write-InstallInfo $claude
     Write-Host "  gravado em $ARQ_INSTALACAO" -ForegroundColor DarkGray
     Open-Notch
@@ -941,11 +1039,15 @@ function Invoke-Verificar {
     }
 
     Write-Step 'Atalhos'
+    $opcoesGravadas = Read-StoredOptions $inst
     foreach ($s in (Get-NotchShortcutStatus $APP)) {
         switch ($s.state) {
             'ok' { Write-Check $s.name ok }
             'errado' { Write-Check $s.name aviso 'aponta para outra pasta ou está diferente: o Notch.cmd corrige' }
-            default { Write-Check $s.name aviso 'não existe' }
+            default {
+                if ($s.name -eq 'Notch (abre com o Windows)' -and $opcoesGravadas.iniciar -eq $false) { Write-Check $s.name info 'desligado por escolha (Abrir junto com o Windows)' }
+                else { Write-Check $s.name aviso 'não existe' }
+            }
         }
     }
     switch (Get-NotchLogonTaskState $APP) {
@@ -1161,6 +1263,9 @@ try {
 } catch {
     Write-Host "`n[FALHA] $($_.Exception.Message)" -ForegroundColor Red
     Write-Host 'RESULTADO: falha' -ForegroundColor DarkGray
+    $codigoErro = [string]$_.Exception.Data['codigo']
+    if (-not $codigoErro) { $codigoErro = 'geral' }
+    Send-NotchProgress 'erro' $codigoErro $_.Exception.Message
     $exitCode = 1
 } finally {
     if ($transcript) { try { Stop-Transcript | Out-Null } catch {} }

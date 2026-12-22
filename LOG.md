@@ -949,3 +949,11 @@
 - Arquivos: `host/settings-extra.ps1`, `ui/src/lib/control-layout.ts`, `control-edit.tsx`, `device-panel.tsx`, `quick-toggles.tsx`, cena nova `central-tamanho`, testes e `CONTRATOS.md`.
   → desfazer: `git revert` do commit, `npm run build` e reabrir o notch
 - Testes na junção: build, lint, interface 1129/1129, 6 testes do host e `host-lint` ok; prévias `central-tamanho`, `controle-editavel`, `central-botoes` e `celular-notch-note` sem nenhum ERRADO; ponte 288/289 (o teste de contrapressão do stream falhou uma vez com a máquina ocupada e passou 3 de 3 sozinho). **Não testado:** notch real (§8, item 7 do plano).
+
+## 22/12/2026 (ThinkPad): Instalador › Janela de instalação (parte 1 de 3): escolhas e progresso nos scripts
+- `Hub - notch #105` (Sonnet, esforço alto), plano `docs/planos/instalador-janela.md` (JI1). `NOTCH_PROGRESSO=<arquivo>` recebe cada etapa, aviso, nota e erro com código; `NOTCH_OPCAO_INICIAR` e `NOTCH_OPCAO_CLAUDE` trazem a escolha da janela, que fica lembrada em `instalacao.json › opcoes` e vale nas atualizações. Sem as variáveis, o instalador de console imprime o mesmo de antes.
+- Desligar o Claude na janela tira só os hooks e a status line do notch (com backup). Desligar "abrir com o Windows" tira só o atalho e a tarefa que abrem o host do notch.
+- O aviso da pasta do clone não manda mais apagar: com `.git`, diz para continuar usando para desenvolver.
+- Arquivos: `scripts/instalar.ps1`, `notch.ps1`, `notch-pacote.ps1`, `notch-atalhos.ps1`, `contracts/files.ts`, `CONTRATOS.md` (§10.5, §10.6, §10.11), testes `instalador-progresso` e `instalador-opcoes` (novos).
+  → desfazer: `git revert` do commit
+- Testes na junção: `instalador.test.ps1` completo, `instalador-opcoes`, `instalador-progresso`, `atalhos`, `tarefa-logon`, `manutencao-pacote`, `host-lint` e tsc ok. Uma checagem de texto com acento falhava rodando pelo Git Bash; ficou tolerante. **Não testado:** instalação real (só sai com release nova).

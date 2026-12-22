@@ -15,8 +15,33 @@
 #   -Log <arquivo>   grava a saida num arquivo (usado pelo botao de atualizar do notch)
 # Variaveis de ambiente de teste: NOTCH_INSTALL_DIR (pasta da instalacao), NOTCH_RELEASE_API (endereco do JSON da release; aceita file:),
 #   NOTCH_TESTE=1 (trava: exige as pastas de teste, veja notch2/CONTRATOS.md secao 10).
+# Janela de instalacao (notch2/CONTRATOS.md secao 10.11): NOTCH_PROGRESSO=<arquivo> recebe uma linha "tipo<TAB>id<TAB>texto" por etapa e por erro
+#   (sem a variavel nada muda; o texto impresso e o codigo de saida sao os mesmos). NOTCH_OPCAO_INICIAR e NOTCH_OPCAO_CLAUDE valem no notch.ps1 do pacote.
 # IMPORTANTE: este arquivo e lido pelo iex como texto sem charset: so ASCII, sem BOM e sem acento. As mensagens com acento ficam no scripts\notch.ps1.
 param([string]$Versao = '', [switch]$Sim, [switch]$SoVerificar, [switch]$SemAbrir, [switch]$SemClaude, [string]$Log = '')
+
+# Progresso para a janela de instalacao: com NOTCH_PROGRESSO=<arquivo>, acrescenta uma linha "tipo<TAB>id<TAB>texto" (UTF-8 sem BOM).
+# Sem a variavel nao faz nada. Falha ao gravar e ignorada: o progresso nunca derruba a instalacao.
+function Send-NotchProgress([string]$tipo, [string]$id, [string]$texto = '') {
+    $arq = $env:NOTCH_PROGRESSO
+    if (-not $arq) { return }
+    $linha = (([string]$tipo) -replace '[\t\r\n]+', ' ') + "`t" + (([string]$id) -replace '[\t\r\n]+', ' ') + "`t" + (([string]$texto) -replace '[\t\r\n]+', ' ') + "`n"
+    for ($i = 0; $i -lt 4; $i++) {
+        try {
+            $pasta = Split-Path $arq -Parent
+            if ($pasta -and -not [IO.Directory]::Exists($pasta)) { $null = [IO.Directory]::CreateDirectory($pasta) }
+            [IO.File]::AppendAllText($arq, $linha, (New-Object System.Text.UTF8Encoding $false))
+            return
+        } catch { Start-Sleep -Milliseconds 30 }
+    }
+}
+
+# Erro com codigo para a janela (github, montando, hash, pacote, sistema, politica, em-uso, geral). A mensagem impressa e a mesma de sempre
+function New-NotchError([string]$codigo, [string]$mensagem) {
+    $e = New-Object System.Exception $mensagem
+    $e.Data['codigo'] = $codigo
+    $e
+}
 
 # Texto ASCII -> linha de comando de uma lista de argumentos
 function ConvertTo-NotchArgLine([string[]]$lista) {
@@ -67,7 +92,7 @@ function Remove-NotchVersionDir([string]$path, [string]$instDir) {
     if (-not (Test-NotchEntry $path)) { return $true }
     $full = [IO.Path]::GetFullPath($path).TrimEnd('\')
     $base = [IO.Path]::GetFullPath((Join-Path $instDir 'versoes')).TrimEnd('\') + '\'
-    if (-not $full.StartsWith($base, [StringComparison]::OrdinalIgnoreCase) -or $full.Length -le $base.Length) { throw "Recusei apagar fora de versoes: $path" }
+    if (-not $full.StartsWith($base, [StringComparison]::OrdinalIgnoreCase) -or $full.Length -le $base.Length) { throw (New-NotchError 'geral' "Recusei apagar fora de versoes: $path") }
     if (Test-NotchHasReparse $path) { Write-Host "  nao apaguei $path (tem juncao dentro)" -ForegroundColor Yellow; return $false }
     try { [IO.Directory]::Delete($path, $true); return $true } catch { Write-Host "  nao consegui apagar $path (arquivo em uso?)" -ForegroundColor Yellow; return $false }
 }
@@ -112,7 +137,7 @@ function Expand-NotchZip([string]$zipPath, [string]$destDir) {
     try {
         foreach ($e in $zip.Entries) {
             $d = [IO.Path]::GetFullPath([IO.Path]::Combine($destDir, ($e.FullName -replace '/', '\')))
-            if ([IO.Path]::IsPathRooted($e.FullName) -or -not $d.StartsWith($destFull, [StringComparison]::OrdinalIgnoreCase)) { throw "O zip tem um caminho suspeito ($($e.FullName)): nada foi instalado." }
+            if ([IO.Path]::IsPathRooted($e.FullName) -or -not $d.StartsWith($destFull, [StringComparison]::OrdinalIgnoreCase)) { throw (New-NotchError 'pacote' "O zip tem um caminho suspeito ($($e.FullName)): nada foi instalado.") }
         }
         foreach ($e in $zip.Entries) {
             $d = [IO.Path]::GetFullPath([IO.Path]::Combine($destDir, ($e.FullName -replace '/', '\')))
@@ -157,9 +182,10 @@ function Invoke-NotchInstaller([string]$Versao, [bool]$Sim, [bool]$SoVerificar, 
     if ($Log) { try { Start-Transcript -Path $Log -Force | Out-Null; $transcript = $true } catch {} }
     $work = $null; $novoDir = $null; $instalou = $false
     try {
+        if (-not $SoVerificar) { Send-NotchProgress 'etapa' 'verificar' }
         # 1. Windows 64 bits, PowerShell liberado, TLS 1.2
-        if (-not [Environment]::Is64BitOperatingSystem) { throw 'O Notch 2.0 precisa de Windows 64 bits.' }
-        if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { throw ('O PowerShell esta em modo ' + $ExecutionContext.SessionState.LanguageMode + ': a politica da empresa bloqueia. Fale com o TI.') }
+        if (-not [Environment]::Is64BitOperatingSystem) { throw (New-NotchError 'sistema' 'O Notch 2.0 precisa de Windows 64 bits.') }
+        if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { throw (New-NotchError 'politica' ('O PowerShell esta em modo ' + $ExecutionContext.SessionState.LanguageMode + ': a politica da empresa bloqueia. Fale com o TI.')) }
         try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
         # 2. Pasta da instalacao e versao instalada
@@ -174,25 +200,26 @@ function Invoke-NotchInstaller([string]$Versao, [bool]$Sim, [bool]$SoVerificar, 
         if (-not $api) {
             if ($Versao) {
                 $vv = ConvertTo-NotchVersion $Versao
-                if (-not $vv) { throw "Versao invalida: '$Versao' (esperado 0.7.0 ou v0.7.0)." }
+                if (-not $vv) { throw (New-NotchError 'geral' "Versao invalida: '$Versao' (esperado 0.7.0 ou v0.7.0).") }
                 $api = "https://api.github.com/repos/$REPO/releases/tags/v$vv"
             } else { $api = "https://api.github.com/repos/$REPO/releases/latest" }
         }
         $work = Join-Path ([IO.Path]::GetTempPath()) ('notch-inst-' + [guid]::NewGuid().ToString('N'))
         $null = New-Item -ItemType Directory -Force -Path $work
-        $release = $null; $erroRelease = $null
+        $release = $null; $erroRelease = $null; $codigoRelease = 'geral'
         try {
             $jsonFile = Join-Path $work 'release.json'
             Save-NotchUrl $api $jsonFile
             $release = ConvertFrom-Json ([IO.File]::ReadAllText($jsonFile, [Text.Encoding]::UTF8))
         } catch {
             $erroRelease = "Nao consegui falar com o GitHub ($api): $($_.Exception.Message)"
+            $codigoRelease = 'github'
         }
         $nova = $null; $tag = $null; $zipAsset = $null; $shaAsset = $null
         if ($release) {
             $tag = [string]$release.tag_name
             $nova = ConvertTo-NotchVersion $tag
-            if (-not $nova) { $erroRelease = "A release tem uma tag estranha: '$tag'." }
+            if (-not $nova) { $erroRelease = "A release tem uma tag estranha: '$tag'."; $codigoRelease = 'geral' }
             $zipAsset = @($release.assets | Where-Object { $_.name -eq $ZIP }) | Select-Object -First 1
             $shaAsset = @($release.assets | Where-Object { $_.name -eq "$ZIP.sha256" }) | Select-Object -First 1
         }
@@ -212,8 +239,8 @@ function Invoke-NotchInstaller([string]$Versao, [bool]$Sim, [bool]$SoVerificar, 
             Write-Host (ConvertTo-Json $o -Compress)
             return 0
         }
-        if ($erroRelease) { throw $erroRelease }
-        if (-not $zipAsset -or -not $shaAsset) { throw "A release $tag ainda esta montando o pacote do Windows. Tente de novo em alguns minutos." }
+        if ($erroRelease) { throw (New-NotchError $codigoRelease $erroRelease) }
+        if (-not $zipAsset -or -not $shaAsset) { throw (New-NotchError 'montando' "A release $tag ainda esta montando o pacote do Windows. Tente de novo em alguns minutos.") }
 
         # 5. Mesma versao, ativa e integra: nao baixa nada
         $verDir = $null
@@ -228,29 +255,31 @@ function Invoke-NotchInstaller([string]$Versao, [bool]$Sim, [bool]$SoVerificar, 
 
         if (-not $verDir) {
             # 6. Baixar e conferir
+            Send-NotchProgress 'etapa' 'baixar'
             Write-Host "Baixando o pacote do Notch 2.0 $tag ..."
             $zipFile = Join-Path $work $ZIP
             $shaFile = Join-Path $work "$ZIP.sha256"
             Save-NotchUrl ([string]$zipAsset.browser_download_url) $zipFile
             Save-NotchUrl ([string]$shaAsset.browser_download_url) $shaFile
+            Send-NotchProgress 'etapa' 'conferir'
             $expected = $null
             if (([IO.File]::ReadAllText($shaFile)) -match '(?i)\b([0-9a-f]{64})\b') { $expected = $Matches[1].ToLower() }
-            if (-not $expected) { throw 'A release nao traz o hash sha256 do pacote: nao instalo sem conferir.' }
-            if ($zipAsset.digest -and ([string]$zipAsset.digest) -match '^sha256:([0-9a-fA-F]{64})$' -and $Matches[1].ToLower() -ne $expected) { throw 'O hash do .sha256 nao bate com o que o GitHub informa para o pacote: nada foi instalado.' }
+            if (-not $expected) { throw (New-NotchError 'hash' 'A release nao traz o hash sha256 do pacote: nao instalo sem conferir.') }
+            if ($zipAsset.digest -and ([string]$zipAsset.digest) -match '^sha256:([0-9a-fA-F]{64})$' -and $Matches[1].ToLower() -ne $expected) { throw (New-NotchError 'hash' 'O hash do .sha256 nao bate com o que o GitHub informa para o pacote: nada foi instalado.') }
             $hashZip = Get-NotchFileSha256 $zipFile
-            if ($hashZip -ne $expected) { throw 'O sha256 do pacote baixado nao bate com o da release: arquivo descartado, nada foi instalado.' }
+            if ($hashZip -ne $expected) { throw (New-NotchError 'hash' 'O sha256 do pacote baixado nao bate com o da release: arquivo descartado, nada foi instalado.') }
             Write-Host 'sha256 conferido.' -ForegroundColor Green
 
             $null = New-Item -ItemType Directory -Force -Path (Join-Path $instDir 'versoes')
             $novoDir = Join-Path $instDir "versoes\$nova.novo"
-            if (Test-NotchEntry $novoDir) { if (-not (Remove-NotchVersionDir $novoDir $instDir)) { throw "Sobrou $novoDir de uma tentativa anterior e nao deu para apagar." } }
+            if (Test-NotchEntry $novoDir) { if (-not (Remove-NotchVersionDir $novoDir $instDir)) { throw (New-NotchError 'em-uso' "Sobrou $novoDir de uma tentativa anterior e nao deu para apagar.") } }
             Expand-NotchZip $zipFile $novoDir
             $info = Read-NotchPackageJson $novoDir
-            if (-not $info) { throw 'O pacote nao tem um pacote.json valido: nada foi instalado.' }
-            if ([string]$info.plataforma -ne 'windows') { throw "Este pacote e para '$($info.plataforma)', nao para o Windows." }
-            if ([string]$info.versao -ne $nova) { throw "O pacote diz versao $($info.versao), a release e ${nova}: nada foi instalado." }
+            if (-not $info) { throw (New-NotchError 'pacote' 'O pacote nao tem um pacote.json valido: nada foi instalado.') }
+            if ([string]$info.plataforma -ne 'windows') { throw (New-NotchError 'pacote' "Este pacote e para '$($info.plataforma)', nao para o Windows.") }
+            if ([string]$info.versao -ne $nova) { throw (New-NotchError 'pacote' "O pacote diz versao $($info.versao), a release e ${nova}: nada foi instalado.") }
             $problemas = @(Test-NotchPackageDir $novoDir)
-            if ($problemas.Count -gt 0) { throw "O pacote esta com arquivos faltando ou diferentes do arquivos.sha256 (ex.: $($problemas[0])): nada foi instalado." }
+            if ($problemas.Count -gt 0) { throw (New-NotchError 'pacote' "O pacote esta com arquivos faltando ou diferentes do arquivos.sha256 (ex.: $($problemas[0])): nada foi instalado.") }
             try { Get-ChildItem -LiteralPath $novoDir -Recurse -File -Force | Unblock-File } catch {}
             [IO.File]::WriteAllText((Join-Path $novoDir '.pacote-sha256'), $hashZip + "`n", (New-Object System.Text.UTF8Encoding $false))
 
@@ -259,7 +288,7 @@ function Invoke-NotchInstaller([string]$Versao, [bool]$Sim, [bool]$SoVerificar, 
             $ativaAgora = Get-NotchJunctionTarget $atualDir
             if ($ativaAgora -and (Split-Path $ativaAgora -Leaf) -ieq $nova) { $nome = "$nova-2" }
             $destino = Join-Path $instDir "versoes\$nome"
-            if (Test-NotchEntry $destino) { if (-not (Remove-NotchVersionDir $destino $instDir)) { throw "Nao consegui apagar a pasta antiga $destino (arquivo em uso). Feche o notch e tente de novo." } }
+            if (Test-NotchEntry $destino) { if (-not (Remove-NotchVersionDir $destino $instDir)) { throw (New-NotchError 'em-uso' "Nao consegui apagar a pasta antiga $destino (arquivo em uso). Feche o notch e tente de novo.") } }
             [IO.Directory]::Move($novoDir, $destino)
             $novoDir = $null
             $verDir = $destino
@@ -268,7 +297,7 @@ function Invoke-NotchInstaller([string]$Versao, [bool]$Sim, [bool]$SoVerificar, 
 
         # 8. Entrega para o notch.ps1 do pacote (Windows PowerShell 5.1, sem o PSModulePath do pwsh 7, no mesmo console)
         $notchPs1 = Join-Path $verDir 'scripts\notch.ps1'
-        if (-not [IO.File]::Exists($notchPs1)) { throw "O pacote nao tem scripts\notch.ps1 ($notchPs1)." }
+        if (-not [IO.File]::Exists($notchPs1)) { throw (New-NotchError 'pacote' "O pacote nao tem scripts\notch.ps1 ($notchPs1).") }
         $args2 = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $notchPs1, '-Acao', 'Instalar')
         if ($Sim) { $args2 += '-Sim' }
         if ($SemAbrir) { $args2 += '-SemAbrir' }
@@ -292,6 +321,9 @@ function Invoke-NotchInstaller([string]$Versao, [bool]$Sim, [bool]$SoVerificar, 
         Write-Host ''
         Write-Host "[FALHA] $($_.Exception.Message)" -ForegroundColor Red
         Write-Host 'RESULTADO: falha'
+        $codigoErro = [string]$_.Exception.Data['codigo']
+        if (-not $codigoErro) { $codigoErro = 'geral' }
+        Send-NotchProgress 'erro' $codigoErro $_.Exception.Message
         return 1
     } finally {
         if ($novoDir -and (Test-NotchEntry $novoDir)) { try { [void](Remove-NotchVersionDir $novoDir $instDir) } catch {} }

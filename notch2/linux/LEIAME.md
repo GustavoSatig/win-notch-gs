@@ -121,10 +121,14 @@ Tudo pelo D-Bus ou por programa que o Mint já tem; nada roda como root.
 | Bateria e acessórios | UPower | bateria some |
 | GPU NVIDIA | `nvidia-smi` (só com a placa acordada: não acorda a GPU dormindo) | GPU some |
 | Bloquear | i3: `i3lock -c 000000`; senão `loginctl lock-session` | |
-| Print | `gnome-screenshot -i`, `flameshot gui` ou `xfce4-screenshooter` | |
+| Print | `gnome-screenshot -i`, `flameshot gui`, `xfce4-screenshooter`, `spectacle -r` ou `ksnip` (o 1º que existir; dá para escolher outro, ver abaixo) | |
 | Dock e aba Apps | janelas por EWMH (`_NET_CLIENT_LIST_STACKING`, `WM_CLASS`, `_NET_WM_ICON`); apps pelos `.desktop` (`~/.local/share/applications`, `/usr/share/applications`, flatpak) e ícones do tema `hicolor`/`pixmaps`; abre com `gtk-launch` (sem ele, o `Exec` do `.desktop`) | app sem `.desktop` aparece pelo nome da classe e não dá para fixar nem abrir outra |
 | Reserva no i3 | i3 ≥ 4.22 (`gaps`) ou janela-fantasma | |
 | Uso do Claude | `~/.claude.json` (só `cachedUsageUtilization`) e a status line (`notch/claude/instalar-statusline.js`, pelo botão dos Ajustes) | uso some |
+
+**App de Config., Tarefas e Captura:** no lápis da aba Controle, o selo "app" de cada um dos três botões escolhe outro programa em vez do 1º que existir. A lista tem os apps dos `.desktop` e os "Programas conhecidos" que estão no PATH (ex.: `flameshot gui`, `spectacle -r`, `plasma-systemmonitor`; só uma lista fixa, nada de comando livre).
+Quem não tem `.desktop` (ou não aparece na lista) cria um em `~/.local/share/applications` (`Name=`, `Exec=`, `Type=Application`) e ele passa a aparecer na lista. A escolha fica em `config.json` › `notch` › `buttonApps`.
+Se o programa escolhido sumiu, o notch avisa no título do grupo ("<nome> não foi achado · abri o padrão") e abre o padrão.
 
 Com o notch fechado nada é consultado em ciclo (a tela cheia vem por evento do X; o Modo Jogo confere o arquivo a cada 15 s, além do aviso da pasta): mídia, Bluetooth, fila, uso e agentes chegam por sinal do D-Bus ou por mudança de arquivo. Volume, rede e o resto da aba Note só são lidos com o painel aberto (o item CPU/RAM do notch fechado, se ligado nos Ajustes, lê a cada 3 s).
 

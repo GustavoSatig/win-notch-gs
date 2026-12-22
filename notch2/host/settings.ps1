@@ -67,6 +67,9 @@ function Get-NotchSettings {
     # controle: aba Controle editável (o que fica escondido e a ordem dos itens). Só existe fora do padrão: vazio a chave nem entra
     $control = ConvertTo-ControlLayout (Get-ExtraProp $cfg 'controle')
     if (Test-ControlLayoutSet $control) { $s.controle = $control }
+    # botoes: app que Config., Tarefas e Captura abrem (fora de controle: o "Padrão" do desenho não apaga). Só existe com escolha: vazio a chave nem entra
+    $buttons = ConvertTo-ButtonApps (Get-ExtraProp $cfg 'botoes')
+    if ($buttons.Count) { $s.botoes = $buttons }
     # posicao: centro x e topo em fração da tela (0 a 1: vale em qualquer monitor) e se é ilha flutuante; sem ela = centralizado no topo
     # Só vale no Modo Notch (o Dock vai sempre para o centro da base da tela escolhida)
     $p = $cfg.posicao
@@ -113,6 +116,7 @@ function Send-NotchSettings {
         api          = ConvertTo-UiApi $s.api
         shortcuts    = ConvertTo-UiShortcuts $s.atalhos
         control      = ConvertTo-UiControlLayout $s.controle   # sempre com order e hidden (vazios no padrão)
+        buttonApps   = ConvertTo-UiButtonApps $s.botoes        # sempre um objeto: {} sem escolha
     }
 }
 
@@ -155,6 +159,8 @@ function Save-NotchSettings($msg) {
     $keptNotifMap = $script:notchSettings.dock.notificacoesMapa   # o mapa de notificações não vem da interface: mantém o salvo
     $control = ConvertFrom-UiControlLayout $msg   # sem o campo na mensagem: mantém o salvo
     if ($null -eq $control) { $control = ConvertTo-ControlLayout $script:notchSettings.controle }
+    $buttons = ConvertFrom-UiButtonApps $msg   # sem o campo na mensagem: mantém o salvo
+    if ($null -eq $buttons) { $buttons = ConvertTo-ButtonApps $script:notchSettings.botoes }
     $script:notchSettings = [ordered]@{
         tamanho  = $(if ([string]$msg.size -in $ZOOM.Keys) { [string]$msg.size } else { 'M' })
         modo     = ConvertFrom-UiLayout $msg
@@ -183,6 +189,7 @@ function Save-NotchSettings($msg) {
     }
     if ($place) { $script:notchSettings.posicao = $place }
     if (Test-ControlLayoutSet $control) { $script:notchSettings.controle = $control }   # vazio (o "Padrão") não grava: a chave some do config.json
+    if ($buttons.Count) { $script:notchSettings.botoes = $buttons }   # vazio não grava `botoes`
     if ($keptNotifMap -and $keptNotifMap.Count) { $script:notchSettings.dock.notificacoesMapa = $keptNotifMap }
     if ($screenPlaces) { $script:notchSettings.telas = $screenPlaces }
     if ($screenKey) { $script:notchSettings.tela = $screenKey }

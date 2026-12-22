@@ -1,7 +1,7 @@
-﻿# Usa:       Send-ToUi (window.ps1); Wait-WinRt (media.ps1); Get-NetLinks (network.ps1); Write-NotchLog, $DATA, $ROOT, $PS51, $CONHOST (notch2.ps1)
-# Expõe:     Notch2.Audio, Notch2.Sys, Notch2.KeyboardLayouts, Notch2.Power, $LAUNCH (wifi, bluetooth e docker acrescentam chaves depois), $POWER_ACTIONS, Get-PowerCommand, Invoke-PowerAction, $script:POWER_RUNNER, $script:SLEEP_RUNNER, $script:HIBERNATE_RUNNER, $script:SCREEN_OFF_RUNNER, Get-PowerCaps, Test-PowerHibernate, $GAME_FLAG, $HAS_AVELL, $SCRIPTS,
+﻿# Usa:       Send-ToUi (window.ps1); Wait-WinRt (media.ps1); Get-NetLinks (network.ps1); Update-StartApps, $script:startAppIds e Invoke-AppsAction (apps.ps1); $BUTTON_TARGETS e $script:notchSettings.botoes (settings-extra.ps1, settings.ps1); Write-NotchLog, $DATA, $ROOT, $PS51, $CONHOST (notch2.ps1)
+# Expõe:     Notch2.Audio, Notch2.Sys, Notch2.KeyboardLayouts, Notch2.Power, $LAUNCH (wifi, bluetooth e docker acrescentam chaves depois), Invoke-ButtonApp, $script:BUTTON_APP_LAUNCHER, $POWER_ACTIONS, Get-PowerCommand, Invoke-PowerAction, $script:POWER_RUNNER, $script:SLEEP_RUNNER, $script:HIBERNATE_RUNNER, $script:SCREEN_OFF_RUNNER, Get-PowerCaps, Test-PowerHibernate, $GAME_FLAG, $HAS_AVELL, $SCRIPTS,
 #            Initialize-Radios, Update-Gpu, Find-NvmlPath, Test-NvmlSignature, Test-GpuPresent, Send-Controls, Send-System, Send-MiniSystem, Send-MiniPower, $MINI_POWER_EVERY_S, $script:MINI_POWER_READER, $script:radios, $script:gpu, $script:nvmlState, $script:gpuPresent, $script:cable, $deviceTimer, $miniSystemTimer, $miniPowerTimer
-# Mensagens: deviceWatch, brightness, volume, mute, radio, gameMode, avell, powerMode, launch, kbLayout; miniPower (H->U, bateria do notch fechado)
+# Mensagens: deviceWatch, brightness, volume, mute, radio, gameMode, avell, powerMode, launch, kbLayout; miniPower (H->U, bateria do notch fechado); launchResult (H->U, app escolhido de um botão que não abriu)
 # ---------- CONTROLES DO NOTE E SISTEMA ----------
 # Só lê enquanto a aba "Note" está na tela (mensagem deviceWatch); fechado não custa nada
 # Volume (Core Audio), CPU (GetSystemTimes), RAM (GlobalMemoryStatusEx) e bateria (GetSystemPowerStatus): chamadas diretas, sem WMI
@@ -410,6 +410,26 @@ function Start-NoteScript($file, [string[]]$arguments = @()) {
 # Pede ao dock (dock.ps1, carregado depois deste arquivo) para reenviar o status em instantes; sem o dock carregado, não faz nada
 function Request-DockStatusSafe { try { Request-DockStatus } catch {} }
 
+# Central › App de cada botão: abre o app que o Gustavo escolheu para Config., Tarefas ou Captura ($script:notchSettings.botoes, settings-extra.ps1).
+# Devolve $true quando o app abriu (o padrão do $LAUNCH não roda). Sem escolha devolve $false sem avisar nada. Com escolha que não abriu
+# (app sumiu do Menu Iniciar ou erro ao abrir) avisa a interface (launchResult) e devolve $false: quem chamou abre o padrão
+$script:BUTTON_APP_LAUNCHER = { param($id) Invoke-AppsAction ([pscustomobject]@{ type = 'appLaunch'; id = $id }) }   # os testes trocam por um gravador
+function Invoke-ButtonApp([string]$target) {
+    if ($BUTTON_TARGETS -cnotcontains $target) { return $false }
+    $choice = $null
+    if ($script:notchSettings -and $script:notchSettings.botoes) { $choice = $script:notchSettings.botoes[$target] }
+    if ($null -eq $choice) { return $false }
+    $id = [string]$choice.id
+    $reason = 'missing'
+    try { Update-StartApps } catch { Write-NotchLog "Abrir $target (lista do Iniciar): $_" }
+    if ($script:startAppIds -and $script:startAppIds.ContainsKey($id)) {
+        $reason = 'failed'
+        try { & $script:BUTTON_APP_LAUNCHER $id; return $true } catch { Write-NotchLog "Abrir $target ($($choice.nome)): $_" }
+    }
+    Send-ToUi @{ type = 'launchResult'; target = $target; ok = $false; reason = $reason; app = [string]$choice.nome; fallback = $true }
+    $false
+}
+
 # Ações dos controles (valores conferidos aqui; a interface não manda comando livre)
 function Invoke-DeviceAction($msg) {
     switch ($msg.type) {
@@ -449,6 +469,7 @@ function Invoke-DeviceAction($msg) {
         'launch' {
             if ($msg.target -eq 'lock') { Start-Process rundll32.exe 'user32.dll,LockWorkStation'; return }
             if ($POWER_ACTIONS -contains [string]$msg.target) { [void](Invoke-PowerAction ([string]$msg.target)); return }
+            if (Invoke-ButtonApp ([string]$msg.target)) { return }   # app escolhido para Config., Tarefas ou Captura (sem escolha, ou se não abriu, segue para o padrão abaixo)
             $target = $LAUNCH[[string]$msg.target]
             if ($target) {
                 try { Start-Process $target } catch {

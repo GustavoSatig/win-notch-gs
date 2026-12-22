@@ -33,7 +33,7 @@ const { createSystem } = require('./system')
 const { createNetwork } = require('./network')
 const { createVpn } = require('./vpn')
 const { createBluetooth } = require('./bluetooth')
-const { createLauncher } = require('./launch')
+const { createLauncher, launchTable, knownOptions } = require('./launch')
 const { createPowerCountdown, hibernateAllowed } = require('./power')
 const { createDevice } = require('./device')
 const { createQueue } = require('./queue')
@@ -128,6 +128,8 @@ function main() {
   const systemBus = createBus('system', { log })
   /** @type {(target: unknown) => boolean} trocado depois que o WM é detectado (a lista de atalhos depende dele) */
   let launcher = () => false
+  /** Programas conhecidos de Config., Tarefas e Captura que existem no PATH (lista fixa do launch.js), mandados junto com cada notchConfig; lidos uma vez no ready */
+  let knownLaunch = {}
   /** logind `CanHibernate` = yes (lido uma vez, no começo; capacidade `hibernate`) */
   let canHibernate = false
   /** @type {Promise<void> | null} */
@@ -322,6 +324,7 @@ function main() {
 
   function sendNotchSettings() {
     send({ type: 'notchConfig', ...currentNotch() })
+    send({ type: 'launchOptions', options: knownLaunch })
   }
 
   /** O que muda no host quando os ajustes mudam: tamanho (zoom), modo (notch/dock), reserva, dock e módulo Claude (batimento) */
@@ -500,7 +503,21 @@ function main() {
       log(`X11: ${e instanceof Error ? e.message : e} (sem X o foco e o recorte da janela não funcionam)`)
     }
     log(`WM: ${wm.name || 'nenhum'} (${wm.kind}); compositor: ${compositor ? 'sim' : 'não'}; i3 ipc: ${i3Socket || '-'}`)
-    launcher = createLauncher({ wm: wm.kind, log })
+    // Uma só lista de .desktop: o launcher (app escolhido de cada botão) e o dock usam a mesma
+    const apps = createApps({ log })
+    launcher = createLauncher({
+      wm: wm.kind, log,
+      // App que o Gustavo escolheu para Config., Tarefas ou Captura (config.json › notch › buttonApps); a interface manda, o launcher confere na hora
+      getChoice: (target) => {
+        const all = currentNotch().buttonApps
+        const one = all && typeof all === 'object' && !Array.isArray(all) ? all[target] : null
+        return one && typeof one === 'object' ? one : null
+      },
+      appExists: (id) => { apps.refresh(); return apps.get(id) !== null },
+      launchApp: (id) => apps.launch(id),
+      onResult: (msg) => send(msg),
+    })
+    knownLaunch = knownOptions(launchTable(wm.kind), process.env.PATH, fs.existsSync)
     readCanHibernate() // em segundo plano; o ready espera o resultado
     log(`Som: ${audio.tool || 'sem pactl/wpctl'}; brilho: ${brightness.device || 'sem backlight'}; GPU: ${nvidiaSmi ? 'nvidia-smi' : 'sem nvidia-smi'}`)
     log(summaryLine())
@@ -533,7 +550,6 @@ function main() {
       button: async () => { const p = conn ? await conn.pointer() : null; return p ? p.button1 : null },
       onScreen: () => { if (fullscreen) fullscreen.refresh() },
     })
-    const apps = createApps({ log })
     const windows = conn ? createWindows({ conn, ownId: () => own.xid, wm: wm.kind, log, onChange: () => { if (dock) dock.update() } }) : null
     dock = createDock({
       apps, windows, log, send,

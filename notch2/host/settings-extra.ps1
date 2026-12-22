@@ -710,3 +710,57 @@ function ConvertTo-UiControlLayout($layout) {
     foreach ($group in $clean.ordem.Keys) { $order[$group] = [object[]]$clean.ordem[$group] }
     @{ order = $order; hidden = [object[]]$clean.escondidos }
 }
+
+# ---------- App de cada botão (Central) ----------
+# botoes (pt) <-> buttonApps (UI): { <alvo> = { tipo = 'app'; id; nome } } <-> { <target> = { kind = 'app'; id; name } }.
+# O host só confere o formato: alvo é settings, taskmgr ou snip; id é um AppID do Menu Iniciar (o mesmo critério dos atalhos do celular);
+# na hora de abrir, o id é conferido contra a lista do Iniciar (device.ps1). Entrada inválida sai; seção que não é um objeto vale vazio
+$BUTTON_TARGETS = 'settings', 'taskmgr', 'snip'
+$BUTTON_ID_PATTERN = '^[^\x00-\x1f\x7f]{1,300}\z'
+$BUTTON_NAME_MAX = 80
+
+# Config (pt) ou campo da UI já em pt -> { <alvo> = { tipo; id; nome } } limpo. Vazio = tabela vazia
+function ConvertTo-ButtonApps($raw) {
+    $clean = [ordered]@{}
+    if ($null -eq $raw -or $raw -is [string] -or $raw -is [ValueType] -or ($raw -isnot [System.Collections.IDictionary] -and $raw -isnot [pscustomobject])) { return $clean }
+    foreach ($target in $BUTTON_TARGETS) {
+        $entry = Get-ExtraProp $raw $target
+        if ($null -eq $entry -or $entry -is [string] -or $entry -is [ValueType] -or ($entry -isnot [System.Collections.IDictionary] -and $entry -isnot [pscustomobject])) { continue }
+        $kind = Get-ExtraProp $entry 'tipo'
+        $id = Get-ExtraProp $entry 'id'
+        $name = Get-ExtraProp $entry 'nome'
+        if ($kind -isnot [string] -or $kind -cne 'app') { continue }
+        if ($id -isnot [string] -or $id -cnotmatch $BUTTON_ID_PATTERN) { continue }
+        if ($name -isnot [string] -or $name -cmatch '[\x00-\x1f\x7f]') { continue }
+        $name = $name.Trim()
+        if ($name.Length -lt 1 -or $name.Length -gt $BUTTON_NAME_MAX) { continue }
+        $clean[$target] = [ordered]@{ tipo = 'app'; id = $id; nome = $name }
+    }
+    $clean
+}
+
+# botoes (pt) tem algo? Vazio não se grava no config.json
+function Test-ButtonAppsSet($buttons) { [bool](ConvertTo-ButtonApps $buttons).Count }
+
+# UI (en: buttonApps = { <target> = { kind; id; name } }) -> botoes (pt) validado; recebe a mensagem inteira.
+# Sem o campo (UI antiga) devolve $null: o host mantém o salvo. No Windows só vale kind 'app' (o 'known' é do Linux)
+function ConvertFrom-UiButtonApps($msg) {
+    $ui = Get-ExtraProp $msg 'buttonApps'
+    if ($null -eq $ui) { return $null }
+    $pt = [ordered]@{}
+    if ($ui -is [string] -or $ui -is [ValueType] -or ($ui -isnot [System.Collections.IDictionary] -and $ui -isnot [pscustomobject])) { return ConvertTo-ButtonApps $pt }
+    foreach ($target in $BUTTON_TARGETS) {
+        $entry = Get-ExtraProp $ui $target
+        if ($null -eq $entry -or $entry -is [string] -or $entry -is [ValueType] -or ($entry -isnot [System.Collections.IDictionary] -and $entry -isnot [pscustomobject])) { continue }
+        $pt[$target] = [ordered]@{ tipo = (Get-ExtraProp $entry 'kind'); id = (Get-ExtraProp $entry 'id'); nome = (Get-ExtraProp $entry 'name') }
+    }
+    ConvertTo-ButtonApps $pt
+}
+
+# botoes (pt) -> UI (en: buttonApps). Sempre uma tabela de verdade: {} no padrão
+function ConvertTo-UiButtonApps($buttons) {
+    $clean = ConvertTo-ButtonApps $buttons
+    $ui = @{}
+    foreach ($target in $clean.Keys) { $ui[$target] = @{ kind = $clean[$target].tipo; id = $clean[$target].id; name = $clean[$target].nome } }
+    $ui
+}

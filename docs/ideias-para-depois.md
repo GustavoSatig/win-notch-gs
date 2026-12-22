@@ -27,7 +27,7 @@
 - Antes de qualquer plano: decidir se o KDE Connect cobre o que ele quer ou se vale um app novo.
 
 ## 4. Ferramentas de referência
-- Seelen UI, Windhawk, Flow Launcher, phonebox e EarTrumpet: o que aproveitar, licença e o que fica fora em `docs/referencias-ferramentas.md` (11/12/2026). Do que aproveitar, o mixer por app, a previsão da cota, a API local e o launcher **já estão feitos**.
+- Seelen UI, Windhawk, Flow Launcher, phonebox e EarTrumpet: o que aproveitar, licença e o que fica fora em `docs/referencias-ferramentas.md` (11/12/2026). Segunda pesquisa, com notches, docks e monitores de agentes: `docs/pesquisa-ferramentas-22-12.md`. Do que aproveitar, o mixer por app, a previsão da cota, a API local e o launcher **já estão feitos**.
 
 ## 5. Central configurável: o que aparece, onde fica e o que cada botão abre (anotada em 15/12/2026)
 - **Origem:** um amigo do Gustavo que usa o notch no Linux (Flameshot na captura de tela e um gerenciador de tarefas feito por ele) pediu poder escolher qual app abre em cada botão do cartão Sistema. O Gustavo ampliou: deixar **configurável tudo da aba Controle**.

@@ -110,6 +110,8 @@ Fazer o notch parecer uma peça só, viva: uma linguagem de movimento, música b
 
 ### 2.5 Usos novos
 
+> 22/12: o Gustavo confirmou que prateleira, widgets e faixa de jogo ficam fora agora.
+
 | Ideia | Decisão | Motivo |
 |---|---|---|
 | Mudo global do microfone | **entra (U1)** | reunião no Teams toda semana; o mudo do sistema já existe no host, falta atalho e aviso |

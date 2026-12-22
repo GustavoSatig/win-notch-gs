@@ -228,6 +228,21 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 
 A sonda 4 pode esperar a CC3. As 1, 2, 3 e 5 travam a CC1.
 
+### Resultado (22/12/2026, orquestradora)
+
+Rodadas com o `claude` do terminal (2.1.334) e com o executável do Desktop (2.1.354), os dois pela linha de comando, Haiku. **As quatro passaram nos dois.**
+
+| # | Resultado |
+|---|---|
+| 1 | `allow` + `updatedInput` aprova o plano em menos de 1 s, mesmo com o pedido também aberto no terminal. O modo seguinte foi `default`: o Claude pede permissão de novo para gravar |
+| 2 | `deny` com texto: o Claude refez o plano com a palavra pedida e apresentou outra vez |
+| 3 | Texto livre em `answers` chega inteiro ao Claude. O plano B não é necessário |
+| 4 | Com a regra em `session`, o segundo comando igual não pediu nada e nenhum `settings.local.json` foi criado |
+
+- **`aprovar: true` nas duas origens.** Falta confirmar na janela do Desktop (sonda 5) e com ferramenta MCP: entra no roteiro da CC1 no notch real, e não trava a fase.
+- Sugestão real do Bash (fixture): `[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"node -e \"console.log(1)\""}],"behavior":"allow","destination":"localSettings"}]`. O destino vem `localSettings`: trocar por `session` é obrigatório.
+- Para Write, a única sugestão foi `[{"type":"setMode","mode":"acceptEdits","destination":"session"}]`: nesses pedidos o "Sempre" não aparece.
+
 ## 6. CC1: Ler o plano e escrever ao Claude (parte 1 de 4)
 
 **Ele vê:** o plano formatado, com **Aprovar** e **Pedir mudança**. No Negar, um lápis abre "Diga o motivo". Nas perguntas, "Outra resposta" abre um campo.

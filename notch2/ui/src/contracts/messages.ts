@@ -44,12 +44,18 @@ import type { PowerAskAction, RemotePowerAction, RemotePowerOrigin } from '../li
 
 // Como as mensagens viajam (WebView2 hoje): lib/transport.ts
 
+/** Janela de origem/destino no modo "Os dois": `notch` (a principal) ou `dock` (a segunda). Ausente = a principal, igual a hoje */
+export type Surface = 'notch' | 'dock'
+
 export type HostMessage =
   | { type: 'hello'; version: string; webview: string; dpi: number }
   | { type: 'pong'; id: number }
   | { type: 'stats'; hostMb: number; webviewMb: number }
   | { type: 'claude'; sessions: RawSession[]; requests: RawRequest[]; limit: RawLimit | null }
-  | { type: 'pointer'; inside: boolean }
+  /** `surface: 'dock'` = o mouse está na janela do dock (modo "Os dois"); ausente = janela principal */
+  | { type: 'pointer'; inside: boolean; surface?: Surface }
+  /** modo "Os dois" (capacidade dockWindow): `ready` = o host criou a segunda janela e espera a página abri-la com `window.open('', 'notch-dock', 'popup')` e responder `dockWindowOpened`; `off` = a janela do dock foi destruída (a página solta o portal). Não vai ao celular */
+  | { type: 'dockWindow'; state: 'ready' | 'off' }
   /** o notch voltou depois de dormir (tela cheia, jogo): desenhe um quadro e responda `awake` com o mesmo `id`. O host só manda se o `ready` trouxe `wakeAck: true` e, sem o `awake` em 4 s, esconde e mostra a janela de novo e, na segunda falta, reinicia o host (Sono, CONTRATOS §2.1) */
   | { type: 'wake'; id: number }
   | { type: 'media'; sessions: MediaSession[] }
@@ -199,10 +205,12 @@ export type UiMessage =
   /** o primeiro quadro depois do `wake` foi desenhado: devolve o `id` do `wake` */
   | { type: 'awake'; id: number }
   /** x, y, w, h = retângulo que contém tudo; rects (só no Modo Dock, 1 ou 2: base e cartão) = união, px de CSS */
-  | { type: 'bounds'; x: number; y: number; w: number; h: number; rects?: { x: number; y: number; w: number; h: number }[] }
+  | { type: 'bounds'; x: number; y: number; w: number; h: number; rects?: { x: number; y: number; w: number; h: number }[]; surface?: Surface }
+  /** a página abriu (ok) ou não conseguiu abrir (ok false) a janela do dock pedida por `dockWindow ready`. Só com `ok: true` o host esconde a barra do Windows; sem resposta em 5 s o host volta para o Modo Notch só na memória */
+  | { type: 'dockWindowOpened'; ok: boolean }
   | { type: 'ping'; id: number }
   | { type: 'stats' }
-  | { type: 'panel'; open: boolean }
+  | { type: 'panel'; open: boolean; surface?: Surface }
   | { type: 'permission'; id: string; decision: 'permitir' | 'negar' | 'terminal' }
   | { type: 'permission'; id: string; decision: 'responder'; answers: QuestionAnswers }
   | { type: 'focus'; project: string; origin?: ClaudeSessionOrigin }
@@ -280,7 +288,7 @@ export type UiMessage =
   | { type: 'resetPlace' }
   | { type: 'screenMove'; key?: string }
   | { type: 'taskbarKey'; key: TaskbarKey }
-  | { type: 'keyboard'; on: boolean }
+  | { type: 'keyboard'; on: boolean; surface?: Surface }
   | { type: 'queue' }
   | { type: 'queueAdd'; text: string; session: string }
   | { type: 'queuePaste'; session: string }
@@ -304,11 +312,11 @@ export type UiMessage =
   | { type: 'dockLaunch'; key: string }
   | { type: 'dockWindow'; id: string; action: DockWindowAction }
   /** miniaturas ao vivo das janelas: a caixa de cada miniatura em px de CSS (viewport); items vazio tira todas. Só com o cartão parado (máx. 6) */
-  | { type: 'dockThumbs'; items: DockThumbSlot[] }
+  | { type: 'dockThumbs'; items: DockThumbSlot[]; surface?: Surface }
   /** a visão de tarefas do notch está aberta (on) ou fechou: o host observa as janelas e manda windowsView só enquanto estiver aberta */
   | { type: 'windowsWatch'; on: boolean }
   /** miniaturas ao vivo da visão de tarefas: caixas em px de CSS (como dockThumbs, ids da última windowsView, no máximo 8); items vazio tira todas */
-  | { type: 'windowThumbs'; items: DockThumbSlot[] }
+  | { type: 'windowThumbs'; items: DockThumbSlot[]; surface?: Surface }
   /** ação sobre uma janela da última lista windowsView: traz à frente, minimiza ou pede para fechar (o app pode perguntar "Salvar?"). Id fora da lista é ignorado */
   | { type: 'windowAction'; id: string; action: WindowAction }
   /** a interface recebeu o `altTab` aberto e está viva: o host só deixa o Alt+Tab ser do notch enquanto isso chega (sem resposta em 1 s, o Alt+Tab volta a ser do Windows) */

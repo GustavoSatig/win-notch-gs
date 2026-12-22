@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react'
+import { cloneElement, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ClosedPill, type ClosedChipsProps } from './closed-pill'
 import { HangingMascot, SittingMascot } from './mascot'
 import { ThinLine } from './thin-line'
 import { DockBar } from './dock-bar'
 import { DockStack, type DockStackCard } from './dock-stack'
+import { DockSurface } from './dock-surface'
 import { DockAppMenu } from './dock-app-menu'
 import { DockPeek } from './dock-peek'
 import { TrayMenu } from './tray-menu'
@@ -86,8 +87,9 @@ import { useDeviceActions } from '../hooks/use-device-actions'
 import { useLauncherCommands } from '../hooks/use-launcher-commands'
 import { useTray } from '../hooks/use-tray'
 import { CapabilitiesContext, useCapabilities } from '../hooks/use-capabilities'
+import { useDockWindow } from '../hooks/use-dock-window'
 import { ModulesContext, useActiveModules } from '../hooks/use-modules'
-import { can } from '../lib/capabilities'
+import { can, canDockWindow } from '../lib/capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
 import { panelView, type PanelTarget } from '../lib/shell'
 import { currentPane, panelCeiling, panelHeight, type PanelPlace } from '../lib/panel-size'
@@ -109,6 +111,8 @@ import { anyRunning } from '../lib/work'
 import type { MediaAction } from '../lib/media'
 
 const DOCK_PEEK_OFF_MS = 1500 // depois que o mouse sai, o dock some e sobra só o Neko
+const noopPointer = () => {}
+const noopAppHover = () => {} // na janela do dock de "Os dois" a prévia dos apps ainda não existe
 const DOCK_WINDOW_W = 880 // largura útil da janela do host (900) sem as curvas
 const CARD_ARM_MS = 350 // cartão que aparece sozinho (permissão, pergunta...): os botões só aceitam clique depois disso
 // Onde apertar não começa arrasto (controles do painel)
@@ -151,6 +155,7 @@ export function Notch() {
   const peekOffTimer = useRef<number | undefined>(undefined)
   const doneTimer = useRef<number | undefined>(undefined)
   const [pillW, setPillW] = useState(SIZES.closed.w)
+  const [dockPillW, setDockPillW] = useState(SIZES.closed.w) // largura do dock da janela do dock ("Os dois"): o dock e a faixa medem cada um a sua
   // Modo Dock: uma ação levou a outro app (clique num app, menu do app, Bandeja, área de trabalho): parar o mouse no Neko
   // não reabre o painel até o mouse sair da área do notch (clicar no Neko abre sempre)
   const suppressHoverOpen = useRef(false)
@@ -237,6 +242,11 @@ export function Notch() {
   const active = useActiveModules(settings.modules, capabilities) // módulo ligado e capacidade disponível
   const canGame = can(capabilities, 'gameMode') // o item "Modo Jogo" do menu rápido só existe com ela
   const canDock = can(capabilities, 'dock') // "Virar dock" precisa do dock
+  // "Os dois": a faixa do notch na janela principal e o dock inteiro numa segunda janela (portal). Variantes forçadas (faixa + dock completo);
+  // `both` só vale com a janela do dock aberta (o host só esconde a barra do Windows depois do aviso dockWindowOpened)
+  const bothWanted = settings.layout === 'both' && canDockWindow(capabilities)
+  const dockWin = useDockWindow(bothWanted)
+  const both = dockWin !== null
   const mood = moodFor(sessions, requests, tick, limit, isNearLimit(usage), settings.neko)
   const workedMs = finishedWorkMs(sessions, tick) // quanto durou o trabalho que acabou de terminar (o Neko faz o pulinho duplo nos longos)
   // Estilo (fundo, borda e brilho) de cada lado; o brilho geral vem do Estilo e o ajuste por humor do Neko passa na frente
@@ -246,6 +256,7 @@ export function Notch() {
   // moodStyle.glow: brilho do modo escolhido (vai para o DockStack); a caixa do Modo Notch usa notchGlow
   const moodStyle = resolveMoodStyle(mood, settings.neko, (settings.layout === 'dock' ? dockSurface : notchSurface).glow.on)
   const notchGlow = resolveMoodStyle(mood, settings.neko, notchSurface.glow.on).glow
+  const bothDockGlow = resolveMoodStyle(mood, settings.neko, dockSurface.glow.on).glow
   // Limite do Claude na linha de baixo (faixa fechada e base do dock); null = só o brilho
   const edge = useMemo(() => (settings.style.limitOnEdge ? edgeLimit(usageState.sources, usageState.now) : null), [settings.style.limitOnEdge, usageState.sources, usageState.now])
   const limitLabel = limit ? formatLimitUntil(limit, tick) || 'limite' : ''
@@ -314,7 +325,7 @@ export function Notch() {
   // (pedido/pergunta do Claude tem prioridade sobre os menus; no Modo Dock, Claude trabalhando não mostra o dock)
   const surfaceInput: SurfaceInput = {
     layout: docked ? 'dock' : 'notch',
-    variant: settings.variant,
+    variant: bothWanted ? { notch: 'strip', dock: 'full' } : settings.variant,
     thin: settings.thin,
     floating,
     dragging,
@@ -352,7 +363,7 @@ export function Notch() {
   // O host só observa as janelas com o dock à mostra (no Dock · Neko, só com o mouse em cima, um aviso ou um cartão)
   // ou, no Modo Notch, com o painel aberto na aba Apps (prévia das janelas dos fixados)
   const dockVisible = docked && resolveSurface(surfaceInput).dockVisible
-  const dock = useDock(docked ? dockVisible : canDock && active.apps && open && tab === 'apps' && !settingsOpen && !noticesOpen)
+  const dock = useDock(docked ? dockVisible : both || (canDock && active.apps && open && tab === 'apps' && !settingsOpen && !noticesOpen))
   const dockThumbs = useDockThumbs()
   // Visão de tarefas: o host só observa as janelas (e desenha as miniaturas) com ela aberta
   const windowsView = useWindowsView(open && windowsOpen && can(capabilities, 'windowsView'))
@@ -364,8 +375,8 @@ export function Notch() {
   const jumpList = useDockJump(appMenuApp && can(capabilities, 'dockJump') ? appMenuApp.key : null)
   const jumpRows = appMenuApp ? dockJumpFit(appMenuApp, jumpList.length, view()) : 0
   // Bandeja: o menu do "^" pede a lista completa; só o dock à mostra (com a opção ligada e fora do Modo Jogo) pede só os ícones promovidos
-  const showTrayIcons = docked && settings.dock.tray && can(capabilities, 'tray') && !game
-  const tray = useTray(menus.tray ? 'full' : showTrayIcons && dockVisible ? 'promoted' : 'off')
+  const showTrayIcons = (docked || both) && settings.dock.tray && can(capabilities, 'tray') && !game
+  const tray = useTray(menus.tray ? 'full' : showTrayIcons && (dockVisible || both) ? 'promoted' : 'off')
   const drives = useDrives() // unidades removíveis: contam na altura do menu do "^"
   // Prévia: só com o app ainda tendo janelas (fechou a última pelo ×: o cartão some)
   const peekApp = peek ? dock.apps.find((a) => a.key === peek.key) : undefined
@@ -398,6 +409,8 @@ export function Notch() {
   // Modo Notch: a caixa única mostra o cartão ou, sem cartão, o Neko pendurado (hidden) ou a faixa (closed)
   const mode: Mode = card ? (card === 'panel' ? 'open' : card) : surface.rest === 'thin' ? 'thin' : surface.rest === 'neko' ? 'hidden' : 'closed'
   const closedW = Math.min(Math.max(CLOSED_MIN_W, pillW), docked ? Math.min(DOCK_WINDOW_W, window.innerWidth - DOCK_WINDOW_MARGIN) : Infinity)
+  const dockWinW = dockWin ? dockWin.win.innerWidth : 0
+  const bothDockW = Math.min(Math.max(CLOSED_MIN_W, dockPillW), Math.min(DOCK_WINDOW_W, dockWinW - DOCK_WINDOW_MARGIN))
   // A tela dos Agentes (dentro da Agora) só existe com o módulo ligado e algum subagente; se sumiram com ela aberta, volta para a Agora
   const hasAgents = agentGroups.some((g) => g.agents.length > 0)
   const agentsShown = agentsOpen && hasAgents && active.agents
@@ -480,6 +493,25 @@ export function Notch() {
   const dockBaseKind: 'dock' | 'neko' = surface.rest === 'dock' ? 'dock' : 'neko'
   const dockCard: DockStackCard | null = docked && card ? { kind: card, w: size.w, h: size.h, r: size.r, cx: card === 'appPeek' ? (peek ? peek.x : null) : (card === 'appMenu' || card === 'trayMenu' || card === 'powerMenu') && menus.x !== null ? menus.x : null } : null
   const { settleDock, settleIsland } = useClickArea({ docked, mode, size, placeDx, dx, floating, up, gap, sizeSetting: settings.size, dockEdge, dockBaseKind, closedW, dockCard })
+  // "Os dois": a área clicável da janela do dock (o dock fica sempre inteiro na base e sem cartão; os cartões são todos do notch)
+  const dockArea = useClickArea({
+    docked: true,
+    enabled: both,
+    surface: 'dock',
+    win: dockWin?.win,
+    mode: 'closed',
+    size: { w: bothDockW, h: DOCK_H, r: DOCK_R },
+    placeDx: 0,
+    dx: 0,
+    floating: false,
+    up: false,
+    gap,
+    sizeSetting: settings.size,
+    dockEdge: 'bottom',
+    dockBaseKind: 'dock',
+    closedW: bothDockW,
+    dockCard: null,
+  })
 
   useEffect(() => {
     queueSize.current = queue.length
@@ -494,7 +526,7 @@ export function Notch() {
   useEffect(
     () =>
       onHostMessage((message) => {
-        if (message.type !== 'pointer' || message.inside || typing.current || heldOpen.current) return
+        if (message.type !== 'pointer' || message.surface === 'dock' || message.inside || typing.current || heldOpen.current) return // o mouse saindo do dock não fecha o painel do notch
         window.clearTimeout(openTimer.current)
         window.clearTimeout(closeTimer.current)
         closeTimer.current = window.setTimeout(closePanel, CLOSE_DELAY_MS)
@@ -916,11 +948,8 @@ export function Notch() {
       )}
     </>
   )
-  // Base do Modo Dock: Neko sentado ou o dock
-  const baseContent =
-    dockBaseKind === 'neko' ? (
-      dockEdge === 'top' ? <HangingMascot mood={mood} /> : <SittingMascot mood={mood} />
-    ) : (
+  // O dock do Modo Dock
+  const dockBar = (
       <DockBar
         dock={{ ...dock, actions: dockActions }}
         options={settings.dock}
@@ -969,7 +998,11 @@ export function Notch() {
           openMenu({ kind: 'tray', x })
         }}
       />
-    )
+  )
+  // O dock da janela do dock de "Os dois": o mesmo, mas sem aviso, prévia nem menus (são cartões do notch: parte 2) e com a largura medida à parte
+  const bothDockBar = cloneElement(dockBar, { onWidth: setDockPillW, notice: undefined, onAppHover: noopAppHover, onAppMenu: noopAppHover, onTrayMenu: noopAppHover })
+  // Base do Modo Dock: Neko sentado ou o dock
+  const baseContent = dockBaseKind === 'neko' ? dockEdge === 'top' ? <HangingMascot mood={mood} /> : <SittingMascot mood={mood} /> : dockBar
   // Abrir por clique: clicar no notch fora dos botões abre o painel
   const onSurfaceClick = (event: ReactMouseEvent) => {
     if (open || settings.openPanel !== 'click' || !canOpenPanel || (docked && mode === 'closed') || (event.target as Element).closest(NO_DRAG)) return
@@ -1074,6 +1107,28 @@ export function Notch() {
           </div>
         </motion.div>
       </motion.div>
+    )}
+    {dockWin && (
+      <DockSurface win={dockWin}>
+        <DockStack
+          edge="bottom"
+          base="dock"
+          baseW={bothDockW}
+          dx={0}
+          card={null}
+          armed
+          moodColor={moodStyle.color}
+          glow={bothDockGlow}
+          look={{ surface: dockSurface, solid, limit: edge }}
+          baseContent={bothDockBar}
+          cardContent={null}
+          onSettled={dockArea.settleDock}
+          onPointerEnter={noopPointer}
+          onPointerLeave={noopPointer}
+          onClick={noopPointer}
+          onContextMenu={(event) => event.preventDefault()}
+        />
+      </DockSurface>
     )}
     </NekoSkinProvider>
     </NekoWorkContext.Provider>

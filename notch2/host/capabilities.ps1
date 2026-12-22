@@ -70,6 +70,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     dock          = { [bool]('Notch2.Dock.Identity' -as [type]) }
     appBar        = { [bool]('Notch2.Dock.AppBar' -as [type]) }
     dockTop       = { [bool]('Notch2.Dock.Identity' -as [type]) -and [bool]('Notch2.Dock.AppBar' -as [type]) }   # dock no topo da tela: precisa do dock e da reserva (AppBar)
+    dockWindow    = { [bool](Get-Command Sync-DockWindow -ErrorAction SilentlyContinue) -and [bool]('Notch2.Native' -as [type]) }   # modo "Os dois": segunda janela WPF com WebView2 para o dock (dock-window.ps1); sem ela a opção some dos Ajustes
     dockThumbs    = { [bool]('Notch2.DockThumbs.Live' -as [type]) -and [Notch2.DockThumbs.Live]::CompositionOn() }   # miniaturas ao vivo das janelas na prévia do dock (DWM)
     dockBadges    = { Test-NotificationsAvailable }   # selo de notificações por app: tipo carregado, banco existe e o esquema confere (lê 2 tabelas, ~2 ms)
     notifList     = { Test-NotificationFeedAvailable }   # lista das notificações do Windows nos Avisos: precisa do selo (dockBadges) e das colunas Id, ArrivalTime e Payload da tabela (notification-feed.ps1)

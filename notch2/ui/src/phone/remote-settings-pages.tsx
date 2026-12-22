@@ -106,7 +106,8 @@ export function LookPage({ settings, caps, locked, change }: PageProps) {
       />
     )
   }
-  const layout = settings.layout
+  // "Os dois" só se escolhe no PC: aqui conta como Notch (o notch é a janela principal)
+  const layout: Layout = settings.layout === 'dock' ? 'dock' : 'notch'
   const modes = [{ value: 'notch' as Layout, label: 'Notch' }, ...(dockOk || layout === 'dock' ? [{ value: 'dock' as Layout, label: 'Dock' }] : [])]
   return (
     <Stack>

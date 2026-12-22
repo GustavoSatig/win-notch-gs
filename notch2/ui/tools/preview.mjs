@@ -37,7 +37,7 @@ if (!EDGE_PATH) { console.error('Edge não encontrado: defina EDGE_PATH'); proce
 const EDGE_PROFILE = process.env.EDGE_PROFILE || path.join(OUT, '..', 'edge-prof-' + SLOT)
 const edge = spawn(EDGE_PATH, [
   '--headless=new', `--remote-debugging-port=${CDP}`, `--user-data-dir=${EDGE_PROFILE}`,
-  '--force-device-scale-factor=1.5', `--window-size=${VW},${VH}`, '--no-first-run', '--hide-scrollbars', 'about:blank',
+  '--force-device-scale-factor=1.5', `--window-size=${VW},${VH}`, '--no-first-run', '--hide-scrollbars', '--disable-popup-blocking', 'about:blank',
 ], { stdio: 'ignore' })
 
 let list
@@ -195,6 +195,41 @@ async function clipCheck() {
   console.log('   cortes:', r.length ? '\n    ' + r.join('\n    ') : 'nenhum')
 }
 
+// "Os dois": a janela do dock é um popup (window.open) da página; ele vira outra aba do Edge. Devolve os mesmos ajudantes da página principal
+// (evaluate, shot, mouse, click) apontados para ele, ou null se ainda não abriu. Chamar de novo depois de recarregar a página: a janela anterior
+// continua aberta e é a mesma (nome fixo), então o alvo é o mesmo
+const dockPageSockets = new Map()
+async function dockPage() {
+  const targets = await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()
+  const t = targets.find((x) => x.type === 'page' && x.id !== page.id && !x.url.startsWith('edge://')) // o Edge também abre páginas dele (login, boas-vindas)
+  if (!t) return null
+  let conn = dockPageSockets.get(t.id)
+  if (!conn) {
+    const sock = new WebSocket(t.webSocketDebuggerUrl)
+    let n = 0; const waiting = new Map()
+    sock.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id) } }
+    await new Promise((r) => (sock.onopen = r))
+    conn = { sock, call: (method, params = {}) => new Promise((r) => { const i = ++n; waiting.set(i, r); sock.send(JSON.stringify({ id: i, method, params })) }) }
+    dockPageSockets.set(t.id, conn)
+    // o tamanho da janela do host: 900 x 420 (WINDOW_W x WINDOW_H), no mesmo zoom do preview
+    await conn.call('Emulation.setDeviceMetricsOverride', { width: 900, height: 420, deviceScaleFactor: 1.5, mobile: false })
+    await conn.call('Emulation.setDefaultBackgroundColorOverride', { color: { r: 40, g: 44, b: 52, a: 1 } })
+  }
+  const { call: dcall } = conn
+  const dmouse = (type, x, y, button = 'none', clickCount = 0) => dcall('Input.dispatchMouseEvent', { type, x, y, button, clickCount, buttons: button === 'none' ? 0 : button === 'left' ? 1 : 2 })
+  return {
+    id: t.id,
+    call: dcall,
+    evaluate: async (expression) => (await dcall('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.value,
+    mouse: dmouse,
+    click: async (x, y, button = 'left') => { await dmouse('mouseMoved', x, y); await dmouse('mousePressed', x, y, button, 1); await dmouse('mouseReleased', x, y, button, 1) },
+    shot: async (name, h = 420) => {
+      const { data } = await dcall('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 900, height: h, scale: 1.5 } })
+      fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from(data, 'base64'))
+    },
+  }
+}
+
 // Abre os Ajustes pela engrenagem do painel (o menu rápido não tem mais "Ajustes"): no dock clica no botão que abre o painel;
 // no notch passa o mouse no topo; se o painel não abrir (modo "clicar"), clica no topo
 const openAjustes = async () => {
@@ -209,7 +244,7 @@ const openAjustes = async () => {
 
 // Ajudantes entregues às cenas
 const ctx = {
-  fs, path, VW, VH, OUT, call, evaluate, host, mouse, click, clickText, openAjustes, shot, shotBottom, sleep, iso, load, hoverOpen, clipCheck, dockCheck, dockLoad, dockShot,
+  fs, path, VW, VH, OUT, call, evaluate, host, mouse, click, clickText, openAjustes, shot, shotBottom, sleep, iso, load, hoverOpen, clipCheck, dockCheck, dockLoad, dockShot, dockPage,
   SETTINGS, SESSIONS, MEDIA, CONTROLS, SYSTEM, GAMECFG, QUEUE, DOCK_SETTINGS, DOCK_PLACEMENT, pngIcon, W, dApp, baseApps, manyApps,
 }
 const scenes = {}
@@ -224,5 +259,6 @@ try {
     try { await fn() } catch (e) { console.log(name, 'ERRO', e.message) }
   }
 } finally {
+  for (const c of dockPageSockets.values()) c.sock.close()
   ws.close(); edge.kill(); server.close()
 }

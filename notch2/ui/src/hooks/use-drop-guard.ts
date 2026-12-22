@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { canSendFiles, sendFiles } from '../lib/bridge'
 import { carriesFiles, fileDropAllowed, FILE_DROP_SELECTOR } from '../lib/file-drop'
+import { isElement, onSurfaceEvent } from '../lib/surface-docs'
 import { usePhoneInfo } from './use-phone'
 
 // Arquivo em cima da pílula ou do dock (quem tem data-file-drop) e solto lá: o realce "Soltar para mandar ao celular"
@@ -35,7 +36,7 @@ export function useDropGuard(sendEnabled = true) {
   }, [allowed])
 
   useEffect(() => {
-    const zone = (event: DragEvent) => event.target instanceof Element && event.target.closest(FILE_DROP_SELECTOR) !== null
+    const zone = (event: DragEvent) => isElement(event.target) && event.target.closest(FILE_DROP_SELECTOR) !== null
     const over = (event: DragEvent) => {
       event.preventDefault()
       const accept = allowedRef.current && carriesFiles(event.dataTransfer?.types) && zone(event)
@@ -52,13 +53,10 @@ export function useDropGuard(sendEnabled = true) {
       const file = event.dataTransfer?.files?.[0]
       if (accept && file) sendFiles({ type: 'phoneSendFile' }, [file]) // só o primeiro: o host também usa só um
     }
-    window.addEventListener('dragover', over)
-    window.addEventListener('dragleave', leave)
-    window.addEventListener('drop', drop)
+    // na janela principal e na do dock ("Os dois"): arquivo solto em qualquer uma não pode navegar
+    const offs = [onSurfaceEvent('dragover', over), onSurfaceEvent('dragleave', leave), onSurfaceEvent('drop', drop)]
     return () => {
-      window.removeEventListener('dragover', over)
-      window.removeEventListener('dragleave', leave)
-      window.removeEventListener('drop', drop)
+      offs.forEach((off) => off())
       setFileOver(false)
     }
   }, [])

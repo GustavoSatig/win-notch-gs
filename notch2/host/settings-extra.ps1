@@ -412,17 +412,26 @@ function ConvertTo-UiApi($api) {
 # ---------- Modos (Notch e Dock) ----------
 # modo: 'notch' (topo ou ilha) | 'dock' (base da tela, centralizado). variante.notch: 'neko' | 'faixa'; variante.dock: 'neko' | 'completo'
 # Barra do Windows por modo: esconderBarra (raiz da seção) vale no Modo Notch; dock.esconderBarra vale no Modo Dock
-$LAYOUTS = 'notch', 'dock'
+$LAYOUTS = 'notch', 'dock'              # as duas superfícies (percorre variante e barra do Windows); não leva 'ambos'
+$MODES = 'notch', 'dock', 'ambos'       # os modos do config: 'ambos' = notch no topo e dock na base, duas janelas (dock-window.ps1)
 $NOTCH_VARIANTS = 'neko', 'faixa'
 $DOCK_VARIANTS = 'neko', 'completo'
 $VARIANT_TO_UI = @{ neko = 'neko'; faixa = 'strip'; completo = 'full' }
 $HIDE_TASKBAR_DEFAULTS = @{ notch = $false; dock = $true }      # modo nunca configurado: no Dock a barra do Windows some
 $BAR_PLACE = [ordered]@{ x = 0.5; y = 1.0; flutuante = $true }   # posição "barra" de antes dos modos: ilha no meio da base da tela
 
-# modo (pt ou en, o valor é o mesmo) -> 'notch' | 'dock'; qualquer outra coisa = notch
+# modo (pt ou en: 'dock' é igual nos dois; 'ambos' = 'both' da interface) -> 'notch' | 'dock' | 'ambos'; qualquer outra coisa = notch
 function ConvertTo-Layout($value) {
-    if ($value -is [string] -and $value -eq 'dock') { return 'dock' }
+    if ($value -is [string] -and $value -in $MODES) { return $value.ToLowerInvariant() }
+    if ($value -is [string] -and $value -eq 'both') { return 'ambos' }
     'notch'
+}
+
+# modo (pt) -> o `layout` da interface: 'notch' | 'dock' | 'both'
+function ConvertTo-UiLayout($value) {
+    $mode = ConvertTo-Layout $value
+    if ($mode -eq 'ambos') { return 'both' }
+    $mode
 }
 
 # Config (pt) -> variante limpa: { notch = 'neko' | 'faixa'; dock = 'neko' | 'completo' }
@@ -486,7 +495,7 @@ function ConvertFrom-UiHideTaskbar($msg) {
 function Test-HideTaskbarFor($section) {
     $mode = Get-ExtraProp $section 'modo'
     if ($null -eq $mode) { return [bool](Get-ExtraProp $section 'esconderBarra') }
-    if ((ConvertTo-Layout $mode) -eq 'dock') { return [bool](ConvertTo-DockSettings (Get-ExtraProp $section 'dock')).esconderBarra }
+    if ((ConvertTo-Layout $mode) -in 'dock', 'ambos') { return [bool](ConvertTo-DockSettings (Get-ExtraProp $section 'dock')).esconderBarra }   # em 'ambos' vale a regra do dock
     [bool](ConvertTo-ExtraBool (Get-ExtraProp $section 'esconderBarra') $HIDE_TASKBAR_DEFAULTS.notch)
 }
 

@@ -10,6 +10,7 @@ import { SurfaceLayers } from './surface-layers'
 import type { EdgeLimit } from '../lib/edge-limit'
 import { contentMotion, sizeTransition, type MotionLevel } from '../lib/motion'
 import { useMotionLevel } from '../hooks/use-motion-level'
+import { useSurfaceView } from '../hooks/use-surface-window'
 
 export interface DockStackCard {
   kind: CardKind
@@ -73,7 +74,7 @@ function Piece({ part, open, hidden, attached = false, glow, moodColor, look, st
 // Cada peça fica dentro de uma caixa transparente do tamanho exato da área clicável que o host recorta (bounds.rects).
 export function DockStack({ edge, base, baseW, dx, card, armed, moodColor, glow, look, baseContent, cardContent, onSettled, onPointerEnter, onPointerLeave, onClick, onContextMenu }: DockStackProps) {
   const level = useMotionLevel()
-  const view = { w: window.innerWidth, h: window.innerHeight }
+  const view = useSurfaceView() // a janela em que o dock está (a principal ou a do dock de "Os dois")
   const top = edge === 'top'
   const neko = top ? NEKO_HANG : NEKO_SEAT
   const bw = base === 'dock' ? baseW : neko.w

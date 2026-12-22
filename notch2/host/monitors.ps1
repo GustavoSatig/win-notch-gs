@@ -7,8 +7,8 @@
 # (trocar as telas reinicia o host, ver StateWatch.DisplayKey).
 # Escala: o host é "Per-Monitor V2" (notch2.ps1). Cada tela tem o próprio espaço de DIPs (pixels / escala dela);
 # as contas de posição são sempre dentro da tela atual e viram pixels pela escala dela.
-# Tela cheia: o notch só some se o app em tela cheia está na tela dele.
-# Usa: $script:notchSettings, $script:hwnd, $script:dragging, $script:fullscreen, Save-NoteConfigSection,
+# Tela cheia: o notch só some se o app em tela cheia está na tela dele (em "Os dois", o dock some e volta junto).
+# Usa: $script:notchSettings, $script:hwnd, $script:dragging, $script:fullscreen, Save-NoteConfigSection, Test-DockBoth (placement.ps1), Set-DockWindowShown (dock-window.ps1),
 #      Restore-NotchPlace, Send-Placement (placement.ps1), Send-ToUi (window.ps1), Write-NotchLog (notch2.ps1)
 if ($script:csBundled -notcontains 'monitors.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'monitors.cs'))) } catch { Write-NotchLog "Monitores (compilar): $_" } }
 $SCREEN_FS_CHECK_MS = 1000   # com algum app em tela cheia, confere a cada isso se ele está na tela do notch
@@ -39,11 +39,13 @@ function Get-NotchMonitors {
             # Só devolve o que a área útil já perdeu (logo depois de reservar, ela ainda pode não ter encolhido)
             # Reserva no topo não conta: o top da tela já é o físico e o notch fica dentro da faixa reservada
             $dockPx = $(if ($script:dockReserve -and $script:dockReserve.edge -ne 'top' -and $script:dockReserve.handle -eq [long]$m.Handle) { [math]::Min([int]$script:dockReserve.px, [math]::Max(0, [int]($m.Bottom - $m.WorkBottom))) } else { 0 })
+            # Os dois: a faixa reservada é do dock (dockBottom), não volta para o notch (bottom): o notch solto embaixo para acima dela
+            $notchPx = $(if (Test-DockBoth) { 0 } else { $dockPx })
             $out += @{
                 key = [string]$m.Key; handle = [long]$m.Handle; name = (Get-MonitorLabel $m ($i + 1) $list)
                 primary = [bool]$m.Primary; internal = [bool]$m.Internal; dpi = [int]$m.Dpi
                 left = $m.Left / $k; top = $m.Top / $k; width = ($m.Right - $m.Left) / $k; height = ($m.Bottom - $m.Top) / $k
-                bottom = ($m.WorkBottom + $dockPx) / $k; scale = $k
+                bottom = ($m.WorkBottom + $notchPx) / $k; dockBottom = ($m.WorkBottom + $dockPx) / $k; scale = $k
             }
         }
         if ($out.Count) { return $out }
@@ -52,6 +54,7 @@ function Get-NotchMonitors {
         key = 'principal'; handle = [long]0; name = 'Tela principal'; primary = $true; internal = $false; dpi = 96
         left = 0.0; top = 0.0; width = [System.Windows.SystemParameters]::PrimaryScreenWidth
         height = [System.Windows.SystemParameters]::PrimaryScreenHeight; bottom = [System.Windows.SystemParameters]::WorkArea.Bottom
+        dockBottom = [System.Windows.SystemParameters]::WorkArea.Bottom
         scale = $script:scale
     }
 }
@@ -129,7 +132,12 @@ function Save-NotchSection([switch]$Here) {
         if ($p) { $script:notchSettings.telas[$m.key] = $p } else { $script:notchSettings.telas.Remove($m.key) }
         if ($Here) { $script:notchSettings.tela = $m.key }
     }
-    Save-NoteConfigSection 'notch' $script:notchSettings
+    # O dock de "Os dois" não abriu (dock-window.ps1): a volta para Notch vale só na memória, o arquivo continua com a escolha dele
+    $keepBoth = $script:dockFellBack -and $script:notchSettings.modo -eq 'notch'
+    try {
+        if ($keepBoth) { $script:notchSettings.modo = 'ambos' }
+        Save-NoteConfigSection 'notch' $script:notchSettings
+    } finally { if ($keepBoth) { $script:notchSettings.modo = 'notch' } }
 }
 
 # Menu "Outra tela": vai para a tela da chave (sem chave: a próxima da lista), no lugar salvo dela
@@ -186,9 +194,11 @@ function Update-FullscreenHide {
         Send-ToUi @{ type = 'pointer'; inside = $false }       # recolhe o painel se estiver aberto
         Enter-UiHidden ((Get-CurrentSleep $true).level -eq 'deep')   # sono (sleep.ps1): WebView2 escondido e, se for jogo, suspenso
         [void][Notch2.Native]::ShowWindow($script:hwnd, 0)    # 0 = esconde
+        Set-DockWindowShown $false                             # os dois: somem juntos (dock-window.ps1)
     } else {
         $woke = Exit-UiHidden                                  # sono: WebView2 de volta antes de a janela aparecer
         [void][Notch2.Native]::ShowWindow($script:hwnd, 4)    # 4 = mostra sem roubar o foco
+        Set-DockWindowShown $true                              # ... e voltam juntos
         if ($woke) { Start-UiWake }                            # manda o wake e cobra o awake
     }
     Write-NotchLog "Tela cheia na tela do notch: $hide"

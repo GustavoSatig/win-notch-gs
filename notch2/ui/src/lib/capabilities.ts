@@ -42,6 +42,7 @@ export type Capability =
   | 'shortcuts'
   | 'powerCountdown'
   | 'hibernate'
+  | 'dockWindow'
 
 export type CapabilityMap = Partial<Record<Capability, boolean>>
 
@@ -65,4 +66,12 @@ export function can(capabilities: Capabilities, capability: Capability): boolean
  */
 export function canHibernate(capabilities: Capabilities): boolean {
   return capabilities.caps.hibernate === true
+}
+
+/**
+ * "Os dois" (notch e dock em janelas separadas) só aparece quando o host diz que sabe abrir a segunda janela: chave ausente vale false
+ * (host antigo e Linux não sabem), ao contrário das outras capacidades
+ */
+export function canDockWindow(capabilities: Capabilities): boolean {
+  return capabilities.caps.dockWindow === true
 }

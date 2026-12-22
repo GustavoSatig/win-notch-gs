@@ -7,6 +7,7 @@ import type { ActiveModules } from './modules'
 import type { ModuleId } from './settings'
 import { normalize, score } from './apps'
 import { micCommandHint, micCommandLabel } from './mic'
+import { isElement } from './surface-docs'
 
 /** apps: busca no Menu Iniciar | calc: depois do "=" | commands: depois do ">" | files: depois do "/" (arquivos do índice do Windows) */
 export type LauncherKind = 'apps' | 'calc' | 'commands' | 'files'
@@ -231,7 +232,7 @@ export async function copyText(text: string): Promise<boolean> {
     // cai no plano B
   }
   try {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const previous = isElement(document.activeElement) ? document.activeElement : null
     const area = document.createElement('textarea')
     area.value = text
     area.setAttribute('readonly', '')

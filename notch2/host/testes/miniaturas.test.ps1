@@ -50,6 +50,8 @@ namespace Notch2.DockThumbs {
 '@
 foreach ($b in (Import-HostFunctions (Join-Path $HOST_DIR 'region.ps1') @('Test-HitNumber'))) { . $b }
 foreach ($b in (Import-HostFunctions (Join-Path $HOST_DIR 'dock-thumbs.ps1') @('Test-DockThumbsAllowed', 'Test-DockThumbBoxInside', 'Test-DockThumbBoxesInside', 'ConvertTo-DockThumbRects', 'Send-DockThumbsShown', 'Clear-DockThumbs', 'Set-DockThumbs', 'Test-DockThumbsInRegion'))) { . $b }
+# Get-SurfaceWindow (dock-window.ps1): aqui só existe a janela principal
+function Get-SurfaceWindow([string]$surface = 'notch') { @{ surface = 'notch'; win = $null; wv = $null; hwnd = $script:hwnd; hitRects = $script:hitRects } }
 $DOCK_THUMBS_MAX = 6
 $script:dockThumbIds = @(); $script:dockThumbBoxes = @()
 

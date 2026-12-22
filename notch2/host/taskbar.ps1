@@ -4,7 +4,7 @@
 # a janela dela fica escondida (senão app piscando, como o Teams, faz ela subir) e uma faixa invisível na borda impede que ela suba quando o mouse encosta.
 # Desligado ou notch fechado: volta como era.
 # O estado original fica em barra.json (no LOCALAPPDATA) até ser devolvido: se o notch cair, o próximo início devolve.
-# Usa: $DATA, Write-NotchLog, $script:notchSettings, $script:fullscreen, Restore-NotchPlace (do placement.ps1), Test-HideTaskbarFor (settings-extra.ps1)
+# Usa: $DATA, Write-NotchLog, $script:notchSettings, $script:fullscreen, Restore-NotchPlace (do placement.ps1), Test-HideTaskbarFor (settings-extra.ps1), Test-DockWindowConfirmed (dock-window.ps1)
 if ($script:csBundled -notcontains 'taskbar.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'taskbar.cs'))) } catch { Write-NotchLog "Barra (compilar): $_" } }
 $TASKBAR_FILE     = Join-Path $DATA 'barra.json'   # estado original da barra enquanto ela está escondida pelo notch
 $TASKBAR_GUARD    = 4                              # espessura da faixa de proteção (px lógicos)
@@ -104,7 +104,9 @@ function Restore-Taskbar([string]$why) {
 }
 
 # Segue o ajuste do modo atual: ligado esconde; desligado devolve (inclusive o que ficou de uma queda). Trocar de modo aplica a escolha do modo novo
+# Em "Os dois" a barra só some depois de o dock estar na tela (dockWindowOpened ok; dock-window.ps1): sem isso não ficaria nada embaixo
 function Sync-TaskbarHidden {
+    if ((Test-HideTaskbarFor $script:notchSettings) -and -not (Test-DockWindowConfirmed)) { return }   # espera o dock aparecer (se a barra já estava escondida, fica como está)
     if (Test-HideTaskbarFor $script:notchSettings) { Enable-TaskbarHidden }
     elseif ($script:taskbarOn -or (Test-Path $TASKBAR_FILE)) { Restore-Taskbar $(if ($script:taskbarOn) { 'ajuste desligado' } else { 'sobrou de uma queda' }) }
 }

@@ -34,6 +34,7 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   dockNotifList: 'skip',
   dockStatus: 'skip',
   dockThumbsShown: 'skip',
+  dockWindow: 'skip', // modo "Os dois": só o PC tem a segunda janela
   windowsView: 'skip',
   windowThumbsShown: 'skip',
   altTab: 'skip',
@@ -153,6 +154,7 @@ export const RELAY_KIND: Record<UiMessage['type'], RelayKind> = {
   altTabPick: 'drop',
   dockWatch: 'drop',
   dockWindow: 'drop',
+  dockWindowOpened: 'drop',
   dockerAction: 'relay',
   dockerCheck: 'relay',
   dockerLogs: 'drop',
@@ -302,6 +304,7 @@ export const REMOTE_CAPS: Record<Capability, RemoteCap> = {
   shortcuts: 'off',
   powerCountdown: 'off', // a energia do celular tem a tela e a contagem dela
   hibernate: 'off',
+  dockWindow: 'off', // o celular não tem segunda janela
 }
 
 /** Capacidades como o celular vê: só as de REMOTE_CAPS = 'keep' valem o que o host disse; o resto é `false` */

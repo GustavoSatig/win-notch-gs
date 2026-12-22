@@ -18,6 +18,8 @@ import type { DockApi } from '../hooks/use-dock'
 import type { TrayApi } from '../hooks/use-tray'
 import { useCan } from '../hooks/use-capabilities'
 import { useDrives } from '../hooks/use-drives'
+import { useSurfaceView } from '../hooks/use-surface-window'
+import { onSurfaceEvent } from '../lib/surface-docs'
 import { dockUsbTitle } from '../lib/system-icons'
 import type { PanelTarget } from '../lib/shell'
 
@@ -89,12 +91,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
   const [trayBase, setTrayBase] = useState(0) // o resto do dock sem os ícones da bandeja (decide quantos deles cabem)
   const [noticeMax, setNoticeMax] = useState(DOCK_NOTICE_MAX_W)
   // Largura útil da janela (muda com o tamanho P, M ou G): o dock nunca passa dela
-  const [viewW, setViewW] = useState(() => window.innerWidth)
-  useEffect(() => {
-    const onResize = () => setViewW(window.innerWidth)
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
+  const viewW = useSurfaceView().w
   const maxW = dockMaxWidth(viewW)
   const wake = useRef<number | undefined>(undefined)
   // O botão apertado foi um item do dock? (a lista pode mudar entre apertar e soltar: aí o clique cai no contêiner)
@@ -464,8 +461,7 @@ function DockSlot({ app, icon, toasts, onNotifs, foreground, launching, actions,
       setDx(null)
       onDragEnd(app.key, 0, false)
     }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    return onSurfaceEvent('keydown', onKey, true)
   }, [dragging, app.key, onDragEnd])
   const finishPress = (event: PointerEvent<HTMLButtonElement>, commit: boolean) => {
     const p = press.current

@@ -13,6 +13,8 @@ export type NotchSize = 'P' | 'M' | 'G'
 /** notch: no topo (ou ilha flutuante); dock: barra na base da tela, centralizada */
 export type Layout = 'notch' | 'dock'
 export const LAYOUTS: Layout[] = ['notch', 'dock']
+/** Modo escolhido: uma das superfícies ou as duas ao mesmo tempo (`both`, notch e dock em duas janelas; só com a capacidade dockWindow). As variantes e a barra do Windows continuam por superfície (Layout) */
+export type LayoutMode = Layout | 'both'
 /** Em repouso no Modo Notch: neko = só o Neko pendurado; strip = a faixa com Neko, chips e hora */
 export type NotchVariant = 'neko' | 'strip'
 /** Em repouso no Modo Dock: neko = só o Neko sentado; full = o dock inteiro */
@@ -181,8 +183,8 @@ export interface StyleSettings {
 
 export interface NotchSettings {
   size: NotchSize
-  /** modo escolhido (o lugar de verdade vem do host em placement.layout) */
-  layout: Layout
+  /** modo escolhido (o lugar de verdade vem do host em placement.layout; em `both` o placement é o do notch) */
+  layout: LayoutMode
   /** o que aparece em repouso, por modo */
   variant: LayoutVariants
   /** Modo fino: em repouso, só uma linha de 6 px no topo (Modo Notch) ou o Neko sentado (Modo Dock); os avisos de baixa prioridade somem. Só manual, padrão desligado, vale para os dois modos e para as duas variantes */
@@ -364,7 +366,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
   }
   return {
     size: raw.size ?? d.size,
-    layout: raw.layout === 'dock' ? 'dock' : 'notch',
+    layout: raw.layout === 'dock' || raw.layout === 'both' ? raw.layout : 'notch',
     variant,
     thin: raw.thin === true,
     openPanel: raw.openPanel === 'click' ? 'click' : 'hover',

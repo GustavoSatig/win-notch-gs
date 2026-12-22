@@ -8,7 +8,8 @@
 # Mensagens para a interface: dockThumbsShown (ids: as janelas com miniatura desenhada agora; a interface esconde o ícone dessas)
 # A visão de tarefas (windows-view.ps1) usa o mesmo desenho com outra FONTE ('windows'): windowThumbs / windowThumbsShown, ids da última
 # lista windowsView e no máximo $WINDOW_THUMBS_MAX. O desenho (Live) tem um registro só: mostrar de uma fonte tira o da outra.
-# Usa:   Write-NotchLog, Send-ToUi, Test-HitNumber (region.ps1), $script:hwnd, $script:scale, $script:zoomFactor, $script:hitRects (window.ps1),
+# Em "Os dois" as miniaturas são desenhadas na janela que pediu (surface 'notch' ou 'dock': Get-SurfaceWindow, dock-window.ps1); sem o campo, a principal
+# Usa:   Write-NotchLog, Send-ToUi, Test-HitNumber (region.ps1), $script:hwnd, $script:scale, $script:zoomFactor, $script:hitRects (window.ps1), Get-SurfaceWindow, $script:dockScale (dock-window.ps1),
 #        $script:dockOn, $script:dockWindowIds (dock.ps1), $script:gameOn, $script:fullscreen, $script:notchSettings, $script:core
 # Expõe: Test-DockThumbsAllowed, ConvertTo-DockThumbRects, Test-DockThumbBoxesInside, Set-DockThumbs, Clear-DockThumbs, Test-DockThumbsInRegion, tipo Notch2.DockThumbs.Live
 if ($script:csBundled -notcontains 'dock-thumbs.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'dock-thumbs.cs'))) } catch { Write-NotchLog "Miniaturas (compilar): $_" } }
@@ -19,6 +20,7 @@ $WINDOW_THUMBS_MAX = 8 # miniaturas da visão de tarefas (uma página de 4x2)
 $script:dockThumbIds   = @()   # ids com miniatura desenhada agora (a última lista mandada à interface)
 $script:thumbShownType = 'dockThumbsShown'   # mensagem que a interface da fonte atual espera (dockThumbsShown | windowThumbsShown)
 $script:dockThumbBoxes = @()   # caixas pedidas (@(l, t, r, b) em pixels físicos): precisam continuar dentro da área clicável
+$script:thumbSurface = 'notch' # janela onde as miniaturas estão desenhadas agora
 
 # Pode haver miniatura agora? (função pura)
 #   $settings  Get-NotchSettings (dock.miniaturas); $dockOn: dock observando; $game: Modo Jogo; $fullscreen: app em tela cheia
@@ -93,16 +95,18 @@ function Clear-DockThumbs {
 }
 
 # Mensagem dockThumbs (fonte 'dock') ou windowThumbs (fonte 'windows'): desenha as miniaturas pedidas (ou tira tudo)
-function Set-DockThumbs($msg, [string]$Source = 'dock') {
+function Set-DockThumbs($msg, [string]$Source = 'dock', [string]$Surface = 'notch') {
     $shownType = $(if ($Source -eq 'windows') { 'windowThumbsShown' } else { 'dockThumbsShown' })
     try {
         if (-not ('Notch2.DockThumbs.Live' -as [type])) { return }
         # Fonte 'windows': a visão de tarefas ou a faixa do Alt+Tab (windows-view.ps1); a faixa tem a própria lista de ids
         $allowed = $(if ($Source -eq 'windows') { Test-WindowThumbsAllowed $script:notchSettings ([bool]($script:windowsViewOn -or $script:altTabOn)) $script:gameOn $script:fullscreen } else { Test-DockThumbsAllowed $script:notchSettings $script:dockOn $script:gameOn $script:fullscreen })
-        if ($script:hwnd -eq [IntPtr]::Zero -or -not $allowed) { Clear-DockThumbs; return }
+        $sw = Get-SurfaceWindow $Surface   # a janela que pediu (sem a do dock, a principal)
+        if ($sw.hwnd -eq [IntPtr]::Zero -or -not $allowed) { Clear-DockThumbs; return }
+        $dpi = $(if ($sw.surface -eq 'dock') { $script:dockScale } else { $script:scale })
         $known = $(if ($Source -eq 'windows') { $(if ($script:altTabOn) { $script:altTabIds } else { $script:windowViewIds }) } else { $script:dockWindowIds })
         $cap = $(if ($Source -eq 'windows') { $WINDOW_THUMBS_MAX } else { $DOCK_THUMBS_MAX })
-        $rects = @(ConvertTo-DockThumbRects $msg.items $known $script:scale $script:zoomFactor $script:hitRects $cap)
+        $rects = @(ConvertTo-DockThumbRects $msg.items $known $dpi $script:zoomFactor $sw.hitRects $cap)
         if ($rects.Count -eq 0) { Clear-DockThumbs; return }
         $thumbIds = New-Object 'long[]' $rects.Count
         $thumbBox = New-Object 'int[]' ($rects.Count * 4)
@@ -111,7 +115,8 @@ function Set-DockThumbs($msg, [string]$Source = 'dock') {
             $thumbBox[$i * 4] = $rects[$i].l; $thumbBox[$i * 4 + 1] = $rects[$i].t; $thumbBox[$i * 4 + 2] = $rects[$i].r; $thumbBox[$i * 4 + 3] = $rects[$i].b
         }
         $script:dockThumbBoxes = @($rects | ForEach-Object { , @($_.l, $_.t, $_.r, $_.b) })
-        Send-DockThumbsShown ([string[]]@([Notch2.DockThumbs.Live]::Show($script:hwnd, $thumbIds, $thumbBox))) $shownType
+        $script:thumbSurface = $sw.surface
+        Send-DockThumbsShown ([string[]]@([Notch2.DockThumbs.Live]::Show($sw.hwnd, $thumbIds, $thumbBox))) $shownType
     } catch {
         $exe = ''   # só o .exe das janelas, nunca o título
         if ($Source -ne 'windows') { try { $exe = (@($script:dockApps | Where-Object { $_.windows.id -contains [string]$msg.items[0].id } | Select-Object -First 1).key) } catch {} }
@@ -121,7 +126,9 @@ function Set-DockThumbs($msg, [string]$Source = 'dock') {
 }
 
 # Depois de mudar a área clicável (bounds): miniatura que ficou fora dela sai, porque o DWM não recorta pela região da janela
-function Test-DockThumbsInRegion {
+function Test-DockThumbsInRegion([string]$Surface = 'notch') {
     if ($script:dockThumbBoxes.Count -eq 0) { return }
-    if (-not (Test-DockThumbBoxesInside $script:dockThumbBoxes $script:hitRects)) { Clear-DockThumbs }
+    $sw = Get-SurfaceWindow $Surface
+    if ($sw.surface -ne $script:thumbSurface) { return }   # o bounds é de outra janela: não mexe nas miniaturas desta
+    if (-not (Test-DockThumbBoxesInside $script:dockThumbBoxes $sw.hitRects)) { Clear-DockThumbs }
 }

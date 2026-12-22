@@ -189,6 +189,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'monitors.ps1')  # telas: posição por tela, mover para outra tela, tela cheia por tela
 . (Join-Path $PSScriptRoot 'dock.ps1')      # dock: janelas abertas, fixados, status e reserva de espaço na base
 . (Join-Path $PSScriptRoot 'dock-thumbs.ps1')   # miniaturas ao vivo das janelas na prévia do dock (DWM)
+. (Join-Path $PSScriptRoot 'dock-window.ps1')   # modo "Os dois": segunda janela (WebView2) para o dock; nos outros modos nem é criada
 . (Join-Path $PSScriptRoot 'windows-view.ps1')   # visão de tarefas do notch (Win+Tab e botão do dock): grade de janelas
 . (Join-Path $PSScriptRoot 'jumplist.ps1')   # Recentes no menu dos apps do dock (jump list do Windows)
 . (Join-Path $PSScriptRoot 'notifications.ps1')   # selo de notificações pendentes por app no dock (banco da Central de Notificações)
@@ -246,6 +247,7 @@ $script:SleepRestart = {
 #                                btWatch | btLink | btScan | btPair | btPairAnswer | btPairCancel | dockerCheck | dockerWatch | dockerAction | dockerLogs | dockerOpen
 #                                quickWatch | quickAction | hotspotPassword (para a interface, quick e hotspotPassword saem do quick-settings.ps1)
 #                                usageStatus | usageInstall | usageRefresh | dockerProject | nekoSkins | nekoSkinsFolder
+#                                dockWindowOpened (a interface abriu a janela do dock em "Os dois"; para a interface, dockWindow { state } sai do dock-window.ps1)
 #                                claudeHealth | claudeFix | vscodeTerminal | dockWatch | dockClick | dockLaunch | dockWindow | dockPin | dockPinMove | dockThumbs | windowsWatch | windowThumbs | windowAction | altTabAck | altTabPick | dockNotifWatch | dockNotifMap
 #                                awake (para a interface, wake sai do sleep.ps1: acordar depois do sono)
 #                                (para a interface, dockBadges { counts } e dockNotifList saem do notifications.ps1: notificações pendentes por app do dock e a lista "Notificações por app")
@@ -267,11 +269,11 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
     if ($msg.type -in $PHONE_WATCH_TYPES -and $msg.on -is [bool]) { $msg.on = Resolve-WatchFlag ([string]$msg.type) 'ui' $msg.on }   # vigia da interface + vigia do celular (phone-mirror.ps1): sem celular é o mesmo valor
     switch ($msg.type) {
         'ready'      { $script:uiReady = $true; $script:wakeAckOn = [bool]$msg.wakeAck; Set-WindowsWatch $false; Clear-DockThumbs; Clear-NotificationBadges; Reset-NotificationList; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Set-WinKeyDigitSlots 0; Sync-WinKey; Sync-KeyOsd; Sync-MicKey -Force; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Sync-TraySpy; Send-Capabilities; Sync-NotchModules -Force; Sync-Phone; Send-Phone -Force; Send-RemotePower; Start-Integration; Start-DockWatch; Start-NekoSkinsWatch; if ($script:notchSettings.fechado.sistema) { Send-MiniSystem }; if ($script:notchSettings.fechado.bateria) { Send-MiniPower } }
-        'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h $msg.rects; Test-DockThumbsInRegion }
+        'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h $msg.rects -Surface ([string]$msg.surface); Test-DockThumbsInRegion ([string]$msg.surface) }   # surface 'dock' = janela do dock (sem o campo: a principal)
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'awake'      { Receive-UiAwake ([int]$msg.id) }   # o primeiro quadro depois do wake foi desenhado (sleep.ps1)
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
-        'panel'      { Set-PanelOpen ([bool]$msg.open) }
+        'panel'      { Set-PanelOpen ([bool]$msg.open) ([string]$msg.surface) }   # surface: em qual janela o painel está (o host confere o cursor só nela)
         'permission' { if (Test-DesktopRequest $msg.id) { Invoke-DesktopAnswer $msg } else { Send-PermissionAnswer $msg.id $msg.decision $msg.answers }; Update-Claude -Force }
         'focus'      { if ([string]$msg.origin -eq 'desktop') { Show-ClaudeDesktop } else { Set-ProjectFocus $msg.project } }
         'media'      { Invoke-MediaAction $msg.id $msg.action }
@@ -300,9 +302,9 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         { $_ -in 'dockerCheck', 'dockerWatch', 'dockerAction', 'dockerLogs', 'dockerOpen', 'dockerProject' } { Invoke-DockerAction $msg }
         { $_ -in 'claudeHealth', 'claudeFix', 'vscodeTerminal' } { Invoke-IntegrationAction $msg }
         { $_ -in 'dockWatch', 'dockClick', 'dockLaunch', 'dockWindow', 'dockPin', 'dockPinMove' } { Invoke-DockAction $msg }
-        'dockThumbs' { Set-DockThumbs $msg }
+        'dockThumbs' { Set-DockThumbs $msg -Surface ([string]$msg.surface) }
         'windowsWatch' { Set-WindowsWatch ([bool]$msg.on) }
-        'windowThumbs' { Set-DockThumbs $msg -Source 'windows' }
+        'windowThumbs' { Set-DockThumbs $msg -Source 'windows' -Surface ([string]$msg.surface) }
         'windowAction' { Invoke-WindowAction $msg }
         'altTabAck'    { Receive-AltTabAck }          # a faixa do Alt+Tab chegou à interface (windows-view.ps1)
         'altTabPick'   { Receive-AltTabPick $msg }    # clique num cartão da faixa do Alt+Tab
@@ -327,6 +329,8 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         'vpnWatch'    { Invoke-VpnAction $msg }
         'vpnOpenApp'  { Invoke-VpnAction $msg }   # abrir o app do FortiClient (vpn.ps1; só id de cliente ou conexão da última lista)
         { $_ -in 'vpnConnect', 'vpnDisconnect', 'vpnCancel' } { Invoke-VpnAction $msg }   # ligar, desligar ou cancelar um perfil do OpenVPN pelo OpenVPN GUI (vpn.ps1; só id da última lista)
+        'dockWindowOpened' { Receive-DockWindowOpened ([bool]$msg.ok) }   # a página abriu a janela do dock (dock-window.ps1)
+        'ready'       { Sync-DockWindow -Resend }   # página nova: a janela do dock (se o modo é "Os dois") avisa de novo que está pronta
         'ready'       { Reset-VpnWatch }   # interface recarregou: quem assinava a lista de VPNs sumiu (vpn.ps1)
         'screenShareStop' { Invoke-ScreenShareAction $msg }
         'inputShareStop' { Invoke-InputShareAction $msg }
@@ -345,7 +349,7 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         'resetPlace' { Reset-NotchPlace }
         'screenMove' { Move-NotchToScreen ([string]$msg.key) }
         'taskbarKey' { Invoke-TaskbarShortcut ([string]$msg.key) }
-        'keyboard'    { Set-KeyboardMode ([bool]$msg.on) }
+        'keyboard'    { Set-KeyboardMode ([bool]$msg.on) -Surface ([string]$msg.surface) }   # surface: qual janela aceita o foco
         'queue'       { Send-PromptQueue }
         'queueAdd'    { Add-PromptQueue ([string]$msg.text) ([string]$msg.session); Send-PromptQueue; Update-QueueDispatch }
         'queuePaste'  { Add-PromptQueueFromClipboard ([string]$msg.session); Send-PromptQueue; Update-QueueDispatch }
@@ -379,6 +383,8 @@ $wv.Add_CoreWebView2InitializationCompleted({
         $st.IsGeneralAutofillEnabled = $false
 
         $script:core.add_WebMessageReceived({ param($s, $ev) Invoke-UiMessage $ev.WebMessageAsJson $ev })
+        # window.open da página: só a janela do dock ("Os dois") abre; qualquer outra é negada (dock-window.ps1)
+        $script:core.add_NewWindowRequested({ param($s, $ev) try { Invoke-NewWindowRequest $ev } catch { $ev.Handled = $true } })
         $script:core.add_ProcessFailed({ param($s, $ev) Write-NotchLog "Processo do WebView2 falhou: $($ev.ProcessFailedKind)"; $script:uiReady = $false; Set-WindowsWatch $false; Clear-DockThumbs; Clear-NotificationBadges; Stop-WinKey; Stop-KeyOsd; Stop-MicKey; Stop-RemotePower 'interface caiu' })
         $script:core.add_ProcessFailed({ Stop-ScreenShare 'interface'; Stop-InputShare 'interface' })   # sem a interface não há aviso "Tela vista": corta a visão do celular
 
@@ -417,6 +423,7 @@ $win.Add_Loaded({
 $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
+    try { Remove-DockWindow } catch {}   # a janela do dock sai antes da principal
     try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $wakeTimer.Stop(); $script:suspendCheck.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $miniPowerTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-KeyOsd; Stop-MicKey; Stop-TrayWatch; Stop-Work; Stop-Printer; Stop-Phone; Stop-Tailscale; Stop-Vpn
     try { Stop-RemotePower 'notch fechando' } catch {}   # energia pedida pelo celular: a contagem nunca sobrevive ao notch (remote.ps1)
     try { Stop-Api } catch {}   # API local: para o vigia e esvazia api\pedidos e api\respostas

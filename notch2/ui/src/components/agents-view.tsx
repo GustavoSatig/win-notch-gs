@@ -1,6 +1,7 @@
 import { useEffect, type ComponentProps } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { AgentsTab } from './agents-tab'
+import { isElement } from '../lib/surface-docs'
 
 type AgentsViewProps = ComponentProps<typeof AgentsTab> & {
   /** volta para o cartão do Claude (‹ e Esc) */
@@ -8,7 +9,7 @@ type AgentsViewProps = ComponentProps<typeof AgentsTab> & {
 }
 
 // Foco num campo de texto: o campo cuida do Esc
-const isEditable = (el: Element | null) => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
+const isEditable = (el: Element | null) => isElement(el) && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
 
 // Tela "Agentes" dentro da aba Agora (como a Agenda): ‹ no topo e a lista dos subagentes por sessão.
 // Esc volta para a Agora, antes do Esc que fecha o notch (captura + stopImmediatePropagation, como o PanelSheet)

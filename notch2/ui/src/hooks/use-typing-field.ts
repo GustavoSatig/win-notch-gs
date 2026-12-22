@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { send } from '../lib/bridge'
+import { activeElementAny, isElement } from '../lib/surface-docs'
 
 // Campo de texto no notch (que nunca pega foco sozinho): liga o teclado do host ao focar e desliga só se o foco
 // não voltar logo (ativar a janela faz o campo perder e ganhar o foco); onTyping segura o painel aberto
@@ -31,7 +32,8 @@ export function useTypingField(onTyping: (typing: boolean) => void) {
     onBlur: () => {
       window.clearTimeout(offTimer.current)
       offTimer.current = window.setTimeout(() => {
-        if (document.hasFocus() && document.activeElement instanceof HTMLElement && inputs.current.has(document.activeElement)) return
+        const active = activeElementAny()
+        if (isElement(active) && inputs.current.has(active)) return
         on.current = false
         onTyping(false)
         send({ type: 'keyboard', on: false })

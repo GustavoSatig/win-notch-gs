@@ -51,6 +51,7 @@ function Send-ToUi($obj) { $script:sent.Add($obj) }
 . (Join-Path $HOST_DIR 'placement.ps1')
 foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'monitors.ps1') @('ConvertTo-ScreenPlace', 'Add-NotchScreens'))) { . $fnBlock }
 foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'taskbar.ps1') @('Sync-TaskbarHidden'))) { . $fnBlock }
+function Test-DockWindowConfirmed { $true }   # dock-window.ps1: aqui o dock sempre "abriu" (a espera do dock em "Os dois" é testada em janela-dupla.test.ps1)
 foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'maintenance.ps1') @('Sync-Watchdog'))) { . $fnBlock }
 foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'dock.ps1') @('Get-DockReservePx', 'Get-DockReserveEdge', 'Test-DockReserveHeld'))) { . $fnBlock }
 $DOCK_RESERVE_EXTRA = 4
@@ -78,7 +79,7 @@ function Start-WatchdogProcess { $script:calls.Add('Start-WatchdogProcess') }
 $miniSystemTimer = New-FakeTimer 'miniSystemTimer'
 $miniPowerTimer = New-FakeTimer 'miniPowerTimer'
 function Send-MiniPower { $script:calls.Add('Send-MiniPower') }
-foreach ($fn in 'Set-NotchZoom', 'Update-FpsNeed', 'Sync-WinKey', 'Sync-KeyOsd', 'Sync-NotchModules', 'Sync-DockReserve', 'Update-QueueDispatch', 'Update-NotificationBadges', 'Sync-TraySpy') {
+foreach ($fn in 'Set-NotchZoom', 'Update-FpsNeed', 'Sync-WinKey', 'Sync-KeyOsd', 'Sync-NotchModules', 'Sync-DockReserve', 'Sync-DockWindow', 'Update-QueueDispatch', 'Update-NotificationBadges', 'Sync-TraySpy') {
     Set-Item -Path "function:script:$fn" -Value ([scriptblock]::Create("`$script:calls.Add('$fn')"))
 }
 $script:uiReady = $true

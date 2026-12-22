@@ -1,11 +1,12 @@
 ﻿# Usa:       Get-ActiveMonitor, Select-MonitorAt, Update-NotchMonitors, Save-NotchSection e $script:monitor (monitors.ps1);
-#            $script:notchSettings (settings.ps1); $win, $script:hwnd, $script:zoomFactor, Send-ToUi (window.ps1); Notch2.Native
-# Expõe:     Move-NotchTo, Restore-NotchPlace, Send-Placement, Test-DockMode, Test-DockTop,Start-NotchDrag, Stop-NotchDrag, Reset-NotchPlace, $script:dragging, $script:place, $dragTimer
+#            $script:notchSettings (settings.ps1); $win, $script:hwnd, $script:zoomFactor, Send-ToUi (window.ps1); Notch2.Native; Move-DockWindow (dock-window.ps1); $script:dockReserve e $DOCK_* (dock.ps1)
+# Expõe:     Move-NotchTo, Restore-NotchPlace, Send-Placement, Test-DockMode, Test-MainDock, Test-DockBoth, Test-DockTop, Get-DockStripDips, Start-NotchDrag, Stop-NotchDrag, Reset-NotchPlace, $script:dragging, $script:place, $dragTimer
 # Mensagens: dragStart, dragEnd, resetPlace
 # ---------- POSIÇÃO (arrastar) ----------
 # Modo Notch: o notch pode deslizar no topo ou virar uma ilha flutuante. A janela anda junto; perto da borda da tela ela para
 # e o notch anda dentro dela (dx, em px de CSS, que a interface usa para desenhar fora do centro)
 # Modo Dock: sempre no centro da base (ou do topo, com dock.borda = 'topo') da tela escolhida; não arrasta e não volta ao centro (mudar de tela: "Outra tela")
+# Modo "Os dois" (modo = 'ambos'): esta janela continua sendo o notch (arrasta, ilha, topo); o dock é a segunda janela (dock-window.ps1), sempre no centro da base
 $SNAP_Y = 60         # notch solto a menos disso do topo (DIPs) gruda no topo
 $CENTER_SNAP = 24    # no topo, a menos disso do centro (DIPs) volta a ser "centralizado"
 $EDGE_MARGIN = 90    # o centro do notch fica a pelo menos isso da borda (DIPs, antes do zoom)
@@ -20,15 +21,27 @@ $script:place = @{ x = $null; y = 0; floating = $false }   # x = $null: centrali
 $script:dragging = $false
 $script:placeSent = ''
 
-# Modo Dock (config modo = 'dock'). A interface sabe pelo placement.layout que este host manda
-function Test-DockMode { [bool]($script:notchSettings -and $script:notchSettings.modo -eq 'dock') }
+# Há um dock na tela? ('dock': a janela principal é o dock; 'ambos': o dock é a segunda janela). Serve a reserva, status, atenção, recentes e Win+1…9
+function Test-DockMode { [bool]($script:notchSettings -and $script:notchSettings.modo -in 'dock', 'ambos') }
 
-# Modo Dock com a barra no topo da tela (dock.borda = 'topo'); no Modo Notch nunca
-function Test-DockTop { [bool]((Test-DockMode) -and $script:notchSettings.dock -and $script:notchSettings.dock.borda -ceq 'topo') }
+# A janela principal é o dock? (só 'dock': é ela que fica na base, não arrasta e manda placement.layout = 'dock')
+function Test-MainDock { [bool]($script:notchSettings -and $script:notchSettings.modo -eq 'dock') }
+
+# Modo "Os dois" (modo = 'ambos'): notch na janela principal e dock na segunda
+function Test-DockBoth { [bool]($script:notchSettings -and $script:notchSettings.modo -eq 'ambos') }
+
+# Modo Dock com a barra no topo da tela (dock.borda = 'topo'); no Modo Notch e em 'ambos' nunca (em 'ambos' o dock é sempre na base)
+function Test-DockTop { [bool]((Test-MainDock) -and $script:notchSettings.dock -and $script:notchSettings.dock.borda -ceq 'topo') }
+
+# Os dois: faixa (DIPs) que o dock ocupa na base e que o notch solto não pode invadir. Com a reserva já aplicada nesta tela, a área útil já a perdeu: 0
+function Get-DockStripDips($m) {
+    if ($script:dockReserve -and $script:dockReserve.edge -ne 'top' -and $script:dockReserve.handle -eq [long]$m.handle) { return 0 }
+    ($DOCK_PILL_H + $DOCK_EDGE_GAP + $DOCK_RESERVE_EXTRA) * $script:zoomFactor
+}
 
 # Folga e altura do notch conforme o modo dock (usadas por Move-NotchTo e mandadas à interface)
 function Update-DockMetrics {
-    if (Test-DockMode) { $script:edgeGap = $(if (Test-DockTop) { $DOCK_TOP_GAP } else { $DOCK_EDGE_GAP }); $script:pillH = $DOCK_PILL_H }
+    if (Test-MainDock) { $script:edgeGap = $(if (Test-DockTop) { $DOCK_TOP_GAP } else { $DOCK_EDGE_GAP }); $script:pillH = $DOCK_PILL_H }
     else { $script:edgeGap = $ISLAND_TOP; $script:pillH = $PILL_H }
 }
 
@@ -40,6 +53,7 @@ function Move-NotchTo([double]$cx, [double]$top, [bool]$floating) {
     $m = Get-ActiveMonitor
     $screenL = $m.left; $screenR = $m.left + $m.width; $screenT = $m.top
     $bottom = $m.bottom
+    if (Test-DockBoth) { $bottom = $bottom - (Get-DockStripDips $m) }   # os dois: o notch solto embaixo para acima da faixa do dock
     $margin = $EDGE_MARGIN * $z
     $cx = [math]::Max($screenL + $margin, [math]::Min($screenR - $margin, $cx))
     $left = [math]::Max($screenL, [math]::Min($screenR - $win.Width, $cx - $win.Width / 2))
@@ -64,11 +78,12 @@ function Move-NotchTo([double]$cx, [double]$top, [bool]$floating) {
     $script:place = @{ x = $cx; y = $y; floating = $floating; up = $up }
     $script:placeDx = [math]::Round(($cx - ($left + $win.Width / 2)) / $z)
     Send-Placement
+    if (Test-DockBoth) { Move-DockWindow $m }   # os dois: o dock segue a tela do notch (e fica parado na base; dock-window.ps1)
 }
 
 # Conta para a interface onde o notch está (só quando muda)
 function Send-Placement([switch]$Force) {
-    $dockMode = Test-DockMode
+    $dockMode = Test-MainDock   # em 'ambos' a janela principal é o notch: o placement dela não muda
     $moved = (-not $dockMode) -and [bool]$script:notchSettings.posicao   # saiu do centro do topo (só no Modo Notch)
     $layout = $(if ($dockMode) { 'dock' } else { 'notch' })
     $edge = $(if (Test-DockTop) { 'top' } else { 'bottom' })   # borda do dock; fora do Modo Dock é sempre 'bottom'
@@ -83,7 +98,7 @@ function Restore-NotchPlace {
     $m = $script:monitor
     $p = $script:notchSettings.posicao
     if (Test-DockTop) { Move-NotchTo ($m.left + $m.width / 2) $m.top $false }
-    elseif (Test-DockMode) { Move-NotchTo ($m.left + $m.width / 2) $m.bottom $true }
+    elseif (Test-MainDock) { Move-NotchTo ($m.left + $m.width / 2) $m.bottom $true }
     elseif ($p) { Move-NotchTo ($m.left + $p.x * $m.width) ($m.top + $p.y * ($m.bottom - $m.top)) $p.flutuante }
     else { Move-NotchTo ($m.left + $m.width / 2) $m.top $false }
 }
@@ -103,7 +118,7 @@ $dragTimer.Add_Tick({
 })
 
 function Start-NotchDrag {
-    if ($script:dragging -or (Test-DockMode)) { return }   # o dock não arrasta
+    if ($script:dragging -or (Test-MainDock)) { return }   # o dock não arrasta (em 'ambos' só o notch anda)
     $script:dragging = $true
     Send-Placement
     $dragTimer.Start()
@@ -132,7 +147,7 @@ function Stop-NotchDrag {
 
 # Menu "Voltar pro centro" (no Modo Dock não faz nada)
 function Reset-NotchPlace {
-    if (Test-DockMode) { return }
+    if (Test-MainDock) { return }
     $script:notchSettings.Remove('posicao')
     Save-NotchSection -Here
     Restore-NotchPlace

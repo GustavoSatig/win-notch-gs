@@ -188,20 +188,23 @@ function Get-DockClickPlan($app, [long]$foreground) {
     @{ action = 'focus'; id = [string]$ids[($at + 1) % $ids.Count] }
 }
 
-# Altura reservada na base ou no topo, em pixels (0 = não reserva): no Modo Dock, quando a variante em uso tem "Reservar espaço" ligado
+# Altura reservada na base ou no topo, em pixels (0 = não reserva): no Modo Dock (e em 'ambos', onde há dock na tela), quando a variante em uso tem "Reservar espaço" ligado
 # (dock.reservar no Completo, dock.reservarNeko no Neko), com a barra do Windows escondida ou não. A altura é a do dock nas duas
 function Get-DockReservePx($settings, [bool]$dockMode, [double]$zoom, [double]$scale) {
     if (-not $settings -or -not $dockMode) { return 0 }
+    # Os dois (modo 'ambos'): o dock é sempre o completo, na base; vale dock.reservar, sem olhar variante nem Modo fino (o fino afina só o notch)
     # Modo fino: em repouso só o Neko sentado (como no Dock · Neko), então vale a reserva do Neko
-    $wanted = $(if ($settings.variante.dock -eq 'neko' -or $settings.fino -eq $true) { $settings.dock.reservarNeko } else { $settings.dock.reservar })
+    $both = ($settings.modo -eq 'ambos')
+    $wanted = $(if (-not $both -and ($settings.variante.dock -eq 'neko' -or $settings.fino -eq $true)) { $settings.dock.reservarNeko } else { $settings.dock.reservar })
     if (-not $wanted) { return 0 }
     # Folga até a borda: 6 px de CSS na base, nenhuma no topo (a barra fica colada)
     $gap = $(if ((Get-DockReserveEdge $settings) -eq 'top') { $DOCK_TOP_GAP } else { $DOCK_EDGE_GAP })
     [int][math]::Ceiling(($DOCK_PILL_H + $gap + $DOCK_RESERVE_EXTRA) * $zoom * $scale)
 }
 
-# Borda da tela onde o dock reserva espaço: 'top' (dock.borda = 'topo') ou 'bottom' (qualquer outra coisa). Pura
+# Borda da tela onde o dock reserva espaço: 'top' (dock.borda = 'topo', fora do modo 'ambos') ou 'bottom' (qualquer outra coisa). Pura
 function Get-DockReserveEdge($settings) {
+    if ($settings -and $settings.modo -eq 'ambos') { return 'bottom' }   # os dois: o topo é do notch, o dock fica sempre na base (dock.borda conta como base, sem apagar a escolha)
     if ($settings -and $settings.dock -and $settings.dock.borda -ceq 'topo') { return 'top' }
     'bottom'
 }

@@ -977,3 +977,12 @@
 - Fora: aviso "falando mudo" (depende de uma sonda no Teams).
 - Testes: interface 1153, Linux 238, host (microfone, aviso-teclas, icones-sistema, capacidades-modulos, cs-bundle, host-lint), cena `microfone` sem ERRADO. Já falhavam antes, iguais na main anterior: cenas `busca-comandos` (11: esperam a lista sem `sysIcons`) e `organizar-ajustes-teclado` ("Teclas de volume"). O atalho de verdade nunca foi registrado: falta o notch real.
   → desfazer: `git revert` do commit; no config, apagar `notch › microfone`
+
+## 22/12/2026 (ThinkPad): Notch e Dock › As duas janelas
+- **Notch e Dock › As duas janelas (parte 1 de 6)** (`#109`): modo novo "Os dois" em Ajustes: notch no topo e dock na base ao mesmo tempo. Segunda janela WPF + WebView2 (`host/dock-window.ps1`), com a mesma página (portal do React). Só notch e Só dock não criam a segunda janela. A barra do Windows só some depois de o dock aparecer; se ele não abrir em 5 s, volta para Notch só na memória.
+- Corrigido na junção: depois dessa volta, salvar a posição ou o mapa de notificações gravaria "Só notch" no config (`Save-NotchSection`).
+- Notch real no ThinkPad (tela 1920x1080, 100%, pasta de dados separada): abre, transparência e posição certas, 5 recargas e 20 trocas de modo sem falha, no máximo 1,02 s por troca, barra do Windows devolvida ao fechar.
+- **Consumo acima do corte do plano (§2.5).** Duas rodadas limpas de Só dock e uma de Os dois, 20 s cada: Só notch 7,7% de um núcleo e 403 MB privados; Só dock 17 a 20% e 420 MB; Os dois 21,8% e 465 MB (+45 MB, corte 30; CPU +2 a 4 pontos, corte 0,3). Outra rodada de Os dois foi descartada: os ajustes foram salvos 6 vezes no meio dela. O corte vale para o Avell, ainda não medido. Hoje relógio, CPU e uso aparecem e redesenham nas duas janelas; a parte 2 separa o conteúdo e **mede de novo antes de juntar**. O plano B (segunda página) não ajuda aqui: teria um processo de desenho a mais.
+- Não visto: escala 125% e 150%, duas telas, tela cheia com as duas janelas, clique ao lado do dock.
+- Testes: interface 1165, celular 289, Linux 238, host, cena `janela-dupla` sem ERRADO. `remoto.test.ps1` falha 3 checagens, igual na main anterior.
+  → desfazer: escolher "Só notch"; ou `git revert` do commit

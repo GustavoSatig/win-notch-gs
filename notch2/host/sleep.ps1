@@ -9,7 +9,8 @@
 # Ao sair devolve o intervalo e religa só o que estava ligado antes (um módulo desligado nos Ajustes fica desligado) e roda o 'wake'.
 # $SLEEP_KEEP é a lista branca (nunca para): conferida pelo teste. O $dockReserveTimer (reserva do dock no CS2) está nela.
 # NOTCH_SLEEP=0 desliga o sono (diagnóstico). Log só com texto fixo: nada de título de janela, nome de app ou caminho.
-# Usa:       $win, $wv, $script:core, Write-NotchLog, Send-ToUi (window.ps1); $script:gameOn, $script:fullscreen (notch2.ps1);
+# Em "Os dois" (modo 'ambos') os WebView2 são dois (o do notch e o do dock, dock-window.ps1): esconder, suspender, memória e wake valem para os dois
+# Usa:       $win, $wv, $script:core, Write-NotchLog, Send-ToUi (window.ps1); $script:dockWin, $script:dockWv, $script:dockCore (dock-window.ps1); $script:gameOn, $script:fullscreen (notch2.ps1);
 #            $script:notchFsHidden (monitors.ps1); $script:fsGame (fps.ps1); Set-PanelOpen (window.ps1); $script:SleepRestart (notch2.ps1)
 #            os timers e as funções de acordar de cada módulo, pelo nome (tabela abaixo)
 # Expõe:     Get-SleepLevel, Update-NotchSleep, Enter-UiHidden, Exit-UiHidden, Start-UiWake, Receive-UiAwake, Add-SleepQueue,
@@ -190,22 +191,38 @@ function Send-SleepQueue {
     foreach ($json in $items) { try { $script:core.PostWebMessageAsJson([string]$json) } catch { Write-NotchLog "Sono: entrega ($($_.Exception.GetType().Name))" } }
 }
 
+# Os WebView2 que existem agora: o principal e, em "Os dois", o do dock. Cada item: @{ wv = o controle WPF; core = o CoreWebView2 }
+function Get-UiWebViews {
+    $list = @(@{ wv = $wv; core = $script:core })
+    if ($script:dockWin -and $script:dockWv) { $list += @{ wv = $script:dockWv; core = $script:dockCore } }
+    $list
+}
+
+# Nível de memória do WebView2 em todos os WebView2 (Low no sono profundo, Normal no resto)
+function Set-UiMemoryLevel([string]$level) {
+    foreach ($ui in (Get-UiWebViews)) {
+        try { $ui.core.MemoryUsageTargetLevel = [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::$level } catch {}
+    }
+}
+
 # Esconde o WebView2 (antes do ShowWindow 0). $deep: suspende e guarda as mensagens
 function Enter-UiHidden([bool]$deep = $false) {
     if (Test-SleepDisabled) { return }
     if (-not $script:uiHidden) {
         try { Set-PanelOpen $false } catch {}
-        try { $wv.Visibility = 'Hidden' } catch { Write-NotchLog "Sono: esconder ($($_.Exception.GetType().Name))" }
+        foreach ($ui in (Get-UiWebViews)) { try { $ui.wv.Visibility = 'Hidden' } catch { Write-NotchLog "Sono: esconder ($($_.Exception.GetType().Name))" } }
         $script:uiHidden = $true
     }
     if ($deep -and -not $script:uiDeep) {
         $script:uiDeep = $true
         $script:uiAsleep = $true
-        try { $script:core.MemoryUsageTargetLevel = [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Low } catch {}
-        try {
-            [void]$script:core.TrySuspendAsync()   # sem esperar; o resultado é conferido abaixo
-            $script:suspendCheck.Stop(); $script:suspendCheck.Start()
-        } catch { Write-NotchLog 'Sono: WebView2 não suspendeu' }
+        Set-UiMemoryLevel 'Low'
+        foreach ($ui in (Get-UiWebViews)) {
+            try {
+                [void]$ui.core.TrySuspendAsync()   # sem esperar; o resultado é conferido abaixo
+                $script:suspendCheck.Stop(); $script:suspendCheck.Start()
+            } catch { Write-NotchLog 'Sono: WebView2 não suspendeu' }
+        }
     }
 }
 
@@ -214,10 +231,10 @@ function Exit-UiHidden {
     if (-not $script:uiHidden) { return $false }
     $script:uiHidden = $false
     $script:suspendCheck.Stop()
-    try { $wv.Visibility = 'Visible' } catch { Write-NotchLog "Sono: mostrar ($($_.Exception.GetType().Name))" }
+    foreach ($ui in (Get-UiWebViews)) { try { $ui.wv.Visibility = 'Visible' } catch { Write-NotchLog "Sono: mostrar ($($_.Exception.GetType().Name))" } }
     if ($script:uiDeep) {
         $script:uiDeep = $false
-        try { $script:core.MemoryUsageTargetLevel = [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Normal } catch {}
+        Set-UiMemoryLevel 'Normal'
     }
     $script:uiAsleep = $false
     Send-SleepQueue
@@ -231,7 +248,7 @@ function Sync-UiSleep([string]$level) {
         if ($script:uiDeep) {   # saiu do deep sem sair da tela cheia: volta a aceitar mensagens
             $script:uiDeep = $false; $script:uiAsleep = $false
             $script:suspendCheck.Stop()
-            try { $script:core.MemoryUsageTargetLevel = [Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel]::Normal } catch {}
+            Set-UiMemoryLevel 'Normal'
             Send-SleepQueue
         }
     }
@@ -243,7 +260,7 @@ $script:suspendCheck = New-Object System.Windows.Threading.DispatcherTimer
 $script:suspendCheck.Interval = [TimeSpan]::FromSeconds($suspendCheckSeconds)
 $script:suspendCheck.Add_Tick({
     $script:suspendCheck.Stop()
-    try { if ($script:uiDeep -and -not $script:core.IsSuspended) { Write-NotchLog 'Sono: WebView2 não suspendeu' } } catch {}
+    try { foreach ($ui in (Get-UiWebViews)) { if ($script:uiDeep -and -not $ui.core.IsSuspended) { Write-NotchLog 'Sono: WebView2 não suspendeu' } } } catch {}
 })
 
 # ---------- Acordar: wake / awake ----------
@@ -270,7 +287,7 @@ function Invoke-WakeCheck {
     if ($script:wakeTries -eq 0) {
         $script:wakeTries = 1
         Write-NotchLog 'Sono: sem resposta ao acordar, refazendo'
-        try { $wv.Visibility = 'Hidden'; $wv.Visibility = 'Visible' } catch {}
+        foreach ($ui in (Get-UiWebViews)) { try { $ui.wv.Visibility = 'Hidden'; $ui.wv.Visibility = 'Visible' } catch {} }
         $script:wakeId++
         Send-ToUi @{ type = 'wake'; id = $script:wakeId }
         $wakeTimer.Start()

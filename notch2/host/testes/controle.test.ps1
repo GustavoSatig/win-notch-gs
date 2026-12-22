@@ -91,7 +91,7 @@ Check 'JSON da interface: order.tiles de 1 item' ($script:sent[0] -match '"tiles
 foreach ($json in @('{}', '{"controle":5}', '{"controle":{"ordem":{},"escondidos":[]}}')) {
     $script:notchSettings = Read-Case $json
     $script:sent.Clear(); Send-NotchSettings
-    Check "vazio ($json): control com os dois campos, {} e [] de verdade" ($script:sent[0] -match '"control":\{("order":\{\},"hidden":\[\]|"hidden":\[\],"order":\{\})\}') $true
+    Check "vazio ($json): control com os três campos (order, hidden, sizes), {} e [] de verdade" ($script:sent[0] -match '"order":\{\}' -and $script:sent[0] -match '"hidden":\[\]' -and $script:sent[0] -match '"sizes":\{\}') $true
     Check "vazio ($json): a chave não entra em notchSettings" $script:notchSettings.Contains('controle') $false
 }
 $script:notchSettings = Read-Case ''
@@ -163,6 +163,73 @@ $script:notchSettings = Read-Case '{"tamanho":"G","controle":{"escondidos":["wif
 $ui = Get-UiMessage
 Save-NotchSettings $ui
 Check 'tamanho continua' $script:savedSection.tamanho 'G'
+
+# ---------- 7. Tamanhos dos blocos (CC3): { <id> = 2 } (comparados por ordem alfabética dos ids: a ordem dos tamanhos não importa) ----------
+function Format-Sizes($c) { (@(foreach ($k in @($c.tamanhos.Keys | Sort-Object)) { "$k=$($c.tamanhos[$k])" }) -join ',') }
+Check 'tamanhos: só o valor 2 fica; 1, 3, texto, bool, nulo e objeto saem' (Format-Sizes (ConvertTo-ControlLayout (From-Json '{"tamanhos":{"wifi":2,"bluetooth":1,"gameMode":3,"hotspot":"2","vpn":true,"airplane":null,"display":{"a":1}}}'))) 'wifi=2'
+Check 'tamanhos: 2.0 vale 2' (Format-Sizes (ConvertTo-ControlLayout (From-Json '{"tamanhos":{"wifi":2.0}}'))) 'wifi=2'
+Check 'tamanhos: id inválido sai (espaço, número, 25 letras)' (Format-Sizes (ConvertTo-ControlLayout (From-Json ('{"tamanhos":{"a b":2,"x1":2,"' + ('c' * 25) + '":2,"' + ('d' * 24) + '":2}}')))) ('d' * 24 + '=2')
+$sz13 = (1..13 | ForEach-Object { '"s' + [char](96 + $_) + '":2' }) -join ','
+Check 'tamanhos: corta em 12' (@((ConvertTo-ControlLayout (From-Json "{`"tamanhos`":{$sz13}}")).tamanhos.Keys).Count) 12
+foreach ($raw in @('5', '"x"', 'true', '[1,2]')) {
+    Check "tamanhos $raw (não é objeto): a seção inteira vale vazio" (Format-Control (ConvertTo-ControlLayout (From-Json "{`"tamanhos`":$raw,`"escondidos`":[`"snip`"]}"))) $VAZIO
+}
+Check 'tamanhos objeto vazio: continua vazio' (Format-Sizes (ConvertTo-ControlLayout (From-Json '{"tamanhos":{}}'))) ''
+Check 'tamanhos não pesa no que a interface não manda (seção só com ordem)' (Format-Sizes (ConvertTo-ControlLayout (From-Json '{"ordem":{"tiles":["wifi"]}}'))) ''
+Check 'Test-ControlLayoutSet: só tamanhos já é fora do padrão' (Test-ControlLayoutSet (From-Json '{"tamanhos":{"wifi":2}}')) $true
+Check 'Test-ControlLayoutSet: tamanhos lixo é padrão' (Test-ControlLayoutSet (From-Json '{"tamanhos":{"wifi":1}}')) $false
+
+# interface: sizes sempre presente, {} de verdade no padrão e objeto com o id quando há
+foreach ($json in @('{}', '{"controle":{"escondidos":["snip"]}}')) {
+    $script:notchSettings = Read-Case $json
+    $script:sent.Clear(); Send-NotchSettings
+    Check "interface ($json): sizes é {} de verdade" ($script:sent[0] -match '"sizes":\{\}') $true
+}
+$script:notchSettings = Read-Case '{"controle":{"tamanhos":{"wifi":2}}}'
+$script:sent.Clear(); Send-NotchSettings
+Check 'interface: sizes com 1 item é objeto' ($script:sent[0] -match '"sizes":\{"wifi":2\}') $true
+Check 'interface: só tamanhos mantém order {} e hidden []' ($script:sent[0] -match '"hidden":\[\]') $true
+
+# ida e volta e Save-NotchSettings com tamanhos
+$before = Read-Case '{"controle":{"ordem":{"tiles":["gameMode","wifi"]},"escondidos":["display"],"tamanhos":{"wifi":2,"tailscale":2}}}'
+$script:notchSettings = $before
+$ui = Get-UiMessage
+Check 'interface: sizes (ida)' (@($ui.control.sizes.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" } | Sort-Object) -join ',') 'tailscale=2,wifi=2'
+Save-NotchSettings $ui
+Check 'ida e volta com tamanhos' (Format-Sizes $script:notchSettings.controle) (Format-Sizes $before.controle)
+Check 'ida e volta com tamanhos (arquivo)' ((@(ConvertTo-ControlLayout $script:savedSection.controle).tamanhos.Keys | Sort-Object) -join ',') 'tailscale,wifi'
+Check 'arquivo: tamanhos é um objeto com o valor 2' ($script:savedText -match '"tamanhos":\s*\{[^}]*"wifi":\s*2') $true
+
+$script:notchSettings = Read-Case '{"controle":{"tamanhos":{"wifi":2}}}'
+$ui = Get-UiMessage
+$ui.PSObject.Properties.Remove('control')
+Save-NotchSettings $ui
+Check 'save sem control mantém os tamanhos salvos' (Format-Sizes (ConvertTo-ControlLayout $script:savedSection.controle)) 'wifi=2'
+
+$script:notchSettings = Read-Case '{"controle":{"tamanhos":{"wifi":2}}}'
+$ui = Get-UiMessage
+$ui.control = From-Json '{"order":{},"hidden":[],"sizes":{"gameMode":2,"x y":2,"vpn":1}}'
+Save-NotchSettings $ui
+Check 'save com sizes troca e limpa o lixo' (Format-Sizes (ConvertTo-ControlLayout $script:savedSection.controle)) 'gameMode=2'
+
+$script:notchSettings = Read-Case '{"controle":{"tamanhos":{"wifi":2}}}'
+$ui = Get-UiMessage
+$ui.control = From-Json '{"order":{},"hidden":[],"sizes":{}}'
+Save-NotchSettings $ui
+Check 'o Padrão (sizes {}) não escreve a chave controle' ($script:savedText -match '"controle"') $false
+
+$script:notchSettings = Read-Case '{"controle":{"tamanhos":{"wifi":2}}}'
+$ui = Get-UiMessage
+$ui.control = From-Json '{"order":{},"hidden":[],"sizes":"wifi"}'
+Save-NotchSettings $ui
+Check 'sizes que não é objeto: a seção inteira vale vazio' ($script:savedText -match '"controle"') $false
+
+# UI antiga (control sem sizes) não apaga o que há de tamanhos nem estraga a ordem
+$script:notchSettings = Read-Case '{"controle":{"tamanhos":{"wifi":2}}}'
+$ui = Get-UiMessage
+$ui.control = From-Json '{"order":{"tiles":["gameMode"]},"hidden":["snip"]}'
+Save-NotchSettings $ui
+Check 'control sem sizes (UI antiga) vale sem tamanhos e mantém o resto' ((Format-Control (ConvertTo-ControlLayout $script:savedSection.controle)) + '|' + (Format-Sizes (ConvertTo-ControlLayout $script:savedSection.controle))) 'tiles=gameMode / snip|'
 
 if ($script:failures) { Write-Host "`n$($script:failures) falha(s)" -ForegroundColor Red; exit 1 }
 Write-Host "`nTudo certo" -ForegroundColor Green

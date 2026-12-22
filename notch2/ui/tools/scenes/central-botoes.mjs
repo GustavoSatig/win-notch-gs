@@ -158,7 +158,7 @@ export default function scenes(ctx) {
         await press(`${SHEET} [data-app-choice="app:${SHARE.id.replace(/\\/g, '\\\\')}"]`)
         const save = await lastSave()
         console.log('  salva notchConfigSave com buttonApps.snip = ShareX:', JSON.stringify(save?.buttonApps), ok(save && same(save.buttonApps, { snip: SHARE })))
-        console.log('  não mexe no desenho (control igual):', JSON.stringify(save?.control), ok(save && same(save.control, { order: {}, hidden: [] })))
+        console.log('  não mexe no desenho (control igual):', JSON.stringify(save?.control), ok(save && same(save.control, { order: {}, hidden: [], sizes: {} })))
         console.log('  a folha fecha sozinha e a edição continua:', ok(!(await has(SHEET)) && (await has('[data-part="control-edit"][aria-pressed="true"]'))))
         console.log('  o selo da Captura acende e a dica diz ShareX:', ok((await evaluate(`document.querySelector('[data-edit-app="snip"]').className.includes('bg-sky-300')`)) && (await has('[data-edit-slot="windows"] [title="Captura de tela · ShareX"]'))))
         console.log('  teclado solto depois de fechar:', ok(await (async () => { await sleep(400); const k = await sent('keyboard'); return k.at(-1)?.on === false })()))
@@ -198,7 +198,7 @@ export default function scenes(ctx) {
       await host({ type: 'notchConfig', ...SETTINGS, style: { dockSameAsNotch: true, notch: THEMES.padrao, dock: THEMES.padrao }, control: save.control, buttonApps: save.buttonApps }); await sleep(300)
       await press('[data-part="control-reset"]'); await clearSent(); await press('[data-part="control-reset"]')
       const reset = await lastSave()
-      console.log('  "Padrão" do desenho zera o control e NÃO apaga a escolha do Terminal:', JSON.stringify({ c: reset?.control, b: reset?.buttonApps }), ok(reset && same(reset.control, { order: {}, hidden: [] }) && reset.buttonApps.settings?.name === 'Terminal'))
+      console.log('  "Padrão" do desenho zera o control e NÃO apaga a escolha do Terminal:', JSON.stringify({ c: reset?.control, b: reset?.buttonApps }), ok(reset && same(reset.control, { order: {}, hidden: [], sizes: {} }) && reset.buttonApps.settings?.name === 'Terminal'))
       await resetView()
     },
 

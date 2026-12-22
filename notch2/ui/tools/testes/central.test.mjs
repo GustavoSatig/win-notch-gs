@@ -38,9 +38,11 @@ test('isEditableTarget: campo de texto cuida do Esc; botão e nada em foco não'
   assert.equal(c.isEditableTarget(undefined), false)
 })
 
-test('grade: as pílulas usam as mesmas 3 colunas iguais dos blocos, sem col-span nem proporção própria', () => {
-  assert.match(quickToggles, /className="grid grid-cols-3 gap-2" data-part="quick-toggles"/)
-  assert.match(devicePanel, /grid-cols-3/, 'os blocos continuam em 3 colunas')
+test('grade: as pílulas usam as mesmas 3 colunas iguais dos blocos (fileiras do SizedGroup), sem col-span nem proporção própria', () => {
+  assert.match(quickToggles, /<SizedGroup\s+group="connections"[\s\S]*part="quick-toggles"/)
+  assert.match(devicePanel, /<SizedGroup\s+group="tiles"/, 'os blocos também usam as fileiras de 3 colunas')
+  assert.match(read('lib/control-layout.ts'), /tiles: \{ cols: 3, rows: 1[^}]*gap: 8/)
+  assert.match(read('lib/control-layout.ts'), /connections: \{ cols: 3, rows: 2[^}]*gap: 8/)
   assert.equal(/col-span/.test(quickToggles), false, 'nada de col-span')
   assert.equal(/1fr_1\.35fr_1\.15fr/.test(quickToggles + devicePanel), false, 'sem a proporção antiga da fileira')
   assert.equal(/narrow/.test(quickToggles), false, 'sem o modo estreito: cada pílula é uma coluna')

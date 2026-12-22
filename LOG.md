@@ -942,3 +942,10 @@
 - Arquivos: `host/device.ps1`, `settings.ps1`, `settings-extra.ps1`, teste `botoes.test.ps1` (novo); `linux/launch.js`, `main.js`, `LEIAME.md`, teste `botoes.test.js` (novo); `CONTRATOS.md`.
   → desfazer: `git revert` do commit e reabrir o notch (ou escolher "Padrão do sistema" no lápis)
 - Testes na junção (ThinkPad): interface 1111/1111, ponte 289/289, os 18 testes do host ligados à fase, `host-lint` e `cs-bundle` ok. `api` (1 caso) e `chat` do Linux (2 casos) falharam por tempo com a CPU em 100% e passaram na repetição; Linux 238 testes no total. Interface sem mudança: sem build nem prévia. **Não testado:** abrir o app escolhido no notch real e num Linux de verdade (§8 do plano).
+
+## 22/12/2026 (ThinkPad): Central › Blocos largos (parte 3 de 3)
+- `Hub - notch #104` (Sonnet, esforço alto), plano `docs/planos/central-configuravel.md` §7 (CC3). No lápis da aba Controle, cada item de Blocos e Conexões ganha a alça ↔ (ou Shift + ← →) para ocupar 2 colunas. Só liga se couber na fileira; se deixar de caber, volta a normal sozinho. O escondido vira um quadradinho com o ícone, sem ocupar coluna. Guardado em `config.json › notch › controle › tamanhos`; "Padrão" apaga junto.
+- Ajuste da orquestradora na junção: com um quadradinho na fileira, o Bluetooth ficava mais estreito que uma coluna e cortava o texto ("Blueto…"). O bloco normal agora nunca fica menor que uma coluna; quem cede espaço é o largo (`cellStyle`).
+- Arquivos: `host/settings-extra.ps1`, `ui/src/lib/control-layout.ts`, `control-edit.tsx`, `device-panel.tsx`, `quick-toggles.tsx`, cena nova `central-tamanho`, testes e `CONTRATOS.md`.
+  → desfazer: `git revert` do commit, `npm run build` e reabrir o notch
+- Testes na junção: build, lint, interface 1129/1129, 6 testes do host e `host-lint` ok; prévias `central-tamanho`, `controle-editavel`, `central-botoes` e `celular-notch-note` sem nenhum ERRADO; ponte 288/289 (o teste de contrapressão do stream falhou uma vez com a máquina ocupada e passou 3 de 3 sozinho). **Não testado:** notch real (§8, item 7 do plano).

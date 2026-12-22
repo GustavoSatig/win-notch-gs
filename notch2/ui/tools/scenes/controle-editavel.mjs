@@ -58,10 +58,12 @@ export default function scenes(ctx) {
         screens: plain('[data-part="tools-notch"] button').map((b) => b.textContent.trim()),
         windows: plain('[data-part="tools-windows"] button').map((b) => b.textContent.trim()),
         titles: [...document.querySelectorAll('[data-part="group-title"]')].filter((e) => e.getClientRects().length).map((e) => e.textContent.trim()),
-        tileCols: [...document.querySelector('[data-part="tiles"]')?.classList ?? []].find((c) => c.startsWith('grid-cols-')) ?? null,
+        tileSpans: [...document.querySelectorAll('[data-part="tiles"] [data-cell]')].map((c) => c.getAttribute('data-span')),
       }
     })()`)
   const editIds = () => evaluate(`[...document.querySelectorAll('[data-edit-item]')].map((b) => b.getAttribute('data-edit-item'))`)
+  // Lado do quadradinho de um item escondido (Blocos e Conexões na edição): [largura, altura] em px
+  const squareSize = (id) => evaluate(`(() => { const s = document.querySelector('[data-edit-square] [data-edit-item="${id}"]')?.closest('[data-edit-slot]'); if (!s) return null; const r = s.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)] })()`)
   const editSlots = (group) => evaluate(`[...document.querySelectorAll('[data-edit-slot=${JSON.stringify(group)}]')].map((e) => e.querySelector('[data-edit-item]').getAttribute('data-edit-item'))`)
   // Nada passa do cartão nem do painel e nenhum texto ficou truncado
   const fit = () =>
@@ -126,7 +128,7 @@ export default function scenes(ctx) {
         const l = await layout()
         console.log('  sliders, blocos, conexões e ferramentas na ordem de sempre:', JSON.stringify({ s: l.sliders, t: l.tiles, c: l.connections, w: l.windows }), ok(same(l.sliders, DEFAULT.sliders) && same(l.tiles, DEFAULT.tiles) && same(l.connections, DEFAULT.connections) && same(l.windows, DEFAULT.windows)))
         console.log('  telas do notch (2º plano, Impressora, teclado):', JSON.stringify(l.screens), ok(l.screens[0] === '2º plano' && l.screens.includes('Impressora')))
-        console.log('  energia "Modo Avell" e as 3 grades de colunas:', JSON.stringify(l.power), l.tileCols, ok(l.power === 'Modo Avell' && l.tileCols === 'grid-cols-3'))
+        console.log('  energia "Modo Avell" e os 3 blocos com 1 coluna cada:', JSON.stringify(l.power), JSON.stringify(l.tileSpans), ok(l.power === 'Modo Avell' && same(l.tileSpans, ['1', '1', '1'])))
         console.log('  títulos dos grupos (Conexões, Modo Avell, Telas, Windows ↗):', JSON.stringify(l.titles), ok(l.titles.includes('Conexões') && l.titles.includes('Telas') && l.titles.some((t) => t.startsWith('Windows'))))
         console.log('  lápis na aba Controle (aria-pressed false), sem camada de edição:', ok((await has('[data-part="control-edit"][aria-pressed="false"]')) && (await count('[data-edit-item]')) === 0))
         console.log('  o chip de uso do cabeçalho continua no lugar e a dica não existe:', ok(!(await has('[data-part="control-edit-hint"]'))))
@@ -162,7 +164,7 @@ export default function scenes(ctx) {
         console.log('  clique no Wi-Fi não manda radio:', ok(radio.length === 0))
         console.log('  salva control.hidden = [wifi]:', JSON.stringify(save?.control), ok(save && same(save.control.hidden, ['wifi']) && same(save.control.order, {})))
         console.log('  o Wi-Fi fica apagado no lugar (tracejado) e o selo vira +:', ok(await has('[data-edit-slot="tiles"][data-edit-hidden]')))
-        console.log('  a grade dos blocos continua com 3 colunas na edição:', (await layout()).tileCols, ok((await layout()).tileCols === 'grid-cols-3'))
+        console.log('  o Wi-Fi escondido vira um quadradinho de 44 px (0 colunas) e os outros dois blocos dividem a fileira:', JSON.stringify({ spans: (await layout()).tileSpans, quadrado: await squareSize('wifi') }), ok(same((await layout()).tileSpans, ['0', '1', '1']) && same(await squareSize('wifi'), [44, 44])))
         console.log('  agora aparece "Padrão":', ok(await has('[data-part="control-reset"]')))
         await shot(`controle-editar-${size}-${theme}-2-escondido`, v)
         // Esconde também Brilho, Projetar e Captura; mostra o Wi-Fi de novo e esconde de novo
@@ -172,7 +174,7 @@ export default function scenes(ctx) {
         const l = await layout()
         console.log('  Concluir: edição desligada, sem camada de edição:', ok((await count('[data-edit-item]')) === 0 && (await has('[data-part="control-edit"][aria-pressed="false"]'))))
         console.log('  Wi-Fi, Brilho, Projetar e Captura sumiram:', JSON.stringify({ s: l.sliders, t: l.tiles, c: l.connections, w: l.windows }), ok(same(l.sliders, ['Volume']) && same(l.tiles, ['Bluetooth', 'Modo Jogo']) && !l.connections.includes('display') && !l.windows.includes('Captura')))
-        console.log('  a grade dos blocos vira 2 colunas:', l.tileCols, ok(l.tileCols === 'grid-cols-2'))
+        console.log('  os 2 blocos que sobram dividem a fileira (1 coluna cada, mesma largura):', JSON.stringify(l.tileSpans), ok(same(l.tileSpans, ['1', '1'])))
         console.log('  cabe depois de esconder:', JSON.stringify(await fit()), ok((await fit()).length === 0))
         await shot(`controle-editar-${size}-${theme}-3-concluido`, v)
         // O que foi escondido continua escondido ao reabrir (o host devolve o notchConfig com control)
@@ -185,7 +187,7 @@ export default function scenes(ctx) {
         console.log('  1º clique em "Padrão" só arma ("Voltar ao padrão?"):', ok((await evaluate(`document.querySelector('[data-part="control-reset"]')?.textContent.trim()`)) === 'Voltar ao padrão?'))
         await clearSent(); await press('[data-part="control-reset"]')
         const reset = await lastSave()
-        console.log('  2º clique volta ao padrão e salva control vazio:', JSON.stringify(reset?.control), ok(reset && same(reset.control, { order: {}, hidden: [] })))
+        console.log('  2º clique volta ao padrão e salva control vazio:', JSON.stringify(reset?.control), ok(reset && same(reset.control, { order: {}, hidden: [], sizes: {} })))
         await edit(); await sleep(200)
         console.log('  tudo de volta:', ok(same((await layout()).tiles, DEFAULT.tiles) && same((await layout()).sliders, DEFAULT.sliders)))
       }

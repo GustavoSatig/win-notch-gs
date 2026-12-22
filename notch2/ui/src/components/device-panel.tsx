@@ -36,7 +36,7 @@ import { useCan, usePlatform } from '../hooks/use-capabilities'
 import { useRemote } from '../hooks/use-remote'
 import { useLaunchNotice, useLaunchOptions } from '../hooks/use-launch-info'
 import { AccessoryCell } from './accessories'
-import { EditSlot, type ControlEdit } from './control-edit'
+import { EditSlot, SizedGroup, type ControlEdit } from './control-edit'
 import { ButtonAppSheet } from './button-app-sheet'
 import { QuickToggles } from './quick-toggles'
 import { GAP, GroupTitle, StatCell, SYSTEM_ICON } from './system-cells'
@@ -144,8 +144,8 @@ const TILE_NAME: Record<string, { label: string; note?: string }> = {
   gameMode: { label: 'Modo Jogo', note: 'esconder também tira a entrada para a config do Modo Jogo' },
 }
 
-// Colunas da grade dos blocos: uma por bloco à mostra (na edição, inclusive os escondidos)
-const TILE_COLS: Record<number, string> = { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3' }
+// O que sobra de um bloco escondido na edição: só o ícone, num quadradinho da altura do bloco
+const TILE_SQUARE: Record<string, ReactNode> = { wifi: <Wifi size={16} />, bluetooth: <Bluetooth size={16} />, gameMode: <Gamepad2 size={16} /> }
 
 function ControlsCard({ edit, controls, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenVpn, sheetHost }: ControlsCardProps) {
   const c = controls
@@ -269,13 +269,18 @@ function ControlsCard({ edit, controls, actions, onConfigureGame, onOpenSound, o
       )}
 
       {tiles.length > 0 && (
-        <div className={`grid gap-2 ${TILE_COLS[tiles.length]}`} data-part="tiles">
-          {tiles.map(({ id, hidden }) => (
-            <EditSlot key={id} edit={edit} group="tiles" id={id} hidden={hidden} siblings={tileOrder} label={TILE_NAME[id].label} note={TILE_NAME[id].note} className="rounded-2xl">
+        // Larguras por coluna: um bloco pode ficar largo (2 de 3 colunas); sem nenhum largo e na edição sem escondido, o mesmo desenho de sempre
+        <SizedGroup
+          group="tiles"
+          items={tiles}
+          layout={edit.layout}
+          part="tiles"
+          render={({ id, hidden }) => (
+            <EditSlot edit={edit} group="tiles" id={id} hidden={hidden} siblings={tileOrder} label={TILE_NAME[id].label} note={TILE_NAME[id].note} className="rounded-2xl" squareIcon={TILE_SQUARE[id]}>
               {tile(id)}
             </EditSlot>
-          ))}
-        </div>
+          )}
+        />
       )}
 
       {/* Conexões: Hotspot, Tailscale, VPN... (só no Windows: capacidade quickSettings; sem ela, e no celular, nem a legenda aparece). As folhas abrem na coluna da direita.

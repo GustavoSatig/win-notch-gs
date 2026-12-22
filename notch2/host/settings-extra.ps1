@@ -641,11 +641,13 @@ function ConvertTo-UiStyle($style) {
 }
 
 # ---------- Aba Controle editável ----------
-# controle (pt) <-> control (UI): { ordem = { <grupo> = [ids] }; escondidos = [ids] } <-> { order; hidden }. O host só confere o formato: quem sabe quais grupos e itens existem é a interface.
-# Grupo: 1 a 16 letras minúsculas, até 8; id: 1 a 24 letras, até 12 por grupo e até 48 em escondidos; sem repetição. Entrada inválida sai; seção que não é um objeto, ou com ordem/escondidos do tipo errado, vale vazio
+# controle (pt) <-> control (UI): { ordem = { <grupo> = [ids] }; escondidos = [ids]; tamanhos = { <id> = 2 } } <-> { order; hidden; sizes }. O host só confere o formato: quem sabe quais grupos e itens existem é a interface.
+# Grupo: 1 a 16 letras minúsculas, até 8; id: 1 a 24 letras, até 12 por grupo e até 48 em escondidos; sem repetição. Tamanhos: id de 1 a 24 letras, até 12, valor só 2 (bloco largo; 1 é o padrão e não se grava).
+# Entrada inválida sai; seção que não é um objeto, ou com ordem/escondidos/tamanhos do tipo errado, vale vazio
 $CONTROL_GROUP_MAX = 8
 $CONTROL_IDS_PER_GROUP = 12
 $CONTROL_HIDDEN_MAX = 48
+$CONTROL_SIZES_MAX = 12
 
 # Lista de ids válidos (letras, sem repetir, em ordem), cortada em $max. Devolve $null se o valor não é uma lista (texto solto, objeto, número)
 function ConvertTo-ControlIdList($value, [int]$max) {
@@ -659,12 +661,13 @@ function ConvertTo-ControlIdList($value, [int]$max) {
     return ,([object[]]$ids.ToArray())
 }
 
-# Config (pt) ou campo da UI já em pt -> { ordem; escondidos } limpo. Os dois sempre existem (vazios no padrão)
+# Config (pt) ou campo da UI já em pt -> { ordem; escondidos; tamanhos } limpo. Os três sempre existem (vazios no padrão)
 function ConvertTo-ControlLayout($raw) {
-    $clean = [ordered]@{ ordem = [ordered]@{}; escondidos = [object[]]@() }
+    $clean = [ordered]@{ ordem = [ordered]@{}; escondidos = [object[]]@(); tamanhos = [ordered]@{} }
     if ($null -eq $raw -or $raw -is [string] -or $raw -is [ValueType] -or ($raw -isnot [System.Collections.IDictionary] -and $raw -isnot [pscustomobject])) { return $clean }
     $order = Get-ExtraProp $raw 'ordem'
     $hidden = Get-ExtraProp $raw 'escondidos'
+    $sizesRaw = Get-ExtraProp $raw 'tamanhos'
     $hiddenIds = [object[]]@()
     if ($null -ne $hidden) {
         $list = ConvertTo-ControlIdList $hidden $CONTROL_HIDDEN_MAX
@@ -685,30 +688,48 @@ function ConvertTo-ControlLayout($raw) {
             $groups[$group] = [object[]]$ids
         }
     }
+    # tamanhos: { <id> = 2 }; valor diferente de 2 sai; o que não é objeto zera a seção
+    $sizes = [ordered]@{}
+    if ($null -ne $sizesRaw) {
+        if ($sizesRaw -is [string] -or $sizesRaw -is [ValueType] -or ($sizesRaw -isnot [System.Collections.IDictionary] -and $sizesRaw -isnot [pscustomobject])) { return $clean }
+        $pairs = New-Object System.Collections.ArrayList
+        if ($sizesRaw -is [System.Collections.IDictionary]) { foreach ($k in $sizesRaw.Keys) { [void]$pairs.Add(@([string]$k, $sizesRaw[$k])) } }
+        else { foreach ($prop in $sizesRaw.PSObject.Properties) { [void]$pairs.Add(@([string]$prop.Name, $prop.Value)) } }
+        foreach ($pair in $pairs) {
+            if ($sizes.Count -ge $CONTROL_SIZES_MAX) { break }
+            $key = $pair[0]
+            $value = $pair[1]
+            if ($key -cnotmatch '^[A-Za-z]{1,24}$' -or $sizes.Contains($key)) { continue }
+            if (($value -is [int] -or $value -is [long] -or $value -is [double] -or $value -is [decimal]) -and $value -eq 2) { $sizes[$key] = 2 }
+        }
+    }
     $clean.ordem = $groups
     $clean.escondidos = $hiddenIds
+    $clean.tamanhos = $sizes
     $clean
 }
 
 # controle (pt) tem algo fora do padrão? Vazio não se grava no config.json
 function Test-ControlLayoutSet($layout) {
     $clean = ConvertTo-ControlLayout $layout
-    [bool]($clean.ordem.Count -or $clean.escondidos.Count)
+    [bool]($clean.ordem.Count -or $clean.escondidos.Count -or $clean.tamanhos.Count)
 }
 
-# UI (en: control = { order; hidden }) -> controle (pt) validado; recebe a mensagem inteira. Sem o campo (UI antiga) devolve $null: o host mantém o salvo
+# UI (en: control = { order; hidden; sizes }) -> controle (pt) validado; recebe a mensagem inteira. Sem o campo (UI antiga) devolve $null: o host mantém o salvo
 function ConvertFrom-UiControlLayout($msg) {
     $ui = Get-ExtraProp $msg 'control'
     if ($null -eq $ui) { return $null }
-    ConvertTo-ControlLayout ([ordered]@{ ordem = (Get-ExtraProp $ui 'order'); escondidos = (Get-ExtraProp $ui 'hidden') })
+    ConvertTo-ControlLayout ([ordered]@{ ordem = (Get-ExtraProp $ui 'order'); escondidos = (Get-ExtraProp $ui 'hidden'); tamanhos = (Get-ExtraProp $ui 'sizes') })
 }
 
-# controle (pt) -> UI (en: control). Sempre com os dois campos: { order = {}; hidden = [] } no padrão
+# controle (pt) -> UI (en: control). Sempre com os três campos: { order = {}; hidden = []; sizes = {} } no padrão
 function ConvertTo-UiControlLayout($layout) {
     $clean = ConvertTo-ControlLayout $layout
     $order = @{}
     foreach ($group in $clean.ordem.Keys) { $order[$group] = [object[]]$clean.ordem[$group] }
-    @{ order = $order; hidden = [object[]]$clean.escondidos }
+    $sizes = @{}
+    foreach ($id in $clean.tamanhos.Keys) { $sizes[$id] = 2 }
+    @{ order = $order; hidden = [object[]]$clean.escondidos; sizes = $sizes }
 }
 
 # ---------- App de cada botão (Central) ----------

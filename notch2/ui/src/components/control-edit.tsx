@@ -1,8 +1,29 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { AppWindow, Minus, Plus } from 'lucide-react'
+import { AppWindow, Minus, MoveHorizontal, Plus } from 'lucide-react'
 import { useConfirm } from '../hooks/use-confirm'
 import { useRemote } from '../hooks/use-remote'
-import { CONTROL_GROUPS, dropSlot, isDefaultLayout, moveByStep, moveItem, toggleHidden, type ControlGroupId, type ControlItemId, type ControlLayout } from '../lib/control-layout'
+import {
+  CONTROL_GROUPS,
+  arrangeGroup,
+  canWiden,
+  cellStyle,
+  dropSlot,
+  fitLayout,
+  fitSizes,
+  isDefaultLayout,
+  isSizeGroup,
+  layoutRows,
+  moveByStep,
+  moveItem,
+  setSize,
+  toggleHidden,
+  toggleSize,
+  type ArrangedItem,
+  type ControlGroupId,
+  type ControlItemId,
+  type ControlLayout,
+  type RowCell,
+} from '../lib/control-layout'
 import { isActiveControlDrag, setActiveControlDrag } from '../lib/control-drag'
 import { PIN_DRAG_CLICK_GUARD_MS, PIN_DRAG_THRESHOLD } from '../lib/dock'
 import type { ButtonApps } from '../lib/button-apps'
@@ -45,6 +66,8 @@ interface EditSlotProps {
   onPickApp?: () => void
   /** já há um app escolhido (o selo "app" fica aceso) */
   appChosen?: boolean
+  /** só em Blocos e Conexões: o ícone do item, que é o que sobra do escondido na edição (um quadradinho no lugar da vaga, sem ocupar coluna) */
+  squareIcon?: ReactNode
   children: ReactNode
 }
 
@@ -55,8 +78,14 @@ export function EditSlot(props: EditSlotProps) {
   return <EditSlotLive {...props} />
 }
 
-function EditSlotLive({ edit, group, id, hidden, siblings, label, note, className = '', badge = 'corner', onPickApp, appChosen, children }: EditSlotProps) {
+function EditSlotLive({ edit, group, id, hidden, siblings, label, note, className = '', badge = 'corner', onPickApp, appChosen, squareIcon, children }: EditSlotProps) {
   const spec = CONTROL_GROUPS[group]
+  // Tamanho (Blocos e Conexões): largo como está na tela (já encaixado) e se ainda cabe
+  const sizable = isSizeGroup(group)
+  const visible = sizable ? arrangeGroup(group, siblings, edit.layout, false).map((a) => a.id) : []
+  const wide = sizable && fitSizes(group, visible, edit.layout).get(id) === 2
+  const roomToWiden = sizable && canWiden(group, visible, edit.layout, id)
+  const square = hidden && sizable && squareIcon !== undefined
   const slot = useRef<HTMLDivElement>(null)
   const press = useRef<{ pointer: number; x: number; y: number; started: boolean; cancelled: boolean; rects: DOMRect[]; els: HTMLElement[] } | null>(null)
   const ignoreClick = useRef(false)
@@ -119,7 +148,7 @@ function EditSlotLive({ edit, group, id, hidden, siblings, label, note, classNam
       if (at >= 0) {
         const from = siblings.indexOf(id)
         const before = at > from ? (siblings[at + 1] ?? null) : siblings[at]
-        edit.onLayoutChange?.(moveItem(edit.layout, group, id, before))
+        edit.onLayoutChange?.(fitLayout(moveItem(edit.layout, group, id, before), group, siblings))
       }
       return
     }
@@ -129,10 +158,19 @@ function EditSlotLive({ edit, group, id, hidden, siblings, label, note, classNam
   }
 
   const onKey = (event: KeyboardEvent) => {
-    if (!spec.reorder || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    // Shift + → aumenta e Shift + ← diminui (Blocos e Conexões); sem espaço não faz nada
+    if (event.shiftKey && sizable && !hidden) {
+      event.preventDefault()
+      event.stopPropagation()
+      const next = setSize(edit.layout, group, siblings, id, event.key === 'ArrowRight')
+      if (next !== edit.layout) edit.onLayoutChange?.(next)
+      return
+    }
+    if (!spec.reorder) return
     event.preventDefault()
     event.stopPropagation()
-    const next = moveByStep(edit.layout, group, id, event.key === 'ArrowLeft' ? -1 : 1, siblings)
+    const next = fitLayout(moveByStep(edit.layout, group, id, event.key === 'ArrowLeft' ? -1 : 1, siblings), group, siblings)
     if (next === edit.layout) return
     edit.onLayoutChange?.(next)
     // mudar de lugar no DOM tira o foco do botão: devolve
@@ -140,21 +178,23 @@ function EditSlotLive({ edit, group, id, hidden, siblings, label, note, classNam
   }
 
   const action = hidden ? 'Mostrar' : 'Esconder'
-  const hint = spec.reorder ? 'arraste ou use ← → para mudar de lugar' : null
+  const hint = [spec.reorder ? 'arraste ou use ← → para mudar de lugar' : null, sizable && !hidden ? 'Shift + ← → muda o tamanho' : null].filter(Boolean).join(' · ') || null
   return (
     <div
       ref={slot}
       data-edit-slot={group}
       data-edit-hidden={hidden || undefined}
-      className={`relative grid min-w-0 ${className} ${hidden ? 'outline-1 -outline-offset-1 outline-dashed outline-white/45' : ''} data-[drop=true]:ring-2 data-[drop=true]:ring-white/50 ${dragging ? 'z-20' : ''}`}
+      data-edit-wide={wide || undefined}
+      data-edit-square={square || undefined}
+      className={`relative grid min-w-0 ${square ? 'size-full' : ''} ${className} ${hidden ? 'outline-1 -outline-offset-1 outline-dashed outline-white/45' : ''} data-[drop=true]:ring-2 data-[drop=true]:ring-white/50 ${dragging ? 'z-20' : ''}`}
       style={{
         translate: drag ? `${drag.dx}px ${drag.dy}px` : undefined,
         scale: dragging ? '1.04' : undefined,
         transition: dragging ? 'none' : 'translate 120ms ease-out',
       }}
     >
-      <div inert className={`grid min-w-0 ${hidden ? 'opacity-35' : ''}`}>
-        {children}
+      <div inert className={`grid min-w-0 ${hidden ? 'opacity-35' : ''} ${square ? 'place-items-center text-white' : ''}`}>
+        {square ? squareIcon : children}
       </div>
       <button
         type="button"
@@ -189,7 +229,7 @@ function EditSlotLive({ edit, group, id, hidden, siblings, label, note, classNam
             ignoreClick.current = false // o clique que sobra de um arrasto não esconde nada
             return
           }
-          edit.onLayoutChange?.(toggleHidden(edit.layout, id))
+          edit.onLayoutChange?.(fitLayout(toggleHidden(edit.layout, id), group, siblings))
         }}
         onKeyDown={onKey}
         className="absolute inset-0 z-10 cursor-pointer touch-none rounded-[inherit] focus-visible:ring-1 focus-visible:ring-white/60 focus-visible:outline-none"
@@ -197,6 +237,27 @@ function EditSlotLive({ edit, group, id, hidden, siblings, label, note, classNam
       <span aria-hidden className={`pointer-events-none absolute z-10 grid size-[14px] place-items-center rounded-full bg-neutral-100 text-neutral-900 shadow ${badge === 'left' ? 'top-1/2 -left-[5px] -translate-y-1/2' : '-top-[3px] -right-[3px]'}`}>
         {hidden ? <Plus size={10} strokeWidth={3} /> : <Minus size={10} strokeWidth={3} />}
       </span>
+      {sizable && !hidden && (
+        <button
+          type="button"
+          data-edit-size={id}
+          aria-label={`${wide ? 'Diminuir' : 'Aumentar'} ${label}`}
+          aria-pressed={wide}
+          aria-disabled={!wide && !roomToWiden}
+          title={wide ? `Voltar ${label} ao tamanho normal` : roomToWiden ? `Aumentar ${label} (2 colunas)` : 'Sem espaço nesta fileira: esconda um item para aumentar'}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation()
+            const next = toggleSize(edit.layout, group, siblings, id)
+            if (next !== edit.layout) edit.onLayoutChange?.(next)
+          }}
+          className={`absolute -right-[3px] -bottom-[3px] z-20 grid size-[14px] place-items-center rounded-full shadow focus-visible:ring-1 focus-visible:ring-white/60 focus-visible:outline-none ${
+            wide ? 'bg-sky-300 text-neutral-900' : roomToWiden ? 'bg-neutral-100 text-neutral-900' : 'cursor-default bg-neutral-100/40 text-neutral-900/50'
+          }`}
+        >
+          <MoveHorizontal size={9} strokeWidth={2.6} />
+        </button>
+      )}
       {onPickApp && !hidden && (
         <button
           type="button"
@@ -213,6 +274,38 @@ function EditSlotLive({ edit, group, id, hidden, siblings, label, note, classNam
           <AppWindow size={9} strokeWidth={2.6} />
         </button>
       )}
+    </div>
+  )
+}
+
+interface SizedGroupProps {
+  group: ControlGroupId
+  /** os itens do grupo na ordem a mostrar (com os escondidos na edição) */
+  items: readonly ArrangedItem[]
+  layout: ControlLayout
+  /** data-part do invólucro */
+  part: string
+  /** desenha uma vaga (normalmente um EditSlot com o item dentro) */
+  render: (cell: RowCell) => ReactNode
+}
+
+/**
+ * Blocos e Conexões: fileiras com larguras por coluna (item largo = 2 colunas; o que não cabe já voltou a normal; escondido na edição = quadradinho).
+ * Sem nenhum item largo e nenhum escondido, o desenho é o de sempre: as mesmas larguras, o mesmo vão (8 px) e a mesma altura
+ */
+export function SizedGroup({ group, items, layout, part, render }: SizedGroupProps) {
+  const rows = layoutRows(group, items, layout)
+  return (
+    <div className="flex flex-col gap-2" data-part={part}>
+      {rows.map((row, r) => (
+        <div key={r} className="flex gap-2" data-row={r}>
+          {row.map((cell) => (
+            <div key={cell.id} className="grid min-w-0" style={cellStyle(group, cell)} data-cell={cell.id} data-span={cell.hidden ? 0 : cell.span}>
+              {render(cell)}
+            </div>
+          ))}
+        </div>
+      ))}
     </div>
   )
 }

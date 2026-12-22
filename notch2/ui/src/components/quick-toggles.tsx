@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronRight, LoaderCircle, MonitorUp, Network, Plane, Router, Shield, ShieldCheck } from 'lucide-react'
 import { PanelSheet } from './panel-sheet'
-import { EditSlot, type ControlEdit } from './control-edit'
+import { EditSlot, SizedGroup, type ControlEdit } from './control-edit'
 import { DisplaySheetBody, HotspotSheetBody, TailscaleSheetBody } from './quick-sheets'
 import { useQuickSettings } from '../hooks/use-quick-settings'
 import { useCan } from '../hooks/use-capabilities'
@@ -22,6 +22,9 @@ type Sheet = 'hotspot' | 'display' | null
 
 // Nome de cada pílula nas dicas da edição
 const PILL_NAME: Record<string, string> = { airplane: 'Modo avião', hotspot: 'Hotspot', display: 'Projetar', tailscale: 'Tailscale', vpn: 'VPN' }
+
+// O que sobra de uma pílula escondida na edição: só o ícone, num quadradinho da altura da pílula
+const PILL_SQUARE: Record<string, ReactNode> = { airplane: <Plane size={14} />, hotspot: <Router size={14} />, display: <MonitorUp size={14} />, tailscale: <Network size={14} />, vpn: <Shield size={14} /> }
 
 interface QuickTogglesProps {
   /** desenho salvo (o que fica escondido e a ordem) e o modo de edição */
@@ -167,12 +170,19 @@ export function QuickToggles({ edit, sheetHost, onOpenVpn }: QuickTogglesProps) 
   if (!pills.length) return null // tudo escondido: nem a fileira nem o título "Conexões" (o DevicePanel esconde a caixa sem ela)
 
   return (
-    <div className="grid grid-cols-3 gap-2" data-part="quick-toggles">
-      {pills.map(({ id, hidden }) => (
-        <EditSlot key={id} edit={edit} group="connections" id={id} hidden={hidden} siblings={order} label={PILL_NAME[id]} className="rounded-full">
-          {pill(id)}
-        </EditSlot>
-      ))}
+    <>
+      {/* Até 2 fileiras de 3 colunas; uma pílula pode ficar larga (2 colunas) e a fileira incompleta mantém as colunas alinhadas com a de cima. Sem nada largo, o desenho de sempre */}
+      <SizedGroup
+        group="connections"
+        items={pills}
+        layout={edit.layout}
+        part="quick-toggles"
+        render={({ id, hidden }) => (
+          <EditSlot edit={edit} group="connections" id={id} hidden={hidden} siblings={order} label={PILL_NAME[id]} className="rounded-full" squareIcon={PILL_SQUARE[id]}>
+            {pill(id)}
+          </EditSlot>
+        )}
+      />
 
       {/* Folhas na coluna da direita (por cima do cartão Sistema): ‹, Esc, o mesmo botão ou outra folha fecham */}
       {sheetHost && sheet === 'hotspot' && hotspot &&
@@ -195,7 +205,7 @@ export function QuickToggles({ edit, sheetHost, onOpenVpn }: QuickTogglesProps) 
           </PanelSheet>,
           sheetHost,
         )}
-    </div>
+    </>
   )
 }
 

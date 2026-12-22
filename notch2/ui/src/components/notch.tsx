@@ -90,6 +90,9 @@ import { ModulesContext, useActiveModules } from '../hooks/use-modules'
 import { can } from '../lib/capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
 import { panelView, type PanelTarget } from '../lib/shell'
+import { currentPane, panelCeiling, panelHeight, type PanelPlace } from '../lib/panel-size'
+import { contentMotion, sizeTransition } from '../lib/motion'
+import { MotionContext, useResolvedMotion } from '../hooks/use-motion-level'
 import { visibleTabs, type Tab } from '../lib/panel-tabs'
 import { CLOSED_MIN_W, DONE_NEXT_W, NO_AUTO_OPEN, QUESTION_MAX_H, SIZES, THIN_ISLAND, THIN_WAKE_MS, quickMenuWidth, type Mode } from '../lib/notch-modes'
 import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, DOCK_WINDOW_MARGIN, dockJumpFit, dockMenuHeight, dockPeekSize, type DockEdge, type DockWindowAction } from '../lib/dock'
@@ -119,13 +122,6 @@ const DONE_NEXT_PEEK_MS = 20000 // com prompt na fila o aviso fica mais tempo
 const FOCUS_PEEK_MS = 15000
 const SUMMARY_PEEK_MS = 30000
 const FOCUS_MORE_MIN = 5
-
-const spring = {
-  type: 'spring',
-  stiffness: 420,
-  damping: 36,
-  mass: 0.9,
-} as const
 
 export function Notch() {
   const [open, setOpen] = useState(false)
@@ -270,6 +266,7 @@ export function Notch() {
     if (open && tab === 'device') refreshBattery()
   }, [open, tab, refreshBattery])
   const game = useGameMode()
+  const motionLevel = useResolvedMotion(game) // Modo Jogo = economia; senão o Windows decide (a escolha do Gustavo entra na parte 4)
   useWake() // acordou do sono do host (tela cheia, jogo): responde awake no próximo quadro
   useDropGuard(!game) // arquivo solto na janela nunca navega a interface; em cima da pílula ou do dock (fora do Modo Jogo) manda ao celular
   const printer = usePrinter(active.printer, game) // impressora 3D: estado e avisos (esquentando sem imprimir, impressão pronta)
@@ -430,7 +427,18 @@ export function Notch() {
   // Faixa do Alt+Tab: o tamanho vem da janela de agora e de quantas janelas há (7 cartões no máximo)
   const altLayout = altTabLayout(altTab.state.items.length, view())
   const altTabThumbsOn = settings.dock.thumbnails && can(capabilities, 'dockThumbs') && !game
+  // Altura do painel por tela (lib/panel-size.ts): dock embaixo e ilha que abre para cima usam uma altura só. Na mesma tela a altura só cresce
+  // (apagar um item da Fila não encolhe o painel sob o mouse); fechar o painel ou trocar de tela zera
+  const pane = currentPane({ windows: windowsOpen, notices: noticesOpen, settings: settingsOpen, tab: activeTab, calendar: calendarOpen, agents: agentsShown })
+  const panelPlace: PanelPlace = docked ? 'dock' : floating ? 'island' : 'top'
+  const panelGrowsUp = docked ? dockEdge === 'bottom' : up
+  const panelArea = { place: panelPlace, gap, view: view() }
+  const wantedH = panelHeight({ pane, items: pane === 'queue' ? queue.length : notices.length, growsUp: panelGrowsUp, ...panelArea })
+  const [heldH, setHeldH] = useState<{ pane: string; h: number } | null>(null)
+  const panelH = mode === 'open' && heldH && heldH.pane === pane ? Math.min(Math.max(heldH.h, wantedH), panelCeiling(panelArea)) : wantedH
+  if (mode === 'open' ? !heldH || heldH.pane !== pane || heldH.h !== panelH : heldH) setHeldH(mode === 'open' ? { pane, h: panelH } : null)
   const size = useMemo(() => {
+    if (mode === 'open') return { ...SIZES.open, h: panelH }
     if (mode === 'altTab') return { ...SIZES.altTab, w: altLayout.w, h: altLayout.h }
     if (mode === 'closed') return docked ? { w: closedW, h: DOCK_H, r: DOCK_R } : { ...SIZES.closed, w: closedW }
     if (mode === 'thin') return floating ? THIN_ISLAND : SIZES.thin
@@ -444,7 +452,11 @@ export function Notch() {
     if (mode === 'menu') return { ...SIZES.menu, w: menuW }
     if (mode === 'done' && nextPrompt) return { ...SIZES.done, w: DONE_NEXT_W }
     return SIZES[mode]
-  }, [mode, floating, closedW, questionH, inCall, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform, powerOpts, menus.x, altLayout.w, altLayout.h])
+  }, [mode, panelH, floating, closedW, questionH, inCall, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform, powerOpts, menus.x, altLayout.w, altLayout.h])
+  // Crescer ou encolher: compara com o tamanho anterior (estado derivado no render); a mola de encolher não balança
+  const [sizeDir, setSizeDir] = useState<{ w: number; h: number; dir: 'grow' | 'shrink' }>({ w: size.w, h: size.h, dir: 'grow' })
+  if (size.w !== sizeDir.w || size.h !== sizeDir.h) setSizeDir({ w: size.w, h: size.h, dir: size.h > sizeDir.h || (size.h === sizeDir.h && size.w >= sizeDir.w) ? 'grow' : 'shrink' })
+  const sizeMotion = sizeTransition(motionLevel, sizeDir.dir)
   // Menu ou prévia de um app (ou menu do "^"): abre centrado no ícone (não no meio do dock), para o mouse ficar em cima dele
   const anchorX = mode === 'appPeek' ? (peek ? peek.x : null) : mode === 'appMenu' || mode === 'trayMenu' || mode === 'powerMenu' ? menus.x : null
   const placeDx = anchorX !== null ? anchorX - window.innerWidth / 2 : dx
@@ -830,6 +842,7 @@ export function Notch() {
           docked={docked}
           tabs={tabs}
           activeTab={activeTab}
+          pane={pane}
           setTab={setTab}
           settingsOpen={settingsOpen}
           setSettingsOpen={setSettingsOpen}
@@ -974,6 +987,7 @@ export function Notch() {
   }
 
   return (
+    <MotionContext.Provider value={motionLevel}>
     <CapabilitiesContext.Provider value={capabilities}>
     <ModulesContext.Provider value={active}>
     <NekoStyleContext.Provider value={settings.neko}>
@@ -1007,7 +1021,7 @@ export function Notch() {
         style={{ paddingInline: SHOULDER, ...(mode === 'thin' ? (up ? { paddingTop: THIN_GLOW } : { paddingBottom: THIN_GLOW }) : null), ...(up ? { bottom: gap } : { top: floating ? gap : 0 }) }}
         initial={false}
         animate={{ left: center }}
-        transition={dragging ? { duration: 0 } : spring}
+        transition={dragging ? { duration: 0 } : sizeMotion}
         onPointerDown={(event) => {
           if (event.button !== 0 || docked || (event.target as Element).closest(NO_DRAG)) return // o dock não arrasta
           drag.begin(event.screenX, event.screenY)
@@ -1035,26 +1049,21 @@ export function Notch() {
             borderTopLeftRadius: floating ? size.r : 0,
             borderTopRightRadius: floating ? size.r : 0,
           }}
-          transition={spring}
+          transition={sizeMotion}
           onAnimationComplete={settleIsland}
         >
           <SurfaceLayers kind="box" limit={mode === 'closed' ? edge : null} inset={size.r} />
 
           <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: 'inherit' }}>
             <AnimatePresence initial={false} mode="popLayout">
-              {/* Só opacidade e escala (a GPU compõe sem redesenhar; blur animado engasgava em GPU integrada).
+              {/* Opacidade e deslocamento (lib/motion.ts: a GPU compõe sem redesenhar; blur animado engasgava em GPU integrada). A origem fica do lado
+                  da borda (em cima; embaixo na ilha que abre para cima): o aviso nasce da pílula.
                   Painel aberto já nasce no tamanho final, centrado: o layout dele não é refeito a cada quadro da expansão */}
               <motion.div
                 key={mode}
                 className={mode === 'open' ? 'absolute left-1/2' : 'absolute inset-0'}
-                style={{ ...(mode === 'open' ? { width: size.w, height: size.h, marginLeft: -size.w / 2, ...(up ? { bottom: 0 } : { top: 0 }) } : null), pointerEvents: armed ? undefined : 'none' }}
-                initial={{ opacity: 0, scale: 0.97 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.97 }}
-                transition={{
-                  duration: mode === 'closed' ? 0.16 : 0.22,
-                  ease: 'easeOut',
-                }}
+                style={{ ...(mode === 'open' ? { width: size.w, height: size.h, marginLeft: -size.w / 2, ...(up ? { bottom: 0 } : { top: 0 }) } : null), transformOrigin: up ? '50% 100%' : '50% 0%', pointerEvents: armed ? undefined : 'none' }}
+                {...contentMotion(motionLevel)}
               >
                 {mode === 'hidden' && <HangingMascot mood={mood} />}
                 {mode === 'thin' && <ThinLine />}
@@ -1071,5 +1080,6 @@ export function Notch() {
     </NekoStyleContext.Provider>
     </ModulesContext.Provider>
     </CapabilitiesContext.Provider>
+    </MotionContext.Provider>
   )
 }

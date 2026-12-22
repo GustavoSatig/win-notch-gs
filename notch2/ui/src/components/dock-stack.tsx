@@ -1,4 +1,5 @@
 import type { CSSProperties, MouseEventHandler, PointerEventHandler, ReactNode } from 'react'
+import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { GLOW_MARGIN, NEKO_HANG, NEKO_SEAT, cardCenter, notchCenter } from '../lib/bounds'
 import { DOCK_BASE_GAP, DOCK_CARD_GAP, DOCK_H, DOCK_R, DOCK_SIDE_HIT, type DockEdge } from '../lib/dock'
@@ -7,10 +8,8 @@ import type { SurfaceStyle } from '../lib/settings'
 import { styleVars, type SurfaceKind } from '../lib/style'
 import { SurfaceLayers } from './surface-layers'
 import type { EdgeLimit } from '../lib/edge-limit'
-
-const spring = { type: 'spring', stiffness: 420, damping: 36, mass: 0.9 } as const
-const CARD_IN = { duration: 0.22, ease: 'easeOut' } as const
-const BASE_SWAP = { duration: 0.16, ease: 'easeOut' } as const
+import { contentMotion, sizeTransition, type MotionLevel } from '../lib/motion'
+import { useMotionLevel } from '../hooks/use-motion-level'
 
 export interface DockStackCard {
   kind: CardKind
@@ -73,6 +72,7 @@ function Piece({ part, open, hidden, attached = false, glow, moodColor, look, st
 // Um contêiner só recebe a entrada e a saída do mouse: passar do cartão para o dock pelo vão não conta como sair.
 // Cada peça fica dentro de uma caixa transparente do tamanho exato da área clicável que o host recorta (bounds.rects).
 export function DockStack({ edge, base, baseW, dx, card, armed, moodColor, glow, look, baseContent, cardContent, onSettled, onPointerEnter, onPointerLeave, onClick, onContextMenu }: DockStackProps) {
+  const level = useMotionLevel()
   const view = { w: window.innerWidth, h: window.innerHeight }
   const top = edge === 'top'
   const neko = top ? NEKO_HANG : NEKO_SEAT
@@ -90,12 +90,12 @@ export function DockStack({ edge, base, baseW, dx, card, armed, moodColor, glow,
         style={top ? { top: 0 } : { bottom: 0 }}
         initial={false}
         animate={{ left: bcx - bw / 2 - DOCK_SIDE_HIT, width: bw + 2 * DOCK_SIDE_HIT, height: top ? bh : bh + DOCK_BASE_GAP }}
-        transition={spring}
+        transition={sizeTransition(level, 'grow')}
         onAnimationComplete={onSettled}
       >
         <Piece part="base" open={false} hidden={base === 'neko'} attached={top} glow={glow} moodColor={moodColor} look={look} style={{ left: DOCK_SIDE_HIT, right: DOCK_SIDE_HIT, top: 0, bottom: top ? 0 : DOCK_BASE_GAP, borderRadius: base === 'dock' ? (top ? `0 0 ${DOCK_R}px ${DOCK_R}px` : DOCK_R) : 0 }}>
           <AnimatePresence initial={false} mode="popLayout">
-            <motion.div key={base} className="absolute inset-0" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.97 }} transition={BASE_SWAP}>
+            <motion.div key={base} className="absolute inset-0" {...contentMotion(level)}>
               {baseContent}
             </motion.div>
           </AnimatePresence>
@@ -104,25 +104,31 @@ export function DockStack({ edge, base, baseW, dx, card, armed, moodColor, glow,
 
       {/* Cartão: margem do brilho nos lados e longe do dock; do lado do dock vai até encostar nele (sem vão na área clicável) */}
       <AnimatePresence onExitComplete={onSettled}>
-        {card && <CardBox key="card" card={card} view={view} top={top} offset={cardOffset} armed={armed} glow={glow} moodColor={moodColor} look={look} content={cardContent} onSettled={onSettled} />}
+        {card && <CardBox key="card" level={level} card={card} view={view} top={top} offset={cardOffset} armed={armed} glow={glow} moodColor={moodColor} look={look} content={cardContent} onSettled={onSettled} />}
       </AnimatePresence>
     </div>
   )
 }
 
-function CardBox({ card, view, top, offset, armed, glow, moodColor, look, content, onSettled }: { card: DockStackCard; view: { w: number; h: number }; top: boolean; offset: number; armed: boolean; glow: boolean; moodColor: string; look: DockLook; content: ReactNode; onSettled: () => void }) {
+function CardBox({ level, card, view, top, offset, armed, glow, moodColor, look, content, onSettled }: { level: MotionLevel; card: DockStackCard; view: { w: number; h: number }; top: boolean; offset: number; armed: boolean; glow: boolean; moodColor: string; look: DockLook; content: ReactNode; onSettled: () => void }) {
   const cx = cardCenter(card, view)
   const box = { left: cx - card.w / 2 - GLOW_MARGIN, width: card.w + 2 * GLOW_MARGIN, height: card.h + GLOW_MARGIN + DOCK_CARD_GAP }
   const panel = card.kind === 'panel'
-  const slide = top ? -8 : 8 // entra e sai deslizando do lado do dock
+  // entra e sai deslizando do lado do dock (só no nível fluido; nos outros, só opacidade)
+  const slide = level === 'fluid' ? (top ? -8 : 8) : 0
+  const enter = contentMotion(level)
+  // crescer ou encolher: compara com o tamanho anterior do cartão (estado derivado no render)
+  const [prev, setPrev] = useState<{ w: number; h: number; dir: 'grow' | 'shrink' }>({ w: card.w, h: card.h, dir: 'grow' })
+  if (card.w !== prev.w || card.h !== prev.h) setPrev({ w: card.w, h: card.h, dir: card.h > prev.h || (card.h === prev.h && card.w >= prev.w) ? 'grow' : 'shrink' })
+  const fade = enter.transition
   return (
     <motion.div
       className="pointer-events-auto absolute"
       style={{ ...(top ? { top: offset } : { bottom: offset }), transformOrigin: top ? '50% 0%' : '50% 100%' }}
-      initial={{ opacity: 0, y: slide, scale: 0.97, ...box }}
-      animate={{ opacity: 1, y: 0, scale: 1, ...box }}
-      exit={{ opacity: 0, y: slide, scale: 0.97 }}
-      transition={{ default: spring, opacity: CARD_IN, y: CARD_IN, scale: CARD_IN }}
+      initial={{ opacity: 0, y: slide, ...box }}
+      animate={{ opacity: 1, y: 0, ...box }}
+      exit={{ opacity: 0, y: slide, transition: enter.exit.transition }}
+      transition={{ ...(sizeTransition(level, prev.dir) as object), opacity: fade, y: fade }}
       onAnimationComplete={onSettled}
     >
       <Piece part="card" open={panel} hidden={false} glow={glow} moodColor={moodColor} look={look} style={{ left: GLOW_MARGIN, right: GLOW_MARGIN, top: top ? DOCK_CARD_GAP : GLOW_MARGIN, bottom: top ? GLOW_MARGIN : DOCK_CARD_GAP, borderRadius: card.r }}>
@@ -131,11 +137,8 @@ function CardBox({ card, view, top, offset, armed, glow, moodColor, look, conten
           <motion.div
             key={card.kind}
             className={panel ? 'absolute left-1/2' : 'absolute inset-0'}
-            style={{ ...(panel ? { width: card.w, height: card.h, marginLeft: -card.w / 2, ...(top ? { top: 0 } : { bottom: 0 }) } : null), pointerEvents: armed ? undefined : 'none' }}
-            initial={{ opacity: 0, scale: 0.97 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.97 }}
-            transition={CARD_IN}
+            style={{ ...(panel ? { width: card.w, height: card.h, marginLeft: -card.w / 2, ...(top ? { top: 0 } : { bottom: 0 }) } : null), transformOrigin: top ? '50% 0%' : '50% 100%', pointerEvents: armed ? undefined : 'none' }}
+            {...enter}
           >
             {content}
           </motion.div>

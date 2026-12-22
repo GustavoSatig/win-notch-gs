@@ -87,7 +87,8 @@ test('painel: barra com data-tab, sem "Trab.", Agentes como tela da Agora aberta
   // clicar numa aba fecha a tela dos Agentes, como fecha a Agenda
   assert.match(view, /setCalendarOpen\(false\)\s*setAgentsOpen\(false\)\s*setNoticesOpen\(false\)/)
   // a tela vem depois da Agenda e antes do cartão da Agora; o cartão do Claude abre
-  assert.match(view, /calendarOpen \? \(\s*<CalendarView[\s\S]*?\) : agentsOpen \? \(\s*<AgentsView /)
+  assert.match(view, /case 'calendar':\s*return <CalendarView[\s\S]*?case 'agents':\s*return <AgentsView [\s\S]*?default:/)
+  assert.match(read('../../src/lib/panel-size.ts'), /if \(i\.calendar\) return 'calendar'\s*if \(i\.agents\) return 'agents'\s*return 'now'/)
   assert.match(view, /onAgents=\{active\.agents \? \(\) => setAgentsOpen\(true\) : undefined\}/)
   assert.match(view, /<AgentsView [^>]*onBack=\{\(\) => setAgentsOpen\(false\)\}/)
 })

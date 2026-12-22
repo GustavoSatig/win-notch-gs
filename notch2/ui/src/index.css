@@ -302,6 +302,11 @@ body.preview {
   animation: dock-launch-hop 700ms ease-out 2;
 }
 
+/* Nível de movimento econômico (Modo Jogo ou o Windows pedindo menos movimento): o dock também não pula */
+:root[data-motion='economy'] .dock-launching {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dock-launching,
   [class^='mascot-'] {

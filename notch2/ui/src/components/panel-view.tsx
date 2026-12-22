@@ -1,5 +1,6 @@
 import { useState, type ComponentProps, type Dispatch, type JSXElementConstructor, type SetStateAction } from 'react'
 import { Bell, Pencil, Settings } from 'lucide-react'
+import { motion } from 'motion/react'
 import { ScreenViewStop } from './screen-view-stop'
 import { PanelPower } from './panel-power'
 import { ClaudeCard } from './claude-card'
@@ -32,6 +33,9 @@ import type { SettingsPage } from '../lib/settings-pages'
 import type { DockApp, DockWindowAction } from '../lib/dock'
 import type { PanelTarget } from '../lib/shell'
 import type { Tab } from '../lib/panel-tabs'
+import type { PanelPane } from '../lib/panel-size'
+import { paneIn } from '../lib/motion'
+import { useMotionLevel } from '../hooks/use-motion-level'
 
 // Tipo de uma prop de outro componente (o painel só repassa)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -44,6 +48,8 @@ export interface PanelViewProps {
   // abas e partes abertas
   tabs: { id: Tab; label: string }[]
   activeTab: Tab
+  /** tela que o painel mostra (a mesma que decide a altura: currentPane) */
+  pane: PanelPane
   setTab: (tab: Tab) => void
   settingsOpen: boolean
   setSettingsOpen: Dispatch<SetStateAction<boolean>>
@@ -124,7 +130,7 @@ export interface PanelViewProps {
 }
 
 export function PanelView(p: PanelViewProps) {
-  const { keyOsd, tabs, activeTab, setTab, settingsOpen, setSettingsOpen, calendarOpen, setCalendarOpen, agentsOpen, setAgentsOpen, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, windowsOpen, setWindowsOpen, windowsView, windowThumbs, settingsPage, openSettings, openPart, closePanel, setTyping } = p
+  const { keyOsd, tabs, activeTab, pane, setTab, settingsOpen, setSettingsOpen, setCalendarOpen, setAgentsOpen, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, windowsOpen, setWindowsOpen, windowsView, windowThumbs, settingsPage, openSettings, openPart, closePanel, setTyping } = p
   const { workDot, unread, capabilities, active, settings, saveSettings, usageState, clock, now, agenda, agendaActions, notices, sessions, requests, limit, chat, work, queue, appsState, appsPane, setAppsPane, focusRequest, keyboardHint, dockApps, onDockWindow, agentGroups, controls, system, deviceActions, images, accessories, noteRequest, printer, media, nextEvent } = p
   const { agendaBetween, queueTargets, queueActions, queueProject, queueOrigin, launcher, onCommand, onNeedDevice, onFocusSession, onMediaAction, onFocusMedia, onDecide, onAnswer } = p
   // Modo de edição da aba Controle (lápis do cabeçalho): só no PC e só com a aba Controle à vista; trocar de aba ou abrir Ajustes, Avisos ou Janelas sai dele
@@ -133,6 +139,69 @@ export function PanelView(p: PanelViewProps) {
   const onControlTab = activeTab === 'device' && !settingsOpen && !noticesOpen && !windowsOpen
   if (controlEditing && (!onControlTab || remote)) setControlEditing(false)
   const saveControl = (next: ControlLayout) => saveSettings({ ...settings, control: compactLayout(next) })
+  // Movimento da troca de tela: só a entrada (animar a saída deixaria duas telas montadas e as vigias dos hosts ligariam e desligariam fora de ordem).
+  // O lado vem do índice da aba nova contra o da antiga; telas que não são abas (Avisos, Ajustes, Agenda...) só mudam a opacidade
+  const level = useMotionLevel()
+  const [seen, setSeen] = useState<{ pane: PanelPane; dir: -1 | 0 | 1 | null }>({ pane, dir: null })
+  if (seen.pane !== pane) {
+    const from = tabs.findIndex((t) => t.id === seen.pane)
+    const to = tabs.findIndex((t) => t.id === pane)
+    setSeen({ pane, dir: from >= 0 && to >= 0 ? (to > from ? 1 : -1) : 0 })
+  }
+  const paneMotion = seen.dir === null ? { initial: false as const, animate: { opacity: 1 } } : paneIn[level](seen.dir)
+  const renderPane = () => {
+    switch (pane) {
+      case 'windows':
+        return <WindowsView view={windowsView} thumbs={windowThumbs} onDone={closePanel} onBack={() => setWindowsOpen(false)} onTyping={setTyping} focusRequest={focusRequest} />
+      case 'notices':
+        return <NoticesView key={noticesRequest?.key ?? 0} notices={notices} now={clock} onJoinCall={agendaActions.joinCall} onBack={() => setNoticesOpen(false)} windows={can(capabilities, 'notifList')} request={noticesRequest} onClosePanel={closePanel} />
+      case 'settings':
+        return <SettingsView key={settingsPage.key} settings={settings} onChange={saveSettings} initialPage={settingsPage.page} usage={usageState} onTyping={setTyping} />
+      case 'chat':
+        return <ChatTab agenda={agenda} between={agendaBetween} agendaOn={active.agenda} notices={notices} sessions={sessions} usage={active.usage ? claudeUsage(usageState.sources) : null} now={clock} onTyping={setTyping} chat={chat} />
+      case 'work':
+        return <WorkTab work={work} />
+      case 'queue':
+        return <QueueTab items={queue} targets={queueTargets} actions={queueActions} project={queueProject} origin={queueOrigin} autoSend={settings.autoQueue} onTyping={setTyping} />
+      case 'apps':
+        return <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} docked={p.docked} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} dockApps={dockApps} onDockWindow={onDockWindow} launcher={launcher} onCommand={onCommand} onNeedDevice={onNeedDevice} />
+      case 'device':
+        return <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} onTyping={setTyping} request={noteRequest} printer={printer} layout={settings.control} editing={controlEditing} onExitEditing={() => setControlEditing(false)} onLayoutChange={saveControl} buttonApps={settings.buttonApps} onButtonAppsChange={(buttonApps) => saveSettings({ ...settings, buttonApps })} />
+      case 'calendar':
+        return <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} onTyping={setTyping} />
+      case 'agents':
+        return <AgentsView groups={agentGroups} sessions={sessions} now={now} onFocus={onFocusSession} onBack={() => setAgentsOpen(false)} />
+      default:
+        return (
+          <div data-pane="now" className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] grid-rows-[minmax(0,1fr)] gap-3">
+            {active.claude ? (
+              <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={onDecide} onAnswer={onAnswer} onFocus={onFocusSession} limit={limit} agents={agentGroups} onAgents={active.agents ? () => setAgentsOpen(true) : undefined} onOpenSettings={openSettings} />
+            ) : (
+              <ModuleOffCard module="claude" onOpenSettings={() => openSettings('modules')} />
+            )}
+            <div className="flex min-h-0 min-w-0 flex-col gap-3">
+              <div className="grid min-h-0 flex-1">
+                {active.media ? (
+                  <MediaCard sessions={media} images={images} now={now} onAction={onMediaAction} onFocus={onFocusMedia} />
+                ) : (
+                  <ModuleOffCard module="media" onOpenSettings={() => openSettings('modules')} />
+                )}
+              </div>
+              <TodayCard
+                now={clock}
+                next={active.agenda ? nextEvent : null}
+                agendaOn={active.agenda}
+                usage={active.usage ? usageState.sources : null}
+                agents={active.agents ? agentsSummary(agentGroups) : null}
+                onAgenda={() => (active.agenda ? setCalendarOpen(true) : openSettings('modules'))}
+                onUsage={() => openSettings('usage')}
+                onAgents={active.agents ? () => setAgentsOpen(true) : undefined}
+              />
+            </div>
+          </div>
+        )
+    }
+  }
   return (
     <div className="relative flex h-full flex-col px-5 pt-3 pb-4">
       {keyOsd && <KeyOsd info={keyOsd} overlay />}
@@ -211,54 +280,9 @@ export function PanelView(p: PanelViewProps) {
         </button>
         <PanelPower capabilities={capabilities} onPicked={closePanel} />
       </header>
-      {windowsOpen ? (
-        <WindowsView view={windowsView} thumbs={windowThumbs} onDone={closePanel} onBack={() => setWindowsOpen(false)} onTyping={setTyping} focusRequest={focusRequest} />
-      ) : noticesOpen ? (
-        <NoticesView key={noticesRequest?.key ?? 0} notices={notices} now={clock} onJoinCall={agendaActions.joinCall} onBack={() => setNoticesOpen(false)} windows={can(capabilities, 'notifList')} request={noticesRequest} onClosePanel={closePanel} />
-      ) : settingsOpen ? (
-        <SettingsView key={settingsPage.key} settings={settings} onChange={saveSettings} initialPage={settingsPage.page} usage={usageState} onTyping={setTyping} />
-      ) : activeTab === 'chat' ? (
-        <ChatTab agenda={agenda} between={agendaBetween} agendaOn={active.agenda} notices={notices} sessions={sessions} usage={active.usage ? claudeUsage(usageState.sources) : null} now={clock} onTyping={setTyping} chat={chat} />
-      ) : activeTab === 'work' ? (
-        <WorkTab work={work} />
-      ) : activeTab === 'queue' ? (
-        <QueueTab items={queue} targets={queueTargets} actions={queueActions} project={queueProject} origin={queueOrigin} autoSend={settings.autoQueue} onTyping={setTyping} />
-      ) : activeTab === 'apps' ? (
-        <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} docked={p.docked} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} dockApps={dockApps} onDockWindow={onDockWindow} launcher={launcher} onCommand={onCommand} onNeedDevice={onNeedDevice} />
-      ) : activeTab === 'device' ? (
-        <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} onTyping={setTyping} request={noteRequest} printer={printer} layout={settings.control} editing={controlEditing} onExitEditing={() => setControlEditing(false)} onLayoutChange={saveControl} buttonApps={settings.buttonApps} onButtonAppsChange={(buttonApps) => saveSettings({ ...settings, buttonApps })} />
-      ) : calendarOpen ? (
-        <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} onTyping={setTyping} />
-      ) : agentsOpen ? (
-        <AgentsView groups={agentGroups} sessions={sessions} now={now} onFocus={onFocusSession} onBack={() => setAgentsOpen(false)} />
-      ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] grid-rows-[minmax(0,1fr)] gap-3">
-          {active.claude ? (
-            <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={onDecide} onAnswer={onAnswer} onFocus={onFocusSession} limit={limit} agents={agentGroups} onAgents={active.agents ? () => setAgentsOpen(true) : undefined} onOpenSettings={openSettings} />
-          ) : (
-            <ModuleOffCard module="claude" onOpenSettings={() => openSettings('modules')} />
-          )}
-          <div className="flex min-h-0 min-w-0 flex-col gap-3">
-            <div className="grid min-h-0 flex-1">
-              {active.media ? (
-                <MediaCard sessions={media} images={images} now={now} onAction={onMediaAction} onFocus={onFocusMedia} />
-              ) : (
-                <ModuleOffCard module="media" onOpenSettings={() => openSettings('modules')} />
-              )}
-            </div>
-            <TodayCard
-              now={clock}
-              next={active.agenda ? nextEvent : null}
-              agendaOn={active.agenda}
-              usage={active.usage ? usageState.sources : null}
-              agents={active.agents ? agentsSummary(agentGroups) : null}
-              onAgenda={() => (active.agenda ? setCalendarOpen(true) : openSettings('modules'))}
-              onUsage={() => openSettings('usage')}
-              onAgents={active.agents ? () => setAgentsOpen(true) : undefined}
-            />
-          </div>
-        </div>
-      )}
+      <motion.div key={pane} data-panel-pane={pane} className="flex min-h-0 flex-1 flex-col" {...paneMotion}>
+        {renderPane()}
+      </motion.div>
     </div>
   )
 }

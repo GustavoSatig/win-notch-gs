@@ -1,1 +1,16 @@
 /* Polimento de UX (foco visível, textos de ajuda): estilos da fase de polimento */
+
+/* Movimento (lib/motion.ts): no nível fluido os 3 cartões da Agora entram em sequência, uma vez (0,2 s, 35 ms entre um e outro); nada em loop */
+@keyframes now-card-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+:root[data-motion='fluid'] [data-pane='now'] section.card {
+  animation: now-card-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+:root[data-motion='fluid'] [data-pane='now'] > div section.card:first-child {
+  animation-delay: 35ms;
+}
+:root[data-motion='fluid'] [data-pane='now'] > div > section.card {
+  animation-delay: 70ms;
+}

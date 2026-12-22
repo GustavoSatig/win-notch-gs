@@ -26,6 +26,7 @@ export type Capability =
   | 'fileSearch'
   | 'winKey'
   | 'keyOsd'
+  | 'micKey'
   | 'tray'
   | 'trayMenu'
   | 'drives'

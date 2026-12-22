@@ -219,6 +219,7 @@ function Send-Privacy([switch]$Force) {
         $cam = [object[]](ConvertTo-PrivacyUses $state.Cam $script:startApps)
     } catch { Write-NotchLog "Privacidade (ler): $_"; return }
     $any = ($mic.Count + $cam.Count) -gt 0
+    if ($mic.Count -gt 0 -and (Get-Command Read-MicState -ErrorAction SilentlyContinue)) { Read-MicState 'system' }   # com algum app no microfone, relê o mudo no mesmo ciclo (mic.ps1); sem uso, nenhuma leitura
     if ($any) { if (-not $privacyTimer.IsEnabled) { $privacyTimer.Start() } } else { $privacyTimer.Stop() }
     $sig = 'mic:' + (@($mic | ForEach-Object { "$($_.name)|$($_.icon)" }) -join ',') + ';cam:' + (@($cam | ForEach-Object { "$($_.name)|$($_.icon)" }) -join ',')
     if (-not $Force -and $null -ne $script:privacySig -and $sig -ceq $script:privacySig) { return }

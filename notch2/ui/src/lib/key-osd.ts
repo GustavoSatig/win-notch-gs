@@ -2,11 +2,13 @@
 
 /** Resultado de uma tecla de volume (mensagem keyOsd do host) */
 export interface KeyOsdInfo {
-  /** volume: as teclas + e -; mute: a tecla de mudo */
-  kind: 'volume' | 'mute'
+  /** volume: as teclas + e -; mute: a tecla de mudo; mic: o mudo do microfone (atalho ou comando; o texto vem de micNoticeText) */
+  kind: 'volume' | 'mute' | 'mic'
   /** volume 0 a 100 */
   value: number
   muted: boolean
+  /** só kind mic: o Windows não tem microfone (muted fica false e o aviso diz "Sem microfone") */
+  noMic?: boolean
   /** conta as vezes que o aviso foi mostrado: tecla repetida reinicia o tempo na tela */
   seq: number
 }

@@ -4,6 +4,7 @@ import { Neko } from './neko'
 import { AgentsChip } from './agents-chip'
 import { UsageChip } from './usage-chip'
 import { PrivacyChip } from './privacy-chip'
+import { MicChip } from './mic-chip'
 import { ScreenViewChip } from './screen-view-chip'
 import { MediaArt } from './media-card'
 import { FileDropHint } from './file-drop-hint'
@@ -106,6 +107,7 @@ export function ClosedChips({ items, limit, limitLabel, playing, images, system,
   return (
     <>
       <PrivacyChip />
+      <MicChip />
       <ScreenViewChip onOpen={onScreenView} />
       {items.agents && (
         <ChipButton target="agents" label="Subagentes: ver os agentes" onOpen={onOpen}>

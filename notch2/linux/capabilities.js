@@ -37,6 +37,7 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false, canHibern
       background: false,
       winKey: false,
       keyOsd: false,
+      micKey: false, // atalho do mudo do microfone (RegisterHotKey) e chip "Mudo": só no Windows por enquanto (host/mic.ps1); chave ausente valeria "sim"
       tray: false,
       trayMenu: false, // menu do app e "Fechar" na bandeja (espião da bandeja do Windows): só no Windows; chave ausente valeria "sim"
       drives: false, // remover hardware com segurança (CM_Request_Device_Eject): só no Windows; chave ausente valeria "sim"

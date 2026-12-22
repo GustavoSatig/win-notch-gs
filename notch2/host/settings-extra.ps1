@@ -324,6 +324,39 @@ function ConvertTo-UiWinKey($winKey) {
     $ui
 }
 
+# ---------- Microfone ----------
+# microfone (pt) <-> mic (UI): { atalho } <-> { hotkey }. 'nenhum' <-> 'off', 'ctrlAltM' e 'pause' iguais. Padrão ctrlAltM; valor desconhecido = padrão
+$MIC_HOTKEYS = 'nenhum', 'ctrlAltM', 'pause'   # valores do config (pt); a interface usa 'off' no lugar de 'nenhum'
+$MIC_HOTKEY_DEFAULT = 'ctrlAltM'
+
+# Config (pt) -> microfone limpo: @{ atalho }
+function ConvertTo-MicSettings($raw) {
+    $key = Get-ExtraProp $raw 'atalho'
+    $name = $MIC_HOTKEY_DEFAULT
+    if ($key -is [string] -and $MIC_HOTKEYS -ccontains $key) { $name = [string]$key }
+    [ordered]@{ atalho = $name }
+}
+
+# A mensagem da interface traz o campo mic? (sem ele, o salvamento mantém o que está salvo)
+function Test-UiMic($msg) {
+    $ui = Get-ExtraProp $msg 'mic'
+    ($null -ne $ui) -and ($null -ne (Get-ExtraProp $ui 'hotkey'))
+}
+
+# UI (en: { hotkey: 'off' | 'ctrlAltM' | 'pause' }) -> microfone (pt) validado; recebe a mensagem inteira (campo mic)
+function ConvertFrom-UiMic($msg) {
+    $hotkey = Get-ExtraProp (Get-ExtraProp $msg 'mic') 'hotkey'
+    $asPt = @{ atalho = $null }
+    if ($hotkey -is [string]) { $asPt.atalho = $(if ($hotkey -ceq 'off') { 'nenhum' } else { [string]$hotkey }) }
+    ConvertTo-MicSettings $asPt
+}
+
+# microfone (pt) -> UI (en)
+function ConvertTo-UiMic($mic) {
+    $clean = ConvertTo-MicSettings $mic
+    @{ hotkey = $(if ($clean.atalho -ceq 'nenhum') { 'off' } else { [string]$clean.atalho }) }
+}
+
 # ---------- Celular ----------
 # celular (pt) <-> phone (UI): { ligado, verTela, notchInteiro, controlarTela, touchpad, minutosTela } <-> { enabled, screen, mirror, control, touchpad, screenMinutes }. Padrão: tudo desligado; valor que não é booleano = padrão; chave desconhecida é descartada
 # verTela = "Deixar o celular ver a tela do PC"; controlarTela = "Deixar o celular controlar a tela" (mouse e teclado; só vale com verTela ligado) (screen-share.ps1); notchInteiro = "Notch inteiro no celular" (phone-mirror.ps1); touchpad = "Usar o celular como touchpad e teclado" (sem ver a tela; input-share.ps1)

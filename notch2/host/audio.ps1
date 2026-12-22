@@ -139,7 +139,7 @@ function Invoke-AudioAction($msg) {
                 $muted  = if ($null -ne $msg.muted) { [int][bool]$msg.muted } else { -1 }
                 [Notch2.Sound.Devices]::SetApp([uint32]$msg.pid, $volume, $muted)
             }
-            'micMute'   { [Notch2.Sound.Devices]::SetMicMute([bool]$msg.on) }
+            'micMute'   { [Notch2.Sound.Devices]::SetMicMute([bool]$msg.on); if (Get-Command Read-MicState -ErrorAction SilentlyContinue) { Read-MicState 'system' } }   # o chip "Mudo" acompanha o botão da tela Som (mic.ps1)
             'soundTest' { [Notch2.Sound.Tester]::PlayTone(); return }
             'micTest'   { Set-MicTest ([bool]$msg.on); return }
             'micRecord' { [Notch2.Sound.Tester]::Record($MIC_RECORD_S); return }

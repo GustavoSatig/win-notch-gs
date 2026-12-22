@@ -39,14 +39,15 @@ const noTyping = () => {} // referência fixa: o hook do campo de texto desliga 
 export function SettingsView({ settings, onChange, initialPage = 'general', usage, onTyping }: SettingsViewProps) {
   const canWinKey = useCan('winKey') // a captura da tecla Win
   const canKeyOsd = useCan('keyOsd') // o aviso próprio das teclas de volume
+  const canMicKey = useCan('micKey') // o atalho do mudo do microfone
   const canDock = useCan('dock') // sem o dock a página Dock não se aplica
   const canTailscale = useCan('tailscale') // a chave do Tailscale vive na página Celular, mesmo sem a ponte (sem node)
   const canPhone = useCan('phone') || canTailscale // sem node e sem tailscale.exe a página Celular não se aplica
   const hasShortcuts = useCan('shortcuts')
   const canPhoneBridge = useCan('phone')
   const canShortcuts = hasShortcuts && canPhoneBridge // os atalhos são botões do celular: sem a ponte ou sem o host do Windows a página não se aplica
-  // Teclado só some sem a tecla Win E sem o aviso de volume (cada linha dele já some sozinha sem a capacidade dela)
-  const hasKeys = canWinKey || canKeyOsd
+  // Teclado só some sem a tecla Win E sem o aviso de volume E sem o atalho do microfone (cada linha dele já some sozinha sem a capacidade dela)
+  const hasKeys = canWinKey || canKeyOsd || canMicKey
   // as filhas das escondidas também saem (a busca, a coluna e as abas usam esta mesma lista)
   const hidden = useMemo<SettingsPage[]>(
     () => withHiddenChildren([...(hasKeys ? [] : (['keys'] as const)), ...(canDock ? [] : (['dock'] as const)), ...(canPhone ? [] : (['phone'] as const)), ...(canPhoneBridge ? [] : (['phoneRemote'] as const)), ...(canShortcuts ? [] : (['shortcuts'] as const))]),

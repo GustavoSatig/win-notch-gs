@@ -22,15 +22,15 @@ export function Field({ icon, label, settingId, children }: { icon: ReactNode; l
   )
 }
 
-export function Segmented<T extends string>({ options, value, onChange }: { options: { id: T; label: string }[]; value: T; onChange: (id: T) => void }) {
+export function Segmented<T extends string>({ options, value, onChange, fit = false }: { options: { id: T; label: string }[]; value: T; onChange: (id: T) => void; fit?: boolean }) {
   return (
-    <div className="flex gap-1 rounded-full bg-white/[0.05] p-0.5">
+    <div className={`flex rounded-full bg-white/[0.05] p-0.5 ${fit ? 'w-fit gap-0.5' : 'gap-1'}`}>
       {options.map((o) => (
         <button
           key={o.id}
           type="button"
           onClick={() => onChange(o.id)}
-          className={`h-6.5 flex-1 rounded-full text-[12px] font-semibold transition ${
+          className={`h-6.5 rounded-full text-[12px] font-semibold transition ${fit ? 'px-1.5' : 'flex-1'} ${
             value === o.id ? 'bg-white/[0.16] text-white' : 'text-white/45 hover:text-white/80'
           }`}
         >

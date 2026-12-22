@@ -6,6 +6,7 @@ import { DEFAULT_STYLE, normalizeStyle } from './style'
 import { normalizeShortcuts, type Shortcut } from './shortcuts'
 import { DEFAULT_CONTROL_LAYOUT, normalizeControlLayout, type ControlLayout } from './control-layout'
 import { normalizeButtonApps, type ButtonApps } from './button-apps'
+import { DEFAULT_MIC, normalizeMic, type MicSettings } from './mic'
 
 // Ajustes do notch (seção "notch" do config.json, traduzida pelo host)
 export type NotchSize = 'P' | 'M' | 'G'
@@ -193,6 +194,8 @@ export interface NotchSettings {
   sound: boolean
   /** aviso do notch nas teclas de volume e mudo (no lugar do aviso do Windows); só existe com a capacidade keyOsd */
   keyOsd: boolean
+  /** atalho do mudo do microfone (Ajustes › Teclado); só existe com a capacidade micKey */
+  mic: MicSettings
   /** duração do timer de foco */
   focusMinutes: FocusMinutes
   /** esconde a barra do Windows enquanto o notch está ligado (volta ao usar Fechar notch); cada modo lembra a sua escolha */
@@ -242,6 +245,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   closed: { mascot: true, time: true, seconds: true, media: true, limit: true, system: false, queue: true, fps: true, usage: true, agents: true, battery: true },
   sound: true,
   keyOsd: true,
+  mic: DEFAULT_MIC,
   focusMinutes: 25,
   hideTaskbar: { notch: false, dock: true },
   desktopClick: false,
@@ -263,7 +267,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
 }
 
 /** Ajustes como o host pode mandar: um host ou preview antigo manda sem as chaves novas (ou com display e hideTaskbar booleano, de antes dos modos) */
-export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'api' | 'shortcuts' | 'variant' | 'hideTaskbar' | 'control' | 'buttonApps'>> {
+export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'api' | 'shortcuts' | 'variant' | 'hideTaskbar' | 'control' | 'buttonApps' | 'mic'>> {
   /** de antes dos modos: dynamic = Neko em repouso nos dois modos */
   display?: 'fixed' | 'dynamic'
   variant?: Partial<LayoutVariants>
@@ -277,6 +281,8 @@ export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' |
   shortcuts?: unknown
   control?: unknown
   buttonApps?: unknown
+  /** sem a chave (host antigo): atalho padrão */
+  mic?: { hotkey?: unknown }
   usageAlerts?: Partial<UsageAlertSettings>
   neko?: { glow?: boolean; moods?: Partial<Record<Mood, Partial<NekoMoodSettings>>>; species?: unknown; accessories?: unknown; gestures?: unknown }
 }
@@ -365,6 +371,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     closed: { ...d.closed, ...raw.closed },
     sound: raw.sound ?? d.sound,
     keyOsd: raw.keyOsd !== false,
+    mic: normalizeMic(raw.mic),
     focusMinutes: raw.focusMinutes ?? d.focusMinutes,
     hideTaskbar,
     desktopClick: Boolean(raw.desktopClick),

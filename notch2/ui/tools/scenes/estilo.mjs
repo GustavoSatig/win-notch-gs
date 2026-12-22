@@ -197,11 +197,11 @@ export default function scenes(ctx) {
       console.log('  avisos:', await evaluate(`[...document.querySelectorAll('section p, section span')].map((p) => p.textContent).filter((t) => /compositor|escurecida/.test(t)).join(' / ') || 'NENHUM'`))
     },
     // As 9 páginas da coluna (Aparência tem as abas Modo, Indicadores e Estilo; Uso da IA é aba de Claude; Módulos é aba de Geral) cabem (Notch e Dock, com e sem a página Teclado) e a coluna mostra todas.
-    // Sem Teclado = sem a tecla Win e sem o aviso de volume (a página aparece com qualquer um dos dois)
+    // Sem Teclado = sem a tecla Win, sem o aviso de volume e sem o mudo do microfone (a página aparece com qualquer um dos três)
     async 'estilo-paginas'() {
       for (const docked of [false, true]) {
         for (const keys of [true, false]) {
-          await openSettings(style(THEMES.padrao), keys ? [] : ['winKey', 'keyOsd'], docked)
+          await openSettings(style(THEMES.padrao), keys ? [] : ['winKey', 'keyOsd', 'micKey'], docked)
           const label = `${docked ? 'Dock' : 'Notch'} ${keys ? 'com' : 'sem'} Teclado`
           const nav = await evaluate(`(() => { const p = document.querySelector('${docked ? '[data-part="card"]' : '.notch'}').getBoundingClientRect(); const b = [...document.querySelectorAll('[class*="grid-cols-[120px"] > nav > button')]; const last = b[b.length - 1].getBoundingClientRect(); return { n: b.length, sobra: Math.round(p.bottom - last.bottom) } })()`)
           console.log(`  ${label}: ${nav.n} páginas na coluna, ${nav.sobra} px de sobra embaixo`, nav.sobra >= 8 ? 'ok' : 'PROBLEMA')

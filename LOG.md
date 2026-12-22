@@ -971,3 +971,9 @@
 
 ## 22/12/2026 (ThinkPad): Visual › Movimento novo
 - **Visual › Movimento novo (parte 1 de 6)** (`#108`, só interface): toda mola e duração sai de `lib/motion.ts` (níveis fluido, equilibrado e economia; Modo Jogo e o "menos movimento" do Windows usam economia); o painel muda de altura por tela (`lib/panel-size.ts`: 236, 310 ou 350, com teto da janela; uma altura só no dock embaixo e na ilha que abre para cima); troca de aba desliza para o lado da aba; avisos nascem da pílula; cartões da Agora entram em sequência. Testes: interface 1141/1141, lint, build, prévias `movimento-*`, `janelas-*`, `controle-*`, `superficie-*` e `modos-*` sem ERRADO. Falta ver no notch real. Desfazer: reverter o commit.
+
+## 22/12/2026 (ThinkPad): Usos › Microfone mudo
+- **Usos › Microfone mudo (parte 1 de 3)** (`#110`): Ctrl+Alt+M (ou Pause, ou nenhum, em Ajustes › Teclado) liga e desliga o mudo do microfone do Windows inteiro, com aviso no notch; chip vermelho "Mudo" clicável quando algum app usa o microfone; comando na busca. `host/mic.ps1` e `host/mic-key.cs` (`RegisterHotKey`, não é gancho). O atalho é solto no Modo Jogo, na tela cheia e com anti-cheat. O notch nunca liga o microfone sozinho.
+- Fora: aviso "falando mudo" (depende de uma sonda no Teams).
+- Testes: interface 1153, Linux 238, host (microfone, aviso-teclas, icones-sistema, capacidades-modulos, cs-bundle, host-lint), cena `microfone` sem ERRADO. Já falhavam antes, iguais na main anterior: cenas `busca-comandos` (11: esperam a lista sem `sysIcons`) e `organizar-ajustes-teclado` ("Teclas de volume"). O atalho de verdade nunca foi registrado: falta o notch real.
+  → desfazer: `git revert` do commit; no config, apagar `notch › microfone`

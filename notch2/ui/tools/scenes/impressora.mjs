@@ -180,7 +180,7 @@ export default function scenes(ctx) {
 
     // Linux: sem a capacidade printer não há botão e o módulo aparece como indisponível
     'impressora-linux': each(async () => {
-      const caps = { avell: false, fps: false, claudeDesktop: false, taskbar: false, appBar: false, startup: false, background: false, winKey: false, tray: false, docker: false, wifiJoin: true, perMonitorDpi: false, bluetooth: true, dock: false, gameMode: false, gpu: false, printer: false }
+      const caps = { avell: false, fps: false, claudeDesktop: false, taskbar: false, appBar: false, startup: false, background: false, winKey: false, micKey: false, tray: false, docker: false, wifiJoin: true, perMonitorDpi: false, bluetooth: true, dock: false, gameMode: false, gpu: false, printer: false }
       await printerLoad({ state: null, caps })
       await hoverOpen(); await clickText('Controle'); await sleep(350)
       console.log('  botão da impressora no Linux?', Boolean(await center('button[title^="Impressora 3D"]')))

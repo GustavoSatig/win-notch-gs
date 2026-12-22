@@ -1,11 +1,13 @@
-import { AppWindow, Bell, GalleryHorizontal, Hash, Keyboard, Layers, PanelsTopLeft, Shield, SlidersHorizontal, Volume2 } from 'lucide-react'
-import { DescribedOption, type SettingsPageProps } from './settings-parts'
+import { AppWindow, Bell, GalleryHorizontal, Hash, Keyboard, Layers, Mic, PanelsTopLeft, Shield, SlidersHorizontal, Volume2 } from 'lucide-react'
+import { DescribedOption, Segmented, type SettingsPageProps } from './settings-parts'
 import { OptionRow, Switch } from './option-row'
 import { useWinKey } from '../hooks/use-win-key'
 import { useCan } from '../hooks/use-capabilities'
 import { useModule } from '../hooks/use-modules'
+import { useMicKey } from '../hooks/use-mic'
 import type { WinKeySettings } from '../lib/settings'
 import type { WinKeyReason } from '../lib/winkey'
+import { MIC_HOTKEY_OPTIONS, micKeyStatus, type MicHotkey } from '../lib/mic'
 
 const PAUSE_REASON: Record<WinKeyReason, string> = {
   game: 'Modo Jogo',
@@ -24,6 +26,7 @@ export function SettingsKeys({ settings, onChange }: SettingsPageProps) {
   const canDock = useCan('dock') // Win+1…9 abrem o app N do dock
   const canWin = useCan('winKey') // captura da tecla Win (as linhas dela somem sem ela)
   const canKeyOsd = useCan('keyOsd') // aviso próprio das teclas de volume (só no Windows com o gancho carregado)
+  const canMicKey = useCan('micKey') // atalho do mudo do microfone (RegisterHotKey; só no Windows)
   const appsOn = useModule('apps') // sem o módulo Apps: a Win, Win+S e Win+B são do Windows
   const setKey = (patch: Partial<WinKeySettings>) => onChange({ ...settings, winKey: { ...winKey, ...patch } })
 
@@ -154,7 +157,34 @@ export function SettingsKeys({ settings, onChange }: SettingsPageProps) {
             onToggle={() => onChange({ ...settings, keyOsd: !settings.keyOsd })}
           />
         )}
+        {canMicKey && <MicKeyRow hotkey={settings.mic.hotkey} onPick={(hotkey) => onChange({ ...settings, mic: { hotkey } })} />}
       </section>
+    </div>
+  )
+}
+
+const MIC_TONE = { ok: 'text-emerald-300', warn: 'text-amber-300', bad: 'text-rose-300', off: 'text-white/45' } as const
+
+// Mudo do microfone: a combinação que liga e desliga o microfone do Windows inteiro. A linha é uma só (cabe no cartão sem rolar); o estado em palavras e o lembrete do Teams
+// (que tem o mudo próprio) ficam na dica da linha, e o texto só aparece embaixo quando há o que resolver (conflito ou pausa)
+function MicKeyRow({ hotkey, onPick }: { hotkey: MicHotkey; onPick: (hotkey: MicHotkey) => void }) {
+  const info = useMicKey()
+  const status = micKeyStatus(hotkey, info.state, info.reason)
+  const needsAttention = status.tone === 'bad' || status.tone === 'warn'
+  return (
+    <div data-setting="keys.mic" title={`Mudo do microfone: ${status.text}. O Teams tem o mudo dele: os dois precisam estar ligados para te ouvirem.`} className="flex flex-col gap-1 px-1.5">
+      <div className="flex items-center gap-2.5">
+        <span className="grid size-[22px] shrink-0 place-items-center text-white/55">
+          <Mic size={15} />
+        </span>
+        <span className="shrink-0 truncate text-[12.5px] font-medium text-white/90">Mudo</span>
+        <div className="flex min-w-0 flex-1 justify-end">
+          <Segmented fit options={MIC_HOTKEY_OPTIONS} value={hotkey} onChange={onPick} />
+        </div>
+      </div>
+      <p data-mic-key-state={info.state} className={`pl-[32px] text-[11px] leading-snug ${MIC_TONE[status.tone]} ${needsAttention ? '' : 'sr-only'}`}>
+        {status.text}
+      </p>
     </div>
   )
 }

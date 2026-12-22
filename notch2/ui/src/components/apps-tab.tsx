@@ -340,7 +340,7 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
                   return (
                     <div key={'cmd:' + row.command.id} data-row={i}>
                       {first && <LauncherSection>Comandos do notch</LauncherSection>}
-                      <CommandRow command={row.command} muted={launcher.muted} active={i === activeIndex} onHover={hover} onRun={() => run(row)} />
+                      <CommandRow command={row.command} muted={launcher.muted} micMuted={launcher.micMuted} active={i === activeIndex} onHover={hover} onRun={() => run(row)} />
                     </div>
                   )
                 }

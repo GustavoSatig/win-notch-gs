@@ -51,6 +51,16 @@ export function usePrivacy(): PrivacyState {
 }
 
 /**
+ * Algum app usa o microfone agora (para o chip "Mudo"). O teste de microfone do próprio notch não conta: o host é quem abre o microfone nele.
+ * enabled = o host tem a capacidade privacyUse
+ */
+export function useMicInUse(enabled: boolean): boolean {
+  const privacy = useSnapshot(enabled)
+  const own = useSyncExternalStore(subscribe, () => ownMic)
+  return !own && privacy.mic.length > 0
+}
+
+/**
  * Em chamada: outro app usa o microfone ou a câmera agora (lib/in-call.ts).
  * enabled = o host tem a capacidade privacyUse. O próprio notch passa o valor, porque ele é quem cria o contexto das capacidades (useCan aí dentro leria o padrão)
  */

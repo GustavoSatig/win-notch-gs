@@ -12,7 +12,7 @@ export default function scenes(ctx) {
   const QUIET = ['deviceWatch', 'keyboard', 'panel', 'shellAck', 'bounds', 'appsWatch', 'dockWatch', 'appIcons', 'icons']
   const caps = (map, platform = 'windows') => ({ type: 'capabilities', platform, shell: platform === 'linux' ? 'electron' : 'wpf-webview2', hostVersion: 'preview', caps: map })
   // O que o host Linux manda em `capabilities` (igual a notch2/linux/capabilities.js)
-  const LINUX_CAPS = { avell: false, fps: false, claudeDesktop: false, taskbar: false, appBar: true, dockTop: false, dockThumbs: false, dockBadges: false, startup: false, background: false, winKey: false, tray: false, docker: false, work: false, printer: false, wifiJoin: true, perMonitorDpi: false, bluetooth: true, dock: true, gameMode: true, gpu: false, aiChat: true, fileSearch: false }
+  const LINUX_CAPS = { avell: false, fps: false, claudeDesktop: false, taskbar: false, appBar: true, dockTop: false, dockThumbs: false, dockBadges: false, startup: false, background: false, winKey: false, micKey: false, tray: false, docker: false, work: false, printer: false, wifiJoin: true, perMonitorDpi: false, bluetooth: true, dock: true, gameMode: true, gpu: false, aiChat: true, fileSearch: false }
 
   const A = (id, name, icon) => ({ id, name, icon: 'app:' + id, _png: icon })
   const APPS = [A('calc', 'Calculator', 'calc'), A('claude', 'Claude', 'claude'), A('studio', 'Android Studio', 'studio'), A('vscode', 'Visual Studio Code', 'vscode'), A('explorer', 'File Explorer', 'explorer'), A('beam', 'BeamNG.drive', 'beamng'), A('cfg', 'Configurações', null), A('spot', 'Spotify', 'spot'), A('steam', 'Steam', null), A('vlc', 'VLC media player', null), A('mon', 'Monitor de Recursos', null), A('mov', 'Movies & TV', null)]

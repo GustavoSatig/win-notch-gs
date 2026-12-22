@@ -1,4 +1,4 @@
-import { Activity, Bell, CalendarDays, Calculator, CornerDownLeft, Cpu, Gamepad2, Gauge, Leaf, ListOrdered, Lock, LogOut, Moon, PanelBottom, PanelTop, Power, Printer, RotateCw, Scale, Scissors, SlidersHorizontal, Snowflake, Volume2, VolumeX, Workflow, Wrench, X, type LucideIcon } from 'lucide-react'
+import { Activity, Bell, CalendarDays, Calculator, CornerDownLeft, Cpu, Gamepad2, Gauge, Leaf, ListOrdered, Lock, LogOut, Mic, MicOff, Moon, PanelBottom, PanelTop, Power, Printer, RotateCw, Scale, Scissors, SlidersHorizontal, Snowflake, Volume2, VolumeX, Workflow, Wrench, X, type LucideIcon } from 'lucide-react'
 import type { CalcResult } from '../lib/calc'
 import type { CommandResult, LauncherCommandId } from '../lib/launcher'
 
@@ -26,6 +26,7 @@ const COMMAND_ICONS: Record<LauncherCommandId, LucideIcon> = {
   'windows.snip': Scissors,
   'windows.settings': Wrench,
   'sound.mute': Volume2,
+  'mic.mute': Mic,
   'system.sleep': Moon,
   'system.hibernate': Snowflake,
   'system.restart': RotateCw,
@@ -55,8 +56,8 @@ interface RowProps {
 }
 
 /** Uma linha de comando: ícone, rótulo, dica (some se não couber) e o Enter na linha escolhida */
-export function CommandRow({ command, muted, active, onHover, onRun }: RowProps & { command: CommandResult; muted: boolean }) {
-  const icon = command.id === 'sound.mute' && muted ? VolumeX : COMMAND_ICONS[command.id]
+export function CommandRow({ command, muted, micMuted = false, active, onHover, onRun }: RowProps & { command: CommandResult; muted: boolean; micMuted?: boolean }) {
+  const icon = command.id === 'sound.mute' && muted ? VolumeX : command.id === 'mic.mute' && micMuted ? MicOff : COMMAND_ICONS[command.id]
   return (
     <div onMouseEnter={onHover} className={`flex items-center gap-1 rounded-xl pr-1 transition ${active ? 'bg-white/[0.09]' : ''}`}>
       <button type="button" onClick={onRun} title={command.hint} className="flex min-w-0 flex-1 items-center gap-2.5 px-1.5 py-[5px] text-left">

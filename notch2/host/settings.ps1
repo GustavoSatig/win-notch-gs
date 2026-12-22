@@ -59,6 +59,7 @@ function Get-NotchSettings {
         dock     = $dock
         avisoTeclas = $(if ($null -eq $cfg.avisoTeclas) { $true } else { [bool]$cfg.avisoTeclas })   # aviso do notch nas teclas de volume e mudo (osd-keys.ps1)
         teclaWin = ConvertTo-WinKeySettings $cfg.teclaWin  # tecla Win: ligada (padrão: não) e quais atalhos
+        microfone = ConvertTo-MicSettings (Get-ExtraProp $cfg 'microfone')   # atalho do mudo do microfone (mic.ps1; padrão: Ctrl+Alt+M)
         modulos  = ConvertTo-ModuleSettings $cfg.modulos   # partes do notch ligadas
         celular  = ConvertTo-PhoneSettings $cfg.celular    # ponte do celular (padrão: desligada)
         api      = ConvertTo-ApiSettings $cfg.api          # API local, comandos de fora (padrão: desligada)
@@ -111,6 +112,7 @@ function Send-NotchSettings {
         dock         = ConvertTo-UiDock $s.dock
         keyOsd       = [bool]$s.avisoTeclas
         winKey       = ConvertTo-UiWinKey $s.teclaWin
+        mic          = ConvertTo-UiMic $s.microfone
         modules      = ConvertTo-UiModules $s.modulos
         phone        = ConvertTo-UiPhone $s.celular
         api          = ConvertTo-UiApi $s.api
@@ -142,6 +144,7 @@ function Use-NotchSettings {
     if ($script:uiReady) { Sync-DockReserve }   # reserva só no Dock · Completo (dock.ps1); ao abrir, quem aplica é o Start-DockWatch do ready
     Sync-WinKey     # liga/desliga a captura da tecla Win conforme os Ajustes (winkey.ps1)
     Sync-KeyOsd     # liga/desliga o aviso das teclas de volume (osd-keys.ps1)
+    if (Get-Command Sync-MicKey -ErrorAction SilentlyContinue) { Sync-MicKey }   # liga, troca ou solta o atalho do mudo do microfone (mic.ps1)
     Sync-Watchdog   # vigia que reabre o notch se cair com a barra escondida (maintenance.ps1)
     Sync-NotchModules   # liga e desliga os módulos que mudaram (modules.ps1)
     if (Get-Command Sync-Phone -ErrorAction SilentlyContinue) { Sync-Phone }   # liga e desliga a ponte do celular (phone.ps1)
@@ -182,6 +185,7 @@ function Save-NotchSettings($msg) {
         dock     = ConvertFrom-UiDock $msg
         avisoTeclas = $(if ($null -eq $msg.keyOsd) { $true } else { [bool]$msg.keyOsd })
         teclaWin = ConvertFrom-UiWinKey $msg
+        microfone = $(if (Test-UiMic $msg) { ConvertFrom-UiMic $msg } else { ConvertTo-MicSettings $script:notchSettings.microfone })   # sem o campo na mensagem: mantém o salvo
         modulos  = ConvertFrom-UiModules $msg
         celular  = ConvertFrom-UiPhone $msg
         api      = ConvertFrom-UiApi $msg

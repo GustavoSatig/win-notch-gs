@@ -6,6 +6,7 @@ import { can, type Capabilities, type Capability } from './capabilities'
 import type { ActiveModules } from './modules'
 import type { ModuleId } from './settings'
 import { normalize, score } from './apps'
+import { micCommandHint, micCommandLabel } from './mic'
 
 /** apps: busca no Menu Iniciar | calc: depois do "=" | commands: depois do ">" | files: depois do "/" (arquivos do índice do Windows) */
 export type LauncherKind = 'apps' | 'calc' | 'commands' | 'files'
@@ -52,6 +53,7 @@ export type LauncherCommandId =
   | 'windows.snip'
   | 'windows.settings'
   | 'sound.mute'
+  | 'mic.mute'
   | 'system.sleep'
   | 'system.hibernate'
   | 'system.restart'
@@ -71,6 +73,8 @@ export interface LauncherContext {
   powerAvailable: boolean
   /** saída de áudio no mudo */
   muted: boolean
+  /** microfone do sistema no mudo (a última leitura do host); ausente = ligado */
+  micMuted?: boolean
   /** o host sabe hibernar (capacidade `hibernate`); ausente = não */
   hibernate?: boolean
   /** o host faz a contagem de 10 s de Reiniciar, Desligar e Sair (capacidade `powerCountdown`); ausente = não: sem ela esses comandos não aparecem (a busca não tem segundo clique) */
@@ -135,6 +139,13 @@ export const LAUNCHER_COMMANDS: LauncherCommand[] = [
     label: (c) => (c.muted ? 'Reativar o som' : 'Silenciar o som'),
     hint: (c) => (c.muted ? 'Volta o som da saída de áudio' : 'Silencia a saída de áudio'),
     keywords: ['mudo', 'mute', 'audio', 'volume', 'silencio', 'som'],
+  },
+  {
+    id: 'mic.mute',
+    label: (c) => micCommandLabel(Boolean(c.micMuted)),
+    hint: (c) => micCommandHint(Boolean(c.micMuted)),
+    keywords: ['microfone', 'mic', 'mudo', 'mute', 'silenciar', 'reuniao', 'teams', 'chamada'],
+    needs: 'micKey',
   },
   // Energia: só com ">" (sem o prefixo "desl" não sugere Desligar). Suspender e Hibernar rodam na hora; os outros três abrem a contagem de 10 s no notch, com Cancelar
   { id: 'system.sleep', label: 'Suspender', hint: 'Suspende o computador agora', keywords: ['dormir', 'repouso', 'sleep', 'suspend'], prefixOnly: true },

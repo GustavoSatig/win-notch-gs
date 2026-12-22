@@ -5,6 +5,7 @@ import type { LauncherCommandId, LauncherContext } from '../lib/launcher'
 import type { NotchSettings } from '../lib/settings'
 import type { PanelTarget } from '../lib/shell'
 import { send } from '../lib/bridge'
+import { toggleMic, useMic } from './use-mic'
 import type { DeviceActions } from '../components/device-panel'
 import type { useDevice } from './use-device'
 
@@ -24,9 +25,10 @@ interface Params {
 // Launcher da aba Apps (> comando): o que decide quais comandos existem agora e o que cada um faz.
 // Só usa o que já existe (botões da aba Note, menu rápido, partes do notch): nenhuma mensagem nova ao host
 export function useLauncherCommands({ capabilities, active, game, docked, controls, settings, saveSettings, deviceActions, openPart, closePanel }: Params) {
+  const mic = useMic() // o rótulo do comando do microfone segue o mudo de agora
   const launcherContext = useMemo<LauncherContext>(
-    () => ({ caps: capabilities, modules: active, game, layout: docked ? 'dock' : 'notch', powerAvailable: controls?.powerMode != null, muted: Boolean(controls?.muted), hibernate: canHibernate(capabilities), countdown: can(capabilities, 'powerCountdown') }),
-    [capabilities, active, game, docked, controls?.powerMode, controls?.muted],
+    () => ({ caps: capabilities, modules: active, game, layout: docked ? 'dock' : 'notch', powerAvailable: controls?.powerMode != null, muted: Boolean(controls?.muted), micMuted: mic.muted === true, hibernate: canHibernate(capabilities), countdown: can(capabilities, 'powerCountdown') }),
+    [capabilities, active, game, docked, controls?.powerMode, controls?.muted, mic.muted],
   )
   const runLauncherCommand = (id: LauncherCommandId) => {
     // Abrem outra parte do notch: o openPart troca a aba e o painel continua aberto
@@ -76,6 +78,8 @@ export function useLauncherCommands({ capabilities, active, game, docked, contro
         return deviceActions.launch('settings')
       case 'sound.mute':
         return deviceActions.mute(!controls?.muted)
+      case 'mic.mute':
+        return toggleMic()
       // Energia (só com ">"): Suspender e Hibernar na hora; os outros três pedem a contagem de 10 s ao host (cartão com Agora e Cancelar)
       case 'system.sleep':
         return deviceActions.launch('sleep')

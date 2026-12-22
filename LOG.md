@@ -957,3 +957,9 @@
 - Arquivos: `scripts/instalar.ps1`, `notch.ps1`, `notch-pacote.ps1`, `notch-atalhos.ps1`, `contracts/files.ts`, `CONTRATOS.md` (§10.5, §10.6, §10.11), testes `instalador-progresso` e `instalador-opcoes` (novos).
   → desfazer: `git revert` do commit
 - Testes na junção: `instalador.test.ps1` completo, `instalador-opcoes`, `instalador-progresso`, `atalhos`, `tarefa-logon`, `manutencao-pacote`, `host-lint` e tsc ok. Uma checagem de texto com acento falhava rodando pelo Git Bash; ficou tolerante. **Não testado:** instalação real (só sai com release nova).
+
+## 22/12/2026 (ThinkPad): Instalador › Janela de instalação (parte 2 de 3): a janela
+- `Hub - notch #106` (Sonnet, esforço alto), plano `docs/planos/instalador-janela.md` (JI2). Pasta `scripts/janela/`: a janela (C# + WPF) com as telas Instalar, Instalando, Pronto e Não deu certo, e o `montar-janela.ps1`, que gera o `janela.ps1` (linha do Win+R) e o `Instalar-Notch.exe` (só no CI) do mesmo código. Só para o usuário, sem admin. Nada é baixado fora do `instalar.ps1` embutido, que confere o sha256.
+- Arquivos: `scripts/janela/*`, `scripts/testes/janela.test.ps1`, `janela-instalador-falso.ps1`, `CONTRATOS.md` (§10.12).
+  → desfazer: `git revert` do commit
+- Testes na junção: `janela.test.ps1` ok (9 cenários) e um ensaio com o `instalar.ps1` real da parte 1, em pastas de teste: instalação completa (14 etapas, 4 atalhos, hooks, escolhas gravadas) e pacote com sha256 errado (recusado, nada criado). As imagens das telas foram vistas. **Não testado:** a janela aberta de verdade na tela, o exe, o SmartScreen e o Smart App Control do Avell.

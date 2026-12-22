@@ -1188,3 +1188,60 @@ Códigos de `erro`: `github` (não falou com o GitHub), `montando` (a release ai
 - **Texto da pasta do clone** (`Get-OldFolderMessage`): com `.git` na pasta (pasta, ou arquivo no caso de worktree) "A pasta do clone (X) não é mais usada pelo notch. Ela é um repositório git: o instalador não mexeu nela, continue usando para desenvolver."; sem `.git`, "A pasta antiga (X) não é mais usada pelo notch. O instalador não mexeu nela." **Nunca sugere apagar.** Não roda git.
 
 **Testes** (`scripts/testes/`, sem janela e sem rede; `apoio-instalador.ps1` monta o pacote falso uma vez, `NOTCH_TESTE_ZIP` reaproveita um pronto): `instalador-progresso.test.ps1` (etapas na ordem, erros `hash`/`github`/`montando`, e que sem a variável nada é criado e as marcas impressas são iguais) e `instalador-opcoes.test.ps1` (funções puras e quatro rodadas do `notch.ps1`: `sim/sim`, `nao/nao`, `-Sim` sem variável, `sim/sim`; mais Node `nao` e `auto`).
+
+### 10.12 Windows: janela de instalação (`scripts/janela/`)
+
+Plano: `docs/planos/instalador-janela.md` (parte 2, JI2). Uma janela WPF que **não instala nada sozinha**: roda o `scripts/instalar.ps1` (o da release, embutido) com `-Sim` e mostra o andamento. Baixar, conferir, trocar de versão, hooks e atalhos continuam nos scripts de 10.5. As variáveis `NOTCH_PROGRESSO`, `NOTCH_OPCAO_INICIAR` e `NOTCH_OPCAO_CLAUDE` e o formato do arquivo de progresso são da 10.11 (parte 1); aqui só se diz como a janela as usa.
+
+**Arquivos** (`scripts/janela/`, fora do pacote: o `pacote-conteudo.json` não muda):
+| Arquivo | O que é |
+| :--- | :--- |
+| `janela.cs` | a janela inteira (C# 5, um arquivo): `ProgressLine`, `MachineState`, `InstallerRun`, `SetupWindow` e `App.Run` |
+| `janela.xaml` | as quatro telas, sem `x:Class`; o C# acha os controles pelo `x:Name` (falta um: a janela não abre e o erro diz qual) |
+| `janela.modelo.ps1` | o molde do `janela.ps1` (ASCII): `FullLanguage`, STA, `Add-Type` e `App.Run`; erro antes da janela vai para `%TEMP%\notch-instalador-erro.txt` (aberto no Bloco de Notas) |
+| `Instalar-Notch.manifest` | `asInvoker` (sem UAC) e DPI por monitor |
+| `montar-janela.ps1` | `-Saida <pasta> [-Tag vX.Y.Z] [-SoScript] [-Raiz <repo>]`; funções reaproveitáveis por dot-source (testes) |
+
+**Dois jeitos de rodar o mesmo C#:**
+- `janela.ps1` (anexo da release): modelo + C# + XAML + `instalar.ps1` num arquivo **só ASCII**, tudo dentro de `Start-NotchJanela`, chamada na última linha (download cortado não compila e não roda pela metade). Compila em memória com o `Add-Type` do 5.1. Linha do Win+R (a visível, sem `conhost --headless`): `powershell -nop -c "irm https://github.com/GustavoSatig/win-notch-gs/releases/latest/download/janela.ps1|iex"`.
+- `Instalar-Notch.exe` (anexo): `csc.exe` do Windows (`Framework64\v4.0.30319`, `/target:winexe /platform:x64`), ícone `notch2\notch.ico`, manifesto, recursos `janela.xaml` e `instalar.ps1` embutidos e dois `.cs` gerados (o `Main` e nome/editor/versão do `AssemblyInfo`). Sem assinatura: SmartScreen e Smart App Control (plano §2.4).
+- `montar-janela.ps1` troca cada caractere acima de ASCII por `\uXXXX` no C# e `&#xXXXX;` no XAML (por isso **acento só em string normal, nunca em `@"..."`**: o montador recusa). Recusa também `instalar.ps1` fora de ASCII e linha começando com `'@` em qualquer parte. Confere o parser do `janela.ps1` montado. Grava `janela.ps1`, `Instalar-Notch.exe` e os `.sha256` (formato da 10.1) só em `-Saida`; `-Saida` dentro do repositório é recusada.
+
+**`NotchSetup.App.Run(string xaml, string installerScript, string[] args)`** devolve **0** (instalou ou fechou sem instalar), **1** (a janela fechou na tela "Não deu certo" ou deu erro ao abrir) ou **3** (`NOTCH_TESTE=1` sem isolamento: as mesmas variáveis do `instalar.ps1`, 10.5; mensagem no stderr, nada criado).
+- Antes de qualquer janela: DPI por monitor (`SetProcessDpiAwarenessContext`), para a janela ficar nítida em tela com escala.
+- **Uma janela só:** mutex `Local\notch-instalador` (com `NOTCH_TESTE=1`: `<NOTCH_MUTEX_NAME>-instalador`). A segunda traz a primeira para a frente (`FindWindow` pelo título `Notch 2.0 - Instalador`) e sai com 0.
+- Pasta de trabalho `%TEMP%\notch-janela-<guid>` (o `instalar.ps1` e o `progresso.txt`), apagada sempre ao sair.
+- Foco: `Topmost` por 500 ms e `Activate` (quem abre pelo Win+R pode ficar atrás). Só **depois** da janela desenhada e só se o console foi aberto para o próprio processo (um processo no console, `GetConsoleProcessList`), o console (ou a janela do Windows Terminal dona dele) é minimizado; num terminal que a pessoa já usava, nada é minimizado.
+
+**O que a janela roda** (`powershell.exe` 5.1, sem janela de console, stdin fechado, `BeginOutputReadLine`/`BeginErrorReadLine` esvaziam a saída, sem `PSModulePath` herdado, as variáveis `NOTCH_*` só no processo filho):
+- tela 1: `-NoProfile -ExecutionPolicy Bypass -File <temp>\instalar.ps1 -SoVerificar -SemAbrir`, sem prender a janela (a última linha que parece JSON; `atual`, `nova`, `temNova`, `erro`). O botão fica ligado desde o começo;
+- clique: `... -File <temp>\instalar.ps1 -Sim [-SemAbrir] -Log <dados>\instalar.log` com `NOTCH_PROGRESSO=<temp>\progresso.txt`, `NOTCH_OPCAO_INICIAR=sim|nao` e `NOTCH_OPCAO_CLAUDE=sim|nao|auto`. Log próprio (`instalar.log`), nunca o `atualizar.log` do Sobre. **Quem decide sucesso ou falha é o código de saída**; o arquivo só dá o texto.
+- `-SemAbrir` quando o notch está fechado (mutex do host ausente) ou com `NOTCH_SEM_ABRIR=1`; com o notch aberto o instalador reabre no fim (a tela 3 diz "O notch reabriu na versão nova", botão **Fechar**); fechado, a tela 3 tem **Abrir o Notch** (executa o `Notch.lnk` do Menu Iniciar) e **Fechar**.
+- Limite de 15 min: `taskkill /T /F` na árvore e tela 4 com `geral`. Fechar a janela durante a instalação é ignorado.
+
+**Estado do PC (`MachineState`, só leitura; respeita `NOTCH_DATA_DIR`, `NOTCH_INSTALL_DIR`, `NOTCH_STARTUP_DIR`, `NOTCH_PROGRAMS_DIR`, `NOTCH_CLAUDE_SETTINGS`, `NOTCH_MUTEX_NAME`, `NOTCH_SEM_ABRIR`, `NOTCH_SEM_NODE`):**
+| O quê | De onde |
+| :--- | :--- |
+| versão instalada | `<instalação>\atual\pacote.json` › `versao` |
+| usa um clone | `instalacao.json` com `tipo` `clone` (ou sem `tipo`) e `raiz`: aviso na tela 1 e botão **Instalar e trocar** |
+| "Abrir junto com o Windows" | `opcoes.iniciar` (10.6); sem escolha: o `Notch.lnk` da pasta Inicializar existe? (já instalado) ou ligado (primeira instalação) |
+| "Mostrar o Claude Code no notch" | `opcoes.claude`; sem escolha: `claude.hooks` diferente de `recusado`; primeira instalação: ligado |
+| Claude Code no PC | com `NOTCH_CLAUDE_SETTINGS`: o arquivo existe; senão `%USERPROFILE%\.claude`. Ausente: opção desligada e travada ("O Claude Code não está neste PC") e `NOTCH_OPCAO_CLAUDE=auto` |
+| Node 20.19+ | versão do `node.exe` pelo arquivo (sem executar): PATH, `Program Files\nodejs`, `Programs\nodejs` e `<instalação>\node`; `NOTCH_SEM_NODE=1` ignora o do sistema. Sem Node e com a opção ligada: "Baixa também o Node.js oficial, cerca de 35 MB" |
+| notch aberto / administrador | mutex `Local\gustavo-notch2` (ou `NOTCH_MUTEX_NAME`) / `WindowsPrincipal`; elevado mostra "Não precisa de administrador" (não bloqueia) |
+
+**Telas.** 1 Instalar (`Instalar`, `Atualizar` com "Você tem a X. Nova: Y.", `Reinstalar` com "Já está na última versão", `Instalar e trocar` com clone) · 2 Instalando · 3 Pronto · 4 Não deu certo (**Tentar de novo** roda de novo; **Abrir o log** abre o `instalar.log` no Bloco de Notas). Enter = botão principal; Esc fecha (menos na tela 2).
+- Tela 2, etapa → linha: **Baixar** (`verificar`, `baixar`), **Conferir** (`conferir`, `requisitos`, `pacote`, `webview2`), **Instalar** (`clone`, `ativar`), **Claude Code** (`node`, `claude`; some com a opção desligada), **Atalhos** (`atalhos`, `registro`, `aplicativos`, `limpeza`, `abrir`). A linha ativa é a mais avançada já vista; id desconhecido é ignorado.
+- Tela 3: título "Notch 2.0 instalado | atualizado | reinstalado"; `nota reabrir-apps` vira "Feche e abra de novo o VS Code, os terminais e o Claude Desktop"; até 3 `aviso` (110 caracteres); com clone, o texto da pasta (plano §2.7: com `.git` pasta **ou arquivo** "é um repositório git: o instalador não mexeu nela, continue usando para desenvolver"; sem `.git` "A pasta antiga (X) não é mais usada pelo notch. O instalador não mexeu nela."). **Nunca sugere apagar.**
+- Tela 4, código do `erro` (o último vale) → texto em português: `github`, `montando`, `hash`, `pacote`, `sistema`, `politica`, `webview2`, `em-uso`. `geral` ou código desconhecido mostra o motivo original. Sem linha `erro` no arquivo (instalador antigo): vale a última linha `[FALHA] ...` da saída, senão "O instalador terminou com o código N". O motivo original também aparece pequeno ("Detalhe: ...").
+
+**Modo de teste (`NOTCH_TESTE=1`, só com o isolamento completo):**
+| Variável / argumento | O que faz |
+| :--- | :--- |
+| `NOTCH_JANELA_SCRIPT=<arquivo>` | roda este script no lugar do `instalar.ps1` embutido (com o mesmo `-SoVerificar` e `-Sim`) |
+| `--teste <pasta>` (exe e `Run`) ou `NOTCH_JANELA_TESTE=<pasta>` (`janela.ps1`) | **não mostra janela**: roda a tela 1, clica em instalar sozinho, grava `tela-1.png`, `tela-2.png` (quando a etapa **Instalar** fica ativa), `tela-3.png` ou `tela-4.png` (a final, 2x) e o `resultado.json` |
+| `NOTCH_JANELA_LIMITE_S=<s>` | troca o limite de 15 min (para testar o encerramento) |
+
+`resultado.json` (UTF-8 sem BOM): `tela` (a final), `etapas` (os `id`, na ordem), `avisos`, `erro` (código ou `null`), `erroTexto`, `codigo` (saída do instalador), `maiorPausaMs` (maior intervalo entre dois ticks de 50 ms do dispatcher da interface; o tempo de desenhar o PNG não conta), e, para conferência: `reabriu`, `notaApps`, `textoPrincipal`, `subPronto`, `botao`, `botaoInstalar`, `linhaVersao`, `avisoClone`, `notaClone`, `claudeLigado`, `claudeTravado`, `dicaClaude`, `linhaClaudeVisivel`, `opcoes` (`iniciar`, `claude`, `semAbrir`).
+
+**Teste:** `scripts/testes/janela.test.ps1` (montador, ASCII, parser, recusas, C# + `Main` compilados em memória, e nove cenários da janela com o `scripts/testes/janela-instalador-falso.ps1`: sucesso, erro com código, erro sem código, 200 KB de saída, demora com segunda janela, limite, atualizar com clone e notch aberto, sem Claude e a trava). Com `NOTCH_JANELA_EXE=<exe>` (CI) roda os mesmos cenários com o exe. `NOTCH_JANELA_PNG` recebe os PNGs.

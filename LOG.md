@@ -963,3 +963,8 @@
 - Arquivos: `scripts/janela/*`, `scripts/testes/janela.test.ps1`, `janela-instalador-falso.ps1`, `CONTRATOS.md` (§10.12).
   → desfazer: `git revert` do commit
 - Testes na junção: `janela.test.ps1` ok (9 cenários) e um ensaio com o `instalar.ps1` real da parte 1, em pastas de teste: instalação completa (14 etapas, 4 atalhos, hooks, escolhas gravadas) e pacote com sha256 errado (recusado, nada criado). As imagens das telas foram vistas. **Não testado:** a janela aberta de verdade na tela, o exe, o SmartScreen e o Smart App Control do Avell.
+
+## 22/12/2026 (ThinkPad): `npm run test:hooks` passando no Windows
+- O teste "evento de estado termina rápido" (limite de 150 ms) rodava junto com os outros 12 arquivos e media a disputa de CPU, não o hook. Foi para `notch/claude/testes/tempo/hook-tempo.test.js` e roda sozinho, depois dos outros. O limite continua 150 ms.
+- Resultado: 3 rodadas seguidas ok (88 passam, 1 pulado, mais 1 de tempo); `check:hooks` ok.
+  → desfazer: `git revert` do commit

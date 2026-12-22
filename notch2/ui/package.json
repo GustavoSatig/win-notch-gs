@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build && vite build -c vite.phone.config.ts",
     "lint": "eslint .",
     "check:hooks": "tsc -p ../../notch/claude/jsconfig.json",
-    "test:hooks": "node --test \"../../notch/claude/testes/*.test.js\"",
+    "test:hooks": "node --test \"../../notch/claude/testes/*.test.js\" && node --test \"../../notch/claude/testes/tempo/*.test.js\"",
     "preview": "vite preview",
     "test:phone": "node --test \"../phone/testes/*.test.js\""
   },

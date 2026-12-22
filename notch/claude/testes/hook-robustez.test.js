@@ -76,18 +76,6 @@ test('stdout vazio em todos os eventos de estado e entrada inválida não quebra
   } finally { amb.limpar(); }
 });
 
-test('evento de estado termina rápido (o hook roda em todo evento do Claude Code)', () => {
-  const amb = ambiente();
-  try {
-    evento(amb, 'SessionStart', { session_id: 'rapido' });   // esquenta o disco e o node
-    const tempos = [];
-    for (let i = 0; i < 8; i++) tempos.push(evento(amb, 'UserPromptSubmit', { session_id: 'rapido', prompt: 'x' }).ms);
-    // o melhor tempo: os outros arquivos de teste rodam em paralelo e a máquina carregada atrasa as demais (sozinho: ~70 ms)
-    const melhor = Math.min(...tempos);
-    assert.ok(melhor < 150, `melhor tempo ${melhor} ms (tempos ${tempos.join(', ')})`);
-  } finally { amb.limpar(); }
-});
-
 test('NOTCH_DATA_DIR vence o LOCALAPPDATA', () => {
   const amb = ambiente();
   const outra = fs.mkdtempSync(path.join(os.tmpdir(), 'notch-outra-'));

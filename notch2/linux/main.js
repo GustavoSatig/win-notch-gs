@@ -9,6 +9,7 @@
 // install-info.js (pacote ou clone e o atualizar do Ajustes › Sobre; o instalador é instalar-linux.sh).
 // L3: placement.js (lugar da janela, arrastar, ilha, telas; contas em drag.js e screens.js), dock.js (dock e aba Apps, com windows.js
 // e apps.js), reserve.js (espaço na base no Modo Dock), fullscreen.js (some com tela cheia) e game.js (Modo Jogo simples).
+// Os dois (notch e dock ao mesmo tempo): dock-window.js abre a segunda janela pelo window.open da página (window.js cria as duas).
 // Contrato de mensagens: notch2/CONTRATOS.md e notch2/ui/src/contracts/messages.ts.
 
 const fs = require('node:fs')
@@ -51,7 +52,8 @@ const { createReserve, reserveDip } = require('./reserve')
 const { createFullscreenWatch } = require('./fullscreen')
 const { createSleep } = require('./sono')
 const { toPixels } = require('./screens')
-const { createNotchWindow } = require('./window')
+const { createNotchWindow, windowOptions } = require('./window')
+const { createDockWindow } = require('./dock-window')
 const { XConnection } = require('./wm/x11')
 const { detectWm, hasCompositor } = require('./wm/detect')
 const i3ipc = require('./wm/i3-ipc')
@@ -109,6 +111,13 @@ function main() {
   /** @type {XConnection | null} */
   let conn = null
   let uiReady = false
+  /** "Os dois": a segunda janela (dock-window.js); criada no whenReady */
+  /** @type {ReturnType<typeof createDockWindow> | null} */
+  let dockWin = null
+  /** dá para abrir a segunda janela (X e não desligada em linux.dockWindow ou NOTCH_DOCKWINDOW=0): é a capacidade dockWindow */
+  let dockWindowAvailable = false
+  /** o dock de "Os dois" não abriu: volta para Notch só na memória (o config.json guarda a escolha); o próximo salvar dos Ajustes zera */
+  let dockFellBack = false
   let config = earlyConfig
   let quitting = false
   const unknownLogged = new Set()
@@ -168,7 +177,7 @@ function main() {
     autoSend: () => settings.autoQueueOn(currentNotch()),
     clipboard: { readText: () => clipboard.readText(), writeText: (t) => clipboard.writeText(t) },
     focus: async (project, origin) => (conn ? focusProject(conn, project, { origin, log, anyVsCode: true }) : false),
-    keyboardOff: async () => { if (notch) await notch.setKeyboard(false) },
+    keyboardOff: () => keyboardOffAll(),
   })
   const usage = createUsage({ paths, send, log, root: ROOT, nodeExe })
   const nekoSkins = createNekoSkins({ paths, send, log, openPath: (p) => shell.openPath(p) })
@@ -318,8 +327,30 @@ function main() {
     device.setMini(settings.closedSystemOn(currentNotch()))
   }
 
+  /** Ajustes gravados; "Os dois" vira Notch quando não dá para abrir a segunda janela ou ela não abriu (só na memória) */
   function currentNotch() {
-    return settings.notchSettings(config)
+    const n = settings.notchSettings(config)
+    return settings.bothOf(n) && (!dockWindowAvailable || dockFellBack) ? { ...n, layout: 'notch' } : n
+  }
+
+  /** Ids (X) das nossas janelas: a do notch e, em Os dois, a do dock */
+  function ownIds() {
+    const ids = notch ? [notch.xid] : []
+    if (dockWin && dockWin.any) ids.push(dockWin.any.xid)
+    return ids
+  }
+
+  /** A janela da superfície da mensagem: sem `surface` é o notch; 'dock' é a do dock (null enquanto ela não está na tela) @param {unknown} surface */
+  function surfaceWindow(surface) {
+    if (surface === 'dock') return dockWin ? dockWin.window : null
+    return notch
+  }
+
+  /** Desliga o modo teclado das duas janelas */
+  async function keyboardOffAll(/** @type {{ restore?: boolean }} */ opts = {}) {
+    if (notch) await notch.setKeyboard(false, opts)
+    const d = dockWin && dockWin.any
+    if (d) await d.setKeyboard(false, opts)
   }
 
   function sendNotchSettings() {
@@ -332,7 +363,10 @@ function main() {
     const n = currentNotch()
     claude.setEnabled(settings.moduleEnabled(n, 'claude'))
     syncModules()
+    if (dockWin) dockWin.sync()
     if (notch) await notch.setZoom(settings.zoomOf(n))
+    const dw = dockWin && dockWin.any
+    if (dw) await dw.setZoom(settings.zoomOf(n))
     if (placement) await placement.restore()
     await syncReserve()
     if (dock && dock.dockOn) { await dock.update(true); dock.sendStatus(true) }
@@ -365,9 +399,10 @@ function main() {
         await readCanHibernate() // já lido no início; espera no máximo o que faltar dos 2 s
         uiReady = true
         send({ type: 'hello', version: VERSION, webview: process.versions.chrome, dpi: screen.getPrimaryDisplay().scaleFactor })
-        send(buildCapabilities({ version: VERSION, hasNvidiaSmi: findOnPath('nvidia-smi', process.env.PATH, fs.existsSync), hasClaude: Boolean(findClaudeCli()), canHibernate }))
+        send(buildCapabilities({ version: VERSION, hasNvidiaSmi: findOnPath('nvidia-smi', process.env.PATH, fs.existsSync), hasClaude: Boolean(findClaudeCli()), canHibernate, dockWindow: dockWindowAvailable }))
         sendNotchSettings()
         if (placement) placement.resend()
+        if (dockWin) dockWin.sync({ resend: true }) // a página recarregou: reencontra (ou reabre) a janela do dock
         if (dock) dock.reset()
         vpn.reset()
         game.check(true)
@@ -377,15 +412,20 @@ function main() {
         syncModules(true)
         nekoSkins.start()
         break
-      case 'bounds':
-        if (notch) notch.setBounds(msg)
+      case 'bounds': {
+        const w = surfaceWindow(msg.surface)
+        if (w) w.setBounds(msg)
         break
+      }
+      case 'dockWindowOpened': if (dockWin) await dockWin.opened(Boolean(msg.ok)); break
       case 'ping': send({ type: 'pong', id: msg.id }); break
       case 'stats': send({ type: 'stats', ...memoryStats() }); break
-      case 'panel':
-        if (notch) notch.setPanelOpen(Boolean(msg.open))
+      case 'panel': {
+        const w = surfaceWindow(msg.surface)
+        if (w) w.setPanelOpen(Boolean(msg.open))
         media.setPanelOpen(Boolean(msg.open))
         break
+      }
       // Mídia (MPRIS)
       case 'media': await media.action(msg.id, msg.action); break
       case 'mediaFocus': await media.focus(msg.id); break
@@ -414,7 +454,14 @@ function main() {
         await chat.handle(msg)
         break
       case 'nekoSkins': case 'nekoSkinsFolder': nekoSkins.handle(msg); break
-      case 'keyboard': if (notch) await notch.setKeyboard(Boolean(msg.on)); break
+      case 'keyboard': {
+        const w = surfaceWindow(msg.surface)
+        if (!w) break
+        // uma janela por vez com o teclado: ligar numa desliga a outra (sem devolver o foco, que já está indo para a nova)
+        if (msg.on) { const other = msg.surface === 'dock' ? notch : dockWin && dockWin.any; if (other && other.keyboardOn) await other.setKeyboard(false, { restore: false }) }
+        await w.setKeyboard(Boolean(msg.on))
+        break
+      }
       // L3: lugar, telas, dock, aba Apps, Modo Jogo
       case 'dragStart': if (placement) placement.startDrag(); break
       case 'dragEnd': if (placement) placement.endDrag(); break
@@ -441,6 +488,7 @@ function main() {
       case 'notchConfigSave':
         if (settings.saveNotchSettings(paths.config, msg)) {
           config = settings.readConfig(paths.config)
+          dockFellBack = false // salvou pelos Ajustes: vale o modo que a interface mandou
           await applySettings()
         }
         sendNotchSettings()
@@ -525,14 +573,19 @@ function main() {
     let opaqueCss = ''
     try { opaqueCss = fs.readFileSync(path.join(__dirname, 'opaque.css'), 'utf8') } catch {}
     const linux = settings.linuxSettings(config)
+    // "Os dois" só com o X (recorte, sticky e foco por janela) e se não foi desligado (linux.dockWindow = false no config, ou NOTCH_DOCKWINDOW=0)
+    dockWindowAvailable = Boolean(conn) && settings.dockWindowEnabled(config) && process.env.NOTCH_DOCKWINDOW !== '0'
+    log(`Os dois (segunda janela): ${dockWindowAvailable ? 'disponível' : 'desligado'}`)
+    const preload = path.join(__dirname, 'preload.js')
     notch = createNotchWindow({
       BrowserWindow, screen, conn, wm, compositor, log,
       url: DEV ? DEV_URL : APP_URL,
-      preload: path.join(__dirname, 'preload.js'),
+      preload,
       opaqueCss,
       zoom: zoomFor(currentNotch().size),
       offsetY: linux.offsetY,
       i3Socket,
+      isOurs: (id) => ownIds().includes(id),
       onPointerOutside: () => send({ type: 'pointer', inside: false }),
     })
     const win = notch.win
@@ -543,6 +596,7 @@ function main() {
       screen, log, send,
       window: () => own,
       layout: () => settings.layoutOf(currentNotch()),
+      dockWindow: () => (dockWin ? dockWin.window : null),
       offsetY: linux.offsetY,
       reservedDip: () => (reserve ? reserve.px / xScale() : 0),
       load: () => settings.linuxPlace(settings.readConfig(paths.config)),
@@ -550,7 +604,7 @@ function main() {
       button: async () => { const p = conn ? await conn.pointer() : null; return p ? p.button1 : null },
       onScreen: () => { if (fullscreen) fullscreen.refresh() },
     })
-    const windows = conn ? createWindows({ conn, ownId: () => own.xid, wm: wm.kind, log, onChange: () => { if (dock) dock.update() } }) : null
+    const windows = conn ? createWindows({ conn, ownId: ownIds, wm: wm.kind, log, onChange: () => { if (dock) dock.update() } }) : null
     dock = createDock({
       apps, windows, log, send,
       pinsFile: path.join(paths.data, 'apps.json'),
@@ -559,9 +613,9 @@ function main() {
       foreground: async () => {
         if (!windows) return 0
         const a = await windows.active()
-        return a === own.xid ? own.lastActive || 0 : a
+        return ownIds().includes(a) ? own.lastActive || 0 : a
       },
-      keyboardOff: () => own.setKeyboard(false, { restore: false }),
+      keyboardOff: () => keyboardOffAll({ restore: false }),
       status: async () => dockStatusFrom(await network.controls().catch(() => null), await audio.controls().catch(() => null), await system.readBattery().catch(() => null), await vpn.activeCount().catch(() => 0)),
       canMinimize: wm.kind !== 'i3',
     })
@@ -570,20 +624,61 @@ function main() {
     if (conn) {
       fullscreen = createFullscreenWatch({
         conn, log,
-        ownId: () => own.xid,
+        ownId: ownIds,
         display: notchScreenPixels,
         onChange: (hide) => {
-          if (hide) send({ type: 'pointer', inside: false }) // recolhe o painel se estiver aberto
+          if (hide) { send({ type: 'pointer', inside: false }); if (dockWin && dockWin.window) send({ type: 'pointer', inside: false, surface: 'dock' }) } // recolhe o painel se estiver aberto
           power.onFullscreen(hide) // tela cheia cancela a contagem de energia
           updateSleep()
           own.setHidden(hide).catch((e) => log(`Tela cheia: ${e}`))
+          const dw = dockWin && dockWin.window // as duas somem e voltam juntas
+          if (dw) dw.setHidden(hide).catch((e) => log(`Tela cheia (dock): ${e}`))
         },
       })
     }
     for (const ev of /** @type {const} */ (['display-added', 'display-removed', 'display-metrics-changed'])) screen.on(/** @type {any} */ (ev), onDisplaysChanged)
     await placement.restore()
 
-    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    // Os dois: a segunda janela é a única que a página pode abrir (window.open('', 'notch-dock')); qualquer outra continua negada
+    dockWin = createDockWindow({
+      available: dockWindowAvailable,
+      wanted: () => settings.bothOf(settings.notchSettings(config)) && !dockFellBack,
+      uiReady: () => uiReady,
+      fullscreen: () => Boolean(fullscreen && fullscreen.hidden),
+      send, log,
+      windowOptions: (size, pos) => windowOptions({ wm, compositor, preload }, size, pos, 'Notch 2.0 Dock'),
+      size: () => own.size,
+      pos: () => {
+        const b = screen.getPrimaryDisplay().bounds
+        return { x: b.x + Math.round((b.width - own.size.width) / 2), y: b.y + b.height - own.size.height }
+      },
+      wrap: (child) => {
+        const w = createNotchWindow({
+          BrowserWindow, screen, conn, wm, compositor, log,
+          url: '', preload, opaqueCss, zoom: own.zoom, offsetY: 0, i3Socket,
+          name: 'dock', existing: child,
+          isOurs: (id) => ownIds().includes(id),
+          onPointerOutside: () => send({ type: 'pointer', inside: false, surface: 'dock' }),
+        })
+        // a janela do dock nunca navega nem abre outras; se o renderer dela cair, ela é destruída e o dock-window.js pede de novo
+        child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+        child.webContents.on('will-navigate', (event) => event.preventDefault())
+        child.webContents.on('render-process-gone', (_e, details) => { log(`renderer do dock caiu (${details.reason})`); if (!child.isDestroyed()) child.destroy() })
+        return w
+      },
+      onConfirmed: async () => {
+        if (placement) await placement.restore() // o dock vai para a base da tela do notch e o notch fica acima da faixa dele
+        syncReserve().catch((e) => log(`Reserva: ${e}`))
+      },
+      onFallback: () => {
+        dockFellBack = true
+        sendNotchSettings()
+        applySettings().catch((e) => log(`Ajustes: ${e}`))
+      },
+    })
+    const dockOwner = dockWin
+    win.webContents.setWindowOpenHandler((details) => dockOwner.openHandler(details))
+    win.webContents.on('did-create-window', (child) => dockOwner.adopt(child))
     win.webContents.on('will-navigate', (event, url) => { if (!(url.startsWith(APP_URL) || (DEV && url.startsWith(DEV_URL)))) event.preventDefault() })
     win.webContents.on('render-process-gone', (_e, details) => {
       log(`renderer caiu (${details.reason}): recarregando`)
@@ -625,7 +720,7 @@ function main() {
     chat.stop('closed') // o claude -p em andamento é encerrado (a pergunta fica com "cancelada")
     if (displayTimer) clearTimeout(displayTimer)
     if (reservePlaceTimer) clearTimeout(reservePlaceTimer)
-    for (const stop of [() => placement && placement.stop(), () => dock && dock.stop(), () => fullscreen && fullscreen.stop(), () => game.stop(), () => media.stop(), () => device.stop(), () => audio.stop(), () => network.stop(), () => vpn.stop(), () => bluetooth.stop(), () => queue.stop(), () => usage.stop(), () => agents.stop(), () => nekoSkins.stop()]) {
+    for (const stop of [() => dockWin && dockWin.stop(), () => placement && placement.stop(), () => dock && dock.stop(), () => fullscreen && fullscreen.stop(), () => game.stop(), () => media.stop(), () => device.stop(), () => audio.stop(), () => network.stop(), () => vpn.stop(), () => bluetooth.stop(), () => queue.stop(), () => usage.stop(), () => agents.stop(), () => nekoSkins.stop()]) {
       try { stop() } catch (e) { log(`encerrar: ${e}`) }
     }
     if (accessoriesTimer) clearInterval(accessoriesTimer)

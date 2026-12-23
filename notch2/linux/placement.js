@@ -3,6 +3,8 @@
 // Onde o notch está e a mensagem `placement` (formato da interface `Placement` de ui/src/lib/settings.ts).
 //   Modo Notch: topo central da tela escolhida, ou o lugar salvo dela (deslizado no topo ou ilha flutuante), arrastando com o mouse.
 //   Modo Dock: centro da base da tela (acima da reserva, se houver); não arrasta e não volta ao centro.
+//   Os dois: o notch como no Modo Notch (mas nunca abaixo da faixa do dock) e o dock na segunda janela, parado no centro da base da MESMA tela
+//            (acima da reserva, se houver); só o notch arrasta.
 //   Telas: a escolhida (`linux.screen`) ou a principal; "Outra tela" (screenMove) troca e grava. Posição por tela em `linux.places`.
 //   Telas mudaram (monitor ligado/desligado, área útil mudou com a reserva): relê e põe a janela no lugar.
 // Contas em drag.js e screens.js (puras). Quem usa: main.js.
@@ -31,11 +33,13 @@ function placementMessage(s = {}) {
 /**
  * @param {{ screen: import('electron').Screen, window: () => ({ moveTo: (x: number, y: number) => Promise<void>, setStepped: (on: boolean) => void, size: { width: number, height: number }, zoom: number } | null),
  *           layout: () => 'notch' | 'dock', offsetY: number, reservedDip: () => number,
+ *           dockWindow?: () => ({ moveTo: (x: number, y: number) => Promise<void>, size: { width: number, height: number }, zoom: number } | null),
  *           load: () => { screen: string | null, places: Record<string, drag.SavedPlace> },
  *           save: (p: { screen: string | null, places: Record<string, drag.SavedPlace> }) => void,
  *           send: (m: object) => void, log: (m: string) => void, button: () => Promise<boolean | null>,
  *           onScreen?: (s: import('./screens').ScreenInfo) => void }} deps
  *   button: botão esquerdo apertado (X11 QueryPointer); null = não dá para saber. onScreen: a tela do notch mudou (tela cheia, reserva)
+ *   dockWindow: a janela do dock de "Os dois" (só depois de confirmada); null = não há segunda janela
  */
 function createPlacement(deps) {
   const { screen, log } = deps
@@ -59,10 +63,25 @@ function createPlacement(deps) {
     sendScreens()
   }
 
+  /** Há a segunda janela (dock) na tela? Então o notch não passa da faixa dela */
+  function dockWin() {
+    return deps.dockWindow ? deps.dockWindow() : null
+  }
+
   function area() {
     if (!current) readScreens()
     const s = /** @type {import('./screens').ScreenInfo} */ (current)
-    return drag.screenArea(s, deps.reservedDip())
+    const w = deps.window()
+    return dockWin() && w ? drag.areaAboveDock(s, w.zoom) : drag.screenArea(s, deps.reservedDip())
+  }
+
+  /** Os dois: o dock fica parado no centro da base da tela do notch (quem arrasta é só o notch) */
+  async function moveDock() {
+    const d = dockWin()
+    if (!d || !current) return
+    const a = drag.screenArea(current, deps.reservedDip())
+    const r = drag.placeWindow({ cx: a.left + a.width / 2, top: a.bottom, floating: true, area: a, win: d.size, zoom: d.zoom, layout: 'dock' })
+    await d.moveTo(r.left, r.top)
   }
 
   /** @param {{ cx: number, top: number, floating: boolean }} t */
@@ -76,6 +95,7 @@ function createPlacement(deps) {
     w.setStepped(layout === 'notch' && !r.place.floating)
     await w.moveTo(r.left, r.top)
     sendPlacement()
+    await moveDock()
   }
 
   function savedHere() {

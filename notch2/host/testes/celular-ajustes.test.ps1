@@ -145,6 +145,20 @@ $r = ConvertTo-PhoneUiMessage (Patch '{"type":"notchConfigPatch","patch":{"layou
 Merge-PhoneSettings $r.patch
 Check 'layout com confirmação: modo dock' $script:notchSettings.modo 'dock'
 Check 'layout lixo é recusado' ($null -eq (ConvertTo-PhoneUiMessage (Patch '{"type":"notchConfigPatch","patch":{"layout":"janela"}}') $true)) $true
+# Os dois (both): a mesma confirmação; vira modo 'ambos' no config; 'ambos' (pt) e 'Both' não passam pelo celular
+$script:phoneUiWhy = ''
+$r = ConvertTo-PhoneUiMessage (Patch '{"type":"notchConfigPatch","patch":{"layout":"both"}}') $false
+Check 'both sem confirmação: confirmacao' @(($null -eq $r), $script:phoneUiWhy) @($true, 'confirmacao')
+$r = ConvertTo-PhoneUiMessage (Patch '{"type":"notchConfigPatch","patch":{"layout":"both"}}') $true
+Merge-PhoneSettings $r.patch
+Check 'both com confirmação: modo ambos' $script:notchSettings.modo 'ambos'
+foreach ($bad in 'ambos', 'Both', 'BOTH') {
+    $script:phoneUiWhy = ''
+    $r = ConvertTo-PhoneUiMessage (Patch ('{"type":"notchConfigPatch","patch":{"layout":"' + $bad + '"}}')) $true
+    Check "layout $bad é recusado (campo)" @(($null -eq $r), $script:phoneUiWhy) @($true, 'campo')
+}
+Merge-PhoneSettings ((ConvertTo-PhoneUiMessage (Patch '{"type":"notchConfigPatch","patch":{"layout":"notch"}}') $true).patch)
+Check 'de volta ao notch' $script:notchSettings.modo 'notch'
 
 # ---------- 5. Modo Jogo e tela cheia: o pedido nem chega ao Merge ----------
 $null = New-Item -ItemType Directory -Force -Path $PHONE_DIR, $PHONE_INTERFACE

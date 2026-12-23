@@ -7,6 +7,8 @@
 //   - Outros WMs (Cinnamon...): type 'dock' + visível em todas as áreas de trabalho.
 //   - Sem compositor: janela opaca (a transparência só existe com compositor).
 //   - Lugar da janela: placement.js decide (topo, ilha, base no Modo Dock) e chama moveTo; tela cheia: setHidden (fullscreen.js).
+//   - Modo "Os dois": a segunda janela (a do dock, nome 'dock') nasce do window.open da página (dock-window.js) e passa pela MESMA função
+//     (`existing`): cada janela guarda o seu recorte, o seu escondido e o seu teclado; a guarda de foco conhece as duas como nossas (`isOurs`).
 // Quem usa: main.js. Contas puras ficam em geometry.js; conversa com o X em wm/x11.js; i3 em wm/i3-ipc.js.
 
 const geometry = require('./geometry')
@@ -32,11 +34,46 @@ const POINTER_MS = 150
  * @property {number} offsetY
  * @property {string | null} [i3Socket]
  * @property {() => void} [onPointerOutside] o cursor saiu da área clicável com o painel aberto
+ * @property {'notch' | 'dock'} [name] qual janela é esta (padrão 'notch'; 'dock' = a segunda janela do modo "Os dois")
+ * @property {import('electron').BrowserWindow} [existing] janela já criada pelo Electron (window.open da página): não cria outra nem carrega a página
+ * @property {(id: number) => boolean} [isOurs] o id (X) é de uma janela nossa? A guarda de foco não devolve o foco para a outra janela do notch
  */
+
+/**
+ * Opções da BrowserWindow do notch (as duas janelas usam as mesmas; o window.open do dock as recebe em overrideBrowserWindowOptions).
+ * @param {Pick<WindowOptions, 'wm' | 'compositor' | 'preload'>} o
+ * @param {{ width: number, height: number }} size @param {{ x: number, y: number }} pos @param {string} title
+ */
+function windowOptions(o, size, pos, title = 'Notch 2.0') {
+  return {
+    width: size.width,
+    height: size.height,
+    x: pos.x,
+    y: pos.y,
+    show: false,
+    frame: false,
+    transparent: o.compositor,
+    backgroundColor: o.compositor ? '#00000000' : '#000000',
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    focusable: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    hasShadow: false,
+    type: o.wm.kind === 'i3' ? 'notification' : 'dock',
+    title,
+    webPreferences: { preload: o.preload, contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false },
+  }
+}
 
 /** @param {WindowOptions} o */
 function createNotchWindow(o) {
   const { BrowserWindow, screen, conn, wm, compositor, log } = o
+  const name = o.name || 'notch'
+  const title = name === 'dock' ? 'Notch 2.0 Dock' : 'Notch 2.0'
   let zoom = o.zoom
   let size = geometry.windowSize(zoom)
   let rects = TINY
@@ -49,8 +86,10 @@ function createNotchWindow(o) {
   let inside = true
   let managed = false
   let hidden = false
-  /** recorte em degraus sem compositor: só no Modo Notch colado no topo (main.js avisa pelo setStepped) */
-  let stepped = true
+  /** recorte em degraus sem compositor: só no Modo Notch colado no topo (main.js avisa pelo setStepped); o dock nunca */
+  let stepped = name !== 'dock'
+  /** chave do CSS opaco inserido (para tirar antes de inserir de novo) @type {string | null} */
+  let cssKey = null
   /** último bounds da interface (para refazer o recorte quando o modo muda) @type {any} */
   let lastBounds = null
 
@@ -58,34 +97,22 @@ function createNotchWindow(o) {
   /** canto da janela em DIPs (quem decide é placement.js; aqui começa no topo central da principal) */
   let pos = geometry.windowPosition(display.bounds, size, { offsetY: o.offsetY })
 
-  const win = new BrowserWindow({
-    width: size.width,
-    height: size.height,
-    x: pos.x,
-    y: pos.y,
-    show: false,
-    frame: false,
-    transparent: compositor,
-    backgroundColor: compositor ? '#00000000' : '#000000',
-    resizable: false,
-    movable: false,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    focusable: true,
-    alwaysOnTop: true,
-    skipTaskbar: true,
-    hasShadow: false,
-    type: wm.kind === 'i3' ? 'notification' : 'dock',
-    title: 'Notch 2.0',
-    webPreferences: { preload: o.preload, contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false },
-  })
+  const win = o.existing || new BrowserWindow(windowOptions(o, size, pos, title))
+  if (o.existing) { win.setTitle(title); win.setBackgroundColor(compositor ? '#00000000' : '#000000') }
   win.removeMenu()
-  // A cada carga da página (inclui Recarregar): zoom do tamanho P/M/G e, sem compositor, o CSS que tira brilho e sombra
-  win.webContents.on('did-finish-load', () => {
+  /** Zoom do tamanho P/M/G e, sem compositor, o CSS que tira brilho e sombra (repete a cada carga e quando a página reescreve a janela do dock) */
+  function applyPageStyle() {
+    if (win.isDestroyed()) return
     win.webContents.setZoomFactor(zoom)
-    if (!compositor && o.opaqueCss) win.webContents.insertCSS(o.opaqueCss).catch((e) => log(`opaque.css: ${e}`))
-  })
+    if (compositor || !o.opaqueCss) return
+    const old = cssKey
+    cssKey = null
+    if (old) win.webContents.removeInsertedCSS(old).catch(() => {})
+    win.webContents.insertCSS(o.opaqueCss).then((key) => { cssKey = key }).catch((e) => log(`opaque.css: ${e}`))
+  }
+  // A cada carga da página (inclui Recarregar)
+  win.webContents.on('did-finish-load', applyPageStyle)
+  if (o.existing) applyPageStyle()
   const xid = win.getNativeWindowHandle().readUInt32LE(0)
 
   /** Comando do i3 para a nossa janela (repete até o i3 enxergá-la: ele só conhece a janela depois de mapeada) */
@@ -146,7 +173,7 @@ function createNotchWindow(o) {
     }
     managed = true
     if (conn) await watchFocus(conn)
-    log(`janela ${xid} (0x${xid.toString(16)}) mapeada em ${wm.name || 'sem WM'}, ${compositor ? 'transparente' : 'opaca'}`)
+    log(`janela ${name} ${xid} (0x${xid.toString(16)}) mapeada em ${wm.name || 'sem WM'}, ${compositor ? 'transparente' : 'opaca'}`)
   }
 
   /**
@@ -157,12 +184,12 @@ function createNotchWindow(o) {
   async function watchFocus(x) {
     const activeAtom = await x.atom('_NET_ACTIVE_WINDOW')
     const [first] = await x.getCardinals(x.root, '_NET_ACTIVE_WINDOW')
-    if (first && first !== xid) lastActive = first
+    if (first && first !== xid && !(o.isOurs && o.isOurs(first))) lastActive = first
     x.watchRoot(async (ev) => {
       if (ev.atom !== activeAtom) return
       const [active] = await x.getCardinals(x.root, '_NET_ACTIVE_WINDOW')
       if (!active) return
-      if (active !== xid) { lastActive = active; return }
+      if (active !== xid) { if (!(o.isOurs && o.isOurs(active))) lastActive = active; return }
       if (!keyboardOn) await giveFocusBack()
     })
   }
@@ -273,9 +300,11 @@ function createNotchWindow(o) {
   }
 
   return {
-    win, xid, show, setBounds, setStepped, setZoom, setPanelOpen, setKeyboard, setHidden, place, moveTo, destroy,
+    name, win, xid, show, setBounds, applyPageStyle, setStepped, setZoom, setPanelOpen, setKeyboard, setHidden, place, moveTo, destroy,
     get size() { return size },
     get hidden() { return hidden },
+    /** a janela já foi mostrada e posta no lugar (show() terminou) */
+    get managed() { return managed },
     /** última janela ativa de outro app (o foco "de verdade" quando o notch está ativo) */
     get lastActive() { return lastActive },
     get zoom() { return zoom },
@@ -285,4 +314,4 @@ function createNotchWindow(o) {
   }
 }
 
-module.exports = { createNotchWindow }
+module.exports = { createNotchWindow, windowOptions }

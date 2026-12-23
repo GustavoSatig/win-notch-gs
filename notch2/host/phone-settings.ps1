@@ -35,8 +35,8 @@ function ConvertTo-PhoneSettingsPatch($patch, [bool]$confirm = $false) {
         switch ($n) {
             'size' { if ($v -isnot [string] -or @('P', 'M', 'G') -cnotcontains $v) { $script:phoneUiWhy = $bad; return $null }; $out[$n] = [string]$v }
             'layout' {
-                if ($v -isnot [string] -or @('notch', 'dock') -cnotcontains $v) { $script:phoneUiWhy = $bad; return $null }
-                if (-not $confirm) { $script:phoneUiWhy = 'confirmacao'; return $null }   # Notch <-> Dock mexe na barra do Windows: só com a confirmação do celular
+                if ($v -isnot [string] -or @('notch', 'dock', 'both') -cnotcontains $v) { $script:phoneUiWhy = $bad; return $null }
+                if (-not $confirm) { $script:phoneUiWhy = 'confirmacao'; return $null }   # Notch, Dock e Os dois (both) mexem na barra do Windows: só com a confirmação do celular
                 $out[$n] = [string]$v
             }
             'variant' {

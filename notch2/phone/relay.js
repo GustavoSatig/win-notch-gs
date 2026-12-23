@@ -62,7 +62,7 @@ function buildSettingsPatch(p) {
     const v = p[k];
     switch (k) {
       case 'size': if (!['P', 'M', 'G'].includes(v)) return null; out.size = v; break;
-      case 'layout': if (v !== 'notch' && v !== 'dock') return null; out.layout = v; break;
+      case 'layout': if (v !== 'notch' && v !== 'dock' && v !== 'both') return null; out.layout = v; break;
       case 'variant':
         if (!isPlainObject(v) || Object.keys(v).length !== 2 || !['neko', 'strip'].includes(v.notch) || !['neko', 'full'].includes(v.dock)) return null;
         out.variant = { notch: v.notch, dock: v.dock };

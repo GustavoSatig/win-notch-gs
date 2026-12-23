@@ -328,6 +328,9 @@ test('relayBody do notchConfigPatch: o que vale', () => {
   assert.deepEqual(body({ size: 'G' }).message.patch, { size: 'G' })
   assert.deepEqual(body({ modules: { docker: false } }).message.patch, { modules: { docker: false } })
   assert.deepEqual(body({ layout: 'dock' }, { confirm: true }), { message: { type: 'notchConfigPatch', patch: { layout: 'dock' } }, confirm: true })
+  assert.deepEqual(body({ layout: 'both' }, { confirm: true }), { message: { type: 'notchConfigPatch', patch: { layout: 'both' } }, confirm: true }, 'Os dois (both) com a confirmação')
+  assert.equal(body({ layout: 'both' }), null, 'Os dois sem a confirmação')
+  for (const layout of ['ambos', 'Both', 'janela', 1, null, undefined]) assert.equal(body({ layout }, { confirm: true }), null, `layout ${String(layout)}`)
   assert.deepEqual(body({ usageAlerts: { on: true, levels: [90] } }).message.patch, { usageAlerts: { on: true, levels: [90] } })
 })
 
@@ -356,6 +359,9 @@ test('notchConfigPatch: TS e ponte aceitam e recusam os mesmos patches', () => {
   }
   // a ponte só pede a confirmação quando há layout
   assert.equal(RULES.notchConfigPatch.needsConfirm({ patch: { layout: 'dock' } }), true)
+  assert.equal(RULES.notchConfigPatch.needsConfirm({ patch: { layout: 'both' } }), true)
+  for (const layout of ['notch', 'dock', 'both']) assert.deepEqual(RULES.notchConfigPatch.build({ patch: { layout } }), { type: 'notchConfigPatch', patch: { layout } }, `ponte aceita ${layout}`)
+  for (const layout of ['ambos', 'Both', 'x', 1]) assert.equal(RULES.notchConfigPatch.build({ patch: { layout } }), null, `ponte recusa ${layout}`)
   assert.equal(RULES.notchConfigPatch.needsConfirm({ patch: { thin: true } }), false)
   // objeto novo: não devolve o mesmo objeto que veio
   const input = { neko: { glow: 1 } }
@@ -408,4 +414,14 @@ test('telas do bloco "Notch do PC": sete, com título e detalhe, e os patches da
   assert.equal(shown.style.limitOnEdge, false)
   assert.equal(shown.neko.gestures, 'none')
   assert.equal(base.style.limitOnEdge, true, 'original intacto')
+})
+
+test('layoutChoices: Os dois só com a capacidade dockWindow (ou já ligado)', () => {
+  const values = (current, caps) => rs.layoutChoices(current, caps).map((c) => c.value)
+  assert.deepEqual(values('notch', { dock: true, dockWindow: false }), ['notch', 'dock'])
+  assert.deepEqual(values('notch', { dock: true, dockWindow: true }), ['notch', 'dock', 'both'])
+  assert.deepEqual(values('notch', { dock: false, dockWindow: false }), ['notch'])
+  assert.deepEqual(values('dock', { dock: false, dockWindow: false }), ['notch', 'dock'], 'já no dock: a opção não some')
+  assert.deepEqual(values('both', { dock: false, dockWindow: false }), ['notch', 'both'], 'já nos dois: a opção não some')
+  assert.deepEqual(rs.layoutChoices('notch', { dock: true, dockWindow: true }).map((c) => c.label), ['Notch', 'Dock', 'Os dois'])
 })

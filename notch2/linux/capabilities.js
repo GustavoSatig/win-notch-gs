@@ -10,12 +10,14 @@ const path = require('node:path')
 // Central dos Avisos: notifList (lista com título e texto das notificações do Windows, lida do mesmo banco) também fica false.
 // Recentes no menu dos apps do dock: dockJump (jump list do Windows) fica false pelo mesmo motivo.
 // Energia pelo notch: powerCountdown true; hibernate pelo CanHibernate do logind.
+// Modo "Os dois": dockWindow só com o X e a segunda janela habilitada (main.js); sem ela a opção some dos Ajustes (chave ausente na interface = false).
 
 /**
- * @param {{ version: string, hasNvidiaSmi: boolean, hasClaude?: boolean, canHibernate?: boolean }} options
+ * @param {{ version: string, hasNvidiaSmi: boolean, hasClaude?: boolean, canHibernate?: boolean, dockWindow?: boolean }} options
  *   canHibernate: o logind respondeu "yes" a CanHibernate (power.js); "challenge", erro ou sem resposta = false
+ *   dockWindow: dá para abrir a segunda janela do modo "Os dois" (conexão X e não desligada em linux.dockWindow ou NOTCH_DOCKWINDOW=0)
  */
-function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false, canHibernate = false }) {
+function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false, canHibernate = false, dockWindow = false }) {
   return {
     type: 'capabilities',
     platform: 'linux',
@@ -62,6 +64,7 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false, canHibern
       aiChat: hasClaude,
       powerCountdown: true, // contagem de 10 s para Reiniciar, Desligar e Sair (power.js); sem ela a interface volta aos dois cliques
       hibernate: canHibernate, // Hibernar no menu de energia: só com CanHibernate = yes no logind
+      dockWindow, // modo "Os dois": segunda janela (Electron window.open) com o dock; sem o X ou desligada no config, a opção não aparece
     },
   }
 }

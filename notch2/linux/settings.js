@@ -92,9 +92,27 @@ function linuxSettings(config) {
   return { gpu: l.gpu === 'off' ? 'off' : 'auto', offsetY: clampOffsetY(l.offsetY) }
 }
 
-/** Modo escolhido nos Ajustes: 'dock' ou 'notch' (qualquer outra coisa) @param {Record<string, any>} notch */
+/**
+ * Modo da janela principal: 'dock' ou 'notch'. "Os dois" (`both`) conta como 'notch': a principal é o notch e o dock é a segunda janela (dock-window.js);
+ * o `placement` mandado à interface continua sendo o do notch.
+ * @param {Record<string, any>} notch
+ */
 function layoutOf(notch) {
   return notch.layout === 'dock' ? 'dock' : 'notch'
+}
+
+/**
+ * `linux.dockWindow: false` desliga o modo "Os dois" (a opção some dos Ajustes): saída de emergência se a segunda janela não funcionar no WM.
+ * Só `false` desliga.
+ * @param {Record<string, any>} config
+ */
+function dockWindowEnabled(config) {
+  return !(isPlainObject(config.linux) && config.linux.dockWindow === false)
+}
+
+/** Os ajustes pedem "Os dois" (notch e dock em duas janelas)? Quem decide se dá para abrir a segunda janela é main.js @param {Record<string, any>} notch */
+function bothOf(notch) {
+  return notch.layout === 'both'
 }
 
 /**
@@ -131,5 +149,5 @@ function saveLinuxPlace(file, place) {
 
 module.exports = {
   readConfig, writeConfig, notchSettings, sanitizeNotch, saveNotchSettings, zoomOf, moduleEnabled, closedSystemOn, autoQueueOn,
-  linuxSettings, layoutOf, linuxPlace, saveLinuxPlace, isPlainObject,
+  linuxSettings, layoutOf, bothOf, dockWindowEnabled, linuxPlace, saveLinuxPlace, isPlainObject,
 }

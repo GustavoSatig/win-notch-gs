@@ -79,10 +79,10 @@ function argbToBgra(values, start, width, height) {
 
 /**
  * A janela entra no dock/Apps? (tipos e estados já em nomes curtos: 'NORMAL', 'HIDDEN'...)
- * @param {{ id: number, types: string[], states: string[], transientFor: number }} w @param {number} own
+ * @param {{ id: number, types: string[], states: string[], transientFor: number }} w @param {number | number[]} own as janelas do notch (em Os dois são duas)
  */
 function isListed(w, own) {
-  if (w.id === own) return false
+  if (Array.isArray(own) ? own.includes(w.id) : w.id === own) return false
   if (w.types.some((t) => SKIP_TYPES.includes(t))) return false
   if (w.states.includes('SKIP_TASKBAR')) return false
   if (w.transientFor && w.types.includes('DIALOG')) return false
@@ -91,7 +91,7 @@ function isListed(w, own) {
 
 /**
  * Lê e observa as janelas pelo X.
- * @param {{ conn: import('./wm/x11').XConnection, ownId: () => number, wm: 'i3' | 'cinnamon' | 'other', log: (m: string) => void,
+ * @param {{ conn: import('./wm/x11').XConnection, ownId: () => number | number[], wm: 'i3' | 'cinnamon' | 'other', log: (m: string) => void,
  *           onChange?: () => void, debounceMs?: number }} deps
  *   onChange: algo nas janelas mudou (já com o atraso que junta rajadas)
  */

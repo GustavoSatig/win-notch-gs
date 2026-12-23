@@ -14,6 +14,7 @@ const ISLAND_TOP = 30 // folga entre o notch e a borda da janela (px de CSS; GLO
 const PILL_H = 34 // altura do notch fechado (px de CSS); o cursor fica no meio dele ao arrastar
 const DOCK_EDGE_GAP = 6 // modo dock: folga até a borda da tela (px de CSS)
 const DOCK_PILL_H = 40 // modo dock: altura do notch fechado (px de CSS)
+const DOCK_RESERVE_EXTRA = 4 // folga da faixa do dock em Os dois (a mesma da reserva, reserve.js)
 const DRAG_MS = 16 // passo do arrasto
 const DRAG_GRACE_MS = 300 // o botão pode ainda não aparecer apertado logo no começo
 
@@ -43,6 +44,24 @@ function screenArea(screen, reservedDip = 0) {
   const workBottom = Math.min(fullBottom, w.y + w.height)
   const giveBack = Math.min(Math.max(0, reservedDip), Math.max(0, fullBottom - workBottom))
   return { left: b.x, top: b.y, width: b.width, bottom: workBottom + giveBack }
+}
+
+/**
+ * Os dois: a faixa (DIPs) que o dock ocupa na base da tela e que o notch solto embaixo não pode invadir.
+ * @param {number} zoom
+ */
+function dockStripDip(zoom) {
+  return Math.ceil((DOCK_PILL_H + DOCK_EDGE_GAP + DOCK_RESERVE_EXTRA) * zoom)
+}
+
+/**
+ * Área do NOTCH em Os dois: a base é a de cima da faixa do dock (reservada ou não), sem devolver o que a reserva tirou.
+ * @param {Parameters<typeof screenArea>[0]} screen @param {number} zoom @returns {Area}
+ */
+function areaAboveDock(screen, zoom) {
+  const a = screenArea(screen, 0)
+  const fullBottom = screen.bounds.y + screen.bounds.height
+  return { ...a, bottom: Math.max(a.top, Math.min(a.bottom, fullBottom - dockStripDip(zoom))) }
 }
 
 /**
@@ -170,5 +189,5 @@ function createDrag({ cursor, onMove, onEnd, log = () => {}, intervalMs = DRAG_M
 
 module.exports = {
   SNAP_Y, CENTER_SNAP, EDGE_MARGIN, ISLAND_TOP, PILL_H, DOCK_EDGE_GAP, DOCK_PILL_H,
-  layoutMetrics, screenArea, placeWindow, restoreTarget, dragTarget, savedFromPlace, validSaved, createDrag,
+  layoutMetrics, screenArea, dockStripDip, areaAboveDock, placeWindow, restoreTarget, dragTarget, savedFromPlace, validSaved, createDrag,
 }

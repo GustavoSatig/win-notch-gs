@@ -23,18 +23,24 @@ const DOCK_RESERVE_EXTRA = 4
  */
 
 /**
- * Altura reservada em DIPs (0 = não reserva): Modo Dock e "Reservar espaço" da variante em uso (padrões da interface: Completo
+ * Altura reservada em DIPs (0 = não reserva): Modo Dock e Os dois, com "Reservar espaço" da variante em uso (padrões da interface: Completo
  * reserva, reserve ligado; Neko só com reserveNeko === true).
  * @param {Record<string, any>} notch ajustes como a interface grava (inglês)
  * @param {number} zoom
  */
 function reserveDip(notch, zoom) {
   const n = notch && typeof notch === 'object' ? notch : {}
-  if (n.layout !== 'dock') return 0
-  const variant = n.variant && typeof n.variant === 'object' ? n.variant.dock : undefined
-  const full = variant === 'full' || (variant !== 'neko' && n.display !== 'dynamic')
+  if (n.layout !== 'dock' && n.layout !== 'both') return 0
   const d = n.dock && typeof n.dock === 'object' ? n.dock : {}
-  const on = full ? d.reserve !== false : d.reserveNeko === true
+  let on
+  if (n.layout === 'both') {
+    // Os dois: só vale "Reservar espaço" (sem olhar a variante) e o dock que se esconde sozinho não reserva nada
+    on = d.reserve !== false && d.autoHide !== true
+  } else {
+    const variant = n.variant && typeof n.variant === 'object' ? n.variant.dock : undefined
+    const full = variant === 'full' || (variant !== 'neko' && n.display !== 'dynamic')
+    on = full ? d.reserve !== false : d.reserveNeko === true
+  }
   if (!on) return 0
   return Math.ceil((DOCK_PILL_H + DOCK_EDGE_GAP + DOCK_RESERVE_EXTRA) * zoom)
 }

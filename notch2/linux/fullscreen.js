@@ -19,18 +19,21 @@ function coversDisplay(win, display) {
   return cx >= display.x && cx < display.x + display.width && cy >= display.y && cy < display.y + display.height
 }
 
+/** O id (ou a lista de ids) das janelas do notch: em Os dois são duas @param {number | number[]} own */
+const ownIds = (own) => (Array.isArray(own) ? own : [own])
+
 /**
  * Decide se o notch some.
- * @param {{ active: number, own: number, states: number[], fullscreenAtom: number, rect: Rect | null, display: Rect }} s
+ * @param {{ active: number, own: number | number[], states: number[], fullscreenAtom: number, rect: Rect | null, display: Rect }} s
  */
 function shouldHide({ active, own, states, fullscreenAtom, rect, display }) {
-  if (!active || active === own) return false
+  if (!active || ownIds(own).includes(active)) return false
   if (!states.includes(fullscreenAtom)) return false
   return coversDisplay(rect, display)
 }
 
 /**
- * @param {{ conn: import('./wm/x11').XConnection, ownId: () => number, display: () => Rect, onChange: (hidden: boolean) => void, log: (m: string) => void }} deps
+ * @param {{ conn: import('./wm/x11').XConnection, ownId: () => number | number[], display: () => Rect, onChange: (hidden: boolean) => void, log: (m: string) => void }} deps
  *   display: retângulo da tela do notch em pixels do X; onChange: chamado só quando muda
  */
 function createFullscreenWatch({ conn, ownId, display, onChange, log }) {
@@ -59,7 +62,7 @@ function createFullscreenWatch({ conn, ownId, display, onChange, log }) {
   /** Passa a observar a nova janela ativa (a nossa não conta: o notch ativo para digitar não muda nada) */
   async function retarget() {
     const [id] = await conn.getCardinals(conn.root, '_NET_ACTIVE_WINDOW')
-    if (id === ownId()) return
+    if (ownIds(ownId()).includes(id)) return
     if (id !== active) {
       if (stopActive) { stopActive(); stopActive = null }
       active = id || 0

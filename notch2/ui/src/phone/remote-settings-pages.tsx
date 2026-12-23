@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { MODULES } from '../lib/modules'
-import { can, type Capabilities } from '../lib/capabilities'
-import { PAGE_DETAIL, PAGE_TITLE, PHONE_MODULES_OUT, type PhoneSettingsPatch, type SettingsPage } from '../lib/remote-settings'
-import { USAGE_LEVELS, type Layout, type NotchSettings, type UsageLevel } from '../lib/settings'
+import { can, canDockWindow, type Capabilities } from '../lib/capabilities'
+import { layoutChoices, PAGE_DETAIL, PAGE_TITLE, PHONE_MODULES_OUT, type PhoneSettingsPatch, type SettingsPage } from '../lib/remote-settings'
+import { USAGE_LEVELS, type LayoutMode, type NotchSettings, type UsageLevel } from '../lib/settings'
 import { ConfirmStep } from './confirm-sheet'
 
 // Telas dos ajustes do notch no celular (Ajustes › Notch do PC): linhas grandes (alvo de 44 px ou mais, texto de 14 px ou mais), a linha inteira é o toque.
@@ -88,16 +88,24 @@ export function GeneralPage({ settings, locked, change }: PageProps) {
   )
 }
 
+/** Texto da confirmação de cada modo (trocar de modo mexe na barra do Windows do PC) */
+const MODE_ASK: Record<LayoutMode, { title: string; text: string; ok: string }> = {
+  notch: { title: 'Voltar para o Notch no PC?', text: 'O notch fica no topo da tela e a barra do Windows volta como estava. Para trocar de novo, escolha outro modo aqui.', ok: 'Voltar ao Notch' },
+  dock: { title: 'Virar Dock no PC?', text: 'O notch vai para a base da tela e a barra do Windows pode sumir. Para voltar, escolha Notch aqui.', ok: 'Virar Dock' },
+  both: { title: 'Usar os dois no PC?', text: 'O notch fica no topo e o dock na base, ao mesmo tempo, e a barra do Windows pode sumir. Para voltar, escolha Notch aqui.', ok: 'Usar os dois' },
+}
+
 export function LookPage({ settings, caps, locked, change }: PageProps) {
-  const [ask, setAsk] = useState<Layout | null>(null)
+  const [ask, setAsk] = useState<LayoutMode | null>(null)
   const dockOk = can(caps, 'dock')
   if (ask) {
+    const text = MODE_ASK[ask]
     return (
       <ConfirmStep
-        title={ask === 'dock' ? 'Virar Dock no PC?' : 'Voltar para o Notch no PC?'}
-        text={ask === 'dock' ? 'O notch vai para a base da tela e a barra do Windows pode sumir. Para voltar, escolha Notch aqui.' : 'O Dock volta a ser o notch no topo da tela. Para trocar de novo, escolha Dock aqui.'}
+        title={text.title}
+        text={text.text}
         cancel="Cancelar"
-        ok={ask === 'dock' ? 'Virar Dock' : 'Voltar ao Notch'}
+        ok={text.ok}
         onCancel={() => setAsk(null)}
         onOk={() => {
           change({ layout: ask }, { confirm: true })
@@ -106,16 +114,27 @@ export function LookPage({ settings, caps, locked, change }: PageProps) {
       />
     )
   }
-  // "Os dois" só se escolhe no PC: aqui conta como Notch (o notch é a janela principal)
-  const layout: Layout = settings.layout === 'dock' ? 'dock' : 'notch'
-  const modes = [{ value: 'notch' as Layout, label: 'Notch' }, ...(dockOk || layout === 'dock' ? [{ value: 'dock' as Layout, label: 'Dock' }] : [])]
+  // "Os dois" só aparece quando o PC sabe abrir a segunda janela (capacidade dockWindow); se já está ligado, continua na lista
+  const layout: LayoutMode = settings.layout
+  const modes = layoutChoices(layout, { dock: dockOk, dockWindow: canDockWindow(caps) })
+  const notchRest = (
+    <ChoiceRow label={layout === 'both' ? 'Notch em repouso' : 'Em repouso'} value={settings.variant.notch} disabled={locked} options={[{ value: 'strip', label: 'Faixa' }, { value: 'neko', label: 'Neko' }]} onChange={(notch) => change({ variant: { ...settings.variant, notch } })} />
+  )
+  const dockRest = (
+    <ChoiceRow label={layout === 'both' ? 'Dock em repouso' : 'Em repouso'} value={settings.variant.dock} disabled={locked} options={[{ value: 'full', label: 'Completo' }, { value: 'neko', label: 'Neko' }]} onChange={(dock) => change({ variant: { ...settings.variant, dock } })} />
+  )
   return (
     <Stack>
       <ChoiceRow label="Modo" value={layout} disabled={locked} options={modes} onChange={(value) => value !== layout && setAsk(value)} />
-      {layout === 'dock' ? (
-        <ChoiceRow label="Em repouso" value={settings.variant.dock} disabled={locked} options={[{ value: 'full', label: 'Completo' }, { value: 'neko', label: 'Neko' }]} onChange={(dock) => change({ variant: { ...settings.variant, dock } })} />
+      {layout === 'both' ? (
+        <>
+          {notchRest}
+          {dockRest}
+        </>
+      ) : layout === 'dock' ? (
+        dockRest
       ) : (
-        <ChoiceRow label="Em repouso" value={settings.variant.notch} disabled={locked} options={[{ value: 'strip', label: 'Faixa' }, { value: 'neko', label: 'Neko' }]} onChange={(notch) => change({ variant: { ...settings.variant, notch } })} />
+        notchRest
       )}
       <ToggleRow label="Modo fino" detail="Em repouso, só uma linha no topo; avisos de baixa prioridade somem" on={settings.thin} disabled={locked} onChange={(thin) => change({ thin })} />
     </Stack>

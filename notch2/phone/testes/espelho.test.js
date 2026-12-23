@@ -522,6 +522,11 @@ test('POST /api/ui: notchConfigPatch — campos exatos, layout com confirm, nada
     assert.equal((await post({ type: 'notchConfigPatch', patch: { layout: 'dock' } }, true)).status, 202);
     const dock = written().find((w) => w.message.type === 'notchConfigPatch' && w.message.patch.layout);
     assert.equal(dock.confirm, true);
+    // Os dois (both): a mesma confirmação; o resto do valor continua recusado
+    assert.equal((await post({ type: 'notchConfigPatch', patch: { layout: 'both' } })).json.error, 'confirmacao');
+    assert.equal((await post({ type: 'notchConfigPatch', patch: { layout: 'both' } }, true)).status, 202);
+    assert.equal(written().filter((w) => w.message.type === 'notchConfigPatch' && w.message.patch.layout === 'both').at(-1).confirm, true);
+    for (const layout of ['ambos', 'Both', 'janela', 1, null]) assert.equal((await post({ type: 'notchConfigPatch', patch: { layout } }, true)).json.error, 'campo', String(layout));
     // chaves proibidas e módulos que só o PC mexe
     for (const patch of [{ phone: { on: true } }, { Phone: {} }, { api: {} }, { winKey: {} }, { dock: {} }, { shortcuts: [] }, { control: {} }, { usageAccounts: {} }, JSON.parse('{"__proto__":{"x":1}}'), { modules: { chat: false } }, { modules: { work: false } }, {}, [], 'x']) {
       assert.equal((await post({ type: 'notchConfigPatch', patch })).json.error, 'campo', JSON.stringify(patch));

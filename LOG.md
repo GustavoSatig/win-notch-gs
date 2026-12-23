@@ -1036,3 +1036,9 @@
 - É aviso, não proteção: comando muito disfarçado ainda pode passar.
 - Testes: interface 1248, celular 298, hooks e Linux ok (as falhas de tempo passaram isoladas), host ok; cenas `claude-perigo-notch`, `claude-perigo-dock`, `claude-plano-notch` e `superficie-dupla` sem ERRADO. Falta: Claude Code de verdade.
   → desfazer: `git revert` do commit
+
+## 23/12/2026 (ThinkPad): Notch e Dock › Celular e Linux
+- **Notch e Dock › Celular e Linux (parte 6 de 6)** (`#117`): os Ajustes do celular oferecem "Os dois", com confirmação; no Linux, segunda janela do dock (`linux/dock-window.js`), só o nome `notch-dock` com endereço vazio é aceito. Sem resposta em 5 s volta para Notch, só na memória. Na junção: em "Os dois" o status do Linux não depende mais de `dock.status`.
+- **Sem prova:** Electron e i3 de verdade (só testes com falsos). Desligar: `linux.dockWindow: false` no config ou `NOTCH_DOCKWINDOW=0`.
+- Testes: interface 1249, Linux 264, celular ok (falhas de tempo e uma porta ocupada passaram isoladas), `celular-ajustes.test.ps1` e host-lint ok; cenas `celular-ajustes-os-dois`, `celular-notch-ajustes` e `itens-superficie` sem ERRADO.
+  → desfazer: `git revert` do commit

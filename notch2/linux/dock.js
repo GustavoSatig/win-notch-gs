@@ -252,7 +252,9 @@ function createDock({ apps, windows, pinsFile, send, log, toPng, settings, foreg
   }
 
   async function sendStatus(force = false) {
-    if (!dockOn || settings().layout !== 'dock' || dockSettings().status === false) return
+    const mode = settings().layout
+    // em Os dois o status é um item do notch ou do dock (surfaceItems): dock.status só vale em Só dock
+    if (!dockOn || !(mode === 'both' || (mode === 'dock' && dockSettings().status !== false))) return
     try {
       const s = await status()
       const sig = JSON.stringify(s)

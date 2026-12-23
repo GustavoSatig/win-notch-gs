@@ -1,4 +1,4 @@
-import type { ClosedItems, Layout, LayoutVariants, ModuleId, NekoSettings, NotchSettings, NotchSize, OpenPanelMode, StyleSettings, UsageAlertSettings } from './settings'
+import type { ClosedItems, LayoutMode, LayoutVariants, ModuleId, NekoSettings, NotchSettings, NotchSize, OpenPanelMode, StyleSettings, UsageAlertSettings } from './settings'
 import { USAGE_LEVELS } from './settings'
 
 // Ajustes do notch pelo celular (lógica pura, testada em tools/testes/notch-remoto.test.mjs): quais chaves o celular pode mudar, o patch que sai,
@@ -20,7 +20,7 @@ const STYLE_KEYS = ['dockSameAsNotch', 'notch', 'dock', 'limitOnEdge']
 /** O que o celular manda: só as chaves que mudaram; `closed` e `modules` levam só os itens que mudaram */
 export interface PhoneSettingsPatch {
   size?: NotchSize
-  layout?: Layout
+  layout?: LayoutMode
   variant?: LayoutVariants
   thin?: boolean
   openPanel?: OpenPanelMode
@@ -33,6 +33,17 @@ export interface PhoneSettingsPatch {
   neko?: NekoSettings
   style?: StyleSettings
   modules?: Partial<Record<PhoneModuleId, boolean>>
+}
+
+/**
+ * Modos que a tela Aparência oferece: Notch sempre; Dock quando o PC tem dock (ou já está nele); "Os dois" só com a capacidade dockWindow
+ * (ou já ligado, para não esconder a escolha de quem está nela)
+ */
+export function layoutChoices(current: LayoutMode, caps: { dock: boolean; dockWindow: boolean }): { value: LayoutMode; label: string }[] {
+  const out: { value: LayoutMode; label: string }[] = [{ value: 'notch', label: 'Notch' }]
+  if (caps.dock || current === 'dock') out.push({ value: 'dock', label: 'Dock' })
+  if (caps.dockWindow || current === 'both') out.push({ value: 'both', label: 'Os dois' })
+  return out
 }
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
@@ -112,7 +123,7 @@ export function sanitizePatch(raw: unknown, confirmed: boolean): PhoneSettingsPa
         out.size = v
         break
       case 'layout':
-        if ((v !== 'notch' && v !== 'dock') || !confirmed) return null
+        if ((v !== 'notch' && v !== 'dock' && v !== 'both') || !confirmed) return null
         out.layout = v
         break
       case 'variant': {

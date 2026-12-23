@@ -78,6 +78,7 @@ Ajustes (engrenagem do notch) salvam na hora. Dados e log: `~/.local/state/gusta
 
 - `offsetY`: pixels que descem o notch (padrão 0, de -100 a 400). Com 0 ele cobre a polybar; desça o tamanho da barra para ficar embaixo dela.
 - `gpu`: `"off"` desliga a aceleração por GPU (se o driver de vídeo der problema).
+- `dockWindow`: `false` tira a opção "Os dois" dos Ajustes (saída de emergência se a segunda janela não funcionar no seu gerenciador de janelas). Sem a chave vale `true`; a variável `NOTCH_DOCKWINDOW=0` faz o mesmo só naquela abertura.
 
 O host também grava ali `screen` (tela escolhida em "Outra tela") e `places` (posição do notch arrastado, por tela, em fração da tela). Para voltar tudo ao centro: menu do notch › "Voltar pro centro", ou apague essas duas chaves com o notch fechado.
 
@@ -90,6 +91,10 @@ Ajustes › Modo › Dock. Com "Reservar espaço" ligado (Completo e Neko lembra
 - **Cinnamon e outros:** `_NET_WM_STRUT_PARTIAL` na janela do notch. Só funciona se a tela do notch encostar na base da área total das telas (monitor mais baixo, ou alinhado pela base); senão o log avisa e não reserva.
 
 No i3 o clique no app que está na frente não minimiza (o i3 não minimiza janelas): só foca. A polybar/i3bar embaixo continua onde está; o dock fica por cima dela, e a área útil dela não é descontada no i3 (que não publica `_NET_WORKAREA`).
+
+### Os dois (notch e dock ao mesmo tempo)
+
+Ajustes › Modo › Os dois. O notch fica no topo e o dock numa segunda janela, parada no centro da base da tela do notch (só o notch arrasta); a reserva de espaço segue o dock. A segunda janela nasce de um `window.open` da própria página (o mesmo programa, a mesma interface) e recebe o mesmo tratamento da principal: sem foco no clique, recorte pelo SHAPE, sticky no i3 e some com tela cheia. Se ela não abrir em 5 s, o notch volta para o Modo Notch só na memória (o `config.json` guarda "Os dois"). Sem conexão com o X, ou com `linux.dockWindow: false`, a opção não aparece.
 
 ## O que conferir depois de instalar
 

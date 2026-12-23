@@ -8,7 +8,7 @@
 # e o "Fechar" pede para o app fechar (WM_CLOSE) e, se ele não fechar, "Forçar" encerra o processo. Ajuste: dock.menuBandeja (desligado = a espiã some).
 # Mensagens: host -> UI { type = 'tray'; items = @(...); full } (ver ui\src\lib\tray.ts), { type = 'trayCloseState'; id; state }
 #            UI -> host: trayWatch (on, full: liga/desliga a leitura) | trayOpen (clicou num item; mode = 'app' abre o app em vez de clicar no ícone) | trayMenu | trayClose | trayKill
-# Usa: Write-NotchLog, Send-ToUi, Send-Image, Get-AppIconKey, Set-KeyboardMode, Update-StartApps, Get-DockPackageFamily, Send-Capabilities, $script:capsCache,
+# Usa: Test-SurfaceItemOnFor (settings-extra.ps1), Write-NotchLog, Send-ToUi, Send-Image, Get-AppIconKey, Set-KeyboardMode, Update-StartApps, Get-DockPackageFamily, Send-Capabilities, $script:capsCache,
 #      $script:startApps, $script:imageCache, $script:uiReady, $script:core, [Notch2.Native] (do notch2.ps1 e do dock.ps1)
 if ($script:csBundled -notcontains 'tray.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'tray.cs'))) } catch { Write-NotchLog "Bandeja (compilar): $_" } }
 if ($script:csBundled -notcontains 'tray-spy.cs') { try { Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'tray-spy.cs'))) } catch { Write-NotchLog "Bandeja (espião, compilar): $_" } }
@@ -62,6 +62,8 @@ $script:trayClosing  = @{}      # id -> @{ exe; pids; since; state; stuckAt } (f
 #   $settings  Get-NotchSettings (dock.bandeja); $game: Modo Jogo; $fullscreen: app em tela cheia
 function Test-TrayPromotedAllowed($settings, [bool]$game, [bool]$fullscreen) {
     if ($game -or $fullscreen -or $null -eq $settings -or $null -eq $settings.dock) { return $false }
+    # Em "Os dois" os ícones são um item do dock (ligado por padrão); nos outros modos vale dock.bandeja
+    if ($settings.modo -ceq 'ambos') { return (Test-SurfaceItemOnFor $settings 'trayIcons') }
     $settings.dock.bandeja -eq $true
 }
 

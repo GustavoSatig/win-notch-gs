@@ -7,6 +7,7 @@ import { normalizeShortcuts, type Shortcut } from './shortcuts'
 import { DEFAULT_CONTROL_LAYOUT, normalizeControlLayout, type ControlLayout } from './control-layout'
 import { normalizeButtonApps, type ButtonApps } from './button-apps'
 import { DEFAULT_MIC, normalizeMic, type MicSettings } from './mic'
+import { DEFAULT_SURFACE_ITEMS, normalizeSurfaceItems, type SurfaceItems } from './surface-items'
 
 // Ajustes do notch (seção "notch" do config.json, traduzida pelo host)
 export type NotchSize = 'P' | 'M' | 'G'
@@ -109,6 +110,10 @@ export interface DockSettings {
   trayMenu: boolean
   /** borda da tela onde o dock fica: base (padrão) ou topo (só com a capacidade dockTop); o host reserva o espaço nessa borda */
   edge: DockEdge
+  /** esconder sozinho (só no dock completo): o dock some depois que o mouse sai e volta na borda; sem reserva de espaço. Padrão desligado */
+  autoHide: boolean
+  /** ícones que crescem sob o mouse (só transform; desligado com movimento reduzido, ao arrastar e no Modo Jogo). Padrão desligado */
+  magnify: boolean
 }
 
 /** Tecla Win no notch: o host captura a tecla sozinha e abre partes do notch no lugar do Windows */
@@ -234,6 +239,8 @@ export interface NotchSettings {
   control: ControlLayout
   /** app que Captura, Tarefas e Config. abrem no lugar do padrão do sistema (lápis da aba Controle); sem a chave abre o padrão */
   buttonApps: ButtonApps
+  /** o que aparece em repouso no notch e no dock e em que ordem (lib/surface-items.ts); só guarda o que foge do padrão */
+  surfaceItems: SurfaceItems
 }
 
 export type FocusMinutes = 25 | 50
@@ -257,7 +264,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   usageAccounts: {},
   usageAutoRefresh: true,
   neko: DEFAULT_NEKO,
-  dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, openFirst: true, tray: false, trayMenu: true, edge: 'bottom' },
+  dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, openFirst: true, tray: false, trayMenu: true, edge: 'bottom', autoHide: false, magnify: false },
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, tasks: true, altTab: false, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true, printer: true },
   phone: { enabled: false, screen: false, mirror: false, control: false, touchpad: false, screenMinutes: 5 },
@@ -266,10 +273,11 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   style: DEFAULT_STYLE,
   control: DEFAULT_CONTROL_LAYOUT,
   buttonApps: {},
+  surfaceItems: DEFAULT_SURFACE_ITEMS,
 }
 
 /** Ajustes como o host pode mandar: um host ou preview antigo manda sem as chaves novas (ou com display e hideTaskbar booleano, de antes dos modos) */
-export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'api' | 'shortcuts' | 'variant' | 'hideTaskbar' | 'control' | 'buttonApps' | 'mic'>> {
+export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'api' | 'shortcuts' | 'variant' | 'hideTaskbar' | 'control' | 'buttonApps' | 'surfaceItems' | 'mic'>> {
   /** de antes dos modos: dynamic = Neko em repouso nos dois modos */
   display?: 'fixed' | 'dynamic'
   variant?: Partial<LayoutVariants>
@@ -283,6 +291,7 @@ export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' |
   shortcuts?: unknown
   control?: unknown
   buttonApps?: unknown
+  surfaceItems?: unknown
   /** sem a chave (host antigo): atalho padrão */
   mic?: { hotkey?: unknown }
   usageAlerts?: Partial<UsageAlertSettings>
@@ -342,6 +351,8 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     tray: typeof raw.dock?.tray === 'boolean' ? raw.dock.tray : d.dock.tray,
     trayMenu: typeof raw.dock?.trayMenu === 'boolean' ? raw.dock.trayMenu : d.dock.trayMenu,
     edge: raw.dock?.edge === 'top' ? 'top' : 'bottom',
+    autoHide: raw.dock?.autoHide === true,
+    magnify: raw.dock?.magnify === true,
   }
   // Variante: sem ela, o display antigo (dynamic = Neko nos dois modos)
   const legacyNeko = raw.display === 'dynamic'
@@ -392,6 +403,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     style: normalizeStyle(raw.style),
     control: normalizeControlLayout(raw.control),
     buttonApps: normalizeButtonApps(raw.buttonApps),
+    surfaceItems: normalizeSurfaceItems(raw.surfaceItems),
   }
 }
 

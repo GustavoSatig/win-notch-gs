@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
-import { AppWindow, Battery, BatteryCharging, BatteryLow, Bell, Cable, ChevronUp, Gamepad2, Lock, Usb,Volume1, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { AppWindow, Bell, ChevronUp, Gamepad2, LayoutGrid, Usb } from 'lucide-react'
 import { Neko } from './neko'
-import { ClosedChips, type ClosedChipsProps } from './closed-pill'
+import { ChipNode, FixedChips, FocusCountdown, type ClosedChipsProps, type ItemSlot } from './closed-pill'
+import { KeyboardLayout, StatusIcons } from './status-icons'
 import { FileDropHint } from './file-drop-hint'
 import { onHostMessage, send } from '../lib/bridge'
 import { requestAppIcons, useAppIcons } from '../lib/app-icons'
-import { DOCK_MIN_SLOTS, DOCK_NOTICE_MAX_W, DOCK_NOTICE_MIN_W, DOCK_SLOT_W, DRAG_FOCUS_MS, PIN_DRAG_CLICK_GUARD_MS, PIN_DRAG_THRESHOLD, PIN_MOVE_GUARD_MS, applyPinOrder, dockAppTitle, dockDate, dockFlashing, dockIndicator, dockKeyboardLabel, dockMaxWidth, dockOrder, dockSlots, dockStatusTitle, digitSlotCount, slotApp, dragShift, dragTarget, nextLayout, nextVolume, pinMoveFor, reorderPinned, type DockApp, type DockStatus } from '../lib/dock'
+import { DOCK_MIN_SLOTS, DOCK_NOTICE_MAX_W, DOCK_NOTICE_MIN_W, DOCK_SLOT_W, DRAG_FOCUS_MS, PIN_DRAG_CLICK_GUARD_MS, PIN_DRAG_THRESHOLD, PIN_MOVE_GUARD_MS, applyPinOrder, dockAppTitle, dockDate, dockFlashing, dockIndicator, dockMaxWidth, dockOrder, dockSlots, digitSlotCount, slotApp, dragShift, dragTarget, pinMoveFor, reorderPinned, type DockApp } from '../lib/dock'
 import { appBadge, badgeLabel } from '../lib/dock-badge'
 import { closedClockSeconds } from '../lib/closed-clock'
 import { MOODS, type Mood } from '../lib/moods'
@@ -22,6 +23,7 @@ import { useSurfaceView } from '../hooks/use-surface-window'
 import { onSurfaceEvent } from '../lib/surface-docs'
 import { dockUsbTitle } from '../lib/system-icons'
 import type { PanelTarget } from '../lib/shell'
+import { bellLabel, isChipId, type ItemId } from '../lib/surface-items'
 
 const NEKO_WAKE_MS = 300 // parar o mouse na zona do Neko abre o painel
 const DOCK_ITEM = 'button, [data-dock-item]' // apps e botões do dock (clicar neles não abre o painel)
@@ -29,10 +31,14 @@ const DOCK_ITEM = 'button, [data-dock-item]' // apps e botões do dock (clicar n
 interface DockBarProps {
   dock: DockApi
   options: DockSettings
-  /** mesmos chips do notch fechado do topo */
+  /** mesmos chips do notch fechado do topo; `slots` diz o que o dock mostra e em que ordem (lib/surface-items.ts) */
   chips: ClosedChipsProps
-  /** sem os chips (privacidade, microfone, tela vista, agentes, fila, CPU...): na janela do dock de "Os dois" eles são do notch e não rodam aqui */
-  chipsOff?: boolean
+  /** sem os itens fixos (privacidade, microfone, tela vista e a contagem do foco): na janela do dock de "Os dois" eles são do notch e não rodam aqui */
+  noFixed?: boolean
+  /** o módulo Apps está ligado: o botão ⊞ abre a busca de apps; sem ele abre o menu de energia */
+  appsModule?: boolean
+  /** botão ⊞ com o botão direito (e sem o módulo Apps): abre o menu de energia embaixo dele, centrado neste ponto (px da janela) */
+  onPowerMenu?: (x: number) => void
   mood: Mood
   look: NekoLook
   nekoHint: string
@@ -73,11 +79,36 @@ const slotOwners: object[] = []
 
 const pressKey = (key: TaskbarKey) => send({ type: 'taskbarKey', key })
 
+/** Centro horizontal (px da janela) do botão: o menu abre embaixo dele */
+const centerOf = (el: HTMLElement) => {
+  const r = el.getBoundingClientRect()
+  return r.x + r.width / 2
+}
+
+// A parte do dock que vem depois dos apps, em corridas de itens do mesmo grupo: cada grupo mantém o espaçamento que sempre teve
+// (chips: 10 px; bandeja e status: 2 px; hora e data: um bloco só; sino e canto: juntos). O Neko, o ⊞ e os apps ficam à esquerda
+type RunKind = 'chips' | 'sys' | 'clock' | 'end'
+interface Run {
+  kind: RunKind
+  slots: ItemSlot[]
+}
+const runKind = (id: ItemId): RunKind => (isChipId(id) ? 'chips' : id === 'trayIcons' || id === 'tray' || id === 'status' ? 'sys' : id === 'time' || id === 'date' ? 'clock' : 'end')
+function groupRuns(slots: readonly ItemSlot[]): Run[] {
+  const runs: Run[] = []
+  for (const slot of slots) {
+    const kind = runKind(slot.id)
+    const last = runs[runs.length - 1]
+    if (last && last.kind === kind) last.slots.push(slot)
+    else runs.push({ kind, slots: [slot] })
+  }
+  return runs
+}
+
 /** Destinos dos botões do dock: apps = busca e fixados; device = aba Note (rede, som, bateria); notices = central de avisos; calendar = Agenda (hora) */
 export type DockPart = PanelTarget
 
 // Dock dentro do notch fechado: Neko (abre o painel), apps fixados e abertos, chips, status, hora e data
-export function DockBar({ dock, options, chips, chipsOff = false, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onOpenNotifs, onAppMenu, onAppHover, onTrayMenu, trayOpen, trayIcons, trayActions, unread, onDesktop }: DockBarProps) {
+export function DockBar({ dock, options, chips, noFixed = false, appsModule = true, onPowerMenu, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onOpenNotifs, onAppMenu, onAppHover, onTrayMenu, trayOpen, trayIcons, trayActions, unread, onDesktop }: DockBarProps) {
   const { apps, foreground, status, badges, launching, actions } = dock
   const icons = useAppIcons()
   const canTray = useCan('tray')
@@ -107,7 +138,11 @@ export function DockBar({ dock, options, chips, chipsOff = false, mood, look, ne
   const shownApps = pending && pending.base === apps ? applyPinOrder(apps, pending.keys) : apps
 
   // Com "Abertos primeiro" os apps com janela vêm antes dos fechados (a ordem de cada grupo não muda); o que não cabe rola para os lados
-  const list = useMemo(() => dockOrder(options.openApps ? shownApps : shownApps.filter((a) => a.pinned), options.openFirst), [shownApps, options.openApps, options.openFirst])
+  // O item "Apps" desligado tira a lista inteira (a barra fica só com o resto)
+  const slots = chips.slots
+  const slotOn = (id: ItemId) => slots.some((s) => s.id === id && s.on)
+  const appsOn = slotOn('apps')
+  const list = useMemo(() => (appsOn ? dockOrder(options.openApps ? shownApps : shownApps.filter((a) => a.pinned), options.openFirst) : []), [shownApps, options.openApps, options.openFirst, appsOn])
   const dragFrom = drag ? list.findIndex((a) => a.key === drag.key) : -1
   const { shown } = dockSlots(list.length, chrome, maxW)
   const count = list.length
@@ -205,6 +240,118 @@ export function DockBar({ dock, options, chips, chipsOff = false, mood, look, ne
   }
   const stopWake = () => window.clearTimeout(wake.current)
 
+  // A cauda: tudo o que vem depois dos apps, na ordem dos Ajustes
+  const dockedChips = { ...chips, docked: true }
+  const tailRuns = groupRuns(slots.filter((s) => s.id !== 'neko' && s.id !== 'windows' && s.id !== 'apps'))
+  const firstChips = tailRuns.findIndex((r) => r.kind === 'chips')
+  const firstClock = tailRuns.findIndex((r) => r.kind === 'clock')
+  const renderRun = (run: Run, index: number): ReactNode => {
+    const key = `${run.kind}-${run.slots[0].id}`
+    if (run.kind === 'chips') {
+      return (
+        <div key={key} className="flex items-center gap-2.5 empty:hidden">
+          {index === firstChips && !noFixed && <FixedChips onScreenView={chips.onScreenView} />}
+          {run.slots.map(({ id, on }) => (
+            <Fragment key={id}>
+              {on && isChipId(id) && <ChipNode id={id} {...dockedChips} />}
+              {id === 'fps' && !noFixed && chips.focus && <FocusCountdown focus={chips.focus} />}
+            </Fragment>
+          ))}
+        </div>
+      )
+    }
+    if (run.kind === 'sys') {
+      return (
+        <div key={key} className="flex items-center gap-0.5">
+          {run.slots.map(({ id, on }) => {
+            if (!on) return null
+            if (id === 'trayIcons') {
+              return (
+                <div key={id} ref={trayRef} className="flex items-center empty:hidden">
+                  {trayShown.map((item) => (
+                    <DockTrayIcon
+                      key={item.id}
+                      item={item}
+                      icon={item.icon ? icons.get(item.icon) : undefined}
+                      onOpen={() => {
+                        if (item.open === 'note') onOpenPart('device')
+                        else if (item.open === 'none') trayActions.windows()
+                        else trayActions.open(item.id)
+                      }}
+                      onMenu={() => (item.menu ? trayActions.menu(item.id) : trayActions.windows())}
+                    />
+                  ))}
+                </div>
+              )
+            }
+            if (id === 'tray') {
+              return (
+                <Fragment key={id}>
+                  {canTray && drives.items.length > 0 && (
+                    <DockButton label={dockUsbTitle(drives.items.length)} active={trayOpen} onClick={(event) => onTrayMenu(centerOf(event.currentTarget))} width={24}>
+                      <Usb size={14} />
+                    </DockButton>
+                  )}
+                  {canTray && (
+                    <DockButton label="Bandeja" active={trayOpen} onClick={(event) => onTrayMenu(centerOf(event.currentTarget))} width={22}>
+                      <ChevronUp size={14} />
+                    </DockButton>
+                  )}
+                </Fragment>
+              )
+            }
+            return (
+              <Fragment key={id}>
+                {status && <StatusIcons status={status} onClick={() => onOpenPart('device')} />}
+                {status?.kb && <KeyboardLayout kb={status.kb} />}
+              </Fragment>
+            )
+          })}
+        </div>
+      )
+    }
+    if (run.kind === 'clock') {
+      // hora e data são um bloco só (a data embaixo da hora), no lugar de quem vier primeiro
+      const timeOn = slotOn('time')
+      const dateOn = slotOn('date')
+      if (index !== firstClock || (!timeOn && !dateOn)) return null
+      return <DockClock key={key} seconds={closedClockSeconds(chips.items.seconds, game)} time={timeOn} date={dateOn} onClick={() => onOpenPart('calendar')} />
+    }
+    return (
+      <div key={key} className="flex items-center">
+        {run.slots.map(({ id, on }) => {
+          if (!on) return null
+          if (id === 'bell') {
+            return (
+              <DockButton key={id} label={bellLabel(unread)} onClick={() => onOpenPart('notices')}>
+                <span className="relative grid place-items-center">
+                  <Bell size={14} />
+                  {unread > 0 && <span className="absolute -top-0.5 -right-0.5 size-[6px] rounded-full bg-amber-300 ring-2 ring-[color:var(--bg-mid,#0d0d12)]" />}
+                </span>
+              </DockButton>
+            )
+          }
+          return (
+            <button
+              key={id}
+              type="button"
+              data-dock-item
+              title="Área de trabalho"
+              aria-label="Mostrar a área de trabalho"
+              onClick={() => {
+                onDesktop?.()
+                pressKey('desktop')
+              }}
+              className="group grid h-8 w-2.5 place-items-center"
+            >
+              <span className="h-5 w-px bg-white/15 transition-all group-hover:w-[3px] group-hover:rounded-full group-hover:bg-white/50" />
+            </button>
+          )
+        })}
+      </div>
+    )
+  }
+
   return (
     <div data-file-drop className="relative flex h-full items-center justify-center">
       <FileDropHint />
@@ -221,21 +368,51 @@ export function DockBar({ dock, options, chips, chipsOff = false, mood, look, ne
         }}
       >
         <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            data-dock-item
-            title={game ? 'Modo Jogo ativo' : [NEKO_NAME, MOODS[mood].label, nekoHint].filter(Boolean).join(' · ')}
-            aria-label="Abrir o painel"
-            onClick={() => onOpen()}
-            onPointerEnter={startWake}
-            onPointerLeave={stopWake}
-            className="grid h-9 min-w-9 place-items-center rounded-full px-1 transition hover:bg-white/[0.07]"
-          >
-            {game ? <Gamepad2 size={18} className="text-emerald-400" /> : <Neko mood={mood} look={look} size={24} animated={false} title="" />}
-          </button>
-          <div ref={noticeRef} className="flex shrink-0">
-            {notice?.(noticeMax)}
-          </div>
+          {slots.map(({ id, on }) => {
+            if (id === 'neko') {
+              return (
+                <Fragment key="neko">
+                  {on && (
+                    <button
+                      type="button"
+                      data-dock-item
+                      title={game ? 'Modo Jogo ativo' : [NEKO_NAME, MOODS[mood].label, nekoHint].filter(Boolean).join(' · ')}
+                      aria-label="Abrir o painel"
+                      onClick={() => onOpen()}
+                      onPointerEnter={startWake}
+                      onPointerLeave={stopWake}
+                      className="grid h-9 min-w-9 place-items-center rounded-full px-1 transition hover:bg-white/[0.07]"
+                    >
+                      {game ? <Gamepad2 size={18} className="text-emerald-400" /> : <Neko mood={mood} look={look} size={24} animated={false} title="" />}
+                    </button>
+                  )}
+                  <div ref={noticeRef} className="flex shrink-0">
+                    {notice?.(noticeMax)}
+                  </div>
+                </Fragment>
+              )
+            }
+            if (id !== 'windows' || !on) return null
+            // ⊞: o clique abre a busca de apps (sem o módulo Apps, o menu de energia); o botão direito abre o menu de energia no lugar do ícone
+            return (
+              <DockButton
+                key="windows"
+                label={appsModule ? 'Apps (botão direito: energia)' : 'Energia'}
+                onClick={(event) => {
+                  if (appsModule) onOpenPart('apps', { keyboard: true })
+                  else onPowerMenu?.(centerOf(event.currentTarget))
+                }}
+                onContextMenu={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  onPowerMenu?.(centerOf(event.currentTarget))
+                }}
+                width={32}
+              >
+                <LayoutGrid size={16} />
+              </DockButton>
+            )
+          })}
           {list.length > 0 && <Separator />}
         </div>
 
@@ -271,74 +448,7 @@ export function DockBar({ dock, options, chips, chipsOff = false, mood, look, ne
 
         <div className="flex shrink-0 items-center gap-2.5">
           <Separator />
-          <div className="flex items-center gap-2.5 empty:hidden">{!chipsOff && <ClosedChips {...chips} docked />}</div>
-          <div className="flex items-center gap-0.5">
-            <div ref={trayRef} className="flex items-center empty:hidden">
-              {trayShown.map((item) => (
-                <DockTrayIcon
-                  key={item.id}
-                  item={item}
-                  icon={item.icon ? icons.get(item.icon) : undefined}
-                  onOpen={() => {
-                    if (item.open === 'note') onOpenPart('device')
-                    else if (item.open === 'none') trayActions.windows()
-                    else trayActions.open(item.id)
-                  }}
-                  onMenu={() => (item.menu ? trayActions.menu(item.id) : trayActions.windows())}
-                />
-              ))}
-            </div>
-            {canTray && drives.items.length > 0 && (
-              <DockButton
-                label={dockUsbTitle(drives.items.length)}
-                active={trayOpen}
-                onClick={(event) => {
-                  const r = event.currentTarget.getBoundingClientRect()
-                  onTrayMenu(r.x + r.width / 2)
-                }}
-                width={24}
-              >
-                <Usb size={14} />
-              </DockButton>
-            )}
-            {canTray && (
-              <DockButton
-                label="Bandeja"
-                active={trayOpen}
-                onClick={(event) => {
-                  const r = event.currentTarget.getBoundingClientRect()
-                  onTrayMenu(r.x + r.width / 2)
-                }}
-                width={22}
-              >
-                <ChevronUp size={14} />
-              </DockButton>
-            )}
-            {options.status && status && <DockStatusIcons status={status} onClick={() => onOpenPart('device')} />}
-            {options.status && status?.kb && <DockKeyboard kb={status.kb} />}
-          </div>
-          {chips.items.time && <DockClock seconds={closedClockSeconds(chips.items.seconds, game)} date={options.date} onClick={() => onOpenPart('calendar')} />}
-          <div className="flex items-center">
-            <DockButton label={unread > 0 ? `Avisos do notch (${unread} ${unread === 1 ? 'novo' : 'novos'})` : 'Avisos do notch'} onClick={() => onOpenPart('notices')}>
-              <span className="relative grid place-items-center">
-                <Bell size={14} />
-                {unread > 0 && <span className="absolute -top-0.5 -right-0.5 size-[6px] rounded-full bg-amber-300 ring-2 ring-[color:var(--bg-mid,#0d0d12)]" />}
-              </span>
-            </DockButton>
-            <button
-              type="button"
-              data-dock-item
-              title="Área de trabalho"
-              aria-label="Mostrar a área de trabalho"
-              onClick={() => {
-                onDesktop?.()
-                pressKey('desktop')
-              }}
-              className="group grid h-8 w-2.5 place-items-center"
-            >
-              <span className="h-5 w-px bg-white/15 transition-all group-hover:w-[3px] group-hover:rounded-full group-hover:bg-white/50" />
-            </button>
-          </div>
+          {tailRuns.map(renderRun)}
         </div>
       </div>
     </div>
@@ -383,12 +493,14 @@ function DockButton({
   children,
   width = 28,
   active = false,
+  onContextMenu,
 }: {
   label: string
   onClick: (event: MouseEvent<HTMLButtonElement>) => void
   children: ReactNode
   width?: number
   active?: boolean
+  onContextMenu?: (event: MouseEvent<HTMLButtonElement>) => void
 }) {
   return (
     <button
@@ -398,6 +510,7 @@ function DockButton({
       aria-label={label}
       aria-pressed={active || undefined}
       onClick={onClick}
+      onContextMenu={onContextMenu}
       className={`grid h-8 shrink-0 place-items-center rounded-lg transition hover:bg-white/10 hover:text-white active:scale-95 ${active ? 'bg-white/[0.14] text-white' : 'text-white/65'}`}
       style={{ width }}
     >
@@ -591,75 +704,11 @@ function DockSlot({ app, icon, toasts, onNotifs, foreground, launching, actions,
   )
 }
 
-// Rede, som e bateria: um botão só (abre a aba Note)
-function DockStatusIcons({ status, onClick }: { status: DockStatus; onClick: () => void }) {
-  // Volume que a roda já pediu e o host ainda não confirmou (vários passos seguidos partem do último, não do status velho)
-  const asked = useRef<number | null>(null)
-  useEffect(() => {
-    asked.current = null
-  }, [status.volume])
-  const Net = status.net === 'wifi' ? Wifi : status.net === 'cable' ? Cable : WifiOff
-  const Vol = status.muted ? VolumeX : (status.volume ?? 0) < 40 ? Volume1 : Volume2
-  const low = status.battery !== null && status.battery <= 20 && !status.charging
-  const Bat = status.charging ? BatteryCharging : low ? BatteryLow : Battery
-  return (
-    <button
-      type="button"
-      data-dock-item
-      title={dockStatusTitle(status)}
-      aria-label="Rede, som e bateria"
-      onClick={onClick}
-      onWheel={(event) => {
-        if (status.volume === null) return
-        const from = asked.current ?? status.volume
-        const to = nextVolume(from, event.deltaY)
-        if (to === from) return
-        asked.current = to
-        send({ type: 'volume', value: to })
-      }}
-      className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-1.5 text-white/70 transition hover:bg-white/10 hover:text-white active:scale-95"
-    >
-      <span className="relative flex">
-        <Net size={14} className={status.net === 'none' ? 'text-white/35' : undefined} />
-        {/* VPN de cliente ligada: cadeado de 8 px no canto do ícone de rede (a contagem fica na dica) */}
-        {(status.vpn ?? 0) > 0 && <Lock size={8} strokeWidth={3} data-dock-vpn className="absolute -right-1 -bottom-0.5 rounded-[2px] bg-black/70 text-emerald-300" />}
-      </span>
-      {status.volume !== null && <Vol size={14} className={status.muted ? 'text-white/35' : undefined} />}
-      {status.battery !== null && (
-        <span className={`flex items-center gap-0.5 ${low ? 'text-rose-300' : ''}`}>
-          <Bat size={14} />
-          <span className="text-[11px] font-semibold tabular-nums">{status.battery}%</span>
-        </span>
-      )}
-    </button>
-  )
-}
-
-// Indicador do teclado ("ABNT", "US"): só com mais de um layout instalado; clicar troca para o próximo (na janela em primeiro plano)
-function DockKeyboard({ kb }: { kb: NonNullable<DockStatus['kb']> }) {
-  const label = dockKeyboardLabel(kb)
-  const name = kb.layouts.find((l) => l.id === kb.current)?.name
-  return (
-    <button
-      type="button"
-      data-dock-item
-      title={`Teclado: ${name || label} (clique troca)`}
-      aria-label={`Teclado ${label}: trocar o layout`}
-      onClick={() => {
-        const id = nextLayout(kb)
-        if (id) send({ type: 'kbLayout', id })
-      }}
-      className="grid h-8 shrink-0 place-items-center rounded-lg px-1.5 text-[11px] font-semibold text-white/70 transition hover:bg-white/10 hover:text-white active:scale-95"
-    >
-      {label}
-    </button>
-  )
-}
-
-// Hora (e data embaixo): só este trecho redesenha a cada minuto (ou segundo; no Modo Jogo o `seconds` já chega falso). Clique abre a Agenda; a dica tem a data por extenso
-function DockClock({ seconds, date, onClick }: { seconds: boolean; date: boolean; onClick: () => void }) {
-  const now = useClock(seconds ? 1000 : 60_000)
-  const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: seconds ? '2-digit' : undefined })
+// Hora (e data embaixo): só este trecho redesenha a cada minuto (ou segundo; no Modo Jogo o `seconds` já chega falso). Clique abre a Agenda; a dica tem a data por extenso.
+// Só a data (item Hora desligado em "Os dois"): a data sozinha, em uma linha
+function DockClock({ seconds, time, date, onClick }: { seconds: boolean; time: boolean; date: boolean; onClick: () => void }) {
+  const now = useClock(time && seconds ? 1000 : 60_000)
+  const text = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: seconds ? '2-digit' : undefined })
   return (
     <button
       type="button"
@@ -669,8 +718,8 @@ function DockClock({ seconds, date, onClick }: { seconds: boolean; date: boolean
       onClick={onClick}
       className="-mx-1 flex h-8 shrink-0 flex-col items-end justify-center rounded-lg px-1 leading-none transition hover:bg-white/10 active:scale-95"
     >
-      <span className="text-[12.5px] font-semibold tracking-wide text-white/90 tabular-nums">{time}</span>
-      {date && <span className="mt-[3px] text-[10px] font-medium text-white/50 tabular-nums">{dockDate(now)}</span>}
+      {time && <span className="text-[12.5px] font-semibold tracking-wide text-white/90 tabular-nums">{text}</span>}
+      {date && <span className={`text-[10px] font-medium tabular-nums ${time ? 'mt-[3px] text-white/50' : 'text-[11.5px] text-white/70'}`}>{dockDate(now)}</span>}
     </button>
   )
 }

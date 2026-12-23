@@ -14,7 +14,7 @@
 # - Reserva (AppBar): no Modo Dock, com "Reservar espaço" da variante em uso (Completo e Neko lembram cada um); com a barra do Windows visível, fica acima dela.
 # Mensagens da interface: dockWatch | dockClick | dockLaunch | dockWindow | dockPin | dockPinMove
 # Mensagens para a interface: dock (apps, foreground) | dockStatus (rede, volume, bateria) | dockAttention (window, on)
-# Usa: $DATA, $win, $DOCK_EDGE_GAP, $DOCK_TOP_GAP, $DOCK_PILL_H, Send-ToUi, Write-NotchLog, Set-KeyboardMode, Test-DockMode, Restore-NotchPlace, $script:taskbarOn (taskbar.ps1),
+# Usa: Test-SurfaceItemOn (settings.ps1), $DATA, $win, $DOCK_EDGE_GAP, $DOCK_TOP_GAP, $DOCK_PILL_H, Send-ToUi, Write-NotchLog, Set-KeyboardMode, Test-DockMode, Restore-NotchPlace, $script:taskbarOn (taskbar.ps1),
 #      $script:notchSettings, $script:monitor, $script:zoomFactor, e do bloco APPS: $script:startApps, $script:startAppIds, $script:startAppsAt, $APPS_FILE,
 #      Update-StartApps, Get-PinnedApps, Get-AppIconKey, Get-ExeName, Invoke-AppsAction, Get-NetLinks, [Notch2.Native], [Notch2.Audio], [Notch2.Sys]
 if ($script:csBundled -notcontains 'dock.cs') { try { Add-Type -ReferencedAssemblies WindowsBase -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'dock.cs'))) } catch { Write-NotchLog "Dock (compilar): $_" } }
@@ -195,7 +195,10 @@ function Get-DockReservePx($settings, [bool]$dockMode, [double]$zoom, [double]$s
     # Os dois (modo 'ambos'): o dock é sempre o completo, na base; vale dock.reservar, sem olhar variante nem Modo fino (o fino afina só o notch)
     # Modo fino: em repouso só o Neko sentado (como no Dock · Neko), então vale a reserva do Neko
     $both = ($settings.modo -eq 'ambos')
-    $wanted = $(if (-not $both -and ($settings.variante.dock -eq 'neko' -or $settings.fino -eq $true)) { $settings.dock.reservarNeko } else { $settings.dock.reservar })
+    $nekoOnly = (-not $both -and ($settings.variante.dock -eq 'neko' -or $settings.fino -eq $true))
+    # Esconder sozinho (só no dock completo): o dock desce e some, então não reserva espaço
+    if (-not $nekoOnly -and $settings.dock.esconderSozinho -eq $true) { return 0 }
+    $wanted = $(if ($nekoOnly) { $settings.dock.reservarNeko } else { $settings.dock.reservar })
     if (-not $wanted) { return 0 }
     # Folga até a borda: 6 px de CSS na base, nenhuma no topo (a barra fica colada)
     $gap = $(if ((Get-DockReserveEdge $settings) -eq 'top') { $DOCK_TOP_GAP } else { $DOCK_EDGE_GAP })
@@ -481,7 +484,7 @@ function Get-DockKeyboard {
 }
 
 function Send-DockStatus([switch]$Force) {
-    if (-not $script:dockOn -or -not (Test-DockMode) -or -not $script:notchSettings.dock.status) { return }
+    if (-not $script:dockOn -or -not (Test-SurfaceItemOn 'status')) { return }   # o status só é lido se o notch ou o dock o mostram
     $s = Get-DockStatus
     $sig = "$($s.net)|$($s.volume)|$($s.muted)|$($s.battery)|$($s.charging)|$($s.kb.current)|$(@($s.kb.layouts).Count)|$($s.vpn)"
     if ($Force -or $sig -ne $script:dockStatusSig) { $script:dockStatusSig = $sig; Send-ToUi $s }

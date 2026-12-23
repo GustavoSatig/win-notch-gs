@@ -27,6 +27,7 @@ function New-FakeTimer([string]$name, [bool]$on = $true, [double]$seconds = 5) {
 $MEDIA_INTERVAL_MS = 1500; $MEDIA_CLOSED_MS = 3000; $BATTERY_EVERY_MIN = 2
 $script:panelOpen = $false; $script:uiReady = $true; $script:dockOn = $true; $script:trayWatching = $true
 $script:notchSettings = @{ fechado = @{ sistema = $true; bateria = $true } }
+function Test-SurfaceItemOn([string]$id) { [bool]$script:notchSettings.fechado[@{ system = 'sistema'; battery = 'bateria' }[$id]] }   # o do settings.ps1, sem o resto dele
 $script:batteryAt = (Get-Date).AddMinutes(-10)
 $script:desktopAsk = $null
 $script:gameOn = $false; $script:fullscreen = $false; $script:notchFsHidden = $false; $script:fsGame = $false

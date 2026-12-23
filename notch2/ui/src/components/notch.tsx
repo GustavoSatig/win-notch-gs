@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
-import { ClosedPill, type ClosedChipsProps } from './closed-pill'
+import { ClosedPill, type ClosedChipsProps, type ItemSlot } from './closed-pill'
 import { HangingMascot, SittingMascot } from './mascot'
 import { ThinLine } from './thin-line'
 import { DockBar } from './dock-bar'
@@ -37,7 +37,7 @@ import { useClaude } from '../hooks/use-claude'
 import { useNow } from '../hooks/use-now'
 import { useMedia } from '../hooks/use-media'
 import { useDevice } from '../hooks/use-device'
-import { batteryItemOn } from '../lib/closed-battery'
+import { chipItems, slotsFor, SURFACE_ITEMS, type ItemsSource } from '../lib/surface-items'
 import { useGameMode } from '../hooks/use-game'
 import { useKeyOsd } from '../hooks/use-key-osd'
 import { usePhoneClipCard } from '../hooks/use-phone-transfer'
@@ -103,7 +103,7 @@ import { CLOSED_MIN_W, DONE_NEXT_W, NO_AUTO_OPEN, QUESTION_MAX_H, SIZES, THIN_IS
 import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, DOCK_WINDOW_MARGIN, dockJumpFit, dockMenuHeight, dockPeekSize, type DockEdge, type DockThumbSlot, type DockWindowAction } from '../lib/dock'
 import { GLOW_MARGIN, NEKO_SEAT, notchCenter } from '../lib/bounds'
 import { SELF_CARDS, type CardKind } from '../lib/surface'
-import { itemsForSurface, partSurface, resolveSurfaces, type SurfaceId, type SurfacesInput } from '../lib/surface-owner'
+import { partSurface, resolveSurfaces, type SurfaceId, type SurfacesInput } from '../lib/surface-owner'
 import { anyFocus } from '../lib/surface-docs'
 import { trayMenuHeight } from '../lib/tray'
 import { useDrives } from '../hooks/use-drives'
@@ -354,6 +354,15 @@ export function Notch() {
   const docked = placement.layout === 'dock'
   const dockEdge: DockEdge = docked && placement.edge === 'top' ? 'top' : 'bottom' // borda do dock (no topo: colado, com o cartão abaixo)
   const canLayout = docked || canDock // "Virar notch" sempre volta; "Virar dock" só com o dock
+  // O que aparece em repouso em cada superfície, na ordem dos Ajustes (lib/surface-items.ts); item de módulo desligado não aparece
+  const itemsSource: ItemsSource = { layout: docked ? 'dock' : both ? 'both' : 'notch', closed: settings.closed, dock: settings.dock, surfaceItems: settings.surfaceItems }
+  const liveSlots = (surface: SurfaceId): ItemSlot[] =>
+    slotsFor(itemsSource, surface).map(({ id, on }) => {
+      const module = SURFACE_ITEMS[id].module
+      return { id, on: on && (!module || active[module]) }
+    })
+  const notchSlots = liveSlots('notch')
+  const dockSlots = liveSlots('dock')
   const appIcons = useAppIcons()
   const screens = useScreens()
   const fps = useFps()
@@ -383,6 +392,7 @@ export function Notch() {
     layout: both ? 'both' : docked ? 'dock' : 'notch',
     variant: bothWanted ? { notch: 'strip', dock: 'full' } : settings.variant,
     thin: settings.thin,
+    notchEmpty: both && !notchSlots.some((slot) => slot.on), // "Os dois" com nada ligado no notch: ele vira a linha do Modo fino
     floating,
     dragging,
     game,
@@ -419,7 +429,8 @@ export function Notch() {
   // O host só observa as janelas com o dock à mostra (no Dock · Neko, só com o mouse em cima, um aviso ou um cartão)
   // ou, no Modo Notch, com o painel aberto na aba Apps (prévia das janelas dos fixados)
   const dockVisible = docked && resolveSurfaces(surfaceInput, panelAt, menuAt).dock.dockVisible
-  const dock = useDock(docked ? dockVisible : both || (canDock && active.apps && open && tab === 'apps' && !settingsOpen && !noticesOpen))
+  const statusInNotch = !docked && notchSlots.some((slot) => slot.id === 'status' && slot.on) // o status vem da mesma leitura do dock
+  const dock = useDock(docked ? dockVisible : both || statusInNotch || (canDock && active.apps && open && tab === 'apps' && !settingsOpen && !noticesOpen))
   const dockThumbs = useDockThumbs()
   // Visão de tarefas: o host só observa as janelas (e desenha as miniaturas) com ela aberta
   const windowsView = useWindowsView(open && windowsOpen && can(capabilities, 'windowsView'))
@@ -435,7 +446,7 @@ export function Notch() {
   const cardWin: Window = dockWin ? dockWin.win : window // a janela em que os cartões do dock aparecem (a do dock, em "Os dois")
   const jumpRows = appMenuApp ? dockJumpFit(appMenuApp, jumpList.length, view(cardWin)) : 0
   // Bandeja: o menu do "^" pede a lista completa; só o dock à mostra (com a opção ligada e fora do Modo Jogo) pede só os ícones promovidos
-  const showTrayIcons = (docked || both) && settings.dock.tray && can(capabilities, 'tray') && !game
+  const showTrayIcons = (docked || both) && dockSlots.some((slot) => slot.id === 'trayIcons' && slot.on) && can(capabilities, 'tray') && !game
   const tray = useTray(menus.tray ? 'full' : showTrayIcons && (dockVisible || both) ? 'promoted' : 'off')
   const drives = useDrives() // unidades removíveis: contam na altura do menu do "^"
   // Prévia: só com o app ainda tendo janelas (fechou a última pelo ×: o cartão some)
@@ -885,11 +896,8 @@ export function Notch() {
     else if (dockNotice.kind === 'printer') printer.dismiss()
     else clearSummary()
   }
-  // Os mesmos chips do notch fechado do topo (o dock reaproveita). Em "Os dois" cada janela mostra só os seus (itemsForSurface)
-  const allItems = { ...settings.closed, media: settings.closed.media && active.media, queue: settings.closed.queue && active.queue, usage: settings.closed.usage && active.usage, agents: settings.closed.agents && active.agents, battery: batteryItemOn(settings.closed.battery, docked, settings.dock.status) }
-  const shownItems = both ? itemsForSurface(allItems, 'notch') : allItems
-  const chips: ClosedChipsProps = {
-    items: shownItems,
+  // Os mesmos chips do notch fechado do topo (o dock reaproveita); cada superfície mostra os seus itens (slots), na ordem dos Ajustes
+  const chipBase: Omit<ClosedChipsProps, 'slots' | 'items'> = {
     limit,
     limitLabel,
     playing,
@@ -905,7 +913,8 @@ export function Notch() {
     onOpen: (target) => openPart(target),
     onScreenView: screenShare.showCard,
   }
-  const dockChips: ClosedChipsProps = { ...chips, items: itemsForSurface(allItems, 'dock') }
+  const chips: ClosedChipsProps = { ...chipBase, slots: docked ? dockSlots : notchSlots, items: chipItems((docked ? dockSlots : notchSlots).filter((slot) => slot.on).map((slot) => slot.id), settings.closed) }
+  const dockChips: ClosedChipsProps = { ...chipBase, slots: dockSlots, items: chipItems(dockSlots.filter((slot) => slot.on).map((slot) => slot.id), settings.closed) }
 
   const focusSession = useCallback((project: string, origin: ClaudeSessionOrigin) => send({ type: 'focus', project, origin }), [])
   const mediaAction = useCallback((id: string, action: MediaAction) => send({ type: 'media', id, action }), [])
@@ -1143,6 +1152,12 @@ export function Notch() {
     dismissPeek()
     openMenuAt({ kind: 'app', key, x }, 'dock')
   }
+  const onDockPowerMenu = (x: number) => {
+    window.clearTimeout(closeTimer.current)
+    window.clearTimeout(dockCloseTimer.current)
+    dismissPeek()
+    openMenuAt({ kind: 'power', x }, 'dock')
+  }
   const onDockTrayMenu = (x: number) => {
     window.clearTimeout(closeTimer.current)
     window.clearTimeout(dockCloseTimer.current)
@@ -1190,6 +1205,8 @@ export function Notch() {
         trayActions={trayActions}
         unread={unread}
         onTrayMenu={onDockTrayMenu}
+        appsModule={active.apps}
+        onPowerMenu={onDockPowerMenu}
       />
   )
   const cardContent = card ? cardNodes[card] : null
@@ -1200,7 +1217,7 @@ export function Notch() {
       dock={{ ...dock, actions: dockActions }}
       options={settings.dock}
       chips={dockChips}
-      chipsOff
+      noFixed
       mood={mood}
       look={look}
       nekoHint={nekoHint}
@@ -1218,6 +1235,8 @@ export function Notch() {
       trayActions={trayActions}
       unread={unread}
       onTrayMenu={onDockTrayMenu}
+      appsModule={active.apps}
+      onPowerMenu={onDockPowerMenu}
     />
   )
   // Base do Modo Dock: Neko sentado ou o dock
@@ -1303,7 +1322,9 @@ export function Notch() {
       >
         {mode === 'hidden' && <HangingMascot mood={mood} />}
         {mode === 'thin' && <ThinLine />}
-        {mode === 'closed' && <ClosedPill {...chips} mood={mood} look={look} nekoHint={nekoHint} game={game} onWidth={setPillW} clickable={settings.openPanel === 'click'} />}
+        {mode === 'closed' && (
+          <ClosedPill {...chips} mood={mood} look={look} nekoHint={nekoHint} game={game} onWidth={setPillW} clickable={settings.openPanel === 'click'} status={dock.status} unread={unread} onOpenPart={(part) => openPart(part)} />
+        )}
         {cardContent}
       </NotchSurface>
     )}

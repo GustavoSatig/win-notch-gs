@@ -400,7 +400,7 @@ test('VP5: o aviso do Modo Jogo é um cartão de 6 s, vai ao sino só com rótul
   assert.equal(remote.MIRROR_KIND.vpnNotice, 'skip')
   assert.match(read('../../src/components/notch.tsx'), /shows\('vpnGame'\) && vpnNotice\.notice/)
   assert.match(read('../../src/components/notices-view.tsx'), /vpn: ShieldAlert/)
-  assert.match(read('../../src/components/dock-bar.tsx'), /\(status\.vpn \?\? 0\) > 0 && <Lock size=\{8\}/)
+  assert.match(read('../../src/components/status-icons.tsx'), /\(status\.vpn \?\? 0\) > 0 && <Lock size=\{8\}/)
 })
 
 test('VP5: o celular só recebe o número de VPNs ligadas (control-logic) e o chip não leva nome', async () => {

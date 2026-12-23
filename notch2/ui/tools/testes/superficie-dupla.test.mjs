@@ -8,8 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const { resolveSurface } = await import('../../src/lib/surface.ts')
-const { CARD_KINDS, cardOwner, partSurface, resolveSurfaces, itemsForSurface } = await import('../../src/lib/surface-owner.ts')
-const { DEFAULT_SETTINGS } = await import('../../src/lib/settings.ts')
+const { CARD_KINDS, cardOwner, partSurface, resolveSurfaces } = await import('../../src/lib/surface-owner.ts')
 const { searchCommands } = await import('../../src/lib/launcher.ts')
 
 const NONE = {
@@ -117,19 +116,12 @@ test('Os dois: ordem no dock = menu, app, bandeja, energia, painel, prévia', ()
   assert.equal(both({ appPeek: true }, 'dock', 'dock').dock.card, 'appPeek')
 })
 
-test('itens em repouso: o que não aparece numa janela não roda nela', () => {
-  const all = { ...DEFAULT_SETTINGS.closed, mascot: true, time: true, seconds: true, media: true, limit: true, system: true, queue: true, fps: true, usage: true, agents: true, battery: true }
-  const n = itemsForSurface(all, 'notch')
-  assert.equal(n.mascot, false)
-  assert.equal(n.time, true)
-  assert.equal(n.seconds, true)
-  assert.equal(n.system, true)
-  const d = itemsForSurface(all, 'dock')
-  for (const k of Object.keys(all)) assert.equal(d[k], false, 'dock sem ' + k)
-  // nenhum item roda nas duas janelas ao mesmo tempo
-  for (const k of Object.keys(all)) assert.ok(!(n[k] && d[k]), k)
-  // não muda o objeto de entrada
-  assert.equal(all.mascot, true)
+test('Os dois: notch sem nenhum item ligado vira a linha do Modo fino (só quando nada pede a faixa)', () => {
+  const rest = (extra, notchEmpty = true) => resolveSurfaces({ ...NONE, layout: 'both', notchEmpty, ...extra }, 'notch', 'notch').notch.rest
+  assert.equal(rest({}, false), 'strip')
+  assert.equal(rest({}), 'thin')
+  assert.equal(rest({ game: true }), 'strip')
+  assert.equal(rest({ focusRunning: true }), 'strip')
 })
 
 test('launcher: "Notch e dock juntos" só aparece com a capacidade e fora do modo', () => {

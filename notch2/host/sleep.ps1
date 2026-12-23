@@ -10,7 +10,7 @@
 # $SLEEP_KEEP é a lista branca (nunca para): conferida pelo teste. O $dockReserveTimer (reserva do dock no CS2) está nela.
 # NOTCH_SLEEP=0 desliga o sono (diagnóstico). Log só com texto fixo: nada de título de janela, nome de app ou caminho.
 # Em "Os dois" (modo 'ambos') os WebView2 são dois (o do notch e o do dock, dock-window.ps1): esconder, suspender, memória e wake valem para os dois
-# Usa:       $win, $wv, $script:core, Write-NotchLog, Send-ToUi (window.ps1); $script:dockWin, $script:dockWv, $script:dockCore (dock-window.ps1); $script:gameOn, $script:fullscreen (notch2.ps1);
+# Usa:       Test-SurfaceItemOn (settings.ps1); $win, $wv, $script:core, Write-NotchLog, Send-ToUi (window.ps1); $script:dockWin, $script:dockWv, $script:dockCore (dock-window.ps1); $script:gameOn, $script:fullscreen (notch2.ps1);
 #            $script:notchFsHidden (monitors.ps1); $script:fsGame (fps.ps1); Set-PanelOpen (window.ps1); $script:SleepRestart (notch2.ps1)
 #            os timers e as funções de acordar de cada módulo, pelo nome (tabela abaixo)
 # Expõe:     Get-SleepLevel, Update-NotchSleep, Enter-UiHidden, Exit-UiHidden, Start-UiWake, Receive-UiAwake, Add-SleepQueue,
@@ -19,8 +19,8 @@
 
 $SLEEP_PAUSE = [ordered]@{
     mediaTimer       = @{ light = 10; hidden = 'stop'; deep = 'stop'; module = 'midia'; wake = { Reset-MediaCache; Update-Media } }
-    miniSystemTimer  = @{ hidden = 'stop'; deep = 'stop'; wake = { if ($script:notchSettings.fechado.sistema) { Send-MiniSystem } } }
-    miniPowerTimer   = @{ hidden = 'stop'; deep = 'stop'; wake = { if ($script:notchSettings.fechado.bateria) { Send-MiniPower } } }
+    miniSystemTimer  = @{ hidden = 'stop'; deep = 'stop'; wake = { if (Test-SurfaceItemOn 'system') { Send-MiniSystem } } }
+    miniPowerTimer   = @{ hidden = 'stop'; deep = 'stop'; wake = { if (Test-SurfaceItemOn 'battery') { Send-MiniPower } } }
     batteryTimer     = @{ light = 'stop'; hidden = 'stop'; deep = 'stop'; module = 'acessorios'; wake = { if (((Get-Date) - $script:batteryAt).TotalMinutes -gt $BATTERY_EVERY_MIN) { Start-BatteryRead } } }
     agendaTimer      = @{ light = 'stop'; hidden = 'stop'; deep = 'stop'; module = 'agenda'; wake = { Request-Agenda } }
     printerTimer     = @{ hidden = 'stop'; deep = 'stop'; module = 'impressora'; wake = $null }

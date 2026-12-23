@@ -122,6 +122,8 @@ foreach ($k in 'airplane', 'nightlight', 'hotspot', 'access', 'taskmgr') { Check
 
 # ---------- 6. Teclado no status do dock ----------
 foreach ($fn in (Import-HostFunctions (Join-Path $HOST_DIR 'dock.ps1') @('Get-DockKeyboard', 'Send-DockStatus', 'Request-DockStatus'))) { . $fn }
+. (Join-Path $HOST_DIR 'settings-extra.ps1')   # Test-SurfaceItemOnFor
+function Test-SurfaceItemOn([string]$id) { Test-SurfaceItemOnFor $script:notchSettings $id }   # o do settings.ps1
 $ONE = @{ current = '4160416'; layouts = @(@{ id = '4160416'; label = 'ABNT'; name = 'Português' }) }
 $TWO = @{ current = '4160416'; layouts = @(@{ id = '4160416'; label = 'ABNT'; name = 'Português' }, @{ id = '4090409'; label = 'US'; name = 'Inglês' }) }
 $script:fakeKb = $ONE

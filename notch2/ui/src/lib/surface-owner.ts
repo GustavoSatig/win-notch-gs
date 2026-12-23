@@ -1,6 +1,6 @@
 // Quem mostra o quê no modo "Os dois": cada cartão (aviso, menu, painel) tem um dono, a janela do notch (em cima) ou a do dock (embaixo).
 // Funções puras (só import type): rodam também no node --test (tools/testes/superficie-dupla.test.mjs). Tabela: docs/planos/notch-e-dock-juntos.md §3.2
-import type { ClosedItems, LayoutMode } from './settings'
+import type { LayoutMode } from './settings'
 import { resolveSurface, type CardKind, type Surface, type SurfaceInput } from './surface'
 
 /** As duas janelas do modo "Os dois" (mesmo valor do `surface` das mensagens ao host) */
@@ -56,7 +56,11 @@ export function partSurface(part: string): SurfaceId {
 }
 
 /** O que a entrada de `resolveSurfaces` precisa a mais que a de `resolveSurface`: o modo escolhido pode ser "Os dois" */
-export type SurfacesInput = Omit<SurfaceInput, 'layout'> & { layout: LayoutMode }
+export type SurfacesInput = Omit<SurfaceInput, 'layout'> & {
+  layout: LayoutMode
+  /** "Os dois" com nenhum item ligado no notch: em repouso ele vira a linha do Modo fino (só quando nada pede a faixa) */
+  notchEmpty?: boolean
+}
 
 const NO_SURFACE: Surface = { rest: 'strip', card: null, dockNotice: null, dockVisible: false }
 
@@ -97,15 +101,6 @@ export function resolveSurfaces(input: SurfacesInput, panelAt: SurfaceId, menuAt
               : input.appPeek
                 ? 'appPeek'
                 : null
-  return { notch, dock: { rest: 'dock', card, dockNotice: null, dockVisible: true } }
-}
-
-/**
- * O que cada janela mostra em repouso em "Os dois" (padrão provisório até a parte 3 trazer a lista de itens do Gustavo):
- * o notch fica com os chips e a hora (sem o Neko, que mora no dock); o dock fica sem chip nenhum nem hora, só Neko, apps, bandeja e status.
- * Assim o que não aparece numa janela não roda nela: o relógio com segundos, o CPU e RAM e o uso da IA existem uma vez só
- */
-export function itemsForSurface(items: ClosedItems, at: SurfaceId): ClosedItems {
-  if (at === 'notch') return { ...items, mascot: false }
-  return { ...items, mascot: false, time: false, seconds: false, media: false, limit: false, system: false, queue: false, fps: false, usage: false, agents: false, battery: false }
+  const thin = input.notchEmpty === true && notch.rest === 'strip' && !input.game && !input.focusRunning && !input.screenView
+  return { notch: thin ? { ...notch, rest: 'thin' } : notch, dock: { rest: 'dock', card, dockNotice: null, dockVisible: true } }
 }

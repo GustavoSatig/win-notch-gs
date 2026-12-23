@@ -1023,3 +1023,9 @@
 
 ## 23/12/2026 (ThinkPad): notch real com Música nova e Ler o plano
 - Versão da main aberta com pasta de dados separada: Só notch 10,2% de um núcleo e 398 MB; Os dois 12,6% e 494 MB (as duas janelas abriram, espaço e barra devolvidos ao fechar, log sem erro). Notch instalado reaberto. Não visto: música tocando, plano de verdade.
+
+## 23/12/2026 (ThinkPad): Notch e Dock › Itens de cada um
+- **Notch e Dock › Itens de cada um (parte 3 de 6)** (`#115`): em "Os dois", o dock mostra Neko, ⊞, apps e bandeja; o notch mostra o resto (fila, sistema, uso, música, rede/som/bateria, data, hora e sino), sem repetir. Tabela única em `lib/surface-items.ts`, espelhada no host (`settings-extra.ps1`, chave `itens` do `config.json`, só gravada fora do padrão). As leituras do host seguem o que está à mostra. Notch sem nenhum item vira a linha do Modo fino.
+- `esconderSozinho` e `ampliar` já são lidos e gravados, sem opção na tela até a parte 4.
+- Testes: interface 1235, host (60 arquivos) ok menos `remoto.test.ps1` (falha antiga do "Notepad++"), host-lint ok; cenas `itens-superficie*` e `superficie-dupla` sem ERRADO; imagens de Só notch e Só dock idênticas às da main anterior.
+  → desfazer: `git revert` do commit

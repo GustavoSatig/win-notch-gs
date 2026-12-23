@@ -155,7 +155,7 @@ Check 'o CPU/RAM continua independente (desligado: miniSystemTimer.Stop)' ($scri
 
 # ---------- 4. notch2.ps1: ready manda a primeira leitura e fechar a janela para o timer ----------
 $mainText = [IO.File]::ReadAllText((Join-Path $HOST_DIR 'notch2.ps1'))
-Check 'ready: manda a bateria se o item estiver ligado' ($mainText.Contains('if ($script:notchSettings.fechado.bateria) { Send-MiniPower }')) $true
+Check 'ready: manda a bateria se o item estiver ligado' ($mainText.Contains("if (Test-SurfaceItemOn 'battery') { Send-MiniPower }")) $true
 Check 'janela fechando: para o miniPowerTimer' ($mainText.Contains('$miniPowerTimer.Stop();')) $true
 
 Remove-Item $TMP -Recurse -Force -ErrorAction SilentlyContinue

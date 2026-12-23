@@ -68,6 +68,9 @@ function Get-NotchSettings {
     # controle: aba Controle editável (o que fica escondido e a ordem dos itens). Só existe fora do padrão: vazio a chave nem entra
     $control = ConvertTo-ControlLayout (Get-ExtraProp $cfg 'controle')
     if (Test-ControlLayoutSet $control) { $s.controle = $control }
+    # itens: o que aparece no notch e no dock, e em que ordem (só existe fora do padrão: vazio a chave nem entra)
+    $items = ConvertTo-SurfaceItems (Get-ExtraProp $cfg 'itens')
+    if (Test-SurfaceItemsSet $items) { $s.itens = $items }
     # botoes: app que Config., Tarefas e Captura abrem (fora de controle: o "Padrão" do desenho não apaga). Só existe com escolha: vazio a chave nem entra
     $buttons = ConvertTo-ButtonApps (Get-ExtraProp $cfg 'botoes')
     if ($buttons.Count) { $s.botoes = $buttons }
@@ -119,6 +122,7 @@ function Send-NotchSettings {
         shortcuts    = ConvertTo-UiShortcuts $s.atalhos
         control      = ConvertTo-UiControlLayout $s.controle   # sempre com order e hidden (vazios no padrão)
         buttonApps   = ConvertTo-UiButtonApps $s.botoes        # sempre um objeto: {} sem escolha
+        surfaceItems = ConvertTo-UiSurfaceItems $s.itens       # sempre as quatro listas, com order e on (vazios no padrão)
     }
 }
 
@@ -133,13 +137,16 @@ function Set-NotchZoom([string]$size) {
     try { $wv.ZoomFactor = $z } catch { Write-NotchLog "Zoom: $_" }
 }
 
+# O item (id de lib/surface-items.ts) está ligado em alguma superfície que aparece agora? As leituras (CPU e RAM, bateria, status, FPS, bandeja) só rodam se alguém mostra
+function Test-SurfaceItemOn([string]$id) { Test-SurfaceItemOnFor $script:notchSettings $id }
+
 # Aplica tudo: zoom e o leitor de CPU/RAM para o notch fechado
 function Use-NotchSettings {
     Set-NotchZoom $script:notchSettings.tamanho
     Sync-DockWindow   # 'ambos' cria a janela do dock; qualquer outro modo a destrói (dock-window.ps1)
-    if ($script:notchSettings.fechado.sistema) { [void][Notch2.Sys]::CpuPercent(); $miniSystemTimer.Start() } else { $miniSystemTimer.Stop() }
+    if (Test-SurfaceItemOn 'system') { [void][Notch2.Sys]::CpuPercent(); $miniSystemTimer.Start() } else { $miniSystemTimer.Stop() }
     # Bateria do notch fechado: liga o timer (a cada 30 s) e já manda a leitura; desligada, o timer para
-    if ($script:notchSettings.fechado.bateria) { $miniPowerTimer.Start(); if ($script:uiReady) { Send-MiniPower } } else { $miniPowerTimer.Stop() }
+    if (Test-SurfaceItemOn 'battery') { $miniPowerTimer.Start(); if ($script:uiReady) { Send-MiniPower } } else { $miniPowerTimer.Stop() }
     Update-FpsNeed
     Sync-TaskbarHidden   # barra do Windows conforme a escolha do modo atual (trocar de modo aplica a do modo novo)
     if ($script:uiReady) { Sync-DockReserve }   # reserva só no Dock · Completo (dock.ps1); ao abrir, quem aplica é o Start-DockWatch do ready
@@ -165,6 +172,8 @@ function Save-NotchSettings($msg) {
     if ($null -eq $control) { $control = ConvertTo-ControlLayout $script:notchSettings.controle }
     $buttons = ConvertFrom-UiButtonApps $msg   # sem o campo na mensagem: mantém o salvo
     if ($null -eq $buttons) { $buttons = ConvertTo-ButtonApps $script:notchSettings.botoes }
+    $items = ConvertFrom-UiSurfaceItems $msg   # sem o campo na mensagem: mantém o salvo
+    if ($null -eq $items) { $items = ConvertTo-SurfaceItems $script:notchSettings.itens }
     $script:dockFellBack = $false   # salvou pelos Ajustes: vale o modo que a interface mandou
     $script:notchSettings = [ordered]@{
         tamanho  = $(if ([string]$msg.size -in $ZOOM.Keys) { [string]$msg.size } else { 'M' })
@@ -184,7 +193,7 @@ function Save-NotchSettings($msg) {
         neko     = ConvertFrom-UiNeko $msg
         estilo   = ConvertFrom-UiStyle $msg $script:notchSettings.estilo   # sem style na mensagem: mantém o salvo
         abrirPainel = ConvertFrom-UiOpenPanel $msg
-        dock     = ConvertFrom-UiDock $msg
+        dock     = ConvertFrom-UiDock $msg $script:notchSettings.dock   # esconder sozinho e ícones que crescem sem o campo: mantém o salvo
         avisoTeclas = $(if ($null -eq $msg.keyOsd) { $true } else { [bool]$msg.keyOsd })
         teclaWin = ConvertFrom-UiWinKey $msg
         microfone = $(if (Test-UiMic $msg) { ConvertFrom-UiMic $msg } else { ConvertTo-MicSettings $script:notchSettings.microfone })   # sem o campo na mensagem: mantém o salvo
@@ -196,6 +205,7 @@ function Save-NotchSettings($msg) {
     if ($place) { $script:notchSettings.posicao = $place }
     if (Test-ControlLayoutSet $control) { $script:notchSettings.controle = $control }   # vazio (o "Padrão") não grava: a chave some do config.json
     if ($buttons.Count) { $script:notchSettings.botoes = $buttons }   # vazio não grava `botoes`
+    if (Test-SurfaceItemsSet $items) { $script:notchSettings.itens = $items }   # vazio (o "Padrão") não grava: a chave some do config.json
     if ($keptNotifMap -and $keptNotifMap.Count) { $script:notchSettings.dock.notificacoesMapa = $keptNotifMap }
     if ($screenPlaces) { $script:notchSettings.telas = $screenPlaces }
     if ($screenKey) { $script:notchSettings.tela = $screenKey }

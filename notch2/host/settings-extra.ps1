@@ -190,6 +190,9 @@ function ConvertTo-UiNeko($neko) {
 $DOCK_FLAGS = 'abertos', 'reservar', 'reservarNeko', 'status', 'data', 'miniaturas', 'notificacoes', 'abertosPrimeiro', 'bandeja', 'menuBandeja'   # chaves liga/desliga do dock (pt) que a interface vê dentro de dock
 $DOCK_DEFAULTS = @{ abertos = $true; reservar = $true; reservarNeko = $false; status = $true; data = $true; miniaturas = $true; notificacoes = $true; abertosPrimeiro = $true; bandeja = $false; menuBandeja = $true; esconderBarra = $true }
 $DOCK_FLAG_UI = @{ abertos = 'openApps'; reservar = 'reserve'; reservarNeko = 'reserveNeko'; status = 'status'; data = 'date'; miniaturas = 'thumbnails'; notificacoes = 'notifications'; abertosPrimeiro = 'openFirst'; bandeja = 'tray'; menuBandeja = 'trayMenu' }
+# Opções do dock que só existem no config.json ligadas (desligada é o padrão: a chave nem entra, como notificacoesMapa). A interface vê em dock.autoHide e dock.magnify
+$DOCK_OPTIONAL_FLAGS = 'esconderSozinho', 'ampliar'
+$DOCK_OPTIONAL_UI = @{ esconderSozinho = 'autoHide'; ampliar = 'magnify' }
 $MODULE_KEYS = 'claude', 'desktop', 'midia', 'agenda', 'apps', 'acessorios', 'docker', 'agentes', 'uso', 'fila', 'ia', 'trabalho', 'impressora'   # módulos (pt)
 $MODULE_UI = @{ claude = 'claude'; desktop = 'claudeDesktop'; midia = 'media'; agenda = 'agenda'; apps = 'apps'; acessorios = 'accessories'; docker = 'docker'; agentes = 'agents'; uso = 'usage'; fila = 'queue'; ia = 'chat'; trabalho = 'work'; impressora = 'printer' }
 
@@ -219,15 +222,20 @@ function ConvertTo-DockSettings($raw) {
     $dock['esconderBarra'] = ConvertTo-ExtraBool (Get-ExtraProp $raw 'esconderBarra') $DOCK_DEFAULTS.esconderBarra
     $edgeRaw = Get-ExtraProp $raw 'borda'
     $dock['borda'] = $(if ($edgeRaw -is [string] -and $edgeRaw -ceq 'topo') { 'topo' } else { 'base' })
+    foreach ($k in $DOCK_OPTIONAL_FLAGS) { if ((Get-ExtraProp $raw $k) -is [bool] -and (Get-ExtraProp $raw $k)) { $dock[$k] = $true } }
     $dock
 }
 
-# UI (en: dock = { openApps; reserve; reserveNeko; status; date; thumbnails; notifications; openFirst; tray; trayMenu; edge }, hideTaskbar.dock) -> dock (pt) validado; recebe a mensagem inteira
-# edge: 'bottom' | 'top' (qualquer outra coisa = base)
-function ConvertFrom-UiDock($msg) {
+# UI (en: dock = { openApps; reserve; reserveNeko; status; date; thumbnails; notifications; openFirst; tray; trayMenu; autoHide; magnify; edge }, hideTaskbar.dock) -> dock (pt) validado; recebe a mensagem inteira
+# edge: 'bottom' | 'top' (qualquer outra coisa = base). autoHide e magnify sem o campo na mensagem (UI antiga): mantêm o valor de $kept (o dock salvo)
+function ConvertFrom-UiDock($msg, $kept = $null) {
     $ui = Get-ExtraProp $msg 'dock'
     $asPt = [ordered]@{}
     foreach ($k in $DOCK_FLAGS) { $asPt[$k] = Get-ExtraProp $ui $DOCK_FLAG_UI[$k] }
+    foreach ($k in $DOCK_OPTIONAL_FLAGS) {
+        $v = Get-ExtraProp $ui $DOCK_OPTIONAL_UI[$k]
+        $asPt[$k] = $(if ($null -eq $v) { Get-ExtraProp $kept $k } else { $v })
+    }
     $asPt['esconderBarra'] = Get-ExtraProp (Get-ExtraProp $msg 'hideTaskbar') 'dock'
     $uiEdge = Get-ExtraProp $ui 'edge'
     $asPt['borda'] = $(if ($uiEdge -is [string] -and $uiEdge -ceq 'top') { 'topo' } else { 'base' })
@@ -240,6 +248,7 @@ function ConvertTo-UiDock($dock) {
     $ui = @{}
     foreach ($k in $DOCK_FLAGS) { $ui[$DOCK_FLAG_UI[$k]] = $clean[$k] }
     $ui['edge'] = $(if ($clean['borda'] -ceq 'topo') { 'top' } else { 'bottom' })
+    foreach ($k in $DOCK_OPTIONAL_FLAGS) { $ui[$DOCK_OPTIONAL_UI[$k]] = [bool]$clean[$k] }
     $ui
 }
 
@@ -826,4 +835,165 @@ function ConvertTo-UiButtonApps($buttons) {
     $ui = @{}
     foreach ($target in $clean.Keys) { $ui[$target] = @{ kind = $clean[$target].tipo; id = $clean[$target].id; name = $clean[$target].nome } }
     $ui
+}
+
+# ---------- Itens de cada superfície (notch e dock) ----------
+# itens (config.json › notch) só guarda o que foge do padrão: { notch; dock; ambos = { notch; dock } }, cada um { ordem = [ids]; ligados = { id = bool } }.
+# A interface recebe em surfaceItems (en): { notch; dock; both = { notch; dock } }, cada um { order; on }. Os ids são os mesmos nos dois lados.
+# Em Só notch e Só dock, o item que já tem chave própria (fechado.*, dock.bandeja, dock.status, dock.data) continua nela e `ligados` não conta
+# (o Neko do dock é a exceção: usa `ligados`). Em "Os dois" (ambos), `ligados` vale para todos. Espelho de notch2\ui\src\lib\surface-items.ts
+$SURFACE_NOTCH_ITEMS = 'neko', 'agents', 'fps', 'queue', 'system', 'battery', 'usage', 'limit', 'media', 'status', 'date', 'time', 'bell'   # ordem padrão do notch
+$SURFACE_DOCK_ITEMS = 'neko', 'windows', 'apps', 'agents', 'fps', 'queue', 'system', 'battery', 'usage', 'limit', 'media', 'trayIcons', 'tray', 'status', 'date', 'time', 'bell', 'desktop'   # ordem padrão do dock
+$SURFACE_ITEM_CLOSED = @{ neko = 'mascote'; time = 'hora'; media = 'musica'; usage = 'uso'; limit = 'limite'; agents = 'agentes'; queue = 'fila'; fps = 'fps'; system = 'sistema'; battery = 'bateria' }   # id -> chave de fechado
+
+# Ids que existem na superfície ('notch' ou 'dock'), na ordem padrão
+function Get-SurfaceItemIds([string]$surface) {
+    if ($surface -ceq 'notch') { return $SURFACE_NOTCH_ITEMS }
+    $SURFACE_DOCK_ITEMS
+}
+
+# Um { ordem; ligados } limpo. ordem = só ids da superfície, sem repetir; ligados = só booleanos de ids da superfície (na ordem padrão). O que não é lista ou objeto vale vazio
+function ConvertTo-SurfaceItemList($raw, [string]$surface) {
+    $valid = Get-SurfaceItemIds $surface
+    $order = New-Object System.Collections.ArrayList
+    $rawOrder = Get-ExtraProp $raw 'ordem'
+    if ($null -ne $rawOrder -and $rawOrder -isnot [string] -and $rawOrder -isnot [ValueType] -and $rawOrder -isnot [System.Collections.IDictionary] -and $rawOrder -isnot [pscustomobject] -and $rawOrder -is [System.Collections.IEnumerable]) {
+        foreach ($id in $rawOrder) { if ($id -is [string] -and $valid -ccontains $id -and -not $order.Contains($id)) { [void]$order.Add($id) } }
+    }
+    $on = [ordered]@{}
+    $rawOn = Get-ExtraProp $raw 'ligados'
+    if ($rawOn -is [System.Collections.IDictionary] -or $rawOn -is [pscustomobject]) {
+        foreach ($id in $valid) { $v = Get-ExtraProp $rawOn $id; if ($v -is [bool]) { $on[$id] = $v } }
+    }
+    [ordered]@{ ordem = [object[]]$order.ToArray(); ligados = $on }
+}
+
+# Config (pt) ou campo da UI já em pt -> itens limpo e compacto: só as listas com algo fora do padrão (vazio = tabela vazia, a chave não se grava)
+function ConvertTo-SurfaceItems($raw) {
+    $out = [ordered]@{}
+    if ($null -eq $raw -or $raw -is [string] -or $raw -is [ValueType] -or ($raw -isnot [System.Collections.IDictionary] -and $raw -isnot [pscustomobject])) { return $out }
+    foreach ($surface in 'notch', 'dock') {
+        $list = ConvertTo-SurfaceItemList (Get-ExtraProp $raw $surface) $surface
+        if ($list.ordem.Count -or $list.ligados.Count) { $out[$surface] = $list }
+    }
+    $both = Get-ExtraProp $raw 'ambos'
+    $bothOut = [ordered]@{}
+    foreach ($surface in 'notch', 'dock') {
+        $list = ConvertTo-SurfaceItemList (Get-ExtraProp $both $surface) $surface
+        if ($list.ordem.Count -or $list.ligados.Count) { $bothOut[$surface] = $list }
+    }
+    if ($bothOut.Count) { $out['ambos'] = $bothOut }
+    $out
+}
+
+# itens (pt) tem algo fora do padrão? Vazio não se grava no config.json
+function Test-SurfaceItemsSet($items) { [bool](ConvertTo-SurfaceItems $items).Count }
+
+# UI (en: surfaceItems = { notch; dock; both = { notch; dock } }, cada um { order; on }) -> itens (pt) validado; recebe a mensagem inteira.
+# Sem o campo (UI antiga) devolve $null: o host mantém o salvo
+function ConvertFrom-UiSurfaceItems($msg) {
+    $ui = Get-ExtraProp $msg 'surfaceItems'
+    if ($null -eq $ui) { return $null }
+    $toPt = { param($list) [ordered]@{ ordem = (Get-ExtraProp $list 'order'); ligados = (Get-ExtraProp $list 'on') } }
+    $both = Get-ExtraProp $ui 'both'
+    ConvertTo-SurfaceItems ([ordered]@{
+        notch = (& $toPt (Get-ExtraProp $ui 'notch'))
+        dock  = (& $toPt (Get-ExtraProp $ui 'dock'))
+        ambos = [ordered]@{ notch = (& $toPt (Get-ExtraProp $both 'notch')); dock = (& $toPt (Get-ExtraProp $both 'dock')) }
+    })
+}
+
+# itens (pt) -> UI (en: surfaceItems). Sempre as quatro listas, com order e on (vazios no padrão)
+function ConvertTo-UiSurfaceItems($items) {
+    $clean = ConvertTo-SurfaceItems $items
+    $toUi = {
+        param($list)
+        $on = @{}
+        $order = [object[]]@()
+        if ($list) {
+            foreach ($k in $list.ligados.Keys) { $on[$k] = [bool]$list.ligados[$k] }
+            $order = [object[]]$list.ordem
+        }
+        @{ order = $order; on = $on }
+    }
+    @{
+        notch = (& $toUi $clean.notch)
+        dock  = (& $toUi $clean.dock)
+        both  = @{ notch = (& $toUi $clean.ambos.notch); dock = (& $toUi $clean.ambos.dock) }
+    }
+}
+
+# Liga/desliga de fábrica de um item (função pura). $s = a seção notch limpa (fechado e dock); $mode = 'notch' | 'dock' | 'ambos'; $surface = 'notch' | 'dock'.
+# Devolve { keyed; on }: keyed = o valor vem de uma chave própria e `ligados` não conta (Só notch e Só dock)
+function Get-SurfaceItemBase($s, [string]$mode, [string]$surface, [string]$id) {
+    $closedOn = $false
+    if ($SURFACE_ITEM_CLOSED.ContainsKey($id)) {
+        $closedKey = $SURFACE_ITEM_CLOSED[$id]
+        $closedOn = [bool](ConvertTo-ExtraBool (Get-ExtraProp (Get-ExtraProp $s 'fechado') $closedKey) ($closedKey -ne 'sistema'))   # padrão: tudo ligado menos o sistema
+    }
+    $dock = Get-ExtraProp $s 'dock'
+    $keyed = $false
+    $on = $false
+    if ($mode -ceq 'ambos') {
+        if ($surface -ceq 'notch') {
+            # notch: segue fechado.* enquanto não mexerem; o Neko mora no dock; data, status e sino ligados
+            if ($id -ceq 'neko') { $on = $false } elseif ($SURFACE_ITEM_CLOSED.ContainsKey($id)) { $on = $closedOn } else { $on = $true }
+        } else {
+            $on = $id -cin 'neko', 'windows', 'apps', 'trayIcons', 'tray'   # dock: ⊞, apps, bandeja e Neko
+        }
+    } elseif ($surface -ceq 'notch') {
+        if ($SURFACE_ITEM_CLOSED.ContainsKey($id)) { $keyed = $true; $on = $closedOn }   # data, status e sino: desligados, `ligados` liga
+    } else {
+        if ($id -cne 'neko' -and $SURFACE_ITEM_CLOSED.ContainsKey($id)) { $keyed = $true; $on = $closedOn }
+        elseif ($id -ceq 'trayIcons') { $keyed = $true; $on = [bool](ConvertTo-ExtraBool (Get-ExtraProp $dock 'bandeja') $DOCK_DEFAULTS.bandeja) }
+        elseif ($id -ceq 'status') { $keyed = $true; $on = [bool](ConvertTo-ExtraBool (Get-ExtraProp $dock 'status') $DOCK_DEFAULTS.status) }
+        elseif ($id -ceq 'date') { $keyed = $true; $on = [bool](ConvertTo-ExtraBool (Get-ExtraProp $dock 'data') $DOCK_DEFAULTS.data) }
+        else { $on = $id -cin 'neko', 'apps', 'tray', 'bell', 'desktop' }   # o ⊞ (windows) fica desligado
+    }
+    @{ keyed = $keyed; on = [bool]$on }
+}
+
+# Ordem inteira da superfície: a salva (só ids dela) e, no lugar padrão relativo, os que faltam (molde: mergeOrder da interface)
+function Get-SurfaceItemOrder([string]$surface, $stored) {
+    $defaults = @(Get-SurfaceItemIds $surface)
+    $out = New-Object System.Collections.ArrayList
+    foreach ($id in @($stored)) { if ($defaults -ccontains $id -and -not $out.Contains($id)) { [void]$out.Add($id) } }
+    for ($i = 0; $i -lt $defaults.Count; $i++) {
+        if ($out.Contains($defaults[$i])) { continue }
+        $at = 0
+        for ($j = $i - 1; $j -ge 0; $j--) {
+            $k = $out.IndexOf($defaults[$j])
+            if ($k -ge 0) { $at = $k + 1; break }
+        }
+        $out.Insert($at, $defaults[$i])
+    }
+    ,[object[]]$out.ToArray()
+}
+
+# Os itens da superfície, na ordem, cada um { id; on }. $s = seção notch limpa (modo, fechado, dock, itens)
+function Get-SurfaceItemStates($s, [string]$surface) {
+    $mode = ConvertTo-Layout (Get-ExtraProp $s 'modo')
+    $items = Get-ExtraProp $s 'itens'
+    $holder = $null
+    if ($mode -ceq 'ambos') { $holder = Get-ExtraProp (Get-ExtraProp $items 'ambos') $surface } else { $holder = Get-ExtraProp $items $surface }
+    $list = ConvertTo-SurfaceItemList $holder $surface
+    $out = New-Object System.Collections.ArrayList
+    foreach ($id in (Get-SurfaceItemOrder $surface $list.ordem)) {
+        $base = Get-SurfaceItemBase $s $mode $surface $id
+        $on = $base.on
+        if (-not $base.keyed -and $list.ligados.Contains($id)) { $on = [bool]$list.ligados[$id] }
+        [void]$out.Add(@{ id = $id; on = $on })
+    }
+    ,$out.ToArray()
+}
+
+# O item está ligado em alguma superfície que aparece no modo atual? (função pura; as leituras do host seguem o que está à mostra)
+function Test-SurfaceItemOnFor($s, [string]$id) {
+    $mode = ConvertTo-Layout (Get-ExtraProp $s 'modo')
+    $surfaces = $(if ($mode -ceq 'notch') { @('notch') } elseif ($mode -ceq 'dock') { @('dock') } else { @('notch', 'dock') })
+    foreach ($surface in $surfaces) {
+        if ((Get-SurfaceItemIds $surface) -cnotcontains $id) { continue }
+        foreach ($state in (Get-SurfaceItemStates $s $surface)) { if ($state.id -ceq $id -and $state.on) { return $true } }
+    }
+    $false
 }

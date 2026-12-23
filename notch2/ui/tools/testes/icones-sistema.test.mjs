@@ -117,7 +117,9 @@ test('capacidade: os dois hooks só pedem ao host com a capacidade (o host Linux
 
 test('ligações: chip de privacidade primeiro nos chips (notch fechado e dock), seção de unidades no topo da grade, ícone USB antes do "^", unidades na altura do menu', () => {
   const pill = src('components/closed-pill.tsx')
-  assert.ok(pill.indexOf('<PrivacyChip />') > 0 && pill.indexOf('<PrivacyChip />') < pill.indexOf('items.agents &&'))
+  // o chip de privacidade mora nos chips fixos, que vêm antes dos chips da lista (no notch junto do Neko; no dock, no começo da primeira fileira de chips)
+  assert.ok(pill.indexOf('<PrivacyChip />') > 0 && pill.indexOf('<PrivacyChip />') < pill.indexOf('if (items.agents)'))
+  assert.ok(pill.includes('<FixedChips key="fixed"'))
   const grid = src('components/tray-grid.tsx')
   assert.ok(grid.indexOf('<DrivesSection />') > 0 && grid.indexOf('<DrivesSection />') < grid.indexOf('gridTemplateColumns'))
   const dock = src('components/dock-bar.tsx')

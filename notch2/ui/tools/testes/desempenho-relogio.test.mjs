@@ -24,7 +24,7 @@ test('o relógio fechado usa os segundos do Modo Jogo e fica contido', () => {
 
 test('o relógio do dock segue a mesma regra do Modo Jogo', () => {
   const dock = readFileSync(new URL('../../src/components/dock-bar.tsx', import.meta.url), 'utf8')
-  assert.match(dock, /<DockClock seconds=\{closedClockSeconds\(chips\.items\.seconds, game\)\}/)
+  assert.match(dock, /<DockClock key=\{key\} seconds=\{closedClockSeconds\(chips\.items\.seconds, game\)\}/)
 })
 
 test('o brilho não tem animação em loop (nem o notch-breathe)', () => {

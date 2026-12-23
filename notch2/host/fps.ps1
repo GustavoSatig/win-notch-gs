@@ -1,4 +1,4 @@
-﻿# Usa:       Read-NoteConfig (config.ps1, na carga: config antes); Update-Gpu e $script:gpu (device.ps1); $script:notchSettings (settings.ps1); $script:gameOn e $script:fullscreen (notch2.ps1); Send-ToUi (window.ps1); fps.cs
+﻿# Usa:       Read-NoteConfig (config.ps1, na carga: config antes); Update-Gpu e $script:gpu (device.ps1); $script:notchSettings e Test-SurfaceItemOn (settings.ps1); $script:gameOn e $script:fullscreen (notch2.ps1); Send-ToUi (window.ps1); fps.cs
 # Expõe:     Update-FpsNeed, Start-GameRun, Stop-GameRun, Stop-FpsMeter, Test-AnticheatBlock, $ANTICHEATS, $script:anticheatPause, $fpsTimer, $gameGpuTimer, $script:fsGame (o app em tela cheia é jogo: o sono, sleep.ps1, decide por ele)
 # Mensagens: nenhuma (quem chama é o estado da tela, no notch2.ps1)
 # ---------- FPS ----------
@@ -50,7 +50,7 @@ function Stop-FpsMeter {
 
 # Liga/desliga o FPS ao vivo e fecha a sessão quando ninguém usa
 function Update-FpsNeed {
-    $live = $script:gameOn -and $script:notchSettings.fechado.fps -and -not $script:fullscreen -and -not (Test-AnticheatBlock)
+    $live = $script:gameOn -and (Test-SurfaceItemOn 'fps') -and -not $script:fullscreen -and -not (Test-AnticheatBlock)
     if ($live -and (Start-FpsMeter)) { $fpsTimer.Start() }
     else {
         $fpsTimer.Stop()

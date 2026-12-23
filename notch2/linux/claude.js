@@ -17,6 +17,12 @@ const REREAD_MS = 15000
 const HEARTBEAT_MS = 5000
 const DEBOUNCE_MS = 100
 const DECISIONS = ['permitir', 'negar', 'terminal', 'responder']
+const TEXT_MAX = 2000 // motivo ao negar e resposta de texto livre
+
+/** Texto de 1 a TEXT_MAX caracteres (não só espaços) @param {unknown} v @returns {v is string} */
+function validText(v) {
+  return typeof v === 'string' && v.trim().length > 0 && v.length <= TEXT_MAX
+}
 
 /** @param {unknown} v @returns {v is Record<string, any>} */
 function isObject(v) {
@@ -139,14 +145,20 @@ function createClaude({ paths, send, log, now = Date.now }) {
   }
 
   /**
-   * Resposta do clique (permissão ou pergunta). Recusa id fora de ^[\w-]+$, decisão desconhecida e `responder` sem escolhas.
-   * @param {unknown} id @param {unknown} decision @param {unknown} [choices] pergunta -> rótulo
+   * Resposta do clique (permissão ou pergunta). Recusa id fora de ^[\w-]+$, decisão desconhecida, `responder` sem escolhas, motivo fora de `negar`,
+   * texto livre fora de `responder` e texto vazio ou com mais de 2000 caracteres. O texto nunca vai para o log.
+   * @param {unknown} id @param {unknown} decision @param {unknown} [choices] pergunta -> rótulo (ou texto, nas `free`)
+   * @param {unknown} [message] motivo ao negar (em plano, o que mudar) @param {unknown} [free] perguntas de `choices` cuja resposta é texto livre
    * @returns {boolean} gravou?
    */
-  function answer(id, decision, choices) {
+  function answer(id, decision, choices, message, free) {
     if (typeof id !== 'string' || !/^[\w-]+$/.test(id) || typeof decision !== 'string' || !DECISIONS.includes(decision)) return false
-    /** @type {{ decisao: string, respostas?: Record<string, string> }} */
+    /** @type {{ decisao: string, respostas?: Record<string, string>, livres?: string[], mensagem?: string }} */
     const reply = { decisao: decision }
+    if (message !== undefined && message !== null) {
+      if (decision !== 'negar' || !validText(message)) { log('resposta de permissão recusada: motivo inválido'); return false }
+      reply.mensagem = message
+    }
     if (decision === 'responder') {
       if (!isObject(choices)) return false
       /** @type {Record<string, string>} */
@@ -154,7 +166,14 @@ function createClaude({ paths, send, log, now = Date.now }) {
       for (const [k, v] of Object.entries(choices)) if (typeof v === 'string') map[k] = v
       if (!Object.keys(map).length) return false
       reply.respostas = map
-    }
+      if (free !== undefined && free !== null) {
+        if (!Array.isArray(free) || free.length > 4 || new Set(free).size !== free.length || !free.every((q) => typeof q === 'string' && Object.prototype.hasOwnProperty.call(map, q) && validText(map[q]))) {
+          log('resposta de permissão recusada: texto livre inválido')
+          return false
+        }
+        if (free.length) reply.livres = free
+      }
+    } else if (free !== undefined && free !== null) { log('resposta de permissão recusada: texto livre sem pergunta'); return false }
     try {
       fs.mkdirSync(paths.answers, { recursive: true })
       const file = path.join(paths.answers, `${id}.json`)

@@ -13,8 +13,8 @@ export interface PhoneSession {
   since: string | null
 }
 
-/** permission = Permitir/Negar · question = pergunta com opções (AskUserQuestion) · queue = "rodar o próximo da fila?" (Sim/Não) */
-export type RequestKind = 'permission' | 'question' | 'queue'
+/** permission = Permitir/Negar · question = pergunta com opções (AskUserQuestion) · queue = "rodar o próximo da fila?" (Sim/Não) · plan = plano pronto (ExitPlanMode): ler e aprovar é no PC, daqui só "Responder no terminal" */
+export type RequestKind = 'permission' | 'question' | 'queue' | 'plan'
 export interface PhoneQuestion {
   question: string
   header: string
@@ -108,7 +108,7 @@ export function answerErrorKind(status: number, error: unknown): ApiErrorKind {
 
 export const SESSION_LABEL: Record<SessionState, string> = { working: 'trabalhando', waiting: 'esperando você', done: 'pronto' }
 
-const REQUEST_KINDS: readonly string[] = ['permission', 'question', 'queue']
+const REQUEST_KINDS: readonly string[] = ['permission', 'question', 'queue', 'plan']
 const ID_RE = /^[\w-]{1,64}$/
 const str = (value: unknown, max: number) => (typeof value === 'string' ? value.slice(0, max) : '')
 
@@ -247,7 +247,7 @@ export const NOTE_TABS = [
 export type NoteTab = (typeof NOTE_TABS)[number]['id']
 
 /** Rótulo do tipo de pedido no cartão */
-export const KIND_LABEL: Record<RequestKind, string> = { permission: 'Pede permissão', question: 'Pergunta', queue: 'Fila' }
+export const KIND_LABEL: Record<RequestKind, string> = { permission: 'Pede permissão', question: 'Pergunta', queue: 'Fila', plan: 'Plano' }
 
 /** Nome da ferramenta em português para o título do cartão (o nome técnico do Claude Code, "Bash", "WebFetch", não diz nada no celular) */
 const TOOL_HEADING: Record<string, string> = {
@@ -289,6 +289,7 @@ const UUID_SERVER = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export function requestHeading(request: Pick<PhoneRequest, 'kind' | 'tool' | 'title'>): { heading: string; detail: string } {
   if (request.kind === 'queue') return { heading: 'Rodar o próximo da fila agora?', detail: '' }
   if (request.kind === 'question') return { heading: 'Pergunta do Claude', detail: '' }
+  if (request.kind === 'plan') return { heading: 'Plano pronto. Leia e responda no PC', detail: 'Aprovar o plano é só no PC: daqui dá para mandar o Claude perguntar no terminal.' }
   const tool = request.tool
   const named = Object.prototype.hasOwnProperty.call(TOOL_HEADING, tool) ? TOOL_HEADING[tool] : ''
   if (named) {

@@ -4,6 +4,8 @@
 // Fora: pedidos desk-<hash> (espelho da janela do Claude Desktop, "responda no PC"), diff completo, aviso de limite.
 // Regra: o celular nunca manda texto de resposta. Pergunta vai por ÍNDICE da opção e a ponte tira o rótulo do pedido original
 // (o hook compara pergunta e rótulo exatos, sem cortar nem limpar).
+// Plano (ExitPlanMode, tipo 'plano'): o celular só vê o aviso "plano pronto" e só pode mandar "terminal"; o texto do plano nunca sai daqui
+// e aprovar é no PC (a ponte é quem recusa: o app do celular pode estar com uma cópia antiga).
 const fs = require('fs');
 const path = require('path');
 
@@ -11,8 +13,11 @@ const ID_RE = /^[\w-]{1,64}$/;
 const LIST_MAX = 10;
 /** Pedido mais velho que isto não aparece (o hook espera no máximo 5 min; sem o hook o arquivo pode ficar para trás) */
 const REQUEST_MAX_AGE_MS = 15 * 60 * 1000;
-/** Passou disto (hook espera 5 min) o pedido já não tem quem espere a resposta */
+/** Passou disto (hook espera 5 min; no plano, 9 min) o pedido já não tem quem espere a resposta */
 const ANSWERABLE_MAX_MS = 5 * 60 * 1000 + 30 * 1000;
+const PLAN_ANSWERABLE_MAX_MS = 9 * 60 * 1000 + 30 * 1000;
+/** Arquivo de pedido maior que isto não é lido (o plano chega a 20.000 caracteres) */
+const REQUEST_FILE_MAX = 160 * 1024;
 /** Pedido parado há quanto tempo vira push */
 const PUSH_AFTER_MS = 20 * 1000;
 /** Modo fino: no máximo um push "terminou" por sessão neste intervalo */
@@ -29,6 +34,9 @@ const text = (value, max) => (typeof value === 'string' ? value.replace(/[\u0000
 
 const isDesktopId = (id) => String(id).startsWith('desk-');
 
+/** Por quanto tempo o hook ainda espera a resposta deste pedido */
+const answerableMs = (raw) => (raw && raw.tipo === 'plano' ? PLAN_ANSWERABLE_MAX_MS : ANSWERABLE_MAX_MS);
+
 /** @param {string} dir @param {string} id */
 function requestFile(dir, id) {
   return path.join(dir, `${id}.json`);
@@ -40,7 +48,7 @@ function requestFile(dir, id) {
  */
 function toPublic(raw, id, { createdAt, answerable }) {
   const asked = Array.isArray(raw.perguntas) ? raw.perguntas : [];
-  const kind = raw.tipo === 'fila' ? 'queue' : asked.length ? 'question' : 'permission';
+  const kind = raw.tipo === 'fila' ? 'queue' : raw.tipo === 'plano' ? 'plan' : asked.length ? 'question' : 'permission';
   /** @type {any} */
   const view = {
     id,
@@ -48,7 +56,7 @@ function toPublic(raw, id, { createdAt, answerable }) {
     conversation: text(raw.conversa, 100),
     tool: text(raw.ferramenta, 60),
     title: text(raw.titulo, 120),
-    target: text(raw.alvo, 300),
+    target: kind === 'plan' ? '' : text(raw.alvo, 300),
     kind,
     origin: text(raw.origem, 32),
     createdAt,
@@ -92,13 +100,13 @@ function listRequests(paths, { now = Date.now, alive, gameMode }) {
     try {
       const file = requestFile(paths.claudeRequests, id);
       const stat = fs.statSync(file);
-      if (!stat.isFile() || stat.size > 64 * 1024) continue;
+      if (!stat.isFile() || stat.size > REQUEST_FILE_MAX) continue;
       const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
       if (!raw || typeof raw !== 'object') continue;
       const created = createdMs(raw, stat.mtimeMs, t);
       const age = t - created;
       if (age > REQUEST_MAX_AGE_MS) continue;
-      found.push({ created, view: toPublic(raw, id, { createdAt: new Date(created).toISOString(), answerable: alive && !gameMode && age <= ANSWERABLE_MAX_MS }) });
+      found.push({ created, view: toPublic(raw, id, { createdAt: new Date(created).toISOString(), answerable: alive && !gameMode && age <= answerableMs(raw) }) });
     } catch {
       // arquivo sumiu ou está pela metade: pula
     }
@@ -133,7 +141,8 @@ function resolveAnswers(raw, picks) {
 }
 
 const DECISIONS = { allow: 'permitir', deny: 'negar', terminal: 'terminal', answer: 'responder' };
-const ALLOWED = { permission: ['allow', 'deny', 'terminal'], question: ['answer', 'terminal'], queue: ['allow', 'deny'] };
+// plan: o celular só manda "terminal" (ler e aprovar é no PC)
+const ALLOWED = { permission: ['allow', 'deny', 'terminal'], question: ['answer', 'terminal'], queue: ['allow', 'deny'], plan: ['terminal'] };
 
 /**
  * POST /api/claude/answer { id, decision, answers? }. Devolve { status, body }.
@@ -161,7 +170,7 @@ function answerRequest(paths, body, { now = Date.now, alive, gameMode }) {
   const t = now();
   const age = t - createdMs(raw, mtimeMs, t);
   if (age > REQUEST_MAX_AGE_MS) return { status: 409, body: { error: 'sumiu' } };
-  if (!alive || gameMode || age > ANSWERABLE_MAX_MS) return { status: 409, body: { error: 'indisponivel' } };
+  if (!alive || gameMode || age > answerableMs(raw)) return { status: 409, body: { error: 'indisponivel' } };
   const view = toPublic(raw, body.id, { createdAt: '', answerable: true });
   if (!ALLOWED[view.kind].includes(decision)) return { status: 400, body: { error: 'decisao' } };
 

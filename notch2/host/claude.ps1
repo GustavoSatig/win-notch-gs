@@ -53,17 +53,34 @@ function Update-Claude([switch]$Force) {
 
 # Resposta ao pedido de permissão: permitir | negar | terminal | responder (pergunta do Claude, com as opções escolhidas)
 # $choices: { "<pergunta>": "<rótulo>" }; o hook confere se batem com as opções do pedido
+# $message: motivo ao negar (texto de 1 a 2000 caracteres; só com 'negar'; em plano, o que mudar)
+# $free: perguntas cuja resposta em $choices é texto livre (só com 'responder'; cada uma de 1 a 2000 caracteres)
+# O hook só aceita os dois com o pedido de formato 2. Tipo errado ou texto grande demais: não grava nada. O texto nunca vai para o log
 # (não usar $answers aqui: é o mesmo nome que a constante $ANSWERS)
-function Send-PermissionAnswer($id, $decision, $choices) {
+function Send-PermissionAnswer($id, $decision, $choices, $message = $null, $free = $null) {
+    $textMax = 2000   # o hook confere de novo
     if ($id -notmatch '^[\w-]+$' -or $decision -notin 'permitir', 'negar', 'terminal', 'responder') { return }
     $reply = @{ decisao = $decision }
+    if ($null -ne $message) {
+        if ($decision -ne 'negar' -or $message -isnot [string] -or $message.Trim().Length -lt 1 -or $message.Length -gt $textMax) { Write-NotchLog 'Resposta de permissão recusada: motivo inválido'; return }
+        $reply.mensagem = $message
+    }
     if ($decision -eq 'responder') {
         if (-not $choices) { return }
         $map = @{}
         foreach ($p in $choices.PSObject.Properties) { if ($p.Value -is [string]) { $map[$p.Name] = $p.Value } }
         if (-not $map.Count) { return }
         $reply.respostas = $map
-    }
+        if ($null -ne $free) {
+            $freeList = New-Object System.Collections.Generic.List[string]
+            foreach ($q in @($free)) {
+                if ($q -isnot [string] -or -not $map.ContainsKey($q) -or $freeList.Contains($q) -or $map[$q].Trim().Length -lt 1 -or $map[$q].Length -gt $textMax) { Write-NotchLog 'Resposta de permissão recusada: texto livre inválido'; return }
+                $freeList.Add($q)
+            }
+            # lista tipada: o PowerShell 5.1 estraga listas de 1 item quando elas passam pelo pipeline; dentro da tabela ela sai como lista
+            if ($freeList.Count) { $reply.livres = [string[]]$freeList.ToArray() }
+        }
+    } elseif ($null -ne $free) { Write-NotchLog 'Resposta de permissão recusada: texto livre sem pergunta'; return }
     try { [IO.File]::WriteAllText((Join-Path $ANSWERS "$id.json"), ($reply | ConvertTo-Json -Compress -Depth 3)) }
     catch { Write-NotchLog "Resposta de permissão: $_" }
 }

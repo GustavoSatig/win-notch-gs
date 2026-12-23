@@ -63,12 +63,16 @@ export interface RawRequest {
   ferramenta: string
   titulo: string
   alvo: string
-  /** tipo do pedido; 'fila' = a sessão terminou e o hook pergunta se roda o próximo item da fila */
+  /** tipo do pedido; 'fila' = a sessão terminou e o hook pergunta se roda o próximo item da fila; 'plano' = ExitPlanMode (veja `plano`) */
   tipo: string
   diff?: { removido: string[]; adicionado: string[] }
   perguntas?: RawQuestion[]
   /** presente quando quem pede é um subagente */
   agente?: { id: string; tipo?: string; descricao?: string }
+  /** o hook aceita mensagem ao negar e texto livre nas perguntas (RawAnswer.mensagem e .livres). Sem a marca (hook antigo) a interface não oferece texto: o motivo se perderia calado */
+  formato?: 2
+  /** tipo 'plano' (ExitPlanMode): o plano em markdown. `aprovar` = aprovar pelo notch funciona (origem conferida e plano inteiro); falso = só ler e "Abrir para aprovar" */
+  plano?: { texto: string; cortado: boolean; aprovar: boolean }
   criado: string
 }
 
@@ -77,6 +81,10 @@ export interface RawAnswer {
   decisao: 'permitir' | 'negar' | 'terminal' | 'responder'
   /** só com decisao = 'responder': texto da pergunta -> rótulo escolhido (múltipla: rótulos separados por ", ") */
   respostas?: Record<string, string>
+  /** só com decisao = 'responder': perguntas cuja resposta (em `respostas`) é texto livre de 1 a 2000 caracteres, em vez de rótulo. Só com `formato: 2` no pedido */
+  livres?: string[]
+  /** só com decisao = 'negar': motivo (até 2000 caracteres); em plano é o que mudar. Só com `formato: 2` no pedido */
+  mensagem?: string
 }
 
 // ---------- <dados>/claude-limite.json (hook.js grava no StopFailure com rate_limit; apagado quando a API volta) ----------

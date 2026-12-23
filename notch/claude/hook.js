@@ -15,6 +15,10 @@
 //   e a resposta { decisao: responder, respostas: { <pergunta>: <rótulo> } } libera a ferramenta já respondida
 //   só espera se o Notch 2.0 estiver aberto (notch2.vivo atualizado nos últimos 15 s) e fora do Modo Jogo;
 //   sem resposta = pergunta no terminal
+//   Todo pedido leva formato: 2 (aceita motivo ao negar: resposta { decisao: negar, mensagem } e texto livre nas perguntas:
+//   { decisao: responder, respostas, livres: [<perguntas cuja resposta é texto>] }; sem a marca a interface não oferece texto)
+//   ExitPlanMode: pedido tipo 'plano' com plano { texto, cortado, aprovar }; permitir aprova (devolve o tool_input recebido em updatedInput),
+//   negar com mensagem pede mudança; espera até 9 min (os outros pedidos, 5)
 // Fila direcionada: no Stop, se o notch deixou claude\<sessao>.proximo, pergunta no notch se roda o próximo item;
 //   Sim devolve { decision: block, reason: <prompt> } e o Claude continua com ele (veja proximoDaFila)
 // Subagentes: grava %LOCALAPPDATA%\gustavo-notch\agentes\<sessao>\<agentId>.json (fora de claude\, para não virar sessão)
@@ -48,6 +52,13 @@ const JOGO = path.join(BASE, 'modo-jogo.ativo');   // existe enquanto o Modo Jog
 const LIMITE = path.join(BASE, 'claude-limite.json'); // limite de uso da conta atingido (vale para todas as sessões)
 const AGENTES = path.join(BASE, 'agentes');       // subagentes: uma pasta por sessão
 const ESPERA_MAX_MS = 5 * 60 * 1000;              // tempo máximo esperando o clique no notch
+const ESPERA_PLANO_MS = 9 * 60 * 1000;            // plano (ExitPlanMode): ler e decidir leva mais; o limite do hook no Claude Code é 600 s
+const FORMATO = 2;                                // o pedido aceita motivo ao negar e texto livre nas perguntas (veja RawRequest.formato)
+const PLANO_MAX = 20000;                          // caracteres do plano que vão para o notch; mais que isso = plano cortado (não se aprova pelo notch)
+const TEXTO_MAX = 2000;                           // motivo ao negar e resposta de texto livre
+// Aprovar o plano pelo notch devolve o tool_input recebido em updatedInput (sondas de 22/12/2026 nas duas origens abaixo).
+// Origem fora da lista: o notch só mostra o plano e o botão vira "Abrir para aprovar"
+const APROVAR_PLANO = { desktop: true, terminal: true, 'terminal-vscode': true, painel: true };
 const LEGADO = { trabalhando: 'UserPromptSubmit', esperando: 'Notification', pronto: 'Stop', fim: 'SessionEnd' }; // argumentos antigos
 
 // Espera sem gastar CPU (o hook é um processo curto, pode bloquear)
@@ -56,6 +67,16 @@ function dormir(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 
 function corta(texto, max) {
   const t = String(texto ?? '').replace(/\s+/g, ' ').trim();
   return t.length > max ? t.slice(0, max - 1) + '…' : t;
+}
+
+// Texto vindo de fora (plano, motivo, resposta livre): tira caracteres de controle (menos quebra de linha e tab), troca CRLF por LF e apara.
+// Com max, corta nele (sem deixar meio par de surrogates); sem tipo texto devolve ''. Nunca vai para o log
+function textoLimpo(valor, max = Infinity) {
+  if (typeof valor !== 'string') return '';
+  const t = valor.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '').trim();
+  if (t.length <= max) return t;
+  const corte = t.slice(0, max);
+  return /[\ud800-\udbff]$/.test(corte) ? corte.slice(0, -1) : corte;
 }
 
 // Primeiras linhas de um trecho de código, sem a indentação em comum (para o diff do notch)
@@ -203,6 +224,8 @@ function atividade(ferramenta, e) {
       return { tipo: 'agente', texto: `Agente: ${corta(e.description, 60)}` };
     case 'TodoWrite':
       return { tipo: 'planejar', texto: 'Atualizando a lista de tarefas' };
+    case 'ExitPlanMode':
+      return { tipo: 'planejar', texto: 'Plano pronto para revisar' };
     default:
       return { tipo: 'outro', texto: `Usando ${String(ferramenta || '').startsWith('mcp__') ? String(ferramenta).split('__')[1] : ferramenta}` };
   }
@@ -230,15 +253,40 @@ function lerPerguntas(e) {
   return lista.every((p) => p.pergunta && p.opcoes.length) ? lista : null;
 }
 
-// Respostas vindas do notch: uma por pergunta, só com rótulos que existem (múltipla = rótulos separados por ", ")
-function respostasValidas(respostas, perguntas) {
-  if (!respostas || typeof respostas !== 'object') return false;
-  return perguntas.every((p) => {
+// Respostas vindas do notch: uma por pergunta, só com rótulos que existem (múltipla = rótulos separados por ", ").
+// `livres` = perguntas cuja resposta é texto livre (1 a TEXTO_MAX caracteres, qualquer conteúdo): na múltipla o texto vem depois das opções marcadas.
+// Devolve o mapa pergunta -> resposta já limpo (o texto livre sem controles) ou null se algo não bate
+function respostasConferidas(respostas, perguntas, livres) {
+  if (!respostas || typeof respostas !== 'object' || Array.isArray(respostas)) return null;
+  if (livres !== undefined && (!Array.isArray(livres) || livres.some((l) => typeof l !== 'string' || !perguntas.some((p) => p.pergunta === l)))) return null;
+  const textoLivre = new Set(livres || []);
+  /** @type {Record<string, string>} */
+  const saida = {};
+  for (const p of perguntas) {
     const r = respostas[p.pergunta];
-    if (typeof r !== 'string' || !r) return false;
+    if (typeof r !== 'string' || !r) return null;
+    if (textoLivre.has(p.pergunta)) {
+      if (r.length > TEXTO_MAX) return null;
+      const limpo = textoLimpo(r, TEXTO_MAX);
+      if (!limpo) return null;
+      saida[p.pergunta] = limpo;
+      continue;
+    }
     const rotulos = p.opcoes.map((o) => o.rotulo);
-    return (p.multipla ? r.split(', ') : [r]).every((x) => rotulos.includes(x));
-  });
+    if (!(p.multipla ? r.split(', ') : [r]).every((x) => rotulos.includes(x))) return null;
+    saida[p.pergunta] = r;
+  }
+  return saida;
+}
+
+// ExitPlanMode: o plano (markdown) que o notch mostra. Não lê o arquivo do plano. Sem `plan` na entrada: texto vazio e aprovar false.
+// aprovar = origem em que a sonda mostrou que devolver o tool_input aprova; plano cortado nunca se aprova pelo notch
+function lerPlano(entrada, origem) {
+  const limpo = textoLimpo(entrada && entrada.plan);
+  const cortado = limpo.length > PLANO_MAX;
+  const texto = cortado ? textoLimpo(limpo, PLANO_MAX) : limpo;
+  const linha = texto.split('\n').map((l) => l.replace(/^[\s#>*-]+/, '').trim()).find(Boolean) || '';
+  return { plano: { texto, cortado, aprovar: Boolean(texto) && !cortado && APROVAR_PLANO[origem] === true }, alvo: corta(linha, 200) };
 }
 
 function notchAberto() {
@@ -253,6 +301,13 @@ function emJogo() { return fs.existsSync(JOGO); }
 const passo = (id) => path.join(PASTA, `${id}.passo`);
 function marcarPasso(id) { try { fs.writeFileSync(passo(id), ''); } catch { /* sem marcador */ } }
 function andouDesde(id, desde) { try { return fs.statSync(passo(id)).mtimeMs > desde; } catch { return false; } }
+// Subagente: marcador próprio (agentes\<sessao>\<agente>.passo). O PostToolUse de um subagente (inclusive em segundo plano) não mexe no
+// marcador da sessão: senão derrubava o pedido aberto de outro agente (ou do principal), que só olha o marcador de quem pediu
+const passoAgente = (sessao, agente) => path.join(AGENTES, String(sessao).replace(/[^\w-]/g, '') || 'sem-id', `${String(agente).replace(/[^\w-]/g, '')}.passo`);
+function marcarPassoAgente(sessao, agente) {
+  try { fs.mkdirSync(path.dirname(passoAgente(sessao, agente)), { recursive: true }); fs.writeFileSync(passoAgente(sessao, agente), ''); } catch { /* sem marcador */ }
+}
+function andouAgenteDesde(sessao, agente, desde) { try { return fs.statSync(passoAgente(sessao, agente)).mtimeMs > desde; } catch { return false; } }
 
 // Log curto dos pedidos de permissão (%LOCALAPPDATA%\gustavo-notch\hook.log), recomeça ao passar de 100 KB
 const LOG = path.join(BASE, 'hook.log');
@@ -274,30 +329,34 @@ function pedirPermissao(dados, arquivoSessao, sessao) {
   fs.mkdirSync(RESPOSTAS, { recursive: true });
   const entrada = dados.tool_input || {};
   const perguntas = dados.tool_name === 'AskUserQuestion' ? lerPerguntas(entrada) : null;
+  const ehPlano = dados.tool_name === 'ExitPlanMode';
+  const lido = ehPlano ? lerPlano(entrada, sessao.origem || '') : null;
   let agentePedido = null;
   try { agentePedido = agenteDoPedido(dados, sessao.id); } catch { /* sem dados do subagente */ }
   /** @type {RawRequest} */
   const dadosPedido = {
     id, sessao: sessao.id, projeto: sessao.projeto, conversa: sessao.titulo || '', origem: sessao.origem || '', ferramenta: dados.tool_name,
     ...descreverPedido(dados.tool_name, entrada), ...(perguntas ? { perguntas } : {}),
-    ...(agentePedido ? { agente: agentePedido } : {}), criado: new Date().toISOString()
+    ...(lido ? { tipo: 'plano', alvo: lido.alvo, plano: lido.plano } : {}),
+    ...(agentePedido ? { agente: agentePedido } : {}), formato: FORMATO, criado: new Date().toISOString()
   };
   gravarJson(pedido, dadosPedido);
 
   let decisao = '';
-  let respostas = null;
+  /** @type {RawAnswer | null} */
+  let r = null;
   let motivo = 'tempo esgotado';
   const desde = Date.now();
-  registrar(`  pedido ${id} criado${perguntas ? ` (${perguntas.length} pergunta(s))` : ''}`);
+  const agenteId = dados.agent_id ? idAgente(dados.agent_id) : '';
+  registrar(`  pedido ${id} criado${perguntas ? ` (${perguntas.length} pergunta(s))` : ''}${ehPlano ? ' (plano)' : ''}`);
   try {
-    const limite = Date.now() + ESPERA_MAX_MS;
+    const limite = Date.now() + (ehPlano ? ESPERA_PLANO_MS : ESPERA_MAX_MS);
     while (Date.now() < limite) {
-      /** @type {RawAnswer | null} */
-      const r = lerJson(resposta);
-      if (r) { decisao = r.decisao; respostas = r.respostas; motivo = `notch: ${decisao}`; break; }
+      const lida = lerJson(resposta);
+      if (lida) { r = lida; decisao = lida.decisao; motivo = `notch: ${decisao}`; break; }
       if (!notchAberto() || emJogo()) { motivo = 'notch fechou / modo jogo'; break; }
-      // Respondido por fora (terminal): a sessão andou depois do pedido
-      if (andouDesde(sessao.id, desde)) { motivo = 'respondido no terminal'; break; }
+      // Respondido por fora (terminal): quem pediu andou depois do pedido (o subagente tem marcador próprio)
+      if (agenteId ? andouAgenteDesde(sessao.id, agenteId, desde) : andouDesde(sessao.id, desde)) { motivo = 'respondido no terminal'; break; }
       dormir(250);
     }
   } finally {
@@ -306,20 +365,30 @@ function pedirPermissao(dados, arquivoSessao, sessao) {
     registrar(`  pedido ${id} fim: ${motivo}`);
   }
 
-  // Pergunta respondida no notch: libera a ferramenta já com as respostas (pergunta -> opção escolhida)
-  if (decisao === 'responder' && perguntas && respostasValidas(respostas, perguntas)) {
-    gravarJson(arquivoSessao, { ...sessao, estado: 'trabalhando', mensagem: '', atualizado: new Date().toISOString() });
-    const decision = { behavior: 'allow', updatedInput: { ...entrada, answers: respostas } };
-    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } }));
-    return;
+  const saida = (decision) => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } }));
+  const trabalhando = () => gravarJson(arquivoSessao, { ...sessao, estado: 'trabalhando', mensagem: '', atualizado: new Date().toISOString() });
+
+  // Pergunta respondida no notch: libera a ferramenta já com as respostas (pergunta -> opção escolhida ou texto livre)
+  if (decisao === 'responder' && perguntas && r) {
+    const conferidas = respostasConferidas(r.respostas, perguntas, r.livres);
+    if (conferidas) {
+      trabalhando();
+      saida({ behavior: 'allow', updatedInput: { ...entrada, answers: conferidas } });
+      return;
+    }
   }
 
-  if (decisao === 'permitir' || decisao === 'negar') {
-    gravarJson(arquivoSessao, { ...sessao, estado: 'trabalhando', mensagem: '', atualizado: new Date().toISOString() });
-    const decision = decisao === 'permitir'
-      ? { behavior: 'allow' }
-      : { behavior: 'deny', message: 'O Gustavo negou pelo notch.' };
-    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } }));
+  if (decisao === 'permitir') {
+    // Plano: só se o notch podia aprovar (origem conhecida, plano inteiro); e devolve o tool_input recebido, intacto
+    if (ehPlano && !(lido && lido.plano.aprovar)) { registrar('  plano: aprovação recusada (origem ou plano cortado)'); return; }
+    trabalhando();
+    saida(ehPlano ? { behavior: 'allow', updatedInput: entrada } : { behavior: 'allow' });
+  } else if (decisao === 'negar') {
+    // Motivo (opcional; no plano é o pedido de mudança): 1 a TEXTO_MAX caracteres
+    const texto = r && typeof r.mensagem === 'string' && r.mensagem.length <= TEXTO_MAX ? textoLimpo(r.mensagem, TEXTO_MAX) : '';
+    if (ehPlano && !texto) return;   // pedir mudança sem dizer qual: nada a devolver ao Claude
+    trabalhando();
+    saida({ behavior: 'deny', message: texto ? (ehPlano ? `O Gustavo pediu mudanças no plano: ${texto}` : `O Gustavo negou pelo notch e disse: ${texto}`) : 'O Gustavo negou pelo notch.' });
   }
   // "terminal" ou sem resposta: sem saída -> o Claude Code pergunta normalmente
 }
@@ -693,7 +762,7 @@ function limparAgentes(sessao) {
   for (const nome of nomes) {
     const arquivo = path.join(pasta, nome);
     try {
-      if (nome.endsWith('.pend') || nome.endsWith('.usado') || nome.endsWith('.lock') || nome.endsWith('.tmp')) {
+      if (nome.endsWith('.pend') || nome.endsWith('.usado') || nome.endsWith('.lock') || nome.endsWith('.tmp') || nome.endsWith('.passo')) {
         if (Date.now() - fs.statSync(arquivo).mtimeMs > 10 * 60 * 1000) fs.rmSync(arquivo, { recursive: true, force: true });
       } else if (nome.endsWith('.json') && nome !== 'sessao.json') {
         const a = lerJson(arquivo);
@@ -753,7 +822,9 @@ function processar(dados) {
   fs.mkdirSync(PASTA, { recursive: true });
 
   if (evento === 'SessionEnd') { fs.rmSync(arquivo, { force: true }); fs.rmSync(passo(id), { force: true }); tratarAgentes(evento, dados, id); return; }
-  if (['PostToolUse', 'Stop', 'StopFailure', 'UserPromptSubmit'].includes(evento)) marcarPasso(id);
+  // Marcador de "andou": o do subagente (PostToolUse com agent_id) é só dele; o da sessão não muda por causa dele
+  if (dados.agent_id && evento === 'PostToolUse') marcarPassoAgente(id, idAgente(dados.agent_id));
+  else if (['PostToolUse', 'Stop', 'StopFailure', 'UserPromptSubmit'].includes(evento)) marcarPasso(id);
 
   // Subagentes: antes do retorno antecipado do PreToolUse atrasado; os 3 eventos novos não mexem no estado da sessão
   const agente = tratarAgentes(evento, dados, id);

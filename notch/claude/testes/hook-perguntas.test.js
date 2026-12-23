@@ -72,3 +72,65 @@ test('corrida: PreToolUse atrasado não derruba o pedido; o PostToolUse (respond
     assert.equal(b.out, '');
   } finally { amb.limpar(); }
 });
+
+// ---------- texto livre (formato 2): `livres` = perguntas cuja resposta é texto ----------
+const decisaoDe = (r) => JSON.parse(r.out).hookSpecificOutput.decision;
+const Q1 = 'Qual cor?  com  espaços';
+const Q2 = 'Quais extras?';
+
+test('texto livre: com `livres` o texto chega inteiro (acento, quebra de linha), sem `livres` é recusado', async () => {
+  const amb = ambiente();
+  try {
+    const texto = 'nenhuma das duas, use ROXO\ne também "ç" ã';
+    const ok = await pedir(amb, 'PermissionRequest', PEDIDO, (arq) => responder(amb, arq, { decisao: 'responder', respostas: { [Q1]: texto, [Q2]: 'X' }, livres: [Q1] }));
+    assert.equal(ok.pedido.formato, 2);
+    assert.deepEqual(decisaoDe(ok).updatedInput.answers, { [Q1]: texto, [Q2]: 'X' });
+    // o mesmo texto SEM `livres` não é rótulo: a pergunta volta ao Claude (sem saída)
+    const semLivres = await pedir(amb, 'PermissionRequest', PEDIDO, (arq) => responder(amb, arq, { decisao: 'responder', respostas: { [Q1]: texto, [Q2]: 'X' } }));
+    assert.equal(semLivres.out, '');
+  } finally { amb.limpar(); }
+});
+
+test('texto livre na múltipla: o texto entra depois das marcadas; as outras perguntas continuam só com rótulo', async () => {
+  const amb = ambiente();
+  try {
+    const resp = { [Q1]: 'Azul', [Q2]: 'X, Z, e mais isto aqui' };
+    const ok = await pedir(amb, 'PermissionRequest', PEDIDO, (arq) => responder(amb, arq, { decisao: 'responder', respostas: resp, livres: [Q2] }));
+    assert.deepEqual(decisaoDe(ok).updatedInput.answers, resp);
+    // texto numa pergunta que NÃO está em `livres` continua exigindo rótulo
+    const errada = await pedir(amb, 'PermissionRequest', PEDIDO, (arq) => responder(amb, arq, { decisao: 'responder', respostas: { [Q1]: 'texto solto', [Q2]: 'X' }, livres: [Q2] }));
+    assert.equal(errada.out, '');
+  } finally { amb.limpar(); }
+});
+
+test('texto livre: vazio, só espaços, acima de 2000, tipo errado e pergunta que não existe em `livres` são recusados', async () => {
+  const amb = ambiente();
+  try {
+    const casos = [
+      { respostas: { [Q1]: '   ', [Q2]: 'X' }, livres: [Q1] },
+      { respostas: { [Q1]: 'z'.repeat(2001), [Q2]: 'X' }, livres: [Q1] },
+      { respostas: { [Q1]: 'ok', [Q2]: 'X' }, livres: [Q1, 'pergunta inventada'] },
+      { respostas: { [Q1]: 'ok', [Q2]: 'X' }, livres: 'Qual cor?' },
+      { respostas: { [Q1]: 'ok', [Q2]: 'X' }, livres: [7] },
+      { respostas: { [Q1]: 5, [Q2]: 'X' }, livres: [Q1] },
+    ];
+    for (const caso of casos) {
+      const r = await pedir(amb, 'PermissionRequest', PEDIDO, (arq) => responder(amb, arq, { decisao: 'responder', ...caso }));
+      assert.equal(r.out, '', JSON.stringify(caso).slice(0, 80));
+    }
+    // 2000 exatos passam
+    const limite = 'y'.repeat(2000);
+    const ok = await pedir(amb, 'PermissionRequest', PEDIDO, (arq) => responder(amb, arq, { decisao: 'responder', respostas: { [Q1]: limite, [Q2]: 'X' }, livres: [Q1] }));
+    assert.equal(decisaoDe(ok).updatedInput.answers[Q1].length, 2000);
+  } finally { amb.limpar(); }
+});
+
+test('texto livre: caracteres de controle somem e o texto nunca vai para o hook.log', async () => {
+  const amb = ambiente();
+  try {
+    const segredo = 'SEGREDO-DA-RESPOSTA';
+    const r = await pedir(amb, 'PermissionRequest', PEDIDO, (arq) => responder(amb, arq, { decisao: 'responder', respostas: { [Q1]: `a\u0000b\t${segredo}`, [Q2]: 'X' }, livres: [Q1] }));
+    assert.equal(decisaoDe(r).updatedInput.answers[Q1], `ab\t${segredo}`);
+    assert.ok(!fs.readFileSync(path.join(amb.base, 'hook.log'), 'utf8').includes(segredo));
+  } finally { amb.limpar(); }
+});

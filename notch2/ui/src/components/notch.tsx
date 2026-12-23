@@ -20,13 +20,15 @@ import { PanelView } from './panel-view'
 import { KeyOsd } from './key-osd'
 import { AltTabStrip } from './alt-tab-strip'
 import { PhoneClipCard } from './phone-clip-card'
-import { BatteryPeek, DiscreetQuestionPeek, DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, QuestionPeek, VpnGamePeek } from './peeks'
+import { BatteryPeek, DiscreetQuestionPeek, DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, PlanPeek, QuestionPeek, VpnGamePeek } from './peeks'
 import { QuickMenuCard } from './quick-menu-card'
 import { MeetingPeek } from './meeting-peek'
 import type { NoticesRequest } from './notices-view'
 import { NekoStyleContext, NekoWorkContext, resolveMoodStyle } from '../lib/neko-style'
 import { NekoSkinProvider } from './neko-skin-provider'
 import { finishedWorkMs, formatLimitUntil, moodFor, questionPeekHeight } from '../lib/claude'
+import { currentAsk, permissionHeight, planPeekHeightGuess, surfaceRequest } from '../lib/ask'
+import { useAskExtra } from '../hooks/use-ask-extra'
 import type { ClaudeSessionOrigin } from '../lib/integration'
 import { onHostMessage, send } from '../lib/bridge'
 import type { OpenMenu } from '../lib/menus'
@@ -282,7 +284,10 @@ export function Notch() {
   const { settings, save: saveSettings } = useNotchSettings()
   const usageState = useUsage(settings.usageAccounts)
   const usage = claudeUsage(usageState.sources)
-  const { requests, decide, answer } = useAnswers(allRequests, tick)
+  const { requests, decide, answer, open: openToApprove } = useAnswers(allRequests, tick)
+  const ask = currentAsk(requests) // o pedido do Claude que a tela mostra (hoje o mais antigo)
+  const askExtra = useAskExtra(ask?.id) // campo do motivo / do que mudar aberto, só para este pedido
+  const askSurface = surfaceRequest(Boolean(ask), Boolean(ask?.plan || ask?.questions))
   const doneSession = donePeek ? sessions.find((s) => s.id === donePeek && s.state === 'done') : undefined
   const active = useActiveModules(settings.modules, capabilities) // módulo ligado e capacidade disponível
   const canGame = can(capabilities, 'gameMode') // o item "Modo Jogo" do menu rápido só existe com ela
@@ -372,7 +377,6 @@ export function Notch() {
   )
 
   // Modo Jogo: nenhum aviso aparece sozinho (o hook manda os pedidos para o terminal)
-  const asking = requests[0]?.questions
   // O que fica em repouso (Neko, faixa ou dock), o cartão por cima e o trecho de aviso do dock: regras em lib/surface.ts
   // (pedido/pergunta do Claude tem prioridade sobre os menus; no Modo Dock, Claude trabalhando não mostra o dock)
   const surfaceInput: SurfacesInput = {
@@ -392,7 +396,7 @@ export function Notch() {
     trayMenu: menus.tray,
     powerMenu: menus.power,
     appPeek: (docked || both) && peek !== null,
-    request: requests.length ? (asking ? 'question' : 'permission') : 'none',
+    request: askSurface,
     done: doneSession ? (nextPrompt ? 'next' : 'plain') : 'none',
     meeting: Boolean(meetingAlert),
     sent: Boolean(queueSent),
@@ -487,7 +491,8 @@ export function Notch() {
   const chat = useChat(open && activeTab === 'chat' && !settingsOpen && !noticesOpen, active.chat)
   // Altura do aviso de pergunta: a medida pelo próprio aviso (estimativa até medir), com teto
   const [questionMeasured, setQuestionMeasured] = useState(0)
-  const questionH = asking ? Math.min(docked ? DOCK_QUESTION_MAX_H : QUESTION_MAX_H, questionMeasured || questionPeekHeight(asking)) : 0
+  const questionCap = docked ? DOCK_QUESTION_MAX_H : QUESTION_MAX_H // o plano e a pergunta rolam dentro deste teto
+  const questionH = ask?.plan ? Math.min(questionCap, questionMeasured || planPeekHeightGuess(ask.plan, questionCap)) : ask?.questions ? Math.min(questionCap, questionMeasured || questionPeekHeight(ask.questions)) : 0
   const powerOpts = useMemo(() => powerOptions(capabilities), [capabilities]) // Hibernar e a contagem de 10 s dependem do host
   const menuW = quickMenuWidth({ multipleScreens: screens.multiple, moved: placement.moved, canLayout, canGame })
   // Prévia: o tamanho vem da janela de agora (P, M ou G mudam o zoom e, com ele, a largura e a altura em px de CSS)
@@ -528,10 +533,11 @@ export function Notch() {
     if (mode === 'powerMenu') return { ...SIZES.powerMenu, w: menus.x === null ? Math.max(DOCK_MENU_W, menuW) : DOCK_MENU_W, h: powerMenuHeight(capabilities.platform, powerOpts) }
     if (mode === 'appPeek' && peekW) return { ...SIZES.appPeek, w: peekW, h: peekH }
     if (mode === 'question') return inCall ? SIZES.permission : { ...SIZES.question, h: questionH }  // em chamada a pergunta vira uma linha só (sem texto nem opções)
+    if (mode === 'permission') return inCall ? SIZES.permission : { ...SIZES.permission, h: permissionHeight(askExtra.reasonOpen) } // o campo "Diga o motivo" aberto acrescenta uma linha
     if (mode === 'menu') return { ...SIZES.menu, w: menuW }
     if (mode === 'done' && nextPrompt) return { ...SIZES.done, w: DONE_NEXT_W }
     return SIZES[mode]
-  }, [mode, panelH, floating, closedW, questionH, inCall, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform, powerOpts, menus.x, altLayout.w, altLayout.h])
+  }, [mode, panelH, floating, closedW, questionH, askExtra.reasonOpen, inCall, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform, powerOpts, menus.x, altLayout.w, altLayout.h])
   // "Os dois": tamanho do cartão da janela do dock (menus e prévia de um ícone, menu rápido e painel; os avisos são do notch)
   const dockSideSize = useMemo(() => {
     switch (dockSideKind) {
@@ -561,7 +567,7 @@ export function Notch() {
   const center = notchCenter(placeDx, size.w, view())
 
   // Pedido ou pergunta nova do Claude: som (o host só toca com "som" ligado e fora do Modo Jogo)
-  const askId = requests[0]?.id
+  const askId = ask?.id
   useEffect(() => {
     if (askId && askId !== lastAsk.current && !inCallNow.current) send({ type: 'sound', kind: 'attention' })
     lastAsk.current = askId
@@ -651,7 +657,7 @@ export function Notch() {
   )
 
   // Cartão que aparece sozinho: os botões só aceitam clique CARD_ARM_MS depois (o clique que já vinha não cai em "Permitir")
-  const armKey = card && SELF_CARDS.includes(card) ? `${card}|${requests[0]?.id ?? ''}|${donePeek ?? ''}` : ''
+  const armKey = card && SELF_CARDS.includes(card) ? `${card}|${ask?.id ?? ''}|${donePeek ?? ''}` : ''
   const [armedKey, setArmedKey] = useState('')
   useEffect(() => {
     if (!armKey) return
@@ -947,18 +953,43 @@ export function Notch() {
           onClose={() => closeMenu('power')}
         />
       ),
-    permission: shows('permission') &&
-        (requests[0].queue ? (
-          <QueueAskPeek request={requests[0]} onAnswer={(yes) => decide(requests[0], yes ? 'permitir' : 'negar')} onOpen={openNow} discreet={inCall} />
+    permission: shows('permission') && ask &&
+        (ask.queue ? (
+          <QueueAskPeek request={ask} onAnswer={(yes) => decide(ask, yes ? 'permitir' : 'negar')} onOpen={openNow} discreet={inCall} />
         ) : (
-          <PermissionPeek request={requests[0]} onDecide={(d) => decide(requests[0], d)} onOpen={openNow} discreet={inCall} />
+          <PermissionPeek
+            request={ask}
+            onDecide={(d, message) => decide(ask, d, message)}
+            onOpen={openNow}
+            discreet={inCall}
+            reasonOpen={askExtra.reasonOpen}
+            onOpenReason={askExtra.openReason}
+            onCloseReason={askExtra.closeReason}
+            onTyping={setTyping}
+          />
         )),
     question: (
       <>
-        {shows('question') && inCall && <DiscreetQuestionPeek request={requests[0]} onOpen={openNow} onTerminal={() => decide(requests[0], 'terminal')} />}
-        {shows('question') && !inCall && (
-        <QuestionPeek key={requests[0].id} request={requests[0]} onAnswer={(a) => answer(requests[0], a)} onTerminal={() => decide(requests[0], 'terminal')} onHeight={setQuestionMeasured} />
-      )}
+        {shows('question') && ask && inCall && <DiscreetQuestionPeek request={ask} onOpen={openNow} onTerminal={() => decide(ask, 'terminal')} />}
+        {shows('question') && ask && !inCall && ask.plan && (
+          <PlanPeek
+            key={ask.id}
+            request={{ ...ask, plan: ask.plan }}
+            cardMax={questionCap}
+            reasonOpen={askExtra.reasonOpen}
+            onApprove={() => decide(ask, 'permitir')}
+            onRequestChange={(text) => decide(ask, 'negar', text)}
+            onOpenReason={askExtra.openReason}
+            onCloseReason={askExtra.closeReason}
+            onOpenApp={() => openToApprove(ask)}
+            onTerminal={() => decide(ask, 'terminal')}
+            onTyping={setTyping}
+            onHeight={setQuestionMeasured}
+          />
+        )}
+        {shows('question') && ask && !inCall && !ask.plan && (
+          <QuestionPeek key={ask.id} request={ask} onAnswer={(a, free) => answer(ask, a, free)} onTerminal={() => decide(ask, 'terminal')} onTyping={setTyping} onHeight={setQuestionMeasured} />
+        )}
       </>
     ),
     menu: shows('menu') && (
@@ -1100,6 +1131,7 @@ export function Notch() {
           onFocusMedia={focusMedia}
           onDecide={decide}
           onAnswer={answer}
+          onOpen={openToApprove}
           nextEvent={nextEvent}
         />
       ),

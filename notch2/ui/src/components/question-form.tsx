@@ -1,11 +1,16 @@
 import { useState, type MouseEvent } from 'react'
-import { AppWindow, ArrowRight, Check, SquareTerminal } from 'lucide-react'
+import { AppWindow, ArrowRight, Check, Pencil, SquareTerminal } from 'lucide-react'
 import type { Question, QuestionAnswers } from '../lib/claude'
+import { otherAnswer } from '../lib/ask'
+import { AskText } from './ask-text'
 
 interface QuestionFormProps {
   questions: Question[]
-  onAnswer: (answers: QuestionAnswers) => void
+  /** `free` = as perguntas cuja resposta foi digitada em "Outra resposta" (só quando `onTyping` existe) */
+  onAnswer: (answers: QuestionAnswers, free?: string[]) => void
   onTerminal: () => void
+  /** liga o botão "Outra resposta" (campo de texto): só com o hook que aceita texto. Recebe o aviso de digitando (o notch não fecha) */
+  onTyping?: (typing: boolean) => void
   /** compact: opções em chips (card do painel); normal: grade com descrição (aviso do notch) */
   compact?: boolean
   /** texto antes da pergunta (ex.: nome do projeto) */
@@ -19,24 +24,29 @@ const OPTION_COLS: Record<number, string> = { 0: 'grid-cols-1', 1: 'grid-cols-1'
 
 // Pergunta do Claude (AskUserQuestion) com as opções para clicar.
 // Uma pergunta por vez; escolha única responde na hora, múltipla tem botão de confirmar.
-export function QuestionForm({ questions, onAnswer, onTerminal, compact = false, label, where = 'terminal' }: QuestionFormProps) {
+export function QuestionForm({ questions, onAnswer, onTerminal, onTyping, compact = false, label, where = 'terminal' }: QuestionFormProps) {
   const [step, setStep] = useState(0)
   const [answers, setAnswers] = useState<QuestionAnswers>({})
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+  const [free, setFree] = useState<string[]>([])   // perguntas já respondidas por texto
+  const [other, setOther] = useState(false)          // o campo "Outra resposta" da pergunta atual está aberto
 
   const question = questions[Math.min(step, questions.length - 1)]
   const last = step >= questions.length - 1
 
   const stop = (event: MouseEvent) => event.stopPropagation()
 
-  const commit = (value: string) => {
+  const commit = (value: string, typed = false) => {
     const next = { ...answers, [question.text]: value }
+    const nextFree = typed ? [...free, question.text] : free
     if (last) {
-      onAnswer(next)
+      onAnswer(next, nextFree.length ? nextFree : undefined)
       return
     }
     setAnswers(next)
+    setFree(nextFree)
     setPicked(new Set())
+    setOther(false)
     setStep(step + 1)
   }
 
@@ -128,6 +138,36 @@ export function QuestionForm({ questions, onAnswer, onTerminal, compact = false,
           )
         })}
       </div>
+
+      {/* Outra resposta: texto livre no lugar das opções (na múltipla entra no fim, depois das marcadas) */}
+      {onTyping &&
+        (other ? (
+          <AskText
+            key={step}
+            label="Outra resposta"
+            placeholder={question.multi ? 'Escreva o que falta (entra depois das opções marcadas)' : 'Escreva a sua resposta'}
+            submitLabel="Enviar resposta"
+            tone="sky"
+            onTyping={onTyping}
+            onCancel={() => setOther(false)}
+            onSubmit={(text) => {
+              const value = otherAnswer(question, picked, text)
+              if (value) commit(value, true)
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={(event) => {
+              stop(event)
+              setOther(true)
+            }}
+            className="flex h-7 w-fit shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold text-white/55 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)] transition hover:bg-white/[0.08] hover:text-white/85 active:scale-[0.98]"
+          >
+            <Pencil size={12} />
+            Outra resposta
+          </button>
+        ))}
     </div>
   )
 }

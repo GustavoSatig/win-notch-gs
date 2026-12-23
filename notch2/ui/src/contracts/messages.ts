@@ -211,8 +211,11 @@ export type UiMessage =
   | { type: 'ping'; id: number }
   | { type: 'stats' }
   | { type: 'panel'; open: boolean; surface?: Surface }
-  | { type: 'permission'; id: string; decision: 'permitir' | 'negar' | 'terminal' }
-  | { type: 'permission'; id: string; decision: 'responder'; answers: QuestionAnswers }
+  | { type: 'permission'; id: string; decision: 'permitir' | 'terminal' }
+  /** `message` = motivo (em plano, o que mudar); o host só repassa com `negar` */
+  | { type: 'permission'; id: string; decision: 'negar'; message?: string }
+  /** `free` = perguntas cuja resposta em `answers` é texto livre */
+  | { type: 'permission'; id: string; decision: 'responder'; answers: QuestionAnswers; free?: string[] }
   | { type: 'focus'; project: string; origin?: ClaudeSessionOrigin }
   | { type: 'media'; id: string; action: MediaAction }
   | { type: 'mediaFocus'; id: string }

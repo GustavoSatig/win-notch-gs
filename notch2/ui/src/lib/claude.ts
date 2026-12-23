@@ -79,6 +79,10 @@ export interface PermissionRequest {
   queue: boolean
   /** subagente que fez o pedido (a sessão principal não tem) */
   agent?: { id: string; type: string; description: string }
+  /** ExitPlanMode: o plano em markdown (`text` vazio = o texto não chegou, ex.: no espelho do celular); `cut` = passou de 20.000 caracteres; `approvable` = aprovar pelo notch funciona nesta origem e o plano veio inteiro */
+  plan?: { text: string; cut: boolean; approvable: boolean }
+  /** o hook aceita motivo ao negar e texto livre nas perguntas (hook novo, formato 2). Sem isso o texto se perderia calado: a interface não oferece campo */
+  writable: boolean
   createdAt: number
 }
 
@@ -150,6 +154,8 @@ export function parseRequests(raw: RawRequest[], rawSessions: RawSession[] = [])
           }))
         : undefined,
       queue: r.tipo === 'fila',
+      plan: r.tipo === 'plano' ? { text: typeof r.plano?.texto === 'string' ? r.plano.texto : '', cut: r.plano?.cortado === true, approvable: r.plano?.aprovar === true } : undefined,
+      writable: r.formato === 2,
       agent: r.agente && r.agente.id ? { id: String(r.agente.id), type: cleanText(r.agente.tipo), description: cleanText(r.agente.descricao) } : undefined,
       createdAt: time(r.criado) ?? 0,
     }))

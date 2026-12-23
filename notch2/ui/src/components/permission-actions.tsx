@@ -1,4 +1,4 @@
-import { AppWindow, Check, SquareTerminal, X } from 'lucide-react'
+import { AppWindow, Check, Pencil, SquareTerminal, X } from 'lucide-react'
 import type { MouseEvent } from 'react'
 
 export type PermissionDecision = 'permitir' | 'negar' | 'terminal'
@@ -8,14 +8,19 @@ interface PermissionActionsProps {
   size?: 'sm' | 'md'
   /** onde o botão de fora manda responder: terminal (padrão) ou o app Claude Desktop */
   where?: 'terminal' | 'app'
+  /** com isto aparece o lápis do Negar: abre o campo "Diga o motivo" (só quando o hook aceita texto) */
+  onReason?: () => void
+  /** o campo do motivo está aberto: o lápis fica marcado */
+  reasonOpen?: boolean
 }
 
-// Botões do pedido de permissão: Permitir / Negar / responder no terminal
-export function PermissionActions({ onDecide, size = 'md', where = 'terminal' }: PermissionActionsProps) {
+// Botões do pedido de permissão: Permitir / Negar (com o lápis do motivo) / responder no terminal
+export function PermissionActions({ onDecide, size = 'md', where = 'terminal', onReason, reasonOpen = false }: PermissionActionsProps) {
   const pad = size === 'sm' ? 'h-7 px-3 text-[12px]' : 'h-8 px-3.5 text-[12.5px]'
-  const click = (decision: PermissionDecision) => (event: MouseEvent) => {
+  const click = (decision: PermissionDecision | 'reason') => (event: MouseEvent) => {
     event.stopPropagation()
-    onDecide(decision)
+    if (decision === 'reason') onReason?.()
+    else onDecide(decision)
   }
 
   return (
@@ -36,6 +41,18 @@ export function PermissionActions({ onDecide, size = 'md', where = 'terminal' }:
         <X size={14} strokeWidth={2.6} />
         Negar
       </button>
+      {onReason && (
+        <button
+          type="button"
+          title="Negar e dizer o motivo"
+          aria-label="Negar e dizer o motivo"
+          aria-pressed={reasonOpen}
+          onClick={click('reason')}
+          className={`${size === 'sm' ? 'size-7' : 'size-8'} grid place-items-center rounded-full transition active:scale-95 ${reasonOpen ? 'bg-rose-500/20 text-rose-300' : 'text-white/45 hover:bg-white/10 hover:text-white'}`}
+        >
+          <Pencil size={13} />
+        </button>
+      )}
       <button
         type="button"
         title={where === 'app' ? 'Responder no Claude Desktop' : 'Responder no terminal'}

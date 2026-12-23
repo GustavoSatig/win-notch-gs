@@ -543,3 +543,13 @@ test('POST /api/ui: notchConfigPatch — campos exatos, layout com confirm, nada
     assert.ok(log.includes('celular (notch): notchConfigPatch ok') && log.includes('notchConfigPatch recusado (campo)'));
   });
 });
+
+test('espelho: o pedido de plano passa sem o texto do plano e sem formato (o celular não manda texto nem lê o plano)', () => {
+  const { sanitize } = require('../mirror');
+  const msg = sanitize({ type: 'claude', sessions: [], requests: [{ id: 'r-1', tipo: 'plano', ferramenta: 'ExitPlanMode', titulo: 'Plano pronto para revisar', alvo: 'Primeira linha', formato: 2, plano: { texto: 'SEGREDO-DO-PLANO', cortado: false, aprovar: true }, cwd: 'C:\\x' }], limit: null });
+  const r = msg.requests[0];
+  assert.equal(r.tipo, 'plano');
+  assert.equal(r.titulo, 'Plano pronto para revisar');
+  assert.ok(!('plano' in r) && !('formato' in r) && !('cwd' in r));
+  assert.ok(!JSON.stringify(msg).includes('SEGREDO-DO-PLANO'));
+});

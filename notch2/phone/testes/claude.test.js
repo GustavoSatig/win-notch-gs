@@ -285,3 +285,67 @@ test('avisador: o id do pedido só vai quando há UM pedido de permissão; pergu
     e.done();
   }
 });
+
+// ---------- plano (ExitPlanMode, CC1): o celular só vê o aviso e só manda "terminal" ----------
+const PLANO = { ferramenta: 'ExitPlanMode', tipo: 'plano', titulo: 'Plano pronto para revisar', alvo: 'Criar o ola.txt SEGREDO-PRIMEIRA-LINHA', formato: 2, plano: { texto: '# Plano SEGREDO-DO-PLANO\n1. fazer', cortado: false, aprovar: true } };
+
+test('plano: aparece como kind plan, sem o texto do plano e sem a primeira linha; respondível por mais tempo que os outros', () => {
+  const e = env();
+  try {
+    writeRequest(e.paths, 'sess-1-plano', { ...PLANO, criado: new Date(Date.now() - 7 * 60e3).toISOString() });   // 7 min: já passou dos 5 min dos outros
+    writeRequest(e.paths, 'sess-1-perm', { criado: new Date(Date.now() - 7 * 60e3).toISOString() });
+    const list = claude.listRequests(e.paths, ctx());
+    const plano = list.find((r) => r.id === 'sess-1-plano');
+    const perm = list.find((r) => r.id === 'sess-1-perm');
+    assert.equal(plano.kind, 'plan');
+    assert.equal(plano.target, '', 'a primeira linha do plano não sai');
+    assert.equal(plano.answerable, true, 'plano espera 9 min');
+    assert.equal(perm.answerable, false, 'permissão comum espera 5 min');
+    assert.ok(!JSON.stringify(list).includes('SEGREDO-DO-PLANO') && !JSON.stringify(list).includes('SEGREDO-PRIMEIRA-LINHA'));
+    assert.ok(!('questions' in plano));
+    // pedido de plano grande (20.000 caracteres) cabe no limite de leitura
+    writeRequest(e.paths, 'sess-1-grande', { ...PLANO, plano: { texto: 'ç'.repeat(20000), cortado: false, aprovar: true } });
+    assert.ok(claude.listRequests(e.paths, ctx()).some((r) => r.id === 'sess-1-grande'));
+  } finally {
+    e.done();
+  }
+});
+
+test('plano: só "terminal" é aceito; allow, deny e answer são recusados com 400 e nada é gravado (o app do celular pode estar velho)', () => {
+  const e = env();
+  try {
+    writeRequest(e.paths, 'sess-1-plano', PLANO);
+    for (const decision of ['allow', 'deny', 'answer']) {
+      const r = claude.answerRequest(e.paths, { id: 'sess-1-plano', decision, answers: [[0]] }, ctx());
+      assert.deepEqual([r.status, r.body], [400, { error: 'decisao' }], decision);
+    }
+    assert.equal(fs.existsSync(answerFile(e.paths, 'sess-1-plano')), false);
+    const ok = claude.answerRequest(e.paths, { id: 'sess-1-plano', decision: 'terminal' }, ctx());
+    assert.equal(ok.status, 200);
+    assert.deepEqual(JSON.parse(fs.readFileSync(answerFile(e.paths, 'sess-1-plano'), 'utf8')), { decisao: 'terminal' });
+  } finally {
+    e.done();
+  }
+});
+
+test('plano: o aviso de push de um plano não leva id (só abre o app) e nunca o texto', async () => {
+  const e = env();
+  try {
+    writeRequest(e.paths, 'sess-1-plano', { ...PLANO, criado: new Date(Date.now() - 60e3).toISOString() });
+    const sent = [];
+    const notifier = claude.createClaudeNotifier({
+      paths: e.paths,
+      pusher: { broadcast: async (payload) => { sent.push(payload); return 1; } },
+      store: { list: () => [{ deviceId: 'd' }] },
+      isAlive: () => true,
+      isGameMode: () => false,
+    });
+    notifier.tick();
+    await notifier.idle();
+    assert.equal(sent.length, 1);
+    assert.deepEqual(Object.keys(sent[0]).sort(), ['n', 'p', 't'], 'sem id');
+    assert.ok(!JSON.stringify(sent).includes('SEGREDO'));
+  } finally {
+    e.done();
+  }
+});

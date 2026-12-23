@@ -3,6 +3,12 @@ import type { PermissionDecision } from '../components/permission-actions'
 import { hideDesktopMirrors, HANDOFF_TTL_MS, isDesktopAppRequest, questionKeys, type HandedOff } from '../lib/claude-origin'
 import type { PermissionRequest, QuestionAnswers } from '../lib/claude'
 import { send } from '../lib/bridge'
+import { answerMessage, decisionMessage } from '../lib/ask'
+
+/** Resposta ao pedido: Permitir, Negar (com o motivo, se houver), terminal */
+export type DecideFn = (request: PermissionRequest, decision: PermissionDecision, message?: string) => void
+/** Resposta de uma pergunta: `free` = as perguntas cuja resposta é texto livre */
+export type AnswerFn = (request: PermissionRequest, answers: QuestionAnswers, free?: string[]) => void
 
 // Pedidos de permissão e perguntas do Claude: os já respondidos somem da lista e as perguntas mandadas "Responder no app" não voltam
 export function useAnswers(allRequests: PermissionRequest[], tick: number) {
@@ -11,8 +17,8 @@ export function useAnswers(allRequests: PermissionRequest[], tick: number) {
   const [handedOff, setHandedOff] = useState<HandedOff[]>([])
   const requests = hideDesktopMirrors(allRequests, handedOff, tick).filter((r) => !answered.has(r.id))
 
-  const decide = useCallback((request: PermissionRequest, decision: PermissionDecision) => {
-    send({ type: 'permission', id: request.id, decision })
+  const decide = useCallback<DecideFn>((request, decision, message) => {
+    send(decisionMessage(request, decision, message)) // o motivo só vai com Negar e se o hook aceita (formato 2); o host confere de novo
     // "Responder no app" (pergunta de um hook do Claude Desktop): traz o app e lembra a pergunta, para o card lido pela UIA não duplicar
     if (decision === 'terminal' && request.origin === 'desktop' && !isDesktopAppRequest(request.id)) {
       send({ type: 'focus', project: request.project, origin: 'desktop' })
@@ -21,9 +27,15 @@ export function useAnswers(allRequests: PermissionRequest[], tick: number) {
     }
     setAnswered((prev) => new Set(prev).add(request.id))
   }, [])
-  const answer = useCallback((request: PermissionRequest, answers: QuestionAnswers) => {
-    send({ type: 'permission', id: request.id, decision: 'responder', answers })
+  const answer = useCallback<AnswerFn>((request, answers, free) => {
+    send(answerMessage(request, answers, free))
     setAnswered((prev) => new Set(prev).add(request.id))
   }, [])
-  return { requests, decide, answer }
+  // "Abrir para aprovar" (plano que o notch não aprova): solta o pedido (o Claude pergunta no lugar dele) e traz a janela do projeto
+  const open = useCallback((request: PermissionRequest) => {
+    send({ type: 'permission', id: request.id, decision: 'terminal' })
+    send({ type: 'focus', project: request.project, origin: request.origin })
+    setAnswered((prev) => new Set(prev).add(request.id))
+  }, [])
+  return { requests, decide, answer, open }
 }

@@ -1,20 +1,23 @@
 import { useState } from 'react'
 import { AppWindow, ChevronLeft, ChevronRight, CircleCheck, CornerDownRight, Hand, Hourglass, Loader } from 'lucide-react'
 import { DiffView } from './diff-view'
-import { PermissionActions, type PermissionDecision } from './permission-actions'
-import { QuestionForm } from './question-form'
-import { QueueAskActions } from './queue-ask'
+import { RequestBody } from './request-body'
 import type { SettingsPage } from '../lib/settings-pages'
 import type { ClaudeSessionOrigin } from '../lib/integration'
-import { agentPrefix, effortLabel, modelColor, modelLabel, runningCount, type SessionAgents } from '../lib/agents'
-import { formatAgo, formatDuration, formatLimitUntil, type ClaudeLimit, type ClaudeSession, type PermissionRequest, type QuestionAnswers, type SessionState } from '../lib/claude'
+import { effortLabel, modelColor, modelLabel, runningCount, type SessionAgents } from '../lib/agents'
+import { formatAgo, formatDuration, formatLimitUntil, type ClaudeLimit, type ClaudeSession, type PermissionRequest, type SessionState } from '../lib/claude'
+import type { AnswerFn, DecideFn } from '../hooks/use-answers'
 
 interface ClaudeCardProps {
   sessions: ClaudeSession[]
   requests: PermissionRequest[]
   now: number
-  onDecide: (request: PermissionRequest, decision: PermissionDecision) => void
-  onAnswer: (request: PermissionRequest, answers: QuestionAnswers) => void
+  onDecide: DecideFn
+  onAnswer: AnswerFn
+  /** "Abrir para aprovar" de um plano que o notch não aprova: solta o pedido e traz a janela do projeto (ausente no celular) */
+  onOpen?: (request: PermissionRequest) => void
+  /** liga os campos de texto do pedido (motivo, o que mudar no plano, "Outra resposta"): só o notch do PC; o celular nunca manda texto */
+  onTyping?: (typing: boolean) => void
   onFocus: (project: string, origin: ClaudeSessionOrigin) => void
   limit?: ClaudeLimit | null
   /** subagentes por sessão: mostra "↳ 3 agentes · 2 rodando" na sessão atual */
@@ -39,7 +42,7 @@ function LimitBanner({ limit, now }: { limit: ClaudeLimit; now: number }) {
   )
 }
 
-export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocus, limit, agents, onAgents, onOpenSettings }: ClaudeCardProps) {
+export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onOpen, onTyping, onFocus, limit, agents, onAgents, onOpenSettings }: ClaudeCardProps) {
   const [index, setIndex] = useState(0)
 
   if (!sessions.length && !requests.length) {
@@ -114,7 +117,7 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onFocu
       {group && <AgentsLine group={group} onOpen={onAgents} />}
 
       <div className="fade-bottom min-h-0 flex-1 overflow-hidden rounded-xl bg-black/30 px-3 py-2.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.04)]">
-        <Body session={current} request={request} onDecide={onDecide} onAnswer={onAnswer} />
+        <Body session={current} request={request} onDecide={onDecide} onAnswer={onAnswer} onOpen={onOpen} onTyping={onTyping} />
       </div>
 
       {current.prompt && (
@@ -186,41 +189,8 @@ function StatusLine({ session, request, now }: { session: ClaudeSession; request
   )
 }
 
-function Body({ session, request, onDecide, onAnswer }: Pick<ClaudeCardProps, 'onDecide' | 'onAnswer'> & { session: ClaudeSession; request?: PermissionRequest }) {
-  if (request?.questions) {
-    return (
-      <QuestionForm key={request.id} compact where={request.origin === 'desktop' ? 'app' : 'terminal'} questions={request.questions} onAnswer={(a) => onAnswer(request, a)} onTerminal={() => onDecide(request, 'terminal')} />
-    )
-  }
-  if (request?.queue) {
-    return (
-      <div className="flex h-full flex-col gap-2">
-        <p className="text-[12px] text-white/60">Terminou. {request.title}</p>
-        <p className="line-clamp-3 text-[12.5px] break-words text-white/90">{request.target}</p>
-        <div className="mt-auto">
-          <QueueAskActions size="sm" onAnswer={(yes) => onDecide(request, yes ? 'permitir' : 'negar')} />
-        </div>
-      </div>
-    )
-  }
-  if (request) {
-    return (
-      <div className="flex h-full flex-col gap-2">
-        <p className="text-[12px] text-white/60">
-          {request.agent && <span className="font-semibold text-violet-300">{agentPrefix(request.agent)} · </span>}
-          {request.title}
-        </p>
-        {request.diff ? (
-          <DiffView file={request.target} diff={request.diff} />
-        ) : (
-          <p className="line-clamp-2 font-mono text-[12px] break-all text-white/90">{request.target}</p>
-        )}
-        <div className="mt-auto">
-          <PermissionActions size="sm" where={request.origin === 'desktop' ? 'app' : 'terminal'} onDecide={(decision) => onDecide(request, decision)} />
-        </div>
-      </div>
-    )
-  }
+function Body({ session, request, onDecide, onAnswer, onOpen, onTyping }: Pick<ClaudeCardProps, 'onDecide' | 'onAnswer' | 'onOpen' | 'onTyping'> & { session: ClaudeSession; request?: PermissionRequest }) {
+  if (request) return <RequestBody request={request} onDecide={onDecide} onAnswer={onAnswer} onOpen={onOpen} onTyping={onTyping} />
 
   if (session.state === 'working') {
     const a = session.activity

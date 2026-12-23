@@ -76,7 +76,8 @@ function sanitize(msg) {
       const requests = (Array.isArray(msg.requests) ? msg.requests : [])
         .filter((r) => isObject(r) && typeof r.id === 'string' && !r.id.startsWith('desk-'))
         .slice(0, 10)
-        .map((r) => clean(r, { str: 400, list: 12, drop: new Set(['cwd', 'entrada']) }));
+        // plano: o texto fica no PC (aprovar é lá); o espelho mostra só "plano pronto" e sem campos de texto (formato)
+        .map((r) => clean(r, { str: 400, list: 12, drop: new Set(['cwd', 'entrada', 'plano', 'formato']) }));
       return { type: 'claude', sessions, requests, limit: isObject(msg.limit) ? clean(msg.limit, { str: 120 }) : null };
     }
     case 'media':

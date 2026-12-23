@@ -1005,3 +1005,11 @@
 - Corrigido na junção: a onda tinha falhas nas emendas (o traço acabava na borda de cada pedaço).
 - Testes: interface 1214; cenas `musica`, `agora-hoje`, `superficie-dupla`, `dockMenuApp` e `icones-sistema-dock` sem ERRADO nem CORTE.
   → desfazer: `git revert` do commit
+
+## 23/12/2026 (ThinkPad): Claude › Ler o plano e escrever ao Claude
+- **Claude › Ler o plano e escrever ao Claude (parte 1 de 4)** (`#114`): o plano do Claude aparece no notch e no dock para ler, aprovar ou pedir mudança; Negar aceita um motivo (lápis); perguntas aceitam "Outra resposta" em texto. Plano cortado (mais de 20.000 caracteres) ou de origem não conferida não se aprova pelo notch: abre no Claude. No celular só aparece "plano pronto": o texto não sai do PC.
+- Mexe em `notch/claude/hook.js` (pedido de formato 2, espera de 9 min no plano, marcador próprio para subagente), host, Linux e ponte. Só vale no notch instalado depois da próxima versão. Hook antigo com notch novo: os campos de texto não aparecem.
+- Tempo do hook: mediana 220 ms contra 238 ms do anterior (mesma máquina carregada).
+- Testes: interface 1225, Linux 240, hooks 105, teste novo do host e host-lint ok; cenas `claude-plano-notch`, `claude-plano-dock`, `superficie-dupla` e `dockPermissao` sem ERRADO. Com a CPU em 100% por testes de outro projeto, testes de tempo (tela remota, touchpad, chat, duração do hook) falharam em algumas rodadas e passaram repetidos isolados.
+- Falta ver: plano de verdade nas origens, celular a 360 px, "Os dois".
+  → desfazer: `git revert` do commit

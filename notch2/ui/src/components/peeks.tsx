@@ -5,9 +5,12 @@ import { KIND_LABEL, type Accessory } from '../lib/accessories'
 import { Mascot } from './mascot'
 import type { QueueItem } from '../lib/queue'
 import type { GameSummary } from '../lib/settings'
+import { AskText } from './ask-text'
 import { PermissionActions, type PermissionDecision } from './permission-actions'
+import { PlanReview } from './plan-review'
 import { QuestionForm } from './question-form'
 import type { ClaudeSession, PermissionRequest, QuestionAnswers } from '../lib/claude'
+import { canWriteAsk } from '../lib/ask'
 import { agentPrefix } from '../lib/agents'
 import { discreetLabel } from '../lib/in-call'
 import { VPN_NOTICE_TITLE, vpnNoticeDetail, type VpnNotice } from '../lib/vpn'
@@ -18,7 +21,19 @@ const PEEK_PADDING_Y = 26 // pt-3 + pb-3.5 do aviso de pergunta
 
 // Pedido de permissão: fica até você responder (aqui, no painel ou no terminal)
 // discreet (em chamada): só o projeto e a ferramenta, sem o comando nem o caminho; clicar no aviso abre o painel com tudo
-export function PermissionPeek({ request, onDecide, onOpen, discreet = false }: { request: PermissionRequest; onDecide: (d: PermissionDecision) => void; onOpen: () => void; discreet?: boolean }) {
+// reason: o lápis do Negar abre o campo "Diga o motivo" embaixo (o cartão cresce de 62 para 112 px); só com o hook que aceita texto
+interface PermissionPeekProps {
+  request: PermissionRequest
+  onDecide: (d: PermissionDecision, message?: string) => void
+  onOpen: () => void
+  discreet?: boolean
+  reasonOpen?: boolean
+  onOpenReason?: () => void
+  onCloseReason?: () => void
+  onTyping?: (typing: boolean) => void
+}
+
+export function PermissionPeek({ request, onDecide, onOpen, discreet = false, reasonOpen = false, onOpenReason, onCloseReason, onTyping }: PermissionPeekProps) {
   if (discreet) {
     const label = discreetLabel(request)
     return (
@@ -30,23 +45,32 @@ export function PermissionPeek({ request, onDecide, onOpen, discreet = false }: 
           </p>
           <p className="truncate font-mono text-[12.5px] text-white/95">{label.tool}</p>
         </div>
-        <PermissionActions onDecide={onDecide} where={request.origin === 'desktop' ? 'app' : 'terminal'} />
+        <PermissionActions onDecide={(d) => onDecide(d)} where={request.origin === 'desktop' ? 'app' : 'terminal'} />
       </div>
     )
   }
+  const canReason = canWriteAsk(request) && Boolean(onTyping && onOpenReason && onCloseReason)
+  const open = reasonOpen && canReason
   return (
-    <div className="flex h-full items-center gap-3 pr-3 pl-4" onClick={onOpen}>
-      <Mascot mood="waiting" size={34} animated={false} className="shrink-0" />
-      <div className="min-w-0 flex-1 cursor-pointer">
-        <p className="truncate text-[11.5px] text-white/50">
-          <span className="font-semibold text-sky-300">{request.project}</span> · {request.agent && <span className="text-violet-300">{agentPrefix(request.agent)} · </span>}
-          {request.title}
-        </p>
-        <p className="truncate font-mono text-[12.5px] text-white/95" title={request.target}>
-          {request.target}
-        </p>
+    <div className="flex h-full flex-col">
+      <div className={`flex items-center gap-3 pr-3 pl-4 ${open ? 'h-[62px] shrink-0' : 'min-h-0 flex-1'}`} onClick={onOpen}>
+        <Mascot mood="waiting" size={34} animated={false} className="shrink-0" />
+        <div className="min-w-0 flex-1 cursor-pointer">
+          <p className="truncate text-[11.5px] text-white/50">
+            <span className="font-semibold text-sky-300">{request.project}</span> · {request.agent && <span className="text-violet-300">{agentPrefix(request.agent)} · </span>}
+            {request.title}
+          </p>
+          <p className="truncate font-mono text-[12.5px] text-white/95" title={request.target}>
+            {request.target}
+          </p>
+        </div>
+        <PermissionActions onDecide={(d) => onDecide(d)} where={request.origin === 'desktop' ? 'app' : 'terminal'} onReason={canReason ? (open ? onCloseReason : onOpenReason) : undefined} reasonOpen={open} />
       </div>
-      <PermissionActions onDecide={onDecide} where={request.origin === 'desktop' ? 'app' : 'terminal'} />
+      {open && onTyping && onCloseReason && (
+        <div className="shrink-0 px-4 pb-3">
+          <AskText label="Motivo" placeholder="Diga o motivo" submitLabel="Negar com o motivo" tone="rose" onTyping={onTyping} onCancel={onCloseReason} onSubmit={(text) => onDecide('negar', text)} />
+        </div>
+      )}
     </div>
   )
 }
@@ -55,34 +79,80 @@ export function PermissionPeek({ request, onDecide, onOpen, discreet = false }: 
 // Mede a altura do conteúdo (pergunta inteira + opções) e avisa o notch, que cresce do tamanho certo
 interface QuestionPeekProps {
   request: PermissionRequest
-  onAnswer: (answers: QuestionAnswers) => void
+  onAnswer: (answers: QuestionAnswers, free?: string[]) => void
   onTerminal: () => void
   onHeight: (height: number) => void
+  /** liga "Outra resposta" (texto livre): só com o hook que aceita texto */
+  onTyping?: (typing: boolean) => void
 }
 
-export function QuestionPeek({ request, onAnswer, onTerminal, onHeight }: QuestionPeekProps) {
+// Mede o conteúdo do aviso e avisa o notch (offsetHeight: sem efeito das animações de escala)
+function useMeasuredHeight(onHeight: (height: number) => void) {
   const content = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = content.current
     if (!el) return
-    const report = () => onHeight(el.offsetHeight + PEEK_PADDING_Y)   // offsetHeight: sem efeito das animações de escala
+    const report = () => onHeight(el.offsetHeight + PEEK_PADDING_Y)
     report()
     const observer = new ResizeObserver(report)
     observer.observe(el)
     return () => observer.disconnect()
   }, [onHeight])
+  return content
+}
+
+export function QuestionPeek({ request, onAnswer, onTerminal, onHeight, onTyping }: QuestionPeekProps) {
+  const content = useMeasuredHeight(onHeight)
 
   return (
     <div className="flex h-full items-start gap-3 pt-3 pr-3 pb-3.5 pl-4" title={request.topic || undefined}>
       <Mascot mood="waiting" size={34} animated={false} className="mt-0.5 shrink-0" />
       <div ref={content} className="min-w-0 flex-1">
-        <QuestionForm questions={request.questions ?? []} onAnswer={onAnswer} onTerminal={onTerminal} label={request.project} where={request.origin === 'desktop' ? 'app' : 'terminal'} />
+        <QuestionForm questions={request.questions ?? []} onAnswer={onAnswer} onTerminal={onTerminal} onTyping={canWriteAsk(request) ? onTyping : undefined} label={request.project} where={request.origin === 'desktop' ? 'app' : 'terminal'} />
       </div>
     </div>
   )
 }
 
-// Pergunta do Claude em chamada: sem o texto nem as opções (podem estar na tela compartilhada); "Ver" abre o painel, onde se responde
+// Plano do Claude (ExitPlanMode): o texto para ler e Aprovar / Pedir mudança. Mesma altura medida da pergunta, até o teto do cartão (cardMax)
+interface PlanPeekProps {
+  request: PermissionRequest & { plan: NonNullable<PermissionRequest['plan']> }
+  cardMax: number
+  reasonOpen: boolean
+  onApprove: () => void
+  onRequestChange: (text: string) => void
+  onOpenReason: () => void
+  onCloseReason: () => void
+  onOpenApp: () => void
+  onTerminal: () => void
+  onTyping: (typing: boolean) => void
+  onHeight: (height: number) => void
+}
+
+export function PlanPeek({ request, cardMax, reasonOpen, onApprove, onRequestChange, onOpenReason, onCloseReason, onOpenApp, onTerminal, onTyping, onHeight }: PlanPeekProps) {
+  const content = useMeasuredHeight(onHeight)
+  return (
+    <div className="flex h-full items-start gap-3 pt-3 pr-3 pb-3.5 pl-4" title={request.topic || undefined}>
+      <Mascot mood="waiting" size={34} animated={false} className="mt-0.5 shrink-0" />
+      <div ref={content} className="min-w-0 flex-1">
+        <PlanReview
+          request={request}
+          cardMax={cardMax}
+          reasonOpen={reasonOpen}
+          onApprove={onApprove}
+          onRequestChange={onRequestChange}
+          onOpenReason={onOpenReason}
+          onCloseReason={onCloseReason}
+          onOpenApp={onOpenApp}
+          onTerminal={onTerminal}
+          onTyping={canWriteAsk(request) ? onTyping : undefined}
+        />
+      </div>
+    </div>
+  )
+}
+
+// Pergunta (ou plano) do Claude em chamada: sem o texto nem as opções (podem estar na tela compartilhada); "Ver" abre o painel, onde se responde
 export function DiscreetQuestionPeek({ request, onOpen, onTerminal }: { request: PermissionRequest; onOpen: () => void; onTerminal: () => void }) {
   const label = discreetLabel(request)
   return (
@@ -90,7 +160,7 @@ export function DiscreetQuestionPeek({ request, onOpen, onTerminal }: { request:
       <Mascot mood="waiting" size={34} animated={false} className="shrink-0" />
       <div className="min-w-0 flex-1 cursor-pointer" title="Em chamada: a pergunta fica oculta. Clique para ver no painel">
         <p className="truncate text-[11.5px] text-white/50">
-          <span className="font-semibold text-sky-300">{label.project}</span> · pergunta
+          <span className="font-semibold text-sky-300">{label.project}</span> · {request.plan ? 'plano pronto' : 'pergunta'}
         </p>
         <p className="truncate font-mono text-[12.5px] text-white/95">{label.tool}</p>
       </div>

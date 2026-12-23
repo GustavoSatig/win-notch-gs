@@ -129,6 +129,7 @@ export interface PanelViewProps {
   onFocusMedia: Props<typeof MediaCard, 'onFocus'>
   onDecide: Props<typeof ClaudeCard, 'onDecide'>
   onAnswer: Props<typeof ClaudeCard, 'onAnswer'>
+  onOpen: Props<typeof ClaudeCard, 'onOpen'>
   /** próximo evento de hoje (cartão "Hoje" da Agora) */
   nextEvent: CalendarEvent | null
 }
@@ -136,7 +137,7 @@ export interface PanelViewProps {
 export function PanelView(p: PanelViewProps) {
   const { keyOsd, tabs, activeTab, pane, setTab, settingsOpen, setSettingsOpen, setCalendarOpen, setAgentsOpen, setMediaOpen, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, windowsOpen, setWindowsOpen, windowsView, windowThumbs, settingsPage, openSettings, openPart, closePanel, setTyping } = p
   const { workDot, unread, capabilities, active, settings, saveSettings, usageState, clock, now, agenda, agendaActions, notices, sessions, requests, limit, chat, work, queue, appsState, appsPane, setAppsPane, focusRequest, keyboardHint, dockApps, onDockWindow, agentGroups, controls, system, deviceActions, images, accessories, noteRequest, printer, media, nextEvent } = p
-  const { agendaBetween, queueTargets, queueActions, queueProject, queueOrigin, launcher, onCommand, onNeedDevice, onFocusSession, onMediaAction, onFocusMedia, onDecide, onAnswer } = p
+  const { agendaBetween, queueTargets, queueActions, queueProject, queueOrigin, launcher, onCommand, onNeedDevice, onFocusSession, onMediaAction, onFocusMedia, onDecide, onAnswer, onOpen } = p
   // Modo de edição da aba Controle (lápis do cabeçalho): só no PC e só com a aba Controle à vista; trocar de aba ou abrir Ajustes, Avisos ou Janelas sai dele
   const remote = useRemote()
   const [controlEditing, setControlEditing] = useState(false)
@@ -181,7 +182,7 @@ export function PanelView(p: PanelViewProps) {
         return (
           <div data-pane="now" className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] grid-rows-[minmax(0,1fr)] gap-3">
             {active.claude ? (
-              <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={onDecide} onAnswer={onAnswer} onFocus={onFocusSession} limit={limit} agents={agentGroups} onAgents={active.agents ? () => setAgentsOpen(true) : undefined} onOpenSettings={openSettings} />
+              <ClaudeCard sessions={sessions} requests={requests} now={now} onDecide={onDecide} onAnswer={onAnswer} onOpen={onOpen} onTyping={setTyping} onFocus={onFocusSession} limit={limit} agents={agentGroups} onAgents={active.agents ? () => setAgentsOpen(true) : undefined} onOpenSettings={openSettings} />
             ) : (
               <ModuleOffCard module="claude" onOpenSettings={() => openSettings('modules')} />
             )}

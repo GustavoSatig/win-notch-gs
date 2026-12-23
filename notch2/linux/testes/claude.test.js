@@ -135,3 +135,38 @@ test('start observa a pasta: arquivo novo vira mensagem sem ninguém chamar refr
 test('readJsonFolder: pasta que não existe devolve lista vazia', () => {
   assert.deepEqual(readJsonFolder(path.join(os.tmpdir(), 'nao-existe-notch-linux'), 1000, Date.now()), [])
 })
+
+test('resposta: motivo ao negar e texto livre (CC1) gravam no formato que o hook lê', () => {
+  const t = setup()
+  try {
+    const read = (id) => JSON.parse(fs.readFileSync(path.join(t.paths.answers, `${id}.json`), 'utf8'))
+    assert.equal(t.claude.answer('n1', 'negar', undefined, 'agora não,\ncom ç'), true)
+    assert.deepEqual(read('n1'), { decisao: 'negar', mensagem: 'agora não,\ncom ç' })
+    assert.equal(t.claude.answer('n2', 'negar', undefined, undefined), true)
+    assert.deepEqual(read('n2'), { decisao: 'negar' })
+    assert.equal(t.claude.answer('n3', 'negar', undefined, 'x'.repeat(2000)), true)
+    // um item só em `free` continua lista (o hook exige lista)
+    assert.equal(t.claude.answer('f1', 'responder', { 'Qual cor?': 'ROXO\nsim', 'Extras?': 'X' }, undefined, ['Qual cor?']), true)
+    assert.deepEqual(read('f1'), { decisao: 'responder', respostas: { 'Qual cor?': 'ROXO\nsim', 'Extras?': 'X' }, livres: ['Qual cor?'] })
+    assert.equal(t.claude.answer('f2', 'responder', { A: 'a', B: 'b' }, undefined, []), true)
+    assert.deepEqual(read('f2'), { decisao: 'responder', respostas: { A: 'a', B: 'b' } }, 'lista vazia não vira livres')
+  } finally { t.done() }
+})
+
+test('resposta: motivo fora do negar, texto vazio ou grande, tipo errado e free sem pergunta são recusados e nada vai para o log', () => {
+  const t = setup()
+  try {
+    const segredo = 'SEGREDO-DIGITADO'
+    for (const m of ['', '   ', 'x'.repeat(2001), 5, true, ['a'], { a: 1 }]) assert.equal(t.claude.answer('r1', 'negar', undefined, m), false, JSON.stringify(m).slice(0, 20))
+    for (const d of ['permitir', 'terminal']) assert.equal(t.claude.answer('r2', d, undefined, segredo), false, d)
+    assert.equal(t.claude.answer('r3', 'responder', { A: 'a' }, segredo), false, 'motivo no responder')
+    const ruins = [['Nao existe'], ['A', 'A'], [7], [null], 'A', ['A', 'B', 'C', 'D', 'E']]
+    for (const free of ruins) assert.equal(t.claude.answer('r4', 'responder', { A: 'a', B: 'b', C: 'c', D: 'd', E: 'e' }, undefined, free), false, JSON.stringify(free))
+    assert.equal(t.claude.answer('r5', 'responder', { A: '   ' }, undefined, ['A']), false)
+    assert.equal(t.claude.answer('r6', 'responder', { A: 'y'.repeat(2001) }, undefined, ['A']), false)
+    assert.equal(t.claude.answer('r7', 'permitir', undefined, undefined, ['A']), false, 'free fora do responder')
+    assert.equal(t.claude.answer('r8', 'negar', undefined, segredo.repeat(300)), false)
+    assert.deepEqual(fs.readdirSync(t.paths.answers), [])
+    assert.ok(!t.logs.join('\n').includes(segredo), 'o texto digitado nunca vai para o log')
+  } finally { t.done() }
+})

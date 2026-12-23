@@ -107,8 +107,9 @@ Write-Host ("      parte A: {0:N1} s" -f ((Get-Date) - $tA).TotalSeconds)
 # ============================================================ B. a janela, sem tela ============================================================
 Write-Host '--- B. a janela (janela.ps1, --teste) ---'
 
+$script:pastaCenarios = $BASE   # a parte C (exe) troca: sem pasta própria, o exe acharia a versão que o janela.ps1 acabou de instalar
 function New-Scenario([string]$nome, [string]$cenario, [hashtable]$extra = @{}, [string[]]$semVars = @(), [scriptblock]$prepara = $null) {
-    $raiz = Join-Path $BASE $nome
+    $raiz = Join-Path $script:pastaCenarios $nome
     foreach ($d in 'dados', 'inst', 'startup', 'programs', 'res', 'res2') { $null = New-Item -ItemType Directory -Force -Path (Join-Path $raiz $d) }
     $settings = Join-Path $raiz 'claude-settings.json'
     [IO.File]::WriteAllText($settings, "{}`n", $UTF8)
@@ -383,6 +384,7 @@ foreach ($par in @(@('atualizar', 'tela-1-atualizar'), @('atualizar', 'tela-3-at
 # ============================================================ C. o exe (só no CI) ============================================================
 if ($env:NOTCH_JANELA_EXE -and (Test-Path $env:NOTCH_JANELA_EXE)) {
     Write-Host '--- C. Instalar-Notch.exe (--teste) ---'
+    $script:pastaCenarios = Join-Path $BASE 'exe'
     $cenarios = New-ScenarioList   # pastas e mutex novos
     [void](Test-Modo 'exe')
 } else {

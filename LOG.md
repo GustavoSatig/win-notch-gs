@@ -986,3 +986,8 @@
 - Não visto: escala 125% e 150%, duas telas, tela cheia com as duas janelas, clique ao lado do dock.
 - Testes: interface 1165, celular 289, Linux 238, host, cena `janela-dupla` sem ERRADO. `remoto.test.ps1` falha 3 checagens, igual na main anterior.
   → desfazer: escolher "Só notch"; ou `git revert` do commit
+
+## 23/12/2026 (ThinkPad): Claude › O limite voltou
+- **Claude › O limite voltou (parte 2 de 4)** (`#113`): quando o limite de uso do Claude acaba, o notch guarda a hora da volta (sobrevive ao reinício) e avisa uma vez, 1 min depois dela: cartão verde de 60 a 90 s, som e linha no sino. Modo Jogo e chamada: só o sino. Modo fino: som e sino. "Avisos de uso" desligado: nada. Sem hora conhecida, não avisa. Só interface (`lib/limit-back.ts`, `hooks/use-limit-back.ts`), sem timer novo.
+- Testes: interface 1193; cenas `limite-voltou` e `janela-dupla` sem ERRADO. Falta ver com um limite de verdade.
+  → desfazer: `git revert` do commit; ou desligar "Avisos de uso"

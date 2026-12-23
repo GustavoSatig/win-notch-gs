@@ -58,8 +58,11 @@ export interface UsageAlert {
   resetsAt: number | null
   /** quando o aviso foi dado (ms) */
   at: number
+  /** "O limite do Claude voltou" (lib/limit-back.ts): percent, level e janela não valem, só o texto e a cor verde */
+  back?: true
 }
 
+export const LIMIT_BACK_TITLE = 'O limite do Claude voltou'
 export const STALE_MS = 60 * 60_000 // leitura sem atualização há mais que isso fica esmaecida ("pode estar desatualizado")
 const SOURCE_ID = /^[a-z0-9-]{1,32}$/
 const MAX_SOURCES = 12 // até 4 contas do Claude e 8 outras fontes
@@ -256,8 +259,9 @@ export function reachedLevel(percent: number, levels: UsageLevel[]): UsageLevel 
   return reached
 }
 
-/** Texto do aviso: "Claude · 5 h em 76%" e, abaixo, "volta às 17:00" */
-export function alertTitle(a: Pick<UsageAlert, 'sourceName' | 'windowLabel' | 'percent'>): string {
+/** Texto do aviso: "Claude · 5 h em 76%" e, abaixo, "volta às 17:00"; quando o limite voltou: "O limite do Claude voltou" */
+export function alertTitle(a: Pick<UsageAlert, 'sourceName' | 'windowLabel' | 'percent'> & { back?: true }): string {
+  if (a.back) return LIMIT_BACK_TITLE
   return `${a.sourceName} · ${a.windowLabel} em ${a.percent}%`
 }
 

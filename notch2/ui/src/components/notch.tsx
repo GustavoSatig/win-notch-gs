@@ -68,6 +68,7 @@ import { useNotices } from '../hooks/use-notices'
 import { useScreens } from '../hooks/use-screens'
 import { useUsage } from '../hooks/use-usage'
 import { useUsageAlerts } from '../hooks/use-usage-alerts'
+import { useLimitBack } from '../hooks/use-limit-back'
 import { useAgents } from '../hooks/use-agents'
 import { useAgentNotices } from '../hooks/use-agent-notices'
 import { useDock } from '../hooks/use-dock'
@@ -285,7 +286,14 @@ export function Notch() {
   const screenShare = useScreenShare() // o celular está vendo a tela do PC: chip vermelho e cartão com o [Parar]
   const agentGroups = useAgents()
   useAgentNotices(agentGroups, sessions)
-  const { alert: usageAlert, dismiss: dismissUsage } = useUsageAlerts(usageState.sources, settings.usageAlerts, game)
+  const { alert: levelAlert, dismiss: dismissLevel } = useUsageAlerts(usageState.sources, settings.usageAlerts, game)
+  // "O limite do Claude voltou" usa o mesmo cartão de uso (a volta, quando sai, vem na frente do aviso de nível)
+  const limitBack = useLimitBack({ limit, sessions, sources: usageState.sources, tick, on: settings.usageAlerts.on, game, inCall })
+  const usageAlert = limitBack.alert ?? levelAlert
+  const dismissUsage = () => {
+    limitBack.dismiss()
+    dismissLevel()
+  }
   const { alert: meetingAlert, dismiss: dismissMeeting } = useMeetingAlerts(agendaBetween, settings.meetingAlerts && active.agenda, game)
   const { notices, unread } = useNotices()
   const miniSystem = useMiniSystem()

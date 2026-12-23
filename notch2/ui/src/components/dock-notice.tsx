@@ -67,8 +67,9 @@ function describe(data: DockNoticeData): NoticeParts {
       }
     case 'usage':
       return {
-        icon: <Gauge size={14} style={{ color: levelColor(data.alert.percent) }} />,
-        main: alertTitle(data.alert),
+        icon: <Gauge size={14} style={{ color: levelColor(data.alert.back ? 0 : data.alert.percent) }} />,
+        // O trecho é estreito: quando o limite voltou, só "Limite voltou" (o texto inteiro vai na dica)
+        main: data.alert.back ? 'Limite voltou' : alertTitle(data.alert),
         title: alertTitle(data.alert),
       }
     case 'summary': {

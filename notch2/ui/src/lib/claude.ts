@@ -58,6 +58,8 @@ export interface ClaudeSession {
   updatedAt: number
   tools: number
   activity?: Activity
+  /** o turno acabou por erro da API (StopFailure, como o limite de uso); some quando a sessão volta a trabalhar */
+  failed?: boolean
 }
 
 export interface PermissionRequest {
@@ -111,6 +113,7 @@ export function parseSessions(raw: RawSession[], now = Date.now()): ClaudeSessio
       finishedAt: time(s.fim),
       updatedAt: time(s.atualizado) ?? now,
       tools: s.ferramentas ?? 0,
+      failed: Boolean(s.erro),
       activity: s.atividade
         ? { kind: s.atividade.tipo, text: s.atividade.texto, file: s.atividade.arquivo, command: s.atividade.comando, diff: diff(s.atividade.diff) }
         : undefined,

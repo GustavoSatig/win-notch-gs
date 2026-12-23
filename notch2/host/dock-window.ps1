@@ -13,7 +13,7 @@
 #            Write-NotchLog, $WINDOW_W, $WINDOW_H, $DevTools (notch2.ps1); Use-NotchSettings, Send-NotchSettings (settings.ps1); Sync-TaskbarHidden (taskbar.ps1);
 #            Sync-DockReserve (dock.ps1); Clear-DockThumbs (dock-thumbs.ps1); $script:notchFsHidden (monitors.ps1); Notch2.Native (native.cs)
 # Expõe:     Test-DockBoth, Get-DockWindowPlace, Test-DockWindowRequest, Invoke-NewWindowRequest, Get-SurfaceWindow, Test-DockWindowExists, Test-DockWindowConfirmed,
-#            Sync-DockWindow, Remove-DockWindow, Receive-DockWindowOpened, Move-DockWindow, Set-DockWindowShown, Set-DockHitRegion, $script:dockWin, $script:dockWv, $script:dockCore
+#            Sync-DockWindow, Remove-DockWindow, Test-DockCurrentView, Receive-DockWindowOpened, Move-DockWindow, Set-DockWindowShown, Set-DockHitRegion, $script:dockWin, $script:dockWv, $script:dockCore
 # Mensagens: dockWindowOpened (da interface) · dockWindow { state: 'ready' | 'off' } (para a interface)
 
 $DOCK_WINDOW_NAME   = 'notch-dock'   # nome que a interface dá à segunda janela no window.open
@@ -126,6 +126,9 @@ $dockRetryTimer = New-Object System.Windows.Threading.DispatcherTimer
 $dockRetryTimer.Interval = [TimeSpan]::FromSeconds(1)
 $dockRetryTimer.Add_Tick({ $dockRetryTimer.Stop(); try { Sync-DockWindow } catch { Write-NotchLog "Dock (recriar): $_" } })
 
+# O aviso veio da janela de agora? Quem é descartado enquanto ainda abre avisa depois (com erro): esse aviso não pode mexer na janela nova nem no modo
+function Test-DockCurrentView($source) { [bool]($script:dockWv -and [object]::ReferenceEquals($source, $script:dockWv)) }
+
 # Cria a janela do dock (fora da tela, sem navegar) e o WebView2 dela; o resto é a cadeia de eventos descrita no cabeçalho
 function New-DockWindow {
     if ($script:dockWin -or -not $script:core) { return }
@@ -169,11 +172,14 @@ function New-DockWindow {
         } catch { Write-NotchLog "Dock (DpiChanged): $_" }
     })
     $w.Add_Loaded({
+        param($sender, $e)
+        if (-not (Test-DockCurrentView $sender.Content)) { return }
         try { [void]$script:dockWv.EnsureCoreWebView2Async($script:core.Environment) } catch { Write-NotchLog "Dock (EnsureCoreWebView2Async): $_" }
     })
     $v.Add_CoreWebView2InitializationCompleted({
         param($source, $e)
         try {
+            if (-not (Test-DockCurrentView $source)) { return }   # janela já descartada
             if (-not $e.IsSuccess) { Write-NotchLog "Dock: o WebView2 não iniciou: $($e.InitializationException)"; Remove-DockWindow; Reset-DockBothToNotch 'o WebView2 do dock não iniciou'; return }
             $script:dockCore = $script:dockWv.CoreWebView2
             $st = $script:dockCore.Settings

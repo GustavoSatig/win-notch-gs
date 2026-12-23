@@ -1044,5 +1044,6 @@
   → desfazer: `git revert` do commit
 
 ## 23/12/2026 (ThinkPad): notch real com Itens de cada um, Sempre permitir e Celular e Linux
-- "Os dois" abriu, trocou de modo e recarregou sem falha; espaço e barra devolvidos ao fechar; notch instalado reaberto.
+- "Os dois" abriu e recarregou 5 vezes sem falha; espaço e barra devolvidos ao fechar; notch instalado reaberto.
+- **Falha achada e corrigida:** trocando de modo bem rápido, a janela do dock descartada enquanto abria avisava "não iniciou" depois, e esse aviso derrubava o dock novo (vazio) e voltava o modo para Notch na memória. Agora o aviso só vale se veio da janela atual (`Test-DockCurrentView` em `host/dock-window.ps1`; 3 testes novos em `janela-dupla.test.ps1`). Depois da correção: 20 trocas seguidas sem erro no log e dock desenhado no fim.
 - Consumo com a máquina cheia (carga de 70 a 96%), alternando a versão anterior e a nova: anterior 38,4 e 37,2% de um núcleo (433 e 447 MB), nova 42,5 e 40,8% (439 e 441 MB). A diferença fica no host. Causa provável: a leitura dos ícones da bandeja a cada 5 s, que "Os dois" liga por padrão (no Só dock deste PC ela está desligada). Não comparar com as medições de máquina folgada (12,6%).

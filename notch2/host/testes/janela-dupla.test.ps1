@@ -288,7 +288,27 @@ $script:dockWin = $null; $script:dockHwnd = [IntPtr]::Zero; Take-Calls | Out-Nul
 Set-DockHitRegion 5 6 7 8
 Check 'Set-DockHitRegion sem handle: só guarda os números em CSS' @(($script:dockHit.css -join ','), (Take-Calls).Count) @('5,6,7,8', 0)
 
-# ---------- 11. O arquivo novo ----------
+# ---------- 11. Aviso atrasado de uma janela já descartada ----------
+# Troca rápida de modo: o WebView2 descartado enquanto abria avisa depois, com erro. O bloco real do dock-window.ps1 roda aqui com avisos falsos
+foreach ($b in (Import-HostFunctions (Join-Path $HOST_DIR 'dock-window.ps1') @('Test-DockCurrentView'))) { . $b }
+function Reset-DockBothToNotch([string]$why) { $script:calls.Add('Reset-DockBothToNotch') }
+$ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $HOST_DIR 'dock-window.ps1'), [ref]$null, [ref]$null)
+$hook = $ast.Find({ param($n) $n -is [Management.Automation.Language.InvokeMemberExpressionAst] -and "$($n.Member)" -eq 'Add_CoreWebView2InitializationCompleted' }, $true)
+$onInit = [scriptblock]::Create($hook.Arguments[0].ScriptBlock.Extent.Text.Trim().TrimStart('{').TrimEnd('}'))
+$oldView = New-Object psobject; $newView = New-Object psobject
+$failed = New-Object psobject -Property @{ IsSuccess = $false; InitializationException = 'erro' }
+$script:dockWv = $newView; [void](Take-Calls)
+& $onInit $oldView $failed
+Check 'erro da janela antiga com a nova aberta: não mexe em nada' (Take-Calls).Count 0
+$script:dockWv = $null
+& $onInit $oldView $failed
+Check 'erro da janela antiga sem janela (foi para Só dock): o modo não muda' (Take-Calls).Count 0
+$script:dockWv = $newView
+& $onInit $newView $failed
+Check 'erro da janela de agora: destrói e volta para Notch' @(Take-Calls | Where-Object { $_ -notlike 'log:*' }) @('Remove-DockWindow', 'Reset-DockBothToNotch')
+$script:dockWv = $null
+
+# ---------- 12. O arquivo novo ----------
 $bytes = [IO.File]::ReadAllBytes((Join-Path $HOST_DIR 'dock-window.ps1'))
 Check 'dock-window.ps1 tem BOM UTF-8 (tem acento)' @($bytes[0], $bytes[1], $bytes[2]) @(0xEF, 0xBB, 0xBF)
 $main = [IO.File]::ReadAllText((Join-Path $HOST_DIR 'notch2.ps1'))

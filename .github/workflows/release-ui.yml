@@ -2,6 +2,8 @@
 #   - notch-ui-dist.zip (+ .sha256): interface pronta; o scripts/notch.ps1 baixa quando o clone não tem Node
 #   - notch-windows.zip (+ .sha256) e instalar.ps1 (+ .sha256): pacote do Windows e o comando de instalar/atualizar
 #   - notch-linux.tar.gz (+ .sha256) e instalar-linux.sh (+ .sha256): pacote do Linux e o comando de instalar/atualizar
+#   - Instalar-Notch.exe e janela.ps1 (+ .sha256 de cada): a janela de instalação (jobs "janela" e "janela-anexar", separados do "windows":
+#     se a janela falhar, o pacote e o comando atual saem do mesmo jeito)
 # Os scripts instalar.ps1 e instalar-linux.sh só vão se já existirem no repositório (chegam nas partes seguintes).
 # Contrato dos anexos: notch2/CONTRATOS.md §10.1. Nunca trocar o anexo de uma tag publicada: corrigiu, sai tag nova.
 # Para refazer uma release que caiu por infraestrutura: Actions > Release (pacotes) > Run workflow, com a tag.
@@ -246,6 +248,31 @@ jobs:
 
       - name: Anexar à release
         run: gh release upload "$TAG" "$RUNNER_TEMP"/pacotes/* --clobber --repo "$GITHUB_REPOSITORY"
+
+  # A janela de instalação (exe + janela.ps1). Separada do job "windows" de propósito: falhou aqui, o pacote e o comando atual saem do mesmo jeito.
+  janela:
+    needs: versao
+    uses: ./.github/workflows/janela.yml
+    with:
+      ref: ${{ github.event.release.tag_name || inputs.tag }}
+      tag: ${{ github.event.release.tag_name || inputs.tag }}
+
+  janela-anexar:
+    needs: janela
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Arquivos da janela
+        uses: actions/download-artifact@v4
+        with:
+          name: janela
+          path: janela
+
+      - name: Anexar à release
+        run: |
+          ls -l janela
+          test -f janela/Instalar-Notch.exe && test -f janela/janela.ps1 || { echo "faltou o exe ou o janela.ps1"; exit 1; }
+          gh release upload "$TAG" janela/Instalar-Notch.exe janela/Instalar-Notch.exe.sha256 janela/janela.ps1 janela/janela.ps1.sha256 --clobber --repo "$GITHUB_REPOSITORY"
 
   # Só avisa (não falha): o corpo da release deveria ter as duas linhas de instalar (docs/release-notas-modelo.md)
   notas:

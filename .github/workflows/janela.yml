@@ -1,0 +1,95 @@
+# Janela de instalação (Instalar-Notch.exe e janela.ps1): monta, testa com o exe de verdade e guarda os arquivos.
+#   - push na main que mexe na janela ou no instalar.ps1: dá um exe do CI para testar ANTES da release
+#   - workflow_dispatch: o mesmo, num ref e tag à escolha
+#   - workflow_call: chamado pelo release-ui.yml (job "janela"), que depois anexa o artefato "janela" à release
+# Guarda o artefato "janela": Instalar-Notch.exe, janela.ps1 e os dois .sha256 (e os PNGs das telas em "janela-telas").
+# Contrato: notch2/CONTRATOS.md §10.1 e §10.12. Plano: docs/planos/instalador-janela.md.
+name: Janela de instalação
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/janela/**'
+      - 'scripts/instalar.ps1'
+      - 'scripts/testes/janela*.ps1'
+      - '.github/workflows/janela.yml'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag ou commit a montar (vazio = o da execução)
+        required: false
+        type: string
+      tag:
+        description: Versão que vai no exe, ex. v0.9.0 (vazio = v0.0.0)
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      ref:
+        description: Tag ou commit a montar
+        required: false
+        type: string
+      tag:
+        description: Versão que vai no exe, ex. v0.9.0
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  janela:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell   # Windows PowerShell 5.1, o mesmo do notch
+    env:
+      # entradas sempre por variável de ambiente, nunca direto dentro do script de um "run"
+      TAG_ENTRADA: ${{ inputs.tag }}
+    steps:
+      # sem conversão de fim de linha no checkout: o instalar.ps1 embutido sai igual ao do repositório
+      - name: Fim de linha
+        run: git config --global core.autocrlf false
+
+      - name: Código
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - name: Montar o exe e o janela.ps1
+        run: |
+          $tag = $env:TAG_ENTRADA
+          if (-not $tag) { $tag = 'v0.0.0' }
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw "Tag inválida para a janela: $tag" }
+          $saida = Join-Path $env:RUNNER_TEMP 'janela'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File scripts/janela/montar-janela.ps1 -Saida $saida -Tag $tag
+          if ($LASTEXITCODE -ne 0) { throw "montar-janela.ps1 falhou ($LASTEXITCODE)" }
+          Get-ChildItem $saida | Format-Table Name, Length
+
+      # o teste roda o janela.ps1 e o exe de verdade com --teste: sem janela na tela, tudo isolado em %TEMP% (NOTCH_TESTE=1)
+      - name: Testar a janela (janela.ps1 e exe)
+        env:
+          NOTCH_JANELA_EXE: ${{ runner.temp }}\janela\Instalar-Notch.exe
+          NOTCH_JANELA_PNG: ${{ runner.temp }}\janela-telas
+        run: |
+          & powershell -NoProfile -ExecutionPolicy Bypass -File scripts/testes/janela.test.ps1
+          if ($LASTEXITCODE -ne 0) { throw "janela.test.ps1 falhou ($LASTEXITCODE)" }
+
+      - name: Guardar os arquivos
+        uses: actions/upload-artifact@v4
+        with:
+          name: janela
+          path: ${{ runner.temp }}\janela\*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Guardar as telas (PNG)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: janela-telas
+          path: ${{ runner.temp }}\janela-telas\*
+          if-no-files-found: ignore
+          retention-days: 14

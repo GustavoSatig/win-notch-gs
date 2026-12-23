@@ -1013,3 +1013,13 @@
 - Testes: interface 1225, Linux 240, hooks 105, teste novo do host e host-lint ok; cenas `claude-plano-notch`, `claude-plano-dock`, `superficie-dupla` e `dockPermissao` sem ERRADO. Com a CPU em 100% por testes de outro projeto, testes de tempo (tela remota, touchpad, chat, duração do hook) falharam em algumas rodadas e passaram repetidos isolados.
 - Falta ver: plano de verdade nas origens, celular a 360 px, "Os dois".
   → desfazer: `git revert` do commit
+
+## 23/12/2026 (ThinkPad): Instalador › Janela de instalação, exe na release
+- **Instalador › Janela de instalação (parte 3 de 3)** (`#107`): workflow novo `janela.yml` monta e testa o `Instalar-Notch.exe` e o `janela.ps1`; o `release-ui.yml` anexa os dois em jobs separados (se falharem, o pacote e o comando do console saem igual). Textos da release e `INSTALAR.md` com os três jeitos.
+- Só chega a quem instala na próxima release. Nenhuma release criada.
+- Testes: `janela.test.ps1` ok no ThinkPad (sem o exe, que só a CI monta).
+- Falta: ensaio do exe e da linha do Win+R no Avell antes de pôr a linha nas notas.
+  → desfazer: `git revert` do commit
+
+## 23/12/2026 (ThinkPad): notch real com Música nova e Ler o plano
+- Versão da main aberta com pasta de dados separada: Só notch 10,2% de um núcleo e 398 MB; Os dois 12,6% e 494 MB (as duas janelas abriram, espaço e barra devolvidos ao fechar, log sem erro). Notch instalado reaberto. Não visto: música tocando, plano de verdade.

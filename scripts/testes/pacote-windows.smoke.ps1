@@ -2,7 +2,7 @@
 # que o workflow acabou de montar, tudo isolado em %TEMP% (NOTCH_TESTE=1), sem servidor: a "release" é um JSON local lido por file:.
 #   NOTCH_PACOTE_DIR  pasta com notch-windows.zip, notch-windows.zip.sha256 e instalar.ps1 (a que o workflow anexa)
 #   TAG               a tag da release (confere com o pacote.json do zip)
-# Casos: a) a linha do plano (irm | iex) instala; b) de novo, nada a baixar; k) NOTCH_TESTE=1 sem uma variável recusa antes de criar pasta.
+# Casos: a) a linha do plano (irm | iex) instala, com NOTCH_PROGRESSO (etapas na ordem e o campo opcoes do instalacao.json, que a janela usa); b) de novo, nada a baixar; k) NOTCH_TESTE=1 sem uma variável recusa antes de criar pasta.
 # Rodar: $env:NOTCH_PACOTE_DIR='<pasta>'; $env:TAG='v0.7.0'; powershell -NoProfile -ExecutionPolicy Bypass -File scripts\testes\pacote-windows.smoke.ps1
 # Sai com código 0 se tudo passou
 $ErrorActionPreference = 'Stop'
@@ -78,6 +78,7 @@ try {
         NOTCH_CLAUDE_SETTINGS = $settings; NOTCH_FAKE_REGISTRY = (Join-Path $raiz 'registro.json')
         NOTCH_TASK_NAME = "NotchFumaca-$sufixo"; NOTCH_MUTEX_NAME = "Local\notch-fumaca-$sufixo"
         NOTCH_SEM_ABRIR = '1'; NOTCH_SIM = '1'; NOTCH_RELEASE_API = ([Uri]$jsonFile).AbsoluteUri
+        NOTCH_PROGRESSO = (Join-Path $raiz 'progresso.txt')
     }
     $inst = $env_.NOTCH_INSTALL_DIR
     $linha = "[Net.ServicePointManager]::SecurityProtocol='Tls12'; irm '" + ([Uri](Join-Path $pacoteDir 'instalar.ps1')).AbsoluteUri + "' | iex"
@@ -94,6 +95,16 @@ try {
     }
     $dados = $(try { Get-Content (Join-Path $env_.NOTCH_DATA_DIR 'instalacao.json') -Raw | ConvertFrom-Json } catch { $null })
     Assert 'a: instalacao.json é de pacote' ($dados -and $dados.tipo -eq 'pacote' -and $dados.versao -eq $versao)
+    # progresso da janela: 3 campos por linha, etapas principais na ordem, nenhum erro
+    $linhas = @($(try { [IO.File]::ReadAllLines($env_.NOTCH_PROGRESSO) } catch { @() }) | Where-Object { $_ })
+    Assert 'a: progresso gravado, 3 campos por linha' ($linhas.Count -gt 0 -and @($linhas | Where-Object { ($_ -split "`t").Count -ne 3 }).Count -eq 0) ($linhas -join ' | ')
+    $etapas = @($linhas | Where-Object { $_ -like "etapa`t*" } | ForEach-Object { ($_ -split "`t")[1] })
+    $esperadas = 'verificar', 'baixar', 'conferir', 'requisitos', 'pacote', 'webview2', 'ativar', 'atalhos', 'registro', 'limpeza'
+    $pos = -1; $naOrdem = $true
+    foreach ($id in $esperadas) { $i = [Array]::IndexOf($etapas, $id, $pos + 1); if ($i -lt 0) { $naOrdem = $false; break }; $pos = $i }
+    Assert 'a: etapas do progresso na ordem' $naOrdem ($etapas -join ',')
+    Assert 'a: nenhum erro no progresso' (@($linhas | Where-Object { $_ -like "erro`t*" }).Count -eq 0) ($linhas -join ' | ')
+    Assert 'a: instalacao.json tem o campo opcoes (iniciar e claude)' ($dados -and $dados.PSObject.Properties.Name -contains 'opcoes' -and $dados.opcoes -and $dados.opcoes.PSObject.Properties.Name -contains 'iniciar' -and $dados.opcoes.PSObject.Properties.Name -contains 'claude')
     Assert 'a: nada no Programs\Notch real' ((Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\Notch')) -eq $realProg)
 
     # b) de novo: nada a baixar (o zip da "release" sai do ar)

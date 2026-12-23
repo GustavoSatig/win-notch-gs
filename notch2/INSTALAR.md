@@ -6,13 +6,22 @@ Exemplo: o ThinkPad do trabalho.
 ## Resumo
 Dois caminhos. O primeiro é o recomendado para quem só quer usar o notch; o segundo é o de quem desenvolve (o Avell fica nele).
 
-**A. Instalar com um comando, sem clonar** (Windows 10 ou 11, 64 bits, sem admin): cole numa janela do cmd ou do PowerShell (5.1 ou 7), ou no Win+R:
+**A. Instalar sem clonar** (Windows 10 ou 11, 64 bits, sem admin). Três jeitos, do mais simples ao mais manual; todos instalam e atualizam ("nada a baixar" quando já está na última versão). Os jeitos 1 e 2 valem a partir da primeira release depois da `v0.8.0`; até ela sair, use o jeito 3:
 
-```
-powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol='Tls12'; irm https://github.com/GustavoSatig/win-notch-gs/releases/latest/download/instalar.ps1 | iex"
-```
+1. **`Instalar-Notch.exe`** (anexo da release): baixe e dê dois cliques. Abre uma janela com **Instalar** (ou **Atualizar**, **Reinstalar**) e o andamento. Sem assinatura digital, o Windows mostra **"O Windows protegeu o computador"**: **Mais informações › Executar assim mesmo**. Com o **Smart App Control** ligado, o exe é bloqueado e não há botão para liberar: use o jeito 2 ou 3. Em PC de empresa o TI pode tirar o "Executar assim mesmo"; não contorne.
+2. **A mesma janela, por uma linha** (para quando o Windows bloqueia o exe): **Win+R**, colar e Enter. Um console fica visível por trás da janela. Não abriu em 20 segundos? Olhe o console (internet ou antivírus). Se o antivírus barrar a linha, não contorne: use o jeito 3.
 
-O mesmo comando instala e atualiza ("nada a baixar" quando já está na última versão). Detalhes na seção "Instalado por pacote" abaixo.
+   ```
+   powershell -nop -c "irm https://github.com/GustavoSatig/win-notch-gs/releases/latest/download/janela.ps1|iex"
+   ```
+
+3. **Pelo console, sem janela:** cole numa janela do cmd ou do PowerShell (5.1 ou 7), ou no Win+R:
+
+   ```
+   powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol='Tls12'; irm https://github.com/GustavoSatig/win-notch-gs/releases/latest/download/instalar.ps1 | iex"
+   ```
+
+Detalhes da janela e do comando na seção "Instalado por pacote" abaixo.
 
 **B. Clonar o repositório** (desenvolvimento):
 1. Clone o repositório (`GustavoSatig/win-notch-gs`, público).
@@ -134,8 +143,22 @@ Uma máquina nova começa limpa.
 - **Agenda**: o link secreto do Google Agenda se cola pelo próprio notch. Clique no relógio na aba Agora.
 - **Modo Jogo**: por padrão não fecha nada. Configure na engrenagem do botão.
 
-## Instalado por pacote (o comando do caminho A)
-A release do GitHub traz o `notch-windows.zip` (host, scripts, interface pronta, DLLs do WebView2 assinadas pela Microsoft e os hooks) e o `instalar.ps1`. O comando acima baixa o `instalar.ps1` e roda; ele não grava arquivo nenhum no disco antes de conferir o pacote.
+## Instalado por pacote (o caminho A)
+A release do GitHub traz o `notch-windows.zip` (host, scripts, interface pronta, DLLs do WebView2 assinadas pela Microsoft e os hooks), o `instalar.ps1` e a janela (`Instalar-Notch.exe` e `janela.ps1`). O comando do jeito 3 baixa o `instalar.ps1` e roda; ele não grava arquivo nenhum no disco antes de conferir o pacote.
+
+### A janela de instalação (jeitos 1 e 2)
+A janela **não instala nada sozinha**: ela roda o mesmo `instalar.ps1` (o da própria release, embutido no exe e no `janela.ps1`) com `-Sim` e mostra o andamento. Baixar, conferir sha256, trocar de versão, hooks e atalhos são os mesmos do comando; o texto de cada passo está logo abaixo. Quatro telas:
+1. **Instalar** (ou **Atualizar**, **Reinstalar**, **Instalar e trocar**): versão disponível e as duas opções.
+   - **Abrir junto com o Windows** (atalho em Inicializar). Desmarcar tira o atalho do notch que estiver lá.
+   - **Mostrar o Claude Code no notch** (hooks e status line). Desmarcar remove os do notch (com backup do `settings.json`). Sem `~/.claude` no PC a opção fica desligada ("O Claude Code não está neste PC"). Sem Node 20.19+, ligada, aparece "Baixa também o Node.js oficial, cerca de 35 MB" (desligada, não baixa).
+   - Quem usa o Notch de um clone vê "Este PC usa o Notch da pasta X…" e o botão vira **Instalar e trocar**: os atalhos e o Claude Code passam para a versão instalada; a pasta do clone não é alterada.
+   - A escolha fica lembrada (`instalacao.json` › `opcoes`): o Atualizar do Sobre não refaz o que você desmarcou.
+2. **Instalando**: cinco linhas (Baixar, Conferir, Instalar, Claude Code, Atalhos). Não feche; passou de 15 minutos, encerra e mostra erro.
+3. **Pronto**: com o notch aberto ele reabre sozinho na versão nova (botão **Fechar**); fechado, aparece **Abrir o Notch**. Se o PATH mudou, pede para reabrir o VS Code, os terminais e o Claude Desktop. Sobre a pasta do clone: "não é mais usada pelo notch, o instalador não mexeu nela" (nunca sugere apagar).
+4. **Não deu certo**: o motivo em português, **Tentar de novo** e **Abrir o log** (`%LOCALAPPDATA%\gustavo-notch\instalar.log`; o `atualizar.log` do Sobre não é usado).
+
+Outros detalhes: uma janela só por vez (a segunda traz a primeira para a frente); aberta como administrador, avisa que não precisa; nenhum arquivo fica no PC além da instalação (a pasta temporária da janela é apagada ao fechar). Aberta pela linha do Win+R, a janela minimiza o console depois de desenhada, só se ele foi aberto para ela.
+**Integridade:** o exe e o `janela.ps1` têm `.sha256` na release; isso pega download corrompido e **não prova autoria** (sem assinatura digital). O que a janela baixa depois (pacote, Node) passa pelas conferências de sempre (sha256, `arquivos.sha256`, assinatura das DLLs e do Node).
 
 O que o comando faz:
 1. Confere o Windows (64 bits), o PowerShell liberado (`FullLanguage`) e o TLS 1.2.
@@ -167,7 +190,7 @@ Os dados (config, agenda, fixados, fila) ficam, como sempre, em `%LOCALAPPDATA%\
 - **Pacote baixado pelo navegador:** extraia o zip e dê dois cliques no `Notch.cmd` da pasta extraída: ele copia para `versoes\<versão>` e segue de lá (a pasta extraída fica onde está). A marca da internet do zip passa para os arquivos extraídos pelo Explorer: rode antes `Get-ChildItem -Recurse -File "<pasta extraída>" | Unblock-File`. **Não verificado** se o Smart App Control barra o `Notch.cmd` e os `.ps1` com a marca; por isso o comando (que não grava arquivo antes de conferir) é o caminho recomendado.
 - **Aplicativos instalados:** o notch aparece na lista do Windows (Configurações › Aplicativos › Aplicativos instalados), com versão, tamanho, ícone e o botão **Desinstalar**. A entrada é só do seu usuário (`HKCU`, sem admin), é regravada a cada Instalar ou Atualizar e o **Verificar** (`Notch.cmd` → 2) confere se ela está certa.
 - **Desinstalar:** pelo botão da lista do Windows, pelo atalho "Notch - manutenção" ou por `Notch.cmd` → 4 (veja "Desinstalar" abaixo). Tira atalhos, hooks, a pasta `%LOCALAPPDATA%\Programs\Notch` inteira e a entrada da lista; **os dados ficam** (só saem se você responder sim).
-- **Antivírus ou TI barrando o `irm | iex`:** não contorne. Use o caminho do zip acima e fale com o TI; o que o comando faz está listado aqui.
+- **Antivírus, SmartScreen ou TI barrando o exe, a linha do Win+R ou o `irm | iex`:** não contorne. A linha do Win+R tem o formato de golpes conhecidos ("ClickFix") e o Defender pode barrar. Use o caminho do zip acima e fale com o TI; o que a janela e o comando fazem está listado aqui. Um falso positivo do exe pode ser enviado à Microsoft pelo portal de análise do Defender (WDSI).
 - **Testes sem mexer no sistema:** `NOTCH_TESTE=1` trava o teste: exige as pastas de teste (`NOTCH_DATA_DIR`, `NOTCH_INSTALL_DIR`, `NOTCH_STARTUP_DIR`, `NOTCH_PROGRAMS_DIR`, `NOTCH_CLAUDE_SETTINGS`, `NOTCH_FAKE_REGISTRY`, `NOTCH_TASK_NAME`, `NOTCH_MUTEX_NAME`) e o `NOTCH_SEM_ABRIR=1`; faltou uma, sai antes de criar qualquer pasta. Nos testes do Node portátil, `NOTCH_SEM_NODE=1` faz o instalador ignorar o Node do sistema (o portátil de `<instalação>\node` ainda vale) e `NOTCH_NODE_RESPOSTA=s|n` responde a pergunta (só vale com `NOTCH_TESTE=1`); o PATH do usuário vai para a chave `path` do `NOTCH_FAKE_REGISTRY`. Os testes estão em `scripts\testes\` (`instalador.test.ps1`, `pacote-windows.smoke.ps1`).
 
 ## Máquina da empresa: o que pode barrar

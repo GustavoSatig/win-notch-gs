@@ -959,7 +959,7 @@ Instalar e atualizar sem clonar o repositório: a release monta um pacote por pl
 
 ### 10.1 Anexos da release
 
-Montados por `.github/workflows/release-ui.yml` ("Release (pacotes)", dispara ao publicar a release ou por `workflow_dispatch` com a tag). Jobs: `versao` (a tag bate com o `$VERSION` de `notch2/host/notch2.ps1`, o `notch2/ui/package.json` e o `notch2/linux/package.json`) → `ui-dist` (build e `notch-ui-dist.zip`; guarda o `dist` para os dois pacotes) → `windows` e `linux` (montam, testam e anexam) → `notas` (só avisa).
+Montados por `.github/workflows/release-ui.yml` ("Release (pacotes)", dispara ao publicar a release ou por `workflow_dispatch` com a tag). Jobs: `versao` (a tag bate com o `$VERSION` de `notch2/host/notch2.ps1`, o `notch2/ui/package.json` e o `notch2/linux/package.json`) → `ui-dist` (build e `notch-ui-dist.zip`; guarda o `dist` para os dois pacotes) → `windows` e `linux` (montam, testam e anexam) → `notas` (só avisa). Em paralelo, e **sem** entrar no `notas`: `janela` (chama `.github/workflows/janela.yml`, que monta e testa o exe e o `janela.ps1` e guarda o artefato `janela`) → `janela-anexar` (anexa). Separados do `windows` de propósito: se a janela falhar, o pacote e o comando do console saem do mesmo jeito (a release fica sem o exe e sem o `janela.ps1`; as notas então ficam só com o comando do console).
 
 | Anexo | Para quê |
 | :--- | :--- |
@@ -968,6 +968,10 @@ Montados por `.github/workflows/release-ui.yml` ("Release (pacotes)", dispara ao
 | `notch-linux.tar.gz` + `.sha256` | pacote do Linux (`notch2/linux/montar-pacote.sh`) |
 | `instalar.ps1` + `.sha256` | o comando do Windows (cópia de `scripts/instalar.ps1`; só sai se o arquivo existir) |
 | `instalar-linux.sh` + `.sha256` | o comando do Linux (cópia de `notch2/linux/instalar-linux.sh`; só sai se o arquivo existir) |
+| `Instalar-Notch.exe` + `.sha256` | a janela de instalação (10.12), compilada no CI pelo `scripts/janela/montar-janela.ps1`. Sem assinatura digital: o `.sha256` só pega download corrompido |
+| `janela.ps1` + `.sha256` | a mesma janela num arquivo só ASCII, para a linha do Win+R (10.12) |
+
+São **14 anexos** com os `.sha256`; nenhum anexo antigo mudou de nome ou formato. O `janela.yml` também roda no push na `main` que mexe em `scripts/janela/**` ou `scripts/instalar.ps1` e em `workflow_dispatch` (entradas `ref` e `tag`): gera um exe do CI para testar antes da release, guardado como artefato (`janela`, e os PNGs das telas em `janela-telas`), sem anexar a nada. O `scripts/testes/janela.test.ps1` roda nele com o exe de verdade (`NOTCH_JANELA_EXE`).
 
 - `.sha256`: formato do `sha256sum` em modo texto (`<hash>  <nome>`, dois espaços, minúsculas, LF).
 - Os pacotes **não têm pasta de topo**: `pacote.json` fica na raiz. O zip do Windows não tem entrada com `\` nem com `./` (gravado pelo `tar` do Windows, não pelo `Compress-Archive`); o `tar.gz` do Linux tem as entradas como `./caminho`.
@@ -976,7 +980,7 @@ Montados por `.github/workflows/release-ui.yml` ("Release (pacotes)", dispara ao
 - Windows: `Notch.cmd` e `.bat` saem em CRLF; as três DLLs do WebView2 precisam de Authenticode `Valid` com `O=Microsoft Corporation` e `notch2/host/lib/versao.txt`. Linux: `notch2/linux/*.sh` e `notch/claude/notch-node` saem em LF e executáveis; `node_modules` leva só as dependências sem `dev: true` no `package-lock.json` (o `electron` nunca entra).
 - `notch2/ui/dist/.notch-build.json` do pacote: `{"origem":"release","release":"vX","commit":"<sha>","quando":"<ISO UTC>"}`.
 - `notch2/host/node-portatil.json` (`versao`, `arquivo`, `sha256`): o Node portátil oficial que o pacote do Windows indica no `pacote.json`. O workflow confere o `sha256` contra `https://nodejs.org/dist/v<versao>/SHASUMS256.txt`; diferente = a release falha.
-- Os passos "se existir" do workflow (`scripts/instalar.ps1`, `notch2/linux/instalar-linux.sh`, `scripts/testes/pacote-windows.smoke.ps1`, `notch2/linux/testes/pacote-linux.smoke.sh`) são pulados enquanto o arquivo não existe. Os testes de fumaça recebem `NOTCH_PACOTE_DIR` (pasta com os anexos montados) e `TAG` (a tag) no ambiente.
+- Os passos "se existir" do workflow (`scripts/instalar.ps1`, `notch2/linux/instalar-linux.sh`, `scripts/testes/pacote-windows.smoke.ps1`, `notch2/linux/testes/pacote-linux.smoke.sh`) são pulados enquanto o arquivo não existe. Os testes de fumaça recebem `NOTCH_PACOTE_DIR` (pasta com os anexos montados) e `TAG` (a tag) no ambiente. O do Windows instala com `NOTCH_PROGRESSO` e confere as etapas e o campo `opcoes` do `instalacao.json` (10.11).
 
 ### 10.2 `pacote.json` e `arquivos.sha256`
 

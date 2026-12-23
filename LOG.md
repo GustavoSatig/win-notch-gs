@@ -1042,3 +1042,7 @@
 - **Sem prova:** Electron e i3 de verdade (só testes com falsos). Desligar: `linux.dockWindow: false` no config ou `NOTCH_DOCKWINDOW=0`.
 - Testes: interface 1249, Linux 264, celular ok (falhas de tempo e uma porta ocupada passaram isoladas), `celular-ajustes.test.ps1` e host-lint ok; cenas `celular-ajustes-os-dois`, `celular-notch-ajustes` e `itens-superficie` sem ERRADO.
   → desfazer: `git revert` do commit
+
+## 23/12/2026 (ThinkPad): notch real com Itens de cada um, Sempre permitir e Celular e Linux
+- "Os dois" abriu, trocou de modo e recarregou sem falha; espaço e barra devolvidos ao fechar; notch instalado reaberto.
+- Consumo com a máquina cheia (carga de 70 a 96%), alternando a versão anterior e a nova: anterior 38,4 e 37,2% de um núcleo (433 e 447 MB), nova 42,5 e 40,8% (439 e 441 MB). A diferença fica no host. Causa provável: a leitura dos ícones da bandeja a cada 5 s, que "Os dois" liga por padrão (no Só dock deste PC ela está desligada). Não comparar com as medições de máquina folgada (12,6%).

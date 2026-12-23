@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { BatteryFull, BatteryLow, BatteryMedium, Cpu, Gamepad2, Gauge, Hourglass, ListOrdered, MemoryStick, Timer } from 'lucide-react'
 import { Neko } from './neko'
 import { AgentsChip } from './agents-chip'
@@ -6,11 +6,12 @@ import { UsageChip } from './usage-chip'
 import { PrivacyChip } from './privacy-chip'
 import { MicChip } from './mic-chip'
 import { ScreenViewChip } from './screen-view-chip'
-import { MediaArt } from './media-card'
+import { MediaArt, MediaBars } from './media-parts'
 import { FileDropHint } from './file-drop-hint'
 import { useClock } from '../hooks/use-clock'
 import { batteryChip } from '../lib/closed-battery'
 import { closedClockSeconds } from '../lib/closed-clock'
+import { trackSeed } from '../lib/media-look'
 import { limitChipText, limitPlace } from '../lib/closed-limit'
 import { MOODS, type Mood } from '../lib/moods'
 import { NEKO_NAME, type NekoLook } from '../lib/neko'
@@ -42,6 +43,8 @@ export interface ClosedChipsProps {
   focus: FocusTimer | null
   /** notch fechado no modo dock (altura de 40) */
   docked?: boolean
+  /** a capa e as barrinhas da música não saem aqui: o notch do topo as põe junto do Neko */
+  hideMedia?: boolean
   /** com ele cada chip vira botão e abre o seu destino no painel (agentes, fila, CPU/RAM, uso, limite e música; foco e FPS não) */
   onOpen?: (target: PanelTarget) => void
   /** reabre o cartão do chip "Tela vista" (o celular está vendo a tela); sem ele o chip não é clicável */
@@ -89,7 +92,8 @@ export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = fa
             <Neko mood={mood} look={look} size={24} animated={false} title={[NEKO_NAME, MOODS[mood].label, nekoHint].filter(Boolean).join(' · ')} />
           )
         )}
-        <ClosedChips {...chips} />
+        {!game && chips.items.mascot && <ClosedMedia items={chips.items} playing={chips.playing} images={chips.images} onOpen={open} />}
+        <ClosedChips {...chips} hideMedia={!game && chips.items.mascot} />
         {chips.items.time && <ClosedClock seconds={closedClockSeconds(chips.items.seconds, game)} onOpen={open} />}
       </div>
     </div>
@@ -98,7 +102,7 @@ export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = fa
 
 // Agentes, FPS, foco, fila, CPU/RAM, uso da IA, limite e mídia (cada um só aparece quando tem o que mostrar).
 // Com onOpen cada um vira botão para o seu destino (seção 5 de docs/refatoracao-modos-notch-dock.md); foco e FPS não têm clique
-export function ClosedChips({ items, limit, limitLabel, playing, images, system, power, fps, queueCount, usage, agents, focus, docked, onOpen, onScreenView }: ClosedChipsProps) {
+export function ClosedChips({ items, limit, limitLabel, playing, images, system, power, fps, queueCount, usage, agents, focus, docked, hideMedia, onOpen, onScreenView }: ClosedChipsProps) {
   // O limite tem um lugar só: dentro do chip de uso; o chip "Limite" separado só aparece com o de uso escondido
   const place = limitPlace(Boolean(limit), items.limit, items.usage)
   const limitTitle = limit?.detail || 'Limite de uso do Claude acabou'
@@ -174,12 +178,23 @@ export function ClosedChips({ items, limit, limitLabel, playing, images, system,
           </span>
         </ChipButton>
       )}
-      {items.media && playing && (
-        <ChipButton target="now" label="Música: abrir a aba Agora" title={[playing.title, playing.artist].filter(Boolean).join(' · ')} onOpen={onOpen}>
-          <MediaArt media={playing} images={images} size={20} radius={6} />
-        </ChipButton>
-      )}
+      {!hideMedia && <ClosedMedia items={items} playing={playing} images={images} onOpen={onOpen} />}
     </>
+  )
+}
+
+// Capa de 20 px e 4 barrinhas (uma animação de 0,9 s ao começar, ao trocar de faixa e ao passar o mouse; depois paradas). Clicar abre a tela Música
+function ClosedMedia({ items, playing, images, onOpen }: { items: ClosedItems; playing?: MediaSession; images: ReadonlyMap<string, string>; onOpen?: (target: PanelTarget) => void }) {
+  const [hovered, setHovered] = useState(0)
+  if (!items.media || !playing) return null
+  const seed = trackSeed(playing.title, playing.artist)
+  return (
+    <ChipButton target="media" label="Música: abrir a tela Música" title={[playing.title, playing.artist].filter(Boolean).join(' · ')} onOpen={onOpen}>
+      <span className="flex items-center gap-1.5" onMouseEnter={() => setHovered((n) => n + 1)}>
+        <MediaArt media={playing} images={images} size={20} radius={6} />
+        <MediaBars seed={seed} run={seed + hovered} />
+      </span>
+    </ChipButton>
   )
 }
 

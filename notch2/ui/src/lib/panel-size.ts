@@ -49,13 +49,14 @@ export function panelHeight(i: { pane: PanelPane; items: number; place: PanelPla
   return Math.min(want, panelCeiling(i))
 }
 
-/** Qual tela o painel mostra, na mesma ordem em que o PanelView decide: janelas, avisos, ajustes, abas de conteúdo, agenda, agentes, Agora */
-export function currentPane(i: { windows: boolean; notices: boolean; settings: boolean; tab: Tab; calendar: boolean; agents: boolean }): PanelPane {
+/** Qual tela o painel mostra, na mesma ordem em que o PanelView decide: janelas, avisos, ajustes, abas de conteúdo, agenda, agentes, música, Agora */
+export function currentPane(i: { windows: boolean; notices: boolean; settings: boolean; tab: Tab; calendar: boolean; agents: boolean; media: boolean }): PanelPane {
   if (i.windows) return 'windows'
   if (i.notices) return 'notices'
   if (i.settings) return 'settings'
   if (i.tab === 'chat' || i.tab === 'work' || i.tab === 'queue' || i.tab === 'apps' || i.tab === 'device') return i.tab
   if (i.calendar) return 'calendar'
   if (i.agents) return 'agents'
+  if (i.media) return 'media'
   return 'now'
 }

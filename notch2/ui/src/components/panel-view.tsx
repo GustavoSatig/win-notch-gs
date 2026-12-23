@@ -9,6 +9,7 @@ import { MediaCard } from './media-card'
 import { SettingsView } from './settings-view'
 import type { AgentsTab } from './agents-tab'
 import { AgentsView } from './agents-view'
+import { MediaView } from './media-view'
 import { UsageChip } from './usage-chip'
 import { CalendarView } from './calendar-view'
 import { NoteTab } from './note-tab'
@@ -58,6 +59,9 @@ export interface PanelViewProps {
   /** tela dos Agentes dentro da aba Agora (a linha "N agentes" do cartão do Claude abre) */
   agentsOpen: boolean
   setAgentsOpen: Dispatch<SetStateAction<boolean>>
+  /** tela Música dentro da aba Agora (o cantinho da capa abre) */
+  mediaOpen: boolean
+  setMediaOpen: Dispatch<SetStateAction<boolean>>
   noticesOpen: boolean
   setNoticesOpen: Dispatch<SetStateAction<boolean>>
   noticesRequest: NoticesRequest | null
@@ -130,7 +134,7 @@ export interface PanelViewProps {
 }
 
 export function PanelView(p: PanelViewProps) {
-  const { keyOsd, tabs, activeTab, pane, setTab, settingsOpen, setSettingsOpen, setCalendarOpen, setAgentsOpen, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, windowsOpen, setWindowsOpen, windowsView, windowThumbs, settingsPage, openSettings, openPart, closePanel, setTyping } = p
+  const { keyOsd, tabs, activeTab, pane, setTab, settingsOpen, setSettingsOpen, setCalendarOpen, setAgentsOpen, setMediaOpen, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, windowsOpen, setWindowsOpen, windowsView, windowThumbs, settingsPage, openSettings, openPart, closePanel, setTyping } = p
   const { workDot, unread, capabilities, active, settings, saveSettings, usageState, clock, now, agenda, agendaActions, notices, sessions, requests, limit, chat, work, queue, appsState, appsPane, setAppsPane, focusRequest, keyboardHint, dockApps, onDockWindow, agentGroups, controls, system, deviceActions, images, accessories, noteRequest, printer, media, nextEvent } = p
   const { agendaBetween, queueTargets, queueActions, queueProject, queueOrigin, launcher, onCommand, onNeedDevice, onFocusSession, onMediaAction, onFocusMedia, onDecide, onAnswer } = p
   // Modo de edição da aba Controle (lápis do cabeçalho): só no PC e só com a aba Controle à vista; trocar de aba ou abrir Ajustes, Avisos ou Janelas sai dele
@@ -171,6 +175,8 @@ export function PanelView(p: PanelViewProps) {
         return <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} onTyping={setTyping} />
       case 'agents':
         return <AgentsView groups={agentGroups} sessions={sessions} now={now} onFocus={onFocusSession} onBack={() => setAgentsOpen(false)} />
+      case 'media':
+        return <MediaView sessions={media} images={images} now={now} onAction={onMediaAction} onFocus={onFocusMedia} onBack={() => setMediaOpen(false)} />
       default:
         return (
           <div data-pane="now" className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] grid-rows-[minmax(0,1fr)] gap-3">
@@ -182,7 +188,7 @@ export function PanelView(p: PanelViewProps) {
             <div className="flex min-h-0 min-w-0 flex-col gap-3">
               <div className="grid min-h-0 flex-1">
                 {active.media ? (
-                  <MediaCard sessions={media} images={images} now={now} onAction={onMediaAction} onFocus={onFocusMedia} />
+                  <MediaCard sessions={media} images={images} now={now} onAction={onMediaAction} onFocus={onFocusMedia} onExpand={() => setMediaOpen(true)} />
                 ) : (
                   <ModuleOffCard module="media" onOpenSettings={() => openSettings('modules')} />
                 )}
@@ -217,6 +223,7 @@ export function PanelView(p: PanelViewProps) {
                 setSettingsOpen(false)
                 setCalendarOpen(false)
                 setAgentsOpen(false)
+                setMediaOpen(false)
                 setNoticesOpen(false)
                 setWindowsOpen(false)
               }}

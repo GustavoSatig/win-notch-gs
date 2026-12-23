@@ -998,3 +998,10 @@
 - Notch real: painel abre no dock pelo Neko com o notch fechado, 5 recargas e 20 trocas de modo sem falha (até 1,25 s). Não visto: Win, Win+N e Esc com o teclado de verdade, painel do dock fechando ao tirar o mouse, 125% e 150%, duas telas.
 - Testes: interface 1207; cenas `superficie-dupla`, `janela-dupla`, `dockMenuApp`, `dockPermissao`, `busca-dock`, `tecla-win-numeros` e `dock-bandeja` sem ERRADO (`janela-dupla` falhou 1 vez sob carga, medindo o dock no meio da entrada; 2 repetições limpas).
   → desfazer: escolher "Só notch"; ou `git revert` do commit
+
+## 23/12/2026 (ThinkPad): Visual › Música nova
+- **Visual › Música nova (parte 2 de 6)** (`#112`): cartão da Agora com capa de 84 px, selo do app, fundo e cor tirados da capa e progresso em forma de onda; tela Música (capa de 200 px, escolha entre mídias), aberta pelo canto da capa ou pela música no notch fechado; capa e 4 barrinhas junto do Neko. Só interface (`lib/media-look.ts`, `media-parts.tsx`, `media-view.tsx`).
+- Desempenho: nada em loop com o painel fechado; a onda anda 24 vezes por segundo só com o painel aberto, tocando e no nível fluido.
+- Corrigido na junção: a onda tinha falhas nas emendas (o traço acabava na borda de cada pedaço).
+- Testes: interface 1214; cenas `musica`, `agora-hoje`, `superficie-dupla`, `dockMenuApp` e `icones-sistema-dock` sem ERRADO nem CORTE.
+  → desfazer: `git revert` do commit

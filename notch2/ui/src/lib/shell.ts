@@ -9,10 +9,10 @@ export type ShellAckPart = ShellPart | 'slot'
 
 /**
  * Destino de um botão do notch: as partes do host e os destinos só da interface
- * (now: aba Agora | queue: aba Fila | agents: Agora com a tela dos Agentes aberta | calendar: Agora com a Agenda aberta |
+ * (now: aba Agora | queue: aba Fila | agents: Agora com a tela dos Agentes aberta | media: Agora com a tela Música aberta | calendar: Agora com a Agenda aberta |
  * background: Controle › Segundo plano | printer: Controle › Impressora | settings: uma página dos Ajustes)
  */
-export type PanelTarget = ShellPart | 'now' | 'queue' | 'agents' | 'calendar' | 'background' | 'printer' | { settings: SettingsPage }
+export type PanelTarget = ShellPart | 'now' | 'queue' | 'agents' | 'media' | 'calendar' | 'background' | 'printer' | { settings: SettingsPage }
 
 /** Abas do painel */
 export type PanelTab = 'now' | 'queue' | 'device' | 'apps'
@@ -28,6 +28,8 @@ export interface PanelView {
   calendar: boolean
   /** tela dos Agentes aberta na aba Agora */
   agents: boolean
+  /** tela Música aberta na aba Agora */
+  media: boolean
   /** página dos Ajustes por cima das abas */
   settings: SettingsPage | null
   /** pedido para a aba Controle abrir o Segundo plano */
@@ -38,7 +40,7 @@ export interface PanelView {
   windows: boolean
 }
 
-const NOTHING: PanelView = { tab: null, notices: false, appsPane: null, calendar: false, agents: false, settings: null, background: false, printer: false, windows: false }
+const NOTHING: PanelView = { tab: null, notices: false, appsPane: null, calendar: false, agents: false, media: false, settings: null, background: false, printer: false, windows: false }
 
 /** Traduz um destino no que o painel mostra; agenda = módulo Agenda ligado (sem ele, a hora leva a Ajustes › Módulos) */
 export function panelView(target: PanelTarget, agenda: boolean): PanelView {
@@ -56,6 +58,8 @@ export function panelView(target: PanelTarget, agenda: boolean): PanelView {
       return agenda ? { ...NOTHING, tab: 'now', calendar: true } : { ...NOTHING, settings: 'modules' }
     case 'agents':
       return { ...NOTHING, tab: 'now', agents: true }
+    case 'media':
+      return { ...NOTHING, tab: 'now', media: true }
     case 'background':
       return { ...NOTHING, tab: 'device', background: true }
     case 'printer':

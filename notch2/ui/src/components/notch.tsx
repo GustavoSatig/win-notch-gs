@@ -156,6 +156,7 @@ export function Notch() {
   const [settingsPage, setSettingsPage] = useState<{ page: SettingsPage; key: number }>({ page: 'general', key: 0 })
   const [calendarOpen, setCalendarOpen] = useState(false)
   const [agentsOpen, setAgentsOpen] = useState(false) // tela dos Agentes dentro da aba Agora (como a Agenda)
+  const [mediaOpen, setMediaOpen] = useState(false) // tela Música dentro da aba Agora
   const [noticesOpen, setNoticesOpen] = useState(false)
   const [windowsOpen, setWindowsOpen] = useState(false) // visão de tarefas do notch (grade de janelas, Win+Tab) por cima das abas
   const [noticesRequest, setNoticesRequest] = useState<NoticesRequest | null>(null) // Avisos abertos pelo selo ou menu de um app do dock: já na seção Windows, filtrada por esse app
@@ -230,6 +231,7 @@ export function Notch() {
     setWindowsOpen(false)
     setCalendarOpen(false)
     setAgentsOpen(false)
+    setMediaOpen(false)
     setSettingsOpen(true)
   }, [])
 
@@ -239,6 +241,7 @@ export function Notch() {
     setSettingsOpen(false)
     setCalendarOpen(false)
     setAgentsOpen(false)
+    setMediaOpen(false)
     setNoticesOpen(false)
     setWindowsOpen(false)
     dismissPeek()
@@ -255,6 +258,7 @@ export function Notch() {
         setSettingsOpen(false)
         setCalendarOpen(false)
         setAgentsOpen(false)
+        setMediaOpen(false)
         setNoticesOpen(false)
         setWindowsOpen(false)
         setAppsPane('windows')
@@ -469,6 +473,8 @@ export function Notch() {
   // A tela dos Agentes (dentro da Agora) só existe com o módulo ligado e algum subagente; se sumiram com ela aberta, volta para a Agora
   const hasAgents = agentGroups.some((g) => g.agents.length > 0)
   const agentsShown = agentsOpen && hasAgents && active.agents
+  const mediaShown = mediaOpen && active.media // a tela Música só existe com o módulo ligado
+  if (mediaOpen && !mediaShown) setMediaOpen(false)
   if (agentsOpen && !agentsShown) setAgentsOpen(false) // ajuste durante a renderização: sem isso a tela reabriria sozinha quando um subagente voltasse
   // Trabalho: estado do host (a aba só aparece com a config da máquina); o host consulta o que está velho quando a aba aparece
   const work = useWork(open && tab === 'work' && !settingsOpen && !noticesOpen, active.work)
@@ -499,7 +505,7 @@ export function Notch() {
   const altTabThumbsOn = settings.dock.thumbnails && can(capabilities, 'dockThumbs') && !game
   // Altura do painel por tela (lib/panel-size.ts): dock embaixo e ilha que abre para cima usam uma altura só. Na mesma tela a altura só cresce
   // (apagar um item da Fila não encolhe o painel sob o mouse); fechar o painel ou trocar de tela zera
-  const pane = currentPane({ windows: windowsOpen, notices: noticesOpen, settings: settingsOpen, tab: activeTab, calendar: calendarOpen, agents: agentsShown })
+  const pane = currentPane({ windows: windowsOpen, notices: noticesOpen, settings: settingsOpen, tab: activeTab, calendar: calendarOpen, agents: agentsShown, media: mediaShown })
   // O painel de "Os dois" pode estar na janela do dock (cresce para cima, medido nela) ou na do notch
   const panelOnDock = dockSideKind === 'panel'
   const panelShown = mode === 'open' || panelOnDock
@@ -710,6 +716,7 @@ export function Notch() {
       setSettingsOpen(false)
       setCalendarOpen(false)
       setAgentsOpen(view.agents)
+      setMediaOpen(view.media)
       setNoticesOpen(view.notices)
       setWindowsOpen(view.windows)
       if (view.tab) setTab(view.tab)
@@ -1030,6 +1037,8 @@ export function Notch() {
           setCalendarOpen={setCalendarOpen}
           agentsOpen={agentsShown}
           setAgentsOpen={setAgentsOpen}
+          mediaOpen={mediaShown}
+          setMediaOpen={setMediaOpen}
           noticesOpen={noticesOpen}
           setNoticesOpen={setNoticesOpen}
           noticesRequest={noticesRequest}

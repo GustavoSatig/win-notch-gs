@@ -14,3 +14,49 @@
 :root[data-motion='fluid'] [data-pane='now'] > div > section.card {
   animation-delay: 70ms;
 }
+
+/* Música (V2): pausa, troca de faixa e barrinhas do notch fechado. Tudo de uma vez só, nada em loop.
+   --pause-ms: quanto dura a pausa (fluido 0,24 s, equilibrado 0,16 s, economia seca); também vale para a onda virar linha reta */
+:root { --pause-ms: 160ms; --track-ms: 160ms; }
+:root[data-motion='fluid'] { --pause-ms: 240ms; --track-ms: 280ms; }
+:root[data-motion='economy'] { --pause-ms: 0ms; --track-ms: 0ms; }
+.art-pause {
+  transition: transform var(--pause-ms) cubic-bezier(0.22, 1, 0.36, 1);
+}
+.art-pause[data-paused='true'] {
+  transform: scale(0.92);
+}
+.art-dim {
+  opacity: 0;
+  transition: opacity var(--pause-ms);
+}
+.art-pause[data-paused='true'] .art-dim {
+  opacity: 1;
+}
+@keyframes art-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.art-in {
+  animation: art-fade-in var(--track-ms) ease-out both;
+}
+@keyframes text-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+:root[data-motion='fluid'] .text-in {
+  animation: text-rise 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+/* 4 barrinhas do notch fechado: uma volta de 0,9 s (iteration-count 1) e param; sem movimento no nível de economia */
+@keyframes bar-once {
+  0% { transform: scaleY(0.4); }
+  30% { transform: scaleY(1.25); }
+  60% { transform: scaleY(0.7); }
+  100% { transform: scaleY(1); }
+}
+.bar-once {
+  animation: bar-once 900ms ease-in-out 1 both;
+}
+:root[data-motion='economy'] .bar-once {
+  animation: none;
+}

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 
 const { panelView } = await import('../../src/lib/shell.ts')
 
-const NOTHING = { tab: null, notices: false, appsPane: null, calendar: false, agents: false, settings: null, background: false, printer: false, windows: false }
+const NOTHING = { tab: null, notices: false, appsPane: null, calendar: false, agents: false, media: false, settings: null, background: false, printer: false, windows: false }
 const v = (o) => ({ ...NOTHING, ...o })
 
 test('partes do host (tecla Win) continuam iguais', () => {

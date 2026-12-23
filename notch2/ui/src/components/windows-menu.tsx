@@ -3,6 +3,7 @@ import { Accessibility, AppWindow, Bell, Cast, ChevronDown, Grid2x2, Moon, Slide
 import { send } from '../lib/bridge'
 import type { LaunchTarget } from '../lib/device'
 import type { TaskbarKey } from '../lib/taskbar'
+import { onSurfaceEvent } from '../lib/surface-docs'
 
 type Item = { label: string; icon: LucideIcon } & ({ key: TaskbarKey } | { target: LaunchTarget })
 // Duas colunas (com os itens novos a lista de uma coluna só passaria da altura do painel).
@@ -38,11 +39,11 @@ export function WindowsMenu({ onDone }: { onDone: () => void }) {
       event.stopPropagation()
       setOpen(false)
     }
-    window.addEventListener('pointerdown', onPointer, true)
-    window.addEventListener('keydown', onKey, true)
+    const offPointer = onSurfaceEvent('pointerdown', onPointer, true)
+    const offKey = onSurfaceEvent('keydown', onKey, true)
     return () => {
-      window.removeEventListener('pointerdown', onPointer, true)
-      window.removeEventListener('keydown', onKey, true)
+      offPointer()
+      offKey()
     }
   }, [open])
 

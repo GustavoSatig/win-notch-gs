@@ -33,7 +33,7 @@ test('aba Apps: no Dock o host não lê as janelas e o alfinete fala do dock', (
 
 test('o painel passa docked para a aba Apps e o notch passa docked para o painel', () => {
   assert.match(read('../../src/components/panel-view.tsx'), /<AppsTab [^>]*docked=\{p\.docked\}/)
-  assert.match(read('../../src/components/notch.tsx'), /keyOsd=\{keyOsd\}\s+docked=\{docked\}/)
+  assert.match(read('../../src/components/notch.tsx'), /keyOsd=\{keyOsd\}\s+docked=\{docked \|\| both\}/)
 })
 
 test('menu Windows: não tem mais "Bandeja do Windows" (Win+B e a Bandeja da aba Apps continuam)', () => {

@@ -37,6 +37,15 @@ export function activeElementAny(): Element | null {
   return null
 }
 
+/** Primeiro elemento que casa com o seletor em qualquer das janelas (a página principal primeiro) */
+export function queryAnyDoc<T extends Element = HTMLElement>(selector: string): T | null {
+  for (const doc of docs) {
+    const found = safe(() => doc.querySelector<T>(selector), null)
+    if (found) return found
+  }
+  return null
+}
+
 /** Escuta um evento no window de cada documento registrado, inclusive os que entram depois; devolve a função que desliga tudo */
 export function onSurfaceEvent<K extends keyof WindowEventMap>(type: K, handler: (event: WindowEventMap[K]) => void, options?: boolean | AddEventListenerOptions): () => void {
   const attached = new Map<Document, Window>()

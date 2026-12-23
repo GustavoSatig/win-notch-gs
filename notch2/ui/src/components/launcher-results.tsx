@@ -1,4 +1,4 @@
-import { Activity, Bell, CalendarDays, Calculator, CornerDownLeft, Cpu, Gamepad2, Gauge, Leaf, ListOrdered, Lock, LogOut, Mic, MicOff, Moon, PanelBottom, PanelTop, Power, Printer, RotateCw, Scale, Scissors, SlidersHorizontal, Snowflake, Volume2, VolumeX, Workflow, Wrench, X, type LucideIcon } from 'lucide-react'
+import { Activity, Bell, CalendarDays, Calculator, CornerDownLeft, Cpu, Gamepad2, Gauge, LayoutPanelTop, Leaf, ListOrdered, Lock, LogOut, Mic, MicOff, Moon, PanelBottom, PanelTop, Power, Printer, RotateCw, Scale, Scissors, SlidersHorizontal, Snowflake, Volume2, VolumeX, Workflow, Wrench, X, type LucideIcon } from 'lucide-react'
 import type { CalcResult } from '../lib/calc'
 import type { CommandResult, LauncherCommandId } from '../lib/launcher'
 
@@ -8,6 +8,7 @@ const COMMAND_ICONS: Record<LauncherCommandId, LucideIcon> = {
   'game.toggle': Gamepad2,
   'layout.dock': PanelBottom,
   'layout.notch': PanelTop,
+  'layout.both': LayoutPanelTop,
   'notch.reopen': RotateCw,
   'printer.open': Printer,
   'queue.open': ListOrdered,

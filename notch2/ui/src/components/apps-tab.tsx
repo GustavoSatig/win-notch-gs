@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppWindow, CornerDownLeft, Pin, PinOff, Search, X } from 'lucide-react'
-import { send } from '../lib/bridge'
+import { activeElementAny } from '../lib/surface-docs'
+import { useKeyboardSender } from '../hooks/use-surface-window'
 import { WindowsMenu } from './windows-menu'
 import { TrayGrid } from './tray-grid'
 import { DockPeek } from './dock-peek'
@@ -99,6 +100,7 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
   const listRef = useRef<HTMLDivElement>(null)
   const followActive = useRef(false) // a escolha mudou pelas setas: a lista rola até a linha (pelo mouse, não)
   const keyboardOn = useRef(false)
+  const sendKeyboard = useKeyboardSender()
   const offTimer = useRef<number | undefined>(undefined)
   const { copied, copy, resetCopied } = useCopyFlash()
 
@@ -193,15 +195,15 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
     if (keyboardOn.current) return
     keyboardOn.current = true
     onTyping(true)
-    send({ type: 'keyboard', on: true })
+    sendKeyboard(true)
   }
   const keyboardOnBlur = () => {
     window.clearTimeout(offTimer.current)
     offTimer.current = window.setTimeout(() => {
-      if (document.hasFocus() && document.activeElement === inputRef.current) return
+      if (activeElementAny() === inputRef.current) return
       keyboardOn.current = false
       onTyping(false)
-      send({ type: 'keyboard', on: false })
+      sendKeyboard(false)
     }, 200)
   }
   // Pedido do teclado (tecla Win): liga o teclado e põe o cursor na busca (um quadro depois, com a aba já desenhada)
@@ -221,10 +223,10 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
       window.clearTimeout(offTimer.current)
       if (keyboardOn.current) {
         onTyping(false)
-        send({ type: 'keyboard', on: false })
+        sendKeyboard(false)
       }
     },
-    [onTyping],
+    [onTyping, sendKeyboard],
   )
 
   const launch = (app: StartApp) => {

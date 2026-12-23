@@ -57,7 +57,7 @@ test('o ⏻ do menu rápido é neutro e abre "Desligar e mais" (centrado); fecha
   assert.ok(!/text-rose|rose-500|Fechar notch|onQuit/.test(menu), 'sem vermelho nem "Fechar notch"')
   assert.ok(!/onQuit|type: 'quit'/.test(card), 'o cartão do menu rápido não fecha mais o notch')
   assert.match(card, /onPower=\{onPower\}/)
-  assert.match(notch, /onPower=\{\(\) => openMenu\(\{ kind: 'power', x: null \}\)\}/)
+  assert.match(notch, /onPower=\{\(\) => openMenuAt\(\{ kind: 'power', x: null \}, menuAt\)\}/)
 })
 
 test('"Desligar e mais" aberto pelo ⏻ tem a largura do menu rápido, no mínimo: mais estreito, o mouse ficaria fora do cartão novo e o notch fecharia sozinho', () => {

@@ -50,6 +50,7 @@ export function useWindowsView(active: boolean) {
 export function useWindowThumbs() {
   const [shown, setShown] = useState<ReadonlySet<string>>(NONE)
   const activeBoxes = useRef(false)
+  const boxSurface = useRef<'dock' | undefined>(undefined) // janela em que as caixas estão (a do dock, em "Os dois")
 
   useEffect(
     () =>
@@ -63,17 +64,20 @@ export function useWindowThumbs() {
     [],
   )
 
-  /** Caixas das miniaturas (px de CSS); [] tira todas. Repetir [] não manda nada */
-  const report = useCallback((items: DockThumbSlot[]) => {
+  /** Caixas das miniaturas (px de CSS); [] tira todas. Repetir [] não manda nada. surface = a janela do dock de "Os dois" (o DWM desenha nela) */
+  const report = useCallback((items: DockThumbSlot[], surface?: 'dock') => {
     if (!items.length && !activeBoxes.current) return
+    // mudou de janela com miniaturas na tela: as da outra saem primeiro
+    if (items.length && activeBoxes.current && boxSurface.current !== surface) send({ type: 'windowThumbs', items: [], ...(boxSurface.current ? { surface: boxSurface.current } : null) })
+    if (items.length) boxSurface.current = surface
     activeBoxes.current = items.length > 0
-    send({ type: 'windowThumbs', items })
+    send({ type: 'windowThumbs', items, ...(boxSurface.current ? { surface: boxSurface.current } : null) })
     if (!items.length) setShown(NONE) // o ícone volta já, sem esperar a resposta do host
   }, [])
 
   useEffect(
     () => () => {
-      if (activeBoxes.current) send({ type: 'windowThumbs', items: [] })
+      if (activeBoxes.current) send({ type: 'windowThumbs', items: [], ...(boxSurface.current ? { surface: boxSurface.current } : null) })
     },
     [],
   )

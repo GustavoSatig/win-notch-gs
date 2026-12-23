@@ -21,7 +21,8 @@
 | id | Ação (já existe) | Condição |
 | :--- | :--- | :--- |
 | `game.toggle` | `gameMode` | `gameMode`; rótulo "Ligar/Desligar Modo Jogo" |
-| `layout.dock` / `layout.notch` | a função do "Virar dock/notch" do menu rápido | capacidade `dock`; mostra só o outro modo |
+| `layout.dock` / `layout.notch` | a função do "Virar dock/notch" do menu rápido | capacidade `dock`; mostra só o outro modo (em "Os dois" viram "Só o dock" e "Só o notch") |
+| `layout.both` | "Notch e dock juntos" (modo "Os dois") | capacidade `dockWindow`; some quando já está em "Os dois" |
 | `notch.reopen` | `maintenance restart` | — |
 | `printer.open`, `queue.open`, `agents.open`, `calendar.open`, `notices.open`, `settings.open` | `openPart` / `panelView` | módulo ou capacidade correspondente |
 | `power.efficiency` / `balanced` / `performance` | `powerMode` | `controls.powerMode` ≠ `null` |

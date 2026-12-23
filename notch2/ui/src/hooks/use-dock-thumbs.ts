@@ -10,6 +10,7 @@ const NONE: ReadonlySet<string> = new Set<string>()
 export function useDockThumbs() {
   const [shown, setShown] = useState<ReadonlySet<string>>(NONE)
   const active = useRef(false) // a última mensagem mandada tinha caixas (host com miniatura na tela)
+  const boxSurface = useRef<'dock' | undefined>(undefined) // janela em que as caixas estão (a do dock, em "Os dois")
 
   useEffect(
     () =>
@@ -23,18 +24,20 @@ export function useDockThumbs() {
     [],
   )
 
-  /** Caixas das miniaturas (px de CSS); [] tira todas. Repetir [] não manda nada */
-  const report = useCallback((items: DockThumbSlot[]) => {
+  /** Caixas das miniaturas (px de CSS); [] tira todas. Repetir [] não manda nada. surface = a janela do dock de "Os dois" (o DWM desenha nela) */
+  const report = useCallback((items: DockThumbSlot[], surface?: 'dock') => {
     if (!items.length && !active.current) return
+    if (items.length && active.current && boxSurface.current !== surface) send({ type: 'dockThumbs', items: [], ...(boxSurface.current ? { surface: boxSurface.current } : null) })
+    if (items.length) boxSurface.current = surface
     active.current = items.length > 0
-    send({ type: 'dockThumbs', items })
+    send({ type: 'dockThumbs', items, ...(boxSurface.current ? { surface: boxSurface.current } : null) })
     if (!items.length) setShown(NONE) // o ícone volta já, sem esperar a resposta do host
   }, [])
 
   // Interface saindo: nenhuma miniatura fica solta na tela
   useEffect(
     () => () => {
-      if (active.current) send({ type: 'dockThumbs', items: [] })
+      if (active.current) send({ type: 'dockThumbs', items: [], ...(boxSurface.current ? { surface: boxSurface.current } : null) })
     },
     [],
   )

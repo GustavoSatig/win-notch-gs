@@ -3,6 +3,8 @@ import { ArrowRightLeft, ArrowUp, ClipboardPaste, CornerDownLeft, ListOrdered, P
 import { countWithText, groupQueue, targetLabel, type QueueItem, type QueueSection, type QueueTarget } from '../lib/queue'
 import type { QueueActions } from '../hooks/use-queue'
 import { useRemote } from '../hooks/use-remote'
+import { activeElementAny } from '../lib/surface-docs'
+import { useKeyboardSender } from '../hooks/use-surface-window'
 import type { ClaudeSessionOrigin } from '../lib/integration'
 import { TargetChip, TargetMenu } from './queue-target'
 
@@ -41,6 +43,7 @@ export function QueueTab({ items, targets, actions, project, origin = 'unknown',
   const [picker, setPicker] = useState<Picker>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const keyboardOn = useRef(false)
+  const sendKeyboard = useKeyboardSender()
   const offTimer = useRef<number | undefined>(undefined)
 
   // Sessão escolhida fechou: volta para "qualquer sessão"
@@ -54,15 +57,15 @@ export function QueueTab({ items, targets, actions, project, origin = 'unknown',
     if (keyboardOn.current) return
     keyboardOn.current = true
     onTyping(true)
-    actions.keyboard(true)
+    sendKeyboard(true)
   }
   const keyboardOnBlur = () => {
     window.clearTimeout(offTimer.current)
     offTimer.current = window.setTimeout(() => {
-      if (document.hasFocus() && document.activeElement === inputRef.current) return
+      if (activeElementAny() === inputRef.current) return
       keyboardOn.current = false
       onTyping(false)
-      actions.keyboard(false)
+      sendKeyboard(false)
     }, 200)
   }
 
@@ -72,10 +75,10 @@ export function QueueTab({ items, targets, actions, project, origin = 'unknown',
       window.clearTimeout(offTimer.current)
       if (keyboardOn.current) {
         onTyping(false)
-        actions.keyboard(false)
+        sendKeyboard(false)
       }
     },
-    [actions, onTyping],
+    [onTyping, sendKeyboard],
   )
 
   // Celular: o item voltou na lista espelhada (mais itens com aquele texto que antes do envio) = chegou ao PC, o campo limpa

@@ -31,6 +31,8 @@ interface DockBarProps {
   options: DockSettings
   /** mesmos chips do notch fechado do topo */
   chips: ClosedChipsProps
+  /** sem os chips (privacidade, microfone, tela vista, agentes, fila, CPU...): na janela do dock de "Os dois" eles são do notch e não rodam aqui */
+  chipsOff?: boolean
   mood: Mood
   look: NekoLook
   nekoHint: string
@@ -75,7 +77,7 @@ const pressKey = (key: TaskbarKey) => send({ type: 'taskbarKey', key })
 export type DockPart = PanelTarget
 
 // Dock dentro do notch fechado: Neko (abre o painel), apps fixados e abertos, chips, status, hora e data
-export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onOpenNotifs, onAppMenu, onAppHover, onTrayMenu, trayOpen, trayIcons, trayActions, unread, onDesktop }: DockBarProps) {
+export function DockBar({ dock, options, chips, chipsOff = false, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onOpenNotifs, onAppMenu, onAppHover, onTrayMenu, trayOpen, trayIcons, trayActions, unread, onDesktop }: DockBarProps) {
   const { apps, foreground, status, badges, launching, actions } = dock
   const icons = useAppIcons()
   const canTray = useCan('tray')
@@ -269,9 +271,7 @@ export function DockBar({ dock, options, chips, mood, look, nekoHint, game, hove
 
         <div className="flex shrink-0 items-center gap-2.5">
           <Separator />
-          <div className="flex items-center gap-2.5 empty:hidden">
-            <ClosedChips {...chips} docked />
-          </div>
+          <div className="flex items-center gap-2.5 empty:hidden">{!chipsOff && <ClosedChips {...chips} docked />}</div>
           <div className="flex items-center gap-0.5">
             <div ref={trayRef} className="flex items-center empty:hidden">
               {trayShown.map((item) => (

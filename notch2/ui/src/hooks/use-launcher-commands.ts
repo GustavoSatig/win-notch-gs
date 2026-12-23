@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { can, canHibernate, type Capabilities } from '../lib/capabilities'
 import type { ActiveModules } from '../lib/modules'
 import type { LauncherCommandId, LauncherContext } from '../lib/launcher'
-import type { NotchSettings } from '../lib/settings'
+import type { LayoutMode, NotchSettings } from '../lib/settings'
 import type { PanelTarget } from '../lib/shell'
 import { send } from '../lib/bridge'
 import { toggleMic, useMic } from './use-mic'
@@ -13,7 +13,8 @@ interface Params {
   capabilities: Capabilities
   active: ActiveModules
   game: boolean
-  docked: boolean
+  /** modo em uso agora (o comando de layout leva aos outros) */
+  layout: LayoutMode
   controls: ReturnType<typeof useDevice>['controls']
   settings: NotchSettings
   saveSettings: (next: NotchSettings) => void
@@ -24,11 +25,11 @@ interface Params {
 
 // Launcher da aba Apps (> comando): o que decide quais comandos existem agora e o que cada um faz.
 // Só usa o que já existe (botões da aba Note, menu rápido, partes do notch): nenhuma mensagem nova ao host
-export function useLauncherCommands({ capabilities, active, game, docked, controls, settings, saveSettings, deviceActions, openPart, closePanel }: Params) {
+export function useLauncherCommands({ capabilities, active, game, layout, controls, settings, saveSettings, deviceActions, openPart, closePanel }: Params) {
   const mic = useMic() // o rótulo do comando do microfone segue o mudo de agora
   const launcherContext = useMemo<LauncherContext>(
-    () => ({ caps: capabilities, modules: active, game, layout: docked ? 'dock' : 'notch', powerAvailable: controls?.powerMode != null, muted: Boolean(controls?.muted), micMuted: mic.muted === true, hibernate: canHibernate(capabilities), countdown: can(capabilities, 'powerCountdown') }),
-    [capabilities, active, game, docked, controls?.powerMode, controls?.muted, mic.muted],
+    () => ({ caps: capabilities, modules: active, game, layout, powerAvailable: controls?.powerMode != null, muted: Boolean(controls?.muted), micMuted: mic.muted === true, hibernate: canHibernate(capabilities), countdown: can(capabilities, 'powerCountdown') }),
+    [capabilities, active, game, layout, controls?.powerMode, controls?.muted, mic.muted],
   )
   const runLauncherCommand = (id: LauncherCommandId) => {
     // Abrem outra parte do notch: o openPart troca a aba e o painel continua aberto
@@ -52,8 +53,11 @@ export function useLauncherCommands({ capabilities, active, game, docked, contro
       case 'game.toggle':
         return send({ type: 'gameMode', on: !game })
       case 'layout.dock':
+        return saveSettings({ ...settings, layout: 'dock' }) // o host muda a janela de lugar (igual ao "Virar dock/notch" do menu)
       case 'layout.notch':
-        return saveSettings({ ...settings, layout: docked ? 'notch' : 'dock' }) // o host muda a janela de lugar (igual ao "Virar dock/notch" do menu)
+        return saveSettings({ ...settings, layout: 'notch' })
+      case 'layout.both':
+        return saveSettings({ ...settings, layout: 'both' })
       case 'notch.reopen':
         return send({ type: 'maintenance', action: 'restart' })
       case 'power.efficiency':

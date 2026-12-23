@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Check, ChevronDown, Shuffle, Terminal, X } from 'lucide-react'
 import { ANY_SESSION_LABEL, type QueueTarget } from '../lib/queue'
+import { onSurfaceEvent } from '../lib/surface-docs'
 
 
 // Chip discreto com o destino; clicar abre a lista de sessões
@@ -42,8 +43,7 @@ export function TargetMenu({ targets, value, subject, onPick, onClose }: TargetM
       event.stopImmediatePropagation()
       onClose()
     }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    return onSurfaceEvent('keydown', onKey, true)
   }, [onClose])
 
   const options = [{ id: '', label: ANY_SESSION_LABEL, project: 'Copiar e ir quando terminar', working: false }, ...targets]

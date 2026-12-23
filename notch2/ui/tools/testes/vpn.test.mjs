@@ -398,7 +398,7 @@ test('VP5: o aviso do Modo Jogo é um cartão de 6 s, vai ao sino só com rótul
   // o texto do sino só vem do aviso já conferido (rótulos), nunca de uma lista de conexões
   assert.doesNotMatch(hook, /connections|useVpn\b|\.items/)
   assert.equal(remote.MIRROR_KIND.vpnNotice, 'skip')
-  assert.match(read('../../src/components/notch.tsx'), /card === 'vpnGame' && vpnNotice\.notice/)
+  assert.match(read('../../src/components/notch.tsx'), /shows\('vpnGame'\) && vpnNotice\.notice/)
   assert.match(read('../../src/components/notices-view.tsx'), /vpn: ShieldAlert/)
   assert.match(read('../../src/components/dock-bar.tsx'), /\(status\.vpn \?\? 0\) > 0 && <Lock size=\{8\}/)
 })

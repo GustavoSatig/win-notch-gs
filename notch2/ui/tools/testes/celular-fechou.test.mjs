@@ -50,7 +50,7 @@ test('texto do cartão e o mesmo lugar do cartão de atalho', () => {
   assert.ok(card.includes('Celular fechou ${appClose.name} de vez'))
   const notch = read('../../src/components/notch.tsx')
   assert.ok(notch.includes('shortcutCard: Boolean(shortcutRun || appClose)'))
-  assert.ok(notch.includes("card === 'shortcut' && (appClose || shortcutRun)"))
+  assert.ok(notch.includes("shows('shortcut') && (appClose || shortcutRun)"))
 })
 
 test('espelho: phoneAppClose fica no PC (skip) e o contrato tem a mensagem', () => {

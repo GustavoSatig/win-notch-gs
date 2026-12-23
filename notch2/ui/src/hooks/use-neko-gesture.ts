@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react'
 import { onHostMessage } from '../lib/bridge'
+import { onSurfaceEvent, queryAnyDoc } from '../lib/surface-docs'
 import type { Mood } from '../lib/moods'
 import { SKIN_LIMITS, REFERENCE_ANCHORS, SLOT_ANCHOR, type NekoAccessory, type NekoSkin } from '../lib/neko-skin'
 import { faceFor } from '../lib/neko-skins'
@@ -217,7 +218,8 @@ function subscribeStretch(listener: () => void) {
 function watchPresence() {
   document.addEventListener('visibilitychange', () => { if (presence.hidden(document.hidden)) dueStretch() })
   const seen = () => { if (presence.activity()) dueStretch() }
-  for (const type of ['pointermove', 'pointerdown', 'keydown']) document.addEventListener(type, seen, { capture: true, passive: true })
+  // nas duas janelas de "Os dois": mexer só no dock também conta como presença
+  for (const type of ['pointermove', 'pointerdown', 'keydown'] as const) onSurfaceEvent(type, seen, { capture: true, passive: true })
 }
 
 function subscribeHost(listener: () => void) {
@@ -261,7 +263,7 @@ const pageQuiet = () => document.hidden || reducedMotion()
 let shownMood: Mood | null = null
 
 /** Painel aberto (no modo notch e no dock o .notch do painel fica com data-open="true") */
-const panelOpen = () => document.querySelector('.notch[data-open="true"]') !== null
+const panelOpen = () => queryAnyDoc('.notch[data-open="true"]') !== null
 
 /** Agora não é hora de gesto: janela escondida, menos movimento, Modo Jogo, arrasto ou painel aberto (o teste dos gestos ignora o painel) */
 function paused(ignorePanel = false): boolean {

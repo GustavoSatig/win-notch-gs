@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react'
 import { ChevronLeft, Search, X } from 'lucide-react'
 import { requestAppIcons, useAppIcons } from '../lib/app-icons'
-import { send } from '../lib/bridge'
+import { activeElementAny } from '../lib/surface-docs'
+import { useKeyboardSender } from '../hooks/use-surface-window'
 import type { DockThumbSlot } from '../lib/dock'
 import { WINDOWS_COLS, WINDOWS_PAGE, clampSelection, filterWindows, moveSelection, pageCount, pageItems, pageOf, selectionAfterClose, unavailableText, type GridKey, type WindowAction, type WindowItem } from '../lib/windows-view'
 import type { useWindowThumbs, useWindowsView } from '../hooks/use-windows-view'
@@ -33,6 +34,7 @@ export function WindowsView({ view, thumbs, onDone, onBack, onTyping, focusReque
   const inputRef = useRef<HTMLInputElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   const keyboardOn = useRef(false)
+  const sendKeyboard = useKeyboardSender()
   const offTimer = useRef<number | undefined>(undefined)
 
   const list = useMemo(() => filterWindows(state.items, query), [state.items, query])
@@ -54,15 +56,15 @@ export function WindowsView({ view, thumbs, onDone, onBack, onTyping, focusReque
     if (keyboardOn.current) return
     keyboardOn.current = true
     onTyping(true)
-    send({ type: 'keyboard', on: true })
+    sendKeyboard(true)
   }
   const keyboardOnBlur = () => {
     window.clearTimeout(offTimer.current)
     offTimer.current = window.setTimeout(() => {
-      if (document.hasFocus() && document.activeElement === inputRef.current) return
+      if (activeElementAny() === inputRef.current) return
       keyboardOn.current = false
       onTyping(false)
-      send({ type: 'keyboard', on: false })
+      sendKeyboard(false)
     }, 200)
   }
   useEffect(() => {
@@ -84,10 +86,10 @@ export function WindowsView({ view, thumbs, onDone, onBack, onTyping, focusReque
       timers.clear()
       if (keyboardOn.current) {
         onTyping(false)
-        send({ type: 'keyboard', on: false })
+        sendKeyboard(false)
       }
     }
-  }, [onTyping])
+  }, [onTyping, sendKeyboard])
 
   // Miniaturas: as caixas só saem com a grade parada; qualquer mudança (página, busca, outra lista de janelas) tira antes.
   // Janela minimizada não tem imagem: fica o ícone

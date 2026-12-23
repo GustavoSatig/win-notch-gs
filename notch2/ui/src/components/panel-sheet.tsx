@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { ChevronLeft, X } from 'lucide-react'
+import { onSurfaceEvent } from '../lib/surface-docs'
 
 interface PanelSheetProps {
   title: string
@@ -26,8 +27,7 @@ export function PanelSheet({ title, subtitle, onClose, onBack, children, footer,
       event.stopImmediatePropagation()
       ;(onBack ?? onClose)()
     }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    return onSurfaceEvent('keydown', onKey, true)
   }, [onBack, onClose])
 
   return (

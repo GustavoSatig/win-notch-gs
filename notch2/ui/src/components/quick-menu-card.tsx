@@ -17,12 +17,14 @@ interface Props {
   onPower: () => void
   moved: boolean
   docked: boolean
+  /** em "Os dois": a janela em que o menu abriu (ausente nos outros modos) */
+  layoutAt?: 'notch' | 'dock'
   canLayout: boolean
   screens: ReturnType<typeof useScreens>
 }
 
 // Menu do botão direito no cartão do notch: liga cada item do QuickMenu à ação (todo item que age fecha o menu)
-export function QuickMenuCard({ game, focusRunning, settings, saveSettings, startFocus, stopFocus, onClose, onPower, moved, docked, canLayout, screens }: Props) {
+export function QuickMenuCard({ game, focusRunning, settings, saveSettings, startFocus, stopFocus, onClose, onPower, moved, docked, layoutAt, canLayout, screens }: Props) {
   return (
     <QuickMenu
       game={game}
@@ -46,12 +48,13 @@ export function QuickMenuCard({ game, focusRunning, settings, saveSettings, star
           : undefined
       }
       docked={docked}
+      layoutAt={layoutAt}
       onLayout={
         canLayout
           ? () => {
               // Troca o modo: o host muda a janela de lugar e aplica a barra do Windows que o modo novo lembra
               onClose()
-              saveSettings({ ...settings, layout: docked ? 'notch' : 'dock' })
+              saveSettings({ ...settings, layout: layoutAt ?? (docked ? 'notch' : 'dock') })
             }
           : undefined
       }

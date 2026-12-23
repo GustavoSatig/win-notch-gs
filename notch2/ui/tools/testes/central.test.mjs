@@ -115,8 +115,8 @@ test('Esc nas telas: useEscBack no note-tab, antes de qualquer retorno, só fora
   assert.match(noteTab, /useEscBack\(view !== 'main', view === 'game' \? \(\) => \(gameEsc\.current\?\.\(\) \? undefined : back\(\)\) : back\)/)
   assert.ok(noteTab.indexOf('useEscBack(') < noteTab.indexOf("if (view === 'game') return"), 'hook antes dos retornos (ordem dos hooks)')
   const hook = read('hooks/use-esc-back.ts')
-  assert.match(hook, /addEventListener\('keydown', onKey, true\)/, 'captura, como o PanelSheet')
-  assert.match(hook, /isEditableTarget\(document\.activeElement\)/)
+  assert.match(hook, /onSurfaceEvent\('keydown', onKey, true\)/, 'captura, como o PanelSheet, nas duas janelas')
+  assert.match(hook, /isEditableTarget\(activeElementAny\(\)\)/)
   assert.match(hook, /stopImmediatePropagation\(\)/)
 })
 

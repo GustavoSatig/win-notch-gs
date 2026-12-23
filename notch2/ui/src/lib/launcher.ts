@@ -2,12 +2,12 @@
 // "/" procura arquivos no índice do Windows (lib/file-search.ts).
 // Aqui ficam o prefixo, a lista de comandos e o filtro. Quem executa cada comando é o notch.tsx (runLauncherCommand), com as ações que já existem.
 // O texto digitado só vai ao host depois da "/" (a consulta ao índice local); nos outros casos só o comando escolhido ou o app aberto.
-import { can, type Capabilities, type Capability } from './capabilities'
+import { can, canDockWindow, type Capabilities, type Capability } from './capabilities'
 import type { ActiveModules } from './modules'
 import type { ModuleId } from './settings'
 import { normalize, score } from './apps'
 import { micCommandHint, micCommandLabel } from './mic'
-import { isElement } from './surface-docs'
+import { activeElementAny, isElement } from './surface-docs'
 
 /** apps: busca no Menu Iniciar | calc: depois do "=" | commands: depois do ">" | files: depois do "/" (arquivos do índice do Windows) */
 export type LauncherKind = 'apps' | 'calc' | 'commands' | 'files'
@@ -36,6 +36,7 @@ export type LauncherCommandId =
   | 'game.toggle'
   | 'layout.dock'
   | 'layout.notch'
+  | 'layout.both'
   | 'notch.reopen'
   | 'printer.open'
   | 'queue.open'
@@ -68,8 +69,8 @@ export interface LauncherContext {
   modules: ActiveModules
   /** Modo Jogo ligado */
   game: boolean
-  /** modo em uso agora (o comando de layout mostra só o outro) */
-  layout: 'notch' | 'dock'
+  /** modo em uso agora (o comando de layout mostra só os outros) */
+  layout: 'notch' | 'dock' | 'both'
   /** o host lê o modo de energia do sistema (controls.powerMode diferente de null) */
   powerAvailable: boolean
   /** saída de áudio no mudo */
@@ -110,8 +111,9 @@ export const LAUNCHER_COMMANDS: LauncherCommand[] = [
     keywords: ['jogo', 'game', 'gamemode', 'fps'],
     needs: 'gameMode',
   },
-  { id: 'layout.dock', label: 'Virar dock', hint: 'Troca a ilha pela barra de apps', keywords: ['dock', 'barra', 'layout'], needs: 'dock', when: (c) => c.layout === 'notch' },
-  { id: 'layout.notch', label: 'Virar notch', hint: 'Volta para a ilha do notch', keywords: ['notch', 'ilha', 'layout'], when: (c) => c.layout === 'dock' },
+  { id: 'layout.dock', label: (c) => (c.layout === 'both' ? 'Só o dock' : 'Virar dock'), hint: (c) => (c.layout === 'both' ? 'Fecha o notch e deixa só a barra de apps' : 'Troca a ilha pela barra de apps'), keywords: ['dock', 'barra', 'layout'], needs: 'dock', when: (c) => c.layout !== 'dock' },
+  { id: 'layout.notch', label: (c) => (c.layout === 'both' ? 'Só o notch' : 'Virar notch'), hint: (c) => (c.layout === 'both' ? 'Fecha o dock e deixa só a ilha do notch' : 'Volta para a ilha do notch'), keywords: ['notch', 'ilha', 'layout'], when: (c) => c.layout !== 'notch' },
+  { id: 'layout.both', label: 'Notch e dock juntos', hint: 'A ilha em cima e a barra de apps embaixo, ao mesmo tempo', keywords: ['dock', 'notch', 'juntos', 'dois', 'ambos', 'layout'], when: (c) => c.layout !== 'both' && canDockWindow(c.caps) },
   { id: 'notch.reopen', label: 'Reiniciar o notch', hint: 'Fecha e abre o notch de novo', keywords: ['reabrir', 'restart', 'reload', 'travou', 'sumiu'] },
   { id: 'printer.open', label: 'Impressora 3D', hint: 'Abre a Impressora na aba Controle', keywords: ['impressora', 'octoprint', 'printer', '3d'], module: 'printer' },
   { id: 'queue.open', label: 'Fila', hint: 'Abre a aba Fila de prompts', keywords: ['fila', 'prompts', 'queue'], module: 'queue' },
@@ -232,7 +234,8 @@ export async function copyText(text: string): Promise<boolean> {
     // cai no plano B
   }
   try {
-    const previous = isElement(document.activeElement) ? document.activeElement : null
+    const active = activeElementAny()
+    const previous = isElement(active) ? active : null
     const area = document.createElement('textarea')
     area.value = text
     area.setAttribute('readonly', '')

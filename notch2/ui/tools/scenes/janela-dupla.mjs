@@ -96,16 +96,16 @@ export default function scenes(ctx) {
       const clicks = [...(await sent('dockClick')), ...(await sent('dockLaunch'))]
       console.log('  clicar no app manda dockClick ou dockLaunch:', ok(Boolean(pos) && clicks.length >= 1), JSON.stringify(clicks))
 
-      // 4) O Neko do dock abre o painel NO NOTCH (a janela principal)
-      console.log('== 4) o Neko do dock abre o painel no notch')
+      // 4) O Neko do dock abre o painel NO DOCK (a janela em que se clicou; desde a parte 2)
+      console.log('== 4) o Neko do dock abre o painel no dock')
       const neko = await dp.evaluate(`(() => { const b = document.querySelector('button[aria-label="Abrir o painel"]'); const r = b?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null })()`)
       if (neko) { await dp.click(neko[0], neko[1]); await sleep(900) }
       const mo = await mainProbe()
-      console.log('  painel aberto na principal:', ok(Boolean(neko) && mo.open), JSON.stringify(mo))
+      console.log('  painel aberto na janela do dock (um cartão aberto), a principal sem painel:', ok(Boolean(neko) && !mo.open && (await dp.evaluate(`document.querySelectorAll('.notch[data-part="card"][data-open="true"]').length`)) === 1), JSON.stringify(mo))
       d = await dockProbe(dp)
-      console.log('  e o dock continua lá, sem cartão:', ok(d.bases === 1 && (await dp.evaluate(`document.querySelectorAll('.notch[data-part="card"]').length`)) === 0))
-      await ctx.shot('janela-dupla-4-painel', 420)
-      await mouse('mouseMoved', 5, VH - 5); await sleep(800)
+      console.log('  e o dock continua lá, com uma base só:', ok(d.bases === 1))
+      await dp.shot('janela-dupla-4-painel')
+      await mouse('mouseMoved', 5, VH - 5); await dp.mouse('mouseMoved', 5, 5); await sleep(800)
 
       // 5) Recarregar a página: a janela do dock continua aberta (nome fixo); o host manda ready de novo e tudo volta sem duplicar
       console.log('== 5) recarga da página')

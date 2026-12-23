@@ -123,7 +123,7 @@ test('folha: sem animação em loop, com Esc (PanelSheet) e campo de texto pelo 
 })
 
 test('Esc: a tela interna cede ao Esc da folha aberta', () => {
-  assert.match(read('hooks/use-esc-back.ts'), /querySelector\('\[data-panel-sheet\]'\)/)
+  assert.match(read('hooks/use-esc-back.ts'), /queryAnyDoc\('\[data-panel-sheet\]'\)/)
 })
 
 test('painel: a dica da edição fala do selo e o "Padrão" do desenho não mexe em buttonApps', () => {

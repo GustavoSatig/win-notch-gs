@@ -5,6 +5,7 @@ import { useRemote } from '../hooks/use-remote'
 import { send } from '../lib/bridge'
 import type { Capabilities } from '../lib/capabilities'
 import { powerItemMessage, powerOptions } from '../lib/power-menu'
+import { onSurfaceEvent } from '../lib/surface-docs'
 
 /** Largura do menu suspenso (px de CSS) */
 export const PANEL_POWER_W = 232
@@ -23,8 +24,7 @@ export function PanelPower({ capabilities, onPicked }: { capabilities: Capabilit
     const onDown = (event: PointerEvent) => {
       if (root.current && !root.current.contains(event.target as Node)) setOpen(false)
     }
-    window.addEventListener('pointerdown', onDown, true)
-    return () => window.removeEventListener('pointerdown', onDown, true)
+    return onSurfaceEvent('pointerdown', onDown, true)
   }, [open])
 
   if (remote) return null

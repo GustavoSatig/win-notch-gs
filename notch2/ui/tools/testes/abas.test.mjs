@@ -111,9 +111,9 @@ test('notch: barra pelo visibleTabs, agentsOpen como o calendarOpen e volta para
 test('tela dos Agentes: ‹ volta e Esc volta (em captura, antes do Esc que fecha o notch), sem tomar o Esc de um campo de texto', () => {
   const src = read('../../src/components/agents-view.tsx')
   assert.match(src, /title="Voltar para a Agora \(Esc\)"\s*onClick=\{onBack\}/)
-  assert.match(src, /event\.key !== 'Escape' \|\| isEditable\(document\.activeElement\)/)
+  assert.match(src, /event\.key !== 'Escape' \|\| isEditable\(activeElementAny\(\)\)/)
   assert.match(src, /event\.stopImmediatePropagation\(\)\s*onBack\(\)/)
-  assert.match(src, /addEventListener\('keydown', onKey, true\)/)
+  assert.match(src, /onSurfaceEvent\('keydown', onKey, true\)/) // vale nas duas janelas de "Os dois"
   assert.match(src, /<AgentsTab \{\.\.\.tab\} \/>/)
 })
 

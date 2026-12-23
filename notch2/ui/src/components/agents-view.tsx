@@ -1,7 +1,7 @@
 import { useEffect, type ComponentProps } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { AgentsTab } from './agents-tab'
-import { isElement } from '../lib/surface-docs'
+import { activeElementAny, isElement, onSurfaceEvent } from '../lib/surface-docs'
 
 type AgentsViewProps = ComponentProps<typeof AgentsTab> & {
   /** volta para o cartão do Claude (‹ e Esc) */
@@ -16,12 +16,11 @@ const isEditable = (el: Element | null) => isElement(el) && (el.isContentEditabl
 export function AgentsView({ onBack, ...tab }: AgentsViewProps) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || isEditable(document.activeElement)) return
+      if (event.key !== 'Escape' || isEditable(activeElementAny())) return
       event.stopImmediatePropagation()
       onBack()
     }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    return onSurfaceEvent('keydown', onKey, true)
   }, [onBack])
 
   return (

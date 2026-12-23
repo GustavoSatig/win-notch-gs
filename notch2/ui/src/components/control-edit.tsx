@@ -174,7 +174,8 @@ function EditSlotLive({ edit, group, id, hidden, siblings, label, note, classNam
     if (next === edit.layout) return
     edit.onLayoutChange?.(next)
     // mudar de lugar no DOM tira o foco do botão: devolve
-    window.setTimeout(() => document.querySelector<HTMLElement>(`[data-edit-item="${id}"]`)?.focus(), 0)
+    const doc = slot.current?.ownerDocument ?? document
+    window.setTimeout(() => doc.querySelector<HTMLElement>(`[data-edit-item="${id}"]`)?.focus(), 0)
   }
 
   const action = hidden ? 'Mostrar' : 'Esconder'
@@ -204,7 +205,7 @@ function EditSlotLive({ edit, group, id, hidden, siblings, label, note, classNam
         title={`${action} ${label}${hint ? ` · ${hint}` : ''}${note ? ` · ${note}` : ''}`}
         onPointerDown={(event) => {
           if (!spec.reorder || event.button !== 0 || !slot.current) return
-          const els = [...document.querySelectorAll<HTMLElement>(`[data-edit-slot="${group}"]`)]
+          const els = [...slot.current.ownerDocument.querySelectorAll<HTMLElement>(`[data-edit-slot="${group}"]`)]
           press.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, started: false, cancelled: false, rects: els.map((el) => el.getBoundingClientRect()), els }
           event.currentTarget.setPointerCapture(event.pointerId)
         }}

@@ -7,6 +7,7 @@ import { confirmLabel } from '../lib/menu-confirm'
 import { useConfirm } from '../hooks/use-confirm'
 import { MenuRow } from './menu-parts'
 import { DrivesSection } from './drives-section'
+import { onSurfaceEvent } from '../lib/surface-docs'
 
 interface TrayGridProps {
   items: TrayItem[]
@@ -48,11 +49,11 @@ export function TrayGrid({ items, icons, actions, closing, onNote, onDone }: Tra
       confirm.cancel()
       setMenu(null)
     }
-    window.addEventListener('pointerdown', onPointer, true)
-    window.addEventListener('keydown', onKey, true)
+    const offPointer = onSurfaceEvent('pointerdown', onPointer, true)
+    const offKey = onSurfaceEvent('keydown', onKey, true)
     return () => {
-      window.removeEventListener('pointerdown', onPointer, true)
-      window.removeEventListener('keydown', onKey, true)
+      offPointer()
+      offKey()
     }
   }, [menu, confirm])
 

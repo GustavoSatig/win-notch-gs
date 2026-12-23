@@ -1,4 +1,5 @@
 import type { SettingId } from './settings-pages'
+import { queryAnyDoc } from './surface-docs'
 
 /** Evento da busca dos Ajustes (detail = id do ajuste), mandado antes de rolar até ele */
 export const REVEAL_EVENT = 'notch:reveal-setting'
@@ -18,7 +19,7 @@ export function revealSetting(id: SettingId, fallback?: SettingId) {
   window.dispatchEvent(new CustomEvent<SettingId>(REVEAL_EVENT, { detail: id }))
   let tries = 0
   const go = () => {
-    const el = document.querySelector<HTMLElement>(`[data-setting="${id}"]`)
+    const el = queryAnyDoc(`[data-setting="${id}"]`)
     if (!el) {
       if (++tries < 12) requestAnimationFrame(go)
       else if (fallback && fallback !== id) revealSetting(fallback)

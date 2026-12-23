@@ -991,3 +991,10 @@
 - **Claude › O limite voltou (parte 2 de 4)** (`#113`): quando o limite de uso do Claude acaba, o notch guarda a hora da volta (sobrevive ao reinício) e avisa uma vez, 1 min depois dela: cartão verde de 60 a 90 s, som e linha no sino. Modo Jogo e chamada: só o sino. Modo fino: som e sino. "Avisos de uso" desligado: nada. Sem hora conhecida, não avisa. Só interface (`lib/limit-back.ts`, `hooks/use-limit-back.ts`), sem timer novo.
 - Testes: interface 1193; cenas `limite-voltou` e `janela-dupla` sem ERRADO. Falta ver com um limite de verdade.
   → desfazer: `git revert` do commit; ou desligar "Avisos de uso"
+
+## 23/12/2026 (ThinkPad): Notch e Dock › Cada coisa no seu lugar
+- **Notch e Dock › Cada coisa no seu lugar (parte 2 de 6)** (`#111`): em "Os dois", cada cartão tem dono (`lib/surface-owner.ts`): avisos, pedido do Claude, Win+N e Win+A no notch; menus de app, bandeja, prévia, Win, Win+S, Win+B e Win+Tab no dock; painel e menu rápido onde foram pedidos (um painel por vez). Divisão provisória até a parte 3: notch com chips e hora, dock com Neko, apps, bandeja e status. Comando novo na busca: "Notch e dock juntos". Casca do notch em `notch-surface.tsx`.
+- **Consumo resolvido** (duas rodadas de cada, 20 s, alternadas, ThinkPad): Só dock 13,7 e 15,8% de um núcleo, 416 e 426 MB; Os dois 13,1 e 14,4%, 426 e 439 MB. Média: CPU igual, +11 MB (corte 30). Falta medir no Avell.
+- Notch real: painel abre no dock pelo Neko com o notch fechado, 5 recargas e 20 trocas de modo sem falha (até 1,25 s). Não visto: Win, Win+N e Esc com o teclado de verdade, painel do dock fechando ao tirar o mouse, 125% e 150%, duas telas.
+- Testes: interface 1207; cenas `superficie-dupla`, `janela-dupla`, `dockMenuApp`, `dockPermissao`, `busca-dock`, `tecla-win-numeros` e `dock-bandeja` sem ERRADO (`janela-dupla` falhou 1 vez sob carga, medindo o dock no meio da entrada; 2 repetições limpas).
+  → desfazer: escolher "Só notch"; ou `git revert` do commit

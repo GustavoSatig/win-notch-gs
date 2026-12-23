@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { X } from 'lucide-react'
 import { badgeLabel, titleCount } from '../lib/dock-badge'
+import { useSurfaceWindow } from '../hooks/use-surface-window'
 import { PEEK_CLOSE_GUARD_MS, PEEK_ROW_H, PEEK_THUMB_H, PEEK_TILE_W, dockPeekItems, dockPeekLayout, dockPeekRows, type DockApp, type DockThumbSlot, type PeekItem } from '../lib/dock'
 
 interface DockPeekProps {
@@ -32,7 +33,8 @@ export function DockPeek({ app, icons, thumbs, settled, thumbsShown, onThumbs, o
   const items = dockPeekItems(app)
   const n = items.length
   const tiles = dockPeekLayout(app, thumbs) === 'tiles'
-  const rows = rowsProp ?? dockPeekRows(n, { h: window.innerHeight })
+  const surfaceWin = useSurfaceWindow() // a janela em que a prévia está (a do dock, em "Os dois")
+  const rows = rowsProp ?? dockPeekRows(n, { h: surfaceWin.innerHeight })
   const shown = items.slice(0, rows)
   const extra = n - shown.length
   const root = useRef<HTMLDivElement>(null)

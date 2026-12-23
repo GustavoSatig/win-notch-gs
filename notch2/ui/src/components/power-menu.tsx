@@ -4,6 +4,7 @@ import { POWER_GRID_COLS, powerItems, type PowerIconName, type PowerItem, type P
 import { confirmLabel } from '../lib/menu-confirm'
 import { useConfirm } from '../hooks/use-confirm'
 import { MenuHeader, MenuRow } from './menu-parts'
+import { onSurfaceEvent } from '../lib/surface-docs'
 
 const ICONS: Record<PowerIconName, ReactNode> = {
   lock: <Lock size={14} />,
@@ -65,8 +66,7 @@ export function PowerMenu({ platform, onRun, onClose, compact = false, ...power 
         press(items[activeRef.current])
       }
     }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    return onSurfaceEvent('keydown', onKey, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items.length, platform, power.hibernate, power.countdown])
 

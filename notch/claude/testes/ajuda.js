@@ -48,13 +48,14 @@ function evento(amb, nome, dados = {}, env = {}) {
 /**
  * Roda o hook e, quando o pedido aparece na pasta pedidos/, chama responder(arquivo, pedido): o papel do notch.
  * Mantém o batimento do notch vivo enquanto espera (manterVivo = false deixa o teste simular o notch fechando).
+ * `hook` = outro hook.js (cópia numa pasta sem o pedidos.js, por exemplo).
  * @returns {Promise<{ out: string, ms: number, pedido: any }>}
  */
-function pedir(amb, nome, dados, responder, env = {}, manterVivo = true) {
+function pedir(amb, nome, dados, responder, env = {}, manterVivo = true, hook = HOOK) {
   return new Promise((resolve) => {
     const t0 = Date.now();
     if (manterVivo) amb.vivo();
-    const filho = spawn(process.execPath, [HOOK, nome], { env: { ...amb.env, ...env } });
+    const filho = spawn(process.execPath, [hook, nome], { env: { ...amb.env, ...env } });
     let out = '';
     let fim = false;
     let pedido = null;

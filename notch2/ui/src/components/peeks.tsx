@@ -6,11 +6,12 @@ import { Mascot } from './mascot'
 import type { QueueItem } from '../lib/queue'
 import type { GameSummary } from '../lib/settings'
 import { AskText } from './ask-text'
+import { AlwaysRow } from './always-row'
 import { PermissionActions, type PermissionDecision } from './permission-actions'
 import { PlanReview } from './plan-review'
 import { QuestionForm } from './question-form'
 import type { ClaudeSession, PermissionRequest, QuestionAnswers } from '../lib/claude'
-import { canWriteAsk } from '../lib/ask'
+import { alwaysText, canAlways, canWriteAsk, dangerText, isDangerous } from '../lib/ask'
 import { agentPrefix } from '../lib/agents'
 import { discreetLabel } from '../lib/in-call'
 import { VPN_NOTICE_TITLE, vpnNoticeDetail, type VpnNotice } from '../lib/vpn'
@@ -20,57 +21,136 @@ import { VPN_NOTICE_TITLE, vpnNoticeDetail, type VpnNotice } from '../lib/vpn'
 const PEEK_PADDING_Y = 26 // pt-3 + pb-3.5 do aviso de pergunta
 
 // Pedido de permissão: fica até você responder (aqui, no painel ou no terminal)
-// discreet (em chamada): só o projeto e a ferramenta, sem o comando nem o caminho; clicar no aviso abre o painel com tudo
+// discreet (em chamada): só o projeto e a ferramenta, sem o comando nem o caminho; clicar no aviso abre o painel com tudo. Perigoso: só "Ver" e "Negar"
 // reason: o lápis do Negar abre o campo "Diga o motivo" embaixo (o cartão cresce de 62 para 112 px); só com o hook que aceita texto
+// always: "Sempre" abre a linha "Nesta sessão, não perguntar mais: ..." (mesma altura do motivo); só com regras aprovadas pelo hook e nunca em perigo
+// perigoso (request.danger): cartão vermelho de 114 px com o comando em até 3 linhas; Permitir só segurando (HoldButton)
 interface PermissionPeekProps {
   request: PermissionRequest
   onDecide: (d: PermissionDecision, message?: string) => void
+  /** "Sempre" confirmado: permite e não pergunta mais nesta sessão */
+  onAlways?: () => void
   onOpen: () => void
   discreet?: boolean
   reasonOpen?: boolean
   onOpenReason?: () => void
   onCloseReason?: () => void
+  alwaysOpen?: boolean
+  onOpenAlways?: () => void
+  onCloseAlways?: () => void
   onTyping?: (typing: boolean) => void
 }
 
-export function PermissionPeek({ request, onDecide, onOpen, discreet = false, reasonOpen = false, onOpenReason, onCloseReason, onTyping }: PermissionPeekProps) {
+export function PermissionPeek({ request, onDecide, onAlways, onOpen, discreet = false, reasonOpen = false, onOpenReason, onCloseReason, alwaysOpen = false, onOpenAlways, onCloseAlways, onTyping }: PermissionPeekProps) {
+  const danger = isDangerous(request)
+  const where = request.origin === 'desktop' ? 'app' : 'terminal'
   if (discreet) {
     const label = discreetLabel(request)
     return (
-      <div className="flex h-full items-center gap-3 pr-3 pl-4" data-discreet="permission" onClick={onOpen}>
+      <div className="flex h-full items-center gap-3 pr-3 pl-4" data-discreet="permission" data-danger={danger ? '' : undefined} onClick={onOpen}>
         <Mascot mood="waiting" size={34} animated={false} className="shrink-0" />
         <div className="min-w-0 flex-1 cursor-pointer" title="Em chamada: o comando fica oculto. Clique para ver no painel">
           <p className="truncate text-[11.5px] text-white/50">
             <span className="font-semibold text-sky-300">{label.project}</span> · pede permissão
+            {danger && <span className="font-semibold text-rose-300"> · parece perigoso</span>}
           </p>
           <p className="truncate font-mono text-[12.5px] text-white/95">{label.tool}</p>
         </div>
-        <PermissionActions onDecide={(d) => onDecide(d)} where={request.origin === 'desktop' ? 'app' : 'terminal'} />
+        {danger ? (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation()
+                onOpen()
+              }}
+              className="flex h-8 items-center gap-1.5 rounded-full bg-white/[0.12] px-3.5 text-[12.5px] font-semibold text-white/90 transition hover:bg-white/[0.2] active:scale-95"
+            >
+              <Eye size={14} />
+              Ver
+            </button>
+            <PermissionActions danger onDecide={(d) => onDecide(d)} where={where} />
+          </div>
+        ) : (
+          <PermissionActions onDecide={(d) => onDecide(d)} where={where} />
+        )}
       </div>
     )
   }
   const canReason = canWriteAsk(request) && Boolean(onTyping && onOpenReason && onCloseReason)
-  const open = reasonOpen && canReason
+  const reasonShown = reasonOpen && canReason
+  const canAlwaysNow = canAlways(request) && Boolean(onAlways && onOpenAlways && onCloseAlways)
+  const alwaysShown = alwaysOpen && canAlwaysNow
+  const extra = reasonShown || alwaysShown
+  const actions = (
+    <PermissionActions
+      danger={danger}
+      holdKey={request.id}
+      onHold={danger ? () => onDecide('permitir') : undefined}
+      onDecide={(d) => onDecide(d)}
+      where={where}
+      onReason={canReason ? (reasonShown ? onCloseReason : onOpenReason) : undefined}
+      reasonOpen={reasonShown}
+      onAlways={canAlwaysNow ? (alwaysShown ? onCloseAlways : onOpenAlways) : undefined}
+      alwaysOpen={alwaysShown}
+    />
+  )
+  const extraRow = (
+    <>
+      {reasonShown && onTyping && onCloseReason && (
+        <div className="shrink-0 px-4 pb-3">
+          <AskText label="Motivo" placeholder="Diga o motivo" submitLabel="Negar com o motivo" tone="rose" onTyping={onTyping} onCancel={onCloseReason} onSubmit={(text) => onDecide('negar', text)} />
+        </div>
+      )}
+      {alwaysShown && onAlways && onCloseAlways && (
+        <div className="shrink-0 px-4 pb-3">
+          <AlwaysRow rules={alwaysText(request)} onConfirm={onAlways} onBack={onCloseAlways} />
+        </div>
+      )}
+    </>
+  )
+  const cutNote = request.cut && <span className="text-amber-300"> · Comando cortado · ver inteiro</span>
+
+  if (danger) {
+    return (
+      <div className="flex h-full flex-col rounded-[inherit] bg-rose-950/25 shadow-[inset_0_0_0_1.5px_rgb(251_113_133/0.65)]" data-danger>
+        <div className={`flex flex-col ${extra ? 'h-[114px] shrink-0' : 'min-h-0 flex-1'}`}>
+          <div className="flex min-h-0 flex-1 cursor-pointer items-start gap-3 pt-2 pr-3 pl-4" onClick={onOpen}>
+            <Mascot mood="waiting" size={34} animated={false} className="mt-0.5 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[11.5px] text-white/55">
+                <span className="font-semibold text-sky-300">{request.project}</span> · {request.agent && <span className="text-violet-300">{agentPrefix(request.agent)} · </span>}
+                <span className="font-semibold text-rose-300">{dangerText(request)}</span>
+                {cutNote}
+              </p>
+              <pre className="notch-scroll mt-0.5 max-h-[43px] overflow-y-auto font-mono text-[12px] leading-[1.2] break-all whitespace-pre-wrap text-rose-100" title={request.target} data-danger-command>
+                {request.target}
+              </pre>
+            </div>
+          </div>
+          <div className="flex h-[44px] shrink-0 items-center justify-end pr-3 pb-2.5">{actions}</div>
+        </div>
+        {extraRow}
+      </div>
+    )
+  }
   return (
     <div className="flex h-full flex-col">
-      <div className={`flex items-center gap-3 pr-3 pl-4 ${open ? 'h-[62px] shrink-0' : 'min-h-0 flex-1'}`} onClick={onOpen}>
+      <div className={`flex items-center gap-3 pr-3 pl-4 ${extra ? 'h-[62px] shrink-0' : 'min-h-0 flex-1'}`} onClick={onOpen}>
         <Mascot mood="waiting" size={34} animated={false} className="shrink-0" />
         <div className="min-w-0 flex-1 cursor-pointer">
           <p className="truncate text-[11.5px] text-white/50">
             <span className="font-semibold text-sky-300">{request.project}</span> · {request.agent && <span className="text-violet-300">{agentPrefix(request.agent)} · </span>}
             {request.title}
+            {cutNote}
           </p>
           <p className="truncate font-mono text-[12.5px] text-white/95" title={request.target}>
             {request.target}
           </p>
         </div>
-        <PermissionActions onDecide={(d) => onDecide(d)} where={request.origin === 'desktop' ? 'app' : 'terminal'} onReason={canReason ? (open ? onCloseReason : onOpenReason) : undefined} reasonOpen={open} />
+        {actions}
       </div>
-      {open && onTyping && onCloseReason && (
-        <div className="shrink-0 px-4 pb-3">
-          <AskText label="Motivo" placeholder="Diga o motivo" submitLabel="Negar com o motivo" tone="rose" onTyping={onTyping} onCancel={onCloseReason} onSubmit={(text) => onDecide('negar', text)} />
-        </div>
-      )}
+      {extraRow}
     </div>
   )
 }

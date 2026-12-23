@@ -17,6 +17,10 @@
 //   sem resposta = pergunta no terminal
 //   Todo pedido leva formato: 2 (aceita motivo ao negar: resposta { decisao: negar, mensagem } e texto livre nas perguntas:
 //   { decisao: responder, respostas, livres: [<perguntas cuja resposta é texto>] }; sem a marca a interface não oferece texto)
+//   Perigo e "sempre" (pedidos.js, carregado só no PermissionRequest; se faltar ou der erro o pedido segue sem os campos): o pedido leva
+//   perigo ({ motivo } = parece perigoso, null = conferido e normal), alvoCortado/alvoInteiro (comando que passou do que o cartão mostra) e
+//   sempre (regras em texto para o botão "Sempre"). A resposta { decisao: permitir, sempre: true } grava, SÓ na sessão (destination session),
+//   as regras que o próprio hook guardou na memória ao montar o pedido; regra escrita na resposta nunca vale
 //   ExitPlanMode: pedido tipo 'plano' com plano { texto, cortado, aprovar }; permitir aprova (devolve o tool_input recebido em updatedInput),
 //   negar com mensagem pede mudança; espera até 9 min (os outros pedidos, 5)
 // Fila direcionada: no Stop, se o notch deixou claude\<sessao>.proximo, pergunta no notch se roda o próximo item;
@@ -55,6 +59,9 @@ const ESPERA_MAX_MS = 5 * 60 * 1000;              // tempo máximo esperando o c
 const ESPERA_PLANO_MS = 9 * 60 * 1000;            // plano (ExitPlanMode): ler e decidir leva mais; o limite do hook no Claude Code é 600 s
 const FORMATO = 2;                                // o pedido aceita motivo ao negar e texto livre nas perguntas (veja RawRequest.formato)
 const PLANO_MAX = 20000;                          // caracteres do plano que vão para o notch; mais que isso = plano cortado (não se aprova pelo notch)
+const ALVO_COMANDO_MAX = 220;                     // o que o cartão mostra de um comando (atividade) e de um alvo em JSON/URL (descreverPedido)
+const ALVO_OUTRO_MAX = 200;
+const ALVO_INTEIRO_MAX = 4000;                    // o texto inteiro do pedido cortado, para o painel (alvoInteiro)
 const TEXTO_MAX = 2000;                           // motivo ao negar e resposta de texto livre
 // Aprovar o plano pelo notch devolve o tool_input recebido em updatedInput (sondas de 22/12/2026 nas duas origens abaixo).
 // Origem fora da lista: o notch só mostra o plano e o botão vira "Abrir para aprovar"
@@ -240,6 +247,20 @@ function descreverPedido(ferramenta, e) {
   return { titulo: a.texto, alvo: corta(JSON.stringify(e), 200), tipo: a.tipo };
 }
 
+// O texto inteiro do que o pedido mostra cortado em `alvo`: o comando (Bash/PowerShell), a URL ou o JSON da entrada. Arquivo e plano não cortam.
+// { cortado, inteiro }: inteiro só vem quando cortado, com as quebras de linha e até ALVO_INTEIRO_MAX caracteres
+function alvoInteiroDe(ferramenta, e) {
+  const a = atividade(ferramenta, e);
+  let texto = '';
+  let max = ALVO_OUTRO_MAX;
+  if (a.comando) { texto = String(e.command ?? ''); max = ALVO_COMANDO_MAX; }
+  else if (a.arquivo) return { cortado: false, inteiro: '' };
+  else if (ferramenta === 'WebFetch') texto = String(e.url ?? '');
+  else texto = JSON.stringify(e) || '';
+  const cortado = texto.replace(/\s+/g, ' ').trim().length > max;
+  return { cortado, inteiro: cortado ? textoLimpo(texto, ALVO_INTEIRO_MAX) : '' };
+}
+
 // AskUserQuestion: perguntas e opções que o notch mostra para clicar
 // pergunta e rótulo vão sem cortar: são as chaves/valores exatos da resposta (answers)
 function lerPerguntas(e) {
@@ -318,6 +339,21 @@ function registrar(texto) {
   } catch { /* log nunca atrapalha */ }
 }
 
+// Confere o pedido em pedidos.js (carregado só aqui). { perigo, regras, textos } ou null se o arquivo faltar ou quebrar:
+// o pedido segue como antes, sem perigo e sem "Sempre". A falha do "Sempre" não tira o perigo e vice-versa
+function conferirPedido(dados, entrada) {
+  try {
+    const conferencia = require('./pedidos');
+    const perigo = conferencia.perigo(dados.tool_name, entrada);
+    let regras = null;
+    try { regras = conferencia.regrasSempre(dados.permission_suggestions, dados.tool_name, entrada, perigo); } catch { registrar('  pedidos.js: regrasSempre falhou'); }
+    return { perigo, regras, textos: regras ? regras.map(conferencia.textoDaRegra) : null };
+  } catch (erro) {
+    registrar(`  pedidos.js indisponível: ${erro && erro.message ? String(erro.message).slice(0, 80) : 'erro'}`);
+    return null;
+  }
+}
+
 // PermissionRequest: cria o pedido e espera o clique no notch
 function pedirPermissao(dados, arquivoSessao, sessao) {
   registrar(`PermissionRequest ${dados.tool_name} (modo ${dados.permission_mode || '?'})`);
@@ -333,11 +369,18 @@ function pedirPermissao(dados, arquivoSessao, sessao) {
   const lido = ehPlano ? lerPlano(entrada, sessao.origem || '') : null;
   let agentePedido = null;
   try { agentePedido = agenteDoPedido(dados, sessao.id); } catch { /* sem dados do subagente */ }
+  // Perigo, regras do "Sempre" e comando cortado: só em pedido comum (plano e pergunta não têm). Qualquer falha = pedido sem esses campos
+  const analise = !perguntas && !ehPlano ? conferirPedido(dados, entrada) : null;
+  let cortado = false;
+  let inteiro = '';
+  if (!perguntas && !ehPlano) { try { ({ cortado, inteiro } = alvoInteiroDe(dados.tool_name, entrada)); } catch { /* sem aviso de corte */ } }
   /** @type {RawRequest} */
   const dadosPedido = {
     id, sessao: sessao.id, projeto: sessao.projeto, conversa: sessao.titulo || '', origem: sessao.origem || '', ferramenta: dados.tool_name,
     ...descreverPedido(dados.tool_name, entrada), ...(perguntas ? { perguntas } : {}),
     ...(lido ? { tipo: 'plano', alvo: lido.alvo, plano: lido.plano } : {}),
+    ...(analise ? { perigo: analise.perigo } : {}), ...(analise && analise.textos ? { sempre: analise.textos } : {}),
+    ...(cortado ? { alvoCortado: true, alvoInteiro: inteiro } : {}),
     ...(agentePedido ? { agente: agentePedido } : {}), formato: FORMATO, criado: new Date().toISOString()
   };
   gravarJson(pedido, dadosPedido);
@@ -348,7 +391,7 @@ function pedirPermissao(dados, arquivoSessao, sessao) {
   let motivo = 'tempo esgotado';
   const desde = Date.now();
   const agenteId = dados.agent_id ? idAgente(dados.agent_id) : '';
-  registrar(`  pedido ${id} criado${perguntas ? ` (${perguntas.length} pergunta(s))` : ''}${ehPlano ? ' (plano)' : ''}`);
+  registrar(`  pedido ${id} criado${perguntas ? ` (${perguntas.length} pergunta(s))` : ''}${ehPlano ? ' (plano)' : ''}${analise && analise.perigo ? ` (perigo: ${analise.perigo.motivo})` : ''}${analise && analise.textos ? ' (sempre)' : ''}`);
   try {
     const limite = Date.now() + (ehPlano ? ESPERA_PLANO_MS : ESPERA_MAX_MS);
     while (Date.now() < limite) {
@@ -382,7 +425,11 @@ function pedirPermissao(dados, arquivoSessao, sessao) {
     // Plano: só se o notch podia aprovar (origem conhecida, plano inteiro); e devolve o tool_input recebido, intacto
     if (ehPlano && !(lido && lido.plano.aprovar)) { registrar('  plano: aprovação recusada (origem ou plano cortado)'); return; }
     trabalhando();
-    saida(ehPlano ? { behavior: 'allow', updatedInput: entrada } : { behavior: 'allow' });
+    // "Sempre": só com as regras que o hook guardou (analise.regras); sem elas, permite só desta vez. Destino sempre `session` (nada vai para arquivo)
+    if (r && r.sempre === true && analise && analise.regras) {
+      saida({ behavior: 'allow', updatedPermissions: [{ type: 'addRules', rules: analise.regras.map((x) => ({ ...x })), behavior: 'allow', destination: 'session' }] });
+      registrar('  sempre: regra gravada só nesta sessão');
+    } else saida(ehPlano ? { behavior: 'allow', updatedInput: entrada } : { behavior: 'allow' });
   } else if (decisao === 'negar') {
     // Motivo (opcional; no plano é o pedido de mudança): 1 a TEXTO_MAX caracteres
     const texto = r && typeof r.mensagem === 'string' && r.mensagem.length <= TEXTO_MAX ? textoLimpo(r.mensagem, TEXTO_MAX) : '';

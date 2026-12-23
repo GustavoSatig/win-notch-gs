@@ -430,7 +430,7 @@ function main() {
         break
       case 'gameMode': case 'gameConfig': case 'gameConfigSave': game.handle(msg); break
       case 'permission':
-        claude.answer(msg.id, msg.decision, msg.answers, msg.message, msg.free)
+        claude.answer(msg.id, msg.decision, msg.answers, msg.message, msg.free, msg.always)
         claude.refresh(true)
         break
       case 'focus':

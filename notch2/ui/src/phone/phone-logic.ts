@@ -35,6 +35,10 @@ export interface PhoneRequest {
   createdAt: string
   /** false = notch fechado, Modo Jogo ou o Claude já parou de esperar: só dá para responder no PC */
   answerable: boolean
+  /** o hook achou que o comando parece perigoso (o motivo; '' = não): daqui só dá para negar, permitir é só no PC. A ponte recusa Permitir com 400 so-no-pc */
+  danger: string
+  /** o comando passou do que o cartão mostra: o texto inteiro está no PC */
+  cut: boolean
 }
 export interface PhoneStateData {
   pc: { name: string }
@@ -67,7 +71,7 @@ export function guessDeviceName(userAgent: string): string {
   return 'Celular'
 }
 
-export type ApiErrorKind = 'code' | 'rate' | 'limit' | 'owner' | 'revoked' | 'network' | 'starting' | 'server' | 'gone' | 'unavailable' | 'invalid'
+export type ApiErrorKind = 'code' | 'rate' | 'limit' | 'owner' | 'revoked' | 'network' | 'starting' | 'server' | 'gone' | 'unavailable' | 'invalid' | 'onlyPc'
 
 /** Texto para a pessoa por tipo de erro */
 export const ERROR_TEXT: Record<ApiErrorKind, string> = {
@@ -82,6 +86,7 @@ export const ERROR_TEXT: Record<ApiErrorKind, string> = {
   gone: 'Esse pedido já foi respondido ou terminou.',
   unavailable: 'O notch está fechado ou em Modo Jogo. Responda no PC.',
   invalid: 'Não consegui enviar essa resposta. Tente de novo.',
+  onlyPc: 'Este pedido só pode ser permitido no PC.',
 }
 
 /** Status HTTP + rota -> tipo de erro */
@@ -102,7 +107,7 @@ export function answerErrorKind(status: number, error: unknown): ApiErrorKind {
   if (status === 401) return 'revoked'
   if (status === 403) return 'owner'
   if (status === 409) return error === 'indisponivel' ? 'unavailable' : 'gone'
-  if (status === 400) return 'invalid'
+  if (status === 400) return error === 'so-no-pc' ? 'onlyPc' : 'invalid'
   return 'server'
 }
 
@@ -151,6 +156,8 @@ export function parseRequests(raw: unknown): PhoneRequest[] {
       origin: str(r.origin, 32),
       createdAt: str(r.createdAt, 40),
       answerable: r.answerable === true,
+      danger: kind === 'permission' ? str(r.danger, 80) : '',
+      cut: kind === 'permission' && r.cut === true,
     })
     if (out.length >= 10) break
   }

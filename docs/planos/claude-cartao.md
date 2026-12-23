@@ -335,7 +335,7 @@ export function stepLimitBack(p: PendingLimit | null, i: { limit: ClaudeLimit | 
 1. Hook: gravar `perigo`, `sempre`, `alvoCortado` e `alvoInteiro`. Com `sempre: true` na resposta, usar as regras guardadas em memória; sem regras guardadas, permitir só desta vez.
 2. Host e Linux: `always` só com `permitir` e só `true` literal.
 3. `hold-button.tsx`: 1,2 s com barra enchendo, uma animação por toque, sem loop. Mouse, toque e Espaço/Enter segurados. `key` com o id do pedido.
-4. Cartão perigoso: borda e texto vermelhos, comando em até 3 linhas com rolagem, 104 px. Botões "Segure para permitir", Negar, lápis e terminal. Vale também no painel.
+4. Cartão perigoso: borda e texto vermelhos, comando em até 3 linhas com rolagem, 114 px (era 104: os botões encostavam na borda). Botões "Segure para permitir", Negar, lápis e terminal. Vale também no painel.
 5. Comando cortado: "Comando cortado · ver inteiro", que abre o painel com `alvoInteiro`.
 6. "Sempre" usa a mesma segunda linha do motivo.
 7. Ponte: `view.danger` (motivo) e `view.cut`. Permitir com `danger` = 400 `so-no-pc`, com o texto "Este pedido só pode ser permitido no PC". O push não leva `id` com `danger` ou `cut`: a notificação só abre o app.

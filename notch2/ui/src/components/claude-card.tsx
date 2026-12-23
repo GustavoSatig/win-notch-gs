@@ -16,6 +16,8 @@ interface ClaudeCardProps {
   onAnswer: AnswerFn
   /** "Abrir para aprovar" de um plano que o notch não aprova: solta o pedido e traz a janela do projeto (ausente no celular) */
   onOpen?: (request: PermissionRequest) => void
+  /** "Sempre" (não perguntar mais nesta sessão): só o notch do PC passa; o celular nunca manda regra */
+  onAlways?: (request: PermissionRequest) => void
   /** liga os campos de texto do pedido (motivo, o que mudar no plano, "Outra resposta"): só o notch do PC; o celular nunca manda texto */
   onTyping?: (typing: boolean) => void
   onFocus: (project: string, origin: ClaudeSessionOrigin) => void
@@ -42,7 +44,7 @@ function LimitBanner({ limit, now }: { limit: ClaudeLimit; now: number }) {
   )
 }
 
-export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onOpen, onTyping, onFocus, limit, agents, onAgents, onOpenSettings }: ClaudeCardProps) {
+export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onOpen, onAlways, onTyping, onFocus, limit, agents, onAgents, onOpenSettings }: ClaudeCardProps) {
   const [index, setIndex] = useState(0)
 
   if (!sessions.length && !requests.length) {
@@ -117,7 +119,7 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onOpen
       {group && <AgentsLine group={group} onOpen={onAgents} />}
 
       <div className="fade-bottom min-h-0 flex-1 overflow-hidden rounded-xl bg-black/30 px-3 py-2.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.04)]">
-        <Body session={current} request={request} onDecide={onDecide} onAnswer={onAnswer} onOpen={onOpen} onTyping={onTyping} />
+        <Body session={current} request={request} onDecide={onDecide} onAnswer={onAnswer} onOpen={onOpen} onAlways={onAlways} onTyping={onTyping} />
       </div>
 
       {current.prompt && (
@@ -189,8 +191,8 @@ function StatusLine({ session, request, now }: { session: ClaudeSession; request
   )
 }
 
-function Body({ session, request, onDecide, onAnswer, onOpen, onTyping }: Pick<ClaudeCardProps, 'onDecide' | 'onAnswer' | 'onOpen' | 'onTyping'> & { session: ClaudeSession; request?: PermissionRequest }) {
-  if (request) return <RequestBody request={request} onDecide={onDecide} onAnswer={onAnswer} onOpen={onOpen} onTyping={onTyping} />
+function Body({ session, request, onDecide, onAnswer, onOpen, onAlways, onTyping }: Pick<ClaudeCardProps, 'onDecide' | 'onAnswer' | 'onOpen' | 'onAlways' | 'onTyping'> & { session: ClaudeSession; request?: PermissionRequest }) {
+  if (request) return <RequestBody request={request} onDecide={onDecide} onAnswer={onAnswer} onOpen={onOpen} onAlways={onAlways} onTyping={onTyping} />
 
   if (session.state === 'working') {
     const a = session.activity

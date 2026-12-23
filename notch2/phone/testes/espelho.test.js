@@ -553,3 +553,14 @@ test('espelho: o pedido de plano passa sem o texto do plano e sem formato (o cel
   assert.ok(!('plano' in r) && !('formato' in r) && !('cwd' in r));
   assert.ok(!JSON.stringify(msg).includes('SEGREDO-DO-PLANO'));
 });
+
+test('espelho: o pedido perigoso mantém perigo e alvoCortado; as regras do Sempre e o comando inteiro ficam no PC', () => {
+  const { sanitize } = require('../mirror');
+  const msg = sanitize({ type: 'claude', sessions: [], requests: [{ id: 'r-1', tipo: 'comando', ferramenta: 'Bash', titulo: 'Rodando comando', alvo: 'git reset --hard', formato: 2, perigo: { motivo: 'pode perder trabalho do git' }, alvoCortado: true, alvoInteiro: 'SEGREDO-COMANDO-INTEIRO', sempre: ['Bash(SEGREDO-REGRA)'], cwd: 'C:\\x' }, { id: 'r-2', tipo: 'comando', ferramenta: 'Bash', titulo: 't', alvo: 'npm test', perigo: null }], limit: null });
+  const [perigoso, normal] = msg.requests;
+  assert.deepEqual(perigoso.perigo, { motivo: 'pode perder trabalho do git' });
+  assert.equal(perigoso.alvoCortado, true);
+  assert.ok(!('alvoInteiro' in perigoso) && !('sempre' in perigoso) && !('formato' in perigoso) && !('cwd' in perigoso));
+  assert.equal(normal.perigo, null, 'conferido e normal segue null');
+  assert.ok(!JSON.stringify(msg).includes('SEGREDO'));
+});

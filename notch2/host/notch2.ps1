@@ -274,7 +274,7 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         'awake'      { Receive-UiAwake ([int]$msg.id) }   # o primeiro quadro depois do wake foi desenhado (sleep.ps1)
         'stats'      { $mem = Get-MemoryStats; Send-ToUi @{ type = 'stats'; hostMb = $mem.hostMb; webviewMb = $mem.webviewMb } }
         'panel'      { Set-PanelOpen ([bool]$msg.open) ([string]$msg.surface) }   # surface: em qual janela o painel está (o host confere o cursor só nela)
-        'permission' { if (Test-DesktopRequest $msg.id) { Invoke-DesktopAnswer $msg } else { Send-PermissionAnswer $msg.id $msg.decision $msg.answers $msg.message $msg.free }; Update-Claude -Force }
+        'permission' { if (Test-DesktopRequest $msg.id) { Invoke-DesktopAnswer $msg } else { Send-PermissionAnswer $msg.id $msg.decision $msg.answers $msg.message $msg.free $msg.always }; Update-Claude -Force }
         'focus'      { if ([string]$msg.origin -eq 'desktop') { Show-ClaudeDesktop } else { Set-ProjectFocus $msg.project } }
         'media'      { Invoke-MediaAction $msg.id $msg.action }
         'mediaFocus' { Set-MediaFocus $msg.id }

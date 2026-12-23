@@ -211,7 +211,9 @@ export type UiMessage =
   | { type: 'ping'; id: number }
   | { type: 'stats' }
   | { type: 'panel'; open: boolean; surface?: Surface }
-  | { type: 'permission'; id: string; decision: 'permitir' | 'terminal' }
+  | { type: 'permission'; id: string; decision: 'terminal' }
+  /** `always` = "Sempre": permite e não pergunta mais, só nesta sessão (o hook usa as regras que ele guardou; o host só repassa com `permitir`) */
+  | { type: 'permission'; id: string; decision: 'permitir'; always?: true }
   /** `message` = motivo (em plano, o que mudar); o host só repassa com `negar` */
   | { type: 'permission'; id: string; decision: 'negar'; message?: string }
   /** `free` = perguntas cuja resposta em `answers` é texto livre */

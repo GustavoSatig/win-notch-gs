@@ -13,6 +13,9 @@ export const ASK_COUNT_FROM = 1500
 /** Altura do cartão de permissão (px) sem e com o campo "Diga o motivo" aberto */
 export const PERMISSION_H = 62
 export const PERMISSION_REASON_H = 112
+/** Cartão do comando perigoso (vermelho, comando em até 3 linhas) e a linha a mais do campo do motivo ou do "Sempre" */
+export const PERMISSION_DANGER_H = 114
+export const PERMISSION_EXTRA_H = PERMISSION_REASON_H - PERMISSION_H
 /** Plano: partes fixas do cartão (cabeçalho, botões, respiros) e do campo de texto, para dividir o que sobra com o texto que rola */
 export const PLAN_CHROME_H = 96
 export const PLAN_FIELD_H = 58
@@ -43,9 +46,37 @@ export function surfaceRequest(present: boolean, questionLike: boolean): 'none' 
   return questionLike ? 'question' : 'permission'
 }
 
-/** Altura do cartão de permissão: o campo do motivo aberto acrescenta uma linha */
-export function permissionHeight(reasonOpen: boolean): number {
-  return reasonOpen ? PERMISSION_REASON_H : PERMISSION_H
+/** Altura do cartão de permissão: o comando perigoso é mais alto; o campo do motivo ou a linha do "Sempre" aberta acrescenta uma linha */
+export function permissionHeight(extraOpen: boolean, danger = false): number {
+  return (danger ? PERMISSION_DANGER_H : PERMISSION_H) + (extraOpen ? PERMISSION_EXTRA_H : 0)
+}
+
+/** O pedido parece perigoso (o hook conferiu o comando inteiro)? Texto vazio nunca é perigo: o hook sempre manda o motivo */
+export function isDangerous(request: Pick<PermissionRequest, 'danger'>): boolean {
+  return typeof request.danger === 'string' && request.danger.length > 0
+}
+
+/** "Parece perigoso: apaga arquivos" */
+export function dangerText(request: Pick<PermissionRequest, 'danger'>): string {
+  return isDangerous(request) ? `Parece perigoso: ${request.danger}` : ''
+}
+
+/** Texto da linha do "Sempre": o que passa a valer nesta sessão (regras em texto, separadas por vírgula) */
+export function alwaysText(request: Pick<PermissionRequest, 'always'>): string {
+  return (request.always ?? []).join(', ')
+}
+
+/**
+ * O botão "Sempre" aparece? Hook novo (formato 2), com regras que o próprio hook aprovou (nunca em perigo: ele não manda regra),
+ * e só em permissão comum (nem fila, nem plano, nem pergunta)
+ */
+export function canAlways(request: Pick<PermissionRequest, 'writable' | 'always' | 'danger' | 'queue' | 'plan' | 'questions'>): boolean {
+  return request.writable && !request.queue && !request.plan && !request.questions && !isDangerous(request) && (request.always?.length ?? 0) > 0
+}
+
+/** O texto que o painel mostra do pedido: o inteiro, quando o comando foi cortado e ele veio */
+export function fullTargetText(request: Pick<PermissionRequest, 'target' | 'cut' | 'fullTarget'>): string {
+  return request.cut && request.fullTarget ? request.fullTarget : request.target
 }
 
 /** O hook novo (formato 2) aceita o texto; sem ele (hook antigo, pedido lido da janela do Claude Desktop) o campo nem aparece */
@@ -108,6 +139,11 @@ export function decisionMessage(request: Pick<PermissionRequest, 'id' | 'writabl
   // hook antigo (sem formato 2) não entende o motivo: ele se perderia calado, então nem vai
   const reason = request.writable && message ? message : undefined
   return reason ? { type: 'permission', id: request.id, decision, message: reason } : { type: 'permission', id: request.id, decision }
+}
+
+/** "Sempre": permite e não pergunta mais nesta sessão. Só sai com regras aprovadas pelo hook (canAlways); a regra em si nunca passa por aqui */
+export function alwaysMessage(request: Pick<PermissionRequest, 'id' | 'writable' | 'always' | 'danger' | 'queue' | 'plan' | 'questions'>): UiMessage {
+  return canAlways(request) ? { type: 'permission', id: request.id, decision: 'permitir', always: true } : { type: 'permission', id: request.id, decision: 'permitir' }
 }
 
 /** Mensagem do notch ao host para a resposta de uma pergunta; `free` (perguntas respondidas por texto) só vai com o hook que aceita */

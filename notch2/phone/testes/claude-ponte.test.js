@@ -234,3 +234,54 @@ test('hook.js de verdade: Permitir, Negar, Terminal e pergunta respondidos pela 
     cleanup(env);
   }
 });
+
+test('hook.js de verdade: comando perigoso pelo celular só aceita Negar (Permitir = 400 so-no-pc e o hook segue esperando); comando cortado pode ser permitido', async () => {
+  const env = await boot();
+  try {
+    const { token } = await pairDevice(env);
+    const keepAlive = setInterval(() => fs.writeFileSync(env.paths.heartbeat, ''), 500);
+    keepAlive.unref();
+    const runHook = (session, input) =>
+      new Promise((resolve) => {
+        const child = spawn(process.execPath, [HOOK, 'PermissionRequest'], { env: { ...process.env, NOTCH_DATA_DIR: env.base, LOCALAPPDATA: path.dirname(env.base) } });
+        let out = '';
+        child.stdout.on('data', (d) => (out += d));
+        child.on('close', () => resolve(out));
+        child.stdin.end(JSON.stringify({ hook_event_name: 'PermissionRequest', session_id: session, cwd: 'C:/x/proj', tool_name: 'Bash', tool_input: input }));
+      });
+    const find = async (session) => {
+      for (let i = 0; i < 60; i++) {
+        const st = await call(env, token, 'GET', '/api/state');
+        const found = st.json.claude.requests.find((r) => r.id.startsWith(session.slice(0, 8)));
+        if (found) return found;
+        await sleep(100);
+      }
+      throw new Error('pedido não apareceu');
+    };
+    // perigoso: Permitir recusado, o hook continua esperando, Negar chega
+    let hook = runHook('perigo-aaa-1', { command: 'git reset --hard origin/main' });
+    let found = await find('perigo-aaa-1');
+    assert.equal(found.danger, 'pode perder trabalho do git');
+    assert.equal(found.cut, false);
+    let res = await call(env, token, 'POST', '/api/claude/answer', { id: found.id, decision: 'allow' });
+    assert.equal(res.status, 400);
+    assert.equal(res.json.error, 'so-no-pc');
+    assert.equal(fs.existsSync(path.join(env.paths.claudeAnswers, `${found.id}.json`)), false, 'nada foi gravado: o hook segue esperando');
+    res = await call(env, token, 'POST', '/api/claude/answer', { id: found.id, decision: 'deny' });
+    assert.equal(res.status, 200);
+    assert.equal(JSON.parse(await hook).hookSpecificOutput.decision.behavior, 'deny');
+    // comando normal e cortado: o celular pode permitir; o hook devolve só o allow (nada de regra)
+    const comprido = `echo ${'a'.repeat(260)}`;
+    hook = runHook('cortado-bb-2', { command: comprido });
+    found = await find('cortado-bb-2');
+    assert.equal(found.danger, '');
+    assert.equal(found.cut, true);
+    assert.ok(!JSON.stringify(found).includes('alvoInteiro'), 'a ponte não manda o comando inteiro');
+    res = await call(env, token, 'POST', '/api/claude/answer', { id: found.id, decision: 'allow', always: true });
+    assert.equal(res.status, 200);
+    assert.deepEqual(JSON.parse(await hook), { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } });
+    clearInterval(keepAlive);
+  } finally {
+    cleanup(env);
+  }
+});

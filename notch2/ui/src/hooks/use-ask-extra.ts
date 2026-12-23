@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react'
 
-// O campo extra do cartão do Claude (hoje só o "motivo", que também serve de "o que mudar" no plano). Vale só para o pedido da tela:
-// pedido que some ou troca fecha o campo (o teclado desliga quando o campo sai da tela: useTypingField)
+// A linha extra do cartão do Claude: o "motivo" (que também serve de "o que mudar" no plano) ou a confirmação do "Sempre". Uma só por vez.
+// Vale só para o pedido da tela: pedido que some ou troca fecha a linha (o teclado desliga quando o campo sai da tela: useTypingField)
 interface AskExtra {
   id: string
-  kind: 'reason'
+  kind: 'reason' | 'always'
 }
 
 export function useAskExtra(askId: string | undefined) {
@@ -14,6 +14,10 @@ export function useAskExtra(askId: string | undefined) {
   const openReason = useCallback(() => {
     if (askId) setExtra({ id: askId, kind: 'reason' })
   }, [askId])
+  const alwaysOpen = Boolean(askId && extra && extra.id === askId && extra.kind === 'always')
+  const openAlways = useCallback(() => {
+    if (askId) setExtra({ id: askId, kind: 'always' })
+  }, [askId])
   const closeReason = useCallback(() => setExtra(null), [])
-  return { reasonOpen, openReason, closeReason }
+  return { reasonOpen, openReason, closeReason, alwaysOpen, openAlways, closeAlways: closeReason }
 }

@@ -11,5 +11,5 @@
     "types": [],
     "lib": ["ES2023", "DOM"]
   },
-  "include": ["hook.js", "statusline.js", "dados.js", "tipos-node.d.ts"]
+  "include": ["hook.js", "pedidos.js", "statusline.js", "dados.js", "tipos-node.d.ts"]
 }

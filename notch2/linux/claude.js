@@ -146,15 +146,21 @@ function createClaude({ paths, send, log, now = Date.now }) {
 
   /**
    * Resposta do clique (permissão ou pergunta). Recusa id fora de ^[\w-]+$, decisão desconhecida, `responder` sem escolhas, motivo fora de `negar`,
-   * texto livre fora de `responder` e texto vazio ou com mais de 2000 caracteres. O texto nunca vai para o log.
+   * texto livre fora de `responder`, texto vazio ou com mais de 2000 caracteres e `always` que não seja `true` ou venha fora de `permitir`.
+   * O texto nunca vai para o log. `always` ("Sempre") só liga `sempre: true` na resposta: a regra fica na memória do hook.
    * @param {unknown} id @param {unknown} decision @param {unknown} [choices] pergunta -> rótulo (ou texto, nas `free`)
    * @param {unknown} [message] motivo ao negar (em plano, o que mudar) @param {unknown} [free] perguntas de `choices` cuja resposta é texto livre
+   * @param {unknown} [always] "Sempre": só `true` literal e só com `permitir`
    * @returns {boolean} gravou?
    */
-  function answer(id, decision, choices, message, free) {
+  function answer(id, decision, choices, message, free, always) {
     if (typeof id !== 'string' || !/^[\w-]+$/.test(id) || typeof decision !== 'string' || !DECISIONS.includes(decision)) return false
-    /** @type {{ decisao: string, respostas?: Record<string, string>, livres?: string[], mensagem?: string }} */
+    /** @type {{ decisao: string, respostas?: Record<string, string>, livres?: string[], mensagem?: string, sempre?: true }} */
     const reply = { decisao: decision }
+    if (always !== undefined && always !== null) {
+      if (always !== true || decision !== 'permitir') { log('resposta de permissão recusada: sempre inválido'); return false }
+      reply.sempre = true
+    }
     if (message !== undefined && message !== null) {
       if (decision !== 'negar' || !validText(message)) { log('resposta de permissão recusada: motivo inválido'); return false }
       reply.mensagem = message

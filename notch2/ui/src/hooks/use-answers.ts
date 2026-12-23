@@ -3,7 +3,7 @@ import type { PermissionDecision } from '../components/permission-actions'
 import { hideDesktopMirrors, HANDOFF_TTL_MS, isDesktopAppRequest, questionKeys, type HandedOff } from '../lib/claude-origin'
 import type { PermissionRequest, QuestionAnswers } from '../lib/claude'
 import { send } from '../lib/bridge'
-import { answerMessage, decisionMessage } from '../lib/ask'
+import { alwaysMessage, answerMessage, decisionMessage } from '../lib/ask'
 
 /** Resposta ao pedido: Permitir, Negar (com o motivo, se houver), terminal */
 export type DecideFn = (request: PermissionRequest, decision: PermissionDecision, message?: string) => void
@@ -31,11 +31,16 @@ export function useAnswers(allRequests: PermissionRequest[], tick: number) {
     send(answerMessage(request, answers, free))
     setAnswered((prev) => new Set(prev).add(request.id))
   }, [])
+  // "Sempre": permite e o hook grava, só nesta sessão, as regras que ele guardou (a regra não passa por aqui)
+  const always = useCallback((request: PermissionRequest) => {
+    send(alwaysMessage(request))
+    setAnswered((prev) => new Set(prev).add(request.id))
+  }, [])
   // "Abrir para aprovar" (plano que o notch não aprova): solta o pedido (o Claude pergunta no lugar dele) e traz a janela do projeto
   const open = useCallback((request: PermissionRequest) => {
     send({ type: 'permission', id: request.id, decision: 'terminal' })
     send({ type: 'focus', project: request.project, origin: request.origin })
     setAnswered((prev) => new Set(prev).add(request.id))
   }, [])
-  return { requests, decide, answer, open }
+  return { requests, decide, answer, open, always }
 }

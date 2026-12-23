@@ -284,9 +284,10 @@ export function Notch() {
   const { settings, save: saveSettings } = useNotchSettings()
   const usageState = useUsage(settings.usageAccounts)
   const usage = claudeUsage(usageState.sources)
-  const { requests, decide, answer, open: openToApprove } = useAnswers(allRequests, tick)
+  const { requests, decide, answer, open: openToApprove, always: alwaysAllow } = useAnswers(allRequests, tick)
   const ask = currentAsk(requests) // o pedido do Claude que a tela mostra (hoje o mais antigo)
-  const askExtra = useAskExtra(ask?.id) // campo do motivo / do que mudar aberto, só para este pedido
+  const askExtra = useAskExtra(ask?.id) // campo do motivo / do que mudar (ou a linha do "Sempre") aberto, só para este pedido
+  const askDanger = Boolean(ask?.danger) // comando perigoso (o hook sempre manda o motivo, o parser troca vazio por "parece perigoso"): cartão vermelho, mais alto
   const askSurface = surfaceRequest(Boolean(ask), Boolean(ask?.plan || ask?.questions))
   const doneSession = donePeek ? sessions.find((s) => s.id === donePeek && s.state === 'done') : undefined
   const active = useActiveModules(settings.modules, capabilities) // módulo ligado e capacidade disponível
@@ -544,11 +545,11 @@ export function Notch() {
     if (mode === 'powerMenu') return { ...SIZES.powerMenu, w: menus.x === null ? Math.max(DOCK_MENU_W, menuW) : DOCK_MENU_W, h: powerMenuHeight(capabilities.platform, powerOpts) }
     if (mode === 'appPeek' && peekW) return { ...SIZES.appPeek, w: peekW, h: peekH }
     if (mode === 'question') return inCall ? SIZES.permission : { ...SIZES.question, h: questionH }  // em chamada a pergunta vira uma linha só (sem texto nem opções)
-    if (mode === 'permission') return inCall ? SIZES.permission : { ...SIZES.permission, h: permissionHeight(askExtra.reasonOpen) } // o campo "Diga o motivo" aberto acrescenta uma linha
+    if (mode === 'permission') return inCall ? SIZES.permission : { ...SIZES.permission, h: permissionHeight(askExtra.reasonOpen || askExtra.alwaysOpen, askDanger) } // o perigoso é mais alto; o campo "Diga o motivo" ou a linha do "Sempre" aberta acrescenta uma linha
     if (mode === 'menu') return { ...SIZES.menu, w: menuW }
     if (mode === 'done' && nextPrompt) return { ...SIZES.done, w: DONE_NEXT_W }
     return SIZES[mode]
-  }, [mode, panelH, floating, closedW, questionH, askExtra.reasonOpen, inCall, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform, powerOpts, menus.x, altLayout.w, altLayout.h])
+  }, [mode, panelH, floating, closedW, questionH, askExtra.reasonOpen, askExtra.alwaysOpen, askDanger, inCall, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform, powerOpts, menus.x, altLayout.w, altLayout.h])
   // "Os dois": tamanho do cartão da janela do dock (menus e prévia de um ícone, menu rápido e painel; os avisos são do notch)
   const dockSideSize = useMemo(() => {
     switch (dockSideKind) {
@@ -974,6 +975,10 @@ export function Notch() {
             reasonOpen={askExtra.reasonOpen}
             onOpenReason={askExtra.openReason}
             onCloseReason={askExtra.closeReason}
+            alwaysOpen={askExtra.alwaysOpen}
+            onOpenAlways={askExtra.openAlways}
+            onCloseAlways={askExtra.closeAlways}
+            onAlways={() => alwaysAllow(ask)}
             onTyping={setTyping}
           />
         )),
@@ -1141,6 +1146,7 @@ export function Notch() {
           onDecide={decide}
           onAnswer={answer}
           onOpen={openToApprove}
+          onAlways={alwaysAllow}
           nextEvent={nextEvent}
         />
       ),

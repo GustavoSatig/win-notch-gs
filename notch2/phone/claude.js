@@ -4,6 +4,9 @@
 // Fora: pedidos desk-<hash> (espelho da janela do Claude Desktop, "responda no PC"), diff completo, aviso de limite.
 // Regra: o celular nunca manda texto de resposta. Pergunta vai por ÍNDICE da opção e a ponte tira o rótulo do pedido original
 // (o hook compara pergunta e rótulo exatos, sem cortar nem limpar).
+// Comando perigoso (raw.perigo, conferido pelo hook): o celular vê `danger` (o motivo) e NUNCA pode permitir: allow = 400 `so-no-pc` (a ponte é quem recusa:
+// o app do celular pode estar com uma cópia antiga). Comando cortado (raw.alvoCortado) vira `cut`: o app avisa que o texto inteiro está no PC.
+// Nenhum dos dois pedidos leva `id` no push: a notificação só abre o app. "Sempre" não existe aqui: nunca passa regra pelo celular.
 // Plano (ExitPlanMode, tipo 'plano'): o celular só vê o aviso "plano pronto" e só pode mandar "terminal"; o texto do plano nunca sai daqui
 // e aprovar é no PC (a ponte é quem recusa: o app do celular pode estar com uma cópia antiga).
 const fs = require('fs');
@@ -43,7 +46,7 @@ function requestFile(dir, id) {
 }
 
 /**
- * Pedido cru -> o que o celular vê. Pergunta e opção só para exibir (cortadas); a escolha é por índice.
+ * Pedido cru -> o que o celular vê (`danger`: motivo do perigo ou ''; `cut`: o comando passou do que o cartão mostra). Pergunta e opção só para exibir (cortadas); a escolha é por índice.
  * @param {any} raw @param {string} id
  */
 function toPublic(raw, id, { createdAt, answerable }) {
@@ -61,6 +64,8 @@ function toPublic(raw, id, { createdAt, answerable }) {
     origin: text(raw.origem, 32),
     createdAt,
     answerable,
+    danger: kind === 'permission' && raw.perigo && typeof raw.perigo === 'object' ? text(raw.perigo.motivo, 80) || 'parece perigoso' : '',
+    cut: kind === 'permission' && raw.alvoCortado === true,
   };
   if (kind === 'question') {
     view.questions = asked.slice(0, QUESTION_MAX).map((q) => ({
@@ -140,6 +145,8 @@ function resolveAnswers(raw, picks) {
   return map;
 }
 
+/** Texto da recusa de Permitir num pedido perigoso (o app mostra o dele, este serve a app velho e ao log) */
+const SO_NO_PC_TEXT = 'Este pedido só pode ser permitido no PC';
 const DECISIONS = { allow: 'permitir', deny: 'negar', terminal: 'terminal', answer: 'responder' };
 // plan: o celular só manda "terminal" (ler e aprovar é no PC)
 const ALLOWED = { permission: ['allow', 'deny', 'terminal'], question: ['answer', 'terminal'], queue: ['allow', 'deny'], plan: ['terminal'] };
@@ -173,6 +180,8 @@ function answerRequest(paths, body, { now = Date.now, alive, gameMode }) {
   if (!alive || gameMode || age > answerableMs(raw)) return { status: 409, body: { error: 'indisponivel' } };
   const view = toPublic(raw, body.id, { createdAt: '', answerable: true });
   if (!ALLOWED[view.kind].includes(decision)) return { status: 400, body: { error: 'decisao' } };
+  // comando perigoso: só o PC permite (segurando o botão); daqui só negar ou mandar o Claude perguntar no terminal
+  if (view.danger && decision === 'allow') return { status: 400, body: { error: 'so-no-pc', message: SO_NO_PC_TEXT } };
 
   /** @type {{ decisao: string, respostas?: Record<string, string> }} */
   const reply = { decisao: DECISIONS[decision] };
@@ -310,7 +319,8 @@ function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now =
         notified.add(request.id);
         /** @type {{ t: string, n: number, p: string, id?: string }} */
         const payload = { t: 'claude', n: Math.min(blocking.length, 99), p: text(request.project, 40) };
-        if (blocking.length === 1 && request.kind === 'permission') payload.id = request.id;
+        // perigoso ou comando cortado: sem id (a notificação não leva Permitir; só abre o app, onde o aviso aparece)
+        if (blocking.length === 1 && request.kind === 'permission' && !request.danger && !request.cut) payload.id = request.id;
         const job = pusher
           .broadcast(payload)
           .then((count) => log(`push do Claude enviado a ${count} aparelho(s)`))

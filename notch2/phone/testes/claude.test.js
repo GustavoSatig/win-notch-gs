@@ -31,7 +31,7 @@ test('listRequests: campos, tipos, sem desk-, ids ruins, velhos, limites de tama
     const list = claude.listRequests(e.paths, ctx());
     assert.deepEqual(list.map((r) => r.id), ['sess-1-bbb', 'sess-1-aaa', 'sess-1-fccc'], 'mais antigo primeiro; desk-, velho, id ruim e arquivo quebrado fora');
     const perm = list[1];
-    assert.deepEqual({ ...perm, createdAt: 'x' }, { id: 'sess-1-aaa', project: 'meu-proj', conversation: 'Conversa X', tool: 'Bash', title: 'Rodando comando', target: 'rm -rf SEGREDO-ALVO', kind: 'permission', origin: 'terminal-vscode', createdAt: 'x', answerable: true });
+    assert.deepEqual({ ...perm, createdAt: 'x' }, { id: 'sess-1-aaa', project: 'meu-proj', conversation: 'Conversa X', tool: 'Bash', title: 'Rodando comando', target: 'rm -rf SEGREDO-ALVO', kind: 'permission', origin: 'terminal-vscode', createdAt: 'x', answerable: true, danger: '', cut: false });
     assert.equal(list[0].kind, 'question');
     assert.equal(list[0].questions.length, 2);
     assert.deepEqual(list[0].questions[1], { question: 'Quais extras?', header: 'Extras', multiple: true, options: [{ label: 'Docker', description: '' }, { label: 'CI', description: '' }, { label: 'Testes', description: '' }] });
@@ -345,6 +345,83 @@ test('plano: o aviso de push de um plano não leva id (só abre o app) e nunca o
     assert.equal(sent.length, 1);
     assert.deepEqual(Object.keys(sent[0]).sort(), ['n', 'p', 't'], 'sem id');
     assert.ok(!JSON.stringify(sent).includes('SEGREDO'));
+  } finally {
+    e.done();
+  }
+});
+
+// ---------- comando perigoso e comando cortado (CC3): o celular só pode negar ----------
+const PERIGOSO = { alvo: 'git reset --hard SEGREDO-ALVO', perigo: { motivo: 'pode perder trabalho do git' }, formato: 2, sempre: undefined };
+
+test('perigo: o pedido perigoso aparece com danger (o motivo) e nunca o comando inteiro nem as regras do Sempre', () => {
+  const e = env();
+  try {
+    writeRequest(e.paths, 'perig-1', { ...PERIGOSO, alvoCortado: true, alvoInteiro: 'SEGREDO-INTEIRO'.repeat(10), sempre: ['Bash(SEGREDO-REGRA)'] });
+    writeRequest(e.paths, 'normal-1', { perigo: null, sempre: ['Bash(npm test)'] });
+    writeRequest(e.paths, 'cortado-1', { perigo: null, alvoCortado: true, alvoInteiro: 'SEGREDO-INTEIRO' });
+    writeRequest(e.paths, 'velho-1', {});
+    const list = claude.listRequests(e.paths, ctx());
+    const por = (id) => list.find((r) => r.id === id);
+    assert.equal(por('perig-1').danger, 'pode perder trabalho do git');
+    assert.equal(por('perig-1').cut, true);
+    assert.equal(por('normal-1').danger, '', 'null = conferido e normal');
+    assert.equal(por('normal-1').cut, false);
+    assert.equal(por('cortado-1').cut, true);
+    assert.equal(por('cortado-1').danger, '');
+    assert.equal(por('velho-1').danger, '', 'hook antigo (sem perigo): como antes');
+    assert.ok(!JSON.stringify(list).includes('SEGREDO-INTEIRO') && !JSON.stringify(list).includes('SEGREDO-REGRA') && !JSON.stringify(list).includes('Bash(npm test)'));
+    writeRequest(e.paths, 'perig-2', { ...PERIGOSO, perigo: {} });
+    assert.equal(claude.listRequests(e.paths, ctx()).find((r) => r.id === 'perig-2').danger, 'parece perigoso', 'perigo sem motivo ainda é perigo');
+  } finally {
+    e.done();
+  }
+});
+
+test('perigo: Permitir é recusado com 400 so-no-pc e nada é gravado; Negar e terminal passam', () => {
+  const e = env();
+  try {
+    writeRequest(e.paths, 'perig-1', PERIGOSO);
+    const r = claude.answerRequest(e.paths, { id: 'perig-1', decision: 'allow' }, ctx());
+    assert.deepEqual([r.status, r.body.error, r.body.message], [400, 'so-no-pc', 'Este pedido só pode ser permitido no PC']);
+    assert.equal(fs.existsSync(answerFile(e.paths, 'perig-1')), false, 'nada gravado');
+    // "sempre" pelo celular não existe: o corpo é ignorado e Permitir segue recusado
+    assert.equal(claude.answerRequest(e.paths, { id: 'perig-1', decision: 'allow', always: true, sempre: true }, ctx()).status, 400);
+    assert.equal(claude.answerRequest(e.paths, { id: 'perig-1', decision: 'deny' }, ctx()).status, 200);
+    assert.equal(fs.readFileSync(answerFile(e.paths, 'perig-1'), 'utf8'), '{"decisao":"negar"}');
+    writeRequest(e.paths, 'perig-2', PERIGOSO);
+    assert.equal(claude.answerRequest(e.paths, { id: 'perig-2', decision: 'terminal' }, ctx()).status, 200);
+    assert.equal(fs.readFileSync(answerFile(e.paths, 'perig-2'), 'utf8'), '{"decisao":"terminal"}');
+    // comando cortado e normal: o celular pode permitir (o app avisa)
+    writeRequest(e.paths, 'cort-1', { perigo: null, alvoCortado: true });
+    assert.equal(claude.answerRequest(e.paths, { id: 'cort-1', decision: 'allow' }, ctx()).status, 200);
+    assert.equal(fs.readFileSync(answerFile(e.paths, 'cort-1'), 'utf8'), '{"decisao":"permitir"}', 'o arquivo de resposta nunca leva sempre');
+  } finally {
+    e.done();
+  }
+});
+
+test('perigo: o aviso de push de um pedido perigoso ou cortado não leva id (a notificação só abre o app)', async () => {
+  const e = env();
+  try {
+    const sent = [];
+    const clock = Date.now();
+    const notifier = claude.createClaudeNotifier({ paths: e.paths, pusher: /** @type {any} */ ({ broadcast: async (p) => (sent.push(p), 1) }), store: /** @type {any} */ ({ list: () => [{ deviceId: 'd' }] }), isAlive: () => true, isGameMode: () => false, now: () => clock });
+    const tick = async () => (notifier.tick(), notifier.idle());
+    const old = () => new Date(clock - 25e3).toISOString();
+    writeRequest(e.paths, 'perig-1', { ...PERIGOSO, projeto: 'proj', criado: old() });
+    await tick();
+    assert.deepEqual(sent[0], { t: 'claude', n: 1, p: 'proj' });
+    fs.rmSync(path.join(e.paths.claudeRequests, 'perig-1.json'));
+    await tick();
+    writeRequest(e.paths, 'cort-1', { perigo: null, alvoCortado: true, projeto: 'proj', criado: old() });
+    await tick();
+    assert.deepEqual(sent[1], { t: 'claude', n: 1, p: 'proj' });
+    fs.rmSync(path.join(e.paths.claudeRequests, 'cort-1.json'));
+    await tick();
+    writeRequest(e.paths, 'normal-1', { perigo: null, projeto: 'proj', criado: old() });
+    await tick();
+    assert.deepEqual(sent[2], { t: 'claude', n: 1, p: 'proj', id: 'normal-1' }, 'pedido normal: com id, como sempre');
+    assert.ok(!JSON.stringify(sent).includes('SEGREDO') && !JSON.stringify(sent).includes('reset'));
   } finally {
     e.done();
   }

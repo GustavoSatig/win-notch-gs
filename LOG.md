@@ -1029,3 +1029,10 @@
 - `esconderSozinho` e `ampliar` já são lidos e gravados, sem opção na tela até a parte 4.
 - Testes: interface 1235, host (60 arquivos) ok menos `remoto.test.ps1` (falha antiga do "Notepad++"), host-lint ok; cenas `itens-superficie*` e `superficie-dupla` sem ERRADO; imagens de Só notch e Só dock idênticas às da main anterior.
   → desfazer: `git revert` do commit
+
+## 23/12/2026 (ThinkPad): Claude › Sempre permitir e comando perigoso
+- **Claude › Sempre permitir e comando perigoso (parte 3 de 4)** (`#116`): botão "Sempre" (a regra vale só na sessão e sai das sugestões do próprio Claude Code); comando perigoso com cartão vermelho, motivo e "Segure para permitir" (1,2 s); comando cortado abre inteiro no painel; no celular um pedido perigoso só pode ser negado. Conferência em `notch/claude/pedidos.js`; se ele faltar, o hook segue como antes.
+- Corrigido na junção: a conferência só olhava o primeiro programa do trecho, e comandos em bloco do PowerShell, `$(...)`, crase, função, `eval`, `bash -lc` e linha continuada passavam como normais (11 casos, agora com teste). Botões do cartão perigoso encostavam na borda (altura 104 → 114 px).
+- É aviso, não proteção: comando muito disfarçado ainda pode passar.
+- Testes: interface 1248, celular 298, hooks e Linux ok (as falhas de tempo passaram isoladas), host ok; cenas `claude-perigo-notch`, `claude-perigo-dock`, `claude-plano-notch` e `superficie-dupla` sem ERRADO. Falta: Claude Code de verdade.
+  → desfazer: `git revert` do commit

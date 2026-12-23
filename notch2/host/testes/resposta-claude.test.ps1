@@ -104,9 +104,23 @@ Send-PermissionAnswer 's-3' 'responder' (Obj ('{"A":"' + $segredo + '"}')) $null
 Check 'o log não tem o texto digitado (aceito nem recusado)' @(($script:logs -join "`n") -match $segredo) @($false)
 Check 'as recusas ficam no log, sem o texto' @($script:logs.Count -ge 2) @($true)
 
+# ---------- 4b. "Sempre" (always) ----------
+Reset-Answers
+$m = '{"type":"permission","id":"s-10","decision":"permitir","always":true}' | ConvertFrom-Json
+Send-PermissionAnswer $m.id $m.decision $m.answers $m.message $m.free $m.always
+Check 'permitir com always true grava sempre: true (e só isso: nenhuma regra passa pelo host)' @((Answer-Json 's-10').decisao, (Answer-Json 's-10').sempre, ((Answer-Raw 's-10') -match 'regra|rules|updatedPermissions')) @('permitir', $true, $false)
+Send-PermissionAnswer 's-11' 'permitir' $null $null $null $null
+Check 'sem always o arquivo não tem a chave sempre' @((Wrote 's-11'), ((Answer-Raw 's-11') -match 'sempre')) @($true, $false)
+foreach ($ruim in @($false, 'true', 1, 'sim', @($true), @{ a = 1 })) { Send-PermissionAnswer 's-12' 'permitir' $null $null $null $ruim }
+Check 'always que não é o booleano true (false, texto, número, lista, tabela) não grava nada' @((Wrote 's-12')) @($false)
+foreach ($dec in 'negar', 'terminal') { Send-PermissionAnswer 's-13' $dec $null $null $null $true }
+Send-PermissionAnswer 's-13' 'responder' (Obj '{"Q":"A"}') $null $null $true
+Check 'always só vale com permitir (negar, terminal e responder recusam)' @((Wrote 's-13')) @($false)
+Check 'a recusa de always fica no log' @(($script:logs -join "`n") -match 'sempre inválido') @($true)
+
 # ---------- 5. A fiação ----------
 $notch2 = [IO.File]::ReadAllText((Join-Path $HOST_DIR 'notch2.ps1'))
-Check 'notch2.ps1 passa message e free para o Send-PermissionAnswer' ($notch2 -match 'Send-PermissionAnswer \$msg\.id \$msg\.decision \$msg\.answers \$msg\.message \$msg\.free') $true
+Check 'notch2.ps1 passa message, free e always para o Send-PermissionAnswer' ($notch2 -match 'Send-PermissionAnswer \$msg\.id \$msg\.decision \$msg\.answers \$msg\.message \$msg\.free \$msg\.always') $true
 
 Remove-Item $TMP -Recurse -Force -ErrorAction SilentlyContinue
 if ($script:failures) { Write-Host "`n$script:failures falha(s)." -ForegroundColor Red; exit 1 }

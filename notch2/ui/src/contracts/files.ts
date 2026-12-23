@@ -73,6 +73,14 @@ export interface RawRequest {
   formato?: 2
   /** tipo 'plano' (ExitPlanMode): o plano em markdown. `aprovar` = aprovar pelo notch funciona (origem conferida e plano inteiro); falso = só ler e "Abrir para aprovar" */
   plano?: { texto: string; cortado: boolean; aprovar: boolean }
+  /** `alvo` não mostra tudo (o comando passou de 220 caracteres, o JSON de 200): o notch avisa "Comando cortado · ver inteiro" e o atalho só nega */
+  alvoCortado?: boolean
+  /** o texto inteiro do que o Claude pede (até 4000 caracteres), só quando `alvoCortado`; vai só para o painel do PC, nunca para o celular */
+  alvoInteiro?: string
+  /** conferido pelo hook (pedidos.js) no comando inteiro: `{ motivo }` = parece perigoso (cartão vermelho, permitir só segurando); `null` = conferido e normal; ausente = não conferido (hook antigo) */
+  perigo?: { motivo: string } | null
+  /** regras em texto que o botão "Sempre" grava para a sessão (ex.: ['Bash(npm test)']). Ausente = sem botão. A regra de verdade fica na memória do hook: a resposta só diz `sempre: true` */
+  sempre?: string[]
   criado: string
 }
 
@@ -85,6 +93,8 @@ export interface RawAnswer {
   livres?: string[]
   /** só com decisao = 'negar': motivo (até 2000 caracteres); em plano é o que mudar. Só com `formato: 2` no pedido */
   mensagem?: string
+  /** só com decisao = 'permitir': liga o "Sempre" (o hook grava, só nesta sessão, as regras que ele mesmo guardou ao montar o pedido). Só `true` literal; regra escrita aqui é ignorada */
+  sempre?: true
 }
 
 // ---------- <dados>/claude-limite.json (hook.js grava no StopFailure com rate_limit; apagado quando a API volta) ----------

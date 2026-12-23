@@ -83,6 +83,15 @@ export interface PermissionRequest {
   plan?: { text: string; cut: boolean; approvable: boolean }
   /** o hook aceita motivo ao negar e texto livre nas perguntas (hook novo, formato 2). Sem isso o texto se perderia calado: a interface não oferece campo */
   writable: boolean
+  /** conferido pelo hook no comando inteiro: o motivo ("pode perder trabalho do git") quando parece perigoso (cartão vermelho, permitir só segurando);
+   *  null = conferido e normal; ausente = não conferido (hook antigo, pedido do Desktop, celular antigo) */
+  danger?: string | null
+  /** regras (em texto) que o botão "Sempre" grava só para esta sessão; vazio ou ausente = sem botão. Só com o hook novo (formato 2) */
+  always?: string[]
+  /** `target` não mostra tudo (comando cortado): "Comando cortado · ver inteiro" abre o painel, onde está `fullTarget` */
+  cut?: boolean
+  /** o texto inteiro do pedido cortado (até 4000 caracteres, com as quebras de linha); só no notch do PC */
+  fullTarget?: string
   createdAt: number
 }
 
@@ -130,6 +139,22 @@ export function parseSessions(raw: RawSession[], now = Date.now()): ClaudeSessio
     .sort((a, b) => PRIORITY[b.state] - PRIORITY[a.state] || b.updatedAt - a.updatedAt)
 }
 
+// Perigo, "Sempre" e comando cortado (hook de CC3). Perigo malformado (não é objeto) vale como perigoso: na dúvida o cartão fica vermelho
+function dangerFields(r: RawRequest): Pick<PermissionRequest, 'danger' | 'always' | 'cut' | 'fullTarget'> {
+  const out: Pick<PermissionRequest, 'danger' | 'always' | 'cut' | 'fullTarget'> = {}
+  if (r.perigo === null) out.danger = null
+  else if (r.perigo !== undefined) out.danger = (typeof r.perigo === 'object' && typeof r.perigo.motivo === 'string' && cleanText(r.perigo.motivo)) || 'parece perigoso'
+  if (r.formato === 2 && Array.isArray(r.sempre)) {
+    const rules = r.sempre.filter((x): x is string => typeof x === 'string').map(cleanText).filter(Boolean).slice(0, 4)
+    if (rules.length) out.always = rules
+  }
+  if (r.alvoCortado === true) {
+    out.cut = true
+    if (typeof r.alvoInteiro === 'string' && r.alvoInteiro) out.fullTarget = r.alvoInteiro
+  }
+  return out
+}
+
 // Origem do pedido: a que o hook gravou nele; sem ela, a da sessão (pedido antigo); sem sessão, desconhecida
 export function parseRequests(raw: RawRequest[], rawSessions: RawSession[] = []): PermissionRequest[] {
   const sessionOrigin = new Map(rawSessions.map((s) => [s.id, originFromRaw(s.origem, s.entrada)]))
@@ -156,6 +181,7 @@ export function parseRequests(raw: RawRequest[], rawSessions: RawSession[] = [])
       queue: r.tipo === 'fila',
       plan: r.tipo === 'plano' ? { text: typeof r.plano?.texto === 'string' ? r.plano.texto : '', cut: r.plano?.cortado === true, approvable: r.plano?.aprovar === true } : undefined,
       writable: r.formato === 2,
+      ...dangerFields(r),
       agent: r.agente && r.agente.id ? { id: String(r.agente.id), type: cleanText(r.agente.tipo), description: cleanText(r.agente.descricao) } : undefined,
       createdAt: time(r.criado) ?? 0,
     }))

@@ -55,15 +55,20 @@ function Update-Claude([switch]$Force) {
 # $choices: { "<pergunta>": "<rótulo>" }; o hook confere se batem com as opções do pedido
 # $message: motivo ao negar (texto de 1 a 2000 caracteres; só com 'negar'; em plano, o que mudar)
 # $free: perguntas cuja resposta em $choices é texto livre (só com 'responder'; cada uma de 1 a 2000 caracteres)
+# $always: "Sempre" (só `$true` literal e só com 'permitir'): o hook grava, só nesta sessão, as regras que ele mesmo guardou ao montar o pedido; a regra nunca passa por aqui
 # O hook só aceita os dois com o pedido de formato 2. Tipo errado ou texto grande demais: não grava nada. O texto nunca vai para o log
 # (não usar $answers aqui: é o mesmo nome que a constante $ANSWERS)
-function Send-PermissionAnswer($id, $decision, $choices, $message = $null, $free = $null) {
+function Send-PermissionAnswer($id, $decision, $choices, $message = $null, $free = $null, $always = $null) {
     $textMax = 2000   # o hook confere de novo
     if ($id -notmatch '^[\w-]+$' -or $decision -notin 'permitir', 'negar', 'terminal', 'responder') { return }
     $reply = @{ decisao = $decision }
     if ($null -ne $message) {
         if ($decision -ne 'negar' -or $message -isnot [string] -or $message.Trim().Length -lt 1 -or $message.Length -gt $textMax) { Write-NotchLog 'Resposta de permissão recusada: motivo inválido'; return }
         $reply.mensagem = $message
+    }
+    if ($null -ne $always) {
+        if ($always -isnot [bool] -or -not $always -or $decision -ne 'permitir') { Write-NotchLog 'Resposta de permissão recusada: sempre inválido'; return }
+        $reply.sempre = $true
     }
     if ($decision -eq 'responder') {
         if (-not $choices) { return }

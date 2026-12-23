@@ -45,6 +45,7 @@ export function RequestCard({ request, now, highlight, onSend }: { request: Phon
   const age = requestAgeText(request.createdAt, now)
   const where = [request.project, request.conversation].filter(Boolean).join(' · ')
   const { heading, detail } = requestHeading(request)
+  const danger = request.kind === 'permission' && request.danger !== ''
 
   return (
     <div ref={ref} className={`rounded-2xl bg-white/[0.08] p-4 ring-1 ${highlight ? 'ring-emerald-400/70' : 'ring-amber-300/30'}`}>
@@ -55,7 +56,13 @@ export function RequestCard({ request, now, highlight, onSend }: { request: Phon
       {where && <p className="mt-1 truncate text-xs text-white/55">{where}</p>}
       <p className="mt-2 break-words text-base font-semibold">{heading}</p>
       {detail && <p className="mt-0.5 break-words text-sm text-white/65">{detail}</p>}
-      {request.kind !== 'question' && request.target && <pre className="mt-2 max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-black/40 p-2.5 font-mono text-xs text-white/80">{request.target}</pre>}
+      {danger && (
+        <p className="mt-2 break-words text-sm font-semibold text-rose-300" data-danger>
+          Parece perigoso: {request.danger}. Este pedido só pode ser permitido no PC.
+        </p>
+      )}
+      {request.kind !== 'question' && request.target && <pre className={`mt-2 max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-lg p-2.5 font-mono text-xs ${danger ? 'bg-rose-950/40 text-rose-100 ring-1 ring-rose-400/50' : 'bg-black/40 text-white/80'}`}>{request.target}</pre>}
+      {request.cut && <p className="mt-1 text-xs text-amber-200">Comando cortado: o texto inteiro está no PC.</p>}
 
       {request.kind === 'question' && (
         <div className="mt-3 flex flex-col gap-4">
@@ -83,7 +90,7 @@ export function RequestCard({ request, now, highlight, onSend }: { request: Phon
             {request.kind === 'permission' && (
               <>
                 <button type="button" disabled={disabled} onClick={() => void send({ id: request.id, decision: 'deny' })} className={`${BUTTON} bg-white/10 text-rose-200 ring-1 ring-white/15`}>Negar</button>
-                <button type="button" disabled={disabled} onClick={() => void send({ id: request.id, decision: 'allow' })} className={`${BUTTON} bg-emerald-400 text-black`}>Permitir</button>
+                {!danger && <button type="button" disabled={disabled} onClick={() => void send({ id: request.id, decision: 'allow' })} className={`${BUTTON} bg-emerald-400 text-black`}>Permitir</button>}
               </>
             )}
             {request.kind === 'queue' && (

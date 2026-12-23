@@ -170,3 +170,21 @@ test('resposta: motivo fora do negar, texto vazio ou grande, tipo errado e free 
     assert.ok(!t.logs.join('\n').includes(segredo), 'o texto digitado nunca vai para o log')
   } finally { t.done() }
 })
+
+test('resposta: "Sempre" (always) só vale como true literal e só com permitir; a regra nunca passa por aqui', () => {
+  const t = setup()
+  try {
+    const read = (id) => JSON.parse(fs.readFileSync(path.join(t.paths.answers, `${id}.json`), 'utf8'))
+    assert.equal(t.claude.answer('s1', 'permitir', undefined, undefined, undefined, true), true)
+    assert.deepEqual(read('s1'), { decisao: 'permitir', sempre: true })
+    assert.equal(t.claude.answer('s2', 'permitir', undefined, undefined, undefined, undefined), true)
+    assert.deepEqual(read('s2'), { decisao: 'permitir' }, 'sem always não há a chave sempre')
+    assert.equal(t.claude.answer('s3', 'permitir', undefined, undefined, undefined, null), true)
+    assert.deepEqual(read('s3'), { decisao: 'permitir' })
+    for (const ruim of [false, 'true', 1, 'sim', [true], { a: 1 }]) assert.equal(t.claude.answer('s4', 'permitir', undefined, undefined, undefined, ruim), false, JSON.stringify(ruim))
+    for (const d of ['negar', 'terminal']) assert.equal(t.claude.answer('s5', d, undefined, undefined, undefined, true), false, d)
+    assert.equal(t.claude.answer('s5', 'responder', { A: 'a' }, undefined, undefined, true), false)
+    assert.equal(fs.existsSync(path.join(t.paths.answers, 's4.json')) || fs.existsSync(path.join(t.paths.answers, 's5.json')), false)
+    assert.ok(t.logs.some((l) => l.includes('sempre inválido')))
+  } finally { t.done() }
+})

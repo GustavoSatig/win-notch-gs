@@ -1122,3 +1122,10 @@
 - **Notch real (Forte, papel de parede do ThinkPad):** em Só dock e em Os dois a imagem casou com a tela nas duas janelas e ficou parada enquanto o painel abria. Consumo fechado em Só notch, 15 s cada: 2,1% de um núcleo com o vidro e 4,6% sem, ou seja, sem custo que apareça acima da oscilação. Falta ver com papel claro, dois monitores e apresentação de slides.
 - **Achado à parte, sem correção:** o Explorer guarda 185 janelas escondidas (`TabProxyWindow`) com o título "Notch 2.0", contra 35 dos outros apps. Não cresceram ao abrir e fechar o notch três vezes. Causa desconhecida.
 - Desfazer: reverter o commit.
+
+## 24/12/2026 (ThinkPad): Release v0.9.0
+- Versão 0.9.0 no `$VERSION` do host e nos dois `package.json` (e locks). Leva tudo o que entrou desde a v0.8.0: Os dois, O que aparece, visual novo, cartão do Claude, Lembretes, mudo do microfone, VPNs, App de cada botão, Modo Jogo abre apps, Ajustes pelo celular e o `Instalar-Notch.exe`.
+- Antes da tag: interface 1393/0, Linux 264/0, Claude 145/0, celular 298/0 (o teste de tempo `tela-fluxo` falhou 1 vez com a máquina carregada e passou 2 vezes isolado), host 65 de 66 (só `remoto.test.ps1`, falha antiga do "Notepad++"), `montar-pacote.ps1` (182 arquivos, 1,7 MB) e `pacote-windows.smoke.ps1` ok.
+- As notas têm dois jeitos de instalar no Windows (exe e console). A linha do Win+R ficou de fora até o ensaio no Avell.
+- **Falta (Gustavo):** atualizar pelo Sobre a partir da v0.8.0, e o ensaio do exe no Avell.
+  → desfazer: não se troca anexo de tag publicada; corrigiu, sai v0.9.1

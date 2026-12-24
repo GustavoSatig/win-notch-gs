@@ -6,7 +6,7 @@ Exemplo: o ThinkPad do trabalho.
 ## Resumo
 Dois caminhos. O primeiro é o recomendado para quem só quer usar o notch; o segundo é o de quem desenvolve (o Avell fica nele).
 
-**A. Instalar sem clonar** (Windows 10 ou 11, 64 bits, sem admin). Três jeitos, do mais simples ao mais manual; todos instalam e atualizam ("nada a baixar" quando já está na última versão). Os jeitos 1 e 2 valem a partir da primeira release depois da `v0.8.0`; até ela sair, use o jeito 3:
+**A. Instalar sem clonar** (Windows 10 ou 11, 64 bits, sem admin). Três jeitos, do mais simples ao mais manual; todos instalam e atualizam ("nada a baixar" quando já está na última versão). Os jeitos 1 e 2 valem a partir da `v0.9.0`; o jeito 2 ainda não foi ensaiado num PC com Smart App Control:
 
 1. **`Instalar-Notch.exe`** (anexo da release): baixe e dê dois cliques. Abre uma janela com **Instalar** (ou **Atualizar**, **Reinstalar**) e o andamento. Sem assinatura digital, o Windows mostra **"O Windows protegeu o computador"**: **Mais informações › Executar assim mesmo**. Com o **Smart App Control** ligado, o exe é bloqueado e não há botão para liberar: use o jeito 2 ou 3. Em PC de empresa o TI pode tirar o "Executar assim mesmo"; não contorne.
 2. **A mesma janela, por uma linha** (para quando o Windows bloqueia o exe): **Win+R**, colar e Enter. Um console fica visível por trás da janela. Não abriu em 20 segundos? Olhe o console (internet ou antivírus). Se o antivírus barrar a linha, não contorne: use o jeito 3.

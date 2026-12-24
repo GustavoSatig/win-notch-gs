@@ -1,4 +1,4 @@
-import { Activity, AlarmClock, Bell, CalendarDays, Calculator, CornerDownLeft, Cpu, Gamepad2, Gauge, LayoutPanelTop, Leaf, ListOrdered, Lock, LogOut, Mic, MicOff, Moon, PanelBottom, PanelTop, Power, Printer, RotateCw, Scale, Scissors, SlidersHorizontal, Snowflake, Volume2, VolumeX, Workflow, Wrench, X, type LucideIcon } from 'lucide-react'
+import { Activity, AlarmClock, Bell, BellOff, CalendarDays, Calculator, CornerDownLeft, Cpu, Gamepad2, Gauge, LayoutPanelTop, Leaf, ListOrdered, Lock, LogOut, Mic, MicOff, Moon, PanelBottom, PanelTop, Power, Printer, RotateCw, Scale, Scissors, SlidersHorizontal, Snowflake, Volume2, VolumeX, Workflow, Wrench, X, type LucideIcon } from 'lucide-react'
 import type { CalcResult } from '../lib/calc'
 import type { ParsedReminder } from '../lib/reminders'
 import { previewLabel } from '../lib/reminders'
@@ -18,6 +18,9 @@ const COMMAND_ICONS: Record<LauncherCommandId, LucideIcon> = {
   'calendar.open': CalendarDays,
   'notices.open': Bell,
   'reminder.new': AlarmClock,
+  'quiet.hour': BellOff,
+  'quiet.hold': BellOff,
+  'quiet.off': Bell,
   'settings.open': SlidersHorizontal,
   'power.efficiency': Leaf,
   'power.balanced': Scale,

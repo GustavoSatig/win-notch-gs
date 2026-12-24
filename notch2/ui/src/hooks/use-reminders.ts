@@ -13,19 +13,14 @@ const MAX_TIMER_MS = 2_000_000_000 // o setTimeout do navegador aceita até ~24,
 
 // Lembretes com Soneca: um timer só, para o mais próximo. Confere de novo ao receber `wake` do host e quando a janela volta a ficar visível
 // (o WebView2 suspenso em jogo não dispara timer). O vencido aparece no cartão por 60 s, um por vez; sem resposta vai para o sino.
-// Modo Jogo: nada aparece, o aviso entra no sino e o cartão vem ao sair do jogo. Em chamada: sem som, e o cartão não mostra o texto.
+// Modo Jogo: nada aparece, o aviso entra no sino e o cartão vem ao sair do jogo. Em silêncio o lembrete aparece igual, sem som (o bridge cala); em chamada o cartão não mostra o texto (`discreet`, quem desenha).
 // Só roda no Notch (um componente só, mesmo com "Os dois"): o lembrete dispara uma vez
-export function useReminders(game: boolean, inCall: boolean) {
+export function useReminders(game: boolean) {
   const list = useReminderList()
   const [shownId, setShownId] = useState<string | null>(null)
   const shownRef = useRef<string | null>(null)
-  const inCallRef = useRef(inCall)
   const showTimer = useRef<number | undefined>(undefined)
   const noticed = useRef(new Set<string>()) // id e horário: o adiado que vence de novo avisa de novo
-  useEffect(() => {
-    inCallRef.current = inCall
-  }, [inCall])
-
   // O timer do cartão sobrevive à troca de Modo Jogo (o efeito abaixo refaz a assinatura); só some ao desmontar
   useEffect(() => () => window.clearTimeout(showTimer.current), [])
 
@@ -53,7 +48,7 @@ export function useReminders(game: boolean, inCall: boolean) {
       window.clearTimeout(showTimer.current)
       shownRef.current = r.id
       setShownId(r.id)
-      if (!inCallRef.current) send({ type: 'sound', kind: 'attention' })
+      send({ type: 'sound', kind: 'attention' })
       showTimer.current = window.setTimeout(() => expire(r.id), REMINDER_SHOW_MS)
     }
     const check = () => {

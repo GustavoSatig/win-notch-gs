@@ -140,16 +140,16 @@ test('ajuste thin: padrão desligado; só o booleano true liga', () => {
   for (const v of [1, 'true', 'sim', {}, [], 0, false, null]) assert.equal(normalizeSettings({ thin: v }).thin, false, JSON.stringify(v))
 })
 
-test('menu rápido: o item "Modo fino" soma só a largura de um ícone', () => {
+test('menu rápido: os itens "Modo fino" e "Silêncio" somam só a largura de um ícone cada', () => {
   globalThis.window = { innerWidth: 1200 }
   try {
     const base = { multipleScreens: false, moved: false, canLayout: false }
-    assert.equal(quickMenuWidth(base), 286 + 38)
-    assert.equal(quickMenuWidth(base), SIZES.menu.w + 38)
-    assert.equal(quickMenuWidth({ ...base, moved: true }), 432 + 38)
-    assert.equal(quickMenuWidth({ ...base, canLayout: true }), 286 + 120 + 38)
-    assert.equal(quickMenuWidth({ ...base, multipleScreens: true }), 286 + 120 + 38)
-    assert.equal(quickMenuWidth({ multipleScreens: true, moved: true, canLayout: true }), 286 + 120 + 38 + 38 + 38)
+    assert.equal(quickMenuWidth(base), 286 + 76)
+    assert.equal(quickMenuWidth(base), SIZES.menu.w + 76)
+    assert.equal(quickMenuWidth({ ...base, moved: true }), 432 + 76)
+    assert.equal(quickMenuWidth({ ...base, canLayout: true }), 286 + 120 + 76)
+    assert.equal(quickMenuWidth({ ...base, multipleScreens: true }), 286 + 120 + 76)
+    assert.equal(quickMenuWidth({ multipleScreens: true, moved: true, canLayout: true }), 286 + 120 + 76 + 38 + 38)
   } finally {
     delete globalThis.window
   }

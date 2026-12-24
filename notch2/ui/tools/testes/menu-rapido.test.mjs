@@ -31,22 +31,22 @@ test('notch.tsx não monta mais o item Gerenciador do menu rápido', () => {
   assert.match(notch, /quickMenuWidth\(\{ multipleScreens: screens\.multiple, moved: placement\.moved, canLayout, canGame \}\)/)
 })
 
-test('larguras do menu: 286 no centro, 432 fora do centro, mais 120 por "Virar dock" e por "Outra tela", 38 por ícone', () => {
+test('larguras do menu: 286 no centro, 432 fora do centro, mais 120 por "Virar dock" e por "Outra tela", 38 por ícone (Modo fino e Silêncio sempre)', () => {
   globalThis.window = { innerWidth: 1200 }
   try {
     assert.equal(SIZES.menu.w, 286)
     const base = { multipleScreens: false, moved: false, canLayout: false }
-    assert.equal(quickMenuWidth(base), 286 + 38)
-    assert.equal(quickMenuWidth({ ...base, moved: true }), 432 + 38)
-    assert.equal(quickMenuWidth({ ...base, canLayout: true }), 286 + 120 + 38)
-    assert.equal(quickMenuWidth({ ...base, multipleScreens: true }), 286 + 120 + 38)
-    assert.equal(quickMenuWidth({ multipleScreens: true, moved: true, canLayout: true }), 286 + 120 + 38 * 3)
+    assert.equal(quickMenuWidth(base), 286 + 76)
+    assert.equal(quickMenuWidth({ ...base, moved: true }), 432 + 76)
+    assert.equal(quickMenuWidth({ ...base, canLayout: true }), 286 + 120 + 76)
+    assert.equal(quickMenuWidth({ ...base, multipleScreens: true }), 286 + 120 + 76)
+    assert.equal(quickMenuWidth({ multipleScreens: true, moved: true, canLayout: true }), 286 + 120 + 76 + 38 + 38)
     // sem Modo Jogo (Linux) o menu encolhe o item
-    assert.equal(quickMenuWidth({ ...base, canLayout: true, canGame: false }), 286 + 120 + 38 - 116)
-    assert.equal(quickMenuWidth({ ...base, canLayout: true, canGame: true }), 286 + 120 + 38)
+    assert.equal(quickMenuWidth({ ...base, canLayout: true, canGame: false }), 286 + 120 + 76 - 116)
+    assert.equal(quickMenuWidth({ ...base, canLayout: true, canGame: true }), 286 + 120 + 76)
     // a janela estreita (tamanho G) não muda mais a largura
     window.innerWidth = 782
-    assert.equal(quickMenuWidth({ ...base, canLayout: true }), 286 + 120 + 38)
+    assert.equal(quickMenuWidth({ ...base, canLayout: true }), 286 + 120 + 76)
   } finally {
     delete globalThis.window
   }

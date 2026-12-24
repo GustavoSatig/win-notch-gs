@@ -1,7 +1,10 @@
 // Central de avisos: um formato único para o que o notch avisa (reunião, bateria baixa e, depois, e-mail),
 // com a lista dos últimos guardada no localStorage do WebView2 (sobrevive ao notch reiniciar)
 
-export type NoticeSource = 'meeting' | 'battery' | 'email' | 'usage' | 'agent' | 'work' | 'printer' | 'vpn' | 'reminder'
+import { isHeld } from './quiet'
+import { quietNow } from './quiet-store'
+
+export type NoticeSource = 'meeting' | 'battery' | 'email' | 'usage' | 'agent' | 'work' | 'printer' | 'vpn' | 'reminder' | 'claude' | 'game'
 export type NoticePriority = 'normal' | 'high'
 
 /** Ações são dados (não funções) para poderem ser guardadas; quem executa é a tela */
@@ -19,6 +22,10 @@ export interface Notice {
   at: number
   /** cor de destaque (ex.: cor da agenda) */
   color?: string
+  /** chegou durante o silêncio ou o Modo Jogo: o cartão ao sair conta os que ainda não foram vistos (lib/quiet.ts) */
+  held?: boolean
+  /** quando chegou ao sino (ms); `at` pode ser o horário do fato (a impressora), não o da chegada */
+  heldAt?: number
 }
 
 const KEY = 'notch.notices'
@@ -50,9 +57,11 @@ function commit() {
   for (const listener of listeners) listener()
 }
 
-/** Novo aviso no topo da lista (mantém os últimos MAX) */
+/** Novo aviso no topo da lista (mantém os últimos MAX). Em silêncio ele é marcado `held` aqui, num lugar só (lembrete e VPN nunca; reunião só no Modo Jogo) */
 export function pushNotice(notice: Notice) {
-  notices = [notice, ...notices.filter((n) => n.id !== notice.id)].slice(0, MAX)
+  const held = isHeld(notice.source, quietNow())
+  const entry: Notice = held ? { ...notice, held: true, heldAt: Date.now() } : notice
+  notices = [entry, ...notices.filter((n) => n.id !== entry.id)].slice(0, MAX)
   commit()
 }
 

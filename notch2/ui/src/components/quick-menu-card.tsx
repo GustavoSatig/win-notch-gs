@@ -3,6 +3,9 @@ import { send } from '../lib/bridge'
 import { screenMenuLabel, screenMenuTitle } from '../lib/screens'
 import type { NotchSettings } from '../lib/settings'
 import type { useScreens } from '../hooks/use-screens'
+import { useQuietState } from '../hooks/use-quiet'
+import { QUIET_HOUR_MS } from '../lib/quiet'
+import { startManual, stopManual } from '../lib/quiet-store'
 
 interface Props {
   game: boolean
@@ -25,6 +28,7 @@ interface Props {
 
 // Menu do botão direito no cartão do notch: liga cada item do QuickMenu à ação (todo item que age fecha o menu)
 export function QuickMenuCard({ game, focusRunning, settings, saveSettings, startFocus, stopFocus, onClose, onPower, moved, docked, layoutAt, canLayout, screens }: Props) {
+  const manual = useQuietState().reasons.includes('manual')
   return (
     <QuickMenu
       game={game}
@@ -63,6 +67,13 @@ export function QuickMenuCard({ game, focusRunning, settings, saveSettings, star
         // Liga e desliga o Modo fino (só manual): o menu fecha e o notch vira linha, ou volta ao que era
         onClose()
         saveSettings({ ...settings, thin: !settings.thin })
+      }}
+      silent={manual}
+      onSilence={() => {
+        // 1 clique = 1 hora; de novo desliga (o menu fecha, como em todo item que age)
+        onClose()
+        if (manual) stopManual()
+        else startManual(QUIET_HOUR_MS / 60_000)
       }}
       screen={
         screens.multiple

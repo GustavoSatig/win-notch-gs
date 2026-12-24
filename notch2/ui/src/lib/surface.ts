@@ -5,7 +5,7 @@ import type { Layout, LayoutVariants } from './settings'
 /** Base: Neko pendurado ou sentado | faixa (notch fechado) | dock | linha fina (Modo fino, só no Modo Notch) */
 export type RestKind = 'neko' | 'strip' | 'dock' | 'thin'
 /** Cartão: aviso, menu ou painel (no Modo Notch é a própria caixa do notch; no Modo Dock fica em cima do dock) */
-export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'reminder' | 'sent' | 'focus' | 'vpnGame' | 'volume' | 'phoneClip' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'altTab' | 'screenView' | 'shortcut' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'dockOverflow' | 'appPeek' | 'panel'
+export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'reminder' | 'sent' | 'focus' | 'held' | 'vpnGame' | 'volume' | 'phoneClip' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'altTab' | 'screenView' | 'shortcut' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'dockOverflow' | 'appPeek' | 'panel'
 /** Aviso de baixa prioridade que no Modo Dock vira um trecho ao lado do Neko (o dock continua na tela) */
 export type DockNoticeKind = 'vpnGame' | 'done' | 'sent' | 'battery' | 'usage' | 'summary' | 'printer'
 
@@ -66,8 +66,10 @@ export interface SurfaceInput {
   shortcutCard: boolean
   /** algo que o celular mandou espera no cartão (link para abrir, arquivo que acabou de chegar): abaixo dos pedidos do Claude, acima de "terminou", nos dois modos */
   phoneInbox: boolean
-  /** em chamada: outro app usa o microfone ou a câmera (lib/in-call.ts). Os avisos de baixa prioridade somem, como no Modo fino */
-  inCall: boolean
+  /** o cartão ao sair do silêncio ("4 avisos no silêncio"): 20 s, abaixo do fim do foco. Não aparece no Modo fino (os avisos ficam no sino) */
+  held: boolean
+  /** silêncio de qualquer motivo que esconde os avisos de baixa prioridade (lib/quiet.ts › hush: chamada, silêncio manual, foco). Somem como no Modo fino */
+  quiet: boolean
 }
 
 export interface Surface {
@@ -79,20 +81,21 @@ export interface Surface {
 }
 
 /**
- * Modo fino e em chamada: os avisos de baixa prioridade (terminou, fila mandada, bateria, uso da IA, resumo da partida e impressora) nem entram na disputa por
+ * Modo fino e silêncio (`quiet`: chamada, silêncio manual, foco): os avisos de baixa prioridade (terminou, fila mandada, bateria, uso da IA, resumo da partida e impressora) nem entram na disputa por
  * cartão e pelo trecho ao lado do Neko no Modo Dock. Bateria, uso e impressora já ficam no sino; com o celular, "terminou" vira push (ponte, só com o fino ligado).
- * Em chamada só esses avisos somem (a tela pode estar compartilhada): o pedido e a pergunta do Claude continuam, mas o aviso mostra só a ferramenta e o projeto.
- * Continuam: pedido e pergunta do Claude, reunião, foco, volume, menus, painel, energia pedida pelo celular, tela vista, texto e arquivo do celular, atalho do celular e a prévia do dock.
+ * Em silêncio só esses avisos somem: o pedido e a pergunta do Claude continuam (em chamada, só com a ferramenta e o projeto, porque a tela pode estar compartilhada; isso é do `discreet`, não daqui).
+ * Continuam: pedido e pergunta do Claude, reunião, lembrete, foco, volume, menus, painel, energia pedida pelo celular, tela vista, texto e arquivo do celular, atalho do celular e a prévia do dock.
+ * O cartão `held` também sai da disputa nos dois casos: no Modo fino porque os avisos ficam no sino, em silêncio porque ainda não acabou.
  */
-function quiet(i: SurfaceInput): SurfaceInput {
-  return i.thin || i.inCall ? { ...i, done: 'none', sent: false, battery: false, usage: false, summary: false, printer: false } : i
+function hushed(i: SurfaceInput): SurfaceInput {
+  return i.thin || i.quiet ? { ...i, done: 'none', sent: false, battery: false, usage: false, summary: false, printer: false, held: false } : i
 }
 
 /** Cartões que aparecem sozinhos (sem clique): os botões só respondem CARD_ARM_MS depois de aparecer */
-export const SELF_CARDS: readonly CardKind[] = ['permission', 'question', 'done', 'meeting', 'reminder', 'focus', 'screenView', 'phoneInbox']
+export const SELF_CARDS: readonly CardKind[] = ['permission', 'question', 'done', 'meeting', 'reminder', 'focus', 'held', 'screenView', 'phoneInbox']
 
 // Cartão: contagem de energia do celular (vence tudo: é o único jeito de cancelar na tela) > faixa do Alt+Tab (o Alt está segurado agora) > menus (só sem pedido do Claude) > painel (com o volume numa faixa por cima) > pergunta/permissão (fora do Modo Jogo) > teclas de volume > texto do celular copiado > o que o celular mandou (link ou arquivo) > terminou > reunião > lembrete (fora do Modo Jogo) > fila mandada >
-// foco acabou > VPN ligada no Modo Jogo (só no Modo Notch) > prévia das janelas de um app (só no Modo Dock) > bateria, uso, resumo e impressora (no Modo Dock esses quatro viram trecho ao lado do Neko; "terminou" sem próximo também)
+// foco acabou > avisos retidos no silêncio > VPN ligada no Modo Jogo (só no Modo Notch) > prévia das janelas de um app (só no Modo Dock) > bateria, uso, resumo e impressora (no Modo Dock esses quatro viram trecho ao lado do Neko; "terminou" sem próximo também)
 function resolveCard(i: SurfaceInput): CardKind | null {
   const dock = i.layout === 'dock'
   const asking = i.request !== 'none'
@@ -113,6 +116,7 @@ function resolveCard(i: SurfaceInput): CardKind | null {
   if (i.reminder && !i.game) return 'reminder'
   if (!i.game && i.sent && !dock) return 'sent'
   if (i.focusDone) return 'focus'
+  if (i.held) return 'held'
   if (i.vpnGame && !dock) return 'vpnGame' // no Modo Dock vira trecho ao lado do Neko (resolveDockNotice)
   if (i.shortcutCard) return 'shortcut'
   if (dock) return i.appPeek ? 'appPeek' : i.screenCard ? 'screenView' : null
@@ -137,7 +141,7 @@ function resolveDockNotice(i: SurfaceInput): DockNoticeKind | null {
 }
 
 export function resolveSurface(input: SurfaceInput): Surface {
-  const i = quiet(input)
+  const i = hushed(input)
   const card = resolveCard(i)
   const dockNotice = resolveDockNotice(i)
   if (i.layout === 'notch') {

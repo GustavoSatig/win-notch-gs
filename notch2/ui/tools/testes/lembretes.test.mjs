@@ -260,7 +260,7 @@ const NONE = {
   game: false, focusRunning: false, claudeActive: false, dockPeek: false, attention: false,
   open: false, menu: false, appMenu: false, trayMenu: false, powerMenu: false, dockOverflow: false, appPeek: false, request: 'none', done: 'none',
   meeting: false, reminder: false, sent: false, focusDone: false, vpnGame: false, keyOsd: false, phoneClip: false, phoneInbox: false, battery: false, usage: false, summary: false, printer: false,
-  remotePower: false, altTab: false, screenView: false, screenCard: false, shortcutCard: false, inCall: false,
+  remotePower: false, altTab: false, screenView: false, screenCard: false, shortcutCard: false, quiet: false, held: false,
 }
 const s = (o) => resolveSurface({ ...NONE, ...o })
 
@@ -275,9 +275,9 @@ test('surface: o lembrete fica logo abaixo da reunião e acima de fila mandada, 
 
 test('surface: não some no Modo fino; no Modo Jogo não aparece; em chamada continua (sem o texto)', () => {
   assert.equal(s({ reminder: true, thin: true }).card, 'reminder')
-  assert.equal(s({ reminder: true, inCall: true }).card, 'reminder')
+  assert.equal(s({ reminder: true, quiet: true }).card, 'reminder')
   assert.equal(s({ reminder: true, game: true }).card, null)
-  assert.equal(s({ reminder: true, game: true, inCall: true }).card, null)
+  assert.equal(s({ reminder: true, game: true, quiet: true }).card, null)
   assert.equal(s({ reminder: true, game: false }).card, 'reminder', 'ao sair do jogo o cartão volta')
   assert.equal(s({ layout: 'dock', reminder: true }).card, 'reminder', 'no Modo Dock também')
 })
@@ -322,7 +322,7 @@ test('fila: o lembrete está em CLEAR e CARD_LABEL, então a fila não para nele
 })
 
 test('fila: em chamada a dica do chip "+N" só leva o rótulo, nunca o texto do lembrete', () => {
-  const pend = stack.pendingCards({ ...NONE, meeting: true, reminder: true, inCall: true })
+  const pend = stack.pendingCards({ ...NONE, meeting: true, reminder: true, quiet: true })
   const st = stack.cardStack(pend, 0, 0)
   const title = stack.moreTitle(st.others)
   assert.equal(title, 'Também esperando: Lembrete')
@@ -344,8 +344,9 @@ test('hook: um timer só, wake, janela visível, Modo Jogo, chamada sem som e 60
   assert.equal(r.REMINDER_SHOW_MS, 60_000)
   // Modo Jogo: vai para o sino e o cartão espera
   assert.match(hook, /if \(game\) \{\s*for \(const r of due\) if \(!noticed\.current\.has\(`\$\{r\.id\}\|\$\{r\.at\}`\)\) bell\(r, now\)/)
-  // som só fora de chamada
-  assert.match(hook, /if \(!inCallRef\.current\) send\(\{ type: 'sound', kind: 'attention' \}\)/)
+  // o som sai sempre: quem cala em silêncio e em chamada é o bridge (lib/quiet.ts), num lugar só
+  assert.match(hook, /send\(\{ type: 'sound', kind: 'attention' \}\)/)
+  assert.doesNotMatch(hook, /inCall/)
   // sem resposta: sino e sai da lista
   assert.match(hook, /bell\(r, Date\.now\(\)\)\s*removeReminder\(id\)/)
   assert.match(hook, /source: 'reminder'/)
@@ -358,7 +359,7 @@ test('cartão: 5 min, 15 min e Feito; em chamada só "Lembrete"; o canto de baix
   assert.match(peek, /cardText\(reminder, discreet\)/)
   assert.match(peek, /pb-2/, 'sobe o conteúdo para o contador da pilha ter a faixa')
   const notch = read('../../src/components/notch.tsx')
-  assert.match(notch, /discreet=\{inCall\}/)
+  assert.match(notch, /discreet=\{quiet\.discreet\}/)
   assert.match(notch, /reminder: reminders\.shown !== null/)
 })
 

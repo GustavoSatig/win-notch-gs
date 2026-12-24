@@ -36,7 +36,7 @@ export default function scenes(ctx) {
     ...(game ? ['Modo Jogo'] : []), 'Foco 25 min',
     ...(screens === 2 ? ['Outra tela'] : []),
     ...(moved ? ['Voltar pro centro'] : []),
-    docked ? 'Virar notch' : 'Virar dock', 'Modo fino', 'Desligar e mais',
+    docked ? 'Virar notch' : 'Virar dock', 'Silêncio por 1 hora', 'Modo fino', 'Desligar e mais',
   ]
 
   async function open({ docked, size, screens, moved, game }) {

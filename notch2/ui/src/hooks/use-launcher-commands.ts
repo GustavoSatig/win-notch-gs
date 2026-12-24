@@ -6,6 +6,9 @@ import type { LayoutMode, NotchSettings } from '../lib/settings'
 import type { PanelTarget } from '../lib/shell'
 import { send } from '../lib/bridge'
 import { toggleMic, useMic } from './use-mic'
+import { useQuietState } from './use-quiet'
+import { QUIET_HOUR_MS } from '../lib/quiet'
+import { startManual, stopManual } from '../lib/quiet-store'
 import type { DeviceActions } from '../components/device-panel'
 import type { useDevice } from './use-device'
 
@@ -27,9 +30,10 @@ interface Params {
 // Só usa o que já existe (botões da aba Note, menu rápido, partes do notch): nenhuma mensagem nova ao host
 export function useLauncherCommands({ capabilities, active, game, layout, controls, settings, saveSettings, deviceActions, openPart, closePanel }: Params) {
   const mic = useMic() // o rótulo do comando do microfone segue o mudo de agora
+  const manualQuiet = useQuietState().reasons.includes('manual') // "Desligar o silêncio" só existe com o silêncio manual ligado
   const launcherContext = useMemo<LauncherContext>(
-    () => ({ caps: capabilities, modules: active, game, layout, powerAvailable: controls?.powerMode != null, muted: Boolean(controls?.muted), micMuted: mic.muted === true, hibernate: canHibernate(capabilities), countdown: can(capabilities, 'powerCountdown') }),
-    [capabilities, active, game, layout, controls?.powerMode, controls?.muted, mic.muted],
+    () => ({ caps: capabilities, modules: active, game, layout, powerAvailable: controls?.powerMode != null, muted: Boolean(controls?.muted), micMuted: mic.muted === true, manualQuiet, hibernate: canHibernate(capabilities), countdown: can(capabilities, 'powerCountdown') }),
+    [capabilities, active, game, layout, controls?.powerMode, controls?.muted, mic.muted, manualQuiet],
   )
   const runLauncherCommand = (id: LauncherCommandId) => {
     // Abrem outra parte do notch: o openPart troca a aba e o painel continua aberto
@@ -80,6 +84,12 @@ export function useLauncherCommands({ capabilities, active, game, layout, contro
         return deviceActions.launch('snip')
       case 'windows.settings':
         return deviceActions.launch('settings')
+      case 'quiet.hour':
+        return startManual(QUIET_HOUR_MS / 60_000)
+      case 'quiet.hold':
+        return startManual(null)
+      case 'quiet.off':
+        return stopManual()
       case 'sound.mute':
         return deviceActions.mute(!controls?.muted)
       case 'mic.mute':

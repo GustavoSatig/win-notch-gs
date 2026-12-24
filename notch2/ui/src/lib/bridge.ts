@@ -1,5 +1,6 @@
 // Ponte com o host: mensagens JSON nos dois sentidos. Os tipos moram em contracts/messages.ts e o transporte em transport.ts
 import type { HostMessage, UiMessage } from '../contracts/messages'
+import { isMuted } from './quiet-store'
 import { detectTransport, type SendOptions, type Transport } from './transport'
 
 export type { HostMessage, UiMessage }
@@ -11,6 +12,8 @@ export const isHosted = transport.kind !== 'none'
 
 /** `options.confirm`: a pessoa confirmou na tela; no PC não muda nada, o celular manda junto (a ponte e o host exigem para ligar o Modo Jogo e esfriar a impressora) */
 export function send(message: UiMessage, options?: SendOptions) {
+  // Silêncio (jogo, chamada, manual, foco): o único lugar que cala o som. Quem pede o som não confere nada; o host só toca o que chega
+  if (message.type === 'sound' && isMuted()) return
   transport.send(message, options)
 }
 

@@ -1,7 +1,7 @@
 // Modos do notch: escondido (exibição dinâmica) | fechado | linha do Modo fino | pedido de permissão | pergunta do Claude | aviso de "terminou" |
 // reunião daqui a pouco | item da fila mandado sozinho | foco acabou | bateria baixa de um acessório | uso da IA alto | resumo da partida | menu do botão direito |
 // menu de um app do dock | menu do "^" do dock (apps em segundo plano) | prévia das janelas de um app do dock | painel aberto
-export type Mode = 'hidden' | 'closed' | 'thin' | 'permission' | 'question' | 'done' | 'meeting' | 'reminder' | 'sent' | 'focus' | 'vpnGame' | 'volume' | 'phoneClip' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'altTab' | 'screenView' | 'shortcut' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'dockOverflow' | 'appPeek' | 'open'
+export type Mode = 'hidden' | 'closed' | 'thin' | 'permission' | 'question' | 'done' | 'meeting' | 'reminder' | 'sent' | 'focus' | 'held' | 'vpnGame' | 'volume' | 'phoneClip' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'altTab' | 'screenView' | 'shortcut' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'dockOverflow' | 'appPeek' | 'open'
 // Tamanhos em px de CSS (o host converte para pixels físicos com a escala de DPI)
 export const QUESTION_MAX_H = 360 // teto do aviso de pergunta (a pergunta rola dentro dele)
 export const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
@@ -15,6 +15,7 @@ export const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   reminder: { w: 520, h: 54, r: 22 }, // lembrete vencido: texto, 5 min, 15 min e Feito (o canto de baixo à esquerda fica livre para o contador da pilha)
   sent: { w: 520, h: 54, r: 22 },
   focus: { w: 400, h: 54, r: 22 },
+  held: { w: 520, h: 54, r: 22 }, // o que ficou retido no silêncio (20 s, com o botão Ver)
   vpnGame: { w: 440, h: 54, r: 22 }, // o Modo Jogo ligou com VPN ligada (6 s)
   volume: { w: 300, h: 46, r: 22 }, // aviso das teclas de volume e mudo
   phoneClip: { w: 380, h: 46, r: 22 }, // o texto que o celular mandou já está na área de transferência (3 s, sem botões)
@@ -36,12 +37,12 @@ export const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   open: { w: 760, h: 310, r: 30 },
 }
 // Modos com botões na tela: passar o mouse não abre o painel por cima deles
-export const NO_AUTO_OPEN: readonly Mode[] = ['permission', 'question', 'menu', 'appMenu', 'trayMenu', 'powerMenu', 'dockOverflow', 'appPeek', 'focus', 'volume', 'phoneClip', 'summary', 'printer', 'screenView', 'phoneInbox', 'meeting', 'reminder', 'remotePower', 'altTab']
+export const NO_AUTO_OPEN: readonly Mode[] = ['permission', 'question', 'menu', 'appMenu', 'trayMenu', 'powerMenu', 'dockOverflow', 'appPeek', 'focus', 'volume', 'phoneClip', 'summary', 'printer', 'screenView', 'phoneInbox', 'meeting', 'reminder', 'held', 'remotePower', 'altTab']
 const MENU_MOVED_W = 432
 const MENU_BAR_W = 120 // item "Virar dock" / "Virar notch"
 const MENU_SCREEN_W = 120 // item "Outra tela" (só com mais de uma tela)
 const MENU_GAME_W = 116 // item "Modo Jogo" (só com a capacidade gameMode: sem ela, no Linux, o menu encolhe)
-const MENU_ICON_W = 38 // "Voltar pro centro" e "Virar dock/notch" só com ícone (com mais de uma tela)
+const MENU_ICON_W = 38 // "Voltar pro centro" e "Virar dock/notch" só com ícone (com mais de uma tela); o Modo fino e o silêncio sempre
 export const DONE_NEXT_W = 640
 export const CLOSED_MIN_W = 64
 /** Modo fino com o notch solto da borda (ilha): um traço curto e um pouco mais alto, para dar para pegar e arrastar */
@@ -51,8 +52,8 @@ export const THIN_WAKE_MS = 320
 
 // Largura do menu rápido (botão direito): cresce com os itens que existem agora
 export function quickMenuWidth(o: { multipleScreens: boolean; moved: boolean; canLayout: boolean; canGame?: boolean }): number {
-  // + MENU_ICON_W: o item "Modo fino" (só o ícone) existe sempre; canGame ausente conta como com Modo Jogo
-  return MENU_ICON_W - (o.canGame === false ? MENU_GAME_W : 0) + (o.multipleScreens
+  // + 2 × MENU_ICON_W: os itens "Modo fino" e "Silêncio" (só o ícone) existem sempre; canGame ausente conta como com Modo Jogo
+  return 2 * MENU_ICON_W - (o.canGame === false ? MENU_GAME_W : 0) + (o.multipleScreens
     ? SIZES.menu.w + MENU_SCREEN_W + (o.moved ? MENU_ICON_W : 0) + (o.canLayout ? MENU_ICON_W : 0)
     : (o.moved ? MENU_MOVED_W : SIZES.menu.w) + (o.canLayout ? MENU_BAR_W : 0))
 }

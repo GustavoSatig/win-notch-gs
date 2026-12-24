@@ -27,18 +27,19 @@ interface Options {
   /** ajuste "Avisos de uso" */
   on: boolean
   game: boolean
-  inCall: boolean
+  /** silêncio que esconde os avisos de baixa prioridade (lib/quiet.ts › hush): chamada, silêncio manual, foco */
+  hush: boolean
 }
 
 // "O limite do Claude voltou": guarda o limite que viu (sobrevive ao reinício do notch) e avisa uma vez, 60 s depois do horário de volta.
-// Cartão de 60 s com som e uma linha no sino. Modo Jogo: só o sino. Em chamada: só o sino (sem som, sem cartão). Modo fino: som e sino (a superfície esconde o cartão)
-export function useLimitBack({ limit, sessions, sources, tick, on, game, inCall }: Options): { alert: UsageAlert | null; dismiss: () => void } {
+// Cartão de 60 s com som e uma linha no sino. Modo Jogo: só o sino. Em silêncio: só o sino (o som quem cala é o bridge; o cartão não sai). Modo fino: som e sino (a superfície esconde o cartão)
+export function useLimitBack({ limit, sessions, sources, tick, on, game, hush }: Options): { alert: UsageAlert | null; dismiss: () => void } {
   const [fired, setFired] = useState<UsageAlert | null>(null)
   const pending = useRef<PendingLimit | null | undefined>(undefined) // undefined = ainda não leu do localStorage
-  const quiet = useRef({ on, game, inCall })
+  const quiet = useRef({ on, game })
   useEffect(() => {
-    quiet.current = { on, game, inCall }
-  }, [on, game, inCall])
+    quiet.current = { on, game }
+  }, [on, game])
 
   useEffect(() => {
     if (pending.current === undefined) {
@@ -66,7 +67,7 @@ export function useLimitBack({ limit, sessions, sources, tick, on, game, inCall 
     const text = 'Pode voltar a usar'
     pushNotice({ id: `usage:limit-back:${step.pending.since}`, source: 'usage', priority: 'high', title: LIMIT_BACK_TITLE, text, actions: [], at: now, color: levelColor(0) })
     if (quiet.current.game) return
-    if (!quiet.current.inCall) send({ type: 'sound', kind: 'attention' })
+    send({ type: 'sound', kind: 'attention' })
     // level e percent não valem num aviso `back`; os campos existem só porque o tipo os pede
     setFired({ key: `limit-back:${step.pending.since}`, sourceName: 'Claude', windowLabel: '', percent: 0, level: USAGE_LEVELS[0], resetsAt: null, at: now, back: true })
   }, [tick, limit, sessions, sources])
@@ -74,6 +75,6 @@ export function useLimitBack({ limit, sessions, sources, tick, on, game, inCall 
   const dismiss = useCallback(() => setFired(null), [])
 
   // O cartão dura 60 s pelo relógio lento (sem timer): some no primeiro tick depois disso
-  const visible = fired && on && !game && !inCall && backCardVisible(fired.at, tick) ? fired : null
+  const visible = fired && on && !game && !hush && backCardVisible(fired.at, tick) ? fired : null
   return { alert: visible, dismiss }
 }

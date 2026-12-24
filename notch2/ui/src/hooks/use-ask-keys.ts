@@ -30,7 +30,8 @@ interface UseAskKeysInput {
   ask: PermissionRequest | undefined
   /** o cartão de permissão está na tela (qualquer janela) */
   shown: boolean
-  inCall: boolean
+  /** o texto do pedido está escondido (em chamada): sem teclas, não dá para decidir o que não se vê (lib/quiet.ts › discreet) */
+  discreet: boolean
   extraOpen: boolean
   /** a trava de clique do cartão (350 ms) já passou */
   armed: boolean
@@ -39,7 +40,7 @@ interface UseAskKeysInput {
 }
 
 /** Registra os atalhos no host para o pedido da tela e age no aperto. Devolve quais teclas valem agora (as dicas dos botões) */
-export function useAskKeys({ on, ask, shown, inCall, extraOpen, armed, onAllow, onDeny }: UseAskKeysInput): { allow: boolean; deny: boolean } {
+export function useAskKeys({ on, ask, shown, discreet, extraOpen, armed, onAllow, onDeny }: UseAskKeysInput): { allow: boolean; deny: boolean } {
   // O cartão parado: recomeça ao trocar de pedido, ao ser coberto (Alt+Tab, volume, outro aviso) e ao voltar do sono
   const watching = shown && ask ? ask.id : ''
   const [epoch, setEpoch] = useState(0)
@@ -67,7 +68,7 @@ export function useAskKeys({ on, ask, shown, inCall, extraOpen, armed, onAllow, 
   }, [])
   const settled = Boolean(watching) && settledKey === `${watching}|${epoch}`
 
-  const target = askKeysTarget({ on, ask, shown, inCall, extraOpen, settled })
+  const target = askKeysTarget({ on, ask, shown, discreet, extraOpen, settled })
   const id = target?.id ?? null
   const allow = target?.allow ?? false
 

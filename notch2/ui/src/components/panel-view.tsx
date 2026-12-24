@@ -1,5 +1,6 @@
 import { useState, type ComponentProps, type Dispatch, type JSXElementConstructor, type SetStateAction } from 'react'
-import { Bell, Pencil, Settings } from 'lucide-react'
+import { Bell, BellOff, Pencil, Settings } from 'lucide-react'
+import { useQuietState } from '../hooks/use-quiet'
 import { motion } from 'motion/react'
 import { ScreenViewStop } from './screen-view-stop'
 import { PanelPower } from './panel-power'
@@ -142,6 +143,7 @@ export function PanelView(p: PanelViewProps) {
   const { agendaBetween, queueTargets, queueActions, queueProject, queueOrigin, launcher, onCommand, onNeedDevice, onFocusSession, onMediaAction, onFocusMedia, onDecide, onAnswer, onOpen, onAlways } = p
   // Modo de edição da aba Controle (lápis do cabeçalho): só no PC e só com a aba Controle à vista; trocar de aba ou abrir Ajustes, Avisos ou Janelas sai dele
   const remote = useRemote()
+  const silent = useQuietState().reasons.length > 0 // o sino vira BellOff com qualquer motivo de silêncio (jogo, chamada, manual, foco)
   const [controlEditing, setControlEditing] = useState(false)
   const onControlTab = activeTab === 'device' && !settingsOpen && !noticesOpen && !windowsOpen
   if (controlEditing && (!onControlTab || remote)) setControlEditing(false)
@@ -254,7 +256,7 @@ export function PanelView(p: PanelViewProps) {
         )}
         <button
           type="button"
-          title="Avisos"
+          title={silent ? 'Avisos (em silêncio)' : 'Avisos'}
           onClick={() => {
             setSettingsOpen(false)
             setWindowsOpen(false)
@@ -263,7 +265,7 @@ export function PanelView(p: PanelViewProps) {
           }}
           className={`relative mr-1 grid size-7 place-items-center rounded-full transition hover:bg-white/10 hover:text-white ${noticesOpen ? 'bg-white/[0.14] text-white' : 'text-white/50'}`}
         >
-          <Bell size={14.5} />
+          {silent ? <BellOff size={14.5} /> : <Bell size={14.5} />}
           {unread > 0 && <span className="absolute top-1 right-1.5 size-[7px] rounded-full bg-amber-300 ring-2 ring-[color:var(--bg-mid,#0d0d12)]" />}
         </button>
         <button

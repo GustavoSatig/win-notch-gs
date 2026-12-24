@@ -17,7 +17,7 @@ const NONE = {
   game: false, focusRunning: false, claudeActive: false, dockPeek: false, attention: false,
   open: false, menu: false, appMenu: false, trayMenu: false, powerMenu: false, dockOverflow: false, appPeek: false, request: 'none', done: 'none',
   meeting: false, reminder: false, sent: false, focusDone: false, vpnGame: false, keyOsd: false, phoneClip: false, phoneInbox: false, battery: false, usage: false, summary: false, printer: false,
-  remotePower: false, altTab: false, screenView: false, screenCard: false, shortcutCard: false, inCall: false,
+  remotePower: false, altTab: false, screenView: false, screenCard: false, shortcutCard: false, quiet: false, held: false,
 }
 const pend = (o) => stack.pendingCards({ ...NONE, ...o })
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
@@ -53,7 +53,7 @@ test('painel, menus, volume, Alt+Tab e energia do celular não contam (cobrem a 
 
 test('em chamada e no Modo fino: bateria, uso, resumo, terminou e fila mandada ficam de fora; reunião e pedido continuam', () => {
   const all = { request: 'permission', meeting: true, battery: true, usage: true, summary: true, printer: true, done: 'plain', sent: true }
-  assert.deepEqual(pend({ ...all, inCall: true }), ['permission', 'meeting'])
+  assert.deepEqual(pend({ ...all, quiet: true }), ['permission', 'meeting'])
   assert.deepEqual(pend({ ...all, thin: true }), ['permission', 'meeting'])
 })
 
@@ -135,7 +135,7 @@ test('as setas dão a volta nas pontas e partem do pedido que está na tela', ()
 })
 
 test('o atalho só vale para o pedido escolhido na tela: a tecla do outro pedido é ignorada', () => {
-  const input = (ask) => ({ on: true, ask, shown: true, inCall: false, extraOpen: false, settled: true })
+  const input = (ask) => ({ on: true, ask, shown: true, discreet: false, extraOpen: false, settled: true })
   const onA = keys.askKeysTarget(input(req('a')))
   const onB = keys.askKeysTarget(input(req('b')))
   assert.deepEqual(onA, { id: 'a', allow: true })
@@ -147,7 +147,7 @@ test('o atalho só vale para o pedido escolhido na tela: a tecla do outro pedido
 })
 
 test('trocar de pedido recomeça os 1,5 s: o Permitir volta a ficar bloqueado e só o Negar vale', () => {
-  const input = (ask, settled) => ({ on: true, ask, shown: true, inCall: false, extraOpen: false, settled })
+  const input = (ask, settled) => ({ on: true, ask, shown: true, discreet: false, extraOpen: false, settled })
   assert.deepEqual(keys.askKeysTarget(input(req('a'), true)), { id: 'a', allow: true })
   assert.deepEqual(keys.askKeysTarget(input(req('b'), false)), { id: 'b', allow: false })
   assert.equal(keys.acceptAskKey({ id: 'b', allow: false }, true, { id: 'b', action: 'allow' }), false)

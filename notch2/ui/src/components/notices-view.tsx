@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { AlarmClock, BatteryLow, Bell, Briefcase, CalendarClock, ChevronLeft, Gauge, Mail, Printer, ShieldAlert, Trash2, Video, Workflow } from 'lucide-react'
+import { AlarmClock, BatteryLow, Bell, BellOff, Bot, Briefcase, CalendarClock, ChevronLeft, Gamepad2, Gauge, Mail, Printer, ShieldAlert, Trash2, Video, Workflow } from 'lucide-react'
 import { clearNotices, markNoticesSeen, type Notice, type NoticeSource } from '../lib/notices'
 import { feedCount, whenLabel } from '../lib/notif-feed'
 import { useNotifFeed } from '../hooks/use-notif-feed'
@@ -7,6 +7,9 @@ import { NotifFeedView } from './notif-feed-view'
 import { useReminderList } from '../hooks/use-reminders'
 import { whenLabel as reminderWhen } from '../lib/reminders'
 import { removeReminder } from '../lib/reminders-store'
+import { useQuietState } from '../hooks/use-quiet'
+import { manualLine, REASON_LABEL, QUIET_HOUR_MS } from '../lib/quiet'
+import { startManual, stopManual } from '../lib/quiet-store'
 
 /** Pedido de quem abriu os Avisos já na seção Windows (selo ou menu de um app do dock): o filtro é a chave do app no dock; key muda a cada pedido */
 export interface NoticesRequest {
@@ -26,8 +29,8 @@ interface NoticesViewProps {
   onClosePanel: () => void
 }
 
-const ICONS: Record<NoticeSource, typeof Bell> = { meeting: CalendarClock, battery: BatteryLow, email: Mail, usage: Gauge, agent: Workflow, work: Briefcase, printer: Printer, vpn: ShieldAlert, reminder: AlarmClock }
-const SOURCE_COLOR: Record<NoticeSource, string> = { meeting: '#7DD3FC', battery: '#FDA4AF', email: '#C4B5FD', usage: '#FCD34D', agent: '#A78BFA', work: '#93C5FD', printer: '#FDBA74', vpn: '#FCD34D', reminder: '#7DD3FC' }
+const ICONS: Record<NoticeSource, typeof Bell> = { meeting: CalendarClock, battery: BatteryLow, email: Mail, usage: Gauge, agent: Workflow, work: Briefcase, printer: Printer, vpn: ShieldAlert, reminder: AlarmClock, claude: Bot, game: Gamepad2 }
+const SOURCE_COLOR: Record<NoticeSource, string> = { meeting: '#7DD3FC', battery: '#FDA4AF', email: '#C4B5FD', usage: '#FCD34D', agent: '#A78BFA', work: '#93C5FD', printer: '#FDBA74', vpn: '#FCD34D', reminder: '#7DD3FC', claude: '#A78BFA', game: '#4ADE80' }
 
 // Central de avisos: duas seções. "Notch": os últimos avisos do notch (reuniões, bateria, uso da IA, subagentes), do mais novo para o mais velho.
 // "Windows": as notificações pendentes na Central do Windows (notif-feed-view.tsx), só com a capacidade notifList.
@@ -39,6 +42,7 @@ export function NoticesView({ notices, now, onJoinCall, onBack, windows, request
   const { feed, hide, hideApp, restore, open } = useNotifFeed(windows)
   const windowsCount = feedCount(feed)
   const reminders = useReminderList() // os que ainda vão disparar (bloco no topo, com Cancelar)
+  const quiet = useQuietState()
   const shown: 'notch' | 'windows' = !windows ? 'notch' : (tab ?? (notices.length === 0 && windowsCount > 0 ? 'windows' : 'notch'))
 
   // Abriu a lista: o que está nela deixa de ser novo (sai o pontinho do sino)
@@ -71,6 +75,7 @@ export function NoticesView({ notices, now, onJoinCall, onBack, windows, request
         )}
         {shown === 'notch' && <span className="text-[11.5px] text-white/40">últimos {notices.length || ''}</span>}
         <span className="flex-1" />
+        <SilenceControl quiet={quiet} />
         {shown === 'notch' && notices.length > 0 && (
           <button
             type="button"
@@ -156,6 +161,41 @@ export function NoticesView({ notices, now, onJoinCall, onBack, windows, request
         )}
       </section>
     </div>
+  )
+}
+
+/** Silêncio por 1 hora, no cabeçalho dos Avisos. Ligado: "até 15:40" (ou "Até eu desligar"), "Até eu desligar" e "Desligar". Vale só para o notch: os avisos do Windows continuam */
+function SilenceControl({ quiet }: { quiet: ReturnType<typeof useQuietState> }) {
+  const manual = quiet.reasons.includes('manual')
+  const other = !manual && quiet.reason ? REASON_LABEL[quiet.reason] : null
+  const pill = 'flex h-6 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition'
+  const title = 'Cala o som e os avisos do notch. Os avisos do próprio Windows continuam aparecendo'
+  if (!manual) {
+    return (
+      <>
+        {other && <span className="text-[11px] text-white/45">{other}</span>}
+        <button type="button" title={title} onClick={() => startManual(QUIET_HOUR_MS / 60_000)} className={`${pill} bg-white/[0.07] text-white/80 hover:bg-white/[0.14] hover:text-white`}>
+          <BellOff size={12} />
+          Silêncio 1 h
+        </button>
+      </>
+    )
+  }
+  return (
+    <>
+      <span className="flex items-center gap-1 text-[11px] font-semibold text-sky-200 tabular-nums" title={title}>
+        <BellOff size={12} />
+        {manualLine(quiet.until)} · só o notch
+      </span>
+      {quiet.until !== null && (
+        <button type="button" onClick={() => startManual(null)} className={`${pill} text-white/55 hover:bg-white/10 hover:text-white`}>
+          Até eu desligar
+        </button>
+      )}
+      <button type="button" onClick={stopManual} className={`${pill} bg-sky-400/15 text-sky-200 hover:bg-sky-400/25`}>
+        Desligar
+      </button>
+    </>
   )
 }
 

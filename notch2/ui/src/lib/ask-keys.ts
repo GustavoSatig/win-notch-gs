@@ -29,7 +29,8 @@ export interface AskKeysInput {
   ask: AskKeysRequest | undefined
   /** o cartão de permissão está na tela agora (nem painel aberto, nem coberto por outro aviso) */
   shown: boolean
-  inCall: boolean
+  /** o texto do pedido está escondido (em chamada): sem teclas, não dá para decidir o que não se vê (lib/quiet.ts › discreet) */
+  discreet: boolean
   /** o campo "Diga o motivo" ou a linha do "Sempre" está aberto */
   extraOpen: boolean
   /** o cartão está parado na tela há ASK_KEYS_SETTLE_MS */
@@ -49,7 +50,7 @@ export interface AskKeysTarget {
  */
 export function askKeysTarget(input: AskKeysInput): AskKeysTarget | null {
   const { ask } = input
-  if (!input.on || !ask || !input.shown || input.inCall || input.extraOpen) return null
+  if (!input.on || !ask || !input.shown || input.discreet || input.extraOpen) return null
   if (!ask.writable || ask.queue || ask.plan || ask.questions || isDesktopAppRequest(ask.id)) return null
   return { id: ask.id, allow: input.settled && ask.danger === null && !ask.cut }
 }

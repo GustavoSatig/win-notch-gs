@@ -15,7 +15,7 @@ const { canAskKeys } = await import('../../src/lib/capabilities.ts')
 const { MIRROR_KIND, RELAY_KIND, REMOTE_CAPS } = await import('../../src/lib/remote.ts')
 
 const ok = { id: 'a1', writable: true, queue: false, plan: undefined, questions: undefined, danger: null, cut: false }
-const input = (over = {}, ask = {}) => ({ on: true, ask: { ...ok, ...ask }, shown: true, inCall: false, extraOpen: false, settled: true, ...over })
+const input = (over = {}, ask = {}) => ({ on: true, ask: { ...ok, ...ask }, shown: true, discreet: false, extraOpen: false, settled: true, ...over })
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
 test('tabela verdade: tudo certo e cartÃ£o parado = Negar e Permitir', () => {
@@ -37,7 +37,7 @@ test('nada registrado (null): ajuste ou capacidade desligados, sem pedido, cartÃ
   assert.equal(keys.askKeysTarget(input({ on: false })), null)
   assert.equal(keys.askKeysTarget(input({ ask: undefined })), null)
   assert.equal(keys.askKeysTarget(input({ shown: false })), null)
-  assert.equal(keys.askKeysTarget(input({ inCall: true })), null)
+  assert.equal(keys.askKeysTarget(input({ discreet: true })), null)
   assert.equal(keys.askKeysTarget(input({ extraOpen: true })), null)
 })
 

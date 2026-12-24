@@ -104,10 +104,10 @@ test('o aviso do microfone usa o cartão de volume: a prioridade dos cartões n�
     game: false, focusRunning: false, claudeActive: false, dockPeek: false, attention: false,
     open: false, menu: false, appMenu: false, trayMenu: false, powerMenu: false, appPeek: false, request: 'none', done: 'none',
     meeting: false, sent: false, focusDone: false, vpnGame: false, keyOsd: false, phoneClip: false, battery: false, usage: false, summary: false, printer: false,
-    remotePower: false, altTab: false, screenView: false, screenCard: false, shortcutCard: false, phoneInbox: false, inCall: false,
+    remotePower: false, altTab: false, screenView: false, screenCard: false, shortcutCard: false, phoneInbox: false, quiet: false, held: false,
   }
   assert.equal(resolveSurface({ ...NONE, keyOsd: true }).card, 'volume')
-  assert.equal(resolveSurface({ ...NONE, keyOsd: true, inCall: true }).card, 'volume', 'o aviso aparece também em chamada (é onde o mudo importa)')
+  assert.equal(resolveSurface({ ...NONE, keyOsd: true, quiet: true }).card, 'volume', 'o aviso aparece também em chamada (é onde o mudo importa)')
   assert.equal(resolveSurface({ ...NONE, keyOsd: true, request: 'permission' }).card, 'permission')
   assert.equal(resolveSurface({ ...NONE, keyOsd: true, layout: 'dock', variant: { notch: 'strip', dock: 'full' } }).card, 'volume')
 })

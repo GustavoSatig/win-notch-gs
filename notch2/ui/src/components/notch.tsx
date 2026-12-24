@@ -29,7 +29,7 @@ import { useReminders } from '../hooks/use-reminders'
 import type { NoticesRequest } from './notices-view'
 import { NekoStyleContext, NekoWorkContext, resolveMoodStyle } from '../lib/neko-style'
 import { NekoSkinProvider } from './neko-skin-provider'
-import { finishedWorkMs, formatLimitUntil, moodFor, questionPeekHeight } from '../lib/claude'
+import { finishedWorkMs, formatLimitUntil, moodFor, questionPeekHeight, type ClaudeSession } from '../lib/claude'
 import { permissionHeight, planPeekHeightGuess, surfaceRequest } from '../lib/ask'
 import { useAskExtra } from '../hooks/use-ask-extra'
 import { useAskKeys } from '../hooks/use-ask-keys'
@@ -94,6 +94,10 @@ import { useDockAutoHide } from '../hooks/use-dock-autohide'
 import { dockOverflowSize } from '../lib/dock-overflow'
 import { magnifyActive, magnifyPop } from '../lib/dock-magnify'
 import { useInCall } from '../hooks/use-privacy'
+import { useQuiet } from '../hooks/use-quiet'
+import { HeldPeek } from './held-peek'
+import { pushNotice } from '../lib/notices'
+import { quietNow, setQuietInputs } from '../lib/quiet-store'
 import { useClickArea, view } from '../hooks/use-click-area'
 import { useAnswers } from '../hooks/use-answers'
 import { useDeviceActions } from '../hooks/use-device-actions'
@@ -104,6 +108,7 @@ import { useDockWindow } from '../hooks/use-dock-window'
 import { ModulesContext, useActiveModules } from '../hooks/use-modules'
 import { can, canAskKeys, canDockWindow, canWallpaper } from '../lib/capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
+import type { GameSummary } from '../lib/settings'
 import { panelView, type PanelTarget } from '../lib/shell'
 import { currentPane, panelCeiling, panelHeight, type PanelPlace } from '../lib/panel-size'
 import { sizeTransition } from '../lib/motion'
@@ -216,17 +221,23 @@ export function Notch() {
   const shown = useRef({ open: false, settings: false, calendar: false, notices: false, windows: false, tab: 'now' as string, pane: 'windows' as string })
   const queueSize = useRef(0)
 
-  // Em chamada (outro app usando o microfone ou a câmera): sem som de aviso e avisos discretos (lib/in-call.ts). O ref é para os callbacks lerem o valor de agora
+  // Em chamada (outro app usando o microfone ou a câmera): é um dos motivos do silêncio (lib/quiet.ts, useQuiet mais abaixo). O que a chamada muda no pedido do Claude vem de `quiet.discreet` (lib/in-call.ts)
   const capabilities = useCapabilities()
   const inCall = useInCall(can(capabilities, 'privacyUse'))
-  const inCallNow = useRef(inCall)
-  useEffect(() => {
-    inCallNow.current = inCall
-  }, [inCall])
+  // As sessões de agora, para quem precisa do nome da sessão antes de `useClaude` devolvê-las
+  const sessionsRef = useRef<ClaudeSession[]>([])
 
+  // "Terminou": o som não confere nada (o bridge cala em silêncio). Em silêncio ou no Modo Jogo o cartão não aparece e o aviso fica no sino, com o tópico ou o projeto (nunca o resumo)
   const showDone = useCallback((sessionId: string) => {
     window.clearTimeout(doneTimer.current)
-    if (!inCallNow.current) send({ type: 'sound', kind: 'done' })
+    send({ type: 'sound', kind: 'done' })
+    const state = quietNow()
+    if (state.hush || state.reasons.includes('game')) {
+      const session = sessionsRef.current.find((s) => s.id === sessionId)
+      const name = session ? session.topic || session.project : ''
+      pushNotice({ id: `claude-done:${sessionId}`, source: 'claude', priority: 'normal', title: name ? `${name} terminou` : 'O Claude terminou', text: 'Terminou', actions: [], at: Date.now() })
+      return
+    }
     setDonePeek(sessionId)
     doneTimer.current = window.setTimeout(() => setDonePeek(null), queueSize.current ? DONE_NEXT_PEEK_MS : DONE_PEEK_MS)
   }, [])
@@ -236,7 +247,8 @@ export function Notch() {
   const focusDoneTimer = useRef<number | undefined>(undefined)
   const onFocusDone = useCallback((minutes: number) => {
     window.clearTimeout(focusDoneTimer.current)
-    send({ type: 'sound', kind: 'focus' })
+    setQuietInputs({ focus: false }) // o foco acabou de acabar: sem isto ele mesmo ainda contaria como silêncio e calaria o próprio aviso
+    send({ type: 'sound', kind: 'focus' }) // o bridge cala em silêncio; o cartão aparece sempre
     setFocusDone(minutes)
     focusDoneTimer.current = window.setTimeout(() => setFocusDone(null), FOCUS_PEEK_MS)
   }, [])
@@ -345,6 +357,7 @@ export function Notch() {
     if (open && tab === 'device') refreshBattery()
   }, [open, tab, refreshBattery])
   const game = useGameMode()
+  const { quiet, held, dismissHeld } = useQuiet({ game, call: inCall, focus: Boolean(focus) }) // a fonte única de "quieto ou não" (lib/quiet.ts); nesta fase `focus` é o timer que já existe
   const motionLevel = useResolvedMotion(game, settings.look.motion) // Modo Jogo = economia; senão vale a escolha dos Ajustes (automático: o Windows decide)
   useApplyLook(settings.look, moodStyle.color) // cor de destaque no elemento raiz
   const appearance = lookView(settings.look, moodStyle.color)
@@ -357,14 +370,14 @@ export function Notch() {
   useAgentNotices(agentGroups, sessions)
   const { alert: levelAlert, dismiss: dismissLevel } = useUsageAlerts(usageState.sources, settings.usageAlerts, game)
   // "O limite do Claude voltou" usa o mesmo cartão de uso (a volta, quando sai, vem na frente do aviso de nível)
-  const limitBack = useLimitBack({ limit, sessions, sources: usageState.sources, tick, on: settings.usageAlerts.on, game, inCall })
+  const limitBack = useLimitBack({ limit, sessions, sources: usageState.sources, tick, on: settings.usageAlerts.on, game, hush: quiet.hush })
   const usageAlert = limitBack.alert ?? levelAlert
   const dismissUsage = () => {
     limitBack.dismiss()
     dismissLevel()
   }
   const { alert: meetingAlert, dismiss: dismissMeeting } = useMeetingAlerts(agendaBetween, settings.meetingAlerts && active.agenda, game)
-  const reminders = useReminders(game, inCall) // lembretes com soneca (> lembrar 15m ...): um timer só, cartão de 60 s
+  const reminders = useReminders(game) // lembretes com soneca (> lembrar 15m ...): um timer só, cartão de 60 s
   const { notices, unread } = useNotices()
   const miniSystem = useMiniSystem()
   const miniPower = useMiniPower()
@@ -401,6 +414,25 @@ export function Notch() {
   const lastAsk = useRef<string | undefined>(undefined)
   const { items: queue, targets: queueTargetList, sent: queueSent, dismissSent, actions: queueActions } = useQueue()
   const appsState = useApps()
+  useEffect(() => {
+    sessionsRef.current = sessions
+  }, [sessions])
+  // Fila mandada e resumo da partida: em silêncio ou no Modo Jogo o cartão não aparece (lib/surface.ts) e o aviso fica no sino, sem o texto do prompt
+  const sentNoticed = useRef<string | null>(null)
+  const sentLabel = queueSent ? (queueTargetList.find((t) => t.id === queueSent.session)?.label ?? 'Claude Code') : ''
+  useEffect(() => {
+    if (!queueSent || sentNoticed.current === queueSent.id) return
+    sentNoticed.current = queueSent.id
+    const state = quietNow()
+    if (state.hush || state.reasons.includes('game')) pushNotice({ id: `queue-sent:${queueSent.id}`, source: 'claude', priority: 'normal', title: 'Fila mandada', text: sentLabel, actions: [], at: Date.now() })
+  }, [queueSent, sentLabel])
+  const summaryNoticed = useRef<GameSummary | null>(null)
+  useEffect(() => {
+    if (!summary || summaryNoticed.current === summary) return
+    summaryNoticed.current = summary
+    const state = quietNow()
+    if (state.hush || state.reasons.includes('game')) pushNotice({ id: `game-summary:${Date.now()}`, source: 'game', priority: 'normal', title: 'Resumo da partida', text: `${summary.app} · ${Math.round(summary.avg)} FPS em média`, actions: [], at: Date.now() })
+  }, [summary])
   // Próximo da sessão que terminou: o primeiro dela ou de qualquer sessão (itens de outra sessão não aparecem)
   const nextPrompt = doneSession ? nextForSession(queue, doneSession.id) : undefined
   // Projeto e origem da sessão mais recente: "usar" um prompt da fila foca o VS Code dele (ou o app Claude Desktop)
@@ -444,13 +476,14 @@ export function Notch() {
     usage: Boolean(usageAlert),
     summary: Boolean(summary),
     printer: Boolean(printer.alert),
+    held: Boolean(held),
     remotePower: Boolean(remotePower.countdown),
     altTab: altTab.visible,
     screenView: screenShare.share.on,
     screenCard: screenShare.card,
     shortcutCard: Boolean(shortcutRun || appClose),
     phoneInbox: phoneInbox.card !== null,
-    inCall,
+    quiet: quiet.hush,
   }
   // O host só observa as janelas com o dock à mostra (no Dock · Neko, só com o mouse em cima, um aviso ou um cartão)
   // ou, no Modo Notch, com o painel aberto na aba Apps (prévia das janelas dos fixados)
@@ -580,12 +613,12 @@ export function Notch() {
     if (mode === 'powerMenu') return { ...SIZES.powerMenu, w: menus.x === null ? Math.max(DOCK_MENU_W, menuW) : DOCK_MENU_W, h: powerMenuHeight(capabilities.platform, powerOpts) }
     if (mode === 'dockOverflow') return { ...SIZES.dockOverflow, ...dockOverflowSize(overflowApps.length, view(cardWin)) }
     if (mode === 'appPeek' && peekW) return { ...SIZES.appPeek, w: peekW, h: peekH }
-    if (mode === 'question') return inCall ? SIZES.permission : { ...SIZES.question, h: questionH }  // em chamada a pergunta vira uma linha só (sem texto nem opções)
-    if (mode === 'permission') return inCall ? SIZES.permission : { ...SIZES.permission, h: permissionHeight(askExtra.reasonOpen || askExtra.alwaysOpen, askDanger) } // o perigoso é mais alto; o campo "Diga o motivo" ou a linha do "Sempre" aberta acrescenta uma linha
+    if (mode === 'question') return quiet.discreet ? SIZES.permission : { ...SIZES.question, h: questionH }  // em chamada a pergunta vira uma linha só (sem texto nem opções)
+    if (mode === 'permission') return quiet.discreet ? SIZES.permission : { ...SIZES.permission, h: permissionHeight(askExtra.reasonOpen || askExtra.alwaysOpen, askDanger) } // o perigoso é mais alto; o campo "Diga o motivo" ou a linha do "Sempre" aberta acrescenta uma linha
     if (mode === 'menu') return { ...SIZES.menu, w: menuW }
     if (mode === 'done' && nextPrompt) return { ...SIZES.done, w: DONE_NEXT_W }
     return SIZES[mode]
-  }, [mode, panelH, floating, closedW, questionH, askExtra.reasonOpen, askExtra.alwaysOpen, askDanger, inCall, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform, powerOpts, menus.x, altLayout.w, altLayout.h, overflowApps.length, cardWin])
+  }, [mode, panelH, floating, closedW, questionH, askExtra.reasonOpen, askExtra.alwaysOpen, askDanger, quiet.discreet, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform, powerOpts, menus.x, altLayout.w, altLayout.h, overflowApps.length, cardWin])
   // "Os dois": tamanho do cartão da janela do dock (menus e prévia de um ícone, menu rápido e painel; os avisos são do notch)
   const dockSideSize = useMemo(() => {
     switch (dockSideKind) {
@@ -619,7 +652,7 @@ export function Notch() {
   // Pedido ou pergunta nova do Claude: som (o host só toca com "som" ligado e fora do Modo Jogo)
   const askId = ask?.id
   useEffect(() => {
-    if (askId && askId !== lastAsk.current && !inCallNow.current) send({ type: 'sound', kind: 'attention' })
+    if (askId && askId !== lastAsk.current) send({ type: 'sound', kind: 'attention' }) // o pedido atravessa o silêncio, sempre sem som (o bridge cala)
     lastAsk.current = askId
   }, [askId])
 
@@ -722,7 +755,7 @@ export function Notch() {
     on: canAskKeys(capabilities) && settings.askKeys,
     ask,
     shown: card === 'permission' || dockSideKind === 'permission',
-    inCall,
+    discreet: quiet.discreet,
     extraOpen: askExtra.reasonOpen || askExtra.alwaysOpen,
     armed,
     onAllow: (request) => decide(request, 'permitir'),
@@ -1026,13 +1059,13 @@ export function Notch() {
       ),
     permission: shows('permission') && ask &&
         (ask.queue ? (
-          <QueueAskPeek request={ask} onAnswer={(yes) => decide(ask, yes ? 'permitir' : 'negar')} onOpen={openNow} discreet={inCall} />
+          <QueueAskPeek request={ask} onAnswer={(yes) => decide(ask, yes ? 'permitir' : 'negar')} onOpen={openNow} discreet={quiet.discreet} />
         ) : (
           <PermissionPeek
             request={ask}
             onDecide={(d, message) => decide(ask, d, message)}
             onOpen={openNow}
-            discreet={inCall}
+            discreet={quiet.discreet}
             reasonOpen={askExtra.reasonOpen}
             onOpenReason={askExtra.openReason}
             onCloseReason={askExtra.closeReason}
@@ -1046,8 +1079,8 @@ export function Notch() {
         )),
     question: (
       <>
-        {shows('question') && ask && inCall && <DiscreetQuestionPeek request={ask} onOpen={openNow} onTerminal={() => decide(ask, 'terminal')} />}
-        {shows('question') && ask && !inCall && ask.plan && (
+        {shows('question') && ask && quiet.discreet && <DiscreetQuestionPeek request={ask} onOpen={openNow} onTerminal={() => decide(ask, 'terminal')} />}
+        {shows('question') && ask && !quiet.discreet && ask.plan && (
           <PlanPeek
             key={ask.id}
             request={{ ...ask, plan: ask.plan }}
@@ -1063,7 +1096,7 @@ export function Notch() {
             onHeight={setQuestionMeasured}
           />
         )}
-        {shows('question') && ask && !inCall && !ask.plan && (
+        {shows('question') && ask && !quiet.discreet && !ask.plan && (
           <QuestionPeek key={ask.id} request={ask} onAnswer={(a, free) => answer(ask, a, free)} onTerminal={() => decide(ask, 'terminal')} onTyping={setTyping} onHeight={setQuestionMeasured} />
         )}
       </>
@@ -1107,10 +1140,20 @@ export function Notch() {
           onClose={() => setFocusDone(null)}
         />
       ),
+    held: shows('held') && held && (
+      <HeldPeek
+        line={held.line}
+        onSee={() => {
+          dismissHeld()
+          openPart('notices')
+        }}
+        onClose={dismissHeld}
+      />
+    ),
     volume: shows('volume') && keyOsd && <KeyOsd info={keyOsd} />,
     phoneClip: shows('phoneClip') && phoneClip && <PhoneClipCard item={phoneClip} />,
     meeting: shows('meeting') && meetingAlert && <MeetingPeek alert={meetingAlert} onJoin={agendaActions.joinCall} onClose={dismissMeeting} />,
-    reminder: shows('reminder') && reminders.shown && <ReminderPeek reminder={reminders.shown} discreet={inCall} onSnooze={(minutes) => reminders.snooze(reminders.shown!.id, minutes)} onDone={() => reminders.done(reminders.shown!.id)} />,
+    reminder: shows('reminder') && reminders.shown && <ReminderPeek reminder={reminders.shown} discreet={quiet.discreet} onSnooze={(minutes) => reminders.snooze(reminders.shown!.id, minutes)} onDone={() => reminders.done(reminders.shown!.id)} />,
     battery: shows('battery') && batteryAlert && <BatteryPeek device={batteryAlert} onClose={dismissBattery} />,
     usage: shows('usage') && usageAlert && <UsagePeek alert={usageAlert} onClose={dismissUsage} />,
     summary: shows('summary') && summary && <GameSummaryPeek summary={summary} onClose={clearSummary} />,

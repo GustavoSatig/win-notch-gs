@@ -20,6 +20,7 @@ const OWNER: Record<CardKind, Owner> = {
   reminder: 'notch', // em "Os dois" o lembrete só aparece no notch (e o hook roda uma vez só)
   sent: 'notch',
   focus: 'notch',
+  held: 'notch', // o cartão ao sair do silêncio é só do notch ("Os dois": o dock não mostra aviso)
   vpnGame: 'notch',
   volume: 'notch',
   phoneClip: 'notch',

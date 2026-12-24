@@ -1,5 +1,5 @@
 import { useCan } from '../hooks/use-capabilities'
-import { Gamepad2, LocateFixed, Minus, MonitorUp, PanelBottom, PanelTop, Power, Timer, type LucideIcon } from 'lucide-react'
+import { BellOff, Gamepad2, LocateFixed, Minus, MonitorUp, PanelBottom, PanelTop, Power, Timer, type LucideIcon } from 'lucide-react'
 
 interface QuickMenuProps {
   game: boolean
@@ -22,12 +22,15 @@ interface QuickMenuProps {
   thin?: boolean
   /** liga e desliga o Modo fino (só ícone: a largura do menu conta com ele em quickMenuWidth) */
   onThin?: () => void
+  /** silêncio manual ligado (o item fica azul) e o clique que liga por 1 hora ou desliga (só ícone: a largura do menu conta com ele em quickMenuWidth) */
+  silent?: boolean
+  onSilence?: () => void
   /** só com mais de uma tela: manda o notch para a próxima (com ele, "centro" e "virar" viram só ícone para caber) */
   screen?: { label: string; title: string; onClick: () => void }
 }
 
 // Menu do botão direito: atalhos rápidos; o ⏻ abre "Desligar e mais" (fechar o notch fica lá dentro e em Ajustes › Sobre)
-export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onFocus, onPower, onCenter, docked = false, layoutAt, onLayout, thin = false, onThin, screen }: QuickMenuProps) {
+export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onFocus, onPower, onCenter, docked = false, layoutAt, onLayout, thin = false, onThin, silent = false, onSilence, screen }: QuickMenuProps) {
   const compact = Boolean(screen)
   const canGame = useCan('gameMode') // o Modo Jogo usa scripts do Windows
   return (
@@ -50,11 +53,15 @@ export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onFocus, o
           iconOnly={compact}
         />
       )}
+      {onSilence && <Item icon={BellOff} label={silent ? 'Desligar o silêncio' : 'Silêncio por 1 hora'} hint={silent ? 'Silêncio ligado: clique para desligar' : 'Cala o som e os avisos do notch por 1 hora'} onClick={onSilence} iconOnly className={silent ? 'bg-sky-400/20 text-sky-200 hover:bg-sky-400/30' : ''} />}
       {onThin && <Item icon={Minus} label={thin ? 'Modo normal' : 'Modo fino'} hint={thin ? 'Modo fino ligado: voltar ao notch normal' : 'Modo fino: só uma linha no topo'} onClick={onThin} iconOnly className={thin ? 'bg-sky-400/20 text-sky-200 hover:bg-sky-400/30' : ''} />}
       <Item icon={Power} label="Desligar e mais" hint="Bloquear, suspender, reiniciar, desligar e o notch" onClick={onPower} iconOnly />
     </div>
   )
 }
+
+// Item ligado traz as cores dele no `className` e substitui as neutras (as duas juntas empatam e a ordem do CSS deixaria a neutra ganhar: o realce nunca aparecia)
+const NEUTRAL = 'bg-white/[0.07] text-white/85 hover:bg-white/[0.14] hover:text-white'
 
 function Item({ icon: Icon, label, hint, onClick, className = '', iconOnly = false }: { icon: LucideIcon; label: string; hint?: string; onClick: () => void; className?: string; iconOnly?: boolean }) {
   return (
@@ -63,7 +70,7 @@ function Item({ icon: Icon, label, hint, onClick, className = '', iconOnly = fal
       onClick={onClick}
       title={hint ?? (iconOnly ? label : undefined)}
       aria-label={label}
-      className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.07] text-[12.5px] font-semibold text-white/85 transition hover:bg-white/[0.14] hover:text-white active:scale-95 ${iconOnly ? 'w-8 justify-center' : 'px-3'} ${className}`}
+      className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full text-[12.5px] font-semibold transition active:scale-95 ${iconOnly ? 'w-8 justify-center' : 'px-3'} ${className || NEUTRAL}`}
     >
       <Icon size={14} />
       {!iconOnly && label}

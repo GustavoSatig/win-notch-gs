@@ -1,6 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { BatteryFull, BatteryLow, BatteryMedium, Cpu, Gamepad2, Gauge, Hourglass, ListOrdered, MemoryStick, Timer } from 'lucide-react'
 import { Neko } from './neko'
+import { SilenceChip } from './silence-chip'
 import { AgentsChip } from './agents-chip'
 import { UsageChip } from './usage-chip'
 import { PrivacyChip } from './privacy-chip'
@@ -123,6 +124,7 @@ export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = fa
     } else if (id === 'fps') {
       parts.push(<Fragment key="fps">{on && nodes.fps}</Fragment>)
       if (chips.focus && !preview) parts.push(<FocusCountdown key="focus" focus={chips.focus} />)
+      if (!preview) parts.push(<SilenceChip key="silence" onOpen={() => onOpenPart('notices')} />)
     } else if (!on) {
       continue
     } else if (id === 'media') {

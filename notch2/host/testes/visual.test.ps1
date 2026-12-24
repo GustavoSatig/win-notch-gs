@@ -135,6 +135,18 @@ Check 'vidro: save com look null mantém o vidro' $script:savedSection.visual.vi
 $null = Send-AndSave $s { param($u) $u.look.glass = 'xyz' }
 Check 'vidro: glass inválido na mensagem = nao (campo a campo)' $script:savedSection.visual.vidro 'nao'
 
+# ---------- 3. cartaoPrint (print vira cartão, screenshots.ps1): vai e volta; mensagem sem o campo mantém o salvo ----------
+$s = Read-Case '{"cartaoPrint":false}'
+$null = Send-AndSave $s { param($u) }
+Check 'cartaoPrint: a interface devolve o que recebeu (desligado) e o config guarda' $script:savedSection.cartaoPrint $false
+$null = Send-AndSave $s { param($u) $u.screenshotCard = $true }
+Check 'cartaoPrint: a interface liga e o config guarda' $script:savedSection.cartaoPrint $true
+$null = Send-AndSave $s { param($u) $u.PSObject.Properties.Remove('screenshotCard') }
+Check 'cartaoPrint: mensagem sem o campo (celular, interface antiga) mantém o salvo (desligado)' $script:savedSection.cartaoPrint $false
+$s = Read-Case '{}'
+$null = Send-AndSave $s { param($u) $u.PSObject.Properties.Remove('screenshotCard') }
+Check 'cartaoPrint: sem nada salvo e sem o campo na mensagem vale ligado' $script:savedSection.cartaoPrint $true
+
 if ($script:failures) { Write-Host "`n$($script:failures) falha(s)" -ForegroundColor Red; exit 1 }
 Write-Host "`nTudo certo" -ForegroundColor Green
 exit 0

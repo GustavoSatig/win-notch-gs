@@ -183,6 +183,7 @@ function Update-ScreenState {
         Sync-MicKey             # ... e o atalho do mudo do microfone (mic.ps1)
         Sync-AskKeys            # ... e os atalhos do cartão do Claude (ask-keys.ps1)
         Sync-UsageRefresh       # ... e a consulta do uso ao vivo (usage-refresh.ps1): mostra a pausa na hora
+        Sync-Screenshots        # ... e o vigia da pasta de prints (screenshots.ps1): depois do Update-FullscreenHide, que decide o $script:notchFsHidden
     } catch { Write-NotchLog "Modo Jogo / tela cheia: $_" }
 }
 
@@ -219,6 +220,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'phone.ps1')         # Celular: ponte local (node) e pareamento por QR
 . (Join-Path $PSScriptRoot 'phone-mirror.ps1')  # Celular: espelho do notch (lotes para a ponte) e o que o celular faz nele (interface\)
 . (Join-Path $PSScriptRoot 'phone-settings.ps1')  # Celular: ajustes do notch pelo celular (notchConfigPatch)
+. (Join-Path $PSScriptRoot 'screenshots.ps1')   # Entradas: print novo vira cartão (vigia da pasta de prints; o envio ao celular usa o phone-transfer.ps1 abaixo, só na hora do clique)
 . (Join-Path $PSScriptRoot 'phone-transfer.ps1')  # Celular: área de transferência (texto) entre o PC e o celular, só por botão (area\)
 . (Join-Path $PSScriptRoot 'phone-inbox.ps1')   # Celular: link e arquivo mandados pelo celular (Compartilhar do Android)
 . (Join-Path $PSScriptRoot 'tailscale.ps1')     # Tailscale: ligar e desligar pelo notch (CLI sem admin)
@@ -272,7 +274,7 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
     if (Test-ModuleBlocked ([string]$msg.type)) { return }   # módulo desligado nos Ajustes (modules.ps1)
     if ($msg.type -in $PHONE_WATCH_TYPES -and $msg.on -is [bool]) { $msg.on = Resolve-WatchFlag ([string]$msg.type) 'ui' $msg.on }   # vigia da interface + vigia do celular (phone-mirror.ps1): sem celular é o mesmo valor
     switch ($msg.type) {
-        'ready'      { $script:uiReady = $true; $script:wakeAckOn = [bool]$msg.wakeAck; Set-WindowsWatch $false; Clear-DockThumbs; Clear-NotificationBadges; Reset-NotificationList; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Set-WinKeyDigitSlots 0; Sync-WinKey; Sync-KeyOsd; Sync-MicKey -Force; Stop-AskKeys; Sync-AskKeys -Force; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Sync-TraySpy; Send-Capabilities; Sync-NotchModules -Force; Sync-Phone; Send-Phone -Force; Send-RemotePower; Start-Integration; Start-DockWatch; Start-NekoSkinsWatch; if (Test-SurfaceItemOn 'system') { Send-MiniSystem }; if (Test-SurfaceItemOn 'battery') { Send-MiniPower } }
+        'ready'      { $script:uiReady = $true; $script:wakeAckOn = [bool]$msg.wakeAck; Set-WindowsWatch $false; Clear-DockThumbs; Clear-NotificationBadges; Reset-NotificationList; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Set-WinKeyDigitSlots 0; Sync-WinKey; Sync-KeyOsd; Sync-MicKey -Force; Stop-AskKeys; Sync-AskKeys -Force; Stop-Screenshots; Sync-Screenshots -Force; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Sync-TraySpy; Send-Capabilities; Sync-NotchModules -Force; Sync-Phone; Send-Phone -Force; Send-RemotePower; Start-Integration; Start-DockWatch; Start-NekoSkinsWatch; if (Test-SurfaceItemOn 'system') { Send-MiniSystem }; if (Test-SurfaceItemOn 'battery') { Send-MiniPower } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h $msg.rects -Surface ([string]$msg.surface); Test-DockThumbsInRegion ([string]$msg.surface) }   # surface 'dock' = janela do dock (sem o campo: a principal)
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'awake'      { Receive-UiAwake ([int]$msg.id) }   # o primeiro quadro depois do wake foi desenhado (sleep.ps1)
@@ -344,6 +346,7 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         'ready'       { Send-ScreenShare -Force }   # o switch roda todos os casos que combinam: este vem depois do 'ready' de cima (screen-share.ps1)
         { $_ -in 'dockJump', 'dockJumpOpen' } { Invoke-DockJumpAction $msg }
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
+        'screenshotAct' { Invoke-ScreenshotAction $msg }   # cartão do print: copiar caminho, abrir ou mandar ao celular (screenshots.ps1)
         'askKeys'     { Invoke-AskKeysAction $msg }   # a interface diz qual pedido está na tela e se dá para permitir pelo teclado (ask-keys.ps1)
         'micToggle'   { Invoke-MicAction $msg }   # inverte o mudo do microfone (comando do launcher e chip "Mudo"; mic.ps1)
         'wallpaperWatch' { Set-WallpaperWatch ([bool]$msg.on) }   # vidro fosco: liga ou desliga a leitura do papel de parede (wallpaper.ps1)
@@ -393,7 +396,7 @@ $wv.Add_CoreWebView2InitializationCompleted({
         $script:core.add_WebMessageReceived({ param($s, $ev) Invoke-UiMessage $ev.WebMessageAsJson $ev })
         # window.open da página: só a janela do dock ("Os dois") abre; qualquer outra é negada (dock-window.ps1)
         $script:core.add_NewWindowRequested({ param($s, $ev) try { Invoke-NewWindowRequest $ev } catch { $ev.Handled = $true } })
-        $script:core.add_ProcessFailed({ param($s, $ev) Write-NotchLog "Processo do WebView2 falhou: $($ev.ProcessFailedKind)"; $script:uiReady = $false; Set-WindowsWatch $false; Clear-DockThumbs; Clear-NotificationBadges; Stop-WinKey; Stop-KeyOsd; Stop-MicKey; Stop-AskKeys; Stop-RemotePower 'interface caiu' })
+        $script:core.add_ProcessFailed({ param($s, $ev) Write-NotchLog "Processo do WebView2 falhou: $($ev.ProcessFailedKind)"; $script:uiReady = $false; Set-WindowsWatch $false; Clear-DockThumbs; Clear-NotificationBadges; Stop-WinKey; Stop-KeyOsd; Stop-MicKey; Stop-AskKeys; Stop-Screenshots; Stop-RemotePower 'interface caiu' })
         $script:core.add_ProcessFailed({ Stop-ScreenShare 'interface'; Stop-InputShare 'interface' })   # sem a interface não há aviso "Tela vista": corta a visão do celular
 
         if ($Dev) {
@@ -432,7 +435,7 @@ $script:notchSettings = Get-NotchSettings
 Use-NotchSettings
 $win.Add_Closed({
     try { Remove-DockWindow } catch {}   # a janela do dock sai antes da principal
-    try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $wakeTimer.Stop(); $script:suspendCheck.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $miniPowerTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-KeyOsd; Stop-MicKey; Stop-AskKeys; Stop-TrayWatch; Stop-Work; Stop-Printer; Stop-Phone; Stop-Tailscale; Stop-Vpn
+    try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $wakeTimer.Stop(); $script:suspendCheck.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $miniPowerTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-KeyOsd; Stop-MicKey; Stop-AskKeys; Stop-Screenshots; Stop-TrayWatch; Stop-Work; Stop-Printer; Stop-Phone; Stop-Tailscale; Stop-Vpn
     try { Stop-RemotePower 'notch fechando' } catch {}   # energia pedida pelo celular: a contagem nunca sobrevive ao notch (remote.ps1)
     try { Stop-Api } catch {}   # API local: para o vigia e esvazia api\pedidos e api\respostas
     $chatPoll.Stop(); Stop-ChatTurn -Reason closed   # chat: o claude -p em andamento é encerrado (a pergunta fica com "cancelada")

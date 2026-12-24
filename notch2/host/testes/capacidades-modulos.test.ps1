@@ -52,7 +52,8 @@ foreach ($fn in 'Start-ClaudeWatchers', 'Stop-ClaudeWatchers') { Set-Item -Path 
 $allFalse = @{}
 foreach ($k in $CAPABILITY_DETECTORS.Keys) { $allFalse[$k] = { $false } }
 $caps = Get-HostCapabilities -Detectors $allFalse
-Check 'capacidades: as 43 chaves existem' $caps.Count 43
+Check 'capacidades: as 44 chaves existem' $caps.Count 44
+Check 'capacidades: screenshots (print vira cartão) tem detector' $caps.Contains('screenshots') $true
 Check 'capacidades: dockWindow tem detector' $caps.Contains('dockWindow') $true
 Check 'capacidades: wallpaper (vidro fosco) tem detector' $caps.Contains('wallpaper') $true
 # sem o wallpaper.ps1 carregado (aqui só as capacidades) a capacidade real é falsa; com detector falso verdadeiro vale só ela

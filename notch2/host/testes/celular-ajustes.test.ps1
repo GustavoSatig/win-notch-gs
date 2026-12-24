@@ -244,6 +244,16 @@ Send-NotchSettings
 Check 'atalhoPedido: sem config na máquina a interface recebe askKeys ligado' @(@($script:sent | Where-Object { $_.type -eq 'notchConfig' })[0].askKeys) @($true)
 Check 'atalhoPedido: o patch do celular não tem a chave (nem askKeys)' @(((Get-Content (Join-Path $HOST_DIR 'phone-settings.ps1') -Raw) -match 'atalhoPedido|askKeys')) @($false)
 
+# ---------- 13. cartaoPrint (screenshots.ps1): lido com padrão ligado, mandado à interface como screenshotCard, salvo sem o campo mantém; o celular nunca mexe ----------
+Check 'cartaoPrint: sem a chave vale ligado; false desliga; lixo vale o padrão' @((Read-Case '{}').cartaoPrint, (Read-Case '{"cartaoPrint":false}').cartaoPrint, (Read-Case '{"cartaoPrint":"nao"}').cartaoPrint, (Read-Case '{"cartaoPrint":0}').cartaoPrint) @($true, $false, $true, $true)
+$script:notchSettings = Read-Case '{"cartaoPrint":false}'; $script:sent.Clear()
+Send-NotchSettings
+Check 'cartaoPrint: a interface recebe screenshotCard com o valor salvo' @(@($script:sent | Where-Object { $_.type -eq 'notchConfig' })[0].screenshotCard) @($false)
+$script:notchSettings = Read-Case ''; $script:sent.Clear()
+Send-NotchSettings
+Check 'cartaoPrint: sem config na máquina a interface recebe screenshotCard ligado' @(@($script:sent | Where-Object { $_.type -eq 'notchConfig' })[0].screenshotCard) @($true)
+Check 'cartaoPrint: o patch do celular não tem a chave (nem screenshotCard)' @(((Get-Content (Join-Path $HOST_DIR 'phone-settings.ps1') -Raw) -match 'cartaoPrint|screenshotCard')) @($false)
+
 Remove-Item -Recurse -Force $TMP -ErrorAction SilentlyContinue
 if ($script:failures -gt 0) { Write-Host "`n$($script:failures) falha(s)." -ForegroundColor Red; exit 1 }
 Write-Host "`nTudo certo." -ForegroundColor Green

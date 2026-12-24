@@ -27,6 +27,8 @@ $CS_BUNDLE += 'mic-key.cs'   # atalho do mudo do microfone: RegisterHotKey numa 
 $CS_BUNDLE += 'wallpaper.cs'   # papel de parede da tela do notch pelo IDesktopWallpaper: o vidro fosco (wallpaper.ps1)
 $CS_BUNDLE += 'vpn.cs'   # linha de comando do openvpn.exe: qual perfil está ligado (vpn.ps1, leitura B)
 $CS_BUNDLE_REFS += 'System.Data'   # file-search.cs: OleDb do índice do Windows
+$CS_BUNDLE += 'screenshots.cs'   # vigia da pasta de prints: o print novo vira cartão (screenshots.ps1)
+$CS_BUNDLE_REFS += 'System.Drawing'   # screenshots.cs: miniatura do print
 
 $script:csBundled = @()
 

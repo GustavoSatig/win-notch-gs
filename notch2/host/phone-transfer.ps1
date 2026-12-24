@@ -274,7 +274,7 @@ function Update-PhoneTransfer($phoneState) {
 # O host confere o arquivo e grava <dados>\celular\envios\<id>.json ({ v, id, path, name, size, mtimeMs, expiresAt }, id de 128 bits, .tmp e rename);
 # a ponte guarda na memória (10 min, uso único), apaga o arquivo e avisa o celular por push { t: 'file' } (nunca nome nem caminho).
 # O celular baixa com o Bearer de um aparelho pareado (GET /api/outbox/<id>); a ponte confere o arquivo de novo antes de cada download.
-# Recusas (nada é gravado), reason: grande (> 100 MB), pasta, link (link simbólico, junção, ponto de reanálise como arquivo só na nuvem do OneDrive, ou .lnk),
+# Recusas (nada é gravado), reason: grande (> 100 MB), pasta, link (link simbólico, junção, arquivo só na nuvem do OneDrive, ou .lnk; arquivo do OneDrive já baixado vai),
 #   protegido (dentro da pasta de dados do notch ou de %USERPROFILE%\.ssh), sem-leitura (sumiu, sem permissão, caminho de rede), sem-aparelho,
 #   desligada (celular ou ponte desligados, tela cheia, anti-cheat), ocupado (já há um arquivo esperando ou sendo baixado: um por vez no notch).
 # Modo Jogo: o notch está escondido e a mensagem é ignorada. Nada é aberto em outro processo: só leitura do próprio arquivo e uma janela do próprio notch.
@@ -297,6 +297,8 @@ $script:outboxPicking = $false  # a caixa de escolher arquivo está aberta
 
 # Pastas onde nenhum arquivo pode ser mandado: os dados do notch (aparelhos.json, vapid.json...) e as chaves SSH
 $script:OUTBOX_PROTECTED = { @($DATA, (Join-Path $env:USERPROFILE '.ssh')) }
+# Arquivo do OneDrive já baixado neste PC (ponto de reanálise de nuvem, sem a marca de "só na nuvem"): abre como arquivo normal e pode ir (phone-inbox.cs)
+$script:OUTBOX_IS_CLOUD_LOCAL = { param([string]$path) [bool]('Notch2.PhoneInbox.Files' -as [type]) -and [Notch2.PhoneInbox.Files]::IsLocalCloudFile($path) }
 # Anti-cheat rodando? (o vigia do notch já sabe; sem ele, a lista de processos)
 $script:OUTBOX_ANTICHEAT = { if ($script:stateWatch) { [bool]$script:stateWatch.AnticheatOn } else { [bool](Get-Process -Name $ANTICHEATS -ErrorAction SilentlyContinue) } }
 # Caminho do PRIMEIRO arquivo do evento do WebView2 (AdditionalObjects: CoreWebView2File), ou $null. Lido aqui, dentro do tratador: o objeto só vale nele
@@ -353,7 +355,8 @@ function Test-OutboxFile([string]$path) {
         if ([IO.Directory]::Exists($full)) { $r.reason = 'pasta'; return $r }
         if (-not [IO.File]::Exists($full)) { return $r }
         $attrs = [int][IO.File]::GetAttributes($full)
-        if (($attrs -band [int][IO.FileAttributes]::ReparsePoint) -or [IO.Path]::GetExtension($full) -ieq '.lnk') { $r.reason = 'link'; return $r }
+        if (($attrs -band [int][IO.FileAttributes]::ReparsePoint) -and -not (& $script:OUTBOX_IS_CLOUD_LOCAL $full)) { $r.reason = 'link'; return $r }   # link simbólico e junção; o arquivo do OneDrive já baixado também tem ponto de reanálise e vai
+        if ([IO.Path]::GetExtension($full) -ieq '.lnk') { $r.reason = 'link'; return $r }
         foreach ($root in @(& $script:OUTBOX_PROTECTED)) { if (Test-OutboxInside $full ([string]$root)) { $r.reason = 'protegido'; return $r } }
         $info = New-Object IO.FileInfo $full
         $r.size = [int64]$info.Length

@@ -17,3 +17,11 @@ test('Linux: o host não trata as 3 mensagens da fileira (caem no "ignorada" do 
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8')
   for (const type of ['quickWatch', 'quickAction', 'hotspotPassword']) assert.equal(main.includes(`'${type}'`), false, type)
 })
+
+test('Linux: screenshots (print vira cartão) fica false explícito e o host não trata as mensagens do print', () => {
+  const c = buildCapabilities({ version: '0.1.0', hasNvidiaSmi: false })
+  assert.equal(c.caps.screenshots, false)
+  assert.ok(Object.prototype.hasOwnProperty.call(c.caps, 'screenshots'), 'a chave existe')
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8')
+  for (const type of ['screenshot', 'screenshotAct', 'screenshotResult']) assert.equal(main.includes(`'${type}'`), false, type)
+})

@@ -169,6 +169,26 @@ $link = Join-Path $WORK 'link-simbolico.txt'
 $linked = $true
 try { New-Item -ItemType SymbolicLink -Path $link -Target $real -ErrorAction Stop | Out-Null } catch { $linked = $false }
 if ($linked) { Drop-File $link; Refuse-Case 'link simbólico' 'link' } else { Write-Host 'pulou recusa de link simbólico (o Windows não deixou criar sem modo desenvolvedor)' }
+# 6b. arquivo do OneDrive já baixado (print em Imagens\Screenshots com o OneDrive ligado): tem ponto de reanálise, mas abre como arquivo normal
+# O C# puro: etiqueta + atributos. Cloud = 0x9000?01A (o do Avell vem como 0x9000601A); só na nuvem (0x400000 ou 0x1000), link simbólico e junção seguem recusados
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition ([IO.File]::ReadAllText((Join-Path $HOST_DIR 'phone-inbox.cs')))
+function Cloud([long]$attrs, [long]$tag) { [Notch2.PhoneInbox.Files]::IsLocalCloudTag([uint32]$attrs, [uint32]$tag) }
+Check 'nuvem baixada: reanálise (0x420) com etiqueta 0x9000601A é local' (Cloud 0x420 0x9000601AL) $true
+Check 'nuvem baixada: as outras etiquetas da família (0x9000001A, 0x9000F01A) também' @((Cloud 0x420 0x9000001AL), (Cloud 0x420 0x9000F01AL)) @($true, $true)
+Check 'só na nuvem (RECALL_ON_DATA_ACCESS 0x400000) segue recusado' (Cloud (0x420 + 0x400000) 0x9000601AL) $false
+Check 'só na nuvem (OFFLINE 0x1000) segue recusado' (Cloud (0x420 + 0x1000) 0x9000601AL) $false
+Check 'link simbólico (0xA000000C) e junção (0xA0000003) seguem recusados' @((Cloud 0x420 0xA000000CL), (Cloud 0x420 0xA0000003L)) @($false, $false)
+Check 'sem ponto de reanálise nem se olha a etiqueta' (Cloud 0x20 0x9000601AL) $false
+Check 'IsLocalCloudFile: arquivo comum, pasta e caminho que não existe dão falso' @([Notch2.PhoneInbox.Files]::IsLocalCloudFile((New-TestFile 'comum.txt')), [Notch2.PhoneInbox.Files]::IsLocalCloudFile($WORK), [Notch2.PhoneInbox.Files]::IsLocalCloudFile((Join-Path $WORK 'nao-existe.txt')), [Notch2.PhoneInbox.Files]::IsLocalCloudFile($null)) @($false, $false, $false, $false)
+if ($linked) {
+    Check 'IsLocalCloudFile: link simbólico de verdade dá falso' ([Notch2.PhoneInbox.Files]::IsLocalCloudFile($link)) $false
+    $keepCloud = $script:OUTBOX_IS_CLOUD_LOCAL
+    $script:OUTBOX_IS_CLOUD_LOCAL = { param([string]$path) $true }   # o Windows de verdade diria isto de um arquivo do OneDrive baixado
+    Check 'Test-OutboxFile: arquivo com reanálise que o Windows diz ser nuvem baixada é aceito' @((Test-OutboxFile $link).ok, (Test-OutboxFile $link).reason) @($true, '')
+    $script:OUTBOX_IS_CLOUD_LOCAL = $keepCloud
+    Check 'Test-OutboxFile: sem ser nuvem baixada o link simbólico continua recusado' @((Test-OutboxFile $link).ok, (Test-OutboxFile $link).reason) @($false, 'link')
+} else { Write-Host 'pulou o aceite do arquivo de nuvem baixada (precisa de um ponto de reanálise de arquivo; o Windows não deixou criar o link simbólico)' }
+Reset-Out
 Reset-Out
 $inData = Join-Path $DATA 'celular\aparelhos.json'; [IO.Directory]::CreateDirectory((Split-Path $inData)) | Out-Null; [IO.File]::WriteAllText($inData, '{}')
 Drop-File $inData

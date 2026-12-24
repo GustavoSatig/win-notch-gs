@@ -59,6 +59,7 @@ function Get-NotchSettings {
         dock     = $dock
         avisoTeclas = $(if ($null -eq $cfg.avisoTeclas) { $true } else { [bool]$cfg.avisoTeclas })   # aviso do notch nas teclas de volume e mudo (osd-keys.ps1)
         atalhoPedido = ConvertTo-ExtraBool (Get-ExtraProp $cfg 'atalhoPedido') $true   # Ctrl+Alt+Enter permite e Ctrl+Alt+Backspace nega o cartão do Claude (ask-keys.ps1; padrão ligado)
+        cartaoPrint = ConvertTo-ExtraBool (Get-ExtraProp $cfg 'cartaoPrint') $true   # print novo vira cartão com Copiar caminho, Celular e Abrir (screenshots.ps1; padrão ligado)
         teclaWin = ConvertTo-WinKeySettings $cfg.teclaWin  # tecla Win: ligada (padrão: não) e quais atalhos
         microfone = ConvertTo-MicSettings (Get-ExtraProp $cfg 'microfone')   # atalho do mudo do microfone (mic.ps1; padrão: Ctrl+Alt+M)
         visual   = ConvertTo-VisualSettings (Get-ExtraProp $cfg 'visual')   # movimento, abas, cor de destaque e vidro fosco (Ajustes › Aparência › Estilo; padrão: automático, ícones, branco, vidro não)
@@ -117,6 +118,7 @@ function Send-NotchSettings {
         dock         = ConvertTo-UiDock $s.dock
         keyOsd       = [bool]$s.avisoTeclas
         askKeys      = ConvertTo-ExtraBool $s.atalhoPedido $true
+        screenshotCard = ConvertTo-ExtraBool $s.cartaoPrint $true
         winKey       = ConvertTo-UiWinKey $s.teclaWin
         mic          = ConvertTo-UiMic $s.microfone
         look         = ConvertTo-UiVisual $s.visual
@@ -158,6 +160,7 @@ function Use-NotchSettings {
     Sync-KeyOsd     # liga/desliga o aviso das teclas de volume (osd-keys.ps1)
     if (Get-Command Sync-MicKey -ErrorAction SilentlyContinue) { Sync-MicKey }   # liga, troca ou solta o atalho do mudo do microfone (mic.ps1)
     if (Get-Command Sync-AskKeys -ErrorAction SilentlyContinue) { Sync-AskKeys }   # liga ou solta os atalhos do cartão do Claude conforme o ajuste (ask-keys.ps1)
+    if (Get-Command Sync-Screenshots -ErrorAction SilentlyContinue) { Sync-Screenshots }   # liga ou solta o vigia dos prints conforme o ajuste (screenshots.ps1)
     Sync-Watchdog   # vigia que reabre o notch se cair com a barra escondida (maintenance.ps1)
     Sync-NotchModules   # liga e desliga os módulos que mudaram (modules.ps1)
     if (Get-Command Sync-Phone -ErrorAction SilentlyContinue) { Sync-Phone }   # liga e desliga a ponte do celular (phone.ps1)
@@ -201,6 +204,7 @@ function Save-NotchSettings($msg) {
         dock     = ConvertFrom-UiDock $msg $script:notchSettings.dock   # esconder sozinho e ícones que crescem sem o campo: mantém o salvo
         avisoTeclas = $(if ($null -eq $msg.keyOsd) { $true } else { [bool]$msg.keyOsd })
         atalhoPedido = ConvertTo-ExtraBool $msg.askKeys (ConvertTo-ExtraBool $script:notchSettings.atalhoPedido $true)   # sem o campo na mensagem: mantém o salvo
+        cartaoPrint = ConvertTo-ExtraBool $msg.screenshotCard (ConvertTo-ExtraBool $script:notchSettings.cartaoPrint $true)   # sem o campo na mensagem: mantém o salvo
         teclaWin = ConvertFrom-UiWinKey $msg
         microfone = $(if (Test-UiMic $msg) { ConvertFrom-UiMic $msg } else { ConvertTo-MicSettings $script:notchSettings.microfone })   # sem o campo na mensagem: mantém o salvo
         visual   = $(if (Test-UiVisual $msg) { ConvertFrom-UiVisual $msg } else { ConvertTo-VisualSettings $script:notchSettings.visual })   # sem look na mensagem: mantém o salvo

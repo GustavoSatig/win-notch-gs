@@ -25,3 +25,13 @@ test('Linux: screenshots (print vira cartão) fica false explícito e o host nã
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8')
   for (const type of ['screenshot', 'screenshotAct', 'screenshotResult']) assert.equal(main.includes(`'${type}'`), false, type)
 })
+
+test('Linux: as capacidades dos perfis ficam false explícitas e o host não trata as mensagens', () => {
+  const c = buildCapabilities({ version: '0.1.0', hasNvidiaSmi: false })
+  for (const cap of ['profiles', 'profilesAuto', 'settingsTransfer']) {
+    assert.ok(Object.prototype.hasOwnProperty.call(c.caps, cap), `a chave ${cap} existe`)
+    assert.equal(c.caps[cap], false, cap)
+  }
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8')
+  for (const type of ['profiles', 'profileApply', 'profileCreate', 'profileAuto', 'settingsExport', 'settingsImportPick']) assert.equal(main.includes(`'${type}'`), false, type)
+})

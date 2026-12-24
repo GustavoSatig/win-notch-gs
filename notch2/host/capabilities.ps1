@@ -104,6 +104,10 @@ $CAPABILITY_DETECTORS = [ordered]@{
     wallpaper     = { [bool]('Notch2.Wallpaper.Source' -as [type]) -and [bool](Get-Command Update-Wallpaper -ErrorAction SilentlyContinue) }   # vidro fosco: o wallpaper.cs compilou e o módulo carregou; sem eles o ajuste Vidro some (chave ausente na interface = false)
     screenshots   = { [bool]('Notch2.Screenshots.Watch' -as [type]) -and [bool]('Notch2.Screenshots.Folder' -as [type]) -and [bool][Notch2.Screenshots.Folder]::Path() }   # print vira cartão: o screenshots.cs compilou e a pasta de prints do Windows é local (screenshots.ps1); sem ela o ajuste some (chave ausente na interface = false)
     api           = { [bool](Get-Command Test-ApiAvailable -ErrorAction SilentlyContinue) -and (Test-ApiAvailable) }   # API local: api.ps1 carregou e a pasta api\ é segura (vigia de pé); sem a capacidade some a chave em Ajustes › Sobre
+    # Perfis (as três: chave ausente na interface = false)
+    profiles      = { [bool](Get-Command Switch-NotchProfile -ErrorAction SilentlyContinue) }   # guardar e trocar conjuntos de ajustes (profiles.ps1)
+    profilesAuto  = { [bool]$PROFILE_AUTO_READY }        # trocar de perfil sozinho (profiles-auto.ps1)
+    settingsTransfer = { [bool]$SETTINGS_TRANSFER_READY }   # levar os ajustes para outro PC num arquivo (settings-transfer.ps1)
 }
 
 # Módulo (chave em português do config) -> capacidade de que ele depende; módulo sem entrada não depende de nada (modules.ps1)

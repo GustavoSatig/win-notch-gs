@@ -100,12 +100,12 @@ Check 'o Notch2.Audio de verdade tem os quatro métodos do falso' @('int GetVolu
 $settingsText = Get-FileText 'settings.ps1'
 . (Join-Path $HOST_DIR 'settings-extra.ps1')
 $readLine = [regex]::Match($settingsText, 'rodaVolume = (ConvertTo-ExtraBool \(Get-ExtraProp \$cfg ''rodaVolume''\) \$true)').Groups[1].Value
-$saveLine = [regex]::Match($settingsText, 'rodaVolume = (ConvertTo-ExtraBool \$msg\.wheelVolume \(ConvertTo-ExtraBool \$script:notchSettings\.rodaVolume \$true\))').Groups[1].Value
+$saveLine = [regex]::Match($settingsText, 'rodaVolume = (ConvertTo-ExtraBool \$msg\.wheelVolume \(ConvertTo-ExtraBool \$kept\.rodaVolume \$true\))').Groups[1].Value
 $sendLine = [regex]::Match($settingsText, 'wheelVolume\s+= (ConvertTo-ExtraBool \$s\.rodaVolume \$true)').Groups[1].Value
 Check 'settings.ps1 lê, salva e manda o ajuste' @(($readLine -ne ''), ($saveLine -ne ''), ($sendLine -ne '')) @($true, $true, $true)
 $readBool = { param($json) $cfg = $json | ConvertFrom-Json; & ([scriptblock]::Create($readLine)) }
 Check 'ler: ausente e lixo valem ligado; false desliga' @((& $readBool '{}'), (& $readBool '{"rodaVolume":"x"}'), (& $readBool '{"rodaVolume":false}')) @($true, $true, $false)
-$saveBool = { param($json, $saved) $msg = $json | ConvertFrom-Json; $script:notchSettings = @{ rodaVolume = $saved }; & ([scriptblock]::Create($saveLine)) }
+$saveBool = { param($json, $saved) $msg = $json | ConvertFrom-Json; $kept = @{ rodaVolume = $saved }; & ([scriptblock]::Create($saveLine)) }
 Check 'salvar: o campo vale; sem ele mantém o salvo' @((& $saveBool '{"wheelVolume":false}' $true), (& $saveBool '{}' $false), (& $saveBool '{}' $true), (& $saveBool '{}' $null)) @($false, $false, $true, $true)
 
 Write-Host ''

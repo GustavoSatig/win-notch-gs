@@ -124,7 +124,8 @@ function Select-MonitorAt([int]$x, [int]$y) {
 
 # Grava a seção notch com a posição da tela atual em "telas"; -Here também escolhe esta tela
 # (sem -Here, a escolha fica: notch na principal porque a outra desconectou volta para ela quando reconectar)
-function Save-NotchSection([switch]$Here) {
+# -Extra: outras seções do config.json para gravar junto, na mesma gravação (os perfis, profiles.ps1)
+function Save-NotchSection([switch]$Here, [System.Collections.IDictionary]$Extra = $null) {
     $m = $script:monitor
     if ($m) {
         if (-not $script:notchSettings.telas) { $script:notchSettings.telas = [ordered]@{} }
@@ -136,7 +137,11 @@ function Save-NotchSection([switch]$Here) {
     $keepBoth = $script:dockFellBack -and $script:notchSettings.modo -eq 'notch'
     try {
         if ($keepBoth) { $script:notchSettings.modo = 'ambos' }
-        Save-NoteConfigSection 'notch' $script:notchSettings
+        if ($Extra) {
+            $sections = [ordered]@{ notch = $script:notchSettings }
+            foreach ($name in $Extra.Keys) { $sections[$name] = $Extra[$name] }
+            Save-NoteConfigSections $sections
+        } else { Save-NoteConfigSection 'notch' $script:notchSettings }
     } finally { if ($keepBoth) { $script:notchSettings.modo = 'notch' } }
 }
 

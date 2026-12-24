@@ -1,7 +1,7 @@
 ﻿# Usa:       Read-NoteConfig (config.ps1); conversões de settings-extra.ps1; Add-NotchScreens e Save-NotchSection (monitors.ps1); Restore-NotchPlace (placement.ps1);
 #            Update-FpsNeed (fps.ps1); Sync-TaskbarHidden (taskbar.ps1); Sync-DockReserve (dock.ps1); Sync-WinKey e $script:uiReady (winkey.ps1); Sync-Watchdog (maintenance.ps1);
 #            Update-QueueDispatch (queue-dispatch.ps1); Sync-DockWindow (dock-window.ps1); $win, $wv, $script:zoomFactor, Send-ToUi (window.ps1); $miniSystemTimer, $miniPowerTimer, Send-MiniPower (device.ps1); $WINDOW_W, $WINDOW_H (notch2.ps1)
-# Expõe:     $script:notchSettings (aqui só começa $null: o notch2.ps1 grava o valor real no ciclo de vida), $ZOOM, Get/Send/Use/Save-NotchSettings, Set-NotchZoom
+# Expõe:     $script:notchSettings (aqui só começa $null: o notch2.ps1 grava o valor real no ciclo de vida), $ZOOM, Get/Send/Use/Save-NotchSettings, ConvertFrom-UiNotchSettings, Complete-NotchSettingsSave, Set-NotchZoom
 # Mensagens: notchConfig, notchConfigSave
 # ---------- AJUSTES DO NOTCH ----------
 # Seção "notch" do config.json: tamanho (P/M/G), modo (notch/dock/ambos) e variante, o que aparece no notch fechado, barra do Windows por modo,
@@ -93,8 +93,11 @@ function Get-NotchSettings {
 function Send-NotchSettings {
     $s = $script:notchSettings
     $c = $s.fechado
+    $profileId = ''   # perfil ligado (profiles.ps1): volta no notchConfigSave, e o id de outro perfil recusa o salvamento
+    if (Get-Command Get-ActiveProfileId -ErrorAction SilentlyContinue) { $profileId = [string](Get-ActiveProfileId) }
     Send-ToUi @{
         type    = 'notchConfig'
+        profile = $profileId
         size    = $s.tamanho
         layout  = ConvertTo-UiLayout $s.modo   # 'notch' | 'dock' | 'both'
         variant = ConvertTo-UiVariants $s.variante
@@ -171,21 +174,21 @@ function Use-NotchSettings {
     if ($script:uiReady) { Sync-TraySpy }   # "Menu dos apps da bandeja" ligou ou desligou (tray.ps1); ao abrir, quem liga é o ready
 }
 
-# Salva o que veio da interface (só valores conhecidos)
-function Save-NotchSettings($msg) {
+# Interface (en, no formato do notchConfigSave) -> seção notch (pt), só com valores conhecidos.
+# $kept = os ajustes de agora: de lá vem o que a mensagem não traz
+function ConvertFrom-UiNotchSettings($msg, $kept) {
     $closed = [ordered]@{}
     foreach ($k in $CLOSED_ITEMS) { $closed[$k] = [bool]$msg.closed.($CLOSED_UI[$k]) }
-    $place = $script:notchSettings.posicao   # a posição não vem da interface: mantém a salva
-    $screenPlaces = $script:notchSettings.telas; $screenKey = $script:notchSettings.tela
-    $keptNotifMap = $script:notchSettings.dock.notificacoesMapa   # o mapa de notificações não vem da interface: mantém o salvo
+    $place = $kept.posicao   # a posição não vem da interface: mantém a salva
+    $screenPlaces = $kept.telas; $screenKey = $kept.tela
+    $keptNotifMap = $kept.dock.notificacoesMapa   # o mapa de notificações não vem da interface: mantém o salvo
     $control = ConvertFrom-UiControlLayout $msg   # sem o campo na mensagem: mantém o salvo
-    if ($null -eq $control) { $control = ConvertTo-ControlLayout $script:notchSettings.controle }
+    if ($null -eq $control) { $control = ConvertTo-ControlLayout $kept.controle }
     $buttons = ConvertFrom-UiButtonApps $msg   # sem o campo na mensagem: mantém o salvo
-    if ($null -eq $buttons) { $buttons = ConvertTo-ButtonApps $script:notchSettings.botoes }
+    if ($null -eq $buttons) { $buttons = ConvertTo-ButtonApps $kept.botoes }
     $items = ConvertFrom-UiSurfaceItems $msg   # sem o campo na mensagem: mantém o salvo
-    if ($null -eq $items) { $items = ConvertTo-SurfaceItems $script:notchSettings.itens }
-    $script:dockFellBack = $false   # salvou pelos Ajustes: vale o modo que a interface mandou
-    $script:notchSettings = [ordered]@{
+    if ($null -eq $items) { $items = ConvertTo-SurfaceItems $kept.itens }
+    $next = [ordered]@{
         tamanho  = $(if ([string]$msg.size -in $ZOOM.Keys) { [string]$msg.size } else { 'M' })
         modo     = ConvertFrom-UiLayout $msg
         variante = ConvertFrom-UiVariants $msg
@@ -197,39 +200,50 @@ function Save-NotchSettings($msg) {
         desktopClique = [bool]$msg.desktopClick
         reunioes = [bool]$msg.meetingAlerts
         filaAuto = [bool]$msg.autoQueue
-        usoAoVivo = $(if ($msg.usageAutoRefresh -is [bool]) { [bool]$msg.usageAutoRefresh } elseif ($script:notchSettings.usoAoVivo -is [bool]) { [bool]$script:notchSettings.usoAoVivo } else { $true })   # sem o campo na mensagem: mantém o salvo
+        usoAoVivo = $(if ($msg.usageAutoRefresh -is [bool]) { [bool]$msg.usageAutoRefresh } elseif ($kept.usoAoVivo -is [bool]) { [bool]$kept.usoAoVivo } else { $true })   # sem o campo na mensagem: mantém o salvo
         avisosUso = ConvertFrom-UiUsageAlerts $msg
-        contasUso = $(if ($null -ne ($ua = ConvertFrom-UiUsageAccounts $msg)) { $ua } else { ConvertTo-UsageAccounts $script:notchSettings.contasUso })   # sem o campo na mensagem: mantém o salvo
+        contasUso = $(if ($null -ne ($ua = ConvertFrom-UiUsageAccounts $msg)) { $ua } else { ConvertTo-UsageAccounts $kept.contasUso })   # sem o campo na mensagem: mantém o salvo
         neko     = ConvertFrom-UiNeko $msg
-        estilo   = ConvertFrom-UiStyle $msg $script:notchSettings.estilo   # sem style na mensagem: mantém o salvo
+        estilo   = ConvertFrom-UiStyle $msg $kept.estilo   # sem style na mensagem: mantém o salvo
         abrirPainel = ConvertFrom-UiOpenPanel $msg
-        dock     = ConvertFrom-UiDock $msg $script:notchSettings.dock   # esconder sozinho e ícones que crescem sem o campo: mantém o salvo
+        dock     = ConvertFrom-UiDock $msg $kept.dock   # esconder sozinho e ícones que crescem sem o campo: mantém o salvo
         avisoTeclas = $(if ($null -eq $msg.keyOsd) { $true } else { [bool]$msg.keyOsd })
-        rodaVolume = ConvertTo-ExtraBool $msg.wheelVolume (ConvertTo-ExtraBool $script:notchSettings.rodaVolume $true)   # sem o campo na mensagem: mantém o salvo
-        atalhoPedido = ConvertTo-ExtraBool $msg.askKeys (ConvertTo-ExtraBool $script:notchSettings.atalhoPedido $true)   # sem o campo na mensagem: mantém o salvo
-        cartaoPrint = ConvertTo-ExtraBool $msg.screenshotCard (ConvertTo-ExtraBool $script:notchSettings.cartaoPrint $true)   # sem o campo na mensagem: mantém o salvo
+        rodaVolume = ConvertTo-ExtraBool $msg.wheelVolume (ConvertTo-ExtraBool $kept.rodaVolume $true)   # sem o campo na mensagem: mantém o salvo
+        atalhoPedido = ConvertTo-ExtraBool $msg.askKeys (ConvertTo-ExtraBool $kept.atalhoPedido $true)   # sem o campo na mensagem: mantém o salvo
+        cartaoPrint = ConvertTo-ExtraBool $msg.screenshotCard (ConvertTo-ExtraBool $kept.cartaoPrint $true)   # sem o campo na mensagem: mantém o salvo
         teclaWin = ConvertFrom-UiWinKey $msg
-        microfone = $(if (Test-UiMic $msg) { ConvertFrom-UiMic $msg } else { ConvertTo-MicSettings $script:notchSettings.microfone })   # sem o campo na mensagem: mantém o salvo
-        visual   = $(if (Test-UiVisual $msg) { ConvertFrom-UiVisual $msg } else { ConvertTo-VisualSettings $script:notchSettings.visual })   # sem look na mensagem: mantém o salvo
+        microfone = $(if (Test-UiMic $msg) { ConvertFrom-UiMic $msg } else { ConvertTo-MicSettings $kept.microfone })   # sem o campo na mensagem: mantém o salvo
+        visual   = $(if (Test-UiVisual $msg) { ConvertFrom-UiVisual $msg } else { ConvertTo-VisualSettings $kept.visual })   # sem look na mensagem: mantém o salvo
         modulos  = ConvertFrom-UiModules $msg
         celular  = ConvertFrom-UiPhone $msg
         api      = ConvertFrom-UiApi $msg
-        atalhos  = $(if (Test-UiShortcuts $msg) { ConvertFrom-UiShortcuts $msg } else { ConvertTo-ShortcutList $script:notchSettings.atalhos })   # sem o campo na mensagem: mantém os salvos
+        atalhos  = $(if (Test-UiShortcuts $msg) { ConvertFrom-UiShortcuts $msg } else { ConvertTo-ShortcutList $kept.atalhos })   # sem o campo na mensagem: mantém os salvos
     }
-    if ($place) { $script:notchSettings.posicao = $place }
-    if (Test-ControlLayoutSet $control) { $script:notchSettings.controle = $control }   # vazio (o "Padrão") não grava: a chave some do config.json
-    if ($buttons.Count) { $script:notchSettings.botoes = $buttons }   # vazio não grava `botoes`
-    if (Test-SurfaceItemsSet $items) { $script:notchSettings.itens = $items }   # vazio (o "Padrão") não grava: a chave some do config.json
-    if ($keptNotifMap -and $keptNotifMap.Count) { $script:notchSettings.dock.notificacoesMapa = $keptNotifMap }
-    if ($screenPlaces) { $script:notchSettings.telas = $screenPlaces }
-    if ($screenKey) { $script:notchSettings.tela = $screenKey }
+    if ($place) { $next.posicao = $place }
+    if (Test-ControlLayoutSet $control) { $next.controle = $control }   # vazio (o "Padrão") não grava: a chave some do config.json
+    if ($buttons.Count) { $next.botoes = $buttons }   # vazio não grava `botoes`
+    if (Test-SurfaceItemsSet $items) { $next.itens = $items }   # vazio (o "Padrão") não grava: a chave some do config.json
+    if ($keptNotifMap -and $keptNotifMap.Count) { $next.dock.notificacoesMapa = $keptNotifMap }
+    if ($screenPlaces) { $next.telas = $screenPlaces }
+    if ($screenKey) { $next.tela = $screenKey }
+    $next
+}
+
+# Salva o que veio da interface. Mensagem de outro perfil (a interface mandou antes de saber da troca): não grava e manda os ajustes de novo
+function Save-NotchSettings($msg) {
+    if ((Get-Command Test-ProfileStale -ErrorAction SilentlyContinue) -and (Test-ProfileStale $msg)) { Send-NotchSettings; return }
+    $next = ConvertFrom-UiNotchSettings $msg $script:notchSettings
+    $script:dockFellBack = $false   # salvou pelos Ajustes: vale o modo que a interface mandou
+    $script:notchSettings = $next
     Complete-NotchSettingsSave
 }
 
 # Fim de todo salvamento (o da interface do PC e o do celular, phone-settings.ps1): grava o config.json, aplica, manda a interface e reavalia a fila
-function Complete-NotchSettingsSave {
-    Save-NotchSection
+# $Extra: outras seções do config.json para gravar junto (troca de perfil, profiles.ps1)
+function Complete-NotchSettingsSave([System.Collections.IDictionary]$Extra = $null) {
+    if ($Extra) { Save-NotchSection -Extra $Extra } else { Save-NotchSection }
     Use-NotchSettings
     Send-NotchSettings
     Update-QueueDispatch   # oferecer a fila ligou/desligou
+    if (Get-Command Sync-ProfilesChanged -ErrorAction SilentlyContinue) { Sync-ProfilesChanged }   # o perfil ligado passou a "mudado" ou voltou (profiles.ps1)
 }

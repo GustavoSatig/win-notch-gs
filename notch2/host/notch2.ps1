@@ -184,6 +184,7 @@ function Update-ScreenState {
         Sync-AskKeys            # ... e os atalhos do cartão do Claude (ask-keys.ps1)
         Sync-UsageRefresh       # ... e a consulta do uso ao vivo (usage-refresh.ps1): mostra a pausa na hora
         Sync-Screenshots        # ... e o vigia da pasta de prints (screenshots.ps1): depois do Update-FullscreenHide, que decide o $script:notchFsHidden
+        Sync-ProfileAuto        # ... e o perfil que troca sozinho (profiles-auto.ps1)
     } catch { Write-NotchLog "Modo Jogo / tela cheia: $_" }
 }
 
@@ -192,6 +193,9 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'dock.ps1')      # dock: janelas abertas, fixados, status e reserva de espaço na base
 . (Join-Path $PSScriptRoot 'dock-thumbs.ps1')   # miniaturas ao vivo das janelas na prévia do dock (DWM)
 . (Join-Path $PSScriptRoot 'dock-window.ps1')   # modo "Os dois": segunda janela (WebView2) para o dock; nos outros modos nem é criada
+. (Join-Path $PSScriptRoot 'profiles.ps1')   # Perfis: conjuntos de ajustes que se trocam de uma vez (seção perfis do config.json)
+. (Join-Path $PSScriptRoot 'profiles-auto.ps1')   # Perfis: trocar sozinho (Modo Jogo, monitor, rede)
+. (Join-Path $PSScriptRoot 'settings-transfer.ps1')   # levar os ajustes para outro PC num arquivo
 . (Join-Path $PSScriptRoot 'windows-view.ps1')   # visão de tarefas do notch (Win+Tab e botão do dock): grade de janelas
 . (Join-Path $PSScriptRoot 'jumplist.ps1')   # Recentes no menu dos apps do dock (jump list do Windows)
 . (Join-Path $PSScriptRoot 'notifications.ps1')   # selo de notificações pendentes por app no dock (banco da Central de Notificações)
@@ -268,6 +272,8 @@ $script:SleepRestart = {
 #                                remotePowerCancel | powerAsk | powerNow (para a interface, remotePower sai do remote.ps1: contagem da energia, pedida pelo celular ou pelo próprio notch)
 #                                inputShareStop (para a interface, inputShare sai do input-share.ps1: o aviso "Controle pelo celular")
 #                                screenShareStop (para a interface, screenShare sai do screen-share.ps1: o aviso "Tela vista")
+#                                profiles | profileApply | profileCreate | profileRename | profileDelete | profileRestore (para a interface, profiles sai do profiles.ps1)
+#                                profileAutoAsk | profileAuto | settingsTransfer | settingsExport | settingsImportPick | settingsImportApply | settingsImportCancel | settingsImportUndo
 #                                dockJump | dockJumpOpen (para a interface, dockJumpList sai do jumplist.ps1: os recentes de um app do dock)
 function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento do WebView2 (só phoneSendFile lê o AdditionalObjects dele; os outros tipos ignoram)
     try { $msg = $json | ConvertFrom-Json } catch { return }
@@ -355,6 +361,10 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         'gameConfigSave' { Save-GameConfig $msg; Send-GameConfig }
         'notchConfig'     { Send-NotchSettings }
         'notchConfigSave' { Save-NotchSettings $msg }
+        'ready'       { Send-Profiles }   # depois do notchConfig do 'ready' de cima (profiles.ps1)
+        { $_ -in 'profiles', 'profileApply', 'profileCreate', 'profileRename', 'profileDelete', 'profileRestore' } { Invoke-ProfileAction $msg }
+        { $_ -in 'profileAutoAsk', 'profileAuto' } { Invoke-ProfileAutoAction $msg }
+        { $_ -in 'settingsTransfer', 'settingsExport', 'settingsImportPick', 'settingsImportApply', 'settingsImportCancel', 'settingsImportUndo' } { Invoke-SettingsTransferAction $msg }
         'dragStart'  { Start-NotchDrag }
         'dragEnd'    { Stop-NotchDrag }
         'resetPlace' { Reset-NotchPlace }
@@ -432,11 +442,14 @@ $win.Add_Loaded({
 
 # Ajustes do notch aplicados antes de a janela aparecer (tamanho certo desde o início)
 $script:notchSettings = Get-NotchSettings
+Initialize-Profiles   # perfis salvos (profiles.ps1)
+Select-BootProfile    # o perfil certo para o monitor e a rede de agora, antes de desenhar (profiles-auto.ps1)
 Use-NotchSettings
 $win.Add_Closed({
     try { Remove-DockWindow } catch {}   # a janela do dock sai antes da principal
     try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $wakeTimer.Stop(); $script:suspendCheck.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $miniPowerTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-KeyOsd; Stop-MicKey; Stop-AskKeys; Stop-Screenshots; Stop-TrayWatch; Stop-Work; Stop-Printer; Stop-Phone; Stop-Tailscale; Stop-Vpn
     try { Stop-RemotePower 'notch fechando' } catch {}   # energia pedida pelo celular: a contagem nunca sobrevive ao notch (remote.ps1)
+    try { Stop-ProfileAuto } catch {}   # perfis: para o que troca sozinho (profiles-auto.ps1)
     try { Stop-Api } catch {}   # API local: para o vigia e esvazia api\pedidos e api\respostas
     $chatPoll.Stop(); Stop-ChatTurn -Reason closed   # chat: o claude -p em andamento é encerrado (a pergunta fica com "cancelada")
     Restore-Taskbar 'notch fechado'; $taskbarPlace.Stop()   # barra do Windows volta como era

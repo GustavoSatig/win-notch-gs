@@ -55,6 +55,9 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false, canHibern
       tailscale: false, // chave do Tailscale (tailscale.exe, sem admin): só no Windows por enquanto (host/tailscale.ps1)
       vpn: true, // lista e liga/desliga de VPNs: NetworkManager pelo D-Bus e túneis fora dele (vpn.js); sem NetworkManager a mensagem vpn vem com available: false
       shortcuts: false, // atalhos do celular (sequências de ações): só no Windows por enquanto (host/shortcuts.ps1)
+      profiles: false, // Perfis (guardar e trocar conjuntos de ajustes): só no Windows (host/profiles.ps1); chave ausente também vale "não"
+      profilesAuto: false, // Perfis que trocam sozinhos: só no Windows (host/profiles-auto.ps1); idem
+      settingsTransfer: false, // levar os ajustes para outro PC num arquivo: só no Windows (host/settings-transfer.ps1); idem
       api: false, // API local (comandos de fora por arquivo): só no Windows por enquanto (host/api.ps1)
       wifiJoin: true,
       perMonitorDpi: false,

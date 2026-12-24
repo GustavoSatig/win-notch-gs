@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Music } from 'lucide-react'
 import { artKey, barPixels, wavePath, WAVE_STROKE } from '../lib/media-look'
 import type { MediaSession } from '../lib/media'
+import { useLook } from '../hooks/use-look'
 
 // Peças visuais da música: capa, onda de progresso, barrinhas do notch fechado e a cor tirada da capa.
 // Nada aqui anima em loop com o painel fechado: a onda só anda com o painel aberto, tocando e no nível fluido
@@ -109,6 +110,8 @@ function waveTile(color: string, height: number, wavelength: number): string {
 // A onda é uma imagem que se repete (nenhum elemento passa da caixa); o progresso muda 1x por segundo, sem transição,
 // e a onda desliza mudando o background-position por ref (sem render do React)
 export function MediaWave({ wavy, moving, progress, height, wavelength, accent }: MediaWaveProps) {
+  const look = useLook() // destaque escolhido nos Ajustes: vale no lugar da cor da capa ("Capa" e branco seguem a capa)
+  const custom = look.hex ?? accent
   const dim = useRef<HTMLDivElement>(null)
   const bright = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -137,7 +140,7 @@ export function MediaWave({ wavy, moving, progress, height, wavelength, accent }
     <div className="relative min-w-0 flex-1 overflow-hidden" style={{ height }} role="presentation">
       {layer('rgba(255,255,255,0.2)', dim)}
       <div className="absolute inset-0" style={progress === null ? undefined : { clipPath: `inset(0 ${100 - Math.min(100, Math.max(0, progress))}% 0 0)` }}>
-        {layer(accent ?? 'rgba(255,255,255,0.88)', bright)}
+        {layer(custom ?? 'rgba(255,255,255,0.88)', bright)}
       </div>
     </div>
   )

@@ -19,19 +19,27 @@ export interface StylePreset {
   id: string
   label: string
   surface: SurfaceStyle
+  /** destaque que o tema traz (os 7 primeiros: branco) */
+  accent: string
 }
 
 const surface = (color: string, top: string | null, moodTint: boolean, border: SurfaceStyle['border'], glow: SurfaceStyle['glow']): SurfaceStyle => ({ background: { color, top, moodTint }, border, glow })
+// Tema com destaque próprio: borda e brilho na cor do destaque
+const accented = (color: string, top: string, accent: string): StylePreset['surface'] => surface(color, top, false, { on: true, color: accent, width: 1 }, { on: true, color: accent, strength: 'soft' })
 
 /** Temas prontos (o selecionado é deduzido comparando os valores: presetOf) */
 export const STYLE_PRESETS: StylePreset[] = [
-  { id: 'default', label: 'Padrão', surface: DEFAULT_SURFACE },
-  { id: 'graphite', label: 'Grafite', surface: surface('#1F2023', '#0A0A0B', false, { on: true, color: 'neutral', width: 1 }, { on: true, color: 'mood', strength: 'soft' }) },
-  { id: 'midnight', label: 'Meia-noite', surface: surface('#141B2E', '#05070D', true, { on: true, color: 'mood', width: 1 }, { on: true, color: 'mood', strength: 'medium' }) },
-  { id: 'plum', label: 'Ameixa', surface: surface('#22152A', '#0A060D', true, { on: true, color: 'mood', width: 1 }, { on: true, color: 'mood', strength: 'medium' }) },
-  { id: 'forest', label: 'Floresta', surface: surface('#132219', '#050A07', true, { on: true, color: 'mood', width: 1 }, { on: true, color: 'mood', strength: 'medium' }) },
-  { id: 'minimal', label: 'Minimal', surface: surface('#0B0B0D', null, false, { on: false, color: 'neutral', width: 1 }, { on: false, color: 'mood', strength: 'medium' }) },
-  { id: 'neon', label: 'Neon', surface: surface('#050507', null, false, { on: true, color: 'mood', width: 2 }, { on: true, color: 'mood', strength: 'strong' }) },
+  { id: 'default', label: 'Padrão', surface: DEFAULT_SURFACE, accent: 'white' },
+  { id: 'graphite', label: 'Grafite', surface: surface('#1F2023', '#0A0A0B', false, { on: true, color: 'neutral', width: 1 }, { on: true, color: 'mood', strength: 'soft' }), accent: 'white' },
+  { id: 'midnight', label: 'Meia-noite', surface: surface('#141B2E', '#05070D', true, { on: true, color: 'mood', width: 1 }, { on: true, color: 'mood', strength: 'medium' }), accent: 'white' },
+  { id: 'plum', label: 'Ameixa', surface: surface('#22152A', '#0A060D', true, { on: true, color: 'mood', width: 1 }, { on: true, color: 'mood', strength: 'medium' }), accent: 'white' },
+  { id: 'forest', label: 'Floresta', surface: surface('#132219', '#050A07', true, { on: true, color: 'mood', width: 1 }, { on: true, color: 'mood', strength: 'medium' }), accent: 'white' },
+  { id: 'minimal', label: 'Minimal', surface: surface('#0B0B0D', null, false, { on: false, color: 'neutral', width: 1 }, { on: false, color: 'mood', strength: 'medium' }), accent: 'white' },
+  { id: 'neon', label: 'Neon', surface: surface('#050507', null, false, { on: true, color: 'mood', width: 2 }, { on: true, color: 'mood', strength: 'strong' }), accent: 'white' },
+  { id: 'aurora', label: 'Aurora', surface: accented('#0B1416', '#030708', '#5EEAD4'), accent: '#5EEAD4' },
+  { id: 'brasa', label: 'Brasa', surface: accented('#17100C', '#080504', '#FDBA74'), accent: '#FDBA74' },
+  { id: 'lilas', label: 'Lilás', surface: accented('#14101C', '#06040A', '#C4B5FD'), accent: '#C4B5FD' },
+  { id: 'gelo', label: 'Gelo', surface: accented('#0E1319', '#04060A', '#7DD3FC'), accent: '#7DD3FC' },
 ]
 
 /** Os 10 tons escuros da paleta do fundo (cor de baixo) */

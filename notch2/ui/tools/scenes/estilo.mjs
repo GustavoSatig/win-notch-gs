@@ -176,16 +176,16 @@ export default function scenes(ctx) {
       let st = await lastStyle()
       console.log('  tema Neon:', st?.notch.glow.strength === 'strong' && st?.notch.border.width === 2 && st?.dockSameAsNotch === true ? 'ok' : 'PROBLEMA ' + JSON.stringify(st))
       await host({ type: 'notchConfig', ...SETTINGS, style: st }); await sleep(400); await shot('e-ajustes-2-neon', 420)
-      await clickText('Mesmo estilo no dock'); await sleep(300)
+      await scrollStyle('[data-setting="style.same"]'); await clickText('Mesmo estilo no dock'); await sleep(300)
       st = await lastStyle()
       console.log('  mesmo estilo desligado (dock começa igual):', st?.dockSameAsNotch === false && JSON.stringify(st.dock) === JSON.stringify(st.notch) ? 'ok' : 'PROBLEMA ' + JSON.stringify(st))
       await host({ type: 'notchConfig', ...SETTINGS, style: st }); await sleep(300)
-      await clickText('Dock', 'section button'); await sleep(300); await clickText('Grafite'); await sleep(300)
+      await clickText('Dock', 'section button'); await sleep(300); await scrollStyle('[data-setting="style.theme"]'); await clickText('Grafite'); await sleep(300)
       st = await lastStyle()
       console.log('  dock com tema próprio:', st?.dock.border.color === 'neutral' && st?.notch.glow.strength === 'strong' ? 'ok' : 'PROBLEMA ' + JSON.stringify(st))
       await host({ type: 'notchConfig', ...SETTINGS, style: st }); await sleep(400); await shot('e-ajustes-3-dock-proprio', 420); await pageCheck('Estilo (dock próprio)')
       // personalizado: muda a cor de fundo fora de um tema
-      await clickText('Padrão', 'section button'); await sleep(300); await host({ type: 'notchConfig', ...SETTINGS, style: await lastStyle() }); await sleep(300)
+      await scrollStyle('[data-setting="style.theme"]'); await clickText('Padrão', '[data-setting="style.theme"] button'); await sleep(300); await host({ type: 'notchConfig', ...SETTINGS, style: await lastStyle() }); await sleep(300)
       await evaluate(`document.querySelector('[data-setting="style.background"] button[title="Vinho"]').click()`); await sleep(300)
       st = await lastStyle(); await host({ type: 'notchConfig', ...SETTINGS, style: st }); await sleep(300)
       const custom = await evaluate(`[...document.querySelectorAll('section span')].some((e) => e.textContent.trim() === 'Personalizado')`)
@@ -239,6 +239,10 @@ export default function scenes(ctx) {
     await clickText('Aparência', NAV); await sleep(300)
     await clickText('Estilo', '[data-settings-tab]'); await sleep(300)
   }
+  // A página rola abaixo da prévia: traz a linha para a vista antes de clicar nela
+  function scrollStyle(sel) {
+    return evaluate(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({ block: 'center' })`).then(() => sleep(150))
+  }
   async function lastStyle() {
     return (await evaluate(`window.__sent.filter((m) => m.type === 'notchConfigSave').slice(-1)`))[0]?.style ?? null
   }
@@ -251,7 +255,7 @@ export default function scenes(ctx) {
         const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
         if (getComputedStyle(e).opacity === '0' || e.className.toString().includes('notch-')) continue;
         if (e.closest('[data-item-scroll]')) continue // a lista de fichas de "O que aparece" rola dentro do painel
-        if (r.bottom > nb.bottom - 14) out.push('passa do fundo: ' + (e.textContent || e.tagName).trim().slice(0, 30) + ' (' + Math.round(r.bottom - nb.bottom) + 'px)');
+        if (r.bottom > nb.bottom - 14 && !e.closest('[data-style-scroll]')) out.push('passa do fundo: ' + (e.textContent || e.tagName).trim().slice(0, 30) + ' (' + Math.round(r.bottom - nb.bottom) + 'px)');
         if (r.right > nb.right - 14 || r.left < nb.left + 14) out.push('lateral: ' + (e.textContent || e.tagName).trim().slice(0, 30));
         if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow === 'ellipsis') out.push('truncado: ' + e.textContent.trim().slice(0, 50));
       }

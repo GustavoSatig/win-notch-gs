@@ -65,11 +65,14 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'closed.usage': { page: 'items', label: 'Uso da IA na faixa', keywords: 'barrinhas chip limite porcentagem fechado chips dock faixa' },
   'closed.agents': { page: 'items', label: 'Agentes', keywords: 'subagentes bolinhas fechado chips dock faixa' },
   'closed.thin': { page: 'mode', label: 'Modo fino', keywords: 'linha fina discreto escondido minimo repouso notch neko avisos push celular terminou faixa' },
-  'style.theme': { page: 'style', label: 'Tema do notch', keywords: 'cor fundo tema aparencia escuro padrao grafite meia-noite ameixa floresta minimal neon personalizado' },
+  'style.theme': { page: 'style', label: 'Tema do notch', keywords: 'cor fundo tema aparencia escuro padrao grafite meia-noite ameixa floresta minimal neon aurora brasa lilas gelo personalizado' },
   'style.same': { page: 'style', label: 'Mesmo estilo no dock', keywords: 'dock notch separado proprio cor aparencia' },
   'style.background': { page: 'style', label: 'Cor do fundo', keywords: 'cor fundo degrade escuro tom humor aparencia vidro' },
   'style.border': { page: 'style', label: 'Borda', keywords: 'borda contorno linha cor largura humor neutra' },
   'style.glow': { page: 'style', label: 'Brilho em volta', keywords: 'brilho glow luz cor borda forca suave medio forte humor' },
+  'style.accent': { page: 'style', label: 'Cor de destaque', keywords: 'destaque cor botao tocar onda aba interruptor controle branco humor capa aurora brasa lilas gelo' },
+  'style.motion': { page: 'style', label: 'Movimento', keywords: 'movimento animacao fluido equilibrado economia automatico mola reduzir' },
+  'style.tabs': { page: 'style', label: 'Abas em ícone ou texto', keywords: 'abas painel icone texto nome barra' },
   'style.limit': { page: 'style', label: 'Limite do Claude na borda', keywords: 'uso barra porcentagem 5 h janela linha borda dock faixa' },
 
   // A página Teclado aparece com a tecla Win OU com o aviso de volume: as linhas da Win dependem de `winKey`, a de volume de `keyOsd`

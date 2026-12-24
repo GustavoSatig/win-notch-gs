@@ -106,6 +106,7 @@ import { panelView, type PanelTarget } from '../lib/shell'
 import { currentPane, panelCeiling, panelHeight, type PanelPlace } from '../lib/panel-size'
 import { sizeTransition } from '../lib/motion'
 import { MotionContext, useResolvedMotion } from '../hooks/use-motion-level'
+import { LookContext, lookView, useApplyLook } from '../hooks/use-look'
 import { visibleTabs, type Tab } from '../lib/panel-tabs'
 import { CLOSED_MIN_W, DONE_NEXT_W, NO_AUTO_OPEN, QUESTION_MAX_H, SIZES, THIN_ISLAND, THIN_WAKE_MS, quickMenuWidth, type Mode } from '../lib/notch-modes'
 import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, DOCK_WINDOW_MARGIN, dockJumpFit, dockMenuHeight, dockPeekSize, type DockEdge, type DockThumbSlot, type DockWindowAction } from '../lib/dock'
@@ -341,7 +342,9 @@ export function Notch() {
     if (open && tab === 'device') refreshBattery()
   }, [open, tab, refreshBattery])
   const game = useGameMode()
-  const motionLevel = useResolvedMotion(game) // Modo Jogo = economia; senão o Windows decide (a escolha do Gustavo entra na parte 4)
+  const motionLevel = useResolvedMotion(game, settings.look.motion) // Modo Jogo = economia; senão vale a escolha dos Ajustes (automático: o Windows decide)
+  useApplyLook(settings.look, moodStyle.color) // cor de destaque no elemento raiz
+  const appearance = lookView(settings.look, moodStyle.color)
   useWake() // acordou do sono do host (tela cheia, jogo): responde awake no próximo quadro
   useDropGuard(!game) // arquivo solto na janela nunca navega a interface; em cima da pílula ou do dock (fora do Modo Jogo) manda ao celular
   const printer = usePrinter(active.printer, game) // impressora 3D: estado e avisos (esquentando sem imprimir, impressão pronta)
@@ -1331,6 +1334,7 @@ export function Notch() {
 
   return (
     <MotionContext.Provider value={motionLevel}>
+    <LookContext.Provider value={appearance}>
     <CapabilitiesContext.Provider value={capabilities}>
     <ModulesContext.Provider value={active}>
     <NekoStyleContext.Provider value={settings.neko}>
@@ -1429,6 +1433,7 @@ export function Notch() {
     </NekoStyleContext.Provider>
     </ModulesContext.Provider>
     </CapabilitiesContext.Provider>
+    </LookContext.Provider>
     </MotionContext.Provider>
   )
 }

@@ -105,7 +105,7 @@ export function Slider({ value, label, icon, iconTitle, onIconClick, onChange, d
         onWheel={disabled ? undefined : onWheel}
       >
         <div
-          className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-100 ${dimmed ? 'bg-white/35' : 'bg-white/85'}`}
+          className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-100 ${dimmed ? 'bg-white/35' : 'bg-[var(--accent-fill,rgb(255_255_255/0.85))]'}`}
           style={{ width: `${shown}%` }}
         />
         <span className="absolute inset-y-0 left-3 flex max-w-[calc(100%-4.5rem)] items-center text-[11.5px] font-semibold text-white mix-blend-difference">

@@ -12,11 +12,11 @@ export interface SettingsPageProps {
 }
 
 // Linha de ajuste: ícone e nome à esquerda, opções à direita (mesmo alinhamento das chaves)
-export function Field({ icon, label, settingId, children }: { icon: ReactNode; label: string; settingId?: SettingId; children: ReactNode }) {
+export function Field({ icon, label, settingId, children, wide = false }: { icon: ReactNode; label: string; settingId?: SettingId; children: ReactNode; wide?: boolean }) {
   return (
     <div data-setting={settingId} className="flex items-center gap-2.5 px-1.5">
       <span className="grid size-[22px] shrink-0 place-items-center text-white/55">{icon}</span>
-      <span className="w-[58px] shrink-0 truncate text-[12.5px] font-medium text-white/90">{label}</span>
+      <span className={`${wide ? 'w-[68px]' : 'w-[58px]'} shrink-0 truncate text-[12.5px] font-medium text-white/90`}>{label}</span>
       <div className="min-w-0 flex-1">{children}</div>
     </div>
   )

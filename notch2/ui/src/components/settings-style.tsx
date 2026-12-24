@@ -1,9 +1,11 @@
 import { useContext, useState, type ReactNode } from 'react'
-import { Check, Layers, Paintbrush, RectangleHorizontal, RotateCcw, Sparkles } from 'lucide-react'
+import { Check, Layers, Paintbrush, PanelTop, Pipette, RectangleHorizontal, RotateCcw, Sparkles, Wind } from 'lucide-react'
 import { Switch } from './option-row'
 import { Field, Segmented, SettingsTabs, type SettingsPageProps } from './settings-parts'
 import { StylePreview } from './style-preview'
 import { CapabilitiesContext } from '../hooks/use-capabilities'
+import { useSystemReduced } from '../hooks/use-motion-level'
+import { ACCENT_COLORS, DEFAULT_LOOK, MOTION_OPTIONS, type AccentChoice, type LookSettings, type TabsLook } from '../lib/look'
 import { ACCENT_SWATCHES, BACKGROUND_SWATCHES, DEFAULT_STYLE, STYLE_PRESETS, clampDark, gradientTop, isSolid, presetOf, surfaceFor } from '../lib/style'
 import type { SettingsPage } from '../lib/settings-pages'
 import type { GlowStrength, SurfaceStyle } from '../lib/settings'
@@ -17,6 +19,10 @@ const SIDES: { id: Side; label: string }[] = [
 const WIDTHS: { id: string; width: 1 | 2; label: string }[] = [
   { id: '1', width: 1, label: '1 px' },
   { id: '2', width: 2, label: '2 px' },
+]
+const TAB_LOOKS: { id: TabsLook; label: string }[] = [
+  { id: 'icons', label: 'Ícones' },
+  { id: 'text', label: 'Texto' },
 ]
 const STRENGTHS: { id: GlowStrength; label: string }[] = [
   { id: 'soft', label: 'Suave' },
@@ -81,13 +87,16 @@ export function SettingsStyle({ settings, onChange, onNavigate }: SettingsPagePr
   // Desligar "mesmo estilo": o dock começa igual ao notch
   const toggleSame = () =>
     onChange({ ...settings, style: style.dockSameAsNotch ? { ...style, dockSameAsNotch: false, dock: style.notch } : { ...style, dockSameAsNotch: true } })
-  const changed = JSON.stringify(style) !== JSON.stringify(DEFAULT_STYLE)
+  const look = settings.look
+  const reduced = useSystemReduced()
+  const saveLook = (patchLook: Partial<LookSettings>) => onChange({ ...settings, look: { ...look, ...patchLook } })
+  const changed = JSON.stringify(style) !== JSON.stringify(DEFAULT_STYLE) || JSON.stringify(look) !== JSON.stringify(DEFAULT_LOOK)
   const clamped = clampDark(s.background.color) !== s.background.color.toUpperCase() || (s.background.top !== null && clampDark(s.background.top) !== s.background.top.toUpperCase())
   const dockNote = !solid && side === 'dock' ? 'Na base do dock o brilho fica por dentro' : undefined
   const note = [dockNote, clamped ? 'Cor clara demais no config: aparece escurecida' : ''].filter(Boolean).join(' · ')
 
   return (
-    <section className="card notch-scroll flex min-h-0 min-w-0 flex-1 flex-col gap-[4px] overflow-y-auto py-1.5">
+    <section className="card flex min-h-0 min-w-0 flex-1 flex-col gap-[4px] py-1.5">
       {/* abas e, à direita, o tema Personalizado (nenhum bate com os valores deste lado) e o botão Padrão */}
       <div className="flex shrink-0 items-center gap-2 px-1.5">
         <SettingsTabs page="style" onNavigate={onNavigate} />
@@ -101,7 +110,7 @@ export function SettingsStyle({ settings, onChange, onNavigate }: SettingsPagePr
         <button
           type="button"
           disabled={!changed}
-          onClick={() => onChange({ ...settings, style: DEFAULT_STYLE })}
+          onClick={() => onChange({ ...settings, style: DEFAULT_STYLE, look: DEFAULT_LOOK })}
           className="flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.07] px-2.5 text-[11.5px] font-semibold text-white/75 transition enabled:hover:bg-white/[0.14] disabled:opacity-40"
         >
           <RotateCcw size={12} />
@@ -111,6 +120,8 @@ export function SettingsStyle({ settings, onChange, onNavigate }: SettingsPagePr
 
       <StylePreview style={style} neko={settings.neko} solid={solid} />
 
+      {/* a prévia e as abas ficam fixas no topo; o resto da página rola */}
+      <div data-style-scroll className="notch-scroll flex min-h-0 flex-1 flex-col gap-[4px] overflow-y-auto">
       {/* temas: o aceso é deduzido dos valores (Personalizado quando nenhum bate) */}
       <div data-setting="style.theme" className="flex shrink-0 flex-wrap items-center gap-1 px-1">
         {STYLE_PRESETS.map((p) => (
@@ -118,7 +129,7 @@ export function SettingsStyle({ settings, onChange, onNavigate }: SettingsPagePr
             key={p.id}
             type="button"
             aria-pressed={preset === p.id}
-            onClick={() => saveSide(p.surface)}
+            onClick={() => onChange({ ...settings, style: style.dockSameAsNotch ? { ...style, notch: p.surface } : { ...style, [side]: p.surface }, look: { ...look, accent: p.accent } })}
             className={`flex h-[21px] items-center gap-1.5 rounded-full pr-2 pl-1 text-[11px] font-semibold transition ${preset === p.id ? 'bg-white/[0.18] text-white' : 'bg-white/[0.05] text-white/55 hover:text-white/85'}`}
           >
             <span
@@ -132,6 +143,38 @@ export function SettingsStyle({ settings, onChange, onNavigate }: SettingsPagePr
           </button>
         ))}
       </div>
+
+      <Field icon={<Pipette size={14} />} label="Destaque" settingId="style.accent" wide>
+        <div className="flex items-center gap-1">
+          <Pill active={look.accent === 'white'} onClick={() => saveLook({ accent: 'white' })} title="O de sempre: botões e controles em branco">Branco</Pill>
+          <Pill active={look.accent === 'mood'} onClick={() => saveLook({ accent: 'mood' })} title="A cor do humor do Neko">Humor</Pill>
+          <Pill active={look.accent === 'cover'} onClick={() => saveLook({ accent: 'cover' })} title="A cor da capa da música que toca">Capa</Pill>
+          {ACCENT_COLORS.map((c) => (
+            <Dot key={c.color} color={c.color} label={c.label} active={look.accent === (c.color as AccentChoice)} onClick={() => saveLook({ accent: c.color })} />
+          ))}
+        </div>
+      </Field>
+
+      <Field icon={<Wind size={14} />} label="Movimento" settingId="style.motion" wide>
+        <div className="flex items-center gap-1">
+          {MOTION_OPTIONS.map((m) => (
+            <Pill key={m.id} active={look.motion === m.id} onClick={() => saveLook({ motion: m.id })} title={m.hint}>
+              {m.label}
+            </Pill>
+          ))}
+          {reduced && look.motion === 'auto' && <span className="ml-1 truncate text-[11px] text-white/45">O Windows está pedindo menos movimento</span>}
+        </div>
+      </Field>
+
+      <Field icon={<PanelTop size={14} />} label="Abas" settingId="style.tabs" wide>
+        <div className="flex items-center gap-1">
+          {TAB_LOOKS.map((t) => (
+            <Pill key={t.id} active={look.tabs === t.id} onClick={() => saveLook({ tabs: t.id })}>
+              {t.label}
+            </Pill>
+          ))}
+        </div>
+      </Field>
 
       {/* notch e dock */}
       <div className="flex shrink-0 items-center gap-2 px-1.5">
@@ -158,7 +201,7 @@ export function SettingsStyle({ settings, onChange, onNavigate }: SettingsPagePr
         </button>
       </div>
 
-      <Field icon={<Paintbrush size={14} />} label="Fundo" settingId="style.background">
+      <Field icon={<Paintbrush size={14} />} label="Fundo" settingId="style.background" wide>
         <div className="flex items-center gap-1">
           {BACKGROUND_SWATCHES.map((c) => (
             <Dot key={c.color} color={c.color} label={c.label} active={s.background.color.toUpperCase() === c.color} onClick={() => patch('background', { color: c.color, top: s.background.top === null ? null : c.top })} />
@@ -173,7 +216,7 @@ export function SettingsStyle({ settings, onChange, onNavigate }: SettingsPagePr
         </div>
       </Field>
 
-      <Field icon={<RectangleHorizontal size={14} />} label="Borda" settingId="style.border">
+      <Field icon={<RectangleHorizontal size={14} />} label="Borda" settingId="style.border" wide>
         <div className="flex items-center gap-1">
           <Toggle on={s.border.on} label="Borda" onClick={() => patch('border', { on: !s.border.on })} />
           <span className="w-0.5" />
@@ -191,7 +234,7 @@ export function SettingsStyle({ settings, onChange, onNavigate }: SettingsPagePr
         </div>
       </Field>
 
-      <Field icon={<Sparkles size={14} />} label="Brilho" settingId="style.glow">
+      <Field icon={<Sparkles size={14} />} label="Brilho" settingId="style.glow" wide>
         <div className="flex items-center gap-1" title={dockNote}>
           <Toggle on={s.glow.on && !solid} label="Brilho" disabled={solid} onClick={() => patch('glow', { on: !s.glow.on })} />
           <span className="w-0.5" />
@@ -222,6 +265,7 @@ export function SettingsStyle({ settings, onChange, onNavigate }: SettingsPagePr
           <span className="truncate">{note}</span>
         </p>
       )}
+      </div>
     </section>
   )
 }

@@ -366,6 +366,61 @@ function ConvertTo-UiMic($mic) {
     @{ hotkey = $(if ($clean.atalho -ceq 'nenhum') { 'off' } else { [string]$clean.atalho }) }
 }
 
+# ---------- Aparência: movimento, abas e destaque ----------
+# visual (pt) <-> look (UI): { movimento, abas, destaque } <-> { motion, tabs, accent }. Padrão: automático, ícones, branco; valor inválido = padrão, campo a campo
+# movimento: automatico | fluido | equilibrado | economia <-> auto | fluid | balanced | economy; abas: icones | texto <-> icons | text
+# destaque: branco | humor | capa | #RRGGBB <-> white | mood | cover | #RRGGBB
+$VISUAL_MOTION_UI = @{ automatico = 'auto'; fluido = 'fluid'; equilibrado = 'balanced'; economia = 'economy' }
+$VISUAL_TABS_UI = @{ icones = 'icons'; texto = 'text' }
+$VISUAL_ACCENT_UI = @{ branco = 'white'; humor = 'mood'; capa = 'cover' }
+
+# Valor de um mapa pt -> en: devolve o nome pt se o valor é um deles (diferencia maiúsculas), senão o padrão
+function ConvertTo-VisualChoice($value, $map, [string]$fallback) {
+    if ($value -is [string] -and @($map.Keys) -ccontains $value) { return [string]$value }   # hashtable ignora maiúsculas: a conferência é pelas chaves
+    $fallback
+}
+
+# Config (pt) -> visual limpo: @{ movimento; abas; destaque }
+function ConvertTo-VisualSettings($raw) {
+    $accent = Get-ExtraProp $raw 'destaque'
+    $name = 'branco'
+    if ($accent -is [string] -and @($VISUAL_ACCENT_UI.Keys) -ccontains $accent) { $name = [string]$accent }
+    else { $hex = ConvertTo-ExtraColor $accent; if ($hex) { $name = $hex } }
+    [ordered]@{
+        movimento = ConvertTo-VisualChoice (Get-ExtraProp $raw 'movimento') $VISUAL_MOTION_UI 'automatico'
+        abas      = ConvertTo-VisualChoice (Get-ExtraProp $raw 'abas') $VISUAL_TABS_UI 'icones'
+        destaque  = $name
+    }
+}
+
+# A mensagem da interface traz o campo look? (sem ele, o salvamento mantém o que está salvo)
+function Test-UiVisual($msg) {
+    $ui = Get-ExtraProp $msg 'look'
+    Test-StyleObject $ui
+}
+
+# UI (en) -> visual (pt) validado; recebe a mensagem inteira (campo look). Campo que falta ou não vale = padrão
+function ConvertFrom-UiVisual($msg) {
+    $ui = Get-ExtraProp $msg 'look'
+    $motion = Get-ExtraProp $ui 'motion'
+    $tabs = Get-ExtraProp $ui 'tabs'
+    $accent = Get-ExtraProp $ui 'accent'
+    $asPt = [ordered]@{ movimento = $null; abas = $null; destaque = $null }
+    foreach ($pt in $VISUAL_MOTION_UI.Keys) { if ($motion -is [string] -and $VISUAL_MOTION_UI[$pt] -ceq $motion) { $asPt.movimento = $pt } }
+    foreach ($pt in $VISUAL_TABS_UI.Keys) { if ($tabs -is [string] -and $VISUAL_TABS_UI[$pt] -ceq $tabs) { $asPt.abas = $pt } }
+    foreach ($pt in $VISUAL_ACCENT_UI.Keys) { if ($accent -is [string] -and $VISUAL_ACCENT_UI[$pt] -ceq $accent) { $asPt.destaque = $pt } }
+    if ($null -eq $asPt.destaque) { $asPt.destaque = $accent }   # #RRGGBB passa (validado em ConvertTo-VisualSettings)
+    ConvertTo-VisualSettings $asPt
+}
+
+# visual (pt) -> UI (en)
+function ConvertTo-UiVisual($visual) {
+    $clean = ConvertTo-VisualSettings $visual
+    $accent = $clean.destaque
+    if (@($VISUAL_ACCENT_UI.Keys) -ccontains $accent) { $accent = $VISUAL_ACCENT_UI[$accent] }
+    @{ motion = $VISUAL_MOTION_UI[$clean.movimento]; tabs = $VISUAL_TABS_UI[$clean.abas]; accent = $accent }
+}
+
 # ---------- Celular ----------
 # celular (pt) <-> phone (UI): { ligado, verTela, notchInteiro, controlarTela, touchpad, minutosTela } <-> { enabled, screen, mirror, control, touchpad, screenMinutes }. Padrão: tudo desligado; valor que não é booleano = padrão; chave desconhecida é descartada
 # verTela = "Deixar o celular ver a tela do PC"; controlarTela = "Deixar o celular controlar a tela" (mouse e teclado; só vale com verTela ligado) (screen-share.ps1); notchInteiro = "Notch inteiro no celular" (phone-mirror.ps1); touchpad = "Usar o celular como touchpad e teclado" (sem ver a tela; input-share.ps1)

@@ -46,7 +46,7 @@ export function OptionRow({ icon, label, detail, on, disabled, onToggle, compact
 // Chave liga/desliga (só visual: o clique é da linha inteira)
 export function Switch({ on }: { on: boolean }) {
   return (
-    <span className={`relative h-[18px] w-8 shrink-0 rounded-full transition-colors ${on ? 'bg-emerald-400' : 'bg-white/15'}`}>
+    <span className={`relative h-[18px] w-8 shrink-0 rounded-full transition-colors ${on ? 'bg-[var(--accent-ui,#34d399)]' : 'bg-white/15'}`}>
       <span className={`absolute top-0.5 size-3.5 rounded-full bg-white shadow transition-[left] ${on ? 'left-[16px]' : 'left-0.5'}`} />
     </span>
   )

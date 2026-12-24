@@ -337,6 +337,13 @@ body.preview {
   }
 }
 
+/* Destaque escolhido nos Ajustes (Aparência › Estilo): o botão de tocar usa a cor dele; com o branco fica como sempre. Fora da @layer para vencer o bg-white/10 do botão */
+:root[data-accent='custom'] .media-play,
+:root[data-accent='custom'] .media-play:hover:not(:disabled) {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+}
+
 /* Prévia dos Ajustes › O que aparece: o desenho de verdade, parado (sem animação nem transição) */
 .surface-preview,
 .surface-preview * {

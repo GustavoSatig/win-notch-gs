@@ -1087,3 +1087,10 @@
 - **Corrigido na junção:** depois de responder o pedido escolhido, a escolha ficava presa na posição antiga; um pedido novo podia tomar o lugar do que estava na tela, e uma fila nova começava pelo último. Agora ela segue o pedido que está na tela (`settleChoice` em `lib/card-stack.ts`).
 - Só interface. Testes 1338/0; cenas `avisos-pilha-*`, `claude-perigo-notch`, `claude-atalho-notch`, `claude-plano-notch` e `superficie-dupla` sem ERRADO (as novas, 3 vezes). Falta ver no notch real, com várias sessões do Claude pedindo ao mesmo tempo.
 - Desfazer: reverter o commit.
+
+## 24/12/2026 (ThinkPad): Visual › Aparência (parte 4 de 6), sessão #123
+- Ajustes › Aparência › Estilo refeita: prévia fixa (Fechado ou Aberto), quatro temas novos com cor própria (Aurora, Brasa, Lilás e Gelo), cor de destaque (Branco, Humor, Capa ou fixa), movimento (Automático, Fluido, Equilibrado, Economia) e abas em ícone ou texto. O padrão é o de antes: destaque branco, automático, ícones.
+- Config: chave `visual` (`movimento`, `abas`, `destaque`); a interface chama de `look`. Mensagem sem `look` mantém o salvo.
+- Testes: interface 1346/0; host `visual`, `estilo`, `modos`, `microfone` e `host-lint` ok; cenas `aparencia-*`, `estilo-*`, `abas-icones`, `musica`, `o-que-aparece-modos` e `superficie-dupla` sem ERRADO. A cena `estilo-paginas` acusa o texto "Sem git nesta pasta" cortado na página Sobre: texto antigo, fora desta fase.
+- **Notch real, com dados de teste:** tema Lilás e abas em texto aplicados pela tela, salvos no `config.json` e de volta depois de fechar e abrir. Falta ver: destaque Humor e Capa em uso, os níveis de movimento a olho e salvar um ajuste pelo celular.
+- Desfazer: reverter o commit (a chave `visual` que sobrar no `config.json` é ignorada).

@@ -58,7 +58,7 @@ export function MediaControls({ media, onAction, side, center }: { media: MediaS
       <button type="button" title="Anterior" disabled={!media.canPrev} onClick={act('prev')} className="media-btn" style={{ width: side, height: side }}>
         <SkipBack size={icon} fill="currentColor" />
       </button>
-      <button type="button" title={media.playing ? 'Pausar' : 'Tocar'} onClick={act('playpause')} className="media-btn bg-white/10" style={{ width: center, height: center }}>
+      <button type="button" title={media.playing ? 'Pausar' : 'Tocar'} onClick={act('playpause')} className="media-btn media-play bg-white/10" style={{ width: center, height: center }}>
         {media.playing ? <Pause size={big} fill="currentColor" /> : <Play size={big} fill="currentColor" className="translate-x-px" />}
       </button>
       <button type="button" title="Próxima" disabled={!media.canNext} onClick={act('next')} className="media-btn" style={{ width: side, height: side }}>

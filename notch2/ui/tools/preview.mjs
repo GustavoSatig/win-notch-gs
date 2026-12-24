@@ -76,10 +76,12 @@ const shot = async (name, h = 400) => {
   const issues = await evaluate(`(() => {
     const n = document.querySelector('.notch'); if (!n) return [];
     const nb = n.getBoundingClientRect(); const out = [];
+    // dentro de uma área que rola (a página Estilo), o que passa do fundo está só fora da vista
+    const scrolls = (e) => { for (let a = e.parentElement; a && a !== n; a = a.parentElement) { const o = getComputedStyle(a).overflowY; if ((o === 'auto' || o === 'scroll') && a.scrollHeight > a.clientHeight + 1) return true } return false };
     for (const e of n.querySelectorAll('*')) {
       const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
       if (getComputedStyle(e).opacity === '0') continue;
-      if (r.bottom > nb.bottom - 4 && !e.classList.contains('notch-glow') && !e.className.toString().includes('notch-') && !e.classList.contains('absolute')) out.push('passa do fundo: ' + (e.textContent || e.tagName).trim().slice(0, 40) + ' (' + Math.round(r.bottom - nb.bottom) + 'px)');
+      if (r.bottom > nb.bottom - 4 && !scrolls(e) && !e.classList.contains('notch-glow') && !e.className.toString().includes('notch-') && !e.classList.contains('absolute')) out.push('passa do fundo: ' + (e.textContent || e.tagName).trim().slice(0, 40) + ' (' + Math.round(r.bottom - nb.bottom) + 'px)');
       if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow === 'ellipsis') out.push('truncado: ' + e.textContent.trim().slice(0, 50));
     }
     return [...new Set(out)].slice(0, 12);

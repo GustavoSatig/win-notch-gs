@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { pickAccent } from '../lib/media-look'
+import { useCoverAccent } from './use-look'
 
 // Desenha a capa em 8x8 num canvas (o CoverBackdrop o estica atrás do cartão) e devolve a cor de destaque tirada dos mesmos pixels
 export function useCoverTone(src: string | undefined) {
@@ -22,5 +23,7 @@ export function useCoverTone(src: string | undefined) {
       dead = true
     }
   }, [src])
-  return { ref, accent: tone && tone.src === src ? tone.accent : null }
+  const accent = tone && tone.src === src ? tone.accent : null
+  useCoverAccent(accent) // o destaque "Capa" dos Ajustes lê a cor daqui
+  return { ref, accent }
 }

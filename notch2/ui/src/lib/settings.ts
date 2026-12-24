@@ -7,6 +7,7 @@ import { normalizeShortcuts, type Shortcut } from './shortcuts'
 import { DEFAULT_CONTROL_LAYOUT, normalizeControlLayout, type ControlLayout } from './control-layout'
 import { normalizeButtonApps, type ButtonApps } from './button-apps'
 import { DEFAULT_MIC, normalizeMic, type MicSettings } from './mic'
+import { DEFAULT_LOOK, normalizeLook, type LookSettings } from './look'
 import { DEFAULT_SURFACE_ITEMS, normalizeSurfaceItems, type SurfaceItems } from './surface-items'
 
 // Ajustes do notch (seção "notch" do config.json, traduzida pelo host)
@@ -237,6 +238,8 @@ export interface NotchSettings {
   shortcuts: Shortcut[]
   /** fundo, borda e brilho do notch e do dock */
   style: StyleSettings
+  /** movimento, abas e cor de destaque (Ajustes › Aparência › Estilo) */
+  look: LookSettings
   /** aba Controle: o que fica escondido e a ordem dos itens (lápis da aba); o padrão mostra tudo na ordem de sempre */
   control: ControlLayout
   /** app que Captura, Tarefas e Config. abrem no lugar do padrão do sistema (lápis da aba Controle); sem a chave abre o padrão */
@@ -274,13 +277,14 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   api: { enabled: false },
   shortcuts: [],
   style: DEFAULT_STYLE,
+  look: DEFAULT_LOOK,
   control: DEFAULT_CONTROL_LAYOUT,
   buttonApps: {},
   surfaceItems: DEFAULT_SURFACE_ITEMS,
 }
 
 /** Ajustes como o host pode mandar: um host ou preview antigo manda sem as chaves novas (ou com display e hideTaskbar booleano, de antes dos modos) */
-export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'api' | 'shortcuts' | 'variant' | 'hideTaskbar' | 'control' | 'buttonApps' | 'surfaceItems' | 'mic'>> {
+export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'api' | 'shortcuts' | 'variant' | 'hideTaskbar' | 'control' | 'buttonApps' | 'surfaceItems' | 'mic' | 'look'>> {
   /** de antes dos modos: dynamic = Neko em repouso nos dois modos */
   display?: 'fixed' | 'dynamic'
   variant?: Partial<LayoutVariants>
@@ -295,6 +299,8 @@ export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' |
   control?: unknown
   buttonApps?: unknown
   surfaceItems?: unknown
+  /** sem a chave (host antigo): movimento automático, abas em ícone, destaque branco */
+  look?: unknown
   /** sem a chave (host antigo): atalho padrão */
   mic?: { hotkey?: unknown }
   usageAlerts?: Partial<UsageAlertSettings>
@@ -405,6 +411,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     api: { enabled: raw.api?.enabled === true },
     shortcuts: normalizeShortcuts(raw.shortcuts),
     style: normalizeStyle(raw.style),
+    look: normalizeLook(raw.look),
     control: normalizeControlLayout(raw.control),
     buttonApps: normalizeButtonApps(raw.buttonApps),
     surfaceItems: normalizeSurfaceItems(raw.surfaceItems),

@@ -34,6 +34,7 @@ const OWNER: Record<CardKind, Owner> = {
   // do dock: menu do app, do "^" e prévia das janelas só nascem de um ícone dele
   appMenu: 'dock',
   trayMenu: 'dock',
+  dockOverflow: 'dock',
   appPeek: 'dock',
   // onde foi pedido: o menu rápido (botão direito), o menu de energia (⏻ ou ⊞) e o painel
   menu: 'opened',
@@ -82,6 +83,7 @@ export function resolveSurfaces(input: SurfacesInput, panelAt: SurfaceId, menuAt
     powerMenu: input.powerMenu && menuAt === 'notch',
     appMenu: false,
     trayMenu: false,
+    dockOverflow: false,
     appPeek: false,
     attention: false,
     dockPeek: false,
@@ -94,13 +96,15 @@ export function resolveSurfaces(input: SurfacesInput, panelAt: SurfaceId, menuAt
         ? 'appMenu'
         : input.trayMenu
           ? 'trayMenu'
-          : input.powerMenu && menuAt === 'dock'
-            ? 'powerMenu'
-            : input.open && panelAt === 'dock'
-              ? 'panel'
-              : input.appPeek
-                ? 'appPeek'
-                : null
+          : input.dockOverflow
+            ? 'dockOverflow'
+            : input.powerMenu && menuAt === 'dock'
+              ? 'powerMenu'
+              : input.open && panelAt === 'dock'
+                ? 'panel'
+                : input.appPeek
+                  ? 'appPeek'
+                  : null
   const thin = input.notchEmpty === true && notch.rest === 'strip' && !input.game && !input.focusRunning && !input.screenView
   return { notch: thin ? { ...notch, rest: 'thin' } : notch, dock: { rest: 'dock', card, dockNotice: null, dockVisible: true } }
 }

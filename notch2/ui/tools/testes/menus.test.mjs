@@ -35,12 +35,12 @@ test('fechar: sem tipo zera; com tipo só fecha esse (o ✕ de um menu não fech
 })
 
 test('menuView: os valores derivados que o notch lê', () => {
-  assert.deepEqual(menuView(null), { quick: false, appKey: null, tray: false, power: false, x: null })
-  assert.deepEqual(menuView(APP), { quick: false, appKey: 'chrome', tray: false, power: false, x: 120 })
-  assert.deepEqual(menuView(TRAY), { quick: false, appKey: null, tray: true, power: false, x: 300 })
-  assert.deepEqual(menuView(POWER), { quick: false, appKey: null, tray: false, power: true, x: 40 })
-  assert.deepEqual(menuView({ kind: 'quick' }), { quick: true, appKey: null, tray: false, power: false, x: null })
-  assert.deepEqual(menuView(POWER_CENTER), { quick: false, appKey: null, tray: false, power: true, x: null })
+  assert.deepEqual(menuView(null), { quick: false, appKey: null, tray: false, power: false, overflow: false, x: null })
+  assert.deepEqual(menuView(APP), { quick: false, appKey: 'chrome', tray: false, power: false, overflow: false, x: 120 })
+  assert.deepEqual(menuView(TRAY), { quick: false, appKey: null, tray: true, power: false, overflow: false, x: 300 })
+  assert.deepEqual(menuView(POWER), { quick: false, appKey: null, tray: false, power: true, overflow: false, x: 40 })
+  assert.deepEqual(menuView({ kind: 'quick' }), { quick: true, appKey: null, tray: false, power: false, overflow: false, x: null })
+  assert.deepEqual(menuView(POWER_CENTER), { quick: false, appKey: null, tray: false, power: true, overflow: false, x: null })
 })
 
 test('o ⏻ do menu rápido troca o menu rápido pelo "Desligar e mais" centrado (x nulo); botão direito de novo volta ao rápido', () => {

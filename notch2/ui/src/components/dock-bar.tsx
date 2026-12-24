@@ -1,12 +1,14 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
-import { AppWindow, Bell, ChevronUp, Gamepad2, LayoutGrid, Usb } from 'lucide-react'
+import { AppWindow, Bell, ChevronUp, Ellipsis, Gamepad2, LayoutGrid, Usb } from 'lucide-react'
 import { Neko } from './neko'
 import { ChipNode, FixedChips, FocusCountdown, type ClosedChipsProps, type ItemSlot } from './closed-pill'
 import { KeyboardLayout, StatusIcons } from './status-icons'
 import { FileDropHint } from './file-drop-hint'
 import { onHostMessage, send } from '../lib/bridge'
 import { requestAppIcons, useAppIcons } from '../lib/app-icons'
-import { DOCK_MIN_SLOTS, DOCK_NOTICE_MAX_W, DOCK_NOTICE_MIN_W, DOCK_SLOT_W, DRAG_FOCUS_MS, PIN_DRAG_CLICK_GUARD_MS, PIN_DRAG_THRESHOLD, PIN_MOVE_GUARD_MS, applyPinOrder, dockAppTitle, dockDate, dockFlashing, dockIndicator, dockMaxWidth, dockOrder, dockSlots, digitSlotCount, slotApp, dragShift, dragTarget, pinMoveFor, reorderPinned, type DockApp } from '../lib/dock'
+import { DOCK_MIN_SLOTS, DOCK_NOTICE_MAX_W, DOCK_NOTICE_MIN_W, DOCK_SLOT_W, DRAG_FOCUS_MS, PIN_DRAG_CLICK_GUARD_MS, PIN_DRAG_THRESHOLD, PIN_MOVE_GUARD_MS, applyPinOrder, dockAppTitle, dockDate, dockFlashing, dockIndicator, dockMaxWidth, dockOrder, dockSlots, digitSlotCount, slotApp, dragShift, dragTarget, pinMoveFor, reorderPinned, type DockApp, type DockEdge } from '../lib/dock'
+import { dockOverflow } from '../lib/dock-overflow'
+import { MAGNIFY_MS, magnifyActive, magnifyTransform } from '../lib/dock-magnify'
 import { appBadge, badgeLabel } from '../lib/dock-badge'
 import { closedClockSeconds } from '../lib/closed-clock'
 import { MOODS, type Mood } from '../lib/moods'
@@ -18,6 +20,7 @@ import { useClock } from '../hooks/use-clock'
 import type { DockApi } from '../hooks/use-dock'
 import type { TrayApi } from '../hooks/use-tray'
 import { useCan } from '../hooks/use-capabilities'
+import { useMotionLevel } from '../hooks/use-motion-level'
 import { useDrives } from '../hooks/use-drives'
 import { useSurfaceView } from '../hooks/use-surface-window'
 import { onSurfaceEvent } from '../lib/surface-docs'
@@ -72,6 +75,16 @@ interface DockBarProps {
   trayActions: TrayApi['actions']
   /** avisos do notch ainda não vistos (ponto âmbar no sino) */
   unread: number
+  /** "…": abre o cartão com os apps que não couberam na barra, centrado neste ponto (px da janela) */
+  onOverflow?: (x: number) => void
+  /** o cartão do "…" está aberto (o botão fica destacado) */
+  overflowOpen?: boolean
+  /** quais apps ficaram de fora da barra (chaves, na ordem da lista); a lista vazia = tudo cabe. O notch dimensiona o cartão com isto */
+  onOverflowKeys?: (keys: string[]) => void
+  /** um ícone está sendo arrastado (esconder sozinho espera; os ícones que crescem desligam) */
+  onDragging?: (on: boolean) => void
+  /** borda do dock: os ícones que crescem sobem para o lado de dentro da tela */
+  edge?: DockEdge
 }
 
 // Barras de dock montadas agora, da mais antiga à mais nova (Win+1…9: só a última responde)
@@ -108,8 +121,9 @@ function groupRuns(slots: readonly ItemSlot[]): Run[] {
 export type DockPart = PanelTarget
 
 // Dock dentro do notch fechado: Neko (abre o painel), apps fixados e abertos, chips, status, hora e data
-export function DockBar({ dock, options, chips, noFixed = false, appsModule = true, onPowerMenu, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onOpenNotifs, onAppMenu, onAppHover, onTrayMenu, trayOpen, trayIcons, trayActions, unread, onDesktop }: DockBarProps) {
+export function DockBar({ dock, options, chips, noFixed = false, appsModule = true, onPowerMenu, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onOpenNotifs, onAppMenu, onAppHover, onTrayMenu, trayOpen, trayIcons, trayActions, unread, onDesktop, onOverflow, overflowOpen = false, onOverflowKeys, onDragging, edge = 'bottom' }: DockBarProps) {
   const { apps, foreground, status, badges, launching, actions } = dock
+  const level = useMotionLevel()
   const icons = useAppIcons()
   const canTray = useCan('tray')
   const drives = useDrives() // unidades removíveis: o ícone USB abre o menu do "^", onde ficam as unidades e o Ejetar
@@ -137,25 +151,32 @@ export function DockBar({ dock, options, chips, noFixed = false, appsModule = tr
   const pendingTimer = useRef<number | undefined>(undefined)
   const shownApps = pending && pending.base === apps ? applyPinOrder(apps, pending.keys) : apps
 
-  // Com "Abertos primeiro" os apps com janela vêm antes dos fechados (a ordem de cada grupo não muda); o que não cabe rola para os lados
+  // Com "Abertos primeiro" os apps com janela vêm antes dos fechados (a ordem de cada grupo não muda); o que não cabe vai para o cartão do "…"
   // O item "Apps" desligado tira a lista inteira (a barra fica só com o resto)
   const slots = chips.slots
   const slotOn = (id: ItemId) => slots.some((s) => s.id === id && s.on)
   const appsOn = slotOn('apps')
   const list = useMemo(() => (appsOn ? dockOrder(options.openApps ? shownApps : shownApps.filter((a) => a.pinned), options.openFirst) : []), [shownApps, options.openApps, options.openFirst, appsOn])
-  const dragFrom = drag ? list.findIndex((a) => a.key === drag.key) : -1
   const { shown } = dockSlots(list.length, chrome, maxW)
   const count = list.length
+  // Os apps que não cabem vão para o cartão do "…" (no lugar da rolagem); o app em foco e os que piscam sobem para a barra
+  const { bar, hidden } = useMemo(() => dockOverflow(list, shown, foreground), [list, shown, foreground])
+  const overflowing = hidden.length > 0
+  const dragFrom = drag ? bar.findIndex((a) => a.key === drag.key) : -1
+  // Ícones que crescem: o ícone sob o mouse e os vizinhos; desligado no movimento reduzido, no Modo Jogo e arrastando
+  const [hoverKey, setHoverKey] = useState<string | null>(null)
+  const magnify = magnifyActive({ on: options.magnify, level, game, dragging: drag !== null })
+  const hoverAt = magnify && hoverKey ? bar.findIndex((a) => a.key === hoverKey) : null
   // Ícones da bandeja: os promovidos, até onde a largura deixa (as vagas mínimas de app e o resto do dock têm prioridade); o "^" fica sempre
   const trayShown = dockTrayItems(trayIcons, dockTrayFit(maxW, trayBase, count))
 
   // Win+1…9: o host conta a vaga N só se ela está à vista; o pedido (shellOpen slot) faz o mesmo que o clique nela, na ordem que aparece.
-  // Só os apps contam: a vaga 1 é o primeiro app
+  // Só os apps da barra contam (a vaga 1 é o primeiro app); o "…" e os apps do cartão ficam de fora
   const canWinKey = useCan('winKey')
-  const slotsVisible = digitSlotCount(shown)
-  const slotView = useRef({ list, shown, actions })
+  const slotsVisible = digitSlotCount(bar.length)
+  const slotView = useRef({ list: bar, shown: bar.length, actions })
   useEffect(() => {
-    slotView.current = { list, shown, actions }
+    slotView.current = { list: bar, shown: bar.length, actions }
   })
   useEffect(() => {
     if (canWinKey) send({ type: 'dockSlots', visible: slotsVisible })
@@ -185,6 +206,16 @@ export function DockBar({ dock, options, chips, noFixed = false, appsModule = tr
   useEffect(() => {
     requestAppIcons(trayShown.map((i) => i.icon))
   }, [trayShown, icons])
+  // Avisa o notch quais apps ficaram de fora (ele dimensiona o cartão do "…"); ao sair da tela, nenhum
+  useEffect(() => {
+    onOverflowKeys?.(hidden.map((a) => a.key))
+    return () => onOverflowKeys?.([])
+  }, [hidden, onOverflowKeys])
+  const dragging = drag !== null
+  useEffect(() => {
+    onDragging?.(dragging)
+    return () => onDragging?.(false)
+  }, [dragging, onDragging])
   useEffect(
     () => () => {
       window.clearTimeout(wake.current)
@@ -193,17 +224,20 @@ export function DockBar({ dock, options, chips, noFixed = false, appsModule = tr
     [],
   )
 
+  // O arrasto anda pelas vagas da barra (a lista inteira, quando tudo cabe); ao soltar, a vaga vira a posição na lista inteira
   const onDragMove = (key: string, dx: number) => {
-    const from = list.findIndex((a) => a.key === key)
+    const from = bar.findIndex((a) => a.key === key)
     if (from < 0) return
-    const to = dragTarget(from, dx, list.length)
+    const to = dragTarget(from, dx, bar.length)
     setDrag((d) => (d && d.key === key && d.to === to ? d : { key, to }))
   }
   const onDragEnd = (key: string, dx: number, commit: boolean) => {
     setDrag(null)
     const from = list.findIndex((a) => a.key === key)
     if (!commit || from < 0) return
-    const move = pinMoveFor(list, from, dragTarget(from, dx, list.length))
+    const target = bar[dragTarget(bar.findIndex((a) => a.key === key), dx, bar.length)]
+    const to = target ? list.findIndex((a) => a.key === target.key) : -1
+    const move = to < 0 ? null : pinMoveFor(list, from, to)
     if (!move) return
     const keys = apps.filter((a) => a.pinned).map((a) => a.key)
     setPending({ base: apps, keys: reorderPinned(keys, move.key, move.before) })
@@ -418,16 +452,12 @@ export function DockBar({ dock, options, chips, noFixed = false, appsModule = tr
 
         <div
           ref={middleRef}
-          className="flex shrink-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          // com os ícones crescendo o conteúdo não é cortado (o ícone crescido sobe um pouco além da barra); senão, as vagas ficam dentro dela
+          className={`flex shrink-0 items-center ${magnify ? 'overflow-visible' : 'overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'}`}
           style={{ width: shown * DOCK_SLOT_W }}
-          onWheel={(event) => {
-            // a roda do mouse rola o dock para os lados (e fecha a prévia das janelas)
-            onAppHover(null, 0)
-            const el = event.currentTarget
-            el.scrollLeft += Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
-          }}
+          onWheel={() => onAppHover(null, 0)} // a roda do mouse fecha a prévia das janelas
         >
-          {list.map((app, index) => (
+          {bar.map((app, index) => (
             <DockSlot
               key={app.key}
               app={app}
@@ -438,12 +468,21 @@ export function DockBar({ dock, options, chips, noFixed = false, appsModule = tr
               launching={app.key in launching}
               actions={actions}
               onMenu={onAppMenu}
-              onHover={onAppHover}
+              onHover={(key, x) => {
+                if (options.magnify) setHoverKey(key)
+                onAppHover(key, x)
+              }}
               shift={drag && dragFrom >= 0 ? dragShift(index, dragFrom, drag.to) : null}
               onDragMove={onDragMove}
               onDragEnd={onDragEnd}
+              grow={magnify ? { transform: magnifyTransform(index, hoverAt, edge), edge } : undefined}
             />
           ))}
+          {overflowing && (
+            <DockButton label={`Mais ${hidden.length} ${hidden.length === 1 ? 'app' : 'apps'}`} active={overflowOpen} onClick={(event) => onOverflow?.(centerOf(event.currentTarget))} width={DOCK_SLOT_W}>
+              <Ellipsis size={16} />
+            </DockButton>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-2.5">
@@ -538,12 +577,16 @@ interface DockSlotProps {
   onDragMove: (key: string, dx: number) => void
   /** soltou (commit) ou cancelou o arrasto */
   onDragEnd: (key: string, dx: number, commit: boolean) => void
+  /** ícones que crescem ligados: o `transform` do ícone desta vaga (undefined = tamanho normal) e a borda do dock (de onde o ícone cresce); ausente = efeito desligado */
+  grow?: { transform: string | undefined; edge: DockEdge }
+  /** sem arrastar para reordenar (a vaga no cartão do "…") */
+  fixed?: boolean
 }
 
 // Uma vaga de app: clique alterna (abre / foca / minimiza), Shift+clique e meio abrem outra instância, direito abre o menu.
 // Fixado: arrastar o ícone (ponteiro com captura, a partir de PIN_DRAG_THRESHOLD px) muda a ordem; Esc cancela. O clique curto continua sendo clique.
 // Arquivo arrastado e parado em cima traz a janela do app para a frente (soltar aqui não faz nada: useDropGuard)
-function DockSlot({ app, icon, toasts, onNotifs, foreground, launching, actions, onMenu, onHover, shift, onDragMove, onDragEnd }: DockSlotProps) {
+export function DockSlot({ app, icon, toasts, onNotifs, foreground, launching, actions, onMenu, onHover, shift, onDragMove, onDragEnd, grow, fixed = false }: DockSlotProps) {
   const state = dockIndicator(app, foreground)
   const badge = appBadge(app, toasts)
   const openFeed = toasts > 0 ? onNotifs : undefined // o selo só é botão com notificação pendente
@@ -593,13 +636,18 @@ function DockSlot({ app, icon, toasts, onNotifs, foreground, launching, actions,
     const r = event.currentTarget.getBoundingClientRect()
     if (!commit || event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) swallowClick()
   }
+  const appIcon = icon ? (
+    <img src={icon} alt="" draggable={false} className={`size-[22px] object-contain ${launching ? 'dock-launching' : ''}`} />
+  ) : (
+    <span className={`grid size-[22px] place-items-center rounded-md bg-white/10 text-[11px] font-bold text-white/70 ${launching ? 'dock-launching' : ''}`}>{app.name.slice(0, 1).toUpperCase()}</span>
+  )
   return (
     <button
       type="button"
       data-dock-item
       data-dragging={dragging || undefined}
       onPointerDown={(event) => {
-        if (!app.pinned || event.button !== 0) return
+        if (!app.pinned || fixed || event.button !== 0) return
         press.current = { id: event.pointerId, x: event.clientX, started: false, cancelled: false }
         event.currentTarget.setPointerCapture(event.pointerId)
       }}
@@ -663,10 +711,13 @@ function DockSlot({ app, icon, toasts, onNotifs, foreground, launching, actions,
         transition: dragging ? 'none' : undefined,
       }}
     >
-      {icon ? (
-        <img src={icon} alt="" draggable={false} className={`size-[22px] object-contain ${launching ? 'dock-launching' : ''}`} />
+      {grow ? (
+        // só `transform` e 120 ms; cresce de baixo para cima (no topo, de cima para baixo)
+        <span className="grid place-items-center" style={{ transform: grow.transform, transformOrigin: grow.edge === 'top' ? 'top' : 'bottom', transition: `transform ${MAGNIFY_MS}ms ease-out` }}>
+          {appIcon}
+        </span>
       ) : (
-        <span className={`grid size-[22px] place-items-center rounded-md bg-white/10 text-[11px] font-bold text-white/70 ${launching ? 'dock-launching' : ''}`}>{app.name.slice(0, 1).toUpperCase()}</span>
+        appIcon
       )}
       {launching && state === 'none' && <span data-launching-dot className="absolute bottom-[1.5px] left-1/2 h-[2px] w-2 -translate-x-1/2 rounded-full bg-white/20" />}
       {state !== 'none' && (

@@ -1,6 +1,7 @@
 // Área clicável da janela do notch (mensagem bounds): fora dela os cliques atravessam para a janela de baixo.
 // Funções puras em px de CSS (view = tamanho da janela): rodam também no node --test (tools/testes/bounds.test.mjs)
 import { DOCK_BASE_GAP, DOCK_CARD_GAP, DOCK_H, DOCK_SIDE_HIT, type DockEdge } from './dock'
+import { wakeStrip } from './dock-autohide'
 
 export const SHOULDER = 10 // curva invertida que "derrete" o notch na borda de cima da tela
 export const GLOW_MARGIN = 30 // espaço do brilho em volta: entra na área clicável da janela (na ilha, também em cima)
@@ -108,14 +109,23 @@ export const cardTop = (card: DockCard, view: View, edge: DockEdge = 'bottom') =
  * Cartão: margem do brilho (30) em cima e dos lados; embaixo desce até encostar no dock (sem vão entre os dois).
  * edge 'top': tudo espelhado. Dock colado na borda de cima (y 0, sem folga), Neko pendurado (30 x 22) e o cartão abre
  * abaixo, encostado na base (vão de 8 px dentro da caixa dele) com a margem do brilho embaixo e dos lados.
+ * hidden (dock escondido, sem cartão): a base é só a faixa da borda (AUTOHIDE_STRIP_H). pop: px a mais da base para dentro da tela
+ * (ícones que crescem, só com o mouse no dock). Sem os dois, o cálculo é o de sempre.
  */
-export function dockBounds({ base, card, dx, tight, view, edge = 'bottom' }: { base: DockBase; card: DockCard | null; dx: number; tight: boolean; view: View; edge?: DockEdge }): { box: Rect; rects: Rect[] } {
+export function dockBounds({ base, card, dx, tight, view, edge = 'bottom', hidden = false, pop = 0 }: { base: DockBase; card: DockCard | null; dx: number; tight: boolean; view: View; edge?: DockEdge; hidden?: boolean; pop?: number }): { box: Rect; rects: Rect[] } {
   const rects: Rect[] = []
   const top = edge === 'top'
   let b: Rect
   if (base.kind === 'dock') {
     const cx = notchCenter(dx, base.w, view)
     b = { x: cx - base.w / 2 - DOCK_SIDE_HIT, y: top ? 0 : view.h - DOCK_BASE_GAP - DOCK_H, w: base.w + 2 * DOCK_SIDE_HIT, h: top ? DOCK_H : DOCK_H + DOCK_BASE_GAP }
+    if (hidden && !card) {
+      // Esconder sozinho: sobra só a faixa da borda, da largura do dock (o resto da região deixa o clique passar)
+      b = wakeStrip(b, view, edge)
+    } else if (pop > 0) {
+      // Ícones que crescem: a região ganha `pop` px para dentro da tela (embaixo, para cima; no topo, para baixo)
+      b = top ? { ...b, h: b.h + pop } : { ...b, y: b.y - pop, h: b.h + pop }
+    }
   } else if (top) {
     // Neko pendurado: tight = só ele; durante a animação, com a margem do brilho
     b = islandBounds(NEKO_HANG.w, NEKO_HANG.h, dx, false, false, 0, tight, view)

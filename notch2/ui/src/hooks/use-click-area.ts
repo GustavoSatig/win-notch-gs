@@ -43,11 +43,15 @@ interface Params {
   win?: Window
   /** false = não faz nada (a janela do dock ainda não existe) */
   enabled?: boolean
+  /** dock escondido (esconder sozinho): a área é só a faixa da borda */
+  hidden?: boolean
+  /** px a mais da área do dock para dentro da tela (ícones que crescem, só com o mouse nele) */
+  pop?: number
 }
 
 // Área clicável da janela (fora dela o clique atravessa): avisa o host. Retorna:
 //   settleDock = fim da animação do dock (a área vira a exata); settleIsland = o mesmo no Modo Notch
-export function useClickArea({ docked, mode, size, placeDx, dx, floating, up, gap, sizeSetting, dockEdge, dockBaseKind, closedW, dockCard, surface, win = window, enabled = true }: Params) {
+export function useClickArea({ docked, mode, size, placeDx, dx, floating, up, gap, sizeSetting, dockEdge, dockBaseKind, closedW, dockCard, surface, win = window, enabled = true, hidden = false, pop = 0 }: Params) {
   // O tamanho da janela do dock entra na conta e a refaz quando ele muda (a janela de "Os dois" pode ganhar o tamanho depois de aberta)
   const winView = useWindowView(win)
   // Modo Dock: retângulos do tamanho atual, os exatos do fim da animação e o último mandado
@@ -98,14 +102,14 @@ export function useClickArea({ docked, mode, size, placeDx, dx, floating, up, ga
     }
     const base: DockBase = dockBaseKind === 'dock' ? { kind: 'dock', w: closedW } : { kind: 'neko' }
     const c = hasCard ? { w: cardW, h: cardH, cx: cardCx } : null
-    const next = dockBounds({ base, card: c, dx, tight: false, view: winView, edge: dockEdge }).rects
-    dockShape.current.exact = dockBounds({ base, card: c, dx, tight: base.kind === 'neko' && !c, view: winView, edge: dockEdge }).rects
+    const next = dockBounds({ base, card: c, dx, tight: false, view: winView, edge: dockEdge, hidden, pop }).rects
+    dockShape.current.exact = dockBounds({ base, card: c, dx, tight: base.kind === 'neko' && !c, view: winView, edge: dockEdge, hidden, pop }).rects
     dockShape.current.sent = '' // muda de tamanho (P/M/G) também refaz: o host aplica o zoom novo
     sendDockRects(mergeRects(dockShape.current.rects, next))
     dockShape.current.rects = next
     const timer = window.setTimeout(settleDock, HIDDEN_TIGHT_MS)
     return () => window.clearTimeout(timer)
-  }, [docked, enabled, winView, dockEdge, dockBaseKind, closedW, hasCard, cardW, cardH, cardCx, dx, sizeSetting, sendDockRects, settleDock])
+  }, [docked, enabled, winView, dockEdge, dockBaseKind, closedW, hasCard, cardW, cardH, cardCx, dx, sizeSetting, hidden, pop, sendDockRects, settleDock])
 
   return { settleDock, settleIsland }
 }

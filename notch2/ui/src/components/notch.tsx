@@ -7,6 +7,7 @@ import { DockStack, type DockStackCard } from './dock-stack'
 import { DockSurface } from './dock-surface'
 import { DockAppMenu } from './dock-app-menu'
 import { DockPeek } from './dock-peek'
+import { DockOverflowCard } from './dock-overflow-card'
 import { TrayMenu } from './tray-menu'
 import { PowerMenu } from './power-menu'
 import { DockNotice, type DockNoticeData } from './dock-notice'
@@ -83,6 +84,9 @@ import { useCardMenus } from '../hooks/use-card-menus'
 import { useNotchDrag } from '../hooks/use-notch-drag'
 import { usePanelClose } from '../hooks/use-panel-close'
 import { useDockAttention } from '../hooks/use-dock-attention'
+import { useDockAutoHide } from '../hooks/use-dock-autohide'
+import { dockOverflowSize } from '../lib/dock-overflow'
+import { magnifyActive, magnifyPop } from '../lib/dock-magnify'
 import { useInCall } from '../hooks/use-privacy'
 import { useClickArea, view } from '../hooks/use-click-area'
 import { useAnswers } from '../hooks/use-answers'
@@ -185,6 +189,10 @@ export function Notch() {
   const suppressHoverOpen = useRef(false)
   // Modo Dock com a barra do Windows escondida: janelas pedindo atenção (piscando); o dock aparece enquanto houver alguma
   const attention = useDockAttention()
+  // Dock · "…": quais apps ficaram de fora da barra (a barra diz; o cartão e o tamanho dele saem daqui) e se um ícone está sendo arrastado
+  const [overflowKeys, setOverflowKeys] = useState<string[]>([])
+  const [dockDrag, setDockDrag] = useState(false)
+  const reportOverflow = useCallback((keys: string[]) => setOverflowKeys((prev) => (prev.length === keys.length && prev.every((k, i) => k === keys[i]) ? prev : keys)), [])
 
   // Digitando na Fila: o notch não fecha quando o mouse sai
   const typing = useRef(false)
@@ -406,6 +414,7 @@ export function Notch() {
     appMenu: menus.appKey !== null,
     trayMenu: menus.tray,
     powerMenu: menus.power,
+    dockOverflow: (docked || both) && menus.overflow && overflowKeys.length > 0,
     appPeek: (docked || both) && peek !== null,
     request: askSurface,
     done: doneSession ? (nextPrompt ? 'next' : 'plain') : 'none',
@@ -481,6 +490,13 @@ export function Notch() {
                 ? { kind: 'printer', notice: printer.alert, name: printer.state.name }
                 : null
   const dockNotice: DockNoticeData | null = surface.dockNotice === 'vpnGame' && vpnNotice.notice ? { kind: 'vpnGame', notice: vpnNotice.notice } : dockNoticeOther
+  const overflowApps = useMemo(() => overflowKeys.flatMap((key) => dock.apps.find((a) => a.key === key) ?? []), [overflowKeys, dock.apps])
+  // Esconder sozinho: só no dock completo (em "Os dois" ele é sempre completo); o cartão, o aviso, a atenção, o arrasto e o teclado (painel) o seguram à mostra
+  const autoHideOn = settings.dock.autoHide && (both || (docked && settings.variant.dock === 'full' && !settings.thin))
+  const autoHide = useDockAutoHide({ enabled: autoHideOn, held: (both ? dockSideKind : card) !== null || (docked && dockNotice !== null) || attention.size > 0 || dockDrag })
+  // Ícones que crescem: a área clicável ganha 12 px para dentro da tela, só com o mouse no dock
+  const magnifyOn = magnifyActive({ on: settings.dock.magnify, level: motionLevel, game, dragging: dockDrag })
+  const magnifyArea = magnifyPop(magnifyOn, autoHide.pointerIn)
   // Modo Notch: a caixa única mostra o cartão ou, sem cartão, o Neko pendurado (hidden) ou a faixa (closed)
   const mode: Mode = card ? (card === 'panel' ? 'open' : card) : surface.rest === 'thin' ? 'thin' : surface.rest === 'neko' ? 'hidden' : 'closed'
   const closedW = Math.min(Math.max(CLOSED_MIN_W, pillW), docked ? Math.min(DOCK_WINDOW_W, window.innerWidth - DOCK_WINDOW_MARGIN) : Infinity)
@@ -543,13 +559,14 @@ export function Notch() {
     if (mode === 'trayMenu') return { ...SIZES.trayMenu, w: DOCK_MENU_W, h: trayMenuHeight(tray.items ? tray.items.length : null, drives.items.length) }
     // Aberto pelo ⏻ do menu rápido (menus.x nulo): do tamanho do menu rápido, no mínimo. Mais estreito, o mouse (que estava no ⏻, na ponta do menu rápido) ficaria fora do cartão novo e o notch fecharia sozinho
     if (mode === 'powerMenu') return { ...SIZES.powerMenu, w: menus.x === null ? Math.max(DOCK_MENU_W, menuW) : DOCK_MENU_W, h: powerMenuHeight(capabilities.platform, powerOpts) }
+    if (mode === 'dockOverflow') return { ...SIZES.dockOverflow, ...dockOverflowSize(overflowApps.length, view(cardWin)) }
     if (mode === 'appPeek' && peekW) return { ...SIZES.appPeek, w: peekW, h: peekH }
     if (mode === 'question') return inCall ? SIZES.permission : { ...SIZES.question, h: questionH }  // em chamada a pergunta vira uma linha só (sem texto nem opções)
     if (mode === 'permission') return inCall ? SIZES.permission : { ...SIZES.permission, h: permissionHeight(askExtra.reasonOpen || askExtra.alwaysOpen, askDanger) } // o perigoso é mais alto; o campo "Diga o motivo" ou a linha do "Sempre" aberta acrescenta uma linha
     if (mode === 'menu') return { ...SIZES.menu, w: menuW }
     if (mode === 'done' && nextPrompt) return { ...SIZES.done, w: DONE_NEXT_W }
     return SIZES[mode]
-  }, [mode, panelH, floating, closedW, questionH, askExtra.reasonOpen, askExtra.alwaysOpen, askDanger, inCall, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform, powerOpts, menus.x, altLayout.w, altLayout.h])
+  }, [mode, panelH, floating, closedW, questionH, askExtra.reasonOpen, askExtra.alwaysOpen, askDanger, inCall, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform, powerOpts, menus.x, altLayout.w, altLayout.h, overflowApps.length, cardWin])
   // "Os dois": tamanho do cartão da janela do dock (menus e prévia de um ícone, menu rápido e painel; os avisos são do notch)
   const dockSideSize = useMemo(() => {
     switch (dockSideKind) {
@@ -561,6 +578,8 @@ export function Notch() {
         return { ...SIZES.trayMenu, w: DOCK_MENU_W, h: trayMenuHeight(tray.items ? tray.items.length : null, drives.items.length) }
       case 'powerMenu':
         return { ...SIZES.powerMenu, w: menus.x === null ? Math.max(DOCK_MENU_W, menuW) : DOCK_MENU_W, h: powerMenuHeight(capabilities.platform, powerOpts) }
+      case 'dockOverflow':
+        return { ...SIZES.dockOverflow, ...dockOverflowSize(overflowApps.length, view(cardWin)) }
       case 'appPeek':
         return peekW ? { ...SIZES.appPeek, w: peekW, h: peekH } : null
       case 'menu':
@@ -568,13 +587,13 @@ export function Notch() {
       default:
         return null
     }
-  }, [dockSideKind, panelH, appMenuApp, jumpRows, tray.items, drives.items.length, menus.x, menuW, capabilities.platform, powerOpts, peekW, peekH])
+  }, [dockSideKind, panelH, appMenuApp, jumpRows, tray.items, drives.items.length, menus.x, menuW, capabilities.platform, powerOpts, peekW, peekH, overflowApps.length, cardWin])
   // Crescer ou encolher: compara com o tamanho anterior (estado derivado no render); a mola de encolher não balança
   const [sizeDir, setSizeDir] = useState<{ w: number; h: number; dir: 'grow' | 'shrink' }>({ w: size.w, h: size.h, dir: 'grow' })
   if (size.w !== sizeDir.w || size.h !== sizeDir.h) setSizeDir({ w: size.w, h: size.h, dir: size.h > sizeDir.h || (size.h === sizeDir.h && size.w >= sizeDir.w) ? 'grow' : 'shrink' })
   const sizeMotion = sizeTransition(motionLevel, sizeDir.dir)
   // Menu ou prévia de um app (ou menu do "^"): abre centrado no ícone (não no meio do dock), para o mouse ficar em cima dele
-  const anchorX = mode === 'appPeek' ? (peek ? peek.x : null) : mode === 'appMenu' || mode === 'trayMenu' || mode === 'powerMenu' ? menus.x : null
+  const anchorX = mode === 'appPeek' ? (peek ? peek.x : null) : mode === 'appMenu' || mode === 'trayMenu' || mode === 'powerMenu' || mode === 'dockOverflow' ? menus.x : null
   const placeDx = anchorX !== null ? anchorX - window.innerWidth / 2 : dx
   const center = notchCenter(placeDx, size.w, view())
 
@@ -594,13 +613,13 @@ export function Notch() {
 
   // Modo Dock: base (dock ou Neko sentado) e cartão (o cartão em retângulo próprio: ver useClickArea)
   const dockBaseKind: 'dock' | 'neko' = surface.rest === 'dock' ? 'dock' : 'neko'
-  const dockCard: DockStackCard | null = docked && card ? { kind: card, w: size.w, h: size.h, r: size.r, cx: card === 'appPeek' ? (peek ? peek.x : null) : (card === 'appMenu' || card === 'trayMenu' || card === 'powerMenu') && menus.x !== null ? menus.x : null } : null
+  const dockCard: DockStackCard | null = docked && card ? { kind: card, w: size.w, h: size.h, r: size.r, cx: card === 'appPeek' ? (peek ? peek.x : null) : (card === 'appMenu' || card === 'trayMenu' || card === 'powerMenu' || card === 'dockOverflow') && menus.x !== null ? menus.x : null } : null
   // "Os dois": o cartão da janela do dock (o mesmo desenho do Modo Dock: em cima do dock, do tamanho e do centro do ícone)
   const dockSideCard: DockStackCard | null =
     dockSideKind && dockSideSize
-      ? { kind: dockSideKind, w: dockSideSize.w, h: dockSideSize.h, r: dockSideSize.r, cx: dockSideKind === 'appPeek' ? (peek ? peek.x : null) : (dockSideKind === 'appMenu' || dockSideKind === 'trayMenu' || dockSideKind === 'powerMenu') && menus.x !== null ? menus.x : null }
+      ? { kind: dockSideKind, w: dockSideSize.w, h: dockSideSize.h, r: dockSideSize.r, cx: dockSideKind === 'appPeek' ? (peek ? peek.x : null) : (dockSideKind === 'appMenu' || dockSideKind === 'trayMenu' || dockSideKind === 'powerMenu' || dockSideKind === 'dockOverflow') && menus.x !== null ? menus.x : null }
       : null
-  const { settleDock, settleIsland } = useClickArea({ docked, mode, size, placeDx, dx, floating, up, gap, sizeSetting: settings.size, dockEdge, dockBaseKind, closedW, dockCard })
+  const { settleDock, settleIsland } = useClickArea({ docked, mode, size, placeDx, dx, floating, up, gap, sizeSetting: settings.size, dockEdge, dockBaseKind, closedW, dockCard, hidden: autoHide.hidden, pop: dockBaseKind === 'dock' ? magnifyArea : 0 })
   // "Os dois": a área clicável da janela do dock (o dock fica sempre inteiro na base e sem cartão; os cartões são todos do notch)
   const dockArea = useClickArea({
     docked: true,
@@ -619,6 +638,8 @@ export function Notch() {
     dockBaseKind: 'dock',
     closedW: bothDockW,
     dockCard: dockSideCard,
+    hidden: autoHide.hidden,
+    pop: magnifyArea,
   })
 
   useEffect(() => {
@@ -923,6 +944,13 @@ export function Notch() {
   const deviceActions = useDeviceActions(patch)
   const { launcherContext, runLauncherCommand } = useLauncherCommands({ capabilities, active, game, layout: both ? 'both' : docked ? 'dock' : 'notch', controls, settings, saveSettings, deviceActions, openPart: openPartInPanel, closePanel })
 
+  // Menu de um app do dock: abre no dock (o cartão do "…" também o usa)
+  const onDockAppMenu = (key: string, x: number) => {
+    window.clearTimeout(closeTimer.current)
+    window.clearTimeout(dockCloseTimer.current)
+    dismissPeek()
+    openMenuAt({ kind: 'app', key, x }, 'dock')
+  }
   // O JSX de cada cartão, feito uma vez (o desenho é o mesmo em qualquer janela): `shows` diz se algum lado mostra o cartão
   const shows = (kind: CardKind) => card === kind || dockSideKind === kind
   const cardNodes: Partial<Record<CardKind, ReactNode>> = {
@@ -951,6 +979,9 @@ export function Notch() {
           onPointerLeave={peeker.leave}
         />
       ),
+    dockOverflow: shows('dockOverflow') && overflowApps.length > 0 && (
+      <DockOverflowCard apps={overflowApps} dock={{ ...dock, actions: dockActions }} notifications={settings.dock.notifications} onNotifs={openNotifFeed} onMenu={onDockAppMenu} />
+    ),
     trayMenu: shows('trayMenu') && <TrayMenu items={tray.items} icons={appIcons} actions={trayActions} closing={tray.closing} onNote={() => openPart('device')} onDone={() => closeMenu('tray')} />,
     powerMenu: shows('powerMenu') && (
         <PowerMenu
@@ -1151,18 +1182,18 @@ export function Notch() {
         />
       ),
   }
-  // Menu de um app e o "^": abrem no dock
-  const onDockAppMenu = (key: string, x: number) => {
-    window.clearTimeout(closeTimer.current)
-    window.clearTimeout(dockCloseTimer.current)
-    dismissPeek()
-    openMenuAt({ kind: 'app', key, x }, 'dock')
-  }
+  // O "^" e os menus do ⊞ e do "…": abrem no dock
   const onDockPowerMenu = (x: number) => {
     window.clearTimeout(closeTimer.current)
     window.clearTimeout(dockCloseTimer.current)
     dismissPeek()
     openMenuAt({ kind: 'power', x }, 'dock')
+  }
+  const onDockOverflow = (x: number) => {
+    window.clearTimeout(closeTimer.current)
+    window.clearTimeout(dockCloseTimer.current)
+    dismissPeek()
+    openMenuAt({ kind: 'overflow', x }, 'dock')
   }
   const onDockTrayMenu = (x: number) => {
     window.clearTimeout(closeTimer.current)
@@ -1213,6 +1244,11 @@ export function Notch() {
         onTrayMenu={onDockTrayMenu}
         appsModule={active.apps}
         onPowerMenu={onDockPowerMenu}
+        onOverflow={onDockOverflow}
+        overflowOpen={menus.overflow}
+        onOverflowKeys={reportOverflow}
+        onDragging={setDockDrag}
+        edge={dockEdge}
       />
   )
   const cardContent = card ? cardNodes[card] : null
@@ -1243,6 +1279,10 @@ export function Notch() {
       onTrayMenu={onDockTrayMenu}
       appsModule={active.apps}
       onPowerMenu={onDockPowerMenu}
+      onOverflow={onDockOverflow}
+      overflowOpen={menus.overflow}
+      onOverflowKeys={reportOverflow}
+      onDragging={setDockDrag}
     />
   )
   // Base do Modo Dock: Neko sentado ou o dock
@@ -1289,6 +1329,8 @@ export function Notch() {
         look={{ surface: dockSurface, solid, limit: edge }}
         baseContent={baseContent}
         cardContent={cardContent}
+        autoHide={autoHide}
+        overflowVisible={magnifyOn && dockBaseKind === 'dock'}
         onSettled={() => {
           settleDock()
           markPeekSettled()
@@ -1348,6 +1390,8 @@ export function Notch() {
           look={{ surface: dockSurface, solid, limit: edge }}
           baseContent={bothDockBar}
           cardContent={dockSideKind ? cardNodes[dockSideKind] : null}
+          autoHide={autoHide}
+          overflowVisible={magnifyOn}
           onSettled={() => {
             dockArea.settleDock()
             markPeekSettled()

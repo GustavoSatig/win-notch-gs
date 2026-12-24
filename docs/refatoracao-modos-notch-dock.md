@@ -77,7 +77,7 @@ Regras gerais:
 | Neko pendurado | 30×22 | Topo, centro + `dx` | Entra descendo com balanço (spring 240/8), só na entrada |
 | Neko sentado | 30×24 | Base − 6 | Entra subindo (spring 260/10), só na entrada |
 | Faixa | h 34, w do conteúdo | Topo ou ilha | Spring 420/36 em largura e altura |
-| Dock | h 40, w ≤ 880 (apps rolam com a roda) | Centro da base − 6 | Neko → dock: opacidade + escala 0,97 → 1 em 160 ms |
+| Dock | h 40, w ≤ 880 (o que não cabe vai para o cartão do "…") | Centro da base − 6 | Neko → dock: opacidade + escala 0,97 → 1 em 160 ms |
 | Cartão no dock | Tamanhos de `SIZES` (painel 760×310; pergunta até **320** no dock, por causa da janela de 420) | Base do cartão = base − 6 − 40 − **8**; x no centro (menus de app/`^`: no centro do ícone, preso dentro da janela) | Opacidade + `y: 8 → 0` + escala 0,97 → 1, 220 ms, origem embaixo no centro; tamanho por spring 420/36 |
 | Caixa do Notch | Igual a hoje | Igual a hoje | Igual a hoje |
 
@@ -108,7 +108,7 @@ Proibido: `filter: blur` animado e animação CSS em loop com o notch fechado (t
 | **Avisos com botão** | Caixa | Caixa | Cartão | Cartão | `reunioes`, `avisosUso`, `som` | Como hoje |
 | **Modo Jogo** | Controle no lugar do Neko | Igual | Igual | Igual | Menu, Note › Modo Jogo | — |
 
-Ordem do dock (esquerda → direita), igual à de hoje: Neko · trecho de aviso · ⊞ · | · apps (abertos primeiro, rolagem) · | · chips · `^` · status · hora/data · sino · canto.
+Ordem do dock (esquerda → direita), igual à de hoje: Neko · trecho de aviso · ⊞ · | · apps (abertos primeiro; o que não cabe vai para o "…") · | · chips · `^` · status · hora/data · sino · canto.
 
 ## 5. Mapa de botões → destino
 Destinos novos, todos internos da interface (o host continua mandando só `apps | notices | device | tray`): `now` (aba Agora), `queue` (aba Fila), `agents` (aba Agentes), `calendar` (aba Agora com a Agenda aberta), `background` (aba Note › Segundo plano: o que abre com o Windows e o que está rodando), `settings:<página>`.

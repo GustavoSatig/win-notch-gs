@@ -82,7 +82,7 @@ export function dockMaxWidth(viewW: number): number {
   return Math.min(DOCK_MAX_W, viewW - DOCK_WINDOW_MARGIN)
 }
 
-/** Quantas vagas ficam à vista: o que sobra da largura máxima (maxWidth) depois do resto do dock (chrome); os demais rolam para os lados */
+/** Quantas vagas ficam à vista: o que sobra da largura máxima (maxWidth) depois do resto do dock (chrome); os demais vão para o cartão do "…" (lib/dock-overflow.ts), que ocupa uma das vagas */
 export function dockSlots(count: number, chromeWidth: number, maxWidth = DOCK_MAX_W): { shown: number } {
   const fit = Math.floor((maxWidth - chromeWidth) / DOCK_SLOT_W)
   return { shown: Math.min(count, Math.max(DOCK_MIN_SLOTS, fit)) }

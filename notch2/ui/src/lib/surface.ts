@@ -5,7 +5,7 @@ import type { Layout, LayoutVariants } from './settings'
 /** Base: Neko pendurado ou sentado | faixa (notch fechado) | dock | linha fina (Modo fino, só no Modo Notch) */
 export type RestKind = 'neko' | 'strip' | 'dock' | 'thin'
 /** Cartão: aviso, menu ou painel (no Modo Notch é a própria caixa do notch; no Modo Dock fica em cima do dock) */
-export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'vpnGame' | 'volume' | 'phoneClip' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'altTab' | 'screenView' | 'shortcut' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'appPeek' | 'panel'
+export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'vpnGame' | 'volume' | 'phoneClip' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'altTab' | 'screenView' | 'shortcut' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'dockOverflow' | 'appPeek' | 'panel'
 /** Aviso de baixa prioridade que no Modo Dock vira um trecho ao lado do Neko (o dock continua na tela) */
 export type DockNoticeKind = 'vpnGame' | 'done' | 'sent' | 'battery' | 'usage' | 'summary' | 'printer'
 
@@ -31,6 +31,8 @@ export interface SurfaceInput {
   trayMenu: boolean
   /** menu de energia e atalhos do ⊞ do dock (botão direito) */
   powerMenu: boolean
+  /** "…" do dock: o cartão com os apps que não couberam na barra */
+  dockOverflow: boolean
   /** Modo Dock: mouse parado num app com janelas (prévia das janelas; o cartão de menor prioridade) */
   appPeek: boolean
   request: 'none' | 'permission' | 'question'
@@ -98,6 +100,7 @@ function resolveCard(i: SurfaceInput): CardKind | null {
   if (i.appMenu && !asking) return 'appMenu'
   if (i.trayMenu && !asking) return 'trayMenu'
   if (i.powerMenu && !asking) return 'powerMenu'
+  if (i.dockOverflow && !asking) return 'dockOverflow'
   if (i.open) return 'panel'
   if (!i.game && asking) return i.request === 'question' ? 'question' : 'permission'
   if (i.keyOsd) return 'volume'

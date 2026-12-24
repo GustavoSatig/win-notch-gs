@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { GLOW_MARGIN, NEKO_HANG, NEKO_SEAT, cardCenter, notchCenter } from '../lib/bounds'
 import { DOCK_BASE_GAP, DOCK_CARD_GAP, DOCK_H, DOCK_R, DOCK_SIDE_HIT, type DockEdge } from '../lib/dock'
+import { AUTOHIDE_SLIDE_REDUCED_S, AUTOHIDE_SLIDE_S, AUTOHIDE_STRIP_H } from '../lib/dock-autohide'
+import type { DockAutoHide } from '../hooks/use-dock-autohide'
 import type { CardKind } from '../lib/surface'
 import type { SurfaceStyle } from '../lib/settings'
 import { styleVars, type SurfaceKind } from '../lib/style'
@@ -41,6 +43,10 @@ interface DockStackProps {
   cardContent: ReactNode
   /** fim de uma animação (base, cartão ou saída do cartão): a área clicável pode encolher */
   onSettled: () => void
+  /** esconder sozinho: dock escondido (desce para fora da borda e sobra só a faixa de acordar) e o aviso de o mouse entrar ou sair da janela; ausente = sempre à mostra */
+  autoHide?: Pick<DockAutoHide, 'hidden' | 'pointer'>
+  /** ícones que crescem ligados: o conteúdo do dock não é cortado na borda dele (o ícone crescido sobe um pouco além) */
+  overflowVisible?: boolean
   onPointerEnter: PointerEventHandler
   onPointerLeave: PointerEventHandler
   onClick: MouseEventHandler
@@ -56,12 +62,12 @@ export interface DockLook {
 
 // Peça do Modo Dock (.notch flutuante): fundo, borda e brilho (SurfaceLayers, no estilo do dock); o conteúdo vem de fora.
 // Neko (hidden): sem fundo, borda nem brilho. Dock colado no topo (attached): sem flutuar e com os ombros do notch
-function Piece({ part, open, hidden, attached = false, glow, moodColor, look, style, children }: { part: 'base' | 'card'; open: boolean; hidden: boolean; attached?: boolean; glow: boolean; moodColor: string; look: DockLook; style: CSSProperties; children: ReactNode }) {
+function Piece({ part, open, hidden, attached = false, glow, moodColor, look, style, clip = true, children }: { part: 'base' | 'card'; open: boolean; hidden: boolean; attached?: boolean; glow: boolean; moodColor: string; look: DockLook; style: CSSProperties; clip?: boolean; children: ReactNode }) {
   const kind: SurfaceKind = part === 'base' ? 'dockBase' : 'card'
   return (
     <div className="notch absolute" data-part={part} data-open={open} data-hidden={hidden} data-floating={!attached} data-glow={glow} data-solid={look.solid} style={{ ...styleVars(look.surface, moodColor, kind), ...style } as CSSProperties}>
       <SurfaceLayers kind={kind} limit={part === 'base' && !hidden ? look.limit : null} inset={DOCK_R} shoulders={attached} />
-      <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: 'inherit' }}>
+      <div className={`absolute inset-0 ${clip ? 'overflow-hidden' : ''}`} style={{ borderRadius: 'inherit' }}>
         {children}
       </div>
     </div>
@@ -72,7 +78,7 @@ function Piece({ part, open, hidden, attached = false, glow, moodColor, look, st
 // na borda, Neko pendurado e cartão 8 px abaixo).
 // Um contêiner só recebe a entrada e a saída do mouse: passar do cartão para o dock pelo vão não conta como sair.
 // Cada peça fica dentro de uma caixa transparente do tamanho exato da área clicável que o host recorta (bounds.rects).
-export function DockStack({ edge, base, baseW, dx, card, armed, moodColor, glow, look, baseContent, cardContent, onSettled, onPointerEnter, onPointerLeave, onClick, onContextMenu }: DockStackProps) {
+export function DockStack({ edge, base, baseW, dx, card, armed, moodColor, glow, look, baseContent, cardContent, onSettled, autoHide, overflowVisible = false, onPointerEnter, onPointerLeave, onClick, onContextMenu }: DockStackProps) {
   const level = useMotionLevel()
   const view = useSurfaceView() // a janela em que o dock está (a principal ou a do dock de "Os dois")
   const top = edge === 'top'
@@ -82,19 +88,37 @@ export function DockStack({ edge, base, baseW, dx, card, armed, moodColor, glow,
   const bcx = notchCenter(dx, bw, view)
   // o cartão encosta no dock (o vão de 8 px fica dentro da caixa dele): em cima do dock, ou abaixo dele no topo
   const cardOffset = top ? DOCK_H : DOCK_BASE_GAP + DOCK_H
+  const hidden = Boolean(autoHide?.hidden) && base === 'dock' && !card
+  // esconder sozinho: o dock desce para fora da borda (no topo, sobe) em 0,2 s; com movimento reduzido, quase de uma vez
+  const slide = (level === 'economy' ? AUTOHIDE_SLIDE_REDUCED_S : AUTOHIDE_SLIDE_S)
+  const away = top ? -(DOCK_H + 4) : DOCK_H + DOCK_BASE_GAP + 4
+  const baseLeft = bcx - bw / 2 - DOCK_SIDE_HIT
+  const baseBox = bw + 2 * DOCK_SIDE_HIT
 
   return (
-    <div className="pointer-events-none fixed inset-0 select-none" onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave} onClick={onClick} onContextMenu={onContextMenu}>
+    <div
+      className="pointer-events-none fixed inset-0 select-none"
+      onPointerEnter={(event) => {
+        autoHide?.pointer(true)
+        onPointerEnter(event)
+      }}
+      onPointerLeave={(event) => {
+        autoHide?.pointer(false)
+        onPointerLeave(event)
+      }}
+      onClick={onClick}
+      onContextMenu={onContextMenu}
+    >
       {/* Base: embaixo = 0 px em cima, 12 nas laterais e os 6 até a borda de baixo; no topo = colada na borda, 12 nas laterais e sem folga */}
       <motion.div
-        className="pointer-events-auto absolute"
+        className={hidden ? 'pointer-events-none absolute' : 'pointer-events-auto absolute'}
         style={top ? { top: 0 } : { bottom: 0 }}
         initial={false}
-        animate={{ left: bcx - bw / 2 - DOCK_SIDE_HIT, width: bw + 2 * DOCK_SIDE_HIT, height: top ? bh : bh + DOCK_BASE_GAP }}
-        transition={sizeTransition(level, 'grow')}
+        animate={{ left: baseLeft, width: baseBox, height: top ? bh : bh + DOCK_BASE_GAP, y: hidden ? away : 0 }}
+        transition={{ ...(sizeTransition(level, 'grow') as object), y: { duration: slide, ease: 'easeOut' } }}
         onAnimationComplete={onSettled}
       >
-        <Piece part="base" open={false} hidden={base === 'neko'} attached={top} glow={glow} moodColor={moodColor} look={look} style={{ left: DOCK_SIDE_HIT, right: DOCK_SIDE_HIT, top: 0, bottom: top ? 0 : DOCK_BASE_GAP, borderRadius: base === 'dock' ? (top ? `0 0 ${DOCK_R}px ${DOCK_R}px` : DOCK_R) : 0 }}>
+        <Piece part="base" open={false} hidden={base === 'neko'} attached={top} glow={glow} moodColor={moodColor} look={look} clip={!overflowVisible} style={{ left: DOCK_SIDE_HIT, right: DOCK_SIDE_HIT, top: 0, bottom: top ? 0 : DOCK_BASE_GAP, borderRadius: base === 'dock' ? (top ? `0 0 ${DOCK_R}px ${DOCK_R}px` : DOCK_R) : 0 }}>
           <AnimatePresence initial={false} mode="popLayout">
             <motion.div key={base} className="absolute inset-0" {...contentMotion(level)}>
               {baseContent}
@@ -102,6 +126,9 @@ export function DockStack({ edge, base, baseW, dx, card, armed, moodColor, glow,
           </AnimatePresence>
         </Piece>
       </motion.div>
+
+      {/* Faixa de acordar (dock escondido): só ela recebe o mouse, na borda da tela, da largura do dock */}
+      {hidden && <div data-dock-wake className="pointer-events-auto absolute" style={{ left: baseLeft, width: baseBox, height: AUTOHIDE_STRIP_H, ...(top ? { top: 0 } : { bottom: 0 }) }} />}
 
       {/* Cartão: margem do brilho nos lados e longe do dock; do lado do dock vai até encostar nele (sem vão na área clicável) */}
       <AnimatePresence onExitComplete={onSettled}>

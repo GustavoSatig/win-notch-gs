@@ -4,7 +4,7 @@
 import { isHeld } from './quiet'
 import { quietNow } from './quiet-store'
 
-export type NoticeSource = 'meeting' | 'battery' | 'email' | 'usage' | 'agent' | 'work' | 'printer' | 'vpn' | 'reminder' | 'claude' | 'game'
+export type NoticeSource = 'meeting' | 'battery' | 'email' | 'usage' | 'agent' | 'work' | 'printer' | 'vpn' | 'reminder' | 'claude' | 'game' | 'script'
 export type NoticePriority = 'normal' | 'high'
 
 /** Ações são dados (não funções) para poderem ser guardadas; quem executa é a tela */
@@ -31,6 +31,8 @@ export interface Notice {
 const KEY = 'notch.notices'
 const SEEN_KEY = 'notch.notices.seen'
 const MAX = 30
+/** Avisos de script entre os MAX: uma enxurrada deles não apaga reuniões e lembretes */
+const MAX_SCRIPT = 10
 
 function load(): Notice[] {
   try {
@@ -57,11 +59,17 @@ function commit() {
   for (const listener of listeners) listener()
 }
 
+/** Os MAX primeiros, com no máximo MAX_SCRIPT de script */
+function trim(list: Notice[]): Notice[] {
+  let scripts = 0
+  return list.filter((n) => n.source !== 'script' || ++scripts <= MAX_SCRIPT).slice(0, MAX)
+}
+
 /** Novo aviso no topo da lista (mantém os últimos MAX). Em silêncio ele é marcado `held` aqui, num lugar só (lembrete e VPN nunca; reunião só no Modo Jogo) */
 export function pushNotice(notice: Notice) {
   const held = isHeld(notice.source, quietNow())
   const entry: Notice = held ? { ...notice, held: true, heldAt: Date.now() } : notice
-  notices = [entry, ...notices.filter((n) => n.id !== entry.id)].slice(0, MAX)
+  notices = trim([entry, ...notices.filter((n) => n.id !== entry.id)])
   commit()
 }
 

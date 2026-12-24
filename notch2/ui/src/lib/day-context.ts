@@ -80,7 +80,7 @@ const TEXT_MAX = 160
 const NAME_MAX = 60
 
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
-const SOURCE_TEXT: Record<NoticeSource, string> = { meeting: 'Reunião', battery: 'Bateria', email: 'E-mail', usage: 'Uso', agent: 'Agente', work: 'Trabalho', printer: 'Impressora', vpn: 'VPN', reminder: 'Lembrete', claude: 'Claude', game: 'Jogo' }
+const SOURCE_TEXT: Record<NoticeSource, string> = { meeting: 'Reunião', battery: 'Bateria', email: 'E-mail', usage: 'Uso', agent: 'Agente', work: 'Trabalho', printer: 'Impressora', vpn: 'VPN', reminder: 'Lembrete', claude: 'Claude', game: 'Jogo', script: 'Script' }
 const STATE_TEXT: Record<SessionState, string> = { working: 'trabalhando', waiting: 'esperando você', done: 'pronta' }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -136,8 +136,8 @@ export function buildDayContext(input: DayContextInput, sources: DayContextSourc
   let notices: DayContext['notices'] = null
   if (sources.notices) {
     const list = input.notices
-      // Avisos do trabalho ficam fora do contexto que vai para a IA
-      .filter((n) => n.source !== 'work' && n.at >= today.getTime() && n.at < tomorrow.getTime())
+      // Avisos do trabalho ficam fora do contexto que vai para a IA; os de script também: o texto deles vem de fora do notch
+      .filter((n) => n.source !== 'work' && n.source !== 'script' && n.at >= today.getTime() && n.at < tomorrow.getTime())
       .sort((a, b) => b.at - a.at)
       .map((n) => ({ time: hhmm(new Date(n.at)), source: SOURCE_TEXT[n.source] ?? 'Aviso', title: cleanText(n.title, TITLE_MAX), text: cleanText(n.text, TEXT_MAX) }))
     notices = section(list, NOTICES_MAX)

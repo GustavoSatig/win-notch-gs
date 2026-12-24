@@ -128,7 +128,7 @@ export function SettingsAbout({ settings, onChange }: SettingsPageProps) {
             compact
             icon={<SquareTerminal size={15} />}
             label="API local (scripts e atalhos)"
-            detail="Deixa programas do PC (atalhos, KDE Connect, a ponte do celular) pedirem ações ao notch por arquivo. Não abre porta de rede."
+            detail="Deixa programas do PC (atalhos, KDE Connect, a ponte do celular) pedirem ações ao notch e mostrarem avisos, por arquivo. Não abre porta de rede."
             settingId="about.api"
             on={settings.api.enabled}
             disabled={false}

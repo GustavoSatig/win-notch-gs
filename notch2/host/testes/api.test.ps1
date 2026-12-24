@@ -1,8 +1,8 @@
-﻿# Teste do api.ps1 (API local: comandos de fora por arquivo em api\pedidos) e do cliente notch2\api\notch-acao.ps1.
+﻿# Teste do api.ps1 (API local: comandos de fora por arquivo em api\pedidos) e dos clientes notch2\api\notch-acao.ps1 e notch-aviso.ps1.
 # Sem notch, sem janela, sem rede: Invoke-UiMessage e Send-ToUi são falsos e registram o JSON; tudo numa pasta temporária ($DATA).
 # Cobre: recusas (id inválido, arquivo grande, ação/valor desconhecidos, velho, limite, filtro do Modo Jogo, API desligada), a tradução de cada ação
 # (inclui sound.volume com número de 0 a 100 e o state.get do celular: estado do PC, fora do limitador e do log),
-# resposta gravada de uma vez, ordem e limite de arquivos por volta, limpeza das pastas, ACL (regras em memória e pasta de verdade), o vigia
+# o aviso de script (notice.show: limpeza do texto, 6 por minuto, últimos 10, nada do texto no log nem na resposta), resposta gravada de uma vez, ordem e limite de arquivos por volta, limpeza das pastas, ACL (regras em memória e pasta de verdade), o vigia
 # (FolderWatch com um Dispatcher de verdade) e o cliente (sem notch: código 2; com o api.ps1 de verdade noutro processo: 0 e 1).
 # Rodar: powershell -NoProfile -ExecutionPolicy Bypass -File notch2\host\testes\api.test.ps1
 # Sai com código 0 se tudo passou
@@ -10,6 +10,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $HOST_DIR = Split-Path $PSScriptRoot -Parent
 $CLIENT = Join-Path (Split-Path $HOST_DIR -Parent) 'api\notch-acao.ps1'
+$NOTICE_CLIENT = Join-Path (Split-Path $HOST_DIR -Parent) 'api\notch-aviso.ps1'
 $script:failures = 0
 function Check([string]$name, $actual, $expected) {
     $ok = ($actual -join ',') -ceq ($expected -join ',')
@@ -31,7 +32,7 @@ $script:filesAtCall = $null                                            # arquivo
 $script:modulesOff = @(); $script:blockedTypes = @(); $script:capAvell = $true; $script:gameBusy = $false; $script:fakePending = $null
 function Write-NotchLog($msg) { $script:logLines.Add([string]$msg) }
 function Invoke-UiMessage($json) { $script:ui.Add($json); $script:filesAtCall = @([IO.Directory]::GetFiles($API_ANSWERS, '*.json')).Count }
-function Send-ToUi($obj) { $script:shell.Add(($obj | ConvertTo-Json -Compress)) }
+function Send-ToUi($obj) { $script:shell.Add(($obj | ConvertTo-Json -Compress -Depth 5)) }
 function Test-ModuleBlocked([string]$type) { $script:blockedTypes -contains $type }
 function Test-ModuleOn([string]$key) { $script:modulesOff -notcontains $key }
 function Test-Capability([string]$name) { if ($name -eq 'avell') { $script:capAvell } else { $true } }
@@ -57,7 +58,7 @@ function Read-ApiAvellMode { $script:fakeAvellMode }
 
 function New-Ctx { @{ uiReady = $true; fullscreen = $false; gameOn = $false; appsOn = $true; gameBusy = $false; avell = $true; avellBusy = $false; mediaOff = $false; mediaId = 'spotify'; muted = $false; micMuted = $false; state = $null; tailscale = $true; origem = 'celular' } }
 function Show-Msg($plan) { if (-not $plan.ok) { return "erro:$($plan.erro)" }; $m = $plan.message; if (-not $m) { return $plan.kind }; $plan.kind + ' ' + (($m.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ';') }
-function Reset-Fakes { $script:ui.Clear(); $script:shell.Clear(); $script:logLines.Clear(); $script:apiStamps.Clear(); $script:gameOn = $false; $script:fullscreen = $false; $script:uiReady = $true
+function Reset-Fakes { $script:ui.Clear(); $script:shell.Clear(); $script:logLines.Clear(); $script:apiStamps.Clear(); $script:apiNoticeStamps.Clear(); $script:gameOn = $false; $script:fullscreen = $false; $script:uiReady = $true
     $script:notchSettings.api.ligada = $true; $script:modulesOff = @(); $script:blockedTypes = @(); $script:gameBusy = $false; $script:capAvell = $true; $script:fakeMuted = $false; $script:fakeMic = $false; $script:fakeMedia = 'spotify'
     $script:fakeSys = @{ cpu = 12; ram = 48; bateria = @{ pct = 81; tomada = $true; carregando = $true } }; $script:fakeVolume = 35; $script:fakePower = 'balanced'; $script:fakeAvellMode = 'Balance' }
 function Clear-Dirs { foreach ($d in $API_REQUESTS, $API_ANSWERS) { Get-ChildItem -LiteralPath $d -File | Remove-Item -Force } }
@@ -109,7 +110,7 @@ Check 'pedido: valor numérico em ação que não leva (media.next 5) = valor' (
 Check 'pedido: ação em lista de um item não vale como texto' (Parsed '{"formato":1,"acao":["ping"]}') 'False|acao|||?'
 Check 'pedido: formato em lista de um item não vale' (Parsed '{"formato":[1],"acao":"ping"}') 'False|acao|||?'
 Check 'pedido: valor numérico em notch.open = valor' (Parsed (Req 'notch.open' 5)) 'False|valor|notch.open||teste'
-Check 'pedido: a lista tem 41 ações' $API_ACTIONS.Count 41
+Check 'pedido: a lista tem 42 ações' $API_ACTIONS.Count 42
 
 # ----- 2. cada ação vira a mensagem certa -----
 $c = New-Ctx
@@ -163,7 +164,7 @@ Check 'ação: notch.open em tela cheia = jogo' (Show-Msg (ConvertTo-ApiMessage 
 $co = New-Ctx; $co.appsOn = $false
 Check 'ação: notch.open apps e tray sem o módulo Apps = modulo' @((Show-Msg (ConvertTo-ApiMessage 'notch.open' 'apps' $co)), (Show-Msg (ConvertTo-ApiMessage 'notch.open' 'tray' $co)), (Show-Msg (ConvertTo-ApiMessage 'notch.open' 'notices' $co))) @('erro:modulo', 'erro:modulo', 'shell part=notices;type=shellOpen')
 Check 'ação: desconhecida' (Show-Msg (ConvertTo-ApiMessage 'x.y' $null $c)) 'erro:acao'
-Check 'ação: toda ação da lista é traduzida' @($API_ACTIONS.Keys | Where-Object { -not (ConvertTo-ApiMessage $_ $(if ($_ -eq 'notch.open') { 'apps' } else { $null }) (New-Ctx)).ok }).Count 0
+Check 'ação: toda ação da lista é traduzida' @($API_ACTIONS.Keys | Where-Object { -not (ConvertTo-ApiMessage $_ $(if ($_ -eq 'notch.open') { 'apps' } elseif ($_ -eq 'notice.show') { @{ title = 'Pronto'; text = ''; kind = 'ok' } } else { $null }) (New-Ctx)).ok }).Count 0
 
 # ----- 3. limitador: 10 pedidos em 10 s -----
 $st = New-Object System.Collections.Generic.List[double]
@@ -464,7 +465,7 @@ foreach ($a in 'apps.list', 'apps.launch', 'running.list', 'running.icon', 'runn
 Check 'lista branca: pc.cancel passa no Modo Jogo' $API_ACTIONS['pc.cancel'].game $true
 Check 'lista branca: as listas e o ícone são consultas (quiet)' @($API_ACTIONS['apps.list'].quiet, $API_ACTIONS['running.list'].quiet, $API_ACTIONS['running.icon'].quiet, [bool]$API_ACTIONS['apps.launch'].quiet, [bool]$API_ACTIONS['running.close'].quiet, [bool]$API_ACTIONS['pc.shutdown'].quiet) @($true, $true, $true, $false, $false, $false)
 Check 'lista branca: só as ações com id têm pattern' (@($API_ACTIONS.Keys | Where-Object { $API_ACTIONS[$_].pattern }) -join ',') 'apps.launch,running.icon,running.close,running.kill,shortcut.run'
-Check 'lista branca: 41 ações' $API_ACTIONS.Count 41
+Check 'lista branca: 42 ações' $API_ACTIONS.Count 42
 
 $c = New-Ctx
 foreach ($a in 'apps.list', 'running.list', 'pc.sleep', 'pc.restart', 'pc.shutdown', 'pc.signout', 'pc.cancel') { Check "ação: $a vira kind host" (Show-Msg (ConvertTo-ApiMessage $a $null $c)) 'host' }
@@ -543,6 +544,72 @@ $script:fakePending = @{ acao = 'shutdown'; ate = '2026-12-12T12:00:15.000Z' }
 $a = Request-Pass 'pendente-02' (Req 'state.get' $null 'celular')
 Check 'estado do PC: com contagem, energiaPendente leva a ação e a hora' @($a.resultado.energiaPendente.acao, $a.resultado.energiaPendente.ate) @('shutdown', '2026-12-12T12:00:15.000Z')
 $script:fakePending = $null
+
+# ----- 5c. aviso de script (notice.show) -----
+Reset-Fakes; Clear-Dirs; $script:apiNotices.Clear()
+function NoticeReq([string]$valorJson, [string]$origem = 'npm') { '{"formato":1,"acao":"notice.show","valor":' + $valorJson + ',"origem":"' + $origem + '"}' }
+function Notice([string]$valorJson) { $r = Test-ApiRequest (NoticeReq $valorJson); if ($r.ok) { "$($r.valor.title)|$($r.valor.text)|$($r.valor.kind)" } else { "erro:$($r.erro)" } }
+Check 'aviso: título, texto e tipo' (Notice '{"titulo":"Build terminou","texto":"win-notch-gs, 42 s","tipo":"ok"}') 'Build terminou|win-notch-gs, 42 s|ok'
+Check 'aviso: só o título = info, sem texto' @((Notice '{"titulo":"Oi"}'), (Notice '{"titulo":"Oi","texto":null,"tipo":null}')) @('Oi||info', 'Oi||info')
+Check 'aviso: acento, & e aspas passam como texto' (Notice '{"titulo":"Compilação & \"testes\"","tipo":"erro"}') 'Compilação & "testes"||erro'
+Check 'aviso: título de 60 e texto de 160 valem' (Notice ('{"titulo":"' + ('t' * 60) + '","texto":"' + ('x' * 160) + '"}')) (('t' * 60) + '|' + ('x' * 160) + '|info')
+foreach ($bad in @{ n = 'título de 61'; v = '{"titulo":"' + ('t' * 61) + '"}' }, @{ n = 'texto de 161'; v = '{"titulo":"a","texto":"' + ('x' * 161) + '"}' }, @{ n = 'sem título'; v = '{"texto":"a"}' }, @{ n = 'título vazio'; v = '{"titulo":""}' },
+    @{ n = 'título só de espaço'; v = '{"titulo":"  \n "}' }, @{ n = 'título só de invisíveis'; v = '{"titulo":"\u200b\u202e\u0007"}' }, @{ n = 'título número'; v = '{"titulo":5}' }, @{ n = 'título em lista'; v = '{"titulo":["a"]}' },
+    @{ n = 'texto objeto'; v = '{"titulo":"a","texto":{"b":1}}' }, @{ n = 'tipo fora da lista'; v = '{"titulo":"a","tipo":"aviso"}' }, @{ n = 'tipo com maiúscula'; v = '{"titulo":"a","tipo":"OK"}' }, @{ n = 'chave a mais'; v = '{"titulo":"a","url":"https://x"}' },
+    @{ n = 'chave com maiúscula'; v = '{"Titulo":"a"}' }, @{ n = 'texto solto'; v = '"a"' }, @{ n = 'null'; v = 'null' }, @{ n = 'número'; v = '5' }, @{ n = 'lista de um objeto'; v = '[{"titulo":"a"}]' }, @{ n = 'objeto vazio'; v = '{}' }) {
+    Check "aviso: $($bad.n) = valor" (Notice $bad.v) 'erro:valor'
+}
+Check 'aviso: quebra de linha, tabulação e separadores viram um espaço só' (Notice '{"titulo":"a\r\n\tb\u2028c\u2029d   e"}') 'a b c d e||info'
+Check 'aviso: controle, texto invertido, largura zero e etiqueta invisível saem' (Notice '{"titulo":"a\u0007b\u202ec\u200bd\u2066e\udb40\udc41f"}') 'abcdef||info'
+Check 'aviso: metade solta de emoji sai; o emoji inteiro fica' (Notice '{"titulo":"a\ud83d b\ude00 \ud83d\ude00"}') ('a b ' + [char]::ConvertFromUtf32(0x1F600) + '||info')
+$cn = New-Ctx; $cn.uiReady = $false
+Check 'aviso: interface não pronta = falhou' (Show-Msg (ConvertTo-ApiMessage 'notice.show' @{ title = 'a'; text = ''; kind = 'ok' } $cn)) 'erro:falhou'
+Check 'aviso: fora do Modo Jogo só a interface decide (a lista deixa passar)' $API_ACTIONS['notice.show'].game $true
+
+# pelos arquivos: a mensagem, a resposta e o log
+$a = Request-Pass 'aviso-0001' (NoticeReq '{"titulo":"SENTINELA-T","texto":"SENTINELA-X","tipo":"ok"}')
+$m = $script:shell[0] | ConvertFrom-Json
+Check 'aviso: vira scriptNotice com um item' @($m.type, ($m.items -is [array]), @($m.items).Count, $m.items[0].title, $m.items[0].text, $m.items[0].kind, $m.items[0].origin, ($m.items[0].id -cmatch '^[0-9a-f]{16}$')) @('scriptNotice', $true, 1, 'SENTINELA-T', 'SENTINELA-X', 'ok', 'npm', $true)
+Check 'aviso: at é a hora de agora em ms' ([math]::Abs($m.items[0].at - [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) -lt 10000) $true
+Check 'aviso: resposta ok sem resultado' @($a.ok, $a.erro, ($null -eq $a.resultado)) @($true, '', $true)
+[void](Request-Pass 'aviso-0002' (NoticeReq '{"titulo":"SENTINELA-T","tipo":"SENTINELA-K"}'))
+$raw = [IO.File]::ReadAllText((Join-Path $API_ANSWERS 'aviso-0001.json')) + [IO.File]::ReadAllText((Join-Path $API_ANSWERS 'aviso-0002.json'))
+Check 'aviso: log só com a ação e a origem' $script:logLines @('API: notice.show (npm) ok', 'API: notice.show (npm) recusado valor')
+Check 'aviso: o texto não aparece no log nem na resposta' ((($script:logLines -join '') + $raw) -match 'SENTINELA') $false
+$script:gameOn = $true
+Check 'aviso: no Modo Jogo passa' (Request-Pass 'aviso-0003' (NoticeReq '{"titulo":"no jogo"}')).ok $true
+$script:gameOn = $false
+$script:uiReady = $false
+Check 'aviso: interface não pronta = falhou (pelos arquivos)' (Request-Pass 'aviso-0004' (NoticeReq '{"titulo":"a"}')).erro 'falhou'
+$script:uiReady = $true
+$script:notchSettings.api.ligada = $false
+Check 'aviso: API desligada = desligada' (Request-Pass 'aviso-0005' (NoticeReq '{"titulo":"a"}')).erro 'desligada'
+$script:notchSettings.api.ligada = $true
+# erro ao mandar: falhou, e o log leva só o tipo da exceção
+$script:logLines.Clear()
+$sendOk = ${function:Send-ToUi}
+function Send-ToUi($obj) { throw "quebrou com $($obj.items[0].title)" }
+Check 'aviso: erro ao mandar = falhou' (Request-Pass 'aviso-0006' (NoticeReq '{"titulo":"SENTINELA-E"}')).erro 'falhou'
+Check 'aviso: o erro no log não leva o texto' (($script:logLines -join '') -match 'SENTINELA') $false
+${function:Send-ToUi} = $sendOk
+
+# limite próprio: 6 por minuto (o geral continua valendo)
+Reset-Fakes; $st3.Clear()
+$now = 1000.0
+$got = foreach ($i in 1..7) { (Resolve-ApiRequest (NoticeReq '{"titulo":"a"}') 1 $st3 ($now + $i * 2)).erro }
+Check 'aviso: 6 em um minuto passam e o 7º = limite' @($got | ForEach-Object { "[$_]" }) @('[]', '[]', '[]', '[]', '[]', '[]', '[limite]')
+Check 'aviso: com o limite de avisos cheio, as outras ações seguem' (Resolve-ApiRequest (Req 'ping') 1 $st3 ($now + 30)).ok $true
+Check 'aviso: aviso recusado por valor não gasta o limite de avisos' @((Resolve-ApiRequest (NoticeReq '{}') 1 $st3 ($now + 40)).erro, $script:apiNoticeStamps.Count) @('valor', 6)
+Check 'aviso: um minuto depois do primeiro volta a passar' (Resolve-ApiRequest (NoticeReq '{"titulo":"a"}') 1 $st3 ($now + 62.5)).ok $true
+
+# os últimos 10, com "at" sempre crescente (mesmo com o relógio parado ou voltando)
+Reset-Fakes; $script:apiNotices.Clear()
+$script:apiNoticeAt = [long]4000000000000
+foreach ($i in 1..13) { Send-ApiNotice @{ title = "n$i"; text = ''; kind = 'info' } 'git' }
+$items = @(($script:shell[$script:shell.Count - 1] | ConvertFrom-Json).items)
+Check 'aviso: a mensagem leva os últimos 10, do mais velho ao mais novo' ($items | ForEach-Object title) @(4..13 | ForEach-Object { "n$_" })
+Check 'aviso: at sempre cresce' @($items[0].at, $items[9].at, @($items | ForEach-Object at | Select-Object -Unique).Count) @(4000000000004, 4000000000013, 10)
+$script:apiNoticeAt = [long]0; $script:apiNotices.Clear(); $script:shell.Clear()
 
 # ----- 6. limpeza ao abrir e fechar -----
 Reset-Fakes; Clear-Dirs
@@ -650,10 +717,10 @@ $script:apiOn = $false
 # ----- 9. o cliente notch-acao.ps1 -----
 $PS51 = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
 $CLIENT_DATA = (New-Item -ItemType Directory -Force -Path (Join-Path $DATA 'cliente')).FullName
-function Invoke-Client([string[]]$ClientArgs) {
+function Invoke-Client([string[]]$ClientArgs, [string]$Script = $CLIENT) {
     $psi = New-Object Diagnostics.ProcessStartInfo
     $psi.FileName = $PS51
-    $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $CLIENT + '" ' + ($ClientArgs -join ' ')
+    $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $Script + '" ' + ($ClientArgs -join ' ')
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
     $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
     $psi.EnvironmentVariables['NOTCH_DATA_DIR'] = $CLIENT_DATA
@@ -680,6 +747,14 @@ $cli = Invoke-Client @('-Acao', 'ping', '-Esperar', '1')
 Check 'cliente: ninguém atende = código 2 depois de ~1 s, sem deixar o pedido' @($cli.Code, $cli.Out, ($cli.Seconds -ge 0.9), @(Get-ChildItem -LiteralPath (Join-Path $CLIENT_DATA 'api\pedidos') -File).Count) @(2, 'o notch não respondeu', $true, 0)
 $cli = Invoke-Client @()
 Check 'cliente: sem -Acao = código 1' @($cli.Code, $cli.Out) @(1, 'falta -Acao')
+$cli = Invoke-Client @('"Build terminou"') $NOTICE_CLIENT
+Check 'aviso (cliente): ninguém atende = código 0, motivo no stderr, em ~2 s e sem deixar o pedido' @($cli.Code, $cli.Out, $cli.Err, ($cli.Seconds -ge 1.9), @(Get-ChildItem -LiteralPath (Join-Path $CLIENT_DATA 'api\pedidos') -File).Count) @(0, '', 'notch-aviso: notch fechado ou sem resposta', $true, 0)
+$cli = Invoke-Client @('"Build terminou"', '-Estrito') $NOTICE_CLIENT
+Check 'aviso (cliente): ninguém atende com -Estrito = código 2' $cli.Code 2
+$cli = Invoke-Client @('-Estrito') $NOTICE_CLIENT
+Check 'aviso (cliente): sem título com -Estrito = código 1' @($cli.Code, $cli.Err) @(1, 'notch-aviso: falta dizer o que avisar')
+$cli = Invoke-Client @() $NOTICE_CLIENT
+Check 'aviso (cliente): sem título = código 0 (não quebra o build)' $cli.Code 0
 
 # com o api.ps1 de verdade noutro processo (sem janela): ping, ação boa e recusas
 $responder = Start-Job -FilePath (Join-Path $PSScriptRoot 'fakes\api-respondedor.ps1') -ArgumentList $HOST_DIR, $CLIENT_DATA, 60
@@ -698,8 +773,17 @@ $cli = Invoke-Client @('-Acao', 'apagar.tudo')
 Check 'cliente: ação fora da lista = código 1 e o motivo' @($cli.Code, $cli.Out) @(1, 'acao')
 $cli = Invoke-Client @('-Acao', 'ping', '-Origem', '"Meu Atalho"')
 Check 'cliente: origem fora do padrão vira "script" e o ping segue' $cli.Code 0
+$cli = Invoke-Client @('"Merge & \"fim\" %PATH% ação"', "`"$('x' * 200)`"", '-Tipo', 'ok', '-Origem', 'git') $NOTICE_CLIENT
+Check 'aviso (cliente): com resposta = código 0, sem nada na tela' @($cli.Code, $cli.Out, $cli.Err) @(0, '', '')
+$cli = Invoke-Client @("`"$('a' * 59)$([char]::ConvertFromUtf32(0x1F600))`"", '-Tipo', 'nada', '-Origem', '"Meu Script"', '-Estrito') $NOTICE_CLIENT
+Check 'aviso (cliente): título comprido com emoji no corte e -Estrito = 0' @($cli.Code, $cli.Err) @(0, '')
+Check 'aviso (cliente): apagou as respostas' @(Get-ChildItem -LiteralPath (Join-Path $CLIENT_DATA 'api\respostas') -File).Count 0
+$sent = @(Get-Content -LiteralPath (Join-Path $CLIENT_DATA 'mensagens.log') -Encoding UTF8 | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object type -eq 'scriptNotice')
+$first = $sent[0].items[0]; $second = $sent[1].items[1]
+Check 'aviso (cliente): &, aspas, % e acento chegam literais; o texto é cortado em 160' @($first.title, $first.text.Length, $first.kind, $first.origin) @('Merge & "fim" %PATH% ação', 160, 'ok', 'git')
+Check 'aviso (cliente): o corte não parte o emoji; tipo e origem fora do padrão viram info e script' @($second.title, $second.kind, $second.origin) @(('a' * 59), 'info', 'script')
 $msgs = if (Test-Path (Join-Path $CLIENT_DATA 'mensagens.log')) { @(Get-Content -LiteralPath (Join-Path $CLIENT_DATA 'mensagens.log') -Encoding UTF8) } else { @() }
-Check 'cliente: o host recebeu só as duas ações boas' @($msgs | ForEach-Object { $m = $_ | ConvertFrom-Json; "$($m.type)/$(if ($m.target) { $m.target } else { $m.part })" }) @('launch/lock', 'shellOpen/tray')
+Check 'cliente: o host recebeu só as duas ações boas' @($msgs | Where-Object { $_ -notmatch 'scriptNotice' } | ForEach-Object { $m = $_ | ConvertFrom-Json; "$($m.type)/$(if ($m.target) { $m.target } else { $m.part })" }) @('launch/lock', 'shellOpen/tray')
 $rlog = if (Test-Path (Join-Path $CLIENT_DATA 'respondedor.log')) { @(Get-Content -LiteralPath (Join-Path $CLIENT_DATA 'respondedor.log') -Encoding UTF8) } else { @() }
 Check 'cliente: log do host leva a origem do cliente' ($rlog -contains 'API: ping (teste-cli) ok') $true
 [IO.File]::WriteAllText((Join-Path $CLIENT_DATA 'respondedor.parar'), '')

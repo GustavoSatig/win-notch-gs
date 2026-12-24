@@ -19,6 +19,8 @@
 # Tailscale: tailscale.down (sem valor) desliga o Tailscale desta máquina; responde antes e desliga 1,5 s depois (a rede do celular cai junto). Ligar não existe aqui: com o PC fora da tailnet nenhum pedido chegaria.
 # Apps e energia (remote.ps1, kind "host"): apps.list e running.list (consultas, como o state.get), apps.launch, running.close e running.kill (valor = id opaco
 #   de 12 hex, "pattern"), running.icon (consulta como as listas: devolve { png } de um id da última lista), pc.sleep|restart|shutdown|signout (contagem de 15 s no notch) e pc.cancel. Valem para qualquer cliente da API; o id nunca vai ao log.
+# Aviso de script: notice.show é a única ação com texto livre. valor = { titulo (1 a 60), texto (até 160, opcional), tipo (info | ok | erro) }; o texto é limpo
+#   (ConvertTo-ApiNotice), vira a mensagem scriptNotice (estado: os últimos 10) e nunca vai ao log nem à resposta. No máximo 6 por minuto, além do limite geral. No Modo Jogo passa: a interface guarda só no sino.
 # Volume: sound.volume leva um número inteiro de 0 a 100 (a mesma mensagem "volume" do notch, que também tira o mudo).
 # Log (notch2.log): uma linha por pedido, "API: <acao>[=<valor>] (<origem>) ok" ou "... recusado <erro>"; o valor só aparece se for da lista permitida.
 # Contrato: CONTRATOS.md §3.1. Cliente: notch2\api\notch-acao.ps1
@@ -30,19 +32,25 @@ $API_DIR            = Join-Path $DATA 'api'
 $API_REQUESTS       = Join-Path $API_DIR 'pedidos'
 $API_ANSWERS        = Join-Path $API_DIR 'respostas'
 $API_ID_PATTERN     = '^[a-z0-9-]{8,64}$'      # id do pedido (nome do arquivo)
-$API_ORIGIN_PATTERN = '^[a-z0-9-]{1,24}$'      # quem pediu (só vai para o log); fora disso vale "?"
+$API_ORIGIN_PATTERN = '^[a-z0-9-]{1,24}$'      # quem pediu (vai para o log e para o aviso de script); fora disso vale "?"
 $API_MAX_BYTES      = 2048                     # tamanho máximo do pedido
 $API_MAX_PER_PASS   = 20                       # arquivos lidos por vez (o resto fica para a próxima volta)
 $API_STALE_S        = 30                       # pedido mais velho que isso responde "velho"
 $API_RATE_MAX       = 10                       # pedidos aceitos para análise...
 $API_RATE_WINDOW_S  = 10                       # ... a cada tantos segundos
+$API_NOTICE_MAX     = 6                        # avisos de script (notice.show) aceitos...
+$API_NOTICE_WINDOW_S = 60                      # ... a cada tantos segundos, além do limite geral
+$API_NOTICE_KEEP    = 10                       # avisos que a mensagem scriptNotice leva (os últimos)
+$API_NOTICE_TITLE   = 60                       # tamanho máximo do título...
+$API_NOTICE_TEXT    = 160                      # ... e do texto
+$API_NOTICE_KINDS   = 'info', 'ok', 'erro'
 $API_ANSWER_KEEP_S  = 60                       # resposta mais velha que isso é apagada
 $API_ANSWER_GRACE_S = 5                        # abrir e fechar o notch não apagam respostas mais novas que isso
 $API_OPEN_SIDS      = 'S-1-1-0', 'S-1-5-32-545', 'S-1-5-11'   # Todos, Usuários, Usuários Autenticados: nenhum pode escrever na pasta
 # Direitos que dão escrita: WriteData 0x2, AppendData 0x4, DeleteSubdirectoriesAndFiles 0x40, Delete 0x10000, ChangePermissions 0x40000, TakeOwnership 0x80000, GenericAll 0x10000000, GenericWrite 0x40000000
 $API_WRITE_MASK     = 0x2 -bor 0x4 -bor 0x40 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 -bor 0x40000000
 
-# Lista branca: ação -> valores aceitos ($null = não leva valor), intervalo inteiro (range, só no volume), se passa no Modo Jogo e se é "quiet"
+# Lista branca: ação -> valores aceitos ($null = não leva valor), intervalo inteiro (range, só no volume), objeto de aviso (notice), se passa no Modo Jogo e se é "quiet"
 # (consulta: fora do limitador e do log). Os ids são em inglês e diferenciam maiúsculas
 $API_ACTIONS = [ordered]@{
     'ping'              = @{ values = $null; game = $true }
@@ -88,6 +96,7 @@ $API_ACTIONS = [ordered]@{
     'shortcut.run'      = @{ values = $null; game = $true; pattern = '^[a-z0-9]{8}\z' }
     'input.start'       = @{ values = $null; game = $false }                     # touchpad e teclado pelo celular (input-share.ps1); tela cheia vale, Modo Jogo não
     'input.stop'        = @{ values = $null; game = $true }
+    'notice.show'       = @{ values = $null; game = $true; notice = $true }     # aviso vindo de script: valor = { titulo, texto, tipo }
 }
 $API_MEDIA_ACTION = @{ 'media.playPause' = 'playpause'; 'media.next' = 'next'; 'media.previous' = 'prev' }   # ação -> action da mensagem media
 
@@ -97,6 +106,10 @@ $script:apiTimer  = $null                                         # nova volta q
 $script:apiBusy   = $false                                        # volta em andamento (nunca duas ao mesmo tempo)
 $script:apiStamps = New-Object System.Collections.Generic.List[double]   # instantes (s) dos últimos pedidos analisados
 
+$script:apiNoticeStamps = New-Object System.Collections.Generic.List[double]   # instantes (s) dos últimos avisos de script aceitos
+$script:apiNotices  = New-Object System.Collections.Generic.List[object]       # os últimos avisos de script (só na memória)
+$script:apiNoticeAt = [long]0                                                  # "at" do último aviso (ms): o próximo é sempre maior
+
 # ---------- funções puras ----------
 
 # Propriedade de um objeto do JSON ($null se não existir). A vírgula impede que uma lista de um item vire o item (["ping"] não vale como "ping")
@@ -105,6 +118,32 @@ function Get-ApiField($obj, [string]$name) {
     $prop = $obj.PSObject.Properties[$name]
     if ($prop) { return ,$prop.Value }
     $null
+}
+
+# Texto de fora -> uma linha só, sem nada invisível: quebra de linha e tabulação viram espaço; controle, formatação (texto invertido, largura zero),
+# etiquetas invisíveis (U+E0000 a U+E007F) e metade solta de emoji saem; espaços seguidos viram um
+function ConvertTo-ApiPlainText([string]$text) {
+    $t = [regex]::Replace($text, '[\t\n\v\f\r\u0085\p{Zl}\p{Zp}]+', ' ')
+    $t = [regex]::Replace($t, '[\p{Cc}\p{Cf}]', '')
+    $t = [regex]::Replace($t, '\uDB40[\uDC00-\uDC7F]', '')
+    $t = [regex]::Replace($t, '(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])', '')
+    [regex]::Replace($t, '\s+', ' ').Trim()
+}
+
+# valor do notice.show -> @{ title; text; kind } limpo, ou $null (não é objeto, chave a mais, tipo errado, tamanho maior ou título vazio depois da limpeza)
+function ConvertTo-ApiNotice($value) {
+    if ($value -isnot [pscustomobject]) { return $null }
+    foreach ($prop in $value.PSObject.Properties) { if ('titulo', 'texto', 'tipo' -cnotcontains $prop.Name) { return $null } }
+    $title = Get-ApiField $value 'titulo'
+    $text = Get-ApiField $value 'texto'
+    $kind = Get-ApiField $value 'tipo'
+    if ($null -eq $text) { $text = '' }
+    if ($null -eq $kind) { $kind = 'info' }
+    if ($title -isnot [string] -or $text -isnot [string] -or $kind -isnot [string]) { return $null }
+    if ($title.Length -gt $API_NOTICE_TITLE -or $text.Length -gt $API_NOTICE_TEXT -or $API_NOTICE_KINDS -cnotcontains $kind) { return $null }
+    $title = ConvertTo-ApiPlainText $title
+    if (-not $title) { return $null }
+    @{ title = $title; text = (ConvertTo-ApiPlainText $text); kind = $kind }
 }
 
 # Texto do pedido -> @{ ok; erro; acao; valor; origem }. Só devolve acao/valor/origem validados (o que não passa vira $null ou "?"):
@@ -128,6 +167,10 @@ function Test-ApiRequest([string]$text) {
     if ($allowed) {
         if ($value -isnot [string] -or $allowed -cnotcontains $value) { $out.erro = 'valor'; return $out }
         $out.valor = $value
+    } elseif ($API_ACTIONS[$action].notice) {
+        $notice = ConvertTo-ApiNotice $value
+        if (-not $notice) { $out.erro = 'valor'; return $out }
+        $out.valor = $notice
     } elseif ($pattern) {
         # texto que casa com o padrão da ação (id de app: 12 hex minúsculos; \z e não $, que aceitaria uma quebra de linha no fim); maiúscula, espaço, número e lista de um item = valor
         if ($value -isnot [string] -or $value -cnotmatch $pattern) { $out.erro = 'valor'; return $out }
@@ -152,6 +195,7 @@ function New-ApiRefusal([string]$erro) { @{ ok = $false; erro = $erro } }
 # Devolve @{ ok = $false; erro } ou @{ ok = $true; kind; message; result; answerFirst }:
 #   kind 'self'  = responde sozinho (ping)            kind 'shell' = mensagem para a interface (Send-ToUi)
 #   kind 'ui'    = mensagem da interface para o host (Invoke-UiMessage)       kind 'none' = nada a fazer (já está assim)
+#   kind 'notice' = aviso de script (Send-ApiNotice)
 #   answerFirst  = grava a resposta antes de fazer (o notch fecha no meio)
 function ConvertTo-ApiMessage([string]$acao, $valor, $ctx) {
     $ui = { param($message, [bool]$first = $false) @{ ok = $true; kind = 'ui'; message = $message; answerFirst = $first } }
@@ -213,15 +257,19 @@ function ConvertTo-ApiMessage([string]$acao, $valor, $ctx) {
         { $_ -cin 'shortcuts.list', 'shortcut.run' } { return @{ ok = $true; kind = 'shortcut'; acao = $acao; valor = $valor } }   # shortcuts.ps1 confere o atalho e responde na hora de rodar
         { $_ -cin 'screen.start', 'screen.switch', 'screen.control', 'screen.renew', 'screen.stop' } { return @{ ok = $true; kind = 'screen'; acao = $acao; valor = $valor } }   # as recusas e o resultado vêm do screen-share.ps1 na hora de rodar
         { $_ -cin 'input.start', 'input.stop' } { return @{ ok = $true; kind = 'input'; acao = $acao } }   # as recusas e o resultado vêm do input-share.ps1 na hora de rodar   # as recusas e o resultado vêm do screen-share.ps1 na hora de rodar
+        'notice.show' {
+            if (-not $ctx.uiReady) { return New-ApiRefusal 'falhou' }   # a interface ainda não carregou: o aviso se perderia
+            return @{ ok = $true; kind = 'notice'; notice = $valor }
+        }
     }
     New-ApiRefusal 'acao'
 }
 
-# Limitador: no máximo $API_RATE_MAX pedidos em $API_RATE_WINDOW_S segundos. $stamps = lista (crescente) dos instantes já aceitos,
+# Limitador: no máximo $max pedidos em $windowS segundos (padrão: o limite geral da API). $stamps = lista (crescente) dos instantes já aceitos,
 # $nowS = agora em segundos. Aceitar grava o instante; recusar não grava (a enxurrada não prolonga o bloqueio)
-function Test-ApiRate($stamps, [double]$nowS) {
-    while ($stamps.Count -gt 0 -and $stamps[0] -le ($nowS - $API_RATE_WINDOW_S)) { $stamps.RemoveAt(0) }
-    if ($stamps.Count -ge $API_RATE_MAX) { return $false }
+function Test-ApiRate($stamps, [double]$nowS, [int]$max = $API_RATE_MAX, [double]$windowS = $API_RATE_WINDOW_S) {
+    while ($stamps.Count -gt 0 -and $stamps[0] -le ($nowS - $windowS)) { $stamps.RemoveAt(0) }
+    if ($stamps.Count -ge $max) { return $false }
     $stamps.Add($nowS)
     $true
 }
@@ -334,6 +382,20 @@ function Get-ApiContext([string]$acao) {
     $ctx
 }
 
+# ---------- aviso de script ----------
+
+# Guarda o aviso entre os últimos $API_NOTICE_KEEP e manda a lista inteira à interface: com ela dormindo (sleep.ps1 guarda só a última mensagem de cada tipo) nenhum se perde.
+# "at" (ms desde 1970, UTC) sempre cresce: é por ele que a interface sabe o que já viu. O erro sai só com o tipo da exceção (o log nunca leva o texto do aviso)
+function Send-ApiNotice($notice, [string]$origin) {
+    try {
+        $now = [long]([DateTime]::UtcNow - [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalMilliseconds
+        $script:apiNoticeAt = [math]::Max($now, $script:apiNoticeAt + 1)
+        $script:apiNotices.Add(@{ id = [guid]::NewGuid().ToString('N').Substring(0, 16); at = $script:apiNoticeAt; title = $notice.title; text = $notice.text; kind = $notice.kind; origin = $origin })
+        while ($script:apiNotices.Count -gt $API_NOTICE_KEEP) { $script:apiNotices.RemoveAt(0) }
+        Send-ToUi @{ type = 'scriptNotice'; items = $script:apiNotices.ToArray() }
+    } catch { throw $_.Exception.GetType().Name }
+}
+
 # ---------- análise de um pedido (sem tocar em arquivo) ----------
 
 function Test-ApiEnabled {
@@ -357,6 +419,7 @@ function Resolve-ApiRequest([string]$text, [double]$ageS, $stamps, [double]$nowS
     $plan = ConvertTo-ApiMessage $req.acao $req.valor $ctx
     if (-not $plan.ok) { $out.erro = $plan.erro; return $out }
     if ($plan.kind -eq 'ui' -and (Test-ModuleBlocked ([string]$plan.message.type))) { $out.erro = 'modulo'; return $out }
+    if ($plan.kind -eq 'notice' -and -not (Test-ApiRate $script:apiNoticeStamps $nowS $API_NOTICE_MAX $API_NOTICE_WINDOW_S)) { $out.erro = 'limite'; return $out }
     $out.ok = $true
     $out.erro = $null
     $out.answerFirst = [bool]$plan.answerFirst
@@ -364,6 +427,7 @@ function Resolve-ApiRequest([string]$text, [double]$ageS, $stamps, [double]$nowS
         'self'  { $out.resultado = $plan.result }
         'shell' { $message = $plan.message; $out.run = { Send-ToUi $message }.GetNewClosure() }
         'ui'    { $json = $plan.message | ConvertTo-Json -Compress -Depth 4; $out.run = { Invoke-UiMessage $json }.GetNewClosure() }
+        'notice' { $notice = $plan.notice; $origin = [string]$req.origem; $out.run = { Send-ApiNotice $notice $origin }.GetNewClosure() }
         'host'  { $acao = [string]$req.acao; $valor = $req.valor; $out.hostRun = $true; $out.run = { Invoke-RemoteAction $acao $valor }.GetNewClosure() }   # remote.ps1: devolve @{ ok; erro; resultado }
         'shortcut' { $action = [string]$plan.acao; $value = $plan.valor; $out.hostRun = $true; $out.run = { Invoke-ShortcutApi $action $value }.GetNewClosure() }   # shortcuts.ps1: @{ ok; erro; resultado }
         'input' { $action = [string]$plan.acao; $out.hostRun = $true; $out.run = { Invoke-InputApi $action }.GetNewClosure() }   # input-share.ps1: touchpad e teclado do celular, mesmo formato @{ ok; erro; resultado }
@@ -390,8 +454,8 @@ function Write-ApiAnswer([string]$id, $r) {
 # Linha do log: só ação e valor da lista branca, origem validada. Consulta (state.get) não escreve nada: é a tela do celular a cada poucos segundos
 function Write-ApiLog($r) {
     if ($r.quiet) { return }
-    # o valor só vai ao log se vem de uma lista ou intervalo da lista branca; id de app (pattern) nunca
-    $what = if ($r.acao) { if ($null -ne $r.valor -and -not $API_ACTIONS[[string]$r.acao].pattern) { "$($r.acao)=$($r.valor)" } else { [string]$r.acao } } else { '?' }
+    # o valor só vai ao log se vem de uma lista ou intervalo da lista branca; id de app (pattern) e texto de aviso (notice) nunca
+    $what = if ($r.acao) { if ($null -ne $r.valor -and -not $API_ACTIONS[[string]$r.acao].pattern -and -not $API_ACTIONS[[string]$r.acao].notice) { "$($r.acao)=$($r.valor)" } else { [string]$r.acao } } else { '?' }
     $end = if ($r.ok) { 'ok' } else { "recusado $($r.erro)" }
     Write-NotchLog "API: $what ($($r.origem)) $end"
 }

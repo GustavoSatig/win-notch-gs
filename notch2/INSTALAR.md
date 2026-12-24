@@ -143,6 +143,30 @@ Uma máquina nova começa limpa.
 - **Agenda**: o link secreto do Google Agenda se cola pelo próprio notch. Clique no relógio na aba Agora.
 - **Modo Jogo**: por padrão não fecha nada. Configure na engrenagem do botão.
 
+## Avisos dos seus scripts
+Um script do PC pode mostrar um aviso no notch ("Build terminou"). Ligue antes a **API local** em Ajustes › Sobre (vem desligada).
+Os exemplos usam a pasta da instalação por pacote. No clone, troque por `<repo>\notch2\api\notch-aviso.ps1`.
+
+No PowerShell, um comando curto `aviso` (cole no arquivo do `$PROFILE`):
+```powershell
+function aviso { & "$env:LOCALAPPDATA\Programs\Notch\atual\notch2\api\notch-aviso.ps1" @args }
+```
+```powershell
+npm run build; if ($?) { aviso 'Build terminou' -Tipo ok } else { aviso 'Build falhou' -Tipo erro }
+```
+No `package.json`:
+```json
+"postbuild": "powershell -NoProfile -ExecutionPolicy Bypass -File \"%LOCALAPPDATA%\\Programs\\Notch\\atual\\notch2\\api\\notch-aviso.ps1\" \"Build terminou\" -Tipo ok -Origem npm"
+```
+No Git Bash ou em `.git/hooks/post-merge` (o `&` do fim não segura o git):
+```bash
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$LOCALAPPDATA/Programs/Notch/atual/notch2/api/notch-aviso.ps1" "Merge terminou" "$(git log -1 --format=%s)" -Origem git &
+```
+- Título até 60 caracteres e texto até 160, só texto (endereço não vira link). `-Tipo`: `ok`, `erro` ou `info`.
+- Todo aviso fica no sino. Em jogo, chamada, silêncio ou Modo fino ele vai só para o sino, sem cartão nem som.
+- No máximo 6 por minuto.
+- O comando sai sempre com 0, mesmo com o notch fechado: não quebra o build. Para o script saber se avisou, use `-Estrito` (0 = avisou, 1 = recusado, 2 = sem resposta).
+
 ## Instalado por pacote (o caminho A)
 A release do GitHub traz o `notch-windows.zip` (host, scripts, interface pronta, DLLs do WebView2 assinadas pela Microsoft e os hooks), o `instalar.ps1` e a janela (`Instalar-Notch.exe` e `janela.ps1`). O comando do jeito 3 baixa o `instalar.ps1` e roda; ele não grava arquivo nenhum no disco antes de conferir o pacote.
 

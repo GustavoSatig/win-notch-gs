@@ -9,7 +9,7 @@ $script:uiReady = $true; $script:gameOn = $false; $script:fullscreen = $false
 $script:notchSettings = @{ api = @{ ligada = $true } }
 function Write-NotchLog($m) { [IO.File]::AppendAllText((Join-Path $DATA 'respondedor.log'), "$m`n") }
 function Invoke-UiMessage($json) { [IO.File]::AppendAllText((Join-Path $DATA 'mensagens.log'), "$json`n") }
-function Send-ToUi($o) { [IO.File]::AppendAllText((Join-Path $DATA 'mensagens.log'), (($o | ConvertTo-Json -Compress) + "`n")) }
+function Send-ToUi($o) { [IO.File]::AppendAllText((Join-Path $DATA 'mensagens.log'), (($o | ConvertTo-Json -Compress -Depth 5) + "`n")) }
 function Test-ModuleBlocked($type) { $false }
 function Test-ModuleOn($key) { $true }
 function Test-Capability($name) { $true }

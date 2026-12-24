@@ -141,7 +141,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'modules.work': { page: 'modules', label: 'Módulo Trabalho', keywords: 'tickets build container ligar desligar' },
   'modules.printer': { page: 'modules', label: 'Módulo Impressora 3D', keywords: 'impressora 3d octoprint ender temperatura bico mesa ligar desligar' },
 
-  'about.api': { page: 'about', label: 'API local (scripts e atalhos)', keywords: 'comandos de fora kde connect atalho script automacao ponte celular controlar pedidos arquivo cmd', caps: ['api'] },
+  'about.api': { page: 'about', label: 'API local (scripts e atalhos)', keywords: 'comandos de fora kde connect atalho script automacao ponte celular controlar pedidos arquivo cmd aviso build npm git', caps: ['api'] },
   'about.version': { page: 'about', label: 'Versão do notch', keywords: 'commit webview build' },
   'about.update': { page: 'about', label: 'Atualizar o notch', keywords: 'recompilar puxar github git pull versao nova atualizar', fallback: 'about.checkUpdate' },
   'about.checkUpdate': { page: 'about', label: 'Procurar versão nova e atualizar', keywords: 'atualizar versao nova release github pacote baixar conferir atualizacao', fallback: 'about.update' },

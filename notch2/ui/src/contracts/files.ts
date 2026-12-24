@@ -457,13 +457,23 @@ export interface RawApiRequest {
   formato: 1
   /** ex.: `ping`, `notch.open`, `media.playPause`, `state.get`, `sound.volume` (diferencia maiúsculas) */
   acao: string
-  /** `notch.open` leva texto (`apps`, `notices`, `device`, `tray`); `sound.volume` leva um número inteiro de 0 a 100; `apps.launch`, `running.close` e `running.kill` levam o id de app (`^[0-9a-f]{12}\z`, de um `apps.list`/`running.list` anterior); nas outras vai `null` ou fica de fora */
-  valor?: string | number | null
-  /** quem pediu (`^[a-z0-9-]{1,24}$`); só vai para o log do notch. Fora do padrão vale `?` */
+  /** `notch.open` leva texto (`apps`, `notices`, `device`, `tray`); `sound.volume` leva um número inteiro de 0 a 100; `apps.launch`, `running.close` e `running.kill` levam o id de app (`^[0-9a-f]{12}\z`, de um `apps.list`/`running.list` anterior); `notice.show` leva o objeto `RawApiNotice`; nas outras vai `null` ou fica de fora */
+  valor?: string | number | RawApiNotice | null
+  /** quem pediu (`^[a-z0-9-]{1,24}$`); vai para o log do notch e, no `notice.show`, para a primeira linha do aviso ("Script · npm"). Fora do padrão vale `?` */
   origem?: string
 }
 
-/** Motivo de um pedido recusado: desligada = chave desligada em Ajustes › Sobre · acao = formato, tamanho ou ação desconhecida · valor = valor fora da lista · limite = mais de 10 pedidos em 10 s ·
+/** `valor` do `notice.show`: aviso vindo de script. Texto puro (o host limpa quebra de linha, controle e caractere invisível); chave a mais ou tamanho maior = `valor` */
+export interface RawApiNotice {
+  /** 1 a 60 caracteres */
+  titulo: string
+  /** até 160 caracteres */
+  texto?: string | null
+  /** padrão `info` */
+  tipo?: 'info' | 'ok' | 'erro' | null
+}
+
+/** Motivo de um pedido recusado: desligada = chave desligada em Ajustes › Sobre · acao = formato, tamanho ou ação desconhecida · valor = valor fora da lista · limite = mais de 10 pedidos em 10 s (ou mais de 6 avisos em 1 min) ·
  *  velho = pedido com mais de 30 s · jogo = Modo Jogo (ou tela cheia, no notch.open) não deixa esta ação · modulo = módulo desligado ou máquina sem o recurso · falhou = a ação não deu para fazer agora ·
  *  ocupado = já há uma contagem de energia em andamento · negado = forçar um app que roda como administrador */
 export type ApiError = 'desligada' | 'acao' | 'valor' | 'limite' | 'velho' | 'jogo' | 'modulo' | 'falhou' | 'ocupado' | 'negado'

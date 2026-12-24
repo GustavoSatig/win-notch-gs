@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { AlarmClock, BatteryLow, Bell, BellOff, Bot, Briefcase, CalendarClock, ChevronLeft, Gamepad2, Gauge, Mail, Printer, ShieldAlert, Trash2, Video, Workflow } from 'lucide-react'
+import { AlarmClock, BatteryLow, Bell, BellOff, Bot, Briefcase, CalendarClock, ChevronLeft, Gamepad2, Gauge, Mail, Printer, ShieldAlert, SquareTerminal, Trash2, Video, Workflow } from 'lucide-react'
 import { clearNotices, markNoticesSeen, type Notice, type NoticeSource } from '../lib/notices'
 import { feedCount, whenLabel } from '../lib/notif-feed'
 import { useNotifFeed } from '../hooks/use-notif-feed'
@@ -29,8 +29,8 @@ interface NoticesViewProps {
   onClosePanel: () => void
 }
 
-const ICONS: Record<NoticeSource, typeof Bell> = { meeting: CalendarClock, battery: BatteryLow, email: Mail, usage: Gauge, agent: Workflow, work: Briefcase, printer: Printer, vpn: ShieldAlert, reminder: AlarmClock, claude: Bot, game: Gamepad2 }
-const SOURCE_COLOR: Record<NoticeSource, string> = { meeting: '#7DD3FC', battery: '#FDA4AF', email: '#C4B5FD', usage: '#FCD34D', agent: '#A78BFA', work: '#93C5FD', printer: '#FDBA74', vpn: '#FCD34D', reminder: '#7DD3FC', claude: '#A78BFA', game: '#4ADE80' }
+const ICONS: Record<NoticeSource, typeof Bell> = { meeting: CalendarClock, battery: BatteryLow, email: Mail, usage: Gauge, agent: Workflow, work: Briefcase, printer: Printer, vpn: ShieldAlert, reminder: AlarmClock, claude: Bot, game: Gamepad2, script: SquareTerminal }
+const SOURCE_COLOR: Record<NoticeSource, string> = { meeting: '#7DD3FC', battery: '#FDA4AF', email: '#C4B5FD', usage: '#FCD34D', agent: '#A78BFA', work: '#93C5FD', printer: '#FDBA74', vpn: '#FCD34D', reminder: '#7DD3FC', claude: '#A78BFA', game: '#4ADE80', script: '#A1A1AA' }
 
 // Central de avisos: duas seções. "Notch": os últimos avisos do notch (reuniões, bateria, uso da IA, subagentes), do mais novo para o mais velho.
 // "Windows": as notificações pendentes na Central do Windows (notif-feed-view.tsx), só com a capacidade notifList.

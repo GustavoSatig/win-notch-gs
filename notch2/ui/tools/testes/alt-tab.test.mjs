@@ -140,7 +140,7 @@ test('cartão do Alt+Tab: vence painel, menus e pedido do Claude, perde só para
     layout: 'notch', variant: { notch: 'strip', dock: 'full' }, thin: false, floating: false, dragging: false, game: false, focusRunning: false, claudeActive: false,
     dockPeek: false, attention: false, open: false, menu: false, appMenu: false, trayMenu: false, powerMenu: false, appPeek: false, request: 'none', done: 'none',
     meeting: false, sent: false, focusDone: false, keyOsd: false, phoneClip: false, battery: false, usage: false, summary: false, printer: false,
-    remotePower: false, altTab: false, screenView: false, screenCard: false, shortcutCard: false, phoneInbox: false,
+    remotePower: false, altTab: false, screenView: false, screenCard: false, shortcutCard: false, scriptNotice: false, phoneInbox: false,
   }
   assert.equal(resolveSurface(base).card, null)
   assert.equal(resolveSurface({ ...base, altTab: true }).card, 'altTab')

@@ -66,6 +66,8 @@ import { ShortcutCard } from './shortcut-card'
 import { usePhoneAppClose } from '../hooks/use-phone-app-close'
 import { useShortcutRun } from '../hooks/use-shortcut-run'
 import { useVpnNotice } from '../hooks/use-vpn-notice'
+import { useScriptNotice } from '../hooks/use-script-notice'
+import { ScriptNoticeCard } from './script-notice-card'
 import { useRemotePower } from '../hooks/use-remote-power'
 import { useAltTab } from '../hooks/use-alt-tab'
 import { useWake } from '../hooks/use-wake'
@@ -414,6 +416,8 @@ export function Notch() {
   const altTab = useAltTab() // Alt+Tab do notch (opção Ajustes › Teclas): o host manda a lista e a janela marcada; a faixa aparece 120 ms depois
   const vpnNotice = useVpnNotice() // o Modo Jogo ligou com VPN ligada: cartão de 6 s (só rótulos de cliente) e uma linha no sino
   const shortcutRun = useShortcutRun() // atalho do celular começou: cartão de 3 s com o nome
+  const entryState = { game, inCall, thin: settings.thin, quiet: quiet.hush } // o que manda um aviso de fora só para o sino (lib/entry-delivery.ts)
+  const scriptNotice = useScriptNotice(entryState) // aviso vindo de script (API local): cartão de 6 s e uma linha no sino
   const appClose = usePhoneAppClose() // celular pediu para fechar um app do PC: mesmo cartão de 3 s (nome só em memória)
   const lastAsk = useRef<string | undefined>(undefined)
   const { items: queue, targets: queueTargetList, sent: queueSent, dismissSent, actions: queueActions } = useQueue()
@@ -486,6 +490,7 @@ export function Notch() {
     screenView: screenShare.share.on,
     screenCard: screenShare.card,
     shortcutCard: Boolean(shortcutRun || appClose),
+    scriptNotice: Boolean(scriptNotice.notice),
     phoneInbox: phoneInbox.card !== null,
     quiet: quiet.hush,
   }
@@ -1177,6 +1182,7 @@ export function Notch() {
       ),
     vpnGame: shows('vpnGame') && vpnNotice.notice && <VpnGamePeek notice={vpnNotice.notice} onClose={vpnNotice.dismiss} />,
     shortcut: shows('shortcut') && (appClose || shortcutRun) && <ShortcutCard run={shortcutRun} appClose={appClose} />,
+    scriptNotice: shows('scriptNotice') && scriptNotice.notice && <ScriptNoticeCard notice={scriptNotice.notice} onClose={scriptNotice.dismiss} />,
     phoneInbox: shows('phoneInbox') && phoneInbox.card && <PhoneInboxCard item={phoneInbox.card} onAct={phoneInbox.act} onClose={phoneInbox.hide} />,
     screenView: shows('screenView') && screenShare.share.on && <ScreenViewCard share={screenShare.share} onStop={screenShare.stop} onClose={screenShare.hideCard} />,
     panel: shows('panel') && (

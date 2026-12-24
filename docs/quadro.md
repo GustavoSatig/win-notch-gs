@@ -20,17 +20,17 @@
 | `#132` | Linux › Teste automático por desktop (parte 2 de 4) | ✅ juntada em 24/12; falta a primeira rodada no Docker (imagem de 1,5 a 2 GB, espera o ok do Gustavo) |
 | `#133` | Mão rápida › Roda do mouse no volume (parte 1 de 5) | ✅ juntada em 24/12, provada no notch real com a roda do Windows |
 | `#134` | Perfis › Guardar e trocar (parte 1 de 5), host | ✅ juntada em 24/12, provada no host real; a tela é a `#135` |
-| `#135` | Perfis › A tela e a busca (parte 2 de 5) | ✅ juntada em 24/12; falta clicar na aba com o notch real e medir a troca com a máquina livre |
+| `#135` | Perfis › A tela e a busca (parte 2 de 5) | ✅ juntada em 24/12; a aba abriu com clique no notch real; falta medir a troca com a máquina livre |
 | `#136` | Entradas › Aviso vindo de script (parte 2 de 3) | ✅ juntada em 24/12, provada no notch real |
-| `#137` | Mão rápida › Responder pergunta pelo teclado (parte 3 de 5) | trabalhando |
-| `#138` | Avisos e tempo › Foco 25/5, timer e Foco do Windows (parte 2 de 4) | na próxima vaga |
-| `#139` | Entradas › Print vira cartão: o cartão (parte 3 de 3) | trabalhando |
-| `#140` | Perfis › Trocar sozinho (parte 3 de 5) | na próxima vaga |
-| `#141` | Perfis › Levar para outro PC: o arquivo (parte 4 de 5) | trabalhando |
-| `#142` | Perfis › Levar para outro PC: a tela (parte 5 de 5) | depois da `#141` |
+| `#137` | Mão rápida › Responder pergunta pelo teclado (parte 3 de 5) | ✅ juntada em 24/12, provada no notch real com teclas de verdade; falta uma pergunta do Claude no uso real e o CS2 com a FACEIT |
+| `#138` | Avisos e tempo › Foco 25/5, timer e Foco do Windows (parte 2 de 4) | trabalhando |
+| `#139` | Entradas › Print vira cartão: o cartão (parte 3 de 3) | ✅ juntada em 24/12, provada no notch real com um PNG gravado na pasta; falta Win+Shift+S de verdade |
+| `#140` | Perfis › Trocar sozinho (parte 3 de 5) | trabalhando |
+| `#141` | Perfis › Levar para outro PC: o arquivo (parte 4 de 5) | ✅ juntada em 24/12, provada no notch real |
+| `#142` | Perfis › Levar para outro PC: a tela (parte 5 de 5) | ✅ juntada em 24/12, provada no notch real; falta levar do Avell para o ThinkPad |
 | `#143` | Linux › Notch e dock certos em cada desktop (parte 3 de 4) | ✅ juntada em 24/12, i3 provado no WSL; os outros desktops esperam o Docker |
-| `#144` | Linux › Aviso de outro dock nos Ajustes (parte 4 de 4) | trabalhando |
-| `#145` | Mão rápida › O que mudou (parte 5 de 5) e as cenas de prévia quebradas | por último |
+| `#144` | Linux › Aviso de outro dock nos Ajustes (parte 4 de 4) | ✅ juntada em 24/12; falta ver num desktop de verdade com o Plank (Docker) |
+| `#145` | Mão rápida › O que mudou (parte 5 de 5) e as cenas de prévia quebradas | trabalhando |
 
 - **Depois de todas:** a documentação num lugar só.
 - **Em espera:** Bateria do fone ao conectar precisa de uma sonda de 2 min com o Gustavo ligando o fone (só vale para Bluetooth; receptor USB fica de fora). PC acordado com o Claude: o plano recomenda não fazer, porque na tomada os dois notes já não dormem e na bateria o Windows derruba o pedido.

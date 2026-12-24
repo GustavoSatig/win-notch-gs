@@ -45,10 +45,14 @@ function Send-ToUi($obj) { $script:sent.Add((ConvertTo-Json $obj -Compress -Dept
 . (Join-Path $HOST_DIR 'profiles.ps1')
 . (Join-Path $HOST_DIR 'profiles-auto.ps1')
 foreach ($fnBlock in (Import-HostFunctions (Join-Path $HOST_DIR 'monitors.ps1') @('ConvertTo-ScreenPlace', 'Add-NotchScreens', 'Save-NotchSection'))) { . $fnBlock }
-function Get-NotchMonitors { @{ key = 'TELA1'; primary = $true } }
+function Get-NotchMonitors { @{ key = 'TELA1'; primary = $true; internal = $true } }
 function Use-NotchSettings { $script:applied++ }
 function Update-QueueDispatch { }
 $script:monitor = $null
+# Trocar sozinho (testes\perfis-auto.test.ps1): aqui sem rede, sem timer e sem vigia de verdade
+$script:AUTO_NETWORKS = { @{ list = @() } }
+$script:AUTO_NETWATCH = { New-Object psobject | Add-Member -MemberType ScriptMethod -Name Dispose -Value { } -PassThru }
+$script:AUTO_TIMER = { New-Object psobject -Property @{ IsEnabled = $false; Interval = $null } | Add-Member -MemberType ScriptMethod -Name Start -Value { $this.IsEnabled = $true } -PassThru | Add-Member -MemberType ScriptMethod -Name Stop -Value { $this.IsEnabled = $false } -PassThru }
 $script:dockFellBack = $false
 
 $UTF8 = New-Object System.Text.UTF8Encoding $false
@@ -336,8 +340,8 @@ try {
     Check 'trocar na abertura (-Boot): grava, mas não aplica nem manda nada' @((Switch-NotchProfile $target 'monitor' -Boot), $script:applied, $script:sent.Count, (Get-Saved).perfis.ativo) @($true, 0, 0, $target)
     Check 'um valor só sai da troca (nada vaza das funções chamadas)' @(Switch-NotchProfile $script:profiles.lista[1].id 'manual').Count 1
     $before = Get-ConfigText; $script:sent.Clear()
-    Sync-ProfileAuto; Stop-ProfileAuto; Invoke-ProfileAutoAction ([pscustomobject]@{ type = 'profileAutoAsk' })
-    Check 'encaixe vazio não faz nada, com a capacidade desligada' @($PROFILE_AUTO_READY, $script:sent.Count, (Get-ConfigText)) @($false, 0, $before)
+    Sync-ProfileAuto; Stop-ProfileAuto
+    Check 'sem condição em nenhum perfil, trocar sozinho não faz nada' @($PROFILE_AUTO_READY, $script:sent.Count, (Get-ConfigText)) @($true, 0, $before)
     $watch = [Diagnostics.Stopwatch]::StartNew()
     foreach ($i in 1..20) { [void](Test-ActiveProfileChanged) }
     Write-Host ('      conferir "mudado": {0:n1} ms por salvamento' -f ($watch.Elapsed.TotalMilliseconds / 20))

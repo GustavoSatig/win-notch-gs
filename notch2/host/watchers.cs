@@ -32,6 +32,30 @@ namespace Notch2 {
         public void Dispose() { watcher.Dispose(); }
     }
 
+    /// <summary>Avisa a janela quando o endereço de alguma placa muda (cabo, Wi-Fi, VPN). Vários avisos seguidos viram um, ~1 s depois do primeiro.
+    /// Só avisa: quem lê as redes é o profiles-auto.ps1</summary>
+    public class NetworkWatch : IDisposable {
+        private readonly Dispatcher dispatcher;
+        private readonly Action onChange;
+        private readonly System.Net.NetworkInformation.NetworkAddressChangedEventHandler handler;
+        private volatile bool stopped;
+        private int pending;
+        public NetworkWatch(Dispatcher dispatcher, Action onChange) {
+            this.dispatcher = dispatcher; this.onChange = onChange;
+            handler = (s, e) => Notify();
+            System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += handler;
+        }
+        private void Notify() {
+            if (stopped || Interlocked.Exchange(ref pending, 1) == 1) return;
+            ThreadPool.QueueUserWorkItem(_ => {
+                Thread.Sleep(1000);
+                Interlocked.Exchange(ref pending, 0);
+                if (!stopped) dispatcher.BeginInvoke(onChange);
+            });
+        }
+        public void Dispose() { stopped = true; System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= handler; }
+    }
+
     public class StateWatch : IDisposable {
         [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();

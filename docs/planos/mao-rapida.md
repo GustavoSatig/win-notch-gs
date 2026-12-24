@@ -14,7 +14,7 @@
 | MR2 | Mão rápida › Dois dedos trocam a música (parte 2 de 5): **juntada em 24/12** | P | não | nada | 195 |
 | MR3 | Mão rápida › Responder pergunta pelo teclado (parte 3 de 5): **juntada em 24/12** | M | **sim** | MR1 juntada | 196 |
 | MR4 | Mão rápida › Neko acenando (parte 4 de 5): **juntada em 24/12** | P | não | nada | 197 |
-| MR5 | Mão rápida › O que mudou (parte 5 de 5) | M | não | MR4 juntada | 198 |
+| MR5 | Mão rápida › O que mudou (parte 5 de 5): **juntada em 24/12** | M | não | MR4 juntada | 198 |
 
 | Âncora | Arquivos novos | Arquivos que altera |
 |---|---|---|

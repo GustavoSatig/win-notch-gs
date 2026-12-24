@@ -9,7 +9,7 @@
 | Fase | Tam. | Host? | Depende de | Prévia |
 |---|---|---|---|---|
 | Avisos e tempo › Silêncio por 1 hora (parte 1 de 4): **juntada em 24/12** | M | não | nada | 187 |
-| Avisos e tempo › Foco 25/5, timer e Foco do Windows (parte 2 de 4) | M | sim | parte 1 | 188 |
+| Avisos e tempo › Foco 25/5, timer e Foco do Windows (parte 2 de 4): **juntada em 24/12** | M | sim | parte 1 | 188 |
 | Avisos e tempo › Bateria do fone ao conectar (parte 3 de 4) | M | sim | nada | 189 |
 | Avisos e tempo › PC acordado com o Claude (parte 4 de 4): **em espera** | P | sim | nada | 190 |
 

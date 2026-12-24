@@ -112,11 +112,14 @@ const QUEUE = [
   { id: 'q3', text: 'commit' },
 ]
 
-async function load({ settings = SETTINGS, sessions = SESSIONS, requests = [], queue = QUEUE, focus = null, placement = { dx: 0, floating: false, up: false, dragging: false, moved: false } } = {}) {
+async function load({ settings = SETTINGS, sessions = SESSIONS, requests = [], queue = QUEUE, focus = null, focusCycle = null, placement = { dx: 0, floating: false, up: false, dragging: false, moved: false } } = {}) {
   await call('Page.navigate', { url: `http://127.0.0.1:${PORT}/` })
   await sleep(700)
+  // o ciclo de foco (notch.focus.v2) é lido ao carregar a página: o que sobrou da cena anterior sai, o que a cena pediu entra, e recarrega
+  const cycleLeft = await evaluate(`(() => { const left = localStorage.getItem('notch.focus.v2') !== null; localStorage.removeItem('notch.focus.v2'); return left })()`)
+  if (focusCycle) await evaluate(`localStorage.setItem('notch.focus.v2', ${JSON.stringify(JSON.stringify(focusCycle))})`)
   await evaluate(focus ? `localStorage.setItem('notch.focus', ${JSON.stringify(JSON.stringify(focus))})` : `localStorage.removeItem('notch.focus')`)
-  if (focus) { await call('Page.reload'); await sleep(700) }
+  if (focus || focusCycle || cycleLeft) { await call('Page.reload'); await sleep(700) }
   await evaluate(`localStorage.removeItem('notch.launchHistory.v1')`) // histórico da busca de apps começa vazio em toda cena
   await host({ type: 'hello', version: '0.4.0', webview: 'x', dpi: 1.5 })
   await host({ type: 'notchConfig', ...settings })

@@ -82,7 +82,7 @@ export function GeneralPage({ settings, locked, change }: PageProps) {
     <Stack>
       <ChoiceRow label="Tamanho do notch" value={settings.size} disabled={locked} options={[{ value: 'P', label: 'Pequeno' }, { value: 'M', label: 'Médio' }, { value: 'G', label: 'Grande' }]} onChange={(size) => change({ size })} />
       <ChoiceRow label="Abrir o painel" value={settings.openPanel} disabled={locked} options={[{ value: 'hover', label: 'Passar o mouse' }, { value: 'click', label: 'Clicar' }]} onChange={(openPanel) => change({ openPanel })} />
-      <ChoiceRow label="Timer de foco" value={settings.focusMinutes} disabled={locked} options={[{ value: 25, label: '25 min' }, { value: 50, label: '50 min' }]} onChange={(focusMinutes) => change({ focusMinutes })} />
+      <ChoiceRow label="Timer de foco" value={settings.focusMinutes} disabled={locked} options={[{ value: 25, label: '25 min' }, { value: 50, label: '50 min' }]} onChange={(focusMinutes) => change({ focusMinutes: focusMinutes as 25 | 50 })} />
       <ToggleRow label="Avisar reuniões" detail="10 e 2 minutos antes dos eventos da agenda" on={settings.meetingAlerts} disabled={locked} onChange={(meetingAlerts) => change({ meetingAlerts })} />
     </Stack>
   )

@@ -2,6 +2,7 @@ import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'rea
 import { BatteryFull, BatteryLow, BatteryMedium, Cpu, Gamepad2, Gauge, Hourglass, ListOrdered, MemoryStick, Timer } from 'lucide-react'
 import { Neko } from './neko'
 import { SilenceChip } from './silence-chip'
+import { useReminderList } from '../hooks/use-reminders'
 import { AgentsChip } from './agents-chip'
 import { UsageChip } from './usage-chip'
 import { PrivacyChip } from './privacy-chip'
@@ -24,7 +25,8 @@ import type { MediaSession } from '../lib/media'
 import type { SessionAgents } from '../lib/agents'
 import type { UsageSource } from '../lib/usage'
 import type { ClosedItems, MiniPower, MiniSystem } from '../lib/settings'
-import type { FocusTimer } from '../hooks/use-focus'
+import { countdownText, type FocusState } from '../lib/focus-cycle'
+import { nearestTimer, type Reminder } from '../lib/reminders'
 import type { PanelTarget } from '../lib/shell'
 
 /** Um item da superfície na ordem dela, ligado ou não (lib/surface-items.ts: itemStates, já sem a bateria quando o status está no mesmo lugar) */
@@ -58,7 +60,8 @@ export interface ClosedChipsProps {
   usage: UsageSource[]
   /** subagentes do Claude por sessão */
   agents: SessionAgents[]
-  focus: FocusTimer | null
+  /** o foco ou a pausa de agora */
+  focus: FocusState | null
   /** notch fechado no modo dock (altura de 40) */
   docked?: boolean
   /** com ele cada chip vira botão e abre o seu destino no painel (agentes, fila, CPU/RAM, uso, limite e música; foco e FPS não) */
@@ -90,7 +93,7 @@ interface ClosedPillProps extends ClosedChipsProps {
   preview?: boolean
 }
 
-// Notch fechado: o que os Ajustes mandam aparecer, na ordem deles (lib/surface-items.ts). Os fixos (privacidade, microfone, tela vista e a contagem do foco)
+// Notch fechado: o que os Ajustes mandam aparecer, na ordem deles (lib/surface-items.ts). Os fixos (privacidade, microfone, tela vista e as contagens do foco e do timer)
 // ficam onde sempre ficaram: depois do Neko e depois do FPS. A capa e as barrinhas da música ficam junto do Neko quando ele aparece
 export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = false, onOpen, status, unread, onOpenPart, wheelVolume = false, preview = false, ...rest }: ClosedPillProps) {
   const open = clickable ? onOpen : undefined
@@ -126,6 +129,7 @@ export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = fa
     } else if (id === 'fps') {
       parts.push(<Fragment key="fps">{on && nodes.fps}</Fragment>)
       if (chips.focus && !preview) parts.push(<FocusCountdown key="focus" focus={chips.focus} />)
+      if (!preview) parts.push(<TimerCountdown key="timer" />)
       if (!preview) parts.push(<SilenceChip key="silence" onOpen={() => onOpenPart('notices')} />)
     } else if (!on) {
       continue
@@ -339,15 +343,34 @@ function ClosedDate({ onOpen }: { onOpen?: (target: PanelTarget) => void }) {
   )
 }
 
-// Tempo restante do foco (só ele redesenha a cada segundo)
-export function FocusCountdown({ focus }: { focus: FocusTimer }) {
+// Tempo restante do foco (âmbar) ou da pausa (verde); só ele redesenha a cada segundo
+export function FocusCountdown({ focus }: { focus: FocusState }) {
   const now = useClock(1000)
-  const left = Math.max(0, Math.round((focus.end - now.getTime()) / 1000))
-  const text = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+  const pause = focus.phase === 'break'
+  // o relógio pode ser até 1 s mais velho que o começo da fase: sem o teto apareceria "5:01"
+  const text = countdownText(Math.min(focus.end - now.getTime(), focus.end - focus.start))
   return (
-    <span className="flex items-center gap-1 text-[11.5px] font-semibold text-amber-300 tabular-nums" title={`Foco de ${focus.minutes} min`}>
-      <Timer size={12} className="text-amber-300/70" />
+    <span data-focus-chip={focus.phase} className={`flex items-center gap-1 text-[11.5px] font-semibold tabular-nums ${pause ? 'text-emerald-300' : 'text-amber-300'}`} title={pause ? `Pausa de ${focus.breakMinutes} min` : `Foco de ${focus.minutes} min`}>
+      <Timer size={12} className={pause ? 'text-emerald-300/70' : 'text-amber-300/70'} />
       {text}
+    </span>
+  )
+}
+
+// Tempo restante do timer mais próximo ("> timer 10m macarrão"). Sem timer não há relógio de segundo. O texto do timer não aparece (a tela pode estar compartilhada)
+export function TimerCountdown() {
+  const list = useReminderList()
+  return list.some((r) => r.timer) ? <NearestTimer list={list} /> : null
+}
+
+function NearestTimer({ list }: { list: Reminder[] }) {
+  const now = useClock(1000).getTime()
+  const next = nearestTimer(list, now)
+  if (!next?.timer) return null
+  return (
+    <span data-timer-chip className="flex items-center gap-1 text-[11.5px] font-semibold text-sky-300 tabular-nums" title={`Timer de ${next.timer.minutes} min`}>
+      <Hourglass size={12} className="text-sky-300/70" />
+      {countdownText(Math.min(next.at - now, next.timer.minutes * 60_000))}
     </span>
   )
 }

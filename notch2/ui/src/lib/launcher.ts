@@ -47,6 +47,8 @@ export type FixedCommandId =
   | 'calendar.open'
   | 'notices.open'
   | 'reminder.new'
+  | 'timer.new'
+  | 'focus.new'
   | 'quiet.hour'
   | 'quiet.hold'
   | 'quiet.off'
@@ -88,6 +90,8 @@ export interface LauncherContext {
   micMuted?: boolean
   /** o silêncio manual está ligado (o comando de desligar só existe com ele); ausente = não */
   manualQuiet?: boolean
+  /** o foco: as durações dos Ajustes e se há foco ou pausa agora; ausente = o padrão, parado */
+  focus?: { minutes: number; breakMinutes: number; running: boolean }
   /** o host sabe hibernar (capacidade `hibernate`); ausente = não */
   hibernate?: boolean
   /** o host faz a contagem de 10 s de Reiniciar, Desligar e Sair (capacidade `powerCountdown`); ausente = não: sem ela esses comandos não aparecem (a busca não tem segundo clique) */
@@ -135,7 +139,9 @@ export const LAUNCHER_COMMANDS: LauncherCommand[] = [
   { id: 'agents.open', label: 'Agentes', hint: 'Abre os Agentes na aba Agora', keywords: ['agentes', 'subagentes', 'agents'], module: 'agents' },
   { id: 'calendar.open', label: 'Agenda', hint: 'Abre a Agenda na aba Agora', keywords: ['agenda', 'calendario', 'eventos', 'reuniao', 'calendar'], module: 'agenda' },
   { id: 'notices.open', label: 'Avisos do notch', hint: 'Abre a central de Avisos', keywords: ['avisos', 'notificacoes', 'notices'] },
-  { id: 'reminder.new', label: 'Lembrar…', hint: 'Ex.: > lembrar 15m revisar o PR (soneca de 5 e 15 min)', keywords: ['lembrete', 'lembrar', 'alarme', 'avisar', 'timer'], prefixOnly: true },
+  { id: 'reminder.new', label: 'Lembrar…', hint: 'Ex.: > lembrar 15m revisar o PR (soneca de 5 e 15 min)', keywords: ['lembrete', 'lembrar', 'alarme', 'avisar'], prefixOnly: true },
+  { id: 'timer.new', label: 'Timer…', hint: 'Ex.: > timer 10m macarrão (a contagem fica no notch)', keywords: ['timer', 'temporizador', 'contagem', 'cronometro', 'alarme'], prefixOnly: true },
+  { id: 'focus.new', label: 'Foco…', hint: (c) => (c.focus?.running ? 'Ex.: > foco parar, ou > foco 50/10 para recomeçar' : 'Ex.: > foco 50/10 (foco e pausa)'), keywords: ['foco', 'pomodoro', 'concentracao', 'pausa'], prefixOnly: true },
   // Silêncio do notch: cala o som e os avisos de baixa prioridade (lib/quiet.ts). O pedido do Claude, a reunião e o lembrete continuam, sem som
   { id: 'quiet.hour', label: 'Silêncio por 1 hora', hint: (c) => (c.manualQuiet ? 'Recomeça a contagem: 1 hora a partir de agora' : 'Cala o som e os avisos do notch (os do Windows continuam)'), keywords: ['silencio', 'silenciar', 'calar', 'quieto', 'nao perturbe', 'mudo', 'avisos', 'quiet'] },
   { id: 'quiet.hold', label: 'Silêncio até eu desligar', hint: 'Sem prazo: fica até desligar aqui, no menu rápido ou nos Avisos', keywords: ['silencio', 'silenciar', 'calar', 'quieto', 'sem prazo', 'avisos', 'quiet'] },

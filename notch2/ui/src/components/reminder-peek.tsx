@@ -1,14 +1,14 @@
-import { AlarmClock } from 'lucide-react'
+import { AlarmClock, Timer } from 'lucide-react'
 import { cardText, SNOOZE_MINUTES, type Reminder } from '../lib/reminders'
 
 // Lembrete vencido: texto, soneca de 5 ou 15 min e Feito. Fica 60 s; sem resposta vai para o sino (use-reminders.ts).
-// Em chamada (discreet) mostra só "Lembrete": a tela pode estar compartilhada. O canto de baixo à esquerda fica livre (contador e chip "+N" da pilha de avisos)
+// Em chamada (discreet) mostra só "Lembrete" (ou "Timer"): a tela pode estar compartilhada. O canto de baixo à esquerda fica livre (contador e chip "+N" da pilha de avisos)
 export function ReminderPeek({ reminder, discreet, onSnooze, onDone }: { reminder: Reminder; discreet: boolean; onSnooze: (minutes: number) => void; onDone: () => void }) {
   const text = cardText(reminder, discreet)
   return (
     <div className="flex h-full items-center gap-3 pr-3 pb-2 pl-4" data-reminder-card>
       <span className="grid size-7 shrink-0 place-items-center rounded-full bg-sky-400/15 text-sky-300">
-        <AlarmClock size={15} />
+        {reminder.timer ? <Timer size={15} /> : <AlarmClock size={15} />}
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-[12.5px] font-semibold text-white" title={discreet ? undefined : text}>

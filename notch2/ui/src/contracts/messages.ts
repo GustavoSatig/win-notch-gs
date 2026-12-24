@@ -199,6 +199,8 @@ export type HostMessage =
   | { type: 'screenshot'; shot: { id: string; at: number; w: number; h: number; bytes: number; thumb: string } | null }
   /** resposta ao screenshotAct: ok false = print desconhecido ou vencido, arquivo que já não existe ou ação que falhou */
   | { type: 'screenshotResult'; id: string; action: ScreenshotAction; ok: boolean }
+  /** O Foco do Windows ligou ou desligou (só leitura, host/windows-focus.ps1): no ready e quando muda (até 15 s depois). Com o ajuste `quiet.windowsFocus` ligado o notch fica em silêncio junto. Só no PC (`skip`) */
+  | { type: 'windowsFocus'; on: boolean }
   /** O celular está usando o PC como touchpad e teclado (on), sem ver a tela, ou parou. until = fim da sessão (ms desde 1970). Mandada no ready e a cada mudança (só se mudou); nunca leva o que foi digitado */
   | { type: 'inputShare'; on: boolean; until?: number }
   /** Área de transferência com o celular (só texto, sempre por botão): `out` = o texto que o PC mandou ao celular (reading = lendo a área; waiting = esperando o celular pegar; taken = o celular copiou, by = nome do aparelho; expired = venceu em 2 min; refused = o host não mandou, reason diz por quê). Com kind 'file', `out` é o arquivo que o PC mandou (name e size, nunca o caminho; waiting = link de 10 min esperando; downloading = o celular está baixando; taken = baixado; expired; canceled; refused); `inbox` = o que o celular mandou ao PC (até 10, só na memória: id, quando e quantos caracteres, nunca o texto). Mandada no ready, ao ligar e desligar e a cada mudança (só se mudou). Nunca leva o texto */

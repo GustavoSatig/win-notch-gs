@@ -21,10 +21,11 @@ import { PanelView } from './panel-view'
 import { KeyOsd } from './key-osd'
 import { AltTabStrip } from './alt-tab-strip'
 import { PhoneClipCard } from './phone-clip-card'
-import { BatteryPeek, DiscreetQuestionPeek, DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, PlanPeek, QuestionPeek, VpnGamePeek } from './peeks'
+import { BatteryPeek, DiscreetQuestionPeek, DonePeek, GameSummaryPeek, PermissionPeek, PlanPeek, QuestionPeek, VpnGamePeek } from './peeks'
 import { QuickMenuCard } from './quick-menu-card'
 import { MeetingPeek } from './meeting-peek'
 import { ReminderPeek } from './reminder-peek'
+import { FocusPeek } from './focus-peek'
 import { useReminders } from '../hooks/use-reminders'
 import type { NoticesRequest } from './notices-view'
 import { NekoStyleContext, NekoWorkContext, resolveMoodStyle } from '../lib/neko-style'
@@ -50,7 +51,9 @@ import { useKeyOsd } from '../hooks/use-key-osd'
 import { useWheelVolume } from '../hooks/use-wheel-volume'
 import { usePhoneClipCard } from '../hooks/use-phone-transfer'
 import { useFps, useGameSummary, useMiniPower, useMiniSystem, useNotchSettings, usePlacement } from '../hooks/use-notch-settings'
-import { useFocusTimer } from '../hooks/use-focus'
+import { useFocus } from '../hooks/use-focus'
+import { focusDoneText, type FocusDone } from '../lib/focus-cycle'
+import { moreFocus, startFocus, stopFocus } from '../lib/focus-store'
 import { useQueue } from '../hooks/use-queue'
 import { useChat } from '../hooks/use-chat'
 import { useWork } from '../hooks/use-work'
@@ -151,6 +154,7 @@ const FOCUS_CHECK_MS = 1000 // painel aberto pelo teclado: se a janela não ganh
 const DONE_PEEK_MS = 7000
 const DONE_NEXT_PEEK_MS = 20000 // com prompt na fila o aviso fica mais tempo
 const FOCUS_PEEK_MS = 15000
+const FOCUS_WAIT_PEEK_MS = 60000 // a pausa acabou: o próximo foco espera um clique, então o cartão fica mais
 const SUMMARY_PEEK_MS = 30000
 const FOCUS_MORE_MIN = 5
 
@@ -247,17 +251,23 @@ export function Notch() {
     doneTimer.current = window.setTimeout(() => setDonePeek(null), queueSize.current ? DONE_NEXT_PEEK_MS : DONE_PEEK_MS)
   }, [])
 
-  // Foco acabou: aviso por alguns segundos + som
-  const [focusDone, setFocusDone] = useState<number | null>(null)
+  // Foco ou pausa acabou: cartão por alguns segundos + som. No Modo Jogo, e quando o foco acabou com o PC dormindo, o aviso fica também no sino
+  const [focusDone, setFocusDone] = useState<(FocusDone & { text: string }) | null>(null)
   const focusDoneTimer = useRef<number | undefined>(undefined)
-  const onFocusDone = useCallback((minutes: number) => {
+  const onFocusDone = useCallback((done: FocusDone) => {
     window.clearTimeout(focusDoneTimer.current)
-    setQuietInputs({ focus: false }) // o foco acabou de acabar: sem isto ele mesmo ainda contaria como silêncio e calaria o próprio aviso
-    send({ type: 'sound', kind: 'focus' }) // o bridge cala em silêncio; o cartão aparece sempre
-    setFocusDone(minutes)
-    focusDoneTimer.current = window.setTimeout(() => setFocusDone(null), FOCUS_PEEK_MS)
+    if (done.event !== 'workLate') {
+      setQuietInputs({ focus: false }) // o foco acabou de acabar: sem isto ele mesmo ainda contaria como silêncio e calaria o próprio aviso
+      send({ type: 'sound', kind: 'focus' }) // o bridge cala em silêncio; o cartão aparece sempre
+    }
+    const text = focusDoneText(done, Date.now())
+    if (done.event === 'workLate' || quietNow().reasons.includes('game')) pushNotice({ id: `focus:${done.ended.end}`, source: 'focus', priority: 'normal', title: text, text: 'Foco', actions: [], at: Date.now() })
+    setFocusDone({ ...done, text })
+    focusDoneTimer.current = window.setTimeout(() => setFocusDone(null), done.event === 'breakDone' ? FOCUS_WAIT_PEEK_MS : FOCUS_PEEK_MS)
   }, [])
-  const { focus, start: startFocus, stop: stopFocus } = useFocusTimer(onFocusDone)
+  const focus = useFocus(onFocusDone)
+  // O cartão só vale enquanto o que ele diz é verdade: a pausa ainda roda, ou nada recomeçou por outro caminho (menu rápido, busca)
+  const focusCard = focusDone && (focusDone.event === 'workDone' ? focus?.phase === 'break' : focus === null) ? focusDone : null
 
   // Fecha painel, menu e Ajustes juntos
   const openSettings = useCallback((page: SettingsPage = 'general') => {
@@ -362,7 +372,7 @@ export function Notch() {
     if (open && tab === 'device') refreshBattery()
   }, [open, tab, refreshBattery])
   const game = useGameMode()
-  const { quiet, held, dismissHeld } = useQuiet({ game, call: inCall, focus: Boolean(focus) }) // a fonte única de "quieto ou não" (lib/quiet.ts); nesta fase `focus` é o timer que já existe
+  const { quiet, held, dismissHeld } = useQuiet({ game, call: inCall, focus: focus?.phase === 'work', windowsFocus: settings.quiet.windowsFocus }) // a fonte única de "quieto ou não" (lib/quiet.ts); a pausa não silencia
   const motionLevel = useResolvedMotion(game, settings.look.motion) // Modo Jogo = economia; senão vale a escolha dos Ajustes (automático: o Windows decide)
   useApplyLook(settings.look, moodStyle.color) // cor de destaque no elemento raiz
   const appearance = lookView(settings.look, moodStyle.color)
@@ -463,7 +473,7 @@ export function Notch() {
     floating,
     dragging,
     game,
-    focusRunning: Boolean(focus),
+    focusRunning: focus !== null || reminders.timer, // a contagem do foco, da pausa ou do timer precisa da faixa à mostra
     claudeActive: sessions.some((s) => s.state === 'working' || s.state === 'waiting'),
     dockPeek,
     attention: docked && attention.size > 0,
@@ -479,7 +489,7 @@ export function Notch() {
     meeting: Boolean(meetingAlert),
     reminder: reminders.shown !== null,
     sent: Boolean(queueSent),
-    focusDone: Boolean(focusDone),
+    focusDone: Boolean(focusCard),
     vpnGame: Boolean(vpnNotice.notice),
     keyOsd: Boolean(keyOsd),
     phoneClip: Boolean(phoneClip),
@@ -1132,11 +1142,8 @@ export function Notch() {
     menu: shows('menu') && (
         <QuickMenuCard
           game={game}
-          focusRunning={Boolean(focus)}
           settings={settings}
           saveSettings={saveSettings}
-          startFocus={startFocus}
-          stopFocus={stopFocus}
           onClose={() => closeMenu('quick')}
           onPower={() => openMenuAt({ kind: 'power', x: null }, menuAt)}
           moved={placement.moved}
@@ -1158,12 +1165,21 @@ export function Notch() {
         />
       ),
     sent: shows('sent') && queueSent && <QueueSentPeek sent={queueSent} label={queueTargetList.find((t) => t.id === queueSent.session)?.label ?? 'Claude Code'} onClose={dismissSent} />,
-    focus: shows('focus') && focusDone && (
-        <FocusDonePeek
-          minutes={focusDone}
+    focus: shows('focus') && focusCard && (
+        <FocusPeek
+          event={focusCard.event}
+          text={focusCard.text}
           onMore={() => {
             setFocusDone(null)
-            startFocus(FOCUS_MORE_MIN)
+            moreFocus(focusCard.ended, FOCUS_MORE_MIN)
+          }}
+          onStart={() => {
+            setFocusDone(null)
+            startFocus(focusCard.ended.minutes, focusCard.ended.breakMinutes)
+          }}
+          onStop={() => {
+            setFocusDone(null)
+            stopFocus()
           }}
           onClose={() => setFocusDone(null)}
         />

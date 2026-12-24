@@ -9,7 +9,7 @@ export function useReminderList(): Reminder[] {
   return useSyncExternalStore(subscribeReminders, getReminders)
 }
 
-const MAX_TIMER_MS = 2_000_000_000 // o setTimeout do navegador aceita até ~24,8 dias
+const MAX_TIMER_MS = 60_000 // confere de minuto em minuto no máximo: depois do sono do PC o setTimeout pode atrasar
 
 // Lembretes com Soneca: um timer só, para o mais próximo. Confere de novo ao receber `wake` do host e quando a janela volta a ficar visível
 // (o WebView2 suspenso em jogo não dispara timer). O vencido aparece no cartão por 60 s, um por vez; sem resposta vai para o sino.
@@ -28,7 +28,7 @@ export function useReminders(game: boolean) {
     let wakeTimer: number | undefined
     const bell = (r: Reminder, now: number) => {
       noticed.current.add(`${r.id}|${r.at}`)
-      pushNotice({ id: 'reminder-' + r.id, source: 'reminder', priority: 'high', title: r.text, text: `Lembrete das ${whenLabel(r.at, now)}`, actions: [], at: now })
+      pushNotice({ id: 'reminder-' + r.id, source: 'reminder', priority: 'high', title: r.text, text: `${r.timer ? 'Timer' : 'Lembrete'} das ${whenLabel(r.at, now)}`, actions: [], at: now })
     }
     const hide = () => {
       window.clearTimeout(showTimer.current)
@@ -86,5 +86,5 @@ export function useReminders(game: boolean) {
   const shown = shownId ? (list.find((r) => r.id === shownId) ?? null) : null
   const snooze = useCallback((id: string, minutes: number) => snoozeReminder(id, minutes), [])
   const done = useCallback((id: string) => removeReminder(id), [])
-  return { shown, snooze, done }
+  return { shown, snooze, done, timer: list.some((r) => r.timer) }
 }

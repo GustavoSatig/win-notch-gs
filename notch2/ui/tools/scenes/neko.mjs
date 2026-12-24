@@ -116,7 +116,7 @@ export default function scenes(ctx) {
     serving = pass.dist
     await call('Page.navigate', { url: ORIGIN })
     await sleep(700)
-    await evaluate(`localStorage.removeItem('notch.focus')`)
+    await evaluate(`localStorage.removeItem('notch.focus'); localStorage.removeItem('notch.focus.v2')`)
     await host({ type: 'hello', version: '0.4.0', webview: 'x', dpi: 1.5 })
     await host({ type: 'notchConfig', ...settings })
     await host({ type: 'placement', ...placement })

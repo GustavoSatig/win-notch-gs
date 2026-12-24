@@ -6,7 +6,7 @@
 # Importar: o arquivo vem de fora. Só as chaves da lista são lidas, cada uma pelo conversor do config.json; bloco com valor que o conversor mudaria é recusado inteiro.
 #   A prévia vive na memória, com um token por arquivo e 10 min de validade. Antes de aplicar, importar-volta.json guarda como estava o que vai mudar.
 # Log: blocos e contagens, nunca nome, caminho ou valor.
-# Usa:       $script:notchSettings, $FOCUS_MINUTES, $CLOSED_ITEMS, Complete-NotchSettingsSave (settings.ps1); conversões de settings-extra.ps1; ConvertTo-ShortcutList e Test-ShortcutSteps (shortcuts.ps1);
+# Usa:       $script:notchSettings, $FOCUS_RANGE, $BREAK_RANGE, $CLOSED_ITEMS, Complete-NotchSettingsSave (settings.ps1); conversões de settings-extra.ps1; ConvertTo-ShortcutList e Test-ShortcutSteps (shortcuts.ps1);
 #            $script:profiles, $PROFILE_*, ConvertTo-Profile*, Get-ProfileSlice, Merge-ProfileSlice, New-ProfileId, Send-Profiles (profiles.ps1); Set-ProfileChoice (profiles-auto.ps1);
 #            Read-NoteConfig, Save-NoteConfigSections, ConvertTo-NoteJson (config.ps1); Save-GameConfig, Test-Protected, Test-GameOpenBlocked, $GAME_OPEN_* (game.ps1); Update-FpsNeed (fps.ps1);
 #            Get-PinnedApps, Save-PinnedApps, Send-AppList, Update-StartApps, $script:startAppIds, $APPS_MAX_PINNED (apps.ps1 e dock.ps1); Update-Dock (dock.ps1); Get-NekoSkinsJson (neko-skins.ps1);
@@ -27,7 +27,7 @@ $SETTINGS_UNDO_KIND       = 'notch-volta'
 $SETTINGS_FILE_GROUPS = [ordered]@{ aparencia = 'Aparência e perfis'; geral = 'Geral'; teclado = 'Teclado'; central = 'Central'; atalhos = 'Atalhos'; apps = 'Apps fixados'; modoJogo = 'Modo Jogo' }
 # Chaves da seção notch de cada bloco. Aparência = as chaves do perfil ($PROFILE_KEYS e $PROFILE_DOCK_KEYS). Chave nova de ajuste: decidir aqui (o teste cobra)
 $SETTINGS_FILE_KEYS = [ordered]@{
-    geral   = @('foco', 'reunioes', 'filaAuto', 'usoAoVivo', 'avisosUso', 'modulos', 'rodaVolume', 'cartaoPrint')   # e dock.menuBandeja
+    geral   = @('foco', 'focoPausa', 'silencio', 'reunioes', 'filaAuto', 'usoAoVivo', 'avisosUso', 'modulos', 'rodaVolume', 'cartaoPrint')   # e dock.menuBandeja
     teclado = @('teclaWin', 'microfone', 'atalhoPedido', 'avisoTeclas')
     central = @('controle', 'botoes')
     atalhos = @('atalhos')
@@ -47,7 +47,7 @@ $SETTINGS_FILE_NAMES = @{
     'dock.abertos' = 'Apps abertos'; 'dock.reservar' = 'Reservar espaço'; 'dock.reservarNeko' = 'Reservar espaço (Neko)'; 'dock.status' = 'Ícones de status'; 'dock.data' = 'Data'
     'dock.miniaturas' = 'Miniaturas das janelas'; 'dock.notificacoes' = 'Notificações do Windows'; 'dock.abertosPrimeiro' = 'Abertos primeiro'; 'dock.bandeja' = 'Ícones da bandeja'
     'dock.esconderBarra' = 'Esconder a barra do Windows (dock)'; 'dock.borda' = 'Lugar do dock'; 'dock.esconderSozinho' = 'Esconder sozinho'; 'dock.ampliar' = 'Ícones que crescem'; 'dock.menuBandeja' = 'Menu da bandeja'
-    'foco' = 'Foco (minutos)'; 'reunioes' = 'Avisar reuniões'; 'filaAuto' = 'Oferecer a fila ao terminar'; 'usoAoVivo' = 'Consultar o uso sozinho'; 'rodaVolume' = 'Roda do mouse no volume'; 'cartaoPrint' = 'Cartão do print'
+    'foco' = 'Foco (minutos)'; 'focoPausa' = 'Pausa do foco (minutos)'; 'silencio.focoWindows' = 'Seguir o Foco do Windows'; 'reunioes' = 'Avisar reuniões'; 'filaAuto' = 'Oferecer a fila ao terminar'; 'usoAoVivo' = 'Consultar o uso sozinho'; 'rodaVolume' = 'Roda do mouse no volume'; 'cartaoPrint' = 'Cartão do print'
     'avisosUso.ligado' = 'Avisar quando o uso subir'; 'avisosUso.niveis' = 'Níveis de aviso do uso'
     'modulos.claude' = 'Módulo Claude'; 'modulos.desktop' = 'Módulo Claude Desktop'; 'modulos.midia' = 'Módulo Mídia'; 'modulos.agenda' = 'Módulo Agenda'; 'modulos.apps' = 'Módulo Apps'
     'modulos.acessorios' = 'Módulo Acessórios'; 'modulos.docker' = 'Módulo Docker'; 'modulos.agentes' = 'Módulo Agentes'; 'modulos.uso' = 'Módulo Uso da IA'; 'modulos.fila' = 'Módulo Fila'
@@ -212,10 +212,15 @@ function Test-CleanMatches($raw, $clean, [bool]$strict = $false) {
 # Valor de uma chave global pelo conversor do config.json; $null = o tipo não serve
 function ConvertTo-SettingsFileValue([string]$key, $raw) {
     if ($key -cin 'reunioes', 'filaAuto', 'usoAoVivo', 'rodaVolume', 'cartaoPrint', 'atalhoPedido', 'avisoTeclas') { if ($raw -is [bool]) { return $raw }; return $null }
-    if ($key -ceq 'foco') { if (($raw -is [int] -or $raw -is [long]) -and $raw -in $FOCUS_MINUTES) { return [int]$raw }; return $null }
+    if ($key -cin 'foco', 'focoPausa') {
+        $range = $(if ($key -ceq 'foco') { $FOCUS_RANGE } else { $BREAK_RANGE })
+        if (($raw -is [int] -or $raw -is [long]) -and $raw -ge $range.min -and $raw -le $range.max) { return [int]$raw }
+        return $null
+    }
     if ($key -ceq 'atalhos') { if ($raw -isnot [array]) { return $null }; $list = ConvertTo-ShortcutList $raw; return , [object[]]@($list) }
     if (-not (Test-StyleObject $raw)) { return $null }
     switch -CaseSensitive ($key) {
+        'silencio'  { return [ordered]@{ focoWindows = ConvertTo-ExtraBool (Get-ExtraProp $raw 'focoWindows') $true } }
         'avisosUso' { return (ConvertTo-UsageAlerts $raw) }
         'modulos'   { return (ConvertTo-ModuleSettings $raw) }
         'teclaWin'  { return (ConvertTo-WinKeySettings $raw) }

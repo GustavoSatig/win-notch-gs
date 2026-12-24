@@ -1,7 +1,7 @@
 // A lista de lembretes na memória e no localStorage do WebView2 (sobrevive ao notch reiniciar). As contas ficam em lib/reminders.ts.
 // Mesmo desenho de lib/notices.ts: quem muda chama as funções daqui, quem desenha assina com subscribeReminders
 
-import { addToList, loadReminders, parseReminder, type ParsedReminder, removeFromList, REMINDER_STORAGE_KEY, snoozeInList, TEXT_MAX, type Reminder } from './reminders'
+import { addToList, loadReminders, parseReminder, parseTimer, type ParsedReminder, removeFromList, REMINDER_STORAGE_KEY, snoozeInList, TEXT_MAX, type Reminder } from './reminders'
 
 function read(): string | null {
   try {
@@ -31,9 +31,9 @@ export function subscribeReminders(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
-/** Cria um lembrete. Lista cheia (30): devolve 'full' e nada muda */
-export function addReminder(at: number, text: string, now = Date.now()): 'ok' | 'full' {
-  const reminder: Reminder = { id: `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, text: text.trim().slice(0, TEXT_MAX), at, createdAt: now, snoozed: false }
+/** Cria um lembrete (com `timer`, um timer). Lista cheia (30): devolve 'full' e nada muda */
+export function addReminder(at: number, text: string, now = Date.now(), timer?: { minutes: number }): 'ok' | 'full' {
+  const reminder: Reminder = { id: `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, text: text.trim().slice(0, TEXT_MAX), at, createdAt: now, snoozed: false, ...(timer ? { timer } : {}) }
   const result = addToList(list, reminder)
   if (!result.ok) return 'full'
   commit(result.list)
@@ -53,10 +53,10 @@ export function snoozeReminder(id: string, minutes: number, now = Date.now()) {
 /** O relógio para quem desenha: os eventos da tela leem a hora por aqui (o render não chama Date.now) */
 export const clockNow = (): number => Date.now()
 
-/** Cria o lembrete a partir do que foi digitado depois de "lembrar", com a hora de agora. Devolve o que deu: criado, lista cheia ou o que faltou entender */
-export function createFromText(text: string): { ok: true } | { ok: false; full: boolean; parsed: ParsedReminder } {
-  const parsed = parseReminder(text, clockNow())
+/** Cria o lembrete (ou o timer) a partir do que foi digitado depois de "lembrar" (ou "timer"), com a hora de agora. Devolve o que deu: criado, lista cheia ou o que faltou entender */
+export function createFromText(text: string, kind: 'reminder' | 'timer' = 'reminder'): { ok: true } | { ok: false; full: boolean; parsed: ParsedReminder } {
+  const parsed = kind === 'timer' ? parseTimer(text, clockNow()) : parseReminder(text, clockNow())
   if (!parsed.ok) return { ok: false, full: false, parsed }
-  if (addReminder(parsed.at, parsed.text) === 'full') return { ok: false, full: true, parsed }
+  if (addReminder(parsed.at, parsed.text, clockNow(), parsed.timer) === 'full') return { ok: false, full: true, parsed }
   return { ok: true }
 }

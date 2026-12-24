@@ -1,7 +1,8 @@
-import { Activity, AlarmClock, Bell, BellOff, CalendarDays, Calculator, CornerDownLeft, Cpu, Gamepad2, Gauge, Layers, LayoutPanelTop, Leaf, ListOrdered, Lock, LogOut, Mic, MicOff, Moon, PanelBottom, PanelTop, Power, Printer, RotateCw, Scale, Scissors, SlidersHorizontal, Snowflake, Volume2, VolumeX, Workflow, Wrench, X, type LucideIcon } from 'lucide-react'
+import { Activity, AlarmClock, Bell, BellOff, CalendarDays, Calculator, CornerDownLeft, Cpu, Gamepad2, Gauge, Hourglass, Layers, LayoutPanelTop, Leaf, ListOrdered, Lock, LogOut, Mic, MicOff, Moon, PanelBottom, PanelTop, Power, Printer, RotateCw, Scale, Scissors, SlidersHorizontal, Snowflake, Timer, Volume2, VolumeX, Workflow, Wrench, X, type LucideIcon } from 'lucide-react'
 import type { CalcResult } from '../lib/calc'
 import type { ParsedReminder } from '../lib/reminders'
 import { previewLabel } from '../lib/reminders'
+import { focusPreview, type ParsedFocus } from '../lib/focus-cycle'
 import type { CommandResult, FixedCommandId, LauncherCommandId } from '../lib/launcher'
 
 // Peças da lista do launcher (aba Apps): título de seção, linha da conta e linha de comando. Quem decide a lista e o que Enter faz é o apps-tab.tsx.
@@ -19,6 +20,8 @@ const COMMAND_ICONS: Record<FixedCommandId, LucideIcon> = {
   'calendar.open': CalendarDays,
   'notices.open': Bell,
   'reminder.new': AlarmClock,
+  'timer.new': Hourglass,
+  'focus.new': Timer,
   'quiet.hour': BellOff,
   'quiet.hold': BellOff,
   'quiet.off': Bell,
@@ -107,12 +110,12 @@ export function CalcRow({ result, copied, active, onHover, onRun }: RowProps & {
   )
 }
 
-/** Linha do lembrete ("> lembrar 15m revisar o PR"): "Lembrar às 15:40: revisar o PR" (Enter cria) ou a dica do que falta. `note`: aviso do último Enter (lista cheia) */
-export function ReminderRow({ result, now, note, active, onHover, onRun }: RowProps & { result: ParsedReminder; now: number; note: string | null }) {
+/** Linha do lembrete ("> lembrar 15m revisar o PR") ou do timer ("> timer 10m macarrão"): "Lembrar às 15:40: revisar o PR" (Enter cria) ou a dica do que falta. `note`: aviso do último Enter (lista cheia) */
+export function ReminderRow({ result, now, note, timer = false, active, onHover, onRun }: RowProps & { result: ParsedReminder; now: number; note: string | null; timer?: boolean }) {
   return (
     <div onMouseEnter={onHover} className={`flex items-center gap-1 rounded-xl pr-1 transition ${active ? 'bg-white/[0.09]' : ''}`} data-reminder-row>
       <button type="button" disabled={!result.ok} onClick={onRun} className="flex min-w-0 flex-1 items-center gap-2.5 px-1.5 py-[5px] text-left disabled:cursor-default">
-        <Tile icon={AlarmClock} />
+        <Tile icon={timer ? Hourglass : AlarmClock} />
         {result.ok ? (
           <span className="min-w-0 truncate text-[12.5px] font-medium text-white/90">{previewLabel(result, now)}</span>
         ) : (
@@ -127,6 +130,24 @@ export function ReminderRow({ result, now, note, active, onHover, onRun }: RowPr
             </>
           )}
         </span>
+      </button>
+    </div>
+  )
+}
+
+/** Linha do foco ("> foco 50/10", "> foco parar"): o que o Enter faz ou a dica do que não deu para entender */
+export function FocusRow({ result, now, active, onHover, onRun }: RowProps & { result: ParsedFocus; now: number }) {
+  return (
+    <div onMouseEnter={onHover} className={`flex items-center gap-1 rounded-xl pr-1 transition ${active ? 'bg-white/[0.09]' : ''}`} data-focus-row>
+      <button type="button" disabled={!result.ok} onClick={onRun} className="flex min-w-0 flex-1 items-center gap-2.5 px-1.5 py-[5px] text-left disabled:cursor-default">
+        <Tile icon={Timer} />
+        <span className={`min-w-0 truncate ${result.ok ? 'text-[12.5px] font-medium text-white/90' : 'text-[12px] text-amber-200/80'}`}>{result.ok ? focusPreview(result, now) : result.hint}</span>
+        {result.ok && active && (
+          <span className="ml-auto flex shrink-0 items-center gap-1 text-[11px] text-white/40">
+            Enter {result.action === 'stop' ? 'para' : 'começa'}
+            <CornerDownLeft size={12} />
+          </span>
+        )}
       </button>
     </div>
   )

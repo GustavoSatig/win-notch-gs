@@ -1,4 +1,4 @@
-﻿# Usa:       Send-ToUi e $script:core (window.ps1); Update-QueueDispatch (queue-dispatch.ps1); Update-Usage (usage.ps1); Write-NotchLog e $DATA (notch2.ps1); Notch2.Native
+﻿# Usa:       Send-ToUi e $script:core (window.ps1); Update-QueueDispatch (queue-dispatch.ps1); Update-Usage (usage.ps1); Sync-WindowsFocus (windows-focus.ps1); Write-NotchLog e $DATA (notch2.ps1); Notch2.Native
 # Expõe:     $CLAUDE, $REQUESTS, $ANSWERS, $LIMIT, $HEARTBEAT, Notch2.FolderWatch e Notch2.StateWatch (vigias em C#), Update-Claude, Send-PermissionAnswer, Set-ProjectFocus, $claudeTimer
 # Mensagens: permission, focus (o claude-desktop.ps1, carregado logo depois, completa as do Claude Desktop)
 # ---------- CLAUDE CODE ----------
@@ -109,6 +109,6 @@ if ($script:csBundled -notcontains 'watchers.cs') { Add-Type -ReferencedAssembli
 # A cada 15 s relê mesmo assim (apaga sessões e pedidos velhos, que somem sem gravar nada)
 $claudeTimer = New-Object System.Windows.Threading.DispatcherTimer
 $claudeTimer.Interval = [TimeSpan]::FromSeconds(15)
-$claudeTimer.Add_Tick({ Update-Claude; Update-QueueDispatch; Update-Usage })
+$claudeTimer.Add_Tick({ Update-Claude; Update-QueueDispatch; Update-Usage; Sync-WindowsFocus })   # Sync-WindowsFocus: o Foco do Windows ligou ou desligou (windows-focus.ps1)
 
 #   (o batimento que avisa ao hook.js que o notch está aberto é gravado pelo StateWatch a cada 5 s)

@@ -26,7 +26,9 @@ export interface SettingHint {
 const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'general.size': { page: 'general', label: 'Tamanho do notch', keywords: 'pequeno medio grande p m g largura zoom escala' },
   'general.openPanel': { page: 'general', label: 'Abrir o painel', keywords: 'passar mouse clicar clique hover click aba navegador' },
-  'general.focus': { page: 'general', label: 'Foco', keywords: 'pomodoro timer 25 50 minutos concentracao' },
+  'general.focus': { page: 'general', label: 'Foco', keywords: 'pomodoro timer 25 50 minutos concentracao pausa descanso ciclo' },
+  // caps: a barra do Windows existe em todo host Windows e em nenhum Linux, onde a linha não aparece
+  'general.windowsFocus': { page: 'general', label: 'Seguir o Foco do Windows', keywords: 'silenciar durante o foco do windows silencio concentracao calar avisos assistente nao perturbe', caps: ['taskbar'] },
   'general.meetings': { page: 'general', label: 'Avisar reuniões', keywords: 'agenda call evento calendario entrar' },
   'general.screenshots': { page: 'general', label: 'Print vira cartão', keywords: 'print screenshot captura tela recorte ferramenta copiar caminho imagem celular miniatura', caps: ['screenshots'] },
 

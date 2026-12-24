@@ -4,7 +4,7 @@
 import { isHeld } from './quiet'
 import { quietNow } from './quiet-store'
 
-export type NoticeSource = 'meeting' | 'battery' | 'email' | 'usage' | 'agent' | 'work' | 'printer' | 'vpn' | 'reminder' | 'claude' | 'game' | 'script'
+export type NoticeSource = 'meeting' | 'battery' | 'email' | 'usage' | 'agent' | 'work' | 'printer' | 'vpn' | 'reminder' | 'claude' | 'game' | 'script' | 'focus'
 export type NoticePriority = 'normal' | 'high'
 
 /** Ações são dados (não funções) para poderem ser guardadas; quem executa é a tela */
@@ -65,7 +65,7 @@ function trim(list: Notice[]): Notice[] {
   return list.filter((n) => n.source !== 'script' || ++scripts <= MAX_SCRIPT).slice(0, MAX)
 }
 
-/** Novo aviso no topo da lista (mantém os últimos MAX). Em silêncio ele é marcado `held` aqui, num lugar só (lembrete e VPN nunca; reunião só no Modo Jogo) */
+/** Novo aviso no topo da lista (mantém os últimos MAX). Em silêncio ele é marcado `held` aqui, num lugar só (lembrete, foco e VPN nunca; reunião só no Modo Jogo) */
 export function pushNotice(notice: Notice) {
   const held = isHeld(notice.source, quietNow())
   const entry: Notice = held ? { ...notice, held: true, heldAt: Date.now() } : notice

@@ -382,9 +382,9 @@ test('launcher: "> lembrar" está na lista de comandos (só com o ">") e o Enter
   assert.ok(launcher.searchCommands(ctx, 'alarme').some((c) => c.id === 'reminder.new'))
   assert.ok(!launcher.suggestCommands(ctx, 'lembrar').some((c) => c.id === 'reminder.new'), 'sem o ">" não vira sugestão depois dos apps')
   const tab = read('../../src/components/apps-tab.tsx')
-  assert.match(tab, /command\.id === 'reminder\.new'/)
-  assert.match(tab, /typeQuery\('>lembrar '\)/)
-  assert.match(tab, /createFromText\(reminderText\)/)
+  assert.match(tab, /'reminder\.new': '>lembrar '/)
+  assert.match(tab, /typeQuery\(start\)/)
+  assert.match(tab, /createFromText\(text, reminderText === null \? 'timer' : 'reminder'\)/)
   assert.match(tab, /!remote && parsed\.kind === 'commands'/, 'no celular não há lembrete (a lista é do PC)')
   assert.match(read('../../src/components/launcher-results.tsx'), /'reminder\.new': AlarmClock/)
 })
@@ -394,4 +394,68 @@ test('launcher: o prefixo ">" entrega o texto e o reminderArgs acha o "lembrar"'
   assert.equal(q.kind, 'commands')
   assert.equal(r.reminderArgs(q.text), '15m revisar o PR')
   assert.equal(ok(r.reminderArgs(q.text)).text, 'revisar o PR')
+})
+
+// ---------- o timer (um lembrete com contagem) ----------
+
+const timerOk = (text) => {
+  const p = r.parseTimer(text, NOW)
+  assert.ok(p.ok, `"${text}" devia entender`)
+  return p
+}
+
+test('timer: só duração, texto opcional ("Timer de 10 min")', () => {
+  assert.deepEqual(timerOk('10m macarrão'), { ok: true, at: NOW + 10 * MIN, text: 'macarrão', timer: { minutes: 10 } })
+  assert.deepEqual([timerOk('10 min').text, timerOk('1h').text, timerOk('1h30').text], ['Timer de 10 min', 'Timer de 1 h', 'Timer de 1 h 30 min'])
+  assert.equal(timerOk('1h30 forno').at, NOW + 90 * MIN)
+  assert.equal(timerOk('10m ' + 'a'.repeat(500)).text.length, ok('10m ' + 'a'.repeat(500)).text.length, 'o mesmo teto do lembrete')
+  for (const [text, want] of [['', 'empty'], ['14:30 reunião', 'when'], ['amanhã 9:00 x', 'when'], ['macarrão', 'when'], ['0m x', 'short']]) {
+    const p = r.parseTimer(text, NOW)
+    assert.deepEqual([p.ok, p.issue], [false, want], text)
+  }
+  assert.match(r.parseTimer('', NOW).hint, /timer 10m/)
+  assert.equal(r.timerArgs('timer 10m macarrão'), '10m macarrão')
+  assert.equal(r.timerArgs(' Timer'), '')
+  assert.equal(r.timerArgs('timers 10m'), null)
+  assert.equal(r.timerArgs('lembrar 10m x'), null)
+  assert.equal(r.reminderArgs('timer 10m x'), null)
+})
+
+test('timer: a linha da busca, a palavra em chamada e o mais próximo na pílula', () => {
+  assert.equal(r.previewLabel(timerOk('10m macarrão'), NOW), 'Timer de 10 min até 14:10: macarrão')
+  assert.equal(r.previewLabel(timerOk('10m'), NOW), 'Timer de 10 min até 14:10', 'sem repetir o texto padrão')
+  assert.equal(r.cardText({ text: 'segredo', timer: { minutes: 10 } }, true), 'Timer')
+  assert.equal(r.cardText({ text: 'macarrão', timer: { minutes: 10 } }, false), 'macarrão')
+  const item = (id, min, timer) => ({ id, text: id, at: NOW + min * MIN, createdAt: NOW, snoozed: false, ...(timer ? { timer: { minutes: min } } : {}) })
+  const list = [item('a', 1), item('b', 5, true), item('c', 9, true)]
+  assert.equal(r.nearestTimer(list, NOW)?.id, 'b', 'lembrete comum não conta')
+  assert.equal(r.nearestTimer(list, NOW + 5 * MIN)?.id, 'c', 'o que venceu também não')
+  assert.equal(r.nearestTimer([item('a', 1)], NOW), null)
+})
+
+test('timer: lista guardada antiga continua lembrete; o campo torto sai; a soneca conta de novo', () => {
+  const base = { text: 'x', at: NOW + MIN, createdAt: NOW, snoozed: false }
+  const list = r.loadReminders(JSON.stringify([{ id: 'a', ...base }, { id: 'b', ...base, timer: { minutes: 10 } }, { id: 'c', ...base, timer: { minutes: '10' } }, { id: 'd', ...base, timer: 7 }, { id: 'e', ...base, timer: null }]), NOW)
+  assert.deepEqual(list.map((i) => [i.id, i.timer]), [['a', undefined], ['b', { minutes: 10 }], ['c', undefined], ['d', undefined], ['e', undefined]])
+  const later = r.snoozeInList(list, 'b', 5, NOW).find((i) => i.id === 'b')
+  assert.deepEqual([later.at, later.timer], [NOW + 5 * MIN, { minutes: 5 }])
+  assert.ok(!('timer' in r.snoozeInList(list, 'a', 5, NOW).find((i) => i.id === 'a')))
+})
+
+test('timer: criado pelo store com o campo; o relógio confere no máximo a cada 60 s', () => {
+  for (const i of store.getReminders()) store.removeReminder(i.id)
+  assert.deepEqual(store.createFromText('10m macarrão', 'timer'), { ok: true })
+  const [saved] = JSON.parse(disk.get(r.REMINDER_STORAGE_KEY))
+  assert.deepEqual([saved.text, saved.timer], ['macarrão', { minutes: 10 }])
+  assert.equal(store.createFromText('macarrão', 'timer').ok, false)
+  assert.match(read('../../src/hooks/use-reminders.ts'), /MAX_TIMER_MS = 60_000/)
+})
+
+test('launcher: "timer" e "foco" têm comando próprio (só com o ">"); "timer" não leva mais ao lembrete', () => {
+  const ids = (text) => launcher.searchCommands(ctx, text).map((c) => c.id)
+  assert.ok(ids('timer').includes('timer.new'))
+  assert.ok(!ids('timer').includes('reminder.new'))
+  assert.ok(ids('foco').includes('focus.new'))
+  assert.ok(ids('pomodoro').includes('focus.new'))
+  for (const [text, id] of [['timer', 'timer.new'], ['foco', 'focus.new']]) assert.ok(!launcher.suggestCommands(ctx, text).some((c) => c.id === id), text)
 })

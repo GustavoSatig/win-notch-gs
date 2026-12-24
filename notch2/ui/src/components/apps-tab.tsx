@@ -8,8 +8,10 @@ import { DockPeek } from './dock-peek'
 import { appsBody, searchApps, type StartApp } from '../lib/apps'
 import { calculate } from '../lib/calc'
 import { copyText, parseLauncherQuery, searchCommands, suggestCommands, type CommandResult, type LauncherCommandId, type LauncherContext } from '../lib/launcher'
-import { CalcRow, CommandRow, LauncherSection, ReminderRow } from './launcher-results'
-import { parseReminder, reminderArgs, REMINDERS_MAX } from '../lib/reminders'
+import { CalcRow, CommandRow, FocusRow, LauncherSection, ReminderRow } from './launcher-results'
+import { parseReminder, parseTimer, reminderArgs, REMINDERS_MAX, timerArgs } from '../lib/reminders'
+import { BREAK_RANGE, FOCUS_RANGE, focusArgs, parseFocus } from '../lib/focus-cycle'
+import { startFocus, stopFocus } from '../lib/focus-store'
 import { clockNow, createFromText } from '../lib/reminders-store'
 import { FileRow, FileStatus, FilesSuggestRow } from './file-results'
 import { useFileSearch } from '../hooks/use-file-search'
@@ -65,7 +67,7 @@ interface PeekHover {
 }
 
 /** Uma linha da lista da busca: app, conta ("="), comando do notch (">"), arquivo ("/") ou a sugestão "Procurar nos arquivos" (última linha da busca sem prefixo) */
-type Row = { kind: 'app'; app: StartApp } | { kind: 'calc' } | { kind: 'command'; command: CommandResult } | { kind: 'file'; file: FileItem } | { kind: 'files-suggest' } | { kind: 'reminder' }
+type Row = { kind: 'app'; app: StartApp } | { kind: 'calc' } | { kind: 'command'; command: CommandResult } | { kind: 'file'; file: FileItem } | { kind: 'files-suggest' } | { kind: 'reminder' } | { kind: 'focus' }
 
 const COPIED_MS = 1000 // quanto tempo o "Copiado" fica na linha da conta
 
@@ -114,27 +116,36 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
   const calc = useMemo(() => (parsed.kind === 'calc' ? calculate(parsed.text) : null), [parsed])
   // "> lembrar 15m revisar o PR": a linha do lembrete toma o lugar da lista de comandos (no celular não: o lembrete é do PC)
   const reminderText = useMemo(() => (!remote && parsed.kind === 'commands' ? reminderArgs(parsed.text) : null), [remote, parsed])
-  const reminder = useMemo(() => (reminderText === null ? null : parseReminder(reminderText, typedAt)), [reminderText, typedAt])
+  // "> timer 10m macarrão" usa a mesma linha: um timer é um lembrete com contagem
+  const timerText = useMemo(() => (!remote && parsed.kind === 'commands' ? timerArgs(parsed.text) : null), [remote, parsed])
+  const reminder = useMemo(() => (reminderText !== null ? parseReminder(reminderText, typedAt) : timerText !== null ? parseTimer(timerText, typedAt) : null), [reminderText, timerText, typedAt])
+  // "> foco", "> foco 50/10" e "> foco parar"
+  const focus = useMemo(() => {
+    const text = !remote && parsed.kind === 'commands' ? focusArgs(parsed.text) : null
+    return text === null ? null : parseFocus(text, launcher.focus ?? { minutes: FOCUS_RANGE.standard, breakMinutes: BREAK_RANGE.standard }, launcher.focus?.running === true)
+  }, [remote, parsed, launcher.focus])
+  const typedRow = reminder !== null || focus !== null // o que foi digitado já é a linha: sem a lista de comandos
   const commands = useMemo(
-    () => (reminder ? [] : parsed.kind === 'commands' ? searchCommands(launcher, parsed.text) : parsed.kind === 'apps' ? suggestCommands(launcher, parsed.text) : []),
-    [launcher, parsed, reminder],
+    () => (typedRow ? [] : parsed.kind === 'commands' ? searchCommands(launcher, parsed.text) : parsed.kind === 'apps' ? suggestCommands(launcher, parsed.text) : []),
+    [launcher, parsed, typedRow],
   )
   const files = useFileSearch(parsed.kind === 'files', parsed.text)
   // Sem prefixo e com 2+ letras, a última linha oferece procurar nos arquivos (Enter troca o campo para "/texto"; o texto só vai ao host depois disso)
   const suggestFiles = canFiles && parsed.kind === 'apps' && fileSearchChars(parsed.text) >= FILE_SEARCH_MIN_CHARS
   const emptyText =
-    parsed.kind === 'commands' ? (commands.length === 0 && !reminder ? 'Nenhum comando com esse nome.' : null) : parsed.kind === 'apps' && results.length === 0 && commands.length === 0 ? 'Nenhum app com esse nome.' : null
+    parsed.kind === 'commands' ? (commands.length === 0 && !typedRow ? 'Nenhum comando com esse nome.' : null) : parsed.kind === 'apps' && results.length === 0 && commands.length === 0 ? 'Nenhum app com esse nome.' : null
   // A lista inteira, na ordem da tela: setas e Enter andam por ela toda
   const rows = useMemo<Row[]>(
     () => [
       ...results.map((app): Row => ({ kind: 'app', app })),
       ...(calc ? [{ kind: 'calc' } as const] : []),
       ...(reminder ? [{ kind: 'reminder' } as const] : []),
+      ...(focus ? [{ kind: 'focus' } as const] : []),
       ...commands.map((command): Row => ({ kind: 'command', command })),
       ...(suggestFiles ? [{ kind: 'files-suggest' } as const] : []),
       ...(parsed.kind === 'files' ? files.items.map((file): Row => ({ kind: 'file', file })) : []),
     ],
-    [results, calc, reminder, commands, suggestFiles, parsed.kind, files.items],
+    [results, calc, reminder, focus, commands, suggestFiles, parsed.kind, files.items],
   )
   const activeIndex = Math.min(active, rows.length - 1) // a lista pode encolher quando os controles chegam
   const pinnedIds = useMemo(() => new Set(pinned.map((p) => p.id)), [pinned])
@@ -263,8 +274,9 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
   }
   // Comando: o notch executa e decide se fecha o painel (os que abrem outra parte do notch não podem fechar nada)
   const runCommand = (command: CommandResult) => {
-    if (command.id === 'reminder.new') {
-      typeQuery('>lembrar ') // só começa a frase: quem digita termina com o quando e o quê
+    const start = ({ 'reminder.new': '>lembrar ', 'timer.new': '>timer ', 'focus.new': '>foco ' } as Partial<Record<LauncherCommandId, string>>)[command.id]
+    if (start) {
+      typeQuery(start) // só começa a frase: quem digita termina com o quando e o quê
       setActive(0)
       return
     }
@@ -279,14 +291,23 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
     setQuery('')
     onDone()
   }
-  // Cria o lembrete (a conta é refeita com a hora de agora) e fecha o painel; lista cheia: avisa na própria linha
+  // Cria o lembrete ou o timer (a conta é refeita com a hora de agora) e fecha o painel; lista cheia: avisa na própria linha
   const createReminder = () => {
-    if (reminderText === null) return
-    const made = createFromText(reminderText)
+    const text = reminderText ?? timerText
+    if (text === null) return
+    const made = createFromText(text, reminderText === null ? 'timer' : 'reminder')
     if (!made.ok) {
       if (made.full) setReminderNote(`Já são ${REMINDERS_MAX}: cancele algum nos Avisos`)
       return
     }
+    setQuery('')
+    onDone()
+  }
+  // Começa ou para o foco e fecha o painel
+  const runFocus = () => {
+    if (!focus?.ok) return
+    if (focus.action === 'stop') stopFocus()
+    else startFocus(focus.minutes, focus.breakMinutes)
     setQuery('')
     onDone()
   }
@@ -296,6 +317,7 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
     if (row.kind === 'app') launch(row.app)
     else if (row.kind === 'command') runCommand(row.command)
     else if (row.kind === 'reminder') createReminder()
+    else if (row.kind === 'focus') runFocus()
     else if (row.kind === 'file') openFile(row.file, 'open')
     else if (row.kind === 'files-suggest') {
       setQuery('/' + parsed.text.trim()) // o texto passa a ir ao host (busca de arquivos), por escolha de quem digitou
@@ -375,8 +397,16 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
                 if (row.kind === 'reminder' && reminder) {
                   return (
                     <div key="reminder" data-row={i}>
-                      {first && <LauncherSection>Lembrete</LauncherSection>}
-                      <ReminderRow result={reminder} now={typedAt} note={reminderNote} active={i === activeIndex} onHover={hover} onRun={() => run(row)} />
+                      {first && <LauncherSection>{timerText === null ? 'Lembrete' : 'Timer'}</LauncherSection>}
+                      <ReminderRow timer={timerText !== null} result={reminder} now={typedAt} note={reminderNote} active={i === activeIndex} onHover={hover} onRun={() => run(row)} />
+                    </div>
+                  )
+                }
+                if (row.kind === 'focus' && focus) {
+                  return (
+                    <div key="focus" data-row={i}>
+                      {first && <LauncherSection>Foco</LauncherSection>}
+                      <FocusRow result={focus} now={typedAt} active={i === activeIndex} onHover={hover} onRun={() => run(row)} />
                     </div>
                   )
                 }

@@ -14,7 +14,7 @@ export const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   meeting: { w: 600, h: 58, r: 22 },
   reminder: { w: 520, h: 54, r: 22 }, // lembrete vencido: texto, 5 min, 15 min e Feito (o canto de baixo à esquerda fica livre para o contador da pilha)
   sent: { w: 520, h: 54, r: 22 },
-  focus: { w: 400, h: 54, r: 22 },
+  focus: { w: 440, h: 54, r: 22 }, // foco ou pausa acabou: texto e dois botões
   held: { w: 520, h: 54, r: 22 }, // o que ficou retido no silêncio (20 s, com o botão Ver)
   vpnGame: { w: 440, h: 54, r: 22 }, // o Modo Jogo ligou com VPN ligada (6 s)
   volume: { w: 300, h: 46, r: 22 }, // aviso das teclas de volume e mudo

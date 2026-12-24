@@ -8,6 +8,7 @@ import { send } from '../lib/bridge'
 import { toggleMic, useMic } from './use-mic'
 import { applyProfile, useProfiles } from './use-profiles'
 import { useQuietState } from './use-quiet'
+import { useFocusState } from './use-focus'
 import { QUIET_HOUR_MS } from '../lib/quiet'
 import { startManual, stopManual } from '../lib/quiet-store'
 import type { DeviceActions } from '../components/device-panel'
@@ -33,9 +34,11 @@ export function useLauncherCommands({ capabilities, active, game, layout, contro
   const mic = useMic() // o rótulo do comando do microfone segue o mudo de agora
   const manualQuiet = useQuietState().reasons.includes('manual') // "Desligar o silêncio" só existe com o silêncio manual ligado
   const { profiles } = useProfiles()
+  const focusRunning = useFocusState() !== null
+  const { focusMinutes, focusBreak } = settings
   const launcherContext = useMemo<LauncherContext>(
-    () => ({ caps: capabilities, modules: active, game, layout, powerAvailable: controls?.powerMode != null, muted: Boolean(controls?.muted), micMuted: mic.muted === true, manualQuiet, hibernate: canHibernate(capabilities), countdown: can(capabilities, 'powerCountdown'), profiles }),
-    [capabilities, active, game, layout, controls?.powerMode, controls?.muted, mic.muted, manualQuiet, profiles],
+    () => ({ caps: capabilities, modules: active, game, layout, powerAvailable: controls?.powerMode != null, muted: Boolean(controls?.muted), micMuted: mic.muted === true, manualQuiet, focus: { minutes: focusMinutes, breakMinutes: focusBreak, running: focusRunning }, hibernate: canHibernate(capabilities), countdown: can(capabilities, 'powerCountdown'), profiles }),
+    [capabilities, active, game, layout, controls?.powerMode, controls?.muted, mic.muted, manualQuiet, focusMinutes, focusBreak, focusRunning, profiles],
   )
   const runLauncherCommand = (id: LauncherCommandId) => {
     // Abrem outra parte do notch: o openPart troca a aba e o painel continua aberto

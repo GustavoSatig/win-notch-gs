@@ -3,8 +3,8 @@ import { BellOff, Gamepad2, LocateFixed, Minus, MonitorUp, PanelBottom, PanelTop
 
 interface QuickMenuProps {
   game: boolean
-  /** timer de foco: rodando? e duração escolhida nos Ajustes */
-  focusRunning: boolean
+  /** o que roda agora (foco, pausa ou nada) e a duração do foco escolhida nos Ajustes */
+  focusPhase: 'work' | 'break' | null
   focusMinutes: number
   onGame: () => void
   onFocus: () => void
@@ -30,7 +30,7 @@ interface QuickMenuProps {
 }
 
 // Menu do botão direito: atalhos rápidos; o ⏻ abre "Desligar e mais" (fechar o notch fica lá dentro e em Ajustes › Sobre)
-export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onFocus, onPower, onCenter, docked = false, layoutAt, onLayout, thin = false, onThin, silent = false, onSilence, screen }: QuickMenuProps) {
+export function QuickMenu({ game, focusPhase, focusMinutes, onGame, onFocus, onPower, onCenter, docked = false, layoutAt, onLayout, thin = false, onThin, silent = false, onSilence, screen }: QuickMenuProps) {
   const compact = Boolean(screen)
   const canGame = useCan('gameMode') // o Modo Jogo usa scripts do Windows
   return (
@@ -38,9 +38,9 @@ export function QuickMenu({ game, focusRunning, focusMinutes, onGame, onFocus, o
       {canGame && <Item icon={Gamepad2} label={game ? 'Modo Jogo ligado' : 'Modo Jogo'} onClick={onGame} className={game ? 'bg-emerald-400/20 text-emerald-300 hover:bg-emerald-400/30' : ''} />}
       <Item
         icon={Timer}
-        label={focusRunning ? 'Parar foco' : `Foco ${focusMinutes} min`}
+        label={focusPhase === 'break' ? 'Parar pausa' : focusPhase ? 'Parar foco' : `Foco ${focusMinutes} min`}
         onClick={onFocus}
-        className={focusRunning ? 'bg-amber-400/20 text-amber-200 hover:bg-amber-400/30' : ''}
+        className={focusPhase ? 'bg-amber-400/20 text-amber-200 hover:bg-amber-400/30' : ''}
       />
       {screen && <Item icon={MonitorUp} label={screen.label} hint={screen.title} onClick={screen.onClick} />}
       {onCenter && <Item icon={LocateFixed} label="Voltar pro centro" onClick={onCenter} iconOnly={compact} />}

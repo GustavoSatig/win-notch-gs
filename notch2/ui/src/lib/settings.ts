@@ -7,6 +7,7 @@ import { normalizeShortcuts, type Shortcut } from './shortcuts'
 import { DEFAULT_CONTROL_LAYOUT, normalizeControlLayout, type ControlLayout } from './control-layout'
 import { normalizeButtonApps, type ButtonApps } from './button-apps'
 import { DEFAULT_MIC, normalizeMic, type MicSettings } from './mic'
+import { BREAK_RANGE, FOCUS_RANGE, minutesOr } from './focus-cycle'
 import { DEFAULT_LOOK, normalizeLook, type LookSettings } from './look'
 import { DEFAULT_SURFACE_ITEMS, normalizeSurfaceItems, type SurfaceItems } from './surface-items'
 
@@ -210,8 +211,11 @@ export interface NotchSettings {
   askKeys: boolean
   /** um print novo vira cartão com Copiar caminho, Celular e Abrir (Ajustes › Geral); só existe com a capacidade screenshots, padrão ligado */
   screenshotCard: boolean
-  /** duração do timer de foco */
+  /** duração do foco (5 a 120 min) e da pausa que vem depois (1 a 30 min) */
   focusMinutes: FocusMinutes
+  focusBreak: number
+  /** o que mais silencia o notch: `windowsFocus` = o Foco do Windows ligado (só leitura; no Linux não existe) */
+  quiet: QuietSettings
   /** esconde a barra do Windows enquanto o notch está ligado (volta ao usar Fechar notch); cada modo lembra a sua escolha */
   hideTaskbar: PerLayout<boolean>
   /** pergunta do app Claude Desktop respondida no notch: clica na opção dentro do app (senão só abre o app) */
@@ -254,7 +258,12 @@ export interface NotchSettings {
   profile?: string
 }
 
-export type FocusMinutes = 25 | 50
+/** Inteiro de 5 a 120 (o celular só escolhe 25 ou 50) */
+export type FocusMinutes = number
+
+export interface QuietSettings {
+  windowsFocus: boolean
+}
 
 export const DEFAULT_SETTINGS: NotchSettings = {
   size: 'M',
@@ -269,7 +278,9 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   mic: DEFAULT_MIC,
   askKeys: true,
   screenshotCard: true,
-  focusMinutes: 25,
+  focusMinutes: FOCUS_RANGE.standard,
+  focusBreak: BREAK_RANGE.standard,
+  quiet: { windowsFocus: true },
   hideTaskbar: { notch: false, dock: true },
   desktopClick: false,
   meetingAlerts: true,
@@ -292,7 +303,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
 }
 
 /** Ajustes como o host pode mandar: um host ou preview antigo manda sem as chaves novas (ou com display e hideTaskbar booleano, de antes dos modos) */
-export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'api' | 'shortcuts' | 'variant' | 'hideTaskbar' | 'control' | 'buttonApps' | 'surfaceItems' | 'mic' | 'look'>> {
+export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'api' | 'shortcuts' | 'variant' | 'hideTaskbar' | 'control' | 'buttonApps' | 'surfaceItems' | 'mic' | 'look' | 'quiet'>> {
   /** de antes dos modos: dynamic = Neko em repouso nos dois modos */
   display?: 'fixed' | 'dynamic'
   variant?: Partial<LayoutVariants>
@@ -312,6 +323,8 @@ export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' |
   /** sem a chave (host antigo): atalho padrão */
   mic?: { hotkey?: unknown }
   usageAlerts?: Partial<UsageAlertSettings>
+  /** sem a chave (host antigo): segue o Foco do Windows */
+  quiet?: Partial<QuietSettings>
   neko?: { glow?: boolean; moods?: Partial<Record<Mood, Partial<NekoMoodSettings>>>; species?: unknown; accessories?: unknown; gestures?: unknown }
 }
 
@@ -405,7 +418,9 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     mic: normalizeMic(raw.mic),
     askKeys: raw.askKeys !== false,
     screenshotCard: raw.screenshotCard !== false,
-    focusMinutes: raw.focusMinutes ?? d.focusMinutes,
+    focusMinutes: minutesOr(raw.focusMinutes, FOCUS_RANGE),
+    focusBreak: minutesOr(raw.focusBreak, BREAK_RANGE),
+    quiet: { windowsFocus: raw.quiet?.windowsFocus !== false },
     hideTaskbar,
     desktopClick: Boolean(raw.desktopClick),
     meetingAlerts: raw.meetingAlerts !== false,

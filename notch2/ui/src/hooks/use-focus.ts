@@ -1,41 +1,51 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
+import { onHostMessage } from '../lib/bridge'
+import { nextFocusCheck, type FocusDone, type FocusState } from '../lib/focus-cycle'
+import { advanceFocus, getFocus, subscribeFocus } from '../lib/focus-store'
 
-// Timer de foco: guarda o fim no localStorage (sobrevive a "Recarregar"); onDone avisa quando acaba
-const STORAGE_KEY = 'notch.focus'
+/** Espera no máximo isto entre duas conferências: depois do sono do PC o setTimeout pode atrasar */
+const LAP_MS = 60_000
 
-export interface FocusTimer {
-  /** horário (ms) em que acaba */
-  end: number
-  minutes: number
+/** O foco ou a pausa de agora, para quem desenha */
+export function useFocusState(): FocusState | null {
+  return useSyncExternalStore(subscribeFocus, getFocus)
 }
 
-function loadFocus(): FocusTimer | null {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as FocusTimer | null
-    return saved && saved.end > Date.now() ? saved : null
-  } catch {
-    return null
-  }
-}
-
-export function useFocusTimer(onDone: (minutes: number) => void) {
-  const [focus, setFocus] = useState<FocusTimer | null>(loadFocus)
+/**
+ * O relógio do ciclo: um timer até o fim da fase (no máximo 60 s por volta), com conferência no `wake` do host e quando a janela volta a ficar visível.
+ * `onDone` recebe cada fase que acabou, uma vez (função estável). Só roda no Notch (um componente só, mesmo com "Os dois")
+ */
+export function useFocus(onDone: (done: FocusDone) => void): FocusState | null {
+  const focus = useFocusState()
 
   useEffect(() => {
-    if (!focus) {
-      localStorage.removeItem(STORAGE_KEY)
-      return
+    let timer: number | undefined
+    const schedule = () => {
+      window.clearTimeout(timer)
+      const now = getFocus()
+      if (now) timer = window.setTimeout(check, nextFocusCheck(now, Date.now(), LAP_MS))
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(focus))
-    const timer = window.setTimeout(() => {
-      setFocus(null)
-      onDone(focus.minutes)
-    }, focus.end - Date.now())
-    return () => window.clearTimeout(timer)
-  }, [focus, onDone])
+    const check = () => {
+      const done = advanceFocus()
+      if (done) onDone(done)
+      schedule()
+    }
+    check()
+    const off = subscribeFocus(schedule)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') check()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    const offHost = onHostMessage((message) => {
+      if (message.type === 'wake') check()
+    })
+    return () => {
+      window.clearTimeout(timer)
+      off()
+      offHost()
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [onDone])
 
-  const start = useCallback((minutes: number) => setFocus({ end: Date.now() + minutes * 60_000, minutes }), [])
-  const stop = useCallback(() => setFocus(null), [])
-
-  return { focus, start, stop }
+  return focus
 }

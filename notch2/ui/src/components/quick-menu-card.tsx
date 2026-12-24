@@ -4,16 +4,15 @@ import { screenMenuLabel, screenMenuTitle } from '../lib/screens'
 import type { NotchSettings } from '../lib/settings'
 import type { useScreens } from '../hooks/use-screens'
 import { useQuietState } from '../hooks/use-quiet'
+import { useFocusState } from '../hooks/use-focus'
+import { startFocus, stopFocus } from '../lib/focus-store'
 import { QUIET_HOUR_MS } from '../lib/quiet'
 import { startManual, stopManual } from '../lib/quiet-store'
 
 interface Props {
   game: boolean
-  focusRunning: boolean
   settings: NotchSettings
   saveSettings: (next: NotchSettings) => void
-  startFocus: (minutes: number) => void
-  stopFocus: () => void
   /** fecha o menu rápido */
   onClose: () => void
   /** abre o menu "Desligar e mais" no lugar dele (centrado: o menu rápido não tem um botão de onde sair) */
@@ -27,17 +26,18 @@ interface Props {
 }
 
 // Menu do botão direito no cartão do notch: liga cada item do QuickMenu à ação (todo item que age fecha o menu)
-export function QuickMenuCard({ game, focusRunning, settings, saveSettings, startFocus, stopFocus, onClose, onPower, moved, docked, layoutAt, canLayout, screens }: Props) {
+export function QuickMenuCard({ game, settings, saveSettings, onClose, onPower, moved, docked, layoutAt, canLayout, screens }: Props) {
   const manual = useQuietState().reasons.includes('manual')
+  const focus = useFocusState()
   return (
     <QuickMenu
       game={game}
-      focusRunning={focusRunning}
+      focusPhase={focus?.phase ?? null}
       focusMinutes={settings.focusMinutes}
       onFocus={() => {
         onClose()
-        if (focusRunning) stopFocus()
-        else startFocus(settings.focusMinutes)
+        if (focus) stopFocus()
+        else startFocus(settings.focusMinutes, settings.focusBreak)
       }}
       onGame={() => {
         onClose()

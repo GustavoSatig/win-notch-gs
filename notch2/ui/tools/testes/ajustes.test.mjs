@@ -194,7 +194,7 @@ test('página Dock: sem a capacidade dock a página some e a busca não leva a e
 
 test('página Dock: as chaves salvas continuam as mesmas (nada renomeado nas configurações)', () => {
   const settings = normalizeSettings({})
-  assert.deepEqual(Object.keys(settings), ['size', 'layout', 'variant', 'thin', 'openPanel', 'closed', 'sound', 'keyOsd', 'wheelVolume', 'mic', 'askKeys', 'screenshotCard', 'focusMinutes', 'hideTaskbar', 'desktopClick', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'usageAccounts', 'usageAutoRefresh', 'neko', 'dock', 'winKey', 'modules', 'phone', 'api', 'shortcuts', 'style', 'look', 'control', 'buttonApps', 'surfaceItems'])
+  assert.deepEqual(Object.keys(settings), ['size', 'layout', 'variant', 'thin', 'openPanel', 'closed', 'sound', 'keyOsd', 'wheelVolume', 'mic', 'askKeys', 'screenshotCard', 'focusMinutes', 'focusBreak', 'quiet', 'hideTaskbar', 'desktopClick', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'usageAccounts', 'usageAutoRefresh', 'neko', 'dock', 'winKey', 'modules', 'phone', 'api', 'shortcuts', 'style', 'look', 'control', 'buttonApps', 'surfaceItems'])
   assert.deepEqual(Object.keys(settings.dock), ['openApps', 'reserve', 'reserveNeko', 'status', 'date', 'thumbnails', 'notifications', 'openFirst', 'tray', 'trayMenu', 'edge', 'autoHide', 'magnify'])
 })
 
@@ -213,7 +213,22 @@ test('aviso das teclas de volume: sai de Geral e vira keys.volume em Teclado; a 
   assert.equal(firstResult('volume', [], (c) => c !== 'keyOsd' && c !== 'volumeStep')?.id, 'dock.status')
   // a página Geral ficou com os ajustes do dia a dia
   const general = SETTING_IDS.filter((id) => id.startsWith('general.'))
-  assert.deepEqual(general, ['general.size', 'general.openPanel', 'general.focus', 'general.meetings', 'general.screenshots', 'general.wheelVolume'])
+  assert.deepEqual(general, ['general.size', 'general.openPanel', 'general.focus', 'general.meetings', 'general.screenshots', 'general.wheelVolume', 'general.windowsFocus'])
+})
+
+test('foco, pausa e Foco do Windows: faixas, padrão de quem não tem a chave e a linha que some no Linux', () => {
+  const old = normalizeSettings({ focusMinutes: 50 })
+  assert.deepEqual([old.focusMinutes, old.focusBreak, old.quiet], [50, 5, { windowsFocus: true }], 'host antigo: 5 min de pausa e segue o Foco do Windows')
+  const s = normalizeSettings({ focusMinutes: 35, focusBreak: 12, quiet: { windowsFocus: false } })
+  assert.deepEqual([s.focusMinutes, s.focusBreak, s.quiet], [35, 12, { windowsFocus: false }])
+  for (const [minutes, pause] of [[4, 0], [121, 31], ['50', '5'], [25.5, 1.5], [null, null]]) {
+    const bad = normalizeSettings({ focusMinutes: minutes, focusBreak: pause, quiet: null })
+    assert.deepEqual([bad.focusMinutes, bad.focusBreak, bad.quiet.windowsFocus], [25, 5, true], `${minutes}/${pause}`)
+  }
+  assert.equal(firstResult('foco do windows')?.id, 'general.windowsFocus')
+  assert.equal(firstResult('pomodoro')?.id, 'general.focus')
+  // no Linux não há barra do Windows: a linha some da busca junto com a da tela
+  assert.ok(!searchSettings('foco do windows', [], (c) => c !== 'taskbar').entries.some((e) => e.id === 'general.windowsFocus'))
 })
 
 test('Som do Claude: general.sound virou claude.sound na página Claude, e a busca "som do claude" leva a ele', () => {

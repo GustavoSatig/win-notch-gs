@@ -11,6 +11,8 @@ export interface Reminder {
   createdAt: number
   /** já foi adiado ao menos uma vez (soneca) */
   snoozed: boolean
+  /** é um timer ("> timer 10m macarrão"): mostra a contagem na pílula. `minutes` = a duração (a da soneca, se foi adiado) */
+  timer?: { minutes: number }
 }
 
 export const REMINDERS_MAX = 30
@@ -28,10 +30,11 @@ const DAY_MS = 86_400_000
 
 /** O exemplo que a linha do launcher mostra quando falta algo */
 export const REMINDER_EXAMPLE = 'lembrar 15m revisar o PR'
+export const TIMER_EXAMPLE = 'timer 10m macarrão'
 
 export type ReminderIssue = 'empty' | 'when' | 'text' | 'far' | 'short'
 
-export type ParsedReminder = { ok: true; at: number; text: string } | { ok: false; issue: ReminderIssue; hint: string }
+export type ParsedReminder = { ok: true; at: number; text: string; timer?: { minutes: number } } | { ok: false; issue: ReminderIssue; hint: string }
 
 const HINTS: Record<ReminderIssue, string> = {
   empty: `Diga quando e o quê. Ex.: ${REMINDER_EXAMPLE}`,
@@ -41,7 +44,12 @@ const HINTS: Record<ReminderIssue, string> = {
   short: 'O mínimo é 1 minuto',
 }
 
-const fail = (issue: ReminderIssue): ParsedReminder => ({ ok: false, issue, hint: HINTS[issue] })
+const TIMER_HINTS: Partial<Record<ReminderIssue, string>> = {
+  empty: `Diga por quanto tempo. Ex.: ${TIMER_EXAMPLE}`,
+  when: `Não entendi o tempo. Use 10m, 1h ou 1h30. Ex.: ${TIMER_EXAMPLE}`,
+}
+
+const fail = (issue: ReminderIssue, timer = false): ParsedReminder => ({ ok: false, issue, hint: (timer && TIMER_HINTS[issue]) || HINTS[issue] })
 
 // Quando: minutos "15m", "15 min", "90 minutos"
 const RE_MINUTES = /^(\d{1,4})\s*(?:m|min|mins|minuto|minutos)(?=\s|$)/
@@ -54,6 +62,14 @@ const RE_TOMORROW = /^amanh[aã](?=\s|$)\s*/i
 
 /** Minúsculas e sem acento (só para reconhecer o "quando"; o texto do lembrete guarda o que foi digitado) */
 const plain = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+/** Uma duração no começo do texto (já sem acento e em minúsculas): os minutos e quantas letras ela ocupa; null = não começa com duração */
+function durationAt(body: string): { minutes: number; used: number } | null {
+  const hours = RE_HOURS.exec(body)
+  if (hours) return { minutes: Number(hours[1]) * 60 + Number(hours[2] ?? hours[3] ?? 0), used: hours[0].length }
+  const minutes = RE_MINUTES.exec(body)
+  return minutes ? { minutes: Number(minutes[1]), used: minutes[0].length } : null
+}
 
 /** Hoje às hh:mm; se já passou, amanhã. `tomorrow` força o dia seguinte */
 function clockAt(now: number, hour: number, minute: number, tomorrow: boolean): number | null {
@@ -86,13 +102,12 @@ export function parseReminder(input: string, now: number): ParsedReminder {
   } else if ((match = RE_CLOCK_H.exec(body)) && (tomorrow || match[1].length === 2) && (tomorrow || match[2] !== undefined || Number(match[1]) <= 23)) {
     at = clockAt(now, Number(match[1]), match[2] === undefined ? 0 : Number(match[2]), tomorrow)
     used = match[0].length
-  } else if (!tomorrow && (match = RE_HOURS.exec(body))) {
-    const minutes = match[2] ?? match[3]
-    at = now + (Number(match[1]) * 60 + (minutes === undefined ? 0 : Number(minutes))) * MIN_MS
-    used = match[0].length
-  } else if (!tomorrow && (match = RE_MINUTES.exec(body))) {
-    at = now + Number(match[1]) * MIN_MS
-    used = match[0].length
+  } else if (!tomorrow) {
+    const duration = durationAt(body)
+    if (duration) {
+      at = now + duration.minutes * MIN_MS
+      used = duration.used
+    }
   }
   if (at === null) return fail('when')
   const text = rest.slice(start + used).trim().slice(0, TEXT_MAX).trim()
@@ -102,12 +117,35 @@ export function parseReminder(input: string, now: number): ParsedReminder {
   return { ok: true, at, text }
 }
 
-/** Reconhece o começo "lembrar", "lembrete" ou "lembra" do que foi digitado depois do ">" e devolve o resto; outro começo, null */
-export function reminderArgs(commandText: string): string | null {
-  const match = /^\s*(lembrar|lembrete|lembra)(?=\s|$)/.exec(plain(commandText))
+/** "10 min", "2 h", "1 h 30 min" */
+const durationLabel = (minutes: number): string => [minutes >= 60 ? `${Math.floor(minutes / 60)} h` : '', minutes % 60 || minutes < 60 ? `${minutes % 60} min` : ''].filter(Boolean).join(' ')
+/** O texto de um timer sem texto: "Timer de 10 min" */
+export const timerLabel = (minutes: number): string => `Timer de ${durationLabel(minutes)}`
+
+/** Entende "10m macarrão", "1h30" e "10 min" (sem o "timer"): só duração, nunca hora do relógio. Sem texto vale "Timer de 10 min" */
+export function parseTimer(input: string, now: number): ParsedReminder {
+  const rest = input.trim().replace(/\s+/g, ' ')
+  if (!rest) return fail('empty', true)
+  const duration = durationAt(plain(rest))
+  if (!duration) return fail('when', true)
+  const { minutes, used } = duration
+  if (minutes < 1) return fail('short', true)
+  if (minutes * MIN_MS > REMINDER_DAYS_MAX * DAY_MS) return fail('far', true)
+  return { ok: true, at: now + minutes * MIN_MS, text: rest.slice(used).trim().slice(0, TEXT_MAX).trim() || timerLabel(minutes), timer: { minutes } }
+}
+
+// O resto do que foi digitado depois do ">" quando começa com uma das palavras; outro começo, null
+function argsAfter(commandText: string, words: RegExp): string | null {
+  const match = words.exec(plain(commandText))
   if (!match) return null
   return commandText.slice(commandText.search(/\S/) + match[1].length).trim()
 }
+
+/** Reconhece o começo "lembrar", "lembrete" ou "lembra" do que foi digitado depois do ">" e devolve o resto; outro começo, null */
+export const reminderArgs = (commandText: string): string | null => argsAfter(commandText, /^\s*(lembrar|lembrete|lembra)(?=\s|$)/)
+
+/** O mesmo para o começo "timer" */
+export const timerArgs = (commandText: string): string | null => argsAfter(commandText, /^\s*(timer)(?=\s|$)/)
 
 const hm = (at: number) => new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 const WEEKDAY = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
@@ -132,8 +170,12 @@ export function whenLabel(at: number, now: number): string {
   return day ? `${day} ${time}` : time
 }
 
-/** A linha do launcher: "Lembrar às 15:40: revisar o PR" */
-export function previewLabel(parsed: { at: number; text: string }, now: number): string {
+/** A linha do launcher: "Lembrar às 15:40: revisar o PR" ou "Timer de 10 min até 15:40: macarrão" */
+export function previewLabel(parsed: { at: number; text: string; timer?: { minutes: number } }, now: number): string {
+  if (parsed.timer) {
+    const name = timerLabel(parsed.timer.minutes)
+    return `${name} até ${whenLabel(parsed.at, now)}${parsed.text === name ? '' : `: ${parsed.text}`}`
+  }
   const { day, time } = whenParts(parsed.at, now)
   return `Lembrar ${day ? day + ' ' : ''}às ${time}: ${parsed.text}`
 }
@@ -154,6 +196,12 @@ const isReminder = (value: unknown): value is Reminder => {
   )
 }
 
+/** O campo `timer` guardado; o que não é duração válida sai e o item vira lembrete comum */
+function timerOf(value: unknown): { timer?: { minutes: number } } {
+  const minutes = (value as { minutes?: unknown } | null | undefined)?.minutes
+  return typeof minutes === 'number' && Number.isInteger(minutes) && minutes >= 1 && minutes <= REMINDER_DAYS_MAX * 1440 ? { timer: { minutes } } : {}
+}
+
 /** Lê a lista guardada. JSON estragado ou item torto não derruba nada: o que não serve sai. Do mais cedo ao mais tarde, no máximo REMINDERS_MAX */
 export function loadReminders(raw: string | null, now: number): Reminder[] {
   let data: unknown
@@ -169,7 +217,7 @@ export function loadReminders(raw: string | null, now: number): Reminder[] {
     if (!isReminder(item) || seen.has(item.id)) continue
     if (item.at - now > (REMINDER_DAYS_MAX + 1) * DAY_MS) continue // data absurda: descarta
     seen.add(item.id)
-    list.push({ id: item.id, text: item.text.trim().slice(0, TEXT_MAX), at: item.at, createdAt: item.createdAt, snoozed: item.snoozed === true })
+    list.push({ id: item.id, text: item.text.trim().slice(0, TEXT_MAX), at: item.at, createdAt: item.createdAt, snoozed: item.snoozed === true, ...timerOf(item.timer) })
   }
   return list.sort((a, b) => a.at - b.at).slice(0, REMINDERS_MAX)
 }
@@ -184,7 +232,7 @@ export const removeFromList = (list: readonly Reminder[], id: string): Reminder[
 
 /** Soneca: dispara de novo daqui a `minutes` a partir de agora (não do horário original) */
 export function snoozeInList(list: readonly Reminder[], id: string, minutes: number, now: number): Reminder[] {
-  return list.map((r) => (r.id === id ? { ...r, at: now + minutes * MIN_MS, snoozed: true } : r)).sort((a, b) => a.at - b.at)
+  return list.map((r) => (r.id === id ? { ...r, at: now + minutes * MIN_MS, snoozed: true, ...(r.timer ? { timer: { minutes } } : {}) } : r)).sort((a, b) => a.at - b.at)
 }
 
 /** Os que já venceram, do mais antigo ao mais novo (inclui os que venceram durante o sono do computador) */
@@ -197,5 +245,8 @@ export function nextReminderAt(list: readonly Reminder[], now: number): number |
   return next
 }
 
-/** O que o cartão mostra: em chamada a tela pode estar compartilhada, então só a palavra "Lembrete", nunca o texto */
-export const cardText = (reminder: Pick<Reminder, 'text'>, discreet: boolean): string => (discreet ? 'Lembrete' : reminder.text)
+/** O timer que acaba primeiro entre os que ainda contam (a lista vem do mais cedo ao mais tarde) */
+export const nearestTimer = (list: readonly Reminder[], now: number): Reminder | null => list.find((r) => r.timer && r.at > now) ?? null
+
+/** O que o cartão mostra: em chamada a tela pode estar compartilhada, então só a palavra "Lembrete" (ou "Timer"), nunca o texto */
+export const cardText = (reminder: Pick<Reminder, 'text' | 'timer'>, discreet: boolean): string => (discreet ? (reminder.timer ? 'Timer' : 'Lembrete') : reminder.text)

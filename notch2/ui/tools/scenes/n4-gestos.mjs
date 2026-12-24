@@ -95,7 +95,7 @@ export default function scenes(ctx) {
   const load = async ({ settings = STRIP, placement = NOTCH_PLACEMENT, from = 'idle' } = {}) => {
     await call('Page.navigate', { url: `http://127.0.0.1:${4317 + Number(process.env.PREVIEW_SLOT || 0) * 10}/` })
     await sleep(700)
-    await evaluate(`localStorage.removeItem('notch.focus')`)
+    await evaluate(`localStorage.removeItem('notch.focus'); localStorage.removeItem('notch.focus.v2')`)
     await host({ type: 'hello', version: '0.4.0', webview: 'x', dpi: 1.5 })
     await host({ type: 'notchConfig', ...settings })
     await host({ type: 'placement', ...placement })

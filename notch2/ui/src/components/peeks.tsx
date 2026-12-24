@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import { AppWindow, ClipboardCopy, Eye, Gamepad2, ShieldAlert, SquareTerminal, Timer } from 'lucide-react'
+import { AppWindow, ClipboardCopy, Eye, Gamepad2, ShieldAlert, SquareTerminal } from 'lucide-react'
 import { AccessoryIcon } from './accessories'
 import { KIND_LABEL, type Accessory } from '../lib/accessories'
 import { Mascot } from './mascot'
@@ -349,29 +349,6 @@ export function GameSummaryPeek({ summary, onClose }: { summary: GameSummary; on
   )
 }
 
-// Foco acabou: dá para emendar mais 5 min; clicar no resto dispensa
-export function FocusDonePeek({ minutes, onMore, onClose }: { minutes: number; onMore: () => void; onClose: () => void }) {
-  return (
-    <div className="flex h-full cursor-pointer items-center gap-3 pr-3 pl-4" onClick={onClose} title="Fechar">
-      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-amber-400/15 text-amber-300">
-        <Timer size={17} />
-      </span>
-      <p className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-white">
-        Foco de {minutes} min <span className="font-normal text-amber-300">acabou</span>
-      </p>
-      <button
-        type="button"
-        onClick={(event) => {
-          event.stopPropagation()
-          onMore()
-        }}
-        className="flex h-8 shrink-0 items-center rounded-full bg-white/[0.1] px-3 text-[12px] font-semibold text-white/90 transition hover:bg-white/[0.18] active:scale-95"
-      >
-        +5 min
-      </button>
-    </div>
-  )
-}
 // Bateria baixa de um acessório (mouse, fone, controle); clique fecha
 export function BatteryPeek({ device, onClose }: { device: Accessory; onClose: () => void }) {
   return (

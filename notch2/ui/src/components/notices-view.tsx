@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { AlarmClock, BatteryLow, Bell, BellOff, Bot, Briefcase, CalendarClock, ChevronLeft, Gamepad2, Gauge, Mail, Printer, ShieldAlert, SquareTerminal, Trash2, Video, Workflow } from 'lucide-react'
+import { AlarmClock, BatteryLow, Bell, BellOff, Bot, Briefcase, CalendarClock, ChevronLeft, Gamepad2, Gauge, Mail, Printer, ShieldAlert, SquareTerminal, Timer, Trash2, Video, Workflow } from 'lucide-react'
 import { clearNotices, markNoticesSeen, type Notice, type NoticeSource } from '../lib/notices'
 import { feedCount, whenLabel } from '../lib/notif-feed'
 import { useNotifFeed } from '../hooks/use-notif-feed'
@@ -29,8 +29,8 @@ interface NoticesViewProps {
   onClosePanel: () => void
 }
 
-const ICONS: Record<NoticeSource, typeof Bell> = { meeting: CalendarClock, battery: BatteryLow, email: Mail, usage: Gauge, agent: Workflow, work: Briefcase, printer: Printer, vpn: ShieldAlert, reminder: AlarmClock, claude: Bot, game: Gamepad2, script: SquareTerminal }
-const SOURCE_COLOR: Record<NoticeSource, string> = { meeting: '#7DD3FC', battery: '#FDA4AF', email: '#C4B5FD', usage: '#FCD34D', agent: '#A78BFA', work: '#93C5FD', printer: '#FDBA74', vpn: '#FCD34D', reminder: '#7DD3FC', claude: '#A78BFA', game: '#4ADE80', script: '#A1A1AA' }
+const ICONS: Record<NoticeSource, typeof Bell> = { meeting: CalendarClock, battery: BatteryLow, email: Mail, usage: Gauge, agent: Workflow, work: Briefcase, printer: Printer, vpn: ShieldAlert, reminder: AlarmClock, focus: Timer, claude: Bot, game: Gamepad2, script: SquareTerminal }
+const SOURCE_COLOR: Record<NoticeSource, string> = { meeting: '#7DD3FC', battery: '#FDA4AF', email: '#C4B5FD', usage: '#FCD34D', agent: '#A78BFA', work: '#93C5FD', printer: '#FDBA74', vpn: '#FCD34D', reminder: '#7DD3FC', focus: '#FCD34D', claude: '#A78BFA', game: '#4ADE80', script: '#A1A1AA' }
 
 // Central de avisos: duas seções. "Notch": os últimos avisos do notch (reuniões, bateria, uso da IA, subagentes), do mais novo para o mais velho.
 // "Windows": as notificações pendentes na Central do Windows (notif-feed-view.tsx), só com a capacidade notifList.
@@ -104,7 +104,7 @@ export function NoticesView({ notices, now, onJoinCall, onBack, windows, request
                   {reminders.map((r) => (
                     <li key={r.id} className="flex items-center gap-2.5 rounded-xl px-1.5 py-1">
                       <span className="grid size-7 shrink-0 place-items-center rounded-full" style={{ background: `color-mix(in oklab, ${SOURCE_COLOR.reminder} 16%, transparent)`, color: SOURCE_COLOR.reminder }}>
-                        <AlarmClock size={14} />
+                        {r.timer ? <Timer size={14} /> : <AlarmClock size={14} />}
                       </span>
                       <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-white/90" title={r.text}>
                         {r.text}

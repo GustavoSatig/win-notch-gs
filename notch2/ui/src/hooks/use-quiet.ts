@@ -24,20 +24,33 @@ export interface HeldCard {
 interface Inputs {
   game: boolean
   call: boolean
-  /** nesta fase, o timer de foco que já existe; a fase do ciclo de foco troca por "fase work" */
+  /** foco rodando (a pausa não silencia) */
   focus: boolean
+  /** ajuste "Seguir o Foco do Windows": sem ele a mensagem do host não conta */
+  windowsFocus: boolean
 }
 
 /**
- * Liga o silêncio ao notch: passa o que o notch sabe (jogo, chamada, foco) ao store, confere o prazo do silêncio manual e,
+ * Liga o silêncio ao notch: passa o que o notch sabe (jogo, chamada, foco, Foco do Windows) ao store, confere o prazo do silêncio manual e,
  * quando o último motivo sai, mostra por 20 s o cartão com o que ficou retido no sino. Só roda no Notch (um componente só).
  */
-export function useQuiet({ game, call, focus }: Inputs): { quiet: QuietState; held: HeldCard | null; dismissHeld: () => void } {
+export function useQuiet({ game, call, focus, windowsFocus }: Inputs): { quiet: QuietState; held: HeldCard | null; dismissHeld: () => void } {
   const quiet = useQuietState()
 
+  // Foco do Windows: o host só lê e avisa quando muda (no Linux nunca chega)
+  const [windowsOn, setWindowsOn] = useState(false)
+  useEffect(
+    () =>
+      onHostMessage((message) => {
+        if (message.type === 'windowsFocus') setWindowsOn(message.on === true)
+      }),
+    [],
+  )
+  const windows = windowsOn && windowsFocus
+
   useEffect(() => {
-    setQuietInputs({ game, call, focus })
-  }, [game, call, focus])
+    setQuietInputs({ game, call, focus, windows })
+  }, [game, call, focus, windows])
 
   // Prazo do silêncio manual: um timer até o fim (no máximo 60 s por volta) e conferência no `wake` do host e quando a janela volta a ficar visível
   useEffect(() => {

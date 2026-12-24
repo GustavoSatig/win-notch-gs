@@ -134,9 +134,9 @@ export function heldLine(list: readonly HeldCandidate[]): string | null {
   return `${list.length} ${list.length === 1 ? 'aviso' : 'avisos'} no silêncio · ${last.title}`
 }
 
-/** O que cada fonte de aviso faz em silêncio: reunião só é retida no Modo Jogo; lembrete e VPN nunca (são o que a pessoa marcou ou o que precisa de ação) */
+/** O que cada fonte de aviso faz em silêncio: reunião só é retida no Modo Jogo; lembrete, foco e VPN nunca (são o que a pessoa marcou ou o que precisa de ação) */
 export function isHeld(source: string, state: Pick<QuietState, 'hush' | 'reasons'>): boolean {
-  if (source === 'reminder' || source === 'vpn') return false
+  if (source === 'reminder' || source === 'focus' || source === 'vpn') return false
   const game = state.reasons.includes('game')
   if (source === 'meeting') return game
   return state.hush || game

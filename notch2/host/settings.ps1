@@ -10,8 +10,16 @@
 $ZOOM = @{ P = 0.85; M = 1.0; G = 1.15 }
 $CLOSED_ITEMS = 'mascote', 'hora', 'segundos', 'musica', 'limite', 'sistema', 'fila', 'fps', 'uso', 'agentes', 'bateria'
 $CLOSED_UI = @{ mascote = 'mascot'; hora = 'time'; segundos = 'seconds'; musica = 'media'; limite = 'limit'; sistema = 'system'; fila = 'queue'; fps = 'fps'; uso = 'usage'; agentes = 'agents'; bateria = 'battery' }
-$FOCUS_MINUTES = 25, 50   # durações do timer de foco
+$FOCUS_MINUTES = 25, 50   # durações do foco que o celular pode escolher (phone-settings.ps1); no PC vale a faixa abaixo
+$FOCUS_RANGE = @{ min = 5; max = 120; standard = 25 }   # minutos do foco
+$BREAK_RANGE = @{ min = 1; max = 30; standard = 5 }     # minutos da pausa
 $script:notchSettings = $null
+
+# Minutos do foco ou da pausa: número inteiro dentro da faixa; o resto (texto, fração, fora da faixa, ausente) vale $fallback
+function ConvertTo-FocusMinutes($value, [hashtable]$range, [int]$fallback) {
+    if (($value -is [int] -or $value -is [long]) -and $value -ge $range.min -and $value -le $range.max) { return [int]$value }
+    $fallback
+}
 
 # Lê a seção (com padrões para o que faltar)
 function Get-NotchSettings {
@@ -45,7 +53,9 @@ function Get-NotchSettings {
         fino     = ConvertTo-ThinSetting (Get-ExtraProp $cfg 'fino')   # Modo fino: só a linha em repouso (padrão: desligado; só manual)
         fechado  = $closed
         som      = $(if ($null -eq $cfg.som) { $true } else { [bool]$cfg.som })   # som quando o Claude termina ou pede algo
-        foco     = $(if ([int]$cfg.foco -in $FOCUS_MINUTES) { [int]$cfg.foco } else { 25 })   # minutos do timer de foco
+        foco     = ConvertTo-FocusMinutes (Get-ExtraProp $cfg 'foco') $FOCUS_RANGE $FOCUS_RANGE.standard   # minutos do foco
+        focoPausa = ConvertTo-FocusMinutes (Get-ExtraProp $cfg 'focoPausa') $BREAK_RANGE $BREAK_RANGE.standard   # minutos da pausa que vem depois
+        silencio = [ordered]@{ focoWindows = ConvertTo-ExtraBool (Get-ExtraProp (Get-ExtraProp $cfg 'silencio') 'focoWindows') $true }   # o Foco do Windows silencia o notch (padrão ligado; quem decide é a interface)
         esconderBarra = $hideNotch   # Modo Notch: esconde a barra do Windows enquanto o notch está aberto (padrão: desligado; no Dock vale dock.esconderBarra)
         desktopClique = [bool]$cfg.desktopClique   # responder a pergunta do Claude Desktop clicando no app (padrão: desligado)
         reunioes = $(if ($null -eq $cfg.reunioes) { $true } else { [bool]$cfg.reunioes })   # aviso 10 e 2 min antes dos eventos da agenda
@@ -109,6 +119,8 @@ function Send-NotchSettings {
         )
         sound        = [bool]$s.som
         focusMinutes = [int]$s.foco
+        focusBreak   = ConvertTo-FocusMinutes $s.focoPausa $BREAK_RANGE $BREAK_RANGE.standard
+        quiet        = @{ windowsFocus = ConvertTo-ExtraBool $s.silencio.focoWindows $true }
         hideTaskbar  = ConvertTo-UiHideTaskbar $s   # { notch; dock }: cada modo lembra a sua escolha
         desktopClick = [bool]$s.desktopClique
         meetingAlerts = [bool]$s.reunioes
@@ -195,7 +207,9 @@ function ConvertFrom-UiNotchSettings($msg, $kept) {
         fino     = ConvertFrom-UiThin $msg
         fechado  = $closed
         som      = [bool]$msg.sound
-        foco     = $(if ([int]$msg.focusMinutes -in $FOCUS_MINUTES) { [int]$msg.focusMinutes } else { 25 })
+        foco     = ConvertTo-FocusMinutes $msg.focusMinutes $FOCUS_RANGE (ConvertTo-FocusMinutes $kept.foco $FOCUS_RANGE $FOCUS_RANGE.standard)   # sem o campo na mensagem: mantém o salvo (os dois de baixo também)
+        focoPausa = ConvertTo-FocusMinutes $msg.focusBreak $BREAK_RANGE (ConvertTo-FocusMinutes $kept.focoPausa $BREAK_RANGE $BREAK_RANGE.standard)
+        silencio = [ordered]@{ focoWindows = ConvertTo-ExtraBool $msg.quiet.windowsFocus (ConvertTo-ExtraBool $kept.silencio.focoWindows $true) }
         esconderBarra = ConvertFrom-UiHideTaskbar $msg   # Modo Notch (o do Dock vai em dock.esconderBarra)
         desktopClique = [bool]$msg.desktopClick
         reunioes = [bool]$msg.meetingAlerts

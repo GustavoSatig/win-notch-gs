@@ -58,6 +58,7 @@ export const SETTING_IDS = [
   'general.meetings',
   'general.screenshots',
   'general.wheelVolume',
+  'general.windowsFocus',
   // O que aparece (a tela dos itens do notch e do dock)
   'items.profile',
   'items.windows',

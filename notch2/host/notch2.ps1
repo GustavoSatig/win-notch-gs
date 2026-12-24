@@ -215,6 +215,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'mic.ps1')   # mudo do microfone: atalho Ctrl+Alt+M (RegisterHotKey), aviso e chip "Mudo"
 . (Join-Path $PSScriptRoot 'wallpaper.ps1')   # vidro fosco: papel de parede da tela do notch, pequeno e em memória (só com o Vidro ligado nos Ajustes)
 . (Join-Path $PSScriptRoot 'ask-keys.ps1')   # atalhos do cartão do Claude: Ctrl+Alt+Enter permite, Ctrl+Alt+Backspace nega (a interface decide; usa o mic-key.cs)
+. (Join-Path $PSScriptRoot 'windows-focus.ps1')   # Foco do Windows (só leitura): a interface silencia o notch enquanto ele está ligado
 . (Join-Path $PSScriptRoot 'tray.ps1')     # bandeja do Windows: ícones e ações (Apps › Segundo plano)
 . (Join-Path $PSScriptRoot 'system-icons.ps1')   # ícones do sistema: remover hardware com segurança e microfone/câmera em uso
 . (Join-Path $PSScriptRoot 'integration.ps1')   # saúde da integração com o Claude Code (hooks, status line, terminal do VS Code)
@@ -361,6 +362,7 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         'gameConfigSave' { Save-GameConfig $msg; Send-GameConfig }
         'notchConfig'     { Send-NotchSettings }
         'notchConfigSave' { Save-NotchSettings $msg }
+        'ready'       { Sync-WindowsFocus -Force }   # página nova: o Foco do Windows de agora (windows-focus.ps1)
         'ready'       { Send-Profiles }   # depois do notchConfig do 'ready' de cima (profiles.ps1)
         { $_ -in 'profiles', 'profileApply', 'profileCreate', 'profileRename', 'profileDelete', 'profileRestore' } { Invoke-ProfileAction $msg }
         { $_ -in 'profileAutoAsk', 'profileAuto' } { Invoke-ProfileAutoAction $msg }

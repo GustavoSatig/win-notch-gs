@@ -151,7 +151,7 @@ export function resolveSurface(input: SurfaceInput): Surface {
   const card = resolveCard(i)
   const dockNotice = resolveDockNotice(i)
   if (i.layout === 'notch') {
-    // Modo fino: só a linha. O foco rodando, o Modo Jogo e a tela vista precisam do chip da faixa (contagem, FPS, "Tela vista"), então a faixa fica
+    // Modo fino: só a linha. O foco (ou o timer) rodando, o Modo Jogo e a tela vista precisam do chip da faixa (contagem, FPS, "Tela vista"), então a faixa fica
     if (i.thin && !i.game && !i.focusRunning && !i.screenView) return { rest: 'thin', card, dockNotice, dockVisible: false }
     const neko = i.variant.notch === 'neko' && !i.game && !i.focusRunning && !i.claudeActive && !i.floating && !i.dragging && !i.screenView
     return { rest: neko ? 'neko' : 'strip', card, dockNotice, dockVisible: false }

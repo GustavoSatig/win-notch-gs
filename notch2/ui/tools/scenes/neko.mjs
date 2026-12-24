@@ -49,7 +49,7 @@ function pngMaxDiff(fileA, fileB) {
 }
 
 export default function scenes(ctx) {
-  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickText, openAjustes, shot, shotBottom, sleep, hoverOpen, clipCheck } = ctx
+  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickPane, openAjustes, shot, shotBottom, sleep, hoverOpen, clipCheck } = ctx
   const { SETTINGS, DOCK_SETTINGS, DOCK_PLACEMENT, MEDIA, CONTROLS, SYSTEM, GAMECFG, QUEUE, baseApps, pngIcon } = ctx
 
   // Endereço: o servidor do preview (NOTCH_DIST) ou, na comparação, o servidor daqui, que serve a pasta da passada
@@ -306,19 +306,16 @@ export default function scenes(ctx) {
     'neko-ajustes': scene(async () => {
       await nekoLoad({})
       await openAjustes(); await sleep(500)
-      await clickText('Neko'); await sleep(400)
+      await clickPane('Neko', 'side'); await sleep(400)
       await stopAnimations('ajustes')
       // recortes antes do print inteiro: tudo antes da primeira piscada (~7 s depois de abrir)
       for (let i = 0; i < 7; i++) await crop('n7-ajustes-faixa-' + i, '[data-setting="neko.moods"] ' + NEKO, { index: i, pad: 3, zoom: false })
       await crop('n7-ajustes-previa', NEKO.replace(']', '][width="44"]'), { zoom: false })
       await full('n7-ajustes-neko', 330); await clipCheck()
-      // aba Aparência (só existe a partir da N1)
-      const look = await evaluate(`!![...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Aparência')`)
-      if (look) {
-        await clickText('Aparência'); await sleep(300)
-        await full('n7b-ajustes-aparencia', 330); await clipCheck()
-        await clickText('Humores'); await sleep(300)
-      }
+      // aba Aparência da página (o menu lateral tem uma página com o mesmo nome)
+      await clickPane('Aparência', 'tab'); await sleep(300)
+      await full('n7b-ajustes-aparencia', 330); await clipCheck()
+      await clickPane('Humores', 'tab'); await sleep(300)
     }),
     // Quadros a 240 Hz: nada infinito e nenhum requestAnimationFrame parado (fechado, pendurado, sentado, dock)
     'neko-quadros': scene(async () => {

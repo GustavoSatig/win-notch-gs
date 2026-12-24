@@ -1087,7 +1087,7 @@ Instalar e atualizar sem clonar o repositório: a release monta um pacote por pl
 
 ### 10.1 Anexos da release
 
-Montados por `.github/workflows/release-ui.yml` ("Release (pacotes)", dispara ao publicar a release ou por `workflow_dispatch` com a tag). Jobs: `versao` (a tag bate com o `$VERSION` de `notch2/host/notch2.ps1`, o `notch2/ui/package.json` e o `notch2/linux/package.json`) → `ui-dist` (build e `notch-ui-dist.zip`; guarda o `dist` para os dois pacotes) → `windows` e `linux` (montam, testam e anexam) → `notas` (só avisa). Em paralelo, e **sem** entrar no `notas`: `janela` (chama `.github/workflows/janela.yml`, que monta e testa o exe e o `janela.ps1` e guarda o artefato `janela`) → `janela-anexar` (anexa). Separados do `windows` de propósito: se a janela falhar, o pacote e o comando do console saem do mesmo jeito (a release fica sem o exe e sem o `janela.ps1`; as notas então ficam só com o comando do console).
+Montados por `.github/workflows/release-ui.yml` ("Release (pacotes)", dispara ao publicar a release ou por `workflow_dispatch` com a tag). Jobs: `versao` (a tag bate com o `$VERSION` de `notch2/host/notch2.ps1`, o `notch2/ui/package.json` e o `notch2/linux/package.json`; e a versão tem itens no `novidades.json`, 10.1.1) → `ui-dist` (build e `notch-ui-dist.zip`; guarda o `dist` para os dois pacotes) → `windows` e `linux` (montam, testam e anexam) → `notas` (só avisa). Em paralelo, e **sem** entrar no `notas`: `janela` (chama `.github/workflows/janela.yml`, que monta e testa o exe e o `janela.ps1` e guarda o artefato `janela`) → `janela-anexar` (anexa). Separados do `windows` de propósito: se a janela falhar, o pacote e o comando do console saem do mesmo jeito (a release fica sem o exe e sem o `janela.ps1`; as notas então ficam só com o comando do console).
 
 | Anexo | Para quê |
 | :--- | :--- |
@@ -1109,6 +1109,15 @@ São **14 anexos** com os `.sha256`; nenhum anexo antigo mudou de nome ou format
 - `notch2/ui/dist/.notch-build.json` do pacote: `{"origem":"release","release":"vX","commit":"<sha>","quando":"<ISO UTC>"}`.
 - `notch2/host/node-portatil.json` (`versao`, `arquivo`, `sha256`): o Node portátil oficial que o pacote do Windows indica no `pacote.json`. O workflow confere o `sha256` contra `https://nodejs.org/dist/v<versao>/SHASUMS256.txt`; diferente = a release falha.
 - Os passos "se existir" do workflow (`scripts/instalar.ps1`, `notch2/linux/instalar-linux.sh`, `scripts/testes/pacote-windows.smoke.ps1`, `notch2/linux/testes/pacote-linux.smoke.sh`) são pulados enquanto o arquivo não existe. Os testes de fumaça recebem `NOTCH_PACOTE_DIR` (pasta com os anexos montados) e `TAG` (a tag) no ambiente. O do Windows instala com `NOTCH_PROGRESSO` e confere as etapas e o campo `opcoes` do `instalacao.json` (10.11).
+
+#### 10.1.1 Novidades (`notch2/ui/src/data/novidades.json`)
+
+Fonte única do "O que mudou": a interface importa o arquivo (vai dentro do `dist`) e o `scripts/notas-release.mjs <versao>` monta o corpo da release com o `docs/release-notas-modelo.md`.
+
+- Formato: `{ "formato": 1, "versoes": [{ "versao": "0.10.0", "data": "AAAA-MM-DD" | null, "itens": [{ "grupo", "texto", "onde"?, "so"? }] }] }`. `so` = `windows` ou `linux`; ausente = os dois. Até 12 itens por versão e 140 caracteres por `texto`. `data` `null` = ainda não lançada (a tela não mostra a data).
+- Versão maior que o `hostVersion` das `capabilities` **não aparece**: dá para escrever antes da release. `hostVersion` vazio ou que não é `X.Y.Z` = nenhuma novidade.
+- **Cartão `news`** (520x54, 30 s, [Ver] e ×), uma vez por versão, o de menor prioridade de todos; em "Os dois", no notch. Espera 6 s depois de abrir e um momento livre (fora do Modo Jogo, chamada, silêncio, Modo fino, arrasto, painel e outro cartão). Ao aparecer grava a versão em `localStorage` `notch.news.seen` e um aviso no sino (`source` `news`, ação `openNews`). Sem essa chave: com outra `notch.*` ou `notch-*` guardada é atualização e conta só a versão instalada; sem nenhuma é instalação nova e só grava. Pulou versões: conta todas as mais novas que a última vista.
+- **Lista:** Ajustes › Sobre › O que mudou. Nada disso vai ao celular nem ao host.
 
 ### 10.2 `pacote.json` e `arquivos.sha256`
 

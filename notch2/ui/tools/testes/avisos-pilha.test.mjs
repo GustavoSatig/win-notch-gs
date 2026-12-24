@@ -17,7 +17,7 @@ const NONE = {
   game: false, focusRunning: false, claudeActive: false, dockPeek: false, attention: false,
   open: false, menu: false, appMenu: false, trayMenu: false, powerMenu: false, dockOverflow: false, appPeek: false, request: 'none', done: 'none',
   meeting: false, reminder: false, sent: false, focusDone: false, vpnGame: false, keyOsd: false, phoneClip: false, screenshot: false, phoneInbox: false, battery: false, usage: false, summary: false, printer: false,
-  remotePower: false, altTab: false, screenView: false, screenCard: false, shortcutCard: false, scriptNotice: false, quiet: false, held: false,
+  remotePower: false, altTab: false, screenView: false, screenCard: false, shortcutCard: false, scriptNotice: false, news: false, quiet: false, held: false,
 }
 const pend = (o) => stack.pendingCards({ ...NONE, ...o })
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
@@ -77,10 +77,10 @@ test('cada aviso da lista de apagar existe como cartão e some depois de entrar 
   const flags = [
     ['permission', { request: 'permission' }], ['question', { request: 'question' }], ['done', { done: 'next' }], ['meeting', { meeting: true }],
     ['sent', { sent: true }], ['focus', { focusDone: true }], ['vpnGame', { vpnGame: true }], ['phoneClip', { phoneClip: true }], ['screenshot', { screenshot: true }], ['phoneInbox', { phoneInbox: true }],
-    ['shortcut', { shortcutCard: true }], ['battery', { battery: true }], ['usage', { usage: true }], ['summary', { summary: true }], ['printer', { printer: true }], ['screenView', { screenCard: true }],
+    ['shortcut', { shortcutCard: true }], ['battery', { battery: true }], ['usage', { usage: true }], ['summary', { summary: true }], ['printer', { printer: true }], ['screenView', { screenCard: true }], ['news', { news: true }],
   ]
   for (const [card, flag] of flags) assert.deepEqual(pend(flag), [card], card)
-  // permissão e pergunta dividem o campo request (a lista dos pedidos está em requests): num só pedido, 15 cartões
+  // permissão e pergunta dividem o campo request (a lista dos pedidos está em requests): num só pedido, um cartão a menos
   const everything = Object.assign({}, ...flags.map(([, f]) => f))
   assert.equal(pend(everything).length, flags.length - 1)
   assert.equal(new Set(pend(everything)).size, flags.length - 1)
@@ -103,7 +103,7 @@ test('cardStack: contagem, bordas (no máximo 2) e o que o contador e o chip mos
 
 test('o chip "+2" tem o nome dos avisos na dica', () => {
   assert.equal(stack.moreTitle(['meeting', 'battery']), 'Também esperando: Reunião, Bateria')
-  for (const kind of ['done', 'sent', 'focus', 'vpnGame', 'phoneClip', 'screenshot', 'phoneInbox', 'shortcut', 'usage', 'summary', 'printer', 'screenView']) assert.ok(stack.CARD_LABEL[kind], kind)
+  for (const kind of ['done', 'sent', 'focus', 'vpnGame', 'phoneClip', 'screenshot', 'phoneInbox', 'shortcut', 'usage', 'summary', 'printer', 'screenView', 'news']) assert.ok(stack.CARD_LABEL[kind], kind)
 })
 
 test('o pedido escolhido é guardado pelo id; sem escolha vale o mais antigo', () => {

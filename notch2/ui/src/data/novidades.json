@@ -1,0 +1,40 @@
+{
+  "formato": 1,
+  "versoes": [
+    {
+      "versao": "0.10.0",
+      "data": null,
+      "itens": [
+        { "grupo": "Notch e dock", "texto": "Roda do mouse em cima do notch muda o volume", "onde": "Ajustes › Geral", "so": "windows" },
+        { "grupo": "Notch e dock", "texto": "Dois dedos para o lado no cartão da música trocam a faixa" },
+        { "grupo": "Notch e dock", "texto": "O Neko acena uma vez por dia, quando aparece", "onde": "Ajustes › Neko › Aparência" },
+        { "grupo": "Perfis", "texto": "Guarde os ajustes em perfis e troque com um clique, ou com > perfil e o nome na busca da aba Apps", "onde": "Ajustes › Aparência › Perfis", "so": "windows" },
+        { "grupo": "Perfis", "texto": "Perfis que trocam sozinhos: pelo Modo Jogo, pelo monitor ou pela rede", "onde": "Ajustes › Aparência › Perfis", "so": "windows" },
+        { "grupo": "Perfis", "texto": "Leve seus ajustes para outro PC num arquivo", "onde": "Ajustes › Aparência › Perfis", "so": "windows" },
+        { "grupo": "Claude", "texto": "Responda a pergunta do Claude sem o mouse: Ctrl+Alt da esquerda + número da opção", "onde": "Ajustes › Teclado", "so": "windows" },
+        { "grupo": "Avisos", "texto": "Silêncio por 1 hora: cala o som e guarda os avisos no sino", "onde": "Botão direito no notch" },
+        { "grupo": "Avisos", "texto": "Print novo vira cartão: copie o caminho, mande ao celular ou abra", "onde": "Ajustes › Geral", "so": "windows" },
+        { "grupo": "Avisos", "texto": "Seus scripts mostram avisos no notch com o notch-aviso.ps1; precisa da API local ligada", "onde": "Ajustes › Sobre", "so": "windows" },
+        { "grupo": "Foco e timer", "texto": "Foco com pausa (25/5) e timer (> timer 10m macarrão na busca da aba Apps); no Windows, o notch segue também o Foco do sistema", "onde": "Ajustes › Geral" },
+        { "grupo": "Linux", "texto": "Notch e dock no lugar certo em cada desktop, aviso de outro dock aberto e diagnóstico pelo terminal", "onde": "Ajustes › Aparência › Modo", "so": "linux" }
+      ]
+    },
+    {
+      "versao": "0.9.0",
+      "data": "2026-12-24",
+      "itens": [
+        { "grupo": "Notch e dock", "texto": "Os dois: notch no topo e dock na base, sem repetir nada", "onde": "Ajustes › Aparência" },
+        { "grupo": "Notch e dock", "texto": "O que aparece: escolha item por item o que fica em cada lugar", "onde": "Ajustes › Aparência" },
+        { "grupo": "Visual", "texto": "Movimento novo, cinco temas, cor de destaque e abas em ícone ou texto", "onde": "Ajustes › Aparência › Estilo" },
+        { "grupo": "Visual", "texto": "Vidro fosco com as cores do papel de parede (vem desligado)", "onde": "Ajustes › Aparência › Estilo", "so": "windows" },
+        { "grupo": "Visual", "texto": "Música com tela própria: arraste a onda para pular na faixa" },
+        { "grupo": "Claude", "texto": "Leia, aprove ou peça mudança no plano; ao negar um pedido, escreva o motivo" },
+        { "grupo": "Claude", "texto": "Botão Sempre, aviso em comando perigoso e pilha de pedidos" },
+        { "grupo": "Claude", "texto": "Ctrl+Alt+Enter permite e Ctrl+Alt+Backspace nega", "onde": "Ajustes › Teclado", "so": "windows" },
+        { "grupo": "Dia a dia", "texto": "Lembretes: digite > lembrar 15m revisar o PR na busca da aba Apps" },
+        { "grupo": "Dia a dia", "texto": "Ctrl+Alt+M liga e desliga o mudo do microfone", "onde": "Ajustes › Teclado", "so": "windows" },
+        { "grupo": "Dia a dia", "texto": "VPNs, app de cada botão da aba Controle e Modo Jogo que abre apps" }
+      ]
+    }
+  ]
+}

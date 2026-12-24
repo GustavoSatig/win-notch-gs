@@ -4,11 +4,11 @@
 import { isHeld } from './quiet'
 import { quietNow } from './quiet-store'
 
-export type NoticeSource = 'meeting' | 'battery' | 'email' | 'usage' | 'agent' | 'work' | 'printer' | 'vpn' | 'reminder' | 'claude' | 'game' | 'script' | 'focus'
+export type NoticeSource = 'meeting' | 'battery' | 'email' | 'usage' | 'agent' | 'work' | 'printer' | 'vpn' | 'reminder' | 'claude' | 'game' | 'script' | 'focus' | 'news'
 export type NoticePriority = 'normal' | 'high'
 
 /** Ações são dados (não funções) para poderem ser guardadas; quem executa é a tela */
-export type NoticeAction = { kind: 'joinCall'; label: string; url: string; /** some depois disso (ms) */ until?: number }
+export type NoticeAction = { kind: 'joinCall'; label: string; url: string; /** some depois disso (ms) */ until?: number } | { kind: 'openNews'; label: string; until?: number }
 
 export interface Notice {
   /** mesmo id substitui o aviso anterior */

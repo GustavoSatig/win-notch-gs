@@ -1,7 +1,13 @@
 # Modelo das notas de uma release do Notch 2.0
 
-Texto do corpo da release (`gh release create vX --verify-tag --title "Notch 2.0 vX" --notes-file <arquivo>`). Copie para um arquivo **fora do repositório**, troque `X.Y.Z` e os itens de "O que mudou", e publique **sem** `--prerelease` e **sem** `--draft` (o `/releases/latest` ignora os dois e os comandos abaixo deixariam de achar a versão).
+Texto do corpo da release (`gh release create vX --verify-tag --title "Notch 2.0 vX" --notes-file <arquivo>`). O corpo é o que vem depois da linha `---` e **sai pronto do comando abaixo**, com a versão e os itens de "O que mudou"; grave num arquivo **fora do repositório** e publique **sem** `--prerelease` e **sem** `--draft` (o `/releases/latest` ignora os dois e os comandos abaixo deixariam de achar a versão).
 
+```
+node scripts/notas-release.mjs X.Y.Z <arquivo>
+```
+
+> **Novidades:** são escritas uma vez só, em `notch2/ui/src/data/novidades.json` (até 12 itens por versão e 140 caracteres por texto; `so` = `windows` ou `linux`; preencha a `data`). O notch mostra as mesmas depois de atualizar (Ajustes › Sobre › O que mudou), então mudança de texto se faz lá, não aqui nem na release. O workflow falha se a tag não tiver itens.
+>
 > O exe e a linha do Win+R só valem depois que a release traz o `Instalar-Notch.exe` e o `janela.ps1` (jobs `janela` e `janela-anexar` do workflow). Se esses jobs falharem, o pacote e o comando do console saem do mesmo jeito: nesse caso apague os jeitos 1 e 2 do corpo e deixe só o 3. A linha do Win+R só entra no corpo depois do ensaio no Avell (plano `docs/planos/instalador-janela.md` §7): antivírus pode barrar esse formato.
 >
 > Só publique com este corpo depois que `scripts/instalar.ps1` e `notch2/linux/instalar-linux.sh` estiverem no repositório (partes 3 e 4 do plano `docs/planos/instalador.md`). O workflow confere no fim se as duas linhas de instalar estão no corpo e avisa (sem falhar) quando faltam.
@@ -11,7 +17,7 @@ Texto do corpo da release (`gh release create vX --verify-tag --title "Notch 2.0
 ## Notch 2.0 vX.Y.Z
 
 ### O que mudou
-- (uma linha por mudança que a pessoa percebe; sem nome de arquivo)
+<!-- novidades -->
 
 ### Instalar ou atualizar
 

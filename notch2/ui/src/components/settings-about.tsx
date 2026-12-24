@@ -1,7 +1,10 @@
-import { CircleCheck, Download, FileText, FolderOpen, Hammer, LoaderCircle, Power, RefreshCw, RotateCw, Search, ShieldCheck, SquareTerminal, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { CircleCheck, Download, FileText, FolderOpen, Hammer, LoaderCircle, Power, RefreshCw, RotateCw, Search, ShieldCheck, Sparkles, SquareTerminal, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { DescribedOption, type SettingsPageProps } from './settings-parts'
 import { OptionRow } from './option-row'
+import { WhatsNewList } from './whats-new'
 import { useAbout } from '../hooks/use-about'
+import { clearNewsListWanted, newsListWanted } from '../hooks/use-whats-new'
 import { useCan } from '../hooks/use-capabilities'
 import { send } from '../lib/bridge'
 import type { AboutInfo } from '../lib/about'
@@ -93,19 +96,35 @@ function watchdogDetail(about: AboutInfo | null): string {
   return 'Começa a vigiar quando o notch abrir.'
 }
 
-// Ajustes › Sobre: versão do notch, API local e manutenção (atualizar, reiniciar, log, vigia)
+// Ajustes › Sobre: versão do notch, o que mudou (a lista abre no lugar da página), API local e manutenção (atualizar, reiniciar, log, vigia)
 export function SettingsAbout({ settings, onChange }: SettingsPageProps) {
   const { about, run } = useAbout()
   const canApi = useCan('api') // host sem a API pronta (pasta insegura, Linux): a chave não existe
   const updating = about?.updating ?? false
   const pack = isPackage(about)
   const row = updateRow(about)
+  // o cartão "Notch atualizado" e o sino abrem a página já na lista
+  const [newsOpen, setNewsOpen] = useState(newsListWanted)
+  useEffect(clearNewsListWanted, [])
+
+  if (newsOpen) return <WhatsNewList onBack={() => setNewsOpen(false)} />
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[212px_1fr] gap-3">
       <section className="card flex min-h-0 min-w-0 flex-col justify-between gap-1 py-2.5">
         <div data-setting="about.version" className="flex flex-col gap-1">
-          <p className="px-1.5 pb-0.5 text-[12.5px] font-semibold text-white/90">Notch 2.0</p>
+          <div className="flex items-center justify-between gap-2 px-1.5 pb-0.5">
+            <p className="text-[12.5px] font-semibold text-white/90">Notch 2.0</p>
+            <button
+              type="button"
+              data-setting="about.news"
+              onClick={() => setNewsOpen(true)}
+              className="flex h-5 shrink-0 items-center gap-1 rounded-full bg-white/[0.08] px-2 text-[11px] font-semibold text-white/80 transition hover:bg-white/[0.14] hover:text-white"
+            >
+              <Sparkles size={11} />
+              O que mudou
+            </button>
+          </div>
           <InfoRow label="Versão" value={about?.version ?? '—'} />
           <InfoRow label="WebView2" value={about?.webview || '—'} />
           <InfoRow label="Commit" value={commitLabel(about)} mono />

@@ -23,7 +23,7 @@ async function skinIds() {
 }
 
 export default function scenes(ctx) {
-  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickText, openAjustes, sleep, shotBottom, clipCheck } = ctx
+  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickText, clickPane, openAjustes, sleep, shotBottom, clipCheck } = ctx
   const { SETTINGS, DOCK_SETTINGS, DOCK_PLACEMENT, MEDIA, CONTROLS, SYSTEM, GAMECFG, baseApps, pngIcon } = ctx
 
   const DAY = new Date(2026, 11, 7, 14, 48, 0).getTime()
@@ -195,13 +195,6 @@ export default function scenes(ctx) {
   }
 
   const ACC = { head: 'coroa', face: 'oculos-escuros', neck: 'laco' }
-
-  // Ajustes (v0.9.0): "Neko" e "Aparência" aparecem também como chip e como página; o menu lateral fica à esquerda (x < 280), as abas da página à direita
-  const clickPane = async (text, side) => {
-    const p = await evaluate(`(() => { const r = [...document.querySelectorAll('button')].filter((x) => x.textContent.trim() === ${JSON.stringify(text)}).map((x) => x.getBoundingClientRect()).find((b) => b.width && (${side === 'side'} ? b.x < 280 : b.x >= 280)); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null })()`)
-    if (p) await click(p[0], p[1])
-    else console.log('  botão não achado:', text)
-  }
 
   return {
     // Cada gesto de evento parado no pico, no dock (24 px), em todo bicho, sem e com enfeites (coroa + óculos escuros + laço)

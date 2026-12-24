@@ -55,6 +55,13 @@ jobs:
           test "v$linux" = "$TAG" || { echo "notch2/linux/package.json diz $linux, a tag é $TAG"; falhou=1; }
           exit $falhou
 
+      # o notch e as notas da release leem o mesmo arquivo; tag antiga, de antes dele, passa direto
+      - name: A versão tem novidades escritas (se o arquivo existir)
+        run: |
+          f=notch2/ui/src/data/novidades.json
+          if [ ! -f "$f" ]; then echo "sem $f nesta tag: pulado"; exit 0; fi
+          node scripts/notas-release.mjs "$TAG"
+
   ui-dist:
     needs: versao
     runs-on: ubuntu-latest

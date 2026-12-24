@@ -11,7 +11,7 @@ const MOODS = ['idle', 'working', 'waiting', 'done', 'sleepy', 'tired', 'limit']
 const SCALES = [1, 1.275, 1.5]
 
 export default function scenes(ctx) {
-  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickText, openAjustes, sleep, hoverOpen, clipCheck } = ctx
+  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickPane, openAjustes, sleep, hoverOpen, clipCheck } = ctx
   const { SETTINGS, DOCK_SETTINGS, DOCK_PLACEMENT, MEDIA, CONTROLS, SYSTEM, GAMECFG, QUEUE, baseApps, pngIcon } = ctx
   const PORT = 4317 + Number(process.env.PREVIEW_SLOT || 0) * 10
 
@@ -236,7 +236,7 @@ export default function scenes(ctx) {
         const openNeko = async (id) => {
           await nekoLoad({ settings: STRIP(id) })
           await openAjustes(); await sleep(500)
-          await clickText('Neko'); await sleep(400)
+          await clickPane('Neko', 'side'); await sleep(400)
           await evaluate(`document.head.insertAdjacentHTML('beforeend', '<style>*, *::before, *::after { animation: none !important; transition: none !important }</style>')`)
         }
         const strip = []
@@ -259,13 +259,13 @@ export default function scenes(ctx) {
           const label = { idle: 'De boa', working: 'Focado', waiting: 'Curioso', done: 'Feliz', sleepy: 'Com sono', tired: 'Cansado', limit: 'Bravo' }[mood]
           const sel = await evaluate(`(() => { const b = [...document.querySelectorAll('[data-setting="neko.moods"] button')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (!b) return false; b.click(); return true })()`)
           if (!sel) console.log('  humor não achado:', label)
-          await sleep(150); await clickText('Aparência'); await sleep(300)
+          await sleep(150); await clickPane('Aparência', 'tab'); await sleep(300)
           const { data } = await call('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: VW, height: 330, scale: 1.5 } })
           save('n2-ajustes-aparencia-' + mood, data)
           if (mood === 'idle') await clipCheck()
-          await clickText('Humores'); await sleep(250)
+          await clickPane('Humores', 'tab'); await sleep(250)
         }
-        await clickText('Aparência'); await sleep(300)
+        await clickPane('Aparência', 'tab'); await sleep(300)
         // recorte do seletor (só a grade) ampliado
         const grid = await evaluate(`(() => { const g = document.querySelector('[data-setting="neko.species"]'); if (!g) return null; const r = g.getBoundingClientRect(); return [r.x, r.y, r.width, r.height] })()`)
         console.log('  seletor:', JSON.stringify(grid && grid.map(Math.round)))

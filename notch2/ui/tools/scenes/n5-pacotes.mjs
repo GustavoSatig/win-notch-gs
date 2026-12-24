@@ -7,7 +7,7 @@ const EXAMPLES = new URL('../../../exemplos/neko/', import.meta.url)
 const example = (name) => JSON.parse(fs.readFileSync(new URL(name, EXAMPLES), 'utf8'))
 
 export default function scenes(ctx) {
-  const { VW, evaluate, host, click, clickText, openAjustes, shot, sleep, load, clipCheck, SETTINGS } = ctx
+  const { VW, evaluate, host, click, clickText, clickPane, openAjustes, shot, sleep, load, clipCheck, SETTINGS } = ctx
   const NONE = { head: null, face: null, neck: null }
   const settingsWith = (species, accessories = {}) => ({ ...SETTINGS, layout: 'notch', variant: { notch: 'strip', dock: 'full' }, usageAlerts: { on: false, levels: [] }, neko: { species, accessories: { ...NONE, ...accessories } } })
   const coelho = example('coelho.json')
@@ -31,8 +31,8 @@ export default function scenes(ctx) {
 
   const openLook = async () => {
     await openAjustes(); await sleep(500)
-    await clickText('Neko'); await sleep(400)
-    await clickText('Aparência'); await sleep(400)
+    await clickPane('Neko', 'side'); await sleep(400)
+    await clickPane('Aparência', 'tab'); await sleep(400)
     await evaluate(`document.head.insertAdjacentHTML('beforeend', '<style>*, *::before, *::after { animation: none !important; transition: none !important }</style>')`)
   }
   // rola a aba Aparência até o fim (a pasta neko e os avisos ficam embaixo)

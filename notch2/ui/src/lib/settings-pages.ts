@@ -178,6 +178,7 @@ export const SETTING_IDS = [
   // Sobre
   'about.api',
   'about.version',
+  'about.news',
   'about.update',
   'about.checkUpdate',
   'about.restart',

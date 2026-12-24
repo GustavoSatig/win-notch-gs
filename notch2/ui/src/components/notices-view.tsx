@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { AlarmClock, BatteryLow, Bell, BellOff, Bot, Briefcase, CalendarClock, ChevronLeft, Gamepad2, Gauge, Mail, Printer, ShieldAlert, SquareTerminal, Timer, Trash2, Video, Workflow } from 'lucide-react'
+import { AlarmClock, BatteryLow, Bell, BellOff, Bot, Briefcase, CalendarClock, ChevronLeft, Gamepad2, Gauge, Mail, Printer, ShieldAlert, Sparkles, SquareTerminal, Timer, Trash2, Video, Workflow } from 'lucide-react'
 import { clearNotices, markNoticesSeen, type Notice, type NoticeSource } from '../lib/notices'
 import { feedCount, whenLabel } from '../lib/notif-feed'
 import { useNotifFeed } from '../hooks/use-notif-feed'
@@ -21,6 +21,8 @@ interface NoticesViewProps {
   notices: Notice[]
   now: Date
   onJoinCall: (url: string) => void
+  /** "Ver" do aviso de atualização: a lista de novidades (Ajustes › Sobre) */
+  onOpenNews: () => void
   onBack: () => void
   /** a seção Windows existe (capacidade notifList) */
   windows: boolean
@@ -29,12 +31,12 @@ interface NoticesViewProps {
   onClosePanel: () => void
 }
 
-const ICONS: Record<NoticeSource, typeof Bell> = { meeting: CalendarClock, battery: BatteryLow, email: Mail, usage: Gauge, agent: Workflow, work: Briefcase, printer: Printer, vpn: ShieldAlert, reminder: AlarmClock, focus: Timer, claude: Bot, game: Gamepad2, script: SquareTerminal }
-const SOURCE_COLOR: Record<NoticeSource, string> = { meeting: '#7DD3FC', battery: '#FDA4AF', email: '#C4B5FD', usage: '#FCD34D', agent: '#A78BFA', work: '#93C5FD', printer: '#FDBA74', vpn: '#FCD34D', reminder: '#7DD3FC', focus: '#FCD34D', claude: '#A78BFA', game: '#4ADE80', script: '#A1A1AA' }
+const ICONS: Record<NoticeSource, typeof Bell> = { meeting: CalendarClock, battery: BatteryLow, email: Mail, usage: Gauge, agent: Workflow, work: Briefcase, printer: Printer, vpn: ShieldAlert, reminder: AlarmClock, focus: Timer, claude: Bot, game: Gamepad2, script: SquareTerminal, news: Sparkles }
+const SOURCE_COLOR: Record<NoticeSource, string> = { meeting: '#7DD3FC', battery: '#FDA4AF', email: '#C4B5FD', usage: '#FCD34D', agent: '#A78BFA', work: '#93C5FD', printer: '#FDBA74', vpn: '#FCD34D', reminder: '#7DD3FC', focus: '#FCD34D', claude: '#A78BFA', game: '#4ADE80', script: '#A1A1AA', news: '#34D399' }
 
 // Central de avisos: duas seções. "Notch": os últimos avisos do notch (reuniões, bateria, uso da IA, subagentes), do mais novo para o mais velho.
 // "Windows": as notificações pendentes na Central do Windows (notif-feed-view.tsx), só com a capacidade notifList.
-export function NoticesView({ notices, now, onJoinCall, onBack, windows, request, onClosePanel }: NoticesViewProps) {
+export function NoticesView({ notices, now, onJoinCall, onOpenNews, onBack, windows, request, onClosePanel }: NoticesViewProps) {
   // Seção escolhida (null = automática: Windows quando o notch não tem aviso e o Windows tem) e filtro por app do dock; o pedido do selo/menu entra já assim
   const [tab, setTab] = useState<'notch' | 'windows' | null>(request ? 'windows' : null)
   const [filter, setFilter] = useState<string | null>(request ? request.filter : null)
@@ -146,10 +148,10 @@ export function NoticesView({ notices, now, onJoinCall, onBack, windows, request
                     <button
                       key={a.kind}
                       type="button"
-                      onClick={() => onJoinCall(a.url)}
+                      onClick={() => (a.kind === 'joinCall' ? onJoinCall(a.url) : onOpenNews())}
                       className="flex h-6 shrink-0 items-center gap-1 rounded-full bg-emerald-400/15 px-2.5 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-400/25"
                     >
-                      <Video size={12} />
+                      {a.kind === 'joinCall' && <Video size={12} />}
                       {a.label}
                     </button>
                   ))}

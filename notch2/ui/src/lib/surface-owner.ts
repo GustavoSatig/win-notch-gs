@@ -34,6 +34,7 @@ const OWNER: Record<CardKind, Owner> = {
   screenView: 'notch',
   shortcut: 'notch',
   scriptNotice: 'notch',
+  news: 'notch',
   phoneInbox: 'notch',
   // do dock: menu do app, do "^" e prévia das janelas só nascem de um ícone dele
   appMenu: 'dock',

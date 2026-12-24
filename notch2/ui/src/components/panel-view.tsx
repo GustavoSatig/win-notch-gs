@@ -22,6 +22,7 @@ import { WorkTab } from './work-tab'
 import { AppsTab } from './apps-tab'
 import { KeyOsd } from './key-osd'
 import { NoticesView, type NoticesRequest } from './notices-view'
+import { wantNewsList } from '../hooks/use-whats-new'
 import { ModuleOffCard } from './module-off-card'
 import { WindowsView } from './windows-view'
 import type { useWindowThumbs, useWindowsView } from '../hooks/use-windows-view'
@@ -166,7 +167,7 @@ export function PanelView(p: PanelViewProps) {
       case 'windows':
         return <WindowsView view={windowsView} thumbs={windowThumbs} onDone={closePanel} onBack={() => setWindowsOpen(false)} onTyping={setTyping} focusRequest={focusRequest} />
       case 'notices':
-        return <NoticesView key={noticesRequest?.key ?? 0} notices={notices} now={clock} onJoinCall={agendaActions.joinCall} onBack={() => setNoticesOpen(false)} windows={can(capabilities, 'notifList')} request={noticesRequest} onClosePanel={closePanel} />
+        return <NoticesView key={noticesRequest?.key ?? 0} notices={notices} now={clock} onJoinCall={agendaActions.joinCall} onOpenNews={() => { wantNewsList(); openPart({ settings: 'about' }) }} onBack={() => setNoticesOpen(false)} windows={can(capabilities, 'notifList')} request={noticesRequest} onClosePanel={closePanel} />
       case 'settings':
         return <SettingsView key={settingsPage.key} settings={settings} onChange={saveSettings} initialPage={settingsPage.page} usage={usageState} onTyping={setTyping} />
       case 'chat':

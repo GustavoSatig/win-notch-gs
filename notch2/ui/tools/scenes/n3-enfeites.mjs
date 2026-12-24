@@ -18,7 +18,7 @@ async function skinIds() {
 }
 
 export default function scenes(ctx) {
-  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickText, openAjustes, shotBottom, sleep, hoverOpen, clipCheck } = ctx
+  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickPane, openAjustes, shotBottom, sleep, hoverOpen, clipCheck } = ctx
   const { SETTINGS, DOCK_SETTINGS, DOCK_PLACEMENT, MEDIA, CONTROLS, SYSTEM, GAMECFG, QUEUE, baseApps, pngIcon } = ctx
 
   const DAY = new Date(2026, 11, 7, 14, 48, 0).getTime()
@@ -157,11 +157,11 @@ export default function scenes(ctx) {
       await crop('n3t-card-34', { sel: NEKO + '[width="34"]' })
       await load({ settings })
       await openAjustes(); await sleep(500)
-      await clickText('Neko'); await sleep(400)
+      await clickPane('Neko', 'side'); await sleep(400)
       await evaluate(`document.head.insertAdjacentHTML('beforeend', '<style>*, *::before, *::after { animation: none !important; transition: none !important }</style>')`)
       for (let i = 0; i < 7; i++) await crop('n3t-faixa-22-' + i, { sel: '[data-setting="neko.moods"] ' + NEKO, index: i, pad: 3, zoom: false })
       await crop('n3t-previa-44', { sel: NEKO + '[width="44"]' })
-      await clickText('Aparência'); await sleep(300)
+      await clickPane('Aparência', 'tab'); await sleep(300)
       await ctx.shot('n3t-ajustes-aparencia', 330); await clipCheck()
       // trocar pelo seletor: Coroa na cabeça e Nenhum no rosto
       // um clique por vez (cada um salva a escolha inteira)

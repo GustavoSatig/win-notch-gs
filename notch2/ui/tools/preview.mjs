@@ -69,6 +69,12 @@ const clickText = async (text, sel = 'button') => {
   if (!r) { console.log('  botão não achado:', text); return }
   await click(r[0], r[1]); await sleep(450)
 }
+// Ajustes: o mesmo nome ("Neko", "Aparência") existe no menu lateral, nas abas da página e em botões. where: 'side' = menu lateral (x < 280), 'tab' = dentro da página
+const clickPane = async (text, where) => {
+  const p = await evaluate(`(() => { const r = [...document.querySelectorAll('button')].filter((x) => x.textContent.trim() === ${JSON.stringify(text)}).map((x) => x.getBoundingClientRect()).find((b) => b.width && (${where === 'side'} ? b.x < 280 : b.x >= 280)); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null })()`)
+  if (!p) { console.log('  botão não achado:', text); return }
+  await click(p[0], p[1]); await sleep(450)
+}
 const shot = async (name, h = 400) => {
   const { data } = await call('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: VW, height: h, scale: 1.5 } })
   fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from(data, 'base64'))
@@ -249,7 +255,7 @@ const openAjustes = async () => {
 
 // Ajudantes entregues às cenas
 const ctx = {
-  fs, path, VW, VH, OUT, call, evaluate, host, mouse, click, clickText, openAjustes, shot, shotBottom, sleep, iso, load, hoverOpen, clipCheck, dockCheck, dockLoad, dockShot, dockPage,
+  fs, path, VW, VH, OUT, call, evaluate, host, mouse, click, clickText, clickPane, openAjustes, shot, shotBottom, sleep, iso, load, hoverOpen, clipCheck, dockCheck, dockLoad, dockShot, dockPage,
   SETTINGS, SESSIONS, MEDIA, CONTROLS, SYSTEM, GAMECFG, QUEUE, DOCK_SETTINGS, DOCK_PLACEMENT, pngIcon, W, dApp, baseApps, manyApps,
 }
 const scenes = {}

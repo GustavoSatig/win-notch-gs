@@ -71,6 +71,9 @@ import { useShortcutRun } from '../hooks/use-shortcut-run'
 import { useVpnNotice } from '../hooks/use-vpn-notice'
 import { useScriptNotice } from '../hooks/use-script-notice'
 import { ScriptNoticeCard } from './script-notice-card'
+import { useWhatsNew, wantNewsList } from '../hooks/use-whats-new'
+import { newsFree } from '../lib/whats-new'
+import { WhatsNewCard } from './whats-new'
 import { useScreenshot } from '../hooks/use-screenshot'
 import { ScreenshotCard } from './screenshot-card'
 import { useRemotePower } from '../hooks/use-remote-power'
@@ -430,6 +433,7 @@ export function Notch() {
   const shortcutRun = useShortcutRun() // atalho do celular começou: cartão de 3 s com o nome
   const entryState = { game, inCall, thin: settings.thin, quiet: quiet.hush } // o que manda um aviso de fora só para o sino (lib/entry-delivery.ts)
   const scriptNotice = useScriptNotice(entryState) // aviso vindo de script (API local): cartão de 6 s e uma linha no sino
+  const whatsNew = useWhatsNew(capabilities) // o notch foi atualizado: cartão de 30 s, uma vez por versão, e uma linha no sino
   const screenshot = useScreenshot(canScreenshots(capabilities) && settings.screenshotCard) // print novo: cartão de 8 s, sem som; responde a um gesto, então não passa pelo entry-delivery
   const appClose = usePhoneAppClose() // celular pediu para fechar um app do PC: mesmo cartão de 3 s (nome só em memória)
   const lastAsk = useRef<string | undefined>(undefined)
@@ -505,6 +509,7 @@ export function Notch() {
     screenCard: screenShare.card,
     shortcutCard: Boolean(shortcutRun || appClose),
     scriptNotice: Boolean(scriptNotice.notice),
+    news: whatsNew.news !== null,
     phoneInbox: phoneInbox.card !== null,
     quiet: quiet.hush,
   }
@@ -565,6 +570,10 @@ export function Notch() {
                 ? { kind: 'printer', notice: printer.alert, name: printer.state.name }
                 : null
   const dockNotice: DockNoticeData | null = surface.dockNotice === 'vpnGame' && vpnNotice.notice ? { kind: 'vpnGame', notice: vpnNotice.notice } : dockNoticeOther
+  // Cartão de novidades: só num momento livre, sem nada na tela em nenhuma das janelas
+  const newsMoment = newsFree({ game, inCall, thin: settings.thin, quiet: quiet.hush, dragging, open, busy: card !== null || dockSideKind !== null || dockNotice !== null })
+  const trackNews = whatsNew.track
+  useEffect(() => trackNews(newsMoment), [trackNews, newsMoment])
   const overflowApps = useMemo(() => overflowKeys.flatMap((key) => dock.apps.find((a) => a.key === key) ?? []), [overflowKeys, dock.apps])
   // Esconder sozinho: só no dock completo (em "Os dois" ele é sempre completo); o cartão, o aviso, a atenção, o arrasto e o teclado (painel) o seguram à mostra
   const autoHideOn = settings.dock.autoHide && (both || (docked && settings.variant.dock === 'full' && !settings.thin))
@@ -1218,6 +1227,18 @@ export function Notch() {
     vpnGame: shows('vpnGame') && vpnNotice.notice && <VpnGamePeek notice={vpnNotice.notice} onClose={vpnNotice.dismiss} />,
     shortcut: shows('shortcut') && (appClose || shortcutRun) && <ShortcutCard run={shortcutRun} appClose={appClose} />,
     scriptNotice: shows('scriptNotice') && scriptNotice.notice && <ScriptNoticeCard notice={scriptNotice.notice} onClose={scriptNotice.dismiss} />,
+    news: shows('news') && whatsNew.news && (
+      <WhatsNewCard
+        news={whatsNew.news}
+        wave={settings.neko.gestures !== 'none'}
+        onSee={() => {
+          whatsNew.dismiss()
+          wantNewsList()
+          openPart({ settings: 'about' })
+        }}
+        onClose={whatsNew.dismiss}
+      />
+    ),
     phoneInbox: shows('phoneInbox') && phoneInbox.card && <PhoneInboxCard item={phoneInbox.card} onAct={phoneInbox.act} onClose={phoneInbox.hide} />,
     screenView: shows('screenView') && screenShare.share.on && <ScreenViewCard share={screenShare.share} onStop={screenShare.stop} onClose={screenShare.hideCard} />,
     panel: shows('panel') && (

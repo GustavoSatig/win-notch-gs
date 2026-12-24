@@ -119,6 +119,25 @@
   75% { transform: skewX(calc(var(--neko-sway, 0) * -1deg)); }
 }
 
+/* Aceno (uma vez por dia): a patinha entra por opacity, gira em volta do pé duas idas e voltas e sai. --neko-wave = graus do giro e
+   --neko-wave-step = deslocamento lateral (o pixel art anda no lugar de girar; um dos dois é 0). Pivô = o pé (51, 34) */
+.neko-gesture-paw {
+  opacity: 0;
+  transform-box: view-box;
+  transform-origin: 51px 34px;
+  animation: neko-wave 900ms ease-in-out 1;
+}
+@keyframes neko-wave {
+  0% { transform: translateX(0) rotate(0deg); opacity: 0; }
+  12% { transform: translateX(0) rotate(0deg); opacity: 1; }
+  28% { transform: translateX(calc(var(--neko-wave-step, 0) * 1px)) rotate(calc(var(--neko-wave, 0) * 1deg)); opacity: 1; }
+  44% { transform: translateX(calc(var(--neko-wave-step, 0) * -1px)) rotate(calc(var(--neko-wave, 0) * -1deg)); opacity: 1; }
+  60% { transform: translateX(calc(var(--neko-wave-step, 0) * 1px)) rotate(calc(var(--neko-wave, 0) * 1deg)); opacity: 1; }
+  76% { transform: translateX(calc(var(--neko-wave-step, 0) * -1px)) rotate(calc(var(--neko-wave, 0) * -1deg)); opacity: 1; }
+  88% { transform: translateX(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateX(0) rotate(0deg); opacity: 0; }
+}
+
 /* Cochilo: os "Z" surgem um depois do outro (150 ms de diferença), sobem um pouco e somem (invisíveis fora do gesto) */
 .neko-gesture-z {
   opacity: 0;

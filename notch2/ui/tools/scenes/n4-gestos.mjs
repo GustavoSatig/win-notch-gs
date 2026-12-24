@@ -4,6 +4,9 @@
 // arrasto, painel aberto) e o gesto que a pílula faz quando volta depois do cartão de "terminou".
 // N6 (mais gestos, leva 1): n6-espreguicar, n6-cochilo, n6-balanco, n6-pulinho-duplo, n6-quadros e n6-ver-gestos (o botão dos Ajustes);
 // prefixo n6-.
+// N7 (Mão rápida › Neko acenando, MR4, slot 197): n7-acenar (quadros do aceno nos 5 bichos, pendurado, sentado, com fone) e n7-regras
+// (quando acena e quando não); prefixo n7-. O dia do último aceno é semeado como o de hoje (relógio da página), para o aceno da abertura
+// não cair nas outras cenas; as cenas n7- tiram a semente quando precisam do aceno de abertura.
 // Relógio parado e Math.random = 0.999 (piscada só depois de ~7 s; "de vez em quando" em ~60 s). Prints com o prefixo n4-.
 // Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 import fs from 'node:fs'
@@ -46,6 +49,7 @@ export default function scenes(ctx) {
       window.__raf = 0;
       const raf = window.requestAnimationFrame.bind(window);
       window.requestAnimationFrame = (cb) => { window.__raf++; return raf(cb) };
+      try { if (!sessionStorage.getItem('__noSeed')) localStorage.setItem('notch.neko.greeting', '2026-12-07') } catch (e) {}
       window.__long = new Set(); window.__fast = ${fast}; window.__hold = false; window.__fastSway = false;
       const st = window.setTimeout.bind(window), ct = window.clearTimeout.bind(window);
       window.setTimeout = (fn, ms = 0, ...a) => {
@@ -63,7 +67,7 @@ export default function scenes(ctx) {
       new MutationObserver((list) => {
         for (const m of list) {
           const c = m.target.getAttribute && m.target.getAttribute('class');
-          const g = c && /neko-gesture-(hop2|hop|tilt|shake|glasses|look|ears|stretch|snooze|sway)/.exec(c);
+          const g = c && /neko-gesture-(hop2|hop|wave|tilt|shake|glasses|look|ears|stretch|snooze|sway)/.exec(c);
           if (g) window.__gestures.push(g[1]);
         }
       }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
@@ -134,7 +138,7 @@ export default function scenes(ctx) {
 
   // Pico de cada gesto (ms) para parar a animação e tirar o print
   // (N6: pulinho duplo no 1º pico, esticar no alto, balanço para um lado, os 3 "Z" já à vista; o "Z" tem atraso próprio)
-  const PEAK = { 'neko-hop': 294, 'neko-hop2': 198, 'neko-tilt': 450, 'neko-shake': 73, 'neko-glasses': 140, 'neko-look': 400, 'neko-ears': 112, 'neko-mark': 450, 'neko-stretch': 400, 'neko-sway': 225, 'neko-snooze': 250 }
+  const PEAK = { 'neko-hop': 294, 'neko-hop2': 198, 'neko-tilt': 450, 'neko-shake': 73, 'neko-glasses': 140, 'neko-look': 400, 'neko-ears': 112, 'neko-mark': 450, 'neko-stretch': 400, 'neko-sway': 225, 'neko-snooze': 250, 'neko-wave': 252 }
   const freezeAtPeak = (override = {}) => evaluate(`(() => {
     const peak = ${JSON.stringify({ ...PEAK, ...override })};
     const list = document.getAnimations().filter((a) => a.animationName in peak);
@@ -191,6 +195,13 @@ export default function scenes(ctx) {
   }
 
   const ACC = { head: 'coroa', face: 'oculos-escuros', neck: 'laco' }
+
+  // Ajustes (v0.9.0): "Neko" e "Aparência" aparecem também como chip e como página; o menu lateral fica à esquerda (x < 280), as abas da página à direita
+  const clickPane = async (text, side) => {
+    const p = await evaluate(`(() => { const r = [...document.querySelectorAll('button')].filter((x) => x.textContent.trim() === ${JSON.stringify(text)}).map((x) => x.getBoundingClientRect()).find((b) => b.width && (${side === 'side'} ? b.x < 280 : b.x >= 280)); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null })()`)
+    if (p) await click(p[0], p[1])
+    else console.log('  botão não achado:', text)
+  }
 
   return {
     // Cada gesto de evento parado no pico, no dock (24 px), em todo bicho, sem e com enfeites (coroa + óculos escuros + laço)
@@ -287,7 +298,7 @@ export default function scenes(ctx) {
     'n4-ajustes': run(async () => {
       await load({ settings: withNeko(STRIP) })
       await openAjustes(); await sleep(500)
-      await clickText('Neko'); await sleep(400); await clickText('Aparência'); await sleep(400)
+      await clickPane('Neko', 'side'); await sleep(400); await clickPane('Aparência', 'tab'); await sleep(400)
       await evaluate(`document.head.insertAdjacentHTML('beforeend', '<style>*, *::before, *::after { animation: none !important; transition: none !important }</style>')`)
       await ctx.shot('n4-ajustes-aparencia', 400); await clipCheck()
       // a aba rola: a linha Gestos fica no fim
@@ -490,7 +501,7 @@ export default function scenes(ctx) {
     // B. rodando sozinho (~21 s): ordem, andamento "Agora: ... (N de M)", robô sem orelhas (de 9); C. sair da aba no meio; D. menos
     // movimento e Modo Jogo (não toca); E. Modo Dock: o Neko da barra também gesticula
     'n6-ver-gestos': run(async () => {
-      const ORDER = [['hop', 'neko-hop'], ['hop2', 'neko-hop2'], ['tilt', 'neko-tilt'], ['shake', 'neko-shake'], ['glasses', 'neko-glasses'], ['look', 'neko-look'], ['ears', 'neko-ears'], ['stretch', 'neko-stretch'], ['snooze', 'neko-snooze'], ['sway', 'neko-sway']]
+      const ORDER = [['hop', 'neko-hop'], ['hop2', 'neko-hop2'], ['wave', 'neko-wave'], ['tilt', 'neko-tilt'], ['shake', 'neko-shake'], ['glasses', 'neko-glasses'], ['look', 'neko-look'], ['ears', 'neko-ears'], ['stretch', 'neko-stretch'], ['snooze', 'neko-snooze'], ['sway', 'neko-sway']]
       const ROW = '[data-setting="neko.gestures"]'
       const openLook = async (settings, docked = false) => {
         if (docked) {
@@ -503,12 +514,12 @@ export default function scenes(ctx) {
           await load({ settings })
           await openAjustes(); await sleep(500)
         }
-        await clickText('Neko'); await sleep(400); await clickText('Aparência'); await sleep(400)
+        await clickPane('Neko', 'side'); await sleep(400); await clickPane('Aparência', 'tab'); await sleep(400)
         await evaluate(`document.querySelector(${JSON.stringify(ROW)}).scrollIntoView({ block: 'nearest' })`); await sleep(200)
       }
       // Gesto do Neko de prévia, gesto do Neko da barra do dock e a linha de andamento, agora
       const seenNow = () => evaluate(`(() => {
-        const name = (el) => { const c = el && el.getAttribute('class'); const m = c && /neko-gesture-(hop2|hop|tilt|shake|glasses|look|ears|stretch|snooze|sway)/.exec(c); return m ? m[1] : null };
+        const name = (el) => { const c = el && el.getAttribute('class'); const m = c && /neko-gesture-(hop2|hop|wave|tilt|shake|glasses|look|ears|stretch|snooze|sway)/.exec(c); return m ? m[1] : null };
         return {
           preview: name(document.querySelector(${JSON.stringify(ROW + ' svg[role="img"] [class*="neko-gesture-"]')})),
           dock: name(document.querySelector('button[aria-label="Abrir o painel"] svg [class*="neko-gesture-"]')),
@@ -575,11 +586,11 @@ export default function scenes(ctx) {
       // C. sair da aba no meio: o resto não toca e, ao voltar, o botão está no começo
       await openLook(withNeko(STRIP))
       await clickDemo('Ver os gestos'); await sleep(2600)
-      await clickText('Humores'); await sleep(300)
+      await clickPane('Humores', 'tab'); await sleep(300)
       await evaluate('window.__gestures = []')
       await sleep(5000)
       console.log(`  saiu da aba no meio: gestos depois = ${JSON.stringify(await evaluate('window.__gestures'))} (esperado [])`)
-      await clickText('Aparência'); await sleep(400)
+      await clickPane('Aparência', 'tab'); await sleep(400)
       console.log(`  de volta à aba: ${JSON.stringify(await seenNow())} (esperado sem andamento)`)
 
       // D. pausas: menos movimento e Modo Jogo (o botão avisa e nada toca)
@@ -645,6 +656,139 @@ export default function scenes(ctx) {
         await mood('working')
         await host({ type: 'media', sessions: MUSIC })
       })
+    }),
+
+    // ---------- N7 · Mão rápida › Neko acenando (MR4) ----------
+
+    // Quadros do aceno (0, 200, 450 e 700 ms, mais os dois picos do giro: 252 ms = +14° e 396 ms = −14°) nos 5 bichos, no dock (24 px) e com
+    // enfeites; depois pendurado e sentado (26 px, sem enfeites) e com o fone à vista (Claude trabalhando com música). Para o aceno vir:
+    // o dia salvo é o de hoje e o relógio da página passa para o dia seguinte (mouse no notch); __hold segura o fim do gesto
+    'n7-acenar': run(async () => {
+      const FRAMES = [0, 200, 252, 396, 450, 700]
+      const nextDay = () => evaluate(`(() => { const base = Date.now(); Date.now = () => base + 86400000; document.dispatchEvent(new Event('pointermove')) })()`)
+      const waveAt = async (name, { zoom = true } = {}) => {
+        let got = false
+        for (let i = 0; i < 80 && !got; i++) {
+          await sleep(50)
+          got = await evaluate(`document.getAnimations().some((a) => a.animationName === 'neko-wave')`)
+        }
+        if (!got) { console.log(`  ${name}: o aceno não apareceu (${await evaluate('JSON.stringify(window.__gestures)')})`); return false }
+        for (const ms of FRAMES) {
+          await evaluate(`document.getAnimations().filter((a) => a.animationName === 'neko-wave').forEach((a) => { a.pause(); a.currentTime = ${ms} })`)
+          await crop(`${name}-${String(ms).padStart(3, '0')}`, { zoom })
+        }
+        return true
+      }
+      for (const species of await skinIds()) {
+        for (const [tag, accessories] of [['', {}], ['-enfeites', ACC]]) {
+          await dockLoad({ settings: withNeko(DOCK, { species, accessories }) })
+          await evaluate('window.__hold = true; window.__gestures = []')
+          await crop(`n7-${species}${tag}-acenar-antes`, { zoom: false })
+          await nextDay()
+          await waveAt(`n7-${species}${tag}-acenar`)
+        }
+      }
+      for (const species of ['neko', 'raposa', 'robo']) {
+        await load({ settings: withNeko(HANG, { species }) })
+        await evaluate('window.__hold = true; window.__gestures = []')
+        await nextDay()
+        await waveAt(`n7-${species}-pendurado-acenar`, { zoom: false })
+        const { data } = await call('Page.captureScreenshot', { format: 'png', clip: { x: VW / 2 - 60, y: 0, width: 120, height: 40, scale: 4 } })
+        fs.writeFileSync(path.join(OUT, `n7-${species}-pendurado-acenar-topo.png`), Buffer.from(data, 'base64'))
+        await dockLoad({ settings: withNeko(SIT, { species }) })
+        await evaluate('window.__hold = true; window.__gestures = []')
+        await nextDay()
+        await waveAt(`n7-${species}-sentado-acenar`, { zoom: false })
+        await shotBottom(`n7-${species}-sentado-acenar-pe`, 60)
+      }
+      // com o fone à vista (Claude trabalhando e música tocando): a patinha fica por cima do fone
+      const MUSIC = MEDIA.map((m) => ({ ...m, positionAt: DAY }))
+      for (const species of ['neko', 'raposa']) {
+        await dockLoad({ settings: withNeko(DOCK, { species }), from: 'working' })
+        await host({ type: 'media', sessions: MUSIC }); await sleep(500)
+        await evaluate('window.__hold = true; window.__gestures = []')
+        await nextDay()
+        await waveAt(`n7-${species}-fone-acenar`)
+      }
+    }),
+
+    // Quando acena e quando não (só log): abertura (dia novo), mesmo dia, virada às 5 h, "Nenhum", "Só nos eventos", aceno × espreguiçar,
+    // patinha ocupada (computer use), painel aberto, aceno uma vez só e o dia gravado
+    'n7-regras': run(async () => {
+      const KEY = 'notch.neko.greeting'
+      const stored = () => evaluate(`localStorage.getItem(${JSON.stringify(KEY)})`)
+      const at = (y, mo, d, h, mi) => new Date(y, mo, d, h, mi, 0).getTime()
+      const jump = (ms) => evaluate(`(() => { Date.now = () => ${ms}; document.dispatchEvent(new Event('pointermove')) })()`)
+      const waves = () => evaluate(`window.__gestures.filter((g) => g === 'wave').length`)
+      const seen = async (label, fn, { settings = withNeko(DOCK), from = 'idle', wait = 2500 } = {}) => {
+        await dockLoad({ settings, from })
+        await evaluate('window.__gestures = []')
+        await fn()
+        await sleep(wait)
+        console.log(`  ${label}: gestos=${await evaluate('JSON.stringify(window.__gestures)')} dia salvo=${await stored()}`)
+      }
+      const DAY2 = DAY + 86400000
+      // abertura: dia novo → acena sozinho ~1,2 s depois de o Neko aparecer e grava o dia; abrir de novo no mesmo dia não acena
+      await dockLoad({ settings: withNeko(DOCK) })
+      await evaluate(`sessionStorage.setItem('__noSeed', '1'); localStorage.removeItem(${JSON.stringify(KEY)})`)
+      for (const label of ['abertura com dia novo (deve acenar uma vez)', 'abrir de novo no mesmo dia (não)']) {
+        await dockLoad({ settings: withNeko(DOCK) })
+        await evaluate(`Date.now = () => ${DAY + 2000}`) // o relógio da página é parado: anda os 1,2 s de espera da abertura
+        await sleep(2500)
+        console.log(`  ${label}: gestos=${await evaluate('JSON.stringify(window.__gestures)')} dia salvo=${await stored()}`)
+      }
+      await evaluate(`sessionStorage.removeItem('__noSeed')`)
+      // dia seguinte, mouse no notch
+      await seen('mesmo dia, mouse no notch (não)', () => jump(DAY + 3600000))
+      await seen('dia seguinte, mouse no notch (acena uma vez)', () => jump(DAY2))
+      await seen('dia seguinte, duas passagens do mouse (uma vez só)', async () => { await jump(DAY2); await sleep(1800); await jump(DAY2 + 1000) }, { wait: 3000 })
+      // virada às 5 h
+      await seen('04:59 do dia seguinte (não)', () => jump(at(2026, 11, 8, 4, 59)))
+      await seen('05:00 do dia seguinte (acena)', () => jump(at(2026, 11, 8, 5, 0)))
+      // escolha de Gestos
+      await seen('Nenhum (não)', () => jump(DAY2), { settings: withNeko(DOCK, { gestures: 'none' }) })
+      await seen('Só nos eventos (acena)', () => jump(DAY2), { settings: withNeko(DOCK, { gestures: 'events' }) })
+      // aceno × espreguiçar: 31 min parado deixa os dois devidos; o aceno ganha e cancela o espreguiçar
+      await seen('Também de vez em quando, 24 h parado: os dois devidos (só o aceno)', () => jump(DAY2), { settings: withNeko(DOCK, { gestures: 'all' }), wait: 3500 })
+      await seen('Também de vez em quando, aceno já dado hoje, 31 min parado (só o espreguiçar)', async () => { await jump(DAY2); await sleep(1500); await evaluate('window.__gestures = []'); await jump(DAY2 + 31 * 60000) }, { settings: withNeko(DOCK, { gestures: 'all' }), wait: 3500 })
+      // patinha ocupada (computer use): não acena e o dia não é gravado
+      await seen('computer use (não acena, dia não gravado)', async () => {
+        await host({ type: 'claude', requests: [], limit: null, sessions: [sess('c1', 'trabalhando', { atividade: { tipo: 'computador', texto: 'Mexendo no computador' } })] })
+        await sleep(300)
+        await jump(DAY2)
+      }, { settings: withNeko(DOCK), from: 'working' })
+      // painel aberto: espera e acena quando fecha
+      await dockLoad({ settings: withNeko(DOCK) })
+      await evaluate('window.__gestures = []')
+      const r = await evaluate(`(() => { const b = document.querySelector(${JSON.stringify(NEKO)}).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2] })()`)
+      await mouse('mouseMoved', r[0], r[1]); await sleep(900)
+      await jump(DAY2)
+      await sleep(2500)
+      const during = await evaluate('JSON.stringify(window.__gestures)')
+      await mouse('mouseMoved', 5, VH - 5); await sleep(3500)
+      console.log(`  painel aberto e depois fechado: durante=${during} depois=${await evaluate('JSON.stringify(window.__gestures)')} (esperado: nada durante, aceno depois)`)
+      // Modo Jogo: nenhum aceno
+      await seen('Modo Jogo (não)', async () => { await host({ type: 'game', on: true }); await sleep(300); await jump(DAY2) })
+      await seen('menos movimento (não)', async () => { await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await sleep(300); await jump(DAY2) })
+      await call('Emulation.setEmulatedMedia', { features: [] })
+    }),
+
+    // 240 Hz: com o aceno devido e durante ele: nada infinito, 0 rAF, e depois dele nada sobra no DOM
+    'n7-quadros': run(async () => {
+      const all = (s) => withNeko(s, { species: 'raposa', gestures: 'all' })
+      for (const [label, settings, loader] of [['fechado', STRIP, load], ['pendurado', HANG, load], ['sentado', SIT, dockLoad], ['dock', DOCK, dockLoad]]) {
+        await loader({ settings: all(settings) })
+        await sleep(300)
+        const r0 = await evaluate('window.__raf')
+        await evaluate(`(() => { const base = Date.now(); Date.now = () => base + 86400000; document.dispatchEvent(new Event('pointermove')) })()`)
+        await sleep(900)
+        const running = await evaluate(`document.getAnimations().filter((a) => a.playState === 'running').map((a) => { const t = a.effect.getComputedTiming(); return (a.animationName || a.constructor.name) + ':' + t.iterations + 'x' + Math.round(t.duration) + 'ms' })`)
+        await sleep(1500)
+        const r1 = await evaluate('window.__raf')
+        const left = await evaluate(`[document.getAnimations().filter((a) => String(a.animationName).startsWith('neko-')).length, document.querySelectorAll('[class*="neko-gesture-"]').length]`)
+        console.log(`  aceno ${label}: rodando=${JSON.stringify(running)} raf=${r1 - r0} depois: animações-neko=${left[0]} classes=${left[1]}`)
+        await frames(`${label} depois do aceno`)
+      }
     }),
   }
 }

@@ -8,24 +8,27 @@ import { shapesBox } from '../lib/neko-accessories'
 import { NekoStyleContext, NekoWorkContext } from '../lib/neko-style'
 import { createPresence, STRETCH_WAIT_MS } from '../lib/neko-presence'
 import { demoAccepts, subscribeGesturePlay } from '../lib/neko-gesture-demo'
+import { arrivalChoice, createGreeting, GREETING_KEY } from '../lib/neko-greeting'
 
 // Gestos do Neko: um movimento curto, uma vez só (≤ 1 s, só transform e opacity, em styles/neko-gestures.css).
 // "Só nos eventos": na troca de humor (Feliz pulinho, ou pulinho duplo depois de um trabalho longo; Curioso inclina com "!";
 //   Bravo tremida; Focado óculos descem; Com sono cochila com "Zzz").
 // "Também de vez em quando": olhar pro lado ou mexer as orelhas a cada 30–60 s; balançar com a música a cada 8–12 s
 //   (com o fone à vista); espreguiçar quando o Gustavo volta ao note (timers em JS, nada em loop no CSS).
+// Aceno (wave): uma vez por dia, na primeira vez que o Neko aparece (notch aberto, janela à vista de novo ou o mouse no notch), com
+//   "Só nos eventos" e "Também de vez em quando"; ganha do espreguiçar quando os dois vencem juntos (lib/neko-greeting.ts).
 // Pausa com a janela escondida, Modo Jogo, menos movimento no sistema, painel aberto e arrasto.
 // "Ver os gestos" (Ajustes › Neko › Aparência, lib/neko-gesture-demo.ts): toca o gesto pedido em qualquer Neko à vista, mesmo com
 //   "Nenhum" e com o painel aberto (só o Neko de prévia dos Ajustes); as outras pausas valem.
 
-export type GestureName = 'hop' | 'hop2' | 'tilt' | 'shake' | 'glasses' | 'look' | 'ears' | 'stretch' | 'snooze' | 'sway'
+export type GestureName = 'hop' | 'hop2' | 'wave' | 'tilt' | 'shake' | 'glasses' | 'look' | 'ears' | 'stretch' | 'snooze' | 'sway'
 export type Box = [number, number, number, number]
 
 /** Duração de cada gesto (igual ao CSS); a classe sai um pouco depois. O cochilo são 3 "Z" de SNOOZE_Z_MS, um a cada SNOOZE_STAGGER_MS */
-export const GESTURE_MS: Record<GestureName, number> = { hop: 700, hop2: 900, tilt: 900, shake: 520, glasses: 480, look: 900, ears: 560, stretch: 800, snooze: 900, sway: 900 }
+export const GESTURE_MS: Record<GestureName, number> = { hop: 700, hop2: 900, wave: 900, tilt: 900, shake: 520, glasses: 480, look: 900, ears: 560, stretch: 800, snooze: 900, sway: 900 }
 
 /** Amplitude cheia, em unidades do viewBox 64x64 (graus na inclinação e no balanço; fração no esticar); o fitGesture reduz para caber */
-export const GESTURE_PEAK = { hop: 4, shrink: 0.08, squashX: 0.05, squashY: 0.08, tilt: 6, shake: 1.6, glasses: 5, look: 2, ears: 9, stretch: 0.08, sway: 5, snoozeRise: 2, snoozeDrift: 1 } as const
+export const GESTURE_PEAK = { hop: 4, shrink: 0.08, squashX: 0.05, squashY: 0.08, tilt: 6, shake: 1.6, glasses: 5, look: 2, ears: 9, stretch: 0.08, sway: 5, snoozeRise: 2, snoozeDrift: 1, wave: 14, waveStep: 2 } as const
 
 /** Trabalho do Claude que durou isto ou mais (do pedido ao fim) faz o pulinho duplo no lugar do simples */
 export const LONG_WORK_MS = 2 * 60_000
@@ -44,6 +47,22 @@ export const SNOOZE_STROKE = { outline: 3, ink: 1.5 } as const
 
 /** Caminho de um "Z" do cochilo */
 export const snoozePath = (z: { x: number; y: number; size: number }) => `M${z.x} ${z.y}h${z.size}l${-z.size} ${z.size}h${z.size}`
+
+/**
+ * Patinha do aceno (unidades do viewBox 64x64): cápsula de w × (bottom − top) com o centro em cx (12 de largura e x = 51: com 10 e 52,5 ela some em 24 px), na cor do corpo e contorno na cor do humor,
+ * girando em volta do pé (cx, bottom) para os dois lados (GESTURE_PEAK.wave graus); no pixel art ela anda GESTURE_PEAK.waveStep unidades
+ * para os lados no lugar de girar. Fica na lateral direita, ao lado da cabeça e acima dos olhos (mais baixa ela tapa o olho direito),
+ * dentro da caixa 2..62, e só existe durante o gesto
+ */
+export const WAVE_PAW = { cx: 51, top: 20, bottom: 34, w: 12, sw: 1.3 } as const
+
+/** Variáveis de CSS do aceno: graus do giro e deslocamento lateral (um dos dois é zero: pixel art anda, os outros giram) */
+export function waveVars(crisp: boolean): CSSProperties {
+  return { '--neko-wave': crisp ? 0 : GESTURE_PEAK.wave, '--neko-wave-step': crisp ? GESTURE_PEAK.waveStep : 0 } as CSSProperties
+}
+
+/** Espera depois de abrir o notch antes do aceno do dia: dá tempo de a configuração do host (Gestos: Nenhum) chegar */
+export const GREETING_SETTLE_MS = 1_200
 
 /** Espreguiçar devido: espera para a janela e o mouse assentarem antes da primeira tentativa, e entre as tentativas enquanto não há hora livre */
 const STRETCH_DELAY_MS = 400
@@ -198,15 +217,37 @@ let hostSubscribed = false
 // ---------- Espreguiçar: o Gustavo voltou ao note (fora do React, como o resto) ----------
 
 const presence = createPresence(() => Date.now())
-/** Até quando um espreguiçar devido espera uma hora livre (0 = nenhum devido); stretchVersion acorda quem está montado */
+/** Até quando um espreguiçar devido espera uma hora livre (0 = nenhum devido); arrivalVersion acorda quem está montado */
 let stretchUntil = 0
-let stretchVersion = 0
+let arrivalVersion = 0
 const stretchListeners = new Set<() => void>()
+
+function wakeArrival() {
+  arrivalVersion++
+  stretchListeners.forEach((l) => l())
+}
 
 function dueStretch() {
   stretchUntil = Date.now() + STRETCH_WAIT_MS
-  stretchVersion++
-  stretchListeners.forEach((l) => l())
+  wakeArrival()
+}
+
+// Aceno do dia: só o horário da próxima virada fica na memória (o mouse passando pelo notch não lê o disco).
+// waveFrom = a partir de quando o aceno devido pode tocar; waveUntil = até quando espera uma hora livre (o mesmo prazo do espreguiçar)
+const greeting = createGreeting({
+  get: () => window.localStorage.getItem(GREETING_KEY),
+  set: (day) => window.localStorage.setItem(GREETING_KEY, day),
+})
+let waveFrom = 0
+let waveUntil = 0
+let greetedOnOpen = false
+
+/** O Neko apareceu (settle = espera antes de acenar): se falta acenar hoje e ainda não há um aceno esperando, abre a espera por hora livre */
+function dueWave(now: number, settle: number) {
+  if (now < waveUntil || !greeting.pending(now)) return
+  waveFrom = now + settle
+  waveUntil = waveFrom + STRETCH_WAIT_MS
+  wakeArrival()
 }
 
 function subscribeStretch(listener: () => void) {
@@ -216,8 +257,14 @@ function subscribeStretch(listener: () => void) {
 
 /** Janela voltando a ficar à vista e interação com o notch depois de muito tempo parado (só compara horários: nada roda sozinho) */
 function watchPresence() {
-  document.addEventListener('visibilitychange', () => { if (presence.hidden(document.hidden)) dueStretch() })
-  const seen = () => { if (presence.activity()) dueStretch() }
+  document.addEventListener('visibilitychange', () => {
+    if (presence.hidden(document.hidden)) dueStretch()
+    if (!document.hidden) dueWave(Date.now(), 0)
+  })
+  const seen = () => {
+    if (presence.activity()) dueStretch()
+    dueWave(Date.now(), 0)
+  }
   // nas duas janelas de "Os dois": mexer só no dock também conta como presença
   for (const type of ['pointermove', 'pointerdown', 'keydown'] as const) onSurfaceEvent(type, seen, { capture: true, passive: true })
 }
@@ -287,10 +334,12 @@ interface GestureOptions {
   music: boolean
   /** Neko de prévia dos Ajustes: recebe o "Ver os gestos" mesmo dentro do painel aberto (os outros Nekos do painel não) */
   preview?: boolean
+  /** patinha ocupada (computer use): o aceno não vem */
+  hand?: boolean
 }
 
 /** Gesto em curso (classe neko-gesture-<nome> no grupo do bicho) ou null; forced = veio do "Ver os gestos" (vale com "Nenhum") */
-export function useNekoGesture({ mood, glasses, enabled, target, ears, music, preview = false }: GestureOptions): GestureName | null {
+export function useNekoGesture({ mood, glasses, enabled, target, ears, music, preview = false, hand = false }: GestureOptions): GestureName | null {
   const { gestures } = useContext(NekoStyleContext)
   const worked = useContext(NekoWorkContext)
   const [active, setActive] = useState<{ name: GestureName; forced: boolean } | null>(null)
@@ -299,9 +348,10 @@ export function useNekoGesture({ mood, glasses, enabled, target, ears, music, pr
   const lastMood = useRef<Mood | null>(null)
   const live = useRef(false)
   const workedRef = useRef(worked)
+  const handRef = useRef(hand)
   const host = useSyncExternalStore(subscribeHost, () => hostState)
   const quiet = useSyncExternalStore(subscribePage, pageQuiet)
-  const due = useSyncExternalStore(subscribeStretch, () => stretchVersion)
+  const due = useSyncExternalStore(subscribeStretch, () => arrivalVersion)
   const on = enabled && gestures !== 'none'
 
   // Põe o gesto em curso (no lugar do que estiver) e tira a classe um pouco depois do fim
@@ -328,12 +378,14 @@ export function useNekoGesture({ mood, glasses, enabled, target, ears, music, pr
     if (!enabled) return
     return subscribeGesturePlay((name) => {
       const inPanel = Boolean(target.current?.closest('.notch[data-open="true"]'))
+      if (name === 'wave' && handRef.current) return
       if (demoAccepts(name, { fit: { glasses, ears: ears !== null }, preview, inPanel, paused: paused(true) })) run(name, true)
     })
   }, [enabled, preview, glasses, ears, target, run])
 
   // Duração do último trabalho terminado, lida pelo efeito de baixo (declarado antes dele: o valor já é o desta renderização)
   useEffect(() => { workedRef.current = worked }, [worked])
+  useEffect(() => { handRef.current = hand }, [hand])
 
   // Troca de humor: um gesto (no próximo ciclo, fora do efeito). Ao aparecer, o Neko da tela compara com o último humor mostrado
   useEffect(() => {
@@ -379,17 +431,44 @@ export function useNekoGesture({ mood, glasses, enabled, target, ears, music, pr
     return () => window.clearTimeout(timer)
   }, [swaying, target, start])
 
-  // Espreguiçar: o Gustavo voltou ao note (janela à vista de novo, Modo Jogo acabou ou mexeu no notch depois de muito tempo parado).
-  // O espreguiçar devido espera uma hora livre (painel fechado, sem arrasto) por até STRETCH_WAIT_MS; sem nada devido, só uma checagem
+  // Aceno do dia: a primeira vez que um Neko liga os gestos depois de abrir o notch deixa o aceno devido (com a espera da abertura)
   useEffect(() => {
-    if (!on || gestures !== 'all') return
+    if (!on || greetedOnOpen) return
+    greetedOnOpen = true
+    dueWave(Date.now(), GREETING_SETTLE_MS)
+  }, [on])
+
+  // Chegada: o aceno do dia (Só nos eventos e Também de vez em quando) e o espreguiçar devido (só Também de vez em quando) esperam uma hora
+  // livre (painel fechado, sem arrasto) por até STRETCH_WAIT_MS; sem nada devido, só uma checagem. Se os dois vencem juntos, o aceno
+  // ganha e cancela o espreguiçar. O dia só é gravado quando o aceno sai (e relido na hora: a outra janela de "Os dois" pode ter acenado)
+  useEffect(() => {
+    if (!on) return
     let timer: number
+    const choose = () => arrivalChoice({
+      now: Date.now(), wavePending: greeting.pending(Date.now()), waveFrom, waveUntil, hand: handRef.current, stretchOn: gestures === 'all', stretchUntil,
+    })
     const attempt = () => {
-      if (Date.now() >= stretchUntil) return
-      if (!busy.current && !paused()) {
-        stretchUntil = 0
-        start('stretch')
+      let choice = choose()
+      if (choice === null) return
+      if (choice === 'settle') {
+        timer = window.setTimeout(attempt, Math.max(50, waveFrom - Date.now()))
         return
+      }
+      if (!busy.current && !paused()) {
+        if (choice === 'wave') {
+          if (greeting.claim(Date.now())) {
+            stretchUntil = 0
+            start('wave')
+            return
+          }
+          choice = choose() // outro Neko acenou primeiro: o espreguiçar também já foi cancelado por ele
+        }
+        if (choice === 'stretch') {
+          stretchUntil = 0
+          start('stretch')
+          return
+        }
+        if (choice === null) return
       }
       timer = window.setTimeout(attempt, STRETCH_RETRY_MS)
     }

@@ -5,7 +5,7 @@ import type { GestureName } from '../hooks/use-neko-gesture'
 // O hook decide se o gesto vale para aquele Neko (óculos, orelhas) e quais pausas ainda valem (menos movimento, Modo Jogo, janela escondida).
 
 /** Ordem em que o teste toca os gestos */
-export const DEMO_ORDER: readonly GestureName[] = ['hop', 'hop2', 'tilt', 'shake', 'glasses', 'look', 'ears', 'stretch', 'snooze', 'sway']
+export const DEMO_ORDER: readonly GestureName[] = ['hop', 'hop2', 'wave', 'tilt', 'shake', 'glasses', 'look', 'ears', 'stretch', 'snooze', 'sway']
 
 /** Espera entre o fim de um gesto e o começo do próximo */
 export const DEMO_GAP_MS = 1_500
@@ -14,6 +14,7 @@ export const DEMO_GAP_MS = 1_500
 export const DEMO_LABEL: Record<GestureName, string> = {
   hop: 'Pulinho',
   hop2: 'Pulinho duplo',
+  wave: 'Acenar',
   tilt: 'Inclinar com "!"',
   shake: 'Tremer',
   glasses: 'Óculos descendo',
@@ -58,7 +59,7 @@ export interface DemoStep {
   total: number
 }
 
-/** Linha de andamento: "Agora: Pulinho (1 de 10)" */
+/** Linha de andamento: "Agora: Pulinho (1 de 11)" */
 export const demoText = (step: DemoStep): string => `Agora: ${DEMO_LABEL[step.name]} (${step.index + 1} de ${step.total})`
 
 // ---------- Canal: quem assina recebe o gesto a tocar ----------

@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { motion } from 'motion/react'
-import { drawnBox, earPivot, fitGesture, gestureVars, SNOOZE_STROKE, SNOOZE_Z, snoozePath, useNekoGesture } from '../hooks/use-neko-gesture'
+import { drawnBox, earPivot, fitGesture, gestureVars, SNOOZE_STROKE, SNOOZE_Z, snoozePath, useNekoGesture, WAVE_PAW, waveVars } from '../hooks/use-neko-gesture'
 import { MOODS, type Mood } from '../lib/moods'
 import { useMoodStyle } from '../lib/neko-style'
 import { NEKO_NAME, NO_LOOK, type NekoLook } from '../lib/neko'
@@ -66,7 +66,7 @@ export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, anim
   const svgRef = useRef<SVGSVGElement>(null)
   const ears = useMemo(() => earPivot(skin), [skin])
   // o fone à vista faz o Neko balançar com a música
-  const gesture = useNekoGesture({ mood, glasses: look.glasses, enabled: !animated && !ghost, target: svgRef, ears, music: look.headphones, preview })
+  const gesture = useNekoGesture({ mood, glasses: look.glasses, enabled: !animated && !ghost, target: svgRef, ears, music: look.headphones, preview, hand: look.mouse })
   const gestureStyle = gesture ? gestureVars(fitGesture(drawnBox(skin, mood, shown), size), ears) : undefined
 
   const motionClass = !animated || ghost
@@ -134,6 +134,9 @@ export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, anim
       {/* "!" do Curioso: só durante a inclinação (no pendurado ficaria de cabeça pra baixo) */}
       {gesture === 'tilt' && !bare && <WaitMark color={color} />}
 
+      {/* patinha do aceno: por cima de tudo (do fone também), só durante o gesto; pendurado e sentado acenam igual */}
+      {gesture === 'wave' && <WavePaw color={color} bodyFill={bodyFill} crisp={skin.crisp === true} />}
+
       {/* "Zzz" do cochilo: o Z girado meia-volta continua um Z, então vale também no pendurado (de cabeça pra baixo) */}
       {gesture === 'snooze' && <SnoozeZs color={color} />}
 
@@ -154,6 +157,17 @@ function WaitMark({ color }: { color: string }) {
       <path d="M6.5 4.4 L6.5 10.2" stroke="#17151F" strokeWidth="3.6" />
       <path d="M6.5 4.4 L6.5 10.2" stroke={color} strokeWidth="2" />
       <circle cx="6.5" cy="14.2" r="1.35" fill={color} stroke="#17151F" strokeWidth="1.1" />
+    </g>
+  )
+}
+
+// Patinha do aceno: cápsula ao lado da cabeça, à direita e acima dos olhos, na cor do corpo e contorno na cor do humor; gira em volta do pé duas idas e voltas
+// (no pixel art anda para os lados) e entra e sai por opacity (styles/neko-gestures.css)
+function WavePaw({ color, bodyFill, crisp }: { color: string; bodyFill: string; crisp: boolean }) {
+  const { cx, top, bottom, w, sw } = WAVE_PAW
+  return (
+    <g className="neko-gesture-paw" style={waveVars(crisp)}>
+      <rect x={cx - w / 2} y={top} width={w} height={bottom - top} rx={crisp ? 2 : w / 2} fill={bodyFill} stroke={color} strokeWidth={sw} />
     </g>
   )
 }

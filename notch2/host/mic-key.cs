@@ -1,4 +1,4 @@
-// Atalho global do mudo do microfone (Ctrl+Alt+M ou Pause) pelo RegisterHotKey, numa janela de mensagens própria (molde do dock.cs).
+// Atalho global (mudo do microfone: Ctrl+Alt+M ou Pause; cartão do Claude: Ctrl+Alt+Enter e Ctrl+Alt+Backspace) pelo RegisterHotKey, numa janela de mensagens própria (molde do dock.cs).
 // NÃO é gancho de teclado: o Windows só avisa esta combinação, nenhuma outra tecla passa por aqui. Nada vai para log, arquivo ou interface além do "apertou".
 // Autossuficiente: não usa os tipos dos outros .cs do host. Compila no Add-Type do PowerShell 5.1 (C# 5: sem ?., $"" nem out var). Referencia WindowsBase (Dispatcher).
 // Usar só na thread da janela do host (as mensagens chegam pelo laço dela).
@@ -11,16 +11,24 @@ namespace Notch2.MicKey {
     /// <summary>Combinação de teclas do atalho: o texto do config (ctrlAltM, pause) vira modificadores e tecla virtual. Sem Windows nenhum (testável)</summary>
     public static class Spec {
         public const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;   // NOREPEAT: segurar a tecla não fica ligando e desligando o mudo
-        public const uint VK_M = 0x4D, VK_PAUSE = 0x13;
+        public const uint VK_M = 0x4D, VK_PAUSE = 0x13, VK_RETURN = 0x0D, VK_BACK = 0x08;
 
         /// <summary>Valores aceitos (os de Ajustes; "off" = sem atalho)</summary>
         public static readonly string[] Names = new string[] { "off", "ctrlAltM", "pause" };
+
+        /// <summary>
+        /// Atalhos do cartão de permissão do Claude (ask-keys.ps1): Ctrl+Alt+Enter permite, Ctrl+Alt+Backspace nega. NÃO fazem parte de Names (não são opções do microfone)
+        /// e só entram por TryParse. Não usam letra porque Ctrl+Alt é o mesmo que AltGr em teclado com AltGr
+        /// </summary>
+        public const string AskAllow = "ctrlAltEnter", AskDeny = "ctrlAltBackspace";
 
         /// <summary>modifiers e tecla do atalho; false para "off" e para qualquer texto desconhecido</summary>
         public static bool TryParse(string name, out uint modifiers, out uint vk) {
             modifiers = 0; vk = 0;
             if (name == "ctrlAltM") { modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT; vk = VK_M; return true; }
             if (name == "pause") { modifiers = MOD_NOREPEAT; vk = VK_PAUSE; return true; }
+            if (name == AskAllow) { modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT; vk = VK_RETURN; return true; }
+            if (name == AskDeny) { modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT; vk = VK_BACK; return true; }
             return false;
         }
     }
@@ -61,7 +69,7 @@ namespace Notch2.MicKey {
         IntPtr hwnd;
         bool hotkeyOn;
 
-        /// <summary>Combinação pedida (ctrlAltM, pause)</summary>
+        /// <summary>Combinação pedida (ctrlAltM, pause; no cartão do Claude, ctrlAltEnter e ctrlAltBackspace)</summary>
         public readonly string Name;
         /// <summary>O Windows aceitou a combinação</summary>
         public bool Registered { get { return hotkeyOn && hwnd != IntPtr.Zero; } }

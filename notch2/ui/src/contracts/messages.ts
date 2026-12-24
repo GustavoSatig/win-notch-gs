@@ -31,6 +31,7 @@ import type { TrayCloseState, TrayItem } from '../lib/tray'
 import type { DriveEjectReason, DriveItem, PrivacyUse } from '../lib/system-icons'
 import type { WinKeyReason, WinKeyState } from '../lib/winkey'
 import type { MicKeyReason, MicKeyState, MicSource } from '../lib/mic'
+import type { AskKeyAction, AskKeysState } from '../lib/ask-keys'
 import type { WindowAction, WindowItem, WindowsViewReason } from '../lib/windows-view'
 import type { ChatModel, ChatState } from '../lib/chat'
 import type { WorkMark, WorkState } from '../lib/work'
@@ -140,6 +141,10 @@ export type HostMessage =
   | { type: 'micState'; muted: boolean | null; source: MicSource }
   /** estado do atalho do mudo (capacidade micKey): mandado quando muda e ao abrir a interface. conflict = o Windows recusou, outro programa já usa a combinação */
   | { type: 'micKey'; state: MicKeyState; reason: MicKeyReason | null }
+  /** Ctrl+Alt+Enter (allow) ou Ctrl+Alt+Backspace (deny) apertado com o cartão de permissão na tela (capacidade askKeys): o host só avisa, a interface confere de novo o que está na tela e decide */
+  | { type: 'askKey'; id: string; action: AskKeyAction }
+  /** estado dos atalhos do cartão (capacidade askKeys): mandado quando muda e ao abrir a interface. conflict = o Windows recusou, outro programa já usa a combinação (reason diz qual tecla) */
+  | { type: 'askKeysState'; state: AskKeysState; reason: string | null }
   | { type: 'tray'; items: TrayItem[]; full?: boolean }
   /** como anda o "Fechar" de um item da bandeja (resposta ao trayClose e ao trayKill) */
   | { type: 'trayCloseState'; id: string; state: TrayCloseState }
@@ -244,6 +249,8 @@ export type UiMessage =
   | { type: 'micMute'; on: boolean }
   /** inverte o mudo do microfone do sistema (comando do launcher e chip "Mudo"); o host responde com micState */
   | { type: 'micToggle' }
+  /** o pedido do Claude que está na tela e se permitir vale (`allow`): o host registra Ctrl+Alt+Backspace (nega) e, com allow, Ctrl+Alt+Enter (permite). `id` null solta tudo. O host confere que o pedido existe */
+  | { type: 'askKeys'; id: string | null; allow: boolean }
   | { type: 'soundTest' }
   | { type: 'micTest'; on: boolean }
   | { type: 'micRecord' }

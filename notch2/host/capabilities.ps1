@@ -85,6 +85,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     fileSearch    = { [bool]('Notch2.Files.Search' -as [type]) }   # busca de arquivos (prefixo "/" da aba Apps): o file-search.cs compilou; com o serviço Windows Search parado a própria busca responde "unavailable"
     winKey        = { [bool]('Notch2.WinKey.Hook' -as [type]) }
     micKey        = { [bool]('Notch2.MicKey.Hotkey' -as [type]) -and [bool]('Notch2.Sound.Devices' -as [type]) }   # mudo do microfone: atalho (mic-key.cs) e leitura do mudo (audio.cs); sem eles somem o atalho, o chip "Mudo" e o comando do launcher
+    askKeys       = { [bool]('Notch2.MicKey.Hotkey' -as [type]) -and [bool]('Notch2.MicKey.Spec' -as [type]) -and [bool](('Notch2.MicKey.Spec' -as [type]).GetField('AskAllow')) }   # atalhos do cartão do Claude: Ctrl+Alt+Enter e Ctrl+Alt+Backspace (ask-keys.ps1 sobre o mic-key.cs)
     keyOsd        = { [bool]('Notch2.KeyOsd.Hook' -as [type]) }   # aviso próprio das teclas de volume (osd-keys.cs); sem o tipo, a opção some dos Ajustes
     tray          = { [bool]('Notch2.Tray.Registry' -as [type]) }
     trayMenu      = { [bool]('Notch2.TraySpy.Spy' -as [type]) -and [Notch2.TraySpy.Spy]::Running -and [Notch2.TraySpy.Spy]::IsOnTop() }   # espiã da bandeja ligada e é a primeira Shell_TrayWnd (menu do app e Fechar na bandeja); muda ao ligar/desligar o ajuste (tray.ps1 refaz)

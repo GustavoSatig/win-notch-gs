@@ -1,6 +1,7 @@
 import { AppWindow, Check, CheckCheck, Pencil, ShieldAlert, SquareTerminal, X } from 'lucide-react'
 import type { MouseEvent } from 'react'
 import { HoldButton } from './hold-button'
+import { ASK_KEY_NAMES } from '../lib/ask-keys'
 
 export type PermissionDecision = 'permitir' | 'negar' | 'terminal'
 
@@ -22,10 +23,25 @@ interface PermissionActionsProps {
   onHold?: () => void
   /** muda quando o pedido muda: o botão de segurar zera */
   holdKey?: string
+  /** quais atalhos de teclado valem agora (Ctrl+Alt+Enter permite, Ctrl+Alt+Backspace nega): a dica aparece no botão e no balão dele */
+  keyHints?: { allow: boolean; deny: boolean }
+}
+
+// A dica da tecla dentro do botão: só aparece com o atalho valendo
+function KeyHint({ symbol, tone }: { symbol: string; tone: 'allow' | 'deny' }) {
+  return (
+    <kbd
+      aria-hidden
+      data-key-hint={tone}
+      className={`ml-0.5 rounded px-1 font-sans text-[11px] leading-[14px] font-semibold ${tone === 'allow' ? 'bg-emerald-950/20 text-emerald-950/75' : 'bg-white/10 text-rose-200/80'}`}
+    >
+      {symbol}
+    </kbd>
+  )
 }
 
 // Botões do pedido de permissão: Permitir / Negar (com o lápis do motivo) / responder no terminal
-export function PermissionActions({ onDecide, size = 'md', where = 'terminal', onReason, reasonOpen = false, onAlways, alwaysOpen = false, danger = false, onHold, holdKey }: PermissionActionsProps) {
+export function PermissionActions({ onDecide, size = 'md', where = 'terminal', onReason, reasonOpen = false, onAlways, alwaysOpen = false, danger = false, onHold, holdKey, keyHints }: PermissionActionsProps) {
   const pad = size === 'sm' ? 'h-7 px-3 text-[12px]' : 'h-8 px-3.5 text-[12.5px]'
   const click = (decision: PermissionDecision | 'reason') => (event: MouseEvent) => {
     event.stopPropagation()
@@ -45,11 +61,14 @@ export function PermissionActions({ onDecide, size = 'md', where = 'terminal', o
       ) : (
         <button
           type="button"
+          title={keyHints?.allow ? `Permitir (${ASK_KEY_NAMES.allow})` : undefined}
+          aria-keyshortcuts={keyHints?.allow ? 'Control+Alt+Enter' : undefined}
           onClick={click('permitir')}
           className={`${pad} flex items-center gap-1.5 rounded-full bg-emerald-400 font-semibold text-emerald-950 transition hover:bg-emerald-300 active:scale-95`}
         >
           <Check size={14} strokeWidth={2.6} />
           Permitir
+          {keyHints?.allow && <KeyHint symbol="↵" tone="allow" />}
         </button>
       )}
       {onAlways && !danger && (
@@ -69,11 +88,14 @@ export function PermissionActions({ onDecide, size = 'md', where = 'terminal', o
       )}
       <button
         type="button"
+        title={keyHints?.deny ? `Negar (${ASK_KEY_NAMES.deny})` : undefined}
+        aria-keyshortcuts={keyHints?.deny ? 'Control+Alt+Backspace' : undefined}
         onClick={click('negar')}
         className={`${pad} flex items-center gap-1.5 rounded-full bg-white/[0.08] font-semibold text-rose-300 transition hover:bg-rose-500/20 active:scale-95`}
       >
         <X size={14} strokeWidth={2.6} />
         Negar
+        {keyHints?.deny && <KeyHint symbol="⌫" tone="deny" />}
       </button>
       {onReason && (
         <button

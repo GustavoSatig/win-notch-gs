@@ -53,6 +53,8 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   keyOsd: 'skip',
   micKey: 'skip',
   micState: 'skip',
+  askKey: 'skip',
+  askKeysState: 'skip',
   media: 'mirror',
   micTest: 'skip',
   miniPower: 'skip',
@@ -179,6 +181,7 @@ export const RELAY_KIND: Record<UiMessage['type'], RelayKind> = {
   mediaFocus: 'drop',
   meetingOpen: 'drop',
   micMute: 'relay',
+  askKeys: 'drop', // qual pedido do Claude está na tela do PC: só o notch do PC registra as teclas; o celular nunca
   micToggle: 'drop', // inverte o mudo do microfone do PC: o celular não liga nem desliga o microfone da sala
   micRecord: 'drop',
   micTest: 'drop',
@@ -289,6 +292,7 @@ export const REMOTE_CAPS: Record<Capability, RemoteCap> = {
   winKey: 'off',
   keyOsd: 'off',
   micKey: 'off',
+  askKeys: 'off',
   tray: 'off',
   trayMenu: 'off',
   drives: 'off',

@@ -1059,3 +1059,9 @@
 - Testes: build e lint ok, interface 1289; cenas `abas-icones`, `agentes-relance`, `abas-topo`, `claude-perigo-notch`, `claude-plano-notch`, `celular-notch-agentes` e `superficie-dupla` sem ERRADO.
 - Falta ver no notch real: o ponto deslizando a 240 Hz.
   → desfazer: `git revert` do commit
+
+## 23/12/2026 (ThinkPad): Claude › Atalho para permitir e negar
+- **Claude › Atalho para permitir e negar (parte 4 de 4)** (`#119`): com o cartão na tela, Ctrl+Alt+Backspace nega e Ctrl+Alt+Enter permite. O Permitir só vale com o cartão parado há 1,5 s, o comando inteiro à vista e sem perigo. As teclas só ficam presas enquanto o pedido existe (`host/ask-keys.ps1`, `RegisterHotKey`, sem gancho de teclado) e são soltas em jogo, tela cheia e com anti-cheat. Desliga em Ajustes › Teclado. No Linux ainda não tem.
+- Testes: build e lint ok, interface 1304, Linux 264, host (62 arquivos) ok menos `remoto.test.ps1` (falha antiga); `bandeja-menu.test.ps1` falhou o limite de CPU com a máquina carregada e passou sozinho; cenas `claude-atalho-*`, `claude-perigo-notch`, `claude-plano-notch`, `ajustes-teclado` e `microfone` sem ERRADO.
+- Falta: apertar as teclas de verdade num pedido real do Claude Code.
+  → desfazer: `git revert` do commit

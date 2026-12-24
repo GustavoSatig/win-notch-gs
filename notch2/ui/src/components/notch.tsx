@@ -30,6 +30,7 @@ import { NekoSkinProvider } from './neko-skin-provider'
 import { finishedWorkMs, formatLimitUntil, moodFor, questionPeekHeight } from '../lib/claude'
 import { currentAsk, permissionHeight, planPeekHeightGuess, surfaceRequest } from '../lib/ask'
 import { useAskExtra } from '../hooks/use-ask-extra'
+import { useAskKeys } from '../hooks/use-ask-keys'
 import type { ClaudeSessionOrigin } from '../lib/integration'
 import { onHostMessage, send } from '../lib/bridge'
 import type { OpenMenu } from '../lib/menus'
@@ -96,7 +97,7 @@ import { useTray } from '../hooks/use-tray'
 import { CapabilitiesContext, useCapabilities } from '../hooks/use-capabilities'
 import { useDockWindow } from '../hooks/use-dock-window'
 import { ModulesContext, useActiveModules } from '../hooks/use-modules'
-import { can, canDockWindow } from '../lib/capabilities'
+import { can, canAskKeys, canDockWindow } from '../lib/capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
 import { panelView, type PanelTarget } from '../lib/shell'
 import { currentPane, panelCeiling, panelHeight, type PanelPlace } from '../lib/panel-size'
@@ -698,6 +699,17 @@ export function Notch() {
     return () => window.clearTimeout(timer)
   }, [armKey])
   const armed = !armKey || armedKey === armKey
+  // Ctrl+Alt+Enter permite e Ctrl+Alt+Backspace nega o cartão de permissão (o host só registra a tecla; use-ask-keys.ts confere de novo o que está na tela)
+  const askKeys = useAskKeys({
+    on: canAskKeys(capabilities) && settings.askKeys,
+    ask,
+    shown: card === 'permission' || dockSideKind === 'permission',
+    inCall,
+    extraOpen: askExtra.reasonOpen || askExtra.alwaysOpen,
+    armed,
+    onAllow: (request) => decide(request, 'permitir'),
+    onDeny: (request) => decide(request, 'negar'),
+  })
 
   usePanelClose(closePanel, heldOpen)
 
@@ -1011,6 +1023,7 @@ export function Notch() {
             onCloseAlways={askExtra.closeAlways}
             onAlways={() => alwaysAllow(ask)}
             onTyping={setTyping}
+            keyHints={askKeys}
           />
         )),
     question: (

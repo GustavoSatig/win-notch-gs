@@ -52,7 +52,7 @@ foreach ($fn in 'Start-ClaudeWatchers', 'Stop-ClaudeWatchers') { Set-Item -Path 
 $allFalse = @{}
 foreach ($k in $CAPABILITY_DETECTORS.Keys) { $allFalse[$k] = { $false } }
 $caps = Get-HostCapabilities -Detectors $allFalse
-Check 'capacidades: as 41 chaves existem' $caps.Count 41
+Check 'capacidades: as 42 chaves existem' $caps.Count 42
 Check 'capacidades: dockWindow tem detector' $caps.Contains('dockWindow') $true
 Check 'capacidades: quickSettings tem detector' $caps.Contains('quickSettings') $true
 Check 'capacidades: dockTop tem detector' $caps.Contains('dockTop') $true

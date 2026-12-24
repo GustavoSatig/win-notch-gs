@@ -27,6 +27,7 @@ export type Capability =
   | 'winKey'
   | 'keyOsd'
   | 'micKey'
+  | 'askKeys'
   | 'tray'
   | 'trayMenu'
   | 'drives'
@@ -58,6 +59,14 @@ export const DEFAULT_CAPABILITIES: Capabilities = { platform: 'windows', shell: 
 
 export function can(capabilities: Capabilities, capability: Capability): boolean {
   return capabilities.caps[capability] !== false
+}
+
+/**
+ * Os atalhos do cartão do Claude (Ctrl+Alt+Enter e Ctrl+Alt+Backspace) só existem quando o host diz que sabe registrá-los: chave ausente vale false
+ * (host antigo e Linux não sabem), ao contrário das outras capacidades
+ */
+export function canAskKeys(capabilities: Capabilities): boolean {
+  return capabilities.caps.askKeys === true
 }
 
 /**

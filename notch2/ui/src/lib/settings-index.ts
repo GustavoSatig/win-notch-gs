@@ -71,6 +71,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'keys.tray': { page: 'keys', label: 'Win+B: bandeja', keywords: 'win windows iniciar start tecla atalho super bandeja icones segundo plano', caps: ['winKey', 'tray'] },
   'keys.volume': { page: 'keys', label: 'Teclas de volume', keywords: 'volume mudo osd barra som tecla fn mute indicador aviso windows', caps: ['keyOsd'] },
   'keys.mic': { page: 'keys', label: 'Mudo do microfone', keywords: 'microfone mic mudo mute silenciar atalho ctrl alt m pause teams reuniao chamada tecla', caps: ['micKey'] },
+  'keys.askKeys': { page: 'keys', label: 'Atalhos do pedido do Claude', keywords: 'claude pedido permissao permitir negar atalho ctrl alt enter backspace teclado cartao aprovar', caps: ['askKeys'] },
   'keys.tasks': { page: 'keys', label: 'Win+Tab: visão de tarefas do notch', keywords: 'win windows tab tarefas janelas alt visao task view grade tecla atalho super', caps: ['winKey', 'windowsView'] },
   'keys.altTab': { page: 'keys', label: 'Alt+Tab: faixa de janelas do notch', keywords: 'alt tab trocar janelas faixa seletor atalho tecla windows anticheat', caps: ['winKey', 'windowsView'] },
   'keys.digits': { page: 'keys', label: 'Win+1…9: apps do dock', keywords: 'win windows iniciar start tecla atalho super numero numeros digitos dock barra apps abrir', caps: ['winKey'] },

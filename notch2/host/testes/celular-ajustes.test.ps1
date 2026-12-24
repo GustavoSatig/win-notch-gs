@@ -87,10 +87,10 @@ function Patch([string]$json) { From-Json $json }
 # Um config cheio: o que o celular não pode tocar tem valores fora do padrão
 $FULL = '{"modo":"notch","tamanho":"M","fino":false,"som":true,"foco":25,"reunioes":true,"filaAuto":true,"abrirPainel":"passar",
  "celular":{"ligado":true,"notchInteiro":true},"api":{"ligada":true},"teclaWin":{"ligado":true,"altTab":true},
- "dock":{"esconderBarra":true,"reservar":false,"reservarNeko":true,"borda":"topo"},"esconderBarra":true,"avisoTeclas":false,"desktopClique":true,"usoAoVivo":false,
+ "dock":{"esconderBarra":true,"reservar":false,"reservarNeko":true,"borda":"topo"},"esconderBarra":true,"avisoTeclas":false,"atalhoPedido":false,"desktopClique":true,"usoAoVivo":false,
  "contasUso":{"0123456789ab":"Pessoal"},"controle":{"ordem":["wifi","volume"],"ocultos":[]},
  "modulos":{"claude":true,"ia":true,"trabalho":true,"docker":true}}'
-$OUTSIDE = 'celular', 'api', 'teclaWin', 'dock', 'atalhos', 'contasUso', 'controle', 'esconderBarra', 'avisoTeclas', 'desktopClique', 'usoAoVivo', 'posicao', 'telas', 'tela'
+$OUTSIDE = 'celular', 'api', 'teclaWin', 'dock', 'atalhos', 'contasUso', 'controle', 'esconderBarra', 'avisoTeclas', 'atalhoPedido', 'desktopClique', 'usoAoVivo', 'posicao', 'telas', 'tela'
 function Outside($s) { ($OUTSIDE | ForEach-Object { "$_=" + (Json $s[$_]) }) -join '|' }
 
 # ---------- 1. {thin:true}: só o fino muda, o resto de fora fica idêntico ----------
@@ -233,6 +233,16 @@ Check 'sem configuração carregada: nada é gravado' $script:saves 0
 # ---------- 11. o Invoke-UiMessage ignora tipo desconhecido (notchConfigPatch vindo da interface do PC) ----------
 $src = [IO.File]::ReadAllText((Join-Path $HOST_DIR 'notch2.ps1'))
 Check 'Invoke-UiMessage não tem tratador de notchConfigPatch' ($src -match "'notchConfigPatch'\s*\{") $false
+
+# ---------- 12. atalhoPedido (ask-keys.ps1): lido com padrão ligado, mandado à interface como askKeys; o celular nunca mexe ----------
+Check 'atalhoPedido: sem a chave vale ligado; false desliga; lixo vale o padrão' @((Read-Case '{}').atalhoPedido, (Read-Case '{"atalhoPedido":false}').atalhoPedido, (Read-Case '{"atalhoPedido":"nao"}').atalhoPedido, (Read-Case '{"atalhoPedido":0}').atalhoPedido) @($true, $false, $true, $true)
+$script:notchSettings = Read-Case '{"atalhoPedido":false}'; $script:sent.Clear()
+Send-NotchSettings
+Check 'atalhoPedido: a interface recebe askKeys com o valor salvo' @(@($script:sent | Where-Object { $_.type -eq 'notchConfig' })[0].askKeys) @($false)
+$script:notchSettings = Read-Case ''; $script:sent.Clear()
+Send-NotchSettings
+Check 'atalhoPedido: sem config na máquina a interface recebe askKeys ligado' @(@($script:sent | Where-Object { $_.type -eq 'notchConfig' })[0].askKeys) @($true)
+Check 'atalhoPedido: o patch do celular não tem a chave (nem askKeys)' @(((Get-Content (Join-Path $HOST_DIR 'phone-settings.ps1') -Raw) -match 'atalhoPedido|askKeys')) @($false)
 
 Remove-Item -Recurse -Force $TMP -ErrorAction SilentlyContinue
 if ($script:failures -gt 0) { Write-Host "`n$($script:failures) falha(s)." -ForegroundColor Red; exit 1 }

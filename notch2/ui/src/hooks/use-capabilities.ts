@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { onHostMessage } from '../lib/bridge'
-import { can, canDockWindow, DEFAULT_CAPABILITIES, type Capabilities, type Capability } from '../lib/capabilities'
+import { can, canAskKeys, canDockWindow, DEFAULT_CAPABILITIES, type Capabilities, type Capability } from '../lib/capabilities'
 
 // O que o host sabe fazer: ele manda ao iniciar. Sem a mensagem (host antigo) vale tudo
 export const CapabilitiesContext = createContext<Capabilities>(DEFAULT_CAPABILITIES)
@@ -33,6 +33,11 @@ export function useSystemName(): string {
 /** Este recurso existe neste host? (lê o contexto) */
 export function useCan(capability: Capability): boolean {
   return can(useContext(CapabilitiesContext), capability)
+}
+
+/** O host registra os atalhos do cartão do Claude? (chave ausente = não) */
+export function useAskKeysCap(): boolean {
+  return canAskKeys(useContext(CapabilitiesContext))
 }
 
 /** O host sabe abrir a segunda janela do modo "Os dois"? (chave ausente = não) */

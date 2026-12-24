@@ -1,13 +1,15 @@
-import { AppWindow, Bell, GalleryHorizontal, Hash, Keyboard, Layers, Mic, PanelsTopLeft, Shield, SlidersHorizontal, Volume2 } from 'lucide-react'
+import { AppWindow, Bell, GalleryHorizontal, Hash, Keyboard, Layers, Mic, PanelsTopLeft, Shield, ShieldCheck, SlidersHorizontal, Volume2 } from 'lucide-react'
 import { DescribedOption, Segmented, type SettingsPageProps } from './settings-parts'
 import { OptionRow, Switch } from './option-row'
 import { useWinKey } from '../hooks/use-win-key'
-import { useCan } from '../hooks/use-capabilities'
+import { useAskKeysCap, useCan } from '../hooks/use-capabilities'
 import { useModule } from '../hooks/use-modules'
 import { useMicKey } from '../hooks/use-mic'
+import { useAskKeysState } from '../hooks/use-ask-keys'
 import type { WinKeySettings } from '../lib/settings'
 import type { WinKeyReason } from '../lib/winkey'
 import { MIC_HOTKEY_OPTIONS, micKeyStatus, type MicHotkey } from '../lib/mic'
+import { askKeysStatus } from '../lib/ask-keys'
 
 const PAUSE_REASON: Record<WinKeyReason, string> = {
   game: 'Modo Jogo',
@@ -27,6 +29,7 @@ export function SettingsKeys({ settings, onChange }: SettingsPageProps) {
   const canWin = useCan('winKey') // captura da tecla Win (as linhas dela somem sem ela)
   const canKeyOsd = useCan('keyOsd') // aviso próprio das teclas de volume (só no Windows com o gancho carregado)
   const canMicKey = useCan('micKey') // atalho do mudo do microfone (RegisterHotKey; só no Windows)
+  const canAskKeys = useAskKeysCap() // atalhos do cartão do Claude (RegisterHotKey; só no Windows; chave ausente = não)
   const appsOn = useModule('apps') // sem o módulo Apps: a Win, Win+S e Win+B são do Windows
   const setKey = (patch: Partial<WinKeySettings>) => onChange({ ...settings, winKey: { ...winKey, ...patch } })
 
@@ -158,6 +161,7 @@ export function SettingsKeys({ settings, onChange }: SettingsPageProps) {
           />
         )}
         {canMicKey && <MicKeyRow hotkey={settings.mic.hotkey} onPick={(hotkey) => onChange({ ...settings, mic: { hotkey } })} />}
+        {canAskKeys && <AskKeysRow on={settings.askKeys} onToggle={() => onChange({ ...settings, askKeys: !settings.askKeys })} />}
       </section>
     </div>
   )
@@ -185,6 +189,25 @@ function MicKeyRow({ hotkey, onPick }: { hotkey: MicHotkey; onPick: (hotkey: Mic
       <p data-mic-key-state={info.state} className={`pl-[32px] text-[11px] leading-snug ${MIC_TONE[status.tone]} ${needsAttention ? '' : 'sr-only'}`}>
         {status.text}
       </p>
+    </div>
+  )
+}
+
+// Atalhos do cartão de permissão do Claude: ligados por padrão. Só valem com o cartão na tela; um conflito (outro programa usa a combinação) ou uma pausa aparece no lugar da explicação
+function AskKeysRow({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  const info = useAskKeysState()
+  const status = askKeysStatus(on, info)
+  const attention = on && (status.tone === 'bad' || status.tone === 'warn')
+  return (
+    <div data-ask-keys-state={on ? info.state : 'off'} className={attention ? (status.tone === 'bad' ? '[&_p]:text-rose-300' : '[&_p]:text-amber-300') : undefined}>
+      <DescribedOption
+        icon={<ShieldCheck size={15} />}
+        label="Atalhos do pedido do Claude"
+        detail={attention ? status.text : 'Ctrl+Alt+Enter permite e Ctrl+Alt+Backspace nega o pedido na tela.'}
+        settingId="keys.askKeys"
+        on={on}
+        onToggle={onToggle}
+      />
     </div>
   )
 }

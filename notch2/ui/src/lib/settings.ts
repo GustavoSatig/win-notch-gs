@@ -203,6 +203,8 @@ export interface NotchSettings {
   keyOsd: boolean
   /** atalho do mudo do microfone (Ajustes › Teclado); só existe com a capacidade micKey */
   mic: MicSettings
+  /** Ctrl+Alt+Enter permite e Ctrl+Alt+Backspace nega o cartão do Claude (Ajustes › Teclado); só existe com a capacidade askKeys, padrão ligado */
+  askKeys: boolean
   /** duração do timer de foco */
   focusMinutes: FocusMinutes
   /** esconde a barra do Windows enquanto o notch está ligado (volta ao usar Fechar notch); cada modo lembra a sua escolha */
@@ -255,6 +257,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   sound: true,
   keyOsd: true,
   mic: DEFAULT_MIC,
+  askKeys: true,
   focusMinutes: 25,
   hideTaskbar: { notch: false, dock: true },
   desktopClick: false,
@@ -385,6 +388,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     sound: raw.sound ?? d.sound,
     keyOsd: raw.keyOsd !== false,
     mic: normalizeMic(raw.mic),
+    askKeys: raw.askKeys !== false,
     focusMinutes: raw.focusMinutes ?? d.focusMinutes,
     hideTaskbar,
     desktopClick: Boolean(raw.desktopClick),

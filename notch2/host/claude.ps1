@@ -48,6 +48,7 @@ function Update-Claude([switch]$Force) {
         $json = '{"type":"claude","sessions":[' + ($sessions -join ',') + '],"requests":[' + ($requestList -join ',') + '],"limit":' + $limitJson + '}'
         Send-ToUiJson $json 'claude'
         Update-QueueDispatch -IfSessionsChanged   # sessão abriu/fechou: destinos da fila
+        if (Get-Command Sync-AskKeys -ErrorAction SilentlyContinue) { Sync-AskKeys }   # o pedido sumiu do disco: solta Ctrl+Alt+Enter e Ctrl+Alt+Backspace na hora (ask-keys.ps1)
     } catch { Write-NotchLog "Claude: $_" }
 }
 

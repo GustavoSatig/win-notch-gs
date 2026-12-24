@@ -39,9 +39,11 @@ interface PermissionPeekProps {
   onOpenAlways?: () => void
   onCloseAlways?: () => void
   onTyping?: (typing: boolean) => void
+  /** quais atalhos (Ctrl+Alt+Enter permite, Ctrl+Alt+Backspace nega) valem agora: a dica aparece nos botões. Em chamada não há atalho */
+  keyHints?: { allow: boolean; deny: boolean }
 }
 
-export function PermissionPeek({ request, onDecide, onAlways, onOpen, discreet = false, reasonOpen = false, onOpenReason, onCloseReason, alwaysOpen = false, onOpenAlways, onCloseAlways, onTyping }: PermissionPeekProps) {
+export function PermissionPeek({ request, onDecide, onAlways, onOpen, discreet = false, reasonOpen = false, onOpenReason, onCloseReason, alwaysOpen = false, onOpenAlways, onCloseAlways, onTyping, keyHints }: PermissionPeekProps) {
   const danger = isDangerous(request)
   const where = request.origin === 'desktop' ? 'app' : 'terminal'
   if (discreet) {
@@ -89,6 +91,7 @@ export function PermissionPeek({ request, onDecide, onAlways, onOpen, discreet =
       onHold={danger ? () => onDecide('permitir') : undefined}
       onDecide={(d) => onDecide(d)}
       where={where}
+      keyHints={extra ? undefined : keyHints}
       onReason={canReason ? (reasonShown ? onCloseReason : onOpenReason) : undefined}
       reasonOpen={reasonShown}
       onAlways={canAlwaysNow ? (alwaysShown ? onCloseAlways : onOpenAlways) : undefined}

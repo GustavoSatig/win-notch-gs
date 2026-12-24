@@ -1,5 +1,5 @@
-// Atalho global (mudo do microfone: Ctrl+Alt+M ou Pause; cartão do Claude: Ctrl+Alt+Enter e Ctrl+Alt+Backspace) pelo RegisterHotKey, numa janela de mensagens própria (molde do dock.cs).
-// NÃO é gancho de teclado: o Windows só avisa esta combinação, nenhuma outra tecla passa por aqui. Nada vai para log, arquivo ou interface além do "apertou".
+// Atalho global (mudo do microfone: Ctrl+Alt+M ou Pause; cartão do Claude: Ctrl+Alt+Enter, Ctrl+Alt+Backspace e Ctrl+Alt+1 a 6) pelo RegisterHotKey, numa janela de mensagens própria (molde do dock.cs).
+// NÃO é gancho de teclado: o Windows só avisa esta combinação, nenhuma outra tecla passa por aqui. No aperto lê só se os dois Alts estão apertados (Alt), para separar o Alt da esquerda do AltGr. Nada vai para log, arquivo ou interface além do "apertou".
 // Autossuficiente: não usa os tipos dos outros .cs do host. Compila no Add-Type do PowerShell 5.1 (C# 5: sem ?., $"" nem out var). Referencia WindowsBase (Dispatcher).
 // Usar só na thread da janela do host (as mensagens chegam pelo laço dela).
 using System;
@@ -22,6 +22,22 @@ namespace Notch2.MicKey {
         /// </summary>
         public const string AskAllow = "ctrlAltEnter", AskDeny = "ctrlAltBackspace";
 
+        /// <summary>
+        /// Opções da pergunta do Claude (ask-keys.ps1): ctrlAlt1 a ctrlAlt6, os números de cima das letras. Também fora de Names. Aqui o Ctrl+Alt do AltGr importa
+        /// (AltGr+2 digita ²): quem recebe o aperto confere o lado do Alt em Hotkey.Alt
+        /// </summary>
+        public const string AskOption = "ctrlAlt";
+        public const int AskOptions = 6;
+
+        /// <summary>De que lado veio o Alt: nenhum (mensagem atrasada, janela de administrador na frente), esquerdo ou direito (AltGr)</summary>
+        public const int ALT_NONE = 0, ALT_LEFT = 1, ALT_RIGHT = 2;
+
+        /// <summary>O lado do Alt pelas duas teclas; o direito apertado ganha sempre (na dúvida é AltGr)</summary>
+        public static int AltSide(bool left, bool right) {
+            if (right) return ALT_RIGHT;
+            return left ? ALT_LEFT : ALT_NONE;
+        }
+
         /// <summary>modifiers e tecla do atalho; false para "off" e para qualquer texto desconhecido</summary>
         public static bool TryParse(string name, out uint modifiers, out uint vk) {
             modifiers = 0; vk = 0;
@@ -29,6 +45,10 @@ namespace Notch2.MicKey {
             if (name == "pause") { modifiers = MOD_NOREPEAT; vk = VK_PAUSE; return true; }
             if (name == AskAllow) { modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT; vk = VK_RETURN; return true; }
             if (name == AskDeny) { modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT; vk = VK_BACK; return true; }
+            if (name != null && name.Length == AskOption.Length + 1 && name.StartsWith(AskOption, StringComparison.Ordinal)) {
+                int digit = name[AskOption.Length] - '0';
+                if (digit >= 1 && digit <= AskOptions) { modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT; vk = (uint)('0' + digit); return true; }
+            }
             return false;
         }
     }
@@ -53,11 +73,13 @@ namespace Notch2.MicKey {
         [DllImport("user32.dll")] static extern IntPtr DefWindowProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll", SetLastError = true)] static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint vk);
         [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd, int id);
+        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
 
         const uint WM_HOTKEY = 0x312, WS_POPUP = 0x80000000;
         const int EX_STYLE = 0x80 | 0x08000000;   // TOOLWINDOW | NOACTIVATE: janela que ninguém vê nem ativa
         const int HOTKEY_ID = 0x4D31;
+        const int VK_LMENU = 0xA4, VK_RMENU = 0xA5;
         const string CLASS_NAME = "Notch2MicKeyWnd";
 
         static bool registered;
@@ -69,7 +91,7 @@ namespace Notch2.MicKey {
         IntPtr hwnd;
         bool hotkeyOn;
 
-        /// <summary>Combinação pedida (ctrlAltM, pause; no cartão do Claude, ctrlAltEnter e ctrlAltBackspace)</summary>
+        /// <summary>Combinação pedida (ctrlAltM, pause; no cartão do Claude, ctrlAltEnter, ctrlAltBackspace e ctrlAlt1 a ctrlAlt6)</summary>
         public readonly string Name;
         /// <summary>O Windows aceitou a combinação</summary>
         public bool Registered { get { return hotkeyOn && hwnd != IntPtr.Zero; } }
@@ -77,6 +99,8 @@ namespace Notch2.MicKey {
         public int Error;
         /// <summary>Quantos apertos viraram aviso (testes e diagnóstico)</summary>
         public volatile int Presses;
+        /// <summary>De que lado estava o Alt no último aperto (Spec.ALT_*), lido na chegada da mensagem</summary>
+        public volatile int Alt;
 
         public Hotkey(Dispatcher dispatcher, Action onPress, string name) {
             this.dispatcher = dispatcher;
@@ -106,11 +130,16 @@ namespace Notch2.MicKey {
             if (msg == WM_HOTKEY && wParam.ToInt64() == HOTKEY_ID) {
                 Hotkey self;
                 lock (instances) { instances.TryGetValue(h, out self); }
-                if (self != null) self.Raise();
+                if (self != null) {
+                    self.Alt = Spec.AltSide(IsDown(VK_LMENU), IsDown(VK_RMENU));
+                    self.Raise();
+                }
                 return IntPtr.Zero;
             }
             return DefWindowProc(h, msg, wParam, lParam);
         }
+
+        static bool IsDown(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
         void Raise() {
             Presses++;

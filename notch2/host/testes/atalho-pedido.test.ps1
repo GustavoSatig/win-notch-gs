@@ -1,5 +1,6 @@
 ﻿# Teste dos atalhos do cartão do Claude (mic-key.cs e ask-keys.ps1): as duas combinações (C# puro), o ajuste, o registro só com pedido em pé e a interface pedindo,
 # as pausas (Modo Jogo, tela cheia, anti-cheat, interface), conflito em uma tecla só, pedido que some, "allow" mudando, id inválido, aperto repetido e fechamento.
+# Pergunta (options): os números registrados sem o negar, o enviar, conflito em um número, o lado do Alt (AltGr solta até o pedido mudar) e a troca permissão <-> pergunta.
 # Tudo com REGISTRO FALSO: este teste nunca registra atalho no Windows e nunca escreve config.json nem toca em claude\pedidos de verdade (pasta temporária).
 # Rodar: powershell -NoProfile -ExecutionPolicy Bypass -File notch2\host\testes\atalho-pedido.test.ps1   (Windows PowerShell 5.1)
 # Sai com código 0 se tudo passou
@@ -26,6 +27,7 @@ function Get-FileText([string]$name) { [IO.File]::ReadAllText((Join-Path $HOST_D
 function States { , @($script:sent | Where-Object { $_.type -eq 'askKeysState' } | ForEach-Object { if ($_.reason) { "$($_.state):$($_.reason)" } else { $_.state } }) }
 function Add-Request([string]$id) { [IO.File]::WriteAllText((Join-Path $REQUESTS "$id.json"), '{}') }
 function Remove-Request([string]$id) { Remove-Item (Join-Path $REQUESTS "$id.json") -ErrorAction SilentlyContinue }
+function Ask([string]$id, $options, $allow = $false) { [pscustomobject]@{ type = 'askKeys'; id = $id; allow = $allow; options = $options } }
 function Msg([string]$id, $allow) { [pscustomobject]@{ type = 'askKeys'; id = $id; allow = $allow } }
 
 Add-Type -AssemblyName WindowsBase
@@ -48,15 +50,30 @@ Check 'Ctrl+Alt+Backspace: os mesmos modificadores e a tecla Backspace (0x08)' (
 Check 'os nomes do cartão são os que o ask-keys.ps1 usa' @([Notch2.MicKey.Spec]::AskAllow, [Notch2.MicKey.Spec]::AskDeny, $ASK_KEY_COMBO.allow, $ASK_KEY_COMBO.deny) @('ctrlAltEnter', 'ctrlAltBackspace', 'ctrlAltEnter', 'ctrlAltBackspace')
 Check 'as opções do microfone continuam as três de sempre (as do cartão não entram em Names)' ([Notch2.MicKey.Spec]::Names -join ',') 'off,ctrlAltM,pause'
 Check 'o microfone continua igual (ctrlAltM e pause) e o resto não registra' @((Parse-Combo 'ctrlAltM'), (Parse-Combo 'pause'), (Parse-Combo 'ctrlAltReturn'), (Parse-Combo 'enter'), (Parse-Combo 'CTRLALTENTER'), (Parse-Combo '')) @('True/16387/77', 'True/16384/19', 'False/0/0', 'False/0/0', 'False/0/0', 'False/0/0')
+Check 'Ctrl+Alt+1 a 6: os números de cima das letras (0x31 a 0x36), com os mesmos modificadores' (1..6 | ForEach-Object { Parse-Combo "ctrlAlt$_" }) (1..6 | ForEach-Object { "True/16387/$(48 + $_)" })
+Check 'fora de 1 a 6 (0, 7, 12, letra, número de outro alfabeto) não registra' @((Parse-Combo 'ctrlAlt0'), (Parse-Combo 'ctrlAlt7'), (Parse-Combo 'ctrlAlt12'), (Parse-Combo 'ctrlAltA'), (Parse-Combo 'ctrlAlt'), (Parse-Combo ('ctrlAlt' + [char]0x0661)), (Parse-Combo 'CTRLALT1')) (@('False/0/0') * 7)
+Check 'os números do ask-keys.ps1 são os do C#' @((1..6 | ForEach-Object { $ASK_KEY_COMBO["option$_"] -ceq ([Notch2.MicKey.Spec]::AskOption + $_) }) + @($ASK_KEY_OPTIONS -eq [Notch2.MicKey.Spec]::AskOptions)) (@($true) * 7)
+Check 'lado do Alt: esquerdo, direito (AltGr), os dois (na dúvida, AltGr) e nenhum' @([Notch2.MicKey.Spec]::AltSide($true, $false), [Notch2.MicKey.Spec]::AltSide($false, $true), [Notch2.MicKey.Spec]::AltSide($true, $true), [Notch2.MicKey.Spec]::AltSide($false, $false)) @(1, 2, 2, 0)
+Check 'os lados no ask-keys.ps1 são os do C#' @($ASK_KEY_ALT_LEFT, $ASK_KEY_ALT_RIGHT) @([Notch2.MicKey.Spec]::ALT_LEFT, [Notch2.MicKey.Spec]::ALT_RIGHT)
+# O bloco de cada tecla, sem registrar nada: New-Object e Receive-AskKey falsos só aqui
+$realReceive = ${function:Receive-AskKey}
+$script:pressed = @()
+function New-Object($TypeName, $ArgumentList) { , $ArgumentList }
+function Receive-AskKey([string]$action) { $script:pressed += $action }
+$names = @($ASK_KEY_COMBO.Keys | Sort-Object)
+$combos = @(foreach ($n in $names) { $made = New-AskKeyHook $ASK_KEY_COMBO[$n] $n; $made[1].Invoke(); $made[2] })
+Remove-Item function:New-Object
+${function:Receive-AskKey} = $realReceive
+Check 'cada tecla registrada avisa a própria ação, com a combinação dela' @(($script:pressed -join '/'), ($combos -join '/')) @(($names -join '/'), (@($names | ForEach-Object { $ASK_KEY_COMBO[$_] }) -join '/'))
 $csText = Get-FileText 'mic-key.cs'; $psText = Get-FileText 'ask-keys.ps1'
 Check 'sem gancho de teclado: só RegisterHotKey (o Windows avisa estas duas combinações e mais nada)' @(($csText -match 'RegisterHotKey\('), ($csText -match 'SetWindowsHookEx'), ($psText -match 'SetWindowsHookEx'), ($psText -match 'WH_KEYBOARD')) @($true, $false, $false, $false)
 
 # ---------- 2. Registro falso ----------
-$script:accept = @{ ctrlAltEnter = $true; ctrlAltBackspace = $true }
+$script:accept = @{ ctrlAltEnter = $true; ctrlAltBackspace = $true; ctrlAlt1 = $true; ctrlAlt2 = $true; ctrlAlt3 = $true; ctrlAlt4 = $true; ctrlAlt5 = $true; ctrlAlt6 = $true }
 $script:hooks = New-Object System.Collections.Generic.List[object]
 function New-AskKeyHook([string]$name, [string]$action) {
     $ok = [bool]$script:accept[$name]
-    $h = New-Object psobject -Property @{ Name = $name; Action = $action; Registered = $ok; Error = $(if ($ok) { 0 } else { 1409 }); Disposed = $false }
+    $h = New-Object psobject -Property @{ Name = $name; Action = $action; Registered = $ok; Error = $(if ($ok) { 0 } else { 1409 }); Disposed = $false; Alt = 1 }
     $h | Add-Member -MemberType ScriptMethod -Name Dispose -Value { $this.Disposed = $true }
     $script:hooks.Add($h)
     $h
@@ -166,7 +183,7 @@ Check 'o outro programa largou as combinações: as duas ligam e o conflito some
 $script:accept.ctrlAltEnter = $false
 Stop-AskKeys; Invoke-AskKeysAction (Msg 'c4' $true)
 $script:notchSettings.atalhoPedido = $false; Sync-AskKeys
-Check 'ajuste desligado apaga o conflito anotado' @((States)[-1], $script:askConflict.allow) @('off', $false)
+Check 'ajuste desligado apaga o conflito anotado' @((States)[-1], [bool]$script:askConflict.allow) @('off', $false)
 $script:notchSettings.atalhoPedido = $true; $script:accept.ctrlAltEnter = $true
 Stop-AskKeys; Remove-Request 'c4'
 
@@ -176,28 +193,28 @@ Invoke-AskKeysAction (Msg 'k5' $false)
 Reset-Sent
 Receive-AskKey 'allow'
 Check 'Permitir apertado com allow false (não deveria estar registrado): nada é avisado' @((Sent 'askKey').Count) @(0)
-$script:askKeyLastAt = [DateTime]::MinValue
+$script:askKeyLastAt = @{}
 Receive-AskKey 'deny'
 $k = (Sent 'askKey')
 Check 'Negar apertado: a interface é avisada com o id e a ação' @($k.Count, $k[0].id, $k[0].action) @(1, 'k5', 'deny')
 Receive-AskKey 'deny'
 Check 'segundo aperto em menos de 400 ms vale um só' (Sent 'askKey').Count 1
-$script:askKeyLastAt = [DateTime]::UtcNow.AddMilliseconds(-500)
+$script:askKeyLastAt = @{ deny = [DateTime]::UtcNow.AddMilliseconds(-500) }
 Invoke-AskKeysAction (Msg 'k5' $true)
 Receive-AskKey 'allow'
 Check 'passados 400 ms o Permitir (agora liberado) é avisado' @((Sent 'askKey').Count, (Sent 'askKey')[-1].action) @(2, 'allow')
-Check 'ação desconhecida é ignorada' @(((& { $script:askKeyLastAt = [DateTime]::MinValue; Receive-AskKey 'xyz'; (Sent 'askKey').Count }))) @(2)
+Check 'ação desconhecida é ignorada' @(((& { $script:askKeyLastAt = @{}; Receive-AskKey 'xyz'; (Sent 'askKey').Count }))) @(2)
 # Pedido some entre o registro e o aperto: o aperto solta tudo em vez de avisar
-Remove-Request 'k5'; $script:askKeyLastAt = [DateTime]::MinValue; Reset-Sent
+Remove-Request 'k5'; $script:askKeyLastAt = @{}; Reset-Sent
 Receive-AskKey 'deny'
 Check 'aperto com o pedido já apagado: nada é avisado e as teclas soltam' @((Sent 'askKey').Count, (LiveN)) @(0, 0)
 # Pausa entre o registro e o aperto
 Add-Request 'k6'; Invoke-AskKeysAction (Msg 'k6' $true); Reset-Sent
-$script:gameOn = $true; $script:askKeyLastAt = [DateTime]::MinValue
+$script:gameOn = $true; $script:askKeyLastAt = @{}
 Receive-AskKey 'deny'
 Check 'aperto já em Modo Jogo: nada é avisado e solta' @((Sent 'askKey').Count, (LiveN)) @(0, 0)
 $script:gameOn = $false
-Check 'sem pedido em pé (interface soltou), aperto atrasado não avisa' @(((& { Stop-AskKeys; $script:askKeyLastAt = [DateTime]::MinValue; Receive-AskKey 'deny'; (Sent 'askKey').Count }))) @(0)
+Check 'sem pedido em pé (interface soltou), aperto atrasado não avisa' @(((& { Stop-AskKeys; $script:askKeyLastAt = @{}; Receive-AskKey 'deny'; (Sent 'askKey').Count }))) @(0)
 Remove-Request 'k6'
 
 # ---------- 7. Fechamento e queda do WebView2 ----------
@@ -209,7 +226,92 @@ Sync-AskKeys -Force
 Check 'depois de fechar, ready (-Force) manda o estado de novo' (States)[-1] 'idle'
 Remove-Request 'z7'
 
-# ---------- 8. Ligação no host ----------
+# ---------- 8. Pergunta: números, enviar, AltGr e conflito ----------
+function Set-Alt([string]$action, [int]$side) { foreach ($h in $script:hooks) { if ($h.Action -ceq $action -and $h.Registered -and -not $h.Disposed) { $h.Alt = $side } } }
+Stop-AskKeys; $script:askKeyLastAt = @{}; $script:logs.Clear(); Reset-Sent
+Add-Request 'q1'; Add-Request 'q2'; Add-Request 'perm'
+Invoke-AskKeysAction (Ask 'q1' 3)
+Check 'pergunta de 3 opções: só os números 1 a 3, sem negar nem enviar' @((Live), (States)[-1]) @('option1+option2+option3', 'on')
+Check 'log diz ligado (options), nunca o pedido nem quantas' @(@($script:logs | Where-Object { $_ -ceq 'Atalho do pedido: ligado (options)' }).Count, @($script:logs | Where-Object { $_ -like '*q1*' }).Count) @(1, 0)
+$made = $script:hooks.Count
+Invoke-AskKeysAction (Ask 'q1' 3 $true)
+Check 'marcou uma (várias escolhas): entra o enviar e os números continuam os mesmos' @((Live), ($script:hooks.Count - $made)) @('allow+option1+option2+option3', 1)
+Invoke-AskKeysAction (Ask 'q1' 3 $false)
+Check 'desmarcou tudo: solta só o enviar' (Live) 'option1+option2+option3'
+Invoke-AskKeysAction (Ask 'q1' 6)
+Check '6 opções: os seis números' (LiveN) 6
+Invoke-AskKeysAction (Ask 'q1' 2)
+Check 'pergunta menor no mesmo pedido: sobram só os dela' (Live) 'option1+option2'
+foreach ($bad in @(7, -1, 2.5, '3', $true)) {
+    Invoke-AskKeysAction (Ask 'q1' 2)
+    Invoke-AskKeysAction (Ask 'q1' $bad $true)
+    Check "options inválido ($bad) solta tudo: nunca vira permissão" @((LiveN), $script:askWant.id) @(0, $null)
+}
+Invoke-AskKeysAction (Ask 'perm' 0 $true)
+Check 'options 0 = permissão, como sempre' (Live) 'allow+deny'
+Invoke-AskKeysAction (Ask 'q1' 2)
+Check 'permissão -> pergunta: negar e permitir soltos, números ligados' (Live) 'option1+option2'
+Invoke-AskKeysAction (Msg 'perm' $false)
+Check 'pergunta -> permissão: números soltos, só o negar' (Live) 'deny'
+
+# O aperto
+Invoke-AskKeysAction (Ask 'q1' 3); Reset-Sent
+Receive-AskKey 'option2'
+$k = (Sent 'askKey')
+Check 'Ctrl+Alt+2: avisa option 2 do pedido' @($k.Count, $k[0].id, $k[0].action, $k[0].option, ($k[0].option -is [int])) @(1, 'q1', 'option', 2, $true)
+Receive-AskKey 'option2'; Receive-AskKey 'option3'
+Check 'o bloqueio de 400 ms é por tecla: o 2 repetido não vale, o 3 vale' @((Sent 'askKey' | ForEach-Object { $_ } | ForEach-Object { $_.option })) @(2, 3)
+$script:askKeyLastAt = @{}
+Receive-AskKey 'option4'; Receive-AskKey 'deny'; Receive-AskKey 'allow'
+Check 'número além das opções, negar e enviar sem nada marcado: nada é avisado' (Sent 'askKey').Count 2
+Set-Alt 'option1' 0; Receive-AskKey 'option1'
+Check 'sem Alt no instante da mensagem (atrasada, janela de administrador): ignora e continua registrado' @((Sent 'askKey').Count, (Live)) @(2, 'option1+option2+option3')
+
+# AltGr
+$script:logs.Clear(); Set-Alt 'option2' 2; Receive-AskKey 'option2'
+Check 'AltGr+2: não responde, solta os números e avisa paused:altgr' @((Sent 'askKey').Count, (LiveN), (States)[-1]) @(2, 0, 'paused:altgr')
+Check 'log: solto (altgr)' @($script:logs | Where-Object { $_ -ceq 'Atalho do pedido: solto (altgr)' }).Count 1
+Receive-AskKey 'option1'
+Check 'aperto que já estava a caminho quando soltou: ignorado' (Sent 'askKey').Count 2
+Invoke-AskKeysAction (Ask 'q1' 3 $true); Sync-AskKeys
+Check 'o mesmo pedido continua sem teclas (marcar, sincronizar)' @((LiveN), (States)[-1]) @(0, 'paused:altgr')
+Invoke-AskKeysAction (Ask $null 0); Invoke-AskKeysAction (Ask 'q1' 2)
+Check 'passo seguinte ou cartão coberto e de volta: o mesmo pedido, ainda sem teclas' (LiveN) 0
+Invoke-AskKeysAction (Ask 'q2' 2)
+Check 'outro pedido na tela: os números voltam' @((Live), (States)[-1]) @('option1+option2', 'on')
+Invoke-AskKeysAction (Ask 'q2' 2 $true); Set-Alt 'allow' 2; Reset-Sent; $script:askKeyLastAt = @{}; Receive-AskKey 'allow'
+Check 'AltGr+Enter na pergunta também não envia' @((Sent 'askKey').Count, (LiveN)) @(0, 0)
+Invoke-AskKeysAction (Msg 'perm' $true); Set-Alt 'allow' 0; $script:askKeyLastAt = @{}; Receive-AskKey 'allow'
+Check 'o cartão de permissão continua igual: não olha o lado do Alt' (Sent 'askKey').Count 1
+
+# Conflito em um número
+$script:accept.ctrlAlt2 = $false; Stop-AskKeys; Reset-Sent; $script:logs.Clear()
+Invoke-AskKeysAction (Ask 'q1' 3)
+Check 'Ctrl+Alt+2 ocupado: 1 e 3 continuam, conflict:options com o número' @((Live), (States)[-1], ((Sent 'askKeysState')[-1].taken -join '/')) @('option1+option3', 'conflict:options', '2')
+Check 'taken vai como lista mesmo com um só' (((Sent 'askKeysState')[-1] | ConvertTo-Json -Compress) -match '"taken":\[2\]') $true
+Check 'recusa no log uma vez' @($script:logs | Where-Object { $_ -like '*recusou a tecla de option2*1409*' }).Count 1
+Invoke-AskKeysAction (Ask 'q1' 1)
+Check 'pergunta que não usa o número ocupado: on' (States)[-1] 'on'
+$script:accept.ctrlAltEnter = $false; Invoke-AskKeysAction (Ask 'q1' 3 $true)
+Check 'número e enviar ocupados: conflict:both' @((Live), (States)[-1]) @('option1+option3', 'conflict:both')
+$script:accept.ctrlAltEnter = $true; Invoke-AskKeysAction (Msg 'perm' $true)
+Check 'permissão não mostra conflito de número' @((Live), (States)[-1]) @('allow+deny', 'on')
+$script:accept.ctrlAlt2 = $true
+
+# Pausas e pedido que some
+Invoke-AskKeysAction (Ask 'q1' 4)
+$script:gameOn = $true; Sync-AskKeys
+Check 'Modo Jogo solta os números' @((LiveN), (States)[-1]) @(0, 'paused:game')
+$script:gameOn = $false; Invoke-AskKeysAction (Ask 'q1' 4); $script:anticheat = $true; Sync-AskKeys
+Check 'anti-cheat aberto solta os números' @((LiveN), (States)[-1]) @(0, 'paused:anticheat')
+$script:anticheat = $false; Invoke-AskKeysAction (Ask 'q1' 4)
+Remove-Request 'q1'; Sync-AskKeys
+Check 'a pergunta sumiu do disco: tudo solto' @((LiveN), $script:askWant.id, $script:askWant.options) @(0, $null, 0)
+Invoke-AskKeysAction (Ask 'q2' 2 $true); Stop-AskKeys
+Check 'fechar o notch solta números e enviar' (LiveN) 0
+Remove-Request 'q2'; Remove-Request 'perm'
+
+# ---------- 9. Ligação no host ----------
 $notchText = Get-FileText 'notch2.ps1'
 Check 'notch2.ps1: carrega ask-keys.ps1 depois do mic.ps1' @(($notchText.IndexOf("'ask-keys.ps1'") -gt $notchText.IndexOf("'mic.ps1'")), ($notchText.IndexOf("'mic.ps1'") -gt 0)) @($true, $true)
 Check 'notch2.ps1: o vigia de estado (jogo, tela cheia) sincroniza os atalhos do pedido' @($notchText -match 'Sync-MicKey\s+#[^\r\n]*\r?\n\s*Sync-AskKeys') @($true)

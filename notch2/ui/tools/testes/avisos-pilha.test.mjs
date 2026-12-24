@@ -161,10 +161,10 @@ test('trocar de pedido rearma a trava de 350 ms e o relógio dos 1,5 s pelo id (
   const notch = read('../../src/components/notch.tsx')
   assert.match(notch, /const armKey = card && SELF_CARDS\.includes\(card\) \? `\$\{card\}\|\$\{ask\?\.id \?\? ''\}\|/)
   assert.match(notch, /const armed = !armKey \|\| armedKey === armKey/)
-  const hook = read('../../src/hooks/use-ask-keys.ts')
-  assert.match(hook, /const watching = shown && ask \? ask\.id : ''/)
+  assert.match(read('../../src/hooks/use-ask-keys.ts'), /useCardSettled\(shown && ask \? ask\.id : ''\)/)
+  const hook = read('../../src/hooks/use-card-settled.ts')
   assert.match(hook, /const key = `\$\{watching\}\|\$\{epoch\}`/)
-  assert.match(hook, /const settled = Boolean\(watching\) && settledKey === `\$\{watching\}\|\$\{epoch\}`/)
+  assert.match(hook, /return Boolean\(watching\) && settledKey === `\$\{watching\}\|\$\{epoch\}`/)
   // o campo do motivo e a linha do Sempre também são do id: trocar de pedido fecha
   assert.match(read('../../src/hooks/use-ask-extra.ts'), /if \(extra && extra\.id !== askId\) setExtra\(null\)/)
   assert.match(notch, /useAskExtra\(ask\?\.id\)/)

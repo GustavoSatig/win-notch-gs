@@ -155,8 +155,10 @@ export type HostMessage =
   | { type: 'micKey'; state: MicKeyState; reason: MicKeyReason | null }
   /** Ctrl+Alt+Enter (allow) ou Ctrl+Alt+Backspace (deny) apertado com o cartão de permissão na tela (capacidade askKeys): o host só avisa, a interface confere de novo o que está na tela e decide */
   | { type: 'askKey'; id: string; action: AskKeyAction }
-  /** estado dos atalhos do cartão (capacidade askKeys): mandado quando muda e ao abrir a interface. conflict = o Windows recusou, outro programa já usa a combinação (reason diz qual tecla) */
-  | { type: 'askKeysState'; state: AskKeysState; reason: string | null }
+  /** Ctrl+Alt da esquerda + número (de 1 a 6) com uma pergunta na tela; nela, enviar a de várias escolhas chega como 'allow' */
+  | { type: 'askKey'; id: string; action: 'option'; option: number }
+  /** estado dos atalhos do cartão (capacidade askKeys): mandado quando muda e ao abrir a interface. conflict = o Windows recusou, outro programa já usa a combinação (reason diz qual tecla; taken, quais números) */
+  | { type: 'askKeysState'; state: AskKeysState; reason: string | null; taken?: number[] }
   | { type: 'tray'; items: TrayItem[]; full?: boolean }
   /** como anda o "Fechar" de um item da bandeja (resposta ao trayClose e ao trayKill) */
   | { type: 'trayCloseState'; id: string; state: TrayCloseState }
@@ -271,8 +273,8 @@ export type UiMessage =
   | { type: 'micMute'; on: boolean }
   /** inverte o mudo do microfone do sistema (comando do launcher e chip "Mudo"); o host responde com micState */
   | { type: 'micToggle' }
-  /** o pedido do Claude que está na tela e se permitir vale (`allow`): o host registra Ctrl+Alt+Backspace (nega) e, com allow, Ctrl+Alt+Enter (permite). `id` null solta tudo. O host confere que o pedido existe */
-  | { type: 'askKeys'; id: string | null; allow: boolean }
+  /** o pedido do Claude que está na tela e se permitir vale (`allow`): o host registra Ctrl+Alt+Backspace (nega) e, com allow, Ctrl+Alt+Enter (permite). `id` null solta tudo. O host confere que o pedido existe. `options` de 1 a 6 = pergunta: registra os números, não registra o negar, e `allow` = pode enviar */
+  | { type: 'askKeys'; id: string | null; allow: boolean; options?: number }
   | { type: 'soundTest' }
   | { type: 'micTest'; on: boolean }
   | { type: 'micRecord' }

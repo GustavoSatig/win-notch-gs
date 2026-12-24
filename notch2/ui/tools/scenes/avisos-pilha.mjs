@@ -158,7 +158,7 @@ export default function scenes(ctx) {
         console.log('  o contador cabe no cartão da pergunta:', ok((await fits()).length === 0), JSON.stringify(await fits()))
         await shot('avisos-pilha-4-permissao-e-pergunta', false, 300)
         const k = await lastKeys()
-        console.log('  pergunta na tela: nenhum atalho registrado (id null):', ok(k && k.id === null), JSON.stringify(k))
+        console.log('  pergunta que acabou de aparecer (antes de 1,5 s): nenhum atalho registrado (id null):', ok(k && k.id === null), JSON.stringify(k))
         await claude(IDLE, []); await sleep(500)
 
         // reunião com bateria: chip +1 com o nome na dica; sem pedido, sem contador

@@ -11,6 +11,7 @@ import { PermissionActions, type PermissionDecision } from './permission-actions
 import { PlanReview } from './plan-review'
 import { QuestionForm } from './question-form'
 import type { ClaudeSession, PermissionRequest, QuestionAnswers } from '../lib/claude'
+import { canQuestionKeys } from '../lib/ask-keys'
 import { alwaysText, canAlways, canWriteAsk, dangerText, isDangerous } from '../lib/ask'
 import { agentPrefix } from '../lib/agents'
 import { discreetLabel } from '../lib/in-call'
@@ -167,6 +168,10 @@ interface QuestionPeekProps {
   onHeight: (height: number) => void
   /** liga "Outra resposta" (texto livre): só com o hook que aceita texto */
   onTyping?: (typing: boolean) => void
+  /** responder pelo teclado: `on` = ligado e com o cartão na tela; `armed` = a trava de clique já passou */
+  keys: { on: boolean; armed: boolean }
+  /** teto da altura do cartão: pergunta que não cabe inteira fica sem teclas */
+  cardMax: number
 }
 
 // Mede o conteúdo do aviso e avisa o notch (offsetHeight: sem efeito das animações de escala)
@@ -184,14 +189,22 @@ function useMeasuredHeight(onHeight: (height: number) => void) {
   return content
 }
 
-export function QuestionPeek({ request, onAnswer, onTerminal, onHeight, onTyping }: QuestionPeekProps) {
+export function QuestionPeek({ request, onAnswer, onTerminal, onHeight, onTyping, keys, cardMax }: QuestionPeekProps) {
   const content = useMeasuredHeight(onHeight)
 
   return (
     <div className="flex h-full items-start gap-3 pt-3 pr-3 pb-3.5 pl-4" title={request.topic || undefined}>
       <Mascot mood="waiting" size={34} animated={false} className="mt-0.5 shrink-0" />
       <div ref={content} className="min-w-0 flex-1">
-        <QuestionForm questions={request.questions ?? []} onAnswer={onAnswer} onTerminal={onTerminal} onTyping={canWriteAsk(request) ? onTyping : undefined} label={request.project} where={request.origin === 'desktop' ? 'app' : 'terminal'} />
+        <QuestionForm
+          questions={request.questions ?? []}
+          onAnswer={onAnswer}
+          onTerminal={onTerminal}
+          onTyping={canWriteAsk(request) ? onTyping : undefined}
+          label={request.project}
+          where={request.origin === 'desktop' ? 'app' : 'terminal'}
+          keys={canQuestionKeys(request) ? { id: request.id, on: keys.on, armed: keys.armed, maxHeight: cardMax - PEEK_PADDING_Y } : undefined}
+        />
       </div>
     </div>
   )

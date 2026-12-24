@@ -193,7 +193,7 @@ function MicKeyRow({ hotkey, onPick }: { hotkey: MicHotkey; onPick: (hotkey: Mic
   )
 }
 
-// Atalhos do cartão de permissão do Claude: ligados por padrão. Só valem com o cartão na tela; um conflito (outro programa usa a combinação) ou uma pausa aparece no lugar da explicação
+// Atalhos do cartão do Claude (permissão e pergunta): ligados por padrão. Só valem com o cartão na tela; um conflito (outro programa usa a combinação) ou uma pausa aparece no lugar da explicação
 function AskKeysRow({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   const info = useAskKeysState()
   const status = askKeysStatus(on, info)
@@ -203,7 +203,7 @@ function AskKeysRow({ on, onToggle }: { on: boolean; onToggle: () => void }) {
       <DescribedOption
         icon={<ShieldCheck size={15} />}
         label="Atalhos do pedido do Claude"
-        detail={attention ? status.text : 'Ctrl+Alt+Enter permite e Ctrl+Alt+Backspace nega o pedido na tela.'}
+        detail={attention ? status.text : 'Ctrl+Alt+Enter permite, Ctrl+Alt+Backspace nega. Pergunta: Ctrl+Alt da esquerda + número.'}
         settingId="keys.askKeys"
         on={on}
         onToggle={onToggle}

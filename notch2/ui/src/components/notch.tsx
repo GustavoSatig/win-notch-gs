@@ -771,6 +771,8 @@ export function Notch() {
     onAllow: (request) => decide(request, 'permitir'),
     onDeny: (request) => decide(request, 'negar'),
   })
+  // Pergunta: Ctrl+Alt da esquerda + número (use-question-keys.ts, dentro do cartão)
+  const questionKeysOn = canAskKeys(capabilities) && settings.askKeys && !quiet.discreet && (card === 'question' || dockSideKind === 'question')
 
   usePanelClose(closePanel, heldOpen)
 
@@ -1119,7 +1121,7 @@ export function Notch() {
           />
         )}
         {shows('question') && ask && !quiet.discreet && !ask.plan && (
-          <QuestionPeek key={ask.id} request={ask} onAnswer={(a, free) => answer(ask, a, free)} onTerminal={() => decide(ask, 'terminal')} onTyping={setTyping} onHeight={setQuestionMeasured} />
+          <QuestionPeek key={ask.id} request={ask} onAnswer={(a, free) => answer(ask, a, free)} onTerminal={() => decide(ask, 'terminal')} onTyping={setTyping} onHeight={setQuestionMeasured} keys={{ on: questionKeysOn, armed }} cardMax={questionCap} />
         )}
       </>
     ),

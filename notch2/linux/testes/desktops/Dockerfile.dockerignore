@@ -1,0 +1,4 @@
+# Contexto da imagem (notch2/linux): só as versões das dependências
+*
+!package.json
+!package-lock.json

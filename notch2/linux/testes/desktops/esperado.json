@@ -1,0 +1,58 @@
+{
+  "_leia": "Falhas que a bateria já espera, por WM ('*' = todos; a marca do WM vale antes). parte = a fase de docs/planos/linux-outros-desktops.md que corrige; sem parte = fica assim de propósito. Só as marcas do i3 foram vistas rodando (24/12/2026, i3 4.23); as dos outros WMs vieram da leitura do código deles (plano, seção 1) e a primeira rodada no container confirma. Uma marca pode valer só numa rodada: \"rodada\": \"picom\".",
+  "falhas": {
+    "*": {
+      "8.topo-nao-cobre": {
+        "parte": 3,
+        "motivo": "o notch abre em y = 0, em cima do painel do topo"
+      },
+      "8.base-nao-cobre": {
+        "parte": 3,
+        "motivo": "a reserva é medida da borda da tela e não soma o painel"
+      },
+      "10.detectado": {
+        "parte": 1,
+        "motivo": "o diagnóstico ainda não procura outros docks"
+      }
+    },
+    "i3": {
+      "8.topo-nao-cobre": {
+        "motivo": "no i3 o notch fica por cima da barra de propósito; linux.offsetY desce"
+      },
+      "8.base-nao-cobre": {
+        "motivo": "o i3 não publica a área útil, o dock vai para a borda da tela; a parte 3 não mexe no caminho do i3"
+      }
+    },
+    "openbox": {
+      "6.area-depois": {
+        "parte": 3,
+        "motivo": "voltar da tela cheia não refaz o \"todas as áreas\""
+      }
+    },
+    "kwin": {
+      "6.area-depois": {
+        "parte": 3,
+        "motivo": "voltar da tela cheia não refaz o \"todas as áreas\""
+      }
+    },
+    "marco": {
+      "8.topo-clicavel": {
+        "parte": 3,
+        "motivo": "o WM rebaixa a janela dock quando o mouse sai dela"
+      }
+    },
+    "muffin": {
+      "8.topo-clicavel": {
+        "parte": 3,
+        "motivo": "o WM rebaixa a janela dock quando o mouse sai dela"
+      }
+    }
+  },
+  "naoSeAplica": {
+    "i3": {
+      "7.minimiza": {
+        "motivo": "o i3 não minimiza"
+      }
+    }
+  }
+}

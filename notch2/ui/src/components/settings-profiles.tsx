@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Ellipsis, Plus, Trash2, Undo2, X } from 'lucide-react'
 import { Segmented, SettingsTabs, type SettingsPageProps } from './settings-parts'
 import { SettingsProfileAuto } from './settings-profile-auto'
-import { SettingsTransfer } from './settings-transfer'
+import { SettingsTransfer, SettingsTransferSheet } from './settings-transfer'
 import { useCan } from '../hooks/use-capabilities'
 import { useConfirm } from '../hooks/use-confirm'
 import { useEscBack } from '../hooks/use-esc-back'
@@ -121,6 +121,7 @@ export function SettingsProfiles({ settings, onChange, onNavigate, onTyping }: S
           </div>
         )}
       </div>
+      {canTransfer && <SettingsTransferSheet />}
     </section>
   )
 }

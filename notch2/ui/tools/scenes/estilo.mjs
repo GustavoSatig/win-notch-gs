@@ -196,7 +196,7 @@ export default function scenes(ctx) {
       await shot('e-ajustes-5-solido-claro', 420); await pageCheck('Estilo (sólido + claro)')
       console.log('  avisos:', await evaluate(`[...document.querySelectorAll('section p, section span')].map((p) => p.textContent).filter((t) => /compositor|escurecida/.test(t)).join(' / ') || 'NENHUM'`))
     },
-    // As 9 páginas da coluna (Aparência tem as abas Modo, Indicadores e Estilo; Uso da IA é aba de Claude; Módulos é aba de Geral) cabem (Notch e Dock, com e sem a página Teclado) e a coluna mostra todas.
+    // As 9 páginas da coluna (Aparência tem as abas O que aparece, Modo e Estilo; Uso da IA é aba de Claude; Módulos é aba de Geral) cabem (Notch e Dock, com e sem a página Teclado) e a coluna mostra todas.
     // Sem Teclado = sem a tecla Win, sem o aviso de volume e sem o mudo do microfone (a página aparece com qualquer um dos três)
     async 'estilo-paginas'() {
       for (const docked of [false, true]) {
@@ -211,8 +211,8 @@ export default function scenes(ctx) {
             await pageCheck(`${label} › ${page}`, docked)
             // Uso da IA é a aba de Claude (não tem página própria na coluna)
             if (page === 'Claude') { await clickText('Uso da IA'); await sleep(250); await pageCheck(`${label} › Claude › Uso da IA`, docked) }
-            // Indicadores e Estilo são abas de Aparência (não têm página própria na coluna)
-            if (page === 'Aparência') for (const tab of ['Indicadores', 'Estilo']) { await clickText(tab, '[data-settings-tab]'); await sleep(250); await pageCheck(`${label} › Aparência › ${tab}`, docked) }
+            // O que aparece, Modo e Estilo são abas de Aparência (não têm página própria na coluna)
+            if (page === 'Aparência') for (const tab of ['O que aparece', 'Modo', 'Estilo']) { await clickText(tab, '[data-settings-tab]'); await sleep(250); await pageCheck(`${label} › Aparência › ${tab}`, docked) }
             // Módulos é a aba de Geral (não tem página própria na coluna)
             if (page === 'Geral') { await clickText('Módulos'); await sleep(250); await pageCheck(`${label} › Geral › Módulos`, docked) }
           }
@@ -250,6 +250,7 @@ export default function scenes(ctx) {
         if (e.closest('.notch') !== n) continue;
         const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
         if (getComputedStyle(e).opacity === '0' || e.className.toString().includes('notch-')) continue;
+        if (e.closest('[data-item-scroll]')) continue // a lista de fichas de "O que aparece" rola dentro do painel
         if (r.bottom > nb.bottom - 14) out.push('passa do fundo: ' + (e.textContent || e.tagName).trim().slice(0, 30) + ' (' + Math.round(r.bottom - nb.bottom) + 'px)');
         if (r.right > nb.right - 14 || r.left < nb.left + 14) out.push('lateral: ' + (e.textContent || e.tagName).trim().slice(0, 30));
         if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow === 'ellipsis') out.push('truncado: ' + e.textContent.trim().slice(0, 50));

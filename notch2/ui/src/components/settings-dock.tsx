@@ -1,16 +1,17 @@
 import { useState } from 'react'
-import { AppWindow, ArrowLeftRight, BellDot, CalendarDays, Gauge, GalleryHorizontal, Layers, MousePointerClick } from 'lucide-react'
-import type { SettingsPageProps } from './settings-parts'
+import { AppWindow, ArrowLeftRight, BellDot, EyeOff, GalleryHorizontal, LayoutGrid, MousePointerClick, ZoomIn } from 'lucide-react'
+import { type SettingsPageProps } from './settings-parts'
 import { DockNotifSheet, NotifAppsLink } from './dock-notif-sheet'
 import { OptionRow } from './option-row'
 import { useCan } from '../hooks/use-capabilities'
+import type { SettingsPage } from '../lib/settings-pages'
 import type { DockSettings } from '../lib/settings'
 
-// Ajustes › Dock: o que aparece na barra, em dois cartões: "Apps na barra" (apps, miniaturas e o selo de notificações) e
-// "Bandeja, status e hora" (ícones da bandeja, menu dela, ícones de status e data).
-// Vale quando o modo é Dock, mas a página existe também no Modo Notch para configurar antes de trocar; só o menu da bandeja vale nos dois.
-// Onde o dock fica e quanto espaço ele reserva é de Ajustes › Aparência › Modo
-export function SettingsDock({ settings, onChange }: SettingsPageProps) {
+// Ajustes › Dock: como o dock se comporta, em dois cartões: "Apps na barra" (apps, miniaturas e o selo de notificações) e
+// "Bandeja e comportamento" (menu da bandeja, esconder sozinho e ícones que crescem).
+// Vale quando o modo tem dock (Dock ou Os dois), mas a página existe também no Só notch para configurar antes de trocar; só o menu da bandeja vale nos dois.
+// O que aparece (ícones da bandeja, status, data, ⊞, apps) é de Aparência › O que aparece; onde o dock fica e quanto espaço reserva, de Aparência › Modo
+export function SettingsDock({ settings, onChange, onNavigate }: SettingsPageProps & { onNavigate: (page: SettingsPage) => void }) {
   const { dock, layout } = settings
   const canThumbs = useCan('dockThumbs')
   const canBadges = useCan('dockBadges')
@@ -18,8 +19,8 @@ export function SettingsDock({ settings, onChange }: SettingsPageProps) {
   const canTrayMenu = useCan('trayMenu')
   const [sheetOpen, setSheetOpen] = useState(false) // folha "Notificações por app" (dock-notif-sheet.tsx)
   const setDock = (patch: Partial<DockSettings>) => onChange({ ...settings, dock: { ...dock, ...patch } })
-  const docked = layout === 'dock'
-  const trayTitle = canTray ? 'Bandeja, status e hora' : 'Status e hora' // sem a bandeja (ex.: Linux) o cartão não fala dela
+  const docked = layout !== 'notch' // Dock ou Os dois: o dock está na tela
+  const sideTitle = canTray ? 'Bandeja e comportamento' : 'Comportamento' // sem a bandeja (ex.: Linux) o cartão não fala dela
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col gap-1">
@@ -73,26 +74,25 @@ export function SettingsDock({ settings, onChange }: SettingsPageProps) {
           {canBadges && dock.notifications && <NotifAppsLink watch={docked} onOpen={() => setSheetOpen(true)} />}
         </section>
 
-        <section aria-label={trayTitle} className="card flex min-h-0 min-w-0 flex-col py-2">
-          {/* no Modo Notch o aviso fica neste cartão: o da esquerda já tem a linha "Notificações por app" */}
+        <section aria-label={sideTitle} className="card flex min-h-0 min-w-0 flex-col py-2">
+          {/* sem o dock na tela (Só notch) o aviso fica neste cartão: o da esquerda já tem a linha "Notificações por app" */}
           {!docked && (
             <p data-dock-notice className="mb-0.5 px-1.5 text-[11px] leading-snug text-white/50">
-              Valem no Modo Dock (agora: Notch). O menu da bandeja vale nos dois.
+              Valem com o dock na tela (agora: Só notch). O menu da bandeja vale nos dois.
             </p>
           )}
-          <p className="px-1.5 text-[11.5px] font-semibold text-white/60">{trayTitle}</p>
-          {canTray && (
-            <OptionRow
-              snug
-              icon={<Layers size={15} />}
-              label="Ícones da bandeja"
-              detail="À vista, antes do ^"
-              settingId="dock.tray"
-              on={dock.tray}
-              disabled={false}
-              onToggle={() => setDock({ tray: !dock.tray })}
-            />
-          )}
+          <div className="flex items-center justify-between gap-2 px-1.5">
+            <p className="min-w-0 truncate text-[11.5px] font-semibold text-white/60">{sideTitle}</p>
+            <button
+              type="button"
+              onClick={() => onNavigate('items')}
+              title="Ícones, status, data e ordem: Aparência › O que aparece"
+              className="flex shrink-0 items-center gap-1 rounded-full bg-white/[0.05] px-2 py-0.5 text-[11px] font-semibold text-white/60 transition hover:bg-white/[0.1] hover:text-white focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none"
+            >
+              <LayoutGrid size={11} />
+              Ícones ›
+            </button>
+          </div>
           {canTray && (
             <OptionRow
               snug
@@ -108,23 +108,25 @@ export function SettingsDock({ settings, onChange }: SettingsPageProps) {
           )}
           <OptionRow
             snug
-            icon={<Gauge size={15} />}
-            label="Ícones de status"
-            detail="Rede, som e bateria"
-            settingId="dock.status"
-            on={dock.status}
+            wrap
+            icon={<EyeOff size={15} />}
+            label="Esconder sozinho"
+            detail="Só no dock completo: some quando o mouse sai e volta na borda da tela"
+            settingId="dock.autoHide"
+            on={dock.autoHide}
             disabled={false}
-            onToggle={() => setDock({ status: !dock.status })}
+            onToggle={() => setDock({ autoHide: !dock.autoHide })}
           />
           <OptionRow
             snug
-            icon={<CalendarDays size={15} />}
-            label="Data"
-            detail="Dia e data embaixo da hora"
-            settingId="dock.date"
-            on={dock.date}
+            wrap
+            icon={<ZoomIn size={15} />}
+            label="Ícones que crescem"
+            detail="Os apps aumentam sob o mouse (parado com movimento reduzido)"
+            settingId="dock.magnify"
+            on={dock.magnify}
             disabled={false}
-            onToggle={() => setDock({ date: !dock.date })}
+            onToggle={() => setDock({ magnify: !dock.magnify })}
           />
         </section>
       </div>

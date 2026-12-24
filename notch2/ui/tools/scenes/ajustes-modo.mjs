@@ -17,6 +17,8 @@ export default function scenes(ctx) {
     if (off) { await host(caps(off)); await sleep(200) }
     await openAjustes(); await sleep(500)
     if (page) { await clickText(page); await sleep(300) }
+    // Aparência abre em "O que aparece"; estas cenas são da aba Modo
+    if (page === 'Aparência') { await clickText('Modo', '[data-settings-tab]'); await sleep(300) }
   }
   const lastSave = async () => {
     const m = (await evaluate(`window.__sent.filter((m) => m.type === 'notchConfigSave').slice(-1)`))[0]
@@ -133,7 +135,7 @@ export default function scenes(ctx) {
       await shot('am6-sem-dock', 330); await clipCheck()
     },
 
-    // Geral sem Exibição e sem o aviso das teclas de volume (foi para Teclado), com as abas Geral | Módulos; Indicadores (aba de Aparência) com o título novo e a nota; Teclado com "Win+B → Bandeja" e "Teclas de volume"
+    // Geral sem Exibição e sem o aviso das teclas de volume (foi para Teclado), com as abas Geral | Módulos; O que aparece (aba de Aparência) com o título novo e a nota; Teclado com "Win+B → Bandeja" e "Teclas de volume"
     async 'ajustes-geral'() {
       await openSettings(base('notch', { notch: 'strip', dock: 'full' }), 'Geral')
       console.log('  tem Exibição?', await evaluate(`!!document.querySelector('[data-setting="general.display"]') || document.body.innerText.includes('Exibição')`))
@@ -143,7 +145,7 @@ export default function scenes(ctx) {
     },
     async 'ajustes-faixa'() {
       await openSettings(base('notch', { notch: 'strip', dock: 'full' }), 'Aparência')
-      await clickText('Indicadores', '[data-settings-tab]'); await sleep(300)
+      await clickText('O que aparece', '[data-settings-tab]'); await sleep(300)
       console.log('  título:', await evaluate(`document.querySelector('section.card p')?.textContent`))
       await shot('am8-faixa', 330); await clipCheck()
     },
@@ -160,7 +162,7 @@ export default function scenes(ctx) {
     async 'busca-dock'() { await search('am13-busca-dock', 'dock') },
     async 'busca-sobreposta'() { await search('am15-busca-sobreposta', 'sobreposta') },
 
-    // As 9 páginas da coluna (Aparência tem as abas Modo, Indicadores e Estilo; Uso da IA é aba de Claude, Módulos é aba de Geral), nos dois modos salvos (a página Modo muda com o modo), sem nada passando do fundo
+    // As 9 páginas da coluna (Aparência tem as abas O que aparece, Modo e Estilo; Uso da IA é aba de Claude, Módulos é aba de Geral), nos dois modos salvos (a página Modo muda com o modo), sem nada passando do fundo
     async 'ajustes-9-paginas'() {
       const pages = [['Geral', 'geral'], ['Aparência', 'modo'], ['Neko', 'neko'], ['Dock', 'dock'], ['Teclado', 'teclado'], ['Claude', 'claude'], ['Sobre', 'sobre']]
       for (const [layout, settings] of [['notch', base('notch', { notch: 'neko', dock: 'full' })], ['dock', base('dock', { notch: 'strip', dock: 'full' })]]) {
@@ -169,8 +171,8 @@ export default function scenes(ctx) {
           if (layout === 'dock' && label !== 'Aparência' && label !== 'Dock') continue
           await clickText(label, '[class*="grid-cols-[120px"] > nav > button'); await sleep(250)
           await shot(`am14-${layout}-${file}`, 330); await clipCheck()
-          // Indicadores e Estilo são abas de Aparência
-          if (label === 'Aparência') for (const [tab, file2] of [['Indicadores', 'faixa'], ['Estilo', 'estilo']]) { await clickText(tab, '[data-settings-tab]'); await sleep(250); await shot(`am14-${layout}-${file2}`, 330); await clipCheck() }
+          // O que aparece e Estilo são abas de Aparência
+          if (label === 'Aparência') for (const [tab, file2] of [['O que aparece', 'faixa'], ['Estilo', 'estilo']]) { await clickText(tab, '[data-settings-tab]'); await sleep(250); await shot(`am14-${layout}-${file2}`, 330); await clipCheck() }
           // Uso da IA é a aba de Claude
           if (label === 'Claude') { await clickText('Uso da IA'); await sleep(250); await shot(`am14-${layout}-uso`, 330); await clipCheck() }
           // Módulos é a aba de Geral

@@ -85,6 +85,8 @@ interface DockBarProps {
   onDragging?: (on: boolean) => void
   /** borda do dock: os ícones que crescem sobem para o lado de dentro da tela */
   edge?: DockEdge
+  /** prévia dos Ajustes (components/surface-preview.tsx): não pede ícones ao host nem mostra o realce de arquivo arrastado; as outras mensagens já não saem (a prévia desliga as capacidades que as mandam) */
+  preview?: boolean
 }
 
 // Barras de dock montadas agora, da mais antiga à mais nova (Win+1…9: só a última responde)
@@ -121,7 +123,7 @@ function groupRuns(slots: readonly ItemSlot[]): Run[] {
 export type DockPart = PanelTarget
 
 // Dock dentro do notch fechado: Neko (abre o painel), apps fixados e abertos, chips, status, hora e data
-export function DockBar({ dock, options, chips, noFixed = false, appsModule = true, onPowerMenu, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onOpenNotifs, onAppMenu, onAppHover, onTrayMenu, trayOpen, trayIcons, trayActions, unread, onDesktop, onOverflow, overflowOpen = false, onOverflowKeys, onDragging, edge = 'bottom' }: DockBarProps) {
+export function DockBar({ dock, options, chips, noFixed = false, appsModule = true, onPowerMenu, mood, look, nekoHint, game, hoverOpen, notice, onWidth, onOpen, onOpenPart, onOpenNotifs, onAppMenu, onAppHover, onTrayMenu, trayOpen, trayIcons, trayActions, unread, onDesktop, onOverflow, overflowOpen = false, onOverflowKeys, onDragging, edge = 'bottom', preview = false }: DockBarProps) {
   const { apps, foreground, status, badges, launching, actions } = dock
   const level = useMotionLevel()
   const icons = useAppIcons()
@@ -201,11 +203,11 @@ export function DockBar({ dock, options, chips, noFixed = false, appsModule = tr
 
   // Pede só os ícones que ainda não chegaram (o pedido repete se a interface recarregou)
   useEffect(() => {
-    requestAppIcons(list.map((a) => a.icon))
-  }, [list, icons])
+    if (!preview) requestAppIcons(list.map((a) => a.icon))
+  }, [list, icons, preview])
   useEffect(() => {
-    requestAppIcons(trayShown.map((i) => i.icon))
-  }, [trayShown, icons])
+    if (!preview) requestAppIcons(trayShown.map((i) => i.icon))
+  }, [trayShown, icons, preview])
   // Avisa o notch quais apps ficaram de fora (ele dimensiona o cartão do "…"); ao sair da tela, nenhum
   useEffect(() => {
     onOverflowKeys?.(hidden.map((a) => a.key))
@@ -388,7 +390,7 @@ export function DockBar({ dock, options, chips, noFixed = false, appsModule = tr
 
   return (
     <div data-file-drop className="relative flex h-full items-center justify-center">
-      <FileDropHint />
+      {!preview && <FileDropHint />}
       <div
         ref={contentRef}
         className="flex w-max items-center pr-2 pl-2.5"

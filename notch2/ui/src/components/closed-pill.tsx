@@ -83,11 +83,13 @@ interface ClosedPillProps extends ClosedChipsProps {
   unread: number
   /** o status e o sino abrem a aba Note e os Avisos (sempre botões, nos dois modos de abrir o painel) */
   onOpenPart: (target: PanelTarget) => void
+  /** prévia dos Ajustes (components/surface-preview.tsx): sem os fixos nem o realce de arquivo arrastado */
+  preview?: boolean
 }
 
 // Notch fechado: o que os Ajustes mandam aparecer, na ordem deles (lib/surface-items.ts). Os fixos (privacidade, microfone, tela vista e a contagem do foco)
 // ficam onde sempre ficaram: depois do Neko e depois do FPS. A capa e as barrinhas da música ficam junto do Neko quando ele aparece
-export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = false, onOpen, status, unread, onOpenPart, ...rest }: ClosedPillProps) {
+export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = false, onOpen, status, unread, onOpenPart, preview = false, ...rest }: ClosedPillProps) {
   const open = clickable ? onOpen : undefined
   const chips = { ...rest, onOpen: open }
   const contentRef = useRef<HTMLDivElement>(null)
@@ -117,10 +119,10 @@ export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = fa
         parts.push(<Neko key="neko" mood={mood} look={look} size={24} animated={false} title={[NEKO_NAME, MOODS[mood].label, nekoHint].filter(Boolean).join(' · ')} />)
       }
       if (mediaBesideNeko) parts.push(<ClosedMedia key="media" items={chips.items} playing={chips.playing} images={chips.images} onOpen={open} />)
-      parts.push(<FixedChips key="fixed" onScreenView={chips.onScreenView} />)
+      if (!preview) parts.push(<FixedChips key="fixed" onScreenView={chips.onScreenView} />)
     } else if (id === 'fps') {
       parts.push(<Fragment key="fps">{on && nodes.fps}</Fragment>)
-      if (chips.focus) parts.push(<FocusCountdown key="focus" focus={chips.focus} />)
+      if (chips.focus && !preview) parts.push(<FocusCountdown key="focus" focus={chips.focus} />)
     } else if (!on) {
       continue
     } else if (id === 'media') {
@@ -147,7 +149,7 @@ export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = fa
 
   return (
     <div data-file-drop className="relative flex h-full items-center justify-center">
-      <FileDropHint />
+      {!preview && <FileDropHint />}
       <div ref={contentRef} className="flex w-max items-center gap-2.5 px-3.5">
         {parts}
       </div>

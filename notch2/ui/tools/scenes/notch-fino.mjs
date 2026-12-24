@@ -105,7 +105,7 @@ export default function scenes(ctx) {
       await load({ settings: { ...SETTINGS, thin: false }, sessions: IDLE, placement: NOTCH_PLACEMENT }); await sleep(700)
       await openAjustes(); await sleep(700)
       await clickText('Aparência', '[class*="grid-cols-[120px"] > nav > button'); await sleep(300)
-      await clickText('Indicadores', '[data-settings-tab]'); await sleep(500)
+      await clickText('Modo', '[data-settings-tab]'); await sleep(500)
       const fit = await evaluate(`(() => {
         const n = document.querySelector('.notch'); const nb = n.getBoundingClientRect(); const limit = nb.bottom - 14; const out = [];
         const row = [...document.querySelectorAll('[data-settings-pane] *')].find((e) => e.children.length === 0 && e.textContent.trim() === 'Modo fino');

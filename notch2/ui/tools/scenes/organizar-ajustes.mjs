@@ -1,6 +1,6 @@
 // Cenas de Acabamento › Organizar o notch › Ajustes enxutos (parte 1). PREVIEW_SLOT=66.
 // Módulos vira aba de Geral (coluna de 9 páginas, a vaga é do Celular), o aviso das teclas de volume vai para Teclado ("Teclas de volume"),
-// a bandeja junta num cartão no Dock ("Bandeja, status e hora"). Só interface: nenhuma chave do config.json muda.
+// a bandeja junta num cartão no Dock ("Bandeja e comportamento"; ícones, status e data foram para Aparência › O que aparece). Só interface: nenhuma chave do config.json muda.
 // Cenas: organizar-ajustes-geral (Geral e Módulos, coluna, salvamento, busca, card "Módulo desligado"), organizar-ajustes-teclado (combinações de capacidade e salvamento),
 // organizar-ajustes-dock (cartões, linhas, aviso do Modo Notch, rodapés velhos fora). M e G, temas Padrão e Floresta.
 // Tamanhos da janela do host em px de CSS: M 900 x 420, G 782 x 365.
@@ -230,7 +230,7 @@ export default function scenes(ctx) {
       } finally { await resetView() }
     },
 
-    // Dock: cartões "Apps na barra" e "Bandeja, status e hora", "Menu da bandeja" ao lado dos ícones, aviso do Modo Notch (e o menu vale nos dois), sem os rodapés velhos
+    // Dock: cartões "Apps na barra" e "Bandeja e comportamento" ("Menu da bandeja", "Esconder sozinho" e "Ícones que crescem"), aviso do Só notch (e o menu vale nos dois), sem os rodapés velhos
     async 'organizar-ajustes-dock'() {
       try {
         for (const [sizeName, themeId] of COMBOS) {
@@ -241,14 +241,14 @@ export default function scenes(ctx) {
             const settings = layoutOf(docked, themeId)
             await openAt(v, settings, {}, 'Dock')
             const cards = await cardLabels(); const rows = await rowsOf('dock.'); const text = await pageText()
-            console.log('  cartões:', JSON.stringify(cards), ok(same(cards, ['Apps na barra', 'Bandeja, status e hora'])), '| linhas:', rows.join(' '), ok(same(rows, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.tray', 'dock.trayMenu', 'dock.status', 'dock.date'])))
-            const where = await evaluate(`(() => { const tray = document.querySelector('[data-setting="dock.tray"]'); const menu = document.querySelector('[data-setting="dock.trayMenu"]'); const sec = (e) => e.closest('section').getAttribute('aria-label'); return [sec(tray), sec(menu)] })()`)
-            console.log('  Ícones da bandeja e Menu da bandeja no mesmo cartão:', JSON.stringify(where), ok(where[0] === 'Bandeja, status e hora' && where[1] === 'Bandeja, status e hora'))
+            console.log('  cartões:', JSON.stringify(cards), ok(same(cards, ['Apps na barra', 'Bandeja e comportamento'])), '| linhas:', rows.join(' '), ok(same(rows, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.trayMenu', 'dock.autoHide', 'dock.magnify'])))
+            const where = await evaluate(`(() => { const menu = document.querySelector('[data-setting="dock.trayMenu"]'); const sec = (e) => e.closest('section').getAttribute('aria-label'); return [!!document.querySelector('[data-setting="dock.tray"]'), sec(menu)] })()`)
+            console.log('  Ícones da bandeja saíram da página (estão em O que aparece) e o Menu da bandeja fica no cartão novo:', JSON.stringify(where), ok(where[0] === false && where[1] === 'Bandeja e comportamento'))
             const menuText = await evaluate(`document.querySelector('[data-setting="dock.trayMenu"]').innerText.replace(/\\s+/g, ' ').trim()`)
             console.log('  Menu da bandeja:', JSON.stringify(menuText), ok(menuText === 'Menu da bandeja Botão direito: menu do app e Fechar. Vale em Apps › Bandeja'))
             const notice = await evaluate(`document.querySelector('[data-dock-notice]')?.textContent.trim() ?? null`)
-            console.log('  aviso:', JSON.stringify(notice), docked ? ok(notice === null) : ok(notice === 'Valem no Modo Dock (agora: Notch). O menu da bandeja vale nos dois.'))
-            console.log('  rodapés velhos fora:', ok(!/Arraste um fixado/.test(text) && !/Win\+1…9: em Teclado/.test(text)), '| detalhes novos:', ok(text.includes('Desligado: a ordem do arraste') && text.includes('À vista, antes do ^')))
+            console.log('  aviso:', JSON.stringify(notice), docked ? ok(notice === null) : ok(notice === 'Valem com o dock na tela (agora: Só notch). O menu da bandeja vale nos dois.'))
+            console.log('  rodapés velhos fora:', ok(!/Arraste um fixado/.test(text) && !/Win\+1…9: em Teclado/.test(text)), '| detalhes novos:', ok(text.includes('Desligado: a ordem do arraste')))
             await shotFull('organizar-dock-' + mode.toLowerCase() + '-' + tag + '-1', v); await pageCheck('Dock no ' + mode + ' (' + tag + ')', docked)
             if (themeId === 'padrao') {
               // "Menu da bandeja" desligado salva dock.trayMenu = false e só ele
@@ -259,7 +259,7 @@ export default function scenes(ctx) {
               // com o selo ligado, a linha "Notificações por app" fica logo abaixo do selo, no cartão da esquerda
               await openAt(v, layoutOf(docked, themeId, { dock: { notifications: true } }), {}, 'Dock')
               const r2 = await rowsOf('dock.'); const where2 = await evaluate(`document.querySelector('[data-setting="dock.notifApps"]')?.closest('section')?.getAttribute('aria-label') ?? null`)
-              console.log('  selo ligado:', r2.join(' '), ok(same(r2, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.notifApps', 'dock.tray', 'dock.trayMenu', 'dock.status', 'dock.date']) && where2 === 'Apps na barra'))
+              console.log('  selo ligado:', r2.join(' '), ok(same(r2, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.notifApps', 'dock.trayMenu', 'dock.autoHide', 'dock.magnify']) && where2 === 'Apps na barra'))
               await shotFull('organizar-dock-' + mode.toLowerCase() + '-' + tag + '-2-selo', v); await pageCheck('Dock no ' + mode + ' com o selo ligado (' + tag + ')', docked)
               // sem a capacidade trayMenu o menu não "ligou neste Windows": a explicação troca
               await openAt(v, layoutOf(docked, themeId), { trayMenu: false }, 'Dock')
@@ -269,11 +269,11 @@ export default function scenes(ctx) {
             }
           }
         }
-        // sem a capacidade tray (ex.: Linux): as duas linhas da bandeja somem e sobra o cartão com status e data
+        // sem a capacidade tray (ex.: Linux): a linha do menu da bandeja some e sobram as de comportamento
         const v = VIEWS.M
         await openAt(v, layoutOf(true, 'padrao'), { tray: false }, 'Dock')
         const rows = await rowsOf('dock.')
-        console.log('  sem tray:', rows.join(' '), ok(same(rows, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.status', 'dock.date'])))
+        console.log('  sem tray:', rows.join(' '), ok(same(rows, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.autoHide', 'dock.magnify'])))
         await shotFull('organizar-dock-sem-tray', v); await pageCheck('Dock sem a bandeja', true)
         // busca: "menu da bandeja" cai na linha nova
         await openAt(v, layoutOf(true, 'padrao'))

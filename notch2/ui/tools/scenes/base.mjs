@@ -207,8 +207,8 @@ export default function scenes(ctx) {
       if (label === 'Claude') { await clickText('Uso da IA'); await sleep(250); await shot('a6-uso', 330); await clip() }
       // Módulos é a aba de Geral
       if (label === 'Geral') { await clickText('Módulos'); await sleep(250); await shot('a7-modulos', 330); await clip() }
-      // Indicadores (a antiga Faixa) é a aba de Aparência
-      if (label === 'Aparência') { await clickText('Indicadores', '[data-settings-tab]'); await sleep(250); await shot('a3-faixa', 330); await clip() }
+      // O que aparece (a antiga Faixa) é a aba de Aparência
+      if (label === 'Aparência') { await clickText('O que aparece', '[data-settings-tab]'); await sleep(250); await shot('a3-faixa', 330); await clip() }
     }
   },
   async cabecalho() { await load(); await hoverOpen(); await shot('b1-cabecalho', 90); await clickText('Ajustes (salvos na hora)'); await sleep(300); await shot('b2-cabecalho-ajustes', 90) },

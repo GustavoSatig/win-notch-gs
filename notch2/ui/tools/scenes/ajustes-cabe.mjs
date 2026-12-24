@@ -74,7 +74,7 @@ export default function scenes(ctx) {
       const s = await fitCheck(docked)
       console.log(`    com ${n} cartão(ões) crescendo 400 px:`, s.out.length ? 'CORTE ' + s.out.join(' | ') : 'ok', '| áreas que rolam:', s.rolam, ok(s.out.length === 0 && s.rolam >= n))
       await clickText(label, NAV_BTN); await sleep(300)
-      // cada aba da página (Geral › Módulos, Aparência › Indicadores e Estilo, Claude › Uso da IA, Celular › Tela e Atalhos): a mesma conferência, a primeira aba já foi
+      // cada aba da página (Geral › Módulos, Aparência › O que aparece, Modo e Estilo, Claude › Uso da IA, Celular › Tela e Atalhos): a mesma conferência, a primeira aba já foi
       const tabs = await evaluate(`[...document.querySelectorAll('[data-settings-pane] [data-settings-tab]')].map((b) => [b.dataset.settingsTab, b.textContent.trim()])`)
       for (const [tabId, tabLabel] of tabs.slice(1)) {
         await evaluate(`document.querySelector('[data-settings-pane] [data-settings-tab="${tabId}"]').click()`); await sleep(350)

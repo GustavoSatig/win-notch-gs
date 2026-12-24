@@ -155,10 +155,10 @@ test('menu rápido: o item "Modo fino" soma só a largura de um ícone', () => {
   }
 })
 
-test('Ajustes › Fechado: a opção "Modo fino" está no índice da busca e nos ids', () => {
+test('Ajustes › Aparência › Modo: a opção "Modo fino" está no índice da busca e nos ids', () => {
   assert.ok(SETTING_IDS.includes('closed.thin'))
   const entry = SETTINGS_INDEX.find((e) => e.id === 'closed.thin')
-  assert.equal(entry?.page, 'closed')
+  assert.equal(entry?.page, 'mode')
   assert.equal(entry?.label, 'Modo fino')
   assert.ok(searchSettings('fino', []).entries.some((e) => e.id === 'closed.thin'))
   assert.ok(searchSettings('linha', []).entries.some((e) => e.id === 'closed.thin'))

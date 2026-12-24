@@ -1,7 +1,7 @@
 // Cena (slot 125) do Notch fechado › Bateria fora da tomada (lib/closed-battery.ts, closed-pill.tsx, host miniPower).
 // Casos: fora da tomada (cinza, ícone conforme a carga); 20% ou menos (vermelho); na tomada (some); carregando (some); ajuste desligado;
 // sem leitura; leitura que muda ao vivo; clique abre a aba Note; dock com os ícones de status ligados (nunca o chip) e desligados (chip);
-// com o chip de CPU/RAM e o de uso ao lado (cabe no notch); página Ajustes › Indicadores com a linha "Bateria".
+// com o chip de CPU/RAM e o de uso ao lado (cabe no notch); página Ajustes › O que aparece com a linha "Bateria".
 // Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 export default function scenes(ctx) {
   const { OUT, fs, path, call, evaluate, host, click, load, dockLoad, mouse, sleep, shotBottom, openAjustes, SETTINGS, SESSIONS, DOCK_SETTINGS, DOCK_PLACEMENT, VW, VH } = ctx
@@ -108,15 +108,15 @@ export default function scenes(ctx) {
       console.log('  chip vermelho presente, cabe e numa linha:', ok(p.has && p.inside && p.h < 22), 'largura do notch:', p.width)
       await shotTop('bateria-fechada-9-junto')
 
-      // 10) página Ajustes › Aparência › Indicadores: a linha "Bateria" existe, ligada, e cabe sem rolar
-      console.log('== 10) Ajustes › Indicadores')
+      // 10) página Ajustes › Aparência › O que aparece: a linha "Bateria" existe, ligada, e cabe sem rolar
+      console.log('== 10) Ajustes › O que aparece')
       await open({})
       await openAjustes(); await sleep(600)
-      const goTab = await evaluate(`(() => { const b = [...document.querySelectorAll('.notch button')].find((x) => x.textContent.trim() === 'Indicadores'); if (!b) return false; b.click(); return true })()`)
+      const goTab = await evaluate(`(() => { const b = [...document.querySelectorAll('.notch button')].find((x) => x.textContent.trim() === 'O que aparece'); if (!b) return false; b.click(); return true })()`)
       if (!goTab) {
         const nav = await evaluate(`(() => { const b = [...document.querySelectorAll('.notch nav button')].find((x) => /Aparência/.test(x.textContent)); if (!b) return false; b.click(); return true })()`)
         await sleep(400)
-        await evaluate(`(() => { const b = [...document.querySelectorAll('.notch button')].find((x) => x.textContent.trim() === 'Indicadores'); b && b.click() })()`)
+        await evaluate(`(() => { const b = [...document.querySelectorAll('.notch button')].find((x) => x.textContent.trim() === 'O que aparece'); b && b.click() })()`)
         void nav
       }
       await sleep(600)
@@ -124,7 +124,7 @@ export default function scenes(ctx) {
         const n = document.querySelector('.notch'); const nb = n.getBoundingClientRect();
         const row = [...n.querySelectorAll('[data-setting-id], [id]')].find((e) => (e.dataset.settingId || e.id) === 'closed.battery');
         const rows = [...n.querySelectorAll('[role="switch"]')];
-        const label = [...n.querySelectorAll('*')].find((e) => !e.children.length && e.textContent.trim() === 'Bateria');
+        const label = [...n.querySelectorAll('*')].find((e) => !e.children.length && e.textContent.trim().startsWith('Bateria'));
         const r = label?.getBoundingClientRect();
         let pass = false; if (label) { for (let a = label.parentElement; a && a !== n; a = a.parentElement) { const o = getComputedStyle(a).overflowY; if ((o === 'auto' || o === 'scroll') && a.scrollHeight > a.clientHeight + 1) pass = true } }
         return { found: Boolean(label), inside: r ? r.bottom <= nb.bottom - 10 && r.top >= nb.top : null, switches: rows.length, on: rows.filter((s) => s.getAttribute('aria-checked') === 'true').length, rolls: pass, rowFound: Boolean(row) };

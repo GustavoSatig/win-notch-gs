@@ -216,7 +216,7 @@ export function SettingsUsage({
             label="Chip de uso na faixa"
             detail={settings.closed.usage ? 'Ligado' : 'Desligado'}
             onOpen={() => {
-              onNavigate('closed')
+              onNavigate('items')
               revealSetting('closed.usage')
             }}
           />

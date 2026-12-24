@@ -1065,3 +1065,9 @@
 - Testes: build e lint ok, interface 1304, Linux 264, host (62 arquivos) ok menos `remoto.test.ps1` (falha antiga); `bandeja-menu.test.ps1` falhou o limite de CPU com a máquina carregada e passou sozinho; cenas `claude-atalho-*`, `claude-perigo-notch`, `claude-plano-notch`, `ajustes-teclado` e `microfone` sem ERRADO.
 - Falta: apertar as teclas de verdade num pedido real do Claude Code.
   → desfazer: `git revert` do commit
+
+## 23/12/2026 (ThinkPad): Notch e Dock › O que aparece
+- **Notch e Dock › O que aparece (parte 4 de 6)** (`#121`, só interface): aba nova em Ajustes › Aparência com prévia, os modos Só notch, Só dock e Os dois, os perfis Mínimo e Padrão (com Desfazer por 10 s) e uma ficha por item: clique liga e desliga, arrastar muda a ordem ou o lugar, o "⋯" escolhe Notch, Dock, Nos dois ou Nenhum, e Alt+setas fazem o mesmo pelo teclado. "Esconder sozinho" e "Ícones que crescem" ficam em Ajustes › Dock. Substitui a aba "Indicadores".
+- Corrigido junto: "Esconder a barra" em "Os dois" gravava numa chave que o host não lê; a perna do "p" de "Aparência" cortada no menu dos Ajustes.
+- Testes: build e lint ok, interface 1319; cenas `o-que-aparece-*`, `ajustes-*` principais, `dock-esperto*`, `itens-superficie` e `superficie-dupla` sem ERRADO.
+  → desfazer: `git revert` do commit

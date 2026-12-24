@@ -1,7 +1,7 @@
 import { Bot, Cat, Dock, Gauge, Info, Keyboard, MonitorSmartphone, Paintbrush, Palette, PanelTop, Puzzle, Smartphone, SlidersHorizontal, Zap, type LucideIcon } from 'lucide-react'
 
 // Páginas da coluna lateral dos Ajustes (na ordem em que aparecem)
-export type SettingsPage = 'general' | 'mode' | 'dock' | 'closed' | 'style' | 'keys' | 'claude' | 'neko' | 'usage' | 'phone' | 'phoneRemote' | 'shortcuts' | 'modules' | 'about'
+export type SettingsPage = 'general' | 'items' | 'mode' | 'dock' | 'style' | 'keys' | 'claude' | 'neko' | 'usage' | 'phone' | 'phoneRemote' | 'shortcuts' | 'modules' | 'about'
 
 export interface SettingsPageInfo {
   id: SettingsPage
@@ -16,9 +16,9 @@ export interface SettingsPageInfo {
 export const SETTINGS_PAGES: SettingsPageInfo[] = [
   { id: 'general', label: 'Geral', icon: SlidersHorizontal, tabLabel: 'Geral' },
   { id: 'modules', label: 'Módulos', icon: Puzzle, parent: 'general' },
-  { id: 'mode', label: 'Aparência', icon: Palette, tabLabel: 'Modo' },
-  { id: 'closed', label: 'Indicadores', icon: PanelTop, parent: 'mode' },
-  { id: 'style', label: 'Estilo', icon: Paintbrush, parent: 'mode' },
+  { id: 'items', label: 'Aparência', icon: Palette, tabLabel: 'O que aparece' },
+  { id: 'mode', label: 'Modo', icon: PanelTop, parent: 'items' },
+  { id: 'style', label: 'Estilo', icon: Paintbrush, parent: 'items' },
   { id: 'neko', label: 'Neko', icon: Cat },
   { id: 'dock', label: 'Dock', icon: Dock },
   { id: 'keys', label: 'Teclado', icon: Keyboard },
@@ -55,6 +55,13 @@ export const SETTING_IDS = [
   'general.openPanel',
   'general.focus',
   'general.meetings',
+  // O que aparece (a tela dos itens do notch e do dock)
+  'items.profile',
+  'items.windows',
+  'items.apps',
+  'items.trayMenu',
+  'items.bell',
+  'items.desktop',
   // Modo
   'mode.layout',
   'mode.dockEdge',
@@ -70,7 +77,9 @@ export const SETTING_IDS = [
   'dock.tray',
   'dock.trayMenu',
   'dock.date',
-  // Indicadores
+  'dock.autoHide',
+  'dock.magnify',
+  // Indicadores (hoje fichas da tela "O que aparece"; o Modo fino é da aba Modo)
   'closed.mascot',
   'closed.time',
   'closed.seconds',

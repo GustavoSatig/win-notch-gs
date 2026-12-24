@@ -10,28 +10,29 @@ const { SETTING_IDS, SETTINGS_PAGES, navPages, navOwner, pageTabs, withHiddenChi
 const { SETTINGS_INDEX, searchSettings, firstResult } = await import('../../src/lib/settings-index.ts')
 const { normalizeSettings } = await import('../../src/lib/settings.ts')
 
-test('navPages: 8 páginas, Aparência no lugar de Modo, Faixa e Estilo; sem Uso da IA, Módulos, Indicadores, Estilo, Tela e Atalhos (abas de outra)', () => {
+test('navPages: 8 páginas, Aparência (O que aparece, Modo, Estilo); sem Uso da IA, Módulos, Modo, Estilo, Tela e Atalhos (abas de outra) e sem Indicadores (virou a tela O que aparece)', () => {
   const ids = navPages([]).map((p) => p.id)
-  assert.deepEqual(ids, ['general', 'mode', 'neko', 'dock', 'keys', 'claude', 'phone', 'about'])
+  assert.deepEqual(ids, ['general', 'items', 'neko', 'dock', 'keys', 'claude', 'phone', 'about'])
   assert.equal(ids.length, 8)
-  assert.ok(!ids.includes('modules') && !ids.includes('usage') && !ids.includes('closed') && !ids.includes('style') && !ids.includes('phoneRemote') && !ids.includes('shortcuts'))
-  assert.equal(SETTINGS_PAGES.find((p) => p.id === 'mode')?.label, 'Aparência')
-  assert.equal(SETTINGS_PAGES.find((p) => p.id === 'closed')?.label, 'Indicadores')
+  assert.ok(!ids.includes('modules') && !ids.includes('usage') && !ids.includes('mode') && !ids.includes('style') && !ids.includes('phoneRemote') && !ids.includes('shortcuts'))
+  assert.equal(SETTINGS_PAGES.find((p) => p.id === 'items')?.label, 'Aparência')
+  assert.equal(SETTINGS_PAGES.find((p) => p.id === 'mode')?.label, 'Modo')
+  assert.ok(!SETTINGS_PAGES.some((p) => p.id === 'closed'), 'a página Indicadores saiu')
 })
 
 test('navPages: as escondidas saem (Teclado sem a tecla Win e sem o aviso de volume, Dock sem o dock)', () => {
   assert.ok(!navPages(['keys']).some((p) => p.id === 'keys'))
   assert.equal(navPages(['keys']).length, 7)
   assert.ok(!navPages(['dock']).some((p) => p.id === 'dock'))
-  assert.deepEqual(navPages(['dock']).map((p) => p.id).slice(0, 3), ['general', 'mode', 'neko'])
+  assert.deepEqual(navPages(['dock']).map((p) => p.id).slice(0, 3), ['general', 'items', 'neko'])
   assert.equal(navPages(['keys', 'dock']).length, 6)
   assert.equal(navPages().length, 8, 'sem argumento: nenhuma escondida')
 })
 
-test('navOwner: Uso da IA acende Claude, Módulos acende Geral, Indicadores e Estilo acendem Aparência; as outras acendem a si mesmas', () => {
+test('navOwner: Uso da IA acende Claude, Módulos acende Geral, Modo e Estilo acendem Aparência; as outras acendem a si mesmas', () => {
   assert.equal(navOwner('usage'), 'claude')
-  assert.equal(navOwner('closed'), 'mode')
-  assert.equal(navOwner('style'), 'mode')
+  assert.equal(navOwner('mode'), 'items')
+  assert.equal(navOwner('style'), 'items')
   assert.equal(navOwner('claude'), 'claude')
   assert.equal(navOwner('modules'), 'general')
   assert.equal(navOwner('phoneRemote'), 'phone')
@@ -49,10 +50,10 @@ test('pageTabs: Claude e Uso da IA têm as mesmas duas abas; Geral e Módulos ta
   assert.equal(pageTabs('general')[0].tabLabel, 'Geral')
   assert.equal(pageTabs('modules')[1].label, 'Módulos')
   assert.equal(SETTINGS_PAGES.find((p) => p.id === 'modules')?.parent, 'general')
-  // Aparência: Modo | Indicadores | Estilo (a primeira aba usa o tabLabel da mãe, as outras o rótulo)
-  for (const page of ['mode', 'closed', 'style']) assert.deepEqual(pageTabs(page).map((p) => p.id), ['mode', 'closed', 'style'], page)
-  assert.equal(pageTabs('style')[0].tabLabel, 'Modo')
-  assert.equal(pageTabs('style')[1].label, 'Indicadores')
+  // Aparência: O que aparece | Modo | Estilo (a primeira aba usa o tabLabel da mãe, as outras o rótulo)
+  for (const page of ['items', 'mode', 'style']) assert.deepEqual(pageTabs(page).map((p) => p.id), ['items', 'mode', 'style'], page)
+  assert.equal(pageTabs('style')[0].tabLabel, 'O que aparece')
+  assert.equal(pageTabs('style')[1].label, 'Modo')
   assert.equal(pageTabs('style')[2].label, 'Estilo')
   // Celular: Conexão | Tela | Atalhos (a primeira aba usa o tabLabel da mãe)
   for (const page of ['phone', 'phoneRemote', 'shortcuts']) assert.deepEqual(pageTabs(page).map((p) => p.id), ['phone', 'phoneRemote', 'shortcuts'], page)
@@ -63,11 +64,11 @@ test('pageTabs: Claude e Uso da IA têm as mesmas duas abas; Geral e Módulos ta
 })
 
 test('pageTabs com páginas escondidas e withHiddenChildren: a mãe escondida leva as filhas, e uma aba só não vira barra de abas', () => {
-  assert.deepEqual(pageTabs('mode', ['style']).map((p) => p.id), ['mode', 'closed'])
-  assert.deepEqual(pageTabs('closed', ['closed', 'style']), [], 'sobra só a mãe: sem abas')
+  assert.deepEqual(pageTabs('items', ['style']).map((p) => p.id), ['items', 'mode'])
+  assert.deepEqual(pageTabs('items', ['mode', 'style']), [], 'sobra só a mãe: sem abas')
   assert.deepEqual(pageTabs('claude', ['usage']), [])
   assert.deepEqual(pageTabs('general', []).map((p) => p.id), ['general', 'modules'])
-  assert.deepEqual([...withHiddenChildren(['mode'])].sort(), ['closed', 'mode', 'style'])
+  assert.deepEqual([...withHiddenChildren(['items'])].sort(), ['items', 'mode', 'style'])
   assert.deepEqual(withHiddenChildren(['dock']), ['dock'])
   assert.deepEqual(withHiddenChildren([]), [])
   assert.deepEqual([...withHiddenChildren(['claude', 'keys'])].sort(), ['claude', 'keys', 'usage'])
@@ -78,19 +79,21 @@ test('pageTabs com páginas escondidas e withHiddenChildren: a mãe escondida le
   assert.deepEqual([...withHiddenChildren(['phone'])].sort(), ['phone', 'phoneRemote', 'shortcuts'])
   assert.deepEqual(withHiddenChildren(['shortcuts']), ['shortcuts'])
   // a busca deixa de mostrar as linhas das filhas de uma mãe escondida
-  assert.ok(!searchSettings('faixa', withHiddenChildren(['mode'])).entries.some((e) => e.page === 'closed'))
+  assert.ok(!searchSettings('faixa', withHiddenChildren(['items'])).entries.some((e) => e.page === 'items' || e.page === 'mode'))
 })
 
-test('busca na Aparência: "faixa" acha os closed.*, "modo" abre o quadro do Modo, "cor do humor" vai ao Neko e "estilo" acha os style.*', () => {
+test('busca na Aparência: "faixa" acha os closed.*, "modo" abre primeiro os botões de modo da tela O que aparece, "cor do humor" vai ao Neko e "estilo" acha os style.*', () => {
   const faixa = searchSettings('faixa').entries.map((e) => e.id)
   for (const id of SETTING_IDS.filter((id) => id.startsWith('closed.'))) assert.ok(faixa.includes(id), id)
-  assert.equal(firstResult('modo')?.id, 'mode.layout')
+  assert.equal(firstResult('modo')?.id, 'items.profile')
+  assert.ok(searchSettings('modo').entries.some((e) => e.id === 'mode.layout'), 'os quadros de variante continuam achando por "modo"')
   assert.equal(firstResult('cor do humor')?.id, 'neko.color')
   const estilo = searchSettings('estilo').entries.map((e) => e.id)
   for (const id of SETTING_IDS.filter((id) => id.startsWith('style.'))) assert.ok(estilo.includes(id), id)
   // as linhas do Modo achadas por "modo" são as mesmas de antes (nenhum id mudou de página)
   for (const id of ['mode.dockEdge', 'mode.hideTaskbar', 'mode.reserve']) assert.ok(searchSettings('modo').entries.some((e) => e.id === id), id)
-  assert.equal(SETTINGS_INDEX.find((e) => e.id === 'closed.thin')?.page, 'closed')
+  assert.equal(SETTINGS_INDEX.find((e) => e.id === 'closed.thin')?.page, 'mode')
+  assert.equal(SETTINGS_INDEX.find((e) => e.id === 'closed.time')?.page, 'items')
   assert.equal(SETTINGS_INDEX.find((e) => e.id === 'style.limit')?.page, 'style')
 })
 
@@ -125,12 +128,15 @@ test('busca: linha travada de capacidade comum (FPS, módulos) continua nos resu
   assert.ok(searchSettings('fps', [], (c) => c !== 'fps').entries.some((e) => e.id === 'closed.fps'))
 })
 
-test('busca: Embaixo/No topo e Reservar espaço apontam para os quadros quando a linha não está na tela; as linhas do dock têm página própria e não precisam de fallback', () => {
+test('busca: Embaixo/No topo e Reservar espaço apontam para os quadros quando a linha não está na tela; as linhas da página Dock não precisam de fallback', () => {
   const byId = Object.fromEntries(SETTINGS_INDEX.map((e) => [e.id, e]))
   for (const id of ['mode.dockEdge', 'mode.reserve']) assert.equal(byId[id].fallback, 'mode.layout', id)
   assert.equal(byId['mode.layout'].fallback, undefined)
   // exceção: a linha de Notificações por app só existe com o selo ligado, então cai na linha do selo
-  for (const e of SETTINGS_INDEX.filter((e) => e.id.startsWith('dock.') && e.id !== 'dock.notifApps')) assert.equal(e.fallback, undefined, e.id)
+  for (const e of SETTINGS_INDEX.filter((e) => e.page === 'dock' && e.id !== 'dock.notifApps')) assert.equal(e.fallback, undefined, e.id)
+  // as fichas de itens que o modo atual pode não ter (dock só em Só dock e Os dois; Segundos só no menu da Hora) caem nos botões de modo ou na ficha da Hora
+  for (const id of ['dock.tray', 'items.windows', 'items.apps', 'items.trayMenu', 'items.desktop', 'items.bell']) assert.equal(byId[id].fallback, 'items.profile', id)
+  assert.equal(byId['closed.seconds'].fallback, 'closed.time')
   // o fallback existe como ajuste e fica na mesma página
   for (const e of SETTINGS_INDEX.filter((e) => e.fallback)) assert.equal(byId[e.fallback].page, e.page)
 })
@@ -156,10 +162,10 @@ test('as palavras do uso continuam achando as linhas que ficaram na aba Uso da I
   assert.equal(SETTINGS_PAGES.find((p) => p.id === 'usage')?.parent, 'claude')
 })
 
-test('página Dock: todo id dock.* é da página dock, e as linhas do dock saíram de Modo', () => {
+test('página Dock: os ids dock.* são da página dock, menos status, bandeja e data (fichas da tela O que aparece), e as linhas do dock saíram de Modo', () => {
   const dockIds = SETTING_IDS.filter((id) => id.startsWith('dock.'))
-  assert.deepEqual(dockIds, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.notifApps', 'dock.status', 'dock.tray', 'dock.trayMenu', 'dock.date'])
-  for (const id of dockIds) assert.equal(SETTINGS_INDEX.find((e) => e.id === id)?.page, 'dock', id)
+  assert.deepEqual(dockIds, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.notifApps', 'dock.status', 'dock.tray', 'dock.trayMenu', 'dock.date', 'dock.autoHide', 'dock.magnify'])
+  for (const id of dockIds) assert.equal(SETTINGS_INDEX.find((e) => e.id === id)?.page, ['dock.status', 'dock.tray', 'dock.date'].includes(id) ? 'items' : 'dock', id)
   const modeIds = SETTING_IDS.filter((id) => id.startsWith('mode.'))
   assert.deepEqual(modeIds, ['mode.layout', 'mode.dockEdge', 'mode.hideTaskbar', 'mode.reserve'])
   for (const id of modeIds) assert.equal(SETTINGS_INDEX.find((e) => e.id === id)?.page, 'mode', id)
@@ -264,7 +270,7 @@ test('Módulos é aba de Geral: as 13 linhas continuam em modules.*, com a pági
   assert.equal(navOwner(SETTINGS_INDEX.find((e) => e.id === 'modules.docker').page), 'general')
 })
 
-test('página Dock: "Menu da bandeja" (vale nos dois modos) e "Ícones da bandeja" são duas linhas da mesma página', () => {
+test('"Menu da bandeja" (vale nos dois modos, página Dock) e "Ícones da bandeja" (ficha de O que aparece) são linhas diferentes', () => {
   const byId = Object.fromEntries(SETTINGS_INDEX.map((e) => [e.id, e]))
   assert.equal(byId['dock.trayMenu'].label, 'Menu da bandeja')
   assert.equal(byId['dock.tray'].label, 'Ícones da bandeja')

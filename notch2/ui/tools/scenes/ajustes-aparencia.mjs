@@ -1,6 +1,6 @@
-// Organização das abas, parte 4 de 5: Ajustes › Aparência (abas Modo | Indicadores | Estilo), com Neko como página própria.
+// Organização das abas, parte 4 de 5: Ajustes › Aparência (abas O que aparece | Modo | Estilo), com Neko como página própria.
 // Confere, em M e G, no Notch e no Dock: a coluna de 8 itens na ordem nova (Atalhos virou aba de Celular na parte 5); as 3 abas de Aparência sem corte; a busca "faixa" (acende Aparência, aperta a aba
-// Indicadores e acende a linha); "modo fino" leva a closed.thin; o link "Chip de uso na faixa" (em Uso da IA) cai em Indicadores; Esc fecha como antes.
+// Modo e acende a linha); "modo fino" leva a closed.thin (aba Modo); o link "Chip de uso na faixa" (em Uso da IA) cai em O que aparece; Esc fecha como antes.
 // Tamanhos da janela do host em px de CSS: M 900 x 420, G 782 x 365. Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
 export default function scenes(ctx) {
   const { fs, path, OUT, call, evaluate, host, click, clickText, openAjustes, sleep, load, SETTINGS, SESSIONS } = ctx
@@ -84,10 +84,10 @@ export default function scenes(ctx) {
     let col = await columnState()
     console.log('  coluna:', col.labels.join(' | '), ok(JSON.stringify(col.labels) === JSON.stringify(COLUMN)))
 
-    // 2. Aparência: 3 abas (Modo | Indicadores | Estilo), Modo marcada, cada uma sem corte
+    // 2. Aparência: 3 abas (O que aparece | Modo | Estilo), O que aparece marcada, cada uma sem corte
     await clickText('Aparência', NAV_BTN); await sleep(400)
     let tabs = await tabsState()
-    console.log('  abas:', tabs.labels.join(' | '), '| marcada', tabs.pressed.join(), ok(tabs.ids.join() === 'mode,closed,style' && tabs.labels.join() === 'Modo,Indicadores,Estilo' && tabs.pressed.join() === 'mode'))
+    console.log('  abas:', tabs.labels.join(' | '), '| marcada', tabs.pressed.join(), ok(tabs.ids.join() === 'items,mode,style' && tabs.labels.join() === 'O que aparece,Modo,Estilo' && tabs.pressed.join() === 'items'))
     for (const id of tabs.ids) {
       await evaluate(`document.querySelector('${TAB}[data-settings-tab="${id}"]').click()`); await sleep(400)
       const r = await fitCheck(docked); col = await columnState(); tabs = await tabsState()
@@ -109,14 +109,14 @@ export default function scenes(ctx) {
       console.log('  link leva ao Neko:', col.current.join(), ok(col.current.join() === 'Neko'))
     }
 
-    // 4. busca "faixa": acende Aparência, aperta a aba Indicadores e acende a linha
+    // 4. busca "faixa": acende Aparência, aperta a aba Modo e acende a linha do modo
     await clickText('Geral', NAV_BTN); await sleep(300)
     await watchAnims()
     await typeQuery('faixa')
     await shotFull(`ajustes-aparencia-${tag}-busca-faixa`, v)
     await key('Enter', 'Enter', 13); await sleep(900)
     col = await columnState(); tabs = await tabsState(); let anims = await evaluate('window.__anims')
-    console.log('  busca "faixa": coluna', col.current.join(), '| aba', tabs.pressed.join(), '| acendeu', JSON.stringify(anims), ok(col.current.join() === 'Aparência' && tabs.pressed.join() === 'closed' && anims.some((a) => a.startsWith('closed.'))))
+    console.log('  busca "faixa": coluna', col.current.join(), '| aba', tabs.pressed.join(), '| acendeu', JSON.stringify(anims), ok(col.current.join() === 'Aparência' && tabs.pressed.join() === 'mode' && anims.some((a) => a.startsWith('mode.'))))
 
     // 5. busca "modo fino" leva a closed.thin
     await clickText('Geral', NAV_BTN); await sleep(300)
@@ -124,15 +124,15 @@ export default function scenes(ctx) {
     await typeQuery('modo fino')
     await key('Enter', 'Enter', 13); await sleep(900)
     col = await columnState(); tabs = await tabsState(); anims = await evaluate('window.__anims')
-    console.log('  busca "modo fino": coluna', col.current.join(), '| aba', tabs.pressed.join(), '| acendeu', JSON.stringify(anims), ok(col.current.join() === 'Aparência' && tabs.pressed.join() === 'closed' && anims.includes('closed.thin')))
+    console.log('  busca "modo fino": coluna', col.current.join(), '| aba', tabs.pressed.join(), '| acendeu', JSON.stringify(anims), ok(col.current.join() === 'Aparência' && tabs.pressed.join() === 'mode' && anims.includes('closed.thin')))
 
-    // 6. o link "Chip de uso na faixa" (Claude › Uso da IA) cai em Indicadores
+    // 6. o link "Chip de uso na faixa" (Claude › Uso da IA) cai em O que aparece
     await clickText('Claude', NAV_BTN); await sleep(300)
     await evaluate(`document.querySelector('${TAB}[data-settings-tab="usage"]').click()`); await sleep(400)
     await evaluate('window.__anims.length = 0')
     await clickText('Chip de uso na faixa'); await sleep(800)
     col = await columnState(); tabs = await tabsState(); anims = await evaluate('window.__anims')
-    console.log('  link do chip: coluna', col.current.join(), '| aba', tabs.pressed.join(), '| acendeu', JSON.stringify(anims), ok(col.current.join() === 'Aparência' && tabs.pressed.join() === 'closed' && anims.includes('closed.usage')))
+    console.log('  link do chip: coluna', col.current.join(), '| aba', tabs.pressed.join(), '| acendeu', JSON.stringify(anims), ok(col.current.join() === 'Aparência' && tabs.pressed.join() === 'items' && anims.includes('closed.usage')))
     await shotFull(`ajustes-aparencia-${tag}-link-chip`, v)
 
     // 7. Esc fecha os Ajustes como antes

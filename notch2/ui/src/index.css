@@ -336,3 +336,10 @@ body.preview {
     opacity: 0.3;
   }
 }
+
+/* Prévia dos Ajustes › O que aparece: o desenho de verdade, parado (sem animação nem transição) */
+.surface-preview,
+.surface-preview * {
+  animation: none !important;
+  transition: none !important;
+}

@@ -3,7 +3,7 @@ import { SettingsGeneral } from './settings-general'
 import { SettingsMode } from './settings-mode'
 import { SettingsDock } from './settings-dock'
 import { SettingsKeys } from './settings-keys'
-import { SettingsClosed } from './settings-closed'
+import { SettingsItems } from './settings-items'
 import { SettingsStyle } from './settings-style'
 import { SettingsClaude } from './settings-claude'
 import { SettingsNeko } from './settings-neko'
@@ -99,7 +99,7 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
             }`}
           >
             <Icon size={13} className="shrink-0" />
-            <span className="truncate">{label}</span>
+            <span className="truncate leading-[18px]">{label}</span>
           </button>
         ))}
       </nav>
@@ -108,9 +108,9 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
         {searching && <SettingsSearchResults query={query} onPick={pick} hidden={hidden} can={can} />}
         {!searching && page === 'general' && <SettingsGeneral settings={settings} onChange={onChange} onNavigate={setPage} />}
         {!searching && page === 'mode' && <SettingsMode settings={settings} onChange={onChange} onNavigate={setPage} />}
-        {!searching && page === 'dock' && <SettingsDock settings={settings} onChange={onChange} />}
+        {!searching && page === 'dock' && <SettingsDock settings={settings} onChange={onChange} onNavigate={setPage} />}
         {!searching && page === 'keys' && <SettingsKeys settings={settings} onChange={onChange} />}
-        {!searching && page === 'closed' && <SettingsClosed settings={settings} onChange={onChange} onNavigate={setPage} />}
+        {!searching && page === 'items' && <SettingsItems settings={settings} onChange={onChange} onNavigate={setPage} onTyping={onTyping} />}
         {!searching && page === 'style' && <SettingsStyle settings={settings} onChange={onChange} onNavigate={setPage} />}
         {!searching && page === 'claude' && <SettingsClaude settings={settings} onChange={onChange} onNavigate={setPage} usage={usage} />}
         {!searching && page === 'neko' && <SettingsNeko settings={settings} onChange={onChange} />}

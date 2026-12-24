@@ -17,6 +17,7 @@ const OWNER: Record<CardKind, Owner> = {
   question: 'notch',
   done: 'notch',
   meeting: 'notch',
+  reminder: 'notch', // em "Os dois" o lembrete só aparece no notch (e o hook roda uma vez só)
   sent: 'notch',
   focus: 'notch',
   vpnGame: 'notch',

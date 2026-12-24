@@ -1,5 +1,7 @@
-import { Activity, Bell, CalendarDays, Calculator, CornerDownLeft, Cpu, Gamepad2, Gauge, LayoutPanelTop, Leaf, ListOrdered, Lock, LogOut, Mic, MicOff, Moon, PanelBottom, PanelTop, Power, Printer, RotateCw, Scale, Scissors, SlidersHorizontal, Snowflake, Volume2, VolumeX, Workflow, Wrench, X, type LucideIcon } from 'lucide-react'
+import { Activity, AlarmClock, Bell, CalendarDays, Calculator, CornerDownLeft, Cpu, Gamepad2, Gauge, LayoutPanelTop, Leaf, ListOrdered, Lock, LogOut, Mic, MicOff, Moon, PanelBottom, PanelTop, Power, Printer, RotateCw, Scale, Scissors, SlidersHorizontal, Snowflake, Volume2, VolumeX, Workflow, Wrench, X, type LucideIcon } from 'lucide-react'
 import type { CalcResult } from '../lib/calc'
+import type { ParsedReminder } from '../lib/reminders'
+import { previewLabel } from '../lib/reminders'
 import type { CommandResult, LauncherCommandId } from '../lib/launcher'
 
 // Peças da lista do launcher (aba Apps): título de seção, linha da conta e linha de comando. Quem decide a lista e o que Enter faz é o apps-tab.tsx.
@@ -15,6 +17,7 @@ const COMMAND_ICONS: Record<LauncherCommandId, LucideIcon> = {
   'agents.open': Workflow,
   'calendar.open': CalendarDays,
   'notices.open': Bell,
+  'reminder.new': AlarmClock,
   'settings.open': SlidersHorizontal,
   'power.efficiency': Leaf,
   'power.balanced': Scale,
@@ -89,6 +92,31 @@ export function CalcRow({ result, copied, active, onHover, onRun }: RowProps & {
           {!copied && ok && active && (
             <>
               Enter copia
+              <CornerDownLeft size={12} />
+            </>
+          )}
+        </span>
+      </button>
+    </div>
+  )
+}
+
+/** Linha do lembrete ("> lembrar 15m revisar o PR"): "Lembrar às 15:40: revisar o PR" (Enter cria) ou a dica do que falta. `note`: aviso do último Enter (lista cheia) */
+export function ReminderRow({ result, now, note, active, onHover, onRun }: RowProps & { result: ParsedReminder; now: number; note: string | null }) {
+  return (
+    <div onMouseEnter={onHover} className={`flex items-center gap-1 rounded-xl pr-1 transition ${active ? 'bg-white/[0.09]' : ''}`} data-reminder-row>
+      <button type="button" disabled={!result.ok} onClick={onRun} className="flex min-w-0 flex-1 items-center gap-2.5 px-1.5 py-[5px] text-left disabled:cursor-default">
+        <Tile icon={AlarmClock} />
+        {result.ok ? (
+          <span className="min-w-0 truncate text-[12.5px] font-medium text-white/90">{previewLabel(result, now)}</span>
+        ) : (
+          <span className={`min-w-0 truncate text-[12px] ${result.issue === 'empty' ? 'text-white/40' : 'text-amber-200/80'}`}>{result.hint}</span>
+        )}
+        <span className="ml-auto flex shrink-0 items-center gap-1 text-[11px] text-white/40" aria-live="polite">
+          {note && <span className="text-amber-200/90">{note}</span>}
+          {!note && result.ok && active && (
+            <>
+              Enter cria
               <CornerDownLeft size={12} />
             </>
           )}

@@ -1,7 +1,7 @@
 // Modos do notch: escondido (exibição dinâmica) | fechado | linha do Modo fino | pedido de permissão | pergunta do Claude | aviso de "terminou" |
 // reunião daqui a pouco | item da fila mandado sozinho | foco acabou | bateria baixa de um acessório | uso da IA alto | resumo da partida | menu do botão direito |
 // menu de um app do dock | menu do "^" do dock (apps em segundo plano) | prévia das janelas de um app do dock | painel aberto
-export type Mode = 'hidden' | 'closed' | 'thin' | 'permission' | 'question' | 'done' | 'meeting' | 'sent' | 'focus' | 'vpnGame' | 'volume' | 'phoneClip' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'altTab' | 'screenView' | 'shortcut' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'dockOverflow' | 'appPeek' | 'open'
+export type Mode = 'hidden' | 'closed' | 'thin' | 'permission' | 'question' | 'done' | 'meeting' | 'reminder' | 'sent' | 'focus' | 'vpnGame' | 'volume' | 'phoneClip' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'altTab' | 'screenView' | 'shortcut' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'dockOverflow' | 'appPeek' | 'open'
 // Tamanhos em px de CSS (o host converte para pixels físicos com a escala de DPI)
 export const QUESTION_MAX_H = 360 // teto do aviso de pergunta (a pergunta rola dentro dele)
 export const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
@@ -12,6 +12,7 @@ export const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   question: { w: 680, h: 140, r: 26 }, // altura real: medida pelo próprio aviso (QuestionPeek)
   done: { w: 460, h: 54, r: 22 }, // com prompt na fila: DONE_NEXT_W
   meeting: { w: 600, h: 58, r: 22 },
+  reminder: { w: 520, h: 54, r: 22 }, // lembrete vencido: texto, 5 min, 15 min e Feito (o canto de baixo à esquerda fica livre para o contador da pilha)
   sent: { w: 520, h: 54, r: 22 },
   focus: { w: 400, h: 54, r: 22 },
   vpnGame: { w: 440, h: 54, r: 22 }, // o Modo Jogo ligou com VPN ligada (6 s)
@@ -35,7 +36,7 @@ export const SIZES: Record<Mode, { w: number; h: number; r: number }> = {
   open: { w: 760, h: 310, r: 30 },
 }
 // Modos com botões na tela: passar o mouse não abre o painel por cima deles
-export const NO_AUTO_OPEN: readonly Mode[] = ['permission', 'question', 'menu', 'appMenu', 'trayMenu', 'powerMenu', 'dockOverflow', 'appPeek', 'focus', 'volume', 'phoneClip', 'summary', 'printer', 'screenView', 'phoneInbox', 'meeting', 'remotePower', 'altTab']
+export const NO_AUTO_OPEN: readonly Mode[] = ['permission', 'question', 'menu', 'appMenu', 'trayMenu', 'powerMenu', 'dockOverflow', 'appPeek', 'focus', 'volume', 'phoneClip', 'summary', 'printer', 'screenView', 'phoneInbox', 'meeting', 'reminder', 'remotePower', 'altTab']
 const MENU_MOVED_W = 432
 const MENU_BAR_W = 120 // item "Virar dock" / "Virar notch"
 const MENU_SCREEN_W = 120 // item "Outra tela" (só com mais de uma tela)

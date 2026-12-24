@@ -43,6 +43,7 @@ export type LauncherCommandId =
   | 'agents.open'
   | 'calendar.open'
   | 'notices.open'
+  | 'reminder.new'
   | 'settings.open'
   | 'power.efficiency'
   | 'power.balanced'
@@ -120,6 +121,7 @@ export const LAUNCHER_COMMANDS: LauncherCommand[] = [
   { id: 'agents.open', label: 'Agentes', hint: 'Abre os Agentes na aba Agora', keywords: ['agentes', 'subagentes', 'agents'], module: 'agents' },
   { id: 'calendar.open', label: 'Agenda', hint: 'Abre a Agenda na aba Agora', keywords: ['agenda', 'calendario', 'eventos', 'reuniao', 'calendar'], module: 'agenda' },
   { id: 'notices.open', label: 'Avisos do notch', hint: 'Abre a central de Avisos', keywords: ['avisos', 'notificacoes', 'notices'] },
+  { id: 'reminder.new', label: 'Lembrar…', hint: 'Ex.: > lembrar 15m revisar o PR (soneca de 5 e 15 min)', keywords: ['lembrete', 'lembrar', 'alarme', 'avisar', 'timer'], prefixOnly: true },
   { id: 'settings.open', label: 'Ajustes do notch', hint: 'Abre os Ajustes do notch', keywords: ['ajustes', 'opcoes', 'preferencias', 'settings', 'config'] },
   {
     id: 'power.efficiency',

@@ -16,7 +16,7 @@ const NONE = {
   layout: 'notch', variant: { notch: 'strip', dock: 'full' }, thin: false, floating: false, dragging: false,
   game: false, focusRunning: false, claudeActive: false, dockPeek: false, attention: false,
   open: false, menu: false, appMenu: false, trayMenu: false, powerMenu: false, dockOverflow: false, appPeek: false, request: 'none', done: 'none',
-  meeting: false, sent: false, focusDone: false, vpnGame: false, keyOsd: false, phoneClip: false, phoneInbox: false, battery: false, usage: false, summary: false, printer: false,
+  meeting: false, reminder: false, sent: false, focusDone: false, vpnGame: false, keyOsd: false, phoneClip: false, phoneInbox: false, battery: false, usage: false, summary: false, printer: false,
   remotePower: false, altTab: false, screenView: false, screenCard: false, shortcutCard: false, inCall: false,
 }
 const pend = (o) => stack.pendingCards({ ...NONE, ...o })

@@ -24,6 +24,8 @@ import { PhoneClipCard } from './phone-clip-card'
 import { BatteryPeek, DiscreetQuestionPeek, DonePeek, FocusDonePeek, GameSummaryPeek, PermissionPeek, PlanPeek, QuestionPeek, VpnGamePeek } from './peeks'
 import { QuickMenuCard } from './quick-menu-card'
 import { MeetingPeek } from './meeting-peek'
+import { ReminderPeek } from './reminder-peek'
+import { useReminders } from '../hooks/use-reminders'
 import type { NoticesRequest } from './notices-view'
 import { NekoStyleContext, NekoWorkContext, resolveMoodStyle } from '../lib/neko-style'
 import { NekoSkinProvider } from './neko-skin-provider'
@@ -361,6 +363,7 @@ export function Notch() {
     dismissLevel()
   }
   const { alert: meetingAlert, dismiss: dismissMeeting } = useMeetingAlerts(agendaBetween, settings.meetingAlerts && active.agenda, game)
+  const reminders = useReminders(game, inCall) // lembretes com soneca (> lembrar 15m ...): um timer só, cartão de 60 s
   const { notices, unread } = useNotices()
   const miniSystem = useMiniSystem()
   const miniPower = useMiniPower()
@@ -427,6 +430,7 @@ export function Notch() {
     request: askSurface,
     done: doneSession ? (nextPrompt ? 'next' : 'plain') : 'none',
     meeting: Boolean(meetingAlert),
+    reminder: reminders.shown !== null,
     sent: Boolean(queueSent),
     focusDone: Boolean(focusDone),
     vpnGame: Boolean(vpnNotice.notice),
@@ -701,7 +705,7 @@ export function Notch() {
   )
 
   // Cartão que aparece sozinho: os botões só aceitam clique CARD_ARM_MS depois (o clique que já vinha não cai em "Permitir")
-  const armKey = card && SELF_CARDS.includes(card) ? `${card}|${ask?.id ?? ''}|${donePeek ?? ''}` : ''
+  const armKey = card && SELF_CARDS.includes(card) ? `${card}|${ask?.id ?? ''}|${donePeek ?? ''}|${reminders.shown?.id ?? ''}` : ''
   const [armedKey, setArmedKey] = useState('')
   useEffect(() => {
     if (!armKey) return
@@ -1102,6 +1106,7 @@ export function Notch() {
     volume: shows('volume') && keyOsd && <KeyOsd info={keyOsd} />,
     phoneClip: shows('phoneClip') && phoneClip && <PhoneClipCard item={phoneClip} />,
     meeting: shows('meeting') && meetingAlert && <MeetingPeek alert={meetingAlert} onJoin={agendaActions.joinCall} onClose={dismissMeeting} />,
+    reminder: shows('reminder') && reminders.shown && <ReminderPeek reminder={reminders.shown} discreet={inCall} onSnooze={(minutes) => reminders.snooze(reminders.shown!.id, minutes)} onDone={() => reminders.done(reminders.shown!.id)} />,
     battery: shows('battery') && batteryAlert && <BatteryPeek device={batteryAlert} onClose={dismissBattery} />,
     usage: shows('usage') && usageAlert && <UsagePeek alert={usageAlert} onClose={dismissUsage} />,
     summary: shows('summary') && summary && <GameSummaryPeek summary={summary} onClose={clearSummary} />,

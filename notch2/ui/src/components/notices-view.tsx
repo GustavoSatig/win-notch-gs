@@ -1,9 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { BatteryLow, Bell, Briefcase, CalendarClock, ChevronLeft, Gauge, Mail, Printer, ShieldAlert, Trash2, Video, Workflow } from 'lucide-react'
+import { AlarmClock, BatteryLow, Bell, Briefcase, CalendarClock, ChevronLeft, Gauge, Mail, Printer, ShieldAlert, Trash2, Video, Workflow } from 'lucide-react'
 import { clearNotices, markNoticesSeen, type Notice, type NoticeSource } from '../lib/notices'
 import { feedCount, whenLabel } from '../lib/notif-feed'
 import { useNotifFeed } from '../hooks/use-notif-feed'
 import { NotifFeedView } from './notif-feed-view'
+import { useReminderList } from '../hooks/use-reminders'
+import { whenLabel as reminderWhen } from '../lib/reminders'
+import { removeReminder } from '../lib/reminders-store'
 
 /** Pedido de quem abriu os Avisos já na seção Windows (selo ou menu de um app do dock): o filtro é a chave do app no dock; key muda a cada pedido */
 export interface NoticesRequest {
@@ -23,8 +26,8 @@ interface NoticesViewProps {
   onClosePanel: () => void
 }
 
-const ICONS: Record<NoticeSource, typeof Bell> = { meeting: CalendarClock, battery: BatteryLow, email: Mail, usage: Gauge, agent: Workflow, work: Briefcase, printer: Printer, vpn: ShieldAlert }
-const SOURCE_COLOR: Record<NoticeSource, string> = { meeting: '#7DD3FC', battery: '#FDA4AF', email: '#C4B5FD', usage: '#FCD34D', agent: '#A78BFA', work: '#93C5FD', printer: '#FDBA74', vpn: '#FCD34D' }
+const ICONS: Record<NoticeSource, typeof Bell> = { meeting: CalendarClock, battery: BatteryLow, email: Mail, usage: Gauge, agent: Workflow, work: Briefcase, printer: Printer, vpn: ShieldAlert, reminder: AlarmClock }
+const SOURCE_COLOR: Record<NoticeSource, string> = { meeting: '#7DD3FC', battery: '#FDA4AF', email: '#C4B5FD', usage: '#FCD34D', agent: '#A78BFA', work: '#93C5FD', printer: '#FDBA74', vpn: '#FCD34D', reminder: '#7DD3FC' }
 
 // Central de avisos: duas seções. "Notch": os últimos avisos do notch (reuniões, bateria, uso da IA, subagentes), do mais novo para o mais velho.
 // "Windows": as notificações pendentes na Central do Windows (notif-feed-view.tsx), só com a capacidade notifList.
@@ -35,6 +38,7 @@ export function NoticesView({ notices, now, onJoinCall, onBack, windows, request
   // Com os Avisos abertos o host lê o texto das notificações (só enquanto a tela está aberta); só vai para a tela
   const { feed, hide, hideApp, restore, open } = useNotifFeed(windows)
   const windowsCount = feedCount(feed)
+  const reminders = useReminderList() // os que ainda vão disparar (bloco no topo, com Cancelar)
   const shown: 'notch' | 'windows' = !windows ? 'notch' : (tab ?? (notices.length === 0 && windowsCount > 0 ? 'windows' : 'notch'))
 
   // Abriu a lista: o que está nela deixa de ser novo (sai o pontinho do sino)
@@ -82,12 +86,37 @@ export function NoticesView({ notices, now, onJoinCall, onBack, windows, request
       <section className="card flex min-h-0 flex-1 flex-col py-2">
         {shown === 'windows' ? (
           <NotifFeedView feed={feed} filter={filter} onClearFilter={() => setFilter(null)} now={now} actions={{ hide, hideApp, restore, open }} onOpened={onClosePanel} />
-        ) : notices.length === 0 ? (
+        ) : notices.length === 0 && reminders.length === 0 ? (
           <div className="grid flex-1 place-items-center px-6 text-center text-[11.5px] leading-snug text-white/40">
-            Nenhum aviso por enquanto. Reuniões, bateria baixa, uso da IA e subagentes aparecem aqui.
+            Nenhum aviso por enquanto. Reuniões, bateria baixa, uso da IA, subagentes e lembretes aparecem aqui.
           </div>
         ) : (
           <ul className="notch-scroll -mr-1.5 min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-1.5">
+            {reminders.length > 0 && (
+              <li data-reminders-block>
+                <p className="px-1.5 pt-0.5 pb-0.5 text-[11px] font-semibold text-white/50">Lembretes</p>
+                <ul>
+                  {reminders.map((r) => (
+                    <li key={r.id} className="flex items-center gap-2.5 rounded-xl px-1.5 py-1">
+                      <span className="grid size-7 shrink-0 place-items-center rounded-full" style={{ background: `color-mix(in oklab, ${SOURCE_COLOR.reminder} 16%, transparent)`, color: SOURCE_COLOR.reminder }}>
+                        <AlarmClock size={14} />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-white/90" title={r.text}>
+                        {r.text}
+                      </span>
+                      <span className="shrink-0 text-[10.5px] text-white/55 tabular-nums">{reminderWhen(r.at, now.getTime())}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeReminder(r.id)}
+                        className="flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-semibold text-white/55 transition hover:bg-white/10 hover:text-rose-200"
+                      >
+                        Cancelar
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            )}
             {notices.map((n) => {
               const Icon = ICONS[n.source] ?? Bell
               const color = n.color ?? SOURCE_COLOR[n.source] ?? '#ffffff'

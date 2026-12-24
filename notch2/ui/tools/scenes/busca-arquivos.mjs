@@ -228,6 +228,7 @@ export default function scenes(ctx) {
       const stale = await show('"/relatorio" esperando')
       console.log('  lista do texto anterior esmaecida:', ok(stale.rows.length === 10 && stale.rows.every((r) => r.dim)))
       await shot('busca-arq-7-esmaecida', 440)
+      const newSeq = (await lastAsk()).seq // antes de limpar as mensagens: a resposta nova precisa do número da última pergunta
       await clearSent()
       await ENTER()
       console.log('  Enter na lista esmaecida não abre nada:', ok((await sent('fileOpen')).length === 0 && (await panelOpen())))
@@ -235,7 +236,7 @@ export default function scenes(ctx) {
       await reply('ok', [item('so-um-resultado.txt', '~\\Documentos', 'document', 1 * MIN)], firstSeq)
       const old = await snap()
       console.log('  resposta de uma pergunta velha é ignorada:', ok(old.rows.length === 10 && old.rows.every((r) => r.dim)))
-      await reply('ok', [item('relatorio-novo.docx', '~\\Documentos', 'document', 1 * MIN)])
+      await reply('ok', [item('relatorio-novo.docx', '~\\Documentos', 'document', 1 * MIN)], newSeq)
       const fresh = await show('resposta nova')
       console.log('  resposta nova vira a lista (sem esmaecer):', ok(fresh.rows.length === 1 && !fresh.rows[0].dim && /relatorio-novo\.docx/.test(fresh.rows[0].text)))
       // Um texto que não continua o outro não mostra a lista velha

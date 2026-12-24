@@ -19,6 +19,7 @@ const CLEAR: Partial<Record<CardKind, Partial<SurfaceInput>>> = {
   question: { request: 'none' },
   done: { done: 'none' },
   meeting: { meeting: false },
+  reminder: { reminder: false },
   sent: { sent: false },
   focus: { focusDone: false },
   vpnGame: { vpnGame: false },
@@ -94,6 +95,7 @@ export const CARD_LABEL: Partial<Record<CardKind, string>> = {
   question: 'Pergunta',
   done: 'Terminou',
   meeting: 'Reunião',
+  reminder: 'Lembrete', // só o rótulo: o texto do lembrete nunca vai para a dica (em chamada a tela pode estar compartilhada)
   sent: 'Fila mandada',
   focus: 'Foco',
   vpnGame: 'VPN no jogo',

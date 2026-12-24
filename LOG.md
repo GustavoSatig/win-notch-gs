@@ -1094,3 +1094,12 @@
 - Testes: interface 1346/0; host `visual`, `estilo`, `modos`, `microfone` e `host-lint` ok; cenas `aparencia-*`, `estilo-*`, `abas-icones`, `musica`, `o-que-aparece-modos` e `superficie-dupla` sem ERRADO. A cena `estilo-paginas` acusa o texto "Sem git nesta pasta" cortado na página Sobre: texto antigo, fora desta fase.
 - **Notch real, com dados de teste:** tema Lilás e abas em texto aplicados pela tela, salvos no `config.json` e de volta depois de fechar e abrir. Falta ver: destaque Humor e Capa em uso, os níveis de movimento a olho e salvar um ajuste pelo celular.
 - Desfazer: reverter o commit (a chave `visual` que sobrar no `config.json` é ignorada).
+
+## 24/12/2026 (ThinkPad): Usos › Lembretes com Soneca (parte 2 de 3), sessão #124
+- Na busca da aba Apps, `> lembrar 15m revisar o PR` cria um lembrete. Entende `15m`, `1h`, `1h30`, `14:30`, `14h30` e `amanhã 9:00`. Na hora, o cartão traz 5 min, 15 min e Feito; sem resposta em 60 s vai para o sino, que também lista os próximos, com Cancelar.
+- Em chamada o cartão mostra só "Lembrete", sem som. No Modo Jogo não aparece: vai para o sino, e o cartão vem ao sair do jogo.
+- Fica no `localStorage` (`notch.reminders.v1`), até 30 lembretes e 7 dias à frente. Só interface.
+- **Corrigido na junção:** lembrete adiado que vencia de novo em outro jogo não avisava no sino; "Nenhum comando com esse nome" aparecia em cima de um lembrete válido; a cena `busca-arquivos-estados` falhava por erro dela mesma (respondia sem o número da pergunta), já na main.
+- Testes 1377/0; cenas `lembretes-*`, `avisos-pilha-mistos`, `superficie-dupla` e `claude-atalho-notch` sem ERRADO. `busca-comandos` segue com a falha conhecida.
+- **Notch real, com dados de teste:** em Só notch e em Os dois o cartão apareceu na hora com 520x54, a janela do dock não o mostrou e "5 min" adiou certo. Falta ver no uso: criar pela busca, chamada de verdade, jogo de verdade e dois avisos juntos.
+- Desfazer: reverter o commit.

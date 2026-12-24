@@ -255,7 +255,8 @@ for (const file of fs.readdirSync(path.join(HERE, 'scenes')).filter((f) => f.end
 }
 
 try {
-  if (ONLY) for (const n of ONLY) if (!scenes[n]) console.log('cena desconhecida:', n, '(disponíveis:', Object.keys(scenes).join(', ') + ')')
+  // Nome errado sai com código 1: sem isto a rodada termina "certa" sem ter olhado nada
+  if (ONLY) for (const n of ONLY) if (!scenes[n]) { process.exitCode = 1; console.log('cena desconhecida:', n, '(disponíveis:', Object.keys(scenes).join(', ') + ')') }
   for (const [name, fn] of Object.entries(scenes)) {
     if (ONLY && !ONLY.includes(name)) continue
     try { await fn() } catch (e) { console.log(name, 'ERRO', e.message) }

@@ -7,6 +7,8 @@ import type { GameSummary, NotchSettings, Placement, RawNotchSettings } from '..
 import type { QueueItem } from '../lib/queue'
 import type { PhoneSettingsPatch } from '../lib/remote-settings'
 import type { AvellMode, DeviceControls, GameConfig, GameSettings, LaunchTarget, PowerMode, RadioKind, SystemStats } from '../lib/device'
+import type { ProfileAutoState, ProfileIcon, ProfilesState, ProfileWhenChoice } from '../lib/profile-set'
+import type { SettingsTransferState } from '../lib/transfer'
 import type { DisplayMode, QuickState } from '../lib/quick-settings'
 import type { AudioPeaks, AudioState, MicTestState } from '../lib/sound'
 import type { NetworkState } from '../lib/network'
@@ -74,6 +76,12 @@ export type HostMessage =
   | { type: 'game'; on: boolean }
   | ({ type: 'gameConfig' } & GameConfig)
   | ({ type: 'notchConfig' } & RawNotchSettings)
+  /** perfis (só com a capacidade profiles): no ready, em resposta a todo pedido profile* e quando `changed` muda. Formato em lib/profile-set.ts. Não vai ao celular */
+  | ({ type: 'profiles' } & ProfilesState)
+  /** trocar de perfil sozinho (capacidade profilesAuto): o que dá para escolher agora, por que o atual foi ligado e o que segura a troca */
+  | ({ type: 'profileAutoState' } & ProfileAutoState)
+  /** levar os ajustes para outro PC (capacidade settingsTransfer): resposta a settingsTransfer, settingsExport e settingsImport*. Formato em lib/transfer.ts */
+  | ({ type: 'settingsTransfer' } & SettingsTransferState)
   /** o app escolhido para Config., Tarefas ou Captura não abriu (sumiu do sistema ou deu erro); `fallback` = o host abriu o padrão no lugar. `app` = nome que o usuário escolheu (null se o host não sabe). Só vem depois de um `launch` */
   | { type: 'launchResult'; target: 'settings' | 'taskmgr' | 'snip'; ok: false; reason: 'missing' | 'failed'; app: string | null; fallback: boolean }
   /** só o Linux: programas conhecidos (lista fixa do host) que existem no PATH, por botão, junto com cada notchConfig; a falta vale `{}`. Formato em lib/button-apps.ts */
@@ -308,6 +316,23 @@ export type UiMessage =
   | ({ type: 'gameConfigSave' } & GameSettings)
   | { type: 'notchConfig' }
   | ({ type: 'notchConfigSave' } & NotchSettings)
+  /** perfis (capacidade profiles): pede a lista; todo pedido daqui é respondido com `profiles` */
+  | { type: 'profiles' }
+  | { type: 'profileApply'; id: string }
+  /** cria e liga; `settings` = de que ajustes partir (só as chaves do perfil valem); sem ele, como está agora */
+  | { type: 'profileCreate'; name: string; icon: ProfileIcon; settings?: NotchSettings }
+  | { type: 'profileRename'; id: string; name: string; icon: ProfileIcon }
+  | { type: 'profileDelete'; id: string }
+  /** volta os ajustes para como estavam ao ligar o perfil */
+  | { type: 'profileRestore' }
+  | { type: 'profileAutoAsk' }
+  | { type: 'profileAuto'; id: string; when: ProfileWhenChoice; fallback: boolean }
+  | { type: 'settingsTransfer' }
+  | { type: 'settingsExport' }
+  | { type: 'settingsImportPick' }
+  | { type: 'settingsImportApply'; token: string; groups: string[]; turnOn: boolean }
+  | { type: 'settingsImportCancel' }
+  | { type: 'settingsImportUndo' }
   | { type: 'notchConfigPatch'; patch: PhoneSettingsPatch }
   | { type: 'dragStart' }
   | { type: 'dragEnd' }

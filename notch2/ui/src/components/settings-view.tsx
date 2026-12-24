@@ -5,6 +5,7 @@ import { SettingsDock } from './settings-dock'
 import { SettingsKeys } from './settings-keys'
 import { SettingsItems } from './settings-items'
 import { SettingsStyle } from './settings-style'
+import { SettingsProfiles } from './settings-profiles'
 import { SettingsClaude } from './settings-claude'
 import { SettingsNeko } from './settings-neko'
 import { SettingsUsage } from './settings-usage'
@@ -45,13 +46,14 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
   const canPhone = useCan('phone') || canTailscale // sem node e sem tailscale.exe a página Celular não se aplica
   const hasShortcuts = useCan('shortcuts')
   const canPhoneBridge = useCan('phone')
+  const canProfiles = useCan('profiles') // sem os perfis do host a aba não existe
   const canShortcuts = hasShortcuts && canPhoneBridge // os atalhos são botões do celular: sem a ponte ou sem o host do Windows a página não se aplica
   // Teclado só some sem a tecla Win E sem o aviso de volume E sem o atalho do microfone (cada linha dele já some sozinha sem a capacidade dela)
   const hasKeys = canWinKey || canKeyOsd || canMicKey
   // as filhas das escondidas também saem (a busca, a coluna e as abas usam esta mesma lista)
   const hidden = useMemo<SettingsPage[]>(
-    () => withHiddenChildren([...(hasKeys ? [] : (['keys'] as const)), ...(canDock ? [] : (['dock'] as const)), ...(canPhone ? [] : (['phone'] as const)), ...(canPhoneBridge ? [] : (['phoneRemote'] as const)), ...(canShortcuts ? [] : (['shortcuts'] as const))]),
-    [hasKeys, canDock, canPhone, canPhoneBridge, canShortcuts],
+    () => withHiddenChildren([...(hasKeys ? [] : (['keys'] as const)), ...(canDock ? [] : (['dock'] as const)), ...(canPhone ? [] : (['phone'] as const)), ...(canPhoneBridge ? [] : (['phoneRemote'] as const)), ...(canShortcuts ? [] : (['shortcuts'] as const)), ...(canProfiles ? [] : (['profiles'] as const))]),
+    [hasKeys, canDock, canPhone, canPhoneBridge, canShortcuts, canProfiles],
   )
   const capabilities = useContext(CapabilitiesContext)
   const can = useMemo(() => (capability: Capability) => hasCapability(capabilities, capability), [capabilities])
@@ -112,6 +114,7 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
         {!searching && page === 'keys' && <SettingsKeys settings={settings} onChange={onChange} />}
         {!searching && page === 'items' && <SettingsItems settings={settings} onChange={onChange} onNavigate={setPage} onTyping={onTyping} />}
         {!searching && page === 'style' && <SettingsStyle settings={settings} onChange={onChange} onNavigate={setPage} />}
+        {!searching && page === 'profiles' && <SettingsProfiles settings={settings} onChange={onChange} onNavigate={setPage} onTyping={onTyping ?? noTyping} />}
         {!searching && page === 'claude' && <SettingsClaude settings={settings} onChange={onChange} onNavigate={setPage} usage={usage} />}
         {!searching && page === 'neko' && <SettingsNeko settings={settings} onChange={onChange} />}
         {!searching && page === 'usage' && <SettingsUsage settings={settings} onChange={onChange} usage={usage} onNavigate={setPage} onTyping={onTyping} />}

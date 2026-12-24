@@ -74,6 +74,9 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   pong: 'skip',
   printer: 'mirror',
   privacy: 'skip',
+  profiles: 'skip', // perfis: só no PC (o que o celular muda cai no perfil ligado)
+  profileAutoState: 'skip',
+  settingsTransfer: 'skip', // levar os ajustes para outro PC
   queue: 'mirror',
   queueSent: 'skip',
   quick: 'skip',
@@ -212,6 +215,21 @@ export const RELAY_KIND: Record<UiMessage['type'], RelayKind> = {
   powerNow: 'drop',
   printerAction: 'relay',
   printerWatch: 'watch',
+  // perfis e levar os ajustes para outro PC: só no PC
+  profiles: 'drop',
+  profileApply: 'drop',
+  profileCreate: 'drop',
+  profileRename: 'drop',
+  profileDelete: 'drop',
+  profileRestore: 'drop',
+  profileAutoAsk: 'drop',
+  profileAuto: 'drop',
+  settingsTransfer: 'drop',
+  settingsExport: 'drop',
+  settingsImportPick: 'drop',
+  settingsImportApply: 'drop',
+  settingsImportCancel: 'drop',
+  settingsImportUndo: 'drop',
   queue: 'relay',
   queueAdd: 'relay',
   queuePaste: 'drop',
@@ -317,6 +335,9 @@ export const REMOTE_CAPS: Record<Capability, RemoteCap> = {
   hibernate: 'off',
   dockWindow: 'off', // o celular não tem segunda janela
   wallpaper: 'off', // o vidro mostra o papel de parede do PC: no celular vale o fundo do Estilo
+  profiles: 'off', // a aba Perfis é só do PC
+  profilesAuto: 'off',
+  settingsTransfer: 'off',
 }
 
 /** Capacidades como o celular vê: só as de REMOTE_CAPS = 'keep' valem o que o host disse; o resto é `false` */

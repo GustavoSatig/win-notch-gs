@@ -248,6 +248,8 @@ export interface NotchSettings {
   buttonApps: ButtonApps
   /** o que aparece em repouso no notch e no dock e em que ordem (lib/surface-items.ts); só guarda o que foge do padrão */
   surfaceItems: SurfaceItems
+  /** não é ajuste: id do perfil ligado ('' sem perfis) que o host mandou; volta igual no notchConfigSave, para ele recusar o que era de outro perfil. Ausente = host sem perfis */
+  profile?: string
 }
 
 export type FocusMinutes = 25 | 50
@@ -419,6 +421,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     control: normalizeControlLayout(raw.control),
     buttonApps: normalizeButtonApps(raw.buttonApps),
     surfaceItems: normalizeSurfaceItems(raw.surfaceItems),
+    ...(typeof raw.profile === 'string' ? { profile: raw.profile } : null),
   }
 }
 

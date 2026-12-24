@@ -870,6 +870,18 @@ export function Notch() {
       }),
     [openPart],
   )
+  // Arquivo de ajustes escolhido: a caixa do sistema fechou o painel, então a prévia reabre a página Perfis. Uma vez por arquivo (token):
+  // a página pede o estado ao montar, e reabrir a cada resposta não teria fim
+  const transferToken = useRef<string | null>(null)
+  useEffect(
+    () =>
+      onHostMessage((message) => {
+        if (message.type !== 'settingsTransfer' || message.state !== 'preview' || !message.token || message.token === transferToken.current) return
+        transferToken.current = message.token
+        openPart({ settings: 'profiles' })
+      }),
+    [openPart],
+  )
 
   // Com pedido de permissão ou pergunta na tela, o notch não abre o painel sozinho (dá para clicar nos botões)
   // Avisos com botão também não: "terminou" com prompt na fila, foco acabou, resumo da partida

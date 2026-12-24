@@ -1,17 +1,19 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { Check, Minus, RotateCcw, Undo2 } from 'lucide-react'
+import { Check, Layers, Minus, RotateCcw, Undo2 } from 'lucide-react'
 import { FixedItemChip, ItemChip } from './item-chip'
 import { SettingsTabs, type SettingsPageProps } from './settings-parts'
 import { SurfacePreview } from './surface-preview'
 import { CapabilitiesContext, useCan, useDockWindow } from '../hooks/use-capabilities'
 import { ModulesContext } from '../hooks/use-modules'
+import { useProfiles } from '../hooks/use-profiles'
 import { can as hasCapability } from '../lib/capabilities'
 import { PIN_DRAG_CLICK_GUARD_MS } from '../lib/dock'
 import { onSurfaceEvent } from '../lib/surface-docs'
 import { ITEM_SETTING, PLACE_LABEL, applyDrop, applyPlace, availability, placeOf, placesFor, rowItems, rowsOfMode, shiftRow, shiftWithin, sourceOf, suppressedBy, toggleChip, type Lock, type Row } from '../lib/item-edit'
 import { dropAt, farEnough, type RowGeometry } from '../lib/item-drag'
 import { MODULES } from '../lib/modules'
-import { UNDO_MS, applyPatch, inversePatch, profilePatch, type ProfileId, type ProfilePatch } from '../lib/profiles'
+import { TEMPLATE_LABEL, UNDO_MS, applyPatch, inversePatch, profilePatch, type ProfilePatch, type TemplateId } from '../lib/profiles'
+import { PROFILE_ICONS, activeProfile } from '../lib/profile-set'
 import type { SettingsPage } from '../lib/settings-pages'
 import { SURFACE_ITEMS, type ItemId } from '../lib/surface-items'
 import type { Layout, LayoutMode, NotchSettings } from '../lib/settings'
@@ -29,7 +31,6 @@ const MODE_BUTTONS: { layout: LayoutMode; label: string }[] = [
   { layout: 'dock', label: 'Só dock' },
   { layout: 'both', label: 'Os dois' },
 ]
-const PROFILE_LABEL: Record<ProfileId, string> = { minimal: 'Mínimo', default: 'Padrão' }
 
 interface DragState {
   id: ItemId
@@ -63,11 +64,15 @@ const lockText = (lock: Lock, label: string): string => {
 const suppressText = (by: 'status' | 'time'): string => (by === 'status' ? 'Escondida: os ícones de status já mostram a bateria' : 'Escondida: a data só aparece junto da hora')
 
 // Ajustes › Aparência › O que aparece: uma tela só para escolher o que o notch e o dock mostram em repouso. Em cima a prévia (os mesmos desenhos de verdade, com dados de exemplo),
-// depois os modos e os perfis, e as fichas por linha (Notch, Dock e Fora). Clicar na ficha liga ou desliga ali; arrastar muda a ordem ou leva para outra linha; o ⋯ abre o menu
+// depois os modos, o perfil ligado (leva à aba Perfis; sem perfis no host, o botão Mínimo) e o Padrão, e as fichas por linha (Notch, Dock e Fora). Clicar na ficha liga ou desliga ali; arrastar muda a ordem ou leva para outra linha; o ⋯ abre o menu
 // (Notch, Dock, Nos dois, Nenhum). Tudo salva na hora; a regra de onde cada item vive (e em qual chave) é de lib/item-edit.ts
 export function SettingsItems({ settings, onChange, onNavigate, onTyping }: SettingsPageProps & { onNavigate: (page: SettingsPage) => void; onTyping?: (typing: boolean) => void }) {
   const canDock = useCan('dock')
   const canBoth = useDockWindow()
+  const canProfiles = useCan('profiles')
+  const current = activeProfile(useProfiles().profiles)
+  const ProfileIcon = current ? PROFILE_ICONS[current.icon].icon : Layers
+  const profileId = settings.profile ?? ''
   const capabilities = useContext(CapabilitiesContext)
   const active = useContext(ModulesContext)
   const avail = useMemo(() => availability((cap) => hasCapability(capabilities, cap), active), [capabilities, active])
@@ -82,7 +87,7 @@ export function SettingsItems({ settings, onChange, onNavigate, onTyping }: Sett
   const clickTimer = useRef<number | undefined>(undefined)
   const [drag, setDrag] = useState<DragState | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
-  const [undo, setUndo] = useState<{ label: string; inverse: ProfilePatch } | null>(null)
+  const [undo, setUndo] = useState<{ label: string; inverse: ProfilePatch; profile: string } | null>(null)
   const undoTimer = useRef<number | undefined>(undefined)
   // O arrasto e o desfazer precisam dos ajustes de agora, não dos do desenho em que o ouvinte nasceu
   const latest = useRef({ settings, onChange, onTyping })
@@ -260,21 +265,23 @@ export function SettingsItems({ settings, onChange, onNavigate, onTyping }: Sett
     change(applyPlace(settings, id, place))
   }
 
-  // ---------- modos e perfis ----------
+  // ---------- modos, Mínimo e Padrão ----------
   const setLayout = (layout: LayoutMode) => {
     if (layout !== settings.layout) onChange({ ...settings, layout })
   }
-  const runProfile = (id: ProfileId) => {
+  const runTemplate = (id: TemplateId) => {
     const patch = profilePatch(id, settings)
     window.clearTimeout(undoTimer.current)
-    setUndo({ label: PROFILE_LABEL[id], inverse: inversePatch(settings, patch) })
+    setUndo({ label: TEMPLATE_LABEL[id], inverse: inversePatch(settings, patch), profile: profileId })
     undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_MS)
     onChange(applyPatch(settings, patch))
   }
-  const undoProfile = () => {
-    if (!undo) return
+  // o Desfazer é do perfil em que se clicou: com outro ligado ele some
+  const undoShown = undo?.profile === profileId ? undo : null
+  const undoTemplate = () => {
+    if (!undoShown) return
     window.clearTimeout(undoTimer.current)
-    onChange(applyPatch(settings, undo.inverse))
+    onChange(applyPatch(settings, undoShown.inverse))
     setUndo(null)
   }
 
@@ -314,18 +321,25 @@ export function SettingsItems({ settings, onChange, onNavigate, onTyping }: Sett
             </button>
           ))}
         </div>
-        <button type="button" onClick={() => runProfile('minimal')} className="flex h-6 items-center gap-1 rounded-full bg-white/[0.05] px-2.5 text-[12px] font-semibold text-white/60 transition hover:bg-white/[0.1] hover:text-white focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none" title="Notch no topo só com o Neko e a hora">
-          <Minus size={12} />
-          Mínimo
-        </button>
-        <div className="ml-auto flex items-center gap-1.5">
-          {undo && (
-            <button type="button" data-undo onClick={undoProfile} className="flex h-6 items-center gap-1 rounded-full bg-emerald-400/15 px-2.5 text-[12px] font-semibold text-emerald-200 transition hover:bg-emerald-400/25 focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none" title={`Voltar a como estava antes de ${undo.label}`}>
+        {canProfiles ? (
+          <button type="button" data-active-profile onClick={() => onNavigate('profiles')} className="flex h-6 min-w-0 items-center gap-1 rounded-full bg-white/[0.05] px-2.5 text-[12px] font-semibold text-white/60 transition hover:bg-white/[0.1] hover:text-white focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none" title={current ? `Perfil ligado: ${current.name}. Clique para trocar` : 'Guardar e trocar conjuntos de ajustes'}>
+            <ProfileIcon size={12} className="shrink-0" />
+            <span className="truncate">{current?.name ?? 'Perfis'}</span>
+          </button>
+        ) : (
+          <button type="button" onClick={() => runTemplate('minimal')} className="flex h-6 items-center gap-1 rounded-full bg-white/[0.05] px-2.5 text-[12px] font-semibold text-white/60 transition hover:bg-white/[0.1] hover:text-white focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none" title="Notch no topo só com o Neko e a hora">
+            <Minus size={12} />
+            Mínimo
+          </button>
+        )}
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          {undoShown && (
+            <button type="button" data-undo onClick={undoTemplate} className="flex h-6 items-center gap-1 rounded-full bg-emerald-400/15 px-2.5 text-[12px] font-semibold text-emerald-200 transition hover:bg-emerald-400/25 focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none" title={`Voltar a como estava antes de ${undoShown.label}`}>
               <Undo2 size={12} />
-              Desfazer {undo.label}
+              Desfazer {undoShown.label}
             </button>
           )}
-          <button type="button" onClick={() => runProfile('default')} className="flex h-6 items-center gap-1 rounded-full bg-white/[0.05] px-2.5 text-[12px] font-semibold text-white/60 transition hover:bg-white/[0.1] hover:text-white focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none" title="Itens e ordem de fábrica do modo atual">
+          <button type="button" onClick={() => runTemplate('default')} className="flex h-6 items-center gap-1 rounded-full bg-white/[0.05] px-2.5 text-[12px] font-semibold text-white/60 transition hover:bg-white/[0.1] hover:text-white focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none" title="Itens e ordem de fábrica do modo atual">
             <RotateCcw size={12} />
             Padrão
           </button>

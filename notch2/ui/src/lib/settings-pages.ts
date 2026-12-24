@@ -1,7 +1,7 @@
-import { Bot, Cat, Dock, Gauge, Info, Keyboard, MonitorSmartphone, Paintbrush, Palette, PanelTop, Puzzle, Smartphone, SlidersHorizontal, Zap, type LucideIcon } from 'lucide-react'
+import { Bot, Cat, Dock, Gauge, Info, Keyboard, Layers, MonitorSmartphone, Paintbrush, Palette, PanelTop, Puzzle, Smartphone, SlidersHorizontal, Zap, type LucideIcon } from 'lucide-react'
 
 // Páginas da coluna lateral dos Ajustes (na ordem em que aparecem)
-export type SettingsPage = 'general' | 'items' | 'mode' | 'dock' | 'style' | 'keys' | 'claude' | 'neko' | 'usage' | 'phone' | 'phoneRemote' | 'shortcuts' | 'modules' | 'about'
+export type SettingsPage = 'general' | 'items' | 'mode' | 'dock' | 'style' | 'profiles' | 'keys' | 'claude' | 'neko' | 'usage' | 'phone' | 'phoneRemote' | 'shortcuts' | 'modules' | 'about'
 
 export interface SettingsPageInfo {
   id: SettingsPage
@@ -19,6 +19,7 @@ export const SETTINGS_PAGES: SettingsPageInfo[] = [
   { id: 'items', label: 'Aparência', icon: Palette, tabLabel: 'O que aparece' },
   { id: 'mode', label: 'Modo', icon: PanelTop, parent: 'items' },
   { id: 'style', label: 'Estilo', icon: Paintbrush, parent: 'items' },
+  { id: 'profiles', label: 'Perfis', icon: Layers, parent: 'items' },
   { id: 'neko', label: 'Neko', icon: Cat },
   { id: 'dock', label: 'Dock', icon: Dock },
   { id: 'keys', label: 'Teclado', icon: Keyboard },
@@ -104,6 +105,11 @@ export const SETTING_IDS = [
   'style.tabs',
   'style.glass',
   'style.limit',
+  // Perfis
+  'profiles.list',
+  'profiles.new',
+  'profiles.auto',
+  'profiles.transfer',
   // Teclado
   'keys.enabled',
   'keys.search',

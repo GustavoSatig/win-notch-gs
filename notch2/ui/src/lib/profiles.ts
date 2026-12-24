@@ -1,11 +1,13 @@
-// Perfis da tela "O que aparece": Mínimo e Padrão. Cada um é um remendo (só o que mexe) e vem com o desfazer (o valor antigo das mesmas chaves).
-// O desfazer fica só na memória e só devolve o que o perfil mexeu: o que se mudou depois, em outra chave, continua. Funções puras (tools/testes/itens-tela.test.mjs)
+// Modelos Mínimo e Padrão. Na tela "O que aparece" cada um é um remendo (só o que mexe) e vem com o desfazer (o valor antigo das mesmas chaves);
+// na aba Perfis são o ponto de partida de um perfil novo (templateSettings). Os perfis salvos são de lib/profile-set.ts.
+// O desfazer fica só na memória e só devolve o que o perfil mexeu: o que se mudou depois, em outra chave, continua. Funções puras (tools/testes/itens-tela.test.mjs e perfis.test.mjs)
 import { resetItems } from './surface-items'
 import { DEFAULT_SETTINGS, type ClosedItems, type DockSettings, type NotchSettings } from './settings'
 
-export type ProfileId = 'minimal' | 'default'
+export type TemplateId = 'minimal' | 'default'
+export const TEMPLATE_LABEL: Record<TemplateId, string> = { minimal: 'Mínimo', default: 'Padrão' }
 
-/** O que um perfil muda nos ajustes */
+/** O que um modelo muda nos ajustes */
 export interface ProfilePatch {
   layout?: NotchSettings['layout']
   variant?: NotchSettings['variant']
@@ -41,7 +43,7 @@ export function defaultPatch(s: NotchSettings): ProfilePatch {
   return { closed, dock: pick(DEFAULT_SETTINGS.dock, DOCK_ITEM_KEYS), surfaceItems: resetItems(s.surfaceItems, 'dock', 'dock') }
 }
 
-export const profilePatch = (id: ProfileId, s: NotchSettings): ProfilePatch => (id === 'minimal' ? minimalPatch(s) : defaultPatch(s))
+export const profilePatch = (id: TemplateId, s: NotchSettings): ProfilePatch => (id === 'minimal' ? minimalPatch(s) : defaultPatch(s))
 
 /** Aplica o remendo (closed e dock entram por cima, chave a chave) */
 export function applyPatch(s: NotchSettings, patch: ProfilePatch): NotchSettings {
@@ -67,3 +69,13 @@ export function inversePatch(s: NotchSettings, patch: ProfilePatch): ProfilePatc
   if (patch.dock) out.dock = pick(s.dock, Object.keys(patch.dock) as (keyof DockSettings)[])
   return out
 }
+
+/** O que é de cada perfil salvo (o resto é sempre global). As mesmas chaves do host: $PROFILE_KEYS e $PROFILE_DOCK_KEYS em host/profiles.ps1 (perfis.test.mjs compara) */
+export const PROFILE_KEYS = ['size', 'layout', 'variant', 'thin', 'openPanel', 'closed', 'surfaceItems', 'style', 'look', 'neko', 'hideTaskbar', 'sound'] as const satisfies readonly (keyof NotchSettings)[]
+export const PROFILE_DOCK_KEYS = ['openApps', 'reserve', 'reserveNeko', 'status', 'date', 'thumbnails', 'notifications', 'openFirst', 'tray', 'edge', 'autoHide', 'magnify'] as const satisfies readonly (keyof DockSettings)[]
+
+/** `base` com o que é do perfil vindo de `from`; o que é global continua o de `base` */
+export const withProfileOf = (base: NotchSettings, from: NotchSettings): NotchSettings => ({ ...base, ...pick(from, PROFILE_KEYS), dock: { ...base.dock, ...pick(from.dock, PROFILE_DOCK_KEYS) } })
+
+/** Ajustes de um perfil novo criado de um modelo: Mínimo parte de como está agora; Padrão é tudo de fábrica no que é do perfil */
+export const templateSettings = (id: TemplateId, s: NotchSettings): NotchSettings => (id === 'minimal' ? applyPatch(s, minimalPatch(s)) : withProfileOf(s, DEFAULT_SETTINGS))

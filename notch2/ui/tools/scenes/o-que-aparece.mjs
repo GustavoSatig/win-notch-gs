@@ -1,7 +1,7 @@
-// Cena (slot 184) do Notch e Dock › A tela "O que aparece" (parte 4 de 6): Ajustes › Aparência › O que aparece, a primeira aba.
+// Cena (slot 184; `o-que-aparece-perfil-ligado` no 211) do Notch e Dock › A tela "O que aparece" (parte 4 de 6): Ajustes › Aparência › O que aparece, a primeira aba.
 // Casos (rodar um por vez ou juntos): `o-que-aparece-modos` (os três modos em P, M e G: prévia, linhas, sem rolagem horizontal, sem corte),
 // `o-que-aparece-fichas` (clicar, arrastar de uma linha para outra e para Fora, menu da ficha e teclado, conferindo o que vai para o host),
-// `o-que-aparece-perfis` (Mínimo, Padrão e Desfazer), `o-que-aparece-busca` ("relógio", "bandeja", "iniciar" acendem a ficha) e
+// `o-que-aparece-perfis` (Mínimo, Padrão e Desfazer, num host sem perfis), `o-que-aparece-perfil-ligado` (com a capacidade profiles: o nome do perfil no lugar do Mínimo), `o-que-aparece-busca` ("relógio", "bandeja", "iniciar" acendem a ficha) e
 // `o-que-aparece-previa` (a prévia não manda mensagem ao host e não aceita clique).
 // Rodar: PREVIEW_SLOT=184 NOTCH_DIST=<build> node tools/preview.mjs <pasta> o-que-aparece-modos,o-que-aparece-fichas,...
 // Recebe os ajudantes de tools/preview.mjs e devolve { nomeDaCena: async () => {} }.
@@ -192,6 +192,37 @@ export default function scenes(ctx) {
       console.log('== 4) o Desfazer some sozinho em 10 s')
       await sleep(10_500)
       console.log('  Desfazer some:', ok(!(await evaluate(`!!document.querySelector('[data-undo]')`))))
+      await resetView()
+    },
+
+    // Host com perfis: quatro abas, o nome do ligado no lugar do Mínimo (leva à aba Perfis) e o Desfazer do Padrão some quando o perfil muda
+    async 'o-que-aparece-perfil-ligado'() {
+      const profile = (id, name, icon) => ({ id, name, icon, layout: 'both', fallback: false, when: { game: false, monitor: null, network: null } })
+      const items = [profile('p1', 'Casa', 'home'), profile('p2', 'Reunião na mesa grande 2', 'briefcase')]
+      const use = async (active) => {
+        await host({ type: 'profiles', active, changed: false, max: 8, error: null, items })
+        current = { ...current, profile: active }; await host({ type: 'notchConfig', ...current }); await sleep(350)
+      }
+      const buttons = () => evaluate(`[...document.querySelectorAll('[data-setting="items.profile"] button')].map((b) => b.textContent.trim())`)
+      for (const size of ['P', 'M', 'G']) {
+        const v = VIEWS[size]
+        await open(base('both', { size }), v, { dockWindow: true, profiles: true })
+        console.log(`== ${size}`)
+        console.log('  sem perfil criado o botão é "Perfis":', ok((await buttons()).includes('Perfis') && !(await buttons()).includes('Mínimo')))
+        await use('p2')
+        const s = await state()
+        console.log('  abas:', s.tabs.join(' | '), ok(s.tabs.join() === 'O que aparece,Modo,Estilo,Perfis'), '| nada passa dos lados:', ok(!s.hScroll && s.wide === 0))
+        console.log('  botões:', JSON.stringify(await buttons()), ok((await buttons()).includes('Reunião na mesa grande 2')))
+        await clickText('Padrão'); await sleep(300); await echo()
+        const one = await state()
+        console.log('  com o Desfazer à vista continua cabendo:', ok(!one.hScroll && one.wide === 0 && (await buttons()).includes('Desfazer Padrão')))
+        await shotFull(`o-que-aparece-perfil-ligado-${size}`, v)
+        await use('p1')
+        console.log('  outro perfil ligado: o Desfazer some:', ok(!(await evaluate(`!!document.querySelector('[data-undo]')`))))
+      }
+      await evaluate(`document.querySelector('[data-active-profile]').click()`); await sleep(400)
+      const s = await state()
+      console.log('  o botão leva à aba Perfis:', ok(s.pressed.join() === 'Perfis'))
       await resetView()
     },
 

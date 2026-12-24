@@ -4,6 +4,7 @@
 // O texto digitado só vai ao host depois da "/" (a consulta ao índice local); nos outros casos só o comando escolhido ou o app aberto.
 import { can, canDockWindow, type Capabilities, type Capability } from './capabilities'
 import type { ActiveModules } from './modules'
+import { PROFILE_LAYOUT_LABEL, type ProfilesState } from './profile-set'
 import type { ModuleId } from './settings'
 import { normalize, score } from './apps'
 import { micCommandHint, micCommandLabel } from './mic'
@@ -32,11 +33,13 @@ export const APP_SUGGESTION_MAX = 3
 export const APP_SUGGESTION_MIN_CHARS = 2
 export const APP_SUGGESTION_MIN_SCORE = 2
 
-export type LauncherCommandId =
+/** Comandos da tabela (LAUNCHER_COMMANDS) */
+export type FixedCommandId =
   | 'game.toggle'
   | 'layout.dock'
   | 'layout.notch'
   | 'layout.both'
+  | 'profiles.open'
   | 'notch.reopen'
   | 'printer.open'
   | 'queue.open'
@@ -66,6 +69,8 @@ export type LauncherCommandId =
   | 'system.shutdown'
   | 'system.signout'
   | 'notch.quit'
+/** Os da tabela e um por perfil (`profile:<id>`) */
+export type LauncherCommandId = FixedCommandId | `profile:${string}`
 
 /** O que decide se um comando aparece e como se chama agora */
 export interface LauncherContext {
@@ -87,6 +92,8 @@ export interface LauncherContext {
   hibernate?: boolean
   /** o host faz a contagem de 10 s de Reiniciar, Desligar e Sair (capacidade `powerCountdown`); ausente = não: sem ela esses comandos não aparecem (a busca não tem segundo clique) */
   countdown?: boolean
+  /** perfis do notch (só valem com a capacidade `profiles`); ausente = nenhum */
+  profiles?: Pick<ProfilesState, 'active' | 'items'>
 }
 
 type Dynamic = string | ((ctx: LauncherContext) => string)
@@ -120,6 +127,8 @@ export const LAUNCHER_COMMANDS: LauncherCommand[] = [
   { id: 'layout.dock', label: (c) => (c.layout === 'both' ? 'Só o dock' : 'Virar dock'), hint: (c) => (c.layout === 'both' ? 'Fecha o notch e deixa só a barra de apps' : 'Troca a ilha pela barra de apps'), keywords: ['dock', 'barra', 'layout'], needs: 'dock', when: (c) => c.layout !== 'dock' },
   { id: 'layout.notch', label: (c) => (c.layout === 'both' ? 'Só o notch' : 'Virar notch'), hint: (c) => (c.layout === 'both' ? 'Fecha o dock e deixa só a ilha do notch' : 'Volta para a ilha do notch'), keywords: ['notch', 'ilha', 'layout'], when: (c) => c.layout !== 'notch' },
   { id: 'layout.both', label: 'Notch e dock juntos', hint: 'A ilha em cima e a barra de apps embaixo, ao mesmo tempo', keywords: ['dock', 'notch', 'juntos', 'dois', 'ambos', 'layout'], when: (c) => c.layout !== 'both' && canDockWindow(c.caps) },
+  // Perfis: só com ">", para um Enter na busca de apps não trocar o notch sem querer. Os de cada perfil entram logo antes deste (profileCommands)
+  { id: 'profiles.open', label: 'Perfis do notch', hint: 'Abre Ajustes › Aparência › Perfis', keywords: ['perfil', 'perfis', 'profiles', 'trocar'], needs: 'profiles', prefixOnly: true },
   { id: 'notch.reopen', label: 'Reiniciar o notch', hint: 'Fecha e abre o notch de novo', keywords: ['reabrir', 'restart', 'reload', 'travou', 'sumiu'] },
   { id: 'printer.open', label: 'Impressora 3D', hint: 'Abre a Impressora na aba Controle', keywords: ['impressora', 'octoprint', 'printer', '3d'], module: 'printer' },
   { id: 'queue.open', label: 'Fila', hint: 'Abre a aba Fila de prompts', keywords: ['fila', 'prompts', 'queue'], module: 'queue' },
@@ -191,7 +200,18 @@ const isAvailable = (c: LauncherCommand, ctx: LauncherContext) =>
 
 /** Os comandos que existem agora (capacidade, módulo e estado), na ordem da tabela */
 export function availableCommands(ctx: LauncherContext): LauncherCommand[] {
-  return LAUNCHER_COMMANDS.filter((c) => isAvailable(c, ctx))
+  return LAUNCHER_COMMANDS.filter((c) => isAvailable(c, ctx)).flatMap((c) => (c.id === 'profiles.open' ? [...profileCommands(ctx), c] : [c]))
+}
+
+const PROFILE_COMMAND = 'profile:'
+/** O perfil de um comando `profile:<id>`; null = é outro comando */
+export const commandProfile = (id: LauncherCommandId): string | null => (id.startsWith(PROFILE_COMMAND) ? id.slice(PROFILE_COMMAND.length) : null)
+
+/** Um comando por perfil que não está ligado. A palavra "perfil <nome>" faz "> perfil trabalho" casar pelo começo e ganhar dos outros comandos com "perfil" */
+function profileCommands({ profiles }: LauncherContext): LauncherCommand[] {
+  return (profiles?.items ?? [])
+    .filter((p) => p.id !== profiles?.active)
+    .map((p) => ({ id: `profile:${p.id}`, label: `Perfil: ${p.name}`, hint: `Troca o notch para este perfil (${PROFILE_LAYOUT_LABEL[p.layout].toLowerCase()})`, keywords: [`perfil ${p.name}`, 'trocar'], prefixOnly: true }))
 }
 
 // Melhor pontuação do texto no rótulo ou nas palavras-chave (as mesmas regras da busca de apps: começo, palavra, iniciais, contém).

@@ -29,7 +29,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'general.focus': { page: 'general', label: 'Foco', keywords: 'pomodoro timer 25 50 minutos concentracao' },
   'general.meetings': { page: 'general', label: 'Avisar reuniões', keywords: 'agenda call evento calendario entrar' },
 
-  'items.profile': { page: 'items', label: 'Modo: só notch, só dock ou os dois', keywords: 'os dois ambos juntos notch dock perfil minimo padrao desfazer restaurar fabrica o que aparece itens ordem previa modo' },
+  'items.profile': { page: 'items', label: 'Modo: só notch, só dock ou os dois', keywords: 'os dois ambos juntos notch dock minimo padrao desfazer restaurar fabrica o que aparece itens ordem previa modo' },
   'items.windows': { page: 'items', label: 'Iniciar: botão Windows (⊞)', keywords: 'start menu botao windows dock barra apps busca energia o que aparece', caps: ['dock'], fallback: 'items.profile' },
   'items.apps': { page: 'items', label: 'Apps do dock', keywords: 'icones fixados abertos janelas dock barra o que aparece lista', caps: ['dock'], fallback: 'items.profile' },
   'items.trayMenu': { page: 'items', label: 'Bandeja (^ e USB)', keywords: 'bandeja ^ seta usb pendrive ejetar icones segundo plano dock barra o que aparece', caps: ['dock', 'tray'], fallback: 'items.profile' },
@@ -75,6 +75,11 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'style.tabs': { page: 'style', label: 'Abas em ícone ou texto', keywords: 'abas painel icone texto nome barra' },
   'style.glass': { page: 'style', label: 'Vidro', keywords: 'vidro fosco papel parede transparente translucido desfocado cores fundo', caps: ['wallpaper'] },
   'style.limit': { page: 'style', label: 'Limite do Claude na borda', keywords: 'uso barra porcentagem 5 h janela linha borda dock faixa' },
+  // só com a capacidade `profiles` (a página some sem ela); as duas últimas têm a própria
+  'profiles.list': { page: 'profiles', label: 'Perfis do notch', keywords: 'perfil trocar ligar casa trabalho jogo conjunto voltar como estava renomear icone apagar', caps: ['profiles'] },
+  'profiles.new': { page: 'profiles', label: 'Novo perfil', keywords: 'perfis criar salvar guardar como esta agora minimo padrao', caps: ['profiles'] },
+  'profiles.auto': { page: 'profiles', label: 'Trocar de perfil sozinho', keywords: 'perfis automatico quando monitor externo rede wifi cabo jogo condicao', caps: ['profiles', 'profilesAuto'] },
+  'profiles.transfer': { page: 'profiles', label: 'Levar os ajustes para outro PC', keywords: 'perfis exportar importar arquivo copiar backup computador salvar abrir', caps: ['profiles', 'settingsTransfer'] },
 
   // A página Teclado aparece com a tecla Win OU com o aviso de volume: as linhas da Win dependem de `winKey`, a de volume de `keyOsd`
   'keys.enabled': { page: 'keys', label: 'Tecla Win no notch', keywords: 'win windows iniciar start tecla atalho super', caps: ['winKey'] },

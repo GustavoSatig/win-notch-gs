@@ -1,11 +1,12 @@
 import { useMemo } from 'react'
 import { can, canHibernate, type Capabilities } from '../lib/capabilities'
 import type { ActiveModules } from '../lib/modules'
-import type { LauncherCommandId, LauncherContext } from '../lib/launcher'
+import { commandProfile, type LauncherCommandId, type LauncherContext } from '../lib/launcher'
 import type { LayoutMode, NotchSettings } from '../lib/settings'
 import type { PanelTarget } from '../lib/shell'
 import { send } from '../lib/bridge'
 import { toggleMic, useMic } from './use-mic'
+import { applyProfile, useProfiles } from './use-profiles'
 import { useQuietState } from './use-quiet'
 import { QUIET_HOUR_MS } from '../lib/quiet'
 import { startManual, stopManual } from '../lib/quiet-store'
@@ -31,9 +32,10 @@ interface Params {
 export function useLauncherCommands({ capabilities, active, game, layout, controls, settings, saveSettings, deviceActions, openPart, closePanel }: Params) {
   const mic = useMic() // o rótulo do comando do microfone segue o mudo de agora
   const manualQuiet = useQuietState().reasons.includes('manual') // "Desligar o silêncio" só existe com o silêncio manual ligado
+  const { profiles } = useProfiles()
   const launcherContext = useMemo<LauncherContext>(
-    () => ({ caps: capabilities, modules: active, game, layout, powerAvailable: controls?.powerMode != null, muted: Boolean(controls?.muted), micMuted: mic.muted === true, manualQuiet, hibernate: canHibernate(capabilities), countdown: can(capabilities, 'powerCountdown') }),
-    [capabilities, active, game, layout, controls?.powerMode, controls?.muted, mic.muted, manualQuiet],
+    () => ({ caps: capabilities, modules: active, game, layout, powerAvailable: controls?.powerMode != null, muted: Boolean(controls?.muted), micMuted: mic.muted === true, manualQuiet, hibernate: canHibernate(capabilities), countdown: can(capabilities, 'powerCountdown'), profiles }),
+    [capabilities, active, game, layout, controls?.powerMode, controls?.muted, mic.muted, manualQuiet, profiles],
   )
   const runLauncherCommand = (id: LauncherCommandId) => {
     // Abrem outra parte do notch: o openPart troca a aba e o painel continua aberto
@@ -50,9 +52,13 @@ export function useLauncherCommands({ capabilities, active, game, layout, contro
         return openPart('notices')
       case 'settings.open':
         return openPart({ settings: 'general' })
+      case 'profiles.open':
+        return openPart({ settings: 'profiles' })
     }
     // O resto age e fecha o painel (o painel aberto pelo teclado devolve o foco ao app de antes)
     closePanel()
+    const profile = commandProfile(id)
+    if (profile) return applyProfile(profile)
     switch (id) {
       case 'game.toggle':
         return send({ type: 'gameMode', on: !game })

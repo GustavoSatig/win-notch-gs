@@ -7,6 +7,7 @@ import { useCoverTone } from '../hooks/use-cover-tone'
 import { textKey } from '../lib/media-look'
 import { useMotionLevel } from '../hooks/use-motion-level'
 import { useRemote } from '../hooks/use-remote'
+import { useSwipeTrack } from '../hooks/use-swipe-track'
 
 // Última mídia vista (sobrevive ao card sumir): o card vazio mostra o ícone do último app
 let lastMedia: MediaSession | null = null
@@ -50,6 +51,7 @@ export function MediaProgress({ media, now, height, wavelength, accent }: { medi
 
 /** Anterior, tocar/pausar e próxima (tamanhos: lados e centro, em px) */
 export function MediaControls({ media, onAction, side, center }: { media: MediaSession; onAction: (id: string, action: MediaAction) => void; side: number; center: number }) {
+  const remote = useRemote()
   const act = (action: MediaAction) => (event: MouseEvent) => {
     event.stopPropagation()
     onAction(media.id, action)
@@ -58,13 +60,13 @@ export function MediaControls({ media, onAction, side, center }: { media: MediaS
   const big = Math.round(center * 0.48)
   return (
     <div className="flex shrink-0 items-center gap-0.5">
-      <button type="button" title="Anterior" disabled={!media.canPrev} onClick={act('prev')} className="media-btn" style={{ width: side, height: side }}>
+      <button type="button" title={remote ? 'Anterior' : 'Anterior (dois dedos para a direita)'} disabled={!media.canPrev} onClick={act('prev')} className="media-btn" style={{ width: side, height: side }}>
         <SkipBack size={icon} fill="currentColor" />
       </button>
       <button type="button" title={media.playing ? 'Pausar' : 'Tocar'} onClick={act('playpause')} className="media-btn media-play bg-white/10" style={{ width: center, height: center }}>
         {media.playing ? <Pause size={big} fill="currentColor" /> : <Play size={big} fill="currentColor" className="translate-x-px" />}
       </button>
-      <button type="button" title="Próxima" disabled={!media.canNext} onClick={act('next')} className="media-btn" style={{ width: side, height: side }}>
+      <button type="button" title={remote ? 'Próxima' : 'Próxima (dois dedos para a esquerda)'} disabled={!media.canNext} onClick={act('next')} className="media-btn" style={{ width: side, height: side }}>
         <SkipForward size={icon} fill="currentColor" />
       </button>
     </div>
@@ -80,6 +82,7 @@ export function MediaCard({ sessions, images, now, onAction, onFocus, onExpand }
   }, [current])
   const coverSrc = current?.cover ? images.get(current.cover) : undefined
   const tone = useCoverTone(coverSrc)
+  const onWheel = useSwipeTrack(current, onAction)
 
   if (!sessions.length) {
     const last = lastMedia?.icon ? lastMedia : null
@@ -108,6 +111,7 @@ export function MediaCard({ sessions, images, now, onAction, onFocus, onExpand }
       className="card relative flex min-w-0 cursor-pointer flex-col justify-between gap-2 overflow-hidden transition hover:bg-white/[0.05]"
       title={`Abrir ${media.app}`}
       onClick={() => onFocus(media.id)}
+      onWheel={onWheel}
     >
       <CoverBackdrop canvasRef={tone.ref} show={Boolean(coverSrc)} />
       <div className="relative flex min-w-0 items-center gap-3">

@@ -3,6 +3,7 @@ import { ChevronLeft } from 'lucide-react'
 import { MediaControls, MediaProgress } from './media-card'
 import { CoverBackdrop, LiveBars, MediaArt, TrackArt } from './media-parts'
 import { useCoverTone } from '../hooks/use-cover-tone'
+import { useSwipeTrack } from '../hooks/use-swipe-track'
 import { textKey } from '../lib/media-look'
 import { activeElementAny, isElement, onSurfaceEvent } from '../lib/surface-docs'
 import type { MediaAction, MediaSession } from '../lib/media'
@@ -36,6 +37,7 @@ export function MediaView({ sessions, images, now, onAction, onFocus, onBack }: 
   const media = sessions.find((s) => s.id === pickedId) ?? sessions.find((s) => s.playing) ?? sessions[0]
   const coverSrc = media?.cover ? images.get(media.cover) : undefined
   const tone = useCoverTone(coverSrc)
+  const onWheel = useSwipeTrack(media, onAction)
 
   return (
     <div data-part="media-view" className="flex min-h-0 flex-1 flex-col gap-2">
@@ -75,6 +77,7 @@ export function MediaView({ sessions, images, now, onAction, onFocus, onBack }: 
           className="relative flex min-h-0 flex-1 cursor-pointer items-center gap-6 overflow-hidden rounded-[26px] bg-white/[0.035] px-2.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]"
           title={`Abrir ${media.app}`}
           onClick={() => onFocus(media.id)}
+          onWheel={onWheel}
         >
           <CoverBackdrop canvasRef={tone.ref} show={Boolean(coverSrc)} />
           <div className="relative shrink-0">

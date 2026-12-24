@@ -11,9 +11,9 @@
 | Âncora | Nome | Tam. | Host? | Depende de | Slot |
 |---|---|---|---|---|---|
 | MR1 | Mão rápida › Roda do mouse no volume (parte 1 de 5) | M | **sim** | nada | 190 |
-| MR2 | Mão rápida › Dois dedos trocam a música (parte 2 de 5) | P | não | nada | 195 |
+| MR2 | Mão rápida › Dois dedos trocam a música (parte 2 de 5): **juntada em 24/12** | P | não | nada | 195 |
 | MR3 | Mão rápida › Responder pergunta pelo teclado (parte 3 de 5) | M | **sim** | MR1 juntada | 196 |
-| MR4 | Mão rápida › Neko acenando (parte 4 de 5) | P | não | nada | 197 |
+| MR4 | Mão rápida › Neko acenando (parte 4 de 5): **juntada em 24/12** | P | não | nada | 197 |
 | MR5 | Mão rápida › O que mudou (parte 5 de 5) | M | não | MR4 juntada | 198 |
 
 | Âncora | Arquivos novos | Arquivos que altera |
@@ -152,7 +152,7 @@
 **Quando:** na **primeira vez do dia** em que ele aparece: o notch abriu, a janela voltou à vista ou ele mexeu no notch. O dia vira às 5 h. Também junto do cartão "O que mudou" (MR5). Vale em "Só nos eventos" e "Também de vez em quando"; em "Nenhum", não.
 
 **Desenho**
-- Patinha própria, só durante o gesto (molde do `WaitMark` em `mascot.tsx`): cápsula de 10×14 com centro em x = 52,5, de y 33 a 47, na cor do corpo e contorno na cor do humor.
+- Patinha própria, só durante o gesto (molde do `WaitMark` em `mascot.tsx`): cápsula de 12×14 com centro em x = 51, de y 20 a 34 (ao lado da cabeça; mais baixa tapa o olho direito), na cor do corpo e contorno na cor do humor.
 - Gira ±14° em torno do pé, duas idas e voltas, entrando e saindo por opacidade. **900 ms, uma vez.**
 - No Neko retrô (pixel art) o giro serrilha: a patinha anda 2 unidades para os lados.
 - Com o mouse na pata (`look.mouse`), não acena. Com o fone, a patinha fica por cima.

@@ -10,7 +10,7 @@
 
 | Fase | Tam. | Host | Arquivos que muda | Depende de |
 |---|---|---|---|---|
-| **Entradas › Print vira cartão: o vigia (parte 1 de 3)** | M | sim | novos `host/screenshots.cs`, `host/screenshots.ps1`, `host/testes/prints.test.ps1`; `cs-bundle.ps1`, `capabilities.ps1`, `settings.ps1`, `notch2.ps1`, `phone-transfer.ps1`, `phone-inbox.cs`, `testes/envios.test.ps1`, `linux/capabilities.js`; `CONTRATOS.md` §2.5, §5, §6 | nada |
+| **Entradas › Print vira cartão: o vigia (parte 1 de 3)**: juntada em 24/12 | M | sim | novos `host/screenshots.cs`, `host/screenshots.ps1`, `host/testes/prints.test.ps1`; `cs-bundle.ps1`, `capabilities.ps1`, `settings.ps1`, `notch2.ps1`, `phone-transfer.ps1`, `phone-inbox.cs`, `testes/envios.test.ps1`, `linux/capabilities.js`; `CONTRATOS.md` §2.5, §5, §6 | nada |
 | **Entradas › Aviso vindo de script (parte 2 de 3)** | M | sim (só `api.ps1`) | novos `notch2/api/notch-aviso.ps1`, `lib/entry-delivery.ts`, `lib/script-notice.ts`, `hooks/use-script-notice.ts`, `components/script-notice-card.tsx`, teste e cena; `host/api.ps1`, `testes/api.test.ps1`, `lib/notices.ts`, `notices-view.tsx`, `settings-about.tsx`, **arquivos de cartão**; `CONTRATOS.md` §3.1, `INSTALAR.md` | nada |
 | **Entradas › Print vira cartão: o cartão (parte 3 de 3)** | M | não | novos `lib/screenshot.ts`, `hooks/use-screenshot.ts`, `components/screenshot-card.tsx`, teste e cena; `lib/settings.ts`, `settings-pages.ts`, `settings-index.ts`, `capabilities.ts`, `settings-general.tsx`, **arquivos de cartão** | 1 (contrato) e 2 (arquivos) |
 

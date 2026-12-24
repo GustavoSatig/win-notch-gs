@@ -1,6 +1,6 @@
-import { CalendarClock, Maximize2, MousePointer2, TimerReset, Volume2 } from 'lucide-react'
+import { CalendarClock, Image as ImageIcon, Maximize2, MousePointer2, TimerReset, Volume2 } from 'lucide-react'
 import { DescribedOption, Field, Segmented, SettingsTabs, type SettingsPageProps } from './settings-parts'
-import { useVolumeStepCap } from '../hooks/use-capabilities'
+import { useScreenshotsCap, useVolumeStepCap } from '../hooks/use-capabilities'
 import type { FocusMinutes, NotchSize, OpenPanelMode } from '../lib/settings'
 import type { SettingsPage } from '../lib/settings-pages'
 
@@ -22,6 +22,7 @@ const FOCUS: { id: `${FocusMinutes}`; label: string }[] = [
 // Abas no topo do cartão da esquerda: Geral | Módulos (o aviso das teclas de volume fica em Teclado)
 export function SettingsGeneral({ settings, onChange, onNavigate }: SettingsPageProps & { onNavigate: (page: SettingsPage) => void }) {
   const canWheelVolume = useVolumeStepCap() // roda do mouse no volume (só no Windows; chave ausente = não)
+  const canScreenshots = useScreenshotsCap() // vigia da pasta de prints (só no Windows; chave ausente = não)
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1.2fr] gap-3">
       <section className="card flex min-w-0 flex-col justify-between py-2.5">
@@ -49,6 +50,16 @@ export function SettingsGeneral({ settings, onChange, onNavigate }: SettingsPage
           on={settings.meetingAlerts}
           onToggle={() => onChange({ ...settings, meetingAlerts: !settings.meetingAlerts })}
         />
+        {canScreenshots && (
+          <DescribedOption
+            icon={<ImageIcon size={15} />}
+            label="Print vira cartão"
+            detail="Com o caminho e o envio ao celular. Só print salvo em arquivo: na Ferramenta de Captura, deixe ligado o salvar automático."
+            settingId="general.screenshots"
+            on={settings.screenshotCard}
+            onToggle={() => onChange({ ...settings, screenshotCard: !settings.screenshotCard })}
+          />
+        )}
         {canWheelVolume && (
           <DescribedOption
             icon={<Volume2 size={15} />}

@@ -195,6 +195,10 @@ export type HostMessage =
   | { type: 'phoneAppClose'; name: string; step: 'close' | 'kill' }
   /** Aviso vindo de script (API local, `notice.show`): os últimos 10, do mais velho para o mais novo, a cada aviso aceito. `at` (ms) sempre cresce: a interface trata só os maiores que o último visto. `title` (até 60) e `text` (até 160) são texto puro de fora, sem link nem ação; `origin` = quem mandou ("?" = fora do padrão). Só no PC (`skip`) */
   | { type: 'scriptNotice'; items: { id: string; at: number; title: string; text: string; kind: 'info' | 'ok' | 'erro'; origin: string }[] }
+  /** Print novo na pasta de prints do Windows (capacidade screenshots): vira cartão. `id` = 16 hex (só vale neste host, 10 min), `bytes` = tamanho do arquivo, `thumb` = data:image/jpeg;base64,... de até 192x120. `shot` null = o print do cartão foi apagado ou o vigia parou. Nome e caminho nunca vêm. Só no PC (`skip`) */
+  | { type: 'screenshot'; shot: { id: string; at: number; w: number; h: number; bytes: number; thumb: string } | null }
+  /** resposta ao screenshotAct: ok false = print desconhecido ou vencido, arquivo que já não existe ou ação que falhou */
+  | { type: 'screenshotResult'; id: string; action: ScreenshotAction; ok: boolean }
   /** O celular está usando o PC como touchpad e teclado (on), sem ver a tela, ou parou. until = fim da sessão (ms desde 1970). Mandada no ready e a cada mudança (só se mudou); nunca leva o que foi digitado */
   | { type: 'inputShare'; on: boolean; until?: number }
   /** Área de transferência com o celular (só texto, sempre por botão): `out` = o texto que o PC mandou ao celular (reading = lendo a área; waiting = esperando o celular pegar; taken = o celular copiou, by = nome do aparelho; expired = venceu em 2 min; refused = o host não mandou, reason diz por quê). Com kind 'file', `out` é o arquivo que o PC mandou (name e size, nunca o caminho; waiting = link de 10 min esperando; downloading = o celular está baixando; taken = baixado; expired; canceled; refused); `inbox` = o que o celular mandou ao PC (até 10, só na memória: id, quando e quantos caracteres, nunca o texto). Mandada no ready, ao ligar e desligar e a cada mudança (só se mudou). Nunca leva o texto */
@@ -205,6 +209,9 @@ export type HostMessage =
 /** Motivos de o host não mandar o texto copiado (phoneClipSend): vazio, grande (mais de 20 000 caracteres), sensivel (o app marcou como senha), sem-aparelho, desligada (celular desligado ou ponte parada).
  * Arquivo (kind 'file'): grande (mais de 100 MB), pasta, link (atalho, link simbólico ou arquivo só na nuvem), protegido (pasta de dados do notch ou .ssh), sem-leitura (não existe, sem permissão ou caminho de rede), ocupado (já há um arquivo esperando) */
 export type PhoneTransferRefusal = 'vazio' | 'grande' | 'sensivel' | 'sem-aparelho' | 'desligada' | 'pasta' | 'link' | 'protegido' | 'sem-leitura' | 'ocupado'
+/** O que o cartão do print pede ao host */
+export type ScreenshotAction = 'copyPath' | 'open' | 'send'
+
 export interface PhoneTransferOut {
   kind: 'clip' | 'file'
   /** reading só no texto; downloading e canceled só no arquivo */
@@ -475,4 +482,6 @@ export type UiMessage =
   | { type: 'phoneSendCancel' }
   /** Resposta ao cartão do que o celular mandou: só o id da última lista phoneInbox. open (link: abre no navegador; arquivo comum: abre o arquivo), copy (link), dismiss, reveal (arquivo: mostra na pasta). open em arquivo de programa ou script é recusado pelo host */
   | { type: 'phoneInboxAct'; id: string; action: 'open' | 'copy' | 'dismiss' | 'reveal' }
+  /** Botões do cartão do print: só o id da última mensagem screenshot. copyPath copia o caminho, open abre no programa padrão, send manda ao celular (o estado volta por phoneTransfer). Responde com screenshotResult */
+  | { type: 'screenshotAct'; id: string; action: ScreenshotAction }
   | { type: 'quit' }

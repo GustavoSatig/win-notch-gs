@@ -28,6 +28,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'general.openPanel': { page: 'general', label: 'Abrir o painel', keywords: 'passar mouse clicar clique hover click aba navegador' },
   'general.focus': { page: 'general', label: 'Foco', keywords: 'pomodoro timer 25 50 minutos concentracao' },
   'general.meetings': { page: 'general', label: 'Avisar reuniões', keywords: 'agenda call evento calendario entrar' },
+  'general.screenshots': { page: 'general', label: 'Print vira cartão', keywords: 'print screenshot captura tela recorte ferramenta copiar caminho imagem celular miniatura', caps: ['screenshots'] },
 
   'items.profile': { page: 'items', label: 'Modo: só notch, só dock ou os dois', keywords: 'os dois ambos juntos notch dock minimo padrao desfazer restaurar fabrica o que aparece itens ordem previa modo' },
   'items.windows': { page: 'items', label: 'Iniciar: botão Windows (⊞)', keywords: 'start menu botao windows dock barra apps busca energia o que aparece', caps: ['dock'], fallback: 'items.profile' },

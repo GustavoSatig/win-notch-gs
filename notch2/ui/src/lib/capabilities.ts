@@ -29,6 +29,7 @@ export type Capability =
   | 'micKey'
   | 'askKeys'
   | 'volumeStep'
+  | 'screenshots'
   | 'tray'
   | 'trayMenu'
   | 'drives'
@@ -83,6 +84,14 @@ export function canAskKeys(capabilities: Capabilities): boolean {
  */
 export function canVolumeStep(capabilities: Capabilities): boolean {
   return capabilities.caps.volumeStep === true
+}
+
+/**
+ * O print vira cartão só quando o host diz que vigia a pasta de prints (screenshots): chave ausente vale false
+ * (host antigo e Linux não sabem), ao contrário das outras capacidades
+ */
+export function canScreenshots(capabilities: Capabilities): boolean {
+  return capabilities.caps.screenshots === true
 }
 
 /**

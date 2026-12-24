@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { onHostMessage } from '../lib/bridge'
-import { can, canAskKeys, canDockWindow, canVolumeStep, DEFAULT_CAPABILITIES, type Capabilities, type Capability } from '../lib/capabilities'
+import { can, canAskKeys, canDockWindow, canScreenshots, canVolumeStep, DEFAULT_CAPABILITIES, type Capabilities, type Capability } from '../lib/capabilities'
 
 // O que o host sabe fazer: ele manda ao iniciar. Sem a mensagem (host antigo) vale tudo
 export const CapabilitiesContext = createContext<Capabilities>(DEFAULT_CAPABILITIES)
@@ -43,6 +43,11 @@ export function useAskKeysCap(): boolean {
 /** O host soma passos ao volume (roda do mouse em cima do notch)? (chave ausente = não) */
 export function useVolumeStepCap(): boolean {
   return canVolumeStep(useContext(CapabilitiesContext))
+}
+
+/** O host vigia a pasta de prints (print vira cartão)? (chave ausente = não) */
+export function useScreenshotsCap(): boolean {
+  return canScreenshots(useContext(CapabilitiesContext))
 }
 
 /** O host sabe abrir a segunda janela do modo "Os dois"? (chave ausente = não) */

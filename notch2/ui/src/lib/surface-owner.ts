@@ -24,6 +24,7 @@ const OWNER: Record<CardKind, Owner> = {
   vpnGame: 'notch',
   volume: 'notch',
   phoneClip: 'notch',
+  screenshot: 'notch',
   battery: 'notch',
   usage: 'notch',
   summary: 'notch',

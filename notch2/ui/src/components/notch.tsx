@@ -68,6 +68,8 @@ import { useShortcutRun } from '../hooks/use-shortcut-run'
 import { useVpnNotice } from '../hooks/use-vpn-notice'
 import { useScriptNotice } from '../hooks/use-script-notice'
 import { ScriptNoticeCard } from './script-notice-card'
+import { useScreenshot } from '../hooks/use-screenshot'
+import { ScreenshotCard } from './screenshot-card'
 import { useRemotePower } from '../hooks/use-remote-power'
 import { useAltTab } from '../hooks/use-alt-tab'
 import { useWake } from '../hooks/use-wake'
@@ -109,7 +111,7 @@ import { useTray } from '../hooks/use-tray'
 import { CapabilitiesContext, useCapabilities } from '../hooks/use-capabilities'
 import { useDockWindow } from '../hooks/use-dock-window'
 import { ModulesContext, useActiveModules } from '../hooks/use-modules'
-import { can, canAskKeys, canDockWindow, canVolumeStep, canWallpaper } from '../lib/capabilities'
+import { can, canAskKeys, canDockWindow, canScreenshots, canVolumeStep, canWallpaper } from '../lib/capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
 import type { GameSummary } from '../lib/settings'
 import { panelView, type PanelTarget } from '../lib/shell'
@@ -418,6 +420,7 @@ export function Notch() {
   const shortcutRun = useShortcutRun() // atalho do celular começou: cartão de 3 s com o nome
   const entryState = { game, inCall, thin: settings.thin, quiet: quiet.hush } // o que manda um aviso de fora só para o sino (lib/entry-delivery.ts)
   const scriptNotice = useScriptNotice(entryState) // aviso vindo de script (API local): cartão de 6 s e uma linha no sino
+  const screenshot = useScreenshot(canScreenshots(capabilities) && settings.screenshotCard) // print novo: cartão de 8 s, sem som; responde a um gesto, então não passa pelo entry-delivery
   const appClose = usePhoneAppClose() // celular pediu para fechar um app do PC: mesmo cartão de 3 s (nome só em memória)
   const lastAsk = useRef<string | undefined>(undefined)
   const { items: queue, targets: queueTargetList, sent: queueSent, dismissSent, actions: queueActions } = useQueue()
@@ -480,6 +483,7 @@ export function Notch() {
     vpnGame: Boolean(vpnNotice.notice),
     keyOsd: Boolean(keyOsd),
     phoneClip: Boolean(phoneClip),
+    screenshot: screenshot.shot !== null,
     battery: Boolean(batteryAlert),
     usage: Boolean(usageAlert),
     summary: Boolean(summary),
@@ -752,7 +756,7 @@ export function Notch() {
   )
 
   // Cartão que aparece sozinho: os botões só aceitam clique CARD_ARM_MS depois (o clique que já vinha não cai em "Permitir")
-  const armKey = card && SELF_CARDS.includes(card) ? `${card}|${ask?.id ?? ''}|${donePeek ?? ''}|${reminders.shown?.id ?? ''}` : ''
+  const armKey = card && SELF_CARDS.includes(card) ? `${card}|${ask?.id ?? ''}|${donePeek ?? ''}|${reminders.shown?.id ?? ''}|${card === 'screenshot' ? (screenshot.shot?.id ?? '') : ''}` : ''
   const [armedKey, setArmedKey] = useState('')
   useEffect(() => {
     if (!armKey) return
@@ -1176,6 +1180,7 @@ export function Notch() {
     ),
     volume: shows('volume') && keyOsd && <KeyOsd info={keyOsd} />,
     phoneClip: shows('phoneClip') && phoneClip && <PhoneClipCard item={phoneClip} />,
+    screenshot: shows('screenshot') && screenshot.shot && <ScreenshotCard shot={screenshot.shot} card={screenshot} phoneEnabled={settings.phone.enabled} discreet={quiet.discreet} />,
     meeting: shows('meeting') && meetingAlert && <MeetingPeek alert={meetingAlert} onJoin={agendaActions.joinCall} onClose={dismissMeeting} />,
     reminder: shows('reminder') && reminders.shown && <ReminderPeek reminder={reminders.shown} discreet={quiet.discreet} onSnooze={(minutes) => reminders.snooze(reminders.shown!.id, minutes)} onDone={() => reminders.done(reminders.shown!.id)} />,
     battery: shows('battery') && batteryAlert && <BatteryPeek device={batteryAlert} onClose={dismissBattery} />,

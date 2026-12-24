@@ -103,7 +103,7 @@ test('o aviso do microfone usa o cartão de volume: a prioridade dos cartões n�
     layout: 'notch', variant: { notch: 'strip', dock: 'full' }, thin: false, floating: false, dragging: false,
     game: false, focusRunning: false, claudeActive: false, dockPeek: false, attention: false,
     open: false, menu: false, appMenu: false, trayMenu: false, powerMenu: false, appPeek: false, request: 'none', done: 'none',
-    meeting: false, sent: false, focusDone: false, vpnGame: false, keyOsd: false, phoneClip: false, battery: false, usage: false, summary: false, printer: false,
+    meeting: false, sent: false, focusDone: false, vpnGame: false, keyOsd: false, phoneClip: false, screenshot: false, battery: false, usage: false, summary: false, printer: false,
     remotePower: false, altTab: false, screenView: false, screenCard: false, shortcutCard: false, scriptNotice: false, phoneInbox: false, quiet: false, held: false,
   }
   assert.equal(resolveSurface({ ...NONE, keyOsd: true }).card, 'volume')

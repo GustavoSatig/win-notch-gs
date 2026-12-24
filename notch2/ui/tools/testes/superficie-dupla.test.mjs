@@ -15,7 +15,7 @@ const NONE = {
   layout: 'notch', variant: { notch: 'strip', dock: 'full' }, thin: false, floating: false, dragging: false,
   game: false, focusRunning: false, claudeActive: false, dockPeek: false, attention: false,
   open: false, menu: false, appMenu: false, trayMenu: false, powerMenu: false, appPeek: false, request: 'none', done: 'none',
-  meeting: false, sent: false, focusDone: false, keyOsd: false, phoneClip: false, battery: false, usage: false, summary: false, printer: false, remotePower: false, screenView: false, screenCard: false, shortcutCard: false, scriptNotice: false, quiet: false, held: false,
+  meeting: false, sent: false, focusDone: false, keyOsd: false, phoneClip: false, screenshot: false, battery: false, usage: false, summary: false, printer: false, remotePower: false, screenView: false, screenCard: false, shortcutCard: false, scriptNotice: false, quiet: false, held: false,
 }
 const both = (o = {}, panelAt = 'notch', menuAt = 'notch') => resolveSurfaces({ ...NONE, layout: 'both', ...o }, panelAt, menuAt)
 
@@ -28,7 +28,7 @@ test('todo CardKind tem dono (a lista de cartões do surface.ts é a mesma da ta
 })
 
 test('dono dos cartões: avisos em cima, do dock embaixo, menus e painel onde foram pedidos', () => {
-  for (const k of ['permission', 'question', 'done', 'meeting', 'sent', 'focus', 'vpnGame', 'volume', 'phoneClip', 'battery', 'usage', 'summary', 'printer', 'remotePower', 'altTab', 'screenView', 'shortcut', 'phoneInbox']) {
+  for (const k of ['permission', 'question', 'done', 'meeting', 'sent', 'focus', 'vpnGame', 'volume', 'phoneClip', 'screenshot', 'battery', 'usage', 'summary', 'printer', 'remotePower', 'altTab', 'screenView', 'shortcut', 'phoneInbox']) {
     assert.equal(cardOwner(k, 'dock'), 'notch', k)
     assert.equal(cardOwner(k, 'notch'), 'notch', k)
   }

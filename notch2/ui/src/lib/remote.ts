@@ -86,6 +86,8 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   screenShare: 'skip',
   shortcutRun: 'skip',
   scriptNotice: 'skip', // aviso vindo de script do PC: só no PC
+  screenshot: 'skip', // print do PC: a miniatura nunca vai ao celular
+  screenshotResult: 'skip',
   phoneAppClose: 'skip', // o celular pediu para fechar um app do PC: aviso só no notch
   phoneInbox: 'skip', // o que o celular mandou para o PC: coisa do PC
   screens: 'skip',
@@ -249,6 +251,7 @@ export const RELAY_KIND: Record<UiMessage['type'], RelayKind> = {
   inputShareStop: 'drop',
   screenShareStop: 'drop',
   phoneInboxAct: 'drop',
+  screenshotAct: 'drop', // copiar o caminho, abrir ou mandar o print: só pelo cartão do PC
   phoneSendFile: 'drop',
   phoneSendPick: 'drop',
   phoneSendCancel: 'drop',
@@ -319,6 +322,7 @@ export const REMOTE_CAPS: Record<Capability, RemoteCap> = {
   micKey: 'off',
   askKeys: 'off',
   volumeStep: 'off',
+  screenshots: 'off',
   tray: 'off',
   trayMenu: 'off',
   drives: 'off',

@@ -172,6 +172,29 @@ $threw = $false
 try { Request-DockStatusSafe } catch { $threw = $true }
 Check 'Request-DockStatusSafe sem o dock carregado não lança' $threw $false
 
+# ---------- Interface recarregada: a lista de apps volta a ser mandada mesmo sem nada ter mudado ----------
+foreach ($fn in (Import-HostFunctions (Join-Path $HOST_DIR 'dock.ps1') @('Set-DockWatch'))) { . $fn }
+$dockDebounce = New-FakeTimer 'debounce'; $dockFallback = New-FakeTimer 'fallback'; $dockStatusTimer = New-FakeTimer 'status'
+function Start-NotificationWatch {}; function Sync-DockShellEvents {}; function Send-DockStatus([switch]$Force) {}; function Write-NotchLog([string]$m) {}
+$script:dockEvents = $true; $script:dockOn = $true; $script:dockSig = 'a lista já mandada'
+Set-DockWatch $true
+Check 'ligar de novo esquece a última lista mandada e agenda a leitura' @($script:dockSig, ((Take-Calls) -contains 'debounce.Start')) @('', 'True')
+
+# ---------- Faixa de proteção logo abaixo do dock (senão o mouse no último pixel da tela não chega nele) ----------
+foreach ($fn in (Import-HostFunctions (Join-Path $HOST_DIR 'taskbar.ps1') @('Get-TaskbarGuardBelow', 'Set-TaskbarGuardVisible'))) { . $fn }
+$script:fakeDock = $true
+function Test-DockMode { $script:fakeDock }
+function Get-SurfaceWindow([string]$surface) { @{ surface = $surface; hwnd = [IntPtr]4242 } }
+function Write-NotchLog([string]$m) { $script:calls.Add("log $m") }
+Check 'com dock na tela: a faixa fica abaixo da janela dele' ([long](Get-TaskbarGuardBelow)) 4242
+$script:taskbarGuard = New-Object psobject -Property @{ Below = [IntPtr]::Zero; Visible = $false }
+Set-TaskbarGuardVisible $true
+Check 'ao mostrar as faixas, a janela do dock vai junto' @([long]$script:taskbarGuard.Below, $script:taskbarGuard.Visible) @(4242, 'True')
+$script:fakeDock = $false
+Check 'sem dock (Só notch): por cima de tudo' ([long](Get-TaskbarGuardBelow)) 0
+Check 'a faixa de verdade tem o campo Below' ($null -ne [Notch2.Taskbar.Guard].GetField('Below')) $true
+Check 'nada foi ao log' (Take-Calls) @()
+
 Write-Host ''
 if ($script:failures -eq 0) { Write-Host 'Tudo certo.' -ForegroundColor Green; exit 0 }
 Write-Host "$($script:failures) falha(s)." -ForegroundColor Red

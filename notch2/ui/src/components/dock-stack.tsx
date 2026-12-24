@@ -44,7 +44,7 @@ interface DockStackProps {
   /** fim de uma animação (base, cartão ou saída do cartão): a área clicável pode encolher */
   onSettled: () => void
   /** esconder sozinho: dock escondido (desce para fora da borda e sobra só a faixa de acordar) e o aviso de o mouse entrar ou sair da janela; ausente = sempre à mostra */
-  autoHide?: Pick<DockAutoHide, 'hidden' | 'pointer'>
+  autoHide?: Pick<DockAutoHide, 'on' | 'hidden' | 'pointer'>
   /** ícones que crescem ligados: o conteúdo do dock não é cortado na borda dele (o ícone crescido sobe um pouco além) */
   overflowVisible?: boolean
   onPointerEnter: PointerEventHandler
@@ -109,6 +109,12 @@ export function DockStack({ edge, base, baseW, dx, card, armed, moodColor, glow,
       onClick={onClick}
       onContextMenu={onContextMenu}
     >
+      {/* Faixa de acordar (esconder sozinho): na borda da tela, da largura do dock. Escondido, só ela recebe o mouse. Fica montada, atrás do dock, também com ele à mostra:
+          se saísse debaixo do mouse ao acordar, o navegador não avisaria que o mouse saiu e o dock ficaria preso na tela */}
+      {autoHide?.on && base === 'dock' && (
+        <div data-dock-wake={hidden ? '' : undefined} className="pointer-events-auto absolute" style={{ left: baseLeft, width: baseBox, height: AUTOHIDE_STRIP_H, ...(top ? { top: 0 } : { bottom: 0 }) }} />
+      )}
+
       {/* Base: embaixo = 0 px em cima, 12 nas laterais e os 6 até a borda de baixo; no topo = colada na borda, 12 nas laterais e sem folga */}
       <motion.div
         className={hidden ? 'pointer-events-none absolute' : 'pointer-events-auto absolute'}
@@ -126,9 +132,6 @@ export function DockStack({ edge, base, baseW, dx, card, armed, moodColor, glow,
           </AnimatePresence>
         </Piece>
       </motion.div>
-
-      {/* Faixa de acordar (dock escondido): só ela recebe o mouse, na borda da tela, da largura do dock */}
-      {hidden && <div data-dock-wake className="pointer-events-auto absolute" style={{ left: baseLeft, width: baseBox, height: AUTOHIDE_STRIP_H, ...(top ? { top: 0 } : { bottom: 0 }) }} />}
 
       {/* Cartão: margem do brilho nos lados e longe do dock; do lado do dock vai até encostar nele (sem vão na área clicável) */}
       <AnimatePresence onExitComplete={onSettled}>

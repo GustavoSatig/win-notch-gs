@@ -4,7 +4,7 @@
 # a janela dela fica escondida (senão app piscando, como o Teams, faz ela subir) e uma faixa invisível na borda impede que ela suba quando o mouse encosta.
 # Desligado ou notch fechado: volta como era.
 # O estado original fica em barra.json (no LOCALAPPDATA) até ser devolvido: se o notch cair, o próximo início devolve.
-# Usa: $DATA, Write-NotchLog, $script:notchSettings, $script:fullscreen, Restore-NotchPlace (do placement.ps1), Test-HideTaskbarFor (settings-extra.ps1), Test-DockWindowConfirmed (dock-window.ps1)
+# Usa: $DATA, Write-NotchLog, $script:notchSettings, $script:fullscreen, Restore-NotchPlace (do placement.ps1), Test-HideTaskbarFor (settings-extra.ps1), Test-DockWindowConfirmed e Get-SurfaceWindow (dock-window.ps1)
 if ($script:csBundled -notcontains 'taskbar.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'taskbar.cs'))) } catch { Write-NotchLog "Barra (compilar): $_" } }
 $TASKBAR_FILE     = Join-Path $DATA 'barra.json'   # estado original da barra enquanto ela está escondida pelo notch
 $TASKBAR_GUARD    = 4                              # espessura da faixa de proteção (px lógicos)
@@ -20,6 +20,11 @@ $script:taskbarMain     = 0        # janela da barra principal (muda se o Explor
 function Get-TaskbarState { [Notch2.Taskbar.Bars]::GetState() }
 function Set-TaskbarState([int]$state) { [Notch2.Taskbar.Bars]::SetState($state) }
 function New-TaskbarGuard { New-Object Notch2.Taskbar.Guard($TASKBAR_GUARD) }
+# A janela que tem o dock agora (a faixa fica logo abaixo dela, senão o mouse no fim da tela não chega ao dock); Zero = sem dock
+function Get-TaskbarGuardBelow {
+    if ((Get-Command Test-DockMode -ErrorAction SilentlyContinue) -and (Test-DockMode)) { return [IntPtr](Get-SurfaceWindow 'dock').hwnd }
+    [IntPtr]::Zero
+}
 function Set-TaskbarWindowsHidden([bool]$hide) { [Notch2.Taskbar.Bars]::SetHidden($hide) }
 # Lê o estado original salvo; $null sem arquivo. Arquivo estragado: assume "sempre visível" (0)
 function Read-TaskbarBackup {
@@ -52,6 +57,7 @@ $taskbarTimer.Add_Tick({
             $taskbarPlace.Stop(); $taskbarPlace.Start()
         }
         $null = Set-TaskbarWindowsHidden $true
+        $script:taskbarGuard.Below = Get-TaskbarGuardBelow
         $script:taskbarGuard.Sync()
     } catch { Write-NotchLog "Barra (faixa): $_" }
 })
@@ -76,6 +82,7 @@ function Enable-TaskbarHidden {
         Set-TaskbarState (($script:taskbarOriginal -bor [Notch2.Taskbar.Bars]::ABS_AUTOHIDE))
         $null = Set-TaskbarWindowsHidden $true
         $script:taskbarGuard = New-TaskbarGuard
+        $script:taskbarGuard.Below = Get-TaskbarGuardBelow
         $script:taskbarGuard.Visible = -not $script:fullscreen
         $script:taskbarOn = $true
         $taskbarTimer.Start()
@@ -114,7 +121,7 @@ function Sync-TaskbarHidden {
 # Tela cheia/jogo: as faixas somem junto com o notch e voltam depois
 function Set-TaskbarGuardVisible([bool]$show) {
     if (-not $script:taskbarGuard) { return }
-    try { $script:taskbarGuard.Visible = $show } catch { Write-NotchLog "Barra (faixa visível): $_" }
+    try { $script:taskbarGuard.Below = Get-TaskbarGuardBelow; $script:taskbarGuard.Visible = $show } catch { Write-NotchLog "Barra (faixa visível): $_" }
 }
 
 # Atalhos permitidos (a interface manda a chave; qualquer outra é ignorada): Iniciar, Notificações, Configurações rápidas,

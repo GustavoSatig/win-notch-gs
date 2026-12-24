@@ -428,6 +428,7 @@ function Set-DockWatch([bool]$on) {
         return
     }
     $script:dockOn = $true
+    $script:dockSig = ''   # quem pediu pode ter acabado de recarregar e não ter a lista: a primeira leitura vai mesmo sem nada mudar
     Start-NotificationWatch
     Sync-DockShellEvents
     if (-not $script:dockEvents) { $dockFallback.Start() }

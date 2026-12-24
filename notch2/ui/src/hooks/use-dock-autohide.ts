@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { autoHideStep } from '../lib/dock-autohide'
 
 export interface DockAutoHide {
+  /** o recurso vale agora (a faixa da borda fica montada) */
+  on: boolean
   /** o dock está escondido (só a faixa da borda recebe o mouse) */
   hidden: boolean
   /** o mouse está na janela do dock (também alimenta a área a mais dos ícones que crescem) */
@@ -27,5 +29,5 @@ export function useDockAutoHide({ enabled, held }: { enabled: boolean; held: boo
     return () => window.clearTimeout(timer)
   }, [enabled, hidden, pointerIn, held])
 
-  return { hidden: enabled && hidden, pointerIn, pointer }
+  return { on: enabled, hidden: enabled && hidden, pointerIn, pointer }
 }

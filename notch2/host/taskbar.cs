@@ -206,6 +206,7 @@ namespace Notch2.Taskbar {
         [DllImport("user32.dll")] static extern IntPtr LoadCursor(IntPtr instance, IntPtr name);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string name);
         [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll")] static extern uint GetDpiForSystem();
         [DllImport("gdi32.dll")] static extern IntPtr GetStockObject(int obj);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
@@ -231,6 +232,12 @@ namespace Notch2.Taskbar {
             thickness = Math.Max(1, (int)Math.Ceiling(thicknessDip * dpi / 96.0));
             EnsureClass();
         }
+
+        /// <summary>
+        /// Janela do dock (Zero = nenhuma): a faixa fica logo abaixo dela, para o mouse encostado na borda da tela chegar ao dock (inclusive escondido, que acorda por ali).
+        /// Fora da região do dock a faixa continua recebendo o mouse. Escondida ou fechada: a faixa volta a ficar por cima de tudo
+        /// </summary>
+        public IntPtr Below = IntPtr.Zero;
 
         public int Thickness { get { return thickness; } }
         public int Count { get { return windows.Count; } }
@@ -270,9 +277,10 @@ namespace Notch2.Taskbar {
             }
         }
 
-        /// <summary>Uma faixa por barra (cria, move, apaga as de barras que sumiram) e reafirma "sempre por cima"</summary>
+        /// <summary>Uma faixa por barra (cria, move, apaga as de barras que sumiram) e reafirma "sempre por cima" (com o dock na tela, logo abaixo dele: ver Below)</summary>
         public void Sync() {
             var seen = new HashSet<long>();
+            IntPtr after = Below != IntPtr.Zero && IsWindow(Below) && IsWindowVisible(Below) ? Below : HWND_TOPMOST;
             foreach (var b in Bars.List()) {
                 seen.Add(b.Handle);
                 IntPtr g;
@@ -283,7 +291,7 @@ namespace Notch2.Taskbar {
                     windows[b.Handle] = g;
                 }
                 var s = StripFor(b, thickness);
-                SetWindowPos(g, HWND_TOPMOST, s[0], s[1], s[2], s[3], SWP_NOACTIVATE | (visible ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+                SetWindowPos(g, after, s[0], s[1], s[2], s[3], SWP_NOACTIVATE | (visible ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
             }
             foreach (var key in new List<long>(windows.Keys)) {
                 if (seen.Contains(key)) continue;

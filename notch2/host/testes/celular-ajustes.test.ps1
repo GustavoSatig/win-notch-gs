@@ -90,7 +90,7 @@ $FULL = '{"modo":"notch","tamanho":"M","fino":false,"som":true,"foco":25,"reunio
  "dock":{"esconderBarra":true,"reservar":false,"reservarNeko":true,"borda":"topo"},"esconderBarra":true,"avisoTeclas":false,"atalhoPedido":false,"desktopClique":true,"usoAoVivo":false,
  "contasUso":{"0123456789ab":"Pessoal"},"controle":{"ordem":["wifi","volume"],"ocultos":[]},
  "modulos":{"claude":true,"ia":true,"trabalho":true,"docker":true}}'
-$OUTSIDE = 'celular', 'api', 'teclaWin', 'dock', 'atalhos', 'contasUso', 'controle', 'esconderBarra', 'avisoTeclas', 'atalhoPedido', 'desktopClique', 'usoAoVivo', 'posicao', 'telas', 'tela'
+$OUTSIDE = 'celular', 'api', 'teclaWin', 'dock', 'atalhos', 'contasUso', 'controle', 'esconderBarra', 'avisoTeclas', 'rodaVolume', 'atalhoPedido', 'desktopClique', 'usoAoVivo', 'posicao', 'telas', 'tela'
 function Outside($s) { ($OUTSIDE | ForEach-Object { "$_=" + (Json $s[$_]) }) -join '|' }
 
 # ---------- 1. {thin:true}: só o fino muda, o resto de fora fica idêntico ----------

@@ -1,7 +1,7 @@
 ﻿# Usa:       Send-ToUi (window.ps1); Wait-WinRt (media.ps1); Get-NetLinks (network.ps1); Update-StartApps, $script:startAppIds e Invoke-AppsAction (apps.ps1); $BUTTON_TARGETS e $script:notchSettings.botoes (settings-extra.ps1, settings.ps1); Write-NotchLog, $DATA, $ROOT, $PS51, $CONHOST (notch2.ps1)
-# Expõe:     Notch2.Audio, Notch2.Sys, Notch2.KeyboardLayouts, Notch2.Power, $LAUNCH (wifi, bluetooth e docker acrescentam chaves depois), Invoke-ButtonApp, $script:BUTTON_APP_LAUNCHER, $POWER_ACTIONS, Get-PowerCommand, Invoke-PowerAction, $script:POWER_RUNNER, $script:SLEEP_RUNNER, $script:HIBERNATE_RUNNER, $script:SCREEN_OFF_RUNNER, Get-PowerCaps, Test-PowerHibernate, $GAME_FLAG, $HAS_AVELL, $SCRIPTS,
+# Expõe:     Notch2.Audio, Notch2.Sys, Notch2.KeyboardLayouts, Notch2.Power, $LAUNCH (wifi, bluetooth e docker acrescentam chaves depois), Invoke-ButtonApp, $script:BUTTON_APP_LAUNCHER, $POWER_ACTIONS, Get-PowerCommand, Invoke-PowerAction, Invoke-VolumeStep, $VOLUME_STEP_POINTS, $VOLUME_STEP_MAX, $script:POWER_RUNNER, $script:SLEEP_RUNNER, $script:HIBERNATE_RUNNER, $script:SCREEN_OFF_RUNNER, Get-PowerCaps, Test-PowerHibernate, $GAME_FLAG, $HAS_AVELL, $SCRIPTS,
 #            Initialize-Radios, Update-Gpu, Find-NvmlPath, Test-NvmlSignature, Test-GpuPresent, Send-Controls, Send-System, Send-MiniSystem, Send-MiniPower, $MINI_POWER_EVERY_S, $script:MINI_POWER_READER, $script:radios, $script:gpu, $script:nvmlState, $script:gpuPresent, $script:cable, $deviceTimer, $miniSystemTimer, $miniPowerTimer
-# Mensagens: deviceWatch, brightness, volume, mute, radio, gameMode, avell, powerMode, launch, kbLayout; miniPower (H->U, bateria do notch fechado); launchResult (H->U, app escolhido de um botão que não abriu)
+# Mensagens: deviceWatch, brightness, volume, volumeStep (roda do mouse no notch; responde keyOsd com source 'wheel'), mute, radio, gameMode, avell, powerMode, launch, kbLayout; miniPower (H->U, bateria do notch fechado); launchResult (H->U, app escolhido de um botão que não abriu)
 # ---------- CONTROLES DO NOTE E SISTEMA ----------
 # Só lê enquanto a aba "Note" está na tela (mensagem deviceWatch); fechado não custa nada
 # Volume (Core Audio), CPU (GetSystemTimes), RAM (GlobalMemoryStatusEx) e bateria (GetSystemPowerStatus): chamadas diretas, sem WMI
@@ -431,10 +431,28 @@ function Invoke-ButtonApp([string]$target) {
 }
 
 # Ações dos controles (valores conferidos aqui; a interface não manda comando livre)
+# Roda do mouse em cima do notch: soma passos ao volume de agora e conta o resultado lido de volta (barra do notch).
+# $steps: inteiro de -5 a 5, sem zero; qualquer outra coisa é ignorada. Sem Send-Controls: um giro longo manda até 20 mensagens por segundo
+$VOLUME_STEP_POINTS = 2   # pontos de volume por passo (igual às teclas de volume)
+$VOLUME_STEP_MAX = 5      # teto de passos por mensagem
+function Invoke-VolumeStep($steps) {
+    if ($steps -isnot [int] -or $steps -eq 0 -or $steps -gt $VOLUME_STEP_MAX -or $steps -lt -$VOLUME_STEP_MAX) { return }
+    try {
+        $target = [math]::Max(0, [math]::Min(100, [Notch2.Audio]::GetVolume() + $steps * $VOLUME_STEP_POINTS))
+        [Notch2.Audio]::SetVolume($target)
+        if ([Notch2.Audio]::GetMute()) { [Notch2.Audio]::SetMute($false) }
+        $value = [Notch2.Audio]::GetVolume()
+        $muted = [Notch2.Audio]::GetMute()
+    } catch { Write-NotchLog "Volume (roda): $_"; return }
+    Send-ToUi @{ type = 'keyOsd'; kind = 'volume'; value = $value; muted = $muted; source = 'wheel' }
+    Request-DockStatusSafe
+}
+
 function Invoke-DeviceAction($msg) {
     switch ($msg.type) {
         'brightness' { Set-Brightness ([int]$msg.value) }
         'volume'     { try { [Notch2.Audio]::SetVolume([int]$msg.value); if ([Notch2.Audio]::GetMute()) { [Notch2.Audio]::SetMute($false) } } catch { Write-NotchLog "Volume: $_" }; Request-DockStatusSafe }
+        'volumeStep' { Invoke-VolumeStep $msg.steps }
         'mute'       { try { [Notch2.Audio]::SetMute([bool]$msg.on) } catch { Write-NotchLog "Mudo: $_" }; Send-Controls }
         'radio' {
             $r = if ($script:radios) { $script:radios[$(if ($msg.kind -eq 'bluetooth') { 'Bluetooth' } else { 'WiFi' })] }

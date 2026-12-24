@@ -249,6 +249,7 @@ export const RELAY_KIND: Record<UiMessage['type'], RelayKind> = {
   usageRefresh: 'drop',
   usageStatus: 'drop',
   volume: 'relay',
+  volumeStep: 'drop', // roda do mouse em cima do notch: só no PC (o celular tem a barra de volume)
   vpnOpenApp: 'drop',
   vpnConnect: 'drop',
   vpnDisconnect: 'drop',
@@ -297,6 +298,7 @@ export const REMOTE_CAPS: Record<Capability, RemoteCap> = {
   keyOsd: 'off',
   micKey: 'off',
   askKeys: 'off',
+  volumeStep: 'off',
   tray: 'off',
   trayMenu: 'off',
   drives: 'off',

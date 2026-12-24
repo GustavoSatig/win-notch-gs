@@ -47,6 +47,7 @@ import { useDevice } from '../hooks/use-device'
 import { chipItems, slotsFor, SURFACE_ITEMS, type ItemsSource } from '../lib/surface-items'
 import { useGameMode } from '../hooks/use-game'
 import { useKeyOsd } from '../hooks/use-key-osd'
+import { useWheelVolume } from '../hooks/use-wheel-volume'
 import { usePhoneClipCard } from '../hooks/use-phone-transfer'
 import { useFps, useGameSummary, useMiniPower, useMiniSystem, useNotchSettings, usePlacement } from '../hooks/use-notch-settings'
 import { useFocusTimer } from '../hooks/use-focus'
@@ -106,7 +107,7 @@ import { useTray } from '../hooks/use-tray'
 import { CapabilitiesContext, useCapabilities } from '../hooks/use-capabilities'
 import { useDockWindow } from '../hooks/use-dock-window'
 import { ModulesContext, useActiveModules } from '../hooks/use-modules'
-import { can, canAskKeys, canDockWindow, canWallpaper } from '../lib/capabilities'
+import { can, canAskKeys, canDockWindow, canVolumeStep, canWallpaper } from '../lib/capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
 import type { GameSummary } from '../lib/settings'
 import { panelView, type PanelTarget } from '../lib/shell'
@@ -405,6 +406,9 @@ export function Notch() {
   const fps = useFps()
   const { summary, clear: clearSummary } = useGameSummary()
   const keyOsd = useKeyOsd(!game) // teclas de volume e mudo: barra do notch por ~1,5 s (o host só manda com a capacidade keyOsd)
+  // Roda do mouse no volume: na faixa, na barra de volume e no topo do painel do notch (nunca no dock, que fica só com os ícones de status). O giro que vale cancela o painel que ia abrir
+  const wheel = useWheelVolume(() => window.clearTimeout(openTimer.current))
+  const wheelVolume = canVolumeStep(capabilities) && settings.wheelVolume && !game && !docked
   const phoneClip = usePhoneClipCard(!game) // o celular mandou um texto para o PC: cartão de 3 s com a contagem de caracteres (nunca o conteúdo)
   const remotePower = useRemotePower() // contagem de energia pedida pelo celular: cartão com Cancelar (o host executa no fim)
   const altTab = useAltTab() // Alt+Tab do notch (opção Ajustes › Teclas): o host manda a lista e a janela marcada; a faixa aparece 120 ms depois
@@ -615,10 +619,11 @@ export function Notch() {
     if (mode === 'appPeek' && peekW) return { ...SIZES.appPeek, w: peekW, h: peekH }
     if (mode === 'question') return quiet.discreet ? SIZES.permission : { ...SIZES.question, h: questionH }  // em chamada a pergunta vira uma linha só (sem texto nem opções)
     if (mode === 'permission') return quiet.discreet ? SIZES.permission : { ...SIZES.permission, h: permissionHeight(askExtra.reasonOpen || askExtra.alwaysOpen, askDanger) } // o perigoso é mais alto; o campo "Diga o motivo" ou a linha do "Sempre" aberta acrescenta uma linha
+    if (mode === 'volume' && keyOsd?.source === 'wheel') return { ...SIZES.volume, w: Math.max(SIZES.volume.w, closedW) } // aberta pela roda: não encolhe a faixa larga, senão o mouse sai de cima no meio do gesto
     if (mode === 'menu') return { ...SIZES.menu, w: menuW }
     if (mode === 'done' && nextPrompt) return { ...SIZES.done, w: DONE_NEXT_W }
     return SIZES[mode]
-  }, [mode, panelH, floating, closedW, questionH, askExtra.reasonOpen, askExtra.alwaysOpen, askDanger, quiet.discreet, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform, powerOpts, menus.x, altLayout.w, altLayout.h, overflowApps.length, cardWin])
+  }, [mode, panelH, floating, closedW, questionH, askExtra.reasonOpen, askExtra.alwaysOpen, askDanger, quiet.discreet, menuW, nextPrompt, docked, appMenuApp, jumpRows, tray.items, drives.items.length, peekW, peekH, capabilities.platform, powerOpts, menus.x, altLayout.w, altLayout.h, overflowApps.length, cardWin, keyOsd?.source])
   // "Os dois": tamanho do cartão da janela do dock (menus e prévia de um ícone, menu rápido e painel; os avisos são do notch)
   const dockSideSize = useMemo(() => {
     switch (dockSideKind) {
@@ -1178,6 +1183,7 @@ export function Notch() {
         <PanelView
           keyOsd={keyOsd}
           docked={docked || both}
+          onWheelVolume={wheelVolume && !panelOnDock ? wheel.onWheel : undefined}
           tabs={tabs}
           activeTab={activeTab}
           pane={pane}
@@ -1440,16 +1446,23 @@ export function Notch() {
           if (event.button !== 0 || docked || (event.target as Element).closest(NO_DRAG)) return // o dock não arrasta
           drag.begin(event.screenX, event.screenY)
         }}
-        onPointerEnter={handleEnter}
-        onPointerLeave={handleLeave}
+        onPointerEnter={() => {
+          wheel.onEnter()
+          handleEnter()
+        }}
+        onPointerLeave={() => {
+          wheel.onLeave()
+          handleLeave()
+        }}
         onClick={onSurfaceClick}
         onContextMenu={onSurfaceMenu}
+        onWheel={wheelVolume && (mode === 'closed' || (mode === 'volume' && keyOsd?.kind !== 'mic')) ? wheel.onWheel : undefined}
         onSettled={settleIsland}
       >
         {mode === 'hidden' && <HangingMascot mood={mood} />}
         {mode === 'thin' && <ThinLine />}
         {mode === 'closed' && (
-          <ClosedPill {...chips} mood={mood} look={look} nekoHint={nekoHint} game={game} onWidth={setPillW} clickable={settings.openPanel === 'click'} status={dock.status} unread={unread} onOpenPart={(part) => openPart(part)} />
+          <ClosedPill {...chips} mood={mood} look={look} nekoHint={nekoHint} game={game} onWidth={setPillW} clickable={settings.openPanel === 'click'} wheelVolume={wheelVolume} status={dock.status} unread={unread} onOpenPart={(part) => openPart(part)} />
         )}
         {cardContent}
       </NotchSurface>

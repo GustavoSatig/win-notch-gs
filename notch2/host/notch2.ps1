@@ -242,7 +242,7 @@ $script:SleepRestart = {
 }
 
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | peakWatch | quit
-#                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | powerMode | launch | kbLayout
+#                                deviceWatch | brightness | volume | volumeStep | mute | radio | gameMode | avell | powerMode | launch | kbLayout
 #                                gameConfig | gameConfigSave | notchConfig | notchConfigSave | dragStart | dragEnd | resetPlace
 #                                keyboard | queue | queueAdd | queuePaste | queueTarget | queueRemove | queueUp | queueUse | sound
 #                                audioWatch | audioDefault | audioApp | micMute | micToggle | askKeys | soundTest | micTest | micRecord | netWatch | wifiConnect
@@ -369,7 +369,7 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         'queueUp'     { Move-PromptQueueUp ([string]$msg.id); Send-PromptQueue; Update-QueueDispatch }
         'queueUse'    { Use-PromptQueue ([string]$msg.id) ([string]$msg.project) ([string]$msg.origin);Send-PromptQueue; Update-QueueDispatch }
         'sound'       { Invoke-NotchSound ([string]$msg.kind) }
-        { $_ -in 'brightness', 'volume', 'mute', 'radio', 'gameMode', 'avell', 'powerMode', 'launch', 'kbLayout' } { Invoke-DeviceAction $msg }
+        { $_ -in 'brightness', 'volume', 'volumeStep', 'mute', 'radio', 'gameMode', 'avell', 'powerMode', 'launch', 'kbLayout' } { Invoke-DeviceAction $msg }
         { $_ -in 'quickWatch', 'quickAction', 'hotspotPassword' } { Invoke-QuickAction $msg }
         'remotePowerCancel' { Stop-RemotePower 'notch' }   # Cancelar no aviso de energia, de qualquer origem (remote.ps1)
         'powerAsk'  { [void](Start-RemotePower ([string]$msg.action) 'notch') }   # Reiniciar…, Desligar… e Sair… do menu do notch: contagem de 10 s (remote.ps1 valida a ação)

@@ -28,6 +28,7 @@ export type Capability =
   | 'keyOsd'
   | 'micKey'
   | 'askKeys'
+  | 'volumeStep'
   | 'tray'
   | 'trayMenu'
   | 'drives'
@@ -68,6 +69,14 @@ export function can(capabilities: Capabilities, capability: Capability): boolean
  */
 export function canAskKeys(capabilities: Capabilities): boolean {
   return capabilities.caps.askKeys === true
+}
+
+/**
+ * A roda do mouse no volume só vale quando o host diz que sabe somar passos ao volume (volumeStep): chave ausente vale false
+ * (host antigo e Linux não sabem), ao contrário das outras capacidades
+ */
+export function canVolumeStep(capabilities: Capabilities): boolean {
+  return capabilities.caps.volumeStep === true
 }
 
 /**

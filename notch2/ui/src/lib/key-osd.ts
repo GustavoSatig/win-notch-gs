@@ -1,6 +1,6 @@
 // Aviso das teclas de volume e mudo: o que a barra do notch mostra. Funções puras (rodam também no node --test).
 
-/** Resultado de uma tecla de volume (mensagem keyOsd do host) */
+/** Resultado de uma tecla de volume ou da roda do mouse no notch (mensagem keyOsd do host) */
 export interface KeyOsdInfo {
   /** volume: as teclas + e -; mute: a tecla de mudo; mic: o mudo do microfone (atalho ou comando; o texto vem de micNoticeText) */
   kind: 'volume' | 'mute' | 'mic'
@@ -9,6 +9,8 @@ export interface KeyOsdInfo {
   muted: boolean
   /** só kind mic: o Windows não tem microfone (muted fica false e o aviso diz "Sem microfone") */
   noMic?: boolean
+  /** wheel: a mudança veio da roda do mouse em cima do notch (a barra não fica mais estreita que a faixa); ausente = tecla */
+  source?: 'wheel'
   /** conta as vezes que o aviso foi mostrado: tecla repetida reinicia o tempo na tela */
   seq: number
 }

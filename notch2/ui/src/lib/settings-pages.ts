@@ -55,6 +55,7 @@ export const SETTING_IDS = [
   'general.openPanel',
   'general.focus',
   'general.meetings',
+  'general.wheelVolume',
   // O que aparece (a tela dos itens do notch e do dock)
   'items.profile',
   'items.windows',

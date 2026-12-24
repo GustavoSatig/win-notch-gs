@@ -87,6 +87,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     micKey        = { [bool]('Notch2.MicKey.Hotkey' -as [type]) -and [bool]('Notch2.Sound.Devices' -as [type]) }   # mudo do microfone: atalho (mic-key.cs) e leitura do mudo (audio.cs); sem eles somem o atalho, o chip "Mudo" e o comando do launcher
     askKeys       = { [bool]('Notch2.MicKey.Hotkey' -as [type]) -and [bool]('Notch2.MicKey.Spec' -as [type]) -and [bool](('Notch2.MicKey.Spec' -as [type]).GetField('AskAllow')) }   # atalhos do cartão do Claude: Ctrl+Alt+Enter e Ctrl+Alt+Backspace (ask-keys.ps1 sobre o mic-key.cs)
     keyOsd        = { [bool]('Notch2.KeyOsd.Hook' -as [type]) }   # aviso próprio das teclas de volume (osd-keys.cs); sem o tipo, a opção some dos Ajustes
+    volumeStep    = { [bool]('Notch2.Audio' -as [type]) }   # roda do mouse no volume (Invoke-VolumeStep, device.ps1)
     tray          = { [bool]('Notch2.Tray.Registry' -as [type]) }
     trayMenu      = { [bool]('Notch2.TraySpy.Spy' -as [type]) -and [Notch2.TraySpy.Spy]::Running -and [Notch2.TraySpy.Spy]::IsOnTop() }   # espiã da bandeja ligada e é a primeira Shell_TrayWnd (menu do app e Fechar na bandeja); muda ao ligar/desligar o ajuste (tray.ps1 refaz)
     drives        = { [bool]('Notch2.SysIcons.Drives' -as [type]) }   # ejetar unidades removíveis com segurança (system-icons.cs)

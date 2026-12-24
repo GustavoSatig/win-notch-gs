@@ -84,13 +84,15 @@ interface ClosedPillProps extends ClosedChipsProps {
   unread: number
   /** o status e o sino abrem a aba Note e os Avisos (sempre botões, nos dois modos de abrir o painel) */
   onOpenPart: (target: PanelTarget) => void
+  /** a roda do mouse no notch inteiro já muda o volume: os ícones de status não tratam a roda por conta própria */
+  wheelVolume?: boolean
   /** prévia dos Ajustes (components/surface-preview.tsx): sem os fixos nem o realce de arquivo arrastado */
   preview?: boolean
 }
 
 // Notch fechado: o que os Ajustes mandam aparecer, na ordem deles (lib/surface-items.ts). Os fixos (privacidade, microfone, tela vista e a contagem do foco)
 // ficam onde sempre ficaram: depois do Neko e depois do FPS. A capa e as barrinhas da música ficam junto do Neko quando ele aparece
-export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = false, onOpen, status, unread, onOpenPart, preview = false, ...rest }: ClosedPillProps) {
+export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = false, onOpen, status, unread, onOpenPart, wheelVolume = false, preview = false, ...rest }: ClosedPillProps) {
   const open = clickable ? onOpen : undefined
   const chips = { ...rest, onOpen: open }
   const contentRef = useRef<HTMLDivElement>(null)
@@ -139,7 +141,7 @@ export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = fa
       if (status) {
         parts.push(
           <div key="status" className="flex items-center gap-0.5">
-            <StatusIcons status={status} onClick={() => onOpenPart('device')} compact />
+            <StatusIcons status={status} onClick={() => onOpenPart('device')} compact ownWheel={!wheelVolume} />
             {status.kb && <KeyboardLayout kb={status.kb} compact />}
           </div>,
         )

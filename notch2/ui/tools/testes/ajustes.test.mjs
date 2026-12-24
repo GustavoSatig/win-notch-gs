@@ -192,7 +192,7 @@ test('página Dock: sem a capacidade dock a página some e a busca não leva a e
 
 test('página Dock: as chaves salvas continuam as mesmas (nada renomeado nas configurações)', () => {
   const settings = normalizeSettings({})
-  assert.deepEqual(Object.keys(settings), ['size', 'layout', 'variant', 'thin', 'openPanel', 'closed', 'sound', 'keyOsd', 'mic', 'askKeys', 'focusMinutes', 'hideTaskbar', 'desktopClick', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'usageAccounts', 'usageAutoRefresh', 'neko', 'dock', 'winKey', 'modules', 'phone', 'api', 'shortcuts', 'style', 'look', 'control', 'buttonApps', 'surfaceItems'])
+  assert.deepEqual(Object.keys(settings), ['size', 'layout', 'variant', 'thin', 'openPanel', 'closed', 'sound', 'keyOsd', 'wheelVolume', 'mic', 'askKeys', 'focusMinutes', 'hideTaskbar', 'desktopClick', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'usageAccounts', 'usageAutoRefresh', 'neko', 'dock', 'winKey', 'modules', 'phone', 'api', 'shortcuts', 'style', 'look', 'control', 'buttonApps', 'surfaceItems'])
   assert.deepEqual(Object.keys(settings.dock), ['openApps', 'reserve', 'reserveNeko', 'status', 'date', 'thumbnails', 'notifications', 'openFirst', 'tray', 'trayMenu', 'edge', 'autoHide', 'magnify'])
 })
 
@@ -205,12 +205,13 @@ test('aviso das teclas de volume: sai de Geral e vira keys.volume em Teclado; a 
   assert.equal(firstResult('volume')?.id, 'keys.volume')
   assert.equal(searchSettings('teclas de volume').entries[0]?.id, 'keys.volume')
   assert.equal(searchSettings('osd').entries[0]?.id, 'keys.volume')
-  // sem a capacidade keyOsd a linha não é resultado (a busca por "volume" cai nos ícones de status do dock)
+  // sem a capacidade keyOsd a linha não é resultado (a busca por "volume" cai na roda do mouse e, sem ela também, nos ícones de status do dock)
   assert.ok(!searchSettings('volume', [], (c) => c !== 'keyOsd').entries.some((e) => e.id === 'keys.volume'))
-  assert.equal(firstResult('volume', [], (c) => c !== 'keyOsd')?.id, 'dock.status')
+  assert.equal(firstResult('volume', [], (c) => c !== 'keyOsd')?.id, 'general.wheelVolume')
+  assert.equal(firstResult('volume', [], (c) => c !== 'keyOsd' && c !== 'volumeStep')?.id, 'dock.status')
   // a página Geral ficou com os ajustes do dia a dia
   const general = SETTING_IDS.filter((id) => id.startsWith('general.'))
-  assert.deepEqual(general, ['general.size', 'general.openPanel', 'general.focus', 'general.meetings'])
+  assert.deepEqual(general, ['general.size', 'general.openPanel', 'general.focus', 'general.meetings', 'general.wheelVolume'])
 })
 
 test('Som do Claude: general.sound virou claude.sound na página Claude, e a busca "som do claude" leva a ele', () => {

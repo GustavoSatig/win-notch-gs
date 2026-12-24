@@ -9,8 +9,9 @@ import { dockKeyboardLabel, dockStatusTitle, nextLayout, nextVolume, type DockSt
 
 const buttonHeight = (compact: boolean) => (compact ? 'h-6' : 'h-8')
 
-// Rede, som e bateria: um botão só (abre a aba Note). A roda do mouse em cima muda o volume
-export function StatusIcons({ status, onClick, compact = false }: { status: DockStatus; onClick: () => void; compact?: boolean }) {
+// Rede, som e bateria: um botão só (abre a aba Note). A roda do mouse em cima muda o volume.
+// `ownWheel` false: quem cuida da roda é o notch inteiro (hooks/use-wheel-volume.ts); os dois juntos andariam em dobro
+export function StatusIcons({ status, onClick, compact = false, ownWheel = true }: { status: DockStatus; onClick: () => void; compact?: boolean; ownWheel?: boolean }) {
   // Volume que a roda já pediu e o host ainda não confirmou (vários passos seguidos partem do último, não do status velho)
   const asked = useRef<number | null>(null)
   useEffect(() => {
@@ -28,7 +29,7 @@ export function StatusIcons({ status, onClick, compact = false }: { status: Dock
       aria-label="Rede, som e bateria"
       onClick={onClick}
       onWheel={(event) => {
-        if (status.volume === null) return
+        if (!ownWheel || status.volume === null) return
         const from = asked.current ?? status.volume
         const to = nextVolume(from, event.deltaY)
         if (to === from) return

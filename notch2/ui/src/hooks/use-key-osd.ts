@@ -20,7 +20,7 @@ export function useKeyOsd(allowed = true): KeyOsdInfo | null {
           return
         }
         if (message.type !== 'keyOsd') return
-        setInfo((prev) => ({ kind: message.kind === 'mute' ? 'mute' : 'volume', value: clampPercent(message.value), muted: Boolean(message.muted), seq: (prev?.seq ?? 0) + 1 }))
+        setInfo((prev) => ({ kind: message.kind === 'mute' ? 'mute' : 'volume', value: clampPercent(message.value), muted: Boolean(message.muted), source: message.source === 'wheel' ? 'wheel' : undefined, seq: (prev?.seq ?? 0) + 1 }))
       }),
     [],
   )

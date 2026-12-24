@@ -202,6 +202,8 @@ export interface NotchSettings {
   sound: boolean
   /** aviso do notch nas teclas de volume e mudo (no lugar do aviso do Windows); só existe com a capacidade keyOsd */
   keyOsd: boolean
+  /** a roda do mouse em cima do notch muda o volume (Ajustes › Geral); só existe com a capacidade volumeStep, padrão ligado */
+  wheelVolume: boolean
   /** atalho do mudo do microfone (Ajustes › Teclado); só existe com a capacidade micKey */
   mic: MicSettings
   /** Ctrl+Alt+Enter permite e Ctrl+Alt+Backspace nega o cartão do Claude (Ajustes › Teclado); só existe com a capacidade askKeys, padrão ligado */
@@ -259,6 +261,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   closed: { mascot: true, time: true, seconds: true, media: true, limit: true, system: false, queue: true, fps: true, usage: true, agents: true, battery: true },
   sound: true,
   keyOsd: true,
+  wheelVolume: true,
   mic: DEFAULT_MIC,
   askKeys: true,
   focusMinutes: 25,
@@ -393,6 +396,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     closed: { ...d.closed, ...raw.closed },
     sound: raw.sound ?? d.sound,
     keyOsd: raw.keyOsd !== false,
+    wheelVolume: raw.wheelVolume !== false,
     mic: normalizeMic(raw.mic),
     askKeys: raw.askKeys !== false,
     focusMinutes: raw.focusMinutes ?? d.focusMinutes,

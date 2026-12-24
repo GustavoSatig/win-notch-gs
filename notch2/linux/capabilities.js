@@ -39,6 +39,7 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false, canHibern
       background: false,
       winKey: false,
       keyOsd: false,
+      volumeStep: false, // roda do mouse no volume em cima do notch: só no Windows por enquanto (host/device.ps1); chave ausente também vale "não"
       askKeys: false, // atalhos Ctrl+Alt+Enter e Ctrl+Alt+Backspace do cartão do Claude (RegisterHotKey): só no Windows por enquanto (host/ask-keys.ps1); chave ausente também vale "não"
       wallpaper: false, // vidro fosco (papel de parede da tela por baixo do fundo): só no Windows (host/wallpaper.ps1); chave ausente valeria "sim" para a interface antiga
       screenshots: false, // print novo vira cartão (vigia da pasta Imagens\Screenshots do Windows): só no Windows; chave ausente também vale "não" (host/screenshots.ps1)

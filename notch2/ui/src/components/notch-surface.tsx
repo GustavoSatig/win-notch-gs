@@ -1,4 +1,4 @@
-import type { CSSProperties, MouseEventHandler, PointerEventHandler, ReactNode } from 'react'
+import type { CSSProperties, MouseEventHandler, PointerEventHandler, ReactNode, WheelEventHandler } from 'react'
 import { AnimatePresence, motion, type Transition } from 'motion/react'
 import { SurfaceLayers } from './surface-layers'
 import { styleVars, thinLineColor } from '../lib/style'
@@ -38,6 +38,8 @@ interface NotchSurfaceProps {
   onPointerLeave: PointerEventHandler
   onClick: MouseEventHandler
   onContextMenu: MouseEventHandler
+  /** roda do mouse no volume (faixa fechada e barra de volume); ausente = a roda não faz nada aqui */
+  onWheel?: WheelEventHandler
   /** fim da animação de tamanho: a área clicável pode encolher */
   onSettled: () => void
   /** conteúdo da caixa (Neko pendurado, linha fina, faixa ou o cartão); troca com a animação de entrada e saída */
@@ -46,7 +48,7 @@ interface NotchSurfaceProps {
 
 // Desenho do notch do Modo Notch (e do notch de "Os dois"): a caixa única que cresce, o fundo, a borda, o brilho e o conteúdo.
 // Quem decide o que ela mostra (mode, size, conteúdo) é o Notch (notch.tsx); aqui só a casca
-export function NotchSurface({ mode, open, floating, up, gap, dragging, center, size, sizeMotion, motionLevel, style, solid, moodColor, glow, edge, armed, stack = 0, onPointerDown, onPointerEnter, onPointerLeave, onClick, onContextMenu, onSettled, children }: NotchSurfaceProps) {
+export function NotchSurface({ mode, open, floating, up, gap, dragging, center, size, sizeMotion, motionLevel, style, solid, moodColor, glow, edge, armed, stack = 0, onPointerDown, onPointerEnter, onPointerLeave, onClick, onContextMenu, onWheel, onSettled, children }: NotchSurfaceProps) {
   return (
     <motion.div
       className="fixed -translate-x-1/2 select-none"
@@ -59,6 +61,7 @@ export function NotchSurface({ mode, open, floating, up, gap, dragging, center, 
       onPointerLeave={onPointerLeave}
       onClick={onClick}
       onContextMenu={onContextMenu}
+      onWheel={onWheel}
     >
       <motion.div
         className="notch relative"

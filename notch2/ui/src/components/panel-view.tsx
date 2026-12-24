@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type Dispatch, type JSXElementConstructor, type SetStateAction } from 'react'
+import { useState, type ComponentProps, type Dispatch, type JSXElementConstructor, type SetStateAction, type WheelEvent } from 'react'
 import { Bell, BellOff, Pencil, Settings } from 'lucide-react'
 import { useQuietState } from '../hooks/use-quiet'
 import { motion } from 'motion/react'
@@ -26,6 +26,7 @@ import { ModuleOffCard } from './module-off-card'
 import { WindowsView } from './windows-view'
 import type { useWindowThumbs, useWindowsView } from '../hooks/use-windows-view'
 import { can, type Capabilities } from '../lib/capabilities'
+import { inPanelHeader } from '../lib/wheel-volume'
 import type { ActiveModules } from '../lib/modules'
 import type { CalendarEvent } from '../lib/ical'
 import { claudeUsage } from '../lib/neko'
@@ -48,6 +49,8 @@ type Props<C extends JSXElementConstructor<any>, K extends keyof ComponentProps<
 // Só mostra: o estado e as ações vêm do Notch (nada daqui muda como o notch abre, fecha ou se posiciona)
 export interface PanelViewProps {
   keyOsd: Props<typeof KeyOsd, 'info'> | null
+  /** roda do mouse no volume: só é chamado com o mouse no topo do painel (o cabeçalho); ausente = desligado ou painel do dock */
+  onWheelVolume?: (event: WheelEvent) => void
   // abas e partes abertas
   tabs: { id: Tab; label: string }[]
   activeTab: Tab
@@ -138,7 +141,7 @@ export interface PanelViewProps {
 }
 
 export function PanelView(p: PanelViewProps) {
-  const { keyOsd, tabs, activeTab, pane, setTab, settingsOpen, setSettingsOpen, setCalendarOpen, setAgentsOpen, setMediaOpen, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, windowsOpen, setWindowsOpen, windowsView, windowThumbs, settingsPage, openSettings, openPart, closePanel, setTyping } = p
+  const { keyOsd, onWheelVolume, tabs, activeTab, pane, setTab, settingsOpen, setSettingsOpen, setCalendarOpen, setAgentsOpen, setMediaOpen, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, windowsOpen, setWindowsOpen, windowsView, windowThumbs, settingsPage, openSettings, openPart, closePanel, setTyping } = p
   const { workDot, unread, capabilities, active, settings, saveSettings, usageState, clock, now, agenda, agendaActions, notices, sessions, requests, limit, chat, work, queue, appsState, appsPane, setAppsPane, focusRequest, keyboardHint, dockApps, onDockWindow, agentGroups, controls, system, deviceActions, images, accessories, noteRequest, printer, media, nextEvent } = p
   const { agendaBetween, queueTargets, queueActions, queueProject, queueOrigin, launcher, onCommand, onNeedDevice, onFocusSession, onMediaAction, onFocusMedia, onDecide, onAnswer, onOpen, onAlways } = p
   // Modo de edição da aba Controle (lápis do cabeçalho): só no PC e só com a aba Controle à vista; trocar de aba ou abrir Ajustes, Avisos ou Janelas sai dele
@@ -214,7 +217,12 @@ export function PanelView(p: PanelViewProps) {
     }
   }
   return (
-    <div className="relative flex h-full flex-col px-5 pt-3 pb-4">
+    <div
+      className="relative flex h-full flex-col px-5 pt-3 pb-4"
+      onWheel={onWheelVolume && ((event) => {
+        if (inPanelHeader(event.clientY, event.currentTarget.getBoundingClientRect().top)) onWheelVolume(event)
+      })}
+    >
       {keyOsd && <KeyOsd info={keyOsd} overlay />}
       <header className="mb-3 flex items-center justify-between">
         <PanelTabsBar

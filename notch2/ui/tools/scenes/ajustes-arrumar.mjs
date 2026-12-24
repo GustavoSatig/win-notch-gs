@@ -108,7 +108,7 @@ export default function scenes(ctx) {
   const styleOf = (id) => (id === 'padrao' ? {} : { style: { dockSameAsNotch: true, notch: THEMES[id], dock: THEMES[id] } })
   // As 13 chaves do dock que a interface guarda, todas explícitas (o que a página mexe não pode mudar as outras)
   const DOCK_ALL = { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: false, openFirst: true, tray: true, trayMenu: true, edge: 'bottom', autoHide: false, magnify: false }
-  const SETTINGS_KEYS = ['api', 'askKeys', 'autoQueue', 'buttonApps', 'closed', 'control', 'desktopClick', 'dock', 'focusMinutes', 'hideTaskbar', 'keyOsd', 'layout', 'look', 'meetingAlerts', 'mic', 'modules', 'neko', 'openPanel', 'phone', 'shortcuts', 'size', 'sound', 'style', 'surfaceItems', 'thin', 'usageAccounts', 'usageAlerts', 'usageAutoRefresh', 'variant', 'winKey']
+  const SETTINGS_KEYS = ['api', 'askKeys', 'autoQueue', 'buttonApps', 'closed', 'control', 'desktopClick', 'dock', 'focusMinutes', 'hideTaskbar', 'keyOsd', 'layout', 'look', 'meetingAlerts', 'mic', 'modules', 'neko', 'openPanel', 'phone', 'shortcuts', 'size', 'sound', 'style', 'surfaceItems', 'thin', 'usageAccounts', 'usageAlerts', 'usageAutoRefresh', 'variant', 'wheelVolume', 'winKey']
   const dockLayout = (over = {}, themeId = 'padrao') => ({
     ...SETTINGS, layout: 'dock', variant: { notch: 'strip', dock: 'full' }, hideTaskbar: { notch: true, dock: false }, ...styleOf(themeId), ...over, dock: { ...DOCK_ALL, ...(over.dock || {}) },
   })

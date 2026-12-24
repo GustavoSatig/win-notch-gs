@@ -138,8 +138,8 @@ export type HostMessage =
   | { type: 'shellOpen'; part: ShellPart }
   /** Win+1…9 (Modo Dock, opção ligada): faz o mesmo que o clique na vaga `index` (1…9) do dock, na ordem que aparece. Pede shellAck com part 'slot' */
   | { type: 'shellOpen'; part: 'slot'; index: number }
-  /** teclas de volume e mudo (capacidade keyOsd): o host engoliu a tecla, mudou o volume e conta o resultado; a interface mostra a barra por ~1,5 s */
-  | { type: 'keyOsd'; kind: 'volume' | 'mute'; value: number; muted: boolean }
+  /** teclas de volume e mudo (capacidade keyOsd): o host engoliu a tecla, mudou o volume e conta o resultado; a interface mostra a barra por ~1,5 s. source 'wheel' = resposta ao volumeStep (roda do mouse); ausente = tecla */
+  | { type: 'keyOsd'; kind: 'volume' | 'mute'; value: number; muted: boolean; source?: 'wheel' }
   | { type: 'winKeyState'; state: WinKeyState; reason: WinKeyReason | null }
   /** mudo do microfone do sistema (capacidade micKey): o host leu o estado de verdade (depois de reler, se foi ele quem mudou). muted null = sem microfone; source key/command mostram o aviso, system só atualiza o chip */
   | { type: 'micState'; muted: boolean | null; source: MicSource }
@@ -239,6 +239,8 @@ export type UiMessage =
   | { type: 'deviceWatch'; on: boolean }
   | { type: 'brightness'; value: number }
   | { type: 'volume'; value: number }
+  /** roda do mouse em cima do notch (capacidade volumeStep): inteiro de -5 a 5, sem zero; cada passo vale 2 pontos. O host soma ao volume de agora, tira do mudo e responde keyOsd com source 'wheel' */
+  | { type: 'volumeStep'; steps: number }
   | { type: 'mute'; on: boolean }
   | { type: 'radio'; kind: RadioKind; on: boolean }
   | { type: 'gameMode'; on: boolean }

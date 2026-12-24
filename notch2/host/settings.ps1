@@ -58,6 +58,7 @@ function Get-NotchSettings {
         abrirPainel = ConvertTo-OpenPanel $cfg.abrirPainel # 'passar' (ao parar o mouse) ou 'clicar'
         dock     = $dock
         avisoTeclas = $(if ($null -eq $cfg.avisoTeclas) { $true } else { [bool]$cfg.avisoTeclas })   # aviso do notch nas teclas de volume e mudo (osd-keys.ps1)
+        rodaVolume = ConvertTo-ExtraBool (Get-ExtraProp $cfg 'rodaVolume') $true   # roda do mouse em cima do notch muda o volume (device.ps1; padrão ligado)
         atalhoPedido = ConvertTo-ExtraBool (Get-ExtraProp $cfg 'atalhoPedido') $true   # Ctrl+Alt+Enter permite e Ctrl+Alt+Backspace nega o cartão do Claude (ask-keys.ps1; padrão ligado)
         cartaoPrint = ConvertTo-ExtraBool (Get-ExtraProp $cfg 'cartaoPrint') $true   # print novo vira cartão com Copiar caminho, Celular e Abrir (screenshots.ps1; padrão ligado)
         teclaWin = ConvertTo-WinKeySettings $cfg.teclaWin  # tecla Win: ligada (padrão: não) e quais atalhos
@@ -117,6 +118,7 @@ function Send-NotchSettings {
         openPanel    = ConvertTo-UiOpenPanel $s.abrirPainel
         dock         = ConvertTo-UiDock $s.dock
         keyOsd       = [bool]$s.avisoTeclas
+        wheelVolume  = ConvertTo-ExtraBool $s.rodaVolume $true
         askKeys      = ConvertTo-ExtraBool $s.atalhoPedido $true
         screenshotCard = ConvertTo-ExtraBool $s.cartaoPrint $true
         winKey       = ConvertTo-UiWinKey $s.teclaWin
@@ -203,6 +205,7 @@ function Save-NotchSettings($msg) {
         abrirPainel = ConvertFrom-UiOpenPanel $msg
         dock     = ConvertFrom-UiDock $msg $script:notchSettings.dock   # esconder sozinho e ícones que crescem sem o campo: mantém o salvo
         avisoTeclas = $(if ($null -eq $msg.keyOsd) { $true } else { [bool]$msg.keyOsd })
+        rodaVolume = ConvertTo-ExtraBool $msg.wheelVolume (ConvertTo-ExtraBool $script:notchSettings.rodaVolume $true)   # sem o campo na mensagem: mantém o salvo
         atalhoPedido = ConvertTo-ExtraBool $msg.askKeys (ConvertTo-ExtraBool $script:notchSettings.atalhoPedido $true)   # sem o campo na mensagem: mantém o salvo
         cartaoPrint = ConvertTo-ExtraBool $msg.screenshotCard (ConvertTo-ExtraBool $script:notchSettings.cartaoPrint $true)   # sem o campo na mensagem: mantém o salvo
         teclaWin = ConvertFrom-UiWinKey $msg

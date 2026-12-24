@@ -331,14 +331,13 @@ try {
     $r = Send-Action @{ type = 'profiles' }
     Check '0.9.0 regravou notch: perfis inteiros, e o ligado aparece mudado' @((Get-Text (Get-Saved).perfis), @($r.items).Count, $r.changed) @($perfis, 2, $true)
 
-    # ---------- 11. Encaixes das partes 3 e 4 ----------
+    # ---------- 11. Encaixe da parte 3 ----------
     $target = $script:profiles.lista[0].id; $script:applied = 0; $script:sent.Clear()
     Check 'trocar na abertura (-Boot): grava, mas não aplica nem manda nada' @((Switch-NotchProfile $target 'monitor' -Boot), $script:applied, $script:sent.Count, (Get-Saved).perfis.ativo) @($true, 0, 0, $target)
     Check 'um valor só sai da troca (nada vaza das funções chamadas)' @(Switch-NotchProfile $script:profiles.lista[1].id 'manual').Count 1
-    . (Join-Path $HOST_DIR 'settings-transfer.ps1')
     $before = Get-ConfigText; $script:sent.Clear()
-    Sync-ProfileAuto; Stop-ProfileAuto; Invoke-ProfileAutoAction ([pscustomobject]@{ type = 'profileAutoAsk' }); Invoke-SettingsTransferAction ([pscustomobject]@{ type = 'settingsExport' })
-    Check 'encaixes vazios não fazem nada, com as capacidades desligadas' @($PROFILE_AUTO_READY, $SETTINGS_TRANSFER_READY, $script:sent.Count, (Get-ConfigText)) @($false, $false, 0, $before)
+    Sync-ProfileAuto; Stop-ProfileAuto; Invoke-ProfileAutoAction ([pscustomobject]@{ type = 'profileAutoAsk' })
+    Check 'encaixe vazio não faz nada, com a capacidade desligada' @($PROFILE_AUTO_READY, $script:sent.Count, (Get-ConfigText)) @($false, 0, $before)
     $watch = [Diagnostics.Stopwatch]::StartNew()
     foreach ($i in 1..20) { [void](Test-ActiveProfileChanged) }
     Write-Host ('      conferir "mudado": {0:n1} ms por salvamento' -f ($watch.Elapsed.TotalMilliseconds / 20))

@@ -7,7 +7,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { createNotchWindow } = require('../window')
-const { NO_PANELS, strutEdges, readPanels, workAreaGap, createPanelWatch } = require('../panels')
+const { NO_PANELS, strutEdges, readPanels, workAreaGap, createPanelWatch, desktopMessage } = require('../panels')
 const { buildCapabilities, desktopLimits } = require('../capabilities')
 const { launchTable, resolveLaunch, createLauncher } = require('../launch')
 const { waitCompositor, HINTS } = require('../wm/detect')
@@ -257,6 +257,35 @@ test('Xfce, KDE e MATE: a área útil não entra na conta, só as janelas de pai
   const f = await watching('mate', (x) => { x.addDock(10, bottomBar(28)); x.put(1, '_NET_WORKAREA', [0, 0, 1920, 900]) })
   assert.deepEqual(f.changes, [[0, 28]])
   f.w.stop()
+})
+
+// ---------- aviso de outro dock (Ajustes › Modo) ----------
+
+test('linuxDesktop: nome, o primeiro dock conhecido e só os limites que faltam', () => {
+  const ok = { dock: true, appBar: true }
+  assert.deepEqual(desktopMessage({ name: 'Xfwm4', docks: ['plank'], limits: ok }), { type: 'linuxDesktop', name: 'Xfwm4', otherDock: 'plank', limits: [] })
+  assert.deepEqual(desktopMessage({ name: null, docks: [], limits: { dock: false, appBar: false } }), { type: 'linuxDesktop', name: '', otherDock: null, limits: ['dock', 'reserve'] })
+  assert.deepEqual(desktopMessage({ name: 'x', docks: ['cairo-dock', 'plank'], limits: { dock: true, appBar: false } }), { type: 'linuxDesktop', name: 'x', otherDock: 'cairo-dock', limits: ['reserve'] })
+})
+
+test('Plank abre e fecha com o notch ligado: avisa por evento, mesmo sem reservar espaço', async () => {
+  const { x, conn } = newX()
+  /** @type {string[][]} */ const seen = []
+  const w = createPanelWatch({ conn, kind: 'xfce', own: () => [OWN], monitor: () => MON, ours: () => ({ strut: 0, used: new Set() }), onChange: (p) => seen.push(p.docks), log: noLog, debounceMs: 5 })
+  const settle = () => new Promise((r) => setTimeout(r, 60))
+  await w.start()
+  x.addDock(12, { ...bottomBar(60), cls: 'Plank', strut: Array(12).fill(0) }); x.emitRoot('_NET_CLIENT_LIST'); await settle()
+  assert.deepEqual(seen, [['plank']])
+  x.put(1, '_NET_CLIENT_LIST', []); x.emitRoot('_NET_CLIENT_LIST'); await settle()
+  assert.deepEqual(seen, [['plank'], []])
+  w.stop()
+})
+
+test('main.js manda o linuxDesktop no ready, quando os painéis mudam e quando o WM recusa a reserva', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8')
+  assert.match(main, /case 'ready':[\s\S]{0,500}sendLinuxDesktop\(true\)/)
+  assert.match(main, /async function onPanelsChanged\(\) \{\n {4}sendLinuxDesktop\(\)/)
+  assert.match(main, /reserveRefused = !accepted; sendCapabilities\(\); sendLinuxDesktop\(\)/)
 })
 
 // ---------- reserva conferida ----------

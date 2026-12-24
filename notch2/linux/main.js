@@ -49,7 +49,7 @@ const { createApps } = require('./apps')
 const { createWindows } = require('./windows')
 const { createDock, dockStatusFrom } = require('./dock')
 const { createReserve, reserveDip } = require('./reserve')
-const { createPanelWatch, NO_PANELS } = require('./panels')
+const { createPanelWatch, desktopMessage, NO_PANELS } = require('./panels')
 const { createFullscreenWatch } = require('./fullscreen')
 const { createSleep } = require('./sono')
 const { toPixels } = require('./screens')
@@ -123,6 +123,10 @@ function main() {
   let limits = { dock: true, appBar: true, dockWindow: true }
   /** o WM não aceitou a reserva (conferida pelo reserve.js): a opção some dos Ajustes */
   let reserveRefused = false
+  /** nome do gerenciador de janelas (null = sem X ou sem nome) @type {string | null} */
+  let wmName = null
+  /** último `linuxDesktop` mandado, para não repetir */
+  let desktopSent = ''
   let config = earlyConfig
   let quitting = false
   const unknownLogged = new Set()
@@ -246,6 +250,7 @@ function main() {
 
   /** Um painel apareceu, sumiu ou mudou de tamanho: o notch e a reserva acompanham (arrastando, o soltar já reposiciona) */
   async function onPanelsChanged() {
+    sendLinuxDesktop()
     try {
       if (placement && !placement.dragging) await placement.restore()
       await syncReserve()
@@ -379,6 +384,16 @@ function main() {
     }))
   }
 
+  /** Outro dock aberto e limites do desktop (aviso dos Ajustes › Modo): só se mudou, ou sempre com force (a página recarregou) */
+  function sendLinuxDesktop(force = false) {
+    if (!uiReady) return
+    const message = desktopMessage({ name: wmName, docks: panels().docks, limits: { dock: limits.dock, appBar: limits.appBar && !reserveRefused } })
+    const key = JSON.stringify(message)
+    if (!force && key === desktopSent) return
+    desktopSent = key
+    send(message)
+  }
+
   function sendNotchSettings() {
     send({ type: 'notchConfig', ...currentNotch() })
     send({ type: 'launchOptions', options: knownLaunch })
@@ -426,6 +441,7 @@ function main() {
         uiReady = true
         send({ type: 'hello', version: VERSION, webview: process.versions.chrome, dpi: screen.getPrimaryDisplay().scaleFactor })
         sendCapabilities()
+        sendLinuxDesktop(true)
         sendNotchSettings()
         if (placement) placement.resend()
         if (dockWin) dockWin.sync({ resend: true }) // a página recarregou: reencontra (ou reabre) a janela do dock
@@ -576,6 +592,7 @@ function main() {
     } catch (e) {
       log(`X11: ${e instanceof Error ? e.message : e} (sem X o foco e o recorte da janela não funcionam)`)
     }
+    wmName = wm.name
     log(`WM: ${wm.name || 'nenhum'} (${wm.kind}); compositor: ${compositor ? 'sim' : 'não'}; i3 ipc: ${i3Socket || '-'}`)
     // A lista de dicas só importa em WM desconhecido
     const hints = conn && wm.kind === 'other' ? await supportedHints(conn).catch(() => null) : null
@@ -652,7 +669,7 @@ function main() {
     })
     const ownReserve = reserve = createReserve({
       wm: wm.kind, conn, xid: () => own.xid, i3Socket, stateFile: path.join(paths.data, 'i3-gaps.json'), log,
-      onCheck: (accepted) => { if (reserveRefused === accepted) { reserveRefused = !accepted; sendCapabilities() } },
+      onCheck: (accepted) => { if (reserveRefused === accepted) { reserveRefused = !accepted; sendCapabilities(); sendLinuxDesktop() } },
     })
     await reserve.recover().catch((e) => log(`Reserva: ${e}`))
     if (conn) {

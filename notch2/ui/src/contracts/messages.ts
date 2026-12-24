@@ -27,6 +27,7 @@ import type { RawAgentGroup, RawNekoPackError, RawNekoPackFile, RawUsageFile } f
 import type { ClaudeFixResult, ClaudeFixTarget, ClaudeHealth, ClaudeSessionOrigin } from '../lib/integration'
 import type { DockApp, DockStatus, DockThumbSlot, DockWindowAction } from '../lib/dock'
 import type { Capabilities } from '../lib/capabilities'
+import type { DesktopLimit, OtherDock } from '../lib/linux-desktop'
 import type { AboutInfo, MaintenanceAction } from '../lib/about'
 import type { ShellAckPart, ShellPart } from '../lib/shell'
 import type { TrayCloseState, TrayItem } from '../lib/tray'
@@ -86,6 +87,8 @@ export type HostMessage =
   | { type: 'launchResult'; target: 'settings' | 'taskmgr' | 'snip'; ok: false; reason: 'missing' | 'failed'; app: string | null; fallback: boolean }
   /** só o Linux: programas conhecidos (lista fixa do host) que existem no PATH, por botão, junto com cada notchConfig; a falta vale `{}`. Formato em lib/button-apps.ts */
   | { type: 'launchOptions'; options: Partial<Record<'settings' | 'taskmgr' | 'snip', { id: string; name: string }[]>> }
+  /** só o Linux, no `ready` e quando muda: gerenciador de janelas, outro dock aberto (Plank...) e o que ele não deixa fazer. Aviso em Ajustes › Modo; formato em lib/linux-desktop.ts */
+  | { type: 'linuxDesktop'; name: string; otherDock: OtherDock | null; limits: DesktopLimit[] }
   | { type: 'miniSystem'; cpu: number; ram: number }
   | { type: 'miniPower'; pct: number; plugged: boolean; charging: boolean }
   | ({ type: 'placement' } & Placement)

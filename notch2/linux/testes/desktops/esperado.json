@@ -20,6 +20,12 @@
     "i3": {
       "7.minimiza": {
         "motivo": "o i3 não minimiza"
+      },
+      "10.aviso-fecha": {
+        "motivo": "no i3 o notch não olha os painéis de outros programas; o aviso não existe lá"
+      },
+      "10.aviso-abre": {
+        "motivo": "no i3 o notch não olha os painéis de outros programas; o aviso não existe lá"
       }
     }
   }

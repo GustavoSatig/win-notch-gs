@@ -432,10 +432,14 @@ const CASES = {
   },
 
   async 10(report) {
-    const child = spawn('plank', [], { stdio: 'ignore' })
     let failed = ''
-    child.on('error', (e) => { failed = e.message })
-    cleanups.push(() => stopProcess(child, 2000))
+    const openPlank = () => {
+      const p = spawn('plank', [], { stdio: 'ignore' })
+      p.on('error', (e) => { failed = e.message })
+      cleanups.push(() => stopProcess(p, 2000))
+      return p
+    }
+    const child = openPlank()
     const plank = await until(async () => failed || Number((await xdo('search', '--onlyvisible', '--class', 'plank').catch(() => '')).split('\n')[0]), 10000)
     if (failed || !plank) throw new Error(`o Plank não abriu ${failed}`)
     const n = await openNotch({ layout: 'dock' })
@@ -444,6 +448,12 @@ const CASES = {
     await screenshot('plank')
     const text = await run(process.execPath, [path.join(LINUX, 'diagnostico.js')], { ...process.env, NOTCH_DATA_DIR: n.data })
     report('10.detectado', rules.reportsPlank(text))
+    if (isI3()) return // lá o notch não olha os painéis (esperado.json)
+    const notice = (/** @type {string | null} */ dock) => until(async () => { const m = await n.message('linuxDesktop'); return Boolean(m) && m.otherDock === dock }, 10000)
+    await stopProcess(child, 2000)
+    report('10.aviso-fecha', await notice(null))
+    openPlank()
+    report('10.aviso-abre', await notice('plank'))
   },
 }
 

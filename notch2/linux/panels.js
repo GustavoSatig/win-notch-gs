@@ -5,6 +5,7 @@
 //   - Cinnamon, GNOME e Gala desenham o painel no próprio shell, sem janela: vale também a área útil que o WM publica. A nossa reserva
 //     entra nessa área, então a base só é aprendida quando a medida não é a da nossa reserva (createPanelWatch).
 // Tudo por evento do X. Quem usa: main.js (lugar e reserva), reserve.js (conferir a reserva) e diag-desktop.js (nomes e strut).
+// desktopMessage monta o aviso dos Ajustes › Modo (outro dock aberto, limites do gerenciador de janelas).
 
 const { decodeStringList } = require('./wm/x11')
 
@@ -22,6 +23,18 @@ const DEBOUNCE_MS = 300 // junta a rajada de avisos de quando um painel nasce ou
 
 /** @type {Readonly<Panels>} */
 const NO_PANELS = Object.freeze({ top: 0, bottom: 0, docks: [] })
+
+/**
+ * Mensagem `linuxDesktop` para a interface.
+ * @param {{ name: string | null, docks: string[], limits: { dock: boolean, appBar: boolean } }} desktop
+ *   name: nome do gerenciador de janelas; docks: `panels.docks`; limits: o que ele deixa fazer (com appBar false se recusou a reserva)
+ */
+function desktopMessage({ name, docks, limits }) {
+  /** @type {('dock' | 'reserve')[]} */ const missing = []
+  if (!limits.dock) missing.push('dock')
+  if (!limits.appBar) missing.push('reserve')
+  return { type: 'linuxDesktop', name: name || '', otherDock: docks[0] || null, limits: missing }
+}
 
 /** Strut da janela: [left, right, top, bottom, ...] @param {import('./wm/x11').XConnection} conn @param {number} id */
 async function strutOf(conn, id) {
@@ -187,4 +200,4 @@ function createPanelWatch({ conn, kind, own, monitor, ours, onChange, log, debou
   return { start, stop, refresh, get panels() { return current } }
 }
 
-module.exports = { DOCKS, SHELL_PANELS, NO_PANELS, strutOf, strutEdges, readPanels, workAreaGap, createPanelWatch }
+module.exports = { DOCKS, SHELL_PANELS, NO_PANELS, strutOf, strutEdges, readPanels, workAreaGap, createPanelWatch, desktopMessage }

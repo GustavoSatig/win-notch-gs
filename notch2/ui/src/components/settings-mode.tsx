@@ -1,6 +1,8 @@
 import { Dock, Minus, PanelBottomClose, Ruler } from 'lucide-react'
 import { DescribedOption, SettingsLink, SettingsTabs, type SettingsPageProps } from './settings-parts'
-import { useCan } from '../hooks/use-capabilities'
+import { useCan, usePlatform } from '../hooks/use-capabilities'
+import { useLinuxDesktop } from '../hooks/use-linux-desktop'
+import { linuxDesktopNotes } from '../lib/linux-desktop'
 import type { SettingsPage } from '../lib/settings-pages'
 import { dockReserveKey, type DockSettings, type DockVariant, type Layout, type NotchSettings, type NotchVariant } from '../lib/settings'
 
@@ -45,6 +47,8 @@ export function SettingsMode({ settings, onChange, onNavigate }: SettingsPagePro
   const canDock = useCan('dock')
   const canAppBar = useCan('appBar')
   const canDockTop = useCan('dockTop')
+  const linuxDesktop = useLinuxDesktop()
+  const desktopNotes = usePlatform() === 'linux' ? linuxDesktopNotes(linuxDesktop, layout) : []
   const both = layout === 'both'
   const surface: Layout = layout === 'notch' ? 'notch' : 'dock' // "Os dois" usa a regra e a reserva do dock
   const hidden = settings.hideTaskbar[surface] // cada modo lembra se esconde a barra do Windows
@@ -184,6 +188,11 @@ export function SettingsMode({ settings, onChange, onNavigate }: SettingsPagePro
               onToggle={() => setDock(reserveKey === 'reserve' ? { reserve: !dock.reserve } : { reserveNeko: !dock.reserveNeko })}
             />
           )}
+          {desktopNotes.map((note) => (
+            <p key={note} data-desktop-note className="px-1.5 text-[11px] leading-snug text-amber-300/80">
+              {note}
+            </p>
+          ))}
           {canDock && <SettingsLink icon={<Dock size={15} />} label="Apps, ícones e selo do dock" detail="Ajustes › Dock" onOpen={() => onNavigate('dock')} />}
         </section>
       )}

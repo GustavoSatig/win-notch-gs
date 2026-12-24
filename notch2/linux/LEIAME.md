@@ -112,7 +112,7 @@ No i3 o clique no app que está na frente não minimiza (o i3 não minimiza jane
 
 Cinnamon, Xfce, KDE, GNOME, MATE e Openbox, sempre em X11. O notch se ajusta sozinho:
 
-- **Painel do sistema ou outro dock (Plank...):** o notch abre logo abaixo do que estiver no topo e o dock para acima do que estiver embaixo; se ele nascer, sumir ou mudar de tamanho, os dois acompanham. Com o Plank na base reservando espaço, os dois docks ficam empilhados: feche um. No Cinnamon e no GNOME o painel não tem janela própria: se ele mudar ou aparecer com o dock já reservando espaço, vá ao Modo Notch e volte ao Dock para o notch medir de novo.
+- **Painel do sistema ou outro dock (Plank...):** o notch abre logo abaixo do que estiver no topo e o dock para acima do que estiver embaixo; se ele nascer, sumir ou mudar de tamanho, os dois acompanham. Com o Plank na base reservando espaço, os dois docks ficam empilhados: feche um (Ajustes › Aparência › Modo avisa quando há outro dock aberto; o notch nunca encerra o outro). No Cinnamon e no GNOME o painel não tem janela própria: se ele mudar ou aparecer com o dock já reservando espaço, vá ao Modo Notch e volte ao Dock para o notch medir de novo.
 - **Bloquear e Sair:** cada desktop usa o próprio comando (tabela "Do que cada parte precisa"). Num gerenciador de janelas que o notch não conhece, e no LXQt e LXDE, "Sair da sessão" não faz nada (só uma linha no log).
 - **Gerenciador de janelas desconhecido:** se ele não informa as janelas abertas, o Modo Dock e "Os dois" somem dos Ajustes, e um Dock já salvo abre como Notch; se ele não reserva espaço, some "Reservar espaço". O log diz `Limites do desktop: ...` ou `Reserva: o gerenciador de janelas não aceitou`.
 

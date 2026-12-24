@@ -44,6 +44,8 @@ const CHECKS = {
   '9.janela': 'janela transparente só com compositor',
   '10.vivo': 'o Plank continua aberto com o notch em Modo Dock',
   '10.detectado': 'o diagnóstico do notch diz que o Plank está aberto',
+  '10.aviso-fecha': 'o Plank fechou com o notch ligado: o aviso dos Ajustes some',
+  '10.aviso-abre': 'o Plank abriu com o notch ligado: o aviso dos Ajustes aparece',
 }
 
 /** Número do caso de uma conferência: '6.volta' -> 6 @param {string} id */

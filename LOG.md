@@ -1127,5 +1127,6 @@
 - Versão 0.9.0 no `$VERSION` do host e nos dois `package.json` (e locks). Leva tudo o que entrou desde a v0.8.0: Os dois, O que aparece, visual novo, cartão do Claude, Lembretes, mudo do microfone, VPNs, App de cada botão, Modo Jogo abre apps, Ajustes pelo celular e o `Instalar-Notch.exe`.
 - Antes da tag: interface 1393/0, Linux 264/0, Claude 145/0, celular 298/0 (o teste de tempo `tela-fluxo` falhou 1 vez com a máquina carregada e passou 2 vezes isolado), host 65 de 66 (só `remoto.test.ps1`, falha antiga do "Notepad++"), `montar-pacote.ps1` (182 arquivos, 1,7 MB) e `pacote-windows.smoke.ps1` ok.
 - As notas têm dois jeitos de instalar no Windows (exe e console). A linha do Win+R ficou de fora até o ensaio no Avell.
+- Depois da tag: os 7 jobs do workflow passaram, os 7 anexos conferem com o sha256 e o `instalar.ps1 -SoVerificar` no ThinkPad vê 0.8.0 → 0.9.0.
 - **Falta (Gustavo):** atualizar pelo Sobre a partir da v0.8.0, e o ensaio do exe no Avell.
   → desfazer: não se troca anexo de tag publicada; corrigiu, sai v0.9.1

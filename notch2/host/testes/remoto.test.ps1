@@ -115,23 +115,24 @@ foreach ($p in 'C:\Program Files\Notepad++\notepad++.exe', 'C:\Users\g\AppData\L
 }
 
 # ---------- 4. lista de abertos ----------
+# Pastas "(teste)" não existem: com o app instalado na máquina, o nome viria da descrição do .exe de verdade
 $closing = @{}
 $wins = @(
-    (New-Win 10 'C:\Program Files\Notepad++\notepad++.exe' 'segredo.txt - Notepad++' 2),
-    (New-Win 20 'C:\Program Files\Opera GX\opera.exe' 'Banco do Brasil'), (New-Win 30 "$WIN\explorer.exe" 'Pasta'), (New-Win 31 'C:\notch2\Notch.exe' 'Notch'),
+    (New-Win 10 'C:\Program Files\Notepad++ (teste)\notepad++.exe' 'segredo.txt - Notepad++' 2),
+    (New-Win 20 'C:\Program Files\Opera GX (teste)\opera.exe' 'Banco do Brasil'), (New-Win 30 "$WIN\explorer.exe" 'Pasta'), (New-Win 31 'C:\notch2\Notch.exe' 'Notch'),
     (New-Win 32 'C:\GC\GCAC.exe' 'gc'), (New-Win 33 'C:\Jogos\cs2.exe' 'CS2'), (New-Win 34 'C:\Program Files\nodejs\node.exe' 'node'), (New-Win 35 '' 'sem caminho'),
-    (New-Win 36 'D:\SteamLibrary\steamapps\common\X\x.exe' 'x'), (New-Win 11 'C:\program files\notepad++\NOTEPAD++.EXE' 'terceira')
+    (New-Win 36 'D:\SteamLibrary\steamapps\common\X\x.exe' 'x'), (New-Win 11 'C:\program files\notepad++ (teste)\NOTEPAD++.EXE' 'terceira')
 )
 $PROT = Read-ProtectedApps
 $r = ConvertTo-RemoteAppGroups $wins @() $null @() ([int[]]@(34)) $PROT $closing 1000.0
 Check 'abertos: só os dois apps normais (o nome vem do .exe)' (@($r.items | ForEach-Object { $_.nome }) -join '|') 'notepad++|opera'
 Check 'abertos: notch, anti-cheat, jogos e o node da ponte contam como protegidos; o Windows e o sem caminho não' $r.protegidos 5
 Check 'abertos: janelas por .exe (caixa do caminho não separa)' (@($r.items | ForEach-Object { $_.janelas }) -join ',') '3,1'
-Check 'abertos: id é o de "run|<caminho minúsculo>"' $r.items[0].id (Get-RemoteId 'run' 'c:\program files\notepad++\notepad++.exe')
+Check 'abertos: id é o de "run|<caminho minúsculo>"' $r.items[0].id (Get-RemoteId 'run' 'c:\program files\notepad++ (teste)\notepad++.exe')
 Check 'abertos: campos do item' (@($r.items[0].Keys | Sort-Object) -join ',') 'estado,fechando,forcar,id,janelas,nome,onde,processos,ramMb,soFechar'
 $json = ($r.items | ConvertTo-Json -Depth 6 -Compress)
 Check 'abertos: nenhum título nem caminho vai à lista' (($json -match 'segredo|Banco do Brasil|Program Files|opera\.exe') -or ($json -match 'outro\.txt')) $false
-Check 'abertos: o mapa guarda o .exe de cada id' $r.exes[$r.items[1].id].exe 'C:\Program Files\Opera GX\opera.exe'
+Check 'abertos: o mapa guarda o .exe de cada id' $r.exes[$r.items[1].id].exe 'C:\Program Files\Opera GX (teste)\opera.exe'
 $idN = $r.items[0].id
 foreach ($case in @(@(0, $true, $false), @(4.9, $true, $false), @(5, $true, $true), @(119, $true, $true), @(120, $true, $true), @(121, $false, $false))) {
     $c = @{ $idN = @{ exe = 'x'; at = 1000.0 - $case[0] } }

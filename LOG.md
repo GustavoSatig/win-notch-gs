@@ -1120,7 +1120,7 @@
 - **Na junção:** a janela do dock de Os dois passou a avisar o vidro quando ela mesma muda de lugar.
 - Testes 1393/0; Linux 264/0; celular 298/0; host `vidro`, `visual`, `sono`, `capacidades-modulos`, `cs-bundle`, `janela-dupla`, `api`, `celular-espelho`, `modos` e `host-lint` ok; cenas `vidro-*`, `aparencia-pagina` e `superficie-dupla` sem ERRADO.
 - **Notch real (Forte, papel de parede do ThinkPad):** em Só dock e em Os dois a imagem casou com a tela nas duas janelas e ficou parada enquanto o painel abria. Consumo fechado em Só notch, 15 s cada: 2,1% de um núcleo com o vidro e 4,6% sem, ou seja, sem custo que apareça acima da oscilação. Falta ver com papel claro, dois monitores e apresentação de slides.
-- **Achado à parte, sem correção:** o Explorer guarda 185 janelas escondidas (`TabProxyWindow`) com o título "Notch 2.0", contra 35 dos outros apps. Não cresceram ao abrir e fechar o notch três vezes. Causa desconhecida.
+- **Achado à parte, sem correção:** o Explorer guarda 185 janelas escondidas (`TabProxyWindow`) com o título "Notch 2.0", contra 35 dos outros apps. Não cresceram ao abrir e fechar o notch três vezes. Causa achada em 24/12 (entrada abaixo): são as prévias de teste, não o notch.
 - Desfazer: reverter o commit.
 
 ## 24/12/2026 (ThinkPad): Release v0.9.0
@@ -1130,3 +1130,9 @@
 - Depois da tag: os 7 jobs do workflow passaram, os 7 anexos conferem com o sha256 e o `instalar.ps1 -SoVerificar` no ThinkPad vê 0.8.0 → 0.9.0.
 - **Falta (Gustavo):** atualizar pelo Sobre a partir da v0.8.0, e o ensaio do exe no Avell.
   → desfazer: não se troca anexo de tag publicada; corrigiu, sai v0.9.1
+
+## 24/12/2026 (ThinkPad): Backlog aprovado, quatro planos novos e duas correções
+- O Gustavo aprovou todas as ideias da lista. Planos novos em `docs/planos/`: `avisos-e-tempo.md`, `mao-rapida.md`, `entradas.md` e `perfis.md`. A ordem das ondas está no `docs/quadro.md`.
+- **`remoto.test.ps1` consertado:** o teste usava a pasta real do Notepad++. Com o app instalado, o nome vinha da descrição do exe ("Notepad++") e 3 checagens falhavam. Agora usa pastas que não existem. O notch estava certo.
+- **Janelas escondidas no Explorer (`TabProxyWindow`):** quem cria são as prévias de teste (`notch2/ui/tools/preview.mjs`), uma por rodada, porque o Edge sem tela registra a aba "Notch 2.0" no Alt+Tab do Windows. O notch instalado não cria nenhuma. Fechar a aba e encerrar o Edge pelo próprio comando não resolveu (3 rodadas, 3 janelas), então a prévia ficou como estava. Somem quando o Explorer reinicia; não aparecem para o usuário.
+  → desfazer: reverter o commit

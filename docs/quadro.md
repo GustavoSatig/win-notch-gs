@@ -1,8 +1,21 @@
 # Quadro do notch (o que está sendo feito agora)
 
-> Lista viva, curta, em português simples: **Frente › Fase (parte X de Y)**. A orquestradora atualiza a cada sessão aberta, juntada ou testada. Atualizado em 22/12/2026. **Este quadro é a única fonte do "o que vem" (a ordem das próximas fases); `NOTCH2.md` e `docs/retomada.md` só apontam para cá.** Ponto de retomada completo: `docs/retomada.md`. Histórico detalhado: `LOG.md`; status antigo por fase: `NOTCH2.md`; planos: `docs/planos/`.
+> Lista viva, curta, em português simples: **Frente › Fase (parte X de Y)**. A orquestradora atualiza a cada sessão aberta, juntada ou testada. Atualizado em 24/12/2026. **Este quadro é a única fonte do "o que vem" (a ordem das próximas fases); `NOTCH2.md` e `docs/retomada.md` só apontam para cá.** Ponto de retomada completo: `docs/retomada.md`. Histórico detalhado: `LOG.md`; status antigo por fase: `NOTCH2.md`; planos: `docs/planos/`.
 
 ## Fazendo agora
+**24/12 (ThinkPad), depois da `v0.9.0`:** o Gustavo aprovou todas as ideias novas e as correções ("pode dale em tudo aí"). Quatro frentes, com plano:
+| Frente | Partes | Plano |
+|---|---|---|
+| **Avisos e tempo** | Silêncio por 1 hora (1), Foco 25/5 e timer (2), Bateria do fone ao conectar (3), PC acordado com o Claude (4) | `docs/planos/avisos-e-tempo.md` |
+| **Mão rápida** | Roda do mouse no volume (1), Dois dedos trocam a música (2), Responder pergunta pelo teclado (3), Neko acenando (4), O que mudou (5) | `docs/planos/mao-rapida.md` |
+| **Entradas** | Print vira cartão: o vigia (1), Aviso vindo de script (2), Print vira cartão: o cartão (3) | `docs/planos/entradas.md` |
+| **Perfis** | Guardar e trocar (1), A tela e a busca (2), Trocar sozinho (3), Levar para outro PC: arquivo (4) e tela (5) | `docs/planos/perfis.md` |
+
+- **Onda 1 (nenhum arquivo em comum):** `#127` = Avisos e tempo › Silêncio por 1 hora (1 de 4) · `#128` = Entradas › Print vira cartão: o vigia (1 de 3), a única no host · `#129` = Mão rápida › Dois dedos trocam a música (2 de 5) · `#130` = Mão rápida › Neko acenando (4 de 5).
+- **Onda 2:** Roda do mouse no volume (host) e, sem host, Aviso vindo de script só depois dela (disputam `notch.tsx`). **Onda 3:** Responder pergunta pelo teclado, Foco 25/5, Print: o cartão. **Onda 4:** Perfis 1 e 2, depois 3, 4 e 5. **Por último:** O que mudou (leva o texto de todas) e a documentação num lugar só.
+- **Em espera:** Bateria do fone ao conectar precisa de uma sonda de 2 min com o Gustavo ligando o fone (só vale para Bluetooth; receptor USB fica de fora). PC acordado com o Claude: o plano recomenda não fazer, porque na tomada os dois notes já não dormem e na bateria o Windows derruba o pedido.
+- **Linux › Outros desktops:** plano sendo escrito.
+
 **22/12 (ThinkPad):** pedido do Gustavo: atualizar o repo, organizar os docs e o backlog e desenvolver o que falta. Limite: 4 executoras e 4 planejadores ao mesmo tempo; planejador em esforço alto.
 - **Entraram na main na noite de 21/12:** Conexões › VPNs partes 2, 3, 5 e 6 de 6 (#92 a #95) · Tela › Brilho do monitor externo parte 1 de 3 (#96) · Celular › Ajustes pelo celular partes 1 e 2 de 2 (#97, #98) · Jogo › Modo Jogo abre apps ao ligar parte 2 de 2 (#99) · Central › App de cada botão parte 2 de 3 (#100).
 - **Juntada em 22/12:** `#102` = Jogo › Modo Jogo abre apps ao ligar (parte 1 de 2): host e script · `#103` = Central › App de cada botão (parte 1 de 3): host e Linux. Com elas, as telas das partes 2 passam a funcionar. Não havia trabalho local dessas partes no ThinkPad (sessões, worktrees e host conferidos). · `#104` = Central › Blocos largos (parte 3 de 3), que fecha a Central configurável.
@@ -17,7 +30,6 @@
   3. **Energia › Limite de carga da Avell:** sonda de 5 min trocando os 3 modos no app da Avell (`docs/planos/limite-carga.md` §4).
   4. **`claude auth login` do Avell:** vence entre 19 e 22/12/2026.
   5. **Rodada de testes no notch real e no celular:** tudo o que entrou desde 20/12 (lista em "Esperando você").
-- **Sem plano, só com o interesse confirmado por ele:** Linux em outros desktops, Neko acenar, documentação única.
 
 **21/12 (Avell):** rodando as ondas de **Celular › Conexão e app** e **Desempenho** (`docs/planos/ondas-celular-desempenho.md`), tudo aprovado pelo Gustavo, executoras Sonnet esforço alto. Sessões abertas de uma vez, em espera até a dependência entrar: **onda 1 rodando** = `#78` Celular › Conexão que não cai à toa (parte 1 de 7) · `#79` Celular › Tela do PC fluida (parte 3 de 7) · `#80` Desempenho › Medir o notch (parte 1 de 6) · `#81` Desempenho › Linux dorme junto (parte 6 de 6). **Em espera:** `#82` Celular parte 2 · `#83` Celular parte 4 · `#84` Desempenho parte 2 · `#85` Desempenho parte 4 · `#86` Celular parte 5 · `#87` Celular parte 7 · `#88` Desempenho parte 3 · `#89` Desempenho parte 5 · `#90` Celular parte 6. No fim: release v0.8.0.
 - **Estado às 11h30 (limite de uso):** juntadas na main = Celular partes 1, 2, 3 e Desempenho partes 1, 2, 3, 4, 6 (sessões arquivadas e worktrees apagados). **Rodando:** `#83` (parte 4 do Celular, consertando 3 ERRADO da cena `celular-tela-zoom`; juntar de novo do worktree dela), `#87` (parte 7 do Celular), `#89` (parte 5 do Desempenho, host). **Em espera:** `#86` (Celular parte 5, depois da #83) e `#90` (Celular parte 6, depois da #86 e da #89). Cena `celular-abertos-fechar` já dava 3 ERRADO antes de 21/12: conferir à parte. Medição do fechado depois das partes 2 a 4 ficou para repetir (`medir-notch.ps1 -Cena fechado-ds234`).

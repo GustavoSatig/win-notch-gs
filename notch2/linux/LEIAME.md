@@ -92,7 +92,7 @@ Ajustes (engrenagem do notch) salvam na hora. Dados e log: `~/.local/state/gusta
 { "linux": { "offsetY": 32, "gpu": "auto" } }
 ```
 
-- `offsetY`: pixels que descem o notch (padrão 0, de -100 a 400). Com 0 ele cobre a polybar; desça o tamanho da barra para ficar embaixo dela.
+- `offsetY`: pixels que descem o notch (padrão 0, de -100 a 400). No i3, com 0 ele cobre a polybar; desça o tamanho da barra para ficar embaixo dela. Nos outros desktops o notch já abre logo abaixo do painel do topo: o valor soma dali, e um negativo o põe por cima do painel.
 - `gpu`: `"off"` desliga a aceleração por GPU (se o driver de vídeo der problema).
 - `dockWindow`: `false` tira a opção "Os dois" dos Ajustes (saída de emergência se a segunda janela não funcionar no seu gerenciador de janelas). Sem a chave vale `true`; a variável `NOTCH_DOCKWINDOW=0` faz o mesmo só naquela abertura.
 
@@ -104,9 +104,17 @@ Ajustes › Modo › Dock. Com "Reservar espaço" ligado (Completo e Neko lembra
 
 - **i3 4.22 ou mais novo:** o notch muda o `gaps bottom` de **todas** as áreas de trabalho (de todas as telas) pelo IPC e devolve o valor de antes ao fechar ou sair do Modo Dock. Se o notch cair com a reserva ligada, o valor de antes fica em `i3-gaps.json` na pasta de dados e volta na próxima abertura (ou `i3-msg gaps bottom all set 0`).
 - **i3 mais antigo:** uma janela invisível do tipo dock com a altura da reserva na base da tela do notch (o i3 abre a faixa como faria com uma barra).
-- **Cinnamon e outros:** `_NET_WM_STRUT_PARTIAL` na janela do notch. Só funciona se a tela do notch encostar na base da área total das telas (monitor mais baixo, ou alinhado pela base); senão o log avisa e não reserva.
+- **Cinnamon e outros:** `_NET_WM_STRUT_PARTIAL` na janela do notch, somada ao painel que estiver embaixo (o dock para acima dele). Só funciona se a tela do notch encostar na base da área total das telas (monitor mais baixo, ou alinhado pela base); senão o log avisa e não reserva.
 
 No i3 o clique no app que está na frente não minimiza (o i3 não minimiza janelas): só foca. A polybar/i3bar embaixo continua onde está; o dock fica por cima dela, e a área útil dela não é descontada no i3 (que não publica `_NET_WORKAREA`).
+
+### Outros desktops (fora do i3)
+
+Cinnamon, Xfce, KDE, GNOME, MATE e Openbox, sempre em X11. O notch se ajusta sozinho:
+
+- **Painel do sistema ou outro dock (Plank...):** o notch abre logo abaixo do que estiver no topo e o dock para acima do que estiver embaixo; se ele nascer, sumir ou mudar de tamanho, os dois acompanham. Com o Plank na base reservando espaço, os dois docks ficam empilhados: feche um. No Cinnamon e no GNOME o painel não tem janela própria: se ele mudar ou aparecer com o dock já reservando espaço, vá ao Modo Notch e volte ao Dock para o notch medir de novo.
+- **Bloquear e Sair:** cada desktop usa o próprio comando (tabela "Do que cada parte precisa"). Num gerenciador de janelas que o notch não conhece, e no LXQt e LXDE, "Sair da sessão" não faz nada (só uma linha no log).
+- **Gerenciador de janelas desconhecido:** se ele não informa as janelas abertas, o Modo Dock e "Os dois" somem dos Ajustes, e um Dock já salvo abre como Notch; se ele não reserva espaço, some "Reservar espaço". O log diz `Limites do desktop: ...` ou `Reserva: o gerenciador de janelas não aceitou`.
 
 ### Os dois (notch e dock ao mesmo tempo)
 
@@ -141,7 +149,8 @@ Tudo pelo D-Bus ou por programa que o Mint já tem; nada roda como root.
 | Bluetooth | BlueZ (D-Bus do sistema); rádio travado: `rfkill unblock bluetooth` | Bluetooth some |
 | Bateria e acessórios | UPower | bateria some |
 | GPU NVIDIA | `nvidia-smi` (só com a placa acordada: não acorda a GPU dormindo) | GPU some |
-| Bloquear | i3: `i3lock -c 000000`; senão `loginctl lock-session` | |
+| Bloquear | i3: `i3lock -c 000000`; Cinnamon: `cinnamon-screensaver-command --lock`; Xfce: `xflock4`; MATE: `mate-screensaver-command --lock`; nos outros, ou sem esses, `loginctl lock-session` | nada acontece se não houver um bloqueador ouvindo o `loginctl` (ex.: `xss-lock` no Openbox) |
+| Sair da sessão | i3: `i3-msg exit`; Cinnamon: `cinnamon-session-quit`; GNOME: `gnome-session-quit`; Xfce: `xfce4-session-logout --logout`; MATE: `mate-session-save --logout`; KDE: `org.kde.Shutdown` no D-Bus (`dbus-send` ou `gdbus`); Openbox: `openbox --exit` | só uma linha no log; nunca à força |
 | Print | `gnome-screenshot -i`, `flameshot gui`, `xfce4-screenshooter`, `spectacle -r` ou `ksnip` (o 1º que existir; dá para escolher outro, ver abaixo) | |
 | Dock e aba Apps | janelas por EWMH (`_NET_CLIENT_LIST_STACKING`, `WM_CLASS`, `_NET_WM_ICON`); apps pelos `.desktop` (`~/.local/share/applications`, `/usr/share/applications`, flatpak) e ícones do tema `hicolor`/`pixmaps`; abre com `gtk-launch` (sem ele, o `Exec` do `.desktop`) | app sem `.desktop` aparece pelo nome da classe e não dá para fixar nem abrir outra |
 | Reserva no i3 | i3 ≥ 4.22 (`gaps`) ou janela-fantasma | |
@@ -175,6 +184,9 @@ No Windows dá para rodar `check` e `test` sem baixar o Electron: `ELECTRON_SKIP
 
 Teste com D-Bus de verdade sem mexer no sistema (ex.: WSL): um `dbus-daemon --session` e outro com `testes/fakes/barramento.conf` (exporte `DBUS_SYSTEM_BUS_ADDRESS`), e neles `testes/fakes/mpris-falso.js <capa.png>` e `testes/fakes/sistema-falso.js` (NetworkManager, UPower, BlueZ e logind falsos). `testes/fakes/pactl` faz o papel do `pactl` (ponha a pasta no `PATH`). Variáveis só de teste: `NOTCH_BACKLIGHT_DIR` (pasta no lugar de `/sys/class/backlight`), `NOTCH_CLAUDE_JSON` e `NOTCH_CLAUDE_SETTINGS` (no lugar de `~/.claude.json` e `~/.claude/settings.json`), `NOTCH_FAKE_AUDIO` (estado do `pactl` falso), `NOTCH_APPARMOR_ARQ` (arquivo no lugar do `/proc` do AppArmor, no instalador).
 
+Bateria por desktop: `testes/desktops/rodar.ps1 -Construir` (uma vez; baixa a imagem) e depois `rodar.ps1 -Wm todos` abrem o notch de verdade em containers, um por gerenciador de janelas (i3, Openbox, xfwm4, marco, mutter, muffin e kwin).
+O que ainda falha de propósito está em `testes/desktops/esperado.json`; os testes dela sem container: `node --test testes/desktops/desktops.test.js`.
+
 Teste do instalador (precisa de um Linux ou do WSL e de uma cópia do repositório como repositório git; usa pastas temporárias, `file://` e um Electron falso): `bash notch2/linux/testes/instalar-linux.test.sh`. O pacote da release é montado por `notch2/linux/montar-pacote.sh`; o teste de fumaça do CI é `testes/pacote-linux.smoke.sh`.
 
-Arquivos: `instalar-linux.sh` (o comando de instalar, atualizar e desinstalar do pacote), `install-info.js` (pacote ou clone e o atualizar do Sobre), `montar-pacote.sh` (monta o pacote da release), `main.js` (roteador e ciclo de vida), `window.js` (janela, foco, recorte), `pointer.js` (devolve o foco sem o ponteiro saltar de monitor), `diagnostico.js` (`notch.sh --diagnostico`), `diag-desktop.js` (a parte do desktop no diagnóstico), `geometry.js`, `wm/` (X11 e i3), `claude.js`, `settings.js`, `capabilities.js`, `focus.js`, `sound.js`, `preload.js`, `opaque.css`, `dbus.js` (D-Bus), `media.js` (MPRIS), `audio.js` (pactl/wpctl), `brightness.js`, `system.js` (CPU, RAM, GPU, bateria, acessórios), `network.js` (NetworkManager), `vpn.js` (VPNs), `bluetooth.js` (BlueZ), `launch.js` (atalhos), `device.js` (aba Note), `queue.js` (fila), `usage.js` (limite de uso), `agents.js`, `placement.js` (lugar da janela, telas, arrastar), `drag.js` e `screens.js` (contas), `dock.js` (dock e aba Apps), `windows.js` (janelas pelo X), `apps.js` (`.desktop`), `reserve.js` (espaço na base), `fullscreen.js` (tela cheia), `game.js` (Modo Jogo), `tools/spike-janela.js` (teste manual da janela).
+Arquivos: `instalar-linux.sh` (o comando de instalar, atualizar e desinstalar do pacote), `install-info.js` (pacote ou clone e o atualizar do Sobre), `montar-pacote.sh` (monta o pacote da release), `main.js` (roteador e ciclo de vida), `window.js` (janela, foco, recorte), `pointer.js` (devolve o foco sem o ponteiro saltar de monitor), `diagnostico.js` (`notch.sh --diagnostico`), `diag-desktop.js` (a parte do desktop no diagnóstico), `geometry.js`, `wm/` (X11 e i3), `claude.js`, `settings.js`, `capabilities.js`, `focus.js`, `sound.js`, `preload.js`, `opaque.css`, `dbus.js` (D-Bus), `media.js` (MPRIS), `audio.js` (pactl/wpctl), `brightness.js`, `system.js` (CPU, RAM, GPU, bateria, acessórios), `network.js` (NetworkManager), `vpn.js` (VPNs), `bluetooth.js` (BlueZ), `launch.js` (atalhos), `device.js` (aba Note), `queue.js` (fila), `usage.js` (limite de uso), `agents.js`, `placement.js` (lugar da janela, telas, arrastar), `drag.js` e `screens.js` (contas), `dock.js` (dock e aba Apps), `windows.js` (janelas pelo X), `apps.js` (`.desktop`), `reserve.js` (espaço na base), `panels.js` (painéis e docks de outros programas, fora do i3), `fullscreen.js` (tela cheia), `game.js` (Modo Jogo), `tools/spike-janela.js` (teste manual da janela).

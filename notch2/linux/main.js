@@ -8,7 +8,7 @@
 // power.js (contagem de 10 s de Reiniciar, Desligar e Sair; Suspender, Hibernar e Bloquear vão direto pelo launch.js);
 // install-info.js (pacote ou clone e o atualizar do Ajustes › Sobre; o instalador é instalar-linux.sh).
 // L3: placement.js (lugar da janela, arrastar, ilha, telas; contas em drag.js e screens.js), dock.js (dock e aba Apps, com windows.js
-// e apps.js), reserve.js (espaço na base no Modo Dock), fullscreen.js (some com tela cheia) e game.js (Modo Jogo simples).
+// e apps.js), reserve.js (espaço na base no Modo Dock), panels.js (painéis de outros programas, fora do i3), fullscreen.js (some com tela cheia) e game.js (Modo Jogo simples).
 // Os dois (notch e dock ao mesmo tempo): dock-window.js abre a segunda janela pelo window.open da página (window.js cria as duas).
 // Contrato de mensagens: notch2/CONTRATOS.md e notch2/ui/src/contracts/messages.ts.
 
@@ -20,7 +20,7 @@ const { app, BrowserWindow, clipboard, ipcMain, nativeImage, net, protocol, scre
 const { notchPaths } = require('./paths')
 const { createLog } = require('./log')
 const settings = require('./settings')
-const { buildCapabilities, findOnPath } = require('./capabilities')
+const { buildCapabilities, desktopLimits, findOnPath } = require('./capabilities')
 const { createPlacement } = require('./placement')
 const { createClaude } = require('./claude')
 const { createSound } = require('./sound')
@@ -49,13 +49,14 @@ const { createApps } = require('./apps')
 const { createWindows } = require('./windows')
 const { createDock, dockStatusFrom } = require('./dock')
 const { createReserve, reserveDip } = require('./reserve')
+const { createPanelWatch, NO_PANELS } = require('./panels')
 const { createFullscreenWatch } = require('./fullscreen')
 const { createSleep } = require('./sono')
 const { toPixels } = require('./screens')
 const { createNotchWindow, windowOptions } = require('./window')
 const { createDockWindow } = require('./dock-window')
 const { XConnection } = require('./wm/x11')
-const { detectWm, hasCompositor } = require('./wm/detect')
+const { detectWm, waitCompositor, supportedHints } = require('./wm/detect')
 const i3ipc = require('./wm/i3-ipc')
 
 const VERSION = require('./package.json').version
@@ -118,6 +119,10 @@ function main() {
   let dockWindowAvailable = false
   /** o dock de "Os dois" não abriu: volta para Notch só na memória (o config.json guarda a escolha); o próximo salvar dos Ajustes zera */
   let dockFellBack = false
+  /** o que este gerenciador de janelas deixa fazer (desktopLimits); preenchido depois que ele é detectado */
+  let limits = { dock: true, appBar: true, dockWindow: true }
+  /** o WM não aceitou a reserva (conferida pelo reserve.js): a opção some dos Ajustes */
+  let reserveRefused = false
   let config = earlyConfig
   let quitting = false
   const unknownLogged = new Set()
@@ -221,6 +226,7 @@ function main() {
   /** @type {ReturnType<typeof createPlacement> | null} */ let placement = null
   /** @type {ReturnType<typeof createDock> | null} */ let dock = null
   /** @type {ReturnType<typeof createReserve> | null} */ let reserve = null
+  /** só fora do i3 @type {ReturnType<typeof createPanelWatch> | null} */ let panelWatch = null
   /** @type {ReturnType<typeof createFullscreenWatch> | null} */ let fullscreen = null
   /** @type {NodeJS.Timeout | null} */ let displayTimer = null
   /** @type {NodeJS.Timeout | null} */ let reservePlaceTimer = null
@@ -235,16 +241,27 @@ function main() {
     return s ? toPixels(s.bounds, xScale()) : toPixels(screen.getPrimaryDisplay().bounds, xScale())
   }
 
+  /** Painéis de outros programas na tela do notch, em pixels do X (no i3, nenhum: lá o notch fica por cima da barra) */
+  const panels = () => (panelWatch ? panelWatch.panels : NO_PANELS)
+
+  /** Um painel apareceu, sumiu ou mudou de tamanho: o notch e a reserva acompanham (arrastando, o soltar já reposiciona) */
+  async function onPanelsChanged() {
+    try {
+      if (placement && !placement.dragging) await placement.restore()
+      await syncReserve()
+    } catch (e) { log(`Painéis: ${e}`) }
+  }
+
   /** Reserva na base conforme os ajustes (só mexe no sistema se mudou); mudou: reposiciona depois que a área útil acompanhar */
   async function syncReserve() {
     if (!reserve || !notch || released) return
-    const px = Math.round(reserveDip(currentNotch(), notch.zoom) * xScale())
+    const px = limits.appBar ? Math.round(reserveDip(currentNotch(), notch.zoom) * xScale()) : 0
     let root = conn ? await conn.geometry(conn.root) : null
     if (!root) {
       const all = screen.getAllDisplays().map((d) => toPixels(d.bounds, xScale()))
       root = { x: 0, y: 0, width: Math.max(...all.map((r) => r.x + r.width)), height: Math.max(...all.map((r) => r.y + r.height)) }
     }
-    if (await reserve.apply(px, notchScreenPixels(), root)) {
+    if (await reserve.apply(px, notchScreenPixels(), root, panels().bottom)) {
       if (reservePlaceTimer) clearTimeout(reservePlaceTimer)
       reservePlaceTimer = setTimeout(() => { reservePlaceTimer = null; if (placement) placement.restore().catch((e) => log(`Posição: ${e}`)) }, RESERVE_PLACE_MS)
     }
@@ -257,6 +274,7 @@ function main() {
       displayTimer = null
       try {
         if (placement) await placement.restore()
+        if (panelWatch) await panelWatch.refresh() // os painéis da tela nova; mudou = reposiciona de novo
         await syncReserve()
         if (fullscreen) await fullscreen.refresh()
       } catch (e) { log(`Telas: ${e}`) }
@@ -327,9 +345,10 @@ function main() {
     device.setMini(settings.closedSystemOn(currentNotch()))
   }
 
-  /** Ajustes gravados; "Os dois" vira Notch quando não dá para abrir a segunda janela ou ela não abriu (só na memória) */
+  /** Ajustes gravados; o que este desktop não faz vira Notch só na memória: "Os dois" sem a segunda janela (ou ela não abriu) e o Modo Dock sem a lista de janelas */
   function currentNotch() {
     const n = settings.notchSettings(config)
+    if (!limits.dock && settings.layoutOf(n) === 'dock') return { ...n, layout: 'notch' }
     return settings.bothOf(n) && (!dockWindowAvailable || dockFellBack) ? { ...n, layout: 'notch' } : n
   }
 
@@ -351,6 +370,13 @@ function main() {
     if (notch) await notch.setKeyboard(false, opts)
     const d = dockWin && dockWin.any
     if (d) await d.setKeyboard(false, opts)
+  }
+
+  function sendCapabilities() {
+    send(buildCapabilities({
+      version: VERSION, hasNvidiaSmi: findOnPath('nvidia-smi', process.env.PATH, fs.existsSync), hasClaude: Boolean(findClaudeCli()), canHibernate,
+      dockWindow: dockWindowAvailable, dock: limits.dock, appBar: limits.appBar && !reserveRefused,
+    }))
   }
 
   function sendNotchSettings() {
@@ -399,7 +425,7 @@ function main() {
         await readCanHibernate() // já lido no início; espera no máximo o que faltar dos 2 s
         uiReady = true
         send({ type: 'hello', version: VERSION, webview: process.versions.chrome, dpi: screen.getPrimaryDisplay().scaleFactor })
-        send(buildCapabilities({ version: VERSION, hasNvidiaSmi: findOnPath('nvidia-smi', process.env.PATH, fs.existsSync), hasClaude: Boolean(findClaudeCli()), canHibernate, dockWindow: dockWindowAvailable }))
+        sendCapabilities()
         sendNotchSettings()
         if (placement) placement.resend()
         if (dockWin) dockWin.sync({ resend: true }) // a página recarregou: reencontra (ou reabre) a janela do dock
@@ -545,12 +571,16 @@ function main() {
     try {
       conn = await XConnection.open()
       wm = await detectWm(conn, { timeoutMs: 10000 })
-      compositor = await hasCompositor(conn)
+      compositor = await waitCompositor(conn, wm.kind)
       if (wm.kind === 'i3') i3Socket = await i3ipc.socketPath({ rootProperty: () => /** @type {XConnection} */ (conn).getText(/** @type {XConnection} */ (conn).root, 'I3_SOCKET_PATH') })
     } catch (e) {
       log(`X11: ${e instanceof Error ? e.message : e} (sem X o foco e o recorte da janela não funcionam)`)
     }
     log(`WM: ${wm.name || 'nenhum'} (${wm.kind}); compositor: ${compositor ? 'sim' : 'não'}; i3 ipc: ${i3Socket || '-'}`)
+    // A lista de dicas só importa em WM desconhecido
+    const hints = conn && wm.kind === 'other' ? await supportedHints(conn).catch(() => null) : null
+    limits = desktopLimits({ kind: wm.kind, hints, conn: Boolean(conn) })
+    if (!limits.dock || !limits.appBar) log(`Limites do desktop: dock ${limits.dock ? 'sim' : 'não'}, reserva ${limits.appBar ? 'sim' : 'não'}`)
     // Uma só lista de .desktop: o launcher (app escolhido de cada botão) e o dock usam a mesma
     const apps = createApps({ log })
     launcher = createLauncher({
@@ -574,7 +604,7 @@ function main() {
     try { opaqueCss = fs.readFileSync(path.join(__dirname, 'opaque.css'), 'utf8') } catch {}
     const linux = settings.linuxSettings(config)
     // "Os dois" só com o X (recorte, sticky e foco por janela) e se não foi desligado (linux.dockWindow = false no config, ou NOTCH_DOCKWINDOW=0)
-    dockWindowAvailable = Boolean(conn) && settings.dockWindowEnabled(config) && process.env.NOTCH_DOCKWINDOW !== '0'
+    dockWindowAvailable = limits.dock && limits.dockWindow && settings.dockWindowEnabled(config) && process.env.NOTCH_DOCKWINDOW !== '0'
     log(`Os dois (segunda janela): ${dockWindowAvailable ? 'disponível' : 'desligado'}`)
     const preload = path.join(__dirname, 'preload.js')
     notch = createNotchWindow({
@@ -599,10 +629,11 @@ function main() {
       dockWindow: () => (dockWin ? dockWin.window : null),
       offsetY: linux.offsetY,
       reservedDip: () => (reserve ? reserve.px / xScale() : 0),
+      panels: () => ({ top: panels().top / xScale(), bottom: panels().bottom / xScale() }),
       load: () => settings.linuxPlace(settings.readConfig(paths.config)),
       save: (p) => settings.saveLinuxPlace(paths.config, p),
       button: async () => { const p = conn ? await conn.pointer() : null; return p ? p.button1 : null },
-      onScreen: () => { if (fullscreen) fullscreen.refresh() },
+      onScreen: () => { if (fullscreen) fullscreen.refresh(); if (panelWatch) panelWatch.refresh() },
     })
     const windows = conn ? createWindows({ conn, ownId: ownIds, wm: wm.kind, log, onChange: () => { if (dock) dock.update() } }) : null
     dock = createDock({
@@ -619,7 +650,10 @@ function main() {
       status: async () => dockStatusFrom(await network.controls().catch(() => null), await audio.controls().catch(() => null), await system.readBattery().catch(() => null), await vpn.activeCount().catch(() => 0)),
       canMinimize: wm.kind !== 'i3',
     })
-    reserve = createReserve({ wm: wm.kind, conn, xid: () => own.xid, i3Socket, stateFile: path.join(paths.data, 'i3-gaps.json'), log })
+    const ownReserve = reserve = createReserve({
+      wm: wm.kind, conn, xid: () => own.xid, i3Socket, stateFile: path.join(paths.data, 'i3-gaps.json'), log,
+      onCheck: (accepted) => { if (reserveRefused === accepted) { reserveRefused = !accepted; sendCapabilities() } },
+    })
     await reserve.recover().catch((e) => log(`Reserva: ${e}`))
     if (conn) {
       fullscreen = createFullscreenWatch({
@@ -637,6 +671,10 @@ function main() {
       })
     }
     for (const ev of /** @type {const} */ (['display-added', 'display-removed', 'display-metrics-changed'])) screen.on(/** @type {any} */ (ev), onDisplaysChanged)
+    if (conn && wm.kind !== 'i3') {
+      panelWatch = createPanelWatch({ conn, kind: wm.kind, own: ownIds, monitor: notchScreenPixels, ours: () => ownReserve.ours, onChange: () => { onPanelsChanged() }, log })
+      await panelWatch.start().catch((e) => log(`Painéis: ${e}`)) // antes da nossa reserva: mede os painéis sem ela
+    }
     await placement.restore()
 
     // Os dois: a segunda janela é a única que a página pode abrir (window.open('', 'notch-dock')); qualquer outra continua negada
@@ -720,7 +758,7 @@ function main() {
     chat.stop('closed') // o claude -p em andamento é encerrado (a pergunta fica com "cancelada")
     if (displayTimer) clearTimeout(displayTimer)
     if (reservePlaceTimer) clearTimeout(reservePlaceTimer)
-    for (const stop of [() => dockWin && dockWin.stop(), () => placement && placement.stop(), () => dock && dock.stop(), () => fullscreen && fullscreen.stop(), () => game.stop(), () => media.stop(), () => device.stop(), () => audio.stop(), () => network.stop(), () => vpn.stop(), () => bluetooth.stop(), () => queue.stop(), () => usage.stop(), () => agents.stop(), () => nekoSkins.stop()]) {
+    for (const stop of [() => dockWin && dockWin.stop(), () => placement && placement.stop(), () => dock && dock.stop(), () => fullscreen && fullscreen.stop(), () => panelWatch && panelWatch.stop(), () => game.stop(), () => media.stop(), () => device.stop(), () => audio.stop(), () => network.stop(), () => vpn.stop(), () => bluetooth.stop(), () => queue.stop(), () => usage.stop(), () => agents.stop(), () => nekoSkins.stop()]) {
       try { stop() } catch (e) { log(`encerrar: ${e}`) }
     }
     if (accessoriesTimer) clearInterval(accessoriesTimer)

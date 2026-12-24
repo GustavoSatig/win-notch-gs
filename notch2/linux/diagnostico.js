@@ -164,6 +164,9 @@ const LOG_ALLOWED = [
   [/^Dock: (?:a janela do dock caiu de novo|a interface [a-zã ,\d]{1,70}); voltando para Notch só na memória$/],
   [/^Reserva: (?:\d+ px na base da tela \(\w+\)|espaço devolvido)$/],
   [/^Reserva: a tela do notch não encosta na base da tela X; o strut não funcionaria \(sem reserva\)$/],
+  [/^Reserva: o gerenciador de janelas não aceitou$/],
+  [/^Painéis: topo \d+ px, base \d+ px$/],
+  [/^Limites do desktop: dock (?:sim|não), reserva (?:sim|não)$/],
   [/^Reserva \(i3\): gaps de baixo devolvido para \d+ \(sobrou de uma execução anterior\)$/],
   [/^Tela cheia na tela do notch: (?:sim|não)$/],
   [/^Modo Jogo: (?:ligado|desligado)$/],
@@ -174,7 +177,7 @@ const LOG_ALLOWED = [
   [/^atualização: instalada [\d.?]+, última [\d.?]+(?: \(nova\))?$/],
   [/^atualização: o instalador terminou \(código -?\d+\)$/],
   // Erros: só a área e o tipo ou código; o texto do erro pode ter caminho ou nome
-  [/^(X11|WM_HINTS|teclado|devolver foco|mostrar janela|opaque\.css|i3|Reserva|Reserva \(i3\)|Reserva \(i3, eventos\)|Tela cheia|Tela cheia \(dock\)|Dock|Dock \((?:status|mostrar|destruir)\)|Posição|Arrastar|Telas|Ajustes|Controles|Sistema|Mídia|Rede|Bluetooth|Som|Agentes|Uso|Apps|claude|batimento|encerrar): (.+)$/, (m) => {
+  [/^(X11|WM_HINTS|teclado|devolver foco|mostrar janela|opaque\.css|i3|Reserva|Reserva \(i3\)|Reserva \(i3, eventos\)|Tela cheia|Tela cheia \(dock\)|Dock|Dock \((?:status|mostrar|destruir)\)|Posição|Painéis|Arrastar|Telas|Ajustes|Controles|Sistema|Mídia|Rede|Bluetooth|Som|Agentes|Uso|Apps|claude|batimento|encerrar): (.+)$/, (m) => {
     const kind = /\b(?:E[A-Z]{4,}|[A-Z][A-Za-z]{0,30}Error)\b/.exec(m[2])
     return kind ? `${m[1]}: ${kind[0]} (detalhe omitido)` : ''
   }],

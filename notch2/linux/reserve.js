@@ -3,6 +3,7 @@
 // Reserva de espaço na base da tela para o Dock · Completo: janelas maximizadas param acima do dock.
 //   - Cinnamon e outros WMs EWMH: _NET_WM_STRUT_PARTIAL na própria janela do notch (bottom = px reservados, faixa = a tela do notch).
 //     Strut é medido da borda de baixo da tela X inteira: só funciona em monitor encostado nela (senão não reserva e avisa no log).
+//     Por isso soma o painel de outro programa que esteja embaixo (panels.js). Com uma tela só, confere depois se o WM aceitou.
 //   - i3 ≥ 4.22: `gaps bottom all set <px>` pelo IPC (vale para todas as áreas de trabalho e todas as telas), reaplicado quando nasce
 //     uma área de trabalho nova (evento workspace "init"); ao devolver, volta ao valor de antes (guardado em i3-gaps.json até devolver).
 //   - i3 < 4.22 (sem o comando gaps): janela-fantasma DOCK (InputOnly, nada desenhado) com a altura da reserva na base da tela;
@@ -12,11 +13,13 @@
 
 const fs = require('node:fs')
 const i3ipc = require('./wm/i3-ipc')
+const { workAreaGap } = require('./panels')
 
 // Medidas do dock em px de CSS (iguais às do host do Windows, placement.ps1 e dock.ps1)
 const DOCK_PILL_H = 40
 const DOCK_EDGE_GAP = 6
 const DOCK_RESERVE_EXTRA = 4
+const CHECK_MS = 1500 // tempo para o WM refazer a área útil antes de conferir a reserva
 
 /**
  * @typedef {{ x: number, y: number, width: number, height: number }} Rect
@@ -49,11 +52,12 @@ function reserveDip(notch, zoom) {
  * _NET_WM_STRUT_PARTIAL (12 números): left, right, top, bottom, left_start_y, left_end_y, right_start_y, right_end_y,
  * top_start_x, top_end_x, bottom_start_x, bottom_end_x. null se a tela não encosta na base da tela X (o strut não funcionaria).
  * @param {number} px altura em pixels do X @param {Rect} monitor tela do notch em pixels do X @param {{ width: number, height: number }} root
+ * @param {number} [panel] painel de outro programa na base dessa tela (pixels do X): o dock fica acima dele
  */
-function strutPartial(px, monitor, root) {
+function strutPartial(px, monitor, root, panel = 0) {
   if (px <= 0) return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
   if (monitor.y + monitor.height !== root.height) return null
-  return [0, 0, 0, px, 0, 0, 0, 0, 0, 0, monitor.x, monitor.x + monitor.width - 1]
+  return [0, 0, 0, panel + px, 0, 0, 0, 0, 0, 0, monitor.x, monitor.x + monitor.width - 1]
 }
 
 /** Retângulo da janela-fantasma (i3 < 4.22): a faixa da reserva na base da tela @param {number} px @param {Rect} monitor */
@@ -86,16 +90,21 @@ const gapsCommand = (px) => `gaps bottom all set ${Math.max(0, Math.round(px))}`
 
 /**
  * @param {{ wm: import('./wm/detect').WmKind, conn: import('./wm/x11').XConnection | null, xid: () => number, i3Socket: string | null,
- *           stateFile: string, log: (m: string) => void }} deps
- *   xid: janela do notch (strut nela); stateFile: i3-gaps.json (valor de antes da reserva, para devolver mesmo depois de uma queda)
+ *           stateFile: string, log: (m: string) => void, onCheck?: (accepted: boolean) => void, checkMs?: number }} deps
+ *   xid: janela do notch (strut nela); stateFile: i3-gaps.json (valor de antes da reserva, para devolver mesmo depois de uma queda);
+ *   onCheck: o WM aceitou o strut ou não (só fora do i3 e com uma tela só; não é chamado quando não dá para saber)
  */
-function createReserve({ wm, conn, xid, i3Socket, stateFile, log }) {
+function createReserve({ wm, conn, xid, i3Socket, stateFile, log, onCheck, checkMs = CHECK_MS }) {
   let sig = ''
   let appliedPx = 0
   /** @type {boolean | null} */ let gapsOk = null
   /** @type {number | null} */ let base = null
   /** @type {(() => void) | null} */ let stopEvents = null
   /** @type {number} */ let ghost = 0
+  /** strut em vigor (painel + reserva) e todos os já pedidos: panels.js não pode confundi-los com um painel */
+  let strutPx = 0
+  /** @type {Set<number>} */ const usedStruts = new Set()
+  /** @type {NodeJS.Timeout | null} */ let checkTimer = null
 
   async function i3Gaps() {
     if (gapsOk === null) gapsOk = i3Socket ? i3ipc.supportsGaps(await i3ipc.version(i3Socket)) : false
@@ -138,6 +147,27 @@ function createReserve({ wm, conn, xid, i3Socket, stateFile, log }) {
     await conn.setProperty32(xid(), '_NET_WM_STRUT_PARTIAL', 6 /* CARDINAL */, values)
   }
 
+  function stopCheck() {
+    if (checkTimer) { clearTimeout(checkTimer); checkTimer = null }
+  }
+
+  /** Confere pela área útil se o WM aceitou o strut @param {Rect} monitor */
+  function scheduleCheck(monitor) {
+    stopCheck()
+    if (!conn || !onCheck || strutPx <= 0) return
+    checkTimer = setTimeout(async () => {
+      checkTimer = null
+      try {
+        const [gap, visible, root] = await Promise.all([workAreaGap(conn, monitor), conn.isViewable(xid()), conn.geometry(conn.root)])
+        const single = root && root.width === monitor.width && root.height === monitor.height
+        if (!gap || !visible || !single || strutPx <= 0) return // escondido na tela cheia, o WM solta o strut
+        const accepted = gap.bottom >= strutPx
+        if (!accepted) log('Reserva: o gerenciador de janelas não aceitou')
+        onCheck(accepted)
+      } catch (e) { log(`Reserva: ${e instanceof Error ? e.message : e}`) }
+    }, checkMs)
+  }
+
   async function setGhost(px, monitor) {
     if (!conn) return
     if (ghost) { conn.destroy(ghost); ghost = 0 }
@@ -154,9 +184,10 @@ function createReserve({ wm, conn, xid, i3Socket, stateFile, log }) {
   /**
    * Aplica a reserva (só mexe se mudou). px em pixels do X; monitor e root em pixels do X.
    * @param {number} px @param {Rect} monitor @param {{ width: number, height: number }} root
+   * @param {number} [panel] painel de outro programa na base da tela, em pixels do X (o i3 não usa)
    */
-  async function apply(px, monitor, root) {
-    const next = px > 0 ? `${px}|${monitor.x},${monitor.y},${monitor.width},${monitor.height}|${root.width}x${root.height}` : ''
+  async function apply(px, monitor, root, panel = 0) {
+    const next = px > 0 ? `${px}|${monitor.x},${monitor.y},${monitor.width},${monitor.height}|${root.width}x${root.height}|${panel}` : ''
     if (next === sig) return false
     sig = next
     try {
@@ -175,9 +206,12 @@ function createReserve({ wm, conn, xid, i3Socket, stateFile, log }) {
           await setGhost(px, monitor)
         }
       } else {
-        const strut = strutPartial(px, monitor, root)
+        const strut = strutPartial(px, monitor, root, panel)
         if (!strut) { log('Reserva: a tela do notch não encosta na base da tela X; o strut não funcionaria (sem reserva)'); sig = ''; return false }
+        strutPx = px > 0 ? panel + px : 0
+        if (strutPx) usedStruts.add(strutPx)
         await setStrut(strut)
+        scheduleCheck(monitor)
       }
       if (px !== appliedPx) log(px > 0 ? `Reserva: ${px} px na base da tela (${wm})` : 'Reserva: espaço devolvido')
       appliedPx = px
@@ -187,6 +221,7 @@ function createReserve({ wm, conn, xid, i3Socket, stateFile, log }) {
 
   /** Devolve o espaço (fechar o notch, sair do Modo Dock) */
   async function release() {
+    stopCheck()
     if (stopEvents) { stopEvents(); stopEvents = null }
     if (appliedPx > 0 || sig) await apply(0, { x: 0, y: 0, width: 0, height: 0 }, { width: 0, height: 0 })
     if (ghost && conn) { conn.destroy(ghost); ghost = 0 }
@@ -201,7 +236,7 @@ function createReserve({ wm, conn, xid, i3Socket, stateFile, log }) {
     log(`Reserva (i3): gaps de baixo devolvido para ${saved} (sobrou de uma execução anterior)`)
   }
 
-  return { apply, release, recover, get px() { return appliedPx } }
+  return { apply, release, recover, get px() { return appliedPx }, get ours() { return { strut: strutPx, used: usedStruts } } }
 }
 
 module.exports = { DOCK_PILL_H, DOCK_EDGE_GAP, DOCK_RESERVE_EXTRA, reserveDip, strutPartial, ghostRect, baseBottomGap, gapsCommand, createReserve }

@@ -64,7 +64,8 @@ test('código de saída e linhas', () => {
   assert.equal(code('ok', 'conhecida', 'fora'), 0)
   assert.equal(code('ok', 'desatualizada'), 3)
   assert.equal(code('desatualizada', 'erro'), 1)
-  const [known, stale] = rules.judge([fail('6.area-depois'), pass('6.area-depois')], expected, 'kwin', 'nativo')
+  const marks = { falhas: { kwin: { '6.area-depois': { parte: 3, motivo: 'm' } } } }
+  const [known, stale] = rules.judge([fail('6.area-depois'), pass('6.area-depois')], marks, 'kwin', 'nativo')
   assert.match(rules.line(known), /FALHOU\* .*esperado, parte 3/)
   assert.match(rules.line(stale), /tire a marca/)
   assert.match(rules.line(rules.judge([fail('1.lugar')], expected, 'i3', 'sem')[0]), /^ {2}FALHOU {3}1\.lugar .*\[x\]$/)

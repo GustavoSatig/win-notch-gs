@@ -13,11 +13,24 @@ const path = require('node:path')
 // Modo "Os dois": dockWindow só com o X e a segunda janela habilitada (main.js); sem ela a opção some dos Ajustes (chave ausente na interface = false).
 
 /**
- * @param {{ version: string, hasNvidiaSmi: boolean, hasClaude?: boolean, canHibernate?: boolean, dockWindow?: boolean }} options
+ * O que este desktop deixa o notch fazer. No i3 e nos desktops conhecidos, tudo; num WM desconhecido, o que ele anuncia em _NET_SUPPORTED;
+ * sem X, nada (não há como listar janelas, reservar espaço nem recortar a segunda janela).
+ * @param {{ kind: import('./wm/detect').WmKind, hints: Set<string> | null, conn: boolean }} desktop hints null = o WM não publica a lista
+ */
+function desktopLimits({ kind, hints, conn }) {
+  if (!conn) return { dock: false, appBar: false, dockWindow: false }
+  if (kind !== 'other') return { dock: true, appBar: true, dockWindow: true }
+  const has = (/** @type {string} */ hint) => Boolean(hints && hints.has(hint))
+  return { dock: has('_NET_CLIENT_LIST') && has('_NET_ACTIVE_WINDOW'), appBar: has('_NET_WM_STRUT_PARTIAL'), dockWindow: true }
+}
+
+/**
+ * @param {{ version: string, hasNvidiaSmi: boolean, hasClaude?: boolean, canHibernate?: boolean, dockWindow?: boolean, dock?: boolean, appBar?: boolean }} options
+ *   dock e appBar: os limites do desktop (desktopLimits); appBar também vira false se o WM não aceitar a reserva (reserve.js)
  *   canHibernate: o logind respondeu "yes" a CanHibernate (power.js); "challenge", erro ou sem resposta = false
  *   dockWindow: dá para abrir a segunda janela do modo "Os dois" (conexão X e não desligada em linux.dockWindow ou NOTCH_DOCKWINDOW=0)
  */
-function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false, canHibernate = false, dockWindow = false }) {
+function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false, canHibernate = false, dockWindow = false, dock = true, appBar = true }) {
   return {
     type: 'capabilities',
     platform: 'linux',
@@ -28,7 +41,7 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false, canHibern
       fps: false,
       claudeDesktop: false,
       taskbar: false,
-      appBar: true,
+      appBar, // reservar espaço na base: false se o WM não reserva
       dockTop: false, // dock no topo da tela: só no Windows por enquanto (no topo ficaria a polybar do i3); chave ausente valeria "sim"
       windowsView: false, // visão de tarefas do notch (Win+Tab): só no Windows; no Linux o i3 cuida das janelas
       dockThumbs: false, // miniaturas ao vivo das janelas na prévia do dock: só no Windows (DWM); no Linux a prévia é em lista
@@ -64,7 +77,7 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false, canHibern
       fileSearch: false, // busca de arquivos (prefixo "/" da aba Apps, índice do Windows Search): só no Windows; chave ausente valeria "sim"
       bluetooth: true,
       btPair: false, // parear aparelho novo pelo notch (WinRT no host do Windows); no Linux a tela abre as Configurações. Chave ausente valeria "sim"
-      dock: true,
+      dock, // Modo Dock: false se o WM não informa as janelas abertas
       gameMode: true,
       quickSettings: false, // fileira Avião, Hotspot e Projetar da aba Note (IRadioManager, WinRT e SetDisplayConfig): só no Windows; chave ausente valeria "sim"
       gpu: hasNvidiaSmi,
@@ -81,4 +94,4 @@ function findOnPath(name, pathVar, exists) {
   return String(pathVar || '').split(path.delimiter).filter(Boolean).some((dir) => exists(path.join(dir, name)))
 }
 
-module.exports = { buildCapabilities, findOnPath }
+module.exports = { buildCapabilities, desktopLimits, findOnPath }

@@ -12,20 +12,62 @@ const { spawn } = require('node:child_process')
 /** @typedef {{ kind: 'app' | 'known', id: string, name?: string }} ButtonChoice */
 
 /**
- * Candidatos por atalho. No i3 o bloqueio vai pelo i3lock (o loginctl só bloqueia se houver um bloqueador ouvindo, ex.: xss-lock).
- * @param {import('./wm/detect').WmKind} wm
+ * Bloquear a tela, por desktop. O loginctl só bloqueia se houver um bloqueador ouvindo (KDE e GNOME têm; no i3 e no Openbox, ex.: xss-lock).
+ * @param {import('./wm/detect').WmKind} wm @returns {Command[]}
+ */
+function lockCommands(wm) {
+  const loginctl = { cmd: 'loginctl', args: ['lock-session'] }
+  switch (wm) {
+    case 'i3': return [{ cmd: 'i3lock', args: ['-c', '000000'] }, loginctl] // o cinnamon-screensaver existiria no Mint e não faria nada
+    case 'xfce': return [{ cmd: 'xflock4', args: [] }, loginctl]
+    case 'mate': return [{ cmd: 'mate-screensaver-command', args: ['--lock'] }, loginctl]
+    case 'kde': case 'gnome': case 'gala': case 'openbox': return [loginctl]
+    default: return [{ cmd: 'cinnamon-screensaver-command', args: ['--lock'] }, loginctl]
+  }
+}
+
+/**
+ * Sair da sessão, por desktop: sempre o pedido normal ao gerenciador da sessão, nunca à força. Sem comando conhecido, lista vazia (só uma linha no log).
+ * @param {import('./wm/detect').WmKind} wm @param {string} desktop XDG_CURRENT_DESKTOP @returns {Command[]}
+ */
+function signoutCommands(wm, desktop) {
+  switch (wm) {
+    case 'i3': return [{ cmd: 'i3-msg', args: ['exit'] }]
+    case 'cinnamon': return [{ cmd: 'cinnamon-session-quit', args: ['--logout', '--no-prompt'] }, { cmd: 'gnome-session-quit', args: ['--logout', '--no-prompt'] }]
+    case 'gnome': case 'gala': return [{ cmd: 'gnome-session-quit', args: ['--logout', '--no-prompt'] }]
+    case 'xfce': return [{ cmd: 'xfce4-session-logout', args: ['--logout'] }]
+    case 'mate': return [{ cmd: 'mate-session-save', args: ['--logout'] }]
+    // o mesmo método do Plasma 5.18 ao 6; não há programa próprio para isso
+    case 'kde': return [
+      { cmd: 'dbus-send', args: ['--session', '--type=method_call', '--dest=org.kde.Shutdown', '/Shutdown', 'org.kde.Shutdown.logout'] },
+      { cmd: 'gdbus', args: ['call', '--session', '--dest', 'org.kde.Shutdown', '--object-path', '/Shutdown', '--method', 'org.kde.Shutdown.logout'] },
+    ]
+    // Só quando o Openbox é a sessão: no LXQt e no LXDE ele é só o WM, e fechá-lo deixaria a sessão sem gerenciador de janelas
+    case 'openbox': return !desktop || /openbox/i.test(desktop) ? [{ cmd: 'openbox', args: ['--exit'] }] : []
+    default: return []
+  }
+}
+
+/** Configurações do próprio desktop: vai para o começo da lista. No i3, no Cinnamon e em WM desconhecido a lista fica como está */
+const OWN_SETTINGS = /** @type {Partial<Record<import('./wm/detect').WmKind, Command>>} */ ({
+  xfce: { cmd: 'xfce4-settings-manager', args: [], name: 'Configurações do Xfce' },
+  kde: { cmd: 'systemsettings', args: [], name: 'Configurações do KDE' },
+  gnome: { cmd: 'gnome-control-center', args: [], name: 'Configurações do GNOME' },
+  gala: { cmd: 'gnome-control-center', args: [], name: 'Configurações do GNOME' },
+  mate: { cmd: 'mate-control-center', args: [], name: 'Configurações do MATE' },
+})
+
+/**
+ * Candidatos por atalho.
+ * @param {import('./wm/detect').WmKind} wm @param {string} [desktop] XDG_CURRENT_DESKTOP
  * @returns {Record<string, Command[]>}
  */
-function launchTable(wm) {
-  // No i3 o cinnamon-screensaver não roda (o comando existiria no Mint e não faria nada)
-  const lock = wm === 'i3'
-    ? [{ cmd: 'i3lock', args: ['-c', '000000'] }, { cmd: 'loginctl', args: ['lock-session'] }]
-    : [{ cmd: 'cinnamon-screensaver-command', args: ['--lock'] }, { cmd: 'loginctl', args: ['lock-session'] }]
-  // Sair da sessão: o i3 sai pelo i3-msg; nos outros, o cinnamon-session-quit
-  const signout = wm === 'i3'
-    ? [{ cmd: 'i3-msg', args: ['exit'] }]
-    : [{ cmd: 'cinnamon-session-quit', args: ['--logout', '--no-prompt'] }, { cmd: 'gnome-session-quit', args: ['--logout', '--no-prompt'] }]
-  return {
+function launchTable(wm, desktop = process.env.XDG_CURRENT_DESKTOP || '') {
+  const lock = lockCommands(wm)
+  const signout = signoutCommands(wm, desktop)
+  const own = OWN_SETTINGS[wm]
+  /** @type {Record<string, Command[]>} */
+  const table = {
     // Config., Tarefas e Captura: a ordem decide o padrão (o 1º que existir). Os do fim (spectacle, ksnip, plasma-systemmonitor) só entram
     // por escolha em "Programas conhecidos" (resolveButtonLaunch) ou quando nenhum de antes existe; `name` é o que a interface mostra
     settings: [
@@ -75,6 +117,8 @@ function launchTable(wm) {
       { cmd: 'gnome-control-center', args: ['bluetooth'] },
     ],
   }
+  if (own) table.settings = [own, ...table.settings.filter((c) => c.cmd !== own.cmd)]
+  return table
 }
 
 /**

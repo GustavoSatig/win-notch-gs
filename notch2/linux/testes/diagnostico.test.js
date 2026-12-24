@@ -152,6 +152,7 @@ test('log: só as linhas da lista de permissão saem; nome de projeto, app, tela
   assert.equal(show("Dock: app sem .desktop, não dá para abrir"), null)
   assert.equal(show('watch /home/ana/x: Error: ENOENT'), null)
   assert.equal(show('linha nova que ninguém conhece'), null)
+  for (const m of ['Painéis: topo 28 px, base 40 px', 'Limites do desktop: dock não, reserva sim', 'Reserva: o gerenciador de janelas não aceitou']) assert.equal(show(m), m)
   assert.equal(d.safeLogLine('linha sem data'), null)
   assert.equal(show('WM: Mutter (Muffin) (cinnamon); compositor: sim; i3 ipc: -'), 'WM: Mutter (Muffin) (cinnamon); compositor: sim; i3 ipc: não')
   assert.equal(show('WM: i3 (i3); compositor: não; i3 ipc: /run/user/1000/i3/ipc-socket.9'), 'WM: i3 (i3); compositor: não; i3 ipc: sim')

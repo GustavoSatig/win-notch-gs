@@ -62,6 +62,22 @@ async function hasCompositor(conn) {
   return (await conn.selectionOwner('_NET_WM_CM_S0')) !== 0
 }
 
+/** Desktops que sempre sobem com compositor: no início automático ele pode aparecer um pouco depois do WM (no KDE dá para desligar) */
+const COMPOSITED = ['cinnamon', 'gnome', 'gala', 'kde']
+
+/**
+ * hasCompositor, esperando até `timeoutMs` nos desktops de COMPOSITED: a janela nasce opaca ou transparente e não muda depois.
+ * @param {import('./x11').XConnection} conn @param {WmKind} kind @param {{ timeoutMs?: number, stepMs?: number }} [options]
+ */
+async function waitCompositor(conn, kind, { timeoutMs = 3000, stepMs = 200 } = {}) {
+  const deadline = Date.now() + (COMPOSITED.includes(kind) ? timeoutMs : 0)
+  for (;;) {
+    if (await hasCompositor(conn)) return true
+    if (Date.now() >= deadline) return false
+    await sleep(stepMs)
+  }
+}
+
 /** Tipo da sessão pelo ambiente. 'unknown' = sem XDG_SESSION_TYPE ou com outro valor (ex.: "tty" de quem abre o X pelo startx) @param {NodeJS.ProcessEnv} [env] @returns {SessionKind} */
 function sessionKind(env = process.env) {
   const t = String(env.XDG_SESSION_TYPE || '').toLowerCase()
@@ -81,4 +97,4 @@ async function supportedHints(conn) {
   return new Set(HINTS.filter((_name, i) => listed.has(atoms[i])))
 }
 
-module.exports = { classifyWm, detectWm, hasCompositor, sessionKind, isXwayland, supportedHints, HINTS }
+module.exports = { classifyWm, detectWm, hasCompositor, waitCompositor, sessionKind, isXwayland, supportedHints, HINTS }

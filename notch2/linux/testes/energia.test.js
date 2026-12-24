@@ -268,7 +268,7 @@ test('main.js: rotas powerAsk, powerNow e remotePowerCancel; canHibernate nas ca
   assert.match(src, /case 'powerAsk': power\.ask\(msg\.action\)/)
   assert.match(src, /case 'powerNow': power\.now\(\)/)
   assert.match(src, /case 'remotePowerCancel': power\.cancel\(\)/)
-  assert.match(src, /canHibernate(, dockWindow: dockWindowAvailable)? \}\)\)/)
+  assert.match(src, /send\(buildCapabilities\(\{[^}]*\bcanHibernate,[^}]*dockWindow: dockWindowAvailable/)
   assert.match(src, /power\.onFullscreen\(hide\)/)
   assert.match(src, /power\.stop\(\)/)
   assert.match(src, /launch: \(t\) => launchGuarded\(t\), gameOn/)

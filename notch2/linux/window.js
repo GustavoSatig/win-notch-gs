@@ -217,7 +217,7 @@ function createNotchWindow(o) {
 
   /**
    * Tela cheia na tela do notch: some (o painel recolhe por `pointer`); ao sair, volta sem pegar o foco.
-   * No i3, mapear de novo é uma janela nova para ele: reaplica sticky, sem borda e a posição.
+   * Mapear de novo é uma janela nova para o WM: reaplica "todas as áreas" (no i3: sticky e sem borda) e a posição.
    * @param {boolean} hide
    */
   async function setHidden(hide) {
@@ -235,6 +235,7 @@ function createNotchWindow(o) {
     win.showInactive()
     if (conn) await conn.setInputHint(xid, false).catch((e) => log(`WM_HINTS: ${e}`))
     if (wm.kind === 'i3') await i3Command('sticky enable, border none')
+    else win.setVisibleOnAllWorkspaces(true) // Openbox e KWin esquecem "todas as áreas" ao esconder a janela
     await place()
     if (panelOpen) setPanelOpen(true)
   }

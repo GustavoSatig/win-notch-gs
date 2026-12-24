@@ -10,6 +10,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { execFile } = require('node:child_process')
 const { XConnection, decodeStringList, parseWmHints } = require('./wm/x11')
+const { DOCKS, SHELL_PANELS, strutOf } = require('./panels')
 const { detectWm, sessionKind, isXwayland, supportedHints, HINTS } = require('./wm/detect')
 
 const TIMEOUT_MS = 3000
@@ -20,12 +21,8 @@ const ALL_DESKTOPS = 0xffffffff
 const NOTCH_CLASS = 'notch-linux'
 const APPARMOR_FILE = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns'
 
-/** Outros docks: classe da janela (minúscula) -> nome impresso */
-const DOCKS = new Map([['plank', 'plank'], ['cairo-dock', 'cairo-dock'], ['docky', 'docky'], ['latte-dock', 'latte-dock'], ['lattedock', 'latte-dock']])
 /** Compositores conhecidos: só estes nomes são impressos (o nome vem de uma janela) */
 const COMPOSITORS = ['picom', 'compton', 'xcompmgr', 'compiz', 'xfwm4', 'muffin', 'gala', 'gnome shell', 'mutter', 'kwin', 'marco']
-/** Desktops que desenham o painel dentro do próprio shell, sem janela de painel */
-const SHELL_PANELS = ['cinnamon', 'gnome', 'gala']
 
 /**
  * @typedef {{ x: number, y: number, width: number, height: number }} Rect
@@ -98,12 +95,6 @@ async function classedWindows(conn) {
     return { id, classes: p ? decodeStringList(p.data).map((c) => c.toLowerCase()) : [] }
   }))
   return read.filter((w) => w.classes.length)
-}
-
-/** Strut da janela: [left, right, top, bottom, ...] @param {XConnection} conn @param {number} id */
-async function strutOf(conn, id) {
-  const partial = await conn.getCardinals(id, '_NET_WM_STRUT_PARTIAL')
-  return partial.length ? partial : conn.getCardinals(id, '_NET_WM_STRUT')
 }
 
 /** @param {XConnection} conn @param {number} id @returns {Promise<NotchWindow | null>} null = janela auxiliar do Electron, sem tipo */

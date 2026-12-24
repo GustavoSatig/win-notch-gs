@@ -21,9 +21,13 @@ const DRAG_GRACE_MS = 300 // o botão pode ainda não aparecer apertado logo no 
 /**
  * @typedef {'notch' | 'dock'} Layout
  * @typedef {{ left: number, top: number, width: number, bottom: number }} Area tela do notch em DIPs; bottom = base útil
+ * @typedef {{ top: number, bottom: number }} Edges painéis de outros programas na tela do notch (DIPs); no i3 sempre zero
  * @typedef {{ x: number, y: number, floating: boolean, up: boolean }} Place centro (x) e topo do notch (y), em DIPs
  * @typedef {{ x: number, y: number, floating: boolean }} SavedPlace fração da tela (0 a 1)
  */
+
+/** @type {Edges} */
+const NO_EDGES = { top: 0, bottom: 0 }
 
 /** @param {Layout} layout */
 function layoutMetrics(layout) {
@@ -31,19 +35,21 @@ function layoutMetrics(layout) {
 }
 
 /**
- * Área da tela para o notch: topo e laterais da tela inteira (o notch fica por cima das barras), base = base útil.
+ * Área da tela para o notch: topo e laterais da tela inteira (no i3 o notch fica por cima das barras), base = base útil.
+ * Fora do i3 os painéis de outros programas saem da área: o notch começa abaixo do de cima e o dock para acima do de baixo.
  * A reserva do próprio dock não conta (senão ele subiria sozinho a cada reserva): devolve o que a área útil já perdeu por ela.
  * @param {{ bounds: { x: number, y: number, width: number, height: number }, workArea: { x: number, y: number, width: number, height: number } }} screen
  * @param {number} [reservedDip] o que o notch reservou na base (DIPs)
+ * @param {Edges} [panels]
  * @returns {Area}
  */
-function screenArea(screen, reservedDip = 0) {
+function screenArea(screen, reservedDip = 0, panels = NO_EDGES) {
   const b = screen.bounds
   const w = screen.workArea
   const fullBottom = b.y + b.height
   const workBottom = Math.min(fullBottom, w.y + w.height)
   const giveBack = Math.min(Math.max(0, reservedDip), Math.max(0, fullBottom - workBottom))
-  return { left: b.x, top: b.y, width: b.width, bottom: workBottom + giveBack }
+  return { left: b.x, top: b.y + panels.top, width: b.width, bottom: Math.min(workBottom + giveBack, fullBottom - panels.bottom) }
 }
 
 /**
@@ -56,12 +62,12 @@ function dockStripDip(zoom) {
 
 /**
  * Área do NOTCH em Os dois: a base é a de cima da faixa do dock (reservada ou não), sem devolver o que a reserva tirou.
- * @param {Parameters<typeof screenArea>[0]} screen @param {number} zoom @returns {Area}
+ * @param {Parameters<typeof screenArea>[0]} screen @param {number} zoom @param {Edges} [panels] @returns {Area}
  */
-function areaAboveDock(screen, zoom) {
-  const a = screenArea(screen, 0)
+function areaAboveDock(screen, zoom, panels = NO_EDGES) {
+  const a = screenArea(screen, 0, panels)
   const fullBottom = screen.bounds.y + screen.bounds.height
-  return { ...a, bottom: Math.max(a.top, Math.min(a.bottom, fullBottom - dockStripDip(zoom))) }
+  return { ...a, bottom: Math.max(a.top, Math.min(a.bottom, fullBottom - panels.bottom - dockStripDip(zoom))) }
 }
 
 /**

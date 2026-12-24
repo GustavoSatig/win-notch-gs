@@ -9,6 +9,7 @@
 # Casos: 1 instala · 2 de novo, nada a fazer · 3 versão nova sem baixar o Electron · 4 sha errado recusa · 5 tar maligno recusa
 #        6 migração do ~/note-setup (i3 intocado) · 7 --so-verificar · 8 --desinstalar · 9 Wayland recusa
 #        10 notch.sh --reabrir (SIGTERM e à força) · 11 hooks sem node (Electron como node) · 12 pacote com node_modules de verdade
+#        14 --diagnostico (Wayland, sem instalação, com instalação) · 15 notch.sh em Wayland · 16 dica do AppArmor
 set -u
 
 AQUI=$(cd "$(dirname "$0")" && pwd)
@@ -46,7 +47,7 @@ sem_texto() { if printf '%s' "$2" | grep -Fq -- "$3"; then nok "$1 (achei '$3')"
 caso() { echo; echo "== $*"; }
 
 # ---------- Ambiente isolado ----------
-unset DISPLAY XDG_SESSION_TYPE XDG_CONFIG_HOME NOTCH_DATA_DIR NOTCH_INSTALL_DIR NOTCH_APP_DIR NOTCH_NODE_CMD ELECTRON_RUN_AS_NODE FAKE_IGNORA_TERM
+unset DISPLAY XDG_SESSION_TYPE XDG_CONFIG_HOME NOTCH_DATA_DIR NOTCH_INSTALL_DIR NOTCH_APP_DIR NOTCH_NODE_CMD ELECTRON_RUN_AS_NODE FAKE_IGNORA_TERM NOTCH_XWAYLAND NOTCH_APPARMOR_ARQ XDG_CURRENT_DESKTOP
 export NOTCH_SEM_ABRIR=1
 export FAKE_LOG="$T/fake.log"
 : > "$FAKE_LOG"
@@ -182,7 +183,7 @@ igual "instalacao.json: hooks" instalados "$(json "$DATA/instalacao.json" claude
 tem_texto "diz que o i3 precisa da linha (sem config do i3)" "$OUT" "exec --no-startup-id \"$INSTALL/notch\""
 sem_texto "não abriu o notch (sem abrir)" "$(cat "$FAKE_LOG")" "abriu|"
 DIAG=$("$INSTALL/notch" --diagnostico 2>&1)
-tem_texto "notch --diagnostico diz pacote" "$DIAG" "Instalação: pacote v9.9.9 em $INSTALL"
+tem_texto "notch --diagnostico diz pacote (a pasta pessoal sai como ~)" "$DIAG" "Instalação: pacote v9.9.9 em ~/.local/share/gustavo-notch"
 echo '{"hook_event_name":"SessionStart","session_id":"teste-hook","cwd":"/tmp"}' | "$INSTALL/atual/notch/claude/notch-node" "$INSTALL/atual/notch/claude/hook.js" SessionStart >/dev/null 2>&1
 igual "o hook roda pelo notch-node do pacote (sai com 0)" 0 "$?"
 
@@ -489,6 +490,107 @@ igual "--so-verificar por HTTP (wget)" '{"atual":null,"nova":"9.9.10","tag":"v9.
 OUT=$(PATH="$BIN2" NOTCH_RELEASE_BASE="$HTTP_BASE" NOTCH_RELEASE_API="$HTTP_API" "$SH" "$INSTALADOR" 2>&1 </dev/null); RC=$?
 igual "instala por HTTP (wget)" 0 "$RC"
 igual "atual -> 9.9.10 (wget)" "versoes/9.9.10" "$(leitura "$INSTALL/atual")"
+
+# ============================================================
+caso "14. --diagnostico: não baixa, não grava, roda em Wayland e sem instalação"
+usar_home "$T/h14"
+# lista_home: tudo que existe na pasta pessoal, com tamanho e data
+lista_home() { find "$HOME" -printf '%p %s %T@\n' | sort; }
+ANTES=$(lista_home)
+mkdir -p "$T/tmp14"
+OUT=$(TMPDIR="$T/tmp14" NOTCH_RELEASE_BASE="file:///nao-existe" NOTCH_RELEASE_API="file:///nao-existe" XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=X-Cinnamon "$SH" "$INSTALADOR" --diagnostico 2>&1 </dev/null); RC=$?
+igual "Wayland, sem instalação: saiu com 0" 0 "$RC"
+tem_texto "diz a sessão" "$OUT" "sessão: wayland; XWayland: não sei; desktop: X-Cinnamon"
+tem_texto "lista o Wayland como problema, com a sessão a escolher" "$OUT" "escolha a sessão 'Cinnamon'"
+tem_texto "sem instalação" "$(printf '%s' "$OUT" | tail -n 1)" "nenhum"
+for rotulo in "distro: " "sessões instaladas: X11: " "WM: " "telas: " "outros docks: " "sandbox: restrição do AppArmor "; do tem_texto "rótulo '$rotulo'" "$OUT" "  $rotulo"; done
+igual "nada foi criado nem mudado na pasta pessoal" "$ANTES" "$(lista_home)"
+confere "nenhuma pasta temporária" test -z "$(ls -A "$T/tmp14")"
+sem_texto "sem a pasta pessoal" "$OUT" "$HOME"
+sem_texto "sem o nome da máquina" "$OUT" "$(uname -n)"
+OUT=$(cat "$INSTALADOR" | XDG_SESSION_TYPE=x11 "$SH" -s -- --diagnostico 2>&1); RC=$?
+igual "pelo pipe (cat | sh -s -- --diagnostico)" 0 "$RC"
+sem_texto "em X11 o Wayland não é problema" "$OUT" "a sessão é Wayland"
+# máquina ARM, sem curl nem unzip
+BIN14="$T/bin-arm"; mkdir -p "$BIN14"
+for c in id ps sed grep sort tr cut head cat getconf tar sha256sum mktemp readlink; do p=$(command -v "$c") && ln -sf "$p" "$BIN14/$c"; done
+printf '#!/bin/sh\nif [ "$1" = -m ]; then echo aarch64; else echo 6.8.0; fi\n' > "$BIN14/uname"; chmod +x "$BIN14/uname"
+OUT=$(PATH="$BIN14" "$SH" "$INSTALADOR" --diagnostico 2>&1 </dev/null); RC=$?
+igual "ARM: saiu com 0" 0 "$RC"
+tem_texto "ARM: diz que não há pacote" "$OUT" "só há pacote para x86_64 (esta máquina é aarch64)"
+tem_texto "ARM: diz o que falta" "$OUT" "para instalar, falta: curl unzip"
+# com o notch instalado: chama o diagnóstico dele
+api v9.9.9
+instalar
+instalar --diagnostico
+igual "com instalação: saiu com 0" 0 "$RC"
+tem_texto "chama o diagnóstico do notch instalado" "$OUT" "Janela do notch"
+tem_texto "a pasta pessoal vira ~" "$OUT" "Instalação: pacote v9.9.9 em ~/"
+sem_texto "o diagnóstico inteiro não tem a pasta pessoal" "$OUT" "$HOME"
+rm "$INSTALL/atual/notch2/linux/diag-desktop.js"
+instalar --diagnostico
+tem_texto "versão antiga: não roda o diagnóstico dela" "$OUT" "versão antiga: atualize"
+sem_texto "versão antiga: nada do diagnóstico dela" "$OUT" "Uso do limite"
+
+# ============================================================
+caso "15. notch.sh em Wayland: avisa e sai com 3"
+usar_home "$T/h15"
+api v9.9.9
+instalar
+BIN15="$T/bin-avisos"; mkdir -p "$BIN15"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/avisos.log"\n' "$T" > "$BIN15/notify-send"
+printf '#!/bin/sh\necho "GNOME Shell ${FAKE_GNOME}"\n' > "$BIN15/gnome-shell"
+printf '#!/bin/sh\necho "plasmashell ${FAKE_PLASMA}"\n' > "$BIN15/plasmashell"
+chmod +x "$BIN15"/*
+: > "$FAKE_LOG"
+# em_wayland <desktop> [variável=valor...]: tenta abrir o notch numa sessão Wayland
+em_wayland() { local desk=$1; shift; OUT=$(env PATH="$BIN15:$PATH" XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP="$desk" "$@" "$INSTALL/notch" 2>&1 </dev/null); RC=$?; }
+em_wayland X-Cinnamon
+igual "saiu com 3" 3 "$RC"
+tem_texto "diz a sessão a escolher" "$OUT" "escolha a sessão 'Cinnamon'"
+sem_texto "não abriu o Electron" "$(cat "$FAKE_LOG")" "abriu|"
+for _ in $(seq 1 20); do [ -s "$T/avisos.log" ] && break; sleep 0.1; done
+tem_texto "mandou a notificação" "$(cat "$T/avisos.log" 2>/dev/null)" "O notch não funciona no Wayland"
+em_wayland ubuntu:GNOME FAKE_GNOME=50.1
+tem_texto "GNOME 50: não tem mais sessão X11" "$OUT" "O GNOME 50 em diante não tem mais sessão X11"
+em_wayland ubuntu:GNOME FAKE_GNOME=46.0
+tem_texto "GNOME 46: a sessão a escolher" "$OUT" "Ubuntu on Xorg"
+em_wayland KDE FAKE_PLASMA=6.8.0
+tem_texto "Plasma 6.8: não tem mais sessão X11" "$OUT" "O KDE Plasma 6.8 em diante não tem mais sessão X11"
+em_wayland KDE FAKE_PLASMA=6.7.4
+tem_texto "Plasma 6.7: a sessão a escolher" "$OUT" "Plasma (X11)"
+OUT=$(XDG_SESSION_TYPE=wayland "$INSTALL/notch" --diagnostico 2>&1 </dev/null); RC=$?
+igual "--diagnostico continua passando em Wayland" 0 "$RC"
+NOTCH_XWAYLAND=1 XDG_SESSION_TYPE=wayland "$INSTALL/notch" >/dev/null 2>&1 &
+disown
+for _ in $(seq 1 30); do [ -s "$DATA/notch-linux.pid" ] && break; sleep 0.1; done
+PID15=$(cat "$DATA/notch-linux.pid" 2>/dev/null); PIDS_FAKE="$PIDS_FAKE $PID15"
+confere "NOTCH_XWAYLAND=1 abre assim mesmo" test -n "$PID15"
+
+# ============================================================
+caso "16. O notch não abre e o AppArmor restringe: mostra o perfil"
+usar_home "$T/h16"
+echo 1 > "$T/apparmor-1"; echo 0 > "$T/apparmor-0"
+api v9.9.9
+instalar
+# abrir_com <arquivo do AppArmor>: reinstala abrindo o notch (DISPLAY falso: o Electron é o do teste)
+abrir_com() { rm -f "$INSTALL/notch"; OUT=$(env -u NOTCH_SEM_ABRIR DISPLAY=:987 NOTCH_APPARMOR_ARQ="$1" "$SH" "$INSTALADOR" 2>&1 </dev/null); RC=$?; }
+abrir_com "$T/apparmor-1"
+PID16=$(cat "$DATA/notch-linux.pid" 2>/dev/null); PIDS_FAKE="$PIDS_FAKE $PID16"
+igual "o notch abriu: saiu com 0" 0 "$RC"
+sem_texto "o notch abriu: sem dica" "$OUT" "apparmor_parser"
+kill -9 "$PID16" 2>/dev/null
+# Electron que morre na hora, como o Chromium sem permissão para o sandbox
+EL16="$INSTALL/electron/$EV_A/electron"
+mv "$EL16" "$EL16.bom"
+printf '#!/bin/sh\nif [ "$ELECTRON_RUN_AS_NODE" = 1 ]; then exec "$NODE_REAL" "$@"; fi\nexit 133\n' > "$EL16"; chmod +x "$EL16"
+abrir_com "$T/apparmor-1"
+igual "o notch não abriu: a instalação sai com 0 mesmo assim" 0 "$RC"
+tem_texto "mostra o perfil para o Electron desta instalação" "$OUT" "profile gustavo-notch \"$INSTALL/electron/*/electron\" flags=(unconfined) {"
+tem_texto "mostra o comando" "$OUT" "sudo apparmor_parser -r /etc/apparmor.d/gustavo-notch"
+sem_texto "nunca sugere --no-sandbox" "$OUT" "no-sandbox"
+abrir_com "$T/apparmor-0"
+sem_texto "sem a restrição: nenhuma dica" "$OUT" "apparmor_parser"
 
 # ============================================================
 caso "12. Pacote com node_modules de verdade (opcional)"

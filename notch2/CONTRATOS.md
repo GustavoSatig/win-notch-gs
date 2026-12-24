@@ -738,7 +738,7 @@ Um host novo (Linux) implementa os mesmos 13 módulos com o que tiver (MPRIS no 
 
 ## 8. Host Linux (Electron, i3 em X11)
 
-Implementado nas fases Linux L1, L2 e L3 em `notch2/linux/` (plano: `docs/planos/fase-linux.md`). Roda a mesma `ui/dist` numa janela do Electron e fala o mesmo contrato de mensagens e arquivos; a interface só ganhou o adaptador de transporte `electron`. Alvo: Linux Mint com **i3** (X11); o Cinnamon abre a janela, mas não é critério de aceite. Wayland não é suportado (o `notch.sh` força `--ozone-platform=x11`). Instalação e uso: `notch2/linux/LEIAME.md`.
+Implementado nas fases Linux L1, L2 e L3 em `notch2/linux/` (plano: `docs/planos/fase-linux.md`). Roda a mesma `ui/dist` numa janela do Electron e fala o mesmo contrato de mensagens e arquivos; a interface só ganhou o adaptador de transporte `electron`. Alvo: Linux Mint com **i3** (X11); o Cinnamon abre a janela, mas não é critério de aceite. Wayland não é suportado: com `XDG_SESSION_TYPE=wayland` o `notch.sh` avisa e sai com 3 (8.10); em X11 ele força `--ozone-platform=x11`. Instalação e uso: `notch2/linux/LEIAME.md`.
 
 O que já existe: L1 (esqueleto) entrega janela, foco, capacidades, `config.json`, Claude Code (sessões, pedidos de permissão, resposta, som, foco no VS Code) e os ajustes. L2 entrega mídia, aba Note (volume, brilho, Wi-Fi, Bluetooth, CPU/RAM/GPU, bateria, acessórios, atalhos), as telas de Som, Rede e Bluetooth, fila (`queue`), uso (`usage`) e agentes (8.6). L3 entrega Modo Dock com reserva de espaço, aba Apps, arrastar/ilha/outra tela, tela cheia e Modo Jogo simples (8.8). Agenda, Docker, bandeja e layout de teclado ficam fora: o host ignora essas mensagens (uma linha no log por tipo).
 
@@ -886,6 +886,37 @@ Mesmas mensagens do host do Windows (seção 2.11 e plano `docs/planos/acabament
 - **Capacidades:** `powerCountdown` = `true` sempre; `hibernate` = logind `org.freedesktop.login1.Manager.CanHibernate` (barramento do sistema, `/org/freedesktop/login1`) respondeu `yes`. `challenge`, `no`, `na`, erro ou 2 s sem resposta = `false`. Lido **uma vez** no começo do host (`dbus.js` › `logindCan`); o `ready` espera o que faltar dos 2 s antes de mandar `capabilities`.
 - **Log:** `Energia: hibernar disponível` ou `indisponível (logind: <resposta>)` uma vez; `Energia: <ação> em 10 s (notch)`; `Energia: <ação> (notch)`; `Energia: <ação> agora (notch)`; `Energia: <ação> cancelada (<motivo>)`.
 - **Testes:** `linux/testes/energia.test.js` (relógio, timer, lançador e barramento falsos; nada desliga de verdade). Roteiro no notch real (só para quem estiver num Linux de verdade): abrir o menu de energia, Reiniciar… e Cancelar na contagem; deixar a contagem de Desligar acontecer só em máquina que pode desligar.
+
+### 8.10 Tipo do desktop, aviso de Wayland e `--diagnostico`
+
+- **Tipo do WM (`WmKind`, `wm/detect.js`):** `i3`, `cinnamon`, `xfce`, `kde`, `gnome`, `mate`, `openbox`, `gala` ou `other`, por um trecho de `_NET_WM_NAME` (o `i3` só pelo nome exato). `muffin` e `gala` são testados antes de `mutter`: o Muffin se anuncia como "Mutter (Muffin)". Só `i3` muda o comportamento do host; os outros tipos aparecem no log e no diagnóstico.
+- **Wayland:** com `XDG_SESSION_TYPE=wayland` o `notch.sh` não abre: diz no terminal qual sessão X11 escolher naquele desktop (ou que o GNOME 50 e o Plasma 6.8 em diante não têm mais), manda o mesmo texto pelo `notify-send`, se existir, e **sai com 3**. O `instalar-linux.sh` recusa com a mesma frase (função `dica_x11`, igual nos dois arquivos). `NOTCH_XWAYLAND=1` pula o bloqueio nos dois, sem garantia. Sem `XDG_SESSION_TYPE` (ou com `tty`, de quem usa `startx`) nada é bloqueado.
+- **`notch.sh --diagnostico`** (`diagnostico.js` + `diag-desktop.js`): só leitura, não abre janela, funciona em Wayland. A parte do desktop leva no máximo 3 s; o que não chegou a tempo sai como "não sei".
+- **`instalar-linux.sh --diagnostico`:** roda antes de qualquer conferência, em Wayland, em ARM e sem o notch instalado; não baixa, não grava e não cria pasta temporária. Imprime as linhas de "Desktop" que dá para saber sem falar com o X, os problemas e, se há um pacote instalado, o `notch --diagnostico` dele (só das versões que têm o `diag-desktop.js`: as antigas imprimiam nome de usuário e de projeto).
+
+Texto do desktop (rótulos fixos; "não sei" quando falta):
+
+```
+Desktop
+  distro: <PRETTY_NAME>; kernel <versão>; <arquitetura>; <glibc>
+  sessão: x11 | wayland | não sei; XWayland: sim | não | não sei; desktop: <XDG_CURRENT_DESKTOP>
+  sessões instaladas: X11: <nomes>; Wayland: <nomes>
+  WM: <_NET_WM_NAME> (<tipo>); compositor: sim (<nome>) | não
+  telas: 1920x1200+0+0, ...; escala <n>; área útil <retângulo>
+  outros docks: plank, cairo-dock, docky, latte-dock | nenhum; painéis: topo N px, base N px
+  o WM não anuncia: <dicas EWMH que faltam>
+  sandbox: restrição do AppArmor sim | não
+Janela do notch
+  notch: <tipo>, <posição>, por cima sim|não, todas as áreas sim|não, foco desligado sim|não, reserva N px
+Problemas achados
+  - <uma linha por problema> | nenhum
+```
+
+"Os dois" acrescenta uma linha `dock:` igual à `notch:`. "por cima" é o que a janela declara (tipo ou `_NET_WM_STATE_ABOVE`), não a ordem na tela.
+
+- **Privacidade:** a saída inteira do `notch.sh --diagnostico` passa por `redact()` (pasta pessoal → `~`, usuário → `<usuário>`, máquina → `<máquina>`; nomes padrão de live CD e distro, como `mint` e `ubuntu`, ficam). Nunca saem título nem classe de janela (docks e compositores só de uma lista fixa), nome de monitor ou rede. As linhas do log passam por **lista de permissão** (`LOG_ALLOWED`): mensagem nova do log só aparece no diagnóstico se for acrescentada lá; dos erros sai só a área e o tipo ou código.
+- **Sandbox do Ubuntu:** onde `/proc/sys/kernel/apparmor_restrict_unprivileged_userns` é `1`, o instalador espera até 8 s depois de abrir por um notch vivo (`notch-linux.pid`). Sem ele, imprime um perfil do AppArmor para a pessoa decidir se aplica (`sudo`). Nunca bloqueia a instalação nem abre com `--no-sandbox`.
+- **Testes:** `diag-desktop.test.js` (X falso), `diagnostico.test.js` (dado pessoal plantado), `wm.test.js` e os casos 14 a 16 do `instalar-linux.test.sh`.
 
 Para escrever **outro** host (ex.: Tauri, Wayland com layer-shell): (1) implementar o transporte (seção 1), (2) mandar `capabilities` com `false` para o que não existir, (3) ler e escrever os arquivos da seção 3 na pasta de `dataDir()`. Wayland não deixa capturar tecla global nem listar janelas sem o IPC do compositor, e o GNOME não implementa `wlr-layer-shell`.
 
@@ -1101,10 +1132,10 @@ Comando (anexo `instalar-linux.sh` da release; POSIX `sh`/dash, tudo dentro de `
 curl -fsSL https://github.com/GustavoSatig/win-notch-gs/releases/latest/download/instalar-linux.sh | sh
 ```
 
-- **Opções:** `--versao vX.Y.Z` (ou `X.Y.Z`: instala ou volta para uma versão; não usa a API), `--so-verificar`, `--desinstalar [--apagar-dados]`, `--sem-abrir`, `--ajuda`.
-- **Variáveis:** `NOTCH_INSTALL_DIR` (padrão `${XDG_DATA_HOME:-~/.local/share}/gustavo-notch`; caminho absoluto), `NOTCH_DATA_DIR` (dados; padrão `${XDG_STATE_HOME:-~/.local/state}/gustavo-notch`), `NOTCH_RELEASE_API` (JSON da release; padrão `releases/latest`), `NOTCH_RELEASE_BASE` (base dos anexos, `<base>/<tag>/<nome>`; aceita `file://` nos testes), `NOTCH_SEM_ABRIR=1` (igual a `--sem-abrir`), `NOTCH_CLAUDE_SETTINGS` (settings.json do Claude Code; sem ele só mexe nos hooks se existir `~/.claude`).
+- **Opções:** `--versao vX.Y.Z` (ou `X.Y.Z`: instala ou volta para uma versão; não usa a API), `--so-verificar`, `--diagnostico` (só leitura, 8.10), `--desinstalar [--apagar-dados]`, `--sem-abrir`, `--ajuda`.
+- **Variáveis:** `NOTCH_INSTALL_DIR` (padrão `${XDG_DATA_HOME:-~/.local/share}/gustavo-notch`; caminho absoluto), `NOTCH_DATA_DIR` (dados; padrão `${XDG_STATE_HOME:-~/.local/state}/gustavo-notch`), `NOTCH_RELEASE_API` (JSON da release; padrão `releases/latest`), `NOTCH_RELEASE_BASE` (base dos anexos, `<base>/<tag>/<nome>`; aceita `file://` nos testes), `NOTCH_SEM_ABRIR=1` (igual a `--sem-abrir`), `NOTCH_CLAUDE_SETTINGS` (settings.json do Claude Code; sem ele só mexe nos hooks se existir `~/.claude`), `NOTCH_XWAYLAND=1` (instala mesmo em sessão Wayland, 8.10), `NOTCH_APPARMOR_ARQ` (só teste: arquivo no lugar do `/proc` do AppArmor).
 - **Pasta da instalação:** `atual` (link simbólico relativo para `versoes/<versão>`, trocado de forma atômica por `ln -s atual.novo` + `mv -T`), `versoes/<versão>` (conteúdo do tar.gz; fica a ativa e a `anterior`), `electron/<versão do Electron>/` (zip oficial extraído) e o lançador `notch` (`exec "$(dirname "$0")/atual/notch2/linux/notch.sh" "$@"`: os `.desktop`, o i3 e o `--reabrir` apontam sempre para ele). `versoes/<v>/electron` é um link relativo `../../electron/<ev>`; o `notch.sh` do pacote acha o Electron por ele. O Electron só é baixado se `electron/<ev>/electron` não existe; os que nenhuma versão guardada usa são apagados no fim.
-- **Fluxo (instalar):** confere `x86_64`, sessão que não seja Wayland e as ferramentas (`curl` ou `wget`, `tar`, `sha256sum`, `unzip` ou `python3`) → descobre a tag (opção ou `"tag_name"` do JSON) → mesma versão já instalada, com o Electron e o lançador no lugar: "nada a fazer" → baixa `notch-linux.tar.gz` e `.sha256` e **confere o sha256** → lista o tar e **recusa** caminho absoluto, `..`, link e arquivo especial → extrai em `versoes/<v>.novo` e roda `sha256sum -c --quiet arquivos.sha256` → `pacote.json` tem de ser `plataforma: linux` e `versao` igual à tag → Electron (sha256 do `pacote.json`) → ativa → hooks → `.desktop` → `instalacao.json` → dica do i3 → aviso da pasta antiga → limpa versões e Electron → abre (`setsid "$INSTALL/notch" --reabrir`, salvo `--sem-abrir`, `NOTCH_SEM_ABRIR` ou sem `DISPLAY`). Qualquer falha antes de "ativa" não deixa nada ativado, e as pastas `.novo` são apagadas na saída.
+- **Fluxo (instalar):** confere `x86_64`, sessão que não seja Wayland e as ferramentas (`curl` ou `wget`, `tar`, `sha256sum`, `unzip` ou `python3`) → descobre a tag (opção ou `"tag_name"` do JSON) → mesma versão já instalada, com o Electron e o lançador no lugar: "nada a fazer" → baixa `notch-linux.tar.gz` e `.sha256` e **confere o sha256** → lista o tar e **recusa** caminho absoluto, `..`, link e arquivo especial → extrai em `versoes/<v>.novo` e roda `sha256sum -c --quiet arquivos.sha256` → `pacote.json` tem de ser `plataforma: linux` e `versao` igual à tag → Electron (sha256 do `pacote.json`) → ativa → hooks → `.desktop` → `instalacao.json` → dica do i3 → aviso da pasta antiga → limpa versões e Electron → abre (`setsid "$INSTALL/notch" --reabrir`, salvo `--sem-abrir`, `NOTCH_SEM_ABRIR` ou sem `DISPLAY`) → onde o AppArmor restringe, confere se abriu (8.10). Qualquer falha antes de "ativa" não deixa nada ativado, e as pastas `.novo` são apagadas na saída.
 - **Hooks:** só com `~/.claude` ou `NOTCH_CLAUDE_SETTINGS`. Roda `notch/claude/instalar-hooks.js` pelo lançador `notch-node` da ligação `atual` com `NOTCH_APP_DIR=<instalação>/atual` e `NOTCH_NODE_CMD=<instalação>/atual/notch/claude/notch-node` (10.3 e 10.4): confere com `--verificar` e **só grava (com backup) se algo muda**. A status line só é regravada se `--verificar` diz `ours` ou `chained` (de qualquer pasta, o que cobre a migração); outra status line nunca é tocada. `instalacao.json` guarda `claude.hooks` (`ok`, `instalados`, `invalido`, `erro`, `sem-claude`) e `claude.statusline` (`ok`, `instalada`, `outra`, `nenhuma`, `erro`, `sem-claude`).
 - **`.desktop`:** `~/.config/autostart/gustavo-notch.desktop` e `~/.local/share/applications/gustavo-notch.desktop` com `Exec="<instalação>/notch"` (o segundo com `--reabrir`).
 - **i3:** o instalador **nunca edita** o config. Lê `~/.config/i3/config` (ou `$XDG_CONFIG_HOME`) e `~/.i3/config`, ignorando comentários: com `gustavo-notch/notch` ou o lançador, diz "ok"; com `notch2/linux/notch.sh`, imprime "Troque a linha N" e a linha nova; com `dex --autostart` e o `dex` instalado, diz que o `.desktop` já abre; senão imprime a linha a acrescentar.

@@ -275,6 +275,32 @@ class XConnection {
     return new Promise((resolve) => this.X.GetSelectionOwner(atom, (/** @type {Error | null} */ err, /** @type {number} */ owner) => resolve(err ? 0 : owner)))
   }
 
+  /** O servidor X tem a extensão? @param {string} name @returns {Promise<boolean>} */
+  hasExtension(name) {
+    return new Promise((resolve) => this.X.QueryExtension(name, (/** @type {Error | null} */ err, /** @type {any} */ ext) => resolve(!err && Boolean(ext && ext.present))))
+  }
+
+  /** Janelas filhas, de baixo para cima (vazio = a janela sumiu) @param {number} win @returns {Promise<number[]>} */
+  children(win) {
+    return new Promise((resolve) => this.X.QueryTree(win, (/** @type {Error | null} */ err, /** @type {any} */ t) => resolve(err || !t ? [] : t.children)))
+  }
+
+  /** A janela está mapeada e visível? null = a janela sumiu @param {number} win @returns {Promise<boolean | null>} */
+  isViewable(win) {
+    return new Promise((resolve) => this.X.GetWindowAttributes(win, (/** @type {Error | null} */ err, /** @type {any} */ a) => resolve(err || !a ? null : a.mapState === 2)))
+  }
+
+  /** Retângulos dos monitores em pixels do X, sem nome nem modelo (Xinerama). Vazio = não deu para ler @returns {Promise<{ x: number, y: number, width: number, height: number }[]>} */
+  async monitors() {
+    if (!await this.hasExtension('XINERAMA')) return []
+    return new Promise((resolve) => {
+      this.X.require('xinerama', (/** @type {Error | null} */ err, /** @type {any} */ ext) => {
+        if (err || !ext) return resolve([])
+        ext.QueryScreens((/** @type {Error | null} */ err2, /** @type {any[]} */ list) => resolve(err2 || !Array.isArray(list) ? [] : list))
+      })
+    })
+  }
+
   close() {
     try { this.X.terminate() } catch {}
   }

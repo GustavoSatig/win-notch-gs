@@ -24,7 +24,7 @@ const POINTER_MS = 150
  * @property {typeof import('electron').BrowserWindow} BrowserWindow
  * @property {import('electron').Screen} screen
  * @property {import('./wm/x11').XConnection | null} conn conexão X (null = sem X: só testes)
- * @property {{ kind: 'i3' | 'cinnamon' | 'other', name: string | null }} wm
+ * @property {{ kind: import('./wm/detect').WmKind, name: string | null }} wm
  * @property {boolean} compositor
  * @property {string} url
  * @property {string} preload

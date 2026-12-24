@@ -13,7 +13,7 @@ const { spawn } = require('node:child_process')
 
 /**
  * Candidatos por atalho. No i3 o bloqueio vai pelo i3lock (o loginctl só bloqueia se houver um bloqueador ouvindo, ex.: xss-lock).
- * @param {'i3' | 'cinnamon' | 'other'} wm
+ * @param {import('./wm/detect').WmKind} wm
  * @returns {Record<string, Command[]>}
  */
 function launchTable(wm) {
@@ -146,7 +146,7 @@ function resolveButtonLaunch(target, choice, { appIds, table, pathVar, exists })
  * Sem `getChoice` (ou sem escolha para o botão) tudo funciona como antes. Com escolha:
  *   getChoice(target) -> { kind, id, name } | null; appExists(id) -> o id está na lista de .desktop; launchApp(id) -> abriu;
  *   onResult({ type: 'launchResult', ... }) -> avisa a interface quando o app escolhido não abriu (e o padrão abre no lugar).
- * @param {{ wm: 'i3' | 'cinnamon' | 'other', log: (m: string) => void, pathVar?: string, exists?: (p: string) => boolean, spawnImpl?: typeof spawn,
+ * @param {{ wm: import('./wm/detect').WmKind, log: (m: string) => void, pathVar?: string, exists?: (p: string) => boolean, spawnImpl?: typeof spawn,
  *   getChoice?: (target: ButtonTarget) => ButtonChoice | null | undefined, appExists?: (id: string) => boolean, launchApp?: (id: string) => boolean, onResult?: (msg: Record<string, unknown>) => void }} deps
  */
 function createLauncher({ wm, log, pathVar = process.env.PATH, exists = fs.existsSync, spawnImpl = spawn, getChoice, appExists, launchApp, onResult }) {

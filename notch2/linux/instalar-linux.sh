@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://github.com/GustavoSatig/win-notch-gs/releases/latest/download/instalar-linux.sh | sh
 #   curl -fsSL .../instalar-linux.sh | sh -s -- --versao v0.7.0        (fixa uma versão)
-#   sh instalar-linux.sh --so-verificar | --desinstalar [--apagar-dados] | --sem-abrir | --ajuda
+#   sh instalar-linux.sh --so-verificar | --diagnostico | --desinstalar [--apagar-dados] | --sem-abrir | --ajuda
 #
 # O que faz: baixa notch-linux.tar.gz e confere o sha256; confere o conteúdo (arquivos.sha256); baixa o Electron oficial
 # (sha256 do pacote.json) só se a versão dele ainda não estiver na pasta; troca a ligação "atual"; instala os hooks do
@@ -11,7 +11,8 @@
 # Pastas: instalação em ${XDG_DATA_HOME:-~/.local/share}/gustavo-notch (atual, versoes/, electron/, notch); dados em
 # ${XDG_STATE_HOME:-~/.local/state}/gustavo-notch (config.json, log, instalacao.json): a atualização nunca mexe nos dados.
 # Variáveis: NOTCH_INSTALL_DIR (pasta da instalação), NOTCH_DATA_DIR (dados), NOTCH_RELEASE_API (JSON da release),
-# NOTCH_RELEASE_BASE (base dos anexos, aceita file://), NOTCH_SEM_ABRIR=1 (igual a --sem-abrir), NOTCH_CLAUDE_SETTINGS (settings.json do Claude).
+# NOTCH_RELEASE_BASE (base dos anexos, aceita file://), NOTCH_SEM_ABRIR=1 (igual a --sem-abrir), NOTCH_CLAUDE_SETTINGS (settings.json do Claude),
+# NOTCH_XWAYLAND=1 (instala e abre mesmo numa sessão Wayland, sem garantia), NOTCH_APPARMOR_ARQ (só teste: arquivo no lugar do /proc do AppArmor).
 # Só POSIX sh (dash). Tudo vai dentro de main, chamada na última linha: um download cortado não roda pela metade.
 # Sem perguntas: com "curl | sh" o stdin é o próprio script, então nenhum comando pode ler dele (por isso os </dev/null).
 
@@ -40,6 +41,7 @@ Instalador do Notch 2.0 para Linux.
   sh instalar-linux.sh --so-verificar       só confere se há versão nova (imprime uma linha JSON)
   sh instalar-linux.sh --desinstalar        tira o notch, os hooks e os atalhos (os dados ficam)
   sh instalar-linux.sh --desinstalar --apagar-dados    também apaga os dados (config, log, conversas)
+  sh instalar-linux.sh --diagnostico        só mostra o sistema e o desktop, para mandar a quem ajuda (não baixa nem grava nada)
   --sem-abrir                               não abre o notch no fim
 AJUDA
 }
@@ -122,13 +124,48 @@ arquivo_settings() { if [ -n "${NOTCH_CLAUDE_SETTINGS:-}" ]; then printf '%s' "$
 
 # ---------- Conferências ----------
 
+FERRAMENTAS="tar sha256sum mktemp sed grep cut head tr readlink"
+
+# dica_x11: como ter uma sessão X11 no desktop de agora (função igual no instalar-linux.sh e no notch.sh; diag-desktop.test.js compara)
+dica_x11() {
+  outros="Para usar o notch, escolha no login (ou instale) um desktop que ainda tem X11: Cinnamon, Xfce, MATE ou i3."
+  case "$(printf '%s' "${XDG_CURRENT_DESKTOP:-}" | tr '[:upper:]' '[:lower:]')" in
+    *cinnamon*) echo "Na tela de login, escolha a sessão 'Cinnamon' (a que não diz 'on Wayland')." ;;
+    *xfce*) echo "Na tela de login, escolha a sessão 'Xfce Session' (a que não diz 'Wayland')." ;;
+    *mate*) echo "Na tela de login, escolha a sessão 'MATE' (a que não diz 'Wayland')." ;;
+    *kde*)
+      # "plasmashell 6.7.2" -> 607
+      v=$(plasmashell --version 2>/dev/null </dev/null | sed -n 's/^[^0-9]*\([0-9][0-9]*\)\.\([0-9][0-9]*\).*/\1 \2/p' | head -n 1)
+      if [ -n "$v" ] && [ $((${v% *} * 100 + ${v#* })) -ge 608 ]; then
+        echo "O KDE Plasma 6.8 em diante não tem mais sessão X11. $outros"
+      else
+        echo "Na tela de login, escolha a sessão 'Plasma (X11)'. Se ela não aparece, instale o pacote dela (plasma-session-x11 ou plasma-workspace-x11). O Plasma 6.8 em diante não tem mais sessão X11."
+      fi
+      ;;
+    *budgie*) echo "$outros" ;;
+    *gnome*)
+      v=$(gnome-shell --version 2>/dev/null </dev/null | sed -n 's/^[^0-9]*\([0-9][0-9]*\).*/\1/p' | head -n 1)
+      if [ "${v:-0}" -ge 50 ]; then
+        echo "O GNOME 50 em diante não tem mais sessão X11. $outros"
+      else
+        echo "Na tela de login, clique na engrenagem e escolha 'GNOME on Xorg' (ou 'Ubuntu on Xorg'). Se ela não aparece, o seu sistema já tirou a sessão X11. $outros"
+      fi
+      ;;
+    *) echo "$outros" ;;
+  esac
+}
+
+# wayland_barra: a sessão é Wayland e a pessoa não pediu para tentar assim mesmo
+wayland_barra() { [ "${XDG_SESSION_TYPE:-}" = "wayland" ] && [ "${NOTCH_XWAYLAND:-}" != "1" ]; }
+
+# apparmor_restringe: o sistema bloqueia user namespaces de programa sem perfil do AppArmor (Ubuntu 23.10 em diante); o Electron precisa deles
+apparmor_restringe() { [ "$(cat "${NOTCH_APPARMOR_ARQ:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}" 2>/dev/null)" = "1" ]; }
+
 conferir_sistema() {
   [ "$(uname -m)" = "x86_64" ] || falhar "só há pacote para x86_64 (esta máquina é $(uname -m))"
-  if [ "${XDG_SESSION_TYPE:-}" = "wayland" ]; then
-    falhar "o notch não funciona no Wayland. Entre numa sessão X11 (na tela de login, escolha a sessão do i3 ou 'Cinnamon' em vez de '... on Wayland') e rode de novo."
-  fi
+  if wayland_barra; then falhar "o notch não funciona no Wayland. $(dica_x11) Depois rode este comando de novo."; fi
   if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then falhar "preciso do curl (ou do wget). Instale um deles e rode de novo."; fi
-  for cmd in tar sha256sum mktemp sed grep cut head tr readlink; do
+  for cmd in $FERRAMENTAS; do
     command -v "$cmd" >/dev/null 2>&1 || falhar "preciso do comando '$cmd'."
   done
   if ! command -v unzip >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then falhar "preciso do unzip (ou do python3) para abrir o Electron. Instale um deles e rode de novo."; fi
@@ -145,6 +182,87 @@ obter_tag() {
   fi
   if ! tag_valida "$TAG"; then ERRO="A release não tem uma tag no formato vX.Y.Z"; return 1; fi
   return 0
+}
+
+# ---------- Diagnóstico ----------
+
+# Só leitura: não baixa, não grava, não cria pasta temporária. Roda em Wayland, em ARM e sem o notch instalado.
+# Os rótulos são os do diag-desktop.js (CONTRATOS.md §8.10). Nunca imprime usuário, nome da máquina, pasta, monitor, título de janela ou rede.
+
+# curto <texto>: uma linha só, até 80 caracteres; vazio = "não sei"
+curto() {
+  t=$(printf '%s' "$1" | tr -d '[:cntrl:]' | cut -c1-80)
+  printf '%s' "${t:-não sei}"
+}
+
+# sessoes_em <pasta>: nomes dos .desktop, separados por vírgula. Sessão feita à mão com o nome do usuário não é mostrada.
+sessoes_em() {
+  lista=""
+  eu=$(id -un 2>/dev/null)
+  case "$eu" in ubuntu|mint|debian|fedora|arch|manjaro|live|liveuser|user) eu="" ;; esac
+  for f in "$1"/*.desktop; do
+    [ -f "$f" ] || continue
+    n=${f##*/}; n=${n%.desktop}
+    if [ -n "$eu" ]; then case "$n" in *"$eu"*) n="(sessão própria)" ;; esac; fi
+    lista="$lista${lista:+, }$n"
+  done
+  printf '%s' "${lista:-nenhuma}"
+}
+
+# rodando <nomes separados por |>: quais destes programas estão abertos na sessão da pessoa (lista fixa: nenhum outro nome é impresso)
+rodando() {
+  ps -u "$(id -u)" -o comm= 2>/dev/null | sed 's|.*/||' | grep -Ex "$1" | sort -u | tr '\n' ',' | sed 's/,$//; s/,/, /g'
+}
+
+diagnosticar() {
+  distro=$(sed -n 's/^PRETTY_NAME=//p' /etc/os-release 2>/dev/null | head -n 1 | tr -d "\"'")
+  maquina=$(uname -m)
+  case "${XDG_SESSION_TYPE:-}" in x11|wayland) sessao=$XDG_SESSION_TYPE ;; *) sessao="não sei" ;; esac
+  wm=$(rodando 'i3|cinnamon|muffin|xfwm4|kwin_x11|kwin_wayland|gnome-shell|mutter|marco|openbox|gala|sway|Hyprland|labwc|cosmic-comp|budgie-wm')
+  compositor=$(rodando 'picom|compton|xcompmgr|compiz')
+  docks=$(rodando 'plank|cairo-dock|docky|latte-dock')
+  telas=""
+  if [ -n "${DISPLAY:-}" ] && command -v xrandr >/dev/null 2>&1; then
+    # só o tamanho e a posição: o nome da saída fica de fora
+    telas=$(xrandr --current 2>/dev/null </dev/null | sed -n 's/^[^ ]* connected[^0-9]*\([0-9]*x[0-9]*+[0-9]*+[0-9]*\).*/\1/p' | tr '\n' ',' | sed 's/,$//; s/,/, /g')
+  fi
+  if apparmor_restringe; then restricao="sim"; else restricao="não"; fi
+
+  dizer "Notch 2.0: diagnóstico do instalador (só leitura: nada foi baixado nem gravado)"
+  dizer ""
+  dizer "Desktop"
+  dizer "  distro: $(curto "$distro"); kernel $(curto "$(uname -r)"); $maquina; $(curto "$(getconf GNU_LIBC_VERSION 2>/dev/null)")"
+  dizer "  sessão: $sessao; XWayland: não sei; desktop: $(curto "${XDG_CURRENT_DESKTOP:-}")"
+  dizer "  sessões instaladas: X11: $(sessoes_em /usr/share/xsessions); Wayland: $(sessoes_em /usr/share/wayland-sessions)"
+  dizer "  WM: $(curto "$wm") (pelo programa aberto); compositor: $(curto "$compositor")"
+  dizer "  telas: ${telas:-não sei}"
+  if command -v ps >/dev/null 2>&1; then dizer "  outros docks: ${docks:-nenhum}"; else dizer "  outros docks: não sei"; fi
+  dizer "  sandbox: restrição do AppArmor $restricao"
+
+  dizer "Problemas achados"
+  achou=""
+  if [ "$sessao" = "wayland" ]; then achou=1; dizer "  - a sessão é Wayland e o notch só funciona em X11. $(dica_x11)"; fi
+  if [ "$maquina" != "x86_64" ]; then achou=1; dizer "  - só há pacote para x86_64 (esta máquina é $maquina)"; fi
+  falta=""
+  for cmd in $FERRAMENTAS; do command -v "$cmd" >/dev/null 2>&1 || falta="$falta $cmd"; done
+  if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then falta="$falta curl"; fi
+  if ! command -v unzip >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then falta="$falta unzip"; fi
+  if [ -n "$falta" ]; then achou=1; dizer "  - para instalar, falta:$falta"; fi
+  if [ -n "$docks" ]; then achou=1; dizer "  - outro dock aberto ($docks): com o Dock do notch ligado ficam dois docks"; fi
+  if [ -z "$achou" ]; then dizer "  nenhum"; fi
+
+  dizer "Notch instalado"
+  ativa=$(versao_ativa)
+  if [ -z "$ativa" ]; then
+    dizer "  nenhum"
+  elif [ -x "$INSTALL/notch" ] && [ -f "$INSTALL/atual/notch2/linux/diag-desktop.js" ]; then
+    dizer "  pacote v$ativa; o diagnóstico dele:"
+    dizer ""
+    "$INSTALL/notch" --diagnostico </dev/null || aviso "o diagnóstico do notch instalado falhou."
+  else
+    # o diagnóstico das versões antigas imprime o usuário e nomes de projeto
+    dizer "  pacote v$ativa (versão antiga: atualize o notch para ver o resto do diagnóstico)"
+  fi
 }
 
 # ---------- Só verificar ----------
@@ -415,6 +533,35 @@ limpar_versoes() {
   done
 }
 
+# conferir_abertura <pid de antes>: só onde o AppArmor restringe. Se em 8 s nenhum notch ficou vivo, mostra o perfil que o libera.
+# É só uma dica: a pessoa decide (precisa de sudo). Nunca bloqueia a instalação e nunca abre com --no-sandbox.
+conferir_abertura() {
+  apparmor_restringe || return 0
+  i=0
+  while [ "$i" -lt 8 ]; do
+    sleep 1; i=$((i + 1))
+    pid=$(cat "$DATA/notch-linux.pid" 2>/dev/null)
+    if [ -n "$pid" ] && [ "$pid" != "$1" ] && vivo "$pid" && eh_notch "$pid"; then return 0; fi
+  done
+  if [ -n "$pid" ] && vivo "$pid" && eh_notch "$pid"; then return 0; fi
+  dizer ""
+  dizer "== O notch não abriu, e este sistema (AppArmor) bloqueia programas como ele até haver um perfil que os libere."
+  dizer "   Se quiser liberar só o Electron do notch, cole isto no terminal (pede a senha de administrador):"
+  dizer ""
+  dizer "sudo tee /etc/apparmor.d/gustavo-notch >/dev/null <<'FIM'"
+  dizer "abi <abi/4.0>,"
+  dizer "include <tunables/global>"
+  dizer "profile gustavo-notch \"$(readlink -f "$INSTALL")/electron/*/electron\" flags=(unconfined) {"
+  dizer "  userns,"
+  dizer "}"
+  dizer "FIM"
+  dizer "sudo apparmor_parser -r /etc/apparmor.d/gustavo-notch"
+  dizer ""
+  dizer "   Depois abra com: $INSTALL/notch --reabrir"
+  dizer "   A liberação vale para o arquivo nessa pasta, que é sua: um programa que rode com o seu usuário e troque o arquivo também a ganha."
+  dizer "   Para desfazer: sudo apparmor_parser -R /etc/apparmor.d/gustavo-notch && sudo rm /etc/apparmor.d/gustavo-notch"
+}
+
 instalar() {
   conferir_sistema
   obter_tag || falhar "$ERRO. Confira a internet e tente de novo."
@@ -445,8 +592,10 @@ instalar() {
   dizer "  atualizar:      rode o mesmo comando de instalar (ou Ajustes › Sobre, dentro do notch)"
   dizer "  desinstalar:    sh $INSTALL/atual/notch2/linux/instalar-linux.sh --desinstalar"
   if [ -z "$SEM_ABRIR" ] && [ -n "${DISPLAY:-}" ]; then
+    pid_antes=$(cat "$DATA/notch-linux.pid" 2>/dev/null)
     setsid "$INSTALL/notch" --reabrir </dev/null >/dev/null 2>&1 &
     dizer "Notch abrindo (leva alguns segundos). Log: $DATA/notch-linux.log"
+    conferir_abertura "$pid_antes"
   fi
 }
 
@@ -505,6 +654,7 @@ main() {
     case "$1" in
       --versao) [ $# -ge 2 ] || falhar "--versao precisa de um valor (ex.: --versao v0.7.0)"; VERSAO_PEDIDA=$2; shift 2 ;;
       --so-verificar) ACAO="verificar"; shift ;;
+      --diagnostico) ACAO="diagnosticar"; shift ;;
       --desinstalar) ACAO="desinstalar"; shift ;;
       --apagar-dados) APAGAR_DADOS=1; shift ;;
       --sem-abrir) SEM_ABRIR=1; shift ;;
@@ -530,6 +680,7 @@ main() {
     RELEASE_API="${NOTCH_RELEASE_API:-https://api.github.com/repos/$REPO/releases/latest}"
   fi
 
+  if [ "$ACAO" = "diagnosticar" ]; then diagnosticar; return 0; fi
   if [ "$ACAO" = "desinstalar" ]; then desinstalar; return 0; fi
 
   if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then falhar "preciso do curl (ou do wget). Instale um deles e rode de novo."; fi

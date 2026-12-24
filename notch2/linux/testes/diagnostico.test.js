@@ -143,3 +143,50 @@ test('relatório com duas contas: uma linha "valendo" por conta, sem UUID, chave
   for (const proibido of [ORG, OTHER_KEY, 'segredo', 'organizationUuid']) assert.equal(out.includes(proibido), false, `vazou ${proibido}`)
   fs.rmSync(sc.root, { recursive: true, force: true })
 })
+
+test('log: só as linhas da lista de permissão saem; nome de projeto, app, tela e caminho não', () => {
+  const at = '2026-12-10T11:59:00.000Z'
+  const show = (m) => { const r = d.safeLogLine(`${at} ${m}`); return r && r.slice(at.length + 1) }
+  assert.equal(show("Foco: janela de 'segredo' não encontrada"), null)
+  assert.equal(show('Notch movido para a tela DELL U2720Q (12345)'), null)
+  assert.equal(show("Dock: app sem .desktop, não dá para abrir"), null)
+  assert.equal(show('watch /home/ana/x: Error: ENOENT'), null)
+  assert.equal(show('linha nova que ninguém conhece'), null)
+  assert.equal(d.safeLogLine('linha sem data'), null)
+  assert.equal(show('WM: Mutter (Muffin) (cinnamon); compositor: sim; i3 ipc: -'), 'WM: Mutter (Muffin) (cinnamon); compositor: sim; i3 ipc: não')
+  assert.equal(show('WM: i3 (i3); compositor: não; i3 ipc: /run/user/1000/i3/ipc-socket.9'), 'WM: i3 (i3); compositor: não; i3 ipc: sim')
+  assert.equal(show('notch-linux 0.9.0 iniciando (electron 45.6.1, chrome 150.0.1.2, DISPLAY=:0)'), 'notch-linux 0.9.0 iniciando (electron 45.6.1, chrome 150.0.1.2, DISPLAY=:0)')
+  assert.match(show('notch-linux 0.9.0 iniciando (electron 45.6.1, chrome 150.0.1.2, DISPLAY=servidor:10.0)'), /DISPLAY=\(de outra máquina\)\)$/)
+  assert.equal(show('janela notch 12 (0xc) mapeada em Xfwm4, transparente'), 'janela notch 12 (0xc) mapeada em Xfwm4, transparente')
+  assert.equal(show('Claude: hooks PROBLEMA (12 eventos, mas o hook.js apontado NÃO existe: /srv/segredo/hook.js); status line: none'), 'Claude: hooks PROBLEMA')
+  assert.equal(show("X11: Error: connect ECONNREFUSED 10.0.0.5:6000 (sem X o foco e o recorte da janela não funcionam)"), 'X11: ECONNREFUSED (detalhe omitido)')
+  assert.equal(show("Dock: TypeError: x em '/home/ana/segredo'"), 'Dock: TypeError (detalhe omitido)')
+  assert.equal(show('Dock: a interface não abriu a janela do dock em 5 s; voltando para Notch só na memória'), 'Dock: a interface não abriu a janela do dock em 5 s; voltando para Notch só na memória')
+})
+
+test('redact: pasta, máquina e usuário; nome comum de live CD não estraga o texto', () => {
+  const who = { home: '/home/ana', user: 'ana', host: 'ana-notebook.lan' }
+  assert.equal(d.redact('/home/ana/x de ana em ana-notebook.lan e ANA-NOTEBOOK; semana', who), '~/x de <usuário> em <máquina> e <máquina>; semana')
+  assert.equal(d.redact('Linux Mint 23; ubuntu:GNOME', { home: '/home/mint', user: 'mint', host: 'ubuntu' }), 'Linux Mint 23; ubuntu:GNOME')
+  assert.equal(d.redact('/home/gustavo/.local/share/gustavo-notch de gustavo', { home: '/home/gustavo', user: 'gustavo', host: 'pc' }), '~/.local/share/gustavo-notch de <usuário>')
+  assert.equal(d.redact('a.b+c', { home: '', user: 'b+c', host: '' }), 'a.<usuário>')
+})
+
+test('texto do --diagnostico: usuário, máquina, projeto e título plantados não aparecem', async () => {
+  const sc = scenario({ sessions: [{ id: 'aaaaaaaa-1', estado: 'pronto', origem: 'terminal', titulo: 'segredo-titulo', atualizado: iso(60e3) }] })
+  fs.writeFileSync(path.join(sc.data, 'notch-linux.log'), [
+    "2026-12-10T11:58:00.000Z Foco: janela de 'segredo-projeto' não encontrada",
+    '2026-12-10T11:58:30.000Z Notch movido para a tela SEGREDO-MONITOR (1)',
+    '2026-12-10T11:59:00.000Z Tela cheia na tela do notch: não',
+  ].join('\n'))
+  const out = await d.fullReport({
+    env: { PATH: '', DISPLAY: ':0' }, home: sc.home, dataDir: sc.data, now: NOW, version: '9.9.9', appDir: path.join(sc.home, 'app'),
+    user: 'fulanodetal', host: 'pc-da-sala', desktop: async () => 'Desktop\n  sessões instaladas: X11: fulanodetal-i3 em pc-da-sala',
+  })
+  assert.doesNotMatch(out, /segredo|fulanodetal|pc-da-sala/i)
+  assert.equal(out.includes(sc.home), false)
+  assert.match(out, /Instalação: clone em ~/)
+  assert.match(out, /Tela cheia na tela do notch: não\n {2}\(2 linhas omitidas/)
+  assert.match(out, /X11: <usuário>-i3 em <máquina>/)
+  fs.rmSync(sc.root, { recursive: true, force: true })
+})

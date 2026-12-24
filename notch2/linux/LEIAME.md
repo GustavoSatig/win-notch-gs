@@ -10,7 +10,7 @@ Mesma interface do Windows (`notch2/ui/dist`) numa janela do Electron, no topo d
 
 ## Instalar (um comando, sem root, sem Node)
 
-Precisa de um X11 (i3 ou Cinnamon; **Wayland não funciona**), de `curl` (ou `wget`), `tar` e `unzip` (ou `python3`). Não precisa de Node, de `git` nem de root.
+Precisa de uma sessão X11 (i3 ou Cinnamon; **Wayland não funciona**, veja abaixo), de `curl` (ou `wget`), `tar` e `unzip` (ou `python3`). Não precisa de Node, de `git` nem de root.
 
 ```sh
 curl -fsSL https://github.com/GustavoSatig/win-notch-gs/releases/latest/download/instalar-linux.sh | sh
@@ -40,9 +40,25 @@ shadow-exclude = [ "class_g = 'notch-linux'" ];
 fade-exclude = [ "class_g = 'notch-linux'" ];
 ```
 
-Opções (depois do `sh -s --`): `--versao v0.7.0` (instala ou volta para uma versão), `--so-verificar` (só diz se há versão nova, numa linha JSON), `--sem-abrir`, `--desinstalar [--apagar-dados]`, `--ajuda`. Exemplo: `curl -fsSL .../instalar-linux.sh | sh -s -- --versao v0.7.0`.
+Opções (depois do `sh -s --`): `--versao v0.7.0` (instala ou volta para uma versão), `--so-verificar` (só diz se há versão nova, numa linha JSON), `--diagnostico` (só mostra o sistema e o desktop; não baixa nem grava nada), `--sem-abrir`, `--desinstalar [--apagar-dados]`, `--ajuda`. Exemplo: `curl -fsSL .../instalar-linux.sh | sh -s -- --versao v0.7.0`.
 
 **Já usava pelo `~/note-setup`?** O mesmo comando migra: os hooks, a status line e os `.desktop` passam a apontar para a instalação nova, o notch antigo fecha e o novo abre. A pasta `~/note-setup` **não é apagada** (o instalador só avisa que ela não é mais usada). Se o i3 ainda abre o notch pela pasta antiga, o instalador mostra a linha para trocar.
+
+### Não sabe se vai funcionar no seu desktop?
+
+Rode isto, mesmo sem o notch instalado, e mande o que aparecer. Não baixa o notch nem grava nada, e a saída não tem seu nome, o nome da máquina, títulos de janela ou rede:
+
+```sh
+curl -fsSL https://github.com/GustavoSatig/win-notch-gs/releases/latest/download/instalar-linux.sh | sh -s -- --diagnostico
+```
+
+### Wayland
+
+Numa sessão Wayland o instalador e o `notch.sh` param e dizem qual sessão X11 escolher na tela de login do seu desktop (o `notch.sh` sai com o código 3 e manda também uma notificação). O **GNOME 50** e o **KDE Plasma 6.8** em diante não têm mais sessão X11: neles o notch só abre em outro desktop (Cinnamon, Xfce, MATE, i3). `NOTCH_XWAYLAND=1` abre assim mesmo, pelo XWayland e sem garantia: o dock não vê as janelas nativas do Wayland, e a tela cheia delas não esconde o notch.
+
+### O notch não abre no Ubuntu 23.10 ou mais novo
+
+Esses sistemas (AppArmor) bloqueiam programas baseados no Chromium que não vieram do pacote do sistema. Se o notch não abrir em 8 s, o instalador mostra um perfil do AppArmor que libera só o Electron do notch, com os comandos para aplicar e desfazer. Aplicar é escolha sua (pede `sudo`); o instalador não mexe nisso.
 
 ## Atualizar
 
@@ -66,7 +82,7 @@ Fecha o notch, tira os hooks (e a status line, se for a do notch) do Claude Code
 | `notch.sh` | abre o notch (se já houver um aberto, a segunda cópia sai) |
 | `notch.sh --reabrir` | fecha o aberto (SIGTERM; sem sair em 15 s, encerra à força) e abre **esta** versão: é o que o instalador e o atalho "Notch (reabrir)" usam |
 | `notch.sh --dev` | usa a interface do `npm run dev` em `http://127.0.0.1:5173/` |
-| `notch.sh --diagnostico` | não abre janela: imprime o que o notch enxerga (sistema, hooks, sessões, uso, log) para colar numa conversa |
+| `notch.sh --diagnostico` | não abre janela: imprime o que o notch enxerga (sistema, desktop, hooks, sessões, uso, log) para colar numa conversa |
 
 Ajustes (engrenagem do notch) salvam na hora. Dados e log: `~/.local/state/gustavo-notch/` (`NOTCH_DATA_DIR` troca a pasta): `notch-linux.log`, `config.json`, `claude/`.
 
@@ -109,7 +125,7 @@ Ajustes › Modo › Os dois. O notch fica no topo e o dock numa segunda janela,
 9. Vídeo em tela cheia (F11 ou o botão do player) na tela do notch: o notch some e volta ao sair. Janela só maximizada não esconde.
 10. Arrastar o notch fechado pelo topo e soltar mais para baixo (vira ilha); menu › "Voltar pro centro". Com dois monitores: menu › "Outra tela". Com o app em outro monitor, clicar na engrenagem não leva o mouse junto (o notch devolve o foco e recoloca o ponteiro; o log mostra `ponteiro: voltou para ...` quando precisou).
 11. Modo Jogo (aba Note): liga e desliga; o arquivo `modo-jogo.ativo` aparece e some na pasta de dados.
-12. Se algo falhar: `notch2/linux/notch.sh --diagnostico` imprime, só lendo (sem abrir janela, sem token, e-mail ou caminho de projeto), o que o notch enxerga: sistema, se o notch está rodando, hooks do Claude Code (e se o `hook.js` apontado existe), status line, sessões, uso do limite (de onde vem e de quando é) e as últimas linhas do log. É o texto para colar numa conversa. O log completo fica em `~/.local/state/gustavo-notch/notch-linux.log`: a linha do WM diz se achou compositor, a do som mostra a placa de brilho e a GPU, e a `Claude:` resume hooks, status line e cache de uso.
+12. Se algo falhar: `notch2/linux/notch.sh --diagnostico` imprime, só lendo (sem abrir janela, sem token, e-mail, projeto, título de janela, seu usuário ou o nome da máquina), o que o notch enxerga: sistema, desktop (sessão, gerenciador de janelas, telas, outros docks, painéis e a janela do notch, com os problemas achados), se o notch está rodando, hooks do Claude Code (e se o `hook.js` apontado existe), status line, sessões, uso do limite (de onde vem e de quando é) e as últimas linhas do log (as que podem ter dado pessoal são omitidas). É o texto para colar numa conversa. O log completo fica em `~/.local/state/gustavo-notch/notch-linux.log`: a linha do WM diz se achou compositor, a do som mostra a placa de brilho e a GPU, e a `Claude:` resume hooks, status line e cache de uso.
 
 ### Do que cada parte precisa
 
@@ -157,8 +173,8 @@ npm test        # node --test, sem Electron
 
 No Windows dá para rodar `check` e `test` sem baixar o Electron: `ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci`. Os testes cobrem as partes puras (geometria, config, hooks do WM, quadros do i3, Claude, mídia, som, rede, Bluetooth, fila, uso, agentes; na L3: ícone ARGB, `.desktop`, dock, strut e `gaps` com um i3 falso, `_NET_WM_STATE`, telas, posição e arrasto, Modo Jogo) com um D-Bus em memória (`testes/fakes/memory-bus.js`); a janela de verdade só roda no X11.
 
-Teste com D-Bus de verdade sem mexer no sistema (ex.: WSL): um `dbus-daemon --session` e outro com `testes/fakes/barramento.conf` (exporte `DBUS_SYSTEM_BUS_ADDRESS`), e neles `testes/fakes/mpris-falso.js <capa.png>` e `testes/fakes/sistema-falso.js` (NetworkManager, UPower, BlueZ e logind falsos). `testes/fakes/pactl` faz o papel do `pactl` (ponha a pasta no `PATH`). Variáveis só de teste: `NOTCH_BACKLIGHT_DIR` (pasta no lugar de `/sys/class/backlight`), `NOTCH_CLAUDE_JSON` e `NOTCH_CLAUDE_SETTINGS` (no lugar de `~/.claude.json` e `~/.claude/settings.json`), `NOTCH_FAKE_AUDIO` (estado do `pactl` falso).
+Teste com D-Bus de verdade sem mexer no sistema (ex.: WSL): um `dbus-daemon --session` e outro com `testes/fakes/barramento.conf` (exporte `DBUS_SYSTEM_BUS_ADDRESS`), e neles `testes/fakes/mpris-falso.js <capa.png>` e `testes/fakes/sistema-falso.js` (NetworkManager, UPower, BlueZ e logind falsos). `testes/fakes/pactl` faz o papel do `pactl` (ponha a pasta no `PATH`). Variáveis só de teste: `NOTCH_BACKLIGHT_DIR` (pasta no lugar de `/sys/class/backlight`), `NOTCH_CLAUDE_JSON` e `NOTCH_CLAUDE_SETTINGS` (no lugar de `~/.claude.json` e `~/.claude/settings.json`), `NOTCH_FAKE_AUDIO` (estado do `pactl` falso), `NOTCH_APPARMOR_ARQ` (arquivo no lugar do `/proc` do AppArmor, no instalador).
 
 Teste do instalador (precisa de um Linux ou do WSL e de uma cópia do repositório como repositório git; usa pastas temporárias, `file://` e um Electron falso): `bash notch2/linux/testes/instalar-linux.test.sh`. O pacote da release é montado por `notch2/linux/montar-pacote.sh`; o teste de fumaça do CI é `testes/pacote-linux.smoke.sh`.
 
-Arquivos: `instalar-linux.sh` (o comando de instalar, atualizar e desinstalar do pacote), `install-info.js` (pacote ou clone e o atualizar do Sobre), `montar-pacote.sh` (monta o pacote da release), `main.js` (roteador e ciclo de vida), `window.js` (janela, foco, recorte), `pointer.js` (devolve o foco sem o ponteiro saltar de monitor), `diagnostico.js` (`notch.sh --diagnostico`), `geometry.js`, `wm/` (X11 e i3), `claude.js`, `settings.js`, `capabilities.js`, `focus.js`, `sound.js`, `preload.js`, `opaque.css`, `dbus.js` (D-Bus), `media.js` (MPRIS), `audio.js` (pactl/wpctl), `brightness.js`, `system.js` (CPU, RAM, GPU, bateria, acessórios), `network.js` (NetworkManager), `vpn.js` (VPNs), `bluetooth.js` (BlueZ), `launch.js` (atalhos), `device.js` (aba Note), `queue.js` (fila), `usage.js` (limite de uso), `agents.js`, `placement.js` (lugar da janela, telas, arrastar), `drag.js` e `screens.js` (contas), `dock.js` (dock e aba Apps), `windows.js` (janelas pelo X), `apps.js` (`.desktop`), `reserve.js` (espaço na base), `fullscreen.js` (tela cheia), `game.js` (Modo Jogo), `tools/spike-janela.js` (teste manual da janela).
+Arquivos: `instalar-linux.sh` (o comando de instalar, atualizar e desinstalar do pacote), `install-info.js` (pacote ou clone e o atualizar do Sobre), `montar-pacote.sh` (monta o pacote da release), `main.js` (roteador e ciclo de vida), `window.js` (janela, foco, recorte), `pointer.js` (devolve o foco sem o ponteiro saltar de monitor), `diagnostico.js` (`notch.sh --diagnostico`), `diag-desktop.js` (a parte do desktop no diagnóstico), `geometry.js`, `wm/` (X11 e i3), `claude.js`, `settings.js`, `capabilities.js`, `focus.js`, `sound.js`, `preload.js`, `opaque.css`, `dbus.js` (D-Bus), `media.js` (MPRIS), `audio.js` (pactl/wpctl), `brightness.js`, `system.js` (CPU, RAM, GPU, bateria, acessórios), `network.js` (NetworkManager), `vpn.js` (VPNs), `bluetooth.js` (BlueZ), `launch.js` (atalhos), `device.js` (aba Note), `queue.js` (fila), `usage.js` (limite de uso), `agents.js`, `placement.js` (lugar da janela, telas, arrastar), `drag.js` e `screens.js` (contas), `dock.js` (dock e aba Apps), `windows.js` (janelas pelo X), `apps.js` (`.desktop`), `reserve.js` (espaço na base), `fullscreen.js` (tela cheia), `game.js` (Modo Jogo), `tools/spike-janela.js` (teste manual da janela).

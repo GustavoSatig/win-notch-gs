@@ -91,7 +91,7 @@ function isListed(w, own) {
 
 /**
  * Lê e observa as janelas pelo X.
- * @param {{ conn: import('./wm/x11').XConnection, ownId: () => number | number[], wm: 'i3' | 'cinnamon' | 'other', log: (m: string) => void,
+ * @param {{ conn: import('./wm/x11').XConnection, ownId: () => number | number[], wm: import('./wm/detect').WmKind, log: (m: string) => void,
  *           onChange?: () => void, debounceMs?: number }} deps
  *   onChange: algo nas janelas mudou (já com o atraso que junta rajadas)
  */

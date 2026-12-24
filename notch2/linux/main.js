@@ -539,7 +539,7 @@ function main() {
     })
 
     // Janela: precisa do gerenciador de janelas (i3, Cinnamon...) e do compositor detectados antes de criar a janela
-    let wm = /** @type {{ kind: 'i3' | 'cinnamon' | 'other', name: string | null }} */ ({ kind: 'other', name: null })
+    let wm = /** @type {{ kind: import('./wm/detect').WmKind, name: string | null }} */ ({ kind: 'other', name: null })
     let compositor = false
     let i3Socket = null
     try {

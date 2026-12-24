@@ -1,15 +1,39 @@
 // @ts-check
 'use strict'
-// Descobre qual gerenciador de janelas está rodando (EWMH: _NET_SUPPORTING_WM_CHECK → _NET_WM_NAME) e se há compositor.
+// Descobre qual gerenciador de janelas está rodando (EWMH: _NET_SUPPORTING_WM_CHECK → _NET_WM_NAME), se há compositor,
+// se a sessão é X11 ou Wayland e quais dicas EWMH o WM anuncia (_NET_SUPPORTED).
 
-/** @typedef {'i3' | 'cinnamon' | 'other'} WmKind */
+/** @typedef {'i3' | 'cinnamon' | 'xfce' | 'kde' | 'gnome' | 'mate' | 'openbox' | 'gala' | 'other'} WmKind */
+/** @typedef {'x11' | 'wayland' | 'unknown'} SessionKind */
+
+/**
+ * Trecho do nome (minúsculo) -> tipo, na ordem. Os derivados do Mutter vêm antes dele: o Muffin se anuncia como "Mutter (Muffin)".
+ * @type {[string, WmKind][]}
+ */
+const WM_NAMES = [
+  ['muffin', 'cinnamon'],
+  ['cinnamon', 'cinnamon'],
+  ['gala', 'gala'],
+  ['gnome shell', 'gnome'],
+  ['mutter', 'gnome'],
+  ['xfwm4', 'xfce'],
+  ['kwin', 'kde'],
+  ['marco', 'mate'],
+  ['openbox', 'openbox'],
+]
+
+/** Dicas EWMH que o notch usa: só estas são procuradas em _NET_SUPPORTED */
+const HINTS = [
+  '_NET_CLIENT_LIST', '_NET_CLIENT_LIST_STACKING', '_NET_ACTIVE_WINDOW', '_NET_CLOSE_WINDOW', '_NET_WORKAREA', '_NET_WM_DESKTOP',
+  '_NET_WM_STATE_ABOVE', '_NET_WM_STATE_FULLSCREEN', '_NET_WM_STRUT_PARTIAL', '_NET_WM_WINDOW_TYPE_DOCK',
+]
 
 /** @param {string | null} name @returns {WmKind} */
 function classifyWm(name) {
   const n = String(name || '').toLowerCase()
   if (n === 'i3' || n.startsWith('i3 ')) return 'i3'
-  if (n === 'muffin' || n.includes('cinnamon')) return 'cinnamon'
-  return 'other'
+  const hit = WM_NAMES.find(([part]) => n.includes(part))
+  return hit ? hit[1] : 'other'
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -38,4 +62,23 @@ async function hasCompositor(conn) {
   return (await conn.selectionOwner('_NET_WM_CM_S0')) !== 0
 }
 
-module.exports = { classifyWm, detectWm, hasCompositor }
+/** Tipo da sessão pelo ambiente. 'unknown' = sem XDG_SESSION_TYPE ou com outro valor (ex.: "tty" de quem abre o X pelo startx) @param {NodeJS.ProcessEnv} [env] @returns {SessionKind} */
+function sessionKind(env = process.env) {
+  const t = String(env.XDG_SESSION_TYPE || '').toLowerCase()
+  return t === 'x11' || t === 'wayland' ? t : 'unknown'
+}
+
+/** O servidor X é o XWayland? (extensão XWAYLAND; o XWayland anterior ao 23.1 não a tem) @param {import('./x11').XConnection} conn */
+async function isXwayland(conn) {
+  return conn.hasExtension('XWAYLAND')
+}
+
+/** Dicas de HINTS que o WM anuncia em _NET_SUPPORTED. null = o WM não publica a lista @param {import('./x11').XConnection} conn @returns {Promise<Set<string> | null>} */
+async function supportedHints(conn) {
+  const listed = new Set(await conn.getCardinals(conn.root, '_NET_SUPPORTED'))
+  if (!listed.size) return null
+  const atoms = await Promise.all(HINTS.map((name) => conn.atom(name)))
+  return new Set(HINTS.filter((_name, i) => listed.has(atoms[i])))
+}
+
+module.exports = { classifyWm, detectWm, hasCompositor, sessionKind, isXwayland, supportedHints, HINTS }

@@ -85,7 +85,7 @@ function baseBottomGap(tree) {
 const gapsCommand = (px) => `gaps bottom all set ${Math.max(0, Math.round(px))}`
 
 /**
- * @param {{ wm: 'i3' | 'cinnamon' | 'other', conn: import('./wm/x11').XConnection | null, xid: () => number, i3Socket: string | null,
+ * @param {{ wm: import('./wm/detect').WmKind, conn: import('./wm/x11').XConnection | null, xid: () => number, i3Socket: string | null,
  *           stateFile: string, log: (m: string) => void }} deps
  *   xid: janela do notch (strut nela); stateFile: i3-gaps.json (valor de antes da reserva, para devolver mesmo depois de uma queda)
  */

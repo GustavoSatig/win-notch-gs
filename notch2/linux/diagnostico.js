@@ -2,7 +2,9 @@
 'use strict'
 // Diagnóstico do notch no Linux: o que ele enxerga do Claude Code e do sistema, num texto para colar numa conversa.
 //   notch.sh --diagnostico        (ou: node notch2/linux/diagnostico.js)
-// SÓ LEITURA: não grava nem apaga nada e não imprime token, e-mail, id de conta nem caminho de projeto.
+// SÓ LEITURA: não grava nem apaga nada e não imprime token, e-mail, id de conta, projeto, título de janela, usuário nem nome da máquina:
+// a saída inteira passa por redact() e o log só mostra as linhas da lista de permissão (safeLogLine).
+// O desktop (sessão, gerenciador de janelas, telas, janela do notch) vem de diag-desktop.js.
 // Mesmas fontes do host: sessões = <dados>/claude/*.json (hook), uso = <dados>/uso/claude*.json (status line, um arquivo por conta) e ~/.claude.json (cache).
 // Testes: NOTCH_CLAUDE_JSON e NOTCH_CLAUDE_SETTINGS trocam os arquivos do Claude Code (como em usage.js).
 
@@ -13,6 +15,7 @@ const { notchPaths } = require('./paths')
 const { scanClaudeJson, buildFromCache, mergeByAccount, parseAccount, readUsageFolder, statusLineState } = require('./usage')
 const { findClaudeCli } = require('./chat')
 const { readInstall, installLine } = require('./install-info')
+const { desktopReport } = require('./diag-desktop')
 
 const HOOK_MARK = 'notch/claude/hook.js'
 const SESSION_STALE_MS = 6 * 3600 * 1000
@@ -139,12 +142,98 @@ function runningLine(paths, now) {
   return `  ${alive ? `rodando (pid ${pid})` : pid ? `pid ${pid} não existe mais: o notch não está aberto` : 'sem arquivo de pid: o notch nunca abriu aqui'}; ${beat}`
 }
 
-/** Últimas linhas do log do notch @param {string} file */
+/**
+ * Lista de permissão do log: [formato da mensagem inteira, o que sai no lugar (padrão: a própria mensagem)].
+ * O log tem nome de projeto, de app e de tela: mensagem que não casa aqui NÃO é impressa. Mensagem nova útil no diagnóstico: acrescentar,
+ * sem deixar passar texto livre (só número, palavra fixa ou nome de código).
+ * @type {[RegExp, ((m: RegExpExecArray) => string)?][]}
+ */
+const LOG_ALLOWED = [
+  [/^notch-linux [\w.-]+ iniciando \(electron [\d.]+, chrome [\d.]+, DISPLAY=(.*)\)$/, (m) => m[0].replace(/DISPLAY=.*$/, `DISPLAY=${safeDisplay(m[1])})`)],
+  [/^notch-linux encerrado$/],
+  [/^reabrir pedido por outra instância$/],
+  [/^WM: (?:nenhum|[\w .()-]{1,40}) \(\w+\); compositor: (?:sim|não); i3 ipc: (.+)$/, (m) => m[0].replace(/i3 ipc: .+$/, `i3 ipc: ${m[1] === '-' ? 'não' : 'sim'}`)],
+  [/^janela (?:notch|dock) \d+ \(0x[\da-f]+\) mapeada em (?:sem WM|[\w .()-]{1,40}), (?:transparente|opaca)$/],
+  [/^i3: janela \d+ não apareceu para o comando "[a-z\d ,-]+"$/],
+  [/^i3: não consegui aplicar sticky\/border none$/],
+  [/^Claude: hooks (ok|PROBLEMA)\b/, (m) => `Claude: hooks ${m[1]}`],
+  [/^Som: (?:pactl|wpctl|sem pactl\/wpctl); brilho: (?:[\w:.-]+|sem backlight); GPU: (?:sem )?nvidia-smi$/],
+  [/^Som: sem pactl nem wpctl no PATH; volume fica indisponível$/],
+  [/^Os dois \(segunda janela\): (?:disponível|desligado)$/],
+  [/^Dock: (?:a janela do dock foi fechada de fora|janela (?:criada|destruída|do dock aberta))$/],
+  [/^Dock: (?:a janela do dock caiu de novo|a interface [a-zã ,\d]{1,70}); voltando para Notch só na memória$/],
+  [/^Reserva: (?:\d+ px na base da tela \(\w+\)|espaço devolvido)$/],
+  [/^Reserva: a tela do notch não encosta na base da tela X; o strut não funcionaria \(sem reserva\)$/],
+  [/^Reserva \(i3\): gaps de baixo devolvido para \d+ \(sobrou de uma execução anterior\)$/],
+  [/^Tela cheia na tela do notch: (?:sim|não)$/],
+  [/^Modo Jogo: (?:ligado|desligado)$/],
+  [/^Sono: \w+ → \w+$/],
+  [/^ponteiro: voltou para -?\d+,-?\d+ \(o WM o levou para -?\d+,-?\d+ ao trocar o foco\)$/],
+  [/^renderer (?:do dock )?caiu \([\w-]+\)(?:: recarregando)?$/],
+  [/^mensagem da interface ignorada: \w{1,40}$/],
+  [/^atualização: instalada [\d.?]+, última [\d.?]+(?: \(nova\))?$/],
+  [/^atualização: o instalador terminou \(código -?\d+\)$/],
+  // Erros: só a área e o tipo ou código; o texto do erro pode ter caminho ou nome
+  [/^(X11|WM_HINTS|teclado|devolver foco|mostrar janela|opaque\.css|i3|Reserva|Reserva \(i3\)|Reserva \(i3, eventos\)|Tela cheia|Tela cheia \(dock\)|Dock|Dock \((?:status|mostrar|destruir)\)|Posição|Arrastar|Telas|Ajustes|Controles|Sistema|Mídia|Rede|Bluetooth|Som|Agentes|Uso|Apps|claude|batimento|encerrar): (.+)$/, (m) => {
+    const kind = /\b(?:E[A-Z]{4,}|[A-Z][A-Za-z]{0,30}Error)\b/.exec(m[2])
+    return kind ? `${m[1]}: ${kind[0]} (detalhe omitido)` : ''
+  }],
+]
+
+/** DISPLAY local (":0") sai como está; o de outra máquina tem nome ou endereço de rede @param {string | undefined} display */
+function safeDisplay(display) {
+  if (!display) return '-'
+  return /^:\d+(\.\d+)?$/.test(display) ? display : '(de outra máquina)'
+}
+
+/** Linha do log pronta para imprimir, ou null se não está na lista de permissão @param {string} line @returns {string | null} */
+function safeLogLine(line) {
+  const parts = /^(\d{4}-\d\d-\d\dT[\d:.]+Z) (.*)$/.exec(line)
+  if (!parts) return null
+  for (const [pattern, show] of LOG_ALLOWED) {
+    const m = pattern.exec(parts[2])
+    if (!m) continue
+    const text = show ? show(m) : m[0]
+    return text ? `${parts[1]} ${text}` : null
+  }
+  return null
+}
+
+/** Últimas linhas do log do notch que podem ser impressas @param {string} file */
 function logTail(file) {
   try {
     const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean)
-    return lines.slice(-LOG_LINES).map((l) => `  ${l.slice(0, 220)}`)
+    const safe = lines.map(safeLogLine)
+    const allowed = safe.filter((l) => l !== null)
+    const shown = allowed.slice(-LOG_LINES)
+    // omitidas = as do trecho mostrado (da primeira linha impressa até o fim)
+    const from = allowed.length > LOG_LINES ? safe.indexOf(shown[0]) : 0
+    const omitted = safe.slice(from).filter((l) => l === null).length
+    return [...shown.map((l) => `  ${l.slice(0, 220)}`), ...(omitted ? [`  (${omitted} ${omitted === 1 ? 'linha omitida' : 'linhas omitidas'}: podem ter dado pessoal; o log inteiro só fica na sua máquina)`] : [])]
   } catch { return ['  (sem log ainda)'] }
+}
+
+/** Nomes que não identificam ninguém: usuário do live CD e nome de máquina padrão. Trocá-los só estragaria "Linux Mint" ou "ubuntu:GNOME" */
+const COMMON_NAMES = new Set(['arch', 'archlinux', 'cachyos', 'debian', 'elementary', 'endeavouros', 'fedora', 'gentoo', 'kali', 'kubuntu', 'linux', 'linuxmint', 'live', 'liveuser', 'localhost', 'lubuntu', 'manjaro', 'mint', 'nixos', 'opensuse', 'pop', 'pop-os', 'root', 'ubuntu', 'user', 'xubuntu', 'zorin'])
+
+/**
+ * Tira do texto quem é a pessoa: a pasta pessoal vira ~, o usuário vira <usuário> e a máquina vira <máquina> (só palavras inteiras).
+ * @param {string} text @param {{ home: string, user: string, host: string }} who
+ */
+function redact(text, { home, user, host }) {
+  let out = text
+  for (const h of new Set([home, home.replace(/\\/g, '/')])) if (h.length > 1) out = out.split(h).join('~')
+  /** @type {[string, string][]} */
+  const names = [[host, '<máquina>'], [host.split('.')[0], '<máquina>'], [user, '<usuário>']]
+  names.sort((a, b) => b[0].length - a[0].length) // o maior primeiro: a máquina costuma conter o nome do usuário ("ana-notebook")
+  for (const [name, label] of names) {
+    if (!name || COMMON_NAMES.has(name.toLowerCase())) continue
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    // "gustavo-notch" é a pasta do programa, igual para todo mundo: não é o nome de quem usa
+    const keep = name.toLowerCase() === 'gustavo' ? '(?!-notch)' : ''
+    out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])${keep}`, 'giu'), label)
+  }
+  return out
 }
 
 /**
@@ -165,7 +254,7 @@ function report(opts = {}) {
   L.push(`Notch Linux ${version}: diagnóstico (${new Date(now).toISOString()})`)
   L.push('')
   L.push('Sistema')
-  L.push(`  sessão: ${env.XDG_SESSION_TYPE || '?'} (Wayland não funciona); desktop: ${env.XDG_CURRENT_DESKTOP || '?'}; DISPLAY=${env.DISPLAY || '-'}; WAYLAND_DISPLAY=${env.WAYLAND_DISPLAY || '-'}`)
+  L.push(`  sessão: ${env.XDG_SESSION_TYPE || '?'} (Wayland não funciona); desktop: ${env.XDG_CURRENT_DESKTOP || '?'}; DISPLAY=${safeDisplay(env.DISPLAY)}; WAYLAND_DISPLAY=${env.WAYLAND_DISPLAY || '-'}`)
   L.push(`  node ${process.version}; ${process.platform} ${process.arch}`)
   const appDir = opts.appDir || path.resolve(env.NOTCH_APP_DIR || path.join(__dirname, '..', '..'))
   L.push(`  ${installLine(readInstall(appDir), appDir)}`)
@@ -222,6 +311,21 @@ function summaryLine(opts = {}) {
   } catch (e) { return `Claude: diagnóstico falhou (${e instanceof Error ? e.name : e})` }
 }
 
-module.exports = { report, summaryLine, span, ago, until, hooksState, cacheState }
+/** Usuário do sistema (vazio se o sistema não souber) */
+function systemUser() {
+  try { return os.userInfo().username } catch { return process.env.USER || '' }
+}
 
-if (require.main === module) process.stdout.write(`${report()}\n`)
+/**
+ * O texto do `--diagnostico`: report() e o desktop, sem dado pessoal.
+ * @param {Parameters<typeof report>[0] & { user?: string, host?: string, desktop?: () => Promise<string> }} [opts] só os testes trocam
+ */
+async function fullReport(opts = {}) {
+  const text = `${report(opts)}\n\n${await (opts.desktop || desktopReport)()}`
+  return redact(text, { home: opts.home || os.homedir(), user: opts.user ?? systemUser(), host: opts.host ?? os.hostname() })
+}
+
+module.exports = { report, fullReport, redact, safeLogLine, summaryLine, span, ago, until, hooksState, cacheState }
+
+// Sai na hora: uma conexão X pendurada não segura o terminal
+if (require.main === module) fullReport().then((text) => process.stdout.write(`${text}\n`, () => process.exit(0)))

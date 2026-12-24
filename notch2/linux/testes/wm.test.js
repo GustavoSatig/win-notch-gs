@@ -95,7 +95,16 @@ test('i3 ipc: runCommand fala com um socket de verdade (servidor falso)', async 
 test('detecção do WM pelo nome', () => {
   assert.equal(classifyWm('i3'), 'i3')
   assert.equal(classifyWm('Muffin'), 'cinnamon')
-  assert.equal(classifyWm('GNOME Shell'), 'other')
+  assert.equal(classifyWm('i3 (tree)'), 'i3')
+  assert.equal(classifyWm('Mutter (Muffin)'), 'cinnamon') // como o Muffin de verdade se anuncia
+  assert.equal(classifyWm('GNOME Shell'), 'gnome')
+  assert.equal(classifyWm('Mutter'), 'gnome')
+  assert.equal(classifyWm('Mutter(Gala)'), 'gala')
+  assert.equal(classifyWm('Xfwm4'), 'xfce')
+  assert.equal(classifyWm('KWin'), 'kde')
+  assert.equal(classifyWm('Metacity (Marco)'), 'mate')
+  assert.equal(classifyWm('Openbox'), 'openbox')
+  assert.equal(classifyWm('bspwm'), 'other')
   assert.equal(classifyWm(null), 'other')
 })
 

@@ -28,9 +28,12 @@ import type { NoticesRequest } from './notices-view'
 import { NekoStyleContext, NekoWorkContext, resolveMoodStyle } from '../lib/neko-style'
 import { NekoSkinProvider } from './neko-skin-provider'
 import { finishedWorkMs, formatLimitUntil, moodFor, questionPeekHeight } from '../lib/claude'
-import { currentAsk, permissionHeight, planPeekHeightGuess, surfaceRequest } from '../lib/ask'
+import { permissionHeight, planPeekHeightGuess, surfaceRequest } from '../lib/ask'
 import { useAskExtra } from '../hooks/use-ask-extra'
 import { useAskKeys } from '../hooks/use-ask-keys'
+import { useAskPick } from '../hooks/use-ask-pick'
+import { StackedCard } from './ask-stack'
+import { cardStack, NO_STACK, pendingCards } from '../lib/card-stack'
 import type { ClaudeSessionOrigin } from '../lib/integration'
 import { onHostMessage, send } from '../lib/bridge'
 import type { OpenMenu } from '../lib/menus'
@@ -294,7 +297,8 @@ export function Notch() {
   const usageState = useUsage(settings.usageAccounts)
   const usage = claudeUsage(usageState.sources)
   const { requests, decide, answer, open: openToApprove, always: alwaysAllow } = useAnswers(allRequests, tick)
-  const ask = currentAsk(requests) // o pedido do Claude que a tela mostra (hoje o mais antigo)
+  const askPick = useAskPick(requests) // o pedido do Claude que a tela mostra: o escolhido nas setas do cartão, ou o mais antigo
+  const ask = askPick.ask
   const askExtra = useAskExtra(ask?.id) // campo do motivo / do que mudar (ou a linha do "Sempre") aberto, só para este pedido
   const askDanger = Boolean(ask?.danger) // comando perigoso (o hook sempre manda o motivo, o parser troca vazio por "parece perigoso"): cartão vermelho, mais alto
   const askSurface = surfaceRequest(Boolean(ask), Boolean(ask?.plan || ask?.questions))
@@ -465,6 +469,9 @@ export function Notch() {
   const surfaces = resolveSurfaces({ ...surfaceInput, appMenu: Boolean(appMenuApp), appPeek: (docked || both) && Boolean(peekApp && peekApp.windows.length) }, panelAt, menuAt)
   const surface = docked ? surfaces.dock : surfaces.notch // a da janela principal
   const card = surface.card
+  // Avisos empilhados: os cartões que esperam atrás do de cima (contador dos pedidos, chip "+2" e, no Modo Notch, as bordas)
+  const pending = pendingCards({ ...surfaceInput, appPeek: false })
+  const stack = card && pending[0] === card ? cardStack(pending, askPick.count, askPick.index) : NO_STACK
   const dockSideKind = both ? surfaces.dock.card : null // o cartão da janela do dock de "Os dois"
   const peekCard = both ? dockSideKind : card // o cartão da janela em que a prévia aparece
   // O que os temporizadores da prévia leem (sempre o estado de agora)
@@ -1264,7 +1271,7 @@ export function Notch() {
         edge={dockEdge}
       />
   )
-  const cardContent = card ? cardNodes[card] : null
+  const cardContent = card && cardNodes[card] ? <StackedCard node={cardNodes[card]} askId={card === 'permission' || card === 'question' ? ask?.id : undefined} stack={stack} onStep={askPick.step} /> : null
   // O dock da janela do dock de "Os dois": o mesmo, mas sem aviso ao lado do Neko (são cartões do notch), sem chips nem hora (também são do notch,
   // onde rodam uma vez só) e com a largura medida à parte
   const bothDockBar = (
@@ -1371,6 +1378,7 @@ export function Notch() {
         glow={notchGlow}
         edge={edge}
         armed={armed}
+        stack={docked ? 0 : stack.edges}
         onPointerDown={(event) => {
           if (event.button !== 0 || docked || (event.target as Element).closest(NO_DRAG)) return // o dock não arrasta
           drag.begin(event.screenX, event.screenY)

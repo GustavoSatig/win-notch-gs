@@ -118,10 +118,12 @@ test('campo de texto: só com o hook novo e fora da fila', () => {
   assert.equal(ask.canWriteAsk({ writable: true, queue: true }), false)
 })
 
-test('o notch.tsx pega o pedido de um lugar só (currentAsk) e não indexa requests[0] pela tela', () => {
+test('o notch.tsx pega o pedido de um lugar só (useAskPick → currentAsk) e não indexa requests[0] pela tela', () => {
   const src = readFileSync(new URL('../../src/components/notch.tsx', import.meta.url), 'utf8')
-  assert.equal(/requests\[0\]/.test(src), false, 'use `ask` (currentAsk) em vez de requests[0]')
-  assert.match(src, /currentAsk\(requests\)/)
+  assert.equal(/requests\[0\]/.test(src), false, 'use `ask` (useAskPick) em vez de requests[0]')
+  assert.match(src, /useAskPick\(requests\)/)
+  const hook = readFileSync(new URL('../../src/hooks/use-ask-pick.ts', import.meta.url), 'utf8')
+  assert.match(hook, /currentAsk\(requests, choice\)/)
 })
 
 test('o texto que a pessoa digita nunca é guardado nem registrado pela interface', () => {

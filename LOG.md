@@ -1081,3 +1081,9 @@
 - Prova do esconder em "Os dois", com o mouse de verdade: 6 de 6 idas e voltas; no Só dock também (24/12). Janela pedindo atenção (piscando) segura o dock na tela, como a barra do Windows.
 - Consumo com a máquina folgada, 15 s cada (% de um núcleo, total): Só notch 5,3, Só dock 9,1, Os dois 17,3 (host 12,8). Sem os ícones da bandeja: 15,0 (host 10,0), mas outra rodada com a bandeja deu 14,1 (host 10,7): a diferença cabe na variação, a causa do custo a mais segue em aberto.
 - Nas trocas de modo o navegador avisa "ResizeObserver loop"; não vi efeito na tela.
+
+## 24/12/2026 (ThinkPad): Usos › Avisos empilhados (parte 3 de 3), sessão #122
+- Com mais de um pedido do Claude, o cartão mostra `‹ 1 de 3 ›` e as setas escolhem qual responder. Trocar de pedido recomeça a trava de clique (350 ms) e o 1,5 s do atalho. Avisos de outro tipo esperando viram o chip `+2`, com os nomes na dica. No Modo Notch, até 2 bordas aparecem embaixo do cartão; no dock, só o contador.
+- **Corrigido na junção:** depois de responder o pedido escolhido, a escolha ficava presa na posição antiga; um pedido novo podia tomar o lugar do que estava na tela, e uma fila nova começava pelo último. Agora ela segue o pedido que está na tela (`settleChoice` em `lib/card-stack.ts`).
+- Só interface. Testes 1338/0; cenas `avisos-pilha-*`, `claude-perigo-notch`, `claude-atalho-notch`, `claude-plano-notch` e `superficie-dupla` sem ERRADO (as novas, 3 vezes). Falta ver no notch real, com várias sessões do Claude pedindo ao mesmo tempo.
+- Desfazer: reverter o commit.

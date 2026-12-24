@@ -1,7 +1,8 @@
 // O pedido do Claude que está na tela agora e o que dá para fazer com ele: plano para ler, motivo ao negar e resposta de texto livre.
-// Funções puras (só import type): rodam também no node --test (tools/testes/claude-cartao.test.mjs)
+// Funções puras (só import type, fora a escolha do pedido em card-stack.ts, que também é pura): rodam também no node --test (tools/testes/claude-cartao.test.mjs)
 import type { PermissionRequest, Question, QuestionAnswers } from './claude'
 import type { UiMessage } from '../contracts/messages'
+import { pickAsk, type AskChoice } from './card-stack'
 
 /** permission = Permitir/Negar · question = pergunta com opções · plan = ExitPlanMode · queue = "rodar o próximo da fila?" */
 export type AskKind = 'permission' | 'question' | 'plan' | 'queue'
@@ -23,11 +24,11 @@ export const PLAN_FIELD_H = 58
 export const PLAN_TEXT_MIN_H = 64
 
 /**
- * O pedido que a tela mostra: hoje o mais antigo. Existe para um lugar só decidir (a fase "Avisos empilhados" troca só esta função);
+ * O pedido que a tela mostra: o escolhido nas setas do cartão (pelo id) ou, sem escolha, o mais antigo. Um lugar só decide (o hook use-ask-pick.ts guarda a escolha);
  * mudar de pedido muda o id, e com ele as travas e os campos abertos recomeçam
  */
-export function currentAsk(requests: readonly PermissionRequest[]): PermissionRequest | undefined {
-  return requests[0]
+export function currentAsk(requests: readonly PermissionRequest[], choice: AskChoice | null = null): PermissionRequest | undefined {
+  return pickAsk(requests, choice)
 }
 
 export function askKind(request: Pick<PermissionRequest, 'queue' | 'plan' | 'questions'>): AskKind {

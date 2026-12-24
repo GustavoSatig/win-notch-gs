@@ -343,3 +343,33 @@ body.preview {
   animation: none !important;
   transition: none !important;
 }
+
+/* Avisos empilhados: o pedido que sobe ao responder o de cima (0,16 s, só opacidade e deslocamento). Economia e "menos movimento": troca seca */
+@keyframes ask-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.ask-rise {
+  animation: ask-rise 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+:root[data-motion='economy'] .ask-rise {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask-rise {
+    animation: none;
+  }
+}
+
+/* Bordas dos avisos que esperam atrás do cartão: faixas de 5 px na margem do brilho, recuadas 12 e 24 px (a posição vem do estilo em linha) */
+.notch-stack-edge {
+  position: absolute;
+  height: 5px;
+  pointer-events: none;
+  background: rgb(38 38 42 / 0.96);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  border-radius: 0 0 9px 9px;
+}
+.notch-stack-edge[data-up='true'] {
+  border-radius: 9px 9px 0 0;
+}

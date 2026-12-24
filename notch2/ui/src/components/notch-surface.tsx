@@ -29,6 +29,8 @@ interface NotchSurfaceProps {
   glow: boolean
   /** limite do Claude na linha de baixo (só com a faixa fechada) */
   edge: EdgeLimit | null
+  /** bordas dos avisos que esperam atrás do cartão (0 a 2): faixas de 5 px na margem do brilho, recuadas 12 e 24 px */
+  stack?: number
   /** false nos primeiros instantes de um cartão que apareceu sozinho: os botões ainda não recebem clique */
   armed: boolean
   onPointerDown: PointerEventHandler
@@ -44,7 +46,7 @@ interface NotchSurfaceProps {
 
 // Desenho do notch do Modo Notch (e do notch de "Os dois"): a caixa única que cresce, o fundo, a borda, o brilho e o conteúdo.
 // Quem decide o que ela mostra (mode, size, conteúdo) é o Notch (notch.tsx); aqui só a casca
-export function NotchSurface({ mode, open, floating, up, gap, dragging, center, size, sizeMotion, motionLevel, style, solid, moodColor, glow, edge, armed, onPointerDown, onPointerEnter, onPointerLeave, onClick, onContextMenu, onSettled, children }: NotchSurfaceProps) {
+export function NotchSurface({ mode, open, floating, up, gap, dragging, center, size, sizeMotion, motionLevel, style, solid, moodColor, glow, edge, armed, stack = 0, onPointerDown, onPointerEnter, onPointerLeave, onClick, onContextMenu, onSettled, children }: NotchSurfaceProps) {
   return (
     <motion.div
       className="fixed -translate-x-1/2 select-none"
@@ -79,6 +81,9 @@ export function NotchSurface({ mode, open, floating, up, gap, dragging, center, 
         transition={sizeMotion}
         onAnimationComplete={onSettled}
       >
+        {Array.from({ length: stack }, (_, i) => (
+          <div key={i} aria-hidden className="notch-stack-edge" data-up={up} style={{ left: 12 * (i + 1), right: 12 * (i + 1), ...(up ? { top: -5 * (i + 1) } : { bottom: -5 * (i + 1) }) }} />
+        ))}
         <SurfaceLayers kind="box" limit={mode === 'closed' ? edge : null} inset={size.r} />
 
         <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: 'inherit' }}>

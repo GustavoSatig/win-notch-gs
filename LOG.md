@@ -1103,3 +1103,12 @@
 - Testes 1377/0; cenas `lembretes-*`, `avisos-pilha-mistos`, `superficie-dupla` e `claude-atalho-notch` sem ERRADO. `busca-comandos` segue com a falha conhecida.
 - **Notch real, com dados de teste:** em Só notch e em Os dois o cartão apareceu na hora com 520x54, a janela do dock não o mostrou e "5 min" adiou certo. Falta ver no uso: criar pela busca, chamada de verdade, jogo de verdade e dois avisos juntos.
 - Desfazer: reverter o commit.
+
+## 24/12/2026 (ThinkPad): Visual › Música que responde (parte 5 de 6), sessão #125
+- Dá para arrastar (ou clicar) na onda da música para pular na faixa, com um balão mostrando o tempo; pelo teclado, as setas andam 5 s. Só aparece quando o app da música deixa pular. No celular a onda continua só desenho, e a ponte recusa o pedido.
+- Quatro barrinhas ao lado dos botões seguem o som da saída, na Agora e na tela Música. Só com o painel aberto, tocando e no nível de movimento Fluido.
+- Host: `seek` em `media.ps1`, medidor leve (`peakWatch`/`mediaPeak`) em `audio.ps1` e `audio.cs`, com timer próprio que para ao fechar o painel, no Modo Jogo e no sono. Contrato em `notch2/CONTRATOS.md`.
+- **Na junção:** só a cena de teste foi acertada (6 conferências erradas por ela mesma: as barras só existem depois do primeiro nível, e a seta anda 5 s, não 10).
+- Testes 1382/0; host `musica-host`, `sono`, `microfone`, `modos`, `api`, `cs-bundle`, `capacidades-modulos` e `host-lint` ok; cenas `musica-responde-*`, `musica`, `aparencia-pagina` e `superficie-dupla` sem ERRADO.
+- **Notch real (Só notch), com um tocador de teste:** pediu 90 s e foi para 88; pediu 30 s e foi para 29. As barras seguiram o som e nenhum nível chegou depois de fechar o painel. Cada leitura do medidor custa 0,04 ms (0,04% de um núcleo a 10 por segundo, medido fora do notch). Falta ver com Spotify e navegador, em Os dois e depois do sono.
+- Desfazer: reverter o commit.

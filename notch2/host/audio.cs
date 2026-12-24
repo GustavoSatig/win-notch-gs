@@ -311,25 +311,36 @@ namespace Notch2.Sound {
             }
         }
 
-        // Confere o aparelho padrão de tempos em tempos (a pergunta é cara); devolve false sem aparelho de saída
-        static bool Attach() {
-            if (manager != null && untilDeviceCheck-- > 0) return true;
+        // Confere o aparelho padrão de tempos em tempos (a pergunta é cara); devolve false sem aparelho de saída.
+        // sessions = false: só o medidor do aparelho (mediaPeak), sem o gerenciador de sessões; sessions = true também guarda o gerenciador
+        static bool Attach(bool sessions) {
+            if (device != null && (!sessions || manager != null) && untilDeviceCheck-- > 0) return true;
             untilDeviceCheck = DEVICE_CHECK_EVERY;
             if (enumerator == null) enumerator = Devices.Enumerator();
             IMMDevice current;
             if (enumerator.GetDefaultAudioEndpoint(Devices.OUTPUT, Devices.MULTIMEDIA, out current) != 0 || current == null) return false;
             string id; current.GetId(out id);
-            if (id == deviceId && manager != null) { Release(current); return true; }   // continua o mesmo aparelho
+            object o;
+            if (id == deviceId && device != null) {   // continua o mesmo aparelho
+                Release(current);
+                if (sessions && manager == null) return AttachManager();
+                return true;
+            }
 
             ReleaseEntries();
             Release(manager); Release(deviceMeter); Release(device);
             manager = null; deviceMeter = null; device = current; deviceId = id; untilRefresh = 0;
-            object o;
             var meterIid = METER;
             if (device.Activate(ref meterIid, 23, IntPtr.Zero, out o) == 0 && o != null) deviceMeter = (IAudioMeterInformation)o;   // sem medidor: master null
+            return sessions ? AttachManager() : true;
+        }
+
+        static bool AttachManager() {
+            object o;
             var managerIid = Devices.SESSION_MANAGER;
             if (device.Activate(ref managerIid, 23, IntPtr.Zero, out o) != 0 || o == null) return false;
             manager = (IAudioSessionManager2)o;
+            untilRefresh = 0;
             return true;
         }
 
@@ -356,12 +367,25 @@ namespace Notch2.Sound {
             Release(list);
         }
 
+        /// <summary>Pico geral da saída padrão (0 a 100, mesma escala do Json) para a música que responde (mediaPeak). Só o medidor do aparelho:
+        /// não lista sessões de app. Divide o aparelho guardado com o Json; quem para por último chama Reset. -1 = sem aparelho ou sem medidor. Nunca lança</summary>
+        public static int Level() {
+            lock (gate) {
+                try {
+                    if (!Attach(false) || deviceMeter == null) return -1;
+                    float peak;
+                    if (deviceMeter.GetPeakValue(out peak) != 0) return -1;
+                    return Scale(peak);
+                } catch { Reset(); return -1; }
+            }
+        }
+
         /// <summary>JSON pronto da mensagem audioPeaks: {"type":"audioPeaks","master":0-100|null,"apps":[{"pid":N,"peak":0-100}]}.
         /// pid 0 = sons do sistema; sessões do mesmo app viram uma, com o maior pico. Nunca lança: qualquer erro devolve null</summary>
         public static string Json() {
             lock (gate) {
                 try {
-                    if (!Attach()) return null;
+                    if (!Attach(true)) return null;
                     if (untilRefresh-- <= 0) { Refresh(); untilRefresh = REFRESH_EVERY; }
 
                     string master = "null";

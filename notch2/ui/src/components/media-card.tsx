@@ -1,7 +1,8 @@
 import { useEffect, useState, type MouseEvent } from 'react'
 import { ChevronRight, Maximize2, Music, Pause, Play, SkipBack, SkipForward } from 'lucide-react'
 import { currentPosition, formatClock, type MediaAction, type MediaSession } from '../lib/media'
-import { MediaArt, CoverBackdrop, MediaWave, TrackArt } from './media-parts'
+import { MediaArt, CoverBackdrop, LiveBars, MediaWave, TrackArt } from './media-parts'
+import { seekMedia } from '../hooks/use-media'
 import { useCoverTone } from '../hooks/use-cover-tone'
 import { textKey } from '../lib/media-look'
 import { useMotionLevel } from '../hooks/use-motion-level'
@@ -28,6 +29,8 @@ export function MediaProgress({ media, now, height, wavelength, accent }: { medi
   const wavy = media.playing && level !== 'economy'
   // A onda só anda tocando, com o painel aberto (este componente só existe nele) e no nível fluido; no celular fica parada
   const moving = wavy && level === 'fluid' && !remote
+  // Arrastar a onda só no PC e quando o app deixa pular na faixa (canSeek); no celular e na prévia dos Ajustes é só desenho
+  const seek = media.canSeek && !remote ? { duration: media.duration, position, onSeek: (seconds: number) => seekMedia(media.id, seconds) } : undefined
   if (!media.duration) {
     return (
       <div className="flex min-w-0 flex-1 items-center gap-2 text-[11px] text-white/50">
@@ -39,7 +42,7 @@ export function MediaProgress({ media, now, height, wavelength, accent }: { medi
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2 text-[11px] text-white/50 tabular-nums">
       <span>{formatClock(position)}</span>
-      <MediaWave wavy={wavy} moving={moving} progress={(position / media.duration) * 100} height={height} wavelength={wavelength} accent={accent} />
+      <MediaWave wavy={wavy} moving={moving} progress={(position / media.duration) * 100} height={height} wavelength={wavelength} accent={accent} seek={seek} />
       <span>{formatClock(media.duration)}</span>
     </div>
   )
@@ -133,20 +136,23 @@ export function MediaCard({ sessions, images, now, onAction, onFocus, onExpand }
           </div>
           <div className="flex items-center justify-between gap-1">
             <MediaControls media={media} onAction={onAction} side={28} center={34} />
-            {sessions.length > 1 && (
-              <button
-                type="button"
-                title="Próxima mídia"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  setIndex((i) => (Math.min(i, sessions.length - 1) + 1) % sessions.length)
-                }}
-                className="flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[11px] text-white/50 tabular-nums hover:bg-white/10 hover:text-white focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none"
-              >
-                {Math.min(index, sessions.length - 1) + 1}/{sessions.length}
-                <ChevronRight size={12} />
-              </button>
-            )}
+            <div className="flex items-center gap-1.5">
+              <LiveBars media={media} accent={tone.accent} />
+              {sessions.length > 1 && (
+                <button
+                  type="button"
+                  title="Próxima mídia"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    setIndex((i) => (Math.min(i, sessions.length - 1) + 1) % sessions.length)
+                  }}
+                  className="flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[11px] text-white/50 tabular-nums hover:bg-white/10 hover:text-white focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none"
+                >
+                  {Math.min(index, sessions.length - 1) + 1}/{sessions.length}
+                  <ChevronRight size={12} />
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>

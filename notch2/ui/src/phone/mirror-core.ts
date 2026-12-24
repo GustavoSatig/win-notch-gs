@@ -107,6 +107,7 @@ export function relayBody(message: UiMessage, options?: SendOptions): RelayBody 
   if (kind !== 'relay' && kind !== 'watch') return null
   switch (message.type) {
     case 'media':
+      if (message.action === 'seek') return null // arrastar a onda é só do PC: a ponte também recusa
       return { message: { type: 'media', id: message.id, action: message.action } }
     case 'notchConfig':
       return { message: { type: 'notchConfig' } }

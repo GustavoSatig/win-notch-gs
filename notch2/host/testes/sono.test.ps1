@@ -33,7 +33,7 @@ $script:desktopAsk = $null
 $script:gameOn = $false; $script:fullscreen = $false; $script:notchFsHidden = $false; $script:fsGame = $false
 $script:modulesOff = @{}
 function Test-ModuleOn([string]$key) { -not $script:modulesOff[$key] }
-foreach ($fn in 'Reset-MediaCache', 'Update-Media', 'Send-MiniSystem', 'Send-MiniPower', 'Start-BatteryRead', 'Request-Agenda', 'Send-DockStatus', 'Update-Dock', 'Start-TrayRead') {
+foreach ($fn in 'Stop-MediaPeak', 'Reset-MediaCache', 'Update-Media', 'Send-MiniSystem', 'Send-MiniPower', 'Start-BatteryRead', 'Request-Agenda', 'Send-DockStatus', 'Update-Dock', 'Start-TrayRead') {
     Set-Item -Path "function:script:$fn" -Value ([scriptblock]::Create("`$script:calls.Add('$fn')"))
 }
 function Stop-DesktopQuestions { $script:calls.Add('Stop-DesktopQuestions'); $script:desktopAsk = $null }
@@ -51,7 +51,7 @@ $script:SleepRestart = { $script:calls.Add('reiniciou') }
 
 # os timers da tabela (e os da lista branca)
 $script:timers = @{}
-$sleepNames = 'mediaTimer', 'miniSystemTimer', 'miniPowerTimer', 'batteryTimer', 'agendaTimer', 'printerTimer', 'phoneMirrorTimer', 'dockStatusTimer', 'dockFallback', 'trayTimer'
+$sleepNames = 'mediaTimer', 'miniSystemTimer', 'miniPowerTimer', 'batteryTimer', 'agendaTimer', 'printerTimer', 'phoneMirrorTimer', 'dockStatusTimer', 'dockFallback', 'trayTimer', 'mediaPeakTimer'
 $keepNames = 'screenFsTimer', 'claudeTimer', 'phoneTimer', 'apiTimer', 'dockReserveTimer', 'traySpyRefresh', 'fpsTimer', 'gameGpuTimer', 'displayTimer'
 function Reset-FakeTimers {
     foreach ($n in $sleepNames + $keepNames) { Set-Variable -Name $n -Value (New-FakeTimer $n) -Scope Script }
@@ -91,6 +91,7 @@ Reset-Sleep
 $script:gameOn = $true; Update-NotchSleep   # Modo Jogo: light
 Check 'light: mídia a 10 s, bateria, agenda e espelho do celular param' @((Timer mediaTimer).Interval.TotalSeconds, (Timer mediaTimer).IsEnabled, (Timer batteryTimer).IsEnabled, (Timer agendaTimer).IsEnabled, (Timer phoneMirrorTimer).IsEnabled) @(10, $true, $false, $false, $false)
 Check 'light: o resto segue como estava' @((Timer miniSystemTimer).IsEnabled, (Timer printerTimer).IsEnabled, (Timer trayTimer).IsEnabled, (Timer dockStatusTimer).IsEnabled, (Timer dockFallback).IsEnabled) @($true, $true, $true, $true, $true)
+Check 'light: o medidor da música (mediaPeakTimer) para' (Timer mediaPeakTimer).IsEnabled $false
 Check 'light: o Claude Desktop para' ($script:calls -contains 'Stop-DesktopQuestions') $true
 Check 'light: log' ($script:calls -contains 'log:Sono: light (modo jogo)') $true
 Check 'light: a interface não dorme (WebView2 intocado)' @($script:uiHidden, $script:uiAsleep, $script:wvHistory.Count) @($false, $false, 0)
@@ -98,18 +99,19 @@ $script:calls.Clear(); $script:gameOn = $false; Update-NotchSleep
 Check 'sai do light: tudo volta (mídia a 3 s, ligados de novo) e o acordar roda' @((Timer mediaTimer).Interval.TotalMilliseconds, (Timer batteryTimer).IsEnabled, (Timer agendaTimer).IsEnabled, (Timer phoneMirrorTimer).IsEnabled) @(3000, $true, $true, $true)
 Check 'sai do light: acorda bateria (leitura velha) e agenda; a mídia só estava espaçada, não relê' @($script:calls | Where-Object { $_ -in 'Reset-MediaCache', 'Update-Media', 'Start-BatteryRead', 'Request-Agenda' }) @('Start-BatteryRead', 'Request-Agenda')
 Check 'sai do light: log awake' ($script:calls -contains 'log:Sono: awake') $true
+Check 'sai do light: o acordar do medidor da música para e solta o pedido (a interface pede de novo no wake)' ($script:calls -contains 'Stop-MediaPeak') $true
 
 Reset-Sleep   # vídeo em F11 na tela do notch: hidden
 $script:fullscreen = $true; $script:notchFsHidden = $true; $script:fsGame = $false
 Enter-UiHidden $false; Update-NotchSleep
-Check 'hidden: param mídia, chips, bateria, agenda, impressora, espelho, dock e bandeja' @($sleepNames | ForEach-Object { (Timer $_).IsEnabled }) @($false, $false, $false, $false, $false, $false, $false, $false, $false, $false)
+Check 'hidden: param mídia, chips, bateria, agenda, impressora, espelho, dock, bandeja e o medidor da música' @($sleepNames | ForEach-Object { (Timer $_).IsEnabled }) @($false, $false, $false, $false, $false, $false, $false, $false, $false, $false, $false)
 Check 'hidden: WebView2 escondido, sem suspender nem guardar mensagem' @($wv.Visibility, $script:uiHidden, $script:uiAsleep, ($script:calls -contains 'TrySuspendAsync')) @('Hidden', $true, $false, $false)
 Check 'hidden: painel fechado antes' ($script:calls -contains 'Set-PanelOpen:False') $true
 Check 'hidden: log do motivo' ($script:calls -contains 'log:Sono: hidden (tela cheia video)') $true
 $script:calls.Clear(); $script:fullscreen = $false; $script:notchFsHidden = $false
 $woke = Exit-UiHidden; Update-NotchSleep
 Check 'sai do hidden: WebView2 visível de novo e pede o wake' @($wv.Visibility, $woke) @('Visible', $true)
-Check 'sai do hidden: todos os timers de volta, no intervalo de antes' @($sleepNames | ForEach-Object { (Timer $_).IsEnabled }) @($true, $true, $true, $true, $true, $true, $true, $true, $true, $true)
+Check 'sai do hidden: todos os timers de volta, no intervalo de antes' @($sleepNames | ForEach-Object { (Timer $_).IsEnabled }) @($true, $true, $true, $true, $true, $true, $true, $true, $true, $true, $true)
 Check 'sai do hidden: intervalos de antes' @((Timer batteryTimer).Interval.TotalSeconds, (Timer trayTimer).Interval.TotalSeconds, (Timer mediaTimer).Interval.TotalMilliseconds) @(5, 5, 3000)
 Check 'sai do hidden: acorda mídia, chips, bateria, agenda, dock e bandeja' @($script:calls | Where-Object { $_ -in 'Reset-MediaCache', 'Send-MiniSystem', 'Send-MiniPower', 'Start-BatteryRead', 'Request-Agenda', 'Send-DockStatus', 'Update-Dock', 'Start-TrayRead' }) @('Reset-MediaCache', 'Send-MiniSystem', 'Send-MiniPower', 'Start-BatteryRead', 'Request-Agenda', 'Send-DockStatus', 'Update-Dock', 'Start-TrayRead')
 
@@ -117,7 +119,7 @@ Reset-Sleep   # jogo em tela cheia: deep
 $script:fullscreen = $true; $script:notchFsHidden = $true; $script:fsGame = $true
 Enter-UiHidden $true; Update-NotchSleep
 Check 'deep: WebView2 escondido e suspenso, mensagens guardadas' @($wv.Visibility, $script:uiHidden, $script:uiDeep, $script:uiAsleep, ($script:calls -contains 'TrySuspendAsync')) @('Hidden', $true, $true, $true, $true)
-Check 'deep: timers parados como no hidden' @($sleepNames | ForEach-Object { (Timer $_).IsEnabled }) @($false, $false, $false, $false, $false, $false, $false, $false, $false, $false)
+Check 'deep: timers parados como no hidden' @($sleepNames | ForEach-Object { (Timer $_).IsEnabled }) @($false, $false, $false, $false, $false, $false, $false, $false, $false, $false, $false)
 Check 'deep: log do motivo' ($script:calls -contains 'log:Sono: deep (tela cheia jogo)') $true
 $script:calls.Clear(); $script:fullscreen = $false; $script:notchFsHidden = $false; $script:fsGame = $false
 $woke = Exit-UiHidden; Update-NotchSleep

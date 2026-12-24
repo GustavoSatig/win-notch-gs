@@ -175,7 +175,7 @@ function Set-PanelOpen([bool]$open, [string]$Surface = 'notch') {
     $script:panelOpen = $open
     $mediaTimer.Interval = [TimeSpan]::FromMilliseconds((Get-MediaIntervalMs $open))   # sleep.ps1: 10 s no Modo Jogo com o painel fechado
     if ($open) { $script:pointerSurface = $(if ($Surface -eq 'dock') { 'dock' } else { 'notch' }); $script:pointerInside = $true; $pointerTimer.Start(); $trimTimer.Stop() }
-    else { $pointerTimer.Stop(); Suspend-UiWatches; $netTimer.Stop(); $bgTimer.Stop(); $trimTimer.Stop(); $trimTimer.Start(); Set-KeyboardMode $false }
+    else { $pointerTimer.Stop(); Suspend-UiWatches; Set-MediaPeak $false $Surface; $netTimer.Stop(); $bgTimer.Stop(); $trimTimer.Stop(); $trimTimer.Start(); Set-KeyboardMode $false }
 }
 
 # Manda uma imagem (bytes) para a interface como data URL

@@ -1,6 +1,6 @@
 ﻿# Usa:       Send-ToUi (window.ps1); Send-Controls (device.ps1); Get-IconKey (media.ps1); $script:notchSettings (settings.ps1); $script:gameOn e Write-NotchLog (notch2.ps1); audio.cs
-# Expõe:     Set-MicTest, Set-AudioWatch, Stop-PeakMeter, Set-AudioDefault, Invoke-AudioAction, Invoke-NotchSound, $SOUNDS, $audioTimer, $peakTimer, $micTestTimer
-# Mensagens: audioWatch, audioDefault, audioApp, micMute, soundTest, micTest, micRecord, sound (U->H); audioPeaks (H->U, medidor de pico). Contrato: CONTRATOS.md §2.4
+# Expõe:     Set-MicTest, Set-AudioWatch, Stop-PeakMeter, Set-MediaPeak, Stop-MediaPeak, $mediaPeakTimer, Set-AudioDefault, Invoke-AudioAction, Invoke-NotchSound, $SOUNDS, $audioTimer, $peakTimer, $micTestTimer
+# Mensagens: audioWatch, audioDefault, audioApp, micMute, soundTest, micTest, micRecord, sound (U->H); peakWatch (U->H, liga o medidor leve da música); audioPeaks e mediaPeak (H->U, medidor de pico e nível geral da música). Contrato: CONTRATOS.md §2.4
 # ---------- SOM ----------
 # Tela "Som" da aba Note (audio.cs): saídas e microfones, trocar o padrão, microfone mudo, volume por app e medidor de pico
 # Só lê enquanto a tela está aberta (mensagem audioWatch)
@@ -67,11 +67,55 @@ $peakTimer.Add_Tick({
     } catch { Stop-PeakMeter; Write-NotchLog "Medidor de pico: $_" }
 })
 
-# Para o medidor e solta os objetos do Windows que ele guardava entre as leituras
+# Para o medidor e solta os objetos do Windows que ele guardava entre as leituras (se o medidor da música ainda está ligado, eles ficam: os dois dividem os mesmos)
 function Stop-PeakMeter {
     $peakTimer.Stop()
     $script:peaksSent = $null
+    if ($mediaPeakTimer.IsEnabled) { return }
     try { [Notch2.Sound.Meters]::Reset() } catch {}
+}
+
+# Música que responde (mediaPeak): um nível só (0 a 100, ou null) do som da saída, 10 leituras/s, só quando muda.
+# Timer próprio, sem audioWatch (que também relê todos os aparelhos). A interface liga (peakWatch) com o painel aberto, Agora ou Música à vista, tocando e no nível fluido.
+# Em "Os dois" cada janela liga e desliga a sua: o timer só para quando nenhuma pede. O fechamento do painel (Set-PanelOpen) desliga a janela dele
+$MEDIA_PEAK_MS = 100
+$script:mediaPeakSurfaces = @{}   # janela ('notch' | 'dock') -> $true
+$script:mediaPeakSent = -2        # último nível mandado (-1 = sem medidor); -2 = nada mandado ainda
+$mediaPeakTimer = New-Object System.Windows.Threading.DispatcherTimer
+$mediaPeakTimer.Interval = [TimeSpan]::FromMilliseconds($MEDIA_PEAK_MS)
+# Uma leitura: manda o nível só se mudou desde a última mensagem
+function Send-MediaPeak {
+    $level = [int][Notch2.Sound.Meters]::Level()
+    if ($level -eq $script:mediaPeakSent) { return }
+    $script:mediaPeakSent = $level
+    $shown = $null   # -1 (sem medidor) vira null: um $(if ...) sem valor dentro da tabela viraria {} no JSON do PowerShell 5.1
+    if ($level -ge 0) { $shown = $level }
+    Send-ToUi @{ type = 'mediaPeak'; level = $shown }
+}
+$mediaPeakTimer.Add_Tick({
+    try {
+        if ($script:gameOn) { Stop-MediaPeak; return }
+        Send-MediaPeak
+    } catch { Stop-MediaPeak; Write-NotchLog "Música (medidor): $($_.Exception.GetType().Name)" }
+})
+
+# Para o medidor da música de todas as janelas; solta os objetos do Windows só se o medidor da tela Som também está parado
+function Stop-MediaPeak {
+    $mediaPeakTimer.Stop()
+    $script:mediaPeakSurfaces.Clear()
+    $script:mediaPeakSent = -2
+    if ($peakTimer.IsEnabled) { return }
+    try { [Notch2.Sound.Meters]::Reset() } catch {}
+}
+
+# peakWatch da interface: liga ou desliga o pedido de UMA janela ($Surface: 'dock' = a segunda janela de "Os dois"; o resto é a principal)
+function Set-MediaPeak([bool]$on, [string]$Surface = 'notch') {
+    $key = if ($Surface -ceq 'dock') { 'dock' } else { 'notch' }
+    if ($on -and $script:gameOn) { $on = $false }   # Modo Jogo não mede (o pedido do painel pode chegar antes do aviso "painel aberto": por isso o painel não é conferido aqui)
+    if ($on) { $script:mediaPeakSurfaces[$key] = $true } else { [void]$script:mediaPeakSurfaces.Remove($key) }
+    if ($script:mediaPeakSurfaces.Count -eq 0) { if ($mediaPeakTimer.IsEnabled) { Stop-MediaPeak }; return }
+    $script:mediaPeakSent = -2   # a janela que entrou agora recebe o nível atual no próximo tick
+    if (-not $mediaPeakTimer.IsEnabled) { $mediaPeakTimer.Start() }
 }
 
 # Teste de microfone: medidor ao vivo (~12 leituras/s) enquanto o painel de teste está aberto; desliga sozinho

@@ -1,6 +1,6 @@
 ﻿# Usa:       Send-ToUi, Send-Image e $props (window.ps1); Write-NotchLog (notch2.ps1); Notch2.Native
 # Expõe:     Wait-WinRt, Get-IconKey, $script:imageCache, Update-Media, Reset-MediaCache, Invoke-MediaAction, Set-MediaFocus, $mediaTimer, $mediaSoon, $MEDIA_INTERVAL_MS, $MEDIA_CLOSED_MS
-# Mensagens: media, mediaFocus
+# Mensagens: media (play/pause, next, prev, seek), mediaFocus
 # Na carga: pede o gerenciador de mídia do Windows (Wait-WinRt)
 # ---------- MÍDIA ----------
 # Sessões de mídia do Windows (Spotify, navegador...): título, artista, capa, tocando/pausado, posição
@@ -114,6 +114,7 @@ function Update-Media {
                 playing    = ([int]$pb.PlaybackStatus -eq 4)   # 4 = tocando
                 canPrev    = [bool]$pb.Controls.IsPreviousEnabled
                 canNext    = [bool]$pb.Controls.IsNextEnabled
+                canSeek    = [bool]$pb.Controls.IsPlaybackPositionEnabled
                 position   = [math]::Round($tl.Position.TotalSeconds, 1)
                 duration   = [math]::Round($tl.EndTime.TotalSeconds, 1)
                 positionAt = $tl.LastUpdatedTime.ToUnixTimeMilliseconds()
@@ -122,21 +123,41 @@ function Update-Media {
             }
         }
         $list = @($list | Sort-Object -Property @{ Expression = { $_.playing }; Descending = $true } | Select-Object -First $MAX_MEDIA)
-        $sig = ($list | ForEach-Object { "$($_.id)|$($_.title)|$($_.artist)|$($_.playing)|$($_.duration)|$($_.positionAt)|$($_.cover)|$($_.icon)|$($_.canPrev)|$($_.canNext)" }) -join ';'
+        $sig = ($list | ForEach-Object { "$($_.id)|$($_.title)|$($_.artist)|$($_.playing)|$($_.duration)|$($_.positionAt)|$($_.cover)|$($_.icon)|$($_.canPrev)|$($_.canNext)|$($_.canSeek)" }) -join ';'
         if ($sig -eq $script:mediaSignature) { return }
         $script:mediaSignature = $sig
         Send-ToUi @{ type = 'media'; sessions = $list }
     } catch { Write-NotchLog "Mídia: $_" }
 }
 
-# Botões: play/pause, próxima, anterior; relê logo depois para a interface responder rápido
-function Invoke-MediaAction($id, $action) {
+# Posição pedida pela interface (segundos) -> segundos limitados entre 0 e a duração. Só número de verdade vale (texto, booleano, NaN e infinito não); devolve $null se recusar
+function ConvertTo-SeekSeconds($value, [double]$duration) {
+    if ($null -eq $value -or $value -is [bool] -or $value -is [string] -or $value -is [char] -or $value -isnot [ValueType]) { return $null }
+    try { $seconds = [double]$value } catch { return $null }
+    if ([double]::IsNaN($seconds) -or [double]::IsInfinity($seconds) -or $duration -le 0) { return $null }
+    [math]::Min([math]::Max($seconds, 0.0), $duration)
+}
+
+# Pula para um ponto da faixa (só se a sessão deixa: IsPlaybackPositionEnabled). Devolve $true se pediu ao Windows
+function Invoke-MediaSeek($session, $position) {
+    try {
+        if (-not [bool]$session.GetPlaybackInfo().Controls.IsPlaybackPositionEnabled) { return $false }
+        $seconds = ConvertTo-SeekSeconds $position ([double]$session.GetTimelineProperties().EndTime.TotalSeconds)
+        if ($null -eq $seconds) { return $false }
+        [void]$session.TryChangePlaybackPositionAsync([long]($seconds * 10000000))   # o Windows conta em ticks de 100 ns
+        return $true
+    } catch { Write-NotchLog "Mídia (seek): $($_.Exception.GetType().Name)"; return $false }
+}
+
+# Botões: play/pause, próxima, anterior e seek (position em segundos); relê logo depois para a interface responder rápido
+function Invoke-MediaAction($id, $action, $position = $null) {
     $s = $script:mediaSessions[$id]
     if (-not $s) { return }
     switch ($action) {
         'playpause' { [void]$s.TryTogglePlayPauseAsync() }
         'next'      { [void]$s.TrySkipNextAsync() }
         'prev'      { [void]$s.TrySkipPreviousAsync() }
+        'seek'      { if (-not (Invoke-MediaSeek $s $position)) { return } }
     }
     $mediaSoon.Stop(); $mediaSoon.Start()
 }

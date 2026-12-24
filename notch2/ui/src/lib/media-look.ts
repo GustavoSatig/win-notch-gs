@@ -90,6 +90,18 @@ export function barPixels(seed: number): number[] {
   return barHeights(seed, 4).map((h) => Math.round(4 + ((h - 0.35) / 0.65) * 10))
 }
 
+/** Altura mínima das barras da música que responde (parado, sem som): ainda se vê o desenho */
+const LIVE_FLOOR = 0.15
+
+/**
+ * Escala vertical (0,15 a 1) de cada barra da música que responde, a partir do nível do som (0 a 100) e da semente da faixa:
+ * cada faixa tem o seu desenho (as mesmas alturas relativas das barras do notch fechado) e o nível o enche. Nível ausente ou inválido = parado
+ */
+export function liveBars(level: number | null, seed: number, n = 4): number[] {
+  const fill = level !== null && Number.isFinite(level) ? Math.min(100, Math.max(0, level)) / 100 : 0
+  return barHeights(seed, n).map((h) => Number(Math.min(1, LIVE_FLOOR + (1 - LIVE_FLOOR) * fill * h).toFixed(3)))
+}
+
 function hsl(h: number, s: number, l: number): string {
   const a = s * Math.min(l, 1 - l)
   const channel = (n: number) => {

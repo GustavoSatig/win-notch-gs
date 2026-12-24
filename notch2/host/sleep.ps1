@@ -19,6 +19,7 @@
 
 $SLEEP_PAUSE = [ordered]@{
     mediaTimer       = @{ light = 10; hidden = 'stop'; deep = 'stop'; module = 'midia'; wake = { Reset-MediaCache; Update-Media } }
+    mediaPeakTimer   = @{ light = 'stop'; hidden = 'stop'; deep = 'stop'; module = 'midia'; wake = { Stop-MediaPeak } }   # a volta não religa sozinha: a interface pede de novo (peakWatch no wake)
     miniSystemTimer  = @{ hidden = 'stop'; deep = 'stop'; wake = { if (Test-SurfaceItemOn 'system') { Send-MiniSystem } } }
     miniPowerTimer   = @{ hidden = 'stop'; deep = 'stop'; wake = { if (Test-SurfaceItemOn 'battery') { Send-MiniPower } } }
     batteryTimer     = @{ light = 'stop'; hidden = 'stop'; deep = 'stop'; module = 'acessorios'; wake = { if (((Get-Date) - $script:batteryAt).TotalMinutes -gt $BATTERY_EVERY_MIN) { Start-BatteryRead } } }

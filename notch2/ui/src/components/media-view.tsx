@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { MediaControls, MediaProgress } from './media-card'
-import { CoverBackdrop, MediaArt, TrackArt } from './media-parts'
+import { CoverBackdrop, LiveBars, MediaArt, TrackArt } from './media-parts'
 import { useCoverTone } from '../hooks/use-cover-tone'
 import { textKey } from '../lib/media-look'
 import { activeElementAny, isElement, onSurfaceEvent } from '../lib/surface-docs'
@@ -88,8 +88,11 @@ export function MediaView({ sessions, images, now, onAction, onFocus, onBack }: 
             <div className="flex items-center">
               <MediaProgress media={media} now={now} height={20} wavelength={26} accent={tone.accent} />
             </div>
-            <div className="flex justify-center">
+            <div className="relative flex justify-center">
               <MediaControls media={media} onAction={onAction} side={44} center={56} />
+              <div className="absolute inset-y-0 right-0 flex items-center">
+                <LiveBars media={media} accent={tone.accent} />
+              </div>
             </div>
           </div>
         </section>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { onHostMessage } from '../lib/bridge'
+import { onHostMessage, send } from '../lib/bridge'
 import type { MediaSession } from '../lib/media'
 
 const MAX_IMAGES = 80 // capas e ícones guardados na memória (os mais antigos saem)
@@ -28,3 +28,6 @@ export function useMedia() {
 
   return { sessions, images }
 }
+
+/** Pula para um ponto da faixa (segundos). O host confere `canSeek` e limita a posição; o celular não usa */
+export const seekMedia = (id: string, position: number) => send({ type: 'media', id, action: 'seek', position })

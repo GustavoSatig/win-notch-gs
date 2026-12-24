@@ -56,6 +56,7 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   askKey: 'skip',
   askKeysState: 'skip',
   media: 'mirror',
+  mediaPeak: 'skip',
   micTest: 'skip',
   miniPower: 'skip',
   miniSystem: 'skip',
@@ -182,6 +183,7 @@ export const RELAY_KIND: Record<UiMessage['type'], RelayKind> = {
   meetingOpen: 'drop',
   micMute: 'relay',
   askKeys: 'drop', // qual pedido do Claude está na tela do PC: só o notch do PC registra as teclas; o celular nunca
+  peakWatch: 'drop', // medidor leve da música do PC: o celular não liga
   micToggle: 'drop', // inverte o mudo do microfone do PC: o celular não liga nem desliga o microfone da sala
   micRecord: 'drop',
   micTest: 'drop',

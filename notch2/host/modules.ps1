@@ -11,7 +11,7 @@
 # Ficam de fora de propósito: appIcons (o dock também usa), claudeHealth/claudeFix/vscodeTerminal (a tela Claude corrige a integração
 # mesmo com o módulo desligado) e permission/focus (só chegam com pedido na tela)
 $MODULE_MESSAGES = @{
-    media = 'midia'; mediaFocus = 'midia'
+    media = 'midia'; mediaFocus = 'midia'; peakWatch = 'midia'
     agenda = 'agenda'; agendaAdd = 'agenda'; agendaEdit = 'agenda'; agendaRemove = 'agenda'; agendaRefresh = 'agenda'; meetingOpen = 'agenda'
     fileSearch = 'apps'; fileOpen = 'apps'
     appsWatch = 'apps'; appLaunch = 'apps'; windowFocus = 'apps'; appPin = 'apps'

@@ -60,6 +60,8 @@ export type HostMessage =
   /** o notch voltou depois de dormir (tela cheia, jogo): desenhe um quadro e responda `awake` com o mesmo `id`. O host só manda se o `ready` trouxe `wakeAck: true` e, sem o `awake` em 4 s, esconde e mostra a janela de novo e, na segunda falta, reinicia o host (Sono, CONTRATOS §2.1) */
   | { type: 'wake'; id: number }
   | { type: 'media'; sessions: MediaSession[] }
+  /** nível geral do som da saída (0 a 100; null = sem medidor), 10 por segundo e só se mudou, enquanto algum painel pede `peakWatch`. Não vai ao celular */
+  | { type: 'mediaPeak'; level: number | null }
   | { type: 'image'; key: string; data: string }
   | ({ type: 'controls' } & DeviceControls)
   /** fileira Avião, Hotspot e Projetar da aba Note: só enquanto a interface manda quickWatch on e só quando muda (capacidade quickSettings) */
@@ -225,6 +227,10 @@ export type UiMessage =
   | { type: 'permission'; id: string; decision: 'responder'; answers: QuestionAnswers; free?: string[] }
   | { type: 'focus'; project: string; origin?: ClaudeSessionOrigin }
   | { type: 'media'; id: string; action: MediaAction }
+  /** pula para `position` (segundos); o host limita entre 0 e a duração e só vale se a sessão tem `canSeek`. O celular nunca manda */
+  | { type: 'media'; id: string; action: 'seek'; position: number }
+  /** liga o medidor leve da música (`mediaPeak`) para a janela `surface` ('dock' = a segunda de "Os dois"; ausente = a principal): painel aberto, Agora ou Música à vista, tocando e no nível fluido */
+  | { type: 'peakWatch'; on: boolean; surface?: Surface }
   | { type: 'mediaFocus'; id: string }
   | { type: 'deviceWatch'; on: boolean }
   | { type: 'brightness'; value: number }

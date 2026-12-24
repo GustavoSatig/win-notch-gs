@@ -238,7 +238,7 @@ $script:SleepRestart = {
     } catch { Write-NotchLog "Reinício (sono): $_" }
 }
 
-# Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | quit
+# Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | peakWatch | quit
 #                                deviceWatch | brightness | volume | mute | radio | gameMode | avell | powerMode | launch | kbLayout
 #                                gameConfig | gameConfigSave | notchConfig | notchConfigSave | dragStart | dragEnd | resetPlace
 #                                keyboard | queue | queueAdd | queuePaste | queueTarget | queueRemove | queueUp | queueUse | sound
@@ -278,7 +278,8 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         'panel'      { Set-PanelOpen ([bool]$msg.open) ([string]$msg.surface) }   # surface: em qual janela o painel está (o host confere o cursor só nela)
         'permission' { if (Test-DesktopRequest $msg.id) { Invoke-DesktopAnswer $msg } else { Send-PermissionAnswer $msg.id $msg.decision $msg.answers $msg.message $msg.free $msg.always }; Update-Claude -Force }
         'focus'      { if ([string]$msg.origin -eq 'desktop') { Show-ClaudeDesktop } else { Set-ProjectFocus $msg.project } }
-        'media'      { Invoke-MediaAction $msg.id $msg.action }
+        'media'      { Invoke-MediaAction $msg.id $msg.action $msg.position }   # position: só o seek (segundos)
+        'peakWatch'  { Set-MediaPeak ([bool]$msg.on) ([string]$msg.surface) }   # medidor leve da música (audio.ps1); surface: a janela que pede
         'mediaFocus' { Set-MediaFocus $msg.id }
         'deviceWatch' { Set-DeviceWatch ([bool]$msg.on) }
         'audioWatch'  { Set-AudioWatch ([bool]$msg.on) }

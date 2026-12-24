@@ -60,3 +60,8 @@
 :root[data-motion='economy'] .bar-once {
   animation: none;
 }
+
+/* Barras que respondem ao som (LiveBars): o nível chega 10x por segundo e a barra desliza até ele em 100 ms, só por transform (sem layout) */
+.live-bar {
+  transition: transform 100ms linear;
+}

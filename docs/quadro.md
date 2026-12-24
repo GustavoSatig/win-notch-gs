@@ -12,10 +12,29 @@
 | **Perfis** | Guardar e trocar (1), A tela e a busca (2), Trocar sozinho (3), Levar para outro PC: arquivo (4) e tela (5) | `docs/planos/perfis.md` |
 
 - **Onda 1 juntada em 24/12, testada no notch real:** `#127` = Avisos e tempo › Silêncio por 1 hora (1 de 4) · `#128` = Entradas › Print vira cartão: o vigia (1 de 3; só aparece na tela com a parte 3) · `#129` = Mão rápida › Dois dedos trocam a música (2 de 5; falta o touchpad de verdade) · `#130` = Mão rápida › Neko acenando (4 de 5). O ThinkPad só mostra isso numa release nova ou rodando o `Notch.cmd` do clone.
-- **Onda 2, próxima a abrir** (o app só deixa abrir sessão num turno que comece com mensagem do Gustavo): `#131` = Linux › Diagnóstico e avisos claros (1 de 4) · `#132` = Linux › Teste automático por desktop (2 de 4; construir a imagem baixa de 1,5 a 2 GB, pedir ok antes) · `#133` = Mão rápida › Roda do mouse no volume (1 de 5, a única no host). Depois dela, Entradas › Aviso vindo de script (2 de 3), porque as duas mexem no `notch.tsx`.
-- **Onda 3:** Responder pergunta pelo teclado, Foco 25/5, Print: o cartão. **Onda 4:** Perfis 1 e 2, depois 3, 4 e 5. **Por último:** O que mudou (leva o texto de todas) e a documentação num lugar só.
+- **Tudo aberto em 24/12 à tarde** (pedido do Gustavo: "abra o máximo de itens possíveis"; executoras desta leva em **Opus, esforço alto**, também pedido dele). No máximo 4 trabalhando; as outras foram abertas **em espera** e começam quando a orquestradora manda "comece" (a primeira ação delas é `git merge --ff-only main`).
+
+| Sessão | Fase | Começa |
+|---|---|---|
+| `#131` | Linux › Diagnóstico e avisos claros (parte 1 de 4) | trabalhando |
+| `#132` | Linux › Teste automático por desktop (parte 2 de 4); rodar baixa de 1,5 a 2 GB no Docker, pedir ok antes | trabalhando |
+| `#133` | Mão rápida › Roda do mouse no volume (parte 1 de 5) | trabalhando |
+| `#134` | Perfis › Guardar e trocar (parte 1 de 5), host | trabalhando |
+| `#135` | Perfis › A tela e a busca (parte 2 de 5) | depois da `#133` |
+| `#136` | Entradas › Aviso vindo de script (parte 2 de 3) | depois da `#133` |
+| `#137` | Mão rápida › Responder pergunta pelo teclado (parte 3 de 5) | depois da `#133` |
+| `#138` | Avisos e tempo › Foco 25/5, timer e Foco do Windows (parte 2 de 4) | depois da `#136` |
+| `#139` | Entradas › Print vira cartão: o cartão (parte 3 de 3) | depois da `#136` |
+| `#140` | Perfis › Trocar sozinho (parte 3 de 5) | depois da `#134` e da `#135` |
+| `#141` | Perfis › Levar para outro PC: o arquivo (parte 4 de 5) | depois da `#134` |
+| `#142` | Perfis › Levar para outro PC: a tela (parte 5 de 5) | depois da `#135` |
+| `#143` | Linux › Notch e dock certos em cada desktop (parte 3 de 4) | depois da `#131` e da `#132` |
+| `#144` | Linux › Aviso de outro dock nos Ajustes (parte 4 de 4) | depois da `#143` |
+| `#145` | Mão rápida › O que mudou (parte 5 de 5) e as cenas de prévia quebradas | por último |
+
+- **Depois de todas:** a documentação num lugar só.
 - **Em espera:** Bateria do fone ao conectar precisa de uma sonda de 2 min com o Gustavo ligando o fone (só vale para Bluetooth; receptor USB fica de fora). PC acordado com o Claude: o plano recomenda não fazer, porque na tomada os dois notes já não dormem e na bateria o Windows derruba o pedido.
-- **Linux › Outros desktops** (4 partes, plano `docs/planos/linux-outros-desktops.md`): Diagnóstico e avisos claros (1), Teste automático por desktop (2), Notch e dock certos em cada desktop (3), Aviso de outro dock nos Ajustes (4). Wayland fica de fora, com aviso claro. As partes 1 e 2 entram assim que abrir vaga (não tocam a interface nem o host). A parte 2 baixa uma imagem de 1,5 a 2 GB no Docker: avisar o Gustavo antes. **Falta a resposta do amigo** (comando e 3 perguntas na §7 do plano).
+- **Linux › Outros desktops** (4 partes, plano `docs/planos/linux-outros-desktops.md`): Wayland fica de fora, com aviso claro. A resposta do amigo (comando e 3 perguntas na §7 do plano) **ainda falta**, mas não trava: se o desktop dele não for um dos seis da bateria, entra mais um.
 
 **22/12 (ThinkPad):** pedido do Gustavo: atualizar o repo, organizar os docs e o backlog e desenvolver o que falta. Limite: 4 executoras e 4 planejadores ao mesmo tempo; planejador em esforço alto.
 - **Entraram na main na noite de 21/12:** Conexões › VPNs partes 2, 3, 5 e 6 de 6 (#92 a #95) · Tela › Brilho do monitor externo parte 1 de 3 (#96) · Celular › Ajustes pelo celular partes 1 e 2 de 2 (#97, #98) · Jogo › Modo Jogo abre apps ao ligar parte 2 de 2 (#99) · Central › App de cada botão parte 2 de 3 (#100).

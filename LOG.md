@@ -1053,3 +1053,9 @@
 - Testes: build e lint ok, interface 1280; cenas `dock-esperto*`, `dock-topo` e vizinhas sem ERRADO. A `superficie-dupla` deu ERRADO uma vez (Win+N com o mouse parado no Neko do dock: o painel voltou para o dock), com várias cenas rodando juntas; não repetiu em 3 rodadas sozinha nem em 6 com carga (6 da versão anterior também passaram). Causa não achada.
 - Falta ver no notch real: a faixa que acorda o dock com a barra do Windows escondida.
   → desfazer: `git revert` do commit
+
+## 23/12/2026 (ThinkPad): Visual › Abas e agentes de relance
+- **Visual › Abas e agentes de relance (parte 3 de 6)** (`#120`, só interface): abas do painel só com ícone, ponto na ativa e o nome ao lado; no cartão do Claude, uma bolinha colorida por sessão no lugar das setas (até 8, depois `+N`); a tela Agentes (PC e celular) começa com "N precisam de você · N trabalhando · N terminaram" e uma linha por sessão.
+- Testes: build e lint ok, interface 1289; cenas `abas-icones`, `agentes-relance`, `abas-topo`, `claude-perigo-notch`, `claude-plano-notch`, `celular-notch-agentes` e `superficie-dupla` sem ERRADO.
+- Falta ver no notch real: o ponto deslizando a 240 Hz.
+  → desfazer: `git revert` do commit

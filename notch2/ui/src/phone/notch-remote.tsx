@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { AgentsTab } from '../components/agents-tab'
+import { SessionStrip } from '../components/session-strip'
+import { sessionOverview } from '../lib/session-overview'
 import { ClaudeCard } from '../components/claude-card'
 import { MediaCard } from '../components/media-card'
 import { QueueTab } from '../components/queue-tab'
@@ -117,7 +119,7 @@ function RemoteAgora({ note, active, onRevoked }: { note: NoteTarget; active: bo
   if (shown === 'agents') {
     return (
       <RemoteScreen title="Agentes" onBack={() => setView('cards')}>
-        <AgentsTab groups={agentGroups} sessions={sessions} now={now} onFocus={NO_OP} />
+        <AgentsTab groups={agentGroups} sessions={sessions} now={now} onFocus={NO_OP} lead={<SessionStrip overview={sessionOverview(sessions, requests, agentGroups)} onFocus={NO_OP} />} />
       </RemoteScreen>
     )
   }

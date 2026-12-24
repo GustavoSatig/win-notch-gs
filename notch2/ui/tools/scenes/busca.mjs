@@ -79,7 +79,7 @@ export default function scenes(ctx) {
     return s
   }
   const panelOpen = () => evaluate(`Boolean(document.querySelector(${JSON.stringify(SEARCH)}))`)
-  const tabNow = () => evaluate(`(() => { const on = [...document.querySelectorAll('nav button')].find((b) => b.className.includes('bg-white/[0.14]')); return on ? on.textContent.trim() : null })()`)
+  const tabNow = () => evaluate(`(() => { const on = [...document.querySelectorAll('nav button')].find((b) => b.getAttribute('aria-current') === 'true'); return on ? on.getAttribute('aria-label') : null })()`)
   // Nada do que foi digitado sai da interface: nenhuma mensagem ao host leva o texto da busca
   const leaks = async (needles) => {
     const all = JSON.stringify(await evaluate('window.__sent'))

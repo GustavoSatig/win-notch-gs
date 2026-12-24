@@ -24,7 +24,7 @@ export default function scenes(ctx) {
 
   // Abas da barra: id, texto, posição e largura (para comparar com e sem subagente)
   const tabRects = () =>
-    evaluate(`[...document.querySelectorAll('header nav button[data-tab]')].map((b) => { const r = b.getBoundingClientRect(); return { id: b.dataset.tab, text: b.textContent.trim(), x: Math.round(r.x * 2) / 2, w: Math.round(r.width * 2) / 2, active: b.className.includes('bg-white/[0.14]') } })`)
+    evaluate(`[...document.querySelectorAll('header nav button[data-tab]')].map((b) => { const r = b.getBoundingClientRect(); return { id: b.dataset.tab, text: b.getAttribute('aria-label'), x: Math.round(r.x * 2) / 2, w: Math.round(r.width * 2) / 2, active: b.getAttribute('aria-current') === 'true' } })`)
   const header = () =>
     evaluate(`(() => {
       const nav = document.querySelector('header nav'); if (!nav) return null;

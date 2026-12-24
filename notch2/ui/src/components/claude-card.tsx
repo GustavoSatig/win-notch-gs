@@ -1,12 +1,14 @@
 import { useState } from 'react'
-import { AppWindow, ChevronLeft, ChevronRight, CircleCheck, CornerDownRight, Hand, Hourglass, Loader } from 'lucide-react'
+import { AppWindow, CircleCheck, CornerDownRight, Hand, Hourglass, Loader } from 'lucide-react'
 import { DiffView } from './diff-view'
 import { RequestBody } from './request-body'
 import type { SettingsPage } from '../lib/settings-pages'
 import type { ClaudeSessionOrigin } from '../lib/integration'
 import { effortLabel, modelColor, modelLabel, runningCount, type SessionAgents } from '../lib/agents'
 import { formatAgo, formatDuration, formatLimitUntil, type ClaudeLimit, type ClaudeSession, type PermissionRequest, type SessionState } from '../lib/claude'
+import { pickSession, sessionDots, STATE_COLOR } from '../lib/session-overview'
 import type { AnswerFn, DecideFn } from '../hooks/use-answers'
+import { useRemote } from '../hooks/use-remote'
 
 interface ClaudeCardProps {
   sessions: ClaudeSession[]
@@ -30,9 +32,7 @@ interface ClaudeCardProps {
   onOpenSettings?: (page?: SettingsPage) => void
 }
 
-const STATE_COLOR: Record<SessionState, string> = { working: '#F5A524', waiting: '#38BDF8', done: '#34D399' }
-
-// Card grande do Claude Code: uma sessão por vez (setas quando há mais de uma)
+// Card grande do Claude Code: uma sessão por vez (bolinhas coloridas para trocar quando há mais de uma)
 // Faixa vermelha: acabou o limite de uso (vale para todas as sessões)
 function LimitBanner({ limit, now }: { limit: ClaudeLimit; now: number }) {
   const until = formatLimitUntil(limit, now)
@@ -45,7 +45,9 @@ function LimitBanner({ limit, now }: { limit: ClaudeLimit; now: number }) {
 }
 
 export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onOpen, onAlways, onTyping, onFocus, limit, agents, onAgents, onOpenSettings }: ClaudeCardProps) {
-  const [index, setIndex] = useState(0)
+  // A sessão escolhida é guardada por id (a lista muda de ordem sozinha); sem escolha vale a primeira
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const remote = useRemote()
 
   if (!sessions.length && !requests.length) {
     return (
@@ -72,14 +74,12 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onOpen
   const list: ClaudeSession[] = sessions.length
     ? sessions
     : [{ id: requests[0].sessionId, project: requests[0].project, topic: requests[0].topic, origin: requests[0].origin, state: 'waiting', message: '', summary: '', prompt: '', updatedAt: now, tools: 0 }]
-  const current = list[Math.min(index, list.length - 1)]
+  const current = pickSession(list, selectedId)
   const request = requests.find((r) => r.sessionId === current.id) ?? (sessions.length ? undefined : requests[0])
   const state: SessionState = request ? 'waiting' : current.state
   const color = STATE_COLOR[state]
   const group = agents?.find((g) => g.sessionId === current.id && g.agents.length > 0)
   const desktop = current.origin === 'desktop'
-
-  const step = (delta: number) => setIndex((i) => (Math.min(i, list.length - 1) + delta + list.length) % list.length)
 
   return (
     <section
@@ -99,17 +99,7 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onOpen
           {current.topic || current.project}
         </span>
         <span className="max-w-[40%] shrink-0 truncate text-[11.5px] text-white/50">{current.topic ? current.project : desktop ? 'Claude Desktop' : 'Claude Code'}</span>
-        {list.length > 1 && (
-          <div className="ml-auto flex shrink-0 items-center gap-0.5 text-[11px] text-white/45 tabular-nums" onClick={(e) => e.stopPropagation()}>
-            <button type="button" onClick={() => step(-1)} className="grid size-5 place-items-center rounded-full hover:bg-white/10 hover:text-white">
-              <ChevronLeft size={13} />
-            </button>
-            {Math.min(index, list.length - 1) + 1}/{list.length}
-            <button type="button" onClick={() => step(1)} className="grid size-5 place-items-center rounded-full hover:bg-white/10 hover:text-white">
-              <ChevronRight size={13} />
-            </button>
-          </div>
-        )}
+        {list.length > 1 && <SessionDots list={list} requests={requests} currentId={current.id} onPick={setSelectedId} large={remote} />}
       </header>
 
       {limit && <LimitBanner limit={limit} now={now} />}
@@ -129,6 +119,30 @@ export function ClaudeCard({ sessions, requests, now, onDecide, onAnswer, onOpen
         </p>
       )}
     </section>
+  )
+}
+
+// Bolinhas de troca de sessão (até 8, depois "+N"): a cor é o estado, a escolhida é maior e o projeto vem na dica. No celular o alvo de toque é de 32 px
+function SessionDots({ list, requests, currentId, onPick, large }: { list: ClaudeSession[]; requests: PermissionRequest[]; currentId: string; onPick: (id: string) => void; large: boolean }) {
+  const { shown, more, next } = sessionDots(list, currentId)
+  const target = large ? 'size-8' : 'size-5'
+  return (
+    <div data-part="session-dots" className="ml-auto flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
+      {shown.map((s) => {
+        const state: SessionState = requests.some((r) => r.sessionId === s.id) ? 'waiting' : s.state
+        const on = s.id === currentId
+        return (
+          <button key={s.id} type="button" data-session={s.id} aria-current={on ? 'true' : undefined} title={s.topic ? `${s.project} · ${s.topic}` : s.project} aria-label={s.project} onClick={() => onPick(s.id)} className={`${target} grid place-items-center rounded-full transition hover:bg-white/10 focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none`}>
+            <span className={`block rounded-full transition-[width,height] ${on ? 'size-2.5' : 'size-[7px] opacity-70'}`} style={{ background: STATE_COLOR[state] }} />
+          </button>
+        )
+      })}
+      {more > 0 && next && (
+        <button type="button" data-part="session-more" title={`Mais ${more} ${more === 1 ? 'sessão' : 'sessões'}`} onClick={() => onPick(next.id)} className={`${large ? 'h-8 min-w-8' : 'h-5 min-w-5'} rounded-full px-1 text-[10.5px] text-white/45 tabular-nums transition hover:bg-white/10 hover:text-white`}>
+          +{more}
+        </button>
+      )}
+    </div>
   )
 }
 

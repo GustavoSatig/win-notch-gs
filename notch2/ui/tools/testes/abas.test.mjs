@@ -81,11 +81,15 @@ test('Agentes: destino `agents` abre a Agora com a tela dos Agentes (sem aba)', 
 
 test('painel: barra com data-tab, sem "Trab.", Agentes como tela da Agora aberta pela linha do cartão do Claude', () => {
   const view = read('../../src/components/panel-view.tsx')
-  assert.match(view, /data-tab=\{t\.id\}/)
-  assert.ok(!/Trab\./.test(view), 'o rótulo de Trabalho nunca é cortado')
+  // a barra é o panel-tabs-bar (só ícones, V3): data-tab, title e aria-label com o nome inteiro
+  const bar = read('../../src/components/panel-tabs-bar.tsx')
+  assert.match(bar, /data-tab=\{t\.id\}/)
+  assert.match(bar, /title=\{t\.label\}\s*aria-label=\{t\.label\}/)
+  assert.match(view, /<PanelTabsBar\s+tabs=\{tabs\}/)
+  assert.ok(!/Trab\./.test(view) && !/Trab\./.test(bar), 'o rótulo de Trabalho nunca é cortado')
   assert.ok(!/activeTab === 'agents'/.test(view) && !/setTab\('agents'\)/.test(view), 'Agentes não é mais aba')
   // clicar numa aba fecha a tela dos Agentes, como fecha a Agenda
-  assert.match(view, /setCalendarOpen\(false\)\s*setAgentsOpen\(false\)\s*setMediaOpen\(false\)\s*setNoticesOpen\(false\)/)
+  assert.match(view, /onPick=\{\(id\) => \{\s*setTab\(id\)\s*setSettingsOpen\(false\)\s*setCalendarOpen\(false\)\s*setAgentsOpen\(false\)\s*setMediaOpen\(false\)\s*setNoticesOpen\(false\)/)
   // a tela vem depois da Agenda e antes do cartão da Agora; o cartão do Claude abre
   assert.match(view, /case 'calendar':\s*return <CalendarView[\s\S]*?case 'agents':\s*return <AgentsView [\s\S]*?default:/)
   assert.match(read('../../src/lib/panel-size.ts'), /if \(i\.calendar\) return 'calendar'\s*if \(i\.agents\) return 'agents'\s*if \(i\.media\) return 'media'\s*return 'now'/)
@@ -114,7 +118,7 @@ test('tela dos Agentes: ‹ volta e Esc volta (em captura, antes do Esc que fech
   assert.match(src, /event\.key !== 'Escape' \|\| isEditable\(activeElementAny\(\)\)/)
   assert.match(src, /event\.stopImmediatePropagation\(\)\s*onBack\(\)/)
   assert.match(src, /onSurfaceEvent\('keydown', onKey, true\)/) // vale nas duas janelas de "Os dois"
-  assert.match(src, /<AgentsTab \{\.\.\.tab\} \/>/)
+  assert.match(src, /<AgentsTab \{\.\.\.tab\} lead=\{/)
 })
 
 test('textos: nada visível chama a aba de "Note"/"Agentes aba"', () => {

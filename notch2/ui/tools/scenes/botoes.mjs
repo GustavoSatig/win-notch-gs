@@ -53,8 +53,8 @@ export default function scenes(ctx) {
       const card = document.querySelector('[data-part="card"]'); const root = card && card.querySelector('nav') ? card : document.querySelector('.notch');
       if (!root || !root.querySelector('header nav')) return 'fechado';
       const out = [];
-      const tab = [...root.querySelectorAll('header nav button')].find((b) => b.className.includes('bg-white/[0.14]'));
-      out.push('aba=' + (tab ? tab.firstChild.textContent.trim() : '-'));
+      const tab = [...root.querySelectorAll('header nav button')].find((b) => b.getAttribute('aria-current') === 'true');
+      out.push('aba=' + (tab ? tab.getAttribute('aria-label') : '-'));
       const page = root.querySelector('[aria-current="page"]'); if (page) out.push('ajustes=' + page.textContent.trim());
       if ([...root.querySelectorAll('button[aria-pressed="true"]')].some((b) => b.textContent.trim() === 'Uso da IA')) out.push('aba-claude=Uso da IA');
       if (root.querySelector('.grid-cols-7')) out.push('agenda');

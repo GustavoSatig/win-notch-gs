@@ -10,6 +10,7 @@ import { SettingsView } from './settings-view'
 import type { AgentsTab } from './agents-tab'
 import { AgentsView } from './agents-view'
 import { MediaView } from './media-view'
+import { PanelTabsBar } from './panel-tabs-bar'
 import { UsageChip } from './usage-chip'
 import { CalendarView } from './calendar-view'
 import { NoteTab } from './note-tab'
@@ -176,7 +177,7 @@ export function PanelView(p: PanelViewProps) {
       case 'calendar':
         return <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} onTyping={setTyping} />
       case 'agents':
-        return <AgentsView groups={agentGroups} sessions={sessions} now={now} onFocus={onFocusSession} onBack={() => setAgentsOpen(false)} />
+        return <AgentsView groups={agentGroups} requests={requests} sessions={sessions} now={now} onFocus={onFocusSession} onBack={() => setAgentsOpen(false)} />
       case 'media':
         return <MediaView sessions={media} images={images} now={now} onAction={onMediaAction} onFocus={onFocusMedia} onBack={() => setMediaOpen(false)} />
       default:
@@ -214,32 +215,23 @@ export function PanelView(p: PanelViewProps) {
     <div className="relative flex h-full flex-col px-5 pt-3 pb-4">
       {keyOsd && <KeyOsd info={keyOsd} overlay />}
       <header className="mb-3 flex items-center justify-between">
-        <nav className="flex gap-1 rounded-full bg-white/[0.05] p-0.5">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              data-tab={t.id}
-              onClick={() => {
-                setTab(t.id)
-                setSettingsOpen(false)
-                setCalendarOpen(false)
-                setAgentsOpen(false)
-                setMediaOpen(false)
-                setNoticesOpen(false)
-                setWindowsOpen(false)
-              }}
-              className={`h-6 rounded-full px-3 text-[12px] font-semibold transition ${
-                activeTab === t.id && !settingsOpen && !noticesOpen && !windowsOpen ? 'bg-white/[0.14] text-white' : 'text-white/45 hover:text-white/80'
-              }`}
-            >
-              {t.label}
-              {t.id === 'queue' && queue.length > 0 && <span className="ml-1 text-white/40 tabular-nums">{queue.length}</span>}
-              {t.id === 'work' && workDot && <span aria-label={workDot.label} className={`ml-1 inline-block size-[6px] -translate-y-px rounded-full ${workDot.color}`} />}
-              {t.id === 'chat' && chat.unread && <span aria-label="resposta nova" className="ml-1 inline-block size-[6px] -translate-y-px rounded-full bg-sky-300" />}
-            </button>
-          ))}
-        </nav>
+        <PanelTabsBar
+          tabs={tabs}
+          activeTab={activeTab}
+          covered={settingsOpen || noticesOpen || windowsOpen}
+          onPick={(id) => {
+            setTab(id)
+            setSettingsOpen(false)
+            setCalendarOpen(false)
+            setAgentsOpen(false)
+            setMediaOpen(false)
+            setNoticesOpen(false)
+            setWindowsOpen(false)
+          }}
+          queueCount={queue.length}
+          workDot={workDot}
+          chatUnread={Boolean(chat.unread)}
+        />
         <span className="flex-1" />
         <ScreenViewStop />
         {controlEditing ? (

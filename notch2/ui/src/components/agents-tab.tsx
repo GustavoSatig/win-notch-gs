@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { CircleCheck, CircleSlash, CircleX, Loader, SignalLow, Workflow } from 'lucide-react'
 import { effortLabel, modelColor, modelLabel, runningCount, type AgentRun, type AgentState, type SessionAgents, type SessionInfo } from '../lib/agents'
 import { formatAgo, formatDuration, type ClaudeSession } from '../lib/claude'
@@ -12,6 +12,8 @@ interface AgentsTabProps {
   now: number
   /** foca o VS Code do projeto da sessão (ou o app Claude Desktop) */
   onFocus: (project: string, origin: ClaudeSessionOrigin) => void
+  /** fica no topo da lista, dentro da mesma rolagem (o resumo das sessões da tela Agentes) */
+  lead?: ReactNode
 }
 
 // Cor do indicador de uso do contexto da sessão (mesma régua do uso da IA)
@@ -218,7 +220,7 @@ function SessionHeader({ group, session, running }: { group: SessionAgents; sess
 }
 
 // Aba Agentes do painel: subagentes por sessão (quem é quem, modelo, o que faz, tempo e como terminou)
-export function AgentsTab({ groups, sessions, now, onFocus }: AgentsTabProps) {
+export function AgentsTab({ groups, sessions, now, onFocus, lead }: AgentsTabProps) {
   const remote = useRemote()
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const anyRunning = groups.some((g) => g.agents.some((a) => a.state === 'running'))
@@ -233,17 +235,18 @@ export function AgentsTab({ groups, sessions, now, onFocus }: AgentsTabProps) {
       return next
     })
 
-  if (!groups.length) {
-    return (
-      <section className="card flex min-h-0 flex-1 flex-col items-center justify-center gap-1 text-center">
-        <p className="text-[13px] font-semibold text-white/80">Nenhum subagente agora.</p>
-        <p className="max-w-64 text-[11.5px] text-white/40">Quando o Claude chamar um subagente, ele aparece aqui com modelo, tempo e o que está fazendo.</p>
-      </section>
-    )
-  }
+  const empty = (
+    <section className={`card flex flex-col items-center justify-center gap-1 text-center ${lead ? 'shrink-0 py-3' : 'min-h-0 flex-1'}`}>
+      <p className="text-[13px] font-semibold text-white/80">Nenhum subagente agora.</p>
+      <p className="max-w-64 text-[11.5px] text-white/40">Quando o Claude chamar um subagente, ele aparece aqui com modelo, tempo e o que está fazendo.</p>
+    </section>
+  )
+  if (!groups.length && !lead) return empty
 
   return (
     <div className="notch-scroll flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-1">
+      {lead}
+      {!groups.length && empty}
       {groups.map((group) => {
         const session = sessions.find((s) => s.id === group.sessionId)
         const running = runningCount(group)

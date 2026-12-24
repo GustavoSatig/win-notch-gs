@@ -10,7 +10,7 @@
 | # | Fase | Tam. | Host? | Depende de | Arquivos |
 |---|---|---|---|---|---|
 | 1 | Perfis › Guardar e trocar (parte 1 de 5): **juntada em 24/12** | M | **sim** | nada | `host/`: **novos** `profiles.ps1`, `profiles-auto.ps1` e `settings-transfer.ps1` (os dois últimos vazios); `config.ps1`, `settings.ps1`, `monitors.ps1`, `capabilities.ps1`, `notch2.ps1`; `linux/capabilities.js`; `CONTRATOS.md`; testes |
-| 2 | Perfis › A tela e a busca (parte 2 de 5) | M | não | contratos do §2 | `contracts/messages.ts`, `lib/{profiles,settings,capabilities,remote,launcher,settings-pages,settings-index}.ts`, `components/{settings-view,settings-items,launcher-results,apps-tab,panel-view,notch}.tsx`, `use-launcher-commands.ts`; **novos** no §4 |
+| 2 | Perfis › A tela e a busca (parte 2 de 5): **juntada em 24/12** | M | não | contratos do §2 | `contracts/messages.ts`, `lib/{profiles,settings,capabilities,remote,launcher,settings-pages,settings-index}.ts`, `components/{settings-view,settings-items,launcher-results,apps-tab,panel-view,notch}.tsx`, `use-launcher-commands.ts`; **novos** no §4 |
 | 3 | Perfis › Trocar sozinho (parte 3 de 5) | M | **sim** | 1 e 2 na main | `host/profiles-auto.ps1`, `host/watchers.cs`, `components/settings-profile-auto.tsx`, `hooks/use-profile-auto.ts`, testes e cena |
 | 4 | Perfis › Levar para outro PC: o arquivo (parte 4 de 5) | M | **sim** | 1 na main | `host/settings-transfer.ps1`, teste |
 | 5 | Perfis › Levar para outro PC: a tela (parte 5 de 5) | M | não | 2 na main | `components/settings-transfer.tsx`, `hooks/use-settings-transfer.ts`, `lib/transfer.ts`, teste e cena |

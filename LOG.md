@@ -1159,3 +1159,12 @@
 - **Na junção:** o salvamento da roda passou a usar os ajustes recebidos pela função nova dos perfis, e o teste dela acompanhou; 48 capacidades.
 - **Testes:** interface 1461/0, celular 298/0, Linux 283/0 (mais 13 da bateria), cenas `roda-volume`, `roda-volume-ajustes`, `dois-dedos` e `ajustes-dock-notch` sem ERRADO; host 69 arquivos, 66 de primeira; `trabalho` e `uso-ao-vivo` falharam com a máquina cheia e passaram sozinhos; `bandeja-menu` fica no limite (teto de 30 ms de CPU, mediu 28, 31 e 34), em área que nenhuma das quatro mexeu; `host-lint` ok.
   → desfazer: reverter os commits `73c09d2`, `487da52`, `0f375f8` e `199c00d`
+
+## 24/12/2026 (ThinkPad): Mais três fases juntadas (#135, #136, #143)
+- **Perfis › A tela e a busca (parte 2 de 5), #135:** aba Perfis em Ajustes › Aparência (criar, ligar, voltar como estava, renomear, apagar, Desfazer por 10 s) e `> perfil <nome>` na busca. No notch real, pelas mensagens: sete trocas entre Só notch, Só dock e Os dois, todas certas (janelas e `config.json`); no fim só a seção `notch`. Cada troca levou de 1 a 2 s com quatro executoras rodando, e uma passou de 2,3 s. **Falta medir com a máquina livre e clicar na aba no notch real** (nas cenas ela está ok em P, M e G).
+- **Entradas › Aviso vindo de script (parte 2 de 3), #136:** `notch2/api/notch-aviso.ps1 "Build terminou" "42 s" -Tipo ok -Origem npm` mostra um cartão de 6 s e uma linha no sino; precisa da API local ligada (Ajustes › Sobre). No notch real: aspas, `&`, `%` e acento inteiros, som certo, some em 6 s, o 7º aviso no mesmo minuto é recusado, origem `claude-code` aparece só como "Script", e o texto não vai para o log.
+- **Linux › Notch e dock certos em cada desktop (parte 3 de 4), #143:** fora do i3 o notch abre abaixo do painel de cima e o dock acima do de baixo; reserva, bloquear e sair por desktop. No i3 de verdade (WSL, com e sem compositor): 46 conferências ok, nenhuma falha nova. **Os outros desktops só com X simulado**, até a bateria rodar no Docker.
+  - Problema antigo, anotado: no `reserve.js`, ao ir para uma tela que não encosta na base, a reserva de antes não é zerada.
+  - Bateria no i3 sem container: precisa de Node 22 ou mais novo (o Node 18 do WSL não abre o socket do X) e de um substituto do `xterm`.
+- **Testes:** interface 1491/0, celular 298/0 (3 falhas com a máquina cheia, ok na repetição), Linux 302/0, bateria 13/0, host `api`, `cs-bundle` e `host-lint` ok, cenas `aviso-script-*`, `perfis-*` e `o-que-aparece-*` sem ERRADO.
+  → desfazer: reverter os commits `b4b37c6`, `b434f7c` e `e00b2f6`

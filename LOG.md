@@ -1078,6 +1078,6 @@
   1. Com "Esconder sozinho", o mouse no último pixel da tela não acordava o dock: a faixa que segura a barra do Windows ficava por cima. Agora ela fica logo abaixo da janela do dock (`Below` em `host/taskbar.cs`).
   2. Depois de acordar, o dock ficava preso na tela se o mouse saísse sem se mexer dentro dele (a faixa de acordar saía da página debaixo do mouse). Agora ela fica montada atrás do dock (`dock-stack.tsx`).
   3. Antigo: a interface recarregada com as janelas paradas ficava com o dock sem apps, porque o host só mandava a lista se ela mudasse (`Set-DockWatch` em `host/dock.ps1`).
-- Prova do esconder em "Os dois", com o mouse de verdade: 6 de 6 idas e voltas. No Só dock não foi medido. Janela pedindo atenção (piscando) segura o dock na tela, como a barra do Windows.
+- Prova do esconder em "Os dois", com o mouse de verdade: 6 de 6 idas e voltas; no Só dock também (24/12). Janela pedindo atenção (piscando) segura o dock na tela, como a barra do Windows.
 - Consumo com a máquina folgada, 15 s cada (% de um núcleo, total): Só notch 5,3, Só dock 9,1, Os dois 17,3 (host 12,8). Sem os ícones da bandeja: 15,0 (host 10,0), mas outra rodada com a bandeja deu 14,1 (host 10,7): a diferença cabe na variação, a causa do custo a mais segue em aberto.
 - Nas trocas de modo o navegador avisa "ResizeObserver loop"; não vi efeito na tela.

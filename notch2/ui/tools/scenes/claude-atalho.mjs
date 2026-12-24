@@ -202,7 +202,7 @@ export default function scenes(ctx) {
         let r = await row()
         console.log('== Ajustes › Teclado: linha dos atalhos do pedido:', ok(r && /Atalhos do pedido do Claude/.test(r.text)), JSON.stringify(r))
         await host({ type: 'askKeysState', state: 'on', reason: null }); await sleep(200)
-        r = await row(); console.log('  ligado e ativo:', ok(r && r.state === 'on' && r.on === 'true' && /Ctrl\+Alt\+Enter permite/.test(r.text)))
+        r = await row(); console.log('  ligado e ativo:', ok(r && r.state === 'on' && r.on === 'true' && /Ctrl\+Alt: Enter permite/.test(r.text)))
         await scroll(); await sleep(100); await shotFull('atalho-ajustes-ativo', SET_VIEW)
         await host({ type: 'askKeysState', state: 'conflict', reason: 'allow' }); await sleep(200)
         r = await row(); console.log('  em conflito (Ctrl+Alt+Enter):', ok(r && r.state === 'conflict' && /Outro programa já usa Ctrl\+Alt\+Enter/.test(r.text) && r.rose))

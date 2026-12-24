@@ -154,10 +154,10 @@ export default function scenes(ctx) {
         console.log('== permissão e pergunta juntas')
         console.log('  contador "1 de 2" na permissão:', ok((await position()) === '1 de 2' && /npm test m1/.test(await text())))
         await clickSel('[data-stack-next]'); await sleep(500)
+        const k = await lastKeys() // antes da foto, que com a máquina ocupada passa de 1,5 s
         console.log('  seta: vira o cartão da pergunta ("2 de 2", opções à vista):', ok((await position()) === '2 de 2' && /Rápido/.test(await text()) && /Seguro/.test(await text())), JSON.stringify(await position()))
         console.log('  o contador cabe no cartão da pergunta:', ok((await fits()).length === 0), JSON.stringify(await fits()))
         await shot('avisos-pilha-4-permissao-e-pergunta', false, 300)
-        const k = await lastKeys()
         console.log('  pergunta que acabou de aparecer (antes de 1,5 s): nenhum atalho registrado (id null):', ok(k && k.id === null), JSON.stringify(k))
         await claude(IDLE, []); await sleep(500)
 

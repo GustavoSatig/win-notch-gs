@@ -203,7 +203,7 @@ function AskKeysRow({ on, onToggle }: { on: boolean; onToggle: () => void }) {
       <DescribedOption
         icon={<ShieldCheck size={15} />}
         label="Atalhos do pedido do Claude"
-        detail={attention ? status.text : 'Ctrl+Alt+Enter permite, Ctrl+Alt+Backspace nega. Pergunta: Ctrl+Alt da esquerda + número.'}
+        detail={attention ? status.text : 'Ctrl+Alt: Enter permite, Backspace nega, 1 a 6 responde.'}
         settingId="keys.askKeys"
         on={on}
         onToggle={onToggle}

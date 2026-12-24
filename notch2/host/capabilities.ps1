@@ -100,6 +100,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     shortcuts     = { [bool](Get-Command Test-ShortcutsAvailable -ErrorAction SilentlyContinue) }   # atalhos do celular (shortcuts.ps1): Ajustes › Atalhos
     powerCountdown = { [bool](Get-Command Start-RemotePower -ErrorAction SilentlyContinue) }   # Reiniciar, Desligar e Sair com contagem de 10 s no próprio notch (powerAsk/powerNow, remote.ps1); sem ela a interface volta aos dois cliques e manda launch
     hibernate     = { [bool](Get-Command Test-PowerHibernate -ErrorAction SilentlyContinue) -and [bool](Test-PowerHibernate) }   # Hibernar no menu de energia: S4 e arquivo de hibernação (GetPwrCapabilities, device.ps1)
+    wallpaper     = { [bool]('Notch2.Wallpaper.Source' -as [type]) -and [bool](Get-Command Update-Wallpaper -ErrorAction SilentlyContinue) }   # vidro fosco: o wallpaper.cs compilou e o módulo carregou; sem eles o ajuste Vidro some (chave ausente na interface = false)
     api           = { [bool](Get-Command Test-ApiAvailable -ErrorAction SilentlyContinue) -and (Test-ApiAvailable) }   # API local: api.ps1 carregou e a pasta api\ é segura (vigia de pé); sem a capacidade some a chave em Ajustes › Sobre
 }
 

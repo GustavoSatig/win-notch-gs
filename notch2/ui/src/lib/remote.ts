@@ -50,6 +50,7 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   hello: 'skip',
   hotspotPassword: 'skip',
   image: 'mirror',
+  wallpaper: 'skip', // papel de parede do vidro: é do PC (a imagem `wallpaper:` também não é espelhada; phone-mirror.ps1)
   keyOsd: 'skip',
   micKey: 'skip',
   micState: 'skip',
@@ -184,6 +185,7 @@ export const RELAY_KIND: Record<UiMessage['type'], RelayKind> = {
   micMute: 'relay',
   askKeys: 'drop', // qual pedido do Claude está na tela do PC: só o notch do PC registra as teclas; o celular nunca
   peakWatch: 'drop', // medidor leve da música do PC: o celular não liga
+  wallpaperWatch: 'drop', // papel de parede do vidro: o celular não liga
   micToggle: 'drop', // inverte o mudo do microfone do PC: o celular não liga nem desliga o microfone da sala
   micRecord: 'drop',
   micTest: 'drop',
@@ -311,6 +313,7 @@ export const REMOTE_CAPS: Record<Capability, RemoteCap> = {
   powerCountdown: 'off', // a energia do celular tem a tela e a contagem dela
   hibernate: 'off',
   dockWindow: 'off', // o celular não tem segunda janela
+  wallpaper: 'off', // o vidro mostra o papel de parede do PC: no celular vale o fundo do Estilo
 }
 
 /** Capacidades como o celular vê: só as de REMOTE_CAPS = 'keep' valem o que o host disse; o resto é `false` */

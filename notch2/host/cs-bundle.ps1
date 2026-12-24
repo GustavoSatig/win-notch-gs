@@ -24,6 +24,7 @@ $CS_BUNDLE += 'phone-inbox.cs'   # link e arquivo mandados pelo celular: cópia 
 $CS_BUNDLE += 'quick-settings.cs'   # modo avião e projetar a tela (quick-settings.ps1)
 $CS_BUNDLE += 'running-apps.cs'   # apps abertos do celular: processos sem handle e janelas (remote-apps.ps1)
 $CS_BUNDLE += 'mic-key.cs'   # atalho do mudo do microfone: RegisterHotKey numa janela de mensagens (mic.ps1)
+$CS_BUNDLE += 'wallpaper.cs'   # papel de parede da tela do notch pelo IDesktopWallpaper: o vidro fosco (wallpaper.ps1)
 $CS_BUNDLE += 'vpn.cs'   # linha de comando do openvpn.exe: qual perfil está ligado (vpn.ps1, leitura B)
 $CS_BUNDLE_REFS += 'System.Data'   # file-search.cs: OleDb do índice do Windows
 

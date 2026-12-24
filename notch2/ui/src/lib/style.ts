@@ -1,6 +1,7 @@
 // Estilo do notch e do dock: fundo, borda e brilho (Ajustes › Estilo). Funções puras: rodam também no node --test (tools/testes/style.test.mjs)
 import type { Capabilities } from './capabilities'
 import type { GlowStrength, StyleSettings, SurfaceStyle } from './settings'
+import type { GlassLevel } from './look'
 
 /** Onde a superfície é desenhada: a caixa do Modo Notch (faixa, ilha, avisos, menus, painel), a base do dock ou o cartão em cima dele */
 export type SurfaceKind = 'box' | 'dockBase' | 'card'
@@ -21,6 +22,8 @@ export interface StylePreset {
   surface: SurfaceStyle
   /** destaque que o tema traz (os 7 primeiros: branco) */
   accent: string
+  /** vidro que o tema liga (só o tema Vidro; os outros deixam o ajuste como está) */
+  glass?: GlassLevel
 }
 
 const surface = (color: string, top: string | null, moodTint: boolean, border: SurfaceStyle['border'], glow: SurfaceStyle['glow']): SurfaceStyle => ({ background: { color, top, moodTint }, border, glow })
@@ -40,6 +43,8 @@ export const STYLE_PRESETS: StylePreset[] = [
   { id: 'brasa', label: 'Brasa', surface: accented('#17100C', '#080504', '#FDBA74'), accent: '#FDBA74' },
   { id: 'lilas', label: 'Lilás', surface: accented('#14101C', '#06040A', '#C4B5FD'), accent: '#C4B5FD' },
   { id: 'gelo', label: 'Gelo', surface: accented('#0E1319', '#04060A', '#7DD3FC'), accent: '#7DD3FC' },
+  // única exceção que liga o vidro (Ajustes › Aparência › Vidro): fundo escuro e neutro, para o papel de parede aparecer sem perder o contraste
+  { id: 'glass', label: 'Vidro', surface: surface('#12161E', '#05070A', false, { on: true, color: 'neutral', width: 1 }, { on: true, color: 'neutral', strength: 'soft' }), accent: 'white', glass: 'soft' },
 ]
 
 /** Os 10 tons escuros da paleta do fundo (cor de baixo) */

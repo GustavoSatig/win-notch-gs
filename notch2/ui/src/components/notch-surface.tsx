@@ -84,7 +84,7 @@ export function NotchSurface({ mode, open, floating, up, gap, dragging, center, 
         {Array.from({ length: stack }, (_, i) => (
           <div key={i} aria-hidden className="notch-stack-edge" data-up={up} style={{ left: 12 * (i + 1), right: 12 * (i + 1), ...(up ? { top: -5 * (i + 1) } : { bottom: -5 * (i + 1) }) }} />
         ))}
-        <SurfaceLayers kind="box" limit={mode === 'closed' ? edge : null} inset={size.r} />
+        <SurfaceLayers kind="box" limit={mode === 'closed' ? edge : null} inset={size.r} glass={{ cx: center, edge: up ? 'bottom' : 'top', at: up || floating ? gap : 0 }} />
 
         <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: 'inherit' }}>
           <AnimatePresence initial={false} mode="popLayout">

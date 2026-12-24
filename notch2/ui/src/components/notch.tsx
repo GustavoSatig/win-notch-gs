@@ -102,13 +102,14 @@ import { useTray } from '../hooks/use-tray'
 import { CapabilitiesContext, useCapabilities } from '../hooks/use-capabilities'
 import { useDockWindow } from '../hooks/use-dock-window'
 import { ModulesContext, useActiveModules } from '../hooks/use-modules'
-import { can, canAskKeys, canDockWindow } from '../lib/capabilities'
+import { can, canAskKeys, canDockWindow, canWallpaper } from '../lib/capabilities'
 import type { SettingsPage } from '../lib/settings-pages'
 import { panelView, type PanelTarget } from '../lib/shell'
 import { currentPane, panelCeiling, panelHeight, type PanelPlace } from '../lib/panel-size'
 import { sizeTransition } from '../lib/motion'
 import { MotionContext, useResolvedMotion } from '../hooks/use-motion-level'
 import { LookContext, lookView, useApplyLook } from '../hooks/use-look'
+import { GlassContext, useWallpaperFeed } from '../hooks/use-wallpaper'
 import { visibleTabs, type Tab } from '../lib/panel-tabs'
 import { CLOSED_MIN_W, DONE_NEXT_W, NO_AUTO_OPEN, QUESTION_MAX_H, SIZES, THIN_ISLAND, THIN_WAKE_MS, quickMenuWidth, type Mode } from '../lib/notch-modes'
 import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, DOCK_WINDOW_MARGIN, dockJumpFit, dockMenuHeight, dockPeekSize, type DockEdge, type DockThumbSlot, type DockWindowAction } from '../lib/dock'
@@ -369,6 +370,9 @@ export function Notch() {
   const miniPower = useMiniPower()
   const placement = usePlacement()
   const { dx, floating, up, dragging } = placement
+  // Vidro fosco: o papel de parede da tela do notch por baixo do fundo. Só pede ao host com o ajuste ligado, a capacidade e janela com transparência
+  const glassOn = settings.look.glass !== 'off' && canWallpaper(capabilities) && !solid
+  const wallpaper = useWallpaperFeed(glassOn)
   const gap = placement.edgeGap ?? GLOW_MARGIN
   // Modo Dock: a verdade é do host (a janela já está na base); o ajuste salvo pode estar um instante à frente
   const docked = placement.layout === 'dock'
@@ -1340,6 +1344,7 @@ export function Notch() {
   return (
     <MotionContext.Provider value={motionLevel}>
     <LookContext.Provider value={appearance}>
+    <GlassContext.Provider value={{ level: glassOn ? settings.look.glass : 'off', src: wallpaper.src, state: wallpaper.state, hidden: dragging }}>
     <CapabilitiesContext.Provider value={capabilities}>
     <ModulesContext.Provider value={active}>
     <NekoStyleContext.Provider value={settings.neko}>
@@ -1438,6 +1443,7 @@ export function Notch() {
     </NekoStyleContext.Provider>
     </ModulesContext.Provider>
     </CapabilitiesContext.Provider>
+    </GlassContext.Provider>
     </LookContext.Provider>
     </MotionContext.Provider>
   )

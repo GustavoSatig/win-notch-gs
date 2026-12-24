@@ -208,6 +208,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'winkey.ps1')   # tecla Win: captura e atalhos que abrem partes do notch
 . (Join-Path $PSScriptRoot 'osd-keys.ps1')   # teclas de volume e mudo: barra do notch no lugar do aviso do Windows
 . (Join-Path $PSScriptRoot 'mic.ps1')   # mudo do microfone: atalho Ctrl+Alt+M (RegisterHotKey), aviso e chip "Mudo"
+. (Join-Path $PSScriptRoot 'wallpaper.ps1')   # vidro fosco: papel de parede da tela do notch, pequeno e em memória (só com o Vidro ligado nos Ajustes)
 . (Join-Path $PSScriptRoot 'ask-keys.ps1')   # atalhos do cartão do Claude: Ctrl+Alt+Enter permite, Ctrl+Alt+Backspace nega (a interface decide; usa o mic-key.cs)
 . (Join-Path $PSScriptRoot 'tray.ps1')     # bandeja do Windows: ícones e ações (Apps › Segundo plano)
 . (Join-Path $PSScriptRoot 'system-icons.ps1')   # ícones do sistema: remover hardware com segurança e microfone/câmera em uso
@@ -252,6 +253,7 @@ $script:SleepRestart = {
 #                                dockWindowOpened (a interface abriu a janela do dock em "Os dois"; para a interface, dockWindow { state } sai do dock-window.ps1)
 #                                claudeHealth | claudeFix | vscodeTerminal | dockWatch | dockClick | dockLaunch | dockWindow | dockPin | dockPinMove | dockThumbs | windowsWatch | windowThumbs | windowAction | altTabAck | altTabPick | dockNotifWatch | dockNotifMap
 #                                awake (para a interface, wake sai do sleep.ps1: acordar depois do sono)
+#                                wallpaperWatch (vidro fosco: liga a leitura do papel de parede; para a interface, wallpaper e image saem do wallpaper.ps1)
 #                                (para a interface, dockBadges { counts } e dockNotifList saem do notifications.ps1: notificações pendentes por app do dock e a lista "Notificações por app")
 #                                notifFeedWatch | notifHide | notifOpen (para a interface, notifFeed sai do notification-feed.ps1: as notificações do Windows nos Avisos)
 #                                wifiScan | wifiJoin | wifiForget | maintenance | shellAck | dockSlots | trayWatch | trayOpen | trayMenu | trayClose | trayKill | sysIcons | driveEject
@@ -344,6 +346,8 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
         'askKeys'     { Invoke-AskKeysAction $msg }   # a interface diz qual pedido está na tela e se dá para permitir pelo teclado (ask-keys.ps1)
         'micToggle'   { Invoke-MicAction $msg }   # inverte o mudo do microfone (comando do launcher e chip "Mudo"; mic.ps1)
+        'wallpaperWatch' { Set-WallpaperWatch ([bool]$msg.on) }   # vidro fosco: liga ou desliga a leitura do papel de parede (wallpaper.ps1)
+        'ready'       { if ($script:wallpaperOn) { Set-WallpaperWatch $true } }   # interface recarregou: manda a imagem e a posição de novo; sem vidro ligado não faz nada (wallpaper.ps1)
         'gameConfig'  { Send-GameConfig }
         'gameConfigSave' { Save-GameConfig $msg; Send-GameConfig }
         'notchConfig'     { Send-NotchSettings }

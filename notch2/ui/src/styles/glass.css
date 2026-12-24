@@ -1,0 +1,24 @@
+/* Vidro fosco (lib/glass.ts): o papel de parede da tela, pequeno (64 px) e esticado, por baixo do fundo do Estilo, que fica com opacidade --glass-a (0,86 suave, 0,78 forte).
+   Nenhum filter nem backdrop-filter e nada animando em repouso: a tela é de 240 Hz. A imagem é um retângulo do tamanho da tela, posto (em px) para ficar parada na tela
+   enquanto a caixa cresce; a caixa recorta com o mesmo raio do fundo */
+.notch-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+.notch-glass-img {
+  position: absolute;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+/* O fundo com vidro é translúcido; as regras de escondido e de modo fino (opacity 0) são mais específicas e continuam ganhando */
+.notch-surface[data-glass] {
+  opacity: var(--glass-a, 1);
+}
+.notch[data-hidden='true'] > .notch-glass,
+.notch[data-thin='true'] > .notch-glass {
+  opacity: 0;
+}

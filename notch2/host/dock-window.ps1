@@ -96,6 +96,8 @@ function Move-DockWindow($m = $null, [switch]$Force) {
         $script:dockWin.Width = $WINDOW_W * $z
         $script:dockWin.Height = $WINDOW_H * $z
         [Notch2.Native]::MoveTo($script:dockHwnd, $place.x, $place.y)
+        $script:dockPos = @{ left = $place.left; top = $place.top }   # canto da janela do dock (DIPs): o vidro ancora a imagem dele (wallpaper.ps1)
+        if ($script:wallpaperOn) { Update-Wallpaper }   # o dock pode mudar de lugar sem o notch mudar (janela recém-aberta, barra do Windows sumiu)
         try { if ($script:dockWv.ZoomFactor -ne $z) { $script:dockWv.ZoomFactor = $z } } catch { Write-NotchLog "Dock (zoom): $_" }
     } catch { Write-NotchLog "Dock (posição): $_" }
 }

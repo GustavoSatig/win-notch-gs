@@ -101,6 +101,7 @@ export const SETTING_IDS = [
   'style.accent',
   'style.motion',
   'style.tabs',
+  'style.glass',
   'style.limit',
   // Teclado
   'keys.enabled',

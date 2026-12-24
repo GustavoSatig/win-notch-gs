@@ -63,6 +63,8 @@ export type HostMessage =
   /** nível geral do som da saída (0 a 100; null = sem medidor), 10 por segundo e só se mudou, enquanto algum painel pede `peakWatch`. Não vai ao celular */
   | { type: 'mediaPeak'; level: number | null }
   | { type: 'image'; key: string; data: string }
+  /** vidro fosco (só com wallpaperWatch ligado): `image` = chave da mensagem `image` com o papel de parede da tela do notch (pequeno, JPEG em memória), null = sem arquivo; `w`,`h` = tamanho da tela e `x`,`y` = canto da janela do notch dentro dela, em px de CSS; `dock` = o canto da janela do dock de "Os dois". Só quando algo muda. Não vai ao celular */
+  | { type: 'wallpaper'; image: string | null; w: number; h: number; x: number; y: number; dock?: { x: number; y: number } }
   | ({ type: 'controls' } & DeviceControls)
   /** fileira Avião, Hotspot e Projetar da aba Note: só enquanto a interface manda quickWatch on e só quando muda (capacidade quickSettings) */
   | ({ type: 'quick' } & QuickState)
@@ -231,6 +233,8 @@ export type UiMessage =
   | { type: 'media'; id: string; action: 'seek'; position: number }
   /** liga o medidor leve da música (`mediaPeak`) para a janela `surface` ('dock' = a segunda de "Os dois"; ausente = a principal): painel aberto, Agora ou Música à vista, tocando e no nível fluido */
   | { type: 'peakWatch'; on: boolean; surface?: Surface }
+  /** liga o papel de parede do vidro fosco (`wallpaper`): só enquanto o Vidro está ligado nos Ajustes. Com `on: false` o host esquece tudo. O celular não manda */
+  | { type: 'wallpaperWatch'; on: boolean }
   | { type: 'mediaFocus'; id: string }
   | { type: 'deviceWatch'; on: boolean }
   | { type: 'brightness'; value: number }

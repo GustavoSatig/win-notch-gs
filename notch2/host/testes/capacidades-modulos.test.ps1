@@ -52,8 +52,12 @@ foreach ($fn in 'Start-ClaudeWatchers', 'Stop-ClaudeWatchers') { Set-Item -Path 
 $allFalse = @{}
 foreach ($k in $CAPABILITY_DETECTORS.Keys) { $allFalse[$k] = { $false } }
 $caps = Get-HostCapabilities -Detectors $allFalse
-Check 'capacidades: as 42 chaves existem' $caps.Count 42
+Check 'capacidades: as 43 chaves existem' $caps.Count 43
 Check 'capacidades: dockWindow tem detector' $caps.Contains('dockWindow') $true
+Check 'capacidades: wallpaper (vidro fosco) tem detector' $caps.Contains('wallpaper') $true
+# sem o wallpaper.ps1 carregado (aqui só as capacidades) a capacidade real é falsa; com detector falso verdadeiro vale só ela
+$realWp = Get-HostCapabilities
+Check 'capacidades reais: wallpaper sem o módulo carregado = falso' $realWp.wallpaper $false
 Check 'capacidades: quickSettings tem detector' $caps.Contains('quickSettings') $true
 Check 'capacidades: dockTop tem detector' $caps.Contains('dockTop') $true
 # btPair (parear aparelho novo): sem o bluetooth-pair.ps1 carregado = falso (sem a função não vira erro); com detector falso = verdadeiro, e só ele

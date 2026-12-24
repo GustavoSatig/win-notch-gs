@@ -62,11 +62,12 @@ export interface DockLook {
 
 // Peça do Modo Dock (.notch flutuante): fundo, borda e brilho (SurfaceLayers, no estilo do dock); o conteúdo vem de fora.
 // Neko (hidden): sem fundo, borda nem brilho. Dock colado no topo (attached): sem flutuar e com os ombros do notch
-function Piece({ part, open, hidden, attached = false, glow, moodColor, look, style, clip = true, children }: { part: 'base' | 'card'; open: boolean; hidden: boolean; attached?: boolean; glow: boolean; moodColor: string; look: DockLook; style: CSSProperties; clip?: boolean; children: ReactNode }) {
+// glass: onde a peça está na janela (vidro fosco): centro, borda presa e a distância dela
+function Piece({ part, open, hidden, attached = false, glow, moodColor, look, style, clip = true, glass, children }: { part: 'base' | 'card'; open: boolean; hidden: boolean; attached?: boolean; glow: boolean; moodColor: string; look: DockLook; style: CSSProperties; clip?: boolean; glass: { cx: number; edge: 'top' | 'bottom'; at: number }; children: ReactNode }) {
   const kind: SurfaceKind = part === 'base' ? 'dockBase' : 'card'
   return (
     <div className="notch absolute" data-part={part} data-open={open} data-hidden={hidden} data-floating={!attached} data-glow={glow} data-solid={look.solid} style={{ ...styleVars(look.surface, moodColor, kind), ...style } as CSSProperties}>
-      <SurfaceLayers kind={kind} limit={part === 'base' && !hidden ? look.limit : null} inset={DOCK_R} shoulders={attached} />
+      <SurfaceLayers kind={kind} limit={part === 'base' && !hidden ? look.limit : null} inset={DOCK_R} shoulders={attached} glass={glass} />
       <div className={`absolute inset-0 ${clip ? 'overflow-hidden' : ''}`} style={{ borderRadius: 'inherit' }}>
         {children}
       </div>
@@ -124,7 +125,7 @@ export function DockStack({ edge, base, baseW, dx, card, armed, moodColor, glow,
         transition={{ ...(sizeTransition(level, 'grow') as object), y: { duration: slide, ease: 'easeOut' } }}
         onAnimationComplete={onSettled}
       >
-        <Piece part="base" open={false} hidden={base === 'neko'} attached={top} glow={glow} moodColor={moodColor} look={look} clip={!overflowVisible} style={{ left: DOCK_SIDE_HIT, right: DOCK_SIDE_HIT, top: 0, bottom: top ? 0 : DOCK_BASE_GAP, borderRadius: base === 'dock' ? (top ? `0 0 ${DOCK_R}px ${DOCK_R}px` : DOCK_R) : 0 }}>
+        <Piece part="base" open={false} hidden={base === 'neko'} attached={top} glow={glow} moodColor={moodColor} look={look} clip={!overflowVisible} glass={{ cx: bcx, edge: top ? 'top' : 'bottom', at: top ? 0 : DOCK_BASE_GAP }} style={{ left: DOCK_SIDE_HIT, right: DOCK_SIDE_HIT, top: 0, bottom: top ? 0 : DOCK_BASE_GAP, borderRadius: base === 'dock' ? (top ? `0 0 ${DOCK_R}px ${DOCK_R}px` : DOCK_R) : 0 }}>
           <AnimatePresence initial={false} mode="popLayout">
             <motion.div key={base} className="absolute inset-0" {...contentMotion(level)}>
               {baseContent}
@@ -162,7 +163,7 @@ function CardBox({ level, card, view, top, offset, armed, glow, moodColor, look,
       transition={{ ...(sizeTransition(level, prev.dir) as object), opacity: fade, y: fade }}
       onAnimationComplete={onSettled}
     >
-      <Piece part="card" open={panel} hidden={false} glow={glow} moodColor={moodColor} look={look} style={{ left: GLOW_MARGIN, right: GLOW_MARGIN, top: top ? DOCK_CARD_GAP : GLOW_MARGIN, bottom: top ? GLOW_MARGIN : DOCK_CARD_GAP, borderRadius: card.r }}>
+      <Piece part="card" open={panel} hidden={false} glow={glow} moodColor={moodColor} look={look} glass={{ cx, edge: top ? 'top' : 'bottom', at: offset + DOCK_CARD_GAP }} style={{ left: GLOW_MARGIN, right: GLOW_MARGIN, top: top ? DOCK_CARD_GAP : GLOW_MARGIN, bottom: top ? GLOW_MARGIN : DOCK_CARD_GAP, borderRadius: card.r }}>
         <AnimatePresence initial={false} mode="popLayout">
           {/* Painel já nasce no tamanho final, preso do lado do dock (embaixo; no topo, em cima): o layout dele não é refeito a cada quadro */}
           <motion.div

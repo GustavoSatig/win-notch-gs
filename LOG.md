@@ -1112,3 +1112,13 @@
 - Testes 1382/0; host `musica-host`, `sono`, `microfone`, `modos`, `api`, `cs-bundle`, `capacidades-modulos` e `host-lint` ok; cenas `musica-responde-*`, `musica`, `aparencia-pagina` e `superficie-dupla` sem ERRADO.
 - **Notch real (Só notch), com um tocador de teste:** pediu 90 s e foi para 88; pediu 30 s e foi para 29. As barras seguiram o som e nenhum nível chegou depois de fechar o painel. Cada leitura do medidor custa 0,04 ms (0,04% de um núcleo a 10 por segundo, medido fora do notch). Falta ver com Spotify e navegador, em Os dois e depois do sono.
 - Desfazer: reverter o commit.
+
+## 24/12/2026 (ThinkPad): Visual › Vidro fosco (parte 6 de 6), sessão #126
+- Ajustes › Aparência › Estilo ganhou "Vidro: Não / Suave / Forte": o fundo do notch e do dock deixa passar as cores do papel de parede, desfocadas. Não mostra as janelas de trás. O tema novo "Vidro" liga o Suave; o padrão continua Não.
+- Host: `wallpaper.cs` e `wallpaper.ps1` leem o arquivo da tela do notch e mandam uma imagem de 64 px (1 a 2 KB), só na memória. Sem timer: confere ao abrir o painel ou mudar de lugar, no máximo 1 vez por minuto. O caminho do arquivo não vai para o log nem para a interface, e a imagem não vai para o celular. No Linux o ajuste não aparece.
+- Com cor sólida ou papel animado de terceiros o fundo fica opaco, como antes. Arrastando o notch o vidro some e volta ao soltar.
+- **Na junção:** a janela do dock de Os dois passou a avisar o vidro quando ela mesma muda de lugar.
+- Testes 1393/0; Linux 264/0; celular 298/0; host `vidro`, `visual`, `sono`, `capacidades-modulos`, `cs-bundle`, `janela-dupla`, `api`, `celular-espelho`, `modos` e `host-lint` ok; cenas `vidro-*`, `aparencia-pagina` e `superficie-dupla` sem ERRADO.
+- **Notch real (Forte, papel de parede do ThinkPad):** em Só dock e em Os dois a imagem casou com a tela nas duas janelas e ficou parada enquanto o painel abria. Consumo fechado em Só notch, 15 s cada: 2,1% de um núcleo com o vidro e 4,6% sem, ou seja, sem custo que apareça acima da oscilação. Falta ver com papel claro, dois monitores e apresentação de slides.
+- **Achado à parte, sem correção:** o Explorer guarda 185 janelas escondidas (`TabProxyWindow`) com o título "Notch 2.0", contra 35 dos outros apps. Não cresceram ao abrir e fechar o notch três vezes. Causa desconhecida.
+- Desfazer: reverter o commit.

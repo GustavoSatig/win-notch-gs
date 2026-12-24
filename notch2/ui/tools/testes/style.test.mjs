@@ -19,7 +19,7 @@ test('clampDark: cor clara fica com L <= 0,40; escura volta igual', () => {
 })
 
 test('temas e paleta passam no clampDark sem mudar', () => {
-  assert.equal(STYLE_PRESETS.length, 11)
+  assert.equal(STYLE_PRESETS.length, 12) // 7 de antes, 4 com destaque e o Vidro
   for (const p of STYLE_PRESETS) {
     assert.equal(clampDark(p.surface.background.color), p.surface.background.color, p.label)
     if (p.surface.background.top) assert.equal(clampDark(p.surface.background.top), p.surface.background.top, p.label)

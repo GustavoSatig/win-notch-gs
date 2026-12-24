@@ -49,7 +49,7 @@ function Add-PhoneMirror([string]$type, [string]$json, [string]$key) {
     if ($json.Length -gt $PHONE_MIRROR_MSG_MAX) { return }
     $k = $type
     if ($type -eq 'image') {
-        if ($key.StartsWith('app:') -or $key.Length -eq 0) { return }   # ícones de app ficam no PC
+        if ($key.StartsWith('app:') -or $key.StartsWith('wallpaper:') -or $key.Length -eq 0) { return }   # ícones de app e o papel de parede do vidro ficam no PC
         $k = 'image:' + $key
     }
     $script:phoneMirrorCache.Remove($k); $script:phoneMirrorCache[$k] = $json

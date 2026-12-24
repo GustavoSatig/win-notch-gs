@@ -9,15 +9,15 @@ const { STYLE_PRESETS, presetOf, clampDark } = await import('../../src/lib/style
 const { normalizeSettings, DEFAULT_SETTINGS } = await import('../../src/lib/settings.ts')
 const { resolveMotion } = await import('../../src/lib/motion.ts')
 
-test('padrão: automático, ícones, branco', () => {
-  assert.deepEqual(DEFAULT_LOOK, { motion: 'auto', tabs: 'icons', accent: 'white' })
+test('padrão: automático, ícones, branco, vidro desligado', () => {
+  assert.deepEqual(DEFAULT_LOOK, { motion: 'auto', tabs: 'icons', accent: 'white', glass: 'off' })
   assert.deepEqual(normalizeLook(undefined), DEFAULT_LOOK)
   assert.deepEqual(normalizeLook('x'), DEFAULT_LOOK)
   assert.deepEqual(normalizeLook(null), DEFAULT_LOOK)
 })
 
 test('normalizeLook: valor inválido vira o padrão, campo a campo', () => {
-  assert.deepEqual(normalizeLook({ motion: 'fluid', tabs: 'text', accent: '#5eead4' }), { motion: 'fluid', tabs: 'text', accent: '#5EEAD4' })
+  assert.deepEqual(normalizeLook({ motion: 'fluid', tabs: 'text', accent: '#5eead4' }), { motion: 'fluid', tabs: 'text', accent: '#5EEAD4', glass: 'off' })
   assert.deepEqual(normalizeLook({ motion: 'rapido', tabs: 'texto', accent: 'azul' }), DEFAULT_LOOK)
   assert.deepEqual(normalizeLook({ motion: 5, tabs: true, accent: '#12345' }), DEFAULT_LOOK)
   assert.equal(normalizeLook({ accent: 'mood' }).accent, 'mood')
@@ -79,7 +79,7 @@ test('temas: os 4 novos têm fundo e destaque do plano; os 7 de antes ficam com 
     assert.equal(presetOf(p.surface), id)
   }
   for (const p of STYLE_PRESETS.slice(0, 7)) assert.equal(p.accent, 'white', p.id)
-  assert.equal(new Set(STYLE_PRESETS.map((p) => p.id)).size, 11)
+  assert.equal(new Set(STYLE_PRESETS.map((p) => p.id)).size, 12) // + o tema Vidro (parte 6)
 })
 
 test('aplicar um tema muda Estilo e destaque, nunca movimento nem abas (o ajuste só troca `surface` e `accent`)', () => {

@@ -44,6 +44,7 @@ export type Capability =
   | 'powerCountdown'
   | 'hibernate'
   | 'dockWindow'
+  | 'wallpaper'
 
 export type CapabilityMap = Partial<Record<Capability, boolean>>
 
@@ -83,4 +84,12 @@ export function canHibernate(capabilities: Capabilities): boolean {
  */
 export function canDockWindow(capabilities: Capabilities): boolean {
   return capabilities.caps.dockWindow === true
+}
+
+/**
+ * O vidro fosco (papel de parede por baixo do fundo) só aparece quando o host diz que sabe ler o papel de parede da tela: chave ausente vale false
+ * (host antigo e Linux não sabem), ao contrário das outras capacidades
+ */
+export function canWallpaper(capabilities: Capabilities): boolean {
+  return capabilities.caps.wallpaper === true
 }

@@ -76,9 +76,11 @@ function Move-NotchTo([double]$cx, [double]$top, [bool]$floating) {
     if ($script:hwnd -eq [IntPtr]::Zero) { $win.Left = $left; $win.Top = $winTop }
     else { [Notch2.Native]::MoveTo($script:hwnd, [int]($left * $m.scale), [int]($winTop * $m.scale)) }
     $script:place = @{ x = $cx; y = $y; floating = $floating; up = $up }
+    $script:winPos = @{ left = $left; top = $winTop }   # canto da janela (DIPs da tela atual): o vidro ancora a imagem nele (wallpaper.ps1)
     $script:placeDx = [math]::Round(($cx - ($left + $win.Width / 2)) / $z)
     Send-Placement
     if (Test-DockBoth) { Move-DockWindow $m }   # os dois: o dock segue a tela do notch (e fica parado na base; dock-window.ps1)
+    if ($script:wallpaperOn) { Update-Wallpaper }   # vidro ligado: a imagem acompanha a janela (wallpaper.ps1; parado enquanto arrasta)
 }
 
 # Conta para a interface onde o notch está (só quando muda)

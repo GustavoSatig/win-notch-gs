@@ -2,6 +2,13 @@
 import type { MotionChoice } from './motion'
 
 export type TabsLook = 'icons' | 'text'
+/** Vidro: desligado, suave ou forte (config visual.vidro; o tema Vidro liga o suave). Os números moram em lib/glass.ts */
+export type GlassLevel = 'off' | 'soft' | 'strong'
+
+/** Valor de fora (config, host antigo): o que não vale vira desligado */
+export function normalizeGlass(raw: unknown): GlassLevel {
+  return raw === 'soft' || raw === 'strong' ? raw : 'off'
+}
 /** Cor de destaque: branco (o de sempre), a cor do humor, a da capa que toca ou uma cor fixa (#RRGGBB) */
 export type AccentChoice = 'white' | 'mood' | 'cover' | string
 
@@ -9,9 +16,11 @@ export interface LookSettings {
   motion: MotionChoice
   tabs: TabsLook
   accent: AccentChoice
+  /** vidro fosco: papel de parede da tela por baixo do fundo (Windows; lib/glass.ts) */
+  glass: GlassLevel
 }
 
-export const DEFAULT_LOOK: LookSettings = { motion: 'auto', tabs: 'icons', accent: 'white' }
+export const DEFAULT_LOOK: LookSettings = { motion: 'auto', tabs: 'icons', accent: 'white', glass: 'off' }
 
 const MOTIONS: MotionChoice[] = ['auto', 'fluid', 'balanced', 'economy']
 const HEX = /^#[0-9A-Fa-f]{6}$/
@@ -24,6 +33,7 @@ export function normalizeLook(raw: unknown): LookSettings {
     motion: MOTIONS.includes(r.motion as MotionChoice) ? (r.motion as MotionChoice) : DEFAULT_LOOK.motion,
     tabs: r.tabs === 'text' ? 'text' : 'icons',
     accent: accent === 'mood' || accent === 'cover' ? accent : typeof accent === 'string' && HEX.test(accent) ? accent.toUpperCase() : 'white',
+    glass: normalizeGlass(r.glass),
   }
 }
 

@@ -1,11 +1,12 @@
 import { useContext, useState, type ReactNode } from 'react'
-import { Check, Layers, Paintbrush, PanelTop, Pipette, RectangleHorizontal, RotateCcw, Sparkles, Wind } from 'lucide-react'
+import { Check, GlassWater, Layers, Paintbrush, PanelTop, Pipette, RectangleHorizontal, RotateCcw, Sparkles, Wind } from 'lucide-react'
 import { Switch } from './option-row'
 import { Field, Segmented, SettingsTabs, type SettingsPageProps } from './settings-parts'
 import { StylePreview } from './style-preview'
 import { CapabilitiesContext } from '../hooks/use-capabilities'
 import { useSystemReduced } from '../hooks/use-motion-level'
-import { ACCENT_COLORS, DEFAULT_LOOK, MOTION_OPTIONS, type AccentChoice, type LookSettings, type TabsLook } from '../lib/look'
+import { ACCENT_COLORS, DEFAULT_LOOK, MOTION_OPTIONS, type AccentChoice, type GlassLevel, type LookSettings, type TabsLook } from '../lib/look'
+import { canWallpaper } from '../lib/capabilities'
 import { ACCENT_SWATCHES, BACKGROUND_SWATCHES, DEFAULT_STYLE, STYLE_PRESETS, clampDark, gradientTop, isSolid, presetOf, surfaceFor } from '../lib/style'
 import type { SettingsPage } from '../lib/settings-pages'
 import type { GlowStrength, SurfaceStyle } from '../lib/settings'
@@ -23,6 +24,11 @@ const WIDTHS: { id: string; width: 1 | 2; label: string }[] = [
 const TAB_LOOKS: { id: TabsLook; label: string }[] = [
   { id: 'icons', label: 'Ícones' },
   { id: 'text', label: 'Texto' },
+]
+const GLASS_OPTIONS: { id: GlassLevel; label: string; hint: string }[] = [
+  { id: 'off', label: 'Não', hint: 'Fundo sólido, como sempre' },
+  { id: 'soft', label: 'Suave', hint: 'Fundo com 14 % de transparência' },
+  { id: 'strong', label: 'Forte', hint: 'Fundo com 22 % de transparência' },
 ]
 const STRENGTHS: { id: GlowStrength; label: string }[] = [
   { id: 'soft', label: 'Suave' },
@@ -75,7 +81,9 @@ function Toggle({ on, label, onClick, disabled = false }: { on: boolean; label: 
 
 // Ajustes › Aparência › Estilo: abas, prévia, temas, notch e dock (mesmo estilo ou cada um o seu) e as linhas Fundo, Borda e Brilho
 export function SettingsStyle({ settings, onChange, onNavigate }: SettingsPageProps & { onNavigate: (page: SettingsPage) => void }) {
-  const solid = isSolid(useContext(CapabilitiesContext))
+  const caps = useContext(CapabilitiesContext)
+  const solid = isSolid(caps)
+  const glassAvailable = canWallpaper(caps) && !solid // o vidro lê o papel de parede do Windows; sem a capacidade (Linux, host antigo) o ajuste nem aparece
   const style = settings.style
   const [pickedSide, setSide] = useState<Side>('notch')
   const side: Side = style.dockSameAsNotch ? 'notch' : pickedSide
@@ -129,7 +137,7 @@ export function SettingsStyle({ settings, onChange, onNavigate }: SettingsPagePr
             key={p.id}
             type="button"
             aria-pressed={preset === p.id}
-            onClick={() => onChange({ ...settings, style: style.dockSameAsNotch ? { ...style, notch: p.surface } : { ...style, [side]: p.surface }, look: { ...look, accent: p.accent } })}
+            onClick={() => onChange({ ...settings, style: style.dockSameAsNotch ? { ...style, notch: p.surface } : { ...style, [side]: p.surface }, look: { ...look, accent: p.accent, ...(p.glass && glassAvailable ? { glass: p.glass } : null) } })}
             className={`flex h-[21px] items-center gap-1.5 rounded-full pr-2 pl-1 text-[11px] font-semibold transition ${preset === p.id ? 'bg-white/[0.18] text-white' : 'bg-white/[0.05] text-white/55 hover:text-white/85'}`}
           >
             <span
@@ -175,6 +183,19 @@ export function SettingsStyle({ settings, onChange, onNavigate }: SettingsPagePr
           ))}
         </div>
       </Field>
+
+      {glassAvailable && (
+        <Field icon={<GlassWater size={14} />} label="Vidro" settingId="style.glass" wide>
+          <div className="flex items-center gap-1">
+            {GLASS_OPTIONS.map((g) => (
+              <Pill key={g.id} active={look.glass === g.id} onClick={() => saveLook({ glass: g.id })} title={g.hint}>
+                {g.label}
+              </Pill>
+            ))}
+            <span className="ml-1 truncate text-[11px] text-white/45">Mostra as cores do papel de parede, não as janelas de trás</span>
+          </div>
+        </Field>
+      )}
 
       {/* notch e dock */}
       <div className="flex shrink-0 items-center gap-2 px-1.5">

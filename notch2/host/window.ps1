@@ -174,7 +174,7 @@ $trimTimer.Add_Tick({ $trimTimer.Stop(); if (-not $script:panelOpen) { try { [No
 function Set-PanelOpen([bool]$open, [string]$Surface = 'notch') {
     $script:panelOpen = $open
     $mediaTimer.Interval = [TimeSpan]::FromMilliseconds((Get-MediaIntervalMs $open))   # sleep.ps1: 10 s no Modo Jogo com o painel fechado
-    if ($open) { $script:pointerSurface = $(if ($Surface -eq 'dock') { 'dock' } else { 'notch' }); $script:pointerInside = $true; $pointerTimer.Start(); $trimTimer.Stop() }
+    if ($open) { $script:pointerSurface = $(if ($Surface -eq 'dock') { 'dock' } else { 'notch' }); $script:pointerInside = $true; $pointerTimer.Start(); $trimTimer.Stop(); if ($script:wallpaperOn) { Update-Wallpaper } }   # vidro: ao abrir o painel confere o papel de parede (1x por minuto, wallpaper.ps1)
     else { $pointerTimer.Stop(); Suspend-UiWatches; Set-MediaPeak $false $Surface; $netTimer.Stop(); $bgTimer.Stop(); $trimTimer.Stop(); $trimTimer.Start(); Set-KeyboardMode $false }
 }
 

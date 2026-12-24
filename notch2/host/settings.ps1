@@ -61,7 +61,7 @@ function Get-NotchSettings {
         atalhoPedido = ConvertTo-ExtraBool (Get-ExtraProp $cfg 'atalhoPedido') $true   # Ctrl+Alt+Enter permite e Ctrl+Alt+Backspace nega o cartão do Claude (ask-keys.ps1; padrão ligado)
         teclaWin = ConvertTo-WinKeySettings $cfg.teclaWin  # tecla Win: ligada (padrão: não) e quais atalhos
         microfone = ConvertTo-MicSettings (Get-ExtraProp $cfg 'microfone')   # atalho do mudo do microfone (mic.ps1; padrão: Ctrl+Alt+M)
-        visual   = ConvertTo-VisualSettings (Get-ExtraProp $cfg 'visual')   # movimento, abas e cor de destaque (Ajustes › Aparência › Estilo; padrão: automático, ícones, branco)
+        visual   = ConvertTo-VisualSettings (Get-ExtraProp $cfg 'visual')   # movimento, abas, cor de destaque e vidro fosco (Ajustes › Aparência › Estilo; padrão: automático, ícones, branco, vidro não)
         modulos  = ConvertTo-ModuleSettings $cfg.modulos   # partes do notch ligadas
         celular  = ConvertTo-PhoneSettings $cfg.celular    # ponte do celular (padrão: desligada)
         api      = ConvertTo-ApiSettings $cfg.api          # API local, comandos de fora (padrão: desligada)

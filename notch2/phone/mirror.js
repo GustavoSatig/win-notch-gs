@@ -84,7 +84,7 @@ function sanitize(msg) {
     case 'media':
       return { type: 'media', sessions: (Array.isArray(msg.sessions) ? msg.sessions : []).filter(isObject).slice(0, 10).map((s) => clean(s, { str: 200 })) };
     case 'image': {
-      if (typeof msg.key !== 'string' || !KEY_RE.test(msg.key) || msg.key.startsWith('app:')) return null;
+      if (typeof msg.key !== 'string' || !KEY_RE.test(msg.key) || msg.key.startsWith('app:') || msg.key.startsWith('wallpaper:')) return null; // ícone de app e papel de parede do vidro ficam no PC
       if (typeof msg.data !== 'string' || msg.data.length > IMAGE_MAX || !IMAGE_RE.test(msg.data)) return null;
       return { type: 'image', key: msg.key, data: msg.data };
     }

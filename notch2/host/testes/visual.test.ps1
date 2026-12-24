@@ -112,6 +112,29 @@ Check 'o estilo e o resto continuam no config gravado' @(($null -ne $script:save
 $phone = Get-Content (Join-Path $HOST_DIR 'phone-settings.ps1') -Raw -Encoding UTF8
 Check 'phone-settings.ps1 não lista look (vale o padrão no celular)' ($phone -match "PHONE_SETTINGS_KEYS\s*=[^\r\n]*'look'") $false
 
+# ---------- 7. Vidro (visual.vidro <-> look.glass; Visual › Vidro fosco) ----------
+$s = Read-Case '{"visual":{"vidro":"forte"}}'
+Check 'vidro: lê da config' $s.visual.vidro 'forte'
+$s = Read-Case '{"visual":{"vidro":"transparente"}}'
+Check 'vidro: valor inválido vira nao' $s.visual.vidro 'nao'
+$s = Read-Case '{}'
+Check 'vidro: sem a chave = nao' $s.visual.vidro 'nao'
+foreach ($g in 'nao', 'suave', 'forte') {
+    $before = Read-Case ('{"visual":{"vidro":"' + $g + '"}}')
+    $ui = Send-AndSave $before { param($u) }
+    Check "vidro: ida e volta $g" $script:savedSection.visual.vidro $g
+}
+$s = Read-Case '{}'
+$ui = Send-AndSave $s { param($u) $u.look.glass = 'soft' }
+Check 'vidro: a interface liga o suave' $script:savedSection.visual.vidro 'suave'
+$s = Read-Case '{"visual":{"vidro":"forte"}}'
+$null = Send-AndSave $s { param($u) $u.PSObject.Properties.Remove('look') }
+Check 'vidro: save sem look (celular) mantém o vidro' $script:savedSection.visual.vidro 'forte'
+$null = Send-AndSave $s { param($u) $u.look = $null }
+Check 'vidro: save com look null mantém o vidro' $script:savedSection.visual.vidro 'forte'
+$null = Send-AndSave $s { param($u) $u.look.glass = 'xyz' }
+Check 'vidro: glass inválido na mensagem = nao (campo a campo)' $script:savedSection.visual.vidro 'nao'
+
 if ($script:failures) { Write-Host "`n$($script:failures) falha(s)" -ForegroundColor Red; exit 1 }
 Write-Host "`nTudo certo" -ForegroundColor Green
 exit 0

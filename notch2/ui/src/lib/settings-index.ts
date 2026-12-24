@@ -73,6 +73,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'style.accent': { page: 'style', label: 'Cor de destaque', keywords: 'destaque cor botao tocar onda aba interruptor controle branco humor capa aurora brasa lilas gelo' },
   'style.motion': { page: 'style', label: 'Movimento', keywords: 'movimento animacao fluido equilibrado economia automatico mola reduzir' },
   'style.tabs': { page: 'style', label: 'Abas em ícone ou texto', keywords: 'abas painel icone texto nome barra' },
+  'style.glass': { page: 'style', label: 'Vidro', keywords: 'vidro fosco papel parede transparente translucido desfocado cores fundo', caps: ['wallpaper'] },
   'style.limit': { page: 'style', label: 'Limite do Claude na borda', keywords: 'uso barra porcentagem 5 h janela linha borda dock faixa' },
 
   // A página Teclado aparece com a tecla Win OU com o aviso de volume: as linhas da Win dependem de `winKey`, a de volume de `keyOsd`

@@ -2,6 +2,8 @@ import type { CSSProperties } from 'react'
 import { SHOULDER } from '../lib/bounds'
 import type { EdgeLimit } from '../lib/edge-limit'
 import type { SurfaceKind } from '../lib/style'
+import { GlassLayer } from './glass-layer'
+import { useGlassLayer, type GlassPlace } from '../hooks/use-glass-layer'
 
 interface SurfaceLayersProps {
   kind: SurfaceKind
@@ -11,12 +13,15 @@ interface SurfaceLayersProps {
   inset?: number
   /** curvas dos cantos de cima (ombros) ligando a peça à borda da tela; padrão: só na caixa do Modo Notch */
   shoulders?: boolean
+  /** vidro fosco: onde esta superfície está na janela (sem isso, ou sem vidro ligado, o fundo é opaco como sempre) */
+  glass?: GlassPlace
 }
 
 // Camadas da superfície (brilho, curvas, fundo, borda e a barra do limite) num lugar só: notch, dock e a prévia do Estilo desenham igual.
 // As cores vêm das variáveis do Estilo no .notch de fora (styleVars); data-glow, data-hidden, data-floating e data-solid ficam nele.
 // box: caixa do Modo Notch (com as curvas do topo); dockBase: base do dock (brilho por dentro, sem mudar a área clicável); card: cartão em cima do dock
-export function SurfaceLayers({ kind, limit = null, inset = 0, shoulders = kind === 'box' }: SurfaceLayersProps) {
+export function SurfaceLayers({ kind, limit = null, inset = 0, shoulders = kind === 'box', glass }: SurfaceLayersProps) {
+  const layer = useGlassLayer(glass)
   return (
     <>
       {kind !== 'dockBase' && <div className="notch-glow" />}
@@ -26,7 +31,8 @@ export function SurfaceLayers({ kind, limit = null, inset = 0, shoulders = kind 
           <div className="notch-shoulder notch-shoulder-right" style={{ width: SHOULDER, height: SHOULDER, right: -SHOULDER }} />
         </>
       )}
-      <div className="notch-surface" />
+      {layer && <GlassLayer src={layer.src} style={layer.style} />}
+      <div className="notch-surface" data-glass={layer ? '' : undefined} style={layer ? ({ '--glass-a': layer.alpha } as CSSProperties) : undefined} />
       {/* por dentro: depois do fundo, senão o fundo cobre */}
       {kind === 'dockBase' && <div className="notch-glow" />}
       <div className="notch-border" />

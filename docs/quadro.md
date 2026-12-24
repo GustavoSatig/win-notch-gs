@@ -16,19 +16,19 @@
 
 | Sessão | Fase | Começa |
 |---|---|---|
-| `#131` | Linux › Diagnóstico e avisos claros (parte 1 de 4) | trabalhando |
-| `#132` | Linux › Teste automático por desktop (parte 2 de 4); rodar baixa de 1,5 a 2 GB no Docker, pedir ok antes | trabalhando |
-| `#133` | Mão rápida › Roda do mouse no volume (parte 1 de 5) | trabalhando |
-| `#134` | Perfis › Guardar e trocar (parte 1 de 5), host | trabalhando |
-| `#135` | Perfis › A tela e a busca (parte 2 de 5) | depois da `#133` |
-| `#136` | Entradas › Aviso vindo de script (parte 2 de 3) | depois da `#133` |
-| `#137` | Mão rápida › Responder pergunta pelo teclado (parte 3 de 5) | depois da `#133` |
+| `#131` | Linux › Diagnóstico e avisos claros (parte 1 de 4) | ✅ juntada em 24/12; falta o `shellcheck` do instalador antes da release |
+| `#132` | Linux › Teste automático por desktop (parte 2 de 4) | ✅ juntada em 24/12; falta a primeira rodada no Docker (imagem de 1,5 a 2 GB, espera o ok do Gustavo) |
+| `#133` | Mão rápida › Roda do mouse no volume (parte 1 de 5) | ✅ juntada em 24/12, provada no notch real com a roda do Windows |
+| `#134` | Perfis › Guardar e trocar (parte 1 de 5), host | ✅ juntada em 24/12, provada no host real; a tela é a `#135` |
+| `#135` | Perfis › A tela e a busca (parte 2 de 5) | trabalhando |
+| `#136` | Entradas › Aviso vindo de script (parte 2 de 3) | trabalhando |
+| `#137` | Mão rápida › Responder pergunta pelo teclado (parte 3 de 5) | na primeira vaga |
 | `#138` | Avisos e tempo › Foco 25/5, timer e Foco do Windows (parte 2 de 4) | depois da `#136` |
 | `#139` | Entradas › Print vira cartão: o cartão (parte 3 de 3) | depois da `#136` |
-| `#140` | Perfis › Trocar sozinho (parte 3 de 5) | depois da `#134` e da `#135` |
-| `#141` | Perfis › Levar para outro PC: o arquivo (parte 4 de 5) | depois da `#134` |
+| `#140` | Perfis › Trocar sozinho (parte 3 de 5) | depois da `#135` |
+| `#141` | Perfis › Levar para outro PC: o arquivo (parte 4 de 5) | trabalhando |
 | `#142` | Perfis › Levar para outro PC: a tela (parte 5 de 5) | depois da `#135` |
-| `#143` | Linux › Notch e dock certos em cada desktop (parte 3 de 4) | depois da `#131` e da `#132` |
+| `#143` | Linux › Notch e dock certos em cada desktop (parte 3 de 4) | trabalhando |
 | `#144` | Linux › Aviso de outro dock nos Ajustes (parte 4 de 4) | depois da `#143` |
 | `#145` | Mão rápida › O que mudou (parte 5 de 5) e as cenas de prévia quebradas | por último |
 

@@ -1149,3 +1149,13 @@
 - **Gasto parado, Só dock, antes × agora alternados** (15 s, % de um núcleo, host + interface): antes 1,9 + 4,9 e 1,3 + 2,5; agora 1,1 + 1,6 e 3,4 + 5,6. Quem mede primeiro sempre dá mais; na média é igual. Só notch: 0,6 + 2,9.
 - **Para os próximos testes:** achar a janela do notch pelo processo do host, não pelo título. As janelas que as prévias deixam no Explorer também se chamam "Notch 2.0".
   → desfazer: reverter os commits `1b961a2`, `8f3abd1`, `3dca5f5`, `78badd3` e `cab9985`
+
+## 24/12/2026 (ThinkPad): Quatro fases juntadas (#131, #132, #133, #134)
+- **Mão rápida › Roda do mouse no volume (parte 1 de 5), #133:** girar a roda em cima da faixa, da barra de volume ou do topo do painel muda o som, 2 pontos por giro. Vem ligada; desliga em Ajustes › Geral. No notch real, com a roda do Windows: 3 giros para cima = +6, 3 para baixo = volta; valor por giro medido = 120 exatos; giros quebrados (37, como os do touchpad), gesto que já vinha rolando e o corpo do painel não mexem no som. **Falta o mouse e o touchpad de verdade.**
+- **Perfis › Guardar e trocar (parte 1 de 5), #134:** só o host; **a tela é a parte 2**. No notch real, pelas mensagens: criar, trocar (cerca de 1 s), marcar "mudado", voltar como estava, recusar nome repetido e salvamento de outro perfil, apagar todos; no fim o `config.json` volta a ter só a seção `notch`. Falta trocar entre Só notch, Só dock e Os dois, que entra com a tela.
+  - O `config.json` agora é gravado num `.tmp` e trocado; ilegível, é copiado para `config.json.ilegivel` antes.
+- **Linux › Diagnóstico e avisos claros (parte 1 de 4), #131:** `--diagnostico` no notch e no instalador, aviso de Wayland e dica do AppArmor. No WSL: teste do instalador inteiro passou e o diagnóstico saiu sem dado pessoal. **Antes da release: rodar o `shellcheck` no `instalar-linux.sh`** (o workflow falha com qualquer aviso, e ele não existe nesta máquina).
+- **Linux › Teste automático por desktop (parte 2 de 4), #132:** bateria em `notch2/linux/testes/desktops/`, validada só no i3 do WSL. **Falta construir a imagem e rodar no Docker.**
+- **Na junção:** o salvamento da roda passou a usar os ajustes recebidos pela função nova dos perfis, e o teste dela acompanhou; 48 capacidades.
+- **Testes:** interface 1461/0, celular 298/0, Linux 283/0 (mais 13 da bateria), cenas `roda-volume`, `roda-volume-ajustes`, `dois-dedos` e `ajustes-dock-notch` sem ERRADO; host 69 arquivos, 66 de primeira; `trabalho` e `uso-ao-vivo` falharam com a máquina cheia e passaram sozinhos; `bandeja-menu` fica no limite (teto de 30 ms de CPU, mediu 28, 31 e 34), em área que nenhuma das quatro mexeu; `host-lint` ok.
+  → desfazer: reverter os commits `73c09d2`, `487da52`, `0f375f8` e `199c00d`

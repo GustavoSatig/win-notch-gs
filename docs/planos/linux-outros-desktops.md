@@ -8,8 +8,8 @@
 
 | Fase | Tam. | Arquivos que muda | Depende de |
 |---|---|---|---|
-| **Linux › Diagnóstico e avisos claros (parte 1 de 4)** (LD1) | M | novos `diag-desktop.js`, `testes/diag-desktop.test.js`; `wm/detect.js`, `diagnostico.js`, `notch.sh`, `instalar-linux.sh`, `testes/{wm,diagnostico}.test.js`, `testes/instalar-linux.test.sh`, `LEIAME.md`; `CONTRATOS.md` §8 | nada |
-| **Linux › Teste automático por desktop (parte 2 de 4)** (LD2) | M | só novos, em `testes/desktops/` | nada |
+| **Linux › Diagnóstico e avisos claros (parte 1 de 4)** (LD1): juntada em 24/12 | M | novos `diag-desktop.js`, `testes/diag-desktop.test.js`; `wm/detect.js`, `diagnostico.js`, `notch.sh`, `instalar-linux.sh`, `testes/{wm,diagnostico}.test.js`, `testes/instalar-linux.test.sh`, `LEIAME.md`; `CONTRATOS.md` §8 | nada |
+| **Linux › Teste automático por desktop (parte 2 de 4)** (LD2): juntada em 24/12, falta rodar no Docker | M | só novos, em `testes/desktops/` | nada |
 | **Linux › Notch e dock certos em cada desktop (parte 3 de 4)** (LD3) | M | novos `panels.js`, `testes/desktops-regras.test.js`; `window.js`, `reserve.js`, `placement.js`, `drag.js`, `launch.js`, `capabilities.js`, `main.js` e os testes deles; `LEIAME.md`; `CONTRATOS.md` §8 | 1 e 2 |
 | **Linux › Aviso de outro dock nos Ajustes (parte 4 de 4)** (LD4) | P | `main.js`, `panels.js`; `ui/src/contracts/messages.ts`, `ui/src/lib/remote.ts`, `ui/src/components/settings-mode.tsx`, um hook novo, teste e cena; `CONTRATOS.md` §8 | 3 |
 

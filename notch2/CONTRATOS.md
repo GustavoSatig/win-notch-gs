@@ -1101,6 +1101,8 @@ Montados por `.github/workflows/release-ui.yml` ("Release (pacotes)", dispara ao
 
 São **14 anexos** com os `.sha256`; nenhum anexo antigo mudou de nome ou formato. O `janela.yml` também roda no push na `main` que mexe em `scripts/janela/**` ou `scripts/instalar.ps1` e em `workflow_dispatch` (entradas `ref` e `tag`): gera um exe do CI para testar antes da release, guardado como artefato (`janela`, e os PNGs das telas em `janela-telas`), sem anexar a nada. O `scripts/testes/janela.test.ps1` roda nele com o exe de verdade (`NOTCH_JANELA_EXE`).
 
+O `instalador-linux.yml` faz o mesmo pelo instalador do Linux: no push na `main` que mexe no `instalar-linux.sh`, no `notch.sh`, no `montar-pacote.sh` ou no teste deles, e em `workflow_dispatch`, passa o `shellcheck` nos dois scripts que vão para a máquina de quem instala e roda o `testes/instalar-linux.test.sh` inteiro. Não anexa nada.
+
 - `.sha256`: formato do `sha256sum` em modo texto (`<hash>  <nome>`, dois espaços, minúsculas, LF).
 - Os pacotes **não têm pasta de topo**: `pacote.json` fica na raiz. O zip do Windows não tem entrada com `\` nem com `./` (gravado pelo `tar` do Windows, não pelo `Compress-Archive`); o `tar.gz` do Linux tem as entradas como `./caminho`.
 - **Nunca trocar o anexo de uma tag publicada.** Corrigiu, sai tag nova. Refazer por queda de infraestrutura: `gh workflow run release-ui.yml -f tag=vX`.

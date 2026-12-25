@@ -7,11 +7,11 @@
 # Numa sessão Wayland não abre: avisa e sai com 3. NOTCH_XWAYLAND=1 abre assim mesmo, pelo XWayland e sem garantia.
 # --ozone-platform=x11: o Electron recente tenta Wayland sozinho; o notch só funciona no X11.
 # Electron: o do clone (node_modules/electron/dist) ou, no pacote, o da versão (a ligação electron/ criada pelo instalar-linux.sh).
-DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 ELECTRON="$DIR/node_modules/electron/dist/electron"
 if [ ! -x "$ELECTRON" ]; then ELECTRON="$DIR/../../electron/electron"; fi
 # Raiz estável da instalação (pasta com notch/claude; no pacote, a ligação "atual"): o host grava ela nos hooks e na status line
-NOTCH_APP_DIR=$(CDPATH= cd -- "$DIR/../.." && pwd)
+NOTCH_APP_DIR=$(CDPATH='' cd -- "$DIR/../.." && pwd)
 export NOTCH_APP_DIR
 
 # O que dizer quando falta o Electron: o pacote se conserta pelo comando de instalar; o clone, pelo instalar.sh

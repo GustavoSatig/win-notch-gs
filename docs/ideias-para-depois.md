@@ -10,11 +10,8 @@ Ideias soltas e o que foi recusado. Cada item só vira fase quando o Gustavo ped
 - **Módulos novos:** GitHub, FACEIT, Discord e notas rápidas.
 - **Bateria do mouse 2.4 GHz genérico** (receptor `3839:6856`, "2.4G Wireless Receiver"): hoje só aparece "conectado". Falta a marca, o modelo e o app do fabricante. Já testado: os relatórios de leitura vêm zerados; o par de relatórios `05` (6 bytes) e `06` (520 bytes) parece Sinowealth, mas o `0x01` (identificação) não respondeu. **Nunca mandar comando sem documentação ao firmware** (pode estragar a configuração do mouse), nem `0x75` (atualização de firmware) nem comando de escrita.
 - **Áreas de trabalho virtuais** no notch.
-- **Reabrir na última aba** quando o painel for aberto de novo em poucos minutos.
-- **Bateria do celular** no notch (o app do celular pode ler enquanto está aberto).
-- **Aviso "a VPN caiu"** no ThinkPad.
 - **Foto da câmera da impressora** e acesso de fora de casa.
-- **Atalho de teclado para o Modo Jogo** e ligá-lo sozinho quando o CS2 abrir.
+- **Ligar o Modo Jogo sozinho** quando o CS2 abrir (o modo fecha apps; o atalho de teclado está em andamento, ver o quadro).
 - **Alerta de contexto** da sessão que orquestra o projeto.
 - **O que falta no Linux:** Docker, impressora, celular, Tailscale e comandos de fora.
 - **Três decisões do pente fino que nunca viraram fase** ([pente fino](planos/pente-fino.md) §9): ver se o Chat e o Foco são usados; esconder por padrão alguns botões da aba Controle; deixar o notch espelhado como padrão no celular e tirar o "Desconectar este note".

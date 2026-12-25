@@ -4,13 +4,22 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 ## Fazendo agora
 
-Nada em andamento. A leva de 24/12 foi toda juntada na main e ainda não tem versão lançada.
+Tudo isto entra antes da 0.10.0, pedido do Gustavo em 25/12. A orquestradora junta uma por vez.
+
+| Fase | Sessão | Situação |
+| :--- | :--- | :--- |
+| Testes › Testes que falham à toa | `#146` | rodando |
+| Notch › Reabrir na última aba | `#147` | esperando o plano |
+| Jogo › Atalho de teclado do Modo Jogo | `#148` | esperando o plano |
+| Conexões › Aviso "a VPN caiu" | `#149` | esperando o plano |
+| Celular › Bateria do celular no notch | `#150` | esperando o plano |
+| Nome › Notch no lugar de Notch 2.0 | `#151` | por último, depois das outras |
 
 ## Próximas
 
 Só quando o Gustavo pedir, uma de cada vez.
 
-1. **Versão 0.10.0:** pôr a data em `notch2/ui/src/data/novidades.json` (hoje está vazia), subir `$VERSION` no host e a versão nos dois `package.json` (com os locks) e gerar as notas com `scripts/notas-release.mjs`. Se o ensaio no Avell não tiver sido feito, tirar das notas o jeito de instalar pelo Win+R.
+1. **Versão 0.10.0** (depois do que está em "Fazendo agora"; o nome passa a ser só "Notch"): pôr a data em `notch2/ui/src/data/novidades.json` (hoje está vazia), subir `$VERSION` no host e a versão nos dois `package.json` (com os locks) e gerar as notas com `scripts/notas-release.mjs`. Se o ensaio no Avell não tiver sido feito, tirar das notas o jeito de instalar pelo Win+R.
 
 ## Travado
 

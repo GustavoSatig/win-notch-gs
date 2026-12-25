@@ -127,7 +127,7 @@ export default function scenes(ctx) {
       const g = s.querySelector('[class*="neko-gesture-"]');
       return [b.x, b.y, b.width, b.height, g ? g.getAttribute('class') : '-', g ? g.getAttribute('style') || '' : ''];
     })()`)
-    if (!r) { console.log('  ' + name + ': Neko não achado'); return }
+    if (!r) { console.log('  ' + name + ': Neko não achado: ERRADO'); return }
     const clip = { x: Math.max(0, r[0] - pad), y: Math.max(0, r[1] - pad), width: r[2] + pad * 2, height: r[3] + pad * 2 }
     for (const [suffix, scale] of zoom ? [['', 1.5], ['-x6', 6]] : [['', 1.5]]) {
       const { data } = await call('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale } })

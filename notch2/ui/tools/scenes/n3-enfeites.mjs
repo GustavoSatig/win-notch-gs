@@ -18,7 +18,7 @@ async function skinIds() {
 }
 
 export default function scenes(ctx) {
-  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickPane, openAjustes, shotBottom, sleep, hoverOpen, clipCheck } = ctx
+  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickPane, openAjustes, shotBottom, sleep, clipCheck } = ctx
   const { SETTINGS, DOCK_SETTINGS, DOCK_PLACEMENT, MEDIA, CONTROLS, SYSTEM, GAMECFG, QUEUE, baseApps, pngIcon } = ctx
 
   const DAY = new Date(2026, 11, 7, 14, 48, 0).getTime()
@@ -92,7 +92,7 @@ export default function scenes(ctx) {
       const w = s.closest('span.inline-flex') || s; const b = w.getBoundingClientRect();
       return [b.x, b.y, b.width, b.height, s.getAttribute('aria-label'), s.querySelectorAll('[data-neko-part="extra"]').length];
     })()`)
-    if (!r) { console.log('  ' + name + ': Neko não achado'); return }
+    if (!r) { console.log('  ' + name + ': Neko não achado: ERRADO'); return }
     const clip = { x: Math.max(0, r[0] - pad), y: Math.max(0, r[1] - pad), width: r[2] + pad * 2, height: r[3] + pad * 2 }
     for (const [suffix, scale] of zoom ? [['', 1.5], ['-x4', 6]] : [['', 1.5]]) {
       const { data } = await call('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale } })
@@ -148,13 +148,9 @@ export default function scenes(ctx) {
         }
       }
     }),
-    // Tamanhos: card do painel (34 px), Ajustes › Neko (faixa 22 px, prévia 44 px) e a aba Aparência com o seletor
+    // Tamanhos: Ajustes › Neko (faixa 22 px, prévia 44 px) e a aba Aparência com o seletor
     'n3-tamanhos': run(async () => {
       const settings = withNeko(STRIP, 'neko', { head: 'gorro', face: 'oculos-escuros', neck: 'laco' })
-      await load({ settings, sessions: [sess('p1', 'pronto', { fim: at(60000), atualizado: at(60000), resumo: 'Terminei' })] })
-      await hoverOpen(); await sleep(400)
-      await evaluate(`document.head.insertAdjacentHTML('beforeend', '<style>*, *::before, *::after { animation: none !important; transition: none !important }</style>')`)
-      await crop('n3t-card-34', { sel: NEKO + '[width="34"]' })
       await load({ settings })
       await openAjustes(); await sleep(500)
       await clickPane('Neko', 'side'); await sleep(400)

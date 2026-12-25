@@ -49,7 +49,7 @@ function pngMaxDiff(fileA, fileB) {
 }
 
 export default function scenes(ctx) {
-  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickPane, openAjustes, shot, shotBottom, sleep, hoverOpen, clipCheck } = ctx
+  const { path, OUT, VW, VH, call, evaluate, host, mouse, click, clickPane, openAjustes, shot, shotBottom, sleep, clipCheck } = ctx
   const { SETTINGS, DOCK_SETTINGS, DOCK_PLACEMENT, MEDIA, CONTROLS, SYSTEM, GAMECFG, QUEUE, baseApps, pngIcon } = ctx
 
   // Endereço: o servidor do preview (NOTCH_DIST) ou, na comparação, o servidor daqui, que serve a pasta da passada
@@ -151,7 +151,7 @@ export default function scenes(ctx) {
       const w = s.closest('span.inline-flex') || s; const b = w.getBoundingClientRect();
       return [b.x, b.y, b.width, b.height, s.getAttribute('aria-label')];
     })()`)
-    if (!r) { console.log('  ' + pass.prefix + name + ': Neko não achado'); return }
+    if (!r) { console.log('  ' + pass.prefix + name + ': Neko não achado: ERRADO'); return }
     const clip = { x: Math.max(0, r[0] - pad), y: Math.max(0, r[1] - pad), width: r[2] + pad * 2, height: r[3] + pad * 2 }
     for (const [suffix, scale] of zoom ? [['', 1.5], ['-x4', 6]] : [['', 1.5]]) {
       const { data } = await call('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale } })
@@ -293,14 +293,6 @@ export default function scenes(ctx) {
       await bottom('n5-dock-working', 80); await crop('n5-dock-working-neko')
       await dockNekoLoad({ pct: 85 })
       await bottom('n5-dock-tired', 80); await crop('n5-dock-tired-neko')
-    }),
-    // Painel aberto: card do humor (34 px, animado: o print é sem animação)
-    'neko-card': scene(async () => {
-      await nekoLoad({ sessions: working(2), playing: true })
-      await hoverOpen(); await sleep(400)
-      await stopAnimations('card')
-      await full('n6-card-painel', 330)
-      await crop('n6-card-neko')
     }),
     // Ajustes › Neko: aba Humores (a faixa dos 7 humores em 22 px e a prévia em 44 px) e aba Aparência
     'neko-ajustes': scene(async () => {

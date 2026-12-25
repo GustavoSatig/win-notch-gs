@@ -112,12 +112,14 @@ export function GameConfigView({ images, onBack, escRef }: { images: ReadonlyMap
           )}
         </section>
 
+        {/* com a linha do atalho são quatro: menos respiro (snug) para caber sem rolar */}
         <section data-part="game-right" className="card notch-scroll flex min-h-0 min-w-0 flex-col gap-1 overflow-y-auto py-3">
           {config?.hasAvell !== false && (
             <OptionRow
               icon={<Zap size={15} />}
               label="Avell em Turbo"
               detail="Volta para Balance ao sair"
+              snug={hotkeyDetail !== null}
               on={Boolean(settings?.avellTurbo)}
               disabled={!settings}
               onToggle={() => settings && save({ ...settings, avellTurbo: !settings.avellTurbo })}
@@ -127,6 +129,7 @@ export function GameConfigView({ images, onBack, escRef }: { images: ReadonlyMap
             icon={<Terminal size={15} />}
             label="Desligar o WSL"
             detail="Libera RAM (o Docker para junto)"
+            snug={hotkeyDetail !== null}
             on={Boolean(settings?.stopWsl)}
             disabled={!settings}
             onToggle={() => settings && save({ ...settings, stopWsl: !settings.stopWsl })}
@@ -135,6 +138,7 @@ export function GameConfigView({ images, onBack, escRef }: { images: ReadonlyMap
             icon={<Gauge size={15} />}
             label="Pausar FPS com anti-cheat"
             detail="Com FACEIT ou GC aberto"
+            snug={hotkeyDetail !== null}
             on={Boolean(settings?.anticheatPause)}
             disabled={!settings}
             onToggle={() => settings && save({ ...settings, anticheatPause: !settings.anticheatPause })}
@@ -146,6 +150,7 @@ export function GameConfigView({ images, onBack, escRef }: { images: ReadonlyMap
                 label={GAME_HOTKEY_LABEL}
                 detail={hotkeyDetail.text}
                 warn={hotkeyDetail.warn}
+                snug
                 on={Boolean(settings.hotkey)}
                 disabled={false}
                 onToggle={() => save({ ...settings, hotkey: !settings.hotkey })}

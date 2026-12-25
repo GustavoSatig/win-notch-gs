@@ -53,7 +53,7 @@ export default function scenes(ctx) {
   const closed = async (label) => console.log(`  ${label}:`, ok(!(await state()).open))
   const fakeNow = (ms) => evaluate(`(() => { if (!window.__realNow) { window.__realNow = Date.now; window.__off = 0; Date.now = () => window.__realNow() + window.__off } window.__off = ${ms}; return true })()`)
   const gotoTab = (name) => clickText(name, 'header nav button')
-  const openAgenda = () => press('button[title="Abrir a agenda"]')
+  const openAgenda = () => press('[data-part="today"] p') // a primeira linha do cartão Hoje
   const openAgents = () => press('button[title="Ver os agentes"]')
   const openMedia = () => press('button[aria-label="Abrir a Música"]')
 
@@ -110,7 +110,7 @@ export default function scenes(ctx) {
       await shot('ultima-aba-3-agenda-reaberta', VH)
 
       console.log('== 2) Agentes')
-      await esc(); await check('Esc voltou para a Agora', { open: true, tab: 'now', sheet: null })
+      await clickText('Agenda', '.notch button'); await sleep(500); await check('o voltar foi para a Agora', { open: true, tab: 'now', sheet: null })
       await openAgents()
       await check('Agentes aberto', { open: true, tab: 'now', sheet: 'agents' })
       await leave(); await hoverOpen()
@@ -139,8 +139,7 @@ export default function scenes(ctx) {
       await leave(); await hoverOpen()
       await check('reabriu nos Ajustes › Aparência', { open: true, sheet: 'settings', page: 'Aparência' })
 
-      console.log('== 6) Esc dos Ajustes, depois a aba Fila: a lembrança é a última coisa vista (Fila, sem Ajustes)')
-      await esc()
+      console.log('== 6) dos Ajustes para a aba Fila: a lembrança é a última coisa vista (Fila, sem Ajustes)')
       await gotoTab('Fila')
       await leave(); await hoverOpen()
       await check('reabriu na Fila', { open: true, tab: 'queue', sheet: null })

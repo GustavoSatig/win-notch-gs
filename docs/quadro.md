@@ -8,9 +8,7 @@ Tudo isto entra antes da 0.10.0, pedido do Gustavo em 25/12. A orquestradora jun
 
 | Fase | Sessão | Situação |
 | :--- | :--- | :--- |
-| Testes › Testes que falham à toa | `#146` | rodando |
-| [Celular › Bateria do celular no notch](planos/antes-da-0-10.md) | `#150` | rodando |
-| [Nome › Notch no lugar de Notch 2.0](planos/nome-notch.md) | `#151` | plano pronto; por último, depois das outras |
+| [Nome › Notch no lugar de Notch 2.0](planos/nome-notch.md) | `#151` | rodando |
 
 ## Próximas
 
@@ -48,6 +46,7 @@ Testes que só você faz. A data é a do registro no `LOG.md`. O que entrou depo
 - Aviso "a VPN caiu": desligar pela janela do FortiClient e pelo OpenVPN GUI (nada aparece), pela bandeja do FortiClient (pode aparecer) e ver se avisa numa queda de verdade (25/12).
 - Modo Jogo pelo teclado: Ctrl+Alt+J duas vezes, e se algum programa seu já usa essa combinação (25/12).
 - Reabrir na última aba: dizer se 5 minutos é o tempo certo (25/12).
+- Bateria do celular: abrir o app no Android e ver o nível na aba Controle (25/12).
 - Música com algo tocando de verdade, no Spotify e no navegador, em "Os dois" e depois do sono (24/12).
 - Claude: aviso com um limite de verdade, plano de verdade, sempre permitir, comando perigoso e Ctrl+Alt+Enter num pedido de permissão (23/12).
 - Aparência: movimento a olho, ponto das abas a 240 Hz, destaque Humor e Capa, níveis de movimento e vidro com papel claro, dois monitores e slides (22/12 a 24/12).

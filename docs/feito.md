@@ -147,6 +147,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Telas do app consertadas | Interruptores, cartões e a tela de Energia não se espremem nem ficam pretos. | 0.6.0 | a297076, b64a268, cc98f44, bc0a455, 9b91139 | — |
 | Conexão firme e app melhor (7 partes) | A conexão não cai à toa, a tela do computador fica fluida, com zoom nítido e sessão mais longa; falta testar. | 0.8.0 | 2f8f341, b2a7be1, e7f97a4, 01b0532, 9fbe6ce, 91e74ec, b4843d1 | [conexão](planos/celular-conexao.md) |
 | Ajustes pelo celular | Mudar tamanho, tema, Neko e indicadores do computador pelo celular; falta testar. | 0.9.0 | 66aaa9b, 010eba2 | [ajustes pelo celular](planos/celular-ajustes.md) |
+| Bateria do celular no notch | O nível da bateria na aba Controle, com a hora da leitura, enquanto o app está aberto no Android; falta testar. | próxima | 44fd7fe | [antes da 0.10.0](planos/antes-da-0-10.md) |
 
 ## Avisos, foco e entradas
 
@@ -214,3 +215,4 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Faxina dos docs | O quadro virou a fonte única do roteiro. | 0.6.0 | 55dc3f4 | — |
 | Planejador e executoras | As regras de como planejar e implementar o projeto. | 0.6.0 | fcb020e, 01d2eb2, b0c3916 | — |
 | Documentação num lugar só | Um índice, um quadro curto do que falta e uma lista do que já existe. | próxima | 2b16995 | [documentação](planos/documentacao-unica.md) |
+| Testes que falhavam à toa | Os testes de tempo passam com a máquina cheia; de brinde, a tela no celular diz que o tempo acabou, em vez de "parada". | próxima | 52a1e25 | — |

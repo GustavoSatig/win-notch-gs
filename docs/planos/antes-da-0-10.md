@@ -1,6 +1,6 @@
 # Plano: Antes da 0.10.0
 
-> **Estado (25/12/2026): parcial.** Quatro fases pequenas planejadas, falta executar. Vale sobre qualquer status abaixo.
+> **Estado (25/12/2026): feito.** As quatro fases estão na main; falta a rodada no notch real (§8). Vale sobre qualquer status abaixo.
 
 > Escrito em 25/12/2026, base `main` em `3dfcdc4`. Só leitura: nada foi alterado nem buildado.
 > **[V]** = conferido no código, nesta máquina ou no link. **[S]** = suposição, conferir antes de depender.

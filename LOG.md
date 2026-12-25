@@ -1237,3 +1237,13 @@ Plano [`antes-da-0-10.md`](docs/planos/antes-da-0-10.md). Ainda não testadas no
 - **Cenas:** as três novas nunca tinham rodado; acertadas (cartão Hoje no lugar do botão da Agenda, sobra do sino). `vpn-jogo-notch` falhava também no build anterior, com a máquina cheia: agora conta o tempo desde o aviso.
 - **Testes:** interface 1628/0, lint e `tsc` limpos; host `vpn`, `modo-jogo-atalho`, `levar-ajustes`, `microfone`, `atalho-pedido`, `sono`, `cs-bundle` e `host-lint` ok; cenas novas e vizinhas sem ERRADO.
   → desfazer: `git revert` do commit da fase
+
+## 25/12/2026 (ThinkPad): bateria do celular e testes que falhavam à toa
+- **Celular › Bateria do celular no notch** (`#150`, `44fd7fe`): o app manda nível e tomada quando está aberto; a ponte guarda só na memória e o notch mostra a célula "Celular" no cartão Sistema (esmaece depois de 30 min, some depois de 24 h). Só Android (Chrome e Samsung Internet). Falta ver num aparelho de verdade.
+- **Testes › Testes que falham à toa** (`#146`, `52a1e25`): testes de tempo da tela no celular, `busca-comandos` e `organizar-ajustes-teclado`. 40 rodadas com quatro cópias ao mesmo tempo: 6 falhas antes, nenhuma depois.
+  - Defeito de verdade achado no caminho: quando o tempo da tela vencia no meio de um quadro, o celular dizia "parada" em vez de "acabou o tempo".
+  - Na junção, mais alguns do mesmo tipo: a releitura do Tailscale, o ritmo do touchpad (relógio parado no teste), as margens do resumo e o `celular.test.ps1` do host (a ponte falsa caía se o teste lesse o arquivo na hora da gravação, e ficava aberta quando o teste morria).
+- **Ajustes › Teclado:** o texto de "Teclas de volume" ficou mais curto; no tamanho G o cartão rolava 4 px.
+- **Novidades da 0.10.0:** 12 itens, com os três de Perfis num só.
+- **Testes:** interface 1641/0, celular 307/0, host `celular*`, `remoto`, `cs-bundle` e `host-lint` ok; cenas da bateria, da busca e de organizar ajustes sem ERRADO.
+  → desfazer: `git revert` do commit da fase

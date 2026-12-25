@@ -16,7 +16,7 @@
 
 | Sessão | Fase | Começa |
 |---|---|---|
-| `#131` | Linux › Diagnóstico e avisos claros (parte 1 de 4) | ✅ juntada em 24/12; falta o `shellcheck` do instalador antes da release |
+| `#131` | Linux › Diagnóstico e avisos claros (parte 1 de 4) | ✅ juntada em 24/12; o `shellcheck` do instalador passou em 25/12 e agora roda no GitHub a cada mudança |
 | `#132` | Linux › Teste automático por desktop (parte 2 de 4) | ✅ juntada em 24/12; **primeira rodada no Docker em 25/12: os sete gerenciadores de janelas passam** (imagem de 1,9 GB; apaga com `docker image rm notch-desktops`) |
 | `#133` | Mão rápida › Roda do mouse no volume (parte 1 de 5) | ✅ juntada em 24/12, provada no notch real com a roda do Windows |
 | `#134` | Perfis › Guardar e trocar (parte 1 de 5), host | ✅ juntada em 24/12, provada no host real; a tela é a `#135` |
@@ -32,8 +32,8 @@
 | `#144` | Linux › Aviso de outro dock nos Ajustes (parte 4 de 4) | ✅ juntada em 24/12; provada com o Plank de verdade no Docker em 25/12 (o aviso some e volta com o notch ligado) |
 | `#145` | Mão rápida › O que mudou (parte 5 de 5) e as cenas de prévia quebradas | ✅ juntada em 24/12, provada no notch real; falta ver depois de uma atualização de verdade |
 
-- **As quinze (`#131` a `#145`) estão na main.** Depois de todas: a documentação num lugar só.
-- **Antes da próxima release:** preencher a `data` da 0.10.0 em `notch2/ui/src/data/novidades.json`, subir a versão nos três lugares, gerar as notas com `scripts/notas-release.mjs` e tirar delas o jeito 2 (Win+R) se o ensaio no Avell ainda não foi feito; `shellcheck` do instalador do Linux.
+- **As quinze (`#131` a `#145`) estão na main.** **Fazendo agora (25/12):** Docs › Documentação num lugar só (parte 1 de 1), plano `docs/planos/documentacao-unica.md`, aprovada pelo Gustavo.
+- **Antes da próxima release:** preencher a `data` da 0.10.0 em `notch2/ui/src/data/novidades.json`, subir a versão nos três lugares, gerar as notas com `scripts/notas-release.mjs` e tirar delas o jeito 2 (Win+R) se o ensaio no Avell ainda não foi feito.
 - **Em espera:** Bateria do fone ao conectar precisa de uma sonda de 2 min com o Gustavo ligando o fone (só vale para Bluetooth; receptor USB fica de fora). PC acordado com o Claude: o plano recomenda não fazer, porque na tomada os dois notes já não dormem e na bateria o Windows derruba o pedido.
 - **Linux › Outros desktops** (4 partes, plano `docs/planos/linux-outros-desktops.md`): Wayland fica de fora, com aviso claro. A resposta do amigo (comando e 3 perguntas na §7 do plano) **ainda falta**, mas não trava: se o desktop dele não for um dos seis da bateria, entra mais um.
 

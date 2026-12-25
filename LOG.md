@@ -1200,3 +1200,8 @@
 - **Falta:** um desktop completo, porque o container roda só o gerenciador de janelas, sem o painel do Cinnamon nem a barra do GNOME; e o `shellcheck` do instalador, que não existe nesta máquina.
 - **Testes:** interface 1582/0, celular 298/0 (1 falha com a máquina cheia, ok na repetição), Linux 305/0, bateria sem container 13/0.
   → desfazer: reverter o commit `b61b2b6`
+
+## 25/12/2026 (ThinkPad): Linux › instalador conferido no GitHub
+- **Workflow novo `instalador-linux.yml`:** no push na `main` que mexe no `instalar-linux.sh`, no `notch.sh`, no `montar-pacote.sh` ou no teste deles, passa o `shellcheck` nos dois scripts que vão para a máquina de quem instala e roda o teste de ponta a ponta do instalador. Não publica nada. Antes, o `shellcheck` só rodava na hora da release; aqui ele não está instalado e não precisa mais estar.
+- **Resultado:** o `instalar-linux.sh` passou limpo. O `notch.sh` tinha dois avisos de estilo (`CDPATH= cd` virou `CDPATH='' cd`, mesmo comportamento). Segunda rodada toda verde no GitHub; Linux 305/0 aqui.
+  → desfazer: reverter os commits `97e22f9` e `d207d25`

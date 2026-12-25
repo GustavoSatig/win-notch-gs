@@ -1,5 +1,7 @@
 # Fase Linux: Notch 2.0 no Linux Mint (Cinnamon) e no i3, os dois em X11
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > **Status: L1, L2 e L3 implementados (07/12/2026**, sessões `note-setup #4`, `#7` e `#11`; ver `LOG.md`); falta o teste num Linux de verdade e a paridade que o amigo pedir (`docs/planos/pente-fino.md` §6). O texto abaixo é o plano original e fica como histórico. Base: main `58de7d7`.
 > O trabalho parcial da AI está no remoto: `origin/feature/ai`, commit `ad68771`.
 

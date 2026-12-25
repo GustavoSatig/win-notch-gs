@@ -1,5 +1,7 @@
 # Celular › O notch inteiro no celular (parte 3 de 4): Fila e Agentes (NI3)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (17/12/2026, só leitura), sobre a `main` em `0a1f7b2`. **[V]** = conferido no código; **[S]** = suposição a confirmar. **Substitui a §NI3 de `docs/planos/celular-notch-inteiro.md`** (a arquitetura do espelho, §0 a §4 e NI1/NI2, continua valendo). Slot de prévia: **79** (livre [V]). Tamanho **M**, **uma executora só**. Mexe em `host/phone-mirror.ps1`: roda sozinha no host.
 > **Decisões da §9 tomadas pela recomendação do planejador em 17/12** (o Gustavo pode vetar depois): Fila dentro da aba Agora; Fila funciona no Modo Jogo e na tela cheia; mesmo ajuste "Notch inteiro no celular" com aviso novo; limite de 2000 caracteres pelo celular; fase renomeada para "Fila e Agentes".
 

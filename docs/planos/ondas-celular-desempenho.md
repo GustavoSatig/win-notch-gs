@@ -1,5 +1,7 @@
 # Ondas: Celular › Conexão e app + Desempenho (para rodar no Avell)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Roteiro de execução das duas frentes planejadas em 20/12/2026, pronto para a orquestradora do Avell rodar tudo de uma vez quando o Gustavo pedir. Planos: `docs/planos/celular-conexao.md` (7 partes, âncoras CX1 a CX7) e `docs/planos/desempenho.md` (6 partes, DS1 a DS6). As perguntas dos dois planos ficaram sem resposta: **vale a recomendação de cada um** (o Gustavo pode vetar na hora). Estimativa: **10 a 12 h de relógio** para as 13 partes, contando as junções.
 > Modelos no Avell: os do `CLAUDE.md` (desde 21/12: executoras Sonnet `claude-sonnet-5-5` esforço **alto**, planejador Opus médio). Numeração das sessões continua em **`Hub - notch #78`**.
 

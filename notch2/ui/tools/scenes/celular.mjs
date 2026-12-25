@@ -126,7 +126,7 @@ export default function scenes(ctx) {
       fs.mkdirSync(paths.claude, { recursive: true })
       fs.writeFileSync(paths.heartbeat, '')
       fs.writeFileSync(path.join(paths.claude, 'a.json'), JSON.stringify({ estado: 'esperando', projeto: 'note-setup', titulo: 'Plano do celular' }))
-      fs.writeFileSync(path.join(paths.claude, 'b.json'), JSON.stringify({ estado: 'trabalhando', projeto: 'systextil-hub', titulo: 'Corrigir o relatório de vendas com um título bem comprido para quebrar' }))
+      fs.writeFileSync(path.join(paths.claude, 'b.json'), JSON.stringify({ estado: 'trabalhando', projeto: 'meu-projeto', titulo: 'Corrigir o relatório de vendas com um título bem comprido para quebrar' }))
       fs.writeFileSync(path.join(paths.claude, 'c.json'), JSON.stringify({ estado: 'pronto', projeto: 'blog', titulo: '' }))
       const port = await freePort()
       const status = JSON.stringify({ BackendState: 'Running', Self: { UserID: 1, DNSName: 'maquina.falsa.ts.net.' }, User: { 1: { LoginName: 'dono@example.com' } } })
@@ -158,7 +158,7 @@ export default function scenes(ctx) {
         console.log('  token guardado só neste aparelho:', ok(typeof token === 'string' && token.length === 43))
         await call('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(path.join(OUT, 'celular-pwa-estado.png'), Buffer.from(r.data, 'base64')))
         const body = await evaluate('document.body.innerText')
-        console.log('  estado: sessões e Notch aberto:', ok(/note-setup/.test(body) && /systextil-hub/.test(body) && /aberto/.test(body)), JSON.stringify(body.slice(0, 60)))
+        console.log('  estado: sessões e Notch aberto:', ok(/note-setup/.test(body) && /meu-projeto/.test(body) && /aberto/.test(body)), JSON.stringify(body.slice(0, 60)))
         const overflow = await evaluate('document.documentElement.scrollWidth > innerWidth + 1')
         console.log('  sem rolagem lateral:', ok(!overflow))
 
@@ -365,7 +365,7 @@ export default function scenes(ctx) {
       const TOKEN_B = 'B'.repeat(43)
       const FAKES = {
         'thinkpad.falsa.ts.net': {
-          state: { pc: { name: 'THINKPAD' }, notch: { alive: true }, gameMode: true, claude: { sessions: [{ project: 'systextil-hub', state: 'waiting', title: 'Revisar o PR' }, { project: 'blog', state: 'working', title: '' }], requests: [{ id: 'tp-1', project: 'systextil-hub', conversation: 'Revisar o PR', tool: 'Bash', title: 'Rodando comando', target: 'git push origin feature/relatorio', kind: 'permission', origin: 'terminal-vscode', createdAt: new Date(Date.now() - 30e3).toISOString(), answerable: true }] } },
+          state: { pc: { name: 'THINKPAD' }, notch: { alive: true }, gameMode: true, claude: { sessions: [{ project: 'meu-projeto', state: 'waiting', title: 'Revisar o PR' }, { project: 'blog', state: 'working', title: '' }], requests: [{ id: 'tp-1', project: 'meu-projeto', conversation: 'Revisar o PR', tool: 'Bash', title: 'Rodando comando', target: 'git push origin feature/relatorio', kind: 'permission', origin: 'terminal-vscode', createdAt: new Date(Date.now() - 30e3).toISOString(), answerable: true }] } },
           deviceStatus: 204,
         },
         'casa.falsa.ts.net': null,
@@ -459,7 +459,7 @@ export default function scenes(ctx) {
         const t2a = await pageText()
         await goTab('Ajustes')
         const t2 = t2a + '\n' + (await pageText())
-        console.log('  detalhe do ThinkPad: pedido, sessões (aba Agora), Conexão (aba Ajustes):', ok(/git push origin feature\/relatorio/.test(t2) && /systextil-hub/.test(t2) && /thinkpad\.falsa\.ts\.net/.test(t2) && /Xiaomi 2201123G/.test(t2)))
+        console.log('  detalhe do ThinkPad: pedido, sessões (aba Agora), Conexão (aba Ajustes):', ok(/git push origin feature\/relatorio/.test(t2) && /meu-projeto/.test(t2) && /thinkpad\.falsa\.ts\.net/.test(t2) && /Xiaomi 2201123G/.test(t2)))
         await fullShot('celular-painel-detalhe'); await geometry('detalhe do ThinkPad')
         await goTab('Agora'); await fullShot('celular-painel-detalhe-agora')
 

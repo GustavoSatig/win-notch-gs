@@ -1,5 +1,7 @@
 # Central configurável: o que falta (app de cada botão e tamanho dos blocos)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador, 21/12/2026 (base `main` em `23f6ea8`). **[V]** = conferido no código; **[S]** = suspeita, a executora confere. Âncoras: **CC1**, **CC2**, **CC3**. Slots de prévia: **161**, **162**, **163**. Ideia original: `docs/ideias-para-depois.md` §5. Fase anterior: `docs/planos/controle-editavel.md` (CE1, commit `c7e6307`).
 > Perguntas do §10: valem as recomendações (o Gustavo aprovou seguir pela recomendação dos planos em 21/12).
 

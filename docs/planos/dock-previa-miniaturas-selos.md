@@ -1,5 +1,7 @@
 # Dock: prévia das janelas, miniaturas e selos por app
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano de 10/12/2026, **rascunho aguardando as respostas do Gustavo (§13)**. Base: `main` em `eafcc6c` (v0.5.1) **mais o diff ainda não commitado** em `notch2/host/dock.ps1` (agrupamento da Steam: `Select-DockPin`/`Find-DockStartId`, e `Sync-DockReserve` sem reserva em tela cheia) e em `notch2/host/notch2.ps1` (reinício adiado com as telas mudando em tela cheia). **Commitar esse diff antes de abrir qualquer worktree da F2**, senão o `git apply -3` entra em conflito (a F1 e a F3 só mexem na interface e não são afetadas). Fontes: `CLAUDE.md`, `NOTCH2.md`, `notch2/CONTRATOS.md` §2.6, §5, §6 e §8, `docs/planos/barra-sobreposta.md` (formato), `.claude/agents/executor.md`. Antes de codar, leia as lições do `CLAUDE.md` (BOM, C# 5, fim de linha, variáveis sem diferença de maiúsculas, ComImport por CLSID).
 >
 > Feito pelo planejador (Opus, só leitura) e conferido pelo orquestrador em 10/12: lista de janelas sem as de outras áreas de trabalho virtuais (`DWMWA_CLOAKED` em `apps.cs`), `use-media.ts` guarda toda `image` sem chave `app:`, `resolveCard` com `if (dock) return null`, constantes do dock em `settings-extra.ps1`, `wpndatabase.db` (1 MB) e `winsqlite3.dll`/`dwmapi.dll` (assinatura Valid).

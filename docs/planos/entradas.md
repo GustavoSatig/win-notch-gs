@@ -1,5 +1,7 @@
 # Plano: Entradas › Print vira cartão e Aviso vindo de script
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Escrito em 24/12/2026, base `main` em `acd4f91` (0.9.0). Só leitura: nada foi alterado, buildado nem aberto.
 > **[V]** = conferido no código ou medido neste ThinkPad. **[S]** = suposição, conferir antes de depender.
 > Slots de prévia: **200** (aviso) e **201** (print). Portas 4317+slot×10 e 9444+slot×10 (`ui/tools/preview.mjs:22`) [V].

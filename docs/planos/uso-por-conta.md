@@ -1,5 +1,7 @@
 # Claude › Uso separado por conta
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (11/12/2026, só leitura). Base: `main` em `4f917ff`. M (~350 linhas + testes), `PREVIEW_SLOT=61`. Mexe no host: **fim da fila do host** (medidor de áudio → recentes no menu → API local → central de notificações → esta) e **depois de juntar a Claude › Previsão da cota**. Perguntas (fim) respondidas pela recomendação.
 
 ## Verificado (sem token, sem imprimir valores)

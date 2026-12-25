@@ -1,5 +1,7 @@
 # Fase Q: base do chat de IA (Q1 + Q2)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 Base: `main` em `658c41c` (v0.5.0). Fontes: `NOTCH2.md` › Q, `CLAUDE.md` (lições e Orquestração), `notch2/CONTRATOS.md`, `.claude/agents/executor.md`, `docs/planos/onda-b-paralela.md` (formato da posse de arquivos), `docs/planos/barra-sobreposta.md` (fase que roda junto), `claude --help` da versão 2.1.334 instalada.
 
 > **Respostas (08/12):** as oito perguntas da seção 10 seguem a recomendação (o Gustavo pré-aprovou as recomendações desta leva). Q1 = sessão `note-setup #21`, em paralelo com a barra sobreposta (`#20`). Q2 = sessão `note-setup #22`, só depois que a barra e a Q1 entrarem na `main`.

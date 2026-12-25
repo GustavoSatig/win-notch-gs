@@ -1,5 +1,7 @@
 # Plano: Notch e Dock › Os dois ao mesmo tempo
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Escrito em 22/12/2026, base `main` em `0a042c6`. Nenhum arquivo do repo foi alterado; o notch real não foi tocado.
 > **[V]** = conferido no código ou medido. **[S]** = suposição, conferir antes de depender.
 > Slots de prévia: **181 a 188** (o `notch-mais-vivo.md` usa 170 a 178).

@@ -1,5 +1,7 @@
 # Plano: arrumar o painel Ajustes do Notch 2.0
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (11/12/2026, só leitura). Base: `main` em `22479b7`. **Respostas da §8 (11/12/2026):** o Gustavo aprovou as 4 recomendações. **Estado (11/12/2026):** AR1 ✅ (`note-setup #38`, `b80622c`) e AR2 ✅ (`note-setup #39`); AR3 só com o ok dele.
 
 **Pedido do Gustavo:** ele abriu o Ajustes, caiu na folha "Notificações por app" sem saber como e disse que "o terminal de conf" está bagunçado.

@@ -1,5 +1,7 @@
 # Plano: Notch › Organização das abas (só interface)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (16/12/2026), a partir do pente fino (`docs/planos/pente-fino.md` §5). **Só interface:** não muda o host, nenhuma mensagem nova nem o `CONTRATOS.md`. Caminhos relativos a `notch2/ui/`. Executoras em modo leve (sem `npm ci`, build e prévia no worktree); a orquestradora roda tudo na junção.
 >
 > **Regra de 15/12 continua:** a aba **Controle não perde nada** agora. Docker para Trabalho, juntar Limite e Uso, juntar os botões de atualizar, tirar o "Desconectar" do celular, espelho como padrão e tirar Chat, Foco ou Alt+Tab **ficam fora** desta frente.

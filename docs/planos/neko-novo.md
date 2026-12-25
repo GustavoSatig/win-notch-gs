@@ -1,5 +1,7 @@
 # Neko novo: plano
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 Status: **implementado**: N1 (`note-setup #14`), N2 (`#15`) e N3 (`#16`) em 07/12/2026; N4, gestos (`#17`) e N5, pacotes (`#18`) em 07/12 e 08/12; mais gestos (leva 1) e "Ver os gestos" em 15/12 (`Hub - notch #43`). O acenar saiu como **Mão rápida › Neko acenando (MR4)**, uma vez por dia na primeira aparição (`docs/planos/mao-rapida.md` §5; `lib/neko-greeting.ts`, gesto `wave`, patinha 12×14 com centro em x = 51). O texto abaixo é o plano original e fica como histórico. Base: `main` em `99ef2f6`.
 
 ## 1. Como o Neko funciona hoje

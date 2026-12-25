@@ -1,3 +1,6 @@
+> **Histórico.** Texto de dezembro de 2026, guardado inteiro. O que vale hoje está em `docs/README.md`.
+<!-- fim do cabeçalho -->
+
 # Referência: NotchPixel (o que aproveitar no Notch 2.0)
 
 > Visto em 22/12/2026 no site (`https://notchpixel.com/`: textos e quadros dos clipes do tour). Pedido do Gustavo: pegar ideias de layout, ergonomia, usos e animações, melhorar a escolha do que aparece no notch e no dock, e poder ter **os dois ao mesmo tempo** (ex.: dock só com os apps do Windows e o Neko; notch com o resto). Copiamos a ideia, nunca código, imagem, texto ou marca.

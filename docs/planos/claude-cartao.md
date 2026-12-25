@@ -1,5 +1,7 @@
 # Plano: Claude › Cartão que resolve mais
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Escrito em 22/12/2026, base `main` em `5db720c`. Só leitura: nada foi alterado, buildado nem sondado.
 > **[V]** = conferido no código, no log ou na documentação oficial. **[S]** = suposição, conferir antes de depender.
 > Âncoras: **CC1 a CC4**. Slots de prévia: **191 a 194** (o maior reservado hoje é o 188).

@@ -1,5 +1,7 @@
 # Plano: Linux › Outros desktops
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Escrito em 24/12/2026, base `main` em `acd4f91` (0.9.0). Só leitura: nada foi buildado, instalado nem rodado em container ou no WSL.
 > **[V]** = conferido (arquivo:linha ou fonte do WM ou link). **[S]** = suposição: o container ou a máquina real confirma.
 > Sem prefixo = `notch2/linux`. Lidos: `CLAUDE.md`, `executor.md`, `LEIAME.md`, `LOG.md`, `fase-linux.md`, `NOTCH2.md` › Pendentes do Linux, `CONTRATOS.md` §8 e o código citado. Do `fase-ai-preparo-linux.md` só vi que existe, não li o conteúdo.

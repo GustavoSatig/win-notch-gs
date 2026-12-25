@@ -1,5 +1,7 @@
 # Bandeja › Menu e fechar app direto no notch
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (11/12/2026, só leitura). `PREVIEW_SLOT=62`, **G** (~C# 350, host 250, interface 250, testes 450). Mexe no host. **Fila do host: na frente de "Dock › Recentes no menu"** (dividem `notch2.ps1`, `cs-bundle.ps1`, `capabilities.ps1`, `messages.ts`, `CONTRATOS.md`). Pedido do Gustavo: o notch no lugar da bandeja do Windows, sem cair na UI do Windows. Perguntas (§8) respondidas pela recomendação. **[V]** conferido; **[S]** suposição.
 
 ## 0. Como os outros pegam os ícones

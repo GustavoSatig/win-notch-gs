@@ -1,5 +1,7 @@
 # Energia › Limite de carga da Avell (plano)
 
+> **Estado (25/12/2026): travado.** Vale sobre qualquer status abaixo. Espera a sonda de 5 minutos no Avell. Ver `docs/quadro.md`.
+
 > Plano do planejador (21/12/2026, Opus, só leitura). Código de âncora: **LC** (LC0 = sonda, LC1 = parte 1, LC2 = parte 2). Para falar com o Gustavo: "Energia › Limite de carga da Avell (parte X de 2)".
 > Base: main `167ca43`, v0.8.0. Só no Avell (`$HAS_AVELL`). Linux, ThinkPad, celular e API local ficam de fora.
 > **Status:** esperando a sonda LC0 com o Gustavo (§4), que destrava as duas partes.

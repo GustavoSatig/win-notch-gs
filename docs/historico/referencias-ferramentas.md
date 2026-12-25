@@ -1,3 +1,6 @@
+> **Histórico.** Texto de dezembro de 2026, guardado inteiro. O que vale hoje está em `docs/README.md`.
+<!-- fim do cabeçalho -->
+
 # Referências: ferramentas parecidas com o notch (11/12/2026)
 
 > Pesquisa do planejador, só leitura de README/wiki (nenhum código aberto, nada instalado). **[V]** = conferido na fonte; **[S]** = suposição, testar antes. Nada daqui começou: cada item só vira fase (`Hub - notch #N`) quando o Gustavo pedir.

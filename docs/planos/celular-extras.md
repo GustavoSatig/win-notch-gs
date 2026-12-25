@@ -1,5 +1,7 @@
 # Celular › Extras · Janelas › Visão de tarefas e Alt+Tab
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (12/12/2026, só leitura). **[V]** = conferido no código; **[S]** = suposição a confirmar. Decidido pela recomendação, sem perguntas. Slots de preview: **84** (AT), **85** (EV1), **86** (EV2), **87** (AS), **88** (WL2), **89** (JV1), **90** (JV2), **91** (TP). Na junção, conferir se as sessões #29–#31 usaram algum desses slots.
 > **Nada aqui começa antes de juntar as sessões #29, #30 e #31**: todas as fases tocam `phone/server.js`, a PWA ou o host (§ "Conflitos").
 

@@ -1,3 +1,6 @@
+> **Histórico.** Texto de dezembro de 2026, guardado inteiro. O que vale hoje está em `docs/README.md`.
+<!-- fim do cabeçalho -->
+
 > **Histórico, concluído (marcado em 16/12/2026).** Este arquivo é só registro: o estado atual está em `docs/retomada.md` e `docs/quadro.md`. Não use como ponto de retomada.
 
 # Retomada das fases em andamento (WIP de 12/12/2026, 17:47): CONCLUÍDA em 12/12

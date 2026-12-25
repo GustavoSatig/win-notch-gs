@@ -1,5 +1,7 @@
 # PLAN.md — note-setup
 
+> Só o setup do Avell; o Notch está em [`docs/README.md`](docs/README.md).
+
 **Regra de ouro:** nada deste setup pode tirar FPS. Tudo que roda em segundo plano precisa ser leve **e** fechável pelo Modo Jogo (Fase 6). Medir antes/depois com o overlay do NVIDIA App.
 
 Legenda: [x] feito · [ ] pendente · (G) precisa do Gustavo · (admin) PowerShell como administrador
@@ -156,6 +158,6 @@ Scripts: `scripts/modo-jogo.ps1` (aceita `-Simular`) e `scripts/modo-normal.ps1`
 
 ---
 
-## Fase 5 — Barra de tarefas mais bonita (depois) — **obsoleta (16/12)**: o dock e a barra do próprio notch substituíram o Windhawk e o Seelen UI (`docs/referencias-ferramentas.md` os deixa de fora)
+## Fase 5 — Barra de tarefas mais bonita (depois) — **obsoleta (16/12)**: o dock e a barra do próprio notch substituíram o Windhawk e o Seelen UI (`docs/historico/referencias-ferramentas.md` os deixa de fora)
 - [ ] (G) Escolher: **Windhawk** (mods pontuais, ex. Taskbar Styler — mantém o Windows) ou **Seelen UI** (troca tudo: dock + barra + menu; substitui o YASB)
 - [ ] Atenção: build Insider pode quebrar mods de taskbar após updates — preferir o que for fácil de desligar

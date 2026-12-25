@@ -1,5 +1,7 @@
 # Dock › Recentes no menu dos apps (jump list, T5)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (11/12/2026). Base: `barra-completa-no-notch.md` §3.6 (S0 deu GO; o slot 52 antigo já foi usado). `PREVIEW_SLOT=57`, G (~350 host, ~200 interface + testes). **Começa só depois de juntar o medidor de áudio** (host, `messages.ts`, `CONTRATOS.md` §2) **e a busca/launcher** (`notch.tsx`). Pergunta (fim) respondida pela recomendação.
 
 ## Objetivo / fora

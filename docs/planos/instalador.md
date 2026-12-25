@@ -1,5 +1,7 @@
 # Instalador › Instalar e atualizar sem clonar (partes 1 a 7)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (20/12/2026, base `main` em `304e805`). Frente **Instalador**, 7 partes. Executoras Sonnet; uma sessão por parte. Os códigos IN1 a IN7 são só âncoras.
 > Fora deste plano: o acabamento do notch e do dock (energia, menus), que outro planejador está fazendo. Se ele mexer em `settings-about.tsx` ou `maintenance.ps1` (o "Fechar notch" e o "Reiniciar" ficam lá), junte uma por vez.
 

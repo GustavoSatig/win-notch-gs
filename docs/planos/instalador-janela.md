@@ -1,5 +1,7 @@
 # Instalador › Janela de instalação (partes 1 a 3)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (22/12/2026, base `main` em `b891467`). Continua o `docs/planos/instalador.md`. JI1 a JI3 são só âncoras.
 > **[V]** = conferido no código, nesta máquina ou em fonte oficial. **[S]** = suspeita, falta provar. Não rodei suíte de teste nem instalador.
 

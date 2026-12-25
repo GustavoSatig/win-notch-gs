@@ -1,5 +1,7 @@
 # Pente fino do notch (15/12/2026)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Junção de dois levantamentos só de leitura: o **inventário** do que existe na tela (duplicados, candidatos a sair, organização por aba) e o das **pendências** (o que foi planejado ou anotado e não foi feito, e o que falta). Nenhum código foi mudado. Nada daqui começa sem o Gustavo pedir.
 >
 > **A decisão de 15/12 continua valendo: nada sai da aba Controle por enquanto.** Onde este documento diz "sai da Controle", leia "vem escondido por padrão quando existir a Central configurável" (`docs/ideias-para-depois.md` §5). O que não é da Controle pode mudar antes.

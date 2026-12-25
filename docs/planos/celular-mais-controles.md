@@ -1,5 +1,7 @@
 # Celular › Apps, energia e tela pelo celular · Conexões › Tailscale pelo notch
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (12/12/2026, só leitura). **[V]** = conferido no código; **[S]** = suposição a confirmar. Decidido pela recomendação, sem perguntas. Slots de preview: **73** (A), **74** (B), **75** (C).
 > **Ordem (pedido do Gustavo): C → A → B, uma de cada vez.** As três mexem no host e dividem `host/api.ps1`, `host/notch2.ps1`, `phone/actions.js`, `phone/server.js`, `CONTRATOS.md`, `ui/src/contracts/messages.ts` e `files.ts`. A e B dividem `lib/surface.ts` e `components/notch.tsx`; B e C dividem `components/settings-phone.tsx`. A A **usa** funções do `tray.ps1` (`Test-TrayCloseProtected`, `Get-TrayFreshPids`, `Get-TraySelfPids`) sem editá-lo.
 

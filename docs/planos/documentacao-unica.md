@@ -1,5 +1,7 @@
 # Plano: Docs › Documentação num lugar só
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Escrito em 25/12/2026. Só leitura: nada foi alterado.
 > **A `main` andou:** o pedido dizia `f7e8653`; agora ela está em `d207d25` (dois commits do instalador do Linux). A base deste plano é `d207d25`.
 > **[V]** = conferido no arquivo, no git ou no GitHub. **[S]** = suposição, conferir antes de depender.

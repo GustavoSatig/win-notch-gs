@@ -1,5 +1,7 @@
 # Bandeja › Ícones do sistema
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Planejador, 11/12/2026. `PREVIEW_SLOT=70`, **M**. **[V]** conferido; **[S]** suposição. Decidido pela recomendação.
 
 ## 1. Objetivo / fora

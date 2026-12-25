@@ -1,5 +1,7 @@
 # Celular › Fechar apps do PC (listar tudo que está aberto e fechar de verdade)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (16/12/2026, só leitura). **[V]** = conferido no código, **[S]** = suposição a confirmar. Caminhos relativos à raiz do repo.
 > Pedido do Gustavo (16/12, pelo celular): ver no app do celular tudo que está aberto no PC (janelas, bandeja e segundo plano, apps da Store inclusive), sem duplicata e sem lixo, e fechar um app de verdade, com confirmação. Exemplo dele: o WhatsApp tem que sumir também da bandeja.
 > **Status:** aprovado pelo Gustavo em 16/12 ("dale ai") com as recomendações da §4. Slots de prévia: **114** (parte 3), **115** (parte 4), **116** (parte 5); o maior em uso antes era o 113.

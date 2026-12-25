@@ -1,5 +1,7 @@
 # Plano: Perfis
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Escrito em 24/12/2026, base `main` em `acd4f91` (0.9.0). Nenhum arquivo do repo foi alterado e o notch real não foi tocado.
 > **[V]** = conferido no código ou medido. **[S]** = suposição, conferir antes de depender.
 > `host/` é `notch2/host`; caminhos sem prefixo são de `notch2/ui/src`. Slots de prévia: **210 a 214** (o maior achado é o 194).

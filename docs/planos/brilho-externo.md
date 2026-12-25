@@ -1,5 +1,7 @@
 # Tela › Brilho do monitor externo (DDC/CI)
 
+> **Estado (25/12/2026): parcial.** Vale sobre qualquer status abaixo. Só a sonda (parte 1 de 3) está feita; as partes 2 e 3 esperam o teste no Avell. Ver `docs/quadro.md`.
+
 > Plano do planejador (21/12/2026, Opus, só leitura). 3 partes: **viabilidade (BX1) → Windows (BX2) → Linux (BX3)**. Base: main `167ca43`, v0.8.0. Tamanho: BX1 P, BX2 M, BX3 P/M.
 > **[V]** conferido no código ou nos docs do repo · **[S]** suposição ou conhecimento geral, que a sonda da BX1 confirma ou derruba.
 > **Status:** a BX1 (sonda só de leitura) pode rodar já; a BX2 só depois de o AOC passar na sonda (com o `-TestarEscrita` rodado pelo Gustavo).

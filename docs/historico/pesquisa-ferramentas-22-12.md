@@ -1,3 +1,6 @@
+> **Histórico.** Texto de dezembro de 2026, guardado inteiro. O que vale hoje está em `docs/README.md`.
+<!-- fim do cabeçalho -->
+
 # Pesquisa: ferramentas parecidas e o que falta no nosso (22/12/2026)
 
 > Pedido do Gustavo em 22/12. **Nada daqui é fase ainda: só entra quando ele escolher.** Conferido no código pela orquestradora: não existe `ExitPlanMode`, `permission_suggestions`, `SetThreadExecutionState` nem `RegisterHotKey` em `notch2/` e `notch/` (o último chega com o Microfone mudo).

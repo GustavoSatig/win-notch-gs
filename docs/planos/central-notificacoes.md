@@ -1,5 +1,7 @@
 # Notificações › Central dentro do notch (T3 revista)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (11/12/2026, só leitura). `PREVIEW_SLOT=60`, tamanho G (~C# 150, host 250, interface 350, testes 450 linhas). Decisão do Gustavo (11/12): pode ler título e texto **só para a tela** (nada em log, arquivo, disco ou rede). Perguntas (§9) respondidas pela recomendação. **Fila do host:** medidor de áudio → recentes no menu (jump list) → comandos de fora (API local) → esta. Só começa depois de juntar a AR3 e o medidor de áudio.
 
 ## 1. Objetivo / fora

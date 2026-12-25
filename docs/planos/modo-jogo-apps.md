@@ -1,5 +1,7 @@
 # Jogo › Modo Jogo abre Steam e FACEIT ao ligar (plano)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (21/12/2026, Opus, só leitura), sobre a `main` em `23f6ea8`. Código de âncora: **MJ** (MJ1 = parte 1, MJ2 = parte 2). Para falar com o Gustavo: "Jogo › Modo Jogo abre apps ao ligar (parte X de 2)".
 > Origem: `docs/ideias-para-depois.md` §6 e a ideia "Modo Jogo abrir apps". Só Windows. Linux, celular (a config) e API local ficam de fora.
 > **[V]** = conferido no código ou no Avell; **[S]** = suposição a conferir.

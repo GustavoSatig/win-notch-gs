@@ -1,5 +1,7 @@
 # Plano: barra de tarefas completa no notch e barra no topo
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 Escrito pelo planejador em 11/12/2026 (só leitura, nada implementado). Pedido do Gustavo: o dock do notch cobrir tudo que a barra de tarefas do Windows faz e, no Modo Notch, poder usar o notch lá em cima como barra, sem a do Windows.
 
 ## Atualização do orquestrador (11/12/2026, depois do plano)

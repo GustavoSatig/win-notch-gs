@@ -1,12 +1,14 @@
 # Celular › Controlar o PC e Ver a tela do PC (anotações de 12/12/2026)
 
+> **Estado (25/12/2026): arquivado.** Vale sobre qualquer status abaixo. Anotações antigas; a função saiu pelo plano `celular-mais-controles.md`. Ver `docs/ideias-para-depois.md`.
+
 > **O plano oficial de "Ver a tela do PC" é a Fase B de `docs/planos/celular-mais-controles.md`** (feito pela outra conta). Este arquivo guarda só as anotações do dia 12/12, o estado do `tailscale serve` e a seção do note da firma.
 >
 > Anotações da conversa do Gustavo com a orquestradora em 12/12/2026. **Não é plano fechado.** "Controlar o PC" já existe e só precisa ser ligado e testado. "Ver a tela do PC" é ideia nova do Gustavo e ainda precisa do planejador antes de qualquer código. Plano-base do celular: `docs/planos/celular.md`.
 
 ## 1. Onde estamos (12/12/2026)
 - Notch atualizado no Avell: main até `5e791fe`, `npm ci` e `npm run build` limpos (interface e `phone`), notch reaberto na v0.5.1, ponte do celular no ar.
-- **Painel do celular publicado na tailnet** pelo Gustavo, com `tailscale serve --bg --https=443 http://127.0.0.1:47630` (só a tailnet, sem Funnel). Endereço: `https://satig-note.tailb1d570.ts.net/`.
+- **Painel do celular publicado na tailnet** pelo Gustavo, com `tailscale serve --bg --https=443 http://127.0.0.1:47630` (só a tailnet, sem Funnel). Endereço: `https://satig-note.tailX.ts.net/`.
   - Antes disso ele ligou **HTTPS Certificates** no console do Tailscale (o nome do PC fica num registro público de certificados; já estava aceito no plano).
   - Desfazer: `& "C:\Program Files\Tailscale\tailscale.exe" serve --https=443 off`.
   - Conferido: `serve status` = "tailnet only"; a ponte escuta só em `127.0.0.1:47630`; nenhuma regra de firewall nova. Está anotado no `LOG.md`.

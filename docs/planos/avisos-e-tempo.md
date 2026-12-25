@@ -1,5 +1,7 @@
 # Plano: Avisos e tempo
 
+> **Estado (25/12/2026): parcial.** Vale sobre qualquer status abaixo. Falta a bateria do fone ao conectar (parte 3, travada); a parte 4 não se faz. Ver `docs/quadro.md`.
+
 > Escrito em 24/12/2026, base `main` em `acd4f91` (v0.9.0). **[V]** = conferido no código ou medido. **[S]** = suposição, conferir antes de depender.
 > Caminhos sem prefixo são de `notch2/ui/src`; `host/` é `notch2/host`. Prévias: **187 a 190**. Sessões: a partir da próxima livre (a maior que vi foi `#126`, conferir).
 > `CONTRATOS.md` foi lido por trechos; `NOTCH2.md` não foi lido.

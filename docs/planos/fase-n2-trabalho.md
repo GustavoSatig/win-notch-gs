@@ -1,5 +1,7 @@
 # Fase N2a: ambientes do trabalho
 
+> **Estado (25/12/2026): parcial.** Vale sobre qualquer status abaixo. A lista de tickets depende de um comando fora do repositório. Ver `docs/quadro.md`.
+
 Base: `main` **depois que a Q2 entrar** (hoje `fdfddbb` + Q2). Fontes: `CLAUDE.md` (lições e Orquestração), `NOTCH2.md` › N, `notch2/CONTRATOS.md`, `docs/planos/fase-q-chat.md` (regiões da Q2), `.claude/agents/executor.md` e um levantamento privado, que fica fora do repositório.
 
 > **Respostas (08/12):** as perguntas da seção 9 seguem a recomendação (o Gustavo pré-aprovou as recomendações desta leva; muda se ele pedir). Executor: `note-setup #24`, depois que a Q2 (#22) entrar na `main`. A N2b espera o comando de lista do serviço do trabalho entrar na versão instalada.

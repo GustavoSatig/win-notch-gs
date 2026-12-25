@@ -1,3 +1,6 @@
+> **Histórico.** Texto de dezembro de 2026, guardado inteiro. O que vale hoje está em `docs/README.md`.
+<!-- fim do cabeçalho -->
+
 # Prompt para a sessão orquestradora (outra conta, plano Ultra)
 
 > **Usado em 07/12/2026 no ThinkPad** (repo em `C:\dev\win-notch-gs`). Os caminhos `C:\Projetos\…`, o CRLF e o worktree manual abaixo são do Avell e ficaram velhos: o processo em vigor está no `CLAUDE.md` › "Orquestração" e o roteiro no `NOTCH2.md` › "Roteiro e perguntas pendentes".

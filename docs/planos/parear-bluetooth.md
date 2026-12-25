@@ -1,5 +1,7 @@
 # Bluetooth › Parear aparelho novo
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Planejador, 11/12/2026. `PREVIEW_SLOT=71`, **M**. **Não mexe no `cs-bundle.ps1`.** **[V]** conferido; **[S]** suposição. Decidido pela recomendação.
 
 ## 1. Objetivo / fora

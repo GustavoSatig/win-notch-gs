@@ -1,5 +1,7 @@
 # Acabamento final: energia pelo notch e retoques do dia a dia
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (20/12/2026, só leitura). Base: `main` em `304e805` (v0.6.0). Dois blocos: **Energia › Desligar pelo notch** (3 partes, prioridade) e **Acabamento › Retoques** (6 fases pequenas). **[V]** = conferido no código ou medido. **[S]** = suposição, a executora confere. Slots de prévia livres usados aqui: **120 a 128**. Perguntas no fim; sem resposta, vale a recomendação (regra da `retomada.md` §4).
 
 Achados do planejador antes de começar:

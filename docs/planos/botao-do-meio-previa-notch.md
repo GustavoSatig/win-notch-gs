@@ -1,5 +1,7 @@
 # Botão do meio e prévia das janelas no Modo Notch
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano de 10/12/2026 para a sessão `note-setup #30`, com `PREVIEW_SLOT` 43. Base: `main` com F1, F2, F3 e F5 do Dock. Fontes: `CLAUDE.md`, `NOTCH2.md` (Status 10/12, Dock), `notch2/CONTRATOS.md` §2.6, §6 e §8.8, `docs/planos/proximas-melhorias.md` §4, `docs/planos/dock-previa-miniaturas-selos.md` e `.claude/agents/executor.md`. Feito pelo planejador (Opus, só leitura); decisões do Gustavo: "pode dale" (10/12), com as respostas recomendadas da §9.
 
 ## Resumo (uma tela)
@@ -194,7 +196,7 @@ A ordem de junção é livre. `LOG.md`, `NOTCH2.md`, `CLAUDE.md` e `docs/**` sã
 3. **Modo Notch** (menu rápido › "Virar notch"; fixar o Bloco de Notas temporariamente pela busca da aba Apps): painel › Apps, parar no Bloco de Notas mostra o cartão à direita; clique numa linha traz a janela e fecha o painel; meio numa linha fecha e o painel fica; meio no fixado abre nova janela; Esc fecha tudo; painel aberto na aba Apps por 30 s: CPU do host pelo `stats` (esperado: perto do parado); fechar o painel desliga a observação (nenhum aviso novo de janela no log).
 4. **Arrumação:** fechar as janelas de teste, desafixar, voltar ao Modo Dock, restaurar os `.bak` se algo mudou, reabrir.
 
-**Linux:** sem mudança no host. Fica "não verificado num Linux real" (o Assis pode testar a aba Apps no i3).
+**Linux:** sem mudança no host. Fica "não verificado num Linux real" (o amigo pode testar a aba Apps no i3).
 
 ## 8. Riscos e como detectar
 - **O botão do meio não chega ao WebView2** (janela NOACTIVATE), **ou o Razer Synapse/touchpad remapeou o botão:** a parte A inteira depende disso, e o meio no ícone nunca foi confirmado pelo Gustavo. Passo 1 do roteiro real.

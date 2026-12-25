@@ -1,5 +1,7 @@
 # Claude › Uso ao vivo (parte 1 de 1)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (14/12/2026, base `main` em `540864f`), conferido pela orquestradora. Tamanho **M** (~300 linhas de host, ~150 de interface e os testes). Vai para **uma executora** (Sonnet, xhigh). Mexe em `notch2\host`, então roda sozinha em relação a outras fases do host.
 > **Status: implementado (14/12/2026**, sessão `Hub - notch #38`; ver `LOG.md`, entrada "Claude › Uso ao vivo"). O texto abaixo é o plano original e fica como histórico.
 > **Mudança da orquestradora em relação ao relatório do planejador:** a busca do `claude.exe` fica **separada** (função própria em `usage-refresh.ps1`) e o `chat.ps1` **não muda**. O relatório propunha ampliar o `Find-ClaudeCli`, o que faria a aba Chat aparecer no Avell sem ele ter pedido.

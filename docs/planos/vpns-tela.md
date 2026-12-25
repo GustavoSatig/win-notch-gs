@@ -1,5 +1,7 @@
 # Conexões › VPNs: tela com todas as conexões e liga/desliga (partes 2 a 6 de 6)
 
+> **Estado (25/12/2026): parcial.** Vale sobre qualquer status abaixo. Falta a parte 4 (FortiClient na conexão escolhida), que espera a sonda no ThinkPad. Ver `docs/quadro.md`.
+
 Plano de 15/12/2026 (planejador Opus, esforço alto), sobre a main em `0af6502`, com a parte 1 (`e503be8`) já juntada. **Substitui a §11.3 a §11.6 de `vpns.md`**; as §0 a §11.2 de lá ficam como histórico. Âncoras internas: **VP2 a VP6**. Prévia: slots **96** (VP2), **97** (VP3), **98** (VP4) e **99** (VP5); o 95 é da VP1 (conferir se estão livres antes de abrir).
 
 Pedido do Gustavo (15/12, depois de testar a VP1 no ThinkPad): "listar tudo"; "conexão direto com o notch" ou "abrir o app já tentando conectar na conta que tem" (FortiClient deve ter 2 contas salvas; o OpenVPN tem várias); a folha atual cobre os sliders e é pequena.

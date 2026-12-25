@@ -1,5 +1,7 @@
 # Celular › Conexão mais firme e app melhor (inclui ver a tela do PC fluida)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (20/12/2026). Ele só leu o código e os logs e rodou testes sem mexer em nada: `tailscale status`, `tailscale ping`, `tailscale netcheck`, a negociação TLS do `serve` e o tempo de compilação do capturador.
 > **[V]** = conferido no código, no log ou medido. **[S]** = suspeita ou estimativa, a confirmar.
 > Slots de prévia: **128 a 134**, um por parte. Âncoras internas: CX1 a CX7.

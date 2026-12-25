@@ -1,5 +1,7 @@
 # Conexões › Comandos de fora (API local do notch)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (11/12/2026). `PREVIEW_SLOT=59`, M (~250 host, ~100 cliente, ~60 interface). Mexe no host: **depois de "Dock › Recentes no menu"** (dividem os três arquivos de capacidades) **e do medidor de áudio** (`micMute`). Perguntas (fim) respondidas pela recomendação.
 
 ## Objetivo / fora

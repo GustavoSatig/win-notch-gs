@@ -1,5 +1,7 @@
 # Acabamento › Organizar o notch
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (11/12/2026, main `8414d11`, só leitura; preview headless no slot 66). Só reorganiza e dá acabamento, sem função nova. Decidido pela recomendação, sem perguntas. **[V]** conferido; **[S]** suposição.
 
 ## 1. O que o Gustavo sente primeiro

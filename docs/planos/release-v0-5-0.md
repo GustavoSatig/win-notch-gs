@@ -1,5 +1,7 @@
 # Release v0.5.0 do Notch 2.0: plano
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 Status: **implementado**: a `v0.5.0` foi publicada em 08/12/2026 e a `v0.5.1` em 10/12/2026 (tags no repositório). A `v0.6.0` saiu em 18/12/2026 pelo mesmo caminho (seção 4). O texto abaixo é o plano original e fica como histórico. Base: `main` em `99ef2f6`.
 
 ## 1. O que é uma release aqui e por quê

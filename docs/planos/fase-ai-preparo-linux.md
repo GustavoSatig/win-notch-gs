@@ -1,5 +1,7 @@
 # Fase AI: contratos, módulos e capacidades (antes chamada "preparo pro Linux")
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 Status: **implementado (07/12/2026**: AI-1 na sessão `note-setup #2` e AI-2 na `#3`; ver `LOG.md`). O texto abaixo é o plano original e fica como histórico. Base: `main` em `99ef2f6`. O trabalho parcial está salvo no remoto: branch `origin/feature/ai`, commit WIP `ad68771` sobre a base `6425366`. O plano do host Linux (Electron, X11) está em `docs/planos/fase-linux.md`: lá o shell é `electron`, não `tauri`.
 
 ## 1. O que é e por que existe

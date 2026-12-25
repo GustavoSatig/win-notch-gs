@@ -1,5 +1,7 @@
 # Som e brilho › Aviso próprio das teclas
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (11/12/2026, só leitura). `PREVIEW_SLOT=64`, **M** (C# ~200, host ~80, interface ~150, testes ~250). **Começa por go/no-go.** Mexe em `cs-bundle.ps1`, `notch2.ps1`, `capabilities.ps1`, `messages.ts`, `notch.tsx`: roda **depois da Bandeja**. Perguntas respondidas pela recomendação. **[V]** conferido; **[S]** suposição.
 
 ## 0. Viabilidade

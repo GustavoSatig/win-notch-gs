@@ -1,5 +1,7 @@
 # Mixer de áudio: medidor de pico e plano B da troca de saída
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (11/12/2026, só leitura). Base: `main` em `01d2eb2`. Sessão: `Hub - notch #2`, `PREVIEW_SLOT=55`, P/M (~150 linhas + testes). Perguntas (fim) respondidas pela recomendação ("pode dale", 11/12).
 
 **O mixer já existe** (F1 Som: `notch2/host/audio.cs` + `audio.ps1`, `ui/src/components/sound-view.tsx`; Linux por `pactl` em `notch2/linux/audio.js`): volume e mudo por app, troca de saída/microfone pela `IPolicyConfig`. Esta fase faz só o que falta.

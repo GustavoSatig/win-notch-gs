@@ -1,5 +1,7 @@
 # Celular › Alcançar o note com o Windows suspenso (3 partes)
 
+> **Estado (25/12/2026): arquivado.** Vale sobre qualquer status abaixo. Não virou fase. Ver `docs/ideias-para-depois.md`.
+
 > Plano do planejador (12/12/2026, só leitura, rodado em Sonnet por causa do limite da semana). **[medido]** = lido nesta máquina, sem admin. **[doc]** = Microsoft Learn ou Tailscale (link junto). **[S]** = suposição, a validar no teste.
 > **Fora do escopo, por decisão do Gustavo (12/12):** hibernação, Wake-on-LAN, hardware extra (Raspberry, ESP32, roteador com WoL) e deixar o Tailscale sempre ligado no ThinkPad da firma (ali ele só liga de vez em quando, pela chave do notch: decidido em 16/12). Hibernado ou desligado, o celular não alcança o note: ver `celular-extras.md` §WL (parado).
 > **Nada aqui começou.** Cada parte só roda quando o Gustavo pedir.

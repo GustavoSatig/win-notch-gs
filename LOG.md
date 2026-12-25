@@ -404,7 +404,7 @@
   → desfazer: `git revert` do commit, `npm run build` e reabrir o notch; ou só desligar o ajuste
 
 ## 12/12/2026 — Celular › Painel do notch publicado na tailnet
-- **Painel do notch publicado na tailnet** (12/12, comando rodado pelo Gustavo no PowerShell): HTTPS Certificates ligado no console do Tailscale e `tailscale serve --bg --https=443 http://127.0.0.1:47630` (só a tailnet, sem Funnel). Conferido: `serve status` mostra "tailnet only" com proxy para `127.0.0.1:47630`; a ponte continua escutando só em `127.0.0.1:47630`; nenhuma regra de firewall nova. Endereço: `https://satig-note.tailb1d570.ts.net/`.
+- **Painel do notch publicado na tailnet** (12/12, comando rodado pelo Gustavo no PowerShell): HTTPS Certificates ligado no console do Tailscale e `tailscale serve --bg --https=443 http://127.0.0.1:47630` (só a tailnet, sem Funnel). Conferido: `serve status` mostra "tailnet only" com proxy para `127.0.0.1:47630`; a ponte continua escutando só em `127.0.0.1:47630`; nenhuma regra de firewall nova. Endereço: `https://satig-note.tailX.ts.net/`.
   → desfazer: `& "C:\Program Files\Tailscale\tailscale.exe" serve --https=443 off` (a ponte local continua, mas o celular deixa de alcançar)
 
 ## 12/12/2026 — Celular › Atalhos
@@ -1205,3 +1205,12 @@
 - **Workflow novo `instalador-linux.yml`:** no push na `main` que mexe no `instalar-linux.sh`, no `notch.sh`, no `montar-pacote.sh` ou no teste deles, passa o `shellcheck` nos dois scripts que vão para a máquina de quem instala e roda o teste de ponta a ponta do instalador. Não publica nada. Antes, o `shellcheck` só rodava na hora da release; aqui ele não está instalado e não precisa mais estar.
 - **Resultado:** o `instalar-linux.sh` passou limpo. O `notch.sh` tinha dois avisos de estilo (`CDPATH= cd` virou `CDPATH='' cd`, mesmo comportamento). Segunda rodada toda verde no GitHub; Linux 305/0 aqui.
   → desfazer: reverter os commits `97e22f9` e `d207d25`
+
+## 25/12/2026 (ThinkPad): Docs › Documentação num lugar só
+- **Entrada única em `docs/README.md`** (índice, "onde mora cada coisa" e a regra de cada fase juntada). O que falta está em `docs/quadro.md`, reescrito e curto; o que já existe, em `docs/feito.md` (novo), com versão, commit e plano. Plano: `docs/planos/documentacao-unica.md`.
+- **Nada de texto foi perdido:** o quadro, a retomada, o `NOTCH2.md` e as ideias antigos estão inteiros em `docs/historico/`, com mais cinco documentos velhos movidos para lá. Cada plano ganhou a linha **Estado** no topo.
+- Enxugados o `NOTCH2.md`, a `docs/retomada.md` (mesma numeração de seções) e as ideias; `README.md` com os três jeitos de instalar e o Linux; apagado o `notch2/linux/LOG.md` (cópia de uma entrada daqui).
+- Tirados dos arquivos o endereço real do Tailscale, um nome de pessoa e um nome de produto do trabalho (os commits antigos ficam como estão).
+- **Teste novo** `notch2/ui/tools/testes/docs.test.mjs`: links, citações de arquivo e de seção, linha Estado dos planos, tamanho do quadro, nada solto em `docs/`.
+- **Testes no worktree:** `docs.test.mjs` 13/0, `novidades.test.mjs` 18/0, `npm run lint` e `scripts/notas-release.mjs` ok.
+  → desfazer: `git revert` do commit

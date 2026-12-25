@@ -1,5 +1,7 @@
 # Barra sobreposta: reserva de espaço por variante do Dock
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano de 08/12/2026, base `main` em `658c41c` (v0.5.0). Fontes: `CLAUDE.md`, `NOTCH2.md`, `docs/refatoracao-modos-notch-dock.md` (§3.1 e §10, que deixou "modo barra sobreposto com reserva configurável" fora), `docs/planos/modos-2a-2b.md`, `docs/planos/onda-b-paralela.md` (formato da matriz de arquivos), `notch2/CONTRATOS.md` §5, §6 e §8, `.claude/agents/executor.md`. Antes de codar, leia o `CLAUDE.md` (lições: BOM, C# 5, fim de linha, variáveis sem diferença de maiúsculas).
 >
 > **Respostas (08/12):** as quatro perguntas da seção 9 seguem a recomendação (o Gustavo pré-aprovou as recomendações desta leva). Sessão executora: `note-setup #20`, em paralelo com a fase Q (`note-setup #21`), com a exceção do host da 3.2.

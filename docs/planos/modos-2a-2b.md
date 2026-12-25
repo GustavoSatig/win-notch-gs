@@ -1,5 +1,7 @@
 # Modos: ondas 2A (superfície) e 2B (Ajustes)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano revisado em 07/12/2026 pelo planejador, com os critérios do Gustavo: fácil de usar, completo sem precisar do Windows, sem flashes nem painéis que reabrem sozinhos. Base: `main` em `bdc1c72` (Onda 1 dos Modos, Linux L1 e a correção do dock da `note-setup #6` commitadas). Especificação: `docs/refatoracao-modos-notch-dock.md` (seções 3 a 9; decisões na 10). Antes de codar, leia o `CLAUDE.md`, o `NOTCH2.md` e o `notch2/CONTRATOS.md`.
 
 ## 0. O que já existe (Onda 1 e #6) e o que muda em relação ao doc

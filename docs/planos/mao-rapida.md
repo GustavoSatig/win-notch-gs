@@ -1,5 +1,7 @@
 # Plano: Mão rápida
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Escrito em 24/12/2026, base `main` em `acd4f91` (v0.9.0). Só leitura: nada foi alterado, buildado nem medido.
 > **[V]** = conferido no código. **[S]** = suposição, conferir antes de depender.
 > Âncoras: **MR1 a MR5**. Sessões: `Hub - notch #127` em diante. Slots de prévia: **190, 195, 196, 197 e 198** (191 a 194 já são de outras cenas [V]).

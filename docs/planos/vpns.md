@@ -1,5 +1,7 @@
 # Conexões › VPNs ativas e configuradas (parte 1 de 6 aqui; partes 2 a 6 em `vpns-tela.md`)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > **Numeração única (16/12/2026):** vale "parte 1 de 6": a parte 1 (ver o FortiClient e o OpenVPN) é a daqui e já está na main (#44); as **partes 2 a 6 são as de `docs/planos/vpns-tela.md`**. Os "partes 1 a 4" e "parte X de 4" deste arquivo são histórico.
 
 > Plano do planejador (15/12/2026, base `main` em `88d6365`). **Nada aqui começou**: só roda quando o Gustavo pedir.

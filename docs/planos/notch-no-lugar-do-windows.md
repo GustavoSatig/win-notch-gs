@@ -1,5 +1,7 @@
 # Notch no lugar do Windows: o que ainda cai na interface do Windows
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > **Status (16/12/2026): as 10 linhas viraram fase e estão na main** (Bandeja › Menu e fechar app, Energia › Menu do ⊞, Central de notificações, Aviso das teclas, Botões que faltam, Ícones do sistema, Parear Bluetooth, Busca › Arquivos, Visão de tarefas em 12/12 e Alt+Tab em 14/12; ver `LOG.md`). Falta o teste no notch real de várias. O texto abaixo é o levantamento original.
 >
 > Levantamento do planejador (11/12/2026, só leitura). **[V]** conferido; **[S]** suposição. Cada linha vira fase só quando o Gustavo pedir. Regra: a solução é trazer a função para o notch, nunca abrir a tela do Windows.

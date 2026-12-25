@@ -1,5 +1,7 @@
 # Plano: Visual › Notch mais vivo (e Usos novos)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Escrito em 22/12/2026, base `main` em `7e26905`. Só leitura: nada foi alterado, buildado nem medido.
 > **[V]** = conferido no código. **[S]** = suposição, conferir antes de depender.
 > Âncoras: **V1 a V6** (Visual) e **U1 a U3** (Usos). Sessões: `Hub - notch #108` em diante.

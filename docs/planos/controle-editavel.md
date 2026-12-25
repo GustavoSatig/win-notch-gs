@@ -1,5 +1,7 @@
 # Central › Aba Controle editável (fase única)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador, 20/12/2026 (base `main` em `fedb6c1`). **[V]** = conferido no código; **[S]** = suspeita, a executora confere. Âncora interna: **CE1**. Slot de prévia: **127**. Status: aprovado pela orquestradora em 20/12 (o Gustavo pediu e aprovou tudo; as perguntas do §10 valem a recomendação).
 
 **Não é só interface:** o host do Windows monta a seção `notch` do zero a cada `notchConfigSave` e descarta chave que não conhece (`Save-NotchSettings`, `notch2/host/settings.ps1`; CONTRATOS §5) [V]. A chave nova precisa de uma parte pequena no host (`settings.ps1` e `settings-extra.ps1`). O Linux guarda a seção `notch` como chega (§8.4) e não muda [V]. Fase **M**: interface + essa parte do host.

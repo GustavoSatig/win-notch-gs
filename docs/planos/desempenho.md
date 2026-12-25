@@ -1,5 +1,7 @@
 # Desempenho › O notch quase não gastar nada (em jogo e no dia a dia)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (20/12/2026, só leitura e medição). Base `main` em `478bd70` (v0.6.0). Frente **Desempenho**, 6 partes (âncoras DS1 a DS6). **[V]** = medido ou conferido no código. **[S]** = suposição ou estimativa. Slots de prévia: **140 e 141**. Sem resposta às perguntas do §5, vale a recomendação.
 > Status: aguardando o ok do Gustavo para começar (pedido de planejar em 20/12). Vai rodar no Avell junto com o `celular-conexao.md`: ordem, dependências, medição de base e pedidos prontos em `docs/planos/ondas-celular-desempenho.md`.
 

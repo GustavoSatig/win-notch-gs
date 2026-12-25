@@ -1,5 +1,7 @@
 # Impressora 3D (OctoPrint) no notch
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano de 10/12/2026 (planejador, só leitura). Base: `main` em `524851e`. Sessão executora: `note-setup #29`, `PREVIEW_SLOT=42`. Fontes: `CLAUDE.md`, `NOTCH2.md`, `notch2/CONTRATOS.md` (§2, §3, §5, §6, §7, §8.3), `docs/planos/proximas-melhorias.md` §3, `docs/planos/dock-previa-miniaturas-selos.md` (formato) e `.claude/agents/executor.md`. Antes de codar, leia as lições do `CLAUDE.md`: BOM, C# 5, `[math]::Max` com `0.0`, variáveis sem diferença de maiúsculas, fim de linha, ComImport por CLSID e `Get-NetAdapter`. Decisões do Gustavo: "pode dale" (10/12), com as respostas recomendadas da §12.
 
 ## Resumo (uma tela)

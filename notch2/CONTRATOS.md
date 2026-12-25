@@ -5,7 +5,7 @@ Os tipos de verdade estão em `ui/src/contracts/`: `messages.ts` (ponte) e `file
 
 **Regra para não envelhecer:** mensagem nova ou arquivo novo = tipo em `contracts/` **e** linha neste documento, no mesmo commit. O compilador força o tipo; só a revisão força este texto.
 
-Sumário: 1. Transporte · 2. Mensagens · 3. Arquivos · 4. Pasta de dados · 5. Configuração pt ↔ en · 6. Capacidades · 7. Módulos · 8. Host Linux
+Sumário: 1. Transporte · 2. Mensagens · 3. Arquivos · 4. Pasta de dados · 5. Configuração pt ↔ en · 6. Capacidades · 7. Módulos · 8. Host Linux · 9. Ponte do celular (HTTP) · 10. Instalação por pacote
 
 ---
 

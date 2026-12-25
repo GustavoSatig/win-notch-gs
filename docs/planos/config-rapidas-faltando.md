@@ -1,5 +1,7 @@
 # Configurações rápidas › Botões que faltam
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Planejador, 11/12/2026, só leitura. `PREVIEW_SLOT=69`, **M**. **[V]** conferido; **[S]** suposição. Decidido pela recomendação. Testado no ThinkPad (só leitura): avião pelo `IRadioManager` criado pelo CLSID; hotspot pelo `NetworkOperatorTetheringManager` (capacidade, estado, clientes, SSID).
 
 ## 1. Objetivo / fora

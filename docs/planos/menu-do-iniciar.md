@@ -1,5 +1,7 @@
 # Energia › Menu do ⊞
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (11/12/2026, só leitura). `PREVIEW_SLOT=63`, **P** (interface ~150, host ~70, Linux ~20, testes ~150). **Roda em paralelo com "Bandeja › Menu e fechar app"**: no host só toca `device.ps1` e o novo `power.ps1`; junta **depois** da Bandeja com `git apply -3`. Perguntas respondidas pela recomendação. **[V]** conferido; **[S]** suposição.
 
 ## 1. Objetivo / fora

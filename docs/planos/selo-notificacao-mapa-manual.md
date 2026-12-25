@@ -1,5 +1,7 @@
 # Dock: selo de notificação para os apps que não casaram
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano de 10/12/2026 para a sessão **`note-setup #31`** (`PREVIEW_SLOT=44`). **A #31 só começa depois que a #29 (OctoPrint) estiver juntada na main.** Escrito em cima da `main` em `bc85787`. O executor relê, na main já com a #29, os trechos citados (os números de linha vão mudar). Fontes: `CLAUDE.md`, `NOTCH2.md` (Status de 10/12 › F5), `notch2/CONTRATOS.md` §2.6, §5, §6 e §8.7, `docs/planos/proximas-melhorias.md` §2 e `docs/planos/dock-previa-miniaturas-selos.md` §7. Antes de codar, leia as lições do `CLAUDE.md`: BOM, C# 5, fim de linha CRLF no working tree, variáveis sem diferença de maiúsculas e locais com nome único. Decisões do Gustavo: "pode dale" (10/12), com as respostas recomendadas da §9.
 
 ## Resumo (uma tela)

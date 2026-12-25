@@ -1,5 +1,7 @@
 # Onda B em paralelo: Modos 3 ∥ Estilo (E1→E2→E3) ∥ Neko N1, depois N2 ∥ N3
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Base: `main` com a Modos 2A commitada (hash **B**). As três sessões nascem da `main` em B e conferem o hash antes de começar. Os números de linha são do estado da 2A; se mudarem, valem as **âncoras de texto**.
 > Fontes: `docs/refatoracao-modos-notch-dock.md` §5, §7 e §8; `docs/planos/estilo.md`; `docs/planos/neko-novo.md`; `docs/planos/modos-2a-2b.md`; `CLAUDE.md` › Orquestração; `.claude/agents/executor.md`; `notch2/CONTRATOS.md`.
 

@@ -1,5 +1,7 @@
 # Central › Organização (aba Note → "Controle" e barra de abas)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 Plano de 15/12/2026 (planejador Opus, esforço alto; base: main `0af6502`). Pedido do Gustavo: "essa central de controle está meio conturbada, meio desorganizada, dava pra deixar mais foda; tanto isso quanto as abas de cima, mais organizada e fácil de usar".
 
 > **Revisão de 15/12 (noite): ninguém sai da tela por enquanto.** O Gustavo decidiu deixar Modo avião, Projetar, Captura de tela e Gerenciador de Tarefas como estavam e tornar a disposição e a ação de cada botão configuráveis mais tarde (`docs/ideias-para-depois.md` §5). **O item 4 e o item 5 da §0 abaixo estão revogados** (ficam só como histórico). O que vale agora:

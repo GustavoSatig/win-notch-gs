@@ -1,5 +1,7 @@
 # Celular › Ajustes pelo celular (NI4)
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (21/12/2026, Opus, só leitura), sobre a `main` em `167ca43` (v0.8.0). **[V]** = conferido no código; **[S]** = suposição a confirmar. **Substitui a §NI4 de `docs/planos/celular-notch-inteiro.md`.** A arquitetura do espelho (§0 a §4 daquele plano) e as partes NI1, NI2 e NI3 continuam valendo. Slots de prévia: **142** (NI4a) e **143** (NI4b); o 140 e o 141 já são do `desempenho.md` [V].
 > **Status:** pronto; as perguntas do §8 esperam o ok do Gustavo (sem resposta, vale a recomendação).
 

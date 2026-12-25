@@ -1,5 +1,7 @@
 # Celular › O notch inteiro no celular · Notch › Modo fino
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (12/12/2026, só leitura), condensado pela orquestradora. **[V]** = conferido no código; **[S]** = suposição a confirmar. Decidido pela recomendação, sem perguntas. Slots de preview: **76** (NI1), **77** (NI2), **78** (MF), **79** (NI3), **80** (NI4).
 > **Só começa depois de C → A → B** (`celular-mais-controles.md`): as três mexem em `phone/server.js`, `phone/actions.js`, `host/notch2.ps1`, `settings-phone.tsx`, `lib/surface.ts` e `notch.tsx`.
 

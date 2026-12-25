@@ -1,5 +1,7 @@
 # Conexões › Celular
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (11/12/2026, só leitura). **[V]** conferido; **[S]** suposição. Perguntas respondidas pela recomendação. Slots de preview 65 a 67.
 >
 > **Decisões de 16/12/2026 (faxina dos docs):** o **KDE Connect junto do notch (parte 7) está arquivado**: o teste de 5 min e a integração não serão feitos (a PWA já cobre touchpad, área de transferência e arquivos); o conteúdo abaixo fica como histórico. Numeração única: **KDE Connect = parte 7** (os "parte 4 de 4" e "parte 5" abaixo são títulos antigos).

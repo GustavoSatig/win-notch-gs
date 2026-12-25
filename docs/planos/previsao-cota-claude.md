@@ -1,5 +1,7 @@
 # Previsão da cota do Claude
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (11/12/2026, só leitura). Base: `main` em `01d2eb2`. Sessão: `Hub - notch #3`, `PREVIEW_SLOT=56`, P (~180 linhas + testes), só interface. Perguntas (fim) respondidas pela recomendação ("pode dale", 11/12).
 
 A hora do reset já chega à interface (`UsageWindow.resetsAt`, `formatReturn` em `lib/usage.ts`). Falta só a previsão.

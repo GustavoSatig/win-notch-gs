@@ -1,35 +1,16 @@
-# Retomada do Notch (16/12/2026, com os resumos de 22/12 e 20/12 logo abaixo)
+# Retomada do Notch
 
-> **22/12/2026 (ThinkPad): leia isto primeiro.** Depois da `v0.8.0` (Celular › Conexão e app, 7 partes, e Desempenho, 6 partes), entraram na main na noite de 21/12: Conexões › VPNs partes 2, 3, 5 e 6 de 6 (#92 a #95), Tela › Brilho do monitor externo parte 1 de 3 (#96), Celular › Ajustes pelo celular partes 1 e 2 de 2 (#97, #98), Jogo › Modo Jogo abre apps ao ligar parte 2 de 2 (#99) e Central › App de cada botão parte 2 de 3 (#100). **Juntadas em 22/12:** Jogo › Modo Jogo abre apps ao ligar parte 1 de 2 (#102), Central › App de cada botão parte 1 de 3 (#103), Central › Blocos largos parte 3 de 3 (#104) e Instalador › Janela de instalação partes 1 e 2 de 3 (#105, #106). **Falta nessa frente:** Instalador › Janela de instalação parte 3 de 3 (`#107`, exe na release e textos; `docs/planos/instalador-janela.md`). O ThinkPad roda a `v0.8.0` instalada, não o clone: testar a main com o `Notch.cmd` do clone, e **não apagar a pasta do clone**. **Travado, depende do Gustavo:** `scripts/ddc-sonda.ps1 -TestarEscrita` no Avell (Brilho, parte 2 de 3), `scripts/sonda-vpn2.ps1` 3 vezes no ThinkPad (VPNs, parte 4 de 6), a sonda de 5 min do limite de carga da Avell (`docs/planos/limite-carga.md` §4), o `claude auth login` do Avell (vence entre 19 e 22/12) e a rodada de testes no notch real e no celular. **Limite de sessões:** 4 executoras e 4 planejadores ao mesmo tempo; planejador em esforço alto. Detalhe: `docs/quadro.md` › "Fazendo agora".
-
-> **20/12/2026 (ThinkPad, noite): resumo anterior.** Entraram na main e subiram: Energia › Desligar pelo notch (3 partes), Acabamento › Retoques 1 a 6, **Instalador completo (7 partes)**, Central › Aba Controle editável e o ajuste do host para a aba não abrir vazia. **`v0.7.0` publicada** (a primeira com o comando de instalar; anexos e o teste de fumaça do workflow ok; `instalar.ps1 -SoVerificar` contra o GitHub real ok). Nenhuma executora aberta (só a `#66`, que o app não deixa arquivar). **Próximo:** as duas frentes planejadas, **Celular › Conexão mais firme e app melhor** e **Desempenho › O notch quase não gastar nada**, para rodar no Avell quando o Gustavo pedir: roteiro completo, ondas, dependências e os pedidos prontos de cada executora em **`docs/planos/ondas-celular-desempenho.md`**. Sessões continuam em `Hub - notch #78`. Regra nova: **sessão juntada é arquivada e tem o worktree apagado na hora** (`archive_session` e `discard_kept_worktree`). O que ainda espera teste no notch real está no `docs/quadro.md` › "Fazendo agora".
-
-> Ponto de retomada para **qualquer orquestrador** (o do ThinkPad ou o do Avell) continuar sem a conversa dos últimos dias. Reescrito em 16/12 pela sessão `Hub - notch #48` (faxina dos docs); a versão anterior era de 12/12. Quadro vivo: `docs/quadro.md` (**única fonte do "o que vem"**). Histórico: `LOG.md`. Roteiro antigo: `NOTCH2.md`. Regras: `CLAUDE.md`. Relatório do pente fino: `docs/planos/pente-fino.md`.
+> Ponto de retomada para qualquer orquestrador (o do ThinkPad ou o do Avell) continuar sem a conversa dos últimos dias. Decisões, regras de segurança, o porquê das coisas não óbvias e como a orquestradora trabalha. O que falta está em `docs/quadro.md`, o que já existe em `docs/feito.md`. O texto anterior inteiro está em [`historico/retomada-dez-2026.md`](historico/retomada-dez-2026.md).
 > Ao assumir: leia `CLAUDE.md`, este arquivo, `docs/quadro.md` e rode `git log --oneline -20` para ver o que já entrou.
 
-## 1. Estado da main (até `2922eb2`, 15/12)
-Tudo abaixo está **juntado e commitado** na `main`, mas **boa parte nunca foi testada no aparelho real** (umas 45 fases estão na main sem teste real; lista em `docs/planos/pente-fino.md` §6). Testes automáticos: **interface 808** (eram 601 em 12/12), ponte do celular 206 de 207 (a falha é o `recebidos.test.js` com `ECONNRESET`, que já existia), hooks 79, testes do host `.ps1` e `host-lint` ok. Os testes do Linux pulam ou falham no Windows quando falta o módulo `x11` (conserto de carona no quadro).
-
-**O que entrou desde 12/12** (detalhe em `LOG.md`, entradas de 12 a 15/12)
-- **Celular** (PWA do notch pelo Tailscale; plano `docs/planos/celular.md`): partes 1 a 7 (ponte e QR, Claude com aviso, painel de todos os notes, controlar o PC, apps e energia, ver a tela, controlar a tela), abrir com o note desligado, nunca perder os notes, Atalhos, Touchpad e teclado, Área de transferência, Mandar link e arquivo (partes 1 e 2: do celular para o PC e do PC para o celular), **O notch inteiro no celular partes 1 e 2** (aba Controle, som e aparelhos). Falta o teste no Android da maior parte.
-- **Janelas:** Visão de tarefas (Win+Tab) e **Alt+Tab do notch** (opção desligada por padrão; testado no notch real).
-- **Notch:** **Modo fino** (testado, ok), **Claude › Uso ao vivo** (lê o limite pelo `claude -p /usage`, sem gastar cota), **Neko › Mais gestos** e "Ver os gestos" (vistos no notch real: "massa").
-- **Conexões:** Tailscale pelo notch, Comandos de fora (API local), e **VPNs parte 1 de 6** (ver o FortiClient e o OpenVPN; #44).
-- **Central › Organização** (plano `docs/planos/central-organizacao.md`): a aba Note virou **Controle**; uma regra só para os botões; folhas na coluna da direita; Esc volta; barra de abas fixa; Modo avião e Projetar de volta; cartão Sistema com nome em tudo. Nada sai da tela por enquanto.
-- **Dock:** devolve o espaço já no Modo Jogo e com anti-cheat aberto (`0af6502`, mouse deslocado no CS2). **Falta uma partida inteira pela FACEIT.**
-- **Docs:** pente fino (`docs/planos/pente-fino.md`) e esta faxina.
-
-**Antes de 12/12** (ver as notas antigas do `NOTCH2.md`): notch como barra e dock, Ajustes, Neko novo, chat, aba Trabalho, Linux L1 a L3, `v0.5.0` e `v0.5.1`, e as fases "Notch no lugar do Windows" (bandeja, menu do ⊞, central de notificações, busca, ícones do sistema, Bluetooth, launcher).
+## 1. Estado da main
+O que já entrou está em [`feito.md`](feito.md) e o que está aberto em [`quadro.md`](quadro.md).
 
 ## 2. O que está rodando agora (sessões)
-Nenhuma executora trabalhando. Estão **abertas esperando o teste do Gustavo no notch real** (Avell e ThinkPad): `Hub - notch #44` (VPNs parte 1, testar no ThinkPad), `#45` (Central › Organização parte 1), `#46` (parte 3, abas do topo) e `#47` (parte 2, cartão Sistema). Só arquivar depois do teste (regra do quadro: ficam abertas até ele testar).
-- `Hub - notch #48` = esta faxina dos docs (só documentação, sem commit: a orquestradora junta).
-- Quem retomar confere `git log` e usa `mcp__ccd_session_mgmt__list_sessions` ({ "linked": true }) para ver o estado.
-- Executoras em paralelo só quando o Gustavo pede para aproveitar o limite; o que toca `notch2\host` roda uma de cada vez.
+Ver [`quadro.md`](quadro.md) › "Fazendo agora".
 
 ## 3. O que vem depois
-**A ordem e a lista completa estão só em `docs/quadro.md` › "Próximas"** (e a ordem sugerida das ondas em `docs/planos/pente-fino.md` §7). Uma por vez; **só abrir a que o Gustavo pedir na hora** (regra do `CLAUDE.md`). Em resumo do que existe lá: Celular › O notch inteiro (partes 3 e 4), Conexões › VPNs (partes 2 a 6, plano `vpns-tela.md`, com a sonda de 3 rodadas no ThinkPad antes), Central configurável, Modo Jogo abre Steam e FACEIT, brilho do monitor externo (DDC/CI), release nova da interface, limite de carga da Avell e os consertos de carona.
-**Arquivados em 16/12:** KDE Connect junto do notch e Wake-on-LAN (e do "alcançar o note suspenso" só a parte 1, sem código, se ele sentir falta). **Segundo monitor pelo celular: recomendação = não fazer** (spacedesk só se ele quiser).
+Ver [`quadro.md`](quadro.md) › "Próximas" e "Travado".
 
 ## 4. Decisões do Gustavo (e o motivo)
 - **Sem APK: fica a PWA.** Instala pela tela inicial, atualiza com o PC e não exige assinatura (Smart App Control) nem loja.
@@ -60,18 +41,7 @@ Nenhuma executora trabalhando. Estão **abertas esperando o teste do Gustavo no 
 - Aprovar pedido do Claude pelo celular continua por `POST /api/claude/answer`; o espelho recusa `permission`.
 
 ## 6. Para o Gustavo fazer
-1. **Atualizar o Avell e o ThinkPad** (a main andou muito desde 12/12):
-   ```powershell
-   git pull
-   cd notch2\ui; npm ci; npm run build
-   ```
-   e **reabrir o Notch** (Menu Iniciar › "Notch", que roda com `-Reabrir`).
-2. **Testar no notch real** o que está esperando (as sessões #44 a #47 e as fases de 12 a 14/12): lista em `docs/quadro.md` › "Esperando você" e no pente fino §6. No ThinkPad: FortiClient e OpenVPN ligados e desligados (qual placa sobe).
-3. **Renovar o `claude auth login` do Avell: vence entre 19 e 22/12.** O notch já avisa; sem isso o "Uso ao vivo" dá erro de login.
-4. Se ainda não fez: religar a API local (Ajustes › Sobre, desligada por padrão), **parear de novo pelo QR** (Ajustes › Celular › Conectar celular) e ligar os ajustes que vêm desligados (ver e controlar a tela, espelho, touchpad e teclado).
-5. **Testes reais no Android** (notificação com Permitir/Negar, apps e energia, ver e controlar a tela, abrir o app com o note desligado, levar o painel para outro endereço, espelho, Atalhos, Área de transferência, Mandar link e arquivo nos dois sentidos). Roteiros no fim de cada fase em `celular*.md`.
-6. **Uma partida de CS2 pela FACEIT** com o notch aberto (mouse deslocado: dock) e conferir o Modo Jogo. O FPS não mede o CS2 com o anti-cheat aberto (pausa de propósito).
-7. **Impressora:** só testa de verdade com a chave do OctoPrint (o módulo nunca rodou).
+Ver [`quadro.md`](quadro.md) › "Esperando você" e "Travado".
 
 ## 7. O porquê de coisas não óbvias
 - **A PWA é servida pela origem onde foi instalada.** Se o app do celular foi instalado pelo endereço do Avell, ele roda a UI que o **Avell** serve. Avell desatualizado = UI velha em **todos** os cards (inclusive os do ThinkPad). Atualizar o PC de origem é o que atualiza o app. O service worker troca a cópia na abertura seguinte com rede.
@@ -95,7 +65,7 @@ Nenhuma executora trabalhando. Estão **abertas esperando o teste do Gustavo no 
 3. Ler o `git diff --stat`, os testes e a entrega; abrir só os trechos de risco (host, C#, contratos).
 4. **Testes completos:** em `notch2/ui`: `npm run build` (já roda `tsc --noEmit` e gera a PWA), `npm run lint`, os `node --test` de `tools/testes`, `npm run test:hooks`; ponte: `npm run test:phone`; Linux: `node --test` em `notch2/linux`; host: parser dos `.ps1`, `*.test.ps1`, `host-lint.ps1`, `cs-bundle.test.ps1`.
 5. **Prévias** com `PREVIEW_SLOT=<n>` (cada fase tem o dela no plano; conferir se outra sessão não usou o mesmo) e `NOTCH_DIST` próprio: tem de dar "sem ERRADO".
-6. Atualizar `LOG.md` (o que mudou e como desfazer), `docs/quadro.md` (a única fonte do roteiro), `NOTCH2.md` (só o status da fase), `CONTRATOS.md` se a executora não o fez.
+6. **Quatro registros junto com a fase** (no commit dela ou num de docs logo em seguida, que já leva o código do primeiro): (1) entrada no `LOG.md` (o que mudou e como desfazer); (2) tirar a linha do `docs/quadro.md` e pôr em `docs/feito.md` (o que só o Gustavo testa vai para "Esperando você"); (3) atualizar a linha **Estado** do plano; (4) se quem usa percebe a mudança, item em `notch2/ui/src/data/novidades.json`. E `CONTRATOS.md`, se a executora não o fez.
 7. **Commit local, um por fase** (autor local do repo; ver `CLAUDE.md`), **push** (no ThinkPad: `origin` = `git@github-pessoal:GustavoSatig/win-notch-gs.git`).
 8. **Arquivar a sessão executora juntada na hora, sempre, e apagar o worktree dela** (`discard_kept_worktree`: o arquivamento guarda o worktree por 30 dias quando há mudança não commitada, que é o caso de toda executora).
 9. **Reabrir o notch** (`-Reabrir`) e pedir o teste ao Gustavo; testes no notch real se juntam em rodadas.

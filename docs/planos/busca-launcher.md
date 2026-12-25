@@ -1,5 +1,7 @@
 # Busca › Launcher no notch
 
+> **Estado (25/12/2026): feito.** Vale sobre qualquer status abaixo. Registro: `docs/feito.md`.
+
 > Plano do planejador (11/12/2026). `PREVIEW_SLOT=58`, M (~400 linhas de interface + testes). **Só interface**: roda em paralelo com as fases em andamento. Juntar antes de abrir "Dock › Recentes no menu" (as duas mexem no `notch.tsx`). Perguntas (fim) respondidas pela recomendação.
 
 **A busca de apps já existe:** a tecla Win manda `shellOpen apps`, a aba Apps abre com o campo focado e o teclado ligado; setas e Enter funcionam. Esta fase só estende essa busca.

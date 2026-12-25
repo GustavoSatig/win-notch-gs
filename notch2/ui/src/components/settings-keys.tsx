@@ -154,7 +154,7 @@ export function SettingsKeys({ settings, onChange }: SettingsPageProps) {
           <DescribedOption
             icon={<Volume2 size={15} />}
             label="Teclas de volume"
-            detail="Barra do notch no lugar do aviso do Windows; em jogo, volta ao Windows."
+            detail="Barra do notch; em jogo, a do Windows."
             settingId="keys.volume"
             on={settings.keyOsd}
             onToggle={() => onChange({ ...settings, keyOsd: !settings.keyOsd })}

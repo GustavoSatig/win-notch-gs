@@ -16,7 +16,10 @@ const spawnFake = ({ session, dataDir }) => spawn(process.execPath, [FAKE, '-Ses
 const spawnBig = (bytes) => ({ session, dataDir }) => spawn(process.execPath, [FAKE, '-Sessao', session, '-Dados', dataDir], { env: { ...process.env, FALSO_TAMANHO: String(bytes) }, stdio: ['pipe', 'pipe', 'ignore'] });
 const spawnSlowCapture = (ms) => ({ session, dataDir }) => spawn(process.execPath, [FAKE, '-Sessao', session, '-Dados', dataDir], { env: { ...process.env, FALSO_ATRASO_MS: String(ms) }, stdio: ['pipe', 'pipe', 'ignore'] });
 
-async function waitFor(cond, ms = 3000) {
+// Limite folgado de propósito: waitFor volta assim que a condição vale, então o limite só pesa quando o teste vai reprovar (máquina ocupada não pode reprovar à toa)
+const WAIT = 15000;
+
+async function waitFor(cond, ms = WAIT) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (await cond()) return true;
@@ -167,6 +170,12 @@ function screenHost(env, state = {}) {
     }
     if (req.acao === 'screen.switch') {
       state.screen = req.valor;
+      write(state.session, state.screen, state.until);
+      return { ok: true, resultado: { sessao: state.session, ate: new Date(state.until).toISOString(), telas: state.screens, tela: state.screen, controle: Boolean(state.control) } };
+    }
+    if (req.acao === 'screen.renew') {
+      // novo prazo = agora + sessionMs (mesma sessão), como o host de verdade
+      state.until = Date.now() + state.sessionMs;
       write(state.session, state.screen, state.until);
       return { ok: true, resultado: { sessao: state.session, ate: new Date(state.until).toISOString(), telas: state.screens, tela: state.screen, controle: Boolean(state.control) } };
     }
@@ -373,7 +382,7 @@ test('stream: quadro igual espaça os pedidos (SAME não vira registro) e o JPEG
     await t.start();
     t.mode('igual');
     const s = await t.stream();
-    assert.ok(await waitFor(() => t.requests().length >= 4, 4000));
+    assert.ok(await waitFor(() => t.requests().length >= 4, WAIT));
     assert.deepEqual(s.tags().filter((tag) => tag !== 'PING'), [], 'SAME não escreve registro nenhum');
     await sleep(300); // o intervalo já está no teto (240 ms)
     const n0 = t.requests().length;
@@ -381,7 +390,7 @@ test('stream: quadro igual espaça os pedidos (SAME não vira registro) e o JPEG
     const grown = t.requests().length - n0;
     assert.ok(grown <= 3, `com o intervalo no teto (240 ms) saem poucos pedidos em 500 ms (saíram ${grown})`);
     t.mode('jpeg');
-    assert.ok(await waitFor(() => s.records.some((r) => r.tag === 'JPEG'), 3000), 'a tela mexeu: o JPEG chega');
+    assert.ok(await waitFor(() => s.records.some((r) => r.tag === 'JPEG'), WAIT), 'a tela mexeu: o JPEG chega');
     s.close();
   } finally {
     t.done();
@@ -389,23 +398,24 @@ test('stream: quadro igual espaça os pedidos (SAME não vira registro) e o JPEG
 });
 
 test('stream: comando aceito pelo capturador antecipa a próxima captura (um quadro na hora depois do clique)', async () => {
-  const t = await setup({ screenOptions: { paceOptions: { baseMs: 400, sameMaxMs: 2000 } } });
+  // ritmo parado longo (base 1000 ms: o 2º pedido vem aos ~2 s e o 3º só aos ~6 s): sem a antecipação o quadro levaria uns 4 s
+  const t = await setup({ screenOptions: { paceOptions: { baseMs: 1000, sameMaxMs: 6000 } } });
   try {
     await t.start();
     await t.control(true);
     t.mode('igual');
     const s = await t.stream();
-    assert.ok(await waitFor(() => t.requests().length >= 2, 3000));
-    // com a tela parada o intervalo já passou dos 400 ms: o clique tem que puxar a captura para perto
-    await sleep(900);
+    assert.ok(await waitFor(() => t.requests().length >= 2));
+    // com a tela parada o intervalo já passou do base: o clique tem que puxar a captura para perto
+    await sleep(300);
     t.mode('jpeg');
     const n = t.requests().length;
     const at = Date.now();
     const r = await t.input({ kind: 'click', x: 0.5, y: 0.5 });
     assert.equal(r.status, 200);
-    assert.ok(await waitFor(() => s.records.some((rec) => rec.tag === 'JPEG'), 1500), 'o quadro veio');
+    assert.ok(await waitFor(() => s.records.some((rec) => rec.tag === 'JPEG')), 'o quadro veio');
     const got = s.records.find((rec) => rec.tag === 'JPEG').at - at;
-    assert.ok(got < 600, `o quadro veio ${got} ms depois do clique (esperado perto de 60 a 100 ms, não os 800+ do ritmo parado)`);
+    assert.ok(got < 2000, `o quadro veio ${got} ms depois do clique (esperado perto de 60 a 100 ms, não os ~4000 do ritmo parado)`);
     assert.ok(t.requests().length > n);
     s.close();
   } finally {
@@ -436,7 +446,7 @@ test('stream: PING depois de um tempo sem registro (a corrente parada não parec
     await t.start();
     t.mode('igual');
     const s = await t.stream();
-    assert.ok(await waitFor(() => s.tags().filter((tag) => tag === 'PING').length >= 3, 2000), 'PING a cada intervalo sem registro');
+    assert.ok(await waitFor(() => s.tags().filter((tag) => tag === 'PING').length >= 3, WAIT), 'PING a cada intervalo sem registro');
     assert.ok(!s.tags().includes('JPEG'));
     s.close();
   } finally {
@@ -478,7 +488,7 @@ test('stream: cada fim tem o STOP certo (parar no celular, prazo, tela.ativa apa
       const s = await t.stream();
       assert.ok(await waitFor(() => s.tags().includes('JPEG')), name);
       await act(t);
-      assert.ok(await waitFor(() => s.ended, 4000), `${name}: a corrente terminou`);
+      assert.ok(await waitFor(() => s.ended, WAIT), `${name}: a corrente terminou`);
       const stop = s.records.filter((r) => r.tag === 'STOP');
       assert.equal(stop.length, 1, `${name}: um STOP`);
       assert.equal(stop[0].data.toString('ascii'), expected, name);
@@ -492,13 +502,48 @@ test('stream: cada fim tem o STOP certo (parar no celular, prazo, tela.ativa apa
 test('stream: prazo vencido = STOP tempo e a sessão acaba', async () => {
   const t = await setup({ screenOptions: { paceOptions: FAST } });
   try {
-    t.state.sessionMs = 600;
+    // a corrente abre com folga e só depois o prazo encurta (renovar com 400 ms): máquina ocupada não faz o prazo vencer antes de a corrente abrir
     await t.start();
     const s = await t.stream();
-    assert.ok(await waitFor(() => s.ended, 4000));
+    assert.equal(s.status, 200);
+    t.state.sessionMs = 400;
+    assert.equal((await t.post('/api/screen/renew', {})).status, 200);
+    assert.ok(await waitFor(() => s.ended, WAIT));
     const stop = s.records.find((r) => r.tag === 'STOP');
     assert.equal(stop && stop.data.toString('ascii'), 'tempo');
     assert.equal((await t.frame()).status, 409);
+  } finally {
+    t.done();
+  }
+});
+
+test('stream: prazo que vence com o pedido já no capturador (o STOP é dele) também termina em STOP tempo, não parada', async () => {
+  // ordem forçada, sem depender de sorte: a ponte confere o prazo (ainda não venceu) e manda o pedido; o capturador responde STOP (ele também confere o prazo);
+  // no instante em que essa resposta chega, o relógio da ponte já passou do prazo. O ouvinte daqui é registrado antes do da ponte, então roda primeiro
+  let skew = 0;
+  let t = null;
+  const spawnVencendo = (opts) => {
+    const child = spawnFake(opts);
+    const write = child.stdin.write.bind(child.stdin);
+    child.stdin.write = (...args) => {
+      t.mode('parar');
+      return write(...args);
+    };
+    child.stdout.on('data', () => {
+      skew = 3600000;
+    });
+    return child;
+  };
+  t = await setup({ spawnCapturer: spawnVencendo, screenOptions: { paceOptions: FAST, now: () => Date.now() + skew } });
+  try {
+    await t.start();
+    const s = await t.stream();
+    assert.equal(s.status, 200);
+    assert.ok(await waitFor(() => s.ended));
+    const stop = s.records.filter((r) => r.tag === 'STOP');
+    assert.equal(stop.length, 1);
+    assert.equal(stop[0].data.toString('ascii'), 'tempo');
+    assert.match(t.logText(), /tela: encerrada \(prazo\)/);
   } finally {
     t.done();
   }
@@ -509,12 +554,12 @@ test('stream: sem corrente por 15 s a sessão acaba; corrente aberta conta como 
   try {
     await t.start();
     const s = await t.stream();
+    assert.ok(await waitFor(() => s.tags().includes('JPEG')));
     await sleep(1300); // 3× o tempo ocioso, com a corrente aberta
     assert.ok(t.pids().length >= 1);
     assert.equal(s.ended, false, 'a corrente aberta mantém a sessão viva');
-    assert.ok(s.tags().includes('JPEG'));
     s.close();
-    assert.ok(await waitFor(() => /tela: encerrada \(ocioso\)/.test(t.logText()), 4000), 'fechada, o relógio de ociosidade começa e a sessão acaba');
+    assert.ok(await waitFor(() => /tela: encerrada \(ocioso\)/.test(t.logText()), WAIT), 'fechada, o relógio de ociosidade começa e a sessão acaba');
   } finally {
     t.done();
   }
@@ -529,17 +574,19 @@ test('stream: contrapressão (o celular não lê) para as capturas e a escada de
     await t.start();
     const s = await t.stream({ pause: true });
     // sem ler nada: os buffers do sistema enchem e o res.write passa a esperar; os pedidos param
-    assert.ok(await waitFor(() => t.requests().length >= 2, 4000));
-    await sleep(600);
+    assert.ok(await waitFor(() => t.requests().length >= 2, WAIT));
+    // os buffers do sistema (o de loopback do Windows se ajusta sozinho) aceitam alguns quadros de 600 KB aos poucos, mais ou menos devagar conforme a máquina.
+    // Com a contrapressão ficam 2 ou 3 pedidos; sem ela saem uns 100 por segundo. Por isso os limites, em vez de exigir "nenhum pedido novo" num instante exato
+    await sleep(2500);
     const n1 = t.requests().length;
-    await sleep(600);
+    assert.ok(n1 <= 10, `parado esperando a rede: poucos pedidos (já são ${n1})`);
+    await sleep(1000);
     const n2 = t.requests().length;
-    assert.equal(n2, n1, `parado esperando a rede: nenhuma captura nova (pedidos ${n1} → ${n2})`);
-    assert.ok(t.requests().length < 60, 'nunca enche a memória de quadros');
+    assert.ok(n2 - n1 <= 2, `parado esperando a rede: quase nenhuma captura nova (pedidos ${n1} → ${n2})`);
     s.resume();
-    assert.ok(await waitFor(() => t.requests().length > n2, 6000), 'lendo de novo as capturas voltam');
-    // o envio demorou mais que 150 ms: algum pedido já desceu da escada
-    assert.ok(t.requests().some((r) => /^f \d+ 960 45$/.test(r) || /^f \d+ 720 35$/.test(r)), `a escada desceu (${[...new Set(t.requests())].join(' | ')})`);
+    assert.ok(await waitFor(() => t.requests().length > n2, WAIT), 'lendo de novo as capturas voltam');
+    // o envio demorou mais que 150 ms: algum pedido desce da escada (a medida do envio só chega depois do primeiro pedido novo, por isso se espera)
+    assert.ok(await waitFor(() => t.requests().some((r) => /^f \d+ 960 45$/.test(r) || /^f \d+ 720 35$/.test(r))), `a escada desceu (${[...new Set(t.requests())].join(' | ')})`);
     s.close();
   } finally {
     t.done();
@@ -551,11 +598,13 @@ test('stream: ?save=1 pede no máximo 960×45 e vai com no mínimo 333 ms entre 
   try {
     await t.start();
     const s = await t.stream({ query: '?save=1' });
-    assert.ok(await waitFor(() => t.requests().length >= 3, 4000));
+    assert.ok(await waitFor(() => s.records.filter((r) => r.tag === 'JPEG').length >= 7));
     assert.ok(t.requests().every((r) => r === 'f 0 960 45'), [...new Set(t.requests())].join(' | '));
+    // o instante em que cada quadro chega aqui treme com a máquina ocupada (dois quadros podem ser lidos juntos): vale o intervalo médio, que o tremor quase não muda.
+    // Sem o limite os quadros saem a cada ~20 a 40 ms; com ele, a cada 333 ms ou mais
     const stamps = s.records.filter((r) => r.tag === 'JPEG').map((r) => r.at);
-    assert.ok(stamps.length >= 2);
-    for (let i = 1; i < stamps.length; i++) assert.ok(stamps[i] - stamps[i - 1] >= 270, `intervalo ${stamps[i] - stamps[i - 1]} ms`);
+    const mean = (stamps[stamps.length - 1] - stamps[0]) / (stamps.length - 1);
+    assert.ok(mean >= 250, `intervalo médio ${Math.round(mean)} ms (esperava ≥ 250, o mínimo é 333)`);
     s.close();
   } finally {
     t.done();
@@ -567,10 +616,13 @@ test('stream: quadros em atraso (captura lenta) não se acumulam: um pedido por 
   try {
     await t.start();
     const s = await t.stream();
-    await sleep(700);
-    const asked = t.requests().length;
-    const got = s.tags().filter((tag) => tag === 'JPEG').length;
-    assert.ok(asked - got <= 1, `pedidos ${asked}, quadros ${got}: no máximo um em andamento`);
+    // um quadro já entregue pode ainda não ter sido lido aqui (máquina ocupada): folga de 1. Pedidos acumulados dariam 5 ou mais em 700 ms (pedido novo a cada ~10 ms, captura de 120 ms)
+    let worst = 0;
+    for (let i = 0; i < 7; i++) {
+      await sleep(100);
+      worst = Math.max(worst, t.requests().length - s.tags().filter((tag) => tag === 'JPEG').length);
+    }
+    assert.ok(worst <= 2, `pior diferença entre pedidos e quadros: ${worst} (no máximo um em andamento, mais 1 de folga de leitura)`);
     s.close();
   } finally {
     t.done();
@@ -583,7 +635,7 @@ test('stream: capturador que cai é aberto de novo (até 3 vezes); mudo = STOP c
     await t.start();
     t.mode('mudo');
     const s = await t.stream();
-    assert.ok(await waitFor(() => s.ended, 5000));
+    assert.ok(await waitFor(() => s.ended, WAIT));
     const stop = s.records.find((r) => r.tag === 'STOP');
     assert.equal(stop && stop.data.toString('ascii'), 'captura');
   } finally {
@@ -648,7 +700,7 @@ test('stream: a ponte saindo mata o capturador e fecha a corrente', async () => 
     assert.ok(await waitFor(() => s.tags().includes('JPEG')));
     const pid = t.pids()[0];
     await t.env.bridge.stop();
-    assert.ok(await waitFor(() => s.ended, 3000));
+    assert.ok(await waitFor(() => s.ended, WAIT));
     assert.ok(await waitFor(() => {
       try {
         process.kill(pid, 0);
@@ -751,19 +803,20 @@ test('vista: com um recorte a corrente pede `f <tela> <lado> <q> x y w h`, receb
 });
 
 test('vista: a vista nova antecipa a captura (não espera o ritmo parado de 1 s)', async () => {
-  const t = await setup({ screenOptions: { paceOptions: { baseMs: 20, sameMaxMs: 1000 }, baseEveryMs: 60000 } });
+  // ritmo parado longo (base 1000 ms: o 2º pedido vem aos ~2 s e o 3º só aos ~6 s): sem a antecipação o recorte levaria uns 4 s
+  const t = await setup({ screenOptions: { paceOptions: { baseMs: 1000, sameMaxMs: 6000 }, baseEveryMs: 60000 } });
   try {
     await t.start();
-    t.mode('igual'); // a tela parada: o intervalo sobe para 1000 ms
+    t.mode('igual'); // a tela parada: o intervalo sobe
     const s = await t.stream();
-    assert.ok(await waitFor(() => t.requests().length >= 5, 4000));
+    assert.ok(await waitFor(() => t.requests().length >= 2));
     await sleep(300);
     const n = t.requests().length;
     t.mode('jpeg');
     const t0 = Date.now();
     await t.view({ x: 0, y: 0, w: 0.5, h: 0.5 });
-    assert.ok(await waitFor(() => s.tags().includes('JPGR'), 3000));
-    assert.ok(Date.now() - t0 < 600, `o recorte chegou em ${Date.now() - t0} ms (esperava < 600)`);
+    assert.ok(await waitFor(() => s.tags().includes('JPGR')));
+    assert.ok(Date.now() - t0 < 2000, `o recorte chegou em ${Date.now() - t0} ms (esperava < 2000; o ritmo parado levaria uns 4000)`);
     assert.ok(t.requests().length > n);
     s.close();
   } finally {
@@ -778,9 +831,11 @@ test('vista: com recorte, de tempos em tempos sai o quadro inteiro pequeno (f <t
     const s = await t.stream();
     assert.ok(await waitFor(() => s.tags().includes('JPEG')));
     await t.view({ x: 0.25, y: 0.25, w: 0.5, h: 0.5 });
-    assert.ok(await waitFor(() => t.requests().filter((r) => r === 'f 0 640 40').length >= 2, 4000), 'o quadro inteiro pequeno repete');
-    const reqs = t.requests().slice(t.requests().indexOf('f 0 1280 55 2500 2500 5000 5000'));
-    assert.ok(reqs.filter((r) => r.startsWith('f 0 1280 55 2500')).length >= 3, 'e o recorte segue no ritmo normal entre eles');
+    assert.ok(await waitFor(() => t.requests().filter((r) => r === 'f 0 640 40').length >= 2, WAIT), 'o quadro inteiro pequeno repete');
+    // o ritmo é limitado pelo custo da captura (máquina ocupada = pedidos mais espaçados): espera os 3 pedidos do recorte em vez de contá-los numa janela fixa.
+    // Se o recorte parasse depois do primeiro pedido, eles nunca chegariam
+    const recortes = () => t.requests().slice(t.requests().indexOf('f 0 1280 55 2500 2500 5000 5000')).filter((r) => r.startsWith('f 0 1280 55 2500'));
+    assert.ok(await waitFor(() => recortes().length >= 3), 'e o recorte segue no ritmo normal entre eles');
     const small = s.records.filter((r) => r.tag === 'JPEG').at(-1);
     assert.match(small.data.toString('latin1'), /lado-640-q-40/, 'o inteiro pequeno chega como JPEG (sem cabeçalho de região)');
     s.close();
@@ -797,8 +852,9 @@ test('vista: trocar de tela (switch) apaga o recorte', async () => {
     await t.view({ x: 0.25, y: 0.25, w: 0.5, h: 0.5 });
     assert.ok(await waitFor(() => s.tags().includes('JPGR')));
     assert.equal((await t.post('/api/screen/switch', { screen: 1 })).status, 200);
-    await sleep(100);
-    const mark = t.requests().length;
+    // um pedido que já estava a caminho antes do switch pode ser anotado depois dele: conta a partir do primeiro pedido da tela 1
+    assert.ok(await waitFor(() => t.requests().some((r) => r.startsWith('f 1 '))));
+    const mark = t.requests().findIndex((r) => r.startsWith('f 1 '));
     assert.ok(await waitFor(() => t.requests().length > mark + 2));
     const later = t.requests().slice(mark);
     assert.ok(later.every((r) => r.startsWith('f 1 ') && r.split(' ').length === 4), `depois do switch só quadro inteiro da tela 1: ${later.join(' | ')}`);

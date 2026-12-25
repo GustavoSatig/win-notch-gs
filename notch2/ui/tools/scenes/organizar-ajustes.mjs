@@ -31,7 +31,7 @@ export default function scenes(ctx) {
   const DOCK_PLACEMENT = { dx: 0, floating: true, up: true, dragging: false, moved: false, layout: 'dock', edgeGap: 6 }
   const IDLE = [SESSIONS[1]]
   const DOCK_ALL = { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: false, openFirst: true, tray: true, trayMenu: true, edge: 'bottom' }
-  const WIN_KEY = { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, pauseAnticheat: true }
+  const WIN_KEY = { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, tasks: true, altTab: false, pauseAnticheat: true }
   const layoutOf = (docked, themeId, over = {}) => ({
     ...SETTINGS, layout: docked ? 'dock' : 'notch', variant: { notch: 'strip', dock: 'full' }, hideTaskbar: { notch: true, dock: false },
     keyOsd: true, winKey: WIN_KEY, ...styleOf(themeId), ...over, dock: { ...DOCK_ALL, ...(over.dock || {}) },

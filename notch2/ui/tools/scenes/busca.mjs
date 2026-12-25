@@ -9,7 +9,7 @@ export default function scenes(ctx) {
   const sent = (type) => evaluate(`window.__sent.filter((m) => m.type === ${JSON.stringify(type)})`)
   const clearSent = () => evaluate('window.__sent.length = 0')
   // Mensagens de rotina da aba (ligar a leitura, pedir ícones, teclado): fora da conta de "o que o comando mandou"
-  const QUIET = ['deviceWatch', 'keyboard', 'panel', 'shellAck', 'bounds', 'appsWatch', 'dockWatch', 'appIcons', 'icons']
+  const QUIET = ['deviceWatch', 'keyboard', 'panel', 'shellAck', 'bounds', 'appsWatch', 'dockWatch', 'appIcons', 'icons', 'sysIcons']
   const caps = (map, platform = 'windows') => ({ type: 'capabilities', platform, shell: platform === 'linux' ? 'electron' : 'wpf-webview2', hostVersion: 'preview', caps: map })
   // O que o host Linux manda em `capabilities` (igual a notch2/linux/capabilities.js)
   const LINUX_CAPS = { avell: false, fps: false, claudeDesktop: false, taskbar: false, appBar: true, dockTop: false, dockThumbs: false, dockBadges: false, startup: false, background: false, winKey: false, micKey: false, tray: false, docker: false, work: false, printer: false, wifiJoin: true, perMonitorDpi: false, bluetooth: true, dock: true, gameMode: true, gpu: false, aiChat: true, fileSearch: false }
@@ -243,7 +243,7 @@ export default function scenes(ctx) {
       await run('> gerenciador', (m) => m.length === 1 && m[0].type === 'launch' && m[0].target === 'taskmgr')
       await run('> recortar', (m) => m.length === 1 && m[0].type === 'launch' && m[0].target === 'snip')
       await run('> configuracoes do sistema', (m) => m.length === 1 && m[0].type === 'launch' && m[0].target === 'settings')
-      await run('> silenciar', (m) => m.length === 1 && m[0].type === 'mute' && m[0].on === true)
+      await run('> silenciar o som', (m) => m.length === 1 && m[0].type === 'mute' && m[0].on === true)
       const dock = await run('> dock', (m) => m.length === 1 && m[0].type === 'notchConfigSave' && m[0].layout === 'dock', 'Virar dock')
       void dock
       // abrem outra parte do notch: o painel continua aberto na aba certa

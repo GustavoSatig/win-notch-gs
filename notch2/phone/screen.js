@@ -351,6 +351,12 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
     return createCapturer(child);
   }
 
+  /** O capturador respondeu STOP. O capturador também confere o prazo: se ele venceu no meio do pedido, o motivo é o prazo (o celular mostra "acabou o tempo"), não "parada" */
+  function endByCapturerStop(s, tellHost) {
+    if (now() >= s.untilMs) return endSession('prazo', false);
+    endSession('capturador parou', tellHost);
+  }
+
   /** Fecha a sessão daqui (mata o capturador). `tellHost`: pede ao host para cortar também (o tela.ativa some e o chip do notch com ele). `stopTag`: motivo do STOP da corrente (padrão: pelo motivo da sessão) */
   function endSession(reason, tellHost, stopTag) {
     const s = session;
@@ -410,7 +416,7 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
         return refuse(409, 'bloqueada');
       case 'STOP':
         // o capturador parou: com o tela.ativa ainda lá o host não cortou (ele que decidiu sair), então o host é avisado
-        endSession('capturador parou', fs.existsSync(authFile));
+        endByCapturerStop(s, fs.existsSync(authFile));
         return refuse(409, 'parada');
       default:
         return refuse(502, 'captura');
@@ -635,7 +641,7 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
             write(record('LOCK'));
           }
         } else if (reply.tag === 'STOP') {
-          return void endSession('capturador parou', false); // arquivo apagado, vencido ou Modo Jogo: o host já cortou
+          return void endByCapturerStop(s, false); // arquivo apagado, vencido ou Modo Jogo: o host já cortou
         } else {
           captured(false);
           if (++errors >= STREAM_ERRORS_MAX) {
@@ -803,7 +809,7 @@ function createScreen({ paths, ask, now = Date.now, log = () => {}, isAlive, isG
         if (reply.tag === 'SAME') return { status: 204 };
         if (reply.tag === 'LOCK') return refuse(409, 'bloqueada');
         if (reply.tag === 'STOP') {
-          endSession('capturador parou', false); // arquivo apagado, vencido ou Modo Jogo: o host já cortou
+          endByCapturerStop(s, false); // arquivo apagado, vencido ou Modo Jogo: o host já cortou
           return refuse(409, 'parada');
         }
         return refuse(502, 'captura');

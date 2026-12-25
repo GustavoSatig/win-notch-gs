@@ -1,6 +1,6 @@
 # Plano: Antes da 0.10.0
 
-> **Estado (25/12/2026): feito.** As quatro fases estão na main; falta a rodada no notch real (§8). Vale sobre qualquer status abaixo.
+> **Estado (25/12/2026): feito.** Saiu na v0.10.0. O que falta ver no uso de verdade está no quadro, em "Esperando você". Vale sobre qualquer status abaixo.
 
 > Escrito em 25/12/2026, base `main` em `3dfcdc4`. Só leitura: nada foi alterado nem buildado.
 > **[V]** = conferido no código, nesta máquina ou no link. **[S]** = suposição, conferir antes de depender.

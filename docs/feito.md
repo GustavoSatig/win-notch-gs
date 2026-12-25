@@ -14,7 +14,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | 0.7.0 | 20/12/2026 | Instalar com um comando, desligar pelo notch, aba Controle editável |
 | 0.8.0 | 21/12/2026 | Celular mais firme e desempenho |
 | 0.9.0 | 24/12/2026 | Os dois ao mesmo tempo, visual novo, cartão do Claude, lembretes |
-| 0.10.0 | ainda não saiu | Perfis, mão rápida, entradas, avisos e Linux em outros desktops |
+| 0.10.0 | 25/12/2026 | Perfis, mão rápida, entradas, avisos e Linux em outros desktops |
 
 ## Notch e painel
 
@@ -40,8 +40,8 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Modo fino | O notch fechado pode ficar bem fino, quase só uma linha. | 0.6.0 | e6b2247 | [notch inteiro](planos/celular-notch-inteiro.md) |
 | Organização das abas | Cada coisa passou a ter um lugar só nas abas e nos Ajustes. | 0.6.0 | d9408a6, a37b2e2, 9358e3c | [organização das abas](planos/organizacao-abas.md) |
 | Uso, limite e bateria num relance | O notch fechado mostra uso e limite num só indicador, e a bateria quando sai da tomada; falta testar. | 0.7.0 | 58dcf80, ec75db4 | [acabamento](planos/acabamento-final.md) |
-| O que mudou | Depois de atualizar, um cartão mostra as novidades da versão; falta testar. | próxima | 5671a08 | [mão rápida](planos/mao-rapida.md) |
-| Reabrir na última aba | O painel volta como estava se reabrir em até 5 minutos, inclusive na mesma página dos Ajustes. | próxima | b25ef37 | [antes da 0.10.0](planos/antes-da-0-10.md) |
+| O que mudou | Depois de atualizar, um cartão mostra as novidades da versão. | 0.10.0 | 5671a08 | [mão rápida](planos/mao-rapida.md) |
+| Reabrir na última aba | O painel volta como estava se reabrir em até 5 minutos, inclusive na mesma página dos Ajustes. | 0.10.0 | b25ef37 | [antes da 0.10.0](planos/antes-da-0-10.md) |
 
 ## Claude
 
@@ -57,7 +57,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Uso por conta | O uso aparece separado para cada conta. | 0.6.0 | 98ee8c7 | [uso por conta](planos/uso-por-conta.md) |
 | Uso ao vivo | O número do uso se atualiza sozinho, sem gastar cota. | 0.6.0 | dc0f924 | [uso ao vivo](planos/claude-uso-ao-vivo.md) |
 | Cartão que resolve mais (4 partes) | Ler e aprovar o plano, negar com motivo, saber quando o limite volta, permitir sempre, ver comando perigoso e responder por atalho; falta testar. | 0.9.0 | f5a77fd, 44196c4, 6fa684c, fe380ff | [cartão do Claude](planos/claude-cartao.md) |
-| Responder pergunta pelo teclado | Ctrl+Alt da esquerda e o número da opção respondem a pergunta sem o mouse; falta testar. | próxima | bae20d3 | [mão rápida](planos/mao-rapida.md) |
+| Responder pergunta pelo teclado | Ctrl+Alt da esquerda e o número da opção respondem a pergunta sem o mouse; falta testar. | 0.10.0 | bae20d3 | [mão rápida](planos/mao-rapida.md) |
 
 ## Música e som
 
@@ -68,8 +68,8 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Aviso das teclas | As teclas de volume mostram o aviso do próprio notch no lugar do aviso do Windows. | 0.6.0 | 8414d11 | [aviso das teclas](planos/aviso-volume-brilho.md) |
 | Mudar o microfone | Um atalho corta o microfone, com aviso e indicador no notch; falta testar. | 0.9.0 | a396784 | [notch mais vivo](planos/notch-mais-vivo.md) |
 | Música nova e que responde | A música ganhou tela própria com a cor da capa, onda que se arrasta e barras que seguem o som; falta testar. | 0.9.0 | 4f23866, 0c7887a | [notch mais vivo](planos/notch-mais-vivo.md) |
-| Roda do mouse no volume | Girar a roda em cima do notch muda o volume; falta testar. | próxima | 0f375f8 | [mão rápida](planos/mao-rapida.md) |
-| Dois dedos trocam a música | Deslizar dois dedos para o lado no cartão da música troca a faixa; falta testar. | próxima | 1b961a2 | [mão rápida](planos/mao-rapida.md) |
+| Roda do mouse no volume | Girar a roda em cima do notch muda o volume; falta testar. | 0.10.0 | 0f375f8 | [mão rápida](planos/mao-rapida.md) |
+| Dois dedos trocam a música | Deslizar dois dedos para o lado no cartão da música troca a faixa; falta testar. | 0.10.0 | 1b961a2 | [mão rápida](planos/mao-rapida.md) |
 
 ## Controle e conexões
 
@@ -90,7 +90,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | App de cada botão e blocos largos | Cada botão abre o app que você escolher e os blocos podem crescer ou encolher; falta testar. | 0.9.0 | 268eb1f, 083917e, 4754740 | [central configurável](planos/central-configuravel.md) |
 | VPNs (partes 1, 2, 3, 5 e 6 de 6) | Ver todas as VPNs, ligar e desligar o OpenVPN e ter o aviso no jogo, no dock e no celular; falta testar. | 0.9.0 | e503be8, 23f6ea8, 84169b4, aebf6b9, 26dcb61 | [VPNs](planos/vpns.md), [tela das VPNs](planos/vpns-tela.md) |
 | Brilho do monitor externo (parte 1 de 3) | Uma sonda só de leitura descobre se o monitor aceita mudar o brilho. | 0.9.0 | f7853e8 | [brilho](planos/brilho-externo.md) |
-| Aviso "a VPN caiu" | Um cartão e uma linha no sino quando o FortiClient ou o OpenVPN cai sem você pedir; falta testar. | próxima | 6dd94dd | [antes da 0.10.0](planos/antes-da-0-10.md) |
+| Aviso "a VPN caiu" | Um cartão e uma linha no sino quando o FortiClient ou o OpenVPN cai sem você pedir; falta testar. | 0.10.0 | 6dd94dd | [antes da 0.10.0](planos/antes-da-0-10.md) |
 
 ## Dock e janelas
 
@@ -129,7 +129,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Mais gestos | Novos gestos do Neko, com um teste deles nos Ajustes. | 0.6.0 | 9d19a92, 83a4eb8, 2987542 | [Neko novo](planos/neko-novo.md) |
 | Movimento novo e de relance | O notch se move com mais suavidade e as abas e os agentes são entendidos num olhar; falta testar. | 0.9.0 | 7bb596d, 7275e1a | [notch mais vivo](planos/notch-mais-vivo.md) |
 | Temas e vidro fosco | Temas, cor de destaque, nível de movimento e vidro fosco com as cores do papel de parede. | 0.9.0 | ad68fcf, 57a2962 | [notch mais vivo](planos/notch-mais-vivo.md) |
-| Neko acenando | O Neko acena uma vez por dia quando aparece. | próxima | 8f3abd1 | [mão rápida](planos/mao-rapida.md) |
+| Neko acenando | O Neko acena uma vez por dia quando aparece. | 0.10.0 | 8f3abd1 | [mão rápida](planos/mao-rapida.md) |
 
 ## Celular
 
@@ -147,7 +147,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Telas do app consertadas | Interruptores, cartões e a tela de Energia não se espremem nem ficam pretos. | 0.6.0 | a297076, b64a268, cc98f44, bc0a455, 9b91139 | — |
 | Conexão firme e app melhor (7 partes) | A conexão não cai à toa, a tela do computador fica fluida, com zoom nítido e sessão mais longa; falta testar. | 0.8.0 | 2f8f341, b2a7be1, e7f97a4, 01b0532, 9fbe6ce, 91e74ec, b4843d1 | [conexão](planos/celular-conexao.md) |
 | Ajustes pelo celular | Mudar tamanho, tema, Neko e indicadores do computador pelo celular; falta testar. | 0.9.0 | 66aaa9b, 010eba2 | [ajustes pelo celular](planos/celular-ajustes.md) |
-| Bateria do celular no notch | O nível da bateria na aba Controle, com a hora da leitura, enquanto o app está aberto no Android; falta testar. | próxima | 44fd7fe | [antes da 0.10.0](planos/antes-da-0-10.md) |
+| Bateria do celular no notch | O nível da bateria na aba Controle, com a hora da leitura, enquanto o app está aberto no Android; falta testar. | 0.10.0 | 44fd7fe | [antes da 0.10.0](planos/antes-da-0-10.md) |
 
 ## Avisos, foco e entradas
 
@@ -157,16 +157,16 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Discreto em chamada | Os avisos ficam discretos enquanto você está numa chamada; falta testar. | 0.7.0 | 36cddfe | [acabamento](planos/acabamento-final.md) |
 | Lembretes com soneca | Criar lembretes pelo notch e adiar quando avisarem; falta testar no uso. | 0.9.0 | 0f06007 | [notch mais vivo](planos/notch-mais-vivo.md) |
 | Avisos empilhados | Vários pedidos ao mesmo tempo aparecem em pilha; falta testar. | 0.9.0 | fe72a5a | [notch mais vivo](planos/notch-mais-vivo.md) |
-| Silêncio por 1 hora | Um clique cala o som e guarda os avisos no sino. | próxima | 78badd3 | [avisos e tempo](planos/avisos-e-tempo.md) |
-| Foco 25/5 e timer | Ciclos de foco e pausa, timer e o Foco do Windows ligados juntos; falta testar. | próxima | 5d563de | [avisos e tempo](planos/avisos-e-tempo.md) |
-| Aviso vindo de script | Um script seu mostra um cartão no notch quando termina. | próxima | b434f7c | [entradas](planos/entradas.md) |
-| Print vira cartão | Um print novo vira um cartão para copiar o caminho, mandar ao celular ou abrir; falta testar. | próxima | 3dca5f5, b13f546 | [entradas](planos/entradas.md) |
+| Silêncio por 1 hora | Um clique cala o som e guarda os avisos no sino. | 0.10.0 | 78badd3 | [avisos e tempo](planos/avisos-e-tempo.md) |
+| Foco 25/5 e timer | Ciclos de foco e pausa, timer e o Foco do Windows ligados juntos; falta testar. | 0.10.0 | 5d563de | [avisos e tempo](planos/avisos-e-tempo.md) |
+| Aviso vindo de script | Um script seu mostra um cartão no notch quando termina. | 0.10.0 | b434f7c | [entradas](planos/entradas.md) |
+| Print vira cartão | Um print novo vira um cartão para copiar o caminho, mandar ao celular ou abrir; falta testar. | 0.10.0 | 3dca5f5, b13f546 | [entradas](planos/entradas.md) |
 
 ## Perfis
 
 | Fase | O que faz | Versão | Commit | Plano |
 | :--- | :--- | :--- | :--- | :--- |
-| Perfis (5 partes) | Guardar os ajustes em perfis, trocar num clique ou pela busca, trocar sozinho e levar para outro computador; falta testar. | próxima | 199c00d, e00b2f6, 3bd3de2, d258303, 90fe292, 21d776a | [perfis](planos/perfis.md) |
+| Perfis (5 partes) | Guardar os ajustes em perfis, trocar num clique ou pela busca, trocar sozinho e levar para outro computador; falta testar. | 0.10.0 | 199c00d, e00b2f6, 3bd3de2, d258303, 90fe292, 21d776a | [perfis](planos/perfis.md) |
 
 ## Jogo, energia e desempenho
 
@@ -178,7 +178,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Desligar pelo notch (3 partes) | Suspender, hibernar, reiniciar e desligar pelos menus do notch; falta testar. | 0.7.0 | 2792d92, cfb55e1, 038ac82, 14ee3ee | [acabamento](planos/acabamento-final.md) |
 | Notch que quase não gasta (6 partes) | O notch gasta bem menos fechado, em jogo, em tela cheia e no Linux; falta testar. | 0.8.0 | b57e1b9, 967568c, 3e07b7c, 46fa2b7, 77f61a8, b3c5f2b | [desempenho](planos/desempenho.md), [ondas](planos/ondas-celular-desempenho.md) |
 | Modo Jogo abre apps | Ao ligar o Modo Jogo, a Steam e a FACEIT (ou o que você escolher) abrem juntas; falta testar. | 0.9.0 | 0fdff40, b2c9cb9 | [Modo Jogo](planos/modo-jogo-apps.md) |
-| Atalho do Modo Jogo | Ctrl+Alt+J duas vezes liga o Modo Jogo; o primeiro aperto só avisa quantos apps fecha; falta testar. | próxima | bdc7d84, 5797515 | [antes da 0.10.0](planos/antes-da-0-10.md) |
+| Atalho do Modo Jogo | Ctrl+Alt+J duas vezes liga o Modo Jogo; o primeiro aperto só avisa quantos apps fecha; falta testar. | 0.10.0 | bdc7d84, 5797515 | [antes da 0.10.0](planos/antes-da-0-10.md) |
 
 ## Chat, Trabalho e Impressora
 
@@ -194,7 +194,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | :--- | :--- | :--- | :--- | :--- |
 | Notch no Linux | O notch, o dock e o Modo Jogo no Linux, com i3 e Cinnamon em X11. | 0.5.0 | 8adf9a5, 0404508, 2cb1fe7 | [Linux](planos/fase-linux.md) |
 | Diagnóstico no Linux | Um comando mostra o que falta no Linux, e o clique no i3 não joga o mouse para outro monitor. | 0.5.1 | 822ec34, 8aeae4f, 24ad688 | — |
-| Outros desktops (4 partes) | Diagnóstico claro, teste em sete gerenciadores de janelas e o notch certo em cada desktop; falta testar num desktop completo. | próxima | 73c09d2, 487da52, b4b37c6, d4d5aa6, b61b2b6, 97e22f9, d207d25, 6cc47c3 | [outros desktops](planos/linux-outros-desktops.md) |
+| Outros desktops (4 partes) | Diagnóstico claro, teste em sete gerenciadores de janelas e o notch certo em cada desktop; falta testar num desktop completo. | 0.10.0 | 73c09d2, 487da52, b4b37c6, d4d5aa6, b61b2b6, 97e22f9, d207d25, 6cc47c3 | [outros desktops](planos/linux-outros-desktops.md) |
 
 ## Instalador e versões
 
@@ -214,6 +214,6 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Pente fino | Um relatório único de duplicados, pendências e decisões. | 0.6.0 | 2922eb2 | [pente fino](planos/pente-fino.md) |
 | Faxina dos docs | O quadro virou a fonte única do roteiro. | 0.6.0 | 55dc3f4 | — |
 | Planejador e executoras | As regras de como planejar e implementar o projeto. | 0.6.0 | fcb020e, 01d2eb2, b0c3916 | — |
-| Documentação num lugar só | Um índice, um quadro curto do que falta e uma lista do que já existe. | próxima | 2b16995 | [documentação](planos/documentacao-unica.md) |
-| Só Notch, sem o número | O produto se chama Notch em tudo o que alguém lê: janelas, atalhos, instalador, Ajustes e documentos. | próxima | c6a7de7 | [nome](planos/nome-notch.md) |
-| Testes que falhavam à toa | Os testes de tempo passam com a máquina cheia; de brinde, a tela no celular diz que o tempo acabou, em vez de "parada". | próxima | 52a1e25 | — |
+| Documentação num lugar só | Um índice, um quadro curto do que falta e uma lista do que já existe. | 0.10.0 | 2b16995 | [documentação](planos/documentacao-unica.md) |
+| Só Notch, sem o número | O produto se chama Notch em tudo o que alguém lê: janelas, atalhos, instalador, Ajustes e documentos. | 0.10.0 | c6a7de7 | [nome](planos/nome-notch.md) |
+| Testes que falhavam à toa | Os testes de tempo passam com a máquina cheia; de brinde, a tela no celular diz que o tempo acabou, em vez de "parada". | 0.10.0 | 52a1e25 | — |

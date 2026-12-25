@@ -1271,3 +1271,11 @@ Rodada pelo clone (host 0.9.0 + main), sem erro no `notch2.log`. Plano [`antes-d
 - **Pacote:** `montar-pacote.ps1` (191 arquivos, 1,8 MB) e `pacote-windows.smoke.ps1` ok; o `Instalar-Notch.exe` montado aqui diz "Notch", "Instalador do Notch", 0.10.0. No GitHub, os testes da janela e do instalador do Linux passaram com o nome novo.
 - **Para publicar:** gerar as notas com `scripts/notas-release.mjs 0.10.0`, tirar o jeito 2 (Win+R; o ensaio no Avell não foi feito), criar a tag `v0.10.0` e a release "Notch v0.10.0"; depois trocar "próxima" por 0.10.0 no `feito.md`.
   → desfazer: reverter o commit da versão (nada foi publicado)
+
+## 25/12/2026 (ThinkPad): Release v0.10.0
+- Publicada com o ok do Gustavo: tag `v0.10.0` no commit `9260587`, release "Notch v0.10.0", a primeira com o nome novo. As notas saíram sem o jeito do Win+R (falta o ensaio no Avell).
+- **Workflow:** os 7 jobs passaram; os 7 anexos baixados conferem com os `.sha256`, e o `instalar.ps1` é igual ao da tag.
+- **Atualização de verdade no ThinkPad:** 0.9.0 → 0.10.0 pelo botão do Sobre, em menos de 20 s; o notch reabriu sozinho e mostrou "Notch atualizado para a 0.10.0 · 11 novidades". Atalhos, tarefa do logon e Aplicativos instalados dizem "Notch"; `notch` do `config.json`, `apps.json` e hooks do Claude iguais; log sem erro.
+- **Armadilha:** o PowerShell aberto pelo Claude Desktop lê uma cópia própria do registro do usuário e ainda mostrava "Notch 2.0 0.9.0" em Aplicativos instalados. O valor real se lê pelo WMI (`StdRegProv` em `HKEY_USERS\<SID>`).
+- **Falta (Gustavo):** os testes de uso real do quadro e o ensaio do exe no Avell.
+  → desfazer: notch com `instalar.ps1 -Versao 0.9.0`; não se troca anexo de tag publicada: corrigiu, sai v0.10.1

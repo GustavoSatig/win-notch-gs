@@ -4,11 +4,7 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 ## Fazendo agora
 
-O que o Gustavo pediu em 25/12 já entrou. Falta publicar.
-
-| Fase | Sessão | Situação |
-| :--- | :--- | :--- |
-| Versão 0.10.0 | — | pronta (versão, pacote, notas e testes); publicar só com o ok do Gustavo |
+Nada em andamento. A `v0.10.0` saiu em 25/12/2026.
 
 ## Próximas
 
@@ -31,7 +27,7 @@ Depende de um passo seu antes de poder continuar.
 
 ## Esperando você
 
-Testes que só você faz. A data é a do registro no `LOG.md`. O que entrou depois da 0.9.0 só chega ao notch instalado com a 0.10.0; para testar antes, abra pelo `Notch.cmd` do clone.
+Testes que só você faz. A data é a do registro no `LOG.md`. Tudo aqui já está na 0.10.0, instalada no ThinkPad em 25/12.
 
 ### ThinkPad
 
@@ -55,7 +51,6 @@ Testes que só você faz. A data é a do registro no `LOG.md`. O que entrou depo
 - Print de verdade com Win+Shift+S, o botão Abrir e mandar ao celular (24/12).
 - Perfis: clicar na aba, medir a troca com a máquina livre, trocar de rede e de monitor e jogo em tela cheia (24/12).
 - Foco: suspender o PC no meio de um e ligar o Foco pelo Windows (24/12).
-- Cartão "O que mudou" depois de uma atualização de verdade (24/12).
 - Rodar `notch2/phone/testes/capturador-real.test.ps1` olhando para a tela, porque mexe no mouse de verdade (21/12).
 
 ### Avell

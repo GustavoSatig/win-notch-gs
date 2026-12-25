@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { SettingsGeneral } from './settings-general'
 import { SettingsMode } from './settings-mode'
 import { SettingsDock } from './settings-dock'
@@ -29,6 +29,8 @@ interface SettingsViewProps {
   onChange: (next: NotchSettings) => void
   /** página aberta primeiro (padrão: Geral) */
   initialPage?: SettingsPage
+  /** avisa a página que a tela mostra (ao abrir e a cada troca); o notch guarda para reabrir nela */
+  onPage?: (page: SettingsPage) => void
   usage: UsageApi
   /** segura o painel aberto enquanto digita na busca */
   onTyping?: (typing: boolean) => void
@@ -37,7 +39,7 @@ interface SettingsViewProps {
 const noTyping = () => {} // referência fixa: o hook do campo de texto desliga o teclado quando a função muda
 
 // Tela de Ajustes do notch (engrenagem do cabeçalho): busca e coluna de páginas à esquerda, a página (ou os resultados da busca) à direita; cada mudança salva na hora
-export function SettingsView({ settings, onChange, initialPage = 'general', usage, onTyping }: SettingsViewProps) {
+export function SettingsView({ settings, onChange, initialPage = 'general', onPage, usage, onTyping }: SettingsViewProps) {
   const canWinKey = useCan('winKey') // a captura da tecla Win
   const canKeyOsd = useCan('keyOsd') // o aviso próprio das teclas de volume
   const canMicKey = useCan('micKey') // o atalho do mudo do microfone
@@ -60,6 +62,9 @@ export function SettingsView({ settings, onChange, initialPage = 'general', usag
   const pages = navPages(hidden)
   const [pageRaw, setPage] = useState<SettingsPage>(initialPage)
   const page: SettingsPage = hidden.includes(pageRaw) ? 'general' : pageRaw
+  useEffect(() => {
+    onPage?.(page)
+  }, [onPage, page])
   // soma a cada clique na coluna: a página remonta (fecha folha e volta à primeira aba), inclusive a que já está aberta
   const [nonce, setNonce] = useState(0)
   const owner = navOwner(page)

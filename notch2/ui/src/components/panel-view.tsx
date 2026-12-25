@@ -79,6 +79,8 @@ export interface PanelViewProps {
   windowThumbs: ReturnType<typeof useWindowThumbs>
   /** aberta pelo botão do dock: sem a visão do host, a do Windows toma o lugar */
   settingsPage: { page: SettingsPage; key: number }
+  /** a página dos Ajustes que a tela mostra agora (o notch guarda para reabrir nela) */
+  onSettingsPage: (page: SettingsPage) => void
   openSettings: (page?: SettingsPage) => void
   openPart: (target: PanelTarget) => void
   closePanel: () => void
@@ -169,7 +171,7 @@ export function PanelView(p: PanelViewProps) {
       case 'notices':
         return <NoticesView key={noticesRequest?.key ?? 0} notices={notices} now={clock} onJoinCall={agendaActions.joinCall} onOpenNews={() => { wantNewsList(); openPart({ settings: 'about' }) }} onBack={() => setNoticesOpen(false)} windows={can(capabilities, 'notifList')} request={noticesRequest} onClosePanel={closePanel} />
       case 'settings':
-        return <SettingsView key={settingsPage.key} settings={settings} onChange={saveSettings} initialPage={settingsPage.page} usage={usageState} onTyping={setTyping} />
+        return <SettingsView key={settingsPage.key} settings={settings} onChange={saveSettings} initialPage={settingsPage.page} onPage={p.onSettingsPage} usage={usageState} onTyping={setTyping} />
       case 'chat':
         return <ChatTab agenda={agenda} between={agendaBetween} agendaOn={active.agenda} notices={notices} sessions={sessions} usage={active.usage ? claudeUsage(usageState.sources) : null} now={clock} onTyping={setTyping} chat={chat} />
       case 'work':

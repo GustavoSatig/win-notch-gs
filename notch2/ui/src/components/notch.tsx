@@ -127,6 +127,7 @@ import { MotionContext, useResolvedMotion } from '../hooks/use-motion-level'
 import { LookContext, lookView, useApplyLook } from '../hooks/use-look'
 import { GlassContext, useWallpaperFeed } from '../hooks/use-wallpaper'
 import { visibleTabs, type Tab } from '../lib/panel-tabs'
+import { paneToOpen, snapshotPane, type LastPane } from '../lib/last-pane'
 import { CLOSED_MIN_W, DONE_NEXT_W, NO_AUTO_OPEN, QUESTION_MAX_H, SIZES, THIN_ISLAND, THIN_WAKE_MS, quickMenuWidth, type Mode } from '../lib/notch-modes'
 import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, DOCK_WINDOW_MARGIN, dockJumpFit, dockMenuHeight, dockPeekSize, type DockEdge, type DockThumbSlot, type DockWindowAction } from '../lib/dock'
 import { GLOW_MARGIN, NEKO_SEAT, notchCenter } from '../lib/bounds'
@@ -230,7 +231,13 @@ export function Notch() {
   const pointerIn = useRef(false)
   const focusCheck = useRef<number | undefined>(undefined)
   // O que está na tela agora (o openPart lê daqui para saber se o pedido é da parte que já está aberta)
-  const shown = useRef({ open: false, settings: false, calendar: false, notices: false, windows: false, tab: 'now' as string, pane: 'windows' as string })
+  const shown = useRef({ open: false, settings: false, calendar: false, agents: false, media: false, notices: false, windows: false, tab: 'now' as Tab, pane: 'windows' as string })
+  // Reabrir na última aba: o que o painel mostrava quando fechou (só na memória: recarregar a página zera) e a página dos Ajustes que a tela dela mostra agora
+  const lastPane = useRef<LastPane | null>(null)
+  const settingsPageNow = useRef<SettingsPage | null>(null)
+  const onSettingsPage = useCallback((page: SettingsPage) => {
+    settingsPageNow.current = page
+  }, [])
   const queueSize = useRef(0)
 
   // Em chamada (outro app usando o microfone ou a câmera): é um dos motivos do silêncio (lib/quiet.ts, useQuiet mais abaixo). O que a chamada muda no pedido do Claude vem de `quiet.discreet` (lib/in-call.ts)
@@ -283,7 +290,15 @@ export function Notch() {
     setSettingsOpen(true)
   }, [])
 
+  // Guarda o que o painel mostra antes de fechar (nada se ele já está fechado: fechar de novo não renova a hora)
+  const rememberPane = useCallback(() => {
+    const v = shown.current
+    if (!v.open) return
+    lastPane.current = snapshotPane({ windows: v.windows, notices: v.notices, settings: v.settings, calendar: v.calendar, agents: v.agents, media: v.media, tab: v.tab, page: settingsPageNow.current }, Date.now())
+  }, [])
+
   const closePanel = useCallback(() => {
+    rememberPane()
     setOpen(false)
     closeMenu()
     setSettingsOpen(false)
@@ -297,11 +312,12 @@ export function Notch() {
     setKeyboardHint(false)
     heldOpen.current = false
     window.clearTimeout(focusCheck.current)
-  }, [closeMenu, dismissPeek])
+  }, [closeMenu, dismissPeek, rememberPane])
   // "Os dois": fecha o que está aberto numa janela só (o mouse saiu dela); o que está aberto na outra continua
   const closeSide = useCallback(
     (at: SurfaceId) => {
       if (panelAtRef.current === at) {
+        rememberPane()
         setOpen(false)
         setSettingsOpen(false)
         setCalendarOpen(false)
@@ -317,7 +333,7 @@ export function Notch() {
       if (menuAtRef.current === at) closeMenu()
       if (at === 'dock') dismissPeek()
     },
-    [closeMenu, dismissPeek],
+    [closeMenu, dismissPeek, rememberPane],
   )
   // Arrastar o notch: ao começar, cancela abertura e fechamento pendentes e fecha o painel
   const drag = useNotchDrag(() => {
@@ -819,6 +835,28 @@ export function Notch() {
     },
     [closeMenu, dismissPeek, open],
   )
+  // Abertura sem destino pedido (mouse na faixa, clique, mouse no dock ou no Neko): painel fechado volta ao que mostrava ao fechar, dentro de
+  // LAST_PANE_MS (lib/last-pane.ts), senão abre na Agora; já aberto não mexe (trocar de janela em "Os dois" continua no que está aberto)
+  const openLast = useCallback(
+    (at: SurfaceId = 'notch') => {
+      if (!shown.current.open) {
+        const want = paneToOpen(lastPane.current, Date.now())
+        setNoticesOpen(false)
+        setWindowsOpen(false)
+        setTab(want.tab)
+        if (want.sheet === 'settings') openSettings(want.page ?? 'general')
+        else {
+          setSettingsOpen(false)
+          // a tela que sumiu (Agenda desligada, música parou, sem agentes) não volta: fica só a aba
+          setCalendarOpen(want.sheet === 'calendar' && active.agenda)
+          setAgentsOpen(want.sheet === 'agents' && hasAgents && active.agents)
+          setMediaOpen(want.sheet === 'media' && active.media && media.length > 0)
+        }
+      }
+      openPanel(at)
+    },
+    [openPanel, openSettings, active.agenda, active.agents, active.media, media.length, hasAgents],
+  )
   // Aberto por um aviso do Claude (permissão / terminou): vai direto para a aba Agora, no notch
   const openNow = useCallback(() => {
     setTab('now')
@@ -879,7 +917,7 @@ export function Notch() {
     [openPart],
   )
   useEffect(() => {
-    shown.current = { open, settings: settingsOpen, calendar: calendarOpen, notices: noticesOpen, windows: windowsOpen, tab, pane: appsPane }
+    shown.current = { open, settings: settingsOpen, calendar: calendarOpen, agents: agentsShown, media: mediaShown, notices: noticesOpen, windows: windowsOpen, tab, pane: appsPane }
   })
   // Host pede para abrir uma parte (tecla Win): abre e confirma
   useEffect(
@@ -927,7 +965,7 @@ export function Notch() {
     if (!settingsLoaded) return
     // Abrir por clique: passar o mouse só acorda o Neko pendurado (exibição dinâmica)
     if (settings.openPanel === 'click' && mode !== 'hidden') return
-    openTimer.current = window.setTimeout(openPanel, mode === 'hidden' ? HIDDEN_WAKE_MS : mode === 'thin' ? THIN_WAKE_MS : OPEN_DELAY_MS)
+    openTimer.current = window.setTimeout(() => openLast(), mode === 'hidden' ? HIDDEN_WAKE_MS : mode === 'thin' ? THIN_WAKE_MS : OPEN_DELAY_MS)
   }
   const handleLeave = () => {
     pointerIn.current = false
@@ -961,7 +999,7 @@ export function Notch() {
   const openFromDock = (via?: 'hover') => {
     if (dragging || drag.started()) return
     if (via === 'hover' && suppressHoverOpen.current) return
-    openPanel(both ? 'dock' : 'notch')
+    openLast(both ? 'dock' : 'notch')
   }
   // Ação do dock que leva a outro app: fecha o cartão (o app aparece sem nada por cima) e trava a abertura por passar o mouse
   const leaveForApp = useCallback(() => {
@@ -1269,6 +1307,7 @@ export function Notch() {
           windowsView={windowsView}
           windowThumbs={panelOnDock ? windowThumbsDock : windowThumbs}
           settingsPage={settingsPage}
+          onSettingsPage={onSettingsPage}
           openSettings={openSettings}
           openPart={openPartInPanel}
           closePanel={closePanel}
@@ -1368,7 +1407,7 @@ export function Notch() {
                     if (dockNotice.kind === 'vpnGame') return // só informa: clicar dispensa
                     if (dockNotice.kind === 'done') openNow()
                     else if (dockNotice.kind === 'printer') openPart('printer')
-                    else openPanel()
+                    else openLast()
                   }}
                   onDismiss={dismissDockNotice}
                 />
@@ -1435,7 +1474,7 @@ export function Notch() {
   // Abrir por clique: clicar no notch fora dos botões abre o painel
   const onSurfaceClick = (event: ReactMouseEvent) => {
     if (open || settings.openPanel !== 'click' || !canOpenPanel || (docked && mode === 'closed') || (event.target as Element).closest(NO_DRAG)) return
-    openPanel()
+    openLast()
   }
   // Botão direito: menu rápido (não fecha mais o notch direto)
   // at = a janela em que se clicou ("Os dois"): o menu abre nela; de um clique no outro lado, ele muda de lado em vez de fechar
@@ -1445,6 +1484,7 @@ export function Notch() {
     window.clearTimeout(closeTimer.current)
     window.clearTimeout(dockCloseTimer.current)
     if (!both || panelAt === at) {
+      rememberPane()
       setOpen(false)
       setSettingsOpen(false)
     }

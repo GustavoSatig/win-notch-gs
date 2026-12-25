@@ -1228,3 +1228,12 @@
 - Pedido do Gustavo. **Notch:** 0.8.0 → 0.9.0 pelo `instalar.ps1` do pacote, em 20 s, sem pergunta; hash conferido, atalhos e hooks sem mudança, `config.json` e `apps.json` iguais, `notch2.log` sem erro. É a primeira atualização de verdade entre duas versões por pacote.
 - **Tailscale:** ligado com os mesmos comandos da chave do notch (`set --accept-dns=false` e `up`). A página do celular responde pelo endereço do Tailscale (200, certificado válido).
   → desfazer: Tailscale pela chave do notch; notch com `instalar.ps1 -Versao 0.8.0` (a pasta da 0.8.0 segue guardada)
+
+## 25/12/2026 (ThinkPad): três fases de antes da 0.10.0 juntadas
+Plano [`antes-da-0-10.md`](docs/planos/antes-da-0-10.md). Ainda não testadas no notch real (rodada única depois da bateria do celular).
+- **Notch › Reabrir na última aba** (`#147`, `b25ef37`): em até 5 min o painel volta na mesma aba, Agenda, Agentes, Música ou página dos Ajustes; depois abre na Agora. Destino pedido (tecla Win, chip, cartão do Claude) vence. Só na memória.
+- **Jogo › Atalho do Modo Jogo** (`#148`, `bdc7d84`): Ctrl+Alt+J duas vezes (400 ms a 5 s). O 1º aperto só avisa quantos apps fecha; só liga, nunca desliga; mesmas pausas do atalho do microfone. Chave `modoJogo › atalho`, ligada por padrão. Na junção (`5797515`): a coluna da direita passava 8 a 23 px da borda e agora cabe.
+- **Conexões › Aviso "a VPN caiu"** (`#149`, `6dd94dd`): FortiClient e OpenVPN, com o notch fechado, sem ficar lendo de tempos em tempos. Além do plano: se a rede sumiu e voltou, espera mais 10 s antes de avisar. OpenVPN com `persist-tun` pode não avisar.
+- **Cenas:** as três novas nunca tinham rodado; acertadas (cartão Hoje no lugar do botão da Agenda, sobra do sino). `vpn-jogo-notch` falhava também no build anterior, com a máquina cheia: agora conta o tempo desde o aviso.
+- **Testes:** interface 1628/0, lint e `tsc` limpos; host `vpn`, `modo-jogo-atalho`, `levar-ajustes`, `microfone`, `atalho-pedido`, `sono`, `cs-bundle` e `host-lint` ok; cenas novas e vizinhas sem ERRADO.
+  → desfazer: `git revert` do commit da fase

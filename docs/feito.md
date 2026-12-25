@@ -41,6 +41,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Organização das abas | Cada coisa passou a ter um lugar só nas abas e nos Ajustes. | 0.6.0 | d9408a6, a37b2e2, 9358e3c | [organização das abas](planos/organizacao-abas.md) |
 | Uso, limite e bateria num relance | O notch fechado mostra uso e limite num só indicador, e a bateria quando sai da tomada; falta testar. | 0.7.0 | 58dcf80, ec75db4 | [acabamento](planos/acabamento-final.md) |
 | O que mudou | Depois de atualizar, um cartão mostra as novidades da versão; falta testar. | próxima | 5671a08 | [mão rápida](planos/mao-rapida.md) |
+| Reabrir na última aba | O painel volta como estava se reabrir em até 5 minutos, inclusive na mesma página dos Ajustes; falta testar. | próxima | b25ef37 | [antes da 0.10.0](planos/antes-da-0-10.md) |
 
 ## Claude
 
@@ -89,6 +90,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | App de cada botão e blocos largos | Cada botão abre o app que você escolher e os blocos podem crescer ou encolher; falta testar. | 0.9.0 | 268eb1f, 083917e, 4754740 | [central configurável](planos/central-configuravel.md) |
 | VPNs (partes 1, 2, 3, 5 e 6 de 6) | Ver todas as VPNs, ligar e desligar o OpenVPN e ter o aviso no jogo, no dock e no celular; falta testar. | 0.9.0 | e503be8, 23f6ea8, 84169b4, aebf6b9, 26dcb61 | [VPNs](planos/vpns.md), [tela das VPNs](planos/vpns-tela.md) |
 | Brilho do monitor externo (parte 1 de 3) | Uma sonda só de leitura descobre se o monitor aceita mudar o brilho. | 0.9.0 | f7853e8 | [brilho](planos/brilho-externo.md) |
+| Aviso "a VPN caiu" | Um cartão e uma linha no sino quando o FortiClient ou o OpenVPN cai sem você pedir; falta testar. | próxima | 6dd94dd | [antes da 0.10.0](planos/antes-da-0-10.md) |
 
 ## Dock e janelas
 
@@ -175,6 +177,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Desligar pelo notch (3 partes) | Suspender, hibernar, reiniciar e desligar pelos menus do notch; falta testar. | 0.7.0 | 2792d92, cfb55e1, 038ac82, 14ee3ee | [acabamento](planos/acabamento-final.md) |
 | Notch que quase não gasta (6 partes) | O notch gasta bem menos fechado, em jogo, em tela cheia e no Linux; falta testar. | 0.8.0 | b57e1b9, 967568c, 3e07b7c, 46fa2b7, 77f61a8, b3c5f2b | [desempenho](planos/desempenho.md), [ondas](planos/ondas-celular-desempenho.md) |
 | Modo Jogo abre apps | Ao ligar o Modo Jogo, a Steam e a FACEIT (ou o que você escolher) abrem juntas; falta testar. | 0.9.0 | 0fdff40, b2c9cb9 | [Modo Jogo](planos/modo-jogo-apps.md) |
+| Atalho do Modo Jogo | Ctrl+Alt+J duas vezes liga o Modo Jogo; o primeiro aperto só avisa quantos apps fecha; falta testar. | próxima | bdc7d84, 5797515 | [antes da 0.10.0](planos/antes-da-0-10.md) |
 
 ## Chat, Trabalho e Impressora
 

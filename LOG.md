@@ -1187,3 +1187,16 @@
 - **Testado e descartado:** reescrever a gravação do `config.json` para acelerar a troca de perfil (306 contra 308 ms, sem ganho).
 - **Testes:** interface 1582/0, celular 298/0, Linux 305/0; host `perfis-auto` (89), `perfis` (120), `levar-ajustes` (137), `foco` (25), `celular-ajustes` (89), `cs-bundle` (153), `capacidades-modulos` (160), `api` (404) e `host-lint` ok; cenas `perfis-auto-*`, `foco-*`, `o-que-mudou-*`, `ajustes-cabe`, `organizar-ajustes-geral` e as consertadas (`n2-ajustes`, `n3-tamanhos`, `n5-pacotes`, `neko-ajustes`) sem ERRADO.
   → desfazer: reverter os commits `5671a08`, `5d563de` e `3bd3de2`
+
+## 25/12/2026 (ThinkPad): Linux › primeira rodada da bateria no Docker, e dois consertos
+- **Imagem `notch-desktops`** construída com o ok do Gustavo: 487 MB baixados, 1,9 GB no disco. Os sete gerenciadores de janelas passam (i3, Openbox, Xfwm4, Marco, Mutter, Muffin e KWin): 31 conferências em cada um dos seis, 26 no i3, que tem duas falhas marcadas de propósito e três que não se aplicam. O KWin roda com o compositor dele.
+  → desfazer: `docker image rm notch-desktops`
+- **Na imagem:** o Marco e o Muffin não abriam por falta dos esquemas do daemon de ajustes do MATE e do Cinnamon; entram só os arquivos de esquema (menos de 1 MB).
+- **Conserto, sem compositor (i3 sem picom, Openbox):** apareciam dois quadradinhos pretos de 10 px ao lado do notch, no topo. A interface deixou de desenhar as curvas dos ombros nesse caso em 07/12, mas o recorte da janela ainda guardava o lugar delas (`geometry.js`).
+- **Conserto, "abrir por clique":** no Linux, com o mouse em cima do notch enquanto ele inicia, o painel abria sozinho. Até os ajustes chegarem a interface usa o padrão (abrir ao passar o mouse), e sem `logind` o host os segurava por até 2 s. Agora o host manda tudo no `ready` (só o "Hibernar" chega depois) e o mouse só abre o painel com os ajustes recebidos.
+  - **Muda também para quem abre passando o mouse:** com o mouse já em cima quando o notch inicia, o painel só abre depois de tirar e voltar.
+  - No notch real do Windows, 3 reinícios da interface em cada jeito de abrir: nenhum painel aberto sozinho, e passar o mouse abre como antes.
+- **Bateria:** conferência nova `1.fechado` (o caso acima); a marca `10.detectado` saiu do `esperado.json`.
+- **Falta:** um desktop completo, porque o container roda só o gerenciador de janelas, sem o painel do Cinnamon nem a barra do GNOME; e o `shellcheck` do instalador, que não existe nesta máquina.
+- **Testes:** interface 1582/0, celular 298/0 (1 falha com a máquina cheia, ok na repetição), Linux 305/0, bateria sem container 13/0.
+  → desfazer: reverter o commit `b61b2b6`

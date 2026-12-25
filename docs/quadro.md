@@ -17,7 +17,7 @@
 | Sessão | Fase | Começa |
 |---|---|---|
 | `#131` | Linux › Diagnóstico e avisos claros (parte 1 de 4) | ✅ juntada em 24/12; falta o `shellcheck` do instalador antes da release |
-| `#132` | Linux › Teste automático por desktop (parte 2 de 4) | ✅ juntada em 24/12; falta a primeira rodada no Docker (imagem de 1,5 a 2 GB, espera o ok do Gustavo) |
+| `#132` | Linux › Teste automático por desktop (parte 2 de 4) | ✅ juntada em 24/12; **primeira rodada no Docker em 25/12: os sete gerenciadores de janelas passam** (imagem de 1,9 GB; apaga com `docker image rm notch-desktops`) |
 | `#133` | Mão rápida › Roda do mouse no volume (parte 1 de 5) | ✅ juntada em 24/12, provada no notch real com a roda do Windows |
 | `#134` | Perfis › Guardar e trocar (parte 1 de 5), host | ✅ juntada em 24/12, provada no host real; a tela é a `#135` |
 | `#135` | Perfis › A tela e a busca (parte 2 de 5) | ✅ juntada em 24/12; a aba abriu com clique no notch real; falta medir a troca com a máquina livre |
@@ -28,8 +28,8 @@
 | `#140` | Perfis › Trocar sozinho (parte 3 de 5) | ✅ juntada em 24/12, provada no notch real com o Modo Jogo; falta trocar de rede e de monitor de verdade |
 | `#141` | Perfis › Levar para outro PC: o arquivo (parte 4 de 5) | ✅ juntada em 24/12, provada no notch real |
 | `#142` | Perfis › Levar para outro PC: a tela (parte 5 de 5) | ✅ juntada em 24/12, provada no notch real; falta levar do Avell para o ThinkPad |
-| `#143` | Linux › Notch e dock certos em cada desktop (parte 3 de 4) | ✅ juntada em 24/12, i3 provado no WSL; os outros desktops esperam o Docker |
-| `#144` | Linux › Aviso de outro dock nos Ajustes (parte 4 de 4) | ✅ juntada em 24/12; falta ver num desktop de verdade com o Plank (Docker) |
+| `#143` | Linux › Notch e dock certos em cada desktop (parte 3 de 4) | ✅ juntada em 24/12, i3 provado no WSL e os outros seis no Docker em 25/12; falta um desktop completo (painel do Cinnamon, barra do GNOME) |
+| `#144` | Linux › Aviso de outro dock nos Ajustes (parte 4 de 4) | ✅ juntada em 24/12; provada com o Plank de verdade no Docker em 25/12 (o aviso some e volta com o notch ligado) |
 | `#145` | Mão rápida › O que mudou (parte 5 de 5) e as cenas de prévia quebradas | ✅ juntada em 24/12, provada no notch real; falta ver depois de uma atualização de verdade |
 
 - **As quinze (`#131` a `#145`) estão na main.** Depois de todas: a documentação num lugar só.

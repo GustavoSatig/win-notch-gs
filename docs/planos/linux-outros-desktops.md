@@ -9,9 +9,9 @@
 | Fase | Tam. | Arquivos que muda | Depende de |
 |---|---|---|---|
 | **Linux › Diagnóstico e avisos claros (parte 1 de 4)** (LD1): juntada em 24/12 | M | novos `diag-desktop.js`, `testes/diag-desktop.test.js`; `wm/detect.js`, `diagnostico.js`, `notch.sh`, `instalar-linux.sh`, `testes/{wm,diagnostico}.test.js`, `testes/instalar-linux.test.sh`, `LEIAME.md`; `CONTRATOS.md` §8 | nada |
-| **Linux › Teste automático por desktop (parte 2 de 4)** (LD2): juntada em 24/12, falta rodar no Docker | M | só novos, em `testes/desktops/` | nada |
-| **Linux › Notch e dock certos em cada desktop (parte 3 de 4)** (LD3): juntada em 24/12, falta ver fora do i3 | M | novos `panels.js`, `testes/desktops-regras.test.js`; `window.js`, `reserve.js`, `placement.js`, `drag.js`, `launch.js`, `capabilities.js`, `main.js` e os testes deles; `LEIAME.md`; `CONTRATOS.md` §8 | 1 e 2 |
-| **Linux › Aviso de outro dock nos Ajustes (parte 4 de 4)** (LD4): juntada em 24/12, falta ver com o Plank | P | `main.js`, `panels.js`; `ui/src/contracts/messages.ts`, `ui/src/lib/remote.ts`, `ui/src/components/settings-mode.tsx`, um hook novo, teste e cena; `CONTRATOS.md` §8 | 3 |
+| **Linux › Teste automático por desktop (parte 2 de 4)** (LD2): juntada em 24/12, rodada no Docker em 25/12 (sete WMs ok) | M | só novos, em `testes/desktops/` | nada |
+| **Linux › Notch e dock certos em cada desktop (parte 3 de 4)** (LD3): juntada em 24/12, provada fora do i3 no Docker em 25/12 | M | novos `panels.js`, `testes/desktops-regras.test.js`; `window.js`, `reserve.js`, `placement.js`, `drag.js`, `launch.js`, `capabilities.js`, `main.js` e os testes deles; `LEIAME.md`; `CONTRATOS.md` §8 | 1 e 2 |
+| **Linux › Aviso de outro dock nos Ajustes (parte 4 de 4)** (LD4): juntada em 24/12, provada com o Plank no Docker em 25/12 | P | `main.js`, `panels.js`; `ui/src/contracts/messages.ts`, `ui/src/lib/remote.ts`, `ui/src/components/settings-mode.tsx`, um hook novo, teste e cena; `CONTRATOS.md` §8 | 3 |
 
 - **Em paralelo:** 1 e 2 entre si. As partes **1, 2 e 3 não tocam `notch2/ui` nem `notch2/host`**: rodam junto com qualquer fase dessas frentes. A 3 divide só o `capabilities.js` do Linux com Entradas 1, Mão rápida 1, Perfis 1 e Avisos 4 (uma linha cada, conflito trivial).
 - **A 4 mexe na interface:** depois da onda 3 do quadro (`messages.ts` e `remote.ts` são disputados).

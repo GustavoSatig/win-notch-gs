@@ -12,7 +12,7 @@ Tudo isto entra antes da 0.10.0, pedido do Gustavo em 25/12. A orquestradora jun
 | [Notch › Reabrir na última aba](planos/antes-da-0-10.md) | `#147` | rodando |
 | [Jogo › Atalho de teclado do Modo Jogo](planos/antes-da-0-10.md) | `#148` | rodando |
 | [Conexões › Aviso "a VPN caiu"](planos/antes-da-0-10.md) | `#149` | rodando |
-| [Celular › Bateria do celular no notch](planos/antes-da-0-10.md) | `#150` | rodando |
+| [Celular › Bateria do celular no notch](planos/antes-da-0-10.md) | `#150` | começa quando a `#146` terminar |
 | [Nome › Notch no lugar de Notch 2.0](planos/nome-notch.md) | `#151` | plano pronto; por último, depois das outras |
 
 ## Próximas
@@ -40,7 +40,6 @@ Testes que só você faz. A data é a do registro no `LOG.md`. O que entrou depo
 
 ### ThinkPad
 
-- Atualizar pelo Ajustes › Sobre, da 0.8.0 para a 0.9.0 (24/12). Até atualizar, não apague a pasta do clone.
 - Uso geral das fases até a 0.6.0 (barra no topo, bandeja, busca, sino, recentes, ícones; lista em [`historico/quadro-dez-2026.md`](historico/quadro-dez-2026.md)) (12/12 a 18/12).
 - Energia: suspender, hibernar, reiniciar e desligar de verdade pelo notch (20/12).
 - Retorno ao abrir um app, uso e limite num chip, bateria fora da tomada, avisos discretos em chamada e apps mais usados (20/12).

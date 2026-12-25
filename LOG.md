@@ -1223,3 +1223,8 @@
 - **Prévia › cenas do Neko (`57e8ada`):** `neko-card` e o começo da `n3-tamanhos` procuravam o cartão do Neko no painel, que saiu de propósito em 16/12 (organização das abas) e hoje só existe no celular. A cena saiu, e "Neko não achado" passou a contar como ERRADO nas três famílias de cenas.
 - **Testes:** Linux 306/0 e `npm run check` limpo; cenas `neko-*`, `n3-*` e `n4-*` sem ERRADO.
   → desfazer: reverter os commits `57e8ada` e `6cc47c3`
+
+## 25/12/2026 (ThinkPad): notch na 0.9.0 e Tailscale ligado
+- Pedido do Gustavo. **Notch:** 0.8.0 → 0.9.0 pelo `instalar.ps1` do pacote, em 20 s, sem pergunta; hash conferido, atalhos e hooks sem mudança, `config.json` e `apps.json` iguais, `notch2.log` sem erro. É a primeira atualização de verdade entre duas versões por pacote.
+- **Tailscale:** ligado com os mesmos comandos da chave do notch (`set --accept-dns=false` e `up`). A página do celular responde pelo endereço do Tailscale (200, certificado válido).
+  → desfazer: Tailscale pela chave do notch; notch com `instalar.ps1 -Versao 0.8.0` (a pasta da 0.8.0 segue guardada)

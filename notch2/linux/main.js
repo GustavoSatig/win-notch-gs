@@ -151,15 +151,15 @@ function main() {
   /** logind `CanHibernate` = yes (lido uma vez, no começo; capacidade `hibernate`) */
   let canHibernate = false
   /** @type {Promise<void> | null} */
-  let canHibernateRead = null
-  /** Lê o CanHibernate uma vez (2 s no máximo); erro ou "challenge" = não hibernar */
+  /**
+   * Lê o CanHibernate uma vez, em segundo plano (sem logind leva até 2 s); erro ou "challenge" = não hibernar. A interface não espera por ele:
+   * recebe tudo no ready e, se der para hibernar, as capacidades de novo.
+   */
   function readCanHibernate() {
-    if (!canHibernateRead) {
-      canHibernateRead = logindCan(systemBus, 'CanHibernate')
-        .then((v) => { canHibernate = hibernateAllowed(v); log(`Energia: hibernar ${canHibernate ? 'disponível' : `indisponível (logind: ${v === null ? 'sem resposta' : v})`}`) })
-        .catch((e) => { canHibernate = false; log(`Energia: CanHibernate falhou: ${e instanceof Error ? e.message : e}`) })
-    }
-    return canHibernateRead
+    logindCan(systemBus, 'CanHibernate')
+      .then((v) => { canHibernate = hibernateAllowed(v); log(`Energia: hibernar ${canHibernate ? 'disponível' : `indisponível (logind: ${v === null ? 'sem resposta' : v})`}`) })
+      .then(() => { if (canHibernate) sendCapabilities() })
+      .catch((e) => log(`Energia: CanHibernate falhou: ${e instanceof Error ? e.message : e}`))
   }
   /** Atalhos (launch): hibernar só passa com a capacidade, senão a interface antiga ou um pedido torto hibernaria sem poder */
   function launchGuarded(/** @type {unknown} */ target) {
@@ -437,7 +437,6 @@ function main() {
     if (owner && (!moduleOn(owner) || (owner === 'queue' && !moduleOn('claude')))) return
     switch (msg.type) {
       case 'ready':
-        await readCanHibernate() // já lido no início; espera no máximo o que faltar dos 2 s
         uiReady = true
         send({ type: 'hello', version: VERSION, webview: process.versions.chrome, dpi: screen.getPrimaryDisplay().scaleFactor })
         sendCapabilities()
@@ -613,7 +612,7 @@ function main() {
       onResult: (msg) => send(msg),
     })
     knownLaunch = knownOptions(launchTable(wm.kind), process.env.PATH, fs.existsSync)
-    readCanHibernate() // em segundo plano; o ready espera o resultado
+    readCanHibernate()
     log(`Som: ${audio.tool || 'sem pactl/wpctl'}; brilho: ${brightness.device || 'sem backlight'}; GPU: ${nvidiaSmi ? 'nvidia-smi' : 'sem nvidia-smi'}`)
     log(summaryLine())
 

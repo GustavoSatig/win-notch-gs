@@ -27,6 +27,16 @@ RUN npm ci --ignore-scripts --no-audit --no-fund \
   && ! ldd node_modules/electron/dist/electron | grep 'not found' \
   && rm -rf /root/.npm /root/.cache
 
+# O marco e o muffin não abrem sem os esquemas do daemon de ajustes do desktop deles. O programa em si puxaria o desktop inteiro:
+# do pacote entram só os arquivos de esquema.
+RUN apt-get update \
+  && cd "$(mktemp -d)" && chmod 755 . \
+  && apt-get download mate-settings-daemon-common cinnamon-settings-daemon \
+  && for f in *.deb; do dpkg-deb -x "$f" x || exit 1; done \
+  && cp x/usr/share/glib-2.0/schemas/* /usr/share/glib-2.0/schemas/ \
+  && glib-compile-schemas /usr/share/glib-2.0/schemas \
+  && rm -rf "$PWD" /var/lib/apt/lists/*
+
 # Usuário comum que já vem na imagem do Node (uid 1000)
 USER node
 WORKDIR /home/node

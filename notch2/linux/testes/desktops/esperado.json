@@ -1,12 +1,6 @@
 {
-  "_leia": "Falhas que a bateria já espera, por WM ('*' = todos; a marca do WM vale antes). parte = a fase de docs/planos/linux-outros-desktops.md que corrige; sem parte = fica assim de propósito. As marcas da parte 3 saíram com ela em 24/12/2026: a primeira rodada nos outros WMs confirma. Uma marca pode valer só numa rodada: \"rodada\": \"picom\".",
+  "_leia": "Falhas que a bateria já espera, por WM ('*' = todos; a marca do WM vale antes). parte = a fase de docs/planos/linux-outros-desktops.md que corrige; sem parte = fica assim de propósito. Uma marca pode valer só numa rodada: \"rodada\": \"picom\".",
   "falhas": {
-    "*": {
-      "10.detectado": {
-        "parte": 1,
-        "motivo": "o diagnóstico ainda não procura outros docks"
-      }
-    },
     "i3": {
       "8.topo-nao-cobre": {
         "motivo": "no i3 o notch fica por cima da barra de propósito; linux.offsetY desce"

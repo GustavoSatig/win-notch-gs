@@ -9,7 +9,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { spawn, execFile } = require('node:child_process')
 const { XConnection } = require('../../wm/x11')
-const { detectWm, hasCompositor } = require('../../wm/detect')
+const { detectWm, hasCompositor, waitCompositor } = require('../../wm/detect')
 const i3ipc = require('../../wm/i3-ipc')
 const { connectPage } = require('./cdp')
 const rules = require('./regras')
@@ -259,12 +259,16 @@ const parkMouse = async () => { await xdo('mousemove', 300, 620); await sleep(30
 /** @type {Record<number, (report: Report) => Promise<void>>} */
 const CASES = {
   async 1(report) {
+    await xdo('mousemove', screen.width / 2, 12) // antes de abrir: o notch nasce embaixo do mouse
     const n = await openNotch()
     report('1.mapeada', await isMapped(n.win))
     const type = isI3() ? 'NOTIFICATION' : 'DOCK'
     report('1.tipo', (await conn.getCardinals(n.win, '_NET_WM_WINDOW_TYPE'))[0] === await conn.atom(`_NET_WM_WINDOW_TYPE_${type}`), `esperado ${type}`)
     const g = await conn.geometry(n.win)
     report('1.lugar', g && g.y === 0 && Math.abs(g.x + g.width / 2 - screen.width / 2) <= 1, JSON.stringify(g))
+    const { height } = rules.boxOf(await n.rects())
+    report('1.fechado', height < 100, `área clicável com ${height} px de altura`) // fechado 64 com a margem do brilho; painel 340
+    await parkMouse()
   },
 
   async 2(report) {
@@ -491,7 +495,7 @@ async function main() {
   shape = await new Promise((resolve, reject) => conn.X.require('shape', (/** @type {any} */ e, /** @type {any} */ ext) => (e ? reject(e) : resolve(ext))))
   screen = /** @type {any} */ (await conn.geometry(conn.root))
   if (isI3()) i3Socket = await i3ipc.socketPath({ rootProperty: () => conn.getText(conn.root, 'I3_SOCKET_PATH') })
-  console.log(`== ${WM}, rodada ${ROUND}: ${wm.name}, compositor ${(await hasCompositor(conn)) ? 'sim' : 'não'}, tela ${screen.width}x${screen.height}`)
+  console.log(`== ${WM}, rodada ${ROUND}: ${wm.name}, compositor ${(await waitCompositor(conn, wm.kind)) ? 'sim' : 'não'}, tela ${screen.width}x${screen.height}`)
 
   const judged = []
   for (const number of numbers) {

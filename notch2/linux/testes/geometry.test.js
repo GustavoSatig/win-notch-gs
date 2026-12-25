@@ -50,13 +50,13 @@ test('recorte: rects substitui o retângulo único; inválido vira 1×1', () => 
   }
 })
 
-test('recorte opaco: tira a margem do brilho e arredonda os cantos de baixo', () => {
-  // painel aberto: bounds do notch 720×310 com margem de 30 px nos lados e embaixo
+test('recorte opaco: tira a margem do brilho e o lugar dos ombros e arredonda os cantos de baixo', () => {
+  // painel aberto: notch de 700×310; o bounds tem 40 px a mais de cada lado (30 do brilho + 10 do ombro) e 30 embaixo
   const rects = g.shapeRects({ x: 60, y: 0, w: 780, h: 340 }, 1, SIZE, true)
   const box = { x0: Math.min(...rects.map((r) => r.x)), x1: Math.max(...rects.map((r) => r.x + r.width)), y1: Math.max(...rects.map((r) => r.y + r.height)) }
-  assert.deepEqual(box, { x0: 90, x1: 810, y1: 310 }) // sem os 30 px de brilho; 10 px de ombro de cada lado
-  assert.deepEqual(rects[0], { x: 90, y: 0, width: 720, height: 10 }) // faixa de cima com os ombros
-  assert.ok(rects.length > 3) // cantos em degraus
+  assert.deepEqual(box, { x0: 100, x1: 800, y1: 310 })
+  assert.deepEqual(rects[0], { x: 100, y: 0, width: 700, height: 294 }) // do topo ao começo dos cantos, na largura do notch
+  assert.ok(rects.length > 2) // cantos em degraus
   // a última linha é mais estreita que o corpo (canto arredondado)
   const last = rects[rects.length - 1]
   assert.ok(last.width < 700 && last.y + last.height === 310)
@@ -64,9 +64,9 @@ test('recorte opaco: tira a margem do brilho e arredonda os cantos de baixo', ()
   for (const r of rects) assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.width <= 900 && r.y + r.height <= 420)
 })
 
-test('recorte opaco: notch fechado (237×64 de bounds) vira 177×34; só o mascote (30×22) fica como veio', () => {
+test('recorte opaco: notch fechado (237×64 de bounds) vira 157×34; só o mascote (30×22) fica como veio', () => {
   const closed = g.shapeRects({ x: 331, y: 0, w: 237, h: 64 }, 1, SIZE, true)
-  assert.equal(Math.max(...closed.map((r) => r.x + r.width)) - Math.min(...closed.map((r) => r.x)), 177)
+  assert.equal(Math.max(...closed.map((r) => r.x + r.width)) - Math.min(...closed.map((r) => r.x)), 157)
   assert.equal(Math.max(...closed.map((r) => r.y + r.height)), 34)
   assert.deepEqual(g.shapeRects({ x: 0, y: 0, w: 30, h: 22 }, 1, SIZE, true), [{ x: 0, y: 0, width: 30, height: 22 }])
 })

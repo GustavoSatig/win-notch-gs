@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
-import { onHostMessage, send } from '../lib/bridge'
+import { isHosted, onHostMessage, send } from '../lib/bridge'
 import { DEFAULT_PLACEMENT, DEFAULT_SETTINGS, normalizeSettings, type GameSummary, type MiniPower, type MiniSystem, type NotchSettings, type Placement } from '../lib/settings'
 
-// Ajustes do notch: o host manda ao iniciar; cada mudança salva na hora (sem botão "salvar")
+// Ajustes do notch: o host manda ao iniciar; cada mudança salva na hora (sem botão "salvar").
+// loaded = false só até a primeira resposta do host: enquanto isso `settings` é o padrão, não o que a pessoa escolheu
 export function useNotchSettings() {
   const [settings, setSettings] = useState<NotchSettings>(DEFAULT_SETTINGS)
+  const [loaded, setLoaded] = useState(!isHosted)
 
   useEffect(
     () =>
       onHostMessage((message) => {
-        if (message.type === 'notchConfig') setSettings(normalizeSettings(message))
+        if (message.type !== 'notchConfig') return
+        setSettings(normalizeSettings(message))
+        setLoaded(true)
       }),
     [],
   )
@@ -20,7 +24,7 @@ export function useNotchSettings() {
     send({ type: 'notchConfigSave', ...next })
   }, [])
 
-  return { settings, save }
+  return { settings, save, loaded }
 }
 
 // Onde o notch está (topo ou ilha) e se está sendo arrastado; quem move a janela é o host

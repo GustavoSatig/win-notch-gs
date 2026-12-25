@@ -6,9 +6,10 @@
 const WINDOW_W = 900
 const WINDOW_H = 420
 const ZOOM = { P: 0.85, M: 1, G: 1.15 }
-// Sem compositor (janela opaca) o que a interface desenha com transparência aparece preto: o brilho (GLOW_MARGIN = 30 px de CSS), as curvas
-// do ombro (SHOULDER = 10) e os cantos arredondados de baixo. O recorte então segue o notch: tira a margem do brilho e arredonda os cantos
-// de baixo em degraus de 1 px (raio 16, o menor dos raios da interface). Valores de ui/src/components/notch.tsx.
+// Sem compositor (janela opaca) o que não é desenhado aparece preto: a margem do brilho (GLOW_MARGIN = 30 px de CSS), o lugar das curvas do
+// ombro (SHOULDER = 10; a interface não as desenha sem compositor, data-solid) e os cantos arredondados de baixo. O recorte então segue o
+// notch: tira as duas margens e arredonda os cantos de baixo em degraus de 1 px (raio 16, o menor dos raios da interface).
+// Valores de ui/src/lib/bounds.ts.
 const OPAQUE = { margin: 30, shoulder: 10, radius: 16 }
 
 /** @param {unknown} size 'P' | 'M' | 'G' (qualquer outra coisa vira M) */
@@ -78,22 +79,20 @@ function toDip(r, zoom, size) {
 }
 
 /**
- * Recorte do notch sem compositor: faixa de cima (com os ombros) + corpo sem a margem do brilho e com os cantos de baixo em degraus.
+ * Recorte do notch sem compositor: o corpo, sem a margem do brilho nem o lugar dos ombros, e com os cantos de baixo em degraus.
  * Devolve null se o retângulo não tem o tamanho de um notch com margem (ex.: só o mascote).
  */
 function opaqueRects(r, zoom, size) {
   const { margin, shoulder, radius } = OPAQUE
-  const w = r.w - 2 * margin
+  const side = margin + shoulder
+  const w = r.w - 2 * side
   const h = r.h - margin
-  if (w <= 2 * shoulder + 2 || h <= shoulder + 2) return null
-  const top = toDip({ x: r.x + margin, y: r.y, w, h: shoulder }, zoom, size)
-  const body = toDip({ x: r.x + margin + shoulder, y: r.y + shoulder, w: w - 2 * shoulder, h: h - shoulder }, zoom, size)
-  if (!top || !body) return null
+  if (w <= 2 || h <= shoulder + 2) return null
+  const body = toDip({ x: r.x + side, y: r.y, w, h }, zoom, size)
+  if (!body) return null
   const rad = Math.max(1, Math.min(Math.round(radius * zoom), Math.floor(body.height / 2), Math.floor(body.width / 2)))
   const bottom = body.y + body.height
-  const rects = [top]
-  if (body.height <= rad) return [top, body]
-  rects.push({ x: body.x, y: body.y, width: body.width, height: body.height - rad })
+  const rects = [{ x: body.x, y: body.y, width: body.width, height: body.height - rad }]
   // degraus: linha k (de cima para baixo) dos últimos `rad` px; linhas com o mesmo recuo viram um retângulo só
   let runStart = 0
   let runInset = -1

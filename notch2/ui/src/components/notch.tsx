@@ -327,7 +327,7 @@ export function Notch() {
   })
 
   const { sessions, requests: allRequests, limit, tick } = useClaude(showDone)
-  const { settings, save: saveSettings } = useNotchSettings()
+  const { settings, save: saveSettings, loaded: settingsLoaded } = useNotchSettings()
   const usageState = useUsage(settings.usageAccounts)
   const usage = claudeUsage(usageState.sources)
   const { requests, decide, answer, open: openToApprove, always: alwaysAllow } = useAnswers(allRequests, tick)
@@ -923,6 +923,8 @@ export function Notch() {
       if (mode === 'hidden') openTimer.current = window.setTimeout(() => setDockPeek(true), HIDDEN_WAKE_MS)
       if (mode === 'hidden' || mode === 'closed') return
     }
+    // Mouse já parado aqui quando o notch inicia: sem os ajustes não se sabe se é para abrir por mouse ou por clique, então não abre
+    if (!settingsLoaded) return
     // Abrir por clique: passar o mouse só acorda o Neko pendurado (exibição dinâmica)
     if (settings.openPanel === 'click' && mode !== 'hidden') return
     openTimer.current = window.setTimeout(openPanel, mode === 'hidden' ? HIDDEN_WAKE_MS : mode === 'thin' ? THIN_WAKE_MS : OPEN_DELAY_MS)

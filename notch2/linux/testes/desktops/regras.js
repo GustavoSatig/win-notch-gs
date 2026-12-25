@@ -19,6 +19,7 @@ const CHECKS = {
   '1.mapeada': 'janela do notch na tela',
   '1.tipo': 'tipo da janela (i3: notificação; outros: dock)',
   '1.lugar': 'no topo e no centro da tela',
+  '1.fechado': 'abrir por clique: o mouse já parado no topo não abre o painel quando o notch inicia',
   '2.por-cima': 'janela maximizada não cobre o notch',
   '3.foco': 'clicar no notch não muda a janela ativa',
   '3.recorte': 'clicar fora do recorte chega à janela de baixo',

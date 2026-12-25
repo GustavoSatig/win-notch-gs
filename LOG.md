@@ -1247,3 +1247,12 @@ Plano [`antes-da-0-10.md`](docs/planos/antes-da-0-10.md). Ainda não testadas no
 - **Novidades da 0.10.0:** 12 itens, com os três de Perfis num só.
 - **Testes:** interface 1641/0, celular 307/0, host `celular*`, `remoto`, `cs-bundle` e `host-lint` ok; cenas da bateria, da busca e de organizar ajustes sem ERRADO.
   → desfazer: `git revert` do commit da fase
+
+## 25/12/2026 (ThinkPad): as quatro ideias no notch real
+Rodada pelo clone (host 0.9.0 + main), sem erro no `notch2.log`. Plano [`antes-da-0-10.md`](docs/planos/antes-da-0-10.md) §8.
+- **Última aba:** saí em Ajustes › Teclado e voltei na mesma página; 5 min e 15 s depois da aba Controle, abriu na Agora.
+- **Atalho do Modo Jogo:** um aperto só: o cartão aparece e some em 5 s. Com o `modo-jogo.ativo` criado à mão o atalho é solto, e volta quando o arquivo sai. O segundo aperto não foi dado (fecha apps).
+- **VPN caiu:** vigia ligado e 7 min sem aviso à toa. Desligar o Wi-Fi não foi testado: derrubaria o acesso remoto do Gustavo.
+- **Bateria do celular:** ponte de teste em pasta temporária; a leitura chega à mensagem do host e a leitura ruim dá 400. Falta um celular de verdade.
+- **Claude › Cartão (`3f2cb30`), achado no caminho:** o aviso automático de tarefa em segundo plano entrava como se fosse mensagem da pessoa (`b9cqvts32 toolu_…`). Agora fica a última mensagem de verdade. Hooks 145/0.
+  → desfazer: `git revert 3f2cb30`

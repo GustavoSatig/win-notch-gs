@@ -41,7 +41,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Organização das abas | Cada coisa passou a ter um lugar só nas abas e nos Ajustes. | 0.6.0 | d9408a6, a37b2e2, 9358e3c | [organização das abas](planos/organizacao-abas.md) |
 | Uso, limite e bateria num relance | O notch fechado mostra uso e limite num só indicador, e a bateria quando sai da tomada; falta testar. | 0.7.0 | 58dcf80, ec75db4 | [acabamento](planos/acabamento-final.md) |
 | O que mudou | Depois de atualizar, um cartão mostra as novidades da versão; falta testar. | próxima | 5671a08 | [mão rápida](planos/mao-rapida.md) |
-| Reabrir na última aba | O painel volta como estava se reabrir em até 5 minutos, inclusive na mesma página dos Ajustes; falta testar. | próxima | b25ef37 | [antes da 0.10.0](planos/antes-da-0-10.md) |
+| Reabrir na última aba | O painel volta como estava se reabrir em até 5 minutos, inclusive na mesma página dos Ajustes. | próxima | b25ef37 | [antes da 0.10.0](planos/antes-da-0-10.md) |
 
 ## Claude
 

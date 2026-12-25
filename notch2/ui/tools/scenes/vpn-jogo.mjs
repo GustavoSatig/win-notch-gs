@@ -42,6 +42,7 @@ export default function scenes(ctx) {
       await host({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: { vpn: true } })
       await host({ type: 'game', on: true }); await sleep(300)
       console.log('  sem aviso do host: nenhum cartão:', ok((await card()) === null))
+      const sentAt = Date.now()
       await host(NOTICE); await sleep(500)
       let c = await card()
       console.log('  título:', ok(c?.lines[0]?.t === 'VPN ligada: o ping pode subir'), JSON.stringify(c?.lines[0]?.t), '| clientes:', ok(c?.lines[1]?.t === 'FortiClient, OpenVPN'), JSON.stringify(c?.lines[1]?.t))
@@ -52,10 +53,11 @@ export default function scenes(ctx) {
       console.log('  nada de nome de perfil no sino:', ok(!sino.includes('SENTINELA')))
 
       console.log('== 2) o cartão some sozinho em 6 s')
-      await sleep(5200)
-      console.log('  aos ~5,7 s ainda está:', ok((await card()) !== null))
-      await sleep(1500)
-      console.log('  aos ~7,2 s sumiu:', ok((await card()) === null))
+      const until = (ms) => sleep(Math.max(0, sentAt + ms - Date.now())) // conta desde o aviso: a foto e as leituras de cima também gastam tempo
+      await until(5500)
+      console.log('  aos 5,5 s ainda está:', ok((await card()) !== null))
+      await until(7200)
+      console.log('  aos 7,2 s sumiu:', ok((await card()) === null))
 
       console.log('== 3) uma VPN só: a segunda linha é o cliente; sem rótulo: a contagem')
       await host({ type: 'vpnNotice', count: 1, names: ['OpenVPN'] }); await sleep(400)

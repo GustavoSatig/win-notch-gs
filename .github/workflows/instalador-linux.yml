@@ -1,0 +1,54 @@
+# Instalador do Linux: confere os scripts com o shellcheck e roda o teste de ponta a ponta ANTES da release
+#   - push na main que mexe no instalador, no notch.sh, no montador do pacote ou no teste deles
+#   - workflow_dispatch: o mesmo, na branch escolhida
+# Não publica nada: os pacotes da release saem só pelo release-ui.yml, que repete o shellcheck. Contrato: notch2/CONTRATOS.md §10.1.
+name: Instalador do Linux
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'notch2/linux/instalar-linux.sh'
+      - 'notch2/linux/notch.sh'
+      - 'notch2/linux/montar-pacote.sh'
+      - 'notch2/linux/testes/instalar-linux.test.sh'
+      - '.github/workflows/instalador-linux.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  instalador:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Código
+        uses: actions/checkout@v4
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: notch2/linux/package-lock.json
+
+      # os dois scripts que rodam na máquina de quem instala (sh puro, sem bash)
+      - name: sh -n e shellcheck
+        run: |
+          shellcheck --version
+          sh -n notch2/linux/instalar-linux.sh
+          sh -n notch2/linux/notch.sh
+          shellcheck -s sh notch2/linux/instalar-linux.sh notch2/linux/notch.sh
+
+      # sem baixar o binário do Electron: o teste usa um falso, e o montador só lê a versão e o sha256 do pacote npm
+      - name: Dependências do host Linux
+        if: ${{ !cancelled() }}
+        working-directory: notch2/linux
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: npm ci --no-audit --no-fund
+
+      - name: Teste de ponta a ponta do instalador
+        if: ${{ !cancelled() }}
+        run: bash notch2/linux/testes/instalar-linux.test.sh

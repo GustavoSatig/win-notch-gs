@@ -13,7 +13,7 @@ Tudo isto entra antes da 0.10.0, pedido do Gustavo em 25/12. A orquestradora jun
 | Jogo › Atalho de teclado do Modo Jogo | `#148` | esperando o plano |
 | Conexões › Aviso "a VPN caiu" | `#149` | esperando o plano |
 | Celular › Bateria do celular no notch | `#150` | esperando o plano |
-| Nome › Notch no lugar de Notch 2.0 | `#151` | por último, depois das outras |
+| [Nome › Notch no lugar de Notch 2.0](planos/nome-notch.md) | `#151` | plano pronto; por último, depois das outras |
 
 ## Próximas
 

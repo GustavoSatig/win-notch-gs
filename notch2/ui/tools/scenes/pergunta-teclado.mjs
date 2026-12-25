@@ -13,7 +13,7 @@ export default function scenes(ctx) {
   const LABELS = ['Rápido', 'Seguro', 'Barato', 'Completo', 'Simples', 'Antigo', 'Nenhum']
 
   const ok = (cond) => (cond ? 'ok' : 'ERRADO')
-  const base = (id, extra = {}) => ({ id, sessao: SESSIONS[1].id, projeto: 'note-setup', conversa: 'Notch 2.0', ferramenta: 'Bash', titulo: 'Rodando comando', alvo: 'npm test ' + id, tipo: 'comando', criado: iso(1000), formato: 2, perigo: null, ...extra })
+  const base = (id, extra = {}) => ({ id, sessao: SESSIONS[1].id, projeto: 'note-setup', conversa: 'Notch', ferramenta: 'Bash', titulo: 'Rodando comando', alvo: 'npm test ' + id, tipo: 'comando', criado: iso(1000), formato: 2, perigo: null, ...extra })
   const quest = (text, n, multi = false) => ({ pergunta: text, cabecalho: 'Caminho', multipla: multi, opcoes: LABELS.slice(0, n).map((rotulo) => ({ rotulo, descricao: 'O caminho ' + rotulo.toLowerCase() + ' para esta fase' })) })
   const ask = (id, perguntas, extra) => base(id, { tipo: 'pergunta', ferramenta: 'AskUserQuestion', titulo: 'Pergunta', alvo: perguntas[0].pergunta, perguntas, ...extra })
   const setView = () => call('Emulation.setDeviceMetricsOverride', { width: VIEW.w, height: VIEW.h, deviceScaleFactor: 1.5, mobile: false })

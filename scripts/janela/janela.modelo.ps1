@@ -1,4 +1,4 @@
-# Instalador do Notch 2.0 em janela (@@VERSAO@@). Uma linha no Win+R:
+# Instalador do Notch em janela (@@VERSAO@@). Uma linha no Win+R:
 #   powershell -nop -c "irm https://github.com/GustavoSatig/win-notch-gs/releases/latest/download/janela.ps1|iex"
 # Compila a janela (C# + WPF) em memoria e abre. A janela roda o instalar.ps1 embutido (o mesmo da release) com -Sim.
 # Gerado por scripts\janela\montar-janela.ps1: nao edite o anexo da release.
@@ -30,7 +30,7 @@ function Start-NotchJanela {
         $codigo = [int][NotchSetup.App]::Run($xaml, $instalar, [string[]]$argsApp)
     } catch {
         $arq = Join-Path ([IO.Path]::GetTempPath()) 'notch-instalador-erro.txt'
-        $texto = "O instalador do Notch 2.0 nao conseguiu abrir a janela.`r`n`r`n$($_.Exception.Message)`r`n`r`nPara instalar pelo console, veja notch2\INSTALAR.md.`r`n"
+        $texto = "O instalador do Notch nao conseguiu abrir a janela.`r`n`r`n$($_.Exception.Message)`r`n`r`nPara instalar pelo console, veja notch2\INSTALAR.md.`r`n"
         try { [IO.File]::WriteAllText($arq, $texto, (New-Object Text.UTF8Encoding $true)) } catch {}
         Write-Host $texto -ForegroundColor Red
         if (-not $teste) { try { Start-Process notepad.exe -ArgumentList ('"' + $arq + '"') } catch {} }

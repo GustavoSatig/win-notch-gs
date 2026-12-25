@@ -73,12 +73,12 @@ async function setState(win, on, a, b) {
   await conn.sendToRoot(win, '_NET_WM_STATE', [on ? 1 : 0, await conn.atom(`_NET_WM_STATE_${a}`), b ? await conn.atom(`_NET_WM_STATE_${b}`) : 0, 2])
 }
 
-/** Janela da lista do WM com esta classe (WM_CLASS) e, se pedido, este começo de título */
+/** Janela da lista do WM com esta classe (WM_CLASS) e, se pedido, este título exato (senão "Notch" casaria com "Notch Dock") */
 async function findWindow(cls, title = '') {
   for (const id of await conn.getCardinals(conn.root, '_NET_CLIENT_LIST')) {
     const p = await conn.getProperty(id, 'WM_CLASS')
     if (!p || !p.data.toString('utf8').split('\0').includes(cls)) continue
-    if (!title || String(await conn.getText(id, '_NET_WM_NAME')).startsWith(title)) return id
+    if (!title || String(await conn.getText(id, '_NET_WM_NAME')) === title) return id
   }
   return 0
 }
@@ -205,7 +205,7 @@ async function openNotch({ layout = 'notch' } = {}) {
   cleanups.push(close)
 
   page = await connectPage(PORT, START_MS)
-  const win = await until(() => findWindow('notch-linux', 'Notch 2.0'), START_MS)
+  const win = await until(() => findWindow('notch-linux', 'Notch'), START_MS)
   if (!win) throw new Error(`a janela do notch não apareceu. Log: ${readLog().split('\n').slice(-6).join(' | ')}`)
   if (!(await until(() => page.evaluate('Boolean(window.notchHost && document.querySelector(".notch"))'), START_MS))) throw new Error('a interface do notch não carregou')
   // conta o que chega do mouse na página e guarda a última mensagem de cada tipo que o host manda

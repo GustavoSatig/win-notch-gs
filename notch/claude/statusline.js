@@ -1,4 +1,4 @@
-// Status line do Claude Code para o notch: mostra modelo, % do limite e contexto e alimenta o Notch 2.0
+// Status line do Claude Code para o notch: mostra modelo, % do limite e contexto e alimenta o Notch
 // Uso (no ~/.claude/settings.json; quem configura é o instalar-statusline.js):
 //   "statusLine": { "type": "command", "command": "node \"<repo>/notch/claude/statusline.js\"" }
 //   --encadear: roda antes a status line que o Gustavo já tinha (salva em statusline-original.json) e mostra a saída dela

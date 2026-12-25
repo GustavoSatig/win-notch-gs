@@ -25,7 +25,7 @@ export default function scenes(ctx) {
     id, sessao: 's1', projeto: 'note-setup', ferramenta: 'AskUserQuestion', titulo: 'Pergunta', alvo: '', tipo: 'pergunta', criado: iso(1000),
     perguntas: [{ pergunta: QUESTION_TEXT, cabecalho: 'Banco', opcoes: [{ rotulo: 'Produção', descricao: 'Dados reais' }, { rotulo: 'Teste', descricao: 'Base de teste' }] }],
   })
-  const queueAsk = (id) => ({ id, sessao: 's1', projeto: 'note-setup', conversa: 'Notch 2.0', ferramenta: 'Fila', tipo: 'fila', titulo: 'Rodar o próximo da fila agora?', alvo: QUEUE_TEXT, criado: iso(1000) })
+  const queueAsk = (id) => ({ id, sessao: 's1', projeto: 'note-setup', conversa: 'Notch', ferramenta: 'Fila', tipo: 'fila', titulo: 'Rodar o próximo da fila agora?', alvo: QUEUE_TEXT, criado: iso(1000) })
   const working = { ...SESSIONS[0], id: 's9', estado: 'trabalhando', projeto: 'note-setup' }
   const finished = { ...SESSIONS[1], id: 's9', projeto: 'note-setup', resumo: 'Terminei o deploy do cliente', atualizado: iso(500), fim: iso(500) }
 

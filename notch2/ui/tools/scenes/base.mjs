@@ -85,7 +85,7 @@ export default function scenes(ctx) {
     console.log('  enviado:', JSON.stringify((await evaluate('window.__sent')).filter((m) => /audio|mic/i.test(m.type))))
   },
   async perguntaLonga() {
-    await load({ requests: [{ id: 'r3', sessao: 's1', projeto: 'note-setup', conversa: 'Notch 2.0 e referências visuais', ferramenta: 'AskUserQuestion', titulo: 'Pergunta', alvo: '', tipo: 'pergunta', criado: iso(1000), perguntas: [{ pergunta: 'F1 (Som) is ready and the notch has already been restarted with it. Test it: Note → the slider button next to Volume. Try switching to the monitor/Realtek and back to the headset, muting the mic and changing an app\'s volume (e.g. Spotify). Did it work, and should I commit and go on to F2 (Rede)?', cabecalho: 'F1 Som', opcoes: [{ rotulo: 'Funcionou, commita e segue', descricao: "Commit 'Adiciona tela de som no notch' (no prefix, notch-config.json left out), push, and I start F2" }, { rotulo: 'Commita sem push e segue', descricao: 'Local commit only; I push at the end of phase F' }, { rotulo: 'Deu problema', descricao: "Tell me what broke (in Other) and I'll fix it before committing" }] }] }] })
+    await load({ requests: [{ id: 'r3', sessao: 's1', projeto: 'note-setup', conversa: 'Notch e referências visuais', ferramenta: 'AskUserQuestion', titulo: 'Pergunta', alvo: '', tipo: 'pergunta', criado: iso(1000), perguntas: [{ pergunta: 'F1 (Som) is ready and the notch has already been restarted with it. Test it: Note → the slider button next to Volume. Try switching to the monitor/Realtek and back to the headset, muting the mic and changing an app\'s volume (e.g. Spotify). Did it work, and should I commit and go on to F2 (Rede)?', cabecalho: 'F1 Som', opcoes: [{ rotulo: 'Funcionou, commita e segue', descricao: "Commit 'Adiciona tela de som no notch' (no prefix, notch-config.json left out), push, and I start F2" }, { rotulo: 'Commita sem push e segue', descricao: 'Local commit only; I push at the end of phase F' }, { rotulo: 'Deu problema', descricao: "Tell me what broke (in Other) and I'll fix it before committing" }] }] }] })
     await sleep(900); await shot('28-pergunta-longa', 300)
   },
   async somTeste() {
@@ -142,7 +142,7 @@ export default function scenes(ctx) {
     await shot('38-apps-vazio')
     await host({ type: 'appList', apps: list.map(({ _png, ...a }) => a), pinned: [list[1], list[3], list[0], list[4], list[2]].map(({ _png, ...a }) => ({ ...a, missing: false })).concat([{ id: 'old', name: 'App antigo', icon: 'app:old', missing: true }]) })
     await host({ type: 'windows', windows: [
-      { id: '1', title: 'Notch 2.0 e referências visuais - note-setup - Visual Studio Code', app: 'Visual Studio Code', icon: 'app:vscode' },
+      { id: '1', title: 'Notch e referências visuais - note-setup - Visual Studio Code', app: 'Visual Studio Code', icon: 'app:vscode' },
       { id: '2', title: 'Google Agenda - Configurações da agenda - Navegador', app: 'Navegador', icon: null },
       { id: '3', title: 'Local Disk (C:) - File Explorer', app: 'Windows Explorer', icon: 'app:explorer' },
       { id: '4', title: 'Calculator', app: 'Calculator', icon: 'app:calc' },

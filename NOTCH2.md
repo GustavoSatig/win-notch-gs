@@ -1,4 +1,4 @@
-# NOTCH2.md — especificação do Notch 2.0
+# NOTCH2.md — especificação do Notch
 
 O que já existe está em [`docs/feito.md`](docs/feito.md), o que falta em [`docs/quadro.md`](docs/quadro.md) e o índice em [`docs/README.md`](docs/README.md). O status por fase, as ondas e as perguntas respondidas até dezembro de 2026 estão em [`docs/historico/notch2-status-dez-2026.md`](docs/historico/notch2-status-dez-2026.md).
 

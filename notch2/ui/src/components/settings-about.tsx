@@ -114,7 +114,7 @@ export function SettingsAbout({ settings, onChange }: SettingsPageProps) {
       <section className="card flex min-h-0 min-w-0 flex-col justify-between gap-1 py-2.5">
         <div data-setting="about.version" className="flex flex-col gap-1">
           <div className="flex items-center justify-between gap-2 px-1.5 pb-0.5">
-            <p className="text-[12.5px] font-semibold text-white/90">Notch 2.0</p>
+            <p className="text-[12.5px] font-semibold text-white/90">Notch</p>
             <button
               type="button"
               data-setting="about.news"

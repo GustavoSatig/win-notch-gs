@@ -1,6 +1,6 @@
-# Modelo das notas de uma release do Notch 2.0
+# Modelo das notas de uma release do Notch
 
-Texto do corpo da release (`gh release create vX --verify-tag --title "Notch 2.0 vX" --notes-file <arquivo>`). O corpo é o que vem depois da linha `---` e **sai pronto do comando abaixo**, com a versão e os itens de "O que mudou"; grave num arquivo **fora do repositório** e publique **sem** `--prerelease` e **sem** `--draft` (o `/releases/latest` ignora os dois e os comandos abaixo deixariam de achar a versão).
+Texto do corpo da release (`gh release create vX --verify-tag --title "Notch vX" --notes-file <arquivo>`). O corpo é o que vem depois da linha `---` e **sai pronto do comando abaixo**, com a versão e os itens de "O que mudou"; grave num arquivo **fora do repositório** e publique **sem** `--prerelease` e **sem** `--draft` (o `/releases/latest` ignora os dois e os comandos abaixo deixariam de achar a versão).
 
 ```
 node scripts/notas-release.mjs X.Y.Z <arquivo>
@@ -14,7 +14,7 @@ node scripts/notas-release.mjs X.Y.Z <arquivo>
 
 ---
 
-## Notch 2.0 vX.Y.Z
+## Notch vX.Y.Z
 
 ### O que mudou
 <!-- novidades -->

@@ -1,6 +1,6 @@
 // @ts-check
 'use strict'
-// Notch 2.0 no Linux (host Electron). Abre a mesma interface de notch2/ui/dist numa janela sem moldura no topo da tela principal
+// Notch no Linux (host Electron). Abre a mesma interface de notch2/ui/dist numa janela sem moldura no topo da tela principal
 // e faz a ponte com o hook do Claude Code. Lançador: notch2/linux/notch.sh (força --ozone-platform=x11).
 // Arquivos: window.js (janela e foco), claude.js (sessões e pedidos), settings.js (config.json), wm/* (X11, i3), preload.js (ponte).
 // L2 (sistema): media.js (MPRIS), device.js (aba Note) com audio.js, brightness.js, system.js, network.js, bluetooth.js e launch.js;
@@ -700,7 +700,7 @@ function main() {
       uiReady: () => uiReady,
       fullscreen: () => Boolean(fullscreen && fullscreen.hidden),
       send, log,
-      windowOptions: (size, pos) => windowOptions({ wm, compositor, preload }, size, pos, 'Notch 2.0 Dock'),
+      windowOptions: (size, pos) => windowOptions({ wm, compositor, preload }, size, pos, 'Notch Dock'),
       size: () => own.size,
       pos: () => {
         const b = screen.getPrimaryDisplay().bounds

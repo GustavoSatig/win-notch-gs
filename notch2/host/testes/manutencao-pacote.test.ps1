@@ -42,7 +42,7 @@ if ($SoVerificar) {
     }
     exit 0
 }
-if ($Log) { Set-Content -Path $Log -Value @('Baixando o pacote do Notch 2.0 v0.7.1 ...') }
+if ($Log) { Set-Content -Path $Log -Value @('Baixando o pacote do Notch v0.7.1 ...') }
 if ($modo -eq 'falha') {
     if ($Log) { Add-Content -Path $Log -Value @('', '[FALHA] O sha256 do pacote baixado nao bate com o da release.', 'RESULTADO: falha') }
     exit 1

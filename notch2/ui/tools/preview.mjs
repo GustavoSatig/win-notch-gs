@@ -98,7 +98,7 @@ const shot = async (name, h = 400) => {
 const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString()
 const SETTINGS = { size: 'M', display: 'fixed', closed: { mascot: true, time: true, seconds: true, media: true, limit: true, system: true, queue: true, fps: true }, sound: true, focusMinutes: 25 }
 const SESSIONS = [
-  { id: 's1', estado: 'trabalhando', projeto: 'note-setup', titulo: 'Notch 2.0 e referências visuais', mensagem: 'Revisando o layout do notch', prompt: 'revisa o layout', inicio: iso(120000), atualizado: iso(2000), ferramentas: 14, atividade: { tipo: 'editar', texto: 'Editando settings-view.tsx', arquivo: 'settings-view.tsx', diff: { removido: ['<div className="old">'], adicionado: ['<div className="new">'] } } },
+  { id: 's1', estado: 'trabalhando', projeto: 'note-setup', titulo: 'Notch e referências visuais', mensagem: 'Revisando o layout do notch', prompt: 'revisa o layout', inicio: iso(120000), atualizado: iso(2000), ferramentas: 14, atividade: { tipo: 'editar', texto: 'Editando settings-view.tsx', arquivo: 'settings-view.tsx', diff: { removido: ['<div className="old">'], adicionado: ['<div className="new">'] } } },
   { id: 's2', estado: 'pronto', projeto: 'app-exemplo', resumo: 'Corrigi o cálculo da fatura e rodei os testes', inicio: iso(900000), fim: iso(300000), atualizado: iso(300000), ferramentas: 31 },
 ]
 const MEDIA = [{ id: 'm1', app: 'Spotify', title: 'Uma música com nome bem comprido pra testar', artist: 'Artista', playing: true, canPrev: true, canNext: true, position: 42, duration: 210, positionAt: Date.now(), cover: null, icon: null }]

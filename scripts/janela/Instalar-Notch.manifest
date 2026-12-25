@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
   <assemblyIdentity version="1.0.0.0" name="Notch.Instalador" type="win32"/>
-  <description>Instalador do Notch 2.0</description>
+  <description>Instalador do Notch</description>
   <!-- asInvoker: o instalador e para o usuario, sem administrador. Sem isso o Windows trata o nome "Instalar" como instalador e pede UAC. -->
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>

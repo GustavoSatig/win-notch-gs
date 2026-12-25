@@ -1,4 +1,4 @@
-// Janela de instalação do Notch 2.0 (WPF). Um arquivo só, dois jeitos de rodar:
+// Janela de instalação do Notch (WPF). Um arquivo só, dois jeitos de rodar:
 //   - Instalar-Notch.exe (compilado com o csc do Windows, scripts\janela\montar-janela.ps1);
 //   - janela.ps1 (o mesmo código, compilado em memória pelo Add-Type do PowerShell 5.1).
 // A janela NÃO instala nada sozinha: roda o instalar.ps1 (-Sim) e mostra o andamento (docs/planos/instalador-janela.md, notch2/CONTRATOS.md §10.12).
@@ -850,7 +850,7 @@ namespace NotchSetup
             MachineState depois = MachineState.Read();
             string v = depois.InstalledVersion ?? versionNova ?? "";
             string verbo = installedAtStart == null ? "instalado" : (installedAtStart == v ? "reinstalado" : "atualizado");
-            Text("TituloPronto").Text = "Notch 2.0 " + verbo;
+            Text("TituloPronto").Text = "Notch " + verbo;
             string versaoTexto = v.Length > 0 ? "Vers\u00e3o " + v + ". " : "";
             if (reabrir)
             {
@@ -1032,14 +1032,14 @@ namespace NotchSetup
 
     public static class App
     {
-        const string Title = "Notch 2.0 - Instalador";
+        const string Title = "Notch - Instalador";
 
         static void WriteError(string texto, bool abrir)
         {
             try
             {
                 string f = Path.Combine(Path.GetTempPath(), "notch-instalador-erro.txt");
-                File.WriteAllText(f, "O instalador do Notch 2.0 n\u00e3o conseguiu abrir a janela.\r\n\r\n" + texto + "\r\n\r\nComo instalar pelo console: notch2\\INSTALAR.md\r\n", new UTF8Encoding(true));
+                File.WriteAllText(f, "O instalador do Notch n\u00e3o conseguiu abrir a janela.\r\n\r\n" + texto + "\r\n\r\nComo instalar pelo console: notch2\\INSTALAR.md\r\n", new UTF8Encoding(true));
                 if (abrir) Process.Start(new ProcessStartInfo("notepad.exe", "\"" + f + "\"") { UseShellExecute = true });
             }
             catch (Exception) { }

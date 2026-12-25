@@ -1,4 +1,4 @@
-# Notch 2.0 no Linux (host Electron)
+# Notch no Linux (host Electron)
 
 Mesma interface do Windows (`notch2/ui/dist`) numa janela do Electron, no topo da tela (ou na base, no Modo Dock). Alvo: Linux Mint com **i3** em X11. Contrato: `notch2/CONTRATOS.md` seção 8. Plano: `docs/planos/fase-linux.md`.
 

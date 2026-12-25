@@ -1,4 +1,4 @@
-# Notch 2.0 para Windows
+# Notch para Windows
 
 Um "notch" no topo da tela do Windows (ou um dock na base), feito em PowerShell + WebView2, com um gatinho (o Neko) que mostra o que está acontecendo.
 

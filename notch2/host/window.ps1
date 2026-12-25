@@ -9,7 +9,7 @@
 # Janela única: o que a interface avisa sem `surface` é sempre da janela principal (o notch, ou o dock no Modo Dock)
 # ---------- JANELA ----------
 $win = New-Object System.Windows.Window
-$win.Title = 'Notch 2.0'
+$win.Title = 'Notch'
 $win.WindowStyle = 'None'
 $win.ResizeMode = 'NoResize'
 $win.AllowsTransparency = $false              # transparência vem do DWM (AllowsTransparency quebra o WebView2)

@@ -16,8 +16,8 @@ export default function scenes(ctx) {
   const MIC = [{ name: 'Discord', icon: null }]
 
   const permission = (id) => ({ id, sessao: 's1', projeto: 'note-setup', ferramenta: 'Bash', titulo: 'Rodando comando: ' + COMMAND, alvo: COMMAND, tipo: 'bash', criado: iso(1000) })
-  const working = (id) => ({ ...SESSIONS[0], id, estado: 'trabalhando', projeto: 'note-setup', titulo: 'Notch 2.0 ' + id })
-  const finished = (id) => ({ ...SESSIONS[1], id, projeto: 'note-setup', titulo: 'Notch 2.0 ' + id, resumo: 'Terminei o deploy do cliente', atualizado: iso(500), fim: iso(500) })
+  const working = (id) => ({ ...SESSIONS[0], id, estado: 'trabalhando', projeto: 'note-setup', titulo: 'Notch ' + id })
+  const finished = (id) => ({ ...SESSIONS[1], id, projeto: 'note-setup', titulo: 'Notch ' + id, resumo: 'Terminei o deploy do cliente', atualizado: iso(500), fim: iso(500) })
 
   const ok = (cond) => (cond ? 'ok' : 'ERRADO')
   const setView = (v) => call('Emulation.setDeviceMetricsOverride', { width: v.w, height: v.h, deviceScaleFactor: 1.5, mobile: false })
@@ -139,12 +139,12 @@ export default function scenes(ctx) {
       console.log('  desligou: chip some:', ok((await chip()) === null), '| cartão ainda não (espera 3 s):', ok(!t.includes('no silêncio')))
       await sleep(3300)
       t = await text()
-      console.log('  cartão ao sair com 1 aviso:', ok(/1 aviso no silêncio · Notch 2\.0 s9 terminou/.test(t)), '| botão Ver:', ok(t.includes('Ver')), JSON.stringify(t.slice(0, 90)))
+      console.log('  cartão ao sair com 1 aviso:', ok(/1 aviso no silêncio · Notch s9 terminou/.test(t)), '| botão Ver:', ok(t.includes('Ver')), JSON.stringify(t.slice(0, 90)))
       await shot('silencio-7-cartao-1-aviso', false, 100)
       // [Ver] abre os Avisos: "terminou" está no sino, só com o nome da sessão
       await clickBtn('Ver', 900)
       t = await text()
-      console.log('  [Ver] abre os Avisos com "terminou":', ok(/Notch 2\.0 s9 terminou/.test(t)), '| sem o texto do resumo:', ok(!t.includes('Terminei o deploy')))
+      console.log('  [Ver] abre os Avisos com "terminou":', ok(/Notch s9 terminou/.test(t)), '| sem o texto do resumo:', ok(!t.includes('Terminei o deploy')))
       await shot('silencio-6-sino-com-terminou', false, 340)
       await away(false); await sleep(1200)
 
@@ -161,7 +161,7 @@ export default function scenes(ctx) {
       console.log('  de novo desliga (chip some):', ok((await chip()) === null))
       await sleep(3600)
       t = await text()
-      console.log('  cartão ao sair com 4 avisos:', ok(/4 avisos no silêncio · Notch 2\.0 s13 terminou/.test(t)), JSON.stringify(t.slice(0, 90)))
+      console.log('  cartão ao sair com 4 avisos:', ok(/4 avisos no silêncio · Notch s13 terminou/.test(t)), JSON.stringify(t.slice(0, 90)))
       await shot('silencio-8-cartao-4-avisos', false, 100)
       // [Ver] abre os Avisos
       await clickBtn('Ver', 900)

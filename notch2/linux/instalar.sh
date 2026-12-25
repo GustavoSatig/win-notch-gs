@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala (ou atualiza) o Notch 2.0 no Linux. Não precisa de root e não edita o config do i3 nem do picom: só MOSTRA as linhas.
+# Instala (ou atualiza) o Notch no Linux. Não precisa de root e não edita o config do i3 nem do picom: só MOSTRA as linhas.
 # Faz: compila a interface (notch2/ui), instala o host Electron (notch2/linux), instala os hooks do Claude Code
 # (notch/claude/instalar-hooks.js, com backup) e liga o início automático (~/.config/autostart).
 # Variáveis para testar sem tocar no sistema: NOTCH_CLAUDE_SETTINGS (settings.json do Claude), XDG_CONFIG_HOME, XDG_DATA_HOME, NOTCH_SKIP_UI=1.
@@ -38,7 +38,7 @@ cat > "$CONFIG/autostart/gustavo-notch.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Notch
-Comment=Notch 2.0: Claude Code, mídia e sistema
+Comment=Notch: Claude Code, mídia e sistema
 Exec="$DIR/notch.sh"
 Terminal=false
 X-GNOME-Autostart-enabled=true

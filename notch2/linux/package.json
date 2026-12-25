@@ -2,7 +2,7 @@
   "name": "notch-linux",
   "private": true,
   "version": "0.9.0",
-  "description": "Host Linux (Electron) do Notch 2.0: abre a mesma interface de notch2/ui/dist",
+  "description": "Host Linux (Electron) do Notch: abre a mesma interface de notch2/ui/dist",
   "main": "main.js",
   "scripts": {
     "start": "electron --ozone-platform=x11 .",

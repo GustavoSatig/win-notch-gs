@@ -48,7 +48,7 @@ export default function scenes(ctx) {
   const START = [A('c', 'Claude', 'claude'), A('v', 'Visual Studio Code', 'vscode'), A('k', 'Calculator', 'calc'), A('e', 'File Explorer', 'explorer'), A('s', 'Android Studio', 'studio'), A('x', 'Spotify', 'spot')]
   const PINNED = START.slice(0, 5).map((a) => ({ ...a, missing: false })).concat([{ id: 'old', name: 'App antigo', icon: 'app:old', missing: true }])
   const OPEN_WINDOWS = [
-    { id: '1', title: 'Notch 2.0 e referências visuais - note-setup - Visual Studio Code', app: 'Visual Studio Code', icon: 'app:vscode' },
+    { id: '1', title: 'Notch e referências visuais - note-setup - Visual Studio Code', app: 'Visual Studio Code', icon: 'app:vscode' },
     { id: '2', title: 'Local Disk (C:) - File Explorer', app: 'Windows Explorer', icon: 'app:explorer' },
     { id: '3', title: 'Calculator', app: 'Calculator', icon: 'app:calc' },
   ]

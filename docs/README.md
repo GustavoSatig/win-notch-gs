@@ -1,4 +1,4 @@
-# Documentação do Notch 2.0
+# Documentação do Notch
 
 Comece por aqui.
 
@@ -15,7 +15,7 @@ Comece por aqui.
 - [`CLAUDE.md`](../CLAUDE.md): a máquina, as regras e as lições aprendidas.
 - [`retomada.md`](retomada.md): decisões do Gustavo, segurança e o ritual da orquestradora.
 - [`notch2/CONTRATOS.md`](../notch2/CONTRATOS.md): o contrato entre o host, a interface, o Linux e o celular.
-- [`NOTCH2.md`](../NOTCH2.md): o que o Notch 2.0 é, a arquitetura, o visual e como rodar.
+- [`NOTCH2.md`](../NOTCH2.md): o que o Notch é, a arquitetura, o visual e como rodar.
 - [`planos/`](planos/): como cada frente foi desenhada. A linha **Estado** no topo de cada plano vale sobre o resto do texto.
 - [`refatoracao-modos-notch-dock.md`](refatoracao-modos-notch-dock.md): especificação dos modos Notch e Dock, citada no código.
 - [`release-notas-modelo.md`](release-notas-modelo.md): modelo das notas de cada versão.

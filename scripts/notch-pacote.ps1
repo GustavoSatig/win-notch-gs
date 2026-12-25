@@ -1,4 +1,4 @@
-﻿# Instalação por pacote do Notch 2.0 no Windows: uma pasta por versão, a junção "atual", a conferência do pacote e a trava dos testes.
+﻿# Instalação por pacote do Notch no Windows: uma pasta por versão, a junção "atual", a conferência do pacote e a trava dos testes.
 # Só define funções (usado por notch.ps1). Layout (NOTCH_INSTALL_DIR, padrão %LOCALAPPDATA%\Programs\Notch):
 #   atual\         junção -> versoes\<versão> (atalhos, hooks e registro apontam sempre para cá)
 #   versoes\0.7.0\ conteúdo do zip (pacote.json na raiz)
@@ -270,7 +270,7 @@ function Get-UninstallEntryValues([string]$installDir, [string]$versao, [long]$s
     $ps1 = Join-Path $atual 'scripts\notch.ps1'
     $comando = '"' + $NOTCH_PS51 + '" -NoProfile -ExecutionPolicy Bypass -File "' + $ps1 + '" -Acao Desinstalar'
     @(
-        @{ nome = 'DisplayName'; valor = 'Notch 2.0'; tipo = 'String' }
+        @{ nome = 'DisplayName'; valor = 'Notch'; tipo = 'String' }
         @{ nome = 'DisplayVersion'; valor = $versao; tipo = 'String' }
         @{ nome = 'Publisher'; valor = 'GustavoSatig'; tipo = 'String' }
         @{ nome = 'InstallLocation'; valor = $installDir; tipo = 'String' }

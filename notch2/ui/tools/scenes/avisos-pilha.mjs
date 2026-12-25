@@ -14,7 +14,7 @@ export default function scenes(ctx) {
   const CAPS = { privacyUse: true, askKeys: true, micKey: true, keyOsd: true, winKey: true }
   const ON = { type: 'askKeysState', state: 'on', reason: null }
 
-  const base = (id, extra = {}) => ({ id, sessao: SESSIONS[1].id, projeto: 'note-setup', conversa: 'Notch 2.0', ferramenta: 'Bash', titulo: 'Rodando comando', alvo: 'npm test ' + id, tipo: 'comando', criado: iso(3000 - Number(id.replace(/\D/g, '') || 0)), formato: 2, perigo: null, ...extra })
+  const base = (id, extra = {}) => ({ id, sessao: SESSIONS[1].id, projeto: 'note-setup', conversa: 'Notch', ferramenta: 'Bash', titulo: 'Rodando comando', alvo: 'npm test ' + id, tipo: 'comando', criado: iso(3000 - Number(id.replace(/\D/g, '') || 0)), formato: 2, perigo: null, ...extra })
   const ask = (id, extra) => base(id, { tipo: 'pergunta', ferramenta: 'AskUserQuestion', titulo: 'Pergunta', alvo: 'Qual caminho?', perguntas: [{ pergunta: 'Qual caminho?', opcoes: [{ rotulo: 'Rápido' }, { rotulo: 'Seguro' }] }], ...extra })
   const ok = (cond) => (cond ? 'ok' : 'ERRADO')
   const setView = (v) => call('Emulation.setDeviceMetricsOverride', { width: v.w, height: v.h, deviceScaleFactor: 1.5, mobile: false })

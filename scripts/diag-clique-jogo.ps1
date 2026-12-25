@@ -49,6 +49,7 @@ public static class Probe {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder sb, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder sb, int n);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int i);
     [DllImport("user32.dll")] static extern bool EnumWindows(WinProc p, IntPtr l);
     [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonProc p, IntPtr d);
@@ -132,9 +133,22 @@ public static class Probe {
         return list.Count == 0 ? "nenhuma" : string.Join(" ; ", list.ToArray());
     }
 
+    /// <summary>Janela principal do notch: WPF (classe HwndWrapper[...]) com o título exato. Só o título casaria com uma pasta "notch" no Explorer (o título não é gravado, só comparado)</summary>
+    static IntPtr FindNotch() {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows(delegate (IntPtr h, IntPtr l) {
+            if (!Cls(h).StartsWith("HwndWrapper[", StringComparison.Ordinal)) return true;
+            StringBuilder t = new StringBuilder(64);
+            GetWindowText(h, t, 64);
+            if (t.ToString() != "Notch") return true;
+            found = h; return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+
     /// <summary>O notch: janela principal e janela da reserva de espaço (AppBar) existem?</summary>
     public static string Notch() {
-        IntPtr main = FindWindow(null, "Notch 2.0");
+        IntPtr main = FindNotch();
         string a = main == IntPtr.Zero ? "sem janela" : (IsWindowVisible(main) ? "janela visivel" : "janela escondida");
         if (main != IntPtr.Zero) { RECT r; GetWindowRect(main, out r); a += " " + Rc(r); }
         string bar = FindWindow("Notch2DockAppBar", null) != IntPtr.Zero ? "reserva=sim" : "reserva=nao";

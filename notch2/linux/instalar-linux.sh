@@ -1,5 +1,5 @@
 #!/bin/sh
-# Instala, atualiza e desinstala o Notch 2.0 no Linux a partir do pacote pronto da release. Sem Node, sem git, sem root.
+# Instala, atualiza e desinstala o Notch no Linux a partir do pacote pronto da release. Sem Node, sem git, sem root.
 #
 #   curl -fsSL https://github.com/GustavoSatig/win-notch-gs/releases/latest/download/instalar-linux.sh | sh
 #   curl -fsSL .../instalar-linux.sh | sh -s -- --versao v0.7.0        (fixa uma versão)
@@ -35,7 +35,7 @@ limpar() {
 
 ajuda() {
   cat <<'AJUDA'
-Instalador do Notch 2.0 para Linux.
+Instalador do Notch para Linux.
   sh instalar-linux.sh                      instala ou atualiza para a última versão
   sh instalar-linux.sh --versao v0.7.0      instala (ou volta para) uma versão
   sh instalar-linux.sh --so-verificar       só confere se há versão nova (imprime uma linha JSON)
@@ -228,7 +228,7 @@ diagnosticar() {
   fi
   if apparmor_restringe; then restricao="sim"; else restricao="não"; fi
 
-  dizer "Notch 2.0: diagnóstico do instalador (só leitura: nada foi baixado nem gravado)"
+  dizer "Notch: diagnóstico do instalador (só leitura: nada foi baixado nem gravado)"
   dizer ""
   dizer "Desktop"
   dizer "  distro: $(curto "$distro"); kernel $(curto "$(uname -r)"); $maquina; $(curto "$(getconf GNU_LIBC_VERSION 2>/dev/null)")"
@@ -435,7 +435,7 @@ gravar_desktop() {
 [Desktop Entry]
 Type=Application
 Name=Notch
-Comment=Notch 2.0: Claude Code, mídia e sistema
+Comment=Notch: Claude Code, mídia e sistema
 Exec="$INSTALL/notch"
 Terminal=false
 X-GNOME-Autostart-enabled=true
@@ -571,7 +571,7 @@ instalar() {
     dizer "O Notch $VERSAO já está instalado em $INSTALL: nada a fazer."
     return 0
   fi
-  dizer "== Notch 2.0 $TAG${ativa:+ (instalado: $ativa)}"
+  dizer "== Notch $TAG${ativa:+ (instalado: $ativa)}"
   mkdir -p "$INSTALL"
   baixar_pacote
   garantir_electron

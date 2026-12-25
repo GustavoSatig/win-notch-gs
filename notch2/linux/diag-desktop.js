@@ -108,7 +108,7 @@ async function readNotchWindow(conn, id) {
   const type = types.includes(aType) ? 'dock' : types.includes(aNotification) ? 'notification' : 'outro'
   const everywhere = desktop[0] === ALL_DESKTOPS || states.includes(aSticky)
   return {
-    dock: title === 'Notch 2.0 Dock', // o título só é comparado, nunca impresso
+    dock: / Dock$/.test(title || ''), // o título só é comparado, nunca impresso
     type,
     rect,
     above: type !== 'outro' || states.includes(aAbove), // os dois tipos ficam por cima das janelas comuns

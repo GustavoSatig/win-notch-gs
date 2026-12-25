@@ -13,7 +13,7 @@ export default function scenes(ctx) {
   const CAPS = { privacyUse: true }
   const MIC = [{ name: 'Discord', icon: null }]
 
-  const base = (id, extra = {}) => ({ id, sessao: SESSIONS[1].id, projeto: 'note-setup', conversa: 'Notch 2.0', ferramenta: 'Bash', titulo: 'Rodando comando', alvo: 'npm test', tipo: 'comando', criado: iso(1000), formato: 2, ...extra })
+  const base = (id, extra = {}) => ({ id, sessao: SESSIONS[1].id, projeto: 'note-setup', conversa: 'Notch', ferramenta: 'Bash', titulo: 'Rodando comando', alvo: 'npm test', tipo: 'comando', criado: iso(1000), formato: 2, ...extra })
   const danger = (id, extra = {}) => base(id, { alvo: 'git reset --hard origin/main', perigo: { motivo: 'pode perder trabalho do git' }, ...extra })
   const normal = (id, extra = {}) => base(id, { perigo: null, ...extra })
   const LONGO = `echo ${'a'.repeat(260)} && ls -la ${'/pasta/muito/funda'.repeat(8)}`

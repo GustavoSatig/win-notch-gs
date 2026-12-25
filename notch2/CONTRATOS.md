@@ -1,4 +1,4 @@
-# Notch 2.0: contratos
+# Notch: contratos
 
 Fase AI: Contratos, módulos e capacidades. O que a interface, o host e o hook do Claude Code combinam entre si. Serve para quem for escrever outro host (ex.: Linux com Tauri) ou outro produtor dos arquivos (ex.: outra ferramenta de IA).
 Os tipos de verdade estão em `ui/src/contracts/`: `messages.ts` (ponte) e `files.ts` (arquivos). Este documento explica o que os tipos não dizem: quem manda, quando, e o que existe só no Windows.
@@ -831,7 +831,7 @@ O que já existe: L1 (esqueleto) entrega janela, foco, capacidades, `config.json
 
 | Parte | Windows | Linux (i3) |
 | :--- | :--- | :--- |
-| Janela | WPF + WebView2, `NOACTIVATE` | `BrowserWindow` sem moldura, 900×420 DIPs × zoom (P 0,85 / M 1 / G 1,15), `type: 'notification'`; WM_CLASS `notch-linux` |
+| Janela | WPF + WebView2, `NOACTIVATE` | `BrowserWindow` sem moldura, 900×420 DIPs × zoom (P 0,85 / M 1 / G 1,15), `type: 'notification'`; WM_CLASS `notch-linux`. Títulos `Notch` e `Notch Dock` nos dois sistemas: quem procura a janela usa classe + título exato, nunca só o título (no Windows, `HwndWrapper[...]` + `Notch`; no Linux, `notch-linux` + `Notch`) |
 | Posição | topo da tela escolhida, arrastável, ilha; Modo Dock na base | igual (L3, veja 8.8): topo central da tela escolhida ou da **principal** (`bounds` da tela, não a área de trabalho: o notch fica **por cima da polybar/i3bar**; fora do i3, logo abaixo do painel do topo, 8.11). `config.json` › `linux.offsetY` desce o notch colado no topo (veja 8.4) |
 | Área clicável | `SetWindowRgn` | `win.setShape(retângulos)` (extensão SHAPE do X); fora dos retângulos o clique cai na janela de baixo (a barra continua clicável) |
 | Todas as áreas de trabalho | janela do shell | i3: `sticky enable`, `border none`, `move absolute position X Y` por IPC (`[id=<xid>]`); outros WMs: `type: 'dock'` + `setVisibleOnAllWorkspaces`, refeito ao voltar da tela cheia |
@@ -1246,7 +1246,7 @@ curl -fsSL https://github.com/GustavoSatig/win-notch-gs/releases/latest/download
 **Entrada em Configurações › Aplicativos › Aplicativos instalados** (só do usuário, sem admin). Chave `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\GustavoSatig.Notch`, gravada a cada `Instalar`/`Atualizar` do pacote (passo "Aplicativos instalados", depois do `instalacao.json`; falha vira `[aviso]`, nunca derruba a instalação) e apagada no `Desinstalar` (só essa chave):
 | Valor | Conteúdo |
 | :--- | :--- |
-| `DisplayName` / `DisplayVersion` / `Publisher` | `Notch 2.0` / versão do `pacote.json` / `GustavoSatig` |
+| `DisplayName` / `DisplayVersion` / `Publisher` | `Notch` / versão do `pacote.json` / `GustavoSatig` |
 | `InstallLocation` | a pasta da instalação (`NOTCH_INSTALL_DIR`) |
 | `DisplayIcon` | `<pasta>\atual\notch2\notch.ico` |
 | `UninstallString` | `"<WINDIR>\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "<pasta>\atual\scripts\notch.ps1" -Acao Desinstalar` (caminho do `powershell.exe` já expandido: `REG_SZ` não expande `%WINDIR%` em todo lugar) |
@@ -1258,7 +1258,7 @@ curl -fsSL https://github.com/GustavoSatig/win-notch-gs/releases/latest/download
 
 - `Verificar` (pacote) mostra `Aplicativos instalados`: `[ok]` se `DisplayVersion`, `UninstallString` e `InstallLocation` batem; `[aviso]` (nunca falha) se faltam ou diferem ("o Notch.cmd (opção 1) regrava").
 - **Registro falso:** com `NOTCH_FAKE_REGISTRY` (arquivo JSON) nada vai para o registro. O arquivo guarda `{ "uninstall": { <valor>: <conteúdo> }, "path": ... }` (a chave `path` é do PATH do usuário, usada pelo Node portátil); as funções preservam as chaves que não são delas. `NOTCH_TESTE=1` sem `NOTCH_FAKE_REGISTRY` recusa antes de qualquer coisa (10.5) e, por garantia, `Get/Set/Remove-UninstallEntry` também lançam erro em vez de tocar o `HKCU` real.
-- **Ícone:** `notch2/notch.ico` (pílula preta com aro cinza e um ponto; PNG dentro do ICO, 16 a 256 px) entra no pacote (`pacote-conteudo.json`). Os 4 atalhos (`notch-atalhos.ps1`) ganham `IconLocation = <raiz>\notch2\notch.ico,0` quando a raiz tem o arquivo; `Get-NotchShortcutStatus` compara o ícone também (atalho com outro ícone = `errado`; no Avell os atalhos do clone são regravados uma vez).
+- **Ícone:** `notch2/notch.ico` (pílula preta com aro cinza e um ponto; PNG dentro do ICO, 16 a 256 px) entra no pacote (`pacote-conteudo.json`). Os 4 atalhos (`notch-atalhos.ps1`) ganham `IconLocation = <raiz>\notch2\notch.ico,0` quando a raiz tem o arquivo; `Get-NotchShortcutStatus` compara o ícone e a dica (`Description`, comparação exata) também (atalho com outro ícone ou outra dica = `errado`, e o Instalar regrava só ele; a tarefa de logon que já abre este host mas tem outra descrição só troca a descrição, sem religar uma tarefa desligada; no Avell os atalhos do clone são regravados uma vez).
 
 **Desinstalar no pacote** (`Notch.cmd` → 4, o atalho "Notch - manutenção", Aplicativos instalados ou `-Acao Desinstalar [-Sim]`), nesta ordem:
 1. Fecha o notch (como no clone) e devolve a barra se ela ficou escondida.
@@ -1363,7 +1363,7 @@ Plano: `docs/planos/instalador-janela.md` (parte 2, JI2). Uma janela WPF que **n
 
 **`NotchSetup.App.Run(string xaml, string installerScript, string[] args)`** devolve **0** (instalou ou fechou sem instalar), **1** (a janela fechou na tela "Não deu certo" ou deu erro ao abrir) ou **3** (`NOTCH_TESTE=1` sem isolamento: as mesmas variáveis do `instalar.ps1`, 10.5; mensagem no stderr, nada criado).
 - Antes de qualquer janela: DPI por monitor (`SetProcessDpiAwarenessContext`), para a janela ficar nítida em tela com escala.
-- **Uma janela só:** mutex `Local\notch-instalador` (com `NOTCH_TESTE=1`: `<NOTCH_MUTEX_NAME>-instalador`). A segunda traz a primeira para a frente (`FindWindow` pelo título `Notch 2.0 - Instalador`) e sai com 0.
+- **Uma janela só:** mutex `Local\notch-instalador` (com `NOTCH_TESTE=1`: `<NOTCH_MUTEX_NAME>-instalador`). A segunda traz a primeira para a frente (`FindWindow` pelo título `Notch - Instalador`) e sai com 0.
 - Pasta de trabalho `%TEMP%\notch-janela-<guid>` (o `instalar.ps1` e o `progresso.txt`), apagada sempre ao sair.
 - Foco: `Topmost` por 500 ms e `Activate` (quem abre pelo Win+R pode ficar atrás). Só **depois** da janela desenhada e só se o console foi aberto para o próprio processo (um processo no console, `GetConsoleProcessList`), o console (ou a janela do Windows Terminal dona dele) é minimizado; num terminal que a pessoa já usava, nada é minimizado.
 
@@ -1386,7 +1386,7 @@ Plano: `docs/planos/instalador-janela.md` (parte 2, JI2). Uma janela WPF que **n
 
 **Telas.** 1 Instalar (`Instalar`, `Atualizar` com "Você tem a X. Nova: Y.", `Reinstalar` com "Já está na última versão", `Instalar e trocar` com clone) · 2 Instalando · 3 Pronto · 4 Não deu certo (**Tentar de novo** roda de novo; **Abrir o log** abre o `instalar.log` no Bloco de Notas). Enter = botão principal; Esc fecha (menos na tela 2).
 - Tela 2, etapa → linha: **Baixar** (`verificar`, `baixar`), **Conferir** (`conferir`, `requisitos`, `pacote`, `webview2`), **Instalar** (`clone`, `ativar`), **Claude Code** (`node`, `claude`; some com a opção desligada), **Atalhos** (`atalhos`, `registro`, `aplicativos`, `limpeza`, `abrir`). A linha ativa é a mais avançada já vista; id desconhecido é ignorado.
-- Tela 3: título "Notch 2.0 instalado | atualizado | reinstalado"; `nota reabrir-apps` vira "Feche e abra de novo o VS Code, os terminais e o Claude Desktop"; até 3 `aviso` (110 caracteres); com clone, o texto da pasta (plano §2.7: com `.git` pasta **ou arquivo** "é um repositório git: o instalador não mexeu nela, continue usando para desenvolver"; sem `.git` "A pasta antiga (X) não é mais usada pelo notch. O instalador não mexeu nela."). **Nunca sugere apagar.**
+- Tela 3: título "Notch instalado | atualizado | reinstalado"; `nota reabrir-apps` vira "Feche e abra de novo o VS Code, os terminais e o Claude Desktop"; até 3 `aviso` (110 caracteres); com clone, o texto da pasta (plano §2.7: com `.git` pasta **ou arquivo** "é um repositório git: o instalador não mexeu nela, continue usando para desenvolver"; sem `.git` "A pasta antiga (X) não é mais usada pelo notch. O instalador não mexeu nela."). **Nunca sugere apagar.**
 - Tela 4, código do `erro` (o último vale) → texto em português: `github`, `montando`, `hash`, `pacote`, `sistema`, `politica`, `webview2`, `em-uso`. `geral` ou código desconhecido mostra o motivo original. Sem linha `erro` no arquivo (instalador antigo): vale a última linha `[FALHA] ...` da saída, senão "O instalador terminou com o código N". O motivo original também aparece pequeno ("Detalhe: ...").
 
 **Modo de teste (`NOTCH_TESTE=1`, só com o isolamento completo):**

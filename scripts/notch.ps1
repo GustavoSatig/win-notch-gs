@@ -1,4 +1,4 @@
-﻿# Notch 2.0: instalar, atualizar, verificar, desinstalar e devolver a barra do Windows, num passo só e sem admin.
+﻿# Notch: instalar, atualizar, verificar, desinstalar e devolver a barra do Windows, num passo só e sem admin.
 # Uso normal: dois cliques no Notch.cmd (menu). Direto:
 #   powershell -ExecutionPolicy Bypass -File scripts\notch.ps1 [-Acao Menu|Instalar|Atualizar|Verificar|Desinstalar|DevolverBarra] [opções]
 # Opções:
@@ -703,7 +703,7 @@ function Step-UninstallEntry {
     try {
         $versao = Get-NotchVersion
         $e = Set-UninstallEntry $INSTALL_DIR $versao
-        Write-Host "  Notch 2.0 v$versao registrado ($([Math]::Round([double]$e['EstimatedSize'] / 1024, 1)) MB): Configurações > Aplicativos > Aplicativos instalados" -ForegroundColor Green
+        Write-Host "  Notch v$versao registrado ($([Math]::Round([double]$e['EstimatedSize'] / 1024, 1)) MB): Configurações > Aplicativos > Aplicativos instalados" -ForegroundColor Green
         if ($env:NOTCH_FAKE_REGISTRY) { Write-Host "  (registro de teste: $($env:NOTCH_FAKE_REGISTRY))" -ForegroundColor DarkGray }
     } catch { Write-Check 'Aplicativos instalados' aviso "não consegui gravar a entrada: $($_.Exception.Message). O notch funciona, só não aparece na lista" }
 }
@@ -809,7 +809,7 @@ function Write-InstalledPackageWarning {
 
 # Pacote: roda a partir da pasta da versão (ou da "atual"); não baixa nada (quem baixa é o scripts\instalar.ps1)
 function Invoke-InstalarPacote {
-    Write-Host "`nNotch 2.0 - instalação (pacote)" -ForegroundColor Cyan
+    Write-Host "`nNotch - instalação (pacote)" -ForegroundColor Cyan
     Write-Host "Pacote: $RAIZ" -ForegroundColor DarkGray
     Write-Host "Instalação: $INSTALL_DIR" -ForegroundColor DarkGray
     Write-Step 'Requisitos' 'requisitos'
@@ -895,7 +895,7 @@ function Invoke-InstalarPacote {
 
 # Pacote, Atualizar: o scripts\instalar.ps1 baixa a versão nova, confere e chama o Instalar dela. Sem argumento de terminal no filho (usa este console)
 function Invoke-AtualizarPacote {
-    Write-Host "`nNotch 2.0 - atualização (pacote)" -ForegroundColor Cyan
+    Write-Host "`nNotch - atualização (pacote)" -ForegroundColor Cyan
     $instalador = Join-Path $RAIZ 'scripts\instalar.ps1'
     if (-not [IO.File]::Exists($instalador)) { Write-Check 'instalar.ps1' falha "não está em $instalador"; return 1 }
     $a = @()
@@ -907,7 +907,7 @@ function Invoke-AtualizarPacote {
 
 # Pacote extraído à mão (fora da pasta de instalação): copia para versoes\<versão> e roda de novo de lá
 function Invoke-InstalarDeFora {
-    Write-Host "`nNotch 2.0 - instalação (pacote extraído à mão)" -ForegroundColor Cyan
+    Write-Host "`nNotch - instalação (pacote extraído à mão)" -ForegroundColor Cyan
     Write-Host "Esta cópia ($RAIZ) está fora da pasta de instalação ($INSTALL_DIR): vou copiá-la para lá e seguir de lá." -ForegroundColor DarkGray
     $pi = Read-PackageInfo $RAIZ
     $versao = $(if ($pi) { [string]$pi.versao } else { '' })
@@ -929,7 +929,7 @@ function Invoke-InstalarDeFora {
 
 function Invoke-Instalar([string]$modo) {
     if ($PACOTE) { return [int](@(Invoke-InstalarPacote) | Select-Object -Last 1) }
-    Write-Host "`nNotch 2.0 - $(if ($modo -eq 'Atualizar') { 'atualização' } else { 'instalação' })" -ForegroundColor Cyan
+    Write-Host "`nNotch - $(if ($modo -eq 'Atualizar') { 'atualização' } else { 'instalação' })" -ForegroundColor Cyan
     Write-Host "Pasta: $RAIZ" -ForegroundColor DarkGray
     Write-Step 'Requisitos'
     Test-Requirements
@@ -968,7 +968,7 @@ function Invoke-Instalar([string]$modo) {
 }
 
 function Invoke-Verificar {
-    Write-Host "`nNotch 2.0 - verificação" -ForegroundColor Cyan
+    Write-Host "`nNotch - verificação" -ForegroundColor Cyan
     Write-Host "Pasta: $RAIZ" -ForegroundColor DarkGray
     Write-Step 'Requisitos'
     Test-Requirements
@@ -1006,7 +1006,7 @@ function Invoke-Verificar {
         $probEntrada = $null
         try { $probEntrada = Get-UninstallEntryProblem $INSTALL_DIR ([string]$pi.versao) } catch { $probEntrada = "não consegui ler: $($_.Exception.Message)" }
         if ($probEntrada) { Write-Check 'Aplicativos instalados' aviso "${probEntrada}: o Notch.cmd (opção 1) regrava" }
-        else { Write-Check 'Aplicativos instalados' ok "Notch 2.0 $($pi.versao) em Configurações > Aplicativos > Aplicativos instalados" }
+        else { Write-Check 'Aplicativos instalados' ok "Notch $($pi.versao) em Configurações > Aplicativos > Aplicativos instalados" }
         $nodePortatil = Join-Path $INSTALL_DIR 'node\node.exe'
         if ([IO.File]::Exists($nodePortatil)) {
             $verNode = $(try { ([IO.File]::ReadAllText((Join-Path $INSTALL_DIR 'node\versao.txt'))).Trim() } catch { '' })
@@ -1094,7 +1094,7 @@ function Invoke-Verificar {
 
 # Devolve a barra do Windows: aplica o estado salvo em barra.json (ou oferece desligar o "ocultar automaticamente")
 function Invoke-DevolverBarra {
-    Write-Host "`nNotch 2.0 - devolver a barra do Windows$(if ($Simular) { ' (simulação: nada será alterado)' })" -ForegroundColor Cyan
+    Write-Host "`nNotch - devolver a barra do Windows$(if ($Simular) { ' (simulação: nada será alterado)' })" -ForegroundColor Cyan
     try { $null = [Notch2.Taskbar.Bars] } catch { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $RAIZ 'notch2\host\taskbar.cs'))) -ErrorAction Stop }
     $atual = [Notch2.Taskbar.Bars]::GetState()
     $nomes = @{ 0 = 'sempre visível'; 1 = 'ocultar automaticamente'; 2 = 'sempre visível, por cima'; 3 = 'ocultar automaticamente, por cima' }
@@ -1166,7 +1166,7 @@ function Remove-PacoteProgramaEEntrada {
 
     Write-Step '6. Aplicativos instalados (Configurações)'
     try {
-        if (Remove-UninstallEntry) { Write-Host '  entrada do Notch 2.0 removida da lista' -ForegroundColor Green }
+        if (Remove-UninstallEntry) { Write-Host '  entrada do Notch removida da lista' -ForegroundColor Green }
         else { Write-Host '  ok, nada a fazer (não havia entrada)' -ForegroundColor Green }
     } catch { Write-Check 'Aplicativos instalados' aviso "não consegui remover a entrada: $($_.Exception.Message)" }
 
@@ -1180,7 +1180,7 @@ function Remove-PacoteProgramaEEntrada {
 }
 
 function Invoke-Desinstalar {
-    Write-Host "`nNotch 2.0 - desinstalar" -ForegroundColor Cyan
+    Write-Host "`nNotch - desinstalar" -ForegroundColor Cyan
     if (-not $PACOTE) { Write-Host 'Nunca apaga o repositório (esta pasta).' -ForegroundColor DarkGray }
 
     Write-Step '1. Fechar o notch'
@@ -1229,7 +1229,7 @@ function Invoke-Desinstalar {
 }
 
 function Show-Menu {
-    Write-Host "`nNotch 2.0" -ForegroundColor Cyan
+    Write-Host "`nNotch" -ForegroundColor Cyan
     Write-Host "Pasta: $RAIZ`n" -ForegroundColor DarkGray
     if ($PACOTE) { Write-Host '  1  Atualizar (baixa a versão nova do GitHub)' } else { Write-Host '  1  Instalar ou atualizar (recomendado)' }
     Write-Host '  2  Só verificar'

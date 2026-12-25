@@ -1,4 +1,4 @@
-﻿# Monta a janela de instalação do Notch 2.0 (docs/planos/instalador-janela.md, notch2/CONTRATOS.md §10.12).
+﻿# Monta a janela de instalação do Notch (docs/planos/instalador-janela.md, notch2/CONTRATOS.md §10.12).
 #   janela.ps1          o mesmo C# + XAML + instalar.ps1, num arquivo só (uma linha no Win+R)
 #   Instalar-Notch.exe  o mesmo C#, compilado com o csc do Windows (só sem -SoScript)
 #   *.sha256            formato do sha256sum: "<hash>  <nome>", dois espaços, minúsculas, LF
@@ -73,10 +73,10 @@ namespace NotchSetup
 function New-AssemblyInfoSource([string]$versao4) {
     @"
 using System.Reflection;
-[assembly: AssemblyTitle("Instalador do Notch 2.0")]
-[assembly: AssemblyDescription("Instala o Notch 2.0 s\u00f3 para o seu usu\u00e1rio, sem administrador.")]
+[assembly: AssemblyTitle("Instalador do Notch")]
+[assembly: AssemblyDescription("Instala o Notch s\u00f3 para o seu usu\u00e1rio, sem administrador.")]
 [assembly: AssemblyCompany("Gustavo Satig")]
-[assembly: AssemblyProduct("Notch 2.0")]
+[assembly: AssemblyProduct("Notch")]
 [assembly: AssemblyCopyright("Gustavo Satig")]
 [assembly: AssemblyVersion("$versao4")]
 [assembly: AssemblyFileVersion("$versao4")]

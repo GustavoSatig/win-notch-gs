@@ -2,7 +2,7 @@
   "format": 1,
   "id": "coelho",
   "name": "Coelho",
-  "author": "Notch 2.0",
+  "author": "Notch",
   "gradient": ["#8B87A8", "#45425E"],
   "anchors": { "eyes": [32, 38], "head": [32, 16], "neck": [32, 53], "hand": [53.5, 55.5] },
   "body": [

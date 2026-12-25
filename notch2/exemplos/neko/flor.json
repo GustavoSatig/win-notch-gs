@@ -2,7 +2,7 @@
   "format": 1,
   "id": "flor",
   "name": "Flor",
-  "author": "Notch 2.0",
+  "author": "Notch",
   "slot": "head",
   "shapes": [
     { "el": "circle", "cx": 44, "cy": 8.2, "r": 2.6, "fill": "#F472B6", "stroke": "ink", "sw": 1.2, "part": "extra" },

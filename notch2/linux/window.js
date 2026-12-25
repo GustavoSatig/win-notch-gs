@@ -44,7 +44,7 @@ const POINTER_MS = 150
  * @param {Pick<WindowOptions, 'wm' | 'compositor' | 'preload'>} o
  * @param {{ width: number, height: number }} size @param {{ x: number, y: number }} pos @param {string} title
  */
-function windowOptions(o, size, pos, title = 'Notch 2.0') {
+function windowOptions(o, size, pos, title = 'Notch') {
   return {
     width: size.width,
     height: size.height,
@@ -73,7 +73,7 @@ function windowOptions(o, size, pos, title = 'Notch 2.0') {
 function createNotchWindow(o) {
   const { BrowserWindow, screen, conn, wm, compositor, log } = o
   const name = o.name || 'notch'
-  const title = name === 'dock' ? 'Notch 2.0 Dock' : 'Notch 2.0'
+  const title = name === 'dock' ? 'Notch Dock' : 'Notch'
   let zoom = o.zoom
   let size = geometry.windowSize(zoom)
   let rects = TINY

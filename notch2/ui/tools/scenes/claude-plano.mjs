@@ -16,7 +16,7 @@ export default function scenes(ctx) {
   const SHORT = '# Trocar o filtro de busca\n\n1. Ler `search.ts` e achar o ponto do filtro.\n2. Trocar o `includes` por busca sem acento.\n3. Rodar os testes de `search`.\n\n**Risco:** nenhum, só a busca muda.'
   const LONG = '# Plano grande\n\n' + Array.from({ length: 120 }, (_, i) => `${i + 1}. Passo número ${i + 1} do plano, com um texto um pouco mais comprido para quebrar a linha.`).join('\n')
   const BIG = Array.from({ length: 150 }, (_, i) => `Linha ${i + 1} do plano muito grande.`).join('\n')
-  const ask = (id, extra = {}) => ({ id, sessao: 's1', projeto: 'note-setup', conversa: 'Notch 2.0', ferramenta: 'ExitPlanMode', titulo: 'Plano pronto para revisar', alvo: 'Plano', tipo: 'plano', criado: iso(1000), formato: 2, ...extra })
+  const ask = (id, extra = {}) => ({ id, sessao: 's1', projeto: 'note-setup', conversa: 'Notch', ferramenta: 'ExitPlanMode', titulo: 'Plano pronto para revisar', alvo: 'Plano', tipo: 'plano', criado: iso(1000), formato: 2, ...extra })
   const plan = (id, texto = SHORT, extra = {}) => ask(id, { plano: { texto, cortado: false, aprovar: true }, ...extra })
   const permission = (id, extra = {}) => ({ id, sessao: 's1', projeto: 'note-setup', ferramenta: 'Bash', titulo: 'Rodando comando: npm run build', alvo: 'npm run build', tipo: 'bash', criado: iso(1000), formato: 2, ...extra })
   const question = (id, multi = false, extra = {}) => ({

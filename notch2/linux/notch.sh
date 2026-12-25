@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lançador do Notch 2.0 no Linux.
+# Lançador do Notch no Linux.
 #   notch.sh           abre o notch (se já estiver aberto, a segunda instância sai sozinha)
 #   notch.sh --reabrir fecha o notch aberto (SIGTERM; sem sair em 15 s, encerra à força) e abre ESTA versão
 #   notch.sh --dev     usa a interface do `npm run dev` (http://127.0.0.1:5173/)

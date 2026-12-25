@@ -1,6 +1,6 @@
 // @ts-check
 // Hook do Claude Code para o notch: grava o estado de cada sessão num .json
-// e, no PermissionRequest, espera a resposta dada no Notch 2.0 (Permitir / Negar / Terminal)
+// e, no PermissionRequest, espera a resposta dada no Notch (Permitir / Negar / Terminal)
 // Uso (no ~/.claude/settings.json): node hook.js <Evento>   (o evento também vem no stdin: hook_event_name)
 // Entrada: JSON do Claude Code pelo stdin (session_id, cwd, tool_name, tool_input, message, last_assistant_message...)
 // Saída: %LOCALAPPDATA%\gustavo-notch\claude\<session_id>.json
@@ -13,7 +13,7 @@
 // Permissão: grava claude\pedidos\<id>.json (com a origem da sessão) e espera claude\respostas\<id>.json ({ decisao: permitir | negar | terminal })
 //   AskUserQuestion: o pedido leva perguntas[] { pergunta, cabecalho, multipla, opcoes[] { rotulo, descricao } }
 //   e a resposta { decisao: responder, respostas: { <pergunta>: <rótulo> } } libera a ferramenta já respondida
-//   só espera se o Notch 2.0 estiver aberto (notch2.vivo atualizado nos últimos 15 s) e fora do Modo Jogo;
+//   só espera se o Notch estiver aberto (notch2.vivo atualizado nos últimos 15 s) e fora do Modo Jogo;
 //   sem resposta = pergunta no terminal
 //   Todo pedido leva formato: 2 (aceita motivo ao negar: resposta { decisao: negar, mensagem } e texto livre nas perguntas:
 //   { decisao: responder, respostas, livres: [<perguntas cuja resposta é texto>] }; sem a marca a interface não oferece texto)
@@ -51,7 +51,7 @@ const BASE = dataDir();   // Windows: %LOCALAPPDATA%\gustavo-notch (veja dados.j
 const PASTA = path.join(BASE, 'claude');
 const PEDIDOS = path.join(PASTA, 'pedidos');
 const RESPOSTAS = path.join(PASTA, 'respostas');
-const VIVO = path.join(BASE, 'notch2.vivo');      // o Notch 2.0 atualiza a cada 5 s
+const VIVO = path.join(BASE, 'notch2.vivo');      // o Notch atualiza a cada 5 s
 const JOGO = path.join(BASE, 'modo-jogo.ativo');   // existe enquanto o Modo Jogo está ativo (avisos ficam no terminal)
 const LIMITE = path.join(BASE, 'claude-limite.json'); // limite de uso da conta atingido (vale para todas as sessões)
 const AGENTES = path.join(BASE, 'agentes');       // subagentes: uma pasta por sessão
@@ -443,7 +443,7 @@ function pedirPermissao(dados, arquivoSessao, sessao) {
   // "terminal" ou sem resposta: sem saída -> o Claude Code pergunta normalmente
 }
 
-// Fila direcionada: o Notch 2.0 (dono da fila) grava claude\<sessao>.proximo ({ id, texto }) com o próximo prompt da sessão.
+// Fila direcionada: o Notch (dono da fila) grava claude\<sessao>.proximo ({ id, texto }) com o próximo prompt da sessão.
 // No Stop, o hook reivindica com rename atômico (.proximo -> .perguntando), pergunta no notch
 // ("Rodar o próximo da fila agora?", pedido em claude\pedidos como o PermissionRequest) e espera até FILA_ESPERA_MS:
 //   Sim: .perguntando -> .enviado e devolve { decision: 'block', reason: <texto do item> } (o Claude continua com ele);

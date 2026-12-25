@@ -17,7 +17,7 @@ export default function scenes(ctx) {
   const ON = { type: 'askKeysState', state: 'on', reason: null }
   const NAV = '[class*="grid-cols-[120px"] > nav > button'
 
-  const base = (id, extra = {}) => ({ id, sessao: SESSIONS[1].id, projeto: 'note-setup', conversa: 'Notch 2.0', ferramenta: 'Bash', titulo: 'Rodando comando', alvo: 'npm test', tipo: 'comando', criado: iso(1000), formato: 2, perigo: null, ...extra })
+  const base = (id, extra = {}) => ({ id, sessao: SESSIONS[1].id, projeto: 'note-setup', conversa: 'Notch', ferramenta: 'Bash', titulo: 'Rodando comando', alvo: 'npm test', tipo: 'comando', criado: iso(1000), formato: 2, perigo: null, ...extra })
   const ok = (cond) => (cond ? 'ok' : 'ERRADO')
   const setView = (v) => call('Emulation.setDeviceMetricsOverride', { width: v.w, height: v.h, deviceScaleFactor: 1.5, mobile: false })
   const resetView = () => call('Emulation.setDeviceMetricsOverride', { width: ctx.VW, height: ctx.VH, deviceScaleFactor: 1.5, mobile: false })

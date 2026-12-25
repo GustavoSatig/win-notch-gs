@@ -1,4 +1,4 @@
-﻿# Mede o que o Notch 2.0 (o host e os filhos) gasta: CPU, trocas de contexto, memória e GPU, por papel.
+﻿# Mede o que o Notch (o host e os filhos) gasta: CPU, trocas de contexto, memória e GPU, por papel.
 # O que faz: acha o host aberto (powershell.exe com notch2.ps1) e todos os descendentes, lê os contadores do Windows duas vezes
 #   (início e fim da janela de -Segundos), anota os processos filhos que aparecem no meio e grava um JSON com o resultado.
 # O que NÃO faz: não fecha, não reinicia, não abre e não altera nada (nem o notch, nem o config.json, nem o log). Só leitura.
@@ -333,7 +333,7 @@ if (-not $cenaSafe) { $cenaSafe = 'cena' }
 
 Write-Host "medir-notch: cena '$cenaSafe', $Segundos s (só leitura; a consulta WMI gasta CPU no WmiPrvSE, fora do notch)"
 $tree = @(Get-NotchProcessTree (Get-ProcessList))
-if (-not @($tree | Where-Object { $_.Role -eq 'host' })) { Write-Host 'O Notch 2.0 não está aberto (host não encontrado). Nada medido.'; exit 1 }
+if (-not @($tree | Where-Object { $_.Role -eq 'host' })) { Write-Host 'O Notch não está aberto (host não encontrado). Nada medido.'; exit 1 }
 $pids = @($tree | ForEach-Object { $_.Pid })
 $roleOf = @{}; foreach ($t in $tree) { $roleOf[[string]$t.Pid] = $t }
 $hostPid = [int](@($tree | Where-Object { $_.Role -eq 'host' })[0].Pid)

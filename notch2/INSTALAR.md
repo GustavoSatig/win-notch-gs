@@ -1,4 +1,4 @@
-# Instalar o Notch 2.0 em outra máquina
+# Instalar o Notch em outra máquina
 
 Guia para o Claude Code (ou para quem for instalar) num note que **não** é o Avell A65 do Gustavo.
 Exemplo: o ThinkPad do trabalho.
@@ -31,7 +31,7 @@ Detalhes da janela e do comando na seção "Instalado por pacote" abaixo.
 Daqui até "Instalado por pacote" tudo descreve o caminho B (o clone).
 
 ## Leia antes
-- Aqui só se instala o **Notch 2.0** (`notch2/` + hooks do Claude em `notch/claude/`).
+- Aqui só se instala o **Notch** (`notch2/` + hooks do Claude em `notch/claude/`).
 - **Não** rode as fases do `PLAN.md` nem os scripts de `scripts/` que mexem no sistema. Eles foram feitos para o Avell:
   - `ajustes-note.ps1`, `bandeja-intel.ps1`, `celular*.ps1`, `avell-modo.ps1`.
 - O `CLAUDE.md` da raiz descreve o Avell. Das regras dele, valem aqui:
@@ -188,7 +188,7 @@ O que o comando faz:
 1. Confere o Windows (64 bits), o PowerShell liberado (`FullLanguage`) e o TLS 1.2.
 2. Descobre a última release (API pública do GitHub, sem token) e baixa o `notch-windows.zip` e o `.sha256` numa pasta temporária.
 3. Confere o **sha256** (sem hash, não instala), recusa zip com caminho fora da pasta (`../x`), extrai em `versoes\<versão>.novo`, confere o `pacote.json` e todos os arquivos pelo `arquivos.sha256`, tira a marca da internet (`Unblock-File`) e só então renomeia para `versoes\<versão>`.
-4. Entrega para o `scripts\notch.ps1` do pacote (`-Acao Instalar`), que confere as DLLs (assinatura da Microsoft), troca a junção `atual`, oferece o Node.js portátil se a máquina não tem Node 20.19+, instala os hooks e a status line do Claude Code (**sem Node a integração fica desligada**, o notch abre normalmente), cria os 4 atalhos (com o ícone do notch), grava o `instalacao.json`, registra o **Notch 2.0 em Configurações › Aplicativos › Aplicativos instalados**, apaga as versões velhas (fica a ativa e a anterior) e abre o notch.
+4. Entrega para o `scripts\notch.ps1` do pacote (`-Acao Instalar`), que confere as DLLs (assinatura da Microsoft), troca a junção `atual`, oferece o Node.js portátil se a máquina não tem Node 20.19+, instala os hooks e a status line do Claude Code (**sem Node a integração fica desligada**, o notch abre normalmente), cria os 4 atalhos (com o ícone do notch), grava o `instalacao.json`, registra o **Notch em Configurações › Aplicativos › Aplicativos instalados**, apaga as versões velhas (fica a ativa e a anterior) e abre o notch.
 
 Onde fica (`%LOCALAPPDATA%\Programs\Notch`):
 ```
@@ -246,6 +246,6 @@ No clone, nunca apaga o repositório.
 3. Remove os hooks e a status line do notch do Claude Code (com backup do `settings.json`; antes de apagar o Node portátil, que é quem roda isso).
 4. Apagar dados (config, agenda, fixados, fila)? (s/N)
 5. Tira a pasta `node\` do PATH do usuário (o resto do PATH não muda) e apaga o programa: a junção `atual`, `versoes\` e `node\`, sem nunca seguir junção, e a pasta `Programs\Notch` se ficar vazia (arquivo seu lá dentro fica). Arquivo em uso não derruba o resto: aparece na lista **"Ficou para apagar depois"** no fim; feche o que o está usando e apague à mão.
-6. Tira o Notch 2.0 de Aplicativos instalados.
+6. Tira o Notch de Aplicativos instalados.
 
 Para instalar de novo, rode o comando de instalar do GitHub.

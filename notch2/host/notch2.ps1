@@ -1,4 +1,4 @@
-﻿# Notch 2.0 - host: janela transparente no topo da tela mostrando a interface React (ui\dist) num WebView2
+﻿# Notch - host: janela transparente no topo da tela mostrando a interface React (ui\dist) num WebView2
 # Rodar:   powershell -NoProfile -ExecutionPolicy Bypass -File notch2\host\notch2.ps1
 # Opções:  -Dev       carrega do servidor do Vite (http://127.0.0.1:5173) em vez de ui\dist (rode "npm run dev" em notch2\ui)
 #          -DevTools  abre o DevTools do WebView2 e libera o menu do botão direito
@@ -45,7 +45,7 @@ if (-not $owned -and $Reabrir) {
         $owned = Wait-NotchMutex 5000
     }
 }
-if (-not $owned) { Write-Host 'O Notch 2.0 já está aberto.'; exit }
+if (-not $owned) { Write-Host 'O Notch já está aberto.'; exit }
 Remove-Item $REOPEN_FLAG -ErrorAction SilentlyContinue
 
 if (-not (Test-Path (Join-Path $LIB 'Microsoft.Web.WebView2.Wpf.dll'))) {

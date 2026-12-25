@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Monta o pacote do Notch 2.0 para Linux (notch-linux.tar.gz + .sha256), o que a release anexa.
+# Monta o pacote do Notch para Linux (notch-linux.tar.gz + .sha256), o que a release anexa.
 # Uso: notch2/linux/montar-pacote.sh --tag v0.7.0 --saida <pasta> [opções]
 #   --tag             tag da release (a versão do pacote é a tag sem o "v")
 #   --saida           pasta que recebe notch-linux.tar.gz e notch-linux.tar.gz.sha256 (criada se faltar)

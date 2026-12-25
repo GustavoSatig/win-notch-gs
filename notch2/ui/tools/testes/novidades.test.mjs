@@ -150,7 +150,7 @@ test('notas da release: toda versão do arquivo gera o corpo, com as linhas de i
   assert.equal(wanted.length, 2)
   for (const v of FILE.versoes) {
     const body = releaseBody(MODEL, FILE, 'v' + v.versao)
-    assert.ok(body.startsWith(`## Notch 2.0 v${v.versao}\n`), body.slice(0, 60))
+    assert.ok(body.startsWith(`## Notch v${v.versao}\n`), body.slice(0, 60))
     for (const line of wanted) assert.ok(body.includes(line), line)
     for (const i of v.itens) assert.ok(body.includes('- ' + i.texto), i.texto)
     assert.doesNotMatch(body, /X\.Y\.Z|<!--|notas-release/)

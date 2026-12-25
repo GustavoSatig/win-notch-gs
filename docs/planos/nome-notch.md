@@ -1,6 +1,6 @@
 # Plano: Nome › Notch no lugar de Notch 2.0
 
-> **Estado (25/12/2026): parcial.** Plano escrito, falta executar. Entra por último, depois das quatro fases que estão no quadro. Vale sobre qualquer status abaixo.
+> **Estado (25/12/2026): feito.** Falta só o patch das regras (§7), que espera o ok do Gustavo. Vale sobre qualquer status abaixo.
 
 > Escrito em 25/12/2026, base `main` em `95af75a`. Só leitura: nada foi alterado nem buildado.
 > **[V]** = conferido no código ou nesta máquina. **[S]** = suposição, conferir antes de depender.

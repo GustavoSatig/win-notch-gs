@@ -1,4 +1,4 @@
-﻿# Faz o Notch 2.0 abrir sozinho quando o Windows inicia e coloca os atalhos do notch no Menu Iniciar
+﻿# Faz o Notch abrir sozinho quando o Windows inicia e coloca os atalhos do notch no Menu Iniciar
 # Atalhos (só do usuário, sem admin; as definições estão em notch-atalhos.ps1):
 #   Inicializar:  "Notch"                     -> abre com o Windows
 #   Menu Iniciar: "Notch"                     -> abre ou reabre (se o notch sumiu com o processo aberto, fecha esse e abre de novo)
@@ -29,7 +29,7 @@ if ($SemTarefa) {
 
 $feitos = @(Install-NotchShortcuts $raiz)
 foreach ($f in $feitos) { Write-Host ("  {0,-11} {1}" -f $f.state, $f.name) -ForegroundColor DarkGray }
-Write-Host "Notch 2.0 abre com o Windows e está no Menu Iniciar ('Notch')" -ForegroundColor Green
+Write-Host "Notch abre com o Windows e está no Menu Iniciar ('Notch')" -ForegroundColor Green
 
 if ($Tarefa) {
     $estado = Install-NotchLogonTask $raiz

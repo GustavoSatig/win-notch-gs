@@ -136,7 +136,7 @@ function New-DockWindow {
     if ($script:dockWin -or -not $script:core) { return }
     $zoom = $script:zoomFactor
     $w = New-Object System.Windows.Window
-    $w.Title = 'Notch 2.0 Dock'
+    $w.Title = 'Notch Dock'
     $w.WindowStyle = 'None'
     $w.ResizeMode = 'NoResize'
     $w.AllowsTransparency = $false

@@ -1,6 +1,6 @@
 # Refatoração dos modos: Notch e Dock
 
-> Especificação para implementar sem o histórico das sessões. Repositório: `note-setup` (Avell: `C:\Projetos\Pessoal\note-setup`; ThinkPad: `C:\dev\win-notch-gs`), Notch 2.0 na pasta `notch2/`. Antes de qualquer código, leia o `CLAUDE.md` (máquina, lições e regras) e o `NOTCH2.md`. Base: `main` em `99ef2f6` (tudo commitado). Status: **implementado (07/12/2026**, Modos onda 1 = sessão `note-setup #5`, 2A = `#10`, 2B = `#8`, onda 3 = `#12`; detalhe no `LOG.md` e no `NOTCH2.md`, Roteiro, passos 3 a 5). O texto abaixo é o plano original e fica como histórico.
+> Especificação para implementar sem o histórico das sessões. Repositório: `note-setup` (Avell: `C:\Projetos\Pessoal\note-setup`; ThinkPad: `C:\dev\win-notch-gs`), Notch na pasta `notch2/`. Antes de qualquer código, leia o `CLAUDE.md` (máquina, lições e regras) e o `NOTCH2.md`. Base: `main` em `99ef2f6` (tudo commitado). Status: **implementado (07/12/2026**, Modos onda 1 = sessão `note-setup #5`, 2A = `#10`, 2B = `#8`, onda 3 = `#12`; detalhe no `LOG.md` e no `NOTCH2.md`, Roteiro, passos 3 a 5). O texto abaixo é o plano original e fica como histórico.
 
 ## 1. Resumo e glossário
 

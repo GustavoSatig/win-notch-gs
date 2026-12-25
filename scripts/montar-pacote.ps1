@@ -1,4 +1,4 @@
-﻿# Monta o pacote do Notch 2.0 para Windows (notch-windows.zip + .sha256), o que a release anexa.
+﻿# Monta o pacote do Notch para Windows (notch-windows.zip + .sha256), o que a release anexa.
 # Uso: powershell -File scripts\montar-pacote.ps1 -Plataforma windows -Tag v0.7.0 -Saida <pasta> [-Raiz <repo>]
 #   -Tag          tag da release (a versão do pacote é a tag sem o "v")
 #   -Saida        pasta que recebe notch-windows.zip e notch-windows.zip.sha256 (criada se faltar)

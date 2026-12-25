@@ -1,4 +1,4 @@
-﻿# Cliente da API local do Notch 2.0: pede UMA ação ao notch e espera a resposta.
+﻿# Cliente da API local do Notch: pede UMA ação ao notch e espera a resposta.
 # Uso:    powershell -NoProfile -ExecutionPolicy Bypass -File notch-acao.ps1 -Acao <id> [-Valor <valor>] [-Origem <quem>] [-Esperar 3]
 #         (ou notch-acao.cmd -Acao <id>, que limpa o PSModulePath do PowerShell 7)
 # Ações:  ping | notch.open (-Valor apps, notices, device ou tray) | notch.reopen | game.on | game.off | game.toggle | media.playPause | media.next |

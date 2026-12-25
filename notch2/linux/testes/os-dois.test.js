@@ -326,7 +326,7 @@ test('window: a segunda janela usa a mesma função, com nome, título e estado 
   const { notch, dock, nativeDock } = makeWindowPair({ compositor: false })
   assert.equal(notch.name, 'notch')
   assert.equal(dock.name, 'dock')
-  assert.equal(nativeDock.title, 'Notch 2.0 Dock')
+  assert.equal(nativeDock.title, 'Notch Dock')
   assert.notEqual(notch.xid, dock.xid)
   assert.equal(dock.win, nativeDock)
   // recorte, escondido e teclado por janela
@@ -372,9 +372,9 @@ test('window: a guarda de foco não devolve o foco para a outra janela nossa', a
 })
 
 test('window: windowOptions é a mesma para as duas janelas (transparência, tipo e título)', () => {
-  const i3 = windowOptions({ wm: { kind: 'i3' }, compositor: true, preload: 'p' }, { width: 900, height: 420 }, { x: 1, y: 2 }, 'Notch 2.0 Dock')
+  const i3 = windowOptions({ wm: { kind: 'i3' }, compositor: true, preload: 'p' }, { width: 900, height: 420 }, { x: 1, y: 2 }, 'Notch Dock')
   assert.equal(i3.type, 'notification')
-  assert.equal(i3.title, 'Notch 2.0 Dock')
+  assert.equal(i3.title, 'Notch Dock')
   assert.equal(i3.transparent, true)
   assert.equal(i3.show, false)
   assert.equal(i3.focusable, true)

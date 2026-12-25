@@ -55,7 +55,7 @@ class FakeX {
     return this
   }
   notch(more = {}) {
-    return this.add(50, { cls: 'notch-linux', title: 'Notch 2.0', type: 'DOCK', rect: { x: 510, y: 0, width: 900, height: 420 }, desktop: 0xffffffff, input: false, ...more })
+    return this.add(50, { cls: 'notch-linux', title: 'Notch', type: 'DOCK', rect: { x: 510, y: 0, width: 900, height: 420 }, desktop: 0xffffffff, input: false, ...more })
   }
 }
 
@@ -168,7 +168,7 @@ test('notch fechado: diz, e só fala do AppArmor onde ele restringe', async () =
 test('janela do notch com defeito: uma área só, foco ligado, escondida; a janela auxiliar do Electron não conta', async () => {
   const x = new FakeX().notch({ desktop: 2, input: true })
   x.add(51, { cls: 'notch-linux', type: null })
-  x.add(52, { cls: 'notch-linux', title: 'Notch 2.0 Dock', type: 'DOCK', strut: strut(0, 50), desktop: 0xffffffff, input: false })
+  x.add(52, { cls: 'notch-linux', title: 'Notch Dock', type: 'DOCK', strut: strut(0, 50), desktop: 0xffffffff, input: false })
   x.hiddenWindows.add(52)
   const out = await run(x)
   assert.match(out, /notch: dock, 900x420\+510\+0, por cima sim, todas as áreas não, foco desligado não/)

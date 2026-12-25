@@ -1,4 +1,4 @@
-# Notch 2.0 - instalar e atualizar no Windows com um comando, sem admin e sem clonar o repositorio.
+# Notch - instalar e atualizar no Windows com um comando, sem admin e sem clonar o repositorio.
 #
 # Cole no cmd, no PowerShell 5.1, no PowerShell 7 ou no Win+R (uma linha so):
 #   powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol='Tls12'; irm https://github.com/GustavoSatig/win-notch-gs/releases/latest/download/instalar.ps1 | iex"
@@ -184,7 +184,7 @@ function Invoke-NotchInstaller([string]$Versao, [bool]$Sim, [bool]$SoVerificar, 
     try {
         if (-not $SoVerificar) { Send-NotchProgress 'etapa' 'verificar' }
         # 1. Windows 64 bits, PowerShell liberado, TLS 1.2
-        if (-not [Environment]::Is64BitOperatingSystem) { throw (New-NotchError 'sistema' 'O Notch 2.0 precisa de Windows 64 bits.') }
+        if (-not [Environment]::Is64BitOperatingSystem) { throw (New-NotchError 'sistema' 'O Notch precisa de Windows 64 bits.') }
         if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { throw (New-NotchError 'politica' ('O PowerShell esta em modo ' + $ExecutionContext.SessionState.LanguageMode + ': a politica da empresa bloqueia. Fale com o TI.')) }
         try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
@@ -248,7 +248,7 @@ function Invoke-NotchInstaller([string]$Versao, [bool]$Sim, [bool]$SoVerificar, 
             $alvo = Get-NotchJunctionTarget $atualDir
             if ($alvo -and (Test-NotchEntry $alvo)) {
                 $problemas = @(Test-NotchPackageDir $alvo)
-                if ($problemas.Count -eq 0) { $verDir = $alvo; Write-Host "Notch 2.0 v$nova ja esta instalado e integro: nada a baixar." -ForegroundColor Green }
+                if ($problemas.Count -eq 0) { $verDir = $alvo; Write-Host "Notch v$nova ja esta instalado e integro: nada a baixar." -ForegroundColor Green }
                 else { Write-Host "A versao instalada ($nova) esta com arquivos faltando ou mexidos (ex.: $($problemas[0])): vou baixar de novo." -ForegroundColor Yellow }
             }
         }
@@ -256,7 +256,7 @@ function Invoke-NotchInstaller([string]$Versao, [bool]$Sim, [bool]$SoVerificar, 
         if (-not $verDir) {
             # 6. Baixar e conferir
             Send-NotchProgress 'etapa' 'baixar'
-            Write-Host "Baixando o pacote do Notch 2.0 $tag ..."
+            Write-Host "Baixando o pacote do Notch $tag ..."
             $zipFile = Join-Path $work $ZIP
             $shaFile = Join-Path $work "$ZIP.sha256"
             Save-NotchUrl ([string]$zipAsset.browser_download_url) $zipFile
@@ -292,7 +292,7 @@ function Invoke-NotchInstaller([string]$Versao, [bool]$Sim, [bool]$SoVerificar, 
             [IO.Directory]::Move($novoDir, $destino)
             $novoDir = $null
             $verDir = $destino
-            Write-Host "Notch 2.0 v$nova baixado e conferido." -ForegroundColor Green
+            Write-Host "Notch v$nova baixado e conferido." -ForegroundColor Green
         }
 
         # 8. Entrega para o notch.ps1 do pacote (Windows PowerShell 5.1, sem o PSModulePath do pwsh 7, no mesmo console)

@@ -20,7 +20,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 
 | Fase | O que faz | Versão | Commit | Plano |
 | :--- | :--- | :--- | :--- | :--- |
-| Notch 2.0 (base) | Um painel no topo da tela com os dados do notebook, a música e o Claude. | 0.5.0 | 3d5557d | — |
+| Notch (base) | Um painel no topo da tela com os dados do notebook, a música e o Claude. | 0.5.0 | 3d5557d | — |
 | Controles do note | Volume, brilho e os controles do sistema no próprio notch. | 0.5.0 | fd5e1e6 | — |
 | Menu do botão direito | O botão direito abre um menu rápido em vez de fechar o notch. | 0.5.0 | 6ec494f | — |
 | Notch mais leve | O notch gasta menos porque é avisado das mudanças em vez de perguntar o tempo todo. | 0.5.0 | 370ed9e | — |
@@ -215,4 +215,5 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Faxina dos docs | O quadro virou a fonte única do roteiro. | 0.6.0 | 55dc3f4 | — |
 | Planejador e executoras | As regras de como planejar e implementar o projeto. | 0.6.0 | fcb020e, 01d2eb2, b0c3916 | — |
 | Documentação num lugar só | Um índice, um quadro curto do que falta e uma lista do que já existe. | próxima | 2b16995 | [documentação](planos/documentacao-unica.md) |
+| Só Notch, sem o número | O produto se chama Notch em tudo o que alguém lê: janelas, atalhos, instalador, Ajustes e documentos. | próxima | próximo commit | [nome](planos/nome-notch.md) |
 | Testes que falhavam à toa | Os testes de tempo passam com a máquina cheia; de brinde, a tela no celular diz que o tempo acabou, em vez de "parada". | próxima | 52a1e25 | — |

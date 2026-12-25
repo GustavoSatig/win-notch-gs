@@ -1,4 +1,4 @@
-﻿# Aviso vindo de script: mostra um aviso no Notch 2.0 (build terminou, merge feito, backup falhou).
+﻿# Aviso vindo de script: mostra um aviso no Notch (build terminou, merge feito, backup falhou).
 # Uso:    powershell -NoProfile -ExecutionPolicy Bypass -File notch-aviso.ps1 <titulo> [<texto>] [-Tipo ok|erro|info] [-Origem npm] [-Estrito]
 #         (dentro do PowerShell, 5.1 ou 7: & notch-aviso.ps1 'Build terminou' -Tipo ok). Sem versão .cmd de propósito: o cmd interpretaria & e aspas do título
 # Titulo: até 60 caracteres; Texto: até 160 (o que passa é cortado). Texto puro, uma linha: sem link, sem botão

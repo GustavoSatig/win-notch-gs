@@ -48,6 +48,21 @@ try {
     Check 'em outra pasta, criar atualiza' (Install-NotchLogonTask 'C:\outra\pasta') 'atualizada'
     Check 'voltando para esta pasta, atualiza de novo' (Install-NotchLogonTask $REPO) 'atualizada'
     Check 'e fica ok' (Get-NotchLogonTaskState $REPO) 'ok'
+    Check 'a descrição é a do notch' (Get-NotchLogonTask).Description $NOTCH_TASK_DESC
+
+    # tarefa de uma versão com outra descrição e desligada pela pessoa: só a descrição muda, e ela continua desligada
+    $t = Get-NotchLogonTask
+    $t.Description = 'Abre o Notch ' + '2.0 logo depois do logon (texto antigo)'
+    [void](Set-ScheduledTask -InputObject $t)
+    Disable-ScheduledTask -TaskName $NOTCH_TASK_NAME | Out-Null
+    Check 'descrição antiga: o estado continua ok (só a ação conta)' (Get-NotchLogonTaskState $REPO) 'ok'
+    Check 'descrição antiga e desligada: atualiza' (Install-NotchLogonTask $REPO) 'atualizada'
+    Check 'a descrição nova é a do notch' (Get-NotchLogonTask).Description $NOTCH_TASK_DESC
+    Check 'a descrição nova não traz o nome antigo' ((Get-NotchLogonTask).Description -match '2\.0') $false
+    Check 'e a tarefa continua desligada' (Get-NotchLogonTask).Settings.Enabled $false
+    Check 'a ação não mudou' (@((Get-NotchLogonTask).Actions)[0].Arguments) (Get-NotchHeadlessArgs $host2)
+    Check 'de novo: nada a fazer' (Install-NotchLogonTask $REPO) 'ok'
+    Enable-ScheduledTask -TaskName $NOTCH_TASK_NAME | Out-Null
 
     Check 'a remoção dos atalhos simulada lista a tarefa' (@(Remove-NotchShortcuts $REPO -Simulate | Where-Object { $_ -eq $NOTCH_TASK_NAME }).Count) 1
     Check 'e a tarefa continua lá depois da simulação' (Get-NotchLogonTaskState $REPO) 'ok'

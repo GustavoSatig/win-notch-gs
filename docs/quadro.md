@@ -8,7 +8,7 @@ Tudo isto entra antes da 0.10.0, pedido do Gustavo em 25/12. A orquestradora jun
 
 | Fase | Sessão | Situação |
 | :--- | :--- | :--- |
-| [Nome › Notch no lugar de Notch 2.0](planos/nome-notch.md) | `#151` | rodando |
+| Versão 0.10.0 | — | sendo preparada; publicar só com o ok do Gustavo |
 
 ## Próximas
 

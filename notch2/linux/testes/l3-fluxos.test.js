@@ -160,7 +160,7 @@ function fakeDesktop(x) {
   add(6, 'main.js - note-setup - Visual Studio Code', 'code', 'Code')
   add(7, 'xterm', 'xterm', 'XTerm')
   add(8, 'polybar', 'polybar', 'Polybar', x.a('_NET_WM_WINDOW_TYPE_DOCK'))
-  add(9, 'Notch 2.0', 'notch-linux', 'notch-linux', x.a('_NET_WM_WINDOW_TYPE_NOTIFICATION'))
+  add(9, 'Notch', 'notch-linux', 'notch-linux', x.a('_NET_WM_WINDOW_TYPE_NOTIFICATION'))
   add(10, 'Salvar', 'code', 'Code', x.a('_NET_WM_WINDOW_TYPE_DIALOG')); x.put(10, 'WM_TRANSIENT_FOR', [6])
   x.put(7, 'WM_HINTS', [256]) // urgência
   x.put(6, '_NET_WM_STATE', [x.a('_NET_WM_STATE_HIDDEN')])

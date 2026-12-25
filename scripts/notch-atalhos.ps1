@@ -1,4 +1,4 @@
-﻿# Atalhos do Notch 2.0 (pasta Inicializar e Menu Iniciar), só do usuário, sem admin.
+﻿# Atalhos do Notch (pasta Inicializar e Menu Iniciar), só do usuário, sem admin.
 # Só define funções (usado por notch.ps1 e iniciar-com-windows.ps1).
 # NOTCH_STARTUP_DIR e NOTCH_PROGRAMS_DIR trocam as pastas (testes sem mexer nas reais).
 
@@ -43,9 +43,9 @@ function Get-NotchShortcutSpecs([string]$repoRoot) {
     $startup = Get-NotchShortcutDir 'Startup'
     $programs = Get-NotchShortcutDir 'Programs'
     @(
-        @{ name = 'Notch (abre com o Windows)'; inicializar = $true; path = (Join-Path $startup 'Notch.lnk');   target = $NOTCH_CONHOST; args = (Get-NotchHeadlessArgs $host2);              dir = (Split-Path $host2 -Parent); style = 7; desc = 'Notch 2.0'; icon = $icon }
-        @{ name = 'Notch (Menu Iniciar)';         path = (Join-Path $programs 'Notch.lnk'); target = $NOTCH_CONHOST; args = (Get-NotchHeadlessArgs $host2 ' -Reabrir');   dir = (Split-Path $host2 -Parent); style = 7; desc = 'Abre o Notch 2.0 (se já estiver aberto, fecha e abre de novo)'; icon = $icon }
-        @{ name = 'Notch - manutenção';           path = (Join-Path $programs 'Notch - manutenção.lnk'); target = $NOTCH_CMD; args = "/c `"$cmdFile`""; dir = $repoRoot; style = 1; desc = 'Instalar, atualizar, verificar ou desinstalar o Notch 2.0'; icon = $icon }
+        @{ name = 'Notch (abre com o Windows)'; inicializar = $true; path = (Join-Path $startup 'Notch.lnk');   target = $NOTCH_CONHOST; args = (Get-NotchHeadlessArgs $host2);              dir = (Split-Path $host2 -Parent); style = 7; desc = 'Notch'; icon = $icon }
+        @{ name = 'Notch (Menu Iniciar)';         path = (Join-Path $programs 'Notch.lnk'); target = $NOTCH_CONHOST; args = (Get-NotchHeadlessArgs $host2 ' -Reabrir');   dir = (Split-Path $host2 -Parent); style = 7; desc = 'Abre o Notch (se já estiver aberto, fecha e abre de novo)'; icon = $icon }
+        @{ name = 'Notch - manutenção';           path = (Join-Path $programs 'Notch - manutenção.lnk'); target = $NOTCH_CMD; args = "/c `"$cmdFile`""; dir = $repoRoot; style = 1; desc = 'Instalar, atualizar, verificar ou desinstalar o Notch'; icon = $icon }
         @{ name = 'Notch - devolver a barra';     path = (Join-Path $programs 'Notch - devolver a barra.lnk'); target = $NOTCH_CONHOST; args = (Get-NotchHeadlessArgs $notchPs1 ' -Acao DevolverBarra -Sim'); dir = $repoRoot; style = 7; desc = 'Devolve a barra de tarefas do Windows se o notch a deixou escondida'; icon = $icon }
     )
 }
@@ -55,7 +55,7 @@ function Get-LinkIcon($link) {
     ([string]$link.IconLocation) -replace '\s*,\s*', ','
 }
 
-# Estado de cada atalho: ok (existe, aponta para esta raiz e tem o ícone do notch) | errado (existe, mas aponta para outro lugar ou tem outro ícone) | falta
+# Estado de cada atalho: ok (existe, aponta para esta raiz, tem o ícone e a dica do notch) | errado (existe, mas aponta para outro lugar ou tem outro ícone ou outra dica) | falta
 function Get-NotchShortcutStatus([string]$repoRoot) {
     $shell = New-Object -ComObject WScript.Shell
     foreach ($s in (Get-NotchShortcutSpecs $repoRoot)) {
@@ -64,7 +64,8 @@ function Get-NotchShortcutStatus([string]$repoRoot) {
             try {
                 $l = $shell.CreateShortcut($s.path)
                 $iconOk = (-not $s.icon) -or ((Get-LinkIcon $l) -ieq $s.icon)
-                $state = $(if ($l.TargetPath -ieq $s.target -and $l.Arguments -ieq $s.args -and $iconOk) { 'ok' } else { 'errado' })
+                $descOk = ([string]$l.Description -ceq [string]$s.desc)   # a dica do atalho também conta: quem atualiza de uma versão com outro texto a recebe nova
+                $state = $(if ($l.TargetPath -ieq $s.target -and $l.Arguments -ieq $s.args -and $iconOk -and $descOk) { 'ok' } else { 'errado' })
             } catch { $state = 'errado' }
         }
         @{ name = $s.name; path = $s.path; state = $state }
@@ -153,6 +154,7 @@ function Remove-NotchAutostart {
 # O atalho da pasta Inicializar pode ficar junto: o host é instância única, o segundo a abrir sai na hora.
 $NOTCH_TASK_NAME  = $(if ($env:NOTCH_TASK_NAME) { $env:NOTCH_TASK_NAME } else { 'Notch (abre ao entrar no Windows)' })   # NOTCH_TASK_NAME troca o nome, só para testes
 $NOTCH_TASK_DELAY = 'PT3S'   # espera depois do logon (o Explorer termina de subir a barra)
+$NOTCH_TASK_DESC  = 'Abre o Notch logo depois do logon (mais cedo que a pasta Inicializar). Desfazer: scripts\iniciar-com-windows.ps1 -SemTarefa'   # texto que aparece no Agendador de Tarefas
 
 function Get-NotchLogonTask { Get-ScheduledTask -TaskName $NOTCH_TASK_NAME -ErrorAction SilentlyContinue }
 
@@ -166,9 +168,18 @@ function Get-NotchLogonTaskState([string]$repoRoot) {
 }
 
 # Cria ou atualiza a tarefa do usuário atual (sem admin, nível limitado, sem limite de tempo). Devolve ok | criada | atualizada
+# Tarefa que já abre este host mas tem outra descrição (versão antiga): troca só a descrição, sem religar uma tarefa que a pessoa desligou
 function Install-NotchLogonTask([string]$repoRoot) {
     $was = Get-NotchLogonTaskState $repoRoot
-    if ($was -eq 'ok') { return 'ok' }
+    if ($was -eq 'ok') {
+        $t = Get-NotchLogonTask
+        if ([string]$t.Description -ceq $NOTCH_TASK_DESC) { return 'ok' }
+        try {
+            $t.Description = $NOTCH_TASK_DESC
+            [void](Set-ScheduledTask -InputObject $t)
+            return 'atualizada'
+        } catch { return 'ok' }   # descrição velha não pode derrubar a instalação
+    }
     $host2 = Join-Path $repoRoot 'notch2\host\notch2.ps1'
     $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     $action = New-ScheduledTaskAction -Execute $NOTCH_CONHOST -Argument (Get-NotchHeadlessArgs $host2) -WorkingDirectory (Split-Path $host2 -Parent)
@@ -178,7 +189,7 @@ function Install-NotchLogonTask([string]$repoRoot) {
     # sem limite de tempo (o padrão do Windows encerra a tarefa em 72 h), roda na bateria e não abre uma segunda cópia
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable
     [void](Register-ScheduledTask -TaskName $NOTCH_TASK_NAME -Action $action -Trigger $trigger -Principal $principal -Settings $settings `
-        -Description 'Abre o Notch 2.0 logo depois do logon (mais cedo que a pasta Inicializar). Desfazer: scripts\iniciar-com-windows.ps1 -SemTarefa' -Force)
+        -Description $NOTCH_TASK_DESC -Force)
     if ($was -eq 'falta') { 'criada' } else { 'atualizada' }
 }
 

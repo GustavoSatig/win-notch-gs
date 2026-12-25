@@ -276,7 +276,7 @@ try {
     Write-Host '# p: entrada em Aplicativos instalados'
     Assert 'p: registro falso criado' (Test-Path -LiteralPath $A.NOTCH_FAKE_REGISTRY)
     $u = (Get-Json $A.NOTCH_FAKE_REGISTRY).uninstall
-    Check 'p: DisplayName' $u.DisplayName 'Notch 2.0'
+    Check 'p: DisplayName' $u.DisplayName 'Notch'
     Check 'p: DisplayVersion' $u.DisplayVersion '0.6.0'
     Check 'p: Publisher' $u.Publisher 'GustavoSatig'
     Check 'p: InstallLocation' $u.InstallLocation $instA
@@ -505,7 +505,7 @@ try {
     Write-Host '# l: clone (Notch.cmd -Acao Verificar no repositório)'
     $L = New-TestEnv 'l'
     $r = Invoke-Proc "$env:WINDIR\System32\cmd.exe" ('/c "' + (Join-Path $REPO 'Notch.cmd') + '" -Acao Verificar') $L
-    Assert 'l: roda o Verificar do clone' ($r.out -match 'Notch 2\.0 - verifica') $r.out
+    Assert 'l: roda o Verificar do clone' ($r.out -match 'Notch - verifica') $r.out
     Assert 'l: não mostra linhas de pacote' ($r.out -notmatch 'Arquivos do pacote' -and $r.out -notmatch 'Jun..o atual')
     Assert 'l: sem instalada, sem aviso' ($r.out -notmatch 'vers.o instalada')
     $L.NOTCH_INSTALL_DIR = $instA   # o 'a' tem atual\pacote.json
@@ -607,6 +607,14 @@ try {
         $res = @(Install-NotchShortcuts $comIco | ForEach-Object { $_.state })
         Check 'u: Install regrava só o atalho de ícone diferente' ($res -join ',') 'atualizado,ok,ok,ok'
         Check 'u: depois, os 4 ok' (@(Get-NotchShortcutStatus $comIco | ForEach-Object { $_.state }) -join ',') 'ok,ok,ok,ok'
+        # só a dica (descrição) diferente, como num atalho gravado por uma versão com outro nome: o estado acusa e o Install regrava só ele
+        $lnkMenu = Join-Path $U.NOTCH_PROGRAMS_DIR 'Notch.lnk'
+        $l = $shell.CreateShortcut($lnkMenu); $l.Description = 'Abre o Notch ' + '2.0 (texto antigo)'; $l.Save()
+        Check 'u: dica diferente: errado só nesse atalho' (@(Get-NotchShortcutStatus $comIco | ForEach-Object { $_.state }) -join ',') 'ok,errado,ok,ok'
+        $res = @(Install-NotchShortcuts $comIco | ForEach-Object { $_.state })
+        Check 'u: Install regrava só o atalho de dica diferente' ($res -join ',') 'ok,atualizado,ok,ok'
+        Check 'u: depois, os 4 ok (a dica com acento volta igual na leitura)' (@(Get-NotchShortcutStatus $comIco | ForEach-Object { $_.state }) -join ',') 'ok,ok,ok,ok'
+        Assert 'u: a dica nova não traz o nome antigo' ($shell.CreateShortcut($lnkMenu).Description -notmatch '2\.0')
     } finally { foreach ($k in $salvo.Keys) { [Environment]::SetEnvironmentVariable($k, $salvo[$k]) } }
 
     # ---------- w: funções do Node portátil (sem instalar nada) ----------

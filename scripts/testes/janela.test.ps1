@@ -248,7 +248,7 @@ function Test-Modo([string]$modo) {
         Check "${etiqueta}sucesso: código do instalador" $r.codigo 0
         Assert "${etiqueta}sucesso: aviso com acento chegou inteiro (UTF-8 sem BOM)" ((@($r.avisos) -join ' ') -like '*ação*') "avisos: $(@($r.avisos) -join '|')"
         Assert "${etiqueta}sucesso: nota reabrir-apps vira texto" ($r.notaApps -eq $true)
-        Check "${etiqueta}sucesso: título" $r.textoPrincipal 'Notch 2.0 instalado'
+        Check "${etiqueta}sucesso: título" $r.textoPrincipal 'Notch instalado'
         Assert "${etiqueta}sucesso: versão instalada vem do pacote.json" ($r.subPronto -like '*Versão 9.9.9*') $r.subPronto
         Check "${etiqueta}sucesso: botão com o notch fechado" $r.botao 'Abrir o Notch'
         Check "${etiqueta}sucesso: linha da versão na tela 1" $r.linhaVersao 'Versão 9.9.9'
@@ -334,7 +334,7 @@ function Test-Modo([string]$modo) {
         Check "${etiqueta}atualizar: botão da tela 1 (com clone)" $r.botaoInstalar 'Instalar e trocar'
         Assert "${etiqueta}atualizar: linha da versão instalada" ($r.linhaVersao -like '*Você tem a 8.0.0*') $r.linhaVersao
         Assert "${etiqueta}atualizar: aviso do clone, antes do clique" ($r.avisoClone -like '*Este PC usa o Notch da pasta*clone*A pasta não é alterada*') $r.avisoClone
-        Check "${etiqueta}atualizar: título" $r.textoPrincipal 'Notch 2.0 atualizado'
+        Check "${etiqueta}atualizar: título" $r.textoPrincipal 'Notch atualizado'
         Assert "${etiqueta}atualizar: notch aberto reabre sozinho" ($r.reabriu -eq $true -and $r.subPronto -like '*O notch reabriu na versão nova*') $r.subPronto
         Check "${etiqueta}atualizar: botão da tela 3" $r.botao 'Fechar'
         Assert "${etiqueta}atualizar: texto do clone com .git em arquivo" ($r.notaClone -like '*não é mais usada pelo notch*repositório git*') $r.notaClone

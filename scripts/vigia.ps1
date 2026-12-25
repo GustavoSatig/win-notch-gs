@@ -1,4 +1,4 @@
-﻿# Vigia do Notch 2.0: reabre o notch se ele cair com a barra do Windows escondida.
+﻿# Vigia do Notch: reabre o notch se ele cair com a barra do Windows escondida.
 # O host inicia o vigia sozinho quando "Esconder a barra" está ligado (e o vigia não foi desligado em Ajustes › Sobre).
 # A cada ~5 s confere o mutex Local\gustavo-notch2 (o do host). Cai sem ser fechado de propósito: reabre o host
 # (mesma linha do atalho de inicialização). No máximo 3 reaberturas em 2 min; depois desiste e devolve a barra.

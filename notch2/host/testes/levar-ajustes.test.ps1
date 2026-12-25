@@ -159,6 +159,7 @@ try {
     $doc = $text | ConvertFrom-Json
     Check 'só a casca e os blocos da lista' @((@($doc.PSObject.Properties.Name) -join ' '), (@($doc.blocos.PSObject.Properties.Name) -join ' ')) @('tipo formato versao blocos', ($ALL -join ' '))
     Check 'o que podia sair saiu' @($doc.blocos.aparencia.ligado, $doc.blocos.aparencia.perfis.Count, $doc.blocos.aparencia.perfis[0].quando.jogo, $doc.blocos.geral.foco, $doc.blocos.geral.dock.menuBandeja, $doc.blocos.central.botoes.settings.id, $doc.blocos.atalhos.atalhos.Count, $doc.blocos.apps.fixados.Count, $doc.blocos.modoJogo.fecharApps[0], $doc.blocos.modoJogo.abrirApps.Count) @('Casa', 2, $true, 50, $false, 'Meu.App', 1, 1, 'opera', 1)
+    Check 'Modo Jogo: o atalho Ctrl+Alt+J vai no arquivo (sem a chave no PC = ligado)' $doc.blocos.modoJogo.atalho $true
     Check 'o que ficou de fora por ter caminho ou nome pessoal é avisado' @($r.skipped).Count 7
     Check 'o log não leva nome, caminho nem valor' @($script:logged | Where-Object { $_ -match '(?i)segredo|fulana|ajustes\.json|Casa|Meu app' }) @()
     Check 'exportar não muda nada na pasta de dados' ([IO.File]::ReadAllText($CONFIG_FILE) -ceq $dirty) $true
@@ -301,7 +302,7 @@ try {
         central   = '{ "controle": 1 }', '{ "controle": { "escondidos": ["a b"] } }', '{ "controle": { "tamanhos": { "wifi": 3 } } }', '{ "controle": { "ordem": { "A1": ["x"] } } }', '{ "botoes": { "snip": { "tipo": "cmd", "id": "a", "nome": "b" } } }', '{ "botoes": { "snip": "calc.exe" } }'
         atalhos   = '{ "atalhos": {} }', '{ "atalhos": [ 1 ] }', '{ "atalhos": [ { "id": "umpasso1", "nome": "A", "icone": "moon", "passos": [ { "acao": "cmd", "valor": "x" } ] } ] }', ('{ "atalhos": [ ' + (@(10..22 | ForEach-Object { "{ `"id`": `"abcdef$_`", `"nome`": `"N$_`", `"icone`": `"moon`", `"passos`": [ { `"acao`": `"media.next`" } ] }" }) -join ',') + ' ] }')
         apps      = '{}', '{ "fixados": {} }', '{ "fixados": [ "Meu.App" ] }', '{ "fixados": [ { "id": "Meu.App" } ] }', '{ "fixados": [ { "id": "a\u0000b", "nome": "x" } ] }', ('{ "fixados": [ ' + (@(1..25 | ForEach-Object { "{ `"id`": `"A$_`", `"nome`": `"A`" }" }) -join ',') + ' ] }')
-        modoJogo  = '{ "fecharApps": "opera" }', '{ "fecharApps": ["a/b"] }', '{ "fecharApps": ["a\n"] }', '{ "desligarWSL": 1 }', '{ "abrirApps": [ "x" ] }', '{ "abrirApps": {} }', ('{ "encerrarSegundoPlano": [ ' + (@(1..51 | ForEach-Object { "`"a$_`"" }) -join ',') + ' ] }')
+        modoJogo  = '{ "fecharApps": "opera" }', '{ "fecharApps": ["a/b"] }', '{ "fecharApps": ["a\n"] }', '{ "desligarWSL": 1 }', '{ "atalho": 1 }', '{ "atalho": "sim" }', '{ "atalho": null }', '{ "abrirApps": [ "x" ] }', '{ "abrirApps": {} }', ('{ "encerrarSegundoPlano": [ ' + (@(1..51 | ForEach-Object { "`"a$_`"" }) -join ',') + ' ] }')
     }
     foreach ($id in $ALL) {
         $bad = @(foreach ($value in $junk[$id]) {
@@ -320,6 +321,17 @@ try {
     Check 'texto do arquivo chega cortado em 80 e sem caractere invisível' @($r.skipped | Where-Object { $_.what.Length -gt 80 -or $_.what -match '\p{C}' }).Count 0
     $r = Open-Blocks '{ "modoJogo": { "fecharApps": ["steam", "opera"], "abrirApps": [ { "id": "x\\faceitclient.exe", "nome": "FACEIT AC" } ] } }'
     Check 'Modo Jogo: protegido e anti-cheat nunca entram' @((Get-Skips $r), (@((Get-Group $r 'modoJogo').changes) -join '; ')) @('Fechar steam; Abrir FACEIT AC', 'Fechar: entra opera')
+    $r = Open-Blocks '{ "modoJogo": { "atalho": false } }'
+    Check 'Modo Jogo: atalho desligado no arquivo aparece como mudança (sem a chave no PC = ligado)' (@((Get-Group $r 'modoJogo').changes) -join '; ') "Atalho do Modo Jogo (Ctrl+Alt+J): ligado $([char]0x2192) desligado"
+    $null = Send-Action @{ type = 'settingsImportApply'; token = $r.token; groups = @('modoJogo') }
+    Check '... e entra no config.json sem mexer no resto da seção' @((Get-Saved).modoJogo.atalho, (Get-Saved).modoJogo.fecharApps.Count) @($false, 0)
+    $r = Open-Blocks '{ "modoJogo": { "atalho": true } }'
+    Check '... ligar de novo é mudança e grava true' (@((Get-Group $r 'modoJogo').changes) -join '; ') "Atalho do Modo Jogo (Ctrl+Alt+J): desligado $([char]0x2192) ligado"
+    $null = Send-Action @{ type = 'settingsImportApply'; token = $r.token; groups = @('modoJogo') }
+    Check '... gravado' (Get-Saved).modoJogo.atalho $true
+    $r = Open-Blocks '{ "modoJogo": { "fecharApps": ["opera"] } }'
+    $null = Send-Action @{ type = 'settingsImportApply'; token = $r.token; groups = @('modoJogo') }
+    Check 'arquivo sem a chave atalho não mexe no atalho salvo' (Get-Saved).modoJogo.atalho $true
 
     # ---------- 9. Prévia: token, validade, recusas ----------
     Open-Notch $EMPTY

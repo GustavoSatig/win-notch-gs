@@ -348,6 +348,7 @@ function New-SettingsFile($ctx, [string]$version) {
             $game[$key] = [object[]]@($names | Where-Object { $_ -is [string] -and $_ -cmatch '^[\w .\-]{1,64}\z' -and -not (Test-Protected $_) -and -not (Test-SettingsFilePrivate $_) } | Select-Object -Unique -First 50)
         }
         foreach ($key in 'desligarWSL', 'avellTurbo', 'pausarFpsComAnticheat') { $game[$key] = ConvertTo-ExtraBool (Get-ExtraProp $ctx.game $key) $false }
+        $game['atalho'] = ConvertTo-ExtraBool (Get-ExtraProp $ctx.game 'atalho') $true   # atalho Ctrl+Alt+J: ausente = ligado
         $open = Get-ExtraProp $ctx.game 'abrirApps'
         $game['abrirApps'] = [object[]]@(foreach ($entry in @($open)) {
             if (-not (Test-SettingsFileApp $entry)) { continue }
@@ -578,6 +579,14 @@ function Read-SettingsImportGame($raw, $ctx, $skips) {
         if ($key -ceq 'avellTurbo' -and -not $ctx.avell) { if ($value) { Add-SettingsSkip $skips $labels[$key] $SETTINGS_WHY_AVELL }; continue }
         $msg[$fields[$key]] = $value
         if ($value -ne $old) { [void]$changes.Add("$($labels[$key]): $(Get-SettingsFileValueText $key $old) $([char]0x2192) $(Get-SettingsFileValueText $key $value)") }
+    }
+    # Atalho Ctrl+Alt+J: ausente no arquivo ou no PC = ligado; o que não veio fica como está (a mensagem sem hotkey mantém o salvo)
+    if (Test-StyleKey $raw 'atalho') {
+        $value = Get-ExtraProp $raw 'atalho'
+        if ($value -isnot [bool]) { return $null }
+        $old = ConvertTo-ExtraBool (Get-ExtraProp $ctx.game 'atalho') $true
+        $msg['hotkey'] = $value
+        if ($value -ne $old) { [void]$changes.Add("Atalho do Modo Jogo (Ctrl+Alt+J): $(Get-SettingsFileValueText 'atalho' $old) $([char]0x2192) $(Get-SettingsFileValueText 'atalho' $value)") }
     }
     if (Test-StyleKey $raw 'abrirApps') {
         $open = Get-ExtraProp $raw 'abrirApps'

@@ -1,4 +1,4 @@
-// Atalho global (mudo do microfone: Ctrl+Alt+M ou Pause; cartão do Claude: Ctrl+Alt+Enter, Ctrl+Alt+Backspace e Ctrl+Alt+1 a 6) pelo RegisterHotKey, numa janela de mensagens própria (molde do dock.cs).
+// Atalho global (mudo do microfone: Ctrl+Alt+M ou Pause; cartão do Claude: Ctrl+Alt+Enter, Ctrl+Alt+Backspace e Ctrl+Alt+1 a 6; Modo Jogo: Ctrl+Alt+J) pelo RegisterHotKey, numa janela de mensagens própria (molde do dock.cs).
 // NÃO é gancho de teclado: o Windows só avisa esta combinação, nenhuma outra tecla passa por aqui. No aperto lê só se os dois Alts estão apertados (Alt), para separar o Alt da esquerda do AltGr. Nada vai para log, arquivo ou interface além do "apertou".
 // Autossuficiente: não usa os tipos dos outros .cs do host. Compila no Add-Type do PowerShell 5.1 (C# 5: sem ?., $"" nem out var). Referencia WindowsBase (Dispatcher).
 // Usar só na thread da janela do host (as mensagens chegam pelo laço dela).
@@ -11,7 +11,7 @@ namespace Notch2.MicKey {
     /// <summary>Combinação de teclas do atalho: o texto do config (ctrlAltM, pause) vira modificadores e tecla virtual. Sem Windows nenhum (testável)</summary>
     public static class Spec {
         public const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;   // NOREPEAT: segurar a tecla não fica ligando e desligando o mudo
-        public const uint VK_M = 0x4D, VK_PAUSE = 0x13, VK_RETURN = 0x0D, VK_BACK = 0x08;
+        public const uint VK_M = 0x4D, VK_PAUSE = 0x13, VK_RETURN = 0x0D, VK_BACK = 0x08, VK_J = 0x4A;
 
         /// <summary>Valores aceitos (os de Ajustes; "off" = sem atalho)</summary>
         public static readonly string[] Names = new string[] { "off", "ctrlAltM", "pause" };
@@ -21,6 +21,12 @@ namespace Notch2.MicKey {
         /// e só entram por TryParse. Não usam letra porque Ctrl+Alt é o mesmo que AltGr em teclado com AltGr
         /// </summary>
         public const string AskAllow = "ctrlAltEnter", AskDeny = "ctrlAltBackspace";
+
+        /// <summary>
+        /// Atalho do Modo Jogo (game-key.ps1): Ctrl+Alt+J, dois apertos. Também fora de Names (não é opção do microfone). Ctrl+Alt é o mesmo que AltGr:
+        /// quem recebe o aperto confere o lado do Alt em Hotkey.Alt
+        /// </summary>
+        public const string GameMode = "ctrlAltJ";
 
         /// <summary>
         /// Opções da pergunta do Claude (ask-keys.ps1): ctrlAlt1 a ctrlAlt6, os números de cima das letras. Também fora de Names. Aqui o Ctrl+Alt do AltGr importa
@@ -45,6 +51,7 @@ namespace Notch2.MicKey {
             if (name == "pause") { modifiers = MOD_NOREPEAT; vk = VK_PAUSE; return true; }
             if (name == AskAllow) { modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT; vk = VK_RETURN; return true; }
             if (name == AskDeny) { modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT; vk = VK_BACK; return true; }
+            if (name == GameMode) { modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT; vk = VK_J; return true; }
             if (name != null && name.Length == AskOption.Length + 1 && name.StartsWith(AskOption, StringComparison.Ordinal)) {
                 int digit = name[AskOption.Length] - '0';
                 if (digit >= 1 && digit <= AskOptions) { modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT; vk = (uint)('0' + digit); return true; }
@@ -91,7 +98,7 @@ namespace Notch2.MicKey {
         IntPtr hwnd;
         bool hotkeyOn;
 
-        /// <summary>Combinação pedida (ctrlAltM, pause; no cartão do Claude, ctrlAltEnter, ctrlAltBackspace e ctrlAlt1 a ctrlAlt6)</summary>
+        /// <summary>Combinação pedida (ctrlAltM, pause; no cartão do Claude, ctrlAltEnter, ctrlAltBackspace e ctrlAlt1 a ctrlAlt6; no Modo Jogo, ctrlAltJ)</summary>
         public readonly string Name;
         /// <summary>O Windows aceitou a combinação</summary>
         public bool Registered { get { return hotkeyOn && hwnd != IntPtr.Zero; } }

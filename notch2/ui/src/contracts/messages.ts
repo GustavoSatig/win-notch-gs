@@ -151,6 +151,8 @@ export type HostMessage =
   | { type: 'shellOpen'; part: 'slot'; index: number }
   /** teclas de volume e mudo (capacidade keyOsd): o host engoliu a tecla, mudou o volume e conta o resultado; a interface mostra a barra por ~1,5 s. source 'wheel' = resposta ao volumeStep (roda do mouse); ausente = tecla */
   | { type: 'keyOsd'; kind: 'volume' | 'mute'; value: number; muted: boolean; source?: 'wheel' }
+  /** atalho do Modo Jogo (Ctrl+Alt+J, dois apertos; só no Windows, game-key.ps1). ask = 1º aperto ("aperte de novo"), start = 2º aperto (ligando). apps = quantos apps o Modo Jogo fecha, no máximo (soma das duas listas salvas). Evento: atrasada não serve (entra em SLEEP_EVENT_TYPES do host). Não vai ao celular */
+  | { type: 'gameKey'; phase: 'ask' | 'start'; apps: number }
   | { type: 'winKeyState'; state: WinKeyState; reason: WinKeyReason | null }
   /** mudo do microfone do sistema (capacidade micKey): o host leu o estado de verdade (depois de reler, se foi ele quem mudou). muted null = sem microfone; source key/command mostram o aviso, system só atualiza o chip */
   | { type: 'micState'; muted: boolean | null; source: MicSource }

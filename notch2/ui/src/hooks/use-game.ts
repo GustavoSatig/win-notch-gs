@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
 import type { GameOpenApp, GameSettings } from '../lib/device'
-import { normalizeGameConfig, type GameConfigState } from '../lib/game-apps'
+import { gameSavePlan, normalizeGameConfig, type GameConfigState } from '../lib/game-apps'
 
 // Modo Jogo ativo? (o host confere a cada 1 s)
 export function useGameMode() {
@@ -38,11 +38,9 @@ export function useGameConfig() {
 
   // Todo save leva os ids de "Abrir ao ligar" (o host regrava a seção inteira); sem a função no host, o campo nem vai
   const save = useCallback((next: GameSaveSettings, open?: GameOpenApp[]) => {
-    const current = latest.current
-    const list = open ?? current?.openApps ?? []
-    const message = current?.canOpenApps ? { ...next, openApps: list.map((a) => a.id) } : next
-    setConfig((c) => (c ? { ...c, ...next, openApps: list } : c))
-    send({ type: 'gameConfigSave', ...message })
+    const plan = gameSavePlan(latest.current, next, open)
+    setConfig((c) => (c ? plan.apply(c) : c))
+    send({ type: 'gameConfigSave', ...plan.message })
   }, [])
 
   return { config, save }

@@ -1,6 +1,7 @@
 ﻿# Usa:       Read-NoteConfig e Save-NoteConfigSection (config.ps1); Update-FpsNeed e $script:anticheatPause (fps.ps1); Get-IconKey (media.ps1); $HAS_AVELL e $SCRIPTS (device.ps1); Send-ToUi (window.ps1); Update-StartApps, $script:startApps e $script:startAppIds (apps.ps1); [Notch2.Dock.Identity]::StartAppTarget (dock.cs)
 # Expõe:     $PROTECTED, $BACKGROUND, Test-Protected (o background.ps1 também usa), Send-GameConfig, Save-GameConfig
 # Mensagens: gameConfig, gameConfigSave
+# Atalho do Modo Jogo (game-key.ps1): config modoJogo › atalho (booleano, ausente = ligado) <-> gameConfig › hotkey { on, taken } (ausente = sem atalho neste host) e gameConfigSave › hotkey (ausente = mantém)
 # ---------- MODO JOGO E TELA CHEIA ----------
 # Config do Modo Jogo (config.json, seção modoJogo) editada pela interface
 # Tela cheia (jogo, vídeo): o notch some e volta quando sai da tela cheia
@@ -146,7 +147,7 @@ function Send-GameConfig {
     })
     $openBlocked = @(foreach ($a in $script:startApps) { if (Test-GameOpenBlocked $a.id $a.name @()) { $a.id } })
     $canOpen = [bool]($SCRIPTS -and (Test-Path (Join-Path $SCRIPTS 'modo-jogo.ps1')))
-    Send-ToUi @{
+    $message = @{
         type       = 'gameConfig'
         closeApps  = $close
         killApps   = $kill
@@ -159,6 +160,11 @@ function Send-GameConfig {
         openBlocked = $openBlocked
         canOpenApps = $canOpen
     }
+    # Atalho Ctrl+Alt+J (game-key.ps1): ausente = este host não tem o atalho e a tela esconde a linha
+    $hotkey = $null
+    if (Get-Command Get-GameKeyInfo -ErrorAction SilentlyContinue) { $hotkey = Get-GameKeyInfo }
+    if ($hotkey) { $message.hotkey = $hotkey }
+    Send-ToUi $message
 }
 
 # Grava a seção modoJogo (mantém o resto do arquivo); só nomes de processo válidos e nunca os protegidos
@@ -180,9 +186,12 @@ function Save-GameConfig($msg) {
         pausarFpsComAnticheat = [bool]$msg.anticheatPause
         abrirApps            = @($open)
     }
+    # Atalho Ctrl+Alt+J: sem hotkey (booleano) na mensagem, mantém o salvo (ausente = ligado); a passagem direta abaixo leva a chave
+    if ($msg.hotkey -is [bool]) { $section['atalho'] = [bool]$msg.hotkey }
     # Campo que este código não conhece (versão nova, edição à mão) passa direto
     if ($cfg) { foreach ($p in $cfg.PSObject.Properties) { if (-not $section.Contains($p.Name)) { $section[$p.Name] = $p.Value } } }
     Save-NoteConfigSection 'modoJogo' $section
     $script:anticheatPause = [bool]$msg.anticheatPause
     Update-FpsNeed
+    if (Get-Command Sync-GameKey -ErrorAction SilentlyContinue) { Sync-GameKey }   # liga ou solta o atalho conforme o ajuste (game-key.ps1)
 }

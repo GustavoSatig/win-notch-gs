@@ -36,7 +36,7 @@ $SLEEP_KEEP = 'screenFsTimer', 'claudeTimer', 'phoneTimer', 'phoneMirrorIdleTime
 $SLEEP_QUEUE_IMAGES_MAX = 50    # imagens guardadas enquanto a interface dorme
 $SLEEP_QUEUE_EVENTS_MAX = 200   # eventos (todos entregues, na ordem) guardados no sono
 # Tipos que são evento, não estado: guardam todas as ocorrências em vez de só a última
-$SLEEP_EVENT_TYPES = 'gameSummary', 'queueSent', 'shellOpen', 'shortcutRun', 'phoneAppClose', 'driveEjectResult', 'wifiJoinResult', 'btPairState', 'claudeFixResult', 'hotspotPassword', 'micTest', 'keyOsd', 'altTab', 'trayCloseState', 'chatStream', 'pong'
+$SLEEP_EVENT_TYPES = 'gameSummary', 'queueSent', 'shellOpen', 'shortcutRun', 'phoneAppClose', 'driveEjectResult', 'wifiJoinResult', 'btPairState', 'claudeFixResult', 'hotspotPassword', 'micTest', 'keyOsd', 'gameKey', 'altTab', 'trayCloseState', 'chatStream', 'pong'
 $SLEEP_WAKE_WAIT_S = 4          # espera do awake depois do wake
 
 $script:sleepLevel = 'awake'

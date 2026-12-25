@@ -18,10 +18,12 @@ interface OptionRowProps {
   wrap?: boolean
   /** identificador do ajuste (a busca dos Ajustes rola até ele) */
   settingId?: SettingId
+  /** sem compact: a explicação vira aviso (âmbar), ex.: "Outro programa já usa Ctrl+Alt+J" */
+  warn?: boolean
 }
 
 // Linha de opção com chave liga/desliga (a linha inteira é clicável)
-export function OptionRow({ icon, label, detail, on, disabled, onToggle, compact = false, dense = false, snug = false, wrap = false, settingId }: OptionRowProps) {
+export function OptionRow({ icon, label, detail, on, disabled, onToggle, compact = false, dense = false, snug = false, wrap = false, settingId, warn = false }: OptionRowProps) {
   return (
     <button
       type="button"
@@ -36,7 +38,7 @@ export function OptionRow({ icon, label, detail, on, disabled, onToggle, compact
       <span className={`grid shrink-0 place-items-center text-white/55 ${dense ? 'size-5' : 'size-[22px]'}`}>{icon}</span>
       <span className={`min-w-0 flex-1 ${snug ? 'leading-tight' : wrap ? 'leading-snug' : ''}`}>
         <span className="block truncate text-[12.5px] font-medium text-white/90">{label}</span>
-        {!compact && <span className={`block text-[11px] text-white/50 ${wrap ? 'line-clamp-2' : 'truncate'}`}>{detail}</span>}
+        {!compact && <span className={`block text-[11px] ${warn ? 'text-amber-300' : 'text-white/50'} ${wrap ? 'line-clamp-2' : 'truncate'}`}>{detail}</span>}
       </span>
       <Switch on={on} />
     </button>

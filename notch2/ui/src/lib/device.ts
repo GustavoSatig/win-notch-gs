@@ -60,6 +60,14 @@ export interface GameSettings {
   anticheatPause: boolean
   /** AppIDs do Iniciar que o Modo Jogo abre ao ligar, na ordem (ausente = o host mantém a lista salva) */
   openApps?: string[]
+  /** atalho Ctrl+Alt+J ligado (ausente = o host mantém o salvo; a tela só manda se o host mandou `hotkey` no gameConfig) */
+  hotkey?: boolean
+}
+
+/** Atalho Ctrl+Alt+J como o host conta (gameConfig › hotkey). taken = outro programa já usa a combinação (o Windows recusou) */
+export interface GameHotkey {
+  on: boolean
+  taken: boolean
 }
 
 // App do Iniciar na lista "Abrir ao ligar" (missing = sumiu do Iniciar: aparece, mas não abre)
@@ -69,7 +77,7 @@ export interface GameOpenApp {
   missing: boolean
 }
 
-export interface GameConfig extends Omit<GameSettings, 'openApps'> {
+export interface GameConfig extends Omit<GameSettings, 'openApps' | 'hotkey'> {
   apps: GameApp[]
   /** app da Avell instalado (senão some a opção "Avell em Turbo") */
   hasAvell?: boolean
@@ -79,6 +87,8 @@ export interface GameConfig extends Omit<GameSettings, 'openApps'> {
   openBlocked?: string[]
   /** a tela "Abrir ao ligar" só existe com isto (Windows com o script do Modo Jogo) */
   canOpenApps?: boolean
+  /** atalho Ctrl+Alt+J (game-key.ps1). Ausente = o host não tem o atalho (Linux, host antigo): a linha do ajuste some */
+  hotkey?: GameHotkey
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)

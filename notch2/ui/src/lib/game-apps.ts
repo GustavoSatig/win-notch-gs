@@ -1,4 +1,4 @@
-import type { GameConfig, GameOpenApp } from './device'
+import type { GameConfig, GameHotkey, GameOpenApp, GameSettings } from './device'
 
 // Modo Jogo › "Abrir ao ligar": regras puras da tela (a lista de verdade e a validação ficam no host)
 
@@ -18,10 +18,12 @@ interface AppRef {
 }
 
 /** Config do Modo Jogo como a tela usa: os campos de "Abrir ao ligar" sempre existem (host antigo e Linux não mandam) */
-export type GameConfigState = Omit<GameConfig, 'openApps' | 'openBlocked' | 'canOpenApps'> & {
+export type GameConfigState = Omit<GameConfig, 'openApps' | 'openBlocked' | 'canOpenApps' | 'hotkey'> & {
   openApps: GameOpenApp[]
   openBlocked: string[]
   canOpenApps: boolean
+  /** atalho Ctrl+Alt+J; ausente = o host não tem o atalho (a linha do ajuste não aparece e a tela não manda o campo) */
+  hotkey?: GameHotkey
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -49,7 +51,35 @@ export function normalizeGameConfig(raw: GameConfig): GameConfigState {
     if (openApps.length >= GAME_OPEN_MAX) break
   }
   const openBlocked = asList(raw.openBlocked).filter((s): s is string => typeof s === 'string' && s !== '')
-  return { ...raw, openApps, openBlocked, canOpenApps: raw.canOpenApps === true }
+  const { hotkey: rawHotkey, ...rest } = raw
+  const state: GameConfigState = { ...rest, openApps, openBlocked, canOpenApps: raw.canOpenApps === true }
+  // Atalho: só vale um objeto com `on` booleano (o PowerShell 5.1 escreve {} no lugar de null); qualquer outra coisa = o host não tem o atalho
+  const hotkey: unknown = rawHotkey
+  if (isObj(hotkey) && typeof hotkey.on === 'boolean') state.hotkey = { on: hotkey.on, taken: hotkey.taken === true }
+  return state
+}
+
+/**
+ * O que um salvamento manda ao host e como a tela se atualiza na hora. "Abrir ao ligar" só vai com o script do Modo Jogo (canOpenApps);
+ * o atalho Ctrl+Alt+J só vai (e só muda na tela) se o host mandou `hotkey` no gameConfig: sem ele o host mantém o salvo.
+ */
+export function gameSavePlan(current: GameConfigState | null, next: GameSettings, open?: GameOpenApp[]): { message: GameSettings; apply: (c: GameConfigState) => GameConfigState } {
+  const list = open ?? current?.openApps ?? []
+  const { hotkey, ...fields } = next
+  const hotkeyOn = current?.hotkey && typeof hotkey === 'boolean' ? hotkey : undefined
+  const body: GameSettings = hotkeyOn === undefined ? fields : { ...fields, hotkey: hotkeyOn }
+  const message: GameSettings = current?.canOpenApps ? { ...body, openApps: list.map((a) => a.id) } : body
+  const apply = (c: GameConfigState): GameConfigState => ({ ...c, ...fields, openApps: list, ...(c.hotkey && hotkeyOn !== undefined ? { hotkey: { ...c.hotkey, on: hotkeyOn } } : {}) })
+  return { message, apply }
+}
+
+/** A linha do ajuste "Ligar com Ctrl+Alt+J" (Controle › Modo Jogo): o texto e o aviso de conflito (âmbar) */
+export const GAME_HOTKEY_LABEL = 'Ligar com Ctrl+Alt+J'
+export const GAME_HOTKEY_DETAIL = 'Aperte duas vezes para confirmar'
+export const GAME_HOTKEY_TAKEN = 'Outro programa já usa Ctrl+Alt+J'
+export function gameHotkeyDetail(hotkey: GameHotkey): { text: string; warn: boolean } {
+  // Só o ajuste ligado pode estar em conflito: desligado, a tecla nem é pedida ao Windows
+  return hotkey.on && hotkey.taken ? { text: GAME_HOTKEY_TAKEN, warn: true } : { text: GAME_HOTKEY_DETAIL, warn: false }
 }
 
 /** É o Counter-Strike 2 (abrir por aqui joga sem o anti-cheat da FACEIT) */

@@ -1560,7 +1560,7 @@ export function Notch() {
         }}
         onClick={onSurfaceClick}
         onContextMenu={onSurfaceMenu}
-        onWheel={wheelVolume && (mode === 'closed' || (mode === 'volume' && keyOsd?.kind !== 'mic')) ? wheel.onWheel : undefined}
+        onWheel={wheelVolume && (mode === 'closed' || (mode === 'volume' && keyOsd?.kind !== 'mic' && keyOsd?.kind !== 'game')) ? wheel.onWheel : undefined}
         onSettled={settleIsland}
       >
         {mode === 'hidden' && <HangingMascot mood={mood} />}

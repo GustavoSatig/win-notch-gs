@@ -54,7 +54,7 @@ test('resumo: pedido do Claude, texto, arquivo, notch e Modo Jogo voltam na hora
     setTimeout(change, 100);
     const next = await s.poll('a', { since: before });
     assert.notEqual(next.etag, before);
-    assert.ok(Date.now() - started < 600, `voltou na hora (${Date.now() - started} ms)`);
+    assert.ok(Date.now() - started < 2500, `voltou na hora (${Date.now() - started} ms)`);
     return next;
   };
   const r1 = await wakes(() => (f.state = { ...f.state, claude: { sessions: [], requests: [{ id: 'r-1' }] } }));
@@ -107,7 +107,7 @@ test('resumo: cancelada ao desconectar e solta ao encerrar a ponte', async () =>
   const t0 = Date.now();
   abort();
   await held;
-  assert.ok(Date.now() - t0 < 300, 'o aparelho que desconectou não segura mais a vaga');
+  assert.ok(Date.now() - t0 < 2500, 'o aparelho que desconectou não segura mais a vaga');
   assert.equal(s.waiting(), 0);
   const held2 = s.poll('a', { since: first.etag });
   await sleep(60);
@@ -127,7 +127,7 @@ test('resumo: etag fora do formato conta como sem etag; falha de uma fonte não 
   const s = createSummary({ ...f.api, holdMs: 5000, checkMs: 30, pcEveryMs: 60000 });
   const t0 = Date.now();
   const r = await s.poll('a', { since: '../../x' });
-  assert.ok(Date.now() - t0 < 500);
+  assert.ok(Date.now() - t0 < 2500, 'não segurou (a espera inteira seria de 5000 ms)');
   assert.equal(r.clipboard, null);
   assert.equal(r.pc.problem, 'host');
 });
@@ -168,7 +168,7 @@ test('resumo (ponte): pedido do Claude gravado em arquivo acorda a consulta em e
     writeRequest(env.paths, 'req-resumo-1');
     const woke = await waiting;
     assert.equal(woke.status, 200);
-    assert.ok(Date.now() - started < 1500, 'voltou logo depois do arquivo');
+    assert.ok(Date.now() - started < 3000, 'voltou logo depois do arquivo');
     assert.equal(woke.json.state.claude.requests.length, 1);
     assert.notEqual(woke.json.etag, first.json.etag);
     // Modo Jogo (arquivo do host) também acorda

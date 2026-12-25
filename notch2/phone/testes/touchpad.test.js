@@ -301,19 +301,17 @@ test('injetor que não responde ou cai: 502 e a sessão fecha', async () => {
 });
 
 test('ritmo da ponte: mais de 250 eventos em 1 s = 429 sem gravar', async () => {
-  const t = await setup();
+  // relógio parado na mão do teste: com o relógio de verdade, a máquina ocupada espalhava os 6 lotes por mais de 1 s e a conta mudava
+  let clock = Date.now();
+  const t = await setup({ inputOptions: { now: () => clock } });
   try {
     await t.start();
     const lote = { events: Array.from({ length: 64 }, (_, i) => ({ k: 'c', b: i % 2 ? 'l' : 'r' })) };
-    let ok = 0;
-    let limited = 0;
-    for (let i = 0; i < 6; i++) {
-      const r = await t.send(lote);
-      if (r.status === 204) ok++;
-      else if (r.status === 429) limited++;
-    }
-    assert.equal(ok, 3, '3 lotes de 64 = 192 cabem; o 4º (256) não');
-    assert.equal(limited, 3);
+    const statuses = [];
+    for (let i = 0; i < 6; i++) statuses.push((await t.send(lote)).status);
+    assert.deepEqual(statuses, [204, 204, 204, 429, 429, 429], '3 lotes de 64 = 192 cabem; o 4º (256) não');
+    clock += 1000;
+    assert.equal((await t.send(lote)).status, 204, '1 s depois volta a aceitar: os recusados não contaram');
   } finally {
     await t.close();
   }

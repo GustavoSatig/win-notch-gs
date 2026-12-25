@@ -9,10 +9,10 @@ Tudo isto entra antes da 0.10.0, pedido do Gustavo em 25/12. A orquestradora jun
 | Fase | Sessão | Situação |
 | :--- | :--- | :--- |
 | Testes › Testes que falham à toa | `#146` | rodando |
-| Notch › Reabrir na última aba | `#147` | esperando o plano |
-| Jogo › Atalho de teclado do Modo Jogo | `#148` | esperando o plano |
-| Conexões › Aviso "a VPN caiu" | `#149` | esperando o plano |
-| Celular › Bateria do celular no notch | `#150` | esperando o plano |
+| [Notch › Reabrir na última aba](planos/antes-da-0-10.md) | `#147` | rodando |
+| [Jogo › Atalho de teclado do Modo Jogo](planos/antes-da-0-10.md) | `#148` | rodando |
+| [Conexões › Aviso "a VPN caiu"](planos/antes-da-0-10.md) | `#149` | rodando |
+| [Celular › Bateria do celular no notch](planos/antes-da-0-10.md) | `#150` | rodando |
 | [Nome › Notch no lugar de Notch 2.0](planos/nome-notch.md) | `#151` | plano pronto; por último, depois das outras |
 
 ## Próximas

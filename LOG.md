@@ -1212,5 +1212,7 @@
 - Enxugados o `NOTCH2.md`, a `docs/retomada.md` (mesma numeração de seções) e as ideias; `README.md` com os três jeitos de instalar e o Linux; apagado o `notch2/linux/LOG.md` (cópia de uma entrada daqui).
 - Tirados dos arquivos o endereço real do Tailscale, um nome de pessoa e um nome de produto do trabalho (os commits antigos ficam como estão).
 - **Teste novo** `notch2/ui/tools/testes/docs.test.mjs`: links, citações de arquivo e de seção, linha Estado dos planos, tamanho do quadro, nada solto em `docs/`.
-- **Testes no worktree:** `docs.test.mjs` 13/0, `novidades.test.mjs` 18/0, `npm run lint` e `scripts/notas-release.mjs` ok.
-  → desfazer: `git revert` do commit
+- **Conferido na junção:** as nove cópias batem linha a linha com os originais (só a linha do nome trocado muda) e a versão de cada fase do `feito.md` bate com as tags do git.
+- **Testes:** `docs.test.mjs` 13/0, interface 1595/0, celular 298/0 (1 falha com a máquina cheia, ok na repetição), Linux 305/0, lint limpo, cenas `celular-painel`, `celular-controle` e `celular-pedidos` sem ERRADO.
+- **Falta:** as trocas do `CLAUDE.md`, do `planejador.md` e do `executor.md` (apontar para os arquivos novos) esperam o ok do Gustavo. O texto atual continua certo, porque os títulos citados foram mantidos.
+  → desfazer: `git revert 2b16995`

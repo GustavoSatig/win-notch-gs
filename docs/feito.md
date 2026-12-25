@@ -210,4 +210,4 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Pente fino | Um relatório único de duplicados, pendências e decisões. | 0.6.0 | 2922eb2 | [pente fino](planos/pente-fino.md) |
 | Faxina dos docs | O quadro virou a fonte única do roteiro. | 0.6.0 | 55dc3f4 | — |
 | Planejador e executoras | As regras de como planejar e implementar o projeto. | 0.6.0 | fcb020e, 01d2eb2, b0c3916 | — |
-| Documentação num lugar só | Um índice, um quadro curto do que falta e uma lista do que já existe. | próxima | (este commit) | [documentação](planos/documentacao-unica.md) |
+| Documentação num lugar só | Um índice, um quadro curto do que falta e uma lista do que já existe. | próxima | 2b16995 | [documentação](planos/documentacao-unica.md) |

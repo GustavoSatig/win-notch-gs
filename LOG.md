@@ -1264,3 +1264,10 @@ Rodada pelo clone (host 0.9.0 + main), sem erro no `notch2.log`. Plano [`antes-d
 - **Testes:** interface 1649/0, Linux 306/0, hooks 144/0; instalador 332 ok, janela, tarefa de logon, manutenção, janela dupla, `cs-bundle` e `host-lint` ok; nove cenas mexidas sem ERRADO; i3 no Docker 26 ok (2 falhas já conhecidas).
 - **No notch real:** títulos certos nas duas janelas, Sobre mostra "Notch", o `diag-clique-jogo.ps1 -Test` acha a janela. "Os dois" foi ligado por 30 s e desligado; ajustes iguais aos de antes. Falta ver numa atualização de verdade (dicas dos atalhos e Aplicativos instalados).
   → desfazer: `git revert c6a7de7`
+
+## 25/12/2026 (ThinkPad): versão 0.10.0 pronta, ainda não publicada
+- Versão 0.10.0 no `$VERSION` do host e nos dois `package.json` (e locks); data das novidades 25/12 (12 itens). Se a publicação ficar para outro dia, acertar a data em `novidades.json`.
+- **Testes:** interface 1649/0, Linux 306/0, hooks 144/0, celular 307/0; Windows 80 arquivos, 79 de primeira. O `bandeja-menu` mediu 32 e 33 ms de CPU contra um limite de 30, com o código da bandeja igual ao da 0.9.0: o limite foi para 60 e ele passa.
+- **Pacote:** `montar-pacote.ps1` (191 arquivos, 1,8 MB) e `pacote-windows.smoke.ps1` ok; o `Instalar-Notch.exe` montado aqui diz "Notch", "Instalador do Notch", 0.10.0. No GitHub, os testes da janela e do instalador do Linux passaram com o nome novo.
+- **Para publicar:** gerar as notas com `scripts/notas-release.mjs 0.10.0`, tirar o jeito 2 (Win+R; o ensaio no Avell não foi feito), criar a tag `v0.10.0` e a release "Notch v0.10.0"; depois trocar "próxima" por 0.10.0 no `feito.md`.
+  → desfazer: reverter o commit da versão (nada foi publicado)

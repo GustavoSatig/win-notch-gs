@@ -4,17 +4,17 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 ## Fazendo agora
 
-Tudo isto entra antes da 0.10.0, pedido do Gustavo em 25/12. A orquestradora junta uma por vez.
+O que o Gustavo pediu em 25/12 já entrou. Falta publicar.
 
 | Fase | Sessão | Situação |
 | :--- | :--- | :--- |
-| Versão 0.10.0 | — | sendo preparada; publicar só com o ok do Gustavo |
+| Versão 0.10.0 | — | pronta (versão, pacote, notas e testes); publicar só com o ok do Gustavo |
 
 ## Próximas
 
 Só quando o Gustavo pedir, uma de cada vez.
 
-1. **Versão 0.10.0** (depois do que está em "Fazendo agora"; o nome passa a ser só "Notch"): pôr a data em `notch2/ui/src/data/novidades.json` (hoje está vazia), subir `$VERSION` no host e a versão nos dois `package.json` (com os locks) e gerar as notas com `scripts/notas-release.mjs`. Se o ensaio no Avell não tiver sido feito, tirar das notas o jeito de instalar pelo Win+R.
+Nada na fila: o que resta está em "Travado" e em "Esperando você".
 
 ## Travado
 
@@ -31,7 +31,7 @@ Depende de um passo seu antes de poder continuar.
 
 ## Esperando você
 
-Testes que só você faz. A data é a do registro no `LOG.md`. O que entrou depois de 24/12 só chega ao notch instalado numa versão nova; para testar antes, abra pelo `Notch.cmd` do clone.
+Testes que só você faz. A data é a do registro no `LOG.md`. O que entrou depois da 0.9.0 só chega ao notch instalado com a 0.10.0; para testar antes, abra pelo `Notch.cmd` do clone.
 
 ### ThinkPad
 

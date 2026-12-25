@@ -3,7 +3,7 @@
   "versoes": [
     {
       "versao": "0.10.0",
-      "data": null,
+      "data": "2026-12-25",
       "itens": [
         { "grupo": "Notch e dock", "texto": "Roda do mouse em cima do notch muda o volume", "onde": "Ajustes › Geral", "so": "windows" },
         { "grupo": "Notch e dock", "texto": "Dois dedos para o lado no cartão da música trocam a faixa" },

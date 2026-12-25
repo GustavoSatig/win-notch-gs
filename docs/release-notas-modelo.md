@@ -38,7 +38,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager
 
 Na janela dá para desmarcar **Abrir junto com o Windows** e **Mostrar o Claude Code no notch**; a escolha vale também para o Atualizar do próprio notch.
 
-**Linux** (Mint com i3, sessão X11): cole num terminal. A mesma linha instala e atualiza.
+**Linux** (sessão X11; feito no Mint com i3 e Cinnamon, outros desktops testados em containers): cole num terminal. A mesma linha instala e atualiza.
 
 ```
 curl -fsSL https://github.com/GustavoSatig/win-notch-gs/releases/latest/download/instalar-linux.sh | sh

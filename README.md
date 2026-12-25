@@ -43,7 +43,7 @@ Um comando, sem root e sem Node, numa sessão **X11** (Wayland não funciona):
 curl -fsSL https://github.com/GustavoSatig/win-notch-gs/releases/latest/download/instalar-linux.sh | sh
 ```
 
-A versão lançada (0.9.0) atende i3 e Cinnamon. A próxima traz outros desktops, já testados em containers com sete gerenciadores de janelas (i3, Openbox, Xfwm4, Marco, Mutter, Muffin e KWin), ainda não num desktop completo. Detalhes em [`notch2/linux/LEIAME.md`](notch2/linux/LEIAME.md).
+Até a 0.9.0, i3 e Cinnamon. A partir da 0.10.0, também outros desktops, testados em containers com sete gerenciadores de janelas (i3, Openbox, Xfwm4, Marco, Mutter, Muffin e KWin), ainda não num desktop completo. Detalhes em [`notch2/linux/LEIAME.md`](notch2/linux/LEIAME.md).
 
 ## Limitações conhecidas
 - Sem Node não há integração com o Claude Code.

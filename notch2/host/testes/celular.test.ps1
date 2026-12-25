@@ -40,7 +40,13 @@ function Wait-Until([scriptblock]$cond, [int]$maxMs = 8000) {
     [bool](& $cond)
 }
 function Pump { Update-Phone }
-function Received { $f = Join-Path $PHONE_DIR 'falso-recebidos.jsonl'; if ([IO.File]::Exists($f)) { @([IO.File]::ReadAllLines($f) | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }) } else { @() } }
+# Lê um arquivo que a ponte falsa pode estar gravando ou trocando agora (leitura compartilhada). Sumiu no meio (estado.tmp) = texto vazio
+function Read-Shared([string]$path) {
+    try { $fs = New-Object IO.FileStream($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)) }
+    catch { if ([IO.File]::Exists($path)) { throw }; return '' }
+    try { (New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8)).ReadToEnd() } finally { $fs.Dispose() }
+}
+function Received { @((Read-Shared (Join-Path $PHONE_DIR 'falso-recebidos.jsonl')) -split "`n" | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json }) }
 
 # ----- 1. disponibilidade -----
 Check 'disponível com node e interface' (Test-PhoneAvailable) $true
@@ -85,14 +91,14 @@ Invoke-PhoneAction ([pscustomobject]@{ type = 'phoneWatch'; on = $true })
 Invoke-PhoneAction ([pscustomobject]@{ type = 'phonePair'; action = 'start' })
 $code = $script:phonePair.code
 Check 'código de 128 bits (22 caracteres base64url)' ($code -cmatch '^[A-Za-z0-9_-]{22}$') $true
-$null = Wait-Until { (Received).Count -ge 1 }
-$got = Received
+$null = Wait-Until { @(Received).Count -ge 1 }
+$got = @(Received)
 Check 'ponte recebeu pair-start com o hash' @($got[0].action, $got[0].codeHash) @('pair-start', (& $nodeCmd.Source -e "process.stdout.write(require('crypto').createHash('sha256').update('$code').digest('hex'))"))
 $null = Wait-Until { Pump; $null -ne (Last-Phone).state.pairing }
 Check 'QR com o código no fragmento' ((Last-Phone).state.pairing.url) "https://maquina.falsa.ts.net/#parear=$code"
 Check 'validade em até 5 min' (([DateTime]::Parse((Last-Phone).state.pairing.expiresAt).ToUniversalTime() - [DateTime]::UtcNow).TotalSeconds -le 300) $true
 # o código nunca vai para arquivo nem log
-$leaks = @(Get-ChildItem $DATA -Recurse -File | Where-Object { [IO.File]::ReadAllText($_.FullName).Contains($code) })
+$leaks = @(Get-ChildItem $DATA -Recurse -File | Where-Object { (Read-Shared $_.FullName).Contains($code) })
 Check 'código fora de qualquer arquivo' $leaks.Count 0
 Check 'código fora do log' (@($script:logLines | Where-Object { $_ -match [regex]::Escape($code) }).Count) 0
 
@@ -117,7 +123,7 @@ Invoke-PhoneAction ([pscustomobject]@{ type = 'phonePair'; action = 'start' })
 Check 'pareamento aberto' ($null -ne $script:phonePair) $true
 Invoke-PhoneAction ([pscustomobject]@{ type = 'phoneWatch'; on = $false })
 Check 'tela fechou: código descartado' ($null -eq $script:phonePair) $true
-$null = Wait-Until { (Received | Where-Object { $_.action -eq 'pair-cancel' }).Count -ge 1 }
+$null = Wait-Until { @(Received | Where-Object { $_.action -eq 'pair-cancel' }).Count -ge 1 }
 Check 'ponte recebeu pair-cancel' (@(Received | Where-Object { $_.action -eq 'pair-cancel' }).Count -ge 1) $true
 # pareamento recusado com a tela fechada ainda é possível (tela só fecha o QR): sem tela, a mensagem não leva url
 Invoke-PhoneAction ([pscustomobject]@{ type = 'phonePair'; action = 'start' })

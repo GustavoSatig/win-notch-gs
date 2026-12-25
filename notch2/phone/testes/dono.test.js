@@ -220,14 +220,17 @@ test('ponte: 503 também leva o CORS de origem boa e não afeta login vazio (403
 
 test('ponte: depois de erro relê em 5, 10 e 20 s (aqui em escala pequena) e depois volta ao ritmo normal', async () => {
   const script = { status: 'erro' };
-  const env = await boot(script, { tailscaleRetryMs: [40, 80, 160], tailscaleEveryMs: 400 });
+  const every = 1500;
+  const env = await boot(script, { tailscaleRetryMs: [50, 100, 200], tailscaleEveryMs: every });
   try {
-    await sleep(1100);
-    // partida + 3 releituras rápidas (40, 80, 160 ms), depois o ritmo normal de 400 ms
-    const gaps = script.reads.slice(1).map((t, i) => t - script.reads[i]);
+    // partida + 3 releituras rápidas (50, 100, 200 ms), depois o ritmo normal: espera as 5 leituras em vez de um tempo fixo (máquina ocupada atrasa, não reprova)
+    const end = Date.now() + 15000;
+    while (script.reads.length < 5 && Date.now() < end) await sleep(20);
     assert.ok(script.reads.length >= 5, `leituras: ${script.reads.length}`);
-    assert.ok(gaps[0] < 200 && gaps[1] < 250 && gaps[2] < 350, `intervalos curtos primeiro: ${gaps.join(',')}`);
-    assert.ok(gaps[3] >= 380, `depois do 3º erro volta ao ritmo normal: ${gaps.join(',')}`);
+    const gaps = script.reads.slice(1).map((t, i) => t - script.reads[i]);
+    // a folga é grande: sem a releitura rápida cada intervalo teria os 1500 ms do ritmo normal
+    assert.ok(gaps.slice(0, 3).every((g) => g < every * 0.8), `intervalos curtos primeiro: ${gaps.join(',')}`);
+    assert.ok(gaps[3] >= every * 0.95, `depois do 3º erro volta ao ritmo normal: ${gaps.join(',')}`);
   } finally {
     env.bridge.stop();
   }

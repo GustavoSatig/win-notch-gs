@@ -310,6 +310,15 @@ export async function removeDevice(note: NoteTarget): Promise<ApiResult<null>> {
   return { ok: false, error: status === 0 ? 'network' : status === 403 ? 'owner' : 'server' }
 }
 
+/**
+ * Manda a bateria deste celular ao note (POST /api/battery). Fica de fora da saúde da conexão (`health: 'none'`): é um aviso de passagem, e falhar não é "fora de alcance".
+ * 'old' = a ponte não tem a rota (404); `keepalive` deixa o envio terminar mesmo com a página saindo da tela.
+ */
+export async function sendBattery(note: NoteTarget, reading: { level: number; charging: boolean }, keepalive = false): Promise<'ok' | 'old' | 'fail'> {
+  const { status } = await call(note.host, '/api/battery', { method: 'POST', headers: jsonAuth(note), body: JSON.stringify({ level: reading.level, charging: reading.charging }), keepalive }, TIMEOUT_MS, '', 'none')
+  return status === 204 ? 'ok' : status === 404 ? 'old' : 'fail'
+}
+
 const MIRROR_WAIT_MS = 35_000 // a ponte segura a consulta até 25 s
 
 /** Long-poll do espelho (GET /api/mirror): devolve o corpo cru e o status; `epoch` só no formato da ponte */

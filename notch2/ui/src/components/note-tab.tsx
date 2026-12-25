@@ -127,6 +127,7 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
       onOpenPhone={hasPhone ? () => setView('phone') : undefined}
       phoneDot={hasPhone ? outDot(transfer.out) : null}
       accessories={accessories}
+      phoneDevices={remote ? undefined : phoneDevices}
       layout={layout}
       editing={editing && !remote}
       onLayoutChange={onLayoutChange}

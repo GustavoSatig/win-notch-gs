@@ -180,6 +180,54 @@ foreach ($case in @(@(5, 5), @(15, 15), @(30, 30), @(7, 5), @(0, 5), @(60, 5), @
 }
 Check 'config: sem minutosTela no arquivo = 5' (ConvertTo-PhoneSettings @{ ligado = $true }).minutosTela 5
 
+# ----- 12. bateria do celular (estado.json › devices[].battery -> mensagem phone) -----
+# Estados montados como a ponte grava (JSON de verdade lido com ConvertFrom-Json). A chave `battery` só existe com leitura válida: nunca `{}` nem lixo
+$script:caps.phone = $true
+$script:notchSettings.celular.ligado = $true
+function New-BatteryState([string]$devicesJson) {
+    $json = '{"v":1,"updatedAt":"2026-12-25T14:40:00.000Z","error":null,"tailscale":"ok","serve":"ok","url":"https://maquina.falsa.ts.net","pairing":null,"devices":' + $devicesJson + ',"mirror":{"viewers":0}}'
+    $json | ConvertFrom-Json
+}
+function Get-BatteryDevices([string]$devicesJson) {
+    $msg = Get-PhoneMessage (New-BatteryState $devicesJson) -HasState
+    $script:lastBatteryJson = $msg | ConvertTo-Json -Compress -Depth 6
+    ,@($msg.state.devices)   # a vírgula mantém a lista como lista (uma tabela sozinha seria desenrolada)
+}
+$base = '"id":"0123456789abcdef","name":"Xiaomi","createdAt":"2026-12-20T10:00:00.000Z","seenAt":"2026-12-25T14:39:00.000Z"'
+$d = Get-BatteryDevices ('[{' + $base + ',"battery":{"level":62,"charging":false,"at":"2026-12-25T14:32:10.123Z"}}]')
+Check 'bateria: leitura boa chega' @($d[0].battery.level, $d[0].battery.charging, $d[0].battery.at) @(62, $false, '2026-12-25T14:32:10.123Z')
+Check 'bateria: só level, charging e at' (($d[0].battery.Keys | Sort-Object) -join ',') 'at,charging,level'
+$d = Get-BatteryDevices ('[{' + $base + ',"battery":{"level":0,"charging":true,"at":"2026-12-25T14:32:10.000Z"}}]')
+Check 'bateria: 0% carregando é leitura válida' @($d[0].battery.level, $d[0].battery.charging) @(0, $true)
+$d = Get-BatteryDevices ('[{' + $base + '}]')
+Check 'bateria: sem leitura a chave não existe' $d[0].ContainsKey('battery') $false
+Check 'bateria: sem leitura nenhum {} no JSON' ($script:lastBatteryJson -match 'battery') $false
+$bad = @(
+    '{"level":"62","charging":false,"at":"2026-12-25T14:32:10.000Z"}',   # nível em texto
+    '{"level":101,"charging":false,"at":"2026-12-25T14:32:10.000Z"}',
+    '{"level":-1,"charging":false,"at":"2026-12-25T14:32:10.000Z"}',
+    '{"level":50.5,"charging":false,"at":"2026-12-25T14:32:10.000Z"}',
+    '{"level":null,"charging":false,"at":"2026-12-25T14:32:10.000Z"}',
+    '{"level":50,"charging":"sim","at":"2026-12-25T14:32:10.000Z"}',
+    '{"level":50,"charging":1,"at":"2026-12-25T14:32:10.000Z"}',
+    '{"level":50,"at":"2026-12-25T14:32:10.000Z"}',                       # sem charging
+    '{"level":50,"charging":true}',                                       # sem hora
+    '{"level":50,"charging":true,"at":"ontem"}',
+    '{"level":50,"charging":true,"at":12345}',
+    '{"level":50,"charging":true,"at":{"x":1}}',
+    '{}', 'null', '"texto"', '5', '[1,2]'
+)
+$n = 0
+foreach ($b in $bad) {
+    $n++
+    $d = Get-BatteryDevices ('[{' + $base + ',"battery":' + $b + '}]')
+    Check "bateria: lixo $n não passa ($b)" @($d.Count, $d[0].ContainsKey('battery'), ($script:lastBatteryJson -match '\{\}')) @(1, $false, $false)
+}
+$d = Get-BatteryDevices ('[{' + $base + ',"battery":{"level":80,"charging":true,"at":"2026-12-25T14:32:10.000Z"}},{"id":"fedcba9876543210","name":"Pixel","createdAt":"2026-12-20T10:00:00.000Z","seenAt":"2026-12-25T14:39:00.000Z"}]')
+Check 'bateria: dois aparelhos, só o primeiro tem leitura' @($d.Count, $d[0].ContainsKey('battery'), $d[1].ContainsKey('battery'), $d[0].battery.level) @(2, $true, $false, 80)
+Check 'bateria: a mensagem não leva o nome da rota nem o token' ($script:lastBatteryJson -match 'token|api/battery') $false
+$script:notchSettings.celular.ligado = $false
+
 Stop-Phone
 Remove-Item $DATA -Recurse -Force -ErrorAction SilentlyContinue
 if ($script:failures) { Write-Host "`n$script:failures falha(s)"; exit 1 }

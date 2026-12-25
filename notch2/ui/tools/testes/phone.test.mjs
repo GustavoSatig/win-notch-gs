@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 const phone = await import('../../src/lib/phone.ts')
 const logic = await import('../../src/phone/phone-logic.ts')
 const control = await import('../../src/phone/control-logic.ts')
+const battery = await import('../../src/phone/battery-logic.ts')
 const { qrShape } = await import('../../src/lib/qr.ts')
 const { normalizeSettings, DEFAULT_SETTINGS } = await import('../../src/lib/settings.ts')
 const { navPages, SETTING_IDS } = await import('../../src/lib/settings-pages.ts')
@@ -1761,4 +1762,254 @@ test('powerTabIcon: raio na tomada, nível fora dela, botão de ligar sem bateri
   assert.equal(control.powerTabIcon({ pct: 34, plugged: false, charging: false }), 'low')
   assert.equal(control.powerTabIcon({ pct: 15, plugged: false, charging: false }), 'low')
   assert.equal(control.powerTabIcon({ pct: 14, plugged: false, charging: false }), 'critical')
+})
+
+// ---------- celular: bateria do celular no notch ----------
+
+const local = (h, m, dayOffset = 0) => new Date(2026, 11, 25 + dayOffset, h, m, 0).toISOString() // hora local, para o teste valer em qualquer fuso
+const NOW = new Date(2026, 11, 25, 15, 0, 0).getTime()
+const reading = (level, charging, at) => ({ level, charging, at })
+
+test('parseBattery (lib/phone): só nível inteiro de 0 a 100, charging booleano e hora válida', () => {
+  const at = local(14, 32)
+  assert.deepEqual(phone.parseBattery({ level: 62, charging: true, at }), { level: 62, charging: true, at })
+  assert.deepEqual(phone.parseBattery({ level: 0, charging: false, at }), { level: 0, charging: false, at })
+  for (const bad of [null, undefined, 'x', 5, [], {}, { level: 62, charging: true }, { level: 62, at }, { level: '62', charging: true, at }, { level: 101, charging: true, at }, { level: -1, charging: true, at }, { level: 50.5, charging: true, at }, { level: 50, charging: 1, at }, { level: 50, charging: true, at: 'ontem' }, { level: 50, charging: true, at: 5 }]) {
+    assert.equal(phone.parseBattery(bad), null, JSON.stringify(bad))
+  }
+})
+
+test('parsePhoneMessage: o aparelho leva a bateria só quando a leitura é válida (nunca {})', () => {
+  const at = local(14, 32)
+  const dev = (extra) => ({ id: '0123456789abcdef', name: 'Pixel', createdAt: at, seenAt: at, ...extra })
+  const parse = (devices) => phone.parsePhoneMessage({ available: true, state: { ...good.state, devices } }).state.devices
+  const [ok] = parse([dev({ battery: { level: 62, charging: false, at } })])
+  assert.deepEqual(ok.battery, { level: 62, charging: false, at })
+  for (const battery of [undefined, null, {}, { level: 999, charging: false, at }, 'texto', { level: 5, charging: 'sim', at }]) {
+    const [d] = parse([dev({ battery })])
+    assert.equal('battery' in d, false, JSON.stringify(battery))
+  }
+})
+
+test('batteryAge: 29 min normal, 31 min esmaecida, 25 h some; hora ruim ou do futuro some', () => {
+  const at = (minAgo) => new Date(NOW - minAgo * 60_000).toISOString()
+  assert.equal(phone.batteryAge(reading(50, false, at(0)), NOW), 'fresh')
+  assert.equal(phone.batteryAge(reading(50, false, at(29)), NOW), 'fresh')
+  assert.equal(phone.batteryAge(reading(50, false, at(30)), NOW), 'fresh')
+  assert.equal(phone.batteryAge(reading(50, false, at(31)), NOW), 'old')
+  assert.equal(phone.batteryAge(reading(50, false, at(23 * 60 + 59)), NOW), 'old')
+  assert.equal(phone.batteryAge(reading(50, false, at(24 * 60 + 1)), NOW), 'hidden')
+  assert.equal(phone.batteryAge(reading(50, false, at(25 * 60)), NOW), 'hidden')
+  assert.equal(phone.batteryAge(reading(50, false, at(-3)), NOW), 'fresh', 'segundos de diferença de relógio não escondem')
+  assert.equal(phone.batteryAge(reading(50, false, at(-60)), NOW), 'hidden', 'hora no futuro')
+  assert.equal(phone.batteryAge(reading(50, false, 'lixo'), NOW), 'hidden')
+})
+
+test('newestBattery: escolhe a leitura mais nova entre os aparelhos e ignora quem sumiu', () => {
+  const at = (minAgo) => new Date(NOW - minAgo * 60_000).toISOString()
+  const dev = (id, name, battery) => ({ id, name, createdAt: '', seenAt: '', battery })
+  assert.equal(phone.newestBattery([], NOW), null)
+  assert.equal(phone.newestBattery([dev('a', 'A', undefined)], NOW), null)
+  assert.equal(phone.newestBattery([dev('a', 'A', reading(50, false, at(25 * 60)))], NOW), null, 'mais de 24 h')
+  const best = phone.newestBattery([dev('a', 'Velho', reading(90, false, at(120))), dev('b', 'Novo', reading(40, true, at(3))), dev('c', 'Nunca', undefined), dev('d', 'Sumido', reading(10, false, at(48 * 60)))], NOW)
+  assert.equal(best.device.name, 'Novo')
+  assert.equal(best.battery.level, 40)
+  assert.equal(best.age, 'fresh')
+  assert.equal(phone.newestBattery([dev('a', 'A', reading(90, false, at(120)))], NOW).age, 'old')
+})
+
+test('batteryValue e batteryTip: "62% · 14:32" e a dica com o nome, a hora e o aviso do app aberto', () => {
+  const b = reading(62, false, local(14, 32))
+  assert.equal(phone.batteryValue(b), '62% · 14:32')
+  assert.equal(phone.batteryValue(reading(5, true, local(9, 7))), '5% · 09:07')
+  assert.equal(phone.batteryTip({ id: 'a', name: 'Pixel', createdAt: '', seenAt: '' }, b), 'Celular: Pixel · 62% · lido às 14:32 · atualiza com o app aberto')
+  assert.equal(phone.batteryTip({ id: 'a', name: 'Pixel', createdAt: '', seenAt: '' }, reading(62, true, local(14, 32))), 'Celular: Pixel · 62% · carregando · lido às 14:32 · atualiza com o app aberto')
+})
+
+test('deviceSeenLine (Ajustes › Celular): visto + bateria; carregando só com leitura recente; de outro dia "há N dias"', () => {
+  const seenAt = new Date(NOW - 30_000).toISOString()
+  const dev = (battery) => ({ id: 'a', name: 'Pixel', createdAt: '', seenAt, battery })
+  assert.equal(phone.deviceSeenLine(dev(undefined), NOW), 'visto agora', 'sem leitura: como antes')
+  assert.equal(phone.deviceSeenLine(dev(reading(62, false, local(14, 32))), NOW), 'visto agora · 62% às 14:32')
+  assert.equal(phone.deviceSeenLine(dev(reading(62, true, local(14, 50))), NOW), 'visto agora · 62% às 14:50 · carregando')
+  assert.equal(phone.deviceSeenLine(dev(reading(62, true, local(11, 0))), NOW), 'visto agora · 62% às 11:00', 'carregando de 4 h atrás não vale')
+  assert.equal(phone.deviceSeenLine(dev(reading(62, false, local(14, 32, -2))), NOW), 'visto agora · 62% há 2 dias')
+  assert.equal(phone.deviceSeenLine(dev(reading(62, false, local(22, 0, -1))), NOW), 'visto agora · 62% há 17 h')
+  assert.equal(phone.deviceSeenLine(dev(reading(62, false, 'lixo')), NOW), 'visto agora')
+})
+
+test('toReading: 0.62 vira 62 e valor fora de 0 a 1 ou sem boolean não vira leitura', () => {
+  const logic = battery
+  assert.deepEqual(logic.toReading(0.62, true), { level: 62, charging: true })
+  assert.deepEqual(logic.toReading(0, false), { level: 0, charging: false })
+  assert.deepEqual(logic.toReading(1, false), { level: 100, charging: false })
+  assert.deepEqual(logic.toReading(0.625, false), { level: 63, charging: false })
+  for (const [l, c] of [[-0.1, true], [1.01, true], [NaN, true], [Infinity, true], ['0.5', true], [null, true], [0.5, 'sim'], [0.5, undefined]]) assert.equal(logic.toReading(l, c), null, String([l, c]))
+})
+
+/** Navegador, tela e bateria de mentira; `sent` junta o que o app mandaria */
+function fakeBattery({ level = 0.62, charging = false, visible = true, hasApi = true, rejects = false } = {}) {
+  const listeners = { document: new Map(), battery: new Map() }
+  const add = (map) => (type, fn) => map.set(type, [...(map.get(type) ?? []), fn])
+  const remove = (map) => (type, fn) => map.set(type, (map.get(type) ?? []).filter((f) => f !== fn))
+  const manager = { level, charging, addEventListener: add(listeners.battery), removeEventListener: remove(listeners.battery) }
+  const doc = { visibilityState: visible ? 'visible' : 'hidden', addEventListener: add(listeners.document), removeEventListener: remove(listeners.document) }
+  const nav = hasApi ? { getBattery: async () => (rejects ? Promise.reject(new Error('negado')) : manager) } : {}
+  const sent = []
+  const answers = new Map()
+  const send = async (target, reading, keepalive) => {
+    sent.push({ id: target.id, reading, keepalive })
+    return answers.get(target.id) ?? 'ok'
+  }
+  const fire = (where, type) => (listeners[where].get(type) ?? []).forEach((fn) => fn())
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+  return { manager, doc, nav, sent, answers, send, fire, flush, listeners }
+}
+
+test('reporter: manda ao abrir, ao voltar para a tela, quando muda com a tela visível e ao sair (keepalive)', async () => {
+  const f = fakeBattery()
+  const r = battery.createBatteryReporter({ nav: f.nav, doc: f.doc, send: f.send })
+  r.setTargets([{ id: 'a' }, { id: 'b' }])
+  r.start()
+  await f.flush()
+  assert.deepEqual(f.sent.map((s) => [s.id, s.reading.level, s.reading.charging, s.keepalive]), [['a', 62, false, false], ['b', 62, false, false]], 'ao abrir: todos os notes')
+  f.sent.length = 0
+  f.manager.level = 0.61
+  f.fire('battery', 'levelchange')
+  await f.flush()
+  assert.deepEqual(f.sent.map((s) => [s.id, s.reading.level]), [['a', 61], ['b', 61]])
+  f.sent.length = 0
+  f.manager.charging = true
+  f.fire('battery', 'chargingchange')
+  await f.flush()
+  assert.equal(f.sent[0].reading.charging, true)
+  f.sent.length = 0
+  f.doc.visibilityState = 'hidden'
+  f.fire('document', 'visibilitychange')
+  await f.flush()
+  assert.deepEqual(f.sent.map((s) => [s.id, s.keepalive]), [['a', true], ['b', true]], 'ao sair da tela: keepalive')
+  f.sent.length = 0
+  f.manager.level = 0.6
+  f.fire('battery', 'levelchange')
+  await f.flush()
+  assert.equal(f.sent.length, 0, 'mudança com a tela escondida não manda')
+  f.doc.visibilityState = 'visible'
+  f.fire('document', 'visibilitychange')
+  await f.flush()
+  assert.deepEqual(f.sent.map((s) => [s.id, s.reading.level, s.keepalive]), [['a', 60, false], ['b', 60, false]], 'ao voltar: manda de novo')
+  r.stop()
+})
+
+test('reporter: sem getBattery (Firefox, Safari) ou com o pedido negado, não manda nada nem quebra', async () => {
+  const none = fakeBattery({ hasApi: false })
+  const r1 = battery.createBatteryReporter({ nav: none.nav, doc: none.doc, send: none.send })
+  r1.setTargets([{ id: 'a' }])
+  r1.start()
+  await none.flush()
+  assert.equal(none.sent.length, 0)
+  assert.equal(none.listeners.document.size, 0, 'nem ouve a tela')
+  const denied = fakeBattery({ rejects: true })
+  const r2 = battery.createBatteryReporter({ nav: denied.nav, doc: denied.doc, send: denied.send })
+  r2.setTargets([{ id: 'a' }])
+  r2.start()
+  await denied.flush()
+  denied.fire('document', 'visibilitychange')
+  await denied.flush()
+  assert.equal(denied.sent.length, 0)
+})
+
+test('reporter: 404 = ponte antiga, para de tentar naquele note e segue nos outros; falha comum tenta de novo', async () => {
+  const f = fakeBattery()
+  f.answers.set('antigo', 'old')
+  f.answers.set('ruim', 'fail')
+  const r = battery.createBatteryReporter({ nav: f.nav, doc: f.doc, send: f.send })
+  r.setTargets([{ id: 'antigo' }, { id: 'novo' }, { id: 'ruim' }])
+  r.start()
+  await f.flush()
+  assert.deepEqual(r.oldIds, ['antigo'])
+  f.sent.length = 0
+  f.fire('battery', 'levelchange')
+  await f.flush()
+  assert.deepEqual(f.sent.map((s) => s.id), ['novo', 'ruim'], 'o antigo ficou de fora; a falha comum continua tentando')
+  r.stop()
+})
+
+test('reporter: envio que explode é ignorado; note novo recebe na hora; stop solta tudo', async () => {
+  const f = fakeBattery()
+  let boom = true
+  const send = async (target, reading, keepalive) => {
+    f.sent.push({ id: target.id })
+    if (boom) throw new Error('rede')
+    return 'ok'
+  }
+  const r = battery.createBatteryReporter({ nav: f.nav, doc: f.doc, send })
+  r.setTargets([{ id: 'a' }])
+  r.start()
+  await f.flush()
+  assert.equal(f.sent.length, 1, 'tentou, falhou, sem erro solto')
+  boom = false
+  r.setTargets([{ id: 'a' }, { id: 'b' }])
+  await f.flush()
+  assert.deepEqual(f.sent.slice(1).map((s) => s.id), ['a', 'b'], 'note novo manda a leitura na hora')
+  r.setTargets([{ id: 'a' }, { id: 'b' }])
+  await f.flush()
+  assert.equal(f.sent.length, 3, 'mesma lista não manda de novo')
+  r.stop()
+  assert.equal((f.listeners.battery.get('levelchange') ?? []).length, 0)
+  assert.equal((f.listeners.document.get('visibilitychange') ?? []).length, 0)
+  f.fire('battery', 'levelchange')
+  await f.flush()
+  assert.equal(f.sent.length, 3, 'depois do stop não manda mais')
+})
+
+test('reporter: com a tela escondida na partida só ouve; manda quando ela aparece', async () => {
+  const f = fakeBattery({ visible: false })
+  const r = battery.createBatteryReporter({ nav: f.nav, doc: f.doc, send: f.send })
+  r.setTargets([{ id: 'a' }])
+  r.start()
+  await f.flush()
+  assert.equal(f.sent.length, 0)
+  f.doc.visibilityState = 'visible'
+  f.fire('document', 'visibilitychange')
+  await f.flush()
+  assert.equal(f.sent.length, 1)
+  r.stop()
+})
+
+test('sendBattery: POST /api/battery só com o Bearer, corpo { level, charging }, fora da saúde da conexão; 204 ok, 404 old, o resto fail', async () => {
+  const calls = []
+  let status = 204
+  globalThis.window = { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout }
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init })
+    return { status, json: async () => { throw new Error('sem corpo') } }
+  }
+  const api = await import('../../src/phone/phone-api.ts')
+  const note = { host: '127.0.0.1:47630', token: 'TOKEN-DE-TESTE' }
+  api.resetLinkHealth(note.host)
+  assert.equal(await api.sendBattery(note, { level: 62, charging: true }), 'ok')
+  const first = calls[0]
+  assert.equal(first.url, 'http://127.0.0.1:47630/api/battery')
+  assert.equal(first.init.method, 'POST')
+  assert.equal(first.init.headers.Authorization, 'Bearer TOKEN-DE-TESTE')
+  assert.deepEqual(JSON.parse(first.init.body), { level: 62, charging: true })
+  assert.equal(first.init.keepalive, false)
+  assert.equal(first.init.credentials, 'omit')
+  assert.equal(first.init.referrerPolicy, 'no-referrer')
+  assert.ok(!first.url.includes('62'), 'o valor nunca vai na URL')
+  await api.sendBattery(note, { level: 1, charging: false }, true)
+  assert.equal(calls.at(-1).init.keepalive, true, 'ao sair da tela o envio leva keepalive')
+  for (const [code, expected] of [[404, 'old'], [400, 'fail'], [401, 'fail'], [403, 'fail'], [413, 'fail'], [500, 'fail'], [503, 'fail']]) {
+    status = code
+    assert.equal(await api.sendBattery(note, { level: 62, charging: true }), expected, String(code))
+  }
+  assert.deepEqual(api.linkHealth(note.host), { rtts: [], failures: 0, firstFailAt: 0, lastFailAt: 0, kind: null }, 'nada disso mexeu na saúde da conexão')
+  globalThis.fetch = async () => {
+    throw new Error('sem rede')
+  }
+  assert.equal(await api.sendBattery(note, { level: 62, charging: true }), 'fail')
+  assert.deepEqual(api.linkHealth(note.host).failures, 0, 'falha de rede ao mandar a bateria não vira "fora de alcance"')
+  assert.equal(await api.sendBattery({ host: 'qualquer.com', token: 'T' }, { level: 62, charging: true }), 'fail')
+  delete globalThis.window
+  delete globalThis.fetch
 })

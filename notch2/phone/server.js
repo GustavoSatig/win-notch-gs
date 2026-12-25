@@ -22,6 +22,7 @@
 // Mandar link e arquivo do celular (inbox.js): POST /api/inbox/link, /api/inbox/start e /api/inbox/<id> (corpo cru, direto ao disco); o Share Target da PWA
 // (POST /compartilhar) é do service worker: sem ele a ponte só devolve 303 para a página, sem ler o corpo.
 // Arquivo do PC para o celular (outbox.js): GET /api/outbox (nome, tamanho e prazo; nunca o caminho) e GET /api/outbox/<id> (o arquivo, uso único, só com o Bearer).
+// Bateria do celular (battery.js): POST /api/battery { level, charging } guarda só o último valor do aparelho do Bearer (memória da ponte); o valor vai no estado.json e nunca ao log.
 // Resumo numa consulta só (summary.js): GET /api/summary?since=<etag> junta estado, números do PC, texto e arquivo do PC; segura até 20 s sem novidade; as rotas separadas continuam.
 const fs = require('fs');
 const http = require('http');
@@ -40,6 +41,7 @@ const { BODY_MAX_CLIPBOARD, createTransfer } = require('./transfer');
 const { createInbox } = require('./inbox');
 const { createOutbox } = require('./outbox');
 const { createSummary } = require('./summary');
+const { createBattery, parseBattery } = require('./battery');
 const { answerRequest, createClaudeNotifier } = require('./claude');
 const { createPusher, createPushStore, loadOrCreateVapid, parseSubscription } = require('./push');
 const { isAlive, isGameMode, readPhoneState } = require('./state');
@@ -142,7 +144,7 @@ async function readJson(req, max = BODY_MAX) {
  * `port` é a porta que vale no Host (a real da ponte; os testes usam uma aleatória). `push` sem valor = rotas de push respondem 404; `actions` sem valor = /api/action e /api/pc respondem 404.
  * `gate` (owner-gate.js) decide o dono; sem ele vale só o `info().owner` (sem dono = 403, nunca 503).
  */
-function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, input, mirror, relay, transfer, inbox, outbox, link, summary }) {
+function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, input, mirror, relay, transfer, inbox, outbox, link, summary, battery }) {
   const ownerGate = gate || {
     check: (login) => {
       const { owner } = info();
@@ -290,7 +292,18 @@ function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, no
       if (req.method !== 'DELETE') return send(res, 405, { error: 'metodo' }, { Allow: 'DELETE' });
       auth.forget(device.id);
       if (push) push.store.remove(device.id);
+      if (battery) battery.forget(device.id);
       log('aparelho removido pelo próprio celular');
+      return sendEmpty(res, 204);
+    }
+    // Bateria do celular: o aparelho vem do Bearer, nunca do corpo; nada do valor vai ao log. 204 guardou · 400 fora do formato · 413 corpo grande
+    if (battery && route === '/api/battery') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
+      const parsed = await readJson(req);
+      if (!parsed.ok) return send(res, parsed.status, parsed.body, parsed.status === 413 ? { Connection: 'close' } : {});
+      const reading = parseBattery(parsed.data);
+      if (!reading) return send(res, 400, { error: 'pedido' });
+      battery.set(device.id, reading);
       return sendEmpty(res, 204);
     }
     if (actions && route === '/api/action') {
@@ -587,7 +600,7 @@ function processRequests(paths, auth, log = () => {}, hooks = {}) {
 }
 
 /** Monta o estado que o host lê (estado.json): sem token, sem hash, sem código */
-function buildState({ auth, tail, startedAt, error, url, now, mirrorViewers = 0, transferOut = null, transferFiles = [] }) {
+function buildState({ auth, tail, startedAt, error, url, now, mirrorViewers = 0, transferOut = null, transferFiles = [], battery = null }) {
   const open = auth.pairing();
   return {
     v: 1,
@@ -599,7 +612,11 @@ function buildState({ auth, tail, startedAt, error, url, now, mirrorViewers = 0,
     serve: tail.serve,
     url: url || null,
     pairing: open ? { expiresAt: new Date(open.expiresAt).toISOString() } : null,
-    devices: auth.list(),
+    // `battery` só existe no aparelho que já mandou uma leitura (nunca nulo): { level, charging, at }
+    devices: auth.list().map((d) => {
+      const reading = battery ? battery.get(d.id) : null;
+      return reading ? { ...d, battery: reading } : d;
+    }),
     mirror: { viewers: mirrorViewers },
     // área de transferência: só o estado do texto que o PC mandou (id, estado, nome do aparelho que levou); nunca o texto
     // arquivo do PC para o celular: `files` só existe com algum item (até 6, { id, kind: 'file', state, by }); nunca nome nem caminho
@@ -669,7 +686,8 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   const gate = createOwnerGate({ now, refresh: () => void refreshTailscale() });
   const link = createLink({ exe: exePath, exec, now, log, cacheMs: linkCacheMs });
   const summary = createSummary({ now, readState: () => readPhoneState(paths, { now, pcName: undefined }), peekClip: () => transfer.peek(), listOutbox: () => outbox.list(), pcState: () => actions.pcState(), ...summaryOptions });
-  const server = createServer({ paths, auth, info: () => gate.effective(), gate, port, log, now, push, actions, screen, input, mirror, relay, transfer, inbox, outbox, link, summary });
+  const battery = createBattery({ now });
+  const server = createServer({ paths, auth, info: () => gate.effective(), gate, port, log, now, push, actions, screen, input, mirror, relay, transfer, inbox, outbox, link, summary, battery });
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -694,7 +712,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   let lastWrite = 0;
   function writeState(force) {
     if (!tailRead) return; // só depois da primeira leitura do Tailscale: antes o estado seria "tudo faltando"
-    const state = buildState({ auth, tail, startedAt, error: null, url: tail.tailscale === 'ok' && tail.dnsName ? `https://${tail.dnsName}` : null, now, mirrorViewers: mirror.viewers(), transferOut: transfer.state(), transferFiles: outbox.state() });
+    const state = buildState({ auth, tail, startedAt, error: null, url: tail.tailscale === 'ok' && tail.dnsName ? `https://${tail.dnsName}` : null, now, mirrorViewers: mirror.viewers(), transferOut: transfer.state(), transferFiles: outbox.state(), battery });
     const comparable = JSON.stringify({ ...state, updatedAt: '' });
     if (!force && comparable === lastJson && now() - lastWrite < STATE_EVERY_MS) return;
     try {
@@ -780,6 +798,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
     writeState(false);
     try {
       pushStore.prune(auth.list().map((d) => d.id)); // aparelho desconectado leva a inscrição junto
+      battery.prune(auth.list().map((d) => d.id)); // e a última leitura de bateria
       if (notifier) notifier.tick();
     } catch {
       log('erro ao avisar pedidos do Claude');
@@ -787,7 +806,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   }, tickMs);
   tick.unref?.();
   void refreshTailscale();
-  return { server, stop, port, refreshTailscale, notifier, pushStore };
+  return { server, stop, port, refreshTailscale, notifier, pushStore, battery };
 }
 
 function main() {

@@ -131,6 +131,23 @@ function Clear-PhonePair([switch]$Notify) {
     if ($Notify) { Send-PhoneRequest @{ action = 'pair-cancel' } }
 }
 
+# Bateria do celular que a ponte guardou (estado.json › devices[].battery): { level 0 a 100, charging, at } ou $null.
+# Só passa leitura inteira e no formato (nível inteiro de 0 a 100, charging booleano, hora válida); o que vier de outro jeito não entra.
+# Quem chama só põe a chave `battery` na tabela do aparelho quando isto devolve uma tabela: `$(if ...)` vazio dentro de @{} sairia como {}
+function ConvertTo-PhoneBattery($Raw) {
+    if (-not $Raw) { return $null }
+    $level = $Raw.level; $charging = $Raw.charging; $at = $Raw.at
+    if (-not (($level -is [int]) -or ($level -is [long]))) { return $null }
+    if ($level -lt 0 -or $level -gt 100) { return $null }
+    if ($charging -isnot [bool]) { return $null }
+    $time = [DateTime]::MinValue
+    if ($at -is [DateTime]) { $time = $at.ToUniversalTime() }
+    elseif ($at -is [string]) {
+        if (-not [DateTime]::TryParse($at, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$time)) { return $null }
+    } else { return $null }
+    @{ level = [int]$level; charging = [bool]$charging; at = $time.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture) }
+}
+
 # Mensagem phone para a interface
 function Get-PhoneMessage($State = $null, [switch]$HasState) {
     if (-not (Test-Capability 'phone')) { return @{ type = 'phone'; available = $false; reason = 'node'; state = $null } }
@@ -145,7 +162,14 @@ function Get-PhoneMessage($State = $null, [switch]$HasState) {
     if ($script:phoneWatch -and $script:phonePair -and $state.url) {
         $pairing = @{ url = "$($state.url)/#parear=$($script:phonePair.code)"; expiresAt = [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$script:phonePair.expiresAt).UtcDateTime.ToString('o') }
     }
-    $devices = @(foreach ($d in @($state.devices)) { if ($d) { @{ id = [string]$d.id; name = [string]$d.name; createdAt = [string]$d.createdAt; seenAt = [string]$d.seenAt } } })
+    $devices = @(foreach ($d in @($state.devices)) {
+        if ($d) {
+            $entry = @{ id = [string]$d.id; name = [string]$d.name; createdAt = [string]$d.createdAt; seenAt = [string]$d.seenAt }
+            $reading = ConvertTo-PhoneBattery $d.battery
+            if ($reading) { $entry.battery = $reading }   # sem leitura válida a chave não existe
+            $entry
+        }
+    })
     @{
         type = 'phone'; available = $true
         state = @{ tailscale = [string]$state.tailscale; serve = [string]$state.serve; url = $(if ($state.url) { [string]$state.url } else { $null }); pairing = $pairing; devices = $devices; mirrorViewers = $(if ($state.mirror) { [int]$state.mirror.viewers } else { 0 }) }

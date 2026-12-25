@@ -254,7 +254,7 @@ test('ícones do cartão Sistema: todos de 14 px (números, energia, ferramentas
   assert.equal(/size=\{(1[0-9]|[0-9])\}/.test(system), false, 'nenhum tamanho solto')
   assert.equal((system.match(/size=\{SYSTEM_ICON\}/g) ?? []).length, 21, '3 do Modo Avell + 3 da energia + 5 dos números + 10 das ferramentas')
   const acc = read('components/accessories.tsx')
-  assert.equal((acc.match(/size=\{SYSTEM_ICON\}/g) ?? []).length, 2, 'ícone do tipo e raio')
+  assert.equal((acc.match(/size=\{SYSTEM_ICON\}/g) ?? []).length, 4, 'ícone do tipo e raio do acessório + ícone e raio da célula do celular')
 })
 
 test('títulos de grupo: um componente só (10 px, 14 px de linha com o respiro), usado em Conexões, energia, Telas e Windows ↗', () => {
@@ -282,7 +282,10 @@ test('números: uma célula só para CPU, RAM, GPU, VRAM, Bateria e acessórios 
   assert.match(cells, /even:border-l even:border-white\/\[0\.07\] even:pl-2/)
   const acc = read('components/accessories.tsx')
   assert.match(acc, /export function AccessoryCell/)
-  assert.equal((acc.match(/<StatCell/g) ?? []).length, 2, 'com e sem bateria usam a mesma célula')
+  assert.equal((acc.match(/<StatCell/g) ?? []).length, 3, 'com e sem bateria usam a mesma célula, e a do celular também')
+  assert.match(acc, /export function PhoneBatteryCell/)
+  assert.match(acc, /part="phone-battery"/)
+  assert.ok(devicePanel.indexOf('<AccessoryCell') < devicePanel.indexOf('<PhoneBatteryCell'), 'a célula do celular vem depois dos acessórios')
   assert.match(acc, /part="accessory"/)
   assert.match(acc, /label=\{KIND_LABEL\[d\.kind\]\}/)
   assert.equal(/AccessoryRow/.test(acc + devicePanel), false, 'a linha de chips antiga saiu')

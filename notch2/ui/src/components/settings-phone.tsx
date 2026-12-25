@@ -7,7 +7,7 @@ import { useCan } from '../hooks/use-capabilities'
 import { usePhone } from '../hooks/use-phone'
 import { useTailscale } from '../hooks/use-tailscale'
 import { TAILSCALE_PHONE_WARNING } from '../lib/tailscale'
-import { canPair, formatCountdown, NO_TAILSCALE_HINT, pairingSecondsLeft, phoneStatusText, seenText, SERVE_COMMAND } from '../lib/phone'
+import { canPair, deviceSeenLine, formatCountdown, NO_TAILSCALE_HINT, pairingSecondsLeft, phoneStatusText, SERVE_COMMAND } from '../lib/phone'
 import type { SettingsPage } from '../lib/settings-pages'
 
 const TONE = { ok: 'text-emerald-300', warn: 'text-amber-300', bad: 'text-rose-300', idle: 'text-white/45' } as const
@@ -144,7 +144,7 @@ export function SettingsPhone({ settings, onChange, onNavigate }: SettingsPagePr
                   <li key={d.id} className="flex items-center gap-2 rounded-xl bg-white/[0.05] px-2.5 py-1.5">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[12px] font-medium text-white/90">{d.name}</p>
-                      <p className="truncate text-[10.5px] text-white/45">{seenText(d.seenAt, now)}</p>
+                      <p className="truncate text-[10.5px] text-white/45">{deviceSeenLine(d, now)}</p>
                     </div>
                     <button
                       type="button"

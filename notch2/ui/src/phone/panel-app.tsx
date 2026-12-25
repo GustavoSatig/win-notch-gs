@@ -8,6 +8,7 @@ import { fetchState, linkHealth, removeDevice } from './phone-api'
 import { linkState, phoneBanner, retryDelayMs, SLOW_TEXT } from './link-health'
 import { TailscaleBanner } from './tailscale-banner'
 import { useOnline } from './use-online'
+import { useBattery } from './use-battery'
 import { NoteDetail } from './phone-app'
 import { AddNote, PairScreen, type PairedNote } from './scan'
 import { CARD_TEXT, cardStateFromError, claudeSummary, firstRequestToAnswer, isNoteHost, type CardState, type PhoneStateData } from './phone-logic'
@@ -281,6 +282,8 @@ export function PanelApp() {
 
   const { states, seen, now } = usePanelStates(notes, view.kind === 'list', store)
   const online = useOnline()
+  const batteryTargets = useMemo(() => notes.filter(isTailnet).map(({ id, host, token }) => ({ id, host, token })), [notes])
+  useBattery(batteryTargets) // a bateria deste celular vai a cada note com Tailscale, só com o app aberto
   // Nenhum note com Tailscale responde: o problema pode ser do celular (sem internet, ou o Tailscale dele desligado)
   const phoneProblem = phoneBanner(notes.filter(isTailnet).map((n) => states[n.id]?.state ?? null), online)
   // Faixa de aviso: só quando o note de ONDE O APP VEIO (o do endereço aberto) está fora de alcance; os outros notes seguem pelo endereço de cada um

@@ -35,12 +35,13 @@ import { Slider } from './slider'
 import { useCan, usePlatform } from '../hooks/use-capabilities'
 import { useRemote } from '../hooks/use-remote'
 import { useLaunchNotice, useLaunchOptions } from '../hooks/use-launch-info'
-import { AccessoryCell } from './accessories'
+import { AccessoryCell, PhoneBatteryCell } from './accessories'
 import { EditSlot, SizedGroup, type ControlEdit } from './control-edit'
 import { ButtonAppSheet } from './button-app-sheet'
 import { QuickToggles } from './quick-toggles'
 import { GAP, GroupTitle, StatCell, SYSTEM_ICON } from './system-cells'
 import type { Accessory } from '../lib/accessories'
+import type { PhoneDevice } from '../lib/phone'
 import { toolRows, type ToolId } from '../lib/central'
 import { buttonTitle, isButtonTarget, setButtonApp, type ButtonApps, type ButtonApp, type ButtonTarget } from '../lib/button-apps'
 import { arrangeGroup, powerKind, type ControlItemId, type ControlLayout } from '../lib/control-layout'
@@ -86,6 +87,8 @@ interface DevicePanelProps {
   /** ponto do botão do celular (esperando o celular pegar o texto); null = sem ponto */
   phoneDot?: { color: string; label: string } | null
   accessories: Accessory[]
+  /** aparelhos pareados do celular: a bateria da leitura mais nova entra no cartão Sistema (sem leitura, nada aparece) */
+  phoneDevices?: readonly PhoneDevice[]
   /** desenho da aba (o que fica escondido e a ordem); no celular vem do espelho do PC */
   layout: ControlLayout
   /** modo de edição (lápis do cabeçalho; nunca no celular) */
@@ -99,14 +102,14 @@ interface DevicePanelProps {
   onTyping?: (typing: boolean) => void
 }
 
-export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenBackground, onOpenVpn, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, accessories, layout, editing, onLayoutChange, buttonApps, onButtonAppsChange, onTyping }: DevicePanelProps) {
+export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenBackground, onOpenVpn, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, accessories, phoneDevices, layout, editing, onLayoutChange, buttonApps, onButtonAppsChange, onTyping }: DevicePanelProps) {
   // Celular: uma coluna só, que rola por dentro (a tela é estreita demais para os dois cartões lado a lado)
   const remote = useRemote()
   const edit: ControlEdit = { layout, editing, onLayoutChange, onTyping, buttonApps, onButtonAppsChange }
   // Suporte das folhas (Hotspot, VPN, confirmação do Tailscale): a coluna da direita, por cima do cartão Sistema. Só no PC
   const [sheetHost, setSheetHost] = useState<HTMLElement | null>(null)
   const systemCard = (
-    <SystemCard system={system} controls={controls} actions={actions} accessories={accessories} edit={edit} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} onOpenPrinter={onOpenPrinter} printerDot={printerDot} printerIdle={printerIdle} onOpenPhone={onOpenPhone} phoneDot={phoneDot} sheetHost={sheetHost} />
+    <SystemCard system={system} controls={controls} actions={actions} accessories={accessories} phoneDevices={phoneDevices} edit={edit} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} onOpenPrinter={onOpenPrinter} printerDot={printerDot} printerIdle={printerIdle} onOpenPhone={onOpenPhone} phoneDot={phoneDot} sheetHost={sheetHost} />
   )
   return (
     <div className={remote ? 'notch-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto' : 'grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] grid-rows-[minmax(0,1fr)] gap-3'}>
@@ -412,6 +415,8 @@ interface SystemCardProps {
   controls: DeviceControls | null
   actions: DeviceActions
   accessories: Accessory[]
+  /** aparelhos pareados do celular: a bateria da leitura mais nova entra no cartão Sistema (sem leitura, nada aparece) */
+  phoneDevices?: readonly PhoneDevice[]
   onOpenBackground: () => void
   onOpenDocker?: () => void
   onOpenPrinter?: () => void
@@ -426,7 +431,7 @@ interface SystemCardProps {
 // Cartão Sistema: energia em cima (ao lado de CPU e GPU), números em 2 colunas (os acessórios ocupam as células livres) e, embaixo, as ferramentas com nome.
 // Um gap só (GAP = 4 px) entre colunas, fileiras e grupos; ícones de 14 px; células de número de 19 px e de ferramenta de 32 px; títulos de grupo de 14 px.
 // Avell com GPU: 46 (energia) + 65 (números) + 46 (Telas) + 46 (Windows) + 12 (3 gaps) = 215 de 226 px com 0 ou 1 acessório; com 2 ou mais o cartão rola por dentro (card-scroll)
-function SystemCard({ edit, system, controls, actions, accessories, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, sheetHost }: SystemCardProps) {
+function SystemCard({ edit, system, controls, actions, accessories, phoneDevices, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, sheetHost }: SystemCardProps) {
   const s = system
   const gpu = s?.gpu
   const canGpu = useCan('gpu')
@@ -510,6 +515,7 @@ function SystemCard({ edit, system, controls, actions, accessories, onOpenBackgr
           {accessories.map((d) => (
             <AccessoryCell key={d.id} device={d} />
           ))}
+          {phoneDevices && phoneDevices.length > 0 && <PhoneBatteryCell devices={phoneDevices} />}
         </div>
       )}
       <Tools

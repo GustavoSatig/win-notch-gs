@@ -190,6 +190,9 @@ const nomeArquivo = (p) => (p ? path.basename(String(p)) : '');
 // Tags que o Claude Code põe no prompt (ex.: <pasted_content id="...">): somem do texto mostrado no notch
 const TAGS = /<\/?[a-z][\w-]*(?:\s[^>]*)?>/gi;
 
+// Aviso automático do Claude Code (tarefa em segundo plano acabou): também chega como prompt, mas ninguém digitou
+const AVISO_AUTOMATICO = /^\s*<task-notification>/i;
+
 // Ferramentas de computer use e de navegador (mcp__computer-use__*, mcp__remote-devices__computer_*, Claude_Browser, Claude in Chrome)
 // viram atividade "computador": o Neko aparece com o mouse na mão
 const USA_COMPUTADOR = /(^|__)computer(?=$|_|-use)|claude_browser|claude-in-chrome/i;
@@ -902,7 +905,9 @@ function processar(dados) {
       Object.assign(s, { estado: 'pronto', mensagem: '', resumo: '', prompt: '', ferramentas: 0, atividade: null });
       break;
     case 'UserPromptSubmit':
-      Object.assign(s, { estado: 'trabalhando', prompt: corta(String(dados.prompt ?? '').replace(TAGS, ' '), 160), inicio: agora, fim: null, ferramentas: 0, mensagem: '', resumo: '', erro: null, atividade: { tipo: 'pensar', texto: 'Pensando…' } });
+      // Aviso automático: a sessão volta a trabalhar, e o card segue com a última mensagem da pessoa
+      if (!AVISO_AUTOMATICO.test(String(dados.prompt ?? ''))) s.prompt = corta(String(dados.prompt ?? '').replace(TAGS, ' '), 160);
+      Object.assign(s, { estado: 'trabalhando', inicio: agora, fim: null, ferramentas: 0, mensagem: '', resumo: '', erro: null, atividade: { tipo: 'pensar', texto: 'Pensando…' } });
       break;
     case 'PreToolUse': {
       const feito = atividade(dados.tool_name, dados.tool_input || {});

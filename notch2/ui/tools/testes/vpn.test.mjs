@@ -365,8 +365,8 @@ test('vpnCountText: "VPN ligada" ou "N VPNs ligadas"; sem nenhuma ou lixo, vazio
 })
 
 test('parseVpnNotice: contagem de 1 a 99 e até 3 rótulos curtos de uma linha; o resto é descartado', () => {
-  assert.deepEqual(v.parseVpnNotice({ count: 2, names: ['FortiClient', 'OpenVPN'] }), { count: 2, names: ['FortiClient', 'OpenVPN'] })
-  assert.deepEqual(v.parseVpnNotice({ count: 1 }), { count: 1, names: [] })
+  assert.deepEqual(v.parseVpnNotice({ count: 2, names: ['FortiClient', 'OpenVPN'] }), { count: 2, names: ['FortiClient', 'OpenVPN'], reason: 'game' })
+  assert.deepEqual(v.parseVpnNotice({ count: 1 }), { count: 1, names: [], reason: 'game' })
   for (const bad of [{}, { count: 0 }, { count: 100 }, { count: 1.5 }, { count: '2' }, { count: null }]) assert.equal(v.parseVpnNotice(bad), null, JSON.stringify(bad))
   // no máximo 3, sem repetido, sem controle, sem texto comprido (nome de perfil ou de túnel nunca passa por engano)
   assert.deepEqual(v.parseVpnNotice({ count: 4, names: ['A', 'A', 'B\n', 'C', 'D', 'E'] }).names, ['A', 'B', 'C'])
@@ -378,6 +378,46 @@ test('vpnNoticeDetail: os clientes ou, sem eles, só a contagem', () => {
   assert.equal(v.vpnNoticeDetail({ count: 2, names: ['FortiClient', 'OpenVPN'] }), 'FortiClient, OpenVPN')
   assert.equal(v.vpnNoticeDetail({ count: 2, names: [] }), '2 VPNs ligadas')
   assert.equal(v.VPN_NOTICE_TITLE, 'VPN ligada: o ping pode subir')
+})
+
+test('AD1: reason ausente ou diferente de "dropped" é o aviso do Modo Jogo; "dropped" é a queda', () => {
+  assert.equal(v.parseVpnNotice({ count: 1, names: ['FortiClient'] }).reason, 'game')
+  assert.equal(v.parseVpnNotice({ count: 1, names: ['FortiClient'], reason: 'dropped' }).reason, 'dropped')
+  for (const other of ['game', 'DROPPED', 'caiu', '', null, undefined, 1, true, {}, ['dropped']]) assert.equal(v.parseVpnNotice({ count: 1, names: [], reason: other }).reason, 'game', String(other))
+  // o motivo não muda as regras de contagem e de rótulo
+  assert.equal(v.parseVpnNotice({ count: 0, names: ['FortiClient'], reason: 'dropped' }), null)
+  assert.equal(v.parseVpnNotice({ count: 100, names: [], reason: 'dropped' }), null)
+  assert.deepEqual(v.parseVpnNotice({ count: 1, names: ['SENTINELA-PERFIL-DA-EMPRESA-COM-NOME-COMPRIDO', 'OpenVPN'], reason: 'dropped' }), { count: 1, names: ['OpenVPN'], reason: 'dropped' })
+})
+
+test('AD1: textos do aviso de queda: título, clientes, contagem e linha do sino', () => {
+  const game = { count: 2, names: ['FortiClient', 'OpenVPN'], reason: 'game' }
+  const dropped = { count: 2, names: ['FortiClient', 'OpenVPN'], reason: 'dropped' }
+  assert.equal(v.vpnNoticeTitle(game), 'VPN ligada: o ping pode subir')
+  assert.equal(v.vpnNoticeTitle(dropped), 'A VPN caiu')
+  assert.equal(v.VPN_DROPPED_TITLE, 'A VPN caiu')
+  assert.equal(v.vpnNoticeDetail(dropped), 'FortiClient, OpenVPN')
+  assert.equal(v.vpnNoticeDetail({ count: 1, names: ['FortiClient'], reason: 'dropped' }), 'FortiClient')
+  assert.equal(v.vpnNoticeDetail({ count: 1, names: [], reason: 'dropped' }), '1 VPN')
+  assert.equal(v.vpnNoticeDetail({ count: 2, names: [], reason: 'dropped' }), '2 VPNs')
+  assert.equal(v.vpnNoticeDetail({ count: 2, names: [], reason: 'game' }), '2 VPNs ligadas')
+  assert.deepEqual(v.vpnNoticeBell(game), { id: 'vpn-game', title: 'VPN ligada no Modo Jogo' })
+  assert.deepEqual(v.vpnNoticeBell(dropped), { id: 'vpn-dropped', title: 'A VPN caiu' })
+  assert.notEqual(v.vpnNoticeBell(game).id, v.vpnNoticeBell(dropped).id)
+})
+
+test('AD1: o aviso de queda tem o mesmo cartão de 6 s, ids separados no sino, e o dock e o cartão leem o motivo', () => {
+  const hook = read('../../src/hooks/use-vpn-notice.ts')
+  assert.match(hook, /const bell = vpnNoticeBell\(next\)/)
+  assert.match(hook, /pushNotice\(\{ id: bell\.id, source: 'vpn'/)
+  assert.match(hook, /title: bell\.title/)
+  assert.match(read('../../src/components/peeks.tsx'), /vpnNoticeTitle\(notice\)/)
+  assert.match(read('../../src/components/peeks.tsx'), /data-vpn-reason=\{notice\.reason\}/)
+  const dock = read('../../src/components/dock-notice.tsx')
+  assert.match(dock, /reason === 'dropped' \? VPN_DROPPED_TITLE : vpnCountText/)
+  assert.match(dock, /vpnNoticeTitle\(data\.notice\)/)
+  assert.equal(remote.MIRROR_KIND.vpnNotice, 'skip')   // o celular nunca vê o aviso, nem o de queda
+  assert.match(read('../../src/contracts/messages.ts'), /type: 'vpnNotice'; count: number; names: string\[\]; reason\?: 'dropped'/)
 })
 
 test('dockStatusTitle: acrescenta "VPN ligada" ou "N VPNs ligadas" só com VPN', async () => {

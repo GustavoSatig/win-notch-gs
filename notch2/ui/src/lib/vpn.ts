@@ -208,10 +208,14 @@ export function vpnCountText(count: number): string {
   return count === 1 ? 'VPN ligada' : `${count} VPNs ligadas`
 }
 
-/** Aviso do Modo Jogo (mensagem `vpnNotice`): quantas VPNs estão ligadas e quais clientes (rótulos como FortiClient e OpenVPN; nunca perfil nem túnel) */
+/** Por que o host avisou: o Modo Jogo ligou com VPN ligada (`game`, o aviso de sempre) ou uma VPN que estava ligada caiu sem a pessoa pedir (`dropped`) */
+export type VpnNoticeReason = 'game' | 'dropped'
+
+/** Aviso do host (mensagem `vpnNotice`): quantas VPNs e quais clientes (rótulos como FortiClient e OpenVPN; nunca perfil nem túnel). No Modo Jogo = ligadas; em `dropped` = as que caíram */
 export interface VpnNotice {
   count: number
   names: string[]
+  reason: VpnNoticeReason
 }
 
 /** Quantos rótulos de cliente o aviso leva */
@@ -220,12 +224,27 @@ export const VPN_NOTICE_NAMES_MAX = 3
 export const VPN_NOTICE_CARD_MS = 6000
 /** Primeira linha do aviso do Modo Jogo */
 export const VPN_NOTICE_TITLE = 'VPN ligada: o ping pode subir'
+/** Primeira linha do aviso de queda (cartão e sino) */
+export const VPN_DROPPED_TITLE = 'A VPN caiu'
+/** Título da linha no sino: o aviso do Modo Jogo e o de queda têm ids próprios, para um não apagar o outro */
+export const VPN_BELL_GAME = { id: 'vpn-game', title: 'VPN ligada no Modo Jogo' } as const
+export const VPN_BELL_DROPPED = { id: 'vpn-dropped', title: VPN_DROPPED_TITLE } as const
+
+/** Primeira linha do cartão conforme o motivo */
+export function vpnNoticeTitle(notice: VpnNotice): string {
+  return notice.reason === 'dropped' ? VPN_DROPPED_TITLE : VPN_NOTICE_TITLE
+}
+
+/** Id e título da linha no sino conforme o motivo */
+export function vpnNoticeBell(notice: VpnNotice): { id: string; title: string } {
+  return notice.reason === 'dropped' ? VPN_BELL_DROPPED : VPN_BELL_GAME
+}
 
 /**
  * Mensagem `vpnNotice` do host -> aviso. Lixo vira null: contagem fora de 1 a 99 não avisa; rótulo só entra se for texto curto de uma linha
  * (sem controle, até 24 caracteres, no máximo 3), então nome comprido de perfil ou túnel nunca passa por engano
  */
-export function parseVpnNotice(raw: { count?: unknown; names?: unknown }): VpnNotice | null {
+export function parseVpnNotice(raw: { count?: unknown; names?: unknown; reason?: unknown }): VpnNotice | null {
   const count = raw.count
   if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > 99) return null
   const names: string[] = []
@@ -237,12 +256,15 @@ export function parseVpnNotice(raw: { count?: unknown; names?: unknown }): VpnNo
       if (clean && clean.length <= 24 && !names.includes(clean)) names.push(clean)
     }
   }
-  return { count, names }
+  // `reason` ausente ou diferente de 'dropped' = o aviso do Modo Jogo, como sempre
+  return { count, names, reason: raw.reason === 'dropped' ? 'dropped' : 'game' }
 }
 
-/** Segunda linha do aviso: os clientes ligados ("FortiClient, OpenVPN") ou, sem eles, só a contagem */
+/** Segunda linha do aviso: os clientes ("FortiClient, OpenVPN") ou, sem eles, só a contagem ("2 VPNs ligadas"; na queda, "2 VPNs") */
 export function vpnNoticeDetail(notice: VpnNotice): string {
-  return notice.names.length > 0 ? notice.names.join(', ') : vpnCountText(notice.count)
+  if (notice.names.length > 0) return notice.names.join(', ')
+  if (notice.reason === 'dropped') return notice.count === 1 ? '1 VPN' : `${notice.count} VPNs`
+  return vpnCountText(notice.count)
 }
 
 /** Troca os nomes por "Conexão 1…N" (a tela e a pílula enquanto o celular vê a tela do PC). Clientes de nome fixo (FortiClient, OpenVPN, Cisco...) ficam; o nome de um túnel (WireGuard, Wintun) e o de cada conexão não */

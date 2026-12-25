@@ -8,7 +8,7 @@ import type { GameSummary } from '../lib/settings'
 import { alertTitle, levelColor, type UsageAlert } from '../lib/usage'
 import { DOCK_NOTICE_MAX_W } from '../lib/dock'
 import { noticeText, noticeTitle, type PrinterNotice } from '../lib/printer'
-import { VPN_NOTICE_TITLE, vpnCountText, vpnNoticeDetail, type VpnNotice } from '../lib/vpn'
+import { VPN_DROPPED_TITLE, vpnCountText, vpnNoticeDetail, vpnNoticeTitle, type VpnNotice } from '../lib/vpn'
 
 /** Aviso de baixa prioridade: no modo dock ele vira um trecho ao lado do Neko, sem tirar o dock da tela */
 export type DockNoticeData =
@@ -33,10 +33,10 @@ function describe(data: DockNoticeData): NoticeParts {
   switch (data.kind) {
     case 'vpnGame':
       return {
-        icon: <ShieldAlert size={14} className="text-amber-300" />,
-        // O trecho é estreito: só a contagem (os clientes e o aviso do ping vão na dica)
-        main: vpnCountText(data.notice.count),
-        title: `${VPN_NOTICE_TITLE}\n${vpnNoticeDetail(data.notice)}`,
+        icon: <ShieldAlert size={14} className={data.notice.reason === 'dropped' ? 'text-rose-300' : 'text-amber-300'} />,
+        // O trecho é estreito: só a contagem no Modo Jogo, ou "A VPN caiu" na queda (os clientes e o aviso do ping vão na dica)
+        main: data.notice.reason === 'dropped' ? VPN_DROPPED_TITLE : vpnCountText(data.notice.count),
+        title: `${vpnNoticeTitle(data.notice)}\n${vpnNoticeDetail(data.notice)}`,
       }
     case 'done': {
       const name = data.session.topic || data.session.project

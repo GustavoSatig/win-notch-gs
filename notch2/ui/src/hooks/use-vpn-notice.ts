@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { onHostMessage } from '../lib/bridge'
 import { pushNotice } from '../lib/notices'
-import { VPN_NOTICE_CARD_MS, parseVpnNotice, vpnNoticeDetail, type VpnNotice } from '../lib/vpn'
+import { VPN_NOTICE_CARD_MS, parseVpnNotice, vpnNoticeBell, vpnNoticeDetail, type VpnNotice } from '../lib/vpn'
 
 /**
- * Aviso "VPN ligada: o ping pode subir": o host manda `vpnNotice` quando o Modo Jogo liga com alguma VPN de cliente ligada.
- * Vira um cartão de 6 s e uma linha no sino. O texto só leva rótulos de cliente (FortiClient, OpenVPN) e a contagem, nunca nome de perfil ou de túnel:
+ * Aviso de VPN: o host manda `vpnNotice` quando o Modo Jogo liga com alguma VPN de cliente ligada ("o ping pode subir") ou, com `reason: 'dropped'`,
+ * quando uma VPN que estava ligada caiu sem a pessoa pedir ("A VPN caiu"). Vira um cartão de 6 s e uma linha no sino (id próprio de cada motivo). O texto só leva rótulos de cliente (FortiClient, OpenVPN) e a contagem, nunca nome de perfil ou de túnel:
  * o sino grava em disco (localStorage). Mensagem sem contagem válida é ignorada
  */
 export function useVpnNotice(): { notice: VpnNotice | null; dismiss: () => void } {
@@ -23,7 +23,8 @@ export function useVpnNotice(): { notice: VpnNotice | null; dismiss: () => void 
       window.clearTimeout(timer.current)
       setNotice(next)
       timer.current = window.setTimeout(() => setNotice(null), VPN_NOTICE_CARD_MS)
-      pushNotice({ id: 'vpn-game', source: 'vpn', priority: 'normal', title: 'VPN ligada no Modo Jogo', text: vpnNoticeDetail(next), actions: [], at: Date.now() })
+      const bell = vpnNoticeBell(next)
+      pushNotice({ id: bell.id, source: 'vpn', priority: 'normal', title: bell.title, text: vpnNoticeDetail(next), actions: [], at: Date.now() })
     })
     return () => {
       off()

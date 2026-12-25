@@ -2,10 +2,44 @@
 // Compila no Add-Type do PowerShell 5.1 (C# 5). Não depende de outro arquivo do host.
 // Só leitura: OpenProcess com PROCESS_QUERY_LIMITED_INFORMATION + NtQueryInformationProcess(ProcessCommandLineInformation = 60).
 // Não lê a memória do processo, não usa WMI, não injeta nada. Quem chama (vpn.ps1) só passa pid de openvpn.exe e nunca com o Modo Jogo ou anti-cheat rodando.
+// Aviso "a VPN caiu" (vpn.ps1): Uptime = quanto tempo o PC dormiu desde que ligou; Front = pid da janela da frente. Nenhum dos dois abre processo.
 using System;
 using System.Runtime.InteropServices;
 
 namespace Notch2.Vpn {
+    public static class Uptime {
+        [DllImport("kernel32.dll")] static extern ulong GetTickCount64();
+        [DllImport("kernel32.dll")] static extern bool QueryUnbiasedInterruptTime(out ulong time);
+
+        /// <summary>Milissegundos que o PC passou dormindo desde que ligou (acumulado): o relógio que conta o sono menos o que não conta. 0 se não deu para ler</summary>
+        public static long SleptMs() {
+            try {
+                ulong unbiased;
+                if (!QueryUnbiasedInterruptTime(out unbiased)) return 0;
+                long diff = (long)GetTickCount64() - (long)(unbiased / 10000UL);   // QueryUnbiasedInterruptTime vem em unidades de 100 ns
+                return diff < 0 ? 0 : diff;
+            } catch (Exception) {
+                return 0;
+            }
+        }
+    }
+
+    public static class Front {
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+
+        /// <summary>Pid do processo dono da janela da frente (sem abrir o processo); 0 se não há janela</summary>
+        public static int Pid() {
+            try {
+                uint pid;
+                GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+                return (int)pid;
+            } catch (Exception) {
+                return 0;
+            }
+        }
+    }
+
     public static class ProcCmd {
         [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
         [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);

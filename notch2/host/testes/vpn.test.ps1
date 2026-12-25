@@ -79,6 +79,10 @@ $script:VPN_OPENER = { param([string]$exe) $script:opened.Add($exe) }
 $script:VPN_RUNNER = { param([string]$exe, [string]$arguments) $script:ran.Add("$exe|$arguments"); @{ ok = $true } }
 $script:clock = [DateTime]::UtcNow
 $script:VPN_NOW = { $script:clock }
+# O vigia de queda nunca assina o evento do Windows nem usa timer de verdade: vigia da rede e timer falsos
+$script:dropWatches = New-Object System.Collections.Generic.List[object]
+$script:VPN_DROP_NETWATCH = { $w = [pscustomobject]@{ Disposed = $false }; $w | Add-Member -MemberType ScriptMethod -Name Dispose -Value { $this.Disposed = $true }; $script:dropWatches.Add($w); $w }
+$script:VPN_DROP_TIMER = { param([scriptblock]$onTick) $t = [pscustomobject]@{ Enabled = $false; Interval = [TimeSpan]::Zero; Tick = $onTick }; $t | Add-Member -MemberType ScriptMethod -Name Start -Value { $this.Enabled = $true }; $t | Add-Member -MemberType ScriptMethod -Name Stop -Value { $this.Enabled = $false }; $t }
 function Reset-Test {
     $script:logLines.Clear(); $script:sentJson.Clear(); $script:sent.Clear(); $script:nicCalls = 0
     $script:vpnLastJson = ''; $script:vpnCountsSeen = ''; $script:vpnErrorSeen = ''; $script:vpnErrorKinds = @{}
@@ -86,7 +90,9 @@ function Reset-Test {
     $script:vpnPending = @{}; $script:vpnAttrib = @{}; $script:vpnConnErrors = @{}; $script:vpnUntracked = @{}; $script:vpnConnRaw = @{}; $script:vpnProcWarned = $false
     $script:vpnPendTimer.Stop(); $script:ran.Clear()
     $script:uiReady = $true
+    Stop-VpnDrop; $script:vpnNotchOffAt = $null
     Reset-VpnWatch
+    $script:nicCalls = 0; $script:logLines.Clear()   # o vigia de queda lê as placas ao nascer (só com o app instalado)
 }
 function Last-Vpn { $m = @($script:sent | Where-Object { $_.type -eq 'vpn' }); $m[$m.Count - 1] }
 function Set-Watch([bool]$on) { Invoke-VpnAction ([pscustomobject]@{ type = 'vpnWatch'; on = $on }) }
@@ -646,6 +652,232 @@ $ownCmd = [Notch2.Vpn.ProcCmd]::Read($PID)
 Check 'ProcCmd.Read no próprio processo: devolve a linha de comando dele' @(($ownCmd -is [string]), ($ownCmd -match 'powershell')) @($true, $true)
 Check 'ProcCmd.Read: pid inválido ou inexistente = nulo, sem exceção' @(([Notch2.Vpn.ProcCmd]::Read(0) -eq $null), ([Notch2.Vpn.ProcCmd]::Read(-5) -eq $null), ([Notch2.Vpn.ProcCmd]::Read(2147483000) -eq $null)) @($true, $true, $true)
 Check 'leitor real de processos: lista pids de openvpn.exe (nenhum aqui) e a trava consulta só nomes' @((@(& $REAL_PROC.procPids).Count), ((& $REAL_PROC.blocked) -is [bool])) @(0, $true)
+
+# ----- AD1: aviso "a VPN caiu" (vigia de queda) com placas, relógio, sono, janela, processos e rede falsos: nunca toca VPN, cliente nem placa de verdade -----
+$script:procCmdCalls = 0
+$script:fakeSlept = [long]100000
+$script:fakeFront = 0
+$script:fakeFortiPids = @()
+$script:fakeOvpnPids = @()
+$script:fakeBlocked = $false
+$script:fakeLinks = @{ cable = ''; wifi = '192.168.0.10' }
+$script:VPN_DROP_READERS = @{ sleptMs = { $script:fakeSlept }; frontPid = { $script:fakeFront }; fortiPids = { @($script:fakeFortiPids) }; links = { $script:fakeLinks } }
+$script:VPN_PROC_READERS = @{ blocked = { $script:fakeBlocked }; procPids = { @($script:fakeOvpnPids) }; procCmd = { param([int]$procId) $script:procCmdCalls++; 'openvpn --config SENTINELA-PERFIL.ovpn' } }
+$script:gameOn = $false; $script:fullscreen = $false
+function Get-Notices { @($script:sent | Where-Object { $_.type -eq 'vpnNotice' }) }
+function Get-NoticeCount { @(Get-Notices).Count }
+function Advance([double]$seconds) { $script:clock = $script:clock.AddSeconds($seconds) }
+function Reset-Quiet { $script:gameOn = $false; $script:fullscreen = $false; $script:fakeBlocked = $false; $script:fakeFront = 0; $script:fakeFortiPids = @(); $script:fakeOvpnPids = @(); $script:fakeSlept = [long]100000; $script:fakeLinks = @{ cable = ''; wifi = '192.168.0.10' } }
+# Liga o vigia com o FortiClient e/ou o OpenVPN ligados (a sonda do ThinkPad); $ovpnPids = os openvpn.exe vivos de antes
+function New-Drop([string]$fortinet = 'Up', [string]$tap = 'Down', [string]$dco = 'Down', $ovpnPids = @()) {
+    $script:fakeApps = @{}
+    Reset-Quiet
+    Reset-Test
+    $script:fakeOvpnPids = @($ovpnPids)
+    $script:fakeApps = @{ forticlient = 'C:\falso\FortiClient.exe'; openvpn = 'C:\falso\openvpn-gui.exe' }
+    $script:fakeNics = Get-Probe $fortinet $tap $dco
+    Start-VpnDropWatch
+    $script:logLines.Clear(); $script:sent.Clear(); $script:sentJson.Clear()
+}
+# Um evento de rede: as placas passam a ser estas; roda o que o NetworkWatch dispararia
+function Send-NetEvent($nics) { $script:fakeNics = $nics; Receive-VpnDropNetwork }
+function Tick-After([double]$seconds) { Advance $seconds; Invoke-VpnDropTick }
+
+# a regra pura: uma linha da tabela do plano por verificação
+function Drop-Facts($over) {
+    $f = @{ client = 'fortinet'; notchOff = $false; wakeQuiet = $false; quiet = $false; back = $false; noNet = $false; waitedMs = 10000; linksChanged = $false; sawNoNet = $false; settled = $false; ovpnAlive = $false; fortiFront = $false }
+    foreach ($key in $over.Keys) { $f[$key] = $over[$key] }
+    $v = Test-VpnDrop $f; "$($v.action):$($v.reason)"
+}
+Check 'Test-VpnDrop: desligada pelo notch = silêncio' (Drop-Facts @{ notchOff = $true; client = 'openvpn'; ovpnAlive = $true }) 'silent:notch'
+Check 'Test-VpnDrop: o PC dormiu = silêncio' (Drop-Facts @{ wakeQuiet = $true }) 'silent:dormiu'
+Check 'Test-VpnDrop: jogo, tela cheia ou anti-cheat = silêncio' (Drop-Facts @{ quiet = $true }) 'silent:jogo'
+Check 'Test-VpnDrop: voltou sozinha = silêncio' (Drop-Facts @{ back = $true }) 'silent:voltou'
+Check 'Test-VpnDrop: sem rede agora = espera' (Drop-Facts @{ noNet = $true; waitedMs = 10000 }) 'wait:sem-rede'
+Check 'Test-VpnDrop: sem rede por 120 s = silêncio' (Drop-Facts @{ noNet = $true; waitedMs = 120000 }) 'silent:sem-rede'
+Check 'Test-VpnDrop: rede trocada = silêncio' (Drop-Facts @{ linksChanged = $true }) 'silent:rede'
+Check 'Test-VpnDrop: a rede acabou de voltar = mais uma espera; depois avisa' @((Drop-Facts @{ sawNoNet = $true }), (Drop-Facts @{ sawNoNet = $true; settled = $true })) @('wait:rede-voltou', 'warn:queda')
+Check 'Test-VpnDrop: OpenVPN sem processo vivo = desligado no app = silêncio' (Drop-Facts @{ client = 'openvpn'; ovpnAlive = $false }) 'silent:desligado-no-app'
+Check 'Test-VpnDrop: OpenVPN com processo vivo = caiu = avisa' (Drop-Facts @{ client = 'openvpn'; ovpnAlive = $true }) 'warn:queda'
+Check 'Test-VpnDrop: FortiClient com a janela dele na frente = silêncio' (Drop-Facts @{ fortiFront = $true }) 'silent:janela-do-cliente'
+Check 'Test-VpnDrop: FortiClient, qualquer outro caso = avisa' (Drop-Facts @{}) 'warn:queda'
+Check 'Test-VpnDrop: a ordem da tabela (notch vence dormir, dormir vence jogo, jogo vence voltou)' @((Drop-Facts @{ notchOff = $true; wakeQuiet = $true; client = 'openvpn' }), (Drop-Facts @{ wakeQuiet = $true; quiet = $true }), (Drop-Facts @{ quiet = $true; back = $true })) @('silent:notch', 'silent:dormiu', 'silent:jogo')
+
+# quem nasce e quem não nasce
+New-Drop
+$script:fakeApps = @{}; Stop-VpnDrop; Reset-VpnWatch; $script:nicCalls = 0; Reset-VpnWatch
+Check 'sem FortiClient nem OpenVPN instalado o vigia não nasce (e não lê placa)' @(($null -eq $script:vpnDrop), $script:nicCalls, $script:dropWatches.Count) @($true, 0, $script:dropWatches.Count)
+$script:fakeApps = @{ openvpn = 'C:\falso\openvpn-gui.exe' }; $before = $script:dropWatches.Count; Reset-VpnWatch
+Check 'só o OpenVPN instalado: o vigia nasce' @(($null -ne $script:vpnDrop), ($script:dropWatches.Count - $before)) @($true, 1)
+$before = $script:dropWatches.Count; Reset-VpnWatch; Reset-VpnWatch
+Check 'dois ready seguidos não criam outro vigia da rede' ($script:dropWatches.Count - $before) 0
+$first = $script:dropWatches[$script:dropWatches.Count - 1]
+Stop-Vpn
+Check 'Stop-Vpn solta tudo: vigia da rede descartado, timer parado, estado zerado' @($first.Disposed, ($null -eq $script:vpnDrop)) @($true, $true)
+Stop-Vpn
+Check 'Stop-Vpn de novo, sem vigia: não dá erro' ($null -eq $script:vpnDrop) $true
+
+# sem queda: nada acontece e o timer fica parado
+New-Drop 'Up' 'Up'
+$timer = $script:vpnDrop.timer
+Send-NetEvent (Get-Probe 'Up' 'Up')
+Check 'rede mudou e as placas seguem iguais: sem suspeita, timer parado, nada mandado' @($script:vpnDrop.suspects.Count, $timer.Enabled, (Get-NoticeCount)) @(0, $false, 0)
+Send-NetEvent (Get-Probe 'Up' 'Up' 'Up')
+Check 'uma placa a mais (ligou): a base sobe, sem suspeita' @($script:vpnDrop.suspects.Count, $script:vpnDrop.counts.openvpn, (Get-NoticeCount)) @(0, 2, 0)
+
+# FortiClient caiu (qualquer outro caso): confirma em 10 s e avisa
+New-Drop
+$timer = $script:vpnDrop.timer
+Send-NetEvent (Get-Probe 'Down')
+Check 'queda do FortiClient: vira suspeita e o timer arma ~10 s; nada mandado ainda' @($script:vpnDrop.suspects.Count, $timer.Enabled, [int]$timer.Interval.TotalSeconds, (Get-NoticeCount)) @(1, $true, 10, 0)
+Tick-After 4
+Check 'o disparo antes dos 10 s não decide nada' @($script:vpnDrop.suspects.Count, (Get-NoticeCount)) @(1, 0)
+Tick-After 7
+$n = @(Get-Notices)
+Check 'aos 10 s sem motivo: um aviso "dropped" só com o rótulo do cliente' @($n.Count, $n[0].count, (@($n[0].names) -join '+'), $n[0].reason) @(1, 1, 'FortiClient', 'dropped')
+Check 'JSON do aviso: names continua lista' ($script:sentJson -join '' -match '"names":\["FortiClient"\]') $true
+Check 'log: só "caiu" com o cliente' @($script:logLines -join '|') 'VPN: caiu (FortiClient)'
+Check 'suspeita resolvida: nenhuma sobra e o timer para' @($script:vpnDrop.suspects.Count, $timer.Enabled) @(0, $false)
+Send-NetEvent (Get-Probe 'Down'); Tick-After 12
+Check 'a mesma queda nunca avisa duas vezes (a base passou a ser o que há)' (Get-NoticeCount) 1
+
+# voltou sozinha
+New-Drop
+Send-NetEvent (Get-Probe 'Down')
+$script:fakeNics = Get-Probe 'Up'
+Tick-After 10
+Check 'voltou sozinha antes dos 10 s: silêncio, e o log diz o motivo' @((Get-NoticeCount), ($script:logLines -join '|')) @(0, 'VPN: queda ignorada (voltou)')
+
+# desligada pelo notch
+New-Drop 'Down' 'Up' 'Down' @(100)
+$script:fakeOvpnPids = @(100); $script:vpnPending['openvpn'] = @{ action = 'disconnect'; name = 'x'; baseline = 1; at = $script:clock }
+Send-NetEvent (Get-Probe 'Down' 'Down'); Tick-After 10
+Check 'OpenVPN desligado pelo notch (pedido em andamento): silêncio' @((Get-NoticeCount), ($script:logLines -join '|')) @(0, 'VPN: queda ignorada (notch)')
+New-Drop 'Down' 'Up' 'Down' @(100)
+$script:vpnNotchOffAt = $script:clock.AddSeconds(-5); $script:vpnPending = @{}
+Send-NetEvent (Get-Probe 'Down' 'Down'); Tick-After 10
+Check 'OpenVPN desligado pelo notch há 15 s (pedido já resolvido): silêncio' (Get-NoticeCount) 0
+New-Drop 'Down' 'Up' 'Down' @(100)
+$script:vpnNotchOffAt = $script:clock.AddSeconds(-60); $script:vpnPending = @{}
+Send-NetEvent (Get-Probe 'Down' 'Down'); Tick-After 10
+Check 'desligar pelo notch há 70 s não explica mais: avisa' (Get-NoticeCount) 1
+New-Drop 'Up'
+$script:vpnPending['openvpn'] = @{ action = 'disconnectAll'; name = ''; baseline = 1; at = $script:clock }
+Send-NetEvent (Get-Probe 'Down'); Tick-After 10
+Check 'desligar o OpenVPN pelo notch não cala a queda do FortiClient' (Get-NoticeCount) 1
+
+# dormiu
+New-Drop
+$script:fakeSlept = [long]100000 + 90000
+Send-NetEvent (Get-Probe 'Down'); Tick-After 10
+Check 'o PC dormiu (tempo dormindo cresceu 90 s): silêncio' @((Get-NoticeCount), ($script:logLines -join '|')) @(0, 'VPN: queda ignorada (dormiu)')
+Send-NetEvent (Get-Probe 'Up'); Tick-After 60
+Send-NetEvent (Get-Probe 'Down'); Tick-After 10
+Check 'ainda dentro dos 3 min depois de acordar: segue calado' (Get-NoticeCount) 0
+Send-NetEvent (Get-Probe 'Up'); Tick-After 200
+Send-NetEvent (Get-Probe 'Down'); Tick-After 10
+Check 'passados os 3 min: a queda volta a avisar' (Get-NoticeCount) 1
+New-Drop
+$script:fakeSlept = [long]100000 + 20000
+Send-NetEvent (Get-Probe 'Down'); Tick-After 10
+Check 'só 20 s de sono (menos que 30 s): não conta como dormiu' (Get-NoticeCount) 1
+
+# jogo, tela cheia, anti-cheat
+foreach ($case in @(@{ n = 'Modo Jogo'; set = { $script:gameOn = $true } }, @{ n = 'tela cheia'; set = { $script:fullscreen = $true } }, @{ n = 'anti-cheat rodando'; set = { $script:fakeBlocked = $true } })) {
+    New-Drop
+    & $case.set
+    $script:fakeFront = 777; $script:fakeFortiPids = @(777)
+    Send-NetEvent (Get-Probe 'Down'); Tick-After 10
+    Check "$($case.n): silêncio, e só atualiza a base" @((Get-NoticeCount), $script:vpnDrop.counts.fortinet, ($script:logLines -join '|')) @(0, 0, 'VPN: queda ignorada (jogo)')
+}
+New-Drop; $script:fullscreen = $true; $script:fakeFront = 777; $script:fakeFortiPids = @(777); $script:fakeBlocked = $false
+$script:frontReads = 0; $realDrop = $script:VPN_DROP_READERS; $script:VPN_DROP_READERS = @{ sleptMs = $realDrop.sleptMs; frontPid = { $script:frontReads++; $script:fakeFront }; fortiPids = $realDrop.fortiPids; links = $realDrop.links }
+Send-NetEvent (Get-Probe 'Down'); Tick-After 10
+$script:VPN_DROP_READERS = $realDrop
+Check 'em tela cheia a janela da frente nem é lida' $script:frontReads 0
+Reset-Quiet
+
+# rede trocada e sem rede
+New-Drop
+$script:fakeLinks = @{ cable = ''; wifi = '10.1.1.7' }
+Send-NetEvent (Get-Probe 'Down'); Tick-After 10
+Check 'IP do Wi-Fi diferente do de antes: rede trocada, silêncio' @((Get-NoticeCount), ($script:logLines -join '|')) @(0, 'VPN: queda ignorada (rede)')
+New-Drop
+$script:fakeLinks = @{ cable = ''; wifi = '' }
+Send-NetEvent (Get-Probe 'Down'); Tick-After 10
+Check 'sem rede agora: espera (nada mandado, suspeita continua)' @((Get-NoticeCount), $script:vpnDrop.suspects.Count, $script:logLines.Count) @(0, 1, 0)
+Tick-After 60
+Check 'ainda sem rede aos 70 s: segue esperando' @((Get-NoticeCount), $script:vpnDrop.suspects.Count) @(0, 1)
+Tick-After 55
+Check 'sem rede por mais de 120 s: silêncio' @((Get-NoticeCount), ($script:logLines -join '|')) @(0, 'VPN: queda ignorada (sem-rede)')
+New-Drop
+$script:fakeLinks = @{ cable = ''; wifi = '' }
+Send-NetEvent (Get-Probe 'Down'); Tick-After 10
+$script:fakeLinks = @{ cable = ''; wifi = '192.168.0.10' }
+Tick-After 10
+Check 'a rede voltou com o mesmo IP: espera mais 10 s para o cliente religar sozinho' @((Get-NoticeCount), $script:vpnDrop.suspects.Count) @(0, 1)
+Tick-After 10
+Check 'ainda sem a VPN depois disso: avisa' @((Get-NoticeCount), ((Get-Notices)[0].names -join '+')) @(1, 'FortiClient')
+New-Drop
+$script:fakeLinks = @{ cable = ''; wifi = '' }
+Send-NetEvent (Get-Probe 'Down'); Tick-After 10
+$script:fakeLinks = @{ cable = ''; wifi = '172.16.0.4' }
+Tick-After 10
+Check 'a rede voltou com outro IP: silêncio' @((Get-NoticeCount), ($script:logLines -join '|')) @(0, 'VPN: queda ignorada (rede)')
+New-Drop
+$script:fakeLinks = @{ cable = ''; wifi = '' }
+Send-NetEvent (Get-Probe 'Down'); Tick-After 10
+$script:fakeNics = Get-Probe 'Up'; Tick-After 10
+Check 'sem rede e a VPN voltou sozinha: silêncio' @((Get-NoticeCount), ($script:logLines -join '|')) @(0, 'VPN: queda ignorada (voltou)')
+
+# OpenVPN
+New-Drop 'Down' 'Up' 'Down' @(100)
+Send-NetEvent (Get-Probe 'Down' 'Down'); $script:fakeOvpnPids = @(100); Tick-After 10
+$n = @(Get-Notices)
+Check 'OpenVPN caiu (placa caiu, o openvpn.exe continua vivo tentando voltar): avisa só "OpenVPN"' @($n.Count, (@($n[0].names) -join '+'), $n[0].reason, ($script:logLines -join '|')) @(1, 'OpenVPN', 'dropped', 'VPN: caiu (OpenVPN)')
+New-Drop 'Down' 'Up' 'Down' @(100)
+Send-NetEvent (Get-Probe 'Down' 'Down'); $script:fakeOvpnPids = @(); Tick-After 10
+Check 'OpenVPN desligado no app dele (o openvpn.exe encerrou): silêncio' @((Get-NoticeCount), ($script:logLines -join '|')) @(0, 'VPN: queda ignorada (desligado-no-app)')
+New-Drop 'Down' 'Up' 'Up' @(100, 101)
+Send-NetEvent (Get-Probe 'Down' 'Up' 'Down'); $script:fakeOvpnPids = @(100, 101); Tick-After 10
+Check 'duas placas, uma caiu e os dois processos seguem vivos (um tentando voltar): avisa' @((Get-NoticeCount), $script:vpnDrop.counts.openvpn) @(1, 1)
+New-Drop 'Down' 'Up' 'Up' @(100, 101)
+Send-NetEvent (Get-Probe 'Down' 'Up' 'Down'); $script:fakeOvpnPids = @(100); Tick-After 10
+Check 'duas placas, uma conexão desligada no app (um processo saiu): silêncio' (Get-NoticeCount) 0
+New-Drop 'Down' 'Up' 'Down' @()
+Send-NetEvent (Get-Probe 'Down' 'Down'); Tick-After 10
+Check 'sem nenhum pid guardado de antes: não dá para provar a queda, silêncio' (Get-NoticeCount) 0
+
+# FortiClient: janela dele na frente
+New-Drop
+$script:fakeFront = 4321; $script:fakeFortiPids = @(4000, 4321)
+Send-NetEvent (Get-Probe 'Down'); $script:fakeFront = 9; Tick-After 10
+Check 'FortiClient desligado na janela dele (a janela da frente era dele quando a placa caiu): silêncio' @((Get-NoticeCount), ($script:logLines -join '|')) @(0, 'VPN: queda ignorada (janela-do-cliente)')
+New-Drop
+$script:fakeFront = 9; $script:fakeFortiPids = @(4000, 4321)
+Send-NetEvent (Get-Probe 'Down'); $script:fakeFront = 4321; Tick-After 10
+Check 'a janela do FortiClient só veio para a frente depois da queda: avisa' (Get-NoticeCount) 1
+
+# duas quedas juntas = um cartão só
+New-Drop 'Up' 'Up' 'Down' @(100)
+Send-NetEvent (Get-Probe 'Down' 'Down'); $script:fakeOvpnPids = @(100); Tick-After 10
+$n = @(Get-Notices)
+Check 'FortiClient e OpenVPN caem juntos: uma mensagem só com os dois' @($n.Count, $n[0].count, (@($n[0].names) -join '+'), ($script:logLines -join '|')) @(1, 2, 'FortiClient+OpenVPN', 'VPN: caiu (FortiClient, OpenVPN)')
+
+# privacidade: nenhum nome de perfil, túnel ou servidor no log nem na mensagem; procCmd nunca
+New-Drop 'Up' 'Up' 'Down' @(100)
+$script:fakeNics = @((New-Nic 'Fortinet Virtual Ethernet Adapter (NDIS 6.30)' 'Up' $SENT_TUNNEL), (New-Nic 'TAP-Windows Adapter V9' 'Up' $SENT_SERVER)) + (Get-Noise)
+$script:vpnDrop.counts.fortinet = 1; $script:vpnDrop.counts.openvpn = 1
+Send-NetEvent @((New-Nic 'Fortinet Virtual Ethernet Adapter (NDIS 6.30)' 'Down' $SENT_TUNNEL), (New-Nic 'TAP-Windows Adapter V9' 'Down' $SENT_SERVER)) ; $script:fakeOvpnPids = @(100); Tick-After 10
+Check 'nenhum nome de túnel, perfil ou servidor no log nem na mensagem (SENTINELA)' @((($script:logLines -join "`n") -match 'SENTINELA'), (($script:sentJson -join "`n") -match 'SENTINELA')) @($false, $false)
+Check 'o vigia de queda nunca chama procCmd (nem lê linha de comando)' $script:procCmdCalls 0
+$dropSrc = (([IO.File]::ReadAllText((Join-Path $HOST_DIR 'vpn.ps1')) -split '# ----- aviso "a VPN caiu"')[1] -split '# ----- vigia -----')[0]
+$dropCode = (($dropSrc -split "`n") | Where-Object { $_ -notmatch '^\s*#' } | ForEach-Object { $_ -replace '\s#\s.*$', '' }) -join "`n"
+Check 'o trecho novo não usa procCmd, ProcCmd, Get-NetAdapter, WMI nem OpenProcess' ($dropCode -match 'procCmd|ProcCmd|Get-NetAdapter|Get-CimInstance|Get-WmiObject|OpenProcess') $false
+Check 'o trecho novo não lê arquivo, registro nem log de VPN' ($dropCode -match 'ReadAllText|Get-Content|OpenSubKey|Get-VpnRegText|Get-WinEvent') $false
+Check 'ligação: Reset-VpnWatch liga o vigia e Stop-Vpn solta' (([IO.File]::ReadAllText((Join-Path $HOST_DIR 'vpn.ps1')) -match 'Start-VpnDropWatch \} catch') -and (([IO.File]::ReadAllText((Join-Path $HOST_DIR 'vpn.ps1')) -split 'function Stop-Vpn \{')[1] -split '\n\}')[0] -match 'Stop-VpnDrop') $true
+Check 'ligação: o notch2.ps1 não precisa mudar (ready já chama Reset-VpnWatch, o fim já chama Stop-Vpn)' (($notchSrc -match "'ready'\s+\{ Reset-VpnWatch \}") -and ($notchSrc -match 'Stop-Tailscale; Stop-Vpn')) $true
+Reset-Quiet; $script:fakeApps = @{}; Stop-VpnDrop
 
 Remove-Item -Recurse -Force $DATA -ErrorAction SilentlyContinue
 if ($script:failures -gt 0) { Write-Host "`n$($script:failures) falha(s)" -ForegroundColor Red; exit 1 }

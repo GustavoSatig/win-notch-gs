@@ -207,7 +207,17 @@ function createReserve({ wm, conn, xid, i3Socket, stateFile, log, onCheck, check
         }
       } else {
         const strut = strutPartial(px, monitor, root, panel)
-        if (!strut) { log('Reserva: a tela do notch não encosta na base da tela X; o strut não funcionaria (sem reserva)'); sig = ''; return false }
+        if (!strut) {
+          log('Reserva: a tela do notch não encosta na base da tela X; o strut não funcionaria (sem reserva)')
+          if (appliedPx <= 0) return false
+          // a janela saiu de uma tela com reserva: sem zerar, a faixa da tela de antes continuaria presa
+          stopCheck()
+          strutPx = 0
+          await setStrut(strutPartial(0, monitor, root))
+          appliedPx = 0
+          log('Reserva: espaço devolvido')
+          return true
+        }
         strutPx = px > 0 ? panel + px : 0
         if (strutPx) usedStruts.add(strutPx)
         await setStrut(strut)

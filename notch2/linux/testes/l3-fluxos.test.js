@@ -418,6 +418,28 @@ test('reserva no Cinnamon: strut na janela do notch; tela que não encosta na ba
   assert.ok(logs.some((l) => l.includes('não encosta')))
 })
 
+test('reserva: ir para uma tela que não encosta na base devolve a de antes, avisa uma vez só, e voltar reserva de novo', async () => {
+  const x = new FakeConn()
+  const logs = []
+  const r = createReserve({ wm: 'cinnamon', conn: x, xid: () => 9, i3Socket: null, stateFile: '/nao/usa', log: (m) => logs.push(m) })
+  const root = { width: 4480, height: 1600 }
+  const main = { x: 0, y: 0, width: 2560, height: 1600 }
+  const side = { x: 2560, y: 0, width: 1920, height: 1080 }
+  assert.equal(await r.apply(75, main, root), true)
+  assert.equal(await r.apply(75, side, root), true) // mudou: quem chama reposiciona
+  assert.deepEqual(x.set.at(-1).values, Array(12).fill(0))
+  assert.deepEqual([r.px, r.ours.strut], [0, 0])
+  const writes = x.set.length
+  assert.equal(await r.apply(75, side, root), false)
+  assert.equal(x.set.length, writes)
+  assert.equal(logs.filter((l) => l.includes('não encosta')).length, 1)
+  assert.equal(await r.apply(75, main, root), true)
+  assert.deepEqual([r.px, x.set.at(-1).values[3]], [75, 75])
+  await r.apply(75, side, root)
+  await r.release()
+  assert.deepEqual([r.px, r.ours.strut, x.set.at(-1).values[3]], [0, 0, 0])
+})
+
 // ---------- Modo Jogo ----------
 
 test('Modo Jogo: liga e desliga pelo arquivo, percebe mudança de fora e responde config vazia', async () => {

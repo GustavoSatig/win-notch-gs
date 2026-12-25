@@ -11,8 +11,6 @@ Nada em andamento. A leva de 24/12 foi toda juntada na main e ainda não tem ver
 Só quando o Gustavo pedir, uma de cada vez.
 
 1. **Versão 0.10.0:** pôr a data em `notch2/ui/src/data/novidades.json` (hoje está vazia), subir `$VERSION` no host e a versão nos dois `package.json` (com os locks) e gerar as notas com `scripts/notas-release.mjs`. Se o ensaio no Avell não tiver sido feito, tirar das notas o jeito de instalar pelo Win+R.
-2. **Prévia › cenas do Neko** (pequena): `neko-card` e `n3-tamanhos` não acham o Neko e não marcam erro.
-3. **Linux › reserva antiga** (pequena): ao ir para uma tela que não encosta na base, a reserva de espaço anterior não é zerada (`notch2/linux/reserve.js`).
 
 ## Travado
 
@@ -79,6 +77,7 @@ Testes que só você faz. A data é a do registro no `LOG.md`. O que entrou depo
 ### Linux
 
 - Um desktop completo, com o painel do Cinnamon ou a barra do GNOME (25/12). O aviso de outro dock já foi visto com o Plank de verdade, em container.
+- Com dois monitores de alturas diferentes, levar o dock de um para o outro: o espaço reservado no primeiro tem de voltar (25/12).
 - A segunda janela no i3 (23/12), o desempenho com Electron de verdade (21/12) e VPNs com NetworkManager (21/12).
 
 ## Ideias guardadas

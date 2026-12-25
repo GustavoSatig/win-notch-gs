@@ -190,7 +190,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | :--- | :--- | :--- | :--- | :--- |
 | Notch no Linux | O notch, o dock e o Modo Jogo no Linux, com i3 e Cinnamon em X11. | 0.5.0 | 8adf9a5, 0404508, 2cb1fe7 | [Linux](planos/fase-linux.md) |
 | Diagnóstico no Linux | Um comando mostra o que falta no Linux, e o clique no i3 não joga o mouse para outro monitor. | 0.5.1 | 822ec34, 8aeae4f, 24ad688 | — |
-| Outros desktops (4 partes) | Diagnóstico claro, teste em sete gerenciadores de janelas e o notch certo em cada desktop; falta testar num desktop completo. | próxima | 73c09d2, 487da52, b4b37c6, d4d5aa6, b61b2b6, 97e22f9, d207d25 | [outros desktops](planos/linux-outros-desktops.md) |
+| Outros desktops (4 partes) | Diagnóstico claro, teste em sete gerenciadores de janelas e o notch certo em cada desktop; falta testar num desktop completo. | próxima | 73c09d2, 487da52, b4b37c6, d4d5aa6, b61b2b6, 97e22f9, d207d25, 6cc47c3 | [outros desktops](planos/linux-outros-desktops.md) |
 
 ## Instalador e versões
 

@@ -1216,3 +1216,10 @@
 - **Testes:** `docs.test.mjs` 13/0, interface 1595/0, celular 298/0 (1 falha com a máquina cheia, ok na repetição), Linux 305/0, lint limpo, cenas `celular-painel`, `celular-controle` e `celular-pedidos` sem ERRADO.
 - **Falta:** as trocas do `CLAUDE.md`, do `planejador.md` e do `executor.md` (apontar para os arquivos novos) esperam o ok do Gustavo. O texto atual continua certo, porque os títulos citados foram mantidos.
   → desfazer: `git revert 2b16995`
+
+## 25/12/2026 (ThinkPad): dois consertos pequenos do quadro
+- **Linux › reserva antiga (`6cc47c3`):** ao levar o dock para um monitor que não encosta na base da tela, o espaço reservado no monitor anterior continuava preso, e nem fechar o notch o devolvia. Agora a reserva antiga é zerada na hora e volta quando o dock volta; o aviso no log sai uma vez só. Teste novo, que falha no código de antes.
+  - Bateria no Docker repetida no Xfce e no Cinnamon: 31 ok em cada. Ela tem uma tela só, então **falta ver com dois monitores de verdade**.
+- **Prévia › cenas do Neko (`57e8ada`):** `neko-card` e o começo da `n3-tamanhos` procuravam o cartão do Neko no painel, que saiu de propósito em 16/12 (organização das abas) e hoje só existe no celular. A cena saiu, e "Neko não achado" passou a contar como ERRADO nas três famílias de cenas.
+- **Testes:** Linux 306/0 e `npm run check` limpo; cenas `neko-*`, `n3-*` e `n4-*` sem ERRADO.
+  → desfazer: reverter os commits `57e8ada` e `6cc47c3`

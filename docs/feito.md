@@ -215,5 +215,5 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Faxina dos docs | O quadro virou a fonte única do roteiro. | 0.6.0 | 55dc3f4 | — |
 | Planejador e executoras | As regras de como planejar e implementar o projeto. | 0.6.0 | fcb020e, 01d2eb2, b0c3916 | — |
 | Documentação num lugar só | Um índice, um quadro curto do que falta e uma lista do que já existe. | próxima | 2b16995 | [documentação](planos/documentacao-unica.md) |
-| Só Notch, sem o número | O produto se chama Notch em tudo o que alguém lê: janelas, atalhos, instalador, Ajustes e documentos. | próxima | próximo commit | [nome](planos/nome-notch.md) |
+| Só Notch, sem o número | O produto se chama Notch em tudo o que alguém lê: janelas, atalhos, instalador, Ajustes e documentos. | próxima | c6a7de7 | [nome](planos/nome-notch.md) |
 | Testes que falhavam à toa | Os testes de tempo passam com a máquina cheia; de brinde, a tela no celular diz que o tempo acabou, em vez de "parada". | próxima | 52a1e25 | — |

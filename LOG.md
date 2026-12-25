@@ -1256,3 +1256,11 @@ Rodada pelo clone (host 0.9.0 + main), sem erro no `notch2.log`. Plano [`antes-d
 - **Bateria do celular:** ponte de teste em pasta temporária; a leitura chega à mensagem do host e a leitura ruim dá 400. Falta um celular de verdade.
 - **Claude › Cartão (`3f2cb30`), achado no caminho:** o aviso automático de tarefa em segundo plano entrava como se fosse mensagem da pessoa (`b9cqvts32 toolu_…`). Agora fica a última mensagem de verdade. Hooks 145/0.
   → desfazer: `git revert 3f2cb30`
+
+## 25/12/2026 (ThinkPad): o nome agora é só Notch
+- **Nome › Só Notch, sem o número** (`#151`, `c6a7de7`, [plano](docs/planos/nome-notch.md)): 118 trocas em 56 arquivos. Janelas "Notch" e "Notch Dock", atalhos, tarefa de logon, instalador, Ajustes › Sobre, Linux e documentos vivos. Pastas, arquivos e identificadores (`notch2/`, `notch2.ps1`, `gustavo-notch`) ficam. Registro da época não muda.
+- Quem atualiza de uma versão antiga recebe a dica nova nos atalhos e na tarefa, sem religar uma tarefa que a pessoa desligou.
+- `CLAUDE.md` e `.claude/agents/*` ainda têm o nome antigo: são regras do Gustavo e esperam o ok dele (§7 do plano).
+- **Testes:** interface 1649/0, Linux 306/0, hooks 144/0; instalador 332 ok, janela, tarefa de logon, manutenção, janela dupla, `cs-bundle` e `host-lint` ok; nove cenas mexidas sem ERRADO; i3 no Docker 26 ok (2 falhas já conhecidas).
+- **No notch real:** títulos certos nas duas janelas, Sobre mostra "Notch", o `diag-clique-jogo.ps1 -Test` acha a janela. "Os dois" foi ligado por 30 s e desligado; ajustes iguais aos de antes. Falta ver numa atualização de verdade (dicas dos atalhos e Aplicativos instalados).
+  → desfazer: `git revert c6a7de7`

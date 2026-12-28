@@ -52,7 +52,7 @@ $erros = $null
 Check 'janela.ps1 passa no parser' (@($erros).Count) 0
 $ultima = @($txt -split "`n" | Where-Object { $_.Trim() })[-1]
 Check 'a última linha só chama a função' $ultima 'Start-NotchJanela'
-Assert 'o instalar.ps1 vai embutido, igual ao do repositório' ($txt.Contains(([IO.File]::ReadAllText((Join-Path $REPO 'scripts\instalar.ps1'))).TrimEnd("`r", "`n")))
+Assert 'o instalar.ps1 vai embutido, igual ao do repositório' ($txt.Replace("`r`n", "`n").Contains(([IO.File]::ReadAllText((Join-Path $REPO 'scripts\instalar.ps1'))).Replace("`r`n", "`n").TrimEnd("`n")))
 Assert 'o C# vai com acento escapado (\u00e7)' ($txt.Contains('\u00e7'))
 Assert 'o XAML vai com acento em entidade (&#xE7;)' ($txt.Contains('&#xE7;'))
 $shaArq = ([IO.File]::ReadAllText("$ps1.sha256")).Trim()

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 const { createSwipe, wheelPixels, SWIPE_DISTANCE, SWIPE_QUIET_MS } = await import('../../src/lib/swipe.ts')
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8')
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n')
 
 // Relógio falso e ajudante: cada evento do touchpad chega `gap` ms depois do anterior
 function rig() {

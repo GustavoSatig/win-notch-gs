@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const { LAST_PANE_MS, paneToOpen, snapshotPane } = await import('../../src/lib/last-pane.ts')
-const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8')
+const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8').replace(/\r\n/g, '\n')
 
 const NOW = 1_000_000_000_000
 const NOTHING = { windows: false, notices: false, settings: false, calendar: false, agents: false, media: false, tab: 'now', page: null }

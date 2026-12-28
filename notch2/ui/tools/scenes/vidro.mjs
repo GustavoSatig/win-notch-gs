@@ -16,7 +16,7 @@ export default function scenes(ctx) {
   const NOTCH_PLACEMENT = { dx: 0, floating: false, up: false, dragging: false, moved: false, layout: 'notch', edgeGap: 30 }
   const CAPS = (caps) => ({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps })
   const GLASS = (glass) => ({ motion: 'auto', tabs: 'icons', accent: 'white', glass })
-  const PAPERS = ['claro', 'escuro', 'colorido']
+  const PAPERS = ['claro', 'escuro', 'marinho', 'colorido']
   const setView = () => call('Emulation.setDeviceMetricsOverride', { width: VIEW.w, height: VIEW.h, deviceScaleFactor: 1.5, mobile: false })
   const resetView = () => call('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: 1.5, mobile: false })
   const shotTop = async (name, h, pg = null) => {
@@ -38,6 +38,7 @@ export default function scenes(ctx) {
       const blob = (x, y, r, col) => { const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, col); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; g.fillRect(0, 0, 64, 40) };
       if (${JSON.stringify(kind)} === 'claro') { g.fillStyle = lin([[0, '#ffffff'], [1, '#eef2fb']], 0, 0, 64, 40); g.fillRect(0, 0, 64, 40) }
       else if (${JSON.stringify(kind)} === 'escuro') { g.fillStyle = lin([[0, '#070b18'], [1, '#17233f']], 0, 0, 64, 40); g.fillRect(0, 0, 64, 40); blob(46, 30, 26, 'rgba(120,70,200,.55)') }
+      else if (${JSON.stringify(kind)} === 'marinho') { g.fillStyle = '#050a30'; g.fillRect(0, 0, 64, 40) }
       else { g.fillStyle = lin([[0, '#ff7a18'], [0.5, '#e6007e'], [1, '#00c2ff']], 0, 0, 64, 40); g.fillRect(0, 0, 64, 40); blob(14, 8, 18, 'rgba(255,230,0,.7)'); blob(52, 34, 20, 'rgba(0,255,170,.55)') }
       return c.toDataURL('image/jpeg', 0.8);
     })()`)
@@ -99,7 +100,10 @@ export default function scenes(ctx) {
           let p = await probe()
           let b = p.boxes[0]
           console.log('  fechado: camada de vidro, imagem do tamanho da tela e parada em (-x, 0):', ok(b.glass && near(b.left, -X) && near(b.top, 0) && near(b.iw, SCREEN.w) && near(b.ih, SCREEN.h)), JSON.stringify(b))
-          console.log('  fundo do Estilo a 0,86:', ok(b.alpha === '0.86' && Number(b.surfOpacity) > 0.85 && Number(b.surfOpacity) < 0.87))
+          const want = { claro: 0.86, marinho: 0.55 }[kind] // escuro e colorido ficam no meio, conforme o ponto mais claro atrás da janela
+          const a = Number(b.alpha)
+          console.log('  opacidade do fundo conforme o papel (0,86 no claro, 0,55 no escuro):', ok(want ? a === want : a >= 0.55 && a <= 0.86), b.alpha)
+          console.log('  o fundo desenhado tem essa opacidade:', ok(Math.abs(Number(b.surfOpacity) - a) < 0.01), b.surfOpacity)
           console.log('  nenhum filter nem backdrop-filter no notch:', ok(p.filters.length === 0), JSON.stringify(p.filters))
           await shotTop(`vidro-${kind}-fechado`, 90)
           await hoverOpen(); await sleep(500)
@@ -111,9 +115,15 @@ export default function scenes(ctx) {
         }
         // nível Forte: 0,78
         await host({ type: 'notchConfig', ...SETTINGS, layout: 'notch', variant: { notch: 'strip', dock: 'full' }, openPanel: 'hover', look: GLASS('strong') }); await sleep(300)
-        const strong = (await probe()).boxes[0]
-        console.log('  nível Forte: fundo a 0,78:', ok(strong.alpha === '0.78'), strong.alpha)
         await shotTop('vidro-colorido-forte-fechado', 90)
+        await sendPaper('claro', { x: X, y: 0 })
+        const strong = (await probe()).boxes[0]
+        console.log('  nível Forte no papel claro: fundo a 0,78:', ok(strong.alpha === '0.78'), strong.alpha)
+        await sendPaper('marinho', { x: X, y: 0 })
+        const navy = (await probe()).boxes[0]
+        console.log('  nível Forte no papel escuro: fundo a 0,3:', ok(navy.alpha === '0.3'), navy.alpha)
+        await hoverOpen(); await sleep(500)
+        await shotTop('vidro-marinho-forte-aberto', 330)
       } finally { await resetView() }
     },
 

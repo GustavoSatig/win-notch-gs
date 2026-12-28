@@ -27,8 +27,8 @@ const TAB_LOOKS: { id: TabsLook; label: string }[] = [
 ]
 const GLASS_OPTIONS: { id: GlassLevel; label: string; hint: string }[] = [
   { id: 'off', label: 'Não', hint: 'Fundo sólido, como sempre' },
-  { id: 'soft', label: 'Suave', hint: 'Fundo com 14 % de transparência' },
-  { id: 'strong', label: 'Forte', hint: 'Fundo com 22 % de transparência' },
+  { id: 'soft', label: 'Suave', hint: 'Deixa passar um pouco do papel de parede; mais se ele for escuro' },
+  { id: 'strong', label: 'Forte', hint: 'Deixa passar bem mais; com papel claro segura, para o texto continuar legível' },
 ]
 const STRENGTHS: { id: GlowStrength; label: string }[] = [
   { id: 'soft', label: 'Suave' },

@@ -4,9 +4,12 @@
 import './ts.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
-const { DEFAULT_LOOK, normalizeLook, normalizeGlass, contrast, INK_LIGHT } = await import('../../src/lib/look.ts')
-const { GLASS_ALPHA, GLASS_MIN_CONTRAST, glassOffsets } = await import('../../src/lib/glass.ts')
+const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
+
+const { DEFAULT_LOOK, normalizeLook, normalizeGlass, contrast, luminance, INK_LIGHT } = await import('../../src/lib/look.ts')
+const { GLASS_ALPHA, GLASS_ALPHA_DARK, GLASS_DARK_LUM, GLASS_BRIGHT_LUM, GLASS_SHINE_TOP, GLASS_MIN_CONTRAST, glassOffsets, glassAlpha, glassShine, backdropOf, surfaceRect } = await import('../../src/lib/glass.ts')
 const { STYLE_PRESETS, BACKGROUND_SWATCHES, DEFAULT_SURFACE, presetOf, clampDark, MAX_BACKGROUND_L, hexToOklab, oklabToHex } = await import('../../src/lib/style.ts')
 const { normalizeSettings, DEFAULT_SETTINGS } = await import('../../src/lib/settings.ts')
 const { canWallpaper, can, DEFAULT_CAPABILITIES } = await import('../../src/lib/capabilities.ts')
@@ -57,6 +60,63 @@ test('contraste: medidas de referência (fundo padrão e o mais claro permitido)
   // por que o piso é 0,78: com 0,5 o mesmo fundo claro já fica abaixo do mínimo
   assert.ok(contrast(INK_LIGHT, blendOnWhite(lightest, 0.5)) < GLASS_MIN_CONTRAST, 'a 0,5 o fundo claro perderia contraste')
   assert.ok(contrast(INK_LIGHT, blendOnWhite(dark, 0.5)) < contrast(INK_LIGHT, blendOnWhite(dark, 0.78)))
+})
+
+// ---------- transparência conforme o papel de parede ----------
+test('papel claro ou sem medida: as opacidades de sempre e sem reflexo; papel escuro: bem mais transparente, com reflexo', () => {
+  for (const level of ['soft', 'strong']) {
+    for (const lum of [null, 1, GLASS_BRIGHT_LUM]) assert.equal(glassAlpha(level, lum), GLASS_ALPHA[level])
+    for (const lum of [0, GLASS_DARK_LUM]) assert.equal(glassAlpha(level, lum), GLASS_ALPHA_DARK[level])
+    const mid = glassAlpha(level, (GLASS_DARK_LUM + GLASS_BRIGHT_LUM) / 2)
+    assert.ok(mid > GLASS_ALPHA_DARK[level] && mid < GLASS_ALPHA[level])
+  }
+  assert.ok(glassAlpha('strong', 0) < glassAlpha('soft', 0))
+  assert.deepEqual([null, 1, 0].map(glassShine), [0, 0, 1])
+})
+
+test('contraste: em todo cinza e cor do papel de parede, todo fundo do Estilo, com o reflexo por cima', () => {
+  const papers = Array.from({ length: 52 }, (_, i) => '#' + (i * 5).toString(16).padStart(2, '0').repeat(3))
+  for (const c of ['30', '60', '90', 'C0', 'FF']) papers.push('#' + c + '0000', '#00' + c + '00', '#0000' + c, '#' + c + c + '00', '#00' + c + c, '#' + c + '00' + c)
+  const mix = (a, b, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * k + parseInt(b.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, '0')).join('')
+  for (const level of ['soft', 'strong']) {
+    for (const [name, bg] of surfacesOf()) {
+      for (const paper of papers) {
+        const lum = luminance(paper)
+        const shown = mix('#FFFFFF', mix(bg, paper, glassAlpha(level, lum)), GLASS_SHINE_TOP * glassShine(lum))
+        const ratio = contrast(INK_LIGHT, shown)
+        assert.ok(ratio >= GLASS_MIN_CONTRAST, `${level} ${name} (${bg}) sobre ${paper}: ${ratio.toFixed(2)}`)
+      }
+    }
+  }
+})
+
+test('mede só o que está atrás da superfície: um ponto branco longe não conta, dentro conta', () => {
+  const cols = 64, rows = 36
+  const data = new Uint8ClampedArray(cols * rows * 4)
+  for (let i = 0; i < cols * rows; i++) data.set([5, 10, 48, 255], i * 4)
+  const geo = { w: 1920, h: 1080, x: 510, y: 0 }
+  const view = { x: 0, y: 0, w: 900, h: 420 }
+  const put = (x, y) => data.set([255, 255, 255, 255], (y * cols + x) * 4)
+  put(32, 30)
+  const far = backdropOf({ cols, rows, data }, geo, view)
+  assert.ok(far.brightest < GLASS_DARK_LUM)
+  assert.equal(far.top, 'rgb(5 10 48)')
+  assert.ok(backdropOf({ cols, rows, data }, { ...geo, y: 660 }, view).brightest > 0.99) // o dock, na base, pega o ponto
+  put(32, 5)
+  assert.ok(backdropOf({ cols, rows, data }, geo, view).brightest > 0.99)
+  // o dock fechado não mede a janela inteira: um ponto claro no meio da tela, dentro da janela dele, não conta
+  data.set([5, 10, 48, 255], (30 * cols + 32) * 4)
+  put(32, 24)
+  const base = surfaceRect({ cx: 450, edge: 'bottom', at: 6, winH: 420 }, { w: 520, h: 40 })
+  assert.deepEqual(base, { x: 190, y: 374, w: 520, h: 40 })
+  assert.ok(backdropOf({ cols, rows, data }, { ...geo, y: 660 }, base).brightest < GLASS_DARK_LUM)
+  assert.ok(backdropOf({ cols, rows, data }, { ...geo, y: 660 }, view).brightest > 0.99)
+  // janela saindo da tela não lê fora da imagem
+  assert.ok(Number.isFinite(backdropOf({ cols, rows, data }, { ...geo, x: -200, y: 900 }, view).brightest))
+})
+
+test('o reflexo do CSS usa o mesmo branco que o teste de contraste', () => {
+  assert.match(read('../../src/styles/glass.css'), new RegExp(`linear-gradient\\(180deg, rgb\\(255 255 255 / ${GLASS_SHINE_TOP}\\)`))
 })
 
 // ---------- imagem ancorada ----------

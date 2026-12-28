@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { SHOULDER } from '../lib/bounds'
 import type { EdgeLimit } from '../lib/edge-limit'
+import { GLASS_SHINE_TOP } from '../lib/glass'
 import type { SurfaceKind } from '../lib/style'
 import { GlassLayer } from './glass-layer'
 import { useGlassLayer, type GlassPlace } from '../hooks/use-glass-layer'
@@ -22,17 +23,20 @@ interface SurfaceLayersProps {
 // box: caixa do Modo Notch (com as curvas do topo); dockBase: base do dock (brilho por dentro, sem mudar a área clicável); card: cartão em cima do dock
 export function SurfaceLayers({ kind, limit = null, inset = 0, shoulders = kind === 'box', glass }: SurfaceLayersProps) {
   const layer = useGlassLayer(glass)
+  // com vidro as curvas do topo levam a mesma mistura de fundo e papel de parede; sem isso ficariam mais escuras que a caixa
+  const shoulderColor = layer?.top ? { '--shoulder': `color-mix(in srgb, #fff ${Math.round(layer.shine * GLASS_SHINE_TOP * 100)}%, color-mix(in srgb, var(--bg-top, #060609) ${Math.round(layer.alpha * 100)}%, ${layer.top}))` } : undefined
   return (
     <>
       {kind !== 'dockBase' && <div className="notch-glow" />}
       {shoulders && (
         <>
-          <div className="notch-shoulder notch-shoulder-left" style={{ width: SHOULDER, height: SHOULDER, left: -SHOULDER }} />
-          <div className="notch-shoulder notch-shoulder-right" style={{ width: SHOULDER, height: SHOULDER, right: -SHOULDER }} />
+          <div className="notch-shoulder notch-shoulder-left" style={{ width: SHOULDER, height: SHOULDER, left: -SHOULDER, ...shoulderColor } as CSSProperties} />
+          <div className="notch-shoulder notch-shoulder-right" style={{ width: SHOULDER, height: SHOULDER, right: -SHOULDER, ...shoulderColor } as CSSProperties} />
         </>
       )}
       {layer && <GlassLayer src={layer.src} style={layer.style} />}
       <div className="notch-surface" data-glass={layer ? '' : undefined} style={layer ? ({ '--glass-a': layer.alpha } as CSSProperties) : undefined} />
+      {layer && layer.shine > 0 && <div className="notch-glass-shine" data-attached={shoulders || undefined} style={{ '--glass-shine': layer.shine } as CSSProperties} aria-hidden />}
       {/* por dentro: depois do fundo, senão o fundo cobre */}
       {kind === 'dockBase' && <div className="notch-glow" />}
       <div className="notch-border" />

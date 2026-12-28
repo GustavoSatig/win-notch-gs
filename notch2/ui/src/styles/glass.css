@@ -1,4 +1,4 @@
-/* Vidro fosco (lib/glass.ts): o papel de parede da tela, pequeno (64 px) e esticado, por baixo do fundo do Estilo, que fica com opacidade --glass-a (0,86 suave, 0,78 forte).
+/* Vidro fosco (lib/glass.ts): o papel de parede da tela, pequeno (64 px) e esticado, por baixo do fundo do Estilo, que fica com opacidade --glass-a (papel claro: 0,86 suave, 0,78 forte; papel escuro: 0,55 e 0,3).
    Nenhum filter nem backdrop-filter e nada animando em repouso: a tela é de 240 Hz. A imagem é um retângulo do tamanho da tela, posto (em px) para ficar parada na tela
    enquanto a caixa cresce; a caixa recorta com o mesmo raio do fundo */
 .notch-glass {
@@ -18,7 +18,23 @@
 .notch-surface[data-glass] {
   opacity: var(--glass-a, 1);
 }
-.notch[data-hidden='true'] > .notch-glass,
-.notch[data-thin='true'] > .notch-glass {
+/* Reflexo do vidro: luz descendo do topo e um fio claro em volta. Força --glass-shine (0 a 1): cheia no papel de parede escuro, zero no claro.
+   O branco do topo é o GLASS_SHINE_TOP de lib/glass.ts (o teste de contraste conta com ele) */
+.notch-glass-shine {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--glass-shine, 0);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.035) 60px, rgb(255 255 255 / 0.02));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  transition: opacity 200ms ease;
+}
+/* Colada na borda da tela: o fio claro viraria um risco no topo */
+.notch-glass-shine[data-attached]:not(.notch[data-floating='true'] > *) {
+  box-shadow: none;
+}
+.notch[data-hidden='true'] > :is(.notch-glass, .notch-glass-shine),
+.notch[data-thin='true'] > :is(.notch-glass, .notch-glass-shine) {
   opacity: 0;
 }

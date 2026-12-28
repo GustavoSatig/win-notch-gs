@@ -1497,7 +1497,7 @@ export function Notch() {
   return (
     <MotionContext.Provider value={motionLevel}>
     <LookContext.Provider value={appearance}>
-    <GlassContext.Provider value={{ level: glassOn ? settings.look.glass : 'off', src: wallpaper.src, state: wallpaper.state, hidden: dragging }}>
+    <GlassContext.Provider value={{ level: glassOn ? settings.look.glass : 'off', src: wallpaper.src, tone: wallpaper.tone, state: wallpaper.state, hidden: dragging }}>
     <CapabilitiesContext.Provider value={capabilities}>
     <ModulesContext.Provider value={active}>
     <NekoStyleContext.Provider value={settings.neko}>

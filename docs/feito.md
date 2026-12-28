@@ -161,6 +161,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Agendas e reuniões | Várias agendas do Google com aviso antes da reunião. | 0.5.0 | dab83c1, aeb8635 | — |
 | Discreto em chamada | Os avisos ficam discretos enquanto você está numa chamada; falta testar. | 0.7.0 | 36cddfe | [acabamento](planos/acabamento-final.md) |
 | Lembretes com soneca | Criar lembretes pelo notch e adiar quando avisarem; falta testar no uso. | 0.9.0 | 0f06007 | [notch mais vivo](planos/notch-mais-vivo.md) |
+| Notas rápidas | Anotar pela busca e reler, editar e apagar numa tela dentro da Agora; falta testar. | próxima | 1713812 | [notas rápidas](planos/notas-rapidas.md) |
 | Avisos empilhados | Vários pedidos ao mesmo tempo aparecem em pilha; falta testar. | 0.9.0 | fe72a5a | [notch mais vivo](planos/notch-mais-vivo.md) |
 | Silêncio por 1 hora | Um clique cala o som e guarda os avisos no sino. | 0.10.0 | 78badd3 | [avisos e tempo](planos/avisos-e-tempo.md) |
 | Foco 25/5 e timer | Ciclos de foco e pausa, timer e o Foco do Windows ligados juntos; falta testar. | 0.10.0 | 5d563de | [avisos e tempo](planos/avisos-e-tempo.md) |

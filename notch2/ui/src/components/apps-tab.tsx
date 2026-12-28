@@ -8,7 +8,9 @@ import { DockPeek } from './dock-peek'
 import { appsBody, searchApps, type StartApp } from '../lib/apps'
 import { calculate } from '../lib/calc'
 import { copyText, parseLauncherQuery, searchCommands, suggestCommands, type CommandResult, type LauncherCommandId, type LauncherContext } from '../lib/launcher'
-import { CalcRow, CommandRow, FocusRow, LauncherSection, ReminderRow } from './launcher-results'
+import { CalcRow, CommandRow, FocusRow, LauncherSection, NoteRow, ReminderRow } from './launcher-results'
+import { failureText, newNoteId, noteArgs, noteRowText } from '../lib/notes'
+import type { NotesActions } from '../hooks/use-notes'
 import { parseReminder, parseTimer, reminderArgs, REMINDERS_MAX, timerArgs } from '../lib/reminders'
 import { BREAK_RANGE, FOCUS_RANGE, focusArgs, parseFocus } from '../lib/focus-cycle'
 import { startFocus, stopFocus } from '../lib/focus-store'
@@ -51,6 +53,8 @@ interface AppsTabProps {
   onCommand: (id: LauncherCommandId) => void
   /** a busca tem texto: o notch lê os controles (modo de energia, mudo) para os comandos valerem; sem texto, não lê */
   onNeedDevice: (on: boolean) => void
+  /** "> nota texto" + Enter: grava a nota (lib/notes-store.ts); ausente = sem a capacidade `notes`, e a linha não existe */
+  quickNote?: NotesActions['quickSave']
 }
 
 // Prévia sem miniatura: estáveis fora do componente para não refazer o efeito do DockPeek
@@ -67,7 +71,7 @@ interface PeekHover {
 }
 
 /** Uma linha da lista da busca: app, conta ("="), comando do notch (">"), arquivo ("/") ou a sugestão "Procurar nos arquivos" (última linha da busca sem prefixo) */
-type Row = { kind: 'app'; app: StartApp } | { kind: 'calc' } | { kind: 'command'; command: CommandResult } | { kind: 'file'; file: FileItem } | { kind: 'files-suggest' } | { kind: 'reminder' } | { kind: 'focus' }
+type Row = { kind: 'app'; app: StartApp } | { kind: 'calc' } | { kind: 'command'; command: CommandResult } | { kind: 'file'; file: FileItem } | { kind: 'files-suggest' } | { kind: 'reminder' } | { kind: 'focus' } | { kind: 'note' }
 
 const COPIED_MS = 1000 // quanto tempo o "Copiado" fica na linha da conta
 
@@ -88,7 +92,7 @@ function useCopyFlash() {
 
 // Aba Apps: busca (launcher) nos apps do Menu Iniciar (Enter abre), "= conta" e "> comando do notch", mais fixados e janelas abertas
 // (clique traz para frente). Parar o mouse num fixado com janelas abre a prévia delas (a mesma do dock) ao lado da coluna
-export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windows', onPane, onNote, focusRequest, keyboardHint, dockApps, onDockWindow, launcher, onCommand, onNeedDevice }: AppsTabProps) {
+export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windows', onPane, onNote, focusRequest, keyboardHint, dockApps, onDockWindow, launcher, onCommand, onNeedDevice, quickNote }: AppsTabProps) {
   const { apps, pinned, windows, icons, actions } = state
   const canDock = useCan('dock') // sem o dock não há janelas por app: sem prévia
   const canTaskbar = useCan('taskbar') // o menu Windows usa os atalhos da barra do Windows
@@ -101,6 +105,12 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
   const [query, setQuery] = useState('')
   const [typedAt, setTypedAt] = useState(clockNow) // a hora da última tecla: a linha do lembrete conta a partir dela (o render não lê o relógio)
   const [reminderNote, setReminderNote] = useState<string | null>(null)
+  // "> nota texto": o id nasce na primeira tentativa e só muda depois de guardar (ou com o texto apagado), para repetir o Enter não duplicar a nota
+  const [noteId, setNoteId] = useState<string | null>(null)
+  const [noteSaving, setNoteSaving] = useState(false)
+  const [noteProblem, setNoteProblem] = useState<string | null>(null)
+  const [cancelNote, setCancelNote] = useState<(() => void) | null>(null) // sair da aba com a gravação no ar: o resultado dela não fecha o painel de novo
+  useEffect(() => () => cancelNote?.(), [cancelNote])
   const [active, setActive] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -124,7 +134,10 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
     const text = !remote && parsed.kind === 'commands' ? focusArgs(parsed.text) : null
     return text === null ? null : parseFocus(text, launcher.focus ?? { minutes: FOCUS_RANGE.standard, breakMinutes: BREAK_RANGE.standard }, launcher.focus?.running === true)
   }, [remote, parsed, launcher.focus])
-  const typedRow = reminder !== null || focus !== null // o que foi digitado já é a linha: sem a lista de comandos
+  // "> nota comprar pão": a linha da nota toma o lugar da lista de comandos (no celular não: as notas são do PC)
+  const noteText = useMemo(() => (quickNote && !remote && parsed.kind === 'commands' ? noteArgs(parsed.text) : null), [quickNote, remote, parsed])
+  const note = useMemo(() => (noteText === null ? null : noteRowText(noteText)), [noteText])
+  const typedRow = reminder !== null || focus !== null || note !== null // o que foi digitado já é a linha: sem a lista de comandos
   const commands = useMemo(
     () => (typedRow ? [] : parsed.kind === 'commands' ? searchCommands(launcher, parsed.text) : parsed.kind === 'apps' ? suggestCommands(launcher, parsed.text) : []),
     [launcher, parsed, typedRow],
@@ -141,11 +154,12 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
       ...(calc ? [{ kind: 'calc' } as const] : []),
       ...(reminder ? [{ kind: 'reminder' } as const] : []),
       ...(focus ? [{ kind: 'focus' } as const] : []),
+      ...(note ? [{ kind: 'note' } as const] : []),
       ...commands.map((command): Row => ({ kind: 'command', command })),
       ...(suggestFiles ? [{ kind: 'files-suggest' } as const] : []),
       ...(parsed.kind === 'files' ? files.items.map((file): Row => ({ kind: 'file', file })) : []),
     ],
-    [results, calc, reminder, focus, commands, suggestFiles, parsed.kind, files.items],
+    [results, calc, reminder, focus, note, commands, suggestFiles, parsed.kind, files.items],
   )
   const activeIndex = Math.min(active, rows.length - 1) // a lista pode encolher quando os controles chegam
   const pinnedIds = useMemo(() => new Set(pinned.map((p) => p.id)), [pinned])
@@ -271,10 +285,13 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
     setQuery(value)
     setTypedAt(clockNow())
     setReminderNote(null)
+    setNoteProblem(null)
+    const next = parseLauncherQuery(value, { files: canFiles })
+    if (!(next.kind === 'commands' && noteArgs(next.text))) setNoteId(null) // sem texto de nota: a próxima começa com id novo
   }
   // Comando: o notch executa e decide se fecha o painel (os que abrem outra parte do notch não podem fechar nada)
   const runCommand = (command: CommandResult) => {
-    const start = ({ 'reminder.new': '>lembrar ', 'timer.new': '>timer ', 'focus.new': '>foco ' } as Partial<Record<LauncherCommandId, string>>)[command.id]
+    const start = ({ 'reminder.new': '>lembrar ', 'timer.new': '>timer ', 'focus.new': '>foco ', 'note.new': '>nota ' } as Partial<Record<LauncherCommandId, string>>)[command.id]
     if (start) {
       typeQuery(start) // só começa a frase: quem digita termina com o quando e o quê
       setActive(0)
@@ -303,6 +320,23 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
     setQuery('')
     onDone()
   }
+  // Guarda a nota: com sucesso limpa a busca e fecha o painel; com falha (ou sem resposta em 2 s) o texto fica no campo e a linha diz o motivo. Enter de novo usa o mesmo id
+  const createNote = () => {
+    if (!quickNote || !noteText || noteSaving) return
+    const id = noteId ?? newNoteId()
+    setNoteId(id)
+    setNoteSaving(true)
+    setNoteProblem(null)
+    const cancel = quickNote(id, noteText, (result) => {
+      setNoteSaving(false)
+      if (result.ok) {
+        setNoteId(null)
+        setQuery('')
+        onDone()
+      } else setNoteProblem(failureText(result.reason))
+    })
+    setCancelNote(() => cancel)
+  }
   // Começa ou para o foco e fecha o painel
   const runFocus = () => {
     if (!focus?.ok) return
@@ -318,6 +352,7 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
     else if (row.kind === 'command') runCommand(row.command)
     else if (row.kind === 'reminder') createReminder()
     else if (row.kind === 'focus') runFocus()
+    else if (row.kind === 'note') createNote()
     else if (row.kind === 'file') openFile(row.file, 'open')
     else if (row.kind === 'files-suggest') {
       setQuery('/' + parsed.text.trim()) // o texto passa a ir ao host (busca de arquivos), por escolha de quem digitou
@@ -407,6 +442,14 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
                     <div key="focus" data-row={i}>
                       {first && <LauncherSection>Foco</LauncherSection>}
                       <FocusRow result={focus} now={typedAt} active={i === activeIndex} onHover={hover} onRun={() => run(row)} />
+                    </div>
+                  )
+                }
+                if (row.kind === 'note' && note) {
+                  return (
+                    <div key="note" data-row={i}>
+                      {first && <LauncherSection>Nota</LauncherSection>}
+                      <NoteRow text={note.kind === 'note' ? note.text : null} saving={noteSaving} problem={noteProblem ?? (note.kind === 'note' && note.tooLong ? failureText('long') : null)} active={i === activeIndex} onHover={hover} onRun={() => run(row)} />
                     </div>
                   )
                 }

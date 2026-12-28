@@ -4,7 +4,6 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 ## Fazendo agora
 
-- **Notch › Notas rápidas**: anotar pela busca e reler numa tela dentro da Agora ([plano](planos/notas-rapidas.md)). Em desenvolvimento (`Hub - notch #153`).
 - **Notch › Áreas de trabalho virtuais**: ver em qual está e trocar pelas setas no dock e no painel ([plano](planos/areas-de-trabalho.md)). Falta a sonda de 1 minuto: o Gustavo cria a segunda área (Win+Ctrl+D) e eu confiro a leitura.
 - **Dock › Abas do navegador na prévia**: ver as abas do Opera GX na prévia do dock e pular para uma ([plano](planos/abas-do-navegador.md)). Falta conferir com o Gustavo a janela privada e a troca de aba (2 minutos).
 
@@ -62,6 +61,7 @@ Testes que só você faz. A data é a do registro no `LOG.md`. Tudo aqui já est
 - Ensaiar o `Instalar-Notch.exe` e a linha do Win+R, com o SmartScreen e o Smart App Control (23/12).
 - Modo Jogo numa partida de CS2 pela FACEIT com o dock, e a Steam e a FACEIT abrindo juntas ao ligar o modo (15/12, 22/12).
 - Cartão "Vai jogar?" com a FACEIT de verdade: pergunta uma vez por abertura, volta a perguntar ao fechar e abrir de novo, liga o Modo Jogo pelo botão e não aparece quando ela inicia na bandeja (27/12, já na main, ainda sem versão).
+- Notas rápidas: anotar pela busca (`> nota texto`), achar na tela Notas pelo ícone do "Hoje", editar, apagar; fechar e abrir o notch e ver se ficou; digitar também com o painel no dock, em "Os dois" (28/12, já na main, ainda sem versão).
 - Aba Controle com a GPU lida pelo NVML, YouTube em F11, CS2 sem FACEIT (com o FPS) e o relógio do dock sem segundos em jogo (21/12).
 - Uma pergunta do Claude no uso real e a resposta pelo teclado durante o CS2 (24/12).
 - Levar os ajustes do Avell para o ThinkPad (24/12).

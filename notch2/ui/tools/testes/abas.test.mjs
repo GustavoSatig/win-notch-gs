@@ -89,10 +89,10 @@ test('painel: barra com data-tab, sem "Trab.", Agentes como tela da Agora aberta
   assert.ok(!/Trab\./.test(view) && !/Trab\./.test(bar), 'o rótulo de Trabalho nunca é cortado')
   assert.ok(!/activeTab === 'agents'/.test(view) && !/setTab\('agents'\)/.test(view), 'Agentes não é mais aba')
   // clicar numa aba fecha a tela dos Agentes, como fecha a Agenda
-  assert.match(view, /onPick=\{\(id\) => \{\s*setTab\(id\)\s*setSettingsOpen\(false\)\s*setCalendarOpen\(false\)\s*setAgentsOpen\(false\)\s*setMediaOpen\(false\)\s*setNoticesOpen\(false\)/)
+  assert.match(view, /onPick=\{\(id\) => \{\s*setTab\(id\)\s*setSettingsOpen\(false\)\s*setCalendarOpen\(false\)\s*setAgentsOpen\(false\)\s*setMediaOpen\(false\)\s*setNotesOpen\(false\)\s*setNoticesOpen\(false\)/)
   // a tela vem depois da Agenda e antes do cartão da Agora; o cartão do Claude abre
   assert.match(view, /case 'calendar':\s*return <CalendarView[\s\S]*?case 'agents':\s*return <AgentsView [\s\S]*?default:/)
-  assert.match(read('../../src/lib/panel-size.ts'), /if \(i\.calendar\) return 'calendar'\s*if \(i\.agents\) return 'agents'\s*if \(i\.media\) return 'media'\s*return 'now'/)
+  assert.match(read('../../src/lib/panel-size.ts'), /if \(i\.calendar\) return 'calendar'\s*if \(i\.agents\) return 'agents'\s*if \(i\.media\) return 'media'\s*if \(i\.notes\) return 'notes'\s*return 'now'/)
   assert.match(view, /onAgents=\{active\.agents \? \(\) => setAgentsOpen\(true\) : undefined\}/)
   assert.match(view, /<AgentsView [^>]*onBack=\{\(\) => setAgentsOpen\(false\)\}/)
 })
@@ -104,8 +104,8 @@ test('notch: barra pelo visibleTabs, agentsOpen como o calendarOpen e volta para
   assert.match(notch, /const \[agentsOpen, setAgentsOpen\] = useState\(false\)/)
   assert.match(notch, /setAgentsOpen\(view\.agents\)/)
   // fechar o painel e abrir os Ajustes também fecham a tela
-  assert.match(notch, /setCalendarOpen\(false\)\s*setAgentsOpen\(false\)\s*setMediaOpen\(false\)\s*setNoticesOpen\(false\)\s*setWindowsOpen\(false\)\s*dismissPeek\(\)/)
-  assert.match(notch, /setCalendarOpen\(false\)\s*setAgentsOpen\(false\)\s*setMediaOpen\(false\)\s*setSettingsOpen\(true\)/)
+  assert.match(notch, /setCalendarOpen\(false\)\s*setAgentsOpen\(false\)\s*setMediaOpen\(false\)\s*setNotesOpen\(false\)\s*setNoticesOpen\(false\)\s*setWindowsOpen\(false\)\s*dismissPeek\(\)/)
+  assert.match(notch, /setCalendarOpen\(false\)\s*setAgentsOpen\(false\)\s*setMediaOpen\(false\)\s*setNotesOpen\(false\)\s*setSettingsOpen\(true\)/)
   // sem subagente (ou módulo desligado) a tela não aparece e o estado volta ao fechado
   assert.match(notch, /const agentsShown = agentsOpen && hasAgents && active\.agents/)
   assert.match(notch, /if \(agentsOpen && !agentsShown\) setAgentsOpen\(false\)/)

@@ -200,6 +200,19 @@ export interface RawQueueEntry {
   sessao: string
 }
 
+/** <dados>/notas.json: notas rápidas (só neste PC; horas em ms Unix; a interface nunca lê direto) */
+export interface RawNote {
+  /** 16 hexadecimais minúsculos, gerado pela interface */
+  id: string
+  texto: string
+  criado: number
+  alterado: number
+}
+export interface RawNotesFile {
+  v: 1
+  notas: RawNote[]
+}
+
 /** <dados>/apps.json: apps fixados na aba Apps e no dock */
 export interface RawPinnedApp {
   id: string

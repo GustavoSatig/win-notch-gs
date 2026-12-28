@@ -1,6 +1,6 @@
 # Notch › Notas rápidas (parte única)
 
-> **Estado (27/12/2026): parcial.** Plano escrito, nada implementado. Ver `docs/quadro.md`.
+> **Estado (28/12/2026): parcial.** Implementado e na main; falta o roteiro no notch real (§7.3) e o teste do Gustavo. Ver `docs/quadro.md`.
 
 > Base: `main` em `36e6c10`. Só leitura: nada foi alterado, buildado nem testado. Nome sugerido do arquivo: `docs/planos/notas-rapidas.md`.
 > As linhas citadas são dessa base. Com outra fase juntada antes, vale o nome da função, não o número.

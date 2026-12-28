@@ -82,6 +82,8 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   settingsTransfer: 'skip', // levar os ajustes para outro PC
   queue: 'mirror',
   queueSent: 'skip',
+  notes: 'skip', // notas rápidas: só no PC (o texto nunca vai ao celular)
+  noteResult: 'skip',
   quick: 'skip',
   remotePower: 'skip',
   inputShare: 'skip',
@@ -243,6 +245,9 @@ export const RELAY_KIND: Record<UiMessage['type'], RelayKind> = {
   queueTarget: 'relay',
   queueUp: 'relay',
   queueUse: 'drop',
+  notes: 'drop',
+  noteSave: 'drop',
+  noteDelete: 'drop',
   quickAction: 'drop',
   quickWatch: 'drop',
   quit: 'drop',
@@ -346,6 +351,7 @@ export const REMOTE_CAPS: Record<Capability, RemoteCap> = {
   profiles: 'off', // a aba Perfis é só do PC
   profilesAuto: 'off',
   settingsTransfer: 'off',
+  notes: 'off', // notas rápidas: só no PC
 }
 
 /** Capacidades como o celular vê: só as de REMOTE_CAPS = 'keep' valem o que o host disse; o resto é `false` */

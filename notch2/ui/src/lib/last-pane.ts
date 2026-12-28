@@ -6,8 +6,8 @@ import type { SettingsPage } from './settings-pages'
 /** Até quanto tempo depois de fechar o painel reabre como estava; passou disso, abre na aba Agora */
 export const LAST_PANE_MS = 5 * 60_000
 
-/** Telas de leitura que voltam: Agenda, Agentes, Música e os Ajustes (Avisos, visão de tarefas e telas internas da aba Controle não voltam) */
-export type LastSheet = 'calendar' | 'agents' | 'media' | 'settings' | null
+/** Telas de leitura que voltam: Agenda, Agentes, Música, Notas e os Ajustes (Avisos, visão de tarefas e telas internas da aba Controle não voltam) */
+export type LastSheet = 'calendar' | 'agents' | 'media' | 'notes' | 'settings' | null
 
 export interface LastPane {
   tab: Tab
@@ -26,6 +26,7 @@ export interface PaneView {
   calendar: boolean
   agents: boolean
   media: boolean
+  notes: boolean
   tab: Tab
   page: SettingsPage | null
 }
@@ -33,7 +34,7 @@ export interface PaneView {
 /** A lembrança do que o painel mostrava (a tela que ficava por cima das abas conta só se for uma das que voltam) */
 export function snapshotPane(view: PaneView, now: number): LastPane {
   const pane = currentPane(view)
-  const sheet: LastSheet = pane === 'calendar' || pane === 'agents' || pane === 'media' || pane === 'settings' ? pane : null
+  const sheet: LastSheet = pane === 'calendar' || pane === 'agents' || pane === 'media' || pane === 'notes' || pane === 'settings' ? pane : null
   return { tab: view.tab, sheet, page: sheet === 'settings' ? view.page : null, at: now }
 }
 

@@ -10,7 +10,7 @@ const { LAST_PANE_MS, paneToOpen, snapshotPane } = await import('../../src/lib/l
 const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8').replace(/\r\n/g, '\n')
 
 const NOW = 1_000_000_000_000
-const NOTHING = { windows: false, notices: false, settings: false, calendar: false, agents: false, media: false, tab: 'now', page: null }
+const NOTHING = { windows: false, notices: false, settings: false, calendar: false, agents: false, media: false, notes: false, tab: 'now', page: null }
 const AGORA = { tab: 'now', sheet: null, page: null }
 const last = (over = {}, at = NOW) => ({ tab: 'device', sheet: null, page: null, at, ...over })
 
@@ -36,7 +36,7 @@ test('relógio que andou para trás (lembrança do futuro) = vencida', () => {
 })
 
 test('cada tela de leitura volta; a página dos Ajustes só vem com os Ajustes', () => {
-  for (const sheet of ['calendar', 'agents', 'media']) assert.deepEqual(paneToOpen(last({ tab: 'now', sheet }), NOW + 1000), { tab: 'now', sheet, page: null }, sheet)
+  for (const sheet of ['calendar', 'agents', 'media', 'notes']) assert.deepEqual(paneToOpen(last({ tab: 'now', sheet }), NOW + 1000), { tab: 'now', sheet, page: null }, sheet)
   assert.deepEqual(paneToOpen(last({ tab: 'chat', sheet: 'settings', page: 'keys' }), NOW + 1000), { tab: 'chat', sheet: 'settings', page: 'keys' })
   assert.deepEqual(paneToOpen(last({ sheet: 'media', page: 'keys' }), NOW + 1000).page, null, 'página perdida fora dos Ajustes')
 })
@@ -47,6 +47,7 @@ test('snapshotPane: guarda a aba e as telas que voltam', () => {
   assert.equal(snapshotPane({ ...NOTHING, calendar: true }, NOW).sheet, 'calendar')
   assert.equal(snapshotPane({ ...NOTHING, agents: true }, NOW).sheet, 'agents')
   assert.equal(snapshotPane({ ...NOTHING, media: true }, NOW).sheet, 'media')
+  assert.equal(snapshotPane({ ...NOTHING, notes: true }, NOW).sheet, 'notes')
 })
 
 test('snapshotPane: Avisos e visão de tarefas não voltam (fica a aba de baixo); tela por cima da aba de conteúdo não conta', () => {

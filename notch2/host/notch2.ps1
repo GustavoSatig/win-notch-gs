@@ -204,6 +204,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'notification-feed.ps1')   # seção "Windows" dos Avisos: as notificações pendentes com título e texto (só para a tela)
 . (Join-Path $PSScriptRoot 'fps.ps1')   # medidor de FPS e resumo da partida
 . (Join-Path $PSScriptRoot 'queue.ps1')   # fila de prompts
+. (Join-Path $PSScriptRoot 'notes.ps1')   # notas rápidas (notas.json)
 
 # Destino por item e oferta do próximo item no hook Stop
 . (Join-Path $PSScriptRoot 'queue-dispatch.ps1')
@@ -253,7 +254,7 @@ $script:SleepRestart = {
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | peakWatch | quit
 #                                deviceWatch | brightness | volume | volumeStep | mute | radio | gameMode | avell | powerMode | launch | kbLayout
 #                                gameConfig | gameConfigSave | notchConfig | notchConfigSave | dragStart | dragEnd | resetPlace
-#                                keyboard | queue | queueAdd | queuePaste | queueTarget | queueRemove | queueUp | queueUse | sound
+#                                keyboard | queue | queueAdd | queuePaste | queueTarget | queueRemove | queueUp | queueUse | notes | noteSave | noteDelete | sound
 #                                audioWatch | audioDefault | audioApp | micMute | micToggle | askKeys | soundTest | micTest | micRecord | netWatch | wifiConnect
 #                                agenda | agendaAdd | agendaEdit | agendaRemove | agendaRefresh | meetingOpen | appsWatch | appIcons | appLaunch | windowFocus | appPin | fileSearch | fileOpen
 #                                battery | taskbarKey | screenMove
@@ -384,6 +385,9 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         'queueRemove' { Remove-PromptQueue ([string]$msg.id); Send-PromptQueue; Update-QueueDispatch }
         'queueUp'     { Move-PromptQueueUp ([string]$msg.id); Send-PromptQueue; Update-QueueDispatch }
         'queueUse'    { Use-PromptQueue ([string]$msg.id) ([string]$msg.project) ([string]$msg.origin);Send-PromptQueue; Update-QueueDispatch }
+        'notes'       { Send-Notes }   # notes.ps1: o texto nunca vai ao log
+        'noteSave'    { Save-Note ([string]$msg.id) ([string]$msg.text) $msg.seq }
+        'noteDelete'  { Remove-Note ([string]$msg.id) $msg.seq }
         'sound'       { Invoke-NotchSound ([string]$msg.kind) }
         { $_ -in 'brightness', 'volume', 'volumeStep', 'mute', 'radio', 'gameMode', 'avell', 'powerMode', 'launch', 'kbLayout' } { Invoke-DeviceAction $msg }
         { $_ -in 'quickWatch', 'quickAction', 'hotspotPassword' } { Invoke-QuickAction $msg }

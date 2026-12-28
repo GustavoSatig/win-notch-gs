@@ -5,6 +5,7 @@ import type { RawLimit, RawRequest, RawSession } from './files'
 import type { MediaAction, MediaSession } from '../lib/media'
 import type { GameSummary, NotchSettings, Placement, RawNotchSettings } from '../lib/settings'
 import type { QueueItem } from '../lib/queue'
+import type { NoteItem, NoteFailure } from '../lib/notes'
 import type { PhoneSettingsPatch } from '../lib/remote-settings'
 import type { AvellMode, DeviceControls, GameConfig, GameSettings, LaunchTarget, PowerMode, RadioKind, SystemStats } from '../lib/device'
 import type { ProfileAutoState, ProfileIcon, ProfilesState, ProfileWhenChoice } from '../lib/profile-set'
@@ -94,6 +95,10 @@ export type HostMessage =
   | ({ type: 'placement' } & Placement)
   | { type: 'queue'; items: QueueItem[] }
   | { type: 'queueSent'; id: string; session: string; text: string }
+  /** notas rápidas (capacidade notes): a lista, mais recente primeiro. `ok: false` = arquivo preso (não é o vazio). Só no PC: nunca vai ao celular */
+  | { type: 'notes'; ok: boolean; items: NoteItem[] }
+  /** resposta a noteSave e noteDelete (nunca a lista): `seq` é o do pedido; `updated` = hora da gravação em ms, 0 se falhou ou apagou */
+  | { type: 'noteResult'; seq: number; id: string; ok: boolean; reason: NoteFailure | ''; updated: number }
   | { type: 'fps'; fps: number | null }
   | ({ type: 'gameSummary' } & GameSummary)
   | ({ type: 'audio' } & AudioState)
@@ -365,6 +370,10 @@ export type UiMessage =
   | { type: 'queueRemove'; id: string }
   | { type: 'queueUp'; id: string }
   | { type: 'queueUse'; id: string; project: string; origin?: ClaudeSessionOrigin }
+  /** notas rápidas: pede a lista; noteSave cria ou troca (mesmo id = mesma nota) e noteDelete apaga; os dois respondem só com noteResult */
+  | { type: 'notes' }
+  | { type: 'noteSave'; id: string; text: string; seq: number }
+  | { type: 'noteDelete'; id: string; seq: number }
   | { type: 'sound'; kind: 'done' | 'attention' | 'focus' }
   | { type: 'usageStatus' }
   | { type: 'usageInstall'; remove: boolean }

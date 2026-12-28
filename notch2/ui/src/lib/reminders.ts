@@ -135,7 +135,7 @@ export function parseTimer(input: string, now: number): ParsedReminder {
 }
 
 // O resto do que foi digitado depois do ">" quando começa com uma das palavras; outro começo, null
-function argsAfter(commandText: string, words: RegExp): string | null {
+export function argsAfter(commandText: string, words: RegExp): string | null {
   const match = words.exec(plain(commandText))
   if (!match) return null
   return commandText.slice(commandText.search(/\S/) + match[1].length).trim()

@@ -51,6 +51,8 @@ export function useLauncherCommands({ capabilities, active, game, layout, contro
         return openPart('agents')
       case 'calendar.open':
         return openPart('calendar')
+      case 'notes.open':
+        return openPart('notes')
       case 'notices.open':
         return openPart('notices')
       case 'settings.open':

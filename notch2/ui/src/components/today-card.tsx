@@ -1,4 +1,4 @@
-import { CornerDownRight, Gauge } from 'lucide-react'
+import { CornerDownRight, Gauge, StickyNote } from 'lucide-react'
 import { UsageBar } from './usage-chip'
 import type { CalendarEvent } from '../lib/ical'
 import { clockText, todayEvent, todayHeader } from '../lib/today'
@@ -18,12 +18,14 @@ interface TodayCardProps {
   onAgenda: () => void
   onUsage: () => void
   onAgents?: () => void
+  /** ícone das notas rápidas no topo do cartão (com quantas há); ausente = sem a capacidade `notes`, e o ícone não aparece */
+  notes?: { count: number; onOpen: () => void }
 }
 
 const EVENT_COLOR = { live: 'text-emerald-300', next: 'text-sky-300', none: 'text-white/40', off: 'text-white/40' } as const
 
 // Cartão "Hoje" da aba Agora: data e hora pequena, próximo evento, uso da IA e subagentes (três linhas fixas)
-export function TodayCard({ now, next, agendaOn, usage, agents, onAgenda, onUsage, onAgents }: TodayCardProps) {
+export function TodayCard({ now, next, agendaOn, usage, agents, onAgenda, onUsage, onAgents, notes }: TodayCardProps) {
   const event = todayEvent(next, now, agendaOn)
   const showRow = usage !== null || agents !== null
   return (
@@ -36,6 +38,7 @@ export function TodayCard({ now, next, agendaOn, usage, agents, onAgenda, onUsag
       <p className="flex items-baseline gap-1.5 leading-none">
         <span className="text-[12.5px] font-semibold text-white">Hoje</span>
         <span className="min-w-0 flex-1 truncate text-[11.5px] font-medium text-white/50">{todayHeader(now)}</span>
+        {notes && <NotesButton count={notes.count} onOpen={notes.onOpen} />}
         <span data-part="today-time" className="shrink-0 text-[11.5px] font-medium text-white/60 tabular-nums">
           {clockText(now)}
         </span>
@@ -52,6 +55,26 @@ export function TodayCard({ now, next, agendaOn, usage, agents, onAgenda, onUsag
         </div>
       )}
     </section>
+  )
+}
+
+// Ícone das notas rápidas: 20 px de área de clique com margem negativa, para a linha não crescer (a altura do cartão não muda)
+function NotesButton({ count, onOpen }: { count: number; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      data-part="today-notes"
+      title="Notas"
+      aria-label={count > 0 ? `Notas (${count})` : 'Notas'}
+      onClick={(e) => {
+        e.stopPropagation()
+        onOpen()
+      }}
+      className="-my-[5px] flex h-5 shrink-0 items-center gap-0.5 self-center rounded-md px-1 text-white/45 transition hover:bg-white/10 hover:text-white"
+    >
+      <StickyNote size={12} />
+      {count > 0 && <span className="text-[10.5px] leading-none font-semibold tabular-nums">{count}</span>}
+    </button>
   )
 }
 

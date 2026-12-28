@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 
 const { panelView } = await import('../../src/lib/shell.ts')
 
-const NOTHING = { tab: null, notices: false, appsPane: null, calendar: false, agents: false, media: false, settings: null, background: false, printer: false, windows: false }
+const NOTHING = { tab: null, notices: false, appsPane: null, calendar: false, agents: false, media: false, notes: false, settings: null, background: false, printer: false, windows: false }
 const v = (o) => ({ ...NOTHING, ...o })
 
 test('partes do host (tecla Win) continuam iguais', () => {
@@ -22,6 +22,11 @@ test('abas: fila e Agora (limite e música); agentes é uma tela dentro da Agora
   assert.deepEqual(panelView('agents', false), v({ tab: 'now', agents: true }), 'não depende do módulo Agenda')
   assert.deepEqual(panelView('queue', true), v({ tab: 'queue' }))
   assert.deepEqual(panelView('now', true), v({ tab: 'now' }))
+})
+
+test('notas: tela dentro da aba Agora, sem depender de módulo', () => {
+  assert.deepEqual(panelView('notes', true), v({ tab: 'now', notes: true }))
+  assert.deepEqual(panelView('notes', false), v({ tab: 'now', notes: true }))
 })
 
 test('hora: Agenda na aba Agora; sem o módulo Agenda, Ajustes › Módulos', () => {

@@ -55,6 +55,7 @@ import { useFocus } from '../hooks/use-focus'
 import { focusDoneText, type FocusDone } from '../lib/focus-cycle'
 import { moreFocus, startFocus, stopFocus } from '../lib/focus-store'
 import { useQueue } from '../hooks/use-queue'
+import { useNotes } from '../hooks/use-notes'
 import { useChat } from '../hooks/use-chat'
 import { useWork } from '../hooks/use-work'
 import { useWorkNotices } from '../hooks/use-work-notices'
@@ -191,6 +192,7 @@ export function Notch() {
   const [calendarOpen, setCalendarOpen] = useState(false)
   const [agentsOpen, setAgentsOpen] = useState(false) // tela dos Agentes dentro da aba Agora (como a Agenda)
   const [mediaOpen, setMediaOpen] = useState(false) // tela Música dentro da aba Agora
+  const [notesOpen, setNotesOpen] = useState(false) // tela Notas dentro da aba Agora
   const [noticesOpen, setNoticesOpen] = useState(false)
   const [windowsOpen, setWindowsOpen] = useState(false) // visão de tarefas do notch (grade de janelas, Win+Tab) por cima das abas
   const [noticesRequest, setNoticesRequest] = useState<NoticesRequest | null>(null) // Avisos abertos pelo selo ou menu de um app do dock: já na seção Windows, filtrada por esse app
@@ -233,7 +235,7 @@ export function Notch() {
   const pointerIn = useRef(false)
   const focusCheck = useRef<number | undefined>(undefined)
   // O que está na tela agora (o openPart lê daqui para saber se o pedido é da parte que já está aberta)
-  const shown = useRef({ open: false, settings: false, calendar: false, agents: false, media: false, notices: false, windows: false, tab: 'now' as Tab, pane: 'windows' as string })
+  const shown = useRef({ open: false, settings: false, calendar: false, agents: false, media: false, notes: false, notices: false, windows: false, tab: 'now' as Tab, pane: 'windows' as string })
   // Reabrir na última aba: o que o painel mostrava quando fechou (só na memória: recarregar a página zera) e a página dos Ajustes que a tela dela mostra agora
   const lastPane = useRef<LastPane | null>(null)
   const settingsPageNow = useRef<SettingsPage | null>(null)
@@ -289,6 +291,7 @@ export function Notch() {
     setCalendarOpen(false)
     setAgentsOpen(false)
     setMediaOpen(false)
+    setNotesOpen(false)
     setSettingsOpen(true)
   }, [])
 
@@ -296,7 +299,7 @@ export function Notch() {
   const rememberPane = useCallback(() => {
     const v = shown.current
     if (!v.open) return
-    lastPane.current = snapshotPane({ windows: v.windows, notices: v.notices, settings: v.settings, calendar: v.calendar, agents: v.agents, media: v.media, tab: v.tab, page: settingsPageNow.current }, Date.now())
+    lastPane.current = snapshotPane({ windows: v.windows, notices: v.notices, settings: v.settings, calendar: v.calendar, agents: v.agents, media: v.media, notes: v.notes, tab: v.tab, page: settingsPageNow.current }, Date.now())
   }, [])
 
   const closePanel = useCallback(() => {
@@ -307,6 +310,7 @@ export function Notch() {
     setCalendarOpen(false)
     setAgentsOpen(false)
     setMediaOpen(false)
+    setNotesOpen(false)
     setNoticesOpen(false)
     setWindowsOpen(false)
     dismissPeek()
@@ -325,6 +329,7 @@ export function Notch() {
         setCalendarOpen(false)
         setAgentsOpen(false)
         setMediaOpen(false)
+        setNotesOpen(false)
         setNoticesOpen(false)
         setWindowsOpen(false)
         setAppsPane('windows')
@@ -457,6 +462,7 @@ export function Notch() {
   const appClose = usePhoneAppClose() // celular pediu para fechar um app do PC: mesmo cartão de 3 s (nome só em memória)
   const lastAsk = useRef<string | undefined>(undefined)
   const { items: queue, targets: queueTargetList, sent: queueSent, dismissSent, actions: queueActions } = useQueue()
+  const { notes, actions: notesActions } = useNotes(can(capabilities, 'notes')) // notas rápidas: o store mora fora do painel (o timer de gravação não morre com ele)
   const appsState = useApps()
   useEffect(() => {
     sessionsRef.current = sessions
@@ -611,6 +617,8 @@ export function Notch() {
   const agentsShown = agentsOpen && hasAgents && active.agents
   const mediaShown = mediaOpen && active.media // a tela Música só existe com o módulo ligado
   if (mediaOpen && !mediaShown) setMediaOpen(false)
+  const notesShown = notesOpen && can(capabilities, 'notes') // a tela Notas só existe com a capacidade (host antigo, Linux e celular não têm)
+  if (notesOpen && !notesShown) setNotesOpen(false)
   if (agentsOpen && !agentsShown) setAgentsOpen(false) // ajuste durante a renderização: sem isso a tela reabriria sozinha quando um subagente voltasse
   // Trabalho: estado do host (a aba só aparece com a config da máquina); o host consulta o que está velho quando a aba aparece
   const work = useWork(open && tab === 'work' && !settingsOpen && !noticesOpen, active.work)
@@ -642,7 +650,7 @@ export function Notch() {
   const altTabThumbsOn = settings.dock.thumbnails && can(capabilities, 'dockThumbs') && !game
   // Altura do painel por tela (lib/panel-size.ts): dock embaixo e ilha que abre para cima usam uma altura só. Na mesma tela a altura só cresce
   // (apagar um item da Fila não encolhe o painel sob o mouse); fechar o painel ou trocar de tela zera
-  const pane = currentPane({ windows: windowsOpen, notices: noticesOpen, settings: settingsOpen, tab: activeTab, calendar: calendarOpen, agents: agentsShown, media: mediaShown })
+  const pane = currentPane({ windows: windowsOpen, notices: noticesOpen, settings: settingsOpen, tab: activeTab, calendar: calendarOpen, agents: agentsShown, media: mediaShown, notes: notesShown })
   // O painel de "Os dois" pode estar na janela do dock (cresce para cima, medido nela) ou na do notch
   const panelOnDock = dockSideKind === 'panel'
   const panelShown = mode === 'open' || panelOnDock
@@ -855,11 +863,12 @@ export function Notch() {
           setCalendarOpen(want.sheet === 'calendar' && active.agenda)
           setAgentsOpen(want.sheet === 'agents' && hasAgents && active.agents)
           setMediaOpen(want.sheet === 'media' && active.media && media.length > 0)
+          setNotesOpen(want.sheet === 'notes' && can(capabilities, 'notes'))
         }
       }
       openPanel(at)
     },
-    [openPanel, openSettings, active.agenda, active.agents, active.media, media.length, hasAgents],
+    [openPanel, openSettings, active.agenda, active.agents, active.media, media.length, hasAgents, capabilities],
   )
   // Aberto por um aviso do Claude (permissão / terminou): vai direto para a aba Agora, no notch
   const openNow = useCallback(() => {
@@ -896,6 +905,7 @@ export function Notch() {
       setCalendarOpen(false)
       setAgentsOpen(view.agents)
       setMediaOpen(view.media)
+      setNotesOpen(view.notes)
       setNoticesOpen(view.notices)
       setWindowsOpen(view.windows)
       if (view.tab) setTab(view.tab)
@@ -921,7 +931,7 @@ export function Notch() {
     [openPart],
   )
   useEffect(() => {
-    shown.current = { open, settings: settingsOpen, calendar: calendarOpen, agents: agentsShown, media: mediaShown, notices: noticesOpen, windows: windowsOpen, tab, pane: appsPane }
+    shown.current = { open, settings: settingsOpen, calendar: calendarOpen, agents: agentsShown, media: mediaShown, notes: notesShown, notices: noticesOpen, windows: windowsOpen, tab, pane: appsPane }
   })
   // Host pede para abrir uma parte (tecla Win): abre e confirma
   useEffect(
@@ -1303,6 +1313,10 @@ export function Notch() {
           setAgentsOpen={setAgentsOpen}
           mediaOpen={mediaShown}
           setMediaOpen={setMediaOpen}
+          notesOpen={notesShown}
+          setNotesOpen={setNotesOpen}
+          notes={notes}
+          notesActions={notesActions}
           noticesOpen={noticesOpen}
           setNoticesOpen={setNoticesOpen}
           noticesRequest={noticesRequest}

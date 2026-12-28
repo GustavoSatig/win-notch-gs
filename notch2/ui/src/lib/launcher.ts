@@ -45,9 +45,11 @@ export type FixedCommandId =
   | 'queue.open'
   | 'agents.open'
   | 'calendar.open'
+  | 'notes.open'
   | 'notices.open'
   | 'reminder.new'
   | 'timer.new'
+  | 'note.new'
   | 'focus.new'
   | 'quiet.hour'
   | 'quiet.hold'
@@ -138,9 +140,11 @@ export const LAUNCHER_COMMANDS: LauncherCommand[] = [
   { id: 'queue.open', label: 'Fila', hint: 'Abre a aba Fila de prompts', keywords: ['fila', 'prompts', 'queue'], module: 'queue' },
   { id: 'agents.open', label: 'Agentes', hint: 'Abre os Agentes na aba Agora', keywords: ['agentes', 'subagentes', 'agents'], module: 'agents' },
   { id: 'calendar.open', label: 'Agenda', hint: 'Abre a Agenda na aba Agora', keywords: ['agenda', 'calendario', 'eventos', 'reuniao', 'calendar'], module: 'agenda' },
+  { id: 'notes.open', label: 'Notas', hint: 'Abre as notas rápidas na aba Agora', keywords: ['notas', 'anotacoes', 'anotar', 'notes'], needs: 'notes' },
   { id: 'notices.open', label: 'Avisos do notch', hint: 'Abre a central de Avisos', keywords: ['avisos', 'notificacoes', 'notices'] },
   { id: 'reminder.new', label: 'Lembrar…', hint: 'Ex.: > lembrar 15m revisar o PR (soneca de 5 e 15 min)', keywords: ['lembrete', 'lembrar', 'alarme', 'avisar'], prefixOnly: true },
   { id: 'timer.new', label: 'Timer…', hint: 'Ex.: > timer 10m macarrão (a contagem fica no notch)', keywords: ['timer', 'temporizador', 'contagem', 'cronometro', 'alarme'], prefixOnly: true },
+  { id: 'note.new', label: 'Nota…', hint: 'Ex.: > nota comprar pão (Enter guarda e fecha)', keywords: ['nota', 'notas', 'anotar', 'anotacao', 'lembrete'], needs: 'notes', prefixOnly: true },
   { id: 'focus.new', label: 'Foco…', hint: (c) => (c.focus?.running ? 'Ex.: > foco parar, ou > foco 50/10 para recomeçar' : 'Ex.: > foco 50/10 (foco e pausa)'), keywords: ['foco', 'pomodoro', 'concentracao', 'pausa'], prefixOnly: true },
   // Silêncio do notch: cala o som e os avisos de baixa prioridade (lib/quiet.ts). O pedido do Claude, a reunião e o lembrete continuam, sem som
   { id: 'quiet.hour', label: 'Silêncio por 1 hora', hint: (c) => (c.manualQuiet ? 'Recomeça a contagem: 1 hora a partir de agora' : 'Cala o som e os avisos do notch (os do Windows continuam)'), keywords: ['silencio', 'silenciar', 'calar', 'quieto', 'nao perturbe', 'mudo', 'avisos', 'quiet'] },

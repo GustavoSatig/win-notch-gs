@@ -108,6 +108,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     profiles      = { [bool](Get-Command Switch-NotchProfile -ErrorAction SilentlyContinue) }   # guardar e trocar conjuntos de ajustes (profiles.ps1)
     profilesAuto  = { [bool]$PROFILE_AUTO_READY }        # trocar de perfil sozinho (profiles-auto.ps1)
     settingsTransfer = { [bool]$SETTINGS_TRANSFER_READY }   # levar os ajustes para outro PC num arquivo (settings-transfer.ps1)
+    notes         = { [bool]$NOTES_READY }   # notas rápidas (notes.ps1): tela Notas e "> nota ..." na busca; chave ausente na interface = false
 }
 
 # Módulo (chave em português do config) -> capacidade de que ele depende; módulo sem entrada não depende de nada (modules.ps1)

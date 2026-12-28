@@ -4,7 +4,7 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 ## Fazendo agora
 
-- **Notch › Notas rápidas**: anotar pela busca e reler numa tela dentro da Agora ([plano](planos/notas-rapidas.md)). Plano pronto, falta abrir a sessão `Hub - notch #153`.
+- **Notch › Notas rápidas**: anotar pela busca e reler numa tela dentro da Agora ([plano](planos/notas-rapidas.md)). Em desenvolvimento (`Hub - notch #153`).
 - **Notch › Áreas de trabalho virtuais**: ver em qual está e trocar pelas setas no dock e no painel ([plano](planos/areas-de-trabalho.md)). Falta a sonda de 1 minuto: o Gustavo cria a segunda área (Win+Ctrl+D) e eu confiro a leitura.
 - **Dock › Abas do navegador na prévia**: ver as abas do Opera GX na prévia do dock e pular para uma ([plano](planos/abas-do-navegador.md)). Falta conferir com o Gustavo a janela privada e a troca de aba (2 minutos).
 

@@ -183,6 +183,7 @@ function Update-ScreenState {
         Sync-MicKey             # ... e o atalho do mudo do microfone (mic.ps1)
         Sync-AskKeys            # ... e os atalhos do cartão do Claude (ask-keys.ps1)
         Sync-GameKey            # ... e o atalho do Modo Jogo (game-key.ps1)
+        Sync-GameAsk            # ... e o cartão "Vai jogar?" (game-ask.ps1): FACEIT na frente, ou uma pausa que o tira
         Sync-UsageRefresh       # ... e a consulta do uso ao vivo (usage-refresh.ps1): mostra a pausa na hora
         Sync-Screenshots        # ... e o vigia da pasta de prints (screenshots.ps1): depois do Update-FullscreenHide, que decide o $script:notchFsHidden
         Sync-ProfileAuto        # ... e o perfil que troca sozinho (profiles-auto.ps1)
@@ -217,6 +218,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'wallpaper.ps1')   # vidro fosco: papel de parede da tela do notch, pequeno e em memória (só com o Vidro ligado nos Ajustes)
 . (Join-Path $PSScriptRoot 'ask-keys.ps1')   # atalhos do cartão do Claude: Ctrl+Alt+Enter permite, Ctrl+Alt+Backspace nega (a interface decide; usa o mic-key.cs)
 . (Join-Path $PSScriptRoot 'game-key.ps1')   # atalho do Modo Jogo: Ctrl+Alt+J duas vezes liga (RegisterHotKey do mic-key.cs; só liga, nunca desliga)
+. (Join-Path $PSScriptRoot 'game-ask.ps1')   # cartão "Vai jogar?": a janela da FACEIT vai para a frente com o Modo Jogo desligado (leitura do StateWatch; nunca liga sozinho)
 . (Join-Path $PSScriptRoot 'windows-focus.ps1')   # Foco do Windows (só leitura): a interface silencia o notch enquanto ele está ligado
 . (Join-Path $PSScriptRoot 'tray.ps1')     # bandeja do Windows: ícones e ações (Apps › Segundo plano)
 . (Join-Path $PSScriptRoot 'system-icons.ps1')   # ícones do sistema: remover hardware com segurança e microfone/câmera em uso
@@ -283,7 +285,7 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
     if (Test-ModuleBlocked ([string]$msg.type)) { return }   # módulo desligado nos Ajustes (modules.ps1)
     if ($msg.type -in $PHONE_WATCH_TYPES -and $msg.on -is [bool]) { $msg.on = Resolve-WatchFlag ([string]$msg.type) 'ui' $msg.on }   # vigia da interface + vigia do celular (phone-mirror.ps1): sem celular é o mesmo valor
     switch ($msg.type) {
-        'ready'      { $script:uiReady = $true; $script:wakeAckOn = [bool]$msg.wakeAck; Set-WindowsWatch $false; Clear-DockThumbs; Clear-NotificationBadges; Reset-NotificationList; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Set-WinKeyDigitSlots 0; Sync-WinKey; Sync-KeyOsd; Sync-MicKey -Force; Stop-AskKeys; Sync-AskKeys -Force; Sync-GameKey; Stop-Screenshots; Sync-Screenshots -Force; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Sync-TraySpy; Send-Capabilities; Sync-NotchModules -Force; Sync-Phone; Send-Phone -Force; Send-RemotePower; Start-Integration; Start-DockWatch; Start-NekoSkinsWatch; if (Test-SurfaceItemOn 'system') { Send-MiniSystem }; if (Test-SurfaceItemOn 'battery') { Send-MiniPower } }
+        'ready'      { $script:uiReady = $true; $script:wakeAckOn = [bool]$msg.wakeAck; Set-WindowsWatch $false; Clear-DockThumbs; Clear-NotificationBadges; Reset-NotificationList; Send-ToUi @{ type = 'hello'; version = $VERSION; webview = $script:core.Environment.BrowserVersionString; dpi = $script:scale }; Send-WinKeyState -Force; Set-WinKeyDigitSlots 0; Sync-WinKey; Sync-KeyOsd; Sync-MicKey -Force; Stop-AskKeys; Sync-AskKeys -Force; Sync-GameKey; Sync-GameAsk; Stop-Screenshots; Sync-Screenshots -Force; Update-Claude -Force; Reset-MediaCache; Update-Media; $script:gameOn = $null; if ($script:stateWatch) { Update-ScreenState }; Send-NotchSettings; Send-Placement -Force; Send-Screens -Force; Send-PromptQueue; Send-Agenda; Send-Battery; Sync-TraySpy; Send-Capabilities; Sync-NotchModules -Force; Sync-Phone; Send-Phone -Force; Send-RemotePower; Start-Integration; Start-DockWatch; Start-NekoSkinsWatch; if (Test-SurfaceItemOn 'system') { Send-MiniSystem }; if (Test-SurfaceItemOn 'battery') { Send-MiniPower } }
         'bounds'     { Set-HitRegion $msg.x $msg.y $msg.w $msg.h $msg.rects -Surface ([string]$msg.surface); Test-DockThumbsInRegion ([string]$msg.surface) }   # surface 'dock' = janela do dock (sem o campo: a principal)
         'ping'       { Send-ToUi @{ type = 'pong'; id = $msg.id } }
         'awake'      { Receive-UiAwake ([int]$msg.id) }   # o primeiro quadro depois do wake foi desenhado (sleep.ps1)
@@ -432,6 +434,7 @@ $win.Add_Loaded({
     try {
         Start-ClaudeWatchers   # modules.ps1
         $script:stateWatch  = New-Object Notch2.StateWatch($GAME_FLAG, $HEARTBEAT, $win.Dispatcher, [Action]{ Update-ScreenState })
+        Initialize-GameAsk   # a FACEIT que já está na frente agora não pergunta (game-ask.ps1)
         # Atalho "Notch" com -Reabrir: outra instância gravou reabrir.pedido e espera esta fechar
         $script:reopenWatch = New-Object Notch2.FolderWatch($DATA, 'reabrir.pedido', $false, $win.Dispatcher, [Action]{
             if ([IO.File]::Exists($REOPEN_FLAG)) { Write-NotchLog 'Reabrir: fechando para abrir de novo'; $win.Close() }

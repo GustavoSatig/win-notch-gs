@@ -98,6 +98,17 @@ namespace Notch2 {
         /// <summary>Verdadeiro enquanto algum anti-cheat está aberto. Conferido a cada 5 s na thread da vigia; o host só é chamado quando muda</summary>
         public bool AnticheatOn { get; private set; }
         private const int ANTICHEAT_EVERY_S = 5;
+        /// <summary>Nome do processo (sem .exe) do app da FACEIT; comparação exata. O host de teste pode trocar. `faceitclient` e `faceitservice` (anti-cheat) e `FACEIT-launcher` não contam</summary>
+        public volatile string LauncherName = "faceit";
+        /// <summary>Nome do processo (sem .exe) do jogo; comparação exata</summary>
+        public volatile string GameExeName = "cs2";
+        /// <summary>Verdadeiro enquanto o app da FACEIT está na lista de processos. Só vira falso depois de sumir em duas leituras seguidas (10 s): o app que reinicia sozinho não conta como fechado</summary>
+        public bool LauncherOn { get; private set; }
+        /// <summary>Verdadeiro quando a janela em primeiro plano (na última leitura de 5 s) é de um processo do app da FACEIT. Só pid e nome do exe pelo snapshot: sem handle no processo, sem título de janela</summary>
+        public bool LauncherFront { get; private set; }
+        /// <summary>Verdadeiro enquanto o jogo (cs2) está na lista de processos</summary>
+        public bool GameExeOn { get; private set; }
+        private int launcherMisses;   // leituras seguidas sem o app da FACEIT na lista
         // Lista de processos pelo snapshot do toolhelp (só nome do exe): bem mais leve que Process.GetProcesses, que lê também threads e memória
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct PROCESSENTRY32 {
@@ -109,9 +120,15 @@ namespace Notch2 {
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32FirstW(IntPtr snap, ref PROCESSENTRY32 e);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32NextW(IntPtr snap, ref PROCESSENTRY32 e);
         [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-        private bool ReadAnticheat() {
+        // Um snapshot só para tudo (anti-cheat, app da FACEIT, janela da frente é da FACEIT, jogo): lê só o nome do exe e o pid de cada processo.
+        // Nenhum handle em processo de jogo, da FACEIT ou de anti-cheat: nada de OpenProcess, Process.GetProcessById ou MainModule.
+        // false = o snapshot falhou (as leituras novas ficam como estavam; o anti-cheat vale falso, como sempre valeu)
+        private bool ReadProcesses(out bool anticheat, out bool launcher, out bool launcherFront, out bool gameExe) {
+            anticheat = false; launcher = false; launcherFront = false; gameExe = false;
+            uint frontPid = 0;
+            try { GetWindowThreadProcessId(GetForegroundWindow(), out frontPid); } catch { frontPid = 0; }
             string[] names = Anticheats;
-            if (names == null || names.Length == 0) return false;
+            string launcherName = LauncherName, gameName = GameExeName;
             IntPtr snap = CreateToolhelp32Snapshot(2, 0);   // 2 = TH32CS_SNAPPROCESS
             if (snap == IntPtr.Zero || snap == new IntPtr(-1)) return false;
             try {
@@ -121,11 +138,25 @@ namespace Notch2 {
                     string exe = e.szExeFile;
                     if (exe == null) continue;
                     if (exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) exe = exe.Substring(0, exe.Length - 4);
-                    foreach (string n in names) if (string.Equals(exe, n, StringComparison.OrdinalIgnoreCase)) return true;
+                    if (!anticheat && names != null) foreach (string n in names) if (string.Equals(exe, n, StringComparison.OrdinalIgnoreCase)) { anticheat = true; break; }
+                    if (string.Equals(exe, launcherName, StringComparison.OrdinalIgnoreCase)) { launcher = true; if (frontPid != 0 && e.th32ProcessID == frontPid) launcherFront = true; }
+                    else if (string.Equals(exe, gameName, StringComparison.OrdinalIgnoreCase)) gameExe = true;
                 }
             } catch { } finally { CloseHandle(snap); }
-            return false;
+            return true;
         }
+        // Lê e aplica as leituras novas. O anti-cheat sai como sempre; o app da FACEIT só some depois de duas leituras seguidas sem ele
+        private bool ReadProcessState() {
+            bool anticheat, launcher, front, gameExe;
+            bool ok = ReadProcesses(out anticheat, out launcher, out front, out gameExe);
+            if (ok) {
+                if (launcher) launcherMisses = 0; else if (launcherMisses < 2) launcherMisses++;
+                bool launcherOn = launcher || (launcherMisses < 2 && LauncherOn);
+                nextLauncherOn = launcherOn; nextLauncherFront = front && launcher; nextGameExeOn = gameExe;
+            } else { nextLauncherOn = LauncherOn; nextLauncherFront = LauncherFront; nextGameExeOn = GameExeOn; }
+            return anticheat;
+        }
+        private bool nextLauncherOn, nextLauncherFront, nextGameExeOn;   // a leitura mais nova, ainda não publicada
         /// <summary>Verdadeiro enquanto o app que estava em tela cheia (jogo) saiu pelo alt-tab e está minimizado esperando a volta.
         /// O notch não devolve a reserva do dock nesse tempo: com ela ativa na hora em que o jogo volta e troca a resolução,
         /// a janela dele fica maior que a tela e o mouse sai deslocado</summary>
@@ -148,7 +179,8 @@ namespace Notch2 {
             this.gameFlag = gameFlag; this.heartbeat = heartbeat; this.dispatcher = dispatcher; this.onChange = onChange;
             GameOn = File.Exists(gameFlag);
             DisplayKey = ReadDisplayKey();
-            AnticheatOn = ReadAnticheat();
+            AnticheatOn = ReadProcessState();
+            LauncherOn = nextLauncherOn; LauncherFront = nextLauncherFront; GameExeOn = nextGameExeOn;
             Beat();
             timer = new Timer(_ => Tick(), null, 1000, 1000);
         }
@@ -167,9 +199,15 @@ namespace Notch2 {
             string display = ReadDisplayKey();
             bool parked = UpdatePark(fs);
             bool anticheat = AnticheatOn;
-            if (ticks % ANTICHEAT_EVERY_S == 0) anticheat = ReadAnticheat();
-            if (fs == Fullscreen && game == GameOn && display == DisplayKey && parked == Parked && anticheat == AnticheatOn) return;
+            bool launcherOn = LauncherOn, launcherFront = LauncherFront, gameExeOn = GameExeOn;
+            if (ticks % ANTICHEAT_EVERY_S == 0) {
+                anticheat = ReadProcessState();
+                launcherOn = nextLauncherOn; launcherFront = nextLauncherFront; gameExeOn = nextGameExeOn;
+            }
+            if (fs == Fullscreen && game == GameOn && display == DisplayKey && parked == Parked && anticheat == AnticheatOn
+                && launcherOn == LauncherOn && launcherFront == LauncherFront && gameExeOn == GameExeOn) return;
             Fullscreen = fs; GameOn = game; DisplayKey = display; Parked = parked; AnticheatOn = anticheat;
+            LauncherOn = launcherOn; LauncherFront = launcherFront; GameExeOn = gameExeOn;
             dispatcher.BeginInvoke(onChange);
         }
         // Decide se o app que estava em tela cheia está "estacionado" (minimizado esperando a volta). Chamada a cada 1 s,

@@ -53,6 +53,7 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   wallpaper: 'skip', // papel de parede do vidro: é do PC (a imagem `wallpaper:` também não é espelhada; phone-mirror.ps1)
   keyOsd: 'skip',
   gameKey: 'skip',
+  gameAsk: 'skip', // cartão "Vai jogar?" da FACEIT do PC: nada vai ao celular
   micKey: 'skip',
   micState: 'skip',
   askKey: 'skip',

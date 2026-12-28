@@ -349,6 +349,7 @@ function New-SettingsFile($ctx, [string]$version) {
         }
         foreach ($key in 'desligarWSL', 'avellTurbo', 'pausarFpsComAnticheat') { $game[$key] = ConvertTo-ExtraBool (Get-ExtraProp $ctx.game $key) $false }
         $game['atalho'] = ConvertTo-ExtraBool (Get-ExtraProp $ctx.game 'atalho') $true   # atalho Ctrl+Alt+J: ausente = ligado
+        $game['perguntarFaceit'] = ConvertTo-ExtraBool (Get-ExtraProp $ctx.game 'perguntarFaceit') $true   # cartão "Vai jogar?": ausente = ligado
         $open = Get-ExtraProp $ctx.game 'abrirApps'
         $game['abrirApps'] = [object[]]@(foreach ($entry in @($open)) {
             if (-not (Test-SettingsFileApp $entry)) { continue }
@@ -587,6 +588,14 @@ function Read-SettingsImportGame($raw, $ctx, $skips) {
         $old = ConvertTo-ExtraBool (Get-ExtraProp $ctx.game 'atalho') $true
         $msg['hotkey'] = $value
         if ($value -ne $old) { [void]$changes.Add("Atalho do Modo Jogo (Ctrl+Alt+J): $(Get-SettingsFileValueText 'atalho' $old) $([char]0x2192) $(Get-SettingsFileValueText 'atalho' $value)") }
+    }
+    # Cartão "Vai jogar?": mesma regra do atalho (a mensagem sem askFaceit mantém o salvo)
+    if (Test-StyleKey $raw 'perguntarFaceit') {
+        $value = Get-ExtraProp $raw 'perguntarFaceit'
+        if ($value -isnot [bool]) { return $null }
+        $old = ConvertTo-ExtraBool (Get-ExtraProp $ctx.game 'perguntarFaceit') $true
+        $msg['askFaceit'] = $value
+        if ($value -ne $old) { [void]$changes.Add("Perguntar ao abrir a FACEIT: $(Get-SettingsFileValueText 'perguntarFaceit' $old) $([char]0x2192) $(Get-SettingsFileValueText 'perguntarFaceit' $value)") }
     }
     if (Test-StyleKey $raw 'abrirApps') {
         $open = Get-ExtraProp $raw 'abrirApps'

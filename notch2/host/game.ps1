@@ -2,6 +2,7 @@
 # Expõe:     $PROTECTED, $BACKGROUND, Test-Protected (o background.ps1 também usa), Send-GameConfig, Save-GameConfig
 # Mensagens: gameConfig, gameConfigSave
 # Atalho do Modo Jogo (game-key.ps1): config modoJogo › atalho (booleano, ausente = ligado) <-> gameConfig › hotkey { on, taken } (ausente = sem atalho neste host) e gameConfigSave › hotkey (ausente = mantém)
+# Cartão "Vai jogar?" (game-ask.ps1): config modoJogo › perguntarFaceit (booleano, ausente = ligado) <-> gameConfig › askFaceit (booleano; ausente = sem o cartão neste host) e gameConfigSave › askFaceit (ausente = mantém)
 # ---------- MODO JOGO E TELA CHEIA ----------
 # Config do Modo Jogo (config.json, seção modoJogo) editada pela interface
 # Tela cheia (jogo, vídeo): o notch some e volta quando sai da tela cheia
@@ -164,6 +165,11 @@ function Send-GameConfig {
     $hotkey = $null
     if (Get-Command Get-GameKeyInfo -ErrorAction SilentlyContinue) { $hotkey = Get-GameKeyInfo }
     if ($hotkey) { $message.hotkey = $hotkey }
+    # Cartão "Vai jogar?" (game-ask.ps1): ausente = este host não tem o cartão e a tela esconde a linha
+    if (Get-Command Get-GameAskInfo -ErrorAction SilentlyContinue) {
+        $askFaceit = Get-GameAskInfo
+        if ($null -ne $askFaceit) { $message.askFaceit = [bool]$askFaceit }
+    }
     Send-ToUi $message
 }
 
@@ -188,10 +194,13 @@ function Save-GameConfig($msg) {
     }
     # Atalho Ctrl+Alt+J: sem hotkey (booleano) na mensagem, mantém o salvo (ausente = ligado); a passagem direta abaixo leva a chave
     if ($msg.hotkey -is [bool]) { $section['atalho'] = [bool]$msg.hotkey }
+    # Cartão "Vai jogar?": sem askFaceit (booleano) na mensagem, mantém o salvo (ausente = ligado)
+    if ($msg.askFaceit -is [bool]) { $section['perguntarFaceit'] = [bool]$msg.askFaceit }
     # Campo que este código não conhece (versão nova, edição à mão) passa direto
     if ($cfg) { foreach ($p in $cfg.PSObject.Properties) { if (-not $section.Contains($p.Name)) { $section[$p.Name] = $p.Value } } }
     Save-NoteConfigSection 'modoJogo' $section
     $script:anticheatPause = [bool]$msg.anticheatPause
     Update-FpsNeed
     if (Get-Command Sync-GameKey -ErrorAction SilentlyContinue) { Sync-GameKey }   # liga ou solta o atalho conforme o ajuste (game-key.ps1)
+    if (Get-Command Sync-GameAsk -ErrorAction SilentlyContinue) { Sync-GameAsk }   # desligar o ajuste tira o cartão da tela (game-ask.ps1)
 }

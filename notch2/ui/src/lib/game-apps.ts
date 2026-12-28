@@ -56,6 +56,10 @@ export function normalizeGameConfig(raw: GameConfig): GameConfigState {
   // Atalho: só vale um objeto com `on` booleano (o PowerShell 5.1 escreve {} no lugar de null); qualquer outra coisa = o host não tem o atalho
   const hotkey: unknown = rawHotkey
   if (isObj(hotkey) && typeof hotkey.on === 'boolean') state.hotkey = { on: hotkey.on, taken: hotkey.taken === true }
+  // Cartão "Vai jogar?": só vale um booleano de verdade (o PowerShell 5.1 escreve {} no lugar de null); qualquer outra coisa = o host não tem o cartão
+  const askFaceit: unknown = raw.askFaceit
+  if (typeof askFaceit === 'boolean') state.askFaceit = askFaceit
+  else delete state.askFaceit
   return state
 }
 
@@ -65,11 +69,22 @@ export function normalizeGameConfig(raw: GameConfig): GameConfigState {
  */
 export function gameSavePlan(current: GameConfigState | null, next: GameSettings, open?: GameOpenApp[]): { message: GameSettings; apply: (c: GameConfigState) => GameConfigState } {
   const list = open ?? current?.openApps ?? []
-  const { hotkey, ...fields } = next
+  const { hotkey, askFaceit, ...fields } = next
   const hotkeyOn = current?.hotkey && typeof hotkey === 'boolean' ? hotkey : undefined
-  const body: GameSettings = hotkeyOn === undefined ? fields : { ...fields, hotkey: hotkeyOn }
+  const askOn = typeof current?.askFaceit === 'boolean' && typeof askFaceit === 'boolean' ? askFaceit : undefined
+  const body: GameSettings = {
+    ...fields,
+    ...(hotkeyOn === undefined ? {} : { hotkey: hotkeyOn }),
+    ...(askOn === undefined ? {} : { askFaceit: askOn }),
+  }
   const message: GameSettings = current?.canOpenApps ? { ...body, openApps: list.map((a) => a.id) } : body
-  const apply = (c: GameConfigState): GameConfigState => ({ ...c, ...fields, openApps: list, ...(c.hotkey && hotkeyOn !== undefined ? { hotkey: { ...c.hotkey, on: hotkeyOn } } : {}) })
+  const apply = (c: GameConfigState): GameConfigState => ({
+    ...c,
+    ...fields,
+    openApps: list,
+    ...(c.hotkey && hotkeyOn !== undefined ? { hotkey: { ...c.hotkey, on: hotkeyOn } } : {}),
+    ...(typeof c.askFaceit === 'boolean' && askOn !== undefined ? { askFaceit: askOn } : {}),
+  })
   return { message, apply }
 }
 
@@ -81,6 +96,10 @@ export function gameHotkeyDetail(hotkey: GameHotkey): { text: string; warn: bool
   // Só o ajuste ligado pode estar em conflito: desligado, a tecla nem é pedida ao Windows
   return hotkey.on && hotkey.taken ? { text: GAME_HOTKEY_TAKEN, warn: true } : { text: GAME_HOTKEY_DETAIL, warn: false }
 }
+
+/** A linha do ajuste "Perguntar ao abrir a FACEIT" (Controle › Modo Jogo); o texto longo vai na dica da linha compacta */
+export const GAME_ASK_LABEL = 'Perguntar ao abrir a FACEIT'
+export const GAME_ASK_DETAIL = 'Mostra "Vai jogar?" quando a FACEIT vem para a frente'
 
 /** É o Counter-Strike 2 (abrir por aqui joga sem o anti-cheat da FACEIT) */
 export const isCs2 = (id: string) => id.toLowerCase() === CS2_ID

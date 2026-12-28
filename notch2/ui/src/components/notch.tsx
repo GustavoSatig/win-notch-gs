@@ -76,6 +76,8 @@ import { newsFree } from '../lib/whats-new'
 import { WhatsNewCard } from './whats-new'
 import { useScreenshot } from '../hooks/use-screenshot'
 import { ScreenshotCard } from './screenshot-card'
+import { useGameAsk } from '../hooks/use-game-ask'
+import { GameAskCard } from './game-ask-card'
 import { useRemotePower } from '../hooks/use-remote-power'
 import { useAltTab } from '../hooks/use-alt-tab'
 import { useWake } from '../hooks/use-wake'
@@ -451,6 +453,7 @@ export function Notch() {
   const scriptNotice = useScriptNotice(entryState) // aviso vindo de script (API local): cartão de 6 s e uma linha no sino
   const whatsNew = useWhatsNew(capabilities) // o notch foi atualizado: cartão de 30 s, uma vez por versão, e uma linha no sino
   const screenshot = useScreenshot(canScreenshots(capabilities) && settings.screenshotCard) // print novo: cartão de 8 s, sem som; responde a um gesto, então não passa pelo entry-delivery
+  const gameAsk = useGameAsk(canGame && !game) // a FACEIT veio para a frente: "Vai jogar?" por 12 s, sem som; nunca liga sozinho e responde a um gesto, então não passa pelo entry-delivery
   const appClose = usePhoneAppClose() // celular pediu para fechar um app do PC: mesmo cartão de 3 s (nome só em memória)
   const lastAsk = useRef<string | undefined>(undefined)
   const { items: queue, targets: queueTargetList, sent: queueSent, dismissSent, actions: queueActions } = useQueue()
@@ -514,6 +517,7 @@ export function Notch() {
     keyOsd: Boolean(keyOsd),
     phoneClip: Boolean(phoneClip),
     screenshot: screenshot.shot !== null,
+    gameAsk: gameAsk.ask !== null,
     battery: Boolean(batteryAlert),
     usage: Boolean(usageAlert),
     summary: Boolean(summary),
@@ -791,7 +795,7 @@ export function Notch() {
   )
 
   // Cartão que aparece sozinho: os botões só aceitam clique CARD_ARM_MS depois (o clique que já vinha não cai em "Permitir")
-  const armKey = card && SELF_CARDS.includes(card) ? `${card}|${ask?.id ?? ''}|${donePeek ?? ''}|${reminders.shown?.id ?? ''}|${card === 'screenshot' ? (screenshot.shot?.id ?? '') : ''}` : ''
+  const armKey = card && SELF_CARDS.includes(card) ? `${card}|${ask?.id ?? ''}|${donePeek ?? ''}|${reminders.shown?.id ?? ''}|${card === 'screenshot' ? (screenshot.shot?.id ?? '') : ''}|${card === 'gameAsk' ? gameAsk.seq : ''}` : ''
   const [armedKey, setArmedKey] = useState('')
   useEffect(() => {
     if (!armKey) return
@@ -1246,6 +1250,7 @@ export function Notch() {
     volume: shows('volume') && keyOsd && <KeyOsd info={keyOsd} />,
     phoneClip: shows('phoneClip') && phoneClip && <PhoneClipCard item={phoneClip} />,
     screenshot: shows('screenshot') && screenshot.shot && <ScreenshotCard shot={screenshot.shot} card={screenshot} phoneEnabled={settings.phone.enabled} discreet={quiet.discreet} />,
+    gameAsk: shows('gameAsk') && gameAsk.ask && <GameAskCard ask={gameAsk.ask} card={gameAsk} />,
     meeting: shows('meeting') && meetingAlert && <MeetingPeek alert={meetingAlert} onJoin={agendaActions.joinCall} onClose={dismissMeeting} />,
     reminder: shows('reminder') && reminders.shown && <ReminderPeek reminder={reminders.shown} discreet={quiet.discreet} onSnooze={(minutes) => reminders.snooze(reminders.shown!.id, minutes)} onDone={() => reminders.done(reminders.shown!.id)} />,
     battery: shows('battery') && batteryAlert && <BatteryPeek device={batteryAlert} onClose={dismissBattery} />,

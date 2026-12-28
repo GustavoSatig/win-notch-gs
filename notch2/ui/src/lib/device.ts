@@ -62,6 +62,8 @@ export interface GameSettings {
   openApps?: string[]
   /** atalho Ctrl+Alt+J ligado (ausente = o host mantém o salvo; a tela só manda se o host mandou `hotkey` no gameConfig) */
   hotkey?: boolean
+  /** cartão "Vai jogar?" ligado (ausente = o host mantém o salvo; a tela só manda se o host mandou `askFaceit` no gameConfig) */
+  askFaceit?: boolean
 }
 
 /** Atalho Ctrl+Alt+J como o host conta (gameConfig › hotkey). taken = outro programa já usa a combinação (o Windows recusou) */

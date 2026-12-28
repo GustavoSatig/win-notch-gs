@@ -95,7 +95,8 @@ export interface ShotCountdown {
   stop: () => void
 }
 
-export function createShotCountdown(onEnd: () => void): ShotCountdown {
+/** `cardMs` = quanto o cartão fica a cada `restart` (o padrão é o do print; o cartão "Vai jogar?" usa o dele) */
+export function createShotCountdown(onEnd: () => void, cardMs: number = SHOT_CARD_MS): ShotCountdown {
   let mode: 'off' | 'counting' | 'finishing' = 'off'
   let timer: ReturnType<typeof setTimeout> | undefined
   let endsAt = 0
@@ -112,9 +113,9 @@ export function createShotCountdown(onEnd: () => void): ShotCountdown {
   return {
     restart: () => {
       mode = 'counting'
-      left = SHOT_CARD_MS
+      left = cardMs
       if (over) clearTimeout(timer)
-      else run(SHOT_CARD_MS)
+      else run(cardMs)
     },
     finish: (ms) => {
       mode = 'finishing'

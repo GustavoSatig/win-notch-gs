@@ -1,6 +1,6 @@
 # Jogo › Cartão "Vai jogar?"
 
-**Estado:** plano fechado em 27/12/2026 com o ok do Gustavo. Fase única, tamanho M. Executora: `Hub - notch #152`. `PREVIEW_SLOT=152`.
+> **Estado (27/12/2026): feito.** Falta o teste do Gustavo com a FACEIT aberta. Registro: `docs/feito.md`.
 
 ## 1. O que é
 Quando a janela da FACEIT vem para a frente e o Modo Jogo está desligado, o notch mostra o cartão **"Vai jogar?"** com **[Ligar Modo Jogo]** e **×**. Nunca liga sozinho: a lista dele fecha o Claude e o VS Code, e ligar sem perguntar pode perder trabalho.

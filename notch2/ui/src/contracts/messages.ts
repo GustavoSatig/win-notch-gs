@@ -153,6 +153,8 @@ export type HostMessage =
   | { type: 'keyOsd'; kind: 'volume' | 'mute'; value: number; muted: boolean; source?: 'wheel' }
   /** atalho do Modo Jogo (Ctrl+Alt+J, dois apertos; só no Windows, game-key.ps1). ask = 1º aperto ("aperte de novo"), start = 2º aperto (ligando). apps = quantos apps o Modo Jogo fecha, no máximo (soma das duas listas salvas). Evento: atrasada não serve (entra em SLEEP_EVENT_TYPES do host). Não vai ao celular */
   | { type: 'gameKey'; phase: 'ask' | 'start'; apps: number }
+  /** cartão "Vai jogar?" (só no Windows, game-ask.ps1): a janela da FACEIT veio para a frente com o Modo Jogo desligado. show true = mostrar (uma vez por abertura da FACEIT); false = sumir (começou uma pausa: Modo Jogo, anti-cheat, cs2, tela cheia, jogo minimizado, ajuste desligado). apps = quantos apps o Modo Jogo fecha, no máximo (a conta do Ctrl+Alt+J). O botão do cartão manda o mesmo gameMode on da aba Controle. Não vai ao celular */
+  | { type: 'gameAsk'; show: boolean; apps: number }
   | { type: 'winKeyState'; state: WinKeyState; reason: WinKeyReason | null }
   /** mudo do microfone do sistema (capacidade micKey): o host leu o estado de verdade (depois de reler, se foi ele quem mudou). muted null = sem microfone; source key/command mostram o aviso, system só atualiza o chip */
   | { type: 'micState'; muted: boolean | null; source: MicSource }

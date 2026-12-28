@@ -5,7 +5,7 @@ import type { Layout, LayoutVariants } from './settings'
 /** Base: Neko pendurado ou sentado | faixa (notch fechado) | dock | linha fina (Modo fino, só no Modo Notch) */
 export type RestKind = 'neko' | 'strip' | 'dock' | 'thin'
 /** Cartão: aviso, menu ou painel (no Modo Notch é a própria caixa do notch; no Modo Dock fica em cima do dock) */
-export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'reminder' | 'sent' | 'focus' | 'held' | 'vpnGame' | 'volume' | 'phoneClip' | 'screenshot' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'altTab' | 'screenView' | 'shortcut' | 'scriptNotice' | 'news' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'dockOverflow' | 'appPeek' | 'panel'
+export type CardKind = 'permission' | 'question' | 'done' | 'meeting' | 'reminder' | 'sent' | 'focus' | 'held' | 'vpnGame' | 'volume' | 'phoneClip' | 'screenshot' | 'gameAsk' | 'battery' | 'usage' | 'summary' | 'printer' | 'remotePower' | 'altTab' | 'screenView' | 'shortcut' | 'scriptNotice' | 'news' | 'phoneInbox' | 'menu' | 'appMenu' | 'trayMenu' | 'powerMenu' | 'dockOverflow' | 'appPeek' | 'panel'
 /** Aviso de baixa prioridade que no Modo Dock vira um trecho ao lado do Neko (o dock continua na tela) */
 export type DockNoticeKind = 'vpnGame' | 'done' | 'sent' | 'battery' | 'usage' | 'summary' | 'printer'
 
@@ -51,6 +51,8 @@ export interface SurfaceInput {
   phoneClip: boolean
   /** um print novo virou cartão (8 s): responde a um gesto da pessoa, então aparece também no Modo fino, em chamada (sem miniatura) e em silêncio. Não aparece no Modo Jogo */
   screenshot: boolean
+  /** a janela da FACEIT veio para a frente com o Modo Jogo desligado: o cartão "Vai jogar?" (12 s, [Ligar Modo Jogo] e ×). Responde a um gesto da pessoa (abrir a FACEIT), então aparece também no Modo fino, em chamada (sem nada além da contagem de apps) e em silêncio. Não aparece no Modo Jogo. Fica logo abaixo do print na prioridade */
+  gameAsk: boolean
   battery: boolean
   usage: boolean
   summary: boolean
@@ -90,7 +92,7 @@ export interface Surface {
  * Modo fino e silêncio (`quiet`: chamada, silêncio manual, foco): os avisos de baixa prioridade (terminou, fila mandada, bateria, uso da IA, resumo da partida, impressora, aviso de script e novidades) nem entram na disputa por
  * cartão e pelo trecho ao lado do Neko no Modo Dock. Bateria, uso e impressora já ficam no sino; com o celular, "terminou" vira push (ponte, só com o fino ligado).
  * Em silêncio só esses avisos somem: o pedido e a pergunta do Claude continuam (em chamada, só com a ferramenta e o projeto, porque a tela pode estar compartilhada; isso é do `discreet`, não daqui).
- * Continuam: pedido e pergunta do Claude, reunião, lembrete, foco, volume, menus, painel, energia pedida pelo celular, tela vista, texto e arquivo do celular, print, atalho do celular e a prévia do dock.
+ * Continuam: pedido e pergunta do Claude, reunião, lembrete, foco, volume, menus, painel, energia pedida pelo celular, tela vista, texto e arquivo do celular, print, "Vai jogar?" da FACEIT, atalho do celular e a prévia do dock.
  * O cartão `held` também sai da disputa nos dois casos: no Modo fino porque os avisos ficam no sino, em silêncio porque ainda não acabou.
  */
 function hushed(i: SurfaceInput): SurfaceInput {
@@ -98,9 +100,9 @@ function hushed(i: SurfaceInput): SurfaceInput {
 }
 
 /** Cartões que aparecem sozinhos (sem clique): os botões só respondem CARD_ARM_MS depois de aparecer */
-export const SELF_CARDS: readonly CardKind[] = ['permission', 'question', 'done', 'meeting', 'reminder', 'focus', 'held', 'screenView', 'phoneInbox', 'screenshot', 'news']
+export const SELF_CARDS: readonly CardKind[] = ['permission', 'question', 'done', 'meeting', 'reminder', 'focus', 'held', 'screenView', 'phoneInbox', 'screenshot', 'gameAsk', 'news']
 
-// Cartão: contagem de energia do celular (vence tudo: é o único jeito de cancelar na tela) > faixa do Alt+Tab (o Alt está segurado agora) > menus (só sem pedido do Claude) > painel (com o volume numa faixa por cima) > pergunta/permissão (fora do Modo Jogo) > teclas de volume > texto do celular copiado > print (fora do Modo Jogo) > o que o celular mandou (link ou arquivo) > terminou > reunião > lembrete (fora do Modo Jogo) > fila mandada >
+// Cartão: contagem de energia do celular (vence tudo: é o único jeito de cancelar na tela) > faixa do Alt+Tab (o Alt está segurado agora) > menus (só sem pedido do Claude) > painel (com o volume numa faixa por cima) > pergunta/permissão (fora do Modo Jogo) > teclas de volume > texto do celular copiado > print (fora do Modo Jogo) > "Vai jogar?" da FACEIT (fora do Modo Jogo) > o que o celular mandou (link ou arquivo) > terminou > reunião > lembrete (fora do Modo Jogo) > fila mandada >
 // foco acabou > avisos retidos no silêncio > VPN ligada no Modo Jogo (só no Modo Notch) > atalho do celular > aviso de script (fora do Modo Jogo) > prévia das janelas de um app (só no Modo Dock) > bateria, uso, resumo e impressora (no Modo Dock esses quatro viram trecho ao lado do Neko; "terminou" sem próximo também) > celular vendo a tela > novidades da versão (fora do Modo Jogo)
 function resolveCard(i: SurfaceInput): CardKind | null {
   const dock = i.layout === 'dock'
@@ -117,6 +119,7 @@ function resolveCard(i: SurfaceInput): CardKind | null {
   if (i.keyOsd) return 'volume'
   if (i.phoneClip) return 'phoneClip'
   if (i.screenshot && !i.game) return 'screenshot'
+  if (i.gameAsk && !i.game) return 'gameAsk'
   if (i.phoneInbox) return 'phoneInbox'
   if (!i.game && i.done !== 'none' && !(dock && i.done === 'plain')) return 'done'
   if (i.meeting) return 'meeting'

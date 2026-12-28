@@ -1,9 +1,9 @@
 import { useEffect, useState, type RefObject } from 'react'
-import { AppWindow, ChevronLeft, Cog, Gauge, Keyboard, LoaderCircle, ShieldCheck, Terminal, TriangleAlert, Zap } from 'lucide-react'
+import { AppWindow, ChevronLeft, Cog, Gamepad2, Gauge, Keyboard, LoaderCircle, ShieldCheck, Terminal, TriangleAlert, Zap } from 'lucide-react'
 import { OptionRow, Switch } from './option-row'
 import { GameOpenList } from './game-open-list'
 import { useGameConfig } from '../hooks/use-game'
-import { GAME_HOTKEY_LABEL, gameHotkeyDetail, isCs2 } from '../lib/game-apps'
+import { GAME_ASK_DETAIL, GAME_ASK_LABEL, GAME_HOTKEY_LABEL, gameHotkeyDetail, isCs2 } from '../lib/game-apps'
 import type { GameApp, GameSettings } from '../lib/device'
 
 type GameTab = 'close' | 'open'
@@ -37,9 +37,12 @@ export function GameConfigView({ images, onBack, escRef }: { images: ReadonlyMap
         avellTurbo: config.avellTurbo,
         anticheatPause: config.anticheatPause,
         ...(config.hotkey ? { hotkey: config.hotkey.on } : {}), // sem `hotkey` do host, o campo nem vai (o host mantém o salvo)
+        ...(typeof config.askFaceit === 'boolean' ? { askFaceit: config.askFaceit } : {}), // idem para o cartão "Vai jogar?"
       }
     : null
   const hotkeyDetail = config?.hotkey ? gameHotkeyDetail(config.hotkey) : null
+  // Com a linha "Perguntar ao abrir a FACEIT" são cinco: o atalho (sem conflito), o novo e o pé ficam mais enxutos para a coluna caber sem rolar no tamanho M
+  const crowded = settings?.askFaceit !== undefined
   const listOf = (app: GameApp) => (app.kind === 'window' ? 'closeApps' : 'killApps')
   const marked = (app: GameApp) => Boolean(settings?.[listOf(app)].includes(app.process))
   const toggleApp = (app: GameApp) => {
@@ -112,8 +115,8 @@ export function GameConfigView({ images, onBack, escRef }: { images: ReadonlyMap
           )}
         </section>
 
-        {/* com a linha do atalho são quatro: menos respiro (snug) para caber sem rolar */}
-        <section data-part="game-right" className="card notch-scroll flex min-h-0 min-w-0 flex-col gap-1 overflow-y-auto py-3">
+        {/* com a linha do atalho são quatro: menos respiro (snug) para caber sem rolar. Com a do cartão "Vai jogar?" são cinco: o atalho (sem conflito) e o cartão viram linhas compactas (a explicação vai na dica) e o pé encurta */}
+        <section data-part="game-right" data-crowded={crowded || undefined} className={`card notch-scroll flex min-h-0 min-w-0 flex-col gap-1 overflow-y-auto ${crowded ? 'py-2.5' : 'py-3'}`}>
           {config?.hasAvell !== false && (
             <OptionRow
               icon={<Zap size={15} />}
@@ -151,15 +154,29 @@ export function GameConfigView({ images, onBack, escRef }: { images: ReadonlyMap
                 detail={hotkeyDetail.text}
                 warn={hotkeyDetail.warn}
                 snug
+                compact={crowded && !hotkeyDetail.warn}
                 on={Boolean(settings.hotkey)}
                 disabled={false}
                 onToggle={() => save({ ...settings, hotkey: !settings.hotkey })}
               />
             </div>
           )}
+          {settings && typeof settings.askFaceit === 'boolean' && (
+            <div data-part="game-ask" data-ask-state={settings.askFaceit ? 'on' : 'off'}>
+              <OptionRow
+                icon={<Gamepad2 size={15} />}
+                label={GAME_ASK_LABEL}
+                detail={GAME_ASK_DETAIL}
+                compact
+                on={settings.askFaceit}
+                disabled={false}
+                onToggle={() => save({ ...settings, askFaceit: !settings.askFaceit })}
+              />
+            </div>
+          )}
           <p className="mt-auto flex gap-1.5 px-1 text-[10.5px] leading-snug text-white/35">
             <ShieldCheck size={13} className="mt-px shrink-0" />
-            Steam, Discord, FACEIT, GC, Spotify, Razer, NVIDIA{config?.hasAvell === false ? '' : ', Avell'} e terminais nunca fecham.
+            {crowded ? 'Steam, Discord, FACEIT, GC e terminais nunca fecham.' : `Steam, Discord, FACEIT, GC, Spotify, Razer, NVIDIA${config?.hasAvell === false ? '' : ', Avell'} e terminais nunca fecham.`}
           </p>
         </section>
       </div>

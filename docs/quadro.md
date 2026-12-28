@@ -4,7 +4,7 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 ## Fazendo agora
 
-Nada.
+- **Notch › Notas rápidas** (`Hub - notch #153`): anotar pela busca e reler numa tela dentro da Agora ([plano](planos/notas-rapidas.md)).
 
 A `v0.10.2` saiu em 27/12/2026.
 

@@ -2,6 +2,13 @@
   "formato": 1,
   "versoes": [
     {
+      "versao": "0.10.1",
+      "data": "2026-12-27",
+      "itens": [
+        { "grupo": "Instalador", "texto": "A janela de instalação avisa que o notch está abrindo, até ele aparecer na tela", "so": "windows" }
+      ]
+    },
+    {
       "versao": "0.10.0",
       "data": "2026-12-25",
       "itens": [

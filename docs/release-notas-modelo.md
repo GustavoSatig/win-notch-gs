@@ -8,7 +8,7 @@ node scripts/notas-release.mjs X.Y.Z <arquivo>
 
 > **Novidades:** são escritas uma vez só, em `notch2/ui/src/data/novidades.json` (até 12 itens por versão e 140 caracteres por texto; `so` = `windows` ou `linux`; preencha a `data`). O notch mostra as mesmas depois de atualizar (Ajustes › Sobre › O que mudou), então mudança de texto se faz lá, não aqui nem na release. O workflow falha se a tag não tiver itens.
 >
-> O exe e a linha do Win+R só valem depois que a release traz o `Instalar-Notch.exe` e o `janela.ps1` (jobs `janela` e `janela-anexar` do workflow). Se esses jobs falharem, o pacote e o comando do console saem do mesmo jeito: nesse caso apague os jeitos 1 e 2 do corpo e deixe só o 3. A linha do Win+R só entra no corpo depois do ensaio no Avell (plano `docs/planos/instalador-janela.md` §7): antivírus pode barrar esse formato.
+> O exe e a linha do Win+R só valem depois que a release traz o `Instalar-Notch.exe` e o `janela.ps1` (jobs `janela` e `janela-anexar` do workflow). Se esses jobs falharem, o pacote e o comando do console saem do mesmo jeito: nesse caso apague os jeitos 1 e 2 do corpo e deixe só o 3. A linha do Win+R foi ensaiada no Avell em 27/12/2026, com o Smart App Control ligado, e entra no corpo; antivírus ainda pode barrar esse formato.
 >
 > Só publique com este corpo depois que `scripts/instalar.ps1` e `notch2/linux/instalar-linux.sh` estiverem no repositório (partes 3 e 4 do plano `docs/planos/instalador.md`). O workflow confere no fim se as duas linhas de instalar estão no corpo e avisa (sem falhar) quando faltam.
 

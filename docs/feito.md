@@ -15,6 +15,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | 0.8.0 | 21/12/2026 | Celular mais firme e desempenho |
 | 0.9.0 | 24/12/2026 | Os dois ao mesmo tempo, visual novo, cartão do Claude, lembretes |
 | 0.10.0 | 25/12/2026 | Perfis, mão rápida, entradas, avisos e Linux em outros desktops |
+| 0.10.1 | 27/12/2026 | A janela de instalação avisa que o notch está abrindo |
 
 ## Notch e painel
 
@@ -216,4 +217,5 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Planejador e executoras | As regras de como planejar e implementar o projeto. | 0.6.0 | fcb020e, 01d2eb2, b0c3916 | — |
 | Documentação num lugar só | Um índice, um quadro curto do que falta e uma lista do que já existe. | 0.10.0 | 2b16995 | [documentação](planos/documentacao-unica.md) |
 | Só Notch, sem o número | O produto se chama Notch em tudo o que alguém lê: janelas, atalhos, instalador, Ajustes e documentos. | 0.10.0 | c6a7de7 | [nome](planos/nome-notch.md) |
+| Aviso "Abrindo o Notch" | A janela de instalação espera o notch aparecer e avisa se estiver demorando; falta testar com o clique de verdade. | 0.10.1 | 61d275b | — |
 | Testes que falhavam à toa | Os testes de tempo passam com a máquina cheia; de brinde, a tela no celular diz que o tempo acabou, em vez de "parada". | 0.10.0 | 52a1e25 | — |

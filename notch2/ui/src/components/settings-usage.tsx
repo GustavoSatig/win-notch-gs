@@ -130,7 +130,7 @@ function RefreshBlock({ refresh, settings, onChange, onRefresh, now }: { refresh
         icon={<RefreshCw size={15} />}
         label="Consultar o uso sozinho"
         settingId="usage.autoRefresh"
-        detail="A cada 30 min o notch pede o número ao Claude Code deste PC (não gasta cota). Pausa no Modo Jogo, em tela cheia, com anti-cheat aberto e com bateria fraca."
+        detail="A cada 10 min com o Claude em uso (30 min parado) o notch pede o número ao Claude Code deste PC (não gasta cota). Pausa no Modo Jogo, em tela cheia, com anti-cheat aberto e com bateria fraca."
         on={settings.usageAutoRefresh}
         disabled={false}
         onToggle={() => onChange({ ...settings, usageAutoRefresh: !settings.usageAutoRefresh })}
@@ -151,7 +151,7 @@ function RefreshBlock({ refresh, settings, onChange, onRefresh, now }: { refresh
         </p>
       </div>
       <p className="px-1.5 text-[10.5px] leading-snug text-white/40">
-        A cada 30 min o notch pede o número ao Claude Code deste PC (não gasta cota), da conta que estiver logada nele. Pausa no Modo Jogo, em tela cheia, com anti-cheat aberto e com bateria fraca.
+        A cada 10 min com o Claude em uso (30 min parado) o notch pede o número ao Claude Code deste PC (não gasta cota), da conta que estiver logada nele. Pausa no Modo Jogo, em tela cheia, com anti-cheat aberto e com bateria fraca.
       </p>
       {login && (
         <p data-refresh="login" className="px-1.5 text-[10.5px] leading-snug" style={{ color: TONE_COLOR.warn }}>

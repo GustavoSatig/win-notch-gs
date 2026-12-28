@@ -60,7 +60,10 @@ $script:fakeReading = $null
 $script:USAGE_REFRESH_NOW = { [DateTimeOffset]::Now.ToUnixTimeMilliseconds() + $script:offsetMs }
 $script:USAGE_REFRESH_POWER = { @{ percent = $script:fakePercent; onBattery = $script:fakeBattery } }
 $script:USAGE_REFRESH_ANTICHEAT = { $script:fakeAnticheat }
+$REAL_ACTIVITY = $script:USAGE_REFRESH_ACTIVITY
 $script:USAGE_REFRESH_READING = { $script:fakeReading }
+$script:fakeActivity = $null
+$script:USAGE_REFRESH_ACTIVITY = { $script:fakeActivity }
 $script:uiReady = $true
 $script:gameOn = $false
 $script:fullscreen = $false
@@ -188,6 +191,26 @@ try {
     Check 'gate auto: leitura da conta com 10 min adia até completar 30 ("fresh")' @($g.run, $g.state, $g.reason, ($g.nextAt -eq ($n - 600000 + 1800000))) @($false, 'waiting', 'fresh', $true)
     Check 'gate auto: leitura com 31 min não adia' (Gate @{ readingAt = ((Get-Now) - 1860000) }) @($true, 'running', $null)
     Check 'gate auto: o claude em uso não pula (nada no contexto muda)' (Gate @{ readingAt = $null }) @($true, 'running', $null)
+
+    # ----- agenda (gate): Claude em uso (10 min) -----
+    $n = Get-Now
+    $busy = @{ readingAt = ($n - 660000); activityAt = ($n - 1000); nextAt = ($n + 1140000) }
+    function Busy($over) { $c = @{}; foreach ($k in $busy.Keys) { $c[$k] = $busy[$k] }; foreach ($k in $over.Keys) { $c[$k] = $over[$k] }; $c }
+    Check 'gate em uso: leitura de 11 min e sessão com novidade = consulta antes da hora marcada' (Gate $busy) @($true, 'running', $null)
+    $g = Get-UsageRefreshGate (New-Ctx (Busy @{ readingAt = ($n - 300000) }))
+    Check 'gate em uso: leitura de 5 min espera completar 10' @($g.run, $g.state, ($g.nextAt -eq ($n + 300000))) @($false, 'waiting', $true)
+    Check 'gate em uso: sem novidade depois da leitura segue nos 30 min' (Gate (Busy @{ activityAt = ($n - 700000) })) @($false, 'waiting', $null)
+    Check 'gate em uso: na bateria, depois de falha e logo depois de abrir não adianta' ((Gate (Busy @{ onBattery = $true })) + (Gate (Busy @{ failures = 1 })) + (Gate (Busy @{ waitReason = 'starting' }))) @($false, 'waiting', $null, $false, 'waiting', $null, $false, 'waiting', 'starting')
+    Check 'gate em uso: consulta que não mudou a leitura não se repete a cada minuto' (Gate (Busy @{ lastTryAt = ($n - 60000) })) @($false, 'waiting', $null)
+    Check 'gate em uso: Modo Jogo e tela cheia continuam pausando' ((Gate (Busy @{ game = $true })) + (Gate (Busy @{ fullscreen = $true }))) @($false, 'paused', 'game', $false, 'paused', 'fullscreen')
+    $claudeDir = Join-Path $DATA 'claude'
+    $had = [IO.Directory]::Exists($claudeDir)
+    [void][IO.Directory]::CreateDirectory($claudeDir)
+    $file = Join-Path $claudeDir 'teste-em-uso.json'
+    [IO.File]::WriteAllText($file, '{}')
+    Check 'em uso: a hora vem do arquivo de sessão mais novo' ([math]::Abs((& $REAL_ACTIVITY) - [DateTimeOffset]::Now.ToUnixTimeMilliseconds()) -lt 5000) $true
+    [IO.File]::Delete($file)
+    if (-not $had) { [IO.Directory]::Delete($claudeDir) }
 
     # ----- agenda (gate): "Atualizar agora" -----
     Check 'gate manual: livre = roda' (Gate @{ manual = $true }) @($true, 'running', $null)

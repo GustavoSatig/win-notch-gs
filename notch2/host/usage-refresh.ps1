@@ -2,7 +2,7 @@
 # O host pede o número do uso ao Claude Code deste PC sozinho: claude -p /usage --output-format json (sem janela, prioridade baixa).
 # O /usage de linha de comando é local: não chama o modelo, não gasta cota e regrava o cache ~/.claude.json (cachedUsageUtilization),
 # que o usage.ps1 já vigia. Por isso aqui não há leitor novo: a leitura chega à interface pelo caminho de sempre (via cache).
-# Agenda: a cada 30 min na tomada, 60 min na bateria; recuo se falhar; pausa no Modo Jogo, em tela cheia, com anti-cheat aberto e com bateria fraca.
+# Agenda: a cada 10 min na tomada com o Claude em uso, 30 min com ele parado, 60 min na bateria; recuo se falhar; pausa no Modo Jogo, em tela cheia, com anti-cheat aberto e com bateria fraca.
 # "Atualizar agora" (usageRefresh) vale mesmo com a consulta automática desligada, mas não no Modo Jogo nem com anti-cheat aberto.
 # Segurança: só o claude.exe com assinatura da Anthropic; o que o /usage devolver como "chamou o modelo" (num_turns, custo) desliga a automática.
 # Nada de token: nunca lê ~/.claude/.credentials.json nem o config.json do Claude Desktop.
@@ -16,6 +16,7 @@
 
 $USAGE_REFRESH_DIR         = Join-Path $DATA 'uso-consulta'   # pasta de trabalho do claude: vazia, fora de uso\
 $USAGE_REFRESH_EVERY_MIN   = 30       # intervalo na tomada (e idade da leitura recente que adia a consulta)
+$USAGE_REFRESH_ACTIVE_MIN  = 10       # intervalo na tomada com o Claude em uso (sessão com novidade depois da última leitura)
 $USAGE_REFRESH_BATTERY_MIN = 60       # intervalo na bateria
 $USAGE_REFRESH_LOW_BATTERY = 20       # abaixo disso (%), fora da tomada, a automática não consulta
 $USAGE_REFRESH_FIRST_MIN   = 3        # primeira consulta depois de abrir
@@ -32,6 +33,17 @@ $script:USAGE_REFRESH_NOW       = { [DateTimeOffset]::Now.ToUnixTimeMilliseconds
 $script:USAGE_REFRESH_POWER     = { try { $p = [Notch2.Sys]::Power(); @{ percent = [int]$p[0]; onBattery = ([int]$p[0] -le 100 -and [int]$p[1] -ne 1) } } catch { @{ percent = 255; onBattery = $false } } }   # 255 = sem bateria
 $script:USAGE_REFRESH_ANTICHEAT = { if ($script:stateWatch) { [bool]$script:stateWatch.AnticheatOn } else { [bool](Get-Process -Name $ANTICHEATS -ErrorAction SilentlyContinue) } }
 $script:USAGE_REFRESH_SIGNATURE = $null   # $null = Get-AuthenticodeSignature num runspace; teste troca por { param($path) @{ status = 'Valid'; subject = 'CN="Anthropic, PBC"' } }
+# Hora (ms) da última novidade de uma sessão do Claude neste PC (os arquivos que o hook grava); $null = nenhuma
+$script:USAGE_REFRESH_ACTIVITY  = {
+    try {
+        $last = $null
+        foreach ($f in (New-Object IO.DirectoryInfo (Join-Path $DATA 'claude')).GetFiles('*.json')) {
+            $at = ([DateTimeOffset]$f.LastWriteTimeUtc).ToUnixTimeMilliseconds()
+            if ($null -eq $last -or $at -gt $last) { $last = $at }
+        }
+        $last
+    } catch { $null }
+}
 # Hora (ms) da leitura mais nova da conta logada (status line ou cache); $null = sem leitura
 $script:USAGE_REFRESH_READING   = {
     try {
@@ -165,6 +177,16 @@ function Get-UsageRefreshBlock($ctx, [bool]$manual) {
     $null
 }
 
+# Hora em que a consulta pode ser adiantada porque o Claude está em uso: 10 min depois da última leitura ou tentativa. $null = não adianta (na bateria, depois de falha,
+# logo depois de abrir, sem leitura ou sem novidade nas sessões desde ela: o número não mudou)
+function Get-UsageRefreshActiveAt($ctx) {
+    if ($ctx.onBattery -or [int]$ctx.failures -gt 0 -or $ctx.waitReason -eq 'starting') { return $null }
+    if ($null -eq $ctx.readingAt -or $null -eq $ctx.activityAt -or [int64]$ctx.activityAt -le [int64]$ctx.readingAt) { return $null }
+    $from = [int64]$ctx.readingAt
+    if ($null -ne $ctx.lastTryAt -and [int64]$ctx.lastTryAt -gt $from) { $from = [int64]$ctx.lastTryAt }
+    $from + $USAGE_REFRESH_ACTIVE_MIN * 60000
+}
+
 # A agenda: devolve @{ run; state; reason; nextAt } para o contexto $ctx (Get-UsageRefreshContext).
 # state: idle (não vai consultar) | paused (reason = o motivo) | waiting (nextAt = quando; reason = starting ou fresh ou nada) | running (só no botão, quando vale rodar)
 function Get-UsageRefreshGate($ctx) {
@@ -185,6 +207,13 @@ function Get-UsageRefreshGate($ctx) {
     if ($ctx.stopKind) { $r.nextAt = $null; return $r }
     $next = $ctx.nextAt
     if ($null -eq $next) { $r.state = 'waiting'; $r.reason = 'starting'; $r.nextAt = $now + $USAGE_REFRESH_FIRST_MIN * 60000; return $r }
+    $active = Get-UsageRefreshActiveAt $ctx
+    if ($null -ne $active) {
+        if ($now -ge $active) { $r.run = $true; $r.state = 'running'; return $r }
+        # ainda não deu os 10 min: vale a hora marcada, se vier antes
+        $r.state = 'waiting'; $r.nextAt = $(if ($now -lt [int64]$next -and [int64]$next -lt $active) { [int64]$next } else { $active })
+        return $r
+    }
     if ($now -lt [int64]$next) { $r.state = 'waiting'; $r.reason = $ctx.waitReason; return $r }
     # Venceu. Leitura da conta logada com menos de 30 min (status line, cache ou outra janela do Claude): adia até completar 30 min
     if ($null -ne $ctx.readingAt -and ($now - [int64]$ctx.readingAt) -lt ($USAGE_REFRESH_EVERY_MIN * 60000)) {
@@ -248,6 +277,7 @@ function Get-UsageRefreshContext([switch]$Manual) {
         game = [bool]$script:gameOn; fullscreen = [bool]$script:fullscreen; anticheat = [bool](& $script:USAGE_REFRESH_ANTICHEAT)
         onBattery = [bool]$power.onBattery; batteryPercent = [int]$power.percent; now = [int64](& $script:USAGE_REFRESH_NOW)
         nextAt = $st.nextAt; lastTryAt = $st.lastTryAt; waitReason = $st.waitReason; readingAt = (& $script:USAGE_REFRESH_READING)
+        activityAt = (& $script:USAGE_REFRESH_ACTIVITY); failures = [int]$st.failures
         cliFound = [bool]$cli; stopKind = $stopKind; signBad = $signBad
     }
 }

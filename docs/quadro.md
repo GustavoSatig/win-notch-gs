@@ -5,6 +5,7 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 ## Fazendo agora
 
 - **Notch › Notas rápidas**: anotar pela busca e reler numa tela dentro da Agora ([plano](planos/notas-rapidas.md)). Plano pronto, falta abrir a sessão `Hub - notch #153`.
+- **Notch › Áreas de trabalho virtuais**: ver em qual está e trocar pelas setas no dock e no painel ([plano](planos/areas-de-trabalho.md)). Falta a sonda de 1 minuto: o Gustavo cria a segunda área (Win+Ctrl+D) e eu confiro a leitura.
 
 A `v0.10.2` saiu em 27/12/2026.
 

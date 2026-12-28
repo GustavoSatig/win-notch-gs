@@ -78,12 +78,23 @@ test('a data do Só dock só aparece junto da hora; em Os dois aparece sozinha',
 test('ordem: completa o que falta no lugar padrão, ignora id repetido, de outra superfície ou lixo', () => {
   assert.equal(S.mergeItemOrder('notch', undefined).join(' '), S.DEFAULT_ORDER.notch.join(' '))
   const swapped = S.mergeItemOrder('notch', ['time', 'neko'])
-  assert.ok(swapped.indexOf('time') < swapped.indexOf('neko')) // a ordem guardada vale; o sino (que vem depois da hora) entra colado nela
+  assert.equal(swapped[0], 'neko') // o Neko é sempre o primeiro, mesmo com outra ordem guardada
+  const own = S.mergeItemOrder('notch', ['usage', 'limit', 'neko', 'media', 'agents'])
+  assert.ok(own[0] === 'neko' && own.indexOf('usage') < own.indexOf('media') && own.indexOf('media') < own.indexOf('agents')) // o resto da ordem guardada vale
   assert.equal(S.mergeItemOrder('notch', ['time', 'time', 'windows', 'x']).length, S.DEFAULT_ORDER.notch.length)
   for (const surface of ['notch', 'dock']) assert.deepEqual([...S.mergeItemOrder(surface, ['bell', 'neko']).sort()], [...S.DEFAULT_ORDER[surface]].sort())
   // o item que falta entra logo depois do vizinho anterior que já está na lista
   const merged = S.mergeItemOrder('notch', ['media', 'neko'])
   assert.equal(merged.indexOf('agents'), merged.indexOf('neko') + 1)
+})
+
+test('o Neko não sai do começo: arrastar ele não muda nada e quem é solto antes dele fica logo depois', () => {
+  for (const surface of ['notch', 'dock']) {
+    const source = src(surface)
+    assert.equal(S.moveItem(source, surface, 'neko', null), source.surfaceItems)
+    const order = S.mergeItemOrder(surface, S.moveItem(source, surface, 'time', 'neko')[surface].order)
+    assert.deepEqual(order.slice(0, 2), ['neko', 'time'])
+  }
 })
 
 test('moveItem e setItem guardam só o que foge do padrão; resetItems volta ao padrão', () => {
@@ -107,7 +118,7 @@ test('moveItem e setItem guardam só o que foge do padrão; resetItems volta ao 
   // reset de um modo não mexe nos outros
   const two = S.setItem(src('both', { surfaceItems: S.moveItem(src('dock'), 'dock', 'bell', 'neko') }), 'notch', 'date', false)
   const reset = S.resetItems(two, 'both')
-  assert.equal(reset.dock.order[0], 'bell')
+  assert.deepEqual(reset.dock.order.slice(0, 2), ['neko', 'bell'])
   assert.equal(reset.both.notch.order.length + Object.keys(reset.both.notch.on).length, 0)
 })
 

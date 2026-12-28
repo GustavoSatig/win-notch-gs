@@ -116,10 +116,10 @@ export function itemBase(source: ItemsSource, surface: ItemSurface, id: ItemId):
   return { keyed: false, on: id === 'neko' || id === 'apps' || id === 'tray' || id === 'bell' || id === 'desktop' } // o ⊞ fica desligado
 }
 
-/** Ordem inteira: a guardada (só ids da superfície, sem repetir) e, no lugar padrão relativo, os que faltam (mesma regra do `mergeOrder` da aba Controle) */
+/** Ordem inteira: o Neko sempre primeiro, depois a guardada (só ids da superfície, sem repetir) e, no lugar padrão relativo, os que faltam (mesma regra do `mergeOrder` da aba Controle) */
 export function mergeItemOrder(surface: ItemSurface, stored: readonly ItemId[] | undefined): ItemId[] {
   const defaults = DEFAULT_ORDER[surface]
-  const out: ItemId[] = []
+  const out: ItemId[] = ['neko']
   for (const id of stored ?? []) if (defaults.includes(id) && !out.includes(id)) out.push(id)
   defaults.forEach((id, i) => {
     if (out.includes(id)) return
@@ -185,16 +185,16 @@ export function chipItems(shown: readonly ItemId[], base: ClosedItems): ClosedIt
   return { mascot: has('neko'), time: has('time'), seconds: base.seconds, media: has('media'), limit: has('limit'), system: has('system'), queue: has('queue'), fps: has('fps'), usage: has('usage'), agents: has('agents'), battery: has('battery') }
 }
 
-/** Troca o item de lugar: `id` passa a ficar antes de `before` (null = no fim). Grava a ordem inteira. Mesmo lugar: devolve o mesmo objeto */
+/** Troca o item de lugar: `id` passa a ficar antes de `before` (null = no fim). O Neko não sai do começo e nada entra antes dele. Grava a ordem inteira. Mesmo lugar: devolve o mesmo objeto */
 export function moveItem(source: ItemsSource, surface: ItemSurface, id: ItemId, before: ItemId | null): SurfaceItems {
   const mode = modeOf(source.layout)
   const list = listOf(source.surfaceItems, mode, surface)
   const full = mergeItemOrder(surface, list.order)
-  if (!full.includes(id) || id === before) return source.surfaceItems
+  if (id === 'neko' || !full.includes(id) || id === before) return source.surfaceItems
   const without = full.filter((x) => x !== id)
   const at = before === null ? without.length : without.indexOf(before)
   if (at < 0) return source.surfaceItems
-  without.splice(at, 0, id)
+  without.splice(Math.max(1, at), 0, id)
   if (without.every((x, i) => x === full[i])) return source.surfaceItems
   return withList(source.surfaceItems, mode, surface, { ...list, order: without })
 }

@@ -294,7 +294,7 @@ export function SettingsItems({ settings, onChange, onNavigate, onTyping }: Sett
     <section ref={root} aria-label="O que aparece" className="card relative flex min-h-0 min-w-0 flex-1 flex-col gap-1.5 py-2.5">
       <div className="flex shrink-0 items-center gap-2 px-1.5">
         <SettingsTabs page="items" onNavigate={onNavigate} />
-        <p className="min-w-0 truncate text-[11px] font-medium text-white/45" title="Clique liga ou desliga · arraste para mudar a ordem ou de linha · ⋯ escolhe onde mostrar · Alt + setas pelo teclado">
+        <p className="min-w-0 truncate text-[11px] font-medium text-white/45" title="Clique liga ou desliga · arraste para mudar a ordem ou de linha · ⋯ escolhe onde mostrar · Alt + setas pelo teclado · o Neko fica sempre no começo">
           Clique liga · arraste move · ⋯ escolhe onde · Alt + setas
         </p>
       </div>

@@ -1016,6 +1016,7 @@ function Get-SurfaceItemBase($s, [string]$mode, [string]$surface, [string]$id) {
 function Get-SurfaceItemOrder([string]$surface, $stored) {
     $defaults = @(Get-SurfaceItemIds $surface)
     $out = New-Object System.Collections.ArrayList
+    [void]$out.Add('neko')   # o Neko é sempre o primeiro
     foreach ($id in @($stored)) { if ($defaults -ccontains $id -and -not $out.Contains($id)) { [void]$out.Add($id) } }
     for ($i = 0; $i -lt $defaults.Count; $i++) {
         if ($out.Contains($defaults[$i])) { continue }

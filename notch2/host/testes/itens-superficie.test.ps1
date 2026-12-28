@@ -93,14 +93,14 @@ Check 'Só dock: apps, bandeja, sino e canto da área de trabalho saem por `liga
 # ---------- 3. "Os dois": `ligados` vale para todos, a ordem se completa ----------
 $ambos = '{"modo":"ambos","fechado":{"fila":false},"itens":{"ambos":{"notch":{"ordem":["time","neko"],"ligados":{"date":false,"neko":true,"queue":true,"windows":true}},"dock":{"ligados":{"time":true,"neko":false,"windows":false,"status":true}}}}}'
 $s = Read-Case $ambos
-Check 'Os dois, notch: id de outro lugar (⊞) é descartado; ordem salva se completa no lugar padrão' (Format-Order $s 'notch') 'time bell neko agents fps queue system battery usage limit media status date'
-Check 'Os dois, notch: o que aparece' (Format-On $s 'notch') 'time bell neko agents fps queue battery usage limit media status'
+Check 'Os dois, notch: id de outro lugar (⊞) é descartado; o Neko fica no começo mesmo salvo depois' (Format-Order $s 'notch') 'neko agents fps queue system battery usage limit media status date time bell'
+Check 'Os dois, notch: o que aparece' (Format-On $s 'notch') 'neko agents fps queue battery usage limit media status time bell'
 Check 'Os dois, dock: o que aparece' (Format-On $s 'dock') 'apps trayIcons tray status time'
 $s = Read-Case '{"modo":"ambos","fechado":{"fila":false,"fps":false},"itens":{"notch":{"ligados":{"queue":true}},"dock":{"ligados":{"neko":false}}}}'
 Check 'Os dois segue closed.* enquanto não mexerem, e as listas de Só notch e Só dock não contam' (Format-On $s 'notch') 'agents battery usage limit media status date time bell'
 Check 'Os dois: o dock de Só dock não vaza' (Format-On $s 'dock') 'neko windows apps trayIcons tray'
-Check 'ordem em Só notch vale também fora de "Os dois"' (Format-Order (Read-Case '{"modo":"notch","itens":{"notch":{"ordem":["time","neko"]}}}') 'notch') 'time bell neko agents fps queue system battery usage limit media status date'
-Check 'ordem: item que falta entra logo depois do vizinho de antes que já está na lista' ((Get-SurfaceItemOrder 'dock' @('tray', 'neko')) -join ' ') 'tray status date time bell desktop neko windows apps agents fps queue system battery usage limit media trayIcons'
+Check 'ordem em Só notch vale também fora de "Os dois"' (Format-Order (Read-Case '{"modo":"notch","itens":{"notch":{"ordem":["bell","neko","usage"]}}}') 'notch') 'neko agents fps queue system battery bell usage limit media status date time'
+Check 'ordem: item que falta entra logo depois do vizinho de antes que já está na lista' ((Get-SurfaceItemOrder 'dock' @('tray', 'neko')) -join ' ') 'neko windows apps agents fps queue system battery usage limit media trayIcons tray status date time bell desktop'
 
 # ---------- 4. Lixo ----------
 Check 'lixo: id desconhecido, repetido, de outro lugar e sem ser texto sai; valor que não é booleano sai' (Format-Items (From-Json '{"notch":{"ordem":["neko","neko","windows","zzz",3,null],"ligados":{"neko":"sim","apps":true,"bell":true,"date":1}}}')) 'notch:ordem=neko;ligados=bell=1'

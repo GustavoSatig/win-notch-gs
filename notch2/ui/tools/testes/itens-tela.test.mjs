@@ -114,7 +114,7 @@ test('soltar a ficha: na mesma linha muda a ordem; em outra linha muda de lugar;
   assert.deepEqual(rows(E.applyDrop(settings('notch'), { id: 'time', from: 'notch', to: 'dock', before: null })).dock, [])
   // a ordem vale em Só dock também (e guarda só o que foge do padrão)
   const dock = E.applyDrop(settings('dock'), { id: 'time', from: 'dock', to: 'dock', before: 'neko' })
-  assert.equal(rows(dock).dock[0], 'time')
+  assert.deepEqual(rows(dock).dock.slice(0, 2), ['neko', 'time'])
 })
 
 test('ordem guardada por modo: Só notch, Só dock e Os dois não se misturam', () => {

@@ -6,6 +6,7 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 - **Notch › Notas rápidas**: anotar pela busca e reler numa tela dentro da Agora ([plano](planos/notas-rapidas.md)). Plano pronto, falta abrir a sessão `Hub - notch #153`.
 - **Notch › Áreas de trabalho virtuais**: ver em qual está e trocar pelas setas no dock e no painel ([plano](planos/areas-de-trabalho.md)). Falta a sonda de 1 minuto: o Gustavo cria a segunda área (Win+Ctrl+D) e eu confiro a leitura.
+- **Dock › Abas do navegador na prévia**: ver as abas do Opera GX na prévia do dock e pular para uma ([plano](planos/abas-do-navegador.md)). Falta conferir com o Gustavo a janela privada e a troca de aba (2 minutos).
 
 A `v0.10.2` saiu em 27/12/2026.
 
@@ -88,4 +89,4 @@ Testes que só você faz. A data é a do registro no `LOG.md`. Tudo aqui já est
 
 ## Ideias guardadas
 
-Lista completa em [`ideias-para-depois.md`](ideias-para-depois.md). A que veio de um plano ainda aberto: abas do navegador na prévia do dock ([próximas melhorias](planos/proximas-melhorias.md)).
+Lista completa em [`ideias-para-depois.md`](ideias-para-depois.md). As abas do navegador saíram das [próximas melhorias](planos/proximas-melhorias.md) e têm plano próprio, acima.

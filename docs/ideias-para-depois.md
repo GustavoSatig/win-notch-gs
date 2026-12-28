@@ -4,12 +4,10 @@ Ideias soltas e o que foi recusado. Cada item só vira fase quando o Gustavo ped
 
 ## Guardadas
 
-- **Abas do navegador na prévia do dock** ([próximas melhorias](planos/proximas-melhorias.md)).
 - **Notch vertical**, na lateral da tela.
 - **E-mail nos avisos.**
-- **Módulos novos:** GitHub, FACEIT, Discord e notas rápidas.
+- **Módulos novos:** GitHub, FACEIT e Discord.
 - **Bateria do mouse 2.4 GHz genérico** (receptor `3839:6856`, "2.4G Wireless Receiver"): hoje só aparece "conectado". Falta a marca, o modelo e o app do fabricante. Já testado: os relatórios de leitura vêm zerados; o par de relatórios `05` (6 bytes) e `06` (520 bytes) parece Sinowealth, mas o `0x01` (identificação) não respondeu. **Nunca mandar comando sem documentação ao firmware** (pode estragar a configuração do mouse), nem `0x75` (atualização de firmware) nem comando de escrita.
-- **Áreas de trabalho virtuais** no notch.
 - **Foto da câmera da impressora** e acesso de fora de casa.
 - **Ligar o Modo Jogo sozinho** quando o CS2 abrir (o modo fecha apps; o atalho de teclado está em andamento, ver o quadro).
 - **Alerta de contexto** da sessão que orquestra o projeto.

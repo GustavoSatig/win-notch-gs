@@ -4,7 +4,9 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 ## Fazendo agora
 
-Nada em andamento. A `v0.10.2` saiu em 27/12/2026.
+- **Jogo › Cartão "Vai jogar?"** (`Hub - notch #152`): a FACEIT vem para a frente e o notch oferece o Modo Jogo ([plano](planos/vai-jogar.md)).
+
+A `v0.10.2` saiu em 27/12/2026.
 
 ## Próximas
 

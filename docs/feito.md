@@ -184,7 +184,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Notch que quase não gasta (6 partes) | O notch gasta bem menos fechado, em jogo, em tela cheia e no Linux; falta testar. | 0.8.0 | b57e1b9, 967568c, 3e07b7c, 46fa2b7, 77f61a8, b3c5f2b | [desempenho](planos/desempenho.md), [ondas](planos/ondas-celular-desempenho.md) |
 | Modo Jogo abre apps | Ao ligar o Modo Jogo, a Steam e a FACEIT (ou o que você escolher) abrem juntas; falta testar. | 0.9.0 | 0fdff40, b2c9cb9 | [Modo Jogo](planos/modo-jogo-apps.md) |
 | Atalho do Modo Jogo | Ctrl+Alt+J duas vezes liga o Modo Jogo; o primeiro aperto só avisa quantos apps fecha; falta testar. | 0.10.0 | bdc7d84, 5797515 | [antes da 0.10.0](planos/antes-da-0-10.md) |
-| Cartão "Vai jogar?" | A FACEIT vem para a frente e o notch oferece ligar o Modo Jogo; falta testar. | próxima | HASH | [vai jogar](planos/vai-jogar.md) |
+| Cartão "Vai jogar?" | A FACEIT vem para a frente e o notch oferece ligar o Modo Jogo; falta testar. | próxima | 0c20ad3 | [vai jogar](planos/vai-jogar.md) |
 
 ## Chat, Trabalho e Impressora
 

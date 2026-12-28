@@ -2,6 +2,15 @@
   "formato": 1,
   "versoes": [
     {
+      "versao": "0.10.2",
+      "data": "2026-12-27",
+      "itens": [
+        { "grupo": "Aparência", "texto": "O vidro aparece de verdade em papel de parede escuro: mais transparente e com reflexo na borda", "onde": "Ajustes › Aparência › Estilo", "so": "windows" },
+        { "grupo": "Notch e dock", "texto": "O Neko fica sempre no começo do notch e do dock" },
+        { "grupo": "Claude", "texto": "O uso da IA se atualiza a cada 10 min enquanto você usa o Claude, na tomada", "onde": "Ajustes › Claude › Uso da IA", "so": "windows" }
+      ]
+    },
+    {
       "versao": "0.10.1",
       "data": "2026-12-27",
       "itens": [

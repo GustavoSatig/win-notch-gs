@@ -16,6 +16,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | 0.9.0 | 24/12/2026 | Os dois ao mesmo tempo, visual novo, cartão do Claude, lembretes |
 | 0.10.0 | 25/12/2026 | Perfis, mão rápida, entradas, avisos e Linux em outros desktops |
 | 0.10.1 | 27/12/2026 | A janela de instalação avisa que o notch está abrindo |
+| 0.10.2 | 27/12/2026 | Vidro mais forte, Neko sempre no começo e uso do Claude mais em dia |
 
 ## Notch e painel
 
@@ -57,6 +58,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Previsão da cota | O notch estima a que horas a cota acaba no ritmo atual. | 0.6.0 | adcc353 | [previsão da cota](planos/previsao-cota-claude.md) |
 | Uso por conta | O uso aparece separado para cada conta. | 0.6.0 | 98ee8c7 | [uso por conta](planos/uso-por-conta.md) |
 | Uso ao vivo | O número do uso se atualiza sozinho, sem gastar cota. | 0.6.0 | dc0f924 | [uso ao vivo](planos/claude-uso-ao-vivo.md) |
+| Uso mais em dia | Com o Claude em uso, na tomada, a consulta sai a cada 10 min. | 0.10.2 | 4c9aab2 | — |
 | Cartão que resolve mais (4 partes) | Ler e aprovar o plano, negar com motivo, saber quando o limite volta, permitir sempre, ver comando perigoso e responder por atalho; falta testar. | 0.9.0 | f5a77fd, 44196c4, 6fa684c, fe380ff | [cartão do Claude](planos/claude-cartao.md) |
 | Responder pergunta pelo teclado | Ctrl+Alt da esquerda e o número da opção respondem a pergunta sem o mouse; falta testar. | 0.10.0 | bae20d3 | [mão rápida](planos/mao-rapida.md) |
 
@@ -130,6 +132,8 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Mais gestos | Novos gestos do Neko, com um teste deles nos Ajustes. | 0.6.0 | 9d19a92, 83a4eb8, 2987542 | [Neko novo](planos/neko-novo.md) |
 | Movimento novo e de relance | O notch se move com mais suavidade e as abas e os agentes são entendidos num olhar; falta testar. | 0.9.0 | 7bb596d, 7275e1a | [notch mais vivo](planos/notch-mais-vivo.md) |
 | Temas e vidro fosco | Temas, cor de destaque, nível de movimento e vidro fosco com as cores do papel de parede. | 0.9.0 | ad68fcf, 57a2962 | [notch mais vivo](planos/notch-mais-vivo.md) |
+| Vidro mais forte | A transparência segue o papel de parede atrás de cada peça, com reflexo nos fundos escuros. | 0.10.2 | 70162ad | — |
+| Neko sempre no começo | O Neko é o primeiro item do notch e do dock, qualquer que seja a ordem salva. | 0.10.2 | c21a730 | — |
 | Neko acenando | O Neko acena uma vez por dia quando aparece. | 0.10.0 | 8f3abd1 | [mão rápida](planos/mao-rapida.md) |
 
 ## Celular

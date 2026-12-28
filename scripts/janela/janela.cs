@@ -499,6 +499,9 @@ namespace NotchSetup
         double maiorPausaMs;
         DateTime ultimaPausa;
         DispatcherTimer pausaTimer;
+        DispatcherTimer aberturaTimer;    // acompanha o notch abrindo, depois do clique em "Abrir o Notch"
+        DateTime aberturaInicio;
+        long aberturaLogPos;              // tamanho do notch2.log na hora do clique: só vale o que vier depois
 
         public int Result { get { return exitCode; } }
 
@@ -854,7 +857,7 @@ namespace NotchSetup
             string versaoTexto = v.Length > 0 ? "Vers\u00e3o " + v + ". " : "";
             if (reabrir)
             {
-                Text("SubPronto").Text = versaoTexto + "O notch reabriu na vers\u00e3o nova.";
+                Text("SubPronto").Text = versaoTexto + "O notch est\u00e1 reabrindo na vers\u00e3o nova. Pode demorar um pouco.";
                 ByName("BtnFecharPronto").Visibility = Visibility.Collapsed;
                 AsButton(ByName("BtnPronto")).Content = "Fechar";
             }
@@ -889,11 +892,118 @@ namespace NotchSetup
 
         void PrimaryDone()
         {
-            if (!reabrir && !st.Test)
+            if (reabrir || st.Test) { win.Close(); return; }
+            if (aberturaTimer != null) return;   // já está abrindo
+            BeginOpening();
+            try { Process.Start(new ProcessStartInfo(st.ProgramsLink()) { UseShellExecute = true }); }
+            catch (Exception) { OpeningFailed(); return; }
+            aberturaTimer = new DispatcherTimer();
+            aberturaTimer.Interval = TimeSpan.FromMilliseconds(500);
+            aberturaTimer.Tick += delegate { OpeningTick(); };
+            aberturaTimer.Start();
+        }
+
+        // ---------------- abrindo o notch: a janela fica até ele aparecer ----------------
+
+        const int OpeningSlowSeconds = 20;     // passou disso: avisa que o PC está demorando
+        const int OpeningLimitSeconds = 300;   // passou disso: desiste de esperar
+
+        string NotchLog() { return Path.Combine(st.DataDir, "notch2.log"); }
+
+        void BeginOpening()
+        {
+            aberturaInicio = DateTime.UtcNow;
+            aberturaLogPos = 0;
+            try { FileInfo f = new FileInfo(NotchLog()); if (f.Exists) aberturaLogPos = f.Length; } catch (Exception) { }
+            AsButton(ByName("BtnPronto")).IsEnabled = false;
+            AsButton(ByName("BtnPronto")).Content = "Abrindo\u2026";
+            RenderOpening(0);
+        }
+
+        void RenderOpening(double segundos)
+        {
+            Text("TituloPronto").Text = "Abrindo o Notch\u2026";
+            Text("SubPronto").Text = segundos < OpeningSlowSeconds
+                ? "Pode demorar um pouco na primeira vez. Ele aparece no topo da tela."
+                : "Ainda abrindo. Num PC ocupado pode levar alguns minutos. Se quiser, feche esta janela: o notch aparece sozinho.";
+        }
+
+        // O host escreve "Iniciado v..." no log quando a interface dele entra no ar
+        bool NotchStarted()
+        {
+            try
             {
-                try { Process.Start(new ProcessStartInfo(st.ProgramsLink()) { UseShellExecute = true }); } catch (Exception) { }
+                using (FileStream fs = new FileStream(NotchLog(), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    if (fs.Length > aberturaLogPos) fs.Seek(aberturaLogPos, SeekOrigin.Begin);
+                    else if (fs.Length == aberturaLogPos) return false;   // menor que antes = o log foi encurtado: lê do começo
+                    using (StreamReader sr = new StreamReader(fs, Encoding.UTF8)) return sr.ReadToEnd().Contains(" Iniciado v");
+                }
             }
-            win.Close();
+            catch (Exception) { return false; }
+        }
+
+        void OpeningTick()
+        {
+            double segundos = (DateTime.UtcNow - aberturaInicio).TotalSeconds;
+            if (NotchStarted())
+            {
+                aberturaTimer.Stop();
+                ShowOpened();
+                if (notaApps || avisos.Count > 0) return;   // há recado na tela: quem fecha é a pessoa
+                DispatcherTimer t = new DispatcherTimer();
+                t.Interval = TimeSpan.FromSeconds(3);
+                t.Tick += delegate { t.Stop(); win.Close(); };
+                t.Start();
+            }
+            else if (segundos > OpeningLimitSeconds) OpeningFailed();
+            else RenderOpening(segundos);
+        }
+
+        void ShowOpened()
+        {
+            Text("TituloPronto").Text = "Notch aberto";
+            Text("SubPronto").Text = "Ele est\u00e1 no topo da tela.";
+            AsButton(ByName("BtnPronto")).Visibility = Visibility.Collapsed;
+        }
+
+        void OpeningFailed()
+        {
+            if (aberturaTimer != null) { aberturaTimer.Stop(); aberturaTimer = null; }
+            Text("TituloPronto").Text = "O Notch ainda n\u00e3o abriu";
+            Text("SubPronto").Text = "A instala\u00e7\u00e3o est\u00e1 certa. Tente de novo aqui ou procure por Notch no Menu Iniciar.";
+            AsButton(ByName("BtnPronto")).IsEnabled = true;
+            AsButton(ByName("BtnPronto")).Content = "Tentar abrir de novo";
+        }
+
+        // Teste: passa pelos textos da abertura sem abrir nada; o log é o da pasta de dados do teste
+        Dictionary<string, object> TestOpening()
+        {
+            Dictionary<string, object> a = new Dictionary<string, object>();
+            File.WriteAllText(NotchLog(), "2026-01-01 00:00:00 Iniciado v0.0.1\r\n", new UTF8Encoding(false));
+            BeginOpening();
+            a["abrindo"] = Text("TituloPronto").Text + " " + Text("SubPronto").Text;
+            a["botao"] = Convert.ToString(AsButton(ByName("BtnPronto")).Content);
+            a["botaoLigado"] = AsButton(ByName("BtnPronto")).IsEnabled;
+            Snapshot("tela-3-abrindo.png");
+            RenderOpening(OpeningSlowSeconds + 1);
+            a["demorando"] = Text("SubPronto").Text;
+            Snapshot("tela-3-demorando.png");
+            a["logAntigo"] = NotchStarted();
+            File.AppendAllText(NotchLog(), "2026-01-01 00:01:00 API: pronta\r\n");
+            a["logOutraLinha"] = NotchStarted();
+            File.AppendAllText(NotchLog(), "2026-01-01 00:01:01 Iniciado v0.0.2\r\n");
+            a["logNovo"] = NotchStarted();
+            File.WriteAllText(NotchLog(), "x Iniciado v0.0.3\r\n", new UTF8Encoding(false));
+            a["logEncurtado"] = NotchStarted();
+            OpeningFailed();
+            a["falhou"] = Text("TituloPronto").Text;
+            a["falhouBotao"] = AsButton(ByName("BtnPronto")).IsEnabled;
+            Snapshot("tela-3-falhou.png");
+            ShowOpened();
+            a["aberto"] = Text("TituloPronto").Text;
+            Snapshot("tela-3-aberto.png");
+            return a;
         }
 
         void OpenLog()
@@ -930,6 +1040,7 @@ namespace NotchSetup
         {
             try { if (timer != null) timer.Stop(); } catch (Exception) { }
             try { if (pausaTimer != null) pausaTimer.Stop(); } catch (Exception) { }
+            try { if (aberturaTimer != null) aberturaTimer.Stop(); } catch (Exception) { }
             try { if (workDir != null && Directory.Exists(workDir) && Path.GetFileName(workDir).StartsWith("notch-janela-", StringComparison.Ordinal)) Directory.Delete(workDir, true); } catch (Exception) { }
         }
 
@@ -1024,6 +1135,7 @@ namespace NotchSetup
             r["dicaClaude"] = Text("DicaClaude").Visibility == Visibility.Visible ? Text("DicaClaude").Text : null;
             r["linhaClaudeVisivel"] = ByName("Lin4").Visibility == Visibility.Visible;
             r["opcoes"] = new Dictionary<string, object> { { "iniciar", optIniciar }, { "claude", claudeEnv }, { "semAbrir", semAbrir } };
+            if (screen == 3 && !reabrir) r["abertura"] = TestOpening();
             File.WriteAllText(Path.Combine(testDir, "resultado.json"), new JavaScriptSerializer().Serialize(r), new UTF8Encoding(false));
             exitCode = screen == 4 ? 1 : 0;
             Dispatcher.CurrentDispatcher.BeginInvokeShutdown(DispatcherPriority.Normal);

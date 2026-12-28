@@ -251,6 +251,17 @@ function Test-Modo([string]$modo) {
         Check "${etiqueta}sucesso: título" $r.textoPrincipal 'Notch instalado'
         Assert "${etiqueta}sucesso: versão instalada vem do pacote.json" ($r.subPronto -like '*Versão 9.9.9*') $r.subPronto
         Check "${etiqueta}sucesso: botão com o notch fechado" $r.botao 'Abrir o Notch'
+        $a = $r.abertura
+        Assert "${etiqueta}abrir: a janela avisa que está abrindo" ($a.abrindo -like 'Abrindo o Notch*Pode demorar um pouco*topo da tela*') $a.abrindo
+        Check "${etiqueta}abrir: botão durante a abertura" $a.botao "Abrindo$([char]0x2026)"
+        Check "${etiqueta}abrir: botão desligado durante a abertura" $a.botaoLigado $false
+        Assert "${etiqueta}abrir: demorou, diz que pode fechar" ($a.demorando -like '*Ainda abrindo*feche esta janela*') $a.demorando
+        Check "${etiqueta}abrir: início antigo no log não conta" $a.logAntigo $false
+        Check "${etiqueta}abrir: outra linha do log não conta" $a.logOutraLinha $false
+        Check "${etiqueta}abrir: início novo no log conta" $a.logNovo $true
+        Check "${etiqueta}abrir: log encurtado é lido do começo" $a.logEncurtado $true
+        Check "${etiqueta}abrir: não abriu, deixa tentar de novo" $a.falhouBotao $true
+        Check "${etiqueta}abrir: abriu" $a.aberto 'Notch aberto'
         Check "${etiqueta}sucesso: linha da versão na tela 1" $r.linhaVersao 'Versão 9.9.9'
         Check "${etiqueta}sucesso: botão da tela 1" $r.botaoInstalar 'Instalar'
         Assert "${etiqueta}sucesso: sem Node, a opção do Claude avisa do download" ($r.dicaClaude -like '*Node.js*35 MB*') "dica: $($r.dicaClaude)"
@@ -335,7 +346,7 @@ function Test-Modo([string]$modo) {
         Assert "${etiqueta}atualizar: linha da versão instalada" ($r.linhaVersao -like '*Você tem a 8.0.0*') $r.linhaVersao
         Assert "${etiqueta}atualizar: aviso do clone, antes do clique" ($r.avisoClone -like '*Este PC usa o Notch da pasta*clone*A pasta não é alterada*') $r.avisoClone
         Check "${etiqueta}atualizar: título" $r.textoPrincipal 'Notch atualizado'
-        Assert "${etiqueta}atualizar: notch aberto reabre sozinho" ($r.reabriu -eq $true -and $r.subPronto -like '*O notch reabriu na versão nova*') $r.subPronto
+        Assert "${etiqueta}atualizar: notch aberto reabre sozinho" ($r.reabriu -eq $true -and $r.subPronto -like '*O notch está reabrindo na versão nova*') $r.subPronto
         Check "${etiqueta}atualizar: botão da tela 3" $r.botao 'Fechar'
         Assert "${etiqueta}atualizar: texto do clone com .git em arquivo" ($r.notaClone -like '*não é mais usada pelo notch*repositório git*') $r.notaClone
         Assert "${etiqueta}atualizar: nenhum texto sugere apagar" ($r.notaClone -notmatch 'apag' -and $r.avisoClone -notmatch 'apag')
@@ -379,6 +390,12 @@ foreach ($par in @(@('atualizar', 'tela-1-atualizar'), @('atualizar', 'tela-3-at
     $n = $par[1] -replace '^tela-(\d).*$', '$1'
     $src = Join-Path (Join-Path $BASE $par[0]) "res\tela-$n.png"
     if (Test-Path $src) { Copy-Item $src (Join-Path $PNG "$($par[1]).png") -Force }
+}
+
+foreach ($n in 'abrindo', 'demorando', 'falhou', 'aberto') {
+    $src = Join-Path $BASE "sucesso\res\tela-3-$n.png"
+    Assert "tela-3-$n.png existe" (Test-Path $src)
+    if (Test-Path $src) { Copy-Item $src (Join-Path $PNG "tela-3-$n.png") -Force }
 }
 
 # ============================================================ C. o exe (só no CI) ============================================================

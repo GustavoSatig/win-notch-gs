@@ -61,7 +61,7 @@ Testes que só você faz. A data é a do registro no `LOG.md`. Tudo aqui já est
 - Ensaiar o `Instalar-Notch.exe` e a linha do Win+R, com o SmartScreen e o Smart App Control (23/12).
 - Modo Jogo numa partida de CS2 pela FACEIT com o dock, e a Steam e a FACEIT abrindo juntas ao ligar o modo (15/12, 22/12).
 - Cartão "Vai jogar?" com a FACEIT de verdade: pergunta uma vez por abertura, volta a perguntar ao fechar e abrir de novo, liga o Modo Jogo pelo botão e não aparece quando ela inicia na bandeja (27/12, já na main, ainda sem versão).
-- Notas rápidas: anotar pela busca (`> nota texto`), achar na tela Notas pelo ícone do "Hoje", editar, apagar; fechar e abrir o notch e ver se ficou; digitar também com o painel no dock, em "Os dois" (28/12, já na main, ainda sem versão).
+- Notas rápidas ([plano](planos/notas-rapidas.md)): anotar pela busca (`> nota texto`), achar na tela Notas pelo ícone do "Hoje", editar, apagar; fechar e abrir o notch e ver se ficou; digitar também com o painel no dock, em "Os dois" (28/12, já na main, ainda sem versão).
 - Aba Controle com a GPU lida pelo NVML, YouTube em F11, CS2 sem FACEIT (com o FPS) e o relógio do dock sem segundos em jogo (21/12).
 - Uma pergunta do Claude no uso real e a resposta pelo teclado durante o CS2 (24/12).
 - Levar os ajustes do Avell para o ThinkPad (24/12).

@@ -4,7 +4,7 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 ## Fazendo agora
 
-Nada em andamento.
+- **Painel › Controle compacto**: a aba Controle encolhe até o conteúdo e para de abrir buracos quando você esconde itens ([plano](planos/controle-compacto.md)). Em desenvolvimento (`Hub - notch #156`).
 
 A `v0.10.2` saiu em 27/12/2026.
 

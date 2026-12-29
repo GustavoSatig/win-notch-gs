@@ -2,6 +2,7 @@
 // Funções puras (sem React, sem localStorage): rodam também no node --test (tools/testes/foco-ciclo.test.mjs). O estado vivo fica em lib/focus-store.ts
 //
 // O foco acaba, a pausa começa sozinha. A pausa acaba e o próximo foco espera um clique (não roda sem ninguém na mesa).
+import { isTaskId } from './tasks'
 
 export interface FocusState {
   phase: 'work' | 'break'
@@ -11,6 +12,8 @@ export interface FocusState {
   /** duração escolhida do foco e da pausa: valem para o ciclo seguinte (o "+5 min" estica `end` e não mexe nelas) */
   minutes: number
   breakMinutes: number
+  /** só o id da tarefa da lista de hoje em que se está focando (nunca o texto); ausente = foco solto */
+  task?: string
 }
 
 export type FocusEvent = 'workDone' | 'breakDone' | 'workLate'
@@ -36,8 +39,8 @@ const inRange = (value: unknown, range: { min: number; max: number }): value is 
 /** Minutos vindos de fora (host, ajuste antigo): inteiro dentro da faixa, senão o padrão dela */
 export const minutesOr = (value: unknown, range: { min: number; max: number; standard: number }): number => (inRange(value, range) ? value : range.standard)
 
-export function newFocus(minutes: number, breakMinutes: number, now: number): FocusState {
-  return { phase: 'work', start: now, end: now + minutes * MIN_MS, minutes, breakMinutes }
+export function newFocus(minutes: number, breakMinutes: number, now: number, task?: string): FocusState {
+  return { phase: 'work', start: now, end: now + minutes * MIN_MS, minutes, breakMinutes, ...(task ? { task } : {}) }
 }
 
 /** "+5 min de foco": volta ao foco por mais `extra` minutos, com as durações do mesmo ciclo */
@@ -73,7 +76,8 @@ export function loadFocus(raw: string | null, oldRaw: string | null, now: number
     const { phase, start, end, minutes, breakMinutes } = o
     if ((phase !== 'work' && phase !== 'break') || !inRange(minutes, FOCUS_RANGE) || !inRange(breakMinutes, BREAK_RANGE)) return null
     if (typeof start !== 'number' || typeof end !== 'number' || !Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null
-    return end - now > FOCUS_RANGE.max * MIN_MS ? null : { phase, start, end, minutes, breakMinutes }
+    const task = typeof o.task === 'string' && isTaskId(o.task) ? { task: o.task } : {} // torto ou ausente = sem tarefa
+    return end - now > FOCUS_RANGE.max * MIN_MS ? null : { phase, start, end, minutes, breakMinutes, ...task }
   }
   const old = parse(oldRaw)
   if (!old || !inRange(old.minutes, FOCUS_RANGE) || typeof old.end !== 'number' || !Number.isFinite(old.end)) return null

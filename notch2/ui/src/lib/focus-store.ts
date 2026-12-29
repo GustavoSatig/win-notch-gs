@@ -38,8 +38,8 @@ export function subscribeFocus(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
-/** Começa um foco novo (o que estava rodando sai) */
-export const startFocus = (minutes: number, breakMinutes: number, now = Date.now()) => commit(newFocus(minutes, breakMinutes, now))
+/** Começa um foco novo (o que estava rodando sai). `task`: o id da tarefa da lista de hoje em que se foca (só o id) */
+export const startFocus = (minutes: number, breakMinutes: number, now = Date.now(), task?: string) => commit(newFocus(minutes, breakMinutes, now, task))
 
 /** Mais `extra` minutos de foco no mesmo ciclo do que acabou */
 export const moreFocus = (ended: FocusState, extra: number, now = Date.now()) => commit(extendFocus(ended, extra, now))

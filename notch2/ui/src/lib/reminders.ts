@@ -13,6 +13,28 @@ export interface Reminder {
   snoozed: boolean
   /** é um timer ("> timer 10m macarrão"): mostra a contagem na pílula. `minutes` = a duração (a da soneca, se foi adiado) */
   timer?: { minutes: number }
+  /** vem da lista de hoje (tarefa com horário): o texto é o da tarefa e quem responde é a lista, não o reminders-store */
+  task?: true
+  /** só da tarefa: a hora marcada ('HH:MM'), que o aviso mostra mesmo depois da soneca */
+  taskTime?: string
+}
+
+/** Quem mais dá avisos ao cartão (a lista de hoje): o useReminders junta a lista dele com a dos lembretes e manda cada ação para a dona do id */
+export interface ReminderSource {
+  /** a mesma referência enquanto nada muda */
+  get: () => readonly Reminder[]
+  subscribe: (listener: () => void) => () => void
+  owns: (id: string) => boolean
+  snooze: (id: string, minutes: number) => void
+  done: (id: string) => void
+  /** sem resposta no cartão: o aviso sai da fila (o sino leva só o aviso, nunca o texto) */
+  expire: (id: string) => void
+}
+
+/** As duas listas numa só, do mais cedo ao mais tarde (a dos lembretes volta como veio quando a outra está vazia) */
+export function mergeReminders(a: readonly Reminder[], b: readonly Reminder[]): readonly Reminder[] {
+  if (b.length === 0) return a
+  return [...a, ...b].sort((x, y) => x.at - y.at)
 }
 
 export const REMINDERS_MAX = 30
@@ -248,5 +270,5 @@ export function nextReminderAt(list: readonly Reminder[], now: number): number |
 /** O timer que acaba primeiro entre os que ainda contam (a lista vem do mais cedo ao mais tarde) */
 export const nearestTimer = (list: readonly Reminder[], now: number): Reminder | null => list.find((r) => r.timer && r.at > now) ?? null
 
-/** O que o cartão mostra: em chamada a tela pode estar compartilhada, então só a palavra "Lembrete" (ou "Timer"), nunca o texto */
-export const cardText = (reminder: Pick<Reminder, 'text' | 'timer'>, discreet: boolean): string => (discreet ? (reminder.timer ? 'Timer' : 'Lembrete') : reminder.text)
+/** O que o cartão mostra: em chamada a tela pode estar compartilhada, então só a palavra "Lembrete" (ou "Timer", ou "Tarefa"), nunca o texto */
+export const cardText = (reminder: Pick<Reminder, 'text' | 'timer' | 'task'>, discreet: boolean): string => (discreet ? (reminder.task ? 'Tarefa' : reminder.timer ? 'Timer' : 'Lembrete') : reminder.text)

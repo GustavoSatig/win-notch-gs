@@ -1,15 +1,17 @@
 // Lista de hoje: tarefas (partes puras: limites, dia local, virada do dia, poda, comando da busca e validação da lista). Plano: docs/planos/lista-hoje.md §2 a §4
 // O texto de uma tarefa nunca vai para log, localStorage, Avisos nem celular: aqui não há nada disso. O store fica em tasks-store.ts
 import { isNoteId, newNoteId } from './notes'
-import { argsAfter } from './reminders'
+import { argsAfter, type Reminder } from './reminders'
 
 /** Tarefas à vista (não feitas mais as feitas hoje) e hábitos no máximo, e letras por texto (o host usa os mesmos números: host/tasks.ps1) */
 export const TASKS_SHOWN_MAX = 50
 export const TASKS_FILE_MAX = 100
 export const HABITS_MAX = 20
 export const TASK_TEXT_MAX = 120
+/** O campo de digitar aceita o texto mais a hora na frente ("14:30 "): o texto guardado continua com no máximo 120 letras */
+export const TASK_INPUT_MAX = TASK_TEXT_MAX + 6
 
-/** Uma tarefa como o host entrega. `time` e `alertAt` já existem no arquivo; a tela só os usa na parte 2 */
+/** Uma tarefa como o host entrega */
 export interface TaskItem {
   id: string
   /** 1 a 120, aparado, uma linha */
@@ -101,9 +103,34 @@ export function carriedLabel(day: string, today: string): string {
   return `de ${day.slice(8, 10)}/${day.slice(5, 7)}`
 }
 
-/** A próxima tarefa a fazer (a primeira que aparece e não está feita), ou null */
-export function nextTask(tasks: readonly TaskItem[], today: string): TaskItem | null {
-  return visibleTasks(tasks, today).find((t) => t.doneDay === '') ?? null
+const clockOf = (ms: number): string => {
+  const d = new Date(ms)
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/**
+ * A próxima tarefa a fazer: com `now`, a que tem hora ainda à frente hoje (a mais cedo); sem ela, a primeira que aparece e não está feita; nada, null.
+ * Tarefa que veio de outro dia não conta como "com hora": o horário velho não vale
+ */
+export function nextTask(tasks: readonly TaskItem[], today: string, now?: number): TaskItem | null {
+  const pending = visibleTasks(tasks, today).filter((t) => t.doneDay === '')
+  if (now !== undefined) {
+    const clock = clockOf(now)
+    let best: TaskItem | null = null
+    for (const t of pending) if (t.time > clock && dayDiff(t.day, today) <= 0 && (!best || t.time < best.time)) best = t
+    if (best) return best
+  }
+  return pending[0] ?? null
+}
+
+/** O texto da tarefa como aparece na edição: "14:30 ligar" (sem hora, só o texto) */
+export const taskInputText = (t: Pick<TaskItem, 'text' | 'time'>): string => (t.time ? `${t.time} ${t.text}` : t.text)
+
+/** O que o cartão "Hoje" mostra como a próxima tarefa ("14:30 ligar" ou só o texto); null = nada a fazer. A hora de uma tarefa de outro dia não aparece */
+export function nextTaskLabel(tasks: readonly TaskItem[], today: string, now: number): string | null {
+  const t = nextTask(tasks, today, now)
+  if (!t) return null
+  return t.time && dayDiff(t.day, today) <= 0 ? taskInputText(t) : t.text
 }
 
 /** O que cabe na lista à vista? Lista cheia recusa nova tarefa */
@@ -124,9 +151,69 @@ export function pruneTasks(tasks: readonly TaskItem[], today: string): TaskItem[
   return kept
 }
 
+// ---------- horário ----------
+// No começo do texto: "14:30 ligar", "9:00 ligar", "14h30 ligar", "14h ligar". "2h estudar" e "9h30" (uma casa com "h") continuam texto
+const RE_CLOCK = /^(\d{1,2}):(\d{2})(?=\s|$)/
+const RE_CLOCK_H = /^(\d{2})h(?:(\d{2}))?(?=\s|$)/i
+
+export type TaskIssue = 'empty' | 'text' | 'long'
+export type ParsedTask = { ok: true; text: string; time: string } | { ok: false; issue: TaskIssue }
+
+/**
+ * Entende o que foi digitado numa tarefa: o texto (aparado, uma linha, até 120 letras) e a hora do começo, se houver ('HH:MM' ou '').
+ * Só a hora, sem o que fazer: issue 'text'. Hora que não existe ("25:00") não é hora: fica no texto
+ */
+export function parseTask(input: string): ParsedTask {
+  const clean = cleanTaskText(input)
+  if (!clean) return { ok: false, issue: 'empty' }
+  let time = ''
+  let text = clean
+  const match = RE_CLOCK.exec(clean) ?? RE_CLOCK_H.exec(clean)
+  if (match) {
+    const hour = Number(match[1])
+    const minute = match[2] === undefined ? 0 : Number(match[2])
+    if (hour <= 23 && minute <= 59) {
+      time = `${pad(hour)}:${pad(minute)}`
+      text = clean.slice(match[0].length).trim()
+    }
+  }
+  if (!text) return { ok: false, issue: 'text' }
+  if (text.length > TASK_TEXT_MAX) return { ok: false, issue: 'long' }
+  return { ok: true, text, time }
+}
+
+/** O instante (ms) de hoje na hora marcada, se ainda for futuro; senão 0 (hora que já passou guarda a hora, sem aviso, e não pula para amanhã) */
+export function alertAtFor(time: string, now: number): number {
+  if (!TIME.test(time)) return 0
+  const d = new Date(now)
+  d.setHours(Number(time.slice(0, 2)), Number(time.slice(3, 5)), 0, 0)
+  return d.getTime() > now ? d.getTime() : 0
+}
+
+/** A tarefa ainda vai avisar: não feita, com aviso marcado e do dia de hoje (a que veio de outro dia não avisa) */
+export const willAlert = (t: TaskItem, today: string): boolean => t.doneDay === '' && t.alertAt > 0 && dayDiff(t.day, today) <= 0
+
+/** O prefixo do id da tarefa quando ela entra na lista de avisos (junto dos lembretes, só dentro do useReminders) */
+export const TASK_REMINDER_PREFIX = 'task:'
+export const taskReminderId = (id: string): string => TASK_REMINDER_PREFIX + id
+export const isTaskReminderId = (id: string): boolean => id.startsWith(TASK_REMINDER_PREFIX)
+export const taskIdOfReminder = (id: string): string => id.slice(TASK_REMINDER_PREFIX.length)
+
+/**
+ * As tarefas que avisam hoje, no formato dos lembretes (do mais cedo ao mais tarde). Só entra a que ainda vai avisar e cujo aviso cai no dia de hoje:
+ * a soneca que passa da meia-noite não avisa no dia seguinte (a tarefa vira "de ontem"). `taskTime` é a hora marcada, que o aviso mostra mesmo depois da soneca
+ */
+export function taskReminders(tasks: readonly TaskItem[], now: number): Reminder[] {
+  const today = dayKey(now)
+  return tasks
+    .filter((t) => willAlert(t, today) && dayKey(t.alertAt) === today)
+    .map((t): Reminder => ({ id: taskReminderId(t.id), text: t.text, at: t.alertAt, createdAt: t.alertAt, snoozed: false, task: true, taskTime: t.time }))
+    .sort((a, b) => a.at - b.at)
+}
+
 const finite = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
 
-function parseTask(entry: unknown): TaskItem | null {
+function parseTaskEntry(entry: unknown): TaskItem | null {
   const t = entry as Partial<TaskItem> | null
   if (typeof t !== 'object' || t === null || !isTaskId(t.id) || typeof t.text !== 'string' || !isTaskTextOk(t.text) || !isDay(t.day)) return null
   const time = typeof t.time === 'string' && TIME.test(t.time) ? t.time : ''
@@ -150,7 +237,7 @@ export function parseTasksMessage(rawTasks: unknown, rawHabits: unknown): { task
   const habits: HabitItem[] = []
   if (Array.isArray(rawTasks)) {
     for (const entry of rawTasks as unknown[]) {
-      const item = parseTask(entry)
+      const item = parseTaskEntry(entry)
       if (!item || seen.has(item.id)) continue
       seen.add(item.id)
       tasks.push(item)
@@ -176,14 +263,20 @@ export function taskArgs(commandText: string): string | null {
   return rest ? rest : null
 }
 
-/** O que a linha da busca mostra para o texto digitado depois de "tarefa": o texto a guardar (aparado e numa linha) ou o excesso */
-export function taskRowText(args: string): { text: string; tooLong: boolean } {
+/**
+ * O que a linha da busca mostra para o texto digitado depois de "tarefa": o texto limpo (com a hora na frente, se houver; é ele que vai ao store),
+ * o texto sem a hora (`body`), a hora, se ela já passou (guarda a hora, sem aviso), se passou das 120 letras e se só tem a hora (falta o que fazer)
+ */
+export function taskRowText(args: string, now: number = Date.now()): { text: string; body: string; time: string; passed: boolean; tooLong: boolean; needsText: boolean } {
   const text = cleanTaskText(args)
-  return { text, tooLong: text.length > TASK_TEXT_MAX }
+  const parsed = parseTask(text)
+  if (parsed.ok) return { text, body: parsed.text, time: parsed.time, passed: parsed.time !== '' && alertAtFor(parsed.time, now) === 0, tooLong: false, needsText: false }
+  return { text, body: text, time: '', passed: false, tooLong: parsed.issue === 'long', needsText: parsed.issue === 'text' }
 }
 
 /** Texto do motivo, na linha da busca */
-export function taskFailureText(reason: TasksFailure | 'long' | 'full' | ''): string {
+export function taskFailureText(reason: TasksFailure | 'long' | 'full' | 'noText' | ''): string {
+  if (reason === 'noText') return 'Falta o que fazer'
   if (reason === 'full') return `Já são ${TASKS_SHOWN_MAX}: conclua ou apague alguma`
   if (reason === 'long') return `Passou de ${TASK_TEXT_MAX} letras`
   return 'Não deu para guardar. Tente de novo'

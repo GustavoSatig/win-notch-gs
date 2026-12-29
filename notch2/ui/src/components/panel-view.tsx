@@ -39,7 +39,7 @@ import { useRemote } from '../hooks/use-remote'
 import type { NotesActions } from '../hooks/use-notes'
 import type { NotesSnapshot } from '../lib/notes-store'
 import type { TasksActions } from '../hooks/use-tasks'
-import { dayCount, dayKey, nextTask } from '../lib/tasks'
+import { dayCount, dayKey, nextTaskLabel } from '../lib/tasks'
 import type { TasksSnapshot } from '../lib/tasks-store'
 import { agentsSummary } from '../lib/today'
 import type { SettingsPage } from '../lib/settings-pages'
@@ -213,7 +213,7 @@ export function PanelView(p: PanelViewProps) {
       case 'notes':
         return <NotesView notes={notes} actions={notesActions} now={now} onBack={() => setNotesOpen(false)} onTyping={setTyping} />
       case 'tasks':
-        return <TasksView tasks={tasks} actions={tasksActions} now={now} onBack={() => setTasksOpen(false)} onTyping={setTyping} />
+        return <TasksView tasks={tasks} actions={tasksActions} now={now} focus={{ minutes: settings.focusMinutes, breakMinutes: settings.focusBreak }} onBack={() => setTasksOpen(false)} onTyping={setTyping} />
       default:
         return (
           <div data-pane="now" className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] grid-rows-[minmax(0,1fr)] gap-3">
@@ -240,7 +240,7 @@ export function PanelView(p: PanelViewProps) {
                 onUsage={() => openSettings('usage')}
                 onAgents={active.agents ? () => setAgentsOpen(true) : undefined}
                 notes={can(capabilities, 'notes') ? { count: notes.count, onOpen: () => setNotesOpen(true) } : undefined}
-                tasks={can(capabilities, 'tasks') && tasks.loaded ? { ...dayCount(tasks.tasks, dayKey(now)), next: nextTask(tasks.tasks, dayKey(now))?.text ?? null, onOpen: () => setTasksOpen(true) } : undefined}
+                tasks={can(capabilities, 'tasks') && tasks.loaded ? { ...dayCount(tasks.tasks, dayKey(now)), next: nextTaskLabel(tasks.tasks, dayKey(now), now), onOpen: () => setTasksOpen(true) } : undefined}
               />
             </div>
           </div>

@@ -11,7 +11,8 @@ import { createRequire } from 'node:module'
 globalThis.window = globalThis.window ?? {}
 const require = createRequire(import.meta.url)
 const tasks = await import('../../src/lib/tasks.ts')
-const { createTasksStore, REPLY_WAIT_MS, RETRY_MS, RETRIES_MAX } = await import('../../src/lib/tasks-store.ts')
+const { createTasksStore, createTaskReminderSource, REPLY_WAIT_MS, RETRY_MS, RETRIES_MAX } = await import('../../src/lib/tasks-store.ts')
+const reminders = await import('../../src/lib/reminders.ts')
 const remote = await import('../../src/lib/remote.ts')
 const caps = await import('../../src/lib/capabilities.ts')
 const launcher = await import('../../src/lib/launcher.ts')
@@ -150,7 +151,7 @@ test('taskArgs: "tarefa x", "hoje x" e "Tarefa x" casam; "tarefas", "tarefa" soz
 })
 
 test('taskRowText limpa o texto e avisa quando passa de 120', () => {
-  assert.deepEqual(tasks.taskRowText('  comprar   pão '), { text: 'comprar pão', tooLong: false })
+  assert.deepEqual(tasks.taskRowText('  comprar   pão ', at(2026, 12, 29, 10)), { text: 'comprar pão', body: 'comprar pão', time: '', passed: false, tooLong: false, needsText: false })
   assert.equal(tasks.taskRowText('a'.repeat(121)).tooLong, true)
   assert.equal(tasks.taskRowText('a'.repeat(120)).tooLong, false)
 })
@@ -414,15 +415,14 @@ test('store: preserva hábitos, horário e aviso como vieram', () => {
   t.hostList([withTime], [HABIT])
   t.store.add('outra')
   t.reply(t.lastSave())
-  t.store.toggle(ID_A)
+  t.store.toggle(ID_A) // feita: o aviso some, a hora fica
   const save = t.lastSave()
   assert.deepEqual(save.habits, [HABIT])
   assert.equal(save.tasks[0].time, '14:30')
-  assert.equal(save.tasks[0].alertAt, 1798565400000)
+  assert.equal(save.tasks[0].alertAt, 0)
   t.reply(save)
-  t.store.edit(ID_A, 'com hora, editada')
+  t.store.edit(ID_A, '14:30 com hora, editada') // a mesma hora fica
   assert.equal(t.lastSave().tasks[0].time, '14:30')
-  assert.equal(t.lastSave().tasks[0].alertAt, 1798565400000)
   assert.deepEqual(t.snap().habits, [HABIT])
 })
 
@@ -578,4 +578,277 @@ test('os arquivos novos não usam localStorage nem console, e o host não põe t
     assert.ok(!/\$_(?!\.Exception\.GetType)/.test(l.replace(/\$_\.Exception\.GetType\(\)\.Name/g, '')), `log com $_: ${l.trim()}`)
     assert.ok(!/Exception\.Message|\$text|\$body|\.text\b|\$raw/.test(l), `log com texto: ${l.trim()}`)
   }
+})
+
+// ---------- parte 2: horário com aviso e foco ----------
+
+const NOW2 = at(2026, 12, 29, 10, 0)
+const TODAY2 = '2026-12-29'
+const timed = (id, text, time, over = {}) => ({ ...task(id, text, TODAY2), time, alertAt: tasks.alertAtFor(time, NOW2), ...over })
+
+test('parseTask: cada formato de hora no começo (14:30, 9:00, 14h30, 14h); "2h estudar" e hora que não existe ficam texto', () => {
+  const ok = (input) => {
+    const p = tasks.parseTask(input)
+    assert.ok(p.ok, input)
+    return [p.time, p.text]
+  }
+  assert.deepEqual(ok('14:30 ligar'), ['14:30', 'ligar'])
+  assert.deepEqual(ok('9:00 ligar'), ['09:00', 'ligar'])
+  assert.deepEqual(ok('14h30 ligar'), ['14:30', 'ligar'])
+  assert.deepEqual(ok('14h ligar'), ['14:00', 'ligar'])
+  assert.deepEqual(ok('09h ligar'), ['09:00', 'ligar'])
+  assert.deepEqual(ok('  14:30    ligar   para   o dentista '), ['14:30', 'ligar para o dentista'])
+  assert.deepEqual(ok('0:05 acordar'), ['00:05', 'acordar'])
+  assert.deepEqual(ok('23:59 dormir'), ['23:59', 'dormir'])
+  for (const text of ['2h estudar', '9h30 estudar', '25:00 reunião', '14:60 reunião', '24h reunião', 'ligar 14:30', '14:300 x', '1430 x', 'comprar pão']) assert.deepEqual(ok(text), ['', text], text)
+  assert.deepEqual(tasks.parseTask('14:30'), { ok: false, issue: 'text' }, 'só a hora: falta o que fazer')
+  assert.deepEqual(tasks.parseTask('9h'), { ok: true, text: '9h', time: '' }, '"9h" (uma casa) é texto')
+  assert.deepEqual(tasks.parseTask('14h'), { ok: false, issue: 'text' })
+  assert.deepEqual(tasks.parseTask('   '), { ok: false, issue: 'empty' })
+  assert.deepEqual(tasks.parseTask('14:30 ' + 'a'.repeat(121)), { ok: false, issue: 'long' })
+  assert.equal(tasks.parseTask('14:30 ' + 'a'.repeat(120)).ok, true, 'a hora na frente não conta nas 120 letras')
+})
+
+test('alertAtFor: hoje na hora marcada se for futuro; hora que já passou (ou o minuto de agora) não avisa e não pula para amanhã', () => {
+  assert.equal(tasks.alertAtFor('14:30', NOW2), at(2026, 12, 29, 14, 30))
+  assert.equal(tasks.alertAtFor('10:01', NOW2), at(2026, 12, 29, 10, 1))
+  assert.equal(tasks.alertAtFor('10:00', NOW2), 0, 'o minuto de agora já passou')
+  assert.equal(tasks.alertAtFor('09:00', NOW2), 0)
+  assert.equal(tasks.alertAtFor('', NOW2), 0)
+  assert.equal(tasks.alertAtFor('25:00', NOW2), 0)
+})
+
+test('taskRowText: hora, "já passou", só a hora e o texto sem a hora', () => {
+  const row = (text) => tasks.taskRowText(text, NOW2)
+  assert.deepEqual(row('14:30 ligar'), { text: '14:30 ligar', body: 'ligar', time: '14:30', passed: false, tooLong: false, needsText: false })
+  assert.equal(row('9:00 ligar').passed, true)
+  assert.equal(row('9:00 ligar').time, '09:00')
+  assert.equal(row('14h30').needsText, true)
+  assert.equal(row('14h30').time, '')
+  assert.equal(row('14:30 ' + 'a'.repeat(121)).tooLong, true)
+  assert.equal(row('comprar pão').passed, false)
+  assert.equal(tasks.taskFailureText('noText'), 'Falta o que fazer')
+})
+
+test('add e quickAdd: a hora do começo vira horário com aviso; hora passada guarda a hora sem aviso; só a hora recusa', () => {
+  const t = setup([ID_A, ID_B, ID_C, ID_D], NOW2)
+  t.hostList([])
+  assert.deepEqual(t.store.add('14:30 ligar para o dentista'), { ok: true, id: ID_A })
+  assert.deepEqual(t.snap().tasks[0], { id: ID_A, text: 'ligar para o dentista', day: TODAY2, time: '14:30', alertAt: at(2026, 12, 29, 14, 30), doneDay: '' })
+  t.store.add('09h pagar')
+  assert.deepEqual([t.snap().tasks[1].time, t.snap().tasks[1].alertAt], ['09:00', 0], 'já passou: guarda a hora, sem aviso')
+  assert.deepEqual(t.store.add('14:30'), { ok: false, reason: 'noText' })
+  assert.equal(t.snap().tasks.length, 2)
+  let result
+  t.store.quickAdd(ID_C, '15h revisar', (r) => (result = r))
+  assert.equal(t.snap().tasks[2].time, '15:00')
+  assert.equal(t.snap().tasks[2].alertAt, at(2026, 12, 29, 15, 0))
+  t.reply(t.lastSave())
+  t.reply(t.lastSave()) // a primeira gravação ainda estava no ar: a segunda leva o que mudou no meio
+  assert.deepEqual(result, { ok: true })
+  t.store.quickAdd(ID_D, '16:00', (r) => (result = r))
+  assert.deepEqual(result, { ok: false, reason: 'noText' })
+  assert.equal(t.snap().tasks.length, 3)
+})
+
+test('edit: a edição abre com a hora; hora nova recalcula, a mesma mantém (soneca inclusive) e tirar a hora tira o aviso', () => {
+  const t = setup([ID_A, ID_B], NOW2)
+  t.hostList([timed(ID_A, 'ligar', '14:30')])
+  assert.equal(tasks.taskInputText(t.snap().tasks[0]), '14:30 ligar')
+  assert.equal(tasks.taskInputText(task(ID_B, 'sem hora', TODAY2)), 'sem hora')
+  t.store.snooze(ID_A, 15) // 10:15
+  assert.equal(t.snap().tasks[0].alertAt, NOW2 + 15 * 60_000)
+  t.reply(t.lastSave())
+  assert.equal(t.store.edit(ID_A, '14:30 ligar e remarcar'), true)
+  assert.equal(t.snap().tasks[0].alertAt, NOW2 + 15 * 60_000, 'a mesma hora mantém a soneca')
+  t.reply(t.lastSave())
+  assert.equal(t.store.edit(ID_A, '16:00 ligar e remarcar'), true)
+  assert.deepEqual([t.snap().tasks[0].time, t.snap().tasks[0].alertAt], ['16:00', at(2026, 12, 29, 16, 0)])
+  t.reply(t.lastSave())
+  assert.equal(t.store.edit(ID_A, '09:00 ligar e remarcar'), true)
+  assert.deepEqual([t.snap().tasks[0].time, t.snap().tasks[0].alertAt], ['09:00', 0], 'hora que já passou: guarda a hora, sem aviso')
+  t.reply(t.lastSave())
+  assert.equal(t.store.edit(ID_A, '14:30'), false, 'só a hora volta ao texto anterior')
+  assert.equal(t.store.edit(ID_A, 'ligar e remarcar'), true)
+  assert.deepEqual([t.snap().tasks[0].time, t.snap().tasks[0].alertAt], ['', 0], 'tirar a hora tira o aviso')
+})
+
+test('edit: dar hora a uma tarefa "de ontem" traz ela para hoje; sem mexer na hora, ela continua de ontem', () => {
+  const t = setup([ID_A], NOW2)
+  t.hostList([task(ID_A, 'velha', '2026-12-26'), task(ID_B, 'velha 2', '2026-12-28')])
+  assert.equal(t.store.edit(ID_B, 'velha 2 editada'), true)
+  assert.equal(t.snap().tasks[1].day, '2026-12-28')
+  t.reply(t.lastSave())
+  assert.equal(t.store.edit(ID_A, '15:00 velha'), true)
+  assert.deepEqual([t.snap().tasks[0].day, t.snap().tasks[0].alertAt], [TODAY2, at(2026, 12, 29, 15, 0)])
+})
+
+test('toggle: feita zera o aviso; desmarcar recalcula (hora que passou não volta, tarefa de outro dia não avisa)', () => {
+  const t = setup([], NOW2)
+  t.hostList([timed(ID_A, 'a', '14:30'), timed(ID_B, 'b', '09:00', { alertAt: 0 }), { ...task(ID_C, 'c', '2026-12-28'), time: '14:30', alertAt: at(2026, 12, 28, 14, 30) }])
+  t.store.toggle(ID_A)
+  assert.equal(t.snap().tasks[0].alertAt, 0)
+  t.reply(t.lastSave())
+  t.store.toggle(ID_A)
+  assert.equal(t.snap().tasks[0].alertAt, at(2026, 12, 29, 14, 30), 'desmarcar recalcula')
+  t.reply(t.lastSave())
+  t.store.toggle(ID_B)
+  t.reply(t.lastSave())
+  t.store.toggle(ID_B)
+  assert.equal(t.snap().tasks[1].alertAt, 0, 'a hora passou')
+  t.reply(t.lastSave())
+  t.store.toggle(ID_C)
+  t.reply(t.lastSave())
+  t.store.toggle(ID_C)
+  assert.equal(t.snap().tasks[2].alertAt, 0, 'de outro dia não avisa')
+})
+
+test('aviso: complete risca, snooze muda só o alertAt (a hora fica), dismissAlert zera o aviso e deixa a tarefa', () => {
+  const t = setup([], NOW2)
+  t.hostList([timed(ID_A, 'a', '14:30'), timed(ID_B, 'b', '15:00'), timed(ID_C, 'c', '16:00')])
+  t.store.complete(ID_A)
+  assert.deepEqual([t.snap().tasks[0].doneDay, t.snap().tasks[0].alertAt], [TODAY2, 0])
+  t.reply(t.lastSave())
+  assert.equal(t.store.complete(ID_A), false, 'já feita: não desmarca')
+  t.store.snooze(ID_B, 5)
+  assert.deepEqual([t.snap().tasks[1].time, t.snap().tasks[1].alertAt], ['15:00', NOW2 + 5 * 60_000])
+  t.reply(t.lastSave())
+  t.store.dismissAlert(ID_C)
+  assert.deepEqual([t.snap().tasks[2].time, t.snap().tasks[2].alertAt, t.snap().tasks[2].doneDay], ['16:00', 0, ''])
+  t.reply(t.lastSave())
+  assert.equal(t.store.snooze(ID_A, 5), false, 'feita não volta a avisar')
+  assert.equal(t.store.dismissAlert(ID_C), false)
+})
+
+test('fonte de avisos: só tarefa que ainda vai avisar hoje, com id task: e a mesma referência enquanto nada muda', () => {
+  const t = setup([], NOW2)
+  const source = createTaskReminderSource(t.store, t.now)
+  assert.deepEqual(source.get(), [])
+  const empty = source.get()
+  t.hostList([timed(ID_A, 'ligar', '14:30'), timed(ID_B, 'sem hora', ''), timed(ID_C, 'feita', '15:00', { doneDay: TODAY2, alertAt: 0 })])
+  const list = source.get()
+  assert.equal(list.length, 1)
+  assert.deepEqual(list[0], { id: 'task:' + ID_A, text: 'ligar', at: at(2026, 12, 29, 14, 30), createdAt: at(2026, 12, 29, 14, 30), snoozed: false, task: true, taskTime: '14:30' })
+  assert.equal(source.get(), list, 'a mesma referência')
+  assert.ok(source.owns('task:' + ID_A) && !source.owns('abc-123'))
+  source.snooze('task:' + ID_A, 15)
+  assert.equal(source.get()[0].at, NOW2 + 15 * 60_000)
+  assert.equal(source.get()[0].taskTime, '14:30', 'a hora mostrada fica')
+  source.done('task:' + ID_A)
+  assert.deepEqual(source.get(), [])
+  assert.equal(source.get(), source.get(), 'vazio: sempre a mesma lista')
+  assert.notEqual(empty, undefined)
+  assert.equal(t.snap().tasks[0].doneDay, TODAY2, 'Feito risca a tarefa')
+  let calls = 0
+  const off = source.subscribe(() => calls++)
+  t.store.add('17:00 outra')
+  assert.ok(calls > 0)
+  off()
+})
+
+test('fonte de avisos: tarefa de outro dia e soneca que passa da meia-noite não avisam; ao virar o dia, "de ontem"', () => {
+  const late = at(2026, 12, 29, 23, 50)
+  const t = setup([], late)
+  const source = createTaskReminderSource(t.store, t.now)
+  t.hostList([timed(ID_A, 'a', '23:55', { alertAt: at(2026, 12, 29, 23, 55) })])
+  assert.equal(source.get().length, 1)
+  t.store.snooze(ID_A, 15) // 00:05 de amanhã
+  assert.equal(dayKeyOf(t.snap().tasks[0].alertAt), '2026-12-30')
+  assert.equal(source.get().length, 0, 'a soneca que atravessa a meia-noite não avisa')
+  t.setTime(at(2026, 12, 30, 0, 10))
+  assert.equal(source.get().length, 0, 'no dia seguinte a tarefa é "de ontem": nenhum cartão')
+  assert.equal(tasks.carriedLabel(t.snap().tasks[0].day, '2026-12-30'), 'de ontem')
+  // aviso de ontem que ficou sem resposta (PC desligado) também não aparece hoje
+  t.hostList([{ ...task(ID_B, 'b', '2026-12-29'), time: '14:30', alertAt: at(2026, 12, 29, 14, 30) }])
+  assert.equal(source.get().length, 0)
+})
+
+const dayKeyOf = (ms) => tasks.dayKey(ms)
+
+test('fonte de avisos: PC suspenso na hora, o aviso segue vencido no mesmo dia (o hook mostra ao voltar)', () => {
+  const t = setup([], NOW2)
+  const source = createTaskReminderSource(t.store, t.now)
+  t.hostList([timed(ID_A, 'a', '10:30')])
+  t.setTime(at(2026, 12, 29, 16, 0)) // dormiu e voltou à tarde
+  const [r] = source.get()
+  assert.ok(r && r.at < t.now(), 'vencido, ainda do dia')
+  assert.deepEqual(r.id, 'task:' + ID_A)
+})
+
+test('taskReminders e lembrete comum na mesma hora: as duas listas se juntam por horário e cada uma fica com o seu id', () => {
+  const { mergeReminders } = reminders
+  const a = [{ id: 'x1', text: 'revisar', at: at(2026, 12, 29, 14, 30), createdAt: 0, snoozed: false }]
+  const b = tasks.taskReminders([timed(ID_A, 'ligar', '14:30'), timed(ID_B, 'cedo', '11:00')], NOW2)
+  assert.deepEqual(b.map((r) => r.id), ['task:' + ID_B, 'task:' + ID_A])
+  const all = mergeReminders(a, b)
+  assert.deepEqual(all.map((r) => r.id), ['task:' + ID_B, 'x1', 'task:' + ID_A])
+  assert.equal(mergeReminders(a, []), a, 'sem tarefas a lista dos lembretes volta como veio')
+  assert.equal(reminders.cardText(b[0], true), 'Tarefa')
+  assert.equal(reminders.cardText(b[0], false), 'cedo')
+  assert.equal(reminders.cardText(a[0], true), 'Lembrete')
+})
+
+test('nextTask com horário: a que tem hora ainda à frente (a mais cedo); senão a primeira pendente; hora de outro dia não conta', () => {
+  const list = [task(ID_A, 'primeira', TODAY2), timed(ID_B, 'depois', '15:00'), timed(ID_C, 'antes', '11:00'), { ...task(ID_D, 'velha com hora', '2026-12-28'), time: '23:00' }]
+  assert.equal(tasks.nextTask(list, TODAY2, NOW2)?.id, ID_C)
+  assert.equal(tasks.nextTask(list, TODAY2, at(2026, 12, 29, 12, 0))?.id, ID_B)
+  assert.equal(tasks.nextTask(list, TODAY2, at(2026, 12, 29, 16, 0))?.id, ID_A, 'sem hora à frente: a primeira pendente')
+  assert.equal(tasks.nextTask(list, TODAY2)?.id, ID_A, 'sem relógio: como na parte 1')
+  assert.equal(tasks.nextTaskLabel(list, TODAY2, NOW2), '11:00 antes')
+  assert.equal(tasks.nextTaskLabel(list, TODAY2, at(2026, 12, 29, 16, 0)), 'primeira')
+  assert.equal(tasks.nextTaskLabel([], TODAY2, NOW2), null)
+})
+
+test('foco: o id da tarefa vai no estado, vale pelo ciclo e foco antigo sem tarefa continua igual', async () => {
+  const f = await import('../../src/lib/focus-cycle.ts')
+  const work = f.newFocus(25, 5, NOW2, ID_A)
+  assert.equal(work.task, ID_A)
+  assert.equal(f.newFocus(25, 5, NOW2).task, undefined)
+  assert.ok(!('task' in f.newFocus(25, 5, NOW2)), 'sem tarefa não grava a chave')
+  assert.equal(f.extendFocus(work, 5, NOW2 + 60_000).task, ID_A, '"+5 min" mantém a tarefa')
+  const brk = f.stepFocus(work, work.end).state
+  assert.equal(brk.phase, 'break')
+  assert.equal(brk.task, ID_A, 'a pausa guarda a tarefa; "Começar foco" volta com ela')
+  const raw = JSON.stringify(work)
+  assert.deepEqual(f.loadFocus(raw, null, NOW2), work)
+  for (const bad of [42, null, '', 'texto da tarefa', 'ABCDEF0123456789', ID_A + 'a']) {
+    const loaded = f.loadFocus(JSON.stringify({ ...work, task: bad }), null, NOW2)
+    assert.ok(loaded && !('task' in loaded), 'task ' + JSON.stringify(bad))
+  }
+  const { task: _drop, ...old } = work
+  assert.deepEqual(f.loadFocus(JSON.stringify(old), null, NOW2), old, 'foco antigo sem task')
+})
+
+test('focus-store: startFocus com o id da tarefa guarda só o id', async () => {
+  const disk = new Map()
+  globalThis.localStorage = { getItem: (k) => disk.get(k) ?? null, setItem: (k, v) => void disk.set(k, String(v)), removeItem: (k) => void disk.delete(k) }
+  const store = await import('../../src/lib/focus-store.ts')
+  store.startFocus(25, 5, NOW2, ID_A)
+  assert.equal(store.getFocus().task, ID_A)
+  const saved = [...disk.values()].join('|')
+  assert.ok(saved.includes(ID_A) && !saved.includes('ligar'), 'só o id vai ao disco')
+  store.startFocus(50, 10, NOW2)
+  assert.equal(store.getFocus().task, undefined, 'o foco novo toma o lugar do outro')
+  store.stopFocus()
+})
+
+test('código da parte 2: hook com uma fonte só, sino sem o texto, foco só com o id, nada de armazenamento nem console nos arquivos novos', () => {
+  const hook = read('../../src/hooks/use-reminders.ts')
+  assert.equal((hook.match(/window\.setTimeout\(check/g) ?? []).length, 1, 'um setTimeout de conferência')
+  assert.match(hook, /useReminders\(game: boolean, source: ReminderSource\)/)
+  assert.match(hook, /source\.owns\(id\)/)
+  assert.match(hook, /Tarefa das/)
+  assert.match(hook, /Veja na lista de hoje/)
+  const bellLine = hook.slice(hook.indexOf('if (r.task) pushNotice'), hook.indexOf('else pushNotice'))
+  assert.doesNotMatch(bellLine, /r\.text/, 'o sino da tarefa não leva o texto')
+  assert.match(read('../../src/components/notch.tsx'), /useReminders\(game, taskReminders\)/)
+  const view = read('../../src/components/tasks-view.tsx')
+  assert.match(view, /startFocus\(durations\.minutes, durations\.breakMinutes, undefined, task\.id\)/)
+  assert.match(view, /FocusCountdown/)
+  assert.match(view, /Parar/)
+  const peek = read('../../src/components/reminder-peek.tsx')
+  assert.match(peek, /cardText\(reminder, discreet\)/)
+  const focusFiles = ['../../src/components/focus-peek.tsx', '../../src/lib/focus-cycle.ts', '../../src/lib/focus-store.ts']
+  for (const file of focusFiles) assert.doesNotMatch(read(file).replace(/\/\/.*$/gm, ''), /\.text\b|taskText/, file + ': o texto da tarefa não entra no foco')
+  assert.match(read('../../src/lib/focus-cycle.ts'), /task\?: string/)
 })

@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronLeft, ChevronUp, ListTodo, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { AlarmClock, Check, ChevronLeft, ChevronUp, ListTodo, Timer, Trash2 } from 'lucide-react'
+import { FocusCountdown } from './closed-pill'
 import { useConfirm } from '../hooks/use-confirm'
 import { useEscBack } from '../hooks/use-esc-back'
 import type { TasksActions } from '../hooks/use-tasks'
 import { useTypingField } from '../hooks/use-typing-field'
 import { MENU_DANGER } from '../lib/menu-confirm'
-import { carriedLabel, dayCount, dayKey, isListFull, TASK_TEXT_MAX, TASKS_SHOWN_MAX, tasksStatusText, visibleTasks } from '../lib/tasks'
+import { getFocus, startFocus, stopFocus, subscribeFocus } from '../lib/focus-store'
+import { carriedLabel, dayCount, dayDiff, dayKey, isListFull, TASK_INPUT_MAX, TASKS_SHOWN_MAX, taskFailureText, taskInputText, tasksStatusText, visibleTasks, willAlert } from '../lib/tasks'
 import type { TasksSnapshot } from '../lib/tasks-store'
 import { activeElementAny } from '../lib/surface-docs'
 import { todayHeader } from '../lib/today'
@@ -15,6 +17,8 @@ interface TasksViewProps {
   actions: TasksActions
   /** hora de agora (ms): o dia local vem dela (a virada do dia é conta, não evento) */
   now: number
+  /** as durações dos Ajustes: o botão de foco da linha começa com elas */
+  focus: { minutes: number; breakMinutes: number }
   /** volta para a Agora (‹ e Esc) */
   onBack: () => void
   /** digitando: o notch não fecha quando o mouse sai */
@@ -25,9 +29,12 @@ const ICON_BTN = 'grid size-6 shrink-0 place-items-center rounded-full text-whit
 
 // Tela "Hoje" dentro da aba Agora (como a Agenda, a Música e as Notas): campo de nova tarefa, caixinhas e o contador "2 de 7".
 // Grava na hora de cada ação (a espera e as repetições moram em lib/tasks-store.ts). Clicar no texto edita na própria linha:
-// Enter ou sair do campo salva, Esc desiste. Esc fora de campo volta à Agora, e outro fecha o notch
-export function TasksView({ tasks, actions, now, onBack, onTyping }: TasksViewProps) {
+// Enter ou sair do campo salva, Esc desiste. Esc fora de campo volta à Agora, e outro fecha o notch.
+// Hora no começo do texto ("14:30 ligar", "14h30 ligar") vira horário com aviso; a edição abre com a hora na frente e tirar a hora tira o aviso.
+// O botão de relógio da linha começa um foco nela (só o id fica guardado); com foco rodando a linha mostra a contagem e o botão Parar
+export function TasksView({ tasks, actions, now, focus: durations, onBack, onTyping }: TasksViewProps) {
   const typing = useTypingField(onTyping)
+  const focus = useSyncExternalStore(subscribeFocus, getFocus)
   const confirm = useConfirm()
   useEscBack(true, onBack)
 
@@ -43,6 +50,7 @@ export function TasksView({ tasks, actions, now, onBack, onTyping }: TasksViewPr
   const ready = tasks.loaded && !tasks.failed
 
   const [draft, setDraft] = useState('')
+  const [hint, setHint] = useState('') // só a hora, sem o que fazer: "Falta o que fazer"
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
   const cancelled = useRef(false) // Esc na edição: o blur que vem depois não salva
@@ -51,6 +59,7 @@ export function TasksView({ tasks, actions, now, onBack, onTyping }: TasksViewPr
   const add = () => {
     const result = actions.add(draft)
     if (result.ok) setDraft('')
+    else setHint(result.reason === 'noText' ? taskFailureText('noText') : '')
   }
 
   const startEdit = (id: string, text: string) => {
@@ -81,7 +90,7 @@ export function TasksView({ tasks, actions, now, onBack, onTyping }: TasksViewPr
     if (editingId && editInput.current && activeElementAny() !== editInput.current) editInput.current.focus()
   }, [order, editingId])
 
-  const statusText = tasksStatusText(tasks.status)
+  const statusText = tasksStatusText(tasks.status) || hint
 
   return (
     <div data-part="tasks-view" data-tasks-view className="flex min-h-0 flex-1 flex-col gap-2">
@@ -139,14 +148,17 @@ export function TasksView({ tasks, actions, now, onBack, onTyping }: TasksViewPr
             data-part="tasks-input"
             data-tasks-input
             value={draft}
-            maxLength={TASK_TEXT_MAX}
+            maxLength={TASK_INPUT_MAX}
             disabled={full}
             aria-label="Nova tarefa"
             placeholder={full ? `Já são ${TASKS_SHOWN_MAX}: conclua ou apague alguma` : 'Nova tarefa…'}
             spellCheck={false}
             onFocus={typing.onFocus}
             onBlur={typing.onBlur}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              setDraft(event.target.value)
+              setHint('')
+            }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 event.preventDefault()
@@ -171,6 +183,8 @@ export function TasksView({ tasks, actions, now, onBack, onTyping }: TasksViewPr
                 const carried = done ? '' : carriedLabel(task.day, today)
                 const armed = confirm.armedId === `delete:${task.id}`
                 const editing = editingId === task.id
+                const inFocus = focus?.task === task.id
+                const showTime = task.time !== '' && dayDiff(task.day, today) <= 0 // o horário de outro dia não vale mais
                 return (
                   <li key={task.id} data-task-row data-task-done={done || undefined} className="group flex h-[30px] shrink-0 items-center gap-1 rounded-lg px-0.5 transition hover:bg-white/[0.05] focus-within:bg-white/[0.05]">
                     <button
@@ -192,7 +206,7 @@ export function TasksView({ tasks, actions, now, onBack, onTyping }: TasksViewPr
                         ref={editInput}
                         data-task-edit
                         value={editText}
-                        maxLength={TASK_TEXT_MAX}
+                        maxLength={TASK_INPUT_MAX}
                         aria-label="Texto da tarefa"
                         spellCheck={false}
                         onFocus={typing.onFocus}
@@ -221,7 +235,7 @@ export function TasksView({ tasks, actions, now, onBack, onTyping }: TasksViewPr
                         type="button"
                         data-task-text
                         title="Clique para editar"
-                        onClick={() => startEdit(task.id, task.text)}
+                        onClick={() => startEdit(task.id, taskInputText(task))}
                         className={`min-w-0 flex-1 truncate text-left text-[12.5px] focus-visible:outline-none ${done ? 'text-white/40 line-through' : 'text-white/90'}`}
                       >
                         {task.text}
@@ -234,7 +248,28 @@ export function TasksView({ tasks, actions, now, onBack, onTyping }: TasksViewPr
                       </span>
                     )}
 
+                    {showTime && (
+                      <span data-part="task-time" className={`flex shrink-0 items-center gap-0.5 text-[10.5px] tabular-nums ${done ? 'text-white/35' : 'text-sky-200/80'}`}>
+                        {willAlert(task, today) && <AlarmClock size={10} data-task-alarm />}
+                        {task.time}
+                      </span>
+                    )}
+
+                    {inFocus && focus && (
+                      <span data-part="task-focus" className="flex shrink-0 items-center gap-1">
+                        <FocusCountdown focus={focus} />
+                        <button type="button" data-task-focus-stop onClick={stopFocus} className="rounded-full bg-white/[0.1] px-2 py-0.5 text-[10.5px] font-semibold text-white/85 transition hover:bg-white/[0.18] hover:text-white">
+                          Parar
+                        </button>
+                      </span>
+                    )}
+
                     <span className={`flex shrink-0 items-center transition ${armed ? 'opacity-100' : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'}`}>
+                      {!inFocus && !done && (
+                        <button type="button" data-task-focus title="Focar nesta tarefa" aria-label="Começar um foco nesta tarefa" onClick={() => startFocus(durations.minutes, durations.breakMinutes, undefined, task.id)} className={ICON_BTN}>
+                          <Timer size={13} />
+                        </button>
+                      )}
                       <button type="button" data-task-up title="Subir" aria-label="Subir a tarefa" disabled={index === 0} onClick={() => actions.up(task.id)} className={`${ICON_BTN} disabled:opacity-30 disabled:hover:bg-transparent`}>
                         <ChevronUp size={14} />
                       </button>

@@ -127,7 +127,7 @@ test('notch.tsx: sem som no fim atrasado, sino no Modo Jogo e no atrasado, conta
   assert.match(notch, /done\.event === 'workLate' \|\| quietNow\(\)\.reasons\.includes\('game'\)\) pushNotice\(/)
   assert.match(notch, /focusRunning: focus !== null \|\| reminders\.timer/)
   assert.match(notch, /moreFocus\(focusCard\.ended, FOCUS_MORE_MIN\)/)
-  assert.match(notch, /startFocus\(focusCard\.ended\.minutes, focusCard\.ended\.breakMinutes\)/)
+  assert.match(notch, /startFocus\(focusCard\.ended\.minutes, focusCard\.ended\.breakMinutes, undefined, focusCard\.ended\.task\)/, '"Começar foco" mantém a tarefa')
   const peek = read('../../src/components/focus-peek.tsx')
   for (const label of ['+5 min de foco', 'Começar foco', 'Parar']) assert.ok(peek.includes(`label="${label}"`), label)
   assert.equal(SIZES.focus.h, 54)

@@ -3,15 +3,19 @@
 // O store é um módulo sem React nem ponte: `send`, o relógio e os timers entram por `deps`, para o teste rodar com tudo falso (tools/testes/tarefas.test.mjs).
 // Cada ação muda a memória e grava na hora (uma gravação por vez; o que mudar no meio vai na seguinte). hooks/use-tasks.ts liga este store ao React e à ponte.
 import type { HostMessage, UiMessage } from '../contracts/messages'
+import type { Reminder, ReminderSource } from './reminders'
 import {
-  cleanTaskText,
+  alertAtFor,
+  dayDiff,
   dayKey,
   isListFull,
-  isTaskTextOk,
+  isTaskReminderId,
   newTaskId,
+  parseTask,
   parseTasksMessage,
   pruneTasks,
-  TASK_TEXT_MAX,
+  taskIdOfReminder,
+  taskReminders,
   visibleTasks,
   type HabitItem,
   type TaskItem,
@@ -46,8 +50,13 @@ export interface TasksSnapshot {
   status: TasksStatus
 }
 
-export type AddResult = { ok: true; id: string } | { ok: false; reason: 'empty' | 'long' | 'full' | 'notReady' }
-export type QuickResult = { ok: true } | { ok: false; reason: 'empty' | 'long' | 'full' | TasksFailure }
+export type AddResult = { ok: true; id: string } | { ok: false; reason: 'empty' | 'noText' | 'long' | 'full' | 'notReady' }
+export type QuickResult = { ok: true } | { ok: false; reason: 'empty' | 'noText' | 'long' | 'full' | TasksFailure }
+
+const MIN_MS = 60_000
+
+/** Por que o texto digitado não vira tarefa (o que o parseTask recusou) */
+const issueReason = (issue: 'empty' | 'text' | 'long'): 'empty' | 'noText' | 'long' => (issue === 'text' ? 'noText' : issue)
 
 interface Waiter {
   id: string
@@ -180,40 +189,82 @@ export function createTasksStore(deps: TasksDeps) {
   }
 
   // ---------- ações da tela ----------
-  /** Cria no fim da lista. Texto limpo (espaços juntos, uma linha) */
+  /** A tarefa nova: a hora do começo do texto ("14:30 ligar") vira `time` e, se ainda for futuro hoje, o aviso */
+  const newItem = (id: string, parsed: { text: string; time: string }): TaskItem => ({ id, text: parsed.text, day: today(), time: parsed.time, alertAt: alertAtFor(parsed.time, deps.now()), doneDay: '' })
+
+  /** Cria no fim da lista. Texto limpo (espaços juntos, uma linha); a hora no começo vira horário com aviso */
   function add(text: string): AddResult {
-    const clean = cleanTaskText(text)
-    if (!clean) return { ok: false, reason: 'empty' }
-    if (clean.length > TASK_TEXT_MAX) return { ok: false, reason: 'long' }
+    const parsed = parseTask(text)
+    if (!parsed.ok) return { ok: false, reason: issueReason(parsed.issue) }
     if (!ready || failed) return { ok: false, reason: 'notReady' }
     if (isListFull(tasks, today())) return { ok: false, reason: 'full' }
     const id = makeId()
     change(() => {
-      tasks = [...tasks, { id, text: clean, day: today(), time: '', alertAt: 0, doneDay: '' }]
+      tasks = [...tasks, newItem(id, parsed)]
       return true
     })
     return { ok: true, id }
   }
 
-  /** A caixinha: feita hoje ou de volta a não feita */
+  /** A caixinha: feita hoje (o aviso some) ou de volta a não feita (o aviso volta, se a hora ainda não passou e a tarefa é de hoje) */
   function toggle(id: string): boolean {
     return change(() => {
       const item = tasks.find((t) => t.id === id)
       if (!item) return false
-      const doneDay = item.doneDay === '' ? today() : ''
-      tasks = tasks.map((t) => (t.id === id ? { ...t, doneDay } : t))
+      const t = today()
+      const doneDay = item.doneDay === '' ? t : ''
+      const alertAt = doneDay === '' && item.time && dayDiff(item.day, t) <= 0 ? alertAtFor(item.time, deps.now()) : 0
+      tasks = tasks.map((x) => (x.id === id ? { ...x, doneDay, alertAt } : x))
       return true
     })
   }
 
-  /** Troca o texto. Vazio ou grande demais não muda nada (a tela volta ao texto anterior); `time` e `alertAt` ficam como vieram */
+  /**
+   * Troca o texto e a hora ("14:30 ligar"). Vazio, só a hora ou grande demais não muda nada (a tela volta ao texto anterior).
+   * Hora nova (ou tirada) recalcula o aviso; a mesma hora mantém o aviso (inclusive a soneca). Dar hora a uma tarefa de outro dia traz ela para hoje
+   */
   function edit(id: string, text: string): boolean {
-    const clean = cleanTaskText(text)
-    if (!isTaskTextOk(clean)) return false
+    const parsed = parseTask(text)
+    if (!parsed.ok) return false
     return change(() => {
       const item = tasks.find((t) => t.id === id)
-      if (!item || item.text === clean) return false
-      tasks = tasks.map((t) => (t.id === id ? { ...t, text: clean } : t))
+      if (!item || (item.text === parsed.text && item.time === parsed.time)) return false
+      const t = today()
+      const timeChanged = item.time !== parsed.time
+      const day = timeChanged && parsed.time && dayDiff(item.day, t) > 0 ? t : item.day
+      const alertAt = !timeChanged ? item.alertAt : item.doneDay !== '' || !parsed.time ? 0 : alertAtFor(parsed.time, deps.now())
+      tasks = tasks.map((x) => (x.id === id ? { ...x, text: parsed.text, time: parsed.time, day, alertAt } : x))
+      return true
+    })
+  }
+
+  // ---------- o aviso da tarefa com horário (a lista de avisos usa estes três) ----------
+  /** "Feito" no cartão do aviso: risca a tarefa (não desmarca uma que já está feita) */
+  function complete(id: string): boolean {
+    return change(() => {
+      const item = tasks.find((t) => t.id === id)
+      if (!item || item.doneDay !== '') return false
+      tasks = tasks.map((x) => (x.id === id ? { ...x, doneDay: today(), alertAt: 0 } : x))
+      return true
+    })
+  }
+
+  /** Soneca: o aviso volta daqui a `minutes`; a hora mostrada na tarefa não muda */
+  function snooze(id: string, minutes: number): boolean {
+    return change(() => {
+      const item = tasks.find((t) => t.id === id)
+      if (!item || item.doneDay !== '') return false
+      tasks = tasks.map((x) => (x.id === id ? { ...x, alertAt: deps.now() + minutes * MIN_MS } : x))
+      return true
+    })
+  }
+
+  /** Sem resposta no cartão: o aviso acabou (a tarefa e a hora ficam) */
+  function dismissAlert(id: string): boolean {
+    return change(() => {
+      const item = tasks.find((t) => t.id === id)
+      if (!item || item.alertAt === 0) return false
+      tasks = tasks.map((x) => (x.id === id ? { ...x, alertAt: 0 } : x))
       return true
     })
   }
@@ -248,13 +299,12 @@ export function createTasksStore(deps: TasksDeps) {
    * Sem resposta em 2 s avisa falha, mas a tarefa já está na lista e o store segue tentando; uma confirmação tardia ainda vale
    */
   function quickAdd(id: string, text: string, done: (result: QuickResult) => void): () => void {
-    const clean = cleanTaskText(text)
+    const parsed = parseTask(text)
     const fail = (reason: Extract<QuickResult, { ok: false }>['reason']) => {
       done({ ok: false, reason })
       return () => {}
     }
-    if (!clean) return fail('empty')
-    if (clean.length > TASK_TEXT_MAX) return fail('long')
+    if (!parsed.ok) return fail(issueReason(parsed.issue))
     if (!ready || failed) {
       if (!loaded || failed) deps.send({ type: 'tasks' })
       return fail('io')
@@ -272,7 +322,7 @@ export function createTasksStore(deps: TasksDeps) {
     waiters.add(waiter)
     if (!exists) {
       change(() => {
-        tasks = [...tasks, { id, text: clean, day: today(), time: '', alertAt: 0, doneDay: '' }]
+        tasks = [...tasks, newItem(id, parsed)]
         return true
       })
     } else if (dirty) {
@@ -348,6 +398,9 @@ export function createTasksStore(deps: TasksDeps) {
     edit,
     remove,
     up,
+    complete,
+    snooze,
+    dismissAlert,
     quickAdd,
     retry,
     flushNow,
@@ -355,3 +408,28 @@ export function createTasksStore(deps: TasksDeps) {
 }
 
 export type TasksStore = ReturnType<typeof createTasksStore>
+
+/**
+ * A lista de hoje como fonte de avisos do cartão (use-reminders.ts): as tarefas com horário que ainda vão avisar hoje, com id `task:<id>`.
+ * `get()` devolve a mesma lista enquanto as tarefas e o dia não mudam. O texto da tarefa só vai ao cartão; ao sino vai só o aviso
+ */
+export function createTaskReminderSource(store: TasksStore, now: () => number = Date.now): ReminderSource {
+  const none: readonly Reminder[] = []
+  let cache: { tasks: readonly TaskItem[]; day: string; list: readonly Reminder[] } | null = null
+  return {
+    get() {
+      const { tasks } = store.getSnapshot()
+      const at = now()
+      const day = dayKey(at)
+      if (cache && cache.tasks === tasks && cache.day === day) return cache.list
+      const list = taskReminders(tasks, at)
+      cache = { tasks, day, list: list.length === 0 ? none : list }
+      return cache.list
+    },
+    subscribe: store.subscribe,
+    owns: isTaskReminderId,
+    snooze: (id, minutes) => void store.snooze(taskIdOfReminder(id), minutes),
+    done: (id) => void store.complete(taskIdOfReminder(id)),
+    expire: (id) => void store.dismissAlert(taskIdOfReminder(id)),
+  }
+}

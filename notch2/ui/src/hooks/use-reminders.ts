@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
 import { pushNotice } from '../lib/notices'
-import { dueReminders, nextReminderAt, REMINDER_SHOW_MS, whenLabel, type Reminder } from '../lib/reminders'
+import { dueReminders, mergeReminders, nextReminderAt, REMINDER_SHOW_MS, whenLabel, type Reminder, type ReminderSource } from '../lib/reminders'
 import { getReminders, removeReminder, snoozeReminder, subscribeReminders } from '../lib/reminders-store'
 
 /** A lista de lembretes que esperam (o sino e o launcher leem daqui) */
@@ -15,8 +15,12 @@ const MAX_TIMER_MS = 60_000 // confere de minuto em minuto no máximo: depois do
 // (o WebView2 suspenso em jogo não dispara timer). O vencido aparece no cartão por 60 s, um por vez; sem resposta vai para o sino.
 // Modo Jogo: nada aparece, o aviso entra no sino e o cartão vem ao sair do jogo. Em silêncio o lembrete aparece igual, sem som (o bridge cala); em chamada o cartão não mostra o texto (`discreet`, quem desenha).
 // Só roda no Notch (um componente só, mesmo com "Os dois"): o lembrete dispara uma vez
-export function useReminders(game: boolean) {
+// `source`: as tarefas da lista de hoje com horário. As duas listas se juntam só aqui dentro e cada ação (soneca, Feito, sem resposta) vai para a dona do id.
+// O sino leva o aviso da tarefa sem o texto ("Tarefa das 14:30"): o texto só aparece no cartão
+export function useReminders(game: boolean, source: ReminderSource) {
   const list = useReminderList()
+  const taskList = useSyncExternalStore(source.subscribe, source.get)
+  const all = useMemo(() => mergeReminders(list, taskList), [list, taskList])
   const [shownId, setShownId] = useState<string | null>(null)
   const shownRef = useRef<string | null>(null)
   const showTimer = useRef<number | undefined>(undefined)
@@ -26,10 +30,14 @@ export function useReminders(game: boolean) {
 
   useEffect(() => {
     let wakeTimer: number | undefined
+    const merged = () => mergeReminders(getReminders(), source.get())
     const bell = (r: Reminder, now: number) => {
       noticed.current.add(`${r.id}|${r.at}`)
-      pushNotice({ id: 'reminder-' + r.id, source: 'reminder', priority: 'high', title: r.text, text: `${r.timer ? 'Timer' : 'Lembrete'} das ${whenLabel(r.at, now)}`, actions: [], at: now })
+      if (r.task) pushNotice({ id: 'reminder-' + r.id, source: 'reminder', priority: 'high', title: `Tarefa das ${r.taskTime ?? whenLabel(r.at, now)}`, text: 'Veja na lista de hoje', actions: [], at: now })
+      else pushNotice({ id: 'reminder-' + r.id, source: 'reminder', priority: 'high', title: r.text, text: `${r.timer ? 'Timer' : 'Lembrete'} das ${whenLabel(r.at, now)}`, actions: [], at: now })
     }
+    // sai da fila: o lembrete é removido; a tarefa só perde o aviso (ela e a hora ficam na lista)
+    const expireOf = (id: string) => (source.owns(id) ? source.expire(id) : removeReminder(id))
     const hide = () => {
       window.clearTimeout(showTimer.current)
       shownRef.current = null
@@ -37,10 +45,10 @@ export function useReminders(game: boolean) {
     }
     // Sem resposta em 60 s: vai para o sino e sai da lista (o próximo vencido, se houver, sobe pela assinatura)
     const expire = (id: string) => {
-      const r = getReminders().find((item) => item.id === id)
+      const r = merged().find((item) => item.id === id)
       if (r) {
         bell(r, Date.now())
-        removeReminder(id)
+        expireOf(id)
       }
       if (shownRef.current === id) hide()
     }
@@ -54,7 +62,7 @@ export function useReminders(game: boolean) {
     const check = () => {
       window.clearTimeout(wakeTimer)
       const now = Date.now()
-      const current = getReminders()
+      const current = merged()
       const due = dueReminders(current, now)
       if (game) {
         for (const r of due) if (!noticed.current.has(`${r.id}|${r.at}`)) bell(r, now)
@@ -68,6 +76,7 @@ export function useReminders(game: boolean) {
     }
     check()
     const off = subscribeReminders(check)
+    const offTasks = source.subscribe(check)
     const onVisible = () => {
       if (document.visibilityState === 'visible') check()
     }
@@ -78,13 +87,14 @@ export function useReminders(game: boolean) {
     return () => {
       window.clearTimeout(wakeTimer)
       off()
+      offTasks()
       offHost()
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [game])
+  }, [game, source])
 
-  const shown = shownId ? (list.find((r) => r.id === shownId) ?? null) : null
-  const snooze = useCallback((id: string, minutes: number) => snoozeReminder(id, minutes), [])
-  const done = useCallback((id: string) => removeReminder(id), [])
+  const shown = shownId ? (all.find((r) => r.id === shownId) ?? null) : null
+  const snooze = useCallback((id: string, minutes: number) => (source.owns(id) ? source.snooze(id, minutes) : snoozeReminder(id, minutes)), [source])
+  const done = useCallback((id: string) => (source.owns(id) ? source.done(id) : removeReminder(id)), [source])
   return { shown, snooze, done, timer: list.some((r) => r.timer) }
 }

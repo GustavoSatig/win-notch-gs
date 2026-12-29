@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { onHostMessage, send } from '../lib/bridge'
-import { createTasksStore, type TasksSnapshot, type TasksStore } from '../lib/tasks-store'
+import type { ReminderSource } from '../lib/reminders'
+import { createTaskReminderSource, createTasksStore, type TasksSnapshot, type TasksStore } from '../lib/tasks-store'
 import { onSurfaceEvent } from '../lib/surface-docs'
 
 // Um store só para o notch inteiro (módulo): a gravação e as repetições não podem morrer com o painel. A lógica fica em lib/tasks-store.ts
@@ -10,6 +11,9 @@ const store: TasksStore = createTasksStore({
   after: (fn, ms) => window.setTimeout(fn, ms),
   cancel: (handle) => window.clearTimeout(handle as number),
 })
+
+/** As tarefas com horário como fonte de avisos do cartão (o useReminders junta com os lembretes). Sem a capacidade `tasks` a lista fica vazia e não avisa nada */
+export const taskReminders: ReminderSource = createTaskReminderSource(store)
 
 export type TasksActions = Pick<TasksStore, 'add' | 'toggle' | 'edit' | 'remove' | 'up' | 'quickAdd' | 'retry' | 'flushNow' | 'load'>
 

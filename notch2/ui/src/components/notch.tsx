@@ -56,7 +56,7 @@ import { focusDoneText, type FocusDone } from '../lib/focus-cycle'
 import { moreFocus, startFocus, stopFocus } from '../lib/focus-store'
 import { useQueue } from '../hooks/use-queue'
 import { useNotes } from '../hooks/use-notes'
-import { useTasks } from '../hooks/use-tasks'
+import { taskReminders, useTasks } from '../hooks/use-tasks'
 import { useChat } from '../hooks/use-chat'
 import { useWork } from '../hooks/use-work'
 import { useWorkNotices } from '../hooks/use-work-notices'
@@ -426,7 +426,7 @@ export function Notch() {
     dismissLevel()
   }
   const { alert: meetingAlert, dismiss: dismissMeeting } = useMeetingAlerts(agendaBetween, settings.meetingAlerts && active.agenda, game)
-  const reminders = useReminders(game) // lembretes com soneca (> lembrar 15m ...): um timer só, cartão de 60 s
+  const reminders = useReminders(game, taskReminders) // lembretes com soneca (> lembrar 15m ...): um timer só, cartão de 60 s
   const { notices, unread } = useNotices()
   const miniSystem = useMiniSystem()
   const miniPower = useMiniPower()
@@ -1280,7 +1280,7 @@ export function Notch() {
           }}
           onStart={() => {
             setFocusDone(null)
-            startFocus(focusCard.ended.minutes, focusCard.ended.breakMinutes)
+            startFocus(focusCard.ended.minutes, focusCard.ended.breakMinutes, undefined, focusCard.ended.task)
           }}
           onStop={() => {
             setFocusDone(null)

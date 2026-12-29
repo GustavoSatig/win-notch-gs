@@ -149,7 +149,7 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
   const note = useMemo(() => (noteText === null ? null : noteRowText(noteText)), [noteText])
   // "> tarefa comprar pão" (ou "> hoje comprar pão"): sem texto depois, os comandos continuam na lista (inclusive o Gerenciador de tarefas)
   const taskText = useMemo(() => (quickTask && !remote && parsed.kind === 'commands' ? taskArgs(parsed.text) : null), [quickTask, remote, parsed])
-  const task = useMemo(() => (taskText === null ? null : taskRowText(taskText)), [taskText])
+  const task = useMemo(() => (taskText === null ? null : taskRowText(taskText, typedAt)), [taskText, typedAt]) // a hora que já passou conta a partir da última tecla
   const typedRow = reminder !== null || focus !== null || note !== null || task !== null // o que foi digitado já é a linha: sem a lista de comandos
   const commands = useMemo(
     () => (typedRow ? [] : parsed.kind === 'commands' ? searchCommands(launcher, parsed.text) : parsed.kind === 'apps' ? suggestCommands(launcher, parsed.text) : []),
@@ -355,7 +355,7 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
   }
   // Põe a tarefa na lista de hoje: com sucesso limpa a busca e fecha o painel; com falha (ou sem resposta em 2 s) o texto fica no campo e a linha diz o motivo. Enter de novo usa o mesmo id
   const createTask = () => {
-    if (!quickTask || !task || !task.text || taskSaving) return
+    if (!quickTask || !task || !task.text || task.needsText || taskSaving) return
     const id = taskId ?? newTaskId()
     setTaskId(id)
     setTaskSaving(true)
@@ -491,7 +491,7 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
                   return (
                     <div key="task" data-row={i}>
                       {first && <LauncherSection>Tarefa</LauncherSection>}
-                      <TaskRow text={task.text} saving={taskSaving} problem={taskProblem ?? (task.tooLong ? taskFailureText('long') : null)} active={i === activeIndex} onHover={hover} onRun={() => run(row)} />
+                      <TaskRow body={task.body} time={task.time} passed={task.passed} needsText={task.needsText} saving={taskSaving} problem={taskProblem ?? (task.tooLong ? taskFailureText('long') : null)} active={i === activeIndex} onHover={hover} onRun={() => run(row)} />
                     </div>
                   )
                 }

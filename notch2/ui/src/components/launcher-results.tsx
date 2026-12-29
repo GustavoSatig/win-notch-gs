@@ -165,17 +165,23 @@ export function NoteRow({ text, saving, problem, active, onHover, onRun }: RowPr
   )
 }
 
-/** Linha da tarefa ("> tarefa comprar pão"): "Para hoje: comprar pão" (Enter guarda). `saving`: esperando o host; `problem`: o motivo do último Enter (o texto fica no campo) */
-export function TaskRow({ text, saving, problem, active, onHover, onRun }: RowProps & { text: string; saving: boolean; problem: string | null }) {
+/**
+ * Linha da tarefa ("> tarefa comprar pão"): "Para hoje: comprar pão" (Enter guarda). Com hora no começo ("14:30 ligar"): "Para hoje às 14:30: ligar";
+ * hora que já passou guarda a hora sem aviso e a linha diz. Só a hora: "Falta o que fazer" (Enter não faz nada).
+ * `body` é o texto sem a hora. `saving`: esperando o host; `problem`: o motivo do último Enter (o texto fica no campo)
+ */
+export function TaskRow({ body, time, passed, needsText, saving, problem, active, onHover, onRun }: RowProps & { body: string; time: string; passed: boolean; needsText: boolean; saving: boolean; problem: string | null }) {
+  const label = time ? `Para hoje às ${time}: ${body}` : `Para hoje: ${body}`
   return (
     <div onMouseEnter={onHover} className={`flex items-center gap-1 rounded-xl pr-1 transition ${active ? 'bg-white/[0.09]' : ''}`} data-task-row>
-      <button type="button" disabled={saving} onClick={onRun} className="flex min-w-0 flex-1 items-center gap-2.5 px-1.5 py-[5px] text-left disabled:cursor-default">
+      <button type="button" disabled={saving || needsText} onClick={onRun} className="flex min-w-0 flex-1 items-center gap-2.5 px-1.5 py-[5px] text-left disabled:cursor-default">
         <Tile icon={ListTodo} />
-        <span className="min-w-0 truncate text-[12.5px] font-medium text-white/90">Para hoje: {text}</span>
+        {needsText ? <span className="min-w-0 truncate text-[12px] text-amber-200/80">Falta o que fazer</span> : <span className="min-w-0 truncate text-[12.5px] font-medium text-white/90">{label}</span>}
         <span className="ml-auto flex shrink-0 items-center gap-1 text-[11px] text-white/40" aria-live="polite">
           {saving && <span>Guardando…</span>}
+          {!saving && !problem && passed && <span data-task-passed className="text-amber-200/90">já passou: sem aviso</span>}
           {!saving && problem && <span className="text-amber-200/90">{problem}</span>}
-          {!saving && !problem && active && (
+          {!saving && !problem && !needsText && active && (
             <>
               Enter guarda
               <CornerDownLeft size={12} />

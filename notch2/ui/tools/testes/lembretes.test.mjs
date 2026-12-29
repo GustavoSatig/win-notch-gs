@@ -348,7 +348,8 @@ test('hook: um timer só, wake, janela visível, Modo Jogo, chamada sem som e 60
   assert.match(hook, /send\(\{ type: 'sound', kind: 'attention' \}\)/)
   assert.doesNotMatch(hook, /inCall/)
   // sem resposta: sino e sai da lista
-  assert.match(hook, /bell\(r, Date\.now\(\)\)\s*removeReminder\(id\)/)
+  assert.match(hook, /bell\(r, Date\.now\(\)\)\s*expireOf\(id\)/)
+  assert.match(hook, /removeReminder\(id\)/, 'o lembrete sai da lista; a tarefa só perde o aviso (source.expire)')
   assert.match(hook, /source: 'reminder'/)
 })
 

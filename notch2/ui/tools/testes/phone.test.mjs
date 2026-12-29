@@ -1838,6 +1838,20 @@ test('deviceSeenLine (Ajustes › Celular): visto + bateria; carregando só com 
   assert.equal(phone.deviceSeenLine(dev(reading(62, false, 'lixo')), NOW), 'visto agora')
 })
 
+test('aviso do aparelho (devices[].push): on, lost e off passam; ponte antiga e lixo ficam sem a chave; a linha de Ajustes diz o que fazer', () => {
+  const dev = (push) => ({ id: '0123456789abcdef', name: 'Xiaomi', createdAt: '', seenAt: '', ...(push === undefined ? {} : { push }) })
+  const parsed = (push) => phone.parsePhoneMessage({ available: true, state: { tailscale: 'ok', serve: 'ok', url: null, pairing: null, devices: [dev(push)] } }).state.devices[0]
+  for (const ok of ['on', 'lost', 'off']) assert.equal(parsed(ok).push, ok)
+  for (const bad of [undefined, null, 'ON', 'perdida', 1, true, {}, [], 'on ']) assert.equal('push' in parsed(bad), false, String(bad))
+  assert.deepEqual(phone.devicePushLine({ ...dev(), push: 'on' }), { text: 'avisos ligados', tone: 'ok' })
+  assert.deepEqual(phone.devicePushLine({ ...dev(), push: 'off' }), { text: 'avisos desligados', tone: 'idle' })
+  assert.deepEqual(phone.devicePushLine({ ...dev(), push: 'lost' }), { text: 'avisos perdidos: abra o app no celular', tone: 'warn' })
+  assert.equal(phone.devicePushLine(dev()), null, 'ponte antiga: sem texto')
+  // a bateria e o aviso convivem
+  const both = phone.parsePhoneMessage({ available: true, state: { tailscale: 'ok', serve: 'ok', url: null, pairing: null, devices: [{ ...dev('lost'), battery: { level: 50, charging: false, at: '2026-12-11T12:00:00.000Z' } }] } }).state.devices[0]
+  assert.deepEqual([both.push, both.battery.level], ['lost', 50])
+})
+
 test('toReading: 0.62 vira 62 e valor fora de 0 a 1 ou sem boolean não vira leitura', () => {
   const logic = battery
   assert.deepEqual(logic.toReading(0.62, true), { level: 62, charging: true })

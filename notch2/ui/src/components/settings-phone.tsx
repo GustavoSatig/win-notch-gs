@@ -7,7 +7,7 @@ import { useCan } from '../hooks/use-capabilities'
 import { usePhone } from '../hooks/use-phone'
 import { useTailscale } from '../hooks/use-tailscale'
 import { TAILSCALE_PHONE_WARNING } from '../lib/tailscale'
-import { canPair, deviceSeenLine, formatCountdown, NO_TAILSCALE_HINT, pairingSecondsLeft, phoneStatusText, SERVE_COMMAND } from '../lib/phone'
+import { canPair, devicePushLine, deviceSeenLine, formatCountdown, NO_TAILSCALE_HINT, pairingSecondsLeft, phoneStatusText, SERVE_COMMAND } from '../lib/phone'
 import type { SettingsPage } from '../lib/settings-pages'
 
 const TONE = { ok: 'text-emerald-300', warn: 'text-amber-300', bad: 'text-rose-300', idle: 'text-white/45' } as const
@@ -140,23 +140,31 @@ export function SettingsPhone({ settings, onChange, onNavigate }: SettingsPagePr
             <p className="text-[12px] font-semibold text-white/90">Aparelhos conectados</p>
             {state && state.devices.length > 0 ? (
               <ul className="flex min-h-0 flex-col gap-1 overflow-y-auto">
-                {state.devices.map((d) => (
-                  <li key={d.id} className="flex items-center gap-2 rounded-xl bg-white/[0.05] px-2.5 py-1.5">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[12px] font-medium text-white/90">{d.name}</p>
-                      <p className="truncate text-[10.5px] text-white/45">{deviceSeenLine(d, now)}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => forget(d.id)}
-                      title="Desconectar este aparelho"
-                      className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-white/[0.08] px-2.5 text-[11px] font-semibold text-white/80 transition hover:bg-rose-400/25 hover:text-rose-100"
-                    >
-                      <Unplug size={12} />
-                      Desconectar
-                    </button>
-                  </li>
-                ))}
+                {state.devices.map((d) => {
+                  const push = devicePushLine(d)
+                  return (
+                    <li key={d.id} className="flex items-center gap-2 rounded-xl bg-white/[0.05] px-2.5 py-1.5">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[12px] font-medium text-white/90">{d.name}</p>
+                        <p className="truncate text-[10.5px] text-white/45">{deviceSeenLine(d, now)}</p>
+                        {push && (
+                          <p data-setting="phone.device.push" data-push={d.push} className={`text-[10.5px] leading-snug ${TONE[push.tone]}`}>
+                            {push.text}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => forget(d.id)}
+                        title="Desconectar este aparelho"
+                        className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-white/[0.08] px-2.5 text-[11px] font-semibold text-white/80 transition hover:bg-rose-400/25 hover:text-rose-100"
+                      >
+                        <Unplug size={12} />
+                        Desconectar
+                      </button>
+                    </li>
+                  )
+                })}
               </ul>
             ) : (
               <p className="text-[11px] leading-snug text-white/50">{enabled ? 'Nenhum aparelho ainda. Use "Conectar celular" e leia o QR.' : 'Ligue para conectar o celular.'}</p>

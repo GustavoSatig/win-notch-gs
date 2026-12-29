@@ -1,6 +1,6 @@
 // Aviso → destino: o que o toque num aviso do celular precisa saber (GET /api/notice?r=<pedido> ou ?s=<sessão>).
 // Pedido: aberto (com o cartão pronto, título e linha) ou já saiu, e como saiu (`how`: phone = respondido por esta ponte · expired = sumiu depois do
-// prazo de espera do hook · other = sumiu antes: respondido no PC ou o Claude desistiu). A memória é só RAM, dura 30 min e guarda no máximo 50 itens;
+// prazo de espera do hook (o hook desistiu, ninguém respondeu) · other = sumiu antes do prazo: respondido no PC). A memória é só RAM, dura 30 min e guarda no máximo 50 itens;
 // ponte reiniciada sem memória = `other`. Sessão: o push leva `s` (16 hex, início do SHA-256 de id + fim da sessão), nunca o texto; aqui `s` volta à sessão
 // pela memória ou, sem ela, recalculando sobre as sessões atuais, e o resumo sai do arquivo da sessão (titulo, resumo, projeto, fim, erro), sem ler transcript.
 // Nada daqui vai a log (nem id, nem título, nem texto); o texto só sai na resposta, depois do Host, do dono e do Bearer.
@@ -17,8 +17,8 @@ const SESSION_FILE_MAX = 256 * 1024;
 const PROJECT_MAX = 60;
 const TITLE_MAX = 100;
 const SUMMARY_MAX = 220;
-/** Sem o limite de espera de um pedido (a ponte de verdade passa o do hook), vale este */
-const DEFAULT_LIMIT_MS = 5 * 60 * 1000 + 30 * 1000;
+/** Sem o prazo de espera de um pedido (a ponte de verdade passa o do hook), vale este */
+const DEFAULT_LIMIT_MS = 5 * 60 * 1000;
 
 /** @param {unknown} value @param {number} max */
 const clean = (value, max) => (typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '');
@@ -29,15 +29,16 @@ function sessionKey(id, fimMs) {
 }
 
 /**
- * @param {{ paths: { claude: string }, now?: () => number, listPending: () => any[], limitMs?: (view: any) => number }} opcoes
- * `listPending` = os pedidos pendentes como o celular os vê (claude.js listRequests); `limitMs` = por quanto tempo o hook espera aquele pedido
+ * @param {{ paths: { claude: string }, now?: () => number, listPending: () => any[], limitMs?: (view: { kind?: string }, seenAgeMs: number) => number }} opcoes
+ * `listPending` = os pedidos pendentes como o celular os vê (claude.js listRequests); `limitMs(view, seenAgeMs)` = por quanto tempo o hook espera aquele pedido
+ * (`seenAgeMs` = a maior idade em que a ponte o viu aberto: visto aberto depois dos 5 min, o hook o segurou até 9 min; ver hookWaitMs em claude.js)
  */
 function createNotice({ paths, now = Date.now, listPending, limitMs = () => DEFAULT_LIMIT_MS }) {
   /** @type {Map<string, { how: 'phone' | 'expired' | 'other', at: number, by: string | null }>} `by` = aparelho que respondeu (só quando how = phone) */
   const gone = new Map();
   /** @type {Map<string, number>} aparelho -> quando ele consultou a ponte pela última vez (o app aberto; o aviso buscando texto não conta) */
   const seen = new Map();
-  /** @type {Map<string, { created: number, limit: number }>} pedidos vistos abertos (para saber como saíram) */
+  /** @type {Map<string, { created: number, view: { kind?: string }, seenAge: number }>} pedidos vistos abertos (para saber como saíram); `seenAge` = a maior idade em que foi visto aberto */
   const known = new Map();
   /** @type {Map<string, { id: string, fim: number, at: number }>} */
   const sessions = new Map();
@@ -61,12 +62,15 @@ function createNotice({ paths, now = Date.now, listPending, limitMs = () => DEFA
     const present = new Set();
     for (const view of pending) {
       present.add(view.id);
-      if (!known.has(view.id)) known.set(view.id, { created: Date.parse(view.createdAt), limit: limitMs(view) });
+      const created = Date.parse(view.createdAt);
+      const entry = known.get(view.id) || { created, view: { kind: view.kind }, seenAge: 0 };
+      if (Number.isFinite(created)) entry.seenAge = Math.max(entry.seenAge, t - created);
+      known.set(view.id, entry);
     }
     for (const [id, seen] of [...known]) {
       if (present.has(id)) continue;
       known.delete(id);
-      if (!gone.has(id)) note(id, Number.isFinite(seen.created) && t - seen.created >= seen.limit ? 'expired' : 'other');
+      if (!gone.has(id)) note(id, Number.isFinite(seen.created) && t - seen.created >= limitMs(seen.view, seen.seenAge) ? 'expired' : 'other');
     }
     while (known.size > MEMORY_MAX * 2) known.delete(known.keys().next().value);
   }

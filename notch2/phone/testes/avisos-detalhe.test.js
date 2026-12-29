@@ -58,7 +58,7 @@ test('comando perigoso: a linha avisa "Só no PC"; título e linha respeitam o t
   assert.ok(long.title.length <= 60);
 });
 
-test('pedido que saiu: respondido pelo celular (phone), no PC antes do prazo (other) e depois do prazo (expired)', async () => {
+test('pedido que saiu: respondido pelo celular (phone), no PC antes do prazo (other) e no prazo do hook (expired)', async () => {
   const env = await boot();
   try {
     const { token } = await pairDevice(env);
@@ -75,12 +75,23 @@ test('pedido que saiu: respondido pelo celular (phone), no PC antes do prazo (ot
     fs.rmSync(path.join(env.paths.claudeRequests, 'perm-pc.json'));
     await sleep(120);
     assert.deepEqual((await notice(env, token, '?r=perm-pc')).json, { kind: 'request', state: 'gone', how: 'other' });
-    // expired: sumiu depois dos 5 min de espera do hook
-    writeRequest(env.paths, 'perm-old', { criado: ago(6 * 60e3) });
+    // expired: o hook desistiu aos 5 min (a ponte viu o pedido aberto até ali e ele sumiu no prazo): ninguém respondeu
+    writeRequest(env.paths, 'perm-old', { criado: ago(5 * 60e3 - 100) });
     await sleep(120);
     fs.rmSync(path.join(env.paths.claudeRequests, 'perm-old.json'));
     await sleep(120);
     assert.deepEqual((await notice(env, token, '?r=perm-old')).json, { kind: 'request', state: 'gone', how: 'expired' });
+    // longe do PC o hook segura o pedido até 9 min: visto aberto aos 6 min e sumido aos 7 = respondido (other); só no prazo longo vira expired
+    writeRequest(env.paths, 'perm-longe', { criado: ago(6 * 60e3) });
+    await sleep(120);
+    fs.rmSync(path.join(env.paths.claudeRequests, 'perm-longe.json'));
+    await sleep(120);
+    assert.deepEqual((await notice(env, token, '?r=perm-longe')).json, { kind: 'request', state: 'gone', how: 'other' });
+    writeRequest(env.paths, 'perm-longe-fim', { criado: ago(9 * 60e3 - 100) });
+    await sleep(120);
+    fs.rmSync(path.join(env.paths.claudeRequests, 'perm-longe-fim.json'));
+    await sleep(120);
+    assert.deepEqual((await notice(env, token, '?r=perm-longe-fim')).json, { kind: 'request', state: 'gone', how: 'expired' });
     // nunca existiu (ou ponte reiniciada, sem memória): other
     assert.deepEqual((await notice(env, token, '?r=nunca-vi')).json, { kind: 'request', state: 'gone', how: 'other' });
   } finally {

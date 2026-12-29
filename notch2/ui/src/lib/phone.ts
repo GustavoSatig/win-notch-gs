@@ -12,6 +12,9 @@ export interface PhoneBattery {
   at: string
 }
 
+/** Aviso (push) do aparelho: on = inscrito · lost = o servidor de push encerrou a inscrição (abrir o app no celular refaz) · off = sem inscrição */
+export type PhonePush = 'on' | 'lost' | 'off'
+
 export interface PhoneDevice {
   id: string
   name: string
@@ -19,6 +22,8 @@ export interface PhoneDevice {
   seenAt: string
   /** Ausente = este aparelho nunca mandou a bateria (iPhone, Firefox, app antigo, ponte reiniciada) */
   battery?: PhoneBattery
+  /** Ausente = ponte antiga, que não diz como está o aviso do aparelho */
+  push?: PhonePush
 }
 
 export interface PhonePairing {
@@ -50,6 +55,7 @@ export const SERVE_COMMAND = '& "C:\\Program Files\\Tailscale\\tailscale.exe" se
 
 const REASONS: PhoneReason[] = ['off', 'node', 'starting', 'error']
 const TAILSCALE: TailscaleState[] = ['ok', 'missing', 'stopped', 'error']
+const PUSH_STATES: PhonePush[] = ['on', 'lost', 'off']
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '')
 
@@ -80,7 +86,9 @@ export function parsePhoneMessage(raw: { available?: unknown; reason?: unknown; 
     .map((d) => {
       const battery = parseBattery(d.battery)
       const device: PhoneDevice = { id: String(d.id), name: str(d.name, 40) || 'Celular', createdAt: str(d.createdAt, 40), seenAt: str(d.seenAt, 40) }
-      return battery ? { ...device, battery } : device
+      if (battery) device.battery = battery
+      if (PUSH_STATES.includes(d.push as PhonePush)) device.push = d.push as PhonePush
+      return device
     })
   return {
     available: true,
@@ -212,6 +220,14 @@ export function batteryValue(battery: PhoneBattery): string {
 /** Dica do mouse: "Celular: Pixel · 62% · lido às 14:32 · atualiza com o app aberto" */
 export function batteryTip(device: PhoneDevice, battery: PhoneBattery): string {
   return `Celular: ${device.name} · ${battery.level}%${battery.charging ? ' · carregando' : ''} · lido às ${batteryClock(battery.at)} · atualiza com o app aberto`
+}
+
+/** Linha do aviso do aparelho em Ajustes › Celular: "avisos ligados" (verde), "avisos desligados" (apagado) ou, em âmbar, "avisos perdidos: abra o app no celular"; null = ponte antiga, sem texto */
+export function devicePushLine(device: PhoneDevice): { text: string; tone: 'ok' | 'warn' | 'idle' } | null {
+  if (device.push === 'on') return { text: 'avisos ligados', tone: 'ok' }
+  if (device.push === 'off') return { text: 'avisos desligados', tone: 'idle' }
+  if (device.push === 'lost') return { text: 'avisos perdidos: abra o app no celular', tone: 'warn' }
+  return null
 }
 
 /** Linha do aparelho em Ajustes › Celular: "visto agora · 62% às 14:32" (+ " · carregando"); de outro dia "62% há 2 dias"; sem leitura, só o "visto" */

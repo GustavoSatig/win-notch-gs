@@ -71,7 +71,8 @@ Check 'ligado: url do serve' (Last-Phone).state.url 'https://maquina.falsa.ts.ne
 Check 'sem tela aberta: sem pareamento' ($null -eq (Last-Phone).state.pairing) $true
 
 # ----- 3b. reserva de 15 s e o estado.json lido uma vez por chamada -----
-Check 'reserva do $phoneTimer: 15 s (o vigia do estado.json acorda na hora)' $script:phoneTimer.Interval.TotalSeconds 15
+Check 'reserva do Update-Phone: 15 s (o vigia do estado.json acorda na hora)' $PHONE_TICK_S 15
+Check '$phoneTimer anda de 5 em 5 s (confere a ociosidade; a cada 3 passos faz o Update-Phone)' $script:phoneTimer.Interval.TotalSeconds 5
 $script:readOriginal = (Get-Command Read-PhoneState).ScriptBlock
 $script:stateReads = 0
 function Read-PhoneState { $script:stateReads++; & $script:readOriginal }
@@ -233,6 +234,128 @@ $d = Get-BatteryDevices ('[{' + $base + ',"battery":{"level":80,"charging":true,
 Check 'bateria: dois aparelhos, só o primeiro tem leitura' @($d.Count, $d[0].ContainsKey('battery'), $d[1].ContainsKey('battery'), $d[0].battery.level) @(2, $true, $false, 80)
 Check 'bateria: a mensagem não leva o nome da rota nem o token' ($script:lastBatteryJson -match 'token|api/battery') $false
 $script:notchSettings.celular.ligado = $false
+
+# ----- 13. aviso do aparelho (estado.json › devices[].push -> mensagem phone) -----
+# Só 'on', 'lost' e 'off' (minúsculas) passam; ponte antiga e lixo ficam sem a chave, nunca {}
+$script:notchSettings.celular.ligado = $true
+foreach ($ok in 'on', 'lost', 'off') {
+    $d = Get-BatteryDevices ('[{' + $base + ',"push":"' + $ok + '"}]')
+    Check "push: $ok chega" @($d[0].push, $d[0].ContainsKey('battery')) @($ok, $false)
+}
+$d = Get-BatteryDevices ('[{' + $base + '}]')
+Check 'push: ponte antiga (sem a chave) fica sem a chave' @($d[0].ContainsKey('push'), ($script:lastBatteryJson -match 'push')) @($false, $false)
+foreach ($bad in '"ON"', '"perdida"', '"on "', '1', 'true', 'null', '{}', '[]', '""') {
+    $d = Get-BatteryDevices ('[{' + $base + ',"push":' + $bad + '}]')
+    Check "push: lixo $bad não passa" @($d.Count, $d[0].ContainsKey('push'), ($script:lastBatteryJson -match '\{\}')) @(1, $false, $false)
+}
+$d = Get-BatteryDevices ('[{' + $base + ',"push":"lost","battery":{"level":80,"charging":true,"at":"2026-12-25T14:32:10.000Z"}}]')
+Check 'push: convive com a bateria' @($d[0].push, $d[0].battery.level) @('lost', 80)
+Check 'push: nenhum endpoint nem chave na mensagem' ($script:lastBatteryJson -match 'endpoint|p256dh|auth|token') $false
+$script:notchSettings.celular.ligado = $false
+
+# ----- 14. longe do PC (celular\ausente.ativo) -----
+# A leitura da ociosidade é trocada por uma falsa (nunca se simula teclado nem mouse); o resto é o código de verdade
+Check 'idle.cs: o tipo carregou' ([bool]('Notch2.Idle.Input' -as [type])) $true
+$real = Get-PhoneIdleSeconds
+Check 'idle.cs: leitura real em segundos (0 ou mais, menos que 49 dias)' @(($real -ge 0), ($real -lt 4294967)) @($true, $true)
+Check 'marcador: fica na pasta do celular com o nome certo' @(((Split-Path $PHONE_AWAY_ON -Parent) -ceq $PHONE_DIR), (Split-Path $PHONE_AWAY_ON -Leaf)) @($true, 'ausente.ativo')
+$script:realIdle = (Get-Command Get-PhoneIdleSeconds).ScriptBlock
+$script:fakeIdle = 0
+function Get-PhoneIdleSeconds { $script:fakeIdle }
+foreach ($case in @(@(-1, $false), @(0, $false), @(119.9, $false), @(120, $true), @(121, $true), @(99999, $true))) {
+    $script:fakeIdle = $case[0]
+    Check "Test-PhoneAway: parado $($case[0]) s = longe $($case[1])" (Test-PhoneAway) $case[1]
+}
+$fresh = { [IO.File]::Exists($PHONE_AWAY_ON) }
+$age = { ([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($PHONE_AWAY_ON)).TotalSeconds }
+
+# celular desligado: nada de marcador, mesmo parado há muito tempo
+$script:notchSettings.celular.ligado = $false
+$script:fakeIdle = 500
+Sync-Phone
+Sync-PhoneAway
+Check 'desligado: sem marcador mesmo parado há 500 s' (& $fresh) $false
+
+# ligado: um marcador velho de outra execução é apagado na partida
+[IO.File]::WriteAllText($PHONE_AWAY_ON, '')
+$script:fakeIdle = 5
+$script:notchSettings.celular.ligado = $true
+Sync-Phone
+Check 'ligar: marcador velho (de outra execução) apagado' (& $fresh) $false
+$null = Wait-Until { [IO.File]::Exists($PHONE_STATE) }
+
+# mexendo no PC: sem marcador
+Sync-PhoneAway
+Check 'perto (parado 5 s): sem marcador' (& $fresh) $false
+$script:fakeIdle = 119
+Sync-PhoneAway
+Check 'parado 119 s: ainda sem marcador' (& $fresh) $false
+
+# parou de mexer: marcador vazio, com log só do evento
+$before = $script:logLines.Count
+$script:fakeIdle = 125
+Sync-PhoneAway
+Check 'parado 125 s: marcador criado' (& $fresh) $true
+Check 'marcador: vazio (nenhum dado vai por ele)' ([IO.FileInfo]$PHONE_AWAY_ON).Length 0
+Check 'log: só o evento, sem nome nem caminho' @($script:logLines | Select-Object -Skip $before) @('Celular: longe do PC, aviso mais cedo ligado')
+
+# a data do marcador é regravada a cada 10 s (a ponte e o hook ignoram marcador sem renovação há 30 s)
+[IO.File]::SetLastWriteTimeUtc($PHONE_AWAY_ON, [DateTime]::UtcNow.AddSeconds(-60))
+$script:phoneAwayRenew = [DateTime]::UtcNow.AddSeconds(-4)
+Sync-PhoneAway
+Check 'renovação: dentro dos 10 s não regrava a data' ((& $age) -gt 55) $true
+$script:phoneAwayRenew = [DateTime]::UtcNow.AddSeconds(-11)
+Sync-PhoneAway
+Check 'renovação: passados 10 s regrava a data' ((& $age) -lt 5) $true
+Check 'renovação: continua vazio' ([IO.FileInfo]$PHONE_AWAY_ON).Length 0
+
+# voltou a mexer: apaga
+$script:fakeIdle = 0.4
+Sync-PhoneAway
+Check 'voltou a mexer: marcador apagado' (& $fresh) $false
+Sync-PhoneAway
+Check 'sem marcador e perto: nada a fazer' (& $fresh) $false
+
+# pasta sem a permissão segura: o marcador não nasce
+function Test-ApiFolders($dirs) { 'insegura' }
+$script:fakeIdle = 300
+Sync-PhoneAway
+Check 'pasta insegura: sem marcador' (& $fresh) $false
+Remove-Item function:Test-ApiFolders
+Sync-PhoneAway
+Check 'pasta segura de novo: marcador criado' (& $fresh) $true
+
+# o passo do $phoneTimer: confere a ociosidade a cada passo e roda o Update-Phone a cada 3
+$script:realUpdate = (Get-Command Update-Phone).ScriptBlock
+$script:updates = 0
+function Update-Phone { $script:updates++ }
+$script:phoneSteps = 0
+$script:fakeIdle = 0
+Step-Phone
+Check 'passo 1: confere a ociosidade (voltou a mexer: marcador some), sem Update-Phone' @((& $fresh), $script:updates) @($false, 0)
+$script:fakeIdle = 400
+Step-Phone
+Check 'passo 2: parou de novo, marcador volta, sem Update-Phone' @((& $fresh), $script:updates) @($true, 0)
+Step-Phone
+Check 'passo 3: Update-Phone roda (a cada 15 s)' $script:updates 1
+for ($i = 0; $i -lt 6; $i++) { Step-Phone }
+Check 'mais 6 passos: mais 2 Update-Phone' $script:updates 3
+Set-Item -Path function:Update-Phone -Value $script:realUpdate
+
+# desligar o celular apaga o marcador (mesmo parado há muito tempo)
+$script:notchSettings.celular.ligado = $false
+Sync-Phone
+Check 'desligar: marcador apagado' (& $fresh) $false
+Check 'desligado: o passo não recria o marcador' ((Step-Phone), (& $fresh))[1] $false
+
+# sair do notch apaga o marcador
+$script:notchSettings.celular.ligado = $true
+Sync-Phone
+Sync-PhoneAway
+Check 'ligado de novo e parado: marcador criado' (& $fresh) $true
+Stop-Phone
+Check 'Stop-Phone: marcador apagado' (& $fresh) $false
+Set-Item -Path function:Get-PhoneIdleSeconds -Value $script:realIdle
 
 Stop-Phone
 Remove-Item $DATA -Recurse -Force -ErrorAction SilentlyContinue

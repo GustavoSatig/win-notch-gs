@@ -45,7 +45,7 @@ const { createInbox } = require('./inbox');
 const { createOutbox } = require('./outbox');
 const { createSummary } = require('./summary');
 const { createBattery, parseBattery } = require('./battery');
-const { answerRequest, createClaudeNotifier, listRequests, answerableLimitMs } = require('./claude');
+const { answerRequest, createClaudeNotifier, listRequests, hookWaitMs } = require('./claude');
 const { createNotice, SESSION_KEY_RE } = require('./notice');
 const { LEVEL_MAX, createPusher, createPushStore, loadOrCreateVapid, parseSubscription } = require('./push');
 const { isAlive, isGameMode, readPhoneState } = require('./state');
@@ -672,7 +672,7 @@ function processRequests(paths, auth, log = () => {}, hooks = {}) {
 }
 
 /** Monta o estado que o host lê (estado.json): sem token, sem hash, sem código */
-function buildState({ auth, tail, startedAt, error, url, now, mirrorViewers = 0, transferOut = null, transferFiles = [], battery = null }) {
+function buildState({ auth, tail, startedAt, error, url, now, mirrorViewers = 0, transferOut = null, transferFiles = [], battery = null, pushStore = null }) {
   const open = auth.pairing();
   return {
     v: 1,
@@ -685,9 +685,13 @@ function buildState({ auth, tail, startedAt, error, url, now, mirrorViewers = 0,
     url: url || null,
     pairing: open ? { expiresAt: new Date(open.expiresAt).toISOString() } : null,
     // `battery` só existe no aparelho que já mandou uma leitura (nunca nulo): { level, charging, at }
+    // `push` = o aviso deste aparelho: 'on' (inscrito), 'lost' (o servidor de push encerrou a inscrição) ou 'off' (sem inscrição); some com a lista ilegível agora
     devices: auth.list().map((d) => {
       const reading = battery ? battery.get(d.id) : null;
-      return reading ? { ...d, battery: reading } : d;
+      const status = pushStore ? pushStore.status(d.id) : null;
+      const out = status ? { ...d, push: status.state } : { ...d };
+      if (reading) out.battery = reading;
+      return out;
     }),
     mirror: { viewers: mirrorViewers },
     // área de transferência: só o estado do texto que o PC mandou (id, estado, nome do aparelho que levou); nunca o texto
@@ -735,7 +739,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   /** @type {ReturnType<typeof createPusher> | null} */
   let pusher = null;
   // Destino do toque nos avisos (notice.js): só memória; sem push também responde ao app
-  const notice = createNotice({ paths, now, listPending: () => listRequests(paths, { now, alive: isAlive(paths, now()), gameMode: isGameMode(paths) }), limitMs: (view) => answerableLimitMs(view.kind) });
+  const notice = createNotice({ paths, now, listPending: () => listRequests(paths, { now, alive: isAlive(paths, now()), gameMode: isGameMode(paths) }), limitMs: (view, seenAgeMs) => hookWaitMs(view.kind, seenAgeMs) });
   try {
     const vapid = loadOrCreateVapid(paths.vapid);
     if (vapid.created) log('chave VAPID criada');
@@ -786,7 +790,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   let lastWrite = 0;
   function writeState(force) {
     if (!tailRead) return; // só depois da primeira leitura do Tailscale: antes o estado seria "tudo faltando"
-    const state = buildState({ auth, tail, startedAt, error: null, url: tail.tailscale === 'ok' && tail.dnsName ? `https://${tail.dnsName}` : null, now, mirrorViewers: mirror.viewers(), transferOut: transfer.state(), transferFiles: outbox.state(), battery });
+    const state = buildState({ auth, tail, startedAt, error: null, url: tail.tailscale === 'ok' && tail.dnsName ? `https://${tail.dnsName}` : null, now, mirrorViewers: mirror.viewers(), transferOut: transfer.state(), transferFiles: outbox.state(), battery, pushStore });
     const comparable = JSON.stringify({ ...state, updatedAt: '' });
     if (!force && comparable === lastJson && now() - lastWrite < STATE_EVERY_MS) return;
     try {

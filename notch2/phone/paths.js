@@ -8,6 +8,7 @@
 //   <dados>\celular\push.json           inscrições de push, uma por aparelho (só a ponte)
 //   <dados>\celular\espelho.ligado    host: ajuste "Notch inteiro no celular" ligado (vazio); espelho.ativo e espelho\: ver mirror.js
 //   <dados>\celular\fino.ativo        host: Modo fino ligado com a ponte de pé (vazio). Só com ele a ponte manda o push "Claude terminou" ({ t: 'done', p }): claude.js
+//   <dados>\celular\ausente.ativo     host: sem teclado nem mouse há 2 min, com a ponte de pé (vazio; o host regrava a data a cada ~10 s). Com ele o push do pedido sai em 3 s e o hook segura o pedido até 9 min: claude.js, notch/claude/hook.js
 //   <dados>\celular\interface\<id>.json  ponte -> host: o que o celular fez no notch espelhado (relay.js)
 //   <dados>\celular\area\               área de transferência (só texto): para-celular.json (host -> ponte), para-pc-<id>.json (ponte -> host) e resposta-<id>.json (host -> ponte): ver transfer.js
 //   <dados>\celular\recebidos\<id>.json|.part|.res  link e arquivo mandados pelo celular (inbox.js): a ponte grava .part e .json, o host move e responde com .res
@@ -40,6 +41,7 @@ function phonePaths(opcoes = {}) {
     vapid: path.join(dir, 'vapid.json'),
     push: path.join(dir, 'push.json'),
     thinOn: path.join(dir, 'fino.ativo'),
+    awayOn: path.join(dir, 'ausente.ativo'),
     mirrorOn: path.join(dir, 'espelho.ligado'),
     mirrorLease: path.join(dir, 'espelho.ativo'),
     mirror: path.join(dir, 'espelho'),

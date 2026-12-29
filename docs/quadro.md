@@ -4,17 +4,13 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 ## Fazendo agora
 
-- **Celular › Avisos melhores e app mais rápido** (7 partes, [plano](planos/celular-avisos-melhores.md)). Já na main: "Avisos que não se perdem", "App volta e responde na hora", "Tocar no aviso abre o lugar certo", "App abre na hora", "Aviso que diz o que é" e "Aviso some quando já foi respondido". Em desenvolvimento, a última: "Avisar mais cedo quando ele está longe do PC" (`#164`).
+- **Desempenho › Notch e dock gastando quase nada**: medindo processador, memória e placa de vídeo, parado e em uso, para cortar o que pesa.
 
 A `v0.10.2` saiu em 27/12/2026.
 
 ## Próximas
 
 Só quando o Gustavo pedir, uma de cada vez.
-
-Pedidas em 29/12:
-
-- **Desempenho › Notch e dock gastando quase nada**: medir processador, memória, placa de vídeo e bateria, parado e em uso, e cortar o que pesa. Ainda sem plano; depois das de cima.
 
 ## Travado
 
@@ -69,6 +65,7 @@ Testes que só você faz. A data é a do registro no `LOG.md`. Tudo aqui já est
 - Música com onda e disco ([plano](planos/musica-onda-disco.md)): Spotify e YouTube; clicar e arrastar na onda; ver se a capa do Spotify fica centrada no disco (29/12, já na main, ainda sem versão).
 - Temas de cores ([plano](planos/temas-de-cores.md)): passar por Rosé, Sakura, Oceano e Uva em Ajustes › Aparência › Estilo e dizer qual fica e qual sai (29/12, já na main, ainda sem versão).
 - Lista "Hoje" ([plano](planos/lista-hoje.md)): criar três tarefas (uma pela busca, `> tarefa texto`), riscar uma, mudar a ordem, fechar e abrir o notch, e ver no dia seguinte a que ficou "de ontem"; criar uma com hora daqui a 2 minutos e ver o aviso; começar um foco pela tarefa; criar um hábito, marcar e ver a sequência crescer amanhã (29/12, já na main, ainda sem versão).
+- Avisos do celular ([plano](planos/celular-avisos-melhores.md), §7): abrir o app, esperar 10 s, fechar e abrir de novo; ver o aviso dizer o que é, tocar e cair no pedido; responder no PC e ver o aviso sumir; ficar 2 minutos sem mexer no PC e ver o aviso chegar em 3 s; sentir a abertura no Wi-Fi e no 4G (29/12, já na main, ainda sem versão).
 - Aba Controle com a GPU lida pelo NVML, YouTube em F11, CS2 sem FACEIT (com o FPS) e o relógio do dock sem segundos em jogo (21/12).
 - Uma pergunta do Claude no uso real e a resposta pelo teclado durante o CS2 (24/12).
 - Levar os ajustes do Avell para o ThinkPad (24/12).

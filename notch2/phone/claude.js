@@ -15,15 +15,29 @@ const { sessionKey } = require('./notice');
 
 const ID_RE = /^[\w-]{1,64}$/;
 const LIST_MAX = 10;
-/** Pedido mais velho que isto não aparece (o hook espera no máximo 5 min; sem o hook o arquivo pode ficar para trás) */
+/** Pedido mais velho que isto não aparece (o hook espera no máximo 9 min; sem o hook o arquivo pode ficar para trás) */
 const REQUEST_MAX_AGE_MS = 15 * 60 * 1000;
-/** Passou disto (hook espera 5 min; no plano, 9 min) o pedido já não tem quem espere a resposta */
-const ANSWERABLE_MAX_MS = 5 * 60 * 1000 + 30 * 1000;
-const PLAN_ANSWERABLE_MAX_MS = 9 * 60 * 1000 + 30 * 1000;
+/** Quanto o hook espera um pedido (notch/claude/hook.js): 5 min com o Gustavo no PC; no plano e, longe do PC (celular\\ausente.ativo no 5º minuto), nos outros também, 9 min */
+const HOOK_WAIT_MS = 5 * 60 * 1000;
+const HOOK_WAIT_LONG_MS = 9 * 60 * 1000;
+/** Folga depois do prazo do hook */
+const HOOK_MARGIN_MS = 30 * 1000;
+/** Pedido visto aberto com mais de HOOK_WAIT_MS + isto é pedido que o hook segurou além dos 5 min (o hook apaga o arquivo em menos de 1 s depois do prazo) */
+const HOOK_EXTEND_SEEN_MS = 5 * 1000;
+/** Passou disto o pedido já não tem quem espere a resposta. Quem dá o fim de verdade é o hook, ao apagar o arquivo: aqui vale o prazo mais longo (9 min) */
+const ANSWERABLE_MAX_MS = HOOK_WAIT_LONG_MS + HOOK_MARGIN_MS;
+const PLAN_ANSWERABLE_MAX_MS = HOOK_WAIT_LONG_MS + HOOK_MARGIN_MS;
+/** Marcador celular\\ausente.ativo sem renovação há mais que isto não vale (o host regrava a data a cada ~10 s) */
+const AWAY_FRESH_MS = 30 * 1000;
 /** Arquivo de pedido maior que isto não é lido (o plano chega a 20.000 caracteres) */
 const REQUEST_FILE_MAX = 160 * 1024;
-/** Pedido parado há quanto tempo vira push */
+/** Pedido parado há quanto tempo vira push (com ele no PC: dá tempo de responder no notch) */
 const PUSH_AFTER_MS = 20 * 1000;
+/** O mesmo, longe do PC (ausente.ativo): não há quem responda no notch */
+const AWAY_PUSH_AFTER_MS = 3 * 1000;
+/** ttl do push do pedido: o que resta do prazo do hook, entre estes dois (segundos) */
+const PUSH_TTL_MIN_S = 60;
+const PUSH_TTL_MAX_S = 540;
 /** Modo fino: no máximo um push "terminou" por sessão neste intervalo */
 const DONE_GAP_MS = 60 * 1000;
 /** Modo fino: um "terminou" cujo `fim` é mais velho que isto já não é "acabou agora" (relógio torto, arquivo parado): não vira push */
@@ -34,8 +48,6 @@ const CLEAR_TTL_S = 120;
 /** Pedido que passou disto sem sair já não interessa ao "respondido" */
 const CLEAR_KEEP_MS = 15 * 60 * 1000;
 const CLEAR_KEEP_MAX = 20;
-/** Pedido que saiu a menos disto do prazo do hook pode ter sido o hook desistindo (ninguém respondeu): não vira "respondido" */
-const CLEAR_TIMEOUT_MARGIN_MS = 30 * 1000;
 const SESSION_FILE_MAX = 256 * 1024;
 const QUESTION_MAX = 4;
 const OPTION_MAX = 12;
@@ -46,10 +58,20 @@ const text = (value, max) => (typeof value === 'string' ? value.replace(/[\u0000
 
 const isDesktopId = (id) => String(id).startsWith('desk-');
 
-/** Por quanto tempo o hook ainda espera a resposta deste pedido */
+/** Até quando um pedido ainda pode ser respondido pela ponte (o arquivo some quando o hook desiste) */
 const answerableMs = (raw) => (raw && raw.tipo === 'plano' ? PLAN_ANSWERABLE_MAX_MS : ANSWERABLE_MAX_MS);
-/** O mesmo, a partir do tipo que o celular vê ('plan' = plano) */
-const answerableLimitMs = (kind) => (kind === 'plan' ? PLAN_ANSWERABLE_MAX_MS : ANSWERABLE_MAX_MS);
+/**
+ * Por quanto tempo o hook espera este pedido, a partir do tipo que o celular vê ('plan' = plano). O plano espera sempre 9 min. Os outros esperam 5 min, ou 9 min se
+ * o hook ainda os segurava passados os 5 min (o Gustavo estava longe do PC): a ponte sabe disso por ter VISTO o pedido aberto depois do prazo (`seenAgeMs` = a maior idade
+ * em que o viu aberto). Sem ter visto, vale 5 min: na dúvida o pedido que sumiu é "o hook desistiu", nunca "respondido no PC".
+ * @param {string} kind @param {number} [seenAgeMs]
+ */
+function hookWaitMs(kind, seenAgeMs = 0) {
+  if (kind === 'plan') return HOOK_WAIT_LONG_MS;
+  return seenAgeMs > HOOK_WAIT_MS + HOOK_EXTEND_SEEN_MS ? HOOK_WAIT_LONG_MS : HOOK_WAIT_MS;
+}
+/** O prazo do hook mais a folga */
+const answerableLimitMs = (kind, seenAgeMs = 0) => hookWaitMs(kind, seenAgeMs) + HOOK_MARGIN_MS;
 
 /** @param {string} dir @param {string} id */
 function requestFile(dir, id) {
@@ -258,7 +280,8 @@ function readFinishedSessions(paths, cache) {
 }
 
 /**
- * Avisa por push o pedido que fica parado: notch aberto, fora do Modo Jogo, pendente há PUSH_AFTER_MS, um push por pedido.
+ * Avisa por push o pedido que fica parado: notch aberto, fora do Modo Jogo, pendente há PUSH_AFTER_MS (20 s; 3 s com o marcador celular\\ausente.ativo, o Gustavo longe do PC), um push por pedido.
+ * O ttl do push é o que resta do prazo do hook (entre 60 e 540 s).
  * Payload só { t: 'claude', n, p, id?, r? }: nunca ferramenta, alvo, título nem conversa. `r` = id opaco do pedido mais recente esperando (de qualquer tipo): é o destino do toque no aviso. O `id` (opaco, sem texto) vai só quando há UM pedido
  * esperando e ele é de permissão: é o que deixa o celular mostrar Permitir/Negar na própria notificação. Pergunta, ou mais de um pedido, sem `id`:
  * a notificação só abre o app.
@@ -284,13 +307,27 @@ function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now =
   /** @type {Map<string, number>} sessão -> quando saiu o último push dela */
   const lastDone = new Map();
   let armed = false;
-  /** @type {Map<string, { at: number, createdAt: number, limit: number, shown: string, devices: Map<string, number>, goneAt: number | null }>} pedido avisado -> a quem o aviso chegou (aparelho -> quando) */
+  /** @type {Map<string, { at: number, createdAt: number, kind: string, seen: number, shown: string, devices: Map<string, number>, goneAt: number | null }>} pedido avisado -> a quem o aviso chegou (aparelho -> quando); `seen` = a maior idade em que foi visto aberto */
   const pushed = new Map();
+  /** O Gustavo está longe do PC: o host mantém o marcador celular\\ausente.ativo com a data renovada (sem renovação há 30 s não vale) */
+  function awayFresh() {
+    try {
+      const stat = fs.statSync(paths.awayOn);
+      if (!stat.isFile()) return false;
+      const age = now() - stat.mtimeMs;
+      return age >= -5000 && age <= AWAY_FRESH_MS;
+    } catch {
+      return false;
+    }
+  }
   function clearTick(pending) {
     const t = now();
     for (const [id, entry] of [...pushed]) if (t - entry.at > CLEAR_KEEP_MS) pushed.delete(id);
     const open = new Set(pending.map((r) => r.id));
-    for (const [id, entry] of pushed) if (!open.has(id) && entry.goneAt === null) entry.goneAt = t;
+    for (const [id, entry] of pushed) {
+      if (open.has(id)) entry.seen = Math.max(entry.seen, t - entry.createdAt);
+      else if (entry.goneAt === null) entry.goneAt = t;
+    }
     // algum pedido ainda aberto (de qualquer tipo): espera; o "respondido" sai quando não sobrar nenhum
     if (pending.length > 0 || pushed.size === 0) return;
     const entries = [...pushed].sort((a, b) => a[1].at - b[1].at);
@@ -307,7 +344,7 @@ function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now =
       const left = notice.departure(shown.id);
       if (!left || left.how === 'expired' || left.by === deviceId || (left.how === 'phone' && !left.by)) continue;
       const age = (shown.entry.goneAt ?? t) - shown.entry.createdAt;
-      if (!Number.isFinite(age) || age >= shown.entry.limit - CLEAR_TIMEOUT_MARGIN_MS) continue;
+      if (!Number.isFinite(age) || age >= hookWaitMs(shown.entry.kind, shown.entry.seen)) continue; // saiu no prazo do hook (ou depois): pode ter sido ele desistindo
       if (notice.seenAt(deviceId) > shown.at) continue;
       const job = pusher
         .send(sub, { t: 'clear', r: shown.entry.shown }, { ttl: CLEAR_TTL_S, urgency: 'normal', retry: false })
@@ -369,8 +406,13 @@ function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now =
       if (!store.list().length) return;
       // a fila ("rodar o próximo?") espera só 90 s e não trava o Claude: aparece no celular, mas sem push
       const blocking = pending.filter((r) => r.answerable && r.kind !== 'queue');
+      /** @type {boolean | null} conferido uma vez por volta, só se há pedido por avisar */
+      let away = null;
       for (const request of blocking) {
-        if (notified.has(request.id) || now() - Date.parse(request.createdAt) < afterMs) continue;
+        if (notified.has(request.id)) continue;
+        if (away === null) away = awayFresh();
+        const waitMs = away ? Math.min(afterMs, AWAY_PUSH_AFTER_MS) : afterMs;
+        if (now() - Date.parse(request.createdAt) < waitMs) continue;
         notified.add(request.id);
         /** @type {{ t: string, n: number, p: string, id?: string, r?: string }} */
         const payload = { t: 'claude', n: Math.min(blocking.length, 99), p: text(request.project, 40) };
@@ -379,11 +421,15 @@ function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now =
         // perigoso ou comando cortado: sem id (a notificação não leva Permitir; só abre o app, onde o aviso aparece)
         if (blocking.length === 1 && request.kind === 'permission' && !request.danger && !request.cut) payload.id = request.id;
         // quem recebeu este aviso (o servidor de push aceitou): é a quem o "respondido" pode ir depois
-        const entry = { at: now(), createdAt: Date.parse(request.createdAt), limit: answerableLimitMs(request.kind), shown: payload.r, devices: new Map(), goneAt: null };
+        const created = Date.parse(request.createdAt);
+        const entry = { at: now(), createdAt: created, kind: request.kind, seen: 0, shown: payload.r, devices: new Map(), goneAt: null };
+        // longe do PC o hook segura o pedido até 9 min; perto, 5 min: o aviso vale o que resta disso
+        const leftS = Math.ceil((created + (away ? HOOK_WAIT_LONG_MS : hookWaitMs(request.kind)) - now()) / 1000);
+        const ttl = Math.min(PUSH_TTL_MAX_S, Math.max(PUSH_TTL_MIN_S, Number.isFinite(leftS) ? leftS : PUSH_TTL_MIN_S));
         pushed.set(request.id, entry);
         while (pushed.size > CLEAR_KEEP_MAX) pushed.delete(pushed.keys().next().value);
         const job = pusher
-          .broadcast(payload, { onDelivered: (deviceId) => entry.devices.set(deviceId, now()) })
+          .broadcast(payload, { ttl, onDelivered: (deviceId) => entry.devices.set(deviceId, now()) })
           .then((count) => log(`push do Claude enviado a ${count} aparelho(s)`))
           .catch(() => log('push do Claude: erro'))
           .finally(() => inflight.delete(job));
@@ -397,4 +443,4 @@ function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now =
   };
 }
 
-module.exports = { listRequests, answerRequest, answerableLimitMs, resolveAnswers, createClaudeNotifier, toPublic, PUSH_AFTER_MS, ANSWERABLE_MAX_MS, REQUEST_MAX_AGE_MS };
+module.exports = { listRequests, answerRequest, answerableLimitMs, hookWaitMs, resolveAnswers, createClaudeNotifier, toPublic, PUSH_AFTER_MS, AWAY_PUSH_AFTER_MS, ANSWERABLE_MAX_MS, REQUEST_MAX_AGE_MS };

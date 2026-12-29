@@ -7,7 +7,7 @@
 # Config: celular.ligado do config.json (padrão: desligado). Sem node ou sem ui\dist\phone a capacidade phone é falsa.
 # Mensagens: phoneWatch | phonePair | phoneForget (U->H); phone (H->U). Contrato: CONTRATOS.md §2.11 e §9
 # A área de transferência entre o PC e o celular é do phone-transfer.ps1 (pasta celular\area\); este arquivo só passa o estado.json dele
-# Usa: $DATA, $ROOT, $win, Send-ToUi, Write-NotchLog (notch2.ps1), Find-NodeExe (usage.ps1), $script:notchSettings (settings.ps1), Notch2.FolderWatch (watchers.cs)
+# Usa: $DATA, $ROOT, $win, Send-ToUi, Write-NotchLog (notch2.ps1), Find-NodeExe (usage.ps1), $script:notchSettings (settings.ps1), Notch2.FolderWatch (watchers.cs), Notch2.Idle.Input (idle.cs: ausente.ativo)
 
 $PHONE_PORT      = 47630
 $PHONE_DIR       = Join-Path $DATA 'celular'
@@ -15,11 +15,15 @@ $PHONE_REQUESTS  = Join-Path $PHONE_DIR 'pedidos'
 $PHONE_STATE     = Join-Path $PHONE_DIR 'estado.json'
 $PHONE_STOP      = Join-Path $PHONE_DIR 'parar.pedido'
 $PHONE_THIN_ON   = Join-Path $PHONE_DIR 'fino.ativo'   # Modo fino ligado com a ponte de pé (vazio): só então a ponte manda o push "Claude terminou"
+$PHONE_AWAY_ON   = Join-Path $PHONE_DIR 'ausente.ativo' # Sem teclado nem mouse há 2 min, com a ponte de pé (vazio; a data do arquivo é renovada): a ponte avisa em 3 s e o hook segura o pedido até 9 min
 $PHONE_SERVER    = Join-Path $ROOT 'phone\server.js'
 $PHONE_INDEX     = Join-Path $ROOT 'ui\dist\phone\index.html'
 $PHONE_PAIR_MS   = 5 * 60 * 1000   # validade do código
 $PHONE_STALE_S   = 25              # estado.json mais velho que isso = a ponte não está respondendo
-$PHONE_TICK_S    = 15              # reserva do $phoneTimer (a ponte grava o estado.json a cada ≤ 10 s e o vigia acorda o host na hora)
+$PHONE_TICK_S    = 15              # reserva do Update-Phone (a ponte grava o estado.json a cada ≤ 10 s e o vigia acorda o host na hora)
+$PHONE_STEP_S    = 5               # passo do $phoneTimer: a cada passo confere a ociosidade; a cada 3 passos ($PHONE_TICK_S) roda o Update-Phone
+$PHONE_AWAY_S    = 120             # sem teclado nem mouse por tanto tempo = longe do PC
+$PHONE_AWAY_RENEW_S = 10           # enquanto longe, regrava a data do marcador a cada tanto (a ponte ignora o marcador sem renovação há 30 s)
 $PHONE_RETRY_S   = 30              # depois de a ponte cair, espera isso para abrir de novo
 $PHONE_MAX_FAILS = 3               # quedas seguidas antes de desistir (reason "error")
 
@@ -31,6 +35,8 @@ $script:phoneLastStart = [DateTime]::MinValue
 $script:phoneExitCode  = $null
 $script:phoneLastJson  = ''
 $script:phoneFolderWatch = $null
+$script:phoneSteps     = 0         # passos do $phoneTimer desde que ligou
+$script:phoneAwayRenew = [DateTime]::MinValue   # última vez que a data do ausente.ativo foi regravada
 
 # Node achado e interface do celular buildada (capacidade phone)
 function Test-PhoneAvailable {
@@ -167,6 +173,8 @@ function Get-PhoneMessage($State = $null, [switch]$HasState) {
             $entry = @{ id = [string]$d.id; name = [string]$d.name; createdAt = [string]$d.createdAt; seenAt = [string]$d.seenAt }
             $reading = ConvertTo-PhoneBattery $d.battery
             if ($reading) { $entry.battery = $reading }   # sem leitura válida a chave não existe
+            $push = [string]$d.push
+            if ($push -ceq 'on' -or $push -ceq 'lost' -or $push -ceq 'off') { $entry.push = $push }   # aviso do aparelho: ligado, perdido ou desligado; sem a chave (ponte antiga) a tela não diz nada
             $entry
         }
     })
@@ -238,6 +246,56 @@ function Sync-PhoneThin {
     }
 }
 
+if ($script:csBundled -notcontains 'idle.cs') { try { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'idle.cs'))) } catch { Write-NotchLog "Ociosidade (compilar): $_" } }
+
+# Há quantos segundos não há teclado nem mouse (o Windows já conta; só leitura, idle.cs). -1 = sem o tipo ou sem resposta
+function Get-PhoneIdleSeconds {
+    try {
+        if (-not ('Notch2.Idle.Input' -as [type])) { return -1 }
+        [Notch2.Idle.Input]::SecondsSinceLastInput()
+    } catch { -1 }
+}
+
+# Longe do PC: sem teclado nem mouse há $PHONE_AWAY_S s. Sem leitura = perto
+function Test-PhoneAway {
+    $idle = Get-PhoneIdleSeconds
+    ($idle -ge $PHONE_AWAY_S)
+}
+
+# Marcador celular\ausente.ativo: existe só com o celular ligado e o PC parado há 2 min. Vazio (nenhum dado vai por ele); a data é regravada a cada
+# $PHONE_AWAY_RENEW_S enquanto ele vale (marcador sem renovação há 30 s a ponte e o hook ignoram). Apaga ao voltar a mexer, ao desligar o celular e ao sair do notch.
+# -Off apaga sem olhar a ociosidade (ligar, desligar, sair)
+function Sync-PhoneAway([switch]$Off) {
+    $want = $false
+    if (-not $Off -and (Test-PhoneEnabled)) { $want = Test-PhoneAway }
+    $exists = [IO.File]::Exists($PHONE_AWAY_ON)
+    if ($want) {
+        try {
+            if (-not $exists) {
+                $problem = $null
+                if (Get-Command Test-ApiFolders -ErrorAction SilentlyContinue) { $problem = Test-ApiFolders @($PHONE_DIR) }
+                if ($problem) { return }   # pasta sem a permissão segura: o marcador não nasce (o aviso segue com o prazo de sempre)
+                [IO.File]::WriteAllText($PHONE_AWAY_ON, '')
+                $script:phoneAwayRenew = [DateTime]::UtcNow
+                Write-NotchLog 'Celular: longe do PC, aviso mais cedo ligado'
+            } elseif (([DateTime]::UtcNow - $script:phoneAwayRenew).TotalSeconds -ge $PHONE_AWAY_RENEW_S) {
+                [IO.File]::SetLastWriteTimeUtc($PHONE_AWAY_ON, [DateTime]::UtcNow)
+                $script:phoneAwayRenew = [DateTime]::UtcNow
+            }
+        } catch { Write-NotchLog "Celular (ausente): $($_.Exception.GetType().Name)" }
+    } elseif ($exists) {
+        try { [IO.File]::Delete($PHONE_AWAY_ON) } catch {}
+        Write-NotchLog 'Celular: de volta ao PC, aviso mais cedo desligado'
+    }
+}
+
+# Passo do $phoneTimer (5 s): confere a ociosidade; a cada 3 passos faz o Update-Phone de reserva
+function Step-Phone {
+    Sync-PhoneAway
+    $script:phoneSteps++
+    if (($script:phoneSteps % [Math]::Max(1, [int]($PHONE_TICK_S / $PHONE_STEP_S))) -eq 0) { Update-Phone }
+}
+
 # Fica de pé com os Ajustes: liga a ponte e o vigia do estado.json, ou desliga tudo
 function Sync-Phone {
     $want = Test-PhoneEnabled
@@ -245,6 +303,8 @@ function Sync-Phone {
         if (-not $script:phoneTimer.IsEnabled) {
             $script:phoneFails = 0; $script:phoneLastStart = [DateTime]::MinValue; $script:phoneExitCode = $null
             $null = New-Item -ItemType Directory -Force -Path $PHONE_DIR
+            Sync-PhoneAway -Off   # marcador velho de outra execução: apaga; quem decide se ele vale é a próxima conferência
+            $script:phoneSteps = 0
             if (-not $script:phoneFolderWatch -and $win -and ('Notch2.FolderWatch' -as [type])) {
                 try { $script:phoneFolderWatch = New-Object Notch2.FolderWatch($PHONE_DIR, 'estado.json', $false, $win.Dispatcher, [Action]{ Update-Phone }) } catch { Write-NotchLog "Celular (vigia): $($_.Exception.GetType().Name)" }
             }
@@ -257,6 +317,7 @@ function Sync-Phone {
             Clear-PhonePair
             Stop-PhoneBridge
         }
+        Sync-PhoneAway -Off
         Send-Phone
     }
     Sync-PhoneThin   # o marcador do Modo fino (celular\fino.ativo) segue a ponte
@@ -272,14 +333,15 @@ function Stop-Phone {
     Stop-PhoneBridge
     if ($script:phoneFolderWatch) { try { $script:phoneFolderWatch.Dispose() } catch {}; $script:phoneFolderWatch = $null }
     try { [IO.File]::Delete($PHONE_THIN_ON) } catch {}   # o notch fechou: o Modo fino não vale mais para a ponte
+    try { [IO.File]::Delete($PHONE_AWAY_ON) } catch {}   # e a ausência também (o hook volta ao prazo de sempre)
     if (Get-Command Stop-PhoneMirror -ErrorAction SilentlyContinue) { Stop-PhoneMirror }
     if (Get-Command Stop-PhoneTransfer -ErrorAction SilentlyContinue) { Stop-PhoneTransfer }
     if (Get-Command Stop-PhoneInbox -ErrorAction SilentlyContinue) { Stop-PhoneInbox }
 }
 
 $script:phoneTimer = New-Object System.Windows.Threading.DispatcherTimer
-$script:phoneTimer.Interval = [TimeSpan]::FromSeconds($PHONE_TICK_S)
-$script:phoneTimer.Add_Tick({ Update-Phone })
+$script:phoneTimer.Interval = [TimeSpan]::FromSeconds($PHONE_STEP_S)
+$script:phoneTimer.Add_Tick({ Step-Phone })
 
 # phoneWatch { on } | phonePair { action: 'start' | 'cancel' } | phoneForget { id }
 function Invoke-PhoneAction($msg) {

@@ -55,8 +55,12 @@ const VIVO = path.join(BASE, 'notch2.vivo');      // o Notch atualiza a cada 5 s
 const JOGO = path.join(BASE, 'modo-jogo.ativo');   // existe enquanto o Modo Jogo está ativo (avisos ficam no terminal)
 const LIMITE = path.join(BASE, 'claude-limite.json'); // limite de uso da conta atingido (vale para todas as sessões)
 const AGENTES = path.join(BASE, 'agentes');       // subagentes: uma pasta por sessão
-const ESPERA_MAX_MS = 5 * 60 * 1000;              // tempo máximo esperando o clique no notch
+const AUSENTE = path.join(BASE, 'celular', 'ausente.ativo'); // o host mantém enquanto o Gustavo está sem teclado nem mouse há 2 min (celular ligado)
+// NOTCH_ESPERA_MS e NOTCH_ESPERA_AUSENTE_MS (milissegundos) só para testes; sem eles valem os tempos de verdade
+const ESPERA_MAX_MS = Number(process.env.NOTCH_ESPERA_MS) || 5 * 60 * 1000;   // tempo máximo esperando o clique no notch
 const ESPERA_PLANO_MS = 9 * 60 * 1000;            // plano (ExitPlanMode): ler e decidir leva mais; o limite do hook no Claude Code é 600 s
+const ESPERA_AUSENTE_MS = Number(process.env.NOTCH_ESPERA_AUSENTE_MS) || 9 * 60 * 1000;   // longe do PC: ao fim dos 5 min o pedido segue até aqui (abaixo dos 600 s do limite)
+const AUSENTE_FRESCO_MS = 30 * 1000;              // marcador sem renovação há mais que isto não vale (o host regrava a data a cada ~10 s)
 const FORMATO = 2;                                // o pedido aceita motivo ao negar e texto livre nas perguntas (veja RawRequest.formato)
 const PLANO_MAX = 20000;                          // caracteres do plano que vão para o notch; mais que isso = plano cortado (não se aprova pelo notch)
 const ALVO_COMANDO_MAX = 220;                     // o que o cartão mostra de um comando (atividade) e de um alvo em JSON/URL (descreverPedido)
@@ -319,6 +323,16 @@ function notchAberto() {
 
 function emJogo() { return fs.existsSync(JOGO); }
 
+// O Gustavo está longe do PC? Marcador celular\ausente.ativo com a data renovada nos últimos 30 s. Qualquer erro (não existe, pasta sumiu, data estranha) = não: tudo como sempre
+function ausenteAgora() {
+  try {
+    const arquivo = fs.statSync(AUSENTE);
+    if (!arquivo.isFile()) return false;
+    const idade = Date.now() - arquivo.mtimeMs;
+    return idade >= -5000 && idade <= AUSENTE_FRESCO_MS;
+  } catch { return false; }
+}
+
 // Marcador de que a sessão andou de verdade (ferramenta terminou, resposta acabou, prompt novo): claude<sessao>.passo
 // O pedido de permissão usa para saber que foi respondido no terminal (o estado da sessão não serve:
 // o PreToolUse roda em segundo plano e pode gravar "trabalhando" por cima depois do pedido)
@@ -396,8 +410,19 @@ function pedirPermissao(dados, arquivoSessao, sessao) {
   const agenteId = dados.agent_id ? idAgente(dados.agent_id) : '';
   registrar(`  pedido ${id} criado${perguntas ? ` (${perguntas.length} pergunta(s))` : ''}${ehPlano ? ' (plano)' : ''}${analise && analise.perigo ? ` (perigo: ${analise.perigo.motivo})` : ''}${analise && analise.textos ? ' (sempre)' : ''}`);
   try {
-    const limite = Date.now() + (ehPlano ? ESPERA_PLANO_MS : ESPERA_MAX_MS);
-    while (Date.now() < limite) {
+    let limite = Date.now() + (ehPlano ? ESPERA_PLANO_MS : ESPERA_MAX_MS);
+    let estendido = ehPlano;   // o plano já espera o prazo longo
+    for (;;) {
+      if (Date.now() >= limite) {
+        // fim dos 5 min: com o Gustavo longe do PC (celular\ausente.ativo) o pedido segue até 9 min, para dar tempo de responder pelo celular.
+        // Uma vez estendido, vai até o fim mesmo que ele volte a mexer no PC: o cartão do notch não some na cara dele; responder em qualquer lugar encerra a espera
+        if (!estendido && ausenteAgora()) {
+          estendido = true;
+          limite = desde + ESPERA_AUSENTE_MS;
+          registrar('  longe do PC: espera estendida');
+          if (Date.now() >= limite) break;
+        } else break;
+      }
       const lida = lerJson(resposta);
       if (lida) { r = lida; decisao = lida.decisao; motivo = `notch: ${decisao}`; break; }
       if (!notchAberto() || emJogo()) { motivo = 'notch fechou / modo jogo'; break; }

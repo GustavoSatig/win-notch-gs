@@ -455,7 +455,8 @@ export interface RawPhoneState {
   url: string | null
   pairing: { expiresAt: string } | null
   /** `battery` só existe no aparelho que já mandou uma leitura (memória da ponte; some quando ela reinicia). `at` é a hora da ponte, em ISO */
-  devices: { id: string; name: string; createdAt: string; seenAt: string; battery?: { level: number; charging: boolean; at: string } }[]
+  /** `push` = o aviso do aparelho: 'on' (inscrito), 'lost' (o servidor de push encerrou a inscrição) ou 'off' (sem inscrição); ausente = ponte antiga ou lista de avisos ilegível agora */
+  devices: { id: string; name: string; createdAt: string; seenAt: string; battery?: { level: number; charging: boolean; at: string }; push?: 'on' | 'lost' | 'off' }[]
 }
 
 /** celular/aparelhos.json: só a ponte lê e grava. hash = SHA-256 (hex) do token do aparelho; até 5 */

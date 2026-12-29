@@ -97,8 +97,9 @@ export default function scenes(ctx) {
       await shot('celular-ajustes-sem-tailscale', VIEW.w, VIEW.h); await check('sem Tailscale')
       console.log('  sem Tailscale: texto do painel ("fora da rede", não instalar na empresa):', ok(/fora da rede/.test(await text()) && /não instale o Tailscale/.test(await text())))
 
-      await host(msg({ devices: [dev('0123456789abcdef', 'Xiaomi 2201123G', 1), dev('fedcba9876543210', 'Meu celular com um nome bem comprido mesmo', 190), dev('aaaaaaaaaaaaaaaa', 'iPad', 4000), dev('bbbbbbbbbbbbbbbb', 'Celular 4', 20), dev('cccccccccccccccc', 'Celular 5', 5)] })); await sleep(300)
+      await host(msg({ devices: [{ ...dev('0123456789abcdef', 'Xiaomi 2201123G', 1), push: 'on' }, { ...dev('fedcba9876543210', 'Meu celular com um nome bem comprido mesmo', 190), push: 'lost' }, { ...dev('aaaaaaaaaaaaaaaa', 'iPad', 4000), push: 'off' }, dev('bbbbbbbbbbbbbbbb', 'Celular 4', 20), dev('cccccccccccccccc', 'Celular 5', 5)] })); await sleep(300)
       await shot('celular-ajustes-aparelhos', VIEW.w, VIEW.h); await check('5 aparelhos')
+      console.log('  avisos de cada aparelho: ligados, perdidos (abra o app) e desligados:', ok(/avisos ligados/.test(await text()) && /avisos perdidos: abra o app no celular/.test(await text()) && /avisos desligados/.test(await text())))
       await clickText('Desconectar'); await sleep(200)
       console.log('  Desconectar manda phoneForget com o id:', ok((await sent('phoneForget')).some((m) => m.id === '0123456789abcdef')))
 

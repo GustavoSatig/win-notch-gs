@@ -25,7 +25,7 @@ function ambiente(prefixo = 'notch-teste-') {
   // NOTCH_CLAUDE_JSON: a status line lê a conta do ~/.claude.json; nos testes ele é um arquivo da pasta temporária (que não existe até o teste criar)
   const env = { ...process.env, LOCALAPPDATA: local, NOTCH_DATA_DIR: base, NOTCH_CLAUDE_JSON: path.join(local, '.claude.json') };
   // A origem da sessão depende destas variáveis; cada teste define as que quer
-  for (const nome of ['CLAUDE_CODE_ENTRYPOINT', 'TERM_PROGRAM', 'CLAUDE_PROJECT_DIR', 'NOTCH_FILA_ESPERA_MS']) delete env[nome];
+  for (const nome of ['CLAUDE_CODE_ENTRYPOINT', 'TERM_PROGRAM', 'CLAUDE_PROJECT_DIR', 'NOTCH_FILA_ESPERA_MS', 'NOTCH_ESPERA_MS', 'NOTCH_ESPERA_AUSENTE_MS']) delete env[nome];
   if (!path.resolve(base).startsWith(path.resolve(os.tmpdir()))) throw new Error(`pasta de teste fora do temporário: ${base}`);
   return {
     local, base, claude, env,

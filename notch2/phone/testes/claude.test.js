@@ -55,8 +55,9 @@ test('listRequests: texto cortado, controle limpo, no máximo 10; notch fechado 
     assert.ok(claude.listRequests(e.paths, ctx()).every((x) => x.answerable));
     assert.ok(claude.listRequests(e.paths, ctx({ alive: false })).every((x) => !x.answerable));
     assert.ok(claude.listRequests(e.paths, ctx({ gameMode: true })).every((x) => !x.answerable));
-    const later = () => Date.now() + 6 * 60e3;
-    assert.ok(claude.listRequests(e.paths, { now: later, alive: true, gameMode: false }).every((x) => !x.answerable), 'passou da espera do hook (5 min)');
+    const at = (min) => () => Date.now() + min * 60e3;
+    assert.ok(claude.listRequests(e.paths, { now: at(6), alive: true, gameMode: false }).every((x) => x.answerable), 'aos 6 min o hook ainda pode estar esperando (longe do PC ele vai até 9 min): quem dá o fim é ele, ao apagar o arquivo');
+    assert.ok(claude.listRequests(e.paths, { now: at(10), alive: true, gameMode: false }).every((x) => !x.answerable), 'passou da espera mais longa do hook (9 min)');
     // `criado` ilegível ou no futuro: vale a data do arquivo
     writeRequest(e.paths, 'futuro-1', { criado: new Date(Date.now() + 3600e3).toISOString() });
     writeRequest(e.paths, 'sem-data-1', { criado: 'ontem' });
@@ -289,18 +290,20 @@ test('avisador: o id do pedido só vai quando há UM pedido de permissão; pergu
 // ---------- plano (ExitPlanMode, CC1): o celular só vê o aviso e só manda "terminal" ----------
 const PLANO = { ferramenta: 'ExitPlanMode', tipo: 'plano', titulo: 'Plano pronto para revisar', alvo: 'Criar o ola.txt SEGREDO-PRIMEIRA-LINHA', formato: 2, plano: { texto: '# Plano SEGREDO-DO-PLANO\n1. fazer', cortado: false, aprovar: true } };
 
-test('plano: aparece como kind plan, sem o texto do plano e sem a primeira linha; respondível por mais tempo que os outros', () => {
+test('plano: aparece como kind plan, sem o texto do plano e sem a primeira linha; tem o mesmo prazo longo (9 min) que a permissão comum', () => {
   const e = env();
   try {
-    writeRequest(e.paths, 'sess-1-plano', { ...PLANO, criado: new Date(Date.now() - 7 * 60e3).toISOString() });   // 7 min: já passou dos 5 min dos outros
+    writeRequest(e.paths, 'sess-1-plano', { ...PLANO, criado: new Date(Date.now() - 7 * 60e3).toISOString() });   // 7 min: já passou dos 5 min de quando ele está no PC
     writeRequest(e.paths, 'sess-1-perm', { criado: new Date(Date.now() - 7 * 60e3).toISOString() });
+    writeRequest(e.paths, 'sess-1-velho', { criado: new Date(Date.now() - 10 * 60e3).toISOString() });
     const list = claude.listRequests(e.paths, ctx());
     const plano = list.find((r) => r.id === 'sess-1-plano');
     const perm = list.find((r) => r.id === 'sess-1-perm');
     assert.equal(plano.kind, 'plan');
     assert.equal(plano.target, '', 'a primeira linha do plano não sai');
     assert.equal(plano.answerable, true, 'plano espera 9 min');
-    assert.equal(perm.answerable, false, 'permissão comum espera 5 min');
+    assert.equal(perm.answerable, true, 'permissão comum: 5 min no PC, até 9 min longe dele; o hook apaga o arquivo quando desiste');
+    assert.equal(list.find((r) => r.id === 'sess-1-velho').answerable, false, 'passou dos 9 min');
     assert.ok(!JSON.stringify(list).includes('SEGREDO-DO-PLANO') && !JSON.stringify(list).includes('SEGREDO-PRIMEIRA-LINHA'));
     assert.ok(!('questions' in plano));
     // pedido de plano grande (20.000 caracteres) cabe no limite de leitura

@@ -139,7 +139,7 @@ export default function scenes(ctx) {
         await clickText('Permitir')
         console.log('  respondido aqui: "Você já respondeu isso pelo celular.":', ok(await until(async () => has('Você já respondeu isso pelo celular.'))))
         env.dropRequest('perm-1-abc')
-        env.writeRequest('perm-old', { criado: ago(6 * 60e3) })
+        env.writeRequest('perm-old', { criado: ago(10 * 60e3) })
         await sleep(400)
         env.dropRequest('perm-old')
         await sleep(400)

@@ -28,6 +28,7 @@ $CS_BUNDLE += 'wallpaper.cs'   # papel de parede da tela do notch pelo IDesktopW
 $CS_BUNDLE += 'vpn.cs'   # linha de comando do openvpn.exe: qual perfil está ligado (vpn.ps1, leitura B)
 $CS_BUNDLE += 'browser-tabs.cs'   # abas do Opera GX na prévia do dock: leitura e troca de aba pela UI Automation (browser-tabs.ps1)
 $CS_BUNDLE_REFS += 'System.Data'   # file-search.cs: OleDb do índice do Windows
+$CS_BUNDLE += 'idle.cs'   # há quantos segundos não há teclado nem mouse: o celular avisa mais cedo quando ele está longe (phone.ps1)
 $CS_BUNDLE += 'screenshots.cs'   # vigia da pasta de prints: o print novo vira cartão (screenshots.ps1)
 $CS_BUNDLE_REFS += 'System.Drawing'   # screenshots.cs: miniatura do print
 

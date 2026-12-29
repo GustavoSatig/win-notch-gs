@@ -11,7 +11,6 @@ Ideias soltas e o que foi recusado. Cada item só vira fase quando o Gustavo ped
 - **Foto da câmera da impressora** e acesso de fora de casa.
 - **Ligar o Modo Jogo sozinho** quando o CS2 abrir (o modo fecha apps; o atalho de teclado está em andamento, ver o quadro).
 - **Alerta de contexto** da sessão que orquestra o projeto.
-- **Do Setupy** (`setupy.web.app`, visto em 29/12 só pelo site; ele gostou do visual, sem escolher nada ainda): temas completos (cor, fonte e detalhes de uma vez), linha da música em onda e capa como disco, lista "Hoje" com tarefas e hábitos, papel de parede em vídeo que pausa em jogo, relógio e cartões na área de trabalho. Os três últimos são janelas novas na área de trabalho; widgets e clima ele recusou em 22/12 (abaixo). Não instalar no Avell: o app não tem assinatura digital.
 - **O que falta no Linux:** Docker, impressora, celular, Tailscale e comandos de fora.
 - **Três decisões do pente fino que nunca viraram fase** ([pente fino](planos/pente-fino.md) §9): ver se o Chat e o Foco são usados; esconder por padrão alguns botões da aba Controle; deixar o notch espelhado como padrão no celular e tirar o "Desconectar este note".
 
@@ -25,5 +24,7 @@ Ideias soltas e o que foi recusado. Cada item só vira fase quando o Gustavo ped
 - **Anotações antigas de "ver a tela"** ([plano](planos/celular-ver-tela.md)): a função saiu pelo plano dos controles do celular.
 - **Prateleira de arquivos, widgets na área de trabalho e faixa de jogo com mais números:** "não quero nada agora dessas 3" (22/12). Só voltam se ele pedir.
 - **Da pesquisa de ferramentas de 22/12** ([texto](historico/pesquisa-ferramentas-22-12.md)): letra da música, histórico de cópias, espelhar o texto das notificações, buscar texto na tela (OCR), GitHub Actions e PRs, alerta de CPU alta, custo em dólar, clima, hidratação e loja de complementos, visualizador com várias faixas e janelas em mosaico (Seelen).
+
+- **Do Setupy** (`setupy.web.app`, visto em 29/12 só pelo site): papel de parede em vídeo e cartões (widgets) na área de trabalho, recusados em 29/12. O que ele quis (música em onda e disco, temas só de cores e lista "Hoje") está em [`quadro.md`](quadro.md). Não instalar no Avell: o app não tem assinatura digital.
 
 Referências de ferramentas vistas antes: [`historico/referencias-ferramentas.md`](historico/referencias-ferramentas.md) e [`historico/referencia-notchpixel.md`](historico/referencia-notchpixel.md).

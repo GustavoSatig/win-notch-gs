@@ -4,7 +4,9 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 ## Fazendo agora
 
-Nada em andamento.
+- **Música › Progresso em onda e capa como disco** ([plano](planos/musica-onda-disco.md)). Em desenvolvimento (`Hub - notch #157`).
+- **Aparência › Temas de cores**: conjuntos prontos só de cores, sem papel de parede ([plano](planos/temas-de-cores.md)). Em desenvolvimento (`Hub - notch #158`).
+- **Agora › Lista "Hoje": tarefas** (parte 1 de 3, [plano](planos/lista-hoje.md)). Em desenvolvimento (`Hub - notch #159`).
 
 A `v0.10.2` saiu em 27/12/2026.
 
@@ -14,9 +16,7 @@ Só quando o Gustavo pedir, uma de cada vez.
 
 Pedidas em 29/12:
 
-- **Música › Progresso em onda e capa como disco** ([plano](planos/musica-onda-disco.md)). Pronto para desenvolver.
-- **Aparência › Temas de cores**: conjuntos prontos só de cores, sem papel de parede ([plano](planos/temas-de-cores.md)). Pronto para desenvolver.
-- **Agora › Lista "Hoje"**: tarefas do dia, horário com aviso e hábitos com sequência, em 3 partes ([plano](planos/lista-hoje.md)). Pronto para desenvolver.
+- **Agora › Lista "Hoje"**: horário com aviso e foco (parte 2 de 3) e hábitos com sequência (parte 3 de 3) ([plano](planos/lista-hoje.md)), depois da parte 1.
 
 ## Travado
 

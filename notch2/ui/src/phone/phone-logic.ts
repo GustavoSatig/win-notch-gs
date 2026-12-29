@@ -357,6 +357,68 @@ export const PUSH_TEXT: Record<PushStatus, string> = {
   on: 'Avisos ligados: o celular avisa quando o Claude espera você por mais de 20 segundos.',
 }
 
+/** Estado do aviso deste aparelho NA PONTE (GET /api/push/status): on · lost (o servidor de push encerrou a inscrição) · off */
+export interface PushInfo {
+  state: 'on' | 'lost' | 'off'
+  /** nível do service worker que o aparelho declarou (1 = versão antiga) */
+  level: number
+  /** hora da última entrega aceita pelo servidor de push (ms desde 1970), ou null */
+  lastOkAt: number | null
+}
+
+/** Confere a resposta de GET /api/push/status; fora do formato = null */
+export function parsePushInfo(json: unknown): PushInfo | null {
+  if (typeof json !== 'object' || json === null) return null
+  const j = json as { state?: unknown; level?: unknown; lastOkAt?: unknown }
+  if (j.state !== 'on' && j.state !== 'lost' && j.state !== 'off') return null
+  const level = typeof j.level === 'number' && Number.isInteger(j.level) && j.level >= 1 && j.level <= 99 ? j.level : 1
+  const at = typeof j.lastOkAt === 'string' ? Date.parse(j.lastOkAt) : NaN
+  return { state: j.state, level, lastOkAt: Number.isFinite(at) ? at : null }
+}
+
+/** "Última entrega há 5 min" (null = a ponte ainda não registrou entrega). Hora no futuro (relógio mexido) conta como agora */
+export function deliveredText(lastOkAt: number | null, now: number): string {
+  if (lastOkAt === null) return 'Nenhum aviso entregue ainda.'
+  const minutes = Math.floor(Math.max(0, now - lastOkAt) / 60_000)
+  if (minutes < 1) return 'Última entrega há instantes.'
+  if (minutes < 60) return `Última entrega há ${minutes} min.`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `Última entrega há ${hours} h.`
+  return `Última entrega há ${Math.floor(hours / 24)} d.`
+}
+
+/** O que sai do botão "Mandar um aviso de teste" (POST /api/push/test) */
+export type PushTestKind = 'sent' | 'lost' | 'old-bridge' | 'old-app' | 'none' | 'wait' | 'send' | 'network' | 'revoked' | 'server'
+
+/** Resultado do teste pelo status HTTP e pelo código de erro da ponte: 404 sem-inscricao = não há inscrição; outro 404 = ponte sem a rota (notch antigo) */
+export function pushTestKind(status: number, code: unknown): PushTestKind {
+  if (status === 200) return 'sent'
+  if (status === 404) return code === 'sem-inscricao' ? 'none' : 'old-bridge'
+  if (status === 409) return 'old-app'
+  if (status === 410) return 'lost'
+  if (status === 429) return 'wait'
+  if (status === 502) return 'send'
+  if (status === 401) return 'revoked'
+  if (status === 0) return 'network'
+  return 'server'
+}
+
+export const PUSH_TEST_TEXT: Record<PushTestKind, string> = {
+  sent: 'Mandei. Deve chegar em alguns segundos.',
+  lost: 'O Google encerrou a inscrição. Ligando de novo…',
+  'old-bridge': 'Atualize o notch no PC para testar.',
+  'old-app': 'Feche e abra o app uma vez para testar.',
+  none: 'Os avisos deste note não estão ligados. Toque em Ativar avisos.',
+  wait: 'Espere uns segundos para testar de novo.',
+  send: 'O servidor de avisos não aceitou agora. Tente de novo em instantes.',
+  network: 'Sem conexão com o note agora.',
+  revoked: 'Este celular foi desconectado do note.',
+  server: 'O note não conseguiu mandar o aviso agora. Tente de novo.',
+}
+
+/** Depois do "encerrou a inscrição": o resultado de ligar de novo */
+export const PUSH_RELINK_TEXT = { ok: 'Liguei os avisos de novo. Toque em testar outra vez.', fail: 'Não consegui ligar de novo. Toque em Desligar e depois em Ativar avisos.' }
+
 // ---------- painel de notes (parte 3) ----------
 
 /** Endereço de um note: `<máquina>.<tailnet>.ts.net` (443 ou 8443) ou, só para teste no PC, `127.0.0.1:<porta>`. Só isso recebe token */

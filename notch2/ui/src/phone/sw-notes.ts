@@ -16,12 +16,19 @@ export interface SwNote {
   host: string
   label: string
   token: string
+  /** false = o aparelho desligou os avisos deste note (o service worker não recria a inscrição sozinho). Só vai quando o painel sabe */
+  wantPush?: boolean
+  /** false = sem conteúdo nos avisos deste note. Ausente = ligado */
+  noticeText?: boolean
 }
 
-/** Só os notes com conexão (o "sem Tailscale" não tem endereço nem token) */
+/** Só os notes com conexão (o "sem Tailscale" não tem endereço nem token). Os ajustes só entram quando existem: sem eles o registro é o de sempre */
 export function swNotes(notes: readonly PanelNote[]): SwNote[] {
   const out: SwNote[] = []
-  for (const n of notes) if (n.kind === 'tailnet') out.push({ id: n.id, host: n.host, label: n.label, token: n.token })
+  for (const n of notes) {
+    if (n.kind !== 'tailnet') continue
+    out.push({ id: n.id, host: n.host, label: n.label, token: n.token, ...(n.wantPush !== undefined ? { wantPush: n.wantPush } : {}), ...(n.noticeText !== undefined ? { noticeText: n.noticeText } : {}) })
+  }
   return out
 }
 

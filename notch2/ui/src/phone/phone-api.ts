@@ -9,7 +9,7 @@ import { parseLink, type LinkInfo } from './connection-logic'
 import { buzz } from './haptic'
 import { parseSummary, sinceQuery, SUMMARY_WAIT_MS, type LiveSummary } from './summary-logic'
 import { classifyFailure, EMPTY_HEALTH, recordFailure, recordSuccess, requestTimeoutMs, type LinkHealth } from './link-health'
-import { answerErrorKind, errorKind, noteUrl, parseState, type AnswerBody, type ApiErrorKind, type PhoneStateData } from './phone-logic'
+import { answerErrorKind, errorKind, noteUrl, parsePushInfo, parseState, pushTestKind, type AnswerBody, type ApiErrorKind, type PhoneStateData, type PushInfo, type PushTestKind } from './phone-logic'
 
 // Cliente da ponte de um note. Toda chamada HTTP da PWA passa por aqui: o endereço vem do note (noteUrl só aceita /api/... de um host
 // de note) e o token do note só entra no cabeçalho da chamada ao endereço DELE. Sem cookie, sem seguir redirecionamento, sem Referer.
@@ -289,11 +289,31 @@ export async function fetchPushKey(note: NoteTarget): Promise<ApiResult<string>>
   return { ok: false, error: status === 401 ? 'revoked' : status === 0 ? 'network' : 'server' }
 }
 
-/** Entrega a inscrição de push deste aparelho à ponte */
-export async function sendSubscription(note: NoteTarget, subscription: PushSubscriptionJSON): Promise<ApiResult<null>> {
-  const { status } = await call(note.host, '/api/push/subscribe', { method: 'POST', headers: jsonAuth(note), body: JSON.stringify({ endpoint: subscription.endpoint, keys: subscription.keys }) })
+/**
+ * Entrega a inscrição de push deste aparelho à ponte. `level` = nível do service worker (sw.js, PUSH_LEVEL): a ponte só manda os tipos de push que ele entende;
+ * ponte antiga ignora o campo.
+ */
+export async function sendSubscription(note: NoteTarget, subscription: PushSubscriptionJSON, level = 1): Promise<ApiResult<null>> {
+  const { status } = await call(note.host, '/api/push/subscribe', { method: 'POST', headers: jsonAuth(note), body: JSON.stringify({ endpoint: subscription.endpoint, keys: subscription.keys, v: level }) })
   if (status === 200) return { ok: true, data: null }
   return { ok: false, error: status === 401 ? 'revoked' : status === 0 ? 'network' : status === 400 ? 'invalid' : 'server' }
+}
+
+/** Estado do aviso deste aparelho na ponte (GET /api/push/status). 'old' = ponte sem a rota (404): o cartão só não mostra a última entrega */
+export async function fetchPushInfo(note: NoteTarget): Promise<{ ok: true; data: PushInfo } | { ok: false; error: ApiErrorKind | 'old' }> {
+  const { status, json } = await call(note.host, '/api/push/status', { headers: auth(note) })
+  if (status === 200) {
+    const data = parsePushInfo(json)
+    return data ? { ok: true, data } : { ok: false, error: 'server' }
+  }
+  if (status === 404) return { ok: false, error: 'old' }
+  return { ok: false, error: status === 401 ? 'revoked' : status === 0 ? 'network' : 'server' }
+}
+
+/** Pede à ponte um aviso de teste só para este aparelho (POST /api/push/test). O prazo é maior: a ponte espera o servidor de push responder. Não conta para a saúde da conexão */
+export async function sendPushTest(note: NoteTarget): Promise<{ kind: PushTestKind }> {
+  const { status, json } = await call(note.host, '/api/push/test', { method: 'POST', headers: auth(note) }, 15000)
+  return { kind: pushTestKind(status, (json as { error?: unknown } | null)?.error) }
 }
 
 /** Tira a inscrição de push deste aparelho da ponte */

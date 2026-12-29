@@ -125,6 +125,7 @@ export function NoteDetail({
   onReconnect,
   removeRisk,
   onCarry,
+  onWantPush,
 }: {
   note: TailnetNote
   focusId: string | null
@@ -135,6 +136,8 @@ export function NoteDetail({
   /** o que remover este note faz perder (último note com token ou o note de origem): avisa antes e sugere levar o painel para outro endereço */
   removeRisk: RemovalRisk | null
   onCarry: () => void
+  /** o aparelho ligou (true) ou desligou (false) os avisos deste note: o painel guarda para a sincronização ao abrir não desfazer um "Desligar" */
+  onWantPush: (want: boolean) => void
 }) {
   // Tudo o que muda sozinho (estado, pedidos do Claude, números do PC, texto e arquivo do PC) vem de uma consulta só (note-live.ts)
   const live = useNoteLive({ host: note.host, token: note.token })
@@ -230,7 +233,7 @@ export function NoteDetail({
           {data && !mirrorOn && (
             <p className="rounded-2xl bg-white/[0.06] p-4 text-sm text-white/55">Para mudar os ajustes do notch daqui, ligue "Notch inteiro no celular" no PC (Ajustes › Celular).</p>
           )}
-          {data && <PushCard key={id} note={{ id, host, token }} onRevoked={markRevoked} />}
+          {data && <PushCard key={id} note={{ id, host, token }} wantPush={note.wantPush} onWantPush={onWantPush} onRevoked={markRevoked} />}
           <Connection key={`${id}-${token}`} note={note} onRename={onRename} onRemove={onRemove} onReconnect={onReconnect} revoked={revoked} removeRisk={removeRisk} onCarry={onCarry} />
         </>
       )}

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CarryImport, CarryLink } from './carry'
 import { CARRY_HINT, mergeCarried, takeInitialHash, type CarryNote } from './panel-carry'
-import { forgetNotePush } from './panel-push'
-import { addOfflineNote, addTailnetNote, isInstalledApp, loadLast, loadPanel, MAX_NOTES, panelNote, removalRisk, removeNote, renameNote, saveLast, savePanel, startNote, type PanelNote, type StorageLike, type TailnetNote } from './panel-store'
+import { forgetNotePush, syncAllPush, syncDue, syncPush } from './panel-push'
+import { addOfflineNote, addTailnetNote, isInstalledApp, loadLast, loadPanel, MAX_NOTES, panelNote, removalRisk, removeNote, renameNote, saveLast, savePanel, setWantPush, startNote, type PanelNote, type StorageLike, type TailnetNote } from './panel-store'
 import { loadSeen, pollDue, pruneSeen, saveSeen, seenFromState, shouldPersistSeen, unreachableCardText, type SeenMap, type SeenState } from './panel-seen'
 import { fetchState, linkHealth, removeDevice } from './phone-api'
 import { linkState, phoneBanner, retryDelayMs, SLOW_TEXT } from './link-health'
@@ -251,6 +251,42 @@ export function PanelApp() {
     void syncSwNotes(notesRef.current)
   }, [])
 
+  // Anota o que o aparelho decidiu dos avisos de um note (ligou, desligou, ou migrou de quem já tinha inscrição): só grava se mudou
+  const setWant = useCallback(
+    (id: string, want: boolean) => {
+      const note = notesRef.current.find((n) => n.id === id)
+      if (note?.kind === 'tailnet' && note.wantPush !== want) commit(setWantPush(notesRef.current, id, want))
+    },
+    [commit],
+  )
+
+  // Avisos: ao abrir o app, e ao voltar depois de mais de 1 h, cada note com conexão entrega de novo a inscrição à ponte e recria a que se perdeu
+  // (um note por vez, depois que a tela já abriu). Nunca pede permissão; quem desligou os avisos não é religado (panel-push.ts)
+  useEffect(() => {
+    let lastAt: number | null = null
+    let running = false
+    let alive = true
+    const run = () => {
+      if (running || !alive) return
+      running = true
+      lastAt = Date.now()
+      const targets = notesRef.current.filter(isTailnet)
+      void syncAllPush(targets, (id, want) => alive && setWant(id, want)).finally(() => {
+        running = false
+      })
+    }
+    const first = window.setTimeout(run, 1200)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && syncDue(lastAt, Date.now())) run()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      alive = false
+      window.clearTimeout(first)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [setWant])
+
   // O aviso (push) leva o toque até aqui: o service worker manda { t: 'pedido' | 'area' | 'arquivo' | 'done', note? } e o detalhe daquele note abre
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -300,6 +336,12 @@ export function PanelApp() {
     commit(added.notes)
     setNotice('')
     setView({ kind: 'detail', id: added.id, focus: null })
+    // Parear de novo cria outro aparelho na ponte (e a inscrição do antigo é podada): quem tinha avisos ligados entrega a inscrição ao aparelho novo
+    const fresh = added.notes.find((n) => n.id === added.id)
+    if (fresh?.kind === 'tailnet')
+      void syncPush(fresh).then((result) => {
+        if (result.wantPush !== undefined) setWant(fresh.id, result.wantPush)
+      })
   }
 
   const remove = async (note: PanelNote) => {
@@ -373,6 +415,7 @@ export function PanelApp() {
           onRemove={() => remove(note)}
           removeRisk={removalRisk(notes, note, panelHost)}
           onCarry={() => setView({ kind: 'carry' })}
+          onWantPush={(want) => setWant(note.id, want)}
           onReconnect={() => {
             setNotice(`Leia o QR do notch de ${note.label} (Ajustes › Celular no PC) ou cole o link para conectar de novo.`)
             setView({ kind: 'add' })

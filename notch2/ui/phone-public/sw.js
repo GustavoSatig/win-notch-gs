@@ -7,6 +7,9 @@
 // Parecido é { t: 'file' }: o PC deixou um arquivo para baixar; o aviso diz só "Arquivo do PC" (nunca o nome nem o tamanho): o arquivo só sai pelo app, com o token, uma vez.
 // O terceiro é { t: 'done', p }: o Modo fino do notch avisa que uma sessão do Claude terminou. O aviso diz "Claude terminou" e, no máximo, o
 // nome do projeto (p, até 40 caracteres); nunca resumo nem texto da sessão, e sem botões. Tocar nele só abre o painel (no note certo).
+// O quarto é { t: 'test' }: o aviso de teste do cartão de Ajustes (só vai para quem declarou PUSH_LEVEL 2 ou mais); diz "Aviso de teste" e nada mais.
+// Nível do service worker (PUSH_LEVEL): a página pergunta por MessageChannel { t: 'level' } e a ponte guarda o valor na inscrição (campo v), para só mandar
+// ao aparelho os tipos de push que ele entende. 1 = sem resposta (versão antiga); 2 = entende o aviso de teste e recria a inscrição sozinho (pushsubscriptionchange).
 // Painel de notes: este mesmo arquivo é registrado uma vez por note. O note do painel (o do endereço aberto) usa o escopo da raiz;
 // os outros usam ./n/<id>/ (nenhuma página mora ali: o escopo só separa as inscrições e diz de qual note veio o aviso).
 // Notes guardados pelo app (IndexedDB, mesma origem e mesmo nível de segurança do localStorage): { id, host, label, token } por note.
@@ -23,6 +26,9 @@ const TITLE = 'Claude precisa de você'
 const CLIP_TITLE = 'Texto do PC'
 const DONE_TITLE = 'Claude terminou'
 const FILE_TITLE = 'Arquivo do PC'
+const TEST_TITLE = 'Aviso de teste'
+/** O que este service worker entende do push (ver o comentário do topo). Sobe a cada tipo novo de push */
+const PUSH_LEVEL = 2
 
 // ---------- Cópia do app (app shell) ----------
 // O build da PWA (vite.phone.config.ts + tools/sw-shell.mjs) troca as DUAS linhas abaixo: a versão é o hash do conteúdo do build
@@ -272,6 +278,8 @@ const clipTag = () => (noteId() ? `clip-${noteId()}` : 'clip')
 const doneTag = () => (noteId() ? `done-${noteId()}` : 'done')
 /** E o de arquivo do PC: um arquivo novo troca o aviso do anterior */
 const fileTag = () => (noteId() ? `file-${noteId()}` : 'file')
+/** O aviso de teste tem a própria tag: repetir o teste troca o anterior */
+const testTag = () => (noteId() ? `test-${noteId()}` : 'test')
 
 /** Notes que o app guardou (lista vazia se não há IndexedDB, banco ou dado: o aviso sai sem nome e sem ações) */
 function readNotes() {
@@ -308,8 +316,75 @@ async function thisNote() {
   const host = new URL(self.registration.scope).host
   const found = (await readNotes()).find((n) => n && typeof n.host === 'string' && (id ? n.id === id : n.host === host))
   if (!found || !NOTE_HOST_RE.test(found.host)) return null
-  return { host: found.host, label: typeof found.label === 'string' ? found.label.slice(0, 40) : '', token: typeof found.token === 'string' ? found.token : '' }
+  return {
+    host: found.host,
+    label: typeof found.label === 'string' ? found.label.slice(0, 40) : '',
+    token: typeof found.token === 'string' ? found.token : '',
+    // ajustes do aparelho para este note (src/phone/sw-notes.ts): wantPush === false = ele desligou os avisos (não recriar inscrição); noticeText === false = sem texto nos avisos
+    wantPush: found.wantPush === false ? false : found.wantPush === true ? true : undefined,
+    noticeText: found.noticeText !== false,
+  }
 }
+
+// A página pergunta o nível do service worker (src/phone/panel-push.ts): resposta pela porta que ela mandou, sem dado nenhum
+self.addEventListener('message', (event) => {
+  const data = event.data
+  if (data && data.t === 'level' && event.ports && event.ports[0]) event.ports[0].postMessage({ level: PUSH_LEVEL })
+})
+
+/** Chamada à ponte do note com o Bearer dele (só para endereço de note validado, sem seguir redirecionamento, sem cookie, com prazo) */
+async function bridgeFetch(note, path, init = {}, timeoutMs = ANSWER_TIMEOUT_MS) {
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), timeoutMs)
+  try {
+    const scheme = note.host.startsWith('127.0.0.1:') ? 'http' : 'https'
+    return await self.fetch(`${scheme}://${note.host}${path}`, {
+      ...init,
+      headers: { Authorization: `Bearer ${note.token}`, ...(init.headers || {}) },
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      signal: abort.signal,
+    })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Base64 URL (chave VAPID da ponte) em bytes; null se não for */
+function keyBytes(text) {
+  if (typeof text !== 'string' || !/^[A-Za-z0-9_-]{20,200}$/.test(text)) return null
+  const bin = atob(text.replace(/-/g, '+').replace(/_/g, '/'))
+  return Uint8Array.from(bin, (ch) => ch.charCodeAt(0))
+}
+
+/**
+ * O navegador trocou ou encerrou a inscrição de push (o Chrome faz isso de tempos em tempos): cria outra com a mesma chave VAPID e entrega à ponte.
+ * Só se o aparelho não desligou os avisos deste note. Qualquer falha fica quieta: a próxima abertura do app (syncPush) refaz.
+ */
+async function renewSubscription(event) {
+  const note = await thisNote()
+  if (!note || !note.token || note.wantPush === false) return
+  try {
+    let sub = event.newSubscription || null
+    if (!sub) {
+      let key = event.oldSubscription && event.oldSubscription.options ? event.oldSubscription.options.applicationServerKey : null
+      if (!key) {
+        const res = await bridgeFetch(note, '/api/push/key')
+        const body = res.status === 200 ? await res.json() : null
+        key = body ? keyBytes(body.key) : null
+      }
+      if (!key) return
+      sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+    }
+    const json = sub.toJSON()
+    await bridgeFetch(note, '/api/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys, v: PUSH_LEVEL }) })
+  } catch {
+    // sem rede ou sem a ponte agora: o app refaz ao abrir
+  }
+}
+self.addEventListener('pushsubscriptionchange', (event) => event.waitUntil(renewSubscription(event)))
 
 self.addEventListener('push', (event) => {
   let data = {}
@@ -323,6 +398,15 @@ self.addEventListener('push', (event) => {
     event.waitUntil(
       thisNote().then((note) =>
         self.registration.showNotification(note && note.label ? `${note.label} · ${CLIP_TITLE}` : CLIP_TITLE, { body: 'Toque para copiar', tag: clipTag(), renotify: true, icon: './icon-192.png', data: { kind: 'clip' } }),
+      ),
+    )
+    return
+  }
+  if (data.t === 'test') {
+    // aviso de teste do cartão de Ajustes: só confirma que o aviso chega (sem projeto, pedido nem texto de sessão)
+    event.waitUntil(
+      thisNote().then((note) =>
+        self.registration.showNotification(note && note.label ? `${note.label} · ${TEST_TITLE}` : TEST_TITLE, { body: 'Os avisos deste note estão chegando', tag: testTag(), renotify: true, icon: './icon-192.png', data: { kind: 'test' } }),
       ),
     )
     return
@@ -402,11 +486,11 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const requestId = event.notification.data && event.notification.data.id
   const kind = event.notification.data && event.notification.data.kind
-  if (kind !== 'done' && (event.action === 'allow' || event.action === 'deny') && typeof requestId === 'string' && ID_RE.test(requestId)) {
+  if (kind !== 'done' && kind !== 'test' && (event.action === 'allow' || event.action === 'deny') && typeof requestId === 'string' && ID_RE.test(requestId)) {
     event.waitUntil(answerFromNotification(event.action, requestId))
     return
   }
-  const message = kind === 'clip' ? 'area' : kind === 'file' ? 'arquivo' : kind === 'done' ? 'done' : 'pedido'
+  const message = kind === 'clip' ? 'area' : kind === 'file' ? 'arquivo' : kind === 'done' || kind === 'test' ? 'done' : 'pedido'
   const target = notificationUrl(message === 'done' ? '' : message)
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {

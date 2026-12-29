@@ -63,25 +63,46 @@ function writeJsonAtomic(file, value) {
  */
 function createAuth({ file, now = Date.now }) {
   /** @type {Device[]} */
-  let devices = load();
+  let devices = [];
+  /** A lista veio do disco sem erro (ou o arquivo não existe)? Sem isso nada é gravado nem podado com base nela */
+  let trusted = false;
   /** @type {{ codeHash: string, expiresAt: number } | null} */
   let pending = null;
   /** @type {number[]} */
   let attempts = [];
   const iso = (ms) => new Date(ms).toISOString();
 
+  /** Lê aparelhos.json. Sem o arquivo = lista vazia (ainda não pareou ninguém); outro erro (arquivo preso) ou JSON quebrado = null: lista não confiável */
   function load() {
+    let text;
     try {
-      const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-      const list = Array.isArray(raw && raw.devices) ? raw.devices : [];
-      return list
-        .filter((d) => d && ID_RE.test(String(d.id)) && HASH_RE.test(String(d.hash)))
-        .slice(0, MAX_DEVICES)
-        .map((d) => ({ id: d.id, name: cleanName(d.name), hash: d.hash, createdAt: String(d.createdAt || ''), seenAt: String(d.seenAt || d.createdAt || '') }));
-    } catch {
-      return [];
+      text = fs.readFileSync(file, 'utf8');
+    } catch (erro) {
+      return erro && erro.code === 'ENOENT' ? [] : null;
     }
+    let raw;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return null;
+    }
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.devices)) return null;
+    return raw.devices
+      .filter((d) => d && ID_RE.test(String(d.id)) && HASH_RE.test(String(d.hash)))
+      .slice(0, MAX_DEVICES)
+      .map((d) => ({ id: d.id, name: cleanName(d.name), hash: d.hash, createdAt: String(d.createdAt || ''), seenAt: String(d.seenAt || d.createdAt || '') }));
   }
+  /** Tenta ler de novo enquanto a lista não é confiável; quem já leu bem não relê (a memória é a verdade). true = pode gravar e podar com base na lista */
+  function ready() {
+    if (trusted) return true;
+    const loaded = load();
+    if (loaded) {
+      devices = loaded;
+      trusted = true;
+    }
+    return trusted;
+  }
+  ready();
   function save() {
     writeJsonAtomic(file, { v: 1, devices });
   }
@@ -105,7 +126,7 @@ function createAuth({ file, now = Date.now }) {
     },
     /**
      * Troca o código por um token. Gasta uma das 5 tentativas por minuto, acertando ou errando.
-     * @returns {{ ok: true, token: string, deviceId: string } | { ok: false, error: 'rate' | 'codigo' | 'limite' }}
+     * @returns {{ ok: true, token: string, deviceId: string } | { ok: false, error: 'rate' | 'codigo' | 'limite' | 'ocupado' }}
      */
     pair(code, name) {
       const t = now();
@@ -116,6 +137,7 @@ function createAuth({ file, now = Date.now }) {
       if (!open || typeof code !== 'string' || code.length < 8 || code.length > 100 || !pending || !sameHash(sha256(code), pending.codeHash)) {
         return { ok: false, error: 'codigo' };
       }
+      if (!ready()) return { ok: false, error: 'ocupado' }; // aparelhos.json ilegível agora: não grava por cima
       if (devices.length >= MAX_DEVICES) return { ok: false, error: 'limite' };
       pending = null; // uso único
       const token = newToken();
@@ -142,13 +164,15 @@ function createAuth({ file, now = Date.now }) {
     },
     /** Revoga o aparelho */
     forget(id) {
-      if (typeof id !== 'string' || !ID_RE.test(id)) return false;
+      if (typeof id !== 'string' || !ID_RE.test(id) || !ready()) return false;
       const before = devices.length;
       devices = devices.filter((d) => d.id !== id);
       if (devices.length === before) return false;
       save();
       return true;
     },
+    /** A lista de aparelhos é confiável (leu o arquivo sem erro)? Tenta ler de novo se ainda não era. Falso = não podar nada com base em `list()` */
+    ready,
     /** Lista para o host: sem hash */
     list() {
       return devices.map((d) => ({ id: d.id, name: d.name, createdAt: d.createdAt, seenAt: d.seenAt }));

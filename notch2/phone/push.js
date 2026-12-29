@@ -1,7 +1,8 @@
 // Web Push da ponte, só com node:crypto e https (sem biblioteca):
 //   - VAPID (RFC 8292): chave ES256 criada na primeira vez, guardada em celular\vapid.json (só a ponte lê); a pública vai ao celular
 //   - criptografia do payload aes128gcm (RFC 8291) com a chave e o segredo de autenticação da inscrição do aparelho
-//   - inscrições (celular\push.json): uma por aparelho, só em servidor de push conhecido (FCM, Apple, Mozilla, Windows)
+//   - inscrições (celular\push.json): uma por aparelho, só em servidor de push conhecido (FCM, Apple, Mozilla, Windows). Guarda também o nível do
+//     service worker do aparelho (v), a hora da última entrega (lastOkAt) e, quando o servidor de push encerra a inscrição (404/410), a marca "perdida"
 // Regra: o payload nunca leva ferramenta, alvo, título nem conversa. Log nunca leva endpoint, chave nem token: só código de status.
 const crypto = require('crypto');
 const fs = require('fs');
@@ -15,6 +16,8 @@ const RECORD_SIZE = 4096;
 const PLAIN_MAX = 2000;
 const ENDPOINT_MAX = 1024;
 const MAX_SUBS = 5;
+/** Nível do service worker do aparelho (PUSH_LEVEL do sw.js): inteiro de 1 a 99; sem valor = 1 */
+const LEVEL_MAX = 99;
 const SEND_TIMEOUT_MS = 10 * 1000;
 const B64URL_RE = /^[A-Za-z0-9_-]+$/;
 const ID_RE = /^[a-f0-9]{16}$/;
@@ -153,58 +156,138 @@ function parseSubscription(body) {
   return { endpoint: url.href, p256dh: b64u(p256dh), auth: b64u(auth) };
 }
 
+/** Nível válido (inteiro de 1 a 99); qualquer outra coisa = 1 */
+const cleanLevel = (v) => (Number.isInteger(v) && v >= 1 && v <= LEVEL_MAX ? v : 1);
+/** ISO válido ou null */
+const cleanIso = (v) => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? new Date(Date.parse(v)).toISOString() : null);
+
 /**
  * Inscrições de push (celular\push.json): uma por aparelho, até 5. Gravação atômica.
- * @typedef {{ deviceId: string, endpoint: string, p256dh: string, auth: string, createdAt: string }} Sub
+ * Lista não confiável: arquivo preso (EBUSY...) ou JSON quebrado NÃO vira "lista vazia". A ponte guarda a última lista boa, tenta ler de novo
+ * a cada mudança e a cada `ready()` (o tick) e nunca grava nem poda por cima enquanto não leu bem. Sem o arquivo (ENOENT) = vazio de verdade.
+ * @typedef {{ deviceId: string, endpoint: string, p256dh: string, auth: string, createdAt: string, v: number, lastOkAt: string | null }} Sub
+ * @typedef {{ deviceId: string, lostAt: string, v: number, lastOkAt: string | null }} Lost inscrição que o servidor de push encerrou (404/410), até nova inscrição ou o aparelho sair
  * @param {{ file: string, now?: () => number }} opcoes
  */
 function createPushStore({ file, now = Date.now }) {
   /** @type {Sub[]} */
-  let subs = load();
-  function load() {
+  let subs = [];
+  /** @type {Lost[]} */
+  let lost = [];
+  let trusted = false;
+
+  /** @returns {{ subs: Sub[], lost: Lost[] } | null} null = arquivo ilegível agora (não confiável) */
+  function read() {
+    let text;
     try {
-      const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-      const list = Array.isArray(raw && raw.subs) ? raw.subs : [];
-      /** @type {Sub[]} */
-      const ok = [];
-      for (const s of list) {
-        const checked = s && ID_RE.test(String(s.deviceId)) ? parseSubscription({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }) : null;
-        if (checked && !ok.some((o) => o.deviceId === s.deviceId)) ok.push({ deviceId: s.deviceId, ...checked, createdAt: String(s.createdAt || '') });
-      }
-      return ok.slice(0, MAX_SUBS);
-    } catch {
-      return [];
+      text = fs.readFileSync(file, 'utf8');
+    } catch (erro) {
+      return erro && erro.code === 'ENOENT' ? { subs: [], lost: [] } : null;
     }
+    let raw;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return null;
+    }
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.subs)) return null;
+    /** @type {Sub[]} */
+    const ok = [];
+    for (const s of raw.subs) {
+      const checked = s && ID_RE.test(String(s.deviceId)) ? parseSubscription({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }) : null;
+      if (checked && !ok.some((o) => o.deviceId === s.deviceId)) ok.push({ deviceId: s.deviceId, ...checked, createdAt: String(s.createdAt || ''), v: cleanLevel(s.v), lastOkAt: cleanIso(s.lastOkAt) });
+    }
+    /** @type {Lost[]} */
+    const gone = [];
+    for (const l of Array.isArray(raw.lost) ? raw.lost : []) {
+      if (l && ID_RE.test(String(l.deviceId)) && !gone.some((g) => g.deviceId === l.deviceId)) gone.push({ deviceId: l.deviceId, lostAt: cleanIso(l.lostAt) || '', v: cleanLevel(l.v), lastOkAt: cleanIso(l.lastOkAt) });
+    }
+    return { subs: ok.slice(0, MAX_SUBS), lost: gone.slice(0, MAX_SUBS) };
   }
-  const save = () => writeJsonAtomic(file, { v: 1, subs });
+  /** Relê enquanto a lista não é confiável; quem já leu bem não relê (a memória é a verdade). true = pode usar e gravar */
+  function ready() {
+    if (trusted) return true;
+    const loaded = read();
+    if (loaded) {
+      subs = loaded.subs;
+      lost = loaded.lost;
+      trusted = true;
+    }
+    return trusted;
+  }
+  ready();
+  const save = () => writeJsonAtomic(file, { v: 1, subs, lost });
   return {
-    /** Registra (ou troca) a inscrição do aparelho; o mesmo endereço em outro aparelho sai (um navegador só tem uma inscrição) */
-    set(deviceId, sub) {
-      if (!ID_RE.test(String(deviceId))) return false;
+    ready,
+    /** Registra (ou troca) a inscrição do aparelho; o mesmo endereço em outro aparelho sai (um navegador só tem uma inscrição). false = id inválido ou lista ilegível agora */
+    set(deviceId, sub, level = 1) {
+      if (!ID_RE.test(String(deviceId)) || !ready()) return false;
+      const before = subs.find((s) => s.deviceId === deviceId && s.endpoint === sub.endpoint);
       subs = subs.filter((s) => s.deviceId !== deviceId && s.endpoint !== sub.endpoint);
-      subs.push({ deviceId, endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth, createdAt: new Date(now()).toISOString() });
+      subs.push({ deviceId, endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth, createdAt: new Date(now()).toISOString(), v: cleanLevel(level), lastOkAt: before ? before.lastOkAt : null });
       subs = subs.slice(-MAX_SUBS);
+      lost = lost.filter((l) => l.deviceId !== deviceId); // inscrição nova limpa o "perdida"
       save();
       return true;
     },
+    /** "Desligar": sai a inscrição e também o "perdida" (não é perda, foi escolha) */
     remove(deviceId) {
+      if (!ready()) return false;
       const before = subs.length;
+      const lostBefore = lost.length;
       subs = subs.filter((s) => s.deviceId !== deviceId);
-      if (subs.length !== before) save();
+      lost = lost.filter((l) => l.deviceId !== deviceId);
+      if (subs.length !== before || lost.length !== lostBefore) save();
       return subs.length !== before;
     },
     removeEndpoint(endpoint) {
+      if (!ready()) return false;
       const before = subs.length;
       subs = subs.filter((s) => s.endpoint !== endpoint);
       if (subs.length !== before) save();
       return subs.length !== before;
     },
-    /** Aparelho desconectado leva a inscrição junto */
+    /** O servidor de push disse 404/410: apaga a inscrição e guarda só { deviceId, lostAt } até nova inscrição ou o aparelho sair */
+    markLost(endpoint) {
+      if (!ready()) return false;
+      const sub = subs.find((s) => s.endpoint === endpoint);
+      if (!sub) return false;
+      subs = subs.filter((s) => s !== sub);
+      lost = lost.filter((l) => l.deviceId !== sub.deviceId);
+      lost.push({ deviceId: sub.deviceId, lostAt: new Date(now()).toISOString(), v: sub.v, lastOkAt: sub.lastOkAt });
+      save();
+      return true;
+    },
+    /** O servidor de push aceitou um envio: guarda a hora (o app mostra "última entrega há N min") */
+    touchOk(endpoint) {
+      if (!ready()) return false;
+      const sub = subs.find((s) => s.endpoint === endpoint);
+      if (!sub) return false;
+      sub.lastOkAt = new Date(now()).toISOString();
+      save();
+      return true;
+    },
+    /**
+     * Aparelho desconectado leva a inscrição junto. \`validDeviceIds\` null (a lista de aparelhos não é confiável) ou lista de inscrições
+     * ilegível agora = não poda nada. Devolve quantas inscrições saíram.
+     */
     prune(validDeviceIds) {
+      if (!Array.isArray(validDeviceIds) || !ready()) return 0;
       const before = subs.length;
+      const lostBefore = lost.length;
       subs = subs.filter((s) => validDeviceIds.includes(s.deviceId));
-      if (subs.length !== before) save();
+      lost = lost.filter((l) => validDeviceIds.includes(l.deviceId));
+      if (subs.length !== before || lost.length !== lostBefore) save();
       return before - subs.length;
+    },
+    /** Estado do aparelho para GET /api/push/status; null = lista ilegível agora */
+    status(deviceId) {
+      if (!ready()) return null;
+      const sub = subs.find((s) => s.deviceId === deviceId);
+      if (sub) return { state: 'on', level: sub.v, lastOkAt: sub.lastOkAt };
+      const gone = lost.find((l) => l.deviceId === deviceId);
+      if (gone) return { state: 'lost', level: gone.v, lastOkAt: gone.lastOkAt };
+      return { state: 'off', level: 1, lastOkAt: null };
     },
     has: (deviceId) => subs.some((s) => s.deviceId === deviceId),
     list: () => subs.map((s) => ({ ...s })),
@@ -260,9 +343,16 @@ function createPusher({ vapid, store, transport = httpsPost, log = () => {}, now
       log(`push: falha de rede (${erro && erro.code ? erro.code : 'erro'})`);
       return { ok: false, status: 0, gone: false, retry: true };
     }
-    if (status >= 200 && status < 300) return { ok: true, status, gone: false, retry: false };
+    if (status >= 200 && status < 300) {
+      try {
+        store.touchOk(sub.endpoint);
+      } catch {
+        // sem gravar a hora da entrega: o aviso saiu do mesmo jeito
+      }
+      return { ok: true, status, gone: false, retry: false };
+    }
     if (status === 404 || status === 410) {
-      store.removeEndpoint(sub.endpoint);
+      store.markLost(sub.endpoint);
       log(`push: inscrição encerrada pelo servidor (${status}), apagada`);
       return { ok: false, status, gone: true, retry: false };
     }
@@ -275,13 +365,13 @@ function createPusher({ vapid, store, transport = httpsPost, log = () => {}, now
      * Manda o payload (objeto JSON pequeno) a uma inscrição; tenta de novo se a rede ou o servidor falharem.
      * @param {Sub} sub
      * @param {object} payload
-     * @param {{ ttl?: number, urgency?: 'very-low' | 'low' | 'normal' | 'high' }} [opcoes]
+     * @param {{ ttl?: number, urgency?: 'very-low' | 'low' | 'normal' | 'high', retry?: boolean }} [opcoes] `retry: false` = uma tentativa só (aviso de teste)
      */
     async send(sub, payload, opcoes = {}) {
       const plain = Buffer.from(JSON.stringify(payload), 'utf8');
       const opts = { ttl: opcoes.ttl ?? 180, urgency: opcoes.urgency ?? 'high' };
       let result = await attempt(sub, plain, opts);
-      for (const wait of retryDelaysMs) {
+      for (const wait of opcoes.retry === false ? [] : retryDelaysMs) {
         if (!result.retry) break;
         await sleep(wait);
         if (!store.list().some((s) => s.endpoint === sub.endpoint)) break; // aparelho saiu enquanto esperava
@@ -297,4 +387,4 @@ function createPusher({ vapid, store, transport = httpsPost, log = () => {}, now
   };
 }
 
-module.exports = { VAPID_SUBJECT, PUSH_HOSTS, MAX_SUBS, loadOrCreateVapid, publicKeyOf, vapidJwt, encryptPayload, parseEndpoint, parseSubscription, createPushStore, createPusher, httpsPost, fromB64u, b64u };
+module.exports = { VAPID_SUBJECT, PUSH_HOSTS, MAX_SUBS, LEVEL_MAX, loadOrCreateVapid, publicKeyOf, vapidJwt, encryptPayload, parseEndpoint, parseSubscription, createPushStore, createPusher, httpsPost, fromB64u, b64u };

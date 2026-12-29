@@ -23,6 +23,7 @@
 // (POST /compartilhar) é do service worker: sem ele a ponte só devolve 303 para a página, sem ler o corpo.
 // Arquivo do PC para o celular (outbox.js): GET /api/outbox (nome, tamanho e prazo; nunca o caminho) e GET /api/outbox/<id> (o arquivo, uso único, só com o Bearer).
 // Bateria do celular (battery.js): POST /api/battery { level, charging } guarda só o último valor do aparelho do Bearer (memória da ponte); o valor vai no estado.json e nunca ao log.
+// Avisos (push.js): GET /api/push/status (estado e última entrega do aparelho do Bearer) e POST /api/push/test (um aviso de teste só para ele, 1 a cada 10 s); o log só leva evento e código.
 // Resumo numa consulta só (summary.js): GET /api/summary?since=<etag> junta estado, números do PC, texto e arquivo do PC; segura até 20 s sem novidade; as rotas separadas continuam.
 const fs = require('fs');
 const http = require('http');
@@ -43,7 +44,7 @@ const { createOutbox } = require('./outbox');
 const { createSummary } = require('./summary');
 const { createBattery, parseBattery } = require('./battery');
 const { answerRequest, createClaudeNotifier } = require('./claude');
-const { createPusher, createPushStore, loadOrCreateVapid, parseSubscription } = require('./push');
+const { LEVEL_MAX, createPusher, createPushStore, loadOrCreateVapid, parseSubscription } = require('./push');
 const { isAlive, isGameMode, readPhoneState } = require('./state');
 const { findExe, readTailscale } = require('./tailscale');
 const { createLink } = require('./link');
@@ -58,6 +59,8 @@ const STATE_EVERY_MS = 10 * 1000;
 const TICK_MS = 1000;
 /** Relógio de cada pedido: o corpo tem que chegar inteiro neste tempo (o envio de arquivo tem os relógios dele, em inbox.js) */
 const REQUEST_READ_MS = 15000;
+/** Aviso de teste (POST /api/push/test): no máximo um a cada 10 s por aparelho */
+const PUSH_TEST_EVERY_MS = 10 * 1000;
 const REQUEST_FILE_RE = /^[\w-]{1,64}\.json$/;
 const TS_HOST_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.ts\.net(:\d{1,5})?$/;
 
@@ -140,7 +143,7 @@ async function readJson(req, max = BODY_MAX) {
 
 /**
  * Cria o servidor (sem abrir a porta). `info` é lido a cada pedido: { owner, dnsName }.
- * @param {{ paths: ReturnType<typeof phonePaths>, auth: ReturnType<typeof createAuth>, info: () => { owner: string | null, dnsName: string | null }, port?: number, log?: (msg: string) => void, now?: () => number, pcName?: string, push?: { key: string, store: ReturnType<typeof createPushStore> }, actions?: ReturnType<typeof createActions> }} opcoes
+ * @param {{ paths: ReturnType<typeof phonePaths>, auth: ReturnType<typeof createAuth>, info: () => { owner: string | null, dnsName: string | null }, port?: number, log?: (msg: string) => void, now?: () => number, pcName?: string, push?: { key: string, store: ReturnType<typeof createPushStore>, pusher?: ReturnType<typeof createPusher> | null }, actions?: ReturnType<typeof createActions> }} opcoes
  * `port` é a porta que vale no Host (a real da ponte; os testes usam uma aleatória). `push` sem valor = rotas de push respondem 404; `actions` sem valor = /api/action e /api/pc respondem 404.
  * `gate` (owner-gate.js) decide o dono; sem ele vale só o `info().owner` (sem dono = 403, nunca 503).
  */
@@ -152,6 +155,8 @@ function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, no
     },
   };
   let hostLogged = false;
+  /** Quando cada aparelho pediu o último aviso de teste (só memória) */
+  const pushTestedAt = new Map();
   /** Último log de recusa do controle, por motivo (no máximo um a cada 10 s) */
   const inputLogged = new Map();
   const root = (() => {
@@ -245,6 +250,8 @@ function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, no
       const result = auth.pair(data.code, data.name);
       if (!result.ok) {
         log(`pareamento recusado: ${result.error}`);
+        // 'ocupado' = aparelhos.json ilegível agora (arquivo preso): o código continua valendo e o app tenta de novo
+        if (result.error === 'ocupado') return send(res, 503, { error: 'iniciando' }, { 'Retry-After': '2' });
         return send(res, result.error === 'rate' ? 429 : result.error === 'limite' ? 409 : 401, { error: result.error });
       }
       log('aparelho pareado');
@@ -254,6 +261,8 @@ function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, no
     // daqui para baixo: Bearer
     const header = String(req.headers.authorization || '');
     const match = /^Bearer ([A-Za-z0-9_-]+)$/.exec(header);
+    // Lista de aparelhos ilegível agora (arquivo preso): "iniciando", não "token revogado" (o app tenta de novo em 2 s em vez de achar que perdeu o acesso)
+    if (match && !auth.ready()) return send(res, 503, { error: 'iniciando' }, { 'Retry-After': '2' });
     const device = match ? auth.check(match[1]) : null;
     if (!device) return send(res, 401, { error: 'token' });
     if (route === '/api/state') {
@@ -513,8 +522,40 @@ function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, no
       if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
       return send(res, 200, { key: push.key });
     }
+    // Estado do aviso deste aparelho (só o do Bearer): on (inscrito) · lost (o servidor de push encerrou a inscrição) · off; level = nível do service worker; lastOkAt = última entrega aceita
+    if (push && route === '/api/push/status') {
+      if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
+      const status = push.store.status(device.id);
+      return status ? send(res, 200, status) : send(res, 503, { error: 'ocupado' });
+    }
+    // Aviso de teste só para o aparelho do Bearer. 404 sem-inscricao · 409 app-antigo (service worker de nível 1, não entende o teste) · 410 perdida · 429 espere · 502 envio. Log só com o resultado
+    if (push && push.pusher && route === '/api/push/test') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'metodo' }, { Allow: 'POST' });
+      const status = push.store.status(device.id);
+      if (!status) return send(res, 503, { error: 'ocupado' });
+      if (status.state === 'lost') return send(res, 410, { error: 'perdida' });
+      const sub = push.store.list().find((s) => s.deviceId === device.id);
+      if (status.state !== 'on' || !sub) return send(res, 404, { error: 'sem-inscricao' });
+      if (status.level < 2) return send(res, 409, { error: 'app-antigo' });
+      const t = now();
+      for (const [id, at] of pushTestedAt) if (t - at >= PUSH_TEST_EVERY_MS) pushTestedAt.delete(id);
+      if (pushTestedAt.has(device.id)) return send(res, 429, { error: 'espere' }, { 'Retry-After': String(Math.ceil(PUSH_TEST_EVERY_MS / 1000)) });
+      pushTestedAt.set(device.id, t);
+      const result = await push.pusher.send(sub, { t: 'test' }, { ttl: 60, urgency: 'normal', retry: false });
+      if (result.ok) {
+        log('aviso de teste enviado');
+        return send(res, 200, { ok: true });
+      }
+      if (result.gone) {
+        log('aviso de teste: inscrição perdida');
+        return send(res, 410, { error: 'perdida' });
+      }
+      log(`aviso de teste: recusado (${result.status || 'rede'})`);
+      return send(res, 502, { error: 'envio' });
+    }
     if (push && route === '/api/push/subscribe') {
       if (req.method === 'DELETE') {
+        if (!push.store.ready()) return send(res, 503, { error: 'ocupado' });
         if (push.store.remove(device.id)) log('inscrição de push removida');
         return send(res, 200, { ok: true });
       }
@@ -526,7 +567,13 @@ function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, no
         log('inscrição de push recusada: formato ou servidor de push fora da lista');
         return send(res, 400, { error: 'inscricao' });
       }
-      push.store.set(device.id, sub);
+      // `v` opcional = nível do service worker do aparelho (1 a 99); ausente = 1 (app antigo)
+      const level = parsed.data.v === undefined ? 1 : parsed.data.v;
+      if (!Number.isInteger(level) || level < 1 || level > LEVEL_MAX) {
+        log('inscrição de push recusada: nível fora do formato');
+        return send(res, 400, { error: 'inscricao' });
+      }
+      if (!push.store.set(device.id, sub, level)) return send(res, 503, { error: 'ocupado' });
       log('inscrição de push registrada');
       return send(res, 200, { ok: true });
     }
@@ -665,8 +712,8 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   try {
     const vapid = loadOrCreateVapid(paths.vapid);
     if (vapid.created) log('chave VAPID criada');
-    push = { key: vapid.publicKey, store: pushStore };
     pusher = createPusher({ vapid, store: pushStore, transport: pushTransport, log, now, retryDelaysMs: pushRetryDelaysMs });
+    push = { key: vapid.publicKey, store: pushStore, pusher };
     notifier = createClaudeNotifier({ paths, pusher, store: pushStore, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), now, log, afterMs: pushAfterMs });
   } catch {
     log('push desligado: não consegui criar a chave VAPID');
@@ -771,6 +818,9 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
     log(`ponte encerrada (${code})`);
     onExit(code);
   }
+  // Listas de aparelhos e de inscrições lidas sem erro? (log só quando muda; arquivo preso = não poda nada e tenta de novo no próximo tick)
+  let devicesWasOk = true;
+  let pushWasOk = true;
   const tick = setInterval(() => {
     if (!parentAlive(parent)) return stop(0);
     let heartbeatAge = Infinity;
@@ -797,8 +847,16 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
     outbox.tick();
     writeState(false);
     try {
-      pushStore.prune(auth.list().map((d) => d.id)); // aparelho desconectado leva a inscrição junto
-      battery.prune(auth.list().map((d) => d.id)); // e a última leitura de bateria
+      const devicesOk = auth.ready();
+      const pushOk = pushStore.ready();
+      if (devicesOk !== devicesWasOk) log(devicesOk ? 'lista de aparelhos lida de novo' : 'lista de aparelhos ilegível: não poda nada até ler de novo');
+      if (pushOk !== pushWasOk) log(pushOk ? 'lista de inscrições lida de novo' : 'lista de inscrições ilegível: não grava nada até ler de novo');
+      devicesWasOk = devicesOk;
+      pushWasOk = pushOk;
+      // sem lista confiável de aparelhos (null) a poda não faz nada: lista vazia por erro de leitura apagaria todas as inscrições
+      const deviceIds = devicesOk ? auth.list().map((d) => d.id) : null;
+      pushStore.prune(deviceIds); // aparelho desconectado leva a inscrição junto
+      if (deviceIds) battery.prune(deviceIds); // e a última leitura de bateria
       if (notifier) notifier.tick();
     } catch {
       log('erro ao avisar pedidos do Claude');

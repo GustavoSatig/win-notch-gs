@@ -23,6 +23,13 @@ export interface TailnetNote {
   /** nome que este aparelho deu no pareamento ('' = migrada) */
   deviceName: string
   addedAt: string
+  /**
+   * Este aparelho quer receber avisos deste note? Ligado ao "Ativar avisos", desligado ao "Desligar". É o que deixa o app recriar uma inscrição perdida
+   * sem desfazer um "Desligar". Ausente = ainda não decidido: quem já tinha inscrição migra para true ao abrir (panel-push.ts). Nunca pede permissão sozinho.
+   */
+  wantPush?: boolean
+  /** Mostrar o conteúdo (ferramenta, alvo, resumo) nos avisos deste note. Ausente = ligado. Só neste aparelho */
+  noticeText?: boolean
 }
 /** PC sem Tailscale (o da empresa): só aparece no painel, sem conexão nenhuma */
 export interface OfflineNote {
@@ -91,7 +98,10 @@ export function readTailnetFields(raw: unknown): Omit<TailnetNote, 'id' | 'kind'
   const n = raw as Record<string, unknown>
   if (!isNoteHost(n.host) || typeof n.token !== 'string' || !TOKEN_RE.test(n.token)) return null
   const deviceId = typeof n.deviceId === 'string' && DEVICE_ID_RE.test(n.deviceId) ? n.deviceId : ''
-  return { host: n.host, label: cleanLabel(n.label, hostLabel(n.host)), pcName: text(n.pcName, 60), token: n.token, deviceId, deviceName: text(n.deviceName, LABEL_MAX), addedAt: text(n.addedAt, 40) }
+  const flags: Pick<TailnetNote, 'wantPush' | 'noticeText'> = {}
+  if (typeof n.wantPush === 'boolean') flags.wantPush = n.wantPush
+  if (typeof n.noticeText === 'boolean') flags.noticeText = n.noticeText
+  return { host: n.host, label: cleanLabel(n.label, hostLabel(n.host)), pcName: text(n.pcName, 60), token: n.token, deviceId, deviceName: text(n.deviceName, LABEL_MAX), addedAt: text(n.addedAt, 40), ...flags }
 }
 
 /** Grava a lista; false = sem armazenamento (a conexão vale só até recarregar) */
@@ -163,6 +173,10 @@ export function addOfflineNote(notes: readonly PanelNote[], label: string, deps:
   const id = newNoteId(notes, deps.random)
   return { ok: true, id, notes: [...notes, { id, kind: 'offline', label: cleanLabel(label, 'PC sem Tailscale'), addedAt: new Date((deps.now ?? Date.now)()).toISOString() }] }
 }
+
+/** Anota se o aparelho quer avisos neste note (nada muda se já era assim) */
+export const setWantPush = (notes: readonly PanelNote[], id: string, want: boolean): PanelNote[] =>
+  notes.map((n) => (n.id === id && n.kind === 'tailnet' && n.wantPush !== want ? { ...n, wantPush: want } : n))
 
 export const removeNote = (notes: readonly PanelNote[], id: string): PanelNote[] => notes.filter((n) => n.id !== id)
 

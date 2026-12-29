@@ -39,6 +39,26 @@ export function reloadOnUpdate({ sw, doc, reload }: UpdateEnv): () => void {
   }
 }
 
+/** O service worker de cada note fora do painel (escopo ./n/<id>/, só do aviso) não recebe o `update()` da raiz: pede um a um, sem esperar nem falhar por isso */
+const NOTE_SCOPE_RE = /\/n\/[a-z0-9]{6,16}\/$/
+export function updateNoteWorkers(nav: Pick<Navigator, 'serviceWorker'>, root: Pick<ServiceWorkerRegistration, 'scope'>): void {
+  const container = nav.serviceWorker as Partial<ServiceWorkerContainer>
+  if (typeof container.getRegistrations !== 'function') return
+  container
+    .getRegistrations()
+    .then((all) => {
+      for (const reg of all) {
+        try {
+          const scope = new URL(reg.scope)
+          if (scope.origin === new URL(root.scope).origin && NOTE_SCOPE_RE.test(scope.pathname)) reg.update().catch(() => {})
+        } catch {
+          // escopo estranho: ignora
+        }
+      }
+    })
+    .catch(() => {})
+}
+
 /** Registra `./sw.js` e confere se há versão nova toda vez que a tela volta (o app instalado pode ficar dias aberto). Sem service worker: nada */
 export function registerShell(nav: Navigator = navigator, doc: Document = document, reload: () => void = () => window.location.reload()): void {
   if (!('serviceWorker' in nav)) return
@@ -47,7 +67,10 @@ export function registerShell(nav: Navigator = navigator, doc: Document = docume
     .register('./sw.js')
     .then((registration) => {
       doc.addEventListener('visibilitychange', () => {
-        if (doc.visibilityState === 'visible') registration.update().catch(() => {})
+        if (doc.visibilityState === 'visible') {
+          registration.update().catch(() => {})
+          updateNoteWorkers(nav, registration)
+        }
       })
     })
     .catch(() => {})

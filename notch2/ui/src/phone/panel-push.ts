@@ -1,4 +1,4 @@
-import { fetchPushKey, removeSubscription, sendSubscription, type NoteTarget } from './phone-api'
+import { fetchPushInfo, fetchPushKey, removeSubscription, sendSubscription, type NoteTarget } from './phone-api'
 import { bytesToUrlBase64, pushStatus, urlBase64ToBytes, type ApiErrorKind, type PushStatus } from './phone-logic'
 
 // Push por note no navegador do celular. Cada note tem a própria ponte, a própria chave VAPID e a própria inscrição:
@@ -9,6 +9,40 @@ import { bytesToUrlBase64, pushStatus, urlBase64ToBytes, type ApiErrorKind, type
 /** O que o push precisa do note: endereço, token e id (o id escolhe o escopo do service worker) */
 export interface PushNote extends NoteTarget {
   id: string
+}
+
+/** Note com o que o aparelho decidiu (panel-store.ts): `wantPush` ausente = ainda não decidido */
+export interface SyncNote extends PushNote {
+  wantPush?: boolean
+}
+
+/** Pergunta ao service worker em que nível está (sw.js, PUSH_LEVEL). Sem resposta em `timeoutMs` (versão antiga, sem o handler) = 1 */
+export function askSwLevel(worker: Pick<ServiceWorker, 'postMessage'> | null | undefined, timeoutMs = 1000): Promise<number> {
+  return new Promise((resolve) => {
+    if (!worker) return resolve(1)
+    let channel: MessageChannel
+    try {
+      channel = new MessageChannel()
+    } catch {
+      return resolve(1)
+    }
+    const finish = (level: number) => {
+      clearTimeout(timer)
+      channel.port1.onmessage = null
+      channel.port1.close()
+      resolve(level)
+    }
+    const timer = setTimeout(() => finish(1), timeoutMs)
+    channel.port1.onmessage = (event: MessageEvent) => {
+      const level = (event.data as { level?: unknown } | null)?.level
+      finish(typeof level === 'number' && Number.isInteger(level) && level >= 1 && level <= 99 ? level : 1)
+    }
+    try {
+      worker.postMessage({ t: 'level' }, [channel.port2])
+    } catch {
+      finish(1)
+    }
+  })
 }
 
 const supported = () => typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof window !== 'undefined' && 'PushManager' in window && 'Notification' in window
@@ -64,12 +98,13 @@ export async function readPushStatus(note: PushNote): Promise<PushStatus> {
  * Inscrição da chave da ponte. De outra chave (a ponte recriou o VAPID) a velha sai e entra uma nova.
  * Sem inscrição nenhuma: só cria se `createWhenMissing` (ligar o aviso); ao abrir o app não cria, para não desfazer um "Desligar".
  */
-async function subscriptionForKey(reg: ServiceWorkerRegistration, key: string, createWhenMissing: boolean): Promise<PushSubscription | null> {
+async function subscriptionForKey(reg: ServiceWorkerRegistration, key: string, createWhenMissing: boolean, fresh = false): Promise<PushSubscription | null> {
   const bytes = urlBase64ToBytes(key)
   if (!bytes) return null
   let sub = await reg.pushManager.getSubscription()
   const hadOne = sub !== null
-  if (sub && bytesToUrlBase64(sub.options.applicationServerKey) !== key) {
+  // `fresh`: a inscrição existe aqui mas o servidor de push já a encerrou (404/410 na ponte): a velha sai e entra uma nova
+  if (sub && (fresh || bytesToUrlBase64(sub.options.applicationServerKey) !== key)) {
     await sub.unsubscribe().catch(() => false)
     sub = null
   }
@@ -124,7 +159,7 @@ export async function enablePush(note: PushNote): Promise<PushResult> {
   }
   if (!sub) return { ok: false, reason: 'failed', detail: 'a chave de push do note não é válida' }
   try {
-    const sent = await sendSubscription(note, sub.toJSON())
+    const sent = await sendSubscription(note, sub.toJSON(), await askSwLevel(reg.active))
     return sent.ok ? { ok: true } : { ok: false, reason: sent.error }
   } catch (error) {
     return failure('entrega ao note', error)
@@ -139,18 +174,73 @@ export async function disablePush(note: PushNote): Promise<void> {
   await removeSubscription(note)
 }
 
-/** Ao abrir o note: quem já ligou o aviso entrega de novo a inscrição (a ponte pode ter perdido a dele por 410 ou troca de chave) */
-export async function syncPush(note: PushNote): Promise<void> {
-  if (!supported() || Notification.permission !== 'granted') return
-  const reg = await registration(note)
-  if (!reg) return
-  const key = await fetchPushKey(note)
-  if (!key.ok) return
+/** O que a sincronização concluiu: `wantPush` (o que o aparelho quer; undefined = nunca ligou) e `sent` (a inscrição chegou à ponte) */
+export interface SyncResult {
+  wantPush: boolean | undefined
+  sent: boolean
+}
+
+/**
+ * Ao abrir o app (e ao voltar depois de mais de 1 h): entrega de novo a inscrição à ponte de cada note e recria a que se perdeu (a ponte pode ter perdido
+ * a dela por 404/410 do servidor de push, por troca de chave, ou porque o aparelho foi pareado de novo). Regras:
+ *  · NUNCA pede permissão: sem a permissão já concedida, não faz nada;
+ *  · só recria inscrição se o aparelho quer avisos (`wantPush`): quem desligou não é religado. `wantPush` ausente: quem já tem inscrição neste aparelho
+ *    é migrado para true; quem nunca ligou fica como está;
+ *  · `fresh` troca a inscrição por uma nova mesmo com a chave igual (a atual foi encerrada pelo servidor de push).
+ */
+export async function syncPush(note: SyncNote, options: { fresh?: boolean } = {}): Promise<SyncResult> {
+  if (!supported() || Notification.permission !== 'granted') return { wantPush: note.wantPush, sent: false }
+  let reg = await registration(note)
+  let want = note.wantPush
+  if (want === undefined) {
+    const existing = reg ? await reg.pushManager.getSubscription().catch(() => null) : null
+    if (!existing) return { wantPush: undefined, sent: false }
+    want = true
+  }
+  if (!want) return { wantPush: false, sent: false }
   try {
-    const sub = await subscriptionForKey(reg, key.data, false)
-    if (sub) await sendSubscription(note, sub.toJSON())
+    if (!reg) reg = await within(ensureRegistration(note), 12000)
+  } catch {
+    return { wantPush: want, sent: false }
+  }
+  const key = await fetchPushKey(note)
+  if (!key.ok) return { wantPush: want, sent: false }
+  try {
+    // a ponte diz se o servidor de push encerrou a inscrição (lost): então a daqui está morta e a troca é por uma nova
+    const info = await fetchPushInfo(note)
+    const fresh = options.fresh === true || (info.ok && info.data.state === 'lost')
+    const sub = await subscriptionForKey(reg, key.data, true, fresh)
+    if (!sub) return { wantPush: want, sent: false }
+    const sent = await sendSubscription(note, sub.toJSON(), await askSwLevel(reg.active))
+    return { wantPush: want, sent: sent.ok }
   } catch {
     // sem inscrição agora: o cartão de avisos mostra o estado e deixa ligar de novo
+    return { wantPush: want, sent: false }
+  }
+}
+
+/** A sincronização de todos os notes roda de novo quando o app volta depois de mais de 1 h */
+export const RESYNC_AFTER_MS = 60 * 60 * 1000
+export const syncDue = (lastAt: number | null, now: number): boolean => lastAt === null || now - lastAt > RESYNC_AFTER_MS
+
+/**
+ * Sincroniza os notes um por vez, cedendo a vez à tela entre um e outro (nada de rajada de chamadas ao abrir). `onWant` recebe a decisão nova do aparelho
+ * (a migração de quem já tinha inscrição). Um note que falha não impede os outros.
+ */
+export async function syncAllPush(
+  notes: readonly SyncNote[],
+  onWant: (id: string, want: boolean) => void,
+  sync: (note: SyncNote) => Promise<SyncResult> = syncPush,
+  pause: () => Promise<void> = () => new Promise((resolve) => setTimeout(resolve, 0)),
+): Promise<void> {
+  for (const note of notes) {
+    try {
+      const result = await sync(note)
+      if (result.wantPush !== undefined && result.wantPush !== note.wantPush) onWant(note.id, result.wantPush)
+    } catch {
+      // este note fica para a próxima
+    }
+    await pause()
   }
 }
 

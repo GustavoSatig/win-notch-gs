@@ -8,21 +8,31 @@ if ($script:csBundled -notcontains 'apps.cs') { try { Add-Type -TypeDefinition (
 $APPS_FILE       = Join-Path $DATA 'apps.json'   # fixados: [ { id, name } ]
 $APPS_MAX_PINNED = 16                            # fixados no máximo
 $APPS_LIST_MIN   = 10                            # minutos que a lista do Iniciar vale antes de ler de novo
+$APPS_SETTLE_S   = 20, 40, 60, 120               # segundos entre as releituras da abertura (logo após o login o Windows entrega a lista vazia ou pela metade)
 $APP_ICON_PX     = 64                            # tamanho dos ícones em pixels
 
 $script:startApps     = @()   # [ @{ id; name } ] do Get-StartApps
 $script:startAppIds   = @{}   # id -> nome
 $script:startAppsAt   = [datetime]::MinValue
+$script:appsWatching  = $false   # aba Apps aberta: lista nova vai para a tela na hora
+$script:appsEmptyLogged = $false   # já avisou no log que a lista veio vazia
+$script:appsSettle    = @{ step = 0; same = 0; count = 0 }   # releituras da abertura: quantas já foram, quantas seguidas vieram iguais e o total da última
 $script:iconSources   = @{}   # chave do ícone -> nome que o Windows entende (shell:AppsFolder\... ou .exe)
 $script:windowIds     = @{}   # janelas da última lista (só elas podem ser focadas)
 $script:windowsSig    = ''
 $script:exeNames      = @{}   # .exe -> nome do app (descrição do arquivo)
 
-# Apps do Menu Iniciar (os da Store também); ~0,5 s, então fica guardada por alguns minutos
+# Apps do Menu Iniciar (os da Store também); ~0,5 s, então fica guardada por alguns minutos.
+# Lista vazia nunca é guardada: fica a anterior e a próxima chamada lê de novo
 function Update-StartApps([switch]$Force) {
     if (-not $Force -and ((Get-Date) - $script:startAppsAt).TotalMinutes -lt $APPS_LIST_MIN) { return }
     try {
-        $script:startApps = @(Get-StartApps | Where-Object { $_.AppID -and $_.Name } | ForEach-Object { @{ id = [string]$_.AppID; name = [string]$_.Name } })
+        $list = @(Get-StartApps | Where-Object { $_.AppID -and $_.Name } | ForEach-Object { @{ id = [string]$_.AppID; name = [string]$_.Name } })
+        if (-not $list.Count) {
+            if (-not $script:appsEmptyLogged) { $script:appsEmptyLogged = $true; Write-NotchLog 'Apps: o Windows devolveu o Menu Iniciar vazio; tento de novo' }   # uma linha só, não uma por tentativa
+            return
+        }
+        $script:startApps = $list
         $script:startAppIds = @{}
         foreach ($a in $script:startApps) { $script:startAppIds[$a.id] = $a.name }
         $script:startAppsAt = Get-Date
@@ -94,6 +104,25 @@ function Move-PinnedApp($pinned, [string]$id, [string]$beforeId) {
     return , $rest.ToArray()
 }
 
+# Uma releitura da abertura. Devolve os segundos até a próxima, ou 0 quando acabou: duas leituras seguidas iguais, ou todas feitas.
+# Vazia até o fim: continua no último intervalo. Em jogo ou tela cheia não lê, só espera
+function Step-AppsSettle {
+    $s = $script:appsSettle
+    $last = $APPS_SETTLE_S[$APPS_SETTLE_S.Count - 1]
+    if ($script:gameOn -or $script:fullscreen) { return $last }
+    Update-StartApps -Force
+    $count = $script:startApps.Count
+    $s.step++
+    if ($count -and $count -eq $s.count) { $s.same++ } else {
+        $s.same = 0
+        if ($count) { Write-NotchLog "Apps: $count no Menu Iniciar" }
+        if ($count -and $script:appsWatching) { Send-AppList }
+    }
+    $s.count = $count
+    if ($count -and ($s.same -ge 2 -or $s.step -ge $APPS_SETTLE_S.Count)) { return 0 }
+    $APPS_SETTLE_S[[math]::Min($s.step, $APPS_SETTLE_S.Count - 1)]
+}
+
 function Send-AppList {
     $apps = @(foreach ($a in $script:startApps) { @{ id = $a.id; name = $a.name; icon = (Get-AppIconKey "shell:AppsFolder\$($a.id)") } })
     $pinned = @(foreach ($p in Get-PinnedApps) {
@@ -137,10 +166,23 @@ function Send-Windows([switch]$Force) {
 
 $appsTimer = New-Object System.Windows.Threading.DispatcherTimer
 $appsTimer.Interval = [TimeSpan]::FromSeconds(1.5)
-$appsTimer.Add_Tick({ Send-Windows })
+$appsTimer.Add_Tick({
+    if (-not $script:startApps.Count) { Update-StartApps; if ($script:startApps.Count) { Send-AppList } }   # aba aberta e ainda sem lista: tenta até vir
+    Send-Windows
+})
+
+# Releituras da abertura ($APPS_SETTLE_S)
+$appsSettleTimer = New-Object System.Windows.Threading.DispatcherTimer
+$appsSettleTimer.Interval = [TimeSpan]::FromSeconds($APPS_SETTLE_S[0])
+$appsSettleTimer.Add_Tick({
+    $next = try { Step-AppsSettle } catch { Write-NotchLog "Apps (releitura): $_"; 0 }
+    if ($next -gt 0) { $appsSettleTimer.Interval = [TimeSpan]::FromSeconds($next) } else { $appsSettleTimer.Stop() }
+})
+$appsSettleTimer.Start()
 
 # Aba Apps aberta: lista do Iniciar, fixados e janelas; fechada: para de ler
 function Set-AppsWatch([bool]$on) {
+    $script:appsWatching = $on
     if ($on) { Update-StartApps; Send-AppList; Send-Windows -Force; $appsTimer.Start() }
     else { $appsTimer.Stop() }
 }

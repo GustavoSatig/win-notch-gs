@@ -146,7 +146,7 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
   // Sem prefixo e com 2+ letras, a última linha oferece procurar nos arquivos (Enter troca o campo para "/texto"; o texto só vai ao host depois disso)
   const suggestFiles = canFiles && parsed.kind === 'apps' && fileSearchChars(parsed.text) >= FILE_SEARCH_MIN_CHARS
   const emptyText =
-    parsed.kind === 'commands' ? (commands.length === 0 && !typedRow ? 'Nenhum comando com esse nome.' : null) : parsed.kind === 'apps' && results.length === 0 && commands.length === 0 ? 'Nenhum app com esse nome.' : null
+    parsed.kind === 'commands' ? (commands.length === 0 && !typedRow ? 'Nenhum comando com esse nome.' : null) : parsed.kind === 'apps' && apps.length === 0 ? 'Lendo a lista de apps…' : parsed.kind === 'apps' && results.length === 0 && commands.length === 0 ? 'Nenhum app com esse nome.' : null
   // A lista inteira, na ordem da tela: setas e Enter andam por ela toda
   const rows = useMemo<Row[]>(
     () => [

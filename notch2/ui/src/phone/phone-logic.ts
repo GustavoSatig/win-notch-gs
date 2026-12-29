@@ -642,3 +642,78 @@ export const LINK_ERROR_TEXT: Record<PairLinkError | 'repetido', string> = {
   rede: 'Esse note é de outra tailnet. O painel só conversa com notes da mesma tailnet deste celular.',
   repetido: 'Este note já está no painel. Conectar de novo troca o acesso.',
 }
+
+// ---------- faixa do aviso com o app aberto (mensagem { t: 'notice' } do service worker) ----------
+
+/** Quanto tempo a faixa fica na tela, e quanto tempo depois dela aparecer o aviso silencioso da bandeja é fechado */
+export const NOTICE_BANNER_MS = 6000
+export const NOTICE_CLOSE_MS = 2000
+
+/** O que o service worker manda à página aberta quando chega um aviso: o que ele diz e para onde o toque leva (pedido `r` ou sessão `s`) */
+export interface NoticeMessage {
+  kind: 'request' | 'session'
+  /** id do note de um aviso de outro note (./n/<id>/); null = o note do painel */
+  note: string | null
+  r: string | null
+  s: string | null
+  title: string
+  line: string
+}
+
+const oneText = (value: unknown, max: number) =>
+  typeof value === 'string'
+    ? Array.from(value.slice(0, max * 2), (ch) => (ch < ' ' && ch !== '\n') || ch === '\u007f' ? ' ' : ch)
+        .join('')
+        .replace(/[ \t]+/g, ' ')
+        .replace(/ ?\n ?/g, '\n')
+        .trim()
+        .slice(0, max)
+    : ''
+
+/** Confere a mensagem { t: 'notice' } do service worker; qualquer outra coisa (ou sem título) = null */
+export function parseNoticeMessage(data: unknown): NoticeMessage | null {
+  if (!data || typeof data !== 'object') return null
+  const m = data as Record<string, unknown>
+  if (m.t !== 'notice' || (m.kind !== 'request' && m.kind !== 'session')) return null
+  const title = oneText(m.title, 80)
+  if (!title) return null
+  const note = typeof m.note === 'string' && /^[a-z0-9]{6,16}$/.test(m.note) ? m.note : null
+  const r = m.kind === 'request' && typeof m.r === 'string' && /^[\w-]{1,64}$/.test(m.r) ? m.r : null
+  const s = m.kind === 'session' && typeof m.s === 'string' && /^[0-9a-f]{16}$/.test(m.s) ? m.s : null
+  return { kind: m.kind, note, r, s, title, line: oneText(m.line, 300) }
+}
+
+/** A mesma mensagem que o toque no aviso manda (`{ t: 'pedido' | 'done', note?, r?|s? }`): tocar na faixa leva ao mesmo lugar */
+export function noticeOpenMessage(message: NoticeMessage): { t: 'pedido' | 'done'; note?: string; r?: string; s?: string } {
+  const open: { t: 'pedido' | 'done'; note?: string; r?: string; s?: string } = { t: message.kind === 'request' ? 'pedido' : 'done' }
+  if (message.note) open.note = message.note
+  if (message.r) open.r = message.r
+  if (message.s) open.s = message.s
+  return open
+}
+
+/** O que o cartão de Ajustes diz do interruptor "Mostrar o conteúdo nos avisos" */
+export const NOTICE_TEXT_LABEL = 'Mostrar o conteúdo nos avisos'
+export const NOTICE_TEXT_DETAIL = 'O aviso diz qual pedido ou resultado é. Com a tela bloqueada, quem decide se o texto aparece é o Android.'
+
+/** O que fechar da bandeja: o aviso (de qualquer note) do pedido ou da sessão da faixa. Sem `r` nem `s` (ponte antiga) = nenhum */
+export async function closeNoticeNotifications(message: NoticeMessage, container: Pick<ServiceWorkerContainer, 'getRegistrations'> | undefined = typeof navigator === 'undefined' ? undefined : navigator.serviceWorker): Promise<number> {
+  const key = message.kind === 'request' ? message.r : message.s
+  const field = message.kind === 'request' ? 'r' : 's'
+  if (!key || !container || typeof container.getRegistrations !== 'function') return 0
+  let closed = 0
+  try {
+    for (const registration of await container.getRegistrations()) {
+      for (const shown of await registration.getNotifications()) {
+        const data = shown.data as Record<string, unknown> | null
+        if (data && data[field] === key) {
+          shown.close()
+          closed++
+        }
+      }
+    }
+  } catch {
+    // sem bandeja para consultar: o aviso silencioso fica até ele dispensar
+  }
+  return closed
+}

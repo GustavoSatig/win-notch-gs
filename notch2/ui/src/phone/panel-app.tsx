@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CarryImport, CarryLink } from './carry'
 import { CARRY_HINT, mergeCarried, takeInitialHash, type CarryNote } from './panel-carry'
 import { forgetNotePush, syncAllPush, syncDue, syncPush } from './panel-push'
-import { addOfflineNote, addTailnetNote, isInstalledApp, loadLast, loadPanel, MAX_NOTES, panelNote, removalRisk, removeNote, renameNote, saveLast, savePanel, setWantPush, startNote, type PanelNote, type StorageLike, type TailnetNote } from './panel-store'
+import { addOfflineNote, addTailnetNote, isInstalledApp, loadLast, loadPanel, MAX_NOTES, panelNote, removalRisk, removeNote, renameNote, saveLast, savePanel, setNoticeText, setWantPush, startNote, type PanelNote, type StorageLike, type TailnetNote } from './panel-store'
 import { loadSeen, pollDue, pruneSeen, saveSeen, seenFromState, shouldPersistSeen, unreachableCardText, type SeenMap, type SeenState } from './panel-seen'
 import { fetchState, linkHealth, removeDevice } from './phone-api'
 import { linkState, phoneBanner, retryDelayMs, SLOW_TEXT } from './link-health'
@@ -11,7 +11,8 @@ import { useOnline } from './use-online'
 import { useBattery } from './use-battery'
 import { NoteDetail } from './phone-app'
 import { AddNote, PairScreen, type PairedNote } from './scan'
-import { CARD_TEXT, cardStateFromError, claudeSummary, firstRequestToAnswer, isNoteHost, makeFocus, type CardState, type NoteFocus, type PhoneStateData } from './phone-logic'
+import { CARD_TEXT, cardStateFromError, claudeSummary, closeNoticeNotifications, firstRequestToAnswer, isNoteHost, makeFocus, noticeOpenMessage, NOTICE_CLOSE_MS, parseNoticeMessage, type CardState, type NoteFocus, type NoticeMessage, type PhoneStateData } from './phone-logic'
+import { NoticeBanner } from './notice-banner'
 import { syncSwNotes } from './sw-notes'
 import { ShareScreen } from './share'
 
@@ -211,7 +212,10 @@ function OfflineDetail({ note, onBack, onRemove }: { note: PanelNote; onBack: ()
   )
 }
 
-export function PanelApp() {
+/** Mensagem do toque no aviso (service worker) ou na faixa: { t: 'pedido' | 'area' | 'arquivo' | 'done', note?, r?, s? } */
+type OpenMessage = { t?: unknown; note?: unknown; r?: unknown; s?: unknown } | null
+
+function PanelScreens({ onNotice, bindOpen }: { onNotice: (message: NoticeMessage, label: string) => void; bindOpen: (open: ((data: OpenMessage) => void) | null) => void }) {
   const panelHost = window.location.host
   const [store] = useState(openStorage)
   // O código do QR, o destino do aviso e o pacote do painel saem do endereço no primeiro render (replaceState): não ficam no histórico nem em Referer
@@ -293,20 +297,38 @@ export function PanelApp() {
   }, [setWant])
 
   // O aviso (push) leva o toque até aqui: o service worker manda { t: 'pedido' | 'area' | 'arquivo' | 'done', note?, r?, s? } e o detalhe daquele note abre
-  // (pedido e "terminou" levam o foco com um `seq` novo: o detalhe já aberto também volta à aba Agora, ao pedido ou à sessão do aviso)
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      const data = event.data as { t?: unknown; note?: unknown; r?: unknown; s?: unknown } | null
+  // (pedido e "terminou" levam o foco com um `seq` novo: o detalhe já aberto também volta à aba Agora, ao pedido ou à sessão do aviso).
+  // Tocar na faixa do aviso (app aberto) manda a mesma mensagem por `bindOpen`
+  const openFromNotice = useCallback(
+    (data: OpenMessage) => {
       if (data?.t !== 'pedido' && data?.t !== 'area' && data?.t !== 'arquivo' && data?.t !== 'done') return
       const list = notesRef.current
       const note = typeof data.note === 'string' ? list.find((n) => n.id === data.note) : panelNote(list, panelHost)
       if (!note) return
       const focus = data.t === 'pedido' ? nextFocus(typeof data.r === 'string' ? data.r : null) : data.t === 'done' ? nextFocus(null, typeof data.s === 'string' ? data.s : null) : null
       setView({ kind: 'detail', id: note.id, focus })
+    },
+    [panelHost, nextFocus],
+  )
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      // aviso que chegou com o app aberto e visível: o service worker o deixou sem som e pede a faixa (só de note que está no painel)
+      const notice = parseNoticeMessage(event.data)
+      if (notice) {
+        const list = notesRef.current
+        const note = notice.note ? list.find((n) => n.id === notice.note) : panelNote(list, panelHost)
+        if (note?.kind === 'tailnet') onNotice(notice, note.label)
+        return
+      }
+      openFromNotice(event.data as OpenMessage)
     }
     navigator.serviceWorker?.addEventListener('message', onMessage)
     return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
-  }, [panelHost, nextFocus])
+  }, [panelHost, openFromNotice, onNotice])
+  useEffect(() => {
+    bindOpen(openFromNotice)
+    return () => bindOpen(null)
+  }, [bindOpen, openFromNotice])
 
   // Anota o note aberto no detalhe (e de novo ao sair ou esconder a tela): é o que o app abre da próxima vez
   const detailId = view.kind === 'detail' ? view.id : null
@@ -424,6 +446,7 @@ export function PanelApp() {
           removeRisk={removalRisk(notes, note, panelHost)}
           onCarry={() => setView({ kind: 'carry' })}
           onWantPush={(want) => setWant(note.id, want)}
+          onNoticeText={(on) => commit(setNoticeText(notesRef.current, note.id, on))}
           onReconnect={() => {
             setNotice(`Leia o QR do notch de ${note.label} (Ajustes › Celular no PC) ou cole o link para conectar de novo.`)
             setView({ kind: 'add' })
@@ -472,5 +495,36 @@ export function PanelApp() {
         </button>
       )}
     </div>
+  )
+}
+/** A faixa do aviso que chegou com o app aberto: guarda a mensagem e o nome do note, fecha o aviso silencioso da bandeja depois de NOTICE_CLOSE_MS e leva ao mesmo lugar do toque no aviso */
+export function PanelApp() {
+  const [banner, setBanner] = useState<{ message: NoticeMessage; label: string } | null>(null)
+  const opener = useRef<((data: OpenMessage) => void) | null>(null)
+  const bindOpen = useCallback((open: ((data: OpenMessage) => void) | null) => {
+    opener.current = open
+  }, [])
+  const showBanner = useCallback((message: NoticeMessage, label: string) => {
+    setBanner({ message, label })
+    // o aviso da bandeja já fez o seu papel (a faixa está na tela): fecha sozinho, sem esperar ele ser dispensado
+    window.setTimeout(() => void closeNoticeNotifications(message), NOTICE_CLOSE_MS)
+  }, [])
+  const hideBanner = useCallback(() => setBanner(null), [])
+  return (
+    <>
+      <PanelScreens onNotice={showBanner} bindOpen={bindOpen} />
+      {banner && (
+        <NoticeBanner
+          message={banner.message}
+          label={banner.label}
+          onHide={hideBanner}
+          onOpen={() => {
+            opener.current?.(noticeOpenMessage(banner.message))
+            void closeNoticeNotifications(banner.message)
+            setBanner(null)
+          }}
+        />
+      )}
+    </>
   )
 }

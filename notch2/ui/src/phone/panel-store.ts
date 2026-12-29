@@ -178,6 +178,10 @@ export function addOfflineNote(notes: readonly PanelNote[], label: string, deps:
 export const setWantPush = (notes: readonly PanelNote[], id: string, want: boolean): PanelNote[] =>
   notes.map((n) => (n.id === id && n.kind === 'tailnet' && n.wantPush !== want ? { ...n, wantPush: want } : n))
 
+/** Liga ou desliga o texto nos avisos deste note (só neste aparelho). Ligado é o padrão: ausente já vale ligado, então nada muda para quem nunca mexeu */
+export const setNoticeText = (notes: readonly PanelNote[], id: string, on: boolean): PanelNote[] =>
+  notes.map((n) => (n.id === id && n.kind === 'tailnet' && (n.noticeText ?? true) !== on ? { ...n, noticeText: on } : n))
+
 export const removeNote = (notes: readonly PanelNote[], id: string): PanelNote[] => notes.filter((n) => n.id !== id)
 
 export const renameNote = (notes: readonly PanelNote[], id: string, label: string): PanelNote[] =>

@@ -12,6 +12,10 @@
 // ao aparelho os tipos de push que ele entende. 1 = sem resposta (versão antiga); 2 = entende o aviso de teste e recria a inscrição sozinho (pushsubscriptionchange).
 // Destino do toque: o push do pedido leva `r` (id opaco do pedido mais recente) e o de "terminou" leva `s` (16 hex da sessão); os dois ficam em notification.data e vão na URL
 // (#pedido=<r>, #sessao=<s>, com #nota=<id> nos outros notes) e na mensagem à página ({ t: 'pedido', r } / { t: 'done', s }). Fora do formato ou ausente = como antes.
+// Texto do aviso: o push continua levando só ids opacos. Com `r` ou `s` e o ajuste "Mostrar o conteúdo nos avisos" ligado (padrão), o aviso de hoje sai na hora e este arquivo busca o
+// texto na ponte (GET /api/notice, com o Bearer do note, prazo de 2,5 s). Resposta boa troca o aviso; resposta tardia (até 8 s no total) troca só se o mesmo aviso ainda está na bandeja
+// (quem dispensou não o vê voltar). Ponte antiga, erro, 401/404 ou ajuste desligado = o texto de hoje. Todo push mostra um aviso, nunca fica sem. Comando perigoso ou cortado nunca leva Permitir.
+// App aberto e visível: o aviso sai sem som e a página recebe { t: 'notice', kind, note?, r?|s?, title, line } para mostrar uma faixa (e fechar o aviso). 4 ou mais "terminou" viram um aviso só.
 // Painel de notes: este mesmo arquivo é registrado uma vez por note. O note do painel (o do endereço aberto) usa o escopo da raiz;
 // os outros usam ./n/<id>/ (nenhuma página mora ali: o escopo só separa as inscrições e diz de qual note veio o aviso).
 // Notes guardados pelo app (IndexedDB, mesma origem e mesmo nível de segurança do localStorage): { id, host, label, token } por note.
@@ -29,6 +33,15 @@ const CLIP_TITLE = 'Texto do PC'
 const DONE_TITLE = 'Claude terminou'
 const FILE_TITLE = 'Arquivo do PC'
 const TEST_TITLE = 'Aviso de teste'
+const DANGER_TITLE = 'Comando perigoso'
+const DONE_ERROR_TITLE = 'Claude parou com erro'
+const GONE_BODY = 'Já foi respondido'
+/** Prazo da busca do texto do aviso: passou, sai o aviso de hoje (a resposta que chegar até NOTICE_TOTAL_MS ainda o troca) */
+const NOTICE_TIMEOUT_MS = 2500
+const NOTICE_TOTAL_MS = 8000
+/** Quantas sessões terminadas na bandeja viram um aviso só, e quantos títulos ele lista */
+const DONE_GROUP_FROM = 4
+const DONE_GROUP_TITLES = 3
 /** O que este service worker entende do push (ver o comentário do topo). Sobe a cada tipo novo de push */
 const PUSH_LEVEL = 2
 
@@ -335,6 +348,9 @@ const clipTag = () => (noteId() ? `clip-${noteId()}` : 'clip')
 const doneTag = () => (noteId() ? `done-${noteId()}` : 'done')
 /** E o de arquivo do PC: um arquivo novo troca o aviso do anterior */
 const fileTag = () => (noteId() ? `file-${noteId()}` : 'file')
+/** Cada sessão que terminou tem o seu aviso (a chave opaca `s` entra na tag); o aviso que junta várias tem tag própria */
+const doneSessionTag = (key) => (noteId() ? `done-${noteId()}-${key}` : `done-${key}`)
+const doneGroupTag = () => (noteId() ? `done-${noteId()}-todas` : 'done-todas')
 /** O aviso de teste tem a própria tag: repetir o teste troca o anterior */
 const testTag = () => (noteId() ? `test-${noteId()}` : 'test')
 
@@ -443,6 +459,173 @@ async function renewSubscription(event) {
 }
 self.addEventListener('pushsubscriptionchange', (event) => event.waitUntil(renewSubscription(event)))
 
+// ---------- Texto do aviso (GET /api/notice) ----------
+// O texto vem da ponte, com o Bearer do note, só depois do push (que leva ids opacos) e só vai para o aviso: nada dele é guardado aqui, e nada vai a log.
+
+/** Uma linha só: controle e quebra viram espaço, espaços repetidos viram um, corta em `max` com reticências */
+function oneLine(value, max) {
+  const text = typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim() : ''
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text
+}
+
+/** Confere o corpo de /api/notice (a ponte pode ser de outra versão); fora do formato = null */
+function parseNoticeBody(json) {
+  if (!json || typeof json !== 'object') return null
+  if (json.kind === 'request') {
+    if (json.state === 'gone') return { kind: 'request', state: 'gone' }
+    const request = json.request
+    const title = oneLine(json.title, 60)
+    if (json.state !== 'open' || !request || typeof request !== 'object' || !title) return null
+    return {
+      kind: 'request',
+      state: 'open',
+      n: Number.isInteger(json.n) && json.n > 1 ? Math.min(json.n, 99) : 1,
+      title,
+      line: oneLine(json.line, 140),
+      id: typeof request.id === 'string' ? request.id : '',
+      permission: request.kind === 'permission',
+      danger: !!request.danger,
+      cut: request.cut === true,
+    }
+  }
+  if (json.kind === 'session') {
+    if (json.state === 'gone') return { kind: 'session', state: 'gone' }
+    if (json.state !== 'open') return null
+    return { kind: 'session', state: 'open', project: oneLine(json.project, 40), title: oneLine(json.title, 100), summary: oneLine(json.summary, 220), error: json.error === true, working: json.working === true }
+  }
+  return null
+}
+
+/** Busca o texto do aviso (param 'r' = pedido, 's' = sessão). Nunca rejeita: qualquer falha (rede, prazo, 401, 404 de ponte antiga, corpo ruim) vira null */
+async function fetchNoticeBody(note, param, value) {
+  try {
+    const res = await bridgeFetch(note, `/api/notice?${param}=${encodeURIComponent(value)}`, {}, NOTICE_TOTAL_MS)
+    return res.status === 200 ? parseNoticeBody(await res.json()) : null
+  } catch {
+    return null
+  }
+}
+
+/** Janelas do app abertas e visíveis agora (de qualquer note do painel). Sem elas, ou com erro, lista vazia */
+async function visiblePages() {
+  try {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    return windows.filter((client) => client.visibilityState === 'visible' && client.url.startsWith(panelRoot()))
+  } catch {
+    return []
+  }
+}
+
+const withLabel = (note, heading) => (note && note.label ? `${note.label} · ${heading}` : heading)
+
+/** Mostra um aviso { heading, options }. `quiet` = sem som e sem tocar de novo (app aberto, ou troca de um aviso que já está na bandeja) */
+function showPlan(note, plan, quiet) {
+  const options = quiet ? { ...plan.options, silent: true, renotify: false } : plan.options
+  return self.registration.showNotification(withLabel(note, plan.heading), options)
+}
+
+/** App aberto: a página mostra a faixa do aviso (e depois o fecha). Mensagem `{ t: 'notice', kind, note?, r?|s?, title, line }` */
+function tellPages(pages, field, key, plan) {
+  const message = { t: 'notice', kind: field === 'r' ? 'request' : 'session', title: plan.heading, line: typeof plan.options.body === 'string' ? plan.options.body : '' }
+  if (noteId()) message.note = noteId()
+  if (key) message[field] = key
+  for (const page of pages) {
+    try {
+      page.postMessage(message)
+    } catch {
+      // página que fechou agora: sem faixa
+    }
+  }
+}
+
+/** O aviso desta tag ainda está na bandeja e é do mesmo pedido/sessão (`field` = 'r' ou 's')? Quem o dispensou não o vê voltar */
+async function stillShown(tag, field, key) {
+  try {
+    const list = await self.registration.getNotifications({ tag })
+    return list.some((n) => n.data && n.data[field] === key)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Mostra o aviso de um push. `today(note)` = o aviso de hoje { heading, options }; `upgrade(note, notice)` = o aviso com o texto da ponte, ou null (usa o de hoje).
+ * O de hoje sai na hora quando não há o que buscar (ajuste desligado, sem `r`/`s`, note sem token); com busca, espera até NOTICE_TIMEOUT_MS pelo texto. Sem resposta
+ * nesse prazo sai o de hoje e a resposta que chegar até NOTICE_TOTAL_MS troca o mesmo aviso em silêncio, se ele ainda está na bandeja. Sempre sai um aviso.
+ */
+async function presentPush({ field, key, tag, today, upgrade, after }) {
+  const note = await thisNote()
+  const pages = await visiblePages()
+  const quiet = pages.length > 0
+  const search = key !== '' && note !== null && note.token !== '' && note.noticeText
+  const lookup = search ? fetchNoticeBody(note, field, key) : Promise.resolve(null)
+  const first = search ? await withTimeout(lookup, NOTICE_TIMEOUT_MS) : null
+  const build = (notice) => {
+    if (!notice || notice === TIMED_OUT) return null
+    try {
+      return upgrade(note, notice)
+    } catch {
+      return null
+    }
+  }
+  const settle = async () => {
+    if (!after) return
+    try {
+      await after(note)
+    } catch {
+      // sem bandeja para consultar: os avisos ficam como estão
+    }
+  }
+  const plan = build(first) || today(note)
+  try {
+    await showPlan(note, plan, quiet)
+  } catch {
+    await showPlan(note, today(note), quiet) // o aviso com texto foi recusado pelo navegador: sai o de hoje (todo push mostra um aviso)
+  }
+  if (quiet) tellPages(pages, field, key, plan)
+  await settle()
+  if (first !== TIMED_OUT) return
+  const late = build(await lookup)
+  if (!late || !(await stillShown(tag, field, key))) return
+  await showPlan(note, late, true)
+  if (quiet) tellPages(pages, field, key, late)
+  await settle()
+}
+
+const DONE_NO_TITLE = 'Uma sessão acabou'
+
+/**
+ * Vários "Claude terminou" na bandeja (DONE_GROUP_FROM ou mais, contando o que um aviso junto já somava) viram um só, com os títulos dos mais novos.
+ * O aviso junto é mudo e não tem destino de sessão: tocar abre o painel.
+ */
+async function collapseDone(note) {
+  const shown = (await self.registration.getNotifications()).filter((n) => n.data && n.data.kind === 'done')
+  if (shown.length < 2) return
+  let total = 0
+  const titles = []
+  for (const n of shown.slice().reverse()) {
+    // o mais novo primeiro; num aviso junto cada linha é um título, no de uma sessão só a primeira (o resto é o resumo)
+    const grouped = Number.isInteger(n.data.g) && n.data.g > 1
+    total += grouped ? n.data.g : 1
+    const lines = String(n.body || '').split('\n')
+    for (const line of grouped ? lines : lines.slice(0, 1)) {
+      const title = oneLine(line, 60)
+      if (title && title !== DONE_NO_TITLE && !titles.includes(title) && titles.length < DONE_GROUP_TITLES) titles.push(title)
+    }
+  }
+  if (total < DONE_GROUP_FROM) return
+  const count = Math.min(total, 99)
+  await self.registration.showNotification(withLabel(note, `${count} sessões terminaram`), {
+    body: titles.join('\n') || 'Toque para abrir o painel',
+    tag: doneGroupTag(),
+    renotify: false,
+    silent: true,
+    icon: './icon-192.png',
+    data: { kind: 'done', g: count },
+  })
+  for (const n of shown) if (n.tag !== doneGroupTag()) n.close()
+}
+
 self.addEventListener('push', (event) => {
   let data = {}
   try {
@@ -481,10 +664,23 @@ self.addEventListener('push', (event) => {
     // só o nome do projeto (sem caracteres de controle, até 40); o resto do payload nunca entra no aviso
     const project = typeof data.p === 'string' ? data.p.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40) : ''
     const sessionKey = noticeSessionKey(data.s) // chave opaca da sessão: o toque abre o resumo dela
+    const tag = sessionKey ? doneSessionTag(sessionKey) : doneTag() // cada sessão tem o seu aviso (sem chave, o de sempre: um só por note)
+    const options = { body: project || DONE_NO_TITLE, tag, renotify: true, icon: './icon-192.png', data: sessionKey ? { kind: 'done', s: sessionKey } : { kind: 'done' } }
     event.waitUntil(
-      thisNote().then((note) =>
-        self.registration.showNotification(note && note.label ? `${note.label} · ${DONE_TITLE}` : DONE_TITLE, { body: project || 'Uma sessão acabou', tag: doneTag(), renotify: true, icon: './icon-192.png', data: sessionKey ? { kind: 'done', s: sessionKey } : { kind: 'done' } }),
-      ),
+      presentPush({
+        field: 's',
+        key: sessionKey,
+        tag,
+        today: () => ({ heading: DONE_TITLE, options }),
+        // com texto: o título da sessão e a primeira linha do resumo; com erro, só o título. Sessão que sumiu ou já voltou a trabalhar = o de hoje
+        upgrade: (_note, notice) => {
+          if (notice.kind !== 'session' || notice.state !== 'open' || notice.working) return null
+          const title = notice.title || notice.project || project
+          const body = notice.error ? title : [title, oneLine(notice.summary, 120)].filter(Boolean).join('\n')
+          return { heading: notice.error ? DONE_ERROR_TITLE : DONE_TITLE, options: { ...options, body: body || options.body } }
+        },
+        after: collapseDone,
+      }),
     )
     return
   }
@@ -493,14 +689,33 @@ self.addEventListener('push', (event) => {
   const requestId = noticeRequestId(data.id)
   const latestId = noticeRequestId(data.r) // pedido mais recente: para onde o toque leva
   const body = count > 1 ? `${count} pedidos esperando você` : project ? `${project}: um pedido esperando você` : 'Um pedido esperando você'
+  const tag = notificationTag()
+  const buttons = [{ action: 'allow', title: 'Permitir' }, { action: 'deny', title: 'Negar' }]
   // userVisibleOnly: todo push mostra uma notificação; a mesma "tag" troca a anterior em vez de empilhar
   event.waitUntil(
-    thisNote().then((note) => {
-      // Permitir/Negar na própria notificação: um pedido de permissão só (a ponte só põe o id nesse caso) e o Bearer do note guardado
-      const answerable = count === 1 && requestId !== '' && note !== null && note.token !== ''
-      const options = { body, tag: notificationTag(), renotify: true, icon: './icon-192.png', data: latestId ? { id: answerable ? requestId : '', r: latestId } : { id: answerable ? requestId : '' } }
-      if (answerable) options.actions = [{ action: 'allow', title: 'Permitir' }, { action: 'deny', title: 'Negar' }]
-      return self.registration.showNotification(note && note.label ? `${note.label} · ${TITLE}` : TITLE, options)
+    presentPush({
+      field: 'r',
+      key: latestId,
+      tag,
+      today: (note) => {
+        // Permitir/Negar na própria notificação: um pedido de permissão só (a ponte só põe o id nesse caso) e o Bearer do note guardado
+        const answerable = count === 1 && requestId !== '' && note !== null && note.token !== ''
+        const options = { body, tag, renotify: true, icon: './icon-192.png', data: latestId ? { id: answerable ? requestId : '', r: latestId } : { id: answerable ? requestId : '' } }
+        if (answerable) options.actions = buttons
+        return { heading: TITLE, options }
+      },
+      // com texto: o que o pedido faz. Já respondido = o de hoje, mudo, dizendo isso. Permitir/Negar só no pedido de permissão que é o único, igual ao push e sem perigo nem corte
+      upgrade: (note, notice) => {
+        if (notice.kind !== 'request') return null
+        const data = { id: '', r: latestId }
+        if (notice.state === 'gone') return { heading: TITLE, options: { body: GONE_BODY, tag, renotify: false, silent: true, icon: './icon-192.png', data } }
+        const single = notice.n === 1
+        const answerable = single && count === 1 && requestId !== '' && notice.id === requestId && notice.permission && !notice.danger && !notice.cut && note.token !== ''
+        if (answerable) data.id = requestId
+        const options = { body: notice.line || body, tag, renotify: true, icon: './icon-192.png', data }
+        if (answerable) options.actions = buttons
+        return { heading: single && notice.danger ? DANGER_TITLE : notice.title, options }
+      },
     }),
   )
 })

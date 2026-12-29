@@ -4,7 +4,7 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 ## Fazendo agora
 
-- **Celular › Avisos melhores e app mais rápido** (7 partes, [plano](planos/celular-avisos-melhores.md)). Já na main: "Avisos que não se perdem", "App volta e responde na hora", "Tocar no aviso abre o lugar certo" e "App abre na hora". Em desenvolvimento: "Aviso que diz o que é" (`#165`). Depois: "Aviso some quando já foi respondido" e "Avisar mais cedo quando ele está longe do PC".
+- **Celular › Avisos melhores e app mais rápido** (7 partes, [plano](planos/celular-avisos-melhores.md)). Já na main: "Avisos que não se perdem", "App volta e responde na hora", "Tocar no aviso abre o lugar certo", "App abre na hora" e "Aviso que diz o que é". Em desenvolvimento: "Aviso some quando já foi respondido" (`#162`). Depois: "Aviso some quando já foi respondido" e "Avisar mais cedo quando ele está longe do PC".
 
 A `v0.10.2` saiu em 27/12/2026.
 

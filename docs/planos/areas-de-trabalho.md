@@ -1,6 +1,6 @@
 # Notch › Áreas de trabalho virtuais (parte única)
 
-> **Estado (27/12/2026): parcial.** Planejado e aprovado só como ideia; falta a sonda com duas áreas, implementar e testar no notch real.
+> **Estado (28/12/2026): parcial.** Sonda com duas áreas aprovada (§2.3); em desenvolvimento.
 
 Raiz do repositório: `C:\Projetos\Pessoal\note-setup\`. Os caminhos abaixo são a partir dela. As âncoras arquivo:linha foram conferidas na main em `36e6c10`. Se outra fase entrar antes, procure pelo nome, não pelo número.
 
@@ -54,7 +54,7 @@ $at = 0; for ($i = 0; $i -lt $ids.Length; $i += 16) { if (([BitConverter]::ToStr
 
 Esperado: `total=2 atual=2` e, depois de voltar, `total=2 atual=1`.
 
-**Se não vier assim: parar a fase**, registrar o resultado e não procurar outra chave por tentativa.
+**Resultado (28/12, no Avell): aprovada.** Ao criar: `total=2 atual=2`; seta esquerda: `total=2 atual=1`; seta direita: `total=2 atual=2`; ao fechar a segunda: `total=1 atual=1`. Antes da primeira criação os dois valores não existem; depois de fechar, a lista fica com 1.
 
 ### 2.4 Suposição a conferir no notch real
 

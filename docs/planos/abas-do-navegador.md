@@ -1,6 +1,6 @@
 # Dock › Abas do navegador na prévia (parte única)
 
-> **Estado (27/12/2026): parcial.** Sonda de leitura feita no Opera GX e aprovada; falta conferir a janela privada e a ativação, implementar e testar no notch real.
+> **Estado (28/12/2026): parcial.** Leitura, janela privada e troca de aba aprovadas no Opera GX (§9.1); em desenvolvimento.
 
 Caminhos a partir de `C:\Projetos\Pessoal\note-setup\`. Âncoras conferidas na main em `36e6c10`. Se outra fase entrar antes, procure pelo nome, não pelo número.
 
@@ -465,6 +465,10 @@ const peekTabs = peekApp ? tabsForApp(peekApp, dockTabs.windows) : []
 **9.1 S0, antes da executora (orquestrador com o Gustavo):** script temporário com o leitor do §5.1.
 1. Gustavo abre uma janela privada numa página neutra. O estado dela tem de ser `private` e o da normal `ok`.
 2. Com duas abas neutras numa janela normal, ativar a de trás. O código tem de ser 0. Repetir com a janela minimizada.
+**Resultado (28/12, no Avell): aprovado.** Janela normal `ok` com 2 de 2 abas (102 ms); privada `private` em 3 de 3 leituras, sem devolver aba; ativar deu código 0 e a aba certa, também minimizada.
+   - Minimizada, a ativação troca a aba mas **não** restaura a janela: quem traz para a frente é o foco do host.
+   - Aviso do Opera ("Fechar esta janela?") é uma janela à parte, com dono e classe do Chromium: sai como `private`, sem abas. Não pode virar um grupo na lista.
+   - Janela com 46 abas em vários espaços de trabalho mostrou só as 6 do espaço atual, como esperado. O ajuste nasce **ligado**.
 3. Se **1 falhar**: não há reconhecimento confiável. O ajuste nasce **desligado** e o detalhe vira "Inclui janelas privadas".
 4. Se **2 falhar** (código 3 ou 4): **não fazer a fase**. Simular clique de mouse não é alternativa.
 

@@ -4,7 +4,7 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 ## Fazendo agora
 
-Nada em andamento.
+- **Agora › Lista "Hoje": horário com aviso e foco** (parte 2 de 3, [plano](planos/lista-hoje.md)). Em desenvolvimento (`Hub - notch #160`).
 
 A `v0.10.2` saiu em 27/12/2026.
 
@@ -14,7 +14,7 @@ Só quando o Gustavo pedir, uma de cada vez.
 
 Pedidas em 29/12:
 
-- **Agora › Lista "Hoje"**: horário com aviso e foco (parte 2 de 3) e hábitos com sequência (parte 3 de 3) ([plano](planos/lista-hoje.md)). A parte 1 já está na main.
+- **Agora › Lista "Hoje"**: hábitos com sequência (parte 3 de 3) ([plano](planos/lista-hoje.md)). Depois da parte 2.
 
 ## Travado
 

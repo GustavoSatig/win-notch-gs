@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react'
 import { onHostMessage } from '../lib/bridge'
 import { onSurfaceEvent, queryAnyDoc } from '../lib/surface-docs'
 import type { Mood } from '../lib/moods'
@@ -9,6 +9,7 @@ import { NekoStyleContext, NekoWorkContext } from '../lib/neko-style'
 import { createPresence, STRETCH_WAIT_MS } from '../lib/neko-presence'
 import { demoAccepts, subscribeGesturePlay } from '../lib/neko-gesture-demo'
 import { arrivalChoice, createGreeting, GREETING_KEY } from '../lib/neko-greeting'
+import { playStepped } from '../lib/step-animation'
 
 // Gestos do Neko: um movimento curto, uma vez só (≤ 1 s, só transform e opacity, em styles/neko-gestures.css).
 // "Só nos eventos": na troca de humor (Feliz pulinho, ou pulinho duplo depois de um trabalho longo; Curioso inclina com "!";
@@ -476,7 +477,12 @@ export function useNekoGesture({ mood, glasses, enabled, target, ears, music, pr
     return () => window.clearTimeout(timer)
   }, [on, gestures, due, start])
 
-  return shownGesture(active, enabled, on)
+  const shown = shownGesture(active, enabled, on)
+  // Antes do primeiro desenho com a classe do gesto: as animações dele andam em passos, não nos 240 quadros da tela
+  useLayoutEffect(() => {
+    if (shown && target.current) return playStepped(target.current)
+  }, [shown, target])
+  return shown
 }
 
 /**

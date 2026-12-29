@@ -39,7 +39,7 @@ export default function scenes(ctx) {
   // Antes dos scripts da página: relógio parado, sorteio fixo, contador de rAF, timers longos (≥ 25 s = "de vez em quando")
   // contados e, com __fast, encurtados 100×; com __hold, o fim do gesto (500–1000 ms) espera (para o print no pico)
   let frozen = null
-  const freeze = async (fast = false) => {
+  const freeze = async (fast = false, stepped = false) => {
     if (frozen) return
     const source = `(() => {
       Math.random = () => 0.999;
@@ -62,6 +62,8 @@ export default function scenes(ctx) {
         return id;
       };
       window.clearTimeout = (id) => { window.__long.delete(id); ct(id) };
+      // as fotos param o gesto num ponto: sem Element.getAnimations o app deixa o CSS tocar sozinho (lib/step-animation.ts); document.getAnimations fica
+      if (!${stepped}) Element.prototype.getAnimations = undefined;
       // gestos vistos: cada classe neko-gesture-* que aparece num grupo
       window.__gestures = [];
       new MutationObserver((list) => {
@@ -79,7 +81,7 @@ export default function scenes(ctx) {
     frozen = null
     await call('Emulation.setEmulatedMedia', { features: [] })
   }
-  const run = (fn, fast = false) => async () => { await freeze(fast); try { await fn() } finally { await unfreeze() } }
+  const run = (fn, fast = false, stepped = false) => async () => { await freeze(fast, stepped); try { await fn() } finally { await unfreeze() } }
 
   const at = (ms) => new Date(DAY - ms).toISOString()
   const sess = (id, estado, o = {}) => ({ id, estado, projeto: 'note-setup', titulo: 'Sessão ' + id, mensagem: 'Trabalhando no Neko', prompt: 'faz o neko mexer', inicio: at(120000), atualizado: at(2000), ferramentas: 3, ...o })
@@ -261,6 +263,30 @@ export default function scenes(ctx) {
         console.log(`  gesto ${label}: rodando=${JSON.stringify(during)} raf=${r1 - r0} depois: animações-neko=${left[0]} classes=${left[1]}`)
       }
     }),
+    // Gestos em passos (consumo mínimo): no dock, o pulinho anda pausado pelo relógio (~30 por segundo), chega ao fim no tempo dele e não sobra nada
+    'n4-passos': run(async () => {
+      const ok = (v) => (v ? 'ok' : 'ERRADO')
+      for (const [to, name, ms] of [['done', 'neko-hop', 700], ['waiting', 'neko-tilt', 900]]) {
+        await dockLoad({ settings: withNeko(DOCK, { gestures: 'all' }) })
+        await evaluate(`(() => {
+          const seen = window.__seen = []; const t0 = performance.now();
+          const id = setInterval(() => {
+            const a = document.getAnimations().find((a) => a.animationName === ${JSON.stringify(name)});
+            seen.push(a ? [Math.round(performance.now() - t0), a.playState, Math.round(a.currentTime)] : null);
+            if (performance.now() - t0 > 2500) clearInterval(id);
+          }, 8);
+        })()`)
+        await mood(to)
+        await sleep(2700)
+        const seen = await evaluate('window.__seen')
+        const live = seen.filter(Boolean)
+        const times = [...new Set(live.map((s) => s[2]))]
+        const perSecond = times.length / (ms / 1000)
+        console.log(`  ${name}: pausado e andando pelo relógio:`, ok(live.length > 0 && live.every((s) => s[1] === 'paused') && times.every((v, i) => i === 0 || v > times[i - 1])))
+        console.log(`  ${name}: 15 a 35 passos por segundo:`, ok(perSecond >= 15 && perSecond <= 35), Math.round(perSecond))
+        console.log(`  ${name}: chega ao fim (${ms} ms; o último passo já some da lista) e some:`, ok(times.at(-1) >= ms - 70 && times.at(-1) <= ms && seen.at(-1) === null), times.at(-1))
+      }
+    }, false, true),
     // Pausas: Nenhum, Só nos eventos (sem "de vez em quando"), Modo Jogo, menos movimento, arrasto e painel aberto: nenhum gesto
     'n4-pausas': run(async () => {
       const seen = async (label, fn, settings = withNeko(DOCK, { gestures: 'all' })) => {

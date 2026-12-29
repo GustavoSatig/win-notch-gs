@@ -1,6 +1,6 @@
 # Celular › Avisos que servem para alguma coisa e app mais rápido
 
-> **Estado (29/12/2026): parcial.** Partes 1, 2 e 5 na main desde 29/12; as outras em andamento. Ver `docs/quadro.md`.
+> **Estado (29/12/2026): parcial.** Partes 1, 2, 4 e 5 na main desde 29/12; as outras em andamento. Ver `docs/quadro.md`.
 
 Marcação: **[S]** = suposição, não conferida. O resto foi lido no código ou medido no build atual (`dist/phone`).
 

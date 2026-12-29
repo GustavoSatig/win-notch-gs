@@ -46,7 +46,10 @@ function fakeCaches() {
           map.set(norm(request, false), { body: Buffer.from(await response.arrayBuffer()), status: response.status, statusText: response.statusText, headers: [...response.headers] })
         },
         async keys() {
-          return [...map.keys()]
+          return [...map.keys()].map((url) => new Request(url))
+        },
+        async delete(request) {
+          return map.delete(norm(request, false))
         },
       }
     },
@@ -65,12 +68,12 @@ const js = (body) => new Response(body, { status: 200, headers: { 'Content-Type'
 /** Carrega o sw.js de verdade, já com a versão e a lista de arquivos do build trocadas, num escopo dado */
 function loadShell({ scope = ORIGIN + '/', version = VERSION, files = FILES, fetch, caches = fakeCaches() } = {}) {
   const handlers = {}
-  const calls = { skipWaiting: 0, claim: 0 }
+  const calls = { skipWaiting: 0, claim: 0, update: 0 }
   const self = {
     addEventListener: (type, fn) => (handlers[type] = fn),
     skipWaiting: () => void calls.skipWaiting++,
     clients: { claim: () => void calls.claim++, matchAll: async () => [], openWindow: async () => {} },
-    registration: { scope, showNotification: async () => {} },
+    registration: { scope, showNotification: async () => {}, update: async () => void calls.update++ },
     fetch,
     caches,
   }
@@ -96,7 +99,8 @@ function loadShell({ scope = ORIGIN + '/', version = VERSION, files = FILES, fet
 const text = async (response) => (response ? response.text() : null)
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 
-// ---------- cópia do app: rede primeiro, cache sem rede, nunca /api ----------
+// ---------- cópia do app: sem cópia inteira, rede primeiro; cache sem rede; nunca /api ----------
+// (Estes testes partem de uma cópia que só tem o HTML, ou seja, incompleta: o app não abre dela na hora. A cópia inteira é a seção seguinte.)
 
 test('cópia do app: com rede, abre o app pela rede e guarda a cópia na hora', async () => {
   const sw = loadShell({ fetch: async () => html('NOVO') })
@@ -265,6 +269,142 @@ test('cópia do app: o registro de outro note (escopo ./n/<id>/) e o ambiente se
   const bare = loadShell({ fetch: async () => html('X'), caches: undefined })
   bare.self.caches = undefined
   assert.equal(await bare.request(ORIGIN + '/', { mode: 'navigate' }), null, 'sem CacheStorage o pedido segue sem service worker')
+})
+
+// ---------- cópia do app inteira: abre na hora, confere a rede em segundo plano ----------
+
+const BUILD = ['assets/phone-A1.css', 'assets/phone-B2.js', 'icon-192.png', 'icon-512.png', 'index.html', 'manifest.webmanifest']
+/** Rede de mentira de uma build: o HTML da versão e os outros arquivos com o corpo "codigo" */
+const build = (index, csp) => async (request) => (request.url.endsWith('/') || request.url.endsWith('index.html') ? html(index, csp) : js('codigo'))
+const navigate = (sw, url = ORIGIN + '/') => {
+  const event = { request: { url, method: 'GET', mode: 'navigate' }, responded: null, waits: [], respondWith: (p) => (event.responded = Promise.resolve(p)), waitUntil: (p) => void event.waits.push(p) }
+  sw.handlers.fetch(event)
+  return event
+}
+/** Instala a versão (cópia inteira) e devolve o service worker pronto para abrir o app */
+async function installed(fetch, extra = {}) {
+  const sw = loadShell({ fetch, ...extra })
+  await sw.lifecycle('install')
+  return sw
+}
+
+test('cópia inteira: abre da cópia na hora, mesmo com a rede pendurada sem responder', async () => {
+  const sw = await installed(build('V1'))
+  sw.self.fetch = () => new Promise(() => {}) // a rede nunca responde
+  const event = navigate(sw)
+  const res = await event.responded
+  assert.equal(await text(res), 'V1', 'não esperou a rede (nem os 3 s de antes)')
+  assert.equal(res.headers.get('content-security-policy'), CSP_NOTES)
+  // "/index.html" e "/?x=1" também
+  assert.equal(await text(await navigate(sw, ORIGIN + '/index.html?x=1').responded), 'V1')
+})
+
+test('cópia inteira: a rede é conferida em segundo plano; HTML igual atualiza só o CSP (o connect-src bom não se perde)', async () => {
+  const sw = await installed(build('V1', CSP_NOTES))
+  const other = CSP_BASE + "; connect-src 'self' https://*.tail9999.ts.net https://*.tail9999.ts.net:8443"
+  sw.self.fetch = async () => html('V1', other)
+  const event = navigate(sw)
+  assert.equal(await text(await event.responded), 'V1')
+  await Promise.all(event.waits)
+  assert.equal(sw.calls.update, 0, 'mesma versão: não precisa conferir o sw.js')
+  sw.self.fetch = () => new Promise(() => {})
+  assert.equal((await navigate(sw).responded).headers.get('content-security-policy'), other, 'a cópia ficou com o CSP novo')
+  // HTML igual mas sem connect-src (ponte recém-aberta): fica o CSP bom
+  sw.self.fetch = async () => html('V1', CSP_BASE)
+  const second = navigate(sw)
+  await second.responded
+  await Promise.all(second.waits)
+  sw.self.fetch = () => new Promise(() => {})
+  assert.equal((await navigate(sw).responded).headers.get('content-security-policy'), other)
+})
+
+test('cópia inteira: HTML de OUTRA versão não entra na cópia (não mistura com os arquivos velhos) e pede ao navegador o sw.js novo', async () => {
+  const sw = await installed(build('V1'))
+  sw.self.fetch = async () => html('V2-NOVA')
+  const event = navigate(sw)
+  assert.equal(await text(await event.responded), 'V1', 'o app abre da cópia, sem esperar')
+  await Promise.all(event.waits)
+  assert.equal(sw.calls.update, 1, 'registration.update(): o navegador baixa o sw.js novo, que instala a versão nova inteira')
+  assert.equal(sw.caches.stores.get(sw.cacheName).get(ORIGIN + '/').body.toString(), 'V1', 'a cópia segue inteira e da mesma versão')
+  // update() que falha não derruba nada
+  sw.self.registration.update = async () => Promise.reject(new TypeError('sem rede'))
+  const again = navigate(sw)
+  assert.equal(await text(await again.responded), 'V1')
+  await Promise.all(again.waits)
+})
+
+test('cópia inteira: rede com erro, 404, 502 ou sem rede não muda a cópia nem pede atualização', async () => {
+  const sw = await installed(build('V1'))
+  for (const fetch of [async () => Promise.reject(new TypeError('x')), async () => new Response('erro', { status: 502 }), async () => new Response('nao', { status: 404 }), async () => Response.redirect(ORIGIN + '/outra', 302)]) {
+    sw.self.fetch = fetch
+    const event = navigate(sw)
+    assert.equal(await text(await event.responded), 'V1')
+    await Promise.all(event.waits)
+  }
+  assert.equal(sw.calls.update, 0)
+  assert.equal(sw.caches.stores.get(sw.cacheName).get(ORIGIN + '/').body.toString(), 'V1')
+})
+
+test('cópia incompleta: sem o HTML ou sem algum arquivo da build NÃO abre da cópia; vai pela rede como antes', async () => {
+  for (const missing of [ORIGIN + '/', ORIGIN + '/assets/phone-B2.js', ORIGIN + '/icon-512.png']) {
+    const sw = await installed(build('ANTIGA'))
+    sw.caches.stores.get(sw.cacheName).delete(missing)
+    sw.self.fetch = async () => html('DA-REDE')
+    const event = navigate(sw)
+    assert.equal(await text(await event.responded), 'DA-REDE', 'faltando ' + missing + ': rede primeiro')
+    await Promise.all(event.waits)
+    if (missing !== ORIGIN + '/') assert.equal(sw.caches.stores.get(sw.cacheName).get(ORIGIN + '/').body.toString(), 'DA-REDE', 'e a resposta boa atualiza a cópia')
+  }
+  // incompleta e sem rede: abre do que houver (HTML guardado)
+  const sw = await installed(build('ANTIGA'))
+  sw.caches.stores.get(sw.cacheName).delete(ORIGIN + '/icon-192.png')
+  sw.self.fetch = async () => Promise.reject(new TypeError('x'))
+  assert.equal(await text(await navigate(sw).responded), 'ANTIGA')
+  // sem cópia nenhuma: rede, como hoje (e só então a cópia nasce)
+  const bare = loadShell({ fetch: async () => html('DA-REDE') })
+  assert.equal(await text(await bare.request(ORIGIN + '/', { mode: 'navigate' })), 'DA-REDE')
+  assert.equal(bare.calls.update, 0)
+})
+
+test('versão nova assume sem mistura: instala a build nova inteira, só então apaga a velha, e passa a abrir da nova', async () => {
+  const caches = fakeCaches()
+  const v1 = await installed(build('HTML-V1'), { caches, version: '111111111111' })
+  await v1.lifecycle('activate')
+  // a rede já tem a versão 2; a v1 (ainda aberta) abre da cópia dela e pede o sw.js novo
+  const v2files = FILES
+  const v1open = navigate(v1)
+  v1.self.fetch = build('HTML-V2')
+  assert.equal(await text(await v1open.responded), 'HTML-V1')
+  await Promise.all(v1open.waits)
+  assert.equal(v1.calls.update, 1)
+  assert.equal(v1.caches.stores.get('notch-shell-111111111111').get(ORIGIN + '/').body.toString(), 'HTML-V1')
+  // o navegador instala o sw.js novo: baixa tudo, assume, apaga a cópia velha
+  const v2 = loadShell({ fetch: build('HTML-V2'), caches, version: '222222222222', files: v2files })
+  await v2.lifecycle('install')
+  assert.equal(v2.calls.skipWaiting, 1)
+  assert.ok(caches.stores.has('notch-shell-111111111111') && caches.stores.has('notch-shell-222222222222'), 'durante a instalação cada versão tem a sua cópia')
+  await v2.lifecycle('activate')
+  assert.deepEqual([...caches.stores.keys()], ['notch-shell-222222222222'])
+  v2.self.fetch = () => new Promise(() => {})
+  assert.equal(await text(await navigate(v2).responded), 'HTML-V2', 'agora abre da versão nova, na hora')
+  // instalação da versão nova que falha no meio: a velha continua inteira
+  const caches2 = fakeCaches()
+  const a = await installed(build('A'), { caches: caches2, version: 'aaaaaaaaaaaa' })
+  const b = loadShell({ fetch: async (request) => (request.url.endsWith('B2.js') ? new Response('x', { status: 500 }) : html('B')), caches: caches2, version: 'bbbbbbbbbbbb' })
+  await assert.rejects(b.lifecycle('install'))
+  a.self.fetch = () => new Promise(() => {})
+  assert.equal(await text(await navigate(a).responded), 'A')
+})
+
+test('instalação: arquivo com hash no nome pode vir do cache do navegador (imutável); o resto sempre do servidor', async () => {
+  const requested = []
+  const files = ['assets/phone-Dd1vk3x1.js', 'assets/phone-B_-12345.css', 'assets/semhash.js', 'icon-192.png', 'index.html', 'manifest.webmanifest']
+  const sw = loadShell({ files, fetch: async (request) => (requested.push([new URL(request.url).pathname, request.cache]), request.url.endsWith('.js') || request.url.endsWith('.css') ? js('c') : html('INDEX')) })
+  await sw.lifecycle('install')
+  const modes = Object.fromEntries(requested)
+  assert.equal(modes['/assets/phone-Dd1vk3x1.js'], 'default')
+  assert.equal(modes['/assets/phone-B_-12345.css'], 'default')
+  for (const path of ['/', '/assets/semhash.js', '/icon-192.png', '/manifest.webmanifest']) assert.equal(modes[path], 'reload', path)
 })
 
 // ---------- instalação, versão e limpeza ----------

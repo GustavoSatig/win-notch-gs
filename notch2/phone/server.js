@@ -33,6 +33,7 @@ const path = require('path');
 const { createAuth, sha256, writeJsonAtomic } = require('./auth');
 const { allowedOrigin, cspFor, preflightHeaders } = require('./cors');
 const { createLog } = require('./log');
+const { createStaticFiles } = require('./static-files');
 const { PORT, phonePaths } = require('./paths');
 const { createActions } = require('./actions');
 const { createScreen } = require('./screen');
@@ -179,6 +180,9 @@ function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, no
     log(`primeiro Host recebido: ${kind}`);
   }
 
+  /** Compressão, ETag e Cache-Control dos arquivos do app (static-files.js); nada é lido nem comprimido antes de alguém pedir */
+  const statics = createStaticFiles();
+
   function serveStatic(req, res, pathname) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'metodo' }, { Allow: 'GET, HEAD' });
     let rel;
@@ -206,9 +210,7 @@ function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, no
       return send(res, 404, { error: 'nao-achado' });
     }
     if (!stat.isFile()) return send(res, 404, { error: 'nao-achado' });
-    res.writeHead(200, { 'Content-Type': type, 'Content-Length': stat.size, 'Cache-Control': 'no-cache' });
-    if (req.method === 'HEAD') return res.end();
-    fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
+    statics.send(req, res, { file, stat, rel, ext: path.extname(rel).toLowerCase(), type });
   }
 
   async function api(req, res, pathname) {

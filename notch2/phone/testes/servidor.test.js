@@ -196,6 +196,9 @@ test('estáticos: lista branca, travessia e cabeçalhos', async () => {
     assert.match(home.headers['content-security-policy'], /default-src 'self'/);
     assert.equal(home.headers['x-content-type-options'], 'nosniff');
     assert.equal(home.headers['referrer-policy'], 'no-referrer');
+    assert.equal(home.headers['cache-control'], 'no-cache', 'HTML sempre conferido (o ETag faz a conferência custar um 304)');
+    assert.ok(home.headers['etag']);
+    assert.equal((await request(env.port, { url: '/', headers: { 'If-None-Match': home.headers['etag'] } })).status, 304);
     assert.equal((await request(env.port, { url: '/assets/app.js' })).status, 200);
     for (const u of ['/segredo.txt', '/../fora.html', '/%2e%2e/fora.html', '/assets/%2e%2e/%2e%2e/fora.html', '/assets/..%5c..%5cfora.html', '/%252e%252e/fora.html', '/assets/app.js%00.png', '/nao-existe.js', '/assets/', '/assets/app.js::$DATA']) {
       const r = await request(env.port, { url: u });

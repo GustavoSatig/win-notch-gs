@@ -40,8 +40,12 @@ const SHELL_VERSION = 'dev'
 const SHELL_FILES = ['./']
 const SHELL_PREFIX = 'notch-shell-'
 const SHELL_CACHE = SHELL_PREFIX + SHELL_VERSION
-/** Sem resposta da rede neste tempo, a navegação abre da cópia (a resposta que chegar depois ainda atualiza a cópia) */
+/** Sem cópia inteira, sem resposta da rede neste tempo a navegação abre da cópia que houver (a resposta que chegar depois ainda atualiza a cópia) */
 const NAVIGATION_TIMEOUT_MS = 3000
+/** Com a cópia aberta na hora, a conferência em segundo plano desiste da rede neste tempo (o aparelho pode estar sem sinal) */
+const REVALIDATE_TIMEOUT_MS = 10000
+/** Arquivo com hash do conteúdo no nome (assets/phone-Dd1vk3x1.js): o nome muda quando o conteúdo muda, então o cache do navegador vale sem conferir */
+const HASHED_RE = /(^|\/)assets\/[^/]+-[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+$/
 /** O que um arquivo da build pode ser (o servidor da ponte só serve estas extensões); qualquer outra coisa nunca é guardada */
 const STATIC_FILE_RE = /\.(?:js|css|png|svg|ico|woff2|webmanifest)$/
 /** Busca na cópia: o endereço e o cabeçalho Vary não contam (a ponte serve o mesmo arquivo para todo mundo) */
@@ -126,12 +130,57 @@ function withTimeout(promise, ms) {
   })
 }
 
+/** Chave de cada arquivo da build na cópia desta versão (a raiz é o HTML do app) */
+const shellKeys = () => SHELL_FILES.map((file) => (new URL(file, self.registration.scope).href === shellRoot() ? shellRoot() : assetKey({ url: new URL(file, self.registration.scope).href })))
+
 /**
- * Abrir o app: rede primeiro (a cópia é atualizada a cada resposta boa). Sem rede, com erro da ponte (502 do serve com o PC no ar e
- * a ponte fora, 404...) ou sem resposta em 3 s, abre da cópia; a resposta que chegar depois do prazo ainda atualiza a cópia.
+ * A cópia do HTML, mas só se a cópia da versão estiver INTEIRA (o HTML e todos os arquivos da build). Cópia faltando pedaço (instalação
+ * interrompida, armazenamento limpo pelo sistema) não abre na hora: mostraria um app sem seus arquivos. Devolve null nesse caso.
+ */
+async function completeShell(cache) {
+  if (typeof cache.keys !== 'function') return null
+  const have = new Set((await cache.keys()).map((request) => request.url))
+  if (!shellKeys().every((key) => have.has(key))) return null
+  return (await cache.match(shellRoot(), MATCH)) || null
+}
+
+/** Mesmo corpo? (compara o texto: o HTML do app é pequeno) */
+async function sameBody(a, b) {
+  const [x, y] = await Promise.all([a.text(), b.text()])
+  return x === y
+}
+
+/**
+ * Conferência em segundo plano depois de abrir da cópia: busca o HTML na rede. Corpo IGUAL ao da cópia = mesma versão: só o cabeçalho
+ * (CSP, com o connect-src) pode ter mudado, e a cópia o recebe. Corpo DIFERENTE = versão nova do app: NÃO entra na cópia (misturaria o HTML
+ * novo com os arquivos velhos); pede ao navegador que confira o sw.js, que instala a versão nova inteira e assume (e a página recarrega sozinha).
+ * Sem rede, com erro ou sem resposta: nada muda (a cópia continua valendo).
+ */
+async function revalidateShell(event, cache, current) {
+  const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(REVALIDATE_TIMEOUT_MS) : undefined
+  const fresh = await self.fetch(event.request, signal ? { signal } : undefined).catch(() => null)
+  if (!usable(fresh)) return
+  if (await sameBody(fresh.clone(), current)) await storeShell(cache, fresh)
+  else if (self.registration && typeof self.registration.update === 'function') await self.registration.update().catch(() => {})
+}
+
+/**
+ * Abrir o app: com a cópia inteira, abre dela NA HORA (sem esperar a rede) e confere a rede em segundo plano (revalidateShell).
+ * Sem cópia inteira, é a rede primeiro (networkFirst).
  */
 async function shellResponse(event) {
   const cache = await cacheStorage().open(SHELL_CACHE)
+  const cached = await completeShell(cache)
+  if (!cached) return networkFirst(event, cache)
+  event.waitUntil(revalidateShell(event, cache, cached.clone()).catch(() => {}))
+  return cached
+}
+
+/**
+ * Rede primeiro (a cópia é atualizada a cada resposta boa). Sem rede, com erro da ponte (502 do serve com o PC no ar e
+ * a ponte fora, 404...) ou sem resposta em 3 s, abre da cópia que houver; a resposta que chegar depois do prazo ainda atualiza a cópia.
+ */
+async function networkFirst(event, cache) {
   const network = self.fetch(event.request).then(
     (response) => response,
     () => null,
@@ -173,7 +222,8 @@ async function precacheShell() {
   await Promise.all(
     SHELL_FILES.map(async (file) => {
       const url = new URL(file, self.registration.scope).href
-      const response = await self.fetch(new Request(url, { cache: 'reload' }))
+      // Arquivo com hash no nome pode vir do cache do navegador (imutável: a primeira abertura não baixa o JS duas vezes); o resto sempre do servidor
+      const response = await self.fetch(HASHED_RE.test(new URL(url).pathname) ? new Request(url) : new Request(url, { cache: 'reload' }))
       if (!usable(response)) throw new Error('arquivo do app indisponível')
       if (url === shellRoot()) await storeShell(cache, response)
       else await cache.put(assetKey({ url }), response)

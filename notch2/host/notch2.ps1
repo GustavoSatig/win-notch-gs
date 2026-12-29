@@ -451,6 +451,8 @@ $win.Add_Loaded({
         Start-ClaudeWatchers   # modules.ps1
         $script:stateWatch  = New-Object Notch2.StateWatch($GAME_FLAG, $HEARTBEAT, $win.Dispatcher, [Action]{ Update-ScreenState })
         Initialize-GameAsk   # a FACEIT que já está na frente agora não pergunta (game-ask.ps1)
+        # Longe do PC (sem teclado nem mouse): a vigia só avisa quando muda; o celular cria ou apaga o ausente.ativo (phone.ps1)
+        $script:stateWatch.AwayChanged = [Action]{ try { Sync-PhoneAway } catch { Write-NotchLog "Celular (ausente): $($_.Exception.GetType().Name)" } }
         # Atalho "Notch" com -Reabrir: outra instância gravou reabrir.pedido e espera esta fechar
         $script:reopenWatch = New-Object Notch2.FolderWatch($DATA, 'reabrir.pedido', $false, $win.Dispatcher, [Action]{
             if ([IO.File]::Exists($REOPEN_FLAG)) { Write-NotchLog 'Reabrir: fechando para abrir de novo'; $win.Close() }

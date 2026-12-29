@@ -61,6 +61,52 @@ try {
         Check 'anti-cheat fechou: callback e AnticheatOn falso' @($script:calls, $sw.AnticheatOn) @(2, $false)
     } finally { $sw.Dispose() }
 
+    # ----- StateWatch: ociosidade (Away) e o marcador ausente.ativo -----
+    # Longe e perto pelo limite (AwayAfterS 0 = longe; enorme = perto): a leitura de teclado e mouse é a real, nada é simulado
+    $idle = [Notch2.StateWatch]::SecondsSinceLastInput()
+    Check 'ociosidade: leitura real em segundos (0 ou mais, menos que 49 dias)' @(($idle -ge 0), ($idle -lt 4294967)) @($true, $true)
+    $beatFile = Join-Path $dir 'batimento-ocio'
+    $sw = New-Object Notch2.StateWatch((Join-Path $dir 'jogo-falso.flag'), $beatFile, $disp, [Action]{ })
+    try {
+        Check 'padrões: longe aos 120 s, renovação a cada 10 s, sem marcador' @($sw.AwayAfterS, $sw.AwayRenewS, $sw.AwayMarker) @(120, 10, '')
+        $script:aways = New-Object System.Collections.Generic.List[string]
+        $sw.AwayAfterS = [int]::MaxValue
+        $sw.AwayChanged = [Action]{ $script:aways.Add("$($sw.Away)/$([Threading.Thread]::CurrentThread.ManagedThreadId)") }
+        $ui = [Threading.Thread]::CurrentThread.ManagedThreadId
+        Pump 2500
+        Check 'perto: Away falso e nenhum aviso' @($sw.Away, $script:aways.Count) @($false, 0)
+        $sw.AwayAfterS = 0
+        Pump 3500
+        Check 'longe: um aviso só, na thread da janela, com Away verdadeiro' @($sw.Away, ($script:aways -join ';')) @($true, "True/$ui")
+
+        $marker = Join-Path $dir 'ausente.ativo'
+        $old = { [IO.File]::SetLastWriteTimeUtc($marker, [DateTime]::UtcNow.AddSeconds(-60)) }
+        $age = { ([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($marker)).TotalSeconds }
+        [IO.File]::WriteAllText($marker, ''); & $old
+        $sw.AwayRenewS = 1
+        Pump 2500
+        Check 'sem o caminho a vigia não mexe no arquivo' ((& $age) -gt 55) $true
+        $sw.AwayMarker = $marker
+        Pump 2500
+        Check 'com o caminho e longe: data renovada, arquivo vazio' @(((& $age) -lt 5), ([IO.FileInfo]$marker).Length) @($true, 0)
+        [IO.File]::Delete($marker)
+        Pump 2500
+        Check 'arquivo apagado com o caminho ainda lá: renovar não recria' ([IO.File]::Exists($marker)) $false
+        $sw.AwayMarker = ''
+        [IO.File]::WriteAllText($marker, ''); & $old
+        Pump 2500
+        Check 'caminho esvaziado: não renova mais' ((& $age) -gt 55) $true
+
+        # caminho impossível: o erro fica na parte da ociosidade, o resto da vigia segue
+        $sw.AwayMarker = 'Z:\pasta-que-nao-existe\a|b'
+        [IO.File]::Delete($beatFile)
+        Pump 6500
+        Check 'caminho ruim não derruba a vigia: o batimento continua' ([IO.File]::Exists($beatFile)) $true
+        $sw.AwayAfterS = [int]::MaxValue
+        Pump 2500
+        Check 'voltou: segundo aviso, Away falso' @($sw.Away, $script:aways.Count, $script:aways[1]) @($false, 2, "False/$ui")
+    } finally { $sw.Dispose() }
+
     # ----- Espiã: callback do TaskbarCreated pelo dispatcher -----
     $spy = [Notch2.TraySpy.Spy]
     Add-Type -Namespace T -Name Msg -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern uint RegisterWindowMessage(string s); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);'

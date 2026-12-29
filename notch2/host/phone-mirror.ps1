@@ -17,7 +17,7 @@ $PHONE_WATCH_TYPES  = @('deviceWatch', 'audioWatch', 'btWatch', 'dockerWatch', '
 $PHONE_MIRROR_MSG_MAX  = 900000     # mensagem maior que isto fica fora do espelho (o lote tem 1 MB)
 $PHONE_MIRROR_IMG_MAX  = 32         # imagens guardadas (as mais antigas saem)
 $PHONE_MIRROR_LEASE_S  = 30         # espelho.ativo mais velho que isto = ninguém olhando
-$PHONE_MIRROR_IDLE_S   = 5          # reserva sem ninguém olhando: confere o marcador a cada tanto (o vigia de pasta já acorda na hora)
+$PHONE_MIRROR_IDLE_S   = 30         # reserva sem ninguém olhando: confere o marcador a cada tanto (o vigia de pasta já acorda na hora)
 $PHONE_MIRROR_UI_MAX   = 16384      # tamanho máximo de um pedido do celular (interface\<id>.json)
 $PHONE_MIRROR_UI_AGE_S = 10         # pedido do celular mais velho que isto é descartado
 $PHONE_QUEUE_TEXT_MAX  = 2000       # tamanho máximo de um prompt da fila vindo do celular (no PC vale 8000)
@@ -167,7 +167,7 @@ function Send-PhoneMirrorBatches($source, [bool]$reset) {
     if ($group.Count -gt 0 -or ($reset -and $first)) { Write-PhoneMirrorBatch $group.ToArray() ($reset -and $first) }
 }
 
-# O timer de 250 ms só roda com o marcador vivo (alguém olhando) e fora do sono; sem celular olhando para (a reserva de 5 s e o vigia do marcador religam)
+# O timer de 250 ms só roda com o marcador vivo (alguém olhando) e fora do sono; sem celular olhando para (a reserva de 30 s e o vigia do marcador religam)
 function Sync-PhoneMirrorTimer {
     if (-not $script:phoneMirrorOn) { return }
     $awake = ([string]$script:sleepLevel -eq '') -or ([string]$script:sleepLevel -eq 'awake')
@@ -175,7 +175,7 @@ function Sync-PhoneMirrorTimer {
     elseif (-not $script:phoneMirrorLive -and $script:phoneMirrorTimer.IsEnabled) { $script:phoneMirrorTimer.Stop() }
 }
 
-# Lê o marcador, limpa lote velho, ajusta os vigias do celular e liga ou desliga o timer de 250 ms (vigia de pasta, reserva de 5 s e o próprio tique)
+# Lê o marcador, limpa lote velho, ajusta os vigias do celular e liga ou desliga o timer de 250 ms (vigia de pasta, reserva de 30 s e o próprio tique)
 function Update-PhoneMirrorState {
     if (-not $script:phoneMirrorOn) { return }
     try { Update-PhoneMirrorLease; Clear-PhoneMirrorOld; Sync-PhoneWatches; Sync-PhoneMirrorTimer }
@@ -350,7 +350,7 @@ function Sync-PhoneMirror {
             $script:phoneMirrorWatch = New-Object Notch2.FolderWatch($PHONE_INTERFACE, '*.json', $false, $win.Dispatcher, [Action]{ Invoke-PhoneUiPass })
             [IO.File]::WriteAllText($PHONE_MIRROR_ON, '')
             $script:phoneMirrorOn = $true
-            # sem celular olhando não há timer de 250 ms: o vigia do marcador e a reserva de 5 s ligam quando ele aparecer
+            # sem celular olhando não há timer de 250 ms: o vigia do marcador e a reserva de 30 s ligam quando ele aparecer
             if ($win -and ('Notch2.FolderWatch' -as [type])) {
                 try { $script:phoneMirrorLeaseWatch = New-Object Notch2.FolderWatch($PHONE_DIR, 'espelho.ativo', $false, $win.Dispatcher, [Action]{ Update-PhoneMirrorState }) } catch { Write-NotchLog "Celular (vigia do espelho): $($_.Exception.GetType().Name)" }
             }

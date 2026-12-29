@@ -14,7 +14,7 @@ $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
 if (-not $nodeCmd) { Write-Host 'FALHA: o node não está no PATH'; exit 1 }
 
 # ----- o que o notch2.ps1 daria de pronto (falsos) -----
-Add-Type -AssemblyName WindowsBase, PresentationCore, PresentationFramework
+Add-Type -AssemblyName WindowsBase, PresentationCore, PresentationFramework, System.Drawing
 $DATA = (New-Item -ItemType Directory -Force -Path (Join-Path ([IO.Path]::GetTempPath()) ("notch-celular-teste-" + [guid]::NewGuid().ToString('N').Substring(0, 8)))).FullName
 $ROOT = Split-Path $HOST_DIR -Parent
 $win = $null
@@ -29,6 +29,9 @@ function Test-Capability([string]$name) { [bool]$script:caps[$name] }
 $script:fakeNode = $nodeCmd.Source
 function Find-NodeExe { $script:fakeNode }
 $script:notchSettings = @{ celular = @{ ligado = $false } }
+# tipos do host carregados antes, na mesma ordem do notch2.ps1 (a vigia da ociosidade é o StateWatch do watchers.cs)
+Add-Type -Namespace Notch2 -Name Native -MemberDefinition ([IO.File]::ReadAllText((Join-Path $HOST_DIR 'native.cs')))
+. (Join-Path $HOST_DIR 'cs-bundle.ps1')
 . (Join-Path $HOST_DIR 'phone.ps1')
 $PHONE_SERVER = Join-Path $PSScriptRoot 'fakes\ponte-falsa.js'   # a ponte falsa no lugar da de verdade
 $PHONE_INDEX = $PHONE_SERVER                                       # "interface buildada" de mentira (só precisa existir)
@@ -40,10 +43,10 @@ function Wait-Until([scriptblock]$cond, [int]$maxMs = 8000) {
     [bool](& $cond)
 }
 function Pump { Update-Phone }
-# Lê um arquivo que a ponte falsa pode estar gravando ou trocando agora (leitura compartilhada). Sumiu no meio (estado.tmp) = texto vazio
-function Read-Shared([string]$path) {
+# Lê um arquivo que a ponte falsa pode estar gravando ou trocando agora (leitura compartilhada). Sumiu no meio (estado.tmp) = texto vazio; nasceu no meio = tenta de novo
+function Read-Shared([string]$path, [int]$tries = 5) {
     try { $fs = New-Object IO.FileStream($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)) }
-    catch { if ([IO.File]::Exists($path)) { throw }; return '' }
+    catch { if (-not [IO.File]::Exists($path)) { return '' }; if ($tries -le 1) { throw }; Start-Sleep -Milliseconds 20; return (Read-Shared $path ($tries - 1)) }
     try { (New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8)).ReadToEnd() } finally { $fs.Dispose() }
 }
 function Received { @((Read-Shared (Join-Path $PHONE_DIR 'falso-recebidos.jsonl')) -split "`n" | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json }) }
@@ -71,8 +74,7 @@ Check 'ligado: url do serve' (Last-Phone).state.url 'https://maquina.falsa.ts.ne
 Check 'sem tela aberta: sem pareamento' ($null -eq (Last-Phone).state.pairing) $true
 
 # ----- 3b. reserva de 15 s e o estado.json lido uma vez por chamada -----
-Check 'reserva do Update-Phone: 15 s (o vigia do estado.json acorda na hora)' $PHONE_TICK_S 15
-Check '$phoneTimer anda de 5 em 5 s (confere a ociosidade; a cada 3 passos faz o Update-Phone)' $script:phoneTimer.Interval.TotalSeconds 5
+Check 'reserva do $phoneTimer: 15 s (o vigia do estado.json acorda na hora)' @($PHONE_TICK_S, $script:phoneTimer.Interval.TotalSeconds) @(15, 15)
 $script:readOriginal = (Get-Command Read-PhoneState).ScriptBlock
 $script:stateReads = 0
 function Read-PhoneState { $script:stateReads++; & $script:readOriginal }
@@ -253,109 +255,146 @@ Check 'push: convive com a bateria' @($d[0].push, $d[0].battery.level) @('lost',
 Check 'push: nenhum endpoint nem chave na mensagem' ($script:lastBatteryJson -match 'endpoint|p256dh|auth|token') $false
 $script:notchSettings.celular.ligado = $false
 
-# ----- 14. longe do PC (celular\ausente.ativo) -----
-# A leitura da ociosidade é trocada por uma falsa (nunca se simula teclado nem mouse); o resto é o código de verdade
-Check 'idle.cs: o tipo carregou' ([bool]('Notch2.Idle.Input' -as [type])) $true
-$real = Get-PhoneIdleSeconds
-Check 'idle.cs: leitura real em segundos (0 ou mais, menos que 49 dias)' @(($real -ge 0), ($real -lt 4294967)) @($true, $true)
-Check 'marcador: fica na pasta do celular com o nome certo' @(((Split-Path $PHONE_AWAY_ON -Parent) -ceq $PHONE_DIR), (Split-Path $PHONE_AWAY_ON -Leaf)) @($true, 'ausente.ativo')
-$script:realIdle = (Get-Command Get-PhoneIdleSeconds).ScriptBlock
-$script:fakeIdle = 0
-function Get-PhoneIdleSeconds { $script:fakeIdle }
-foreach ($case in @(@(-1, $false), @(0, $false), @(119.9, $false), @(120, $true), @(121, $true), @(99999, $true))) {
-    $script:fakeIdle = $case[0]
-    Check "Test-PhoneAway: parado $($case[0]) s = longe $($case[1])" (Test-PhoneAway) $case[1]
+# ----- 14. longe do PC (celular\ausente.ativo): as regras do host, com uma vigia falsa -----
+# A vigia falsa anota se o arquivo existia quando recebeu o caminho e quando ele foi esvaziado (nunca se simula teclado nem mouse)
+$fakeWatch = New-Object psobject -Property @{ Away = $false; Path = ''; GivenWithFile = $null; ClearedWithFile = $null }
+$fakeWatch | Add-Member -MemberType ScriptProperty -Name AwayMarker -Value { $this.Path } -SecondValue {
+    param($v)
+    if ($v) { $this.GivenWithFile = [IO.File]::Exists($PHONE_AWAY_ON) }
+    elseif ($this.Path) { $this.ClearedWithFile = [IO.File]::Exists($PHONE_AWAY_ON) }
+    $this.Path = [string]$v
 }
+$script:stateWatch = $fakeWatch
 $fresh = { [IO.File]::Exists($PHONE_AWAY_ON) }
 $age = { ([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($PHONE_AWAY_ON)).TotalSeconds }
+Check 'marcador: fica na pasta do celular com o nome certo' @(((Split-Path $PHONE_AWAY_ON -Parent) -ceq $PHONE_DIR), (Split-Path $PHONE_AWAY_ON -Leaf)) @($true, 'ausente.ativo')
 
-# celular desligado: nada de marcador, mesmo parado há muito tempo
+# celular desligado: nada de marcador, mesmo longe
 $script:notchSettings.celular.ligado = $false
-$script:fakeIdle = 500
+$fakeWatch.Away = $true
 Sync-Phone
 Sync-PhoneAway
-Check 'desligado: sem marcador mesmo parado há 500 s' (& $fresh) $false
+Check 'desligado: sem marcador e sem caminho na vigia, mesmo longe' @((& $fresh), $fakeWatch.AwayMarker) @($false, '')
 
-# ligado: um marcador velho de outra execução é apagado na partida
+# ligar: um marcador velho de outra execução é apagado
 [IO.File]::WriteAllText($PHONE_AWAY_ON, '')
-$script:fakeIdle = 5
+$fakeWatch.Away = $false
 $script:notchSettings.celular.ligado = $true
 Sync-Phone
-Check 'ligar: marcador velho (de outra execução) apagado' (& $fresh) $false
+Check 'ligar (perto): marcador velho de outra execução apagado' @((& $fresh), $fakeWatch.AwayMarker) @($false, '')
 $null = Wait-Until { [IO.File]::Exists($PHONE_STATE) }
 
-# mexendo no PC: sem marcador
+# ligar já longe do PC: a vigia só avisa quando muda, então o próprio Sync-Phone confere
+$script:notchSettings.celular.ligado = $false
+Sync-Phone
+$fakeWatch.Away = $true
+$script:notchSettings.celular.ligado = $true
+Sync-Phone
+Check 'ligar já longe: marcador criado e caminho entregue' @((& $fresh), ($fakeWatch.AwayMarker -ceq $PHONE_AWAY_ON)) @($true, $true)
+$script:notchSettings.celular.ligado = $false
+Sync-Phone
+Check 'desligar: marcador apagado e caminho esvaziado ANTES de apagar' @((& $fresh), $fakeWatch.AwayMarker, $fakeWatch.ClearedWithFile) @($false, '', $true)
 Sync-PhoneAway
-Check 'perto (parado 5 s): sem marcador' (& $fresh) $false
-$script:fakeIdle = 119
-Sync-PhoneAway
-Check 'parado 119 s: ainda sem marcador' (& $fresh) $false
+Check 'desligado: um aviso atrasado da vigia não recria o marcador' (& $fresh) $false
 
-# parou de mexer: marcador vazio, com log só do evento
-$before = $script:logLines.Count
-$script:fakeIdle = 125
+# ligado e perto
+$fakeWatch.Away = $false
+$script:notchSettings.celular.ligado = $true
+Sync-Phone
 Sync-PhoneAway
-Check 'parado 125 s: marcador criado' (& $fresh) $true
+Check 'perto: sem marcador' (& $fresh) $false
+
+# parou de mexer (a vigia avisou): marcador vazio, caminho entregue só depois de criado, log só do evento
+$fakeWatch.GivenWithFile = $null
+$before = $script:logLines.Count
+$fakeWatch.Away = $true
+Sync-PhoneAway
+Check 'longe: marcador criado' (& $fresh) $true
 Check 'marcador: vazio (nenhum dado vai por ele)' ([IO.FileInfo]$PHONE_AWAY_ON).Length 0
+Check 'caminho entregue à vigia só depois de o arquivo existir' @(($fakeWatch.AwayMarker -ceq $PHONE_AWAY_ON), $fakeWatch.GivenWithFile) @($true, $true)
 Check 'log: só o evento, sem nome nem caminho' @($script:logLines | Select-Object -Skip $before) @('Celular: longe do PC, aviso mais cedo ligado')
 
-# a data do marcador é regravada a cada 10 s (a ponte e o hook ignoram marcador sem renovação há 30 s)
+# marcador que já existe (sobrou de algum jeito) sai com a data nova
 [IO.File]::SetLastWriteTimeUtc($PHONE_AWAY_ON, [DateTime]::UtcNow.AddSeconds(-60))
-$script:phoneAwayRenew = [DateTime]::UtcNow.AddSeconds(-4)
 Sync-PhoneAway
-Check 'renovação: dentro dos 10 s não regrava a data' ((& $age) -gt 55) $true
-$script:phoneAwayRenew = [DateTime]::UtcNow.AddSeconds(-11)
-Sync-PhoneAway
-Check 'renovação: passados 10 s regrava a data' ((& $age) -lt 5) $true
-Check 'renovação: continua vazio' ([IO.FileInfo]$PHONE_AWAY_ON).Length 0
+Check 'longe com o arquivo já lá: data renovada' ((& $age) -lt 5) $true
 
 # voltou a mexer: apaga
-$script:fakeIdle = 0.4
+$fakeWatch.ClearedWithFile = $null
+$before = $script:logLines.Count
+$fakeWatch.Away = $false
 Sync-PhoneAway
-Check 'voltou a mexer: marcador apagado' (& $fresh) $false
+Check 'voltou a mexer: marcador apagado, caminho esvaziado antes' @((& $fresh), $fakeWatch.AwayMarker, $fakeWatch.ClearedWithFile) @($false, '', $true)
+Check 'log: voltou' @($script:logLines | Select-Object -Skip $before) @('Celular: de volta ao PC, aviso mais cedo desligado')
 Sync-PhoneAway
 Check 'sem marcador e perto: nada a fazer' (& $fresh) $false
 
 # pasta sem a permissão segura: o marcador não nasce
 function Test-ApiFolders($dirs) { 'insegura' }
-$script:fakeIdle = 300
+$fakeWatch.Away = $true
 Sync-PhoneAway
-Check 'pasta insegura: sem marcador' (& $fresh) $false
+Check 'pasta insegura: sem marcador e sem caminho na vigia' @((& $fresh), $fakeWatch.AwayMarker) @($false, '')
 Remove-Item function:Test-ApiFolders
 Sync-PhoneAway
 Check 'pasta segura de novo: marcador criado' (& $fresh) $true
 
-# o passo do $phoneTimer: confere a ociosidade a cada passo e roda o Update-Phone a cada 3
-$script:realUpdate = (Get-Command Update-Phone).ScriptBlock
-$script:updates = 0
-function Update-Phone { $script:updates++ }
-$script:phoneSteps = 0
-$script:fakeIdle = 0
-Step-Phone
-Check 'passo 1: confere a ociosidade (voltou a mexer: marcador some), sem Update-Phone' @((& $fresh), $script:updates) @($false, 0)
-$script:fakeIdle = 400
-Step-Phone
-Check 'passo 2: parou de novo, marcador volta, sem Update-Phone' @((& $fresh), $script:updates) @($true, 0)
-Step-Phone
-Check 'passo 3: Update-Phone roda (a cada 15 s)' $script:updates 1
-for ($i = 0; $i -lt 6; $i++) { Step-Phone }
-Check 'mais 6 passos: mais 2 Update-Phone' $script:updates 3
-Set-Item -Path function:Update-Phone -Value $script:realUpdate
+# sair do notch apaga o marcador e solta a vigia; um aviso atrasado não recria
+$fakeWatch.ClearedWithFile = $null
+Stop-Phone
+Check 'Stop-Phone: marcador apagado, caminho esvaziado antes' @((& $fresh), $fakeWatch.AwayMarker, $fakeWatch.ClearedWithFile) @($false, '', $true)
+Sync-PhoneAway
+Check 'depois do Stop-Phone o marcador não volta' (& $fresh) $false
 
-# desligar o celular apaga o marcador (mesmo parado há muito tempo)
-$script:notchSettings.celular.ligado = $false
-Sync-Phone
-Check 'desligar: marcador apagado' (& $fresh) $false
-Check 'desligado: o passo não recria o marcador' ((Step-Phone), (& $fresh))[1] $false
-
-# sair do notch apaga o marcador
-$script:notchSettings.celular.ligado = $true
+# sem a vigia (não abriu): nada acontece e nada quebra
+$script:stateWatch = $null
 Sync-Phone
 Sync-PhoneAway
-Check 'ligado de novo e parado: marcador criado' (& $fresh) $true
+Check 'sem vigia: sem marcador' (& $fresh) $false
 Stop-Phone
-Check 'Stop-Phone: marcador apagado' (& $fresh) $false
-Set-Item -Path function:Get-PhoneIdleSeconds -Value $script:realIdle
+
+# ----- 15. a mesma corrente com o StateWatch de verdade, ligado como no notch2.ps1 -----
+# Longe e perto pelo limite (AwayAfterS 0 = longe; enorme = perto): a leitura de teclado e mouse é a real, nada é simulado
+function Pump-Ui([int]$ms) {
+    $end = [DateTime]::UtcNow.AddMilliseconds($ms)
+    while ([DateTime]::UtcNow -lt $end) {
+        $f = New-Object System.Windows.Threading.DispatcherFrame
+        [void][System.Windows.Threading.Dispatcher]::CurrentDispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [Action]{ $f.Continue = $false })
+        [System.Windows.Threading.Dispatcher]::PushFrame($f)
+        Start-Sleep -Milliseconds 50
+    }
+}
+function Wait-Ui([scriptblock]$cond, [int]$maxMs = 6000) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while (-not (& $cond) -and $sw.ElapsedMilliseconds -lt $maxMs) { Pump-Ui 100 }
+    [bool](& $cond)
+}
+$notchText = [IO.File]::ReadAllText((Join-Path $HOST_DIR 'notch2.ps1'))
+Check 'notch2.ps1 liga o aviso da vigia no Sync-PhoneAway' ($notchText -match '\$script:stateWatch\.AwayChanged = \[Action\]\{ try \{ Sync-PhoneAway \}') $true
+$vigia = New-Object Notch2.StateWatch((Join-Path $DATA 'jogo-falso.flag'), (Join-Path $DATA 'batimento-falso'), [System.Windows.Threading.Dispatcher]::CurrentDispatcher, [Action]{ })
+try {
+    $vigia.AwayAfterS = [int]::MaxValue
+    $vigia.AwayRenewS = 1
+    $vigia.AwayChanged = [Action]{ Sync-PhoneAway }
+    $script:stateWatch = $vigia
+    Sync-Phone
+    Pump-Ui 1500
+    Check 'vigia real, perto: sem marcador' @($vigia.Away, (& $fresh)) @($false, $false)
+    $vigia.AwayAfterS = 0
+    Check 'vigia real, longe: o host cria o marcador' (Wait-Ui { [IO.File]::Exists($PHONE_AWAY_ON) }) $true
+    Check 'vigia real: recebeu o caminho' ($vigia.AwayMarker -ceq $PHONE_AWAY_ON) $true
+    [IO.File]::SetLastWriteTimeUtc($PHONE_AWAY_ON, [DateTime]::UtcNow.AddSeconds(-60))
+    Check 'vigia real: renova a data sozinha' (Wait-Ui { (& $age) -lt 5 }) $true
+    Check 'vigia real: continua vazio' ([IO.FileInfo]$PHONE_AWAY_ON).Length 0
+    $vigia.AwayAfterS = [int]::MaxValue
+    Check 'vigia real, voltou: o host apaga o marcador' (Wait-Ui { -not [IO.File]::Exists($PHONE_AWAY_ON) }) $true
+    Check 'vigia real: caminho esvaziado' $vigia.AwayMarker ''
+    Pump-Ui 2200
+    Check 'vigia real: nada recria o marcador depois' (& $fresh) $false
+} finally {
+    Stop-Phone
+    $script:stateWatch = $null
+    $vigia.Dispose()
+}
 
 Stop-Phone
 Remove-Item $DATA -Recurse -Force -ErrorAction SilentlyContinue

@@ -184,7 +184,7 @@ Clear-Batches
 Check 'o log do host nunca leva o texto da fila' (($script:logLines -join "`n") -match 'SEGREDO-FILA') $false
 foreach ($f in @([IO.Directory]::GetFiles($PHONE_INTERFACE))) { [IO.File]::Delete($f) }
 
-# 9c. o timer de 250 ms só roda com o marcador vivo (e fora do sono); sem celular olhando só a reserva de 5 s e o vigia do marcador
+# 9c. o timer de 250 ms só roda com o marcador vivo (e fora do sono); sem celular olhando só a reserva de 30 s e o vigia do marcador
 function New-FakeTimer {
     $t = New-Object psobject -Property @{ IsEnabled = $false; Starts = 0; Stops = 0 }
     $t | Add-Member -MemberType ScriptMethod -Name Start -Value { $this.IsEnabled = $true; $this.Starts++ }
@@ -192,7 +192,7 @@ function New-FakeTimer {
     $t
 }
 $realTimer = $script:phoneMirrorTimer
-Check 'reserva sem ninguém olhando: 5 s' $script:phoneMirrorIdleTimer.Interval.TotalSeconds 5
+Check 'reserva sem ninguém olhando: 30 s' $script:phoneMirrorIdleTimer.Interval.TotalSeconds 30
 Check 'timer do espelho: 250 ms' $realTimer.Interval.TotalMilliseconds 250
 $script:phoneMirrorTimer = New-FakeTimer
 $script:phoneMirrorOn = $true

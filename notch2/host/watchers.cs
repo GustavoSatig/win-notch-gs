@@ -175,6 +175,54 @@ namespace Notch2 {
         private static string ReadDisplayKey() {
             return GetSystemMetrics(76) + "," + GetSystemMetrics(77) + "," + GetSystemMetrics(78) + "," + GetSystemMetrics(79) + "," + GetSystemMetrics(80) + "," + GetSystemMetrics(0) + "x" + GetSystemMetrics(1);
         }
+        // ---------- Ociosidade: o Gustavo está longe do PC? (celular\ausente.ativo, phone.ps1) ----------
+        // Contador que o Windows já mantém (GetLastInputInfo): só leitura, nada de gancho de teclado nem de entrada simulada
+        [StructLayout(LayoutKind.Sequential)] private struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+        [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
+        /// <summary>Segundos desde o último teclado ou mouse; -1 se o Windows não respondeu.
+        /// Os dois contadores são de 32 bits em milissegundos e dão a volta juntos (a cada ~49 dias): a conta sem sinal acerta a diferença</summary>
+        public static double SecondsSinceLastInput() {
+            LASTINPUTINFO info = new LASTINPUTINFO();
+            info.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
+            if (!GetLastInputInfo(ref info)) return -1;
+            return unchecked((uint)Environment.TickCount - info.dwTime) / 1000.0;
+        }
+        /// <summary>Sem teclado nem mouse há tantos segundos = longe do PC</summary>
+        public volatile int AwayAfterS = 120;
+        /// <summary>Enquanto longe, a data do marcador é regravada a cada tantos segundos (a ponte e o hook ignoram marcador sem renovação há 30 s)</summary>
+        public volatile int AwayRenewS = 10;
+        private volatile bool away;
+        /// <summary>Verdadeiro enquanto o PC está sem teclado nem mouse há AwayAfterS. Sem leitura = falso (perto)</summary>
+        public bool Away { get { return away; } }
+        /// <summary>Chamada na thread da janela só quando Away muda</summary>
+        public volatile Action AwayChanged;
+        private readonly object awayLock = new object();
+        private string awayMarker = "";
+        private DateTime awayRenewed;
+        /// <summary>Marcador que a vigia renova enquanto Away; vazio = nada. O host só entrega o caminho depois de criar o arquivo e esvazia antes de apagar.
+        /// A escrita espera a renovação em andamento acabar: a renovação abre o arquivo sem deixar apagar</summary>
+        public string AwayMarker {
+            get { lock (awayLock) return awayMarker; }
+            set { lock (awayLock) { awayMarker = value ?? ""; awayRenewed = DateTime.UtcNow; } }
+        }
+        // Erro aqui não pode derrubar o resto da vigia (batimento, tela cheia, anti-cheat): tudo dentro do próprio try
+        private void TickAway() {
+            try {
+                double idle = SecondsSinceLastInput();
+                bool now = idle >= 0 && idle >= AwayAfterS;
+                if (now != away) {
+                    away = now;
+                    Action changed = AwayChanged;
+                    if (changed != null) dispatcher.BeginInvoke(changed);
+                }
+                if (!now) return;
+                lock (awayLock) {
+                    if (awayMarker.Length == 0 || Math.Abs((DateTime.UtcNow - awayRenewed).TotalSeconds) < AwayRenewS) return;
+                    awayRenewed = DateTime.UtcNow;
+                    File.SetLastWriteTimeUtc(awayMarker, DateTime.UtcNow);   // só muda a data: arquivo apagado dá erro, nunca é recriado
+                }
+            } catch { }
+        }
         public StateWatch(string gameFlag, string heartbeat, Dispatcher dispatcher, Action onChange) {
             this.gameFlag = gameFlag; this.heartbeat = heartbeat; this.dispatcher = dispatcher; this.onChange = onChange;
             GameOn = File.Exists(gameFlag);
@@ -188,6 +236,7 @@ namespace Notch2 {
         private void Beat() { if (stopped) return; try { File.WriteAllText(heartbeat, DateTime.Now.ToString("o")); } catch { } }
         private void Tick() {
             if (++ticks % 5 == 0 && BeatOn) Beat();
+            TickAway();   // antes da saída cedo abaixo: tem aviso próprio (AwayChanged)
             int s;
             // 2 = app em tela cheia, 3 = jogo Direct3D em tela cheia exclusiva, 4 = modo apresentação
             bool fs = SHQueryUserNotificationState(out s) == 0 && (s == 2 || s == 3 || s == 4);

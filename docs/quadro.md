@@ -12,11 +12,11 @@ A `v0.10.2` saiu em 27/12/2026.
 
 Só quando o Gustavo pedir, uma de cada vez.
 
-Pedidas em 29/12, em planejamento:
+Pedidas em 29/12:
 
-- **Música › Progresso em onda e capa como disco.**
-- **Aparência › Temas de cores**: conjuntos prontos só de cores, sem papel de parede.
-- **Agora › Lista "Hoje"**: tarefas do dia e hábitos com sequência.
+- **Música › Progresso em onda e capa como disco** ([plano](planos/musica-onda-disco.md)). Pronto para desenvolver.
+- **Aparência › Temas de cores**: conjuntos prontos só de cores, sem papel de parede ([plano](planos/temas-de-cores.md)). Pronto para desenvolver.
+- **Agora › Lista "Hoje"**: tarefas do dia, horário com aviso e hábitos com sequência, em 3 partes ([plano](planos/lista-hoje.md)). Começa depois do Controle compacto.
 
 ## Travado
 

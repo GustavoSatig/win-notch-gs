@@ -53,6 +53,8 @@ export const ACCENT_COLORS: { label: string; color: string }[] = [
   { label: 'Gelo', color: '#7DD3FC' },
   { label: 'Rosa', color: '#F472B6' },
   { label: 'Verde', color: '#34D399' },
+  { label: 'Rosé', color: '#F2B8A8' },
+  { label: 'Sakura', color: '#F9A8D4' },
 ]
 
 // ---------- Contraste ----------

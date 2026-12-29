@@ -4,7 +4,6 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 ## Fazendo agora
 
-- **Aparência › Temas de cores**: conjuntos prontos só de cores, sem papel de parede ([plano](planos/temas-de-cores.md)). Em desenvolvimento (`Hub - notch #158`).
 - **Agora › Lista "Hoje": tarefas** (parte 1 de 3, [plano](planos/lista-hoje.md)). Em desenvolvimento (`Hub - notch #159`).
 
 A `v0.10.2` saiu em 27/12/2026.
@@ -68,6 +67,7 @@ Testes que só você faz. A data é a do registro no `LOG.md`. Tudo aqui já est
 - Abas do Opera na prévia do dock ([plano](planos/abas-do-navegador.md)): parar o mouse no Opera e clicar numa aba, também com a janela minimizada; janela privada não aparece; com a FACEIT ou o Modo Jogo ligado, a prévia volta a ser a de antes (29/12, já na main, ainda sem versão).
 - Aba Controle compacta ([plano](planos/controle-compacto.md)): abrir pelo notch e pelo dock, esconder e mostrar itens, entrar em Som e voltar; o painel não pode fechar sozinho (29/12, já na main, ainda sem versão).
 - Música com onda e disco ([plano](planos/musica-onda-disco.md)): Spotify e YouTube; clicar e arrastar na onda; ver se a capa do Spotify fica centrada no disco (29/12, já na main, ainda sem versão).
+- Temas de cores ([plano](planos/temas-de-cores.md)): passar por Rosé, Sakura, Oceano e Uva em Ajustes › Aparência › Estilo e dizer qual fica e qual sai (29/12, já na main, ainda sem versão).
 - Aba Controle com a GPU lida pelo NVML, YouTube em F11, CS2 sem FACEIT (com o FPS) e o relógio do dock sem segundos em jogo (21/12).
 - Uma pergunta do Claude no uso real e a resposta pelo teclado durante o CS2 (24/12).
 - Levar os ajustes do Avell para o ThinkPad (24/12).

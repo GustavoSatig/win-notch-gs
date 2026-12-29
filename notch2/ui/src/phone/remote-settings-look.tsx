@@ -3,7 +3,7 @@ import { Check } from 'lucide-react'
 import { can } from '../lib/capabilities'
 import { MOODS, MOOD_ORDER } from '../lib/moods'
 import { BUILTIN_SKINS } from '../lib/neko-skins'
-import { ACCENT_SWATCHES, BACKGROUND_SWATCHES, STYLE_PRESETS, gradientTop, isSolid, presetOf, surfaceFor } from '../lib/style'
+import { ACCENT_SWATCHES, BACKGROUND_SWATCHES, STYLE_PRESETS, gradientTop, isSolid, presetOf, presetSwatch, surfaceFor } from '../lib/style'
 import type { ClosedItems, GlowStrength, NekoGestures, StyleSettings, SurfaceStyle } from '../lib/settings'
 import { ChoiceRow, ToggleRow, type PageProps } from './remote-settings-pages'
 
@@ -109,11 +109,12 @@ export function StylePage({ settings, caps, locked, change }: PageProps) {
               onClick={() => saveSide(p.surface)}
               className={`flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold transition active:scale-[0.97] disabled:opacity-40 ${preset === p.id ? 'bg-emerald-400 text-black' : 'bg-white/10 text-white/85 ring-1 ring-white/15'}`}
             >
-              <span aria-hidden="true" className="size-4 rounded-full ring-1 ring-white/30" style={{ background: `linear-gradient(180deg, ${p.surface.background.top ?? p.surface.background.color}, ${p.surface.background.color})` }} />
+              <span aria-hidden="true" className="size-4 rounded-full ring-1 ring-white/30" style={{ background: presetSwatch(p) }} />
               {p.label}
             </button>
           ))}
         </div>
+        <span className="text-xs text-white/45">A cor de destaque se escolhe no PC.</span>
       </div>
       <ToggleRow label="Dock igual ao notch" detail="O dock usa o mesmo estilo do notch" on={style.dockSameAsNotch} disabled={locked} onChange={toggleSame} />
       {!style.dockSameAsNotch && <ChoiceRow label="Editando o estilo do" value={side} disabled={locked} options={[{ value: 'notch', label: 'Notch' }, { value: 'dock', label: 'Dock' }]} onChange={setSide} />}

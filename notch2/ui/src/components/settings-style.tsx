@@ -7,7 +7,7 @@ import { CapabilitiesContext } from '../hooks/use-capabilities'
 import { useSystemReduced } from '../hooks/use-motion-level'
 import { ACCENT_COLORS, DEFAULT_LOOK, MOTION_OPTIONS, type AccentChoice, type GlassLevel, type LookSettings, type TabsLook } from '../lib/look'
 import { canWallpaper } from '../lib/capabilities'
-import { ACCENT_SWATCHES, BACKGROUND_SWATCHES, DEFAULT_STYLE, STYLE_PRESETS, clampDark, gradientTop, isSolid, presetOf, surfaceFor } from '../lib/style'
+import { ACCENT_SWATCHES, BACKGROUND_SWATCHES, DEFAULT_STYLE, STYLE_PRESETS, clampDark, gradientTop, isSolid, presetOf, presetSwatch, surfaceFor } from '../lib/style'
 import type { SettingsPage } from '../lib/settings-pages'
 import type { GlowStrength, SurfaceStyle } from '../lib/settings'
 
@@ -143,7 +143,7 @@ export function SettingsStyle({ settings, onChange, onNavigate }: SettingsPagePr
             <span
               className="size-[13px] rounded-full"
               style={{
-                background: `linear-gradient(180deg, ${p.surface.background.top ?? p.surface.background.color}, ${p.surface.background.color})`,
+                background: presetSwatch(p),
                 boxShadow: p.surface.border.on ? `inset 0 0 0 ${p.surface.border.width}px ${p.surface.border.color === 'neutral' ? 'rgb(255 255 255 / 0.35)' : p.surface.border.color === 'mood' ? '#8B7CFF' : p.surface.border.color}` : 'inset 0 0 0 1px rgb(255 255 255 / 0.1)',
               }}
             />

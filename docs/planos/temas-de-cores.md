@@ -1,6 +1,6 @@
 # Aparência › Temas de cores (parte única)
 
-> **Estado (29/12/2026): parcial.** Plano pronto; nada implementado. Ver `docs/quadro.md`. Base `main` em `7173ee8`. **[V]** = conferido no código. **[S]** = suposição.
+> **Estado (29/12/2026): parcial.** Na main desde 29/12; falta o Gustavo escolher quais ficam (§7.3). Ver `docs/quadro.md`. Base `main` em `7173ee8`. **[V]** = conferido no código. **[S]** = suposição.
 > Caminhos sem prefixo são de `C:\Projetos\Pessoal\note-setup\notch2\ui`.
 
 Só interface. Nada de host, mensagem ou config.

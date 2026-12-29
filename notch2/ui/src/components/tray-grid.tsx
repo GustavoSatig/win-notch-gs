@@ -148,7 +148,7 @@ export function TrayGrid({ items, icons, actions, closing, onNote, onDone }: Tra
         <div
           data-tray-menu
           role="menu"
-          className="absolute z-20 flex flex-col rounded-xl bg-[#121219] p-1 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1),0_6px_18px_rgb(0_0_0/0.45)]"
+          className="absolute z-20 flex flex-col rounded-xl bg-[color:var(--bg-mid,#121219)] p-1 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1),0_6px_18px_rgb(0_0_0/0.45)]"
           style={{ left: menu.x, top: menu.y, width: TRAY_MINIMENU_W }}
         >
           {trayMenuRows(menuItem, menuState).map((row) => (

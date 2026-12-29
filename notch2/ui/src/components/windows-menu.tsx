@@ -67,7 +67,7 @@ export function WindowsMenu({ onDone }: { onDone: () => void }) {
       {open && (
         <div
           role="menu"
-          className="absolute top-[calc(100%+4px)] right-0 z-30 flex w-max rounded-xl bg-[#121219] p-1 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1),0_6px_18px_rgb(0_0_0/0.45)]"
+          className="absolute top-[calc(100%+4px)] right-0 z-30 flex w-max rounded-xl bg-[color:var(--bg-mid,#121219)] p-1 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1),0_6px_18px_rgb(0_0_0/0.45)]"
         >
           {COLUMNS.map((column, i) => (
             <div key={i} className={`flex flex-col ${i > 0 ? 'ml-1 border-l border-white/10 pl-1' : ''}`}>

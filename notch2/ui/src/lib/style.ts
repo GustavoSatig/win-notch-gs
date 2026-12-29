@@ -43,9 +43,20 @@ export const STYLE_PRESETS: StylePreset[] = [
   { id: 'brasa', label: 'Brasa', surface: accented('#17100C', '#080504', '#FDBA74'), accent: '#FDBA74' },
   { id: 'lilas', label: 'Lilás', surface: accented('#14101C', '#06040A', '#C4B5FD'), accent: '#C4B5FD' },
   { id: 'gelo', label: 'Gelo', surface: accented('#0E1319', '#04060A', '#7DD3FC'), accent: '#7DD3FC' },
+  // temas com cor que se vê no fundo (o fundo ainda é escuro: o texto branco passa de 7 de contraste)
+  { id: 'rose', label: 'Rosé', surface: accented('#301D1D', '#130A0A', '#F2B8A8'), accent: '#F2B8A8' },
+  { id: 'sakura', label: 'Sakura', surface: accented('#331626', '#14070F', '#F9A8D4'), accent: '#F9A8D4' },
+  { id: 'oceano', label: 'Oceano', surface: accented('#0A2233', '#040C13', '#7DD3FC'), accent: '#7DD3FC' },
+  { id: 'uva', label: 'Uva', surface: accented('#261A3D', '#0E0918', '#C4B5FD'), accent: '#C4B5FD' },
   // única exceção que liga o vidro (Ajustes › Aparência › Vidro): fundo escuro e neutro, para o papel de parede aparecer sem perder o contraste
   { id: 'glass', label: 'Vidro', surface: surface('#12161E', '#05070A', false, { on: true, color: 'neutral', width: 1 }, { on: true, color: 'neutral', strength: 'soft' }), accent: 'white', glass: 'soft' },
 ]
+
+/** Cor da bolinha do tema: metade fundo e metade destaque nos temas com destaque próprio; nos outros, o degradê do fundo (topo → fundo) */
+export function presetSwatch(p: StylePreset): string {
+  if (p.accent.startsWith('#')) return `linear-gradient(135deg, ${p.surface.background.color} 50%, ${p.accent} 50%)`
+  return `linear-gradient(180deg, ${p.surface.background.top ?? p.surface.background.color}, ${p.surface.background.color})`
+}
 
 /** Os 10 tons escuros da paleta do fundo (cor de baixo) */
 export const BACKGROUND_SWATCHES: { label: string; color: string; top: string }[] = [

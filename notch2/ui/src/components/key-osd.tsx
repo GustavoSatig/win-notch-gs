@@ -9,7 +9,7 @@ const ICONS: Record<KeyOsdIcon, LucideIcon> = { muted: VolumeX, off: VolumeX, lo
 // Mudo do microfone (kind mic): ícone do microfone e o texto "Microfone mudo" / "Microfone ligado", no mesmo cartão
 // Atalho do Modo Jogo (kind game): ícone do controle e duas linhas ("Aperte de novo para ligar o Modo Jogo" + "Ctrl+Alt+J · fecha até N apps"); na faixa do painel, uma linha só
 export function KeyOsd({ info, overlay = false }: { info: KeyOsdInfo; overlay?: boolean }) {
-  const frame = overlay ? 'pointer-events-none absolute top-1 left-1/2 z-30 flex h-[30px] w-[260px] -translate-x-1/2 items-center gap-2.5 rounded-full bg-[#121219] px-3.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12),0_4px_14px_rgb(0_0_0/0.5)]' : 'flex h-full items-center gap-3 px-5'
+  const frame = overlay ? 'pointer-events-none absolute top-1 left-1/2 z-30 flex h-[30px] w-[260px] -translate-x-1/2 items-center gap-2.5 rounded-full bg-[color:var(--bg-mid,#121219)] px-3.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12),0_4px_14px_rgb(0_0_0/0.5)]' : 'flex h-full items-center gap-3 px-5'
   if (info.kind === 'game' && info.game) {
     const text = gameKeyText(info.game, overlay)
     return (

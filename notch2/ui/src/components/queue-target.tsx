@@ -49,7 +49,7 @@ export function TargetMenu({ targets, value, subject, onPick, onClose }: TargetM
   const options = [{ id: '', label: ANY_SESSION_LABEL, project: 'Copiar e ir quando terminar', working: false }, ...targets]
 
   return (
-    <div className="absolute inset-0 z-10 flex flex-col rounded-[18px] bg-[#121219] px-2 py-2.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]" onClick={(event) => event.stopPropagation()}>
+    <div className="absolute inset-0 z-10 flex flex-col rounded-[18px] bg-[color:var(--bg-mid,#121219)] px-2 py-2.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]" onClick={(event) => event.stopPropagation()}>
       <div className="mb-1 flex items-center gap-2 px-1.5">
         <p className="min-w-0 flex-1 truncate text-[11.5px] font-semibold text-white/60">
           Mandar para{subject ? <span className="font-normal text-white/35"> · {subject}</span> : null}

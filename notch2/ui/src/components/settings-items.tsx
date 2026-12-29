@@ -406,7 +406,7 @@ export function SettingsItems({ settings, onChange, onNavigate, onTyping }: Sett
       {menu && (
         <>
           <div className="absolute inset-0 z-30" onPointerDown={() => setMenu(null)} />
-          <div role="menu" aria-label={`Onde mostrar ${SURFACE_ITEMS[menu.id].label}`} data-item-menu={menu.id} className="absolute z-40 flex w-40 flex-col gap-px rounded-xl border border-white/15 bg-[#14141a] p-1 shadow-xl" style={{ left: menu.left, top: menu.top }}>
+          <div role="menu" aria-label={`Onde mostrar ${SURFACE_ITEMS[menu.id].label}`} data-item-menu={menu.id} className="absolute z-40 flex w-40 flex-col gap-px rounded-xl border border-white/15 bg-[color:var(--bg-mid,#14141a)] p-1 shadow-xl" style={{ left: menu.left, top: menu.top }}>
             {placesFor(settings.layout, menu.id).map((place) => {
               const current = placeOf(settings, menu.id) === place
               return (

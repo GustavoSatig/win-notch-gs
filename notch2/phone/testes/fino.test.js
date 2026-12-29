@@ -83,8 +83,9 @@ test('com o fino: a primeira volta só anota o passado; "terminou" novo vira { t
     writeSession(e.paths, 'sess-1', { projeto: 'ja-acabou', fim: b.iso() });
     await b.tick();
     assert.equal(b.state.calls.length, 1);
-    assert.deepEqual(b.state.calls[0].payload, { t: 'done', p: 'ja-acabou' });
-    assert.deepEqual(Object.keys(b.state.calls[0].payload).sort(), ['p', 't'], 'só o tipo e o projeto');
+    assert.deepEqual({ ...b.state.calls[0].payload, s: undefined }, { t: 'done', p: 'ja-acabou', s: undefined });
+    assert.match(b.state.calls[0].payload.s, /^[0-9a-f]{16}$/, 's = 16 hex opacos da sessão');
+    assert.deepEqual(Object.keys(b.state.calls[0].payload).sort(), ['p', 's', 't'], 'só o tipo, o projeto e a chave opaca da sessão');
     assert.ok(!JSON.stringify(b.state.calls[0]).includes('SEGREDO'), 'nunca resumo, título, prompt nem conversa');
     await b.tick();
     await b.tick();
@@ -137,7 +138,7 @@ test('no máximo um push por sessão a cada 60 s; sessões diferentes não se se
     finish('sess-b', 'b');
     await b.tick();
     assert.equal(b.state.calls.length, 2);
-    assert.deepEqual(b.state.calls[1].payload, { t: 'done', p: 'b' });
+    assert.deepEqual({ ...b.state.calls[1].payload, s: undefined }, { t: 'done', p: 'b', s: undefined });
     // 60 s depois da primeira, a sessão a avisa de novo (fim novo)
     b.state.clock += 41e3;
     finish('sess-a', 'a');
@@ -251,8 +252,8 @@ test('o push de "terminou" não atrapalha o dos pedidos parados (um não depende
     writeSession(e.paths, 'sess-1', { projeto: 'proj', fim: b.iso() });
     await b.tick();
     const payloads = b.state.calls.map((c) => c.payload);
-    assert.deepEqual(payloads.find((p) => p.t === 'done'), { t: 'done', p: 'proj' });
-    assert.deepEqual(payloads.find((p) => p.t === 'claude'), { t: 'claude', n: 1, p: 'proj', id: 'p-1' });
+    assert.deepEqual({ ...payloads.find((p) => p.t === 'done'), s: undefined }, { t: 'done', p: 'proj', s: undefined });
+    assert.deepEqual(payloads.find((p) => p.t === 'claude'), { t: 'claude', n: 1, p: 'proj', id: 'p-1', r: 'p-1' });
   } finally {
     e.done();
   }

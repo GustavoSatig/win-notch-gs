@@ -44,7 +44,8 @@ const { createInbox } = require('./inbox');
 const { createOutbox } = require('./outbox');
 const { createSummary } = require('./summary');
 const { createBattery, parseBattery } = require('./battery');
-const { answerRequest, createClaudeNotifier } = require('./claude');
+const { answerRequest, createClaudeNotifier, listRequests, answerableLimitMs } = require('./claude');
+const { createNotice, SESSION_KEY_RE } = require('./notice');
 const { LEVEL_MAX, createPusher, createPushStore, loadOrCreateVapid, parseSubscription } = require('./push');
 const { isAlive, isGameMode, readPhoneState } = require('./state');
 const { findExe, readTailscale } = require('./tailscale');
@@ -148,7 +149,7 @@ async function readJson(req, max = BODY_MAX) {
  * `port` é a porta que vale no Host (a real da ponte; os testes usam uma aleatória). `push` sem valor = rotas de push respondem 404; `actions` sem valor = /api/action e /api/pc respondem 404.
  * `gate` (owner-gate.js) decide o dono; sem ele vale só o `info().owner` (sem dono = 403, nunca 503).
  */
-function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, input, mirror, relay, transfer, inbox, outbox, link, summary, battery }) {
+function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, now = Date.now, pcName, push, actions, screen, input, mirror, relay, transfer, inbox, outbox, link, summary, battery, notice }) {
   const ownerGate = gate || {
     check: (login) => {
       const { owner } = info();
@@ -521,7 +522,22 @@ function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, no
       const result = answerRequest(paths, parsed.data, { now, alive: isAlive(paths, now()), gameMode: isGameMode(paths) });
       // log só com o tipo da decisão: nunca o id, a ferramenta nem o alvo do pedido
       log(result.status === 200 ? `pedido do Claude respondido pelo celular (${result.decision})` : `resposta ao pedido do Claude recusada (${result.status})`);
+      if (result.status === 200 && notice) notice.markAnswered(parsed.data.id); // o toque num aviso velho diz "você já respondeu isso pelo celular"
       return send(res, result.status, result.body);
+    }
+    // Para onde o toque num aviso leva (notice.js): ?r=<pedido> (aberto, com título e linha, ou como saiu) ou ?s=<16 hex> (resumo da sessão que terminou).
+    // 400 pedido se faltar, vierem os dois, repetido ou fora do formato. O log só leva o tipo e o estado: nunca id, título nem texto
+    if (notice && route === '/api/notice') {
+      if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
+      const params = new URL(req.url || '/', 'http://x').searchParams;
+      const asked = params.getAll('r');
+      const session = params.getAll('s');
+      if (asked.length + session.length !== 1) return send(res, 400, { error: 'pedido' });
+      if (asked.length === 1 && !/^[\w-]{1,64}$/.test(asked[0])) return send(res, 400, { error: 'pedido' });
+      if (session.length === 1 && !SESSION_KEY_RE.test(session[0])) return send(res, 400, { error: 'pedido' });
+      const result = asked.length === 1 ? notice.request(asked[0]) : notice.session(session[0]);
+      log(`aviso consultado: ${result.kind} ${result.state}`);
+      return send(res, 200, result);
     }
     if (push && route === '/api/push/key') {
       if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
@@ -714,12 +730,14 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   let notifier = null;
   /** @type {ReturnType<typeof createPusher> | null} */
   let pusher = null;
+  // Destino do toque nos avisos (notice.js): só memória; sem push também responde ao app
+  const notice = createNotice({ paths, now, listPending: () => listRequests(paths, { now, alive: isAlive(paths, now()), gameMode: isGameMode(paths) }), limitMs: (view) => answerableLimitMs(view.kind) });
   try {
     const vapid = loadOrCreateVapid(paths.vapid);
     if (vapid.created) log('chave VAPID criada');
     pusher = createPusher({ vapid, store: pushStore, transport: pushTransport, log, now, retryDelaysMs: pushRetryDelaysMs });
     push = { key: vapid.publicKey, store: pushStore, pusher };
-    notifier = createClaudeNotifier({ paths, pusher, store: pushStore, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), now, log, afterMs: pushAfterMs });
+    notifier = createClaudeNotifier({ paths, pusher, store: pushStore, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), now, log, afterMs: pushAfterMs, notice });
   } catch {
     log('push desligado: não consegui criar a chave VAPID');
   }
@@ -739,7 +757,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   const link = createLink({ exe: exePath, exec, now, log, cacheMs: linkCacheMs });
   const summary = createSummary({ now, readState: () => readPhoneState(paths, { now, pcName: undefined }), peekClip: () => transfer.peek(), listOutbox: () => outbox.list(), pcState: () => actions.pcState(), ...summaryOptions });
   const battery = createBattery({ now });
-  const server = createServer({ paths, auth, info: () => gate.effective(), gate, port, log, now, push, actions, screen, input, mirror, relay, transfer, inbox, outbox, link, summary, battery });
+  const server = createServer({ paths, auth, info: () => gate.effective(), gate, port, log, now, push, actions, screen, input, mirror, relay, transfer, inbox, outbox, link, summary, battery, notice });
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -862,6 +880,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
       const deviceIds = devicesOk ? auth.list().map((d) => d.id) : null;
       pushStore.prune(deviceIds); // aparelho desconectado leva a inscrição junto
       if (deviceIds) battery.prune(deviceIds); // e a última leitura de bateria
+      notice.tick(); // descobre como cada pedido saiu (respondido aqui, no PC ou passou do prazo)
       if (notifier) notifier.tick();
     } catch {
       log('erro ao avisar pedidos do Claude');

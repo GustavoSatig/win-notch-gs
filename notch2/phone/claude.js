@@ -11,6 +11,7 @@
 // e aprovar é no PC (a ponte é quem recusa: o app do celular pode estar com uma cópia antiga).
 const fs = require('fs');
 const path = require('path');
+const { sessionKey } = require('./notice');
 
 const ID_RE = /^[\w-]{1,64}$/;
 const LIST_MAX = 10;
@@ -39,6 +40,8 @@ const isDesktopId = (id) => String(id).startsWith('desk-');
 
 /** Por quanto tempo o hook ainda espera a resposta deste pedido */
 const answerableMs = (raw) => (raw && raw.tipo === 'plano' ? PLAN_ANSWERABLE_MAX_MS : ANSWERABLE_MAX_MS);
+/** O mesmo, a partir do tipo que o celular vê ('plan' = plano) */
+const answerableLimitMs = (kind) => (kind === 'plan' ? PLAN_ANSWERABLE_MAX_MS : ANSWERABLE_MAX_MS);
 
 /** @param {string} dir @param {string} id */
 function requestFile(dir, id) {
@@ -248,15 +251,15 @@ function readFinishedSessions(paths, cache) {
 
 /**
  * Avisa por push o pedido que fica parado: notch aberto, fora do Modo Jogo, pendente há PUSH_AFTER_MS, um push por pedido.
- * Payload só { t: 'claude', n, p, id? }: nunca ferramenta, alvo, título nem conversa. O `id` (opaco, sem texto) vai só quando há UM pedido
+ * Payload só { t: 'claude', n, p, id?, r? }: nunca ferramenta, alvo, título nem conversa. `r` = id opaco do pedido mais recente esperando (de qualquer tipo): é o destino do toque no aviso. O `id` (opaco, sem texto) vai só quando há UM pedido
  * esperando e ele é de permissão: é o que deixa o celular mostrar Permitir/Negar na própria notificação. Pergunta, ou mais de um pedido, sem `id`:
  * a notificação só abre o app.
- * Modo fino (só com o marcador celular\\fino.ativo, que o host cria com o fino ligado): "Claude terminou" vira push, `{ t: 'done', p }` e nada mais (p = projeto, até 40
+ * Modo fino (só com o marcador celular\\fino.ativo, que o host cria com o fino ligado): "Claude terminou" vira push, `{ t: 'done', p, s }` e nada mais (s = 16 hex opacos da sessão; p = projeto, até 40
  * caracteres; nunca o resumo nem texto da sessão), quando uma sessão passa a "pronto" com um `fim` novo; um por sessão a cada 60 s, só com o notch vivo e fora do Modo Jogo.
  * A primeira volta com o marcador só anota o que já tinha acabado (não avisa o passado).
  * @param {{ paths: any, pusher: ReturnType<typeof import('./push').createPusher>, store: ReturnType<typeof import('./push').createPushStore>, isAlive: () => boolean, isGameMode: () => boolean, now?: () => number, log?: (msg: string) => void, afterMs?: number }} opcoes
  */
-function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now = Date.now, log = () => {}, afterMs = PUSH_AFTER_MS }) {
+function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now = Date.now, log = () => {}, afterMs = PUSH_AFTER_MS, notice = null }) {
   /** @type {Set<string>} */
   const notified = new Set();
   /** @type {Set<Promise<unknown>>} */
@@ -292,8 +295,10 @@ function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now =
       if (!isAlive() || isGameMode() || !store.list().length) continue;
       if (t - s.fim > DONE_FRESH_MS || s.fim - t > 60 * 1000 || lastDone.has(id)) continue;
       lastDone.set(id, t);
+      const key = sessionKey(id, s.fim);
+      if (notice) notice.rememberSession(key, id, s.fim); // o toque no aviso volta à sessão por esta chave
       const job = pusher
-        .broadcast({ t: 'done', p: s.project }, { ttl: 300, urgency: 'normal' })
+        .broadcast({ t: 'done', p: s.project, s: key }, { ttl: 300, urgency: 'normal' })
         .then((count) => log(`push de "terminou" enviado a ${count} aparelho(s)`))
         .catch(() => log('push de "terminou": erro'))
         .finally(() => inflight.delete(job));
@@ -317,8 +322,10 @@ function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now =
       for (const request of blocking) {
         if (notified.has(request.id) || now() - Date.parse(request.createdAt) < afterMs) continue;
         notified.add(request.id);
-        /** @type {{ t: string, n: number, p: string, id?: string }} */
+        /** @type {{ t: string, n: number, p: string, id?: string, r?: string }} */
         const payload = { t: 'claude', n: Math.min(blocking.length, 99), p: text(request.project, 40) };
+        // pedido mais recente esperando (a lista vem do mais antigo ao mais novo): é para onde o toque no aviso leva
+        payload.r = blocking[blocking.length - 1].id;
         // perigoso ou comando cortado: sem id (a notificação não leva Permitir; só abre o app, onde o aviso aparece)
         if (blocking.length === 1 && request.kind === 'permission' && !request.danger && !request.cut) payload.id = request.id;
         const job = pusher
@@ -336,4 +343,4 @@ function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now =
   };
 }
 
-module.exports = { listRequests, answerRequest, resolveAnswers, createClaudeNotifier, toPublic, PUSH_AFTER_MS, ANSWERABLE_MAX_MS, REQUEST_MAX_AGE_MS };
+module.exports = { listRequests, answerRequest, answerableLimitMs, resolveAnswers, createClaudeNotifier, toPublic, PUSH_AFTER_MS, ANSWERABLE_MAX_MS, REQUEST_MAX_AGE_MS };

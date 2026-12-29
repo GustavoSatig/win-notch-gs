@@ -10,6 +10,8 @@
 // O quarto é { t: 'test' }: o aviso de teste do cartão de Ajustes (só vai para quem declarou PUSH_LEVEL 2 ou mais); diz "Aviso de teste" e nada mais.
 // Nível do service worker (PUSH_LEVEL): a página pergunta por MessageChannel { t: 'level' } e a ponte guarda o valor na inscrição (campo v), para só mandar
 // ao aparelho os tipos de push que ele entende. 1 = sem resposta (versão antiga); 2 = entende o aviso de teste e recria a inscrição sozinho (pushsubscriptionchange).
+// Destino do toque: o push do pedido leva `r` (id opaco do pedido mais recente) e o de "terminou" leva `s` (16 hex da sessão); os dois ficam em notification.data e vão na URL
+// (#pedido=<r>, #sessao=<s>, com #nota=<id> nos outros notes) e na mensagem à página ({ t: 'pedido', r } / { t: 'done', s }). Fora do formato ou ausente = como antes.
 // Painel de notes: este mesmo arquivo é registrado uma vez por note. O note do painel (o do endereço aberto) usa o escopo da raiz;
 // os outros usam ./n/<id>/ (nenhuma página mora ali: o escopo só separa as inscrições e diz de qual note veio o aviso).
 // Notes guardados pelo app (IndexedDB, mesma origem e mesmo nível de segurança do localStorage): { id, host, label, token } por note.
@@ -264,11 +266,16 @@ function panelRoot() {
  * Endereço aberto pelo toque na notificação: o único lugar que monta essa URL (o painel, já no note certo; na lista de pedidos, ou na faixa
  * do texto do PC quando o aviso é de texto, ou na do arquivo do PC quando é de arquivo). `part` é 'pedido', 'area', 'arquivo' ou, no aviso de "terminou", '' (só o painel, sem abrir pedido, texto nem arquivo).
  */
-function notificationUrl(part) {
+function notificationUrl(part, value = '') {
   const id = noteId()
   if (part === '') return new URL(id ? `./#nota=${id}` : './', panelRoot()).href
-  return new URL(id ? `./#nota=${id}&${part}` : `./#${part}`, panelRoot()).href
+  const piece = value ? `${part}=${value}` : part // pedido=<id do pedido> · sessao=<16 hex da sessão>
+  return new URL(id ? `./#nota=${id}&${piece}` : `./#${piece}`, panelRoot()).href
 }
+
+/** Id de pedido ou chave de sessão que veio no push/aviso: só no formato da ponte (opacos); outra coisa vale como ausente */
+const noticeRequestId = (value) => (typeof value === 'string' && ID_RE.test(value) ? value : '')
+const noticeSessionKey = (value) => (typeof value === 'string' && /^[0-9a-f]{16}$/.test(value) ? value : '')
 
 /** Um aviso por note: o de um PC não troca o do outro */
 const notificationTag = () => (noteId() ? `claude-${noteId()}` : 'claude')
@@ -423,23 +430,25 @@ self.addEventListener('push', (event) => {
   if (data.t === 'done') {
     // só o nome do projeto (sem caracteres de controle, até 40); o resto do payload nunca entra no aviso
     const project = typeof data.p === 'string' ? data.p.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40) : ''
+    const sessionKey = noticeSessionKey(data.s) // chave opaca da sessão: o toque abre o resumo dela
     event.waitUntil(
       thisNote().then((note) =>
-        self.registration.showNotification(note && note.label ? `${note.label} · ${DONE_TITLE}` : DONE_TITLE, { body: project || 'Uma sessão acabou', tag: doneTag(), renotify: true, icon: './icon-192.png', data: { kind: 'done' } }),
+        self.registration.showNotification(note && note.label ? `${note.label} · ${DONE_TITLE}` : DONE_TITLE, { body: project || 'Uma sessão acabou', tag: doneTag(), renotify: true, icon: './icon-192.png', data: sessionKey ? { kind: 'done', s: sessionKey } : { kind: 'done' } }),
       ),
     )
     return
   }
   const count = Number.isInteger(data.n) && data.n > 1 ? Math.min(data.n, 99) : 1
   const project = typeof data.p === 'string' ? data.p.slice(0, 40) : ''
-  const requestId = typeof data.id === 'string' && ID_RE.test(data.id) ? data.id : ''
+  const requestId = noticeRequestId(data.id)
+  const latestId = noticeRequestId(data.r) // pedido mais recente: para onde o toque leva
   const body = count > 1 ? `${count} pedidos esperando você` : project ? `${project}: um pedido esperando você` : 'Um pedido esperando você'
   // userVisibleOnly: todo push mostra uma notificação; a mesma "tag" troca a anterior em vez de empilhar
   event.waitUntil(
     thisNote().then((note) => {
       // Permitir/Negar na própria notificação: um pedido de permissão só (a ponte só põe o id nesse caso) e o Bearer do note guardado
       const answerable = count === 1 && requestId !== '' && note !== null && note.token !== ''
-      const options = { body, tag: notificationTag(), renotify: true, icon: './icon-192.png', data: { id: answerable ? requestId : '' } }
+      const options = { body, tag: notificationTag(), renotify: true, icon: './icon-192.png', data: latestId ? { id: answerable ? requestId : '', r: latestId } : { id: answerable ? requestId : '' } }
       if (answerable) options.actions = [{ action: 'allow', title: 'Permitir' }, { action: 'deny', title: 'Negar' }]
       return self.registration.showNotification(note && note.label ? `${note.label} · ${TITLE}` : TITLE, options)
     }),
@@ -478,7 +487,7 @@ async function answerFromNotification(decision, requestId) {
     tag: notificationTag(),
     renotify: true,
     icon: './icon-192.png',
-    data: { id: '' },
+    data: { id: '', r: requestId }, // tocar nele abre o pedido que ficou esperando
   })
 }
 
@@ -491,12 +500,19 @@ self.addEventListener('notificationclick', (event) => {
     return
   }
   const message = kind === 'clip' ? 'area' : kind === 'file' ? 'arquivo' : kind === 'done' || kind === 'test' ? 'done' : 'pedido'
-  const target = notificationUrl(message === 'done' ? '' : message)
+  const shown = event.notification.data || {}
+  const latestId = message === 'pedido' ? noticeRequestId(shown.r) : ''
+  const sessionKey = message === 'done' && kind === 'done' ? noticeSessionKey(shown.s) : ''
+  const target = message === 'done' ? (sessionKey ? notificationUrl('sessao', sessionKey) : notificationUrl('')) : notificationUrl(message, latestId)
+  const toPage = { t: message }
+  if (noteId()) toPage.note = noteId()
+  if (latestId) toPage.r = latestId
+  if (sessionKey) toPage.s = sessionKey
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
       for (const client of windows) {
         if (client.url.startsWith(panelRoot()) && 'focus' in client) {
-          client.postMessage(noteId() ? { t: message, note: noteId() } : { t: message }) // app aberto: abre o note certo e lê a lista (ou o texto do PC) na hora
+          client.postMessage(toPage) // app aberto: abre o note certo, vai ao pedido (ou à sessão, ou ao texto do PC) na hora
           return client.focus()
         }
       }

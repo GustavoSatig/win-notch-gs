@@ -12,13 +12,15 @@ import type { PcBattery } from './control-logic'
 import { REMOVAL_RISK_TEXT, REMOVAL_RISK_TITLE } from './panel-carry'
 import { cleanLabel, type RemovalRisk, type StorageLike, type TailnetNote } from './panel-store'
 import { mirrorWasOn, rememberMirror } from './panel-seen'
-import { dateText, ERROR_TEXT, guessDeviceName, type AnswerBody, type NoteTab, type PushStatus } from './phone-logic'
+import { dateText, ERROR_TEXT, guessDeviceName, type AnswerBody, type NoteFocus, type NoteTab, type PushStatus } from './phone-logic'
 import { ClaudeSessions, TabBar } from './note-tabs'
 import { PhoneErrorBoundary } from './error-boundary'
 import { ConnectionSeal } from './connection'
 import { PhoneNotch } from './notch-remote'
 import { PushCard } from './push-card'
 import { RequestCard } from './requests'
+import { NoticeRequest, NoticeSession } from './notice-view'
+import { useNoticeFocus } from './notice-focus'
 
 // Detalhe de um note: as telas das partes 1 e 2 (estado do PC, sessões, pedidos do Claude, avisos) mais a Conexão deste aparelho com ele
 
@@ -138,7 +140,7 @@ function Connection({ note, onRename, onRemove, onReconnect, revoked, removeRisk
 
 export function NoteDetail({
   note,
-  focusId,
+  focus,
   onBack,
   onRename,
   onRemove,
@@ -148,7 +150,8 @@ export function NoteDetail({
   onWantPush,
 }: {
   note: TailnetNote
-  focusId: string | null
+  /** para onde o toque no aviso levou (pedido ou sessão); o `seq` novo traz o detalhe já aberto de volta à aba Agora e ao topo */
+  focus: NoteFocus | null
   onBack: () => void
   onRename: (label: string) => void
   onRemove: () => Promise<void>
@@ -196,10 +199,24 @@ export function NoteDetail({
     [host, token, refresh],
   )
 
+  // Toque num aviso: o pedido (ou a sessão que terminou) do aviso vai para o topo da aba Agora, também com o detalhe já aberto
+  const focusSeq = focus?.seq
+  const [seenFocus, setSeenFocus] = useState(focusSeq)
+  if (focusSeq !== seenFocus) {
+    setSeenFocus(focusSeq)
+    if (focusSeq !== undefined) setTab('now')
+  }
+  useEffect(() => {
+    if (focusSeq !== undefined) window.scrollTo({ top: 0 })
+  }, [focusSeq])
+  const noticeFocus = useNoticeFocus({ host, token }, focus, data ? data.claude.requests : null, live.summary?.etag ?? '', hidden)
+  const shownId = noticeFocus.request?.kind === 'request' ? noticeFocus.request.request.id : null
+
   // 401 numa ação: o app pede de novo a leitura e a resposta traz o motivo (desconectado)
   const markRevoked = refresh
   const [battery, setBattery] = useState<PcBattery | null>(null) // bateria do PC, vinda do PcControl, para o ícone da aba Energia
-  const requests = (data?.claude.requests ?? []).filter((r) => !hidden.has(r.id))
+  const requests = (data?.claude.requests ?? []).filter((r) => !hidden.has(r.id) && r.id !== shownId)
+  const openOthers = (data?.claude.requests ?? []).filter((r) => !hidden.has(r.id) && r.id !== focus?.request).length
   // Com "Notch inteiro no celular" ligado no PC, a aba Agora é o notch espelhado (ele mesmo mostra e responde os pedidos do Claude) e a aba Controle é a aba Note dele
   const mirrorOn = data ? data.mirror === true : mirrorHint && !error
   const mirroredNow = mirrorOn && tab === 'now'
@@ -234,6 +251,9 @@ export function NoteDetail({
       })()}
       {/* na 1ª falha da conexão o que já estava na tela fica, esmaecido, sob a faixa "Reconectando…" */}
       <div className={`flex flex-col gap-3 transition-opacity ${link === 'retrying' && !error ? 'opacity-50' : ''}`}>
+      {/* destino do toque no aviso: o pedido no topo, destacado, sem esperar pelo espelho; ou o resumo da sessão que terminou; ou a frase de que já passou */}
+      {noticeFocus.request && <NoticeRequest view={noticeFocus.request} now={now} seq={focus?.seq ?? 0} others={openOthers} onSend={(request, body) => send(request.id, body)} onClose={noticeFocus.dismiss} />}
+      {noticeFocus.session !== undefined && <NoticeSession outcome={noticeFocus.session} now={now} onClose={noticeFocus.dismiss} />}
       {/* texto que o PC deixou para este celular (botão no notch): em qualquer aba, no topo; só aparece quando há um */}
       {data && <ClipStrip key={`clip-${id}-${token}`} note={{ host, token }} clip={live.summary?.clipboard ?? null} onRefresh={refresh} onRevoked={markRevoked} />}
       {/* arquivo que o PC deixou para baixar (arrastar para a pílula ou Note › Celular › Mandar arquivo…): em qualquer aba, no topo */}
@@ -242,7 +262,7 @@ export function NoteDetail({
         <section aria-label="Pedidos do Claude" className="flex flex-col gap-3">
           <p className="text-sm font-semibold text-amber-300">Claude precisa de você{requests.length > 1 ? ` (${requests.length})` : ''}</p>
           {requests.map((request) => (
-            <RequestCard key={request.id} request={request} now={now} highlight={focusId === request.id} onSend={(body) => send(request.id, body)} />
+            <RequestCard key={request.id} request={request} now={now} highlight={false} onSend={(body) => send(request.id, body)} />
           ))}
         </section>
       )}

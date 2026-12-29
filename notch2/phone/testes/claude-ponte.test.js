@@ -97,7 +97,7 @@ test('push: inscrição validada, chave pública, um aviso em 20 s só com paylo
     assert.equal(fake.received.length, 1, 'um por pedido');
     const got = fake.received[0];
     const plain = dev.decrypt(got.body).text;
-    assert.deepEqual(JSON.parse(plain), { t: 'claude', n: 1, p: 'meu-proj', id: 'sess-1-aaa' });
+    assert.deepEqual(JSON.parse(plain), { t: 'claude', n: 1, p: 'meu-proj', id: 'sess-1-aaa', r: 'sess-1-aaa' });
     assert.ok(!plain.includes('SEGREDO') && !plain.includes('Bash'), 'payload nunca leva ferramenta, alvo, título nem conversa');
     assert.equal(got.origHost, 'fcm.googleapis.com');
     assert.match(got.headers.authorization, /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=/);

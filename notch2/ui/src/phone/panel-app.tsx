@@ -11,7 +11,7 @@ import { useOnline } from './use-online'
 import { useBattery } from './use-battery'
 import { NoteDetail } from './phone-app'
 import { AddNote, PairScreen, type PairedNote } from './scan'
-import { CARD_TEXT, cardStateFromError, claudeSummary, firstRequestToAnswer, isNoteHost, type CardState, type PhoneStateData } from './phone-logic'
+import { CARD_TEXT, cardStateFromError, claudeSummary, firstRequestToAnswer, isNoteHost, makeFocus, type CardState, type NoteFocus, type PhoneStateData } from './phone-logic'
 import { syncSwNotes } from './sw-notes'
 import { ShareScreen } from './share'
 
@@ -23,11 +23,14 @@ import { ShareScreen } from './share'
 /** Batida do relógio da lista: só confere quem pode ser consultado de novo; POLL_MS (5 s) continua sendo o ritmo de um note que responde */
 const TICK_MS = 1000
 
+/** Número do último toque num aviso (só cresce): cada foco novo leva o próximo */
+let focusCounter = 0
+
 const BUTTON = 'h-12 w-full rounded-full text-base font-semibold transition active:scale-[0.98]'
 
 type View =
   | { kind: 'list' }
-  | { kind: 'detail'; id: string; focus: string | null }
+  | { kind: 'detail'; id: string; focus: NoteFocus | null }
   | { kind: 'add' }
   | { kind: 'pair'; host: string; code: string }
   | { kind: 'carry' }
@@ -217,6 +220,8 @@ export function PanelApp() {
   const [initial] = useState(() => takeInitialHash(window.location, window.history))
   const [notes, setNotes] = useState<PanelNote[]>(() => loadPanel(store, panelHost))
   const notesRef = useRef(notes)
+  // Cada toque num aviso (ou no "Responder" do card) leva um número novo: o detalhe já aberto volta à aba Agora e ao pedido
+  const nextFocus = useCallback((request: string | null | undefined, session?: string | null): NoteFocus => makeFocus(request, session, ++focusCounter), [])
   const [view, setView] = useState<View>(() => {
     if (shareHash) return { kind: 'share', noWorker: shareHash[1] !== undefined }
     if (initial.carry) return { kind: 'import', blob: initial.carry.blob, key: initial.carry.key }
@@ -224,7 +229,7 @@ export function PanelApp() {
     const { target } = initial
     if (target) {
       const note = target.note ? notes.find((n) => n.id === target.note) : panelNote(notes, panelHost)
-      if (note) return { kind: 'detail', id: note.id, focus: target.request || null }
+      if (note) return { kind: 'detail', id: note.id, focus: target.request || target.session ? makeFocus(target.request, target.session, ++focusCounter) : null }
     }
     // App instalado: abre direto no note de sempre (o único do painel, ou o usado nos últimos 10 min); "‹ Painel" leva à lista
     if (isInstalledApp({ matchMedia: window.matchMedia?.bind(window), navigatorStandalone: (navigator as { standalone?: boolean }).standalone })) {
@@ -287,18 +292,21 @@ export function PanelApp() {
     }
   }, [setWant])
 
-  // O aviso (push) leva o toque até aqui: o service worker manda { t: 'pedido' | 'area' | 'arquivo' | 'done', note? } e o detalhe daquele note abre
+  // O aviso (push) leva o toque até aqui: o service worker manda { t: 'pedido' | 'area' | 'arquivo' | 'done', note?, r?, s? } e o detalhe daquele note abre
+  // (pedido e "terminou" levam o foco com um `seq` novo: o detalhe já aberto também volta à aba Agora, ao pedido ou à sessão do aviso)
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      const data = event.data as { t?: unknown; note?: unknown } | null
+      const data = event.data as { t?: unknown; note?: unknown; r?: unknown; s?: unknown } | null
       if (data?.t !== 'pedido' && data?.t !== 'area' && data?.t !== 'arquivo' && data?.t !== 'done') return
       const list = notesRef.current
       const note = typeof data.note === 'string' ? list.find((n) => n.id === data.note) : panelNote(list, panelHost)
-      if (note) setView({ kind: 'detail', id: note.id, focus: null })
+      if (!note) return
+      const focus = data.t === 'pedido' ? nextFocus(typeof data.r === 'string' ? data.r : null) : data.t === 'done' ? nextFocus(null, typeof data.s === 'string' ? data.s : null) : null
+      setView({ kind: 'detail', id: note.id, focus })
     }
     navigator.serviceWorker?.addEventListener('message', onMessage)
     return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
-  }, [panelHost])
+  }, [panelHost, nextFocus])
 
   // Anota o note aberto no detalhe (e de novo ao sair ou esconder a tela): é o que o app abre da próxima vez
   const detailId = view.kind === 'detail' ? view.id : null
@@ -409,7 +417,7 @@ export function PanelApp() {
         <NoteDetail
           key={note.id}
           note={note}
-          focusId={view.focus}
+          focus={view.focus}
           onBack={() => setView({ kind: 'list' })}
           onRename={(label) => commit(renameNote(notesRef.current, note.id, label))}
           onRemove={() => remove(note)}
@@ -450,7 +458,7 @@ export function PanelApp() {
         <ul className="flex flex-col gap-3" aria-label="Notes">
           {notes.map((note) => (
             <li key={note.id}>
-              <NoteCard note={note} info={states[note.id]} seen={seen[note.id] ?? null} now={now} onOpen={() => setView({ kind: 'detail', id: note.id, focus: null })} onAnswer={(requestId) => setView({ kind: 'detail', id: note.id, focus: requestId })} />
+              <NoteCard note={note} info={states[note.id]} seen={seen[note.id] ?? null} now={now} onOpen={() => setView({ kind: 'detail', id: note.id, focus: null })} onAnswer={(requestId) => setView({ kind: 'detail', id: note.id, focus: nextFocus(requestId) })} />
             </li>
           ))}
         </ul>

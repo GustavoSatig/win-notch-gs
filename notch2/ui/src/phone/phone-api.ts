@@ -10,7 +10,7 @@ import { buzz } from './haptic'
 import { newPageId, pageQuery, parseSummary, sinceQuery, summaryQuery, SUMMARY_WAIT_MS, type LiveSummary } from './summary-logic'
 import { markFirstSummary } from './open-timing'
 import { classifyFailure, EMPTY_HEALTH, recordFailure, recordSuccess, requestTimeoutMs, type LinkHealth } from './link-health'
-import { answerErrorKind, errorKind, noteUrl, parsePushInfo, parseState, pushTestKind, type AnswerBody, type ApiErrorKind, type PhoneStateData, type PushInfo, type PushTestKind } from './phone-logic'
+import { answerErrorKind, errorKind, noteUrl, parseNotice, parsePushInfo, parseState, pushTestKind, type AnswerBody, type ApiErrorKind, type NoticeData, type PhoneStateData, type PushInfo, type PushTestKind } from './phone-logic'
 
 // Cliente da ponte de um note. Toda chamada HTTP da PWA passa por aqui: o endereço vem do note (noteUrl só aceita /api/... de um host
 // de note) e o token do note só entra no cabeçalho da chamada ao endereço DELE. Sem cookie, sem seguir redirecionamento, sem Referer.
@@ -285,6 +285,21 @@ export async function downloadOutbox(note: NoteTarget, id: string, onProgress: (
     if (abort?.aborted) return { ok: false, error: 'network' }
     return { ok: false, error: error instanceof RangeError ? 'memory' : 'network' }
   }
+}
+
+/**
+ * Para onde o toque num aviso leva (GET /api/notice): `{ r }` = o pedido do aviso, `{ s }` = a sessão que terminou. 'old' = a ponte não tem a rota (404): quem chama procura o pedido
+ * na lista do resumo. Não conta para a saúde da conexão (só as falhas, como o resumo); cancelável.
+ */
+export async function fetchNotice(note: NoteTarget, which: { r: string } | { s: string }, signal?: AbortSignal): Promise<{ ok: true; data: NoticeData } | { ok: false; error: ApiErrorKind | 'old' }> {
+  const query = 'r' in which ? `?r=${encodeURIComponent(which.r)}` : `?s=${encodeURIComponent(which.s)}`
+  const { status, json } = await call(note.host, '/api/notice', { headers: auth(note), signal }, TIMEOUT_MS, query, 'alive')
+  if (status === 200) {
+    const data = parseNotice(json)
+    return data ? { ok: true, data } : { ok: false, error: 'server' }
+  }
+  if (status === 404) return { ok: false, error: 'old' }
+  return { ok: false, error: errorKind(status, 'state') }
 }
 
 /** Chave pública VAPID da ponte (para o navegador se inscrever no push) */

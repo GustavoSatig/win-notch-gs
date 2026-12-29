@@ -25,14 +25,14 @@ function Option({ label, description, selected, multiple, disabled, onPick }: { 
   )
 }
 
-export function RequestCard({ request, now, highlight, onSend }: { request: PhoneRequest; now: number; highlight: boolean; onSend: (body: AnswerBody) => Promise<ApiResult<null>> }) {
+export function RequestCard({ request, now, highlight, scrollKey = 0, onSend }: { request: PhoneRequest; now: number; highlight: boolean; /** muda a cada toque no aviso: leva o cartão ao topo de novo, mesmo já destacado */ scrollKey?: number; onSend: (body: AnswerBody) => Promise<ApiResult<null>> }) {
   const [picks, setPicks] = useState<Picks>(() => request.questions.map(() => []))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiErrorKind | null>(null)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (highlight) ref.current?.scrollIntoView({ block: 'start' })
-  }, [highlight])
+  }, [highlight, scrollKey])
 
   const send = async (body: AnswerBody) => {
     setBusy(true)
@@ -48,7 +48,7 @@ export function RequestCard({ request, now, highlight, onSend }: { request: Phon
   const danger = request.kind === 'permission' && request.danger !== ''
 
   return (
-    <div ref={ref} className={`rounded-2xl bg-white/[0.08] p-4 ring-1 ${highlight ? 'ring-emerald-400/70' : 'ring-amber-300/30'}`}>
+    <div ref={ref} className={`scroll-mt-40 rounded-2xl bg-white/[0.08] p-4 ring-1 ${highlight ? 'ring-emerald-400/70' : 'ring-amber-300/30'}`}>
       <div className="flex items-baseline justify-between gap-3 text-xs">
         <span className="font-semibold uppercase tracking-wide text-amber-300">{KIND_LABEL[request.kind]}</span>
         <span className="shrink-0 text-white/45">{age}</span>

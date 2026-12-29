@@ -482,13 +482,106 @@ export function parsePairLink(text: string, panelHost: string, knownHosts: reado
  * `#arquivo` e `#nota=<id>&arquivo` (toque no aviso "Arquivo do PC") fazem o mesmo para a faixa do arquivo.
  * `note: null` = o note do painel (o do endereço aberto). Outra coisa = null
  */
-export function parseNoteHash(hash: string): { note: string | null; request: string | null } | null {
+export function parseNoteHash(hash: string): { note: string | null; request: string | null; session?: string } | null {
   const own = parseRequestHash(hash)
   if (own) return { note: null, request: own.id }
+  const ownSession = /^#sessao=([0-9a-f]{16})$/.exec(hash)
+  if (ownSession) return { note: null, request: null, session: ownSession[1] }
   if (hash === '#area' || hash === '#arquivo') return { note: null, request: null }
-  const match = /^#nota=([a-z0-9]{6,16})(?:&pedido(?:=([\w-]{1,64}))?|&area|&arquivo)?$/.exec(hash)
+  const match = /^#nota=([a-z0-9]{6,16})(?:&pedido(?:=([\w-]{1,64}))?|&sessao=([0-9a-f]{16})|&area|&arquivo)?$/.exec(hash)
   if (!match) return null
+  if (match[3]) return { note: match[1], request: null, session: match[3] }
   return { note: match[1], request: hash.includes('&pedido') ? (match[2] ?? '') : null }
+}
+
+/**
+ * Para onde o toque num aviso leva dentro de um note. `seq` muda a cada toque: é o que faz o detalhe já aberto trocar para a aba Agora e rolar
+ * de novo. `request` = pedido do aviso (id opaco) · `session` = sessão que terminou (16 hex); sem os dois, só abre o note na aba Agora.
+ */
+export interface NoteFocus {
+  request: string | null
+  session: string | null
+  seq: number
+}
+
+/** Foco de um toque: id de pedido vazio (aviso sem destino) conta como nenhum */
+export function makeFocus(request: string | null | undefined, session: string | null | undefined, seq: number): NoteFocus {
+  return { request: request || null, session: session || null, seq }
+}
+
+// ---------- destino do toque no aviso (GET /api/notice) ----------
+
+/** Como um pedido saiu da lista: phone = respondido por este celular · other = respondido no PC (ou o Claude desistiu) · expired = o Claude parou de esperar */
+export type GoneHow = 'phone' | 'other' | 'expired'
+
+export type NoticeData =
+  | { kind: 'request'; state: 'open'; n: number; title: string; line: string; request: PhoneRequest }
+  | { kind: 'request'; state: 'gone'; how: GoneHow }
+  | { kind: 'session'; state: 'open'; project: string; title: string; summary: string; endedAt: string | null; error: boolean; working: boolean }
+  | { kind: 'session'; state: 'gone' }
+
+/** Confere o corpo de GET /api/notice (a ponte pode ser de outra versão); fora do formato = null */
+export function parseNotice(json: unknown): NoticeData | null {
+  if (!json || typeof json !== 'object') return null
+  const r = json as Record<string, unknown>
+  if (r.kind === 'request') {
+    if (r.state === 'gone') return { kind: 'request', state: 'gone', how: r.how === 'phone' || r.how === 'expired' ? r.how : 'other' }
+    if (r.state !== 'open') return null
+    const request = parseRequests([r.request])[0]
+    if (!request) return null
+    return { kind: 'request', state: 'open', n: typeof r.n === 'number' && Number.isInteger(r.n) && r.n >= 1 ? Math.min(r.n, 99) : 1, title: str(r.title, 60), line: str(r.line, 140), request }
+  }
+  if (r.kind === 'session') {
+    if (r.state === 'gone') return { kind: 'session', state: 'gone' }
+    if (r.state !== 'open') return null
+    const ended = typeof r.endedAt === 'string' && Number.isFinite(Date.parse(r.endedAt)) ? r.endedAt : null
+    return { kind: 'session', state: 'open', project: str(r.project, 60), title: str(r.title, 100), summary: str(r.summary, 220), endedAt: ended, error: r.error === true, working: r.working === true }
+  }
+  return null
+}
+
+/** O que a consulta do aviso deu: pendente (null), uma resposta da ponte, ou 'old' (ponte sem a rota) e 'fail' (rede, erro) */
+export type NoticeOutcome = NoticeData | 'old' | 'fail' | null
+
+/** O que o espaço do pedido do aviso mostra: carregando, o cartão do pedido ou a frase de que ele saiu (`unknown` = a ponte é antiga e ele não está na lista) */
+export type RequestFocusView = { kind: 'loading' } | { kind: 'request'; request: PhoneRequest } | { kind: 'gone'; how: GoneHow | 'unknown' }
+
+/**
+ * Junta o que o toque no aviso sabe do pedido: a consulta ao aviso e o resumo do note (a lista de pedidos). Vale o que chegar primeiro, sempre com um destino claro:
+ * respondido aqui = "você já respondeu"; no resumo = o cartão de lá (o mais novo); a consulta diz aberto = o cartão dela (a menos que o pedido já tenha aparecido no
+ * resumo e sumido); a consulta diz que saiu = como saiu. Ponte antiga ou sem rede: o pedido não estar no resumo = "não está mais esperando".
+ */
+export function resolveRequestFocus(input: { id: string; notice: NoticeOutcome; summary: readonly PhoneRequest[] | null; answered: boolean; seenInSummary: boolean }): RequestFocusView {
+  const { id, notice, summary, answered, seenInSummary } = input
+  if (answered) return { kind: 'gone', how: 'phone' }
+  const inSummary = summary?.find((r) => r.id === id)
+  if (inSummary) return { kind: 'request', request: inSummary }
+  if (notice && notice !== 'old' && notice !== 'fail' && notice.kind === 'request') {
+    if (notice.state === 'gone') return { kind: 'gone', how: notice.how }
+    return seenInSummary && summary ? { kind: 'gone', how: 'other' } : { kind: 'request', request: notice.request }
+  }
+  if (notice === null) return { kind: 'loading' }
+  // ponte antiga (404) ou consulta que falhou: só o resumo diz
+  return summary ? { kind: 'gone', how: 'unknown' } : { kind: 'loading' }
+}
+
+export const GONE_TEXT: Record<GoneHow | 'unknown', string> = {
+  phone: 'Você já respondeu isso pelo celular.',
+  other: 'Já foi respondido no PC.',
+  expired: 'O Claude parou de esperar aqui. Responda no PC ou no app do Claude.',
+  unknown: 'Esse pedido não está mais esperando.',
+}
+
+/** Linha da folha da sessão que terminou: o app do Claude (Remote Control) é o caminho para continuar a conversa */
+export const SESSION_CONTINUE_TEXT = 'Para continuar a conversa, use o app do Claude (Remote Control).'
+export const SESSION_GONE_TEXT = 'Essa sessão não está mais no notch.'
+export const SESSION_WORKING_TEXT = 'Esta sessão voltou a trabalhar.'
+
+/** "Terminou há 5 min" / "Terminou agora"; sem hora, só "Terminou" */
+export function endedText(endedAt: string | null, now: number): string {
+  if (!endedAt) return 'Terminou'
+  const age = requestAgeText(endedAt, now)
+  return age ? `Terminou ${age}` : 'Terminou'
 }
 
 /** Id do note a partir do escopo do service worker (`https://x/n/<id>/`); a raiz (o note do painel) e o resto = null */

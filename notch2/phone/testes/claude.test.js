@@ -217,7 +217,7 @@ test('avisador: um push por pedido depois de 20 s, só com notch aberto e fora d
     alive = true;
     await tick();
     assert.equal(calls.length, 1);
-    assert.deepEqual(calls[0], { t: 'claude', n: 1, p: 'P'.repeat(40), id: 'p-1' }, 'um pedido de permissão só: leva o id opaco, para Permitir/Negar na notificação');
+    assert.deepEqual(calls[0], { t: 'claude', n: 1, p: 'P'.repeat(40), id: 'p-1', r: 'p-1' }, 'um pedido de permissão só: leva o id opaco, para Permitir/Negar na notificação');
     assert.ok(!JSON.stringify(calls[0]).includes('SEGREDO'));
     await tick();
     await tick();
@@ -226,7 +226,7 @@ test('avisador: um push por pedido depois de 20 s, só com notch aberto e fora d
     writeRequest(e.paths, 'p-2', { projeto: 'outro', criado: new Date(clock - 25e3).toISOString() });
     await tick();
     assert.equal(calls.length, 2);
-    assert.deepEqual(calls[1], { t: 'claude', n: 2, p: 'outro' }, 'mais de um pedido esperando: sem id, a notificação só abre o app');
+    assert.deepEqual(calls[1], { t: 'claude', n: 2, p: 'outro', r: 'p-1' }, 'mais de um pedido esperando: sem id, a notificação só abre o app');
     // a fila e a pergunta: fila não avisa; pergunta avisa
     writeRequest(e.paths, 'f-1', { ferramenta: 'Fila', tipo: 'fila', criado: new Date(clock - 25e3).toISOString() });
     await tick();
@@ -260,14 +260,14 @@ test('avisador: o id do pedido só vai quando há UM pedido de permissão; pergu
     // uma pergunta sozinha: avisa, mas sem id (responder uma pergunta exige o app)
     writeRequest(e.paths, 'q-1', { ferramenta: 'AskUserQuestion', perguntas: QUESTIONS, projeto: 'proj', criado: old() });
     await tick();
-    assert.deepEqual(calls, [{ t: 'claude', n: 1, p: 'proj' }]);
+    assert.deepEqual(calls, [{ t: 'claude', n: 1, p: 'proj', r: 'q-1' }]);
     fs.rmSync(path.join(e.paths.claudeRequests, 'q-1.json'));
     await tick(); // o pedido sumiu: o avisador esquece dele
     // uma permissão sozinha: com id
     writeRequest(e.paths, 'perm-1-abc', { ferramenta: 'Bash', alvo: 'SEGREDO-ALVO', titulo: 'SEGREDO-TITULO', conversa: 'SEGREDO-CONVERSA', projeto: 'proj', criado: old() });
     await tick();
-    assert.deepEqual(calls[1], { t: 'claude', n: 1, p: 'proj', id: 'perm-1-abc' });
-    assert.deepEqual(Object.keys(calls[1]).sort(), ['id', 'n', 'p', 't']);
+    assert.deepEqual(calls[1], { t: 'claude', n: 1, p: 'proj', id: 'perm-1-abc', r: 'perm-1-abc' });
+    assert.deepEqual(Object.keys(calls[1]).sort(), ['id', 'n', 'p', 'r', 't']);
     assert.ok(!JSON.stringify(calls[1]).includes('SEGREDO') && !JSON.stringify(calls[1]).includes('Bash'));
     // a fila não conta como pedido esperando (não trava o Claude): a permissão continua sozinha
     fs.rmSync(path.join(e.paths.claudeRequests, 'perm-1-abc.json'));
@@ -275,11 +275,11 @@ test('avisador: o id do pedido só vai quando há UM pedido de permissão; pergu
     writeRequest(e.paths, 'fila-1', { ferramenta: 'Fila', tipo: 'fila', criado: old() });
     writeRequest(e.paths, 'perm-2-abc', { projeto: 'proj', criado: old() });
     await tick();
-    assert.deepEqual(calls[2], { t: 'claude', n: 1, p: 'proj', id: 'perm-2-abc' });
+    assert.deepEqual(calls[2], { t: 'claude', n: 1, p: 'proj', id: 'perm-2-abc', r: 'perm-2-abc' });
     // uma permissão com uma pergunta junto: n = 2 e nenhum id (cada push do par sai sem id)
     writeRequest(e.paths, 'q-2', { ferramenta: 'AskUserQuestion', perguntas: QUESTIONS, projeto: 'proj', criado: old() });
     await tick();
-    assert.deepEqual(calls[3], { t: 'claude', n: 2, p: 'proj' });
+    assert.deepEqual(calls[3], { t: 'claude', n: 2, p: 'proj', r: 'q-2' }, 'r = o pedido mais recente, de qualquer tipo');
     assert.equal(calls.length, 4);
   } finally {
     e.done();
@@ -343,7 +343,7 @@ test('plano: o aviso de push de um plano não leva id (só abre o app) e nunca o
     notifier.tick();
     await notifier.idle();
     assert.equal(sent.length, 1);
-    assert.deepEqual(Object.keys(sent[0]).sort(), ['n', 'p', 't'], 'sem id');
+    assert.deepEqual(Object.keys(sent[0]).sort(), ['n', 'p', 'r', 't'], 'sem id (só o r, opaco)');
     assert.ok(!JSON.stringify(sent).includes('SEGREDO'));
   } finally {
     e.done();
@@ -410,17 +410,17 @@ test('perigo: o aviso de push de um pedido perigoso ou cortado não leva id (a n
     const old = () => new Date(clock - 25e3).toISOString();
     writeRequest(e.paths, 'perig-1', { ...PERIGOSO, projeto: 'proj', criado: old() });
     await tick();
-    assert.deepEqual(sent[0], { t: 'claude', n: 1, p: 'proj' });
+    assert.deepEqual(sent[0], { t: 'claude', n: 1, p: 'proj', r: 'perig-1' });
     fs.rmSync(path.join(e.paths.claudeRequests, 'perig-1.json'));
     await tick();
     writeRequest(e.paths, 'cort-1', { perigo: null, alvoCortado: true, projeto: 'proj', criado: old() });
     await tick();
-    assert.deepEqual(sent[1], { t: 'claude', n: 1, p: 'proj' });
+    assert.deepEqual(sent[1], { t: 'claude', n: 1, p: 'proj', r: 'cort-1' });
     fs.rmSync(path.join(e.paths.claudeRequests, 'cort-1.json'));
     await tick();
     writeRequest(e.paths, 'normal-1', { perigo: null, projeto: 'proj', criado: old() });
     await tick();
-    assert.deepEqual(sent[2], { t: 'claude', n: 1, p: 'proj', id: 'normal-1' }, 'pedido normal: com id, como sempre');
+    assert.deepEqual(sent[2], { t: 'claude', n: 1, p: 'proj', id: 'normal-1', r: 'normal-1' }, 'pedido normal: com id, como sempre');
     assert.ok(!JSON.stringify(sent).includes('SEGREDO') && !JSON.stringify(sent).includes('reset'));
   } finally {
     e.done();

@@ -166,6 +166,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Lembretes com soneca | Criar lembretes pelo notch e adiar quando avisarem; falta testar no uso. | 0.9.0 | 0f06007 | [notch mais vivo](planos/notch-mais-vivo.md) |
 | Notas rápidas | Anotar pela busca e reler, editar e apagar numa tela dentro da Agora; falta testar. | próxima | 1713812 | [notas rápidas](planos/notas-rapidas.md) |
 | Lista "Hoje" | Tarefas com horário, aviso e foco, e hábitos com sequência, na aba Agora e pela busca; falta testar. | próxima | baac0a0, 6b6a333, 0e4360d | [lista de hoje](planos/lista-hoje.md) |
+| Avisos melhores e app mais rápido (7 partes) | O aviso diz o que é, abre no lugar certo, some quando respondido e chega antes com ele longe do PC; o app abre na hora; falta testar no celular. | próxima | ad01c19, b8b44ba, cb5a6cc, 5c6256f, a176edf, 021eb57, 4940b5a | [avisos](planos/celular-avisos-melhores.md) |
 | Áreas de trabalho | Mostra em qual área de trabalho do Windows você está e troca pelas setas; falta testar. | próxima | f214aa8 | [áreas de trabalho](planos/areas-de-trabalho.md) |
 | Abas do Opera na prévia | Mostra as abas do Opera GX na prévia do dock e pula para a que você clicar; falta testar. | próxima | 586ed1e | [abas do navegador](planos/abas-do-navegador.md) |
 | Avisos empilhados | Vários pedidos ao mesmo tempo aparecem em pilha; falta testar. | 0.9.0 | fe72a5a | [notch mais vivo](planos/notch-mais-vivo.md) |

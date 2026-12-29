@@ -223,8 +223,9 @@ export default function scenes(ctx) {
 
         console.log('folha da sessão: abrir fecha o aviso dela')
         fs.writeFileSync(path.join(env.paths.claude, 'sess-9.json'), JSON.stringify({ estado: 'pronto', projeto: 'meu-proj', titulo: 'Arrumar o login', resumo: 'Troquei o hash da senha.', fim: new Date(doneAt).toISOString() }))
-        await call('Page.navigate', { url: 'http://127.0.0.1:' + env.port + '/#nota=' + (await evaluate("JSON.parse(localStorage.getItem('notch.panel.v1')).notes[0].id")) + '&sessao=' + key })
-        await env.reload()
+        const target = 'http://127.0.0.1:' + env.port + '/#nota=' + (await evaluate("JSON.parse(localStorage.getItem('notch.panel.v1')).notes[0].id")) + '&sessao=' + key
+        await call('Page.navigate', { url: 'about:blank' }); await sleep(300) // só o # mudando não recarrega a página
+        await call('Page.navigate', { url: target }); await sleep(900)
         console.log('  a folha da sessão abriu:', ok(await until(async () => has('Arrumar o login'), 10000)))
         console.log('  o aviso de "terminou" dessa sessão foi fechado:', ok(await until(async () => (await closed()).includes('terminou'), 6000)))
         await phoneShot('some-sessao')

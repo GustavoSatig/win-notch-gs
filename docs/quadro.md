@@ -4,7 +4,7 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 ## Fazendo agora
 
-- **Desempenho › Notch e dock gastando quase nada**: medindo processador, memória e placa de vídeo, parado e em uso, para cortar o que pesa.
+- **Desempenho › Notch e dock gastando quase nada** (6 partes, [plano](planos/consumo-minimo.md)). Já na main: "Piscada sem transição" e "Gestos do Neko a 30 passos por segundo". Em desenvolvimento: "Celular sem tique à toa". Esperando resposta: segundos do relógio na bateria e dormir com a tela bloqueada.
 
 A `v0.10.2` saiu em 27/12/2026.
 

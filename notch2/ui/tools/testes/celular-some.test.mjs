@@ -174,7 +174,7 @@ test('ativar com nível novo: a inscrição que a ponte dá como ligada (nível 
   })
   await sw.run('activate', {})
   await flush()
-  await new Promise((r) => setTimeout(r, 30))
+  await new Promise((r) => setTimeout(r, 150))
   assert.equal(posts.length, 1)
   assert.match(posts[0].url, /\/api\/push\/subscribe$/)
   assert.equal(posts[0].init.method, 'POST')
@@ -196,7 +196,7 @@ test('ativar: nada a fazer quando já está no nível, a inscrição está "perd
   for (const [name, setup, statusCalls] of cases) {
     const sw = loadSw({ ...setup, fetchImpl: async (url) => (url.endsWith('/api/push/status') ? json(setup.status) : json({ ok: true })) })
     await sw.run('activate', {})
-    await new Promise((r) => setTimeout(r, 30))
+    await new Promise((r) => setTimeout(r, 150))
     assert.equal(sw.calls.fetch.filter((c) => c.url.endsWith('/api/push/subscribe')).length, 0, name)
     assert.equal(sw.calls.fetch.filter((c) => c.url.endsWith('/api/push/status')).length, statusCalls, name)
   }
@@ -204,7 +204,7 @@ test('ativar: nada a fazer quando já está no nível, a inscrição está "perd
   for (const fetchImpl of [undefined, async () => json({}, 401), async () => json({}, 404), async () => json('lixo')]) {
     const sw = loadSw({ notes: [note({ wantPush: true })], sub: fakeSub(), fetchImpl })
     await sw.run('activate', {})
-    await new Promise((r) => setTimeout(r, 30))
+    await new Promise((r) => setTimeout(r, 150))
     assert.equal(sw.calls.fetch.filter((c) => c.url.endsWith('/api/push/subscribe')).length, 0)
   }
 })

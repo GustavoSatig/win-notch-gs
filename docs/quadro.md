@@ -4,7 +4,7 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 ## Fazendo agora
 
-- **Agora › Lista "Hoje": horário com aviso e foco** (parte 2 de 3, [plano](planos/lista-hoje.md)). Em desenvolvimento (`Hub - notch #160`).
+- **Agora › Lista "Hoje": hábitos com sequência** (parte 3 de 3, [plano](planos/lista-hoje.md)). Em desenvolvimento (`Hub - notch #161`).
 
 A `v0.10.2` saiu em 27/12/2026.
 
@@ -14,7 +14,8 @@ Só quando o Gustavo pedir, uma de cada vez.
 
 Pedidas em 29/12:
 
-- **Agora › Lista "Hoje"**: hábitos com sequência (parte 3 de 3) ([plano](planos/lista-hoje.md)). Depois da parte 2.
+- **Celular › Avisos melhores e app mais rápido** (7 partes, [plano](planos/celular-avisos-melhores.md)). Falta ele responder três perguntas.
+- **Desempenho › Notch e dock gastando quase nada**: medir processador, memória, placa de vídeo e bateria, parado e em uso, e cortar o que pesa. Ainda sem plano; depois das de cima.
 
 ## Travado
 
@@ -68,7 +69,7 @@ Testes que só você faz. A data é a do registro no `LOG.md`. Tudo aqui já est
 - Aba Controle compacta ([plano](planos/controle-compacto.md)): abrir pelo notch e pelo dock, esconder e mostrar itens, entrar em Som e voltar; o painel não pode fechar sozinho (29/12, já na main, ainda sem versão).
 - Música com onda e disco ([plano](planos/musica-onda-disco.md)): Spotify e YouTube; clicar e arrastar na onda; ver se a capa do Spotify fica centrada no disco (29/12, já na main, ainda sem versão).
 - Temas de cores ([plano](planos/temas-de-cores.md)): passar por Rosé, Sakura, Oceano e Uva em Ajustes › Aparência › Estilo e dizer qual fica e qual sai (29/12, já na main, ainda sem versão).
-- Lista "Hoje" ([plano](planos/lista-hoje.md)): criar três tarefas (uma pela busca, `> tarefa texto`), riscar uma, mudar a ordem, fechar e abrir o notch, e ver no dia seguinte a que ficou "de ontem" (29/12, já na main, ainda sem versão).
+- Lista "Hoje" ([plano](planos/lista-hoje.md)): criar três tarefas (uma pela busca, `> tarefa texto`), riscar uma, mudar a ordem, fechar e abrir o notch, e ver no dia seguinte a que ficou "de ontem"; criar uma com hora daqui a 2 minutos e ver o aviso; começar um foco pela tarefa (29/12, já na main, ainda sem versão).
 - Aba Controle com a GPU lida pelo NVML, YouTube em F11, CS2 sem FACEIT (com o FPS) e o relógio do dock sem segundos em jogo (21/12).
 - Uma pergunta do Claude no uso real e a resposta pelo teclado durante o CS2 (24/12).
 - Levar os ajustes do Avell para o ThinkPad (24/12).

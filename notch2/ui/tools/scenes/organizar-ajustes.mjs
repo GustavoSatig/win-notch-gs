@@ -15,7 +15,7 @@ export default function scenes(ctx) {
   const resetView = () => call('Emulation.setDeviceMetricsOverride', { width: ctx.VW, height: ctx.VH, deviceScaleFactor: 1.5, mobile: false })
   const shotFull = async (name, v) =>
     fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from((await call('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: v.w, height: v.h, scale: 1.5 } })).data, 'base64'))
-  const capsMsg = (map = {}) => ({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: map })
+  const capsMsg = (map = {}) => ({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: { browserTabs: true, ...map } })
   const ok = (cond) => (cond ? 'ok' : 'ERRADO')
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -30,7 +30,7 @@ export default function scenes(ctx) {
   const NOTCH_PLACEMENT = { dx: 0, floating: false, up: false, dragging: false, moved: false, layout: 'notch', edgeGap: 30 }
   const DOCK_PLACEMENT = { dx: 0, floating: true, up: true, dragging: false, moved: false, layout: 'dock', edgeGap: 6 }
   const IDLE = [SESSIONS[1]]
-  const DOCK_ALL = { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: false, openFirst: true, tray: true, trayMenu: true, edge: 'bottom' }
+  const DOCK_ALL = { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: false, openFirst: true, tray: true, trayMenu: true, edge: 'bottom', browserTabs: true }
   const WIN_KEY = { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, tasks: true, altTab: false, pauseAnticheat: true }
   const layoutOf = (docked, themeId, over = {}) => ({
     ...SETTINGS, layout: docked ? 'dock' : 'notch', variant: { notch: 'strip', dock: 'full' }, hideTaskbar: { notch: true, dock: false },
@@ -241,7 +241,7 @@ export default function scenes(ctx) {
             const settings = layoutOf(docked, themeId)
             await openAt(v, settings, {}, 'Dock')
             const cards = await cardLabels(); const rows = await rowsOf('dock.'); const text = await pageText()
-            console.log('  cartões:', JSON.stringify(cards), ok(same(cards, ['Apps na barra', 'Bandeja e comportamento'])), '| linhas:', rows.join(' '), ok(same(rows, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.trayMenu', 'dock.autoHide', 'dock.magnify'])))
+            console.log('  cartões:', JSON.stringify(cards), ok(same(cards, ['Apps na barra', 'Bandeja e comportamento'])), '| linhas:', rows.join(' '), ok(same(rows, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.browserTabs', 'dock.notifications', 'dock.trayMenu', 'dock.autoHide', 'dock.magnify'])))
             const where = await evaluate(`(() => { const menu = document.querySelector('[data-setting="dock.trayMenu"]'); const sec = (e) => e.closest('section').getAttribute('aria-label'); return [!!document.querySelector('[data-setting="dock.tray"]'), sec(menu)] })()`)
             console.log('  Ícones da bandeja saíram da página (estão em O que aparece) e o Menu da bandeja fica no cartão novo:', JSON.stringify(where), ok(where[0] === false && where[1] === 'Bandeja e comportamento'))
             const menuText = await evaluate(`document.querySelector('[data-setting="dock.trayMenu"]').innerText.replace(/\\s+/g, ' ').trim()`)
@@ -259,7 +259,7 @@ export default function scenes(ctx) {
               // com o selo ligado, a linha "Notificações por app" fica logo abaixo do selo, no cartão da esquerda
               await openAt(v, layoutOf(docked, themeId, { dock: { notifications: true } }), {}, 'Dock')
               const r2 = await rowsOf('dock.'); const where2 = await evaluate(`document.querySelector('[data-setting="dock.notifApps"]')?.closest('section')?.getAttribute('aria-label') ?? null`)
-              console.log('  selo ligado:', r2.join(' '), ok(same(r2, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.notifApps', 'dock.trayMenu', 'dock.autoHide', 'dock.magnify']) && where2 === 'Apps na barra'))
+              console.log('  selo ligado:', r2.join(' '), ok(same(r2, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.browserTabs', 'dock.notifications', 'dock.notifApps', 'dock.trayMenu', 'dock.autoHide', 'dock.magnify']) && where2 === 'Apps na barra'))
               await shotFull('organizar-dock-' + mode.toLowerCase() + '-' + tag + '-2-selo', v); await pageCheck('Dock no ' + mode + ' com o selo ligado (' + tag + ')', docked)
               // sem a capacidade trayMenu o menu não "ligou neste Windows": a explicação troca
               await openAt(v, layoutOf(docked, themeId), { trayMenu: false }, 'Dock')
@@ -273,7 +273,7 @@ export default function scenes(ctx) {
         const v = VIEWS.M
         await openAt(v, layoutOf(true, 'padrao'), { tray: false }, 'Dock')
         const rows = await rowsOf('dock.')
-        console.log('  sem tray:', rows.join(' '), ok(same(rows, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.autoHide', 'dock.magnify'])))
+        console.log('  sem tray:', rows.join(' '), ok(same(rows, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.browserTabs', 'dock.notifications', 'dock.autoHide', 'dock.magnify'])))
         await shotFull('organizar-dock-sem-tray', v); await pageCheck('Dock sem a bandeja', true)
         // busca: "menu da bandeja" cai na linha nova
         await openAt(v, layoutOf(true, 'padrao'))

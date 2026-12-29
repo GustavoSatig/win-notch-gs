@@ -76,6 +76,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     notifList     = { Test-NotificationFeedAvailable }   # lista das notificações do Windows nos Avisos: precisa do selo (dockBadges) e das colunas Id, ArrivalTime e Payload da tabela (notification-feed.ps1)
     windowsView   = { Test-WindowsViewAvailable }   # visão de tarefas do notch (Win+Tab e botão do dock): lista de janelas e identidade dos apps compilados (windows-view.ps1)
     dockJump      = { [bool]('Notch2.JumpList.Reader' -as [type]) }   # "Recentes" no menu dos apps do dock (jump list; jumplist.cs): sem o tipo, a seção não aparece
+    browserTabs   = { [bool]('Notch2.BrowserTabs.Reader' -as [type]) }   # abas do Opera GX na prévia do dock (browser-tabs.cs); chave ausente na interface = false (Linux não muda)
     startup       = { [bool]('Notch2.Background.Startup' -as [type]) }
     background    = { [bool]('Notch2.Background.Running' -as [type]) }
     gameMode      = { [bool]$SCRIPTS -and [IO.File]::Exists((Join-Path $SCRIPTS 'modo-jogo.ps1')) }

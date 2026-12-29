@@ -110,6 +110,8 @@ export interface DockSettings {
   tray: boolean
   /** menu do próprio app e "Fechar" nos ícones da bandeja (só com a capacidade tray; o host liga e desliga o espião da bandeja com isto) */
   trayMenu: boolean
+  /** abas do Opera GX ao lado da prévia do dock (só com a capacidade browserTabs; lê só os títulos, uma vez ao abrir a prévia). Global: não entra nos perfis nem no arquivo de levar ajustes. Padrão ligado */
+  browserTabs: boolean
   /** borda da tela onde o dock fica: base (padrão) ou topo (só com a capacidade dockTop); o host reserva o espaço nessa borda */
   edge: DockEdge
   /** esconder sozinho (só no dock completo): o dock some depois que o mouse sai e volta na borda; sem reserva de espaço. Padrão desligado */
@@ -289,7 +291,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   usageAccounts: {},
   usageAutoRefresh: true,
   neko: DEFAULT_NEKO,
-  dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, openFirst: true, tray: false, trayMenu: true, edge: 'bottom', autoHide: false, magnify: false },
+  dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, openFirst: true, tray: false, trayMenu: true, edge: 'bottom', autoHide: false, magnify: false, browserTabs: true },
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, tasks: true, altTab: false, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true, printer: true },
   phone: { enabled: false, screen: false, mirror: false, control: false, touchpad: false, screenMinutes: 5 },
@@ -383,6 +385,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     edge: raw.dock?.edge === 'top' ? 'top' : 'bottom',
     autoHide: raw.dock?.autoHide === true,
     magnify: raw.dock?.magnify === true,
+    browserTabs: typeof raw.dock?.browserTabs === 'boolean' ? raw.dock.browserTabs : d.dock.browserTabs,
   }
   // Variante: sem ela, o display antigo (dynamic = Neko nos dois modos)
   const legacyNeko = raw.display === 'dynamic'

@@ -132,7 +132,7 @@ foreach ($c in $cases) {
     Check "migração: $($c.name)" @($s.modo, "$($s.variante.notch),$($s.variante.dock)", "$($hide.notch),$($hide.dock)", [bool]$s.posicao, @($s.telas.Keys).Count) @($c.modo, $c.variante, $c.hide, $c.posicao, $c.telas)
 }
 $s = Read-Case $cases[0].json
-Check 'migração: dock limpo sem apps nem onde' (@($s.dock.Keys) -join ' ') 'abertos reservar reservarNeko status data miniaturas notificacoes abertosPrimeiro bandeja menuBandeja esconderBarra borda'
+Check 'migração: dock limpo sem apps nem onde' (@($s.dock.Keys) -join ' ') 'abertos reservar reservarNeko status data miniaturas notificacoes abertosPrimeiro bandeja menuBandeja abasNavegador esconderBarra borda'
 Check 'migração: seção limpa sem exibicao' ($s.Contains('exibicao')) $false
 Check 'migração: dock sem borda = base' $s.dock.borda 'base'
 
@@ -149,7 +149,7 @@ function Send-AndSave($s) {
 $s = Read-Case $cases[0].json
 $ui = Send-AndSave $s
 Check 'interface: layout, variant e hideTaskbar por modo' @($ui.layout, $ui.variant.notch, $ui.variant.dock, $ui.hideTaskbar.notch, $ui.hideTaskbar.dock) @('dock', 'strip', 'full', $false, $true)
-Check 'interface: dock sem apps, where nem esconderBarra' (@($ui.dock.PSObject.Properties.Name | Sort-Object) -join ' ') 'autoHide date edge magnify notifications openApps openFirst reserve reserveNeko status thumbnails tray trayMenu'
+Check 'interface: dock sem apps, where nem esconderBarra' (@($ui.dock.PSObject.Properties.Name | Sort-Object) -join ' ') 'autoHide browserTabs date edge magnify notifications openApps openFirst reserve reserveNeko status thumbnails tray trayMenu'
 Check 'interface: reserveNeko desligado na config antiga' $ui.dock.reserveNeko $false
 Check 'interface: sem display' ([bool]$ui.PSObject.Properties['display']) $false
 $saved = $script:savedSection
@@ -226,6 +226,18 @@ Check 'menu da bandeja: relido desligado e volta para a interface' @($again.dock
 $script:notchSettings = Read-Case '{}'
 Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"trayMenu":"nao"}}')
 Check 'menu da bandeja com lixo ("nao"): padrão (ligado)' @($script:notchSettings.dock.menuBandeja, $script:savedSection.dock.menuBandeja) @($true, $true)
+# Abas do navegador na prévia do dock (dock.abasNavegador <-> browserTabs): padrão ligado; ida e volta; lixo vira o padrão; independe das miniaturas
+Check 'abas do navegador: ligadas na config antiga (sem a chave)' @((Read-Case '{"dock":{"abertos":true}}').dock.abasNavegador, (ConvertTo-UiDock (Read-Case '{}').dock).browserTabs) @($true, $true)
+$script:notchSettings = Read-Case '{}'
+Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"openApps":true,"thumbnails":true,"browserTabs":false}}')
+Check 'abas do navegador: desligadas na interface vão para dock.abasNavegador (miniaturas intactas)' @($script:notchSettings.dock.abasNavegador, $script:savedSection.dock.abasNavegador, $script:notchSettings.dock.miniaturas) @($false, $false, $true)
+$again = Read-Case (ConvertTo-Json $script:savedSection -Depth 8)
+Check 'abas do navegador: relidas desligadas e voltam para a interface' @($again.dock.abasNavegador, (ConvertTo-UiDock $again.dock).browserTabs) @($false, $false)
+$script:notchSettings = Read-Case '{}'
+Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"browserTabs":"nao"}}')
+Check 'abas do navegador com lixo ("nao"): padrão (ligadas)' @($script:notchSettings.dock.abasNavegador, $script:savedSection.dock.abasNavegador) @($true, $true)
+Save-NotchSettings (From-Json '{"type":"notchConfigSave","layout":"dock","dock":{"openApps":true}}')
+Check 'abas do navegador: UI antiga sem o campo volta ao padrão (ligadas)' @($script:notchSettings.dock.abasNavegador) @($true)
 # Posição do dock (dock.borda): base (padrão) ou topo; ida e volta pela interface (dock.edge); qualquer outra coisa vira base
 foreach ($b in @(@('topo', 'topo'), @('base', 'base'), @('"TOPO"', 'base'), @('5', 'base'), @('null', 'base'), @('"top"', 'base'))) {
     Check "borda $($b[0]) na config" (Read-Case ('{"modo":"dock","dock":{"borda":' + $(if ($b[0] -in 'topo', 'base') { '"' + $b[0] + '"' } else { $b[0] }) + '}}')).dock.borda $b[1]

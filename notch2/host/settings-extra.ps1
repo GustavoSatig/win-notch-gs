@@ -187,9 +187,10 @@ function ConvertTo-UiNeko($neko) {
 # dock.notificacoes = número de notificações pendentes de cada app no selo do ícone (padrão ligado; só o número, lido do banco da Central; capacidade dockBadges)
 # dock.bandeja = ícones promovidos da bandeja do Windows à vista no dock, antes do "^" (padrão: ver $DOCK_DEFAULTS; lê só o registro e os processos deles, a cada 5 s com o dock à mostra; capacidade tray)
 # dock.menuBandeja = menu nativo dos apps da bandeja e "Fechar" pelo notch (padrão ligado; liga a espiã Shell_TrayWnd do tray-spy.cs; desligado a espiã é destruída; capacidade tray)
-$DOCK_FLAGS = 'abertos', 'reservar', 'reservarNeko', 'status', 'data', 'miniaturas', 'notificacoes', 'abertosPrimeiro', 'bandeja', 'menuBandeja'   # chaves liga/desliga do dock (pt) que a interface vê dentro de dock
-$DOCK_DEFAULTS = @{ abertos = $true; reservar = $true; reservarNeko = $false; status = $true; data = $true; miniaturas = $true; notificacoes = $true; abertosPrimeiro = $true; bandeja = $false; menuBandeja = $true; esconderBarra = $true }
-$DOCK_FLAG_UI = @{ abertos = 'openApps'; reservar = 'reserve'; reservarNeko = 'reserveNeko'; status = 'status'; data = 'date'; miniaturas = 'thumbnails'; notificacoes = 'notifications'; abertosPrimeiro = 'openFirst'; bandeja = 'tray'; menuBandeja = 'trayMenu' }
+# dock.abasNavegador = abas do Opera GX ao lado da prévia do dock (padrão ligado; lê só os títulos das abas, só na memória e só ao abrir a prévia; global: não entra nos perfis nem no arquivo de levar ajustes; capacidade browserTabs)
+$DOCK_FLAGS = 'abertos', 'reservar', 'reservarNeko', 'status', 'data', 'miniaturas', 'notificacoes', 'abertosPrimeiro', 'bandeja', 'menuBandeja', 'abasNavegador'   # chaves liga/desliga do dock (pt) que a interface vê dentro de dock
+$DOCK_DEFAULTS = @{ abertos = $true; reservar = $true; reservarNeko = $false; status = $true; data = $true; miniaturas = $true; notificacoes = $true; abertosPrimeiro = $true; bandeja = $false; menuBandeja = $true; abasNavegador = $true; esconderBarra = $true }
+$DOCK_FLAG_UI = @{ abertos = 'openApps'; reservar = 'reserve'; reservarNeko = 'reserveNeko'; status = 'status'; data = 'date'; miniaturas = 'thumbnails'; notificacoes = 'notifications'; abertosPrimeiro = 'openFirst'; bandeja = 'tray'; menuBandeja = 'trayMenu'; abasNavegador = 'browserTabs' }
 # Opções do dock que só existem no config.json ligadas (desligada é o padrão: a chave nem entra, como notificacoesMapa). A interface vê em dock.autoHide e dock.magnify
 $DOCK_OPTIONAL_FLAGS = 'esconderSozinho', 'ampliar'
 $DOCK_OPTIONAL_UI = @{ esconderSozinho = 'autoHide'; ampliar = 'magnify' }
@@ -214,7 +215,7 @@ function ConvertTo-UiOpenPanel($value) {
     'hover'
 }
 
-# Config (pt) -> dock limpo: { abertos; reservar; reservarNeko; status; data; miniaturas; notificacoes; abertosPrimeiro; bandeja; menuBandeja; esconderBarra; borda }
+# Config (pt) -> dock limpo: { abertos; reservar; reservarNeko; status; data; miniaturas; notificacoes; abertosPrimeiro; bandeja; menuBandeja; abasNavegador; esconderBarra; borda }
 # esconderBarra = barra do Windows no Modo Dock; borda = 'base' (padrão) | 'topo' (só minúsculas; qualquer outra coisa = 'base')
 function ConvertTo-DockSettings($raw) {
     $dock = [ordered]@{}
@@ -226,7 +227,7 @@ function ConvertTo-DockSettings($raw) {
     $dock
 }
 
-# UI (en: dock = { openApps; reserve; reserveNeko; status; date; thumbnails; notifications; openFirst; tray; trayMenu; autoHide; magnify; edge }, hideTaskbar.dock) -> dock (pt) validado; recebe a mensagem inteira
+# UI (en: dock = { openApps; reserve; reserveNeko; status; date; thumbnails; notifications; openFirst; tray; trayMenu; browserTabs; autoHide; magnify; edge }, hideTaskbar.dock) -> dock (pt) validado; recebe a mensagem inteira
 # edge: 'bottom' | 'top' (qualquer outra coisa = base). autoHide e magnify sem o campo na mensagem (UI antiga): mantêm o valor de $kept (o dock salvo)
 function ConvertFrom-UiDock($msg, $kept = $null) {
     $ui = Get-ExtraProp $msg 'dock'

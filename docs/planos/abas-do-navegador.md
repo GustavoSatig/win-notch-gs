@@ -1,6 +1,6 @@
 # Dock › Abas do navegador na prévia (parte única)
 
-> **Estado (28/12/2026): parcial.** Leitura, janela privada e troca de aba aprovadas no Opera GX (§9.1); em desenvolvimento.
+> **Estado (29/12/2026): parcial.** Implementado e na main; falta o roteiro no notch real (§9.3) com o Gustavo.
 
 Caminhos a partir de `C:\Projetos\Pessoal\note-setup\`. Âncoras conferidas na main em `36e6c10`. Se outra fase entrar antes, procure pelo nome, não pelo número.
 

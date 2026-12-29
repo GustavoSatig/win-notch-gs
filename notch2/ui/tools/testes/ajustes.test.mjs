@@ -166,7 +166,7 @@ test('as palavras do uso continuam achando as linhas que ficaram na aba Uso da I
 
 test('página Dock: os ids dock.* são da página dock, menos status, bandeja e data (fichas da tela O que aparece), e as linhas do dock saíram de Modo', () => {
   const dockIds = SETTING_IDS.filter((id) => id.startsWith('dock.'))
-  assert.deepEqual(dockIds, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.notifApps', 'dock.status', 'dock.tray', 'dock.trayMenu', 'dock.date', 'dock.autoHide', 'dock.magnify'])
+  assert.deepEqual(dockIds, ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.browserTabs', 'dock.notifications', 'dock.notifApps', 'dock.status', 'dock.tray', 'dock.trayMenu', 'dock.date', 'dock.autoHide', 'dock.magnify'])
   for (const id of dockIds) assert.equal(SETTINGS_INDEX.find((e) => e.id === id)?.page, ['dock.status', 'dock.tray', 'dock.date'].includes(id) ? 'items' : 'dock', id)
   const modeIds = SETTING_IDS.filter((id) => id.startsWith('mode.'))
   assert.deepEqual(modeIds, ['mode.layout', 'mode.dockEdge', 'mode.hideTaskbar', 'mode.reserve'])
@@ -195,7 +195,7 @@ test('página Dock: sem a capacidade dock a página some e a busca não leva a e
 test('página Dock: as chaves salvas continuam as mesmas (nada renomeado nas configurações)', () => {
   const settings = normalizeSettings({})
   assert.deepEqual(Object.keys(settings), ['size', 'layout', 'variant', 'thin', 'openPanel', 'closed', 'sound', 'keyOsd', 'wheelVolume', 'mic', 'askKeys', 'screenshotCard', 'focusMinutes', 'focusBreak', 'quiet', 'hideTaskbar', 'desktopClick', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'usageAccounts', 'usageAutoRefresh', 'neko', 'dock', 'winKey', 'modules', 'phone', 'api', 'shortcuts', 'style', 'look', 'control', 'buttonApps', 'surfaceItems'])
-  assert.deepEqual(Object.keys(settings.dock), ['openApps', 'reserve', 'reserveNeko', 'status', 'date', 'thumbnails', 'notifications', 'openFirst', 'tray', 'trayMenu', 'edge', 'autoHide', 'magnify'])
+  assert.deepEqual(Object.keys(settings.dock), ['openApps', 'reserve', 'reserveNeko', 'status', 'date', 'thumbnails', 'notifications', 'openFirst', 'tray', 'trayMenu', 'edge', 'autoHide', 'magnify', 'browserTabs'])
 })
 
 test('aviso das teclas de volume: sai de Geral e vira keys.volume em Teclado; a busca "volume" leva a ele', () => {

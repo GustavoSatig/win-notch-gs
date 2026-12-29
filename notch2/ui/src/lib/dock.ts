@@ -385,13 +385,32 @@ export function dockPeekRows(count: number, view: { h: number }): number {
   return peekListFit(count, peekMaxH(view)).rows
 }
 
-/** Tamanho do cartão da prévia em px de CSS */
-export function dockPeekSize(app: DockApp, thumbs: boolean, view: { w: number; h: number }): { w: number; h: number } {
+/** Coluna das abas do navegador à direita da prévia: 232 px de largura, linhas de 24 px, na altura mínima dos blocos (149 px) */
+export const PEEK_TABS_W = 232
+export const PEEK_TAB_ROW_H = 24
+const PEEK_TABS_GAP = 8 // vão entre o conteúdo de sempre e a coluna
+const PEEK_TABS_MIN_H = PEEK_PAD + PEEK_TILE_HEAD_H + PEEK_GAP + PEEK_THUMB_H // 149
+
+/** Largura do cartão sem a coluna das abas e sem o teto da janela (a de hoje, antes do `Math.min` com a janela) */
+function peekBaseWidth(app: DockApp, thumbs: boolean): number {
   const n = app.windows.length
-  if (dockPeekLayout(app, thumbs) === 'tiles') {
-    return { w: Math.min(PEEK_PAD + n * PEEK_TILE_W + (n - 1) * PEEK_TILE_GAP, view.w - 60), h: PEEK_PAD + PEEK_TILE_HEAD_H + PEEK_GAP + PEEK_THUMB_H }
-  }
-  return { w: DOCK_MENU_W, h: listHeight(dockPeekRows(n, view), n) }
+  return dockPeekLayout(app, thumbs) === 'tiles' ? PEEK_PAD + n * PEEK_TILE_W + (n - 1) * PEEK_TILE_GAP : DOCK_MENU_W
+}
+
+/** Cabe a coluna das abas à direita? Só se o cartão inteiro (sem o teto) mais o vão e a coluna ficarem dentro da janela (menos 60 px de margem). Em M cabem 1 a 3 blocos; em G, 1 e 2; a lista cabe nos dois */
+export function peekTabsFit(app: DockApp, thumbs: boolean, view: { w: number; h: number }): boolean {
+  return peekBaseWidth(app, thumbs) + PEEK_TABS_GAP + PEEK_TABS_W <= view.w - 60
+}
+
+/** Tamanho do cartão da prévia em px de CSS. Com `withTabs` (a lista de abas chegou) e espaço, o cartão alarga 240 px e fica pelo menos tão alto quanto os blocos (149 px, dentro do teto de altura); sem espaço, igual ao de hoje */
+export function dockPeekSize(app: DockApp, thumbs: boolean, view: { w: number; h: number }, withTabs = false): { w: number; h: number } {
+  const n = app.windows.length
+  const base =
+    dockPeekLayout(app, thumbs) === 'tiles'
+      ? { w: Math.min(PEEK_PAD + n * PEEK_TILE_W + (n - 1) * PEEK_TILE_GAP, view.w - 60), h: PEEK_TABS_MIN_H }
+      : { w: DOCK_MENU_W, h: listHeight(dockPeekRows(n, view), n) }
+  if (!withTabs || !peekTabsFit(app, thumbs, view)) return base
+  return { w: base.w + PEEK_TABS_GAP + PEEK_TABS_W, h: Math.max(base.h, Math.min(PEEK_TABS_MIN_H, peekMaxH(view))) }
 }
 
 /** Caixa de uma miniatura da prévia: px de CSS da janela (viewport); o host converte para pixels físicos */

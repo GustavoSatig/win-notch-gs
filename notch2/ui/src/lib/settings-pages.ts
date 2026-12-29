@@ -75,6 +75,7 @@ export const SETTING_IDS = [
   'dock.openApps',
   'dock.openFirst',
   'dock.thumbnails',
+  'dock.browserTabs',
   'dock.notifications',
   'dock.notifApps',
   'dock.status',

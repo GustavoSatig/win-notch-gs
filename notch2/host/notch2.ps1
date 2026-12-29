@@ -201,6 +201,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'settings-transfer.ps1')   # levar os ajustes para outro PC num arquivo
 . (Join-Path $PSScriptRoot 'windows-view.ps1')   # visão de tarefas do notch (Win+Tab e botão do dock): grade de janelas
 . (Join-Path $PSScriptRoot 'jumplist.ps1')   # Recentes no menu dos apps do dock (jump list do Windows)
+. (Join-Path $PSScriptRoot 'browser-tabs.ps1')   # Abas do Opera GX na prévia do dock (UI Automation; só leitura e troca de aba)
 . (Join-Path $PSScriptRoot 'notifications.ps1')   # selo de notificações pendentes por app no dock (banco da Central de Notificações)
 . (Join-Path $PSScriptRoot 'notification-feed.ps1')   # seção "Windows" dos Avisos: as notificações pendentes com título e texto (só para a tela)
 . (Join-Path $PSScriptRoot 'fps.ps1')   # medidor de FPS e resumo da partida
@@ -283,6 +284,7 @@ $script:SleepRestart = {
 #                                profiles | profileApply | profileCreate | profileRename | profileDelete | profileRestore (para a interface, profiles sai do profiles.ps1)
 #                                profileAutoAsk | profileAuto | settingsTransfer | settingsExport | settingsImportPick | settingsImportApply | settingsImportCancel | settingsImportUndo
 #                                dockJump | dockJumpOpen (para a interface, dockJumpList sai do jumplist.ps1: os recentes de um app do dock)
+#                                dockTabs | dockTabOpen (para a interface, dockTabsList sai do browser-tabs.ps1: as abas do navegador na prévia de um app do dock)
 #                                virtualDesktopStep (para a interface, virtualDesktops sai do virtual-desktops.ps1: a área de trabalho atual, quantas existem e se a troca está pausada)
 function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento do WebView2 (só phoneSendFile lê o AdditionalObjects dele; os outros tipos ignoram)
     try { $msg = $json | ConvertFrom-Json } catch { return }
@@ -360,6 +362,8 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         'ready'       { Send-InputShare -Force }   # idem, do input-share.ps1 (aviso "Controle pelo celular")
         'ready'       { Send-ScreenShare -Force }   # o switch roda todos os casos que combinam: este vem depois do 'ready' de cima (screen-share.ps1)
         { $_ -in 'dockJump', 'dockJumpOpen' } { Invoke-DockJumpAction $msg }
+        { $_ -in 'dockTabs', 'dockTabOpen' } { Invoke-BrowserTabsAction $msg }
+        'ready'       { Clear-BrowserTabs }   # interface recarregou: as abas guardadas somem (browser-tabs.ps1)
         'virtualDesktopStep' { Invoke-VirtualDesktopStep ([string]$msg.dir) }   # um passo de área de trabalho (virtual-desktops.ps1; o host confere bloqueio e ponta)
         'ready'       { Sync-VirtualDesktops; Send-VirtualDesktops -Force }   # a área de trabalho de agora (virtual-desktops.ps1)
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }

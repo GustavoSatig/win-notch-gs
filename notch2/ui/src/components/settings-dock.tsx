@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AppWindow, ArrowLeftRight, BellDot, EyeOff, GalleryHorizontal, LayoutGrid, MousePointerClick, ZoomIn } from 'lucide-react'
+import { AppWindow, ArrowLeftRight, BellDot, EyeOff, GalleryHorizontal, LayoutGrid, MousePointerClick, PanelTop, ZoomIn } from 'lucide-react'
 import { type SettingsPageProps } from './settings-parts'
 import { DockNotifSheet, NotifAppsLink } from './dock-notif-sheet'
 import { OptionRow } from './option-row'
@@ -15,6 +15,7 @@ export function SettingsDock({ settings, onChange, onNavigate }: SettingsPagePro
   const { dock, layout } = settings
   const canThumbs = useCan('dockThumbs')
   const canBadges = useCan('dockBadges')
+  const canBrowserTabs = useCan('browserTabs')
   const canTray = useCan('tray')
   const canTrayMenu = useCan('trayMenu')
   const [sheetOpen, setSheetOpen] = useState(false) // folha "Notificações por app" (dock-notif-sheet.tsx)
@@ -25,7 +26,7 @@ export function SettingsDock({ settings, onChange, onNavigate }: SettingsPagePro
   return (
     <div className="relative flex min-h-0 flex-1 flex-col gap-1">
       <div className="grid min-h-0 flex-1 grid-cols-[1.1fr_1fr] gap-3">
-        <section aria-label="Apps na barra" className="card flex min-h-0 min-w-0 flex-col py-2">
+        <section aria-label="Apps na barra" className="card flex min-h-0 min-w-0 flex-col py-1.5">
           <p className="px-1.5 text-[11.5px] font-semibold text-white/60">Apps na barra</p>
           <OptionRow
             snug
@@ -59,6 +60,19 @@ export function SettingsDock({ settings, onChange, onNavigate }: SettingsPagePro
               onToggle={() => setDock({ thumbnails: !dock.thumbnails })}
             />
           )}
+          {canBrowserTabs && (
+            <OptionRow
+              compact
+              dense
+              icon={<PanelTop size={15} />}
+              label="Abas do navegador"
+              detail="Opera GX: na prévia, só na tela"
+              settingId="dock.browserTabs"
+              on={dock.browserTabs}
+              disabled={false}
+              onToggle={() => setDock({ browserTabs: !dock.browserTabs })}
+            />
+          )}
           {canBadges && (
             <OptionRow
               snug
@@ -74,7 +88,7 @@ export function SettingsDock({ settings, onChange, onNavigate }: SettingsPagePro
           {canBadges && dock.notifications && <NotifAppsLink watch={docked} onOpen={() => setSheetOpen(true)} />}
         </section>
 
-        <section aria-label={sideTitle} className="card flex min-h-0 min-w-0 flex-col py-2">
+        <section aria-label={sideTitle} className="card flex min-h-0 min-w-0 flex-col py-1.5">
           {/* sem o dock na tela (Só notch) o aviso fica neste cartão: o da esquerda já tem a linha "Notificações por app" */}
           {!docked && (
             <p data-dock-notice className="mb-0.5 px-1.5 text-[11px] leading-snug text-white/50">

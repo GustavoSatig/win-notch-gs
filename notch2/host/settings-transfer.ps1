@@ -34,7 +34,7 @@ $SETTINGS_FILE_KEYS = [ordered]@{
 }
 $SETTINGS_FILE_NEVER      = 'celular', 'api', 'desktopClique', 'contasUso', 'posicao', 'tela', 'telas'
 $SETTINGS_FILE_DOCK_KEY   = 'menuBandeja'        # a chave do dock que é global e sai (bloco geral)
-$SETTINGS_FILE_DOCK_NEVER = 'notificacoesMapa'
+$SETTINGS_FILE_DOCK_NEVER = 'notificacoesMapa', 'abasNavegador'   # global e de privacidade: o arquivo de levar ajustes não liga isso em outro PC
 $SETTINGS_FILE_SPECIES    = 'neko', 'neko-retro', 'panda', 'raposa', 'robo'   # bichos embutidos (ui\src\lib\neko-skins); os importados vêm da pasta neko\
 
 # Nomes para a prévia: caminho da chave -> texto

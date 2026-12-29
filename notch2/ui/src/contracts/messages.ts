@@ -144,6 +144,8 @@ export type HostMessage =
   | { type: 'dockBadges'; counts: Record<string, number> }
   /** "Recentes" do menu do app `key` (jump list do Windows, só com a capacidade dockJump): até 5 itens, `id` opaco (só vale para dockJumpOpen), `icon` = chave 'app:jump:<tipo>' (ícone chega por 'image') ou null. `items: []` = sem lista (também em Modo Jogo, tela cheia, demora ou erro). Nomes só para a tela. Formato em lib/dock.ts (parseDockJumpItems) */
   | { type: 'dockJumpList'; key: string; items: unknown[] }
+  /** abas do navegador (só Opera GX, capacidade browserTabs) do app `key`, resposta do último `dockTabs` (mesmo `key` e `seq`; a interface descarta outro par). Só janelas com pelo menos 1 aba (a privada nunca vem), no máximo 4 janelas e 60 abas no total; `id` da janela = o id da janela do dock; `id` da aba é opaco (só vale para dockTabOpen); `more` = abas cortadas daquela janela. Não vem quando não há o que mostrar (falha, demora, bloqueio, outro app). Títulos só para a tela. Formato em lib/dock-tabs.ts (parseDockTabs) */
+  | { type: 'dockTabsList'; key: string; seq: number; windows: unknown[] }
   /** lista "Notificações por app" (Ajustes › Dock): apps com notificação pendente, mapa manual e apps do dock; só enquanto a interface manda dockNotifWatch on. Formato em lib/dock-notif-map.ts */
   | { type: 'dockNotifList'; available: boolean; full: boolean; apps: unknown[]; targets: unknown[] }
   /** notificações do Windows pendentes com título e texto (sino › Windows); só enquanto a interface manda notifFeedWatch on, só quando muda. Título e texto só para a tela. Formato em lib/notif-feed.ts */
@@ -407,6 +409,10 @@ export type UiMessage =
   | { type: 'dockJump'; key: string }
   /** abre o item `id` (o id que o dockJumpList do app `key` devolveu) com o próprio app. O host só aceita `key` e `id` da última lista que mandou; a interface nunca manda caminho */
   | { type: 'dockJumpOpen'; key: string; id: string }
+  /** a prévia do app `key` abriu (capacidade browserTabs, ajuste dock.browserTabs): o host lê as abas do navegador uma vez e responde com dockTabsList (mesmo `key` e `seq`). `key: ''` = a prévia fechou: cancela a leitura e o host esquece a lista */
+  | { type: 'dockTabs'; key: string; seq: number }
+  /** ativa a aba `id` (o id que o dockTabsList do app `key` devolveu) e traz a janela dela para a frente. O host só aceita `key` e `id` da última lista que mandou; a interface nunca manda janela nem id da UI Automation */
+  | { type: 'dockTabOpen'; key: string; id: string }
   /** a linha "Notificações no selo" (com o chip ou a folha) está na tela: o host manda dockNotifList enquanto estiver */
   | { type: 'dockNotifWatch'; on: boolean }
   /** ajuste do mapa de notificações: associar o app do banco a um app do dock (key), esquecer, desfazer ou fixar no dock; o host valida e responde com dockNotifList */

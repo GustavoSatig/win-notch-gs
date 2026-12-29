@@ -15,7 +15,7 @@ export default function scenes(ctx) {
   const resetView = () => call('Emulation.setDeviceMetricsOverride', { width: ctx.VW, height: ctx.VH, deviceScaleFactor: 1.5, mobile: false })
   const shotFull = async (name, v) =>
     fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from((await call('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: v.w, height: v.h, scale: 1.5 } })).data, 'base64'))
-  const capsMsg = (map = {}) => ({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: map })
+  const capsMsg = (map = {}) => ({ type: 'capabilities', platform: 'windows', shell: 'wpf-webview2', hostVersion: 'preview', caps: { browserTabs: true, ...map } })
   const ok = (cond) => (cond ? 'ok' : 'ERRADO')
 
   const FOREST = { background: { color: '#132219', top: '#050A07', moodTint: true }, border: { on: true, color: 'mood', width: 1 }, glow: { on: true, color: 'mood', strength: 'medium' } }
@@ -106,8 +106,8 @@ export default function scenes(ctx) {
     neon: side('#050507', null, false, B(true, 'mood', 2), G(true, 'mood', 'strong')),
   }
   const styleOf = (id) => (id === 'padrao' ? {} : { style: { dockSameAsNotch: true, notch: THEMES[id], dock: THEMES[id] } })
-  // As 13 chaves do dock que a interface guarda, todas explícitas (o que a página mexe não pode mudar as outras)
-  const DOCK_ALL = { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: false, openFirst: true, tray: true, trayMenu: true, edge: 'bottom', autoHide: false, magnify: false }
+  // As 14 chaves do dock que a interface guarda, todas explícitas (o que a página mexe não pode mudar as outras)
+  const DOCK_ALL = { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: false, openFirst: true, tray: true, trayMenu: true, edge: 'bottom', autoHide: false, magnify: false, browserTabs: true }
   const SETTINGS_KEYS = ['api', 'askKeys', 'autoQueue', 'buttonApps', 'closed', 'control', 'desktopClick', 'dock', 'focusBreak', 'focusMinutes', 'hideTaskbar', 'keyOsd', 'layout', 'look', 'meetingAlerts', 'mic', 'modules', 'neko', 'openPanel', 'phone', 'quiet', 'screenshotCard', 'shortcuts', 'size', 'sound', 'style', 'surfaceItems', 'thin', 'usageAccounts', 'usageAlerts', 'usageAutoRefresh', 'variant', 'wheelVolume', 'winKey']
   const dockLayout = (over = {}, themeId = 'padrao') => ({
     ...SETTINGS, layout: 'dock', variant: { notch: 'strip', dock: 'full' }, hideTaskbar: { notch: true, dock: false }, ...styleOf(themeId), ...over, dock: { ...DOCK_ALL, ...(over.dock || {}) },
@@ -195,9 +195,9 @@ export default function scenes(ctx) {
     console.log('  chaves da página (cada uma salva só o campo dela, mesmo conjunto de chaves):', bad.length ? 'ERRADO ' + bad.join(' | ') : 'ok', '(' + ids.length + ' linhas)')
   }
   // As linhas da página Dock na ordem da tela: cartão "Apps na barra" (Windows, com as capacidades) e cartão "Bandeja e comportamento"
-  const DOCK_ROWS_ORDER = ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.trayMenu', 'dock.autoHide', 'dock.magnify']
-  const DOCK_ROWS_ORDER_ON = ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.notifications', 'dock.notifApps', 'dock.trayMenu', 'dock.autoHide', 'dock.magnify']
-  const DOCK_IDS = ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.trayMenu', 'dock.notifications', 'dock.autoHide', 'dock.magnify']
+  const DOCK_ROWS_ORDER = ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.browserTabs', 'dock.notifications', 'dock.trayMenu', 'dock.autoHide', 'dock.magnify']
+  const DOCK_ROWS_ORDER_ON = ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.browserTabs', 'dock.notifications', 'dock.notifApps', 'dock.trayMenu', 'dock.autoHide', 'dock.magnify']
+  const DOCK_IDS = ['dock.openApps', 'dock.openFirst', 'dock.thumbnails', 'dock.browserTabs', 'dock.trayMenu', 'dock.notifications', 'dock.autoHide', 'dock.magnify']
   const NOTIF_LIST = {
     type: 'dockNotifList', available: true, full: false,
     apps: [
@@ -331,8 +331,8 @@ export default function scenes(ctx) {
           console.log('  sem aviso no layout Dock:', ok(!notice))
           await shotFull('ajustes-dock-' + tag + '-1', v); await pageCheckIn('Dock (' + tag + ')', true)
           // cada linha mostra a explicação (não compacta): o detalhe está na tela
-          const detail = await evaluate(`[...document.querySelectorAll('[data-setting^="dock."]')].map((e) => e.querySelectorAll('span.block').length === 2 && !e.title)`)
-          console.log('  explicação à vista nas 7 linhas:', ok(detail.length === 7 && detail.every(Boolean)))
+          const detail = await evaluate(`[...document.querySelectorAll('[data-setting^="dock."]')].map((e) => (e.dataset.setting === 'dock.browserTabs' ? e.querySelectorAll('span.block').length === 1 && e.title === 'Opera GX: na prévia, só na tela' : e.querySelectorAll('span.block').length === 2 && !e.title))`)
+          console.log('  explicação à vista nas 8 linhas (a das abas do navegador no tooltip: linha compacta, o cartão não tem folga):', ok(detail.length === 8 && detail.every(Boolean)))
           if (themeId === 'padrao' || themeId === 'floresta') {
             await checkToggles(settings, DOCK_IDS)
             // selo ligado + lista do host: a linha "Notificações por app ›" fica logo abaixo do selo, com a pílula âmbar antes da seta

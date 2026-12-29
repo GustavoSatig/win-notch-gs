@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react
 import { X } from 'lucide-react'
 import { badgeLabel, titleCount } from '../lib/dock-badge'
 import { useSurfaceWindow } from '../hooks/use-surface-window'
-import { PEEK_CLOSE_GUARD_MS, PEEK_ROW_H, PEEK_THUMB_H, PEEK_TILE_W, dockPeekItems, dockPeekLayout, dockPeekRows, type DockApp, type DockThumbSlot, type PeekItem } from '../lib/dock'
+import { DockPeekTabs } from './dock-peek-tabs'
+import type { DockTabsWindow } from '../lib/dock-tabs'
+import { DOCK_MENU_W, PEEK_CLOSE_GUARD_MS, PEEK_ROW_H, PEEK_THUMB_H, PEEK_TILE_W, dockPeekItems, dockPeekLayout, dockPeekRows, type DockApp, type DockThumbSlot, type PeekItem } from '../lib/dock'
 
 interface DockPeekProps {
   app: DockApp
@@ -22,13 +24,17 @@ interface DockPeekProps {
   onClose: (id: string) => void
   /** linhas da lista; sem isto, a conta do dock (pela altura da janela) */
   rows?: number
+  /** abas do navegador (Opera GX) para a coluna à direita; sem elas, ou sem `onTab`, o desenho é o de sempre. Só passar com espaço (peekTabsFit): o cartão já vem mais largo */
+  tabs?: DockTabsWindow[]
+  /** ativar a aba `id` da coluna */
+  onTab?: (id: string) => void
   /** o mouse entrou ou saiu do cartão (a prévia não fecha enquanto o mouse está nele) */
   onPointerEnter: () => void
   onPointerLeave: () => void
 }
 
 // Prévia das janelas de um app do dock (mouse parado no ícone): lista ou blocos lado a lado
-export function DockPeek({ app, icons, thumbs, settled, thumbsShown, onThumbs, onFocus, onClose, rows: rowsProp, onPointerEnter, onPointerLeave }: DockPeekProps) {
+export function DockPeek({ app, icons, thumbs, settled, thumbsShown, onThumbs, onFocus, onClose, rows: rowsProp, tabs, onTab, onPointerEnter, onPointerLeave }: DockPeekProps) {
   const icon = app.icon ? icons.get(app.icon) : undefined
   const items = dockPeekItems(app)
   const n = items.length
@@ -84,8 +90,9 @@ export function DockPeek({ app, icons, thumbs, settled, thumbsShown, onThumbs, o
     return () => onThumbs([])
   }, [tiles, settled, slotIds, onThumbs])
 
-  return (
-    <div ref={root} className="flex h-full flex-col gap-1 p-2" onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
+  const withTabs = Boolean(tabs && tabs.length && onTab)
+  const content = (
+    <>
       {tiles ? (
         <div className="flex min-h-0 gap-2">
           {items.map((item) => (
@@ -107,6 +114,24 @@ export function DockPeek({ app, icons, thumbs, settled, thumbsShown, onThumbs, o
           {extra > 0 && <p className="h-4 shrink-0 px-2 text-[10.5px] leading-4 text-white/40">e mais {extra} {extra === 1 ? 'janela' : 'janelas'}</p>}
         </>
       )}
+    </>
+  )
+
+  // Com abas: o conteúdo de sempre fica à esquerda, com a largura de antes (o cartão só alargou), e a coluna das abas à direita
+  if (withTabs && tabs && onTab) {
+    const leftW = tiles ? n * PEEK_TILE_W + (n - 1) * 8 : DOCK_MENU_W - 16
+    return (
+      <div ref={root} className="flex h-full gap-2 p-2" onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
+        <div className="flex h-full min-w-0 shrink-0 flex-col gap-1" style={{ width: leftW }}>
+          {content}
+        </div>
+        <DockPeekTabs windows={tabs} onTab={onTab} />
+      </div>
+    )
+  }
+  return (
+    <div ref={root} className="flex h-full flex-col gap-1 p-2" onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
+      {content}
     </div>
   )
 }

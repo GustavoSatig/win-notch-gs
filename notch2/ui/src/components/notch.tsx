@@ -97,6 +97,7 @@ import { useAgentNotices } from '../hooks/use-agent-notices'
 import { useDock } from '../hooks/use-dock'
 import { useDropGuard } from '../hooks/use-drop-guard'
 import { useDockJump } from '../hooks/use-dock-jump'
+import { useDockTabs } from '../hooks/use-dock-tabs'
 import { useDockThumbs } from '../hooks/use-dock-thumbs'
 import { useWindowThumbs, useWindowsView } from '../hooks/use-windows-view'
 import { useDockPeek, usePeekSettle } from '../hooks/use-dock-peek'
@@ -132,7 +133,8 @@ import { GlassContext, useWallpaperFeed } from '../hooks/use-wallpaper'
 import { visibleTabs, type Tab } from '../lib/panel-tabs'
 import { paneToOpen, snapshotPane, type LastPane } from '../lib/last-pane'
 import { CLOSED_MIN_W, DONE_NEXT_W, NO_AUTO_OPEN, QUESTION_MAX_H, SIZES, THIN_ISLAND, THIN_WAKE_MS, quickMenuWidth, type Mode } from '../lib/notch-modes'
-import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, DOCK_WINDOW_MARGIN, dockJumpFit, dockMenuHeight, dockPeekSize, type DockEdge, type DockThumbSlot, type DockWindowAction } from '../lib/dock'
+import { tabsForApp } from '../lib/dock-tabs'
+import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, DOCK_WINDOW_MARGIN, dockJumpFit, dockMenuHeight, dockPeekSize, peekTabsFit, type DockEdge, type DockThumbSlot, type DockWindowAction } from '../lib/dock'
 import { GLOW_MARGIN, NEKO_SEAT, notchCenter } from '../lib/bounds'
 import { SELF_CARDS, type CardKind } from '../lib/surface'
 import { partSurface, resolveSurfaces, type SurfaceId, type SurfacesInput } from '../lib/surface-owner'
@@ -564,6 +566,10 @@ export function Notch() {
   const drives = useDrives() // unidades removíveis: contam na altura do menu do "^"
   // Prévia: só com o app ainda tendo janelas (fechou a última pelo ×: o cartão some)
   const peekApp = peek ? dock.apps.find((a) => a.key === peek.key) : undefined
+  // Abas do navegador (Opera GX) ao lado da prévia: o host lê uma vez ao abrir; em chamada (discreto) e no Modo Jogo nem pede (o host também confere). Só chegam abas de navegador
+  const tabsOn = (docked || both) && settings.dock.browserTabs && can(capabilities, 'browserTabs') && !game && !quiet.discreet
+  const dockTabs = useDockTabs(tabsOn && peekApp ? peekApp.key : null)
+  const peekTabs = peekApp ? tabsForApp(peekApp, dockTabs.windows) : []
   const surfaces = resolveSurfaces({ ...surfaceInput, appMenu: Boolean(appMenuApp), appPeek: (docked || both) && Boolean(peekApp && peekApp.windows.length) }, panelAt, menuAt)
   const surface = docked ? surfaces.dock : surfaces.notch // a da janela principal
   const card = surface.card
@@ -636,7 +642,8 @@ export function Notch() {
   const powerOpts = useMemo(() => powerOptions(capabilities), [capabilities]) // Hibernar e a contagem de 10 s dependem do host
   const menuW = quickMenuWidth({ multipleScreens: screens.multiple, moved: placement.moved, canLayout, canGame })
   // Prévia: o tamanho vem da janela de agora (P, M ou G mudam o zoom e, com ele, a largura e a altura em px de CSS)
-  const peekSize = peekApp ? dockPeekSize(peekApp, thumbsOn, view(cardWin)) : null
+  const peekTabsShown = peekApp !== undefined && peekTabs.length > 0 && peekTabsFit(peekApp, thumbsOn, view(cardWin)) // sem espaço na largura (4 blocos em M, 3 em G), a prévia fica como hoje
+  const peekSize = peekApp ? dockPeekSize(peekApp, thumbsOn, view(cardWin), peekTabsShown) : null
   const peekW = peekSize ? peekSize.w : 0
   const peekH = peekSize ? peekSize.h : 0
   // Prévia parada: o cartão terminou de animar na forma de agora (app, centro, tamanho, janela): só então as miniaturas são medidas
@@ -1139,6 +1146,11 @@ export function Notch() {
           onThumbs={reportThumbs}
           onFocus={(id) => dockActions.window(id, 'focus')}
           onClose={(id) => dock.actions.window(id, 'close')}
+          tabs={peekTabsShown ? peekTabs : undefined}
+          onTab={(id) => {
+            dockTabs.open(id) // primeiro: o leaveForApp fecha a prévia e a limpeza faz o host esquecer a lista
+            leaveForApp()
+          }}
           onPointerEnter={peeker.enter}
           onPointerLeave={peeker.leave}
         />

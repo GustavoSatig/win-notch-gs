@@ -47,6 +47,7 @@ const ENTRIES: Record<SettingId, Omit<SettingEntry, 'id'>> = {
   'dock.openApps': { page: 'dock', label: 'Apps abertos', keywords: 'dock janelas nao fixados barra', caps: ['dock'] },
   'dock.openFirst': { page: 'dock', label: 'Abertos primeiro', keywords: 'dock ordem fixados arrastar reordenar janelas abertas barra', caps: ['dock'] },
   'dock.thumbnails': { page: 'dock', label: 'Miniaturas das janelas', keywords: 'previa preview hover janelas abertas foto imagem dock barra privacidade', caps: ['dock', 'dockThumbs'] },
+  'dock.browserTabs': { page: 'dock', label: 'Abas do navegador', keywords: 'abas guias navegador opera gx previa dock privacidade titulo', caps: ['dock', 'browserTabs'] },
   'dock.notifications': { page: 'dock', label: 'Notificações do Windows', keywords: 'avisos toast central pendentes numero contador selo bolinha icone dock barra privacidade lista sino texto windows', caps: ['dock', 'dockBadges'] },
   'dock.notifApps': { page: 'dock', label: 'Notificações por app', keywords: 'selo icone dock associar sem icone casou mapa esquecer trocar desfazer fixar whatsapp discord spotify opera', caps: ['dock', 'dockBadges'], fallback: 'dock.notifications' },
   'dock.status': { page: 'items', label: 'Ícones de status', keywords: 'rede som bateria wifi volume teclado dock barra notch o que aparece', caps: ['dock'] },

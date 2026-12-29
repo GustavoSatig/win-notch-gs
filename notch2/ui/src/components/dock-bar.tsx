@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type M
 import { AppWindow, Bell, ChevronUp, Ellipsis, Gamepad2, LayoutGrid, Usb } from 'lucide-react'
 import { Neko } from './neko'
 import { SilenceChip } from './silence-chip'
+import { DesktopSwitcher } from './desktop-switcher'
 import { ChipNode, FixedChips, FocusCountdown, TimerCountdown, type ClosedChipsProps, type ItemSlot } from './closed-pill'
 import { KeyboardLayout, StatusIcons } from './status-icons'
 import { FileDropHint } from './file-drop-hint'
@@ -492,6 +493,7 @@ export function DockBar({ dock, options, chips, noFixed = false, appsModule = tr
 
         <div className="flex shrink-0 items-center gap-2.5">
           <Separator />
+          {!preview && <DesktopSwitcher />}
           {tailRuns.map(renderRun)}
         </div>
       </div>

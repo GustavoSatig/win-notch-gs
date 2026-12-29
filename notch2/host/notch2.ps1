@@ -187,6 +187,7 @@ function Update-ScreenState {
         Sync-UsageRefresh       # ... e a consulta do uso ao vivo (usage-refresh.ps1): mostra a pausa na hora
         Sync-Screenshots        # ... e o vigia da pasta de prints (screenshots.ps1): depois do Update-FullscreenHide, que decide o $script:notchFsHidden
         Sync-ProfileAuto        # ... e o perfil que troca sozinho (profiles-auto.ps1)
+        Sync-VirtualDesktops    # ... e o controle das áreas de trabalho: só o número, sem setas (virtual-desktops.ps1)
     } catch { Write-NotchLog "Modo Jogo / tela cheia: $_" }
 }
 
@@ -223,6 +224,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'windows-focus.ps1')   # Foco do Windows (só leitura): a interface silencia o notch enquanto ele está ligado
 . (Join-Path $PSScriptRoot 'tray.ps1')     # bandeja do Windows: ícones e ações (Apps › Segundo plano)
 . (Join-Path $PSScriptRoot 'system-icons.ps1')   # ícones do sistema: remover hardware com segurança e microfone/câmera em uso
+. (Join-Path $PSScriptRoot 'virtual-desktops.ps1')   # áreas de trabalho virtuais: qual é a atual ("2/3") e trocar para a anterior ou a próxima (Ctrl+Win+seta)
 . (Join-Path $PSScriptRoot 'integration.ps1')   # saúde da integração com o Claude Code (hooks, status line, terminal do VS Code)
 . (Join-Path $PSScriptRoot 'maintenance.ps1')   # Ajustes › Sobre: versão, atualizar, reiniciar, log
 . (Join-Path $PSScriptRoot 'work.ps1')          # aba Trabalho: tickets do workspace e adaptador da máquina
@@ -281,6 +283,7 @@ $script:SleepRestart = {
 #                                profiles | profileApply | profileCreate | profileRename | profileDelete | profileRestore (para a interface, profiles sai do profiles.ps1)
 #                                profileAutoAsk | profileAuto | settingsTransfer | settingsExport | settingsImportPick | settingsImportApply | settingsImportCancel | settingsImportUndo
 #                                dockJump | dockJumpOpen (para a interface, dockJumpList sai do jumplist.ps1: os recentes de um app do dock)
+#                                virtualDesktopStep (para a interface, virtualDesktops sai do virtual-desktops.ps1: a área de trabalho atual, quantas existem e se a troca está pausada)
 function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento do WebView2 (só phoneSendFile lê o AdditionalObjects dele; os outros tipos ignoram)
     try { $msg = $json | ConvertFrom-Json } catch { return }
     if (Test-ModuleBlocked ([string]$msg.type)) { return }   # módulo desligado nos Ajustes (modules.ps1)
@@ -357,6 +360,8 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         'ready'       { Send-InputShare -Force }   # idem, do input-share.ps1 (aviso "Controle pelo celular")
         'ready'       { Send-ScreenShare -Force }   # o switch roda todos os casos que combinam: este vem depois do 'ready' de cima (screen-share.ps1)
         { $_ -in 'dockJump', 'dockJumpOpen' } { Invoke-DockJumpAction $msg }
+        'virtualDesktopStep' { Invoke-VirtualDesktopStep ([string]$msg.dir) }   # um passo de área de trabalho (virtual-desktops.ps1; o host confere bloqueio e ponta)
+        'ready'       { Sync-VirtualDesktops; Send-VirtualDesktops -Force }   # a área de trabalho de agora (virtual-desktops.ps1)
         { $_ -in 'audioDefault', 'audioApp', 'micMute', 'soundTest', 'micTest', 'micRecord' } { Invoke-AudioAction $msg }
         'screenshotAct' { Invoke-ScreenshotAction $msg }   # cartão do print: copiar caminho, abrir ou mandar ao celular (screenshots.ps1)
         'askKeys'     { Invoke-AskKeysAction $msg }   # a interface diz qual pedido está na tela e se dá para permitir pelo teclado (ask-keys.ps1)

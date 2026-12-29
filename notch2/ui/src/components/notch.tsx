@@ -1585,7 +1585,7 @@ export function Notch() {
         {mode === 'hidden' && <HangingMascot mood={mood} />}
         {mode === 'thin' && <ThinLine />}
         {mode === 'closed' && (
-          <ClosedPill {...chips} mood={mood} look={look} nekoHint={nekoHint} game={game} onWidth={setPillW} clickable={settings.openPanel === 'click'} wheelVolume={wheelVolume} status={dock.status} unread={unread} onOpenPart={(part) => openPart(part)} />
+          <ClosedPill {...chips} mood={mood} look={look} nekoHint={nekoHint} game={game} onWidth={setPillW} clickable={settings.openPanel === 'click'} wheelVolume={wheelVolume} desktops={both ? 'off' : settings.openPanel === 'click' ? 'full' : 'number'} status={dock.status} unread={unread} onOpenPart={(part) => openPart(part)} />
         )}
         {cardContent}
       </NotchSurface>

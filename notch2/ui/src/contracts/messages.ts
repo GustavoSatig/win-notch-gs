@@ -180,6 +180,8 @@ export type HostMessage =
   | { type: 'driveEjectResult'; id: string; ok: boolean; reason: DriveEjectReason; label: string }
   /** quem usa o microfone e a câmera agora; só com a capacidade privacyUse, depois do sysIcons e só quando muda */
   | { type: 'privacy'; mic: PrivacyUse[]; cam: PrivacyUse[] }
+  /** área de trabalho virtual atual (index a partir de 1) e quantas existem; uma só, ou leitura ruim = 0, 0, null. blocked = por que não dá para trocar agora. Só com a capacidade virtualDesktops: mandada no ready e depois só quando algum campo muda */
+  | { type: 'virtualDesktops'; index: number; count: number; name: string | null; blocked: WindowsViewReason | null }
   | ({ type: 'chatState' } & ChatState)
   | { type: 'chatStream'; turn: string; lines: string[] }
   /** aba Trabalho: mandada no ready, ao ligar e desligar o módulo e a cada mudança (só se mudou) */
@@ -434,8 +436,10 @@ export type UiMessage =
   | { type: 'trayKill'; id: string }
   /** pede o estado das unidades removíveis e do microfone/câmera (o host responde drives e privacy) */
   | { type: 'sysIcons' }
-  /** pede ao Windows para ejetar a unidade uid=197609(Gustavo Satig) gid=197121 groups=197121 da última lista (responde driveEjectResult) */
+  /** pede ao Windows para ejetar a unidade `id` da última lista (responde driveEjectResult) */
   | { type: 'driveEject'; id: string }
+  /** troca para a área de trabalho anterior ou próxima (Ctrl+Win+seta); o host recusa com anti-cheat, Modo Jogo, tela cheia ou na ponta */
+  | { type: 'virtualDesktopStep'; dir: 'prev' | 'next' }
   | { type: 'chat' }
   | { type: 'chatSend'; text: string; context: string; contextHash: string | null; model: ChatModel }
   | { type: 'chatCancel' }

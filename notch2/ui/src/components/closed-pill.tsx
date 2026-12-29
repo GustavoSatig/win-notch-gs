@@ -2,6 +2,7 @@ import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'rea
 import { BatteryFull, BatteryLow, BatteryMedium, Cpu, Gamepad2, Gauge, Hourglass, ListOrdered, MemoryStick, Timer } from 'lucide-react'
 import { Neko } from './neko'
 import { SilenceChip } from './silence-chip'
+import { DesktopSwitcher } from './desktop-switcher'
 import { useReminderList } from '../hooks/use-reminders'
 import { AgentsChip } from './agents-chip'
 import { UsageChip } from './usage-chip'
@@ -91,11 +92,13 @@ interface ClosedPillProps extends ClosedChipsProps {
   wheelVolume?: boolean
   /** prévia dos Ajustes (components/surface-preview.tsx): sem os fixos nem o realce de arquivo arrastado */
   preview?: boolean
+  /** controle das áreas de trabalho no notch fechado: 'full' = número e setas (painel abre por clique), 'number' = só o número (o painel abre ao passar o mouse e cobriria o clique), 'off' = nada. Padrão: 'off' */
+  desktops?: 'off' | 'number' | 'full'
 }
 
 // Notch fechado: o que os Ajustes mandam aparecer, na ordem deles (lib/surface-items.ts). Os fixos (privacidade, microfone, tela vista e as contagens do foco e do timer)
 // ficam onde sempre ficaram: depois do Neko e depois do FPS. A capa e as barrinhas da música ficam junto do Neko quando ele aparece
-export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = false, onOpen, status, unread, onOpenPart, wheelVolume = false, preview = false, ...rest }: ClosedPillProps) {
+export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = false, onOpen, status, unread, onOpenPart, wheelVolume = false, preview = false, desktops = 'off', ...rest }: ClosedPillProps) {
   const open = clickable ? onOpen : undefined
   const chips = { ...rest, onOpen: open }
   const contentRef = useRef<HTMLDivElement>(null)
@@ -126,6 +129,7 @@ export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = fa
       }
       if (mediaBesideNeko) parts.push(<ClosedMedia key="media" items={chips.items} playing={chips.playing} images={chips.images} onOpen={open} />)
       if (!preview) parts.push(<FixedChips key="fixed" onScreenView={chips.onScreenView} />)
+      if (!preview && desktops !== 'off') parts.push(<DesktopSwitcher key="desktops" arrows={desktops === 'full'} />)
     } else if (id === 'fps') {
       parts.push(<Fragment key="fps">{on && nodes.fps}</Fragment>)
       if (chips.focus && !preview) parts.push(<FocusCountdown key="focus" focus={chips.focus} />)

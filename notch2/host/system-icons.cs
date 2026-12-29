@@ -519,7 +519,8 @@ namespace Notch2.SysIcons {
     }
 
     /// <summary>
-    /// Avisa (na thread da janela) quando algo muda no registro do microfone ou da câmera (um app começa ou para de usar).
+    /// Avisa (na thread da janela) quando algo muda numa chave do registro: por padrão o microfone e a câmera (um app começa ou para de usar);
+    /// também serve para outras chaves de HKCU (ex.: as áreas de trabalho virtuais).
     /// RegNotifyChangeKeyValue com a subárvore inteira; o aviso é agrupado (~150 ms) e a chave é armada de novo depois de cada aviso
     /// </summary>
     public class ConsentWatch : IDisposable {
@@ -536,11 +537,16 @@ namespace Notch2.SysIcons {
         /// <summary>false = nenhuma das chaves existe neste Windows (nada a vigiar)</summary>
         public bool Watching { get { return events.Count > 0; } }
 
-        public ConsentWatch(Dispatcher dispatcher, Action onChange) {
+        /// <summary>Vigia o microfone e a câmera (caminho padrão do consentimento de privacidade)</summary>
+        public ConsentWatch(Dispatcher dispatcher, Action onChange)
+            : this(dispatcher, onChange, new string[] { Consent.STORE + "microphone", Consent.STORE + "webcam" }) { }
+
+        /// <summary>Vigia as chaves dadas (caminhos dentro de HKCU, sem o prefixo); as que não existem são ignoradas</summary>
+        public ConsentWatch(Dispatcher dispatcher, Action onChange, string[] paths) {
             this.dispatcher = dispatcher; this.onChange = onChange;
-            foreach (string capability in new string[] { "microphone", "webcam" }) {
+            foreach (string path in paths) {
                 try {
-                    RegistryKey key = Registry.CurrentUser.OpenSubKey(Consent.STORE + capability, false);   // KEY_READ inclui KEY_NOTIFY
+                    RegistryKey key = Registry.CurrentUser.OpenSubKey(path, false);   // KEY_READ inclui KEY_NOTIFY
                     if (key == null) continue;
                     keys.Add(key); events.Add(new AutoResetEvent(false));
                 } catch { }

@@ -52,7 +52,7 @@ foreach ($fn in 'Start-ClaudeWatchers', 'Stop-ClaudeWatchers') { Set-Item -Path 
 $allFalse = @{}
 foreach ($k in $CAPABILITY_DETECTORS.Keys) { $allFalse[$k] = { $false } }
 $caps = Get-HostCapabilities -Detectors $allFalse
-Check 'capacidades: as 49 chaves existem' $caps.Count 49
+Check 'capacidades: as 50 chaves existem' $caps.Count 50
 Check 'capacidades: volumeStep (roda do mouse no volume) tem detector' $caps.Contains('volumeStep') $true
 Check 'capacidades: screenshots (print vira cartão) tem detector' $caps.Contains('screenshots') $true
 Check 'capacidades: dockWindow tem detector' $caps.Contains('dockWindow') $true
@@ -66,6 +66,7 @@ Check 'capacidades reais: perfis sem os módulos carregados = falsas' @($realWp.
 Check 'capacidades: quickSettings tem detector' $caps.Contains('quickSettings') $true
 Check 'capacidades: dockTop tem detector' $caps.Contains('dockTop') $true
 Check 'capacidades: notes (notas rápidas) tem detector e, sem o notes.ps1 carregado, vale falso' @($caps.Contains('notes'), $realWp.notes) @($true, $false)
+Check 'capacidades: virtualDesktops (áreas de trabalho) tem detector e, sem o virtual-desktops.ps1 carregado, vale falso (sem virar erro)' @($caps.Contains('virtualDesktops'), $realWp.virtualDesktops) @($true, $false)
 # btPair (parear aparelho novo): sem o bluetooth-pair.ps1 carregado = falso (sem a função não vira erro); com detector falso = verdadeiro, e só ele
 Check 'capacidades: btPair tem detector' $caps.Contains('btPair') $true
 Check 'capacidades reais: btPair sem o bluetooth-pair.ps1 carregado = falso' (Get-OneCapability 'btPair') $false

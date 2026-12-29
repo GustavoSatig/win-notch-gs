@@ -25,7 +25,7 @@ const EDGE_STEP = 14
 const MENU_ROW_H = 25
 const MENU_PAD = 10
 const ROW_LABEL: Record<Row, string> = { notch: 'Notch', dock: 'Dock', out: 'Fora' }
-const FIXED_DETAIL = 'Sempre à vista, não se escondem: aviso de câmera e microfone em uso, "Tela vista" pelo celular, contagem do foco e controle do Modo Jogo'
+const FIXED_DETAIL = 'Sempre à vista, não se escondem: aviso de câmera e microfone em uso, "Tela vista" pelo celular, contagem do foco, controle do Modo Jogo e área de trabalho atual (com duas ou mais)'
 const MODE_BUTTONS: { layout: LayoutMode; label: string }[] = [
   { layout: 'notch', label: 'Só notch' },
   { layout: 'dock', label: 'Só dock' },

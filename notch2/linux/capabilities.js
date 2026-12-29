@@ -72,6 +72,7 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false, canHibern
       profilesAuto: false, // Perfis que trocam sozinhos: só no Windows (host/profiles-auto.ps1); idem
       settingsTransfer: false, // levar os ajustes para outro PC num arquivo: só no Windows (host/settings-transfer.ps1); idem
       notes: false, // notas rápidas (tela Notas e "> nota" na busca): só no Windows por enquanto (host/notes.ps1); o lado Linux seria linux/notes.js com o mesmo arquivo e mensagens. Chave ausente também vale "não"
+      virtualDesktops: false, // áreas de trabalho virtuais ("2/3" e setas): só no Windows (host/virtual-desktops.ps1); chave ausente também vale "não"
       api: false, // API local (comandos de fora por arquivo): só no Windows por enquanto (host/api.ps1)
       wifiJoin: true,
       perMonitorDpi: false,

@@ -1,6 +1,6 @@
 # Notch › Áreas de trabalho virtuais (parte única)
 
-> **Estado (28/12/2026): parcial.** Sonda com duas áreas aprovada (§2.3); em desenvolvimento.
+> **Estado (28/12/2026): parcial.** Implementado e na main; falta o roteiro no notch real (§7) com o Gustavo.
 
 Raiz do repositório: `C:\Projetos\Pessoal\note-setup\`. Os caminhos abaixo são a partir dela. As âncoras arquivo:linha foram conferidas na main em `36e6c10`. Se outra fase entrar antes, procure pelo nome, não pelo número.
 

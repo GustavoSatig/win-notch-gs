@@ -3,6 +3,7 @@ import { Bell, BellOff, Pencil, Settings } from 'lucide-react'
 import { useQuietState } from '../hooks/use-quiet'
 import { motion } from 'motion/react'
 import { ScreenViewStop } from './screen-view-stop'
+import { DesktopSwitcher } from './desktop-switcher'
 import { PanelPower } from './panel-power'
 import { ClaudeCard } from './claude-card'
 import { TodayCard } from './today-card'
@@ -259,6 +260,7 @@ export function PanelView(p: PanelViewProps) {
           chatUnread={Boolean(chat.unread)}
         />
         <span className="flex-1" />
+        {!remote && <DesktopSwitcher />}
         <ScreenViewStop />
         {controlEditing ? (
           <EditHint layout={settings.control} onReset={() => saveControl(DEFAULT_CONTROL_LAYOUT)} />

@@ -42,6 +42,7 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   dockerInstalled: 'mirror',
   driveEjectResult: 'skip',
   drives: 'skip',
+  virtualDesktops: 'skip', // áreas de trabalho: só no PC
   fileResults: 'skip',
   fps: 'skip',
   game: 'mirror',
@@ -180,6 +181,7 @@ export const RELAY_KIND: Record<UiMessage['type'], RelayKind> = {
   dragEnd: 'drop',
   dragStart: 'drop',
   driveEject: 'drop',
+  virtualDesktopStep: 'drop',
   fileOpen: 'drop',
   fileSearch: 'drop',
   focus: 'drop',
@@ -352,6 +354,7 @@ export const REMOTE_CAPS: Record<Capability, RemoteCap> = {
   profilesAuto: 'off',
   settingsTransfer: 'off',
   notes: 'off', // notas rápidas: só no PC
+  virtualDesktops: 'off', // trocar a área de trabalho do PC pelo celular não existe
 }
 
 /** Capacidades como o celular vê: só as de REMOTE_CAPS = 'keep' valem o que o host disse; o resto é `false` */

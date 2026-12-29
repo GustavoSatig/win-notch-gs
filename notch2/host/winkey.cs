@@ -25,7 +25,7 @@ namespace Notch2.WinKey {
         public const int VK_LWIN = 0x5B, VK_RWIN = 0x5C, VK_MASK = 0xE8;   // 0xE8 = tecla sem função: cancela o Iniciar do Windows
         public const int VK_A = 0x41, VK_B = 0x42, VK_N = 0x4E, VK_S = 0x53;
         public const int VK_1 = 0x31, VK_9 = 0x39;      // dígitos da fileira de cima (o teclado numérico não entra)
-        public const int VK_TAB = 0x09;
+        public const int VK_TAB = 0x09, VK_CONTROL = 0x11;
         public const int VK_ESCAPE = 0x1B, VK_LEFT = 0x25, VK_UP = 0x26, VK_RIGHT = 0x27, VK_DOWN = 0x28;
         public const int VK_LMENU = 0xA4, VK_RMENU = 0xA5, VK_MENU = 0x12;   // Alt esquerdo, direito e genérico
         public const int ACTION_ALT_FIRST = 21;         // Alt+Tab do notch: primeiro Tab (para frente); 22 = com Shift (para trás)
@@ -421,6 +421,29 @@ namespace Notch2.WinKey {
             return SendKeys(new int[] { Decider.VK_TAB, Decider.VK_TAB | Decider.UP });
         }
 
+        /// <summary>Teclas do Ctrl+Win+seta (troca de área de trabalho): tudo que aperta é solto no fim, na ordem inversa</summary>
+        public static int[] DesktopStepKeys(bool right) {
+            int arrow = right ? Decider.VK_RIGHT : Decider.VK_LEFT;
+            return new int[] {
+                Decider.VK_CONTROL, Decider.VK_LWIN, arrow,
+                arrow | Decider.UP, Decider.VK_LWIN | Decider.UP, Decider.VK_CONTROL | Decider.UP
+            };
+        }
+
+        /// <summary>
+        /// Troca para a área de trabalho anterior (false) ou próxima (true) com Ctrl+Win+seta, marcado como do notch (o gancho ignora).
+        /// false = havia Shift, Ctrl, Alt ou Win apertado de verdade (não vira outro atalho) ou o Windows não aceitou tudo (nesse caso solta seta, Win e Ctrl)
+        /// </summary>
+        public static bool StepDesktop(bool right) {
+            foreach (int vk in new int[] { 0x10, 0x11, 0x12, Decider.VK_LWIN, Decider.VK_RWIN }) {
+                if ((GetAsyncKeyState(vk) & 0x8000) != 0) return false;
+            }
+            if (SendKeys(DesktopStepKeys(right))) return true;
+            int arrow = right ? Decider.VK_RIGHT : Decider.VK_LEFT;
+            SendKeys(new int[] { arrow | Decider.UP, Decider.VK_LWIN | Decider.UP, Decider.VK_CONTROL | Decider.UP });
+            return false;
+        }
+
         // Injeta as teclas de uma vez; false se o Windows não aceitou todas
         static bool SendKeys(int[] keys) {
             INPUT[] inputs = new INPUT[keys.Length];
@@ -429,7 +452,7 @@ namespace Notch2.WinKey {
                 bool release = (keys[i] & Decider.UP) != 0;
                 inputs[i].type = 1;   // INPUT_KEYBOARD
                 inputs[i].u.ki.wVk = (ushort)vk;
-                inputs[i].u.ki.dwFlags = (release ? KEYEVENTF_KEYUP : 0) | (vk == Decider.VK_LWIN || vk == Decider.VK_RWIN || vk == Decider.VK_RMENU ? KEYEVENTF_EXTENDEDKEY : 0);
+                inputs[i].u.ki.dwFlags = (release ? KEYEVENTF_KEYUP : 0) | (vk == Decider.VK_LWIN || vk == Decider.VK_RWIN || vk == Decider.VK_RMENU || (vk >= Decider.VK_LEFT && vk <= Decider.VK_DOWN) ? KEYEVENTF_EXTENDEDKEY : 0);
                 inputs[i].u.ki.dwExtraInfo = (IntPtr)Decider.SELF_MAGIC;
             }
             return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT))) == (uint)inputs.Length;

@@ -238,9 +238,7 @@ body.preview {
   transform-origin: center bottom;
   animation: mascot-breathe 3.2s ease-in-out infinite;
 }
-.mascot-eyes {
-  transition: transform 70ms ease-in-out;
-}
+/* .mascot-eyes não tem transition: cada piscada viraria dezenas de quadros na tela de 240 Hz (era mais da metade do gasto com o notch fechado); steps() também acorda a cada quadro */
 .mascot-scan {
   animation: mascot-scan 2.2s ease-in-out infinite;
 }

@@ -27,7 +27,7 @@ interface MascotProps {
   preview?: boolean
 }
 
-// Piscada controlada por JS: só gera quadros durante os ~150 ms da piscada
+// Piscada controlada por JS: dois desenhos por piscada (fecha, 150 ms depois abre), sem transição no CSS
 function useBlink(enabled: boolean) {
   const [blinking, setBlinking] = useState(false)
   useEffect(() => {
@@ -51,7 +51,7 @@ function useBlink(enabled: boolean) {
 // Neko, o mascote do notch: o bicho escolhido (lib/neko-skins.ts) desenhado pelas formas dele, contorno e olhos na cor do humor
 // Animações em CSS (index.css): flutuar, varrer (focado), inclinar (curioso), pular (feliz), zzz (sono)
 export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, animated = true, ghost = false, bare = false, preview = false }: MascotProps) {
-  const blinking = useBlink(!ghost)
+  const blinking = useBlink(!ghost && mood !== 'working') // o humor focado não usa os olhos que piscam
   const id = useId().replace(/:/g, '')
   const { color } = useMoodStyle(mood)
   const { skin, accessories } = useNekoSkin()

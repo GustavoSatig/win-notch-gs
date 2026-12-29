@@ -1,6 +1,6 @@
 # Desempenho › Notch e dock gastando quase nada
 
-> **Estado (29/12/2026): parcial.** Partes 1 (piscada) e 2 (gestos) na main; a 4 (celular sem tique à toa) também na main, ainda sem medição no notch real. As outras esperam os números ou resposta (§7). Base `main` em `6ddcf0d` (v0.10.2). Continua o `desempenho.md` (21/12). Frente **Desempenho**, 6 partes (âncoras CM1 a CM6). **[M]** = medido. **[C]** = o código prova. **[S]** = suposição ou estimativa. Slots de prévia: **310 a 319**. Sem resposta às perguntas do §6, vale a recomendação.
+> **Estado (29/12/2026): parcial.** Partes 1 (piscada) e 2 (gestos) na main; a 4 (celular sem tique à toa) também na main, sem ganho visível na medição. As outras esperam os números ou resposta (§7). Base `main` em `6ddcf0d` (v0.10.2). Continua o `desempenho.md` (21/12). Frente **Desempenho**, 6 partes (âncoras CM1 a CM6). **[M]** = medido. **[C]** = o código prova. **[S]** = suposição ou estimativa. Slots de prévia: **310 a 319**. Sem resposta às perguntas do §6, vale a recomendação.
 > Caminhos de interface são de `notch2/ui/src`; os de host, de `notch2/host`. Se outra fase entrar antes, vale o nome da função, não a linha.
 
 **Objetivo:** baixar o gasto do notch e do dock parados, sem tirar nada que o Gustavo veja.
@@ -78,6 +78,8 @@ Os grupos se sobrepõem nas fases: não somar. As outras threads juntas gastam ~
 **Não medido, precisa do dono:** painel aberto com o mouse e tela Música no notch real; prévia do dock (a miniatura é do DWM, o Edge não reproduz); tela bloqueada ou apagada; bateria; crescimento de memória em 8 h.
 
 **Depois das partes 1 e 2 (29/12, 18h25, notch real, 2 rodadas de 90 s, por ciclos) [M]:** GPU + renderer de 2,5 a 2,7% para **1,25%** de um núcleo e de ~410 para **~212 trocas/s**; total de ~4,0% para **~2,8%**. Uma terceira rodada do antes foi descartada (host e desenho triplicaram juntos). Um Claude trabalhando nas duas medições.
+
+**Com a parte 4 (29/12, 19h15, 3 rodadas de 90 s) [M]:** total 3,7 / 3,1 / 2,6% de um núcleo; host 1,18 / 1,53 / 1,06% (antes da parte 4: 1,12 e 1,37%). O ganho estimado de ~0,15 ponto **não apareceu**: some na variação entre rodadas. Nenhum Claude trabalhando nesta medição, um trabalhando na anterior. O `ausente.ativo` foi renovado a cada ~10 s.
 
 ## 2. Causas
 1. **Piscada [C + M].** `components/mascot.tsx`, `useBlink`: espera 3,5 a 7 s, fecha, 150 ms depois abre. `index.css`, `.mascot-eyes { transition: transform 70ms }`: cada lado gera ~17 quadros a 240 Hz, com filtro de brilho no rosto. Conferido pelos horários: pares separados por 150 ms, intervalos todos entre 3,65 e 7,15 s.

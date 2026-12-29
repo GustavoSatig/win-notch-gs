@@ -163,6 +163,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Lembretes com soneca | Criar lembretes pelo notch e adiar quando avisarem; falta testar no uso. | 0.9.0 | 0f06007 | [notch mais vivo](planos/notch-mais-vivo.md) |
 | Notas rápidas | Anotar pela busca e reler, editar e apagar numa tela dentro da Agora; falta testar. | próxima | 1713812 | [notas rápidas](planos/notas-rapidas.md) |
 | Áreas de trabalho | Mostra em qual área de trabalho do Windows você está e troca pelas setas; falta testar. | próxima | f214aa8 | [áreas de trabalho](planos/areas-de-trabalho.md) |
+| Abas do Opera na prévia | Mostra as abas do Opera GX na prévia do dock e pula para a que você clicar; falta testar. | próxima | 586ed1e | [abas do navegador](planos/abas-do-navegador.md) |
 | Avisos empilhados | Vários pedidos ao mesmo tempo aparecem em pilha; falta testar. | 0.9.0 | fe72a5a | [notch mais vivo](planos/notch-mais-vivo.md) |
 | Silêncio por 1 hora | Um clique cala o som e guarda os avisos no sino. | 0.10.0 | 78badd3 | [avisos e tempo](planos/avisos-e-tempo.md) |
 | Foco 25/5 e timer | Ciclos de foco e pausa, timer e o Foco do Windows ligados juntos; falta testar. | 0.10.0 | 5d563de | [avisos e tempo](planos/avisos-e-tempo.md) |

@@ -105,7 +105,7 @@ export default function scenes(ctx) {
       console.log('== FortiClient e OpenVPN desligados')
       await host(vpn([forti('off'), open('off')])); await sleep(300)
       let r = await readPill()
-      console.log('  pílula:', JSON.stringify([r.text, r.on, r.h, r.w]), ok(r && r.text === 'VPNDesligada' && !r.on && r.h === 30))
+      console.log('  pílula:', JSON.stringify([r.text, r.on, r.h, r.w]), ok(r && r.text === 'VPNDesligada' && !r.on && r.h >= 30 && r.h <= 40))
       const three = await cols()
       console.log('  Avião, Hotspot, Projetar / Tailscale, VPN: 5 pílulas, todas com a largura de 1 das 3 colunas:', JSON.stringify(three), ok(three.map((c) => c[0]).join() === 'airplane-toggle,hotspot-toggle,display-toggle,tailscale-toggle,vpn-toggle' && three.every((c) => Math.abs(c[2] - three[0][2]) <= 1) && three[3][1] === three[0][1] && three[4][1] === three[1][1]), '| à direita do cartão:', ok(r.right <= r.rowRight))
       console.log('  a pílula inteira abre a tela (sem aria-haspopup nem aria-pressed) e leva a seta dentro:', JSON.stringify([r.popup, r.pressed, r.arrow]), ok(r.popup === null && r.pressed === null && r.arrow))

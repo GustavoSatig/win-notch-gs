@@ -138,7 +138,7 @@ import { DOCK_H, DOCK_MENU_W, DOCK_QUESTION_MAX_H, DOCK_R, DOCK_WINDOW_MARGIN, d
 import { GLOW_MARGIN, NEKO_SEAT, notchCenter } from '../lib/bounds'
 import { SELF_CARDS, type CardKind } from '../lib/surface'
 import { partSurface, resolveSurfaces, type SurfaceId, type SurfacesInput } from '../lib/surface-owner'
-import { anyFocus } from '../lib/surface-docs'
+import { anyFocus, onSurfaceEvent, queryAnyDoc } from '../lib/surface-docs'
 import { trayMenuHeight } from '../lib/tray'
 import { useDrives } from '../hooks/use-drives'
 import { powerItemMessage, powerMenuHeight, powerOptions } from '../lib/power-menu'
@@ -160,6 +160,7 @@ const HIDDEN_WAKE_MS = 320 // mascote pendurado: o mouse precisa parar um pouco 
 const CLOSE_DELAY_MS = 320
 const PANEL_SWAP_MS = 50 // painel que muda de janela em "Os dois": o tempo entre fechar de um lado e abrir no outro
 const FOCUS_CHECK_MS = 1000 // painel aberto pelo teclado: se a janela não ganhou o foco até aqui, volta a seguir o mouse
+const PANEL_SHRINK_MARGIN = 8 // painel do Controle que encolhe: o mouse precisa ficar pelo menos isto acima da borda de baixo da altura nova
 const DONE_PEEK_MS = 7000
 const DONE_NEXT_PEEK_MS = 20000 // com prompt na fila o aviso fica mais tempo
 const FOCUS_PEEK_MS = 15000
@@ -664,10 +665,29 @@ export function Notch() {
   const panelPlace: PanelPlace = docked || panelOnDock ? 'dock' : floating ? 'island' : 'top'
   const panelGrowsUp = panelOnDock ? true : docked ? dockEdge === 'bottom' : up
   const panelArea = { place: panelPlace, gap, view: view(panelOnDock ? cardWin : undefined) }
-  const wantedH = panelHeight({ pane, items: pane === 'queue' ? queue.length : notices.length, growsUp: panelGrowsUp, ...panelArea })
+  // Controle que abre para baixo: a altura do que está à mostra (o DevicePanel conta; null = cheia: edição, tela interna, folha aberta)
+  const [contentH, setContentH] = useState<number | null>(null)
+  const wantedH = panelHeight({ pane, items: pane === 'queue' ? queue.length : notices.length, growsUp: panelGrowsUp, content: contentH, ...panelArea })
   const [heldH, setHeldH] = useState<{ pane: string; h: number } | null>(null)
   const panelH = panelShown && heldH && heldH.pane === pane ? Math.min(Math.max(heldH.h, wantedH), panelCeiling(panelArea)) : wantedH
   if (panelShown ? !heldH || heldH.pane !== pane || heldH.h !== panelH : heldH) setHeldH(panelShown ? { pane, h: panelH } : null)
+  // O Controle que abre para baixo pode ENCOLHER (sair da edição, de uma tela interna ou de uma folha), mas nunca debaixo do mouse: se o ponteiro ficaria fora da altura nova,
+  // o painel fecharia sozinho. Nesse caso segura a altura até o painel fechar ou a tela trocar. Onde está o ponteiro (em relação ao topo do painel) vem do pointermove
+  const pointerRel = useRef<number | null>(null)
+  const shrinkable = panelShown && pane === 'device' && !panelGrowsUp
+  useEffect(() => {
+    if (!shrinkable) return
+    return onSurfaceEvent('pointermove', (event) => {
+      const root = queryAnyDoc('[data-part="panel-root"]')
+      pointerRel.current = root ? event.clientY - root.getBoundingClientRect().top : null
+    })
+  }, [shrinkable])
+  useEffect(() => {
+    if (!shrinkable || !heldH || heldH.pane !== pane || heldH.h <= wantedH) return
+    const rel = pointerRel.current
+    if (pointerIn.current && rel !== null && rel > wantedH - PANEL_SHRINK_MARGIN) return
+    setHeldH({ pane, h: wantedH })
+  }, [shrinkable, heldH, pane, wantedH])
   const size = useMemo(() => {
     if (mode === 'open') return { ...SIZES.open, h: panelH }
     if (mode === 'altTab') return { ...SIZES.altTab, w: altLayout.w, h: altLayout.h }
@@ -1385,6 +1405,7 @@ export function Notch() {
           images={images}
           accessories={accessories}
           noteRequest={noteRequest}
+          onContentHeight={setContentH}
           printer={printer}
           media={media}
           onMediaAction={mediaAction}

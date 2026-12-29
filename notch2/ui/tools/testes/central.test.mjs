@@ -14,6 +14,7 @@ const devicePanel = read('components/device-panel.tsx')
 const quickToggles = read('components/quick-toggles.tsx')
 const quickSheets = read('components/quick-sheets.tsx')
 const noteTab = read('components/note-tab.tsx')
+const pillsHook = read('hooks/use-connection-pills.ts')
 const cells = read('components/system-cells.tsx')
 
 test('quickPillIds: Modo avião, Hotspot, Projetar, Tailscale e VPN, nessa ordem; Tailscale e VPN só com o que a máquina tem', () => {
@@ -46,12 +47,13 @@ test('grade: as pílulas usam as mesmas 3 colunas iguais dos blocos (fileiras do
   assert.equal(/col-span/.test(quickToggles), false, 'nada de col-span')
   assert.equal(/1fr_1\.35fr_1\.15fr/.test(quickToggles + devicePanel), false, 'sem a proporção antiga da fileira')
   assert.equal(/narrow/.test(quickToggles), false, 'sem o modo estreito: cada pílula é uma coluna')
-  assert.match(quickToggles, /quickPillIds\(\{ quick: true, tailscale: canTailscale, vpn: showVpn \}\)/)
+  assert.match(pillsHook, /quickPillIds\(\{ quick, tailscale: canTailscale, vpn: showVpn \}\)/, 'as pílulas à mostra vêm de um hook só (o ControlsCard e o QuickToggles usam as mesmas)')
 })
 
 test('pílula de 30 px e bloco de 44 px: os dois únicos tamanhos', () => {
-  assert.match(quickToggles, /h-\[30px\][^`]*rounded-full/)
-  assert.match(devicePanel, /h-\[44px\][^`]*rounded-2xl/)
+  // cada um é o MÍNIMO (cresce com a sobra de altura: pílula até 40, bloco até 64)
+  assert.match(quickToggles, /min-h-\[30px\][^`]*rounded-full/)
+  assert.match(devicePanel, /min-h-\[44px\][^`]*rounded-2xl/)
   assert.equal(/\bh-7\b/.test(quickToggles), false, 'a altura antiga de 28 px saiu')
 })
 
@@ -65,7 +67,7 @@ test('um ícone só para "mais detalhes": ChevronRight; ChevronUp, Settings2 e S
 })
 
 test('a seta abre o detalhe numa divisória de 28 px; VPN leva a seta dentro, sem divisória e sem aria-pressed', () => {
-  assert.match(quickToggles, /absolute inset-y-0 right-0 grid w-7 place-items-center rounded-r-full border-l/)
+  assert.match(quickToggles, /absolute inset-y-0 right-0 grid w-7 place-items-center border-l transition \$\{tile \? 'rounded-r-2xl' : 'rounded-r-full'\}/)
   assert.match(quickToggles, /aria-pressed=\{opensSheet \|\| opensScreen \? undefined : on\}/)
   assert.match(quickToggles, /aria-haspopup=\{opensSheet \? popup : undefined\}/)
   assert.match(quickToggles, /popup = 'dialog'/, 'padrão: caixa de diálogo; o Projetar diz que é uma lista (menu)')
@@ -95,16 +97,16 @@ test('suporte da folha: só no PC, em cima do cartão Sistema, e vazio não pega
   assert.match(devicePanel, /const \[sheetHost, setSheetHost\] = useState<HTMLElement \| null>\(null\)/)
   assert.match(devicePanel, /<div ref=\{setSheetHost\} data-part="sheet-host" className="pointer-events-none absolute inset-0 z-20 \[&>\*\]:pointer-events-auto" \/>/)
   assert.match(devicePanel, /\{remote \? \(\s*systemCard\s*\) : \(/, 'no celular o cartão fica sem o suporte')
-  assert.match(devicePanel, /<QuickToggles edit=\{edit\} sheetHost=\{sheetHost\} onOpenVpn=\{onOpenVpn\} \/>/)
-  // a fileira (com a legenda "Conexões") só entra com a capacidade quickSettings; tudo escondido: a caixa só aparece com a fileira dentro (o título some junto)
-  assert.match(devicePanel, /\{canQuick && \(\s*<div className="hidden flex-col has-\[\[data-part=quick-toggles\]\]:flex">\s*<GroupTitle>Conexões<\/GroupTitle>\s*<QuickToggles/)
+  assert.match(devicePanel, /<QuickToggles edit=\{edit\} pills=\{connections\} sheetHost=\{sheetHost\} onOpenVpn=\{onOpenVpn\} \/>/)
+  // a fileira (com a legenda "Conexões") só entra com a capacidade quickSettings e com ao menos uma pílula no grupo (tudo escondido, ou uma só que subiu para os blocos: o título some junto)
+  assert.match(devicePanel, /\{canQuick && connections\.length > 0 && \(\s*<div className="flex flex-col" data-part="connections-group"[^>]*>\s*<GroupTitle>Conexões<\/GroupTitle>\s*<QuickToggles/)
 })
 
 test('gancho da tela de VPNs: onOpenVpn nos dois componentes e no note-tab; a pílula chama a tela (no celular não há pílula)', () => {
   assert.match(devicePanel, /onOpenVpn\?: \(\) => void/)
   assert.match(quickToggles, /onOpenVpn\?: \(\) => void/)
   assert.match(quickToggles, /closeSheet\(\)\s*onOpenVpn\?\.\(\)/)
-  assert.match(quickToggles, /Boolean\(onOpenVpn\)/, 'sem o gancho a pílula não aparece')
+  assert.match(pillsHook, /Boolean\(onOpenVpn\)/, 'sem o gancho a pílula não aparece')
   assert.match(noteTab, /onOpenVpn=\{remote \? undefined : \(\) => setView\('vpn'\)\}/)
   assert.match(noteTab, /if \(view === 'vpn'\) return <VpnView onBack=\{back\} onTyping=\{onTyping\} \/>/)
 })
@@ -141,7 +143,7 @@ test('Modo avião e Projetar voltaram à fileira (as pílulas, a folha e o hook)
   assert.ok(quickSheets.includes('DISPLAY_MODES'), 'a folha lista os 4 modos')
   for (const gone of ['Modo avião', 'Projetar', 'setAirplane', 'DISPLAY_MODES', 'MonitorUp']) assert.equal(devicePanel.includes(gone), false, `${gone} em device-panel`)
   // a pílula de Modo avião só liga e desliga (sem seta); a de Projetar abre a folha inteira e nunca acende
-  assert.match(quickToggles, /part="display-toggle"\s+on=\{false\}/)
+  assert.match(quickToggles, /part="display-toggle"\s+tile=\{tile\}\s+on=\{false\}/)
   assert.match(quickToggles, /part="display-toggle"[\s\S]*?opensSheet\s+popup="menu"/)
   const airplanePill = quickToggles.match(/part="airplane-toggle"[\s\S]*?\n\s*\/>/)?.[0] ?? ''
   assert.ok(airplanePill.includes('setAirplane') && !airplanePill.includes('opensSheet') && !airplanePill.includes('onDetail'), 'Modo avião: só liga e desliga')
@@ -240,8 +242,9 @@ test('um gap só no cartão Sistema: 4 px entre colunas, fileiras e grupos, sem 
   assert.match(cells, /export const GAP = 'gap-1'/)
   const system = devicePanel.slice(devicePanel.indexOf('function SystemCard('))
   assert.match(system, /card flex min-h-0 min-w-0 flex-col py-2\.5 \$\{GAP\} \$\{remote \? 'shrink-0' : 'card-scroll'\}/)
-  assert.match(system, /grid shrink-0 grid-cols-2 \$\{GAP\}" data-part="stats"|grid shrink-0 grid-cols-2 \$\{GAP\}`\} data-part="stats"/)
-  assert.match(system, /mt-auto flex shrink-0 flex-col \$\{GAP\}/)
+  assert.match(system, /grid shrink-0 grid-cols-2 \$\{GAP\} \$\{remote \? '' : '\[&>:last-child:nth-child\(odd\)\]:col-span-2'\}`/, 'o número sozinho na última linha ocupa as duas colunas (só no PC)')
+  assert.match(system, /<div className=\{`flex shrink-0 flex-col \$\{GAP\}`\} data-part="tools">/)
+  assert.equal(system.includes('mt-auto'), false, 'as ferramentas ficam logo depois dos números (sem colar no rodapé)')
   assert.equal((system.match(/grid grid-cols-5 \$\{GAP\}/g) ?? []).length, 2, 'as duas grades de ferramentas')
   // nada de outro espaçamento no cartão (o gap-px do botão é o respiro de 1 px entre o ícone e o nome)
   assert.equal(/\bgap-[xy]-|\bgap-(2|3|5|6)\b|gap-2\.5|gap-1\.5/.test(system), false)

@@ -1,6 +1,6 @@
 # Painel › Controle compacto (parte única)
 
-> **Estado (29/12/2026): parcial.** Desenho aprovado pelo Gustavo; em desenvolvimento. Ver `docs/quadro.md`.
+> **Estado (29/12/2026): parcial.** Na main desde 29/12; falta o Gustavo ver no notch real (§5). Ver `docs/quadro.md`.
 
 Só interface (`notch2/ui`). Nada de host, contrato de mensagens ou config novos.
 

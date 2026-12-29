@@ -194,7 +194,8 @@ function EditSlotLive({ edit, group, id, hidden, siblings, label, note, classNam
         transition: dragging ? 'none' : 'translate 120ms ease-out',
       }}
     >
-      <div inert className={`grid min-w-0 ${hidden ? 'opacity-35' : ''} ${square ? 'place-items-center text-white' : ''}`}>
+      {/* Selo à esquerda (números): o conteúdo ganha um espaço só para ele, o ícone e o nome ficam inteiros */}
+      <div inert className={`grid min-w-0 ${hidden ? 'opacity-35' : ''} ${square ? 'place-items-center text-white' : ''} ${badge === 'left' ? 'pl-[18px]' : ''}`}>
         {square ? squareIcon : children}
       </div>
       <button
@@ -235,7 +236,7 @@ function EditSlotLive({ edit, group, id, hidden, siblings, label, note, classNam
         onKeyDown={onKey}
         className="absolute inset-0 z-10 cursor-pointer touch-none rounded-[inherit] focus-visible:ring-1 focus-visible:ring-white/60 focus-visible:outline-none"
       />
-      <span aria-hidden className={`pointer-events-none absolute z-10 grid size-[14px] place-items-center rounded-full bg-neutral-100 text-neutral-900 shadow ${badge === 'left' ? 'top-1/2 -left-[5px] -translate-y-1/2' : '-top-[3px] -right-[3px]'}`}>
+      <span aria-hidden className={`pointer-events-none absolute z-10 grid size-[14px] place-items-center rounded-full bg-neutral-100 text-neutral-900 shadow ${badge === 'left' ? 'top-1/2 left-[2px] -translate-y-1/2' : '-top-[3px] -right-[3px]'}`}>
         {hidden ? <Plus size={10} strokeWidth={3} /> : <Minus size={10} strokeWidth={3} />}
       </span>
       {sizable && !hidden && (
@@ -288,18 +289,23 @@ interface SizedGroupProps {
   part: string
   /** desenha uma vaga (normalmente um EditSlot com o item dentro) */
   render: (cell: RowCell) => ReactNode
+  /** o grupo cresce com a sobra de altura da coluna, de `min` a `max` px por fileira (o que passar do máximo fica embaixo da coluna). Sem isto, a altura é a do conteúdo */
+  grow?: { min: number; max: number }
 }
 
 /**
  * Blocos e Conexões: fileiras com larguras por coluna (item largo = 2 colunas; o que não cabe já voltou a normal; escondido na edição = quadradinho).
  * Sem nenhum item largo e nenhum escondido, o desenho é o de sempre: as mesmas larguras, o mesmo vão (8 px) e a mesma altura
  */
-export function SizedGroup({ group, items, layout, part, render }: SizedGroupProps) {
+export function SizedGroup({ group, items, layout, part, render, grow }: SizedGroupProps) {
   const rows = layoutRows(group, items, layout)
+  // Cresce com a sobra: o grupo leva uma parte da sobra por fileira, até o máximo de todas; cada fileira divide a parte do grupo igualmente
+  const groupStyle = grow && rows.length ? { flex: `${rows.length} 0 auto`, maxHeight: rows.length * grow.max + (rows.length - 1) * 8 } : undefined
+  const rowStyle = grow ? { flex: '1 1 auto', minHeight: grow.min, maxHeight: grow.max } : undefined
   return (
-    <div className="flex flex-col gap-2" data-part={part}>
+    <div className="flex flex-col gap-2" data-part={part} style={groupStyle}>
       {rows.map((row, r) => (
-        <div key={r} className="flex gap-2" data-row={r}>
+        <div key={r} className="flex gap-2" data-row={r} style={rowStyle}>
           {row.map((cell) => (
             <div key={cell.id} className="grid min-w-0" style={cellStyle(group, cell)} data-cell={cell.id} data-span={cell.hidden ? 0 : cell.span}>
               {render(cell)}

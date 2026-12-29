@@ -116,7 +116,7 @@ export default function scenes(ctx) {
       const left = [...document.querySelectorAll('section.card')].find((s) => s !== sec && s.querySelector('[role="slider"]'))
       const top = (sel) => { const e = sec.querySelector(sel); return e ? R(e).top : null }
       const toolBtns = [...sec.querySelectorAll('[data-part="tools-notch"] > button, [data-part="tools-windows"] > button')]
-      const col = (i) => cells.filter((_, k) => k % 2 === i)
+      const col = (i) => cells.filter((c, k) => k % 2 === i && R(c).width < 1.5 * R(cells[0]).width)
       const labelOf = (c) => R(c.firstElementChild.children[1]).left
       const valueOf = (c) => R(c.firstElementChild.children[2]).right
       const grid = (part) => { const g = sec.querySelector('[data-part="' + part + '"]'); return g ? [...g.children] : [] }
@@ -133,7 +133,7 @@ export default function scenes(ctx) {
         accessories: sec.querySelectorAll('[data-part="accessory"]').length,
         natural: Math.round(natural), usable, fits, scrolls, cut,
         toolCols: a.every((x, i) => b[i] === undefined || Math.abs(x - b[i]) <= 1),
-        toolsAtBottom: Math.abs(R(tools).bottom - (sb.bottom - 10)) <= 2,
+        toolsAtBottom: R(tools).bottom <= sb.bottom - 10 + 2,
         tops: { power: top('[data-part="power"]'), stats: top('[data-part="stats"]'), tools: top('[data-part="tools"]') },
         leftText: left ? left.innerText : '',
         // medidas para conferir na prévia
@@ -160,7 +160,7 @@ export default function scenes(ctx) {
     const same = (range) => Boolean(range) && range[1] - range[0] <= 0.6
     const near = (x, v) => x !== null && Math.abs(x - v) <= 0.6
     console.log('  medidas:', JSON.stringify(m))
-    console.log('  células de número iguais (largura e altura 19 px):', JSON.stringify({ w: m.statW, h: m.statH }), ok(same(m.statW) && same(m.statH) && near(m.statH[0], 19)))
+    console.log('  células de número iguais em altura (19 a 34 px; a última, se sozinha, ocupa as duas colunas):', JSON.stringify({ w: m.statW, h: m.statH }), ok(same(m.statH) && m.statH[0] >= 18.5 && m.statH[0] <= 34.5 && (same(m.statW) || m.statW[1] <= 2 * m.statW[0] + 6)))
     console.log('  botões de ferramenta iguais (largura e altura 32 px):', JSON.stringify({ w: m.toolW, h: m.toolH }), ok(r.notch.length + r.windows.length === 0 || (same(m.toolW) && same(m.toolH) && near(m.toolH[0], 32))))
     const g = m.groupGaps
     const fixed = []
@@ -304,7 +304,7 @@ export default function scenes(ctx) {
         const col = [0, 1, 2, 0, 1]
         const lined = tiles.length === 3 && pills.length === 5 && tiles.every(Boolean) && pills.every((p, i) => Math.abs(tiles[col[i]][0] - p[1]) <= 1 && Math.abs(tiles[col[i]][1] - p[2]) <= 1)
         console.log('  bordas x iguais nas 2 fileiras (±1 px):', ok(lined))
-        console.log('  duas alturas só: blocos 44 px e pílulas 30 px:', ok(tiles.every((t) => t && t[2] === 44) && pills.every((p) => p[3] === 30)))
+        console.log('  duas alturas só: blocos 44 px e pílulas 30 px:', ok(tiles.every((t) => t && t[2] >= 44 && t[2] <= 64) && pills.every((p) => p[3] >= 30 && p[3] <= 40)))
         console.log('  ordem Avião, Hotspot, Projetar / Tailscale, VPN:', ok(pills.map((p) => p[0]).join() === 'airplane-toggle,hotspot-toggle,display-toggle,tailscale-toggle,vpn-toggle'))
         console.log('  duas fileiras: 3 pílulas em cima, 2 embaixo, com o mesmo espaço de uma para a outra:', ok(pills[0][4] === pills[1][4] && pills[1][4] === pills[2][4] && pills[3][4] === pills[4][4] && pills[3][4] - pills[0][4] === 38))
         const card = await evaluate(`(() => { const s = document.querySelector('[data-part="quick-toggles"]').closest('section'); return { overflow: s.scrollHeight > s.clientHeight + 1 } })()`)
@@ -406,7 +406,7 @@ export default function scenes(ctx) {
         console.log('  números: CPU, RAM e Bateria:', JSON.stringify(r.stats), ok(r.stats.length === 3))
         console.log('  nenhuma ferramenta do notch (linha some) e só Config., Tarefas, Captura e Bloquear no grupo "Sistema ↗" (Linux):', JSON.stringify({ notch: r.notch, windows: r.windows }), ok(r.notch.length === 0 && !(await has('[data-part="tools-notch"]')) && JSON.stringify(r.windows) === JSON.stringify(['Config.', 'Tarefas', 'Captura', 'Bloquear'])))
         checkMeasures(r, ['Sistema ↗'])
-        console.log('  cabe e as ferramentas ficam embaixo do cartão:', ok(r.fits && r.cut.length === 0 && r.toolsAtBottom), JSON.stringify({ natural: r.natural, usable: r.usable }))
+        console.log('  cabe e as ferramentas ficam logo abaixo dos números (sem vão até o fundo, sem passar do cartão):', ok(r.fits && r.cut.length === 0 && r.toolsAtBottom), JSON.stringify({ natural: r.natural, usable: r.usable }))
         await shot(`central-8-minimo-${size}`, 340)
       }
     },

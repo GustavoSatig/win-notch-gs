@@ -141,6 +141,8 @@ export interface PanelViewProps {
   images: Props<typeof NoteTab, 'images'>
   accessories: Props<typeof NoteTab, 'accessories'>
   noteRequest: Props<typeof NoteTab, 'request'>
+  /** altura que a aba Controle pede (px; null = cheia): o notch usa quando o painel abre para baixo */
+  onContentHeight?: Props<typeof NoteTab, 'onContentHeight'>
   printer: Props<typeof NoteTab, 'printer'>
   media: Props<typeof MediaCard, 'sessions'>
   onMediaAction: Props<typeof MediaCard, 'onAction'>
@@ -191,7 +193,7 @@ export function PanelView(p: PanelViewProps) {
       case 'apps':
         return <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} docked={p.docked} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} dockApps={dockApps} onDockWindow={onDockWindow} launcher={launcher} onCommand={onCommand} onNeedDevice={onNeedDevice} quickNote={can(capabilities, 'notes') ? notesActions.quickSave : undefined} />
       case 'device':
-        return <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} onTyping={setTyping} request={noteRequest} printer={printer} layout={settings.control} editing={controlEditing} onExitEditing={() => setControlEditing(false)} onLayoutChange={saveControl} buttonApps={settings.buttonApps} onButtonAppsChange={(buttonApps) => saveSettings({ ...settings, buttonApps })} />
+        return <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} onTyping={setTyping} request={noteRequest} printer={printer} onContentHeight={p.onContentHeight} layout={settings.control} editing={controlEditing} onExitEditing={() => setControlEditing(false)} onLayoutChange={saveControl} buttonApps={settings.buttonApps} onButtonAppsChange={(buttonApps) => saveSettings({ ...settings, buttonApps })} />
       case 'calendar':
         return <CalendarView agenda={agenda} between={agendaBetween} actions={agendaActions} onBack={() => setCalendarOpen(false)} onTyping={setTyping} />
       case 'agents':
@@ -234,6 +236,7 @@ export function PanelView(p: PanelViewProps) {
   }
   return (
     <div
+      data-part="panel-root"
       className="relative flex h-full flex-col px-5 pt-3 pb-4"
       onWheel={onWheelVolume && ((event) => {
         if (inPanelHeader(event.clientY, event.currentTarget.getBoundingClientRect().top)) onWheelVolume(event)

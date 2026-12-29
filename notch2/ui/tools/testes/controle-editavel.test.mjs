@@ -184,7 +184,7 @@ test('device-panel e quick-toggles marcam os itens editáveis com data-edit-item
   const quick = read('components/quick-toggles.tsx')
   assert.match(read('components/control-edit.tsx'), /data-edit-item/)
   assert.match(panel, /arrangeGroup\(/)
-  assert.match(quick, /arrangeGroup\('connections'/)
+  assert.match(read('hooks/use-connection-pills.ts'), /arrangeGroup\('connections'/)
   assert.match(panel, /EditSlot/)
   assert.match(quick, /EditSlot/)
   for (const g of ['sliders', 'tiles', 'power', 'stats', 'screens', 'windows']) assert.ok(panel.includes(`'${g}'`), g)

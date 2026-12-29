@@ -49,7 +49,7 @@ export default function scenes(ctx) {
 
       await host(ts('stopped')); await sleep(250)
       let r = await readRow()
-      console.log('  desconectado:', JSON.stringify([r.text, r.on, r.disabled, r.h]), ok(r.text === 'TailscaleDesconectado' && !r.on && !r.disabled && r.h === 30))
+      console.log('  desconectado:', JSON.stringify([r.text, r.on, r.disabled, r.h]), ok(r.text === 'TailscaleDesconectado' && !r.on && !r.disabled && r.h >= 30 && r.h <= 40))
       await shot('tailscale-1-desconectado', 340)
       await clearSent(); await press('[data-part="tailscale-toggle"] > button')
       const on = await sent('tailscaleSet')

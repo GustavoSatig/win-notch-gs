@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Activity,
@@ -34,17 +34,21 @@ import {
 import { Slider } from './slider'
 import { useCan, usePlatform } from '../hooks/use-capabilities'
 import { useRemote } from '../hooks/use-remote'
+import { useNow } from '../hooks/use-now'
+import { ControlHeightContext, useReportContent, type ContentValue } from '../hooks/use-control-height'
 import { useLaunchNotice, useLaunchOptions } from '../hooks/use-launch-info'
 import { AccessoryCell, PhoneBatteryCell } from './accessories'
 import { EditSlot, SizedGroup, type ControlEdit } from './control-edit'
 import { ButtonAppSheet } from './button-app-sheet'
 import { QuickToggles } from './quick-toggles'
+import { useConnectionPills } from '../hooks/use-connection-pills'
 import { GAP, GroupTitle, StatCell, SYSTEM_ICON } from './system-cells'
 import type { Accessory } from '../lib/accessories'
-import type { PhoneDevice } from '../lib/phone'
+import { newestBattery, type PhoneDevice } from '../lib/phone'
 import { toolRows, type ToolId } from '../lib/central'
 import { buttonTitle, isButtonTarget, setButtonApp, type ButtonApps, type ButtonApp, type ButtonTarget } from '../lib/button-apps'
-import { arrangeGroup, powerKind, type ControlItemId, type ControlLayout } from '../lib/control-layout'
+import { arrangeGroup, layoutRows, powerKind, type ControlItemId, type ControlLayout } from '../lib/control-layout'
+import { GROW, TITLE_H, blockGrid, heightForInner, leftHeight, rightHeight, soloConnection, soloStat } from '../lib/control-size'
 import { type AvellMode, type DeviceControls, type LaunchTarget, type PowerMode, type RadioKind, type SystemStats } from '../lib/device'
 
 // Anel de foco do teclado nos botões do painel
@@ -100,30 +104,58 @@ interface DevicePanelProps {
   onButtonAppsChange?: (next: ButtonApps) => void
   /** arrastando um item: o painel não fecha se o mouse sair */
   onTyping?: (typing: boolean) => void
+  /** altura que o painel pede para o que está à mostra (px); null = altura cheia (edição, folha aberta). Só no PC; o notch usa quando o painel abre para baixo */
+  onContentHeight?: (height: number | null) => void
 }
 
-export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenBackground, onOpenVpn, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, accessories, phoneDevices, layout, editing, onLayoutChange, buttonApps, onButtonAppsChange, onTyping }: DevicePanelProps) {
+export function DevicePanel({ controls, system, actions, onConfigureGame, onOpenSound, onOpenNetwork, onOpenBluetooth, onOpenBackground, onOpenVpn, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, accessories, phoneDevices, layout, editing, onLayoutChange, buttonApps, onButtonAppsChange, onTyping, onContentHeight }: DevicePanelProps) {
   // Celular: uma coluna só, que rola por dentro (a tela é estreita demais para os dois cartões lado a lado)
   const remote = useRemote()
   const edit: ControlEdit = { layout, editing, onLayoutChange, onTyping, buttonApps, onButtonAppsChange }
   // Suporte das folhas (Hotspot, VPN, confirmação do Tailscale): a coluna da direita, por cima do cartão Sistema. Só no PC
   const [sheetHost, setSheetHost] = useState<HTMLElement | null>(null)
+  // Altura do que está à mostra: cada coluna (e cada folha aberta, e a edição) conta a sua parte; aqui se junta e sobe para o painel
+  const reports = useRef(new Map<string, number | null>())
+  const [content, setContent] = useState<{ full: boolean; inner: number; ready: boolean }>({ full: false, inner: 0, ready: false })
+  const report = useCallback((key: string, value: ContentValue) => {
+    if (value === undefined) reports.current.delete(key)
+    else reports.current.set(key, value)
+    let full = false
+    let inner = 0
+    for (const [k, v] of reports.current) {
+      if (v === null) full = true
+      else if (k === 'left' || k === 'right') inner = Math.max(inner, v)
+    }
+    const ready = reports.current.has('left') && reports.current.has('right')
+    setContent((prev) => (prev.full === full && prev.inner === inner && prev.ready === ready ? prev : { full, inner, ready }))
+  }, [])
+  useLayoutEffect(() => {
+    report('edit', editing ? null : undefined)
+    return () => report('edit', undefined)
+  }, [editing, report])
+  useLayoutEffect(() => {
+    if (remote || !onContentHeight) return
+    if (content.full) onContentHeight(null)
+    else if (content.ready) onContentHeight(heightForInner(content.inner))
+  }, [remote, onContentHeight, content])
   const systemCard = (
     <SystemCard system={system} controls={controls} actions={actions} accessories={accessories} phoneDevices={phoneDevices} edit={edit} onOpenBackground={onOpenBackground} onOpenDocker={onOpenDocker} onOpenPrinter={onOpenPrinter} printerDot={printerDot} printerIdle={printerIdle} onOpenPhone={onOpenPhone} phoneDot={phoneDot} sheetHost={sheetHost} />
   )
   return (
-    <div className={remote ? 'notch-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto' : 'grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] grid-rows-[minmax(0,1fr)] gap-3'}>
-      <ControlsCard edit={edit} controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} onOpenNetwork={onOpenNetwork} onOpenBluetooth={onOpenBluetooth} onOpenVpn={onOpenVpn} sheetHost={sheetHost} />
-      {remote ? (
-        systemCard
-      ) : (
-        <div className="relative grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)]">
-          {systemCard}
-          {/* Vazio (sem folha) não pega o mouse: só o que o QuickToggles põe aqui pega */}
-          <div ref={setSheetHost} data-part="sheet-host" className="pointer-events-none absolute inset-0 z-20 [&>*]:pointer-events-auto" />
-        </div>
-      )}
-    </div>
+    <ControlHeightContext.Provider value={report}>
+      <div className={remote ? 'notch-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto' : 'grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] grid-rows-[minmax(0,1fr)] gap-3'}>
+        <ControlsCard edit={edit} controls={controls} actions={actions} onConfigureGame={onConfigureGame} onOpenSound={onOpenSound} onOpenNetwork={onOpenNetwork} onOpenBluetooth={onOpenBluetooth} onOpenVpn={onOpenVpn} sheetHost={sheetHost} />
+        {remote ? (
+          systemCard
+        ) : (
+          <div className="relative grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)]">
+            {systemCard}
+            {/* Vazio (sem folha) não pega o mouse: só o que o QuickToggles põe aqui pega */}
+            <div ref={setSheetHost} data-part="sheet-host" className="pointer-events-none absolute inset-0 z-20 [&>*]:pointer-events-auto" />
+          </div>
+        )}
+      </div>
+    </ControlHeightContext.Provider>
   )
 }
 
@@ -167,6 +199,17 @@ function ControlsCard({ edit, controls, actions, onConfigureGame, onOpenSound, o
   const sliderIds = sliders.map((i) => i.id)
   const tileOrder = tiles.map((i) => i.id)
   const pending = !c // antes da 1ª leitura do host: "…" e "Lendo…" em vez de "n/d" e "Desligado"
+  // Uma conexão só à mostra (e de 1 a 3 blocos) sobe para a grade dos blocos, como bloco; o título "Conexões" some. Com duas ou mais, o grupo continua separado
+  const pills = useConnectionPills(edit.layout, edit.editing, onOpenVpn)
+  const solo = soloConnection({ remote, editing: edit.editing, tiles: tiles.length, pills: pills.length })
+  const soloItem = solo ? pills[0] : null
+  const blocks = tiles.length + (solo ? 1 : 0)
+  const grid = blockGrid(blocks)
+  const connections = solo ? [] : pills
+  // Altura do que está à mostra (o painel abre nela): sliders, fileiras de blocos e de pílulas
+  const tileRows = solo ? grid.rows : layoutRows('tiles', tiles, edit.layout).length
+  const pillRows = connections.length ? layoutRows('connections', connections, edit.layout).length : 0
+  useReportContent('left', remote ? undefined : leftHeight({ sliders: sliders.length, tileRows, pillRows, canQuick }))
 
   const tile = (id: ControlItemId): ReactNode => {
     if (id === 'wifi') {
@@ -232,10 +275,10 @@ function ControlsCard({ edit, controls, actions, onConfigureGame, onOpenSound, o
     )
   }
   return (
-    // Só o que liga e desliga: sliders (62 px), 3 blocos (44) e "Conexões" com Hotspot/Tailscale/VPN (14 + 30). Sobram ~54 de 226 px de folga. A energia (Eficiência/Equilíbrio/Turbo, Modo Avell) mora no cartão Sistema. Não rola por dentro: as folhas das pílulas abrem na coluna da direita (PanelSheet), nunca por cima destes controles
-    <section className={`card flex min-h-0 min-w-0 flex-col justify-between py-2.5 [&:not(:has([data-part=sliders],[data-part=tiles],[data-part=quick-toggles]))>[data-part=empty]]:block ${canQuick ? 'gap-1.5' : 'gap-2'} ${remote ? 'shrink-0 gap-2.5' : ''}`}>
+    // Só o que liga e desliga: sliders (62 px), 3 blocos (44) e "Conexões" com Hotspot/Tailscale/VPN (14 + 30). Os grupos ficam juntos, em cima, com o mesmo vão; a sobra de altura (painel que cresce para cima, ou edição) vai para os blocos (44 a 64), as pílulas (30 a 40) e, só o que passar disso, fica embaixo. A energia (Eficiência/Equilíbrio/Turbo, Modo Avell) mora no cartão Sistema. Não rola por dentro: as folhas das pílulas abrem na coluna da direita (PanelSheet), nunca por cima destes controles
+    <section className={`card flex min-h-0 min-w-0 flex-col py-2.5 [&:not(:has([data-part=sliders],[data-part=tiles],[data-part=quick-toggles]))>[data-part=empty]]:block ${canQuick ? 'gap-1.5' : 'gap-2'} ${remote ? 'shrink-0 gap-2.5' : ''}`}>
       {sliders.length > 0 && (
-        <div className="flex flex-col gap-1.5" data-part="sliders">
+        <div className="flex shrink-0 flex-col gap-1.5" data-part="sliders">
           {sliders.map(({ id, hidden }) => (
             <EditSlot key={id} edit={edit} group="sliders" id={id} hidden={hidden} siblings={sliderIds} label={id === 'brightness' ? 'Brilho' : 'Volume'} note={id === 'volume' ? 'esconder também tira a entrada para a tela Som' : undefined} className="rounded-full">
               {id === 'brightness' ? (
@@ -271,27 +314,47 @@ function ControlsCard({ edit, controls, actions, onConfigureGame, onOpenSound, o
         </div>
       )}
 
-      {tiles.length > 0 && (
-        // Larguras por coluna: um bloco pode ficar largo (2 de 3 colunas); sem nenhum largo e na edição sem escondido, o mesmo desenho de sempre
+      {tiles.length > 0 && !(soloItem && grid.cols === 2 && grid.rows === 2) && (
+        // Larguras por coluna: um bloco pode ficar largo (2 de 3 colunas); sem nenhum largo e na edição sem escondido, o mesmo desenho de sempre.
+        // A conexão única que subiu entra como o último bloco da fileira (de 1 a 3 blocos à mostra)
         <SizedGroup
           group="tiles"
-          items={tiles}
+          items={soloItem ? [...tiles, soloItem] : tiles}
           layout={edit.layout}
           part="tiles"
-          render={({ id, hidden }) => (
-            <EditSlot edit={edit} group="tiles" id={id} hidden={hidden} siblings={tileOrder} label={TILE_NAME[id].label} note={TILE_NAME[id].note} className="rounded-2xl" squareIcon={TILE_SQUARE[id]}>
-              {tile(id)}
-            </EditSlot>
-          )}
+          grow={GROW.tile}
+          render={({ id, hidden }) =>
+            soloItem && id === soloItem.id ? (
+              <QuickToggles edit={edit} pills={pills} variant="tile" sheetHost={sheetHost} onOpenVpn={onOpenVpn} />
+            ) : (
+              <EditSlot edit={edit} group="tiles" id={id} hidden={hidden} siblings={tileOrder} label={TILE_NAME[id].label} note={TILE_NAME[id].note} className="rounded-2xl" squareIcon={TILE_SQUARE[id]}>
+                {tile(id)}
+              </EditSlot>
+            )
+          }
         />
+      )}
+
+      {/* Quatro blocos (3 + a conexão que subiu): grade 2 × 2. O tamanho largo é ignorado aqui (continua salvo) */}
+      {soloItem && grid.cols === 2 && grid.rows === 2 && (
+        <div className="grid grid-cols-2 gap-2" data-part="tiles" data-solo-grid="" style={{ flex: '2 0 auto', maxHeight: 2 * GROW.tile.max + 8, gridTemplateRows: `repeat(2, minmax(${GROW.tile.min}px, 1fr))` }}>
+          {tiles.map(({ id }) => (
+            <div key={id} className="grid min-w-0" data-cell={id}>
+              {tile(id)}
+            </div>
+          ))}
+          <div className="grid min-w-0" data-cell={soloItem.id}>
+            <QuickToggles edit={edit} pills={pills} variant="tile" sheetHost={sheetHost} onOpenVpn={onOpenVpn} />
+          </div>
+        </div>
       )}
 
       {/* Conexões: Hotspot, Tailscale, VPN... (só no Windows: capacidade quickSettings; sem ela, e no celular, nem a legenda aparece). As folhas abrem na coluna da direita.
           Tudo escondido: o QuickToggles não desenha a fileira e o título some junto (a caixa só aparece com a fileira dentro) */}
-      {canQuick && (
-        <div className="hidden flex-col has-[[data-part=quick-toggles]]:flex">
+      {canQuick && connections.length > 0 && (
+        <div className="flex flex-col" data-part="connections-group" style={{ flex: `${pillRows} 0 auto`, maxHeight: TITLE_H + pillRows * GROW.pill.max + (pillRows - 1) * 8 }}>
           <GroupTitle>Conexões</GroupTitle>
-          <QuickToggles edit={edit} sheetHost={sheetHost} onOpenVpn={onOpenVpn} />
+          <QuickToggles edit={edit} pills={connections} sheetHost={sheetHost} onOpenVpn={onOpenVpn} />
         </div>
       )}
 
@@ -336,7 +399,7 @@ function Tile({ on, disabled, busy, icon, label, detail, onClick, className = ''
       disabled={disabled}
       onClick={onClick}
       title={`${label}: ${detail}`}
-      className={`flex h-[44px] min-w-0 items-center gap-1 rounded-2xl pl-1.5 pr-2 text-left transition disabled:cursor-default disabled:opacity-45 ${FOCUS} ${className} ${
+      className={`flex min-h-[44px] min-w-0 items-center gap-1 rounded-2xl pl-1.5 pr-2 text-left transition disabled:cursor-default disabled:opacity-45 ${FOCUS} ${className} ${
         on ? 'bg-white/90 text-black enabled:hover:bg-white' : 'bg-white/[0.06] text-white/85 enabled:hover:bg-white/[0.11]'
       }`}
     >
@@ -430,7 +493,8 @@ interface SystemCardProps {
 
 // Cartão Sistema: energia em cima (ao lado de CPU e GPU), números em 2 colunas (os acessórios ocupam as células livres) e, embaixo, as ferramentas com nome.
 // Um gap só (GAP = 4 px) entre colunas, fileiras e grupos; ícones de 14 px; células de número de 19 px e de ferramenta de 32 px; títulos de grupo de 14 px.
-// Avell com GPU: 46 (energia) + 65 (números) + 46 (Telas) + 46 (Windows) + 12 (3 gaps) = 215 de 226 px com 0 ou 1 acessório; com 2 ou mais o cartão rola por dentro (card-scroll)
+// Avell com GPU: 46 (energia) + 65 (números) + 46 (Telas) + 46 (Windows) + 12 (3 gaps) = 215 de 262 px de espaço útil (painel de 350); passando disso (6 ou mais fileiras de números) o cartão rola por dentro (card-scroll).
+// Os grupos ficam juntos, em cima; a sobra de altura vai para as fileiras de números (19 a 34 px) e o resto fica embaixo
 function SystemCard({ edit, system, controls, actions, accessories, phoneDevices, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, sheetHost }: SystemCardProps) {
   const s = system
   const gpu = s?.gpu
@@ -444,9 +508,18 @@ function SystemCard({ edit, system, controls, actions, accessories, phoneDevices
   statIds.push('battery')
   const stats = arrangeGroup('stats', statIds, edit.layout, edit.editing)
   const statOrder = stats.map((i) => i.id)
+  // Altura do que está à mostra (o painel abre nela): energia, células de número (GPU e VRAM são duas; acessórios e o celular entram nas livres) e os grupos de ferramentas
+  const canAvell = useCan('avell')
+  const platform = usePlatform()
+  const powerShown = arrangeGroup('power', powerKind(controls, canAvell, platform) ? ['power'] : [], edit.layout, edit.editing).length > 0
+  const phoneNow = useNow(60_000, Boolean(phoneDevices?.some((d) => d.battery)))
+  const phoneCell = !remote && phoneDevices && phoneDevices.length > 0 && newestBattery(phoneDevices, phoneNow) !== null
+  const cellCount = stats.reduce((n, { id }) => n + (id === 'gpu' ? 2 : 1), 0) + accessories.length + (phoneCell ? 1 : 0)
+  const toolGroups = useToolGroups(edit, controls, onOpenDocker, onOpenPrinter, onOpenPhone)
+  useReportContent('right', remote ? undefined : rightHeight({ power: powerShown, statCells: cellCount, screens: toolGroups.screens.length > 0, windows: toolGroups.windows.length > 0 }))
   // Cada número numa vaga; GPU e VRAM andam juntas (duas células, a mesma escolha). Na edição a vaga leva a divisória da 2ª coluna (o item de dentro fica sozinho e não a recebe)
   const slot = (key: string, id: ControlItemId, hidden: boolean, label: string, cell: ReactNode) => (
-    <EditSlot key={key} edit={edit} group="stats" id={id} hidden={hidden} siblings={statOrder} label={label} badge="left" className="even:border-l even:border-white/[0.07] even:pl-2">
+    <EditSlot key={key} edit={edit} group="stats" id={id} hidden={hidden} siblings={statOrder} label={label} badge="left" className="even:border-l even:border-white/[0.07]">
       {cell}
     </EditSlot>
   )
@@ -508,7 +581,13 @@ function SystemCard({ edit, system, controls, actions, accessories, phoneDevices
     <section className={`card flex min-h-0 min-w-0 flex-col py-2.5 ${GAP} ${remote ? 'shrink-0' : 'card-scroll'}`}>
       <PowerSection edit={edit} controls={controls} actions={actions} />
       {(stats.length > 0 || accessories.length > 0) && (
-        <div className={`grid shrink-0 grid-cols-2 ${GAP}`} data-part="stats">
+        // A grade cresce com a sobra (números de 19 a 34 px) e o número sozinho na última linha ocupa as duas colunas, sem a divisória. No celular fica como sempre
+        <div
+          className={`grid shrink-0 grid-cols-2 ${GAP} ${remote ? '' : '[&>:last-child:nth-child(odd)]:col-span-2'}`}
+          data-part="stats"
+          data-solo-stat={!remote && soloStat(cellCount) ? '' : undefined}
+          style={remote ? undefined : statGrowStyle(cellCount)}
+        >
           {stats.map(({ id, hidden }) => (
             <Fragment key={id}>{statCells(id, hidden)}</Fragment>
           ))}
@@ -564,6 +643,35 @@ function PowerSection({ edit, controls: c, actions }: { edit: ControlEdit; contr
   )
 }
 
+// As ferramentas à mostra em cada grupo: o desenho salvo manda na ordem e no que fica escondido; as listas de `toolRows` são o que a máquina tem.
+// O cartão Sistema usa para contar a altura e o Tools para desenhar
+function useToolGroups(edit: ControlEdit, controls: DeviceControls | null, onOpenDocker?: () => void, onOpenPrinter?: () => void, onOpenPhone?: () => void) {
+  const canAvell = useCan('avell')
+  const canBackground = useCan('background')
+  const remote = useRemote()
+  const rows = toolRows({
+    remote,
+    hasAvell: Boolean(controls?.avell),
+    canAvell,
+    canBackground,
+    docker: Boolean(onOpenDocker),
+    printer: Boolean(onOpenPrinter),
+    phone: Boolean(onOpenPhone),
+    keyboard: (controls?.keyboard?.layouts ?? []).length > 0,
+  })
+  return {
+    screens: arrangeGroup('screens', rows.notch, edit.layout, edit.editing),
+    windows: arrangeGroup('windows', rows.windows, edit.layout, edit.editing),
+  }
+}
+
+// A grade dos números leva a sobra de altura (uma parte por fileira) até 34 px por fileira; as fileiras dividem igual. Na altura do conteúdo (19 px) não há o que crescer
+function statGrowStyle(cells: number) {
+  const rows = Math.ceil(cells / 2)
+  if (rows === 0) return undefined
+  return { flex: `${rows} 0 auto`, maxHeight: rows * GROW.stat.max + (rows - 1) * 4, gridTemplateRows: `repeat(${rows}, minmax(${GROW.stat.min}px, 1fr))` }
+}
+
 interface ToolsProps {
   edit: ControlEdit
   controls: DeviceControls | null
@@ -582,8 +690,6 @@ interface ToolsProps {
 // A lista de cada grupo vem de `toolRows` (lib/central.ts): no celular só Docker e Impressora em "Telas" e Bloquear em "Windows ↗"
 function Tools({ edit, controls, actions, onOpenBackground, onOpenDocker, onOpenPrinter, printerDot, printerIdle, onOpenPhone, phoneDot, sheetHost }: ToolsProps) {
   const platform = usePlatform()
-  const canAvell = useCan('avell')
-  const canBackground = useCan('background')
   const remote = useRemote()
   // Fora do Windows o "Config." e o "Bloquear" abrem o sistema da máquina, não o Windows
   const windowsTitle = platform === 'windows' ? 'Windows ↗' : 'Sistema ↗'
@@ -593,23 +699,11 @@ function Tools({ edit, controls, actions, onOpenBackground, onOpenDocker, onOpen
   const launchNotice = useLaunchNotice()
   const launchOptions = useLaunchOptions()
   const buttonApps = edit.buttonApps ?? {}
+  const { screens, windows } = useToolGroups(edit, controls, onOpenDocker, onOpenPrinter, onOpenPhone)
   // O selo "app" só existe na edição, no PC e com como salvar
   const canPickApp = !remote && Boolean(edit.onButtonAppsChange)
   const keyboard = controls?.keyboard ?? null
   const layouts = keyboard?.layouts ?? []
-  const rows = toolRows({
-    remote,
-    hasAvell: Boolean(controls?.avell),
-    canAvell,
-    canBackground,
-    docker: Boolean(onOpenDocker),
-    printer: Boolean(onOpenPrinter),
-    phone: Boolean(onOpenPhone),
-    keyboard: layouts.length > 0,
-  })
-  // O desenho salvo manda na ordem e no que fica escondido; as listas de `toolRows` são o que a máquina tem
-  const screens = arrangeGroup('screens', rows.notch, edit.layout, edit.editing)
-  const windows = arrangeGroup('windows', rows.windows, edit.layout, edit.editing)
   const screenOrder = screens.map((i) => i.id)
   const windowOrder = windows.map((i) => i.id)
   // Teclado: idioma da janela em que você digita (US / ABNT); clique troca para o próximo (como o Win+Espaço)
@@ -679,7 +773,7 @@ function Tools({ edit, controls, actions, onOpenBackground, onOpenDocker, onOpen
   )
 
   return (
-    <div className={`mt-auto flex shrink-0 flex-col ${GAP}`} data-part="tools">
+    <div className={`flex shrink-0 flex-col ${GAP}`} data-part="tools">
       {screens.length > 0 && (
         <div className="min-w-0" data-part="tools-notch-group">
           <GroupTitle>Telas</GroupTitle>

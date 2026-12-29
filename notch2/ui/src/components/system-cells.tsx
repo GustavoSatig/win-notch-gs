@@ -39,11 +39,13 @@ interface StatCellProps {
 }
 
 // Célula de número do sistema, a mesma para CPU, RAM, GPU, VRAM, Bateria e acessórios: ícone e nome à esquerda, valor à direita (15 px) e barra fina embaixo (1 + 3 px) = 19 px.
-// Na 2ª coluna (célula par da grade) entra uma divisória de 1 px e 8 px de respiro, para o valor da 1ª coluna não encostar no ícone da 2ª
+// Na 2ª coluna (célula par da grade) entra uma divisória de 1 px e 8 px de respiro, para o valor da 1ª coluna não encostar no ícone da 2ª.
+// A célula sozinha na última linha (grade ímpar) ocupa as duas colunas, sem a divisória: isso é da grade de números (device-panel.tsx)
 export function StatCell({ icon, label, value, pct, color, title, low = false, part, dim = false }: StatCellProps) {
   const width = pct === undefined ? 0 : Math.max(2, Math.min(100, pct))
   return (
-    <div data-part={part} title={title} className={`min-w-0 even:border-l even:border-white/[0.07] even:pl-2 ${dim ? 'opacity-50' : ''}`}>
+    // Centrada na altura da célula: a linha dos números cresce com a sobra (19 a 34 px), o conteúdo fica no meio
+    <div data-part={part} title={title} className={`flex min-w-0 flex-col justify-center even:border-l even:border-white/[0.07] even:pl-2 ${dim ? 'opacity-50' : ''}`}>
       <div className="flex items-center gap-1 text-[11.5px] leading-[15px]">
         <span className="shrink-0 text-white/45">{icon}</span>
         <span className="min-w-0 truncate font-medium text-white/70">{label}</span>

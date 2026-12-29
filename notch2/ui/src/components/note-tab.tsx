@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DevicePanel, type DeviceActions } from './device-panel'
 import { GameConfigView } from './game-config'
 import { SoundView } from './sound-view'
@@ -50,6 +50,8 @@ interface NoteTabProps {
   /** app que Config., Tarefas e Captura abrem e como trocar (selo "app" da edição) */
   buttonApps?: ButtonApps
   onButtonAppsChange?: (next: ButtonApps) => void
+  /** altura que a aba pede ao painel (px); null = altura cheia: edição, folha aberta ou uma tela interna (Som, Rede...). Só no PC */
+  onContentHeight?: (height: number | null) => void
 }
 
 type NoteView = 'main' | 'game' | 'sound' | 'network' | 'vpn' | 'bluetooth' | 'docker' | 'background' | 'printer' | 'phone'
@@ -58,7 +60,7 @@ type NoteView = 'main' | 'game' | 'sound' | 'network' | 'vpn' | 'bluetooth' | 'd
 let handledRequest = 0
 
 // Aba "Note": controles + sistema, as telas de som, rede, VPNs, Bluetooth, Docker e segundo plano ou a config do Modo Jogo (volta ao normal quando o painel fecha)
-export function NoteTab({ controls, system, actions, images, accessories, onTyping = noTyping, request, printer, layout = DEFAULT_CONTROL_LAYOUT, editing = false, onExitEditing, onLayoutChange, buttonApps, onButtonAppsChange }: NoteTabProps) {
+export function NoteTab({ controls, system, actions, images, accessories, onTyping = noTyping, request, printer, layout = DEFAULT_CONTROL_LAYOUT, editing = false, onExitEditing, onLayoutChange, buttonApps, onButtonAppsChange, onContentHeight }: NoteTabProps) {
   const remote = useRemote()
   const canBackground = useCan('background') // sem a lista de apps em segundo plano o pedido fica na tela principal
   const printerModule = useModule('printer') // módulo ligado e capacidade disponível
@@ -100,6 +102,11 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
   if (view === 'phone' && !hasPhone) setView('main')
   // No celular essas telas não existem (config do Modo Jogo, Rede, Segundo plano e o envio de texto são coisa do PC)
   if (remote && (view === 'game' || view === 'network' || view === 'vpn' || view === 'background' || view === 'phone')) setView('main')
+  // Tela interna: o painel fica na altura cheia (a principal, DevicePanel, conta a dela ao voltar)
+  const inner = view !== 'main'
+  useLayoutEffect(() => {
+    if (inner && !remote) onContentHeight?.(null)
+  }, [inner, remote, onContentHeight])
   if (view === 'game') return <GameConfigView images={images} onBack={back} escRef={gameEsc} />
   if (view === 'sound') return <SoundView controls={controls} actions={actions} images={images} onBack={back} />
   if (view === 'network') return <NetworkView actions={actions} onBack={back} onTyping={onTyping} />
@@ -134,6 +141,7 @@ export function NoteTab({ controls, system, actions, images, accessories, onTypi
       buttonApps={buttonApps}
       onButtonAppsChange={onButtonAppsChange}
       onTyping={onTyping}
+      onContentHeight={remote ? undefined : onContentHeight}
     />
   )
 }

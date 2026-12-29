@@ -43,10 +43,11 @@ export function panelCeiling(i: { place: PanelPlace; gap: number; view: { w: num
 
 /**
  * Altura do painel. Dock embaixo e ilha que abre para cima (growsUp) usam uma altura só (a maior, com o teto): o painel cresce para cima
- * e as abas fugiriam do mouse se a altura mudasse de tela para tela
+ * e as abas fugiriam do mouse se a altura mudasse de tela para tela. Só o Controle que abre para baixo encolhe até o conteúdo (`content`)
  */
-export function panelHeight(i: { pane: PanelPane; items: number; place: PanelPlace; growsUp: boolean; gap: number; view: { w: number; h: number } }): number {
-  const want = i.growsUp ? TALL : wanted(i.pane, i.items)
+export function panelHeight(i: { pane: PanelPane; items: number; place: PanelPlace; growsUp: boolean; gap: number; view: { w: number; h: number }; content?: number | null }): number {
+  // Controle que abre para baixo: a altura do que está à mostra (`content`, de controlPanelHeight); null/ausente = altura cheia (edição, tela interna, folha aberta)
+  const want = i.growsUp ? TALL : i.pane === 'device' && i.content != null ? Math.min(TALL, i.content) : wanted(i.pane, i.items)
   return Math.min(want, panelCeiling(i))
 }
 

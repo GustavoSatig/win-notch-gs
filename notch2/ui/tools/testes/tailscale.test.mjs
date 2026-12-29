@@ -81,9 +81,10 @@ test('o host e a interface falam as mesmas mensagens', () => {
 
 test('as telas: a chave só entra com a capacidade, a linha dos Ajustes sobrevive sem a ponte', () => {
   const quick = read('../../src/components/quick-toggles.tsx')
-  assert.match(quick, /useCan\('tailscale'\)/)
+  const pillsHook = read('../../src/hooks/use-connection-pills.ts')
+  assert.match(pillsHook, /useCan\('tailscale'\)/)
   // a pílula só entra com a capacidade (quickPillIds, central.test.mjs); sozinha ou com a VPN ela ocupa 1 das 3 colunas
-  assert.match(quick, /quickPillIds\(\{ quick: true, tailscale: canTailscale, vpn: showVpn \}\)/)
+  assert.match(pillsHook, /quickPillIds\(\{ quick, tailscale: canTailscale, vpn: showVpn \}\)/)
   assert.match(quick, /<TailscalePill editing=\{edit\.editing\}/) // a pílula mora numa vaga editável (EditSlot com key)
   // a confirmação é uma folha na coluna da direita (PanelSheet), com o papel de alertdialog no conteúdo
   assert.match(quick, /<PanelSheet title="Desligar o Tailscale"/)

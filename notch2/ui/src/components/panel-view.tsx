@@ -39,7 +39,8 @@ import { useRemote } from '../hooks/use-remote'
 import type { NotesActions } from '../hooks/use-notes'
 import type { NotesSnapshot } from '../lib/notes-store'
 import type { TasksActions } from '../hooks/use-tasks'
-import { dayCount, dayKey, nextTaskLabel } from '../lib/tasks'
+import { listCount } from '../lib/habits'
+import { dayKey, nextTaskLabel } from '../lib/tasks'
 import type { TasksSnapshot } from '../lib/tasks-store'
 import { agentsSummary } from '../lib/today'
 import type { SettingsPage } from '../lib/settings-pages'
@@ -201,7 +202,7 @@ export function PanelView(p: PanelViewProps) {
       case 'queue':
         return <QueueTab items={queue} targets={queueTargets} actions={queueActions} project={queueProject} origin={queueOrigin} autoSend={settings.autoQueue} onTyping={setTyping} />
       case 'apps':
-        return <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} docked={p.docked} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} dockApps={dockApps} onDockWindow={onDockWindow} launcher={launcher} onCommand={onCommand} onNeedDevice={onNeedDevice} quickNote={can(capabilities, 'notes') ? notesActions.quickSave : undefined} quickTask={can(capabilities, 'tasks') ? tasksActions.quickAdd : undefined} />
+        return <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} docked={p.docked} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} dockApps={dockApps} onDockWindow={onDockWindow} launcher={launcher} onCommand={onCommand} onNeedDevice={onNeedDevice} quickNote={can(capabilities, 'notes') ? notesActions.quickSave : undefined} quickTask={can(capabilities, 'tasks') ? tasksActions.quickAdd : undefined} quickHabit={can(capabilities, 'tasks') ? tasksActions.quickAddHabit : undefined} />
       case 'device':
         return <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} onTyping={setTyping} request={noteRequest} printer={printer} onContentHeight={p.onContentHeight} layout={settings.control} editing={controlEditing} onExitEditing={() => setControlEditing(false)} onLayoutChange={saveControl} buttonApps={settings.buttonApps} onButtonAppsChange={(buttonApps) => saveSettings({ ...settings, buttonApps })} />
       case 'calendar':
@@ -240,7 +241,7 @@ export function PanelView(p: PanelViewProps) {
                 onUsage={() => openSettings('usage')}
                 onAgents={active.agents ? () => setAgentsOpen(true) : undefined}
                 notes={can(capabilities, 'notes') ? { count: notes.count, onOpen: () => setNotesOpen(true) } : undefined}
-                tasks={can(capabilities, 'tasks') && tasks.loaded ? { ...dayCount(tasks.tasks, dayKey(now)), next: nextTaskLabel(tasks.tasks, dayKey(now), now), onOpen: () => setTasksOpen(true) } : undefined}
+                tasks={can(capabilities, 'tasks') && tasks.loaded ? { ...listCount(tasks.tasks, tasks.habits, dayKey(now)), next: nextTaskLabel(tasks.tasks, dayKey(now), now), onOpen: () => setTasksOpen(true) } : undefined}
               />
             </div>
           </div>

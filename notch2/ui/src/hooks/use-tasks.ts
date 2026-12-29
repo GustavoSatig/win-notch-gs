@@ -15,7 +15,7 @@ const store: TasksStore = createTasksStore({
 /** As tarefas com horário como fonte de avisos do cartão (o useReminders junta com os lembretes). Sem a capacidade `tasks` a lista fica vazia e não avisa nada */
 export const taskReminders: ReminderSource = createTaskReminderSource(store)
 
-export type TasksActions = Pick<TasksStore, 'add' | 'toggle' | 'edit' | 'remove' | 'up' | 'quickAdd' | 'retry' | 'flushNow' | 'load'>
+export type TasksActions = Pick<TasksStore, 'add' | 'toggle' | 'edit' | 'remove' | 'up' | 'quickAdd' | 'addHabit' | 'toggleHabit' | 'lateHabit' | 'editHabit' | 'removeHabit' | 'toHabit' | 'quickAddHabit' | 'retry' | 'flushNow' | 'load'>
 
 const actions: TasksActions = {
   add: store.add,
@@ -24,6 +24,13 @@ const actions: TasksActions = {
   remove: store.remove,
   up: store.up,
   quickAdd: store.quickAdd,
+  addHabit: store.addHabit,
+  toggleHabit: store.toggleHabit,
+  lateHabit: store.lateHabit,
+  editHabit: store.editHabit,
+  removeHabit: store.removeHabit,
+  toHabit: store.toHabit,
+  quickAddHabit: store.quickAddHabit,
   retry: store.retry,
   flushNow: store.flushNow,
   load: store.load,

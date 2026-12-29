@@ -1,4 +1,4 @@
-import { Activity, AlarmClock, Bell, BellOff, CalendarDays, Calculator, CornerDownLeft, Cpu, Gamepad2, Gauge, Hourglass, Layers, LayoutPanelTop, Leaf, ListOrdered, ListTodo, Lock, LogOut, Mic, MicOff, Moon, PanelBottom, PanelTop, PenLine, Power, Printer, RotateCw, Scale, Scissors, SlidersHorizontal, Snowflake, StickyNote, Timer, Volume2, VolumeX, Workflow, Wrench, X, type LucideIcon } from 'lucide-react'
+import { Activity, AlarmClock, Bell, BellOff, CalendarDays, Calculator, CornerDownLeft, Cpu, Gamepad2, Gauge, Hourglass, Layers, LayoutPanelTop, Leaf, ListOrdered, ListTodo, Lock, LogOut, Mic, MicOff, Moon, PanelBottom, PanelTop, PenLine, Power, Printer, Repeat, RotateCw, Scale, Scissors, SlidersHorizontal, Snowflake, StickyNote, Timer, Volume2, VolumeX, Workflow, Wrench, X, type LucideIcon } from 'lucide-react'
 import type { CalcResult } from '../lib/calc'
 import type { ParsedReminder } from '../lib/reminders'
 import { previewLabel } from '../lib/reminders'
@@ -25,6 +25,7 @@ const COMMAND_ICONS: Record<FixedCommandId, LucideIcon> = {
   'timer.new': Hourglass,
   'note.new': PenLine,
   'task.new': ListTodo,
+  'habit.new': Repeat,
   'focus.new': Timer,
   'quiet.hour': BellOff,
   'quiet.hold': BellOff,
@@ -182,6 +183,30 @@ export function TaskRow({ body, time, passed, needsText, saving, problem, active
           {!saving && !problem && passed && <span data-task-passed className="text-amber-200/90">já passou: sem aviso</span>}
           {!saving && problem && <span className="text-amber-200/90">{problem}</span>}
           {!saving && !problem && !needsText && active && (
+            <>
+              Enter guarda
+              <CornerDownLeft size={12} />
+            </>
+          )}
+        </span>
+      </button>
+    </div>
+  )
+}
+
+/**
+ * Linha do hábito ("> habito beber água"): "Hábito todo dia: beber água" (Enter guarda). `saving`: esperando o host; `problem`: o motivo do último Enter (o texto fica no campo)
+ */
+export function HabitRow({ text, saving, problem, active, onHover, onRun }: RowProps & { text: string; saving: boolean; problem: string | null }) {
+  return (
+    <div onMouseEnter={onHover} className={`flex items-center gap-1 rounded-xl pr-1 transition ${active ? 'bg-white/[0.09]' : ''}`} data-habit-search-row>
+      <button type="button" disabled={saving || text === ''} onClick={onRun} className="flex min-w-0 flex-1 items-center gap-2.5 px-1.5 py-[5px] text-left disabled:cursor-default">
+        <Tile icon={Repeat} />
+        {text === '' ? <span className="min-w-0 truncate text-[12px] text-amber-200/80">Falta o nome do hábito</span> : <span className="min-w-0 truncate text-[12.5px] font-medium text-white/90">Hábito todo dia: {text}</span>}
+        <span className="ml-auto flex shrink-0 items-center gap-1 text-[11px] text-white/40" aria-live="polite">
+          {saving && <span>Guardando…</span>}
+          {!saving && problem && <span className="text-amber-200/90">{problem}</span>}
+          {!saving && !problem && text !== '' && active && (
             <>
               Enter guarda
               <CornerDownLeft size={12} />

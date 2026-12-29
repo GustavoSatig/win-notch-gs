@@ -1,14 +1,17 @@
-// Lista de hoje na memória da interface: as tarefas, os hábitos (só guardados), a gravação da lista inteira, a confirmação do host e as repetições.
+// Lista de hoje na memória da interface: as tarefas e os hábitos, a gravação da lista inteira, a confirmação do host e as repetições.
 // Plano: docs/planos/lista-hoje.md §2 e §4.5. O texto fica só aqui, na memória: nunca em localStorage, log, Avisos ou celular.
 // O store é um módulo sem React nem ponte: `send`, o relógio e os timers entram por `deps`, para o teste rodar com tudo falso (tools/testes/tarefas.test.mjs).
 // Cada ação muda a memória e grava na hora (uma gravação por vez; o que mudar no meio vai na seguinte). hooks/use-tasks.ts liga este store ao React e à ponte.
 import type { HostMessage, UiMessage } from '../contracts/messages'
+import { habitFromTask, isDoneToday, isDue, isHabitsFull, lateDay, markHabit, newHabit, unmarkHabit } from './habits'
 import type { Reminder, ReminderSource } from './reminders'
 import {
   alertAtFor,
+  cleanTaskText,
   dayDiff,
   dayKey,
   isListFull,
+  isTaskTextOk,
   isTaskReminderId,
   newTaskId,
   parseTask,
@@ -45,12 +48,18 @@ export interface TasksSnapshot {
   failed: boolean
   /** na ordem da tela (inclusive as feitas de ontem, que `visibleTasks` esconde) */
   tasks: TaskItem[]
-  /** preservados como vieram (a tela de hábitos é da parte 3) */
+  /** na ordem da lista (a tela põe os de hoje primeiro) */
   habits: HabitItem[]
   status: TasksStatus
 }
 
 export type AddResult = { ok: true; id: string } | { ok: false; reason: 'empty' | 'noText' | 'long' | 'full' | 'notReady' }
+export type HabitAddResult = { ok: true; id: string } | { ok: false; reason: 'empty' | 'long' | 'full' | 'notReady' }
+/** O que a tela pode mudar num hábito: o texto, os dias, os dois. Ausente = não muda */
+export interface HabitEdit {
+  text?: string
+  days?: number
+}
 export type QuickResult = { ok: true } | { ok: false; reason: 'empty' | 'noText' | 'long' | 'full' | TasksFailure }
 
 const MIN_MS = 60_000
@@ -122,7 +131,7 @@ export function createTasksStore(deps: TasksDeps) {
       emit()
     }
     const seq = ++seqCounter
-    inflight = { seq, ids: new Set(tasks.map((t) => t.id)) }
+    inflight = { seq, ids: new Set([...tasks.map((t) => t.id), ...habits.map((h) => h.id)]) }
     dirty = false
     deps.send({ type: 'tasksSave', seq, tasks, habits })
     clearWait()
@@ -293,6 +302,91 @@ export function createTasksStore(deps: TasksDeps) {
     })
   }
 
+  // ---------- hábitos ----------
+  // Tarefas e hábitos vão juntos em cada gravação: uma ação num lado só troca a lista dele e o outro lado segue como está
+
+  /** Muda um hábito pelo id; `edit` devolve o novo ou o mesmo (nada muda: sem gravação) */
+  function updateHabit(id: string, edit: (habit: HabitItem) => HabitItem): boolean {
+    return change(() => {
+      const item = habits.find((h) => h.id === id)
+      if (!item) return false
+      const next = edit(item)
+      if (next === item) return false
+      habits = habits.map((h) => (h.id === id ? next : h))
+      return true
+    })
+  }
+
+  /** Cria no fim dos hábitos, todo dia. Texto limpo (espaços juntos, uma linha); sem hora (o texto fica como foi digitado) */
+  function addHabit(text: string): HabitAddResult {
+    const clean = cleanTaskText(text)
+    if (clean === '') return { ok: false, reason: 'empty' }
+    if (!isTaskTextOk(clean)) return { ok: false, reason: 'long' }
+    if (!ready || failed) return { ok: false, reason: 'notReady' }
+    if (isHabitsFull(habits)) return { ok: false, reason: 'full' }
+    const id = makeId()
+    change(() => {
+      habits = [...habits, newHabit(id, clean)]
+      return true
+    })
+    return { ok: true, id }
+  }
+
+  /** A caixinha do hábito de hoje: marca (soma à sequência) ou desmarca (volta ao que era). Hábito que não é de hoje e não está marcado não marca */
+  function toggleHabit(id: string): boolean {
+    return updateHabit(id, (h) => {
+      const t = today()
+      if (isDoneToday(h, t)) return unmarkHabit(h, t)
+      return isDue(h, t) ? markHabit(h, t) : h
+    })
+  }
+
+  /** "fiz ontem" (ou "fiz sexta"): marca o último dia previsto que ficou sem marca, se a sequência ainda pode ser salva */
+  function lateHabit(id: string): boolean {
+    return updateHabit(id, (h) => {
+      const late = lateDay(h, today())
+      return late ? markHabit(h, late.day) : h
+    })
+  }
+
+  /** Troca o texto e/ou os dias (máscara 1 a 127). Texto vazio ou grande demais não muda o texto; a sequência não zera (a conta usa a máscara de agora) */
+  function editHabit(id: string, edit: HabitEdit): boolean {
+    const clean = edit.text === undefined ? undefined : cleanTaskText(edit.text)
+    const text = clean !== undefined && isTaskTextOk(clean) ? clean : undefined
+    const days = edit.days !== undefined && Number.isInteger(edit.days) && edit.days >= 1 && edit.days <= 127 ? edit.days : undefined
+    if (text === undefined && days === undefined) return false
+    return updateHabit(id, (h) => {
+      const next = { ...h, text: text ?? h.text, days: days ?? h.days }
+      return next.text === h.text && next.days === h.days ? h : next
+    })
+  }
+
+  function removeHabit(id: string): boolean {
+    return change(() => {
+      if (!habits.some((h) => h.id === id)) return false
+      habits = habits.filter((h) => h.id !== id)
+      return true
+    })
+  }
+
+  /**
+   * "Repetir" numa tarefa: ela sai das tarefas e vira hábito todo dia, sem horário nem aviso (mesma gravação, mesmo id).
+   * Feita hoje: o hábito nasce marcado, com sequência 1. Com 20 hábitos recusa e a tarefa fica
+   */
+  function toHabit(id: string): { ok: true; habit: HabitItem } | { ok: false } {
+    const out: { habit: HabitItem | null } = { habit: null }
+    change(() => {
+      const item = tasks.find((t) => t.id === id)
+      if (!item || isHabitsFull(habits)) return false
+      const made = habitFromTask(item, today())
+      out.habit = made
+      tasks = tasks.filter((t) => t.id !== id)
+      habits = [...habits, made]
+      return true
+    })
+    return out.habit ? { ok: true, habit: out.habit } : { ok: false }
+  }
+
   // ---------- anotar pela busca ----------
   /**
    * "> tarefa texto" + Enter: põe a tarefa na lista (ou repete a mesma, com o mesmo id, sem duplicar) e avisa quando o host confirmar.
@@ -300,17 +394,38 @@ export function createTasksStore(deps: TasksDeps) {
    */
   function quickAdd(id: string, text: string, done: (result: QuickResult) => void): () => void {
     const parsed = parseTask(text)
+    if (!parsed.ok) {
+      done({ ok: false, reason: issueReason(parsed.issue) })
+      return () => {}
+    }
+    return quickPut(id, done, {
+      exists: () => tasks.some((t) => t.id === id),
+      full: () => isListFull(tasks, today()),
+      create: () => {
+        tasks = [...tasks, newItem(id, parsed)]
+      },
+    })
+  }
+
+  /** O que muda entre a tarefa e o hábito da busca: se já existe com este id, se a lista está cheia e como criar */
+  interface QuickKind {
+    exists: () => boolean
+    full: () => boolean
+    create: () => void
+  }
+
+  /** O miolo de "> tarefa" e "> habito": põe na lista (ou repete o mesmo, com o mesmo id, sem duplicar) e avisa quando o host confirmar */
+  function quickPut(id: string, done: (result: QuickResult) => void, kind: QuickKind): () => void {
     const fail = (reason: Extract<QuickResult, { ok: false }>['reason']) => {
       done({ ok: false, reason })
       return () => {}
     }
-    if (!parsed.ok) return fail(issueReason(parsed.issue))
     if (!ready || failed) {
       if (!loaded || failed) deps.send({ type: 'tasks' })
       return fail('io')
     }
-    const exists = tasks.some((t) => t.id === id)
-    if (!exists && isListFull(tasks, today())) return fail('full')
+    const exists = kind.exists()
+    if (!exists && kind.full()) return fail('full')
     const waiter: Waiter = { id, done }
     waiter.timer = deps.after(() => {
       waiter.timer = undefined
@@ -322,7 +437,7 @@ export function createTasksStore(deps: TasksDeps) {
     waiters.add(waiter)
     if (!exists) {
       change(() => {
-        tasks = [...tasks, newItem(id, parsed)]
+        kind.create()
         return true
       })
     } else if (dirty) {
@@ -338,6 +453,22 @@ export function createTasksStore(deps: TasksDeps) {
     return () => {
       waiter.done = undefined // quem pediu saiu de cena: a gravação segue, sem avisar ninguém
     }
+  }
+
+  /** "> habito beber água" + Enter: o mesmo caminho da tarefa (mesmo id repetido não duplica), no fim dos hábitos, todo dia */
+  function quickAddHabit(id: string, text: string, done: (result: QuickResult) => void): () => void {
+    const clean = cleanTaskText(text)
+    if (clean === '' || !isTaskTextOk(clean)) {
+      done({ ok: false, reason: clean === '' ? 'empty' : 'long' })
+      return () => {}
+    }
+    return quickPut(id, done, {
+      exists: () => habits.some((h) => h.id === id),
+      full: () => isHabitsFull(habits),
+      create: () => {
+        habits = [...habits, newHabit(id, clean)]
+      },
+    })
   }
 
   /** [Tentar de novo] do topo: recomeça a conta e manda já */
@@ -402,6 +533,13 @@ export function createTasksStore(deps: TasksDeps) {
     snooze,
     dismissAlert,
     quickAdd,
+    addHabit,
+    toggleHabit,
+    lateHabit,
+    editHabit,
+    removeHabit,
+    toHabit,
+    quickAddHabit,
     retry,
     flushNow,
   }

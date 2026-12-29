@@ -8,9 +8,10 @@ import { DockPeek } from './dock-peek'
 import { appsBody, searchApps, type StartApp } from '../lib/apps'
 import { calculate } from '../lib/calc'
 import { copyText, parseLauncherQuery, searchCommands, suggestCommands, type CommandResult, type LauncherCommandId, type LauncherContext } from '../lib/launcher'
-import { CalcRow, CommandRow, FocusRow, LauncherSection, NoteRow, ReminderRow, TaskRow } from './launcher-results'
+import { CalcRow, CommandRow, FocusRow, HabitRow, LauncherSection, NoteRow, ReminderRow, TaskRow } from './launcher-results'
 import { failureText, newNoteId, noteArgs, noteRowText } from '../lib/notes'
 import type { NotesActions } from '../hooks/use-notes'
+import { habitArgs, habitFailureText, habitRowText } from '../lib/habits'
 import { newTaskId, taskArgs, taskFailureText, taskRowText } from '../lib/tasks'
 import type { TasksActions } from '../hooks/use-tasks'
 import { parseReminder, parseTimer, reminderArgs, REMINDERS_MAX, timerArgs } from '../lib/reminders'
@@ -59,6 +60,8 @@ interface AppsTabProps {
   quickNote?: NotesActions['quickSave']
   /** "> tarefa texto" + Enter: põe a tarefa na lista de hoje (lib/tasks-store.ts); ausente = sem a capacidade `tasks`, e a linha não existe */
   quickTask?: TasksActions['quickAdd']
+  /** "> habito texto" + Enter: põe o hábito (todo dia) na lista de hoje; ausente = sem a capacidade `tasks`, e a linha não existe */
+  quickHabit?: TasksActions['quickAddHabit']
 }
 
 // Prévia sem miniatura: estáveis fora do componente para não refazer o efeito do DockPeek
@@ -75,7 +78,7 @@ interface PeekHover {
 }
 
 /** Uma linha da lista da busca: app, conta ("="), comando do notch (">"), arquivo ("/") ou a sugestão "Procurar nos arquivos" (última linha da busca sem prefixo) */
-type Row = { kind: 'app'; app: StartApp } | { kind: 'calc' } | { kind: 'command'; command: CommandResult } | { kind: 'file'; file: FileItem } | { kind: 'files-suggest' } | { kind: 'reminder' } | { kind: 'focus' } | { kind: 'note' } | { kind: 'task' }
+type Row = { kind: 'app'; app: StartApp } | { kind: 'calc' } | { kind: 'command'; command: CommandResult } | { kind: 'file'; file: FileItem } | { kind: 'files-suggest' } | { kind: 'reminder' } | { kind: 'focus' } | { kind: 'note' } | { kind: 'task' } | { kind: 'habit' }
 
 const COPIED_MS = 1000 // quanto tempo o "Copiado" fica na linha da conta
 
@@ -96,7 +99,7 @@ function useCopyFlash() {
 
 // Aba Apps: busca (launcher) nos apps do Menu Iniciar (Enter abre), "= conta" e "> comando do notch", mais fixados e janelas abertas
 // (clique traz para frente). Parar o mouse num fixado com janelas abre a prévia delas (a mesma do dock) ao lado da coluna
-export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windows', onPane, onNote, focusRequest, keyboardHint, dockApps, onDockWindow, launcher, onCommand, onNeedDevice, quickNote, quickTask }: AppsTabProps) {
+export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windows', onPane, onNote, focusRequest, keyboardHint, dockApps, onDockWindow, launcher, onCommand, onNeedDevice, quickNote, quickTask, quickHabit }: AppsTabProps) {
   const { apps, pinned, windows, icons, actions } = state
   const canDock = useCan('dock') // sem o dock não há janelas por app: sem prévia
   const canTaskbar = useCan('taskbar') // o menu Windows usa os atalhos da barra do Windows
@@ -121,6 +124,12 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
   const [taskProblem, setTaskProblem] = useState<string | null>(null)
   const [cancelTask, setCancelTask] = useState<(() => void) | null>(null)
   useEffect(() => () => cancelTask?.(), [cancelTask])
+  // "> habito texto": o mesmo molde da tarefa
+  const [habitId, setHabitId] = useState<string | null>(null)
+  const [habitSaving, setHabitSaving] = useState(false)
+  const [habitProblem, setHabitProblem] = useState<string | null>(null)
+  const [cancelHabit, setCancelHabit] = useState<(() => void) | null>(null)
+  useEffect(() => () => cancelHabit?.(), [cancelHabit])
   const [active, setActive] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -150,7 +159,10 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
   // "> tarefa comprar pão" (ou "> hoje comprar pão"): sem texto depois, os comandos continuam na lista (inclusive o Gerenciador de tarefas)
   const taskText = useMemo(() => (quickTask && !remote && parsed.kind === 'commands' ? taskArgs(parsed.text) : null), [quickTask, remote, parsed])
   const task = useMemo(() => (taskText === null ? null : taskRowText(taskText, typedAt)), [taskText, typedAt]) // a hora que já passou conta a partir da última tecla
-  const typedRow = reminder !== null || focus !== null || note !== null || task !== null // o que foi digitado já é a linha: sem a lista de comandos
+  // "> habito beber água" (ou "> hábito"): sem texto depois, os comandos continuam na lista
+  const habitText = useMemo(() => (quickHabit && !remote && parsed.kind === 'commands' ? habitArgs(parsed.text) : null), [quickHabit, remote, parsed])
+  const habit = useMemo(() => (habitText === null ? null : habitRowText(habitText)), [habitText])
+  const typedRow = reminder !== null || focus !== null || note !== null || task !== null || habit !== null // o que foi digitado já é a linha: sem a lista de comandos
   const commands = useMemo(
     () => (typedRow ? [] : parsed.kind === 'commands' ? searchCommands(launcher, parsed.text) : parsed.kind === 'apps' ? suggestCommands(launcher, parsed.text) : []),
     [launcher, parsed, typedRow],
@@ -169,11 +181,12 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
       ...(focus ? [{ kind: 'focus' } as const] : []),
       ...(note ? [{ kind: 'note' } as const] : []),
       ...(task ? [{ kind: 'task' } as const] : []),
+      ...(habit ? [{ kind: 'habit' } as const] : []),
       ...commands.map((command): Row => ({ kind: 'command', command })),
       ...(suggestFiles ? [{ kind: 'files-suggest' } as const] : []),
       ...(parsed.kind === 'files' ? files.items.map((file): Row => ({ kind: 'file', file })) : []),
     ],
-    [results, calc, reminder, focus, note, task, commands, suggestFiles, parsed.kind, files.items],
+    [results, calc, reminder, focus, note, task, habit, commands, suggestFiles, parsed.kind, files.items],
   )
   const activeIndex = Math.min(active, rows.length - 1) // a lista pode encolher quando os controles chegam
   const pinnedIds = useMemo(() => new Set(pinned.map((p) => p.id)), [pinned])
@@ -301,13 +314,15 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
     setReminderNote(null)
     setNoteProblem(null)
     setTaskProblem(null)
+    setHabitProblem(null)
     const next = parseLauncherQuery(value, { files: canFiles })
     if (!(next.kind === 'commands' && noteArgs(next.text))) setNoteId(null) // sem texto de nota: a próxima começa com id novo
     if (!(next.kind === 'commands' && taskArgs(next.text))) setTaskId(null) // idem para a tarefa
+    if (!(next.kind === 'commands' && habitArgs(next.text))) setHabitId(null) // e para o hábito
   }
   // Comando: o notch executa e decide se fecha o painel (os que abrem outra parte do notch não podem fechar nada)
   const runCommand = (command: CommandResult) => {
-    const start = ({ 'reminder.new': '>lembrar ', 'timer.new': '>timer ', 'focus.new': '>foco ', 'note.new': '>nota ', 'task.new': '>tarefa ' } as Partial<Record<LauncherCommandId, string>>)[command.id]
+    const start = ({ 'reminder.new': '>lembrar ', 'timer.new': '>timer ', 'focus.new': '>foco ', 'note.new': '>nota ', 'task.new': '>tarefa ', 'habit.new': '>habito ' } as Partial<Record<LauncherCommandId, string>>)[command.id]
     if (start) {
       typeQuery(start) // só começa a frase: quem digita termina com o quando e o quê
       setActive(0)
@@ -370,6 +385,23 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
     })
     setCancelTask(() => cancel)
   }
+  // Põe o hábito (todo dia) na lista: o mesmo molde da tarefa (falha deixa o texto no campo; Enter de novo usa o mesmo id)
+  const createHabit = () => {
+    if (!quickHabit || !habit || !habit.text || habitSaving) return
+    const id = habitId ?? newTaskId()
+    setHabitId(id)
+    setHabitSaving(true)
+    setHabitProblem(null)
+    const cancel = quickHabit(id, habit.text, (result) => {
+      setHabitSaving(false)
+      if (result.ok) {
+        setHabitId(null)
+        setQuery('')
+        onDone()
+      } else setHabitProblem(habitFailureText(result.reason === 'empty' ? '' : result.reason))
+    })
+    setCancelHabit(() => cancel)
+  }
   // Começa ou para o foco e fecha o painel
   const runFocus = () => {
     if (!focus?.ok) return
@@ -387,6 +419,7 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
     else if (row.kind === 'focus') runFocus()
     else if (row.kind === 'note') createNote()
     else if (row.kind === 'task') createTask()
+    else if (row.kind === 'habit') createHabit()
     else if (row.kind === 'file') openFile(row.file, 'open')
     else if (row.kind === 'files-suggest') {
       setQuery('/' + parsed.text.trim()) // o texto passa a ir ao host (busca de arquivos), por escolha de quem digitou
@@ -492,6 +525,14 @@ export function AppsTab({ state, onTyping, onDone, docked = false, pane = 'windo
                     <div key="task" data-row={i}>
                       {first && <LauncherSection>Tarefa</LauncherSection>}
                       <TaskRow body={task.body} time={task.time} passed={task.passed} needsText={task.needsText} saving={taskSaving} problem={taskProblem ?? (task.tooLong ? taskFailureText('long') : null)} active={i === activeIndex} onHover={hover} onRun={() => run(row)} />
+                    </div>
+                  )
+                }
+                if (row.kind === 'habit' && habit) {
+                  return (
+                    <div key="habit" data-row={i}>
+                      {first && <LauncherSection>Hábito</LauncherSection>}
+                      <HabitRow text={habit.text} saving={habitSaving} problem={habitProblem ?? (habit.tooLong ? habitFailureText('long') : null)} active={i === activeIndex} onHover={hover} onRun={() => run(row)} />
                     </div>
                   )
                 }

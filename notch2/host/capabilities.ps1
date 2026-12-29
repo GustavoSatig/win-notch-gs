@@ -111,6 +111,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     settingsTransfer = { [bool]$SETTINGS_TRANSFER_READY }   # levar os ajustes para outro PC num arquivo (settings-transfer.ps1)
     virtualDesktops = { [bool](Get-Command Test-VirtualDesktopsAvailable -ErrorAction SilentlyContinue) -and [bool](Test-VirtualDesktopsAvailable) }   # áreas de trabalho virtuais (virtual-desktops.ps1): o tipo de teclado com StepDesktop, o vigia de registro e a chave; chave ausente na interface = false
     notes         = { [bool]$NOTES_READY }   # notas rápidas (notes.ps1): tela Notas e "> nota ..." na busca; chave ausente na interface = false
+    tasks         = { [bool]$TASKS_READY }   # lista de hoje (tasks.ps1): tela Hoje, "> tarefa ..." na busca e contador no cartão; chave ausente na interface = false
 }
 
 # Módulo (chave em português do config) -> capacidade de que ele depende; módulo sem entrada não depende de nada (modules.ps1)

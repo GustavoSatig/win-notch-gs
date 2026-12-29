@@ -213,6 +213,36 @@ export interface RawNotesFile {
   notas: RawNote[]
 }
 
+/** <dados>/tarefas.json: tarefas e hábitos da lista de hoje (só neste PC; dias como texto local 'AAAA-MM-DD'; a interface nunca lê direto) */
+export interface RawTask {
+  /** 16 hexadecimais minúsculos, gerado pela interface */
+  id: string
+  texto: string
+  dia: string
+  /** 'HH:MM' ou '' */
+  hora: string
+  /** ms Unix do próximo aviso; 0 = nenhum */
+  avisarEm: number
+  /** dia em que foi feita, ou '' */
+  feitaDia: string
+}
+export interface RawHabit {
+  id: string
+  texto: string
+  /** máscara 1 a 127; bit 0 = domingo */
+  dias: number
+  ultimo: string
+  seguidos: number
+  antesUltimo: string
+  antesSeguidos: number
+}
+export interface RawTasksFile {
+  v: 1
+  tarefas: RawTask[]
+  /** ausente vale vazio */
+  habitos?: RawHabit[]
+}
+
 /** <dados>/apps.json: apps fixados na aba Apps e no dock */
 export interface RawPinnedApp {
   id: string

@@ -6,6 +6,7 @@ import type { MediaAction, MediaSession } from '../lib/media'
 import type { GameSummary, NotchSettings, Placement, RawNotchSettings } from '../lib/settings'
 import type { QueueItem } from '../lib/queue'
 import type { NoteItem, NoteFailure } from '../lib/notes'
+import type { HabitItem, TaskItem, TasksFailure } from '../lib/tasks'
 import type { PhoneSettingsPatch } from '../lib/remote-settings'
 import type { AvellMode, DeviceControls, GameConfig, GameSettings, LaunchTarget, PowerMode, RadioKind, SystemStats } from '../lib/device'
 import type { ProfileAutoState, ProfileIcon, ProfilesState, ProfileWhenChoice } from '../lib/profile-set'
@@ -99,6 +100,10 @@ export type HostMessage =
   | { type: 'notes'; ok: boolean; items: NoteItem[] }
   /** resposta a noteSave e noteDelete (nunca a lista): `seq` é o do pedido; `updated` = hora da gravação em ms, 0 se falhou ou apagou */
   | { type: 'noteResult'; seq: number; id: string; ok: boolean; reason: NoteFailure | ''; updated: number }
+  /** lista de hoje (capacidade tasks): as tarefas e os hábitos na ordem da tela. `ok: false` = arquivo preso (não é o vazio). Só no PC: nunca vai ao celular */
+  | { type: 'tasks'; ok: boolean; tasks: TaskItem[]; habits: HabitItem[] }
+  /** resposta a tasksSave (nunca a lista): `seq` é o do pedido */
+  | { type: 'tasksResult'; seq: number; ok: boolean; reason: TasksFailure | '' }
   | { type: 'fps'; fps: number | null }
   | ({ type: 'gameSummary' } & GameSummary)
   | ({ type: 'audio' } & AudioState)
@@ -378,6 +383,9 @@ export type UiMessage =
   | { type: 'notes' }
   | { type: 'noteSave'; id: string; text: string; seq: number }
   | { type: 'noteDelete'; id: string; seq: number }
+  /** lista de hoje: pede a lista; tasksSave troca as duas listas inteiras (repetir não duplica) e responde só com tasksResult */
+  | { type: 'tasks' }
+  | { type: 'tasksSave'; seq: number; tasks: TaskItem[]; habits: HabitItem[] }
   | { type: 'sound'; kind: 'done' | 'attention' | 'focus' }
   | { type: 'usageStatus' }
   | { type: 'usageInstall'; remove: boolean }

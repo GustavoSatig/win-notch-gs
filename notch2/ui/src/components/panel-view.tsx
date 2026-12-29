@@ -13,6 +13,7 @@ import type { AgentsTab } from './agents-tab'
 import { AgentsView } from './agents-view'
 import { MediaView } from './media-view'
 import { NotesView } from './notes-view'
+import { TasksView } from './tasks-view'
 import { PanelTabsBar } from './panel-tabs-bar'
 import { UsageChip } from './usage-chip'
 import { CalendarView } from './calendar-view'
@@ -37,6 +38,9 @@ import { compactLayout, DEFAULT_CONTROL_LAYOUT, type ControlLayout } from '../li
 import { useRemote } from '../hooks/use-remote'
 import type { NotesActions } from '../hooks/use-notes'
 import type { NotesSnapshot } from '../lib/notes-store'
+import type { TasksActions } from '../hooks/use-tasks'
+import { dayCount, dayKey, nextTask } from '../lib/tasks'
+import type { TasksSnapshot } from '../lib/tasks-store'
 import { agentsSummary } from '../lib/today'
 import type { SettingsPage } from '../lib/settings-pages'
 import type { DockApp, DockWindowAction } from '../lib/dock'
@@ -78,6 +82,12 @@ export interface PanelViewProps {
   /** as notas rápidas (a lista na memória) e as ações do store */
   notes: NotesSnapshot
   notesActions: NotesActions
+  /** tela Hoje (tarefas) dentro da aba Agora (o ícone do cartão "Hoje" e a linha da próxima tarefa abrem; só com a capacidade `tasks`) */
+  tasksOpen: boolean
+  setTasksOpen: Dispatch<SetStateAction<boolean>>
+  /** a lista de hoje (na memória) e as ações do store */
+  tasks: TasksSnapshot
+  tasksActions: TasksActions
   noticesOpen: boolean
   setNoticesOpen: Dispatch<SetStateAction<boolean>>
   noticesRequest: NoticesRequest | null
@@ -156,7 +166,7 @@ export interface PanelViewProps {
 }
 
 export function PanelView(p: PanelViewProps) {
-  const { keyOsd, onWheelVolume, tabs, activeTab, pane, setTab, settingsOpen, setSettingsOpen, setCalendarOpen, setAgentsOpen, setMediaOpen, setNotesOpen, notes, notesActions, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, windowsOpen, setWindowsOpen, windowsView, windowThumbs, settingsPage, openSettings, openPart, closePanel, setTyping } = p
+  const { keyOsd, onWheelVolume, tabs, activeTab, pane, setTab, settingsOpen, setSettingsOpen, setCalendarOpen, setAgentsOpen, setMediaOpen, setNotesOpen, notes, notesActions, setTasksOpen, tasks, tasksActions, noticesOpen, setNoticesOpen, noticesRequest, setNoticesRequest, windowsOpen, setWindowsOpen, windowsView, windowThumbs, settingsPage, openSettings, openPart, closePanel, setTyping } = p
   const { workDot, unread, capabilities, active, settings, saveSettings, usageState, clock, now, agenda, agendaActions, notices, sessions, requests, limit, chat, work, queue, appsState, appsPane, setAppsPane, focusRequest, keyboardHint, dockApps, onDockWindow, agentGroups, controls, system, deviceActions, images, accessories, noteRequest, printer, media, nextEvent } = p
   const { agendaBetween, queueTargets, queueActions, queueProject, queueOrigin, launcher, onCommand, onNeedDevice, onFocusSession, onMediaAction, onFocusMedia, onDecide, onAnswer, onOpen, onAlways } = p
   // Modo de edição da aba Controle (lápis do cabeçalho): só no PC e só com a aba Controle à vista; trocar de aba ou abrir Ajustes, Avisos ou Janelas sai dele
@@ -191,7 +201,7 @@ export function PanelView(p: PanelViewProps) {
       case 'queue':
         return <QueueTab items={queue} targets={queueTargets} actions={queueActions} project={queueProject} origin={queueOrigin} autoSend={settings.autoQueue} onTyping={setTyping} />
       case 'apps':
-        return <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} docked={p.docked} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} dockApps={dockApps} onDockWindow={onDockWindow} launcher={launcher} onCommand={onCommand} onNeedDevice={onNeedDevice} quickNote={can(capabilities, 'notes') ? notesActions.quickSave : undefined} />
+        return <AppsTab state={appsState} onTyping={setTyping} onDone={closePanel} docked={p.docked} pane={appsPane} onPane={setAppsPane} onNote={() => openPart('device')} focusRequest={focusRequest} keyboardHint={keyboardHint} dockApps={dockApps} onDockWindow={onDockWindow} launcher={launcher} onCommand={onCommand} onNeedDevice={onNeedDevice} quickNote={can(capabilities, 'notes') ? notesActions.quickSave : undefined} quickTask={can(capabilities, 'tasks') ? tasksActions.quickAdd : undefined} />
       case 'device':
         return <NoteTab controls={controls} system={system} actions={deviceActions} images={images} accessories={accessories} onTyping={setTyping} request={noteRequest} printer={printer} onContentHeight={p.onContentHeight} layout={settings.control} editing={controlEditing} onExitEditing={() => setControlEditing(false)} onLayoutChange={saveControl} buttonApps={settings.buttonApps} onButtonAppsChange={(buttonApps) => saveSettings({ ...settings, buttonApps })} />
       case 'calendar':
@@ -202,6 +212,8 @@ export function PanelView(p: PanelViewProps) {
         return <MediaView sessions={media} images={images} now={now} onAction={onMediaAction} onFocus={onFocusMedia} onBack={() => setMediaOpen(false)} />
       case 'notes':
         return <NotesView notes={notes} actions={notesActions} now={now} onBack={() => setNotesOpen(false)} onTyping={setTyping} />
+      case 'tasks':
+        return <TasksView tasks={tasks} actions={tasksActions} now={now} onBack={() => setTasksOpen(false)} onTyping={setTyping} />
       default:
         return (
           <div data-pane="now" className="grid min-h-0 flex-1 grid-cols-[1.5fr_1fr] grid-rows-[minmax(0,1fr)] gap-3">
@@ -228,6 +240,7 @@ export function PanelView(p: PanelViewProps) {
                 onUsage={() => openSettings('usage')}
                 onAgents={active.agents ? () => setAgentsOpen(true) : undefined}
                 notes={can(capabilities, 'notes') ? { count: notes.count, onOpen: () => setNotesOpen(true) } : undefined}
+                tasks={can(capabilities, 'tasks') && tasks.loaded ? { ...dayCount(tasks.tasks, dayKey(now)), next: nextTask(tasks.tasks, dayKey(now))?.text ?? null, onOpen: () => setTasksOpen(true) } : undefined}
               />
             </div>
           </div>
@@ -255,6 +268,7 @@ export function PanelView(p: PanelViewProps) {
             setAgentsOpen(false)
             setMediaOpen(false)
             setNotesOpen(false)
+            setTasksOpen(false)
             setNoticesOpen(false)
             setWindowsOpen(false)
           }}

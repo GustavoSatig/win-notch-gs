@@ -44,6 +44,14 @@ test('Linux: a capacidade notes fica false explícita e o host não trata as men
   for (const type of ['notes', 'noteSave', 'noteDelete', 'noteResult']) assert.equal(main.includes(`'${type}'`), false, type)
 })
 
+test('Linux: a capacidade tasks fica false explícita e o host não trata as mensagens da lista de hoje', () => {
+  const c = buildCapabilities({ version: '0.1.0', hasNvidiaSmi: false })
+  assert.ok(Object.prototype.hasOwnProperty.call(c.caps, 'tasks'), 'a chave tasks existe')
+  assert.equal(c.caps.tasks, false)
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8')
+  for (const type of ['tasks', 'tasksSave', 'tasksResult']) assert.equal(main.includes(`'${type}'`), false, type)
+})
+
 test('Linux: a capacidade virtualDesktops fica false explícita e o host não trata as mensagens das áreas de trabalho', () => {
   const c = buildCapabilities({ version: '0.1.0', hasNvidiaSmi: false })
   assert.ok(Object.prototype.hasOwnProperty.call(c.caps, 'virtualDesktops'), 'a chave virtualDesktops existe')

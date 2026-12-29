@@ -1,4 +1,4 @@
-import { CornerDownRight, Gauge, StickyNote } from 'lucide-react'
+import { CornerDownRight, Gauge, ListTodo, StickyNote } from 'lucide-react'
 import { UsageBar } from './usage-chip'
 import type { CalendarEvent } from '../lib/ical'
 import { clockText, todayEvent, todayHeader } from '../lib/today'
@@ -20,14 +20,18 @@ interface TodayCardProps {
   onAgents?: () => void
   /** ícone das notas rápidas no topo do cartão (com quantas há); ausente = sem a capacidade `notes`, e o ícone não aparece */
   notes?: { count: number; onOpen: () => void }
+  /** lista de hoje (capacidade `tasks`): feitas e total à vista, a próxima tarefa (ou null) e o clique que abre a lista; ausente = sem a capacidade, e nada aparece */
+  tasks?: { done: number; total: number; next: string | null; onOpen: () => void }
 }
 
 const EVENT_COLOR = { live: 'text-emerald-300', next: 'text-sky-300', none: 'text-white/40', off: 'text-white/40' } as const
 
 // Cartão "Hoje" da aba Agora: data e hora pequena, próximo evento, uso da IA e subagentes (três linhas fixas)
-export function TodayCard({ now, next, agendaOn, usage, agents, onAgenda, onUsage, onAgents, notes }: TodayCardProps) {
+export function TodayCard({ now, next, agendaOn, usage, agents, onAgenda, onUsage, onAgents, notes, tasks }: TodayCardProps) {
   const event = todayEvent(next, now, agendaOn)
   const showRow = usage !== null || agents !== null
+  // sem evento (ou com a Agenda desligada) e com tarefa pendente, a linha do evento mostra a próxima tarefa
+  const nextTask = tasks && tasks.next && (event.tone === 'none' || event.tone === 'off') ? tasks : null
   return (
     <section
       data-part="today"
@@ -38,15 +42,32 @@ export function TodayCard({ now, next, agendaOn, usage, agents, onAgenda, onUsag
       <p className="flex items-baseline gap-1.5 leading-none">
         <span className="text-[12.5px] font-semibold text-white">Hoje</span>
         <span className="min-w-0 flex-1 truncate text-[11.5px] font-medium text-white/50">{todayHeader(now)}</span>
+        {tasks && <TasksButton done={tasks.done} total={tasks.total} onOpen={tasks.onOpen} />}
         {notes && <NotesButton count={notes.count} onOpen={notes.onOpen} />}
         <span data-part="today-time" className="shrink-0 text-[11.5px] font-medium text-white/60 tabular-nums">
           {clockText(now)}
         </span>
       </p>
-      <p className={`w-full truncate text-[12px] leading-[16px] font-medium ${event.time ? 'text-white/75' : EVENT_COLOR[event.tone]}`} title={event.title}>
-        {event.time && <span className={EVENT_COLOR[event.tone]}>{event.time} · </span>}
-        {event.title}
-      </p>
+      {nextTask ? (
+        <button
+          type="button"
+          data-part="today-next-task"
+          title="Abrir a lista de hoje"
+          onClick={(e) => {
+            e.stopPropagation()
+            nextTask.onOpen()
+          }}
+          className="block h-4 w-full truncate text-left text-[12px] leading-[16px] font-medium text-white/75 transition hover:text-white"
+        >
+          <span className="text-white/40">Falta: </span>
+          {nextTask.next}
+        </button>
+      ) : (
+        <p className={`w-full truncate text-[12px] leading-[16px] font-medium ${event.time ? 'text-white/75' : EVENT_COLOR[event.tone]}`} title={event.title}>
+          {event.time && <span className={EVENT_COLOR[event.tone]}>{event.time} · </span>}
+          {event.title}
+        </p>
+      )}
       {showRow && (
         <div className="flex h-[18px] min-w-0 items-center gap-2">
           {usage !== null && <UsageLine usage={usage} now={now.getTime()} onUsage={onUsage} />}
@@ -55,6 +76,31 @@ export function TodayCard({ now, next, agendaOn, usage, agents, onAgenda, onUsag
         </div>
       )}
     </section>
+  )
+}
+
+// Ícone da lista de hoje com "2/7" (sem tarefa, só o ícone; todas feitas, em verde). Mesma área de clique do ícone das notas: a altura do cartão não muda
+function TasksButton({ done, total, onOpen }: { done: number; total: number; onOpen: () => void }) {
+  const allDone = total > 0 && done === total
+  return (
+    <button
+      type="button"
+      data-part="today-tasks"
+      title="Lista de hoje"
+      aria-label={total > 0 ? `Lista de hoje (${done} de ${total})` : 'Lista de hoje'}
+      onClick={(e) => {
+        e.stopPropagation()
+        onOpen()
+      }}
+      className={`-my-[5px] flex h-5 shrink-0 items-center gap-0.5 self-center rounded-md px-1 transition hover:bg-white/10 hover:text-white ${allDone ? 'text-emerald-300' : 'text-white/45'}`}
+    >
+      <ListTodo size={12} />
+      {total > 0 && (
+        <span className="text-[10.5px] leading-none font-semibold tabular-nums">
+          {done}/{total}
+        </span>
+      )}
+    </button>
   )
 }
 

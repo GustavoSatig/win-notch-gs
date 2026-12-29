@@ -52,6 +52,7 @@ export type Capability =
   | 'profilesAuto'
   | 'settingsTransfer'
   | 'notes'
+  | 'tasks'
   | 'virtualDesktops'
 
 export type CapabilityMap = Partial<Record<Capability, boolean>>
@@ -67,7 +68,7 @@ export interface Capabilities {
 export const DEFAULT_CAPABILITIES: Capabilities = { platform: 'windows', shell: 'wpf-webview2', hostVersion: '', caps: {} }
 
 /** Exceções: aqui a chave ausente vale false (host antigo e Linux não têm perfis nem levam os ajustes para outro PC). Em `can`, e não numa função à parte, para a busca dos Ajustes e os comandos seguirem a mesma regra */
-const ONLY_IF_SAID: readonly Capability[] = ['profiles', 'profilesAuto', 'settingsTransfer', 'notes', 'virtualDesktops', 'browserTabs']
+const ONLY_IF_SAID: readonly Capability[] = ['profiles', 'profilesAuto', 'settingsTransfer', 'notes', 'tasks', 'virtualDesktops', 'browserTabs']
 
 export function can(capabilities: Capabilities, capability: Capability): boolean {
   return ONLY_IF_SAID.includes(capability) ? capabilities.caps[capability] === true : capabilities.caps[capability] !== false

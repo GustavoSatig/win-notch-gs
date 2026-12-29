@@ -1,7 +1,7 @@
 // Altura do painel aberto por tela (a largura segue a de SIZES.open). Sempre limitada pela janela, para a mola não ser cortada.
 import type { Tab } from './panel-tabs'
 
-export type PanelPane = Tab | 'settings' | 'notices' | 'calendar' | 'agents' | 'windows' | 'media' | 'notes'
+export type PanelPane = Tab | 'settings' | 'notices' | 'calendar' | 'agents' | 'windows' | 'media' | 'notes' | 'tasks'
 /** top: notch encostado no topo | island: notch solto da borda | dock: Modo Dock */
 export type PanelPlace = 'top' | 'island' | 'dock'
 
@@ -25,6 +25,7 @@ function wanted(pane: PanelPane, items: number): number {
     case 'calendar':
     case 'windows':
     case 'notes':
+    case 'tasks':
       return TALL
     case 'queue':
     case 'notices':
@@ -51,8 +52,8 @@ export function panelHeight(i: { pane: PanelPane; items: number; place: PanelPla
   return Math.min(want, panelCeiling(i))
 }
 
-/** Qual tela o painel mostra, na mesma ordem em que o PanelView decide: janelas, avisos, ajustes, abas de conteúdo, agenda, agentes, música, notas, Agora */
-export function currentPane(i: { windows: boolean; notices: boolean; settings: boolean; tab: Tab; calendar: boolean; agents: boolean; media: boolean; notes: boolean }): PanelPane {
+/** Qual tela o painel mostra, na mesma ordem em que o PanelView decide: janelas, avisos, ajustes, abas de conteúdo, agenda, agentes, música, notas, tarefas, Agora */
+export function currentPane(i: { windows: boolean; notices: boolean; settings: boolean; tab: Tab; calendar: boolean; agents: boolean; media: boolean; notes: boolean; tasks: boolean }): PanelPane {
   if (i.windows) return 'windows'
   if (i.notices) return 'notices'
   if (i.settings) return 'settings'
@@ -61,5 +62,6 @@ export function currentPane(i: { windows: boolean; notices: boolean; settings: b
   if (i.agents) return 'agents'
   if (i.media) return 'media'
   if (i.notes) return 'notes'
+  if (i.tasks) return 'tasks'
   return 'now'
 }

@@ -86,6 +86,8 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   queueSent: 'skip',
   notes: 'skip', // notas rápidas: só no PC (o texto nunca vai ao celular)
   noteResult: 'skip',
+  tasks: 'skip', // lista de hoje: só no PC (o texto nunca vai ao celular)
+  tasksResult: 'skip',
   quick: 'skip',
   remotePower: 'skip',
   inputShare: 'skip',
@@ -253,6 +255,8 @@ export const RELAY_KIND: Record<UiMessage['type'], RelayKind> = {
   notes: 'drop',
   noteSave: 'drop',
   noteDelete: 'drop',
+  tasks: 'drop',
+  tasksSave: 'drop',
   quickAction: 'drop',
   quickWatch: 'drop',
   quit: 'drop',
@@ -358,6 +362,7 @@ export const REMOTE_CAPS: Record<Capability, RemoteCap> = {
   profilesAuto: 'off',
   settingsTransfer: 'off',
   notes: 'off', // notas rápidas: só no PC
+  tasks: 'off', // lista de hoje: só no PC
   virtualDesktops: 'off', // trocar a área de trabalho do PC pelo celular não existe
 }
 

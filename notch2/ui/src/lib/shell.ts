@@ -9,10 +9,10 @@ export type ShellAckPart = ShellPart | 'slot'
 
 /**
  * Destino de um botão do notch: as partes do host e os destinos só da interface
- * (now: aba Agora | queue: aba Fila | agents: Agora com a tela dos Agentes aberta | media: Agora com a tela Música aberta | notes: Agora com a tela Notas aberta | calendar: Agora com a Agenda aberta |
+ * (now: aba Agora | queue: aba Fila | agents: Agora com a tela dos Agentes aberta | media: Agora com a tela Música aberta | notes: Agora com a tela Notas aberta | tasks: Agora com a tela Hoje (tarefas) aberta | calendar: Agora com a Agenda aberta |
  * background: Controle › Segundo plano | printer: Controle › Impressora | settings: uma página dos Ajustes)
  */
-export type PanelTarget = ShellPart | 'now' | 'queue' | 'agents' | 'media' | 'notes' | 'calendar' | 'background' | 'printer' | { settings: SettingsPage }
+export type PanelTarget = ShellPart | 'now' | 'queue' | 'agents' | 'media' | 'notes' | 'tasks' | 'calendar' | 'background' | 'printer' | { settings: SettingsPage }
 
 /** Abas do painel */
 export type PanelTab = 'now' | 'queue' | 'device' | 'apps'
@@ -32,6 +32,8 @@ export interface PanelView {
   media: boolean
   /** tela Notas aberta na aba Agora */
   notes: boolean
+  /** tela Hoje (tarefas) aberta na aba Agora */
+  tasks: boolean
   /** página dos Ajustes por cima das abas */
   settings: SettingsPage | null
   /** pedido para a aba Controle abrir o Segundo plano */
@@ -42,7 +44,7 @@ export interface PanelView {
   windows: boolean
 }
 
-const NOTHING: PanelView = { tab: null, notices: false, appsPane: null, calendar: false, agents: false, media: false, notes: false, settings: null, background: false, printer: false, windows: false }
+const NOTHING: PanelView = { tab: null, notices: false, appsPane: null, calendar: false, agents: false, media: false, notes: false, tasks: false, settings: null, background: false, printer: false, windows: false }
 
 /** Traduz um destino no que o painel mostra; agenda = módulo Agenda ligado (sem ele, a hora leva a Ajustes › Módulos) */
 export function panelView(target: PanelTarget, agenda: boolean): PanelView {
@@ -64,6 +66,8 @@ export function panelView(target: PanelTarget, agenda: boolean): PanelView {
       return { ...NOTHING, tab: 'now', media: true }
     case 'notes':
       return { ...NOTHING, tab: 'now', notes: true }
+    case 'tasks':
+      return { ...NOTHING, tab: 'now', tasks: true }
     case 'background':
       return { ...NOTHING, tab: 'device', background: true }
     case 'printer':

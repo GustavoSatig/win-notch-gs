@@ -1,6 +1,6 @@
 # Agora › Lista de hoje (3 partes)
 
-> **Estado (29/12/2026): parcial.** Plano pronto; nada implementado. Ver `docs/quadro.md`.
+> **Estado (29/12/2026): parcial.** A parte 1 (tarefas) está na main desde 29/12; faltam as partes 2 e 3 e o notch real (§7). Ver `docs/quadro.md`.
 
 > Base: `main` em `7173ee8`. Só leitura: nada foi alterado, buildado nem testado. Nome sugerido: `C:\Projetos\Pessoal\note-setup\docs\planos\lista-hoje.md`. O `docs.test.mjs` exige a linha Estado e o link do plano no quadro.
 > As linhas citadas são dessa base. Depois da #156, vale o nome da função, não o número. Caminhos sem prefixo são de `notch2/ui/src`; `host/` é `notch2/host`.

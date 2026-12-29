@@ -207,6 +207,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'fps.ps1')   # medidor de FPS e resumo da partida
 . (Join-Path $PSScriptRoot 'queue.ps1')   # fila de prompts
 . (Join-Path $PSScriptRoot 'notes.ps1')   # notas rápidas (notas.json)
+. (Join-Path $PSScriptRoot 'tasks.ps1')   # lista de hoje: tarefas e hábitos (tarefas.json)
 
 # Destino por item e oferta do próximo item no hook Stop
 . (Join-Path $PSScriptRoot 'queue-dispatch.ps1')
@@ -257,7 +258,7 @@ $script:SleepRestart = {
 # Mensagens da interface (JSON): ready | bounds | ping | stats | panel | permission | focus | media | mediaFocus | peakWatch | quit
 #                                deviceWatch | brightness | volume | volumeStep | mute | radio | gameMode | avell | powerMode | launch | kbLayout
 #                                gameConfig | gameConfigSave | notchConfig | notchConfigSave | dragStart | dragEnd | resetPlace
-#                                keyboard | queue | queueAdd | queuePaste | queueTarget | queueRemove | queueUp | queueUse | notes | noteSave | noteDelete | sound
+#                                keyboard | queue | queueAdd | queuePaste | queueTarget | queueRemove | queueUp | queueUse | notes | noteSave | noteDelete | tasks | tasksSave | sound
 #                                audioWatch | audioDefault | audioApp | micMute | micToggle | askKeys | soundTest | micTest | micRecord | netWatch | wifiConnect
 #                                agenda | agendaAdd | agendaEdit | agendaRemove | agendaRefresh | meetingOpen | appsWatch | appIcons | appLaunch | windowFocus | appPin | fileSearch | fileOpen
 #                                battery | taskbarKey | screenMove
@@ -397,6 +398,8 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         'notes'       { Send-Notes }   # notes.ps1: o texto nunca vai ao log
         'noteSave'    { Save-Note ([string]$msg.id) ([string]$msg.text) $msg.seq }
         'noteDelete'  { Remove-Note ([string]$msg.id) $msg.seq }
+        'tasks'       { Send-Tasks }   # tasks.ps1: o texto nunca vai ao log
+        'tasksSave'   { Save-Tasks $msg }
         'sound'       { Invoke-NotchSound ([string]$msg.kind) }
         { $_ -in 'brightness', 'volume', 'volumeStep', 'mute', 'radio', 'gameMode', 'avell', 'powerMode', 'launch', 'kbLayout' } { Invoke-DeviceAction $msg }
         { $_ -in 'quickWatch', 'quickAction', 'hotspotPassword' } { Invoke-QuickAction $msg }

@@ -119,10 +119,10 @@ const claude = (extra = {}) => ({ t: 'claude', n: 1, p: 'proj', id: 'perm-1', r:
 
 // ---------- o que o arquivo de verdade diz ----------
 
-test('sw.js: prazos do plano (2,5 s e 8 s), nível do service worker intacto e nenhum log nem gravação de texto', () => {
+test('sw.js: prazos do plano (2,5 s e 8 s), nível do service worker (3: entende o "clear") e nenhum log nem gravação de texto', () => {
   assert.match(SW_SOURCE, /^const NOTICE_TIMEOUT_MS = 2500$/m)
   assert.match(SW_SOURCE, /^const NOTICE_TOTAL_MS = 8000$/m)
-  assert.match(SW_SOURCE, /^const PUSH_LEVEL = 2$/m, 'esta parte não sobe o nível: só o aviso de teste e o "clear" precisam dele')
+  assert.match(SW_SOURCE, /^const PUSH_LEVEL = 3$/m, 'o nível 3 é o do push "clear" (aviso respondido)')
   assert.ok(!/console\./.test(SW_SOURCE), 'texto de pedido e de sessão nunca em log')
   const section = SW_SOURCE.slice(SW_SOURCE.indexOf('// ---------- Texto do aviso (GET /api/notice)'), SW_SOURCE.indexOf("self.addEventListener('push'"))
   assert.ok(section.length > 1000, 'achou o trecho do texto do aviso')

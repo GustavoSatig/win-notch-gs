@@ -269,6 +269,8 @@ function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, no
     if (match && !auth.ready()) return send(res, 503, { error: 'iniciando' }, { 'Retry-After': '2' });
     const device = match ? auth.check(match[1]) : null;
     if (!device) return send(res, 401, { error: 'token' });
+    // "Este aparelho consultou a ponte" (o app aberto): é o que impede o aviso "respondido" de ir a quem já viu a resposta. O texto do aviso e o push ficam de fora (é o service worker sozinho)
+    if (notice && route !== '/api/notice' && !route.startsWith('/api/push/')) notice.deviceSeen(device.id);
     if (route === '/api/state') {
       if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
       return send(res, 200, readPhoneState(paths, { now, pcName }));
@@ -524,7 +526,7 @@ function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, no
       const result = answerRequest(paths, parsed.data, { now, alive: isAlive(paths, now()), gameMode: isGameMode(paths) });
       // log só com o tipo da decisão: nunca o id, a ferramenta nem o alvo do pedido
       log(result.status === 200 ? `pedido do Claude respondido pelo celular (${result.decision})` : `resposta ao pedido do Claude recusada (${result.status})`);
-      if (result.status === 200 && notice) notice.markAnswered(parsed.data.id); // o toque num aviso velho diz "você já respondeu isso pelo celular"
+      if (result.status === 200 && notice) notice.markAnswered(parsed.data.id, device.id); // o toque num aviso velho diz "você já respondeu isso pelo celular"
       return send(res, result.status, result.body);
     }
     // Para onde o toque num aviso leva (notice.js): ?r=<pedido> (aberto, com título e linha, ou como saiu) ou ?s=<16 hex> (resumo da sessão que terminou).
@@ -707,14 +709,14 @@ function parentAlive(pid) {
 
 /**
  * Sobe a ponte inteira (servidor, vigia, leitura do Tailscale, estado). Devolve { server, stop } ou rejeita com .code 'EADDRINUSE'.
- * Só os testes trocam: `pushTransport` (o POST do push), `pushAfterMs` (20 s), `pushRetryDelaysMs`.
+ * Só os testes trocam: `pushTransport` (o POST do push), `pushAfterMs` (20 s), `pushRetryDelaysMs`, `unreadableWaitMs` (60 s de conteúdo inválido igual até guardar o aparelhos.json/push.json em .ilegivel e recomeçar vazio).
  * @param {{ paths: ReturnType<typeof phonePaths>, port?: number, parent?: number, now?: () => number, exec?: Function, exe?: string | null, onExit?: (code: number) => void, tickMs?: number, tailscaleEveryMs?: number, pushTransport?: import('./push').Transport, pushAfterMs?: number, pushRetryDelaysMs?: number[], actionWaitMs?: number, stateCacheMs?: number, linkCacheMs?: number }} opcoes
  * `actionWaitMs` (espera da resposta do host, 5 s), `stateCacheMs` (cache do estado do PC, 2 s) e `mirrorHoldMs` (long-poll do espelho, 25 s) e `transferOptions` (espera da resposta da área de transferência, vencimento do texto) só os testes trocam. Mandar do celular (inbox.js): `inboxFreeBytes` (espaço livre), `inboxIdleMs` (30 s) e `inboxResultWaitMs` (10 s) também só os testes trocam.
  */
-async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, tailscaleRetryMs = TAILSCALE_RETRY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, linkCacheMs, screenOptions, inputOptions, mirrorHoldMs, transferOptions, inboxFreeBytes, inboxIdleMs, inboxResultWaitMs, outboxOptions, summaryOptions, mirrorFirstWaitMs, mirrorFastMs }) {
+async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, tailscaleRetryMs = TAILSCALE_RETRY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, linkCacheMs, screenOptions, inputOptions, mirrorHoldMs, transferOptions, inboxFreeBytes, inboxIdleMs, inboxResultWaitMs, outboxOptions, summaryOptions, mirrorFirstWaitMs, mirrorFastMs, unreadableWaitMs }) {
   fs.mkdirSync(paths.requests, { recursive: true });
   const log = createLog(paths.log);
-  const auth = createAuth({ file: paths.devices, now });
+  const auth = createAuth({ file: paths.devices, now, log, unreadableWaitMs });
   const startedAt = now();
   const exePath = exe === undefined ? findExe() : exe;
   let tail = { tailscale: 'missing', serve: 'missing', dnsName: null, owner: null };
@@ -725,7 +727,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   let tsTimer = null;
   let stopped = false;
   // Push: chave VAPID (criada na primeira vez), inscrições e o avisador de pedidos parados. Sem a chave (disco) o push fica desligado
-  const pushStore = createPushStore({ file: paths.push, now });
+  const pushStore = createPushStore({ file: paths.push, now, log, unreadableWaitMs });
   /** @type {{ key: string, store: typeof pushStore } | undefined} */
   let push;
   /** @type {ReturnType<typeof createClaudeNotifier> | null} */

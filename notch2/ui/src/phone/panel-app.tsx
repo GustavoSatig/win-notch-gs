@@ -13,6 +13,7 @@ import { NoteDetail } from './phone-app'
 import { AddNote, PairScreen, type PairedNote } from './scan'
 import { CARD_TEXT, cardStateFromError, claudeSummary, closeNoticeNotifications, firstRequestToAnswer, isNoteHost, makeFocus, noticeOpenMessage, NOTICE_CLOSE_MS, parseNoticeMessage, type CardState, type NoteFocus, type NoticeMessage, type PhoneStateData } from './phone-logic'
 import { NoticeBanner } from './notice-banner'
+import { closeGoneRequestNotices } from './notice-cleanup'
 import { syncSwNotes } from './sw-notes'
 import { ShareScreen } from './share'
 
@@ -86,6 +87,8 @@ function usePanelStates(notes: readonly PanelNote[], active: boolean, store: Sto
     const tries = new Map<string, number>()
     const lastState = new Map<string, CardState>()
     const lastData = new Map<string, PhoneStateData>()
+    // pedidos abertos que a limpeza da bandeja já conferiu, por note: só confere de novo quando a lista muda (ou ao voltar à tela)
+    const cleaned = new Map<string, string>()
     const poll = async (target: (typeof targets)[number]) => {
       if (inFlight.has(target.id)) return
       inFlight.add(target.id)
@@ -105,6 +108,13 @@ function usePanelStates(notes: readonly PanelNote[], active: boolean, store: Sto
           saveSeen(store, current, keep)
         }
         info = { state: 'ok', data: result.data, slow: link === 'slow' }
+        // o aviso da bandeja de um pedido que já não está aberto (respondido no PC ou em outro aparelho) é fechado
+        const openIds = result.data.claude.requests.map((r) => r.id)
+        const openKey = openIds.join(',')
+        if (cleaned.get(target.id) !== openKey) {
+          cleaned.set(target.id, openKey)
+          void closeGoneRequestNotices({ id: target.id, panel: target.host === window.location.host }, new Set(openIds))
+        }
       } else if ((result.error === 'network' || result.error === 'starting') && link === 'retrying') {
         // falhou agora, mas ainda não é "Fora de alcance": segue mostrando o que se via antes, esmaecido
         info = { state: 'retrying', data: lastData.get(target.id) ?? null }
@@ -129,6 +139,7 @@ function usePanelStates(notes: readonly PanelNote[], active: boolean, store: Sto
     // o relógio bate a cada 1 s só para conferir quem já pode ser consultado de novo (2 s depois da 1ª falha); a consulta em si segue o ritmo de cada note
     const start = () => {
       stop()
+      cleaned.clear()
       tick(true)
       timer = window.setInterval(() => tick(false), TICK_MS)
     }

@@ -5,6 +5,7 @@
 // - Gravação atômica (arquivo temporário + rename).
 const crypto = require('crypto');
 const fs = require('fs');
+const { createUnreadableWatch } = require('./ilegivel');
 
 const MAX_DEVICES = 5;
 const PAIR_TTL_MS = 5 * 60 * 1000;
@@ -61,7 +62,7 @@ function writeJsonAtomic(file, value) {
  * @typedef {{ id: string, name: string, hash: string, createdAt: string, seenAt: string }} Device
  * @param {{ file: string, now?: () => number }} opcoes
  */
-function createAuth({ file, now = Date.now }) {
+function createAuth({ file, now = Date.now, log = () => {}, unreadableWaitMs }) {
   /** @type {Device[]} */
   let devices = [];
   /** A lista veio do disco sem erro (ou o arquivo não existe)? Sem isso nada é gravado nem podado com base nela */
@@ -72,8 +73,13 @@ function createAuth({ file, now = Date.now }) {
   let attempts = [];
   const iso = (ms) => new Date(ms).toISOString();
 
-  /** Lê aparelhos.json. Sem o arquivo = lista vazia (ainda não pareou ninguém); outro erro (arquivo preso) ou JSON quebrado = null: lista não confiável */
+  const watch = createUnreadableWatch({ file, label: 'lista de aparelhos', now, log, waitMs: unreadableWaitMs });
+  /** Conteúdo do último arquivo que abriu sem erro mas era inválido (null = leu bem, ou nem abriu: arquivo preso só espera) */
+  let invalidText = null;
+
+  /** Lê aparelhos.json. Sem o arquivo = lista vazia (ainda não pareou ninguém); outro erro (arquivo preso) ou conteúdo inválido = null: lista não confiável */
   function load() {
+    invalidText = null;
     let text;
     try {
       text = fs.readFileSync(file, 'utf8');
@@ -84,9 +90,13 @@ function createAuth({ file, now = Date.now }) {
     try {
       raw = JSON.parse(text);
     } catch {
+      invalidText = text;
       return null;
     }
-    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.devices)) return null;
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.devices)) {
+      invalidText = text;
+      return null;
+    }
     return raw.devices
       .filter((d) => d && ID_RE.test(String(d.id)) && HASH_RE.test(String(d.hash)))
       .slice(0, MAX_DEVICES)
@@ -97,15 +107,25 @@ function createAuth({ file, now = Date.now }) {
     if (trusted) return true;
     const loaded = load();
     if (loaded) {
+      watch.ok();
       devices = loaded;
       trusted = true;
+    } else if (invalidText !== null && watch.invalid(invalidText)) {
+      // o mesmo conteúdo inválido por 60 s: a cópia ficou em aparelhos.json.ilegivel e a lista recomeça vazia (quem estava pareado precisa parear de novo)
+      devices = [];
+      try {
+        save();
+        trusted = true;
+      } catch {
+        // não deu para gravar agora: tenta de novo no próximo tick
+      }
     }
     return trusted;
   }
-  ready();
   function save() {
     writeJsonAtomic(file, { v: 1, devices });
   }
+  ready();
 
   return {
     /** Abre um pareamento (substitui o anterior). expiresAt é limitado a 5 min a partir de agora */

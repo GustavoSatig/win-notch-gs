@@ -28,6 +28,14 @@ const PUSH_AFTER_MS = 20 * 1000;
 const DONE_GAP_MS = 60 * 1000;
 /** Modo fino: um "terminou" cujo `fim` é mais velho que isto já não é "acabou agora" (relógio torto, arquivo parado): não vira push */
 const DONE_FRESH_MS = 5 * 60 * 1000;
+/** Aviso "respondido" (`{ t: 'clear', r }`): só vai a service worker deste nível ou maior (o antigo trata tipo desconhecido como "pedido esperando você") */
+const CLEAR_LEVEL = 3;
+const CLEAR_TTL_S = 120;
+/** Pedido que passou disto sem sair já não interessa ao "respondido" */
+const CLEAR_KEEP_MS = 15 * 60 * 1000;
+const CLEAR_KEEP_MAX = 20;
+/** Pedido que saiu a menos disto do prazo do hook pode ter sido o hook desistindo (ninguém respondeu): não vira "respondido" */
+const CLEAR_TIMEOUT_MARGIN_MS = 30 * 1000;
 const SESSION_FILE_MAX = 256 * 1024;
 const QUESTION_MAX = 4;
 const OPTION_MAX = 12;
@@ -257,6 +265,10 @@ function readFinishedSessions(paths, cache) {
  * Modo fino (só com o marcador celular\\fino.ativo, que o host cria com o fino ligado): "Claude terminou" vira push, `{ t: 'done', p, s }` e nada mais (s = 16 hex opacos da sessão; p = projeto, até 40
  * caracteres; nunca o resumo nem texto da sessão), quando uma sessão passa a "pronto" com um `fim` novo; um por sessão a cada 60 s, só com o notch vivo e fora do Modo Jogo.
  * A primeira volta com o marcador só anota o que já tinha acabado (não avisa o passado).
+ * "Respondido" (`{ t: 'clear', r }`, só id opaco): quando o pedido que foi avisado sai e NADA está aberto, o aparelho que recebeu o aviso ganha um segundo push, para o aviso da bandeja
+ * sumir. Só vai se TODAS valerem: o push do pedido foi aceito pelo servidor de push para esse aparelho; o service worker dele é de nível 3 ou mais; o pedido saiu respondido (por outro
+ * aparelho ou no PC; nunca por este aparelho, nem pelo prazo, nem com o notch fechado); o aparelho não consultou a ponte depois do push (com o app aberto ele mesmo fecha o aviso); não há
+ * outro pedido aberto. ttl 120, urgência normal, sem repetir. Na dúvida (sem `notice`, sem registro de como saiu) não manda. O log leva só o evento: nunca id nem texto.
  * @param {{ paths: any, pusher: ReturnType<typeof import('./push').createPusher>, store: ReturnType<typeof import('./push').createPushStore>, isAlive: () => boolean, isGameMode: () => boolean, now?: () => number, log?: (msg: string) => void, afterMs?: number }} opcoes
  */
 function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now = Date.now, log = () => {}, afterMs = PUSH_AFTER_MS, notice = null }) {
@@ -272,6 +284,39 @@ function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now =
   /** @type {Map<string, number>} sessão -> quando saiu o último push dela */
   const lastDone = new Map();
   let armed = false;
+  /** @type {Map<string, { at: number, createdAt: number, limit: number, shown: string, devices: Map<string, number>, goneAt: number | null }>} pedido avisado -> a quem o aviso chegou (aparelho -> quando) */
+  const pushed = new Map();
+  function clearTick(pending) {
+    const t = now();
+    for (const [id, entry] of [...pushed]) if (t - entry.at > CLEAR_KEEP_MS) pushed.delete(id);
+    const open = new Set(pending.map((r) => r.id));
+    for (const [id, entry] of pushed) if (!open.has(id) && entry.goneAt === null) entry.goneAt = t;
+    // algum pedido ainda aberto (de qualquer tipo): espera; o "respondido" sai quando não sobrar nenhum
+    if (pending.length > 0 || pushed.size === 0) return;
+    const entries = [...pushed].sort((a, b) => a[1].at - b[1].at);
+    pushed.clear();
+    if (!notice || !isAlive() || typeof pusher.send !== 'function') return;
+    // o aviso que está na bandeja de cada aparelho é o do último push que ele recebeu
+    /** @type {Map<string, { id: string, entry: (typeof entries)[number][1], at: number }>} */
+    const last = new Map();
+    for (const [id, entry] of entries) for (const [deviceId, at] of entry.devices) last.set(deviceId, { id, entry, at });
+    const subs = store.list();
+    for (const [deviceId, shown] of last) {
+      const sub = subs.find((s) => s && s.deviceId === deviceId);
+      if (!sub || !Number.isInteger(sub.v) || sub.v < CLEAR_LEVEL) continue;
+      const left = notice.departure(shown.id);
+      if (!left || left.how === 'expired' || left.by === deviceId || (left.how === 'phone' && !left.by)) continue;
+      const age = (shown.entry.goneAt ?? t) - shown.entry.createdAt;
+      if (!Number.isFinite(age) || age >= shown.entry.limit - CLEAR_TIMEOUT_MARGIN_MS) continue;
+      if (notice.seenAt(deviceId) > shown.at) continue;
+      const job = pusher
+        .send(sub, { t: 'clear', r: shown.entry.shown }, { ttl: CLEAR_TTL_S, urgency: 'normal', retry: false })
+        .then((result) => log(result.ok ? 'push de "respondido" enviado' : 'push de "respondido": recusado'))
+        .catch(() => log('push de "respondido": erro'))
+        .finally(() => inflight.delete(job));
+      inflight.add(job);
+    }
+  }
   function doneTick() {
     if (!fs.existsSync(paths.thinOn)) {
       armed = false;
@@ -316,6 +361,11 @@ function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now =
       const pending = listRequests(paths, { now, alive: isAlive(), gameMode: isGameMode() });
       const present = new Set(pending.map((r) => r.id));
       for (const id of notified) if (!present.has(id)) notified.delete(id);
+      try {
+        clearTick(pending);
+      } catch {
+        log('push de "respondido": erro ao conferir');
+      }
       if (!store.list().length) return;
       // a fila ("rodar o próximo?") espera só 90 s e não trava o Claude: aparece no celular, mas sem push
       const blocking = pending.filter((r) => r.answerable && r.kind !== 'queue');
@@ -328,8 +378,12 @@ function createClaudeNotifier({ paths, pusher, store, isAlive, isGameMode, now =
         payload.r = blocking[blocking.length - 1].id;
         // perigoso ou comando cortado: sem id (a notificação não leva Permitir; só abre o app, onde o aviso aparece)
         if (blocking.length === 1 && request.kind === 'permission' && !request.danger && !request.cut) payload.id = request.id;
+        // quem recebeu este aviso (o servidor de push aceitou): é a quem o "respondido" pode ir depois
+        const entry = { at: now(), createdAt: Date.parse(request.createdAt), limit: answerableLimitMs(request.kind), shown: payload.r, devices: new Map(), goneAt: null };
+        pushed.set(request.id, entry);
+        while (pushed.size > CLEAR_KEEP_MAX) pushed.delete(pushed.keys().next().value);
         const job = pusher
-          .broadcast(payload)
+          .broadcast(payload, { onDelivered: (deviceId) => entry.devices.set(deviceId, now()) })
           .then((count) => log(`push do Claude enviado a ${count} aparelho(s)`))
           .catch(() => log('push do Claude: erro'))
           .finally(() => inflight.delete(job));

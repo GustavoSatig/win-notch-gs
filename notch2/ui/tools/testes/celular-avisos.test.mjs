@@ -77,12 +77,12 @@ function fakeSub(tail = 'X', key = null) {
   return { endpoint: `https://fcm.googleapis.com/fcm/send/${tail}`, options: { applicationServerKey: key }, toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'P'.repeat(87), auth: 'A'.repeat(22) } } }, async unsubscribe() { return true } }
 }
 
-test('sw.js: PUSH_LEVEL 2 e resposta ao { t: "level" } pela porta (sem porta ou outro tipo de mensagem não faz nada)', async () => {
+test('sw.js: PUSH_LEVEL 3 e resposta ao { t: "level" } pela porta (sem porta ou outro tipo de mensagem não faz nada)', async () => {
   const sw = loadSw()
-  assert.match(SW_SOURCE, /^const PUSH_LEVEL = 2$/m)
+  assert.match(SW_SOURCE, /^const PUSH_LEVEL = 3$/m)
   const replies = []
   sw.handlers.message({ data: { t: 'level' }, ports: [{ postMessage: (m) => replies.push(m) }] })
-  assert.deepEqual(replies, [{ level: 2 }])
+  assert.deepEqual(replies, [{ level: 3 }])
   sw.handlers.message({ data: { t: 'outra' }, ports: [{ postMessage: (m) => replies.push(m) }] })
   sw.handlers.message({ data: { t: 'level' }, ports: [] })
   sw.handlers.message({ data: null, ports: [{ postMessage: (m) => replies.push(m) }] })
@@ -93,7 +93,7 @@ test('sw.js: PUSH_LEVEL 2 e resposta ao { t: "level" } pela porta (sem porta ou 
 test('página x service worker: askSwLevel pergunta de verdade, sem resposta ou resposta ruim vale 1', async () => {
   const sw = loadSw()
   const real = { postMessage: (data, ports) => sw.handlers.message({ data, ports }) }
-  assert.equal(await pushLib.askSwLevel(real), 2, 'o service worker deste código responde 2')
+  assert.equal(await pushLib.askSwLevel(real), 3, 'o service worker deste código responde 3')
   assert.equal(await pushLib.askSwLevel(null), 1)
   assert.equal(await pushLib.askSwLevel({ postMessage() {} }, 15), 1, 'versão antiga: sem handler, sem resposta em 1 s (aqui 15 ms)')
   assert.equal(await pushLib.askSwLevel({ postMessage() { throw new Error('x') } }), 1)
@@ -129,7 +129,7 @@ test('push { t: "test" }: "Aviso de teste" sem projeto, pedido nem texto de sess
   assert.equal(other.calls.fetch.length, 0)
 })
 
-test('pushsubscriptionchange: recria com a mesma chave e entrega à ponte (Bearer do note, nível 2, sem cookie nem redirecionamento)', async () => {
+test('pushsubscriptionchange: recria com a mesma chave e entrega à ponte (Bearer do note, nível 3, sem cookie nem redirecionamento)', async () => {
   const key = Buffer.alloc(65, 9)
   const sw = loadSw({ notes: [note({ wantPush: true })], fetchImpl: async () => json({ ok: true }) })
   await sw.run('pushsubscriptionchange', { oldSubscription: { options: { applicationServerKey: key.buffer.slice(key.byteOffset, key.byteOffset + key.length) } } })
@@ -143,7 +143,7 @@ test('pushsubscriptionchange: recria com a mesma chave e entrega à ponte (Beare
   assert.equal(call.init.headers.Authorization, `Bearer ${TOKEN}`)
   assert.equal(call.init.credentials, 'omit')
   assert.equal(call.init.redirect, 'error')
-  assert.deepEqual(JSON.parse(call.init.body), { endpoint: 'https://fcm.googleapis.com/fcm/send/NOVA', keys: { p256dh: 'P'.repeat(87), auth: 'A'.repeat(22) }, v: 2 })
+  assert.deepEqual(JSON.parse(call.init.body), { endpoint: 'https://fcm.googleapis.com/fcm/send/NOVA', keys: { p256dh: 'P'.repeat(87), auth: 'A'.repeat(22) }, v: 3 })
 
   // o navegador não entrega a chave da velha: pede à ponte (GET /api/push/key) e inscreve com ela
   const fromBridge = loadSw({ notes: [note({ wantPush: true })], fetchImpl: async (url) => (url.endsWith('/api/push/key') ? json({ key: VAPID }) : json({ ok: true })) })

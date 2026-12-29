@@ -21,6 +21,7 @@ import { PushCard } from './push-card'
 import { RequestCard } from './requests'
 import { NoticeRequest, NoticeSession } from './notice-view'
 import { useNoticeFocus } from './notice-focus'
+import { closeGoneRequestNotices, closeSessionNotice } from './notice-cleanup'
 
 // Detalhe de um note: as telas das partes 1 e 2 (estado do PC, sessões, pedidos do Claude, avisos) mais a Conexão deste aparelho com ele
 
@@ -213,6 +214,17 @@ export function NoteDetail({
     if (focusSeq !== undefined) window.scrollTo({ top: 0 })
   }, [focusSeq])
   const noticeFocus = useNoticeFocus({ host, token }, focus, data ? data.claude.requests : null, live.summary?.etag ?? '', hidden)
+  // A cada resumo: o aviso da bandeja de um pedido que já não está aberto (respondido no PC ou em outro aparelho) é fechado. Abrir a folha de uma sessão fecha o aviso dela
+  const openKey = data ? data.claude.requests.map((r) => r.id).join(',') : null
+  const summaryEtag = live.summary?.etag ?? ''
+  useEffect(() => {
+    if (openKey === null) return
+    void closeGoneRequestNotices({ id, panel: host === window.location.host }, new Set(openKey ? openKey.split(',') : []))
+  }, [id, host, openKey, summaryEtag])
+  const focusSession = focus?.session ?? null
+  useEffect(() => {
+    if (focusSession) void closeSessionNotice({ id, panel: host === window.location.host }, focusSession)
+  }, [id, host, focusSession, focusSeq])
   const shownId = noticeFocus.request?.kind === 'request' ? noticeFocus.request.request.id : null
 
   // 401 numa ação: o app pede de novo a leitura e a resposta traz o motivo (desconectado)

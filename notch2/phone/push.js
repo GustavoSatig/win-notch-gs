@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const https = require('https');
 const { writeJsonAtomic } = require('./auth');
+const { createUnreadableWatch } = require('./ilegivel');
 
 /** Contato do VAPID: genérico de propósito (nunca e-mail nem nome de ninguém) */
 const VAPID_SUBJECT = 'mailto:notch@example.com';
@@ -169,15 +170,19 @@ const cleanIso = (v) => (typeof v === 'string' && Number.isFinite(Date.parse(v))
  * @typedef {{ deviceId: string, lostAt: string, v: number, lastOkAt: string | null }} Lost inscrição que o servidor de push encerrou (404/410), até nova inscrição ou o aparelho sair
  * @param {{ file: string, now?: () => number }} opcoes
  */
-function createPushStore({ file, now = Date.now }) {
+function createPushStore({ file, now = Date.now, log = () => {}, unreadableWaitMs }) {
   /** @type {Sub[]} */
   let subs = [];
   /** @type {Lost[]} */
   let lost = [];
   let trusted = false;
+  const watch = createUnreadableWatch({ file, label: 'lista de inscrições', now, log, waitMs: unreadableWaitMs });
+  /** Conteúdo do último arquivo que abriu sem erro mas era inválido (null = leu bem, ou nem abriu: arquivo preso só espera) */
+  let invalidText = null;
 
   /** @returns {{ subs: Sub[], lost: Lost[] } | null} null = arquivo ilegível agora (não confiável) */
   function read() {
+    invalidText = null;
     let text;
     try {
       text = fs.readFileSync(file, 'utf8');
@@ -188,9 +193,13 @@ function createPushStore({ file, now = Date.now }) {
     try {
       raw = JSON.parse(text);
     } catch {
+      invalidText = text;
       return null;
     }
-    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.subs)) return null;
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.subs)) {
+      invalidText = text;
+      return null;
+    }
     /** @type {Sub[]} */
     const ok = [];
     for (const s of raw.subs) {
@@ -209,14 +218,25 @@ function createPushStore({ file, now = Date.now }) {
     if (trusted) return true;
     const loaded = read();
     if (loaded) {
+      watch.ok();
       subs = loaded.subs;
       lost = loaded.lost;
       trusted = true;
+    } else if (invalidText !== null && watch.invalid(invalidText)) {
+      // o mesmo conteúdo inválido por 60 s: a cópia ficou em push.json.ilegivel e a lista recomeça vazia (o app recria a inscrição ao abrir)
+      subs = [];
+      lost = [];
+      try {
+        save();
+        trusted = true;
+      } catch {
+        // não deu para gravar agora: tenta de novo no próximo tick
+      }
     }
     return trusted;
   }
-  ready();
   const save = () => writeJsonAtomic(file, { v: 1, subs, lost });
+  ready();
   return {
     ready,
     /** Registra (ou troca) a inscrição do aparelho; o mesmo endereço em outro aparelho sai (um navegador só tem uma inscrição). false = id inválido ou lista ilegível agora */
@@ -379,9 +399,27 @@ function createPusher({ vapid, store, transport = httpsPost, log = () => {}, now
       }
       return result;
     },
-    /** Manda a todas as inscrições; devolve quantas aceitaram */
+    /**
+     * Manda a todas as inscrições; devolve quantas aceitaram. `onDelivered(deviceId)` (opcional) avisa de cada aparelho cujo servidor de push aceitou o envio
+     * (é como a ponte sabe a quem o aviso do pedido chegou, para o "respondido" depois).
+     * @param {object} payload
+     * @param {{ ttl?: number, urgency?: 'very-low' | 'low' | 'normal' | 'high', retry?: boolean, onDelivered?: (deviceId: string) => void }} [opcoes]
+     */
     async broadcast(payload, opcoes) {
-      const results = await Promise.all(store.list().map((s) => this.send(s, payload, opcoes)));
+      const { onDelivered, ...sendOptions } = opcoes || {};
+      const results = await Promise.all(
+        store.list().map(async (s) => {
+          const result = await this.send(s, payload, sendOptions);
+          if (result.ok && onDelivered) {
+            try {
+              onDelivered(s.deviceId);
+            } catch {
+              // quem pediu o aviso de entrega não pode derrubar o envio
+            }
+          }
+          return result;
+        }),
+      );
       return results.filter((r) => r.ok).length;
     },
   };

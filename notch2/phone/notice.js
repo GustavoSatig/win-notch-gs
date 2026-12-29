@@ -33,8 +33,10 @@ function sessionKey(id, fimMs) {
  * `listPending` = os pedidos pendentes como o celular os vê (claude.js listRequests); `limitMs` = por quanto tempo o hook espera aquele pedido
  */
 function createNotice({ paths, now = Date.now, listPending, limitMs = () => DEFAULT_LIMIT_MS }) {
-  /** @type {Map<string, { how: 'phone' | 'expired' | 'other', at: number }>} */
+  /** @type {Map<string, { how: 'phone' | 'expired' | 'other', at: number, by: string | null }>} `by` = aparelho que respondeu (só quando how = phone) */
   const gone = new Map();
+  /** @type {Map<string, number>} aparelho -> quando ele consultou a ponte pela última vez (o app aberto; o aviso buscando texto não conta) */
+  const seen = new Map();
   /** @type {Map<string, { created: number, limit: number }>} pedidos vistos abertos (para saber como saíram) */
   const known = new Map();
   /** @type {Map<string, { id: string, fim: number, at: number }>} */
@@ -47,9 +49,9 @@ function createNotice({ paths, now = Date.now, listPending, limitMs = () => DEFA
     while (map.size > MEMORY_MAX) map.delete(map.keys().next().value);
   }
 
-  function note(id, how) {
+  function note(id, how, by = null) {
     gone.delete(id); // reinsere no fim: o mais novo é o último a sair
-    gone.set(id, { how, at: now() });
+    gone.set(id, { how, at: now(), by });
     prune(gone, 'at');
   }
 
@@ -111,9 +113,26 @@ function createNotice({ paths, now = Date.now, listPending, limitMs = () => DEFA
 
   return {
     sessionKey,
-    /** O celular respondeu este pedido por esta ponte (POST /api/claude/answer deu certo) */
-    markAnswered(id) {
-      if (typeof id === 'string' && ID_RE.test(id)) note(id, 'phone');
+    /** O celular respondeu este pedido por esta ponte (POST /api/claude/answer deu certo); `deviceId` = qual aparelho */
+    markAnswered(id, deviceId) {
+      if (typeof id === 'string' && ID_RE.test(id)) note(id, 'phone', typeof deviceId === 'string' ? deviceId : null);
+    },
+    /** Um aparelho consultou a ponte agora (qualquer rota do app; o texto do aviso e as rotas de push ficam de fora: é o que o service worker faz sozinho) */
+    deviceSeen(deviceId) {
+      if (typeof deviceId !== 'string') return;
+      seen.delete(deviceId);
+      seen.set(deviceId, now());
+      while (seen.size > 20) seen.delete(seen.keys().next().value);
+    },
+    /** Quando o aparelho consultou a ponte pela última vez (ms); 0 = nunca nesta partida da ponte */
+    seenAt(deviceId) {
+      return seen.get(deviceId) || 0;
+    },
+    /** Como o pedido saiu (depois de conferir os pendentes agora): { how, by } ou null se esta ponte nunca o viu aberto ou já esqueceu */
+    departure(id) {
+      observe(listPending());
+      const memory = gone.get(id);
+      return memory ? { how: memory.how, by: memory.by } : null;
     },
     /** Dá uma olhada nos pendentes (a cada volta da ponte): é o que descobre como cada pedido saiu */
     tick() {

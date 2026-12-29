@@ -9,7 +9,9 @@
 // nome do projeto (p, até 40 caracteres); nunca resumo nem texto da sessão, e sem botões. Tocar nele só abre o painel (no note certo).
 // O quarto é { t: 'test' }: o aviso de teste do cartão de Ajustes (só vai para quem declarou PUSH_LEVEL 2 ou mais); diz "Aviso de teste" e nada mais.
 // Nível do service worker (PUSH_LEVEL): a página pergunta por MessageChannel { t: 'level' } e a ponte guarda o valor na inscrição (campo v), para só mandar
-// ao aparelho os tipos de push que ele entende. 1 = sem resposta (versão antiga); 2 = entende o aviso de teste e recria a inscrição sozinho (pushsubscriptionchange).
+// ao aparelho os tipos de push que ele entende. 1 = sem resposta (versão antiga); 2 = entende o aviso de teste e recria a inscrição sozinho (pushsubscriptionchange);
+// 3 = entende { t: 'clear', r }: o PC avisa que o pedido do aviso já foi respondido (por outro aparelho ou no PC) e nada mais espera. Quando este arquivo é trocado por uma versão de nível maior,
+// ele mesmo entrega o nível novo à ponte ao ativar (reportLevel), sem esperar o app abrir.
 // Destino do toque: o push do pedido leva `r` (id opaco do pedido mais recente) e o de "terminou" leva `s` (16 hex da sessão); os dois ficam em notification.data e vão na URL
 // (#pedido=<r>, #sessao=<s>, com #nota=<id> nos outros notes) e na mensagem à página ({ t: 'pedido', r } / { t: 'done', s }). Fora do formato ou ausente = como antes.
 // Texto do aviso: o push continua levando só ids opacos. Com `r` ou `s` e o ajuste "Mostrar o conteúdo nos avisos" ligado (padrão), o aviso de hoje sai na hora e este arquivo busca o
@@ -36,6 +38,8 @@ const TEST_TITLE = 'Aviso de teste'
 const DANGER_TITLE = 'Comando perigoso'
 const DONE_ERROR_TITLE = 'Claude parou com erro'
 const GONE_BODY = 'Já foi respondido'
+/** O aviso de um pedido que o PC deu por respondido (push 'clear') quando não há outro aviso para ficar na bandeja */
+const CLEARED_BODY = 'Respondido no PC'
 /** Prazo da busca do texto do aviso: passou, sai o aviso de hoje (a resposta que chegar até NOTICE_TOTAL_MS ainda o troca) */
 const NOTICE_TIMEOUT_MS = 2500
 const NOTICE_TOTAL_MS = 8000
@@ -43,7 +47,7 @@ const NOTICE_TOTAL_MS = 8000
 const DONE_GROUP_FROM = 4
 const DONE_GROUP_TITLES = 3
 /** O que este service worker entende do push (ver o comentário do topo). Sobe a cada tipo novo de push */
-const PUSH_LEVEL = 2
+const PUSH_LEVEL = 3
 
 // ---------- Cópia do app (app shell) ----------
 // O build da PWA (vite.phone.config.ts + tools/sw-shell.mjs) troca as DUAS linhas abaixo: a versão é o hash do conteúdo do build
@@ -257,7 +261,12 @@ self.addEventListener('install', (event) => {
   if (noteId()) return self.skipWaiting()
   event.waitUntil(precacheShell().then(() => self.skipWaiting()))
 })
-self.addEventListener('activate', (event) => event.waitUntil((noteId() ? Promise.resolve() : dropOldShells()).then(() => self.clients.claim())))
+self.addEventListener('activate', (event) => {
+  const ready = (noteId() ? Promise.resolve() : dropOldShells()).then(() => self.clients.claim())
+  event.waitUntil(ready)
+  // entrega o nível novo à ponte DEPOIS de assumir, fora do waitUntil: a ativação (e com ela os pedidos do app) não espera a rede
+  ready.then(() => reportLevel()).catch(() => {})
+})
 self.addEventListener('fetch', (event) => {
   // Compartilhar do Android: o ÚNICO POST que passa por aqui é `./compartilhar` (Share Target); o que veio fica no IndexedDB `notch-share` e a página abre
   if (!noteId() && isShareRequest(event.request)) return event.respondWith(receiveShare(event.request))
@@ -459,6 +468,26 @@ async function renewSubscription(event) {
 }
 self.addEventListener('pushsubscriptionchange', (event) => event.waitUntil(renewSubscription(event)))
 
+/**
+ * Versão nova deste arquivo (nível maior): a inscrição que a ponte já tem deste aparelho passa a declarar o nível novo, sem esperar o app abrir (é o nível que decide se a ponte manda
+ * os pushes mais novos). Só mexe em inscrição que a ponte dá como ligada ('on', não 'lost') e só para subir o nível; sem token, sem inscrição, com os avisos desligados ou sem a ponte: nada.
+ */
+async function reportLevel() {
+  const note = await thisNote()
+  if (!note || !note.token || note.wantPush === false) return
+  try {
+    const sub = await self.registration.pushManager.getSubscription()
+    if (!sub) return
+    const res = await bridgeFetch(note, '/api/push/status')
+    const status = res.status === 200 ? await res.json() : null
+    if (!status || status.state !== 'on' || !Number.isInteger(status.level) || status.level >= PUSH_LEVEL) return
+    const json = sub.toJSON()
+    await bridgeFetch(note, '/api/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys, v: PUSH_LEVEL }) })
+  } catch {
+    // sem rede ou sem a ponte agora: o app entrega o nível ao abrir
+  }
+}
+
 // ---------- Texto do aviso (GET /api/notice) ----------
 // O texto vem da ponte, com o Bearer do note, só depois do push (que leva ids opacos) e só vai para o aviso: nada dele é guardado aqui, e nada vai a log.
 
@@ -592,6 +621,31 @@ async function presentPush({ field, key, tag, today, upgrade, after }) {
   await settle()
 }
 
+/**
+ * Push 'clear' ({ t: 'clear', r }): o pedido `r` já foi respondido. Todo push precisa mostrar um aviso, então:
+ *  · há outro aviso deste registro na bandeja: o aviso do pedido é só fechado;
+ *  · era o único: é trocado, em silêncio, por "Respondido no PC" sem botões (tocar nele abre o app);
+ *  · o aviso do pedido já não estava lá: sai "Respondido no PC", em silêncio.
+ * O aviso do pedido é o desta tag cujo `r` (ou `id`) é o pedido do push.
+ */
+async function clearRequestNotice(requestId) {
+  const note = await thisNote()
+  const tag = notificationTag()
+  let shown = []
+  try {
+    shown = await self.registration.getNotifications()
+  } catch {
+    shown = []
+  }
+  const mine = requestId ? shown.filter((n) => n.tag === tag && n.data && (n.data.r === requestId || n.data.id === requestId)) : []
+  const others = shown.filter((n) => !mine.includes(n))
+  if (mine.length > 0 && others.length > 0) {
+    for (const n of mine) n.close()
+    return
+  }
+  await self.registration.showNotification(withLabel(note, TITLE), { body: CLEARED_BODY, tag, renotify: false, silent: true, icon: './icon-192.png', data: requestId ? { id: '', r: requestId } : { id: '' } })
+}
+
 const DONE_NO_TITLE = 'Uma sessão acabou'
 
 /**
@@ -649,6 +703,11 @@ self.addEventListener('push', (event) => {
         self.registration.showNotification(note && note.label ? `${note.label} · ${TEST_TITLE}` : TEST_TITLE, { body: 'Os avisos deste note estão chegando', tag: testTag(), renotify: true, icon: './icon-192.png', data: { kind: 'test' } }),
       ),
     )
+    return
+  }
+  if (data.t === 'clear') {
+    // o PC diz que o pedido do aviso já foi respondido e nada mais espera: só id opaco, nenhum texto
+    event.waitUntil(clearRequestNotice(noticeRequestId(data.r)))
     return
   }
   if (data.t === 'file') {

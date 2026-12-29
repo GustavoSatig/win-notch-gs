@@ -48,7 +48,7 @@ function request(port, { method = 'GET', url = '/', headers = {}, body, host }) 
   });
 }
 
-/** Sobe a ponte. extra: { pushTransport, pushAfterMs, pushRetryDelaysMs, dnsName, statusJson } (dnsName troca o nome da máquina do Tailscale falso; statusJson é o texto inteiro do `status --json`) */
+/** Sobe a ponte. extra: { pushTransport, pushAfterMs, pushRetryDelaysMs, mirrorFirstWaitMs (padrão 0 aqui: a 1ª resposta do espelho não espera o 1º lote), dnsName, statusJson } (dnsName troca o nome da máquina do Tailscale falso; statusJson é o texto inteiro do `status --json`) */
 async function boot({ dnsName, statusJson, ...extra } = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'celular-p2-'));
   const dist = path.join(base, 'dist');
@@ -64,7 +64,7 @@ async function boot({ dnsName, statusJson, ...extra } = {}) {
     if (k === 'serve status --json') return { stdout: fx('serve-ok.json').replace('47630', String(port)) };
     throw new Error('?');
   };
-  const bridge = await startBridge({ paths, port, exec, exe: 'ts-falso', onExit: () => {}, tickMs: 40, tailscaleEveryMs: 60000, pushAfterMs: 250, pushRetryDelaysMs: [20, 20], ...extra });
+  const bridge = await startBridge({ paths, port, exec, exe: 'ts-falso', onExit: () => {}, tickMs: 40, tailscaleEveryMs: 60000, pushAfterMs: 250, pushRetryDelaysMs: [20, 20], mirrorFirstWaitMs: 0, ...extra });
   await bridge.refreshTailscale();
   const env = { base, paths, port, bridge };
   return env;

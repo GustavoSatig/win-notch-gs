@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { fetchLink, linkHealth } from './phone-api'
 import { medianRtt } from './link-health'
 import { buildChecks, isMiui, LINK_REFRESH_MS, linkBadge, type CheckStatus, type LinkFetch, type LinkInfo, type Tone } from './connection-logic'
 import type { NoteTarget } from './phone-api'
 import { useOnline } from './use-online'
+import { getTimings, subscribeTimings, timingRows } from './open-timing'
 
 // Selo "Direta · 38 ms" / "Pelo relé (São Paulo) · 640 ms" no detalhe do note e a folha "Conexão" com a lista de conferência e o que fazer em cada item.
 // A lógica (textos, lista, formato da resposta) está em connection-logic.ts; aqui só o desenho e o relógio de 30 s.
@@ -90,6 +91,25 @@ export function ConnectionSeal({ note }: { note: NoteTarget }) {
   )
 }
 
+/** "Tempos desta abertura": app pronto, 1º resumo, 1º espelho e a última volta do segundo plano. Só na memória e na tela; serve para medir no aparelho de verdade */
+function OpenTimes() {
+  const rows = timingRows(useSyncExternalStore(subscribeTimings, getTimings))
+  return (
+    <div className="mt-5 border-t border-white/10 pt-4">
+      <p className="mb-2 text-sm font-semibold text-white/80">Tempos desta abertura</p>
+      <ul aria-label="Tempos desta abertura" className="flex flex-col gap-1.5 text-sm">
+        {rows.map((row) => (
+          <li key={row.id} data-timing={row.id} className="flex items-baseline justify-between gap-3">
+            <span className="text-white/60">{row.label}</span>
+            <span className="tabular-nums text-white/85">{row.text}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-white/45">Contados desde que o app abriu; ficam só na memória desta tela.</p>
+    </div>
+  )
+}
+
 /** A folha "Conexão": lista de conferência com o que fazer em cada item */
 function ConnectionSheet({ reading, online, onRefresh, onClose }: { reading: LinkReading; online: boolean; onRefresh: () => void; onClose: () => void }) {
   const titleId = useId()
@@ -132,6 +152,7 @@ function ConnectionSheet({ reading, online, onRefresh, onClose }: { reading: Lin
             </li>
           ))}
         </ul>
+        <OpenTimes />
         <button type="button" onClick={onRefresh} className="mt-5 h-11 w-full rounded-full bg-white/10 text-sm font-semibold ring-1 ring-white/15 transition active:scale-[0.98]">
           Conferir de novo
         </button>

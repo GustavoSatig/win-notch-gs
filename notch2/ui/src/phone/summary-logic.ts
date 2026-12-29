@@ -36,5 +36,30 @@ export function sinceQuery(etag: string | null): string {
   return etag && ETAG_RE.test(etag) ? `?since=${etag}` : ''
 }
 
+const PAGE_RE = /^[0-9a-f]{8}$/
+
+/** Id desta carga da página (8 hex, `c` nas consultas do resumo e do espelho): a ponte troca a consulta antiga da mesma página pela nova. Só em memória */
+export function newPageId(): string {
+  try {
+    const bytes = new Uint8Array(4)
+    crypto.getRandomValues(bytes)
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  } catch {
+    return Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, '0')
+  }
+}
+
+/** O `pageshow` só recomeça a consulta quando a página volta do cache (persisted): na abertura comum ele chega logo depois do load e cortava a 1ª consulta */
+export const pageShowWakes = (event: { persisted?: boolean }): boolean => event.persisted === true
+
+/** `c` no formato da ponte, ou '' */
+export const pageQuery = (pageId: string): string => (PAGE_RE.test(pageId) ? `c=${pageId}` : '')
+
+/** Texto da consulta do resumo: `?since=<etag>&c=<id>` (cada parte só no formato; nada = '') */
+export function summaryQuery(etag: string | null, pageId: string): string {
+  const parts = [etag && ETAG_RE.test(etag) ? `since=${etag}` : '', pageQuery(pageId)].filter(Boolean)
+  return parts.length > 0 ? `?${parts.join('&')}` : ''
+}
+
 /** Quanto o app espera uma consulta do resumo: a ponte segura até 20 s, o resto é folga da rede */
 export const SUMMARY_WAIT_MS = 26_000

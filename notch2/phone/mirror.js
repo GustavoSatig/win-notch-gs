@@ -6,6 +6,9 @@
 //   <dados>\celular\espelho.ativo    ponte: { v, epoch, updatedAt, devices, watches } a cada 10 s enquanto alguém consulta; 30 s sem consulta = apagado.
 //                                    watches = vigias que os celulares seguram (deviceWatch, audioWatch, btWatch, dockerWatch, printerWatch); o host faz ui OR phone
 //   <dados>\celular\espelho\<seq 12 dígitos>.json  host: { v: 1, epoch, seq, reset, msgs: [ ... ] }
+// Consultas abertas por aparelho: sem `c` (app antigo) uma só (a segunda volta 429); com `c` (8 hex, o id da página) a mesma página TROCA a consulta antiga
+// pela nova (a antiga termina com 204) e páginas diferentes convivem, até 2. Com alguém esperando, a ponte lê os lotes do host a cada `fastMs` (125 ms) em vez de só
+// no tick de 1 s; sem ninguém esperando e depois de `shutdown()` nenhum temporizador fica vivo. A 1ª resposta de uma época nova espera o 1º lote (até `firstWaitMs`, 1,5 s).
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -18,6 +21,13 @@ const LEASE_RENEW_MS = 10 * 1000;
 const LEASE_DEAD_MS = 30 * 1000;
 const POLL_HOLD_MS = 25 * 1000;
 const POLL_MAX = 10;
+/** Consultas abertas de um aparelho com `c` diferentes */
+const PER_DEVICE_MAX = 2;
+const PAGE_RE = /^[0-9a-f]{8}$/;
+/** Leitura dos lotes do host enquanto alguém espera */
+const FAST_MS = 125;
+/** Quanto a 1ª resposta de uma época nova espera o 1º lote do host (sem isso o celular desenha cartões vazios) */
+const FIRST_WAIT_MS = 1500;
 const RING_MAX = 200;
 const IMAGE_MAX_COUNT = 32;
 const IMAGE_MAX_TOTAL = 4 * 1024 * 1024;
@@ -160,9 +170,9 @@ function sanitize(msg) {
 const ORDER = { capabilities: 0, notchConfig: 1, image: 2 };
 
 /**
- * @param {{ paths: { dir: string, mirrorOn: string, mirrorLease: string, mirror: string, heartbeat: string }, now?: () => number, log?: (msg: string) => void, alive?: () => boolean, holdMs?: number }} opts
+ * @param {{ paths: { dir: string, mirrorOn: string, mirrorLease: string, mirror: string, heartbeat: string }, now?: () => number, log?: (msg: string) => void, alive?: () => boolean, holdMs?: number, firstWaitMs?: number, fastMs?: number }} opts
  */
-function createMirror({ paths, now = Date.now, log = () => {}, alive = () => true, holdMs = POLL_HOLD_MS }) {
+function createMirror({ paths, now = Date.now, log = () => {}, alive = () => true, holdMs = POLL_HOLD_MS, firstWaitMs = FIRST_WAIT_MS, fastMs = FAST_MS }) {
   /** @type {string | null} */
   let epoch = null;
   let seq = 0;
@@ -177,8 +187,11 @@ function createMirror({ paths, now = Date.now, log = () => {}, alive = () => tru
   const viewers = new Map();
   /** @type {Set<() => void>} */
   const waiters = new Set();
-  /** @type {Map<string, number>} aparelho -> consultas abertas */
+  /** @type {Map<string, Set<{ c: string | null, replaced: boolean, aborted: boolean, release: () => void }>>} aparelho -> consultas abertas */
   const open = new Map();
+  let closed = false;
+  /** @type {ReturnType<typeof setInterval> | null} leitura rápida dos lotes: só existe enquanto alguém espera */
+  let fastTimer = null;
   /** @type {Map<string, { names: Set<string>, at: number }>} aparelho -> vigias que ele ligou (somem com o aparelho: 30 s sem consulta nem pedido) */
   const watchByDevice = new Map();
 
@@ -205,6 +218,72 @@ function createMirror({ paths, now = Date.now, log = () => {}, alive = () => tru
   const wake = () => {
     for (const w of [...waiters]) w();
   };
+
+  function fastStop() {
+    if (fastTimer) clearInterval(fastTimer);
+    fastTimer = null;
+  }
+  function fastStart() {
+    if (fastTimer || closed || fastMs <= 0) return;
+    fastTimer = setInterval(() => {
+      if (closed || !epoch || !enabled()) return;
+      ingest();
+    }, fastMs);
+  }
+
+  const total = () => {
+    let n = 0;
+    for (const list of open.values()) n += list.size;
+    return n;
+  };
+
+  /** Aceita uma consulta nova: mesma página (`c` igual) troca a antiga; sem `c` só uma por aparelho; com `c` até PER_DEVICE_MAX. null = recusada (429) */
+  function admit(deviceId, c) {
+    let list = open.get(deviceId);
+    if (!list) {
+      list = new Set();
+      open.set(deviceId, list);
+    }
+    if (c) {
+      for (const old of [...list]) {
+        if (old.c !== c) continue;
+        old.replaced = true;
+        list.delete(old);
+        old.release();
+      }
+    }
+    if (list.size >= (c ? PER_DEVICE_MAX : 1) || total() >= POLL_MAX) {
+      if (list.size === 0) open.delete(deviceId);
+      return null;
+    }
+    const entry = { c, replaced: false, aborted: false, release: () => {} };
+    list.add(entry);
+    return entry;
+  }
+
+  function leave(deviceId, entry) {
+    const list = open.get(deviceId);
+    if (!list) return;
+    list.delete(entry);
+    if (list.size === 0) open.delete(deviceId);
+  }
+
+  /** Espera `ms` ou até alguém acordar (lote novo, troca da consulta, conexão que caiu, ponte encerrando). Enquanto há quem espere, a leitura rápida roda */
+  function sleepFor(entry, ms) {
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        waiters.delete(done);
+        entry.release = () => {};
+        if (waiters.size === 0) fastStop();
+        resolve(undefined);
+      };
+      const timer = setTimeout(done, Math.max(1, ms));
+      waiters.add(done);
+      entry.release = done;
+      fastStart();
+    });
+  }
 
   function prune() {
     const t = now();
@@ -358,16 +437,21 @@ function createMirror({ paths, now = Date.now, log = () => {}, alive = () => tru
     },
     /**
      * GET /api/mirror?epoch=&since=. Segura até holdMs esperando algo novo. Sempre responde 200 { epoch, seq, reset, problem, msgs }.
-     * Devolve null quando o aparelho já tem consultas demais (o chamador responde 429).
-     * @param {string} deviceId @param {{ epoch?: string, since?: number }} query @param {{ aborted?: boolean, onAbort?: (fn: () => void) => void }} [conn]
+     * Devolve null quando o aparelho já tem consultas demais (o chamador responde 429) e `{ replaced: true }` quando uma consulta mais nova
+     * da mesma página (`c`) tomou o lugar desta (o chamador responde 204).
+     * @param {string} deviceId @param {{ epoch?: string, since?: number, c?: string }} query @param {{ aborted?: boolean, onAbort?: (fn: () => void) => void }} [conn]
      */
     async poll(deviceId, query, conn = {}) {
-      if ((open.get(deviceId) || 0) >= 1) return null;
-      let total = 0;
-      for (const n of open.values()) total += n;
-      if (total >= POLL_MAX) return null;
-      open.set(deviceId, 1);
+      if (closed) return null;
+      const c = typeof query.c === 'string' && PAGE_RE.test(query.c) ? query.c : null;
+      const entry = admit(deviceId, c);
+      if (!entry) return null;
       try {
+        // registrado já na entrada: a conexão que cai durante a espera também solta a consulta
+        conn.onAbort?.(() => {
+          entry.aborted = true;
+          entry.release();
+        });
         touch(deviceId);
         if (enabled() && !epoch) {
           newEpoch();
@@ -376,24 +460,26 @@ function createMirror({ paths, now = Date.now, log = () => {}, alive = () => tru
           writeLease(!fs.existsSync(paths.mirrorLease));
         }
         const since = Number.isInteger(query.since) && query.since >= 0 ? query.since : 0;
-        const sameEpoch = Boolean(epoch) && query.epoch === epoch;
-        const first = reply(since, sameEpoch);
-        if (first.reset || first.msgs.length > 0 || first.problem) return first;
+        let first = reply(since, Boolean(epoch) && query.epoch === epoch);
+        // 1ª resposta de uma época nova, ainda sem nenhum lote do host: segura até o 1º lote (no máximo firstWaitMs) para não mandar cartões vazios
+        const emptyStart = (r) => firstWaitMs > 0 && r.reset && r.msgs.length === 0 && !r.problem && lastBatchAt === 0;
+        if (emptyStart(first)) {
+          const until = Date.now() + firstWaitMs;
+          while (emptyStart(first) && !entry.aborted && !entry.replaced && !closed && Date.now() < until) {
+            await sleepFor(entry, until - Date.now());
+            first = reply(since, Boolean(epoch) && query.epoch === epoch);
+          }
+          touch(deviceId);
+        }
+        if (entry.replaced) return { replaced: true };
+        if (first.reset || first.msgs.length > 0 || first.problem || entry.aborted || closed) return first;
         // nada novo: segura
-        await new Promise((resolve) => {
-          const done = () => {
-            clearTimeout(timer);
-            waiters.delete(done);
-            resolve(undefined);
-          };
-          const timer = setTimeout(done, holdMs);
-          waiters.add(done);
-          conn.onAbort?.(done);
-        });
+        await sleepFor(entry, holdMs);
         touch(deviceId);
+        if (entry.replaced) return { replaced: true };
         return reply(since, Boolean(epoch) && query.epoch === epoch);
       } finally {
-        open.delete(deviceId);
+        leave(deviceId, entry);
       }
     },
     viewers: () => {
@@ -419,8 +505,12 @@ function createMirror({ paths, now = Date.now, log = () => {}, alive = () => tru
       return true;
     },
     watches: liveWatches,
+    /** Quantos temporizadores de espera estão vivos (teste: tem de ser 0 sem ninguém esperando) */
+    timers: () => waiters.size + (fastTimer ? 1 : 0),
     /** Esvazia tudo (ponte encerrando) */
     shutdown() {
+      closed = true;
+      fastStop();
       try {
         fs.rmSync(paths.mirrorLease, { force: true });
       } catch {
@@ -434,4 +524,4 @@ function createMirror({ paths, now = Date.now, log = () => {}, alive = () => tru
   };
 }
 
-module.exports = { createMirror, sanitize, clean, MIRROR_TYPES, WATCH_TYPES, SETTINGS_KEEP, LEASE_DEAD_MS, LEASE_RENEW_MS, POLL_HOLD_MS };
+module.exports = { createMirror, sanitize, clean, MIRROR_TYPES, WATCH_TYPES, SETTINGS_KEEP, LEASE_DEAD_MS, LEASE_RENEW_MS, POLL_HOLD_MS, PER_DEVICE_MAX, FAST_MS, FIRST_WAIT_MS };

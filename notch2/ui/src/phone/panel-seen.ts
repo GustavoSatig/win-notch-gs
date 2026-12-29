@@ -86,6 +86,62 @@ export function saveSeen(storage: StorageLike, seen: SeenMap, keep: readonly str
 /** Tira do armazenamento o que foi visto dos notes que saíram do painel (`notes` = os que ficaram) */
 export function pruneSeen(storage: StorageLike, notes: readonly { id: string }[]): void {
   saveSeen(storage, loadSeen(storage), notes.map((n) => n.id))
+  saveMirrorFlags(storage, loadMirrorFlags(storage), notes.map((n) => n.id))
+}
+
+// "Notch inteiro no celular" estava ligado? (só sim/não por note, numa chave à parte do "último estado visto"): ao abrir o note o app já começa o espelho junto com o
+// resumo, em vez de esperar o resumo dizer que ele existe (uma ida e volta a menos). Nada de texto, nome nem token.
+
+export const MIRROR_KEY = 'notch.panel.mirror.v1'
+
+/** Os notes em que o espelho estava ligado na última vez que se viu; fora do formato = vazio, até 8 ids */
+export function loadMirrorFlags(storage: StorageLike): Record<string, true> {
+  let raw: string | null
+  try {
+    raw = storage.getItem(MIRROR_KEY)
+  } catch {
+    return {}
+  }
+  if (!raw) return {}
+  let json: unknown
+  try {
+    json = JSON.parse(raw)
+  } catch {
+    return {}
+  }
+  const root = json as { v?: unknown; on?: unknown } | null
+  if (!root || root.v !== 1 || !Array.isArray(root.on)) return {}
+  const out: Record<string, true> = {}
+  for (const id of root.on) {
+    if (typeof id === 'string' && ID_RE.test(id)) out[id] = true
+    if (Object.keys(out).length >= MAX_NOTES) break
+  }
+  return out
+}
+
+/** Grava só os notes de `keep`; sem nenhum ligado a chave some. false = sem armazenamento */
+export function saveMirrorFlags(storage: StorageLike, flags: Record<string, true>, keep: readonly string[]): boolean {
+  const on = keep.filter((id) => flags[id] === true)
+  try {
+    if (on.length === 0) storage.removeItem(MIRROR_KEY)
+    else storage.setItem(MIRROR_KEY, JSON.stringify({ v: 1, on }))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** O espelho estava ligado neste note na última vez que se viu? */
+export const mirrorWasOn = (storage: StorageLike, id: string): boolean => loadMirrorFlags(storage)[id] === true
+
+/** Anota se o espelho está ligado neste note agora (só grava quando muda) */
+export function rememberMirror(storage: StorageLike, id: string, on: boolean): void {
+  if (!ID_RE.test(id)) return
+  const flags = loadMirrorFlags(storage)
+  if ((flags[id] === true) === on) return
+  if (on) flags[id] = true
+  else delete flags[id]
+  saveMirrorFlags(storage, flags, Object.keys(flags))
 }
 
 /** Vale regravar? Estado novo ou diferente, ou o gravado já tem 30 s */

@@ -24,7 +24,8 @@
 // Arquivo do PC para o celular (outbox.js): GET /api/outbox (nome, tamanho e prazo; nunca o caminho) e GET /api/outbox/<id> (o arquivo, uso único, só com o Bearer).
 // Bateria do celular (battery.js): POST /api/battery { level, charging } guarda só o último valor do aparelho do Bearer (memória da ponte); o valor vai no estado.json e nunca ao log.
 // Avisos (push.js): GET /api/push/status (estado e última entrega do aparelho do Bearer) e POST /api/push/test (um aviso de teste só para ele, 1 a cada 10 s); o log só leva evento e código.
-// Resumo numa consulta só (summary.js): GET /api/summary?since=<etag> junta estado, números do PC, texto e arquivo do PC; segura até 20 s sem novidade; as rotas separadas continuam.
+// Resumo numa consulta só (summary.js): GET /api/summary?since=<etag>&c=<id da página> junta estado, números do PC, texto e arquivo do PC; segura até 20 s sem novidade; as rotas separadas continuam.
+// `c` (8 hex, também no /api/mirror): a consulta nova da mesma página troca a antiga, que termina com 204; sem `c` vale a regra de antes (uma por aparelho, a segunda volta 429).
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
@@ -272,16 +273,19 @@ function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, no
     if (summary && route === '/api/summary') {
       // Resumo do note (summary.js): a consulta fica aberta até haver novidade (20 s no máximo). Nada dele vai ao log
       if (req.method !== 'GET') return send(res, 405, { error: 'metodo' }, { Allow: 'GET' });
-      const since = new URL(req.url || '/', 'http://x').searchParams.get('since') || '';
+      const params = new URL(req.url || '/', 'http://x').searchParams;
+      const since = params.get('since') || '';
+      const page = params.get('c') || ''; // id da página (8 hex): a consulta nova da mesma página troca a antiga; sem ele, a regra de antes
       let closed = false;
       let abort = () => {};
       res.on('close', () => {
         closed = true;
         abort();
       });
-      const result = await summary.poll(device.id, { since }, { onAbort: (fn) => (abort = fn) });
+      const result = await summary.poll(device.id, { since, c: page }, { onAbort: (fn) => ((abort = fn), closed && fn()) });
       if (closed) return;
       if (!result) return send(res, 429, { error: 'limite' });
+      if (result.replaced) return sendEmpty(res, 204); // uma consulta mais nova desta página tomou o lugar
       return send(res, 200, result);
     }
     if (link && route === '/api/link') {
@@ -457,9 +461,10 @@ function createServer({ paths, auth, info, gate, port = PORT, log = () => {}, no
         closed = true;
         abort();
       });
-      const result = await mirror.poll(device.id, { epoch: String(params.get('epoch') || ''), since: Number.isInteger(since) ? since : 0 }, { onAbort: (fn) => (abort = fn) });
+      const result = await mirror.poll(device.id, { epoch: String(params.get('epoch') || ''), since: Number.isInteger(since) ? since : 0, c: params.get('c') || '' }, { onAbort: (fn) => ((abort = fn), closed && fn()) });
       if (closed) return;
       if (!result) return send(res, 429, { error: 'limite' });
+      if (result.replaced) return sendEmpty(res, 204); // uma consulta mais nova desta página tomou o lugar
       return send(res, 200, result);
     }
     if (relay && route === '/api/ui') {
@@ -688,7 +693,7 @@ function parentAlive(pid) {
  * @param {{ paths: ReturnType<typeof phonePaths>, port?: number, parent?: number, now?: () => number, exec?: Function, exe?: string | null, onExit?: (code: number) => void, tickMs?: number, tailscaleEveryMs?: number, pushTransport?: import('./push').Transport, pushAfterMs?: number, pushRetryDelaysMs?: number[], actionWaitMs?: number, stateCacheMs?: number, linkCacheMs?: number }} opcoes
  * `actionWaitMs` (espera da resposta do host, 5 s), `stateCacheMs` (cache do estado do PC, 2 s) e `mirrorHoldMs` (long-poll do espelho, 25 s) e `transferOptions` (espera da resposta da área de transferência, vencimento do texto) só os testes trocam. Mandar do celular (inbox.js): `inboxFreeBytes` (espaço livre), `inboxIdleMs` (30 s) e `inboxResultWaitMs` (10 s) também só os testes trocam.
  */
-async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, tailscaleRetryMs = TAILSCALE_RETRY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, linkCacheMs, screenOptions, inputOptions, mirrorHoldMs, transferOptions, inboxFreeBytes, inboxIdleMs, inboxResultWaitMs, outboxOptions, summaryOptions }) {
+async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exec, exe, onExit = (code) => process.exit(code), tickMs = TICK_MS, tailscaleEveryMs = TAILSCALE_EVERY_MS, tailscaleRetryMs = TAILSCALE_RETRY_MS, pushTransport, pushAfterMs, pushRetryDelaysMs, actionWaitMs, stateCacheMs, linkCacheMs, screenOptions, inputOptions, mirrorHoldMs, transferOptions, inboxFreeBytes, inboxIdleMs, inboxResultWaitMs, outboxOptions, summaryOptions, mirrorFirstWaitMs, mirrorFastMs }) {
   fs.mkdirSync(paths.requests, { recursive: true });
   const log = createLog(paths.log);
   const auth = createAuth({ file: paths.devices, now });
@@ -721,7 +726,7 @@ async function startBridge({ paths, port = PORT, parent = 0, now = Date.now, exe
   const actions = createActions({ paths, now, log, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), waitMs: actionWaitMs, stateCacheMs });
   const screen = createScreen({ paths, ask: actions.ask, now, log, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), ...screenOptions });
   const input = createInput({ paths, ask: actions.ask, now, log, isAlive: () => isAlive(paths, now()), isGameMode: () => isGameMode(paths), ...inputOptions });
-  const mirror = createMirror({ paths, now, log, alive: () => isAlive(paths, now()), holdMs: mirrorHoldMs });
+  const mirror = createMirror({ paths, now, log, alive: () => isAlive(paths, now()), holdMs: mirrorHoldMs, firstWaitMs: mirrorFirstWaitMs, fastMs: mirrorFastMs });
   const relay = createRelay({ paths, now, alive: () => isAlive(paths, now()), onWatch: mirror.setWatch });
   const transfer = createTransfer({ paths, now, log, isAlive: () => isAlive(paths, now()), push: pusher ? { pusher, store: pushStore } : null, ...transferOptions });
   transfer.clearFolder();

@@ -7,7 +7,8 @@ import { downloadErrorKind, parseOutbox, type DownloadErrorKind, type OutboxFile
 import { shareErrorKind, type ShareError } from './share-logic'
 import { parseLink, type LinkInfo } from './connection-logic'
 import { buzz } from './haptic'
-import { parseSummary, sinceQuery, SUMMARY_WAIT_MS, type LiveSummary } from './summary-logic'
+import { newPageId, pageQuery, parseSummary, sinceQuery, summaryQuery, SUMMARY_WAIT_MS, type LiveSummary } from './summary-logic'
+import { markFirstSummary } from './open-timing'
 import { classifyFailure, EMPTY_HEALTH, recordFailure, recordSuccess, requestTimeoutMs, type LinkHealth } from './link-health'
 import { answerErrorKind, errorKind, noteUrl, parsePushInfo, parseState, pushTestKind, type AnswerBody, type ApiErrorKind, type PhoneStateData, type PushInfo, type PushTestKind } from './phone-logic'
 
@@ -22,6 +23,9 @@ export interface NoteTarget {
 }
 
 const TIMEOUT_MS = 4000
+
+/** Id desta carga da página (8 hex, só em memória): vai como `c` no resumo e no espelho, e a ponte troca a consulta antiga da mesma página pela nova */
+export const PAGE_ID = newPageId()
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiErrorKind }
 
@@ -103,16 +107,18 @@ export async function fetchState(note: NoteTarget): Promise<ApiResult<PhoneState
  * Resumo do note numa consulta só (GET /api/summary): estado, números do PC, texto e arquivo do PC. Com `since` (o etag da resposta anterior) a ponte segura a consulta
  * até haver novidade (20 s no máximo); sem ele responde na hora. 'old' = a ponte não tem a rota (404): quem chama volta às rotas separadas; 'busy' = já há uma consulta
  * aberta deste aparelho (429, a anterior ainda não foi solta). Consulta sem `since` conta o tempo de resposta; a que ficou aberta só conta as falhas.
+ * `c` (PAGE_ID) vai em toda consulta: a ponte nova troca a antiga desta página em vez de dar 429 (ponte antiga ignora). 204 = a consulta foi trocada por uma mais nova.
  */
 export async function fetchSummary(note: NoteTarget, since: string | null, signal?: AbortSignal): Promise<{ ok: true; data: LiveSummary } | { ok: false; error: ApiErrorKind | 'old' | 'busy' }> {
-  const query = sinceQuery(since)
-  const { status, json } = await call(note.host, '/api/summary', { headers: auth(note), signal }, query ? SUMMARY_WAIT_MS : undefined, query, query ? 'alive' : 'full')
+  const held = sinceQuery(since) !== ''
+  const { status, json } = await call(note.host, '/api/summary', { headers: auth(note), signal }, held ? SUMMARY_WAIT_MS : undefined, summaryQuery(since, PAGE_ID), held ? 'alive' : 'full')
   if (status === 200) {
     const data = parseSummary(json)
+    if (data) markFirstSummary()
     return data ? { ok: true, data } : { ok: false, error: 'server' }
   }
   if (status === 404) return { ok: false, error: 'old' }
-  if (status === 429) return { ok: false, error: 'busy' }
+  if (status === 429 || status === 204) return { ok: false, error: 'busy' }
   return { ok: false, error: errorKind(status, 'state') }
 }
 
@@ -343,7 +349,8 @@ const MIRROR_WAIT_MS = 35_000 // a ponte segura a consulta até 25 s
 
 /** Long-poll do espelho (GET /api/mirror): devolve o corpo cru e o status; `epoch` só no formato da ponte */
 export async function fetchMirror(note: NoteTarget, epoch: string, since: number, signal: AbortSignal): Promise<{ status: number; json: unknown }> {
-  const query = `?epoch=${/^[0-9a-f]{16}$/.test(epoch) ? epoch : ''}&since=${Number.isInteger(since) && since >= 0 ? since : 0}`
+  const page = pageQuery(PAGE_ID)
+  const query = `?epoch=${/^[0-9a-f]{16}$/.test(epoch) ? epoch : ''}&since=${Number.isInteger(since) && since >= 0 ? since : 0}${page ? `&${page}` : ''}`
   return call(note.host, '/api/mirror', { headers: auth(note), signal }, MIRROR_WAIT_MS, query)
 }
 

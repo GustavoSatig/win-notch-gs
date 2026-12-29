@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { answerRequest } from './phone-api'
 import { useNoteLive } from './note-live'
 import { phoneBanner, RETRYING_TEXT, SLOW_TEXT } from './link-health'
@@ -10,7 +10,8 @@ import { FileStrip } from './download'
 import { PcControl } from './control'
 import type { PcBattery } from './control-logic'
 import { REMOVAL_RISK_TEXT, REMOVAL_RISK_TITLE } from './panel-carry'
-import { cleanLabel, type RemovalRisk, type TailnetNote } from './panel-store'
+import { cleanLabel, type RemovalRisk, type StorageLike, type TailnetNote } from './panel-store'
+import { mirrorWasOn, rememberMirror } from './panel-seen'
 import { dateText, ERROR_TEXT, guessDeviceName, type AnswerBody, type NoteTab, type PushStatus } from './phone-logic'
 import { ClaudeSessions, TabBar } from './note-tabs'
 import { PhoneErrorBoundary } from './error-boundary'
@@ -22,6 +23,25 @@ import { RequestCard } from './requests'
 // Detalhe de um note: as telas das partes 1 e 2 (estado do PC, sessões, pedidos do Claude, avisos) mais a Conexão deste aparelho com ele
 
 const CLOCK_MS = 5000
+
+/** localStorage deste aparelho, ou null quando o navegador nega o acesso */
+function detailStorage(): StorageLike | null {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
+/** Esqueleto enquanto o 1º resumo não chega: as abas já estão na tela e o espaço do conteúdo não pula */
+function Skeleton() {
+  return (
+    <div role="status" aria-label="Carregando" className="flex animate-pulse flex-col gap-3">
+      <div className="h-24 rounded-2xl bg-white/[0.06]" />
+      <div className="h-16 rounded-2xl bg-white/[0.06]" />
+    </div>
+  )
+}
 
 const FIELD = 'h-11 w-full rounded-xl bg-black/40 px-3 text-base text-white outline-none ring-1 ring-white/15 focus:ring-emerald-400/60'
 
@@ -149,6 +169,13 @@ export function NoteDetail({
   const online = useOnline()
   const { id, host, token } = note
   const revoked = error === 'revoked'
+  // O espelho estava ligado na última vez que se viu este note? Então ele começa já, junto com o resumo, sem esperar o resumo dizer que existe
+  const storage = useMemo(() => detailStorage(), [])
+  const [mirrorHint] = useState(() => (storage ? mirrorWasOn(storage, id) : false))
+  const mirrorSeen = data ? data.mirror === true : null
+  useEffect(() => {
+    if (storage && mirrorSeen !== null) rememberMirror(storage, id, mirrorSeen)
+  }, [storage, id, mirrorSeen])
 
   // Relógio só para o "há 25 s" dos pedidos e o tempo da atividade das sessões
   useEffect(() => {
@@ -174,7 +201,7 @@ export function NoteDetail({
   const [battery, setBattery] = useState<PcBattery | null>(null) // bateria do PC, vinda do PcControl, para o ícone da aba Energia
   const requests = (data?.claude.requests ?? []).filter((r) => !hidden.has(r.id))
   // Com "Notch inteiro no celular" ligado no PC, a aba Agora é o notch espelhado (ele mesmo mostra e responde os pedidos do Claude) e a aba Controle é a aba Note dele
-  const mirrorOn = data?.mirror === true
+  const mirrorOn = data ? data.mirror === true : mirrorHint && !error
   const mirroredNow = mirrorOn && tab === 'now'
   const mirrored = mirrorOn && (tab === 'now' || tab === 'control' || tab === 'settings')
   return (
@@ -219,14 +246,14 @@ export function NoteDetail({
           ))}
         </section>
       )}
-      {data && mirrored && (
+      {mirrored && (
         <PhoneErrorBoundary key={`notchb-${id}-${token}`} resetKey={tab} name={tab === 'control' ? 'Controle' : tab === 'settings' ? 'Ajustes' : 'Agora'}>
           <PhoneNotch key={`notch-${id}-${token}`} note={{ host, token }} tab={tab === 'control' ? 'control' : tab === 'settings' ? 'settings' : 'now'} onRevoked={markRevoked} />
         </PhoneErrorBoundary>
       )}
       {data && tab === 'now' && !mirrored && <ClaudeSessions sessions={data.claude.sessions} now={now} />}
       {data && <PhoneErrorBoundary key={`pcb-${id}-${token}`} resetKey={tab} name={`Controlar o PC (${tab})`}><PcControl key={`pc-${id}-${token}`} onBattery={setBattery} note={{ host, token }} pcData={live.summary?.pc ?? null} onRefresh={refresh} pcName={note.pcName || note.label} gameMode={data.gameMode} notchAlive={data.notch.alive} tab={tab} mirrored={mirrored} onRevoked={markRevoked} /></PhoneErrorBoundary>}
-      {!data && !error && <p className="text-sm text-white/45">Carregando…</p>}
+      {!data && !error && !mirrored && <Skeleton />}
       </div>
       {tab === 'settings' && (
         <>

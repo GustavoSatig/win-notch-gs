@@ -203,7 +203,7 @@ test('mirror: aparelho que some por 30 s apaga o marcador e a época recomeça',
   const paths = { dir: base, mirrorOn: path.join(base, 'on'), mirrorLease: path.join(base, 'ativo'), mirror: path.join(base, 'espelho'), heartbeat: path.join(base, 'vivo') };
   fs.writeFileSync(paths.mirrorOn, '');
   let t = 1_000_000;
-  const mirror = createMirror({ paths, now: () => t, alive: () => true, holdMs: 10 });
+  const mirror = createMirror({ paths, now: () => t, alive: () => true, holdMs: 10, firstWaitMs: 0 });
   const first = await mirror.poll('d1', {});
   assert.ok(fs.existsSync(paths.mirrorLease));
   t += 12000;
@@ -483,7 +483,7 @@ test('mirror: vigias por aparelho; a união vai no marcador e o do aparelho que 
   const paths = { dir: base, mirrorOn: path.join(base, 'on'), mirrorLease: path.join(base, 'ativo'), mirror: path.join(base, 'espelho'), heartbeat: path.join(base, 'vivo') };
   fs.writeFileSync(paths.mirrorOn, '');
   let t = 1_000_000;
-  const mirror = createMirror({ paths, now: () => t, alive: () => true, holdMs: 10 });
+  const mirror = createMirror({ paths, now: () => t, alive: () => true, holdMs: 10, firstWaitMs: 0 });
   const first = await mirror.poll('d1', {});
   await mirror.poll('d2', {});
   const lease = () => JSON.parse(fs.readFileSync(paths.mirrorLease, 'utf8')).watches;
@@ -568,4 +568,159 @@ test('espelho: o pedido perigoso mantém perigo e alvoCortado; as regras do Semp
   assert.ok(!('alvoInteiro' in perigoso) && !('sempre' in perigoso) && !('formato' in perigoso) && !('cwd' in perigoso));
   assert.equal(normal.perigo, null, 'conferido e normal segue null');
   assert.ok(!JSON.stringify(msg).includes('SEGREDO'));
+});
+
+// ---------- App volta e responde na hora (parte 5) ----------
+
+/** Timeouts e intervalos vivos no processo (o teste compara antes e depois: nenhum temporizador pode sobrar) */
+const timeouts = () => process.getActiveResourcesInfo().filter((n) => n === 'Timeout').length;
+
+/** Espelho direto (sem ponte), pasta temporária, ajuste ligado; o tick da ponte NÃO roda: só a leitura rápida lê os lotes */
+function directMirror(opts = {}) {
+  const base = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mirror-rapido-'));
+  const paths = { dir: base, mirrorOn: path.join(base, 'on'), mirrorLease: path.join(base, 'ativo'), mirror: path.join(base, 'espelho'), heartbeat: path.join(base, 'vivo') };
+  fs.writeFileSync(paths.mirrorOn, '');
+  const mirror = createMirror({ paths, alive: () => true, holdMs: 3000, ...opts });
+  return {
+    paths,
+    mirror,
+    done() {
+      mirror.shutdown();
+      fs.rmSync(base, { recursive: true, force: true });
+    },
+  };
+}
+
+test('espelho: a 1ª resposta de uma época nova espera o 1º lote do host (no máximo firstWaitMs) e não manda cartões vazios', async () => {
+  const d = directMirror({ firstWaitMs: 1500, fastMs: 20 });
+  try {
+    const t0 = Date.now();
+    const poll = d.mirror.poll('d1', { epoch: '', since: 0 });
+    await sleep(100);
+    hostBatch(d.paths, [{ type: 'game', on: true }, { type: 'capabilities', platform: 'win32', shell: 'x', hostVersion: '1', caps: {} }], { reset: true });
+    const r = await poll;
+    assert.equal(r.reset, true);
+    assert.ok(r.msgs.length >= 2, 'já vem com o 1º lote');
+    assert.ok(Date.now() - t0 < 1000, `voltou assim que o lote chegou (${Date.now() - t0} ms)`);
+    // época nova e o host mudo: espera o prazo e responde vazio como antes (o problema "sem-resposta" é do app)
+    const mute = directMirror({ firstWaitMs: 300, fastMs: 20 });
+    const t1 = Date.now();
+    const empty = await mute.mirror.poll('d1', { epoch: '', since: 0 });
+    const took = Date.now() - t1;
+    assert.ok(took >= 250 && took < 1200, `esperou o prazo (${took} ms)`);
+    assert.deepEqual(empty.msgs, []);
+    mute.done();
+    // com firstWaitMs 0 (testes e ponte antiga) responde na hora
+    const off = directMirror({ firstWaitMs: 0 });
+    const t2 = Date.now();
+    await off.mirror.poll('d1', { epoch: '', since: 0 });
+    assert.ok(Date.now() - t2 < 100);
+    off.done();
+  } finally {
+    d.done();
+  }
+});
+
+test('espelho: com alguém esperando o lote do host chega em menos de 300 ms, sem o tick da ponte (leitura a cada 125 ms)', async () => {
+  const d = directMirror({ firstWaitMs: 0 });
+  try {
+    const first = await d.mirror.poll('d1', { epoch: '', since: 0 });
+    const held = d.mirror.poll('d1', { epoch: first.epoch, since: first.seq });
+    await sleep(50);
+    const t0 = Date.now();
+    hostBatch(d.paths, [{ type: 'game', on: true }]);
+    const r = await held;
+    const took = Date.now() - t0;
+    assert.equal(r.msgs[0].type, 'game');
+    assert.ok(took < 300, `lote → resposta em ${took} ms`);
+  } finally {
+    d.done();
+  }
+});
+
+test('espelho: mesmo `c` troca a consulta antiga (replaced); `c` diferente convive até 2; a 3ª e a sem `c` com outras abertas dão null', async () => {
+  const d = directMirror({ firstWaitMs: 0, holdMs: 3000 });
+  try {
+    const first = await d.mirror.poll('d1', { epoch: '', since: 0 });
+    const q = (c) => ({ epoch: first.epoch, since: first.seq, ...(c ? { c } : {}) });
+    const old = d.mirror.poll('d1', q('aaaaaaaa'));
+    await sleep(40);
+    const t0 = Date.now();
+    const fresh = d.mirror.poll('d1', q('aaaaaaaa'));
+    assert.deepEqual(await old, { replaced: true });
+    assert.ok(Date.now() - t0 < 300, 'termina na hora');
+    const other = d.mirror.poll('d1', q('bbbbbbbb'));
+    await sleep(20);
+    assert.equal(await d.mirror.poll('d1', q('cccccccc')), null, 'a 3ª página = 429');
+    assert.equal(await d.mirror.poll('d1', q()), null, 'sem c com outras abertas = 429');
+    assert.equal(await d.mirror.poll('d1', q('../../..')), null, 'c fora do formato vale como sem c');
+    d.mirror.shutdown();
+    await fresh;
+    await other;
+    // sem c: regra de antes (uma por aparelho)
+    const d2 = directMirror({ firstWaitMs: 0, holdMs: 400 });
+    const f2 = await d2.mirror.poll('x', { epoch: '', since: 0 });
+    const held = d2.mirror.poll('x', { epoch: f2.epoch, since: f2.seq });
+    await sleep(30);
+    assert.equal(await d2.mirror.poll('x', { epoch: f2.epoch, since: f2.seq }), null);
+    await held;
+    d2.done();
+  } finally {
+    d.done();
+  }
+});
+
+test('espelho: nenhum temporizador vivo sem ninguém esperando, com a conexão caindo ou depois de encerrar', async () => {
+  const before = timeouts();
+  const d = directMirror({ firstWaitMs: 500, fastMs: 20 });
+  try {
+    assert.equal(d.mirror.timers(), 0, 'recém-criado: nada vivo');
+    const first = await d.mirror.poll('d1', { epoch: '', since: 0 }); // 1ª resposta esperou o prazo e acabou
+    assert.equal(d.mirror.timers(), 0, 'prazo da 1ª resposta acabou: nada vivo');
+    let abort = () => {};
+    const held = d.mirror.poll('d1', { epoch: first.epoch, since: first.seq, c: '11111111' }, { onAbort: (fn) => (abort = fn) });
+    await sleep(60);
+    assert.ok(d.mirror.timers() >= 2, 'esperando: espera e leitura rápida vivas');
+    abort();
+    await held;
+    assert.equal(d.mirror.timers(), 0, 'conexão caiu: solto');
+    const held2 = d.mirror.poll('d1', { epoch: first.epoch, since: first.seq, c: '22222222' });
+    await sleep(40);
+    d.mirror.shutdown();
+    await held2;
+    assert.equal(d.mirror.timers(), 0, 'encerrada: nada vivo');
+    assert.equal(await d.mirror.poll('d1', { epoch: first.epoch, since: first.seq }), null, 'depois de encerrar não aceita mais');
+  } finally {
+    d.done();
+  }
+  assert.equal(timeouts(), before, 'nenhum temporizador do espelho sobrou no processo');
+});
+
+test('espelho (ponte): `c` troca a consulta (204 na antiga), 429 sem `c` com outras abertas e a ponte encerrando não deixa nada vivo', async () => {
+  const env = await boot({ mirrorHoldMs: 5000, mirrorFirstWaitMs: 0 });
+  try {
+    const { token } = await pairDevice(env);
+    fs.writeFileSync(env.paths.mirrorOn, '');
+    await sleep(100);
+    const p1 = await mirrorGet(env, token, '?epoch=&since=0&c=aaaaaaaa');
+    assert.equal(p1.status, 200);
+    const query = (c) => `?epoch=${p1.json.epoch}&since=${p1.json.seq}${c ? `&c=${c}` : ''}`;
+    const old = mirrorGet(env, token, query('aaaaaaaa'));
+    await sleep(100);
+    const t0 = Date.now();
+    const fresh = mirrorGet(env, token, query('aaaaaaaa'));
+    assert.equal((await old).status, 204);
+    assert.ok(Date.now() - t0 < 1000);
+    const other = mirrorGet(env, token, query('bbbbbbbb'));
+    await sleep(100);
+    assert.equal((await mirrorGet(env, token, query('cccccccc'))).status, 429);
+    assert.equal((await mirrorGet(env, token, query())).status, 429);
+    hostBatch(env.paths, [{ type: 'game', on: true }]);
+    const woke = await fresh;
+    assert.equal(woke.status, 200);
+    assert.equal(woke.json.msgs[0].type, 'game');
+    assert.equal((await other).status, 200);
+  } finally {
+    await cleanup(env);
+  }
 });

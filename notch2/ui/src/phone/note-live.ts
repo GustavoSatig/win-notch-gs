@@ -2,11 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchClip, fetchOutbox, fetchPc, fetchState, fetchSummary, linkHealth, type NoteTarget } from './phone-api'
 import { linkState, retryDelayMs, type LinkState } from './link-health'
 import type { ApiErrorKind } from './phone-logic'
-import type { LiveSummary } from './summary-logic'
+import { pageShowWakes, type LiveSummary } from './summary-logic'
+import { markResumeData, markResumeStart } from './open-timing'
 
 // Fonte única do que o detalhe de um note mostra e que muda sozinho: estado e pedidos do Claude, números do PC, texto e arquivo que o PC deixou.
 // Uma consulta só (GET /api/summary) que a ponte segura até haver novidade; voltou, a próxima já sai. Tela escondida = nenhuma consulta.
 // Ponte antiga (sem /api/summary, 404) = as quatro rotas de antes, a cada 3 s. LiveLoop é a parte sem React (testada em tools/testes/resumo.test.mjs).
+// Voltar à tela (visibilitychange, online, pageshow que veio do cache) recomeça a consulta, mas eventos que chegam juntos viram um reinício só
+// (`wake`): sem isso a 1ª consulta da abertura era cortada pelo `pageshow` e a segunda levava 429 da ponte.
 
 /** Ritmo das rotas separadas, no plano B de ponte antiga */
 export const LEGACY_POLL_MS = 3000
@@ -14,6 +17,8 @@ export const LEGACY_POLL_MS = 3000
 export const BUSY_RETRY_MS = 400
 /** Mínimo entre uma falha e a nova tentativa (a saúde da conexão pode dizer 0 quando o erro não é de caminho) */
 export const MIN_RETRY_MS = 2000
+/** Eventos de volta à tela (visível, online, pageshow) que chegam enquanto a consulta saída há menos que isto ainda não respondeu se juntam a ela */
+export const JOIN_MS = 1000
 
 export type LiveFailure = ApiErrorKind | 'old' | 'busy'
 export type LiveResult = { ok: true; data: LiveSummary } | { ok: false; error: LiveFailure }
@@ -35,6 +40,8 @@ export interface LiveDeps {
 export class LiveLoop {
   private abort: AbortController | null = null
   private mode: LiveMode = 'summary'
+  /** Quando saiu a consulta que ainda não respondeu (null = nenhuma no ar: dormindo depois de uma falha, ou parado) */
+  private inFlightAt: number | null = null
 
   private readonly deps: LiveDeps
   private readonly onEvent: (event: LiveEvent) => void
@@ -62,6 +69,16 @@ export class LiveLoop {
   stop(): void {
     this.abort?.abort()
     this.abort = null
+    this.inFlightAt = null
+  }
+
+  /**
+   * Voltou à tela (visível, internet, página do cache): recomeça do zero, a não ser que a consulta atual tenha saído há menos de `JOIN_MS` e ainda não
+   * tenha voltado: então os eventos juntos viram um reinício só (a consulta que já está no ar vale). Depois de uma falha, ou com a consulta velha (em espera), recomeça.
+   */
+  wake(now: number = Date.now()): void {
+    if (this.abort && this.inFlightAt !== null && now - this.inFlightAt < JOIN_MS) return
+    this.start()
   }
 
   /** Larga a consulta aberta e lê de novo na hora (depois de uma ação, de um aviso, da internet que voltou) */
@@ -81,8 +98,10 @@ export class LiveLoop {
     let since: string | null = null
     let busy = 0
     while (!signal.aborted) {
+      this.inFlightAt = Date.now()
       const result: LiveResult = this.mode === 'legacy' ? await this.deps.legacy(signal) : await this.deps.summary(since, signal)
       if (signal.aborted) return
+      this.inFlightAt = null
       if (result.ok) {
         busy = 0
         since = result.data.etag || null
@@ -169,6 +188,7 @@ export function useNoteLive(note: NoteTarget): NoteLive {
         const state = linkState(linkHealth(host), Date.now())
         setLink(state)
         if (event.kind === 'data') {
+          markResumeData()
           setSummary(event.data)
           setError(null)
         } else if ((event.error === 'network' || event.error === 'starting') && state === 'retrying') {
@@ -184,7 +204,20 @@ export function useNoteLive(note: NoteTarget): NoteLive {
     const begin = () => {
       if (visible()) next.start()
     }
-    const onVisible = () => (visible() ? next.start() : next.stop())
+    // volta à tela: os eventos que chegam juntos (visível + online + pageshow) viram um reinício só
+    const onWake = () => {
+      if (visible()) next.wake()
+    }
+    const onVisible = () => {
+      if (visible()) {
+        markResumeStart() // "última volta do segundo plano" na folha Conexão
+        next.wake()
+      } else next.stop()
+    }
+    // só a página que volta do cache (bfcache) conta: o pageshow da abertura comum não faz nada, senão cortava a 1ª consulta
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (pageShowWakes(event)) onWake()
+    }
     // a consulta aberta não percebe sozinha que a internet caiu: larga e pede de novo, que falha na hora e mostra "Reconectando…"
     const onOffline = () => next.refresh()
     const onMessage = (event: MessageEvent) => {
@@ -192,18 +225,18 @@ export function useNoteLive(note: NoteTarget): NoteLive {
       if (t === 'pedido' || t === 'area' || t === 'arquivo') next.refresh()
     }
     document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener('online', begin)
+    window.addEventListener('online', onWake)
     window.addEventListener('offline', onOffline)
-    window.addEventListener('pageshow', begin)
+    window.addEventListener('pageshow', onPageShow)
     navigator.serviceWorker?.addEventListener('message', onMessage)
     begin()
     return () => {
       next.stop()
       loop.current = null
       document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener('online', begin)
+      window.removeEventListener('online', onWake)
       window.removeEventListener('offline', onOffline)
-      window.removeEventListener('pageshow', begin)
+      window.removeEventListener('pageshow', onPageShow)
       navigator.serviceWorker?.removeEventListener('message', onMessage)
     }
   }, [host, token])

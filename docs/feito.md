@@ -71,6 +71,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Aviso das teclas | As teclas de volume mostram o aviso do próprio notch no lugar do aviso do Windows. | 0.6.0 | 8414d11 | [aviso das teclas](planos/aviso-volume-brilho.md) |
 | Mudar o microfone | Um atalho corta o microfone, com aviso e indicador no notch; falta testar. | 0.9.0 | a396784 | [notch mais vivo](planos/notch-mais-vivo.md) |
 | Música nova e que responde | A música ganhou tela própria com a cor da capa, onda que se arrasta e barras que seguem o som; falta testar. | 0.9.0 | 4f23866, 0c7887a | [notch mais vivo](planos/notch-mais-vivo.md) |
+| Onda com ponto e disco | O progresso ganhou ponto e linha fina, e a capa vira um disco que gira; falta testar. | próxima | c44240f | [onda e disco](planos/musica-onda-disco.md) |
 | Roda do mouse no volume | Girar a roda em cima do notch muda o volume; falta testar. | 0.10.0 | 0f375f8 | [mão rápida](planos/mao-rapida.md) |
 | Dois dedos trocam a música | Deslizar dois dedos para o lado no cartão da música troca a faixa; falta testar. | 0.10.0 | 1b961a2 | [mão rápida](planos/mao-rapida.md) |
 
@@ -134,6 +135,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Movimento novo e de relance | O notch se move com mais suavidade e as abas e os agentes são entendidos num olhar; falta testar. | 0.9.0 | 7bb596d, 7275e1a | [notch mais vivo](planos/notch-mais-vivo.md) |
 | Temas e vidro fosco | Temas, cor de destaque, nível de movimento e vidro fosco com as cores do papel de parede. | 0.9.0 | ad68fcf, 57a2962 | [notch mais vivo](planos/notch-mais-vivo.md) |
 | Vidro mais forte | A transparência segue o papel de parede atrás de cada peça, com reflexo nos fundos escuros. | 0.10.2 | 70162ad | — |
+| Temas de cores | Rosé, Sakura, Oceano e Uva, com cor que se vê no fundo; falta testar. | próxima | 769a11e | [temas de cores](planos/temas-de-cores.md) |
 | Neko sempre no começo | O Neko é o primeiro item do notch e do dock, qualquer que seja a ordem salva. | 0.10.2 | c21a730 | — |
 | Neko acenando | O Neko acena uma vez por dia quando aparece. | 0.10.0 | 8f3abd1 | [mão rápida](planos/mao-rapida.md) |
 
@@ -163,6 +165,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Discreto em chamada | Os avisos ficam discretos enquanto você está numa chamada; falta testar. | 0.7.0 | 36cddfe | [acabamento](planos/acabamento-final.md) |
 | Lembretes com soneca | Criar lembretes pelo notch e adiar quando avisarem; falta testar no uso. | 0.9.0 | 0f06007 | [notch mais vivo](planos/notch-mais-vivo.md) |
 | Notas rápidas | Anotar pela busca e reler, editar e apagar numa tela dentro da Agora; falta testar. | próxima | 1713812 | [notas rápidas](planos/notas-rapidas.md) |
+| Lista "Hoje": tarefas (parte 1 de 3) | Tarefas do dia com caixinha e contador, na aba Agora e pela busca; falta testar. | próxima | baac0a0 | [lista de hoje](planos/lista-hoje.md) |
 | Áreas de trabalho | Mostra em qual área de trabalho do Windows você está e troca pelas setas; falta testar. | próxima | f214aa8 | [áreas de trabalho](planos/areas-de-trabalho.md) |
 | Abas do Opera na prévia | Mostra as abas do Opera GX na prévia do dock e pula para a que você clicar; falta testar. | próxima | 586ed1e | [abas do navegador](planos/abas-do-navegador.md) |
 | Avisos empilhados | Vários pedidos ao mesmo tempo aparecem em pilha; falta testar. | 0.9.0 | fe72a5a | [notch mais vivo](planos/notch-mais-vivo.md) |

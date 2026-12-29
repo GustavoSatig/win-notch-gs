@@ -89,6 +89,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Botões que faltavam | Modo avião, ponto de acesso e os outros botões rápidos no notch. | 0.6.0 | 98ee8c7 | [botões rápidos](planos/config-rapidas-faltando.md) |
 | Tailscale pelo notch | Ligar e desligar o Tailscale sem sair do notch. | 0.6.0 | 6528de4 | [controles](planos/celular-mais-controles.md) |
 | Aba Controle organizada (3 partes) | Os botões seguem uma regra só, o cartão do sistema tem nome em tudo e as abas do topo ficaram claras. | 0.6.0 | 68da191, 0fd940a, 093be94, 29c2c8f | [central organizada](planos/central-organizacao.md) |
+| Aba Controle compacta | A aba encolhe até o que está à mostra e não deixa buracos; falta testar. | próxima | ee94534 | [controle compacto](planos/controle-compacto.md) |
 | Aba Controle editável | Os botões da aba Controle podem ser escolhidos e arrastados; falta testar. | 0.7.0 | c7e6307, 355c141 | [controle editável](planos/controle-editavel.md) |
 | App de cada botão e blocos largos | Cada botão abre o app que você escolher e os blocos podem crescer ou encolher; falta testar. | 0.9.0 | 268eb1f, 083917e, 4754740 | [central configurável](planos/central-configuravel.md) |
 | VPNs (partes 1, 2, 3, 5 e 6 de 6) | Ver todas as VPNs, ligar e desligar o OpenVPN e ter o aviso no jogo, no dock e no celular; falta testar. | 0.9.0 | e503be8, 23f6ea8, 84169b4, aebf6b9, 26dcb61 | [VPNs](planos/vpns.md), [tela das VPNs](planos/vpns-tela.md) |

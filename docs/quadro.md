@@ -5,6 +5,7 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 ## Fazendo agora
 
 - **Agora › Lista "Hoje": hábitos com sequência** (parte 3 de 3, [plano](planos/lista-hoje.md)). Em desenvolvimento (`Hub - notch #161`).
+- **Celular › Avisos melhores e app mais rápido** (7 partes, [plano](planos/celular-avisos-melhores.md)). Em desenvolvimento: "Avisos que não se perdem" (`#162`) e "App volta e responde na hora" (`#163`). Esperando a vez: "Tocar no aviso abre o lugar certo" (`#164`) e "Aviso que diz o que é" (`#165`). Depois: "Aviso some quando já foi respondido", "App abre na hora" e "Avisar mais cedo quando ele está longe do PC".
 
 A `v0.10.2` saiu em 27/12/2026.
 
@@ -14,7 +15,6 @@ Só quando o Gustavo pedir, uma de cada vez.
 
 Pedidas em 29/12:
 
-- **Celular › Avisos melhores e app mais rápido** (7 partes, [plano](planos/celular-avisos-melhores.md)). Falta ele responder três perguntas.
 - **Desempenho › Notch e dock gastando quase nada**: medir processador, memória, placa de vídeo e bateria, parado e em uso, e cortar o que pesa. Ainda sem plano; depois das de cima.
 
 ## Travado

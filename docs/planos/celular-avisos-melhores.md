@@ -348,6 +348,8 @@ Em parte. Ele apagaria avisos em silêncio, controlaria o que aparece na tela bl
 
 ## 10. Perguntas para o Gustavo
 
+**Respondidas em 29/12/2026: as três como recomendado.** Conteúdo no aviso ligado, com interruptor por note; "Claude terminou" só com o Modo fino; longe do PC, aviso em 3 s e pedido por 9 min.
+
 1. **O aviso pode mostrar o texto do pedido e do resultado, inclusive na tela bloqueada se o Android deixar?** Recomendo: **sim**, com um interruptor por note para desligar no da empresa.
 2. **Quer "Claude terminou" também sem o Modo fino?** Recomendo: **não, deixar como está**. Com várias sessões rodando, viraria barulho.
 3. **Quando você estiver longe do PC (2 min sem mexer), pode avisar em 3 s em vez de 20 e segurar o pedido por 9 min em vez de 5?** Recomendo: **sim**. Perto do PC nada muda.

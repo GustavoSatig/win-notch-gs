@@ -116,7 +116,7 @@ export function MediaCard({ sessions, images, now, onAction, onFocus, onExpand }
       <CoverBackdrop canvasRef={tone.ref} show={Boolean(coverSrc)} />
       <div className="relative flex min-w-0 items-center gap-3">
         <div className="group/cover shrink-0">
-          <TrackArt media={media} images={images} size={84} radius={16} seal={22}>
+          <TrackArt media={media} images={images} size={84} radius={16} seal={22} disc={!tone.wide}>
             {onExpand && (
               <button
                 type="button"

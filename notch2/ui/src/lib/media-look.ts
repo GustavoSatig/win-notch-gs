@@ -36,6 +36,28 @@ export function barHeights(seed: number, n: number): number[] {
 /** Traço de 3 px da onda: não deixar a ponta cortar */
 export const WAVE_STROKE = 3
 
+/** Linha reta do que ainda não tocou (px) */
+export const REST_STROKE = 2
+/** Tamanho do rótulo (a capa) em fração do disco */
+export const DISC_LABEL = 0.64
+/** Giro do disco tocando: 30°/s = uma volta em 12 s */
+export const DISC_DEG_PER_S = 30
+/** Maior passo de tempo aceito no giro (s): depois de o relógio parar o disco não dá um salto */
+const DISC_MAX_DT = 0.2
+
+/** Capa larga (vídeo 16:9, retrato): o lado maior passa de 1,15 do menor. Capa larga não vira disco. Sem tamanho válido = não é larga */
+export function isWideCover(width: number, height: number): boolean {
+  if (!(width > 0) || !(height > 0)) return false
+  return Math.max(width, height) / Math.min(width, height) > 1.15
+}
+
+/** Próximo ângulo do disco (0 a 360) depois de `dt` segundos; `dt` fica entre 0 e 0,2 s (negativo não anda) */
+export function nextDiscAngle(angle: number, dt: number): number {
+  const step = Math.min(DISC_MAX_DT, Math.max(0, Number.isFinite(dt) ? dt : 0))
+  const a = (Number.isFinite(angle) ? angle : 0) + DISC_DEG_PER_S * step
+  return ((a % 360) + 360) % 360
+}
+
 /**
  * Caminho SVG de uma onda senoidal de `width` px de largura, com o comprimento `wavelength`.
  * Termina na altura em que começou e, se `width` é múltiplo de `wavelength`, o período de 0 a λ é igual ao de λ a 2λ

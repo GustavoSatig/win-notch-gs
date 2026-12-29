@@ -1,13 +1,14 @@
 // Música nova (lib/media-look.ts e as peças em components/media-*.tsx): semente, barrinhas, onda, cor da capa e nada em loop
 // Rodar (em notch2/ui): node --test tools/testes/musica.test.mjs
 import './ts.mjs'
-import { test } from 'node:test'
+import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const { trackSeed, barHeights, barPixels, wavePath, pickAccent, artKey, textKey, liveBars } = await import('../../src/lib/media-look.ts')
+const { trackSeed, barHeights, barPixels, wavePath, pickAccent, artKey, textKey, liveBars, isWideCover, nextDiscAngle, DISC_DEG_PER_S, DISC_LABEL, REST_STROKE } = await import('../../src/lib/media-look.ts')
+const { onMediaTick, MEDIA_TICK_MS } = await import('../../src/lib/media-tick.ts')
 const { clampSeek, seekFraction, stepSeek, SEEK_STEP_S } = await import('../../src/lib/media.ts')
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8')
@@ -77,16 +78,18 @@ test('artKey e textKey: a posição nova que o host reenvia não conta como outr
 })
 
 test('nada anima em loop: nenhuma animação infinite nos arquivos novos e a onda só anda por intervalo curto', () => {
-  const files = ['src/components/media-parts.tsx', 'src/components/media-card.tsx', 'src/components/media-view.tsx', 'src/hooks/use-cover-tone.ts', 'src/lib/media-look.ts']
+  const files = ['src/components/media-parts.tsx', 'src/components/media-card.tsx', 'src/components/media-view.tsx', 'src/components/vinyl-disc.tsx', 'src/hooks/use-cover-tone.ts', 'src/lib/media-look.ts', 'src/lib/media-tick.ts']
   for (const f of files) assert.doesNotMatch(read(f), /\binfinite\b|requestAnimationFrame/, f)
   const css = read('src/styles/polish.css')
   const musica = css.slice(css.indexOf('Música (V2)'))
   assert.doesNotMatch(musica, /infinite/)
   assert.match(musica, /bar-once 900ms ease-in-out 1 both/)
-  const parts = read('src/components/media-parts.tsx')
-  assert.match(parts, /WAVE_TICK_MS = 42/)
-  assert.match(parts, /clearInterval/)
-  assert.match(parts, /document\.hidden/)
+  // o relógio é um só (onda e disco), em lib/media-tick
+  const tick = read('src/lib/media-tick.ts')
+  assert.match(tick, /MEDIA_TICK_MS = 42/)
+  assert.match(tick, /clearInterval/)
+  assert.match(tick, /document\.hidden/)
+  assert.doesNotMatch(read('src/components/media-parts.tsx') + read('src/components/vinyl-disc.tsx'), /setInterval/, 'onda e disco usam o relógio único')
 })
 
 test('a onda só anda tocando, no nível fluido e fora do celular; a barra de progresso não tem transição', () => {
@@ -183,4 +186,83 @@ test('medidor: só tocando, no nível fluido e fora do celular; cada janela pede
   assert.match(hook, /message\.type === 'wake'/)
   assert.doesNotMatch(hook, /audioWatch/, 'não usa o audioWatch, que relê todos os aparelhos')
   assert.doesNotMatch(read('src/index.css') + read('src/styles/polish.css'), /live-bar[^}]*infinite/)
+})
+
+// ---------- Progresso em onda e capa como disco ----------
+
+test('isWideCover: só capa quadrada (até 1,15) vira disco', () => {
+  assert.equal(isWideCover(300, 300), false)
+  assert.equal(isWideCover(300, 270), false, '1,11')
+  assert.equal(isWideCover(1280, 720), true, '16:9')
+  assert.equal(isWideCover(720, 1280), true, 'retrato')
+  assert.equal(isWideCover(0, 0), false)
+  assert.equal(isWideCover(300, 0), false)
+  assert.equal(isWideCover(Number.NaN, 300), false)
+})
+
+test('nextDiscAngle: 30°/s, volta completa, passo limitado a 0,2 s e dt negativo não anda', () => {
+  assert.equal(DISC_DEG_PER_S, 30)
+  assert.ok(Math.abs(nextDiscAngle(0, MEDIA_TICK_MS / 1000) - 1.26) < 1e-9, '1 passo de 42 ms = 1,26°')
+  // volta completa: 12 s em passos de 42 ms
+  let a = 0
+  for (let i = 0; i < Math.round(12000 / MEDIA_TICK_MS); i++) a = nextDiscAngle(a, MEDIA_TICK_MS / 1000)
+  assert.ok(Math.abs(a - 0) < 1 || Math.abs(a - 360) < 1, `volta completa: ${a}`)
+  assert.ok(nextDiscAngle(0, 5) <= 6 + 1e-9, 'depois de uma parada longa o disco não salta')
+  assert.equal(nextDiscAngle(100, -3), 100)
+  assert.equal(nextDiscAngle(100, Number.NaN), 100)
+  assert.ok(nextDiscAngle(359, 0.2) < 360 && nextDiscAngle(359, 0.2) >= 0, 'sempre entre 0 e 360')
+  assert.ok(Math.abs(nextDiscAngle(359, 0.2) - 5) < 1e-9)
+})
+
+test('onMediaTick: um setInterval só para todos os ouvintes, mesmo valor, desliga no último e religa ao voltar', () => {
+  mock.timers.enable({ apis: ['setInterval'] })
+  try {
+    const a = []
+    const b = []
+    const offA = onMediaTick((s) => a.push(s))
+    const offB = onMediaTick((s) => b.push(s))
+    mock.timers.tick(MEDIA_TICK_MS)
+    assert.equal(a.length, 1)
+    assert.equal(b.length, 1)
+    assert.equal(a[0], b[0], 'mesmo valor para os dois')
+    mock.timers.tick(MEDIA_TICK_MS * 2)
+    assert.equal(a.length, 3, 'um passo por intervalo (não dois relógios)')
+    offA()
+    mock.timers.tick(MEDIA_TICK_MS)
+    assert.equal(a.length, 3)
+    assert.equal(b.length, 4, 'o outro continua')
+    offB()
+    mock.timers.tick(MEDIA_TICK_MS * 5)
+    assert.equal(b.length, 4, 'sem ouvinte o relógio desliga')
+    const c = []
+    const offC = onMediaTick((s) => c.push(s))
+    mock.timers.tick(MEDIA_TICK_MS)
+    assert.equal(c.length, 1, 'entrar de novo religa')
+    offC()
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('disco: gira só tocando, no nível fluido, fora do celular e com capa; a capa larga e o fechado não usam o disco', () => {
+  const parts = read('src/components/media-parts.tsx')
+  assert.match(parts, /const spinning = disc && Boolean\(cover\) && media\.playing && level === 'fluid' && !remote/)
+  assert.match(read('src/components/media-card.tsx'), /disc=\{!tone\.wide\}/)
+  assert.match(read('src/components/media-view.tsx'), /disc=\{!tone\.wide\}/)
+  const pill = read('src/components/closed-pill.tsx')
+  assert.doesNotMatch(pill, /VinylDisc|TrackArt/)
+  const disc = read('src/components/vinyl-disc.tsx')
+  assert.match(disc, /onMediaTick/)
+  assert.doesNotMatch(disc, /style=\{\{[^}]*transform:/, 'o ângulo mora só no ref: um render não pode apagá-lo')
+  assert.equal(DISC_LABEL, 0.64)
+})
+
+test('onda: o resto é uma linha reta fina (sem camada ondulada apagada) e o ponto é um div, fora do recorte', () => {
+  const parts = read('src/components/media-parts.tsx')
+  assert.equal(REST_STROKE, 2)
+  assert.match(parts, /data-part="wave-rest"/)
+  assert.match(parts, /<div[^>]*\n?\s*aria-hidden\s+data-part="wave-dot"/)
+  assert.doesNotMatch(parts, /rgba\(255,255,255,0\.2\)/, 'a camada apagada ondulada saiu')
+  // o ponto vem depois do contêiner com overflow-hidden
+  assert.ok(parts.indexOf('data-part="wave-dot"') > parts.indexOf('relative size-full overflow-hidden'))
 })

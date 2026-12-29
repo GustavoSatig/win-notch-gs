@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Music } from 'lucide-react'
-import { artKey, barPixels, liveBars, trackSeed, wavePath, WAVE_STROKE } from '../lib/media-look'
+import { artKey, barPixels, DISC_LABEL, liveBars, REST_STROKE, trackSeed, wavePath, WAVE_STROKE } from '../lib/media-look'
+import { onMediaTick } from '../lib/media-tick'
+import { VinylDisc } from './vinyl-disc'
 import { clampSeek, formatClock, seekFraction, stepSeek, type MediaSession } from '../lib/media'
 import { useLook } from '../hooks/use-look'
 import { useMotionLevel } from '../hooks/use-motion-level'
@@ -11,13 +13,14 @@ import { useMediaPeak } from '../hooks/use-media-peak'
 // Nada aqui anima em loop com o painel fechado: a onda só anda com o painel aberto, tocando e no nível fluido
 
 // Capa da mídia (inteira, sem cortar) ou ícone do app; sem nenhum dos dois, ícone de música
-export function MediaArt({ media, images, size, radius }: { media: MediaSession; images: ReadonlyMap<string, string>; size: number; radius: number }) {
+// `fit`: "contain" (padrão) mostra a imagem inteira; "cover" preenche (o rótulo do disco)
+export function MediaArt({ media, images, size, radius, fit = 'contain' }: { media: MediaSession; images: ReadonlyMap<string, string>; size: number; radius: number; fit?: 'contain' | 'cover' }) {
   const cover = media.cover ? images.get(media.cover) : undefined
   const icon = media.icon ? images.get(media.icon) : undefined
   return (
     <div className="grid shrink-0 place-items-center overflow-hidden bg-white/[0.06]" style={{ width: size, height: size, borderRadius: radius }}>
       {cover ? (
-        <img src={cover} alt="" className="size-full object-contain" draggable={false} />
+        <img src={cover} alt="" className={fit === 'cover' ? 'size-full object-cover' : 'size-full object-contain'} draggable={false} />
       ) : icon ? (
         <img src={icon} alt="" className="object-contain" style={{ width: size * 0.62, height: size * 0.62 }} draggable={false} />
       ) : (
@@ -34,11 +37,16 @@ interface TrackArtProps {
   radius: number
   /** selo do app no canto de baixo à direita (só quando a capa existe) */
   seal?: number
+  /** capa dentro de um disco de vinil (só capa quadrada: a larga, de vídeo, fica inteira num quadro). Padrão: não */
+  disc?: boolean
   children?: ReactNode
 }
 
-// Capa com troca suave (a nova entra por cima da antiga em 0,28 s) e pausa (a capa encolhe e escurece)
-export function TrackArt({ media, images, size, radius, seal, children }: TrackArtProps) {
+// Capa com troca suave (a nova entra por cima da antiga em 0,28 s) e pausa (a capa encolhe e escurece).
+// Com `disc` a capa vira o rótulo de um disco; tocando no nível fluido, no PC, só ela gira
+export function TrackArt({ media, images, size, radius, seal, disc = false, children }: TrackArtProps) {
+  const level = useMotionLevel()
+  const remote = useRemote()
   const key = artKey(media)
   const [shown, setShown] = useState({ key, media })
   const [prev, setPrev] = useState<MediaSession | null>(null)
@@ -54,26 +62,43 @@ export function TrackArt({ media, images, size, radius, seal, children }: TrackA
   }, [prev])
   const icon = media.icon ? images.get(media.icon) : undefined
   const cover = media.cover ? images.get(media.cover) : undefined
+  // Gira só com capa de verdade (sem capa o ícone do app fica parado), tocando, no nível fluido e fora do celular
+  const spinning = disc && Boolean(cover) && media.playing && level === 'fluid' && !remote
+  const label = Math.round(size * DISC_LABEL)
+  // A capa antiga e a nova ficam dentro do mesmo rótulo: o disco não recomeça a cada faixa
+  const arts = (px: number, round: number, fit: 'contain' | 'cover') => (
+    <>
+      {prev && (
+        <div className="absolute inset-0">
+          <MediaArt media={prev} images={images} size={px} radius={round} fit={fit} />
+        </div>
+      )}
+      <div key={key} className={prev ? 'art-in absolute inset-0' : 'absolute inset-0'}>
+        <MediaArt media={media} images={images} size={px} radius={round} fit={fit} />
+      </div>
+    </>
+  )
+  // Selo do app: no disco, o centro dele fica na beirada do disco (a 45°); sem disco, no canto
+  const sealPos = disc && seal ? { right: Math.round(size * 0.146 - seal / 2), bottom: Math.round(size * 0.146 - seal / 2) } : null
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       <div className="art-pause absolute inset-0" data-paused={!media.playing}>
-        {prev && (
-          <div className="absolute inset-0">
-            <MediaArt media={prev} images={images} size={size} radius={radius} />
-          </div>
+        {disc ? (
+          <VinylDisc size={size} spinning={spinning}>
+            {arts(label, 9999, 'cover')}
+          </VinylDisc>
+        ) : (
+          arts(size, radius, 'contain')
         )}
-        <div key={key} className={prev ? 'art-in absolute inset-0' : 'absolute inset-0'}>
-          <MediaArt media={media} images={images} size={size} radius={radius} />
-        </div>
-        <div className="art-dim pointer-events-none absolute inset-0 bg-black/45" style={{ borderRadius: radius }} />
+        <div className="art-dim pointer-events-none absolute inset-0 bg-black/45" style={{ borderRadius: disc ? 9999 : radius }} />
       </div>
       {seal && cover && icon && (
         <img
           src={icon}
           alt=""
           draggable={false}
-          className="absolute -right-1 -bottom-1 rounded-full bg-[color:var(--bg-mid,#0d0d12)] object-contain p-[3px] ring-1 ring-white/15"
-          style={{ width: seal, height: seal }}
+          className={`absolute rounded-full bg-[color:var(--bg-mid,#0d0d12)] object-contain p-[3px] ring-1 ring-white/15 ${sealPos ? '' : '-right-1 -bottom-1'}`}
+          style={{ width: seal, height: seal, ...sealPos }}
         />
       )}
       {children}
@@ -87,9 +112,8 @@ export function CoverBackdrop({ canvasRef, show }: { canvasRef: React.RefObject<
   return <canvas ref={canvasRef} width={8} height={8} aria-hidden className="pointer-events-none absolute inset-0 size-full opacity-[0.28]" />
 }
 
-/** Velocidade da onda (px por segundo) e passos por segundo (24: o relógio de 240 Hz não vira 240 quadros/s) */
+/** Velocidade da onda (px por segundo); o relógio (24 passos por segundo) é o de lib/media-tick */
 const WAVE_SPEED = 36
-const WAVE_TICK_MS = 42
 interface MediaWaveProps {
   /** onda (true) ou linha reta (false): pausado, no nível de economia */
   wavy: boolean
@@ -117,7 +141,6 @@ function waveTile(color: string, height: number, wavelength: number): string {
 export function MediaWave({ wavy, moving, progress, height, wavelength, accent, seek }: MediaWaveProps) {
   const look = useLook() // destaque escolhido nos Ajustes: vale no lugar da cor da capa ("Capa" e branco seguem a capa)
   const custom = look.hex ?? accent
-  const dim = useRef<HTMLDivElement>(null)
   const bright = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   // Arrastando: fração 0 a 1 sob o ponteiro (a barra e o balão seguem o dedo, nada vai ao host). Segurada: o ponto onde soltou, até o host confirmar
@@ -131,23 +154,21 @@ export function MediaWave({ wavy, moving, progress, height, wavelength, accent, 
   }, [held])
   useEffect(() => {
     const set = (x: number) => {
-      for (const el of [dim.current, bright.current]) if (el) el.style.backgroundPositionX = `${x}px`
+      if (bright.current) bright.current.style.backgroundPositionX = `${x}px`
     }
     if (!moving) {
       set(0)
       return
     }
-    const timer = window.setInterval(() => {
-      if (document.hidden) return
-      set(-(((performance.now() / 1000) * WAVE_SPEED) % wavelength))
-    }, WAVE_TICK_MS)
-    return () => window.clearInterval(timer)
+    // o mesmo relógio do disco (lib/media-tick): 24 passos por segundo, parado com a janela escondida
+    return onMediaTick((seconds) => set(-((seconds * WAVE_SPEED) % wavelength)))
   }, [moving, wavelength])
 
   const fade = { transition: 'opacity var(--pause-ms, 160ms)' }
-  const layer = (color: string, ref: React.RefObject<HTMLDivElement | null>) => (
+  // Só a parte tocada é ondulada; o resto é uma linha reta fina (REST_STROKE) e um ponto marca a posição
+  const layer = (color: string) => (
     <div className="absolute inset-0">
-      <div ref={ref} className="absolute inset-0" style={{ backgroundImage: waveTile(color, height, wavelength), backgroundSize: `${wavelength}px ${height}px`, backgroundRepeat: 'repeat-x', opacity: wavy ? 1 : 0, ...fade }} />
+      <div ref={bright} className="absolute inset-0" style={{ backgroundImage: waveTile(color, height, wavelength), backgroundSize: `${wavelength}px ${height}px`, backgroundRepeat: 'repeat-x', opacity: wavy ? 1 : 0, ...fade }} />
       <div className="absolute inset-x-0 rounded-full" style={{ top: (height - WAVE_STROKE) / 2, height: WAVE_STROKE, backgroundColor: color, opacity: wavy ? 0 : 1, ...fade }} />
     </div>
   )
@@ -164,6 +185,7 @@ export function MediaWave({ wavy, moving, progress, height, wavelength, accent, 
   }
   const shown = drag ?? held ?? (progress === null ? null : Math.min(100, Math.max(0, progress)) / 100)
   const balloon = seek && drag !== null ? formatClock(drag * seek.duration) : null
+  const dotSize = height >= 14 ? 12 : 10
 
   const slider = seek
     ? {
@@ -215,11 +237,34 @@ export function MediaWave({ wavy, moving, progress, height, wavelength, accent, 
       {...slider}
     >
       <div className="relative size-full overflow-hidden">
-        {layer('rgba(255,255,255,0.2)', dim)}
+        {shown !== null && (
+          <div
+            aria-hidden
+            data-part="wave-rest"
+            className="absolute rounded-full"
+            style={{ left: `${shown * 100}%`, right: 0, top: (height - REST_STROKE) / 2, height: REST_STROKE, backgroundColor: 'rgba(255,255,255,0.38)' }}
+          />
+        )}
         <div className="absolute inset-0" style={shown === null ? undefined : { clipPath: `inset(0 ${100 - shown * 100}% 0 0)` }}>
-          {layer(custom ?? 'rgba(255,255,255,0.88)', bright)}
+          {layer(custom ?? 'rgba(255,255,255,0.88)')}
         </div>
       </div>
+      {shown !== null && (
+        // div (não span): a cena musica-responde lê o primeiro span da onda como o balão. Fora do recorte, passa das pontas da onda
+        <div
+          aria-hidden
+          data-part="wave-dot"
+          className="pointer-events-none absolute rounded-full"
+          style={{
+            left: `${shown * 100}%`,
+            top: '50%',
+            width: dotSize,
+            height: dotSize,
+            backgroundColor: custom ?? '#FFFFFF',
+            transform: `translate(-50%, -50%)${drag !== null ? ' scale(1.2)' : ''}`,
+          }}
+        />
+      )}
       {balloon && (
         <span
           aria-hidden

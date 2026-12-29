@@ -81,7 +81,7 @@ export function MediaView({ sessions, images, now, onAction, onFocus, onBack }: 
         >
           <CoverBackdrop canvasRef={tone.ref} show={Boolean(coverSrc)} />
           <div className="relative shrink-0">
-            <TrackArt media={media} images={images} size={200} radius={22} seal={34} />
+            <TrackArt media={media} images={images} size={200} radius={22} seal={34} disc={!tone.wide} />
           </div>
           <div className="relative flex min-w-0 flex-1 flex-col justify-center gap-3 pr-4">
             <div key={textKey(media)} className="text-in min-w-0">
@@ -89,7 +89,7 @@ export function MediaView({ sessions, images, now, onAction, onFocus, onBack }: 
               <p className="mt-1 truncate text-[14px] text-white/60">{[media.artist, media.app].filter(Boolean).join(' · ')}</p>
             </div>
             <div className="flex items-center">
-              <MediaProgress media={media} now={now} height={20} wavelength={26} accent={tone.accent} />
+              <MediaProgress media={media} now={now} height={14} wavelength={26} accent={tone.accent} />
             </div>
             <div className="relative flex justify-center">
               <MediaControls media={media} onAction={onAction} side={44} center={56} />

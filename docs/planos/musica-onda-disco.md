@@ -1,6 +1,6 @@
 # Música › Progresso em onda e capa como disco (parte única)
 
-> **Estado (29/12/2026): parcial.** Plano pronto; nada implementado. Ver `docs/quadro.md`. Base `main` em `7173ee8`. **[V]** = conferido no código. **[S]** = suposição.
+> **Estado (29/12/2026): parcial.** Na main desde 29/12; falta o notch real e a medição (§7.3). Ver `docs/quadro.md`. Base `main` em `7173ee8`. **[V]** = conferido no código. **[S]** = suposição.
 > Caminhos sem prefixo são de `C:\Projetos\Pessoal\note-setup\notch2\ui`. Se outra fase entrar antes, vale o nome da função, não a linha.
 
 Só interface. Nada de host, contrato de mensagens ou config.

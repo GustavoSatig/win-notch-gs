@@ -72,7 +72,7 @@ export default function scenes(ctx) {
           await clearSent()
           await click(wave.x + wave.w * 0.4, y); await sleep(300)
           console.log(`  ${size} clique na onda: um seek`, ok((await sent('media')).filter((m) => m.action === 'seek').length === 1), '| não abriu o app', ok((await sent('mediaFocus')).length === 0))
-          // tela Música: mesma onda, mais alta (20 px)
+          // tela Música: mesma onda, mais alta (14 px)
           await click(...Object.values(await evaluate(`(() => { const b = document.querySelector('button[title="Abrir a Música"]'); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`))); await sleep(500)
           const big = await rectOf(MEDIA_VIEW_WAVE)
           console.log(`  ${size} tela Música: onda arrastável`, ok(Boolean(big)), big ? `${Math.round(big.w)}x${Math.round(big.h)}` : '')

@@ -99,6 +99,13 @@ export default function scenes(ctx) {
       await host({ type: 'game', on: false }); await sleep(600)
       t = await dockClock()
       console.log('  HH:MM:SS de novo:', ok(t && /^\d{2}:\d{2}:\d{2}$/.test(t)), t)
+      console.log('== 4) na bateria os segundos somem; na tomada (mesmo sem carregar) voltam')
+      for (const [plugged, want] of [[false, /^\d{2}:\d{2}$/], [true, /^\d{2}:\d{2}:\d{2}$/]]) {
+        await host({ type: 'miniPower', pct: 80, plugged, charging: false }); await sleep(600)
+        t = await dockClock()
+        console.log(`  ${plugged ? 'tomada' : 'bateria'}:`, ok(t && want.test(t)), t)
+        await shot(`desempenho-relogio-dock-${plugged ? 'tomada' : 'bateria'}`)
+      }
     },
 
     async 'desempenho-painel'() {

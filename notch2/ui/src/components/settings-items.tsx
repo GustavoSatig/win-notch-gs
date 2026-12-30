@@ -425,7 +425,7 @@ export function SettingsItems({ settings, onChange, onNavigate, onTyping }: Sett
                 disabled={!settings.closed.time}
                 onClick={() => onChange({ ...settings, closed: { ...settings.closed, seconds: !settings.closed.seconds } })}
                 className="mt-0.5 flex h-6 items-center gap-1.5 rounded-lg border-t border-white/10 px-2 text-left text-[12px] font-medium text-white/85 transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none disabled:opacity-40"
-                title="Mostra 14:48:07 em vez de 14:48"
+                title="Mostra 14:48:07 em vez de 14:48. Na bateria e no Modo Jogo os segundos somem para gastar menos"
               >
                 <span className="grid size-3 place-items-center text-emerald-300">{settings.closed.seconds && <Check size={12} />}</span>
                 Segundos

@@ -142,7 +142,7 @@ export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = fa
     } else if (isChipId(id)) {
       parts.push(<Fragment key={id}>{nodes[id]}</Fragment>)
     } else if (id === 'time') {
-      parts.push(<ClosedClock key="time" seconds={closedClockSeconds(chips.items.seconds, game)} onOpen={open} />)
+      parts.push(<ClosedClock key="time" seconds={closedClockSeconds(chips.items.seconds, game, preview ? null : chips.power)} onOpen={open} />)
     } else if (id === 'date') {
       parts.push(<ClosedDate key="date" onOpen={open} />)
     } else if (id === 'status') {

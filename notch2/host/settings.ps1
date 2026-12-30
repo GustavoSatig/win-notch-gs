@@ -163,13 +163,16 @@ function Set-NotchZoom([string]$size) {
 # O item (id de lib/surface-items.ts) está ligado em alguma superfície que aparece agora? As leituras (CPU e RAM, bateria, status, FPS, bandeja) só rodam se alguém mostra
 function Test-SurfaceItemOn([string]$id) { Test-SurfaceItemOnFor $script:notchSettings $id }
 
+# Alguém usa a leitura da bateria? O chip da bateria, ou o relógio com segundos (que somem fora da tomada)
+function Test-MiniPowerNeeded { (Test-SurfaceItemOn 'battery') -or ([bool]$script:notchSettings.fechado.segundos -and (Test-SurfaceItemOn 'time')) }
+
 # Aplica tudo: zoom e o leitor de CPU/RAM para o notch fechado
 function Use-NotchSettings {
     Set-NotchZoom $script:notchSettings.tamanho
     Sync-DockWindow   # 'ambos' cria a janela do dock; qualquer outro modo a destrói (dock-window.ps1)
     if (Test-SurfaceItemOn 'system') { [void][Notch2.Sys]::CpuPercent(); $miniSystemTimer.Start() } else { $miniSystemTimer.Stop() }
-    # Bateria do notch fechado: liga o timer (a cada 30 s) e já manda a leitura; desligada, o timer para
-    if (Test-SurfaceItemOn 'battery') { $miniPowerTimer.Start(); if ($script:uiReady) { Send-MiniPower } } else { $miniPowerTimer.Stop() }
+    # Bateria do notch fechado e dos segundos do relógio: liga o timer (a cada 30 s) e já manda a leitura; desligada, o timer para
+    if (Test-MiniPowerNeeded) { $miniPowerTimer.Start(); if ($script:uiReady) { Send-MiniPower } } else { $miniPowerTimer.Stop() }
     Update-FpsNeed
     Sync-TaskbarHidden   # barra do Windows conforme a escolha do modo atual (trocar de modo aplica a do modo novo)
     if ($script:uiReady) { Sync-DockReserve }   # reserva só no Dock · Completo (dock.ps1); ao abrir, quem aplica é o Start-DockWatch do ready

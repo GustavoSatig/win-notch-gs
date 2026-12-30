@@ -355,7 +355,7 @@ export function DockBar({ dock, options, chips, noFixed = false, appsModule = tr
       const timeOn = slotOn('time')
       const dateOn = slotOn('date')
       if (index !== firstClock || (!timeOn && !dateOn)) return null
-      return <DockClock key={key} seconds={closedClockSeconds(chips.items.seconds, game)} time={timeOn} date={dateOn} onClick={() => onOpenPart('calendar')} />
+      return <DockClock key={key} seconds={closedClockSeconds(chips.items.seconds, game, preview ? null : chips.power)} time={timeOn} date={dateOn} onClick={() => onOpenPart('calendar')} />
     }
     return (
       <div key={key} className="flex items-center">

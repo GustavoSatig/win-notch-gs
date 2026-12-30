@@ -53,7 +53,7 @@ export function useMiniSystem() {
   return stats
 }
 
-// Bateria para o chip do notch fechado (o host manda a cada 30 s com o item "bateria" ligado, e só em máquina com bateria)
+// Bateria para o chip do notch fechado e para os segundos do relógio (o host manda a cada 30 s com um dos dois ligado, e só em máquina com bateria)
 export function useMiniPower() {
   const [power, setPower] = useState<MiniPower | null>(null)
   useEffect(

@@ -9,22 +9,25 @@ const { closedClockSeconds } = await import('../../src/lib/closed-clock.ts')
 const css = readFileSync(new URL('../../src/index.css', import.meta.url), 'utf8')
 const pill = readFileSync(new URL('../../src/components/closed-pill.tsx', import.meta.url), 'utf8')
 
-test('segundos: só com o ajuste ligado e fora do Modo Jogo', () => {
-  assert.equal(closedClockSeconds(true, false), true)
-  assert.equal(closedClockSeconds(true, true), false)
-  assert.equal(closedClockSeconds(false, false), false)
-  assert.equal(closedClockSeconds(false, true), false)
+test('segundos: só com o ajuste ligado, fora do Modo Jogo e na tomada', () => {
+  const power = (plugged, charging = false) => ({ pct: 80, plugged, charging })
+  assert.equal(closedClockSeconds(true, false, power(true)), true) // cheia: na tomada sem carregar
+  assert.equal(closedClockSeconds(true, false, null), true) // sem bateria ou sem leitura
+  assert.equal(closedClockSeconds(true, false, power(false)), false)
+  assert.equal(closedClockSeconds(true, true, power(true)), false)
+  assert.equal(closedClockSeconds(false, false, power(true)), false)
+  assert.equal(closedClockSeconds(false, true, null), false)
 })
 
 test('o relógio fechado usa os segundos do Modo Jogo e fica contido', () => {
-  assert.match(pill, /closedClockSeconds\(chips\.items\.seconds, game\)/)
+  assert.match(pill, /closedClockSeconds\(chips\.items\.seconds, game, preview \? null : chips\.power\)/)
   assert.match(pill, /tabular-nums/)
   assert.match(pill, /\[contain:layout_paint_style\]/)
 })
 
 test('o relógio do dock segue a mesma regra do Modo Jogo', () => {
   const dock = readFileSync(new URL('../../src/components/dock-bar.tsx', import.meta.url), 'utf8')
-  assert.match(dock, /<DockClock key=\{key\} seconds=\{closedClockSeconds\(chips\.items\.seconds, game\)\}/)
+  assert.match(dock, /<DockClock key=\{key\} seconds=\{closedClockSeconds\(chips\.items\.seconds, game, preview \? null : chips\.power\)\}/)
 })
 
 test('o brilho não tem animação em loop (nem o notch-breathe)', () => {

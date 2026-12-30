@@ -147,15 +147,21 @@ Check 'ligada com a interface pronta: timer liga e manda a leitura na hora' @($s
 $script:uiReady = $false; $script:calls.Clear()
 Use-NotchSettings
 Check 'ligada antes do ready: só o timer (o ready manda a primeira leitura)' @($script:calls | Where-Object { $_ -like 'miniPowerTimer.*' -or $_ -eq 'Send-MiniPower' }) @('miniPowerTimer.Start')
-$script:notchSettings = Read-Case '{"fechado":{"bateria":false}}'
+$script:notchSettings = Read-Case '{"fechado":{"bateria":false,"segundos":true}}'
 $script:uiReady = $true; $script:calls.Clear()
 Use-NotchSettings
-Check 'desligada: timer para e não manda nada' @($script:calls | Where-Object { $_ -like 'miniPowerTimer.*' -or $_ -eq 'Send-MiniPower' }) @('miniPowerTimer.Stop')
+Check 'bateria desligada e segundos ligados: o timer liga (os segundos somem fora da tomada)' @($script:calls | Where-Object { $_ -like 'miniPowerTimer.*' -or $_ -eq 'Send-MiniPower' }) @('miniPowerTimer.Start', 'Send-MiniPower')
+$script:notchSettings = Read-Case '{"fechado":{"bateria":false,"segundos":true,"hora":false}}'
+Check 'segundos sem a hora à mostra: não precisa' (Test-MiniPowerNeeded) $false
+$script:notchSettings = Read-Case '{"fechado":{"bateria":false,"segundos":false}}'
+$script:uiReady = $true; $script:calls.Clear()
+Use-NotchSettings
+Check 'bateria e segundos desligados: timer para e não manda nada' @($script:calls | Where-Object { $_ -like 'miniPowerTimer.*' -or $_ -eq 'Send-MiniPower' }) @('miniPowerTimer.Stop')
 Check 'o CPU/RAM continua independente (desligado: miniSystemTimer.Stop)' ($script:calls -contains 'miniSystemTimer.Stop') $true
 
 # ---------- 4. notch2.ps1: ready manda a primeira leitura e fechar a janela para o timer ----------
 $mainText = [IO.File]::ReadAllText((Join-Path $HOST_DIR 'notch2.ps1'))
-Check 'ready: manda a bateria se o item estiver ligado' ($mainText.Contains("if (Test-SurfaceItemOn 'battery') { Send-MiniPower }")) $true
+Check 'ready: manda a bateria se alguém usa' ($mainText.Contains('if (Test-MiniPowerNeeded) { Send-MiniPower }')) $true
 Check 'janela fechando: para o miniPowerTimer' ($mainText.Contains('$miniPowerTimer.Stop();')) $true
 
 Remove-Item $TMP -Recurse -Force -ErrorAction SilentlyContinue

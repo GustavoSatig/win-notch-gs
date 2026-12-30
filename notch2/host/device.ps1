@@ -526,7 +526,7 @@ function Send-MiniSystem {
 }
 $miniSystemTimer.Add_Tick({ Send-MiniSystem })
 
-# Bateria para o chip do notch fechado (a cada 30 s; só se o item "bateria" estiver ligado). Só manda com bateria (pct <= 100); desktop não manda nada
+# Bateria para o chip do notch fechado e os segundos do relógio (a cada 30 s; só se Test-MiniPowerNeeded, settings.ps1). Só manda com bateria (pct <= 100); desktop não manda nada
 $MINI_POWER_EVERY_S = 30
 $script:MINI_POWER_READER = { $p = [Notch2.Sys]::Power(); @{ pct = [int]$p[0]; plugged = ([int]$p[1] -eq 1); charging = ([int]$p[2] -eq 1) } }   # os testes trocam por um leitor falso
 $miniPowerTimer = New-Object System.Windows.Threading.DispatcherTimer

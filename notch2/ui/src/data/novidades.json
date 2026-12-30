@@ -2,6 +2,24 @@
   "formato": 1,
   "versoes": [
     {
+      "versao": "0.11.0",
+      "data": "2026-12-29",
+      "itens": [
+        { "grupo": "Dia a dia", "texto": "Lista de hoje: tarefas com horário, aviso e foco, e hábitos com dias seguidos. Na busca, digite > tarefa ou > habito", "onde": "aba Agora", "so": "windows" },
+        { "grupo": "Dia a dia", "texto": "Notas rápidas: digite > nota e o texto na busca, e releia, edite ou apague na tela Notas", "onde": "aba Agora", "so": "windows" },
+        { "grupo": "Celular", "texto": "Os avisos dizem o que é, abrem no lugar certo, somem quando já foram respondidos e se religam sozinhos" },
+        { "grupo": "Celular", "texto": "Longe do PC há 2 minutos, o aviso chega em segundos", "so": "windows" },
+        { "grupo": "Celular", "texto": "O app abre na hora e responde mais rápido ao voltar" },
+        { "grupo": "Notch e dock", "texto": "Áreas de trabalho: com duas ou mais, mostra em qual você está e troca pelas setas", "so": "windows" },
+        { "grupo": "Notch e dock", "texto": "Parar o mouse no Opera GX mostra as abas, e um clique abre a que você quer", "onde": "Ajustes › Dock", "so": "windows" },
+        { "grupo": "Notch e dock", "texto": "A aba Controle encolhe até o que está à mostra, sem buracos" },
+        { "grupo": "Notch e dock", "texto": "A busca encontra os apps logo depois de ligar o PC", "so": "windows" },
+        { "grupo": "Visual", "texto": "Temas de cores Rosé, Sakura, Oceano e Uva, e música com onda e capa em forma de disco", "onde": "Ajustes › Aparência › Estilo" },
+        { "grupo": "Jogo", "texto": "Ao abrir a FACEIT, o notch pergunta se você quer ligar o Modo Jogo", "so": "windows" },
+        { "grupo": "Desempenho", "texto": "O notch parado gasta menos processador; no Windows, o relógio esconde os segundos quando está na bateria" }
+      ]
+    },
+    {
       "versao": "0.10.2",
       "data": "2026-12-27",
       "itens": [

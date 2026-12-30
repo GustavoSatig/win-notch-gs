@@ -17,6 +17,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | 0.10.0 | 25/12/2026 | Perfis, mão rápida, entradas, avisos e Linux em outros desktops |
 | 0.10.1 | 27/12/2026 | A janela de instalação avisa que o notch está abrindo |
 | 0.10.2 | 27/12/2026 | Vidro mais forte, Neko sempre no começo e uso do Claude mais em dia |
+| 0.11.0 | 29/12/2026 | Lista de hoje, notas, avisos do celular refeitos, temas de cores e menos consumo |
 
 ## Notch e painel
 
@@ -71,7 +72,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Aviso das teclas | As teclas de volume mostram o aviso do próprio notch no lugar do aviso do Windows. | 0.6.0 | 8414d11 | [aviso das teclas](planos/aviso-volume-brilho.md) |
 | Mudar o microfone | Um atalho corta o microfone, com aviso e indicador no notch; falta testar. | 0.9.0 | a396784 | [notch mais vivo](planos/notch-mais-vivo.md) |
 | Música nova e que responde | A música ganhou tela própria com a cor da capa, onda que se arrasta e barras que seguem o som; falta testar. | 0.9.0 | 4f23866, 0c7887a | [notch mais vivo](planos/notch-mais-vivo.md) |
-| Onda com ponto e disco | O progresso ganhou ponto e linha fina, e a capa vira um disco que gira; falta testar. | próxima | c44240f | [onda e disco](planos/musica-onda-disco.md) |
+| Onda com ponto e disco | O progresso ganhou ponto e linha fina, e a capa vira um disco que gira; falta testar. | 0.11.0 | c44240f | [onda e disco](planos/musica-onda-disco.md) |
 | Roda do mouse no volume | Girar a roda em cima do notch muda o volume; falta testar. | 0.10.0 | 0f375f8 | [mão rápida](planos/mao-rapida.md) |
 | Dois dedos trocam a música | Deslizar dois dedos para o lado no cartão da música troca a faixa; falta testar. | 0.10.0 | 1b961a2 | [mão rápida](planos/mao-rapida.md) |
 
@@ -90,7 +91,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Botões que faltavam | Modo avião, ponto de acesso e os outros botões rápidos no notch. | 0.6.0 | 98ee8c7 | [botões rápidos](planos/config-rapidas-faltando.md) |
 | Tailscale pelo notch | Ligar e desligar o Tailscale sem sair do notch. | 0.6.0 | 6528de4 | [controles](planos/celular-mais-controles.md) |
 | Aba Controle organizada (3 partes) | Os botões seguem uma regra só, o cartão do sistema tem nome em tudo e as abas do topo ficaram claras. | 0.6.0 | 68da191, 0fd940a, 093be94, 29c2c8f | [central organizada](planos/central-organizacao.md) |
-| Aba Controle compacta | A aba encolhe até o que está à mostra e não deixa buracos; falta testar. | próxima | ee94534 | [controle compacto](planos/controle-compacto.md) |
+| Aba Controle compacta | A aba encolhe até o que está à mostra e não deixa buracos; falta testar. | 0.11.0 | ee94534 | [controle compacto](planos/controle-compacto.md) |
 | Aba Controle editável | Os botões da aba Controle podem ser escolhidos e arrastados; falta testar. | 0.7.0 | c7e6307, 355c141 | [controle editável](planos/controle-editavel.md) |
 | App de cada botão e blocos largos | Cada botão abre o app que você escolher e os blocos podem crescer ou encolher; falta testar. | 0.9.0 | 268eb1f, 083917e, 4754740 | [central configurável](planos/central-configuravel.md) |
 | VPNs (partes 1, 2, 3, 5 e 6 de 6) | Ver todas as VPNs, ligar e desligar o OpenVPN e ter o aviso no jogo, no dock e no celular; falta testar. | 0.9.0 | e503be8, 23f6ea8, 84169b4, aebf6b9, 26dcb61 | [VPNs](planos/vpns.md), [tela das VPNs](planos/vpns-tela.md) |
@@ -135,7 +136,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Movimento novo e de relance | O notch se move com mais suavidade e as abas e os agentes são entendidos num olhar; falta testar. | 0.9.0 | 7bb596d, 7275e1a | [notch mais vivo](planos/notch-mais-vivo.md) |
 | Temas e vidro fosco | Temas, cor de destaque, nível de movimento e vidro fosco com as cores do papel de parede. | 0.9.0 | ad68fcf, 57a2962 | [notch mais vivo](planos/notch-mais-vivo.md) |
 | Vidro mais forte | A transparência segue o papel de parede atrás de cada peça, com reflexo nos fundos escuros. | 0.10.2 | 70162ad | — |
-| Temas de cores | Rosé, Sakura, Oceano e Uva, com cor que se vê no fundo; falta testar. | próxima | 769a11e | [temas de cores](planos/temas-de-cores.md) |
+| Temas de cores | Rosé, Sakura, Oceano e Uva, com cor que se vê no fundo; falta testar. | 0.11.0 | 769a11e | [temas de cores](planos/temas-de-cores.md) |
 | Neko sempre no começo | O Neko é o primeiro item do notch e do dock, qualquer que seja a ordem salva. | 0.10.2 | c21a730 | — |
 | Neko acenando | O Neko acena uma vez por dia quando aparece. | 0.10.0 | 8f3abd1 | [mão rápida](planos/mao-rapida.md) |
 
@@ -164,11 +165,11 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Agendas e reuniões | Várias agendas do Google com aviso antes da reunião. | 0.5.0 | dab83c1, aeb8635 | — |
 | Discreto em chamada | Os avisos ficam discretos enquanto você está numa chamada; falta testar. | 0.7.0 | 36cddfe | [acabamento](planos/acabamento-final.md) |
 | Lembretes com soneca | Criar lembretes pelo notch e adiar quando avisarem; falta testar no uso. | 0.9.0 | 0f06007 | [notch mais vivo](planos/notch-mais-vivo.md) |
-| Notas rápidas | Anotar pela busca e reler, editar e apagar numa tela dentro da Agora; falta testar. | próxima | 1713812 | [notas rápidas](planos/notas-rapidas.md) |
-| Lista "Hoje" | Tarefas com horário, aviso e foco, e hábitos com sequência, na aba Agora e pela busca; falta testar. | próxima | baac0a0, 6b6a333, 0e4360d | [lista de hoje](planos/lista-hoje.md) |
-| Avisos melhores e app mais rápido (7 partes) | O aviso diz o que é, abre no lugar certo, some quando respondido e chega antes com ele longe do PC; o app abre na hora; falta testar no celular. | próxima | ad01c19, b8b44ba, cb5a6cc, 5c6256f, a176edf, 021eb57, 4940b5a | [avisos](planos/celular-avisos-melhores.md) |
-| Áreas de trabalho | Mostra em qual área de trabalho do Windows você está e troca pelas setas; falta testar. | próxima | f214aa8 | [áreas de trabalho](planos/areas-de-trabalho.md) |
-| Abas do Opera na prévia | Mostra as abas do Opera GX na prévia do dock e pula para a que você clicar; falta testar. | próxima | 586ed1e | [abas do navegador](planos/abas-do-navegador.md) |
+| Notas rápidas | Anotar pela busca e reler, editar e apagar numa tela dentro da Agora; falta testar. | 0.11.0 | 1713812 | [notas rápidas](planos/notas-rapidas.md) |
+| Lista "Hoje" | Tarefas com horário, aviso e foco, e hábitos com sequência, na aba Agora e pela busca; falta testar. | 0.11.0 | baac0a0, 6b6a333, 0e4360d | [lista de hoje](planos/lista-hoje.md) |
+| Avisos melhores e app mais rápido (7 partes) | O aviso diz o que é, abre no lugar certo, some quando respondido e chega antes com ele longe do PC; o app abre na hora; falta testar no celular. | 0.11.0 | ad01c19, b8b44ba, cb5a6cc, 5c6256f, a176edf, 021eb57, 4940b5a | [avisos](planos/celular-avisos-melhores.md) |
+| Áreas de trabalho | Mostra em qual área de trabalho do Windows você está e troca pelas setas; falta testar. | 0.11.0 | f214aa8 | [áreas de trabalho](planos/areas-de-trabalho.md) |
+| Abas do Opera na prévia | Mostra as abas do Opera GX na prévia do dock e pula para a que você clicar; falta testar. | 0.11.0 | 586ed1e | [abas do navegador](planos/abas-do-navegador.md) |
 | Avisos empilhados | Vários pedidos ao mesmo tempo aparecem em pilha; falta testar. | 0.9.0 | fe72a5a | [notch mais vivo](planos/notch-mais-vivo.md) |
 | Silêncio por 1 hora | Um clique cala o som e guarda os avisos no sino. | 0.10.0 | 78badd3 | [avisos e tempo](planos/avisos-e-tempo.md) |
 | Foco 25/5 e timer | Ciclos de foco e pausa, timer e o Foco do Windows ligados juntos; falta testar. | 0.10.0 | 5d563de | [avisos e tempo](planos/avisos-e-tempo.md) |
@@ -190,9 +191,10 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Abertura mais rápida | O notch abre alguns segundos mais cedo no login. | 0.6.0 | bc85787, 9704ca7, ba8c327 | — |
 | Desligar pelo notch (3 partes) | Suspender, hibernar, reiniciar e desligar pelos menus do notch; falta testar. | 0.7.0 | 2792d92, cfb55e1, 038ac82, 14ee3ee | [acabamento](planos/acabamento-final.md) |
 | Notch que quase não gasta (6 partes) | O notch gasta bem menos fechado, em jogo, em tela cheia e no Linux; falta testar. | 0.8.0 | b57e1b9, 967568c, 3e07b7c, 46fa2b7, 77f61a8, b3c5f2b | [desempenho](planos/desempenho.md), [ondas](planos/ondas-celular-desempenho.md) |
+| Notch e dock gastando quase nada (partes 1, 2 e 4 de 6) | Piscada e gestos do Neko com menos quadros, celular sem tique à toa e segundos do relógio só na tomada; falta testar. | 0.11.0 | c84d5f0, 1f8e8d1, 7f705ba, d28b73f | [consumo mínimo](planos/consumo-minimo.md) |
 | Modo Jogo abre apps | Ao ligar o Modo Jogo, a Steam e a FACEIT (ou o que você escolher) abrem juntas; falta testar. | 0.9.0 | 0fdff40, b2c9cb9 | [Modo Jogo](planos/modo-jogo-apps.md) |
 | Atalho do Modo Jogo | Ctrl+Alt+J duas vezes liga o Modo Jogo; o primeiro aperto só avisa quantos apps fecha; falta testar. | 0.10.0 | bdc7d84, 5797515 | [antes da 0.10.0](planos/antes-da-0-10.md) |
-| Cartão "Vai jogar?" | A FACEIT vem para a frente e o notch oferece ligar o Modo Jogo; falta testar. | próxima | 0c20ad3 | [vai jogar](planos/vai-jogar.md) |
+| Cartão "Vai jogar?" | A FACEIT vem para a frente e o notch oferece ligar o Modo Jogo; falta testar. | 0.11.0 | 0c20ad3 | [vai jogar](planos/vai-jogar.md) |
 
 ## Chat, Trabalho e Impressora
 

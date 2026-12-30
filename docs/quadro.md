@@ -6,7 +6,7 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 - **Desempenho › Notch e dock gastando quase nada** (6 partes, [plano](planos/consumo-minimo.md)). Já na main: "Piscada sem transição", "Gestos do Neko a 30 passos por segundo" e "Celular sem tique à toa" (sem ganho visível na medição). Também na main: segundos do relógio só na tomada. Esperando resposta: dormir com a tela bloqueada.
 
-A `v0.10.2` saiu em 27/12/2026.
+A `v0.11.0` saiu em 29/12/2026.
 
 ## Próximas
 
@@ -57,15 +57,15 @@ Testes que só você faz. A data é a do registro no `LOG.md`. Tudo aqui já est
 
 - Ensaiar o `Instalar-Notch.exe` e a linha do Win+R, com o SmartScreen e o Smart App Control (23/12).
 - Modo Jogo numa partida de CS2 pela FACEIT com o dock, e a Steam e a FACEIT abrindo juntas ao ligar o modo (15/12, 22/12).
-- Cartão "Vai jogar?" com a FACEIT de verdade: pergunta uma vez por abertura, volta a perguntar ao fechar e abrir de novo, liga o Modo Jogo pelo botão e não aparece quando ela inicia na bandeja (27/12, já na main, ainda sem versão).
-- Notas rápidas ([plano](planos/notas-rapidas.md)): anotar pela busca (`> nota texto`), achar na tela Notas pelo ícone do "Hoje", editar, apagar; fechar e abrir o notch e ver se ficou; digitar também com o painel no dock, em "Os dois" (28/12, já na main, ainda sem versão).
-- Áreas de trabalho ([plano](planos/areas-de-trabalho.md)): criar a segunda com Win+Ctrl+D e trocar pelas setas do dock e do painel; ver se o notch e o dock continuam nas duas e se o Windows não volta sozinho para a anterior (28/12, já na main, ainda sem versão).
-- Abas do Opera na prévia do dock ([plano](planos/abas-do-navegador.md)): parar o mouse no Opera e clicar numa aba, também com a janela minimizada; janela privada não aparece; com a FACEIT ou o Modo Jogo ligado, a prévia volta a ser a de antes (29/12, já na main, ainda sem versão).
-- Aba Controle compacta ([plano](planos/controle-compacto.md)): abrir pelo notch e pelo dock, esconder e mostrar itens, entrar em Som e voltar; o painel não pode fechar sozinho (29/12, já na main, ainda sem versão).
-- Música com onda e disco ([plano](planos/musica-onda-disco.md)): Spotify e YouTube; clicar e arrastar na onda; ver se a capa do Spotify fica centrada no disco (29/12, já na main, ainda sem versão).
-- Temas de cores ([plano](planos/temas-de-cores.md)): passar por Rosé, Sakura, Oceano e Uva em Ajustes › Aparência › Estilo e dizer qual fica e qual sai (29/12, já na main, ainda sem versão).
-- Lista "Hoje" ([plano](planos/lista-hoje.md)): criar três tarefas (uma pela busca, `> tarefa texto`), riscar uma, mudar a ordem, fechar e abrir o notch, e ver no dia seguinte a que ficou "de ontem"; criar uma com hora daqui a 2 minutos e ver o aviso; começar um foco pela tarefa; criar um hábito, marcar e ver a sequência crescer amanhã (29/12, já na main, ainda sem versão).
-- Avisos do celular ([plano](planos/celular-avisos-melhores.md), §7): abrir o app, esperar 10 s, fechar e abrir de novo; ver o aviso dizer o que é, tocar e cair no pedido; responder no PC e ver o aviso sumir; ficar 2 minutos sem mexer no PC e ver o aviso chegar em 3 s; sentir a abertura no Wi-Fi e no 4G (29/12, já na main, ainda sem versão).
+- Cartão "Vai jogar?" com a FACEIT de verdade: pergunta uma vez por abertura, volta a perguntar ao fechar e abrir de novo, liga o Modo Jogo pelo botão e não aparece quando ela inicia na bandeja (27/12, já na 0.11.0).
+- Notas rápidas ([plano](planos/notas-rapidas.md)): anotar pela busca (`> nota texto`), achar na tela Notas pelo ícone do "Hoje", editar, apagar; fechar e abrir o notch e ver se ficou; digitar também com o painel no dock, em "Os dois" (28/12, já na 0.11.0).
+- Áreas de trabalho ([plano](planos/areas-de-trabalho.md)): criar a segunda com Win+Ctrl+D e trocar pelas setas do dock e do painel; ver se o notch e o dock continuam nas duas e se o Windows não volta sozinho para a anterior (28/12, já na 0.11.0).
+- Abas do Opera na prévia do dock ([plano](planos/abas-do-navegador.md)): parar o mouse no Opera e clicar numa aba, também com a janela minimizada; janela privada não aparece; com a FACEIT ou o Modo Jogo ligado, a prévia volta a ser a de antes (29/12, já na 0.11.0).
+- Aba Controle compacta ([plano](planos/controle-compacto.md)): abrir pelo notch e pelo dock, esconder e mostrar itens, entrar em Som e voltar; o painel não pode fechar sozinho (29/12, já na 0.11.0).
+- Música com onda e disco ([plano](planos/musica-onda-disco.md)): Spotify e YouTube; clicar e arrastar na onda; ver se a capa do Spotify fica centrada no disco (29/12, já na 0.11.0).
+- Temas de cores ([plano](planos/temas-de-cores.md)): passar por Rosé, Sakura, Oceano e Uva em Ajustes › Aparência › Estilo e dizer qual fica e qual sai (29/12, já na 0.11.0).
+- Lista "Hoje" ([plano](planos/lista-hoje.md)): criar três tarefas (uma pela busca, `> tarefa texto`), riscar uma, mudar a ordem, fechar e abrir o notch, e ver no dia seguinte a que ficou "de ontem"; criar uma com hora daqui a 2 minutos e ver o aviso; começar um foco pela tarefa; criar um hábito, marcar e ver a sequência crescer amanhã (29/12, já na 0.11.0).
+- Avisos do celular ([plano](planos/celular-avisos-melhores.md), §7): abrir o app, esperar 10 s, fechar e abrir de novo; ver o aviso dizer o que é, tocar e cair no pedido; responder no PC e ver o aviso sumir; ficar 2 minutos sem mexer no PC e ver o aviso chegar em 3 s; sentir a abertura no Wi-Fi e no 4G (29/12, já na 0.11.0).
 - Aba Controle com a GPU lida pelo NVML, YouTube em F11, CS2 sem FACEIT (com o FPS) e o relógio do dock sem segundos em jogo (21/12).
 - Uma pergunta do Claude no uso real e a resposta pelo teclado durante o CS2 (24/12).
 - Levar os ajustes do Avell para o ThinkPad (24/12).

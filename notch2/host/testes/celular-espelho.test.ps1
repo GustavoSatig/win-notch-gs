@@ -223,6 +223,25 @@ foreach ($level in 'light', 'hidden', 'deep') {
     Update-PhoneMirrorState
     Check "sono $level com marcador vivo: não liga o timer de 250 ms" $script:phoneMirrorTimer.IsEnabled $false
 }
+# Tela bloqueada ou apagada (away): é longe do PC que o celular é usado, então o espelho segue; só com o Modo Jogo junto ele para
+$script:phoneMirrorTimer.Stop(); $script:sleepLevel = 'away'; $script:sleepLight = $false
+Update-PhoneMirrorState
+Check 'away com marcador vivo: o timer de 250 ms liga' $script:phoneMirrorTimer.IsEnabled $true
+$script:phoneMirrorTimer.Stop(); $script:sleepLight = $true
+Update-PhoneMirrorState
+Check 'away com Modo Jogo junto: não liga' $script:phoneMirrorTimer.IsEnabled $false
+$script:sleepLight = $false
+# Começar e parar de olhar avisa o sono (a mídia do away depende disso); repetido não avisa
+$script:sleepAsks = 0
+function Update-NotchSleep { $script:sleepAsks++ }
+$script:phoneMirrorSeen = $false
+Update-PhoneMirrorState; Update-PhoneMirrorState
+Check 'começou a olhar: o sono é avisado uma vez só' $script:sleepAsks 1
+[IO.File]::SetLastWriteTimeUtc($PHONE_MIRROR_LEASE, [DateTime]::UtcNow.AddSeconds(-40))
+Update-PhoneMirrorState; Update-PhoneMirrorState
+Check 'parou de olhar: avisa de novo, uma vez' @($script:phoneMirrorLive, $script:sleepAsks) @($false, 2)
+Remove-Item function:Update-NotchSleep
+Lease
 $script:sleepLevel = 'awake'
 Update-PhoneMirrorState
 Check 'acordou: a reserva religa o timer' $script:phoneMirrorTimer.IsEnabled $true

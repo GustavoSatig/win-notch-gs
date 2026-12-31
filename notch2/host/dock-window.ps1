@@ -253,6 +253,7 @@ function Receive-DockWindowOpened([bool]$ok) {
     $script:dockRetries = 0
     Move-DockWindow -Force
     Set-DockWindowShown (-not $script:notchFsHidden)
+    if (Get-Command Sync-SleepDockView -ErrorAction SilentlyContinue) { Sync-SleepDockView }   # aberta com a tela bloqueada: nasce sem desenhar (sleep.ps1)
     if ($first) {
         Write-NotchLog 'Dock: janela do dock aberta'
         try { Sync-TaskbarHidden } catch { Write-NotchLog "Dock (barra): $_" }   # só agora a barra do Windows pode sumir

@@ -172,7 +172,7 @@ $sleep = Get-FileText 'sleep.ps1'
 Check 'Set-PanelOpen: fechar o painel desliga a janela dele (Set-MediaPeak $false $Surface), só a dele' ($window -match 'Suspend-UiWatches; Set-MediaPeak \$false \$Surface;') $true
 Check 'Suspend-UiWatches não mexe no medidor da música (o painel da outra janela segue)' ((Get-FileText 'phone-mirror.ps1') -notmatch 'MediaPeak') $true
 Check 'o medidor da música não usa o audioWatch nem relê os aparelhos (só Meters.Level, sem Json)' @(($audio -match 'Meters\]::Level\(\)'), ([regex]::Matches(($audio -split "`n" | Where-Object { $_ -match 'function Send-MediaPeak' -or $_ -match 'Send-MediaPeak' -or $_ -match 'Level\(\)' }) -join "`n", 'Json\(\)').Count)) @($true, 0)
-Check 'sleep.ps1: mediaPeakTimer para em light, hidden e deep' ($sleep -match "mediaPeakTimer\s+=\s+@\{ light = 'stop'; hidden = 'stop'; deep = 'stop'; module = 'midia'") $true
+Check 'sleep.ps1: mediaPeakTimer para em light, away, hidden e deep' ($sleep -match "mediaPeakTimer\s+=\s+@\{ light = 'stop'; away = 'stop'; hidden = 'stop'; deep = 'stop'; module = 'midia'") $true
 Check 'sleep.ps1: acordar o medidor solta o pedido (Stop-MediaPeak): a interface pede de novo' ($sleep -match "mediaPeakTimer .*wake = \{ Stop-MediaPeak \}") $true
 
 # ---------- 4. C# real (audio.cs) num powershell.exe separado, depois dos tipos do host ----------

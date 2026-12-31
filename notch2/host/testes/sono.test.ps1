@@ -1,6 +1,8 @@
-﻿# Teste do sono em jogo e tela cheia (sleep.ps1): níveis, timers pausados e devolvidos, lista branca (reserva do dock), fila de mensagens
-# por tipo, WebView2 sem mensagem no deep, acordar sem resposta (refazer e reiniciar), NOTCH_SLEEP=0 e as costuras nos outros arquivos.
-# Windows e WebView2 falsos: nada de janela, nada de timer rodando de verdade.
+﻿# Teste do sono em jogo, tela cheia e tela bloqueada ou apagada (sleep.ps1): níveis, timers pausados e devolvidos, lista branca (reserva do
+# dock), fila de mensagens por tipo, WebView2 sem mensagem no deep, acordar sem resposta (refazer e reiniciar), NOTCH_SLEEP=0, o away (sinais,
+# celular olhando, junto com Modo Jogo e tela cheia, conferência) e as costuras nos outros arquivos.
+# Windows e WebView2 falsos: nada de timer rodando de verdade. A única janela é a de mensagens do session-watch.cs (nunca mostrada), que
+# recebe sinais falsos: nada de bloquear a tela, apagar o monitor ou simular teclado.
 # Rodar: powershell -NoProfile -ExecutionPolicy Bypass -File notch2\host\testes\sono.test.ps1   (Windows PowerShell 5.1)
 # Sai com código 0 se tudo passou
 $ErrorActionPreference = 'Stop'
@@ -252,6 +254,220 @@ Check 'NOTCH_SLEEP=0: nível awake, nenhum timer mexe, WebView2 intocado' @($scr
 Check 'NOTCH_SLEEP=0: Exit-UiHidden não pede wake' (Exit-UiHidden) $false
 $env:NOTCH_SLEEP = $null
 
+# ---------- 11. Away (tela bloqueada ou apagada): níveis ----------
+function Level6($game, $fs, $hidden, $isGame, $locked, $off) { $r = Get-SleepLevel $game $fs $hidden $isGame $locked $off; "$($r.level)/$($r.reason)" }
+Check 'tela bloqueada: away' (Level6 $false $false $false $false $true $false) 'away/tela bloqueada'
+Check 'tela apagada: away' (Level6 $false $false $false $false $false $true) 'away/tela apagada'
+Check 'bloqueada e apagada: o motivo é o bloqueio' (Level6 $false $false $false $false $true $true) 'away/tela bloqueada'
+Check 'away vale mais que o light (Modo Jogo e jogo na outra tela)' @((Level6 $true $false $false $false $true $false), (Level6 $false $true $false $true $false $true)) @('away/tela bloqueada', 'away/tela apagada')
+Check 'hidden e deep não mudam com a tela bloqueada' @((Level6 $false $true $true $false $true $true), (Level6 $false $true $true $true $true $true), (Level6 $true $true $true $false $true $false)) @('hidden/tela cheia video', 'deep/tela cheia jogo', 'deep/modo jogo')
+
+Reset-Sleep
+$script:screenLocked = $true; $script:uiReady = $false
+Check 'interface ainda não pronta: os sinais não valem (acordado)' (Get-CurrentSleep).level 'awake'
+$script:uiReady = $true
+
+# ---------- 12. Away: entrar, sair, o celular olhando e o Modo Jogo ----------
+# Janela de mensagens falsa: o sono só lê Locked e DisplayOff dela
+function New-FakeWatch {
+    $w = New-Object psobject -Property @{ Locked = $false; DisplayOff = $false; LockRegistered = $true; DisplayRegistered = $true }
+    $w | Add-Member -MemberType ScriptMethod -Name Reset -Value { param($l, $d) $this.Locked = $l; $this.DisplayOff = $d }
+    $w | Add-Member -MemberType ScriptMethod -Name Dispose -Value { $script:calls.Add('watch.Dispose') }
+    $w
+}
+function Reset-Away {
+    Reset-Sleep
+    $script:sessionWatch = New-FakeWatch
+    $script:screenLocked = $false; $script:displayOff = $false; $script:lockDoubts = 0; $script:displayDoubts = 0
+    $script:sleepLight = $false; $script:sleepAux = ''; $script:phoneMirrorOn = $false; $script:phoneMirrorLive = $false
+    $script:wakeAckOn = $true; $script:dockWin = $null; $script:dockWv = $null
+    $signalWakeTimer.Stop(); $signalCheckTimer.Stop()
+    (Timer mediaTimer).Interval = [TimeSpan]::FromMilliseconds($MEDIA_CLOSED_MS)   # o timer real está a 3 s com o notch fechado
+}
+function Send-Signal([bool]$locked, [bool]$off) { $script:sessionWatch.Locked = $locked; $script:sessionWatch.DisplayOff = $off; Receive-SleepSignal }
+function Types { @($script:posted | ForEach-Object { ($_ | ConvertFrom-Json).type }) }
+$awayStop = 'mediaTimer', 'mediaPeakTimer', 'miniSystemTimer', 'miniPowerTimer', 'dockStatusTimer', 'dockFallback', 'trayTimer'
+$awayKeep = 'batteryTimer', 'agendaTimer', 'printerTimer', 'phoneMirrorTimer'
+function On($names) { @($names | ForEach-Object { (Timer $_).IsEnabled }) }
+
+Reset-Away
+$script:desktopAsk = 'ligada'
+Send-Signal $true $false
+Check 'bloqueou: away na hora, sem esperar' @($script:sleepLevel, ($script:calls -contains 'log:Sono: away (tela bloqueada)'), $signalCheckTimer.IsEnabled) @('away', $true, $true)
+Check 'away: WebView2 escondido, sem suspender nem guardar mensagem' @($wv.Visibility, $script:uiHidden, $script:uiAsleep, $script:uiDeep, ($script:calls -contains 'TrySuspendAsync')) @('Hidden', $true, $false, $false, $false)
+Check 'away: painel recolhido (pointer para a interface)' @((Types), ($script:calls -contains 'Set-PanelOpen:False')) @('pointer', $true)
+Check 'away: param mídia, medidor, chips, status e plano B do dock e bandeja' (On $awayStop) @($false, $false, $false, $false, $false, $false, $false)
+Check 'away: bateria, agenda, impressora e espelho do celular seguem' (On $awayKeep) @($true, $true, $true, $true)
+Check 'away: o Claude Desktop para' $script:desktopAsk $null
+
+$script:posted.Clear(); $script:calls.Clear()
+Send-Signal $false $false
+Check 'desbloqueou: espera 1 s antes de acordar' @($script:sleepLevel, $signalWakeTimer.IsEnabled, $signalWakeTimer.Interval.TotalSeconds, $wv.Visibility) @('away', $true, 1, 'Hidden')
+Complete-SleepSignal
+Check 'passado 1 s: acordado, WebView2 visível e wake cobrado' @($script:sleepLevel, $wv.Visibility, $script:uiHidden, ((Types) -contains 'wake'), $wakeTimer.IsEnabled, $signalCheckTimer.IsEnabled) @('awake', 'Visible', $false, $true, $true, $false)
+Check 'acordou: todos os timers de volta e a mídia a 3 s' @((On ($awayStop + $awayKeep) | Where-Object { -not $_ }).Count, (Timer mediaTimer).Interval.TotalMilliseconds) @(0, 3000)
+Check 'acordou: relê mídia, chips, dock e bandeja, e religa o Claude Desktop' @(@($script:calls | Where-Object { $_ -in 'Reset-MediaCache', 'Update-Media', 'Send-MiniSystem', 'Send-MiniPower', 'Send-DockStatus', 'Update-Dock', 'Start-TrayRead' }).Count, $script:desktopAsk, ($script:calls -contains 'log:Sono: awake')) @(7, 'ligada', $true)
+
+Reset-Away
+Send-Signal $false $true; Send-Signal $false $false; Send-Signal $true $false
+Check 'sinal de sono no meio da espera cancela o acordar' @($script:sleepLevel, $signalWakeTimer.IsEnabled, $wv.Visibility) @('away', $false, 'Hidden')
+
+Reset-Away
+$script:phoneMirrorOn = $true; $script:phoneMirrorLive = $true
+Send-Signal $true $false
+Check 'celular olhando ao bloquear: mídia segue a 3 s e o espelho também' @((Timer mediaTimer).IsEnabled, (Timer mediaTimer).Interval.TotalMilliseconds, (Timer phoneMirrorTimer).IsEnabled, (Timer miniSystemTimer).IsEnabled) @($true, 3000, $true, $false)
+$script:calls.Clear(); $script:phoneMirrorLive = $false; Update-NotchSleep
+Check 'parou de olhar com o PC bloqueado: a mídia para (sem novo log de nível)' @((Timer mediaTimer).IsEnabled, $script:sleepLevel, @($script:calls | Where-Object { $_ -like 'log:Sono: away*' }).Count) @($false, 'away', 0)
+$script:calls.Clear(); $script:phoneMirrorLive = $true; Update-NotchSleep
+Check 'voltou a olhar: a mídia religa e relê; o WebView2 continua escondido' @((Timer mediaTimer).IsEnabled, ($script:calls -contains 'Update-Media'), $wv.Visibility) @($true, $true, 'Hidden')
+
+Reset-Away
+$script:gameOn = $true; Update-NotchSleep
+Send-Signal $true $false
+Check 'Modo Jogo e bloqueada: away, e o que o light pausa continua pausado' @($script:sleepLevel, (Timer batteryTimer).IsEnabled, (Timer agendaTimer).IsEnabled, (Timer phoneMirrorTimer).IsEnabled, (Timer mediaTimer).IsEnabled, $wv.Visibility) @('away', $false, $false, $false, $false, 'Hidden')
+$script:phoneMirrorOn = $true; $script:phoneMirrorLive = $true; Update-NotchSleep
+Check 'Modo Jogo, bloqueada e celular olhando: mídia a 10 s, como no light' @((Timer mediaTimer).IsEnabled, (Timer mediaTimer).Interval.TotalSeconds, (Get-MediaIntervalMs $false)) @($true, 10, 10000)
+$script:gameOn = $false; Update-NotchSleep
+Check 'desligou o Modo Jogo com a tela bloqueada: bateria, agenda e espelho voltam; mídia a 3 s' @((Timer batteryTimer).IsEnabled, (Timer agendaTimer).IsEnabled, (Timer phoneMirrorTimer).IsEnabled, (Timer mediaTimer).Interval.TotalMilliseconds) @($true, $true, $true, 3000)
+$script:gameOn = $true; Update-NotchSleep; Send-Signal $false $false; Complete-SleepSignal
+Check 'desbloqueou em Modo Jogo: light, com o WebView2 visível' @($script:sleepLevel, $wv.Visibility, (Timer batteryTimer).IsEnabled) @('light', 'Visible', $false)
+
+# ---------- 13. Away junto com a tela cheia (a ordem do Update-FullscreenHide: Enter/Exit-UiHidden e depois Update-NotchSleep) ----------
+function Enter-Fs([bool]$isGame) { $script:fullscreen = $true; $script:notchFsHidden = $true; $script:fsGame = $isGame; Enter-UiHidden ((Get-CurrentSleep $true).level -eq 'deep'); Update-NotchSleep }
+function Leave-Fs { $script:fullscreen = $false; $script:notchFsHidden = $false; $script:fsGame = $false; $script:fsWoke = Exit-UiHidden; if ($script:fsWoke) { Start-UiWake }; Update-NotchSleep }
+
+Reset-Away
+Enter-Fs $false; $script:posted.Clear()
+Send-Signal $true $false
+Check 'vídeo em tela cheia e bloqueou: segue hidden' @($script:sleepLevel, $wv.Visibility) @('hidden', 'Hidden')
+Leave-Fs   # o Windows deixa de ver tela cheia com a sessão bloqueada
+Check 'a tela cheia acabou com a tela bloqueada: não mostra o WebView2 nem cobra wake; away' @($script:sleepLevel, $wv.Visibility, $script:fsWoke, ((Types) -contains 'wake'), $wakeTimer.IsEnabled) @('away', 'Hidden', $false, $false, $false)
+Send-Signal $false $false; Complete-SleepSignal
+Check 'desbloqueou: visível, com wake e os timers de volta' @($script:sleepLevel, $wv.Visibility, ((Types) -contains 'wake'), @(On ($awayStop + $awayKeep) | Where-Object { -not $_ }).Count) @('awake', 'Visible', $true, 0)
+
+Reset-Away
+Send-Signal $true $false; Enter-Fs $true
+Check 'bloqueada e apareceu tela cheia de jogo: deep, suspenso' @($script:sleepLevel, $script:uiDeep, $script:uiAsleep) @('deep', $true, $true)
+Send-ToUi @{ type = 'media'; n = 1 }; $script:posted.Clear(); $script:calls.Clear()
+Leave-Fs
+Check 'a tela cheia acabou bloqueada: sai do deep sem mostrar, entrega a fila e fica em away' @($script:sleepLevel, $wv.Visibility, $script:uiDeep, $script:uiAsleep, ((Types) -contains 'media'), $script:fsWoke) @('away', 'Hidden', $false, $false, $true, $false)
+Send-Signal $false $false; Complete-SleepSignal
+Check 'desbloqueou depois: acordado e visível' @($script:sleepLevel, $wv.Visibility, $script:uiHidden) @('awake', 'Visible', $false)
+
+Reset-Away
+Enter-Fs $true; Send-Signal $true $false; Send-Signal $false $false; Complete-SleepSignal
+Check 'desbloqueou com o jogo ainda em tela cheia: continua deep e escondido' @($script:sleepLevel, $wv.Visibility, $script:uiDeep) @('deep', 'Hidden', $true)
+Leave-Fs
+Check 'o jogo fechou: visível e acordado' @($script:sleepLevel, $wv.Visibility, $script:fsWoke) @('awake', 'Visible', $true)
+
+Reset-Away
+Enter-Fs $false; Send-Signal $false $true; Send-Signal $false $false
+Leave-Fs   # a tela cheia acaba dentro do 1 s de espera
+Check 'tela cheia acaba durante a espera do acordar: ainda away' @($script:sleepLevel, $wv.Visibility) @('away', 'Hidden')
+Complete-SleepSignal
+Check '... e o acordar mostra' @($script:sleepLevel, $wv.Visibility, ((Types) -contains 'wake')) @('awake', 'Visible', $true)
+
+Reset-Away
+Start-UiWake; Send-Signal $true $false; $script:calls.Clear(); Invoke-WakeCheck
+Check 'bloqueou antes do awake: a cobrança não refaz nem reinicia' @(($script:calls -contains 'reiniciou'), $wv.Visibility) @($false, 'Hidden')
+
+# ---------- 14. "Os dois": os dois WebView2 ----------
+Reset-Away
+$script:dockWin = 'janela'
+$script:dockWv = New-Object psobject -Property @{ Visibility = 'Visible' }
+$script:dockCore = New-Object psobject -Property @{ MemoryUsageTargetLevel = 'Normal'; IsSuspended = $false }
+Send-Signal $true $false
+Check 'away: notch e dock escondidos, painel recolhido nos dois' @($wv.Visibility, $script:dockWv.Visibility, @((Types) | Where-Object { $_ -eq 'pointer' }).Count) @('Hidden', 'Hidden', 2)
+$script:dockWv = New-Object psobject -Property @{ Visibility = 'Visible' }; Sync-SleepDockView
+Check 'janela do dock recriada durante o away: nasce escondida' $script:dockWv.Visibility 'Hidden'
+Send-Signal $false $false; Complete-SleepSignal
+Check 'acordou: os dois visíveis' @($wv.Visibility, $script:dockWv.Visibility) @('Visible', 'Visible')
+Sync-SleepDockView
+Check 'acordado, o Sync-SleepDockView não esconde nada' $script:dockWv.Visibility 'Visible'
+$script:dockWin = $null; $script:dockWv = $null
+
+# ---------- 15. Nunca preso dormindo ----------
+$lockQuery = $script:SESSION_LOCK_QUERY; $idleQuery = $script:INPUT_IDLE_QUERY
+Reset-Away
+$script:SESSION_LOCK_QUERY = { -1 }
+Send-Signal $true $false; Test-SleepSignal; Test-SleepSignal; Test-SleepSignal
+Check 'Windows sem resposta sobre o bloqueio: segue dormindo (o aviso vale)' $script:sleepLevel 'away'
+$script:SESSION_LOCK_QUERY = { 0 }; Test-SleepSignal
+$script:SESSION_LOCK_QUERY = { 1 }; Test-SleepSignal
+$script:SESSION_LOCK_QUERY = { 0 }; Test-SleepSignal
+Check 'uma leitura solta dizendo desbloqueada não acorda' $script:sleepLevel 'away'
+Test-SleepSignal
+Check 'duas seguidas desbloqueada: o aviso se perdeu, acorda e zera a janela' @($script:sleepLevel, $wv.Visibility, $script:sessionWatch.Locked, ($script:calls -contains 'log:Sono: aviso da tela perdido, acordando')) @('awake', 'Visible', $false, $true)
+Reset-Away
+$script:INPUT_IDLE_QUERY = { 600 }
+Send-Signal $false $true; Test-SleepSignal; Test-SleepSignal
+Check 'tela apagada e ninguém no teclado: segue dormindo' $script:sleepLevel 'away'
+$script:INPUT_IDLE_QUERY = { 1 }; Test-SleepSignal; Test-SleepSignal
+Check 'tela "apagada" com alguém no teclado duas vezes: acorda' @($script:sleepLevel, $wv.Visibility) @('awake', 'Visible')
+$script:SESSION_LOCK_QUERY = $lockQuery; $script:INPUT_IDLE_QUERY = $idleQuery
+
+Reset-Away
+$script:sessionWatch = $null; Receive-SleepSignal
+Check 'sem a janela de sinais (registro falhou): acordado' @($script:sleepLevel, $script:wvHistory.Count) @('awake', 0)
+
+Reset-Away
+$env:NOTCH_SLEEP = '0'
+Send-Signal $true $true
+Check 'NOTCH_SLEEP=0: bloqueada e apagada não mexem em nada' @($script:sleepLevel, $script:uiHidden, $script:wvHistory.Count) @('awake', $false, 0)
+$script:sessionWatch = $null; Start-SleepSignals
+Check 'NOTCH_SLEEP=0: nem registra os avisos' $script:sessionWatch $null
+$env:NOTCH_SLEEP = $null
+
+# ---------- 16. A janela de mensagens (session-watch.cs): sinais falsos mandados só a ela ----------
+Add-Type -Namespace NotchTest -Name Msg -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern System.IntPtr SendMessageW(System.IntPtr hwnd, uint msg, System.IntPtr w, System.IntPtr l);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsWindow(System.IntPtr hwnd);
+'@
+function Wait-Dispatch {
+    $frame = New-Object System.Windows.Threading.DispatcherFrame
+    [void][System.Windows.Threading.Dispatcher]::CurrentDispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [Action]{ $frame.Continue = $false })
+    [System.Windows.Threading.Dispatcher]::PushFrame($frame)
+}
+function Send-Session($w, [int]$what) { [void][NotchTest.Msg]::SendMessageW($w.Handle, 0x2B1, [IntPtr]$what, [IntPtr]::Zero) }
+function Send-Display($w, [int]$state) {
+    $mem = [Runtime.InteropServices.Marshal]::AllocHGlobal(24)
+    try {
+        [Runtime.InteropServices.Marshal]::StructureToPtr([Guid]'6fe69556-704a-47a0-8f24-c28d936fda47', $mem, $false)
+        [Runtime.InteropServices.Marshal]::WriteInt32($mem, 16, 4)
+        [Runtime.InteropServices.Marshal]::WriteInt32($mem, 20, $state)
+        [void][NotchTest.Msg]::SendMessageW($w.Handle, 0x218, [IntPtr]0x8013, $mem)
+    } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($mem) }
+}
+$script:signals = 0
+$real = New-Object Notch2.SessionSignals.Watch([System.Windows.Threading.Dispatcher]::CurrentDispatcher, [Action]{ $script:signals++ })
+Check 'registra os dois avisos, numa janela própria, sem nada ligado' @($real.LockRegistered, $real.DisplayRegistered, [NotchTest.Msg]::IsWindow($real.Handle), $real.Locked) @($true, $true, $true, $false)
+Wait-Dispatch; $real.Reset($false, $false); $script:signals = 0
+Send-Session $real 7; Wait-Dispatch
+Check 'bloqueio falso: Locked e um aviso' @($real.Locked, $script:signals) @($true, 1)
+Send-Session $real 7; Send-Session $real 5; Wait-Dispatch
+Check 'repetido ou outro evento de sessão: sem aviso' @($real.Locked, $script:signals) @($true, 1)
+Send-Session $real 8; Wait-Dispatch
+Check 'desbloqueio falso' @($real.Locked, $script:signals) @($false, 2)
+Send-Display $real 0; Wait-Dispatch
+Check 'tela apagada falsa' @($real.DisplayOff, $script:signals) @($true, 3)
+Send-Display $real 2; Wait-Dispatch
+Check 'escurecida conta como ligada' @($real.DisplayOff, $script:signals) @($false, 4)
+Check 'consulta do bloqueio responde 1, 0 ou -1' (@(-1, 0, 1) -contains [Notch2.SessionSignals.Watch]::QueryLocked()) $true
+$handle = $real.Handle; $real.Dispose(); $real.Dispose()
+Check 'Dispose destrói a janela (e pode repetir)' @([NotchTest.Msg]::IsWindow($handle), $real.LockRegistered, $real.DisplayRegistered) @($false, $false, $false)
+
+Reset-Away
+$script:sessionWatch = $null
+$win = New-Object psobject -Property @{ Dispatcher = [System.Windows.Threading.Dispatcher]::CurrentDispatcher }
+Start-SleepSignals
+$first = $script:sessionWatch; Start-SleepSignals
+Check 'Start-SleepSignals registra uma vez só' @([bool]$first, [object]::ReferenceEquals($first, $script:sessionWatch)) @($true, $true)
+Wait-Dispatch; $first.Reset($false, $false); Set-SleepSignal $false $false
+Send-Session $first 7; Wait-Dispatch
+Check 'do aviso do Windows ao nível: away' @($script:sleepLevel, $wv.Visibility) @('away', 'Hidden')
+$handle = $first.Handle; Stop-SleepSignals
+Check 'Stop-SleepSignals desfaz tudo' @($script:sessionWatch, [NotchTest.Msg]::IsWindow($handle), $signalCheckTimer.IsEnabled, $signalWakeTimer.IsEnabled) @($null, $false, $false, $false)
+
 # ---------- 10. As costuras nos outros arquivos ----------
 $windowText = [IO.File]::ReadAllText((Join-Path $HOST_DIR 'window.ps1'))
 Check 'Send-ToUi e Send-ToUiJson guardam na fila com a interface dormindo' @([regex]::Matches($windowText, 'if \(\$script:uiAsleep\) \{ Add-SleepQueue').Count) @(2)
@@ -262,6 +478,9 @@ $iEnter = $hideBody.IndexOf('Enter-UiHidden'); $iHide = $hideBody.IndexOf('ShowW
 Check 'Update-FullscreenHide: esconde o WebView2 antes de esconder a janela, mostra antes de mostrar e manda o wake depois' @(($iEnter -lt $iHide), ($iExit -lt $iShow), ($iShow -lt $iWake), $hideBody.Contains('Update-NotchSleep')) @($true, $true, $true, $true)
 $notchText = [IO.File]::ReadAllText((Join-Path $HOST_DIR 'notch2.ps1'))
 Check 'notch2.ps1: carrega o sleep.ps1 depois do api.ps1, lê o wakeAck, roteia o awake e para o wakeTimer ao fechar' @(($notchText.IndexOf("'sleep.ps1'") -gt $notchText.IndexOf("'api.ps1'")), $notchText.Contains('$script:wakeAckOn = [bool]$msg.wakeAck'), $notchText.Contains("'awake'      { Receive-UiAwake"), $notchText.Contains('$wakeTimer.Stop()')) @($true, $true, $true, $true)
+Check 'notch2.ps1: registra os sinais da tela junto das vigias e desfaz ao fechar' @(($notchText.IndexOf('Start-SleepSignals') -gt $notchText.IndexOf('New-Object Notch2.StateWatch')), $notchText.Contains('Stop-SleepSignals')) @($true, $true)
+$dockWinText = [IO.File]::ReadAllText((Join-Path $HOST_DIR 'dock-window.ps1'))
+Check 'dock-window.ps1: a janela aberta durante o sono não desenha' $dockWinText.Contains('Sync-SleepDockView') $true
 $fpsText = [IO.File]::ReadAllText((Join-Path $HOST_DIR 'fps.ps1'))
 $fpsCode = ($fpsText -split "`n" | Where-Object { $_ -notmatch '^\s*#' } | ForEach-Object { $_ -replace '\s+#.*$', '' }) -join "`n"
 Check 'fps.ps1: sem MainModule (nenhum handle no processo do jogo)' $fpsCode.Contains('MainModule') $false

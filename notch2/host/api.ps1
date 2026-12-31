@@ -307,6 +307,8 @@ function Read-ApiMicMute { try { $mic = [Notch2.Sound.Devices]::Mic(); if ($mic)
 
 # Sessão de mídia do play/pause: a que está tocando; senão a primeira ($null = nenhuma)
 function Find-ApiMediaId {
+    # Tela bloqueada ou apagada: a leitura periódica da mídia está parada (sleep.ps1), então relê antes (o celular ainda manda tocar e pausar)
+    if ([string]$script:sleepLevel -eq 'away') { Update-Media }
     $first = $null
     foreach ($id in @($script:mediaSessions.Keys | Sort-Object)) {
         if ($null -eq $first) { $first = [string]$id }

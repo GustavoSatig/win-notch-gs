@@ -245,7 +245,7 @@ function Update-ScreenState {
 . (Join-Path $PSScriptRoot 'screen-share.ps1')   # Celular: ver a tela do PC (tela.ativa, prazo, cortes; o capturador roda na ponte)
 . (Join-Path $PSScriptRoot 'input-share.ps1')    # Celular: touchpad e teclado sem ver a tela (entrada.ativa, prazo, cortes; o injetor roda na ponte)
 . (Join-Path $PSScriptRoot 'api.ps1')           # API local: comandos de fora (atalhos, KDE Connect, ponte do celular) por arquivo em api\pedidos
-. (Join-Path $PSScriptRoot 'sleep.ps1')         # Sono em jogo e tela cheia: pausa timers, esconde e suspende o WebView2 (wake/awake ao voltar)
+. (Join-Path $PSScriptRoot 'sleep.ps1')         # Sono em jogo, tela cheia e tela bloqueada ou apagada: pausa timers, esconde e suspende o WebView2 (wake/awake ao voltar)
 # Sono sem resposta ao acordar duas vezes: reinicia o host como o displayTimer (a nova instância espera esta fechar)
 $script:SleepRestart = {
     try {
@@ -453,6 +453,7 @@ $win.Add_Loaded({
         Initialize-GameAsk   # a FACEIT que já está na frente agora não pergunta (game-ask.ps1)
         # Longe do PC (sem teclado nem mouse): a vigia só avisa quando muda; o celular cria ou apaga o ausente.ativo (phone.ps1)
         $script:stateWatch.AwayChanged = [Action]{ try { Sync-PhoneAway } catch { Write-NotchLog "Celular (ausente): $($_.Exception.GetType().Name)" } }
+        Start-SleepSignals   # tela bloqueada ou apagada: o desenho para (sleep.ps1, nível away)
         # Atalho "Notch" com -Reabrir: outra instância gravou reabrir.pedido e espera esta fechar
         $script:reopenWatch = New-Object Notch2.FolderWatch($DATA, 'reabrir.pedido', $false, $win.Dispatcher, [Action]{
             if ([IO.File]::Exists($REOPEN_FLAG)) { Write-NotchLog 'Reabrir: fechando para abrir de novo'; $win.Close() }
@@ -472,6 +473,7 @@ Select-BootProfile    # o perfil certo para o monitor e a rede de agora, antes d
 Use-NotchSettings
 $win.Add_Closed({
     try { Remove-DockWindow } catch {}   # a janela do dock sai antes da principal
+    try { Stop-SleepSignals } catch {}   # tela bloqueada ou apagada: desfaz os registros e fecha a janela de mensagens (sleep.ps1)
     try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $wakeTimer.Stop(); $script:suspendCheck.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $miniPowerTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-KeyOsd; Stop-MicKey; Stop-AskKeys; Stop-GameKey; Stop-Screenshots; Stop-TrayWatch; Stop-Work; Stop-Printer; Stop-Phone; Stop-Tailscale; Stop-Vpn
     try { Stop-RemotePower 'notch fechando' } catch {}   # energia pedida pelo celular: a contagem nunca sobrevive ao notch (remote.ps1)
     try { Stop-ProfileAuto } catch {}   # perfis: para o que troca sozinho (profiles-auto.ps1)

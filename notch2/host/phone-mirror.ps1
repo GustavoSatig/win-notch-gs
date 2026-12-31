@@ -167,10 +167,12 @@ function Send-PhoneMirrorBatches($source, [bool]$reset) {
     if ($group.Count -gt 0 -or ($reset -and $first)) { Write-PhoneMirrorBatch $group.ToArray() ($reset -and $first) }
 }
 
-# O timer de 250 ms só roda com o marcador vivo (alguém olhando) e fora do sono; sem celular olhando para (a reserva de 30 s e o vigia do marcador religam)
+# O timer de 250 ms só roda com o marcador vivo (alguém olhando) e fora do sono; sem celular olhando para (a reserva de 30 s e o vigia do marcador religam).
+# Tela bloqueada ou apagada (away) não é sono para o espelho: é longe do PC que o celular é usado. Só com o Modo Jogo junto ($script:sleepLight) ele para
 function Sync-PhoneMirrorTimer {
     if (-not $script:phoneMirrorOn) { return }
-    $awake = ([string]$script:sleepLevel -eq '') -or ([string]$script:sleepLevel -eq 'awake')
+    $level = [string]$script:sleepLevel
+    $awake = ($level -eq '') -or ($level -eq 'awake') -or ($level -eq 'away' -and -not $script:sleepLight)
     if ($script:phoneMirrorLive -and $awake) { if (-not $script:phoneMirrorTimer.IsEnabled) { $script:phoneMirrorTimer.Start() } }
     elseif (-not $script:phoneMirrorLive -and $script:phoneMirrorTimer.IsEnabled) { $script:phoneMirrorTimer.Stop() }
 }
@@ -178,8 +180,17 @@ function Sync-PhoneMirrorTimer {
 # Lê o marcador, limpa lote velho, ajusta os vigias do celular e liga ou desliga o timer de 250 ms (vigia de pasta, reserva de 30 s e o próprio tique)
 function Update-PhoneMirrorState {
     if (-not $script:phoneMirrorOn) { return }
-    try { Update-PhoneMirrorLease; Clear-PhoneMirrorOld; Sync-PhoneWatches; Sync-PhoneMirrorTimer }
+    try { Update-PhoneMirrorLease; Clear-PhoneMirrorOld; Sync-PhoneWatches; Sync-PhoneMirrorTimer; Sync-PhoneMirrorSleep }
     catch { Write-NotchLog "Celular (espelho): $($_.Exception.GetType().Name)" }
+}
+
+# Alguém começou ou parou de olhar: o sono refaz a tabela (com a tela bloqueada, a mídia só roda com o celular olhando; sleep.ps1)
+$script:phoneMirrorSeen = $false
+function Sync-PhoneMirrorSleep {
+    $looking = [bool]($script:phoneMirrorOn -and $script:phoneMirrorLive)
+    if ($looking -eq $script:phoneMirrorSeen) { return }
+    $script:phoneMirrorSeen = $looking
+    if (Get-Command Update-NotchSleep -ErrorAction SilentlyContinue) { Update-NotchSleep }
 }
 
 # A cada 250 ms (só com o marcador vivo): confere o marcador (1 vez por segundo) e grava o que mudou
@@ -368,6 +379,7 @@ function Sync-PhoneMirror {
 function Stop-PhoneMirror {
     $was = $script:phoneMirrorOn
     $script:phoneMirrorOn = $false; $script:phoneMirrorLive = $false; $script:phoneMirrorEpoch = ''
+    try { Sync-PhoneMirrorSleep } catch {}
     try { $script:phoneMirrorTimer.Stop() } catch {}
     try { $script:phoneMirrorIdleTimer.Stop() } catch {}
     if ($script:phoneMirrorWatch) { try { $script:phoneMirrorWatch.Dispose() } catch {}; $script:phoneMirrorWatch = $null }

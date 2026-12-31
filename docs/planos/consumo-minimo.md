@@ -1,6 +1,6 @@
 # Desempenho › Notch e dock gastando quase nada
 
-> **Estado (29/12/2026): parcial.** Partes 1 (piscada) e 2 (gestos) na main; a 4 (celular sem tique à toa) também na main, sem ganho visível na medição. Segundos do relógio só na tomada: feito (29/12). As outras esperam os números ou resposta (§7). Base `main` em `6ddcf0d` (v0.10.2). Continua o `desempenho.md` (21/12). Frente **Desempenho**, 6 partes (âncoras CM1 a CM6). **[M]** = medido. **[C]** = o código prova. **[S]** = suposição ou estimativa. Slots de prévia: **310 a 319**. Sem resposta às perguntas do §6, vale a recomendação.
+> **Estado (29/12/2026): parcial.** Partes 1 (piscada) e 2 (gestos) na main; a 4 (celular sem tique à toa) também na main, sem ganho visível na medição. Segundos do relógio só na tomada: feito (29/12). A 6 (dormir com a tela bloqueada) na main em 31/12, falta o roteiro real; a impressora não para nesse nível, para não perder o aviso de impressão pronta. As outras esperam os números ou resposta (§7). Base `main` em `6ddcf0d` (v0.10.2). Continua o `desempenho.md` (21/12). Frente **Desempenho**, 6 partes (âncoras CM1 a CM6). **[M]** = medido. **[C]** = o código prova. **[S]** = suposição ou estimativa. Slots de prévia: **310 a 319**. Sem resposta às perguntas do §6, vale a recomendação.
 > Caminhos de interface são de `notch2/ui/src`; os de host, de `notch2/host`. Se outra fase entrar antes, vale o nome da função, não a linha.
 
 **Objetivo:** baixar o gasto do notch e do dock parados, sem tirar nada que o Gustavo veja.

@@ -16,7 +16,6 @@ Ideias soltas e o que foi recusado. Cada item só vira fase quando o Gustavo ped
 
 ## Decidido não fazer
 
-- **App Android próprio:** virou o app de navegador (PWA), que já está pronto.
 - **KDE Connect** e **acordar o PC pela rede (Wake-on-LAN):** arquivados em 16/12.
 - **Segundo monitor pelo celular.**
 - **Manter o PC acordado enquanto o Claude trabalha.**
@@ -26,5 +25,7 @@ Ideias soltas e o que foi recusado. Cada item só vira fase quando o Gustavo ped
 - **Da pesquisa de ferramentas de 22/12** ([texto](historico/pesquisa-ferramentas-22-12.md)): letra da música, histórico de cópias, espelhar o texto das notificações, buscar texto na tela (OCR), GitHub Actions e PRs, alerta de CPU alta, custo em dólar, clima, hidratação e loja de complementos, visualizador com várias faixas e janelas em mosaico (Seelen).
 
 - **Do Setupy** (`setupy.web.app`, visto em 29/12 só pelo site): papel de parede em vídeo e cartões (widgets) na área de trabalho, recusados em 29/12. O que ele quis (música em onda e disco, temas só de cores e lista "Hoje") está em [`quadro.md`](quadro.md). Não instalar no Avell: o app não tem assinatura digital.
+
+- **Do Vealo, do Orbe e do Coucou** (vistos em 01/01/2027): papel de parede, widgets, cursores, chuva e neve na tela, emuladores, cinema, vozes, equalizador e DLSS ficaram de fora. Sem decisão ainda: luzes do teclado na cor do tema, sons de chuva no foco e botão de transmitir o jogo para a TV.
 
 Referências de ferramentas vistas antes: [`historico/referencias-ferramentas.md`](historico/referencias-ferramentas.md) e [`historico/referencia-notchpixel.md`](historico/referencia-notchpixel.md).

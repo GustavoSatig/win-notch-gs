@@ -198,6 +198,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Cartão "Vai jogar?" | A FACEIT vem para a frente e o notch oferece ligar o Modo Jogo; falta testar. | 0.11.0 | 0c20ad3 | [vai jogar](planos/vai-jogar.md) |
 | Painel do Windows não é jogo | Abrir as configurações rápidas ou o calendário do Windows não faz mais o notch sumir nem soltar a tecla Win; falta testar. | próxima | 2900631 | — |
 | Calendário e avisos em peças (5 de 6) | Base da tela única de calendário, avisos e foco; nada muda na tela ainda. | próxima | 2bb3dea | [painéis do Windows](planos/paineis-do-windows.md) |
+| Iniciar: lista e ações (1 de 6) | O notch já sabe quais apps são novos e as ações do botão direito; a tela vem na parte 2. | próxima | ec0b7b7 | [painéis do Windows](planos/paineis-do-windows.md) |
 
 ## Chat, Trabalho e Impressora
 

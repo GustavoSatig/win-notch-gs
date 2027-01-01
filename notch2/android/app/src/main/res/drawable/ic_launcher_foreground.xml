@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O desenho do icon-512.png do painel, nas mesmas coordenadas (512 px), reduzido para a área segura -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.155"
+        android:scaleY="0.155"
+        android:translateX="14.32"
+        android:translateY="14.17">
+        <path
+            android:fillColor="#000000"
+            android:strokeColor="#2E894F"
+            android:strokeWidth="10"
+            android:pathData="M154,98 H358 A56,56 0 0 1 358,210 H154 A56,56 0 0 1 154,98 Z" />
+        <path
+            android:fillColor="#4ADE80"
+            android:pathData="M320,153 A18,18 0 1 0 356,153 A18,18 0 1 0 320,153 Z" />
+        <path
+            android:fillColor="#4ADE80"
+            android:pathData="M146,264 H366 A18,18 0 0 1 366,300 H146 A18,18 0 0 1 146,264 Z" />
+        <path
+            android:fillColor="#3C3C4A"
+            android:pathData="M146,325 H294 A18,18 0 0 1 294,361 H146 A18,18 0 0 1 146,325 Z" />
+        <path
+            android:fillColor="#3C3C4A"
+            android:pathData="M146,387 H335 A18,18 0 0 1 335,423 H146 A18,18 0 0 1 146,387 Z" />
+    </group>
+</vector>

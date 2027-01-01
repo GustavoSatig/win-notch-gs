@@ -43,7 +43,6 @@ export function NoticesView({ notices, now, onJoinCall, onOpenNews, onBack, wind
   // Com os Avisos abertos o host lê o texto das notificações (só enquanto a tela está aberta); só vai para a tela
   const { feed, hide, hideApp, restore, open } = useNotifFeed(windows)
   const windowsCount = feedCount(feed)
-  const reminders = useReminderList() // os que ainda vão disparar (bloco no topo, com Cancelar)
   const quiet = useQuietState()
   const shown: 'notch' | 'windows' = !windows ? 'notch' : (tab ?? (notices.length === 0 && windowsCount > 0 ? 'windows' : 'notch'))
 
@@ -93,81 +92,92 @@ export function NoticesView({ notices, now, onJoinCall, onOpenNews, onBack, wind
       <section className="card flex min-h-0 flex-1 flex-col py-2">
         {shown === 'windows' ? (
           <NotifFeedView feed={feed} filter={filter} onClearFilter={() => setFilter(null)} now={now} actions={{ hide, hideApp, restore, open }} onOpened={onClosePanel} />
-        ) : notices.length === 0 && reminders.length === 0 ? (
-          <div className="grid flex-1 place-items-center px-6 text-center text-[11.5px] leading-snug text-white/40">
-            Nenhum aviso por enquanto. Reuniões, bateria baixa, uso da IA, subagentes e lembretes aparecem aqui.
-          </div>
         ) : (
-          <ul className="notch-scroll -mr-1.5 min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-1.5">
-            {reminders.length > 0 && (
-              <li data-reminders-block>
-                <p className="px-1.5 pt-0.5 pb-0.5 text-[11px] font-semibold text-white/50">Lembretes</p>
-                <ul>
-                  {reminders.map((r) => (
-                    <li key={r.id} className="flex items-center gap-2.5 rounded-xl px-1.5 py-1">
-                      <span className="grid size-7 shrink-0 place-items-center rounded-full" style={{ background: `color-mix(in oklab, ${SOURCE_COLOR.reminder} 16%, transparent)`, color: SOURCE_COLOR.reminder }}>
-                        {r.timer ? <Timer size={14} /> : <AlarmClock size={14} />}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-white/90" title={r.text}>
-                        {r.text}
-                      </span>
-                      <span className="shrink-0 text-[10.5px] text-white/55 tabular-nums">{reminderWhen(r.at, now.getTime())}</span>
-                      <button
-                        type="button"
-                        onClick={() => removeReminder(r.id)}
-                        className="flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-semibold text-white/55 transition hover:bg-white/10 hover:text-rose-200"
-                      >
-                        Cancelar
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            )}
-            {notices.map((n) => {
-              const Icon = ICONS[n.source] ?? Bell
-              const color = n.color ?? SOURCE_COLOR[n.source] ?? '#ffffff'
-              const actions = n.actions.filter((a) => !a.until || a.until > now.getTime())
-              return (
-                <li key={n.id} className="flex items-center gap-2.5 rounded-xl px-1.5 py-1.5">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-full" style={{ background: `color-mix(in oklab, ${color} 16%, transparent)`, color }}>
-                    <Icon size={14} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline gap-2">
-                      <span className="truncate text-[12px] font-medium text-white/90" title={n.title}>
-                        {n.title}
-                      </span>
-                      {n.priority === 'high' && <span className="size-1.5 shrink-0 self-center rounded-full bg-amber-300" title="Importante" />}
-                    </span>
-                    <span className="block truncate text-[10.5px] text-white/45 tabular-nums" title={n.text}>
-                      {n.text}
-                    </span>
-                  </span>
-                  {actions.map((a) => (
-                    <button
-                      key={a.kind}
-                      type="button"
-                      onClick={() => (a.kind === 'joinCall' ? onJoinCall(a.url) : onOpenNews())}
-                      className="flex h-6 shrink-0 items-center gap-1 rounded-full bg-emerald-400/15 px-2.5 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-400/25"
-                    >
-                      {a.kind === 'joinCall' && <Video size={12} />}
-                      {a.label}
-                    </button>
-                  ))}
-                  <span className="w-[64px] shrink-0 text-right text-[10.5px] text-white/35 tabular-nums">{whenLabel(n.at, now)}</span>
-                </li>
-              )
-            })}
-          </ul>
+          <NoticesList notices={notices} now={now} onJoinCall={onJoinCall} onOpenNews={onOpenNews} />
         )}
       </section>
     </div>
   )
 }
 
+/** Conteúdo da seção "Notch": os lembretes que esperam no topo e os avisos, do mais novo para o mais velho (ou o texto de lista vazia) */
+export function NoticesList({ notices, now, onJoinCall, onOpenNews }: Pick<NoticesViewProps, 'notices' | 'now' | 'onJoinCall' | 'onOpenNews'>) {
+  const reminders = useReminderList() // os que ainda vão disparar (bloco no topo, com Cancelar)
+  if (notices.length === 0 && reminders.length === 0) {
+    return (
+      <div className="grid flex-1 place-items-center px-6 text-center text-[11.5px] leading-snug text-white/40">
+        Nenhum aviso por enquanto. Reuniões, bateria baixa, uso da IA, subagentes e lembretes aparecem aqui.
+      </div>
+    )
+  }
+  return (
+    <ul className="notch-scroll -mr-1.5 min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-1.5">
+      {reminders.length > 0 && (
+        <li data-reminders-block>
+          <p className="px-1.5 pt-0.5 pb-0.5 text-[11px] font-semibold text-white/50">Lembretes</p>
+          <ul>
+            {reminders.map((r) => (
+              <li key={r.id} className="flex items-center gap-2.5 rounded-xl px-1.5 py-1">
+                <span className="grid size-7 shrink-0 place-items-center rounded-full" style={{ background: `color-mix(in oklab, ${SOURCE_COLOR.reminder} 16%, transparent)`, color: SOURCE_COLOR.reminder }}>
+                  {r.timer ? <Timer size={14} /> : <AlarmClock size={14} />}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-white/90" title={r.text}>
+                  {r.text}
+                </span>
+                <span className="shrink-0 text-[10.5px] text-white/55 tabular-nums">{reminderWhen(r.at, now.getTime())}</span>
+                <button
+                  type="button"
+                  onClick={() => removeReminder(r.id)}
+                  className="flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-semibold text-white/55 transition hover:bg-white/10 hover:text-rose-200"
+                >
+                  Cancelar
+                </button>
+              </li>
+            ))}
+          </ul>
+        </li>
+      )}
+      {notices.map((n) => {
+        const Icon = ICONS[n.source] ?? Bell
+        const color = n.color ?? SOURCE_COLOR[n.source] ?? '#ffffff'
+        const actions = n.actions.filter((a) => !a.until || a.until > now.getTime())
+        return (
+          <li key={n.id} className="flex items-center gap-2.5 rounded-xl px-1.5 py-1.5">
+            <span className="grid size-7 shrink-0 place-items-center rounded-full" style={{ background: `color-mix(in oklab, ${color} 16%, transparent)`, color }}>
+              <Icon size={14} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline gap-2">
+                <span className="truncate text-[12px] font-medium text-white/90" title={n.title}>
+                  {n.title}
+                </span>
+                {n.priority === 'high' && <span className="size-1.5 shrink-0 self-center rounded-full bg-amber-300" title="Importante" />}
+              </span>
+              <span className="block truncate text-[10.5px] text-white/45 tabular-nums" title={n.text}>
+                {n.text}
+              </span>
+            </span>
+            {actions.map((a) => (
+              <button
+                key={a.kind}
+                type="button"
+                onClick={() => (a.kind === 'joinCall' ? onJoinCall(a.url) : onOpenNews())}
+                className="flex h-6 shrink-0 items-center gap-1 rounded-full bg-emerald-400/15 px-2.5 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-400/25"
+              >
+                {a.kind === 'joinCall' && <Video size={12} />}
+                {a.label}
+              </button>
+            ))}
+            <span className="w-[64px] shrink-0 text-right text-[10.5px] text-white/35 tabular-nums">{whenLabel(n.at, now)}</span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 /** Silêncio por 1 hora, no cabeçalho dos Avisos. Ligado: "até 15:40" (ou "Até eu desligar"), "Até eu desligar" e "Desligar". Vale só para o notch: os avisos do Windows continuam */
-function SilenceControl({ quiet }: { quiet: ReturnType<typeof useQuietState> }) {
+export function SilenceControl({ quiet }: { quiet: ReturnType<typeof useQuietState> }) {
   const manual = quiet.reasons.includes('manual')
   const other = !manual && quiet.reason ? REASON_LABEL[quiet.reason] : null
   const pill = 'flex h-6 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition'

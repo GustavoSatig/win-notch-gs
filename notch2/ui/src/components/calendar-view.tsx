@@ -5,6 +5,7 @@ import type { AgendaActions, AgendaBetween } from '../hooks/use-agenda'
 import { dayKey } from '../lib/ical'
 import { fetchedLabel, type AgendaEvent, type AgendaState } from '../lib/agenda'
 import { holidayOf } from '../lib/holidays'
+import { addDays, DAY_MS, GRID_DAYS, gridStartOf, monthGrid, startOfDay, touchesDay } from '../lib/calendar-month'
 import { AgendaForm, AgendaList, ErrorLine } from './agenda-manager'
 
 interface CalendarViewProps {
@@ -20,22 +21,10 @@ interface CalendarViewProps {
 type Side = { kind: 'day' } | { kind: 'list' } | { kind: 'add' } | { kind: 'edit'; id: string }
 
 const WEEKDAYS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
-const DAY_MS = 86_400_000
 const MAX_DOTS = 8
 
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
-const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const hm = (d: Date) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-
-// Evento encosta no dia (os de dia inteiro terminam à meia-noite do dia seguinte)
-const touchesDay = (e: AgendaEvent, day: Date) => {
-  const a = day.getTime()
-  const b = a + DAY_MS
-  const s = e.start.getTime()
-  const end = e.end.getTime()
-  return s < b && (end > a || (end === s && s >= a))
-}
 
 // Tela "Agenda": mês à esquerda (feriados em vermelho, um pontinho por agenda com evento no dia), eventos do dia à direita
 export function CalendarView({ agenda, between, actions, onBack, onTyping }: CalendarViewProps) {
@@ -50,11 +39,10 @@ export function CalendarView({ agenda, between, actions, onBack, onTyping }: Cal
   useEffect(() => actions.request(), [actions])
 
   // Grade de 6 semanas começando no domingo
-  const gridStart = useMemo(() => addDays(month, -month.getDay()), [month])
-  const days = useMemo(() => Array.from({ length: 42 }, (_, i) => addDays(gridStart, i)), [gridStart])
-  const monthEvents = useMemo(() => between(gridStart, addDays(gridStart, 42)), [between, gridStart])
+  const gridStart = useMemo(() => gridStartOf(month), [month])
+  const monthEvents = useMemo(() => between(gridStart, addDays(gridStart, GRID_DAYS)), [between, gridStart])
   const selectedEvents = useMemo(() => {
-    const inGrid = selected >= gridStart && selected < addDays(gridStart, 42)
+    const inGrid = selected >= gridStart && selected < addDays(gridStart, GRID_DAYS)
     const list = inGrid ? monthEvents : between(selected, addDays(selected, 1))
     return list.filter((e) => touchesDay(e, selected))
   }, [between, monthEvents, gridStart, selected])
@@ -143,53 +131,61 @@ export function CalendarView({ agenda, between, actions, onBack, onTyping }: Cal
       </div>
 
       <div className="grid min-h-0 flex-1 grid-cols-[1.15fr_1fr] gap-3">
-        <section className="card flex min-h-0 min-w-0 flex-col px-3 py-2.5">
-          <div className="grid grid-cols-7 pb-0.5">
-            {WEEKDAYS.map((w, i) => (
-              <span key={i} className={`text-center text-[10px] font-semibold ${i === 0 ? 'text-rose-300/50' : 'text-white/30'}`}>
-                {w}
-              </span>
-            ))}
-          </div>
-          <div className="grid min-h-0 flex-1 grid-cols-7 grid-rows-6">
-            {days.map((d) => {
-              const key = dayKey(d)
-              const holiday = holidayOf(d)
-              // Uma cor por agenda com evento no dia (na ordem das agendas)
-              const colors = [...new Set(monthEvents.filter((e) => touchesDay(e, d)).map((e) => e.color))].slice(0, MAX_DOTS)
-              const outside = d.getMonth() !== month.getMonth()
-              const isToday = key === dayKey(today)
-              const isSelected = key === dayKey(selected)
-              const red = Boolean(holiday) || d.getDay() === 0
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => pick(d)}
-                  title={holiday}
-                  className={`flex flex-col items-center justify-center gap-[3px] rounded-lg transition ${isSelected && !isToday ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]'}`}
-                >
-                  <span
-                    className={`grid size-[21px] place-items-center rounded-full text-[11.5px] font-semibold tabular-nums ${
-                      isToday ? 'bg-white text-black' : outside ? (red ? 'text-rose-300/30' : 'text-white/20') : red ? 'text-rose-300' : 'text-white/80'
-                    }`}
-                  >
-                    {d.getDate()}
-                  </span>
-                  <span className="flex h-[3px] gap-[2px]">
-                    {colors.map((color) => (
-                      <span key={color} className="size-[3px] rounded-full" style={{ background: color, opacity: outside ? 0.3 : 1 }} />
-                    ))}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </section>
+        <MonthGrid month={month} today={today} selected={selected} events={monthEvents} onPick={pick} />
 
         <section className="card flex min-h-0 min-w-0 flex-col py-3">{content}</section>
       </div>
     </div>
+  )
+}
+
+/** O mês: dias da semana e as 6 semanas (feriados em vermelho, um pontinho por agenda com evento no dia) */
+export function MonthGrid({ month, today, selected, events, onPick }: { month: Date; today: Date; selected: Date; events: AgendaEvent[]; onPick: (day: Date) => void }) {
+  const days = useMemo(() => monthGrid(month), [month])
+  return (
+    <section className="card flex min-h-0 min-w-0 flex-col px-3 py-2.5">
+      <div className="grid grid-cols-7 pb-0.5">
+        {WEEKDAYS.map((w, i) => (
+          <span key={i} className={`text-center text-[10px] font-semibold ${i === 0 ? 'text-rose-300/50' : 'text-white/30'}`}>
+            {w}
+          </span>
+        ))}
+      </div>
+      <div className="grid min-h-0 flex-1 grid-cols-7 grid-rows-6">
+        {days.map((d) => {
+          const key = dayKey(d)
+          const holiday = holidayOf(d)
+          // Uma cor por agenda com evento no dia (na ordem das agendas)
+          const colors = [...new Set(events.filter((e) => touchesDay(e, d)).map((e) => e.color))].slice(0, MAX_DOTS)
+          const outside = d.getMonth() !== month.getMonth()
+          const isToday = key === dayKey(today)
+          const isSelected = key === dayKey(selected)
+          const red = Boolean(holiday) || d.getDay() === 0
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => onPick(d)}
+              title={holiday}
+              className={`flex flex-col items-center justify-center gap-[3px] rounded-lg transition ${isSelected && !isToday ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]'}`}
+            >
+              <span
+                className={`grid size-[21px] place-items-center rounded-full text-[11.5px] font-semibold tabular-nums ${
+                  isToday ? 'bg-white text-black' : outside ? (red ? 'text-rose-300/30' : 'text-white/20') : red ? 'text-rose-300' : 'text-white/80'
+                }`}
+              >
+                {d.getDate()}
+              </span>
+              <span className="flex h-[3px] gap-[2px]">
+                {colors.map((color) => (
+                  <span key={color} className="size-[3px] rounded-full" style={{ background: color, opacity: outside ? 0.3 : 1 }} />
+                ))}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </section>
   )
 }
 
@@ -207,7 +203,7 @@ function IconButton({ title, onClick, children }: { title: string; onClick: () =
 }
 
 // Resumo do topo: "Atualizando…", "1 agenda com erro" ou a cópia mais velha ("Atualizada há 3 min"); clicar abre a lista
-function SyncStatus({ agenda, now, onOpen }: { agenda: AgendaState; now: Date; onOpen: () => void }) {
+export function SyncStatus({ agenda, now, onOpen }: { agenda: AgendaState; now: Date; onOpen: () => void }) {
   const { calendars } = agenda
   const failed = calendars.filter((c) => c.error).length
   const oldest = calendars.map((c) => c.fetchedAt).reduce<string | null>((a, b) => (!b ? a : !a || b < a ? b : a), null)
@@ -229,7 +225,7 @@ function SyncStatus({ agenda, now, onOpen }: { agenda: AgendaState; now: Date; o
   )
 }
 
-function DayEvents({
+export function DayEvents({
   day,
   today,
   now,

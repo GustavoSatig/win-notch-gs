@@ -196,6 +196,8 @@ $DOCK_OPTIONAL_FLAGS = 'esconderSozinho', 'ampliar'
 $DOCK_OPTIONAL_UI = @{ esconderSozinho = 'autoHide'; ampliar = 'magnify' }
 $MODULE_KEYS = 'claude', 'desktop', 'midia', 'agenda', 'apps', 'acessorios', 'docker', 'agentes', 'uso', 'fila', 'ia', 'trabalho', 'impressora'   # módulos (pt)
 $MODULE_UI = @{ claude = 'claude'; desktop = 'claudeDesktop'; midia = 'media'; agenda = 'agenda'; apps = 'apps'; acessorios = 'accessories'; docker = 'docker'; agentes = 'agents'; uso = 'usage'; fila = 'queue'; ia = 'chat'; trabalho = 'work'; impressora = 'printer' }
+$PACK_KEYS = 'jogos', 'trabalho'   # pacotes (pt): para que o note serve
+$PACK_UI = @{ jogos = 'games'; trabalho = 'work' }
 
 # abrirPainel: 'passar' (ao parar o mouse) ou 'clicar'; qualquer outra coisa = passar
 function ConvertTo-OpenPanel($value) {
@@ -302,6 +304,33 @@ function ConvertTo-UiModules($modules) {
     $clean = ConvertTo-ModuleSettings $modules
     $ui = @{}
     foreach ($k in $MODULE_KEYS) { $ui[$MODULE_UI[$k]] = $clean[$k] }
+    $ui
+}
+
+# ---------- Pacotes ----------
+# pacotes (pt) <-> packs (UI): { jogos; trabalho } <-> { games; work }. Os dois ligados por padrão; só o booleano $false desliga
+
+# Config (pt) -> pacotes limpos
+function ConvertTo-PackSettings($raw) {
+    $packs = [ordered]@{}
+    foreach ($k in $PACK_KEYS) { $packs[$k] = ConvertTo-ExtraBool (Get-ExtraProp $raw $k) $true }
+    $packs
+}
+
+# UI (en: { games; work }) -> pacotes (pt); recebe a mensagem inteira (campo packs). Sem o campo, ou com valor inválido, mantém o de $kept (os pacotes salvos)
+function ConvertFrom-UiPacks($msg, $kept = $null) {
+    $ui = Get-ExtraProp $msg 'packs'
+    $saved = ConvertTo-PackSettings $kept
+    $packs = [ordered]@{}
+    foreach ($k in $PACK_KEYS) { $packs[$k] = ConvertTo-ExtraBool (Get-ExtraProp $ui $PACK_UI[$k]) $saved[$k] }
+    $packs
+}
+
+# pacotes (pt) -> UI (en)
+function ConvertTo-UiPacks($packs) {
+    $clean = ConvertTo-PackSettings $packs
+    $ui = @{}
+    foreach ($k in $PACK_KEYS) { $ui[$PACK_UI[$k]] = $clean[$k] }
     $ui
 }
 

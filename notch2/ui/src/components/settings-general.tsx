@@ -1,9 +1,9 @@
-import { CalendarClock, Coffee, Image as ImageIcon, Maximize2, MoonStar, MousePointer2, TimerReset, Volume2 } from 'lucide-react'
+import { CalendarClock, Coffee, Image as ImageIcon, Laptop, Maximize2, MoonStar, MousePointer2, TimerReset, Volume2 } from 'lucide-react'
 import { DescribedOption, Field, Segmented, SettingsTabs, type SettingsPageProps } from './settings-parts'
 import { MinuteStepper } from './minute-stepper'
 import { usePlatform, useScreenshotsCap, useVolumeStepCap } from '../hooks/use-capabilities'
 import { BREAK_RANGE, FOCUS_RANGE } from '../lib/focus-cycle'
-import type { NotchSize, OpenPanelMode } from '../lib/settings'
+import { PACK_LABEL, type NotchSize, type OpenPanelMode, type PackId, type PackSettings } from '../lib/settings'
 import type { SettingsPage } from '../lib/settings-pages'
 
 const SIZES: { id: NotchSize; label: string }[] = [
@@ -16,6 +16,31 @@ const OPEN_PANEL: { id: OpenPanelMode; label: string }[] = [
   { id: 'click', label: 'Clicar' },
 ]
 const FOCUS_STEP = 5
+const PACKS: { id: PackId; hint: string }[] = [
+  { id: 'games', hint: 'Desligado: somem o Modo Jogo, o FPS e a pergunta ao abrir a FACEIT. Em tela cheia o notch continua sumindo.' },
+  { id: 'work', hint: 'Desligado: somem a aba Trabalho, as VPNs, o Docker e o aviso de reunião. A agenda continua.' },
+]
+
+// Uso do note: uma pílula por pacote, independentes (as duas, uma ou nenhuma)
+function PackPills({ packs, onChange }: { packs: PackSettings; onChange: (packs: PackSettings) => void }) {
+  return (
+    <div className="flex gap-1">
+      {PACKS.map(({ id, hint }) => (
+        <button
+          key={id}
+          type="button"
+          role="switch"
+          aria-checked={packs[id]}
+          title={hint}
+          onClick={() => onChange({ ...packs, [id]: !packs[id] })}
+          className={`h-6.5 flex-1 rounded-full text-[12px] font-semibold transition ${packs[id] ? 'bg-white/[0.16] text-white' : 'bg-white/[0.05] text-white/45 hover:text-white/80'}`}
+        >
+          {PACK_LABEL[id]}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 // Ajustes › Geral: tamanho, como o painel abre, foco e pausa e o que liga/desliga no dia a dia (o jeito do notch fica em Modo).
 // Abas no topo do cartão da esquerda: Geral | Módulos (o aviso das teclas de volume fica em Teclado)
@@ -32,8 +57,13 @@ export function SettingsGeneral({ settings, onChange, onNavigate }: SettingsPage
         <Field icon={<Maximize2 size={15} />} label="Tamanho" settingId="general.size">
           <Segmented options={SIZES} value={settings.size} onChange={(size) => onChange({ ...settings, size })} />
         </Field>
-        <Field icon={<MousePointer2 size={15} />} label="Painel" settingId="general.openPanel">
-          <Segmented options={OPEN_PANEL} value={settings.openPanel} onChange={(openPanel) => onChange({ ...settings, openPanel })} />
+        <div title="Passar: abre ao parar o mouse no notch (no dock, no Neko). Clicar: só abre com um clique.">
+          <Field icon={<MousePointer2 size={15} />} label="Painel" settingId="general.openPanel">
+            <Segmented options={OPEN_PANEL} value={settings.openPanel} onChange={(openPanel) => onChange({ ...settings, openPanel })} />
+          </Field>
+        </div>
+        <Field icon={<Laptop size={15} />} label="Uso do note" settingId="general.packs" wide="auto">
+          <PackPills packs={settings.packs} onChange={(packs) => onChange({ ...settings, packs })} />
         </Field>
         <Field icon={<TimerReset size={15} />} label="Foco" settingId="general.focus">
           <MinuteStepper name="foco" value={settings.focusMinutes} range={FOCUS_RANGE} step={FOCUS_STEP} onChange={(focusMinutes) => onChange({ ...settings, focusMinutes })} />
@@ -41,18 +71,19 @@ export function SettingsGeneral({ settings, onChange, onNavigate }: SettingsPage
         <Field icon={<Coffee size={15} />} label="Pausa">
           <MinuteStepper name="pausa" value={settings.focusBreak} range={BREAK_RANGE} step={1} onChange={(focusBreak) => onChange({ ...settings, focusBreak })} />
         </Field>
-        <p className="px-1.5 text-[11px] leading-snug text-white/50">Passar: abre ao parar o mouse no notch (no dock, no Neko). Clicar: só abre com um clique.</p>
       </section>
 
       <section className="card flex min-h-0 min-w-0 flex-col justify-around py-2.5">
-        <DescribedOption
-          icon={<CalendarClock size={15} />}
-          label="Avisar reuniões"
-          detail="10 e 2 min antes, com “Entrar na call” (nada no Modo Jogo)."
-          settingId="general.meetings"
-          on={settings.meetingAlerts}
-          onToggle={() => onChange({ ...settings, meetingAlerts: !settings.meetingAlerts })}
-        />
+        {settings.packs.work && (
+          <DescribedOption
+            icon={<CalendarClock size={15} />}
+            label="Avisar reuniões"
+            detail="10 e 2 min antes, com “Entrar na call” (nada no Modo Jogo)."
+            settingId="general.meetings"
+            on={settings.meetingAlerts}
+            onToggle={() => onChange({ ...settings, meetingAlerts: !settings.meetingAlerts })}
+          />
+        )}
         {canScreenshots && (
           <DescribedOption
             icon={<ImageIcon size={15} />}

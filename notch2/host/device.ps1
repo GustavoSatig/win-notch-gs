@@ -464,6 +464,7 @@ function Invoke-DeviceAction($msg) {
             }
         }
         'gameMode' {
+            if ($msg.on -and -not (Test-Capability 'gameMode')) { return }   # pacote Jogos desligado (ou sem o script): não liga. Sair (on = $false) sempre vale
             if (Test-Running $script:gameProc) { return }
             $script:gameProc = Start-NoteScript $(if ($msg.on) { 'modo-jogo.ps1' } else { 'modo-normal.ps1' })
             Send-Controls

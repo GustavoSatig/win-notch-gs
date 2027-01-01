@@ -4,6 +4,7 @@ import { OptionRow } from './option-row'
 import { Field } from './settings-parts'
 import { useEscBack } from '../hooks/use-esc-back'
 import { askProfileAuto, saveProfileAuto, useProfileAuto } from '../hooks/use-profile-auto'
+import { useCan } from '../hooks/use-capabilities'
 import { hasCondition, monitorOptions, networkOptions, profileAutoStatus, whenChoice, whenSummary, type WhenOption } from '../lib/profile-auto'
 import { PROFILE_ICONS, type ProfileAutoState, type ProfileItem, type ProfilesState, type ProfileWhenChoice } from '../lib/profile-set'
 
@@ -64,11 +65,12 @@ function AutoRow({ item, auto, open, onToggle }: { item: ProfileItem; auto: Prof
 // A folha das condições: cada mudança grava na hora
 function AutoSheet({ item, auto }: { item: ProfileItem; auto: ProfileAutoState }) {
   const { when } = item
+  const canGame = useCan('gameMode') // sem o Modo Jogo (ou com o pacote Jogos desligado) a condição some; o valor salvo fica e volta ao religar
   const change = (next: Partial<ProfileWhenChoice>) => saveProfileAuto(item.id, { ...whenChoice(when), ...next }, item.fallback)
   const many = Number(when.game) + Number(when.monitor !== null) + Number(when.network !== null) > 1
   return (
     <div data-auto-sheet className="flex flex-col gap-1 pt-0.5 pb-1.5">
-      <OptionRow compact icon={<Gamepad2 size={14} />} label="Modo Jogo ligado" detail="Liga este perfil enquanto o Modo Jogo estiver ligado" on={when.game} disabled={false} onToggle={() => change({ game: !when.game })} />
+      {canGame && <OptionRow compact icon={<Gamepad2 size={14} />} label="Modo Jogo ligado" detail="Liga este perfil enquanto o Modo Jogo estiver ligado" on={when.game} disabled={false} onToggle={() => change({ game: !when.game })} />}
       <Field icon={<Monitor size={14} />} label="Monitor">
         <Choices label="Monitor" away="desligado" options={monitorOptions(when, auto)} onPick={(monitor) => change({ monitor })} />
       </Field>

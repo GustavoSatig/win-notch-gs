@@ -364,6 +364,18 @@ try {
     $null = New-Item -ItemType Directory -Path "$SETTINGS_UNDO_FILE.tmp"   # a cópia de volta não grava
     Check 'sem conseguir guardar a volta, não aplica' @((Send-Action @{ type = 'settingsImportApply'; token = $r.token; groups = $ALL }).error, (Get-Sorted (Get-Saved))) @('write', (Get-Sorted ($EMPTY | ConvertFrom-Json)))
     Check 'até aqui a pasta de dados e o PC deste teste são temporários' $DATA.StartsWith($TMP) $true
+
+    # ---------- 10. Pacote desligado não é "não existe neste PC" ----------
+    & {
+        . (Join-Path $HOST_DIR 'capabilities.ps1')   # as funções reais, só neste bloco
+        foreach ($name in @($CAPABILITY_DETECTORS.Keys)) { $CAPABILITY_DETECTORS[$name] = { $true } }
+        Open-Notch '{ "notch": { "modo": "notch", "pacotes": { "trabalho": false } } }'
+        Check 'pacote Trabalho desligado: Docker e Trabalho não contam como módulo ausente' @((Get-SettingsFileContext -Import).moduleOff | Where-Object { $_ -in 'docker', 'trabalho' }) @()
+        Check '... a capacidade continua falsa' @((Test-Capability 'docker'), (Test-Capability 'work')) @($false, $false)
+        $script:capsCache = @{}
+        $CAPABILITY_DETECTORS.docker = { $false }
+        Check '... e o que a máquina não tem segue ausente, com o pacote desligado ou não' @((Get-SettingsFileContext -Import).moduleOff | Where-Object { $_ -in 'docker', 'trabalho' }) @('docker')
+    }
 } catch {
     Write-Host "FALHA o teste parou no meio: $_`n$($_.ScriptStackTrace)"; $script:failures++
 } finally {

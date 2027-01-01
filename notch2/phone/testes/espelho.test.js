@@ -186,6 +186,10 @@ test('relay: 30 pedidos em 10 s por aparelho, o 31º dá 429', () => {
   fs.rmSync(base, { recursive: true, force: true });
 });
 
+test('mirror: os pacotes do tipo do note vão ao celular (só leitura), como booleanos', () => {
+  assert.deepEqual(sanitize({ type: 'notchConfig', packs: { games: false, work: true } }).packs, { games: false, work: true });
+});
+
 test('mirror: sanitize corta, tira chaves e só deixa passar a lista; notchConfig só com as chaves do celular', () => {
   assert.equal(sanitize({ type: 'dock', apps: [] }), null);
   assert.equal(sanitize({ type: 'image', key: 'a b', data: PNG }), null);

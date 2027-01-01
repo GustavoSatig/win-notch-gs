@@ -30,6 +30,7 @@ function Test-AnticheatBlock {
 
 # Abre a sessão de eventos (devolve $true se está aberta)
 function Start-FpsMeter {
+    if ((Get-Command Test-PackOn -ErrorAction SilentlyContinue) -and -not (Test-PackOn 'jogos')) { return $false }   # pacote Jogos desligado: nenhuma sessão de eventos
     if ($script:fpsMeter) { return $true }
     if ($script:fpsDenied -or -not ('Notch2.FpsMeter' -as [type])) { return $false }
     try { $script:fpsMeter = New-Object Notch2.FpsMeter; return $true }
@@ -50,7 +51,11 @@ function Stop-FpsMeter {
 
 # Liga/desliga o FPS ao vivo e fecha a sessão quando ninguém usa
 function Update-FpsNeed {
-    $live = $script:gameOn -and (Test-SurfaceItemOn 'fps') -and -not $script:fullscreen -and -not (Test-AnticheatBlock)
+    # Pacote Jogos (capabilities.ps1; sem a função, num teste só deste arquivo, vale ligado). Desligado no meio de uma partida: larga a medição, sem resumo.
+    # O $script:fsGame não muda: a tela cheia e o sono não dependem do pacote
+    $games = -not (Get-Command Test-PackOn -ErrorAction SilentlyContinue) -or (Test-PackOn 'jogos')
+    if (-not $games -and $script:fpsRun) { $gameGpuTimer.Stop(); $script:fpsRun = $null }
+    $live = $games -and $script:gameOn -and (Test-SurfaceItemOn 'fps') -and -not $script:fullscreen -and -not (Test-AnticheatBlock)
     if ($live -and (Start-FpsMeter)) { $fpsTimer.Start() }
     else {
         $fpsTimer.Stop()

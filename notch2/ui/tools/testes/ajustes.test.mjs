@@ -194,7 +194,7 @@ test('página Dock: sem a capacidade dock a página some e a busca não leva a e
 
 test('página Dock: as chaves salvas continuam as mesmas (nada renomeado nas configurações)', () => {
   const settings = normalizeSettings({})
-  assert.deepEqual(Object.keys(settings), ['size', 'layout', 'variant', 'thin', 'openPanel', 'closed', 'sound', 'keyOsd', 'wheelVolume', 'mic', 'askKeys', 'screenshotCard', 'focusMinutes', 'focusBreak', 'quiet', 'hideTaskbar', 'desktopClick', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'usageAccounts', 'usageAutoRefresh', 'neko', 'dock', 'winKey', 'modules', 'phone', 'api', 'shortcuts', 'style', 'look', 'control', 'buttonApps', 'surfaceItems'])
+  assert.deepEqual(Object.keys(settings), ['size', 'layout', 'variant', 'thin', 'openPanel', 'closed', 'sound', 'keyOsd', 'wheelVolume', 'mic', 'askKeys', 'screenshotCard', 'focusMinutes', 'focusBreak', 'quiet', 'hideTaskbar', 'desktopClick', 'meetingAlerts', 'autoQueue', 'usageAlerts', 'usageAccounts', 'usageAutoRefresh', 'neko', 'dock', 'winKey', 'modules', 'packs', 'phone', 'api', 'shortcuts', 'style', 'look', 'control', 'buttonApps', 'surfaceItems'])
   assert.deepEqual(Object.keys(settings.dock), ['openApps', 'reserve', 'reserveNeko', 'status', 'date', 'thumbnails', 'notifications', 'openFirst', 'tray', 'trayMenu', 'edge', 'autoHide', 'magnify', 'browserTabs'])
 })
 
@@ -213,7 +213,7 @@ test('aviso das teclas de volume: sai de Geral e vira keys.volume em Teclado; a 
   assert.equal(firstResult('volume', [], (c) => c !== 'keyOsd' && c !== 'volumeStep')?.id, 'dock.status')
   // a página Geral ficou com os ajustes do dia a dia
   const general = SETTING_IDS.filter((id) => id.startsWith('general.'))
-  assert.deepEqual(general, ['general.size', 'general.openPanel', 'general.focus', 'general.meetings', 'general.screenshots', 'general.wheelVolume', 'general.windowsFocus'])
+  assert.deepEqual(general, ['general.size', 'general.openPanel', 'general.packs', 'general.focus', 'general.meetings', 'general.screenshots', 'general.wheelVolume', 'general.windowsFocus'])
 })
 
 test('foco, pausa e Foco do Windows: faixas, padrão de quem não tem a chave e a linha que some no Linux', () => {

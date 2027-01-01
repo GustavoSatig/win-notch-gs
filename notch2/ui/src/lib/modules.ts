@@ -1,6 +1,6 @@
 import { Bot, Briefcase, CalendarDays, Container, Gauge, LayoutGrid, ListOrdered, MessagesSquare, Monitor, Music, BatteryCharging, Printer, Workflow, type LucideIcon } from 'lucide-react'
 import { can, type Capabilities, type Capability } from './capabilities'
-import type { ModuleId, ModuleSettings } from './settings'
+import { PACK_LABEL, type ModuleId, type ModuleSettings, type PackId, type PackSettings } from './settings'
 
 // Módulos: partes inteiras do notch que dá para desligar (Ajustes › Módulos).
 // Módulo ligado = ligado nos Ajustes E com a capacidade de que depende (se depender de alguma) disponível nesta máquina.
@@ -17,6 +17,8 @@ export interface ModuleInfo {
   capability?: Capability
   /** por que está indisponível (quando a capacidade falta) */
   missing?: string
+  /** pacote de uso que segura a capacidade dele (Ajustes › Geral) */
+  pack?: PackId
 }
 
 export const MODULES: ModuleInfo[] = [
@@ -72,6 +74,7 @@ export const MODULES: ModuleInfo[] = [
     off: 'Desligado: some a entrada do Docker na aba Controle e o notch não consulta mais o docker.exe.',
     capability: 'docker',
     missing: 'o Docker não está instalado',
+    pack: 'work',
   },
   {
     id: 'agents',
@@ -111,6 +114,7 @@ export const MODULES: ModuleInfo[] = [
     off: 'Desligado: some a aba Trabalho e o notch para de consultar o serviço do trabalho (nada roda em segundo plano).',
     capability: 'work',
     missing: 'sem configuração do trabalho neste computador',
+    pack: 'work',
   },
   {
     id: 'printer',
@@ -145,6 +149,12 @@ export const ALL_MODULES_ON: ActiveModules = {
 /** O módulo existe nesta máquina? (a capacidade de que depende está disponível) */
 export function moduleAvailable(info: ModuleInfo, capabilities: Capabilities): boolean {
   return !info.capability || can(capabilities, info.capability)
+}
+
+/** Por que o módulo está indisponível: o pacote dele desligado ou, senão, o que falta nesta máquina (undefined = sem texto próprio) */
+export function missingReason(info: ModuleInfo, packs: PackSettings): string | undefined {
+  if (info.pack && !packs[info.pack]) return `o pacote ${PACK_LABEL[info.pack]} está desligado (Ajustes › Geral)`
+  return info.missing
 }
 
 /** Ligado nos Ajustes E disponível nesta máquina */

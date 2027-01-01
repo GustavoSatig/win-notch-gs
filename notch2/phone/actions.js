@@ -155,6 +155,7 @@ function normalizePcState(raw) {
     powerMode: POWER_MODES.includes(r.energia) ? r.energia : null,
     avell: av ? { mode: AVELL_MODES.includes(av.modo) ? av.modo : null, busy: av.ocupado === true } : null,
     gameBusy: r.jogoOcupado === true,
+    canGame: r.podeJogar !== false, // pacote Jogos desligado (ou máquina sem Modo Jogo); ausente (host antigo) = pode
     pendingPower: normalizePendingPower(r.energiaPendente),
     shortcut: normalizeShortcutState(r.atalho), // atalho do celular rodando agora (ou terminado há pouco): id, passo, total, erro
     screen: { enabled: r.verTela === true, count: int(r.telas, 1, 4) ?? 1, control: r.verTela === true && r.controlarTela === true }, // ver e controlar a tela do PC (screen.js): ajustes ligados e quantas telas

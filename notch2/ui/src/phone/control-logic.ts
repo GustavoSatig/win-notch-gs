@@ -25,6 +25,8 @@ export interface PcState {
   avell: { mode: AvellMode | null; busy: boolean } | null
   /** o script do Modo Jogo está rodando agora */
   gameBusy: boolean
+  /** o PC pode ligar o Modo Jogo (capacidade gameMode; falsa com o pacote Jogos desligado). Campo ausente = pode */
+  canGame: boolean
   /** contagem de 15 s de suspender, reiniciar, desligar ou sair em andamento no PC (o `until` é ISO UTC); null = nenhuma */
   pendingPower: PendingPower | null
   /** "Ver a tela": o ajuste do PC está ligado e quantas telas ele tem (screen-logic.ts) */
@@ -92,6 +94,7 @@ function parsePcState(raw: unknown): PcState | null {
     powerMode: typeof r.powerMode === 'string' && POWER_MODES.includes(r.powerMode) ? (r.powerMode as PowerMode) : null,
     avell: av ? { mode: typeof av.mode === 'string' && AVELL_MODES.includes(av.mode) ? (av.mode as AvellMode) : null, busy: av.busy === true } : null,
     gameBusy: r.gameBusy === true,
+    canGame: r.canGame !== false,
     pendingPower: parsePendingPower(r.pendingPower),
     screen: parseScreenInfo(r.screen),
     shortcut: parseShortcutProgress(r.shortcut),

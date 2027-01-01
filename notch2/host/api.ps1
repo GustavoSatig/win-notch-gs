@@ -210,6 +210,7 @@ function ConvertTo-ApiMessage([string]$acao, $valor, $ctx) {
         }
         'notch.reopen' { return & $ui @{ type = 'maintenance'; action = 'restart' } $true }
         'game.on' {
+            if ($ctx.gameOff) { return New-ApiRefusal 'modulo' }   # pacote Jogos desligado (ou sem o script do Modo Jogo)
             if ($ctx.gameBusy) { return New-ApiRefusal 'falhou' }
             return & $ui @{ type = 'gameMode'; on = $true }
         }
@@ -219,6 +220,7 @@ function ConvertTo-ApiMessage([string]$acao, $valor, $ctx) {
             return & $ui @{ type = 'gameMode'; on = $false }
         }
         'game.toggle' {
+            if ($ctx.gameOff -and -not $ctx.gameOn) { return New-ApiRefusal 'modulo' }   # só ligar é recusado; sair sempre vale
             if ($ctx.gameBusy) { return New-ApiRefusal 'falhou' }
             return & $ui @{ type = 'gameMode'; on = (-not $ctx.gameOn) }
         }
@@ -358,6 +360,7 @@ function Read-ApiState {
         volume = (Read-ApiVolume); mudo = (Read-ApiMute); microfoneMudo = $mic
         energia = (Read-ApiPowerMode); avell = $avell
         jogoOcupado = [bool](Test-Running $script:gameProc)
+        podeJogar = [bool](Test-Capability 'gameMode')   # falso = pacote Jogos desligado ou sem Modo Jogo: o celular esconde o botão de ligar
         energiaPendente = (Get-RemotePowerPending)   # contagem de energia pedida pelo celular: @{ acao; ate } ou $null (remote.ps1)
         telas = $(if (Get-Command Get-ScreenCount -ErrorAction SilentlyContinue) { Get-ScreenCount } else { 1 })   # ver a tela pelo celular (screen-share.ps1): quantas telas...
         verTela = $(if (Get-Command Test-ScreenShareEnabled -ErrorAction SilentlyContinue) { [bool](Test-ScreenShareEnabled) } else { $false })   # ... e se o ajuste está ligado
@@ -371,10 +374,10 @@ function Read-ApiState {
 function Get-ApiContext([string]$acao) {
     $ctx = @{
         uiReady = [bool]$script:uiReady; fullscreen = [bool]$script:fullscreen; gameOn = [bool]$script:gameOn
-        appsOn = [bool](Test-ModuleOn 'apps'); gameBusy = $false; avell = $false; avellBusy = $false
+        appsOn = [bool](Test-ModuleOn 'apps'); gameBusy = $false; gameOff = $false; avell = $false; avellBusy = $false
         mediaOff = $false; mediaId = $null; muted = $null; micMuted = $null; state = $null; tailscale = $false; origem = $null
     }
-    if ($acao -like 'game.*') { $ctx.gameBusy = [bool](Test-Running $script:gameProc) }
+    if ($acao -like 'game.*') { $ctx.gameBusy = [bool](Test-Running $script:gameProc); $ctx.gameOff = -not (Test-Capability 'gameMode') }
     elseif ($acao -like 'avell.*') { $ctx.avell = [bool]$HAS_AVELL -and [bool](Test-Capability 'avell'); $ctx.avellBusy = [bool](Test-Running $script:avellProc) }
     elseif ($acao -like 'media.*') { if (Test-ModuleOn 'midia') { $ctx.mediaId = Find-ApiMediaId } else { $ctx.mediaOff = $true } }
     elseif ($acao -eq 'sound.muteToggle') { $ctx.muted = Read-ApiMute }

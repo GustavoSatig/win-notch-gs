@@ -425,7 +425,7 @@ export function Notch() {
     limitBack.dismiss()
     dismissLevel()
   }
-  const { alert: meetingAlert, dismiss: dismissMeeting } = useMeetingAlerts(agendaBetween, settings.meetingAlerts && active.agenda, game)
+  const { alert: meetingAlert, dismiss: dismissMeeting } = useMeetingAlerts(agendaBetween, settings.meetingAlerts && settings.packs.work && active.agenda, game)
   const reminders = useReminders(game, taskReminders) // lembretes com soneca (> lembrar 15m ...): um timer só, cartão de 60 s
   const { notices, unread } = useNotices()
   const miniSystem = useMiniSystem()
@@ -649,7 +649,7 @@ export function Notch() {
   const questionCap = docked ? DOCK_QUESTION_MAX_H : QUESTION_MAX_H // o plano e a pergunta rolam dentro deste teto
   const questionH = ask?.plan ? Math.min(questionCap, questionMeasured || planPeekHeightGuess(ask.plan, questionCap)) : ask?.questions ? Math.min(questionCap, questionMeasured || questionPeekHeight(ask.questions)) : 0
   const powerOpts = useMemo(() => powerOptions(capabilities), [capabilities]) // Hibernar e a contagem de 10 s dependem do host
-  const menuW = quickMenuWidth({ multipleScreens: screens.multiple, moved: placement.moved, canLayout, canGame })
+  const menuW = quickMenuWidth({ multipleScreens: screens.multiple, moved: placement.moved, canLayout, canGame: canGame || game })
   // Prévia: o tamanho vem da janela de agora (P, M ou G mudam o zoom e, com ele, a largura e a altura em px de CSS)
   const peekTabsShown = peekApp !== undefined && peekTabs.length > 0 && peekTabsFit(peekApp, thumbsOn, view(cardWin)) // sem espaço na largura (4 blocos em M, 3 em G), a prévia fica como hoje
   const peekSize = peekApp ? dockPeekSize(peekApp, thumbsOn, view(cardWin), peekTabsShown) : null

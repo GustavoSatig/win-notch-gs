@@ -16,7 +16,7 @@ import { TEMPLATE_LABEL, UNDO_MS, applyPatch, inversePatch, profilePatch, type P
 import { PROFILE_ICONS, activeProfile } from '../lib/profile-set'
 import type { SettingsPage } from '../lib/settings-pages'
 import { SURFACE_ITEMS, type ItemId } from '../lib/surface-items'
-import type { Layout, LayoutMode, NotchSettings } from '../lib/settings'
+import type { Layout, LayoutMode, NotchSettings, PackSettings } from '../lib/settings'
 
 // Perto da borda da lista (px) o arrasto rola a lista, e quanto rola a cada movimento do mouse
 const EDGE_SCROLL = 22
@@ -57,8 +57,9 @@ interface MenuState {
   top: number
 }
 
-const lockText = (lock: Lock, label: string): string => {
+const lockText = (lock: Lock, label: string, packs: PackSettings): string => {
   if (lock.kind === 'module') return `${label}: o módulo ${MODULES.find((m) => m.id === lock.module)?.label ?? lock.module} está desligado (Geral › Módulos)`
+  if (lock.cap === 'fps' && !packs.games) return `${label}: o pacote Jogos está desligado (Ajustes › Geral)`
   return lock.cap === 'fps' ? `${label}: sem a leitura de FPS neste Windows` : `${label}: este computador não tem este recurso`
 }
 const suppressText = (by: 'status' | 'time'): string => (by === 'status' ? 'Escondida: os ícones de status já mostram a bateria' : 'Escondida: a data só aparece junto da hora')
@@ -365,7 +366,7 @@ export function SettingsItems({ settings, onChange, onNavigate, onTyping }: Sett
                     label={def.label}
                     icon={def.icon}
                     on={row !== 'out'}
-                    locked={lock ? lockText(lock, def.label) : null}
+                    locked={lock ? lockText(lock, def.label, settings.packs) : null}
                     note={by ? suppressText(by) : null}
                     settingId={ITEM_SETTING[id]}
                     menuOpen={menu?.id === id && menu.row === row}
@@ -397,7 +398,7 @@ export function SettingsItems({ settings, onChange, onNavigate, onTyping }: Sett
           <ul className="shrink-0 px-1 text-[10.5px] leading-snug text-amber-200/60" data-item-locks>
             {lockedChips.map((id) => {
               const lock = avail.lock(id)
-              return lock ? <li key={id}>{lockText(lock, SURFACE_ITEMS[id].label)}</li> : null
+              return lock ? <li key={id}>{lockText(lock, SURFACE_ITEMS[id].label, settings.packs)}</li> : null
             })}
           </ul>
         )}

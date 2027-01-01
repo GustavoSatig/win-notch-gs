@@ -54,6 +54,7 @@ export const SETTING_IDS = [
   // Geral
   'general.size',
   'general.openPanel',
+  'general.packs',
   'general.focus',
   'general.meetings',
   'general.screenshots',

@@ -534,6 +534,8 @@ export interface RawApiState {
   energia: 'efficiency' | 'balanced' | 'performance' | 'custom' | null
   avell: { modo: 'Office' | 'Balance' | 'Turbo' | null; ocupado: boolean } | null
   jogoOcupado: boolean
+  /** o PC pode ligar o Modo Jogo (capacidade `gameMode`; falsa com o pacote Jogos desligado). Ausente (host antigo) = pode */
+  podeJogar?: boolean
   /** contagem de 15 s de energia pedida pelo celular em andamento (`ate` em ISO UTC); `null` = nenhuma */
   energiaPendente?: { acao: 'sleep' | 'restart' | 'shutdown' | 'signout'; ate: string } | null
 }

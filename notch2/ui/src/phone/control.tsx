@@ -208,41 +208,44 @@ export function PcControl({ note, pcData, onRefresh, pcName, gameMode, notchAliv
             </div>
           </Section>
 
-          <Section title="Modo Jogo">
-            {confirmGame ? (
-              <div className="flex flex-col gap-2">
-                <p className="text-sm text-amber-200">Ligar o Modo Jogo fecha apps e muda o PC para jogar. Ligar mesmo?</p>
+          {/* Sem a capacidade (pacote Jogos desligado) a seção some; ligado por fora, fica só o botão de desligar */}
+          {!(pc?.canGame === false && !gameMode) && (
+            <Section title="Modo Jogo">
+              {confirmGame ? (
+                <div className="flex flex-col gap-2">
+                  <p className="text-sm text-amber-200">Ligar o Modo Jogo fecha apps e muda o PC para jogar. Ligar mesmo?</p>
+                  <div className="flex gap-2">
+                    <button type="button" disabled={locked} onClick={() => setConfirmGame(false)} className={BTN}>
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={locked}
+                      onClick={() => {
+                        setConfirmGame(false)
+                        void run('game', { action: 'game.on', confirm: true }, 'Modo Jogo ligando…')
+                      }}
+                      className="flex h-12 min-w-0 flex-1 items-center justify-center rounded-xl bg-amber-400 px-2 text-sm font-semibold text-black transition active:scale-[0.97] disabled:opacity-40"
+                    >
+                      Ligar
+                    </button>
+                  </div>
+                </div>
+              ) : gameMode ? (
                 <div className="flex gap-2">
-                  <button type="button" disabled={locked} onClick={() => setConfirmGame(false)} className={BTN}>
-                    Cancelar
-                  </button>
-                  <button
-                    type="button"
-                    disabled={locked}
-                    onClick={() => {
-                      setConfirmGame(false)
-                      void run('game', { action: 'game.on', confirm: true }, 'Modo Jogo ligando…')
-                    }}
-                    className="flex h-12 min-w-0 flex-1 items-center justify-center rounded-xl bg-amber-400 px-2 text-sm font-semibold text-black transition active:scale-[0.97] disabled:opacity-40"
-                  >
-                    Ligar
+                  <button type="button" disabled={locked || problem !== null || pc?.gameBusy === true} onClick={() => void run('game', { action: 'game.off' }, 'Modo Jogo desligando…')} className={BTN_ON}>
+                    {pc?.gameBusy ? 'Trabalhando…' : 'Modo Jogo ligado: desligar'}
                   </button>
                 </div>
-              </div>
-            ) : gameMode ? (
-              <div className="flex gap-2">
-                <button type="button" disabled={locked || problem !== null || pc?.gameBusy === true} onClick={() => void run('game', { action: 'game.off' }, 'Modo Jogo desligando…')} className={BTN_ON}>
-                  {pc?.gameBusy ? 'Trabalhando…' : 'Modo Jogo ligado: desligar'}
-                </button>
-              </div>
-            ) : (
-              <div className="flex gap-2">
-                <button type="button" disabled={locked || problem !== null || pc?.gameBusy === true} onClick={() => setConfirmGame(true)} className={BTN}>
-                  {pc?.gameBusy ? 'Trabalhando…' : 'Ligar Modo Jogo'}
-                </button>
-              </div>
-            )}
-          </Section>
+              ) : (
+                <div className="flex gap-2">
+                  <button type="button" disabled={locked || problem !== null || pc?.gameBusy === true} onClick={() => setConfirmGame(true)} className={BTN}>
+                    {pc?.gameBusy ? 'Trabalhando…' : 'Ligar Modo Jogo'}
+                  </button>
+                </div>
+              )}
+            </Section>
+          )}
 
           <Section title={avell ? 'Perfil da Avell' : 'Modo de energia'}>
             {avell ? (

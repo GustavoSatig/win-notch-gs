@@ -647,6 +647,15 @@ $countSrc = (([IO.File]::ReadAllText((Join-Path $HOST_DIR 'vpn.ps1')) -split 'fu
 Check 'vpn.ps1: a contagem não abre processo de outro (só placas do .NET)' ($countSrc -match 'GetProcess|ProcCmd|procPids|procCmd') $false
 $script:fakeNics = @(); Reset-Count
 
+# pacote Trabalho desligado (capabilities.ps1): nada é lido
+$script:notchSettings = [ordered]@{ pacotes = [ordered]@{ jogos = $true; trabalho = $false } }
+Reset-Count; $script:fakeNics = Get-Probe 'Up'
+$c = Get-VpnActiveCount -Force
+Check 'pacote Trabalho desligado: contagem 0 sem ler as placas' @($c.count, @($c.labels).Count, $script:nicCalls) @(0, 0, 0)
+Send-VpnGameNotice
+Check '... e o aviso do Modo Jogo não sai' $script:sent.Count 0
+$script:notchSettings = $null; $script:fakeNics = @(); Reset-Count
+
 # C# real (só leitura do próprio processo): a mesma chamada que o notch faz no openvpn.exe
 $ownCmd = [Notch2.Vpn.ProcCmd]::Read($PID)
 Check 'ProcCmd.Read no próprio processo: devolve a linha de comando dele' @(($ownCmd -is [string]), ($ownCmd -match 'powershell')) @($true, $true)

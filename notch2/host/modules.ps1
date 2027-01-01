@@ -4,8 +4,9 @@
 # Desligado: o host para o vigia ou o timer dele, para de ler os arquivos e a interface esconde as telas.
 # Tudo ligado = o mesmo comportamento de antes dos módulos.
 # $script:uiReady (a interface mandou ready) é declarado em winkey.ps1
-# Usa: $script:notchSettings, $MODULE_KEYS (settings-extra.ps1), $MODULE_CAPABILITY e Test-Capability (capabilities.ps1), Send-ToUi
+# Usa: $script:notchSettings, $MODULE_KEYS (settings-extra.ps1), $MODULE_CAPABILITY, Test-Capability, Test-PackOn e Send-Capabilities (capabilities.ps1), Send-ToUi
 #      e os timers e vigias de cada parte (claude, mídia, agenda, apps, bateria, docker, agentes, uso, fila, chat, trabalho, impressora)
+# Pacotes: Invoke-DeviceAction e $GAME_FLAG (device.ps1), Sync-GameKey, Sync-GameAsk, Stop-Vpn, Start-VpnDropWatch e $script:vpnCountStale (vpn.ps1)
 
 # Mensagem da interface -> módulo dono dela. Com o módulo desligado o host ignora a mensagem (veja Invoke-UiMessage).
 # Ficam de fora de propósito: appIcons (o dock também usa), claudeHealth/claudeFix/vscodeTerminal (a tela Claude corrige a integração
@@ -27,6 +28,7 @@ $MODULE_MESSAGES = @{
 
 $script:modulesReady   = $false   # a janela carregou (Loaded): daqui para a frente o Sync liga e desliga de verdade
 $script:moduleApplied  = @{}      # chave -> último estado aplicado ($true/$false); o Sync só mexe no que mudou
+$script:packsApplied   = $null    # pacotes aplicados da última vez (Sync-NotchPacks)
 
 # O módulo (chave em português do config) está ligado e a capacidade dele existe?
 # Sem ajustes lidos ainda (começo da execução) vale ligado
@@ -38,8 +40,9 @@ function Test-ModuleOn([string]$key) {
     $true
 }
 
-# A mensagem da interface pertence a um módulo desligado?
+# A mensagem da interface pertence a um módulo desligado? (as vpn* são do pacote Trabalho, sem módulo)
 function Test-ModuleBlocked([string]$type) {
+    if ($type -clike 'vpn*' -and -not (Test-Capability 'vpn')) { return $true }
     $key = $MODULE_MESSAGES[$type]
     [bool]($key -and -not (Test-ModuleOn $key))
 }
@@ -128,6 +131,32 @@ function Set-NotchModule([string]$key, [bool]$on) {
             else { Stop-Printer; if ($script:uiReady) { Send-Printer -Force } }
         }
     }
+}
+
+# Pacotes Jogos e Trabalho (Ajustes › Geral): aplica o que mudou. Os módulos Docker e Trabalho param e voltam pelo Sync-NotchModules (consultam a capacidade).
+# A primeira chamada só guarda o estado: abrir o host nunca mexe no Modo Jogo nem em VPN
+function Sync-NotchPacks {
+    $now = @{ jogos = (Test-PackOn 'jogos'); trabalho = (Test-PackOn 'trabalho') }
+    $was = $script:packsApplied
+    $script:packsApplied = $now
+    if ($null -eq $was) { return }
+    $gamesChanged = $was.jogos -ne $now.jogos
+    $workChanged = $was.trabalho -ne $now.trabalho
+    if (-not $gamesChanged -and -not $workChanged) { return }
+    try {
+        if ($gamesChanged) {
+            # Jogos desligado com o Modo Jogo ativo: sai pelo mesmo caminho do botão (modo-normal.ps1)
+            if (-not $now.jogos -and $GAME_FLAG -and [IO.File]::Exists($GAME_FLAG)) { Invoke-DeviceAction @{ type = 'gameMode'; on = $false } }
+            if (Get-Command Sync-GameKey -ErrorAction SilentlyContinue) { Sync-GameKey }
+            if (Get-Command Sync-GameAsk -ErrorAction SilentlyContinue) { Sync-GameAsk }
+        }
+        if ($workChanged) {
+            # Desligar não desconecta VPN nenhuma: só para de ler e de avisar
+            if (-not $now.trabalho) { Stop-Vpn }
+            elseif ($script:uiReady) { $script:vpnCountStale = $true; Start-VpnDropWatch }
+        }
+    } catch { Write-NotchLog "Pacotes: $_" }
+    if ($script:uiReady) { Send-Capabilities }
 }
 
 # Põe cada módulo no estado dos Ajustes. Só mexe no que mudou, a não ser com -Force (o ready reaplica tudo para a interface recarregada).

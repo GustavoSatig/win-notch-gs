@@ -172,6 +172,11 @@ export type ModuleId = 'claude' | 'claudeDesktop' | 'media' | 'agenda' | 'apps' 
 export const MODULE_IDS: ModuleId[] = ['claude', 'claudeDesktop', 'media', 'agenda', 'apps', 'accessories', 'docker', 'agents', 'usage', 'queue', 'chat', 'work', 'printer']
 export type ModuleSettings = Record<ModuleId, boolean>
 
+/** Pacotes de uso do note (Ajustes › Geral): desligado, o host dá como falsas as capacidades dele; os módulos salvos não mudam */
+export type PackId = 'games' | 'work'
+export type PackSettings = Record<PackId, boolean>
+export const PACK_LABEL: Record<PackId, string> = { games: 'Jogos', work: 'Trabalho' }
+
 /** Estilo (Ajustes › Estilo): força do brilho */
 export type GlowStrength = 'soft' | 'medium' | 'strong'
 /** Fundo, borda e brilho de uma superfície (notch ou dock); cores #RRGGBB */
@@ -240,6 +245,8 @@ export interface NotchSettings {
   winKey: WinKeySettings
   /** módulos ligados */
   modules: ModuleSettings
+  /** pacotes Jogos e Trabalho (os dois ligados por padrão) */
+  packs: PackSettings
   /** ponte do celular */
   phone: PhoneSettings
   /** API local (comandos de fora) */
@@ -294,6 +301,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
   dock: { openApps: true, reserve: true, reserveNeko: false, status: true, date: true, thumbnails: true, notifications: true, openFirst: true, tray: false, trayMenu: true, edge: 'bottom', autoHide: false, magnify: false, browserTabs: true },
   winKey: { enabled: false, search: true, notices: true, quick: true, tray: true, digits: true, tasks: true, altTab: false, pauseAnticheat: true },
   modules: { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true, work: true, printer: true },
+  packs: { games: true, work: true },
   phone: { enabled: false, screen: false, mirror: false, control: false, touchpad: false, screenMinutes: 5 },
   api: { enabled: false },
   shortcuts: [],
@@ -305,7 +313,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
 }
 
 /** Ajustes como o host pode mandar: um host ou preview antigo manda sem as chaves novas (ou com display e hideTaskbar booleano, de antes dos modos) */
-export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'phone' | 'api' | 'shortcuts' | 'variant' | 'hideTaskbar' | 'control' | 'buttonApps' | 'surfaceItems' | 'mic' | 'look' | 'quiet'>> {
+export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' | 'usageAlerts' | 'neko' | 'dock' | 'winKey' | 'modules' | 'packs' | 'phone' | 'api' | 'shortcuts' | 'variant' | 'hideTaskbar' | 'control' | 'buttonApps' | 'surfaceItems' | 'mic' | 'look' | 'quiet'>> {
   /** de antes dos modos: dynamic = Neko em repouso nos dois modos */
   display?: 'fixed' | 'dynamic'
   variant?: Partial<LayoutVariants>
@@ -314,6 +322,8 @@ export interface RawNotchSettings extends Partial<Omit<NotchSettings, 'closed' |
   dock?: Partial<DockSettings>
   winKey?: Partial<WinKeySettings>
   modules?: Partial<ModuleSettings>
+  /** sem a chave (host antigo): os dois pacotes ligados */
+  packs?: Partial<PackSettings>
   phone?: Partial<PhoneSettings>
   api?: Partial<ApiSettings>
   shortcuts?: unknown
@@ -435,6 +445,7 @@ export function normalizeSettings(raw: RawNotchSettings): NotchSettings {
     dock,
     winKey,
     modules,
+    packs: { games: raw.packs?.games !== false, work: raw.packs?.work !== false },
     phone: { enabled: raw.phone?.enabled === true, screen: raw.phone?.screen === true, mirror: raw.phone?.mirror === true, control: raw.phone?.control === true, touchpad: raw.phone?.touchpad === true, screenMinutes: raw.phone?.screenMinutes === 15 || raw.phone?.screenMinutes === 30 ? raw.phone.screenMinutes : 5 },
     api: { enabled: raw.api?.enabled === true },
     shortcuts: normalizeShortcuts(raw.shortcuts),

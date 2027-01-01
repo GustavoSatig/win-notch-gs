@@ -4,7 +4,7 @@
 # Cada detector é barato e roda uma vez: nada de WMI, Get-NetAdapter, Get-PnpDeviceProperty nem processo externo.
 # Detector que dá erro não entra em caps (= disponível) e vai para o log.
 # Usa: $VERSION, Send-ToUi, Write-NotchLog; o resto vem do notch2.ps1 e dos módulos já carregados
-#      ($HAS_AVELL, $NVIDIA_SMI, $SCRIPTS, $PER_MONITOR_DPI, $script:radios, $script:fpsDenied) e os tipos Notch2.* compilados (taskbar.cs, dock.cs, winkey.cs, tray.cs...)
+#      ($HAS_AVELL, $NVIDIA_SMI, $SCRIPTS, $PER_MONITOR_DPI, $script:radios, $script:fpsDenied, $script:notchSettings.pacotes) e os tipos Notch2.* compilados (taskbar.cs, dock.cs, winkey.cs, tray.cs...)
 # Os testes passam detectores falsos: Get-HostCapabilities -Detectors @{ nome = { $false } }
 
 # Pasta do app da Store ou do instalador antigo do Claude Desktop
@@ -120,8 +120,34 @@ $MODULE_CAPABILITY = @{ desktop = 'claudeDesktop'; docker = 'docker'; ia = 'aiCh
 
 $script:capsCache = @{}   # nome -> resultado já detectado
 
-# Resultado de um detector (detecta na primeira vez); $null = o detector deu erro. -Detectors troca os padrões (testes; sem cache)
+# Capacidade -> pacote (Ajustes › Geral, "pacotes" do config.json) que a segura: pacote desligado = capacidade falsa.
+# Tela cheia, sono em jogo, pausa da captura com anti-cheat e processos protegidos não dependem de pacote nenhum
+$PACK_CAPABILITY = @{ gameMode = 'jogos'; fps = 'jogos'; docker = 'trabalho'; work = 'trabalho'; vpn = 'trabalho' }
+
+# O pacote está ligado? (sem ajustes lidos ainda = ligado)
+function Test-PackOn([string]$key) {
+    $s = $script:notchSettings
+    if (-not $s -or -not $s.pacotes -or -not $s.pacotes.Contains($key)) { return $true }
+    [bool]$s.pacotes[$key]
+}
+
+# A capacidade está falsa só porque o pacote dela está desligado, e a máquina tem o recurso? (settings-transfer.ps1 não diz "não existe neste PC")
+function Test-PackHides([string]$name) {
+    $pack = $PACK_CAPABILITY[$name]
+    if (-not $pack -or (Test-PackOn $pack)) { return $false }
+    $value = Get-DetectedCapability $name
+    $null -eq $value -or $value
+}
+
+# Resultado de um detector, com o pacote desligado valendo falso; $null = o detector deu erro. -Detectors troca os padrões (testes; sem cache)
 function Get-OneCapability([string]$name, [hashtable]$Detectors = @{}) {
+    $pack = $PACK_CAPABILITY[$name]
+    if ($pack -and -not (Test-PackOn $pack)) { return $false }   # antes do cache, sem gravar nele: religar devolve na hora o que já foi detectado
+    Get-DetectedCapability $name $Detectors
+}
+
+# O que o detector achou nesta máquina, sem olhar pacote (detecta na primeira vez)
+function Get-DetectedCapability([string]$name, [hashtable]$Detectors = @{}) {
     $custom = $Detectors.Count -gt 0
     if (-not $custom -and $script:capsCache.ContainsKey($name)) { return $script:capsCache[$name] }
     $detector = if ($Detectors.ContainsKey($name)) { $Detectors[$name] } else { $CAPABILITY_DETECTORS[$name] }

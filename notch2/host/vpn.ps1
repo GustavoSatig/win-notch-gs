@@ -20,7 +20,7 @@
 #   Test-VpnDrop (pura) decide warn | wait | silent com o motivo. Desligar pelo notch, dormir, jogo, tela cheia, trocar de rede e desligar na janela do próprio cliente ficam em silêncio.
 #   Nunca lê perfil, log nem credencial das VPNs e nunca usa procCmd (só lista pids por nome e lê o pid da janela da frente). O aviso leva só o RÓTULO do cliente: vpnNotice { count, names, reason = 'dropped' }
 # Contagem (Get-VpnActiveCount): dockStatus.vpn (cadeado do dock), vpnNotice (aviso ao ligar o Modo Jogo) e state.get.vpn (celular, só o número). Sem nome de perfil nem de túnel: só rótulos de cliente
-# Usa: Send-ToUi, Write-NotchLog, $script:uiReady (notch2.ps1 e window.ps1), $DATA e $GAME_FLAG (device.ps1; opcionais), Notch2.Vpn.ProcCmd (vpn.cs; opcional: sem ele só vale a leitura A)
+# Usa: Send-ToUi, Write-NotchLog, $script:uiReady (notch2.ps1 e window.ps1), $DATA e $GAME_FLAG (device.ps1; opcionais), Notch2.Vpn.ProcCmd (vpn.cs; opcional: sem ele só vale a leitura A), Test-Capability (capabilities.ps1; opcional: sem ela vale ligada)
 
 $VPN_EVERY_MS   = 2000    # leitura das placas com a lista à mostra
 $VPN_CONN_EVERY_MS = 10000 # releitura das conexões (pastas do OpenVPN e registro do FortiClient) com a lista à mostra
@@ -751,6 +751,8 @@ function Invoke-VpnOpenVpn([string]$action, [string]$id) {
 # Só as placas do .NET (nenhum handle em processo de outro; sem timer próprio). A resposta vale por 30 s, ou até a rede mudar ($script:vpnCountStale, que o dock levanta);
 # com o Modo Jogo ligado não relê por tempo (só pela bandeira ou com -Force). -Force relê na hora
 function Get-VpnActiveCount([switch]$Force) {
+    # Pacote Trabalho desligado (capabilities.ps1): nada é lido, o cadeado do dock e o aviso somem
+    if ((Get-Command Test-Capability -ErrorAction SilentlyContinue) -and -not (Test-Capability 'vpn')) { return @{ count = 0; labels = @() } }
     $now = & $script:VPN_NOW
     if (-not $Force -and $script:vpnActive -and $script:vpnActiveAt -and -not $script:vpnCountStale) {
         if ($script:gameOn -or ($now - $script:vpnActiveAt).TotalSeconds -lt $VPN_ACTIVE_MAX_S) { return $script:vpnActive }
@@ -854,6 +856,7 @@ function Test-VpnLinksHaveIp($links) { [bool]($links -and ($links.cable -or $lin
 
 # Liga o vigia (idempotente: dois ready não criam dois). Só com o FortiClient ou o OpenVPN instalado
 function Start-VpnDropWatch {
+    if ((Get-Command Test-Capability -ErrorAction SilentlyContinue) -and -not (Test-Capability 'vpn')) { return }   # pacote Trabalho desligado
     if ($script:vpnDrop) { return }
     $installed = $false
     foreach ($client in @('openvpn', 'forticlient')) {

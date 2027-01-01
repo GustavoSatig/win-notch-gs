@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { MODULES } from '../lib/modules'
+import { MODULES, missingReason } from '../lib/modules'
 import { can, canDockWindow, type Capabilities } from '../lib/capabilities'
 import { layoutChoices, PAGE_DETAIL, PAGE_TITLE, PHONE_MODULES_OUT, type PhoneSettingsPatch, type SettingsPage } from '../lib/remote-settings'
 import { USAGE_LEVELS, type LayoutMode, type NotchSettings, type UsageLevel } from '../lib/settings'
@@ -83,7 +83,7 @@ export function GeneralPage({ settings, locked, change }: PageProps) {
       <ChoiceRow label="Tamanho do notch" value={settings.size} disabled={locked} options={[{ value: 'P', label: 'Pequeno' }, { value: 'M', label: 'Médio' }, { value: 'G', label: 'Grande' }]} onChange={(size) => change({ size })} />
       <ChoiceRow label="Abrir o painel" value={settings.openPanel} disabled={locked} options={[{ value: 'hover', label: 'Passar o mouse' }, { value: 'click', label: 'Clicar' }]} onChange={(openPanel) => change({ openPanel })} />
       <ChoiceRow label="Timer de foco" value={settings.focusMinutes} disabled={locked} options={[{ value: 25, label: '25 min' }, { value: 50, label: '50 min' }]} onChange={(focusMinutes) => change({ focusMinutes: focusMinutes as 25 | 50 })} />
-      <ToggleRow label="Avisar reuniões" detail="10 e 2 minutos antes dos eventos da agenda" on={settings.meetingAlerts} disabled={locked} onChange={(meetingAlerts) => change({ meetingAlerts })} />
+      {settings.packs.work && <ToggleRow label="Avisar reuniões" detail="10 e 2 minutos antes dos eventos da agenda" on={settings.meetingAlerts} disabled={locked} onChange={(meetingAlerts) => change({ meetingAlerts })} />}
     </Stack>
   )
 }
@@ -183,7 +183,7 @@ export function ModulesPage({ settings, caps, locked, change }: PageProps) {
           <ToggleRow
             key={m.id}
             label={m.label}
-            detail={missing ? `Indisponível: ${m.missing ?? 'este PC não tem o recurso'}` : m.detail}
+            detail={missing ? `Indisponível: ${missingReason(m, settings.packs) ?? 'este PC não tem o recurso'}` : m.detail}
             on={settings.modules[m.id] && !missing}
             disabled={locked || missing}
             onChange={(on) => change({ modules: { [m.id]: on } })}

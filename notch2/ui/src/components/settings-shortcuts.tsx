@@ -3,6 +3,7 @@ import { BedDouble, Briefcase, ChevronDown, ChevronUp, Code, Coffee, Film, Gamep
 import { SettingsTabs, type SettingsPageProps } from './settings-parts'
 import type { SettingsPage } from '../lib/settings-pages'
 import { useApps } from '../hooks/use-apps'
+import { useCan } from '../hooks/use-capabilities'
 import { useTypingField } from '../hooks/use-typing-field'
 import {
   newShortcutId,
@@ -109,6 +110,7 @@ function ShortcutEditor({ shortcut, list, onSave, onRemove, apps, onTyping }: { 
   const [adding, setAdding] = useState(false)
   const [pickApp, setPickApp] = useState<number | null>(null)
   const typing = useTypingField(onTyping)
+  const canGame = useCan('gameMode') // sem ela, ligar e desligar o Modo Jogo não são oferecidos (o passo que já existe fica)
   const problem = shortcutProblem(draft)
   const names = useMemo(() => new Map(apps.map((a) => [a.id, a.name])), [apps])
 
@@ -232,7 +234,7 @@ function ShortcutEditor({ shortcut, list, onSave, onRemove, apps, onTyping }: { 
 
       {adding ? (
         <div className="flex flex-wrap gap-1">
-          {SHORTCUT_ACTIONS.map((action) => {
+          {SHORTCUT_ACTIONS.filter((action) => canGame || (action !== 'game.on' && action !== 'game.off')).map((action) => {
             const why = stepsProblem([...draft.steps, newStep(action)].map(withAppPlaceholder)) // "Abrir app" ainda sem app conta como escolhido: aqui só vale a ordem dos passos
             return (
               <button

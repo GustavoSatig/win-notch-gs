@@ -1,6 +1,7 @@
 ﻿# Usa:       Read-NoteConfig (config.ps1); conversões de settings-extra.ps1; Add-NotchScreens e Save-NotchSection (monitors.ps1); Restore-NotchPlace (placement.ps1);
 #            Update-FpsNeed (fps.ps1); Sync-TaskbarHidden (taskbar.ps1); Sync-DockReserve (dock.ps1); Sync-WinKey e $script:uiReady (winkey.ps1); Sync-Watchdog (maintenance.ps1);
-#            Update-QueueDispatch (queue-dispatch.ps1); Sync-DockWindow (dock-window.ps1); $win, $wv, $script:zoomFactor, Send-ToUi (window.ps1); $miniSystemTimer, $miniPowerTimer, Send-MiniPower (device.ps1); $WINDOW_W, $WINDOW_H (notch2.ps1)
+#            Update-QueueDispatch (queue-dispatch.ps1); Sync-DockWindow (dock-window.ps1); $win, $wv, $script:zoomFactor, Send-ToUi (window.ps1); $miniSystemTimer, $miniPowerTimer, Send-MiniPower (device.ps1); $WINDOW_W, $WINDOW_H (notch2.ps1);
+#            Sync-NotchPacks (modules.ps1); Test-Running e $script:gameProc (device.ps1)
 # Expõe:     $script:notchSettings (aqui só começa $null: o notch2.ps1 grava o valor real no ciclo de vida), $ZOOM, Get/Send/Use/Save-NotchSettings, ConvertFrom-UiNotchSettings, Complete-NotchSettingsSave, Set-NotchZoom
 # Mensagens: notchConfig, notchConfigSave
 # ---------- AJUSTES DO NOTCH ----------
@@ -75,6 +76,7 @@ function Get-NotchSettings {
         microfone = ConvertTo-MicSettings (Get-ExtraProp $cfg 'microfone')   # atalho do mudo do microfone (mic.ps1; padrão: Ctrl+Alt+M)
         visual   = ConvertTo-VisualSettings (Get-ExtraProp $cfg 'visual')   # movimento, abas, cor de destaque e vidro fosco (Ajustes › Aparência › Estilo; padrão: automático, ícones, branco, vidro não)
         modulos  = ConvertTo-ModuleSettings $cfg.modulos   # partes do notch ligadas
+        pacotes  = ConvertTo-PackSettings (Get-ExtraProp $cfg 'pacotes')   # para que o note serve: Jogos e Trabalho (Ajustes › Geral; padrão: os dois ligados)
         celular  = ConvertTo-PhoneSettings $cfg.celular    # ponte do celular (padrão: desligada)
         api      = ConvertTo-ApiSettings $cfg.api          # API local, comandos de fora (padrão: desligada)
         atalhos  = ConvertTo-ShortcutList (Get-ExtraProp $cfg 'atalhos')   # atalhos do celular: sequências de ações (shortcuts.ps1)
@@ -140,6 +142,7 @@ function Send-NotchSettings {
         mic          = ConvertTo-UiMic $s.microfone
         look         = ConvertTo-UiVisual $s.visual
         modules      = ConvertTo-UiModules $s.modulos
+        packs        = ConvertTo-UiPacks $s.pacotes
         phone        = ConvertTo-UiPhone $s.celular
         api          = ConvertTo-UiApi $s.api
         shortcuts    = ConvertTo-UiShortcuts $s.atalhos
@@ -182,6 +185,7 @@ function Use-NotchSettings {
     if (Get-Command Sync-AskKeys -ErrorAction SilentlyContinue) { Sync-AskKeys }   # liga ou solta os atalhos do cartão do Claude conforme o ajuste (ask-keys.ps1)
     if (Get-Command Sync-Screenshots -ErrorAction SilentlyContinue) { Sync-Screenshots }   # liga ou solta o vigia dos prints conforme o ajuste (screenshots.ps1)
     Sync-Watchdog   # vigia que reabre o notch se cair com a barra escondida (maintenance.ps1)
+    if (Get-Command Sync-NotchPacks -ErrorAction SilentlyContinue) { Sync-NotchPacks }   # pacote Jogos ou Trabalho que mudou (modules.ps1); antes dos módulos, que consultam a capacidade
     Sync-NotchModules   # liga e desliga os módulos que mudaram (modules.ps1)
     if (Get-Command Sync-Phone -ErrorAction SilentlyContinue) { Sync-Phone }   # liga e desliga a ponte do celular (phone.ps1)
     if (Get-Command Sync-UsageRefresh -ErrorAction SilentlyContinue) { Sync-UsageRefresh }   # "Consultar o uso sozinho" ligou ou desligou: reavalia e manda o estado (usage-refresh.ps1)
@@ -232,6 +236,7 @@ function ConvertFrom-UiNotchSettings($msg, $kept) {
         microfone = $(if (Test-UiMic $msg) { ConvertFrom-UiMic $msg } else { ConvertTo-MicSettings $kept.microfone })   # sem o campo na mensagem: mantém o salvo
         visual   = $(if (Test-UiVisual $msg) { ConvertFrom-UiVisual $msg } else { ConvertTo-VisualSettings $kept.visual })   # sem look na mensagem: mantém o salvo
         modulos  = ConvertFrom-UiModules $msg
+        pacotes  = ConvertFrom-UiPacks $msg $kept.pacotes   # sem o campo na mensagem: mantém o salvo
         celular  = ConvertFrom-UiPhone $msg
         api      = ConvertFrom-UiApi $msg
         atalhos  = $(if (Test-UiShortcuts $msg) { ConvertFrom-UiShortcuts $msg } else { ConvertTo-ShortcutList $kept.atalhos })   # sem o campo na mensagem: mantém os salvos
@@ -250,6 +255,12 @@ function ConvertFrom-UiNotchSettings($msg, $kept) {
 function Save-NotchSettings($msg) {
     if ((Get-Command Test-ProfileStale -ErrorAction SilentlyContinue) -and (Test-ProfileStale $msg)) { Send-NotchSettings; return }
     $next = ConvertFrom-UiNotchSettings $msg $script:notchSettings
+    # Pacote Jogos: com o modo-jogo.ps1 ou o modo-normal.ps1 rodando ele não desliga (a chave volta na tela; é só tentar de novo quando terminar)
+    $hadGames = (ConvertTo-PackSettings $script:notchSettings.pacotes).jogos
+    if ($hadGames -and -not $next.pacotes.jogos -and (Test-Running $script:gameProc)) {
+        $next.pacotes.jogos = $true
+        Write-NotchLog 'Pacote Jogos: Modo Jogo mudando agora, continua ligado'
+    }
     $script:dockFellBack = $false   # salvou pelos Ajustes: vale o modo que a interface mandou
     $script:notchSettings = $next
     Complete-NotchSettingsSave

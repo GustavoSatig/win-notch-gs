@@ -28,7 +28,8 @@ test('o menu rápido não tem Controle, Ajustes nem Gerenciador', () => {
 
 test('notch.tsx não monta mais o item Gerenciador do menu rápido', () => {
   assert.ok(!/taskmgrItem|taskmgrCompact|MENU_NARROW_VIEW/.test(notch))
-  assert.match(notch, /quickMenuWidth\(\{ multipleScreens: screens\.multiple, moved: placement\.moved, canLayout, canGame \}\)/)
+  // com o Modo Jogo ligado por fora (pacote Jogos desligado) o item de sair aparece, e a largura conta com ele
+  assert.match(notch, /quickMenuWidth\(\{ multipleScreens: screens\.multiple, moved: placement\.moved, canLayout, canGame: canGame \|\| game \}\)/)
 })
 
 test('larguras do menu: 286 no centro, 432 fora do centro, mais 120 por "Virar dock" e por "Outra tela", 38 por ícone (Modo fino e Silêncio sempre)', () => {

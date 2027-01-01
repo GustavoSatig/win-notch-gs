@@ -35,7 +35,8 @@ function Invoke-UiMessage($json) { $script:ui.Add($json); $script:filesAtCall = 
 function Send-ToUi($obj) { $script:shell.Add(($obj | ConvertTo-Json -Compress -Depth 5)) }
 function Test-ModuleBlocked([string]$type) { $script:blockedTypes -contains $type }
 function Test-ModuleOn([string]$key) { $script:modulesOff -notcontains $key }
-function Test-Capability([string]$name) { if ($name -eq 'avell') { $script:capAvell } else { $true } }
+$script:capGame = $true   # pacote Jogos (capacidade gameMode)
+function Test-Capability([string]$name) { if ($name -eq 'avell') { $script:capAvell } elseif ($name -eq 'gameMode') { $script:capGame } else { $true } }
 function Test-Running($proc) { $script:gameBusy }
 function Get-RemotePowerPending { $script:fakePending }   # remote.ps1: contagem de energia pedida pelo celular
 . (Join-Path $HOST_DIR 'api.ps1')
@@ -59,7 +60,7 @@ function Read-ApiAvellMode { $script:fakeAvellMode }
 function New-Ctx { @{ uiReady = $true; fullscreen = $false; gameOn = $false; appsOn = $true; gameBusy = $false; avell = $true; avellBusy = $false; mediaOff = $false; mediaId = 'spotify'; muted = $false; micMuted = $false; state = $null; tailscale = $true; origem = 'celular' } }
 function Show-Msg($plan) { if (-not $plan.ok) { return "erro:$($plan.erro)" }; $m = $plan.message; if (-not $m) { return $plan.kind }; $plan.kind + ' ' + (($m.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ';') }
 function Reset-Fakes { $script:ui.Clear(); $script:shell.Clear(); $script:logLines.Clear(); $script:apiStamps.Clear(); $script:apiNoticeStamps.Clear(); $script:gameOn = $false; $script:fullscreen = $false; $script:uiReady = $true
-    $script:notchSettings.api.ligada = $true; $script:modulesOff = @(); $script:blockedTypes = @(); $script:gameBusy = $false; $script:capAvell = $true; $script:fakeMuted = $false; $script:fakeMic = $false; $script:fakeMedia = 'spotify'
+    $script:notchSettings.api.ligada = $true; $script:modulesOff = @(); $script:blockedTypes = @(); $script:gameBusy = $false; $script:capAvell = $true; $script:capGame = $true; $script:fakeMuted = $false; $script:fakeMic = $false; $script:fakeMedia = 'spotify'
     $script:fakeSys = @{ cpu = 12; ram = 48; bateria = @{ pct = 81; tomada = $true; carregando = $true } }; $script:fakeVolume = 35; $script:fakePower = 'balanced'; $script:fakeAvellMode = 'Balance' }
 function Clear-Dirs { foreach ($d in $API_REQUESTS, $API_ANSWERS) { Get-ChildItem -LiteralPath $d -File | Remove-Item -Force } }
 function New-Pedido([string]$id, [string]$text, [double]$ageS = 0, [string]$ext = '.json') {
@@ -126,6 +127,14 @@ Check 'ação: game.toggle desligado liga' (Show-Msg (ConvertTo-ApiMessage 'game
 Check 'ação: game.toggle ligado desliga' (Show-Msg (ConvertTo-ApiMessage 'game.toggle' $null $cg)) 'ui on=False;type=gameMode'
 $cb = New-Ctx; $cb.gameBusy = $true
 Check 'ação: game.* com o script anterior rodando = falhou' @((Show-Msg (ConvertTo-ApiMessage 'game.on' $null $cb)), (Show-Msg (ConvertTo-ApiMessage 'game.toggle' $null $cb))) @('erro:falhou', 'erro:falhou')
+$co = New-Ctx; $co.gameOff = $true
+Check 'ação: pacote Jogos desligado = game.on e o toggle que ligaria respondem modulo' @((Show-Msg (ConvertTo-ApiMessage 'game.on' $null $co)), (Show-Msg (ConvertTo-ApiMessage 'game.toggle' $null $co))) @('erro:modulo', 'erro:modulo')
+$co.gameOn = $true
+Check 'ação: pacote Jogos desligado com o Modo Jogo ligado por fora = game.off e o toggle que sai passam' @((Show-Msg (ConvertTo-ApiMessage 'game.off' $null $co)), (Show-Msg (ConvertTo-ApiMessage 'game.toggle' $null $co))) @('ui on=False;type=gameMode', 'ui on=False;type=gameMode')
+$script:capGame = $false
+Check 'contexto: a capacidade gameMode falsa vira gameOff só nas ações game.*' @((Get-ApiContext 'game.on').gameOff, (Get-ApiContext 'ping').gameOff) @($true, $false)
+$script:capGame = $true
+Check 'contexto: com a capacidade, gameOff falso' (Get-ApiContext 'game.on').gameOff $false
 Check 'ação: media.playPause' (Show-Msg (ConvertTo-ApiMessage 'media.playPause' $null $c)) 'ui action=playpause;id=spotify;type=media'
 Check 'ação: media.next' (Show-Msg (ConvertTo-ApiMessage 'media.next' $null $c)) 'ui action=next;id=spotify;type=media'
 Check 'ação: media.previous' (Show-Msg (ConvertTo-ApiMessage 'media.previous' $null $c)) 'ui action=prev;id=spotify;type=media'
@@ -222,6 +231,10 @@ $r = Invoke-Resolve (Req 'state.get')
 Check 'pedido inteiro: state.get devolve o estado em resultado e é quiet' @($r.ok, $r.quiet, $r.resultado.cpu, $r.resultado.ram, $r.resultado.volume, $r.resultado.mudo, $r.resultado.energia, $r.resultado.avell.modo, $r.resultado.bateria.pct) @($true, $true, 12, 48, 35, $false, 'balanced', 'Balance', 81)
 # VPNs ligadas (vpn.ps1): sem a função = null; com ela, só o número de ativas (nunca nome); leitura que falha = null
 Check 'state.get: sem a leitura de VPN (vpn.ps1 não carregado) o campo vpn é null' $r.resultado.vpn $null
+$script:capGame = $false
+$noGames = (Invoke-Resolve (Req 'state.get')).resultado.podeJogar
+$script:capGame = $true
+Check 'state.get: podeJogar = capacidade gameMode' @($noGames, (Invoke-Resolve (Req 'state.get')).resultado.podeJogar) @($false, $true)
 function Get-VpnActiveCount { @{ count = 2; labels = @('SENTINELA-CLIENTE', 'OpenVPN') } }
 $r = Invoke-Resolve (Req 'state.get')
 Check 'state.get: vpn = só { ativas }, sem rótulo de cliente nem nome' @($r.resultado.vpn.ativas, @($r.resultado.vpn.Keys).Count, (($r.resultado | ConvertTo-Json -Compress -Depth 5) -match 'SENTINELA|OpenVPN')) @(2, 1, $false)

@@ -2,7 +2,7 @@ import { useContext } from 'react'
 import { Switch } from './option-row'
 import { SettingsTabs, type SettingsPageProps } from './settings-parts'
 import { CapabilitiesContext } from '../hooks/use-capabilities'
-import { MODULES, moduleAvailable, type ModuleInfo } from '../lib/modules'
+import { MODULES, missingReason, moduleAvailable, type ModuleInfo } from '../lib/modules'
 import type { ModuleId } from '../lib/settings'
 import type { SettingsPage } from '../lib/settings-pages'
 
@@ -21,14 +21,14 @@ export function SettingsModules({ settings, onChange, onNavigate }: SettingsPage
           <SettingsTabs page="modules" onNavigate={onNavigate} />
         </div>
         {MODULES.map((info) => (
-          <ModuleRow key={info.id} info={info} on={settings.modules[info.id]} available={moduleAvailable(info, capabilities)} onToggle={() => toggle(info.id)} />
+          <ModuleRow key={info.id} info={info} on={settings.modules[info.id]} available={moduleAvailable(info, capabilities)} reason={missingReason(info, settings.packs)} onToggle={() => toggle(info.id)} />
         ))}
       </div>
     </section>
   )
 }
 
-function ModuleRow({ info, on, available, onToggle }: { info: ModuleInfo; on: boolean; available: boolean; onToggle: () => void }) {
+function ModuleRow({ info, on, available, reason, onToggle }: { info: ModuleInfo; on: boolean; available: boolean; reason: string | undefined; onToggle: () => void }) {
   const Icon = info.icon
   const shown = on && available
   return (
@@ -39,7 +39,7 @@ function ModuleRow({ info, on, available, onToggle }: { info: ModuleInfo; on: bo
       disabled={!available}
       data-setting={`modules.${info.id}`}
       onClick={onToggle}
-      title={available ? `${info.detail}\n${info.off}` : `Indisponível: ${info.missing ?? 'este computador não tem o recurso'}`}
+      title={available ? `${info.detail}\n${info.off}` : `Indisponível: ${reason ?? 'este computador não tem o recurso'}`}
       className="flex min-h-0 w-full items-center gap-2.5 rounded-xl px-1.5 text-left transition enabled:hover:bg-white/[0.05] focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:outline-none disabled:opacity-45"
     >
       <span className="grid size-5 shrink-0 place-items-center text-white/55">

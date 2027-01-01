@@ -10,7 +10,7 @@
 #            $script:profiles, $PROFILE_*, ConvertTo-Profile*, Get-ProfileSlice, Merge-ProfileSlice, New-ProfileId, Send-Profiles (profiles.ps1); Set-ProfileChoice (profiles-auto.ps1);
 #            Read-NoteConfig, Save-NoteConfigSections, ConvertTo-NoteJson (config.ps1); Save-GameConfig, Test-Protected, Test-GameOpenBlocked, $GAME_OPEN_* (game.ps1); Update-FpsNeed (fps.ps1);
 #            Get-PinnedApps, Save-PinnedApps, Send-AppList, Update-StartApps, $script:startAppIds, $APPS_MAX_PINNED (apps.ps1 e dock.ps1); Update-Dock (dock.ps1); Get-NekoSkinsJson (neko-skins.ps1);
-#            Test-Capability, $MODULE_CAPABILITY (capabilities.ps1); $HAS_AVELL (device.ps1); $script:dockFellBack (dock-window.ps1); $script:gameOn, $script:fullscreen, $win, $VERSION, Write-NotchLog (notch2.ps1); Send-ToUi (window.ps1)
+#            Test-Capability, Test-PackHides, $MODULE_CAPABILITY (capabilities.ps1); $HAS_AVELL (device.ps1); $script:dockFellBack (dock-window.ps1); $script:gameOn, $script:fullscreen, $win, $VERSION, Write-NotchLog (notch2.ps1); Send-ToUi (window.ps1)
 # Expõe:     $SETTINGS_TRANSFER_READY, Invoke-SettingsTransferAction
 # Mensagens: settingsTransfer, settingsExport, settingsImportPick, settingsImportApply, settingsImportCancel, settingsImportUndo (da interface); settingsTransfer (para a interface)
 
@@ -32,7 +32,7 @@ $SETTINGS_FILE_KEYS = [ordered]@{
     central = @('controle', 'botoes')
     atalhos = @('atalhos')
 }
-$SETTINGS_FILE_NEVER      = 'celular', 'api', 'desktopClique', 'contasUso', 'posicao', 'tela', 'telas'
+$SETTINGS_FILE_NEVER      = 'celular', 'api', 'desktopClique', 'contasUso', 'posicao', 'tela', 'telas', 'pacotes'   # pacotes descreve a máquina
 $SETTINGS_FILE_DOCK_KEY   = 'menuBandeja'        # a chave do dock que é global e sai (bloco geral)
 $SETTINGS_FILE_DOCK_NEVER = 'notificacoesMapa', 'abasNavegador'   # global e de privacidade: o arquivo de levar ajustes não liga isso em outro PC
 $SETTINGS_FILE_SPECIES    = 'neko', 'neko-retro', 'panda', 'raposa', 'robo'   # bichos embutidos (ui\src\lib\neko-skins); os importados vêm da pasta neko\
@@ -286,7 +286,13 @@ function Get-SettingsFileContext([switch]$Import) {
         $ctx.startApps = $script:startAppIds
         $ctx.avell = [bool]$HAS_AVELL
         $ctx.both = [bool](Test-Capability 'dockWindow')
-        $ctx.moduleOff = @(foreach ($key in $MODULE_CAPABILITY.Keys) { if (-not (Test-Capability $MODULE_CAPABILITY[$key])) { $key } })
+        # Módulo que só falta porque o pacote dele está desligado não conta: o recurso existe neste PC
+        $ctx.moduleOff = @(foreach ($key in $MODULE_CAPABILITY.Keys) {
+            $capability = $MODULE_CAPABILITY[$key]
+            if (Test-Capability $capability) { continue }
+            if ((Get-Command Test-PackHides -ErrorAction SilentlyContinue) -and (Test-PackHides $capability)) { continue }
+            $key
+        })
         $ctx.maxPinned = $APPS_MAX_PINNED
         $ctx.species = { param([string]$id) Test-SettingsFileSpecies $id }
     }

@@ -32,10 +32,10 @@ interface QuickMenuProps {
 // Menu do botão direito: atalhos rápidos; o ⏻ abre "Desligar e mais" (fechar o notch fica lá dentro e em Ajustes › Sobre)
 export function QuickMenu({ game, focusPhase, focusMinutes, onGame, onFocus, onPower, onCenter, docked = false, layoutAt, onLayout, thin = false, onThin, silent = false, onSilence, screen }: QuickMenuProps) {
   const compact = Boolean(screen)
-  const canGame = useCan('gameMode') // o Modo Jogo usa scripts do Windows
+  const canGame = useCan('gameMode') // o Modo Jogo usa scripts do Windows; ligado por fora (pacote Jogos desligado) o item fica, para dar como sair
   return (
     <div className="flex h-full items-center justify-center gap-1.5 px-3">
-      {canGame && <Item icon={Gamepad2} label={game ? 'Modo Jogo ligado' : 'Modo Jogo'} onClick={onGame} className={game ? 'bg-emerald-400/20 text-emerald-300 hover:bg-emerald-400/30' : ''} />}
+      {(canGame || game) && <Item icon={Gamepad2} label={game ? 'Modo Jogo ligado' : 'Modo Jogo'} onClick={onGame} className={game ? 'bg-emerald-400/20 text-emerald-300 hover:bg-emerald-400/30' : ''} />}
       <Item
         icon={Timer}
         label={focusPhase === 'break' ? 'Parar pausa' : focusPhase ? 'Parar foco' : `Foco ${focusMinutes} min`}

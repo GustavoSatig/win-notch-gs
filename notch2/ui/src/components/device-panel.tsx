@@ -194,7 +194,7 @@ function ControlsCard({ edit, controls, actions, onConfigureGame, onOpenSound, o
   const sliders = arrangeGroup('sliders', ['brightness', 'volume'], edit.layout, edit.editing)
   const tileIds: ControlItemId[] = ['wifi']
   if (canBluetooth) tileIds.push('bluetooth')
-  if (canGame) tileIds.push('gameMode')
+  if (canGame || c?.gameMode.on) tileIds.push('gameMode') // ligado por fora (pacote Jogos desligado): o bloco fica, para dar como sair
   const tiles = arrangeGroup('tiles', tileIds, edit.layout, edit.editing)
   const sliderIds = sliders.map((i) => i.id)
   const tileOrder = tiles.map((i) => i.id)
@@ -263,10 +263,10 @@ function ControlsCard({ edit, controls, actions, onConfigureGame, onOpenSound, o
           label="Modo Jogo"
           detail={pending ? 'Lendo…' : c.gameMode.busy ? 'Trocando…' : c.gameMode.on ? 'Ativo' : 'Desligado'}
           onClick={() => c && actions.gameMode(!c.gameMode.on)}
-          className={remote ? '' : 'pr-7'}
+          className={remote || !canGame ? '' : 'pr-7'}
         />
         {/* Metade direita: abre a config do Modo Jogo (só no PC: lista de apps e atalhos) */}
-        {!remote && (
+        {!remote && canGame && (
           <SplitButton title="Configurar o Modo Jogo" on={Boolean(c?.gameMode.on)} onClick={onConfigureGame}>
             <ChevronRight size={16} />
           </SplitButton>

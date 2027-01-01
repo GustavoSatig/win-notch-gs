@@ -4,6 +4,7 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 ## Fazendo agora
 
+- **Celular › App Android** (8 partes, [plano](planos/app-android.md)): pedido que acende a tela bloqueada, permitir com a digital, widget e botão nos ajustes rápidos. Plano escrito; a primeira versão são as partes 1 a 4.
 - **Tipo do note** (4 partes, [plano](planos/tipo-do-note.md)): pacotes Jogos e Trabalho, que dá para desligar. Em andamento: no host (1) e na interface e celular (2).
 - **Painéis do Windows no notch** (6 partes, [plano](planos/paineis-do-windows.md)): Iniciar completo (1 a 3), Mais do Windows na aba Controle (4) e calendário com avisos e foco numa tela só (5 e 6). Em andamento: partes 1 e 5.
 - **Desempenho › Notch e dock gastando quase nada** (6 partes, [plano](planos/consumo-minimo.md)). Já na main: "Piscada sem transição", "Gestos do Neko a 30 passos por segundo" e "Celular sem tique à toa" (sem ganho visível na medição). Também na main: segundos do relógio só na tomada. Também na main, ainda sem versão: dormir com a tela bloqueada ou apagada; falta o teste do Gustavo (Win+L por 2 minutos).

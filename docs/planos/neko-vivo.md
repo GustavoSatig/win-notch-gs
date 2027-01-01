@@ -1,6 +1,6 @@
 # Neko › Mais vivo
 
-> **Estado (01/01/2027): parcial.** Plano escrito, nada feito. Planejador, só leitura, base `8ed23e4` (v0.11.0). Frente **Neko mais vivo**, 5 partes (âncoras NV1 a NV5). Slots de prévia **350 a 354** (conferir se estão livres). **[V]** conferido no código ou medido; **[S]** suposição. Se outra fase entrar antes, vale o nome da função, não a linha.
+> **Estado (01/01/2027): parcial.** Na main: parte 1 (olhos). **Ajuste de 01/01/2027:** o cartão do Neko não existe mais no painel do PC. Na parte 2, a reação ao clique vale no dock com o painel aberto e no Neko solto. Na parte 5, com "Painel: passar", solta-se pelo menu rápido (botão direito, "Soltar o Neko") ou pelos Ajustes; segurar e arrastar vale no dock e no "Painel: clicar". Planejador, só leitura, base `8ed23e4` (v0.11.0). Frente **Neko mais vivo**, 5 partes (âncoras NV1 a NV5). Slots de prévia **350 a 354** (conferir se estão livres). **[V]** conferido no código ou medido; **[S]** suposição. Se outra fase entrar antes, vale o nome da função, não a linha.
 > Caminhos de interface: `notch2/ui/src`. Host: `notch2/host`. Continua `neko-novo.md` e obedece ao `consumo-minimo.md`.
 > Do Coucou vem só a ideia. Nome, personagem, ícone e sons do Mochi são reservados. O Neko, as roupas e os gestos são desenhos nossos.
 

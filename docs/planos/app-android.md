@@ -1,6 +1,6 @@
 # Celular › App Android próprio
 
-> **Estado (01/01/2027): parcial.** Plano escrito, nada feito. Vale sobre a §9 de `docs/planos/celular-avisos-melhores.md` e sobre o antigo "decidido não fazer".
+> **Estado (01/01/2027): parcial.** Na main: parte 1 (conectar). Vale sobre a §9 de `docs/planos/celular-avisos-melhores.md` e sobre o antigo "decidido não fazer".
 
 **[V]** = conferido no código, na máquina ou na fonte citada. **[S]** = suposição a confirmar. Caminhos relativos à raiz do repositório.
 

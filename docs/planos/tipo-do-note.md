@@ -1,6 +1,6 @@
 # Tipo do note: pacotes Jogos e Trabalho
 
-> **Estado (01/01/2027): parcial.** Partes 1 e 2 em andamento. Registro do que entrar: `docs/feito.md`.
+> **Estado (01/01/2027): parcial.** Na main: partes 1 e 2. Faltam Linux (3) e instalador (4). Registro do que entrar: `docs/feito.md`.
 
 > Base: main em `c3b801b`. `[V]` = conferido no código; `[S]` = suposição, a executora confere antes de usar. Números de linha são âncora de leitura: se mudou, vale o nome da função.
 > Nada foi rodado nem alterado para escrever este plano.

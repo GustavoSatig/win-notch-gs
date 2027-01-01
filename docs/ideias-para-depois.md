@@ -26,6 +26,7 @@ Ideias soltas e o que foi recusado. Cada item só vira fase quando o Gustavo ped
 
 - **Do Setupy** (`setupy.web.app`, visto em 29/12 só pelo site): papel de parede em vídeo e cartões (widgets) na área de trabalho, recusados em 29/12. O que ele quis (música em onda e disco, temas só de cores e lista "Hoje") está em [`quadro.md`](quadro.md). Não instalar no Avell: o app não tem assinatura digital.
 
-- **Do Vealo, do Orbe e do Coucou** (vistos em 01/01/2027): papel de parede, widgets, cursores, chuva e neve na tela, emuladores, cinema, vozes, equalizador e DLSS ficaram de fora. Sem decisão ainda: luzes do teclado na cor do tema, sons de chuva no foco e botão de transmitir o jogo para a TV.
+- **Do Vealo, do Orbe e do Coucou** (vistos em 01/01/2027): recusados pelo Gustavo: papel de parede, widgets, painel que esconde ícones, animação na tela, roleta e loja de visuais, e tudo o que ficou de fora do Orbe (emuladores, cinema, vozes, equalizador, DLSS). Sons de chuva no foco: "até dá, mas não sei". Sem decisão: luzes do teclado na cor do tema e botão de transmitir o jogo para a TV.
+- **Cursores do PC** (01/01/2027): ele topa, no estilo chamativo e simples de ver. Ideia: 4 ou 5 grandes, na cor do tema, com botão para voltar ao do Windows. Entra junto com a refatorada dos Ajustes.
 
 Referências de ferramentas vistas antes: [`historico/referencias-ferramentas.md`](historico/referencias-ferramentas.md) e [`historico/referencia-notchpixel.md`](historico/referencia-notchpixel.md).

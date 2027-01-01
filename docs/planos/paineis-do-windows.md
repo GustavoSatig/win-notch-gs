@@ -1,6 +1,6 @@
 # Painéis do Windows no notch
 
-> **Estado (01/01/2027): parcial.** Nenhuma parte começou. Registro do que entrar: `docs/feito.md`.
+> **Estado (01/01/2027): parcial.** Na main: parte 5 (peças do calendário). Registro do que entrar: `docs/feito.md`.
 
 > Planejador, 01/01/2027, só leitura, conferido no Avell (build 26300). `PREVIEW_SLOT` 320 a 325. **[V]** conferido; **[S]** suposição. Dúvidas pequenas já decididas aqui.
 

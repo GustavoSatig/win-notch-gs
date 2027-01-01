@@ -4,6 +4,7 @@ Só o que está aberto. O que já existe está em [`feito.md`](feito.md), o deta
 
 ## Fazendo agora
 
+- **Neko mais vivo** (5 partes, [plano](planos/neko-vivo.md)): olhos que seguem o mouse, reação ao clique, roupa da época e solto na tela. Plano escrito.
 - **Celular › App Android** (8 partes, [plano](planos/app-android.md)): pedido que acende a tela bloqueada, permitir com a digital, widget e botão nos ajustes rápidos. Plano escrito; a primeira versão são as partes 1 a 4.
 - **Tipo do note** (4 partes, [plano](planos/tipo-do-note.md)): pacotes Jogos e Trabalho, que dá para desligar. Em andamento: no host (1) e na interface e celular (2).
 - **Painéis do Windows no notch** (6 partes, [plano](planos/paineis-do-windows.md)): Iniciar completo (1 a 3), Mais do Windows na aba Controle (4) e calendário com avisos e foco numa tela só (5 e 6). Em andamento: partes 1 e 5.

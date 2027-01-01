@@ -73,6 +73,20 @@ namespace Notch2 {
                 using (var p = System.Diagnostics.Process.GetProcessById((int)pid)) return Array.IndexOf(CaptureTools, p.ProcessName.ToLowerInvariant()) >= 0;
             } catch { return false; }
         }
+        // Painéis do próprio Windows (Iniciar, busca, configurações rápidas, calendário): enquanto estão na frente o Windows também responde "tela cheia"
+        private static readonly string[] ShellPanels = { "shellhost", "shellexperiencehost", "startmenuexperiencehost", "searchhost" };
+        /// <summary>O processo (sem .exe) é dono de um painel do Windows?</summary>
+        public static bool IsShellPanelName(string name) { return name != null && Array.IndexOf(ShellPanels, name.ToLowerInvariant()) >= 0; }
+        private static bool IsShellPanel(IntPtr hwnd) {
+            try {
+                uint pid;
+                GetWindowThreadProcessId(hwnd, out pid);
+                if (pid == 0) return false;
+                using (var p = System.Diagnostics.Process.GetProcessById((int)pid)) return IsShellPanelName(p.ProcessName);
+            } catch { return false; }
+        }
+        /// <summary>Tela cheia depois de descontar o painel do Windows na frente: ele não muda nada (com um jogo atrás continua tela cheia; sem jogo, continua sem)</summary>
+        public static bool FullscreenBehindPanel(bool now, bool before, bool panelInFront) { return now && panelInFront ? before : now; }
         // Apps comuns em tela cheia (F11, maximizar sem borda): minimizar eles não é "jogo esperando a volta"
         private static readonly string[] OrdinaryApps = { "windowsterminal", "openconsole", "conhost", "code", "chrome", "msedge", "opera", "firefox", "brave",
             "explorer", "claude", "ms-teams", "teams", "discord", "spotify", "notion", "vlc", "mpc-hc64", "obs64", "powerpnt", "winword", "excel" };
@@ -244,6 +258,7 @@ namespace Notch2 {
             if (fs && s == 2 && IsZoomed(GetForegroundWindow())) fs = false;
             // Recorte de tela (Win+Shift+S): a camada cobre a tela, mas o notch não pode sumir nem devolver o espaço do dock
             if (fs && IsCaptureTool(GetForegroundWindow())) fs = false;
+            fs = FullscreenBehindPanel(fs, Fullscreen, fs && IsShellPanel(GetForegroundWindow()));
             bool game = File.Exists(gameFlag);
             string display = ReadDisplayKey();
             bool parked = UpdatePark(fs);

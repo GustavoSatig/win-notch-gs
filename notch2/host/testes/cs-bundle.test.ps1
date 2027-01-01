@@ -27,6 +27,14 @@ foreach ($t in 'Notch2.Dock.AppBar', 'Notch2.StateWatch', 'Notch2.Region.Rgn', '
     Check "tipo $t existe" ([bool]($t -as [type])) $true
 }
 
+# ----- painel do Windows na frente não é tela cheia nova (o Windows responde "tela cheia" com ele aberto) -----
+Check 'donos dos painéis do Windows' @('ShellHost', 'ShellExperienceHost', 'StartMenuExperienceHost', 'SearchHost' | ForEach-Object { [Notch2.StateWatch]::IsShellPanelName($_) }) @($true, $true, $true, $true)
+Check 'jogo, app comum e vazio não são painel' @('cs2', 'explorer', $null | ForEach-Object { [Notch2.StateWatch]::IsShellPanelName($_) }) @($false, $false, $false)
+Check 'painel sem jogo atrás: não vira tela cheia' ([Notch2.StateWatch]::FullscreenBehindPanel($true, $false, $true)) $false
+Check 'painel por cima do jogo: continua tela cheia' ([Notch2.StateWatch]::FullscreenBehindPanel($true, $true, $true)) $true
+Check 'jogo na frente: tela cheia' ([Notch2.StateWatch]::FullscreenBehindPanel($true, $false, $false)) $true
+Check 'saiu da tela cheia com o painel aberto: saiu' ([Notch2.StateWatch]::FullscreenBehindPanel($false, $true, $true)) $false
+
 # ----- a lista e os módulos: todo .cs de tipo tem uma linha protegida, e só uma -----
 $sites = @()
 foreach ($f in (Get-ChildItem $HOST_DIR -Filter *.ps1 | Where-Object { $_.Name -ne 'cs-bundle.ps1' })) {

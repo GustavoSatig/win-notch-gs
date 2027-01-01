@@ -72,7 +72,7 @@ export function TodayCard({ now, next, agendaOn, usage, agents, onAgenda, onUsag
         <div className="flex h-[18px] min-w-0 items-center gap-2">
           {usage !== null && <UsageLine usage={usage} now={now.getTime()} onUsage={onUsage} />}
           <span className="flex-1" />
-          {agents && <AgentsChip agents={agents} onAgents={onAgents} />}
+          {agents && <AgentsChip agents={agents} short={(usage?.[0]?.windows.length ?? 0) > 0} onAgents={onAgents} />}
         </div>
       )}
     </section>
@@ -143,7 +143,7 @@ function UsageLine({ usage, now, onUsage }: { usage: UsageSource[]; now: number;
   const forecast = forecastText(worst.window, now)
   const faded = usage.every((s) => s.stale) ? 'opacity-45' : ''
   return (
-    <button type="button" data-part="today-usage" title={`${usageTooltip(usage, now)}\n\nClique para abrir os Ajustes`} onClick={open} className={`flex min-w-0 items-center gap-2 rounded-md text-[11.5px] font-semibold transition hover:text-white ${faded}`}>
+    <button type="button" data-part="today-usage" title={`${usageTooltip(usage, now)}\n\nClique para abrir os Ajustes`} onClick={open} className={`flex min-w-0 items-center gap-2 overflow-hidden rounded-md text-[11.5px] font-semibold transition hover:text-white ${faded}`}>
       {primary.windows.slice(0, 2).map((w) => (
         <span key={w.id} className="flex shrink-0 items-center gap-1 tabular-nums">
           <span className="text-white/45">{shortLabel(w)}</span>
@@ -160,13 +160,14 @@ function UsageLine({ usage, now, onUsage }: { usage: UsageSource[]; now: number;
   )
 }
 
-// Chip violeta com os subagentes (mesmo estilo da linha do cartão do Claude)
-function AgentsChip({ agents, onAgents }: { agents: { total: number; running: number }; onAgents?: () => void }) {
-  const text = `${agents.total} ${agents.total === 1 ? 'agente' : 'agentes'}${agents.running ? ` · ${agents.running} rodando` : ''}`
+// Chip violeta com os subagentes (mesmo estilo da linha do cartão do Claude). Ao lado do uso da IA só cabem os números ("3/14" = rodando/total)
+function AgentsChip({ agents, short, onAgents }: { agents: { total: number; running: number }; short: boolean; onAgents?: () => void }) {
+  const full = `${agents.total} ${agents.total === 1 ? 'agente' : 'agentes'}${agents.running ? ` · ${agents.running} rodando` : ''}`
+  const text = !short ? full : agents.running ? `${agents.running}/${agents.total}` : `${agents.total}`
   const className = 'flex shrink-0 items-center gap-1.5 rounded-full bg-violet-400/10 px-2.5 py-0.5 text-[11.5px] font-semibold text-violet-300'
   if (!onAgents)
     return (
-      <span data-part="today-agents" className={className}>
+      <span data-part="today-agents" title={full} className={`${className} tabular-nums`}>
         <CornerDownRight size={12} />
         {text}
       </span>
@@ -175,12 +176,13 @@ function AgentsChip({ agents, onAgents }: { agents: { total: number; running: nu
     <button
       type="button"
       data-part="today-agents"
-      title="Ver os agentes"
+      title={`${full}\nVer os agentes`}
+      aria-label={`Ver os agentes: ${full}`}
       onClick={(e) => {
         e.stopPropagation()
         onAgents()
       }}
-      className={`${className} transition hover:bg-violet-400/20`}
+      className={`${className} tabular-nums transition hover:bg-violet-400/20`}
     >
       <CornerDownRight size={12} />
       {text}

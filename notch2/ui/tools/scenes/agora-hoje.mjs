@@ -43,6 +43,8 @@ export default function scenes(ctx) {
   const NO_USAGE = { type: 'usage', sources: [] }
   const run = (id, sessao, estado) => ({ versao: 1, id, sessao, tipo: 'Explore', descricao: 'Procura os destinos', prompt: 'x', segundoPlano: false, estado, inicio: iso(20000), fim: estado === 'rodando' ? null : iso(5000), ferramentas: 3, resumo: estado === 'rodando' ? '' : 'ok', atualizado: iso(1000) })
   const AGENTS = { type: 'agents', sessions: SESSIONS.map((s) => ({ id: s.id, info: null, agents: [run('a-' + s.id, s.id, 'rodando'), run('b-' + s.id, s.id, 'pronto')] })) }
+  const AGENTS_MANY = { type: 'agents', sessions: SESSIONS.map((s) => ({ id: s.id, info: null, agents: Array.from({ length: 12 }, (_, i) => run(`m${i}-${s.id}`, s.id, i < 6 ? 'rodando' : 'pronto')) })) }
+  const USAGE_FULL = { ...USAGE, sources: USAGE.sources.map((s) => ({ ...s, janelas: s.janelas.map((j) => ({ ...j, uso: 100 })) })) }
   const NO_AGENTS = { type: 'agents', sessions: [] }
   const MODULES_ON = { claude: true, claudeDesktop: true, media: true, agenda: true, apps: true, accessories: true, docker: true, agents: true, usage: true, queue: true, chat: true }
   const CLOSED = { ...SETTINGS.closed, usage: true, agents: true }
@@ -62,7 +64,10 @@ export default function scenes(ctx) {
     agora: { agenda: AGENDA_LIVE, usage: USAGE, agents: NO_AGENTS, modules: {}, has: ['agora', 'Daily do time', '42%'], not: ['Nada mais', 'Agenda desligada'], chip: false },
     vazio: { agenda: AGENDA_EMPTY, usage: NO_USAGE, agents: NO_AGENTS, modules: {}, has: ['Nada mais na agenda hoje', 'Uso da IA: sem leitura'], not: ['%'], chip: false },
     'agenda-off': { agenda: AGENDA_FUTURE, usage: USAGE, agents: NO_AGENTS, modules: { agenda: false }, has: ['Agenda desligada · ligar em Módulos', '42%'], not: ['Reunião com cliente'], chip: false },
-    agentes: { agenda: AGENDA_FUTURE, usage: USAGE, agents: AGENTS, modules: {}, has: ['Reunião com cliente', '4 agentes', '2 rodando'], not: [], chip: true },
+    agentes: { agenda: AGENDA_FUTURE, usage: USAGE, agents: AGENTS, modules: {}, has: ['Reunião com cliente', '2/4'], not: [], chip: true },
+    // Pior caso da linha: uso em 100% nas duas janelas e dezenas de agentes
+    'agentes-cheio': { agenda: AGENDA_EMPTY, usage: USAGE_FULL, agents: AGENTS_MANY, modules: {}, has: ['100%', '12/24'], not: [], chip: true },
+    'agentes-sem-uso': { agenda: AGENDA_EMPTY, usage: NO_USAGE, agents: AGENTS, modules: {}, has: ['4 agentes', '2 rodando'], not: [], chip: true },
   }
 
   // O painel (.notch) e o que passa do fundo (14 px de respiro) ou do cartão fora de uma área que rola (mesma conferência de abas-cabem.mjs)
@@ -108,6 +113,8 @@ export default function scenes(ctx) {
         big: [...document.querySelectorAll('.notch *')].filter((e) => getComputedStyle(e).fontSize === '24px' && e.textContent.trim()).length,
         chip: !!t.querySelector('[data-part="today-agents"]'), usage: !!t.querySelector('[data-part="today-usage"]'),
         clipped,
+        // uso e agentes dividem a linha: o conteúdo de um não pode entrar no outro
+        overlap: (() => { const u = t.querySelector('[data-part="today-usage"]'); const a = t.querySelector('[data-part="today-agents"]'); if (!u || !a) return false; const left = a.getBoundingClientRect().left; return [...u.querySelectorAll('*')].some((e) => !getComputedStyle(e).textOverflow.includes('ellipsis') && e.getBoundingClientRect().right > left + 0.5) })(),
       };
     })()`)
   const inAgenda = () => evaluate(`!document.querySelector('[data-part="today"]') && [...document.querySelectorAll('.notch button')].some((b) => b.textContent.trim() === 'Agenda')`)
@@ -141,7 +148,7 @@ export default function scenes(ctx) {
     const missing = st.has.filter((s) => !info.text.includes(s))
     const extra = st.not.filter((s) => info.text.includes(s))
     console.log(`  ${tag}:`, fit.out.length ? 'CORTE ' + fit.out.join(' | ') : 'ok', '| texto', ok(!missing.length && !extra.length), missing.length ? 'falta ' + JSON.stringify(missing) : '', extra.length ? 'sobra ' + JSON.stringify(extra) : '',
-      '| sem hora grande', ok(info.big === 0), '| sem cartão do Neko', ok(info.siblings === 2), '| cartão', info.w + 'x' + info.h, ok(info.w === info.parentW), '| chip de agentes', ok(info.chip === st.chip), '| sem texto cortado', ok(info.clipped === 0))
+      '| sem hora grande', ok(info.big === 0), '| sem cartão do Neko', ok(info.siblings === 2), '| cartão', info.w + 'x' + info.h, ok(info.w === info.parentW), '| chip de agentes', ok(info.chip === st.chip), '| sem texto cortado', ok(info.clipped === 0), '| uso e agentes separados', ok(!info.overlap))
     await shotFull(`agora-hoje-${size.toLowerCase()}-${state}${mode === 'dock' ? '-dock' : ''}${theme === 'padrao' ? '' : '-' + theme}`, v)
     if (!extras) return
 

@@ -14,12 +14,14 @@ interface NekoProps {
   shadowStep?: number
   /** sombras avançam sobre o espaço à esquerda (padding do card), sem empurrar o texto */
   bleed?: boolean
+  /** Neko da tela (faixa e dock): os olhos seguem o mouse (as sombras não) */
+  lively?: boolean
 }
 
 const SHADOW_OPACITY = [0.5, 0.32, 0.18]
 
 // Neko com as sombras: uma cópia esmaecida atrás (à esquerda) para cada sessão a mais trabalhando em paralelo
-export function Neko({ mood, look, size, animated = true, className, title, shadowStep = 0.34, bleed = false }: NekoProps) {
+export function Neko({ mood, look, size, animated = true, className, title, shadowStep = 0.34, bleed = false, lively = false }: NekoProps) {
   const step = Math.round(size * shadowStep)
   const shadows = look.shadows
   const ghostLook = { ...look, mouse: false, headphones: false }
@@ -42,7 +44,7 @@ export function Neko({ mood, look, size, animated = true, className, title, shad
           style={{ left: (shadows - 1 - i) * step, opacity: SHADOW_OPACITY[i], filter: 'saturate(0.5)' }}
         />
       ))}
-      <Mascot mood={mood} look={look} size={size} animated={animated} className="relative block" />
+      <Mascot mood={mood} look={look} size={size} animated={animated} className="relative block" lively={lively} />
     </span>
   )
 }

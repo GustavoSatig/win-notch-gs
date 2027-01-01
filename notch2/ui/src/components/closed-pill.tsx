@@ -125,7 +125,7 @@ export function ClosedPill({ mood, look, nekoHint, game, onWidth, clickable = fa
           </span>,
         )
       } else if (on) {
-        parts.push(<Neko key="neko" mood={mood} look={look} size={24} animated={false} title={[NEKO_NAME, MOODS[mood].label, nekoHint].filter(Boolean).join(' · ')} />)
+        parts.push(<Neko key="neko" mood={mood} look={look} size={24} animated={false} lively={!preview} title={[NEKO_NAME, MOODS[mood].label, nekoHint].filter(Boolean).join(' · ')} />)
       }
       if (mediaBesideNeko) parts.push(<ClosedMedia key="media" items={chips.items} playing={chips.playing} images={chips.images} onOpen={open} />)
       if (!preview) parts.push(<FixedChips key="fixed" onScreenView={chips.onScreenView} />)

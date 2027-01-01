@@ -304,6 +304,14 @@ function subscribePage(listener: () => void) {
 }
 const pageQuiet = () => document.hidden || reducedMotion()
 
+/** Neko parado de vez (os olhos não seguem o mouse): Gestos "Nenhum", janela escondida, menos movimento, Modo Jogo ou arrasto */
+export function useNekoStill(): boolean {
+  const { gestures } = useContext(NekoStyleContext)
+  const host = useSyncExternalStore(subscribeHost, () => hostState)
+  const quiet = useSyncExternalStore(subscribePage, pageQuiet)
+  return gestures === 'none' || host.game || host.dragging || quiet
+}
+
 /**
  * Último humor mostrado pelo Neko da tela (pílula, dock, pendurado, sentado; não os do painel). No modo Notch o Feliz e o Curioso
  * chegam com o cartão (terminou, pedido) por cima da pílula: quando ela volta, o Neko faz o gesto que perdeu

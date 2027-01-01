@@ -1,7 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { motion } from 'motion/react'
+import { useNekoGaze } from '../hooks/use-neko-gaze'
 import { drawnBox, earPivot, fitGesture, gestureVars, SNOOZE_STROKE, SNOOZE_Z, snoozePath, useNekoGesture, WAVE_PAW, waveVars } from '../hooks/use-neko-gesture'
 import { MOODS, type Mood } from '../lib/moods'
+import { GAZE_MOODS } from '../lib/neko-gaze'
 import { useMoodStyle } from '../lib/neko-style'
 import { NEKO_NAME, NO_LOOK, type NekoLook } from '../lib/neko'
 import { REFERENCE_ANCHORS, SLOT_ANCHOR } from '../lib/neko-skin'
@@ -25,6 +27,8 @@ interface MascotProps {
   bare?: boolean
   /** Neko de prévia dos Ajustes: o "Ver os gestos" toca nele mesmo com o painel aberto */
   preview?: boolean
+  /** Neko da tela (faixa e dock): os olhos seguem o mouse; nunca nas prévias nem nas listas de bichos */
+  lively?: boolean
 }
 
 // Piscada controlada por JS: dois desenhos por piscada (fecha, 150 ms depois abre), sem transição no CSS
@@ -50,7 +54,7 @@ function useBlink(enabled: boolean) {
 
 // Neko, o mascote do notch: o bicho escolhido (lib/neko-skins.ts) desenhado pelas formas dele, contorno e olhos na cor do humor
 // Animações em CSS (index.css): flutuar, varrer (focado), inclinar (curioso), pular (feliz), zzz (sono)
-export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, animated = true, ghost = false, bare = false, preview = false }: MascotProps) {
+export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, animated = true, ghost = false, bare = false, preview = false, lively = false }: MascotProps) {
   const blinking = useBlink(!ghost && mood !== 'working') // o humor focado não usa os olhos que piscam
   const id = useId().replace(/:/g, '')
   const { color } = useMoodStyle(mood)
@@ -68,6 +72,10 @@ export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, anim
   // o fone à vista faz o Neko balançar com a música
   const gesture = useNekoGesture({ mood, glasses: look.glasses, enabled: !animated && !ghost, target: svgRef, ears, music: look.headphones, preview, hand: look.mouse })
   const gestureStyle = gesture ? gestureVars(fitGesture(drawnBox(skin, mood, shown), size), ears) : undefined
+
+  // Olhos seguindo o mouse (hooks/use-neko-gaze.ts): atrás de lente (óculos ou enfeite no rosto) andam menos
+  const tracking = lively && !ghost
+  useNekoGaze({ target: svgRef, enabled: tracking, glasses: look.glasses || shown.some((a) => a.slot === 'face'), crisp: skin.crisp === true })
 
   const motionClass = !animated || ghost
     ? ''
@@ -115,7 +123,7 @@ export function Mascot({ mood, look = NO_LOOK, size = 64, className, style, anim
         {/* rosto: troca com animação curta quando o humor muda */}
         <g className="neko-face">
           <g key={mood} className="mascot-swap" filter={ghost ? undefined : `url(#${glow})`}>
-            <Face mood={mood} color={color} bodyFill={bodyFill} animated={animated && !ghost} blinking={blinking} />
+            <Face mood={mood} color={color} bodyFill={bodyFill} animated={animated && !ghost} blinking={blinking} tracking={tracking} />
           </g>
         </g>
 
@@ -193,10 +201,12 @@ interface FaceProps {
   bodyFill: string
   animated: boolean
   blinking: boolean
+  /** os olhos entram no grupo .neko-gaze, que segue o mouse (só nos humores de olho aberto) */
+  tracking: boolean
 }
 
 // Rosto do humor, vindo do bicho: os olhos piscam (no Focado varrem, só animado); o resto não pisca
-function Face({ mood, color, bodyFill, animated, blinking }: FaceProps) {
+function Face({ mood, color, bodyFill, animated, blinking, tracking }: FaceProps) {
   const { skin } = useNekoSkin()
   const { face, offset } = faceFor(skin, mood)
   const blink = { transform: blinking ? 'scaleY(0.12)' : 'scaleY(1)' }
@@ -207,7 +217,7 @@ function Face({ mood, color, bodyFill, animated, blinking }: FaceProps) {
   )
   const content = (
     <>
-      {eyes}
+      {eyes && tracking && GAZE_MOODS.has(mood) ? <g className="neko-gaze">{eyes}</g> : eyes}
       <NekoShapes shapes={face.rest} color={color} bodyFill={bodyFill} />
     </>
   )

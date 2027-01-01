@@ -423,7 +423,7 @@ export function DockBar({ dock, options, chips, noFixed = false, appsModule = tr
                       onPointerLeave={stopWake}
                       className="grid h-9 min-w-9 place-items-center rounded-full px-1 transition hover:bg-white/[0.07]"
                     >
-                      {game ? <Gamepad2 size={18} className="text-emerald-400" /> : <Neko mood={mood} look={look} size={24} animated={false} title="" />}
+                      {game ? <Gamepad2 size={18} className="text-emerald-400" /> : <Neko mood={mood} look={look} size={24} animated={false} lively={!preview} title="" />}
                     </button>
                   )}
                   <div ref={noticeRef} className="flex shrink-0">

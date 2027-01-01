@@ -196,6 +196,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Modo Jogo abre apps | Ao ligar o Modo Jogo, a Steam e a FACEIT (ou o que você escolher) abrem juntas; falta testar. | 0.9.0 | 0fdff40, b2c9cb9 | [Modo Jogo](planos/modo-jogo-apps.md) |
 | Atalho do Modo Jogo | Ctrl+Alt+J duas vezes liga o Modo Jogo; o primeiro aperto só avisa quantos apps fecha; falta testar. | 0.10.0 | bdc7d84, 5797515 | [antes da 0.10.0](planos/antes-da-0-10.md) |
 | Cartão "Vai jogar?" | A FACEIT vem para a frente e o notch oferece ligar o Modo Jogo; falta testar. | 0.11.0 | 0c20ad3 | [vai jogar](planos/vai-jogar.md) |
+| Painel do Windows não é jogo | Abrir as configurações rápidas ou o calendário do Windows não faz mais o notch sumir nem soltar a tecla Win; falta testar. | próxima | 2900631 | — |
 
 ## Chat, Trabalho e Impressora
 

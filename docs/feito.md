@@ -201,6 +201,7 @@ Uma linha por fase juntada na main. O que ainda falta está em [`quadro.md`](qua
 | Iniciar: lista e ações (1 de 6) | O notch já sabe quais apps são novos e as ações do botão direito; a tela vem na parte 2. | próxima | ec0b7b7 | [painéis do Windows](planos/paineis-do-windows.md) |
 | Tipo do note (1 e 2 de 4) | Ajustes › Geral › Uso do note: desligar Jogos ou Trabalho some com o que não interessa; falta testar. | próxima | 0c69ece | [tipo do note](planos/tipo-do-note.md) |
 | Neko com olhos no mouse (1 de 5) | Os olhos acompanham o mouse na faixa e no dock; falta testar. | próxima | 0835b1d | [Neko mais vivo](planos/neko-vivo.md) |
+| Agentes sem cobrir o uso | No cartão Hoje, os agentes viram "3/14" quando o uso da IA está na mesma linha. | próxima | dcc29cb | — |
 | App Android: conectar (1 de 8) | O app próprio lê o QR e guarda o acesso; ainda sem versão para instalar. | próxima | 57ad558 | [app Android](planos/app-android.md) |
 
 ## Chat, Trabalho e Impressora

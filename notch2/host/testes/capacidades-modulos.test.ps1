@@ -52,8 +52,9 @@ foreach ($fn in 'Start-ClaudeWatchers', 'Stop-ClaudeWatchers') { Set-Item -Path 
 $allFalse = @{}
 foreach ($k in $CAPABILITY_DETECTORS.Keys) { $allFalse[$k] = { $false } }
 $caps = Get-HostCapabilities -Detectors $allFalse
-Check 'capacidades: as 52 chaves existem' $caps.Count 52
+Check 'capacidades: as 53 chaves existem' $caps.Count 53
 Check 'capacidades: browserTabs (abas do navegador) tem detector e, sem o tipo carregado, vale falso' @($caps.Contains('browserTabs'), (Get-OneCapability 'browserTabs')) @($true, $false)
+Check 'capacidades: appActions (menu do app) tem detector e, sem o app-actions.cs compilado, vale falso' @($caps.Contains('appActions'), (Get-OneCapability 'appActions')) @($true, $false)
 Check 'capacidades: volumeStep (roda do mouse no volume) tem detector' $caps.Contains('volumeStep') $true
 Check 'capacidades: screenshots (print vira cartão) tem detector' $caps.Contains('screenshots') $true
 Check 'capacidades: dockWindow tem detector' $caps.Contains('dockWindow') $true

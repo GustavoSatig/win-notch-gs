@@ -14,7 +14,7 @@ $MODULE_MESSAGES = @{
     media = 'midia'; mediaFocus = 'midia'; peakWatch = 'midia'
     agenda = 'agenda'; agendaAdd = 'agenda'; agendaEdit = 'agenda'; agendaRemove = 'agenda'; agendaRefresh = 'agenda'; meetingOpen = 'agenda'
     fileSearch = 'apps'; fileOpen = 'apps'
-    appsWatch = 'apps'; appLaunch = 'apps'; windowFocus = 'apps'; appPin = 'apps'
+    appsWatch = 'apps'; appLaunch = 'apps'; windowFocus = 'apps'; appPin = 'apps'; appPinMove = 'apps'; appInfo = 'apps'; appAction = 'apps'   # appPinMove do dock chama Invoke-AppsAction direto (não passa aqui)
     battery = 'acessorios'; btWatch = 'acessorios'; btLink = 'acessorios'
     btScan = 'acessorios'; btPair = 'acessorios'; btPairAnswer = 'acessorios'; btPairCancel = 'acessorios'
     dockerCheck = 'docker'; dockerWatch = 'docker'; dockerAction = 'docker'; dockerLogs = 'docker'; dockerOpen = 'docker'; dockerProject = 'docker'

@@ -93,6 +93,7 @@ $CAPABILITY_DETECTORS = [ordered]@{
     trayMenu      = { [bool]('Notch2.TraySpy.Spy' -as [type]) -and [Notch2.TraySpy.Spy]::Running -and [Notch2.TraySpy.Spy]::IsOnTop() }   # espiã da bandeja ligada e é a primeira Shell_TrayWnd (menu do app e Fechar na bandeja); muda ao ligar/desligar o ajuste (tray.ps1 refaz)
     drives        = { [bool]('Notch2.SysIcons.Drives' -as [type]) }   # ejetar unidades removíveis com segurança (system-icons.cs)
     privacyUse    = { [bool]('Notch2.SysIcons.ConsentWatch' -as [type]) }   # chip de microfone/câmera em uso (system-icons.cs)
+    appActions    = { [bool]('Notch2.AppActions' -as [type]) }   # botão direito nos apps: abrir como administrador, local do arquivo e desinstalar (app-actions.cs); chave ausente na interface = false
     aiChat        = { [bool](Find-ClaudeCli) }   # claude.exe nativo achado (chat.ps1); sem rodar nada
     work          = { Test-WorkConfigured }      # config do módulo Trabalho nesta máquina
     phone         = { Test-PhoneCapability }   # Conexões › Celular: node e dist\phone (a ponte e o Tailscale são vistos pela própria tela)

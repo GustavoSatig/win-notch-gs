@@ -15,7 +15,7 @@ import type { DisplayMode, QuickState } from '../lib/quick-settings'
 import type { AudioPeaks, AudioState, MicTestState } from '../lib/sound'
 import type { NetworkState } from '../lib/network'
 import type { AgendaColor, AgendaState } from '../lib/agenda'
-import type { OpenWindow, PinnedApp, StartApp } from '../lib/apps'
+import type { AppAction, AppInfo, AppUser, OpenWindow, PinnedApp, StartApp } from '../lib/apps'
 import type { Accessory } from '../lib/accessories'
 import type { TaskbarKey } from '../lib/taskbar'
 import type { RunningApp, StartupItem } from '../lib/background'
@@ -111,7 +111,10 @@ export type HostMessage =
   | ({ type: 'micTest' } & MicTestState)
   | ({ type: 'network' } & NetworkState)
   | ({ type: 'agenda' } & AgendaState)
-  | { type: 'appList'; apps: StartApp[]; pinned: PinnedApp[] }
+  /** aba Apps: apps do Menu Iniciar (`isNew` = selo "Novo"), fixados e a conta do Windows (`user` ausente = Linux ou host antigo: a foto não aparece). Só no PC */
+  | { type: 'appList'; apps: StartApp[]; pinned: PinnedApp[]; user?: AppUser }
+  /** resposta ao appInfo (capacidade appActions): que linhas o menu do app mostra. Nunca leva o caminho */
+  | ({ type: 'appInfo' } & AppInfo)
   /** resposta da busca de arquivos ("/" na aba Apps): até 12 itens; `seq` é o da pergunta (o de uma pergunta velha a interface descarta); o caminho nunca vem, só `id` (vale para o último resultado) */
   | { type: 'fileResults'; seq: number; state: FileSearchState; items: FileItem[] }
   | { type: 'windows'; windows: OpenWindow[] }
@@ -324,6 +327,12 @@ export type UiMessage =
   | { type: 'appLaunch'; id: string }
   | { type: 'windowFocus'; id: string }
   | { type: 'appPin'; id: string; on: boolean }
+  /** "Mover para o começo" (e afins): o fixado `id` vai para antes do fixado `before` (null = depois do último); o host responde com appList */
+  | { type: 'appPinMove'; id: string; before: string | null }
+  /** o menu do app abriu (capacidade appActions): o host responde com appInfo */
+  | { type: 'appInfo'; id: string }
+  /** linha do menu do app (capacidade appActions): o host só aceita id da lista do Iniciar; `uninstall` só abre a tela do Windows */
+  | { type: 'appAction'; id: string; action: AppAction }
   /** busca de arquivos: `text` é o que vem depois da "/" (até 80 caracteres); `''` cancela a consulta pendente e esquenta a conexão com o índice. O texto só vai ao host e à consulta local */
   | { type: 'fileSearch'; seq: number; text: string }
   /** abre (`open`; programa e script o host só mostra na pasta) ou mostra na pasta (`reveal`) um item do último `fileResults` */

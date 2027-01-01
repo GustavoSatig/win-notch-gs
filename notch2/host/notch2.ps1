@@ -260,7 +260,8 @@ $script:SleepRestart = {
 #                                gameConfig | gameConfigSave | notchConfig | notchConfigSave | dragStart | dragEnd | resetPlace
 #                                keyboard | queue | queueAdd | queuePaste | queueTarget | queueRemove | queueUp | queueUse | notes | noteSave | noteDelete | tasks | tasksSave | sound
 #                                audioWatch | audioDefault | audioApp | micMute | micToggle | askKeys | soundTest | micTest | micRecord | netWatch | wifiConnect
-#                                agenda | agendaAdd | agendaEdit | agendaRemove | agendaRefresh | meetingOpen | appsWatch | appIcons | appLaunch | windowFocus | appPin | fileSearch | fileOpen
+#                                agenda | agendaAdd | agendaEdit | agendaRemove | agendaRefresh | meetingOpen | appsWatch | appIcons | appLaunch | windowFocus | appPin | appPinMove | appInfo | appAction | fileSearch | fileOpen
+#                                (para a interface, appList e appInfo saem do apps.ps1)
 #                                battery | taskbarKey | screenMove
 #                                bgWatch | bgStartup | bgKill
 #                                btWatch | btLink | btScan | btPair | btPairAnswer | btPairCancel | dockerCheck | dockerWatch | dockerAction | dockerLogs | dockerOpen
@@ -318,7 +319,7 @@ function Invoke-UiMessage($json, $eventArgs = $null) {   # $eventArgs: o evento 
         'bgWatch'       { Set-BgWatch ([bool]$msg.on) }
         { $_ -in 'bgStartup', 'bgKill' } { Invoke-BgAction $msg }
         'battery'       { Request-Battery }
-        { $_ -in 'appIcons', 'appLaunch', 'windowFocus', 'appPin' } { Invoke-AppsAction $msg }
+        { $_ -in 'appIcons', 'appLaunch', 'windowFocus', 'appPin', 'appPinMove', 'appInfo', 'appAction' } { Invoke-AppsAction $msg }
         { $_ -in 'btWatch', 'btLink' } { Invoke-BluetoothAction $msg }
         { $_ -in 'btScan', 'btPair', 'btPairAnswer', 'btPairCancel' } { Invoke-BluetoothPairAction $msg }
         { $_ -in 'usageStatus', 'usageInstall' } { Invoke-UsageAction $msg }
@@ -474,6 +475,7 @@ Use-NotchSettings
 $win.Add_Closed({
     try { Remove-DockWindow } catch {}   # a janela do dock sai antes da principal
     try { Stop-SleepSignals } catch {}   # tela bloqueada ou apagada: desfaz os registros e fecha a janela de mensagens (sleep.ps1)
+    try { Stop-AppsExtras } catch {}   # aba Apps: fila de ícones, vigias dos atalhos e timers (apps.ps1)
     try { Clear-DockThumbs } catch {}; try { Stop-NotificationWatch } catch {}; $displayTimer.Stop(); $wakeTimer.Stop(); $script:suspendCheck.Stop(); $claudeTimer.Stop(); $mediaTimer.Stop(); $deviceTimer.Stop(); $audioTimer.Stop(); $micTestTimer.Stop(); try { [Notch2.Sound.Tester]::StopMic() } catch {}; $netTimer.Stop(); $netSoon.Stop(); $agendaTimer.Stop(); $agendaPoll.Stop(); $appsTimer.Stop(); $batteryTimer.Stop(); $batteryPoll.Stop(); $bgTimer.Stop(); $bgPoll.Stop(); $bgCloseTimer.Stop(); $scriptWatch.Stop(); $trimTimer.Stop(); $miniSystemTimer.Stop(); $miniPowerTimer.Stop(); $dragTimer.Stop(); $screenFsTimer.Stop(); $fpsTimer.Stop(); $gameGpuTimer.Stop(); Stop-FpsMeter; Stop-BluetoothWatch; Stop-DockerWatch; Stop-DesktopQuestions; Stop-UsageWatch; Stop-NekoSkinsWatch; Stop-AgentsWatch; Stop-DockWatch; Stop-Integration; Stop-WinKey; Stop-KeyOsd; Stop-MicKey; Stop-AskKeys; Stop-GameKey; Stop-Screenshots; Stop-TrayWatch; Stop-Work; Stop-Printer; Stop-Phone; Stop-Tailscale; Stop-Vpn
     try { Stop-RemotePower 'notch fechando' } catch {}   # energia pedida pelo celular: a contagem nunca sobrevive ao notch (remote.ps1)
     try { Stop-ProfileAuto } catch {}   # perfis: para o que troca sozinho (profiles-auto.ps1)

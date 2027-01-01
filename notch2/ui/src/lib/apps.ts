@@ -6,7 +6,26 @@ export interface StartApp {
   name: string
   /** chave do ícone (pedido ao host com appIcons) */
   icon: string
+  /** apareceu no Menu Iniciar há menos de 7 dias e não foi aberto pelo notch (só na lista de apps; ausente = não, como no Linux) */
+  isNew?: boolean
 }
+
+/** Conta do Windows para a foto da aba Apps: `picture` é a chave da imagem ('app:user', chega por `image`) ou null */
+export interface AppUser {
+  name: string
+  picture: 'app:user' | null
+}
+
+/** Que linhas o menu do botão direito de um app pode mostrar (resposta ao appInfo) */
+export interface AppInfo {
+  id: string
+  admin: boolean
+  folder: boolean
+  uninstall: boolean
+}
+
+/** Ações do menu do app que o host executa; `uninstall` só abre a tela do Windows */
+export type AppAction = 'admin' | 'folder' | 'uninstall'
 
 export interface PinnedApp extends StartApp {
   /** não está mais no Menu Iniciar (desinstalado) */

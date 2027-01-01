@@ -61,6 +61,7 @@ function buildCapabilities({ version, hasNvidiaSmi, hasClaude = false, canHibern
       trayMenu: false, // menu do app e "Fechar" na bandeja (espião da bandeja do Windows): só no Windows; chave ausente valeria "sim"
       drives: false, // remover hardware com segurança (CM_Request_Device_Eject): só no Windows; chave ausente valeria "sim"
       privacyUse: false, // chip de microfone/câmera em uso (ConsentStore do registro): só no Windows; chave ausente valeria "sim"
+      appActions: false, // botão direito nos apps (administrador, local do arquivo, desinstalar): só no Windows (host/app-actions.cs); o menu fica com Abrir e Fixar
       docker: false,
       work: false, // módulo Trabalho: só no Windows (host/work.ps1)
       printer: false, // módulo Impressora 3D (OctoPrint): só no Windows por enquanto (host/printer.ps1)

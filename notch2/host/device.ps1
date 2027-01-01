@@ -53,6 +53,7 @@ $LAUNCH = @{
     nightlight = 'ms-settings:nightlight'
     hotspot  = 'ms-settings:network-mobilehotspot'
     access   = 'ms-settings:easeofaccess'
+    account  = 'ms-settings:yourinfo'   # "Sua conta" do menu do usuário (aba Apps)
     devmgmt  = 'devmgmt.msc'
     terminal = 'wt.exe'   # sem o Windows Terminal, abre o powershell.exe (mensagem launch)
 }

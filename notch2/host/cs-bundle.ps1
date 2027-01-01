@@ -31,6 +31,7 @@ $CS_BUNDLE_REFS += 'System.Data'   # file-search.cs: OleDb do índice do Windows
 $CS_BUNDLE += 'screenshots.cs'   # vigia da pasta de prints: o print novo vira cartão (screenshots.ps1)
 $CS_BUNDLE_REFS += 'System.Drawing'   # screenshots.cs: miniatura do print
 $CS_BUNDLE += 'session-watch.cs'   # tela bloqueada e tela apagada numa janela de mensagens própria: o nível away do sono (sleep.ps1)
+$CS_BUNDLE += 'app-actions.cs'   # menu do botão direito dos apps: programa do atalho e abrir como administrador (apps.ps1)
 
 $script:csBundled = @()
 

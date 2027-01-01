@@ -12,6 +12,7 @@ export const MIRROR_KIND: Record<HostMessage['type'], MirrorKind> = {
   agenda: 'skip',
   agents: 'mirror',
   appList: 'skip',
+  appInfo: 'skip', // menu do app no PC (e o appList já fica no PC)
   audio: 'mirror',
   audioPeaks: 'skip',
   battery: 'mirror',
@@ -127,8 +128,11 @@ export const RELAY_KIND: Record<UiMessage['type'], RelayKind> = {
   agendaRefresh: 'drop',
   agendaRemove: 'drop',
   appIcons: 'drop',
+  appAction: 'drop', // abrir como administrador, local do arquivo e desinstalar: só no PC
+  appInfo: 'drop',
   appLaunch: 'drop',
   appPin: 'drop',
+  appPinMove: 'drop',
   appsWatch: 'drop',
   audioApp: 'relay',
   audioDefault: 'relay',
@@ -345,6 +349,7 @@ export const REMOTE_CAPS: Record<Capability, RemoteCap> = {
   trayMenu: 'off',
   drives: 'off',
   privacyUse: 'off',
+  appActions: 'off',
   transparency: 'off',
   aiChat: 'off',
   work: 'off',
